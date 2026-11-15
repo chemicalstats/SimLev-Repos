@@ -1,10 +1,9 @@
-# tests/werkzeuge/gleichlauf/rexpr_fuzz.R – Zufallsausdrücke für die Regeltexte (RExpr; seit 1.6.5, E-T4-6, aus der
-# Prüfung K43 T4 Blue): Python simlev._r.rexpr.eval_r und Julia SL.RExpr.eval_r gegen R eval(parse()) in einer Umgebung
+# tests/werkzeuge/gleichlauf/rexpr_fuzz.R – Zufallsausdrücke für die Regeltexte (RExpr; seit 1.6.5): Python simlev._r.rexpr.eval_r und Julia SL.RExpr.eval_r gegen R eval(parse()) in einer Umgebung
 # mit Spalten aller Typen (Zahlen mit NA/±0/Unterlauf, ganze Zahlen mit NA und INT_MAX, Wahrheitswerte, Text mit
 # Umlaut und Leerraum, Datum, leerer Vektor; ganze Zahlen mit NA nur als Konstante, weil Python sie als Spalte
 # double liest); Operatoren, Grundfunktionen (seit 1.6.5 auch rev, which, seq_len, cumprod,
-# cummax, cummin, diff, head, tail, E-T4-1), Indizierung, ifelse/if, quantile, as.Date, ":" und Syntaxfehler. Dazu
-# (E-T4-5, T4-R2) Potenzen mit (-Inf)^y für y um 2^64 und negative y sowie %% und %/% mit großen Werten, damit die
+# cummax, cummin, diff, head, tail), Indizierung, ifelse/if, quantile, as.Date, ":" und Syntaxfehler. Dazu
+# Potenzen mit (-Inf)^y für y um 2^64 und negative y sowie %% und %/% mit großen Werten, damit die
 # Warnungen ("probable complete loss of accuracy in modulus") mitgeprüft werden. Werte, Typen, Fehler und Warnungen.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/rexpr_fuzz.R <n> <seed>
@@ -54,7 +53,7 @@ ex <- function(d = 0) {
   if (r < 0.985) return(sprintf("as.Date(%s%s)", pick(c("\"2020-01-31\"", "\"31.12.2020\"", "\"2020/2/3\"", "s", "\"\"", "NA", "18000", "\"2020-13-01\"")), pick(c("", ", format = \"%d.%m.%Y\"", ", \"%Y/%m/%d\"", ", origin = \"1970-01-01\"", ", format = \"%b %d\""))))
   sprintf("%s:%s", pick(c("1", "-2", "0.5", "i", "3L", "NA", "\"2\"")), pick(c("3", "1", "-1.5", "k", "x", "\"4\"", "NA")))
 }
-# (-Inf)^y und %% bzw. %/% mit großen Werten (E-T4-5, T4-R2)
+# (-Inf)^y und %% bzw. %/% mit großen Werten
 POT_Y <- c("2^64", "2^64 + 2^12", "2^64 - 2^11", "-2^64", "-(2^64 + 2^12)", "2^63", "-3", "-2", "-0.5", "1e300", "-1e300")
 pot <- function() switch(pick(1:3),
   sprintf("(-Inf)^(%s)", pick(POT_Y)),

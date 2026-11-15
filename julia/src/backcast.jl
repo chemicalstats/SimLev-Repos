@@ -18,7 +18,7 @@ using ..SimLev: _bc_doc, _bc_panel
 using ..SimLev: RList, RFrame, RVector, nrow, ncol, attrs, NA, rows,
                 register_print!, register_summary!, register_plot!, inherits
 using Dates
-using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5, Entscheidung 193)
+using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5)
 
 export backcast_fit, backcast
 
@@ -34,7 +34,7 @@ _stats() = SimLev.RStats
 _isnumval(x) = (x isa Real && !(x isa Bool)) ||
                (x isa AbstractVector && !isempty(x) && DP._is_numeric_col(x))
 
-# --- Eingabeprüfung Backcast (seit 1.6.4, K42 E4, B-017, B-087; Hilfen in pruefen.jl und dependence.jl) ----------
+# --- Eingabeprüfung Backcast (seit 1.6.4; Hilfen in pruefen.jl und dependence.jl) ----------
 
 _E() = SimLev.Dependence
 
@@ -52,7 +52,7 @@ function _bc_check_series(@nospecialize(x), data, fn, arg)
             vcol = [k for k in nm if k != dcol][1]
             x[dcol] isa SimLev.RFmt.RFactor && SimLev.chk_stop("spalte_faktor", fn, dcol)
             E._e4_numcol(x, vcol, fn)
-            # seit 1.6.5 (CR2-K-4): Tabelle ohne Zeile wie fehlende Werte abgelehnt
+            # seit 1.6.5: Tabelle ohne Zeile wie fehlende Werte abgelehnt
             (nrow(x) > 0 && all(isfinite, DP._as_numeric(x[vcol]))) || SimLev.chk_stop("e3.werte", fn, arg)
         end
         return x
@@ -65,7 +65,7 @@ function _bc_check_series(@nospecialize(x), data, fn, arg)
             E._e4_numcol(data, String(xs), fn)
             vv = DP._as_numeric(data[String(xs)])
             any(isinf, vv) && SimLev.chk_stop("e1.spalte_endlich", fn, String(xs))
-            # seit 1.6.5 (CR2-H-4): Spalte ohne Wert Fehler, späterer Beginn Hinweis (R .bc_check_series)
+            # seit 1.6.5: Spalte ohne Wert Fehler, späterer Beginn Hinweis (R .bc_check_series)
             i1 = findfirst(!isnan, vv)
             (!isempty(vv) && i1 === nothing) && SimLev.chk_stop("c.bc_spalte_leer", fn, String(xs), arg)
             (i1 !== nothing && i1 > 1) && SimLev.Dependence.message(SimLev.chk_msg("c.bc_spalte_spaet", fn, String(xs), arg, i1 - 1))
@@ -83,9 +83,9 @@ end
 "Gemeinsame Modellangaben von `backcast_fit()` und `backcast()` ohne Fit (R `.bc_check_args`)."
 function _bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, ter_basis, rate_basis)
     E = _E()
-    SimLev.chk_df(data, fn, "data")                            # Entscheidung 6, B-057
+    SimLev.chk_df(data, fn, "data")
     SimLev.chk_name1(product, fn, "product"); SimLev.chk_name1(index, fn, "index")
-    "date" in names(data) && SimLev.chk_col_nofactor(data, "date", fn)   # Entscheidung 15
+    "date" in names(data) && SimLev.chk_col_nofactor(data, "date", fn)
     for col in (product, index)
         String(col) in names(data) && E._e4_numcol(data, String(col), fn)
     end
@@ -93,7 +93,7 @@ function _bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_
     (!(lv isa SimLev.RFmt.RFactor) && _isnumval(lv) && length(lv) == 1 && isfinite(Float64(first(lv))) && Float64(first(lv)) != 0) ||
         chk_stop("c.m_bc_check_args")    # seit 1.6.4 auch NA und Inf
     _bc_check_series(ter, data, fn, "ter"); _bc_check_series(rate, data, fn, "rate"); _bc_check_series(fx, data, fn, "fx")
-    # seit 1.6.5 (CR2-V3-4 Punkt 4): Stufentabelle beginnt nach dem ersten Datentag -> Warnung
+    # seit 1.6.5: Stufentabelle beginnt nach dem ersten Datentag -> Warnung
     SimLev.Bonds._step_start_warn(_pairs_as_named(ter), data, fn, "ter")
     SimLev.Bonds._step_start_warn(_pairs_as_named(rate), data, fn, "rate")
     SimLev.Bonds._step_start_warn(_pairs_as_named(fx), data, fn, "fx")
@@ -128,7 +128,7 @@ function _bc_check_par(@nospecialize(p), fn, arg; null_ok::Bool = false)
     return p
 end
 
-# Vektor von Paaren mit Zahlenwerten (["2010-02-24" => 0.35, …]) als benannter Vektor (seit 1.6.5, CR2-H-5)
+# Vektor von Paaren mit Zahlenwerten (["2010-02-24" => 0.35, …]) als benannter Vektor (seit 1.6.5)
 function _pairs_as_named(x)
     ok = x isa AbstractVector && !isempty(x) && all(p -> p isa Pair && p.second isa Real && !(p.second isa Bool), x)
     ok || return x
@@ -148,9 +148,9 @@ function _resolve_series(x, data, what; default = 0)
     data = SimLev.as_rframe(data)
     n = DP._nrow(data)
     x === nothing && return fill(Float64(default), n)
-    # seit 1.6.5 (CR2-H-5): Vektor von Paaren "Datum" => Zahl ist ein benannter Vektor (bis 1.6.4 als Tabelle gedeutet)
+    # seit 1.6.5: Vektor von Paaren "Datum" => Zahl ist ein benannter Vektor (bis 1.6.4 als Tabelle gedeutet)
     x = _pairs_as_named(x)
-    # seit 1.6.5 (CR2-P-5): Stufentabelle bzw. benannter Vektor braucht die Spalte date in data (R .resolve_series)
+    # seit 1.6.5: Stufentabelle bzw. benannter Vektor braucht die Spalte date in data (R .resolve_series)
     ((x isa RFrame || DP._is_named_numeric(x)) && !("date" in DP._names(data))) && SimLev.chk_stop("spalten", what, "'date'")
     xf = DP._as_frame(x)
     if xf isa RFrame
@@ -159,7 +159,7 @@ function _resolve_series(x, data, what; default = 0)
         dcol = "date" in nm ? "date" : nm[1]
         vcol = [k for k in nm if k != dcol][1]
         fd = DP._to_date(xf[dcol], "$(what): Datum")
-        # seit 1.6.4 abgelehnt wie in R und Python (Entscheidung 147, T3-N5; bis 1.6.3 wurde die Zeile still übergangen)
+        # seit 1.6.4 abgelehnt wie in R und Python (bis 1.6.3 wurde die Zeile still übergangen)
         i0 = findfirst(isnan, DP._days(fd))
         i0 === nothing || SimLev.chk_stop("ut3.datum_fehlt", what, i0)
         return _step_series(fd, DP._as_numeric(xf[vcol]), DP._to_date(DP._col(data, "date"), what))
@@ -185,7 +185,7 @@ function _resolve_series(x, data, what; default = 0)
         length(a) == 1 && return fill(a[1], n)
         length(a) == n && return a
     end
-    chk_stop("a.m_idx_rate", what, n)
+    chk_stop("m.resolve_series", what, n)
 end
 
 """
@@ -280,12 +280,12 @@ function _bc_loss(e, loss)
     loss == "mae" && return SimLev.r_mean(abs.(e))
     loss == "median" && return _stats().median(abs.(e))
     loss == "max" && return maximum(abs.(e))
-    error("Unbekannte loss-Funktion '$(loss)'.")
+    error(chk_msg("m.bc_loss", loss))
 end
 
 "Grid-Search-Metriken (R: `.bc_metric_table`): bestes Gitterelement je Metrik."
 function _bc_metric_table(err_mat::AbstractMatrix, grid)
-    # seit 1.6.4 (B-071) je Spalte einmal NA-Filter und abs (bis 1.6.3 je Metrik eine eigene Kopie); gleiche Werte
+    # seit 1.6.4 je Spalte einmal NA-Filter und abs (bis 1.6.3 je Metrik eine eigene Kopie); gleiche Werte
     # (v * v = |v| * |v|, dieselben Summen)
     nms = ["median_absolute_error", "mean_absolute_error", "mean_squared_error", "root_mean_squared_error",
            "max_absolute_error", "final_absolute_error"]
@@ -383,7 +383,7 @@ end
 function _bc_base(prep::_Prep, par, model, reg)
     model == "structural" && return _bc_base_structural(prep, _par(par, "beta"))
     if model == "linear"
-        # seit 1.6.4 die Koeffizienten als Float64 an eine typisierte Schleife (B-067; bis 1.6.3 Komprehension mit
+        # seit 1.6.4 die Koeffizienten als Float64 an eine typisierte Schleife (bis 1.6.3 Komprehension mit
         # Werten aus der RList, dynamischer Aufruf je Tag); gleiche Ausdrücke a + b x[i]
         cf = _coef(reg)
         return _bc_base_linear(prep.x, Float64(cf[1]), Float64(cf[2]))
@@ -430,7 +430,7 @@ function _bc_mr_spread(prep::_Prep, base::Vector{Float64}, sp::Float64, dr::Floa
     out
 end
 
-# Fenster rws eines Fits (seit 1.6.4, B-068, B-106): Einheiten und Basis auf rws; ohne Basis (Strukturmodell mit
+# Fenster rws eines Fits (seit 1.6.4): Einheiten und Basis auf rws; ohne Basis (Strukturmodell mit
 # gesuchtem beta) je Auswertung b L x + fin - ter_cost. Typisierte Felder (Funktionsgrenze für die Schleifen).
 struct _BcRows
     x::Vector{Float64}
@@ -469,7 +469,7 @@ _cumlog(rr) = SimLev.r_cumsum(Float64[_libm().log1p(max(v, -0.999999)) for v in 
 
 "Abweichungsvektor(en) im Fit-Fenster (R: `.bc_errors`)."
 function _bc_errors(r, win, obs, objective, horizon)
-    rr = Float64[r[i] for i in win]                         # seit 1.6.4 eine Kopie (B-107)
+    rr = Float64[r[i] for i in win]                         # seit 1.6.4 eine Kopie
     rr[1] = 0.0
     for i in eachindex(rr)
         isfinite(rr[i]) || (rr[i] = 0.0)
@@ -509,7 +509,7 @@ end
 "Kennzahlen Simulation vs. Produkt (R: `.bc_diagnostics`)."
 function _bc_diagnostics(r, win, obs, dates)
     E = _libm()
-    rr = Float64[r[i] for i in win]                         # seit 1.6.4 eine Kopie (B-107)
+    rr = Float64[r[i] for i in win]                         # seit 1.6.4 eine Kopie
     rr[1] = 0.0
     for i in eachindex(rr)
         isfinite(rr[i]) || (rr[i] = 0.0)
@@ -644,6 +644,7 @@ zwischen simuliertem und echtem Produkt minimal wird (täglich, kumuliert oder b
 - `objective`: `"level"` (Standard; kumulierte Pfadabweichung der Log-Niveaus, wie im Skript '02 Funds Data';
   bestimmt die Tracking Difference), `"return"` (Log-Renditeabweichungen über `horizon` Beobachtungen;
   Tracking Error) oder `"hybrid"` (gewichtete Kombination beider RMS-Fehler).
+  Hinweis: Renditen und `horizon` zählen Zeilen der Daten, bei Kalendertagsdaten also Kalendertage (Wochenenden mit Rendite 0); Handelstagsdaten bevorzugen.
 - `loss`: Fehlermaß für "level" und "return": "rmse" (Standard), "mse", "mae", "median" (Median der Beträge)
   oder "max". Bei "hybrid" ohne Wirkung (immer RMS).
 - `horizon`: Renditehorizont in Produktbeobachtungen für "return"/"hybrid" (ganze Zahl >= 1, Standard 1).
@@ -737,25 +738,25 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
     method = DP._match_arg(method, ("optimize", "grid"))
     accrual = DP._match_arg(accrual, ("linear", "geometric"))
     index_fill = DP._match_arg(index_fill, ("locf", "linear", "stine"))
-    fn = "backcast_fit"                                        # seit 1.6.4 vor der Rechnung (K42 E4, B-017)
+    fn = "backcast_fit"                                        # seit 1.6.4 vor der Rechnung
     _bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, ter_basis, rate_basis)
     data = SimLev.as_rframe(data)
     leverage = SimLev.chk_scalar(leverage isa RVector ? leverage.values : leverage)
     ter_basis = SimLev.chk_scalar(ter_basis); rate_basis = SimLev.chk_scalar(rate_basis); rate_lag = SimLev.chk_scalar(rate_lag)
     fit isa SimLev.RFmt.RFactor && SimLev.chk_stop("faktor", fn, "fit")
-    _bc_check_par(fixed, fn, "fixed")                          # B-087
-    horizon = _E()._e4_count(horizon, fn, "horizon")           # B-011, B-017
+    _bc_check_par(fixed, fn, "fixed")
+    horizon = _E()._e4_count(horizon, fn, "horizon")
     hybrid_weight = SimLev.chk_prob(hybrid_weight, fn, "hybrid_weight")
     lag = _bc_check_lag(lag, data, fn)
-    start === nothing || (start = SimLev.chk_date1(start, fn, "start"))   # B-011 (Entscheidung 7: keine Zahl)
+    start === nothing || (start = SimLev.chk_date1(start, fn, "start"))   # keine Zahl
     end_ === nothing || (end_ = SimLev.chk_date1(end_, fn, "end"))
     if grid !== nothing
         gv = grid isa Tuple ? collect(Any, grid) : grid
         (!(gv isa SimLev.RFmt.RFactor) && (_E()._e4_numscalar(gv) || (gv isa AbstractVector && !(gv isa AbstractMatrix) &&
             !isempty(gv) && all(_E()._e4_numscalar, gv))) && all(v -> isfinite(Float64(v)), gv isa AbstractVector ? gv : [gv])) ||
-            SimLev.chk_stop("e2.zahlen_endlich", fn, "grid")   # B-017
+            SimLev.chk_stop("e2.zahlen_endlich", fn, "grid")
     end
-    validate = SimLev.chk_bool1(validate, fn, "validate")::Bool   # B-051
+    validate = SimLev.chk_bool1(validate, fn, "validate")::Bool
     grid = grid === nothing ? _default_grid() : Float64.(grid isa AbstractVector ? grid : grid isa Tuple ? collect(grid) : [grid])
     fit = unique(_as_chr_vec(fit))
     (!isempty(fit) && !all(f -> f in ("drag", "spread", "beta"), fit)) &&
@@ -767,7 +768,7 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
     for (k, b) in bounds
         ok = _isnumval(b) && length(b) == 2 && !(b isa SimLev.RFmt.RFactor)
         bb = ok ? DP._as_numeric(b) : Float64[]
-        ok = ok && all(isfinite, bb) && bb[1] < bb[2] && isfinite(bb[2] - bb[1])   # Breite endlich (B-005)
+        ok = ok && all(isfinite, bb) && bb[1] < bb[2] && isfinite(bb[2] - bb[1])   # Breite endlich
         ok || chk_stop("c.m_backcast_fit_3", k)   # seit 1.6.4 ohne Wert, endlich
         bounds[k] = bb
     end
@@ -779,7 +780,7 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
         @warn chk_msg("c.m_backcast_fit_5")
         fit = [f for f in fit if f != "spread"]
     elseif "drag" in fit && "spread" in fit
-        # seit 1.6.5 (K10, CR2-A-4): gemeinsam nicht bestimmbar, nur drag (R backcast_fit)
+        # seit 1.6.5: gemeinsam nicht bestimmbar, nur drag (R backcast_fit)
         @warn SimLev.chk_msg("c.bc_kollinear", fn)
         fit = [f for f in fit if f != "spread"]
     end
@@ -799,7 +800,7 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
         end
         sg = prep.leverage > 0 ? 1.0 : -1.0
         jm = SimLev._which_max(sg .* cors)
-        # keine Korrelation bestimmbar: seit 1.6.4 Meldung wie R und Python (Entscheidung 145; bis 1.6.3 BoundsError)
+        # keine Korrelation bestimmbar: seit 1.6.4 Meldung wie R und Python (bis 1.6.3 BoundsError)
         jm === nothing && SimLev.chk_stop("ut3.lag_auto", "backcast_fit")
         lag = cand[jm]
         prep = _bc_prepare(data, product, index, ter, leverage, rate, fx, rl, ter_basis, rate_basis,
@@ -823,7 +824,7 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
 
     make_obs(rws) = (pos = findall(has[rws]); (pos = pos, logp = Float64[_libm().log(v) for v in prep.prod[rws][pos]]))
     obs = make_obs(win)
-    # seit 1.6.4: ohne Renditepaare wäre die Zielfunktion leer (B-017; bis 1.6.3 Ergebnis an der Suchgrenze)
+    # seit 1.6.4: ohne Renditepaare wäre die Zielfunktion leer (bis 1.6.3 Ergebnis an der Suchgrenze)
     objective != "level" && horizon >= length(obs.pos) && SimLev.chk_stop("e4.horizont", fn, length(obs.pos))
 
     function fit_reg(rws)
@@ -844,13 +845,13 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
                                     "df" => fs["df"], "gcv" => fs["gcv"]))
     end
     reg = fit_reg(win)
-    fixed1 = _as_rlist(fixed)                                  # seit 1.6.4: Länge 1 wie Einzelwert (Entscheidung 4)
+    fixed1 = _as_rlist(fixed)                                  # seit 1.6.4: Länge 1 wie Einzelwert
     for k in collect(keys(fixed1))
         fixed1[k] = SimLev.chk_scalar(fixed1[k])
     end
     par0 = _modify_list(RList("drag" => 0.0, "spread" => 0.0, "beta" => 1.0), fixed1)
 
-    # Fenster rws (seit 1.6.4, B-068, B-106; R `make_obj`): Einheiten und Basis einmal je Fit auf rws (elementweise
+    # Fenster rws (seit 1.6.4; R `make_obj`): Einheiten und Basis einmal je Fit auf rws (elementweise
     # wie _bc_model_returns(prep, p, model, rg)[rws]); hängt die Basis vom gesuchten beta ab (Strukturmodell), je
     # Auswertung nur auf rws
     rows_of(rws, rg) = _bc_rows(prep, (model == "structural" && "beta" in fit) ? nothing : _bc_base(prep, par0, model, rg)[rws], rws)
@@ -868,15 +869,15 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
         end
     end
 
-    # metrics = false (Validierung, seit 1.6.4, B-070): im Gitter nur die Zielwerte, ohne Fehlermatrix, Metrik- und
+    # metrics = false (Validierung, seit 1.6.4): im Gitter nur die Zielwerte, ohne Fehlermatrix, Metrik- und
     # Gittertabelle (genutzt wird dort nur par)
     function run_fit(rws, ob, rg; metrics::Bool = true)
         isempty(fit) && return (par = copy(par0), value = make_obj(rws, ob, rg)(Float64[]), grid = nothing, metrics = nothing)
         if method == "grid"
             length(fit) != 1 && chk_stop("c.m_run_fit")
             # seit 1.6.3 je Gitterpunkt einmal gerechnet (bis 1.6.2 für Zielwert und Fehlermatrix getrennt; gleiche
-            # Parameter, reine Funktionen ohne Meldungen); seit 1.6.4 nur auf rws mit der Basis vorab (B-068) und je
-            # Punkt ein _bc_errors (B-069: "level" bei objective = "level", horizon bleibt dort unausgewertet, sonst
+            # Parameter, reine Funktionen ohne Meldungen); seit 1.6.4 nur auf rws mit der Basis vorab und je
+            # Punkt ein _bc_errors ("level" bei objective = "level", horizon bleibt dort unausgewertet, sonst
             # "hybrid"; Zielwert wie _bc_objective)
             w = rows_of(rws, rg)
             ix = 1:length(rws)
@@ -928,7 +929,7 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
     end
 
     res = run_fit(win, obs, reg)
-    # seit 1.6.5 (CR2-A-5, K22): Schätzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden
+    # seit 1.6.5: Schätzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden
     for k in fit
         v = Float64(res.par[k])
         edge = if method == "grid"
@@ -957,7 +958,7 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
             nothing
         end
         if model == "structural" || rg_tr !== nothing
-            res_tr = run_fit(tr_rows, ob_tr, rg_tr; metrics = false)   # nur par (B-070)
+            res_tr = run_fit(tr_rows, ob_tr, rg_tr; metrics = false)   # nur par
             d_te = _bc_diagnostics(_bc_model_returns(prep, res_tr.par, model, rg_tr)[te_rows],
                                    1:length(te_rows), ob_te, prep.dates[te_rows])
             d_te0 = _bc_diagnostics(_bc_model_returns(prep, par0, model, rg_tr)[te_rows],
@@ -987,7 +988,7 @@ function backcast_fit(data, product, index; ter = 0, leverage = 1, rate = nothin
     out["grid"] = res.grid
     out["grid_metrics"] = res.metrics
     out["validation"] = oos
-    out["convergence"] = conv                                  # seit 1.6.5 (CR2-A-5)
+    out["convergence"] = conv                                  # seit 1.6.5
     out["regression"] = reg
     out["inception"] = inception
     out["window"] = DP._as_dates([prep.dates[w0], prep.dates[w1]])
@@ -1061,15 +1062,15 @@ println(count(==("product"), bc["source"]))
 function backcast(fit_pos = nothing; fit = fit_pos, data = nothing, params = nothing, splice = "inception",
                   fill = ("locf", "linear", "stine", "model"), rebase = nothing, kwargs...)
     fill = DP._match_arg(fill, ("locf", "linear", "stine", "model"))
-    fn = "backcast"                                            # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "backcast"                                            # seit 1.6.4 vor der Rechnung
     SimLev.chk_dots([String(k) for (k, _) in kwargs], ["product", "index", "ter", "leverage", "rate", "fx", "rate_lag",
-                    "ter_basis", "rate_basis", "accrual", "index_fill", "lag", "model"], fn)   # Entscheidung 21
+                    "ter_basis", "rate_basis", "accrual", "index_fill", "lag", "model"], fn)
     fit === nothing || (fit isa RList && inherits(fit, "SimLevBackcastFit")) || chk_stop("c.m_backcast")
-    SimLev.chk_df(data, fn, "data"; null_ok = true)             # Entscheidung 6
+    SimLev.chk_df(data, fn, "data"; null_ok = true)
     _bc_check_par(params, fn, "params"; null_ok = true)
     splice = SimLev.chk_scalar(splice)
-    splice isa Union{AbstractString,Date,DateTime} || SimLev.chk_stop("e4.splice", fn)   # Entscheidung 7 und 15
-    rebase = SimLev.chk_num1(rebase, fn, "rebase"; lo = 0, lo_open = true, null_ok = true)   # B-017
+    splice isa Union{AbstractString,Date,DateTime} || SimLev.chk_stop("e4.splice", fn)
+    rebase = SimLev.chk_num1(rebase, fn, "rebase"; lo = 0, lo_open = true, null_ok = true)
     data = SimLev.as_rframe(data)
     E = _libm()
     if fit === nothing
@@ -1097,7 +1098,7 @@ function backcast(fit_pos = nothing; fit = fit_pos, data = nothing, params = not
         lag = Int(trunc(something(get(dots, "lag", nothing), 0)))
     else
         (fit isa RList && inherits(fit, "SimLevBackcastFit")) || chk_stop("c.m_backcast")
-        isempty(kwargs) || SimLev.chk_stop("e4.fit_angabe", fn, String(first(keys(kwargs))))   # Entscheidung 71
+        isempty(kwargs) || SimLev.chk_stop("e4.fit_angabe", fn, String(first(keys(kwargs))))
         a = copy(fit["call_args"])
         if data !== nothing
             a["data"] = data                                   # seit 1.6.4 wie im Fit geprüft
@@ -1125,7 +1126,7 @@ function backcast(fit_pos = nothing; fit = fit_pos, data = nothing, params = not
         sd0 = DP._days(DP._to_date(splice, "splice"))
         (length(sd0) != 1 || isnan(sd0[1])) && chk_stop("c.m_backcast_5")
         cand = [i for i in obs if prep.dates[i] >= sd0[1]]
-        isempty(cand) && error("Kein Produktkurs ab dem Verkettungsdatum vorhanden (letzter Produktkurs am $(DP._date_str(prep.dates[maximum(obs)]))).")   # seit 1.6.4 ohne Eingabewert
+        isempty(cand) && error(chk_msg("m.backcast", DP._date_str(prep.dates[maximum(obs)])))   # seit 1.6.4 ohne Eingabewert
         cand[1]
     end
     lr1(v) = E.log1p(max(isfinite(v) ? v : 0.0, -0.999999))
@@ -1156,7 +1157,7 @@ function backcast(fit_pos = nothing; fit = fit_pos, data = nothing, params = not
         source[seg] .= [isnan(v) ? "filled" : "product" for v in pv]
         if last_obs < n
             source[last_obs+1:n] .= "filled"
-            # seit 1.6.5 (K23, CR2-B-4): Produktkurse enden vor dem Datenende -> Warnung (R backcast)
+            # seit 1.6.5: Produktkurse enden vor dem Datenende -> Warnung (R backcast)
             @warn SimLev.chk_msg("c.bc_ende", fn, DP._date_str(prep.dates[last_obs]), n - last_obs)
         end
         r_seg = vcat(NA, Float64[pf[i] / pf[i-1] - 1 for i in 2:length(pf)])
@@ -1165,7 +1166,7 @@ function backcast(fit_pos = nothing; fit = fit_pos, data = nothing, params = not
     end
     lr_all = Float64[lr1(v) for v in r_out]
     lr_mod = Float64[lr1(v) for v in r_mod]
-    # seit 1.6.5 (CR2-B-1): Renditen nur bis min(first_idx, k0) genullt, value ab k0 nicht NA; model am ersten Tag
+    # seit 1.6.5: Renditen nur bis min(first_idx, k0) genullt, value ab k0 nicht NA; model am ersten Tag
     # mit Index und Produkt verankert (R backcast)
     f0 = k0 > 0 ? min(first_idx, k0) : first_idx
     lr_all[1:f0] .= 0.0; lr_mod[1:first_idx] .= 0.0
@@ -1185,7 +1186,7 @@ function backcast(fit_pos = nothing; fit = fit_pos, data = nothing, params = not
     end
     f0 > 1 && (value[1:f0-1] .= NA)
     first_idx > 1 && (model_v[1:first_idx-1] .= NA)
-    # seit 1.6.5 (K11, CR2-B-2): an Produkttagen genau der Produktkurs
+    # seit 1.6.5: an Produkttagen genau der Produktkurs
     for i in 1:n
         source[i] == "product" && (value[i] = prod[i])
     end
@@ -1326,7 +1327,7 @@ Liefert `(svg, data)`; `data`: `backcast` (`date`, `value`, `model`, `source`
 der gezeichneten Zeilen, d. h. mit endlichem `value`).
 """
 function plot_SimLevBackcast(x; log = true, file = nothing, width = 720, height = 450)
-    log = SimLev.chk_bool1(log, "plot.SimLevBackcast", "log")::Bool   # seit 1.6.4 (B-051)
+    log = SimLev.chk_bool1(log, "plot.SimLevBackcast", "log")::Bool   # seit 1.6.4
     val = x["value"]; mdl = x["model"]
     d = DP._days(x["date"])
     ok = isfinite.(val)

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../r/man/figures/logo.png" alt="SimLev-Logo" width="220" />
+  <img src="../assets/logo.png" alt="SimLev-Logo" width="220" />
 </p>
 
 <h1 align="center">SimLev für Julia</h1>
@@ -34,7 +34,7 @@ C-Compiler): `Pkg.add` bzw. `Pkg.build` führt `deps/build.jl` aus, das die
 Bibliothek von SimLev (Quellen in `deps/core/`) übersetzt; einen anderen
 Compiler wählt `ENV["SIMLEV_CXX"]`. Ohne die Bibliothek bricht `using SimLev` mit einem
 Hinweis auf `Pkg.build` ab. Das erste `using SimLev` nach der Installation oder einer Änderung
-kompiliert das Paket vor (auf zwei Kernen rund 5 min, Speicherspitze rund 3 GB); danach
+kompiliert das Paket vor (auf zwei Kernen rund 10 min); danach
 brauchen die ersten Aufrufe der Hauptfunktionen meist unter 1 s.
 
 <!-- beispiele: nicht ausführen -->
@@ -45,8 +45,8 @@ Pkg.add(url = "https://github.com/chemicalstats/SimLev-Repos", subdir = "julia")
 # Pkg.develop(path = "pfad/zu/SimLev-Repos/julia")
 ```
 
-Beim ersten `using SimLev` kompiliert Julia das Paket einmalig vor (einige
-Minuten); danach lädt es in unter einer Sekunde, und der erste Aufruf einer
+Beim ersten `using SimLev` kompiliert Julia das Paket einmalig vor (auf zwei
+Kernen rund 10 min); danach lädt es in unter einer Sekunde, und der erste Aufruf einer
 Hauptfunktion in einer Sitzung braucht höchstens etwa eine Sekunde.
 
 ## Kurzbeispiel

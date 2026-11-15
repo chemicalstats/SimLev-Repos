@@ -191,7 +191,7 @@ TT2 <- list(
   deplete = c("withdrawal_simulation(R[, 1:4], withdrawal_rule('constant', rate = 12), inflation = 2, cost_basis = 50, tax = tax_profile(church_tax = 8, guenstigerpruefung = TRUE, income = income_tariff(20000)))",
               "withdrawal_simulation(R[:, :4], rule=withdrawal_rule(type='constant', rate=12), inflation=2, cost_basis=50, tax=simlev.tax_profile(church_tax=8, guenstigerpruefung=True, income=simlev.income_tariff(20000)))",
               'withdrawal_simulation(R[:, 1:4], withdrawal_rule("constant"; rate = 12); inflation = 2, cost_basis = 50, tax = SL.tax_profile(; church_tax = 8, guenstigerpruefung = true, income = SL.income_tariff(20000)))'),
-  # Einkommen zählt nicht zum zvE (Entscheidung 3)
+  # Einkommen zählt nicht zum zvE
   income = c("withdrawal_simulation(R[, 1:4], withdrawal_rule('constant', rate = 5), inflation = 2, cost_basis = 50, income = list(start = 3, amount = 12000), tax = tax_profile(guenstigerpruefung = TRUE, income = income_tariff(9000)))",
              "withdrawal_simulation(R[:, :4], rule=withdrawal_rule(type='constant', rate=5), inflation=2, cost_basis=50, income={'start': 3, 'amount': 12000}, tax=simlev.tax_profile(guenstigerpruefung=True, income=simlev.income_tariff(9000)))",
              'withdrawal_simulation(R[:, 1:4], withdrawal_rule("constant"; rate = 5); inflation = 2, cost_basis = 50, income = [Dict("start" => 3, "amount" => 12000)], tax = SL.tax_profile(; guenstigerpruefung = true, income = SL.income_tariff(9000)))'),
@@ -857,7 +857,7 @@ TB("withdrawal_perfect_rate", "Meldungen und Warnungen von withdrawal_perfect_ra
     r"(result = withdrawal_perfect_rate([1.05, np.inf]))",
     r"(result = withdrawal_perfect_rate([1.05, Inf]))", inp = ein("withdrawal/pwr_err_inf", c()))))
 TB("withdrawal_simulation", "Meldungen und Warnungen von withdrawal_simulation je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
-  zeile("ws_err_wrapper_infl",   # seit 1.6.4 (K43 RS B3, Meldung mit Funktionsnamen, Entscheidung 155)
+  zeile("ws_err_wrapper_infl",   # seit 1.6.4 (Meldung mit Funktionsnamen)
     r"(dw <- data.frame(date = seq.Date(as.Date('2019-11-04'), by = 'day', length.out = 400), A = 100 * cumprod(1 + sin(1:400) / 100), B = 50 * cumprod(1 + cos(1:400) / 200))
 inner <- create_strategy(A = asset_config('etf', 'bnh', 0.6), B = asset_config('etf', 'bnh', 0.4))
 x <- wrapper_nav(dw, wrapper_config(inner, costs = funds_costs(0, 0))); withdrawal_simulation(x, inflation = 'x'))",
@@ -868,7 +868,7 @@ result = withdrawal_simulation(x, inflation='x'))",
     r"(dw = RFrame("date" => collect(Date(2019, 11, 4):Day(1):(Date(2019, 11, 4) + Day(399))), "A" => 100 .* cumprod(1 .+ sin.(1:400) ./ 100), "B" => 50 .* cumprod(1 .+ cos.(1:400) ./ 200))
 inner = create_strategy("A" => asset_config("etf", "bnh", 0.6), "B" => asset_config("etf", "bnh", 0.4))
 x = wrapper_nav(dw, wrapper_config(inner; costs = funds_costs(0, 0))); result = withdrawal_simulation(x; inflation = "x"))", inp = list()),
-  zeile("ws_err_kohorte_na",   # seit 1.6.4 (K43 RS B3, Meldung mit Funktionsnamen, Entscheidung 155)
+  zeile("ws_err_kohorte_na",   # seit 1.6.4 (Meldung mit Funktionsnamen)
     r"(dc <- data.frame(date = seq.Date(as.Date('2015-01-01'), by = 'month', length.out = 40), p = 100 * cumprod(1 + sin(1:40) / 50))
 x <- withdrawal_cohorts(dc, price = 'p', years = 1, inflation = 2); x$inflation[1, 1] <- NA; withdrawal_simulation(x))",
     r"(dc = pd.DataFrame({'date': pd.date_range('2015-01-01', periods=40, freq='MS'), 'p': 100 * np.cumprod(1 + np.sin(np.arange(1, 41)) / 50)})
@@ -1117,15 +1117,15 @@ TB("withdrawal_max_rate", "Meldungen und Warnungen von withdrawal_max_rate je Ze
     r"(result = withdrawal_max_rate(R, rule=1))",
     r"(result = withdrawal_max_rate(R, 1))", inp = ein("withdrawal/mr_err_rule2", c("R")))))
 TB("withdrawal_horizon", "Meldungen und Warnungen von withdrawal_horizon je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
-  zeile("hz_err_years_max",   # seit 1.6.4 Fehler (Entscheidung 46: höchstens 100 Jahre; bis 1.6.3 Teil hz_draw_walker von horizonte mit 1:250)
+  zeile("hz_err_years_max",   # seit 1.6.4 Fehler (höchstens 100 Jahre; bis 1.6.3 Teil hz_draw_walker von horizonte mit 1:250)
     r"(SimLev:::.draw_horizon(withdrawal_horizon('discrete', years = 1:250, prob = (1:250)^2), 50))",
     r"(result = W._draw_horizon(withdrawal_horizon(type='discrete', years=np.arange(1, 251), prob=np.arange(1, 251) ** 2.0), 50))",
     r"(result = W._draw_horizon(withdrawal_horizon("discrete"; years = 1:250, prob = Float64.(1:250) .* (1:250)), 50))", inp = ein("withdrawal/hz_draw_walker", c())),
-  zeile("hz_err_min_frac",   # seit 1.6.4 Fehler (Entscheidungen 19, 47; bis 1.6.3 Teil hz_small von horizonte mit min = 0.2)
+  zeile("hz_err_min_frac",   # seit 1.6.4 Fehler (bis 1.6.3 Teil hz_small von horizonte mit min = 0.2)
     r"(withdrawal_horizon('normal', mean = 1, sd = 3, min = 0.2, max = 3))",
     r"(result = withdrawal_horizon(type='normal', mean=1, sd=3, min=0.2, max=3))",
     r"(result = withdrawal_horizon("normal"; mean = 1, sd = 3, min = 0.2, max = 3))", inp = ein("withdrawal/hz_small", c())),
-  zeile("hz_err_sample_frac",   # seit 1.6.4 Fehler (Entscheidungen 19, 47; bis 1.6.3 Teil hz_sample von horizonte)
+  zeile("hz_err_sample_frac",   # seit 1.6.4 Fehler (bis 1.6.3 Teil hz_sample von horizonte)
     r"(withdrawal_horizon('sample', years = c(3.7, 12, 30)))",
     r"(result = withdrawal_horizon(type='sample', years=[3.7, 12, 30]))",
     r"(result = withdrawal_horizon("sample"; years = [3.7, 12, 30]))", inp = ein("withdrawal/hz_sample", c())),

@@ -309,10 +309,16 @@ test_that("Tarif: mitgelieferte Datei, Geltung und print", {
   tabelle("Tarif: mitgelieferte Datei, Geltung und print",
     pruef(expect_true(any(grepl("Geltung: ab VZ 2026", out, fixed = TRUE))),
           quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_true(any(grepl("69 879 - 277 825", out, fixed = TRUE))),
-          quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_true(any(grepl("Soli: 5.5 % der ESt, wenn die ESt 20 350 EUR \u00fcbersteigt", out, fixed = TRUE))),
-          quelle = "Handrechnung (Herleitung im Test)"))
+    pruef(expect_true(any(grepl("69 879 bis 277 825 EUR   0,42 \u00b7 x - 11 135,63", out, fixed = TRUE))),
+          quelle = "§ 32a Abs. 1 Nr. 4 EStG (VZ 2026), Formel wie im Gesetz (seit 1.6.6)"),
+    pruef(expect_true(any(grepl("(914,51 \u00b7 y + 1 400) \u00b7 y", out, fixed = TRUE))),
+          quelle = "§ 32a Abs. 1 Nr. 2 EStG (VZ 2026)"),
+    pruef(expect_true(any(grepl("Grundfreibetrag: 12 348 EUR; Spitzensteuersatz: 45 % ab 277 826 EUR", out, fixed = TRUE))),
+          quelle = "§ 32a Abs. 1 Nr. 1 und 5 EStG (VZ 2026)"),
+    pruef(expect_true(any(grepl("Solidarit\u00e4tszuschlag: 5,5 % der Einkommensteuer, wenn sie 20 350 EUR \u00fcbersteigt", out, fixed = TRUE))),
+          quelle = "§§ 3 Abs. 3, 4 SolZG (VZ 2026)"),
+    pruef(expect_true(any(grepl("100 000   30 864,00   1 251,16                   30,86 %           42,00 %", out, fixed = TRUE))),
+          quelle = "Beispielwert: T(100 000) = 0,42 x - 11 135,63 = 30 864; Soli 5,5 % = 1 697,52 > 11,9 % (30 864 - 20 350) = 1 251,16"))
   # Datei ist mit Basis-R lesbar
   d <- read.csv(system.file("extdata", "steuertarif.csv", package = "SimLev"), comment.char = "#")
   tabelle("Tarif: mitgelieferte Datei, Geltung und print",
@@ -478,6 +484,163 @@ test_that("Plausibilitaet der Zonen (Grenzsteuersatz, T(x) <= x) und Trennzeiche
           quelle = "Kopf der Tarifdatei (inst/extdata)"),
     pruef(expect_true(any(grepl("soli: PROZENT", hd, fixed = TRUE))),
           quelle = "Handrechnung (Herleitung im Test)"))
+})
+
+# Tarifdateien je Veranlagungsjahr 2000 bis 2026 (seit 1.6.6; Recherche mit Fundstellen in
+# den Kopfkommentaren der Dateien): Vergleichswerte, Tarifwährung DM, Tabellenstufen, Horner-Zwischenrundung, Kern = R
+.ty <- function(y) tax_tariff(year = y)
+.KURS <- 1.95583
+
+test_that("Tarifdateien 2000 bis 2026: Auswahl mit year, neueste ohne Argument, Kopie steuertarif.csv", {
+  ext <- system.file("extdata", package = "SimLev")
+  fs <- list.files(ext, pattern = "^steuertarif_[0-9]{4}\\.csv$")
+  tt <- tax_tariff()
+  tabelle("Tarifdateien 2000 bis 2026: Auswahl mit year, neueste ohne Argument, Kopie steuertarif.csv",
+    ident(fs, sprintf("steuertarif_%d.csv", 2000:2026),
+          quelle = "je Veranlagungsjahr eine Datei"),
+    ident(basename(tt$file), "steuertarif_2026.csv",
+          quelle = "ohne Jahr die neueste Datei"),
+    ident(tt, .ty(2026),
+          quelle = "tax_tariff() = tax_tariff(year = 2026)"),
+    ident(unname(tools::md5sum(file.path(ext, "steuertarif.csv"))), unname(tools::md5sum(file.path(ext, "steuertarif_2026.csv"))),
+          quelle = "steuertarif.csv bleibt als Kopie der neuesten Datei (bestehende Pfadangaben)"),
+    ident(tt$geltung, "ab VZ 2026",
+          quelle = "Datei 2026 gilt ab VZ 2026"),
+    ident(.ty(2000)$geltung, "VZ 2000 (Deutsche Mark)",
+          quelle = "Kopf der Datei 2000"),
+    ident(.ty(2000)$waehrung, .KURS,
+          quelle = "Zeile waehrung,1.95583"),
+    ident(.ty(2001)$rundung, list(stufe = 54, zuschlag = 27, stellen = 3),
+          quelle = "§ 32a Abs. 2, 3 EStG 2001: Stufe 54 DM, Zuschlag 27 DM, Horner 3 Stellen"),
+    ident(.ty(2004)$rundung, NULL,
+          quelle = "ab VZ 2004 volle Euro, keine Zwischenrundung (keine Zeile rundung)"),
+    pruef(for (y in 2000:2026) expect_no_warning(.ty(y)),
+          quelle = "alle Dateien ohne Sprungwarnung (Sprungpruefung an Stufentarife angepasst)"))
+  # Datenkopien in Python und Julia gleich der R-Datei (im Klon)
+  root <- normalizePath(file.path(getwd(), "..", ".."), mustWork = FALSE)
+  if (dir.exists(file.path(root, "python", "simlev", "data"))) {
+    for (f in c(fs, "steuertarif.csv")) {
+      m <- tools::md5sum(file.path(root, c("r/inst/extdata", "python/simlev/data", "julia/data"), f))
+      tabelle("Tarifdateien 2000 bis 2026: Auswahl mit year, neueste ohne Argument, Kopie steuertarif.csv",
+        ident(length(unique(m)), 1L, quelle = "Kopien in r/inst/extdata, python/simlev/data, julia/data gleich"))
+    }
+  }
+})
+
+test_that("Tarifdateien: veroeffentlichte Vergleichswerte (Recherche, 42 Werte)", {
+  # vz, zvE, Einheit, tarifliche ESt (Recherche p166, werkzeug/vergleich.csv): 2000 amtliche Grundtabelle (BGBl. I 1999
+  # S. 421 ff.), sonst sekundaer (lohn-info.de, finanz.de); 2022a/2024a = Stand vor dem rueckwirkenden Gesetz
+  v <- read.csv(text = c("vz,zve,einheit,est",
+    "2000,13499,DM,0", "2000,13500,DM,12", "2000,13554,DM,24", "2000,19980,DM,1600", "2000,49950,DM,10497",
+    "2000,99954,DM,30690", "2000,114642,DM,37892",
+    "2026,12500,EUR,21", "2026,20000,EUR,1570", "2026,30000,EUR,4217", "2026,50000,EUR,10548", "2026,100000,EUR,30864",
+    "2013,20000,EUR,2677", "2013,50000,EUR,12823", "2013,90000,EUR,29604",
+    "2015,20000,EUR,2611", "2015,50000,EUR,12757", "2015,90000,EUR,29538",
+    "2016,20000,EUR,2560", "2016,50000,EUR,12636", "2016,90000,EUR,29405",
+    "2018,20000,EUR,2467", "2018,50000,EUR,12432", "2018,90000,EUR,29178",
+    "2020,20000,EUR,2346", "2020,50000,EUR,12141", "2020,90000,EUR,28836",
+    "2022,20000,EUR,2138", "2022,50000,EUR,11816", "2022,90000,EUR,28463",
+    "2022a,20000,EUR,2207", "2022a,50000,EUR,11884", "2022a,90000,EUR,28532",
+    "2024,20000,EUR,1725", "2024,50000,EUR,10872", "2024,90000,EUR,27163",
+    "2024a,20000,EUR,1759", "2024a,50000,EUR,10906", "2024a,90000,EUR,27197",
+    "2025,20000,EUR,1639", "2025,50000,EUR,10691", "2025,90000,EUR,26888"), colClasses = c(vz = "character"))
+  # fruehere Staende aus den Kopfkommentaren der Dateien 2022 und 2024
+  alt <- list(
+    "2022a" = tax_tariff(.tt_file(c("art,ab,bezug,teiler,a,b,c", "zone,0,0,1,0,0,0", "zone,9985,9984,10000,1008.70,1400,0",
+                                    "zone,14927,14926,10000,206.43,2397,938.24", "zone,58597,0,1,0,0.42,-9267.53",
+                                    "zone,277826,0,1,0,0.45,-17602.28", "soli,16956,,,5.5,11.9,"))),
+    "2024a" = tax_tariff(.tt_file(c("art,ab,bezug,teiler,a,b,c", "zone,0,0,1,0,0,0", "zone,11605,11604,10000,922.98,1400,0",
+                                    "zone,17006,17005,10000,181.19,2397,1025.38", "zone,66761,0,1,0,0.42,-10602.13",
+                                    "zone,277826,0,1,0,0.45,-18936.88", "soli,18130,,,5.5,11.9,"))))
+  ist <- vapply(seq_len(nrow(v)), function(i) {
+    t <- if (v$vz[i] %in% names(alt)) alt[[v$vz[i]]] else .ty(as.integer(v$vz[i]))
+    k <- if (is.null(t$waehrung)) 1 else t$waehrung
+    zv <- if (v$einheit[i] == "DM") v$zve[i] / k else v$zve[i]
+    round(.T(zv, t) * k, 6)
+  }, 0)
+  tabelle("Tarifdateien: veroeffentlichte Vergleichswerte (Recherche, 42 Werte)",
+    ident(nrow(v), 42L, quelle = "Recherche, Abschnitt 6.4"),
+    wert(ist, as.numeric(v$est),
+         quelle = "Grundtabelle 2000 (BGBl. I 1999 S. 421 ff.; zvE in DM, umgerechnet mit 1,95583), lohn-info.de, finanz.de"))
+})
+
+test_that("Tarifwaehrung DM, Tabellenstufen und Horner-Zwischenrundung (§ 32a Abs. 2, 3 EStG bis 2003)", {
+  t00 <- .ty(2000); t01 <- .ty(2001); t02 <- .ty(2002)
+  xdm <- function(t, dm) .tariff_x(t, dm / .KURS)
+  tabelle("Tarifwaehrung DM, Tabellenstufen und Horner-Zwischenrundung (§ 32a Abs. 2, 3 EStG bis 2003)",
+    wert(vapply(c(13499, 13500, 20000, 50000, 100000), function(z) xdm(t00, z), 0), c(13446, 13500, 19980, 49950, 99954),
+         quelle = "§ 32a Abs. 2 EStG 2000: auf durch 54 teilbaren DM-Betrag abrunden"),
+    wert(vapply(c(14093, 14094, 20000, 50000, 100000), function(z) xdm(t01, z), 0), c(14067, 14121, 20007, 49977, 99981),
+         quelle = "§ 32a Abs. 2 EStG 2001: durch 54 teilbar abrunden, um 27 DM erhoehen"),
+    wert(vapply(c(14093, 14094, 20000, 50000, 100000), function(z) round(.T(z / .KURS, t01) * .KURS, 6), 0), c(0, 16, 1315, 9657, 29272),
+         quelle = "Recherche 6.3 (Regel aus dem Gesetzestext; ohne unabhaengigen Vergleich)"),
+    wert(vapply(c(7235, 7236, 7271, 7272), function(z) .tariff_x(t02, z), 0), c(7218, 7254, 7254, 7290),
+         quelle = "§ 32a Abs. 2 EStG 2002: durch 36 teilbar abrunden, um 18 EUR erhoehen"),
+    wert(vapply(c(7235, 7236, 20000, 50000, 100000, 300000), function(z) .T(z, t02), 0), c(0, 10, 3235, 14440, 38623, 135630),
+         quelle = "Recherche 6.3 (VZ 2002)"),
+    wert(round(c(.T(20000, t00), .S(.T(20000, t00), t00)), 2), c(3577.51, 196.76),
+         quelle = "ESt und Soli in EUR ungerundet = Betrag in DM / 1,95583 (hier auf Cent gezeigt)"),
+    ident(.T(20000, t00), round(.T(20000, t00) * .KURS) / .KURS,
+          quelle = "ESt in EUR = volle DM / 1,95583, ohne weitere Rundung"),
+    ident(.S(.T(50000, t00), t00), (floor(round(min(0.055 * round(.T(50000, t00) * .KURS), 0.2 * (round(.T(50000, t00) * .KURS) - 1836)) * 100, 6)) / 100) / .KURS,
+          quelle = "§ 4 SolZG: Bruchteile eines Pfennigs bleiben ausser Ansatz, danach in EUR"))
+  # Horner-Zwischenrundung: Zahl der Stufen bis 600 000 (Tarifwaehrung), deren Steuer sich durch das Kuerzen auf drei
+  # Stellen aendert (Recherche, werkzeug/horner.R: 2000: 3 Stufen, 2001: 2, 2002: 1, jeweils -1)
+  ohne <- function(t) { t$rundung$stellen <- NA_real_; t }
+  n_diff <- function(t) {
+    k <- if (is.null(t$waehrung)) 1 else t$waehrung
+    xs <- seq(0, 600000, by = t$rundung$stufe); t0 <- ohne(t)
+    d <- vapply(xs, function(z) round((.T(z / k, t) - .T(z / k, t0)) * k, 6), 0)
+    c(sum(d != 0), unique(d[d != 0]))
+  }
+  tabelle("Tarifwaehrung DM, Tabellenstufen und Horner-Zwischenrundung (§ 32a Abs. 2, 3 EStG bis 2003)",
+    wert(n_diff(t00), c(3, -1), quelle = "§ 32a Abs. 3 EStG 2000: Zwischenergebnisse mit drei Dezimalstellen"),
+    wert(n_diff(t01), c(2, -1), quelle = "§ 32a Abs. 3 EStG 2001"),
+    wert(n_diff(t02), c(1, -1), quelle = "§ 32a Abs. 3 EStG 2002 (Euro-Betrag)"))
+  # Kern (core/tariff_core_impl.h) = R-Referenz, auch an Stufen- und Zonengrenzen und bei gebrochenen Betraegen
+  zs <- c(-5, 0, 0.5, 6000, 6901.93, 6901.94, 7235, 7235.999999, 7236, 7253.99, 7254, 9251, 9252, 13500 / .KURS,
+          13554 / .KURS, 20000, 55007, 55008, 58642.7, 58643.2, 1e5, 3e5, 1234567.89)
+  for (y in 2000:2004) {
+    t <- .ty(y); p <- .wd_tariff_par(t, 0.09, TRUE)
+    e <- vapply(zs, function(z) .T(z, t), 0)
+    tabelle("Tarifwaehrung DM, Tabellenstufen und Horner-Zwischenrundung (§ 32a Abs. 2, 3 EStG bis 2003)",
+      ident(length(p), if (y <= 2003) 11L + 6L * nrow(t$zones) else 7L + 6L * nrow(t$zones),
+            quelle = "Parameter des Kerns mit vier Zusatzwerten nur bei waehrung/rundung"),
+      ident(.wd_tariff_check(p, zs, 1L), e, quelle = "Kern = R: ESt (VZ 2000 bis 2004)"),
+      ident(.wd_tariff_check(p, c(e, 0, 972, 972.01, 938.73, 938.74, 1500.5), 2L),
+            vapply(c(e, 0, 972, 972.01, 938.73, 938.74, 1500.5), function(v) .S(v, t), 0), quelle = "Kern = R: Soli (VZ 2000 bis 2004)"))
+  }
+})
+
+test_that("Sprungpruefung bei Stufen- und DM-Tarifen", {
+  src <- readLines(system.file("extdata", "steuertarif_2000.csv", package = "SimLev"))
+  tabelle("Sprungpruefung bei Stufen- und DM-Tarifen",
+    pruef(expect_no_warning(tax_tariff(.tt_file(src))),
+          quelle = "Datei 2000: Sprung an 13 500 DM (12,37) liegt unter einer Stufe (54 DM) mal Grenzsteuersatz plus 1"),
+    pruef(expect_warning(tax_tariff(.tt_file(src[!grepl("^rundung,", src)])), "springt an der Zonengrenze 13500 DM um 12.37 DM"),
+          quelle = "ohne Zeile rundung gilt die Grenze 1 DM: Warnung wie bei SimLev 1.6.5 (in DM)"))
+})
+
+test_that("Anzeige: Formeln wie § 32a, Beispielwerte, Vergleich zweier Jahre", {
+  out00 <- capture.output(print(.ty(2000)))
+  v <- tax_tariff_compare(2025, 2026, income = c(0, 20000, 100000))
+  tabelle("Anzeige: Formeln wie § 32a, Beispielwerte, Vergleich zweier Jahre",
+    pruef(expect_true(any(grepl("Tarifwährung: DM (1 EUR = 1,95583 DM)", out00, fixed = TRUE))),
+          quelle = "DM-Tarif mit Kurs"),
+    pruef(expect_true(any(grepl("abgerundet auf ein Vielfaches von 54 DM:", out00, fixed = TRUE))),
+          quelle = "§ 32a Abs. 2 EStG 2000"),
+    pruef(expect_true(any(grepl("mit 3 Dezimalstellen, weitere Stellen fortgelassen (Horner-Schema)", out00, fixed = TRUE))),
+          quelle = "§ 32a Abs. 3 EStG 2000"),
+    pruef(expect_true(any(grepl("Grundfreibetrag: 13 499 DM (6 901,93 EUR); Spitzensteuersatz: 51 % ab 114 696 DM", out00, fixed = TRUE))),
+          quelle = "§ 32a Abs. 1 EStG 2000: bis 13 499 DM 0; ab 114 696 DM 0,51 x - 20 575"),
+    wert(v$table$tax_diff, c(0, 1570 - 1639, 30864 - 31088), quelle = "T_2026 - T_2025 (Vergleichswerte oben)"),
+    wert(v$table$avg_rate_2[-1], c(1570 / 20000, 30864 / 1e5) * 100, quelle = "Durchschnittssteuersatz ESt / zvE"),
+    ident(v$table$avg_rate_1[1], NA_real_, quelle = "zvE 0: kein Durchschnittssteuersatz"),
+    wert(v$table$marginal_rate_2[2], (2 * 173.10 * 0.2201 + 2397) / 10000 * 100,
+         quelle = "Grenzsteuersatz 2026 bei 20 000: (2 a z + b) / 10 000, z = (20 000 - 17 799) / 10 000"),
+    pruef(expect_s3_class(v, "SimLevTaxTariffCompare"), quelle = "Klasse"),
+    pruef(expect_true(any(grepl("Soli-Freigrenze     19 950 EUR            20 350 EUR", capture.output(print(v)), fixed = TRUE))),
+          quelle = "§ 3 Abs. 3 SolZG 2025 und 2026"))
 })
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════════

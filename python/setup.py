@@ -39,15 +39,18 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 # Gemeinsame Kerne von R und Python (Kopien aus core/ in src/core/, nur Header; die Huellen
 # binden sie ein, siehe core/simlev_core.h). Seit 1.6.3 alle src/core/*_core_impl.h ueber glob (bis 1.6.2 eine
 # Liste ohne wrapper_core_impl.h: build_ext baute nach einer Aenderung nur dieser Datei nicht neu)
-SHARED_HEADERS = ["core/simlev_core.h"] + sorted(
+SHARED_HEADERS = ["core/simlev_core.h"] + sorted(   # seit 1.6.6 auch die Teile der Indikatorbibliothek indicator_*.h
     os.path.relpath(f, os.path.join(_HERE, "src")).replace(os.sep, "/")
-    for f in glob.glob(os.path.join(_HERE, "src", "core", "*_core_impl.h")))
+    for f in set(glob.glob(os.path.join(_HERE, "src", "core", "*_core_impl.h")) +
+                 glob.glob(os.path.join(_HERE, "src", "core", "indicator_*.h"))))
 # Python-Huellen (nur hier): geteilte Kerne und Bibliothek slc (Zufall und Verteilungen, lineare
 # Algebra, Optimierer, Modelle, Grundfunktionen mit R-Regeln aus core/slc_rbase*)
 WRAPPERS = ["_ext.cpp", "_ext_research.cpp", "_ext_withdrawal.cpp", "_ext_engine.cpp",
             "_ext_slc.cpp", "_ext_slc_linalg.cpp", "_ext_slc_opt.cpp", "_ext_slc_models.cpp",
             "_ext_slc_rbase.cpp", "_ext_slc_rbase2.cpp",
-            "_ext_slc_prep.cpp"]   # seit 1.6.0: Kerne fuer Wirtsfunktionen (core/slc_prep.h), Brent fmin
+            "_ext_slc_prep.cpp",   # seit 1.6.0: Kerne fuer Wirtsfunktionen (core/slc_prep.h), Brent fmin
+            "_ext_indicator.cpp",  # seit 1.6.6: Indikatorbibliothek (core/indicator_core_impl.h)
+            "_ext_slc_cop.cpp"]    # seit 1.6.6: Copula-Familien (core/slc_cop.h)
 # Bibliothek slc: Kopien aus core/
 SLC = sorted(os.path.relpath(f, os.path.join(_HERE, "src")).replace(os.sep, "/")
              for f in glob.glob(os.path.join(_HERE, "src", "core", "slc*.cpp")))

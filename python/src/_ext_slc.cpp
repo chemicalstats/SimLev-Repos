@@ -204,7 +204,7 @@ static PyObject *slc_sample(PyObject *self, PyObject *args)
     Py_RETURN_NONE;
 }
 
-/* Länderblöcke von bootstrap_pooled (seit 1.6.5, Paket E, K40/CR2-6; simlev/planning.py über _lib.pooled_draw):
+/* Länderblöcke von bootstrap_pooled (seit 1.6.5; simlev/planning.py über _lib.pooled_draw):
  * slc_pooled_draw(state, ctry_out int32[nper n], row_out int32[nper n], nr int64[nc], cw float64[nc], L, nper, n) */
 static PyObject *slc_pooled_draw(PyObject *self, PyObject *args)
 {

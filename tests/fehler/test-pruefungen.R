@@ -16,7 +16,7 @@ local({
 test_that("rebalance_trigger mit fuehrendem NA", {
   df <- data.frame(date = seq.Date(as.Date("2020-01-01"), by = "day", length.out = 6),
                    target_leverage = c(NA, 2, 2.3, 2.3, 1.9, 2), sigma_ewma = c(NA, NA, .1, .2, .1, .1))
-  # seit 1.6.5 (CR2-D-1, K15): der letzte Schritt 1.9 -> 2 liegt genau auf der Schwelle 0.10 (als Gleitkommazahl
+  # seit 1.6.5: der letzte Schritt 1.9 -> 2 liegt genau auf der Schwelle 0.10 (als Gleitkommazahl
   # 0.10000000000000009) und loest nicht mehr aus
   expect_equal(rebalance_trigger(df, "abs_leverage")$rebal_trigger, c(FALSE, FALSE, TRUE, FALSE, TRUE, FALSE))
   expect_equal(rebalance_trigger(df, "vol_band")$rebal_trigger, c(FALSE, FALSE, FALSE, TRUE, TRUE, FALSE))
@@ -29,7 +29,7 @@ test_that("verstaendliche Fehler und Umwandlungen", {
   ref <- simulation(d, .bt_st1())
   dc <- d; dc$date <- as.character(dc$date)
   expect_message(r <- simulation(dc, .bt_st1()), "Text"); expect_identical(r$worth, ref$worth)
-  # seit 1.6.4 (Entscheidung 15): Datumsspalte als Faktor ist ein Fehler (bis 1.6.3 still in Text umgewandelt)
+  # seit 1.6.4: Datumsspalte als Faktor ist ein Fehler (bis 1.6.3 still in Text umgewandelt)
   df <- d; df$date <- factor(df$date); expect_error(simulation(df, .bt_st1()), "Spalte 'date' darf kein Faktor")
   dx <- d; dx$date <- format(dx$date, "%d.%m.%Y"); expect_error(simulation(dx, .bt_st1()), "JJJJ-MM-TT")
   if (requireNamespace("tibble", quietly = TRUE)) expect_identical(simulation(tibble::as_tibble(d), .bt_st1())$worth, ref$worth)
@@ -194,7 +194,7 @@ test_that("share validation", {
   )
   
   expect_error(
-    asset_config(share = 1.5),   # seit 1.6.4 bei 1 < share <= 100 mit Hinweis (Entscheidung 12)
+    asset_config(share = 1.5),   # seit 1.6.4 bei 1 < share <= 100 mit Hinweis
     "share muss ein Anteil gr\u00f6\u00dfer 0 und h\u00f6chstens 1 sein \\(z. B. 0.6 f\u00fcr 60 %\\); Prozentangaben durch 100 teilen\\.$"
   )
   expect_error(
@@ -350,7 +350,7 @@ test_that("Fehler und Warnungen aus den Phasen tragen den Aufruf von simulation(
   expect_length(w, 1L)
   expect_null(conditionCall(w[[1]]))
   # Abbrueche und Warnungen aus dem Kern (seit 1.4.1) tragen den Aufruf von simulation() (bis 1.3.0 den der Phase).
-  # Seit 1.6.4 (Entscheidung 103) lehnt die Eingabepruefung Kurse ausserhalb von 1e-100 bis 1e100 ab; der bisherige Fall
+  # Seit 1.6.4 lehnt die Eingabepruefung Kurse ausserhalb von 1e-100 bis 1e100 ab; der bisherige Fall
   # (Split-Verhaeltnis 0 durch Unterlauf bei Kursen 1e300 und 1e-30) ist damit nicht mehr erreichbar. Geprueft werden
   # die Pruefung und der neue Kernabbruch bei nicht endlicher Stueckzahl; beide Meldungen nennen simulation im Text
   # (call. = FALSE wie die uebrigen Meldungen "simulation: ...").
@@ -374,7 +374,7 @@ local({
 .r7_sim <- function(...) suppressWarnings(suppressMessages(simulation(...)))
 .r7_out <- function(...) { out <- utils::capture.output(r <- .r7_sim(..., details = TRUE)); list(r = r, out = out) }
 
-test_that("C7-01: Listen-Strategien mit ungueltigem Regime/Klasse/Handelsart -> Fehler; Cookbook gueltig", {
+test_that("Listen-Strategien mit ungueltigem Regime/Klasse/Handelsart -> Fehler; Cookbook gueltig", {
   d <- data.frame(date = .r7_days("2020-01-01", "2020-03-31"), A = 100)
   mk <- function(...) list(A = modifyList(list(asset_class = "etf", trading = "bnh", share = 1, spread = 0), list(...)))
   expect_error(simulation(d, mk(tax_regime = "none"), tax = tax_profile()), "tax_regime von Asset 'A' ist ung\u00fcltig")   # seit 1.6.4 ohne Wert

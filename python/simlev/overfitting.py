@@ -39,7 +39,7 @@ from ._util import _geo_ann, _geo_ret
 from ._util import _which_max
 from ._util import _ext
 from ._util import _fmt_vec
-from ._util import _colmeans, _rank_avg
+from ._util import _colmeans
 from collections.abc import Mapping
 from ._pruefen import (chk_bool1, chk_dots, chk_fmt, chk_int1, chk_max, chk_msg, chk_nofactor, chk_num1,
                        chk_scalar, chk_stop)
@@ -119,12 +119,6 @@ def _cor(M):
     return np.asarray(_stats("cor")(M), dtype=np.float64)
 
 
-def _p_adjust(p, method, n):
-    # seit 1.6.4 (K43 UT2-N1) immer ein Vektor: p_adjust gibt für einen einzelnen unbenannten Wert eine Zahl zurück
-    # (bis dahin brach sharpe_haircut mit genau einer Sharpe Ratio mit IndexError ab, R rechnet)
-    return np.atleast_1d(np.asarray(_stats("p_adjust")(p, method=method, n=n), dtype=np.float64))
-
-
 def _sprintf(f, *a):
     return _fmt.sprintf(f, *a)
 
@@ -162,7 +156,7 @@ def _as_return_matrix(x, fn="overfit_reality_check"):
     if a.dtype.kind not in "iuf":
         chk_stop("ut2.of_x", fn)
     a = a.astype(np.float64)
-    if a.ndim <= 1:   # seit 1.6.4 auch eine Zahl wie R as.matrix (1 x 1; B-043)
+    if a.ndim <= 1:   # seit 1.6.4 auch eine Zahl wie R as.matrix (1 x 1)
         a = a.reshape(-1, 1)
     return a, None, None
 
@@ -188,8 +182,8 @@ def _combn(S, k):
 
 
 def _log1p(R):
-    """``log1p(R)`` mit R's Warnung "NaNs produced" (Werte unter -1, -Inf; seit 1.5.1; seit 1.6.4 warnt die libm selbst,
-    C-094)."""
+    """``log1p(R)`` mit R's Warnung "NaNs produced" (Werte unter -1, -Inf; seit 1.5.1; seit 1.6.4 warnt die libm selbst).
+    """
     return _libm.log1p(R)
 
 
@@ -214,7 +208,7 @@ def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_ch
         R, cn, rn = _as_return_matrix(x, fn)
         if cn is None:
             cn = ["p%d" % (j + 1) for j in range(R.shape[1])]
-        if dates is not None:                     # seit 1.6.4: Länge, keine Kategorie, aufsteigend ohne NA (B-020)
+        if dates is not None:                     # seit 1.6.4: Länge, keine Kategorie, aufsteigend ohne NA
             chk_nofactor(dates, fn, "dates")
             dl = 1 if isinstance(dates, (str, _dt_types())) else len(dates)
             if dl != R.shape[0]:
@@ -222,7 +216,7 @@ def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_ch
     keep = np.isfinite(R).sum(axis=0) > 0
     R = R[:, keep]
     cn = [c for c, k in zip(cn, keep) if k]
-    # seit 1.6.5 (CR2-G-7): Renditen unter -1 vor der Aggregation ablehnen
+    # seit 1.6.5: Renditen unter -1 vor der Aggregation ablehnen
     with np.errstate(invalid="ignore"):
         if (R < -1).any():
             chk_stop("b2.rendite_unter", fn)
@@ -232,7 +226,7 @@ def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_ch
         if np.isnan(dd).any() or (dd.size > 1 and (np.diff(dd) < 0).any()):
             chk_stop("e5.datum_vektor", fn, "dates")
     if dates is not None and frequency != "day":
-        # seit 1.6.4 (B-103) Gruppen über ganzzahlige Schlüssel (Daten aufsteigend: jede Periode ein Lauf, in
+        # seit 1.6.4 Gruppen über ganzzahlige Schlüssel (Daten aufsteigend: jede Periode ein Lauf, in
         # Reihenfolge des ersten Auftretens wie bisher), Text nur für die Zeilennamen der Perioden
         fmt = "%G-%V" if frequency == "week" else "%Y-%m"
         from .dependence import _period_breaks
@@ -254,11 +248,11 @@ def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_ch
     if dates is not None:
         dates = dates[ok]
     if np.isinf(R).any():
-        chk_stop("e5.renditen_inf", fn)   # seit 1.6.4 (B-012)
+        chk_stop("e5.renditen_inf", fn)   # seit 1.6.4
     if R.shape[0] < 2:
-        chk_stop("e5.perioden", fn)       # seit 1.6.4 Mindestlänge (B-016)
+        chk_stop("e5.perioden", fn)       # seit 1.6.4 Mindestlänge
     if dates is not None and _days(dates[-1:])[0] == _days(dates[:1])[0]:
-        chk_stop("b2.datum_spanne", fn)   # seit 1.6.5 (CR2-G-7): mindestens zwei verschiedene Tage
+        chk_stop("b2.datum_spanne", fn)   # seit 1.6.5: mindestens zwei verschiedene Tage
     if dates is not None and len(dates) > 1:
         span = float(_days(dates[-1:])[0] - _days(dates[:1])[0])
         ppy = (len(dates) - 1) / (span / 365.25)
@@ -309,7 +303,7 @@ def _of_metric(n, s1, s2, sdn, sl, metric, c1=None):
     s1 = ev(s1)
     m = s1 / n
 
-    def flat_na(v):                       # seit 1.6.5 (CR2-D-4, K6, 187): ohne Schwankung (<= 1e-10) NA
+    def flat_na(v):                       # seit 1.6.5: ohne Schwankung (<= 1e-10) NA
         v = np.asarray(v, dtype=np.float64)
         with np.errstate(invalid="ignore", divide="ignore"):
             s = np.sqrt(np.maximum(v, 0.0))
@@ -351,9 +345,7 @@ def _of_drop_flat(rr, what):
         return rr
     if flat.size == R.shape[1]:
         chk_stop("b2b.m_of_drop_flat", what)
-    warnings.warn("%s: %d Spalte(n) ohne Schwankung (Standardabweichung <= 1e-10 je Periode, z. B. Geldmarkt mit festem Zins; "
-                  "Punkt(e) %s) ausgeschlossen - Sharpe Ratio dort nicht definiert."
-                  % (what, flat.size, ", ".join(str(int(rr.cols[j])) for j in flat)), UserWarning, stacklevel=3)
+    warnings.warn(chk_msg("m.of_drop_flat", what, flat.size, ", ".join(str(int(rr.cols[j])) for j in flat)), UserWarning, stacklevel=3)
     keep = np.ones(R.shape[1], dtype=bool)
     keep[flat] = False
     rr.R = R[:, keep]
@@ -462,7 +454,7 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
             Perioden - 1) / (Zeitspanne in Tagen / 365.25); ohne Datum 252 (``"day"``), 52 (``"week"``) bzw. 12
             (``"month"``).
 
-        n_splits: Seit 1.6.5 (E-T2-2, Entscheidung 196): Anzahl zufällig gewählter Aufteilungen; ``None``
+        n_splits: Seit 1.6.5: Anzahl zufällig gewählter Aufteilungen; ``None``
             (Standard) = alle. Ziehen ohne Zurücklegen aus dem SimLev-Zufallsstrom; Näherung ohne Literaturquelle,
             Standardfehler etwa sqrt(p (1 - p) / n_splits).
         seed: Startwert der Zufallsauswahl (nur mit ``n_splits``).
@@ -495,14 +487,14 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
     fn = "overfit_pbo"
     metric = _e5_choice(metric, ("sharpe", "sortino", "geometric", "mean"), fn, "metric")
     frequency = _e5_choice(frequency, ("week", "day", "month"), fn, "frequency")
-    S = chk_int1(S, fn, "S", lo=2)        # seit 1.6.4 ganze Zahl (bis 1.6.3 abgeschnitten, Entscheidung 19)
-    if S > 24:                            # seit 1.6.4 S <= 24 (Speicher; Entscheidung 138, vorher 28 nach 56)
+    S = chk_int1(S, fn, "S", lo=2)        # seit 1.6.4 ganze Zahl (bis 1.6.3 abgeschnitten)
+    if S > 24:                            # seit 1.6.4 S <= 24 (Speicher; vorher 28 nach 56)
         chk_stop("e5.pbo_S", fn)
     S = int(S)
     if S < 2 or S % 2:
         chk_stop("ut2.pbo_S", fn)
     risk_free = chk_num1(risk_free, fn, "risk_free")
-    n_splits = chk_int1(n_splits, fn, "n_splits", lo=1, null_ok=True)   # seit 1.6.5 (E-T2-2, Entscheidung 196)
+    n_splits = chk_int1(n_splits, fn, "n_splits", lo=1, null_ok=True)   # seit 1.6.5
     if seed is not None:
         from ._lib import check_seed
         check_seed(seed, fn)
@@ -520,7 +512,7 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
     R = R[Tn - bl * S:Tn]
     blk = np.repeat(np.arange(S), bl)
     Rc = R - _colmeans(R)[None, :]
-    # seit 1.6.5 (CR2-P-2): Totalverluste (<= -1) je Block gezählt, log1p ohne sie; bei "geometric" Zähler im 5. Block
+    # seit 1.6.5: Totalverluste (<= -1) je Block gezählt, log1p ohne sie; bei "geometric" Zähler im 5. Block
     tl = R <= -1
     B1 = _rowsum(R, blk, S)
     B2 = _rowsum(Rc * Rc, blk, S)
@@ -531,7 +523,7 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
     T1, T2, Td, Tl, Tc = (_colsums(B) for B in (B1, B2, Bd, Bl, Bc))
     combos = _combn(S, S // 2)                                                          # C x S/2, 1-basiert
     C_all = combos.shape[0]
-    # seit 1.6.5 (E-T2-2, Entscheidung 196): Zufallsauswahl von n_splits Aufteilungen ohne Zurücklegen
+    # seit 1.6.5: Zufallsauswahl von n_splits Aufteilungen ohne Zurücklegen
     if n_splits is not None and n_splits < C_all:
         from ._lib import main_stream, sample
         st = main_stream(seed, fn)
@@ -542,9 +534,9 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
     # je Aufteilung im Kern (core/research_core_impl.h, pbo_cscv; bis 1.4.3 hier in Python)
     lam, isb, oosb, oosm = _dcore.pbo_cscv((B1, B2, Bd, Bl, Bc), (T1, T2, Td, Tl, Tc), combos, half, metric, S, N)
     ok = ~(np.isnan(isb) | np.isnan(oosb))
-    # seit 1.6.5 (CR2-P-3): ohne zwei gültige Paare keine Regression
+    # seit 1.6.5: ohne zwei gültige Paare keine Regression
     intercept, slope = _lm_coef(isb, oosb) if ok.sum() >= 2 else (_NA, _NA)
-    # seit 1.6.5 (CR2-P-1): PBO und Verlustanteil über die Aufteilungen mit Kennzahl, Warnung mit deren Zahl
+    # seit 1.6.5: PBO und Verlustanteil über die Aufteilungen mit Kennzahl, Warnung mit deren Zahl
     bad = np.isnan(lam)
     if bad.any():
         warnings.warn(chk_msg("b2.pbo_ohne", fn, int(bad.sum()), int(C)), UserWarning, stacklevel=2)
@@ -602,7 +594,9 @@ def sharpe_probabilistic(r, *, benchmark=0, ppy=52):
     Wahrscheinlichkeit, dass die wahre Sharpe Ratio über ``benchmark`` liegt, unter Berücksichtigung von
     Stichprobenlänge, Schiefe und Wölbung: PSR = Φ(((SR - SR^*)√(T-1))/(√(1 - γ_3 SR + (γ_4 - 1)/(4)SR^2))) Dabei
     sind SR (Mittelwert / Standardabweichung) und SR^* Sharpe Ratios je Periode, T die Anzahl Renditen, γ_3 die
-    Schiefe und γ_4 die Wölbung (nicht Exzess). Eingabe ist ein Renditevektor; für ein Ergebnis von
+    Schiefe und γ_4 die Wölbung (nicht Exzess), geschätzt als Mittel von z^3 bzw. z^4 mit z = (r - Mittelwert)/s
+    und der Standardabweichung s mit Teiler T - 1 (weder Populations- noch bereinigte Momente; der Unterschied zu
+    den Populationsmomenten ist gering). Eingabe ist ein Renditevektor; für ein Ergebnis von
     ``simulation()`` z. B. ``v <- result_index(res)$value; r <- v[-1] / v[-length(v)] - 1``.
 
     Args:
@@ -629,14 +623,14 @@ def sharpe_probabilistic(r, *, benchmark=0, ppy=52):
     fn = "sharpe_probabilistic"
     chk_nofactor(r, fn, "r")
     r = _ext("data_prep", "_e5_numvec")(r, fn, "r")
-    if isinstance(r, pd.DataFrame) or np.ndim(r) > 1:   # seit 1.6.5 (CR2-V2-4): Matrix wie in Julia abgelehnt
+    if isinstance(r, pd.DataFrame) or np.ndim(r) > 1:   # seit 1.6.5: Matrix wie in Julia abgelehnt
         chk_stop("zahlen", fn, "r")
     benchmark = chk_num1(benchmark, fn, "benchmark")
     ppy = chk_num1(ppy, fn, "ppy", lo=0, lo_open=True)
     rf = np.asarray(r, dtype=np.float64).ravel()
     rf = rf[np.isfinite(rf)]
     if rf.size < 2 or not (r_sd(rf) > 0):
-        chk_stop("e5.renditen_kurz", fn, "r")   # seit 1.6.4 (B-016, B-041)
+        chk_stop("e5.renditen_kurz", fn, "r")   # seit 1.6.4
     return _of_psr(r, benchmark, ppy)
 
 
@@ -684,8 +678,11 @@ def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 
 
     Korrigiert die Sharpe Ratio des besten Punkts einer Suche um die Zahl der Versuche: Die Nullhypothese ist
     nicht SR = 0, sondern die Sharpe Ratio, die man als Maximum aus N wertlosen Versuchen erwarten würde, SR_0 =
-    √(V[SR_n])((1-γ)Φ^-1(1 - 1/N) + γ Φ^-1(1 - 1/(N e))) (γ Euler-Mascheroni). Weil die Punkte einer Suche stark
-    korreliert sind, wird standardmäßig eine effektive Versuchsanzahl N_eff = barρ + (1 - barρ) N aus der
+    √(V[SR_n]) E[max(Z_1, ..., Z_N)] mit N unabhängigen Standardnormalverteilten Z_i. Standard
+    (``expected_max = "exact"``) ist der exakte Erwartungswert; mit ``expected_max = "bailey"`` steht dort die
+    Näherung von Bailey & López de Prado (2014), (1-γ)Φ^-1(1 - 1/N) + γ Φ^-1(1 - 1/(N e)) (γ Euler-Mascheroni).
+    Ausgewiesen wird ``sr0`` wie ``sharpe`` annualisiert. Weil die Punkte einer Suche stark korreliert sind, wird
+    standardmäßig eine effektive Versuchsanzahl N_eff = barρ + (1 - barρ) N aus der
     mittleren paarweisen Korrelation verwendet (mindestens 1; bei negativer mittlerer Korrelation N). V[SR_n] ist
     die Varianz der Sharpe Ratios je Periode über alle Punkte. PSR und DSR werden mit ``sharpe_probabilistic()``
     berechnet. Spalten ohne Schwankung (Standardabweichung <= 1e-10 je Periode, z. B. ein Punkt, der nur Geldmarkt
@@ -722,7 +719,7 @@ def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 
             Python und Julia gleich). Mit nicht endlichen Renditen rechnet auch ``"linear"`` über die
             Korrelationsmatrix. Seit 1.6.4.
 
-        expected_max: Seit 1.6.5 (CR2-K-2): ``"exact"`` (Standard) = exaktes erwartetes Maximum von N
+        expected_max: Seit 1.6.5: ``"exact"`` (Standard) = exaktes erwartetes Maximum von N
             Standardnormalen (Gauß-Quadratur im Kern, für N = 1 genau 0); ``"bailey"`` = Näherung nach Bailey &
             López de Prado (2014) wie bis 1.6.4. N_eff ist eine Heuristik ohne Literaturquelle.
 
@@ -746,10 +743,10 @@ def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 
         print(simlev.sharpe_deflated(R, frequency="day"))
     """
     fn = "sharpe_deflated"
-    expected_max = _e5_choice(expected_max, ("exact", "bailey"), fn, "expected_max")   # seit 1.6.5 (CR2-K-2)
+    expected_max = _e5_choice(expected_max, ("exact", "bailey"), fn, "expected_max")   # seit 1.6.5
     frequency = _e5_choice(frequency, ("week", "day", "month"), fn, "frequency")
-    rho_method = _e5_choice(rho_method, ("cor", "linear"), fn, "rho_method")   # seit 1.6.4 (B-075, Entscheidung 92)
-    id = chk_int1(id, fn, "id", lo=1, null_ok=True)   # noqa: A001 - seit 1.6.4 (B-007)
+    rho_method = _e5_choice(rho_method, ("cor", "linear"), fn, "rho_method")   # seit 1.6.4
+    id = chk_int1(id, fn, "id", lo=1, null_ok=True)   # noqa: A001 - seit 1.6.4
     n_trials = chk_num1(n_trials, fn, "n_trials", lo=0, lo_open=True, null_ok=True)
     effective = chk_bool1(effective, fn, "effective")
     risk_free = chk_num1(risk_free, fn, "risk_free")
@@ -780,7 +777,7 @@ def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 
     Nt = n_trials if n_trials is not None else (n_eff if effective else N)
     v = r_var(sr) if N > 1 else 0.0
     g = 0.5772156649
-    # seit 1.6.5 (CR2-K-2, Entscheidung 189): exaktes erwartetes Maximum (Kern), Näherung nach Bailey & López de
+    # seit 1.6.5: exaktes erwartetes Maximum (Kern), Näherung nach Bailey & López de
     # Prado (2014) mit expected_max = "bailey"
     if Nt > 1 and v > 0:
         if expected_max == "exact":
@@ -799,7 +796,7 @@ def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 
 
 
 def _of_rho_linear(R):
-    """Mittlere paarweise Pearson-Korrelation der Spalten von R (endlich, N >= 2) in O(T N) (seit 1.6.4, B-075; R
+    """Mittlere paarweise Pearson-Korrelation der Spalten von R (endlich, N >= 2) in O(T N) (seit 1.6.4; R
     ``.of_rho_linear``, dieselben Kerne in derselben Folge): (Σ_t (Σ_j z_tj)^2 - N) / (N (N - 1)), z_j zentriert
     (colMeans) und auf Länge 1 skaliert (√colSums(C * C)); Summen in long double wie colSums/rowSums/sum."""
     R = np.asarray(R, dtype=np.float64)
@@ -842,7 +839,7 @@ class SimLevWalkForward(RList, _PrintFormat):
                             100 * s["cagr_walk_forward"], x["hindsight_id"], 100 * s["cagr_hindsight"], 100 * s["cagr_average"]))
         out.append(_sprintf("Mittlerer OOS-Rang %.0f %% (50 %% = Zufall), Effizienz OOS/IS %.2f, %d Wechsel\n",
                             100 * s["mean_oos_rank"], s["efficiency"], s["switches"]))
-        if x.get("correlation") is not None:   # seit 1.6.5 (lit1 W1, Entscheidung 192)
+        if x.get("correlation") is not None:   # seit 1.6.5 (lit1 W1)
             out.append(_sprintf("Walk-Forward-Korrelation IS/OOS (%s) Mittel %.2f, Median %.2f\n", x["correlation"],
                                 s["mean_wfc"], s["median_wfc"]))
         return "".join(out)[:-1]
@@ -972,7 +969,7 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
     correlation = _e5_choice(correlation, ("spearman", "kendall", "pearson"), fn, "correlation")   # seit 1.6.5 (W1)
     if not _is_param_search(x) or x.get("returns") is None:
         chk_stop("ut2.ps_renditen", "overfit_walk_forward")
-    # seit 1.6.4: Jahre, die gerundet mindestens einen Monat ergeben, höchstens 100 Jahre (B-006: step = 0 lief endlos)
+    # seit 1.6.4: Jahre, die gerundet mindestens einen Monat ergeben, höchstens 100 Jahre (step = 0 lief endlos)
     vals = {}
     for a, v in (("train", train), ("test", test), ("step", step)):
         chk_nofactor(v, fn, a)
@@ -1006,7 +1003,7 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
     n_val = 0
     tl_pts = set()
 
-    # seit 1.6.5 (CR2-D-7, K16): Überrendite unter -1 bei "geometric" mit eigener Warnung statt "NaNs produced"
+    # seit 1.6.5: Überrendite unter -1 bei "geometric" mit eigener Warnung statt "NaNs produced"
     def cm(rows):
         Rw = R[rows]
         if metric == "geometric" and (Rw < -1).any():
@@ -1031,7 +1028,7 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
             full = np.full(n_res, _NA)
             full[rr.cols - 1] = m_is
             score = np.array([r_mean(full[np.asarray(nb[int(cid) - 1]) - 1], na_rm=True) for cid in rr.cols])
-        # seit 1.6.5 (CR2-W2-1): Auswahl und Rang mit Toleranz
+        # seit 1.6.5: Auswahl und Rang mit Toleranz
         j = _of_which_max_tol(score)
         if j is None:
             chk_stop("b2.wf_keine_kennzahl", fn, str(d[is_rows[0]]))
@@ -1107,29 +1104,26 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
                              correlation=correlation)
 
 
-def _of_near_eq(a, b):
-    """Vergleich mit Toleranz (seit 1.6.5, CR2-W2-1): dieselbe Funktion wie ``_near_eq`` in sensitivity.py (Paket B1)."""
-    from .sensitivity import _near_eq
-    return _near_eq(a, b)
-
-
 def _of_which_max_tol(v):
-    """Erster Punkt, dessen Wert dem Höchstwert bis auf 1e-12 relativ gleicht (NA/NaN übergangen); None ohne Wert."""
+    """Erster Punkt, dessen Wert dem Höchstwert bis auf 1e-12 relativ gleicht (NA/NaN übergangen); None ohne Wert.
+    Vergleich mit Toleranz (seit 1.6.5) über ``_near_eq`` aus sensitivity.py."""
+    from .sensitivity import _near_eq
     v = np.asarray(v, dtype=np.float64)
     ok = np.flatnonzero(~np.isnan(v))
     if not ok.size:
         return None
     mx = float(np.max(v[ok]))
-    return int(ok[np.flatnonzero(_of_near_eq(v[ok], mx))[0]])
+    return int(ok[np.flatnonzero(_near_eq(v[ok], mx))[0]])
 
 
 def _of_rank_tol(v, j):
     """Rang des Punkts j unter den Werten ohne NA als Anteil (Rang - 0.5) / Anzahl, Gleichstand mit Toleranz."""
+    from .sensitivity import _near_eq
     v = np.asarray(v, dtype=np.float64)
     if np.isnan(v[j]):
         return _NA
     u = v[~np.isnan(v)]
-    e = _of_near_eq(u, float(v[j]))
+    e = _near_eq(u, float(v[j]))
     return (float(np.sum(~e & (u < v[j]))) + (float(np.sum(e)) + 1) / 2 - 0.5) / u.size
 
 
@@ -1212,8 +1206,8 @@ def param_bootstrap(x, data, config, *, ids=None, top=5, by=("objective", "plate
         chk_stop("klasse", "param_bootstrap", "x", "param_search()")
     include = {} if include is None else include
     res = x["results"]
-    # seit 1.6.4 (K42 E5): ids ganze Zahlen aus x$results$id ohne Doppel (B-007, B-045), top ganze Zahl >= 1,
-    # map benannter Zeichenvektor, include benannte Liste, kwargs nur Argumente von bootstrap_study() (Entscheidung 21)
+    # seit 1.6.4: ids ganze Zahlen aus x$results$id ohne Doppel, top ganze Zahl >= 1,
+    # map benannter Zeichenvektor, include benannte Liste, kwargs nur Argumente von bootstrap_study()
     if ids is not None:
         chk_nofactor(ids, fn, "ids")
         iv = list(np.atleast_1d(np.asarray(ids.to_numpy() if isinstance(ids, pd.Series) else ids, dtype=object)).ravel())
@@ -1238,7 +1232,7 @@ def param_bootstrap(x, data, config, *, ids=None, top=5, by=("objective", "plate
         o = _order(v, decreasing=x.get("maximize") is True, na_last=None)
         ids = res["id"].to_numpy()[o[:int(top)]]
     ids = [int(i) for i in np.atleast_1d(ids)]
-    # seit 1.6.5 (CR2-F-4, K35): ein Name aus include, der für einen Suchpunkt vergeben ist, ist ein Fehler (bis
+    # seit 1.6.5: ein Name aus include, der für einen Suchpunkt vergeben ist, ist ein Fehler (bis
     # 1.6.4 ersetzte er den Suchpunkt still)
     dup = [k for k in ("p%d" % i for i in ids) if k in include]
     if dup:
@@ -1291,8 +1285,9 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
 
     Wandelt die Sharpe Ratio jedes Punkts einer Suche (oder gegebene Sharpe Ratios) in einen t-Wert und p-Wert,
     korrigiert die p-Werte für die Zahl der Versuche (Bonferroni, Holm, Benjamini-Hochberg-Yekutieli) und rechnet
-    sie in eine "abgeschlagene" Sharpe Ratio zurück: SR^adj = Φ^-1(1 - p^adj/2) / √(T). Der Abschlag 1 - SR^adj/SR
-    zeigt, wie viel der gemessenen Sharpe Ratio die Suche selbst erklärt.
+    sie in eine "abgeschlagene" Sharpe Ratio zurück: SR^adj = F⁻¹(1 - p^adj/2) / √(T) mit der t-Verteilung F mit
+    T - 1 Freiheitsgraden (Harvey & Liu 2015, Gl. 3; mit ``distribution = "normal"`` die Normalverteilung). Der
+    Abschlag 1 - SR^adj/SR zeigt, wie viel der gemessenen Sharpe Ratio die Suche selbst erklärt.
 
     Args:
         x: Eingabe: ``SimLevParamSearch`` aus ``param_search()`` mit gespeicherten Renditen, numerische
@@ -1311,7 +1306,7 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
         ppy: Perioden je Jahr, nur bei Vektor-Eingabe (Standard 52 = Wochen). Bei Suche oder Matrix wird es wie
             bei ``overfit_pbo()`` bestimmt (aus dem Datum geschätzt, sonst 252/52/12 je ``frequency``).
 
-        distribution: Seit 1.6.5 (Entscheidung 190): ``"t"`` (Standard, t-Verteilung mit T - 1 Freiheitsgraden,
+        distribution: Seit 1.6.5: ``"t"`` (Standard, t-Verteilung mit T - 1 Freiheitsgraden,
             Harvey & Liu 2015, Gl. 3) oder ``"normal"`` (wie bis 1.6.4). Unterlaufende p-Werte im Log-Maßstab.
 
     Returns:
@@ -1323,7 +1318,8 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
 
     Details:
         Der t-Wert ist SR √(T) mit der Sharpe Ratio je Periode und T Perioden, der p-Wert zweiseitig
-        (Normalverteilung). Die abgeschlagene Sharpe Ratio je Periode wird mit √(ppy) annualisiert und erhält das
+        aus derselben Verteilung (Standard t-Verteilung mit T - 1 Freiheitsgraden). Die abgeschlagene Sharpe Ratio je
+        Periode wird mit √(ppy) annualisiert und erhält das
         Vorzeichen von SR. Bei Renditen werden Spalten ohne Schwankung (Standardabweichung <= 1e-10 je Periode)
         mit Warnung ausgeschlossen (Sharpe Ratio nicht definiert).
 
@@ -1337,8 +1333,8 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
     """
     fn = "sharpe_haircut"
     frequency = _e5_choice(frequency, ("week", "day", "month"), fn, "frequency")
-    distribution = _e5_choice(distribution, ("t", "normal"), fn, "distribution")   # seit 1.6.5 (Entscheidung 190)
-    # seit 1.6.4: n_tests ganze Zahl von 1 bis 10^8 (Entscheidung 16; C-017), Sharpe Ratios endlich, n_obs ganze Zahl
+    distribution = _e5_choice(distribution, ("t", "normal"), fn, "distribution")   # seit 1.6.5
+    # seit 1.6.4: n_tests ganze Zahl von 1 bis 10^8, Sharpe Ratios endlich, n_obs ganze Zahl
     if n_tests is not None:
         n_tests = chk_int1(n_tests, fn, "n_tests", lo=1)
         chk_max(n_tests, 1e8, fn, "n_tests")
@@ -1369,12 +1365,12 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
         Tn = rr.R.shape[0]
         ppy = rr.ppy
         ids = rr.cols
-    # seit 1.6.4 (K43 T2-N7) mindestens so viele Tests wie Sharpe Ratios (bis dahin still durch deren Zahl ersetzt, das
+    # seit 1.6.4 mindestens so viele Tests wie Sharpe Ratios (bis dahin still durch deren Zahl ersetzt, das
     # Attribut n_tests nannte den angegebenen Wert)
     if n_tests is not None and n_tests < sr.size:
         chk_stop("ut2.n_tests", fn)
     M = n_tests if n_tests is not None else sr.size
-    # seit 1.6.5 (Entscheidung 190): Standard t-Verteilung mit T - 1 Freiheitsgraden in beiden Richtungen
+    # seit 1.6.5: Standard t-Verteilung mit T - 1 Freiheitsgraden in beiden Richtungen
     if distribution == "t" and Tn < 2:
         chk_stop("b2.haircut_t", fn)
     nu = float(Tn - 1) if distribution == "t" else math.inf
@@ -1388,7 +1384,7 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
         q = np.minimum(pa, 1) / 2
         q = _lib.qt(q, nu, lower_tail=False) if distribution == "t" else _lib.qnorm(q, lower_tail=False)
         return _sign(sr) * np.asarray(q, dtype=np.float64) / math.sqrt(Tn) * math.sqrt(ppy)   # oberes Ende
-    # seit 1.6.5 (CR2-I-2): wo p unterläuft (p < 1e-290), im Log-Maßstab über die Kerne tail_logp/tail_logp_inv
+    # seit 1.6.5: wo p unterläuft (p < 1e-290), im Log-Maßstab über die Kerne tail_logp/tail_logp_inv
     low = p < 1e-290
     with np.errstate(divide="ignore"):
         lp = np.asarray(_libm.log(p), dtype=np.float64)
@@ -1419,7 +1415,7 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
 
 
 def _of_p_adjust(p, method, M):
-    """``p.adjust(p, method, n = M)`` ohne die bis 1.6.4 aufgefüllten Tests (CR2-I-1); BY-Faktor q = sum(1 / (1:M))
+    """``p.adjust(p, method, n = M)`` ohne die bis 1.6.4 aufgefüllten Tests; BY-Faktor q = sum(1 / (1:M))
     aus dem Kern (wie R ``.of_p_adjust``, Bit für Bit wie ``stats::p.adjust`` über die aufgefüllten Werte)."""
     p = np.asarray(p, dtype=np.float64)
     lp = p.size
@@ -1442,7 +1438,7 @@ def _of_p_adjust(p, method, M):
 
 
 def _of_p_adjust_log(lp, method, M):
-    """Dasselbe im Log-Maßstab (für unterlaufende p, CR2-I-2): log der angepassten p-Werte, höchstens 0."""
+    """Dasselbe im Log-Maßstab (für unterlaufende p): log der angepassten p-Werte, höchstens 0."""
     lp = np.asarray(lp, dtype=np.float64)
     n = lp.size
     if M <= 1:

@@ -114,21 +114,19 @@ function wrapper_config(strategy; rebalance = nothing, costs = funds_costs(), or
         chk_stop("a.m_wrapper_config_3", nested[1])
     total = r_sum(Float64[Float64(a["share"]) for (_, a) in strategy])
     abs(total - 1) > 1e-6 &&
-        error(r_sprintf("wrapper_config: Gewichte (share) der inneren Strategie summieren sich auf %.8g, müssen aber 1 ergeben.", total))
+        error(chk_msg("m.wrapper_config", total))
     (rebalance === nothing || inherits(rebalance, "SimLevRebalancePlan")) ||
         chk_stop("a.m_wrapper_config_4")
     inherits(costs, "SimLevFundsCosts") ||
         chk_stop("a.m_wrapper_config_5")
-    order_fee = _blk_fee_check(order_fee, "wrapper_config", "order_fee")   # seit 1.6.4 (A-046)
+    order_fee = _blk_fee_check(order_fee, "wrapper_config", "order_fee")   # seit 1.6.4
     fs = _fee_spec(order_fee, "wrapper_config", "order_fee")
-    volume = chk_scalar(volume)   # Länge 1 wie Einzelwert (Entscheidung 4)
+    volume = chk_scalar(volume)   # Länge 1 wie Einzelwert
     if volume !== nothing && (!_blk_one(volume) || volume <= 0)
         chk_stop("a.m_wrapper_config_6")
     end
     if fs !== nothing && volume === nothing && (fs.fixed > 0 || fs.min > 0 || isfinite(fs.max))
-        error("wrapper_config: order_fee enthält feste Beträge in EUR (fixed, min oder max); dafür ist das Fondsvolumen " *
-              "'volume' in EUR nötig (die innere Rechnung startet dann mit diesem Volumen). Ohne volume gehen nur " *
-              "Prozentgebühren (order_fee = list(percent = ...)).")
+        error(chk_msg("a.m_wrapper_config_7"))
     end
     spr = [nm => (get(a, "spread", nothing) === nothing ? 0.0 : Float64(a["spread"])) for (nm, a) in strategy]
     if any(p -> p.second > 0, spr)
@@ -229,15 +227,14 @@ function _wrapper_nav_calc_q(data::_Frame, wrapper, splits, tag::String, who::St
     cols = _strategy_columns(st)
     miss = [c for c in cols if !haskey(data, c)]
     if !isempty(miss)
-        error("$who: $(length(miss) == 1 ? "Kursspalte" : "Kursspalten") $(join(("'$m'" for m in miss), ", ")) der inneren Strategie " *
-              "$(length(miss) == 1 ? "fehlt" : "fehlen") in data (vorhanden: $(join((nm for nm in data.names if nm != "date"), ", "))).")
+        error(chk_msg("m.wrapper_nav_calc", who, length(miss) == 1 ? "Kursspalte" : "Kursspalten", join(("'$m'" for m in miss), ", "), length(miss) == 1 ? "fehlt" : "fehlen", join((nm for nm in data.names if nm != "date"), ", ")))
     end
     n0 = _fnrow(data)
     has = falses(n0)
     for cc in cols
         has .|= .!_isna_vec(data.cols[cc])
     end
-    any(has) || error("$who: die inneren Kursspalten ($(join(cols, ", "))) enthalten nur NA.")
+    any(has) || error(chk_msg("m.wrapper_nav_calc_2", who, join(cols, ", ")))
     r0 = findfirst(has)
     d = data
     if r0 > 1
@@ -267,9 +264,9 @@ function _wrapper_nav_calc_q(data::_Frame, wrapper, splits, tag::String, who::St
         end
     catch e
         e isa InterruptException && rethrow()
-        error("$who (innere Rechnung): $(_wrapper_errmsg(e))")
+        error(chk_msg("m.wrapper_nav_calc_3", who, _wrapper_errmsg(e)))
     end
-    # seit 1.6.5 (CR2-D-8): Datumsumrechnung und Zeilenzuordnung in typisierten Hilfen (Funktionsgrenze), Zuordnung über
+    # seit 1.6.5: Datumsumrechnung und Zeilenzuordnung in typisierten Hilfen (Funktionsgrenze), Zuordnung über
     # searchsortedfirst auf den aufsteigenden Tagen wie in Python (bis 1.6.4 Dict und Schleifen über untypisierte Spalten,
     # mehr Zeit als die innere Rechnung); gleiche Stellen
     rdays = _wn_days(res["dates"])
@@ -301,7 +298,7 @@ function _wrapper_nav_calc_q(data::_Frame, wrapper, splits, tag::String, who::St
     return out, !msg.used && !wlog.seen[]
 end
 
-# typisierte Hilfen von _wrapper_nav_calc_q (seit 1.6.5, CR2-D-8)
+# typisierte Hilfen von _wrapper_nav_calc_q (seit 1.6.5)
 _wn_days(v) = _wn_days_t(collect(v))
 _wn_days_t(v::Vector{Date}) = Int[to_days(z) for z in v]
 _wn_days_t(v::AbstractVector) = Int[to_days(z) for z in v]
@@ -412,21 +409,21 @@ println(nv["nav"][end] / nv["gross"][end] - 1)   # Kosten über die Laufzeit
 """
 function wrapper_nav(data, wrapper; splits = nothing)
     @nospecialize
-    # seit 1.6.4 Meldungen ohne Klasse (Entscheidung 8); data nur als RFrame, die Meldung nennt die Umwandlung
-    # (Entscheidung 6, wie simulation(); bis 1.6.3 auch NamedTuple, Dict und Paare)
+    # seit 1.6.4 Meldungen ohne Klasse; data nur als RFrame, die Meldung nennt die Umwandlung
+    # (wie simulation(); bis 1.6.3 auch NamedTuple, Dict und Paare)
     inherits(wrapper, "SimLevWrapperConfig") ||
         chk_stop("a.m_wrapper_nav")
     (splits === nothing || inherits(splits, "SimLevSplitRule")) ||
         chk_stop("a.m_wrapper_nav_2")
     (data isa RFrame && haskey(data, "date")) || chk_stop("e1.tabelle_spalten", "wrapper_nav", chk_msg("tabelle.formen"))
-    data["date"] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", "wrapper_nav", "date")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    data["date"] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", "wrapper_nav", "date")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     fa = get(attrs(data), "filled", nothing)
     dates = SimLev.DataPrep._to_date(data["date"], "wrapper_nav: data\$date")
     i_na = findfirst(ismissing, dates)
-    i_na === nothing || chk_stop("a.m_wrapper_nav_3", i_na)
+    i_na === nothing || chk_stop("m.wrapper_nav", i_na)
     data = copy(data)
     data["date"] = Date[z for z in dates]
-    zd = _wn_days(data["date"])   # seit 1.6.5 typisiert (CR2-D-8)
+    zd = _wn_days(data["date"])   # seit 1.6.5 typisiert
     fr_filled = fa
     if any(i -> zd[i+1] < zd[i], 1:length(zd)-1)        # nach Datum sortieren (wie simulation())
         o = sortperm(zd; alg = MergeSort)

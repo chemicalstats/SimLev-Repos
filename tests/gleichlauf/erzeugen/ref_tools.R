@@ -234,7 +234,7 @@ enc <- function(x) {
   .ref$n <- .ref$n + 1L
 }
 
-# Laufzeit je Fall (seit 1.6.5, FB-14): mit SIMLEV_ZEITEN eine Zeile „R<TAB>Kennung<TAB>Sekunden“ in diese Datei
+# Laufzeit je Fall (seit 1.6.5): mit SIMLEV_ZEITEN eine Zeile „R<TAB>Kennung<TAB>Sekunden“ in diese Datei
 # (die abgelegten Fälle bleiben unverändert)
 .ref_zeit <- function(id, dt) {
   zf <- Sys.getenv("SIMLEV_ZEITEN")

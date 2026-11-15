@@ -7,7 +7,8 @@
 #   Rscript tests/werkzeuge/gleichlauf/tariff_fuzz.R [n] [seed]     (Standard n = 10000 je Teil, seed = 20261101)
 #
 # Ende 1 bei einer Abweichung. Teile: ESt und Soli je n Werte, Jahresabschluss n Faelle; jeweils mit dem
-# mitgelieferten Tarif und einem abgewandelten Tarif (andere Zonen, Soli-Saetze).
+# mitgelieferten Tarif und einem abgewandelten Tarif (andere Zonen, Soli-Saetze), seit 1.6.6 auch mit den Tarifen VZ 2000
+# und 2001 (DM, Tabellenstufen, Horner-Zwischenrundung), 2002 (EUR mit Stufen) und 2013.
 suppressPackageStartupMessages(library(SimLev))
 args <- commandArgs(trailingOnly = TRUE)
 n <- if (length(args) >= 1) as.integer(args[1]) else 10000L
@@ -28,11 +29,17 @@ writeLines(c("art,ab,bezug,teiler,a,b,c",
              "zone,300000,0,1,0,0.47,-26700.9",
              "soli,18000,,,5.5,12.3,"), f)
 tt1 <- suppressWarnings(tax_tariff(f))
+tts <- list(mitgeliefert = tt0, abgewandelt = tt1, vz2000 = tax_tariff(year = 2000), vz2001 = tax_tariff(year = 2001),
+            vz2002 = tax_tariff(year = 2002), vz2013 = tax_tariff(year = 2013))
 
 rx <- function(k) {   # Betraege ueber alle Groessenordnungen, Zonengrenzen, ganze und gebrochene Euro
   u <- runif(k)
-  x <- ifelse(u < 0.15, sample(c(0, 1, 11000:11002, 12348:12350, 17799:17801, 19998:20001, 69878:69880,
-                                 277825:277827, 299999:300001), k, replace = TRUE) + sample(c(0, 1e-10, -1e-10, 0.5, 0.999999), k, TRUE),
+  # seit 1.6.6 auch Grenzen der Tabellenstufen 2000 bis 2003 (in EUR; DM-Grenzen / 1,95583)
+  g <- c(0, 1, 11000:11002, 12348:12350, 17799:17801, 19998:20001, 69878:69880, 277825:277827, 299999:300001,
+         7199:7201, 7235:7237, 7253:7255, 9215:9217, 9251:9253, 55007:55009,
+         c(13445:13447, 13499:13501, 13553:13555, 17441:17443, 17495:17497, 114695:114697, 14093:14095, 18089:18091,
+           107567:107569) / 1.95583)
+  x <- ifelse(u < 0.15, sample(g, k, replace = TRUE) + sample(c(0, 1e-10, -1e-10, 0.5, 0.999999), k, TRUE),
        ifelse(u < 0.3, -runif(k, 0, 5e4),
        ifelse(u < 0.85, runif(k, 0, 4e5), exp(runif(k, log(4e5), log(5e9))))))
   x
@@ -42,8 +49,8 @@ rep_diff <- function(what, i, a, b) {
   if (bad < 10) cat(sprintf("ABWEICHUNG %s Fall %d: R %s, Kern %s\n", what, i, format(a, digits = 17), format(b, digits = 17)))
   bad <<- bad + 1L
 }
-for (tt in list(tt0, tt1)) {
-  nm <- if (identical(tt, tt0)) "mitgeliefert" else "abgewandelt"
+for (nm in names(tts)) {
+  tt <- tts[[nm]]
   # 1. ESt
   x <- rx(n)
   a <- vapply(x, function(v) it(tt, v), 0); b <- chk(par_of(tt, 0, FALSE), x, 1L)

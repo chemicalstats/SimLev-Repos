@@ -10,7 +10,7 @@ portfolio_frontier(
   n = 40L,
   lower = 0,
   upper = 1,
-  cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber"),
+  cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1"),
   risk_free = 0,
   frequency = c("week", "day", "month")
 )
@@ -47,7 +47,8 @@ aber eine Warnung (vermutlich Prozent statt Anteil, z. B. 26 statt
 Wolf 2004), \code{"ewma"} (exponentiell gewichtet, Halbwertszeit ein
 Viertel der Stichprobe, 5 bis 52 Perioden), \code{"denoise"}
 (Marchenko-Pastur-Rauschfilter, Laloux et al. 1999) oder
-\code{"gerber"} (Gerber-Statistik, Gerber et al. 2022).}
+\code{"gerber"} (Gerber-Statistik, Gerber et al. 2022) oder \code{"gerber_a1"}
+(seit 1.6.6; bis 1.6.5 \code{"gerber"}; siehe \code{\link[=portfolio_optimize]{portfolio_optimize()}}).}
 
 \item{risk_free}{Risikoloser Zins in Prozent p. a. (Standard 0) fuer
 \code{max_sharpe} und die ausgewiesene Sharpe Ratio.}
@@ -55,7 +56,8 @@ Viertel der Stichprobe, 5 bis 52 Perioden), \code{"denoise"}
 \item{frequency}{Renditefrequenz: \code{"week"} (Standard), \code{"day"}
 oder \code{"month"}. Bei Kursdaten Aggregation (ISO-Woche,
 Kalendermonat); bei einer Renditematrix nur die Perioden je Jahr (52,
-252, 12).}
+252, 12).
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 }
 \value{
 Objekt der Klasse \code{SimLevFrontier} mit \code{frontier}

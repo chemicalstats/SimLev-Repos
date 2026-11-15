@@ -77,11 +77,11 @@ function _check_colors(colors)
     defnames = [p.first for p in DEFAULT_COLORS]
     items = colors isa RVector ? (colors.names === nothing ? nothing : [n => v for (n, v) in zip(colors.names, colors.values)]) :
             _is_mapping(colors) ? _kvpairs(colors) : nothing
-    if items === nothing || isempty(items) || any(p -> isempty(p.first), items)   # seit 1.6.4 leer wie R ein Fehler (B-057)
+    if items === nothing || isempty(items) || any(p -> isempty(p.first), items)   # seit 1.6.4 leer wie R ein Fehler
         chk_stop("c.m_plot_simlevresult_4", join(defnames, ", "))
     end
     unk = unique([p.first for p in items if !(p.first in defnames)])
-    isempty(unk) || error("plot.SimLevResult: unbekannte Farbe(n) $(join(("'$u'" for u in unk), ", ")) in colors; möglich: $(join(defnames, ", ")).")
+    isempty(unk) || error(chk_msg("c.m_plot_simlevresult_5", join(("'$u'" for u in unk), ", "), join(defnames, ", ")))
     function ok(v)
         if v isa Union{AbstractVector,Tuple}
             length(v) == 1 || return false
@@ -98,7 +98,7 @@ function _check_colors(colors)
     end
     bad = [p for p in items if !ok(p.second)]
     if !isempty(bad)
-        # seit 1.6.4 nur die Namen (Entscheidung 8)
+        # seit 1.6.4 nur die Namen
         chk_stop("c.m_plot_simlevresult_6", join(("'$(p.first)'" for p in bad), ", "))
     end
     out = Dict{String,Any}(DEFAULT_COLORS)
@@ -131,7 +131,7 @@ function _format_amount(x; signif3::Bool = false)
             (v, d, u)
         end
         v, d, u = pick(abs(z) >= 1e6 ? 1e6 : abs(z) >= 1e3 ? 1e3 : 1.0)
-        # seit 1.6.5 (CR2-X16-2): Rundung auf 1000 -> nächste Einheit; Endwert höchstens 3 gültige Stellen (R)
+        # seit 1.6.5: Rundung auf 1000 -> nächste Einheit; Endwert höchstens 3 gültige Stellen (R)
         (u < 1e6 && abs(parse(Float64, r_sprintf("%.*f", d, v))) >= 1000) && ((v, d, u) = pick(u * 1000))
         (signif3 && d > 0 && abs(parse(Float64, r_sprintf("%.*f", d, v))) >= 10.0^(3 - d)) && (d -= 1)
         push!(out, r_sprintf("%.*f", d, v) * (u == 1e6 ? " Mio." : u == 1e3 ? " Tsd." : ""))
@@ -340,7 +340,7 @@ function _panel_distribution(c, cell, x, dash)
     br = r_pretty(lo, hi, 50; min_n = 1)
     length(br) < 2 && (br = [lo, hi == lo ? lo + 1 : hi])
     counts = zeros(Int, length(br) - 1)
-    # seit 1.6.4 mit der Toleranz von hist.default (B-061, Entscheidung 99): fuzz = 1e-7 median(diff(br)), erste
+    # seit 1.6.4 mit der Toleranz von hist.default: fuzz = 1e-7 median(diff(br)), erste
     # Grenze - fuzz, übrige + fuzz (bis 1.6.3 ohne; Werte auf einer Grenze fielen in die Nachbarklasse)
     fz = 1e-7 * r_median(diff(br))
     fbr = br .+ fz; fbr[1] = br[1] - fz
@@ -366,7 +366,7 @@ function _panel_distribution(c, cell, x, dash)
     if sd > 0
         xsq = [lo + (hi - lo) * i / 99 for i in 0:99]
         dn = SLib.dnorm(xsq, mu, sd)   # Normaldichte der C-Bibliothek slc (wie R)
-        bw = br[2] - br[1]                 # seit 1.6.4 Klassenbreite der Balken (B-001, Entscheidung 91; bis 1.6.3 (hi - lo) / 50)
+        bw = br[2] - br[1]                 # seit 1.6.4 Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
         yn = [d * length(rets) * bw for d in dn]
         _polyline!(c, p, xsq, yn; color = _col(col["secondary"]), width = 2, dash = "6,4")
     end
@@ -417,7 +417,7 @@ function _panel_monthly(c, cell, x)
     p = _Panel(cell..., 0.5, 12.5, 0.5, ny + 0.5)
     _title!(c, p, "Monatsrenditen (%)")
     # seit 1.6.4 wie R's image(breaks = seq(-10, 10, length.out = 21)) mit colorRampPalette(c(negative, "white",
-    # positive))(20) (B-062, Entscheidung 99): Klassen rechts geschlossen (.bincode), Farben abgeschnitten
+    # positive))(20): Klassen rechts geschlossen (.bincode), Farben abgeschnitten
     # (bis 1.6.3 floor-Klassen und gerundete Farben, jede ganze Zahl eine Stufe höher)
     pal = _r_ramp_rgb([_col2rgba(col["negative"]), (1.0, 1.0, 1.0), _col2rgba(col["positive"])], 20)
     hbr = collect(-10.0:1.0:10.0)
@@ -544,14 +544,13 @@ sind seit 1.6.4 ein Fehler (wie in R; bis 1.6.3 eine Warnung). Auch über `r_plo
 """
 function plot_dashboard(x; style = ("full", "compact", "custom"), panels = nothing, compare = nothing,
                         colors = nothing, width = 1400, height = nothing, file = nothing, kwargs...)
-    SimLev.chk_dots(collect(keys(kwargs)), String[], "plot.SimLevResult")   # seit 1.6.4 (Entscheidung 57; bis 1.6.3 Warnung)
-    # seit 1.6.4 (K42 E5, B-027, C-010): x Ergebnis von simulation(), Größe 300 bis 10000 Pixel = 3 bis 100 Zoll
-    # (Entscheidungen 54, 62)
+    SimLev.chk_dots(collect(keys(kwargs)), String[], "plot.SimLevResult")   # seit 1.6.4 (bis 1.6.3 Warnung)
+    # seit 1.6.4: x Ergebnis von simulation(), Größe 300 bis 10000 Pixel = 3 bis 100 Zoll
     x isa SimLevResult || SimLev.chk_stop("klasse", "plot_dashboard", "x", "simulation()")
     width = SimLev.chk_num1(width, "plot_dashboard", "width"; lo = 300, hi = 10000)
     height = SimLev.chk_num1(height, "plot_dashboard", "height"; lo = 300, hi = 10000, null_ok = true)
     file === nothing || _check_svg_file(file, "plot_dashboard")
-    style = try                                                # seit 1.6.5 (CR2-V1-3): Paketmeldung
+    style = try                                                # seit 1.6.5: Paketmeldung
         _match_arg(style, ("full", "compact", "custom"))
     catch e
         e isa InterruptException && rethrow()
@@ -564,20 +563,20 @@ function plot_dashboard(x; style = ("full", "compact", "custom"), panels = nothi
     end
     pm = [_pmatch(String(p), _ALL_PANELS) for p in pv]
     if any(isnothing, pm)
-        error("plot.SimLevResult: unbekannte(s) Panel(s) $(join(("\"$p\"" for (p, i) in zip(pv, pm) if i === nothing), ", ")) in panels; möglich: $(join(("\"$p\"" for p in _ALL_PANELS), ", ")).")
+        error(chk_msg("c.m_plot_simlevresult_2", join(("\"$p\"" for (p, i) in zip(pv, pm) if i === nothing), ", "), join(("\"$p\"" for p in _ALL_PANELS), ", ")))
     end
     panels = unique([_ALL_PANELS[i] for i in pm])
     panels_given && style != "custom" && @warn chk_msg("c.m_plot_simlevresult_3", style)
     col = _check_colors(colors)
     if compare !== nothing && (!inherits(compare, "SimLevResult") || length(compare["worth"]) != length(x["worth"]))
-        # seit 1.6.4 ohne Klasse der Eingabe (Entscheidung 8)
+        # seit 1.6.4 ohne Klasse der Eingabe
         inherits(compare, "SimLevResult") || chk_stop("c.m_plot_dashboard")
-        chk_stop("c.m_plot_dashboard_2", length(compare["worth"]), length(x["worth"]))
+        chk_stop("m.plot_dashboard", length(compare["worth"]), length(x["worth"]))
     end
     skipped = String[]
     if style == "custom" && compare === nothing && any(p -> p in ("correlation", "comparison"), panels)
         skipped = [p for p in panels if p in ("correlation", "comparison")]
-        @warn "plot.SimLevResult: Panel(s) $(join(("\"$p\"" for p in skipped), ", ")) nicht gezeichnet: $(length(skipped) > 1 ? "benötigen" : "benötigt") ein Vergleichsergebnis (compare)."
+        @warn chk_msg("c.m_alpha_col", join(("\"$p\"" for p in skipped), ", "), length(skipped) > 1 ? "benötigen" : "benötigt")
         panels = [p for p in panels if !(p in skipped)]
     end
     local selected, layout
@@ -725,14 +724,14 @@ export_dashboard(res, joinpath(mktempdir(), "bericht.svg"))
 ```
 """
 function export_dashboard(x, filename_pos = "dashboard.svg"; filename = filename_pos, width = 14, height = 10, kwargs...)
-    # seit 1.6.4 (K42 E5, B-027, C-010): Prüfung vor dem Zeichnen; kwargs nur Argumente von plot.SimLevResult
+    # seit 1.6.4: Prüfung vor dem Zeichnen; kwargs nur Argumente von plot.SimLevResult
     fn = "export_dashboard"
     x isa SimLevResult || SimLev.chk_stop("klasse", fn, "x", "simulation()")
     filename = SimLev.chk_name1(filename, fn, "filename")
     width = SimLev.chk_num1(width, fn, "width"; lo = 3, hi = 100)
     height = SimLev.chk_num1(height, fn, "height"; lo = 3, hi = 100)
     SimLev.chk_dots(collect(keys(kwargs)), ["style", "panels", "compare", "colors"], fn)
-    dn = dirname(filename)                                     # seit 1.6.5 (CR2-V1-3): Ordner vorab prüfen
+    dn = dirname(filename)                                     # seit 1.6.5: Ordner vorab prüfen
     isdir(isempty(dn) ? "." : dn) || SimLev.chk_stop("c.dash_ordner", fn, isempty(dn) ? "." : dn)
     _check_svg_file(filename, "export_dashboard")
     d = plot_dashboard(x; width = width * 100, height = height * 100, kwargs...)

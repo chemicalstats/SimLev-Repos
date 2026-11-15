@@ -39,7 +39,7 @@ calculate_dates_flags <- function(mode, span, unit, days, dates, value = NULL, a
   if(!mode || is.null(unit) || (!is.null(value) && value <= 0)){
     return(list(si = integer(7), start = 0, days = NULL, dcode = NULL))
   }
-  if (is.null(span)) span <- 1   # V-1: sinnvoller Default statt stillem No-Op
+  if (is.null(span)) span <- 1   # sinnvoller Default statt stillem No-Op
   unit   <- match.arg(unit,   c("month", "quarter", "year"))
   anchor <- match.arg(anchor, c("start", "end"))
   start_date <- if(is.null(start_date)) min(dates) else as.Date(start_date)
@@ -86,9 +86,9 @@ calculate_dates_flags <- function(mode, span, unit, days, dates, value = NULL, a
       if (ncol(x) != 2L) chk_stop("a.m_check_taxable_income", who, paste(names(x), collapse = ", "))
       yc <- 1L; vc <- 2L
     }
-    for (j in c(yc, vc)) if (is.factor(x[[j]])) chk_stop("spalte_faktor", who, names(x)[j])   # Entscheidung 15 (bis 1.6.3 Jahr still als Text)
+    for (j in c(yc, vc)) if (is.factor(x[[j]])) chk_stop("spalte_faktor", who, names(x)[j])   # bis 1.6.3 Jahr still als Text
     if (!is.numeric(x[[vc]])) chk_stop("a.m_check_taxable_income_2", who, names(x)[vc])
-    # seit 1.6.5 (CR2-C-2, CR2-D-15): fehlendes Jahr mit eigener Meldung, in allen drei Sprachen gleich
+    # seit 1.6.5: fehlendes Jahr mit eigener Meldung, in allen drei Sprachen gleich
     if (anyNA(x[[yc]])) chk_stop("a.zve_jahr_na", who, which(is.na(x[[yc]]))[1], names(x)[yc])
     x <- stats::setNames(as.numeric(x[[vc]]), as.character(x[[yc]]))
   }
@@ -101,18 +101,15 @@ calculate_dates_flags <- function(mode, span, unit, days, dates, value = NULL, a
   if (length(x) == 1L && is.null(names(x))) return(list(all = unname(as.numeric(x)), by_year = NULL))
   if (plan_ok && is.null(names(x))) return(list(all = NULL, by_year = NULL))
   if (is.null(names(x)) || any(is.na(names(x)) | names(x) == ""))
-    stop(sprintf("%s: taxable_income mit %d Werten muss nach Kalenderjahren benannt sein; erwartet wird %s%s.", who, length(x), form,
-                 if (is.null(names(x))) " (ein Vektor ohne Namen, ein Wert je Planjahr, gilt nur in withdrawal_simulation())" else ""),
+    stop(chk_msg("m.check_taxable_income", who, length(x), form, if (is.null(names(x))) " (ein Vektor ohne Namen, ein Wert je Planjahr, gilt nur in withdrawal_simulation())" else ""),
          call. = FALSE)
   yy <- suppressWarnings(as.integer(trimws(names(x))))
   if (anyNA(yy) || any(as.character(yy) != trimws(names(x))))
     chk_stop("a.m_check_taxable_income_5", who, names(x)[which(is.na(yy) | as.character(yy) != trimws(names(x)))[1]])
-  if (anyDuplicated(yy)) stop(sprintf("%s: taxable_income: Jahr %d kommt mehrfach vor.", who, yy[anyDuplicated(yy)]), call. = FALSE)
+  if (anyDuplicated(yy)) stop(chk_msg("m.check_taxable_income_2", who, yy[anyDuplicated(yy)]), call. = FALSE)
   miss <- setdiff(years, yy)
   if (length(miss))
-    stop(sprintf("%s: taxable_income fehlt f\u00fcr %s %s (angegeben: %s); je Kalenderjahr der Simulation (%d bis %d) wird ein Betrag ben\u00f6tigt.", who,
-                 if (length(miss) == 1L) "Simulationsjahr" else "Simulationsjahre", paste(miss, collapse = ", "),
-                 paste(sort(yy), collapse = ", "), min(years), max(years)), call. = FALSE)
+    stop(chk_msg("m.check_taxable_income_3", who, if (length(miss) == 1L) "Simulationsjahr" else "Simulationsjahre", paste(miss, collapse = ", "), paste(sort(yy), collapse = ", "), min(years), max(years)), call. = FALSE)
   list(all = NULL, by_year = stats::setNames(unname(as.numeric(x)), as.character(yy)))
 }
 
@@ -274,13 +271,13 @@ calculate_skewness <- function(x, na.rm = TRUE){
   mean_x <- mean(x)
   sd_x <- .sl_sd(x)
 
-  # seit 1.6.5 (CR2-X20-2): nicht endliche Streuung (NA mit na.rm = FALSE, Inf im Vektor) ergibt NA wie in Python und
+  # seit 1.6.5: nicht endliche Streuung (NA mit na.rm = FALSE, Inf im Vektor) ergibt NA wie in Python und
   # Julia (bis 1.6.4 Rohfehler "missing value where TRUE/FALSE needed")
   if(!is.finite(sd_x) || sd_x == 0){
     return(NA)
   }
 
-  # seit 1.6.4 (K43 T1-R11) Summanden (d * d) * d statt (x - mean_x)^3, wie der Kern (simlev_eval::moments)
+  # seit 1.6.4 Summanden (d * d) * d statt (x - mean_x)^3, wie der Kern (simlev_eval::moments)
   d <- x - mean_x
   skew <- (n / ((n - 1) * (n - 2))) * sum(d * d * d) / (sd_x^3)
 
@@ -301,13 +298,13 @@ calculate_kurtosis <- function(x, na.rm = TRUE, excess = TRUE){
   mean_x <- mean(x)
   sd_x <- .sl_sd(x)
 
-  # seit 1.6.5 (CR2-X20-2): nicht endliche Streuung (NA mit na.rm = FALSE, Inf im Vektor) ergibt NA wie in Python und
+  # seit 1.6.5: nicht endliche Streuung (NA mit na.rm = FALSE, Inf im Vektor) ergibt NA wie in Python und
   # Julia (bis 1.6.4 Rohfehler "missing value where TRUE/FALSE needed")
   if(!is.finite(sd_x) || sd_x == 0){
     return(NA)
   }
 
-  # seit 1.6.4 (K43 T1-R11) Summanden (d * d) * (d * d) statt (x - mean_x)^4, wie der Kern (simlev_eval::moments)
+  # seit 1.6.4 Summanden (d * d) * (d * d) statt (x - mean_x)^4, wie der Kern (simlev_eval::moments)
   d <- x - mean_x
   q <- d * d
   kurt <- (n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3)) * 
@@ -324,7 +321,7 @@ calculate_kurtosis <- function(x, na.rm = TRUE, excess = TRUE){
 .fee_env <- new.env(parent = emptyenv())
 
 #' Gebuehrenangabe normalisieren
-#' @param fn,arg Funktion und Argument fuer Meldungen (seit 1.6.4, K43 T1-R5; bis dahin "order_fee/dca_fee" bzw.
+#' @param fn,arg Funktion und Argument fuer Meldungen (seit 1.6.4; bis dahin "order_fee/dca_fee" bzw.
 #'   ganz ohne Funktionsnamen)
 #' @keywords internal
 #' @noRd
@@ -333,12 +330,12 @@ calculate_kurtosis <- function(x, na.rm = TRUE, excess = TRUE){
   if (is.numeric(x) && length(x) == 1L) x <- list(fixed = x)
   if (!is.list(x)) chk_stop("ut1.gebuehr", fn, arg)
   nm <- names(x)
-  # Tippfehler nicht still ignorieren; seit K43 T1-R5 je Fall eine Meldung aus der Tabelle (bis dahin eine Sammelmeldung)
+  # Tippfehler nicht still ignorieren; je Fall eine Meldung aus der Tabelle (bis dahin eine Sammelmeldung)
   if (length(x) && (is.null(nm) || any(nm == ""))) chk_stop("e2.benannt", fn, arg)
   unk <- setdiff(nm, c("fixed", "percent", "min", "max"))
   if (length(unk)) chk_stop("ut1.gebuehr_feld", fn, unk[1L], arg)
-  if (anyDuplicated(nm)) chk_stop("e2.doppelt", fn, arg)   # seit K43 T1-R7 (bis dahin galt still das erste Feld)
-  # seit 1.6.4 (A-046): je Feld eine einzelne Zahl, nicht NA, endlich (max auch Inf); bis 1.6.3 liefen NA, Text
+  if (anyDuplicated(nm)) chk_stop("e2.doppelt", fn, arg)   # (bis dahin galt still das erste Feld)
+  # seit 1.6.4: je Feld eine einzelne Zahl, nicht NA, endlich (max auch Inf); bis 1.6.3 liefen NA, Text
   # und TRUE je Sprache verschieden durch. Negative Werte und min > max meldet die Pruefung danach.
   for (k in nm) {
     v <- x[[k]]

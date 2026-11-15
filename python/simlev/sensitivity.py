@@ -23,14 +23,14 @@ from .param_search import (_expand_grid, _isna, _match_arg, _py, _quiet, _seq_by
                            _cond_msg)
 from .svg import _res_fig, _res_finish, _res_line, _res_panel, _res_points, _res_range, _res_rect, _res_vline
 from ._util import _ext, _which_max
-from .data_prep import _e5_choice  # seit 1.6.4 (K43 T2-N4)
+from .data_prep import _e5_choice  # seit 1.6.4
 from ._util import _fmt_vec
 from ._dates import days_from_civil as _days_from_civil
 from .backcast import _fill_locf
 from ._r.rlist import _PrintFormat
 from ._pruefen import (chk_bool1, chk_cols, chk_cores, chk_col_nofactor, chk_col_type, chk_df, chk_int1, chk_max, chk_msg, chk_name1, chk_num1,  # 1.6.4
                        chk_range_text, chk_scalar, chk_stop)
-from ._pruefen import SL_MAX_JAHRE, SL_MAX_MONATE, chk_fmt, chk_kennzahlen  # seit 1.6.4 (Entscheidungen 43 und 46)
+from ._pruefen import SL_MAX_JAHRE, SL_MAX_MONATE, chk_fmt, chk_kennzahlen  # seit 1.6.4
 
 __all__ = ["sensitivity_grid", "sensitivity_rebalancing", "planning_lumpsum_vs_dca", "series_leverage",
            "sensitivity_leverage", "SimLevSensitivity", "SimLevLumpSum"]
@@ -47,7 +47,7 @@ _EPOCH = np.datetime64("1970-01-01", "D")
 
 def _simulation():
     """``simulation(data, strategy, **args)`` mit aufgelösten sim_args (R: ``.sim_call``; seit 1.6.5 über den
-    Studienkern ``_sim_prepared.py``, Paket E)."""
+    Studienkern ``_sim_prepared.py``)."""
     from ._sim_blocks import _sim_call
     return lambda data, strategy, **args: _sim_call(data, strategy, args)
 
@@ -92,7 +92,7 @@ def _sens_check_common(fn, sim_args, cores, metrics=None, check_metrics=True):
     _e2_sim_args(sim_args, fn)
     if check_metrics and metrics is not None and not callable(metrics):
         chk_stop("e2.funktion", fn, "metrics")
-    return chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis (Entscheidung 41b)
+    return chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis
 
 
 def _lev_check(fn, data, index, rate, expense, spread):
@@ -100,8 +100,8 @@ def _lev_check(fn, data, index, rate, expense, spread):
     chk_df(data, fn, "data")
     index = chk_name1(index, fn, "index")
     chk_cols(data, ["date", index], fn)
-    chk_col_nofactor(data, "date", fn)   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
-    chk_col_nofactor(data, index, fn)   # Entscheidung 15
+    chk_col_nofactor(data, "date", fn)   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
+    chk_col_nofactor(data, index, fn)
     chk_col_type(data, index, fn, "numerisch")
     r1 = chk_scalar(rate)
     if isinstance(r1, (int, float, np.integer, np.floating)) and not isinstance(r1, (bool, np.bool_)):
@@ -113,8 +113,8 @@ def _lev_check(fn, data, index, rate, expense, spread):
         chk_stop("faktor", fn, "rate")
     chk_num1(expense, fn, "expense")
     chk_num1(spread, fn, "spread")
-    # seit 1.6.5 (CR2-V2-1): Datum ohne NA und aufsteigend, Index nach dem Auffüllen endlich und > 0, Zinsreihe ohne
-    # Lücke (bis 1.6.4 still NaN, 0 bzw. negative Tagesabstände; Entscheidung 186 M8)
+    # seit 1.6.5: Datum ohne NA und aufsteigend, Index nach dem Auffüllen endlich und > 0, Zinsreihe ohne
+    # Lücke (bis 1.6.4 still NaN, 0 bzw. negative Tagesabstände)
     if len(data):
         dt = np.asarray(_ext("data_prep", "_to_date")(data["date"], "data$date")).astype("datetime64[D]")
         if np.isnat(dt).any() or (dt.size > 1 and bool((dt[1:] < dt[:-1]).any())):
@@ -133,7 +133,7 @@ def _lev_check(fn, data, index, rate, expense, spread):
 
 
 def _sens_failed(fn, err, n):
-    """Fehlgeschlagene Läufe der Studien (seit 1.6.5, CR2-C-10/CR2-H-6; R ``.sens_failed``): alle fehlgeschlagen =
+    """Fehlgeschlagene Läufe der Studien (seit 1.6.5; R ``.sens_failed``): alle fehlgeschlagen =
     Fehler, sonst Warnung mit Anzahl und Meldungen."""
     txt = _table_msg(err)
     if len(err) == n:
@@ -299,7 +299,7 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
     gk = [str(c) for c in grid.columns] if isinstance(grid, pd.DataFrame) else [str(k) for k in grid.keys()]
     if len(set(gk)) != len(gk):
         chk_stop("e2.doppelt", "sensitivity_grid", "grid")
-    if isinstance(grid, pd.DataFrame):   # Entscheidung 15
+    if isinstance(grid, pd.DataFrame):
         for k in grid.columns:
             chk_col_nofactor(grid, str(k), "sensitivity_grid")
     else:
@@ -333,7 +333,7 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
     okm = [o["m"] for o in out if o["m"] is not None]
     if not okm:
         _sens_failed("sensitivity_grid", [o["err"] for o in out], len(out))   # Fehler (Tabelle seit 1.6.5)
-    # seit 1.6.4 (Entscheidung 43, Regel 28 wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
+    # seit 1.6.4 (wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
     # Spalte des Rasters bzw. error; geprüft nach dem Rechnen, bei jedem cores gleich (R: gleiche Prüfung)
     for m in okm:
         chk_kennzahlen(list(m.index), len(m), [str(k) for k in design.columns] + ["error"], "sensitivity_grid")
@@ -434,7 +434,7 @@ class SimLevSensitivity(_RFrame):
             o = np.asarray(opt, dtype=np.float64)
             oi = [float(o[i]) if i < o.size else _NA for i in (0, 1)]  # R: x[i] jenseits der Länge = NA
             out.append(_fmt.sprintf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", oi[0], oi[1]))
-            # seit 1.6.5 (CR2-X15-1): Gleichstand benennen
+            # seit 1.6.5: Gleichstand benennen
             for k in [c for c in ("cagr", "sharpe") if c in x.columns]:
                 v = x[k].to_numpy(dtype=np.float64)
                 j = _which_max(v)
@@ -488,7 +488,7 @@ def _num1(v):
 
 
 def _near_eq(a, b, tol=1e-12):
-    """Vergleich mit Toleranz (seit 1.6.5, Entscheidung 189 W2-1/W3-1; R ``.near_eq``): gleich, wenn
+    """Vergleich mit Toleranz (seit 1.6.5; R ``.near_eq``): gleich, wenn
     |a - b| <= tol * max(1, |a|, |b|)."""
     a = np.asarray(a, dtype=np.float64)
     b = np.asarray(b, dtype=np.float64)
@@ -514,10 +514,10 @@ class SimLevLumpSum(_RFrame):
     r_class = ("SimLevLumpSum", "data.frame")
 
     def format(self):
-        # seit 1.6.5 (CR2-W3-2): Kennzahlen aus den vorhandenen Zeilen (wie R und Julia)
+        # seit 1.6.5: Kennzahlen aus den vorhandenen Zeilen (wie R und Julia)
         s = _ls_summary(self["advantage"].to_numpy(dtype=np.float64))
         st = self.attrs["settings"]
-        # seit 1.6.5 (CR2-W3-3): Betrag unter 1 mit %.15g
+        # seit 1.6.5: Betrag unter 1 mit %.15g
         amt = _fmt.sprintf("%.15g", float(st["amount"])) if float(st["amount"]) < 1 else \
             str(_fmt.formatC(st["amount"], format="f", digits=0, big_mark=" "))
         out = [_fmt.sprintf("Lump Sum vs. DCA: %d Starttermine, %s in %d Monatsraten, Horizont %g Jahre\n",
@@ -630,7 +630,7 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
         print(simlev.sensitivity_rebalancing(d, st, frequencies={"monthly": ["month", 1], "yearly": ["year", 1]},
                                              bands=[np.nan, 5]))
     """
-    _e5_choice(band_type, ("absolute", "relative"), "sensitivity_rebalancing", "band_type")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(band_type, ("absolute", "relative"), "sensitivity_rebalancing", "band_type")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     band_type = _match_arg(band_type, ("absolute", "relative"), "band_type")
     frequencies = _FREQ if frequencies is None else frequencies
     fn = "sensitivity_rebalancing"
@@ -641,7 +641,7 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
     for k, f in frequencies.items():
         if not isinstance(f, (list, tuple, np.ndarray, pd.Series)) or len(f) != 2:
             chk_stop("e2.frequenz", fn, k)
-    # seit 1.6.5 (CR2-C-10, Entscheidung 185 K26): Einheit und Abstand vorab (bis 1.6.4 fehlten solche Läufe still bzw.
+    # seit 1.6.5: Einheit und Abstand vorab (bis 1.6.4 fehlten solche Läufe still bzw.
     # Rohfehler "could not convert string to float")
     from ._sim_blocks import _blk_span_max
     for k, f in frequencies.items():
@@ -698,10 +698,10 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
         return _as_series(metrics(res))
     out = list(_par_lapply(list(range(len(rows))), run, cores))
     ok = [not isinstance(o, str) for o in out]
-    # seit 1.6.5 (CR2-C-10 b): einzelne fehlgeschlagene Läufe mit Warnung (bis 1.6.4 fehlten sie still)
+    # seit 1.6.5 (b): einzelne fehlgeschlagene Läufe mit Warnung (bis 1.6.4 fehlten sie still)
     _sens_failed("sensitivity_rebalancing", [o for o in out if isinstance(o, str)], len(out))
     good = [o for o, k in zip(out, ok) if k]
-    # seit 1.6.4 (Entscheidung 43, Regel 28): Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte
+    # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte
     for m in good:
         chk_kennzahlen(list(m.index), len(m), ["frequency", "offset", "band", "band_type"], "sensitivity_rebalancing")
     mnames = [str(k) for k in good[0].index]
@@ -843,10 +843,10 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
     amount = chk_num1(amount, fn, "amount", lo=0, lo_open=True)   # seit 1.6.4
     months = chk_int1(months, fn, "months")
     horizon = chk_int1(horizon, fn, "horizon")
-    # seit 1.6.4 Obergrenzen (Entscheidungen 16 und 46): Laufzeiten bis 100 Jahre (months in Monaten)
+    # seit 1.6.4 Obergrenzen: Laufzeiten bis 100 Jahre (months in Monaten)
     chk_max(months, SL_MAX_MONATE, fn, "months")
     chk_max(horizon, SL_MAX_JAHRE, fn, "horizon")
-    # seit 1.6.5 (CR2-F-6): Einstiegsphase höchstens so lang wie der Horizont (bis 1.6.4 Rohfehler IndexError)
+    # seit 1.6.5: Einstiegsphase höchstens so lang wie der Horizont (bis 1.6.4 Rohfehler IndexError)
     if months > 12 * horizon:
         chk_stop("b2b.months_horizont", fn, int(months), int(horizon))
     step = chk_int1(step, fn, "step")
@@ -859,7 +859,7 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         chk_stop("rs.sim_args_eigen", fn, ", ".join(own))
     sim_args = _args_set({}, sim_args, "planning_lumpsum_vs_dca")
     data = data.copy()
-    chk_col_nofactor(data, "date", "planning_lumpsum_vs_dca")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    chk_col_nofactor(data, "date", "planning_lumpsum_vs_dca")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     data["date"] = _to_date(data["date"], "planning_lumpsum_vs_dca: data$date")
     data = data.iloc[np.argsort(_days(data["date"].to_numpy()), kind="stable")].reset_index(drop=True)
     _memo_seed_dates(data["date"])     # Prüf-Cache: die Fenster sind Ausschnitte dieser Datumsspalte (seit 1.5.1)
@@ -869,7 +869,7 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         warnings.warn(chk_msg("b2b.m_planning_lumpsum_vs_dca"), UserWarning, stacklevel=2)
     dd = np.array([_civil(z)[2] for z in dn])
     firsts = d[dd == 1]
-    # seit 1.6.5 (CR2-F-5, K12): ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
+    # seit 1.6.5: ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
     last_ok = _seq_date_2nd(d.max() + np.timedelta64(1, "D"), "-" + _r_num_str(horizon) + " years")
     starts = firsts[firsts <= last_ok]
     if not len(starts):   # seit 1.6.4 vor seq (vorher "wrong sign in 'by' argument")
@@ -947,7 +947,7 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
     exact = np.array([r[2] for r in res], dtype=bool)
     adv = lump / dcav - 1
     tab = SimLevLumpSum({"start": starts, "lump_sum": lump, "dca": dcav, "advantage": adv, "exact": exact})
-    # seit 1.6.5 (CR2-W3-1, Entscheidung 189): Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
+    # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
     # hinten
     tab.attrs["summary"] = _ls_summary(adv)
     tab.attrs["settings"] = {"amount": amount, "months": months, "horizon": horizon}
@@ -999,7 +999,7 @@ def series_leverage(data, index, *, leverage=2, rate=0, expense=0, spread=0, sta
         print(d.tail(2))
     """
     index = _lev_check("series_leverage", data, index, rate, expense, spread)   # seit 1.6.4
-    if len(data) == 0:   # seit 1.6.4 (Entscheidung 38; bis 1.6.3 Fehler je Sprache verschieden, R 100)
+    if len(data) == 0:   # seit 1.6.4 (bis 1.6.3 Fehler je Sprache verschieden, R 100)
         chk_stop("zeilen_keine", "series_leverage", "data")
     leverage = chk_num1(leverage, "series_leverage", "leverage")
     start = chk_num1(start, "series_leverage", "start", lo=0, lo_open=True)
@@ -1101,10 +1101,10 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
             chk_stop("e2.zahlen_endlich", fn, "leverages")
     if strategy is not None:
         _sens_check_sim(data, strategy)
-        # seit 1.6.5 (CR2-H-6): die Strategie muss das Asset LEV enthalten
+        # seit 1.6.5: die Strategie muss das Asset LEV enthalten
         if "LEV" not in [str(k) for k in strategy.keys()]:
             chk_stop("b2b.lev_asset", fn)
-    # seit 1.6.5 (CR2-H-6, Entscheidung 189): alle Spalten von data gehen mit an simulation(); Spalte LEV = Fehler
+    # seit 1.6.5: alle Spalten von data gehen mit an simulation(); Spalte LEV = Fehler
     if "LEV" in [str(c) for c in data.columns]:
         chk_stop("b2b.lev_spalte", fn)
     cores = _sens_check_common(fn, sim_args, cores, metrics)
@@ -1133,10 +1133,10 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
         return _as_series(metrics(res))
     out = list(_par_lapply(list(leverages), run, cores))
     ok = np.array([not isinstance(o, str) for o in out], dtype=bool)
-    # seit 1.6.5 (CR2-H-6): alle fehlgeschlagen = Fehler, einzelne = Warnung und Attribut failed (bis 1.6.4 still)
+    # seit 1.6.5: alle fehlgeschlagen = Fehler, einzelne = Warnung und Attribut failed (bis 1.6.4 still)
     _sens_failed(fn, [o for o in out if isinstance(o, str)], len(out))
     good = [o for o in out if not isinstance(o, str)]
-    # seit 1.6.4 (Entscheidung 43, Regel 28): Namen der Kennzahlen eindeutig, nicht leer und nicht leverage
+    # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und nicht leverage
     for m in good:
         chk_kennzahlen(list(m.index), len(m), ["leverage"], fn)
     cols = {"leverage": leverages[ok]}
@@ -1148,8 +1148,8 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
     tab = SimLevSensitivity(cols)
     tab.attrs["kind"] = "leverage"
     lv = tab["leverage"].to_numpy(dtype=np.float64)
-    # seit 1.6.4 (K43 T2-N3) immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
-    # oder bei lauter NA, der Druck las dann den Sharpe-Hebel als CAGR); seit 1.6.5 (CR2-X15-1, Entscheidung 189) NA mit
+    # seit 1.6.4 immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
+    # oder bei lauter NA, der Druck las dann den Sharpe-Hebel als CAGR); seit 1.6.5 NA mit
     # Hinweis, wenn mehrere Hebel mit dem besten Wert gleichauf liegen (_near_eq)
 
     def best(k):

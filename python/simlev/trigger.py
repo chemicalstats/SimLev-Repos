@@ -31,12 +31,12 @@ def _trig_series(df, name, arg):
     """Spalte als Liste (numerisch, ohne ±Inf; eine Spalte nur aus NA zählt als Zahlenspalte) und erster Wert."""
     from ._sim_base import _column
     col = _col(df, name)
-    if col is None:   # seit K43 T1-R5 mit Funktions- und Argumentnamen (bis dahin "Spalte '<name>' fehlt.")
+    if col is None:   # mit Funktions- und Argumentnamen (bis dahin "Spalte '<name>' fehlt.")
         chk_stop("e2.spalte_von", _FN, arg, "df")
     kind, arr = _column(col)
     if kind == "logical" and all(v is None for v in arr):
         arr, kind = np.full(len(arr), np.nan), "numeric"
-    if kind == "factor":   # Entscheidung 15
+    if kind == "factor":
         chk_stop("spalte_faktor", _FN, name)
     if kind != "numeric":
         chk_stop("spalte_typ", _FN, name, chk_msg("typ.numerisch"))
@@ -138,7 +138,7 @@ def rebalance_trigger(
         d = simlev.rebalance_trigger(d, "abs_leverage", threshold=10)
         print(d["rebal_trigger"].sum())     # Anzahl der Rebalancing-Tage
     """
-    # seit 1.6.4 Eingabeprüfung vor der Rechnung (A-013, A-036): df nur als pandas.DataFrame (Entscheidung 6), type
+    # seit 1.6.4 Eingabeprüfung vor der Rechnung: df nur als pandas.DataFrame, type
     # aus der Liste, threshold eine einzelne endliche Zahl >= 0, Spaltennamen einzeln und nicht leer, die genutzte
     # Spalte numerisch und ohne ±Inf, Teil-Trigger von "combined" mit den Feldern type, threshold, lev_col, vol_col,
     # triggers und df (eigenes df mit gleicher Zeilenzahl; out_col dort nicht; bis 1.6.3 verwarf Python einen Teil-Trigger
@@ -146,19 +146,19 @@ def rebalance_trigger(
     chk_df(df, _FN, "df")
     n = len(df)
     if n < 1:
-        chk_stop("zeilen_keine", _FN, "df")   # seit K43 T1-R5 aus der Tabelle
+        chk_stop("zeilen_keine", _FN, "df")   # aus der Tabelle
     type = chk_choice(type, _FN, "type", _TYPES)
     threshold = chk_num1(threshold, _FN, "threshold", lo=0)
     lev_col = chk_name1(lev_col, _FN, "lev_col")
     vol_col = chk_name1(vol_col, _FN, "vol_col")
     out_col = chk_name1(out_col, _FN, "out_col")
-    combine = chk_choice(combine, _FN, "combine", ("or", "and"))   # seit 1.6.5 (Entscheidung 150)
-    if out_col in df.columns:   # seit 1.6.4 (Entscheidung 26): vorhandene Spalte nicht still überschreiben
+    combine = chk_choice(combine, _FN, "combine", ("or", "and"))   # seit 1.6.5
+    if out_col in df.columns:   # seit 1.6.4: vorhandene Spalte nicht still überschreiben
         chk_stop("spalte_vorhanden", _FN, out_col, "df", "out_col")
     threshold = threshold / 100
     trig = np.zeros(n, dtype=bool)
-    # Seit 1.6.5 (CR2-D-1, Entscheidung 185 K15) Vergleich mit kleiner Toleranz (absolut threshold + 1e-12 *
-    # max(1, |Referenz|), relativ threshold + 1e-12); seit 1.6.5 (CR2-D-2, K14) ersetzt bei rel_leverage/vol_band der
+    # Seit 1.6.5 Vergleich mit kleiner Toleranz (absolut threshold + 1e-12 *
+    # max(1, |Referenz|), relativ threshold + 1e-12); seit 1.6.5 ersetzt bei rel_leverage/vol_band der
     # erste Wert != 0 eine Referenz 0 (ohne auszulösen)
     if type == "abs_leverage":
         lv, t0 = _trig_series(df, lev_col, "lev_col")
@@ -185,7 +185,7 @@ def rebalance_trigger(
                 trig[t] = True
                 held = v
     else:
-        # seit K43 T1-R5 aus der Tabelle (bis dahin "type='combined' benötigt eine nicht-leere Liste 'triggers'.")
+        # aus der Tabelle (bis dahin "type='combined' benötigt eine nicht-leere Liste 'triggers'.")
         if triggers is None:
             chk_stop("fehlt", _FN, "triggers")
         if isinstance(triggers, (list, tuple, Mapping, np.ndarray)) and len(triggers) == 0:
@@ -212,7 +212,7 @@ def rebalance_trigger(
             if combine == "or":
                 trig = trig | np.asarray(_col(sub_df, "..__sub__.."), dtype=bool)
                 continue
-            # "and" (seit 1.6.5, Entscheidung 150): nur einfache Teil-Trigger; Spalte und Schwelle im Teilaufruf geprüft
+            # "and" (seit 1.6.5): nur einfache Teil-Trigger; Spalte und Schwelle im Teilaufruf geprüft
             if args["type"] == "combined":
                 chk_stop("a.trigger_und", _FN, i)
             col = args.get("vol_col", "sigma_ewma") if args["type"] == "vol_band" else args.get("lev_col", "target_leverage")

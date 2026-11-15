@@ -26,14 +26,14 @@ from typing import Any, Mapping
 import numpy as np
 import pandas as pd
 
-from ._r.rformat import r_as_character, r_deparse, r_format, r_format1
+from ._r.rformat import r_as_character, r_deparse, r_format1
 from ._r.rlist import RList
 from ._sim_base import (_Default, _as_date, _check_taxable_income, _fee_spec, _is_bool, _is_num, _num_vec,
                         _stop, _unwrap, _warn)
 from .config import _match_arg, _fmt15 as _fmt   # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
 from ._tax_tariff import SimLevTaxTariff, tax_tariff
 from ._util import _MISSING, _Missing
-from ._pruefen import chk_msg   # seit 1.6.5 (Entscheidung 193)
+from ._pruefen import chk_msg   # seit 1.6.5
 from ._pruefen import _to_float, chk_int1, chk_scalar, chk_stop
 
 __all__ = ["sim_costs", "dca_plan", "rebalance_plan", "split_rule", "tax_profile", "income_rate", "income_tariff",
@@ -48,20 +48,20 @@ class _Dflt(float):
 # ── Prüfhilfen ────────────────────────────────────────────────────────────────
 
 def _one_num(x: Any) -> bool:
-    return _is_num(x) and math.isfinite(_to_float(x))   # seit 1.6.4 (K43 T1-R4): 10**400 ohne OverflowError
+    return _is_num(x) and math.isfinite(_to_float(x))   # seit 1.6.4: 10**400 ohne OverflowError
 
 
-# Meldungen seit 1.6.4 ohne Eingabewert (Entscheidung 8 des Nutzers vom 05.11.2026; bis 1.6.3 ", nicht <Wert>")
+# Meldungen seit 1.6.4 ohne Eingabewert (bis 1.6.3 ", nicht <Wert>")
 def _blk_num(who: str, x: Any, arg: str, what: str, mn: float | None = 0.0, null_ok: bool = False) -> None:
     if x is None and null_ok:
         return
     if not _one_num(x) or (mn is not None and x < mn):
-        _stop("%s: '%s' muss %s sein." % (who, arg, what))
+        _stop(chk_msg("a.m_blk_num", who, arg, what))
 
 
 def _blk_lgl(who: str, x: Any, arg: str) -> None:
     if not _is_bool(x):
-        _stop("%s: '%s' muss TRUE oder FALSE sein." % (who, arg))
+        _stop(chk_msg("a.m_blk_lgl", who, arg))
 
 
 def _blk_frac_warn(who: str, x: Any, arg: str, hi: float = 1.0) -> None:
@@ -72,40 +72,40 @@ def _blk_frac_warn(who: str, x: Any, arg: str, hi: float = 1.0) -> None:
 def _blk_days(who: str, x: Any) -> Any:
     if x is None:
         return None
-    # seit 1.6.4 nur ein Vektor (keine Matrix, mindestens ein Tag; A-047) und die Meldung ohne Eingabewert
+    # seit 1.6.4 nur ein Vektor (keine Matrix, mindestens ein Tag) und die Meldung ohne Eingabewert
     flat = not ((isinstance(x, np.ndarray) and x.ndim > 1)
                 or (isinstance(x, (list, tuple)) and any(isinstance(e, (list, tuple, np.ndarray)) for e in x)))
     v = _num_vec(x) if flat else None
     if (v is None or not v or any(d is None or math.isnan(d) for d in v)
             or any(d < 1 or d > 31 or d != round(d) for d in v)):
-        _stop("%s: days muss ganze Zahlen von 1 bis 31 enthalten." % who)
+        _stop(chk_msg("a.m_blk_days", who))
     u: list = []
     for d in v:
         if d not in u:
             u.append(d)
     if len(u) < len(v):
-        _warn(chk_msg("a.m_blk_days_2", who, ", ".join(_fmt(e) for e in v), r_deparse(u)))   # seit 1.6.5 (CR2-F-2) je Tag
+        _warn(chk_msg("a.m_blk_days_2", who, ", ".join(_fmt(e) for e in v), r_deparse(u)))   # seit 1.6.5 je Tag
         return u
     return x
 
 
 def _blk_start(who: str, x: Any) -> None:
     """Bezugsdatum: Datum, Zeitpunkt oder Text "JJJJ-MM-TT" (seit 1.6.4 wie ``asset_config(start)``: keine Zahl,
-    Länge 1 (A-075), Meldung ohne Eingabewert)."""
+    Länge 1, Meldung ohne Eingabewert)."""
     if x is None:
         return
     from .config import _is_date_like, _start_days
     try:
-        # seit 1.6.5 (Entscheidung 185 K27) Text nach der Regel von .to_date() (bis 1.6.4 wie as.Date)
+        # seit 1.6.5 Text nach der Regel von .to_date() (bis 1.6.4 wie as.Date)
         d = _start_days(x, "%s: start" % who) if _is_date_like(x) else None
     except Exception:  # noqa: BLE001 - as.Date-Fehler: kein Datum
         d = None
     if d is None:
-        _stop("%s: start ist kein Datum (erwartet Date oder \"JJJJ-MM-TT\")." % who)
+        _stop(chk_msg("a.m_blk_start", who))
 
 
 def _fee_norm(x: Any) -> Any:
-    """Gebührenangabe mit ausgepackten Vektoren der Länge 1 (Entscheidung 4; R: c(2) ist 2)."""
+    """Gebührenangabe mit ausgepackten Vektoren der Länge 1 (R: c(2) ist 2)."""
     if isinstance(x, (list, tuple, np.ndarray, pd.Series)) and _is_num(chk_scalar(x)):
         return chk_scalar(x)
     if isinstance(x, dict) and any(isinstance(v, (list, tuple, np.ndarray, pd.Series)) for v in x.values()):
@@ -114,13 +114,13 @@ def _fee_norm(x: Any) -> Any:
 
 
 def _blk_span_max(unit: str) -> float:
-    """Obergrenze des Abstands (A-009): der Schritt in Monaten muss eine R-Ganzzahl sein."""
+    """Obergrenze des Abstands: der Schritt in Monaten muss eine R-Ganzzahl sein."""
     return 715827882 if unit == "quarter" else 2147483647
 
 
 def _blk_check(x: Any, cls: type, arg: str, ctor: str) -> None:
     if x is not None and not isinstance(x, cls):
-        _stop("simulation: %s muss NULL oder ein Objekt aus %s() sein." % (arg, ctor))   # seit 1.6.4 ohne Klasse
+        _stop(chk_msg("a.m_blk_check", arg, ctor))   # seit 1.6.4 ohne Klasse
 
 
 # ── Druckhilfen ──────────────────────────────────────────────────────────────
@@ -141,7 +141,7 @@ def _fee_text(x: Any) -> str:
         return "keine"
     if _is_num(x):
         return "%s EUR je Order" % _fmt(x)
-    # seit 1.6.5 (CR2-G-5): Nullbeträge und max = Inf erscheinen nicht
+    # seit 1.6.5: Nullbeträge und max = Inf erscheinen nicht
     p = []
     if x.get("fixed") is not None and float(x["fixed"]) != 0:
         p.append("%s EUR" % _fmt(x["fixed"]))
@@ -333,7 +333,7 @@ def _mk(cls: type, items: list) -> RList:
     return x
 
 
-# Gemeinsamer Text der neun Baustein-Docstrings (seit 1.6.4 eine Fassung, A-109; bis 1.6.3 neunfach kopiert wie die
+# Gemeinsamer Text der neun Baustein-Docstrings (seit 1.6.4 eine Fassung; bis 1.6.3 neunfach kopiert wie die
 # gemeinsame Rd-Seite ?sim_costs): _blk_doc setzt ihn um die Argumente und das Beispiel des Bausteins.
 _BLK_DOC_KOPF = 'Bausteine für simulation: Kosten, Sparplan, Rebalancing, Splits, Steuern; Fondskosten.\n\nDie Einstellungen von ``simulation`` werden als Bausteine übergeben: ``costs = sim_costs()``, ``dca =\ndca_plan()``, ``rebalance = rebalance_plan()``, ``splits = split_rule()``, ``tax = tax_profile()`` (mit\n``income = income_rate()`` oder ``income_tariff()`` und ``harvest = harvest_rule()``). ``None`` heißt aus\n(kein Sparplan, kein Rebalancing, keine Splits, keine Steuern). Jeder Baustein prüft seine Argumente beim\nAnlegen (deutsche Fehlermeldungen und Warnungen) und druckt eine kurze Zusammenfassung. ``simulation()`` prüft\nnur noch das Zusammenspiel mit den Daten (z. B. ob die Spalte ``event_col`` in ``data`` steht oder ob\n``start`` im Datenzeitraum liegt). Die Rechnung der Engine ist dieselbe wie mit den früheren Einzelargumenten.\n\n``funds_costs()`` ist der Kostenbaustein des Fonds-Wrappers (``wrapper_config(costs = funds_costs())``);\n``simulation()`` nimmt ihn nicht an.'
 _BLK_DOC_SCHLUSS = 'Returns:\n    Ein Baustein: Liste mit den Argumenten (nach der Prüfung; ``unit``, ``anchor``, ``thresh_type`` und\n    ``event_mode`` aufgelöst, ``days`` ohne doppelte Tage, ``tariff`` aus einem Dateipfad gelesen) und der\n    Klasse ``SimLevSimCosts``, ``SimLevDcaPlan``, ``SimLevRebalancePlan``, ``SimLevSplitRule``,\n    ``SimLevTaxProfile``, ``SimLevIncomeRate``, ``SimLevIncomeTariff``, ``SimLevHarvestRule`` bzw.\n    ``SimLevFundsCosts``. Die ``print``-Methoden geben ``x`` unsichtbar zurück.\n\nÜbersetzung in die Engine:\n    ``simulation()`` übersetzt die Bausteine am Anfang in die internen Werte der Engine: ``dca_plan()``\n    schaltet den Sparplan ein, ``rebalance_plan()`` das Rebalancing (auch am ersten Simulationstag und am\n    Starttag später startender Assets wird dann über das Rebalancing gekauft); nur mit ``event_col``,\n    ``event_mode = "replace"`` und ``skip = True`` wird ausschließlich an Ereignistagen umgeschichtet. ``tax =\n    tax_profile()`` steht für die persönliche Besteuerung.\n\nRechtsstand:\n    Die Steuerrechnung (``tax_profile()``, ``income_rate()``, ``income_tariff()``, Vorabpauschale) wendet auf alle\n    simulierten Jahre das heutige Recht an, auch in Rückrechnungen über frühere Jahre: Investmentsteuergesetz in der\n    Fassung ab 2018 (Teilfreistellung, Vorabpauschale), Sparer-Pauschbetrag und Freigrenze nach § 23 EStG mit den\n    angegebenen Beträgen (Standard je 1000 EUR, für alle Jahre gleich) und der Einkommensteuertarif der Tarifdatei\n    (mitgeliefert: ab VZ 2026). Früheres Recht wird nicht nachgebildet (z. B. Sparer-Pauschbetrag 801 EUR bis 2022,\n    Freigrenze 600 EUR bis 2023, Investmentsteuer vor 2018). Weitere Vereinfachungen: nur thesaurierende Fonds\n    (keine Ausschüttungen), Erstattungen erst zum Jahreswechsel, keine Cent-Rundung der Abgeltungsteuer.\n\nFondskosten:\n    ``funds_costs(fee, performance_fee)`` ist der Kostenbaustein des Fonds-Wrappers:\n    ``wrapper_config(strategy, costs = funds_costs(...))``. Die Rechnung (Verwaltungsgebühr je Kalendertag,\n    Performancegebühr gegen die High-Water-Mark) steht in ``wrapper_nav``. ``print()`` zeigt die Überschrift\n    „Fondskosten (funds_costs)“. Der frühere Fondsmodus ``simulation(funds = funds_costs())`` ist entfernt;\n    ``simulation(funds = )`` ergibt den Fehler für ein unbekanntes Argument.'
@@ -389,7 +389,7 @@ def sim_costs(*, order_fee: Any = None, dca_fee: Any = None, custody_fee: Any = 
     order_fee, dca_fee, custody_fee = _fee_norm(order_fee), _fee_norm(dca_fee), _fee_norm(custody_fee)
     _fee_spec(order_fee, "sim_costs", "order_fee")
     _fee_spec(dca_fee, "sim_costs", "dca_fee")
-    _fee_spec(custody_fee, "sim_costs", "custody_fee")   # seit 1.6.5 (Entscheidung 150)
+    _fee_spec(custody_fee, "sim_costs", "custody_fee")   # seit 1.6.5
     # Feld custody_fee nur, wenn gesetzt (ohne Depotgebühr derselbe Baustein wie bis 1.6.4)
     return _mk(SimLevSimCosts, [("order_fee", order_fee), ("dca_fee", dca_fee)]
                + ([("custody_fee", custody_fee)] if custody_fee is not None else []))
@@ -445,15 +445,15 @@ def dca_plan(value: Any = _MISSING, span: Any = _MISSING, *, days: Any = None, u
         print(r["worth"][-1], r["invested"][-1])
     """
     who = "dca_plan"
-    value = None if isinstance(value, _Missing) else chk_scalar(value)   # Länge 1 wie Einzelwert (Entscheidung 4)
+    value = None if isinstance(value, _Missing) else chk_scalar(value)   # Länge 1 wie Einzelwert
     span = None if isinstance(span, _Missing) else chk_scalar(span)
     unit, anchor, start, skip, fill_deficits = (chk_scalar(v) for v in (unit, anchor, start, skip, fill_deficits))
     if not _one_num(value) or value <= 0:
-        _stop("%s: 'value' muss eine einzelne endliche Zahl > 0 sein (Betrag je Sparplan-Termin in EUR)." % who)
+        _stop(chk_msg("a.m_one", who))
     days = _blk_days(who, days)
     unit = _match_arg(unit, ("month", "quarter", "year"), "unit")
     anchor = _match_arg(anchor, ("start", "end"), "anchor")
-    # seit 1.6.4 Obergrenze (A-009); seit K43 T1-R6 eine Meldung (ganz_bis) statt zweier Formen
+    # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
     chk_int1(span, who, "span", lo=1, hi=_blk_span_max(unit))
     _blk_start(who, start)
     _blk_lgl(who, skip, "skip")
@@ -546,9 +546,9 @@ def rebalance_plan(*, span: Any = None, days: Any = None, unit: Any = ("month", 
     days = _blk_days(who, days)
     unit = _match_arg(unit, ("month", "quarter", "year"), "unit")
     anchor = _match_arg(anchor, ("start", "end"), "anchor")
-    # seit 1.6.4 (A-009, mildere Regel bis zur Entscheidung des Nutzers): None oder eine einzelne endliche Zahl >= 1 bis
+    # seit 1.6.4 (mildere Regel): None oder eine einzelne endliche Zahl >= 1 bis
     # zur Obergrenze; gebrochene Werte wie 1.5 laufen weiter wie bisher
-    # seit 1.6.4 ganze Zahl (Entscheidungen 19, 32) bis zur Obergrenze (A-009); seit K43 T1-R6 eine Meldung (ganz_bis)
+    # seit 1.6.4 ganze Zahl bis zur Obergrenze; eine Meldung (ganz_bis)
     chk_int1(span, who, "span", lo=1, hi=_blk_span_max(unit), null_ok=True)
     _blk_start(who, start)
     _blk_lgl(who, skip, "skip")
@@ -559,10 +559,10 @@ def rebalance_plan(*, span: Any = None, days: Any = None, unit: Any = ("month", 
         _warn(chk_msg("a.m_rebalance_plan"))
     event_mode = _match_arg(_unwrap(event_mode), ("additional", "replace"), "event_mode")
     if event_col is not None and not (isinstance(event_col, str) and event_col != ""):
-        _stop("rebalance_plan: event_col muss NULL oder der Name einer logischen Spalte in data sein.")
+        _stop(chk_msg("a.m_rebalance_plan_2"))
     if event_col is None and event_weight is not None:
         _warn(chk_msg("a.m_rebalance_plan_3"))
-    # seit 1.6.4 (A-049): event_weight benannt, je Asset ein Spaltenname (die Spalten prüft simulation())
+    # seit 1.6.4: event_weight benannt, je Asset ein Spaltenname (die Spalten prüft simulation())
     if event_weight is not None:
         if isinstance(event_weight, Mapping):
             items = [(k, chk_scalar(v)) for k, v in event_weight.items()]
@@ -604,11 +604,11 @@ def split_rule(thresh: Any = _MISSING) -> SimLevSplitRule:
         print(simlev.split_rule([20, 500]))
     """
     thresh = None if isinstance(thresh, _Missing) else thresh
-    if isinstance(thresh, dict):   # seit 1.6.5 (CR2-W3-3): benannte Schwellen wie R c(lo = 50, hi = 200), Reihenfolge zählt
+    if isinstance(thresh, dict):   # seit 1.6.5: benannte Schwellen wie R c(lo = 50, hi = 200), Reihenfolge zählt
         thresh = list(thresh.values())
     st = _num_vec(thresh) if thresh is not None else None
     if st is None or len(st) != 2 or any(v is None or math.isnan(v) for v in st):
-        _stop("split_rule: thresh muss ein Zahlenvektor c(untere, obere) der Länge 2 sein.")   # seit 1.6.4 ohne Eingabewert
+        _stop(chk_msg("a.m_split_rule"))   # seit 1.6.4 ohne Eingabewert
     if not (st[0] < 100 < st[1]):
         _warn(chk_msg("a.m_split_rule_2", r_format1(st[0]), r_format1(st[1])))
     return _mk(SimLevSplitRule, [("thresh", [float(v) for v in st])])
@@ -639,7 +639,7 @@ def income_rate(marginal_rate: Any = _MISSING, *, soli_rate: Any = 0) -> SimLevI
     if marginal_rate > 50:
         chk_stop("e.grenzsteuersatz")
     _blk_num(who, soli_rate, "soli_rate", "eine einzelne endliche Zahl >= 0 in Prozent (z. B. 5.5; 0 = ohne Soli)")
-    _blk_frac_warn(who, soli_rate, "soli_rate")   # seit 1.6.5 (CR2-V2-3)
+    _blk_frac_warn(who, soli_rate, "soli_rate")   # seit 1.6.5
     return _mk(SimLevIncomeRate, [("marginal_rate", marginal_rate), ("soli_rate", soli_rate)])
 
 
@@ -658,8 +658,8 @@ def income_tariff(taxable_income: Any = _MISSING, *, tariff: Any = None) -> SimL
             nach Kalenderjahren benannt nur mit einem ``SimLevResult`` als ``start_value``. Das ``income`` von
             ``withdrawal_simulation()`` zählt nicht zum zvE; einen steuerpflichtigen Teil (etwa einer Rente)
             selbst in ``taxable_income`` einrechnen.
-        tariff: ``income_tariff``: ``None`` (Standard: mitgelieferte Datei ``system.file("extdata",
-            "steuertarif.csv", package = "SimLev")``, Rechtslage ab VZ 2026), ein Dateipfad (wird beim Anlegen mit
+        tariff: ``income_tariff``: ``None`` (Standard: neueste mitgelieferte Datei ``steuertarif_<VZ>.csv``,
+            derzeit VZ 2026; siehe ``tax_tariff``), ein Dateipfad (wird beim Anlegen mit
             ``tax_tariff`` gelesen) oder ein Objekt aus ``tax_tariff``.
 
     Beispiel::
@@ -668,15 +668,13 @@ def income_tariff(taxable_income: Any = _MISSING, *, tariff: Any = None) -> SimL
         print(simlev.tax_profile(income=simlev.income_tariff(60000)))
     """
     if isinstance(taxable_income, _Missing) or taxable_income is None:
-        _stop("income_tariff: taxable_income (zu versteuerndes Einkommen in EUR je Kalenderjahr ohne die Erträge der "
-              "Simulation) fehlt.")
+        _stop(chk_msg("a.m_income_tariff"))
     _check_taxable_income(taxable_income, [], who="income_tariff", plan_ok=True)  # auch je Planjahr
     if tariff is not None and not isinstance(tariff, SimLevTaxTariff):
         if isinstance(tariff, str):
             tariff = tax_tariff(file=tariff)
         else:
-            _stop("income_tariff: tariff muss NULL (mitgelieferte Tarifdatei), ein Dateipfad oder ein Objekt aus "
-                  "tax_tariff() sein.")
+            _stop(chk_msg("a.m_income_tariff_2"))
     return _mk(SimLevIncomeTariff, [("taxable_income", taxable_income), ("tariff", tariff)])
 
 
@@ -694,11 +692,10 @@ def harvest_rule(*, day: Any = "12-15", loss_pot: Any = True) -> SimLevHarvestRu
         print(simlev.tax_profile(harvest=simlev.harvest_rule(day="12-15")))
     """
     day, loss_pot = chk_scalar(day), chk_scalar(loss_pot)
-    # wie R: nur ASCII-Ziffern, kein Zeilenende (seit 1.6.4, A-012)
-    # seit 1.6.4 Monat 01-12 und Tag 01-31 (Entscheidung 35)
+    # wie R: nur ASCII-Ziffern, kein Zeilenende (seit 1.6.4)
+    # seit 1.6.4 Monat 01-12 und Tag 01-31
     if not isinstance(day, str) or not re.fullmatch(r"(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])", day) or day >= "12-31":
-        _stop("harvest_rule: day im Format 'MM-TT' (Monat 01 bis 12, Tag 01 bis 31) und vor dem 31.12. angeben "
-              "(z. B. '12-15').")   # seit 1.6.4 mit den Bereichen (F8)
+        _stop(chk_msg("a.m_harvest_rule"))   # seit 1.6.4 mit den Bereichen (F8)
     _blk_lgl("harvest_rule", loss_pot, "loss_pot")
     return _mk(SimLevHarvestRule, [("day", day), ("loss_pot", bool(loss_pot))])
 
@@ -767,21 +764,19 @@ def tax_profile(*, rate: Any = _Dflt(26.375), church_tax: Any = 0, sparer_pausch
     _blk_frac_warn(who, rate, "rate")
     if church_tax is not None:
         if not _is_num(church_tax) or math.isnan(_to_float(church_tax)) or church_tax < 0 or church_tax > 100:
-            _stop("tax_profile: church_tax muss eine Zahl in Prozent zwischen 0 und 100 sein (in Deutschland 8 oder 9).")
+            _stop(chk_msg("a.m_tax_profile"))
         if 0 < church_tax < 1:
             _warn(chk_msg("e.kirchensteuer_anteil", r_format1(church_tax), r_format1(church_tax),
                           r_format1(church_tax * 100)))
         elif church_tax > 9:
             _warn(chk_msg("e.kirchensteuer_hoch", r_format1(church_tax)))
         if church_tax > 0 and rate_given:
-            _stop("tax_profile: rate und church_tax schließen sich aus; rate gilt nur ohne Kirchensteuer (mit "
-                  "church_tax gilt der Satz nach § 32d Abs. 1 EStG).")
+            _stop(chk_msg("a.m_tax_profile_2"))
     _blk_num(who, sparer_pauschbetrag, "sparer_pauschbetrag",
              "eine einzelne endliche Zahl >= 0 (EUR je Jahr, z. B. 1000; 0 = ohne)")
     _blk_num(who, private_sale_threshold, "private_sale_threshold",
              "eine einzelne endliche Zahl >= 0 (Freigrenze in EUR, z. B. 1000)")
-    msg = ("tax_profile: 'base_rate' muss NULL, eine einzelne endliche Zahl (Basiszins in Prozent, z. B. 2.29; negativ "
-           "erlaubt) oder der Name einer Spalte in data sein.")
+    msg = chk_msg("a.m_tax_profile_3")
     if isinstance(base_rate, str):
         if base_rate == "":
             _stop(msg)
@@ -791,10 +786,9 @@ def tax_profile(*, rate: Any = _Dflt(26.375), church_tax: Any = 0, sparer_pausch
         _blk_frac_warn(who, base_rate, "base_rate", hi=0.05)
     _blk_lgl(who, guenstigerpruefung, "guenstigerpruefung")
     if income is not None and not isinstance(income, (SimLevIncomeRate, SimLevIncomeTariff)):
-        _stop("tax_profile: income muss NULL, ein Objekt aus income_rate() oder aus income_tariff() sein (beide "
-              "schließen sich aus).")
+        _stop(chk_msg("a.m_tax_profile_4"))
     if harvest is not None and not isinstance(harvest, SimLevHarvestRule):
-        _stop("tax_profile: harvest muss NULL oder ein Objekt aus harvest_rule() sein.")
+        _stop(chk_msg("a.m_tax_profile_5"))
     return _mk(SimLevTaxProfile, [("rate", rate), ("church_tax", church_tax), ("sparer_pauschbetrag", sparer_pauschbetrag),
                                   ("private_sale_threshold", private_sale_threshold), ("base_rate", base_rate),
                                   ("guenstigerpruefung", bool(guenstigerpruefung)), ("income", income),
@@ -821,9 +815,8 @@ def funds_costs(*, fee: Any = 0.95, performance_fee: Any = 5) -> SimLevFundsCost
     fee, performance_fee = chk_scalar(fee), chk_scalar(performance_fee)
     for a, x in (("fee", fee), ("performance_fee", performance_fee)):
         if not _is_num(x) or math.isnan(_to_float(x)) or x < 0 or x > 100:
-            _stop("funds_costs: %s muss eine Zahl in Prozent zwischen 0 und 100 sein (z. B. %s)."
-                  % (a, "0.95 für 0,95 % p. a." if a == "fee" else "5 für 5 %"))
-    _blk_frac_warn("funds_costs", performance_fee, "performance_fee")   # seit 1.6.5 (CR2-V2-3); fee nicht (0.95 üblich)
+            _stop(chk_msg("a.m_funds_costs", a, "0.95 für 0,95 % p. a." if a == "fee" else "5 für 5 %"))
+    _blk_frac_warn("funds_costs", performance_fee, "performance_fee")   # seit 1.6.5; fee nicht (0.95 üblich)
     return _mk(SimLevFundsCosts, [("fee", fee), ("performance_fee", performance_fee)])
 
 
@@ -843,7 +836,7 @@ def _sim_from_blocks(costs, dca, rebalance, splits, tax) -> dict:
     _blk_check(tax, SimLevTaxProfile, "tax", "tax_profile")
     a: dict = {"order_fee": None if costs is None else costs["order_fee"],
                "dca_fee": None if costs is None else costs["dca_fee"]}
-    if costs is not None and costs.get("custody_fee") is not None:   # seit 1.6.5 (Entscheidung 150)
+    if costs is not None and costs.get("custody_fee") is not None:   # seit 1.6.5
         a["custody_fee"] = costs["custody_fee"]
     if dca is not None:
         a.update(dca_mode=True, dca_value=dca["value"], dca_span=dca["span"], dca_days=dca["days"],
@@ -977,14 +970,12 @@ def _sim_check_names(nms, who: str) -> None:
             path, hint = _SIM_FLAT[k]
             if not hint:
                 hint = _sim_path_hint(path)
-            _stop("%s: %s gibt es nicht mehr; bitte %s%s." % (who, k, hint, ' (Pfad "%s")' % path if path else ""))
+            _stop(chk_msg("a.m_sim_check_names", who, k, hint, ' (Pfad "%s")' % path if path else ""))
         if "." in k:
             if not _sim_path_ok(k):
-                _stop('%s: unbekannter Pfad "%s"; möglich sind die Bausteine mit ihren Parametern: %s.'
-                      % (who, k, _sim_path_text()))
+                _stop(chk_msg("a.m_sim_check_names_2", who, k, _sim_path_text()))
             continue
-        _stop('%s: unbekanntes Argument %s für simulation(); möglich sind %s sowie Pfade zu Parametern der '
-              'Bausteine (z. B. "dca.value").' % (who, k if k else "ohne Namen", ", ".join(_SIM_TOP)))
+        _stop(chk_msg("a.m_sim_check_names_3", who, k if k else "ohne Namen", ", ".join(_SIM_TOP)))
 
 
 _CTORS = None
@@ -1043,11 +1034,11 @@ def _sim_args_set(args: dict, over, who: str) -> dict:
             blocks.append(parts[p][0])
     for b in blocks:
         ctor = _SIM_BLOCKS[b]
-        # seit 1.6.5 (CR2-F-1): ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 Rohfehler)
+        # seit 1.6.5: ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 Rohfehler)
         cls = {"costs": SimLevSimCosts, "dca": SimLevDcaPlan, "rebalance": SimLevRebalancePlan,
                "splits": SimLevSplitRule, "tax": SimLevTaxProfile}[b]
         if args.get(b) is not None and not isinstance(args.get(b), cls):
-            _stop("%s: %s muss NULL oder ein Objekt aus %s() sein." % (who, b, ctor))
+            _stop(chk_msg("a.m_sim_args_set", who, b, ctor))
         f = _sim_fields(args.get(b))
         set_ = []
         mine = [p for p in paths if parts[p][0] == b]
@@ -1070,8 +1061,7 @@ def _sim_args_set(args: dict, over, who: str) -> dict:
             else:
                 cand = [c for c in _SIM_SUB[sname] if all(k in _SIM_BLOCK_PARAMS[c] for k in keys)]
                 if not cand:
-                    _stop("%s: die Pfade %s passen zu keinem Baustein für %s (%s)."
-                          % (who, ", ".join('"%s"' % p for p in jj), sname, ", ".join("%s()" % c for c in _SIM_SUB[sname])))
+                    _stop(chk_msg("a.m_sim_args_set_2", who, ", ".join('"%s"' % p for p in jj), sname, ", ".join("%s()" % c for c in _SIM_SUB[sname])))
                 sctor = cand[0]
             sf = _sim_fields(base) if sctor == bctor else {}
             for p in jj:
@@ -1083,7 +1073,7 @@ def _sim_args_set(args: dict, over, who: str) -> dict:
 
 
 def _sim_call(data, strategy, args: dict):
-    """``simulation()`` mit sim_args aufrufen (R: ``.sim_call``); seit 1.6.5 (Paket E, Entscheidung 176) in einer Studie
+    """``simulation()`` mit sim_args aufrufen (R: ``.sim_call``); seit 1.6.5 in einer Studie
     über den Studienkern (``_sim_prepared.py``), bitgleich."""
     from ._sim_base import _StudyCache
     if _StudyCache.on:

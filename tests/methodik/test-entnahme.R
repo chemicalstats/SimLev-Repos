@@ -96,7 +96,7 @@ test_that("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf ders
   tabelle("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf derselben Stueckzahl",
     wert(tax_w,
          tax_e,
-         # seit 1.6.5 (Entscheidung 172) legt die Engine den Rest des Erloeses (unter einem Cent) am Ereignistag wieder
+         # seit 1.6.5 legt die Engine den Rest des Erloeses (unter einem Cent) am Ereignistag wieder
          # an; die Stueckzahl je Verkauf ist netto, die Steuer weicht darum relativ um rund 1e-9 ab
          quelle = "Handrechnung (Herleitung im Test)", tol = 1e-8))
   # Handrechnung Verkauf 1 (Lot 1 ganz, Rest aus Lot 2): sum s_i (P - price_i) - sum vp_i s_i / units_i, x 0,7 x 26,375 %
@@ -112,7 +112,7 @@ test_that("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf ders
   tabelle("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf derselben Stueckzahl",
     pruef(expect_lt(wa$paths$taxes, 0.8 * tax_e[1]),
           quelle = "Handrechnung (Herleitung im Test)"))
-  # ganzer Bestand: weiterhin wie mit Durchschnittskosten. Seit 1.6.4 (Entscheidungen 87, 104) mindert ein negativer
+  # ganzer Bestand: weiterhin wie mit Durchschnittskosten. Seit 1.6.4 mindert ein negativer
   # Geldbestand (hier Rundungsrest) den aeltesten Lot von A um seinen Wert, Basis und Vorabpauschale anteilig;
   # die Basis der Durchschnittskosten ist daher die der geminderten Lots
   rest <- -sum(vapply(r0$open_lots, `[[`, 0, "cash"))
@@ -121,8 +121,10 @@ test_that("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf ders
   full <- function(...) suppressMessages(withdrawal_simulation(matrix(1, 1, 1), withdrawal_rule("constant", rate = 100), start_value = r0,
                                                                tax = tax_profile(sparer_pauschbetrag = 0), base_rate = 2, ...))
   tabelle("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf derselben Stueckzahl",
-    pruef(expect_gt(rest, 0),
-          quelle = "negativer Rundungsrest der Ansparphase (Voraussetzung der Minderung)"),
+    # seit 1.6.6: die Stueckzahl der Steuerzahlung ist genau, hier bleibt kein negativer Rest (0);
+    # die Minderung des aeltesten Lots prueft der Fall mit zwei Assets (negativer Geldbestand dort weiter vorhanden)
+    pruef(expect_gte(rest, 0),
+          quelle = "kein positiver Geldbestand der Ansparphase (bis 1.6.5 negativer Rundungsrest)"),
     wert(full()$paths$taxes,
          full(cost_basis = 100 * B2 / sv)$paths$taxes,
          quelle = "Handrechnung (Herleitung im Test)", tol = 1e-10))
@@ -200,7 +202,7 @@ test_that("FIFO mit zwei Assets: Verkauf anteilig je Asset nach der Steuerformel
   wA <- r0$report$A$worth[nE] / sv; wB <- r0$report$B$worth[nE] / sv; wC <- 1 - wA - wB
   cash <- sv - r0$report$A$worth[nE] - r0$report$B$worth[nE]
   net <- 0.45 * sv
-  # seit 1.6.4 (Entscheidungen 87, 104): der negative Geldbestand (Rundungsrest) mindert den aeltesten Lot des
+  # seit 1.6.4: der negative Geldbestand (Rundungsrest) mindert den aeltesten Lot des
   # wertgroessten Assets (A) um seinen Wert, Vorabpauschale anteilig; kein Cash-Lot
   LA2 <- LA; fa <- 1 + cash / (LA$units[1] * P[["A"]])
   LA2$units[1] <- LA$units[1] * fa; LA2$vp[1] <- LA$vp[1] * fa
@@ -387,7 +389,7 @@ test_that("Stueckrest ohne Wert (kuenstlicher Staub-Lot) wird \u00fcbersprungen 
   w <- suppressMessages(withdrawal_simulation(x, withdrawal_rule("constant", rate = 4), start_value = r, tax = tax_profile()))
   tabelle("Stueckrest ohne Wert (kuenstlicher Staub-Lot) wird übersprungen statt C++-Abbruch",
     wert(w$adopted$lots,
-         nrow(r$open_lots$A$lots) + (tail(r$worth, 1) - tail(r$report$A$worth, 1) > 1e-12 * tail(r$worth, 1)),   # Cash-Lot nur bei positivem Geldbestand (seit 1.6.4, Entscheidung 87)
+         nrow(r$open_lots$A$lots) + (tail(r$worth, 1) - tail(r$report$A$worth, 1) > 1e-12 * tail(r$worth, 1)),   # Cash-Lot nur bei positivem Geldbestand (seit 1.6.4)
          quelle = "Handrechnung (Herleitung im Test)"),
     wert(w$adopted$sale_cost,
          0.2,
@@ -650,7 +652,7 @@ test_that("+ k Monate auf das Monatsende begrenzt (series_align_macro, overfit_w
   dd <- data.frame(date = seq.Date(as.Date("2010-01-30"), by = "day", length.out = n)); dd$A <- 100 * cumprod(1 + rnorm(n, 3e-4, 0.01))
   st <- create_strategy(A = asset_config("etf", "signal", signal_buy = "buy", signal_sell = "sell"))
   ps <- param_search(dd, function(p) list(strategy = st, signal = function(df) signal_sma(df$A, p$n)), param_space(n = c(10, 20)))
-  # seit 1.6.5 (PR2-5): Punkt n = 20 ist Nov./Dez. 2011 ganz in Kasse (Sharpe ohne Schwankung, Warnung b2.wf_flach gewollt)
+  # seit 1.6.5: Punkt n = 20 ist Nov./Dez. 2011 ganz in Kasse (Sharpe ohne Schwankung, Warnung b2.wf_flach gewollt)
   expect_warning(wf <- overfit_walk_forward(ps, train = 1 / 12, test = 1 / 12), "ohne Schwankung")
   tabelle("+ k Monate auf das Monatsende begrenzt (series_align_macro, overfit_walk_forward, .anniv_ends)",
     wert(wf$windows$test_start[1],
@@ -858,7 +860,7 @@ test_that("Pfadende-VP mit Verlusttopf nach dem Zwangsverkauf (Differenz wie sim
   r <- suppressMessages(simulation(d, s, start_value = 1e6, tax = tax_profile(base_rate = 2.5)))
   we <- withdrawal_simulation(matrix(1.10, 1, 1), withdrawal_rule("constant", rate = 0), start_value = 990000, tax = tax_profile(),
                               base_rate = 2.5, partial_exemption = 30, cost_basis = 100, loss_carryforward = 2000)
-  # seit 1.6.5 (MA1-2, Entscheidung 186 M2) zahlt simulation() die VP-Steuer aus dem freien Geld von B (nach dem
+  # seit 1.6.5 zahlt simulation() die VP-Steuer aus dem freien Geld von B (nach dem
   # Ausstieg 8000 EUR), ohne Verkauf von A; die Entnahme hat kein zweites Asset und verkauft weiter (2441,18 = VP
   # 2440,71 + Nachverkauf 0,47)
   tabelle("Pfadende-VP mit Verlusttopf nach dem Zwangsverkauf (Differenz wie simulation())",

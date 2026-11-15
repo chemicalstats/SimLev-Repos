@@ -11,6 +11,7 @@
 // Bitgleich zu den R-Funktionen, die simulation() im Tarifweg nutzt (r/R/tax_tariff.R und
 // r/R/sim_base.R), in derselben Rechenfolge:
 //   income_tax  .tariff_income_tax  T(x) = floor(round((a u + b) u + c, 6)), x = floor(zvE + 1e-9)
+//                                   (seit 1.6.6 mit Tarifwaehrung, Tabellenstufen und Horner-Zwischenrundung, unten)
 //   soli        .tariff_soli        min(Satz E, Milderung (E - Freigrenze)), auf volle Cent abgerundet
 //   full        .tariff_full (Differenzen wie .tariff_diff in close ueber das Lambda df)
 //   close       .tariff_close       Veranlagung eines Jahres (ohne Druck; die Jahreszeile in row)
@@ -22,6 +23,14 @@
 //   [0] use_gp (0/1), [1] church_k (church_tax / 100), [2] kapest_rate (0.25 / (1 + 0.25 k)),
 //   [3] Soli-Freigrenze (EUR), [4] Soli-Satz (Prozent), [5] Soli-Milderung (Prozent),
 //   [6] Zahl der Zonen nz, dann je nz Werte ab, bezug, teiler, a, b, c.
+//   Seit 1.6.6 wahlweise vier weitere Werte (Laenge 11 + 6 nz; die Hosts haengen sie nur an, wenn
+//   die Datei eine Zeile waehrung oder rundung hat, sonst Laenge 7 + 6 nz wie bisher und Rechnung unveraendert):
+//   Kurs (Einheiten der Tarifwaehrung je EUR, 1 = EUR), Stufe (0 = keine Zeile rundung), Zuschlag, Stellen der
+//   Horner-Zwischenrundung (-1 = keine). Rechnung dann (R: .tariff_income_tax, .tariff_soli):
+//     z = zvE * Kurs; x = max(0, floor(z + 1e-9)); mit Stufe x = floor(x / Stufe) * Stufe + Zuschlag;
+//     u = (x - bezug) / teiler; mit Stellen d (s = 10^d): m1 = trunc(round(a u s, 6)) / s,
+//     m2 = trunc(round((m1 + b) u s, 6)) / s, v = m2 + c, sonst v = (a u + b) u + c;
+//     ESt = max(0, floor(round(v, 6))) / Kurs (ungerundet in EUR); Soli auf E * Kurs wie oben, dann / Kurs.
 
 #ifndef SIMLEV_TARIFF_CORE_IMPL_H
 #define SIMLEV_TARIFF_CORE_IMPL_H
@@ -71,6 +80,9 @@ struct TariffCore {
   double church_k = 0.0, kapest = 0.0, s_fg = 0.0, s_satz = 0.0, s_mild = 0.0;
   int nz = 0;
   std::vector<double> ab, bezug, teiler, a, b, c;
+  // seit 1.6.6: Tarifwaehrung und Tabellenstufen (ext = Parameter mit vier weiteren Werten)
+  bool ext = false;
+  double kurs = 1.0, stufe = 0.0, zuschlag = 0.0, stellen = -1.0;
 
   // Parameter lesen (Aufbau oben); par leer = Tarifweg aus. Rueckgabe false bei falscher Laenge.
   template <class V> bool init(const V& par) {
@@ -78,7 +90,9 @@ struct TariffCore {
     if (par.size() == 0) return true;
     if (par.size() < 7) return false;
     const double nzd = par[6];
-    if (!(nzd >= 1.0) || nzd != std::floor(nzd) || (double) par.size() != 7.0 + 6.0 * nzd) return false;
+    if (!(nzd >= 1.0) || nzd != std::floor(nzd)) return false;
+    ext = (double) par.size() == 11.0 + 6.0 * nzd;
+    if (!ext && (double) par.size() != 7.0 + 6.0 * nzd) return false;
     nz = (int) nzd;
     use_gp = par[0] != 0.0; church_k = par[1]; kapest = par[2];
     s_fg = par[3]; s_satz = par[4]; s_mild = par[5];
@@ -87,20 +101,52 @@ struct TariffCore {
       ab[j] = par[7 + j]; bezug[j] = par[7 + nz + j]; teiler[j] = par[7 + 2 * nz + j];
       a[j] = par[7 + 3 * nz + j]; b[j] = par[7 + 4 * nz + j]; c[j] = par[7 + 5 * nz + j];
     }
+    kurs = 1.0; stufe = 0.0; zuschlag = 0.0; stellen = -1.0;
+    if (ext) {
+      const size_t o = 7 + 6 * (size_t) nz;
+      kurs = par[o]; stufe = par[o + 1]; zuschlag = par[o + 2]; stellen = par[o + 3];
+    }
     on = true;
     return true;
   }
 
-  // .tariff_income_tax: ESt in vollen EUR
+  // .tariff_income_tax: ESt in vollen EUR (seit 1.6.6 mit Tarifwaehrung: volle Einheiten der Tarifwaehrung, in EUR
+  // ungerundet)
   double income_tax(double zve) const {
-    const double x = tariff_max(0.0, std::floor(zve + 1e-9));
+    if (!ext) {
+      const double x = tariff_max(0.0, std::floor(zve + 1e-9));
+      int k = nz - 1;
+      while (k > 0 && !(ab[k] <= x)) k--;
+      const double u = (x - bezug[k]) / teiler[k];
+      return tariff_max(0.0, std::floor(tariff_fround((a[k] * u + b[k]) * u + c[k], 6.0)));
+    }
+    const double zz = kurs != 1.0 ? zve * kurs : zve;
+    double x = tariff_max(0.0, std::floor(zz + 1e-9));
+    if (stufe > 0.0) x = std::floor(x / stufe) * stufe + zuschlag;   // Tabellenstufe (§ 32a Abs. 2 EStG bis 2003)
     int k = nz - 1;
     while (k > 0 && !(ab[k] <= x)) k--;
     const double u = (x - bezug[k]) / teiler[k];
-    return tariff_max(0.0, std::floor(tariff_fround((a[k] * u + b[k]) * u + c[k], 6.0)));
+    double v;
+    if (stufe > 0.0 && stellen >= 0.0) {   // Horner-Schema, Zwischenergebnisse auf Stellen gekuerzt (§ 32a Abs. 3)
+      const double s = std::pow(10.0, stellen);
+      const double m1 = std::trunc(tariff_fround((a[k] * u) * s, 6.0)) / s;
+      const double m2 = std::trunc(tariff_fround(((m1 + b[k]) * u) * s, 6.0)) / s;
+      v = m2 + c[k];
+    } else {
+      v = (a[k] * u + b[k]) * u + c[k];
+    }
+    const double e = tariff_max(0.0, std::floor(tariff_fround(v, 6.0)));
+    return kurs != 1.0 ? e / kurs : e;
   }
-  // .tariff_soli: Soli in EUR (Bruchteile eines Cents entfallen)
+  // .tariff_soli: Soli in EUR (Bruchteile eines Cents entfallen; seit 1.6.6 mit Tarifwaehrung: in der Tarifwaehrung
+  // auf die ESt * Kurs, in EUR ungerundet)
   double soli(double est) const {
+    if (ext && kurs != 1.0) {
+      const double e = est * kurs;
+      if (!(e > s_fg)) return 0.0;
+      const double v = tariff_min(s_satz / 100 * e, s_mild / 100 * (e - s_fg));
+      return (std::floor(tariff_fround(v * 100, 6.0)) / 100) / kurs;
+    }
     if (!(est > s_fg)) return 0.0;
     const double v = tariff_min(s_satz / 100 * est, s_mild / 100 * (est - s_fg));
     return std::floor(tariff_fround(v * 100, 6.0)) / 100;
@@ -118,7 +164,7 @@ struct TariffCore {
     if (std::isnan(zve)) return na;
     // F(zvE) einmal je Veranlagung; F(x) - F(zvE) fuer x == zvE ist exakt 0 (gleiche Werte), daher ohne Rechnung
     const TariffParts Fz = full(zve);
-    // Seit 1.6.4 (A-087) full() je Veranlagung einmal je Argument (bis 1.6.3 bis zu 9 Aufrufe fuer etwa 5 Argumente):
+    // Seit 1.6.4 full() je Veranlagung einmal je Argument (bis 1.6.3 bis zu 9 Aufrufe fuer etwa 5 Argumente):
     // Merker ueber das Bitmuster des Arguments, zvE selbst ueber Fz (full ist eine reine Funktion; gleiche Bits,
     // gleiche Werte)
     uint64_t bz;

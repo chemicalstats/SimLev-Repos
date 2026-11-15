@@ -45,7 +45,7 @@ int sl_r_p_adjust(int64_t lp, const double *p, double n, int method, double *out
     int64_t i, j, nn, m;
     int64_t *o, *ro;
     double *a, *b, *c;
-    /* seit 1.6.4 (C-017): n nur fuer hommel und BY ganzzahlig (zur Null hin) und dann endlich und < 2^62, sonst
+    /* seit 1.6.4: n nur fuer hommel und BY ganzzahlig (zur Null hin) und dann endlich und < 2^62, sonst
      * SL_EARG; die Felder nur fuer diese beiden Verfahren n lang, sonst lp (bis 1.6.3 (int64_t) Inf/NaN und
      * 3 max(lp, n) Werte fuer jedes Verfahren). Die Huellen melden n = Inf vorher wie R. */
     if (method == SL_PADJ_HOMMEL || method == SL_PADJ_BY) {

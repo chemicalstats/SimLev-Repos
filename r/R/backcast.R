@@ -45,7 +45,7 @@
 .resolve_series <- function(x, data, what, default = 0) {
   n <- nrow(data)
   if (is.null(x)) return(rep(default, n))
-  # seit 1.6.5 (CR2-P-5): Stufentabelle bzw. Vektor mit Datumsnamen braucht die Spalte date in data (bis 1.6.4 je
+  # seit 1.6.5: Stufentabelle bzw. Vektor mit Datumsnamen braucht die Spalte date in data (bis 1.6.4 je
   # Sprache eine andere Rohmeldung)
   if ((is.data.frame(x) || (is.numeric(x) && !is.null(names(x)))) && !"date" %in% names(data)) chk_stop("spalten", what, "'date'")
   if (is.data.frame(x)) {
@@ -53,7 +53,7 @@
     dcol <- if ("date" %in% names(x)) "date" else names(x)[1]
     vcol <- setdiff(names(x), dcol)[1]
     fd <- .to_date(x[[dcol]], sprintf("%s: Datum", what))
-    # seit 1.6.4 (Entscheidung 147, T3-N5) in allen drei Sprachen abgelehnt (bis 1.6.3 in R Abbruch in findInterval,
+    # seit 1.6.4 in allen drei Sprachen abgelehnt (bis 1.6.3 in R Abbruch in findInterval,
     # in Python und Julia wurde die Zeile still uebergangen)
     if (anyNA(fd)) chk_stop("ut3.datum_fehlt", what, which(is.na(fd))[1L])
     return(.step_series(fd, as.numeric(x[[vcol]]), .to_date(data$date, what)))
@@ -70,10 +70,10 @@
   }
   if (is.numeric(x) && length(x) == 1L) return(rep(as.numeric(x), n))
   if (is.numeric(x) && length(x) == n) return(as.numeric(x))
-  stop(sprintf("%s: nicht interpretierbare Angabe (Skalar, Vektor der L\u00e4nge %d, Spaltenname, data.frame(date, Wert) oder benannter Vektor mit Datumsnamen).", what, n))
+  stop(chk_msg("m.resolve_series", what, n))
 }
 
-# --- Eingabepruefung Backcast (seit 1.6.4, K42 E4, B-017, B-087; Hilfen in pruefen.R und dependence.R) -----------
+# --- Eingabepruefung Backcast (seit 1.6.4; Hilfen in pruefen.R und dependence.R) -----------
 
 # Angabe einer Reihe (ter, rate, fx) vor .resolve_series: Zahl(en) endlich, Spaltenname einer Zahlenspalte mit
 # endlichen Werten oder NA, Tabelle (date, Wert) mit endlichen Zahlen; Faktor, Wahrheitswerte, Listen und Matrizen
@@ -86,7 +86,7 @@
       dcol <- if ("date" %in% names(x)) "date" else names(x)[1]; vcol <- setdiff(names(x), dcol)[1]
       if (is.factor(x[[dcol]])) chk_stop("spalte_faktor", fn, dcol)
       .e4_numcol(x, vcol, fn)
-      # seit 1.6.5 (CR2-K-4): Tabelle ohne Zeile wie fehlende Werte abgelehnt (bis 1.6.4 still waagerecht)
+      # seit 1.6.5: Tabelle ohne Zeile wie fehlende Werte abgelehnt (bis 1.6.4 still waagerecht)
       if (!nrow(x) || !all(is.finite(x[[vcol]]))) chk_stop("e3.werte", fn, arg)
     }
     return(invisible(x))
@@ -96,7 +96,7 @@
     if (x %in% names(data)) {
       .e4_numcol(data, x, fn)
       v <- data[[x]]; if (any(is.infinite(v))) chk_stop("e1.spalte_endlich", fn, x)
-      # seit 1.6.5 (CR2-H-4, Entscheidung 189): Spalte ohne Wert Fehler, spaeterer Beginn Hinweis (davor gilt der
+      # seit 1.6.5: Spalte ohne Wert Fehler, spaeterer Beginn Hinweis (davor gilt der
       # erste Wert)
       ok <- which(!is.na(v))
       if (length(v) && !length(ok)) chk_stop("c.bc_spalte_leer", fn, x, arg)
@@ -104,7 +104,7 @@
     }
     return(invisible(x))
   }
-  nur_na <- is.logical(x) && length(x) && all(is.na(x))           # NA (logisch) wie NA_real_ (Entscheidung 14)
+  nur_na <- is.logical(x) && length(x) && all(is.na(x))           # NA (logisch) wie NA_real_
   if (!(is.numeric(x) || nur_na) || !is.null(dim(x)) || !length(x)) chk_stop("e4.reihe", fn, arg)
   if (!all(is.finite(x))) chk_stop("e3.werte", fn, arg)
   invisible(x)
@@ -112,14 +112,14 @@
 
 # gemeinsame Modellangaben von backcast_fit() und backcast() ohne Fit
 .bc_check_args <- function(fn, data, product, index, ter, leverage, rate, fx, rate_lag, ter_basis, rate_basis) {
-  chk_df(data, fn, "data")                                        # Entscheidung 6, B-057
+  chk_df(data, fn, "data")
   chk_name1(product, fn, "product"); chk_name1(index, fn, "index")
-  if ("date" %in% names(data)) chk_col_nofactor(data, "date", fn) # Entscheidung 15
+  if ("date" %in% names(data)) chk_col_nofactor(data, "date", fn)
   for (col in c(product, index)) if (col %in% names(data)) .e4_numcol(data, col, fn)
   if (is.factor(leverage) || !is.numeric(leverage) || length(leverage) != 1L || !is.finite(leverage) || leverage == 0)
     stop(chk_msg("c.m_bc_check_args"))            # seit 1.6.4 auch NA und Inf
   .bc_check_series(ter, data, fn, "ter"); .bc_check_series(rate, data, fn, "rate"); .bc_check_series(fx, data, fn, "fx")
-  # seit 1.6.5 (CR2-V3-4 Punkt 4, Entscheidung 189): Stufentabelle beginnt nach dem ersten Datentag -> Warnung
+  # seit 1.6.5: Stufentabelle beginnt nach dem ersten Datentag -> Warnung
   .step_start_warn(ter, data, fn, "ter"); .step_start_warn(rate, data, fn, "rate"); .step_start_warn(fx, data, fn, "fx")
   chk_int1(rate_lag, fn, "rate_lag", lo = 0, hi = max(0, nrow(data) - 1))
   chk_num1(ter_basis, fn, "ter_basis", lo = 0, lo_open = TRUE); chk_num1(rate_basis, fn, "rate_basis", lo = 0, lo_open = TRUE)
@@ -203,7 +203,7 @@
          mae    = mean(abs(e)),
          median = stats::median(abs(e)),
          max    = max(abs(e)),
-         stop(sprintf("Unbekannte loss-Funktion '%s'.", loss)))
+         stop(chk_msg("m.bc_loss", loss)))
 }
 
 #' Grid-Search-Metriken (korrigierte Fassung von search_metrics aus '02 Funds Data')
@@ -214,7 +214,7 @@
 #' @keywords internal
 #' @noRd
 .bc_metric_table <- function(err_mat, grid) {
-  # seit 1.6.4 (B-071) je Spalte einmal NA-Filter und abs (bis 1.6.3 je Metrik eine eigene Spaltenkopie); gleiche
+  # seit 1.6.4 je Spalte einmal NA-Filter und abs (bis 1.6.3 je Metrik eine eigene Spaltenkopie); gleiche
   # Werte: abs vor bzw. nach dem NA-Filter, x^2 = abs(x) * abs(x), dieselben Summenfunktionen
   nm <- c("median_absolute_error", "mean_absolute_error", "mean_squared_error", "root_mean_squared_error",
           "max_absolute_error", "final_absolute_error")
@@ -273,7 +273,7 @@
 .shift <- function(v, k) {
   n <- length(v)
   if (k == 0L) return(v)
-  # seit 1.6.5 (CR2-X35-1) wie Python/Julia: k > n ohne Rohfehler
+  # seit 1.6.5 wie Python/Julia: k > n ohne Rohfehler
   if (k > 0L) c(rep(NA_real_, k), v[seq_len(max(n - k, 0L))]) else c(v[(1 - k):n], rep(NA_real_, -k))
 }
 
@@ -369,7 +369,7 @@
     final_deviation = expm1(so[m] - po[m]) * 100,
     max_abs_deviation = max(abs(rel)) * 100,
     rmse_level = sqrt(mean((so - po)^2)) * 100,
-    # seit 1.6.4 cor einmal (B-107); warnt cor, ein zweiter Aufruf wie bisher (gleiche Warnungen in gleicher Folge)
+    # seit 1.6.4 cor einmal; warnt cor, ein zweiter Aufruf wie bisher (gleiche Warnungen in gleicher Folge)
     correlation = (cr <- if (length(diffs) > 2) withCallingHandlers(.sl_cor(ret_s, ret_p),
                                                                     warning = function(w) cw <<- TRUE) else NA_real_),
     r_squared = if (length(diffs) > 2) (if (cw) .sl_cor(ret_s, ret_p) else cr)^2 else NA_real_,
@@ -567,18 +567,18 @@ backcast_fit <- function(data, product, index,
   method    <- match.arg(method)
   accrual   <- match.arg(accrual)
   index_fill <- match.arg(index_fill)
-  fn <- "backcast_fit"                                            # seit 1.6.4 vor der Rechnung (K42 E4, B-017)
+  fn <- "backcast_fit"                                            # seit 1.6.4 vor der Rechnung
   .bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, ter_basis, rate_basis)
   if (is.factor(fit)) chk_stop("faktor", fn, "fit")
-  .bc_check_par(fixed, fn, "fixed")                               # B-087
-  .e4_count(horizon, fn, "horizon")                               # B-011, B-017
+  .bc_check_par(fixed, fn, "fixed")
+  .e4_count(horizon, fn, "horizon")
   chk_prob(hybrid_weight, fn, "hybrid_weight")
   .bc_check_lag(lag, data, fn)
-  if (!is.null(start)) start <- chk_date1(start, fn, "start")     # B-011 (Entscheidung 7: keine Zahl)
+  if (!is.null(start)) start <- chk_date1(start, fn, "start")     # keine Zahl
   if (!is.null(end)) end <- chk_date1(end, fn, "end")
   if (is.factor(grid) || !is.numeric(grid) || !is.null(dim(grid)) || !length(grid) || !all(is.finite(grid)))
-    chk_stop("e2.zahlen_endlich", fn, "grid")                     # B-017
-  chk_bool1(validate, fn, "validate")                             # B-051
+    chk_stop("e2.zahlen_endlich", fn, "grid")
+  chk_bool1(validate, fn, "validate")
   fit <- unique(as.character(fit))
   if (length(fit) && !all(fit %in% c("drag", "spread", "beta")))
     stop(chk_msg("c.m_backcast_fit"))
@@ -588,7 +588,7 @@ backcast_fit <- function(data, product, index,
   bounds <- utils::modifyList(list(drag = c(-10, 10), spread = c(-5, 10), beta = c(0.5, 1.5)), bounds)
   for (k in names(bounds)) { b <- bounds[[k]]
     if (is.factor(b) || !is.numeric(b) || length(b) != 2L || !all(is.finite(b)) || b[1] >= b[2] ||
-        !is.finite(b[2] - b[1]))   # seit 1.6.4 ohne Wert, endlich; Breite endlich (B-005: sonst endlose Brent-Suche)
+        !is.finite(b[2] - b[1]))   # seit 1.6.4 ohne Wert, endlich; Breite endlich (sonst endlose Brent-Suche)
       stop(chk_msg("c.m_backcast_fit_3", k)) }
   if (model != "structural" && "beta" %in% fit) {
     warning(chk_msg("c.m_backcast_fit_4"))
@@ -598,7 +598,7 @@ backcast_fit <- function(data, product, index,
     warning(chk_msg("c.m_backcast_fit_5"))
     fit <- setdiff(fit, "spread")
   } else if (all(c("drag", "spread") %in% fit)) {
-    # seit 1.6.5 (K10, CR2-A-4): drag und spread wirken beide je Kalendertag und sind gemeinsam nicht bestimmbar
+    # seit 1.6.5: drag und spread wirken beide je Kalendertag und sind gemeinsam nicht bestimmbar
     warning(chk_msg("c.bc_kollinear", fn), call. = FALSE)
     fit <- setdiff(fit, "spread")
   }
@@ -615,7 +615,7 @@ backcast_fit <- function(data, product, index,
       if (sum(ok) < 30) NA_real_ else .sl_cor(xs[ok], pr[ok])
     }, numeric(1))
     # keine der fuenf Korrelationen bestimmbar (<= 30 gemeinsame Renditen, Luecken, konstante Reihe): seit 1.6.4 eine
-    # Meldung in allen drei Sprachen (Entscheidung 145; bis 1.6.3 "argument is of length zero")
+    # Meldung in allen drei Sprachen (bis 1.6.3 "argument is of length zero")
     if (all(is.na(cors))) chk_stop("ut3.lag_auto", "backcast_fit")
     lag <- cand[which.max(sign(leverage) * cors)]
     prep <- .bc_prepare(data, product, index, ter, leverage, rate, fx, as.integer(rate_lag),
@@ -636,7 +636,7 @@ backcast_fit <- function(data, product, index,
     list(pos = pos, logp = log(prep$prod[rows][pos]))
   }
   obs <- make_obs(win)
-  # seit 1.6.4: ohne Renditepaare waere die Zielfunktion leer (B-017; bis 1.6.3 Ergebnis an der Suchgrenze)
+  # seit 1.6.4: ohne Renditepaare waere die Zielfunktion leer (bis 1.6.3 Ergebnis an der Suchgrenze)
   if (objective != "level" && horizon >= length(obs$pos)) chk_stop("e4.horizont", fn, length(obs$pos))
 
   # Regression (nur Regressionsmodelle), auf 1-Schritt-Renditen der Beobachtungen
@@ -654,7 +654,7 @@ backcast_fit <- function(data, product, index,
   reg <- fit_reg(win)
 
   par0 <- utils::modifyList(list(drag = 0, spread = 0, beta = 1), fixed)
-  # Zielfunktion im Fenster rows (seit 1.6.4, B-106): Basis und Einheiten einmal je Fit auf rows (elementweise wie
+  # Zielfunktion im Fenster rows (seit 1.6.4): Basis und Einheiten einmal je Fit auf rows (elementweise wie
   # .bc_model_returns(prep, p, model, rg)[rows]); haengt die Basis vom gesuchten beta ab (Strukturmodell), je
   # Auswertung nur auf rows. .bc_objective erwartet win als Index in r; wir uebergeben r[rows] und 1..length
   make_obj <- function(rows, ob, rg) {
@@ -668,7 +668,7 @@ backcast_fit <- function(data, product, index,
       .bc_objective(b - p[["spread"]] * sp_r - p[["drag"]] * dr_r, ix, ob, objective, horizon, loss, hybrid_weight)
     }
   }
-  # metrics = FALSE (Validierung, seit 1.6.4, B-070): im Gitter nur die Zielwerte, ohne Fehlermatrix, Metrik- und
+  # metrics = FALSE (Validierung, seit 1.6.4): im Gitter nur die Zielwerte, ohne Fehlermatrix, Metrik- und
   # Gittertabelle (genutzt wird dort nur par)
   run_fit <- function(rows, ob, rg, metrics = TRUE) {
     if (!length(fit)) return(list(par = par0, value = make_obj(rows, ob, rg)(numeric(0)), grid = NULL))
@@ -680,7 +680,7 @@ backcast_fit <- function(data, product, index,
       base_r <- if (model != "structural" || fit != "beta") .bc_base(prep, par0, model, rg)[rows]
       x_r <- prep$x[rows]; fin_r <- prep$fin[rows]; ter_r <- prep$ter_cost[rows]
       m_obs <- length(ob$pos); ix <- seq_along(rows)
-      # seit 1.6.4 (B-069) je Punkt ein .bc_errors: "level" bei objective = "level" (horizon bleibt dort
+      # seit 1.6.4 je Punkt ein .bc_errors: "level" bei objective = "level" (horizon bleibt dort
       # unausgewertet), sonst "hybrid"; Zielwert wie .bc_objective, Fehlerspalte aus dem Niveaufehler
       eo <- if (objective == "level") "level" else "hybrid"
       pt <- function(g) {
@@ -729,7 +729,7 @@ backcast_fit <- function(data, product, index,
   }
 
   res <- run_fit(win, obs, reg)
-  # seit 1.6.5 (CR2-A-5, K22): Schaetzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden
+  # seit 1.6.5: Schaetzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden
   for (k in fit) {
     v <- res$par[[k]]
     edge <- if (method == "grid") v == min(grid) || v == max(grid) else {
@@ -749,7 +749,7 @@ backcast_fit <- function(data, product, index,
     ob_tr <- make_obs(tr_rows); ob_te <- make_obs(te_rows)
     rg_tr <- tryCatch(fit_reg(tr_rows), error = function(e) NULL)
     if (model == "structural" || !is.null(rg_tr)) {
-      res_tr <- run_fit(tr_rows, ob_tr, rg_tr, metrics = FALSE)   # nur par (B-070)
+      res_tr <- run_fit(tr_rows, ob_tr, rg_tr, metrics = FALSE)   # nur par
       d_te <- .bc_diagnostics(.bc_model_returns(prep, res_tr$par, model, rg_tr)[te_rows],
                               seq_along(te_rows), ob_te, prep$dates[te_rows])
       d_te0 <- .bc_diagnostics(.bc_model_returns(prep, par0, model, rg_tr)[te_rows],
@@ -768,7 +768,7 @@ backcast_fit <- function(data, product, index,
     loss_value = res$value, method = method, horizon = horizon, lag = as.integer(lag),
     diagnostics = diag, diagnostics_unfitted = diag_naive,
     grid = res$grid, grid_metrics = res$metrics, validation = oos,
-    convergence = if (is.null(res$convergence)) 0L else as.integer(res$convergence),   # seit 1.6.5 (CR2-A-5)
+    convergence = if (is.null(res$convergence)) 0L else as.integer(res$convergence),   # seit 1.6.5
     regression = reg, inception = inception, window = c(prep$dates[w0], prep$dates[w1]),
     drag_per_day = res$par$drag / 100 / 365 * 100,   # Prozent je Kalendertag (Skript-Einheit)
     call_args = list(data = data, product = product, index = index, ter = ter,
@@ -849,24 +849,24 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
                      fill = c("locf", "linear", "stine", "model"),
                      rebase = NULL, ...) {
   fill <- match.arg(fill)
-  fn <- "backcast"                                                # seit 1.6.4 vor der Rechnung (K42 E4)
+  fn <- "backcast"                                                # seit 1.6.4 vor der Rechnung
   dots <- list(...)
   if (length(dots) && (is.null(names(dots)) || any(!nzchar(names(dots))))) chk_stop("argument_unbekannt", fn, "")
   chk_dots(names(dots), c("product", "index", "ter", "leverage", "rate", "fx", "rate_lag", "ter_basis", "rate_basis",
-                          "accrual", "index_fill", "lag", "model"), fn)   # Entscheidung 21
+                          "accrual", "index_fill", "lag", "model"), fn)
   if (!is.null(fit) && !inherits(fit, "SimLevBackcastFit")) stop(chk_msg("c.m_backcast"))
-  chk_df(data, fn, "data", null_ok = TRUE)                        # Entscheidung 6
+  chk_df(data, fn, "data", null_ok = TRUE)
   .bc_check_par(params, fn, "params", null_ok = TRUE)
   if (!(identical(splice, "inception") || identical(splice, "none") || inherits(splice, c("Date", "POSIXt")) ||
         (is.character(splice) && length(splice) == 1L && !is.na(splice))) || length(splice) != 1L)
-    chk_stop("e4.splice", fn)                                     # Entscheidung 7 und 15 (keine Zahl, kein Faktor)
-  if (!is.null(rebase)) chk_num1(rebase, fn, "rebase", lo = 0, lo_open = TRUE)   # B-017
+    chk_stop("e4.splice", fn)                                     # keine Zahl, kein Faktor
+  if (!is.null(rebase)) chk_num1(rebase, fn, "rebase", lo = 0, lo_open = TRUE)
   if (is.null(fit)) {
     if (is.null(data)) stop(chk_msg("c.m_backcast_2"))
     a <- utils::modifyList(list(ter = 0, leverage = 1, rate = NULL, fx = NULL, rate_lag = 0L,
                                 ter_basis = 365, rate_basis = 360, accrual = "linear",
                                 index_fill = "locf"), dots)
-    # seit 1.6.5 (CR2-B-3): genaue Namen ([[ ]], $ fand per Teilnamen index_fill)
+    # seit 1.6.5: genaue Namen ([[ ]], $ fand per Teilnamen index_fill)
     if (is.null(a[["product"]]) || is.null(a[["index"]])) stop(chk_msg("c.m_backcast_3"))
     a$data <- data
     model <- dots$model %||% "structural"
@@ -880,7 +880,7 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
     lag <- as.integer(dots$lag %||% 0L)
   } else {
     if (!inherits(fit, "SimLevBackcastFit")) stop(chk_msg("c.m_backcast"))
-    if (length(dots)) chk_stop("e4.fit_angabe", fn, names(dots)[1])   # Entscheidung 71 (bis 1.6.3 still ignoriert)
+    if (length(dots)) chk_stop("e4.fit_angabe", fn, names(dots)[1])   # bis 1.6.3 still ignoriert
     a <- fit$call_args
     if (!is.null(data)) {
       a$data <- data                                              # seit 1.6.4 wie im Fit geprueft
@@ -908,7 +908,7 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
     sd0 <- .to_date(splice, "splice")
     if (length(sd0) != 1L || is.na(sd0)) stop(chk_msg("c.m_backcast_5"))
     k0 <- obs[prep$dates[obs] >= sd0][1]
-    if (is.na(k0)) stop(sprintf("Kein Produktkurs ab dem Verkettungsdatum vorhanden (letzter Produktkurs am %s).",   # seit 1.6.4 ohne Eingabewert
+    if (is.na(k0)) stop(chk_msg("m.backcast", # seit 1.6.4 ohne Eingabewert
                                 format(prep$dates[max(obs)])))
   }
 
@@ -924,7 +924,7 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
       po <- which(!is.na(pv))
       lv <- rep(NA_real_, length(seg)); lv[po] <- log(pv[po])
       lr <- log1p(pmax(ifelse(is.finite(r_mod[seg]), r_mod[seg], 0), -0.999999))
-      for (j in seq_len(length(po) - 1L)[diff(po) > 1L]) {     # seit 1.6.4 nur die Luecken (B-107)
+      for (j in seq_len(length(po) - 1L)[diff(po) > 1L]) {     # seit 1.6.4 nur die Luecken
         a0 <- po[j]; a1 <- po[j + 1L]
         if (a1 - a0 > 1L) {
           step <- lr[(a0 + 1L):a1]
@@ -940,7 +940,7 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
     source[seg] <- ifelse(is.na(pv), "filled", "product")
     if (last_obs < n) {
       source[(last_obs + 1L):n] <- "filled"
-      # seit 1.6.5 (K23, CR2-B-4): Produktkurse enden vor dem Datenende -> Warnung
+      # seit 1.6.5: Produktkurse enden vor dem Datenende -> Warnung
       warning(chk_msg("c.bc_ende", fn, format(prep$dates[last_obs]), n - last_obs), call. = FALSE)
     }
     r_seg <- c(NA_real_, pf[-1] / pf[-length(pf)] - 1)
@@ -951,7 +951,7 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
   # Niveau: Anker = erster echter Produktkurs (oder 100 am Indexbeginn)
   lr_all <- log1p(pmax(ifelse(is.finite(r_out), r_out, 0), -0.999999))
   lr_mod <- log1p(pmax(ifelse(is.finite(r_mod), r_mod, 0), -0.999999))
-  # seit 1.6.5 (CR2-B-1): beginnt der Index nach der Verkettung, gelten die echten Produktrenditen ab k0 (Renditen nur
+  # seit 1.6.5: beginnt der Index nach der Verkettung, gelten die echten Produktrenditen ab k0 (Renditen nur
   # bis min(first_idx, k0) genullt, value ab k0 nicht NA); model wird am ersten Tag mit Index und Produkt verankert
   f0 <- if (is.na(k0)) first_idx else min(first_idx, k0)
   lr_all[seq_len(f0)] <- 0; lr_mod[seq_len(first_idx)] <- 0
@@ -965,7 +965,7 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
   }
   if (f0 > 1L) value[seq_len(f0 - 1L)] <- NA_real_
   if (first_idx > 1L) model_v[seq_len(first_idx - 1L)] <- NA_real_
-  # seit 1.6.5 (K11, CR2-B-2): an Produkttagen genau der Produktkurs (bis 1.6.4 aus der Kette, bis 5e-15 daneben)
+  # seit 1.6.5: an Produkttagen genau der Produktkurs (bis 1.6.4 aus der Kette, bis 5e-15 daneben)
   pt <- source == "product"; value[pt] <- prod[pt]
   if (!is.null(rebase)) {
     s <- rebase / value[f0]
@@ -1085,7 +1085,7 @@ plot.SimLevBackcastFit <- function(x, ...) {
 #' @rdname SimLevBackcast-methods
 #' @export
 plot.SimLevBackcast <- function(x, log = TRUE, ...) {
-  chk_bool1(log, "plot.SimLevBackcast", "log")                    # seit 1.6.4 (B-051)
+  chk_bool1(log, "plot.SimLevBackcast", "log")                    # seit 1.6.4
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   graphics::par(mar = c(4, 4.6, 2.5, 1), mgp = c(2.9, 0.7, 0), las = 1)
   ok <- is.finite(x$value)

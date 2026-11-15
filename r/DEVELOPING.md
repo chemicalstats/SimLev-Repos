@@ -24,7 +24,8 @@ R CMD check --no-manual SimLev_<Version>.tar.gz
 
 Erwartet ist bei `R CMD check` nur die NOTE zur Paketgröße. `.Rbuildignore`
 hält Dateien aus dem Archiv heraus, die nur das Repository braucht (u. a.
-diese Datei und die Abbildungen der READMEs in `man/figures/`).
+diese Datei). Die Bilder der READMEs liegen außerhalb des Pakets in `assets/`
+im Wurzelverzeichnis (seit 1.6.5).
 
 ## C- und C++-Quellen
 

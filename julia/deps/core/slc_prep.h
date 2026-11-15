@@ -7,8 +7,8 @@
  * Bitgleich:  Die Kerne rechnen dieselben Operationen in derselben Reihenfolge wie R 1.5.2 (Summen,
  *             Mittel und Kumulationen über slc_rbase.cpp in long double wie R); bei zwei NaN-Operanden
  *             gewinnt wie in R der linke (Hilfen in slc_prep.cpp und slc_bootpath.cpp).
- * Threads:    nthreads <= 0: Höchstwert sl_nprocs() = Zahl der Prozessoren, mindestens 1 (seit 1.6.4, Entscheidung 41b;
- *             bis 1.6.3 Zahl der Prozessoren, höchstens 8); mehr wird auf den Höchstwert begrenzt; 1: nacheinander. Nur mit SLC_THREADS
+ * Threads:    nthreads <= 0: Höchstwert sl_nprocs() = Zahl der Prozessoren, mindestens 1 (seit 1.6.4;
+ *  bis 1.6.3 Zahl der Prozessoren, höchstens 8); mehr wird auf den Höchstwert begrenzt; 1: nacheinander. Nur mit SLC_THREADS
  *             übersetzt (alle Builds außer Windows), sonst nacheinander. Das Ergebnis hängt nicht von der
  *             Zahl der Threads ab (jedes Element unabhängig, Warnungen als Vereinigung der Merker).
  */
@@ -35,17 +35,17 @@ double sl_mem_avail(void) SL_NOTHROW;
 /* Arbeitsspeicher des eigenen Prozesses in Bytes (resident, Linux /proc/self/statm), unbekannt -1 (seit 1.6.4). */
 double sl_mem_self(void) SL_NOTHROW;
 /* Laufende Prozesse laut System einschliesslich des eigenen (Linux /proc/loadavg ohne laufende Threads anderer Prozesse
- * mit groesserem nice, Entscheidung 139; macOS getloadavg), unbekannt -1, und
- * freie Prozessoren max(1, nprocs - (running - 1)) (running < 0: nprocs) (seit 1.6.4, Entscheidung 112). */
+ * mit groesserem nice; macOS getloadavg), unbekannt -1, und
+ * freie Prozessoren max(1, nprocs - (running - 1)) (running < 0: nprocs) (seit 1.6.4). */
 double sl_load_running(void) SL_NOTHROW;
 int  sl_par_free(int nprocs, double running) SL_NOTHROW;
-/* Kindprozess nach dem Fork schuetzen (seit 1.6.4, K43 T2-B4): Linux PR_SET_PDEATHSIG = SIGTERM, beim Ende des
+/* Kindprozess nach dem Fork schuetzen (seit 1.6.4): Linux PR_SET_PDEATHSIG = SIGTERM, beim Ende des
  * Elternprozesses parent_pid endet das Kind; 1 mit Schutz, 0 ohne (macOS, Windows). */
 int  sl_child_guard(long parent_pid) SL_NOTHROW;
 /* Messzeit vor dem Plan: die Huellen rechnen Einheiten nacheinander, bis so viel Zeit vergangen ist (Start eines weiteren
  * Laufs des Systems sys in Sekunden bei self_bytes Bytes im eigenen Prozess), und planen dann den Rest (seit 1.6.4). */
 double sl_par_probe(int sys, double self_bytes) SL_NOTHROW;
-/* Planer fuer cores = "auto" (seit 1.6.4, Entscheidungen 41b/41c): Zahl der Laeufe c (Rueckgabe, 1 ... min(nprocs,
+/* Planer fuer cores = "auto" (seit 1.6.4): Zahl der Laeufe c (Rueckgabe, 1 ... min(nprocs,
  * max_runs, n)) und Kern-Threads je Lauf (*threads) fuer n weitere Einheiten mit gemessener Rechenzeit unit_s (Sekunden)
  * und Ergebnisgroesse unit_bytes je Einheit; sys: 0 R (Fork), 1 Python (Fork-Prozess), 2 Julia (Task); self_bytes:
  * Arbeitsspeicher des eigenen Prozesses (sl_mem_self; Start und Speicher eines Forks wachsen damit); running: laufende
@@ -81,6 +81,14 @@ int  sl_mom_back(sl_ctx *cx, int64_t n, const double *d, int nlb, const int *lb,
  * (verlangt nlb = 4). S: n × na. */
 int  sl_mom_score(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, const int64_t *back, int type,
                   double *S) SL_NOTHROW;
+/* seit 1.6.6: Score als gewichtete Summe w_1 r_1 + ... + w_nlb r_nlb (Renditen wie sl_mom_score) */
+int  sl_mom_score_w(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, const int64_t *back, const double *w,
+                    double *S) SL_NOTHROW;
+/* seit 1.6.6: Rückblicke lb in Handelstagen je Anlage; M n × na Handelstage (0/1), Zeilen mit NA
+ * zählen nicht; Ergebnis des letzten Handelstags auf die übrigen Zeilen fortgeschrieben; type 0/1 wie sl_mom_score,
+ * 2 mit Gewichten w wie sl_mom_score_w */
+int  sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const int *M, int nlb, const int *lb, int type,
+                     const double *w, double *S) SL_NOTHROW;
 
 /* ── Pfadaufbau im Bootstrap (slc_bootpath.cpp) ───────────────────────────── */
 typedef struct sl_letf {

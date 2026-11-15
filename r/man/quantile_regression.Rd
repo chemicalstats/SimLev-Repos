@@ -32,11 +32,11 @@ Median-Regression).}
 \item{tol}{Konvergenzschwelle der MM-Stufen: Eine Stufe endet, wenn sich
 kein Koeffizient um mehr als \code{tol * (1 + max|beta|)} aendert (in
 den ersten drei Stufen wird hoechstens 1e-7 verlangt). Standard 1e-10.
-Seit 1.6.4 eine Zahl > 0.}
+Seit 1.6.4 eine Zahl > 0. Seit 1.6.6 nur im Rueckfall (siehe oben) verwendet.}
 
 \item{maxit}{Hoechstzahl der Iterationen je MM-Stufe (ganze Zahl,
 Standard 2000).
-Seit 1.6.4 hoechstens 10^8.}
+Seit 1.6.4 hoechstens 10^8. Seit 1.6.6 nur im Rueckfall (siehe oben) verwendet.}
 }
 \value{
 Benannter numerischer Koeffizientenvektor in der Einheit von
@@ -56,7 +56,13 @@ und auf Standardabweichung 1 skaliert, die Koeffizienten danach
 zurueckgerechnet; so haengt das Ergebnis nicht von Einheit oder Niveau
 der Regressoren ab (bis 1.6.4 bei Indexstaenden oder Jahreszahlen
 Steigungen bis 85 \% daneben, mit der Warnung "Optimalitaet nicht
-nachgewiesen"):
+nachgewiesen").
+Seit 1.6.6 beginnt die Rechnung direkt mit den Austauschschritten (siehe unten,
+Simplex-Verfahren nach Barrodale & Roberts 1974 wie quantreg "br") ab der Ecke
+an der KQ-Loesung, deren Konstante um das \eqn{\tau}-Quantil der Residuen
+verschoben ist; gelingt dort der Optimalitaetsnachweis (Regelfall), ist diese
+Ecke das Ergebnis (bei n = 5521, p = 3 rund 15- bis 35-mal schneller als bis
+1.6.5, Ergebnis gleich). Nur sonst folgen die Schritte wie bis 1.6.5:
 \enumerate{
 \item MM-Algorithmus von Hunter & Lange (2000), ausgehend von der
 KQ-Loesung: iterativ gewichtete kleinste Quadrate mit

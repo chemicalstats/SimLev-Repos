@@ -150,7 +150,7 @@ int sl_lsfit(sl_ctx *cx, int m, int n, const double *X, const double *y, const d
         beta = sigma * (sigma + fabs(x1));
         if (isfinite(beta)) beta = 1.0 / beta;
         else {
-            /* seit 1.6.4 (B-002): ab |x| ~ 1.3e154 liefe sigma (sigma + |x1|) über (beta = 0, Spiegel ohne Wirkung).
+            /* seit 1.6.4: ab |x| ~ 1.3e154 liefe sigma (sigma + |x1|) über (beta = 0, Spiegel ohne Wirkung).
              * Dann normiert wie LAPACK dlarfg: v / vk (erste Komponente 1) und tau = beta vk^2 = (sigma + |x1|) / sigma;
              * sonst unverändert (bitgleich) */
             for (i = k + 1; i < m; i++) A[IX(i, k, m)] /= vk;

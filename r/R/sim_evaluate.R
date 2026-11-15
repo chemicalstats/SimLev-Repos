@@ -119,7 +119,7 @@
 #' statistics, buys, sells, undefined_metrics.
 #' @keywords internal
 #' @noRd
-# Teile der Auswertung ohne den Engine-Lauf (seit 1.6.5 eigene Funktion, Paket E: der Studienkern R/sim_prepared.R
+# Teile der Auswertung ohne den Engine-Lauf (seit 1.6.5 eigene Funktion: der Studienkern R/sim_prepared.R
 # merkt sie sich): rf = Ergebnis von .sim_capture(.sim_risk_free()), s = Eingabe von C_sim_run_prepared
 .sim_eval_static <- function(fl, cfg, data, prep) {
   rf <- .sim_capture(.sim_risk_free(cfg$risk_free, data, length(fl$flag_date)))
@@ -213,7 +213,7 @@
 
   results <- list(
     dates = flag_date,                 # ABGLEICH: von plot_dashboard.R (x$dates) benoetigt
-    filled = flag_filled,              # A-2: TRUE = LOCF-Tag (aus Risikometriken ausgeschlossen)
+    filled = flag_filled,              # TRUE = LOCF-Tag (aus Risikometriken ausgeschlossen)
     worth = total_worth,
     twr_index = twr_index,             # zeitgewichteter Wertindex (Start = 1)
     invested = invested,               # Startwert + kumulierte Einzahlungen in EUR

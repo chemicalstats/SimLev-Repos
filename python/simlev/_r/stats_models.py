@@ -53,7 +53,7 @@ def p_adjust(p, method="holm", n=None):
     if n <= 1:
         return _vec_out(p0, nm) if (nm is not None or p0.size != 1) else float(p0[0])
     r = np.empty(lp)   # C-Kern sl_r_p_adjust (seit 1.6.0)
-    # seit 1.6.4 (C-017) wie R: hommel und BY brauchen n Werte (rep.int(1, n - lp) bzw. 1/(1L:n)); n = Inf ist dort
+    # seit 1.6.4 wie R: hommel und BY brauchen n Werte (rep.int(1, n - lp) bzw. 1/(1L:n)); n = Inf ist dort
     # ein Fehler, ohne Speicher die Meldung von R (bis 1.6.3 undefinierte Umwandlung, Absturz bzw. ganzer Speicher)
     if method in ("hommel", "BY") and not (method == "hommel" and n == 2) and not math.isfinite(n):
         raise RError("invalid 'times' value" if method == "hommel" else "result would be too long a vector")

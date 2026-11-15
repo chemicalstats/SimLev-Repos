@@ -16,10 +16,9 @@
   start_date <- head(data[, "date"], 1)
   stopp_date <- tail(data[, "date"], 1)
   
-  # Basiszins-Spalte (seit 1.6.4): kein Faktor (Entscheidung 15; bis 1.6.3 still mit Warnung umgewandelt), nur Zahlen
-  # (wie risk_free, Entscheidungen 2 und F5: Text ist ein Fehler; eine Spalte nur aus NA zaehlt als Zahlenspalte,
-  # Entscheidung 14) und kein NA (Entscheidung 17; bis 1.6.3 zaehlte NA als 0), auch nicht in einer Spalte nur aus NA
-  # (Entscheidung 42)
+  # Basiszins-Spalte (seit 1.6.4): kein Faktor (bis 1.6.3 still mit Warnung umgewandelt), nur Zahlen
+  # (wie risk_free und F5: Text ist ein Fehler; eine Spalte nur aus NA zaehlt als Zahlenspalte)
+  # und kein NA (bis 1.6.3 zaehlte NA als 0), auch nicht in einer Spalte nur aus NA
   if (isTRUE(base_rate_flex) && is.character(base_rate_data) && length(base_rate_data) == 1L &&
       !is.na(base_rate_data) && base_rate_data %in% names(data)) {
     br0 <- data[[base_rate_data]]
@@ -34,13 +33,13 @@
     .frac_warn_col(data[[base_rate_data]], "base_rate", base_rate_data, hi = 0.05)
   # (bis 1.6.3: NA in der Basiszins-Spalte = 0, keine VP; seit 1.6.4 abgelehnt, siehe oben)
 
-  # P-3: Lueckenhafte Handelstag-Daten automatisch auf Kalenderraster auffuellen
+  # Lueckenhafte Handelstag-Daten automatisch auf Kalenderraster auffuellen
   # (LOCF fuer numerische Spalten; logische Signal-Spalten -> FALSE).
   expected_days <- as.numeric(difftime(stopp_date, start_date, units = "days")) + 1
   fill_how <- "keine"
   if (nrow(data) != expected_days) {
     fill_how <- "merge"
-    # seit 1.6.5 (Entscheidung 180, FB-3): Hinweis nur bei ungewoehnlichen Luecken, d. h. Abstand zweier Datenzeilen
+    # seit 1.6.5: Hinweis nur bei ungewoehnlichen Luecken, d. h. Abstand zweier Datenzeilen
     # ueber 5 Kalendertage (Wochenende mit Feiertagen, z. B. Ostern Do -> Di, ergibt hoechstens 5; gleiche Schwelle wie
     # series_check() bei Tagesdaten); Handelstagsdaten ohne solche Luecken werden still aufgefuellt (bis 1.6.4 immer
     # der Hinweis)
@@ -61,12 +60,12 @@
         all(vapply(cols, function(v) is.null(attributes(v)) && typeof(v) %in% c("double", "integer", "logical", "character"), NA))) {
       fill <- .Call(C_sl_cal_fill, unclass(cols), as.double(dd), unclass(all_dates)[1L], as.double(length(all_dates)),
                     match(".filled", names(cols)))
-      fill_how <- "kern"   # seit 1.6.5 (Paket E): der Studienkern fuellt getauschte Spalten ebenso
+      fill_how <- "kern"   # seit 1.6.5: der Studienkern fuellt getauschte Spalten ebenso
       names(fill) <- names(cols)
       data <- structure(c(list(date = all_dates), fill), row.names = c(NA_integer_, -length(all_dates)), class = "data.frame")
     } else {
       data <- merge(data.frame(date = all_dates), data, by = "date", all.x = TRUE)
-      data$.filled[is.na(data$.filled)] <- TRUE   # A-2: aufgefuellte Tage markieren
+      data$.filled[is.na(data$.filled)] <- TRUE   # aufgefuellte Tage markieren
       num_cols <- setdiff(names(data)[vapply(data, is.numeric, logical(1))], "date")
       for (cc in num_cols) data[[cc]] <- .fill_na(data[[cc]], "locf")   # fuehrende NAs rueckwaerts gefuellt
       lgl_cols <- names(data)[vapply(data, is.logical, logical(1))]
@@ -139,7 +138,7 @@
       bonus = (strategy[[name]][["partial_exemption"]] %||% 0) / 100   # PROZENT-KONVENTION
     )
 
-    # P-2: Signal-Spalten validieren (nur fuer trading = "signal")
+    # Signal-Spalten validieren (nur fuer trading = "signal")
     if (identical(strategy[[name]][["trading"]], "signal")) {
       sb <- strategy[[name]][["signal_buy"]]
       ss <- strategy[[name]][["signal_sell"]]
@@ -147,7 +146,7 @@
         stop(chk_msg("a.m_sim_build_state", sb %||% "NULL", name))
       if (is.null(ss) || !ss %in% names(data))
         stop(chk_msg("a.m_sim_build_state_2", ss %||% "NULL", name))
-      # seit 1.6.4 nur TRUE/FALSE oder 0/1 mit NA (Entscheidung 1; bis 1.6.3: Faktor-Codes in R, Text in Python als
+      # seit 1.6.4 nur TRUE/FALSE oder 0/1 mit NA (bis 1.6.3: Faktor-Codes in R, Text in Python als
       # wahr, jede Zahl ungleich 0 als TRUE)
       chk_col_signal(data, sb, "simulation"); chk_col_signal(data, ss, "simulation")
     }
@@ -156,12 +155,12 @@
     sim_mem[["market"]][[name]] <- list(
       base_rates = if (base_rate_flex) {
   if (is.null(base_rate_data) || !base_rate_data %in% names(data)) {
-    stop(if (is.null(base_rate_data)) "simulation: base_rate_flex = TRUE braucht base_rate_data (Name der Basiszins-Spalte in data, Prozent p. a.); base_rate_data fehlt."
-         else sprintf("simulation: base_rate-Spalte '%s' fehlt in data (tax_profile(base_rate = \"%s\") braucht eine Basiszins-Spalte in Prozent p. a.; vorhanden: %s).",
-                      paste(base_rate_data, collapse = ", "), paste(base_rate_data, collapse = ", "), paste(names(data), collapse = ", ")))
+    stop(if (is.null(base_rate_data)) chk_msg("a.m_sim_build_state_3")
+         else chk_msg("a.m_sim_build_state_4", paste(base_rate_data, collapse = ", "), paste(base_rate_data, collapse = ", "),
+                      paste(names(data), collapse = ", ")))
   }
   br <- data[[base_rate_data]]
-  br[is.na(br)] <- 0  # seit 1.6.4 ohne NA (.sim_prepare_data lehnt NA ab, Entscheidung 17); bleibt als Schutz
+  br[is.na(br)] <- 0  # seit 1.6.4 ohne NA (.sim_prepare_data lehnt NA ab); bleibt als Schutz
   br
 } else {
   # Vektor je Tag (wie die Spalte), den die Tagesengine je Tag liest (Vorabpauschale im Kern, core/engine_core_impl.h)
@@ -173,7 +172,7 @@
       spread_rate = (strategy[[name]][["spread"]] %||% 0) / 100   # PROZENT-KONVENTION
     )
 
-    # trades (Zahl der Kaeufe und Verkaeufe, offene Lots) setzt die Tagesengine (.sim_engine_run)
+    # trades (Zahl der Kaeufe und Verkaeufe, offene Lots) setzt die Tagesengine (.sim_engine_finish)
   }
 
   sim_mem
@@ -185,7 +184,7 @@
 #' (.sched_spec), Ereignis-Rebalancing (event_col, event_weight); prueft dca_start, balance_start, event_col,
 #' event_weight und start sowie, dass ein Asset am ersten Tag handelbar ist. Termine, Splits, das Verschieben
 #' von Terminen auf aufgefuellten Tagen, Aktivierung, Freibetrag, Jahreswechsel und Startgewichte rechnet seit
-#' 1.4.0 der Kern (core/prepare_core_impl.h, ueber .sim_engine_run); bis dahin .sim_build_calendar,
+#' 1.4.0 der Kern (core/prepare_core_impl.h, Eingabe ueber .sim_engine_input); bis dahin .sim_build_calendar,
 #' .sim_init_weights und .sim_build_schedule.
 #' Eingabe: data, sim_mem, strategy, start_date, stopp_date und die Termin-Argumente von .simulation_flat()
 #' (dca_days und balance_days aus .sim_check_inputs); Meldungen nennen die Bausteine.
@@ -200,7 +199,7 @@
                                 balance_anchor, balance_start, balance_skip, event_col,
                                 event_mode = c("additional", "replace"), event_weight) {
   flag_date <- .sim_days(start_date, stopp_date)   # seq.Date(start_date, stopp_date, by = "days"); Studie: einmal
-  # A-2: Markierung aufgefuellter (LOCF) Tage, aligned zu flag_date
+  # Markierung aufgefuellter (LOCF) Tage, aligned zu flag_date
   flag_filled <- if (".filled" %in% names(data)) {
     .f <- as.logical(data[[".filled"]]); .f[is.na(.f)] <- TRUE; .f
   } else rep(FALSE, length(flag_date))
@@ -224,7 +223,7 @@
   if (!is.null(event_col)) {
     if (is.null(data[[event_col]]))
       stop(chk_msg("a.m_sim_build_calendar_3", event_col))
-    # seit 1.6.5 (CR2-G-6, Entscheidung 185 K36) wie Signalspalten: TRUE/FALSE oder 0/1, NA erlaubt (bis 1.6.4 ergab
+    # seit 1.6.5 wie Signalspalten: TRUE/FALSE oder 0/1, NA erlaubt (bis 1.6.4 ergab
     # Text wie "ja"/"nein" still kein Ereignis, eine 2 zaehlte als Ereignis)
     chk_col_signal(data, event_col, "simulation")
     flag_event <- as.logical(data[[event_col]])
@@ -234,7 +233,7 @@
         stop(chk_msg("a.m_sim_build_calendar_4"))
       event_weight <- as.list(event_weight)
       unk <- setdiff(names(event_weight), names(strategy))
-      if (length(unk)) stop(sprintf("simulation: event_weight nennt unbekannte Assets: %s.", paste(unk, collapse = ", ")))
+      if (length(unk)) stop(chk_msg("m.sim_build_calendar", paste(unk, collapse = ", ")))
       for (nm in names(event_weight)) {
         col <- event_weight[[nm]]
         if (!is.character(col) || length(col) != 1L || !col %in% names(data))

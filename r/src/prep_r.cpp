@@ -80,24 +80,37 @@ SEXP C_sl_cal_fill(SEXP cols, SEXP day, SEXP d0, SEXP nd, SEXP filled)
     return out;
 }
 
-/* ── Momentum: d (Tage, sortiert), lb (ganze Monate), X (n x na, double), type (0/1) -> S (n x na) ── */
-SEXP C_sl_mom_score(SEXP d, SEXP lb, SEXP X, SEXP type)
+/* ── Momentum: d (Tage, sortiert), lb (ganze Monate bzw. seit 1.6.6 Handelstage), X (n x na, double), type (0 Mittel,
+ *    1 13612w, seit 1.6.6 2 Gewichte w), unit (0 Monate, 1 Handelstage), w (Gewichte oder NULL),
+ *    M (bei unit 1: Handelstage n x na, logisch oder ganzzahlig 0/1) -> S (n x na) ── */
+SEXP C_sl_mom_score(SEXP d, SEXP lb, SEXP X, SEXP type, SEXP unit, SEXP w, SEXP M)
 {
     sl_ctx cx;
     R_xlen_t n, na;
     int64_t *back;
-    int st;
+    int st, ty;
     SEXP S;
     if (TYPEOF(d) != REALSXP || TYPEOF(lb) != INTSXP || TYPEOF(X) != REALSXP) bad("mom_score: Typen");
     n = XLENGTH(d);
     na = n > 0 ? XLENGTH(X) / n : 0;
     if (na * n != XLENGTH(X)) bad("mom_score: Laengen");
-    back = (int64_t *) R_alloc((size_t) (n > 0 ? n : 1) * (size_t) (XLENGTH(lb) > 0 ? XLENGTH(lb) : 1), sizeof(int64_t));
+    ty = int1(type, "mom_score: type");
+    if (ty == 2 && (TYPEOF(w) != REALSXP || XLENGTH(w) != XLENGTH(lb))) bad("mom_score: Gewichte");
     ctx_init(&cx);
-    st = sl_mom_back(&cx, n, REAL(d), (int) XLENGTH(lb), INTEGER(lb), back);
-    finish(&cx, st, 0);
     S = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) na));
-    st = sl_mom_score(&cx, n, na, REAL(X), (int) XLENGTH(lb), back, int1(type, "mom_score: type"), REAL(S));
+    if (int1(unit, "mom_score: unit") == 1) {
+        if ((TYPEOF(M) != LGLSXP && TYPEOF(M) != INTSXP) || XLENGTH(M) != XLENGTH(X)) bad("mom_score: Handelstage");
+        st = sl_mom_score_td(&cx, n, na, REAL(X), TYPEOF(M) == LGLSXP ? LOGICAL(M) : INTEGER(M), (int) XLENGTH(lb),
+                             INTEGER(lb), ty, ty == 2 ? REAL(w) : NULL, REAL(S));
+        finish(&cx, st, 1);
+        UNPROTECT(1);
+        return S;
+    }
+    back = (int64_t *) R_alloc((size_t) (n > 0 ? n : 1) * (size_t) (XLENGTH(lb) > 0 ? XLENGTH(lb) : 1), sizeof(int64_t));
+    st = sl_mom_back(&cx, n, REAL(d), (int) XLENGTH(lb), INTEGER(lb), back);
+    finish(&cx, st, 1);
+    if (ty == 2) st = sl_mom_score_w(&cx, n, na, REAL(X), (int) XLENGTH(lb), back, REAL(w), REAL(S));
+    else st = sl_mom_score(&cx, n, na, REAL(X), (int) XLENGTH(lb), back, ty, REAL(S));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return S;
@@ -193,7 +206,7 @@ SEXP C_sl_par_probe(SEXP sys, SEXP self)
 
 SEXP C_sl_load_running(void) { return Rf_ScalarReal(sl_load_running()); }
 
-/* Kindprozess nach dem Fork schuetzen (seit 1.6.4, K43 T2-B4; R .par_auto_fork): 1 mit Schutz, 0 ohne */
+/* Kindprozess nach dem Fork schuetzen (seit 1.6.4; R .par_auto_fork): 1 mit Schutz, 0 ohne */
 SEXP C_sl_child_guard(SEXP ppid) { return Rf_ScalarInteger(sl_child_guard((long) Rf_asReal(ppid))); }
 
 SEXP C_sl_par_plan(SEXP sys, SEXP nprocs, SEXP max_runs, SEXP env, SEXP n, SEXP unit_s, SEXP unit_bytes, SEXP mem,
@@ -223,7 +236,7 @@ SEXP C_sl_tcop_fit(SEXP u, SEXP v, SEXP nthreads)
     ctx_init(&cx);
     st = sl_tcop_fit(&cx, XLENGTH(u), REAL(u), REAL(v), int1(nthreads, "nthreads"), REAL(out), &flag);
     UNPROTECT(1);
-    if (st == SL_EINTR) Rf_onintr();   /* seit 1.6.5 (C-033): echte Unterbrechung statt Rueckfallweg */
+    if (st == SL_EINTR) Rf_onintr();   /* seit 1.6.5: echte Unterbrechung statt Rueckfallweg */
     return (st != SL_OK || flag) ? R_NilValue : out;
 }
 
@@ -240,7 +253,7 @@ SEXP C_sl_tcop_nu(SEXP U, SEXP Ri, SEXP ldR, SEXP lower, SEXP upper, SEXP tol, S
     ctx_init(&cx);
     st = sl_tcop_nu(&cx, INTEGER(dim)[0], k, REAL(U), REAL(Ri), num1_bad(ldR, "ldR"), num1_bad(lower, "lower"),
                     num1_bad(upper, "upper"), num1_bad(tol, "tol"), int1(nthreads, "nthreads"), &nu, &flag);
-    if (st == SL_EINTR) Rf_onintr();   /* seit 1.6.5 (C-033): echte Unterbrechung statt Rueckfallweg */
+    if (st == SL_EINTR) Rf_onintr();   /* seit 1.6.5: echte Unterbrechung statt Rueckfallweg */
     return (st != SL_OK || flag) ? R_NilValue : Rf_ScalarReal(nu);
 }
 

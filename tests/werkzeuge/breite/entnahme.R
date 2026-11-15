@@ -119,7 +119,7 @@ case("coh_cpi", "withdrawal_cohorts(m, price = 'depot', inflation = 'cpi', years
      jl = 'result = withdrawal_cohorts(m; price = "depot", inflation = "cpi", years = 10, step = "year", frequency = "quarter")')
 case("coh_rate", "withdrawal_cohorts(m, price = 'depot', inflation = 'infl', inflation_type = 'rate_pa', years = 3, frequency = 'quarter', step = 'year')",
      "result = withdrawal_cohorts(m, price='depot', inflation='infl', inflation_type='rate_pa', years=3, frequency='quarter', step='year')", I,
-     jl = 'result = withdrawal_cohorts(m; price = "depot", inflation = "infl", inflation_type = "rate_pa", years = 3, frequency = "quarter", step = "year")')   # seit 1.6.4 ganze Jahre (Entscheidungen 47, 49 G4)
+     jl = 'result = withdrawal_cohorts(m; price = "depot", inflation = "infl", inflation_type = "rate_pa", years = 3, frequency = "quarter", step = "year")')   # seit 1.6.4 ganze Jahre
 case("coh_rate_frac", "withdrawal_cohorts(m, price = 'depot', inflation = 'infl', inflation_type = 'rate_pa', years = 2.5, frequency = 'quarter', step = 'year')",
      "result = withdrawal_cohorts(m, price='depot', inflation='infl', inflation_type='rate_pa', years=2.5, frequency='quarter', step='year')", I,
      jl = 'result = withdrawal_cohorts(m; price = "depot", inflation = "infl", inflation_type = "rate_pa", years = 2.5, frequency = "quarter", step = "year")')
@@ -345,7 +345,7 @@ TT2 <- list(
   deplete = c("withdrawal_simulation(R[, 1:4], withdrawal_rule('constant', rate = 12), inflation = 2, cost_basis = 50, tax = tax_profile(church_tax = 8, guenstigerpruefung = TRUE, income = income_tariff(20000)))",
               "withdrawal_simulation(R[:, :4], rule=withdrawal_rule(type='constant', rate=12), inflation=2, cost_basis=50, tax=simlev.tax_profile(church_tax=8, guenstigerpruefung=True, income=simlev.income_tariff(20000)))",
               'withdrawal_simulation(R[:, 1:4], withdrawal_rule("constant"; rate = 12); inflation = 2, cost_basis = 50, tax = SL.tax_profile(; church_tax = 8, guenstigerpruefung = true, income = SL.income_tariff(20000)))'),
-  # Einkommen zählt nicht zum zvE (Entscheidung 3)
+  # Einkommen zählt nicht zum zvE
   income = c("withdrawal_simulation(R[, 1:4], withdrawal_rule('constant', rate = 5), inflation = 2, cost_basis = 50, income = list(start = 3, amount = 12000), tax = tax_profile(guenstigerpruefung = TRUE, income = income_tariff(9000)))",
              "withdrawal_simulation(R[:, :4], rule=withdrawal_rule(type='constant', rate=5), inflation=2, cost_basis=50, income={'start': 3, 'amount': 12000}, tax=simlev.tax_profile(guenstigerpruefung=True, income=simlev.income_tariff(9000)))",
              'withdrawal_simulation(R[:, 1:4], withdrawal_rule("constant"; rate = 5); inflation = 2, cost_basis = 50, income = [Dict("start" => 3, "amount" => 12000)], tax = SL.tax_profile(; guenstigerpruefung = true, income = SL.income_tariff(9000)))'),

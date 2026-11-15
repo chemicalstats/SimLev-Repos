@@ -59,7 +59,7 @@ Bewegung geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
 252 bei Boersentagen, 365 bei
 einem Index, der auch am Wochenende notiert).}
 
-\item{risk}{Seit 1.6.5 (lit1 S3, Entscheidung 192): Risikomass je Zeile, annualisiert
+\item{risk}{Seit 1.6.5: Risikomass je Zeile, annualisiert
 mit \eqn{\sqrt{ppy}}: \code{"sd"} (Standard, Standardabweichung mit Teiler
 \eqn{n - 1}), \code{"downside"} (Abwaertsschwankung, Wurzel des mittleren
 quadrierten negativen Teils), \code{"lpm"} (unteres partielles Moment der Ordnung
@@ -115,7 +115,7 @@ Zeile, Anteil p. a., 0.15 = 15 \%).
 Skaliert den Risikoteil einer Gewichtsreihe so, dass die geschaetzte
 Volatilitaet des Risikoportfolios dem Ziel entspricht; der Rest geht in
 die sichere Anlage. Die Volatilitaet wird aus den Tagesrenditen der
-Risikoanlagen mit den aktuellen Gewichten (seit 1.6.5 je Zeile mit den Gewichten dieser Zeile, CR2-V1-1; Teiler n - 1, CR2-R-2) ueber \code{window} Zeilen mit
+Risikoanlagen mit den aktuellen Gewichten (seit 1.6.5 je Zeile mit den Gewichten dieser Zeile; Teiler n - 1) ueber \code{window} Zeilen mit
 Kursbewegung geschaetzt (Tage ohne Bewegung, etwa Wochenenden, zaehlen
 nicht).
 }

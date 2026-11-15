@@ -663,7 +663,7 @@ test_that("B no_negative_returns, no_drawdown, no_recovery (stetig steigender Ku
          quelle = "Handrechnung (Herleitung im Test)"),
     pruef(expect_false(any(c("cagr", "ttwror") %in% r$undefined_metrics$metric)),
           quelle = "Handrechnung (Herleitung im Test)"),
-    # seit 1.6.5 (MA2-4, Entscheidung 186 M7): konstante Tagesrendite, die Streuung ist nur Rundungsrauschen
+    # seit 1.6.5: konstante Tagesrendite, die Streuung ist nur Rundungsrauschen
     wert(.um(r, "sharpe")$reason,
          "zero_volatility",
          quelle = "Handrechnung (Herleitung im Test)"))
@@ -692,7 +692,7 @@ test_that("C summary: total_return_twr, return_on_invested, Alias total_return",
   dd <- .en_days("2020-01-01", "2021-12-31")
   p <- ifelse(dd < as.Date("2020-06-01"), 100, ifelse(dd < as.Date("2021-07-01"), 80, 100)); p[length(p)] <- 150
   r <- .en_sim(data.frame(date = dd, A = p), create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0)), start_value = 1000, dca = dca_plan(value = 1000, span = 1, unit = "year", skip = TRUE))
-  s <- summary(r); out <- capture.output(print(s))   # C7-06: summary() druckt nicht selbst
+  s <- summary(r); out <- capture.output(print(s))   # summary() druckt nicht selbst
   tabelle("C summary: total_return_twr, return_on_invested, Alias total_return",
     wert(s$total_return_twr,
          0.5,
@@ -1198,7 +1198,7 @@ test_that("Kirchensteuer auf § 23-Steuer und persoenlichen Satz, Abgeltungsteue
 })
 
 # ---------------------------------------------------------------------------
-# Basiszins 0 am ersten Handelstag unabhaengig von der Datenform; seit 1.6.4 (Entscheidung 17) ist NA im Basiszins ein
+# Basiszins 0 am ersten Handelstag unabhaengig von der Datenform; seit 1.6.4 ist NA im Basiszins ein
 # Fehler (bis 1.6.3 still 0), Jahre ohne Basiszins werden als 0 angegeben
 # ---------------------------------------------------------------------------
 test_that("Basiszins 0 am ersten Handelstag ergibt in beiden Datenformen keine VP; NA ist ein Fehler", {
@@ -1219,7 +1219,7 @@ test_that("Basiszins 0 am ersten Handelstag ergibt in beiden Datenformen keine V
     pruef(expect_gt(run(dt, wert = NULL)$tax_report$total_taxes_paid, 0),
           quelle = "Kontrolle: mit Basiszins VP"),
     pruef(expect_error(run(d, wert = NA), "Spalte 'BR' darf kein NA enthalten"),
-          quelle = "seit 1.6.4 Fehler (Entscheidung 17; bis 1.6.3 still 0)"))
+          quelle = "seit 1.6.4 Fehler (bis 1.6.3 still 0)"))
 })
 
 # ---------------------------------------------------------------------------
@@ -1587,7 +1587,7 @@ test_that("dca_value/dca_span m\u00fcssen einzelne endliche Zahlen sein", {
   for (v in list(c(100, 200), NA_real_, "100", 0, -5, Inf, NULL))
     expect_error(dca_plan(value = v, span = 1), "dca_plan: 'value' muss eine einzelne endliche Zahl > 0 sein")
   for (v in list(c(1, 2), NA_real_, 1.5, 0, "1"))
-    expect_error(dca_plan(value = 100, span = v), "dca_plan: span muss eine ganze Zahl von 1 bis 2147483647 sein")   # seit K43 T1-R6 eine Meldung (ganz_bis)
+    expect_error(dca_plan(value = 100, span = v), "dca_plan: span muss eine ganze Zahl von 1 bis 2147483647 sein")   # eine Meldung (ganz_bis)
   tabelle("dca_value/dca_span müssen einzelne endliche Zahlen sein",
     pruef(expect_error(dca_plan(100), "dca_plan: span muss eine ganze Zahl von 1 bis 2147483647 sein"),
           quelle = "Handrechnung (Herleitung im Test)"),
@@ -1763,7 +1763,7 @@ test_that("Drawdowns zeitgewichtet, Calmar/Martin mit TTWROR", {
     wert(s$martin_ratio,
          r$ttwror / s$ulcer_index,
          quelle = "Handrechnung (Herleitung im Test)", tol = 1e-12),
-    # seit 1.6.5 (Entscheidung 194): Serenity = (TTWROR - rf) / (Ulcer * CDaR_95 / Volatilitaet p. a.), rf = 0
+    # seit 1.6.5: Serenity = (TTWROR - rf) / (Ulcer * CDaR_95 / Volatilitaet p. a.), rf = 0
     wert(s$serenity,
          local({
            dd <- r$drawdowns; cdar <- mean(dd[dd >= quantile(dd, 0.95, names = FALSE)])
@@ -1870,7 +1870,7 @@ test_that("print/summary und Grafiken beschriften CAGR geldgewichtet, Drawdown z
           quelle = "Handrechnung (Herleitung im Test)"),
     pruef(expect_true(any(grepl("Eingezahlt:       2000.00 EUR", out, fixed = TRUE))),
           quelle = "Handrechnung (Herleitung im Test)"))
-  sm <- summary(r); out_s <- capture.output(print(sm))   # C7-06: summary() druckt nicht selbst
+  sm <- summary(r); out_s <- capture.output(print(sm))   # summary() druckt nicht selbst
   tabelle("print/summary und Grafiken beschriften CAGR geldgewichtet, Drawdown zeitgewichtet",
     wert(sm$total_return,
          0.5,

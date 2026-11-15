@@ -30,7 +30,7 @@ Aus der Repo-Wurzel, mit `LC_ALL=C.UTF-8` (die Referenzen entstanden unter C.UTF
 | Julia | `julia --project=julia tests/run.jl [gleichlauf fehler ausgabe schnittstelle]` (nach `Pkg.build()`) | 7 min (Übersetzen je Aufruf) |
 | Schnittstelle (drei Sprachen) | `tests/schnittstelle/run.py --check` (`--freeze` nur mit Eintrag in `tests/schnittstelle/CHANGES.md`) | 1 min |
 | Gleichlauf-Lauf | `tests/werkzeuge/gleichlauf/run.py --quick` bzw. `--full` (baut selbst; `--no-build`; seit 1.6.2 zwei Schritte gleichzeitig, `--jobs N`) | 8 bzw. 30 min |
-| Referenz der Vorversion | `tests/werkzeuge/gleichlauf/run.py --ref-erzeugen 164` (einmal je Versionsschritt; siehe unten) | rund 15 min |
+| Referenz der Vorversion | `tests/werkzeuge/gleichlauf/run.py --ref-erzeugen 166` (einmal je Versionsschritt; siehe unten) | rund 15 min |
 | Fälle neu erzeugen | `R_LIBS=<…> tests/werkzeuge/erzeugen.py [bereich …]` | 32 s |
 | Laufzeitmessung | `R_LIBS=<…> tests/werkzeuge/bench/run.py` | siehe `werkzeuge/bench/README.md` |
 
@@ -87,7 +87,7 @@ eines Szenarios teilen sich den Lauf, die Tests lesen die Objekte nur).
 
 **Stufenmodell (seit 1.6.4):** `lib/toleranz.tsv` listet die Teile mit Toleranz (Spalten `fall`, `pfad`, `funktion`,
 `toleranz`; `*` als Platzhalter; Regel gilt für den Pfad und alles darunter). Freigegeben sind nur `summary()` von
-`simulation()` (`engine/*`, `result$zusammenfassung`) und `sharpe_probabilistic` (Entscheidung 152). Dort gelten Zahlen
+`simulation()` (`engine/*`, `result$zusammenfassung`) und `sharpe_probabilistic`. Dort gelten Zahlen
 als gleich bei relativ ≤ 1e-12 gegen R, NA und NaN bleiben getrennt, +0 = −0 (unabhängig von `SIMLEV_LAX_NA` und
 `SIMLEV_STRICT_ZERO`). Text, Druck-, Konsolen- und Warnungsausgaben bleiben zeichengleich, alles andere bitgleich wie
 oben. Es gilt für die Modulfälle in Python (`lib/reftree.py`) und Julia (`lib/faelle.jl`), damit auch für
@@ -103,12 +103,18 @@ Abweichungen in diesen Teilen nennen die Toleranz (`… abweichend (Toleranz 1e-
 | `daten` | Datenaufbereitung, Portfolio-Vorlagen, Rückrechnung, Signale | Ergebnisse der Teile, print | 14 Szenarien (60 Teile) | 713 KB |
 | `entnahme` | Entnahmephase: Regeln, Kohorten, Steuer, FIFO-Übernahme | Ergebnisse der Teile, print | 9 Szenarien (44 Teile) | 170 KB |
 | `forschung` | Parametersuche, Overfitting-Diagnosen, Sensitivität | Ergebnisse der Teile, print | 11 Szenarien (41 Teile) | 191 KB |
+| `indikatoren` | Indikatorbibliothek (seit 1.6.6): `indicator_ma`, `indicator_rolling`, `indicator_quantile`, `indicator_correlation`, `indicator_regression`, `series_trading_days`, seit 1.6.6 die 14 Funktionen `indicator_distance` … `indicator_stop`, `signal_threshold`, `signal_cross`, `momentum_score` mit `weights`/`unit`, seit 1.6.6 `indicator_sar`, `indicator_ichimoku`, `indicator_aroon`, `indicator_adx`, `indicator_efficiency`, `indicator_drawdown`, `indicator_sharpe`; Eingabeformen, Handelstage, Grenzfälle, Meldungen | Wert und Hinweise je Aufruf | 31 Tabellen, 232 Zeilen (dazu Fehlerfälle: 27 Tabellen, 89 Zeilen in `fehler`) | 179 KB |
+| `indikatoren_i3b` | Indikatorbibliothek (seit 1.6.6, eigener Bereich): `indicator_adaptive_ma`, `indicator_filter`, `indicator_trend_mode`, `indicator_cog`; Eingabeformen, Handelstage, Neustart nach Lücken, Impuls, konstanter Kurs, Grenzfälle, Meldungen | Wert und Hinweise je Aufruf | 5 Tabellen, 70 Zeilen (dazu Fehlerfälle: 4 Tabellen, 30 Zeilen in `fehler`) | 112 KB |
+| `indikatoren_i3c` | Indikatorbibliothek (seit 1.6.6, eigener Bereich): `indicator_persistence` (hurst, peng), `indicator_variance_ratio`, `indicator_turbulence` (mehrere Spalten, gemeinsame Handelstage) mit Eingabeformen, Handelstagen, Abschnitten und Grenzfällen, Fenster ohne Schwankung mit Hinweis | Wert und Hinweise je Aufruf | 4 Tabellen, 41 Zeilen (dazu Fehlerfälle: 3 Tabellen, 18 Zeilen in `fehler`) | 45 KB |
+| `copula` | Copula-Familien im Kern (seit 1.6.6): Auswertungen (Log-Dichte, h-Funktionen, Umkehrungen, Verteilung, τ, Tail) je Familie, Parameterstufe und Rotation an festen Punkten bis an die Ränder, τ → Parameter, Unabhängigkeitstest, Anpassung und Auswahl im Kern, `copula_fit` mit Joe, Galambos, `tawn1`, `tawn2`, `criterion` und `families = "all"`, `dependence_analysis` mit Copulas | Wert und Hinweise je Aufruf | 3 Tabellen, 44 Zeilen (dazu Fehlerfälle: 2 Tabellen, 6 Zeilen in `fehler`) | 237 KB |
+| `vine` | Vine-Copulas im Kern (seit 1.6.6): `copula_vine_fit` (R-, C-, D-Vine mit und ohne `order`, Kürzung, Unabhängigkeitstest, BIC, Namen mit und ohne Rotation, zwei Reihen, Kursdaten, D-Vine mit 16 Reihen, Randhinweis), Ziehreihenfolgen mit Stress-Mengen und Ziehungen im Kern, `scenario_copula` mit `families`, `structure`, `copula` und ein bis drei Stress-Reihen, Druck von `SimLevVine` und `SimLevScenarios`, Meldungen `co2.*` | Wert und Hinweise je Aufruf, Druck | 2 Tabellen, 30 Zeilen (dazu 2 Tabellen, 18 Zeilen in `fehler` und 2 Tabellen, 5 Zeilen in `ausgabe`) | 273 KB |
 | `modelle` | Regime, Abhängigkeit (Copulas, DCC, Quantilsregression, CoVaR) | Ergebnisse der Teile, print | 6 Szenarien (20 Teile) | 278 KB |
 | `optimierung` | Portfolio-Optimierung | Ergebnisse der Teile, print | 5 Szenarien (19 Teile) | 97 KB |
 | `planung` | Planung, Szenarien, taktische Allokation | Ergebnisse der Teile, print | 10 Szenarien (35 Teile) | 430 KB |
 | `r_grundfunktionen` | nachgebaute R-Interna: Formatierung, NA/NaN, Statistik, Ausdrücke (je Funktion) | Wert | 51 Tabellen, 263 Zeilen | 26 KB |
 | `slc` | C-Bibliothek: Zufall, Verteilungen, lineare Algebra, Optimierer, Modelle (je Funktion) | Wert | 37 Tabellen, 55 Zeilen | 381 KB |
 | `statistik` | statistische Tests, Tiefenanalyse | Ergebnisse der Teile, print | 6 Szenarien (21 Teile) | 296 KB |
+| `tarif` | Steuertarife 2000 bis 2026 (seit 1.6.6): `tax_tariff(year = )` je Jahr, eigene Dateien mit `waehrung`/`rundung`, `tax_tariff_compare()`, Tarifkern mit DM- und Stufentarifen in `simulation()` und `withdrawal_simulation()`; dazu Meldungen (fehler, 32 Zeilen) und Druck mit eigenen Beispielwerten (ausgabe, 5 Zeilen) | Wert, print, Warnungen | 3 Tabellen, 48 Zeilen | 23 KB |
 | `wrapper` | Fonds-Wrapper | Ergebnisse der Teile, print | 6 Szenarien (13 Teile) | 84 KB |
 | **zusammen** | Herkunft der Erwartung: R | | **192 Tests (104 Szenarien, 88 Tabellen mit 318 Zeilen)** | 3.7 MB |
 
@@ -318,11 +324,11 @@ Test)". Die erwarteten Werte sind dieselben wie vor der Umstellung auf Tabellen 
 | `werkzeuge/gleichlauf/run.py` | erzeugt mit dem aktuellen R **alle** Fälle der Generatoren neu (`SIMLEV_GEN_ALLE=1`; `--quick` jede 20. Kennung) und vergleicht Python und Julia (`vergleich.{py,jl}`); `--full` zusätzlich `faelle_diff.py` (Katalog Byte für Byte gleich); Zufallsprüfungen `FUZZ_REF` gegen die abgelegte Referenz der Vorversion (nur lesen, seit 1.6.2); `exporte.py` zählt die Exporte ohne Fall |
 | `werkzeuge/zufall/engine_faelle.R`, `engine_stress.R`, `packen.py` | Zufallsprüfung der Engine (500 bzw. 1000 Fälle im Engine-Format), nur im Gleichlauf-Lauf, nichts abgelegt |
 | `werkzeuge/breite/<bereich>.R` | Breitenprüfung: die bisherigen Einzelfälle der neun Bereiche mit Szenarien (bis 1.4.1 Generatoren des Katalogs, gleiche Zufallsfolge), nur im Gleichlauf-Lauf (`breite_<bereich>`), nichts abgelegt |
-| `werkzeuge/gleichlauf/*_fuzz.R` | Zufallsprüfungen (Datumskern, slc_rbase, Tarifkern mit dem aktuellen R als Orakel; die Familien aus `FUZZ_REF` in `run.py` gegen die abgelegte Referenz der Vorversion, seit 1.6.4 R 1.6.4; `prec_fuzz.R` und `eigen_fuzz.R` zusätzlich Genauigkeit gegen Rmpfr) |
+| `werkzeuge/gleichlauf/*_fuzz.R` | Zufallsprüfungen (Datumskern, slc_rbase, Tarifkern mit dem aktuellen R als Orakel; die Familien aus `FUZZ_REF` in `run.py` gegen die abgelegte Referenz der Vorversion, seit 1.6.4 R 1.6.4, seit 1.6.6 R 1.6.6; `prec_fuzz.R` und `eigen_fuzz.R` zusätzlich Genauigkeit gegen Rmpfr) |
 | `werkzeuge/bench/` | Laufzeitmessung (siehe `README.md` dort) |
 | `werkzeuge/doku/beispiele.py` | führt alle Codeblöcke der READMEs (Wurzel, `r/`, `python/`, `julia/`), der R-Vignette und der Tutorials in R, Python und Julia aus und vergleicht die Ausgabeblöcke (`--write` schreibt sie neu) |
 | `werkzeuge/doku/verweise.py` | prüft relative Verweise, Bildpfade und Anker in Markdown-Dateien |
-| `werkzeuge/doku/bilder.py` | erzeugt die Abbildungen des Haupt-README in `r/man/figures/` aus echten R-Läufen |
+| `werkzeuge/doku/bilder.py` | erzeugt die Abbildungen des Haupt-README in `assets/` aus echten R-Läufen |
 | `werkzeuge/erzeugen.py` | Katalog mit dem installierten R neu erzeugen |
 | `werkzeuge/precompile_check.jl` | führt die Vorkompilier-Arbeitslast von SimLev.jl im laufenden Prozess aus und nennt gescheiterte Schritte (beim Vorkompilieren verschluckt jeder Schritt seine Fehler; seit 1.6.4) |
 
@@ -336,8 +342,8 @@ sie nur:
   seinen Arbeitsordner und vergleicht sie mit dem Katalog (`--full`: `faelle_diff.py`), Python und Julia rechnen alle
   Fälle der Generatoren nach (der Katalog ist nur eine Auswahl, daher gegen die frisch erzeugten Fälle).
 - **Referenzausgaben der Zufallsprüfungen** (`FUZZ_REF`): `tests/werkzeuge/gleichlauf/run.py --ref-erzeugen K [name …]`
-  rechnet sie mit der eingefrorenen R-Bibliothek der Vorversion (`REFLIBS`, seit 1.6.2 nur eine Fassung, seit 1.6.4 `164` =
-  R 1.6.4 in `/home/claude/rlib164`, Umgebung `SIMLEV_FUZZ_REFLIB164`) für `--quick` und `--full` und legt sie unter
+  rechnet sie mit der eingefrorenen R-Bibliothek der Vorversion (`REFLIBS`, seit 1.6.2 nur eine Fassung, seit 1.6.6 `166` =
+  R 1.6.6 in `/home/claude/rlib166`, Umgebung `SIMLEV_FUZZ_REFLIB166`) für `--quick` und `--full` und legt sie unter
   `/home/claude/gleichlauf_ref/K` ab (Umgebung `SIMLEV_GLEICHLAUF_REF`): `quick/`, `full/` und `manifest.json` mit
   Fassung, R-Version, je Familie Startwert, Fallzahl und SHA-256 der Datei und des Skripts (seit 1.6.3 auch der mit `source()` geladenen Hilfsdateien). Vorhandene Einträge bleiben
   (`--ersetzen` überschreibt). Der übliche Lauf vergleicht R neu, Python und Julia mit dieser Ablage; fehlt sie oder

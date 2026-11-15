@@ -30,6 +30,7 @@ from ._sim_base import (
     _warn,
 )
 from ._util import _n_tage
+from ._pruefen import chk_msg   # seit 1.6.6
 
 
 # Phase 6: Auswertung (sim_evaluate.R)
@@ -46,7 +47,7 @@ def _sim_risk_free(risk_free, fr: _Frame, n_days_sim: int) -> np.ndarray:
         risk_free = 0
     if isinstance(risk_free, str):
         if risk_free not in fr:
-            _stop("risk_free: Spalte '%s' fehlt im Datensatz." % risk_free)
+            _stop(chk_msg("a.m_sim_risk_free", risk_free))
         col = fr.get(risk_free)
         if fr.is_numeric(risk_free):
             return np.array(col, dtype=np.float64)
@@ -131,7 +132,7 @@ def _f64(x) -> np.ndarray:
 
 
 def _sim_eval_static(fl: dict, cfg: dict, fr: _Frame, start_date: int, stopp_date: int) -> dict:
-    """Teile der Auswertung ohne den Engine-Lauf (seit 1.6.5 eigene Funktion, Paket E: der Studienkern
+    """Teile der Auswertung ohne den Engine-Lauf (seit 1.6.5 eigene Funktion: der Studienkern
     ``_sim_prepared.py`` merkt sie sich): rf (Reihe bzw. None), rf_err (Fehler von risk_free bzw. None), ev = Eingabe
     von ``_ext.sim_run_prepared`` (day, filled, sc, rf, rf_ok)."""
     flag_date = fl["flag_date"]
@@ -180,7 +181,7 @@ def _sim_eval_finish(out, nm, rf_err) -> dict:
     statistics = {k: float(sv[j]) for j, k in enumerate(_EVAL_STATS)}
     statistics["longest_drawdown"] = int(ints[2])
     why_text = [_eval_detail(w[2], w[3:], None) if w[0] else None for w in why]
-    # seit 1.6.4 (K43 T1-R10) ohne Zwischen-Series (je kleinem Lauf rund 0,2 ms weniger); dtype=object ist Pflicht
+    # seit 1.6.4 ohne Zwischen-Series (je kleinem Lauf rund 0,2 ms weniger); dtype=object ist Pflicht
     # (pandas 3 macht aus Text sonst StringDtype), gleiche Spalten, Typen und Index wie bis dahin
     undefined_metrics = pd.DataFrame({"metric": [_EVAL_METRICS[u[0]] for u in um],
                                       "reason": [_EVAL_REASONS[u[1]] for u in um],
@@ -208,7 +209,7 @@ def _sim_result(sim: dict, trades: dict, fl: dict, cfg: dict, r: dict, rs: dict,
             ol = lv[lv[:, 3] > 0]   # offene Lots (remaining > 0; NaN zählt nicht), FIFO-Reihenfolge
             sp_ = strategy[nm].get("spread")
             open_lots[nm] = {
-                # seit 1.6.4 (A-056) direkt aus den Feldern (bis 1.6.3 über je eine pd.Series; gleiche Tabelle)
+                # seit 1.6.4 direkt aus den Feldern (bis 1.6.3 über je eine pd.Series; gleiche Tabelle)
                 "lots": pd.DataFrame({
                     "date": ol[:, 0].astype(np.int64).astype("datetime64[D]"),
                     "units": ol[:, 3].astype(np.float64, copy=True),

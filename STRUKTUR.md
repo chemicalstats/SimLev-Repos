@@ -3,8 +3,8 @@
 Diese Datei ist erzeugt; nicht von Hand ändern.
 
 - **Erzeugt** mit `tests/schnittstelle/run.py` (Auszüge `api_r.R`, `api_py.py`, `api_jl.jl`, Vergleich `compare_api.py`, diese Datei `make_struktur.py`) aus `tests/schnittstelle/api.json`.
-- **Stand:** 2026-11-11.
-- **Umfang:** R 118 Exporte und 79 S3-Methoden, Python 121 Funktionen und 78 Methoden, Julia 131 Funktionen und 78 Methoden.
+- **Stand:** 2026-11-13.
+- **Umfang:** R 156 Exporte und 82 S3-Methoden, Python 159 Funktionen und 81 Methoden, Julia 169 Funktionen und 81 Methoden.
 - **Zuordnung:** R `a.b` → `a_b`; S3-Methode `<generic>.<Klasse>` → Python `<Klasse>.<generic>` (print über `.print` bzw. `.format`), Julia registrierte Methode (`show`, `r_summary`, `r_plot`). Regeln: `python/DEVELOPING.md`, `julia/DEVELOPING.md`.
 - **Abweichungen** der Argumente und Standardwerte meldet `compare_api.py`; bekannte stehen in `tests/schnittstelle/known_differences.tsv`.
 - Dateien relativ zu `r/R/`, `python/simlev/` bzw. `julia/src/`.
@@ -19,7 +19,7 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | 3 | Analysen | je eine `.R` | je ein Modul | je eine Datei |
 | 4 | Ausgabe | `print`-Methoden, `plot_dashboard.R` | `svg.py`, `dashboard.py` | `svg.jl`, `dashboard.jl` |
 
-## Öffentliche Funktionen (R-Exporte) (118)
+## Öffentliche Funktionen (R-Exporte) (156)
 
 | Name R | Datei R | Name Python | Datei Python | Name Julia | Datei Julia |
 |---|---|---|---|---|---|
@@ -62,6 +62,40 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `tail_covar` | `dependence.R` | `tail_covar` | `dependence.py` | `tail_covar` | `dependence.jl` |
 | `tail_dependence` | `dependence.R` | `tail_dependence` | `dependence.py` | `tail_dependence` | `dependence.jl` |
 | `tail_regression` | `dependence.R` | `tail_regression` | `dependence.py` | `tail_regression` | `dependence.jl` |
+| `indicator_adx` | `indicators.R` | `indicator_adx` | `indicators.py` | `indicator_adx` | `indicators.jl` |
+| `indicator_aroon` | `indicators.R` | `indicator_aroon` | `indicators.py` | `indicator_aroon` | `indicators.jl` |
+| `indicator_atr` | `indicators.R` | `indicator_atr` | `indicators.py` | `indicator_atr` | `indicators.jl` |
+| `indicator_bands` | `indicators.R` | `indicator_bands` | `indicators.py` | `indicator_bands` | `indicators.jl` |
+| `indicator_cci` | `indicators.R` | `indicator_cci` | `indicators.py` | `indicator_cci` | `indicators.jl` |
+| `indicator_connors_rsi` | `indicators.R` | `indicator_connors_rsi` | `indicators.py` | `indicator_connors_rsi` | `indicators.jl` |
+| `indicator_correlation` | `indicators.R` | `indicator_correlation` | `indicators.py` | `indicator_correlation` | `indicators.jl` |
+| `indicator_distance` | `indicators.R` | `indicator_distance` | `indicators.py` | `indicator_distance` | `indicators.jl` |
+| `indicator_drawdown` | `indicators.R` | `indicator_drawdown` | `indicators.py` | `indicator_drawdown` | `indicators.jl` |
+| `indicator_efficiency` | `indicators.R` | `indicator_efficiency` | `indicators.py` | `indicator_efficiency` | `indicators.jl` |
+| `indicator_ichimoku` | `indicators.R` | `indicator_ichimoku` | `indicators.py` | `indicator_ichimoku` | `indicators.jl` |
+| `indicator_ma` | `indicators.R` | `indicator_ma` | `indicators.py` | `indicator_ma` | `indicators.jl` |
+| `indicator_macd` | `indicators.R` | `indicator_macd` | `indicators.py` | `indicator_macd` | `indicators.jl` |
+| `indicator_quantile` | `indicators.R` | `indicator_quantile` | `indicators.py` | `indicator_quantile` | `indicators.jl` |
+| `indicator_regression` | `indicators.R` | `indicator_regression` | `indicators.py` | `indicator_regression` | `indicators.jl` |
+| `indicator_roc` | `indicators.R` | `indicator_roc` | `indicators.py` | `indicator_roc` | `indicators.jl` |
+| `indicator_rolling` | `indicators.R` | `indicator_rolling` | `indicators.py` | `indicator_rolling` | `indicators.jl` |
+| `indicator_rsi` | `indicators.R` | `indicator_rsi` | `indicators.py` | `indicator_rsi` | `indicators.jl` |
+| `indicator_sar` | `indicators.R` | `indicator_sar` | `indicators.py` | `indicator_sar` | `indicators.jl` |
+| `indicator_schaff` | `indicators.R` | `indicator_schaff` | `indicators.py` | `indicator_schaff` | `indicators.jl` |
+| `indicator_sharpe` | `indicators.R` | `indicator_sharpe` | `indicators.py` | `indicator_sharpe` | `indicators.jl` |
+| `indicator_stochastic` | `indicators.R` | `indicator_stochastic` | `indicators.py` | `indicator_stochastic` | `indicators.jl` |
+| `indicator_stop` | `indicators.R` | `indicator_stop` | `indicators.py` | `indicator_stop` | `indicators.jl` |
+| `indicator_trix` | `indicators.R` | `indicator_trix` | `indicators.py` | `indicator_trix` | `indicators.jl` |
+| `indicator_tsi` | `indicators.R` | `indicator_tsi` | `indicators.py` | `indicator_tsi` | `indicators.jl` |
+| `indicator_volatility` | `indicators.R` | `indicator_volatility` | `indicators.py` | `indicator_volatility` | `indicators.jl` |
+| `series_trading_days` | `indicators.R` | `series_trading_days` | `indicators.py` | `series_trading_days` | `indicators.jl` |
+| `indicator_adaptive_ma` | `indicators_ehlers.R` | `indicator_adaptive_ma` | `indicators_ehlers.py` | `indicator_adaptive_ma` | `indicators_ehlers.jl` |
+| `indicator_cog` | `indicators_ehlers.R` | `indicator_cog` | `indicators_ehlers.py` | `indicator_cog` | `indicators_ehlers.jl` |
+| `indicator_filter` | `indicators_ehlers.R` | `indicator_filter` | `indicators_ehlers.py` | `indicator_filter` | `indicators_ehlers.jl` |
+| `indicator_trend_mode` | `indicators_ehlers.R` | `indicator_trend_mode` | `indicators_ehlers.py` | `indicator_trend_mode` | `indicators_ehlers.jl` |
+| `indicator_persistence` | `indicators_persistence.R` | `indicator_persistence` | `indicators_persistence.py` | `indicator_persistence` | `indicators_persistence.jl` |
+| `indicator_turbulence` | `indicators_persistence.R` | `indicator_turbulence` | `indicators_persistence.py` | `indicator_turbulence` | `indicators_persistence.jl` |
+| `indicator_variance_ratio` | `indicators_persistence.R` | `indicator_variance_ratio` | `indicators_persistence.py` | `indicator_variance_ratio` | `indicators_persistence.jl` |
 | `portfolio_cpcv` | `optimize.R` | `portfolio_cpcv` | `optimize.py` | `portfolio_cpcv` | `optimize.jl` |
 | `portfolio_frontier` | `optimize.R` | `portfolio_frontier` | `optimize.py` | `portfolio_frontier` | `optimize.jl` |
 | `portfolio_optimize` | `optimize.R` | `portfolio_optimize` | `optimize.py` | `portfolio_optimize` | `optimize.jl` |
@@ -99,11 +133,13 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `sensitivity_rebalancing` | `sensitivity.R` | `sensitivity_rebalancing` | `sensitivity.py` | `sensitivity_rebalancing` | `sensitivity.jl` |
 | `series_leverage` | `sensitivity.R` | `series_leverage` | `sensitivity.py` | `series_leverage` | `sensitivity.jl` |
 | `signal_combine` | `signals.R` | `signal_combine` | `signals.py` | `signal_combine` | `signals.jl` |
+| `signal_cross` | `signals.R` | `signal_cross` | `signals.py` | `signal_cross` | `signals.jl` |
 | `signal_crossover` | `signals.R` | `signal_crossover` | `signals.py` | `signal_crossover` | `signals.jl` |
 | `signal_drawdown` | `signals.R` | `signal_drawdown` | `signals.py` | `signal_drawdown` | `signals.jl` |
 | `signal_ema` | `signals.R` | `signal_ema` | `signals.py` | `signal_ema` | `signals.jl` |
 | `signal_momentum` | `signals.R` | `signal_momentum` | `signals.py` | `signal_momentum` | `signals.jl` |
 | `signal_sma` | `signals.R` | `signal_sma` | `signals.py` | `signal_sma` | `signals.jl` |
+| `signal_threshold` | `signals.R` | `signal_threshold` | `signals.py` | `signal_threshold` | `signals.jl` |
 | `signal_volatility` | `signals.R` | `signal_volatility` | `signals.py` | `signal_volatility` | `signals.jl` |
 | `dca_plan` | `sim_blocks.R` | `dca_plan` | `_sim_blocks.py` | `dca_plan` | `sim_blocks.jl` |
 | `funds_costs` | `sim_blocks.R` | `funds_costs` | `_sim_blocks.py` | `funds_costs` | `sim_blocks.jl` |
@@ -131,6 +167,8 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `tactical_simulation` | `tactical.R` | `tactical_simulation` | `tactical.py` | `tactical_simulation` | `tactical.jl` |
 | `tactical_target_volatility` | `tactical.R` | `tactical_target_volatility` | `tactical.py` | `tactical_target_volatility` | `tactical.jl` |
 | `tax_tariff` | `tax_tariff.R` | `tax_tariff` | `_tax_tariff.py` | `tax_tariff` | `tax_tariff.jl` |
+| `tax_tariff_compare` | `tax_tariff.R` | `tax_tariff_compare` | `_tax_tariff.py` | `tax_tariff_compare` | `tax_tariff.jl` |
+| `copula_vine_fit` | `vine.R` | `copula_vine_fit` | `vine.py` | `copula_vine_fit` | `vine.jl` |
 | `result_index` | `withdrawal.R` | `result_index` | `withdrawal.py` | `result_index` | `withdrawal.jl` |
 | `withdrawal_cohorts` | `withdrawal.R` | `withdrawal_cohorts` | `withdrawal.py` | `withdrawal_cohorts` | `withdrawal.jl` |
 | `withdrawal_horizon` | `withdrawal.R` | `withdrawal_horizon` | `withdrawal.py` | `withdrawal_horizon` | `withdrawal.jl` |
@@ -142,7 +180,7 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `wrapper_config` | `wrapper.R` | `wrapper_config` | `wrapper.py` | `wrapper_config` | `wrapper.jl` |
 | `wrapper_nav` | `wrapper.R` | `wrapper_nav` | `wrapper.py` | `wrapper_nav` | `wrapper.jl` |
 
-## S3-Methoden (79)
+## S3-Methoden (82)
 
 | Name R | Datei R | Name Python | Datei Python | Name Julia | Datei Julia |
 |---|---|---|---|---|---|
@@ -215,7 +253,10 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `summary.strategy` | `strategy.R` | `Strategy.summary` | `config.py` | `r_summary(strategy)` | `config.jl` |
 | `plot.SimLevWeights` | `tactical.R` | `SimLevWeights.plot` | `tactical.py` | `r_plot(SimLevWeights)` | `tactical.jl` |
 | `print.SimLevWeights` | `tactical.R` | `SimLevWeights.format` | `tactical.py` | `show(SimLevWeights)` | `tactical.jl` |
-| `print.SimLevTaxTariff` | `tax_tariff.R` | `SimLevTaxTariff.print` | `_r/rlist.py` | `show(SimLevTaxTariff)` | `tax_tariff.jl` |
+| `print.SimLevTaxTariff` | `tax_tariff.R` | `SimLevTaxTariff.print` | `_tax_tariff.py` | `show(SimLevTaxTariff)` | `tax_tariff.jl` |
+| `print.SimLevTaxTariffCompare` | `tax_tariff.R` | `SimLevTaxTariffCompare.format` | `_tax_tariff.py` | `show(SimLevTaxTariffCompare)` | `tax_tariff.jl` |
+| `print.SimLevVine` | `vine.R` | `SimLevVine.format` | `vine.py` | `show(SimLevVine)` | `vine.jl` |
+| `summary.SimLevVine` | `vine.R` | `SimLevVine.summary` | `vine.py` | `r_summary(SimLevVine)` | `vine.jl` |
 | `plot.SimLevWithdrawal` | `withdrawal.R` | `SimLevWithdrawal.plot` | `withdrawal.py` | `r_plot(SimLevWithdrawal)` | `withdrawal.jl` |
 | `print.SimLevHorizon` | `withdrawal.R` | `SimLevHorizon.format` | `withdrawal.py` | `show(SimLevHorizon)` | `withdrawal.jl` |
 | `print.SimLevWithdrawal` | `withdrawal.R` | `SimLevWithdrawal.print` | `withdrawal.py` | `show(SimLevWithdrawal)` | `withdrawal.jl` |

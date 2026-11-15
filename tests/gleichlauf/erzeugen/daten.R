@@ -524,7 +524,7 @@ result = RList("b" => b.values, "duration" => attrs(b)["duration"]))", inp = ein
     r"(index_currency_hedged(d, 'x', 3, 1))",
     r"(result = BO.index_currency_hedged(d, 'x', 3, 1))",
     r"(result = BO.index_currency_hedged(d, "x", 3, 1))", inp = ein("data_prep/ch_basic", c("d")))))
-# seit 1.6.5 (PRG1-3): Attribut convexity von index_bond() (Entscheidung 151), beide Verfahren
+# seit 1.6.5: Attribut convexity von index_bond(), beide Verfahren
 SZ("anleihe_konvexitaet", "index_bond: Attribute duration und convexity, Verfahren exact und duration", vor = VOR, teile = list(
   bond_cvx = teil(
     r"(b <- index_bond(d, 'y', maturity = 10, coupon_frequency = 1); list(b = as.numeric(b), duration = attr(b, 'duration'), convexity = attr(b, 'convexity')))",
@@ -598,7 +598,7 @@ TB(".to_date", "Meldungen und Warnungen von .to_date je Zeile (Eingabe -> Meldun
     r"(SimLev:::.to_date(5L))",
     r"(result = DP._to_date(5))",
     r"(result = DP._to_date(5))", inp = ein("data_prep/todate_int", c())),
-  zeile("todate_factor",   # seit 1.6.4 Fehler (Entscheidungen 15, 61; bis 1.6.3 Teil von datum_umwandeln, still als Text)
+  zeile("todate_factor",   # seit 1.6.4 Fehler (bis 1.6.3 Teil von datum_umwandeln, still als Text)
     r"(SimLev:::.to_date(factor(c('2020-01-02', '2020-01-01', '2020-01-02'))))",
     r"(result = DP._to_date(pd.Categorical(['2020-01-02', '2020-01-01', '2020-01-02'])))",
     r"(result = DP._to_date(SL.RFmt.RFactor([2, 1, 2], ["2020-01-01", "2020-01-02"])))", inp = ein("data_prep/todate_factor", c()))))
@@ -638,7 +638,7 @@ TB("series_check", "Meldungen und Warnungen von series_check je Zeile (Eingabe -
     r"(series_check(data.frame(x = 1)))",
     r"(result = DP.series_check(pd.DataFrame(dict(x=[1.]))))",
     r"(result = DP.series_check(RFrame("x" => [1.0])))", inp = ein("data_prep/cs_err", c())),
-  zeile("cs_err_dupcols",   # seit 1.6.4 Fehler (Entscheidung 53; bis 1.6.3 Teil cs_onlyna von reihen_pruefen)
+  zeile("cs_err_dupcols",   # seit 1.6.4 Fehler (bis 1.6.3 Teil cs_onlyna von reihen_pruefen)
     r"(series_check(d, columns = c('C', 'C')))",
     r"(result = DP.series_check(d, columns=['C', 'C']))",
     r"(result = DP.series_check(d; columns = ["C", "C"]))", inp = ein("data_prep/cs_onlyna", c("d")))))
@@ -1171,7 +1171,7 @@ result = BC.backcast_fit(s, 'etf', 'idx'))",
     r"(s.idx[10] = -1
 result = BC.backcast_fit(s, "etf", "idx"))", inp = ein("backcast/bf_err_idx", c("s")))))
 TB("backcast", "Meldungen und Warnungen von backcast je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
-  zeile("bc_err_unknown",   # seit 1.6.4 (Entscheidung 21; bis 1.6.3 im Teil bc_nofit_attr still übergangen)
+  zeile("bc_err_unknown",   # seit 1.6.4 (bis 1.6.3 im Teil bc_nofit_attr still übergangen)
     r"(backcast(data = s, product = 'etf', index = 'idx', leverage = 2, rate = 2, ter = 0.6, splice = '2006-01-01', lag = 1, accrual = 'geometric', unknown = 5))",
     r"(result = BC.backcast(data=s, product='etf', index='idx', leverage=2, rate=2, ter=0.6, splice='2006-01-01', lag=1, accrual='geometric', unknown=5))",
     r"(result = BC.backcast(; data = s, product = "etf", index = "idx", leverage = 2, rate = 2, ter = 0.6, splice = "2006-01-01", lag = 1, accrual = "geometric", unknown = 5))", inp = ein("backcast/bc_nofit_attr", c("s"))),

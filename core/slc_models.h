@@ -169,7 +169,7 @@ int sl_msgarch_fit_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, int ns
  * zwei Rasterpunkten gamma < 0; höchstens SL_MSGARCH_MAXSTART Spalten, sGARCH 12, GJR 20).
  * starts: npar x SL_MSGARCH_MAXSTART. */
 #define SL_MSGARCH_MAXSTART 20   /* bis 1.0.0 12 */
-/* SL_MSGARCH_MAXSTART für Hüllen ohne Zugriff auf das Makro (Julia; seit 1.6.4, B-132) */
+/* SL_MSGARCH_MAXSTART für Hüllen ohne Zugriff auf das Makro (Julia; seit 1.6.4) */
 int sl_msgarch_maxstart(void) SL_NOTHROW;
 int sl_msgarch_starts(sl_ctx *cx, int n, const double *y, int K, int gjr, double h1, int all_pts,
                       int *nstart, double *starts) SL_NOTHROW;

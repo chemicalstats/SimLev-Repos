@@ -27,7 +27,7 @@ path(level, n, m, s) = level .* RB.r_cumprod(1 .+ R.rnorm(n, m, s))
 # ── Daten wie bench.R ──
 SimLev.simlev_seed(1); n = 10958
 A = path(100, n, 3e-4, 0.01); B = path(50, n, 1e-4, 0.003)
-# Tabellen als RFrame (seit 1.6.4 nimmt simulation() bzw. bootstrap() kein NamedTuple mehr; Entscheidung 6)
+# Tabellen als RFrame (seit 1.6.4 nimmt simulation() bzw. bootstrap() kein NamedTuple mehr)
 d30 = RFrame(pairs((date = collect(Date(1995, 1, 1):Day(1):(Date(1995, 1, 1) + Day(n - 1))), A = A, B = B))...)
 SimLev.simlev_seed(7); n = 7305
 ak = path(100, n, 3e-4, 0.011); bo = path(100, n, 1e-4, 0.003); go = path(100, n, 2e-4, 0.009); em = path(100, n, 3e-4, 0.014)
@@ -64,13 +64,25 @@ A4 = ["aktien", "bonds", "gold", "em"]
 cfg2 = bootstrap_config(SimLev.RList("akt" => "aktien", "bo" => "bonds"); input = "prices")
 st2 = create_strategy("akt" => asset_config("etf", "bnh"; share = 0.6), "bo" => asset_config("etf", "bnh"; share = 0.4))
 ds9 = SimLev.RList("x" => RFrame("date" => d["date"], "A" => d["aktien"]), "y" => RFrame("date" => d["date"], "A" => d["em"]))
+# seit 1.6.6 (Messung gegen 1.6.5): T11 quantile_regression, n = 5 000, zwei Regressoren (Seed 11); T14 gleitender
+# Median auf den ersten 200 000 Zeilen von x10. Aufgaben mit Funktionen, die es erst seit 1.6.6 gibt (T13, T14, T15),
+# entfallen in älteren Ständen.
+SimLev.simlev_seed(11); x11a = R.rnorm(5000); x11b = R.rnorm(5000); x11 = hcat(x11a, x11b); y11 = 1 .+ 0.5 .* x11a .- 0.3 .* x11b .+ R.rnorm(5000)
+x14 = x10[1:200000]
+println("Daten3: T11 ", fp(x11), " ", fp(y11))
+const NEU166 = isdefined(SimLev, :indicator_ma)
 
 const TASKS = [
     "S30" => () -> simulation(d30, st30; start_value = 1e4, dca = dca_plan(; value = 200, span = 1), rebalance = rebalance_plan(; unit = "quarter"), tax = tax_profile(; base_rate = 2)),
-    "T1" => () -> bootstrap(d, cfg, "stationary"; n = 200, seed = 1, progress = false, path_length = 2520, cores = 1),
+    # seit 1.6.6: T1 und T3 mit fester Blocklänge L = 20 (wie bis 1.6.4 der Standard), "auto"
+    # (Standard seit 1.6.5) als eigene Aufgaben T1a und T3a
+    "T1" => () -> bootstrap(d, cfg, "stationary"; n = 200, seed = 1, progress = false, path_length = 2520, params = SimLev.RList("L" => 20), cores = 1),
+    "T1a" => () -> bootstrap(d, cfg, "stationary"; n = 200, seed = 1, progress = false, path_length = 2520, params = SimLev.RList("L" => "auto"), cores = 1),
     "T2" => () -> bootstrap(d, cfg, "garch"; n = 50, seed = 1, progress = false, path_length = 2520, cores = 1),
-    "T3" => () -> bootstrap_study(d, cfg, "stationary"; n = 50, path_length = 2520, seed = 1, progress = false,
+    "T3" => () -> bootstrap_study(d, cfg, "stationary"; n = 50, path_length = 2520, seed = 1, progress = false, params = SimLev.RList("L" => 20),
                                   strategies = (a = st,), cores = 1),
+    "T3a" => () -> bootstrap_study(d, cfg, "stationary"; n = 50, path_length = 2520, seed = 1, progress = false, params = SimLev.RList("L" => "auto"),
+                                   strategies = (a = st,), cores = 1),
     "T4" => () -> withdrawal_simulation(W, withdrawal_rule("constant"; rate = 4); start_value = 1e6),
     # Entnahme mit Steuern (Satz mit Kirchensteuer und Günstigerprüfung) und mit Tarifweg (Veranlagung je Planjahr)
     "T4s" => () -> withdrawal_simulation(W, withdrawal_rule("constant"; rate = 4); start_value = 1e6, base_rate = 2.5, cost_basis = 60,
@@ -87,6 +99,15 @@ const TASKS = [
     "T4m" => () -> withdrawal_max_rate(W, withdrawal_rule("constant"); success = 0.9),
     "T9" => () -> bootstrap_pooled(ds9, "A"; n = 2000, years = 15, frequency = "month", seed = 1),
     "T10" => () -> signal_combine(s10[1], s10[2], s10[3]),
+    # seit 1.6.6: max_sharpe (auch mit resample), quantile_regression, signal_sma auf 10^6 Zeilen, Indikatoren, Copulas
+    "T6s" => () -> portfolio_optimize(d; assets = A4, method = "max_sharpe"),
+    "T6r" => () -> portfolio_optimize(d; assets = A4, method = "max_sharpe", resample = 200, seed = 1),
+    "T11" => () -> quantile_regression(y11, x11; tau = 0.05),
+    "T12" => () -> signal_sma(x10; n = 200),
+    "T13" => () -> indicator_ma(x10; n = 20),
+    "T14" => () -> indicator_quantile(x14; n = 20, stat = "median"),
+    "T15" => () -> copula_vine_fit(d; assets = A4),
+    "T16" => () -> scenario_copula(d, A4; n = 10000, seed = 1),
     "P1c1" => () -> bootstrap(d, cfg, "stationary"; n = 400, seed = 1, progress = false, path_length = 2520, cores = 1),
     "P1c2" => () -> bootstrap(d, cfg, "stationary"; n = 400, seed = 1, progress = false, path_length = 2520, cores = 2),
 ]
@@ -105,6 +126,7 @@ end
 rows = Any[("Laden", "Julia", T_LOAD, T_LOAD, T_LOAD, T_LOAD)]
 for (k, f) in TASKS
     (ONLY === nothing ? !startswith(k, "P") : k in ONLY) || continue
+    (NEU166 || !(k in ("T13", "T14", "T15"))) || continue
     first_s = el(f)
     ts = [el(f) for _ in 1:RUNS]
     push!(rows, (k, "Julia", median(ts), minimum(ts), maximum(ts), first_s))

@@ -15,7 +15,8 @@ Matrix mit den Spalten der Konfiguration).}
 
 \item{agg}{Zeilen je Periode fuer die Aggregation (ganze Zahl, Standard 5;
 z. B. 5 Handelstage oder 7 Kalendertage ergibt Wochen; 1 = keine
-Aggregation). Seit 1.6.4 eine ganze Zahl >= 1, hoechstens 10^8.}
+Aggregation). Seit 1.6.4 eine ganze Zahl >= 1, hoechstens 10^8.
+Hinweis: \code{agg} zaehlt Zeilen der Daten, bei Kalendertagsdaten also Kalendertage.}
 
 \item{q}{Tail-Wahrscheinlichkeit als Anteil fuer die Tail-Kennzahlen
 (Standard 0.10, siehe \code{\link[=tail_dependence]{tail_dependence()}}).}

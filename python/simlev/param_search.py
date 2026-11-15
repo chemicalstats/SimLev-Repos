@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from ._sim_base import _study_scope  # Prüf-Cache je Studie (seit 1.5.1)
-from .data_prep import _e5_choice  # seit 1.6.4 (K43 T2-N4)
+from .data_prep import _e5_choice  # seit 1.6.4
 from ._r import fmt as _fmt
 from ._r import libm as _libm
 from ._r.rlist import RList, _PrintFormat
@@ -40,7 +40,7 @@ from ._util import _MISSING, _is_strategy
 from ._util import _cond_msg
 from ._util import _rank_avg
 from ._pruefen import chk_bool1, chk_cores, chk_int1, chk_max, chk_msg, chk_name1, chk_num1, chk_scalar, chk_stop  # seit 1.6.4
-from ._pruefen import SL_MAX_GITTER, SL_MAX_N, chk_kennzahlen  # seit 1.6.4 (Entscheidungen 16, 43 und 46)
+from ._pruefen import SL_MAX_GITTER, SL_MAX_N, chk_kennzahlen  # seit 1.6.4 (43 und 46)
 
 __all__ = ["param_space", "param_range", "param_search", "param_plateau",
            "SimLevParamSpace", "SimLevParamRange", "SimLevParamSearch", "SummarySimLevParamSearch"]
@@ -139,7 +139,7 @@ def _r_round_vec(v):
 
 
 def _unique(v):
-    """``unique(v)`` mit Reihenfolge des ersten Auftretens. Seit 1.6.5 (CR2-M-3) über eine Menge (bis 1.6.4 Suche in
+    """``unique(v)`` mit Reihenfolge des ersten Auftretens. Seit 1.6.5 über eine Menge (bis 1.6.4 Suche in
     einer Liste, quadratisch); gleiche Schlüssel, gleiche Auswahl."""
     a = np.asarray(v)
     seen = set()
@@ -231,12 +231,12 @@ class SimLevParamRange(RList):
     r_class = ("SimLevParamRange",)
 
     def format(self):
-        # seit 1.6.5 (CR2-W4-3): eine Zeile wie im Parameterraum (bis 1.6.4 "<SimLevParamRange [lo, hi]>")
+        # seit 1.6.5: eine Zeile wie im Parameterraum (bis 1.6.4 "<SimLevParamRange [lo, hi]>")
         return "SimLev-Parameterbereich: " + _ps_range_text(self)
 
 
 def _ps_range_text(d):
-    """Bereichstext im Druck (R ``.ps_range_text``); Zahlen seit 1.6.5 (CR2-W2-3) ohne Exponentenschreibweise."""
+    """Bereichstext im Druck (R ``.ps_range_text``); Zahlen seit 1.6.5 ohne Exponentenschreibweise."""
     from .config import _fmt15
     rast = ("Schritt " + _fmt15(d["step"])) if d["step"] is not None else ("%d Punkte" % d["n"])
     return "Bereich [%s, %s]%s%s, Raster %s" % (_fmt15(d["lower"]), _fmt15(d["upper"]),
@@ -260,7 +260,7 @@ class SimLevParamSpace(RList, _PrintFormat):
     def format(self):
         out = ["SimLev-Parameterraum"]
         for k, d in self.items():
-            # seit 1.6.5 (CR2-W2-3): Grenzen und Zahlen einzeln ohne Exponentenschreibweise (bis 1.6.4 %g bzw.
+            # seit 1.6.5: Grenzen und Zahlen einzeln ohne Exponentenschreibweise (bis 1.6.4 %g bzw.
             # format(d) gemeinsam)
             if isinstance(d, SimLevParamRange):
                 out.append(_fmt.sprintf("  %-14s %s", k, _ps_range_text(d)))
@@ -311,15 +311,15 @@ def param_space(*args, **dims):
             out[k] = v
             continue
         if isinstance(v, pd.Categorical) or (isinstance(v, pd.Series) and isinstance(v.dtype, pd.CategoricalDtype)):
-            continue   # R: Faktor ist atomar; Meldung unten (Entscheidung 15)
-        # seit 1.6.5 (CR2-W2-4, Entscheidung 189): Datum als Rasterwert abgelehnt wie in R und Julia
+            continue   # R: Faktor ist atomar; Meldung unten
+        # seit 1.6.5: Datum als Rasterwert abgelehnt wie in R und Julia
         if _is_date_dim(v):
             chk_stop("b2b.dim_datum", "param_space", k)
         a = _as_atomic(v)
         if a is None or not len(a):
             chk_stop("b2b.m_param_space_2", k)
         out[k] = a
-    for k, v in dims.items():   # seit 1.6.4 (Entscheidung 15): keine Kategorie
+    for k, v in dims.items():   # seit 1.6.4: keine Kategorie
         if (isinstance(v, pd.Categorical) or (isinstance(v, pd.Series) and isinstance(v.dtype, pd.CategoricalDtype))):
             chk_stop("faktor", "param_space", k)
     return out
@@ -375,26 +375,26 @@ def param_range(lower, upper, *, n=5, step=None, integer=False, log=False):
         print(sp)
     """
     # seit 1.6.4: Grenzen je eine endliche Zahl (vorher NaN/Inf still als Stufe), integer/log TRUE/FALSE, Meldungen
-    # ohne Eingabewert; Länge 1 wie Einzelwert (Entscheidung 4)
+    # ohne Eingabewert; Länge 1 wie Einzelwert
     lower, upper, n, step = chk_scalar(lower), chk_scalar(upper), chk_scalar(n), chk_scalar(step)
     if not _is_numeric_vec(lower) or not _is_numeric_vec(upper):
-        raise ValueError("param_range: lower <= upper erforderlich.")
+        raise ValueError(chk_msg("m.param_range"))
     lower = chk_num1(lower, "param_range", "lower")
     upper = chk_num1(upper, "param_range", "upper")
     if upper < lower:
-        raise ValueError("param_range: lower <= upper erforderlich.")
+        raise ValueError(chk_msg("m.param_range"))
     integer = chk_bool1(integer, "param_range", "integer")
     log = chk_bool1(log, "param_range", "log")
     if log and lower <= 0:
-        raise ValueError("param_range: log = TRUE erfordert lower > 0.")
+        raise ValueError(chk_msg("m.param_range_2"))
     if step is None and (not _is_numeric_scalar(n) or not math.isfinite(n) or n < 1 or n != _r_round_vec([n])[0]):
         chk_stop("b2b.m_param_range")
     if step is None:
-        chk_max(n, SL_MAX_GITTER, "param_range", "n")   # seit 1.6.4 (B-004, wie n_grid; Entscheidung 16)
+        chk_max(n, SL_MAX_GITTER, "param_range", "n")   # seit 1.6.4 (wie n_grid)
     if step is not None and (not _is_numeric_scalar(step) or not math.isfinite(step) or step <= 0):
         chk_stop("b2b.m_param_range_2")
     if step is not None:
-        # seit 1.6.5 (CR2-M-5): Stufenzahl mit step höchstens 1e6 wie n; n wird mit step nicht verwendet und nur als
+        # seit 1.6.5: Stufenzahl mit step höchstens 1e6 wie n; n wird mit step nicht verwendet und nur als
         # ganze Zahl von 1 bis 1e6 abgelegt, sonst None (bis 1.6.4 int(n), Rohfehler bei NaN oder Text)
         ns = math.floor((float(upper) - float(lower)) / float(step) + 1e-10) + 1
         if ns > SL_MAX_GITTER:
@@ -506,7 +506,7 @@ def _ps_design(space, method, n, constraint, stream=None):
             D = Dc[np.array(keep, dtype=bool)].reset_index(drop=True) if len(Dc) else Dc
             tries += 1
         D = D.iloc[:int(n)] if n >= 0 else D.iloc[:max(len(D) + int(n), 0)]
-        # seit 1.6.5 (CR2-A-7, Entscheidung 185 K22): Hinweis, wenn der Plan weniger als n zulässige Punkte hat
+        # seit 1.6.5: Hinweis, wenn der Plan weniger als n zulässige Punkte hat
         if len(D) and len(D) < n:
             from ._util import _message
             _message(chk_msg("b2b.weniger_punkte", "param_search", len(D), int(n)))
@@ -701,9 +701,9 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
                                  simlev.param_space(n=[50, 100, 200], band=[0, 2]), burn_in=250)
         print(ps["results"][["id", "n", "band", "cagr", "sharpe"]])
     """
-    _e5_choice(method, ("grid", "random", "lhs"), "param_search", "method")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(method, ("grid", "random", "lhs"), "param_search", "method")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     method = _match_arg(method, ("grid", "random", "lhs"), "method")
-    # Text statt Logisch, ohne Alias (E1); logisch vor dem Text prüfen
+    # Text statt Logisch, ohne Alias; logisch vor dem Text prüfen
     if isinstance(keep_returns, (bool, np.bool_)):
         chk_stop("b2b.m_param_search")
     _e5_choice(keep_returns, ("day", "none"), "param_search", "keep_returns")
@@ -714,7 +714,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
     from ._sim_base import _Frame
     if not isinstance(data, (pd.DataFrame, _Frame)):
         chk_stop("a.m_sim_check_inputs", chk_msg("tabelle.formen"))
-    if len(data) == 0 if isinstance(data, pd.DataFrame) else data.nrow == 0:   # seit 1.6.4 vorab (Entscheidung 38)
+    if len(data) == 0 if isinstance(data, pd.DataFrame) else data.nrow == 0:   # seit 1.6.4 vorab
         chk_stop("zeilen_keine", fn, "data")
     if builder is not None and not callable(builder):
         chk_stop("e2.funktion", fn, "builder")
@@ -726,13 +726,13 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
         from .sensitivity import _e2_check_strategy
         _e2_check_strategy(strategy)
     n = chk_int1(n, fn, "n")
-    chk_max(n, SL_MAX_N, fn, "n")   # seit 1.6.4 (Entscheidungen 16 und 36)
+    chk_max(n, SL_MAX_N, fn, "n")   # seit 1.6.4
     if constraint is not None and not callable(constraint):
         chk_stop("e2.funktion", fn, "constraint")
     from .sensitivity import _e2_sim_args
     sim_args = _e2_sim_args(sim_args, fn)
     burn_in = chk_int1(burn_in, fn, "burn_in", lo=0)
-    # seit 1.6.5 (CR2-A-7): burn_in kleiner als die Zahl der Datenzeilen, vorab
+    # seit 1.6.5: burn_in kleiner als die Zahl der Datenzeilen, vorab
     nrow_d = len(data) if isinstance(data, pd.DataFrame) else data.nrow
     if burn_in >= nrow_d:
         chk_stop("b2b.burn_in", fn, int(burn_in), int(nrow_d))
@@ -740,7 +740,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
         chk_stop("e2.funktion", fn, "metrics")
     objective = chk_name1(objective, fn, "objective")
     maximize = chk_bool1(maximize, fn, "maximize")
-    cores = chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis (Entscheidung 41b)
+    cores = chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis
     sim_args = {} if sim_args is None else dict(sim_args)
     if metrics is None:
         metrics = _ext("bootstrap", "bootstrap_study_metrics")
@@ -764,7 +764,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
     design = _ps_design(space, method, n, constraint, None if method == "grid" else main_stream(seed, "param_search"))
     t0 = time.perf_counter()
 
-    def run(i):
+    def run0(i):
         p = _row_params(design, i)
         try:
             res = _run_spec(data, _as_spec(builder(p)), sim_run_args, burn_in)
@@ -785,18 +785,30 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
             out["date"] = np.asarray(ix["date"]).astype("datetime64[D]")
             out["ret"] = v[1:] / v[:-1] - 1
         return out
-    # seit 1.6.5 (CR2-W1-3): der erste Punkt vorab, damit Namen der Kennzahlen und objective vor der ganzen Rechnung
+
+    # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
+    from ._util import _hinweise_ausgeben, _hinweise_sammeln
+
+    def run(i):
+        return _hinweise_sammeln(run0, i)
+    # seit 1.6.5: der erste Punkt vorab, damit Namen der Kennzahlen und objective vor der ganzen Rechnung
     # geprüft werden (bis 1.6.4 erst nach allen Punkten)
     first = run(0)
     if first["m"] is not None:
-        chk_kennzahlen(list(first["m"].index), len(first["m"]), ["id"] + [str(k) for k in design.columns] + ["error"], fn)
-        if objective not in [str(k) for k in first["m"].index]:
-            chk_stop("rs.objective", fn, objective, ", ".join(str(k) for k in first["m"].index))
+        try:
+            chk_kennzahlen(list(first["m"].index), len(first["m"]), ["id"] + [str(k) for k in design.columns] + ["error"],
+                           fn)
+            if objective not in [str(k) for k in first["m"].index]:
+                chk_stop("rs.objective", fn, objective, ", ".join(str(k) for k in first["m"].index))
+        except Exception:
+            _hinweise_ausgeben([first["hinweise"]])
+            raise
     out = [first] + (list(_par_lapply(list(range(1, len(design))), run, cores)) if len(design) > 1 else [])
+    _hinweise_ausgeben([o["hinweise"] for o in out])
     okm = [o for o in out if o["m"] is not None]
     if not okm:
-        raise ValueError("param_search: alle Punkte fehlgeschlagen, z. B.: %s" % out[0]["err"])
-    # seit 1.6.4 (Entscheidung 43, Regel 28 wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
+        raise ValueError(chk_msg("m.run", out[0]["err"]))
+    # seit 1.6.4 (wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
     # feste Spalte (id, Parameter, error); geprüft nach dem Rechnen, bei jedem cores gleich (R: gleiche Prüfung)
     for o in okm:
         chk_kennzahlen(list(o["m"].index), len(o["m"]), ["id"] + [str(k) for k in design.columns] + ["error"], fn)
@@ -855,7 +867,7 @@ def _metric_values(m, mnames):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _match(x, table):
-    """``match(x, table)`` (1-basiert, NA → nan). Seit 1.6.4 (B-074) über ein Wörterbuch Wert → erste Position
+    """``match(x, table)`` (1-basiert, NA → nan). Seit 1.6.4 über ein Wörterbuch Wert → erste Position
     (gleiche Treffer wie ``==``: gleiche Zahlen haben gleiche Hashwerte); nicht hashbare Werte wie bisher paarweise."""
     tab = [_py(t) for t in np.asarray(table).tolist()]
     xs = [_py(v) for v in np.asarray(x).tolist()]
@@ -921,7 +933,7 @@ def _ps_neighbours(x, radius=1, k=5):
             zs.append((r - r.min()) / (r.max() - r.min()))
         else:
             zs.append(r * 0)
-    # seit 1.6.5 (CR2-X1-1): immer eine Zeile je Punkt (bis 1.6.4 bei genau einem Punkt p Zeilen wie R)
+    # seit 1.6.5: immer eine Zeile je Punkt (bis 1.6.4 bei genau einem Punkt p Zeilen wie R)
     Z = np.column_stack(zs)
     D = _dist_matrix(Z)
     m = min(k, Z.shape[0])
@@ -929,7 +941,7 @@ def _ps_neighbours(x, radius=1, k=5):
 
 
 def _ps_nb_box(L, radius, nl):
-    """Rasternachbarn über die Zellen der (2 radius + 1)^d Versätze (seit 1.6.4, B-074; R ``.ps_neighbours``):
+    """Rasternachbarn über die Zellen der (2 radius + 1)^d Versätze (seit 1.6.4; R ``.ps_neighbours``):
     dieselben Zeilen wie paarweise (alle Stufen vorhanden, Abstand <= radius je Dimension), aufsteigend, 1-basiert;
     Zeilen mit fehlender Stufe ohne Nachbarn. ``None``, wenn es mindestens so viele Versätze wie Punkte gibt (dann
     paarweise wie bisher)."""
@@ -1037,7 +1049,7 @@ def param_plateau(x, *, metric=None, radius=1, k=5):
         if not a.size:
             return math.inf if lower_better is False else -math.inf
         return float(a.max()) if lower_better else float(a.min())
-    # seit 1.6.5 (CR2-R-1, Entscheidung 189): Punkte ohne eigenen Wert ohne Plateau (NA); Spalte valid
+    # seit 1.6.5: Punkte ohne eigenen Wert ohne Plateau (NA); Spalte valid
     own = ~np.isnan(v)
     return pd.DataFrame({"id": tab["id"].to_numpy(), "value": v,
                          "plateau_mean": np.array([r_mean(v[j - 1], na_rm=True) if o else _NAN for j, o in zip(nb, own)],
@@ -1120,25 +1132,12 @@ def summary(object, top=10, **kwargs):  # noqa: A002 - R-Argumentname
         return _summary_param_search(object, top=top)
     if hasattr(object, "summary"):
         return object.summary(**kwargs)
-    chk_stop("e5.methode", "summary")   # seit 1.6.5 (CR2-O-7) wie simlev.summary (bis 1.6.4 TypeError)
-
-
-def _ps_same(a, b):
-    """Julias ``_same``: NA gleich NA, NaN gleich NaN, sonst ``==``."""
-    na_a, na_b = a is None, b is None
-    if na_a or na_b:
-        return na_a and na_b
-    fa = isinstance(a, (float, np.floating))
-    fb = isinstance(b, (float, np.floating))
-    if fa and fb and math.isnan(a) and math.isnan(b):
-        return True
-    if fa and math.isnan(a):
-        return False
-    return bool(a == b)
+    chk_stop("e5.methode", "summary")   # seit 1.6.5 wie simlev.summary (bis 1.6.4 TypeError)
 
 
 def _ps_key(a):
-    """Schlüssel mit derselben Gleichheit wie ``_ps_same`` (NA, NaN je eigener Schlüssel, sonst ``==``)."""
+    """Schlüssel mit derselben Gleichheit wie Julias ``_same`` (NA gleich NA, NaN gleich NaN je als eigener Schlüssel,
+    sonst ``==``)."""
     if a is None:
         return ("NA",)
     if isinstance(a, (float, np.floating)) and math.isnan(a):
@@ -1147,8 +1146,8 @@ def _ps_key(a):
 
 
 def _ps_groups(g, lev):
-    """Zeilen je Stufe (0-basiert, in Tabellenreihenfolge), seit 1.6.5 (CR2-D-16) in einem Durchgang statt jede Stufe
-    gegen jede Zeile; gleiche Auswahl wie ``[_ps_same(e, lv) for e in g]``."""
+    """Zeilen je Stufe (0-basiert, in Tabellenreihenfolge), seit 1.6.5 in einem Durchgang statt jede Stufe
+    gegen jede Zeile; gleiche Auswahl wie der Vergleich jeder Zeile mit jeder Stufe nach Julias ``_same``."""
     pos = {}
     for i, lv in enumerate(lev):
         pos.setdefault(_ps_key(lv), []).append(i)   # mehrere Stufen mit gleichem Schlüssel (z. B. 0.0 und -0.0)
@@ -1193,7 +1192,7 @@ def _plot_param_search(x, metric=None, params=None, fun=max):
         w = v[np.isfinite(v)]
         return _NAN if w.size == 0 else float(fun(w))
     vals = np.array([_num(v) for v in tab[metric].tolist()], dtype=np.float64)
-    # seit 1.6.4 (Entscheidung 40): ohne endlichen Wert der Zielgröße ein Fehler wie in R (bis 1.6.3 ein leeres Bild)
+    # seit 1.6.4: ohne endlichen Wert der Zielgröße ein Fehler wie in R (bis 1.6.3 ein leeres Bild)
     if not np.isfinite(vals).any():
         chk_stop("grafik_leer", "plot", metric)
     f = _res_fig(700, 460)
@@ -1211,7 +1210,7 @@ def _plot_param_search(x, metric=None, params=None, fun=max):
     if x["method"] != "grid":
         xs = np.array([_num(v) for v in tab[params[0]].tolist()], dtype=np.float64)
         ys = np.array([_num(v) for v in tab[params[1]].tolist()], dtype=np.float64)
-        # seit 1.6.4 wie R (B-063, Entscheidung 99): 64 Stufen über range(v), Stufe round(1 + 63 (v - lo) /
+        # seit 1.6.4 wie R: 64 Stufen über range(v), Stufe round(1 + 63 (v - lo) /
         # max(hi - lo, 1e-12)), begrenzt auf 1 … 64 (bis 1.6.3 stetig über mindestens [0, 1]); NaN grau wie bisher
         fin = [float(v) for v in vals if not math.isnan(v)]
         lo, hi = (min(fin), max(fin)) if fin else (0.0, 1.0)
@@ -1227,7 +1226,7 @@ def _plot_param_search(x, metric=None, params=None, fun=max):
     l1 = _jl_sort_levels(g1)
     l2 = _jl_sort_levels(g2)
     M = np.full((len(l1), len(l2)), _NAN)
-    # Zugehörigkeit je Stufe einmal (seit 1.6.3); seit 1.6.5 (CR2-D-16) Zellen in einem Durchgang (bis 1.6.4 jede
+    # Zugehörigkeit je Stufe einmal (seit 1.6.3); seit 1.6.5 Zellen in einem Durchgang (bis 1.6.4 jede
     # Stufe gegen jede Zeile und jede Zelle als Maske): gleiche Zeilen je Zelle in Tabellenreihenfolge
     _, i1 = _ps_groups(g1, l1)
     _, i2 = _ps_groups(g2, l2)
@@ -1250,7 +1249,7 @@ def _plot_param_search(x, metric=None, params=None, fun=max):
                    xticklabels=_ps_formatv(l1), yticks=[float(j) for j in range(1, len(l2) + 1)],
                    yticklabels=_ps_formatv(l2), grid=False)
     sc = 100 if metric in ("cagr", "ttwror", "max_drawdown", "avg_drawdown") else 1
-    # seit 1.6.4 wie R's image() mit 64 Farben (B-063): zlim = range(M), bei Breite 0 erweitert, Stufe
+    # seit 1.6.4 wie R's image() mit 64 Farben: zlim = range(M), bei Breite 0 erweitert, Stufe
     # floor(63 z + 0.5) (bis 1.6.3 stetig)
     pal = _res_pal()
     zl0, zl1 = lo, hi

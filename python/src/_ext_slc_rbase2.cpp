@@ -257,7 +257,7 @@ static PyObject *str_list(char *buf, int64_t *off, int64_t n)
     int64_t i;
     if (l)
         for (i = 0; i < n; i++) {
-            /* seit 1.6.4 ungültige Bytes (z. B. nach %.1s) wie R erhalten statt still verwerfen (C-054) */
+            /* seit 1.6.4 ungültige Bytes (z. B. nach %.1s) wie R erhalten statt still verwerfen */
             PyObject *s = PyUnicode_DecodeUTF8(buf + off[i], (Py_ssize_t) (off[i + 1] - off[i]), "surrogateescape");
             if (!s) { Py_DECREF(l); l = NULL; break; }
             PyList_SET_ITEM(l, (Py_ssize_t) i, s);
@@ -345,7 +345,7 @@ static PyObject *slc_r_encode_real(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OOiiissp", &x, &na, &w, &d, &e, &dec, &nastr, &drop0)) return NULL;
     if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
     if (na_mask(na, &vn, NITEMS(vx)) < 0) { rel(&vx); return NULL; }
-    n = NITEMS(vx);   /* seit 1.6.5 (CR1-Y17-1, gleiche Art): Länge vor der Freigabe merken */
+    n = NITEMS(vx);   /* seit 1.6.5 (gleiche Art): Länge vor der Freigabe merken */
     st = sl_r_encode_real(n, (const double *) vx.buf, vn.obj ? (const unsigned char *) vn.buf : NULL, w, d, e,
                           dec, nastr, drop0, &buf, &off);
     rel(&vx); rel(&vn);
@@ -365,7 +365,7 @@ static PyObject *slc_r_as_character_real(PyObject *self, PyObject *args)
     (void) self;
     if (!PyArg_ParseTuple(args, "Ois", &x, &scipen, &dec)) return NULL;
     if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
-    n = NITEMS(vx);   /* seit 1.6.5 (CR1-Y17-1): Länge vor der Freigabe des Puffers merken */
+    n = NITEMS(vx);   /* seit 1.6.5: Länge vor der Freigabe des Puffers merken */
     st = sl_r_as_character_real(n, (const double *) vx.buf, scipen, dec, &buf, &off);
     rel(&vx);
     if (st) return PyErr_NoMemory();
@@ -387,7 +387,7 @@ static PyObject *slc_r_str_signif(PyObject *self, PyObject *args)
     if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
     if (LBUF(il, &vi, 0, NITEMS(vx), "istrlen") < 0) { rel(&vx); return NULL; }
     sl_ctx_init(&cx);
-    n = NITEMS(vx);   /* seit 1.6.5 (CR1-Y17-1, gleiche Art): Länge vor der Freigabe merken */
+    n = NITEMS(vx);   /* seit 1.6.5 (gleiche Art): Länge vor der Freigabe merken */
     st = sl_r_str_signif(&cx, n, (const double *) vx.buf, isint, width, digits, format, flag,
                          (const int64_t *) vi.buf, &buf, &off);
     rel(&vx); rel(&vi);

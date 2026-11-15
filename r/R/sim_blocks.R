@@ -22,7 +22,7 @@
 
 # ── Pruefhilfen ───────────────────────────────────────────────────────────────
 
-# Meldungen seit 1.6.4 ohne Eingabewert (Entscheidung 8 des Nutzers vom 05.11.2026; bis 1.6.3 ", nicht <Wert>")
+# Meldungen seit 1.6.4 ohne Eingabewert (bis 1.6.3 ", nicht <Wert>")
 .blk_num <- function(who, x, arg, what, min = 0, null_ok = FALSE) {
   if (is.null(x) && null_ok) return(invisible(NULL))
   if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || (!is.null(min) && x < min))
@@ -44,23 +44,23 @@
 }
 
 # Tage 1-31; doppelte Tage ergeben nur einen Termin (Warnung, Rueckgabe ohne Doppelte). Seit 1.6.4 nur ein Vektor
-# (keine Matrix, mindestens ein Tag; A-047) und die Meldung ohne Eingabewert.
+# (keine Matrix, mindestens ein Tag) und die Meldung ohne Eingabewert.
 .blk_days <- function(who, x) {
   if (is.null(x)) return(NULL)
   if (!is.numeric(x) || !is.null(dim(x)) || !length(x) || anyNA(x) || any(x < 1 | x > 31 | x != round(x)))
     chk_stop("a.m_blk_days", who)
   if (anyDuplicated(x)) {
-    warning(chk_msg("a.m_blk_days_2", who, paste(vapply(x, .blk_fmt, ""), collapse = ", "), paste(deparse(as.double(unique(x))), collapse = "")), call. = FALSE)   # seit 1.6.5 (CR2-F-2) je Tag ohne Fuell-Leerzeichen; Tage als Zahl ohne "L" (CR2-X6-3, Paket E)
+    warning(chk_msg("a.m_blk_days_2", who, paste(vapply(x, .blk_fmt, ""), collapse = ", "), paste(deparse(as.double(unique(x))), collapse = "")), call. = FALSE)   # seit 1.6.5 je Tag ohne Fuell-Leerzeichen; Tage als Zahl ohne "L"
     x <- unique(x)
   }
   x
 }
 
 # Bezugsdatum: Date, Datum-Uhrzeit oder Text "JJJJ-MM-TT" (seit 1.6.4 wie asset_config(start): keine Zahl, kein
-# Faktor, Laenge 1 (A-075: bis 1.6.3 bei einem Vektor die Meldung je Element), Meldung ohne Eingabewert)
+# Faktor, Laenge 1 (bis 1.6.3 bei einem Vektor die Meldung je Element), Meldung ohne Eingabewert)
 .blk_start <- function(who, x) {
   if (is.null(x)) return(invisible(NULL))
-  # seit 1.6.5 (Entscheidung 185 K27) Text nach der Regel von .to_date() (bis 1.6.4 as.Date: "05-01-2024" still als
+  # seit 1.6.5 Text nach der Regel von .to_date() (bis 1.6.4 as.Date: "05-01-2024" still als
   # Jahr 5, "2024-01-011" als 01.01.2024)
   d <- if (length(x) == 1L && (inherits(x, c("Date", "POSIXt")) || is.character(x)))
          tryCatch(.to_date(x, paste0(who, ": start"), strict = FALSE), error = function(e) NA) else NA
@@ -69,7 +69,7 @@
   invisible(NULL)
 }
 
-# Obergrenze des Abstands (A-009): der Schritt in Monaten (span, bei unit = "quarter" 3 * span) muss eine
+# Obergrenze des Abstands: der Schritt in Monaten (span, bei unit = "quarter" 3 * span) muss eine
 # R-Ganzzahl sein; bis 1.6.3 brach R dann mit "'by' is NA" ab, Python und Julia rechneten
 .blk_span_max <- function(unit) if (unit == "quarter") 715827882 else 2147483647
 
@@ -87,7 +87,7 @@
   for (k in names(rows)) cat("  ", format(paste0(k, ":"), width = w), " ", rows[[k]], "\n", sep = "")
 }
 
-# seit 1.6.5 (CR2-W2-3) ohne Exponentenschreibweise bis 1e15 (bis 1.6.4 "1e+05 EUR")
+# seit 1.6.5 ohne Exponentenschreibweise bis 1e15 (bis 1.6.4 "1e+05 EUR")
 .blk_fmt <- function(x) {
   if (length(x) == 1L && is.numeric(x) && is.finite(x) && (x == 0 || (abs(x) >= 1e-4 && abs(x) < 1e15)))
     format(x, digits = 15, scientific = FALSE)
@@ -97,7 +97,7 @@
 .blk_fee_text <- function(x) {
   if (is.null(x)) return("keine")
   if (is.numeric(x)) return(sprintf("%s EUR je Order", .blk_fmt(x)))
-  # seit 1.6.5 (CR2-G-5): Nullbetraege und max = Inf erscheinen nicht (bis 1.6.4 "0 EUR + 0.2 % (mindestens 0 EUR)",
+  # seit 1.6.5: Nullbetraege und max = Inf erscheinen nicht (bis 1.6.4 "0 EUR + 0.2 % (mindestens 0 EUR)",
   # "0.1 % (hoechstens Inf EUR)")
   p <- character(0)
   if (!is.null(x$fixed) && !identical(as.numeric(x$fixed), 0)) p <- c(p, sprintf("%s EUR", .blk_fmt(x$fixed)))
@@ -137,7 +137,7 @@
 #' @noRd
 sim_costs <- function(order_fee = NULL, dca_fee = NULL, custody_fee = NULL) {
   .fee_spec(order_fee, "sim_costs", "order_fee"); .fee_spec(dca_fee, "sim_costs", "dca_fee")
-  .fee_spec(custody_fee, "sim_costs", "custody_fee")   # seit 1.6.5 (Entscheidung 150): jaehrliche Depotgebuehr
+  .fee_spec(custody_fee, "sim_costs", "custody_fee")   # seit 1.6.5: jaehrliche Depotgebuehr
   # Feld custody_fee nur, wenn gesetzt (ohne Depotgebuehr derselbe Baustein wie bis 1.6.4)
   structure(c(list(order_fee = order_fee, dca_fee = dca_fee), if (!is.null(custody_fee)) list(custody_fee = custody_fee)),
             class = "SimLevSimCosts")
@@ -169,7 +169,7 @@ dca_plan <- function(value, span, days = NULL, unit = c("month", "quarter", "yea
     chk_stop("a.m_one", who)
   days <- .blk_days(who, days)
   unit <- match.arg(unit); anchor <- match.arg(anchor)
-  # seit 1.6.4 Obergrenze (A-009); seit K43 T1-R6 eine Meldung (ganz_bis) statt zweier Formen
+  # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
   chk_int1(span, who, "span", lo = 1, hi = .blk_span_max(unit))
   .blk_start(who, start)
   .blk_lgl(who, skip, "skip"); .blk_lgl(who, fill_deficits, "fill_deficits")
@@ -201,9 +201,9 @@ rebalance_plan <- function(span = NULL, days = NULL, unit = c("month", "quarter"
   who <- "rebalance_plan"
   days <- .blk_days(who, days)
   unit <- match.arg(unit); anchor <- match.arg(anchor)
-  # seit 1.6.4 (A-009, mildere Regel bis zur Entscheidung des Nutzers): NULL oder eine einzelne endliche Zahl >= 1 bis
+  # seit 1.6.4 (mildere Regel): NULL oder eine einzelne endliche Zahl >= 1 bis
   # zur Obergrenze; gebrochene Werte wie 1.5 laufen weiter wie bisher (Schritt wie seq(by = "<span> months"))
-  # seit 1.6.4 ganze Zahl (Entscheidungen 19, 32; bis 1.6.3 1.5 wie 1) bis zur Obergrenze (A-009); seit K43 T1-R6 eine
+  # seit 1.6.4 ganze Zahl (bis 1.6.3 1.5 wie 1) bis zur Obergrenze; eine
   # Meldung (ganz_bis) statt zweier Formen
   chk_int1(span, who, "span", lo = 1, hi = .blk_span_max(unit), null_ok = TRUE)
   .blk_start(who, start)
@@ -218,7 +218,7 @@ rebalance_plan <- function(span = NULL, days = NULL, unit = c("month", "quarter"
     chk_stop("a.m_rebalance_plan_2")
   if (is.null(event_col) && !is.null(event_weight))
     warning(chk_msg("a.m_rebalance_plan_3"), call. = FALSE)
-  # seit 1.6.4 (A-049): event_weight benannt, je Asset ein Spaltenname (die Spalten prueft simulation())
+  # seit 1.6.4: event_weight benannt, je Asset ein Spaltenname (die Spalten prueft simulation())
   if (!is.null(event_weight)) {
     ew <- if (is.list(event_weight) && !is.data.frame(event_weight)) event_weight
           else if (is.character(event_weight) && is.null(dim(event_weight))) as.list(event_weight) else NULL
@@ -265,9 +265,7 @@ split_rule <- function(thresh) {
   if (!is.numeric(st) || length(st) != 2L || anyNA(st))
     chk_stop("a.m_split_rule")   # seit 1.6.4 ohne Eingabewert
   if (!(st[1] < 100 && 100 < st[2]))
-    warning(sprintf(paste0("split_rule: thresh = c(%s, %s) schlie\u00dft den Zielkurs 100 nicht ein (erwartet untere < 100 < obere). ",
-                           "Ein Split setzt den Kurs auf 100; liegt 100 au\u00dferhalb der Schwellen, folgt danach an jedem Tag ein weiterer Split ",
-                           "(mit fractions = FALSE jeweils mit Spitzenausgleich)."), format(st[1]), format(st[2])), call. = FALSE)
+    warning(chk_msg("a.m_split_rule_2", format(st[1]), format(st[2])), call. = FALSE)
   structure(list(thresh = st), class = "SimLevSplitRule")
 }
 
@@ -293,7 +291,7 @@ income_rate <- function(marginal_rate, soli_rate = 0) {
   if (marginal_rate > 50)
     chk_stop("e.grenzsteuersatz")
   .blk_num(who, soli_rate, "soli_rate", "eine einzelne endliche Zahl >= 0 in Prozent (z. B. 5.5; 0 = ohne Soli)")
-  .blk_frac_warn(who, soli_rate, "soli_rate")   # seit 1.6.5 (CR2-V2-3)
+  .blk_frac_warn(who, soli_rate, "soli_rate")   # seit 1.6.5
   structure(list(marginal_rate = marginal_rate, soli_rate = soli_rate), class = "SimLevIncomeRate")
 }
 
@@ -315,8 +313,8 @@ income_tariff <- function(taxable_income, tariff = NULL) {
 #' @export
 #' @noRd
 harvest_rule <- function(day = "12-15", loss_pot = TRUE) {
-  # seit 1.6.4 ausdruecklich nur Ziffern 0-9 (A-012; Python und Julia nahmen fremde Ziffern und ein Zeilenende an)
-  # seit 1.6.4 Monat 01-12 und Tag 01-31 (Entscheidung 35; bis 1.6.3 z. B. "00-15" = ab Jahresbeginn, "13-01" = nie)
+  # seit 1.6.4 ausdruecklich nur Ziffern 0-9 (Python und Julia nahmen fremde Ziffern und ein Zeilenende an)
+  # seit 1.6.4 Monat 01-12 und Tag 01-31 (bis 1.6.3 z. B. "00-15" = ab Jahresbeginn, "13-01" = nie)
   if (!is.character(day) || length(day) != 1L || is.na(day) ||
       !grepl("^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$", day) || day >= "12-31")
     chk_stop("a.m_harvest_rule")   # seit 1.6.4 mit den Bereichen (F8)
@@ -440,7 +438,7 @@ funds_costs <- function(fee = 0.95, performance_fee = 5) {
     if (!is.numeric(x) || length(x) != 1L || is.na(x) || x < 0 || x > 100)
       chk_stop("a.m_funds_costs", a, if (a == "fee") "0.95 f\u00fcr 0,95 % p. a." else "5 f\u00fcr 5 %")
   }
-  .blk_frac_warn("funds_costs", performance_fee, "performance_fee")   # seit 1.6.5 (CR2-V2-3); fee nicht (0.95 ueblich)
+  .blk_frac_warn("funds_costs", performance_fee, "performance_fee")   # seit 1.6.5; fee nicht (0.95 ueblich)
   structure(list(fee = fee, performance_fee = performance_fee), class = "SimLevFundsCosts")
 }
 
@@ -473,7 +471,7 @@ print.SimLevFundsCosts <- function(x, ...) {
   .blk_check(splits, "SimLevSplitRule", "splits", "split_rule")
   .blk_check(tax, "SimLevTaxProfile", "tax", "tax_profile")
   a <- list(order_fee = costs$order_fee, dca_fee = costs$dca_fee)
-  if (!is.null(costs$custody_fee)) a$custody_fee <- costs$custody_fee   # seit 1.6.5 (Entscheidung 150)
+  if (!is.null(costs$custody_fee)) a$custody_fee <- costs$custody_fee   # seit 1.6.5
   if (!is.null(dca))
     a <- c(a, list(dca_mode = TRUE, dca_value = dca$value, dca_span = dca$span, dca_days = dca$days,
                    dca_unit = dca$unit, dca_anchor = dca$anchor, dca_start = dca$start, dca_skip = dca$skip,
@@ -647,7 +645,7 @@ print.SimLevFundsCosts <- function(x, ...) {
   nm <- names(over)
   if (is.null(nm)) nm <- rep("", length(over))
   .sim_check_names(nm, who)
-  # seit 1.6.4 (K43 T1-N1, Entscheidung 21): doppelte Namen sind ein Fehler (bis dahin galt still der erste)
+  # seit 1.6.4: doppelte Namen sind ein Fehler (bis dahin galt still der erste)
   if (anyDuplicated(nm)) chk_stop("argument_doppelt", who, nm[anyDuplicated(nm)])
   is_path <- grepl(".", nm, fixed = TRUE)
   for (k in nm[!is_path]) args[[k]] <- over[[k]]
@@ -657,7 +655,7 @@ print.SimLevFundsCosts <- function(x, ...) {
   blk <- vapply(parts, `[`, "", 1L)
   for (b in unique(blk)) {
     ctor <- .SIM_BLOCKS[[b]]
-    # seit 1.6.5 (CR2-F-1): ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 in R still durch die
+    # seit 1.6.5: ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 in R still durch die
     # Standardwerte ersetzt, Python und Julia Rohfehler)
     if (!is.null(args[[b]]) && !inherits(args[[b]], .SIM_BLOCK_CLASS[[b]]))
       chk_stop("a.m_sim_args_set", who, b, ctor)
@@ -688,7 +686,7 @@ print.SimLevFundsCosts <- function(x, ...) {
 #' @keywords internal
 #' @noRd
 .sim_call <- function(data, strategy, args) {
-  # seit 1.6.5 (Paket E, Entscheidung 176): in einer Studie ueber den Studienkern (R/sim_prepared.R), bitgleich
+  # seit 1.6.5: in einer Studie ueber den Studienkern (R/sim_prepared.R), bitgleich
   if (isTRUE(.sim_study_env$on)) return(.sim_call_study(data, strategy, args))
   do.call(simulation, c(list(data = data, strategy = strategy), args))
 }

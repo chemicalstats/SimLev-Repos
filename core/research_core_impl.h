@@ -26,6 +26,8 @@
 //                      (Knickpunkt-Verfahren, statt Bisektion)
 //   qp_box_simplex     min 0.5 w'Qw + c'w auf dem beschraenkten Simplex
 //                      (FISTA mit adaptivem Neustart, O'Donoghue & Candes 2015)
+//   qp_max_ratio       groesster Quotient (m'w - rf) / sqrt(w'Qw) auf dem beschraenkten Simplex als ein
+//                      quadratisches Programm (seit 1.6.6; max_sharpe, max_diversification)
 //   min_cvar_core      minimaler CVaR (geglaettete Rockafellar-Uryasev-
 //                      Formulierung, FISTA mit Schrittweitensuche)
 //   min_cdar_core      minimaler Conditional Drawdown at Risk (projizierter
@@ -44,8 +46,9 @@
 //   kendall_tau_core   Kendalls Tau-b (ganzzahlig und double-double statt long double)
 //   roll_cov_core      rollierende Kovarianz
 //   research_vec       Hilfskerne seit 1.6.5 (erwartetes Maximum, harmonische Summe, Risikozustand, Median,
-//                      Drawdown-Polster, Log-Ende t/Normal; seit Paket B2b HAC nach Ledoit & Wolf mit QS-Kern
-//                      und Prewhitening, Stichprobe des studentisierten zirkulaeren Block-Bootstraps)
+//                      Drawdown-Polster, Log-Ende t/Normal; HAC nach Ledoit & Wolf mit QS-Kern
+//                      und Prewhitening, Stichprobe des studentisierten zirkulaeren Block-Bootstraps; seit 1.6.6
+//                      Kernvarianz der SPA-Studentisierung)
 //
 // Alle Kerne rechnen dieselben Formeln wie die frueheren R-Fassungen; sie
 // ziehen keine Zufallszahlen.
@@ -128,8 +131,403 @@ static double quantile7(std::vector<double> x, double p) {
 // Projektion und quadratisches Programm
 // ---------------------------------------------------------------------------
 
+// Seit 1.6.6: duales Verfahren der aktiven Menge nach Goldfarb & Idnani (1983) fuer min 0.5 x'Gx + a'x unter
+// linearen Nebenbedingungen n_c'x = b_c (Gleichungen, zuerst) und n_c'x >= b_c (G symmetrisch positiv definit,
+// n x n spaltenweise). Die Nebenbedingungen liefert eine Klasse Cons (Anzahl, Gleichungen, Schlupf n_c'x - b_c,
+// J'n_c, n_c'z, Wahl der am staerksten verletzten), so dass die Normalen nicht ausgeschrieben werden muessen:
+// qp_gi_box_cons (e'x = beq, lo <= x <= hi) und qp_gi_ratio_cons (Sharpe-Transformation, siehe qp_gi_max_ratio).
+// Ablauf wie im Aufsatz: Start im unbeschraenkten Minimum x = -G^-1 a (G = L L', J = L^-T), zuerst die Gleichungen
+// (Richtung so, dass der Schlupf nicht positiv ist; sie verlassen die aktive Menge nie), dann je Schritt die am
+// staerksten verletzte Ungleichung; Schrittrichtung z = J2 J2' n und r = R^-1 J1' n aus der QR-Zerlegung
+// J' N = (R; 0) der aktiven Normalen, Teilschritt (Ungleichung verlaesst die aktive Menge, Multiplikator faellt auf 0)
+// bzw. voller Schritt (neue Nebenbedingung aktiv); J und R werden mit Givens-Drehungen nachgefuehrt.
+// Rueckgabe 0 = Optimum (x, aktive Menge in in_act), 1 = G nicht positiv definit (relativer Cholesky-Pivot <= 1e-13
+// des groessten Diagonalelements), 2 = kein Abschluss (Schrittgrenze, Rundung, unzulaessig).
+// Toleranzen (eigene Wahl): verletzt bei Schlupf < Cons::viol (Box: -1e-15, Gewichte sind Anteile), z gilt als 0 bei
+// z'n <= 1e-12 |J'n|^2.
+template <class Cons>
+static int qp_gi_core(int n, const double* G, const double* a, Cons& cs, double* x, std::vector<char>& in_act) {
+  if (n <= 0) return 2;
+  double gmax = 0.0;
+  for (int i = 0; i < n; ++i) gmax = std::max(gmax, G[i + (size_t) n * i]);
+  if (!(gmax > 0.0) || !std::isfinite(gmax)) return 1;
+  std::vector<double> Lc((size_t) n * n, 0.0), J((size_t) n * n, 0.0), R((size_t) n * n, 0.0);
+  for (int j = 0; j < n; ++j) {                                   // G = L L' (L spaltenweise, unteres Dreieck)
+    double s = G[j + (size_t) n * j];
+    for (int k = 0; k < j; ++k) s -= Lc[j + (size_t) n * k] * Lc[j + (size_t) n * k];
+    if (!(s > 1e-13 * gmax)) return 1;
+    const double d = std::sqrt(s);
+    Lc[j + (size_t) n * j] = d;
+    for (int i = j + 1; i < n; ++i) {
+      double t = G[i + (size_t) n * j];
+      for (int k = 0; k < j; ++k) t -= Lc[i + (size_t) n * k] * Lc[j + (size_t) n * k];
+      Lc[i + (size_t) n * j] = t / d;
+    }
+  }
+  for (int j = 0; j < n; ++j) {                                   // J = L^-T: Spalte j von J = Zeile j von L^-1
+    // L^-1 e_j (Vorwaertseinsetzen); (L^-1)[i, j] steht in J[j, i]
+    for (int i = 0; i < n; ++i) {
+      double s = (i == j) ? 1.0 : 0.0;
+      for (int k = j; k < i; ++k) s -= Lc[i + (size_t) n * k] * J[j + (size_t) n * k];
+      J[j + (size_t) n * i] = (i < j) ? 0.0 : s / Lc[i + (size_t) n * i];
+    }
+  }
+  std::vector<double> d(n), z(n), r(n + 1), u(n + 1);
+  std::vector<int> act(n + 1);
+  for (int k = 0; k < n; ++k) { double s = 0.0; for (int i = 0; i < n; ++i) s += J[i + (size_t) n * k] * a[i]; d[k] = s; }
+  for (int i = 0; i < n; ++i) { double s = 0.0; for (int k = 0; k < n; ++k) s += J[i + (size_t) n * k] * d[k]; x[i] = -s; }
+  const int nc = cs.count(), neq = cs.neq();
+  in_act.assign(nc, 0);
+  auto rot_j = [&](int k1, int k2, double cs_, double sn) {
+    for (int i = 0; i < n; ++i) {
+      const double t1 = J[i + (size_t) n * k1], t2 = J[i + (size_t) n * k2];
+      J[i + (size_t) n * k1] = cs_ * t1 + sn * t2; J[i + (size_t) n * k2] = -sn * t1 + cs_ * t2;
+    }
+  };
+  int q = 0;
+  auto drop = [&](int l) {                                        // Nebenbedingung an Stelle l verlassen
+    in_act[act[l]] = 0;
+    for (int k = l; k < q - 1; ++k) {
+      act[k] = act[k + 1]; u[k] = u[k + 1];
+      for (int i = 0; i <= k + 1; ++i) R[i + (size_t) n * k] = R[i + (size_t) n * (k + 1)];
+    }
+    --q;
+    for (int k = l; k < q; ++k) {                                 // Hessenberg -> Dreieck
+      const double aa = R[k + (size_t) n * k], bb = R[k + 1 + (size_t) n * k];
+      if (bb == 0.0) continue;
+      const double h = std::hypot(aa, bb), cs_ = aa / h, sn = bb / h;
+      for (int c = k; c < q; ++c) {
+        const double t1 = R[k + (size_t) n * c], t2 = R[k + 1 + (size_t) n * c];
+        R[k + (size_t) n * c] = cs_ * t1 + sn * t2; R[k + 1 + (size_t) n * c] = -sn * t1 + cs_ * t2;
+      }
+      R[k + 1 + (size_t) n * k] = 0.0;
+      rot_j(k, k + 1, cs_, sn);
+    }
+    for (int i = q; i < n; ++i) R[i + (size_t) n * q] = 0.0;
+  };
+  const int maxstep = 50 * (nc + 1) + 200;
+  int steps = 0, ne = 0;
+  for (;;) {
+    int p = -1; double sp = 0.0;
+    if (ne < neq) { p = ne++; cs.begin_eq(p, x); sp = cs.slack(p, x); }
+    else {
+      p = cs.pick(x, in_act.data(), sp);
+      if (p < 0) break;
+    }
+    double up = 0.0;
+    for (;;) {
+      if (++steps > maxstep) return 2;
+      cs.jtn(p, J.data(), d.data());
+      double dd = 0.0; for (int k = 0; k < n; ++k) dd += d[k] * d[k];
+      for (int i = 0; i < n; ++i) { double s = 0.0; for (int k = q; k < n; ++k) s += J[i + (size_t) n * k] * d[k]; z[i] = s; }
+      for (int k = q - 1; k >= 0; --k) {
+        double s = d[k]; for (int c = k + 1; c < q; ++c) s -= R[k + (size_t) n * c] * r[c];
+        r[k] = s / R[k + (size_t) n * k];
+      }
+      double t1 = INFINITY; int l = -1;
+      for (int k = 0; k < q; ++k) if (!cs.is_eq(act[k]) && r[k] > 0.0) { const double tk = u[k] / r[k]; if (tk < t1) { t1 = tk; l = k; } }
+      const double zn = cs.dot(p, z.data());
+      const double t2 = (zn > 1e-12 * dd) ? -sp / zn : INFINITY;
+      if (!std::isfinite(t1) && !std::isfinite(t2)) return 2;     // unzulaessig (kommt bei geprueften Grenzen nicht vor)
+      if (!std::isfinite(t2)) {                                   // nur dualer Schritt
+        for (int k = 0; k < q; ++k) u[k] -= t1 * r[k];
+        up += t1; drop(l); continue;
+      }
+      const double t = std::min(t1, t2);
+      for (int i = 0; i < n; ++i) x[i] += t * z[i];
+      for (int k = 0; k < q; ++k) u[k] -= t * r[k];
+      up += t;
+      if (t2 <= t1) {                                             // voller Schritt: p wird aktiv
+        for (int k = n - 1; k > q; --k) {
+          if (d[k] == 0.0) continue;
+          const double h = std::hypot(d[k - 1], d[k]), cs_ = d[k - 1] / h, sn = d[k] / h;
+          d[k - 1] = h; d[k] = 0.0;
+          rot_j(k - 1, k, cs_, sn);
+        }
+        for (int i = 0; i <= q; ++i) R[i + (size_t) n * q] = d[i];
+        act[q] = p; u[q] = up; in_act[p] = 1; ++q;
+        break;
+      }
+      drop(l);                                                    // Teilschritt
+      sp = cs.slack(p, x);
+    }
+  }
+  return 0;
+}
+
+// Nebenbedingungen des Box-Simplex: 0 Gleichung e'x = beq (Normale eq_sgn * e), 1..n x_i >= lo_i,
+// n+1..2n -x_i >= -hi_i
+struct qp_gi_box_cons {
+  int n; const double* lo; const double* hi; double beq; double eq_sgn;
+  int count() const { return 2 * n + 1; }
+  int neq() const { return 1; }
+  bool is_eq(int c) const { return c == 0; }
+  void begin_eq(int, const double* x) {                           // Richtung so, dass der Schlupf nicht positiv ist
+    double s = 0.0; for (int i = 0; i < n; ++i) s += x[i];
+    eq_sgn = (s - beq > 0.0) ? -1.0 : 1.0;
+  }
+  double slack(int c, const double* x) const {
+    if (c == 0) { double s = 0.0; for (int i = 0; i < n; ++i) s += x[i]; return eq_sgn * (s - beq); }
+    return c <= n ? x[c - 1] - lo[c - 1] : hi[c - n - 1] - x[c - n - 1];
+  }
+  void jtn(int c, const double* J, double* d) const {             // d = J' n_c
+    for (int k = 0; k < n; ++k) {
+      if (c == 0) { double s = 0.0; for (int i = 0; i < n; ++i) s += J[i + (size_t) n * k]; d[k] = eq_sgn * s; }
+      else if (c <= n) d[k] = J[c - 1 + (size_t) n * k];
+      else d[k] = -J[c - n - 1 + (size_t) n * k];
+    }
+  }
+  double dot(int c, const double* z) const {
+    double zn = 0.0;
+    if (c == 0) { for (int i = 0; i < n; ++i) zn += z[i]; zn *= eq_sgn; }
+    else zn = c <= n ? z[c - 1] : -z[c - n - 1];
+    return zn;
+  }
+  int pick(const double* x, const char* in_act, double& sp) const {  // am staerksten verletzte Schranke, sonst -1
+    int p = -1;
+    double smin = -1e-15;
+    for (int c = 1; c <= 2 * n; ++c) if (!in_act[c]) { const double s = slack(c, x); if (s < smin) { smin = s; p = c; } }
+    if (p >= 0) sp = smin;
+    return p;
+  }
+};
+
+// Box-Simplex: min 0.5 x'Gx + a'x unter e'x = beq und lo <= x <= hi. Nach dem Verfahren: aktive Schranken genau
+// gesetzt und die freien Variablen aus dem Gleichungssystem der aktiven Menge neu (Abschluss unten).
+static int qp_gi_solve(int n, const double* G, const double* a, double beq, const double* lo, const double* hi,
+                       double* x) {
+  qp_gi_box_cons cs{n, lo, hi, beq, 1.0};
+  std::vector<char> in_act;
+  const int st = qp_gi_core(n, G, a, cs, x, in_act);
+  if (st != 0) return st;
+  for (int i = 0; i < n; ++i) {                                   // aktive Schranken genau setzen
+    if (in_act[1 + i]) x[i] = lo[i]; else if (in_act[1 + n + i]) x[i] = hi[i];
+  }
+  // Abschluss: freie Variablen (keine Schranke aktiv) aus dem Gleichungssystem der aktiven Menge neu, damit die
+  // Gleichung und die aktiven Schranken ohne die Rundung der Schritte gelten (sonst bleiben z. B. 1e-14 statt 0 und
+  // verschieben Vergleiche der Aufrufer): min 0.5 x_F'G_FF x_F + (a_F + G_FA x_A)'x_F unter sum x_F = beq - sum x_A,
+  // x_F = -G_FF^-1 (c_F + nu 1) (Cholesky von G_FF, Hauptuntermatrix von G); nur uebernommen, wenn die Schranken
+  // dabei bis 1e-12 gelten
+  {
+    std::vector<int> fr;
+    for (int i = 0; i < n; ++i) if (!in_act[1 + i] && !in_act[1 + n + i]) fr.push_back(i);
+    const int m = (int) fr.size();
+    double rest = beq;
+    for (int i = 0; i < n; ++i) if (in_act[1 + i] || in_act[1 + n + i]) rest -= x[i];
+    std::vector<double> xf(m);
+    bool ok = true;
+    if (m == 1) xf[0] = rest;
+    else if (m > 1) {
+      std::vector<double> C((size_t) m * m, 0.0), cf(m), u1(m, 1.0);
+      for (int jj = 0; jj < m && ok; ++jj) {
+        const int j = fr[jj];
+        double s = G[j + (size_t) n * j];
+        for (int k = 0; k < jj; ++k) s -= C[jj + (size_t) m * k] * C[jj + (size_t) m * k];
+        if (!(s > 0.0)) { ok = false; break; }
+        const double dg = std::sqrt(s);
+        C[jj + (size_t) m * jj] = dg;
+        for (int ii = jj + 1; ii < m; ++ii) {
+          double t = G[fr[ii] + (size_t) n * j];
+          for (int k = 0; k < jj; ++k) t -= C[ii + (size_t) m * k] * C[jj + (size_t) m * k];
+          C[ii + (size_t) m * jj] = t / dg;
+        }
+      }
+      if (ok) {
+        for (int ii = 0; ii < m; ++ii) {
+          const int i = fr[ii];
+          double s = a[i];
+          for (int k = 0; k < n; ++k) if (in_act[1 + k] || in_act[1 + n + k]) s += G[i + (size_t) n * k] * x[k];
+          cf[ii] = s;
+        }
+        auto chsolve = [&](std::vector<double>& v) {              // v := G_FF^-1 v
+          for (int ii = 0; ii < m; ++ii) { double s = v[ii]; for (int k = 0; k < ii; ++k) s -= C[ii + (size_t) m * k] * v[k]; v[ii] = s / C[ii + (size_t) m * ii]; }
+          for (int ii = m - 1; ii >= 0; --ii) { double s = v[ii]; for (int k = ii + 1; k < m; ++k) s -= C[k + (size_t) m * ii] * v[k]; v[ii] = s / C[ii + (size_t) m * ii]; }
+        };
+        chsolve(cf); chsolve(u1);                                 // cf = G^-1 c_F, u1 = G^-1 1
+        double s1 = 0.0, sc = 0.0;
+        for (int ii = 0; ii < m; ++ii) { s1 += u1[ii]; sc += cf[ii]; }
+        const double nu = -(rest + sc) / s1;
+        for (int ii = 0; ii < m; ++ii) xf[ii] = -(cf[ii] + nu * u1[ii]);
+      }
+    }
+    for (int ii = 0; ii < m && ok; ++ii) { const int i = fr[ii]; ok = std::isfinite(xf[ii]) && xf[ii] >= lo[i] - 1e-12 && xf[ii] <= hi[i] + 1e-12; }
+    if (ok) for (int ii = 0; ii < m; ++ii) x[fr[ii]] = xf[ii];
+  }
+  for (int i = 0; i < n; ++i) { if (x[i] < lo[i]) x[i] = lo[i]; if (x[i] > hi[i]) x[i] = hi[i]; if (!std::isfinite(x[i])) return 2; }
+  return 0;
+}
+
+// Box-Simplex-QP min 0.5 w'Qw + c'w unter sum w = 1, lo <= w <= hi mit Goldfarb-Idnani: feste Anlagen (lo = hi)
+// vorab eingesetzt; sum lo >= 1 bzw. sum hi <= 1 wie proj_box_simplex. Rueckgabe wie qp_gi_solve.
+static int qp_gi_box_simplex(const simlev_host::NumMat& Q, const simlev_host::NumVec& cvec, const simlev_host::NumVec& lo,
+                             const simlev_host::NumVec& hi, std::vector<double>& w) {
+  const int N = Q.ncol();
+  w.assign(N, 0.0);
+  double slo = 0.0, shi = 0.0;
+  for (int i = 0; i < N; ++i) { slo += lo[i]; shi += hi[i]; }
+  if (shi <= 1.0) { for (int i = 0; i < N; ++i) w[i] = hi[i]; return 0; }
+  if (slo >= 1.0) { for (int i = 0; i < N; ++i) w[i] = lo[i]; return 0; }
+  std::vector<int> fr; double beq = 1.0;
+  for (int i = 0; i < N; ++i) { if (lo[i] == hi[i]) { w[i] = lo[i]; beq -= lo[i]; } else fr.push_back(i); }
+  const int n = (int) fr.size();
+  if (n == 0) return 2;
+  std::vector<double> G((size_t) n * n), a(n), l(n), h(n), x(n);
+  for (int jj = 0; jj < n; ++jj) {
+    const int j = fr[jj];
+    for (int ii = 0; ii < n; ++ii) G[ii + (size_t) n * jj] = 0.5 * (Q(fr[ii], j) + Q(j, fr[ii]));
+    double s = cvec[j];
+    for (int k = 0; k < N; ++k) if (lo[k] == hi[k] && lo[k] != 0.0) s += Q(j, k) * lo[k];
+    a[jj] = s; l[jj] = lo[j]; h[jj] = hi[j];
+  }
+  const int st = qp_gi_solve(n, G.data(), a.data(), beq, l.data(), h.data(), x.data());
+  if (st != 0) return st;
+  for (int jj = 0; jj < n; ++jj) w[fr[jj]] = x[jj];
+  return 0;
+}
+
+// Nebenbedingungen der Sharpe-Transformation (qp_gi_max_ratio) fuer y = kappa w, s = sum(y): Nummer 0 Gleichung
+// e'y = beq, danach je feste Anlage i die Gleichung y_i - lo_i s = 0, dann die Ungleichungen y_i - lo_i s >= 0
+// (Art 1) und hi_i s - y_i >= 0 (Art 2). Gleichungen mit Vorzeichen sgn (Schlupf nicht positiv beim Eintritt).
+struct qp_gi_ratio_cons {
+  int n; const double* e; double beq;
+  std::vector<int> art, idx; std::vector<double> coef, sgn;
+  int ne_;
+  int count() const { return (int) art.size(); }
+  int neq() const { return ne_; }
+  bool is_eq(int c) const { return c < ne_; }
+  static double sum(const double* v, int n) { double s = 0.0; for (int i = 0; i < n; ++i) s += v[i]; return s; }
+  double raw(int c, const double* v, double s) const {          // n_c'v ohne Vorzeichen und rechte Seite (s = sum v)
+    if (art[c] == 0) { double t = 0.0; for (int i = 0; i < n; ++i) t += e[i] * v[i]; return t; }
+    const int i = idx[c];
+    return art[c] == 1 ? v[i] - coef[c] * s : coef[c] * s - v[i];
+  }
+  void begin_eq(int c, const double* x) {
+    const double t = raw(c, x, sum(x, n)) - (art[c] == 0 ? beq : 0.0);
+    sgn[c] = (t > 0.0) ? -1.0 : 1.0;
+  }
+  double slack(int c, const double* x) const {
+    return sgn[c] * (raw(c, x, sum(x, n)) - (art[c] == 0 ? beq : 0.0));
+  }
+  void jtn(int c, const double* J, double* d) const {             // d = J' n_c
+    for (int k = 0; k < n; ++k) d[k] = sgn[c] * raw(c, J + (size_t) n * k, art[c] == 0 ? 0.0 : sum(J + (size_t) n * k, n));
+  }
+  double dot(int c, const double* z) const { return sgn[c] * raw(c, z, art[c] == 0 ? 0.0 : sum(z, n)); }
+  int pick(const double* x, const char* in_act, double& sp) const {
+    const double s = sum(x, n);
+    int p = -1;
+    double smin = -1e-15 * std::max(1.0, std::fabs(s));
+    for (int c = ne_; c < count(); ++c) if (!in_act[c]) { const double t = raw(c, x, s); if (t < smin) { smin = t; p = c; } }
+    if (p >= 0) sp = smin;
+    return p;
+  }
+};
+
+// Seit 1.6.6: Portfolio mit dem groessten Quotienten (m'w - rf) / sqrt(w'Qw) auf {sum w = 1, lo <= w <= hi}
+// (max_sharpe; max_diversification mit m = Volatilitaeten, rf = 0) als ein quadratisches Programm nach Cornuejols &
+// Tuetuencue (2007, Abschnitt 8.2): mit y = kappa w, kappa = 1 / (m'w - rf) > 0 und der Ueberrendite e = m - rf
+//   min y'Qy  unter  e'y = 1,  y_i - lo_i sum(y) >= 0,  hi_i sum(y) - y_i >= 0;  w = y / sum(y).
+// Feste Anlagen (lo_i = hi_i) als Gleichung y_i - lo_i sum(y) = 0. Obergrenzen >= 1 entfallen: aus den
+// Untergrenzen folgt sum(y) (1 - sum lo) >= 0, also sum(y) >= 0, y_i >= 0 und y_i <= sum(y). Die Gleichung ist
+// skaliert, e'y = E mit E = groesste Ueberrendite auf der Menge (gierig: lo, dann der Rest nach absteigender
+// Ueberrendite bis hi, Gleichstand kleinere Nummer), damit sum(y) >= 1 und die Toleranzen wie bei Gewichten gelten.
+// Rueckgabe 0 = Optimum in w; 3 = keine Ueberrendite > 0 (E <= 0, das Programm ist unloesbar), 1 und 2 wie
+// qp_gi_core; dann suchen die Aufrufer wie bisher entlang der Effizienzgrenze. Abschluss: aktive Untergrenzen,
+// Obergrenzen und feste Anlagen genau gesetzt, die freien Gewichte y_F / sum(y_F) mal dem Rest bis 1.
+static int qp_gi_max_ratio(const simlev_host::NumMat& Q, const simlev_host::NumVec& m, double rf,
+                           const simlev_host::NumVec& lo, const simlev_host::NumVec& hi, std::vector<double>& w) {
+  const int n = Q.ncol();
+  w.assign(n, 0.0);
+  if (n <= 0) return 2;
+  double slo = 0.0, shi = 0.0;
+  for (int i = 0; i < n; ++i) { slo += lo[i]; shi += hi[i]; }
+  if (shi <= 1.0) { for (int i = 0; i < n; ++i) w[i] = hi[i]; return 0; }      // wie qp_gi_box_simplex
+  if (slo >= 1.0) { for (int i = 0; i < n; ++i) w[i] = lo[i]; return 0; }
+  std::vector<double> e(n);
+  for (int i = 0; i < n; ++i) { e[i] = m[i] - rf; if (!std::isfinite(e[i]) || !std::isfinite(lo[i])) return 2; }
+  // groesste Ueberrendite auf der Menge (gierig)
+  std::vector<int> o(n); std::iota(o.begin(), o.end(), 0);
+  std::stable_sort(o.begin(), o.end(), [&](int a, int b) { return e[a] > e[b]; });
+  double rest = 1.0, E = 0.0;
+  for (int i = 0; i < n; ++i) rest -= lo[i];
+  for (int k = 0; k < n; ++k) {
+    const int i = o[k];
+    const double add = std::max(0.0, std::min(hi[i] - lo[i], rest));
+    E += e[i] * (lo[i] + add); rest -= add;
+  }
+  if (!(E > 0.0) || !std::isfinite(E)) return 3;
+  qp_gi_ratio_cons cs;
+  cs.n = n; cs.e = e.data(); cs.beq = E;
+  cs.art.push_back(0); cs.idx.push_back(-1); cs.coef.push_back(0.0);
+  for (int i = 0; i < n; ++i) if (lo[i] == hi[i]) { cs.art.push_back(1); cs.idx.push_back(i); cs.coef.push_back(lo[i]); }
+  cs.ne_ = (int) cs.art.size();
+  for (int i = 0; i < n; ++i) if (lo[i] != hi[i]) { cs.art.push_back(1); cs.idx.push_back(i); cs.coef.push_back(lo[i]); }
+  for (int i = 0; i < n; ++i) if (lo[i] != hi[i] && hi[i] < 1.0) { cs.art.push_back(2); cs.idx.push_back(i); cs.coef.push_back(hi[i]); }
+  cs.sgn.assign(cs.art.size(), 1.0);
+  std::vector<double> G((size_t) n * n), a(n, 0.0), y(n);
+  for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) G[i + (size_t) n * j] = 0.5 * (Q(i, j) + Q(j, i));
+  std::vector<char> in_act;
+  const int st = qp_gi_core(n, G.data(), a.data(), cs, y.data(), in_act);
+  if (st != 0) return st;
+  // Abschluss
+  std::vector<char> fest(n, 0);
+  double rem = 1.0;
+  for (int c = 1; c < cs.count(); ++c) if (in_act[c]) {
+    const int i = cs.idx[c];
+    if (fest[i]) continue;
+    fest[i] = 1; w[i] = cs.coef[c]; rem -= w[i];
+  }
+  double sF = 0.0, s = 0.0;
+  for (int i = 0; i < n; ++i) { s += y[i]; if (!fest[i]) sF += y[i]; }
+  if (!(s > 0.0) || !std::isfinite(s)) return 2;
+  int kmax = -1;
+  for (int i = 0; i < n; ++i) if (!fest[i]) {
+    w[i] = sF > 0.0 ? (y[i] / sF) * rem : y[i] / s;
+    if (w[i] < lo[i]) w[i] = lo[i];
+    if (w[i] > hi[i]) w[i] = hi[i];
+    if (kmax < 0 || w[i] > w[kmax]) kmax = i;
+  }
+  for (int i = 0; i < n; ++i) if (!std::isfinite(w[i])) return 2;
+  // Summe 1 bis auf die Rundung eines Gewichts (sonst verschiebt die Normierung der Aufrufer w / sum(w) auch die
+  // genau gesetzten Grenzen): Rest 1 - sum(w) aus der kompensierten Summe (Neumaier) beim groessten freien Gewicht
+  if (kmax >= 0) {
+    double s1 = 0.0, c1 = 0.0;
+    for (int i = 0; i < n; ++i) {
+      const double t = s1 + w[i];
+      c1 += std::fabs(s1) >= std::fabs(w[i]) ? (s1 - t) + w[i] : (w[i] - t) + s1;
+      s1 = t;
+    }
+    w[kmax] += (1.0 - s1) - c1;
+    if (w[kmax] < lo[kmax]) w[kmax] = lo[kmax];
+    if (w[kmax] > hi[kmax]) w[kmax] = hi[kmax];
+  }
+  return 0;
+}
+
+// Einstieg fuer die Sprachen: Gewichte, oder NA in allen Elementen, wenn das Programm nicht loesbar ist (keine
+// Ueberrendite > 0) bzw. Q nicht positiv definit ist oder das Verfahren nicht abschliesst; dann suchen die Aufrufer
+// wie bisher.
+static auto qp_max_ratio(simlev_host::NumMat Q, simlev_host::NumVec m, double rf, simlev_host::NumVec lo, simlev_host::NumVec hi) {
+  const int n = Q.ncol();
+  std::vector<double> w;
+  if (qp_gi_max_ratio(Q, m, rf, lo, hi, w) != 0) w.assign(n, SIMLEV_NA);
+  return SIMLEV_COPY(w.begin(), w.end());
+}
+
+// Seit 1.6.6: L nicht positiv (NaN) = "selbst waehlen": zuerst Goldfarb-Idnani (qp_gi_box_simplex); ist Q
+// nicht positiv definit oder kommt das Verfahren nicht zum Abschluss, FISTA wie bisher mit L = groesster Eigenwert
+// von Q (sl_eigen_sym, wie bisher die Aufrufer ueber .sl_eigen_sym), mindestens 1e-12. Mit L > 0 FISTA wie bis 1.6.5.
 static auto qp_box_simplex(simlev_host::NumMat Q, simlev_host::NumVec cvec, simlev_host::NumVec lo, simlev_host::NumVec hi, simlev_host::NumVec w0, double L, int maxit, double tol) {
   const int n = Q.ncol();
+  if (!(L > 0.0)) {
+    std::vector<double> wg;
+    if (qp_gi_box_simplex(Q, cvec, lo, hi, wg) == 0) return SIMLEV_COPY(wg.begin(), wg.end());
+    std::vector<double> A((size_t) n * n), ev(n > 0 ? n : 1);
+    for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) A[i + (size_t) n * j] = Q(i, j);
+    sl_ctx cx; sl_ctx_init(&cx);
+    if (n > 0 && sl_eigen_sym(&cx, n, A.data(), 0, ev.data(), NULL) != SL_OK) SIMLEV_FAIL("%s", cx.msg);
+    L = n > 0 ? ev[0] : 0.0;
+    if (!(L >= 1e-12)) L = (L != L) ? L : 1e-12;                  // wie max(values, 1e-12) (NaN bleibt)
+  }
   std::vector<double> w(n), y(n), wn(n), g(n), tmp(n);
   proj_box_simplex(w0.begin(), lo.begin(), hi.begin(), n, w.data());
   y = w;
@@ -159,17 +557,313 @@ static auto qp_box_simplex(simlev_host::NumMat Q, simlev_host::NumVec cvec, siml
 // ---------------------------------------------------------------------------
 
 static inline double softplus(double z) { return z > 30.0 ? z : std::log1p(std::exp(z)); }
-// seit 1.6.4 fuer z < 0 exp(z) einmal (B-077; derselbe Wert wie zwei Aufrufe)
+// seit 1.6.4 fuer z < 0 exp(z) einmal (derselbe Wert wie zwei Aufrufe)
 static inline double logistic(double z) {
   if (z >= 0.0) return 1.0 / (1.0 + std::exp(-z));
   const double e = std::exp(z);
   return e / (1.0 + e);
 }
 
-// Rueckgabe seit 1.6.5 (K39, CR1-2): N Gewichte und als (N + 1)-ter Wert 1, wenn die letzte Glaettungsstufe die
+// ---------------------------------------------------------------------------
+// Lineares Programm fuer min_cvar und min_cdar (seit 1.6.6)
+// ---------------------------------------------------------------------------
+
+// Revidiertes primales Simplex-Verfahren mit beschraenkten Variablen und verallgemeinerten oberen Schranken (GUB;
+// Dantzig & Van Slyke 1967): min c'x unter A x = b (r Kopplungszeilen), sum_{j in S} x_j = c_S je Menge S (jede
+// Variable in hoechstens einer Menge), lb <= x <= ub. Je Menge ist genau eine Basisvariable der Schluessel; die
+// Arbeitsbasis W (r x r) enthaelt die uebrigen Basisvariablen mit den Spalten A_j - A_Schluessel (Mitglieder) bzw.
+// A_j (ohne Menge); die Schluessel folgen aus den Mengengleichungen. W^-1 dicht (zeilenweise), je Tausch per
+// Pivotschritt nachgefuehrt, alle 50 Schritte neu (Gauss-Jordan mit Spaltenpivot). Faellt ein Schluessel auf seine
+// Schranke, wird zuerst ein Mitglied derselben Menge aus W Schluessel (W^-1 = E W^-1 mit einer Zeilenumformung), dann
+// verlaesst der alte Schluessel W wie jede Basisvariable; ohne Mitglied in W wird die eintretende Variable Schluessel.
+// Eintretende Variable nach Dantzig (groesster reduzierter Preis), nach 2 r + 10 Schritten ohne Abnahme des Zielwerts
+// die Regel von Bland (1977); Quotiententest mit Schrankentausch der eintretenden Variablen. Spalten duenn als
+// (Zeile, Wert). Startbasis vom Aufrufer (zulaessig). Toleranzen (eigene Wahl, Daten auf Betrag <= 1 skaliert):
+// reduzierter Preis 1e-12, Pivot 1e-11 relativ zur groessten Aenderung.
+struct BkLp {
+  int r = 0;
+  std::vector<double> b, cost, lb, ub, x, Winv, cS;
+  std::vector<std::vector<std::pair<int, double> > > col;
+  std::vector<int> stat, head, set_of, key;        // stat: -1 in W, -2 Schluessel, 0 untere, 1 obere Schranke, 2 frei (0)
+  std::vector<std::vector<int> > members;
+  int add_col(double c, double l, double u, int s) {
+    col.emplace_back(); cost.push_back(c); lb.push_back(l); ub.push_back(u); x.push_back(0.0); stat.push_back(0);
+    set_of.push_back(s); if (s >= 0) members[s].push_back((int) cost.size() - 1);
+    return (int) cost.size() - 1;
+  }
+  int add_set(double c) { cS.push_back(c); members.emplace_back(); key.push_back(-1); return (int) cS.size() - 1; }
+  void set_nonbasic(int j, int s) { stat[j] = s; x[j] = s == 0 ? lb[j] : (s == 1 ? ub[j] : 0.0); }
+  void abar(int j, double* out) const {                           // A_j bzw. A_j - A_Schluessel
+    std::fill(out, out + r, 0.0);
+    for (const auto& e : col[j]) out[e.first] += e.second;
+    const int s = set_of[j];
+    if (s >= 0 && key[s] != j) for (const auto& e : col[key[s]]) out[e.first] -= e.second;
+  }
+  bool refactor() {
+    std::vector<double> Wm((size_t) r * r), a(r);
+    for (int k = 0; k < r; ++k) { abar(head[k], a.data()); for (int i = 0; i < r; ++i) Wm[(size_t) i * r + k] = a[i]; }
+    Winv.assign((size_t) r * r, 0.0);
+    for (int i = 0; i < r; ++i) Winv[(size_t) i * r + i] = 1.0;
+    for (int c = 0; c < r; ++c) {
+      int piv = c; double mx = std::fabs(Wm[(size_t) c * r + c]);
+      for (int i = c + 1; i < r; ++i) if (std::fabs(Wm[(size_t) i * r + c]) > mx) { mx = std::fabs(Wm[(size_t) i * r + c]); piv = i; }
+      if (!(mx > 1e-13)) return false;
+      if (piv != c) for (int k = 0; k < r; ++k) { std::swap(Wm[(size_t) c * r + k], Wm[(size_t) piv * r + k]); std::swap(Winv[(size_t) c * r + k], Winv[(size_t) piv * r + k]); }
+      const double dv = Wm[(size_t) c * r + c];
+      for (int k = 0; k < r; ++k) { Wm[(size_t) c * r + k] /= dv; Winv[(size_t) c * r + k] /= dv; }
+      for (int i = 0; i < r; ++i) if (i != c) {
+        const double f = Wm[(size_t) i * r + c];
+        if (f == 0.0) continue;
+        for (int k = 0; k < r; ++k) { Wm[(size_t) i * r + k] -= f * Wm[(size_t) c * r + k]; Winv[(size_t) i * r + k] -= f * Winv[(size_t) c * r + k]; }
+      }
+    }
+    // rhs = b - sum_S c_S A_key - sum_{nicht Basis} x_j Abar_j; x_W = W^-1 rhs; Schluessel aus den Mengengleichungen
+    std::vector<double> rhs(b);
+    for (int s = 0; s < (int) cS.size(); ++s) for (const auto& e : col[key[s]]) rhs[e.first] -= cS[s] * e.second;
+    for (int j = 0; j < (int) cost.size(); ++j) if (stat[j] >= 0 && x[j] != 0.0) { abar(j, a.data()); for (int i = 0; i < r; ++i) rhs[i] -= a[i] * x[j]; }
+    for (int k = 0; k < r; ++k) { double s = 0.0; for (int i = 0; i < r; ++i) s += Winv[(size_t) k * r + i] * rhs[i]; x[head[k]] = s; }
+    for (int s = 0; s < (int) cS.size(); ++s) {
+      double v = cS[s]; for (int j : members[s]) if (j != key[s]) v -= x[j];
+      x[key[s]] = v;
+    }
+    return true;
+  }
+  void duals(std::vector<double>& pi) const {                     // pi' = cbar_W' W^-1
+    pi.assign(r, 0.0);
+    for (int k = 0; k < r; ++k) {
+      const int j = head[k], s = set_of[j];
+      const double ck = cost[j] - (s >= 0 ? cost[key[s]] : 0.0);
+      if (ck == 0.0) continue;
+      for (int i = 0; i < r; ++i) pi[i] += ck * Winv[(size_t) k * r + i];
+    }
+  }
+  double ra(int j, const std::vector<double>& pi) const { double v = cost[j]; for (const auto& e : col[j]) v -= pi[e.first] * e.second; return v; }
+  // 0 = Optimum, 1 = unbeschraenkt, 2 = Schrittgrenze, 3 = Basis singulaer
+  int solve(int maxit) {
+    const int n = (int) cost.size(), nS = (int) cS.size();
+    if (!refactor()) return 3;
+    std::vector<double> pi, sig(nS), al(r), rho(nS, 0.0), a(r);
+    std::vector<int> touched; std::vector<char> mark(nS, 0);
+    int stall = 0;
+    for (int it = 0; it < maxit; ++it) {
+      if (it > 0 && it % 50 == 0 && !refactor()) return 3;
+      duals(pi);
+      for (int s = 0; s < nS; ++s) sig[s] = ra(key[s], pi);
+      const bool bland = stall > 2 * r + 10;
+      int q = -1; double dq = 0.0, best = 0.0;
+      for (int j = 0; j < n; ++j) {
+        if (stat[j] < 0) continue;
+        const double dj = ra(j, pi) - (set_of[j] >= 0 ? sig[set_of[j]] : 0.0);
+        double gain = 0.0;
+        if (stat[j] == 0) { if (dj < -1e-12 && ub[j] > lb[j]) gain = -dj; }
+        else if (stat[j] == 1) { if (dj > 1e-12 && ub[j] > lb[j]) gain = dj; }
+        else if (std::fabs(dj) > 1e-12) gain = std::fabs(dj);
+        if (gain > best) { best = gain; q = j; dq = dj; if (bland) break; }
+      }
+      if (q < 0) return 0;
+      const double dir = dq < 0.0 ? 1.0 : -1.0;
+      const int sq = set_of[q];
+      abar(q, a.data());
+      double amax = 0.0;
+      for (int k = 0; k < r; ++k) { double s = 0.0; for (int i = 0; i < r; ++i) s += Winv[(size_t) k * r + i] * a[i]; al[k] = s; amax = std::max(amax, std::fabs(s)); }
+      // Aenderungen je Schritt: W-Basis -dir al, Schluessel rho (Mengen mit Mitgliedern in W bzw. der Menge von q)
+      for (int s : touched) { rho[s] = 0.0; mark[s] = 0; }
+      touched.clear();
+      for (int k = 0; k < r; ++k) { const int s = set_of[head[k]]; if (s >= 0) { if (!mark[s]) { mark[s] = 1; touched.push_back(s); } rho[s] += dir * al[k]; } }
+      if (sq >= 0) { if (!mark[sq]) { mark[sq] = 1; touched.push_back(sq); } rho[sq] -= dir; }
+      amax = std::max(amax, 1.0);
+      const double ptol = 1e-11 * amax;
+      double theta = ub[q] - lb[q]; int leave = -1, lkey = -1, to = 0; double lpiv = 0.0;
+      if (!(theta < INFINITY)) theta = INFINITY;
+      auto test = [&](int h, double rate, double piv, int pos, int ks) {
+        double lim;
+        if (rate < -ptol && lb[h] > -INFINITY) lim = std::max(x[h] - lb[h], 0.0) / -rate;
+        else if (rate > ptol && ub[h] < INFINITY) lim = std::max(ub[h] - x[h], 0.0) / rate;
+        else return;
+        const int hold = leave >= 0 ? head[leave] : (lkey >= 0 ? key[lkey] : INT_MAX);
+        bool take = lim < theta;
+        if (!take && lim == theta && (leave >= 0 || lkey >= 0)) take = bland ? h < hold : std::fabs(piv) > std::fabs(lpiv);
+        if (take) { theta = lim; leave = pos; lkey = ks; to = rate < 0.0 ? 0 : 1; lpiv = piv; }
+      };
+      for (int k = 0; k < r; ++k) test(head[k], -dir * al[k], al[k], k, -1);
+      for (int s : touched) if (rho[s] != 0.0) test(key[s], rho[s], rho[s], -1, s);
+      if (!(theta < INFINITY)) return 1;
+      for (int k = 0; k < r; ++k) x[head[k]] += -dir * al[k] * theta;
+      for (int s : touched) x[key[s]] += rho[s] * theta;
+      x[q] += dir * theta;
+      if (std::fabs(dq) * theta > 1e-14) stall = 0; else ++stall;
+      if (leave < 0 && lkey < 0) { set_nonbasic(q, stat[q] == 0 ? 1 : 0); continue; }
+      if (lkey >= 0) {                                            // Schluessel faellt auf seine Schranke
+        const int s = lkey, kold = key[s];
+        int pj = -1;
+        for (int k = 0; k < r; ++k) if (set_of[head[k]] == s) { pj = k; break; }
+        if (pj < 0) {                                             // kein Mitglied in W: q wird Schluessel
+          if (sq != s) return 3;
+          key[s] = q; stat[q] = -2; set_nonbasic(kold, to);
+          continue;
+        }
+        // Mitglied an Stelle pj wird Schluessel: Zeile pj von W^-1 := -(Zeile pj + Zeilen der uebrigen Mitglieder)
+        std::vector<double> rowp(Winv.begin() + (size_t) pj * r, Winv.begin() + (size_t) (pj + 1) * r);
+        for (int k = 0; k < r; ++k) if (k != pj && set_of[head[k]] == s) for (int i = 0; i < r; ++i) rowp[i] += Winv[(size_t) k * r + i];
+        for (int i = 0; i < r; ++i) Winv[(size_t) pj * r + i] = -rowp[i];
+        const int jn = head[pj];
+        key[s] = jn; stat[jn] = -2; head[pj] = kold; stat[kold] = -1;
+        abar(q, a.data());
+        for (int k = 0; k < r; ++k) { double v = 0.0; for (int i = 0; i < r; ++i) v += Winv[(size_t) k * r + i] * a[i]; al[k] = v; }
+        leave = pj;
+      }
+      const int hl = head[leave];
+      const double pv = al[leave];
+      if (!(std::fabs(pv) > 0.0)) return 3;
+      set_nonbasic(hl, to);
+      stat[q] = -1; head[leave] = q;
+      for (int i = 0; i < r; ++i) Winv[(size_t) leave * r + i] /= pv;
+      for (int k = 0; k < r; ++k) if (k != leave && al[k] != 0.0) {
+        const double f = al[k];
+        for (int i = 0; i < r; ++i) Winv[(size_t) k * r + i] -= f * Winv[(size_t) leave * r + i];
+      }
+    }
+    return 2;
+  }
+};
+
+// Exakte Rockafellar-Uryasev-Formulierung von min_cvar (Rockafellar & Uryasev 2000) bzw. min_cdar (Chekhlov,
+// Uryasev & Zabarankin 2005) als lineares Programm, geloest ueber das duale Programm mit N + 1 Kopplungszeilen:
+//   primal  min zeta + c sum_s u_s,  u_s >= a_j'w - zeta (j Stueck von Szenario s), u >= 0, sum w = 1, lo <= w <= hi,
+//           c = 1 / (alpha T); CVaR: je Szenario ein Stueck a = -r_s (Verlust); CDaR: Stuecke a = Y_k - Y_s
+//           (k <= s, Y kumulierte Renditen ab Y_0 = 0), Drawdown D_s(w) = max_k a'w
+//   dual    max lambda + lo'p - hi'q  unter  sum_j x_j a_j - lambda 1 - p + q = 0,  sum_j x_j = 1,
+//           je Szenario sum_{j in s} x_j + y_s = c (GUB-Menge), x, y, p, q >= 0
+// w sind die Simplex-Multiplikatoren der ersten N Zeilen (zeta = -Multiplikator der Zeile N). CDaR mit
+// Spaltenerzeugung: Start mit dem Hochpunkt je Szenario am Startgewicht; nach jedem Optimum fuer jedes Szenario mit
+// D_s(w) ueber dem besten vorhandenen Stueck (1e-12) das Stueck des aktuellen Hochpunkts dazu, bis keines fehlt
+// (endlich; das Optimum des Teilprogramms ist dann das des ganzen). Startbasis zulaessig ohne Phase 1: x = c fuer die
+// groessten Verluste am Startgewicht (Schluessel), ein Szenario mit dem Rest in W, lambda in W, q_i = lambda - g_i fuer
+// i != argmax g in W, sonst y_s Schluessel. Renditen vorab auf Betrag <= 1 skaliert (Ziel homogen, gleiche Gewichte).
+// Rueckgabe true mit w, sonst false (der Aufrufer rechnet dann wie bisher).
+static bool cvar_cdar_lp(const simlev_host::NumMat& Rm, double alpha, const double* lo, const double* hi, bool cdar,
+                         std::vector<double>& w) {
+  const int T = Rm.nrow(), N = Rm.ncol();
+  if (T < 1 || N < 1 || !(alpha > 0.0) || !(alpha <= 1.0)) return false;
+  const int nY = cdar ? T + 1 : T;
+  std::vector<double> Y((size_t) nY * N, 0.0);
+  double sc = 0.0;
+  for (int i = 0; i < N; ++i) {
+    double cu = 0.0, mn = 0.0, mx = 0.0;
+    for (int s = 0; s < T; ++s) {
+      const double v = Rm(s, i);
+      if (!std::isfinite(v)) return false;
+      if (cdar) { cu += v; Y[(size_t) (s + 1) * N + i] = cu; mn = std::min(mn, cu); mx = std::max(mx, cu); }
+      else { Y[(size_t) s * N + i] = -v; sc = std::max(sc, std::fabs(v)); }
+    }
+    if (cdar) sc = std::max(sc, mx - mn);
+  }
+  if (!(sc > 0.0) || !std::isfinite(sc)) return false;
+  for (auto& v : Y) v /= sc;
+  const double c = 1.0 / (alpha * T);
+  std::vector<double> w0(N), eq(N, 1.0 / N);
+  proj_box_simplex(eq.data(), lo, hi, N, w0.data());
+  std::vector<int> kbest(T, 0); std::vector<double> Dv(T);
+  auto drawdowns = [&](const std::vector<double>& v) {           // Hochpunkt je Szenario (letzter bei Gleichstand)
+    double pk = -INFINITY; int am = 0;
+    for (int k = 0; k <= T; ++k) {
+      double a = 0.0; for (int i = 0; i < N; ++i) a += Y[(size_t) k * N + i] * v[i];
+      if (a >= pk) { pk = a; am = k; }
+      if (k > 0) { kbest[k - 1] = am; Dv[k - 1] = pk - a; }
+    }
+  };
+  BkLp lp; lp.r = N + 1; lp.b.assign(N + 1, 0.0); lp.b[N] = 1.0;
+  std::vector<int> ys(T), first(T);
+  std::vector<double> av(N);
+  auto add_piece = [&](int s, int k) {                            // CVaR a = Y[s]; CDaR a = Y[k] - Y[s + 1]
+    if (!cdar) for (int i = 0; i < N; ++i) av[i] = Y[(size_t) s * N + i];
+    else for (int i = 0; i < N; ++i) av[i] = Y[(size_t) k * N + i] - Y[(size_t) (s + 1) * N + i];
+    const int j = lp.add_col(0.0, 0.0, INFINITY, s);
+    for (int i = 0; i < N; ++i) if (av[i] != 0.0) lp.col[j].push_back(std::make_pair(i, av[i]));
+    lp.col[j].push_back(std::make_pair(N, 1.0));
+    return j;
+  };
+  if (cdar) drawdowns(w0);
+  std::vector<double> loss(T);
+  for (int s = 0; s < T; ++s) {
+    lp.add_set(c);
+    ys[s] = lp.add_col(0.0, 0.0, INFINITY, s);
+    first[s] = add_piece(s, cdar ? kbest[s] : 0);
+    if (cdar) loss[s] = Dv[s];
+    else { double a = 0.0; for (int i = 0; i < N; ++i) a += Y[(size_t) s * N + i] * w0[i]; loss[s] = a; }
+  }
+  const int jl = lp.add_col(-1.0, -INFINITY, INFINITY, -1);      // lambda
+  for (int i = 0; i < N; ++i) lp.col[jl].push_back(std::make_pair(i, -1.0));
+  std::vector<int> jp(N), jq(N);
+  for (int i = 0; i < N; ++i) {
+    jp[i] = lp.add_col(-lo[i], 0.0, INFINITY, -1); lp.col[jp[i]].push_back(std::make_pair(i, -1.0));
+    jq[i] = lp.add_col(hi[i], 0.0, INFINITY, -1); lp.col[jq[i]].push_back(std::make_pair(i, 1.0));
+  }
+  // Startbasis
+  std::vector<int> ord(T); std::iota(ord.begin(), ord.end(), 0);
+  std::stable_sort(ord.begin(), ord.end(), [&](int a2, int b2) { return loss[a2] > loss[b2]; });
+  int K = (int) std::floor(alpha * T + 1e-12); if (K > T) K = T;
+  double rest = 1.0 - K * c;
+  if (rest < 0.0) rest = 0.0;
+  int sb;                                                         // Szenario mit dem Rest (in W)
+  if (K < T && rest > 0.0) sb = ord[K]; else { sb = ord[K > 0 ? K - 1 : 0]; if (K > 0) { rest = c; --K; } else rest = 1.0; }
+  for (int s = 0; s < T; ++s) { lp.key[s] = ys[s]; lp.stat[ys[s]] = -2; }
+  std::vector<double> g(N, 0.0);
+  for (int t = 0; t < K; ++t) {
+    const int s = ord[t], j = first[s];
+    lp.key[s] = j; lp.stat[j] = -2; lp.set_nonbasic(ys[s], 0);
+    for (const auto& e : lp.col[j]) if (e.first < N) g[e.first] += c * e.second;
+  }
+  { const int j = first[sb]; lp.x[j] = rest; for (const auto& e : lp.col[j]) if (e.first < N) g[e.first] += rest * e.second; }
+  int i0 = 0; for (int i = 1; i < N; ++i) if (g[i] > g[i0]) i0 = i;
+  lp.head.assign(N + 1, -1);
+  lp.head[N] = first[sb]; lp.stat[first[sb]] = -1;
+  lp.head[i0] = jl; lp.stat[jl] = -1;
+  for (int i = 0; i < N; ++i) if (i != i0) { lp.head[i] = jq[i]; lp.stat[jq[i]] = -1; }
+  std::vector<double> pi;
+  const int maxit = 50 * (N + 1) + 20 * T + 1000;
+  for (int round = 0; ; ++round) {
+    if (round >= 1000 || lp.solve(maxit) != 0) return false;
+    lp.duals(pi);
+    w.assign(pi.begin(), pi.begin() + N);
+    if (!cdar) break;
+    drawdowns(w);
+    int added = 0;
+    for (int s = 0; s < T; ++s) {
+      double bestv = -INFINITY;
+      for (int j : lp.members[s]) if (j != ys[s]) { double a = 0.0; for (const auto& e : lp.col[j]) if (e.first < N) a += e.second * w[e.first]; bestv = std::max(bestv, a); }
+      if (!(Dv[s] > bestv + 1e-12)) continue;
+      add_piece(s, kbest[s]); ++added;
+    }
+    if (!added) break;
+  }
+  // Selbstpruefung: Zielwert des dualen Programms = RU-Wert am Ergebnis (starke Dualitaet), sonst Rueckfall
+  {
+    double ob = 0.0; for (size_t j = 0; j < lp.cost.size(); ++j) ob -= lp.cost[j] * lp.x[j];
+    std::vector<double> Ls(T);
+    if (cdar) Ls = Dv;
+    else for (int s = 0; s < T; ++s) { double a = 0.0; for (int i = 0; i < N; ++i) a += Y[(size_t) s * N + i] * w[i]; Ls[s] = a; }
+    std::sort(Ls.begin(), Ls.end(), std::greater<double>());
+    const int K1 = std::min((int) std::floor(alpha * T + 1e-12), T);
+    double f = 0.0;
+    for (int t = 0; t < K1; ++t) f += c * Ls[t];
+    if (K1 < T) f += (1.0 - K1 * c) * Ls[K1];
+    if (!(std::fabs(f - ob) <= 1e-9 * (1.0 + std::fabs(f)))) return false;
+  }
+  for (int i = 0; i < N; ++i) { if (!std::isfinite(w[i])) return false; w[i] = std::min(hi[i], std::max(lo[i], w[i])); }
+  return true;
+}
+
+// Rueckgabe seit 1.6.5: N Gewichte und als (N + 1)-ter Wert 1, wenn die letzte Glaettungsstufe die
 // Schrittgrenze maxit erreicht hat (ohne Abbruch durch dmax < 1e-9), sonst 0; die Gewichte bitgleich wie bis 1.6.4.
+// Seit 1.6.6 zuerst das exakte lineare Programm (cvar_cdar_lp; Merker 0); nur
+// wenn es nicht zum Abschluss kommt, die geglaettete Rechnung wie bisher.
 static auto min_cvar_core(simlev_host::NumMat R, double alpha, simlev_host::NumVec lo, simlev_host::NumVec hi, simlev_host::NumVec w0, double zeta0, simlev_host::NumVec scales, int maxit) {
   const int T = R.nrow(), N = R.ncol();
+  {
+    std::vector<double> wl;
+    if (cvar_cdar_lp(R, alpha, lo.begin(), hi.begin(), false, wl)) { wl.push_back(0.0); return SIMLEV_COPY(wl.begin(), wl.end()); }
+  }
   const double aT = alpha * T;
   std::vector<double> x(N + 1), yv(N + 1), xn(N + 1), g(N + 1), tmp(N + 1), loss(T);
   for (int i = 0; i < N; ++i) x[i] = w0[i];
@@ -187,7 +881,7 @@ static auto min_cvar_core(simlev_host::NumMat R, double alpha, simlev_host::NumV
       for (int s = 0; s < T; ++s) acc += softplus((loss[s] - z[N]) / sc);
       return z[N] + sc * acc / aT;
     };
-    // Gradient und Wert am selben Punkt (seit 1.6.4, B-077; bis 1.6.3 grad und danach f, also port_loss zweimal):
+    // Gradient und Wert am selben Punkt (seit 1.6.4; bis 1.6.3 grad und danach f, also port_loss zweimal):
     // je s dieselben Ausdruecke, beide Summen in derselben Folge wie in f bzw. grad
     auto grad_f = [&](const std::vector<double>& z, std::vector<double>& gr) {
       port_loss(z); std::fill(gr.begin(), gr.end(), 0.0); double sp = 0.0, acc = 0.0;
@@ -241,8 +935,14 @@ static double cdar_of(const std::vector<double>& r, double alpha, std::vector<do
   return m ? acc / m : 0.0;
 }
 
+// Seit 1.6.6 zuerst das exakte lineare Programm (cvar_cdar_lp mit
+// Spaltenerzeugung); nur wenn es nicht zum Abschluss kommt, der projizierte Subgradient wie bisher.
 static auto min_cdar_core(simlev_host::NumMat R, double alpha, simlev_host::NumVec lo, simlev_host::NumVec hi, int iters) {
   const int T = R.nrow(), N = R.ncol();
+  {
+    std::vector<double> wl;
+    if (cvar_cdar_lp(R, alpha, lo.begin(), hi.begin(), true, wl)) return SIMLEV_COPY(wl.begin(), wl.end());
+  }
   // kumulierte Renditen je Anlage, Zeile 0 = 0
   std::vector<double> CR((T + 1) * N, 0.0);
   double sabs = 0.0;
@@ -256,7 +956,7 @@ static auto min_cdar_core(simlev_host::NumMat R, double alpha, simlev_host::NumV
     for (int s = 0; s < T; ++s) { double a = 0.0; for (int i = 0; i < N; ++i) a += R(s, i) * z[i]; r[s] = a; }
   };
   port(w); double fbest = cdar_of(r, alpha, D); best = w;
-  // seit 1.6.4 (K43 T2-N6): lauter Nullrenditen (sc = 0): kein Schritt, Ergebnis der Start (bis dahin Schrittweite Inf,
+  // seit 1.6.4: lauter Nullrenditen (sc = 0): kein Schritt, Ergebnis der Start (bis dahin Schrittweite Inf,
   // Inf * 0 = NaN und std::sort ueber NaN in proj_box_simplex; Ergebnis zufaellig derselbe Start)
   if (sc == 0.0) return SIMLEV_COPY(best.begin(), best.end());
   const double sqN = std::sqrt((double) N);
@@ -589,9 +1289,33 @@ static auto quantile_reg_core(simlev_host::NumVec y, simlev_host::NumMat X, doub
   const int n = X.nrow(), p = X.ncol();
   std::vector<double> beta(beta0.begin(), beta0.end()), nb(p), A(p * p), c1(p, 0.0), r(n), w(n);
   if (p == 0) return SIMLEV_DONE(SIMLEV_NUM(0));
-  // seit 1.6.4 (B-030): tau in [0, 1] (bis 1.6.3 lieferte tau = NaN still Zahlen); die Aufrufer pruefen vorher
+  // seit 1.6.4: tau in [0, 1] (bis 1.6.3 lieferte tau = NaN still Zahlen); die Aufrufer pruefen vorher
   if (!(tau >= 0.0 && tau <= 1.0)) SIMLEV_FAIL("Quantilsregression: tau muss in [0, 1] liegen.");
   bool proven = false;
+  // Seit 1.6.6: zuerst direkt die Austauschschritte (qr_exchange, wie Barrodale &
+  // Roberts 1974 mit Liniensuche ueber alle Knicke) ab der Ecke am Startwert; hat X eine konstante Spalte, wird deren
+  // Koeffizient vorher um das tau-Quantil (Typ 7) der Residuen verschoben (Start nahe der Quantilsebene). Mit
+  // Optimalitaetsnachweis ist das Ergebnis die optimale Ecke; sonst wie bis 1.6.5 (MM-Stufen, Politur, Austausch).
+  {
+    std::vector<double> bs(beta);
+    int jc = -1;
+    for (int j = 0; j < p && jc < 0; ++j) {
+      const double x0 = X(0, j); bool cst = x0 != 0.0 && std::isfinite(x0);
+      for (int i = 1; i < n && cst; ++i) cst = X(i, j) == x0;
+      if (cst) jc = j;
+    }
+    if (jc >= 0 && n > 0) {
+      for (int i = 0; i < n; ++i) { double fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * bs[j]; r[i] = y[i] - fit; }
+      const double qv = quantile7(r, tau);
+      if (std::isfinite(qv)) bs[jc] += qv / X(0, jc);
+    }
+    std::vector<double> xb;
+    if (qr_exchange(y, X, tau, qr_pick(y, X, bs), xb) == 2) {
+      auto out = SIMLEV_COPY_VEC(xb.begin(), xb.end());
+      SIMLEV_SET_FLAG(out, "optimal", true);
+      return SIMLEV_DONE(out);
+    }
+  }
   for (int j = 0; j < p; ++j) { double s = 0.0; for (int i = 0; i < n; ++i) s += X(i, j); c1[j] = s * (tau - 0.5); }
   const double epss[4] = {1e-2, 1e-4, 1e-6, 1e-8};
   for (int e = 0; e < 4; ++e) {
@@ -677,7 +1401,7 @@ static int hmm_em(int Tn, int d, int k, const double* X, double* mu, double* S, 
       lcs(T), w(T), xw(T * D), cmu(D), C(D * D), rsx(K);
   sl_ctx cx;
   const double c0 = 0.5 * d * std::log(2 * M_PI);
-  if (n_iter < 0) return 1;   // seit 1.6.4 (B-030): bis 1.6.3 Erfolg mit iter = -1
+  if (n_iter < 0) return 1;   // seit 1.6.4: bis 1.6.3 Erfolg mit iter = -1
   for (int j = 0; j < k; ++j) p0[j] = 1.0 / k;
   double ll = 0.0, ll_old = -std::numeric_limits<double>::infinity();
   auto estep = [&]() -> int {
@@ -761,7 +1485,7 @@ static int64_t goal_dp(int S, int K, const double* R, int ng, const double* grid
   const std::size_t NG = (std::size_t) ng, NS = (std::size_t) S;
   sl_ctx cx;
   bool bad = false;
-  // seit 1.6.4 (B-030): Renditen und Startvermoegen endlich (bis 1.6.3 still Wahrscheinlichkeiten 1e-12/0/1); Fehler
+  // seit 1.6.4: Renditen und Startvermoegen endlich (bis 1.6.3 still Wahrscheinlichkeiten 1e-12/0/1); Fehler
   // wie bei der Normalverteilung (Rueckgabe -1), die Aufrufer pruefen vorher
   if (!std::isfinite(sv)) return -1;
   for (std::size_t i = 0; i < NS * (std::size_t) K; ++i) if (!std::isfinite(R[i])) return -1;
@@ -878,9 +1602,9 @@ static int64_t goal_dp(int S, int K, const double* R, int ng, const double* grid
 //   Rang = #(OOS < ob) + (#(OOS == ob) + 1) / 2 (seit 1.6.5 mit Toleranz near_eq), w = Rang / (N + 1), lambda = log(w / (1 - w)), Median je Zeile
 //   wie median.default (NA bei NA/NaN). NA wie R (NA_real_).
 // Ausgaben lam, isb, oosb, oosm (je C).
-// Seit 1.6.5 (CR2-P-1, Entscheidungen 187, 189): Sharpe bzw. Sortino einer Haelfte ohne Schwankung (Standardabweichung
+// Seit 1.6.5: Sharpe bzw. Sortino einer Haelfte ohne Schwankung (Standardabweichung
 // bzw. Abwaertsschwankung <= 1e-10 je Periode, Schwelle von .of_drop_flat) ist NA statt m / sqrt(1e-300) (bis 1.6.4
-// ~1e146, der Punkt wurde in jeder solchen Aufteilung gewaehlt). CR2-P-2: bei "geometric" traegt c1 die Zahl der
+// ~1e146, der Punkt wurde in jeder solchen Aufteilung gewaehlt). Bei "geometric" traegt c1 die Zahl der
 // Totalverluste (Rendite <= -1; sl dann ohne diese Perioden); eine Haelfte mit Totalverlust hat die Kennzahl -1 (bis
 // 1.6.4 -Inf - (-Inf) = NaN in allen Aufteilungen).
 static inline double pbo_metric(double n, double s1, double s2, double sdn, double sl, double c1, int metric) {
@@ -906,7 +1630,7 @@ static inline double pbo_metric(double n, double s1, double s2, double sdn, doub
   }
 }
 
-// Vergleich mit Toleranz (seit 1.6.5, CR2-W2-1, Entscheidung 189; dieselbe Regel wie .near_eq in R):
+// Vergleich mit Toleranz (seit 1.6.5; dieselbe Regel wie .near_eq in R):
 // |a - b| <= 1e-12 * max(1, |a|, |b|); NaN ergibt false
 static inline bool near_eq(double a, double b) {
   const double d = std::fabs(a - b);
@@ -921,7 +1645,7 @@ static void pbo_cscv(int S, int N, int C, const double* B, const double* T, cons
   const double na = SIMLEV_NA;
   std::vector<double> Ind, I(5), IS, OOS, row((std::size_t) N), acc((std::size_t) N);
   std::vector<std::vector<double>> Im(5);
-  // Seit 1.6.4 (B-076): sind alle Blocksummen endlich, die In-Sample-Summen direkt als Summe der gewaehlten Bloecke in
+  // Seit 1.6.4: sind alle Blocksummen endlich, die In-Sample-Summen direkt als Summe der gewaehlten Bloecke in
   // aufsteigender Folge ab 0.0 (B zeilenweise umgelegt); das ist Bit fuer Bit sl_matmul mit der 0/1-Matrix Ind, weil
   // x + 0 b = x fuer endliches b (auch fuer +-0: die Summe ab +0.0 wird nie -0). Mit nicht endlichen Werten (0 Inf =
   // NaN wie R's %*%) oder nicht aufsteigenden Kombinationen wie bisher ueber sl_matmul.
@@ -973,7 +1697,7 @@ static void pbo_cscv(int S, int N, int C, const double* B, const double* T, cons
       const std::size_t c = st + r;
       bool rna = false;                                  // max.col(IS, ties.method = "first")
       for (int j = 0; j < N; ++j) if (std::isnan(IS[r + K * j])) { rna = true; break; }
-      // seit 1.6.5 (CR2-W2-1): der erste Punkt, dessen Kennzahl dem Hoechstwert bis auf 1e-12 relativ gleicht
+      // seit 1.6.5: der erste Punkt, dessen Kennzahl dem Hoechstwert bis auf 1e-12 relativ gleicht
       int best = 0;
       if (!rna) {
         double a = IS[r]; for (int j = 1; j < N; ++j) { const double b = IS[r + K * j]; if (a < b) a = b; }
@@ -986,7 +1710,7 @@ static void pbo_cscv(int S, int N, int C, const double* B, const double* T, cons
       for (int j = 0; j < N; ++j) { row[j] = OOS[r + K * j]; if (std::isnan(row[j])) ona = true; }
       if (rna || ona || std::isnan(ob)) lam[c] = na;
       else {
-        double lt = 0.0, eq = 0.0;                     // seit 1.6.5 (CR2-W2-1): Gleichstand mit Toleranz (near_eq)
+        double lt = 0.0, eq = 0.0;                     // seit 1.6.5: Gleichstand mit Toleranz (near_eq)
         for (int j = 0; j < N; ++j) { const bool e = near_eq(row[j], ob); lt += (!e && row[j] < ob); eq += e; }
         const double w = (lt + (eq + 1) / 2) / (N + 1);
         lam[c] = sl_r_log1(w / (1 - w));
@@ -1062,89 +1786,24 @@ static inline int roll_max_core(int64_t m, const double* x, int64_t w, int zero,
 // Kendalls Tau-b in O(n log n) (Knight 1966)
 // ---------------------------------------------------------------------------
 
-// Zaehlt die Vertauschungen beim stabilen Sortieren von y (Merge-Sort).
-static long long merge_count(std::vector<double>& y, std::vector<double>& buf, int lo, int hi) {
-  if (hi - lo < 2) return 0;
-  const int mid = (lo + hi) / 2;
-  long long s = merge_count(y, buf, lo, mid) + merge_count(y, buf, mid, hi);
-  int i = lo, j = mid, k = lo;
-  while (i < mid && j < hi) {
-    if (y[j] < y[i]) { buf[k++] = y[j++]; s += mid - i; }
-    else buf[k++] = y[i++];
-  }
-  while (i < mid) buf[k++] = y[i++];
-  while (j < hi) buf[k++] = y[j++];
-  for (int t = lo; t < hi; ++t) y[t] = buf[t];
-  return s;
-}
-
-// double-double-Hilfen fuer kendall_tau_core. Kein fma (fp-contract off). Quellen: Dekker, T. J. (1971).
-// A floating-point technique for extending the available precision. Numerische Mathematik 18(3), 224-242
-// (exakte Summe und Produkt mit Aufspaltung 2^27 + 1); Shewchuk, J. R. (1997). Adaptive precision
-// floating-point arithmetic and fast robust geometric predicates. Discrete & Computational Geometry 18(3),
-// 305-363 (Two-Sum, Fast-Two-Sum). Eigene Umsetzung.
-struct kt_dd { double hi, lo; };
-static inline kt_dd kt_fast_two_sum(double a, double b) {   // |a| >= |b|
-  const double s = a + b;
-  return {s, b - (s - a)};
-}
-static inline void kt_split(double a, double& hi, double& lo) {
-  const double c = 134217729.0 * a;                        // 2^27 + 1
-  hi = c - (c - a); lo = a - hi;
-}
-static inline kt_dd kt_two_prod(double a, double b) {
-  double ah, al, bh, bl;
-  const double p = a * b;
-  kt_split(a, ah, al); kt_split(b, bh, bl);
-  return {p, ((ah * bh - p) + ah * bl + al * bh) + al * bl};
-}
-static inline kt_dd kt_from_ll(long long v) {               // exakt fuer |v| < 2^62
-  const double hi = (double) v;
-  return {hi, (double) (v - (long long) hi)};
-}
-// num / sqrt(A B) fuer ganze Zahlen A, B > 0, |num| <= max(A, B) < 2^62, auf double gerundet
-static double kt_ratio(long long num, long long A, long long B) {
-  const kt_dd a = kt_from_ll(A), b = kt_from_ll(B), z = kt_from_ll(num);
-  kt_dd p = kt_two_prod(a.hi, b.hi);                       // P = A B
-  p = kt_fast_two_sum(p.hi, p.lo + ((a.hi * b.lo + a.lo * b.hi) + a.lo * b.lo));
-  const double s0 = std::sqrt(p.hi);                       // S = sqrt(P), ein Newton-Schritt
-  const kt_dd q = kt_two_prod(s0, s0);
-  const kt_dd sq = kt_fast_two_sum(s0, (((p.hi - q.hi) - q.lo) + p.lo) / (2.0 * s0));
-  const double t0 = z.hi / sq.hi;                          // num / S, eine Korrektur
-  const kt_dd t = kt_two_prod(t0, sq.hi);
-  const double rem = (((z.hi - t.hi) - t.lo) - t0 * sq.lo) + z.lo;
-  return t0 + rem / sq.hi;
-}
-
+// Seit 1.6.6 ueber die eine Fassung des Kerns slc_kendall_tau_b (core/slc_vine.cpp, auch fuer die Vine-Copulas):
+// Sortieren nach (x, y), Bindungen in x, in (x, y) und in y ganzzahlig gezaehlt, Vertauschungen beim Sortieren von y
+// (Mischen von unten), Zaehler und die Faktoren des Nenners exakt ganzzahlig; Wurzel und Division in doppelter
+// double-Genauigkeit (Dekker 1971: Summe und Produkt ohne Rundungsfehler, ein Newton-Schritt fuer die Wurzel, eine
+// Korrektur fuer den Quotienten; relativer Fehler vor dem Runden < 1e-30), erst das Ergebnis wird auf double
+// gerundet: gleiche Ergebnisse auf allen Plattformen, korrekt gerundet ausser im Abstand < 1e-30 zu einer
+// Rundungsgrenze. Bis 1.6.5 eine eigene, gleich rechnende Fassung hier (Sortieren mit std::sort, rekursives
+// Mischen); die Bits sind dieselben.
+// Seit 1.6.4: NaN/NA ergibt NA wie R .kendall (bis 1.6.3 sortierte std::sort mit NaN ohne strenge Ordnung, ein
+// undefiniertes Verhalten, und lieferte still Zahlen); die Aufrufer filtern vorher. NA auch bei n < 2 und ohne
+// Streuung.
 static double kendall_tau_core(simlev_host::NumVec x, simlev_host::NumVec y) {
   const int n = x.size();
   if (n < 2) return SIMLEV_NA;
-  // seit 1.6.4 (B-030): NaN/NA ergibt NA wie R .kendall (bis 1.6.3 sortierte std::sort mit NaN ohne strenge Ordnung,
-  // ein undefiniertes Verhalten, und lieferte still Zahlen); die Aufrufer filtern vorher
-  for (int i = 0; i < n; ++i) if (x[i] != x[i] || y[i] != y[i]) return SIMLEV_NA;
-  std::vector<int> o(n); std::iota(o.begin(), o.end(), 0);
-  std::sort(o.begin(), o.end(), [&](int a, int b) { return x[a] < x[b] || (x[a] == x[b] && y[a] < y[b]); });
-  std::vector<double> ys(n), buf(n);
-  for (int i = 0; i < n; ++i) ys[i] = y[o[i]];
-  long long n1 = 0, n3 = 0, tx = 1, txy = 1;
-  for (int i = 1; i < n; ++i) {
-    if (x[o[i]] == x[o[i - 1]]) { ++tx; if (y[o[i]] == y[o[i - 1]]) ++txy; else { n3 += txy * (txy - 1) / 2; txy = 1; } }
-    else { n1 += tx * (tx - 1) / 2; n3 += txy * (txy - 1) / 2; tx = 1; txy = 1; }
-  }
-  n1 += tx * (tx - 1) / 2; n3 += txy * (txy - 1) / 2;
-  const long long swaps = merge_count(ys, buf, 0, n);
-  long long n2 = 0, ty = 1;
-  for (int i = 1; i < n; ++i) { if (ys[i] == ys[i - 1]) ++ty; else { n2 += ty * (ty - 1) / 2; ty = 1; } }
-  n2 += ty * (ty - 1) / 2;
-  const long long n0 = (long long) n * (n - 1) / 2;
-  // Zaehler und die Faktoren des Nenners exakt ganzzahlig; Wurzel und Division in doppelter
-  // double-Genauigkeit (Dekker 1971: Summe und Produkt ohne Rundungsfehler, ein Newton-Schritt fuer die
-  // Wurzel, eine Korrektur fuer den Quotienten; relativer Fehler vor dem Runden < 1e-30), erst das
-  // Ergebnis wird auf double gerundet. Ersetzt long double (x86-64 80 Bit, aarch64 128 Bit): gleiche
-  // Ergebnisse auf allen Plattformen, korrekt gerundet ausser im Abstand < 1e-30 zu einer Rundungsgrenze.
-  const long long num = (n0 - n1) - n2 + n3 - 2 * swaps, A = n0 - n1, B = n0 - n2;
-  if (A <= 0 || B <= 0) return SIMLEV_NA;
-  return kt_ratio(num, A, B);
+  std::vector<int64_t> ib(2 * (size_t) n);
+  std::vector<double> db(2 * (size_t) n);
+  const double t = slc_kendall_tau_b(n, x.begin(), y.begin(), ib.data(), db.data());
+  return t != t ? SIMLEV_NA : t;
 }
 
 // ---------------------------------------------------------------------------
@@ -1171,11 +1830,11 @@ static auto roll_cov_core(simlev_host::NumVec x, simlev_host::NumVec y, int n) {
 }
 
 // ---------------------------------------------------------------------------
-// Seit 1.6.5 (Paket B2): Hilfskerne fuer sharpe_deflated, sharpe_haircut, tactical_target_volatility und
+// Seit 1.6.5: Hilfskerne fuer sharpe_deflated, sharpe_haircut, tactical_target_volatility und
 // tactical_conditional_volatility; ein gemeinsamer Einstieg research_vec(op, x, par, out) fuer alle drei Sprachen
 // ---------------------------------------------------------------------------
 
-// Erwartetes Maximum von N unabhaengigen Standardnormalverteilten fuer reelles N >= 1 (CR2-K-2, Entscheidung 189):
+// Erwartetes Maximum von N unabhaengigen Standardnormalverteilten fuer reelles N >= 1:
 // E = int_0^inf (1 - Phi(z)^N) dz - int_-inf^0 Phi(z)^N dz (= int z dPhi(z)^N); zusammengesetzte Gauss-Legendre-
 // Quadratur mit 20 Knoten je Teilstueck der Breite 1/4 auf [-38.5, 40] (Teilstueckgrenze bei 0, wo der Integrand
 // springt; ausserhalb Phi^N < 1e-300 bzw. N (1 - Phi) < 1e-300 fuer N bis DBL_MAX). Phi^N = exp(N log Phi), fuer
@@ -1209,7 +1868,7 @@ static double exp_max_normal(double N) {
   return s > 0 ? s : 0.0;
 }
 
-// sum(1 / (1:n)) wie R (Kehrwerte in double, Summe im long-double-Akkumulator wie sum()), ohne den Vektor (CR2-I-1:
+// sum(1 / (1:n)) wie R (Kehrwerte in double, Summe im long-double-Akkumulator wie sum()), ohne den Vektor (
 // Faktor des Verfahrens von Benjamini-Hochberg-Yekutieli in sharpe_haircut bis n = 10^8)
 static double harmonic_r(double n) {
   long double s = 0.0L;
@@ -1218,7 +1877,7 @@ static double harmonic_r(double n) {
   return (double) s;
 }
 
-// Expandierender Median (lit1 S4, Entscheidung 192): out[t] = Median der endlichen Werte x[0..t] wie
+// Expandierender Median: out[t] = Median der endlichen Werte x[0..t] wie
 // stats::median (gerade Anzahl: mean() der beiden mittleren Werte), NA bei weniger als k endlichen Werten
 static void expanding_median(int64_t n, const double* x, double k, double* out) {
   std::vector<double> lo, hi;                           // lo: Max-Heap (untere Haelfte), hi: Min-Heap
@@ -1258,8 +1917,8 @@ static inline double moment_g(double x, int measure, double q) {
   return std::pow(d, q);
 }
 
-// Risikozustand je Zeile fuer tactical_target_volatility / tactical_conditional_volatility (seit 1.6.5: CR2-V1-1,
-// CR2-R-2, lit1 S2/S3, Entscheidungen 175, 189, 192). R, W: n x A spaltenweise (Tagesrenditen der Risikoanlagen und
+// Risikozustand je Zeile fuer tactical_target_volatility / tactical_conditional_volatility (seit 1.6.5).
+// R, W: n x A spaltenweise (Tagesrenditen der Risikoanlagen und
 // je Zeile normierte Gewichte, Summe 1 oder 0), day: n Tageszahlen. In Zeile t gilt die Portfoliorendite mit den
 // Gewichten von t: r_s = sum_a W[t, a] R[s, a] (s <= t, Summe in fester Folge); Bewegungstage: r_s != 0.
 // measure 0 sd (Stichprobe, Teiler w - 1, zwei Durchgaenge), 2 LPM der Ordnung q ((mean(max(-r, 0)^q))^(1/q);
@@ -1363,7 +2022,7 @@ static void risk_state(int64_t n, int64_t A, const double* R, const double* W, c
   }
 }
 
-// Drawdown-Polster (lit1 S7, Entscheidung 192 L6): Index P aus den Portfoliorenditen pr (P_0 = 1, P_s = P_{s-1} (1 +
+// Drawdown-Polster: Index P aus den Portfoliorenditen pr (P_0 = 1, P_s = P_{s-1} (1 +
 // pr_s)), Hoch ueber die letzten w Bewegungstage (pr != 0; Zeile 0 zaehlt als Start), DDP = 1 - P / Hoch,
 // m = min(1, max(0, (D - DDP) / (D (1 - DDP)))) mit D = Tiefe als Anteil
 static void cushion_mult(int64_t n, const double* pr, int w, double D, double* out) {
@@ -1384,7 +2043,7 @@ static void cushion_mult(int64_t n, const double* pr, int w, double D, double* o
 }
 
 // Logarithmus des unteren Endes P(T <= -t) der t-Verteilung (nu Freiheitsgrade; nu > 1e20 oder Inf: Normalverteilung)
-// fuer grosse t > 0, wo pt/pnorm unterlaufen (CR2-I-2, Entscheidung 189 Weg a): log P = lnc + L0(t) + log I(t) mit der
+// fuer grosse t > 0, wo pt/pnorm unterlaufen: log P = lnc + L0(t) + log I(t) mit der
 // Dichte exp(lnc + L0(s)), L0(s) = -(nu + 1) / 2 log1p(s^2 / nu) (normal -s^2 / 2), und
 // I(t) = int_0^inf exp(L0(t + u) - L0(t)) du, zusammengesetzte Gauss-Legendre-Quadratur (20 Knoten) mit Teilstuecken der
 // Breite 1 / (2 lambda), lambda = -L0'(t), bis L0(t + u) - L0(t) < -60. Gibt log P und I(t) zurueck.
@@ -1435,7 +2094,7 @@ static double tail_logp_inv(double g, double nu) {
 }
 
 // ---------------------------------------------------------------------------
-// Seit 1.6.5 (Paket B2b, Entscheidung 177): sharpe_test nach Ledoit & Wolf (2008)
+// Seit 1.6.5: sharpe_test nach Ledoit & Wolf (2008)
 // ---------------------------------------------------------------------------
 
 // Inverse einer kleinen k x k-Matrix (zeilenweise) nach Gauss-Jordan mit Spaltenpivot; false bei Pivot 0 bzw. nicht
@@ -1578,7 +2237,7 @@ static void lw_hac(int64_t T, int k, const double* Y, int kern, bool prew, doubl
 
 // Eine Stichprobe des studentisierten zirkulaeren Block-Bootstraps (Ledoit & Wolf 2008, Abschnitt 3.2.2): x = (r_a,
 // r_b) der Laenge 2 T, Blocklaenge b. Delta = mu_a / sd_a - mu_b / sd_b (sd mit Teiler T - 1 wie sharpe_test),
-// Gradient der Delta-Methode (Gl. 4, Schwankung ueber die Abweichungen vom Mittel wie Entscheidung 142),
+// Gradient der Delta-Methode (Gl. 4, Schwankung ueber die Abweichungen vom Mittel),
 // y_t = (r_a - mu_a, r_b - mu_b, r_a^2 - g_a, r_b^2 - g_b), Psi* = 1/l sum_j zeta_j zeta_j' mit zeta_j = b^(-1/2)
 // sum_{t=1..b} y_{(j-1)b+t} und l = floor(T / b) (nur die ersten l b Beobachtungen), s = sqrt(grad' Psi* grad / T)
 // (Gl. 8). out = (Delta, s); NA, wenn eine Reihe ohne Schwankung ist.
@@ -1615,12 +2274,49 @@ static void lw_boot_stat(int64_t T, const double* x, int64_t b, double* out) {
   out[1] = std::sqrt(q / (double) T);
 }
 
+// Langfristige Varianz des Mittelwerts je Spalte mit dem Kern, der zum stationaeren Bootstrap passt (seit 1.6.6;
+// SPA-Studentisierung in overfit_reality_check wie Python arch, Hansen 2005):
+// v_k = sum_{i=0}^{T-1} w_i R_k(i) mit den zirkulaeren Autokovarianzen R_k(i) = (1/T) sum_t x_t x_{(t+i) mod T} der
+// um ihr Mittel verminderten Spalte und den Gewichten w_i = (1 - i/T) rho^i + (i/T) rho^(T-i), rho = 1 - 1/block
+// (exakte Bootstrap-Varianz des Mittels, Politis & Romano 1994). Wegen w_i = w_{T-i} und R(i) = R(T-i) laeuft die
+// Summe ueber i <= T/2 mit w_i + w_{T-i}; Lags mit Gewicht < 1e-17 entfallen (Beitrag unter der Rundung). v_k ist die
+// Varianz von sqrt(T) mal Mittelwert. x spaltenweise T x K.
+static void spa_kernel_var(int64_t T, int64_t K, const double* x, double block, double* out) {
+  const double rho = 1.0 - 1.0 / block;
+  std::vector<double> xc((size_t) T), wl((size_t) (T / 2 + 1), 0.0);
+  for (int64_t i = 0; i <= T / 2; ++i) {
+    const double di = (double) i, dT = (double) T;
+    double w = (1.0 - di / dT) * std::pow(rho, di) + (di / dT) * std::pow(rho, dT - di);
+    if (i > 0 && 2 * i != T) {
+      const double dj = dT - di;
+      w += (1.0 - dj / dT) * std::pow(rho, dj) + (dj / dT) * std::pow(rho, dT - dj);
+    }
+    wl[(size_t) i] = w;
+  }
+  for (int64_t k = 0; k < K; ++k) {
+    const double* c = x + (size_t) k * T;
+    double m = 0.0;
+    for (int64_t t = 0; t < T; ++t) m += c[t];
+    m /= (double) T;
+    for (int64_t t = 0; t < T; ++t) xc[(size_t) t] = c[t] - m;
+    double v = 0.0;
+    for (int64_t i = 0; i <= T / 2; ++i) {
+      if (!(wl[(size_t) i] >= 1e-17)) continue;
+      double r = 0.0;
+      for (int64_t t = 0; t < T; ++t) { int64_t u = t + i; if (u >= T) u -= T; r += xc[(size_t) t] * xc[(size_t) u]; }
+      v += wl[(size_t) i] * (r / (double) T);
+    }
+    out[k] = (v > 0.0 || v != v) ? v : 0.0;                    // NaN bleibt (wie sd ueber NaN)
+  }
+}
+
 // Gemeinsamer Einstieg (seit 1.6.5) fuer R (.research_vec), Python (_ext.research_vec) und Julia
 // (simlev_c_research_vec): op 1 exp_max_normal je x[i]; op 2 harmonic_r je x[i]; op 3 risk_state mit
 // x = (R, W, day), par = (n, A, w, measure, q, alpha, est, lambda, ppy); op 4 expanding_median mit par = (k);
 // op 5 cushion_mult mit par = (w, D); op 6 tail_logp je x[i] mit par = (nu); op 7 tail_logp_inv je x[i] mit
 // par = (nu); op 8 lw_hac mit x = Y (T x k spaltenweise), par = (T, k, kern, prew), out k*k + 2; op 9 lw_boot_stat mit
-// x = (r_a, r_b), par = (T, b), out 2. Gibt false zurueck, wenn die Abmessungen nicht passen.
+// x = (r_a, r_b), par = (T, b), out 2; seit 1.6.6 op 10 spa_kernel_var mit x = D (T x K spaltenweise), par = (T, K,
+// block), out K. Gibt false zurueck, wenn die Abmessungen nicht passen.
 static bool research_vec(int op, int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
   switch (op) {
     case 1: case 2:
@@ -1660,6 +2356,13 @@ static bool research_vec(int op, int64_t nx, const double* x, int64_t np, const 
       const int64_t T = (int64_t) par[0], b = (int64_t) par[1];
       if (T < 2 || b < 1 || b > T || nx != 2 * T || nout != 2) return false;
       lw_boot_stat(T, x, b, out);
+      return true;
+    }
+    case 10: {
+      if (np != 3) return false;
+      const int64_t T = (int64_t) par[0], K = (int64_t) par[1];
+      if (T < 1 || K < 0 || nx != T * K || nout != K || !(par[2] >= 1.0) || !std::isfinite(par[2])) return false;
+      spa_kernel_var(T, K, x, par[2], out);
       return true;
     }
     default:

@@ -30,7 +30,10 @@ liegt, unter Beruecksichtigung von Stichprobenlaenge, Schiefe und Woelbung:
 Dabei sind \eqn{\widehat{SR}} (Mittelwert / Standardabweichung) und
 \eqn{SR^*} Sharpe Ratios je Periode, \eqn{T} die Anzahl Renditen,
 \eqn{\gamma_3} die Schiefe und \eqn{\gamma_4} die Woelbung (nicht
-Exzess). Eingabe ist ein Renditevektor; fuer ein Ergebnis von
+Exzess), geschaetzt als Mittel von \eqn{z^3} bzw. \eqn{z^4} mit
+\eqn{z = (r - \bar r)/s} und der Standardabweichung \eqn{s} mit Teiler
+\eqn{T - 1} (weder Populations- noch bereinigte Momente; der Unterschied zu
+den Populationsmomenten ist gering). Eingabe ist ein Renditevektor; fuer ein Ergebnis von
 \code{\link[=simulation]{simulation()}} z. B. \code{v <- result_index(res)$value; r <- v[-1] / v[-length(v)] - 1}.
 }
 \examples{

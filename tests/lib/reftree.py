@@ -613,6 +613,11 @@ def _run_case(case, check_print, check_output, check_warnings):
             errs.append("R bricht ab (%s), Python nicht" % case["error"])
         elif str(err) != case["error"]:
             errs.append("Fehlermeldung abweichend:\n  R:  %s\n  Py: %s" % (case["error"], err))
+        # seit 1.6.6 auch die Warnungen vor dem Abbruch (bis dahin nur der Fehlertext)
+        if check_warnings:
+            rw = _aslist(case.get("warnings"))
+            if rw != caught:
+                errs.append("Warnungen vor dem Abbruch abweichend:\n  R:  %s\n  Py: %s" % (rw, caught))
         return errs
     if err is not None:
         return ["Python-Fehler: %r\n%s" % (err, tb)]

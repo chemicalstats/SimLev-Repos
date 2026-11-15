@@ -84,7 +84,7 @@ def _approx_setup(x, y, method, yleft, yright, rule, f, ties, na_rm, ties_missin
     if len(m) != 1:
         raise RError("invalid interpolation method")
     method = m[0]
-    # seit 1.6.4 wie R stopifnot(is.numeric(rule), (lenR <- length(rule)) >= 1L, lenR <= 2L) (C-061)
+    # seit 1.6.4 wie R stopifnot(is.numeric(rule), (lenR <- length(rule)) >= 1L, lenR <= 2L)
     ra = np.atleast_1d(np.asarray(rule, dtype=object)).ravel()
     if not all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_))
                for v in ra) or (len(ra) and all(v is None for v in ra)):
@@ -112,7 +112,7 @@ def _approx_setup(x, y, method, yleft, yright, rule, f, ties, na_rm, ties_missin
         if rule[1] != rule[1]:
             raise RError("missing value where TRUE/FALSE needed")
         yright = NA_REAL if rule[1] == 1 else float(yv[-1])
-    # seit 1.6.4 wie R stopifnot(length(yleft) == 1L, length(yright) == 1L, length(f) == 1L) (T4-R3; bis dahin roher
+    # seit 1.6.4 wie R stopifnot(length(yleft) == 1L, length(yright) == 1L, length(f) == 1L) (bis dahin roher
     # TypeError); die f- und NA-Prüfung (C_ApproxTest) folgt in approx erst nach n und xout
     for nm, v in (("yleft", yleft), ("yright", yright), ("f", f)):
         if _rlen(v) != 1:
@@ -159,7 +159,7 @@ def _seq_int(frm, to, n):
     if not math.isfinite(to):
         raise RError("'to' must be a finite number")
     out = seq_len_out(frm, to, n)
-    n = int(math.ceil(float(n)))   # seit 1.6.4 wie R aufgerundet (C-061)
+    n = int(math.ceil(float(n)))   # seit 1.6.4 wie R aufgerundet
     rby = 0.0
     if n > 2:
         nint = float(n - 1)
@@ -185,7 +185,7 @@ def approx(x, y=None, xout=None, method="linear", n=50, yleft=None, yright=None,
     Ergebnis: ``RList`` mit ``x`` und ``y``.
     """
     ties_missing = ties is None
-    # Reihenfolge der Prüfungen seit 1.6.4 wie stats::approx 4.3.3 (T4-R3): method, rule, Werte, yleft/yright/f-Längen,
+    # Reihenfolge der Prüfungen seit 1.6.4 wie stats::approx 4.3.3: method, rule, Werte, yleft/yright/f-Längen,
     # n und xout, dann f und NA (C_ApproxTest)
     xv, yv, meth, yl, yr, nona, notna, nx, f = _approx_setup(
         x, y, method, yleft, yright, rule, f, _rmean if ties is None else ties, na_rm, ties_missing)
@@ -257,7 +257,7 @@ def filter(x, filter, method="convolution", sides=2, circular=False, init=None):
     if not is_mat:
         X = X.reshape(-1, 1)
     n, nser = X.shape
-    if n == 0:   # seit 1.6.4 wie R as.ts(x) (C-052)
+    if n == 0:   # seit 1.6.4 wie R as.ts(x)
         raise RError("'ts' object must have one or more observations")
     fv = np.atleast_1d(np.asarray(filter, dtype=np.float64)).ravel()
     nf = fv.size
@@ -267,7 +267,7 @@ def filter(x, filter, method="convolution", sides=2, circular=False, init=None):
     if method == "convolution":
         if nf > n:
             raise RError("'filter' is longer than time series")
-        sv = _as_int1(sides)   # seit 1.6.4 wie R as.integer(sides), NA mit Meldung (C-052)
+        sv = _as_int1(sides)   # seit 1.6.4 wie R as.integer(sides), NA mit Meldung
         if sv is None or sv not in (1, 2):
             raise RError("argument 'sides' must be 1 or 2")
         sides = sv

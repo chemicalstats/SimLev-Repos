@@ -38,7 +38,8 @@ Aufteilungen.}
 \item{purge, embargo}{Sperrzone und Embargo in Perioden der gewaehlten
 Frequenz (Zeilen der Renditen, ganze Zahlen >= 0, je Standard 2). Seit 1.6.4 hoechstens 10^8.}
 
-\item{frequency}{Siehe \code{\link[=portfolio_optimize]{portfolio_optimize()}}.}
+\item{frequency}{Siehe \code{\link[=portfolio_optimize]{portfolio_optimize()}}.
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 }
 \value{
 Objekt der Klasse \code{SimLevCPCV} mit

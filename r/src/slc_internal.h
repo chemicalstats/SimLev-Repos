@@ -55,6 +55,9 @@ extern "C" {
 #endif
 double slc_qnorm_std(double p, int lower) SL_NOTHROW;     /* slc_normal.cpp: Quantil ohne Prüfung, p in (0, 1) */
 double slc_lgamma_pos(double x) SL_NOTHROW;               /* slc_special.cpp: x > 0 */
+/* slc_vine.cpp: Kendalls tau-b (ganzzahlige Zählung, Quotient double-double); NaN bei n < 2, NaN in x oder y bzw.
+ * ohne Streuung; Arbeitsfelder ib (2 n) und db (2 n) vom Aufrufer (seit 1.6.6) */
+double slc_kendall_tau_b(int64_t n, const double *x, const double *y, int64_t *ib, double *db) SL_NOTHROW;
 #ifdef __cplusplus
 }
 #endif
@@ -62,7 +65,7 @@ double slc_lgamma_pos(double x) SL_NOTHROW;               /* slc_special.cpp: x 
 #ifdef __cplusplus
 #include <algorithm>
 /* Quantil Typ 7 (Hyndman/Fan 1996, Definition 7) der n >= 1 Werte x, die dabei umgeordnet werden (nth_element).
- * Seit 1.6.5 wie stats::quantile in R 4.3.3 (Befund C-093, Entscheidung 66): Index 1 + (n - 1) p, lo = floor(Index),
+ * Seit 1.6.5 wie stats::quantile in R 4.3.3: Index 1 + (n - 1) p, lo = floor(Index),
  * h = Index - lo, Ordnungsstatistiken xl = x(lo), xh = x(lo + 1) (1-basiert); bei h > 0 und xh != xl (1 - h) xl + h xh,
  * sonst xl ohne Rechnung (bis 1.6.4 xl + frac (xh - xl) mit frac aus (n - 1) p, in den letzten Stellen anders).
  * Eine Fassung fuer die Bandbreite (slc_kde.cpp), CDaR (research_core_impl.h, quantile7) und Serenity

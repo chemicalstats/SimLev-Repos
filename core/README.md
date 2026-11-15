@@ -13,7 +13,7 @@ double-Aufrufen); die öffentliche Schnittstelle (`slc.h`, `slc_*.h`, `simlev_ca
 Aufruf über Dateigrenzen Ausnahmepfade an und ordnete die heiße Schleife des MS-GARCH-Gradienten anders (Julia-Fit
 7 % langsamer). Mit ihr ist der Maschinencode jeder Kerndatei gleich dem mit `-fno-exceptions`. Belegt bitgleich gegen R 1.5.2
 (Gleichlauf und Zufallsprüfungen gegen `rlib152`, Ergebnisse der Bench-Aufgaben Byte für Byte); seit 1.6.2 mit
-genaueren Formeln (expm1/log1p, CAGR, Copula-Dichte) und Householder + QL statt Jacobi, Referenz R 1.6.2 (`rlib162`), seit 1.6.3 R 1.6.3 (`rlib163`, Zufallsreferenzen inhaltlich gleich 1.6.2), seit 1.6.4 R 1.6.4 (`rlib164`).
+genaueren Formeln (expm1/log1p, CAGR, Copula-Dichte) und Householder + QL statt Jacobi, Referenz R 1.6.2 (`rlib162`), seit 1.6.3 R 1.6.3 (`rlib163`, Zufallsreferenzen inhaltlich gleich 1.6.2), seit 1.6.4 R 1.6.4 (`rlib164`), seit 1.6.6 R 1.6.6 (`rlib166`).
 
 | Datei | Inhalt |
 |---|---|
@@ -43,6 +43,8 @@ genaueren Formeln (expm1/log1p, CAGR, Copula-Dichte) und Householder + QL statt 
 | `slc_prep.h`, `slc_prep.cpp` | seit 1.6.0: Kerne für Wirtsfunktionen großer Fälle (eigener SimLev-Code, Regeln von SimLev 1.5.2): Threads (`sl_par_threads`, `sl_par_run`; POSIX mit `SLC_THREADS`, Ergebnis unabhängig von der Zahl), Kalenderauffüllung von `simulation()` (`sl_cal_index`, `sl_cal_fill_real`, `sl_cal_fill_int`; bis 1.5.2 R `merge()`, Python und Julia je eine Schleife), Momentum-Scores (`sl_mom_back`, `sl_mom_score`; Rückblick ganzzahlig über den Kalender, LOCF, `rowMeans` in long double). Hüllen: `r/src/prep_r.cpp`, `python/src/_ext_slc_prep.cpp`, `julia/src/slib_prep.jl`. Prüfung: Gleichlauf `cal_fuzz.R`, `mom_fuzz.R` gegen R 1.5.2 |
 | `slc_bootpath.cpp` | seit 1.6.0: Pfadaufbau im Bootstrap (`sl_boot_path`: Kurspfade, Hebelprodukte, Zusatzreihen und Niveau-Variante eines Pfads in einem Aufruf; bis 1.5.2 `.build_path` je Sprache; seit 1.6.3 `sl_boot_path_src`: die Renditen als Zeilen `idx` der Quellrenditen mit Schrittweiten, ohne die Kopie `returns[idx, ]` je Pfad, Bit für Bit wie `sl_boot_path` auf der Kopie; Hüllen nur Python `slc_boot_path_src` und Julia per `ccall`, in R ohne messbaren Gewinn). Prüfung: `boot_fuzz.R` |
 | `slc_tcop.cpp`, `slc_opt_fmin.cpp` | seit 1.6.0: Profil-Likelihood der t-Copula ganz im Kern (`sl_tcop_fit` für `copula_fit`/`dependence_analysis`, `sl_tcop_nu` für `scenario_copula`; qt über `sl_qt_mt` auf mehreren Threads, im eigenen Abschnitt von `slc_special.cpp`) und Brent fmin wie `stats::optimize` als Frage/Antwort (`sl_fmin_init`/`_ask`/`_tell`, `sl_fmin`; Herkunftsblock, übersetzt über die bis 1.5.2 vorhandenen Ports). Fällt eine Auswertung nicht endlich aus oder warnt qt, rechnen die Sprachen wie bisher (gleiche Meldungen). Prüfung: `copula_fuzz.R` |
+| `slc_cop.h`, `slc_cop.cpp` | seit 1.6.6: bivariate Copula-Familien (Unabhängigkeit, Gauß, t, Clayton, Gumbel, Frank, Joe, Galambos, Tawn Typ 1/2) mit Rotationen 90/180/270: Log-Dichte, Verteilung, h-Funktionen und ihre Umkehrung (geschlossen bzw. Brent-Nullstelle `sl_r_zeroin2`), Kendalls τ und zurück (adaptive Gauß-Legendre-Quadratur), Tail-Koeffizienten, Pseudo-ML-Anpassung je Familie (`sl_cop_fit`; die fünf alten Familien Bit für Bit wie `copula_fit` bis 1.6.5, Tawn mit projiziertem BFGS), Auswahl nach AIC/BIC (`sl_cop_select`), Unabhängigkeitstest (Genest & Favre 2007). Schnittstelle für die Vine-Copula. Hüllen: `r/src/cop_r.cpp`, `python/src/_ext_slc_cop.cpp`, `julia/src/slib_cop.jl`. Prüfung: Bereich `copula`, Zufallsfamilie `cop_fuzz.R`; Orakel pyvinecopulib 1.0.1, evd 2.3-7.1 |
+| `slc_vine.h`, `slc_vine.cpp` | seit 1.6.6: reguläre Vine-Copulas aus den Familien von `slc_cop`: Baumwahl (R-Vine nach Dißmann et al. 2013 über den maximalen Spannbaum nach Kruskal mit |τ|, C-Vine mit Wurzel nach größter Summe |τ|, D-Vine-Pfad exakt nach Held & Karp bis 15 Reihen, darüber genähert; Vorgabe `order`), feste Kandidatennummerierung und Gleichstandsregeln, sequentielle Schätzung je Baum (Aufgaben Kante × Familie dynamisch auf Threads, Auswahl wie `sl_cop_select`; Kürzung, Unabhängigkeitstest), Kendalls τ-b wie `kendall_tau_core`, R-Vine-Matrix (`sl_vine_fit`); Ziehreihenfolge mit Stress-Bändern (dynamische Programmierung über die Kanten, `sl_vine_order`); Simulation über die inverse Rosenblatt-Transformation blockweise mit frühem Verwerfen (`sl_vine_sim`). Ergebnis unabhängig von Threads und Blockgröße. Hüllen: `r/src/cop_r.cpp`, `python/src/_ext_slc_cop.cpp`, `julia/src/slib_cop.jl`. Prüfung: Bereich `vine`, Zufallsfamilie `vine_fuzz.R`; Orakel VineCopula 2.6.1, rvinecopulib 1.0.0.1.0 |
 
 **Geteilte C++-Kerne von R, Python und Julia:** Auch die C++-Kerne liegen hier: `simlev_core.h` (Aufbau, Host-Schnittstelle, `NA`),
 `engine_core_impl.h` (Tagesengine; bis 1.3.0 `simulation_core_impl.h`, `fifo_core_impl.h`,
@@ -121,6 +123,41 @@ Festschreibung am letzten NAV-Tag des Jahres; meldet den ersten Tag ohne Anteils
 NAV-Tage, Jahr je Tag und Meldungen bleiben in den Sprachen. Hüllen: `r/src/research_core.cpp`
 (`C_wrapper_nav_core`), `python/src/_ext_research.cpp`, `simlev_cabi.cpp` (`simlev_c_wrapper_nav`). Prüfung
 zusätzlich: Gleichlauf `nav_fuzz.R` gegen R 1.5.0.
+
+**Indikatorbibliothek (seit 1.6.6):** `indikatoren.tsv` beschreibt alle 33 Funktionen der Skizze
+`p166/vor/ind/skizze.md` (Fassung 2) mit Methoden (Kennzahl, Stand der Umsetzung, Ausgaben, Grenzfälle der
+Sonderfallliste), Argumenten (Platz im Parameterfeld, Typ, Bereich und Standard je Methode, Herkunft des Standards, Quelle; Standard
+des Erfinders, sonst von TTR, sonst von TA-Lib, ohne alle drei Pflicht). `gen_indikatoren.py` (nur Standardbibliothek) erzeugt daraus `indicator_ids.h` (Kennzahlen,
+Parameterplätze, `n_par`, `n_out`, Standards, Bereiche, Geltung je Methode), `r/R/indicators_spec.R`,
+`python/simlev/_indicators_spec.py`, `julia/src/indicators_spec.jl` und die Standardtabellen der Hilfe (zwischen den Marken
+`indikatoren.tsv: Beginn/Ende <funktion>` in `r/man/<funktion>.Rd`, `python/simlev/indicators.py`, `julia/src/indicators.jl`)
+und prüft die Signaturen der drei Sprachen; `sync.py --write` ruft ihn, `--check` prüft ihn. `indicator_core_impl.h`
+(Muster `research_core_impl.h`, Host-Makros dazu `SIMLEV_IND_VIEW`/`SIMLEV_IND_PTR`) enthält den Treiber für k
+Eingabespalten: Handelstage (`trading_mask`: Vektor alle Zeilen mit Zählung des Wochenendmusters; Tabelle Attribut
+`filled`, sonst bei Kalendertagsdaten (Sonntagszeilen) Wochenend- und Werktage mit unverändertem Kurs, oder alle; `ppy` aus den
+Tagesnummern), Schnitt der Masken, Abschnitte aus endlichen Werten, laufende Größen über Lücken, Verteilung mit dem Vorwert,
+Prüfung von Familie, Methode, `n_par`, `n_out` und Parametern gegen `indicator_ids.h`. Familien je Paket in eigenen Dateien
+(`indicator_roll.h` Fenster: ruft `roll_mean_core`, `roll_max_core`, `roll_cov_core` aus `research_core_impl.h`, ohne sie zu
+verlegen; `indicator_rec.h` Rekursion; seit 1.6.6 `indicator_stat.h` Ordnungsstatistiken über einen Fenwick-Baum,
+Korrelation und Regression; seit 1.6.6 `indicator_mom.h` Momentum #10–#19 und `indicator_vol.h` Volatilität, Bänder,
+Stopps #20–#23, die gleitende Mittel über den Kernweg von `indicator_ma` (`ind_ma_seg`) nutzen; die Änderungsrate in
+Kalendermonaten rechnet der Treiber über die Tagesnummern aller Handelstage; seit 1.6.6 `indicator_trend.h`
+Ichimoku, Aroon, ADX, Effizienzmaße, Sharpe/Sortino und `indicator_state.h` Parabolic SAR und Drawdown; seit 1.6.6
+`indicator_ehlers.h` adaptive Mittel, Hilbert-Kern, Ehlers-Filter und Center of Gravity, Hüllen in eigenen Dateien
+`indicators_ehlers.*`; seit 1.6.6 `indicator_persist.h` Hurst, DFA, Varianzquotient und Turbulenz über mehrere
+Spalten mit `sl_chol` aus `slc_linalg`, Hüllen in `indicators_persistence.*`). Die Teile
+`indicator_*.h` gehen in alle drei Ziele. Hüllen: `r/src/indicator_core.cpp`
+(`C_ind_mask`, `C_ind_run`), `python/src/_ext_indicator.cpp` (`ind_mask`, `ind_run`), `simlev_cabi.cpp`
+(`simlev_c_ind_mask`, `simlev_c_indicator`); die Prüfung der Argumente mit den Meldungen machen `.ind_call` (R) und
+`_ind_call` (Python, Julia) in fester Reihenfolge aus der Spezifikation. Prüfung: Bereich `indikatoren` (Gleichlauf,
+Fehler; seit 1.6.6 dazu Bereich `indikatoren_i3c`), Zufallsfamilie `ind` (`tests/werkzeuge/gleichlauf/ind_fuzz.R`, Teil
+I3c in `ind_fuzz_i3c.R`), Orakel TTR/TA-Lib (`tests/werkzeuge/indikatoren/`, Teil I3c mit pracma und Basis-R in `orakel_i3c.R`).
+
+**Meldungen der Indikatorbibliothek:** Schlüssel je Paket mit eigenem Präfix (`i1a.`, `i1b.`, `i2.`, `i3a.`, `i3b.`,
+`i3c.`). Am Ende der Tabelle `eingabe` in `meldungen.tsv` steht je Paket ein Block zwischen den Kommentarzeilen
+`# --- Indikatorbibliothek 1.6.6: Paket <P> …` und `# --- Ende Paket <P> ---`; ein Paket fügt seine Zeilen nur in seinem
+Block unmittelbar vor der Endmarke ein (nie dahinter), damit gleichzeitig laufende Pakete sich nicht berühren.
+Danach `python3 core/gen_meldungen.py`.
 
 Kopien (Pakete bauen nur aus ihrem Teilbaum): `r/src/` (flach), `python/src/core/`,
 `julia/deps/core/` (slc, die geteilten Kerne und `simlev_cabi.cpp`). Die Hüllen gibt es nur je Sprache: `r/src/slc_r.cpp` (+ `r/R/slc.R`),

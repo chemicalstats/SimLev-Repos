@@ -67,7 +67,7 @@ import struct
 import numpy as np
 import pandas as pd
 
-from . import _wctype as _wct   # glibc-Zeichenklasse print (seit 1.6.4, C-047)
+from . import _wctype as _wct   # glibc-Zeichenklasse print (seit 1.6.4)
 
 __all__ = [
     "NA_REAL", "set_options", "r_round", "signif", "fround", "fprec", "as_character", "paste", "format",
@@ -94,7 +94,7 @@ def _isnan_num(v):
 def _r_as_int1(v):
     """``asInteger`` von R für ein Argument: erstes Element, Wahrheitswert 0/1, Zahl zur Null hin, Text wie
     ``as.integer``; NA, NaN und Werte außerhalb des int-Bereichs als ``None`` (außerhalb mit der Warnung von R).
-    Seit 1.6.4 (C-012) für die Prüfung von ``digits``/``nsmall`` wie R."""
+    Seit 1.6.4 für die Prüfung von ``digits``/``nsmall`` wie R."""
     import warnings
     if isinstance(v, (list, tuple, np.ndarray, pd.Series)):
         a = list(np.asarray(v, dtype=object).ravel()) if not isinstance(v, pd.Series) else list(v)
@@ -106,7 +106,7 @@ def _r_as_int1(v):
     if isinstance(v, (bool, np.bool_)):
         return int(bool(v))
     if isinstance(v, str):
-        # seit 1.6.5 (CR2-Q-3) wie R's IntegerFromString: leerer Text NA ohne Warnung, sonst R_strtod (Hex, Ziffern nur
+        # seit 1.6.5 wie R's IntegerFromString: leerer Text NA ohne Warnung, sonst R_strtod (Hex, Ziffern nur
         # ASCII) mit Rest nur aus Leerraum; NaN ohne Warnung, außerhalb des int-Bereichs (auch Inf) die Bereichswarnung
         # (bis 1.6.4 Python-float(): "0x10" NA, "1_0" 10, Warnungen anders als R)
         from .rnum import r_strtod
@@ -132,7 +132,7 @@ def _r_as_int1(v):
 
 def _r_as_lgl1(v):
     """``asLogical`` von R für ein Argument: erstes Element; Zahl ungleich 0 TRUE, NaN NA; Text "TRUE"/"true"/"True"/
-    "T" bzw. "FALSE"/"false"/"False"/"F", sonst NA; leer NA. Ergebnis True, False oder None (NA). Seit 1.6.4 (C-056)."""
+    "T" bzw. "FALSE"/"false"/"False"/"F", sonst NA; leer NA. Ergebnis True, False oder None (NA). Seit 1.6.4."""
     if isinstance(v, (list, tuple, np.ndarray, pd.Series)):
         a = list(np.asarray(v, dtype=object).ravel()) if not isinstance(v, pd.Series) else list(v)
         if not a:
@@ -152,8 +152,8 @@ def _r_as_lgl1(v):
 
 
 def _r_lgl_arg(v, what):
-    """Wahrheitswert eines Arguments wie R ``asLogical`` mit Abbruch „invalid 'what' argument“ bei NA (seit 1.6.4,
-    C-056; bis 1.6.3 bool(), das NaN und "no" als TRUE las)."""
+    """Wahrheitswert eines Arguments wie R ``asLogical`` mit Abbruch „invalid 'what' argument“ bei NA (seit 1.6.4;
+    bis 1.6.3 bool(), das NaN und "no" als TRUE las)."""
     b = _r_as_lgl1(v)
     if b is None:
         raise ValueError("invalid '%s' argument" % what)
@@ -161,7 +161,7 @@ def _r_lgl_arg(v, what):
 
 
 def _r_match_arg(arg, choices):
-    """``match.arg(arg, choices)`` von R (seit 1.6.4, C-056): NULL bzw. alle Wahlwerte ergeben den ersten, sonst ein
+    """``match.arg(arg, choices)`` von R (seit 1.6.4): NULL bzw. alle Wahlwerte ergeben den ersten, sonst ein
     Text, eindeutiger Teilanfang erlaubt; Meldungen wie R."""
     choices = tuple(choices)
     if arg is None:
@@ -181,7 +181,7 @@ def _r_match_arg(arg, choices):
 
 
 def _chk_digits(digits, kind="format"):
-    """``digits`` wie R prüfen (seit 1.6.4, C-012, Entscheidung 77): 1 bis 22; ``kind`` "format" (format(),
+    """``digits`` wie R prüfen (seit 1.6.4): 1 bis 22; ``kind`` "format" (format(),
     format.data.frame) oder "print" (print.default). ``None`` bleibt ``None``. Ergebnis: ganze Zahl."""
     if digits is None:
         return None
@@ -195,7 +195,7 @@ def _chk_digits(digits, kind="format"):
 
 
 def _chk_nsmall(nsmall):
-    """``nsmall`` wie R prüfen (seit 1.6.4, C-012, Entscheidung 77): ganze Zahl 0 bis 20."""
+    """``nsmall`` wie R prüfen (seit 1.6.4): ganze Zahl 0 bis 20."""
     n = _r_as_int1(nsmall)
     if n is None or n < 0 or n > 20:
         raise ValueError("invalid 'nsmall' argument")
@@ -215,7 +215,7 @@ def set_options(**kw):
             raise KeyError(k)
         if k == "digits.secs" and not (v is None or isinstance(v, (bool, int, float, np.integer, np.floating))):
             raise TypeError("digits_secs: None oder eine Zahl")
-        if k == "digits":   # seit 1.6.4 (C-012, Entscheidung 77) wie R options(digits =)
+        if k == "digits":   # seit 1.6.4 wie R options(digits =)
             d = _r_as_int1(v)
             if d is None or d < 1 or d > 22:
                 raise ValueError("invalid 'digits' parameter, allowed 1...22")
@@ -585,7 +585,7 @@ def _m2_text(v):
 
 
 def _m2_digits(digits):
-    """digits von round/signif wie R's Math2 (seit 1.6.4, C-040): NULL und Länge 0 „invalid second argument of length
+    """digits von round/signif wie R's Math2 (seit 1.6.4): NULL und Länge 0 „invalid second argument of length
     0“, Text „non-numeric argument to mathematical function“; NA (None, nan) bleibt NA."""
     from .rlist import RList
     if digits is None or isinstance(digits, RList):
@@ -613,7 +613,7 @@ def _m2_values(a):
 def _math2(f, x, digits):
     from .rlist import RList
     if isinstance(x, pd.DataFrame):
-        # seit 1.6.4 wie R Math.data.frame (C-040): nur Zahlen- und logische Spalten, sonst „non-numeric-alike
+        # seit 1.6.4 wie R Math.data.frame: nur Zahlen- und logische Spalten, sonst „non-numeric-alike
         # variable(s) in data frame: …“ (bis 1.6.3 Python-Fehler aus float())
         # Typen je Spaltenposition (x[c] wäre bei doppelten Spaltennamen ein DataFrame)
         bad = [str(c) for c, dt in zip(x.columns, x.dtypes) if isinstance(dt, pd.CategoricalDtype)
@@ -628,7 +628,7 @@ def _math2(f, x, digits):
             raise ValueError("non-numeric argument to mathematical function")
         return pd.Series(_math2(f, x.to_numpy(dtype=np.float64, na_value=NA_REAL), digits), index=x.index,
                          name=x.name)
-    # seit 1.6.4 wie R (C-040): NULL, Text, Faktor und Listen sind ein Fehler, NA bleibt NA, digits wird auch bei einem
+    # seit 1.6.4 wie R: NULL, Text, Faktor und Listen sind ein Fehler, NA bleibt NA, digits wird auch bei einem
     # Skalar recycelt; ganze Zahlen bleiben nur bei digits >= 0 unverändert (bis 1.6.3 auch bei digits < 0, z. B.
     # round(15L, -1) = 15 statt 20)
     if x is None or isinstance(x, (RList, pd.Categorical)) or isinstance(x, (str, bytes)):
@@ -860,7 +860,7 @@ def _wcwidth(k):
 
 
 def _printable(k):
-    """Druckbar wie R unter Linux (glibc 2.39 iswprint in C.UTF-8; seit 1.6.4 feste Tabelle, C-047; bis 1.6.3 nach der
+    """Druckbar wie R unter Linux (glibc 2.39 iswprint in C.UTF-8; seit 1.6.4 feste Tabelle; bis 1.6.3 nach der
     Unicode-Fassung von Python, mit Unicode 15.1 gleich)."""
     return _wct.iswprint(k)
 
@@ -956,7 +956,7 @@ def _format_string(strs, quote=0):
 
 def nchar(x, type="chars"):
     """``nchar(x, type)``: 'chars', 'bytes' oder 'width' (seit 1.6.4 wie R: Teilanfang erlaubt, sonst „invalid 'type'
-    argument“; ein Faktor ist ein Fehler; C-049, C-056)."""
+    argument“; ein Faktor ist ein Fehler)."""
     if isinstance(x, pd.Categorical) or (isinstance(x, pd.Series) and isinstance(x.dtype, pd.CategoricalDtype)):
         raise ValueError("'nchar()' requires a character vector")
     t = type if isinstance(type, str) else None
@@ -968,7 +968,7 @@ def nchar(x, type="chars"):
     res = []
     for s in v.v:
         if s is None:
-            # seit 1.6.4 wie R (keepNA = NA, C-039): NA ergibt für "chars" und "bytes" NA (dann double mit NA_REAL wie
+            # seit 1.6.4 wie R (keepNA = NA): NA ergibt für "chars" und "bytes" NA (dann double mit NA_REAL wie
             # ganze Zahlen mit NA in RExpr), für "width" 2; bis 1.6.3 immer 2
             res.append(2 if type == "width" else None)
         elif type == "bytes":
@@ -1035,7 +1035,7 @@ def _paste_str1(v, msg):
 
 
 def paste(*args, sep=" ", collapse=None):
-    """``paste(..., sep, collapse)`` (NA wird zu "NA"). Seit 1.6.4 wie R (RP, C-056): ``sep`` und ``collapse`` nur
+    """``paste(..., sep, collapse)`` (NA wird zu "NA"). Seit 1.6.4 wie R (RP): ``sep`` und ``collapse`` nur
     Text (erster Wert), sonst „invalid separator“ bzw. „invalid 'collapse' argument“ (bis 1.6.3 Python-Fehler)."""
     sep = _paste_str1(sep, "invalid separator")
     if collapse is not None:
@@ -1043,7 +1043,7 @@ def paste(*args, sep=" ", collapse=None):
     vecs = []
     for a in args:
         v = _as_v(a)
-        if v.type == "NULL":   # seit 1.6.5 (CR2-R-6) wie R ein leerer Vektor ("" neben anderen; bis 1.6.4 übergangen)
+        if v.type == "NULL":   # seit 1.6.5 wie R ein leerer Vektor ("" neben anderen; bis 1.6.4 übergangen)
             vecs.append([])
             continue
         s = ["NA" if q is None else q for q in _as_character_list(v)]
@@ -1170,7 +1170,7 @@ def format(x, format=None, *, trim=False, digits=None, nsmall=0, justify=_JUSTIF
                  decimal_mark, zero_print, drop0trailing, type)
         if any(not _is_default(a, b)
                for a, b in zip(extra, (None, False, 0, None, None, "", 3, "", 5, None, None, False, None))):
-            # seit 1.6.4 wie R format.data.frame (C-041): alle Angaben gehen an format() jeder Spalte (bis 1.6.3 nur
+            # seit 1.6.4 wie R format.data.frame: alle Angaben gehen an format() jeder Spalte (bis 1.6.3 nur
             # digits, na.encode und justify; width, nsmall usw. fielen still weg)
             def col(c):
                 r = globals()["format"](x[c].reset_index(drop=True), format, trim=trim, digits=digits, nsmall=nsmall,
@@ -1181,7 +1181,7 @@ def format(x, format=None, *, trim=False, digits=None, nsmall=0, justify=_JUSTIF
                 return [r] if isinstance(r, str) else list(np.asarray(r, dtype=object))
             return pd.DataFrame({c: col(c) for c in x.columns}, index=x.index)
         if x.shape[1]:
-            digits = _chk_digits(digits)   # seit 1.6.4 wie R (format.data.frame formatiert jede Spalte; C-012)
+            digits = _chk_digits(digits)   # seit 1.6.4 wie R (format.data.frame formatiert jede Spalte)
         return pd.DataFrame({c: _fmt_column(x[c], digits=digits, na_encode=na_encode, justify=justify)
                              for c in x.columns}, index=x.index)
     if isinstance(x, np.ndarray) and x.ndim >= 2:
@@ -1194,7 +1194,7 @@ def format(x, format=None, *, trim=False, digits=None, nsmall=0, justify=_JUSTIF
     if v.type == "Date":
         res = _date_nan(_format_date_list(v.v, [format or "%Y-%m-%d"]), v)
         return _out(res, v)
-    # seit 1.6.4 (C-012, C-056, Entscheidung 77) wie R format.default/do_format: justify über match.arg, dann trim,
+    # seit 1.6.4 wie R format.default/do_format: justify über match.arg, dann trim,
     # digits (1 bis 22), nsmall (0 bis 20), width, na.encode und scientific in dieser Reihenfolge mit R's Meldungen
     # (bis 1.6.3 lasen die Tabellen des Kerns außerhalb, bool() las NaN und "no" als TRUE)
     justify = _r_match_arg(justify, ("left", "right", "centre", "none"))
@@ -1445,7 +1445,7 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
                 v = _coerce(v, "integer")
         else:
             raise ValueError('\'format\' must be one of {"f","e","E","g","G", "fg", "s"}')
-    if v.type == "logical":   # seit 1.6.4 wie R (C-049): formatC(<logisch>) ist ein Fehler
+    if v.type == "logical":   # seit 1.6.4 wie R: formatC(<logisch>) ist ein Fehler
         raise ValueError("unsupported type ")
     if mode == "integer":
         vals = [float(i) for i in v.v.tolist()]
@@ -1477,7 +1477,7 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
         raise ValueError("missing value where TRUE/FALSE needed")
     elif width == 0:
         width = digits
-    # seit 1.6.4 (C-011, FW6-6) wie R: width außerhalb des int-Bereichs wird NA (Warnung bei as.integer in i.strlen
+    # seit 1.6.4 wie R: width außerhalb des int-Bereichs wird NA (Warnung bei as.integer in i.strlen
     # und bei asInteger im Kern), und R kann dann bzw. ab i.strlen >= 2147483645 den Puffer nicht anlegen; bis 1.6.3
     # Absturz bzw. leerer Text
     if _r_as_int1(width) is None:
@@ -1595,7 +1595,7 @@ def sprintf(fmt, *args):
 def _format_date_list(days, fmts):
     """format.Date für Tage seit 1970-01-01 (Länge max(n, nf) mit Wiederholung); NA/NaN/±Inf, ``None`` -> ``None``.
     ``%OS`` ohne Ziffer nach ``digits.secs`` (:func:`set_options`); Ergebnis über 2048 Bytes: ValueError wie R.
-    Seit 1.6.4 (C-057) wie R 4.3.3: Inf und -Inf als "Inf", "-Inf" bei jeder Vorlage; NaN (nicht NA) ergänzt der
+    Seit 1.6.4 wie R 4.3.3: Inf und -Inf als "Inf", "-Inf" bei jeder Vorlage; NaN (nicht NA) ergänzt der
     Aufrufer über die NA-Maske (_date_nan)."""
     d = np.ascontiguousarray(days, dtype=np.float64)
     out = _ext.slc_r_format_date(d, list(fmts), _digits_secs())
@@ -1609,7 +1609,7 @@ def _format_date_list(days, fmts):
 
 
 def _date_nan(out, v):
-    """NaN-Tage (nicht NA) wie R als "NaN" (seit 1.6.4, C-057)."""
+    """NaN-Tage (nicht NA) wie R als "NaN" (seit 1.6.4)."""
     n = len(v.v)
     for i in range(len(out)):
         k = i % n
@@ -1627,13 +1627,13 @@ def format_date(x, fmt="%Y-%m-%d"):
     if v.type in ("double", "integer"):
         v = _coerce(v, "Date")
     elif v.type == "character":
-        # Text wie as.Date() (seit 1.6.4, C-021/P12-R17: Format nach dem ersten Element ungleich NA, "%Y-%m-%d" oder
+        # Text wie as.Date() (seit 1.6.4/P12-R17: Format nach dem ersten Element ungleich NA, "%Y-%m-%d" oder
         # "%Y/%m/%d", sonst Fehler wie R; bis 1.6.3 nur ISO je Element, sonst still NA)
         from .rexpr import CHR, _as_date
-        dd = _as_date(CHR(list(v.v)))   # Tage als double, NA = NA_REAL (seit 1.6.4, C-003)
+        dd = _as_date(CHR(list(v.v)))   # Tage als double, NA = NA_REAL (seit 1.6.4)
         days = [math.nan if d != d else float(d) for d in dd]
         v = _V("Date", np.array(days, np.float64), np.array([d != d for d in dd], bool), names=v.names, scalar=v.scalar)
-    # seit 1.6.4 (C-057) wie R format.POSIXlt: NA in der Vorlage „missing value where TRUE/FALSE needed“, keine bzw. keine
+    # seit 1.6.4 wie R format.POSIXlt: NA in der Vorlage „missing value where TRUE/FALSE needed“, keine bzw. keine
     # Textvorlage „invalid 'format' argument“ (bis 1.6.3 wurde z. B. TRUE als Vorlage "TRUE" gelesen)
     if fmt is None:
         fmt = "%Y-%m-%d"
@@ -1771,12 +1771,12 @@ def print_vector(x, names=None, digits=None, quote=None, right=False, type=None)
     v = _as_v(x, type)
     if names is not None:
         v.names = [None if _is_na_scalar(s) else str(s) for s in names]
-        # seit 1.6.4 wie R names<- (C-058): zu lange Namen sind ein Fehler, zu kurze werden mit NA ergänzt
+        # seit 1.6.4 wie R names<-: zu lange Namen sind ein Fehler, zu kurze werden mit NA ergänzt
         if len(v.names) > len(v):
             from .linalg import RError
             raise RError("'names' attribute [%d] must be the same length as the vector [%d]" % (len(v.names), len(v)))
         v.names = v.names + [None] * (len(v) - len(v.names))
-    digits = _chk_digits(digits, "print")   # seit 1.6.4 wie R print.default (C-012, Entscheidung 77)
+    digits = _chk_digits(digits, "print")   # seit 1.6.4 wie R print.default
     return "\n".join(_print_vec_v(v, digits, quote, right))
 
 
@@ -1921,7 +1921,7 @@ def _matrix_lines(cols, ctype, r, c, rl, cl, rn=None, cn=None, quote=0, right=Fa
         if cn is not None:
             lines.append(" " * rlabw + cn)
         if rn is not None:
-            # seit 1.6.4 wie R printMatrix (C-038): Rprintf("%*s", -rlabw, rn) füllt nach Bytes auf (bis 1.6.3 nach
+            # seit 1.6.4 wie R printMatrix: Rprintf("%*s", -rlabw, rn) füllt nach Bytes auf (bis 1.6.3 nach
             # Zeichen: bei Umlauten ein Leerzeichen mehr als R)
             return rn + " " * max(0, rlabw - len(rn.encode("utf-8", "surrogateescape")))
         return " " * rlabw
@@ -1991,11 +1991,11 @@ def print_matrix(m, rownames=None, colnames=None, quote=True, right=False, digit
     if colnames is not None:
         cl = [None if _is_na_scalar(s) else str(s) for s in colnames]
     r, c = a.shape
-    for k, (lab, ext) in enumerate(((rl, r), (cl, c)), start=1):   # seit 1.6.4 wie R dimnames<- (C-058)
+    for k, (lab, ext) in enumerate(((rl, r), (cl, c)), start=1):   # seit 1.6.4 wie R dimnames<-
         if lab is not None and len(lab) != ext:
             from .linalg import RError
             raise RError("length of 'dimnames' [%d] not equal to array extent" % k)
-    digits = _chk_digits(digits, "print")   # seit 1.6.4 wie R print.default (C-012, Entscheidung 77)
+    digits = _chk_digits(digits, "print")   # seit 1.6.4 wie R print.default
     whole = _as_v(a.ravel(order="F") if a.size else np.zeros(0), type)
     if a.size == 0 and type is None:
         whole = _V("logical", np.zeros(0, bool))
@@ -2022,7 +2022,7 @@ def _df_rownames(df):
 
 
 def _is_default(a, b):
-    """a ist der Standardwert b (gleicher Typ und Wert; für C-041)."""
+    """a ist der Standardwert b (gleicher Typ und Wert)."""
     import builtins
     return a is b or (b is not None and builtins.type(a) is builtins.type(b) and a == b)
 
@@ -2047,7 +2047,7 @@ def format_data_frame(df, digits=None, types=None):
     """``format.data.frame``: Liste formatierter Spalten (str/None); wie R mit ``na.encode = FALSE``,
     ``justify = "none"`` (seit 1.6.3 ohne die nie übergebenen Argumente dafür)."""
     if df.shape[1]:
-        digits = _chk_digits(digits)   # seit 1.6.4 wie R format() je Spalte (C-012, Entscheidung 77)
+        digits = _chk_digits(digits)   # seit 1.6.4 wie R format() je Spalte
     types = types or {}
     return [_fmt_column(df.iloc[:, j], digits, False, "none", types.get(df.columns[j]))
             for j in range(df.shape[1])]

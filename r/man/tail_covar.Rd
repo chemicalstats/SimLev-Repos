@@ -31,7 +31,8 @@ eine Warnung, wenn im Rand erwartet weniger als 5 Beobachtungen liegen
 (Perioden mal min(q, 1 - q) < 5; eigene Schwelle).}
 
 \item{frequency}{Renditefrequenz: \code{"week"} (Standard, ISO-Woche),
-\code{"day"} oder \code{"month"}.}
+\code{"day"} oder \code{"month"}.
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 }
 \value{
 Objekt der Klasse \code{SimLevCoVaR} mit

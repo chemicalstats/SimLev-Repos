@@ -8,7 +8,7 @@ vergleichbar bleiben und bitgleich rechnen:
 1. ``_sim_check_inputs``   Eingabeprüfung, Steuer- und Gebühreneinstellungen
 2. ``_sim_prepare_data``   Kalenderraster, LOCF; ``_sim_build_state`` (``sim_mem``);
    ``_sim_build_calendar`` (Angaben der Termine, Ereignis-Spalte, Prüfungen)
-3.-5. ``_sim_engine_run``  Termine, Tages-Flags und Startgewichte (``core/prepare_core_impl.h``),
+3.-5. ``_sim_engine_input``/``_sim_engine_finish``  Termine, Tages-Flags und Startgewichte (``core/prepare_core_impl.h``),
    Tagesschleife und Abschluss des letzten Jahres im gemeinsamen C++-Kern (``core/engine_core_impl.h``)
 6. ``_sim_evaluate`` (Kern ``core/evaluate_core_impl.h``), ``_sim_result``
 
@@ -40,7 +40,7 @@ from ._sim_phases import (
     _sim_prepare_data,
 )
 from . import _ext
-from ._sim_engine import _REP_KEYS, _engine_reports, _sim_engine_finish, _sim_engine_input, _sim_engine_run  # noqa: F401
+from ._sim_engine import _REP_KEYS, _engine_reports, _sim_engine_finish, _sim_engine_input
 from . import _sim_blocks as _blocks
 from ._pruefen import chk_scalar
 from ._sim_evaluate import (
@@ -529,7 +529,7 @@ def simulation(
                                 tax=simlev.tax_profile(rate=26.375), liquidate=True, risk_free=2)
         print(res["cagr"], res["tax_report"]["total_taxes_paid"])
     """
-    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (Entscheidung 4; R: c(TRUE) ist TRUE)
+    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (R: c(TRUE) ist TRUE)
     start_value, risk_free, fractions, liquidate, details = (
         chk_scalar(v) for v in (start_value, risk_free, fractions, liquidate, details))
     if isinstance(costs, _CostsDefault):
@@ -644,7 +644,7 @@ def _simulation_flat(
             order_fee=order_fee, dca_fee=dca_fee, harvest_mode=harvest_mode,
             taxable_income=taxable_income, tariff=tax_tariff, liquidate=liquidate)
         from ._sim_base import _fee_spec
-        cfg["fee_cust"] = _fee_spec(custody_fee, "simulation", "custody_fee")   # seit 1.6.5 (Entscheidung 150)
+        cfg["fee_cust"] = _fee_spec(custody_fee, "simulation", "custody_fee")   # seit 1.6.5
         st = _num_vec(split_thresh) if split_thresh is not None else None
         prep = _sim_prepare_data(cfg["data"], cfg["pre_filled"], base_rate_flex, base_rate_data)
         sim = _sim_build_state(prep["data"], cfg["strategy"], prep["start_date"],
@@ -658,7 +658,7 @@ def _simulation_flat(
         ew = cal["event_weight"] if cfg["event_col"] is not None else event_weight
         return cfg, st, prep, sim, cal, ew
 
-    # seit 1.6.5 (Paket E, Studienkern _sim_prepared.py): in einer Studie rechnet ein Lauf, den _sim_call_study als
+    # seit 1.6.5 (Studienkern _sim_prepared.py): in einer Studie rechnet ein Lauf, den _sim_call_study als
     # Vorlage merken will, die Phasen 1 und 2 zuerst still (_probe); blieben sie ohne Meldung, gelten ihre Ergebnisse
     # (sie hätten nichts ausgegeben), sonst laufen sie wie bisher noch einmal mit allen Meldungen
     got = _probe(phases) if _cap_take() else None

@@ -83,6 +83,13 @@ d2$a <- 100 * cumprod(1 + rnorm(n2, 3e-4, 0.01)); d2$b <- 100 * cumprod(1 + rnor
 d2$c <- 100 * cumprod(1 + rnorm(n2, 2e-4, 0.007))
 d2s <- d2[c(n2:1001, 1:1000), ]
 I2 <- list(d2 = d2)
+# seit 1.6.6: periods mit frequency day/week/month; Kalendertagsdaten mit filled, auch unsortiert (filled mitsortiert)
+d3 <- d2[1:700, c("date", "a", "b")]; wd3 <- as.integer(format(d3$date, "%u"))
+for (k in 2:nrow(d3)) if (wd3[k] >= 6) d3[k, c("a", "b")] <- d3[k - 1, c("a", "b")]
+fa3 <- wd3 >= 6; fa3[c(120, 121, 360)] <- TRUE                 # dazu eigene Feiertage
+for (k in c(120, 121, 360)) d3[k, c("a", "b")] <- d3[k - 1, c("a", "b")]
+o3 <- c(400:700, 1:399)
+EIN[["optimize/ro_periods"]] <- list(d2 = d2, d3 = d3, fa3 = fa3, o3 = o3)
 
 # Vorspann je Szenario bzw. Tabellenzeile (gemeinsame Objekte des Moduls)
 VOR <- list(r = r"()",
@@ -290,11 +297,11 @@ result = O.portfolio_risk_contributions(R4, pd.Series({'A': 0.5, 'B': 0.5}), mea
 result = O.portfolio_risk_contributions(R4, pd.Series({'A': 0.5, 'B': simlev._r.fmt.NA_REAL})))",
     r"(result = O.portfolio_risk_contributions(R4, SL.named("A" => 0.5, "B" => SL.NA)))", inp = ein("optimize/rc_err_na", c("R4")))))
 TB("portfolio_rolling", "Meldungen und Warnungen von portfolio_rolling je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
-  zeile("ro_fail",   # seit 1.6.4 ganze Jahre (Entscheidung 70): statt window = 0.5 ein Kurs je 61 Tage (5 Monatsrenditen je Jahr)
+  zeile("ro_fail",   # seit 1.6.4 ganze Jahre: statt window = 0.5 ein Kurs je 61 Tage (5 Monatsrenditen je Jahr)
     r"(w <- portfolio_rolling(d2[seq(1, nrow(d2), by = 61), ], c('a', 'b'), window = 1, frequency = 'month'); list(w, attr(w, 'failed_dates')))",
     r"(w = O.portfolio_rolling(d2.iloc[::61].reset_index(drop=True), ['a', 'b'], window=1, frequency='month'); result = [w, w.attrs['failed_dates']])",
     r"(w = O.portfolio_rolling(SL.rows(d2, 1:61:SL.nrow(d2)), ["a", "b"]; window = 1, frequency = "month"); result = [w, SL.attrs(w)["failed_dates"]])", inp = ein("optimize/ro_fail", c("d2"))),
-  zeile("ro_err_window_frac",   # seit 1.6.4 Fehler (Entscheidung 70; bis 1.6.3 Fall ro_fail)
+  zeile("ro_err_window_frac",   # seit 1.6.4 Fehler (bis 1.6.3 Fall ro_fail)
     r"(portfolio_rolling(d2, c('a', 'b'), window = 0.5, frequency = 'month'))",
     r"(result = O.portfolio_rolling(d2, ['a', 'b'], window=0.5, frequency='month'))",
     r"(result = O.portfolio_rolling(d2, ["a", "b"]; window = 0.5, frequency = "month"))", inp = ein("optimize/ro_fail", c("d2"))),
@@ -317,7 +324,37 @@ TB("portfolio_rolling", "Meldungen und Warnungen von portfolio_rolling je Zeile 
   zeile("ro_err_short",
     r"(portfolio_rolling(d2, c('a', 'b'), window = 5))",
     r"(result = O.portfolio_rolling(d2, ['a', 'b'], window=5))",
-    r"(result = O.portfolio_rolling(d2, ["a", "b"]; window = 5))", inp = ein("optimize/ro_err_short", c("d2")))))
+    r"(result = O.portfolio_rolling(d2, ["a", "b"]; window = 5))", inp = ein("optimize/ro_err_short", c("d2"))),
+  # seit 1.6.6: Fenster in Perioden von frequency (bei "day" gemeinsame Handelstage), filled mit unsortierten Zeilen
+  zeile("ro_periods_day",
+    r"(portfolio_rolling(d2, c('a', 'b'), method = 'inverse_vol', periods = 60, every = 'quarter', frequency = 'day'))",
+    r"(result = O.portfolio_rolling(d2, ['a', 'b'], method='inverse_vol', periods=60, every='quarter', frequency='day'))",
+    r"(result = O.portfolio_rolling(d2, ["a", "b"]; method = "inverse_vol", periods = 60, every = "quarter", frequency = "day"))", inp = ein("optimize/ro_periods", c("d2"))),
+  zeile("ro_periods_week",
+    r"(portfolio_rolling(d2, c('a', 'b', 'c'), method = 'min_variance', periods = 52, every = 'quarter', frequency = 'week'))",
+    r"(result = O.portfolio_rolling(d2, ['a', 'b', 'c'], method='min_variance', periods=52, every='quarter', frequency='week'))",
+    r"(result = O.portfolio_rolling(d2, ["a", "b", "c"]; method = "min_variance", periods = 52, every = "quarter", frequency = "week"))", inp = ein("optimize/ro_periods", c("d2"))),
+  zeile("ro_periods_month",
+    r"(portfolio_rolling(d2, c('a', 'b'), method = 'inverse_vol', periods = 12, every = 'quarter', frequency = 'month'))",
+    r"(result = O.portfolio_rolling(d2, ['a', 'b'], method='inverse_vol', periods=12, every='quarter', frequency='month'))",
+    r"(result = O.portfolio_rolling(d2, ["a", "b"]; method = "inverse_vol", periods = 12, every = "quarter", frequency = "month"))", inp = ein("optimize/ro_periods", c("d2"))),
+  zeile("ro_periods_filled",
+    r"(d <- d3; attr(d, 'filled') <- cbind(a = fa3, b = fa3)
+portfolio_rolling(d, c('a', 'b'), method = 'inverse_vol', periods = 60, every = 'quarter', frequency = 'day'))",
+    r"(import numpy as np, pandas as pd
+d = d3.copy(); d.attrs['filled'] = pd.DataFrame({'a': np.asarray(fa3, dtype=bool), 'b': np.asarray(fa3, dtype=bool)})
+result = O.portfolio_rolling(d, ['a', 'b'], method='inverse_vol', periods=60, every='quarter', frequency='day'))",
+    r"(d = deepcopy(d3); SL.attrs(d)["filled"] = SL.RFrame("a" => Bool.(fa3), "b" => Bool.(fa3))
+result = O.portfolio_rolling(d, ["a", "b"]; method = "inverse_vol", periods = 60, every = "quarter", frequency = "day"))", inp = ein("optimize/ro_periods", c("d3", "fa3"))),
+  zeile("ro_periods_filled_unsortiert",
+    r"(d <- d3[o3, ]; attr(d, 'filled') <- cbind(a = fa3[o3], b = fa3[o3])
+portfolio_rolling(d, c('a', 'b'), method = 'inverse_vol', periods = 60, every = 'quarter', frequency = 'day'))",
+    r"(import numpy as np, pandas as pd
+oo = np.asarray(o3, dtype=np.int64) - 1; d = d3.iloc[oo].reset_index(drop=True); f = np.asarray(fa3, dtype=bool)[oo]
+d.attrs['filled'] = pd.DataFrame({'a': f, 'b': f})
+result = O.portfolio_rolling(d, ['a', 'b'], method='inverse_vol', periods=60, every='quarter', frequency='day'))",
+    r"(oo = Int.(o3); d = SL.rows(d3, oo); f = Bool.(fa3)[oo]; SL.attrs(d)["filled"] = SL.RFrame("a" => f, "b" => f)
+result = O.portfolio_rolling(d, ["a", "b"]; method = "inverse_vol", periods = 60, every = "quarter", frequency = "day"))", inp = ein("optimize/ro_periods", c("d3", "fa3", "o3")))))
 TB("portfolio_cpcv", "Meldungen und Warnungen von portfolio_cpcv je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
   zeile("cp_partial",
     r"(portfolio_cpcv(R, methods = list(eq = list(method = 'equal'), bad = list(method = 'min_variance', upper = 0.2)), n_groups = 3, test_groups = 1))",

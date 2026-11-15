@@ -182,7 +182,7 @@ def _u16(s):
 
 def _u8(s):
     """UTF-8-Bytes wie bisher mit ``surrogateescape``; ein einzelnes Surrogat außerhalb U+DC80..U+DCFF (dort bis 1.6.3
-    ``UnicodeEncodeError``) seit 1.6.4 mit ``surrogatepass`` wie ``collate_key`` (Befund C-059)."""
+    ``UnicodeEncodeError``) seit 1.6.4 mit ``surrogatepass`` wie ``collate_key``."""
     try:
         return s.encode("utf-8", "surrogateescape")
     except UnicodeEncodeError:

@@ -19,7 +19,7 @@ const NA = reinterpret(Float64, 0x7FF00000000007A2)
 
 "TRUE nur für R's NA (nicht für NaN) – entspricht `R_IsNA`."
 isna_strict(x::Float64) = isnan(x) && (reinterpret(UInt64, x) & 0x00000000FFFFFFFF) == 0x00000000000007A2
-# seit 1.6.4 (K42 E5) wie Python: andere Zahlen sind nie NA, Felder elementweise, sonst Meldung statt MethodError
+# seit 1.6.4 wie Python: andere Zahlen sind nie NA, Felder elementweise, sonst Meldung statt MethodError
 isna_strict(x::Real) = false
 isna_strict(x::AbstractArray{<:Real}) = Bool[isna_strict(Float64(v)) for v in x]
 isna_strict(x) = chk_stop("zahlen", "isna_strict", "x")
@@ -35,7 +35,7 @@ _f64(v) = v === missing || v === nothing ? NA : Float64(v)
 # und sind dieselbe Implementierung wie in Python. Die frühere Nachbildung über F80/F80Soft mit der
 # x87-Regel für zwei NaN-Operanden entfällt hier.
 
-"""Text wie R (seit 1.6.4, C-060; bis 1.6.3 rechnete `collect(Float64, x)` mit Zeichencodes): `kind` :sum Fehler (sum,
+"""Text wie R (seit 1.6.4; bis 1.6.3 rechnete `collect(Float64, x)` mit Zeichencodes): `kind` :sum Fehler (sum,
 prod), :mean `nothing` (NA mit Warnung), :num Umwandlung wie as.numeric (NA mit Warnung bei Nicht-Zahlen)."""
 function _rtext(x, kind::Symbol)
     istext = x isa AbstractString || x isa AbstractChar ||
@@ -156,7 +156,7 @@ const _DBL_EPS = 2.220446049250313e-16
 "`as.numeric(<Zeichenkette>)` wie R (R_strtod mit long double; ungültig → NA)."
 function r_as_numeric(s::AbstractString)
     str = String(s)
-    # seit 1.6.4 nur ASCII (Entscheidung 27, Befund C-022: Unicode-Leerraum ergab je Sprache etwas anderes, ungültiges
+    # seit 1.6.4 nur ASCII (Unicode-Leerraum ergab je Sprache etwas anderes, ungültiges
     # UTF-8 bzw. Mehrbytezeichen am Anfang StringIndexError/InvalidCharError); sonst NA wie in Python
     isascii(str) || return NA
     p = 1

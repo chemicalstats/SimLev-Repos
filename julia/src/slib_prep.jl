@@ -41,6 +41,44 @@ function mom_score(d::Vector{Float64}, lb::Vector{Cint}, X::Matrix{Float64}, w13
     return S
 end
 
+"""
+Seit 1.6.6: Momentum-Scores mit Gewichten je Rückblick (`w`, `sl_mom_score_w`) und/oder
+Rückblicken in Handelstagen (`mask` = Handelstage Zeilen × Anlagen, `sl_mom_score_td`); ohne beides wie `mom_score`.
+"""
+function mom_score2(d::Vector{Float64}, lb::Vector{Cint}, X::Matrix{Float64}, w13612::Bool,
+                    mask::Union{Nothing,Matrix{Cint}}, w::Union{Nothing,Vector{Float64}})
+    n = length(d)
+    size(X, 1) == n || error("interner Fehler: mom_score Längen")
+    (w === nothing || length(w) == length(lb)) || error("interner Fehler: mom_score Gewichte")
+    (mask === nothing || size(mask) == size(X)) || error("interner Fehler: mom_score Handelstage")
+    S = Matrix{Float64}(undef, n, size(X, 2))
+    cx = _ctx()
+    ty = w !== nothing ? Cint(2) : Cint(w13612)
+    if mask !== nothing
+        s = ccall((:sl_mom_score_td, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Cint}, Cint, Ptr{Cint}, Cint, Ptr{Float64}, Ptr{Float64}),
+                  cx, n, size(X, 2), X, mask, Cint(length(lb)), lb, ty, w === nothing ? C_NULL : w, S)
+        _finish(cx, s)
+        return S
+    end
+    back = Vector{Int64}(undef, max(n, 1) * max(length(lb), 1))
+    s = ccall((:sl_mom_back, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Ptr{Int64}),
+              cx, n, d, Cint(length(lb)), lb, back)
+    if s == 0
+        if w === nothing
+            s = ccall((:sl_mom_score, LIBSLC), Cint,
+                      (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Ptr{Int64}, Cint, Ptr{Float64}),
+                      cx, n, size(X, 2), X, Cint(length(lb)), back, Cint(w13612), S)
+        else
+            s = ccall((:sl_mom_score_w, LIBSLC), Cint,
+                      (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Ptr{Int64}, Ptr{Float64}, Ptr{Float64}),
+                      cx, n, size(X, 2), X, Cint(length(lb)), back, w, S)
+        end
+    end
+    _finish(cx, s)
+    return S
+end
+
 "Hebelprodukt für `sl_boot_path` (Aufbau wie `sl_letf` in core/slc_prep.h)."
 struct Letf
     base::Cint
@@ -55,7 +93,7 @@ struct Letf
     spread::Float64
 end
 
-# seit 1.6.4 (C-018): Längen der Hilfsreihen wie die Python-Hülle (bis 1.6.3 las der Kern bei zu kurzen Feldern dahinter)
+# seit 1.6.4: Längen der Hilfsreihen wie die Python-Hülle (bis 1.6.3 las der Kern bei zu kurzen Feldern dahinter)
 function _bp_check(aux, aux_ratio, aux_start, level, na)
     na == 0 && return nothing
     ok = (aux_ratio === nothing || size(aux_ratio) == size(aux)) && (aux_start === nothing || length(aux_start) == na) &&
@@ -72,7 +110,7 @@ function boot_path(ret::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio, aux
     na = aux === nothing ? 0 : size(aux, 2)
     n_aux = aux === nothing ? 0 : size(aux, 1)
     nL = length(letf)
-    length(idx) == n_out || error("interner Fehler: boot_path Laengen")   # seit 1.6.4 (C-018, wie Python)
+    length(idx) == n_out || error("interner Fehler: boot_path Laengen")   # seit 1.6.4 (wie Python)
     _bp_check(aux, aux_ratio, aux_start, level, na)
     P = Matrix{Float64}(undef, n_out + 1, k + nL + na)
     lv = aux_ratio === nothing || na == 0 ? nothing : Matrix{Float64}(undef, n_out + 1, na)
@@ -95,7 +133,7 @@ function boot_path_src(src::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio,
     na = aux === nothing ? 0 : size(aux, 2)
     n_aux = aux === nothing ? 0 : size(aux, 1)
     nL = length(letf)
-    _bp_check(aux, aux_ratio, aux_start, level, na)   # seit 1.6.4 (C-018, wie Python)
+    _bp_check(aux, aux_ratio, aux_start, level, na)   # seit 1.6.4 (wie Python)
     P = Matrix{Float64}(undef, n_out + 1, k + nL + na)
     lv = aux_ratio === nothing || na == 0 ? nothing : Matrix{Float64}(undef, n_out + 1, na)
     cx = _ctx()
@@ -113,7 +151,7 @@ end
 function tcop_fit(u::Vector{Float64}, v::Vector{Float64})
     length(u) == length(v) && !isempty(u) || return nothing
     best = Vector{Float64}(undef, 3); flag = Ref{Cint}(0)
-    cx = _ctx_intr()   # seit 1.6.5: Strg-C schon während der Schätzung (Entscheidung 188)
+    cx = _ctx_intr()   # seit 1.6.5: Strg-C schon während der Schätzung
     s = ccall((:sl_tcop_fit, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Cint}),
               cx, length(u), u, v, Cint(nthreads()), best, flag)
     ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
@@ -126,7 +164,7 @@ function tcop_nu(U::Matrix{Float64}, Ri::Matrix{Float64}, ldR::Float64, lower::F
     k = size(U, 2)
     size(Ri) == (k, k) && k >= 1 || return nothing
     nu = Ref{Float64}(0.0); flag = Ref{Cint}(0)
-    cx = _ctx_intr()   # seit 1.6.5: Strg-C schon während der Schätzung (Entscheidung 188)
+    cx = _ctx_intr()   # seit 1.6.5: Strg-C schon während der Schätzung
     s = ccall((:sl_tcop_nu, LIBSLC), Cint,
               (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Ptr{Float64}, Float64, Float64, Float64, Float64, Cint, Ptr{Float64}, Ptr{Cint}),
               cx, size(U, 1), Cint(k), U, Ri, ldR, lower, upper, tol, Cint(nthreads()), nu, flag)
@@ -135,7 +173,7 @@ function tcop_nu(U::Matrix{Float64}, Ri::Matrix{Float64}, ldR::Float64, lower::F
     return s == 0 && flag[] == 0 ? nu[] : nothing
 end
 
-# Brent fmin als Frage/Antwort (Arbeitsfeld mit SL_FMIN_WS = 24 Werten; seit 1.6.4 geprüft, C-018)
+# Brent fmin als Frage/Antwort (Arbeitsfeld mit SL_FMIN_WS = 24 Werten; seit 1.6.4 geprüft)
 _fmin_ws(ws) = length(ws) >= 24 || error("interner Fehler: Arbeitsfeld von fmin muss mindestens 24 Werte haben")
 fmin_init!(ws::Vector{Float64}, ax::Float64, bx::Float64, tol::Float64) =
     (_fmin_ws(ws); ccall((:sl_fmin_init, LIBSLC), Cvoid, (Ptr{Float64}, Float64, Float64, Float64), ws, ax, bx, tol))

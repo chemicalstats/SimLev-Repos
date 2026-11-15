@@ -39,7 +39,7 @@
  *             Ganze Stufe sl_garch11_estimate wie die eigene R-Funktion .fit_garch11
  *             (r/R/bootstrap.R) ohne die Übernahme: Varianz < 1e-16 "konstant", sonst ML,
  *             Rückfall Momente (ohne Nelder-Mead-Stufe), Filter, standardisierte Residuen.
- *             Filterstart seit 1.6.5 nach ML die Stichprobenvarianz wie in der Likelihood (CR1-3), nach
+ *             Filterstart seit 1.6.5 nach ML die Stichprobenvarianz wie in der Likelihood, nach
  *             Momenten omega / (1 - Persistenz).
  *             Nur Punktschätzer: keine Standardfehler, keine Hesse-Matrix.
  * Quellen:    Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity.
@@ -92,6 +92,10 @@
 static const double grid_g[GRID_NG][3] = {{0.03, 0.06, 0.90}, {0.05, 0.10, 0.82}, {0.02, 0.04, 0.94},
                                           {0.06, -0.03, 0.90}, {0.12, -0.05, 0.80},
                                           {0.02, 0.06, 0.50}, {0.05, 0.05, 0.10}};
+/* seit 1.6.6: Zusatzstarts (alpha, gamma, beta) mit großem alpha + gamma/2 (0.82 bzw. 0.6) und
+   kleinem beta (ARCH-artig; nach Messung an einem Ausreißerfall gewählt) */
+#define GRID_NX 2
+static const double grid_x[GRID_NX][3] = {{0.02, 1.60, 0.10}, {0.50, 0.20, 0.30}};
 
 /* ── Hilfen ── */
 
@@ -687,6 +691,9 @@ static const double sg_vt[SG_NV][2] = {{0.05, 0.90}, {0.10, 0.85}, {0.03, 0.95},
                                        {0.20, 0.50}, {0.35, 0.50}, {0.10, 0.70}, {0.35, 0.10}, {0.50, 0.10}, {0.20, 0.30}};
 #define SG_NB 8
 static const double sg_beta[SG_NB] = {0.0, 0.4, 0.7, 0.85, 0.92, 0.97, 0.995, 0.9999};
+/* Startfamilie eines Punkts (seit 1.6.6): 0 Varianz-Targeting im Inneren (die drei bisherigen und sechs innere),
+   1 ARCH-Punkte (alpha 0.3/0.6/0.9, beta 0), 2 Momentenschätzer sg_ls */
+static int sg_family(int i) { return i >= SG_NV ? 2 : (i >= 3 && i <= 5 ? 1 : 0); }
 
 /* sGARCH-Fit in einem Optimierungslauf. Startpunkt: kleinste NLL (nll_screen, mu = Mittelwert, bei Gleichstand
  * der erste) unter den SG_NV + SG_NB Punkten oben; ausgewertet wird nur die NLL, ohne Optimierung. Von dort ein
@@ -709,6 +716,25 @@ static int fit_sgarch(sl_ctx *cx, int n, const double *e, double m, double v, co
     x[0] = 0.0; x[1] = q[ib][0] / v; x[2] = q[ib][1]; x[3] = q[ib][2];
     st = sg_newton(cx, &p, x, maxit, &f, code, &nit);
     if (st != SL_OK) return st;
+    /* seit 1.6.6: zusätzlich je ein Lauf vom besten Startpunkt der beiden
+       Startfamilien, die den besten Punkt nicht enthalten (Familien: Varianz-Targeting im Inneren mit den drei
+       bisherigen Punkten, ARCH-Punkte mit großem alpha, Momentenschätzer); ein Zusatzlauf ersetzt das Ergebnis nur,
+       wenn seine NLL um mehr als 1e-10 |NLL| kleiner ist (sonst bitgleich wie bis 1.6.5). Bei einem extremen
+       Ausreißer endete der eine Lauf in der Randlösung omega = alpha = 0, beta -> 1, 75 über dem inneren Optimum. */
+    {
+        int fam, ibf = sg_family(ib);
+        for (fam = 0; fam < 3; fam++) {
+            double x2[4], f2;
+            int jb = -1, code2, nit2;
+            if (fam == ibf) continue;
+            for (i = 0; i < SG_NV + SG_NB; i++) if (sg_family(i) == fam && isfinite(fs[i]) && (jb < 0 || fs[i] < fs[jb])) jb = i;
+            if (jb < 0) continue;
+            x2[0] = 0.0; x2[1] = q[jb][0] / v; x2[2] = q[jb][1]; x2[3] = q[jb][2];
+            st = sg_newton(cx, &p, x2, maxit, &f2, &code2, &nit2);
+            if (st != SL_OK) return st;
+            if (isfinite(f2) && (!isfinite(f) || f2 < f - 1e-10 * fabs(f))) { memcpy(x, x2, sizeof x); f = f2; *code = code2; }
+        }
+    }
     if (!isfinite(f)) return sl_fail(cx, SL_ECONV, "GARCH: Log-Likelihood nicht endlich (Code %d)", *code);
     par[0] = m + p.sd * x[0]; par[1] = v * x[1]; par[2] = x[2]; par[3] = x[3]; par[4] = 0.0;
     *loglik = -f;
@@ -780,6 +806,22 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_c
         if (st != SL_OK) return st;
         if (!have || fmin < best) { memcpy(best_th, th, sizeof th); best = fmin; *code = cd; have = 1; }
     }
+    /* seit 1.6.6: zwei Zusatzstarts mit großem alpha + gamma/2 (ARCH-artig,
+       große Ausreißer); ersetzen das Ergebnis nur, wenn die NLL um mehr als 1e-10 |NLL| kleiner ist (sonst bitgleich
+       wie bis 1.6.5) */
+    for (i = 0; i < GRID_NX; i++) {
+        double p[5], fx;
+        p[0] = m;
+        p[1] = v * (1.0 - grid_x[i][0] - grid_x[i][1] / 2.0 - grid_x[i][2]);
+        p[2] = grid_x[i][0]; p[3] = grid_x[i][2]; p[4] = grid_x[i][1];
+        if (sl_garch11_pack(cx, 1, p, th) != SL_OK) return cx->status;
+        fx = garch_obj(th, d);
+        if (!isfinite(fx)) continue;
+        k.have = 0;
+        st = sl_minimize(cx, SL_OPT_BFGS, 5, th, NULL, NULL, &c, fg_obj, fg_gr, &k, &fmin, &cd, &iter, &nfev);
+        if (st != SL_OK) return st;
+        if (isfinite(fmin) && (!have || !isfinite(best) || fmin < best - 1e-10 * fabs(best))) { memcpy(best_th, th, sizeof th); best = fmin; *code = cd; have = 1; }
+    }
     if (!isfinite(best)) return sl_fail(cx, SL_ECONV, "GARCH: Log-Likelihood nicht endlich (Code %d)", *code);
     sl_garch11_unpack(1, best_th, par);
     *loglik = -best;
@@ -842,7 +884,7 @@ int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, double *par
     eps = (double *) malloc((size_t) n * sizeof(double));
     if (eps == NULL) return sl_fail(cx, SL_ENOMEM, "GARCH: kein Speicher");
     for (t = 0; t < n; t++) eps[t] = e[t] - mu;
-    /* seit 1.6.5 (CR1-3, Entscheidung 185 K1): nach der ML-Schaetzung startet der Filter mit derselben Varianz wie die
+    /* seit 1.6.5: nach der ML-Schaetzung startet der Filter mit derselben Varianz wie die
        Likelihood (Stichprobenvarianz der Reihe, sl_garch11_fit), damit Varianzen und Residuen der ersten Tage zu den
        geschaetzten Parametern gehoeren; bis 1.6.4 omega / (1 - Persistenz). Moment-Schaetzer wie bisher. */
     if (*method == SL_GARCH_ML) {

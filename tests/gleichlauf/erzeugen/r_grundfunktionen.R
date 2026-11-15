@@ -355,7 +355,7 @@ case("plist2", cap("print(l)"), NULL, list(l = list(1.5, "a", list(c(1.25, 100))
 case("plist3", cap("print(l)"), NULL, list(l = list(settings = c(jump = 0.25, stale = 5, revert = 0.1), n = 3L, m = matrix(1:4, 2), d = data.frame(a = 1:2, b = c("x", "y")))),
      jl = "F.print_list(l)", nur = "jl")
 case("plist_empty", "c(paste(capture.output(print(list())), collapse = '\\n'), paste(capture.output(print(setNames(list(), character(0)))), collapse = '\\n'))",
-     NULL, jlpre = "x0 = SL.RList(); SL.attrs(x0)[\"names\"] = String[]\n", jl = "[F.print_list(Any[]), F.print_list(x0)]", nur = "jl")   # seit 1.6.4: named list() nur mit Merker names (C-042, Entscheidung 97)
+     NULL, jlpre = "x0 = SL.RList(); SL.attrs(x0)[\"names\"] = String[]\n", jl = "[F.print_list(Any[]), F.print_list(x0)]", nur = "jl")   # seit 1.6.4: named list() nur mit Merker names
 
 ## ── Verteiler ──────────────────────────────────────────────────────────────
 case("pdefault", "c(paste(capture.output(print(1:3)), collapse = '\\n'), paste(capture.output(print(data.frame(a = 1:2))), collapse = '\\n'), paste(capture.output(print(matrix(1:4, 2))), collapse = '\\n'), paste(capture.output(print(list(a = 1))), collapse = '\\n'))",
@@ -579,7 +579,7 @@ cs("var_na", "var(x)", "result = st.var(x)", list(x = xna), jl = "result = st.va
 cs("var_narm", "var(x, na.rm = TRUE)", "result = st.var(x, na_rm=True)", list(x = xna), jl = "result = st.var(x; na_rm = true)")
 cs("var_n1", "var(x)", "result = st.var(x)", list(x = x4), jl = "result = st.var(x)")
 cs("var_mat", "var(M)", "result = st.var(M)", list(M = M), jl = "result = st.var(M)")
-# seit 1.6.4 (K43 RS B2, Entscheidungen 60, 157): var/cov/cor mit NULL wie R
+# seit 1.6.4: var/cov/cor mit NULL wie R
 cs("var_null", "var(NULL)", "result = st.var(None)", jl = "result = st.var(nothing)")
 cs("var_null_null", "var(NULL, NULL)", "result = st.var(None, None)", jl = "result = st.var(nothing, nothing)")
 cs("var_null_y", "var(NULL, 1:3)", "result = st.var(None, [1, 2, 3])", jl = "result = st.var(nothing, [1, 2, 3])")
@@ -1076,7 +1076,7 @@ local({
                "1 %% %% 2", "x > 15 y < 2", "TRUE & NA FALSE", "x > -", "(x > 15", "x > 15 \u00e4",
                "x\n\n\n\n\n > ", "{\n\n}}", "x <- ", "x -> ", "f(x = )", "(if (TRUE) 1\n\n else 2", "1e", "0xg",
                "1.5e+", "x\u00a0> 1", "'\\U{110000}'", "'\\777'", "x > 1 ;; x", "x > 1\n;"))
-  # ── seit 1.6.4 (K43 UT4: B2–B6, R2/E-T4-5; RS B1, Entscheidungen 60, 157): Ausdrücke der Paketproben, Daten wie dort ──
+  # ── seit 1.6.4 : Ausdrücke der Paketproben, Daten wie dort ──
   DK <- list(x = c(10, 20, NA, 40, -5, 0, 2.5), j = c(1L, NA, 4L), dt = as.Date(c("2020-02-29", NA, "1969-12-31")),
              big = 2147483647L, s = c("b", "a", NA, "B"))
   grp("ut4", c(r"---(NA_real_^NaN)---",

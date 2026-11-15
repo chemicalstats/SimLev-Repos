@@ -17,7 +17,7 @@
 #' @keywords internal
 #' @noRd
 .hmm_viterbi <- function(lB, lA, lp0) {
-  # seit 1.6.5 (CR2-X7-2) ohne NA/NaN ueber den Kern (sl_hmm_viterbi, erstes Maximum wie max.col "first" und
+  # seit 1.6.5 ohne NA/NaN ueber den Kern (sl_hmm_viterbi, erstes Maximum wie max.col "first" und
   # which.max; gleicher Pfad), sonst wie bisher (gleiche Meldung)
   if (!anyNA(lB) && !anyNA(lA) && !anyNA(lp0)) return(.sl_hmm_viterbi(lB, lA, lp0))
   Tn <- nrow(lB); k <- ncol(lB); jj <- seq_len(k)
@@ -51,7 +51,7 @@
   # positiv definit, NA im Abbruchtest) verwirft wie bisher den Startwert (tryCatch in regime_hmm)
   ni <- length(seq_len(max_iter))                                   # max_iter = 0: nur der E-Schritt zum Startwert
   r <- .hmm_em_core(X, k, init$mu, unlist(init$S), init$A, ni, tol, ridge)
-  if (is.null(r)) stop("regime_hmm: EM-Schritt fehlgeschlagen")
+  if (is.null(r)) stop(chk_msg("m.hmm_em"))
   d <- ncol(X); dn <- if (!is.null(colnames(X))) list(colnames(X), colnames(X))   # wie .sl_crossprod
   S <- lapply(seq_len(k), function(j) { s <- matrix(r$S[(j - 1L) * d * d + seq_len(d * d)], d, d); dimnames(s) <- dn; s })
   list(mu = r$mu, S = S, A = r$A, p0 = r$p0, ll = r$ll, filtered = r$filtered, smoothed = r$smoothed, lB = r$lB, iter = r$iter)
@@ -199,19 +199,19 @@
 regime_hmm <- function(data, columns, k = 2L, frequency = c("week", "day", "month"), n_start = 5L,
                        max_iter = 300L, tol = 1e-7, seed = 1L) {
   frequency <- match.arg(frequency)
-  fn <- "regime_hmm"                                              # seit 1.6.4 vor der Rechnung (K42 E4)
+  fn <- "regime_hmm"                                              # seit 1.6.4 vor der Rechnung
   if (is.factor(k) || !is.numeric(k) || length(k) != 1 || !is.finite(k) || k != round(k) || k < 2)   # seit 1.6.4 ohne Wert
     stop(chk_msg("c.m_regime_hmm"))
-  chk_max(k, SL_MAX_N, fn, "k")                   # B-054 (bis 1.6.3 R: sprintf-Fehler bei k = 1e9)
+  chk_max(k, SL_MAX_N, fn, "k")                   # bis 1.6.3 R: sprintf-Fehler bei k = 1e9
   .e4_names(columns, fn, "columns")
-  .e4_data(data, columns, fn)                                     # B-015
-  .e4_count(n_start, fn, "n_start")                               # B-032
+  .e4_data(data, columns, fn)
+  .e4_count(n_start, fn, "n_start")
   .e4_count(max_iter, fn, "max_iter", lo = 0)
   chk_num1(tol, fn, "tol", lo = 0)
   k <- as.integer(k)
   rd <- .dep_returns(data, columns, NULL, frequency)
   X <- as.matrix(rd[, columns, drop = FALSE]); Tn <- nrow(X); d <- ncol(X)
-  if (Tn < 50 * k) stop(sprintf("regime_hmm: zu wenige Perioden f\u00fcr die Zustandszahl (%d Perioden, mindestens %d).", Tn, 50 * k))
+  if (Tn < 50 * k) stop(chk_msg("m.regime_hmm", Tn, 50 * k))
   flat <- columns[apply(X, 2, .sl_sd) == 0]
   if (length(flat)) stop(chk_msg("c.m_regime_hmm_2", paste0("'", flat, "'", collapse = ", ")))
   ppy <- (Tn - 1) / (as.numeric(rd$date[Tn] - rd$date[1]) / 365.25)
@@ -222,7 +222,7 @@ regime_hmm <- function(data, columns, k = 2L, frequency = c("week", "day", "mont
     else .hmm_init_cl(X, .sl_sample(k, Tn, replace = TRUE, stream = rs), k, ridge)
   })
   fits <- lapply(inits, function(i) tryCatch(.hmm_em(X, k, i, max_iter, tol, ridge), error = function(e) NULL))
-  n_failed <- sum(vapply(fits, is.null, TRUE))                    # seit 1.6.5 (K34, CR2-E-11)
+  n_failed <- sum(vapply(fits, is.null, TRUE))                    # seit 1.6.5
   fits <- Filter(Negate(is.null), fits)
   if (!length(fits)) stop(chk_msg("c.m_regime_hmm_3"))
   f <- fits[[which.max(vapply(fits, `[[`, 0, "ll"))]]
@@ -240,7 +240,7 @@ regime_hmm <- function(data, columns, k = 2L, frequency = c("week", "day", "mont
                  filtered = f$filtered[, o, drop = FALSE], smoothed = f$smoothed[, o, drop = FALSE], viterbi = path,
                  dates = rd$date, columns = columns, k = k, loglik = f$ll, bic = -2 * f$ll + np * log(Tn), initial = stats::setNames(f$p0[o], paste0("Z", seq_len(k))),
                  duration = 1 / (1 - diag(A)), frequency = frequency, ppy = ppy, share = colMeans(f$smoothed[, o, drop = FALSE]),
-                 iterations = as.integer(f$iter), converged = converged, n_failed = as.integer(n_failed)),   # seit 1.6.5 (K34)
+                 iterations = as.integer(f$iter), converged = converged, n_failed = as.integer(n_failed)),   # seit 1.6.5
             class = "SimLevHMM")
 }
 
@@ -255,7 +255,7 @@ print.SimLevHMM <- function(x, ...) {
   for (j in seq_len(x$k)) cat(sprintf("  Z%d: Anteil %.0f %%, erwartete Dauer %.1f Perioden, Rendite %s %% p. a., Vola %s %%\n",
                                       j, 100 * x$share[j], x$duration[j], paste(sprintf("%.1f", x$means[j, ]), collapse = "/"),
                                       paste(sprintf("%.1f", x$volatility[j, ]), collapse = "/")))
-  # seit 1.6.5 (K34): Schritte der Schaetzung (aeltere Objekte ohne das Feld: keine Zeile)
+  # seit 1.6.5: Schritte der Schaetzung (aeltere Objekte ohne das Feld: keine Zeile)
   if (!is.null(x$iterations)) cat(sprintf("  Schritte: %d%s%s\n", x$iterations, if (isTRUE(x$converged)) "" else " (Grenze erreicht)",
                                           if (isTRUE(x$n_failed > 0)) sprintf(", %d Startwert(e) verworfen", x$n_failed) else ""))
   cat("\n\u00dcbergangsmatrix\n"); print(round(x$transition, 3))
@@ -319,13 +319,13 @@ plot.SimLevHMM <- function(x, data = NULL, ...) {
 regime_states <- function(x, dates, type = c("filtered", "smoothed", "viterbi"), output = c("state", "probability"),
                           state_prob = x$k, lag = 1L) {
   type <- match.arg(type); output <- match.arg(output)
-  fn <- "regime_states"                                           # seit 1.6.4 vor der Rechnung (K42 E4)
+  fn <- "regime_states"                                           # seit 1.6.4 vor der Rechnung
   if (!inherits(x, "SimLevHMM")) chk_stop("klasse", fn, "x", "regime_hmm()")
-  if (is.data.frame(dates)) { chk_cols(dates, "date", fn); dv <- dates$date } else dv <- dates   # B-054
+  if (is.data.frame(dates)) { chk_cols(dates, "date", fn); dv <- dates$date } else dv <- dates
   if (is.factor(dv) || is.list(dv) || !is.null(dim(dv)) || !(inherits(dv, c("Date", "POSIXt")) || is.character(dv)) || !length(dv))
-    chk_stop("e4.daten", fn)                                      # Entscheidung 7 und 15 (keine Zahl, kein Faktor)
-  chk_int1(state_prob, fn, "state_prob", lo = 1, hi = x$k)        # B-007
-  chk_int1(lag, fn, "lag", lo = 0)                                # B-012
+    chk_stop("e4.daten", fn)                                      # keine Zahl, kein Faktor
+  chk_int1(state_prob, fn, "state_prob", lo = 1, hi = x$k)
+  chk_int1(lag, fn, "lag", lo = 0)
   if (type != "filtered") warning(chk_msg("c.m_regime_states"))
   d <- .to_date(dv, "regime_states: dates")
   P <- switch(type, filtered = x$filtered, smoothed = x$smoothed, viterbi = NULL)

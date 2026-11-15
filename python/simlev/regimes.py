@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from ._pruefen import chk_msg, chk_stop   # seit 1.6.5 (Entscheidung 193)
+from ._pruefen import chk_msg, chk_stop   # seit 1.6.5
 from . import _dependence_core as _core
 from . import dependence as _dep
 from ._r import fmt as _fmt
@@ -32,7 +32,7 @@ def _hmm_viterbi(lB, lA, lp0):
     """Viterbi-Pfad (1-basiert) aus Log-Emissionen, Log-Übergangsmatrix, Log-Start."""
     lB = np.asarray(lB, dtype=np.float64)
     lA = np.asarray(lA, dtype=np.float64)
-    # seit 1.6.5 (CR2-X7-2) ohne NA/NaN über den Kern (sl_hmm_viterbi, erstes Maximum; gleicher Pfad)
+    # seit 1.6.5 ohne NA/NaN über den Kern (sl_hmm_viterbi, erstes Maximum; gleicher Pfad)
     if not (np.isnan(lB).any() or np.isnan(lA).any() or np.isnan(np.asarray(lp0, dtype=np.float64)).any()):
         from ._lib_models import hmm_viterbi
         return np.asarray(hmm_viterbi(lB, lA, np.asarray(lp0, dtype=np.float64)), dtype=np.int64)
@@ -55,7 +55,7 @@ def _hmm_viterbi(lB, lA, lp0):
         dl = mx + lB[t, :]
     path = np.zeros(Tn, dtype=np.int64)
     w = _which_max(dl)
-    if w is None:                               # seit 1.6.4 wie R: which.max über lauter NA ist leer (B-094)
+    if w is None:                               # seit 1.6.4 wie R: which.max über lauter NA ist leer
         raise ValueError("replacement has length zero")
     path[Tn - 1] = w + 1
     for t in range(Tn - 1, 0, -1):
@@ -65,7 +65,7 @@ def _hmm_viterbi(lB, lA, lp0):
 
 def _e4_dates(dv, fn):
     """Datumsvektor (Datum/Zeitpunkt oder Text, wie R Date/character), keine Zahl, keine Kategorie, nicht leer
-    (Entscheidungen 7 und 15; R ``regime_states``)."""
+    (R ``regime_states``)."""
     import datetime as _dt
     ok = False
     if _dep.chk_is_factor(dv):
@@ -73,7 +73,7 @@ def _e4_dates(dv, fn):
     elif isinstance(dv, (str, _dt.date, np.datetime64)):
         ok = True
     elif isinstance(dv, (pd.Series, pd.Index)):
-        # seit 1.6.5 (CR2-X11-1): Fehlwerte (NaN, pd.NA, None, NaT) in Text- und Objektspalten wie R und Julia; eine
+        # seit 1.6.5: Fehlwerte (NaN, pd.NA, None, NaT) in Text- und Objektspalten wie R und Julia; eine
         # Zahlenspalte bleibt abgelehnt
         ok = len(dv) >= 1 and (pd.api.types.is_datetime64_any_dtype(dv.dtype) or
                                (getattr(dv.dtype, "kind", "O") not in "fiubc" and
@@ -112,7 +112,7 @@ def _hmm_em(X, k, init, max_iter, tol, ridge):
         raise ValueError("argument of length 0")
     r = _core.hmm_em(np.asarray(X, dtype=np.float64), int(k), init["mu"], init["S"], init["A"], ni, float(tol), ridge)
     if r is None:
-        raise ValueError("regime_hmm: EM-Schritt fehlgeschlagen")
+        raise ValueError(chk_msg("m.hmm_em"))
     return r
 
 
@@ -168,7 +168,7 @@ class SimLevHMM(RList):
             lines.append(_fmt.sprintf("  Z%d: Anteil %.0f %%, erwartete Dauer %.1f Perioden, Rendite %s %% p. a., Vola %s %%",
                                       j + 1, 100 * share[j], dur[j], "/".join(_dep._sprintf_vec("%.1f", mu[j, :])),
                                       "/".join(_dep._sprintf_vec("%.1f", vo[j, :]))))
-        if x.get("iterations") is not None:    # seit 1.6.5 (K34): Schritte der Schätzung
+        if x.get("iterations") is not None:    # seit 1.6.5: Schritte der Schätzung
             lines.append(_fmt.sprintf("  Schritte: %d%s%s", int(x["iterations"]),
                                       "" if x.get("converged") else " (Grenze erreicht)",
                                       _fmt.sprintf(", %d Startwert(e) verworfen", int(x["n_failed"]))
@@ -226,6 +226,10 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
             Seit 1.6.4 höchstens 10^8.
         frequency: Periodenlänge der Renditen: ``"week"`` (Standard, ISO-Wochen), ``"day"`` oder ``"month"``. Bei
             ``"day"`` entfallen Tage, an denen alle Renditen 0 sind (z. B. fortgeschriebene Wochenenden).
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
         n_start: Anzahl Startwerte (ganze Zahl, Standard 5): der erste aus Quantilen einer rollierenden
             Volatilität, die übrigen zufällig; es zählt das Ergebnis mit der höchsten Log-Likelihood.
             Seit 1.6.4 höchstens 10^8.
@@ -303,13 +307,13 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
     kv = np.atleast_1d(np.asarray(k, dtype=object))
     ok = (kv.size == 1 and isinstance(kv[0], (int, float, np.integer, np.floating)) and not isinstance(kv[0], (bool, np.bool_))
           and math.isfinite(float(kv[0])) and float(kv[0]) == float(_fmt.r_round(float(kv[0]))) and float(kv[0]) >= 2)
-    fn = "regime_hmm"                                          # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "regime_hmm"                                          # seit 1.6.4 vor der Rechnung
     if not ok or _dep.chk_is_factor(k):                         # seit 1.6.4 ohne Wert
         chk_stop("c.m_regime_hmm")
-    _dep.chk_max(kv[0], _dep.SL_MAX_N, fn, "k")   # B-054
+    _dep.chk_max(kv[0], _dep.SL_MAX_N, fn, "k")
     columns = _dep._e4_names(columns, fn, "columns")
-    _dep._e4_data(data, columns, fn)                           # B-015
-    n_start = _dep._e4_count(n_start, fn, "n_start")           # B-032
+    _dep._e4_data(data, columns, fn)
+    n_start = _dep._e4_count(n_start, fn, "n_start")
     max_iter = _dep._e4_count(max_iter, fn, "max_iter", lo=0)
     tol = _dep.chk_num1(tol, fn, "tol", lo=0)
     k = int(float(kv[0]))
@@ -317,12 +321,10 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
     X = rd[columns].to_numpy(dtype=np.float64)
     Tn, d = X.shape
     if Tn < 50 * k:
-        raise ValueError("regime_hmm: zu wenige Perioden für die Zustandszahl (%d Perioden, mindestens %d)."
-                         % (Tn, 50 * k))
+        raise ValueError(chk_msg("m.regime_hmm", Tn, 50 * k))
     flat = [columns[j] for j in range(d) if r_sd(X[:, j]) == 0]
     if flat:
-        raise ValueError("regime_hmm: Spalte(n) %s ohne Schwankung (alle Periodenrenditen gleich, z. B. konstante Kurse); "
-                         "kein Modell schätzbar." % ", ".join("'%s'" % f for f in flat))
+        raise ValueError(chk_msg("c.m_regime_hmm_2", ", ".join("'%s'" % f for f in flat)))
     dd = _dep._days(rd["date"].to_numpy())
     ppy = (Tn - 1) / ((dd[Tn - 1] - dd[0]) / 365.25)
     ridge = np.eye(d) * (1e-10 + 1e-6 * r_mean([r_var(X[:, j]) for j in range(d)]))
@@ -342,7 +344,7 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
         try:
             fits.append(_hmm_em(X, k, i, max_iter, tol, ridge))
         except Exception:  # noqa: BLE001 - tryCatch(error = NULL)
-            n_failed += 1                      # seit 1.6.5 (K34, CR2-E-11)
+            n_failed += 1                      # seit 1.6.5
             continue
     if not fits:
         chk_stop("c.m_regime_hmm_3")
@@ -379,7 +381,7 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
     out["frequency"] = frequency
     out["ppy"] = ppy
     out["share"] = _dep._colmeans(f["smoothed"][:, o])
-    out["iterations"] = int(f["iter"])          # seit 1.6.5 (K34)
+    out["iterations"] = int(f["iter"])          # seit 1.6.5
     out["converged"] = converged
     out["n_failed"] = int(n_failed)
     return out
@@ -425,16 +427,16 @@ def regime_states(x, dates, *, type=("filtered", "smoothed", "viterbi"), output=
     """
     type = _dep._match_arg(type, ("filtered", "smoothed", "viterbi"), "type")
     output = _dep._match_arg(output, ("state", "probability"), "output")
-    fn = "regime_states"                                       # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "regime_states"                                       # seit 1.6.4 vor der Rechnung
     if not isinstance(x, SimLevHMM):
         _dep.chk_stop("klasse", fn, "x", "regime_hmm()")
     if state_prob is None:
         state_prob = x["k"]
     if isinstance(dates, pd.DataFrame):
-        _dep.chk_cols(dates, ["date"], fn)                     # B-054
+        _dep.chk_cols(dates, ["date"], fn)
     _e4_dates(dates["date"] if isinstance(dates, pd.DataFrame) else dates, fn)
-    state_prob = _dep.chk_int1(state_prob, fn, "state_prob", lo=1, hi=x["k"])   # B-007
-    lag = _dep.chk_int1(lag, fn, "lag", lo=0)                  # B-012
+    state_prob = _dep.chk_int1(state_prob, fn, "state_prob", lo=1, hi=x["k"])
+    lag = _dep.chk_int1(lag, fn, "lag", lo=0)
     if type != "filtered":
         warnings.warn(chk_msg("c.m_regime_states"))
     src = dates["date"] if isinstance(dates, pd.DataFrame) else dates
@@ -448,7 +450,7 @@ def regime_states(x, dates, *, type=("filtered", "smoothed", "viterbi"), output=
         v = np.asarray(x["viterbi"], dtype=np.float64)
     else:
         # Zustand mit der größten Wahrscheinlichkeit (erster bei Gleichstand wie which.max), NA bei Zeilen mit NaN;
-        # seit 1.6.4 auf der ganzen Matrix (B-065; bis 1.6.3 _which_max je Zeile, gleiche Werte)
+        # seit 1.6.4 auf der ganzen Matrix (bis 1.6.3 _which_max je Zeile, gleiche Werte)
         Pm = np.asarray(P, dtype=np.float64)
         bad = np.isnan(Pm).any(axis=1)
         v = np.where(bad, _NA, np.argmax(np.where(bad[:, None], 0.0, Pm), axis=1) + 1.0)

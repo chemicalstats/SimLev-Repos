@@ -1,0 +1,236 @@
+# Orakelfälle der Indikatorbibliothek (tests/werkzeuge/indikatoren/orakel.py). Spalten (Tabulator):
+#   id        Kennung
+#   reihe     Eingabe aus orakel.R (p Kurse um 100, h Niveau 1e4 mit kleiner Streuung, r Renditen mit negativen Werten,
+#             l Kurse mit 10 führenden NA)
+#   simlev    R-Ausdruck mit x (SimLev, aktuelle Fassung)
+#   ttr       R-Ausdruck mit x (TTR 0.24.4.1) oder -
+#   talib     Python-Ausdruck mit x, talib, np (TA-Lib 0.8.3) oder -
+#   toleranz  relative Toleranz (Katalog §7.4: Fenster 1e-12, Quotienten nahe 0 1e-10, Rekursion gleicher Start 1e-12;
+#             Reihe r mit Werten nahe 0: 1e-10)
+#             seit 1.6.6 auch "rel/abs": zusätzlich gleich, wenn die Abweichung höchstens abs ist (Werte nahe 0)
+#   abklingen - oder a (Gewicht des neuen Werts): bei anderem Start erst vergleichen, wenn (1 - a)^k < 1e-13 (Katalog §7.4);
+#             seit 1.6.6 "na": Zeilen mit NA nur auf einer Seite überspringen (Orakel mit längerem Anlauf)
+#   ausnahme  - oder Kennungen aus ausnahmen.tsv (Komma)
+id	reihe	simlev	ttr	talib	toleranz	abklingen	ausnahme
+sma_1	p	indicator_ma(x, n = 1)	SMA(x, 1)	-	1e-12	-	-
+sma_5	p	indicator_ma(x, n = 5)	SMA(x, 5)	talib.SMA(x, 5)	1e-12	-	-
+sma_20	p	indicator_ma(x, n = 20)	SMA(x, 20)	talib.SMA(x, 20)	1e-12	-	-
+sma_200	p	indicator_ma(x, n = 200)	SMA(x, 200)	talib.SMA(x, 200)	1e-12	-	-
+sma_20_h	h	indicator_ma(x, n = 20)	SMA(x, 20)	talib.SMA(x, 20)	1e-12	-	-
+sma_20_l	l	indicator_ma(x, n = 20)	SMA(x, 20)	-	1e-12	-	-
+ema_5	p	indicator_ma(x, n = 5, method = "ema")	EMA(x, 5)	talib.EMA(x, 5)	1e-12	-	T-2
+ema_20	p	indicator_ma(x, n = 20, method = "ema")	EMA(x, 20)	talib.EMA(x, 20)	1e-12	-	T-2
+ema_200	p	indicator_ma(x, n = 200, method = "ema")	EMA(x, 200)	talib.EMA(x, 200)	1e-12	-	T-2
+ema_20_l	l	indicator_ma(x, n = 20, method = "ema")	EMA(x, 20)	-	1e-12	-	T-2,T-3
+ema_lambda	p	indicator_ma(x, n = 20, method = "ema", lambda = 0.94)	EMA(x, 20, ratio = 1 - 0.94)	-	1e-12	-	T-2
+ema_first_10	p	indicator_ma(x, n = 10, method = "ema", start = "first")	EMA(x, 10)	talib.EMA(x, 10)	1e-12	0.18181818181818182	X-1
+wilder_14	p	indicator_ma(x, n = 14, method = "wilder")	EMA(x, 14, wilder = TRUE)	talib.RMA(x, 14)	1e-12	-	T-2,X-2
+wilder_5_r	r	indicator_ma(x, n = 5, method = "wilder")	EMA(x, 5, wilder = TRUE)	talib.RMA(x, 5)	1e-10	-	T-2,X-2
+wilder_first_14	p	indicator_ma(x, n = 14, method = "wilder", start = "first")	EMA(x, 14, wilder = TRUE)	talib.RMA(x, 14)	1e-12	0.07142857142857142	X-1,X-2
+mean_10	p	indicator_rolling(x, n = 10, stat = "mean")	runMean(x, 10)	talib.SMA(x, 10)	1e-12	-	-
+mean_10_r	r	indicator_rolling(x, n = 10, stat = "mean")	runMean(x, 10)	talib.SMA(x, 10)	1e-10	-	-
+max_10	p	indicator_rolling(x, n = 10, stat = "max")	runMax(x, 10)	talib.MAX(x, 10)	0	-	-
+max_1	p	indicator_rolling(x, n = 1, stat = "max")	runMax(x, 1)	-	0	-	-
+max_10_r	r	indicator_rolling(x, n = 10, stat = "max")	runMax(x, 10)	talib.MAX(x, 10)	0	-	-
+var_10_s	p	indicator_rolling(x, n = 10, stat = "var", sample = TRUE)	runVar(x, n = 10, sample = TRUE)	-	1e-12	-	-
+var_10_p	p	indicator_rolling(x, n = 10, stat = "var", sample = FALSE)	runVar(x, n = 10, sample = FALSE)	-	1e-12	-	-
+var_10_p_talib	p	indicator_rolling(x, n = 10, stat = "var", sample = FALSE)	-	talib.VAR(x, 10, 1)	1e-10	-	X-3
+var_50_h	h	indicator_rolling(x, n = 50, stat = "var", sample = TRUE)	runVar(x, n = 50, sample = TRUE)	-	1e-12	-	-
+var_50_h_p	h	indicator_rolling(x, n = 50, stat = "var", sample = FALSE)	runVar(x, n = 50, sample = FALSE)	-	1e-12	-	-
+var_50_h_p_talib	h	indicator_rolling(x, n = 50, stat = "var", sample = FALSE)	-	talib.VAR(x, 50, 1)	1e-10	-	X-3
+var_10_r	r	indicator_rolling(x, n = 10, stat = "var", sample = TRUE)	runVar(x, n = 10, sample = TRUE)	-	1e-12	-	-
+var_10_l	l	indicator_rolling(x, n = 10, stat = "var", sample = TRUE)	runVar(x, n = 10, sample = TRUE)	-	1e-12	-	-
+std_sma	p	indicator_ma(x)	SMA(x)	-	1e-12	-	-
+std_ema	p	indicator_ma(x, method = "ema")	EMA(x)	-	1e-12	-	T-2
+std_wilder	p	indicator_ma(x, method = "wilder")	EMA(x, wilder = TRUE)	-	1e-12	-	T-2,X-2
+std_mean	p	indicator_rolling(x, stat = "mean")	runMean(x)	-	1e-12	-	-
+std_max	p	indicator_rolling(x, stat = "max")	runMax(x)	-	0	-	-
+std_var	p	indicator_rolling(x, stat = "var")	runVar(x)	-	1e-12	-	-
+sum_10	p	indicator_rolling(x, n = 10, stat = "sum")	runSum(x, 10)	talib.SUM(x, 10)	1e-12	-	-
+sum_10_r	r	indicator_rolling(x, n = 10, stat = "sum")	runSum(x, 10)	talib.SUM(x, 10)	1e-10	-	X-3
+min_10	p	indicator_rolling(x, n = 10, stat = "min")	runMin(x, 10)	talib.MIN(x, 10)	0	-	-
+min_10_r	r	indicator_rolling(x, n = 10, stat = "min")	runMin(x, 10)	talib.MIN(x, 10)	0	-	-
+range_10	p	indicator_rolling(x, n = 10, stat = "range")	runMax(x, 10) - runMin(x, 10)	-	0	-	-
+sd_10	p	indicator_rolling(x, n = 10, stat = "sd")	runSD(x, 10)	-	1e-12	-	-
+sd_10_p_talib	p	indicator_rolling(x, n = 10, stat = "sd", sample = FALSE)	runSD(x, 10, sample = FALSE)	talib.STDDEV(x, 10, 1)	1e-10	-	X-3
+sd_50_h	h	indicator_rolling(x, n = 50, stat = "sd")	runSD(x, 50)	-	1e-12	-	-
+zscore_20	p	indicator_rolling(x, n = 20, stat = "zscore", sample = TRUE)	(x - runMean(x, 20)) / runSD(x, 20)	-	1e-10	-	-
+zscore_20_r	r	indicator_rolling(x, n = 20, stat = "zscore", sample = FALSE)	(x - runMean(x, 20)) / runSD(x, 20, sample = FALSE)	-	1e-10	-	-
+wsum_10	p	indicator_rolling(x, n = 10, stat = "wilder_sum")	wilderSum(x, 10)	-	1e-12	0.1	T-1
+cum_sum	p	indicator_rolling(x, n = 10, stat = "sum", cumulative = TRUE)	runSum(x, 10, cumulative = TRUE)	-	1e-12	-	-
+cum_mean	p	indicator_rolling(x, n = 5, stat = "mean", cumulative = TRUE)	runMean(x, 5, cumulative = TRUE)	-	1e-12	-	-
+cum_min	p	indicator_rolling(x, n = 1, stat = "min", cumulative = TRUE)	runMin(x, 1, cumulative = TRUE)	-	0	-	-
+cum_max_l	l	indicator_rolling(x, n = 3, stat = "max", cumulative = TRUE)	runMax(x, 3, cumulative = TRUE)	-	0	-	-
+std_sum	p	indicator_rolling(x, stat = "sum")	runSum(x)	-	1e-12	-	-
+std_sd	p	indicator_rolling(x, stat = "sd")	runSD(x)	-	1e-12	-	-
+med_10	p	indicator_quantile(x, n = 10, stat = "median")	runMedian(x, 10)	talib.MEDIAN(x, 10)	0	-	-
+med_11_r	r	indicator_quantile(x, n = 11, stat = "median")	runMedian(x, 11)	talib.MEDIAN(x, 11)	0	-	-
+med_10_base	p	indicator_quantile(x, n = 10, stat = "median")	fenster(x, 10, median)	-	0	-	-
+q_20_10	p	indicator_quantile(x, n = 20, stat = "quantile", prob = 0.1)	fenster(x, 20, function(w) quantile(w, 0.1, names = FALSE))	-	0	-	-
+q_7_33_r	r	indicator_quantile(x, n = 7, stat = "quantile", prob = 0.33)	fenster(x, 7, function(w) quantile(w, 0.33, names = FALSE))	-	0	-	-
+mad_10	p	indicator_quantile(x, n = 10, stat = "mad")	runMAD(x, 10)	-	1e-12	-	-
+mad_15_base	r	indicator_quantile(x, n = 15, stat = "mad", constant = 1)	fenster(x, 15, function(w) mad(w, constant = 1))	-	0	-	-
+mad_14_base	h	indicator_quantile(x, n = 14, stat = "mad")	fenster(x, 14, mad)	-	0	-	-
+pr_20	p	indicator_quantile(x, n = 20, stat = "percent_rank")	100 * runPercentRank(x, 20)	-	1e-12	-	-
+std_pr	p	indicator_quantile(x, stat = "percent_rank")	100 * runPercentRank(x)	-	1e-12	-	-
+pr_connors	p	indicator_quantile(x, n = 20, stat = "percent_rank", ties = "below", current = "exclude")	c(rep(NA_real_, 20), vapply(21:length(x), function(i) 100 * sum(x[(i - 20):(i - 1)] < x[i]) / 20, 0))	talib.PERCENTRANK(x, 20)	1e-12	-	-
+cor_10	p	indicator_correlation(x, y, n = 10)	runCor(x, y, 10)	-	1e-10	-	-
+cor_10_talib	p	indicator_correlation(x, y, n = 10)	-	talib.CORREL(x, y, 10)	1e-8	-	X-3
+cor_10_r	r	indicator_correlation(x, y, n = 10)	runCor(x, y, 10)	-	1e-10	-	-
+cov_10	p	indicator_correlation(x, y, output = "cov", n = 10)	runCov(x, y, 10)	-	1e-12	-	-
+std_cor	p	indicator_correlation(x, y)	runCor(x, y)	-	1e-10	-	-
+reg_value_14	p	indicator_regression(x, n = 14, output = "value")	fenster(x, 14, function(w) { j <- 0:13; b <- cov(j, w) / var(j); mean(w) + b * (13 - mean(j)) })	talib.LINEARREG(x, 14)	1e-12	-	-
+reg_forecast_14	p	indicator_regression(x, n = 14, output = "forecast")	fenster(x, 14, function(w) { j <- 0:13; b <- cov(j, w) / var(j); mean(w) + b * (14 - mean(j)) })	talib.TSF(x, 14)	1e-12	-	-
+reg_slope_14	p	indicator_regression(x, n = 14, output = "slope")	fenster(x, 14, function(w) { j <- 0:13; cov(j, w) / var(j) })	-	1e-10	-	X-6
+reg_slope_14_talib	p	indicator_regression(x, n = 14, output = "slope")	-	talib.LINEARREG_SLOPE(x, 14)	1e-8	-	X-6
+reg_intercept_14	p	indicator_regression(x, n = 14, output = "intercept")	fenster(x, 14, function(w) { j <- 0:13; b <- cov(j, w) / var(j); mean(w) - b * mean(j) })	talib.LINEARREG_INTERCEPT(x, 14)	1e-12	-	-
+reg_angle_14	p	indicator_regression(x, n = 14, output = "angle")	fenster(x, 14, function(w) { j <- 0:13; atan(cov(j, w) / var(j)) * 180 / pi })	-	1e-10	-	X-6
+reg_angle_14_talib	p	indicator_regression(x, n = 14, output = "angle")	-	talib.LINEARREG_ANGLE(x, 14)	1e-8	-	X-6
+reg_r2_14	p	indicator_regression(x, n = 14, output = "r2")	runCor(x, seq_along(x), 14)^2	-	1e-10	-	-
+reg_t_14	p	indicator_regression(x, n = 14, output = "t")	fenster(x, 14, function(w) summary(lm(w ~ seq_along(w)))$coefficients[2, 3])	-	1e-10	-	-
+reg_cti_20	p	indicator_regression(x, n = 20, output = "cor")	runCor(x, seq_along(x), 20)	-	1e-10	-	T-5
+reg_clenow_90	p	indicator_regression(x, n = 90, output = "clenow", ppy = 252)	fenster(x, 90, function(w) { f <- lm(log(w) ~ seq_along(w)); expm1(252 * coef(f)[[2]]) * summary(f)$r.squared })	-	1e-10	-	-
+reg_slope_r	r	indicator_regression(x, n = 14, output = "slope")	fenster(x, 14, function(w) { j <- 0:13; cov(j, w) / var(j) })	-	1e-10	-	-
+beta_20	p	indicator_regression(x, y = y, n = 20, output = "slope")	fenster2(x, y, 20, function(a, b) cov(a, b) / var(b))	-	1e-10	-	-
+alpha_20	p	indicator_regression(x, y = y, n = 20, output = "intercept")	fenster2(x, y, 20, function(a, b) coef(lm(a ~ b))[[1]])	-	1e-10	-	-
+t_20	p	indicator_regression(x, y = y, n = 20, output = "t")	fenster2(x, y, 20, function(a, b) summary(lm(a ~ b))$coefficients[2, 3])	-	1e-10	-	-
+logbeta_20	p	indicator_regression(x, y = y, n = 20, output = "slope", log = TRUE)	fenster2(log(x), log(y), 20, function(a, b) cov(a, b) / var(b))	-	1e-10	-	-
+wma_10	p	indicator_ma(x, n = 10, method = "wma")	WMA(x, 10)	talib.WMA(x, 10)	1e-12	-	-
+std_wma	p	indicator_ma(x, method = "wma")	WMA(x)	-	1e-12	-	-
+alma_std	p	indicator_ma(x, method = "alma")	ALMA(x)	-	1e-12	-	-
+alma_20	p	indicator_ma(x, n = 20, method = "alma", offset = 0.5, sigma = 4)	ALMA(x, 20, offset = 0.5, sigma = 4)	-	1e-12	-	-
+dema_10	p	indicator_ma(x, n = 10, method = "dema")	DEMA(x, 10)	talib.DEMA(x, 10)	1e-12	-	T-2
+std_dema	p	indicator_ma(x, method = "dema")	DEMA(x)	-	1e-12	-	T-2
+tema_30	p	indicator_ma(x, n = 30, method = "tema")	-	talib.TEMA(x, 30)	1e-12	-	T-2
+std_tema	p	indicator_ma(x, method = "tema")	-	talib.TEMA(x)	1e-12	-	T-2
+gd_10	p	indicator_ma(x, n = 10, method = "tillson_gd", v = 0.7)	DEMA(x, 10, v = 0.7)	-	1e-12	-	T-2
+std_gd	p	indicator_ma(x, method = "tillson_gd")	DEMA(x, 10, v = 1)	-	1e-12	-	T-2
+t3_5	p	indicator_ma(x, n = 5, method = "tillson")	-	talib.T3(x, 5, 0.7)	1e-12	-	T-2,X-7
+std_t3	p	indicator_ma(x, method = "tillson")	-	talib.T3(x)	1e-12	-	T-2,X-7
+hma_20	p	indicator_ma(x, n = 20, method = "hma")	HMA(x, 20)	-	1e-12	-	-
+std_hma	p	indicator_ma(x, method = "hma")	HMA(x)	-	1e-12	-	-
+zl_10	p	indicator_ma(x, n = 10, method = "zlema")	EMA(2 * x - c(rep(NA, 4), x[1:(length(x) - 4)]), 10)	talib.ZLEMA(x, 10)	1e-12	-	T-2
+zl_9	p	indicator_ma(x, n = 9, method = "zlema")	EMA(2 * x - c(rep(NA, 4), x[1:(length(x) - 4)]), 9)	talib.ZLEMA(x, 9)	1e-12	-	T-2
+std_zl	p	indicator_ma(x, method = "zlema")	EMA(2 * x - c(rep(NA, 4), x[1:(length(x) - 4)]), 10)	-	1e-12	-	T-2
+zlf_10	p	indicator_ma(x, n = 10, method = "zlema", zlema_form = "fractional_lag")	ZLEMA(x, 10)	-	1e-12	-	T-2,T-4
+zlf_9	p	indicator_ma(x, n = 9, method = "zlema", zlema_form = "fractional_lag")	ZLEMA(x, 9)	-	1e-12	-	T-2,T-4
+zlf_13	p	indicator_ma(x, n = 13, method = "zlema", zlema_form = "fractional_lag")	ZLEMA(x, 13)	-	1e-12	-	T-2,T-4
+med_ma_10	p	indicator_ma(x, n = 10, method = "median")	runMedian(x, 10)	-	0	-	-
+sar_p	p	indicator_sar(x)$sar	-	talib.SAR(x, x, 0.02, 0.2)	1e-12	-	X-8
+sar_h	h	indicator_sar(x)$sar	-	talib.SAR(x, x, 0.02, 0.2)	1e-12	-	X-8
+sar_r	r	indicator_sar(x)$sar	-	talib.SAR(x, x, 0.02, 0.2)	1e-10	-	X-8
+sar_dir_p	p	indicator_sar(x)$direction	-	np.sign(x - talib.SAR(x, x, 0.02, 0.2))	0	-	X-8
+sar_ext_p	p	indicator_sar(x, af_start = 0.01, af_step = 0.005, af_max = 0.1)$sar	-	np.abs(talib.SAREXT(x, x, 0, 0, 0.01, 0.005, 0.1, 0.01, 0.005, 0.1))	1e-12	-	X-8
+ichi_tenkan_p	p	indicator_ichimoku(x)$tenkan	fenster(x, 9, function(w) (max(w) + min(w)) / 2)	np.where(np.isnan(talib.ICHIMOKU(x, x, 9, 26, 52)[0]), talib.MIDPRICE(x, x, 9), talib.ICHIMOKU(x, x, 9, 26, 52)[0])	0	-	X-11
+ichi_kijun_p	p	indicator_ichimoku(x)$kijun	fenster(x, 26, function(w) (max(w) + min(w)) / 2)	np.where(np.isnan(talib.ICHIMOKU(x, x, 9, 26, 52)[1]), talib.MIDPRICE(x, x, 26), talib.ICHIMOKU(x, x, 9, 26, 52)[1])	0	-	X-11
+ichi_senkou_a_p	p	indicator_ichimoku(x)$senkou_a	(fenster(x, 9, function(w) (max(w) + min(w)) / 2) + fenster(x, 26, function(w) (max(w) + min(w)) / 2)) / 2	np.where(np.isnan(talib.ICHIMOKU(x, x, 9, 26, 52)[2]), (talib.MIDPRICE(x, x, 9) + talib.MIDPRICE(x, x, 26)) / 2, talib.ICHIMOKU(x, x, 9, 26, 52)[2])	0	-	X-11
+ichi_senkou_b_p	p	indicator_ichimoku(x)$senkou_b	fenster(x, 52, function(w) (max(w) + min(w)) / 2)	talib.ICHIMOKU(x, x, 9, 26, 52)[3]	0	-	-
+aroon_up_p	p	indicator_aroon(x)$up	replace(aroon(x, 20)[, "aroonUp"], 20, NA)	talib.AROON(x, x, 20)[1]	1e-12	-	X-12
+aroon_down_p	p	indicator_aroon(x)$down	replace(aroon(x, 20)[, "aroonDn"], 20, NA)	talib.AROON(x, x, 20)[0]	1e-12	-	X-12
+aroon_osc_p	p	indicator_aroon(x)$oscillator	replace(aroon(x, 20)[, "oscillator"], 20, NA)	talib.AROONOSC(x, x, 20)	1e-12	-	X-12
+aroon_up_14_r	r	indicator_aroon(x, n = 14)$up	replace(aroon(x, 14)[, "aroonUp"], 14, NA)	talib.AROON(x, x, 14)[1]	1e-12	-	X-12
+adx_pdi_p	p	indicator_adx(x)$plus_di	ADX(cbind(x, x, x), 14)[, "DIp"]	talib.PLUS_DI(x, x, x, 14)	1e-12	0.07142857142857142	T-1
+adx_mdi_p	p	indicator_adx(x)$minus_di	ADX(cbind(x, x, x), 14)[, "DIn"]	talib.MINUS_DI(x, x, x, 14)	1e-12	0.07142857142857142	T-1
+adx_dx_p	p	indicator_adx(x)$dx	ADX(cbind(x, x, x), 14)[, "DX"]	talib.DX(x, x, x, 14)	1e-12	0.07142857142857142	T-1,X-9
+adx_adx_p	p	indicator_adx(x)$adx	ADX(cbind(x, x, x), 14)[, "ADX"]	talib.ADX(x, x, x, 14)	1e-12	0.07142857142857142	T-1,X-9
+adx_adx_5_r	r	indicator_adx(x, n = 5)$adx	ADX(cbind(x, x, x), 5)[, "ADX"]	talib.ADX(x, x, x, 5)	1e-10	0.2	T-1,X-9
+eff_kaufman_p	p	indicator_efficiency(x, type = "kaufman")	fenster(x, 11, function(w) abs(w[11] - w[1]) / sum(abs(diff(w))))	talib.ER(x, 10)	1e-12	-	-
+eff_white_p	p	indicator_efficiency(x, type = "white")	fenster(x, 29, function(w) (max(w) - min(w)) / sum(abs(diff(w))))	-	1e-12	-	T-11
+eff_dreiss_p	p	indicator_efficiency(x, type = "dreiss")	fenster(x, 15, function(w) 100 * log10(sum(abs(diff(w))) / (max(w) - min(w))) / log10(14))	-	1e-12	-	X-10
+eff_dreiss_r	r	indicator_efficiency(x, n = 5, type = "dreiss")	fenster(x, 6, function(w) 100 * log10(sum(abs(diff(w))) / (max(w) - min(w))) / log10(5))	-	1e-12	-	X-10
+dd_depth_p	p	indicator_drawdown(x)	x / cummax(x) - 1	-	0	-	-
+dd_duration_p	p	indicator_drawdown(x, output = "duration")	(function(x) { o <- numeric(length(x)); m <- x[1]; z <- 0; for (i in seq_along(x)) { if (x[i] >= m) { m <- x[i]; z <- 0 } else z <- z + 1; o[i] <- z }; o })(x)	-	0	-	-
+dd_max_20_p	p	indicator_drawdown(x, output = "max", n = 20)	fenster(x, 20, function(w) min(w / cummax(w) - 1))	-	0	-	-
+dd_ulcer_14_p	p	indicator_drawdown(x, output = "ulcer", n = 14)	fenster(x, 14, function(w) sqrt(mean((w / cummax(w) - 1)^2)))	-	0	-	-
+dd_ulcer_sc_p	p	indicator_drawdown(x, output = "ulcer", window = 14, n = 14)	fenster(fenster(x, 14, function(w) w[14] / max(w) - 1), 14, function(w) sqrt(mean(w^2)))	-	0	-	-
+dd_vix_p	p	indicator_drawdown(x, output = "vix_fix")	fenster(x, 22, function(w) 100 * (1 - w[22] / max(w)))	-	0	-	-
+sh_sharpe_p	p	indicator_sharpe(x, n = 20, rf = 0.02, ppy = 252)	c(NA, fenster(x[-1] / x[-length(x)] - 1 - expm1(log1p(0.02) / 252), 20, function(w) mean(w) * 252 / (sd(w) * sqrt(252))))	-	0	-	-
+sh_sortino_p	p	indicator_sharpe(x, n = 20, method = "sortino", rf = 0, ppy = 252)	c(NA, fenster(x[-1] / x[-length(x)] - 1 - expm1(log1p(0) / 252), 20, function(w) mean(w) * 252 / (sqrt(mean(pmin(w, 0)^2)) * sqrt(252))))	-	0	-	-
+rsi_14	p	indicator_rsi(x)	RSI(x, 14)	talib.RSI(x, 14)	1e-12	-	T-20,X-2
+rsi_5_h	h	indicator_rsi(x, n = 5)	RSI(x, 5)	talib.RSI(x, 5)	1e-10	-	T-20,X-2
+rsi_14_l	l	indicator_rsi(x)	RSI(x, 14)	-	1e-12	-	T-20,X-2
+rsi_cutler_14	p	indicator_rsi(x, method = "cutler")	RSI(x, 14, maType = "SMA")	-	1e-12	-	-
+cmo_14	p	indicator_rsi(x, method = "chande")	CMO(x, 14)	-	1e-12	-	T-17
+cmo_cutler	p	indicator_rsi(x, method = "chande")	2 * RSI(x, 14, maType = "SMA") - 100	-	1e-12	-	-
+macd_std	p	indicator_macd(x)$macd	MACD(x, 12, 26, 9, percent = FALSE)[, "macd"]	-	1e-12	-	T-7
+macd_sig	p	indicator_macd(x)$signal	MACD(x, 12, 26, 9, percent = FALSE)[, "signal"]	-	1e-12	-	T-7
+macd_hist	p	indicator_macd(x)$hist	MACD(x, 12, 26, 9, percent = FALSE)[, "macd"] - MACD(x, 12, 26, 9, percent = FALSE)[, "signal"]	-	1e-10	-	T-7
+macd_tl_std	p	indicator_macd(x)$macd	-	talib.MACD(x, 12, 26, 9)[0]	1e-10	0.15384615384615385	X-21
+macd_tl_sig	p	indicator_macd(x)$signal	-	talib.MACD(x, 12, 26, 9)[1]	1e-10	0.15384615384615385	X-21
+macd_tl_hist	p	indicator_macd(x)$hist	-	talib.MACD(x, 12, 26, 9)[2]	1e-10	0.15384615384615385	X-21
+ppo_std	p	indicator_macd(x, scale = "percent")$macd	MACD(x, 12, 26, 9)[, "macd"]	talib.PPO(x, 12, 26, 1)	1e-10	-	T-7,X-25
+macd_sma	p	indicator_macd(x, ma = "sma")$macd	MACD(x, 12, 26, 9, maType = "SMA", percent = FALSE)[, "macd"]	talib.APO(x, 12, 26, 0)	1e-9	-	T-7,X-25
+trix_20	p	100 * indicator_trix(x)$trix	TRIX(x, 20, 9)[, "TRIX"]	talib.TRIX(x, 20)	1e-8	-	X-22,X-25
+trix_sig	p	100 * indicator_trix(x)$signal	TRIX(x, 20, 9)[, "signal"]	-	1e-8	-	X-22,X-25
+roc_5	p	indicator_roc(x, n = 5)	ROC(x, 5, type = "discrete")	talib.ROCR(x, 5) - 1	1e-10	-	X-25
+roc_log_5	p	indicator_roc(x, n = 5, type = "log")	ROC(x, 5)	-	1e-10	-	X-25
+roc_diff_5	p	indicator_roc(x, n = 5, type = "diff")	momentum(x, 5)	talib.MOM(x, 5)	1e-12	-	-
+stoch_k	p	indicator_stochastic(x)$k	100 * stoch(x, 14, 3, 3)[, "fastD"]	talib.STOCH(x, x, x, 14, 3, 0, 3, 0)[0]	1e-12/1e-12	na	T-15,X-26
+stoch_d	p	indicator_stochastic(x)$d	100 * stoch(x, 14, 3, 3)[, "slowD"]	talib.STOCH(x, x, x, 14, 3, 0, 3, 0)[1]	1e-12/1e-12	na	T-15,X-26
+willr_14	p	indicator_stochastic(x, scale = "williams")	-100 * WPR(x, 14)	talib.WILLR(x, x, x, 14)	1e-12/1e-12	-	T-15
+stochrsi_k	p	indicator_stochastic(x, n = 5, source = "rsi", rsi_n = 14, smooth_k = 1)$k	-	talib.STOCHRSI(x, 14, 5, 3, 0)[0]	1e-10/1e-10	na	X-2,X-26
+stochrsi_d	p	indicator_stochastic(x, n = 5, source = "rsi", rsi_n = 14, smooth_k = 1)$d	-	talib.STOCHRSI(x, 14, 5, 3, 0)[1]	1e-10/1e-10	na	X-2,X-26
+crsi_std	p	indicator_connors_rsi(x)	-	talib.CRSI(x, 3, 2, 100)	1e-12	-	X-2
+tsi_std	p	indicator_tsi(x, signal = 7)$tsi	-	talib.TSI(x, 25, 13)	1e-12	-	-
+cci_20	p	indicator_cci(x)	CCI(x, 20)	talib.CCI(x, x, x, 20)	1e-10	-	X-25
+cci_20_h	h	indicator_cci(x)	CCI(x, 20)	talib.CCI(x, x, x, 20)	1e-5	-	X-25
+stc_std	p	indicator_schaff(x)	-	talib.STC(x, 23, 50, 10)	1e-10	0.03	X-27
+vol_close_10	p	indicator_volatility(x, n = 10, ppy = 252)	volatility(x, 11, calc = "close", N = 252)	-	1e-12	-	T-12
+vol_close_10_r	h	indicator_volatility(x, n = 10, ppy = 252)	volatility(x, 11, calc = "close", N = 252)	-	1e-7	-	T-12,X-25
+vol_ewma	p	indicator_volatility(x, method = "ewma", ppy = 252)	{r <- c(NA, diff(log(x))); v <- rep(NA_real_, length(x)); v[2] <- r[2]^2; for (j in 3:length(x)) v[j] <- (1 - 0.94) * r[j]^2 + 0.94 * v[j - 1]; sqrt(252) * sqrt(v)}	-	1e-10	-	-
+vol_chaikin	p	indicator_volatility(x, method = "chaikin")	chaikinVolatility(cbind(abs(c(NA, diff(x))), 0), 10)	-	1e-12	-	-
+vol_pct_100	p	indicator_volatility(x, n = 20, ppy = 252, output = "percentile", regime_n = 100)	100 * runPercentRank(volatility(x, 21, calc = "close", N = 252), 100, exact.multiplier = 0.5)	-	1e-12	-	T-12
+tr_c	p	indicator_atr(x, output = "tr")	ATR(cbind(x, x, x), 14)[, "tr"]	talib.TRANGE(x, x, x)	0	-	-
+atr_14	p	indicator_atr(x)	ATR(cbind(x, x, x), 14)[, "atr"]	talib.ATR(x, x, x, 14)	1e-12	-	X-2
+natr_14	p	100 * indicator_atr(x, output = "natr")	-	talib.NATR(x, x, x, 14)	1e-12	-	X-2,X-23
+bb_lower	p	indicator_bands(x, type = "bollinger")$lower	BBands(x, 20, sd = 2)[, "dn"]	talib.BBANDS(x, 20, 2, 2, 0)[2]	1e-12	-	T-13
+bb_upper	p	indicator_bands(x, type = "bollinger")$upper	BBands(x, 20, sd = 2)[, "up"]	talib.BBANDS(x, 20, 2, 2, 0)[0]	1e-12	-	T-13
+bb_pctb	p	indicator_bands(x, type = "bollinger")$pctb	BBands(x, 20, sd = 2)[, "pctB"]	talib.PERCENTB(x, 20, 2, 2, 0)	1e-9	-	T-13,X-25
+bb_width	p	indicator_bands(x, type = "bollinger")$width	(BBands(x, 20, sd = 2)[, "up"] - BBands(x, 20, sd = 2)[, "dn"]) / BBands(x, 20, sd = 2)[, "mavg"]	-	1e-10	-	-
+bb_width_tl	p	100 * indicator_bands(x, type = "bollinger")$width	-	talib.BBW(x, 20, 2, 2, 0)	1e-10	-	X-23
+kc_upper	p	indicator_bands(x, type = "keltner")$upper	keltnerChannels(cbind(x, x, x), 20, "EMA", atr = 2)[, "up"]	-	1e-12	-	T-18,X-2
+kc_tl_upper	p	indicator_bands(x, type = "keltner")$upper	-	talib.KC(x, x, x, 20, 20, 2)[0]	1e-10	0.09523809523809523	X-28
+kc_middle	p	indicator_bands(x, type = "keltner")$middle	keltnerChannels(cbind(x, x, x), 20, "EMA", atr = 2)[, "mavg"]	-	1e-12	na	T-18,X-29
+kc_tl_middle	p	indicator_bands(x, type = "keltner")$middle	-	talib.KC(x, x, x, 20, 20, 2)[1]	1e-10	0.09523809523809523	X-28
+dc_upper	p	indicator_bands(x, type = "donchian")$upper	DonchianChannel(cbind(x, x), 10)[, "high"]	talib.DONCHIAN(x, x, 10)[0]	0	-	T-16
+dc_mid_lag	p	indicator_bands(x, type = "donchian", lag = 1)$middle	DonchianChannel(cbind(x, x), 10, include.lag = TRUE)[, "mid"]	-	0	-	T-16
+env_5	p	indicator_bands(x, type = "envelope", n = 20, k = 0.05, ma = "sma")$upper	SMA(x, 20) * 1.05	-	1e-12	-	-
+ce_22	p	indicator_stop(x, type = "chandelier")	runMax(x, 22) - 3 * ATR(cbind(x, x, x), 22)[, "atr"]	-	1e-12	-	X-2
+st_10	p	{r <- indicator_stop(x, type = "supertrend")$stop; r[1:300] <- NA; r}	-	np.where(np.arange(len(x)) < 300, np.nan, talib.SUPERTREND(x, x, x, 10, 3.0)[0])	1e-12	-	X-2,X-24
+st_dir	p	{r <- indicator_stop(x, type = "supertrend")$direction; r[1:300] <- NA; r}	-	np.where(np.arange(len(x)) < 300, np.nan, talib.SUPERTREND(x, x, x, 10, 3.0)[1])	0	-	X-24
+dist_ret	p	indicator_distance(x, n = 20, unit = "return", ma = "sma")	x / SMA(x, 20) - 1	-	1e-10	-	X-25
+dist_vol	p	indicator_distance(x, n = 20, unit = "vol", ma = "ema")	(x - EMA(x, 20)) / EMA(abs(c(NA, diff(x))), 20)	-	1e-12	-	T-2
+# seit 1.6.6: adaptive Mittel, Trendmodus, Center of Gravity (TA-Lib; die Ehlers-Filter haben kein Orakel in TTR und TA-Lib)
+kama_10	p	indicator_adaptive_ma(x)	-	talib.KAMA(x, 10)	1e-12	-	-
+kama_30	p	indicator_adaptive_ma(x, n = 30)	-	talib.KAMA(x, 30)	1e-12	-	-
+kama_5_h	h	indicator_adaptive_ma(x, n = 5)	-	talib.KAMA(x, 5)	1e-12	-	-
+kama_10_r	r	indicator_adaptive_ma(x)	-	talib.KAMA(x, 10)	1e-10	-	-
+mama	p	indicator_adaptive_ma(x, method = "mama")$mama	-	talib.MAMA(x, 0.5, 0.05)[0]	1e-12	0.05	X-40
+fama	p	indicator_adaptive_ma(x, method = "mama")$fama	-	talib.MAMA(x, 0.5, 0.05)[1]	1e-12	0.05	X-40
+mama_par	p	indicator_adaptive_ma(x, method = "mama", fast_limit = 0.25, slow_limit = 0.0625)$mama	-	talib.MAMA(x, 0.25, 0.0625)[0]	1e-12	0.0625	X-40
+mama_h	h	indicator_adaptive_ma(x, method = "mama")$mama	-	talib.MAMA(x, 0.5, 0.05)[0]	1e-12	0.05	X-40
+itrend	p	indicator_adaptive_ma(x, method = "ehlers")	-	talib.HT_TRENDLINE(x)	1e-12	0.05	X-40
+itrend_h	h	indicator_adaptive_ma(x, method = "ehlers")	-	talib.HT_TRENDLINE(x)	1e-12	0.05	X-40
+trendmode	p	indicator_trend_mode(x)	-	talib.HT_TRENDMODE(x).astype(float)	0	0.05	X-40
+trendmode_h	h	indicator_trend_mode(x)	-	talib.HT_TRENDMODE(x).astype(float)	0	0.05	X-40
+frama_16	p	indicator_adaptive_ma(x, method = "frama")	-	talib.FRAMA(x, x, 16)	1e-12	-	X-41
+frama_8_h	h	indicator_adaptive_ma(x, method = "frama", n = 8)	-	talib.FRAMA(x, x, 8)	1e-12	-	X-41
+cog_10	p	indicator_cog(x)	-	talib.CG(x, 10)	1e-12	-	-
+cog_3	p	indicator_cog(x, n = 3)	-	talib.CG(x, 3)	1e-12	-	-
+cog_10_h	h	indicator_cog(x)	-	talib.CG(x, 10)	1e-12	-	-
+# seit 1.6.6: Persistenz, Varianzquotient, Turbulenz (zweite Rechnungen in orakel_i3c.R; Spalte ttr = R mit pracma bzw. Basis-R)
+pers_hurst_504_p	p	indicator_persistence(x)	ref_hurst(x, 504, 50)	-	1e-12	na	-
+pers_hurst_300_q	q	indicator_persistence(x, n = 300, scales = 20)	ref_hurst(x, 300, 20)	-	1e-12	na	-
+pers_hurst_504_h	h	indicator_persistence(x)	ref_hurst(x, 504, 50)	-	1e-12	na	-
+pers_hurst_300_l	l	indicator_persistence(x, n = 300, scales = 20)	ref_hurst(x, 300, 20)	-	1e-12	na	-
+pers_peng_504_p	p	indicator_persistence(x, method = "peng")	ref_dfa(x, 504)	-	1e-12	na	-
+pers_peng_200_o2_q	q	indicator_persistence(x, n = 200, method = "peng", order = 2)	ref_dfa(x, 200, K = 2)	-	1e-12	na	-
+pers_peng_300_o3_h	h	indicator_persistence(x, n = 300, method = "peng", scales = 7, order = 3)	ref_dfa(x, 300, 7, K = 3)	-	1e-12	na	-
+vr_ratio_p	p	indicator_variance_ratio(x)	ref_vr(x, 252)	-	1e-12	-	-
+vr_z_p	p	indicator_variance_ratio(x, output = "z")	ref_vr(x, 252, out = "z")	-	1e-12/1e-12	-	-
+vr_zhomo_q5_q	q	indicator_variance_ratio(x, n = 100, q = 5, output = "z_homo")	ref_vr(x, 100, 5, "z_homo")	-	1e-12/1e-12	-	-
+vr_z_q8_h	h	indicator_variance_ratio(x, n = 120, q = 8, output = "z")	ref_vr(x, 120, 8, "z")	-	1e-12/1e-12	-	-
+vr_ratio_l	l	indicator_variance_ratio(x, n = 60, q = 3)	ref_vr(x, 60, 3)	-	1e-12	-	-
+turb_2_pq	p	sl_turb(cbind(x, y), n = 250)	ref_turb(cbind(x, y), 250)	-	1e-12/1e-12	-	-
+turb_3_pqh	p	sl_turb(cbind(x, y, V$h), n = 120, per_asset = TRUE)	ref_turb(cbind(x, y, V$h), 120, TRUE)	-	1e-12/1e-12	-	-
+turb_1_q	q	indicator_turbulence(x, n = 60)	ref_turb(cbind(x), 60)	-	1e-12/1e-12	-	-

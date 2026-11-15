@@ -164,7 +164,7 @@ SZ("umschicht_ausloeser", "rebalance_trigger combined aus abs_leverage (Referenz
     r"(rebalance_trigger(tdf, 'combined', triggers = list(list(type = 'abs_leverage', threshold = 10), list(type = 'rel_leverage', threshold = 10), list(type = 'vol_band', threshold = 20)), out_col = 't'))",
     r"(result = simlev.rebalance_trigger(tdf, 'combined', triggers=[{'type': 'abs_leverage', 'threshold': 10}, {'type': 'rel_leverage', 'threshold': 10}, {'type': 'vol_band', 'threshold': 20}], out_col='t'))",
     r"(result = SL.rebalance_trigger(tdf, "combined"; triggers = [Dict("type" => "abs_leverage", "threshold" => 10), Dict("type" => "rel_leverage", "threshold" => 10), Dict("type" => "vol_band", "threshold" => 20)], out_col = "t"))", inp = ein("wrapper/trig_combined", c("tdf")))))
-# seit 1.6.5 (PRG1-3): UND-Verknüpfung der Auslöser
+# seit 1.6.5: UND-Verknüpfung der Auslöser
 SZ("umschicht_ausloeser_und", "rebalance_trigger combined mit combine = \"and\" (alle Auslöser zugleich; NA löst nicht aus), auch mit einem einzelnen Auslöser", vor = VOR, teile = list(
   trig_and = teil(
     r"(rebalance_trigger(tdf, 'combined', triggers = list(list(type = 'abs_leverage', threshold = 10), list(type = 'vol_band', threshold = 20)), combine = 'and', out_col = 't'))",
@@ -228,7 +228,7 @@ TB("wrapper_config", "Meldungen und Warnungen von wrapper_config je Zeile (Einga
     r"(result = wrapper_config(create_strategy(A=asset_config(asset_class='etf', trading='bnh', share=0.6), B=asset_config(asset_class='etf', trading='bnh', share=0.3))))",
     r"(result = SL.wrapper_config(SL.create_strategy("A" => SL.asset_config("etf", "bnh", 0.6), "B" => SL.asset_config("etf", "bnh", 0.3))))", inp = ein("wrapper/err_share", c()))))
 TB("simulation", "Meldungen und Warnungen von simulation je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
-  zeile("err_br_na",   # seit 1.6.4 Fehler (Entscheidungen 17, 42; bis 1.6.3 Teil sim_splits_br_na von wrapper_in_simulation, NA zählte als 0)
+  zeile("err_br_na",   # seit 1.6.4 Fehler (bis 1.6.3 Teil sim_splits_br_na von wrapper_in_simulation, NA zählte als 0)
     r"(x <- dsp; x$br <- ifelse(seq_len(nrow(x)) %% 3 == 0, NA, 2.5); simulation(x, create_strategy(Z = asset_config('certificate', share = 0.5, wrapper = wb), A = asset_config('etf', 'bnh', 0.3), C = asset_config('etf', 'bnh', 0.2)), splits = split_rule(c(50, 150)), fractions = FALSE, tax = tax_profile(base_rate = 'br')))",
     r"(x = dsp.copy(); x['br'] = [np.nan if (i + 1) % 3 == 0 else 2.5 for i in range(len(x))]; result = simlev.simulation(x, create_strategy(Z=asset_config(asset_class='certificate', share=0.5, wrapper=wb), A=asset_config(asset_class='etf', trading='bnh', share=0.3), C=asset_config(asset_class='etf', trading='bnh', share=0.2)), splits=split_rule([50, 150]), fractions=False, tax=tax_profile(base_rate='br')))",
     r"(x = copy(dsp); x["br"] = [i % 3 == 0 ? SL.NA : 2.5 for i in 1:SL.nrow(x)]; result = SL.simulation(x, SL.create_strategy("Z" => SL.asset_config("certificate"; share = 0.5, wrapper = wb), "A" => SL.asset_config("etf", "bnh", 0.3), "C" => SL.asset_config("etf", "bnh", 0.2)); splits = SL.split_rule([50, 150]), fractions = false, tax = SL.tax_profile(; base_rate = "br")))", inp = ein("wrapper/sim_splits", c("dsp"))),
@@ -248,7 +248,7 @@ TB("simulation", "Meldungen und Warnungen von simulation je Zeile (Eingabe -> Me
     r"(simulation(d, list(A = list(asset_class = 'fonds', trading = 'bnh', share = 1))))",
     r"(result = simlev.simulation(d, {'A': {'asset_class': 'fonds', 'trading': 'bnh', 'share': 1}}))",
     r"(result = SL.simulation(d, Dict("A" => Dict("asset_class" => "fonds", "trading" => "bnh", "share" => 1))))", inp = ein("wrapper/sim_err_list_class", c("d"))),
-  zeile("sim_err_list_share_pct",   # Hinweis bei 1 < share <= 100 (Entscheidung 12; seit 1.6.4, K43 KE)
+  zeile("sim_err_list_share_pct",   # Hinweis bei 1 < share <= 100 (seit 1.6.4)
     r"(simulation(d, list(A = list(asset_class = 'etf', trading = 'bnh', share = 60))))",
     r"(result = simlev.simulation(d, {'A': {'asset_class': 'etf', 'trading': 'bnh', 'share': 60}}))",
     r"(result = SL.simulation(d, Dict("A" => Dict("asset_class" => "etf", "trading" => "bnh", "share" => 60))))", inp = ein("wrapper/sim_err_list_class", c("d"))),
@@ -285,7 +285,7 @@ TB("asset_config", "Meldungen und Warnungen von asset_config je Zeile (Eingabe -
     r"(asset_config(share = 1.5))",
     r"(result = asset_config(share=1.5))",
     r"(result = SL.asset_config(; share = 1.5))", inp = ein("wrapper/cfg_err_share", c())),
-  zeile("cfg_err_share_150",   # ohne Hinweis über 100 (Entscheidung 12; seit 1.6.4, K43 KE)
+  zeile("cfg_err_share_150",   # ohne Hinweis über 100 (seit 1.6.4)
     r"(asset_config(share = 150))",
     r"(result = asset_config(share=150))",
     r"(result = SL.asset_config(; share = 150))", inp = ein("wrapper/cfg_err_share", c())),
@@ -323,7 +323,7 @@ TB("rebalance_trigger", "Meldungen und Warnungen von rebalance_trigger je Zeile 
     r"(rebalance_trigger(tdf, 'vol_band', vol_col = 'vola'))",
     r"(result = simlev.rebalance_trigger(tdf, 'vol_band', vol_col='vola'))",
     r"(result = SL.rebalance_trigger(tdf, "vol_band"; vol_col = "vola"))", inp = ein("wrapper/trig_err_col", c("tdf"))),
-  zeile("trig_err_combine",   # seit 1.6.5 (PRG1-3)
+  zeile("trig_err_combine",   # seit 1.6.5
     r"(rebalance_trigger(tdf, 'combined', triggers = list(list(type = 'abs_leverage')), combine = 'xor'))",
     r"(result = simlev.rebalance_trigger(tdf, 'combined', triggers=[{'type': 'abs_leverage'}], combine='xor'))",
     r"(result = SL.rebalance_trigger(tdf, "combined"; triggers = [Dict("type" => "abs_leverage")], combine = "xor"))", inp = ein("wrapper/trig_err_combine", c("tdf")))))

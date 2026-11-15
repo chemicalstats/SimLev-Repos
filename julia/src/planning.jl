@@ -128,7 +128,7 @@ function series_shift_return(data, columns, target; type = ["returns", "prices"]
         length(unique(keys_)) < length(keys_) &&
             SimLev.chk_stop("rs.preise_doppelt", fn)
     end
-    # seit 1.6.5 (CR2-E-8): Werte > 0, bei Renditen Median >= 0.5, mindestens 2 Kurse bzw. eine Datumsspanne > 0
+    # seit 1.6.5: Werte > 0, bei Renditen Median >= 0.5, mindestens 2 Kurse bzw. eine Datumsspanne > 0
     for k in columns
         v = filter(!isnan, DA._f64(DA._as_numeric_col(data[k])))
         any(<=(0), v) && SimLev.chk_stop("b1.ssr_werte", fn, k, SimLev.chk_msg(type == "returns" ? "b1.ssr_brutto" : "b1.ssr_kurse"))
@@ -142,7 +142,7 @@ function series_shift_return(data, columns, target; type = ["returns", "prices"]
         span = isempty(okd) ? NaN : maximum(okd) - minimum(okd)
     end
     ppy === nothing && dd !== nothing && !(span > 0) && SimLev.chk_stop("b1.ssr_kurz", fn)
-    # seit 1.6.5 (CR2-E-7, K4): n - 1 Abstände auch bei Renditen (bis 1.6.4 n Renditen auf n - 1 Abstände)
+    # seit 1.6.5: n - 1 Abstände auch bei Renditen (bis 1.6.4 n Renditen auf n - 1 Abstände)
     if ppy === nothing
         ppy = dd !== nothing ? (n - 1) / (span / 365.25) : 252.0
     end
@@ -155,7 +155,7 @@ function series_shift_return(data, columns, target; type = ["returns", "prices"]
         g_hist = if type == "returns"
             SimLev.r_mean(SimLev.RLibm.log.(v); na_rm = true)
         else
-            # seit 1.6.5 (CR2-E-9): mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs über ihren Zeilenabstand
+            # seit 1.6.5: mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs über ihren Zeilenabstand
             vo = v[o]
             okp = findall(x -> !isnan(x), vo)
             a_ = okp[1]; b_ = okp[end]
@@ -200,14 +200,14 @@ function _period_gross(df, columns, frequency, fn = nothing, land = nothing)
         V[:, j] = DA._f64(SimLev.Backcast._fill_na(DA._as_numeric_col(df[k]), "locf"; keep_leading = true))[e]
     end
     de = d[e]
-    # seit 1.6.5 (CR2-K-3): verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
+    # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
     fnm = fn === nothing ? "portfolio_returns" : fn
     for (j, k) in enumerate(columns)
         W._wd_check_level(V[:, j], [SimLev.fmt_date(Int(x)) for x in de], k, fnm)
     end
     nr = size(V, 1)
     G = nr >= 1 ? V[2:end, :] ./ V[1:end-1, :] : zeros(0, length(columns))
-    # seit 1.6.5 (CR2-K-1): Rendite über eine fehlende Periode entfällt, mit Hinweis
+    # seit 1.6.5: Rendite über eine fehlende Periode entfällt, mit Hinweis
     km = DA._key_month(de)
     yy = Int[k ÷ 100 for k in km]; mm = Int[k % 100 - 1 for k in km]
     pn = frequency == "year" ? yy : frequency == "quarter" ? yy .* 4 .+ mm .÷ 3 : yy .* 12 .+ mm
@@ -315,7 +315,7 @@ function bootstrap_pooled(datasets, columns; weights = nothing, inflation = noth
                           frequency = ["year", "quarter", "month"], n = 1000, years = 30, L = nothing,
                           country_weights = nothing, target = nothing, seed = nothing, periods = nothing)
     fn = "bootstrap_pooled"
-    _dict_warn(datasets, fn, "datasets")   # seit 1.6.5 (CR2-7, Entscheidung 185 K19)
+    _dict_warn(datasets, fn, "datasets")   # seit 1.6.5
     frequency = W._e3_match_arg(frequency, ["year", "quarter", "month"], fn, "frequency")
     dn, dv = DA._is_listlike(datasets) ? DA._list_items(datasets) : (nothing, Any[])
     (dn === nothing || isempty(dv) || any(==(""), dn)) && SimLev.chk_stop("ut2.datasets", "bootstrap_pooled")
@@ -337,14 +337,14 @@ function bootstrap_pooled(datasets, columns; weights = nothing, inflation = noth
     end
     ppy = _wd_ppy(frequency)
     n = SimLev.chk_int1(n, fn, "n"; lo = 1)
-    SimLev.chk_max(n, SimLev.SL_MAX_N, fn, "n") # seit 1.6.4 (Entscheidung 16)
-    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (Entscheidungen 46 und 47; vorher
+    SimLev.chk_max(n, SimLev.SL_MAX_N, fn, "n") # seit 1.6.4
+    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (vorher
     # Baustein e3.jahre_perioden: jede Zahl > 0, die ganze Perioden ergab)
     years = SimLev.chk_jahre(years, fn, "years")
-    # seit 1.6.5 (Entscheidung 173): Pfadlänge wahlweise in Perioden von frequency (periods; years dann nur 30)
+    # seit 1.6.5: Pfadlänge wahlweise in Perioden von frequency (periods; years dann nur 30)
     periods = W._chk_periods(years, periods, fn; ppy = _wd_ppy(frequency))
     L = SimLev.chk_num1(L, fn, "L"; lo = 1, null_ok = true)
-    L === nothing || SimLev.chk_max(L, SimLev.SL_MAX_JAHRE * ppy, fn, "L")   # seit 1.6.4 höchstens 100 Jahre in Perioden (K43 T2-N1)
+    L === nothing || SimLev.chk_max(L, SimLev.SL_MAX_JAHRE * ppy, fn, "L")   # seit 1.6.4 höchstens 100 Jahre in Perioden
     if country_weights !== nothing
         nc0 = length(dv)
         cwv, cwn = _numvals(country_weights)
@@ -409,7 +409,7 @@ function bootstrap_pooled(datasets, columns; weights = nothing, inflation = noth
     cw = cw ./ SimLev.r_sum(cw)
     nrs = [size(g, 1) for g in G]
     nn = Int(n)
-    # seit 1.6.5 (Paket E, K40/CR2-6) im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Länge
+    # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Länge
     # 1 + rgeom(1 / L) und Startzeile, dieselben Züge in derselben Reihenfolge wie bis 1.6.4 die Schleife hier
     dc, dr = SimLev.SLib.pooled_draw(nrs, cw, Lf, nper, nn; stream = SimLev.SLib.main_stream(seed, "bootstrap_pooled"))   # Hauptstrom
     Gall = reduce(vcat, G)
@@ -492,7 +492,7 @@ println(size(portfolio_returns(d, cand)))
 ```
 """
 function portfolio_returns(data, candidates; frequency = ["year", "quarter", "month"])
-    _dict_warn(candidates, "portfolio_returns", "candidates")   # seit 1.6.5 (CR2-7, K19)
+    _dict_warn(candidates, "portfolio_returns", "candidates")   # seit 1.6.5
     fn = "portfolio_returns"
     frequency = W._e3_match_arg(frequency, ["year", "quarter", "month"], fn, "frequency")
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): Tabelle; Kandidaten als benannte Gewichtsvektoren mit endlichen
@@ -658,7 +658,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     end
     num1(v) = (a = v isa Union{AbstractVector,Tuple} ? collect(v) : [v]; length(a) == 1 && DA._isnum_el(a[1]) && isfinite(Float64(a[1])))
     v1(v) = Float64(DA._first(v))
-    # Meldungen ohne den Eingabewert (seit 1.6.4, Entscheidung 8); n_grid und n_sim seit 1.6.4 ganzzahlig
+    # Meldungen ohne den Eingabewert (seit 1.6.4); n_grid und n_sim seit 1.6.4 ganzzahlig
     whole(v) = v1(v) == round(v1(v))
     (num1(start_value) && v1(start_value) > 0) || SimLev.chk_stop("ut2.geldbetrag_gt0", "planning_goal", "start_value")
     (num1(goal) && v1(goal) >= 0) || SimLev.chk_stop("ut2.geldbetrag_ge0", "planning_goal", "goal")
@@ -666,7 +666,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
         SimLev.chk_stop("ganz", "planning_goal", "horizon", "1")
     (num1(n_grid) && v1(n_grid) >= 2 && whole(n_grid)) || SimLev.chk_stop("ganz", "planning_goal", "n_grid", "2")
     (num1(n_sim) && v1(n_sim) >= 1 && whole(n_sim)) || SimLev.chk_stop("ganz", "planning_goal", "n_sim", "1")
-    # seit 1.6.4 Obergrenzen (Entscheidungen 16 und 46; horizon in Perioden wie path_length: 36 600 = 100 Jahre in Tagen)
+    # seit 1.6.4 Obergrenzen (horizon in Perioden wie path_length: 36 600 = 100 Jahre in Tagen)
     SimLev.chk_max(horizon, SimLev.SL_MAX_TAGE, "planning_goal", "horizon")
     SimLev.chk_max(n_grid, SimLev.SL_MAX_GITTER, "planning_goal", "n_grid")
     SimLev.chk_max(n_sim, SimLev.SL_MAX_N, "planning_goal", "n_sim")
@@ -683,7 +683,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     wmin = max(1e-6, minimum(pos) / 1000)
     lg = DA._vecf(SimLev.RStats.seq_len_out(SimLev.RLibm.log(wmin), SimLev.RLibm.log(wmax), Int(ceil(ngrid))))
     pts = SimLev.RLibm.exp.(lg)
-    # seit 1.6.5 (CR2-C-6): Rasterpunkte relativ näher als 1e-12 an Ziel oder Startwert entfallen
+    # seit 1.6.5: Rasterpunkte relativ näher als 1e-12 an Ziel oder Startwert entfallen
     ex = goal > 0 ? [Float64(goal), Float64(start_value)] : [Float64(start_value)]
     pts = Float64[v for v in pts if !any(e -> v != e && abs(v - e) <= 1e-12 * e, ex)]
     goal > 0 && push!(pts, goal)
@@ -704,7 +704,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     pol = dp.policy
     Vt = Any[dp.value[:, t] for t in 1:horizon+1]
     p_dp = dp.p_dp
-    # seit 1.6.5 (CR2-C-7): Vorwärtssimulation in einer typisierten Funktion mit vorab angelegten Feldern (gleiche
+    # seit 1.6.5: Vorwärtssimulation in einer typisierten Funktion mit vorab angelegten Feldern (gleiche
     # Ziehungen und Rechenschritte; bis 1.6.4 2,8-mal langsamer als Python)
     sim = _goal_forward(SimLev.SLib.main_stream(seed, "planning_goal"), Float64(start_value), cf, Matrix{Int}(pol),
                         Matrix{Float64}(R), Vector{Float64}(lgrid), Float64(wmin), ng, S, nsim, horizon, Float64(goal))
@@ -712,8 +712,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     se = sqrt(p_sim * (1 - p_sim) / nsim)
     tol = 4 * sqrt(max(p_sim * (1 - p_sim), 1 / nsim) / nsim) + 0.01
     if abs(p_dp - p_sim) > tol
-        @warn DA._sp("planning_goal: DP-Wert %.1f %% weicht von der Vorwärtssimulation %.1f %% ab; probability ist der simulierte Wert (n_grid erhöhen).",
-                     100 * p_dp, 100 * p_sim)
+        @warn SimLev.chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim)
     end
     SimLev.RList("probability" => p_sim, "probability_se" => se, "probability_dp" => p_dp,
                  "static" => SimLev.RVector(static; names = cn), "policy" => pol, "grid" => grid, "value" => Vt,
@@ -721,7 +720,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
                  "contributions" => cf, "candidates" => cn; class = ["SimLevGoalPlan"])
 end
 
-# seit 1.6.5 (CR2-X37-2) über "f" (bis 1.6.4 "d": ab 2^31 "NA")
+# seit 1.6.5 über "f" (bis 1.6.4 "d": ab 2^31 "NA")
 _eur(v) = DA._strs(SimLev.RFmt.formatC(DA._rround.(DA._f64(v isa AbstractVector ? v : [v])); format = "f", digits = 0, big_mark = " "))
 
 function _goal_forward(rs, start_value::Float64, cf::Vector{Float64}, pol::Matrix{Int}, R::Matrix{Float64},
@@ -750,14 +749,14 @@ function _goal_forward(rs, start_value::Float64, cf::Vector{Float64}, pol::Matri
     SimLev.RList("terminal" => W, "choice" => choice, "success" => .!ruined .& (W .>= goal))
 end
 
-"""Julia `Dict` hat keine feste Reihenfolge: Hinweis, wo die Reihenfolge das Ergebnis bestimmt (seit 1.6.5, CR2-7,
-Entscheidung 185 K19; später ein Fehler)."""
+"""Julia `Dict` hat keine feste Reihenfolge: Hinweis, wo die Reihenfolge das Ergebnis bestimmt (seit 1.6.5;
+später ein Fehler)."""
 _dict_warn(x, fn, arg) = (x isa AbstractDict && !(x isa SimLev.RList) && length(x) > 1 && @warn SimLev.chk_msg("b1.dict_reihenfolge", fn, arg); nothing)
 
 "`print.SimLevGoalPlan`."
 function _print_goalplan(io::IO, x)
     cf = DA._f64(x["contributions"])
-    # seit 1.6.5 (CR2-X53-1): +0 und -0 als eine Zahlung (cf .+ 0.0 macht -0 zu +0; wie R unique)
+    # seit 1.6.5: +0 und -0 als eine Zahlung (cf .+ 0.0 macht -0 zu +0; wie R unique)
     pay = any(!=(0), cf) ? ", Zahlungen " * join(_eur(unique(cf .+ 0.0)), "/") * " je Periode" : ""
     print(io, DA._sp("Zielplanung: Ziel %s in %d Perioden, Start %s%s\n", _eur(x["goal"])[1], Int(x["horizon"]),
                      _eur(x["start_value"])[1], pay))

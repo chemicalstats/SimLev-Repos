@@ -44,7 +44,8 @@ ihrer eigenen Einheit); gehen um eine Periode verzoegert ein.
 
 \item{frequency}{Renditefrequenz: \code{"week"} (Standard; ISO-Woche,
 vermeidet Effekte unterschiedlicher Handelszeiten), \code{"day"} oder
-\code{"month"}.}
+\code{"month"}.
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 
 \item{quantiles}{Numerischer Vektor von Tail-Wahrscheinlichkeiten als
 Anteil (Standard \code{c(0.05, 0.10)}) fuer die Tail-Kennzahlen ueber

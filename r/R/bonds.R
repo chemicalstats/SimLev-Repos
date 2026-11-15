@@ -13,14 +13,14 @@
 #  data.frame(date, value) (Stufenfunktion), wie im restlichen Paket.
 # =============================================================================
 
-#' Eingaben der index_*-Bausteine pruefen (seit 1.6.4, A-014, B-011, B-012, B-016)
+#' Eingaben der index_*-Bausteine pruefen (seit 1.6.4)
 #'
-#' data nur als Tabelle mit Spalte date (Entscheidung 6); eine Zinsangabe als Spaltenname (numerische Spalte; eine
-#' Spalte nur aus NA zaehlt als Zahlenspalte, Entscheidung 14) oder als einzelne Zahl endlich, NULL fehlt; die uebrigen Formen
+#' data nur als Tabelle mit Spalte date; eine Zinsangabe als Spaltenname (numerische Spalte; eine
+#' Spalte nur aus NA zaehlt als Zahlenspalte) oder als einzelne Zahl endlich, NULL fehlt; die uebrigen Formen
 #' (Vektor der Laenge nrow(data), data.frame(date, value), benannter Vektor mit Datumsnamen) prueft .resolve_series.
 #' @keywords internal
 #' @noRd
-# Entscheidung 15: Tabellenangaben (z. B. data.frame(date, value)) ohne Faktorspalte
+# Tabellenangaben (z. B. data.frame(date, value)) ohne Faktorspalte
 .no_factor_df <- function(x, fn) {
   if (is.data.frame(x)) for (k in names(x)) if (is.factor(x[[k]])) chk_stop("spalte_faktor", fn, k)
   invisible(x)
@@ -28,9 +28,9 @@
 .idx_data <- function(data, fn) {
   chk_df(data, fn, "data")
   chk_cols(data, "date", fn)
-  chk_col_nofactor(data, "date", fn)   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
-  if (!nrow(data)) chk_stop("zeilen_keine", fn, "data")   # seit 1.6.4 Fehler (Entscheidung 25; bis 1.6.3 R 100)
-  # seit 1.6.5 (CR2-V1-4, CR2-V3-4): Datum aufsteigend und ohne NA (bis 1.6.4 gingen negative Tageszahlen still in
+  chk_col_nofactor(data, "date", fn)   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
+  if (!nrow(data)) chk_stop("zeilen_keine", fn, "data")   # seit 1.6.4 Fehler (bis 1.6.3 R 100)
+  # seit 1.6.5: Datum aufsteigend und ohne NA (bis 1.6.4 gingen negative Tageszahlen still in
   # Kupon- und Zinsanteil ein)
   d <- .to_date(data$date, "data$date")
   if (anyNA(d) || is.unsorted(d)) chk_stop("e3.datum", fn)
@@ -38,7 +38,7 @@
 }
 
 #' Stufentabelle (data.frame(date, Wert) oder benannter Vektor mit Datumsnamen), die erst nach dem ersten Datentag
-#' beginnt: Warnung (seit 1.6.5, CR2-V3-4 Punkt 4, Entscheidung 189); davor gilt still ihr erster Wert. Ungueltige
+#' beginnt: Warnung (seit 1.6.5); davor gilt still ihr erster Wert. Ungueltige
 #' Tabellen meldet danach .resolve_series wie bisher.
 #' @keywords internal
 #' @noRd
@@ -63,12 +63,12 @@
 .idx_rate <- function(x, data, fn, arg) {
   if (is.null(x)) chk_stop("fehlt", fn, arg)   # bis 1.6.3: NULL still als 0
   .no_factor_df(x, fn)
-  chk_nofactor(x, fn, arg)   # Entscheidung 15
+  chk_nofactor(x, fn, arg)
   if (is.character(x) && length(x) == 1L) {
     chk_name1(x, fn, arg)
     if (x %in% names(data)) {
       v <- data[[x]]
-      if (is.factor(v)) chk_stop("spalte_faktor", fn, x)   # Entscheidung 15
+      if (is.factor(v)) chk_stop("spalte_faktor", fn, x)
       if (!(is.numeric(v) || (is.logical(v) && all(is.na(v)))))
         chk_stop("spalte_typ", fn, x, chk_msg("typ.numerisch"))
     }
@@ -83,7 +83,7 @@
 #' @noRd
 .bond_price <- function(y, coupon, maturity, m) {
   i <- y / m; n <- maturity * m
-  # seit 1.6.5 (CR2-X44-1) ueber L = log1p(i) wie .bond_dur: Abzinsung exp(-n L), Rentenbarwert -expm1(-n L) / i
+  # seit 1.6.5 ueber L = log1p(i) wie .bond_dur: Abzinsung exp(-n L), Rentenbarwert -expm1(-n L) / i
   # (bei i = 0: n), ohne Ausloeschung bei sehr kleinen Renditen (bis 1.6.4 (1 + i)^(-n) und (1 - dis) / i mit
   # Schwelle 1e-10; relativer Fehler bis 3e-8 bei Renditen um 1e-7 %)
   L <- log1p(i)
@@ -95,7 +95,7 @@
 
 #' Modifizierte Duration und Konvexitaet der Par-Anleihe (Kupon = Rendite), geschlossen
 #'
-#' Seit 1.6.4 (K43 T1-R3, Entscheidung 136) statt zentraler Differenzen der Kurse (h = 1e-4; relativer Fehler bis 2e-6
+#' Seit 1.6.4 statt zentraler Differenzen der Kurse (h = 1e-4; relativer Fehler bis 2e-6
 #' bei 30 Jahren). Mit i = y / m, n = maturity * m, L = log1p(i): Duration D = -expm1(-n L) / (i m) (bei i = 0 die
 #' Laufzeit); Konvexitaet C = 2 (a - n v^(n + 1)) / (i m^2) mit a = -expm1(-n L) / i, v^(n + 1) = exp(-(n + 1) L), fuer
 #' |i| (n + 1) < 0.05 (Ausloeschung) ueber die Reihe 2 / m^2 * sum_k (-1)^(k + 1) n choose(n + k, k) k / (k + 1) i^(k - 1)
@@ -191,7 +191,7 @@ index_bond <- function(data, yield, maturity = 10, coupon_frequency = 1, method 
   .step_start_warn(yield, data, fn, "yield")
   y <- .resolve_series(yield, data, "yield") / 100
   m <- coupon_frequency
-  # seit 1.6.4 (K43 T1-R8): Renditen von -100 % je Kuponperiode oder weniger ergaben Inf/NaN bzw. Indexwerte mit
+  # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ergaben Inf/NaN bzw. Indexwerte mit
   # wechselndem Vorzeichen; Werte zwischen -100 % * coupon_frequency und 0 bleiben erlaubt
   if (any(y / m <= -1, na.rm = TRUE)) chk_stop("ut1.rendite", fn)
   d <- .to_date(data$date, "data$date"); n <- length(y)
@@ -201,7 +201,7 @@ index_bond <- function(data, yield, maturity = 10, coupon_frequency = 1, method 
   if (method == "exact") {
     price <- .bond_price(y, c0, maturity, m)
   } else {
-    # seit 1.6.4 (K43 T1-R3, Entscheidung 136) Duration und Konvexitaet der Par-Anleihe geschlossen (bis dahin
+    # seit 1.6.4 Duration und Konvexitaet der Par-Anleihe geschlossen (bis dahin
     # zentrale Differenzen mit h = 1e-4, geteilt durch den Kurs)
     i0 <- y0 / m
     dur <- .bond_dur(i0, nm, maturity, m)
@@ -212,8 +212,8 @@ index_bond <- function(data, yield, maturity = 10, coupon_frequency = 1, method 
   r <- price - 1 + c0 * dt
   r[1] <- 0
   out <- start * cumprod(1 + r)
-  attr(out, "duration") <- .bond_dur(y / m, nm, maturity, m)   # seit 1.6.4 geschlossen (K43 T1-R3)
-  attr(out, "convexity") <- .bond_cvx(y / m, nm, m)              # seit 1.6.5 (Entscheidung 151): Konvexitaet je Tag
+  attr(out, "duration") <- .bond_dur(y / m, nm, maturity, m)   # seit 1.6.4 geschlossen
+  attr(out, "convexity") <- .bond_cvx(y / m, nm, m)              # seit 1.6.5: Konvexitaet je Tag
   out
 }
 
@@ -260,7 +260,7 @@ index_money_market <- function(data, rate, spread = 0, basis = 360, start = 100)
   .step_start_warn(rate, data, fn, "rate")
   i <- .resolve_series(rate, data, "rate")
   d <- .to_date(data$date, "data$date"); n <- length(i)
-  # seit 1.6.5 (CR2-V3-4 Punkt 3, wie Entscheidung 186 M8): Zinsreihe ohne Luecken (als Spalte bis 1.6.4 still mit dem
+  # seit 1.6.5: Zinsreihe ohne Luecken (als Spalte bis 1.6.4 still mit dem
   # Vorwert gefuellt, als Vektor NA bis zum Ende), Tagesfaktor > 0 (bis 1.6.4 negativer Index)
   raw <- if (is.character(rate) && length(rate) == 1L && rate %in% names(data)) data[[rate]] else i
   k <- which(is.na(raw))
@@ -317,7 +317,7 @@ index_currency_hedged <- function(data, local, domestic_rate, foreign_rate, cost
     chk_cols(data, local, fn)
     .idx_rate(local, data, fn, "local")
   } else {
-    chk_nofactor(local, fn, "local")   # Entscheidung 15
+    chk_nofactor(local, fn, "local")
     if (!is.null(dim(local))) chk_stop("zahlen", fn, "local")
     chk_numvec(local, fn, "local")
     chk_len(local, nrow(data), fn, "local")
@@ -328,7 +328,7 @@ index_currency_hedged <- function(data, local, domestic_rate, foreign_rate, cost
   chk_num1(start, fn, "start", lo = 0, lo_open = TRUE, null_ok = TRUE)
   x <- if (is.character(local)) as.numeric(data[[local]]) else as.numeric(local)
   x <- .fill_na(x, "locf")
-  # seit 1.6.5 (CR2-V1-4): Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
+  # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
   bad <- which(!is.na(x) & (is.infinite(x) | x <= 0))
   if (length(bad)) chk_stop("a.werte_positiv", fn, "local", bad[1])
   .step_start_warn(domestic_rate, data, fn, "domestic_rate"); .step_start_warn(foreign_rate, data, fn, "foreign_rate")

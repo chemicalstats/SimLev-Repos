@@ -27,14 +27,14 @@
 .as_weights <- function(dates, W, source = "") {
   W <- as.matrix(W); W[!is.finite(W)] <- 0; W[W < 0] <- 0
   s <- rowSums(W); bad <- s <= 0
-  if (any(bad)) stop(sprintf("Gewichte: %d Zeilen ohne positive Gewichte.", sum(bad)))
+  if (any(bad)) stop(chk_msg("m.as_weights", sum(bad)))
   W <- W / s
   out <- data.frame(date = .to_date(dates, "date"), W, check.names = FALSE)
   structure(out, class = c("SimLevWeights", "data.frame"), source = source)
 }
 
-# Signal list(buy, sell): Liste mit buy und sell, je logisch oder 0/1 (NA erlaubt), gleich lang (seit 1.6.4,
-# Entscheidung 1; bis 1.6.3 recycelte R ungleiche Laengen, initial als Vektor verdoppelte das Ergebnis)
+# Signal list(buy, sell): Liste mit buy und sell, je logisch oder 0/1 (NA erlaubt), gleich lang (seit 1.6.4;
+# bis 1.6.3 recycelte R ungleiche Laengen, initial als Vektor verdoppelte das Ergebnis)
 .e5_signal <- function(signal, fn, i = NULL) {
   ok1 <- function(v) (is.logical(v) || (is.numeric(v) && !is.factor(v) && all(is.na(v) | v == 0 | v == 1))) &&
     is.null(dim(v))
@@ -95,7 +95,7 @@
 #' table(signal_state(signal_sma(p, 200, band = 2)))
 #' @export
 signal_state <- function(signal, initial = FALSE) {
-  .e5_signal(signal, "signal_state")                     # seit 1.6.4 (Entscheidung 1; B-024)
+  .e5_signal(signal, "signal_state")                     # seit 1.6.4
   chk_bool1(initial, "signal_state", "initial")
   b <- signal$buy; s <- signal$sell; n <- length(b)
   ev <- ifelse(b & !s, 1L, ifelse(s & !b, -1L, 0L))
@@ -114,6 +114,16 @@ signal_state <- function(signal, initial = FALSE) {
 #' Anlage, z. B. der "13612"-Score (1, 3, 6, 12 Monate). Mit
 #' \code{type = "13612w"} gewichtet wie bei Keller & Keuning:
 #' \eqn{(12 r_1 + 4 r_3 + 2 r_6 + r_{12}) / 4}.
+#' Seit 1.6.6 mit eigenen Gewichten je Rueckblick
+#' (\code{weights}: Score \eqn{w_1 r_1 + w_2 r_2 + \dots}, Summe von links;
+#' \code{weights = c(3, 1, 0.5, 0.25)} zu \code{lookbacks = c(1, 3, 6, 12)}
+#' ist bis auf Rundung gleich \code{"13612w"}) und Rueckblicken in Handelstagen
+#' (\code{unit = "days"}: Kurs des Handelstags \eqn{d}
+#' Handelstage vor dem letzten Handelstag der Zeile; Handelstage je Anlage wie
+#' bei den Indikatoren, siehe [series_trading_days()]: Attribut \code{filled}
+#' der Tabelle, ohne \code{filled} bei Kalendertagsdaten mit Sonntagszeilen
+#' nur Tage mit veraendertem Kurs, Zeilen ohne Kurs zaehlen nicht; das Ergebnis
+#' des letzten Handelstags gilt auch fuer die folgenden uebrigen Zeilen).
 #'
 #' Die Rendite \eqn{r_m} je Zeile ist der aktuelle Kurs geteilt durch den
 #' Kurs der letzten Zeile mit Datum am oder vor dem Tag \eqn{m} Monate
@@ -130,9 +140,15 @@ signal_state <- function(signal, initial = FALSE) {
 #' @param assets Zeichenvektor der Kursspalten.
 #' @param lookbacks Rueckblicke in Kalendermonaten (Standard
 #'   \code{c(1, 3, 6, 12)}); bei \code{type = "13612w"} ignoriert.
-#'   Seit 1.6.4 ganze Zahlen von 1 bis 1200 (kein Blick in die Zukunft).
+#'   Seit 1.6.4 ganze Zahlen von 1 bis 1200 (kein Blick in die Zukunft);
+#'   seit 1.6.6 mit \code{unit = "days"} Handelstage, ganze Zahlen von 1 bis 36525.
 #' @param type \code{"average"} (Standard; ungewichtetes Mittel der
 #'   Renditen) oder \code{"13612w"} (gewichtet, Rueckblicke fest 1, 3, 6, 12).
+#' @param weights Seit 1.6.6: Gewichte je Rueckblick (endliche Zahlen, eine je
+#'   Rueckblick; Standard \code{NULL} = wie \code{type}); nicht mit \code{"13612w"}.
+#' @param unit Seit 1.6.6: Einheit der Rueckblicke, \code{"months"} (Standard,
+#'   Kalendermonate) oder \code{"days"} (Handelstage, ganze Zahlen 1 bis 36525);
+#'   \code{"days"} nicht mit \code{"13612w"}.
 #' @return Numerische Matrix Zeilen von \code{data} x \code{assets} mit dem
 #'   Score als Anteil (NA, solange die Historie fuer den laengsten
 #'   Rueckblick zu kurz ist).
@@ -146,30 +162,52 @@ signal_state <- function(signal, initial = FALSE) {
 #' tail(ms, 3)
 #' tail(momentum_score(d, c("aktien", "anleihen"), type = "13612w"), 3)
 #' @export
-momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("average", "13612w")) {
+momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("average", "13612w"), weights = NULL,
+                           unit = c("months", "days")) {
   fn <- "momentum_score"
   .e5_choice(type, c("average", "13612w"), fn, "type")   # Pruefung (Meldung auswahl)
   type <- match.arg(type)
-  d <- .e5_data_dates(data, fn, "momentum_score: data$date"); n <- length(d)   # seit 1.6.4 (K42 E5)
+  .e5_choice(unit, c("months", "days"), fn, "unit")      # seit 1.6.6
+  unit <- match.arg(unit)
+  d <- .e5_data_dates(data, fn, "momentum_score: data$date"); n <- length(d)   # seit 1.6.4
   .e5_names(assets, fn, "assets")
-  .e5_lookbacks(lookbacks, fn)                            # seit 1.6.4 ganze Zahlen 1 bis 1200 (B-025)
-  miss <- setdiff(assets, names(data)); if (length(miss)) stop(sprintf("momentum_score: Kursspalte(n) fehlen: %s", paste(miss, collapse = ", ")))
-  .e5_numcols(data, assets, fn)                           # Entscheidung 15, B-009
+  if (unit == "months") {
+    .e5_lookbacks(lookbacks, fn)                          # seit 1.6.4 ganze Zahlen 1 bis 1200
+  } else {
+    chk_nofactor(lookbacks, fn, "lookbacks"); chk_intvec(lookbacks, fn, "lookbacks", lo = 1)
+    chk_max(lookbacks, 36525, fn, "lookbacks")
+  }
+  miss <- setdiff(assets, names(data)); if (length(miss)) stop(chk_msg("m.momentum_score", paste(miss, collapse = ", ")))
+  .e5_numcols(data, assets, fn)
+  if (type == "13612w" && (!is.null(weights) || unit == "days")) chk_stop("i2.typ_13612w", fn)
+  if (!is.null(weights)) {
+    chk_nofactor(weights, fn, "weights")
+    if (!(is.numeric(weights) && is.null(dim(weights)) && length(weights) == length(lookbacks) &&
+          all(is.finite(weights)))) chk_stop("i2.weights", fn, length(lookbacks))
+    weights <- as.double(weights)
+  }
   if (type == "13612w") lookbacks <- c(1, 3, 6, 12)
+  styp <- if (!is.null(weights)) 2L else if (type == "13612w") 1L else 0L
   # seit 1.6.0 im Kern (sl_mom_score: Rueckblickzeilen ganzzahlig, LOCF, Renditen, Scores), wenn die Daten den
   # ueblichen Fall bilden (sortiert, endlich, Jahre 1000-9000, Rueckblicke bis 1000 Jahre); sonst wie bisher
   dn <- unclass(d)
+  # seit 1.6.6: unit = "days" zaehlt Handelstage je Anlage wie die Indikatoren (Kern
+  # trading_mask, Modus "auto": Attribut filled, sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag; Zeilen ohne Kurs zaehlen nicht)
+  hmask <- function(a) .Call(C_ind_mask, as.numeric(data[[a]]), .ind_filled(data, a, as.numeric(dn)), as.numeric(dn),
+                             .IND_MASK[["auto"]])$mask
   if (n >= 1L && is.data.frame(data) && length(assets) >= 1L && is.character(assets) && is.null(names(assets)) &&
       !anyNA(assets) && length(lookbacks) >= 1L && is.numeric(lookbacks) && !anyNA(lookbacks) &&
-      all(abs(lookbacks) <= 12000) && is.numeric(dn) && !anyNA(dn) && all(dn >= -354285 & dn <= 2568019) &&
-      !is.unsorted(dn)) {
+      all(abs(lookbacks) <= if (unit == "days") 36525 else 12000) && is.numeric(dn) && !anyNA(dn) &&
+      all(dn >= -354285 & dn <= 2568019) && !is.unsorted(dn)) {
     X <- vapply(assets, function(a) as.numeric(data[[a]]), numeric(n))
-    S <- .Call(C_sl_mom_score, as.double(dn), as.integer(lookbacks), as.double(X), if (type == "13612w") 1L else 0L)
+    M <- if (unit == "days") vapply(assets, function(a) as.integer(hmask(a)), integer(n)) else NULL
+    S <- .Call(C_sl_mom_score, as.double(dn), as.integer(lookbacks), as.double(X), styp,
+               if (unit == "days") 1L else 0L, weights, M)
     dimnames(S) <- list(NULL, assets)
     return(S)
   }
   lt <- as.POSIXlt(d); y <- lt$year + 1900L; mday <- lt$mday
-  back <- lapply(lookbacks, function(m) {
+  back <- if (unit == "days") NULL else lapply(lookbacks, function(m) {
     mo <- lt$mon - as.integer(m); y2 <- y + mo %/% 12L; mo2 <- mo %% 12L
     first <- as.Date(sprintf("%04d-%02d-01", y2, mo2 + 1L))
     nxt <- as.Date(sprintf("%04d-%02d-01", y2 + (mo2 + 1L) %/% 12L, (mo2 + 1L) %% 12L + 1L))
@@ -177,16 +215,26 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
     findInterval(as.numeric(target), as.numeric(d))
   })
   S <- vapply(assets, function(a) {
-    x <- .fill_na(as.numeric(data[[a]]), "locf", keep_leading = TRUE)
+    x <- as.numeric(data[[a]])
+    if (unit == "days") {                                 # seit 1.6.6: Handelstage wie sl_mom_score_td
+      tr <- hmask(a) != 0L & !is.na(x); pos <- which(tr); q <- cumsum(tr)
+      x[!tr] <- NA
+      back <- lapply(lookbacks, function(k) { b <- integer(n); ok <- q > k; b[ok] <- pos[q[ok] - k]; b })
+    }
+    x <- .fill_na(x, "locf", keep_leading = TRUE)
     R <- vapply(back, function(k) ifelse(k > 0, x / x[pmax(k, 1L)] - 1, NA_real_), numeric(n))
     if (!is.matrix(R)) R <- matrix(R, ncol = length(back))
-    if (type == "13612w") (12 * R[, 1] + 4 * R[, 2] + 2 * R[, 3] + R[, 4]) / 4 else rowMeans(R)
+    if (styp == 2L) {                                     # seit 1.6.6: Summe von links wie sl_mom_score_w
+      s <- weights[1L] * R[, 1L]
+      for (k in seq_along(weights)[-1L]) s <- s + weights[k] * R[, k]
+      s
+    } else if (type == "13612w") (12 * R[, 1] + 4 * R[, 2] + 2 * R[, 3] + R[, 4]) / 4 else rowMeans(R)
   }, numeric(n))
   if (!is.matrix(S)) S <- matrix(S, ncol = length(assets), dimnames = list(NULL, assets))
   S
 }
 
-# Regeltexte im gemeinsamen RExpr-Umfang (seit 1.6.4, Entscheidung 59): Auswertung in einer Umgebung, die nur
+# Regeltexte im gemeinsamen RExpr-Umfang (seit 1.6.4): Auswertung in einer Umgebung, die nur
 # die Operatoren und Funktionen von RExpr (python/simlev/_r/rexpr.py, julia/src/r/rexpr.jl: _FUNS) sowie Variablen
 # und Funktionen der aufrufenden Umgebung bis zur globalen kennt (nicht die Paketfunktionen des Suchpfads, wie
 # Python/Julia die Funktionen der Sprache nicht kennen); nicht unterstuetzte Sprachmittel
@@ -199,7 +247,7 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
                     "pmin", "pmax", "min", "max", "sum", "mean", "median", "var", "sd", "quantile", "any", "all",
                     "length", "c", "nchar", "xor", "isTRUE", "isFALSE", "as.numeric", "as.double", "as.integer",
                     "as.logical", "as.character", "as.Date", "cumsum", "identity",
-                    # seit 1.6.5 (E-T4-1, Paket D): Reihenfunktionen wie in Python/Julia RExpr
+                    # seit 1.6.5: Reihenfunktionen wie in Python/Julia RExpr
                     "rev", "which", "seq_len", "cumprod", "cummax", "cummin", "diff", "head", "tail")
 .e5_rexpr_unsup <- c("function", "for", "while", "repeat", "next", "break", "~", "?", "::", ":::", "<<-")
 # Aufruf mit einem Ausdruck statt eines Namens als Funktion (z. B. (function(x) x)(1), stats::sd(x)): wie RExpr
@@ -209,7 +257,7 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
 .e5_rexpr_rw <- function(e) {
   if (!is.call(e)) return(e)
   if (!is.symbol(e[[1L]])) {
-    # seit 1.6.5 (CR2-D-12, Paket D): 'function'/'\\(' bzw. '::'/':::' im Funktionsteil (ohne Klammern) mit derselben
+    # seit 1.6.5: 'function'/'\\(' bzw. '::'/':::' im Funktionsteil (ohne Klammern) mit derselben
     # Meldung wie ohne Aufruf (wie Python/Julia), sonst "attempt to apply non-function"
     h <- e[[1L]]
     while (is.call(h) && identical(h[[1L]], as.name("(")) && length(h) > 1L) h <- h[[2L]]
@@ -220,7 +268,7 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
   for (i in seq_along(e)[-1L]) if (is.call(e[[i]])) e[[i]] <- .e5_rexpr_rw(e[[i]])
   e
 }
-# Tiefe des Aufrufbaums (seit 1.6.4, Entscheidung 75): Aufruf 1 + Tiefe des tiefsten Elements (auch der Funktion),
+# Tiefe des Aufrufbaums (seit 1.6.4): Aufruf 1 + Tiefe des tiefsten Elements (auch der Funktion),
 # Namen und Konstanten 0, Paarlisten (Formale) ohne eigene Ebene; bricht ueber 200 ab (gleiche Zaehlung wie RExpr)
 .sp_rexpr_depth <- function(e, d = 0L) {
   if (is.call(e)) d <- d + 1L
@@ -229,44 +277,43 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
   max(d, vapply(as.list(e), function(z) if (missing(z)) 0L else .sp_rexpr_depth(z, d), 0L))
 }
 .e5_rexpr_parse <- function(w) {
-  # seit 1.6.4 (C-006, Entscheidung 75): hoechstens 200 Ebenen wie RExpr; der Parser von R meldet sehr tiefe Ketten
+  # seit 1.6.4: hoechstens 200 Ebenen wie RExpr; der Parser von R meldet sehr tiefe Ketten
   # (ab einigen tausend Ebenen) als "out of memory while parsing", RExpr schon ab 201 die Tiefe
   ex <- tryCatch(parse(text = w, keep.source = FALSE), error = function(e) {
     # useBytes: die Meldung von parse() kann ungueltiges UTF-8 enthalten (bis 1.6.4 zusaetzlich die Warnung "input
     # string 1 is invalid in this locale")
     if (grepl("out of memory while parsing", conditionMessage(e), fixed = TRUE, useBytes = TRUE)) chk_stop("sp.rexpr_tiefe", 200L)
-    e$message <- .e5_parse_ctx(conditionMessage(e), w)
+    # seit 1.6.6 ohne die Zeilenangabe bei "invalid \u{xxxx} sequence": R 4.3.3 nennt dort eine zufaellige Zahl
+    msg <- sub("^(invalid \\\\u\\{xxxx\\} sequence)[[:space:]]*\\(line [^)]*\\)", "\\1", conditionMessage(e),
+               useBytes = TRUE)
+    e$message <- .e5_parse_ctx(msg, w)
     stop(e)
   })
   if (any(vapply(as.list(ex), function(z) .sp_rexpr_depth(z) > 200L, TRUE))) chk_stop("sp.rexpr_tiefe", 200L)
-  # komplexe Zahlen (1i, NA_complex_) wie RExpr schon beim Zerlegen abgelehnt (seit 1.6.4, Entscheidung 64)
+  # komplexe Zahlen (1i, NA_complex_) wie RExpr schon beim Zerlegen abgelehnt (seit 1.6.4)
   if (any(vapply(as.list(ex), .e5_rexpr_cplx, TRUE)))
     chk_stop("b2b.m_e5_rexpr_parse")
   for (i in seq_along(ex)) ex[[i]] <- .e5_rexpr_rw(ex[[i]])
   ex
 }
-# Kontext langer Syntaxfehler (seit 1.6.5, CR2-X10-1; gleiche Regel in RExpr von Python und Julia): ist der ganze Text
-# laenger als 256 Bytes, zeigt die Meldung nur die Fehlerzeile bis zur Fehlerstelle, gekuerzt auf die letzten 80
-# Zeichen (Tabulator als ein Leerzeichen), und das Zeichen ^ dahinter wie bei einzeiligem Kontext (bis 1.6.4 der
-# Kontext des Parsers von R: 255 statt 256 Bytes, Schnitt mitten in einem UTF-8-Zeichen; seit PR2-3 zaehlt der ganze
-# Text, nicht der Text bis zur Fehlerstelle: der Zerleger kann ueber die Fehlerstelle hinaus gelesen haben, z. B. bei
-# einer offenen Zeichenkette)
+# Kontext eines Syntaxfehlers (seit 1.6.6 fuer jede Textlaenge; gleiche Regel in RExpr von Python und Julia): die
+# Meldung zeigt die Fehlerzeile bis zur Fehlerstelle, gekuerzt auf die letzten 80 Zeichen (Tabulator als ein
+# Leerzeichen), und das Zeichen ^ dahinter; eine Zeile hinter dem Text ist leer. Bis 1.6.5 bei Texten bis 256 Bytes
+# der Kontext des Parsers von R (zwei Zeilen, je hoechstens 192 Bytes, Schnitt mitten in einem UTF-8-Zeichen moeglich).
 .e5_parse_ctx <- function(msg, w) {
   m <- regmatches(msg, regexec("^<text>:([0-9]+):([0-9]+): ([^\n]*)", msg, useBytes = TRUE))[[1]]
   if (length(m) != 4L) return(msg)
   ln <- as.integer(m[2]); cl <- as.integer(m[3])
   lines <- strsplit(w, "\n", fixed = FALSE)[[1]]
-  if (ln < 1L || ln > length(lines) + 1L) return(msg)
-  cur <- if (ln <= length(lines)) strsplit(lines[ln], "")[[1]] else character(0)
+  cur <- if (ln >= 1L && ln <= length(lines)) strsplit(lines[ln], "")[[1]] else character(0)
   col <- 0L; k <- 0L                                   # Spalte wie der Zerleger: +1 je Zeichen, Tabulator auf Vielfache von 8
   while (col < cl && k < length(cur)) { k <- k + 1L; col <- col + 1L; if (cur[k] == "\t") col <- bitwAnd(col + 7L, bitwNot(7L)) }
   pre <- paste(cur[seq_len(k)], collapse = "")
-  if (nchar(w, type = "bytes") <= 256) return(msg)
   sh <- gsub("\t", " ", pre); if (nchar(sh) > 80L) sh <- substr(sh, nchar(sh) - 79L, nchar(sh))
   hd <- sprintf("%d: ", ln)
   sprintf("<text>:%d:%d: %s\n%s%s\n%s", ln, cl, m[4], hd, sh, formatC("^", width = nchar(hd) + nchar(sh) + 1L))
 }
-# Spalten von data fuer Regeltexte (seit 1.6.4, C-007): bei gleichem Namen die erste (wie eval mit einem data.frame);
+# Spalten von data fuer Regeltexte (seit 1.6.4): bei gleichem Namen die erste (wie eval mit einem data.frame);
 # Listen- und komplexe Spalten kann RExpr nicht darstellen, ihr Zugriff ist in allen drei Sprachen ein Fehler
 .sp_rexpr_data <- function(data, rx) {
   data <- data[!duplicated(names(data))]
@@ -277,7 +324,7 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
     makeActiveBinding(nm, local({ k <- nm; function() chk_stop("sp.rexpr_spalte", k) }), e)
   e
 }
-# Vektorlängen in Regeltexten höchstens 1e8 wie RExpr (seit 1.6.4, C-006, Entscheidung 79): ":", rep() und
+# Vektorlängen in Regeltexten höchstens 1e8 wie RExpr (seit 1.6.4): ":", rep() und
 # logical()/integer()/numeric()/double()/character() prüfen die Ergebnislänge vor dem Aufruf der Basisfunktion; Fälle,
 # die R selbst ablehnt (NA, Inf, negative Werte, falsche Längen), gehen unverändert an R
 .sp_rexpr_maxlen <- 1e8
@@ -333,14 +380,14 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
     assign(nm, if (nm %in% c("median", "var", "sd", "quantile")) getExportedValue("stats", nm)
                else if (nm %in% c("head", "tail")) getExportedValue("utils", nm) else get(nm, envir = baseenv()),
            envir = ev)
-  # seq_len mit der Längengrenze 1e8 wie RExpr (seit 1.6.5, Entscheidung 79; Argumentabgleich der Primitive bleibt)
+  # seq_len mit der Längengrenze 1e8 wie RExpr (seit 1.6.5; Argumentabgleich der Primitive bleibt)
   assign("seq_len", function(...) {
     a <- list(...)
     if (length(a) == 1L) { n <- .sp_rexpr_num1(a[[1L]])
       if (is.finite(n) && n >= 0 && trunc(n) > .sp_rexpr_maxlen) .sp_rexpr_len_stop() }
     .Primitive("seq_len")(...)
   }, envir = ev)
-  assign(":", .sp_rexpr_colon, envir = ev)   # seit 1.6.4 mit Längengrenze (Entscheidung 79)
+  assign(":", .sp_rexpr_colon, envir = ev)   # seit 1.6.4 mit Längengrenze
   assign("rep", .sp_rexpr_rep, envir = ev)
   for (nm in c("logical", "integer", "numeric", "double", "character"))
     assign(nm, .sp_rexpr_vec(get(nm, envir = baseenv())), envir = ev)
@@ -348,12 +395,77 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
     assign(nm, local({ f <- nm; function(...) chk_stop("b2b.m_e5_rexpr_env", f) }),
            envir = ev)
   assign(".e5_callx", function() stop("attempt to apply non-function", call. = FALSE), envir = ev)
-  assign("$", function(x, name) {   # seit 1.6.4 wie R und RExpr: NULL$x ist NULL (C-025)
+  assign("$", function(x, name) {   # seit 1.6.4 wie R und RExpr: NULL$x ist NULL
     if (is.null(x)) return(NULL)
     stop("$ operator is invalid for atomic vectors", call. = FALSE) }, envir = ev)
   assign("@", function(object, name) stop(sprintf("no applicable method for `@` applied to an object of class \"%s\"",
                                                   class(object)[1]), call. = FALSE), envir = ev)
   ev
+}
+
+# Regeltexte und Handelstage (seit 1.6.6): reine Vergleiche und elementweise Rechnungen gelten Zeile fuer Zeile (wie bis
+# 1.6.5); nur Teilausdruecke, die ueber mehrere Zeilen rechnen (Lauf-, Fenster- und Sammelfunktionen wie cummax,
+# cumsum, mean, diff, Indizes wie A[-length(A)], eigene Funktionen), laufen auf den gemeinsamen Handelstagen der
+# Zahlenspalten, die in ihnen stehen (Kern trading_mask, Modus "auto", wie .dep_trading); ihr Ergebnis gilt bis zum
+# naechsten dieser Handelstage fort (vor dem ersten NA). Gleiche Regel in python/simlev/tactical.py und
+# julia/src/tactical.jl.
+.rule_ew <- c("(", "{", "if", "<-", "=", "!", "-", "+", "&&", "||", "&", "|", "==", "!=", "<", ">", "<=", ">=", "*",
+              "/", "^", "%%", "%/%", "%in%", "abs", "sqrt", "exp", "expm1", "log1p", "log2", "log10", "sin", "cos",
+              "tan", "tanh", "atan", "floor", "ceiling", "trunc", "sign", "log", "round", "signif", "is.na", "is.nan",
+              "is.finite", "is.infinite", "ifelse", "pmin", "pmax", "nchar", "xor", "isTRUE", "isFALSE", "as.numeric",
+              "as.double", "as.integer", "as.logical", "as.character", "as.Date", "identity")
+# Teilausdruck e[[1]] auf den Zeilen K: Spalten vs (aktueller Wert der Auswertung, Laenge n) auf K beschraenkt; Ergebnis
+# der Laenge sum(K) auf alle Zeilen fortgeschrieben
+.rule_win <- function(e, K, vs, n) {
+  pf <- parent.frame()
+  ev <- new.env(parent = pf)
+  for (v in vs) {
+    x <- get(v, envir = pf)
+    if (length(x) == n && is.null(dim(x))) assign(v, x[K], envir = ev)
+  }
+  r <- eval(e[[1L]], ev)
+  nk <- sum(K)
+  if (nk < n && length(r) == nk) { k <- cumsum(K); k[k == 0L] <- NA_integer_; r <- r[k] }
+  r
+}
+# Ausdruck vorbereiten: Teilausdruecke ueber mehrere Zeilen mit .rule_win umhuellen; Ergebnis list(ex, K) mit K =
+# Handelstage des ganzen Ausdrucks, wenn er selbst so ein Teilausdruck ist (fuer die Laengenmeldung), sonst NULL
+.rule_prep <- function(data, ex) {
+  n <- nrow(data)
+  cols <- unique(names(data))
+  num <- setdiff(cols, "date")
+  num <- num[vapply(num, function(v) { z <- data[[v]]; is.numeric(z) && is.null(dim(z)) }, TRUE)]
+  if (!n || !length(num)) return(list(ex = ex, K = NULL))
+  day <- NULL; cache <- list()
+  maske <- function(vs) {
+    key <- paste(sort(vs), collapse = "\r")
+    if (is.null(cache[[key]])) {
+      if (is.null(day)) day <<- as.numeric(.to_date(data$date, "date"))
+      cache[[key]] <<- list(K = .dep_trading(data, vs, day))
+    }
+    cache[[key]]$K
+  }
+  top <- NULL
+  walk <- function(e, oben) {
+    if (!is.call(e)) return(e)
+    h <- e[[1L]]
+    if (is.symbol(h) && as.character(h) %in% .rule_ew) {
+      nm <- as.character(h)
+      idx <- seq_along(e)[-1L]
+      if (nm %in% c("<-", "=")) idx <- idx[-1L]               # Ziel einer Zuweisung bleibt
+      for (i in idx) if (!is.symbol(e[[i]]) && is.call(e[[i]])) e[[i]] <- walk(e[[i]], FALSE)
+      return(e)
+    }
+    av <- all.vars(e)
+    vs <- intersect(av, num)
+    if (!length(vs)) return(e)
+    K <- maske(vs)
+    if (all(K)) return(e)
+    if (oben) top <<- K
+    as.call(list(.rule_win, list(e), K, intersect(av, cols), n))   # Ausdruck als Listenelement (kein quote im RExpr-Umfang)
+  }
+  ex <- walk(ex, TRUE)
+  list(ex = ex, K = top)
 }
 
 #' Regelbasierte taktische Allokation
@@ -411,18 +523,18 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
 #' @export
 tactical_rules <- function(data, rules, default) {
   fn <- "tactical_rules"
-  .e5_data_dates(data, fn, "date")                        # seit 1.6.4 (K42 E5)
+  .e5_data_dates(data, fn, "date")                        # seit 1.6.4
   n <- nrow(data); env <- parent.frame()
   if (!is.list(rules) || is.data.frame(rules)) chk_stop("liste", fn, "rules")   # leere Liste: nur default
   for (i in seq_along(rules)) {
     r <- rules[[i]]
     if (!is.list(r) || is.data.frame(r) || is.null(names(r)) || !all(c("when", "weights") %in% names(r))) chk_stop("e5.regel", fn, i)
-    bad <- setdiff(names(r), c("when", "weights"))       # Entscheidung 11 sinngemaess
+    bad <- setdiff(names(r), c("when", "weights"))
     if (length(bad)) chk_stop("e5.regel_feld", fn, bad[1], i)
     .e5_weights(r$weights, fn, sprintf("rules[[%d]]$weights", i))
     w <- r$when
     if (is.list(w)) .e5_signal(w, fn, i)
-    else if (!(is.function(w) ||                          # Funktion von data (seit 1.6.4, Entscheidung 59)
+    else if (!(is.function(w) ||                          # Funktion von data (seit 1.6.4)
                (is.character(w) && length(w) >= 1L) ||   # Text: je Element ein Ausdruck (seit 1.6.3)
                ((is.logical(w) || (is.numeric(w) && !is.factor(w) && all(is.na(w) | w == 0 | w == 1))) && is.null(dim(w)))))
       chk_stop("e5.when", fn, i)
@@ -430,15 +542,19 @@ tactical_rules <- function(data, rules, default) {
   .e5_weights(default, fn, "default")
   assets <- unique(c(unlist(lapply(rules, function(r) names(r$weights))), names(default)))
   rx <- if (any(vapply(rules, function(r) is.character(r$when), TRUE))) .e5_rexpr_env(env)
-  # seit 1.6.5 (CR2-E-12, Entscheidung 185 K33): je Regel genau ein Ausdruck (bis 1.6.4 galt still der letzte); das
+  # seit 1.6.5: je Regel genau ein Ausdruck (bis 1.6.4 galt still der letzte); das
   # Ergebnis eines Ausdrucks oder einer Funktion wird wie ein Vektor geprueft (logisch oder 0/1, NA erlaubt; bis 1.6.4
   # zaehlte jede Zahl ungleich 0 als wahr und Text als falsch); Laengenmeldung mit Regel und beiden Laengen
   cond <- vapply(seq_along(rules), function(i) {
     w <- rules[[i]]$when
+    K <- NULL
     v <- if (is.character(w)) {
            ex <- .e5_rexpr_parse(w)
            if (length(ex) != 1L) chk_stop("b2.when_mehrere", fn, i)
-           eval(ex, .sp_rexpr_data(data, rx), rx)                 # RExpr-Umfang (seit 1.6.4)
+           # seit 1.6.6: Teilausdruecke ueber mehrere Zeilen auf Handelstagen (.rule_prep), Vergleiche zeilenweise
+           pr <- .rule_prep(data, ex[[1L]])
+           K <- pr$K
+           eval(pr$ex, .sp_rexpr_data(data, rx), rx)   # RExpr-Umfang (seit 1.6.4)
          } else if (is.function(w)) w(data)
          else if (is.list(w) && !is.null(w$buy)) signal_state(w) else w
     if (is.character(w) || is.function(w)) {
@@ -446,11 +562,13 @@ tactical_rules <- function(data, rules, default) {
         chk_stop("e5.when", fn, i)
     }
     v <- as.logical(v); v[is.na(v)] <- FALSE
-    if (length(v) != n) chk_stop("b2.when_laenge", fn, i, length(v), n)
+    # Laengenmeldung: rechnet der ganze Ausdruck ueber mehrere Zeilen auf Handelstagen, mit deren Zahl
+    if (length(v) != n) chk_stop(if (is.null(K)) "b2.when_laenge" else "m2.when_laenge_hdl", fn, i, length(v),
+                                 if (is.null(K)) n else sum(K))
     v
   }, logical(n))
   if (!is.matrix(cond)) cond <- matrix(cond, nrow = n)
-  # erste Regel mit TRUE je Zeile, sonst 0; seit 1.6.4 spaltenweise von hinten (B-080, bis 1.6.3 apply je Zeile)
+  # erste Regel mit TRUE je Zeile, sonst 0; seit 1.6.4 spaltenweise von hinten (bis 1.6.3 apply je Zeile)
   regime <- integer(n); for (j in rev(seq_len(ncol(cond)))) regime[cond[, j]] <- j
   vec <- function(w) { v <- stats::setNames(rep(0, length(assets)), assets); v[names(w)] <- w; v }
   P <- rbind(vec(default), do.call(rbind, lapply(rules, function(r) vec(r$weights))))
@@ -458,6 +576,27 @@ tactical_rules <- function(data, rules, default) {
   out <- .as_weights(data$date, W, "rules")
   attr(out, "regime") <- regime
   out
+}
+
+# Schwankung einer Anlage fuer tactical_rotation(weighting = "inverse_vol") (seit 1.6.6): Wurzel des
+# Mittels der quadrierten Log-Renditen der letzten n Handelstage, je Zeile (Nicht-Handelstage mit dem Vorwert, vor dem
+# ersten vollen Fenster NA); mindestens sqrt(1e-12). Handelstage wie die Indikatoren (Kern trading_mask, Modus "auto":
+# Attribut filled der Tabelle, sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag) mit endlichem Log-Kurs; Rendite = Log-Kurs minus Log-Kurs
+# des vorigen solchen Tages; Fenster ueber die Renditen im Kern der Indikatoren (indicator_rolling, stat = "mean").
+.rot_vol <- function(data, a, day, n) {
+  x <- as.numeric(data[[a]])
+  mk <- .Call(C_ind_mask, x, .ind_filled(data, a, day), day, .IND_MASK[["auto"]])
+  lx <- log(x)
+  ok <- which(mk$mask & is.finite(lx))
+  r2 <- rep(NA_real_, length(x)); tr <- logical(length(x))
+  if (length(ok) > 1L) {
+    i <- ok[-1L]; r <- lx[i] - lx[ok[-length(ok)]]
+    r2[i] <- r * r; tr[i] <- TRUE
+  }
+  sp <- .IND_SPEC[["indicator_rolling"]]
+  par <- rep(NaN, length(sp$args)); par[sp$args$n$platz] <- n
+  m <- .Call(C_ind_run, sp$fam, sp$ids[match("mean", sp$methoden)], matrix(r2, ncol = 1L), tr, NULL, par, 1L)$out[, 1L]
+  sqrt(pmax(m, 1e-12))
 }
 
 #' Momentum-Rotation, Dual Momentum und Canary-Schutz
@@ -504,13 +643,30 @@ tactical_rules <- function(data, rules, default) {
 #'   \code{"week"} (ISO-Woche) oder \code{"quarter"}.
 #' @param weighting Gewichtung der gewaehlten Anlagen: \code{"equal"}
 #'   (Standard) oder \code{"inverse_vol"} (umgekehrt proportional zur
-#'   Wurzel der mittleren quadrierten Log-Renditen der letzten 63 Zeilen).
-#'   Seit 1.6.4 liegen die Termine dann erst ab Zeile 63 (volles Fenster; bis
-#'   1.6.3 brach jeder fruehere Termin ab, mit Wochen- und Monatskursen auch mit den
-#'   Standardrueckblicken).
-#' @param vol_window Seit 1.6.5 (Entscheidung 144): Fenster der Schwankung fuer
-#'   \code{weighting = "inverse_vol"} in Zeilen (ganze Zahl >= 2, Standard 63);
-#'   die Termine liegen erst ab Zeile \code{vol_window}.
+#'   Wurzel der mittleren quadrierten Log-Renditen der letzten \code{vol_window}
+#'   Handelstage der Anlage). Seit 1.6.6 zaehlen nur Handelstage
+#'   je Anlage wie bei den Indikatoren (siehe \code{series_trading_days}):
+#'   aufgefuellte Tage (Attribut \code{filled} der Tabelle aus
+#'   \code{series_align}; ohne \code{filled} bei Kalendertagsdaten mit
+#'   Sonntagszeilen Tage mit unveraendertem Kurs) und fehlende Kurse gehen nicht in
+#'   die Schwankung ein; die Rendite eines Handelstags reicht bis zum vorigen
+#'   Handelstag der Anlage. Die Termine liegen erst dort, wo jede gewaehlte Anlage
+#'   ein volles Fenster hat; an anderen Zeilen gilt der Wert des letzten
+#'   Handelstags. Bis 1.6.5 waren es die letzten 63 bzw. \code{vol_window} Zeilen
+#'   mit Nullrenditen an aufgefuellten Tagen (bei Kalendertagsdaten eine um rund
+#'   15 bis 20 Prozent zu kleine Schwankung) und Termine ab Zeile
+#'   \code{vol_window}; bis 1.6.3 brach jeder Termin vor Zeile 63 ab.
+#'   Die Schwankung ist hier eine realisierte Schwankung ohne Mittelwertabzug
+#'   (Mittelwert 0 wie bei RiskMetrics) aus Log-Renditen eines kurzen Fensters je
+#'   Anlage. \code{portfolio_optimize(method = "inverse_vol")} nimmt dagegen die
+#'   Standardabweichung der einfachen Periodenrenditen mit Mittelwertabzug (die
+#'   Diagonale der Kovarianz nach \code{cov}) ueber das ganze Fenster. Im
+#'   Normalfall unterscheiden sich die Gewichte kaum (in Beispielen um weniger
+#'   als einen Prozentpunkt); bei einer Anlage mit starkem Trend zaehlt der
+#'   Trend hier als Schwankung, ihr Gewicht faellt dann deutlich kleiner aus.
+#' @param vol_window Seit 1.6.5: Fenster der Schwankung fuer
+#'   \code{weighting = "inverse_vol"} (ganze Zahl >= 2, Standard 63); seit 1.6.6
+#'   in Handelstagsrenditen je Anlage (bis 1.6.5 in Zeilen).
 #' @return \code{SimLevWeights} (data.frame mit \code{date} und
 #'   Zielgewichten je Anlage aus \code{assets} und \code{safe}, Anteile) mit
 #'   Attributen \code{scores} (Matrix der Momentum-Scores aller Anlagen je
@@ -541,20 +697,20 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
   every <- match.arg(every)
   .e5_choice(weighting, c("equal", "inverse_vol"), fn, "weighting")   # Pruefung (Meldung auswahl)
   weighting <- match.arg(weighting)
-  # seit 1.6.4 (K42 E5): Datum, Namen, Wahrheitswert, ganze Zahlen; Meldungen ohne Eingabewert (Entscheidung 8)
+  # seit 1.6.4: Datum, Namen, Wahrheitswert, ganze Zahlen; Meldungen ohne Eingabewert
   .e5_data_dates(data, fn, "momentum_score: data$date")
   .e5_names(assets, fn, "assets")
   .e5_names(safe, fn, "safe", null_ok = TRUE)
   .e5_names(canary, fn, "canary", null_ok = TRUE)
   chk_bool1(absolute, fn, "absolute")
   .e5_lookbacks(lookbacks, fn)
-  if ((absolute || length(canary)) && !length(safe)) stop("absolute bzw. canary brauchen eine sichere Anlage 'safe'.")
+  if ((absolute || length(canary)) && !length(safe)) stop(chk_msg("m.tactical_rotation"))
   chk_int1(top, fn, "top", lo = 1)
   top <- as.integer(top)
   if (length(top) != 1L || is.na(top) || top < 1L || top > length(assets))
-    stop(sprintf("top muss zwischen 1 und der Anzahl der Anlagen in assets (%d) liegen.", length(assets)))
+    stop(chk_msg("m.tactical_rotation_2", length(assets)))
   if (!is.null(breadth)) chk_int1(breadth, fn, "breadth", lo = 1)
-  chk_int1(vol_window, fn, "vol_window", lo = 2, hi = 2147483647)   # seit 1.6.5 (Entscheidung 144)
+  chk_int1(vol_window, fn, "vol_window", lo = 2, hi = 2147483647)   # seit 1.6.5
   vol_window <- as.integer(vol_window)
   if (length(canary) && !is.null(breadth) && (length(breadth) != 1L || is.na(breadth) || breadth < 1))
     stop(chk_msg("b2b.m_tactical_rotation"))
@@ -563,19 +719,37 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
   d <- .to_date(data$date, "data$date"); n <- length(d)
   rows <- .period_last(d, every)
   rows <- rows[apply(S[rows, assets, drop = FALSE], 1, function(z) sum(is.finite(z)) >= top)]
-  # inverse_vol: Termine erst ab Zeile 63, wenn das Fenster der Schwankung voll ist (seit 1.6.4, Entscheidung 144;
-  # bis 1.6.3 Abbruch "Zeilen ohne positive Gewichte" bei jedem frueheren Termin)
-  if (weighting == "inverse_vol") rows <- rows[rows >= vol_window]
+  pick_of <- function(i) {
+    sc <- S[i, assets]; ok <- which(is.finite(sc))
+    assets[ok][order(sc[ok], decreasing = TRUE)][seq_len(min(top, length(ok)))]
+  }
+  # inverse_vol: Schwankung je Anlage ueber die letzten vol_window Handelstagsrenditen (seit 1.6.6;
+  # bis 1.6.5 vol_window Zeilen mit Nullrenditen an aufgefuellten Tagen); Termine erst, wenn jede gewaehlte Anlage
+  # ein volles Fenster hat (bis 1.6.5 ab Zeile vol_window; bis 1.6.3 Abbruch bei jedem frueheren Termin)
+  vol <- NULL
+  if (weighting == "inverse_vol") {
+    day <- as.numeric(d)
+    vol <- matrix(vapply(assets, function(a) .rot_vol(data, a, day, vol_window), numeric(n)), nrow = n,
+                  dimnames = list(NULL, assets))
+  }
+  picks <- lapply(rows, pick_of)
+  if (weighting == "inverse_vol" && length(rows)) {
+    ok <- vapply(seq_along(rows), function(k) all(is.finite(vol[rows[k], picks[[k]]])), logical(1))
+    # seit 1.6.6: eigene Meldung, wenn kein Termin bleibt, und Hinweis auf Termine, die nach dem ersten entfallen (dort
+    # gelten die Gewichte des vorigen Termins); Ergebnisse unveraendert
+    los <- function(k) { p <- picks[[k]]; p[!is.finite(vol[rows[k], p])][1L] }
+    if (!any(ok)) chk_stop("bs.rot_kein_termin", fn, vol_window, los(length(rows)))
+    aus <- which(!ok); aus <- aus[aus > which(ok)[1L]]
+    if (length(aus)) message(chk_msg("bs.rot_ausgelassen", fn, length(aus), vol_window, format(d[rows[aus[1L]]]),
+                                     los(aus[1L])))
+    rows <- rows[ok]; picks <- picks[ok]
+  }
   if (!length(rows)) stop(chk_msg("b2b.m_tactical_rotation_2"))
   out_assets <- unique(c(assets, safe))
-  vol <- if (weighting == "inverse_vol") vapply(assets, function(a) {
-    r <- c(NA, diff(log(.fill_na(as.numeric(data[[a]]), "locf", keep_leading = TRUE))))
-    sqrt(pmax(.roll_mean(ifelse(is.na(r), 0, r)^2, vol_window), 1e-12))
-  }, numeric(n)) else NULL
-  M <- t(vapply(rows, function(i) {
+  M <- t(vapply(seq_along(rows), function(j) {
+    i <- rows[j]
     w <- stats::setNames(rep(0, length(out_assets)), out_assets)
-    sc <- S[i, assets]; ok <- which(is.finite(sc))
-    pick <- assets[ok][order(sc[ok], decreasing = TRUE)][seq_len(min(top, length(ok)))]
+    pick <- picks[[j]]
     best_safe <- if (length(safe)) { ss <- S[i, safe]; if (all(!is.finite(ss))) safe[1] else safe[which.max(ss)] } else NULL
     pw <- if (weighting == "equal") rep(1 / length(pick), length(pick)) else { iv <- 1 / vol[i, pick]; iv / sum(iv) }
     cash <- 0
@@ -606,7 +780,7 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
 #' Skaliert den Risikoteil einer Gewichtsreihe so, dass die geschaetzte
 #' Volatilitaet des Risikoportfolios dem Ziel entspricht; der Rest geht in
 #' die sichere Anlage. Die Volatilitaet wird aus den Tagesrenditen der
-#' Risikoanlagen mit den aktuellen Gewichten (seit 1.6.5 je Zeile mit den Gewichten dieser Zeile, CR2-V1-1; Teiler n - 1, CR2-R-2) ueber \code{window} Zeilen mit
+#' Risikoanlagen mit den aktuellen Gewichten (seit 1.6.5 je Zeile mit den Gewichten dieser Zeile; Teiler n - 1) ueber \code{window} Zeilen mit
 #' Kursbewegung geschaetzt (Tage ohne Bewegung, etwa Wochenenden, zaehlen
 #' nicht).
 #'
@@ -643,7 +817,7 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
 #'   Bewegung geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
 #'   252 bei Boersentagen, 365 bei
 #'   einem Index, der auch am Wochenende notiert).
-#' @param risk Seit 1.6.5 (lit1 S3, Entscheidung 192): Risikomass je Zeile, annualisiert
+#' @param risk Seit 1.6.5: Risikomass je Zeile, annualisiert
 #'   mit \eqn{\sqrt{ppy}}: \code{"sd"} (Standard, Standardabweichung mit Teiler
 #'   \eqn{n - 1}), \code{"downside"} (Abwaertsschwankung, Wurzel des mittleren
 #'   quadrierten negativen Teils), \code{"lpm"} (unteres partielles Moment der Ordnung
@@ -705,12 +879,12 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
   fn <- "tactical_target_volatility"
   .e5_choice(every, c("month", "week", "day", "quarter"), fn, "every")   # Pruefung (Meldung auswahl)
   every <- match.arg(every)
-  # seit 1.6.5 (lit1 S1-S5, S7, Entscheidungen 175, 192): Risikomass, Schaetzer, Exponent, Boeden, Referenz, Polster
+  # seit 1.6.5 (lit1 S1-S5): Risikomass, Schaetzer, Exponent, Boeden, Referenz, Polster
   .e5_choice(risk, c("sd", "downside", "es", "var", "lpm"), fn, "risk"); risk <- match.arg(risk)
   .e5_choice(estimator, c("window", "ewma"), fn, "estimator"); estimator <- match.arg(estimator)
   .e5_choice(reference, c("fixed", "median"), fn, "reference"); reference <- match.arg(reference)
   rolling <- identical(ppy, "rolling")
-  .e5_risk_check(fn, data, weights, safe, window, if (rolling) NULL else ppy)    # seit 1.6.4 (K42 E5)
+  .e5_risk_check(fn, data, weights, safe, window, if (rolling) NULL else ppy)    # seit 1.6.4
   chk_num1(target, fn, "target", lo = 0, lo_open = TRUE)
   chk_num1(max_exposure, fn, "max_exposure", lo = 0)
   if (max_exposure > 1) stop(chk_msg("b2b.m_tactical_target_volatili"))
@@ -724,7 +898,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
   chk_int1(cushion_window, fn, "cushion_window", lo = 1)
   chk_max(cushion_window, 2147483647, fn, "cushion_window")
   if (reference == "fixed" && target < 1)
-    warning(sprintf("target = %g ist sehr klein; target ist in Prozent p. a. (10 = 10 %%), nicht als Anteil.", target))
+    warning(chk_msg("m.target_klein", sprintf("%g", target)))
   meas <- switch(risk, sd = 0L, downside = 2L, lpm = 2L, var = 3L, es = 4L)
   q <- if (risk == "downside") 2 else lpm_order
   rv <- .risk_vol(data, weights, safe, window, if (rolling) "rolling" else ppy, meas, q, alpha,
@@ -754,7 +928,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
   out
 }
 
-# Gemeinsame Pruefung der Volatilitaetssteuerung (seit 1.6.4, K42 E5): data mit Datum, weights (SimLevWeights oder
+# Gemeinsame Pruefung der Volatilitaetssteuerung (seit 1.6.4): data mit Datum, weights (SimLevWeights oder
 # benannte Gewichte), safe (eine Kursspalte), window ganze Zahl >= 2, ppy NULL oder Zahl > 0, Kursspalten numerisch
 .e5_risk_check <- function(fn, data, weights, safe, window, ppy) {
   .e5_data_dates(data, fn, "data$date")
@@ -763,7 +937,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
     .e5_weights(weights, fn, "weights")
   }
   chk_name1(safe, fn, "safe")
-  chk_int1(window, fn, "window", lo = 2, hi = 2147483647)   # seit 1.6.5 mit Obergrenze (CR2-X2-1)
+  chk_int1(window, fn, "window", lo = 2, hi = 2147483647)   # seit 1.6.5 mit Obergrenze
   chk_num1(ppy, fn, "ppy", lo = 0, lo_open = TRUE, null_ok = TRUE)
   .e5_numcols(data, intersect(c(setdiff(names(weights), "date"), safe), names(data)), fn)
   invisible(NULL)
@@ -773,7 +947,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
 #' bedingte Volatilitaetssteuerung)
 #' @keywords internal
 #' @noRd
-# Seit 1.6.5 (CR2-V1-1, CR2-R-2, Entscheidungen 175, 189, 192): die Schaetzung jeder Zeile nutzt die Gewichte dieser
+# Seit 1.6.5: die Schaetzung jeder Zeile nutzt die Gewichte dieser
 # Zeile ueber die letzten window Bewegungstage (bis 1.6.4 die Renditen des frueher gehaltenen Portfolios), sd mit
 # Teiler n - 1 (bis 1.6.4 n); Rechnung im Kern (research_vec op 3). risk: Risikomass (Code des Kerns), est: 0 Fenster,
 # 1 EWMA; ppy = "rolling": gleitende Annualisierung (Bewegungstage der letzten 365.25 Tage).
@@ -786,7 +960,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
   if (!safe %in% names(data)) stop(chk_msg("b2b.m_risk_vol", safe))
   risky <- setdiff(names(weights)[-1], safe)
   miss <- setdiff(risky, names(data))
-  if (length(miss)) stop(sprintf("Kursspalte(n) aus weights fehlen in data: %s", paste(miss, collapse = ", ")))
+  if (length(miss)) stop(chk_msg("m.risk_vol", paste(miss, collapse = ", ")))
   if (nrow(weights) != n || !identical(as.numeric(weights$date), as.numeric(d)))
     stop(chk_msg("b2b.m_risk_vol_2"))
   Wr <- as.matrix(weights[, risky, drop = FALSE])
@@ -892,6 +1066,7 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
 #' cv <- tactical_conditional_volatility(d, c(aktien = 1), safe = "geld", base = 0.8)
 #' cv
 #' table(attr(cv, "state"))
+#' @encoding UTF-8
 #' @export
 tactical_conditional_volatility <- function(data, weights, safe, base = 1, upper = 0.8, lower = 0.2, target = NULL,
                                    window = 63L, min_exposure = 0, max_exposure = 1, min_history = 3,
@@ -902,13 +1077,13 @@ tactical_conditional_volatility <- function(data, weights, safe, base = 1, upper
   every <- match.arg(every)
   .e5_choice(scaling, c("inverse", "fixed"), fn, "scaling")   # Pruefung (Meldung auswahl)
   scaling <- match.arg(scaling)
-  # seit 1.6.4 (K42 E5): einzelne endliche Zahlen vor den Bereichspruefungen (B-012: NA lief in Python/Julia still)
+  # seit 1.6.4: einzelne endliche Zahlen vor den Bereichspruefungen (NA lief in Python/Julia still)
   .e5_risk_check(fn, data, weights, safe, window, ppy)
   for (a in c("base", "upper", "min_exposure", "max_exposure")) chk_num1(get(a), fn, a)
   for (a in c("lower", "target", "high_exposure", "low_exposure")) chk_num1(get(a), fn, a, null_ok = TRUE)
   if (!is.null(target)) chk_num1(target, fn, "target", lo = 0, lo_open = TRUE)
   chk_num1(min_history, fn, "min_history", lo = 0)
-  chk_max(min_history, 100, fn, "min_history")             # Entscheidung 46
+  chk_max(min_history, 100, fn, "min_history")
   if (max_exposure > 1) stop(chk_msg("b2b.m_tactical_target_volatili"))
   if (base < 0 || base > max_exposure) stop(chk_msg("b2b.m_tactical_conditional_vol"))
   if (min_exposure < 0 || min_exposure > base) stop(chk_msg("b2b.m_tactical_conditional_vol_2"))
@@ -920,7 +1095,7 @@ tactical_conditional_volatility <- function(data, weights, safe, base = 1, upper
     if (high_exposure > base) stop(chk_msg("b2b.m_tactical_conditional_vol_6"))
     if (!is.null(lower) && (low_exposure < base || low_exposure > max_exposure)) stop(chk_msg("b2b.m_tactical_conditional_vol_7"))
   }
-  if (!is.null(target) && target < 1) warning(sprintf("target = %g ist sehr klein; target ist in Prozent p. a. (10 = 10 %%), nicht als Anteil.", target))
+  if (!is.null(target) && target < 1) warning(chk_msg("m.target_klein", sprintf("%g", target)))
   if (!is.null(lower) && base >= max_exposure)
     message("Hinweis: base = max_exposure; in ruhigen Phasen kann nicht hochskaliert werden (ohne Kredit). base < max_exposure w\u00e4hlen oder lower = NULL setzen.")
   rv <- .risk_vol(data, weights, safe, window, ppy)
@@ -943,8 +1118,7 @@ tactical_conditional_volatility <- function(data, weights, safe, base = 1, upper
   }, numeric(3)))
   thresholds <- data.frame(date = d[grid], lower = th[, 1], upper = th[, 2], target = th[, 3])
   if (all(is.na(th[, 2])))
-    warning(sprintf("min_history = %g Jahre ist l\u00e4nger als die verf\u00fcgbare Volatilit\u00e4tshistorie (%.1f Jahre); es wird nie gesteuert (Risikoanteil = base).",
-                    min_history, if (length(ok)) as.numeric(d[n] - first_ok) / 365.25 else 0))
+    warning(chk_msg("m.tactical_conditional_volatil", min_history, if (length(ok)) as.numeric(d[n] - first_ok) / 365.25 else 0))
   kg <- findInterval(seq_len(n), grid)                        # letzte bekannte Schwelle (Monatsende <= Tag)
   cur <- function(j) ifelse(kg > 0, th[pmax(kg, 1L), j], NA_real_)
   lo_t <- cur(1); up_t <- cur(2); tg <- cur(3)
@@ -1007,7 +1181,7 @@ tactical_glidepath <- function(data, from, to, start = NULL, end = NULL, every =
   fn <- "tactical_glidepath"
   .e5_choice(every, c("year", "quarter", "month"), fn, "every")   # Pruefung (Meldung auswahl)
   every <- match.arg(every)
-  # seit 1.6.4 (K42 E5): Datum ohne NA und aufsteigend, Gewichte benannt endlich >= 0, start/end Datum
+  # seit 1.6.4: Datum ohne NA und aufsteigend, Gewichte benannt endlich >= 0, start/end Datum
   if (is.data.frame(data)) d <- .e5_data_dates(data, fn, "tactical_glidepath: Datum")
   else {
     chk_nofactor(data, fn, "data")
@@ -1025,7 +1199,7 @@ tactical_glidepath <- function(data, from, to, start = NULL, end = NULL, every =
   rows <- unique(c(1L, .period_last(d, every)))
   frac <- if (e > s) pmin(1, pmax(0, as.numeric(d[rows] - s) / as.numeric(e - s)))
           else as.numeric(d[rows] >= s)                       # start = end: Sprung von from auf to
-  # seit 1.6.5 (CR2-I-3): matrix(..., byrow = TRUE) haelt die Form auch bei einer Anlage
+  # seit 1.6.5: matrix(..., byrow = TRUE) haelt die Form auch bei einer Anlage
   M <- matrix(vapply(frac, function(p) (1 - p) * f + p * t, numeric(length(a))), ncol = length(a), byrow = TRUE,
               dimnames = list(NULL, a))
   H <- .hold_rows(length(d), rows, M)
@@ -1065,11 +1239,10 @@ tactical_blend <- function(..., shares = NULL) {
   if (!length(ws) || !all(vapply(ws, inherits, TRUE, "SimLevWeights"))) stop(chk_msg("b2b.m_tactical_blend"))
   shares <- shares %||% rep(1 / length(ws), length(ws))
   if (!is.numeric(shares) || is.factor(shares) || length(shares) != length(ws) || !all(is.finite(shares)) ||
-      any(shares < 0) || sum(shares) <= 0)                 # seit 1.6.4 ohne Eingabewert, endlich (Entscheidung 8)
-    stop(sprintf("tactical_blend: shares braucht %d nichtnegative Anteile (einen je Gewichtsreihe, z. B. c(0.7, 0.3)).",
-                 length(ws)))
+      any(shares < 0) || sum(shares) <= 0)                 # seit 1.6.4 ohne Eingabewert, endlich
+    stop(chk_msg("m.tactical_blend", length(ws)))
   d <- ws[[1]]$date
-  if (!all(vapply(ws, function(w) identical(as.numeric(w$date), as.numeric(d)), TRUE))) stop("tactical_blend: unterschiedliche Daten.")
+  if (!all(vapply(ws, function(w) identical(as.numeric(w$date), as.numeric(d)), TRUE))) stop(chk_msg("m.tactical_blend_2"))
   a <- unique(unlist(lapply(ws, function(w) names(w)[-1])))
   W <- matrix(0, length(d), length(a), dimnames = list(NULL, a))
   for (k in seq_along(ws)) for (nm in names(ws[[k]])[-1]) W[, nm] <- W[, nm] + shares[k] * ws[[k]][[nm]]
@@ -1078,7 +1251,7 @@ tactical_blend <- function(..., shares = NULL) {
 
 #' @export
 print.SimLevWeights <- function(x, ...) {
-  # seit 1.6.5 (CR2-W2-4): ohne Spalte date oder ohne Zeilen der Tabellendruck wie in Python (bis 1.6.4 "NULL bis NULL"
+  # seit 1.6.5: ohne Spalte date oder ohne Zeilen der Tabellendruck wie in Python (bis 1.6.4 "NULL bis NULL"
   # ohne erste Gewichtsspalte bzw. Inf/-Inf mit Warnungen)
   if (!"date" %in% names(x) || !nrow(x)) { print(as.data.frame(unclass(x), stringsAsFactors = FALSE)); return(invisible(x)) }
   W <- as.matrix(x[, -1, drop = FALSE])
@@ -1100,7 +1273,7 @@ plot.SimLevWeights <- function(x, main = "Zielgewichte", ...) {
   graphics::par(mar = c(3.6, 4.2, 2.6, 7), mgp = c(2.4, 0.6, 0), las = 1, cex.axis = 0.85, xpd = FALSE)
   cols <- grDevices::colorRampPalette(c("#2C6E9B", "#3E8E5A", "#C49A2C", "#B5562B", "#8A5BA8", "#4A4A4A"))(ncol(W))
   graphics::plot(range(d), c(0, 1), type = "n", xlab = "", ylab = "Gewicht", main = main, ...)
-  cum <- cbind(0, matrix(t(apply(W, 1, cumsum)), nrow = nrow(W)))   # seit 1.6.5 (CR2-S-4): auch bei einer Spalte
+  cum <- cbind(0, matrix(t(apply(W, 1, cumsum)), nrow = nrow(W)))   # seit 1.6.5: auch bei einer Spalte
   for (j in seq_len(ncol(W)))
     graphics::polygon(c(d, rev(d)), c(cum[, j + 1], rev(cum[, j])), col = cols[j], border = NA)
   graphics::par(xpd = TRUE)
@@ -1215,17 +1388,17 @@ tactical_simulation <- function(data, weights, rebalance = c("switch", "month", 
   rebalance <- match.arg(rebalance)
   .e5_choice(tolerance_type, c("absolute", "relative"), fn, "tolerance_type")   # Pruefung (Meldung auswahl)
   tolerance_type <- match.arg(tolerance_type)
-  .e5_data_dates(data, fn, "data$date")                   # seit 1.6.4 (K42 E5)
+  .e5_data_dates(data, fn, "data$date")                   # seit 1.6.4
   if (!inherits(weights, "SimLevWeights")) stop(chk_msg("b2b.m_tactical_simulation"))
-  chk_int1(lag, fn, "lag", lo = 0)                       # seit 1.6.4 ohne Abschneiden (Entscheidung 19)
+  chk_int1(lag, fn, "lag", lo = 0)                       # seit 1.6.4 ohne Abschneiden
   if (!is.list(asset_args) || is.data.frame(asset_args)) chk_stop("liste", fn, "asset_args")
   sim_args <- list(...)
   nm <- names(sim_args) %||% character(0)
   bad <- nm[nm %in% c("event_col", "event_mode", "event_weight", "balance_mode", "balance_thresh") | startsWith(nm, "rebalance.")]
-  if (length(bad)) stop(sprintf("tactical_simulation steuert %s selbst.", paste(bad, collapse = ", ")))
+  if (length(bad)) stop(chk_msg("m.tactical_simulation", paste(bad, collapse = ", ")))
   sim_args <- .sim_args_set(list(), sim_args, "tactical_simulation")
   assets <- names(weights)[-1]
-  miss <- setdiff(assets, names(data)); if (length(miss)) stop(sprintf("Kursspalten fehlen: %s", paste(miss, collapse = ", ")))
+  miss <- setdiff(assets, names(data)); if (length(miss)) stop(chk_msg("m.tactical_simulation_2", paste(miss, collapse = ", ")))
   d <- .to_date(data$date, "data$date")
   k <- match(as.numeric(d), as.numeric(weights$date))
   W <- as.matrix(weights[, assets, drop = FALSE])[k, , drop = FALSE]

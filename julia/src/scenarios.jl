@@ -17,7 +17,7 @@ module Scenarios
 
 import ..SimLev
 using Dates
-using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5, Entscheidung 193)
+using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5)
 
 export view_mean, view_prob, view_vol, view_cor, view_rank, scenario_entropy_pooling, scenario_copula, scenario_risk, scenario_crisis
 
@@ -49,7 +49,7 @@ end
 
 const _ops = ("=", "<=", ">=")
 
-"`.view_op` (seit 1.6.5, CR2-V3-4 Punkt 2): genau einer von \"=\", \"<=\", \">=\" (bis 1.6.4 Teilabgleich)."
+"`.view_op` (seit 1.6.5): genau einer von \"=\", \"<=\", \">=\" (bis 1.6.4 Teilabgleich)."
 function _view_op(op, fn)
     (op isa Tuple && op == _ops) && return "="
     SimLev.chk_choice(op, fn, "op", collect(_ops))
@@ -180,17 +180,17 @@ function view_vol(var, value, op_pos = _ops; op = op_pos)
     var = SimLev.chk_name1(var, "view_vol", "var")
     v = _view_value(value, "view_vol", 0)
     o = _view_op(op, "view_vol")
-    v == 0 && SimLev.Dependence.message(SimLev.chk_msg("c.view_vol0", "view_vol"))   # seit 1.6.5 (CR2-V3-4 Punkt 1)
+    v == 0 && SimLev.Dependence.message(SimLev.chk_msg("c.view_vol0", "view_vol"))   # seit 1.6.5
     RList("type" => "vol", "var" => var, "value" => v, "op" => o)
 end
 
 """
     view_cor(var1, var2, value, op = "=")
 
-Annahme an die Korrelation zweier Spalten (seit 1.6.5, E-T3-3; Meucci 2008). Umgesetzt als Bedingung an
+Annahme an die Korrelation zweier Spalten (seit 1.6.5; Meucci 2008). Umgesetzt als Bedingung an
 E[(x_1 - m_1)(x_2 - m_2)] = value · s_1 · s_2 mit festen Mitteln m und Standardabweichungen s: aus Annahmen
 `view_mean`/`view_vol` mit `op = "="` für dieselbe Spalte, sonst aus der Ausgangsverteilung. Seit der Prüfrunde
-1.6.5 (Entscheidung 199) hält `scenario_entropy_pooling()` dazu Mittel und Standardabweichung beider Spalten als
+1.6.5 hält `scenario_entropy_pooling()` dazu Mittel und Standardabweichung beider Spalten als
 Gleichungen fest (Mittel m, zweites Moment um m gleich s²), damit die Korrelation nach der Umgewichtung die Annahme
 trifft. Eigene Annahmen gehen vor: kein festes Mittel für eine Spalte mit `view_mean` oder `view_rank`, keine feste
 Streuung für eine Spalte mit `view_vol`; verschieben diese Mittel oder Streuung, kann die Korrelation danach abweichen.
@@ -214,7 +214,7 @@ end
 """
     view_rank(vars)
 
-Annahme an die Rangfolge der Erwartungswerte (seit 1.6.5, E-T3-3; Meucci 2008): `vars[1] >= vars[2] >= ...`, je
+Annahme an die Rangfolge der Erwartungswerte (seit 1.6.5; Meucci 2008): `vars[1] >= vars[2] >= ...`, je
 benachbartes Paar eine Ungleichung an die Mittel.
 
 # Argumente
@@ -233,8 +233,8 @@ end
 "Szenario-Tabelle aus Daten (Renditen in Prozent je Periode, Zustände verzögert) oder `as.data.frame(x)`."
 function _scen_frame(x, assets, states, frequency, fn)
     D = _D()
-    # seit 1.6.4 vor der Rechnung (K42 E4, R `.scen_frame`): Namen ohne NA, doppelte und "date", keine gemeinsame
-    # Spalte; Kursdaten wie `_e4_data`, eine fertige Tabelle bzw. Matrix nur mit Zahlenspalten (Entscheidung 6)
+    # seit 1.6.4 vor der Rechnung (R `.scen_frame`): Namen ohne NA, doppelte und "date", keine gemeinsame
+    # Spalte; Kursdaten wie `_e4_data`, eine fertige Tabelle bzw. Matrix nur mit Zahlenspalten
     assets = D._e4_names(assets, fn, "assets")
     states = D._e4_names(states, fn, "states"; null_ok = true)
     D._e4_disjoint(assets, states, fn, "assets", "states")
@@ -247,7 +247,7 @@ function _scen_frame(x, assets, states, frequency, fn)
             D._e4_numcol(x, k, fn)
         end
     elseif x isa NamedMat && x.colnames !== nothing
-        SimLev.chk_cols([c => nothing for c in x.colnames], cols, fn)   # seit 1.6.4 wie R (T3-N6; bis 1.6.3 KeyError)
+        SimLev.chk_cols([c => nothing for c in x.colnames], cols, fn)   # seit 1.6.4 wie R (bis 1.6.3 KeyError)
     elseif !(x isa NamedMat || (x isa AbstractMatrix && all(D._e4_numscalar, x)))
         SimLev.chk_stop("e4.szenarien", fn)
     else                                                       # seit 1.6.5: Matrix ohne Namen hat V1, V2, ... (wie R)
@@ -272,7 +272,7 @@ function _scen_frame(x, assets, states, frequency, fn)
         M = _fmat(x)
         RFrame(("V$j" => M[:, j] for j in 1:size(M, 2))...)
     end
-    for k in cols                                              # seit 1.6.5 (CR2-P-6): nur endliche Werte
+    for k in cols                                              # seit 1.6.5: nur endliche Werte
         all(isfinite, _fvec(S[k])) || SimLev.chk_stop("e3.werte", fn, "Spalte '$k'")
     end
     S
@@ -305,6 +305,10 @@ Mittel 5 % beträgt?" - alle Abhängigkeiten bleiben aus der Historie erhalten, 
   verzögert wie in `dependence_analysis()`. `nothing` (Standard) = keine.
 - `frequency`: Renditefrequenz bei Kursdaten: `"week"` (Standard, ISO-Woche), `"day"` oder `"month"`; bei
   einer fertigen Tabelle nur Beschriftung.
+  Seit 1.6.6: bei `"day"` nur gemeinsame Handelstage aller Anlagen (Attribut `filled` aus
+  `series_align()`, ohne `filled` die Regel der Indikatoren; fehlende Kurse zählen nicht); die Rendite reicht bis zum
+  vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
+  Feiertagen einzelner Anlagen.
 - `prior`: Ausgangswahrscheinlichkeiten als numerischer Vektor mit einem Wert je Szenario (also je Zeile nach
   der Aufbereitung; andere Längen, negative oder nicht endliche Werte sind ein Fehler), wird auf Summe 1
   normiert. `nothing` (Standard) = gleichverteilt.
@@ -344,7 +348,7 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
     frequency = D._match_arg(frequency, ("week", "day", "month"))
     fn = "scenario_entropy_pooling"
     (views isa Union{AbstractVector,Tuple} && all(v -> (t = _vget(v, "type"); t isa AbstractString && t in ("mean", "prob", "vol", "cor", "rank")), views)) ||
-        SimLev.chk_stop("e4.views", fn)                        # seit 1.6.4 (K42 E4)
+        SimLev.chk_stop("e4.views", fn)                        # seit 1.6.4
     S = _scen_frame(x, assets, states, frequency, fn)
     assets = D._as_names(assets)
     states_l = D._as_names(states)
@@ -357,7 +361,7 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
             pf = _fvec(pa)
             bad = !all(isfinite, pf) || any(<(0), pf) || SimLev.r_sum(pf) <= 0
         end
-        bad && chk_stop("c.m_scenario_entropy_pooling", Tn)   # seit 1.6.4 ohne Wert
+        bad && chk_stop("m.scenario_entropy_pooling", Tn)   # seit 1.6.4 ohne Wert
         p = _fvec(pa)
     else
         p = fill(1 / Tn, Tn)
@@ -374,7 +378,7 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
         (_vget(v, "type") == "mean" && _vget(v, "op") == "=") && (mean_view[String(_vget(v, "var"))] = Float64(_vget(v, "value")))
         (_vget(v, "type") == "vol" && _vget(v, "op") == "=") && (vol_view[String(_vget(v, "var"))] = Float64(_vget(v, "value")))
     end
-    # seit 1.6.5 (E-T3-3): Korrelation mit festen Mitteln und Standardabweichungen, Rangfolge als Ungleichungen
+    # seit 1.6.5: Korrelation mit festen Mitteln und Standardabweichungen, Rangfolge als Ungleichungen
     mu_of(k) = haskey(mean_view, k) ? mean_view[k] : m0[k]
     sd_of(k) = haskey(vol_view, k) ? vol_view[k] : (dk = cols[k] .- mu_of(k); sqrt(SimLev.r_sum(p .* (dk .* dk))))
     ex = Any[]
@@ -395,7 +399,7 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
             isempty(miss) || chk_stop("c.m_sd_of", miss[1])
         end
     end
-    # seit 1.6.5 (PR2-2, Entscheidung 199): view_cor hält Mittel und Streuung beider Spalten fest (Gleichungen an das
+    # seit 1.6.5: view_cor hält Mittel und Streuung beider Spalten fest (Gleichungen an das
     # Mittel mu_of und das zweite Moment um mu_of mit sd_of wie in der Korrelationsbedingung); eigene Annahmen gehen
     # vor (Mittel: view_mean oder view_rank mit der Spalte, Streuung: view_vol); Reihenfolge wie R
     cv = String[]
@@ -435,7 +439,7 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
                 Float64[]
             end
         else
-            error("Unbekannter View-Typ.")
+            error(chk_msg("m.sd_of"))
         end
         if f === nothing || length(f) != Tn
             nm = _vget(v, "var") !== nothing ? _vget(v, "var") : _vget(v, "expr")
@@ -506,7 +510,7 @@ function scenario_entropy_pooling(x, assets, views; states = nothing, frequency 
     out["views"] = views0
     out["effective_n"] = SimLev.RLibm.exp(-SimLev.r_sum(qp .* SimLev.RLibm.log.(qp)))
     out["summary"] = summ
-    # seit 1.6.5 (CR2-V3-4 Punkt 1): Varianz 0 als NA ohne die Rohwarnung von cov2cor (R scenario_entropy_pooling)
+    # seit 1.6.5: Varianz 0 als NA ohne die Rohwarnung von cov2cor (R scenario_entropy_pooling)
     dvv = [C[i, i] for i in 1:size(C, 1)]
     okv = [isfinite(v) && v > 0 for v in dvv]
     Cr = if all(okv)
@@ -543,7 +547,9 @@ function _named_list(x)
 end
 
 """
-    scenario_copula(x, assets; n = 10000, family = "t", stress = nothing, frequency = "week", seed = nothing)
+    scenario_copula(x, assets; n = 10000, family = "t", stress = nothing, frequency = "week", seed = nothing,
+                    families = nothing, structure = nothing, truncation = nothing, criterion = "aic",
+                    independence = nothing, copula = nothing)
 
 Szenarien aus einer Copula mit empirischen Rändern.
 
@@ -560,7 +566,8 @@ t-Copula).
 - `assets`: Zeichenvektor der Kurs- bzw. Renditespalten.
 - `n`: Anzahl Szenarien (ganze Zahl, Standard 10000).
   Seit 1.6.4 höchstens 10^8.
-- `family`: Copula: `"t"` (Standard) oder `"gaussian"`.
+- `family`: Copula: `"t"` (Standard) oder `"gaussian"` (eine elliptische Copula für alle Reihen; nicht zusammen mit
+  `families`, `structure` oder `copula`).
 - `stress`: Optional benannte Liste von Quantilbändern je Anlage als Anteile `[von, bis]` mit 0 <= von < bis
   <= 1, z. B. `(aktien = [0, 0.05],)` (schlechteste 5 % der Perioden). Unbenannte Einträge, unbekannte Anlagen
   und ungültige Bänder sind ein Fehler. `nothing` (Standard) = unbedingte Simulation. Die Randverteilungen sind empirisch und enden am historischen Minimum bzw. Maximum: Stress-Szenarien
@@ -571,11 +578,25 @@ t-Copula).
   der Zufallszustand von SimLev bleibt unverändert; mit `nothing` wird genau einmal ein Startwert aus dem
   Zufallszustand von SimLev gezogen (siehe `simlev_seed()`), wiederholte Aufrufe liefern dann verschiedene
   Ergebnisse. `set.seed()` wirkt nicht.
+- `families`: Seit 1.6.6: Kandidaten je Paar wie in `copula_vine_fit()` (`"all"` oder Namen; ein Name ohne Rotation
+  steht für alle zum Vorzeichen von Kendalls Tau passenden Drehungen). Mit `families`, `structure` oder `copula`
+  rechnet die Funktion mit einer Paar-Copula (zwei Reihen) bzw. Vine-Copula (ab drei Reihen) statt der einen
+  elliptischen Copula. `nothing` (Standard) = bisheriger Weg.
+- `structure`: Seit 1.6.6: `"rvine"`, `"cvine"` oder `"dvine"` (ab drei Reihen; ohne Angabe bei gesetztem
+  `families` `"rvine"`). `nothing` (Standard) = bisheriger Weg, sofern `families` und `copula` fehlen.
+- `truncation`, `criterion`, `independence`: Seit 1.6.6: wie in `copula_vine_fit()` (Kürzung, `"aic"` oder
+  `"bic"`, Unabhängigkeitstest); nur zusammen mit `families` oder `structure`.
+- `copula`: Seit 1.6.6: fertige Anpassung aus `copula_vine_fit()` an dieselben `assets` (wiederverwendbar für
+  mehrere Stress-Fälle; die Ränder kommen aus `x`). Dann sind `families`, `structure`, `truncation`, `criterion`
+  und `independence` nicht anzugeben.
 
 # Rückgabe
 Objekt der Klasse `SimLevScenarios` mit `scenarios` (Tabelle (RFrame) mit `n` Zeilen, eine Spalte je Anlage,
 in der Einheit der Eingangsrenditen, bei Kursdaten Prozent je Periode), `prob` und `prior` (je 1 / n),
-`effective_n` (= n), `copula` (Liste: `family`, `correlation`, `df`; `Inf` bei `"gaussian"`), `stress`,
+`effective_n` (= n), `copula` (Liste: `family`, `correlation`, `df`; `Inf` bei `"gaussian"`; seit 1.6.6 im neuen
+Weg `family` = Struktur `"rvine"`/`"cvine"`/`"dvine"` bzw. Name der Paar-Copula, `correlation` = sin(πτ/2) (nur
+beschreibend), `df` = NA und `vine` (Ergebnis von `copula_vine_fit()`) bzw. bei zwei Reihen `pair` (Tabelle der
+Paar-Copula) und `criterion`), `stress`,
 `summary` (`var`, `mean_prior`, `sd_prior` der Historie, `mean_post`, `sd_post` der Szenarien), `correlation`
 (Pearson-Korrelation der Szenarien), `assets`, `frequency`, `kind` (`"copula"`). Methode `print`; weiter mit
 `scenario_risk()`.
@@ -584,10 +605,20 @@ in der Einheit der Eingangsrenditen, bei Kursdaten Prozent je Periode), `prob` u
 Die Periodenrenditen werden wie bei `scenario_entropy_pooling()` gebildet (einfache Renditen in Prozent je
 Periode aus Kursdaten; eine fertige Tabelle ohne `date` wird unverändert verwendet). Die Ränder sind die
 empirischen Quantilfunktionen mit linearer Interpolation; simulierte Werte liegen daher nie außerhalb der
-historischen Spannweite. Die Freiheitsgrade werden im Bereich 2.1 bis 100 gesucht. Bei einer Anlage in
+historischen Spannweite. Die Freiheitsgrade werden im Bereich 2.1 bis 100 gesucht; liegen sie an der Obergrenze 100,
+gibt die Funktion seit 1.6.6 einen Hinweis (die Daten sind dann von der Gauß-Copula kaum zu unterscheiden). Bei einer
+Anlage in
 `stress` wird ihr Quantil gleichverteilt im Band gezogen; bei mehreren werden deren Werte gemeinsam aus der
 Copula gezogen und nur Ziehungen behalten, die in allen Bändern liegen (Verwerfungsverfahren, exakt bedingt;
 bei einer gemeinsamen Trefferquote, die nach 5e7 Ziehungen keine `n` Treffer liefert, bricht die Funktion ab).
+
+Seit 1.6.6 (neuer Weg mit `families`, `structure` oder `copula`): Paar- bzw. Vine-Copula aus `copula_vine_fit()`,
+Simulation über die inverse Rosenblatt-Transformation (je Szenario d gleichverteilte Zahlen in der Ziehreihenfolge
+der Vine). Mit `stress` steht die Stress-Anlage mit dem schmalsten Band (Gleichstand: die zuerst genannte) vorn in
+der Ziehreihenfolge und wird gleichverteilt im Band gezogen; jede Vine erlaubt jede Reihe als erste, das Modell
+bleibt dasselbe wie ohne `stress`. Weitere Stress-Anlagen stehen so früh wie möglich; eine Ziehung wird verworfen,
+sobald eine ihr Band verfehlt (exakt bedingt; Obergrenze 5e7 Ziehungen wie oben, Hinweis bei mehr als 100 Ziehungen
+je Szenario). Ohne die neuen Angaben rechnet die Funktion Bit für Bit wie bis 1.6.5.
 
 # Beispiel
 ```julia
@@ -603,12 +634,21 @@ println(scenario_risk(cs, (aktien = 0.6, anleihen = 0.4)))
 ```
 """
 function scenario_copula(x, assets; n = 10000, family = ("t", "gaussian"), stress = nothing,
-                          frequency = ("week", "day", "month"), seed = nothing)
+                          frequency = ("week", "day", "month"), seed = nothing, families = nothing, structure = nothing,
+                          truncation = nothing, criterion = ("aic", "bic"), independence = nothing, copula = nothing)
     D = _D()
+    # seit 1.6.6: Paar- bzw. Vine-Copula nur mit families, structure oder copula; ohne
+    # diese Angaben wie bisher (eine elliptische Copula, gleiche Bits)
+    if families !== nothing || structure !== nothing || copula !== nothing
+        return _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, structure, truncation, criterion,
+                                 independence, copula)
+    end
+    (truncation !== nothing || !(criterion isa Tuple && criterion == ("aic", "bic")) || independence !== nothing) &&
+        chk_stop("co2.copula_alt")
     family = D._match_arg(family, ("t", "gaussian"))
     frequency = D._match_arg(frequency, ("week", "day", "month"))
     fn = "scenario_copula"
-    n = D._e4_count(n, fn, "n")                                # B-026, Entscheidung 16
+    n = D._e4_count(n, fn, "n")
     S = _scen_frame(x, assets, nothing, frequency, fn)
     assets = D._as_names(assets)
     X = reshape(reduce(hcat, [_fvec(S[a]) for a in assets]), SimLev.nrow(S), length(assets))
@@ -644,6 +684,9 @@ function scenario_copula(x, assets; n = 10000, family = ("t", "gaussian"), stres
     # Warnung von qt wie bisher (gleiche Meldungen)
     nk = family == "t" ? SimLev.SLib.tcop_nu(Matrix{Float64}(U), Matrix{Float64}(Ri), Float64(ldR), 2.1, 100.0, 0.0001220703125) : nothing
     nu = family != "t" ? Inf : nk !== nothing ? nk : D._optimize(v -> -ll_t(v), 2.1, 100.0)[1]
+    # seit 1.6.6: Hinweis bei nu an der Obergrenze 100 (Szenarien unverändert)
+    (family == "t" && nu > 100 - 1e-3 * (100 - 2.1)) &&
+        SimLev.Dependence.message(SimLev.chk_msg("bi.copula_nu_rand", fn, SimLev.RFmt.format(nu; digits = 6)))
     grid = (collect(1:Tn) .- 0.5) ./ Tn
     qmarg = [_approx_fn(grid, SimLev.RStats.r_sort(X[:, j])) for j in 1:k]
     st_list = nothing
@@ -654,14 +697,14 @@ function scenario_copula(x, assets; n = 10000, family = ("t", "gaussian"), stres
             chk_stop("c.m_ll_t")
         end
         unk = [p.first for p in st_list if !(p.first in assets)]
-        isempty(unk) || error("stress: unbekannte Anlage(n) $(join(["'$u'" for u in unique(unk)], ", ")); vorhanden: $(join(assets, ", ")).")
+        isempty(unk) || error(chk_msg("m.ll_t", join(["'$u'" for u in unique(unk)], ", "), join(assets, ", ")))
         for (a, b) in st_list
             ba = b isa AbstractVector || b isa Tuple ? collect(b) : Any[b]
             good = length(ba) == 2 && all(_is_num_scalar, ba) && all(v -> isfinite(Float64(v)), ba) &&
                    ba[1] >= 0 && ba[2] <= 1 && ba[1] < ba[2]
             good || chk_stop("c.m_ll_t_2", a)   # seit 1.6.4 ohne Wert
         end
-        # seit 1.6.5 (K20, CR2-3): Hinweis, wenn ein Band in den äußersten Rand reicht (R scenario_copula)
+        # seit 1.6.5: Hinweis, wenn ein Band in den äußersten Rand reicht (R scenario_copula)
         for (a, b) in st_list
             ba = b isa AbstractVector || b isa Tuple ? collect(b) : Any[b]
             (Float64(ba[1]) < 1 / Tn || Float64(ba[2]) > 1 - 1 / Tn) &&
@@ -694,8 +737,7 @@ function scenario_copula(x, assets; n = 10000, family = ("t", "gaussian"), stres
                 push!(parts, E[hit, :])
                 nz += count(hit); drawn += m
                 nz >= n && break
-                drawn >= 5e7 && error("stress: Bänder gemeinsam zu unwahrscheinlich (Trefferquote $(D._sprintf("%.1e", nz / drawn)) " *
-                                      "bei $(D._sprintf("%.0e", drawn)) Ziehungen); Bänder erweitern oder weniger Anlagen stressen.")
+                drawn >= 5e7 && error(chk_msg("c.m_draw", D._sprintf("%.1e", nz / drawn), D._sprintf("%.0e", drawn)))
                 m = Int(min(1e6, max(1e5, ceil(1.2 * (n - nz) / max(nz / drawn, 1e-7)))))
             end
             Zs = reduce(vcat, parts)
@@ -754,20 +796,114 @@ function scenario_copula(x, assets; n = 10000, family = ("t", "gaussian"), stres
     out
 end
 
+"Stress-Angabe prüfen wie der bisherige Weg (R `.scen_stress_check`); Ergebnis Paare Name => Band."
+function _scen_stress_check(stress, assets, Tn, fn)
+    st_list = _named_list(stress)
+    if st_list === nothing || isempty(st_list) || any(p -> p.first == "", st_list) ||
+       length(unique(first.(st_list))) < length(st_list)
+        chk_stop("c.m_ll_t")
+    end
+    unk = [p.first for p in st_list if !(p.first in assets)]
+    isempty(unk) || error(chk_msg("m.ll_t", join(["'$u'" for u in unique(unk)], ", "), join(assets, ", ")))
+    for (a, b) in st_list
+        ba = b isa AbstractVector || b isa Tuple ? collect(b) : Any[b]
+        good = length(ba) == 2 && all(_is_num_scalar, ba) && all(v -> isfinite(Float64(v)), ba) &&
+               ba[1] >= 0 && ba[2] <= 1 && ba[1] < ba[2]
+        good || chk_stop("c.m_ll_t_2", a)
+    end
+    for (a, b) in st_list
+        ba = b isa AbstractVector || b isa Tuple ? collect(b) : Any[b]
+        (Float64(ba[1]) < 1 / Tn || Float64(ba[2]) > 1 - 1 / Tn) &&
+            SimLev.Dependence.message(SimLev.chk_msg("c.copula_rand", fn, a, Tn))
+    end
+    st_list
+end
+
+"Neuer Weg (seit 1.6.6) wie R `.scen_copula_vine`: Paar- bzw. Vine-Copula, Simulation im Kern."
+function _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, structure, truncation, criterion,
+                           independence, copula)
+    D = _D(); VN = SimLev.Vine
+    fn = "scenario_copula"
+    (family isa Tuple && family == ("t", "gaussian")) || chk_stop("co2.copula_family")
+    frequency = D._match_arg(frequency, ("week", "day", "month"))
+    n = D._e4_count(n, fn, "n")
+    if copula !== nothing
+        SimLev.inherits(copula, "SimLevVine") || chk_stop("co2.copula_copula")
+        (families !== nothing || structure !== nothing || truncation !== nothing || independence !== nothing ||
+         !(criterion isa Tuple && criterion == ("aic", "bic"))) && chk_stop("co2.copula_fest")
+    end
+    S = _scen_frame(x, assets, nothing, frequency, fn)
+    assets = D._as_names(assets)
+    X = Matrix{Float64}(reshape(reduce(hcat, [_fvec(S[a]) for a in assets]), SimLev.nrow(S), length(assets)))
+    Tn, k = size(X)
+    copula !== nothing && collect(String, copula["assets"]) != assets &&
+        chk_stop("co2.copula_assets", join(copula["assets"], ", "))
+    st_list = stress === nothing ? nothing : _scen_stress_check(stress, assets, Tn, fn)
+    fit = copula === nothing ? VN._vine_fit_X(X, assets, families, structure, truncation, criterion, independence, nothing, fn) :
+          copula
+    ed = VN._vine_edges(fit)
+    st = st_list === nothing ? Int[] : [findfirst(==(p.first), assets) for p in st_list]
+    lo = st_list === nothing ? Float64[] : [Float64(_fvec(p.second)[1]) for p in st_list]
+    hi = st_list === nothing ? Float64[] : [Float64(_fvec(p.second)[2]) for p in st_list]
+    n = Int(n)
+    rs = SimLev.SLib.main_stream(seed, fn)                                   # Hauptstrom
+    V, hits, drawn, flag = SimLev.SLib.vine_sim(ed.M, ed.var1, ed.var2, ed.fam, ed.rot, ed.par, n, st, lo, hi; stream = rs)
+    hits < n && error(chk_msg("c.m_draw", D._sprintf("%.1e", hits / drawn), D._sprintf("%.0e", drawn)))
+    length(st) > 1 && drawn > 100 * n &&
+        D.message(chk_msg("co2.copula_treffer", D._sprintf("%.1e", n / drawn), D._sprintf("%.0e", drawn), n))
+    flag && D.message(chk_msg("co2.vine_umkehr", fn))
+    grid = (collect(1:Tn) .- 0.5) ./ Tn
+    qmarg = [_approx_fn(grid, SimLev.RStats.r_sort(X[:, j])) for j in 1:k]
+    Y = reshape(reduce(hcat, [qmarg[j](V[:, j]) for j in 1:k]), n, k)
+    tauM = _fmat(fit["tau"])
+    R = NamedMat(SimLev.RLibm.sin.(pi .* tauM ./ 2); rownames = assets, colnames = assets)
+    cop = k == 2 ? RList("family" => collect(fit["pairs"]["family"])[1], "correlation" => R, "df" => _NA,
+                         "pair" => fit["pairs"], "criterion" => fit["criterion"]) :
+          RList("family" => fit["structure"], "correlation" => R, "df" => _NA, "vine" => fit)
+    out = RList(; class = ["SimLevScenarios"])
+    out["scenarios"] = RFrame((assets[j] => Y[:, j] for j in 1:k)...)
+    out["prob"] = fill(1 / n, n)
+    out["prior"] = fill(1 / n, n)
+    out["assets"] = assets
+    out["states"] = nothing
+    out["effective_n"] = n
+    out["copula"] = cop
+    out["stress"] = stress === nothing ? nothing : RList((p.first => p.second for p in st_list)...)
+    out["summary"] = RFrame("var" => assets, "mean_prior" => D._colmeans(X), "mean_post" => D._colmeans(Y),
+                            "sd_prior" => Float64[SimLev.r_sd(X[:, j]) for j in 1:k],
+                            "sd_post" => Float64[SimLev.r_sd(Y[:, j]) for j in 1:k])
+    out["correlation"] = NamedMat(D._cormat(Y); rownames = assets, colnames = assets)
+    out["frequency"] = frequency
+    out["kind"] = "copula"
+    out
+end
+
+"Kopfzeile der Copula in `print` (seit 1.6.6 auch Paar- und Vine-Copula), wie R `.scen_copula_line`."
+function _scen_copula_line(x)
+    D = _D(); VN = SimLev.Vine
+    cop = x["copula"]
+    st = get(x, "stress", nothing)
+    extra = ""
+    if st !== nothing && length(st) > 0
+        extra = ", Stress: " * join([D._sprintf("%s in [%g, %g]", k, _fvec(b)[1], _fvec(b)[2]) for (k, b) in st], "; ")
+    end
+    if get(cop, "vine", nothing) !== nothing
+        v = cop["vine"]
+        return D._sprintf("Copula: %s, %d Reihen, %d Paare (%s), Kriterium %s%s", VN._LAB[v["structure"]], length(v["assets"]),
+                          SimLev.nrow(v["pairs"]), VN._vine_counts(collect(v["pairs"]["family"])), uppercase(v["criterion"]), extra)
+    end
+    get(cop, "pair", nothing) !== nothing &&
+        return D._sprintf("Copula: Paar-Copula %s, Kriterium %s%s", cop["family"], uppercase(cop["criterion"]), extra)
+    D._sprintf("Copula: %s, Freiheitsgrade %.1f%s", cop["family"], Float64(cop["df"]), extra)
+end
+
 function _print_scenarios(io::IO, x)
     D = _D()
     fr = Dict("week" => "Woche", "day" => "Tag", "month" => "Monat")[x["frequency"]]
     print(io, D._sprintf("SimLev-Szenarien (%s): %d Szenarien, effektiv %.0f, Renditen in %% je %s", x["kind"],
                          SimLev.nrow(x["scenarios"]), Float64(x["effective_n"]), fr) * "\n")
     cop = get(x, "copula", nothing)
-    if cop !== nothing
-        st = get(x, "stress", nothing)
-        extra = ""
-        if st !== nothing && length(st) > 0
-            extra = ", Stress: " * join([D._sprintf("%s in [%g, %g]", k, _fvec(b)[1], _fvec(b)[2]) for (k, b) in st], "; ")
-        end
-        print(io, D._sprintf("Copula: %s, Freiheitsgrade %.1f%s", cop["family"], Float64(cop["df"]), extra) * "\n")
-    end
+    cop !== nothing && print(io, _scen_copula_line(x) * "\n")
     s = x["summary"]
     y = RFrame("Variable" => collect(s["var"]), "Mittel vorher" => D._sprintf_vec("%.3f", _fvec(s["mean_prior"])),
                "Mittel nachher" => D._sprintf_vec("%.3f", _fvec(s["mean_post"])),
@@ -801,7 +937,10 @@ kleinste Szenariorendite, bei der die kumulierte Wahrscheinlichkeit den Wert err
 erwartete Verlust in der Wahrscheinlichkeitsmasse `alpha` der schlechtesten Szenarien (Rockafellar & Uryasev
 2002): Szenarien unterhalb des VaR zählen voll, das Grenzszenario (das den VaR bestimmt) mit dem Teil seiner
 Wahrscheinlichkeit, der die Masse auf `alpha` auffüllt. Damit ist der CVaR kohärent und fällt monoton in
-`alpha`.
+`alpha`. Dieser Weg passt zu ungleich gewichteten Szenarien. `result_analysis()` und die
+Kennzahl `cvar` von `portfolio_optimize()` rechnen den historischen CVaR dagegen wie PerformanceAnalytics: Mittel
+aller Verluste ab dem Quantil nach Typ 7. Bei gleich gewichteten Szenarien und ganzzahligem α n ohne gleiche
+Werte stimmen beide überein, sonst unterscheiden sie sich meist erst in der vierten Stelle.
 
 # Argumente
 - `x`: Objekt der Klasse `SimLevScenarios` aus `scenario_entropy_pooling()` oder `scenario_copula()`.
@@ -837,10 +976,10 @@ function scenario_risk(x, weights; alpha = 0.05)
     nms, vals = _named_weights(weights)
     (!_isnum_arr(vals) || nms === nothing || isempty(nms) || any(==(""), nms) || weights isa SimLev.RFmt.RFactor) &&
         chk_stop("c.m_scenario_risk_3")
-    all(v -> isfinite(Float64(v)), vals) || SimLev.chk_stop("e3.werte", "scenario_risk", "weights")   # seit 1.6.4 (B-026)
+    all(v -> isfinite(Float64(v)), vals) || SimLev.chk_stop("e3.werte", "scenario_risk", "weights")   # seit 1.6.4
     length(unique(nms)) < length(nms) && SimLev.chk_stop("e2.doppelt", "scenario_risk", "weights")
     unk = unique([k for k in nms if !haskey(x["scenarios"], k)])
-    isempty(unk) || error("scenario_risk: unbekannte Anlage(n) $(join(["'$u'" for u in unk], ", ")).")
+    isempty(unk) || error(chk_msg("m.scenario_risk", join(["'$u'" for u in unk], ", ")))
     w = _fvec(vals)
     X = reshape(reduce(hcat, [_fvec(x["scenarios"][k]) for k in nms]), SimLev.nrow(x["scenarios"]), length(nms))
     q = _fvec(x["prob"])
@@ -848,7 +987,7 @@ function scenario_risk(x, weights; alpha = 0.05)
     o = D._order(r)
     cw = SimLev.r_cumsum(q[o])
     ro = r[o]
-    qf(a) = (h = findfirst(>=(a - 4 * eps(Float64) * a), cw); h === nothing ? _NA : ro[h])   # seit 1.6.5 (CR2-4) mit Toleranz wie R
+    qf(a) = (h = findfirst(>=(a - 4 * eps(Float64) * a), cw); h === nothing ? _NA : ro[h])   # seit 1.6.5 mit Toleranz wie R
     var_a = -qf(alpha)
     prev = vcat([0.0], cw[1:end-1])
     take = [min(q[o][i], max(0.0, alpha - prev[i])) for i in eachindex(o)]
@@ -899,8 +1038,8 @@ des Portfolios (auch bei `rebalance = true`) wieder den Wert bei Fensterbeginn e
 nicht darunter; `NA` = nicht erholt bzw. Daten enden) und je Anlage deren Rendite im Fenster in Prozent.
 Seit 1.6.5: `days_to_recover` auch, wenn das Fenster an der letzten Datenzeile endet (0, wenn der Wert dort
 nicht unter dem Start liegt); mit `rebalance = true` zusätzlich die Spalte `days_to_recover_rebalanced`
-(Erholung des täglich umgeschichteten Portfolios, nach dem Fenster mit denselben Umschichtungen fortgeschrieben,
-E-T3-1). Eine Anlage, die wie eine Ergebnisspalte heißt, ist ein Fehler; liegt eine Krise nur teilweise in den
+(Erholung des täglich umgeschichteten Portfolios, nach dem Fenster mit denselben Umschichtungen fortgeschrieben).
+Eine Anlage, die wie eine Ergebnisspalte heißt, ist ein Fehler; liegt eine Krise nur teilweise in den
 Daten (Beginn bzw. Ende mehr als 7 Tage daneben), kommt ein Hinweis; Anlagen mit Gewicht 0 brauchen keinen
 Startkurs.
 
@@ -926,7 +1065,7 @@ function scenario_crisis(data, weights, crises_pos = nothing; crises = crises_po
     D = _D()
     fn = "scenario_crisis"
     crises === nothing && (crises = _DEFAULT_CRISES)
-    # seit 1.6.4 nur Tabellen (Entscheidung 6; bis 1.6.3 auch NamedTuple, Dict)
+    # seit 1.6.4 nur Tabellen (bis 1.6.3 auch NamedTuple, Dict)
     (data isa RFrame && haskey(data, "date")) || chk_stop("c.m_scenario_crisis")
     (crises isa RFrame && all(c -> haskey(crises, c), ("crisis", "start", "end"))) ||
         chk_stop("c.m_scenario_crisis_2")
@@ -934,10 +1073,10 @@ function scenario_crisis(data, weights, crises_pos = nothing; crises = crises_po
     (!_isnum_arr(vals) || nms === nothing || isempty(nms) || any(==(""), nms) || !all(v -> isfinite(Float64(v)), vals) ||
      weights isa SimLev.RFmt.RFactor) &&
         chk_stop("c.m_scenario_crisis_3")
-    length(unique(nms)) < length(nms) && SimLev.chk_stop("e2.doppelt", fn, "weights")   # seit 1.6.4 (B-052)
+    length(unique(nms)) < length(nms) && SimLev.chk_stop("e2.doppelt", fn, "weights")   # seit 1.6.4
     unk = unique([k for k in nms if !(k in setdiff(names(data), ["date"]))])
-    isempty(unk) || error("scenario_crisis: Kursspalte(n) $(join(["'$u'" for u in unk], ", ")) fehlen in data.")
-    SimLev.chk_col_nofactor(data, "date", fn)                  # seit 1.6.4 (Entscheidung 15, B-009)
+    isempty(unk) || error(chk_msg("m.scenario_crisis", join(["'$u'" for u in unk], ", ")))
+    SimLev.chk_col_nofactor(data, "date", fn)                  # seit 1.6.4
     for k in nms
         D._e4_numcol(data, k, fn)
     end
@@ -947,8 +1086,8 @@ function scenario_crisis(data, weights, crises_pos = nothing; crises = crises_po
     rebalance = SimLev.chk_bool1(rebalance, fn, "rebalance")::Bool
     wv = _fvec(vals)
     sw = SimLev.r_sum(wv)
-    sw <= 0 && SimLev.chk_stop("ut3.krise_summe", fn)          # seit 1.6.4 ohne Wert und Zusatz (Entscheidung 8, T3-B2)
-    # seit 1.6.5 (K31, CR2-E-1): Anlage mit dem Namen einer Ergebnisspalte ist ein Fehler
+    sw <= 0 && SimLev.chk_stop("ut3.krise_summe", fn)          # seit 1.6.4 ohne Wert und Zusatz
+    # seit 1.6.5: Anlage mit dem Namen einer Ergebnisspalte ist ein Fehler
     res_cols = vcat(["crisis", "start", "end", "portfolio", "max_drawdown", "days_to_recover"],
                     rebalance ? ["days_to_recover_rebalanced"] : String[])
     kol = [k for k in unique(nms) if k in res_cols]
@@ -966,9 +1105,9 @@ function scenario_crisis(data, weights, crises_pos = nothing; crises = crises_po
     for i in 1:SimLev.nrow(crises)
         s = findfirst(>=(cs[i]), dd)
         e = findlast(<=(ce[i]), dd)
-        nz = w .!= 0                                           # seit 1.6.5 (CR2-E-2): Gewicht 0 rechnet nicht mit
+        nz = w .!= 0                                           # seit 1.6.5: Gewicht 0 rechnet nicht mit
         (s === nothing || e === nothing || e <= s || any(isnan, P[s, nz])) && continue
-        if dd[s] - cs[i] > 7 || ce[i] - dd[e] > 7              # seit 1.6.5 (CR2-E-2): angeschnittene Krise
+        if dd[s] - cs[i] > 7 || ce[i] - dd[e] > 7              # seit 1.6.5: angeschnittene Krise
             D.message(SimLev.chk_msg("c.krise_teil", fn, string(crises["crisis"][i]), D._date_str(dd[s]), D._date_str(dd[e]),
                                      D._date_str(cs[i]), D._date_str(ce[i])))
         end
@@ -982,14 +1121,14 @@ function scenario_crisis(data, weights, crises_pos = nothing; crises = crises_po
         end
         ddn = D._rmin(port ./ _cummax(port) .- 1)
         after = _NA
-        # seit 1.6.5 (CR2-E-2) auch, wenn das Fenster an der letzten Datenzeile endet
+        # seit 1.6.5 auch, wenn das Fenster an der letzten Datenzeile endet
         relx = Pw[e:end, :] ./ permutedims(Pw[s, :])
         px = D._matvec(relx, wn)
         kk = findfirst(>=(1), px)
         kk !== nothing && (after = dd[e+kk-1] - dd[e])
         row = Dict{String,Any}("crisis" => crises["crisis"][i], "start" => d[s], "end" => d[e],
                                "portfolio" => 100 * (port[end] - 1), "max_drawdown" => 100 * ddn, "days_to_recover" => after)
-        if rebalance                                           # seit 1.6.5 (E-T3-1): Erholung umgeschichtet
+        if rebalance                                           # seit 1.6.5: Erholung umgeschichtet
             gx = e < nd ? D._matvec(Pw[e+1:end, :] ./ Pw[e:nd-1, :], wn) : Float64[]
             pr = port[end] .* _cumprod(vcat([1.0], gx))
             kr = findfirst(>=(1), pr)
@@ -1001,7 +1140,7 @@ function scenario_crisis(data, weights, crises_pos = nothing; crises = crises_po
         end
         push!(rowsv, row)
     end
-    isempty(rowsv) && SimLev.chk_stop("c.krise_keine", fn)    # seit 1.6.5 mit Funktionsnamen (CR2-E-2)
+    isempty(rowsv) && SimLev.chk_stop("c.krise_keine", fn)    # seit 1.6.5 mit Funktionsnamen
     cols = vcat(res_cols, unique(nms))
     RFrame((c => (c == "crisis" ? [r[c] for r in rowsv] : c in ("start", "end") ? Date[r[c] for r in rowsv] :
                   Float64[r[c] for r in rowsv]) for c in cols)...)

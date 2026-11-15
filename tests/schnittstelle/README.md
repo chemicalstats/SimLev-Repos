@@ -70,7 +70,7 @@ Neu-Festschreiben. Von Hand: `Rscript tests/schnittstelle/api_r.R
    ```
    ## JJJJ-MM-TT – Titel
    - Was: welche Funktionen, Argumente oder Standardwerte sich ändern
-   - Warum: Grund (Version, Entscheidung, Fehler)
+   - Warum: Grund (Version, fachlicher Grund, Fehler)
    ```
 
 2. `tests/schnittstelle/run.py --freeze` schreibt `frozen/r.json`,

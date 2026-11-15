@@ -71,6 +71,9 @@ dropE(s) = (s["best"] = dropcol(s["best"], "error"); s["best_plateau"] = dropcol
 EIN[["param_search/ps_grid"]] <- I
 EIN[["param_search/ps_listspace"]] <- I
 EIN[["param_search/ps_err_flat_space"]] <- I
+dwe <- d; wdw <- as.integer(format(dwe$date, "%u"))   # seit 1.6.6: Kalendertagsdaten mit Wochenendmuster (LOCF)
+for (k in 2:nrow(dwe)) if (wdw[k] >= 6) dwe$A[k] <- dwe$A[k - 1]
+EIN[["param_search/ps_hinweise"]] <- list(dwe = dwe)
 EIN[["param_search/ps_err_path"]] <- I
 EIN[["param_search/ps_err_all"]] <- I
 EIN[["param_search/ps_err_obj"]] <- I
@@ -406,7 +409,7 @@ z(x) = (x["elapsed"] = 0.0; x)
 dropcol(f, c) = RFrame([k => f[k] for k in names(f) if k != c]...)
 dropE(s) = (s["best"] = dropcol(s["best"], "error"); s["best_plateau"] = dropcol(s["best_plateau"], "error"); s)
 result = PS.param_search(d, b, PS.param_space(n = 10.0, band = 0.0); objective = "foo"))", inp = ein("param_search/ps_err_obj", c("d"))),
-  zeile("ps_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4, Entscheidung 113)
+  zeile("ps_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4)
     r"(st <- create_strategy(A = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
 b <- function(p) list(strategy = st, signal = function(df) signal_sma(df$A, p$n, p$band))
 st2 <- create_strategy(A = asset_config('etf', 'bnh', 0.5, spread = 0.1), B = asset_config('etf', 'bnh', 0.5, spread = 0.1))
@@ -505,7 +508,36 @@ st2 = create_strategy("A" => asset_config("etf", "bnh", 0.5, spread = 0.1), "B" 
 z(x) = (x["elapsed"] = 0.0; x)
 dropcol(f, c) = RFrame([k => f[k] for k in names(f) if k != c]...)
 dropE(s) = (s["best"] = dropcol(s["best"], "error"); s["best_plateau"] = dropcol(s["best_plateau"], "error"); s)
-result = PS.param_search(d, b, PS.param_space(n = [10.0, 20.0], band = 0.0); keep_returns = "week"))", inp = ein("param_search/ps_err_keepret_chr", c("d")))))
+result = PS.param_search(d, b, PS.param_space(n = [10.0, 20.0], band = 0.0); keep_returns = "week"))", inp = ein("param_search/ps_err_keepret_chr", c("d"))),
+  # seit 1.6.6: gleiche Hinweise der Punkte einmal mit Anzahl (Kursreihe mit Wochenendmuster als Vektor im Signal)
+  zeile("ps_hinweise_mehrfach",
+    r"(st <- create_strategy(A = asset_config('etf', 'signal', signal_buy = 'buy', signal_sell = 'sell', spread = 0.1))
+b <- function(p) list(strategy = st, signal = function(df) signal_sma(df$A, p$n, p$band))
+z <- function(x) { x$elapsed <- 0; x }
+m <- character(0); r <- withCallingHandlers({z(param_search(dwe, b, param_space(n = c(10, 20, 40), band = 0)))}, message = function(e) { m <<- c(m, sub('\n$', '', conditionMessage(e))); invokeRestart('muffleMessage') }); list(r, m))",
+    r"(st = create_strategy(A=asset_config(asset_class='etf', trading='signal', signal_buy='buy', signal_sell='sell', spread=0.1))
+def b(p):
+    return {'strategy': st, 'signal': lambda df: SG.signal_sma(df['A'], n=p['n'], band=p['band'])}
+def z(x):
+    x['elapsed'] = 0.0
+    return x
+import io, contextlib
+buf = io.StringIO()
+with contextlib.redirect_stderr(buf):
+    r = z(PS.param_search(dwe, b, PS.param_space(n=[10.0, 20.0, 40.0], band=0.0)))
+result = [r, buf.getvalue().splitlines()])",
+    r"(st = create_strategy("A" => asset_config("etf", "signal"; signal_buy = "buy", signal_sell = "sell", spread = 0.1))
+b(p) = RList("strategy" => st, "signal" => df -> SL.Signals.signal_sma(df["A"]; n = p["n"], band = p["band"]))
+z(x) = (x["elapsed"] = 0.0; x)
+m = mktemp() do path, io
+    global r = redirect_stderr(io) do
+        z(PS.param_search(dwe, b, PS.param_space(n = [10.0, 20.0, 40.0], band = 0.0)))
+    end
+    flush(io)
+    s = read(path, String)
+    isempty(s) ? String[] : String.(split(chomp(s), "\n"))
+end
+result = Any[r, m])", inp = ein("param_search/ps_hinweise", c("dwe")))))
 TB("param_plateau", "Meldungen und Warnungen von param_plateau je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
   zeile("plateau_notps",
     r"(param_plateau(list(a = 1)))",
@@ -860,8 +892,8 @@ SZ("hebel", "series_leverage mit Knock-out, sensitivity_leverage mit Strategie, 
     r"(x <- sensitivity_leverage(d, 'A', leverages = c(1, 1.5, 2), rate = 2, spread = 0.4); list(attr(x, 'optimal'), attr(x, 'kind')))",
     r"(x = SE.sensitivity_leverage(d, 'A', leverages=[1, 1.5, 2], rate=2, spread=0.4); result = [x.attrs['optimal'], x.attrs['kind']])",
     r"(x = SE.sensitivity_leverage(d, "A"; leverages = [1, 1.5, 2], rate = 2, spread = 0.4); result = [attrs(x)["optimal"], attrs(x)["kind"]])", inp = ein("sensitivity/lvs_opt", c("d"))),
-  # seit 1.6.5 (CR2-H-6): eine Strategie ohne LEV ist ein Fehler (Tabelle fehler); hier der Gleichstand ohne
-  # Finanzierungskosten (CR2-X15-1): optimal = NA mit Hinweis, Druckzeile
+  # seit 1.6.5: eine Strategie ohne LEV ist ein Fehler (Tabelle fehler); hier der Gleichstand ohne
+  # Finanzierungskosten: optimal = NA mit Hinweis, Druckzeile
   lvs_tie = teil(
     r"(suppressMessages(sensitivity_leverage(d, 'A', leverages = c(1, 2, 3))))",
     r"(result = SE.sensitivity_leverage(d, 'A', leverages=[1, 2, 3]))",
@@ -882,7 +914,7 @@ TB("sensitivity_grid", "Meldungen und Warnungen von sensitivity_grid je Zeile (E
     r"(sensitivity_grid(d, st, list(dca.span = c(1, 3))))",
     r"(result = SE.sensitivity_grid(d, st, {'dca.span': [1, 3]}))",
     r"(result = SE.sensitivity_grid(d, st, RList("dca.span" => [1, 3])))", inp = ein("sensitivity/sg_path_novalue", c("d"))),
-  zeile("sg_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4, Entscheidung 113)
+  zeile("sg_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4)
     r"(sensitivity_grid(d, st, list(rebalance.thresh = c(5, 10)), cores = 0))",
     r"(result = SE.sensitivity_grid(d, st, {'rebalance.thresh': [5.0, 10.0]}, cores=0))",
     r"(result = SE.sensitivity_grid(d, st, RList("rebalance.thresh" => [5.0, 10.0]); cores = 0))", inp = ein("sensitivity/sg_path_novalue", c("d"))),
@@ -899,20 +931,20 @@ TB("sensitivity_rebalancing", "Meldungen und Warnungen von sensitivity_rebalanci
     r"(sensitivity_rebalancing(d, st, frequencies = list(x = c('monat', 1)), include_none = FALSE))",
     r"(result = SE.sensitivity_rebalancing(d, st, frequencies={'x': ('monat', 1)}, include_none=False))",
     r"(result = SE.sensitivity_rebalancing(d, st; frequencies = ["x" => ("monat", 1)], include_none = false))", inp = ein("sensitivity/rs_errall", c("d"))),
-  zeile("rs_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4, Entscheidung 113)
+  zeile("rs_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4)
     r"(sensitivity_rebalancing(d, st, frequencies = list(x = c('month', 1)), include_none = FALSE, cores = 0))",
     r"(result = SE.sensitivity_rebalancing(d, st, frequencies={'x': ('month', 1)}, include_none=False, cores=0))",
     r"(result = SE.sensitivity_rebalancing(d, st; frequencies = ["x" => ("month", 1)], include_none = false, cores = 0))", inp = ein("sensitivity/rs_errall", c("d")))))
 TB("sensitivity_leverage", "Meldungen und Warnungen von sensitivity_leverage je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
-  zeile("lvs_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4, Entscheidung 113)
+  zeile("lvs_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4)
     r"(sensitivity_leverage(d, 'A', leverages = c(1, 1.5, 2), rate = 2, spread = 0.4, cores = 0))",
     r"(result = SE.sensitivity_leverage(d, 'A', leverages=[1, 1.5, 2], rate=2, spread=0.4, cores=0))",
     r"(result = SE.sensitivity_leverage(d, "A"; leverages = [1, 1.5, 2], rate = 2, spread = 0.4, cores = 0))", inp = ein("sensitivity/lvs_opt", c("d"))),
-  zeile("lvs_none",   # seit 1.6.5 (CR2-H-6): Strategie ohne das Asset LEV ist ein Fehler (bis 1.6.4 leere Tabelle)
+  zeile("lvs_none",   # seit 1.6.5: Strategie ohne das Asset LEV ist ein Fehler (bis 1.6.4 leere Tabelle)
     r"(sensitivity_leverage(d, 'A', leverages = c(1, 2), strategy = create_strategy(X = asset_config('etf', 'bnh', spread = 0.1))))",
     r"(result = SE.sensitivity_leverage(d, 'A', leverages=[1, 2], strategy=create_strategy(X=asset_config(asset_class='etf', trading='bnh', spread=0.1))))",
     r"(result = SE.sensitivity_leverage(d, "A"; leverages = [1, 2], strategy = create_strategy("X" => asset_config("etf", "bnh", spread = 0.1))))", inp = ein("sensitivity/lvs_none", c("d"))),
-  zeile("lvs_allfail",   # seit 1.6.5 (CR2-H-6): alle Läufe fehlgeschlagen = Fehler mit der Meldung der Läufe
+  zeile("lvs_allfail",   # seit 1.6.5: alle Läufe fehlgeschlagen = Fehler mit der Meldung der Läufe
     r"(sensitivity_leverage(d, 'A', leverages = c(1, 2), sim_args = list(start_value = -1)))",
     r"(result = SE.sensitivity_leverage(d, 'A', leverages=[1, 2], sim_args={'start_value': -1}))",
     r"(result = SE.sensitivity_leverage(d, "A"; leverages = [1, 2], sim_args = (start_value = -1,)))", inp = ein("sensitivity/lvs_none", c("d")))))
@@ -921,7 +953,7 @@ TB("planning_lumpsum_vs_dca", "Meldungen und Warnungen von planning_lumpsum_vs_d
     r"(planning_lumpsum_vs_dca(d5, st1, months = 6, horizon = 3, step = 12, sim_args = list(tax = tax_profile())))",
     r"(result = SE.planning_lumpsum_vs_dca(d5, st1, months=6, horizon=3, step=12, sim_args={'tax': tax_profile()}))",
     r"(result = SE.planning_lumpsum_vs_dca(d5, st1; months = 6, horizon = 3, step = 12, sim_args = RList("tax" => SL.tax_profile())))", print = TRUE, inp = ein("sensitivity/ls_tax", c("d5"))),
-  zeile("ls_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4, Entscheidung 113)
+  zeile("ls_err_cores",   # Standard "auto"; ungültig -> Meldung par.cores (seit 1.6.4)
     r"(planning_lumpsum_vs_dca(d5, st1, months = 6, horizon = 3, step = 12, cores = 0))",
     r"(result = SE.planning_lumpsum_vs_dca(d5, st1, months=6, horizon=3, step=12, cores=0))",
     r"(result = SE.planning_lumpsum_vs_dca(d5, st1; months = 6, horizon = 3, step = 12, cores = 0))", inp = ein("sensitivity/ls_tax", c("d5"))),

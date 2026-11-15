@@ -11,7 +11,7 @@ portfolio_optimize(
     "risk_parity", "hrp", "min_cvar", "min_cdar", "inverse_vol", "equal"),
   lower = 0,
   upper = 1,
-  cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber"),
+  cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1"),
   mu = NULL,
   risk_free = 0,
   risk_aversion = 4,
@@ -45,10 +45,12 @@ andere als die Standardgrenzen angegeben sind). \code{risk_parity},
 \code{hrp} und \code{inverse_vol} brechen bei Anlagen ohne Schwankung
 (Volatilitaet 0, z. B. Geldmarkt mit festem Zins) mit Fehler ab; seit
 1.6.5 erhaelt eine einzige Anlage in allen Verfahren das Gewicht 1 (ohne
-Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Bei
-\code{max_sharpe} und \code{max_diversification} wird der Suchbereich der
-Risikoaversion (0,05 bis 500) seit 1.6.5 verlaengert, wenn das Optimum am
-Rand liegt (sehr ruhige Anlagen, sehr kleine Praemie).}
+Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Suchen
+\code{max_sharpe} und \code{max_diversification} entlang der
+Effizienzgrenze (seit 1.6.6 nur noch, wenn ihr quadratisches Programm nicht
+loesbar ist), wird der Suchbereich der Risikoaversion (0,05 bis 500) seit
+1.6.5 verlaengert, wenn das Optimum am Rand liegt (sehr ruhige Anlagen,
+sehr kleine Praemie).}
 
 \item{lower, upper}{Unter- und Obergrenzen der Gewichte als Anteil (0.6 =
 60 \%): Skalar fuer alle Anlagen, benannter Vektor (nicht genannte
@@ -67,7 +69,15 @@ aber eine Warnung (vermutlich Prozent statt Anteil, z. B. 26 statt
 Wolf 2004), \code{"ewma"} (exponentiell gewichtet, Halbwertszeit ein
 Viertel der Stichprobe, 5 bis 52 Perioden), \code{"denoise"}
 (Marchenko-Pastur-Rauschfilter, Laloux et al. 1999) oder
-\code{"gerber"} (Gerber-Statistik, Gerber et al. 2022).
+\code{"gerber"} (Gerber-Statistik, Gerber et al. 2022) oder \code{"gerber_a1"}
+(seit 1.6.6; bis 1.6.5 \code{"gerber"}).
+\code{"ledoit_wolf"} rechnet wie Ledoit & Wolf (2004) und bezieht die
+geschrumpfte Matrix auf den Teiler \eqn{T - 1} der Stichprobenkovarianz, also
+mit dem Faktor \eqn{T/(T - 1)} gegenueber der Form mit Teiler \eqn{T} (etwa in
+scikit-learn); bei \eqn{T = 104} sind die Varianzen so rund 1 \% groesser.
+Die Gewichte von \code{min_variance}, \code{max_sharpe} und
+\code{risk_parity} haengen davon nicht ab, \code{mean_variance} und die
+ausgewiesene Volatilitaet leicht.
 \code{"ledoit_wolf"} eignet sich fuer Anlagen aehnlicher Schwankung: das
 Ziel (mittlere Varianz mal Einheitsmatrix) hebt die Varianz ruhiger
 Anlagen an (z. B. Geldmarkt neben Aktien) und verschiebt die Gewichte;
@@ -76,13 +86,19 @@ kommt ein Hinweis. \code{"gerber"} zaehlt gemeinsame Bewegungen ueber der
 Schwelle 0,5 Standardabweichungen; die Schwelle haengt an der
 gewoehnlichen Standardabweichung, ein einzelner grosser Ausreisser kann
 die Korrelation einer Anlage deshalb stark verzerren (robust nur gegen
-kleine Bewegungen). \code{"denoise"} setzt alle Eigenwerte unter der
+kleine Bewegungen). Seit 1.6.6 rechnet \code{"gerber"} die Form, die die Autoren verwenden (Gleichung A-3): (n_c - n_d)
+/ (T - n_NN) mit n_NN = Perioden, in denen beide Renditen innerhalb der Schwelle liegen; sie ist
+positiv semidefinit. Die bisherige Form (n_c - n_d) / (n_c + n_d) (Gleichung A-1) bleibt als
+\code{"gerber_a1"} waehlbar; sie ist bei vielen Anlagen oft nicht positiv semidefinit, und ihre
+Eigenwertkorrektur kann die Matrix deutlich verschieben (min_variance-Gewichte bis 14 Prozentpunkte
+anders als mit A-3). \code{"denoise"} setzt alle Eigenwerte unter der
 Marchenko-Pastur-Grenze \eqn{(1 + \sqrt{N/T})^2} gleich; die Grenze gilt
 fuer viele Anlagen, bei wenigen Anlagen (z. B. 2 oder 3) loescht sie auch
 echte Korrelationen (bei N = 2 gilt jede Korrelation mit |r| < 0,275 als
 Rauschen, wenn T = 120). \code{"ewma"}, \code{"denoise"} und
-\code{"gerber"} heben Eigenwerte unter 1e-12 auf 1e-12 an (Renditen in
-sehr kleiner Einheit vorher skalieren).}
+\code{"gerber_a1"} heben Eigenwerte unter 1e-12 auf 1e-12 an, \code{"gerber"} nur,
+wenn ein Eigenwert darunter liegt (Renditen in sehr kleiner Einheit vorher
+skalieren).}
 
 \item{mu}{Optional erwartete Renditen in Prozent p. a. (5 = 5 \%), endlich,
 ohne NA: benannter Vektor (unbekannte Namen sind ein Fehler), unbenannter
@@ -116,7 +132,8 @@ Bereich (0, 0.5]; nicht das Konfidenzniveau (0.95) und nicht in Prozent
 \item{frequency}{Renditefrequenz: \code{"week"} (Standard), \code{"day"}
 oder \code{"month"}. Bei Kursdaten Aggregation (ISO-Woche,
 Kalendermonat); bei einer Renditematrix nur die Perioden je Jahr (52,
-252, 12).}
+252, 12).
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 
 \item{resample}{Anzahl Block-Bootstrap-Stichproben fuer das
 Michaud-Resampling (ganze Zahl, Standard 0 = aus); die Gewichte sind
@@ -135,7 +152,9 @@ Aufrufe liefern dann verschiedene Ergebnisse. \code{set.seed()} wirkt nicht.}
 zwei Stufen (0,05 und 0,005 Standardabweichungen der Renditen),
 \code{FALSE} nur in der feinen Stufe - je nach Daten bis rund 40 \% schneller, die Gewichte
 aendern sich etwa in der 5. Nachkommastelle (seit 1.6.5). Erreicht die
-letzte Stufe die Schrittgrenze (2000 Schritte), warnt die Funktion.}
+letzte Stufe die Schrittgrenze (2000 Schritte), warnt die Funktion.
+Seit 1.6.6 ohne Wirkung, solange das lineare Programm loest (Regelfall); Glaettung und Warnung
+gelten nur im Rueckfall.}
 }
 \value{
 Objekt der Klasse \code{SimLevOptimization}, eine Liste mit
@@ -187,14 +206,42 @@ Renditen und Kovarianz werden mit diesen Perioden je Jahr annualisiert.
 \tabular{ll}{
 \code{min_variance} \tab minimale Varianz \cr
 \code{mean_variance} \tab \eqn{\max \mu'w - \frac{\gamma}{2} w'\Sigma w} mit Risikoaversion \code{risk_aversion} \cr
-\code{max_sharpe} \tab maximale Sharpe Ratio (Suche entlang der Effizienzgrenze) \cr
-\code{max_diversification} \tab maximales Diversifikationsverhaeltnis \eqn{w'\sigma / \sqrt{w'\Sigma w}} (Choueifaty & Coignard 2008) \cr
+\code{max_sharpe} \tab maximale Sharpe Ratio (seit 1.6.6 exaktes Optimum als ein quadratisches Programm nach Cornuejols & Tuetuencue 2007; bis 1.6.5 Suche entlang der Effizienzgrenze) \cr
+\code{max_diversification} \tab maximales Diversifikationsverhaeltnis \eqn{w'\sigma / \sqrt{w'\Sigma w}} (Choueifaty & Coignard 2008; seit 1.6.6 exaktes Optimum wie \code{max_sharpe}) \cr
 \code{risk_parity} \tab gleiche (oder vorgegebene, \code{budget}) Risikobeitraege (Spinu 2013) \cr
 \code{hrp} \tab Hierarchical Risk Parity (Lopez de Prado 2016; Clusterbaum seit 1.6.5 wie dort auf dem euklidischen Abstand der Spalten von \eqn{d = \sqrt{(1 - \rho)/2}}) \cr
-\code{min_cvar} \tab minimaler historischer CVaR (Rockafellar & Uryasev 2000, geglaettet) \cr
-\code{min_cdar} \tab minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005) \cr
-\code{inverse_vol}, \code{equal} \tab einfache Heuristiken
+\code{min_cvar} \tab minimaler historischer CVaR (Rockafellar & Uryasev 2000; seit 1.6.6 exakt als lineares Programm, bis 1.6.5 geglaettet) \cr
+\code{min_cdar} \tab minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005; seit 1.6.6 exakt als lineares Programm) \cr
+\code{inverse_vol}, \code{equal} \tab einfache Heuristiken (\code{inverse_vol}: Gewichte proportional zu \eqn{1/\sigma_i}, \eqn{\sigma_i^2} aus der Diagonale der Kovarianz nach \code{cov}, also mit Mittelwertabzug; die Rotation \code{tactical_rotation(weighting = "inverse_vol")} rechnet ohne Mittelwertabzug, siehe dort)
 }
+
+Die quadratischen Programme (\code{min_variance}, \code{mean_variance}, \code{max_sharpe},
+\code{max_diversification}, \code{\link[=portfolio_frontier]{portfolio_frontier()}}) loest SimLev seit 1.6.6 mit dem dualen
+Verfahren der aktiven Menge nach Goldfarb & Idnani (1983) wie R quadprog, nur bei nicht positiv
+definiter Kovarianz (z. B. mehr Anlagen als Perioden) wie bis 1.6.5 mit FISTA; die Gewichte aendern
+sich dadurch nur in den letzten Stellen. \code{min_cvar} und \code{min_cdar} loesen seit 1.6.6 das
+lineare Programm von Rockafellar & Uryasev (2000) bzw. Chekhlov, Uryasev & Zabarankin (2005) exakt
+(Simplex-Verfahren); bis 1.6.5 lagen die Ergebnisse der Glaettung bzw. des Subgradientenverfahrens
+bis rund 0,3 \% ueber dem Optimum (Gewichte bis rund 4 Prozentpunkte daneben).
+Das lineare Programm minimiert den CVaR nach Rockafellar & Uryasev: das
+Mittel ueber genau die Masse \code{alpha} der schlechtesten Perioden, die
+Grenzperiode anteilig (wie \code{\link[=scenario_risk]{scenario_risk()}}). Die ausgewiesene Kennzahl
+\code{cvar} ist dagegen der historische CVaR wie in \code{\link[=result_analysis]{result_analysis()}} (Mittel
+aller Verluste ab dem Quantil nach Typ 7, wie PerformanceAnalytics). Bei
+ganzzahligem \code{alpha} mal Periodenzahl und ohne gleiche Werte stimmen
+beide ueberein, sonst unterscheiden sie sich leicht.
+
+\code{max_sharpe} und \code{max_diversification} loesen seit 1.6.6 ein einziges quadratisches
+Programm und liefern das exakte Optimum (Cornuejols & Tuetuencue 2007, Abschnitt 8.2): mit
+\eqn{y = \kappa w} (\eqn{\kappa > 0}) wird \eqn{y'\Sigma y} minimiert unter
+\eqn{(\mu - r_f)'y = 1} und \eqn{lower_i \sum_j y_j \le y_i \le upper_i \sum_j y_j}; die
+Gewichte sind \eqn{w = y / \sum_j y_j} (\code{max_diversification}: Volatilitaeten \eqn{\sigma}
+statt \eqn{\mu - r_f}). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio entlang der
+Effizienzgrenze (rund 55 Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit
+Grenzen in Einzelfaellen bis rund 1e-3. Hat kein zulaessiges Portfolio eine erwartete Rendite ueber
+\code{risk_free} (dann ist das Programm nicht loesbar) oder ist die Kovarianz nicht positiv
+definit, sucht SimLev wie bisher entlang der Effizienzgrenze, mit einem Hinweis, wenn das beste
+Portfolio am Rand des Suchbereichs liegt.
 
 Erwartete Renditen aus der Historie sind sehr unsicher; Verfahren, die sie
 nutzen (\code{max_sharpe}, \code{mean_variance}), reagieren stark auf
@@ -212,7 +259,11 @@ portfolio_optimize(R, method = "min_variance", upper = 0.6)
 Ledoit, O. & Wolf, M. (2004), Journal of Multivariate Analysis
 88(2); Spinu, F. (2013), SSRN 2297383; Lopez de Prado, M. (2016), Journal
 of Portfolio Management 42(4); Rockafellar, R. T. & Uryasev, S. (2000),
-Journal of Risk 2(3); Michaud, R. (1998), Efficient Asset Management.
+Journal of Risk 2(3); Michaud, R. (1998), Efficient Asset Management;
+Choueifaty, Y. & Coignard, Y. (2008), Journal of Portfolio Management 35(1);
+Goldfarb, D. & Idnani, A. (1983), Mathematical Programming 27(1);
+Cornuejols, G. & Tuetuencue, R. (2007), Optimization Methods in Finance,
+Cambridge University Press.
 }
 \seealso{
 \code{\link[=portfolio_frontier]{portfolio_frontier()}}, \code{\link[=portfolio_risk_contributions]{portfolio_risk_contributions()}},

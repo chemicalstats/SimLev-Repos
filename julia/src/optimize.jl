@@ -12,8 +12,9 @@
 #   portfolio_risk_contributions()    Euler-Zerlegung von Volatilität bzw. CVaR
 #   portfolio_cpcv()        kombinatorische Kreuzvalidierung (CPCV)
 #
-# Löser ohne Zusatzpakete (Kerne in OptimizeCore): FISTA auf dem beschränkten
-# Simplex, gedämpftes Newton-Verfahren für die Risikoparität, geglätteter CVaR,
+# Löser ohne Zusatzpakete (Kerne in OptimizeCore): quadratische Programme auf dem beschränkten
+# Simplex nach Goldfarb & Idnani (seit 1.6.6; FISTA als Rückfall), gedämpftes Newton-Verfahren für die
+# Risikoparität, CVaR und CDaR als lineares Programm (seit 1.6.6),
 # Clusterbaum (hclust "single") für HRP.
 #
 # Ergebnisobjekte: `RList` mit Klasse `SimLevOptimization`, `SimLevFrontier`,
@@ -30,7 +31,7 @@ using ..SimLev: _alloc_c, _alloc_ticks, _esc
 using ..SimLev: RList, RFrame, RVector, NamedMat, NA, isna_strict
 using ..SimLev: _sprintf, _fmt1, _ldsum, _colmeans, _rowsums, _mean_lgl, _unique, _setdiff, _isna, _strip_nl   # util.jl, r/rnum.jl
 using Dates
-using ..SimLev: chk_stop   # pruefen.jl (seit 1.6.5, Entscheidung 193)
+using ..SimLev: chk_stop   # pruefen.jl (seit 1.6.5)
 
 export portfolio_optimize, portfolio_frontier, portfolio_rolling, portfolio_risk_contributions, portfolio_cpcv,
        print_SimLevOptimization, print_SimLevFrontier, print_SimLevCPCV,
@@ -38,10 +39,10 @@ export portfolio_optimize, portfolio_frontier, portfolio_rolling, portfolio_risk
 
 const _METHODS = ["min_variance", "max_sharpe", "mean_variance", "max_diversification", "risk_parity", "hrp",
                   "min_cvar", "min_cdar", "inverse_vol", "equal"]
-const _COVS = ["sample", "ledoit_wolf", "ewma", "denoise", "gerber"]
+const _COVS = ["sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1"]
 const _FREQS = ["week", "day", "month"]
 const _PO_FORMALS = ["x", "assets", "method", "lower", "upper", "cov", "mu", "risk_free", "risk_aversion", "budget",
-                     "alpha", "frequency", "resample", "block", "seed", "cvar_coarse"]   # cvar_coarse seit 1.6.5 (PRG2-3)
+                     "alpha", "frequency", "resample", "block", "seed", "cvar_coarse"]   # cvar_coarse seit 1.6.5
 
 # ═══════════════════════════════════════════════════════════════════════════
 # kleine R-Hilfen
@@ -55,7 +56,7 @@ _asvec(x::AbstractArray) = Float64[Float64(v) for v in vec(x)]
 _asvec(x::Real) = Float64[Float64(x)]
 
 "`x %m% y` (slc-Matrixprodukt)."
-# seit 1.6.4 (B-105) ohne die Kopien einer Matrix{Float64} vor und nach dem Produkt: matmul liest die Eingaben nur
+# seit 1.6.4 ohne die Kopien einer Matrix{Float64} vor und nach dem Produkt: matmul liest die Eingaben nur
 # (eigene Kopie) und liefert eine neue Matrix; Werte wie bisher
 _mp(x, y) = (C = SimLev.SLib.matmul(_mp_in(x), _mp_in(y)); C isa Matrix{Float64} ? C : _asmat(C))
 _mp_in(x) = x isa Matrix{Float64} ? x : _asmat(x)
@@ -78,7 +79,6 @@ function _eigen_sym(M)
     e = SimLev.SLib.eigen_sym(_asmat(M))
     (_asvec(_getel(e, "values")), _asmat(_getel(e, "vectors")))
 end
-_eigvals_sym(M) = _asvec(_getel(SimLev.SLib.eigen_sym(_asmat(M); only_values = true), "values"))
 
 "`stats::quantile(x, p, names = FALSE, type = 7)` (ein Wert)."
 function _quantile(x, p)
@@ -144,14 +144,14 @@ _with_bounds_handler(f, h) = task_local_storage(f, _BOUNDS_KEY, h)
 
 _has_date(x) = x isa RFrame && haskey(x, "date")
 
-"Seit 1.6.4 wie R (Entscheidung 6, B-057): `x` als NamedTuple, Dict oder Paar-Vektor ist keine Tabelle bzw. Matrix."
+"Seit 1.6.4 wie R: `x` als NamedTuple, Dict oder Paar-Vektor ist keine Tabelle bzw. Matrix."
 function _opt_no_list(@nospecialize(x))
     (x isa NamedTuple || (x isa AbstractDict && !(x isa RList)) || (x isa AbstractVector && !isempty(x) && all(p -> p isa Pair, x))) &&
         chk_stop("c.m_opt_returns")
     return x
 end
 
-"""Eingabe `x` und `assets` der Optimierungsfunktionen (seit 1.6.4, K42 E4; R `.opt_check_x`): `assets` `nothing`
+"""Eingabe `x` und `assets` der Optimierungsfunktionen (seit 1.6.4; R `.opt_check_x`): `assets` `nothing`
 oder Namen ohne NA, doppelte und "date"; bei Kursdaten Datumsspalte kein Faktor und die Anlagen als Zahlenspalten; bei
 einer Renditetabelle nur Zahlenspalten. Ergebnis: `assets` als `Vector{String}` oder `nothing`."""
 function _opt_check_x(@nospecialize(x), assets, fn)
@@ -198,7 +198,7 @@ function _opt_returns(x, assets = nothing, frequency = "week")
         end
         assets = String[String(a) for a in assets]
         rd = SimLev.Dependence._dep_returns(x, assets, nothing, frequency)
-        # seit 1.6.5 (K13, CR2-F-8, Entscheidung 195 F1 Weg c): letzter Abstand < halber mittlerer Abstand → letzte
+        # seit 1.6.5: letzter Abstand < halber mittlerer Abstand → letzte
         # (angebrochene) Periode fällt aus ppy, Mittelwert und Kovarianz (R .opt_returns)
         if SimLev.nrow(rd) >= 3
             d0 = SimLev.DataPrep._to_date(rd["date"], "date")
@@ -221,7 +221,7 @@ function _opt_returns(x, assets = nothing, frequency = "week")
     if x isa RFrame
         cn = names(x)
         cols = [x[k] for k in cn]
-        isnum = all(_isnum_col, cols)                       # seit 1.6.4 ohne Wahrheitswerte (B-040, wie R)
+        isnum = all(_isnum_col, cols)                       # seit 1.6.4 ohne Wahrheitswerte (wie R)
         Araw = isnum ? _opt_num_cols(cols, SimLev.nrow(x)) : Any[c[i] for i in 1:SimLev.nrow(x), c in cols]
     elseif x isa NamedMat
         cn = x.colnames === nothing ? nothing : copy(x.colnames)
@@ -234,13 +234,13 @@ function _opt_returns(x, assets = nothing, frequency = "week")
         chk_stop("c.m_opt_returns")
     end
     if !(Araw isa AbstractMatrix{<:Real}) || eltype(Araw) <: Bool
-        isnum = all(_isnum, Araw)                            # seit 1.6.4 ohne Wahrheitswerte (B-040, wie R)
+        isnum = all(_isnum, Araw)                            # seit 1.6.4 ohne Wahrheitswerte (wie R)
     end
     cn === nothing && (cn = String["A$j" for j in 1:size(Araw, 2)])
     if assets !== nothing
         assets = String[String(a) for a in assets]
         miss = _setdiff(assets, cn)
-        isempty(miss) || error("Spalten fehlen: " * join(miss, ", "))
+        isempty(miss) || error(SimLev.chk_msg("m.dep_returns", join(miss, ", ")))
         Araw = Araw[:, [findfirst(==(a), cn) for a in assets]]
         cn = assets
     end
@@ -280,8 +280,7 @@ function _opt_check_finite(A, cn)
     cols = _unique([cn[j] for (j, _) in pos])
     j0 = pos[1][1]
     first_ = minimum(i for (j, i) in pos if j == j0)
-    error("x: unendliche Rendite(n) (Inf/-Inf) in der Renditematrix, Spalte(n) $(_q(cols)) ($(length(pos)) Wert(e), " *
-          "erster in Zeile $(first_)); Renditen als endliche Anteile angeben (fehlende Werte als NA).")
+    error(SimLev.chk_msg("m.opt_check_finite", _q(cols), length(pos), first_))
 end
 
 "`.opt_check_alpha`: Tail-Wahrscheinlichkeit als Anteil in (0, 0.5]."
@@ -289,7 +288,7 @@ function _opt_check_alpha(alpha, fn)
     _, vals, isnum = _named_vec(alpha)
     one = isnum && length(vals) == 1 && !_isna(vals[1]) && isfinite(Float64(vals[1]))
     one && Float64(vals[1]) > 0 && Float64(vals[1]) <= 0.5 && return nothing
-    # seit 1.6.4 ohne den Wert, Hinweise wertfrei (Entscheidung 8, wie 12)
+    # seit 1.6.4 ohne den Wert, Hinweise wertfrei (wie 12)
     hint = ""
     if one && !(alpha isa SimLev.RFmt.RFactor)
         a = Float64(vals[1])
@@ -299,7 +298,7 @@ function _opt_check_alpha(alpha, fn)
             hint = " - gemeint ist der Tail-Anteil, nicht das Konfidenzniveau (alpha = 1 - Konfidenzniveau)"
         end
     end
-    chk_stop("e.alpha_anteil", fn, hint)   # seit 1.6.5 aus der Tabelle (193, Paket E)
+    chk_stop("e.alpha_anteil", fn, hint)   # seit 1.6.5 aus der Tabelle
 end
 
 "`.opt_bounds`: Skalar, benannter oder positionsweiser Vektor → Wert je Anlage."
@@ -313,11 +312,10 @@ function _opt_bounds(b, nm, default, what = "upper")
     if names_ === nothing
         length(v) == 1 && return fill(v[1], N)
         length(v) == N && return v
-        error("$what: unbenannter Vektor der Länge $(length(v)) passt nicht zu $N Anlagen (Skalar, benannter Vektor " *
-              "oder ein Wert je Anlage in Spaltenreihenfolge).")
+        error(SimLev.chk_msg("m.opt_bounds", what, length(v), N))
     end
     unk = _setdiff(names_, nm)
-    isempty(unk) || error("$what: unbekannte Anlage(n) $(_q(unk)); vorhanden: $(join(nm, ", ")).")
+    isempty(unk) || error(SimLev.chk_msg("m.opt_bounds_2", what, _q(unk), join(nm, ", ")))
     out = fill(Float64(default), N)
     for (k, x) in zip(names_, v)
         out[findfirst(==(k), nm)] = x
@@ -333,15 +331,13 @@ function _opt_check_bounds(lower, upper, nm)
     if any(>(1), hi)
         big = findall(>(1), hi)
         fb = _fmt1(hi[big])
-        _warn_bounds("upper: Obergrenze(n) > 1 (" * join(("$(nm[i]) = $s" for (i, s) in zip(big, fb)), ", ") *
-                     "); Grenzen sind Anteile (0.26 = 26 %), Werte > 1 wirken wie 1. Prozentangabe? Dann durch 100 teilen.")
+        _warn_bounds(SimLev.chk_msg("m.opt_check_bounds_2", join(("$(nm[i]) = $s" for (i, s) in zip(big, fb)), ", ")))   # seit 1.6.6 aus der Tabelle
     end
     any(<(0), lo) && chk_stop("c.m_opt_check_bounds")   # seit 1.6.4 ohne Wert
     slo = _ldsum(lo)
     shi = _ldsum(hi)
     if slo > 1 + 1e-12 || shi < 1 - 1e-12 || any(lo .> hi)
-        error(_sprintf("Grenzen nicht erfüllbar (sum(lower) <= 1 <= sum(upper) und lower <= upper; hier " *
-                       "sum(lower) = %g, sum(upper) = %g).", slo, shi))
+        error(SimLev.chk_msg("m.opt_check_bounds", slo, shi))
     end
     (lo, hi)
 end
@@ -349,16 +345,16 @@ end
 "`.opt_flat`: Anlagen ohne Schwankung."
 _opt_flat(S, nm) = String[nm[i] for i in eachindex(nm) if _sqrt(max(S[i, i], 0.0)) <= 1e-10]
 
-"`.opt_check_cov` (seit 1.6.5, CR2-X49-1): Kovarianz nicht darstellbar -> Meldung."
+"`.opt_check_cov` (seit 1.6.5): Kovarianz nicht darstellbar -> Meldung."
 function _opt_check_cov(S, nm)
     all(isfinite, S) && return nothing
     bad = String[nm[j] for j in eachindex(nm) if !all(isfinite, view(S, :, j))]
     SimLev.chk_stop("c.cov_ueberlauf", "x", join(["'" * a * "'" for a in bad], ", "))
 end
 
-# Hinweis zu cov = "ledoit_wolf" (seit 1.6.5, CR2-M-2); in portfolio_rolling aus (R/Python: nur Gewichte je Fenster)
+# Hinweis zu cov = "ledoit_wolf" (seit 1.6.5); in portfolio_rolling aus (R/Python: nur Gewichte je Fenster)
 const _LW_HINT = Ref(true)
-# angebrochene letzte Periode weglassen (seit 1.6.5, K13); in portfolio_rolling aus (R/Python: Fensterrenditen
+# angebrochene letzte Periode weglassen (seit 1.6.5); in portfolio_rolling aus (R/Python: Fensterrenditen
 # .roll_returns ohne diese Regel)
 const _DROP_PARTIAL = Ref(true)
 function _opt_lw_hint(A, fn)
@@ -370,7 +366,7 @@ function _opt_lw_hint(A, fn)
     nothing
 end
 
-"`.front_best` (seit 1.6.5, CR2-X3-2): Punkt \"Max. Sharpe\" mit Gleichstandsregel (höchste Rendite)."
+"`.front_best` (seit 1.6.5): Punkt \"Max. Sharpe\" mit Gleichstandsregel (höchste Rendite)."
 function _front_best(f)
     sh = _asvec(f["sharpe"])
     ok = .!isnan.(sh)
@@ -429,7 +425,7 @@ function _opt_cov_m(R::Matrix{Float64}, type::String)
         end
         b2 = min(d2, _ldsum(acc) / (Float64(Tn) * Float64(Tn)))
         a2 = d2 - b2
-        d2 > 0 || SimLev.chk_stop("e4.lw")                     # Entscheidung 73 (B-039): keine neue Rechnung
+        d2 > 0 || SimLev.chk_stop("e4.lw")                     # keine neue Rechnung
         Sh = (b2 / d2) .* dm .+ (a2 / d2) .* S1
         return Sh .* Tn ./ (Tn - 1)
     end
@@ -467,28 +463,43 @@ function _opt_cov_m(R::Matrix{Float64}, type::String)
         C2 = _cov2cor(C2)
         return _psd(C2 .* (sd .* permutedims(sd)), N)
     end
-    # Gerber-Statistik (GS2)
+    # Gerber-Statistik (Schwelle sd / 2): seit 1.6.6 "gerber" nach Gerber et al.
+    # (2022), Gleichung A-3: (n_c - n_d) / (T - n_NN), Eigenwertkorrektur nur als Sicherung; "gerber_a1" bisherige
+    # Form (n_c - n_d) / (n_c + n_d) mit Eigenwertkorrektur (bis 1.6.5 "gerber")
     H = 0.5 .* sd
-    Up = Float64.(R .>= reshape(H, 1, :))
-    Dn = Float64.(R .<= reshape(-H, 1, :))
+    Upb = R .>= reshape(H, 1, :)
+    Dnb = R .<= reshape(-H, 1, :)
+    Up = Float64.(Upb)
+    Dn = Float64.(Dnb)
     cp(A, B) = _asmat(SimLev.SLib.crossprod(A, B))    # ganzzahlige Zählungen (slc-Kreuzprodukt, exakt)
     Uu = cp(Up, Up)
     Dd = cp(Dn, Dn)
     Ud = cp(Up, Dn)
     nc = Uu .+ Dd
     nd = Ud .+ permutedims(Ud)
-    G = Float64[nc[i, j] + nd[i, j] > 0 ? (nc[i, j] - nd[i, j]) / (nc[i, j] + nd[i, j]) : 0.0 for i in 1:N, j in 1:N]
+    if type == "gerber_a1"
+        G = Float64[nc[i, j] + nd[i, j] > 0 ? (nc[i, j] - nd[i, j]) / (nc[i, j] + nd[i, j]) : 0.0 for i in 1:N, j in 1:N]
+        for i in 1:N
+            G[i, i] = 1.0
+        end
+        return _psd(G .* (sd .* permutedims(sd)), N)
+    end
+    Mid = Float64.(.!(Upb .| Dnb))
+    den = size(R, 1) .- cp(Mid, Mid)
+    G = Float64[den[i, j] > 0 ? (nc[i, j] - nd[i, j]) / den[i, j] : 0.0 for i in 1:N, j in 1:N]
     for i in 1:N
         G[i, i] = 1.0
     end
-    _psd(G .* (sd .* permutedims(sd)), N)
+    M = G .* (sd .* permutedims(sd))
+    ev = _asvec(_getel(SimLev.SLib.eigen_sym(M; only_values = true), "values"))
+    (any(isnan, ev) || minimum(ev) < 1e-12) ? _psd(M, N) : M
 end
 
 """
     _opt_cov(R, type = "sample")
 
 `.opt_cov`: Kovarianzschätzer `"sample"`, `"ledoit_wolf"`, `"ewma"`,
-`"denoise"` oder `"gerber"` (Matrix bzw. `NamedMat` mit den Spaltennamen).
+`"denoise"`, `"gerber"` oder `"gerber_a1"` (Matrix bzw. `NamedMat` mit den Spaltennamen).
 """
 function _opt_cov(R, type = "sample")
     type = _match_arg(type, _COVS)
@@ -503,14 +514,13 @@ end
 
 _proj_capped_simplex(v, lo, hi) = SimLev.OptimizeCore.proj_box_simplex(v, lo, hi)
 
-"`.qp_simplex`: FISTA für min 0.5 w'Qw + c'w auf dem beschränkten Simplex."
+"`.qp_simplex`: min 0.5 w'Qw + c'w auf dem beschränkten Simplex; seit 1.6.6 mit L = NaN:
+Goldfarb-Idnani im Kern, nur bei nicht positiv definitem Q FISTA wie bisher (L im Kern bestimmt)."
 function _qp_simplex(Q, cvec, lo, hi, w0 = nothing; maxit = 20000, tol = 1e-12)
     Qm = _asmat(Q)
     N = size(Qm, 2)
-    ev = _eigvals_sym(Qm)
-    L = any(isnan, ev) ? NaN : max(maximum(ev), 1e-12)
     w0 = w0 === nothing ? fill(1 / N, N) : w0
-    SimLev.OptimizeCore.qp_box_simplex(Qm, cvec, lo, hi, w0, L, Int(maxit), tol)
+    SimLev.OptimizeCore.qp_box_simplex(Qm, cvec, lo, hi, w0, NaN, Int(maxit), tol)
 end
 
 "`.risk_parity`: Risikobudgets (Spinu 2013, gedämpftes Newton)."
@@ -526,7 +536,7 @@ function _risk_parity(S, b)
         H = S .+ _diagm(b ./ (y .* y), N)
         dx = _asvec(SimLev.SLib.solve_spd(H, g))   # H symmetrisch positiv definit
         step = 1.0
-        fy = all(>(0), y) ? f(y) : nothing          # seit 1.6.4 einmal je Schritt (B-107); y > 0: ohne Meldung
+        fy = all(>(0), y) ? f(y) : nothing          # seit 1.6.4 einmal je Schritt; y > 0: ohne Meldung
         while true
             yn = y .- step .* dx
             cond = any(<=(0), yn) ? true : f(yn) > (fy === nothing ? f(y) : fy) - 1e-4 * step * _ldsum(g .* dx)
@@ -553,7 +563,7 @@ function _hrp(S)
     C = _cov2cor(S)
     Dm = (1 .- C) ./ 2
     Dm[Dm .< 0] .= 0.0
-    # seit 1.6.5 (CR2-X17-1): Baum auf dem euklidischen Abstand der Spalten von d (Lopez de Prado 2016, Stufe 1)
+    # seit 1.6.5: Baum auf dem euklidischen Abstand der Spalten von d (Lopez de Prado 2016, Stufe 1)
     ordv = _hclust_order(sqrt.(Dm); dist = true)
     w = ones(N)
     clusters = [ordv]
@@ -582,14 +592,14 @@ function _hrp(S)
     w ./ _ldsum(w)
 end
 
-"`.min_cvar`: minimaler CVaR (geglättet, FISTA)."
+"`.min_cvar`: minimaler CVaR; seit 1.6.6 exaktes lineares Programm im Kern, nur im Rückfall geglättet (FISTA)."
 function _min_cvar(R, alpha, lo, hi, coarse::Bool = true)
     R = _asmat(R)
     N = size(R, 2)
     sc = SimLev.r_sd(vec(R))
     w = _proj_capped_simplex(fill(1 / N, N), lo, hi)
     zeta = _quantile(.-_mat_vec(R, w), 1 - alpha)
-    # seit 1.6.5 (K39, CR1-2): ohne grobe Vorstufe mit coarse = false; Warnung an der Schrittgrenze
+    # seit 1.6.5: ohne grobe Vorstufe mit coarse = false; Warnung an der Schrittgrenze
     x = SimLev.OptimizeCore.min_cvar_core(R, alpha, lo, hi, w, zeta, coarse ? [sc * 0.05, sc * 0.005] : [sc * 0.005], 2000)
     x[N + 1] != 0 && _warn(SimLev.chk_msg("c.cvar_grenze", "min_cvar", 2000))
     x[1:N]
@@ -627,12 +637,15 @@ function _opt_core(A::Matrix{Float64}, nm, method, lo, hi, cov_type, mu, risk_fr
     scache === nothing || (scache[] = (A, cov_type, ppy, copy(S)))
     m = mu === nothing ? _colmeans(A) .* ppy : mu ./ 100
     function mu_miss()
-        any(isnan, m) && error("$method: mu für alle Anlagen angeben; es fehlt ein Wert für " *
-                               "$(_q(nm[isnan.(m)])) (benannter Vektor mit allen Anlagen oder ein Wert je Spalte in Spaltenreihenfolge).")
+        any(isnan, m) && error(SimLev.chk_msg("c.m_mu_miss", method, _q(nm[isnan.(m)])))
     end
     rf = Ref(Float64(risk_free) / 100)
     sharpe_of(w, mm) = (_ldsum(w .* mm) - rf[]) / _sqrt(_quad(w, S))
+    # seit 1.6.6 ein quadratisches Programm nach Cornuéjols & Tütüncü (2007) im Kern (R best_sharpe); nur wenn es
+    # nicht lösbar ist oder die Kovarianz nicht positiv definit ist, die Suche wie bis 1.6.5
     function best_sharpe(mm)
+        wq = SimLev.OptimizeCore.qp_max_ratio(S, mm, rf[], lo, hi)
+        any(isnan, wq) || return wq
         lg = _asvec(SimLev.RStats.seq_len_out(SimLev.RLibm.log(500.0), SimLev.RLibm.log(0.05), 30))
         ws = Vector{Vector{Float64}}()
         prev = nothing
@@ -642,7 +655,7 @@ function _opt_core(A::Matrix{Float64}, nm, method, lo, hi, cov_type, mu, risk_fr
         end
         sh = Float64[sharpe_of(w, mm) for w in ws]
         k = something(_which_max(sh), 0)
-        # seit 1.6.5 (K8, CR2-G-3 a): Raster am Rand je Faktor 10 verlängern (R best_sharpe)
+        # seit 1.6.5 (a): Raster am Rand je Faktor 10 verlängern (R best_sharpe)
         if k == 1 || k == length(lg)
             lg = Float64[v for v in lg]
             md = maximum(_diag(S))
@@ -689,15 +702,14 @@ function _opt_core(A::Matrix{Float64}, nm, method, lo, hi, cov_type, mu, risk_fr
     default_bounds = all(==(0), lo) && all(==(1), hi)
     if method in ("inverse_vol", "risk_parity", "hrp") && N > 1
         fl = _opt_flat(S, nm)
-        isempty(fl) || error("$method: Anlage(n) $(_q(fl)) ohne Schwankung (Volatilität 0); das Verfahren ist dafür " *
-                             "nicht definiert. Anlage entfernen oder z. B. min_variance verwenden.")
+        isempty(fl) || error(SimLev.chk_msg("c.m_fx", method, _q(fl)))
     end
     w = if method == "equal"
-        default_bounds || _warn("equal: Grenzen werden ignoriert.")
+        default_bounds || _warn(SimLev.chk_msg("c.m_fx_2"))
         fill(1 / N, N)
     elseif method == "inverse_vol"
-        default_bounds || _warn("inverse_vol: Grenzen werden ignoriert.")
-        if N == 1                                   # seit 1.6.5 eine Anlage: 1 (K38)
+        default_bounds || _warn(SimLev.chk_msg("c.m_fx_3"))
+        if N == 1                                   # seit 1.6.5 eine Anlage: 1
             [1.0]
         else
             v = 1 ./ sqrt.(_diag(S))
@@ -715,7 +727,7 @@ function _opt_core(A::Matrix{Float64}, nm, method, lo, hi, cov_type, mu, risk_fr
         rf[] = 0.0
         best_sharpe(sqrt.(_diag(S)))
     elseif method == "risk_parity"
-        default_bounds || _warn("risk_parity: Grenzen werden ignoriert.")
+        default_bounds || _warn(SimLev.chk_msg("c.m_fx_4"))
         bb = if budget === nothing
             fill(1 / N, N)
         else
@@ -723,7 +735,7 @@ function _opt_core(A::Matrix{Float64}, nm, method, lo, hi, cov_type, mu, risk_fr
             (any(<(0), v) || _ldsum(v) <= 0) && chk_stop("c.m_fx_5")
             v ./ _ldsum(v)
         end
-        # seit 1.6.5: eine Anlage 1 (K38); Budget 0 = Gewicht 0, Risikoparität über die übrigen (CR2-J-1)
+        # seit 1.6.5: eine Anlage 1; Budget 0 = Gewicht 0, Risikoparität über die übrigen
         if N == 1
             [1.0]
         elseif all(>(0), bb)
@@ -740,14 +752,14 @@ function _opt_core(A::Matrix{Float64}, nm, method, lo, hi, cov_type, mu, risk_fr
             wr
         end
     elseif method == "hrp"
-        default_bounds || _warn("hrp: Grenzen werden ignoriert.")
+        default_bounds || _warn(SimLev.chk_msg("c.m_fx_6"))
         _hrp(S)
     elseif method == "min_cvar"
         _min_cvar(A, alpha, lo, hi, cvar_coarse)
     elseif method == "min_cdar"
         _min_cdar(A, alpha, lo, hi)
     else
-        error("Unbekannte Methode '$method'.")
+        error(SimLev.chk_msg("m.fx", method))
     end
     w = Float64[abs(v) < 1e-12 ? 0.0 : v for v in w]
     w ./ _ldsum(w)
@@ -781,8 +793,9 @@ Ergebnis sind Gewichte, Kennzahlen und Risikobeiträge.
   andere als die Standardgrenzen angegeben sind). `risk_parity`, `hrp` und `inverse_vol` brechen bei Anlagen
   ohne Schwankung (Volatilität 0, z. B. Geldmarkt mit festem Zins) mit Fehler ab; seit 1.6.5 erhält eine
   einzige Anlage in allen Verfahren das Gewicht 1 (ohne Schwankung mit dem Hinweis "Portfolio ohne
-  Schwankung"). Bei `max_sharpe` und `max_diversification` wird der Suchbereich der Risikoaversion (0,05 bis
-  500) seit 1.6.5 verlängert, wenn das Optimum am Rand liegt (sehr ruhige Anlagen, sehr kleine Prämie).
+  Schwankung"). Suchen `max_sharpe` und `max_diversification` entlang der Effizienzgrenze (seit 1.6.6 nur noch,
+  wenn ihr quadratisches Programm nicht lösbar ist), wird der Suchbereich der Risikoaversion (0,05 bis 500) seit
+  1.6.5 verlängert, wenn das Optimum am Rand liegt (sehr ruhige Anlagen, sehr kleine Prämie).
 - `lower`, `upper`: Unter- und Obergrenzen der Gewichte als Anteil (0.6 = 60 %): Skalar für alle Anlagen,
   benannter Vektor (nicht genannte Anlagen erhalten 0 bzw. 1; unbekannte Namen sind ein Fehler) oder
   unbenannter Vektor mit genau einem Wert je Anlage (in der Reihenfolge der Spalten; andere Längen sind ein
@@ -793,16 +806,27 @@ Ergebnis sind Gewichte, Kennzahlen und Risikobeiträge.
 - `cov`: Kovarianzschätzer: `"sample"` (Standard, Stichprobe), `"ledoit_wolf"` (Schrumpfung auf skalierte
   Einheitsmatrix, Ledoit & Wolf 2004), `"ewma"` (exponentiell gewichtet, Halbwertszeit ein Viertel der
   Stichprobe, 5 bis 52 Perioden), `"denoise"` (Marchenko-Pastur-Rauschfilter, Laloux et al. 1999) oder
-  `"gerber"` (Gerber-Statistik, Gerber et al. 2022). `"ledoit_wolf"` eignet sich für Anlagen ähnlicher
+  `"gerber"` (Gerber-Statistik, Gerber et al. 2022) oder `"gerber_a1"` (seit 1.6.6; bis 1.6.5 `"gerber"`).
+  `"ledoit_wolf"` rechnet wie Ledoit & Wolf (2004) und bezieht die geschrumpfte Matrix auf den Teiler T - 1 der
+  Stichprobenkovarianz, also mit dem Faktor T/(T - 1) gegenüber der Form mit Teiler T (etwa in scikit-learn); bei
+  T = 104 sind die Varianzen so rund 1 % größer. Die Gewichte von `min_variance`, `max_sharpe` und `risk_parity`
+  hängen davon nicht ab, `mean_variance` und die ausgewiesene Volatilität leicht.
+  `"ledoit_wolf"` eignet sich für Anlagen ähnlicher
   Schwankung: das Ziel (mittlere Varianz mal Einheitsmatrix) hebt die Varianz ruhiger Anlagen an (z. B.
   Geldmarkt neben Aktien) und verschiebt die Gewichte; unterscheiden sich die Stichprobenvarianzen um mehr als
   das 100-Fache, kommt ein Hinweis. `"gerber"` zählt gemeinsame Bewegungen über der Schwelle 0,5
   Standardabweichungen; die Schwelle hängt an der gewöhnlichen Standardabweichung, ein einzelner großer
   Ausreißer kann die Korrelation einer Anlage deshalb stark verzerren (robust nur gegen kleine Bewegungen).
+  Seit 1.6.6 rechnet `"gerber"` die Form, die die Autoren verwenden (Gleichung A-3): (n_c - n_d) / (T - n_NN) mit
+  n_NN = Perioden, in denen beide Renditen innerhalb der Schwelle liegen; sie ist positiv semidefinit. Die bisherige
+  Form (n_c - n_d) / (n_c + n_d) (Gleichung A-1) bleibt als `"gerber_a1"` wählbar; sie ist bei vielen Anlagen oft
+  nicht positiv semidefinit, und ihre Eigenwertkorrektur kann die Matrix deutlich verschieben (min_variance-Gewichte
+  bis 14 Prozentpunkte anders als mit A-3).
   `"denoise"` setzt alle Eigenwerte unter der Marchenko-Pastur-Grenze (1 + √(N/T))^2 gleich; die Grenze gilt
   für viele Anlagen, bei wenigen Anlagen (z. B. 2 oder 3) löscht sie auch echte Korrelationen (bei N = 2 gilt
-  jede Korrelation mit |r| < 0,275 als Rauschen, wenn T = 120). `"ewma"`, `"denoise"` und `"gerber"` heben
-  Eigenwerte unter 1e-12 auf 1e-12 an (Renditen in sehr kleiner Einheit vorher skalieren).
+  jede Korrelation mit |r| < 0,275 als Rauschen, wenn T = 120). `"ewma"`, `"denoise"` und `"gerber_a1"` heben
+  Eigenwerte unter 1e-12 auf 1e-12 an, `"gerber"` nur, wenn ein Eigenwert darunter liegt (Renditen in sehr kleiner
+  Einheit vorher skalieren).
 - `mu`: Optional erwartete Renditen in Prozent p. a. (5 = 5 %), endlich, ohne NA: benannter Vektor (unbekannte
   Namen sind ein Fehler), unbenannter Vektor mit genau einem Wert je Anlage (in der Reihenfolge der Spalten)
   oder Skalar (für alle Anlagen gleich); nur für `max_sharpe` und `mean_variance` verwendet (fehlt dort eine
@@ -822,6 +846,10 @@ Ergebnis sind Gewichte, Kennzahlen und Risikobeiträge.
   ein Fehler. Wirkt auf `min_cvar`, `min_cdar` und die ausgewiesenen Kennzahlen.
 - `frequency`: Renditefrequenz: `"week"` (Standard), `"day"` oder `"month"`. Bei Kursdaten Aggregation
   (ISO-Woche, Kalendermonat); bei einer Renditematrix nur die Perioden je Jahr (52, 252, 12).
+  Seit 1.6.6: bei `"day"` nur gemeinsame Handelstage aller Anlagen (Attribut `filled` aus
+  `series_align()`, ohne `filled` die Regel der Indikatoren; fehlende Kurse zählen nicht); die Rendite reicht bis zum
+  vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
+  Feiertagen einzelner Anlagen.
 - `resample`: Anzahl Block-Bootstrap-Stichproben für das Michaud-Resampling (ganze Zahl, Standard 0 = aus);
   die Gewichte sind dann das Mittel der Einzeloptimierungen.
   Seit 1.6.4 höchstens 10^8.
@@ -834,6 +862,8 @@ Ergebnis sind Gewichte, Kennzahlen und Risikobeiträge.
 - `cvar_coarse`: Nur `min_cvar`: `true` (Standard) glättet in zwei Stufen (0,05 und 0,005 Standardabweichungen
   der Renditen), `false` nur in der feinen Stufe - je nach Daten bis rund 40 % schneller, die Gewichte ändern sich etwa in der 5.
   Nachkommastelle (seit 1.6.5). Erreicht die letzte Stufe die Schrittgrenze (2000 Schritte), warnt die Funktion.
+  Seit 1.6.6 ohne Wirkung, solange das lineare Programm löst (Regelfall); Glättung und Warnung gelten nur im
+  Rückfall.
 
 # Rückgabe
 Objekt der Klasse `SimLevOptimization`, eine Liste mit
@@ -866,14 +896,43 @@ Jahr annualisiert.
 
 - `min_variance` | minimale Varianz
 - `mean_variance` | max μ'w - (γ)/(2) w'Σ w mit Risikoaversion `risk_aversion`
-- `max_sharpe` | maximale Sharpe Ratio (Suche entlang der Effizienzgrenze)
-- `max_diversification` | maximales Diversifikationsverhältnis w'σ / √(w'Σ w) (Choueifaty & Coignard 2008)
+- `max_sharpe` | maximale Sharpe Ratio (seit 1.6.6 exaktes Optimum als ein quadratisches Programm nach Cornuéjols &
+  Tütüncü 2007; bis 1.6.5 Suche entlang der Effizienzgrenze)
+- `max_diversification` | maximales Diversifikationsverhältnis w'σ / √(w'Σ w) (Choueifaty & Coignard 2008; seit
+  1.6.6 exaktes Optimum wie `max_sharpe`)
 - `risk_parity` | gleiche (oder vorgegebene, `budget`) Risikobeiträge (Spinu 2013)
 - `hrp` | Hierarchical Risk Parity (Lopez de Prado 2016; Clusterbaum seit 1.6.5 wie dort auf dem euklidischen
   Abstand der Spalten von d = √((1 - ρ)/2))
-- `min_cvar` | minimaler historischer CVaR (Rockafellar & Uryasev 2000, geglättet)
-- `min_cdar` | minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005)
-- `inverse_vol`, `equal` | einfache Heuristiken
+- `min_cvar` | minimaler historischer CVaR (Rockafellar & Uryasev 2000; seit 1.6.6 exakt als lineares Programm, bis
+  1.6.5 geglättet)
+- `min_cdar` | minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005; seit 1.6.6 exakt als
+  lineares Programm)
+- `inverse_vol`, `equal` | einfache Heuristiken (`inverse_vol`: Gewichte proportional zu 1/σ_i, σ_i² aus der Diagonale
+  der Kovarianz nach
+  `cov`, also mit Mittelwertabzug; die Rotation `tactical_rotation(weighting = "inverse_vol")` rechnet ohne
+  Mittelwertabzug, siehe dort)
+
+Die quadratischen Programme (`min_variance`, `mean_variance`, `max_sharpe`, `max_diversification`,
+`portfolio_frontier`) löst SimLev seit 1.6.6 mit dem dualen Verfahren der aktiven Menge nach
+Goldfarb & Idnani (1983) wie R quadprog, nur bei nicht positiv definiter Kovarianz (z. B. mehr Anlagen als Perioden)
+wie bis 1.6.5 mit FISTA; die Gewichte ändern sich dadurch nur in den letzten Stellen. `min_cvar` und `min_cdar`
+lösen seit 1.6.6 das lineare Programm von Rockafellar & Uryasev (2000) bzw. Chekhlov, Uryasev & Zabarankin (2005)
+exakt (Simplex-Verfahren); bis 1.6.5 lagen die Ergebnisse der Glättung bzw. des Subgradientenverfahrens bis rund 0,3
+% über dem Optimum (Gewichte bis rund 4 Prozentpunkte daneben).
+Das lineare Programm minimiert den CVaR nach Rockafellar & Uryasev: das Mittel über genau die Masse `alpha`
+der schlechtesten Perioden, die Grenzperiode anteilig (wie `scenario_risk()`). Die ausgewiesene Kennzahl
+`cvar` ist dagegen der historische CVaR wie in `result_analysis()` (Mittel aller Verluste ab dem Quantil nach
+Typ 7, wie PerformanceAnalytics). Bei ganzzahligem `alpha` mal Periodenzahl und ohne gleiche Werte stimmen beide
+überein, sonst unterscheiden sie sich leicht.
+
+`max_sharpe` und `max_diversification` lösen seit 1.6.6 ein einziges quadratisches Programm und liefern das exakte
+Optimum (Cornuéjols & Tütüncü 2007, Abschnitt 8.2): mit y = κ w (κ > 0) wird y'Σ y minimiert unter (μ - r_f)'y = 1
+und lower_i Σ_j y_j ≤ y_i ≤ upper_i Σ_j y_j; die Gewichte sind w = y / Σ_j y_j (`max_diversification`:
+Volatilitäten σ statt μ - r_f). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio entlang der Effizienzgrenze (rund 55
+Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit Grenzen in Einzelfällen bis rund 1e-3. Hat
+kein zulässiges Portfolio eine erwartete Rendite über `risk_free` (dann ist das Programm nicht lösbar) oder ist die
+Kovarianz nicht positiv definit, sucht SimLev wie bisher entlang der Effizienzgrenze, mit einem Hinweis, wenn das
+beste Portfolio am Rand des Suchbereichs liegt.
 
 Erwartete Renditen aus der Historie sind sehr unsicher; Verfahren, die sie nutzen (`max_sharpe`,
 `mean_variance`), reagieren stark auf Schätzfehler. `resample` mittelt die Gewichte über Block-Bootstrap-
@@ -882,7 +941,9 @@ Stichproben der Historie (Michaud-Resampling) und glättet diese Abhängigkeit.
 # Literatur
 Ledoit, O. & Wolf, M. (2004), Journal of Multivariate Analysis 88(2); Spinu, F. (2013), SSRN 2297383; Lopez de
 Prado, M. (2016), Journal of Portfolio Management 42(4); Rockafellar, R. T. & Uryasev, S. (2000), Journal of
-Risk 2(3); Michaud, R. (1998), Efficient Asset Management.
+Risk 2(3); Michaud, R. (1998), Efficient Asset Management; Choueifaty, Y. & Coignard, Y. (2008), Journal of
+Portfolio Management 35(1); Goldfarb, D. & Idnani, A. (1983), Mathematical Programming 27(1); Cornuéjols, G. &
+Tütüncü, R. (2007), Optimization Methods in Finance, Cambridge University Press.
 
 # Beispiel
 ```julia
@@ -901,19 +962,19 @@ function portfolio_optimize(x; assets = nothing, method = nothing, lower = 0, up
     method = _match_arg(method, _METHODS)
     cov = _match_arg(cov, _COVS)
     frequency = _match_arg(frequency, _FREQS)
-    fn = "portfolio_optimize"                                  # seit 1.6.4 vor der Rechnung (K42 E4)
-    cvar_coarse = SimLev.chk_bool1(cvar_coarse, fn, "cvar_coarse")   # seit 1.6.5 (K39)
+    fn = "portfolio_optimize"                                  # seit 1.6.4 vor der Rechnung
+    cvar_coarse = SimLev.chk_bool1(cvar_coarse, fn, "cvar_coarse")   # seit 1.6.5
     assets = _opt_check_x(x, assets, fn)
-    risk_free = SimLev.chk_num1(risk_free, fn, "risk_free")    # B-018
+    risk_free = SimLev.chk_num1(risk_free, fn, "risk_free")
     risk_aversion = SimLev.chk_num1(risk_aversion, fn, "risk_aversion"; lo = 0)
-    resample = SimLev.Dependence._e4_count(resample, fn, "resample"; lo = 0)   # B-018
+    resample = SimLev.Dependence._e4_count(resample, fn, "resample"; lo = 0)
     block = SimLev.chk_num1(block, fn, "block"; lo = 1, null_ok = true)
     rr = _opt_returns(x, assets, frequency)
     A = rr.R
     nm = rr.cn
     N = length(nm)
     T = size(A, 1)
-    T < N + 5 && chk_stop("c.m_portfolio_optimize_2", T, N, N + 5)
+    T < N + 5 && chk_stop("m.portfolio_optimize", T, N, N + 5)
     lo, hi = _opt_check_bounds(lower, upper, nm)
     _opt_check_alpha(alpha, "portfolio_optimize")
     muv = nothing
@@ -936,7 +997,7 @@ function portfolio_optimize(x; assets = nothing, method = nothing, lower = 0, up
         wbm = Matrix{Float64}(undef, nres, N)
         for bb in 1:nres
             idx = Vector{Int}(SimLev.SLib.boot_idx_stationary(T, T, blk; stream = S))
-            wbm[bb, :] = core(A[idx, :])                      # seit 1.6.4 ohne Kopie von S je Wiederholung (B-107)
+            wbm[bb, :] = core(A[idx, :])                      # seit 1.6.4 ohne Kopie von S je Wiederholung
         end
         scache[] = nothing                                    # wie bisher: nach Resampling rechnet _opt_summary neu
         wb = NamedMat(wbm; colnames = nm)
@@ -964,8 +1025,7 @@ function _opt_summary(w::Vector{Float64}, A::Matrix{Float64}, nm, ppy, cov_type,
     ret = _ldsum(w .* m)
     rp = _mat_vec(A, w)
     if vol <= 1e-10
-        _warn("Portfolio ohne Schwankung (Volatilität 0, nur Anlagen mit konstanter Rendite): Sharpe Ratio, " *
-              "Diversifikationsverhältnis und Risikoanteile sind nicht definiert (NA).")
+        _warn(SimLev.chk_msg("c.m_opt_summary"))
         vol = 0.0
         vq = NA
     else
@@ -1044,11 +1104,16 @@ mit den Einzelanlagen und markiert den Punkt mit der höchsten Sharpe Ratio.
 - `cov`: Kovarianzschätzer: `"sample"` (Standard, Stichprobe), `"ledoit_wolf"` (Schrumpfung auf skalierte
   Einheitsmatrix, Ledoit & Wolf 2004), `"ewma"` (exponentiell gewichtet, Halbwertszeit ein Viertel der
   Stichprobe, 5 bis 52 Perioden), `"denoise"` (Marchenko-Pastur-Rauschfilter, Laloux et al. 1999) oder
-  `"gerber"` (Gerber-Statistik, Gerber et al. 2022).
+  `"gerber"` (Gerber-Statistik, Gerber et al. 2022) oder `"gerber_a1"` (seit 1.6.6; bis 1.6.5 `"gerber"`; siehe
+  `portfolio_optimize`).
 - `risk_free`: Risikoloser Zins in Prozent p. a. (Standard 0) für `max_sharpe` und die ausgewiesene Sharpe
   Ratio.
 - `frequency`: Renditefrequenz: `"week"` (Standard), `"day"` oder `"month"`. Bei Kursdaten Aggregation
   (ISO-Woche, Kalendermonat); bei einer Renditematrix nur die Perioden je Jahr (52, 252, 12).
+  Seit 1.6.6: bei `"day"` nur gemeinsame Handelstage aller Anlagen (Attribut `filled` aus
+  `series_align()`, ohne `filled` die Regel der Indikatoren; fehlende Kurse zählen nicht); die Rendite reicht bis zum
+  vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
+  Feiertagen einzelner Anlagen.
 
 # Rückgabe
 Objekt der Klasse `SimLevFrontier` mit `frontier` (Tabelle (RFrame) je Punkt: `expected_return`, `volatility`
@@ -1072,9 +1137,9 @@ function portfolio_frontier(x; assets = nothing, n = 40, lower = 0, upper = 1, c
     x = SimLev.as_rframe(x)
     cov = _match_arg(cov, _COVS)
     frequency = _match_arg(frequency, _FREQS)
-    fn = "portfolio_frontier"                                  # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "portfolio_frontier"                                  # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
-    n = SimLev.Dependence._e4_count(n, fn, "n"; hi = SimLev.SL_MAX_GITTER)   # B-011, B-038
+    n = SimLev.Dependence._e4_count(n, fn, "n"; hi = SimLev.SL_MAX_GITTER)
     risk_free = SimLev.chk_num1(risk_free, fn, "risk_free")
     rr = _opt_returns(x, assets, frequency)
     A = rr.R
@@ -1138,6 +1203,30 @@ print_SimLevFrontier(x) = print_SimLevFrontier(stdout, x)
 # portfolio_rolling
 # ═══════════════════════════════════════════════════════════════════════════
 
+# Fensteranfang je Termin bei portfolio_rolling(periods = ) (seit 1.6.6; R .roll_lo_periods):
+# die letzten periods + 1 Periodenenden bis zum Termin (Ende = letzte Zeile einer ISO-Woche bzw. eines Monats, der
+# Termin selbst ist das letzte Ende; bei "day" jede Zeile); 0, wenn es vor dem Termin weniger Enden gibt
+function _roll_lo_periods(rows::AbstractVector{<:Integer}, d::AbstractVector, periods::Int, frequency,
+                          kidx::AbstractVector{<:Integer} = Int[])
+    lo = Int[r - periods for r in rows]
+    if frequency == "day"
+        # seit 1.6.6: periods gemeinsame Handelstage (kidx) bis zum Termin
+        for (q, r) in enumerate(rows)
+            k = searchsortedlast(kidx, r) - periods
+            lo[q] = k >= 1 ? kidx[k] : 0
+        end
+    else
+        pe = SimLev.Dependence._period_ends(d, frequency)
+        ends = Int[e for e in pe if e < length(d)]          # echte Periodenwechsel (die letzte Zeile ist kein Wechsel)
+        for (q, r) in enumerate(rows)
+            k = searchsortedfirst(ends, r) - periods          # Enden vor dem Termin - periods + 1 (1-basiert)
+            lo[q] = k >= 1 ? ends[k] : 0
+        end
+    end
+    lo[lo .< 1] .= 0
+    lo
+end
+
 """
     portfolio_rolling(data, assets; method = "min_variance", window = 3, every = "month",
                          frequency = "week", kwargs...)
@@ -1158,6 +1247,15 @@ nutzt nur Daten bis einschließlich des Entscheidungstags (gehandelt wird in `ta
   Seit 1.6.4 eine ganze Zahl von 1 bis 100 (Jahre).
 - `every`: Entscheidungsrhythmus: `"month"` (Standard), `"quarter"` oder `"year"`.
 - `frequency`: Renditefrequenz innerhalb des Fensters: `"week"` (Standard, ISO-Woche), `"day"` oder `"month"`.
+  Seit 1.6.6: bei `"day"` nur gemeinsame Handelstage aller Anlagen (Attribut `filled` aus
+  `series_align()`, ohne `filled` die Regel der Indikatoren; fehlende Kurse zählen nicht); die Rendite reicht bis zum
+  vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
+  Feiertagen einzelner Anlagen.
+- `periods`: Seit 1.6.6: Fensterlänge als Zahl der Perioden von `frequency` (ganze Zahl >= 2, z. B. 26 Wochen
+  oder 18 Monate) statt in Jahren; schließt `window` aus (`window` dann nur mit dem Standardwert 3). `nothing`
+  (Standard) = Fenster aus `window`.
+  Seit 1.6.6: bei `frequency = "day"` zählt `periods` gemeinsame Handelstage (die letzten `periods`
+  Tagesrenditen bis zum Termin), bis 1.6.5 Zeilen.
 - `kwargs...`: Weitere Argumente für `portfolio_optimize()` (`lower`, `upper`, `cov`, `mu`, `risk_free`,
   `budget`, `alpha`, `resample`, ...).
 
@@ -1172,7 +1270,11 @@ dem vorigen Termin, am ersten Termin gegenüber der Gleichgewichtung; der einsei
 # Details
 Entscheidungstermine sind die letzten Zeilen jedes Monats, Quartals bzw. Jahres, deren Datum mindestens
 `window` Jahre (`window * 365.25` Tage, gerundet) nach dem ersten Datum liegt. Das Fenster umfasst die Zeilen
-mit Datum im Zeitraum (Termin - `window * 365.25` Tage, Termin]. Argumentfehler (unbekanntes `method`,
+mit Datum im Zeitraum (Termin - `window * 365.25` Tage, Termin]. Seit 1.6.6 mit `periods`: Das Fenster umfasst
+die letzten `periods` Renditen der Häufigkeit `frequency`, also die Zeilen vom `periods`-ten Periodenende vor dem
+Termin bis zum Termin (Periodenende = letzte Zeile einer ISO-Woche bzw. eines Monats, bei `"day"` jede Zeile; der
+Termin zählt als letztes Ende); Entscheidungstermine sind die Termine, vor denen es mindestens `periods`
+Periodenenden gibt. Argumentfehler (unbekanntes `method`,
 unbekannte Argumente in `...`, unerfüllbare Grenzen) brechen sofort ab. Schlägt eine Optimierung an einem
 Termin fehl (z. B. zu wenige Perioden im Fenster), gilt dort Gleichgewichtung; die Funktion warnt mit der
 Anzahl und der ersten Fehlermeldung. Die Zeilen von `data` werden nach `date` sortiert (mit Hinweis, falls
@@ -1191,23 +1293,29 @@ println(w)
 ```
 """
 function portfolio_rolling(data, assets; method = "min_variance", window = 3, every = nothing, frequency = nothing,
-                              kwargs...)
+                              periods = nothing, kwargs...)
     every = _match_arg(every, ["month", "quarter", "year"])
     frequency = _match_arg(frequency, _FREQS)
     fn = "portfolio_rolling"
     method = SimLev.chk_scalar(method)
     if !(method isa AbstractString) || !(method in _METHODS)   # seit 1.6.4 ohne Wert
-        error("portfolio_rolling: unbekanntes Verfahren; erlaubt: $(join(_METHODS, ", ")).")
+        error(SimLev.chk_msg("m.portfolio_rolling", join(_METHODS, ", ")))
     end
     dots = Dict{String,Any}(String(k) => v for (k, v) in kwargs)
     allowed = [a for a in _PO_FORMALS if !(a in ("x", "assets", "method", "frequency"))]
-    # seit 1.6.4 einheitlich (Entscheidung 21); x und assets setzt portfolio_rolling selbst
+    # seit 1.6.4 einheitlich; x und assets setzt portfolio_rolling selbst
     SimLev.chk_dots([String(k) for (k, _) in kwargs], allowed, fn; taken = ["x", "assets", "method", "frequency"])
-    window = SimLev.chk_jahre(window, fn, "window")             # B-098, Entscheidung 70 (ganze Jahre 1 bis 100)
+    window = SimLev.chk_jahre(window, fn, "window")             # (ganze Jahre 1 bis 100)
+    # seit 1.6.6: Fenster wahlweise als Zahl der Perioden von frequency (periods, ganze Zahl
+    # >= 2 wie vol_window in tactical_rotation); schließt window aus (window dann nur mit dem Standardwert 3)
+    if periods !== nothing
+        periods = Int(SimLev.chk_int1(periods, fn, "periods"; lo = 2, hi = 2147483647))
+        Float64(window) == 3 || chk_stop("m.window_periods", fn)
+    end
     assets = SimLev.Dependence._e4_names(assets, fn, "assets")
     _has_date(data) || chk_stop("c.m_portfolio_rolling_2")
     miss = _setdiff(assets, names(data))
-    isempty(miss) || error("Spalten fehlen: " * join(miss, ", "))
+    isempty(miss) || error(SimLev.chk_msg("m.dep_returns", join(miss, ", ")))
     SimLev.chk_col_nofactor(data, "date", fn)
     for a in assets
         SimLev.Dependence._e4_numcol(data, a, fn)
@@ -1217,13 +1325,22 @@ function portfolio_rolling(data, assets; method = "min_variance", window = 3, ev
     get(dots, "mu", nothing) === nothing || _opt_bounds(dots["mu"], assets, NA, "mu")
     data = SimLev.Dependence._dep_sort_dates(data, "data")
     d = SimLev.DataPrep._to_date(data["date"], "date")
+    # seit 1.6.6: bei "day" gemeinsame Handelstage
+    kidx = frequency == "day" ? findall(SimLev.Dependence._dep_trading(data, assets, SimLev.Indicators._tage(d))) : Int[]
     n = length(d)
     N = length(assets)
     rows = SimLev.Tactical._period_last(d, every)
     wd = Float64(SimLev.RFmt.r_round(Float64(window) * 365.25))
     dv = Float64[Dates.value(v) for v in d]
-    first_ok = dv[1] + wd
-    rows = rows[dv[rows] .>= first_ok]
+    lo_p = Int[]
+    if periods === nothing
+        first_ok = dv[1] + wd
+        rows = rows[dv[rows] .>= first_ok]
+    else
+        lo_p = _roll_lo_periods(rows, d, periods, frequency, kidx)
+        rows = rows[lo_p .>= 1]
+        lo_p = lo_p[lo_p .>= 1]
+    end
     isempty(rows) && chk_stop("c.m_portfolio_rolling_3")
     msg = fill("", length(rows))
     M = Matrix{Float64}(undef, length(rows), N)
@@ -1232,9 +1349,26 @@ function portfolio_rolling(data, assets; method = "min_variance", window = 3, ev
     try
     for (k, i) in enumerate(rows)
         di = dv[i]
-        sel = (dv .> di - wd) .& (dv .<= di)
+        if periods === nothing
+            sel = (dv .> di - wd) .& (dv .<= di)
+        else
+            sel = falses(n)
+            sel[lo_p[k]:i] .= true
+        end
+        if frequency == "day"
+            # gemeinsame Handelstage im Fenster, Basis der letzte solche Tag bis zum Fensteranfang (R .roll_returns);
+            # filled des Ausschnitts: keine aufgefüllten Tage (alle Zeilen sind Handelstage)
+            lo = findfirst(sel)
+            j1 = lo === nothing ? 0 : searchsortedlast(kidx, lo)
+            j2 = searchsortedlast(kidx, i)
+            sel = falses(n)
+            j2 >= 1 && (sel[kidx[max(j1, 1):j2]] .= true)
+        end
         sub0 = SimLev.rows(data, sel)
         sub = RFrame(sub_cols, AbstractVector[sub0[c] for c in sub_cols])
+        if frequency == "day"
+            SimLev.attrs(sub)["filled"] = RFrame(assets, AbstractVector[falses(SimLev.nrow(sub)) for _ in assets])
+        end
         w = try
             _with_bounds_handler(_ -> false) do
                 _asvec(portfolio_optimize(sub; assets = assets, method = method, frequency = frequency, kwargs...)["weights"])
@@ -1256,15 +1390,14 @@ function portfolio_rolling(data, assets; method = "min_variance", window = 3, ev
     failed = findall(!=(""), msg)
     if !isempty(failed)
         f0 = failed[1]
-        _warn("portfolio_rolling: Optimierung an $(length(failed)) von $(length(rows)) Terminen fehlgeschlagen " *
-              "(erster am $(Dates.format(d[rows[f0]], "yyyy-mm-dd")): $(msg[f0])); dort Gleichgewichtung. Termine im Attribut 'failed_dates'.")
+        _warn(SimLev.chk_msg("m.portfolio_rolling_2", length(failed), length(rows), Dates.format(d[rows[f0]], "yyyy-mm-dd"), msg[f0]))
     end
     H = SimLev.Tactical._hold_rows_m(n, rows, M)
     H[1:(rows[1]-1), :] .= 1 / N
     out = SimLev.Tactical._as_weights_m(d, H, assets, "rolling " * method)
     SimLev.attrs(out)["decision_rows"] = rows
     SimLev.attrs(out)["failed_dates"] = d[rows[failed]]
-    # seit 1.6.5 (E-T3-4): Umschlag je Termin (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
+    # seit 1.6.5: Umschlag je Termin (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
     P = vcat(fill(1 / N, 1, N), M[1:end-1, :])
     SimLev.attrs(out)["turnover"] = Vector{Float64}(_rowsums(abs.(M .- P)))
     out
@@ -1295,6 +1428,10 @@ Anlage in den Perioden jenseits des VaR (historische Perioden, in denen der Port
 - `alpha`: Tail-Wahrscheinlichkeit als Anteil für den CVaR (Standard 0.05 = schlechteste 5 % der Perioden), im
   Bereich (0, 0.5].
 - `frequency`, `cov`: Siehe `portfolio_optimize()` (`cov` nur für `measure = "volatility"`).
+  Seit 1.6.6: bei `"day"` nur gemeinsame Handelstage aller Anlagen (Attribut `filled` aus
+  `series_align()`, ohne `filled` die Regel der Indikatoren; fehlende Kurse zählen nicht); die Rendite reicht bis zum
+  vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
+  Feiertagen einzelner Anlagen.
 
 # Rückgabe
 Tabelle (RFrame) je Anlage: `asset`, `weight`, `contribution` (Beitrag RC_i; bei `"volatility"` als Anteil p.
@@ -1327,7 +1464,7 @@ function portfolio_risk_contributions(x, weights; measure = nothing, alpha = 0.0
        weights isa SimLev.RFmt.RFactor
         chk_stop("c.m_portfolio_risk_contribut")
     end
-    length(unique(wn)) < length(wn) && SimLev.chk_stop("e2.doppelt", fn, "weights")   # B-052
+    length(unique(wn)) < length(wn) && SimLev.chk_stop("e2.doppelt", fn, "weights")
     "date" in wn && SimLev.chk_stop("e4.date", fn, "weights")
     avail = if _has_date(x)
         String[k for k in names(x) if k != "date"]
@@ -1340,7 +1477,7 @@ function portfolio_risk_contributions(x, weights; measure = nothing, alpha = 0.0
         String["A$j" for j in 1:nc]
     end
     unk = _setdiff(wn, avail)
-    isempty(unk) || error("weights: unbekannte Anlage(n) $(_q(unk)); vorhanden: $(join([a for a in avail if a != "date"], ", ")).")
+    isempty(unk) || error(SimLev.chk_msg("m.portfolio_risk_contributions", _q(unk), join([a for a in avail if a != "date"], ", ")))
     _opt_check_x(x, wn, fn)
     rr = _opt_returns(x, wn, frequency)
     A = rr.R
@@ -1350,7 +1487,7 @@ function portfolio_risk_contributions(x, weights; measure = nothing, alpha = 0.0
     if measure == "volatility"
         S = _opt_cov_m(A, cov) .* rr.ppy
         tot = _sqrt(_quad(w, S))
-        abs(tot) > 0 || SimLev.chk_stop("e4.risiko0", fn)      # Entscheidung 73 (B-039)
+        abs(tot) > 0 || SimLev.chk_stop("e4.risiko0", fn)
         mc = _mat_vec(S, w) ./ tot
         rc = w .* mc
     else
@@ -1361,7 +1498,7 @@ function portfolio_risk_contributions(x, weights; measure = nothing, alpha = 0.0
         mc = _colmeans(.-A[tail, :])
         rc = mc .* w
         tot = _ldsum(rc)
-        abs(tot) > 0 || SimLev.chk_stop("e4.risiko0", fn)      # Entscheidung 73 (B-039)
+        abs(tot) > 0 || SimLev.chk_stop("e4.risiko0", fn)
     end
     sh = rc ./ tot
     out = RFrame("asset" => copy(cn), "weight" => w, "contribution" => rc, "share" => sh, "marginal" => mc)
@@ -1439,6 +1576,10 @@ einzelnen Backtests entsteht so eine Verteilung der Out-of-Sample-Kennzahlen je 
   Zahlen >= 0, je Standard 2).
   Seit 1.6.4 höchstens 10^8.
 - `frequency`: Siehe `portfolio_optimize()`.
+  Seit 1.6.6: bei `"day"` nur gemeinsame Handelstage aller Anlagen (Attribut `filled` aus
+  `series_align()`, ohne `filled` die Regel der Indikatoren; fehlende Kurse zählen nicht); die Rendite reicht bis zum
+  vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
+  Feiertagen einzelner Anlagen.
 
 # Rückgabe
 Objekt der Klasse `SimLevCPCV` mit
@@ -1480,16 +1621,16 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
     _opt_no_list(x)
     x = SimLev.as_rframe(x)
     frequency = _match_arg(frequency, _FREQS)
-    fn = "portfolio_cpcv"                                      # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "portfolio_cpcv"                                      # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
     D = SimLev.Dependence
-    # seit 1.6.4 Bausteine der Tabelle eingabe (ohne Wert); Obergrenze wie Entscheidung 16
+    # seit 1.6.4 Bausteine der Tabelle eingabe (ohne Wert); Obergrenze
     n_groups = D._e4_count(n_groups, fn, "n_groups"; lo = 2); test_groups = D._e4_count(test_groups, fn, "test_groups")
     purge = D._e4_count(purge, fn, "purge"; lo = 0); embargo = D._e4_count(embargo, fn, "embargo"; lo = 0)
     ng = Int(n_groups); tg = Int(test_groups); purge = Int(purge); embargo = Int(embargo)
     tg >= ng && chk_stop("c.m_portfolio_cpcv")
     if methods isa AbstractString || (methods isa Union{AbstractVector,Tuple} && all(m -> m isa AbstractString, methods))
-        methods = D._e4_names(methods, fn, "methods"; no_date = false)   # B-052
+        methods = D._e4_names(methods, fn, "methods"; no_date = false)
     end
     rr = _opt_returns(x, assets, frequency)
     A = rr.R
@@ -1515,7 +1656,7 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
         mi !== nothing && sp_p[mi].second !== nothing && !(SimLev.chk_scalar(sp_p[mi].second) isa AbstractString) &&
             SimLev.chk_stop("text", fn, "methods\$$nm\$method")   # seit 1.6.4
         if mi !== nothing && sp_p[mi].second !== nothing && !(sp_p[mi].second in _METHODS)
-            error("portfolio_cpcv: unbekanntes Verfahren '$(sp_p[mi].second)'; erlaubt: $(join(_METHODS, ", ")).")
+            error(SimLev.chk_msg("m.portfolio_cpcv", sp_p[mi].second, join(_METHODS, ", ")))
         end
         bad = _unique([q.first for q in sp_p if !(q.first in allowed_args)])
         isempty(bad) || chk_stop("c.m_portfolio_cpcv_4", nm, _q(bad))
@@ -1573,11 +1714,10 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
     end
     fl = isempty(f_method) ? nothing : RFrame("method" => f_method, "split" => f_split, "message" => f_msg)
     if isempty(r_method)
-        chk_stop("c.m_drop_rows", f_method[1], f_split[1], f_msg[1])
+        chk_stop("m.drop_rows", f_method[1], f_split[1], f_msg[1])
     end
     if fl !== nothing
-        _warn("portfolio_cpcv: $(length(f_method)) von $(length(combos) * length(specs)) Optimierungen fehlgeschlagen " *
-              "(z. B. '$(f_method[1])' in Aufteilung $(f_split[1]): $(f_msg[1])); sie fehlen in der Auswertung, Einzelheiten in \$failed.")
+        _warn(SimLev.chk_msg("m.drop_rows_2", length(f_method), length(combos) * length(specs), f_method[1], f_split[1], f_msg[1]))
     end
     sp = RFrame("method" => r_method, "split" => r_split, "return" => r_ret, "volatility" => r_vol, "sharpe" => r_sh,
                 "cdar" => r_cdar)

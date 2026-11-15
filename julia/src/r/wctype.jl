@@ -1,6 +1,6 @@
 # Zeichenklassen alpha, alnum und print von glibc 2.39 in C.UTF-8 (iswalpha, iswalnum, iswprint), wie sie R 4.3.3
 # unter Linux nutzt: Namen in Regeltexten (gram.y: Anfang iswalpha, Rest iswalnum, '.' und '_') und druckbare
-# Zeichen (encodeString, iswprint). Seit 1.6.4 (C-026, C-047) feste Tabellen statt der Unicode-Fassung der Sprache.
+# Zeichen (encodeString, iswprint). Seit 1.6.4 feste Tabellen statt der Unicode-Fassung der Sprache.
 # Erzeugt aus einem C-Programm (setlocale(LC_CTYPE, "C.UTF-8"), alle Codepunkte 0 ... 0x10FFFF); nicht von Hand ändern.
 
 const _WCT_ALPHA_LO = UInt32[

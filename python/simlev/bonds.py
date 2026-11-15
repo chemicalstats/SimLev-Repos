@@ -22,14 +22,14 @@ from ._pruefen import chk_cols, chk_df, chk_is_factor, chk_len, chk_name1, chk_n
 
 
 def _idx_data(data, fn):
-    """data nur als Tabelle mit Spalte date (seit 1.6.4, Entscheidung 6; R: .idx_data)."""
+    """data nur als Tabelle mit Spalte date (seit 1.6.4; R: .idx_data)."""
     chk_df(data, fn, "data")
     chk_cols(data, ["date"], fn)
-    if chk_is_factor(data["date"]):   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    if chk_is_factor(data["date"]):   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
         chk_stop("spalte_faktor", fn, "date")
-    if len(data) == 0:   # seit 1.6.4 Fehler (Entscheidung 25; bis 1.6.3 Python-Fehler, R 100)
+    if len(data) == 0:   # seit 1.6.4 Fehler (bis 1.6.3 Python-Fehler, R 100)
         chk_stop("zeilen_keine", fn, "data")
-    # seit 1.6.5 (CR2-V1-4, CR2-V3-4): Datum aufsteigend und ohne NA (bis 1.6.4 gingen negative Tageszahlen still ein)
+    # seit 1.6.5: Datum aufsteigend und ohne NA (bis 1.6.4 gingen negative Tageszahlen still ein)
     d = _days(_to_date(_col(_as_frame(data), "date"), "data$date"))
     if np.isnan(d).any() or (np.diff(d) < 0).any():
         chk_stop("e3.datum", fn)
@@ -37,7 +37,7 @@ def _idx_data(data, fn):
 
 def _step_start_warn(x, data, fn, arg):
     """Stufentabelle (``DataFrame(date, Wert)`` oder benannter Vektor mit Datumsnamen), die erst nach dem ersten
-    Datentag beginnt: Warnung (seit 1.6.5, CR2-V3-4 Punkt 4, Entscheidung 189; R ``.step_start_warn``); ungültige
+    Datentag beginnt: Warnung (seit 1.6.5; R ``.step_start_warn``); ungültige
     Tabellen meldet danach ``_resolve_series`` wie bisher."""
     from .data_prep import _is_named_numeric, _named_parts, _names, _names_as_dates_optional
     from ._dates import fmt_date
@@ -72,17 +72,17 @@ def _step_start_warn(x, data, fn, arg):
 
 
 def _idx_numcol(data, col, fn):
-    """Spalte numerisch (eine Spalte nur aus NA zählt als Zahlenspalte, Entscheidung 14)."""
+    """Spalte numerisch (eine Spalte nur aus NA zählt als Zahlenspalte)."""
     from ._sim_base import _column
     kind, arr = _column(data[col])
-    if kind == "factor":   # Entscheidung 15
+    if kind == "factor":
         chk_stop("spalte_faktor", fn, col)
     if not (kind == "numeric" or (kind == "logical" and all(v is None for v in arr))):
         chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
 
 
 def _no_factor(x, fn, arg):
-    """Entscheidung 15: keine Kategorie (pandas CategoricalDtype) als Angabe oder Tabellenspalte."""
+    """keine Kategorie (pandas CategoricalDtype) als Angabe oder Tabellenspalte."""
     if chk_is_factor(x):
         chk_stop("faktor", fn, arg)
     if isinstance(x, pd.DataFrame):
@@ -103,8 +103,7 @@ def _idx_rate(x, data, fn, arg):
         if x1 in [str(c) for c in data.columns]:
             _idx_numcol(data, x1, fn)
     elif isinstance(x1, (bool, np.bool_)):
-        raise ValueError("%s: nicht interpretierbare Angabe (Skalar, Vektor der Länge %d, Spaltenname, data.frame(date, "
-                         "Wert) oder benannter Vektor mit Datumsnamen)." % (arg, len(data)))
+        raise ValueError(chk_msg("m.resolve_series", arg, len(data)))
     elif isinstance(x1, (int, float, np.integer, np.floating)) or x1 is pd.NA:
         chk_num1(x1, fn, arg)
 
@@ -134,7 +133,7 @@ class RVector(np.ndarray):
 
 
 def _bond_price(y, coupon, maturity, m):
-    """Kurs einer Anleihe je 1 Nominal (R: ``.bond_price``); seit 1.6.5 (CR2-X44-1) über ``L = log1p(i)``:
+    """Kurs einer Anleihe je 1 Nominal (R: ``.bond_price``); seit 1.6.5 über ``L = log1p(i)``:
     Abzinsung ``exp(-n L)``, Rentenbarwert ``-expm1(-n L) / i`` (bei ``i == 0``: ``n``), ohne Auslöschung bei sehr
     kleinen Renditen (bis 1.6.4 ``(1 + i)^(-n)`` und ``(1 - dis) / i`` mit Schwelle 1e-10)."""
     y = np.asarray(y, dtype=np.float64)
@@ -150,7 +149,7 @@ def _bond_price(y, coupon, maturity, m):
 
 
 def _bond_dur(i, n, maturity, m):
-    """Modifizierte Duration der Par-Anleihe geschlossen (seit 1.6.4, K43 T1-R3, Entscheidung 136; R ``.bond_dur``):
+    """Modifizierte Duration der Par-Anleihe geschlossen (seit 1.6.4; R ``.bond_dur``):
     ``-expm1(-n log1p(i)) / (i m)``, bei ``i == 0`` die Laufzeit, NA und NaN ergeben NA."""
     i = np.asarray(i, dtype=np.float64)
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -161,7 +160,7 @@ def _bond_dur(i, n, maturity, m):
 
 
 def _bond_cvx(i, n, m):
-    """Konvexität der Par-Anleihe geschlossen bzw. als Reihe für ``|i| (n + 1) < 0.05`` (seit 1.6.4, K43 T1-R3; R
+    """Konvexität der Par-Anleihe geschlossen bzw. als Reihe für ``|i| (n + 1) < 0.05`` (seit 1.6.4; R
     ``.bond_cvx``, gleiche Rechenfolge)."""
     i = np.asarray(i, dtype=np.float64)
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
@@ -248,7 +247,7 @@ def index_bond(data, *, yield_=None, maturity=10, coupon_frequency=1, method=("e
     _step_start_warn(yield_, data, fn, "yield")
     y = _resolve_series(yield_, data, "yield") / 100
     m = coupon_frequency
-    # seit 1.6.4 (K43 T1-R8): Renditen von -100 % je Kuponperiode oder weniger ablehnen (R wie Julia)
+    # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ablehnen (R wie Julia)
     with np.errstate(invalid="ignore"):
         if np.any(y / m <= -1):
             chk_stop("ut1.rendite", fn)
@@ -261,7 +260,7 @@ def index_bond(data, *, yield_=None, maturity=10, coupon_frequency=1, method=("e
     if method == "exact":
         price = _bond_price(y, c0, maturity, m)
     else:
-        # seit 1.6.4 (K43 T1-R3, Entscheidung 136) Duration und Konvexität geschlossen
+        # seit 1.6.4 Duration und Konvexität geschlossen
         i0 = y0 / m
         dur = _bond_dur(i0, nm, maturity, m)
         cvx = _bond_cvx(i0, nm, m)
@@ -271,8 +270,8 @@ def index_bond(data, *, yield_=None, maturity=10, coupon_frequency=1, method=("e
     if n:
         r[0] = 0
     out = start * r_cumprod(1 + r)
-    dur = _bond_dur(y / m, nm, maturity, m)   # seit 1.6.4 geschlossen (K43 T1-R3)
-    cvx = _bond_cvx(y / m, nm, m)   # seit 1.6.5 (Entscheidung 151): Konvexität je Tag
+    dur = _bond_dur(y / m, nm, maturity, m)   # seit 1.6.4 geschlossen
+    cvx = _bond_cvx(y / m, nm, m)   # seit 1.6.5: Konvexität je Tag
     return RVector(out, duration=dur, convexity=cvx)
 
 
@@ -319,7 +318,7 @@ def index_money_market(data, rate, *, spread=0, basis=360, start=100):
     _step_start_warn(rate, data, fn, "rate")
     i = _resolve_series(rate, data, "rate")
     d = _days(_to_date(_col(data, "date"), "data$date"))
-    # seit 1.6.5 (CR2-V3-4 Punkt 3, wie Entscheidung 186 M8): Zinsreihe ohne Lücken, Tagesfaktor > 0
+    # seit 1.6.5: Zinsreihe ohne Lücken, Tagesfaktor > 0
     from ._dates import fmt_date
     raw = (np.asarray(_col(data, rate), dtype=np.float64) if isinstance(rate, str) and rate in list(data.columns)
            else np.asarray(i, dtype=np.float64))
@@ -381,7 +380,7 @@ def index_currency_hedged(data, local, domestic_rate, foreign_rate, *, cost=0, b
         chk_cols(data, [local], fn)
         _idx_numcol(data, local, fn)
     else:
-        if chk_is_factor(local):   # Entscheidung 15
+        if chk_is_factor(local):
             chk_stop("faktor", fn, "local")
         if (isinstance(local, np.ndarray) and local.ndim > 1) or isinstance(local, (pd.DataFrame, dict)):
             chk_stop("zahlen", fn, "local")
@@ -395,7 +394,7 @@ def index_currency_hedged(data, local, domestic_rate, foreign_rate, *, cost=0, b
     data = _as_frame(data)
     x = _as_numeric(_col(data, local)) if isinstance(local, str) else _as_numeric(local)
     x = _fill_na(x, "locf")
-    # seit 1.6.5 (CR2-V1-4): Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
+    # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
     with np.errstate(invalid="ignore"):
         bad = np.flatnonzero(~np.isnan(x) & (np.isinf(x) | (x <= 0)))
     if bad.size:

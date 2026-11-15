@@ -4,6 +4,8 @@
 #                      (Knickpunkt-Verfahren), `.proj_box_simplex`
 #   qp_box_simplex     min 0.5 w'Qw + c'w auf dem beschränkten Simplex
 #                      (FISTA mit adaptivem Neustart), `.qp_box_simplex`
+#   qp_max_ratio       größter Quotient (m'w - rf) / sqrt(w'Qw) als ein quadratisches
+#                      Programm (seit 1.6.6), `.qp_max_ratio`
 #   min_cvar_core      minimaler CVaR (geglättete Rockafellar-Uryasev-
 #                      Formulierung, FISTA mit Schrittweitensuche), `.min_cvar_core`
 #   min_cdar_core      minimaler CDaR (projizierter Subgradient), `.min_cdar_core`
@@ -15,9 +17,9 @@ module OptimizeCore
 
 import ..SimLev
 using ..SimLev: CAbi, LIBSLC
-using ..SimLev: chk_stop   # pruefen.jl (seit 1.6.5, Entscheidung 193)
+using ..SimLev: chk_stop   # pruefen.jl (seit 1.6.5)
 
-export proj_box_simplex, qp_box_simplex, min_cvar_core, min_cdar_core
+export proj_box_simplex, qp_box_simplex, qp_max_ratio, min_cvar_core, min_cdar_core
 
 # ── Eingaben ────────────────────────────────────────────────────────────────
 
@@ -63,7 +65,7 @@ function qp_box_simplex(Q, cvec, lo, hi, w0, L, maxit, tol)
     Qm = _mat(Q)
     nr, n = size(Qm)
     fn = "qp_box_simplex"
-    nr >= n || error("$fn: 'Q' braucht mindestens so viele Zeilen wie Spalten.")
+    nr >= n || error(SimLev.chk_msg("m.qp_box_simplex", fn))
     c = _need(_fl(cvec), n, fn, "cvec"); lo = _need(_fl(lo), n, fn, "lo"); hi = _need(_fl(hi), n, fn, "hi")
     w0 = _need(_fl(w0), n, fn, "w0")
     out = Vector{Float64}(undef, n)
@@ -72,6 +74,26 @@ function qp_box_simplex(Q, cvec, lo, hi, w0, L, maxit, tol)
                       Ptr{Float64}, Int64, Float64, Int64, Float64, Ptr{Float64}),
                      Qm, nr, n, c, length(c), lo, length(lo), hi, length(hi), w0, length(w0), Float64(L),
                      Int(maxit), Float64(tol), out))
+    return out
+end
+
+"""
+    qp_max_ratio(Q, m, rf, lo, hi)
+
+`.qp_max_ratio`: größter Quotient (m'w - rf) / sqrt(w'Qw) auf dem beschränkten Simplex als ein quadratisches
+Programm (seit 1.6.6); NA in allen Elementen, wenn es nicht lösbar ist.
+"""
+function qp_max_ratio(Q, m, rf, lo, hi)
+    Qm = _mat(Q)
+    nr, n = size(Qm)
+    fn = "qp_max_ratio"
+    nr >= n || error(SimLev.chk_msg("m.qp_box_simplex", fn))
+    mv = _need(_fl(m), n, fn, "m"); lo = _need(_fl(lo), n, fn, "lo"); hi = _need(_fl(hi), n, fn, "hi")
+    out = Vector{Float64}(undef, n)
+    CAbi.check(ccall((:simlev_c_qp_max_ratio, LIBSLC), Cint,
+                     (Ptr{Float64}, Int64, Int64, Ptr{Float64}, Int64, Float64, Ptr{Float64}, Int64, Ptr{Float64},
+                      Int64, Ptr{Float64}),
+                     Qm, nr, n, mv, length(mv), Float64(rf), lo, length(lo), hi, length(hi), out))
     return out
 end
 
@@ -88,7 +110,7 @@ function min_cvar_core(R, alpha, lo, hi, w0, zeta0, scales, maxit)
     fn = "min_cvar_core"
     lo = _need(_fl(lo), N, fn, "lo"); hi = _need(_fl(hi), N, fn, "hi"); w0 = _need(_fl(w0), N, fn, "w0")
     sc = _fl(scales)
-    out = Vector{Float64}(undef, N + 1)        # seit 1.6.5: N Gewichte + Grenzmerker (K39)
+    out = Vector{Float64}(undef, N + 1)        # seit 1.6.5: N Gewichte + Grenzmerker
     CAbi.check(ccall((:simlev_c_min_cvar_core, LIBSLC), Cint,
                      (Ptr{Float64}, Int64, Int64, Float64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
                       Int64, Float64, Ptr{Float64}, Int64, Int64, Ptr{Float64}),

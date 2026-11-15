@@ -1,4 +1,4 @@
-# pruefen.R  --  einheitliche Eingabepruefung (seit 1.6.4, Entscheidung 05.11.2026)
+# pruefen.R  --  einheitliche Eingabepruefung (seit 1.6.4.11.2026)
 #
 # Pruefhilfen fuer die oeffentlichen Funktionen: vorhanden, richtiger Typ, plausibler Wertebereich. Bei einem
 # Verstoss bricht die Hilfe mit dem Text aus der Tabelle eingabe ab (core/meldungen.tsv, .MELD_EINGABE in
@@ -6,7 +6,7 @@
 # Eingabewert steht nicht im Text). Gegenstuecke mit gleichen Namen und gleicher Semantik:
 # python/simlev/_pruefen.py, julia/src/pruefen.jl.
 #
-# Regeln (wie R, auch wo R selbst still annimmt; Entscheidungen des Nutzers vom 05.11.2026):
+# Regeln (wie R, auch wo R selbst still annimmt):
 # - Zahl: numerisch (kein Text, kein logischer Wert, kein Faktor), Laenge 1, nicht NA/NaN, endlich;
 #   ganze Zahl: zusaetzlich x == trunc(x) (2 ist ganz, 2.5 nicht).
 # - Wahrheitswert: nur logisch (TRUE/FALSE), Laenge 1, nicht NA; keine Zahl, kein Text "FALSE", nie NULL (wer den
@@ -18,18 +18,18 @@
 # - Laenge 1: in R ist c(x) dasselbe wie x; Python und Julia nehmen Vektoren der Laenge 1 wie Einzelwerte
 #   (chk_scalar dort).
 # - NULL nur, wo null_ok = TRUE (nie bei Wahrheitswerten).
-# - Faktor: weder als Argument noch als Spalte (chk_nofactor, chk_col_nofactor; Entscheidungen 15 und 22).
-# - Ganze Zahl: nie abschneiden, 2.5 ist ein Fehler (Entscheidung 19); Obergrenzen mit chk_max (16, 36) und den
-#   gemeinsamen Werten SL_MAX_* (Laufzeiten 100 Jahre, Entscheidung 46); Jahre mit chk_jahre (47).
-# - Namen eigener Kennzahlen eindeutig, nicht leer, keine feste Spalte (chk_kennzahlen; Entscheidungen 28 und 43).
-# - NA in Basiszins- und CAPE-Reihen ist ein Fehler (chk_col_nona, chk_nona; Entscheidung 17).
-# - Zahl aus Text nur mit ASCII-Zeichen (chk_as_num; Entscheidung 27).
-# - Unbekannte und doppelte Argumente in ... vor dem Aufruf melden (chk_dots; Entscheidung 21).
+# - Faktor: weder als Argument noch als Spalte (chk_nofactor, chk_col_nofactor).
+# - Ganze Zahl: nie abschneiden, 2.5 ist ein Fehler; Obergrenzen mit chk_max (16, 36) und den
+#   gemeinsamen Werten SL_MAX_* (Laufzeiten 100 Jahre); Jahre mit chk_jahre (47).
+# - Namen eigener Kennzahlen eindeutig, nicht leer, keine feste Spalte (chk_kennzahlen).
+# - NA in Basiszins- und CAPE-Reihen ist ein Fehler (chk_col_nona, chk_nona).
+# - Zahl aus Text nur mit ASCII-Zeichen (chk_as_num).
+# - Unbekannte und doppelte Argumente in ... vor dem Aufruf melden (chk_dots).
 # - Meldungen nennen den Eingabewert nicht (nur Funktion, Argument, Spalten- bzw. Asset-Namen und Grenzen).
 # Jede Hilfe gibt x unsichtbar zurueck (chk_date1: das Datum als Date).
 
 # Text der Tabelle eingabe
-# seit 1.6.5 (CR2-W1-4): ein Wert mit Laenge != 1 wird mit ", " zu einem Text (Laenge 0: ""), wie in Python und Julia;
+# seit 1.6.5: ein Wert mit Laenge != 1 wird mit ", " zu einem Text (Laenge 0: ""), wie in Python und Julia;
 # bis 1.6.4 ergab Laenge 0 einen leeren und Laenge > 1 aneinandergehaengte Texte (kein Aufrufer betroffen)
 chk_msg <- function(key, ...) {
   a <- list(...)
@@ -87,13 +87,13 @@ chk_intvec <- function(x, fn, arg, lo = 1) {
   invisible(x)
 }
 
-# Zahl der Prozesse (seit 1.6.4, Entscheidung 41b): "auto" (Standard seit 1.6.4: Planer in .par_lapply) oder ganze Zahl
-# >= 1 (sonst Fehler mit Meldung par.cores, Entscheidung 113); mehr als die Zahl der Prozessoren (.sl_nprocs) wird mit einem Hinweis
+# Zahl der Prozesse (seit 1.6.4): "auto" (Standard seit 1.6.4: Planer in .par_lapply) oder ganze Zahl
+# >= 1 (sonst Fehler mit Meldung par.cores); mehr als die Zahl der Prozessoren (.sl_nprocs) wird mit einem Hinweis
 # begrenzt. Ergebnis: "auto" bzw. die Zahl.
 chk_cores <- function(cores, fn, arg = "cores") {
   if (is.character(cores) && !is.object(cores) && length(cores) == 1L && !is.na(cores) && cores == "auto") return("auto")
   if (!(is.numeric(cores) && length(cores) == 1L && is.finite(cores) && cores == trunc(cores) && cores >= 1))
-    chk_stop("par.cores", fn, arg)   # seit 1.6.4 (Entscheidung 113; vorher Meldung ganz)
+    chk_stop("par.cores", fn, arg)   # seit 1.6.4 (vorher Meldung ganz)
   mx <- .sl_nprocs()
   if (cores > mx) {
     message(chk_msg("hinweis.prozessoren", paste0(fn, ": ", arg), mx))
@@ -102,14 +102,14 @@ chk_cores <- function(cores, fn, arg = "cores") {
   cores
 }
 
-# Obergrenze (seit 1.6.4, Entscheidungen 16 und 36): Zahl bzw. alle Werte <= hi; NULL, Text und NA prueft der
+# Obergrenze (seit 1.6.4): Zahl bzw. alle Werte <= hi; NULL, Text und NA prueft der
 # Aufrufer vorher. Die Grenze steht als ganze Zahl ohne Exponent in der Meldung (z. B. 100000000).
 chk_max <- function(x, hi, fn, arg) {
   if (is.numeric(x) && length(x) && any(x > hi, na.rm = TRUE)) chk_stop("obergrenze", fn, arg, sprintf("%.0f", hi))
   invisible(x)
 }
 
-# Gemeinsame Obergrenzen (seit 1.6.4; Entscheidung 46 ersetzt die 1 000 Jahre aus 16 und 36 durch 100 Jahre; gleiche
+# Gemeinsame Obergrenzen (seit 1.6.4; ersetzt die 1 000 Jahre aus 16 und 36 durch 100 Jahre; gleiche
 # Namen und Werte in python/simlev/_pruefen.py und julia/src/pruefen.jl, fuer alle Bereiche)
 SL_MAX_JAHRE <- 100        # Laufzeiten in Jahren (years, max_years, horizon in Jahren)
 SL_MAX_TAGE <- 36600       # Laufzeiten in Tagen bzw. Tagesperioden (path_length, planning_goal(horizon)): 100 Jahre
@@ -117,7 +117,7 @@ SL_MAX_MONATE <- 1200      # Laufzeiten in Monaten (planning_lumpsum_vs_dca(mont
 SL_MAX_N <- 1e8            # Anzahlen (n, n_sim, B)
 SL_MAX_GITTER <- 1e6       # Gitterpunkte (n_grid)
 
-# Laufzeit in ganzen Jahren (seit 1.6.4, Entscheidungen 19, 46 und 47): ganze Zahl >= 1 (Meldung ganz) und
+# Laufzeit in ganzen Jahren (seit 1.6.4, 46 und 47): ganze Zahl >= 1 (Meldung ganz) und
 # hoechstens SL_MAX_JAHRE (Meldung obergrenze); auch bei unterjaehriger frequency nur ganze Jahre
 chk_jahre <- function(x, fn, arg, null_ok = FALSE) {
   if (is.null(x) && null_ok) return(invisible(x))
@@ -132,7 +132,7 @@ chk_oder <- function(x) {
   paste0(paste(x[-length(x)], collapse = ", "), " oder ", x[length(x)])
 }
 
-# Namen eigener Kennzahlen (seit 1.6.4, Entscheidungen 28 und 43): nm = names() des Ergebnisses von metrics(), n =
+# Namen eigener Kennzahlen (seit 1.6.4): nm = names() des Ergebnisses von metrics(), n =
 # seine Laenge; bei n > 0 Fehler, wenn unbenannt, ein Name NA oder leer, doppelt oder gleich einer festen Spalte der
 # Ergebnistabelle (fixed)
 chk_kennzahlen <- function(nm, n, fixed, fn) {
@@ -141,7 +141,7 @@ chk_kennzahlen <- function(nm, n, fixed, fn) {
   invisible(nm)
 }
 
-# einzelner Wahrheitswert TRUE oder FALSE (nur logisch; NULL ist ein Fehler, seit E0b ohne null_ok)
+# einzelner Wahrheitswert TRUE oder FALSE (nur logisch; NULL ist ein Fehler, seit 1.6.4 ohne null_ok)
 chk_bool1 <- function(x, fn, arg) {
   if (!(is.logical(x) && length(x) == 1L && !is.na(x))) chk_stop("wahr", fn, arg)
   invisible(x)
@@ -175,7 +175,7 @@ chk_date1 <- function(x, fn, arg, null_ok = FALSE) {
   d <- if (inherits(x, "Date") && length(x) == 1L) x
        else if (is.character(x) && length(x) == 1L && !is.na(x)) tryCatch(as.Date(x), error = function(e) NA)
        else NA
-  # seit 1.6.5 (CR2-X8-3): Tage vor dem 01.01.0001 (-719162) abgelehnt wie in Python (kein Jahr 0)
+  # seit 1.6.5: Tage vor dem 01.01.0001 (-719162) abgelehnt wie in Python (kein Jahr 0)
   if (length(d) != 1L || !is.finite(unclass(d)) || unclass(d) < -719162) chk_stop("datum", fn, arg)
   invisible(d)
 }
@@ -216,7 +216,7 @@ chk_col_type <- function(data, col, fn, type = c("numerisch", "logisch", "logisc
   invisible(data)
 }
 
-# kein Faktor als Argument (Entscheidungen 15 und 22; R rechnete sonst mit den Codes bzw. wandelte still in Text)
+# kein Faktor als Argument (R rechnete sonst mit den Codes bzw. wandelte still in Text)
 chk_nofactor <- function(x, fn, arg) {
   if (is.factor(x)) chk_stop("faktor", fn, arg)
   invisible(x)
@@ -237,23 +237,23 @@ chk_col_signal <- function(data, col, fn) {
   invisible(data)
 }
 
-# Spalte ohne NA (seit 1.6.4, Entscheidung 17: Basiszins- und CAPE-Reihen); hint: Zusatz aus der Tabelle eingabe
+# Spalte ohne NA (seit 1.6.4: Basiszins- und CAPE-Reihen); hint: Zusatz aus der Tabelle eingabe
 # (z. B. chk_msg("hinweis.basiszins")) oder ""
 chk_col_nona <- function(data, col, fn, hint = "") {
   if (anyNA(data[[col]])) chk_stop("spalte_na", fn, col, hint)
   invisible(data)
 }
 
-# Werte ohne NA (Vektor oder Matrix; Entscheidung 17)
+# Werte ohne NA (Vektor oder Matrix)
 chk_nona <- function(x, fn, arg, hint = "") {
   if (anyNA(x)) chk_stop("na", fn, arg, hint)
   invisible(x)
 }
 
-# Zahl aus Text (seit 1.6.4, Entscheidung 27): wie as.numeric(), aber nur ASCII-Zeichen (Ziffern, Vorzeichen,
+# Zahl aus Text (seit 1.6.4): wie as.numeric(), aber nur ASCII-Zeichen (Ziffern, Vorzeichen,
 # Punkt, Exponent, ASCII-Leerraum); ein Text mit anderen Zeichen (z. B. geschuetztes Leerzeichen U+00A0, fremde
 # Ziffern) ergibt NA, unabhaengig von der Spracheinstellung. Ohne Warnung.
-# Seit 1.6.5 (CR2-X13-1, Entscheidung 189) zusaetzlich eine strenge Zahlengrammatik in allen drei Sprachen: Dezimalzahl
+# Seit 1.6.5 zusaetzlich eine strenge Zahlengrammatik in allen drei Sprachen: Dezimalzahl
 # mit vollstaendigem Exponenten, ganzzahliges Hex (0x...), Inf/inf, NaN, NA, je mit Vorzeichen und Leerraum; sonst NA
 # (bis 1.6.4 las R "1400e" als 1400 und Hex mit Exponent wie "0x1p3", Python nicht).
 .chk_num_re <- "^[ \t\n\r\f\v]*[-+]?(([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?|0[xX][0-9a-fA-F]+|Inf|inf|NaN|NA)[ \t\n\r\f\v]*$"
@@ -264,7 +264,7 @@ chk_as_num <- function(x) {
   v
 }
 
-# Argumente aus ... (seit 1.6.4, Entscheidung 21): Namen nm muessen in allowed stehen (sonst "unbekanntes Argument")
+# Argumente aus ... (seit 1.6.4): Namen nm muessen in allowed stehen (sonst "unbekanntes Argument")
 # und duerfen weder doppelt noch in taken (vom Aufrufer selbst gesetzt) vorkommen (sonst "doppeltes Argument");
 # vor dem Aufruf, damit R, Python und Julia gleich melden. Unbenannte Eintraege prueft der Aufrufer.
 chk_dots <- function(nm, allowed, fn, taken = character(0)) {

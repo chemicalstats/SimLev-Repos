@@ -87,7 +87,7 @@ ps <- c(NA, NaN, -0.1, 0, 4.9e-324, 1e-300, 1e-20, 2.8e-7, 0.01, 0.075, 0.3, 0.5
 pos <- c(NA, NaN, -1, 0, 1e-300, 1e-10, 0.3, 0.5, 1, 1.5, 2, 2.5, 3.7, 9.99, 10, 10.01, 171.5, 1e6, 1e300, Inf)
 ts <- c(NA, NaN, -Inf, -1e200, -1e10, -50, -5, -2, -0.3, 0, 0.3, 2, 5, 50, 1e10, Inf)
 bx <- c(NA, NaN, -0.5, 0, 1e-300, 1e-10, 0.01, 0.3, 0.5, 0.88, 0.97, 0.999999, 1, 1.5)
-# seit 1.6.5 (PR1-1): grosse |x| fuer dnorm(log = TRUE) um die Schwelle 2 sqrt(DBL_MAX) und dort, wo bis zur
+# seit 1.6.5: grosse |x| fuer dnorm(log = TRUE) um die Schwelle 2 sqrt(DBL_MAX) und dort, wo bis zur
 # Pruefrunde NaN kam (1e160, 3e170, 1e199 u. a. als Bitmuster)
 xg <- c(2^512, 2 * sqrt(.Machine$double.xmax) * (1 - 2^-53), 2 * sqrt(.Machine$double.xmax), 0x1.4fa015d133d53p+525,
         0x1.6c2d4256ffcc3p+531, -0x1.6c2d4256ffcc3p+531, 0x1.3df7db46c3a1bp+566, 0x1.0b8e0acac4eafp+661,

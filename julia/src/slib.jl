@@ -22,7 +22,7 @@
 # Nachbildung von R's Zufall (RRng, Export set_seed) ist seit 1.0.0 entfallen.
 module SLib
 
-import ..SimLev   # chk_stop (Meldung ut1.seed, seit K43 T1-R5; erst zur Laufzeit gebraucht)
+import ..SimLev   # chk_stop (Meldung ut1.seed; erst zur Laufzeit gebraucht)
 const _DEPS = joinpath(@__DIR__, "..", "deps", "deps.jl")
 isfile(_DEPS) || error("SimLev: C-Bibliothek fehlt – Pkg.build(\"SimLev\") mit C-Compiler ausführen")
 include(_DEPS)
@@ -46,7 +46,7 @@ function _entropy!(st::Stream)
     st
 end
 
-# Abbruchhaken (seit 1.6.5, Entscheidungen 171, 188; bisher nur zwischen zwei Aufrufen): der Kern ruft ihn nur aus dem
+# Abbruchhaken (seit 1.6.5; bisher nur zwischen zwei Aufrufen): der Kern ruft ihn nur aus dem
 # aufrufenden Thread. Eine anstehende Unterbrechung (Strg-C) wirft Julia an der nächsten Sicherungsstelle; sie wird hier
 # im Rückruf selbst gefangen (kein Sprung durch C-Rahmen), der Kern bricht mit SL_EINTR ab und die Hülle wirft danach
 # InterruptException. Nur für Hüllen, die SL_EINTR so behandeln (_ctx_intr).
@@ -102,8 +102,8 @@ end
 # ── Seed, Ströme ───────────────────────────────────────────────
 
 """Seed prüfen: ganze Zahl mit |seed| < 2^53 wie R (`Integer` oder ganzzahlige Gleitkommazahl, kein `Bool`; Länge 1
-wie Einzelwert). Seit 1.6.4 ohne Eingabewert in der Meldung (Entscheidung 8, C-096) und wie R auch `42.0` (bis
-1.6.3 nur `Integer`); seit K43 T1-R5 mit dem Namen `fn` der Funktion (Baustein `ut1.seed`; bis dahin "seed: ganze
+wie Einzelwert). Seit 1.6.4 ohne Eingabewert in der Meldung und wie R auch `42.0` (bis
+1.6.3 nur `Integer`); mit dem Namen `fn` der Funktion (Baustein `ut1.seed`; bis dahin "seed: ganze
 Zahl erwartet")."""
 function check_seed(seed, fn::AbstractString = "simlev_seed")
     (seed isa Union{AbstractArray,Tuple} && length(seed) == 1) && (seed = first(seed))
@@ -291,7 +291,7 @@ rexp(n, rate = 1.0; stream = nothing) = _draw(_rexp, stream, _count(n), Float64(
 rgeom(n, prob; stream = nothing) = _draw(_rgeom, stream, _count(n), Float64(prob))
 rchisq(n, df; stream = nothing) = _draw(_rchisq, stream, _count(n), Float64(df))
 
-"""Länderblöcke von `bootstrap_pooled` im Kern (seit 1.6.5, Paket E, K40/CR2-6; `sl_pooled_draw`): Land und Zeile je
+"""Länderblöcke von `bootstrap_pooled` im Kern (seit 1.6.5; `sl_pooled_draw`): Land und Zeile je
 Periode und Pfad als `Matrix{Int}` (nper x n), dieselben Züge wie die Schleife bis 1.6.4."""
 function pooled_draw(nr, cw, L, nper, n; stream = nothing)
     rows = Int64[Int64(x) for x in nr]; w = Vector{Float64}(cw); np = Int(nper); nn = Int(n)
@@ -358,15 +358,15 @@ for (jl, c) in ((:_pt, :sl_pt_mt), (:_qt, :sl_qt_mt))
     end
 end
 
-"""Höchstwert für Parallelität (seit 1.6.4, Entscheidung 41b; `cores` und Kern-Threads): Zahl der Prozessoren,
+"""Höchstwert für Parallelität (seit 1.6.4; `cores` und Kern-Threads): Zahl der Prozessoren,
 mindestens 1, aus dem Kern (`sl_nprocs`; eine Quelle für R, Python und Julia)."""
 nprocs() = Int(ccall((:sl_nprocs, LIBSLC), Cint, ()))
 
 const _THREADS_HINT = Ref(false)
 
 """Threads der elementweisen Kerne (seit 1.6.0; `SIMLEV_THREADS`, gelesen in REnv): 0 = Höchstwert (Zahl der Prozessoren;
-bis 1.6.3 höchstens 8). Seit 1.6.4 (Entscheidung 41b) wird mehr als der Höchstwert mit einem Hinweis
-(einmal je Sitzung) begrenzt; wie `.sl_nthreads` in R. Seit 1.6.4 (Entscheidung 41c) zusätzlich je
+bis 1.6.3 höchstens 8). Seit 1.6.4 wird mehr als der Höchstwert mit einem Hinweis
+(einmal je Sitzung) begrenzt; wie `.sl_nthreads` in R. Seit 1.6.4 zusätzlich je
 `par_lapply`-Aufgabe höchstens `RParallel.thread_cap()` Threads, auch bei gesetztem `SIMLEV_THREADS`."""
 function nthreads()
     S = parentmodule(@__MODULE__)
@@ -398,7 +398,7 @@ mem_self() = ccall((:sl_mem_self, LIBSLC), Float64, ())
 "Messzeit vor dem Plan (Kern `sl_par_probe`): Start eines weiteren Laufs des Systems in Sekunden (seit 1.6.4)."
 par_probe(sys = 2, self_bytes = mem_self()) = ccall((:sl_par_probe, LIBSLC), Float64, (Cint, Float64), Cint(sys), Float64(self_bytes))
 
-"Laufende Prozesse laut System einschließlich des eigenen (-1 unbekannt; Kern `sl_load_running`, seit 1.6.4, Entscheidung 112)."
+"Laufende Prozesse laut System einschließlich des eigenen (-1 unbekannt; Kern `sl_load_running`, seit 1.6.4)."
 load_running() = ccall((:sl_load_running, LIBSLC), Float64, ())
 
 """
@@ -407,8 +407,8 @@ load_running() = ccall((:sl_load_running, LIBSLC), Float64, ())
 
 Planer für `cores = "auto"` (seit 1.6.4, Kern `sl_par_plan`; gleiche Regel wie R `.sl_par_plan`): `(Läufe, Kern-Threads
 je Lauf)` für `n` weitere Einheiten mit Rechenzeit `unit_s` (Sekunden) und Ergebnisgröße `unit_bytes` je Einheit.
-`sys` 2 = Julia (Task); `np` (Zahl der Prozessoren), `mem`, `self_bytes`, `running` (laufende Prozesse, Entscheidung
-112) und `env` lassen sich für Proben der Regel vorgeben (Testschalter für andere Rechnergrößen und Fremdlast, nicht
+`sys` 2 = Julia (Task); `np` (Zahl der Prozessoren), `mem`, `self_bytes`, `running` (laufende Prozesse)
+und `env` lassen sich für Proben der Regel vorgeben (Testschalter für andere Rechnergrößen und Fremdlast, nicht
 öffentlich).
 """
 function par_plan(n, unit_s, unit_bytes = 0.0; sys = 2, np::Integer = nprocs(), max_runs::Integer = np,
@@ -434,5 +434,6 @@ include("slib_linalg.jl")
 include("slib_opt.jl")   # Optimierer der C-Bibliothek slc (optim, Prüfhilfen)
 include("slib_models.jl")   # Modelle (GARCH/GJR, GPD, DCC, MS-GARCH und HMM, Bootstrap-Kerne)
 include("slib_prep.jl")     # seit 1.6.0: Kerne für Wirtsfunktionen (core/slc_prep.h), Brent fmin
+include("slib_cop.jl")      # seit 1.6.6: bivariate Copula-Familien (core/slc_cop.h)
 
 end # module SLib

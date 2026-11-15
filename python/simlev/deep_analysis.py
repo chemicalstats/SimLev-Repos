@@ -53,8 +53,9 @@ def _stats(name):
 
 
 def _message(text):
-    """``message()``: Hinweis auf stderr."""
-    sys.stderr.write(text + "\n")
+    """``message()``: Hinweis auf stderr (seit 1.6.6 über ``_util._message``, in Studien gesammelt)."""
+    from ._util import _message as m
+    m(text)
 
 
 def _to_date_days(x, what):
@@ -112,8 +113,8 @@ def _cor(x, y=None):
 
 
 def _rdiv(a, b):
-    """``a / b`` wie in R (IEEE: Division durch 0 ergibt ±Inf bzw. NaN, ohne ZeroDivisionError; seit 1.6.4,
-    Entscheidung 156). Bei b != 0 gleiche Bits wie ``/``."""
+    """``a / b`` wie in R (IEEE: Division durch 0 ergibt ±Inf bzw. NaN, ohne ZeroDivisionError; seit 1.6.4).
+    Bei b != 0 gleiche Bits wie ``/``."""
     with np.errstate(all="ignore"):
         return float(np.float64(a) / np.float64(b))
 
@@ -202,7 +203,7 @@ def _da_series(x, name):
         names = [str(c) for c in x.columns]
         if "date" not in names:
             chk_stop("c.m_da_series", name, ", ".join(names), "; nur eine Spalte: Trennzeichen prüfen (Semikolon-Dateien mit Semikolon als Trennzeichen und "
-                "Dezimalkomma einlesen)"   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+                "Dezimalkomma einlesen)"   # seit 1.6.5 sprachneutral
                 if len(names) == 1 else "")
         if "value" in names:
             vc = "value"
@@ -218,14 +219,14 @@ def _da_series(x, name):
                     name, num[0], ", ".join(num[1:])))
             vc = num[0]
         col = x[vc]
-        if isinstance(getattr(col, "dtype", None), pd.CategoricalDtype):   # Entscheidung 15
+        if isinstance(getattr(col, "dtype", None), pd.CategoricalDtype):
             chk_stop("spalte_faktor", "result_analysis", vc)
         if not _col_is_numeric(col):
             if len(_ext("data_prep", "_num_text_cols")(x[[vc]])):
                 _ext("data_prep", "_num_text_stop")(x, vc, name)
             chk_stop("c.m_da_series_3", name, vc)   # seit 1.6.4 ohne Klasse
         v = _as_numeric_col(col)
-        if chk_is_factor(x["date"]):   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+        if chk_is_factor(x["date"]):   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
             chk_stop("spalte_faktor", "result_analysis", "date")
         d = _to_date_days(x["date"], "'%s': Spalte 'date'" % name)
         fm = x.attrs.get("filled") if hasattr(x, "attrs") else None
@@ -249,13 +250,13 @@ def _da_series(x, name):
                                   dtype=bool)
         idx = np.flatnonzero(~np.isnan(d))
         idx = idx[np.argsort(d[idx], kind="stable")]
-        if idx.size < d.size:                  # seit 1.6.5 (CR2-D-10): Hinweis auf Zeilen ohne Datum
+        if idx.size < d.size:                  # seit 1.6.5: Hinweis auf Zeilen ohne Datum
             _message(chk_msg("c.da_ohne_datum", name, int(d.size - idx.size)))
         d, v, fl = d[idx], v[idx], fl[idx]
-        dup = _duplicated(d, from_last=True)   # duplicated(d, fromLast = TRUE) (data_prep; seit 1.6.4 ohne Liste, B-078)
+        dup = _duplicated(d, from_last=True)   # duplicated(d, fromLast = TRUE) (data_prep; seit 1.6.4 ohne Liste)
         if dup.any():
             _message("Hinweis: '%s' hat %d doppelte Daten; der letzte Wert je Datum wird verwendet." % (name, int(dup.sum())))
-            # seit 1.6.5 (CR2-D-10): je Datum der letzte vorhandene Wert (R .da_series)
+            # seit 1.6.5: je Datum der letzte vorhandene Wert (R .da_series)
             sel = []
             i = 0
             while i < d.size:
@@ -277,9 +278,7 @@ def _da_series(x, name):
             v = _fill_na(v, "locf")
         bad = np.flatnonzero(~np.isfinite(v) | (v <= 0))
         if bad.size:
-            raise ValueError("'%s': Wertspalte '%s' muss positive Niveaus enthalten (Kurse oder Indexstände, keine "
-                             "Renditen); %d Werte nicht endlich oder <= 0, z. B. am %s." % (
-                                 name, vc, bad.size, _fmt_date1(d[bad[0]])))   # seit 1.6.4 ohne den Wert
+            raise ValueError(chk_msg("m.da_series", name, vc, bad.size, _fmt_date1(d[bad[0]])))   # seit 1.6.4 ohne den Wert
         if len(v) < 2:
             chk_stop("c.m_da_series_5", name)
         return {"name": name, "date": d, "value": v, "filled": fl, "worth": None, "flows": None, "result": None}
@@ -311,7 +310,7 @@ def _da_deflate(s, inflation):
     scalar = _is_num_scalar(inflation)
     if not scalar and isinstance(inflation, (np.ndarray, list, tuple, pd.Series)) and not isinstance(inflation, pd.DataFrame):
         a = np.asarray(inflation.to_numpy() if isinstance(inflation, pd.Series) else inflation)
-        # seit 1.6.5 (CR2-X5-2): eine Series ist ein benannter Vektor (Preisindex), auch mit Länge 1
+        # seit 1.6.5: eine Series ist ein benannter Vektor (Preisindex), auch mit Länge 1
         if a.size == 1 and a.dtype.kind in "iuf" and not isinstance(inflation, pd.Series):
             inflation = float(a.ravel()[0])
             scalar = True
@@ -323,8 +322,7 @@ def _da_deflate(s, inflation):
                                                          "inflation"), dtype=np.float64)
     if np.isnan(cpi).any():
         ok = np.flatnonzero(~np.isnan(cpi))
-        raise ValueError("inflation: Preisindex erst ab %s bekannt, die Reihe '%s' beginnt am %s." % (
-            _fmt_date1(d[ok[0]]) if ok.size else "NA", s["name"], _fmt_date1(d[0])))
+        raise ValueError(chk_msg("m.da_deflate", _fmt_date1(d[ok[0]]) if ok.size else "NA", s["name"], _fmt_date1(d[0])))
     f = cpi / cpi[0]
     s = dict(s)
     s["defl"] = f
@@ -337,7 +335,7 @@ def _da_deflate(s, inflation):
 
 
 def _da_period_values(date, value, unit):
-    """Wertreihe auf Perioden-Endwerte reduzieren (letzter verfügbarer Tag). Seit 1.6.4 (B-078) über ganzzahlige
+    """Wertreihe auf Perioden-Endwerte reduzieren (letzter verfügbarer Tag). Seit 1.6.4 über ganzzahlige
     Perioden (Monat bzw. Jahr des Tages wie ``_dates``) und Text nur für die Periodenenden (``format_date`` wie
     bisher, also auch für Jahre < 1000 wie R); bei fehlenden Daten wie bisher über Text je Tag."""
     dd = _dates(date)
@@ -376,7 +374,7 @@ def _da_mwrr(s):
     sg = s.get("start_gross")
     start = sg if sg is not None else float(w[0])   # Start brutto wie cagr der Engine
     if not fi.size:
-        # seit 1.6.5 (Entscheidung 200): Startbetrag brutto (Kaufkosten am Starttag zählen), bis dahin w[0]
+        # seit 1.6.5: Startbetrag brutto (Kaufkosten am Starttag zählen), bis dahin w[0]
         if start > 0 and horizon > 0 and w[-1] >= 0:
             return _cagr_q(w[-1] / start, horizon)
         return _NA
@@ -402,7 +400,7 @@ def _da_drawdowns(date, value, top=10):
         return pd.DataFrame({"start": e, "trough": e, "end": e, "depth": np.zeros(0), "days_to_trough": np.zeros(0),
                              "days_to_recover": np.zeros(0), "days_total": np.zeros(0)})
     en = np.flatnonzero(neg & ~nxt)
-    # Tiefpunkt je Episode (erstes Minimum); seit 1.6.4 je Episode nur ihre Zeilen st..en (B-079; bis 1.6.3 je
+    # Tiefpunkt je Episode (erstes Minimum); seit 1.6.4 je Episode nur ihre Zeilen st..en (bis 1.6.3 je
     # Episode ein Vergleich über alle Zeilen, gleiche Indizes)
     tr = np.array([int(a) + int(np.argmin(dd[a:b + 1])) for a, b in zip(st, en)], dtype=np.int64)
     s0 = np.maximum(0, st - 1)
@@ -443,7 +441,7 @@ def _sum_any(v):
 
 
 def _da_metrics(s, rate, ppy, var_levels, dd_memo=None):
-    """Kennzahlen einer Reihe (``.da_metrics``) als ``pandas.Series``. ``dd_memo`` (Liste, seit 1.6.4, B-079): dort
+    """Kennzahlen einer Reihe (``.da_metrics``) als ``pandas.Series``. ``dd_memo`` (Liste, seit 1.6.4): dort
     ``(s, Episodentabelle)``, wenn sie ohne Gleitkomma-Meldung entstand (für ``drawdowns`` deren Kopf)."""
     val = s["value"]
     fl = s["filled"]
@@ -453,7 +451,7 @@ def _da_metrics(s, rate, ppy, var_levels, dd_memo=None):
     rfl = _da_rf(s["date"], rate, kk, s.get("defl"))
     rf = rfl["r"]
     yrs = float(s["date"][-1] - s["date"][0]) / 365.25
-    # seit 1.6.5 (Entscheidung 200, M4): bei einem Ergebnis von simulation() Bezug auf den Indexstand vor den
+    # seit 1.6.5: bei einem Ergebnis von simulation() Bezug auf den Indexstand vor den
     # Kaufkosten des Starttags (Basis 100 von result_index(), wie ttwror bzw. cagr der Engine); bis dahin val[0]
     b0 = 100.0 if s.get("result") is not None else val[0]
     tot = val[-1] / b0 - 1
@@ -464,10 +462,11 @@ def _da_metrics(s, rate, ppy, var_levels, dd_memo=None):
     peak = r_cummax(val)
     dd = 1 - val / peak
     mdd = float(np.max(dd))
-    ulcer = math.sqrt(r_mean(dd * dd))
+    ddk = dd[kk]   # seit 1.6.6 nur Zeilen mit echten Werten (R .da_metrics)
+    ulcer = math.sqrt(r_mean(ddk * ddk))
     mr = _period_returns(_da_period_values(s["date"], val, "month"))
     yr = _period_returns(_da_period_values(s["date"], val, "year"))
-    # seit 1.6.4 je Stufe ein Quantil für VaR und CVaR (B-110; bis 1.6.3 zweimal, gleiche Werte)
+    # seit 1.6.4 je Stufe ein Quantil für VaR und CVaR (bis 1.6.3 zweimal, gleiche Werte)
     qd = [_q1(r, a) for a in var_levels]
     var_d = [-q for q in qd]
     cvar_d = [-r_mean(r[r <= q]) for q in qd]
@@ -484,7 +483,7 @@ def _da_metrics(s, rate, ppy, var_levels, dd_memo=None):
             dd_memo.append((s, ddt))
     rf_ann = rfl["ann"]
     sdex = r_sd(ex)
-    # seit 1.6.5 (CR2-I-6): Streuung im Rundungsrauschen gilt als 0 (R .da_metrics, Kern sd_eff)
+    # seit 1.6.5: Streuung im Rundungsrauschen gilt als 0 (R .da_metrics, Kern sd_eff)
     zero_vol = not (sdex > 16 * math.sqrt(len(ex)) * 2.220446049250313e-16 *
                     (1 + (float(np.max(np.abs(ex))) if len(ex) else 0.0)))
     out = {
@@ -540,8 +539,7 @@ def _da_benchmark(s, b, rate, ppy, cagr_s, cagr_b):
     vb = b["value"][ib]
     keep = ~(s["filled"][is_][1:] | b["filled"][ib][1:])
     if int(keep.sum()) < 3:
-        raise ValueError("Benchmark '%s' und Reihe '%s' haben zu wenige gemeinsame Daten (%d gemeinsame Renditen, "
-                         "mindestens 3)." % (b["name"], s["name"], int(keep.sum())))
+        raise ValueError(chk_msg("m.da_benchmark", b["name"], s["name"], int(keep.sum())))
     kk = np.concatenate([[0], np.flatnonzero(keep) + 1]).astype(np.int64)
     rs = vs[kk][1:] / vs[kk][:-1] - 1
     rb = vb[kk][1:] / vb[kk][:-1] - 1
@@ -549,7 +547,7 @@ def _da_benchmark(s, b, rate, ppy, cagr_s, cagr_b):
     rf = rfl["r"]
     es = rs - rf
     eb = rb - rf
-    # seit 1.6.4 (Entscheidung 146) Division wie R: Benchmark ohne Schwankung ergibt Beta NaN (0/0) statt
+    # seit 1.6.4 Division wie R: Benchmark ohne Schwankung ergibt Beta NaN (0/0) statt
     # ZeroDivisionError, Alpha NaN und Treynor NA
     with np.errstate(all="ignore"):
         beta = float(np.float64(_cov(es, eb)) / np.float64(r_var(eb)))
@@ -565,7 +563,7 @@ def _da_benchmark(s, b, rate, ppy, cagr_s, cagr_b):
     dn = mrb < 0
     upc = _rdiv(gm(mrs[up]), gm(mrb[up])) if up.any() else _NA
     dnc = _rdiv(gm(mrs[dn]), gm(mrb[dn])) if dn.any() else _NA
-    # seit 1.6.4 (Entscheidung 156) Division wie R: Reihe ohne Schwankung (risk_free = 0) ergibt NaN statt
+    # seit 1.6.4 Division wie R: Reihe ohne Schwankung (risk_free = 0) ergibt NaN statt
     # ZeroDivisionError; ebenso die Quotienten oben, deren Nenner 0 werden kann
     sharpe_s = _rdiv(r_mean(es) * ppy, r_sd(es) * math.sqrt(ppy))
     rf_ann = rfl["ann"]
@@ -768,6 +766,30 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
         in Auf- und Abwärtsphasen, R², Up-/Down-Capture (Monatsbasis), Capture Spread, aktive Rendite, Tracking
         Error, Information Ratio, M² (Modigliani) und Treynor.
 
+        VaR und CVaR (historisch, je Tag und je Monat, Verluste positiv): VaR_α = -q_α mit dem Quantil q_α der
+        Renditen nach Typ 7 (lineare Interpolation, Standard von R ``quantile()``) und CVaR_α = minus dem Mittel aller
+        Renditen <= q_α. So rechnen auch PerformanceAnalytics (``ES(method = "historical")``) und empyrical; die Werte
+        sind mit diesen Paketen vergleichbar. ``scenario_risk()`` rechnet dagegen nach Rockafellar & Uryasev (2002): VaR
+        als Quantil Typ 1, CVaR als Mittel über genau die Wahrscheinlichkeitsmasse α der schlechtesten Szenarien, das
+        Grenzszenario anteilig. Dieser Weg ist kohärent, fällt monoton in α und passt zu ungleich gewichteten Szenarien
+        (etwa nach ``scenario_entropy_pooling()``). Auf denselben Renditen unterscheiden sich beide meist erst in der
+        vierten Stelle.
+
+        Formeln der Benchmark-Kennzahlen (Renditen r_t der Reihe und b_t des Benchmarks auf den gemeinsamen echten
+        Tagen, r_f risikoloser Zins je Periode, ppy Perioden je Jahr, Mittelwerte mean() arithmetisch, sd() mit Teiler
+        n - 1):
+
+        - Tracking Error TE = sd(r - b) √ppy, Information Ratio IR = mean(r - b) ppy / TE (Grinold & Kahn);
+        - Beta β = cov(r - r_f, b - r_f) / var(b - r_f), Treynor = mean(r - r_f) ppy / β;
+        - Up-Capture (Down-Capture): geometrisches Mittel der Monatsrenditen der Reihe in den Monaten mit
+          Benchmarkrendite > 0 (< 0), (∏(1 + r_m))^(1/n) - 1, geteilt durch dasselbe Mittel des Benchmarks in diesen
+          Monaten (Art von Morningstar); Capture Spread = Up- minus Down-Capture;
+        - Sharpe = mean(r - r_f) ppy / (sd(r - r_f) √ppy) (arithmetisch nach Sharpe 1994, wie quantstats und empyrical).
+
+        Schiefe und Kurtosis (Exzess) sind die stichprobenbereinigten Größen G1 und G2. PerformanceAnalytics rechnet
+        Information Ratio, Treynor und standardmäßig auch Sharpe geometrisch und die Capture-Kennzahlen auf anderer
+        Grundlage; die Werte weichen daher ab.
+
     Beispiel::
 
         import numpy as np, pandas as pd, simlev
@@ -808,7 +830,7 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
             or any(math.isnan(float(e)) for e in vl) or any(float(e) <= 0 or float(e) >= 1 for e in vl)):
         chk_stop("c.m_result_analysis_3")
     var_levels = np.asarray(vl, dtype=np.float64)
-    # seit 1.6.4 (B-052, B-045, B-012): var_levels ohne doppelte Werte, top_drawdowns eine ganze Zahl >= 0 oder Inf,
+    # seit 1.6.4: var_levels ohne doppelte Werte, top_drawdowns eine ganze Zahl >= 0 oder Inf,
     # risk_free und inflation als einzelne Zahl endlich (inflation > -100)
     if len(set(var_levels.tolist())) != var_levels.size:
         chk_stop("e1.doppelt", fn, "var_levels")
@@ -841,7 +863,7 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
                                           and len(benchmark) and all(isinstance(e, str) for e in benchmark)):
             bl = [benchmark] if isinstance(benchmark, str) else list(benchmark)
             if len(bl) != 1 or bl[0] not in ser:
-                raise ValueError("benchmark muss ein Name aus x sein (%s)." % ", ".join(order))
+                raise ValueError(chk_msg("c.m_result_analysis_4", ", ".join(order)))
             bname = bl[0]
             bser = ser[bname]
         else:
@@ -855,7 +877,7 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
         s = ser[k]
         nn = int((~s["filled"][1:]).sum())
         if nn < 2:
-            raise ValueError("'%s': zu kurz (%d Renditen ohne gefüllte Tage, mindestens 2)." % (s["name"], nn))
+            raise ValueError(chk_msg("m.result_analysis", s["name"], nn))
     if inflation is not None:
         ser = {k: _da_deflate(ser[k], inflation) for k in order}
         if bname is not None:
@@ -865,7 +887,7 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
     rf_memo = []
 
     def rf_of(s):
-        # seit 1.6.4 je Reihe einmal (B-110), wenn ohne Gleitkomma-Meldung gerechnet (sonst je Aufruf wie bisher)
+        # seit 1.6.4 je Reihe einmal, wenn ohne Gleitkomma-Meldung gerechnet (sonst je Aufruf wie bisher)
         for e in rf_memo:
             if e[0] is s:
                 return e[1]
@@ -884,7 +906,7 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
 
     dd_memo = []
     mets = {k: _da_metrics(ser[k], rf_of(ser[k]), ppy_of(ser[k]), var_levels, dd_memo) for k in order}
-    for k in order:                            # seit 1.6.5 (CR2-I-6): Hinweis bei Sharpe ohne Schwankung
+    for k in order:                            # seit 1.6.5: Hinweis bei Sharpe ohne Schwankung
         if np.isnan(mets[k]["sharpe"]) and not np.isnan(mets[k]["volatility"]):
             _message(chk_msg("c.da_sharpe", k))
     met = pd.DataFrame({k: mets[k].to_numpy() for k in order}, index=list(mets[order[0]].index))
@@ -907,7 +929,7 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
     seasonality = pd.DataFrame({k: _col_means(monthly[k].iloc[:, :12].to_numpy(dtype=np.float64), na_rm=True)
                                 for k in order}, index=_MONTH_ABB, columns=order)
     def dd_of(sk):
-        # seit 1.6.4 Kopf der in _da_metrics gemerkten Episodentabelle (B-079; gleiche stabile Sortierung)
+        # seit 1.6.4 Kopf der in _da_metrics gemerkten Episodentabelle (gleiche stabile Sortierung)
         for e in dd_memo:
             if e[0] is sk:
                 return e[1].iloc[:max(0, int(min(top_drawdowns, len(e[1]))))].reset_index(drop=True)
@@ -1071,7 +1093,7 @@ class SimLevAnalysis(RList):
         sys.stdout.write(_fmt.print_matrix(Ar) + "\n")
         for nm, d in self["drawdowns"].items():
             sys.stdout.write("\n  Größte Drawdowns: %s\n" % nm)
-            if len(d) == 0:                    # seit 1.6.5 (CR2-X10-2) statt der leeren Tabelle
+            if len(d) == 0:                    # seit 1.6.5 statt der leeren Tabelle
                 sys.stdout.write("  (keine Drawdowns)\n")
                 continue
             d = d.copy()
@@ -1114,7 +1136,7 @@ def _plot_analysis(x, type=("overview", "growth", "drawdown", "rolling", "annual
     type = _match_arg(type, ("overview", "growth", "drawdown", "rolling", "annual", "monthly"))  # noqa: A001
     nms = list(x["monthly"].keys())
     if type == "monthly":
-        # seit 1.6.5 (CR2-C-4): genau ein Name oder eine ganze Zahl 1..k (R plot.SimLevAnalysis)
+        # seit 1.6.5: genau ein Name oder eine ganze Zahl 1..k (R plot.SimLevAnalysis)
         sv = series
         if isinstance(sv, (list, tuple, np.ndarray)):
             sv = list(np.ravel(np.asarray(sv, dtype=object)))
@@ -1127,7 +1149,7 @@ def _plot_analysis(x, type=("overview", "growth", "drawdown", "rolling", "annual
         else:
             bad = True
         if bad:
-            raise ValueError("series: Name oder Nummer einer Reihe (%s)." % ", ".join(nms))
+            raise ValueError(chk_msg("c.m_plot_simlevanalysis", ", ".join(nms)))
     if type in ("overview", "rolling") and metric not in _ROLL_COLS:
         chk_stop("c.m_plot_simlevanalysis_2")
     sers = x["series"]
@@ -1230,7 +1252,7 @@ def _plot_analysis(x, type=("overview", "growth", "drawdown", "rolling", "annual
         M = 100 * raw
         fin = M[np.isfinite(M)]
         lim = 1.0 if fin.size == 0 else _jl_maximum(np.abs(fin))
-        if lim == 0:                           # seit 1.6.5 (CR2-C-4): ohne Monatsänderung wie ohne Werte
+        if lim == 0:                           # seit 1.6.5: ohne Monatsänderung wie ohne Werte
             lim = 1.0
         pal = _ana_ramp(["#B5562B", "#F7F3EE", "#2C6E9B"], 41)
         ny = M.shape[0]

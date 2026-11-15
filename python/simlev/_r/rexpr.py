@@ -63,8 +63,8 @@ from . import fmt as _fmt
 from . import libm as _libm
 from . import stats as _stats
 from . import rnum as _rnum
-from . import _wctype as _wct   # glibc-Zeichenklassen (seit 1.6.4, C-026)
-from . import rformat as _rformat   # r_deparse_str (seit 1.6.4, C-089)
+from . import _wctype as _wct   # glibc-Zeichenklassen (seit 1.6.4)
+from . import rformat as _rformat   # r_deparse_str (seit 1.6.4)
 from .linalg import RError   # eine Klasse für RExpr und stats (seit 1.6.3)
 from .rnum import NA_REAL, _bits
 
@@ -95,11 +95,11 @@ class CHR(list):
 
 class DAT(list):
     """Datumsvektor: Tage seit 1970-01-01 als double wie R (auch mit Bruchteilen und ±Inf; NA = ``NA_REAL``, NaN = andere
-    NaN). Seit 1.6.4 (C-003, Entscheidung 97); bis 1.6.3 ganze Tage (``int``, abgerundet) mit ``None`` als NA."""
+    NaN). Seit 1.6.4; bis 1.6.3 ganze Tage (``int``, abgerundet) mit ``None`` als NA."""
 
 
 class DIF(list):
-    """Zeitdifferenz in Tagen (schlanke Nachbildung von R's difftime mit units = "days", seit 1.6.4, Entscheidung 105):
+    """Zeitdifferenz in Tagen (schlanke Nachbildung von R's difftime mit units = "days", seit 1.6.4):
     Ergebnis von Datum - Datum; Werte wie ``NUM``."""
 
 
@@ -107,7 +107,7 @@ def _warn(msg):
     warnings.warn(msg, UserWarning, stacklevel=2)
 
 
-_MAX_LEN = 100000000   # seit 1.6.4 (C-006, Entscheidung 79): höchstens 1e8 Werte je Vektor (wie Entscheidung 16)
+_MAX_LEN = 100000000   # seit 1.6.4: höchstens 1e8 Werte je Vektor
 
 
 def _len_error():
@@ -115,11 +115,17 @@ def _len_error():
     _error(EINGABE["sp.rexpr_laenge"] % _MAX_LEN)
 
 
+def _eg(key):
+    """Vorlage der Tabelle eingabe (``core/meldungen.tsv``; seit 1.6.6 auch für die Meldungen von RExpr)."""
+    from .._meldungen import EINGABE
+    return EINGABE[key]
+
+
 def _error(msg):
     raise RError(msg)
 
 
-# ── Namen (seit 1.6.4, C-001, Entscheidung 97) ───────────────────────────────────────────────────────────────────────
+# ── Namen (seit 1.6.4) ───────────────────────────────────────────────────────────────────────
 # Ein Vektor trägt Namen wie in R als Attribut ``names`` (Liste von str, None = NA); ohne Namen fehlt das Attribut.
 # Namen entstehen in c(), as.Date und quantile und laufen wie in R durch [, Operatoren, Math-Funktionen, is.na & Co.,
 # ifelse, rep, cumsum, nchar, pmin/pmax; as.numeric & Co., [[, Zusammenfassungen und %in% lassen sie fallen. Nach außen
@@ -201,6 +207,7 @@ class Lexer:
         self.col = 0
         self.hist = []
         self.ctxline = 1
+        self.kurz = False
         self.cstack = [" "]
         self.eat = False
         self.saved = None
@@ -248,6 +255,25 @@ def _nbytes(ch):
     return len(ch.encode("utf-8", "surrogateescape"))
 
 
+def _ctx_kurz(L, line, col):
+    """Kurzform des Kontexts eines Syntaxfehlers in Bedingungstexten von SimLev (``kurz=True``; seit 1.6.6 für jede
+    Textlänge; gleiche Regel in R ``.e5_parse_ctx`` und Julia): die
+    Fehlerzeile bis zur Fehlerstelle (Spalte wie der Zerleger: +1 je Zeichen, Tabulator auf Vielfache von 8), gekürzt
+    auf die letzten 80 Zeichen, Tabulator als ein Leerzeichen; eine Zeile hinter dem Text ist leer. Bis 1.6.5 bei
+    Texten bis 256 Bytes der Kontext des Zerlegers von R (zwei Zeilen, je höchstens 192 Bytes)."""
+    lines = "".join(L.cs).split("\n")
+    cur = lines[line - 1] if 1 <= line <= len(lines) else ""
+    c = 0
+    k = 0
+    while c < col and k < len(cur):
+        c += 1
+        if cur[k] == "\t":
+            c = (c + 7) & ~7
+        k += 1
+    sh = cur[:k].replace("\t", " ")
+    return sh[-80:] if len(sh) > 80 else sh
+
+
 def _ctx_lines(L):
     """Kontextzeilen der Fehlermeldung (source.c: getParseContext, tabExpand)."""
     s = "".join(L.cs[:L.pos])
@@ -285,8 +311,8 @@ def _ctx_lines(L):
 
 
 def _ctx_long(L, line, col):
-    """Kontext langer Syntaxfehler (seit 1.6.5, CR2-X10-1; gleiche Regel in R ``.e5_parse_ctx`` und Julia): ist der
-    ganze Text länger als 256 Bytes (seit PR2-3; vorher der Text bis zur Fehlerstelle), nur die Fehlerzeile bis zur Fehlerstelle (Spalte wie der Zerleger:
+    """Kontext langer Syntaxfehler (seit 1.6.5; gleiche Regel in R ``.e5_parse_ctx`` und Julia): ist der
+    ganze Text länger als 256 Bytes (vorher der Text bis zur Fehlerstelle), nur die Fehlerzeile bis zur Fehlerstelle (Spalte wie der Zerleger:
     +1 je Zeichen, Tabulator auf Vielfache von 8), gekürzt auf die letzten 80 Zeichen, Tabulator als ein Leerzeichen;
     sonst ``None`` (Kontext wie R)."""
     lines = "".join(L.cs).split("\n")
@@ -309,7 +335,7 @@ def _ctx_long(L, line, col):
 
 def _parse_errmsg(L, line, col, msg):
     head = "<text>:%d:%d: %s" % (line, col, msg)
-    sh = _ctx_long(L, line, col)
+    sh = _ctx_kurz(L, line, col) if L.kurz else _ctx_long(L, line, col)
     if sh is not None:
         hd = "%d: " % line
         return head + "\n" + hd + sh + "\n" + "^".rjust(len(hd) + len(sh) + 1)
@@ -373,13 +399,13 @@ def _isblank_u(c):
 
 
 def _isletter(c):
-    """Anfang eines Namens wie R (glibc iswalpha in C.UTF-8; seit 1.6.4, C-026: auch Buchstabenziffern Nl wie Ⅳ und
+    """Anfang eines Namens wie R (glibc iswalpha in C.UTF-8; seit 1.6.4: auch Buchstabenziffern Nl wie Ⅳ und
     Ziffern anderer Schriften wie ٣, bis 1.6.3 nur Unicode-Kategorie L*)."""
     return _wct.iswalpha(c)
 
 
 def _isalnum_u(c):
-    """Weiteres Zeichen eines Namens wie R (glibc iswalnum in C.UTF-8; seit 1.6.4, C-026)."""
+    """Weiteres Zeichen eines Namens wie R (glibc iswalnum in C.UTF-8; seit 1.6.4)."""
     return _wct.iswalnum(c)
 
 
@@ -595,12 +621,13 @@ def _string(L, quote, forsym, fl, fc):
                     if c != "}":
                         if big:
                             _lexerr(L, "invalid \\U{xxxxxxxx} sequence")
-                        _error("invalid \\u{xxxx} sequence (line %d)" % L.line)
+                        # seit 1.6.6 ohne Zeilenangabe: R 4.3.3 nennt hier eine zufällige Zahl
+                        _error("invalid \\u{xxxx} sequence")
                 if val == 0:
                     _lexerr(L, "nul character not allowed")
                 if big and val > 0x10FFFF:
                     _lexerr(L, ("invalid \\U{xxxxxxxx} value %6x" if delim else "invalid \\Uxxxxxxxx value %6x") % val)
-                if 0xD800 <= val <= 0xDFFF:   # seit 1.6.4 wie R (C-089, P11-B3)
+                if 0xD800 <= val <= 0xDFFF:   # seit 1.6.4 wie R (P11-B3)
                     L.warns.append("unpaired surrogate Unicode point %x" % val)
                 buf.extend(chr(val).encode("utf-8", "surrogatepass"))
                 use_wcs = True
@@ -616,7 +643,7 @@ def _string(L, quote, forsym, fl, fc):
         return Tok("INCOMPLETE_STRING", None, fl, fc)
     s = bytes(buf).decode("utf-8", "surrogateescape")
     if forsym:
-        if s == "":   # seit 1.6.4 wie R install("") beim Zerlegen (C-025)
+        if s == "":   # seit 1.6.4 wie R install("") beim Zerlegen
             _error("attempt to use zero-length variable name")
         return Tok("SYMBOL", s, fl, fc)
     if use_wcs and oct_or_hex:
@@ -816,7 +843,7 @@ def _ifpop(L):
         L.cstack.pop()
 
 
-# Kontextstapel wie R's gram.y (CONTEXTSTACK_SIZE 50): seit 1.6.4 (C-006) mit R's Grenze und Meldung
+# Kontextstapel wie R's gram.y (CONTEXTSTACK_SIZE 50): seit 1.6.4 mit R's Grenze und Meldung
 # „contextstack overflow (<input>:Zeile:Spalte)“; bis 1.6.3 ohne Grenze (Python RecursionError, Julia Stapelüberlauf)
 _CONTEXTSTACK_SIZE = 50
 
@@ -930,8 +957,8 @@ class Parser:
     def __init__(self, L):
         self.L = L
         self.la = None
-        self.depth = 0   # Schachtelung von _expr (seit 1.6.4, C-006)
-        self.cplx = False   # komplexe Konstante gesehen (seit 1.6.5, PR2-4: Ablehnung erst nach dem Zerlegen)
+        self.depth = 0   # Schachtelung von _expr (seit 1.6.4)
+        self.cplx = False   # komplexe Konstante gesehen (seit 1.6.5: Ablehnung erst nach dem Zerlegen)
 
 
 def _peek(P):
@@ -969,7 +996,7 @@ _SPECIAL_SYMS = {"if", "while", "repeat", "for", "break", "next", "return", "fun
                  "||", "!", "<-", "<<-", "=", "$", "[", "[[", "$<-", "[<-", "[[<-"}
 
 
-#: höchste Schachtelungstiefe eines Ausdrucks (seit 1.6.4, Entscheidung 75): Tiefe des Syntaxbaums wie R's
+#: höchste Schachtelungstiefe eines Ausdrucks (seit 1.6.4): Tiefe des Syntaxbaums wie R's
 #: Aufrufbaum (jeder Aufruf, auch Operator, Klammer, Index, eine Ebene; Namen und Konstanten 0)
 _MAX_DEPTH = 200
 
@@ -999,7 +1026,7 @@ def _tree_depth(e):
 
 
 def _expr(P, minbp, ctx, first=None):
-    # seit 1.6.4 (C-006): mehr als _MAX_DEPTH + 1 geschachtelte Teilausdrücke ergeben einen Baum tiefer als _MAX_DEPTH
+    # seit 1.6.4: mehr als _MAX_DEPTH + 1 geschachtelte Teilausdrücke ergeben einen Baum tiefer als _MAX_DEPTH
     P.depth += 1
     if P.depth > _MAX_DEPTH + 1:
         _depth_error()
@@ -1037,15 +1064,16 @@ def _expr0(P, minbp, ctx, first=None):
             lhs = _mkcall(_OPNAME[k], [lhs, Node("sym", r.val) if r.kind == "SYMBOL" else Node("const", CHR([r.val]))],
                           t.line, t.col)
             continue
-        if k == "PIPEBIND":
-            _error("'=>' is disabled; set '_R_USE_PIPEBIND_' envvar to a true value to enable it (<input>:%d:%d)"
-                   % (t.line, t.col))
         rctx = "assign" if k == "EQ_ASSIGN" else (ctx if k == "QUESTION" else "expr")
         rbp = bp - 1 if assoc == "right" else bp
-        if k == "EQ_ASSIGN":   # seit 1.6.4 (C-024) wie R's Grammatik: rechts darf '<-' stehen (a = b <- 3)
+        if k == "EQ_ASSIGN":   # seit 1.6.4 wie R's Grammatik: rechts darf '<-' stehen (a = b <- 3)
             rbp = 4
         r1 = _peek(P)
         rhs = _expr(P, rbp, rctx)
+        if k == "PIPEBIND":
+            # seit 1.6.6 wie R erst nach dem rechten Ausdruck (ein Syntaxfehler darin kommt zuerst)
+            _error("'=>' is disabled; set '_R_USE_PIPEBIND_' envvar to a true value to enable it (<input>:%d:%d)"
+                   % (t.line, t.col))
         if k == "LEFT_ASSIGN":
             lhs = _mkcall(t.val, [lhs, rhs], t.line, t.col)
         elif k == "RIGHT_ASSIGN":
@@ -1094,8 +1122,8 @@ def _expect(P, k):
 def _primary(P, t):
     k = t.kind
     if k == "NUM":
-        if isinstance(t.val, str):   # 1i, NA_complex_: seit 1.6.4 in allen drei Sprachen abgelehnt (Entscheidung 64)
-            P.cplx = True            # seit 1.6.5 (PR2-4, Entscheidung 199): erst nach dem Zerlegen wie R
+        if isinstance(t.val, str):   # 1i, NA_complex_: seit 1.6.4 in allen drei Sprachen abgelehnt
+            P.cplx = True            # seit 1.6.5: erst nach dem Zerlegen wie R
         return Node("const", t.val, line=t.line, col=t.col)
     if k == "STR" or k == "SYMBOL":
         n = _peek(P)
@@ -1150,7 +1178,7 @@ def _primary(P, t):
                 s = _next(P)
                 if s.kind != "SYMBOL":
                     _synerr(P, s)
-                if s.val in formals:   # seit 1.6.4 wie R's CheckFormalArgs (C-024)
+                if s.val in formals:   # seit 1.6.4 wie R's CheckFormalArgs
                     _error("repeated formal argument '%s' (<input>:%d:%d)" % (s.val, s.line, s.col))
                 formals.append(s.val)
                 if _peek(P).kind == "EQ_ASSIGN":
@@ -1261,8 +1289,9 @@ def _has_placeholder(e):
     return any(_has_placeholder(a) for a in e.args)
 
 
-def _parse_all(s):
+def _parse_all(s, kurz=False):
     L = Lexer(s + "\n")
+    L.kurz = kurz
     P = Parser(L)
     exprs = []
     while True:
@@ -1280,12 +1309,12 @@ def _parse_all(s):
         t = _next(P)
         if t.kind not in ("NL", "SEMI"):
             _synerr(P, t)
-        if _tree_depth(e) > _MAX_DEPTH:   # seit 1.6.4 (C-006, Entscheidung 75)
+        if _tree_depth(e) > _MAX_DEPTH:   # seit 1.6.4
             _depth_error()
         if _has_placeholder(e):
             _error("invalid use of pipe placeholder (<input>:%d:%d)" % (L.line - 1 if t.kind == "NL" else L.line, L.col))
         exprs.append(e)
-    # seit 1.6.5 (PR2-4, Entscheidung 199): komplexe Zahlen erst nach dem Zerlegen des ganzen Textes abgelehnt wie R
+    # seit 1.6.5: komplexe Zahlen erst nach dem Zerlegen des ganzen Textes abgelehnt wie R
     # (.e5_rexpr_parse: Syntaxfehler, dann Tiefe, dann komplexe Zahlen; bis dahin Ablehnung schon beim Zerlegen)
     if P.cplx:
         from .._meldungen import EINGABE
@@ -1295,23 +1324,24 @@ def _parse_all(s):
 
 _CACHE = {}
 _CACHE_LOCK = threading.Lock()
-_CACHE_MAX = 1000   # seit 1.6.4 (C-069): höchstens so viele Regeltexte, danach fällt der älteste weg (bis 1.6.3 ohne Grenze)
+_CACHE_MAX = 1000   # seit 1.6.4: höchstens so viele Regeltexte, danach fällt der älteste weg (bis 1.6.3 ohne Grenze)
 
 
-def parse_r(s):
+def parse_r(s, kurz=False):
     """Text in R-Syntax zerlegen wie ``parse(text = s)``.
 
     Mehrere Elemente einer Liste/eines Arrays werden zeilenweise verbunden.
-    Syntaxfehler → :class:`RError` (``ValueError``) mit R's Meldung;
+    Syntaxfehler → :class:`RError` (``ValueError``) mit R's Meldung (seit 1.6.6 mit ``kurz=True`` wie die
+    Bedingungstexte von SimLev mit der Kurzform des Kontexts für jede Textlänge, R ``.e5_parse_ctx``);
     Warnungen des Lexers (z. B. zu ``1.5L``) bei jedem Aufruf. Ergebnisse
-    werden zwischengespeichert (seit 1.6.4 höchstens ``_CACHE_MAX`` Texte, C-069).
+    werden zwischengespeichert (seit 1.6.4 höchstens ``_CACHE_MAX`` Texte).
     """
     if not isinstance(s, str):
         s = "\n".join(str(x) for x in s)
     with _CACHE_LOCK:
         hit = _CACHE.get(s)
     if hit is None:
-        hit = _parse_all(s)
+        hit = _parse_all(s, kurz)
         with _CACHE_LOCK:
             if s not in _CACHE:
                 while len(_CACHE) >= _CACHE_MAX:
@@ -1373,7 +1403,7 @@ def _from_seq(v):
         return LGL([None for _ in v])
     if all(isinstance(x, (bool, np.bool_)) for x in nonna):
         return LGL([None if _nanlike(x) else bool(x) for x in v])
-    # seit 1.6.5 (CR2-C-11, wie Julia): Wahrheitswerte neben Zahlen werden wie in R c() zu Zahlen (bis 1.6.4 keine Daten)
+    # seit 1.6.5 (wie Julia): Wahrheitswerte neben Zahlen werden wie in R c() zu Zahlen (bis 1.6.4 keine Daten)
     if any(isinstance(x, (bool, np.bool_)) for x in nonna) and \
             all(isinstance(x, (int, float, np.integer, np.floating)) for x in nonna):
         v = [int(x) if isinstance(x, (bool, np.bool_)) else x for x in v]
@@ -1406,7 +1436,7 @@ def from_python(v):
         return LGL([None])
     if isinstance(v, (bool, np.bool_)):
         return LGL([bool(v)])
-    if isinstance(v, (np.timedelta64, _dt.timedelta)):   # seit 1.6.5 (CR2-F-9): Zeitspannen sind keine Daten (wie
+    if isinstance(v, (np.timedelta64, _dt.timedelta)):   # seit 1.6.5: Zeitspannen sind keine Daten (wie
         return None                                      # pd.Timedelta; np.timedelta64 bis 1.6.4 Rohfehler)
     if isinstance(v, (int, np.integer)):
         return INT([int(v)]) if _int_ok(int(v)) else NUM([float(v)])
@@ -1423,12 +1453,12 @@ def from_python(v):
         if isinstance(v.dtype, pd.CategoricalDtype):
             return from_python(pd.Categorical(v))
         if v.dtype.kind == "M":
-            # seit 1.6.5 (CR2-F-9): mit Zeitzone der Ortstag wie beim Einzelwert (bis 1.6.4 der UTC-Tag samt Warnung)
+            # seit 1.6.5: mit Zeitzone der Ortstag wie beim Einzelwert (bis 1.6.4 der UTC-Tag samt Warnung)
             if getattr(v.dtype, "tz", None) is not None:
                 v = v.dt.tz_localize(None) if isinstance(v, pd.Series) else v.tz_localize(None)
             return from_python(np.asarray(v.to_numpy(), dtype="datetime64[ns]").astype("datetime64[D]"))
         if pd.api.types.is_extension_array_dtype(v.dtype) and v.dtype.kind in "biuf":
-            # seit 1.6.4 (C-027): Nullable-Spalten (Int64, Float64, boolean) mit pd.NA als NA wie R und Julia,
+            # seit 1.6.4: Nullable-Spalten (Int64, Float64, boolean) mit pd.NA als NA wie R und Julia,
             # ganzzahlige bleiben ganzzahlig (bis 1.6.3 NaN bzw. Kommazahl)
             return _from_seq(list(v.to_numpy(dtype=object, na_value=None)))
         if v.dtype.kind in "biuf":
@@ -1441,7 +1471,7 @@ def from_python(v):
     if isinstance(v, np.ndarray):
         a = v.ravel(order="F")
         k = a.dtype.kind
-        # seit 1.6.5 (CR2-A-8) als Feld statt je Element (gleiche Werte und Bits)
+        # seit 1.6.5 als Feld statt je Element (gleiche Werte und Bits)
         if k == "b":
             return LGL(a.tolist())
         if k in "iu":
@@ -1458,7 +1488,7 @@ def from_python(v):
             return NUM(f.tolist())
         if k == "M":
             d = a.astype("datetime64[D]")
-            f = d.astype(np.int64).astype(np.float64)   # Tage als double (seit 1.6.4, C-003)
+            f = d.astype(np.int64).astype(np.float64)   # Tage als double (seit 1.6.4)
             f[np.isnat(d)] = NA_REAL
             return DAT(f.tolist())
         if k in "US":
@@ -1472,7 +1502,7 @@ def from_python(v):
 def to_python(v):
     """R-Vektor → natürliche Python-Form (numpy-Array)."""
     if isinstance(v, LGL):
-        if None in v:   # seit 1.6.5 Suche in C statt Generator (CR2-A-8; gleiche Werte)
+        if None in v:   # seit 1.6.5 Suche in C statt Generator (gleiche Werte)
             a = np.empty(len(v), dtype=object)
             a[:] = list(v)
             return a
@@ -1482,7 +1512,7 @@ def to_python(v):
             return np.array([NA_REAL if x is None else float(x) for x in v], dtype=np.float64)
         return np.array(list(v), dtype=np.int64)
     if isinstance(v, (NUM, DIF)):
-        # seit 1.6.5 (CR2-A-8) als Feld: NaN ohne NA-Nutzlast wird nan, NA bleibt (gleiche Bits wie je Element)
+        # seit 1.6.5 als Feld: NaN ohne NA-Nutzlast wird nan, NA bleibt (gleiche Bits wie je Element)
         f = np.array(v, dtype=np.float64)
         nan = np.isnan(f)
         if nan.any():
@@ -1493,10 +1523,10 @@ def to_python(v):
         a[:] = list(v)
         return a
     if isinstance(v, DAT):
-        # seit 1.6.4 (C-003): Bruchteile abgerundet; NA, NaN, ±Inf und Beträge über 1e15 Tage als NaT (bis 1.6.3 nur
+        # seit 1.6.4: Bruchteile abgerundet; NA, NaN, ±Inf und Beträge über 1e15 Tage als NaT (bis 1.6.3 nur
         # ganze Tage im Vektor)
         if all(t is float for t in map(type, v)):
-            # als Feld (seit 1.6.4, C-032; bis dahin je Element): floor exakt, |x| <= 1e15 < 2^53, dieselben Tage
+            # als Feld (seit 1.6.4; bis dahin je Element): floor exakt, |x| <= 1e15 < 2^53, dieselben Tage
             f = np.array(v, dtype=np.float64)
             with np.errstate(invalid="ignore"):
                 ok = np.isfinite(f) & (np.abs(f) <= 1e15)
@@ -1518,7 +1548,7 @@ def _as_lgl(v):
         return LGL([None if x != x else x != 0 for x in v])
     if isinstance(v, CHR):
         return LGL([_lgl_str(x) for x in v])
-    return LGL([None if x != x else x != 0 for x in v])   # DAT, DIF wie double (seit 1.6.4, C-003)
+    return LGL([None if x != x else x != 0 for x in v])   # DAT, DIF wie double (seit 1.6.4)
 
 
 def _lgl_str(x):
@@ -1535,7 +1565,7 @@ def _as_num(v):
     if isinstance(v, NUM):
         return v
     if isinstance(v, (DAT, DIF)):
-        return NUM(v)   # Tage als double, Bits unverändert (seit 1.6.4, C-003)
+        return NUM(v)   # Tage als double, Bits unverändert (seit 1.6.4)
     if isinstance(v, (LGL, INT)):
         return NUM([NA_REAL if x is None else float(x) for x in v])
     bad = False
@@ -1608,8 +1638,8 @@ def _as_chr(v):
 def _date_chr(x):
     """``as.character(<Date>)`` wie R 4.3.3 (as.character.POSIXt über Date2POSIXlt): ``"%d-%02d-%02d"`` mit dem Jahr
     ohne Auffüllen (``"53-06-19"``, ``"-1-01-01"``, ``"12345-01-01"``), Bruchteile abgerundet; NA bleibt NA, NaN, ±Inf
-    und Jahre außerhalb von int als Zahltext (``"NaN"``, ``"Inf"``, ``"1e+15"``). Seit 1.6.4 (C-003, C-005,
-    Entscheidung 97); bis 1.6.3 ISO-Text mit vierstelligem Jahr."""
+    und Jahre außerhalb von int als Zahltext (``"NaN"``, ``"Inf"``, ``"1e+15"``). Seit 1.6.4;
+    bis 1.6.3 ISO-Text mit vierstelligem Jahr."""
     if x != x and isna_strict(x):
         return None
     if math.isfinite(x):
@@ -1624,7 +1654,7 @@ def _date_chr(x):
 def _days_from_civil(y, m, d):
     """Tage seit 1970-01-01 im proleptischen gregorianischen Kalender (auch Jahr 0)."""
     y -= m <= 2
-    era = y // 400   # seit 1.6.5 (CR2-O-6): // rundet schon ab (bis 1.6.4 die Korrektur der C-Division dazu)
+    era = y // 400   # seit 1.6.5: // rundet schon ab (bis 1.6.4 die Korrektur der C-Division dazu)
     yoe = y - era * 400
     doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
     return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
@@ -1662,7 +1692,7 @@ def _strptime_ymd(x, sep):
     return _days_from_civil(y, m, d)
 
 
-# ── strptime wie R 4.3.3 (seit 1.6.4, C-002, Entscheidung 97) ────────────────────────────────────────────────────────
+# ── strptime wie R 4.3.3 (seit 1.6.4) ────────────────────────────────────────────────────────
 # Übertragung von w_strptime_internal (src/main/Rstrptime.h, Fassung für Mehrbyte-Locales wie C.UTF-8) und der
 # Nachbearbeitung in do_strptime/glibc_fix/validate_tm/POSIXlt2Date (src/main/datetime.c), soweit sie das Datum
 # bestimmt: Namen von Monat und Wochentag englisch (C-Locale), Groß-/Kleinschreibung nur ASCII, Leerraum im Format wie
@@ -2235,7 +2265,7 @@ def _glibc_fix(tm):
 
 def _strptime1(x, fmt, utc=True):
     """Ein Element von as.Date(strptime(x, fmt, tz)): Tage seit 1970-01-01 (float) oder NA_REAL; ``utc`` für tz = "GMT"
-    (mit format), sonst wie R die Systemzeitzone (tryFormats; nur für %z wirksam, Entscheidung 108)."""
+    (mit format), sonst wie R die Systemzeitzone (tryFormats; nur für %z wirksam)."""
     if x is None or fmt is None:
         return NA_REAL
     if len(x) > 1000:
@@ -2345,7 +2375,7 @@ def _as_date_chr(v, fmt=_MISSING, try_formats=None, optional=None):
     """as.Date.character wie R 4.3.3: mit ``format`` strptime je Element (Recycling), sonst charToDate: "" ist NA, das
     erste Element ungleich NA bestimmt das Format aus ``try_formats`` (Standard "%Y-%m-%d", "%Y/%m/%d"), alle werden
     damit gelesen; passt keines, Fehler oder mit ``optional = TRUE`` NA. Seit 1.6.4 mit format, tryFormats und optional
-    (C-002, Entscheidung 97; bis 1.6.3 nur die beiden Standardformate)."""
+    (bis 1.6.3 nur die beiden Standardformate)."""
     if fmt is not _MISSING:
         return DAT(_strptime_vec(list(v), _fmt_list(fmt)))
     xs = [None if (x is None or x == "") else x for x in v]
@@ -2355,7 +2385,7 @@ def _as_date_chr(v, fmt=_MISSING, try_formats=None, optional=None):
     tf = CHR(["%Y-%m-%d", "%Y/%m/%d"]) if try_formats is None else try_formats
     for ff in tf:
         f1 = _fmt_list(_like(tf, [ff]))[0]
-        if f1 in ("%Y-%m-%d", "%Y/%m/%d"):   # schneller Weg, gleich strptime für diese Formate (C-021)
+        if f1 in ("%Y-%m-%d", "%Y/%m/%d"):   # schneller Weg, gleich strptime für diese Formate
             sep = f1[2]
             t = _ymd_fast(first, sep)
             if t == t:
@@ -2369,7 +2399,7 @@ def _as_date_chr(v, fmt=_MISSING, try_formats=None, optional=None):
 
 def _as_date(v, what="x"):
     """as.Date(v) wie R (Methode nach der Klasse): Datum bleibt, Text über as.Date.character, Zahlen unverändert als
-    Tage (seit 1.6.4 ohne Abrunden, C-003), logisch nur aus lauter NA (sonst der Fehler von as.Date.default mit
+    Tage (seit 1.6.4 ohne Abrunden), logisch nur aus lauter NA (sonst der Fehler von as.Date.default mit
     ``what`` als Ausdruck)."""
     if isinstance(v, DAT):
         return v
@@ -2429,7 +2459,7 @@ def _like(v, items):
     return type(v)(items)
 
 
-# seit 1.6.4 (C-006, Entscheidung 111): rep und die Konstruktoren füllen den Ergebnisvektor direkt, ohne zweite Liste
+# seit 1.6.4: rep und die Konstruktoren füllen den Ergebnisvektor direkt, ohne zweite Liste
 # (bis dahin Liste und Kopie in die Klasse, also doppelter Speicher an der Spitze); dieselben Elemente
 def _rep_inplace(r, n):
     r *= n
@@ -2448,7 +2478,7 @@ _REP_TEIL = 65536     # höchstens so viele Werte je Teilliste, darüber itertoo
 
 def _rep_each(x, k, each):
     """x[0 … k-1], jeder Wert ``each``-mal hintereinander, als neuer Vektor vom Typ von x (ohne Namen); Teillisten
-    höchstens ``_REP_TEIL`` Werte (seit 1.6.4, Entscheidung 111)."""
+    höchstens ``_REP_TEIL`` Werte (seit 1.6.4)."""
     r = type(x)()
     if each <= 0 or k <= 0:
         return r
@@ -2592,9 +2622,9 @@ def _pow(x, y):
             return _nanop(x, x)
         if x == 1.0 or y == 0.0:
             return 1.0
-        return _nanop(y, x)   # seit 1.6.4 wie R_pow (T4-B2): der NaN von y gewinnt, sonst der von x
+        return _nanop(y, x)   # seit 1.6.4 wie R_pow: der NaN von y gewinnt, sonst der von x
     if x == -math.inf and 18446744073709551616.0 < y < math.inf:
-        # R_pow: (-Inf)^y mit ganzem y ruft myfmod(y, 2), das bei y > 2^64 warnt (seit 1.6.4, T4-R2)
+        # R_pow: (-Inf)^y mit ganzem y ruft myfmod(y, 2), das bei y > 2^64 warnt (seit 1.6.4)
         _warn("probable complete loss of accuracy in modulus")
     return _base.r_pow(x, y)
 
@@ -2604,7 +2634,7 @@ def _cls(v):
 
 
 def _ops_method(op, a, b):
-    """Methodenwahl von R's DispatchGroup für Ops mit Date und difftime (seit 1.6.4, Entscheidung 105): "Date",
+    """Methodenwahl von R's DispatchGroup für Ops mit Date und difftime (seit 1.6.4): "Date",
     "difftime" oder "internal" (unterschiedliche Methoden: Warnung „Incompatible methods“, dann die eingebaute
     Rechnung; +.Date und -.Date gehen vor Ops.difftime wie in R)."""
     ca, cb = _cls(a), _cls(b)
@@ -2656,7 +2686,7 @@ def _difftime_ops(op, a, b):
     _error("'%s' not defined for \"difftime\" objects" % op)
 
 
-# ── Schnellwege über numpy (seit 1.6.5, CR2-A-8, Entscheidung 111) ──────────────────────────────────────────────────
+# ── Schnellwege über numpy (seit 1.6.5) ──────────────────────────────────────────────────
 # Grundrechenarten, Vergleiche, & | und ifelse rechnen ab _FAST_MIN Elementen auf float64-Feldern statt je Element im
 # Interpreter. Bitgleich mit der Schleife: IEEE-Grundrechenarten und Vergleiche sind elementweise dieselben
 # Maschinenbefehle; die NaN-Regel von _nanop (der erste NaN-Operand setzt sich durch, beruhigt) wird über Masken
@@ -2682,7 +2712,7 @@ def _quiet(a):
 
 
 def _fast_arith(op, A, B, n, swap):
-    """A op B für NUM-Operanden über numpy; swap: NaN-Vorrang des zweiten Operanden (X38-1)."""
+    """A op B für NUM-Operanden über numpy; swap: NaN-Vorrang des zweiten Operanden."""
     x = _npf(A, n)
     y = _npf(B, n)
     with np.errstate(all="ignore"):
@@ -2788,7 +2818,7 @@ def _arith0(op, a, b):
     A = _as_num(a)
     B = _as_num(b)
     n = _len2(A, B)
-    # seit 1.6.5 (CR2-X38-1, Entscheidung 189): bei + und * mit zwei double-Operanden, der erste von Länge 1 und der
+    # seit 1.6.5: bei + und * mit zwei double-Operanden, der erste von Länge 1 und der
     # zweite länger, setzt sich wie in R (x86-64) der NaN des Vektors durch (R rechnet dort tmp + dy[i], der Übersetzer
     # vertauscht die Operanden); bis 1.6.4 stets der des ersten Operanden. Sonst unverändert.
     swap = op in ("+", "*") and isinstance(a, NUM) and isinstance(b, NUM) and len(A) == 1 and len(B) > 1
@@ -2801,14 +2831,14 @@ def _arith0(op, a, b):
 
 
 def _date_arith(op, a, b):
-    """``+.Date``, ``-.Date`` und Ops.Date wie R 4.3.3 (seit 1.6.4, C-003/C-004, Entscheidung 97): das Ergebnis ist die
+    """``+.Date``, ``-.Date`` und Ops.Date wie R 4.3.3 (seit 1.6.4): das Ergebnis ist die
     Rechnung mit den Tagen als double ohne Abrunden; Text ist wie in R ein Fehler (bis 1.6.3 als Zahl gelesen).
     Datum - Datum ergibt die Differenz in Tagen als Zahl (R: difftime mit units = "days")."""
     da, db = isinstance(a, DAT), isinstance(b, DAT)
     if op == "+":
         if da and db:
             _error('binary + is not defined for "Date" objects')
-        # difftime: as.vector(round(x)) (coerceTimeUnit, seit 1.6.4, Entscheidung 105)
+        # difftime: as.vector(round(x)) (coerceTimeUnit, seit 1.6.4)
         ua = _round0(a) if isinstance(a, DIF) else _undate(a)
         ub = _round0(b) if isinstance(b, DIF) else _undate(b)
         return DAT(_arith("+", ua, ub))
@@ -2929,7 +2959,7 @@ def _logic0(op, a, b):
 
 
 def _scalar_lgl(v, op, which="x"):
-    # seit 1.6.4 (C-089) wie R zuerst der Typ, dann die Länge (bis 1.6.3 bei c("x", "y") || FALSE die Längenmeldung)
+    # seit 1.6.4 wie R zuerst der Typ, dann die Länge (bis 1.6.3 bei c("x", "y") || FALSE die Längenmeldung)
     if v is _NULLV or isinstance(v, CHR):
         _error("invalid '%s' type in 'x %s y'" % (which, op))
     if len(v) > 1:
@@ -2940,7 +2970,7 @@ def _scalar_lgl(v, op, which="x"):
 
 
 def _in(a, b):
-    # seit 1.6.4 wie R match/mtfrm (C-004): ein Datum wird als Text verglichen (as.character), auch gegen Zahlen
+    # seit 1.6.4 wie R match/mtfrm: ein Datum wird als Text verglichen (as.character), auch gegen Zahlen
     if isinstance(a, (CHR, DAT, DIF)) or isinstance(b, (CHR, DAT, DIF)):
         A = _as_chr(a)
         B = _as_chr(b)
@@ -2975,9 +3005,9 @@ def _colon(a, b):
     r = abs(n2 - n1)
     if r >= 4.503599627370496e15:
         _error("result would be too long a vector")
-    if r != r:   # Inf:Inf (seit 1.6.5, CR2-L-3): R wandelt NaN in eine negative Länge
+    if r != r:   # Inf:Inf (seit 1.6.5): R wandelt NaN in eine negative Länge
         _error("negative length vectors are not allowed")
-    if math.floor(r + 1 + 1.1920928955078125e-07) > _MAX_LEN:   # seit 1.6.4 (C-006, Entscheidung 79)
+    if math.floor(r + 1 + 1.1920928955078125e-07) > _MAX_LEN:   # seit 1.6.4
         _len_error()
 
     def inr(v):
@@ -3010,7 +3040,7 @@ def _not(v):
 
 
 def _not0(v):
-    if isinstance(v, CHR) and len(v) == 0 and v is not _NULLV:   # seit 1.6.4 wie R lunary (C-025): logical(0)
+    if isinstance(v, CHR) and len(v) == 0 and v is not _NULLV:   # seit 1.6.4 wie R lunary: logical(0)
         return LGL()
     if isinstance(v, CHR) or v is _NULLV:
         _error("invalid argument type")
@@ -3037,7 +3067,7 @@ def _unary0(op, v):
         if op == "+":
             return v
         _error('unary - is not defined for "Date" objects')
-    if isinstance(v, DIF):   # Ops.difftime einstellig (seit 1.6.4, Entscheidung 105)
+    if isinstance(v, DIF):   # Ops.difftime einstellig (seit 1.6.4)
         return v if op == "+" else DIF([-t for t in v])
     if isinstance(v, (LGL, INT)):
         x = _as_int(v)
@@ -3051,7 +3081,7 @@ def _unary0(op, v):
 
 def _subscript(s, nx, names=None):
     """Index-Vektor (1-basiert, ``None`` = NA) für x[s] mit length(x) == nx; Text über ``names`` (erster Treffer,
-    "" und NA treffen nie; seit 1.6.4, C-001)."""
+    "" und NA treffen nie; seit 1.6.4)."""
     if isinstance(s, LGL):
         ns = len(s)
         if ns == 0:
@@ -3123,7 +3153,7 @@ def _subscript(s, nx, names=None):
 
 
 def _index(x, s):
-    if x is _NULLV:   # seit 1.6.4 wie R (C-025): NULL[...] ist NULL (bis 1.6.3 NA je Index)
+    if x is _NULLV:   # seit 1.6.4 wie R: NULL[...] ist NULL (bis 1.6.3 NA je Index)
         return _NULLV
     nx = len(x)
     xn = _nm(x)
@@ -3136,7 +3166,7 @@ def _index(x, s):
 
 
 def _index2(x, s):
-    if x is _NULLV:   # seit 1.6.4 wie R (C-025): NULL[[...]] ist NULL (bis 1.6.3 Fehler)
+    if x is _NULLV:   # seit 1.6.4 wie R: NULL[[...]] ist NULL (bis 1.6.3 Fehler)
         return _NULLV
     ls = len(s)
     if ls > 1:
@@ -3145,7 +3175,7 @@ def _index2(x, s):
         _error("attempt to select less than one element in get1index")
     nx = len(x)
     indx = -1
-    if isinstance(s, CHR):   # seit 1.6.4 über die Namen (genauer Treffer, C-001)
+    if isinstance(s, CHR):   # seit 1.6.4 über die Namen (genauer Treffer)
         xn = _nm(x)
         if xn is not None and s[0] is not None:
             indx = next((i for i, nm in enumerate(xn) if nm == s[0]), -1)
@@ -3176,7 +3206,7 @@ def _index2(x, s):
                        "attempt to select more than one element in get1index <real>")
     if indx < 0 or indx >= nx:
         _error("subscript out of bounds")
-    if isinstance(x, DIF):   # kein [[.difftime: die Klasse fällt weg wie in R (Entscheidung 105)
+    if isinstance(x, DIF):   # kein [[.difftime: die Klasse fällt weg wie in R
         return NUM([x[indx]])
     return _like(x, [x[indx]])
 
@@ -3191,6 +3221,8 @@ def _deparse(e):
         return ""
     if e.head == "placeholder":
         return "_"
+    if e.head == "win":
+        return _deparse(e.val[0])
     if e.head == "sym":
         return e.val
     if e.head == "const":
@@ -3202,7 +3234,7 @@ def _deparse(e):
             return "NA" if x is None else ("TRUE" if x else "FALSE")
         if isinstance(v, INT):
             return "NA_integer_" if x is None else "%dL" % x
-        if isinstance(v, CHR):   # seit 1.6.4 wie R deparse (C-089; bis 1.6.3 mit \$ wie Julia, ohne Steuerzeichen)
+        if isinstance(v, CHR):   # seit 1.6.4 wie R deparse (bis 1.6.3 mit \$ wie Julia, ohne Steuerzeichen)
             return "NA_character_" if x is None else _rformat.r_deparse_str(x)
         if isinstance(v, NUM):
             if x != x:
@@ -3281,7 +3313,7 @@ def _missing_arg(nm):
 
 def _flag(v, dflt):
     """``na.rm`` der Primitive (sum, min, max, any, all) wie R ``asLogical``: NA (auch Text ohne Wahrheitswert und
-    Länge 0) gilt als TRUE (seit 1.6.4, C-008; bis 1.6.3 als FALSE)."""
+    Länge 0) gilt als TRUE (seit 1.6.4; bis 1.6.3 als FALSE)."""
     if v is None:
         return dflt
     x = _as_lgl(v)[0] if len(v) >= 1 else None
@@ -3289,7 +3321,7 @@ def _flag(v, dflt):
 
 
 def _flag_pminmax(v):
-    """``na.rm`` von pmin/pmax wie R ``do_pmin``: NA ist ein Fehler (seit 1.6.4, C-008)."""
+    """``na.rm`` von pmin/pmax wie R ``do_pmin``: NA ist ein Fehler (seit 1.6.4)."""
     if v is None:
         return False
     x = _as_lgl(v)[0] if len(v) >= 1 else None
@@ -3299,14 +3331,14 @@ def _flag_pminmax(v):
 
 
 def _flag_istrue(v, dflt):
-    """``na.rm`` von mean wie R ``isTRUE(na.rm)`` (seit 1.6.4, C-008; z. B. 1 oder "TRUE" gelten nicht)."""
+    """``na.rm`` von mean wie R ``isTRUE(na.rm)`` (seit 1.6.4; z. B. 1 oder "TRUE" gelten nicht)."""
     if v is None:
         return dflt
     return isinstance(v, LGL) and len(v) == 1 and v[0] is True
 
 
 def _flag_if(v, dflt):
-    """``na.rm`` von median, quantile, var, sd wie R ``if (na.rm)`` (seit 1.6.4, C-008: NA, Länge != 1 und Text
+    """``na.rm`` von median, quantile, var, sd wie R ``if (na.rm)`` (seit 1.6.4: NA, Länge != 1 und Text
     ohne Wahrheitswert sind ein Fehler)."""
     if v is None:
         return dflt
@@ -3339,7 +3371,7 @@ def _dif_math(fname, r):
 
 
 def _date_math(fname):
-    """Math.Date (R 4.3.3): Funktionen der Gruppe Math sind für Datumswerte nicht definiert (seit 1.6.4, C-004; bis 1.6.3
+    """Math.Date (R 4.3.3): Funktionen der Gruppe Math sind für Datumswerte nicht definiert (seit 1.6.4; bis 1.6.3
     "non-numeric argument to mathematical function")."""
     _error('%s not defined for "Date" objects' % fname)
 
@@ -3353,7 +3385,7 @@ def _math1(fname, f):
             if fname not in _DIF_MATH:
                 _dif_math(fname, None)
             return DIF(g([NUM(a)], nms, ex))
-        if isinstance(a, CHR) or a is _NULLV:   # NULL seit 1.6.4 wie R (T4-B3; bis dahin numeric(0))
+        if isinstance(a, CHR) or a is _NULLV:   # NULL seit 1.6.4 wie R (bis dahin numeric(0))
             _error("non-numeric argument to mathematical function")
         x = _as_num(a)
         return _nan_warn(x, NUM([f(v) for v in x]))
@@ -3369,9 +3401,9 @@ def _sqrt(x):
 
 
 def _lm1(fname):
-    f = _libm._KERN[fname]   # Skalarkern ohne eigene Warnung (seit 1.6.4; RExpr warnt je Ausdruck, C-094)
+    f = _libm._KERN[fname]   # Skalarkern ohne eigene Warnung (seit 1.6.4; RExpr warnt je Ausdruck)
     if fname in ("log2", "log10"):
-        # seit 1.6.4 wie R (C-068, Entscheidung 101): log2/log10 laufen in R über math2/logbase, NA ergibt NA_real_,
+        # seit 1.6.4 wie R: log2/log10 laufen in R über math2/logbase, NA ergibt NA_real_,
         # jedes andere NaN und x < 0 R_NaN (0x7FF8…); bis 1.6.3 NaN unverändert und x < 0 0xFFF8…
         return lambda x: float(f(x))   # Kern _libm._log2/_log10 mit dieser Regel
 
@@ -3390,7 +3422,7 @@ def _logbase_nan(x, b):
     return NA_REAL if (isna_strict(x) or isna_strict(b)) else _R_NAN
 
 
-# seit 1.6.4 wie R (C-031, Entscheidung 100): das Vorzeichen der Null bleibt (C floor/ceil/trunc), z. B. ceiling(-0.5)
+# seit 1.6.4 wie R: das Vorzeichen der Null bleibt (C floor/ceil/trunc), z. B. ceiling(-0.5)
 # ist -0; bis 1.6.3 über math.floor/ceil/trunc (int) immer +0
 def _zsign(r, x):
     return math.copysign(0.0, x) if r == 0 else r
@@ -3418,7 +3450,7 @@ _TRUNC_UNITS = ["secs", "mins", "hours", "days", "months", "years"]
 
 
 def _f_trunc(args, nms, ex):
-    """trunc wie R: für Zahlen math1, für ein Datum trunc.Date (seit 1.6.4, C-004; bis 1.6.3 Fehler): Einheiten bis "days"
+    """trunc wie R: für Zahlen math1, für ein Datum trunc.Date (seit 1.6.4; bis 1.6.3 Fehler): Einheiten bis "days"
     über round(x - 0.4999999), "months" und "years" der erste Tag des Monats bzw. Jahres."""
     if args and isinstance(args[0], DAT) and (not nms or nms[0] in (None, "x")):
         w, _, _ = _bind("trunc", args, nms, ex, ["x", "units", "..."])
@@ -3459,7 +3491,7 @@ def _f_abs(args, nms, ex):
         _date_math("abs")
     if isinstance(a, DIF):
         return DIF(_f_abs([NUM(a)], nms, ex))
-    if isinstance(a, CHR) or a is _NULLV:   # NULL seit 1.6.4 wie R (T4-B3; bis dahin integer(0))
+    if isinstance(a, CHR) or a is _NULLV:   # NULL seit 1.6.4 wie R (bis dahin integer(0))
         _error("non-numeric argument to mathematical function")
     if isinstance(a, (LGL, INT)):
         return INT([None if x is None else abs(x) for x in _as_int(a)])
@@ -3469,7 +3501,7 @@ def _f_abs(args, nms, ex):
 def _log1(x):
     if x != x:
         return x
-    # ohne Warnung der libm (seit 1.6.4, C-094); x < 0 ergibt wie R_log R_NaN (seit 1.6.4, C-068; bis 1.6.3 0xFFF8…)
+    # ohne Warnung der libm (seit 1.6.4); x < 0 ergibt wie R_log R_NaN (seit 1.6.4; bis 1.6.3 0xFFF8…)
     return float(_libm._KERN["log"](float(x)))
 
 
@@ -3482,21 +3514,21 @@ def _f_log(args, nms, ex):
         _date_math("log")
     if isinstance(x, DIF):
         _dif_math("log", None)
-    # NULL in x, Text oder NULL als base seit 1.6.4 wie R's math2 (T4-B3; bis dahin numeric(0) bzw. als Zahl gerechnet)
+    # NULL in x, Text oder NULL als base seit 1.6.4 wie R's math2 (bis dahin numeric(0) bzw. als Zahl gerechnet)
     if isinstance(x, CHR) or x is _NULLV or (b is not None and (isinstance(b, CHR) or b is _NULLV)):
         _error("non-numeric argument to mathematical function")
     xn = _as_num(x)
     if b is None:
         r = NUM([_log1(t) for t in xn])
     else:
-        bb = list(_as_num(b))   # seit 1.6.4 wie R: base wird recycelt, Länge 0 ergibt numeric(0) (C-008)
+        bb = list(_as_num(b))   # seit 1.6.4 wie R: base wird recycelt, Länge 0 ergibt numeric(0)
         if not bb or not xn:
             return NUM()
         n = max(len(xn), len(bb))
         xn = [xn[i % len(xn)] for i in range(n)]
         bb = [bb[i % len(bb)] for i in range(n)]
         r = NUM([_logb(xn[i], bb[i]) for i in range(n)])
-        # Warnung wie math2 je Paar nach dem Recycling: nur wenn weder x noch base NaN ist (seit 1.6.4, T4-B4)
+        # Warnung wie math2 je Paar nach dem Recycling: nur wenn weder x noch base NaN ist (seit 1.6.4)
         if any(r[i] != r[i] and xn[i] == xn[i] and bb[i] == bb[i] for i in range(n)):
             _warn("NaNs produced")
         return r
@@ -3504,11 +3536,11 @@ def _f_log(args, nms, ex):
 
 
 def _logb(x, b):
-    # seit 1.6.4 wie R math2/logbase (C-068): NaN in x oder base nach _logbase_nan, sonst der Kern (R_log(x)/R_log(base)
+    # seit 1.6.4 wie R math2/logbase: NaN in x oder base nach _logbase_nan, sonst der Kern (R_log(x)/R_log(base)
     # mit den NaN-Bits der Division; bis 1.6.3 NaN in x unverändert und jedes NaN-Ergebnis 0xFFF8…)
     if x != x or b != b:
         return _logbase_nan(x, b)
-    return float(_libm._logb(float(x), b))   # ohne Warnung der libm (seit 1.6.4, C-094)
+    return float(_libm._logb(float(x), b))   # ohne Warnung der libm (seit 1.6.4)
 
 
 def _f_round(args, nms, ex, signif=False):
@@ -3521,9 +3553,9 @@ def _f_round(args, nms, ex, signif=False):
     if isinstance(x, DAT):
         if signif:
             _date_math("signif")
-        # round.Date (seit 1.6.4, C-004): .Date(round(unclass(x), digits))
+        # round.Date (seit 1.6.4): .Date(round(unclass(x), digits))
         return DAT(_f_round([_undate(x), d], [None, "digits"], ex))
-    # seit 1.6.4 wie R's do_Math2/math2 (T4-B3): erst die Länge von digits, dann NULL bzw. Text in x oder digits (bis
+    # seit 1.6.4 wie R's do_Math2/math2: erst die Länge von digits, dann NULL bzw. Text in x oder digits (bis
     # dahin numeric(0) bzw. digits als Zahl gerechnet)
     if d is not None and len(d) == 0:
         _error("invalid second argument of length 0")
@@ -3533,14 +3565,14 @@ def _f_round(args, nms, ex, signif=False):
     dv = [6.0 if signif else 0.0] if d is None else list(_as_num(d))
     if not xn:
         return NUM()
-    n = max(len(xn), len(dv))   # seit 1.6.4 wie R Math2: digits wird recycelt (C-008)
+    n = max(len(xn), len(dv))   # seit 1.6.4 wie R Math2: digits wird recycelt
     f = _fmt.signif if signif else _fmt.r_round
     return NUM([float(f(xn[i % len(xn)], dv[i % len(dv)])) for i in range(n)])
 
 
 def _f_isna(args, nms, ex):
     v = _prim1("is.na", args, nms)
-    if isinstance(v, (NUM, DAT, DIF)):   # DAT, DIF wie double (seit 1.6.4, C-004)
+    if isinstance(v, (NUM, DAT, DIF)):   # DAT, DIF wie double (seit 1.6.4)
         return LGL([x != x for x in v])
     return LGL([x is None for x in v])
 
@@ -3554,7 +3586,7 @@ def _f_isnan(args, nms, ex):
 
 def _f_isfinite(args, nms, ex):
     v = _prim1("is.finite", args, nms)
-    if isinstance(v, (NUM, DAT, DIF)):   # seit 1.6.4 wie R (C-004; bis 1.6.3 für ein Datum immer FALSE)
+    if isinstance(v, (NUM, DAT, DIF)):   # seit 1.6.4 wie R (bis 1.6.3 für ein Datum immer FALSE)
         return LGL([math.isfinite(x) for x in v])
     if isinstance(v, (LGL, INT)):
         return LGL([x is not None for x in v])
@@ -3575,7 +3607,7 @@ def _f_ifelse(args, nms, ex):
         _missing_arg("test")
     t = _as_lgl(test)
     n = len(t)
-    # seit 1.6.5 (CR2-A-8): Zahlen auf beiden benutzten Seiten über numpy (gleiche Werte und Bits wie die Schleife)
+    # seit 1.6.5: Zahlen auf beiden benutzten Seiten über numpy (gleiche Werte und Bits wie die Schleife)
     if n >= _FAST_MIN and isinstance(yes, NUM) and isinstance(no, NUM) and len(yes) and len(no):
         tt = np.empty(n, dtype=object)
         tt[:] = t
@@ -3592,7 +3624,7 @@ def _f_ifelse(args, nms, ex):
     kind = 1
     ypos = [i for i in range(len(t)) if t[i] is True]
     npos = [i for i in range(len(t)) if t[i] is False]
-    # seit 1.6.4 (C-025) wie R rep(yes, length.out = len): ein leerer Vektor ergibt NA seines Typs, NULL eine Warnung
+    # seit 1.6.4 wie R rep(yes, length.out = len): ein leerer Vektor ergibt NA seines Typs, NULL eine Warnung
     # und den Fehler von ans[ypos] <- NULL (bis 1.6.3 bei jedem leeren Wert der Fehler)
     if ypos:
         if yes is None:
@@ -3616,7 +3648,7 @@ def _f_ifelse(args, nms, ex):
     def el(a):
         if a is None:
             return None
-        return _coerce(_undate(_like(a[0], [a[1]])), kind)[0]   # Datum als Zahl wie R (seit 1.6.4, C-004)
+        return _coerce(_undate(_like(a[0], [a[1]])), kind)[0]   # Datum als Zahl wie R (seit 1.6.4)
 
     if kind == 4:
         return CHR([el(a) for a in ans])
@@ -3643,7 +3675,7 @@ def _f_pminmax(args, nms, ex, greater):
     if any(isinstance(x, (DAT, DIF)) for x in xs):
         return _pminmax_obj(xs, narm_raw, greater)
     if any(isinstance(x, CHR) for x in xs):
-        # seit 1.6.4 wie R do_pmin für Text (C-008): Vergleich über die Kollation, NA-Regel wie bei Zahlen
+        # seit 1.6.4 wie R do_pmin für Text: Vergleich über die Kollation, NA-Regel wie bei Zahlen
         cs = [_as_chr(x) for x in xs]
         if any(len(c) == 0 for c in cs):
             return CHR()
@@ -3663,10 +3695,10 @@ def _f_pminmax(args, nms, ex, greater):
         return NUM() if kind == 3 else INT()
     arrs = [np.array(_as_num(x), dtype=np.float64) for x in xs]
     r = _base.pmax(*arrs, na_rm=narm) if greater else _base.pmin(*arrs, na_rm=narm)
-    r = NUM(np.atleast_1d(np.asarray(r, dtype=np.float64)).tolist())   # tolist: dieselben float (seit 1.6.4, C-071)
+    r = NUM(np.atleast_1d(np.asarray(r, dtype=np.float64)).tolist())   # tolist: dieselben float (seit 1.6.4)
     if kind != 3:
         r = INT([None if t != t else int(t) for t in r])
-    # mostattributes(mmm) <- attributes(elts[[1L]]): Namen des ersten Arguments bei gleicher Länge (seit 1.6.4, C-001)
+    # mostattributes(mmm) <- attributes(elts[[1L]]): Namen des ersten Arguments bei gleicher Länge (seit 1.6.4)
     return _setnm(r, _nm(xs[0]) if len(xs[0]) == len(r) else None)
 
 
@@ -3715,7 +3747,7 @@ def _subassign(x, mask, value):
 
 
 def _pminmax_obj(xs, narm, greater):
-    """pmin/pmax mit einem Datum wie R 4.3.3 (Zweig für Objekte in pmax.R, seit 1.6.4, C-004; bis 1.6.3 Fehler):
+    """pmin/pmax mit einem Datum wie R 4.3.3 (Zweig für Objekte in pmax.R, seit 1.6.4; bis 1.6.3 Fehler):
     Recycling mit Warnung „an argument will be fractionally recycled“, Vergleich über Ops.Date (Text wird Datum),
     Ergebnis mit der Klasse des ersten Arguments."""
     mmm = xs[0]
@@ -3775,7 +3807,7 @@ def _f_anyall(args, nms, ex, isany):
     vals, narm = _summary_args(args, nms)
     res = not isany
     sawna = False
-    # Summary.Date nur, wenn das erste Argument ein Datum ist (R wählt die Methode nach dem ersten; seit 1.6.4, C-004)
+    # Summary.Date nur, wenn das erste Argument ein Datum ist (R wählt die Methode nach dem ersten; seit 1.6.4)
     if vals and isinstance(vals[0], DAT):
         _error('%s not defined for "Date" objects' % ("any" if isany else "all"))
     if vals and isinstance(vals[0], DIF):
@@ -3795,9 +3827,9 @@ def _f_anyall(args, nms, ex, isany):
 
 def _f_sum(args, nms, ex):
     vals, narm = _summary_args(args, nms)
-    if vals and isinstance(vals[0], DAT):   # Summary.Date nach dem ersten Argument (seit 1.6.4, C-004)
+    if vals and isinstance(vals[0], DAT):   # Summary.Date nach dem ersten Argument (seit 1.6.4)
         _error('sum not defined for "Date" objects')
-    if vals and isinstance(vals[0], DIF):   # Summary.difftime (Entscheidung 105)
+    if vals and isinstance(vals[0], DIF):   # Summary.difftime
         return DIF(_f_sum(_dif_summary(vals) + [LGL([narm])], [None] * len(vals) + ["na.rm"], ex))
     vals = [_undate(v) for v in vals]
     for v in vals:
@@ -3865,10 +3897,10 @@ def _str_upd(scum, stmp, empty, ismax):
 
 def _f_minmax(args, nms, ex, ismax):
     vals, narm = _summary_args(args, nms)
-    if vals and isinstance(vals[0], DIF):   # Summary.difftime (Entscheidung 105)
+    if vals and isinstance(vals[0], DIF):   # Summary.difftime
         return DIF(_f_minmax(_dif_summary(vals) + [LGL([narm])], [None] * len(vals) + ["na.rm"], ex, ismax))
     if vals and isinstance(vals[0], DAT):
-        # Summary.Date (seit 1.6.4, C-004): Methode nach dem ersten Argument, .Date(NextMethod()) über alle Argumente
+        # Summary.Date (seit 1.6.4): Methode nach dem ersten Argument, .Date(NextMethod()) über alle Argumente
         # (bis 1.6.3 nur, wenn alle Argumente Datumswerte waren); mit Text bleibt das Ergebnis Text (R: Datum mit Text)
         r = _f_minmax([_undate(v) for v in vals] + [LGL([narm])], [None] * len(vals) + ["na.rm"], ex, ismax)
         return DAT(_as_num(r)) if not isinstance(r, CHR) else r
@@ -3984,15 +4016,15 @@ def _f_mean(args, nms, ex):
     x = v[0]
     if x is None:
         _missing_arg("x")
-    if isinstance(x, DIF):   # mean.difftime (Entscheidung 105)
+    if isinstance(x, DIF):   # mean.difftime
         return DIF(_f_mean([_as_num(x), v[1], v[2]], [None, "trim", "na.rm"], ex))
-    if isinstance(x, DAT):   # mean.Date: .Date(mean(unclass(x), ...)) (seit 1.6.4 ohne Abrunden, C-003)
+    if isinstance(x, DAT):   # mean.Date: .Date(mean(unclass(x), ...)) (seit 1.6.4 ohne Abrunden)
         return DAT(_f_mean([_as_num(x), v[1], v[2]], [None, "trim", "na.rm"], ex))
     if isinstance(x, CHR) or x is _NULLV:
         _warn("argument is not numeric or logical: returning NA")
         return NUM([NA_REAL])
     narm = _flag_istrue(v[2], False)
-    # seit 1.6.5 (CR2-Q-2) wie mean.default: trim nur als Zahl (is.numeric: double oder integer, kein Wahrheitswert
+    # seit 1.6.5 wie mean.default: trim nur als Zahl (is.numeric: double oder integer, kein Wahrheitswert
     # und kein Datum) der Länge 1; NA mit Werten in x ist der Fehler von if (trim > 0 && n) (bis 1.6.4 genügte Länge 1)
     if v[1] is None:
         trim = 0.0
@@ -4030,9 +4062,9 @@ def _f_median(args, nms, ex):
     if x is None:
         _missing_arg("x")
     narm = _flag_if(v[1], False)
-    if x is _NULLV:   # seit 1.6.4 wie R (T4-B3): median(NULL) ist x[NA_integer_], also NULL (bis dahin NA)
+    if x is _NULLV:   # seit 1.6.4 wie R: median(NULL) ist x[NA_integer_], also NULL (bis dahin NA)
         return _NULLV
-    if isinstance(x, (DAT, DIF)):   # median.default mit Datum bzw. difftime (seit 1.6.4 ohne Abrunden, C-003)
+    if isinstance(x, (DAT, DIF)):   # median.default mit Datum bzw. difftime (seit 1.6.4 ohne Abrunden)
         return type(x)(_f_median([_as_num(x), v[1]], [None, "na.rm"], ex))
     if narm:
         x = _drop_na(x)
@@ -4067,12 +4099,12 @@ def _f_var(args, nms, ex):
     if x is None:
         _missing_arg("x")
     narm = _flag_if(v[2], False)
-    if x is _NULLV:   # seit 1.6.4 wie R's C_cov (T4-B3; bis dahin NA), auch mit y (K43 RS)
+    if x is _NULLV:   # seit 1.6.4 wie R's C_cov (bis dahin NA), auch mit y
         _error("'x' is NULL")
-    # y = NULL ist R's Vorgabe, also wie ohne y (seit 1.6.4, K43 RS, Entscheidung 60; bis dahin „nicht unterstützt“)
+    # y = NULL ist R's Vorgabe, also wie ohne y (seit 1.6.4; bis dahin „nicht unterstützt“)
     if v[1] is not None and v[1] is not _NULLV:
-        _error("RExpr: var(x, y) wird nicht unterstützt")
-    # ein Datum wie double (R 4.3.3 var(<Date>); seit 1.6.4, C-004, bis 1.6.3 Fehler "is.atomic(x) is not TRUE")
+        _error(_eg("bs.rexpr_var"))
+    # ein Datum wie double (R 4.3.3 var(<Date>); seit 1.6.4, bis 1.6.3 Fehler "is.atomic(x) is not TRUE")
     return NUM([float(_stats.var(_num_arg(x), na_rm=narm))])
 
 
@@ -4092,7 +4124,7 @@ def _f_quantile(args, nms, ex):
         _missing_arg("x")
     probs = [0.0, 0.25, 0.5, 0.75, 1.0] if v[1] is None else list(_as_num(v[1]))
     narm = _flag_if(v[2], False)
-    # seit 1.6.4 type wie R (C-028): Text, Wahrheitswert, NA, gebrochene Zahl über _stats.quantile_type
+    # seit 1.6.4 type wie R: Text, Wahrheitswert, NA, gebrochene Zahl über _stats.quantile_type
     typ = 7 if v[4] is None else (list(v[4]) if isinstance(v[4], CHR) else [float(t) for t in _as_num(v[4])])
     if isinstance(x, CHR):
         xn = CHR([t for t in x if t is not None]) if narm else x
@@ -4105,9 +4137,9 @@ def _f_quantile(args, nms, ex):
     if isinstance(x, DAT):
         _quantile_date_check(xv, probs, narm, typ)
         r = DAT(r)
-    elif isinstance(x, DIF):   # *.difftime rechnet; Klasse bleibt (Entscheidung 105)
+    elif isinstance(x, DIF):   # *.difftime rechnet; Klasse bleibt
         r = DIF(r)
-    # seit 1.6.4 wie R (C-001): names = TRUE gibt die Wahrscheinlichkeiten als Namen ("25%", format_perc)
+    # seit 1.6.4 wie R: names = TRUE gibt die Wahrscheinlichkeiten als Namen ("25%", format_perc)
     nmv = LGL([True]) if v[3] is None else v[3]
     use = _scalar_lgl(nmv, "&&")
     if use is None and len(nmv):
@@ -4135,7 +4167,7 @@ def _format_perc(probs, digits):
 
 
 def _quantile_date_check(xv, probs, narm, typ):
-    """quantile.default mit einem Datum (R 4.3.3, seit 1.6.4, C-004): Typ 7 rechnet immer (1 - h) * x, die übrigen
+    """quantile.default mit einem Datum (R 4.3.3, seit 1.6.4): Typ 7 rechnet immer (1 - h) * x, die übrigen
     Typen nur bei Zwischenwerten; dort meldet Ops.Date "* not defined for \"Date\" objects" (bis 1.6.3 gerechnet)."""
     t = typ[0] if isinstance(typ, list) and typ else typ
     try:
@@ -4210,12 +4242,12 @@ def _f_c0(args, nms, ex):
     vals = [a for a in args if a is not None and not (isinstance(a, LGL) and len(a) == 0)]
     if not vals:
         return _NULLV
-    if isinstance(args[0], DAT):   # c.Date: unclass(as.Date(e)) je Argument (seit 1.6.4 ohne Abrunden, C-003)
+    if isinstance(args[0], DAT):   # c.Date: unclass(as.Date(e)) je Argument (seit 1.6.4 ohne Abrunden)
         out = DAT()
         for a in vals:
             out.extend(_as_date(a, "e"))
         return out
-    if isinstance(args[0], DIF):   # c.difftime: as.difftime(e, units = "days") je Argument (Entscheidung 105)
+    if isinstance(args[0], DIF):   # c.difftime: as.difftime(e, units = "days") je Argument
         out = DIF()
         for a in vals:
             out.extend(_as_difftime(a))
@@ -4302,7 +4334,7 @@ def _f_aschr(args, nms, ex):
 
 def _f_asdate(args, nms, ex):
     """as.Date wie R 4.3.3 mit den Methoden für Text (format, tryFormats, optional), Zahlen (origin) und den Rest (seit
-    1.6.4, C-002, Entscheidung 97; bis 1.6.3 fielen die weiteren Argumente still weg)."""
+    1.6.4; bis 1.6.3 fielen die weiteren Argumente still weg)."""
     v, _, _ = _bind("as.Date", args, nms, ex, ["x", "..."])
     x = v[0]
     if x is None:
@@ -4312,7 +4344,7 @@ def _f_asdate(args, nms, ex):
     if isinstance(x, CHR):
         w, _, _ = _bind("as.Date", args, nms, ex, ["x", "format", "tryFormats", "optional", "..."])
         r = _as_date_chr(x, _MISSING if w[1] is None else w[1], w[2], w[3])
-        xn = _nm(x)   # strptime behält die Namen, bei längerem format wiederholt (seit 1.6.4, C-001)
+        xn = _nm(x)   # strptime behält die Namen, bei längerem format wiederholt (seit 1.6.4)
         return _setnm(r, None if xn is None or not len(x) else [xn[i % len(x)] for i in range(len(r))])
     if isinstance(x, (NUM, INT)):
         # as.Date.numeric(x, origin, ...): ohne origin .Date(x), sonst as.Date(origin, ...) + x
@@ -4339,7 +4371,7 @@ def _f_cumsum(args, nms, ex):
         _date_math("cumsum")
     if isinstance(x, DIF):
         _dif_math("cumsum", None)
-    if x is _NULLV:   # seit 1.6.4 wie R (C-025): cumsum(NULL) ist numeric(0)
+    if x is _NULLV:   # seit 1.6.4 wie R: cumsum(NULL) ist numeric(0)
         return NUM()
     if isinstance(x, (LGL, INT)):
         out = INT([None] * len(x))
@@ -4356,12 +4388,12 @@ def _f_cumsum(args, nms, ex):
     xs = np.array(_as_num(x), dtype=np.float64)
     if xs.size == 0:
         return NUM()
-    # seit 1.6.4 wie R (C-068, Entscheidung 101): die Bits kommen allein vom Kern (long double wie cum.c); bis 1.6.3
+    # seit 1.6.4 wie R: die Bits kommen allein vom Kern (long double wie cum.c); bis 1.6.3
     # setzte ein Nachlauf ab dem ersten NaN 0xFFF8… bzw. NA_REAL
     return NUM([float(t) for t in _base.r_cumsum(xs)])
 
 
-# ── Reihenfunktionen (seit 1.6.5, E-T4-1): rev, which, seq_len, cumprod, cummax, cummin, diff, head, tail ─────────────
+# ── Reihenfunktionen (seit 1.6.5): rev, which, seq_len, cumprod, cummax, cummin, diff, head, tail ─────────────
 # Wie R 4.3.3 (rev.default, which, seq_len, cum.c, diff.default/diff.Date/diff.difftime, utils::head.default/tail.default
 # für Vektoren); diff und head/tail aus den Grundoperationen von RExpr zusammengesetzt wie der R-Text dieser Funktionen,
 # damit Typen, Namen, Recycling, Warnungen und Fehler dieselben sind.
@@ -4548,7 +4580,7 @@ def _f_identity(args, nms, ex):
 
 
 def _vec_size(v):
-    """Länge für ``vector(mode, length)`` wie R's do_makevector mit asVecSize (seit 1.6.4, T4-B5; bis dahin jede
+    """Länge für ``vector(mode, length)`` wie R's do_makevector mit asVecSize (seit 1.6.4; bis dahin jede
     Zahl außer NA/NaN, auch logisch, und Fehler „invalid 'length' argument“ für NA und negative Werte): Länge des
     Arguments ≠ 1 oder logisch: „invalid 'length' argument“; ganzzahliges NA: „vector size cannot be NA“; Zahl oder Text
     (Text mit der Warnung der Umwandlung): NaN „… NA/NaN“, ±Inf „… infinite“, über R_XLEN_T_MAX „… too large“, dann zur
@@ -4577,7 +4609,7 @@ def _f_vector(fname, mk):
     def g(args, nms, ex):
         v, _, _ = _bind(fname, args, nms, ex, ["length"])
         n = 0 if v[0] is None else _vec_size(v[0])
-        if n > _MAX_LEN:   # seit 1.6.4 (C-006, Entscheidung 79)
+        if n > _MAX_LEN:   # seit 1.6.4
             _len_error()
         return mk(n)
     return g
@@ -4594,14 +4626,14 @@ def _f_rep(args, nms, ex):
     x = v[0]
     if x is None:
         return LGL()
-    # seit 1.6.4 in der Reihenfolge von R do_rep (K43 RS, Entscheidungen 60 und 157): erst length.out, dann each, je mit
+    # seit 1.6.4 in der Reihenfolge von R do_rep: erst length.out, dann each, je mit
     # „first element used of '…' argument“, wenn die Länge nicht 1 ist (auch NULL); umgewandelt wird nur das erste
     # Element (bis dahin each vor length.out, ohne die Warnung, ganzer Vektor umgewandelt)
     lx = len(x)
     lo = None
     if v[2] is not None:
         lv = _as_num(_first(v[2]))
-        # seit 1.6.4 wie R do_rep (C-008, C-025): NA und ±Inf gelten als fehlend, eine endliche Länge wird
+        # seit 1.6.4 wie R do_rep: NA und ±Inf gelten als fehlend, eine endliche Länge wird
         # abgeschnitten (-0.5 ergibt 0), unter 0 ist sie ein Fehler (bis 1.6.3 außerhalb von int als fehlend)
         if lv and math.isfinite(lv[0]):
             lo = int(math.trunc(lv[0]))
@@ -4612,13 +4644,13 @@ def _f_rep(args, nms, ex):
     each = 1
     if v[3] is not None:
         e = _as_num(_first(v[3]))
-        # seit 1.6.4 wie R (C-025): NA und ±Inf gelten als 1 (bis 1.6.3 OverflowError bei Inf)
+        # seit 1.6.4 wie R: NA und ±Inf gelten als 1 (bis 1.6.3 OverflowError bei Inf)
         each = 1 if (not e or not math.isfinite(e[0])) else int(math.trunc(e[0]))
         if len(v[3]) != 1:
             _warn("first element used of 'each' argument")
     if each < 0:
         _error("invalid 'each' argument")
-    # seit 1.6.4 wie R (K43 RS, Entscheidungen 60 und 157): bei leerem x prüft R times nicht; NULL bleibt NULL (mit
+    # seit 1.6.4 wie R: bei leerem x prüft R times nicht; NULL bleibt NULL (mit
     # length.out > 0 die Warnung von R), sonst x, mit length.out > 0 auf diese Länge mit NA aufgefüllt (Namen "")
     # (bis dahin „invalid 'times' argument“ bzw. logical(0) für NULL)
     if lx == 0:
@@ -4631,13 +4663,13 @@ def _f_rep(args, nms, ex):
                 _len_error()
             return _rep_inplace(_like(x, [_na_of(x)]), lo)
         return _like(x, [])
-    # seit 1.6.4 (C-006, Entscheidung 79): Ergebnislänge vor dem Anlegen geprüft; x wird erst ausgedehnt, wenn das
+    # seit 1.6.4: Ergebnislänge vor dem Anlegen geprüft; x wird erst ausgedehnt, wenn das
     # Ergebnis höchstens _MAX_LEN Werte hat (mit length.out ohne Ausdehnen, wie R)
     if lo is not None:
         if lo > _MAX_LEN:
             _len_error()
         m = lx * each
-        if m == 0:   # each = 0: wie R ein Fehler, wenn length.out > 0 (seit 1.6.4, K43 RS; bis dahin NA aufgefüllt)
+        if m == 0:   # each = 0: wie R ein Fehler, wenn length.out > 0 (seit 1.6.4; bis dahin NA aufgefüllt)
             if lo > 0:
                 _error("invalid 'each' argument")
             return _like(x, [])
@@ -4656,7 +4688,7 @@ def _f_rep(args, nms, ex):
         r.extend(_itertools.repeat(x[k - 1], lo - (k - 1) * each))
         return r
     tn = _as_num(INT([1]) if v[1] is None else v[1])
-    # seit 1.6.4 wie R do_rep (C-025): times endlich mit -1 < times < 2^52 + 1, abgeschnitten (-0.5 ergibt 0);
+    # seit 1.6.4 wie R do_rep: times endlich mit -1 < times < 2^52 + 1, abgeschnitten (-0.5 ergibt 0);
     # bis 1.6.3 OverflowError bei Inf und Fehler bei -1 < times < 0
     ok_t = lambda t: -1.0 < t < 4503599627370497.0   # noqa: E731 (NaN ist nicht im Bereich)
     if len(tn) == 1:
@@ -4689,7 +4721,7 @@ def _argpos(fname, args, nms, ex, formals):
 
 
 def _kn_x(fname, formals=("x",)):
-    """Namen des Arguments x behalten (Math-Gruppe, is.na & Co., cumsum, nchar; seit 1.6.4, C-001)."""
+    """Namen des Arguments x behalten (Math-Gruppe, is.na & Co., cumsum, nchar; seit 1.6.4)."""
     def deco(f):
         def g(args, nms, ex):
             r = f(args, nms, ex)
@@ -4747,10 +4779,10 @@ def _kn_rep(f):
             return r
         a2 = list(args)
         a2[w[0][0]] = INT(range(1, len(x) + 1))
-        with warnings.catch_warnings():   # seit 1.6.4 (K43 RS): die Warnungen nur einmal (aus dem ersten Aufruf)
+        with warnings.catch_warnings():   # seit 1.6.4: die Warnungen nur einmal (aus dem ersten Aufruf)
             warnings.simplefilter("ignore")
             ri = f(a2, nms, ex)
-        # NA nur beim Auffüllen eines leeren x mit length.out: Name "" wie R (seit 1.6.4, K43 RS; bis dahin NA)
+        # NA nur beim Auffüllen eines leeren x mit length.out: Name "" wie R (seit 1.6.4; bis dahin NA)
         return _setnm(r, ["" if i is None else xn[i - 1] for i in ri])
     return g
 
@@ -4786,7 +4818,7 @@ _FUNS = {
     "as.numeric": _f_asnum, "as.double": _f_asnum, "as.integer": _f_asint,
     "as.logical": _f_aslgl, "as.character": _f_aschr, "as.Date": _f_asdate,
     "cumsum": _kn_x("cumsum")(_f_cumsum), "identity": _f_identity,
-    # seit 1.6.5 (E-T4-1)
+    # seit 1.6.5
     "rev": _f_rev, "which": _f_which, "seq_len": _f_seq_len,
     "cumprod": _kn_x("cumprod")(_f_cumx("cumprod", 1)), "cummax": _kn_x("cummax")(_f_cumx("cummax", 2)),
     "cummin": _kn_x("cummin")(_f_cumx("cummin", 3)), "diff": _f_diff, "head": _f_head, "tail": _f_tail,
@@ -4876,13 +4908,13 @@ _UNSUPPORTED = {"function", "for", "while", "repeat", "next", "break", "~", "?",
 
 
 def _callx_error(f):
-    """Aufruf eines Ausdrucks als Funktion (seit 1.6.5, CR2-D-12): ist der Funktionsteil (ohne Klammern) ein
+    """Aufruf eines Ausdrucks als Funktion (seit 1.6.5): ist der Funktionsteil (ohne Klammern) ein
     'function'- bzw. '\\('-Ausdruck oder ein '::'/':::'-Zugriff, dieselbe Meldung wie ohne Aufruf (bis 1.6.4 stets
     „attempt to apply non-function“)."""
     while f.head == "call" and f.val == "(" and f.args:
         f = f.args[0]
     if f.head == "call" and f.val in ("function", "::", ":::"):
-        _error("RExpr: '%s' wird in Ausdr\u00fccken nicht unterst\u00fctzt" % f.val)
+        _error(_eg("b2b.m_e5_rexpr_env") % f.val)
     _error("attempt to apply non-function")
 
 #: Primitive (ohne Argumentabgleich): leeres Argument ist ein Fehler
@@ -4892,12 +4924,39 @@ _PRIMS = {"c", "sum", "min", "max", "any", "all", "length", "abs", "sqrt", "exp"
           "as.logical", "as.character", "cumsum", "rep", "cumprod", "cummax", "cummin", "seq_len"}
 
 
+def _ev_win(e, c):
+    """Teilausdruck auf ausgewählten Zeilen (seit 1.6.6, Regeltexte von ``tactical_rules``; R ``.rule_win``):
+    ``e.val = (Ausdruck, Positionen 1..n der Zeilen, Namen, n)``. Die genannten Spalten (aktueller Wert der Auswertung,
+    Länge n) werden auf diese Zeilen beschränkt; ein Ergebnis mit einem Wert je ausgewählter Zeile gilt bis zur nächsten
+    ausgewählten Zeile fort (davor NA). Zuweisungen im Teilausdruck bleiben in ihm."""
+    sub, pos, vs, n = e.val
+    loc = dict(c.locals)
+    sel = INT(pos)
+    for v in vs:
+        x = _lookup(v, c)
+        if len(x) == n:
+            loc[v] = _index(x, sel)
+    r = _ev(sub, Ctx(c.cols, c.env, loc))
+    nk = len(pos)
+    if nk < n and len(r) == nk:
+        k = []
+        j = 0
+        for i in range(n):
+            if j < nk and pos[j] == i + 1:
+                j += 1
+            k.append(j if j > 0 else None)
+        r = _index(r, INT(k))
+    return r
+
+
 def _ev(e, c):
     h = e.head
     if h == "const":
         return e.val
     if h == "sym":
         return _lookup(e.val, c)
+    if h == "win":
+        return _ev_win(e, c)
     if h == "empty":
         _error("argument is missing, with no default")
     if h == "callx":
@@ -4922,7 +4981,7 @@ def _ev(e, c):
         elif lhs.head == "const" and isinstance(lhs.val, CHR) and len(lhs.val) == 1 and lhs.val[0] is not None:
             nm = lhs.val[0]
         elif lhs.head == "call":
-            _error("RExpr: Zuweisung an '%s' wird nicht unterstützt" % _deparse(lhs))
+            _error(_eg("bs.rexpr_zuweisung") % _deparse(lhs))
         else:
             _error("invalid (do_set) left-hand side to assignment")
         v = _ev(a[1], c)
@@ -4967,14 +5026,14 @@ def _ev(e, c):
             _error("missing subscript")
         return _index2(x, _ev(subs[0], c))
     if f == "$":
-        if _ev(a[0], c) is _NULLV:   # seit 1.6.4 wie R (C-025): NULL$x ist NULL
+        if _ev(a[0], c) is _NULLV:   # seit 1.6.4 wie R: NULL$x ist NULL
             return _NULLV
         _error("$ operator is invalid for atomic vectors")
     if f == "@":
         x = _ev(a[0], c)
         _error('no applicable method for `@` applied to an object of class "%s"' % _rclass(x))
     if f in _UNSUPPORTED:
-        _error("RExpr: '%s' wird in Ausdrücken nicht unterstützt" % f)
+        _error(_eg("b2b.m_e5_rexpr_env") % f)
     if f == "ifelse":
         return _ev_ifelse(e, c)
     fn = _FUNS.get(f)
@@ -4992,13 +5051,13 @@ def _ev(e, c):
         kw = {nm.replace(".", "_"): to_python(x) for x, nm in zip(args, e.names) if nm is not None}
         r = from_python(g(*pargs, **kw))
         if r is None:
-            _error("Funktion '%s' lieferte keinen Vektor." % f)
+            _error(_eg("bs.rexpr_funktion") % f)
         return r
     _error('could not find function "%s"' % f)
 
 
 def _ev_ifelse(e, c):
-    """``ifelse`` als Sonderform (seit 1.6.4, T4-B6; bis dahin wurden yes und no immer ausgewertet): Argumente wie R
+    """``ifelse`` als Sonderform (seit 1.6.4; bis dahin wurden yes und no immer ausgewertet): Argumente wie R
     gebunden, dann test ausgewertet; ein Datum bzw. eine Zeitdifferenz als test ist der Fehler von R's ``!test``
     (Ops.Date bzw. Ops.difftime); yes nur, wenn ein Wert von test TRUE ist, no nur, wenn einer FALSE ist (R wertet die
     Versprechen erst dann aus). Der Rest wie bisher in _f_ifelse."""
@@ -5020,7 +5079,7 @@ def _ev_ifelse(e, c):
 class _LazyCols:
     """Spalten von ``data`` als R-Vektoren, erst beim ersten Zugriff umgewandelt (seit 1.6.3; bis 1.6.2 alle
     Spalten vorab): dieselben Spaltenobjekte (zu Beginn gemerkt), dieselbe Umwandlung ``from_python``. Seit 1.6.4
-    (C-007) wie R: bei gleichem Namen gilt die erste Spalte, und eine Spalte, die RExpr nicht darstellen kann
+    wie R: bei gleichem Namen gilt die erste Spalte, und eine Spalte, die RExpr nicht darstellen kann
     (``from_python`` ergibt ``None``, z. B. gemischte, komplexe oder Zeitdauer-Werte), ist beim Zugriff ein Fehler (bis
     1.6.3 fiel sie weg, und der Name kam still aus ``env``)."""
     __slots__ = ("raw", "done")
@@ -5055,7 +5114,7 @@ def _columns(data):
     if data is None:
         return d
     if isinstance(data, pd.DataFrame):
-        # seit 1.6.4 je Spalte über die Stelle (C-007: bei doppelten Namen lieferte data[k] eine Tabelle)
+        # seit 1.6.4 je Spalte über die Stelle (bei doppelten Namen lieferte data[k] eine Tabelle)
         for j, k in enumerate(data.columns):
             d.setdefault(str(k), []).append(data.iloc[:, j])
         return _LazyCols(d)
@@ -5065,7 +5124,7 @@ def _columns(data):
         return _LazyCols(d)
     if isinstance(data, (list, tuple)) and len(data) == 0:
         return d
-    _error("data muss ein data.frame (DataFrame oder dict) sein.")
+    _error(_eg("bs.rexpr_data") % "DataFrame oder dict")
 
 
 def _caller_env(depth=2):
@@ -5078,7 +5137,7 @@ def _caller_env(depth=2):
         del fr
 
 
-def eval_r(expr, data=None, env=None, raw=False):
+def eval_r(expr, data=None, env=None, raw=False, kurz=False):
     """Ausdruck ``expr`` (Text in R-Syntax, Liste von Zeilen oder Ergebnis von
     :func:`parse_r`) wie ``eval(parse(text = expr), data, env)`` auswerten.
 
@@ -5092,6 +5151,8 @@ def eval_r(expr, data=None, env=None, raw=False):
             Voreinstellung: Namensraum des Aufrufers (globale und lokale Namen).
         raw: ``True`` liefert den internen R-Vektor (``LGL``, ``INT``, ``NUM``,
             ``CHR``, ``DAT``) statt eines numpy-Arrays.
+        kurz: Syntaxfehler mit der Kurzform des Kontexts (seit 1.6.6; wie die
+            Bedingungstexte von SimLev).
 
     Returns:
         ``ndarray`` (siehe Modulbeschreibung).
@@ -5103,7 +5164,7 @@ def eval_r(expr, data=None, env=None, raw=False):
     elif isinstance(expr, list) and expr and all(isinstance(x, Node) for x in expr):
         exprs = expr
     else:
-        exprs = parse_r(expr)
+        exprs = parse_r(expr, kurz)
     c = Ctx(_columns(data), env, {})
     r = _NULLV
     with np.errstate(all="ignore"):
@@ -5116,7 +5177,7 @@ def as_numeric(v):
     """``as.numeric(v)`` wie R (Zeichen über R_strtod mit Warnung „NAs introduced by coercion“)."""
     r = from_python(v)
     if r is None:
-        _error("Bedingung lieferte keinen Vektor.")
+        _error(_eg("bs.rexpr_bedingung"))
     return to_python(_as_num(r))
 
 
@@ -5124,7 +5185,7 @@ def as_logical(v):
     """``as.logical(v)`` wie R (Ergebnis ``object``-Array mit ``True``/``False``/``None``)."""
     r = from_python(v)
     if r is None:
-        _error("Bedingung lieferte keinen Vektor.")
+        _error(_eg("bs.rexpr_bedingung"))
     a = np.empty(len(r), dtype=object)
     a[:] = list(_as_lgl(r))
     return a

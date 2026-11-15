@@ -33,7 +33,7 @@ create_strategy <- function(..., assets = NULL) {
   }
   
   if (!is.null(assets)) {
-    # seit 1.6.5 (CR2-G-5): eine leere Liste meldet wie Python und Julia "mindestens eine Asset-Konfiguration"
+    # seit 1.6.5: eine leere Liste meldet wie Python und Julia "mindestens eine Asset-Konfiguration"
     if (!is.list(assets) || (length(assets) && is.null(names(assets)))) {
       stop(chk_msg("a.m_create_strategy_2"))   # seit 1.6.4 ohne Klasse
     }
@@ -41,7 +41,7 @@ create_strategy <- function(..., assets = NULL) {
   }
   
   if (length(dots) == 0) {
-    stop("create_strategy: mindestens eine Asset-Konfiguration angeben, z. B. create_strategy(ETF = asset_config(\"etf\")).")
+    stop(chk_msg("m.create_strategy"))
   }
   
   if (is.null(names(dots)) || any(is.na(names(dots)) | names(dots) == "")) {   # seit 1.6.4 auch NA (bis 1.6.3 Rohfehler)
@@ -55,7 +55,7 @@ create_strategy <- function(..., assets = NULL) {
   for (name in names(dots)) {
     if (!inherits(dots[[name]], "asset_config")) {
       if (is.list(dots[[name]])) {
-        .asset_list_fields(dots[[name]], name, "create_strategy")   # seit 1.6.4 (K43 T1-N1, Entscheidung 11)
+        .asset_list_fields(dots[[name]], name, "create_strategy")   # seit 1.6.4
         dots[[name]] <- do.call(asset_config, dots[[name]])
       } else {
         stop(chk_msg("a.m_create_strategy_5", name))
@@ -68,7 +68,7 @@ create_strategy <- function(..., assets = NULL) {
 }
 
 
-#' Feldnamen eines Listen-Assets pruefen (seit 1.6.4, K43 T1-N1; Entscheidungen 8, 11, 21)
+#' Feldnamen eines Listen-Assets pruefen (seit 1.6.4)
 #'
 #' Unbenannte, unbekannte und doppelte Felder sind ein Fehler mit Meldung aus der Tabelle (ohne Eingabewert); bis
 #' dahin gab create_strategy() R's Rohmeldung "unused argument (foo = 1)" bzw. nahm unbenannte Felder nach Position
@@ -170,7 +170,7 @@ strategy_add_asset <- function(strategy, name, asset) {
     stop(chk_msg("a.m_strategy_add_asset_2"))
   }
   chk_name1(name, "strategy_add_asset", "name")   # seit 1.6.4 (bis 1.6.3: Zahl, NA, Vektor still oder Rohfehler)
-  # seit 1.6.4 kein stilles Ueberschreiben (Entscheidung 5): Aendern geht ueber strategy_update_asset()
+  # seit 1.6.4 kein stilles Ueberschreiben: Aendern geht ueber strategy_update_asset()
   if (name %in% names(strategy))
     stop(chk_msg("a.m_strategy_add_asset_3"))
 
@@ -204,7 +204,7 @@ strategy_update_asset <- function(strategy, name, ...) {
   
   updates <- list(...)
   asset <- strategy[[name]]
-  # seit 1.6.4 (K43 T1-R14, Entscheidung 21): unbekannte, doppelte und unbenannte Angaben in ... sind ein Fehler (bis
+  # seit 1.6.4: unbekannte, doppelte und unbenannte Angaben in ... sind ein Fehler (bis
   # dahin unbekannte nur eine Warnung, doppelte und unbenannte still: das erste galt bzw. die Angabe fiel weg)
   nm <- names(updates)
   if (length(updates) && (is.null(nm) || any(!nzchar(nm)))) chk_stop("ut1.unbenannt", "strategy_update_asset")

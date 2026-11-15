@@ -44,7 +44,7 @@ def _ms_garch_check(K, model):
             and not isinstance(kv[0], (bool, np.bool_)))
     if ok_k:
         k0 = float(kv[0])
-        ok_k = math.isfinite(k0) and k0 == float(_fmt.r_round(k0)) and 2 <= k0 <= 64   # seit 1.6.4 bis 64 (B-097)
+        ok_k = math.isfinite(k0) and k0 == float(_fmt.r_round(k0)) and 2 <= k0 <= 64   # seit 1.6.4 bis 64
     if not ok_k:
         chk_stop("b1.m_ms_garch_check_2")   # seit 1.6.4 ohne Wert
     return True
@@ -53,7 +53,7 @@ def _ms_garch_check(K, model):
 def _ms_garch_stat(P):
     """Stationäre Verteilung einer Übergangsmatrix (``.ms_garch_stat``).
 
-    Seit 1.6.5 (CR2-M-1, Entscheidung 189) direkt im Kern gelöst (``sl_msgarch_stat``:
+    Seit 1.6.5 direkt im Kern gelöst (``sl_msgarch_stat``:
     LU von (I - P)' mit Einsenzeile; nur bei singulärem System die Potenziteration bis
     1.6.4 mit höchstens 1000 Schritten), wie R ``.sl_msgarch_stat``.
     """

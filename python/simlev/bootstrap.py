@@ -53,7 +53,7 @@ from .data_prep import _e5_choice, _to_date
 from .data_prep import _is_numeric_col as _dp_is_numeric_col
 from ._pruefen import (chk_bool1, chk_cores, chk_date1, chk_int1, chk_max, chk_msg, chk_name1, chk_num1,  # seit 1.6.4
                        chk_nofactor, chk_scalar, chk_stop, chk_choice, chk_fmt)
-from ._pruefen import SL_MAX_N, SL_MAX_TAGE  # seit 1.6.4 (Entscheidung 46)
+from ._pruefen import SL_MAX_N, SL_MAX_TAGE  # seit 1.6.4
 from ._util import _stats
 from ._util import _days as _days_of
 from ._util import _fmt1, _is_strategy, _message, _pow_rec, _unique as _uniq
@@ -397,23 +397,23 @@ def bootstrap_config(indices, *, letfs=(), regime_index=None, aux=None, aux_type
                                       aux={"rate": "eu_rate"})
         print(cfg["letf_names"])
     """
-    _e5_choice(cross, ("ratio", "joint"), "bootstrap_config", "cross")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(cross, ("ratio", "joint"), "bootstrap_config", "cross")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     _e5_choice(input, ("returns", "prices"), "bootstrap_config", "input")
     cross = _match_arg(cross, ("ratio", "joint"))
     input = _match_arg(input, ("returns", "prices"))  # noqa: A001
     inames = _names(indices)
-    # seit 1.6.5 (CR2-A-2): leere indices wie R mit der Meldung (bis 1.6.4 Rohfehler "list index out of range")
+    # seit 1.6.5: leere indices wie R mit der Meldung (bis 1.6.4 Rohfehler "list index out of range")
     if inames is None or not len(inames) or any(n == "" for n in inames):
         chk_stop("ut2.indices", "bootstrap_config")
     index_names = inames
-    ivals = [chk_scalar(v) for v in _values(indices)]   # seit 1.6.4 Länge 1 wie Einzelwert (Entscheidung 4)
+    ivals = [chk_scalar(v) for v in _values(indices)]   # seit 1.6.4 Länge 1 wie Einzelwert
     icols = [str(v) for v in ivals]
     if any(_duplicated(index_names)):
         chk_stop("rs.index_doppelt", "bootstrap_config", ", ".join(n for n, d in zip(index_names, _duplicated(index_names)) if d))
     if aux is not None and (_names(aux) is None or any(n == "" for n in _names(aux))):
         chk_stop("ut2.aux", "bootstrap_config")
     aux_names = _names(aux) if aux is not None else []
-    # seit 1.6.4: Spaltenangaben je ein Name (Text); bis 1.6.3 wurde jeder Wert mit str() umgewandelt (FW2-1)
+    # seit 1.6.4: Spaltenangaben je ein Name (Text); bis 1.6.3 wurde jeder Wert mit str() umgewandelt
     for nm, v in zip(index_names, ivals):
         chk_name1(v, "bootstrap_config", "indices['%s']" % nm)
     if aux is not None:
@@ -435,11 +435,10 @@ def bootstrap_config(indices, *, letfs=(), regime_index=None, aux=None, aux_type
             chk_stop("ut2.aux_type", "bootstrap_config")
         bad = _setdiff(at_names, aux_names)
         if bad:
-            _stop("aux_type: '%s' ist keine Zusatzreihe aus aux (verfügbar: %s)."
-                  % ("', '".join(bad), ", ".join(aux_names) if aux_names else "keine"))
+            _stop(chk_msg("b1.m_bootstrap_config", "', '".join(bad), ", ".join(aux_names) if aux_names else "keine"))
         dup = [n for n, d in zip(at_names, _duplicated(at_names)) if d]
         if dup:
-            _stop("aux_type: Name '%s' doppelt angegeben." % dup[0])
+            _stop(chk_msg("m.bootstrap_config", dup[0]))
         bad = [i for i, v in enumerate(at_vals) if v not in ("level", "rate")]
         if bad:
             chk_stop("rs.aux_type_wert", "bootstrap_config", at_names[bad[0]])   # seit 1.6.4 ohne Eingabewert
@@ -468,7 +467,7 @@ def bootstrap_config(indices, *, letfs=(), regime_index=None, aux=None, aux_type
     letf_list = []
     letf_felder = ("base", "leverage", "finance", "expense", "spread", "days", "rate_basis", "ter_basis", "name")
     for i, lt in enumerate(list(letfs or []), start=1):
-        # seit 1.6.5 (CR2-A-2, Entscheidung 185 K21): nur die neun Felder (bis 1.6.4 unbekannte still übergangen)
+        # seit 1.6.5: nur die neun Felder (bis 1.6.4 unbekannte still übergangen)
         if isinstance(lt, Mapping):
             for k in lt.keys():
                 if not isinstance(k, str) or k == "":
@@ -497,7 +496,7 @@ def bootstrap_config(indices, *, letfs=(), regime_index=None, aux=None, aux_type
         if is_level(fin):
             chk_stop("ut2.finance_level", "bootstrap_config", "letfs[[%d]]$finance" % i, fin)
         if _is_num(fin) and fin < 0:
-            _warn("LETF %d: negativer Finanzierungszins." % i)
+            _warn(chk_msg("m.chk_col", i))
         exp_ = lt.get("expense")
         exp_ = 0.5 if exp_ is None else exp_
         chk_num(i, exp_, "expense")
@@ -615,7 +614,7 @@ def _extract_returns(data, config, who="bootstrap"):
             chk_stop("rs.spalte_fehlt", who, col, ", ".join(nms))
         # seit 1.6.4: bei doppelten Spaltennamen die erste Spalte wie R data[[col]] (vorher ein Gemisch beider)
         v = data.iloc[:, nms.index(col)] if isinstance(data, pd.DataFrame) else data[col]
-        # seit 1.6.4 (Entscheidung 15): keine Kategoriespalte
+        # seit 1.6.4: keine Kategoriespalte
         if isinstance(data, pd.DataFrame) and isinstance(v.dtype, pd.CategoricalDtype):
             chk_stop("spalte_faktor", who, col)
         return _as_numeric_col(v.to_numpy())
@@ -659,10 +658,7 @@ def _extract_returns(data, config, who="bootstrap"):
             v = np.concatenate([[prev1[j]], aux[:, j]])
             b = np.flatnonzero(~np.isfinite(v) | (v <= 0))
             if len(b):
-                _stop("aux_type: Zusatzreihe '%s' (Spalte '%s') ist als 'level' gekennzeichnet und muss positiv und "
-                      "endlich sein; Zeile %d von data hat den Wert %s."
-                      % (a, str(aux_cols[j]), int(rows[b[0]]),
-                         # seit 1.6.5 (CR2-G-2): fehlender Wert als "NA" wie R und Julia (bis 1.6.4 "NaN")
+                _stop(chk_msg("m.get_col", a, str(aux_cols[j]), int(rows[b[0]]), # seit 1.6.5: fehlender Wert als "NA" wie R und Julia (bis 1.6.4 "NaN")
                          "NA" if math.isnan(float(v[b[0]])) else _fmt1(float(v[b[0]]))))
         nf = ~np.isfinite(prev1)
         prev1[nf] = aux[0, nf]
@@ -673,12 +669,12 @@ def _extract_returns(data, config, who="bootstrap"):
         chk_stop("rs.rendite_null", who)
     if r_median(np.abs(ret - 1).ravel(order="F")) > 0.5:
         _warn(chk_msg("b1.m_get_col"))
-    # seit 1.6.5: Zeile von data (1-basiert) je Renditezeile (Regime-Fenster in Kalendertagen, E-T2-6)
+    # seit 1.6.5: Zeile von data (1-basiert) je Renditezeile (Regime-Fenster in Kalendertagen)
     src_rows = np.flatnonzero(ok) + (2 if config["input"] == "prices" else 1)
     return {"ret": ret, "aux": aux, "aux_ratio": aux_ratio, "aux_start": aux_start, "src_rows": src_rows}
 
 
-# seit 1.6.5: L und block_length Standard "auto" (Entscheidung 178; bis 1.6.4 fest 20), vol_unit neu (E-T2-6)
+# seit 1.6.5: L und block_length Standard "auto" (bis 1.6.4 fest 20), vol_unit neu
 _PARAM_DEFAULTS = (
     ("L", "auto"), ("block_length", "auto"), ("wild_type", 0), ("n_regimes", 2), ("vol_window", 20),
     ("vol_unit", "rows"),
@@ -695,7 +691,7 @@ _METHOD_PARAMS = {
 
 
 def _check_param_names(params, ess_grid, method, who):
-    """Seit 1.6.5 (CR2-O-1, Entscheidung 189; R ``.check_param_names``): unbekannte Namen in ``params`` und
+    """Seit 1.6.5 (R ``.check_param_names``): unbekannte Namen in ``params`` und
     ``ess_grid`` sind ein Fehler, in ``ess_grid`` auch Namen, die das Verfahren nicht nutzt."""
     ok = [k for k, _ in _PARAM_DEFAULTS]
     for nm in (params or {}):
@@ -810,10 +806,10 @@ def _pw_block(x):
         return r_sum(xc[0:n - k] * xc[k:n]) / n
 
     r0 = acov(0)
-    if not math.isfinite(r0) or r0 <= 0:   # seit 1.6.5 (CR2-X51-1): NaN-Eingabe wie Varianz 0 (R .pw_block)
+    if not math.isfinite(r0) or r0 <= 0:   # seit 1.6.5: NaN-Eingabe wie Varianz 0 (R .pw_block)
         return one
     nlag = int(math.floor(mmax))
-    A = np.array([acov(k) for k in range(1, nlag + 1)])   # seit 1.6.4 (A-089) einmal für rho und Rk (M <= nlag)
+    A = np.array([acov(k) for k in range(1, nlag + 1)])   # seit 1.6.4 einmal für rho und Rk (M <= nlag)
     rho = A / r0
     insig = np.abs(rho) < crit
     KNi = int(math.ceil(KN))
@@ -865,13 +861,20 @@ def bootstrap_block_length(x, *, transform=("none", "abs", "squared")):
     Details:
         Hinweis: Das Verfahren optimiert die Varianzschätzung des Mittelwerts. Für tägliche Aktienrenditen ergeben
         sich oft sehr kurze Blöcke, weil die Renditen kaum autokorreliert sind. Für Pfad-Simulationen mit
-        Trendfolge-Signalen ist daher ``transform = "abs"`` (Volatilitäts- Clustering) und eine
+        Trendfolge-Signalen ist daher ``transform = "abs"`` (Volatilitäts-Clustering) und eine
         Sensitivitätsanalyse über mehrere Blocklängen zu empfehlen; die Blocklänge sollte die
         Signal-Lookback-Länge nicht weit unterschreiten.
 
         Mit ``params = {"L": "auto"}`` bzw. ``{"block_length": "auto"}`` verwenden ``bootstrap()`` und
         ``bootstrap_study()`` diese Schätzung (Maximum über alle Indizes, jeweils für Log-Renditen und deren
         Beträge).
+
+        Wahl des Lagfensters (Regel von Patton, Politis & White): m-Dach ist der kleinste Lag k, ab dem ⌈K_N⌉
+        aufeinanderfolgende Autokorrelationen (Lags k bis k + ⌈K_N⌉ - 1) dem Betrag nach unter c √(log_10 n / n)
+        liegen; gibt es keinen solchen Lauf, gilt der größte auffällige Lag (ohne auffälligen Lag 1). Das Fenster
+        ist M = min(2 m-Dach, ⌊⌈√n⌉ + K_N⌋). So rechnen Pattons eigener Code und die Pakete np (``b.star``) und arch
+        (``optimal_block_length``). Liest man den Aufsatztext als den Lag vor diesem Lauf (so das R-Paket
+        blocklength), wird die Blocklänge in Beispielen bis etwa 1 % kleiner, oft ist sie gleich.
 
     Literatur:
         Politis, D.N. & White, H. (2004), Econometric Reviews 23(1); Patton, A., Politis, D.N. & White, H. (2009),
@@ -885,10 +888,10 @@ def bootstrap_block_length(x, *, transform=("none", "abs", "squared")):
         for t in range(1, 2000): x[t] = 0.5 * x[t - 1] + e[t]   # AR(1)
         print(simlev.bootstrap_block_length(x))
     """
-    _e5_choice(transform, ("none", "abs", "squared"), "bootstrap_block_length", "transform")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(transform, ("none", "abs", "squared"), "bootstrap_block_length", "transform")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     transform = _match_arg(transform, ("none", "abs", "squared"))
     # seit 1.6.4: nur Zahlen (vorher Text wie Zahlen, Kategorien als Codes; R: Text still 1); Kategorie mit eigener
-    # Meldung (Entscheidung 15)
+    # Meldung
     if (isinstance(x, pd.Categorical) or (isinstance(x, pd.Series) and isinstance(x.dtype, pd.CategoricalDtype))):
         chk_stop("faktor", "bootstrap_block_length", "x")
     if isinstance(x, pd.DataFrame):
@@ -928,7 +931,7 @@ def bootstrap_block_length(x, *, transform=("none", "abs", "squared")):
 
 
 def _resolve_auto(params, returns, method=None, skip=()):
-    """"auto"-Parameter auflösen (R: ``.resolve_auto``); seit 1.6.5 (Entscheidung 178) gilt ohne Angabe "auto" für den
+    """"auto"-Parameter auflösen (R: ``.resolve_auto``); seit 1.6.5 gilt ohne Angabe "auto" für den
     Blockparameter von ``method``; ``skip``: Namen, die das ESS-Gitter setzt."""
     params = dict(params or {})
     if method is not None:
@@ -1021,7 +1024,7 @@ def _fit_tail(base_ret, prob, side):
         if v > 0 and m > 0:
             ratio = m * m / v
             shape = max(-0.5, min(1.0, 0.5 * (1 - ratio)))
-            # seit 1.6.5 (CR2-S-2): scale aus dem begrenzten shape (GPD-Mittel scale / (1 - shape) = m)
+            # seit 1.6.5: scale aus dem begrenzten shape (GPD-Mittel scale / (1 - shape) = m)
             scale = max(1e-3, m * (1 - shape))
             method = "Momente"
     if scale is None and ne >= 5:
@@ -1032,9 +1035,9 @@ def _fit_tail(base_ret, prob, side):
         scale = max(0.005, 2 * r_sd(base_ret - 1))
         shape = 0.1
         method = "Default"
-        _warn("Tail-Fit: Default-Parameter (nur %d Tail-Beobachtungen)" % ne)
+        _warn(chk_msg("m.fit_tail", ne))
     if shape >= 0.5:
-        _warn(_sp("GPD shape = %.3f (%s): unendliche Varianz", shape, side))
+        _warn(chk_msg("m.fit_tail_2", shape, side))
     return {"prob": prob, "thresh": thr, "scale": scale, "shape": shape,
             "pool": np.flatnonzero(mask) + 1, "method": method}
 
@@ -1050,7 +1053,7 @@ def _seq_len_out(n_out):
 
 @_quiet
 def _prepare_regime_info(base_ret, vol_window, n_regimes, vol_unit="rows", day=None):
-    """Regime aus rollierender Volatilität (R: ``.prepare_regime_info``); seit 1.6.5 (E-T2-6) Fenster wahlweise in
+    """Regime aus rollierender Volatilität (R: ``.prepare_regime_info``); seit 1.6.5 Fenster wahlweise in
     Kalendertagen (``vol_unit = "days"``, Tage der Renditezeilen in ``day``)."""
     if vol_unit == "days":
         vol = _slm.rolling_vol_days(base_ret, day, float(vol_window))
@@ -1073,7 +1076,7 @@ def _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, cores=1
     try:
         fit = _msg._ms_garch_fit(ex, K, garch_model, cores)   # cores Threads für die Starts
     except Exception as e:  # noqa: BLE001 - tryCatch(..., error = function(e) stop(...))
-        _stop(_sp("MS-GARCH(%d, %s) Fit fehlgeschlagen: %s", int(float(np.asarray(K).ravel()[0])), garch_model, str(e)))
+        _stop(chk_msg("m.prepare_ms_info", int(float(np.asarray(K).ravel()[0])), garch_model, str(e)))
     K = int(float(np.asarray(K).ravel()[0]))
     om, al, be, ga = fit["omega"], fit["alpha"], fit["beta"], fit["gamma"]
     P = fit["P"]
@@ -1104,7 +1107,7 @@ def _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, cores=1
                 lv = _NAN
             if math.isfinite(lv):
                 lam[r] = max(-5.0, min(5.0, lv))
-            # seit 1.6.5 (CR2-C-12, K2): Achsenabschnitt nach phi und lambda neu (Mittel des bedingten Mittelwerts im
+            # seit 1.6.5: Achsenabschnitt nach phi und lambda neu (Mittel des bedingten Mittelwerts im
             # Regime = Datenmittel)
             mu[r] = r_mean(ex[i] - phi[r] * lag_ex[i] - lam[r] * sig[i])
     unc = np.zeros(K)
@@ -1137,7 +1140,7 @@ def _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, cores=1
     z = (ex - cm) / sig
     z[~np.isfinite(z)] = 0.0
     pools = [i + 1 if len(i) >= 10 else np.arange(1, n + 1) for i in idx]
-    # seit 1.6.5 (Entscheidung 195, Nebenpunkt von CR2-C-12): nur Regime ab 10 Tagen normieren; ein kleineres Regime
+    # seit 1.6.5 : nur Regime ab 10 Tagen normieren; ein kleineres Regime
     # zieht aus allen Tagen, ohne alle Residuen erneut zu normieren (R .prepare_ms_info)
     for r in range(K):
         if len(idx[r]) < 10:
@@ -1191,7 +1194,7 @@ def _prepare_method_info(returns, config, method, params, cores=1, day=None):
                  % (method.upper(), f["method"], f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"],
                     f["persistence"]))
         if f["persistence"] >= 0.999:
-            _warn(_sp("GARCH: Persistenz %.4f (nahe IGARCH)", f["persistence"]))
+            _warn(chk_msg("m.prepare_method_info", f["persistence"]))
         info["garch"] = f
         info["cross"] = _fit_cross(returns, config, base)
     if method == "ms_garch":
@@ -1260,7 +1263,7 @@ def _generate_returns(returns, method, p, info, n_out, stream):
                                 m["pools"], m["z"], cr["cols"], cr["mu"], cr["om"], cr["al"], cr["be"], cr["ratio"],
                                 cr["s2"], cr["z"], stream=stream)
     else:
-        _stop("Unbekannte Methode: %s" % method)
+        _stop(chk_msg("m.from_idx", method))
     return g
 
 
@@ -1334,7 +1337,7 @@ def _build_path(g, aux, config, start=100, aux_ratio=None, aux_start=None, spec=
         n_out, k = idx.size, src.shape[1]
         ret = src
     elif not isinstance(ret, np.ndarray) or ret.ndim != 2:
-        # seit 1.6.4 (A-058) ohne Vorprüfung auf nicht endliche Werte bzw. Werte <= 0: der Kern (sl_boot_path) prüft
+        # seit 1.6.4 ohne Vorprüfung auf nicht endliche Werte bzw. Werte <= 0: der Kern (sl_boot_path) prüft
         # dieselbe Bedingung und liefert dann 0 (None wie bisher)
         return None
     else:
@@ -1375,7 +1378,7 @@ def _span_days(day):
 
 
 def _boot_mem_check(setup, config, who):
-    """Seit 1.6.5 (FB-5; R ``.boot_mem_check``): Speicher aller Pfade gegen den freien Speicher laut System."""
+    """Seit 1.6.5 (R ``.boot_mem_check``): Speicher aller Pfade gegen den freien Speicher laut System."""
     cols = config["n_indices"] + config["n_letfs"] + 2 * config["n_aux"]
     need = float(setup["n_paths"]) * (setup["n_out"] + 1) * cols * 8
     avail = _sl.mem_avail()
@@ -1387,8 +1390,8 @@ def _boot_mem_check(setup, config, who):
 @_quiet
 def _ess_design(method, grid, budget, n_obs, params=None, base_ret=None, who="bootstrap", day=None):
     """ESS-Design (R: ``.ess_design``): ``DataFrame`` oder ``None``. Seit 1.6.5: jede Kombination vor der ESS-Rechnung
-    geprüft (CR2-O-2), "regime" mit der Verweildauer der geschätzten Übergangsmatrix (P04-R13), immer genau ``budget``
-    Pfade (CR2-J-2), Kombinationen ohne Pfad entfallen mit Hinweis."""
+    geprüft, "regime" mit der Verweildauer der geschätzten Übergangsmatrix (P04-R13), immer genau ``budget``
+    Pfade, Kombinationen ohne Pfad entfallen mit Hinweis."""
     if grid is None:
         grid = _get_ess_grid(method, n_obs)
     if grid is None or not len(grid):
@@ -1403,7 +1406,7 @@ def _ess_design(method, grid, budget, n_obs, params=None, base_ret=None, who="bo
         rows = [r + [x] for x in v for r in rows]
     design = pd.DataFrame({k: [r[i] for r in rows] for i, k in enumerate(nm)})
     for k, v in zip(nm, vals):
-        # seit 1.6.4 bleiben Wahrheitswerte logisch wie in R expand.grid (Entscheidung 45; bis 1.6.3 als 1.0/0.0, die
+        # seit 1.6.4 bleiben Wahrheitswerte logisch wie in R expand.grid (bis 1.6.3 als 1.0/0.0, die
         # Parameterprüfung lehnte both_tails dann ab)
         if v and all(isinstance(x, (bool, np.bool_)) for x in v):
             design[k] = design[k].astype(bool)
@@ -1448,7 +1451,7 @@ def _ess_design(method, grid, budget, n_obs, params=None, base_ret=None, who="bo
     while r_sum(ns) > budget:
         i = int(np.argmax(ns))
         ns[i] -= 1
-    # seit 1.6.5 (CR2-J-2, Entscheidung 189): immer genau budget Pfade; fehlende nach größtem Bruchteil q - n_sims
+    # seit 1.6.5: immer genau budget Pfade; fehlende nach größtem Bruchteil q - n_sims
     miss = int(budget - r_sum(ns))
     if miss > 0:
         for i in sorted(range(len(q)), key=lambda j: (-(q[j] - ns[j]), j))[:miss]:
@@ -1491,7 +1494,7 @@ def _check_boot_params(method, p, n_obs, who="bootstrap", n_days=None):
         chk_int1(p.get("n_regimes"), who, "params$n_regimes", lo=1)
         chk_int1(p.get("vol_window"), who, "params$vol_window", lo=2)
         chk_choice(p.get("vol_unit"), who, "params$vol_unit", ["rows", "days"])
-        # seit 1.6.5 (CR2-M-9): Fenster höchstens so lang wie die Historie, höchstens ein Regime je 10 Beobachtungen
+        # seit 1.6.5: Fenster höchstens so lang wie die Historie, höchstens ein Regime je 10 Beobachtungen
         days = p.get("vol_unit") == "days"
         span = n_days if days else n_obs
         if span is not None and float(_num_vec(p.get("vol_window"))[0]) > span:
@@ -1520,7 +1523,7 @@ def _check_ess_grid(g, who):
     if g is None:
         return
     if isinstance(g, Mapping) and any((isinstance(v, pd.Categorical) or (isinstance(v, pd.Series) and isinstance(v.dtype, pd.CategoricalDtype))) for v in g.values()):
-        chk_stop("faktor", who, "ess_grid")   # Entscheidung 15
+        chk_stop("faktor", who, "ess_grid")
     ok = isinstance(g, Mapping) and len(g) > 0 and all(isinstance(k, str) and k != "" for k in g.keys())
     if ok:
         for v in g.values():
@@ -1536,13 +1539,13 @@ def _check_ess_grid(g, who):
                 ok = ok and _atomic1(v)   # seit 1.6.5 None wie R NA (Meldung b1.gitter_na unten)
     if not ok:
         chk_stop("e2.gitter", who)
-    # seit 1.6.4 nur Zahlen (Entscheidung 31; Wahrheitswerte erlaubt, Entscheidung 45); R: is.numeric/is.logical
+    # seit 1.6.4 nur Zahlen (Wahrheitswerte erlaubt); R: is.numeric/is.logical
     for v in g.values():
         vals = list(np.asarray(v, dtype=object).ravel()) if isinstance(v, (list, tuple, np.ndarray, pd.Series)) else [v]
         if not all(z is None or z is pd.NA or isinstance(z, (int, float, bool, np.integer, np.floating, np.bool_))
                    for z in vals):
             chk_stop("gitter_zahlen", who)
-    # seit 1.6.5 (CR2-O-2): keine fehlenden Werte (bis 1.6.4 je Sprache andere Rohfehler)
+    # seit 1.6.5: keine fehlenden Werte (bis 1.6.4 je Sprache andere Rohfehler)
     for v in g.values():
         vals = list(np.asarray(v, dtype=object).ravel()) if isinstance(v, (list, tuple, np.ndarray, pd.Series)) else [v]
         if any(z is None or z is pd.NA or (isinstance(z, (float, np.floating)) and math.isnan(float(z))) for z in vals):
@@ -1550,9 +1553,9 @@ def _check_ess_grid(g, who):
 
 
 def _boot_numcols(data, config, who):
-    """Spalten der Konfiguration nur als Zahlen (seit 1.6.4, Entscheidung 39; R ``.boot_numcols``): Kategorie ->
-    ``spalte_faktor``, sonst nicht numerisch -> ``spalte_typ``; eine Spalte nur aus NA zählt als Zahlenspalte
-    (Entscheidung 14). Fehlende Spalten meldet ``_extract_returns``."""
+    """Spalten der Konfiguration nur als Zahlen (seit 1.6.4; R ``.boot_numcols``): Kategorie ->
+    ``spalte_faktor``, sonst nicht numerisch -> ``spalte_typ``; eine Spalte nur aus NA zählt als Zahlenspalte.
+    Fehlende Spalten meldet ``_extract_returns``."""
     nms = _data_cols(data)
     cols = [ix["col"] for ix in config["indices"]] + ([str(c) for c in _values(config["aux"])] if config["n_aux"] else [])
     for col in cols:
@@ -1562,7 +1565,7 @@ def _boot_numcols(data, config, who):
             v = data.iloc[:, nms.index(col)]
             if isinstance(v.dtype, pd.CategoricalDtype):
                 chk_stop("spalte_faktor", who, col)
-            # seit 1.6.5 (CR2-X6-2): auch object-Spalten, deren Werte ohne NA alle Zahlen (nicht logisch) sind
+            # seit 1.6.5: auch object-Spalten, deren Werte ohne NA alle Zahlen (nicht logisch) sind
             ok = v.dtype.kind in "fiu" or (v.dtype.kind != "b" and bool(v.isna().all())) or \
                 (v.dtype == object and _dp_is_numeric_col(v))
         else:
@@ -1572,7 +1575,7 @@ def _boot_numcols(data, config, who):
 
 
 def _unwrap_params(params):
-    """Einträge von ``params`` mit Länge 1 wie Einzelwerte (Entscheidung 4); ``garch_order`` bleibt."""
+    """Einträge von ``params`` mit Länge 1 wie Einzelwerte; ``garch_order`` bleibt."""
     if not isinstance(params, Mapping):
         return params
     return {k: (v if k == "garch_order" else chk_scalar(v)) for k, v in params.items()}
@@ -1602,7 +1605,7 @@ def _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cor
         chk_stop("ganz", who, "path_length", "1")
     _boot_data_check(data, who)
     chk_int1(n, who, "n")
-    # seit 1.6.4 Obergrenzen (Entscheidungen 16, 36 und 46): n <= 10^8, path_length <= 36 600 Tage (100 Jahre)
+    # seit 1.6.4 Obergrenzen (36 und 46): n <= 10^8, path_length <= 36 600 Tage (100 Jahre)
     chk_max(n, SL_MAX_N, who, "n")
     if path_length is not None:
         chk_max(path_length, SL_MAX_TAGE, who, "path_length")
@@ -1611,30 +1614,30 @@ def _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cor
     params = _unwrap_params(params)
     ess = chk_bool1(ess, who, "ess")
     _check_ess_grid(ess_grid, who)
-    _check_param_names(params, ess_grid if ess else None, method, who)   # seit 1.6.5 (CR2-O-1)
+    _check_param_names(params, ess_grid if ess else None, method, who)   # seit 1.6.5
     chk_int1(max_tries, who, "max_tries")
-    cores = chk_cores(cores, who)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis (Entscheidung 41b)
+    cores = chk_cores(cores, who)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis
     chk_bool1(progress, who, "progress")
-    _boot_numcols(data, config, who)   # seit 1.6.4 nur Zahlenspalten (Entscheidung 39)
+    _boot_numcols(data, config, who)   # seit 1.6.4 nur Zahlenspalten
     ex = _extract_returns(data, config, who)
     n_obs = ex["ret"].shape[0]
-    # seit 1.6.4 (Entscheidung 38): ess = True mit dem Standardgitter braucht für Blocklängen mindestens 4 Renditen
+    # seit 1.6.4: ess = True mit dem Standardgitter braucht für Blocklängen mindestens 4 Renditen
     if ess and ess_grid is None and method in ("stationary", "block", "circular") and n_obs < 4:
         chk_stop("ess_kurz", who, 4)
     n_out = _as_int(path_length if path_length is not None else n_obs)
-    # seit 1.6.5 (FB-6): Hinweise bei langen Pfaden und GARCH-Schätzung auf wenigen Beobachtungen
+    # seit 1.6.5: Hinweise bei langen Pfaden und GARCH-Schätzung auf wenigen Beobachtungen
     if n_out > 5 * n_obs:
         _message(chk_msg("b1.pfad_lang", who, int(n_out), int(n_obs)))
     if method in ("garch", "gjr_garch", "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch") and n_obs < 500:
         _message(chk_msg("b1.garch_kurz", who, method, int(n_obs)))
     if method in ("wild", "reset") and n_out != n_obs:
         chk_stop("ut2.chronologie", who, method, int(n_obs))
-    # seit 1.6.5 (E-T2-6): Datum der Renditezeilen nur für vol_unit = "days"
+    # seit 1.6.5: Datum der Renditezeilen nur für vol_unit = "days"
     day = None
     if method == "regime" and (params or {}).get("vol_unit") == "days":
         day = _boot_days(data, ex, who)
     grid0 = (ess_grid if ess_grid is not None else _get_ess_grid(method, n_obs)) if ess else None
-    params = _resolve_auto(params, ex["ret"], method, tuple(grid0.keys()) if grid0 else ())   # Standard "auto" (178)
+    params = _resolve_auto(params, ex["ret"], method, tuple(grid0.keys()) if grid0 else ())   # Standard "auto"
     base = config["index_names"].index(config["regime_index"])
     design = _ess_design(method, ess_grid, _as_int(n), n_obs, params, ex["ret"][:, base], who, day) if ess else None
     if ess and design is None:
@@ -1658,7 +1661,7 @@ def _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cor
         except (ImportError, ModuleNotFoundError, NotImplementedError):
             raise
         except Exception as err:  # noqa: BLE001
-            _stop("Vorberechnung fehlgeschlagen: %s" % err)
+            _stop(chk_msg("m.boot_setup", err))
     weights = np.ones(n_paths) if design is None else design["weight"].to_numpy()[combo_of_path - 1]
     weights = weights / r_sum(weights) * len(weights)
     return {"ex": ex, "n_obs": n_obs, "n_out": n_out, "design": design, "combos": combos, "base_p": base_p,
@@ -1753,12 +1756,12 @@ def bootstrap(data, config, *, method="raw", n=1000, params=None, ess=False, ess
             - "garch", "gjr_garch": (GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung
               über ``cross`` in ``bootstrap_config()``). Geschätzt per Maximum Likelihood unter Normalverteilung
               mit der C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; BFGS
-              von sieben Rasterpunkten), notfalls mit Momentschätzern; die Meldungen nennen den Weg "ml" bzw.
+              von sieben Rasterpunkten), notfalls mit Momentschätzern; seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw.
               "momente" (bis 0.10.0 "rugarch"/"optim")
             - "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch": Markov-Switching-GARCH-Familie: eigene ML-Schätzung
               des MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell
               "sGARCH" oder "gjrGARCH" je Regime (GJR mit α + γ ≥ 0, also auch γ < 0; BFGS mit analytischem
-              Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten); "ms_ar_garch_m" zusätzlich mit AR- und
+              Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden hält), wird mit dieser Untergrenze neu geschätzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusätzlich zwei Starts aus der Lösung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zählen); "ms_ar_garch_m" zusätzlich mit AR- und
               GARCH-in-Mean-Termen je Regime, "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten
               (``ms_n_regimes``/``ms_garch_model``, ``ms_ar_n_regimes``/``ms_ar_garch_model`` bzw.
               ``tvtp_n_regimes``/``tvtp_garch_model``)
@@ -1771,6 +1774,8 @@ def bootstrap(data, config, *, method="raw", n=1000, params=None, ess=False, ess
         params: Benannte Liste von Verfahrensparametern; nicht angegebene Einträge erhalten den Standardwert
             (Standard ``{}`` = alle Standardwerte). Je Verfahren werden nur die oben genannten Einträge verwendet:
             Seit 1.6.4 geprüft: n_regimes ganze Zahl ≥ 1, vol_window ganze Zahl ≥ 2, tail_prob > 0 und < 0.5, both_tails TRUE oder FALSE, MS-GARCH-Regime höchstens 64.
+            Hinweis: Fenster und Blöcke zählen Zeilen der Basisrenditen auf dem Kalender der
+            Simulation (mit ``vol_unit="days"`` Kalendertage).
 
             - L: Erwartete Blocklänge in Zeilen für "stationary" (Zahl >= 1) oder ``"auto"`` (Standard seit 1.6.5, bis
               1.6.4 fest 20; ``bootstrap_block_length()``, Spalte ``stationary``; der gewählte Wert wird als Meldung ausgegeben).
@@ -1901,8 +1906,8 @@ def bootstrap(data, config, *, method="raw", n=1000, params=None, ess=False, ess
     method, max_tries, cores, progress = chk_scalar(method), chk_scalar(max_tries), chk_scalar(cores), chk_scalar(progress)
     setup = _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cores, max_tries, progress,
                         "bootstrap")
-    cores = setup["cores"]   # begrenzt (Entscheidung 41)
-    _boot_mem_check(setup, config, "bootstrap")   # seit 1.6.5 (FB-5)
+    cores = setup["cores"]   # begrenzt
+    _boot_mem_check(setup, config, "bootstrap")   # seit 1.6.5
     if seed is None:                    # None -> einmal k aus G
         seed = _sl.next_seed()
     else:
@@ -1915,8 +1920,7 @@ def bootstrap(data, config, *, method="raw", n=1000, params=None, ess=False, ess
     tries = np.array([float(r["tries"]) for r in res])
     if not ok.any():
         last = res[-1].get("err") if res else None
-        _stop("Keine gültigen Pfade erzeugt (%d Versuche; letzte Ursache: %s)."
-              % (int(r_sum(tries)), last if last is not None else "unbekannt"))
+        _stop(chk_msg("m.bootstrap", int(r_sum(tries)), last if last is not None else "unbekannt"))
     st = r_sum(tries)
     ko = (st - int(ok.sum())) / st
     w = setup["weights"][ok]
@@ -1981,7 +1985,7 @@ def bootstrap_validate(result, *, min_rows=None, verbose=True):
     def valid(p):
         if p is None or not isinstance(p, (pd.DataFrame, np.ndarray)) or p.shape[0] == 0:
             return False
-        # seit 1.6.5 (CR2-H-3): nicht lesbare Werte (z. B. Textspalte) machen den Pfad ungültig wie in R und Julia
+        # seit 1.6.5: nicht lesbare Werte (z. B. Textspalte) machen den Pfad ungültig wie in R und Julia
         # (bis 1.6.4 Rohfehler "could not convert string to float")
         try:
             a = p.to_numpy(dtype=np.float64) if isinstance(p, pd.DataFrame) else np.asarray(p, dtype=np.float64)
@@ -2002,7 +2006,7 @@ def bootstrap_validate(result, *, min_rows=None, verbose=True):
         if min_rows is not None:
             ok = ok & np.array([v is not None and v >= min_rows for v in ln])
     if not ok.any():
-        _stop("Keine gültigen Pfade nach Validierung übrig")
+        _stop(chk_msg("b1.m_bootstrap_validate"))
     if verbose and (~ok).any():
         sys.stdout.write("%d von %d Pfaden entfernt\n" % (int((~ok).sum()), len(ok)))
     out = BootstrapResult(result.items())
@@ -2065,7 +2069,7 @@ def bootstrap_data(result, *, i=1, dates=None, start="2000-01-01"):
     if is_res:
         i = chk_int1(i, "bootstrap_data", "i", lo=1, hi=len(result["paths"]))
     elif isinstance(result, np.ndarray) and result.ndim == 2 and result.dtype.kind in "fiu" and result.shape[1] >= 1:
-        # seit 1.6.4 (Entscheidung 30) wie dokumentiert auch ein einzelner Pfad: Zahlenmatrix (Spalten V1, V2, … wie
+        # seit 1.6.4 wie dokumentiert auch ein einzelner Pfad: Zahlenmatrix (Spalten V1, V2, … wie
         # R as.data.frame) oder Tabelle aus Zahlenspalten (bis 1.6.3 Fehler wie R "$ operator is invalid")
         result = pd.DataFrame(np.asarray(result, dtype=np.float64), columns=["V%d" % (j + 1) for j in range(result.shape[1])])
     elif not (isinstance(result, pd.DataFrame) and result.shape[1] >= 1
@@ -2074,11 +2078,11 @@ def bootstrap_data(result, *, i=1, dates=None, start="2000-01-01"):
     chk_date1(start, "bootstrap_data", "start")
     start = chk_scalar(start)
     P = result["paths"][int(i) - 1] if is_res else result
-    # seit 1.6.5 (CR2-N-4): eine Pfadspalte 'date' ist ein Fehler (bis 1.6.4 still mit den Pfadwerten überschrieben)
+    # seit 1.6.5: eine Pfadspalte 'date' ist ein Fehler (bis 1.6.4 still mit den Pfadwerten überschrieben)
     if "date" in [str(c) for c in getattr(P, "columns", [])]:
         chk_stop("b1.pfad_date", "bootstrap_data")
     nr = P.shape[0]
-    chk_nofactor(dates, "bootstrap_data", "dates")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    chk_nofactor(dates, "bootstrap_data", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     if dates is None:
         dates = _seq_dates(_to_date(start, "start"), nr)
     if len(np.atleast_1d(dates)) != nr:
@@ -2217,7 +2221,7 @@ def _is_study(x) -> bool:
 
 
 def _path_frame(P, date_col, burn_in: int):
-    """Pfad als interner Rahmen ``_Frame`` (seit 1.6.5, Paket E): Spalte date und die Pfadspalten, umgewandelt wie
+    """Pfad als interner Rahmen ``_Frame`` (seit 1.6.5): Spalte date und die Pfadspalten, umgewandelt wie
     ``_to_frame`` eine Tabelle ``DataFrame({"date": dates, **Pfad})`` umwandelt, ohne die ersten ``burn_in`` Zeilen."""
     from ._sim_base import _Frame, _column
     names = ["date"] + [str(c) for c in P.columns]
@@ -2251,13 +2255,13 @@ def _keep_count(x, n, who):
     Logisch wird vor der Ganzzahl geprüft (``True`` ist in Python eine Ganzzahl). Fehler bei NA, Text, Vektor,
     negativen oder nicht ganzen Zahlen. Ergebnis: Anzahl in ``0..n`` (float; ``n`` darf ``inf`` sein).
     """
-    x = chk_scalar(x)   # Länge 1 wie Einzelwert (Entscheidung 4)
+    x = chk_scalar(x)   # Länge 1 wie Einzelwert
     if isinstance(x, (bool, np.bool_)):
         return float(n) if x else 0.0
     ok = isinstance(x, (int, float, np.integer, np.floating)) and math.isfinite(float(x)) and float(x) >= 0 and \
         float(x) == _r_round0(float(x))
     if not ok:
-        chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle (K43 T2-B6)
+        chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle
     return min(float(x), float(n))
 
 
@@ -2274,12 +2278,11 @@ def _chunk_stem(ci, seed, keep_returns, keep_paths):
 
 
 def _chunk_meldung(datei):
-    return ("chunk_dir: '%s' stammt von einer anderen Sprache oder einer älteren Fassung von SimLev (bis 1.6.2) und "
-            "wird nicht gelesen; je Sprache ein eigenes Verzeichnis verwenden." % datei)
+    return chk_msg("m.chunk_fremd", datei)
 
 
 def _chunk_tmp_weg(d, eigen, fn):
-    """Seit 1.6.5 (E-T2-5; R ``.chunk_tmp_weg``): verwaiste Zwischendateien ``<Chunk-Datei>.tmp<Prozessnummer>`` der
+    """Seit 1.6.5 (R ``.chunk_tmp_weg``): verwaiste Zwischendateien ``<Chunk-Datei>.tmp<Prozessnummer>`` der
     eigenen Sprache vor dem Rechnen entfernen, mit Hinweis."""
     import re
     pat = re.compile(r"^chunk_.*" + re.escape(eigen) + r"\.tmp[0-9]+$")
@@ -2343,12 +2346,12 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
             - "garch", "gjr_garch": (GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung
               über ``cross`` in ``bootstrap_config()``). Geschätzt per Maximum Likelihood unter Normalverteilung
               mit der C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; BFGS
-              von sieben Rasterpunkten), notfalls mit Momentschätzern; die Meldungen nennen den Weg "ml" bzw.
+              von sieben Rasterpunkten), notfalls mit Momentschätzern; seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw.
               "momente" (bis 0.10.0 "rugarch"/"optim")
             - "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch": Markov-Switching-GARCH-Familie: eigene ML-Schätzung
               des MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell
               "sGARCH" oder "gjrGARCH" je Regime (GJR mit α + γ ≥ 0, also auch γ < 0; BFGS mit analytischem
-              Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten); "ms_ar_garch_m" zusätzlich mit AR- und
+              Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden hält), wird mit dieser Untergrenze neu geschätzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusätzlich zwei Starts aus der Lösung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zählen); "ms_ar_garch_m" zusätzlich mit AR- und
               GARCH-in-Mean-Termen je Regime, "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten
               (``ms_n_regimes``/``ms_garch_model``, ``ms_ar_n_regimes``/``ms_ar_garch_model`` bzw.
               ``tvtp_n_regimes``/``tvtp_garch_model``)
@@ -2551,7 +2554,7 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
                                                 "letf": simlev.create_strategy(akt_l2=simlev.asset_config(asset_class="etf"))})
         print(st["results"][["strategy", "path", "cagr", "max_drawdown"]].head())
     """
-    _e5_choice(keep_returns, ("none", "year", "quarter", "month"), "bootstrap_study", "keep_returns")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(keep_returns, ("none", "year", "quarter", "month"), "bootstrap_study", "keep_returns")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     keep_returns = _match_arg(keep_returns, ("none", "year", "quarter", "month"))
     fn = "bootstrap_study"
     # seit 1.6.4: config vor keep_aux, keep_aux nur Text ohne Doppel; einheitliche Eingabeprüfung (R gleich)
@@ -2600,10 +2603,10 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
     for nm0 in snames:
         specs[nm0]["sim"] = _sim_args_set(sim_args, specs[nm0].get("args"), "bootstrap_study")
     setup = _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cores, max_tries, progress, fn)
-    cores = setup["cores"]   # begrenzt (Entscheidung 41)
+    cores = setup["cores"]   # begrenzt
     keep_paths = _keep_count(keep_paths, setup["n_paths"], "bootstrap_study")   # True = alle Pfade
     n_out = setup["n_out"]
-    chk_nofactor(dates, "bootstrap_study", "dates")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    chk_nofactor(dates, "bootstrap_study", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     if dates is None:
         dates = _seq_dates(_to_date(start, "start"), n_out + 1)
     if len(np.atleast_1d(dates)) != n_out + 1:
@@ -2620,7 +2623,7 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
     ids = np.arange(1, n_paths + 1)
     chunk_size = float(chunk_size)
     keys = np.ceil(ids / chunk_size)
-    # seit 1.6.4 (A-091) über die Wechselstellen der (aufsteigenden) Schlüssel statt eines Vergleichs je Chunk über
+    # seit 1.6.4 über die Wechselstellen der (aufsteigenden) Schlüssel statt eines Vergleichs je Chunk über
     # alle Pfade; gleiche Chunks in gleicher Reihenfolge
     cut = np.concatenate([[0], np.flatnonzero(keys[1:] != keys[:-1]) + 1, [keys.size]]) if keys.size else np.zeros(0, int)
     chunks = [ids[cut[i]:cut[i + 1]].copy() for i in range(len(cut) - 1)]
@@ -2628,8 +2631,8 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
     if chunk_dir is not None:
         os.makedirs(chunk_dir, exist_ok=True)
         _chunk_pruefen(chunk_dir, len(chunks), seed, keep_returns, keep_paths, "_py.pkl")
-        _chunk_tmp_weg(chunk_dir, "_py.pkl", fn)   # seit 1.6.5 (E-T2-5)
-        # seit 1.6.4 (Entscheidung 29): vorhandene Zwischendateien vor dem Rechnen lesen; eine unvollständige oder
+        _chunk_tmp_weg(chunk_dir, "_py.pkl", fn)   # seit 1.6.5
+        # seit 1.6.4: vorhandene Zwischendateien vor dem Rechnen lesen; eine unvollständige oder
         # beschädigte Datei bricht bei jedem cores mit derselben Meldung ab (R: gleiche Prüfung)
         for ci in range(1, len(chunks) + 1):
             f = os.path.join(chunk_dir, _chunk_stem(ci, seed, keep_returns, keep_paths) + "_py.pkl")
@@ -2674,7 +2677,13 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
     from ._sim_base import _column
     date_col = _column(pd.DataFrame({"date": dates})["date"])   # Datumsspalte wie _to_frame (seit 1.6.5, _path_frame)
 
+    # seit 1.6.6: Hinweise je Pfad gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
+    from ._util import _hinweise_ausgeben, _hinweise_sammeln
+
     def eval_path(i):
+        return _hinweise_sammeln(eval_path0, i)
+
+    def eval_path0(i):
         dp = _draw_path(setup, i, streams[i - 1], config, method, max_tries)
         if dp["path"] is None:
             return None
@@ -2684,7 +2693,7 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
         for nm in snames:
             sp = specs[nm]
             if sp.get("signal") is None and sp.get("map") is None:
-                # seit 1.6.5 (Paket E, Studienkern): ohne Signalfunktion und map der interne Rahmen _Frame statt einer
+                # seit 1.6.5 (Studienkern): ohne Signalfunktion und map der interne Rahmen _Frame statt einer
                 # pandas-Tabelle (dieselben Spalten wie _to_frame aus der Tabelle; simulation() kopiert ihn), einmal je Pfad
                 if fr0 is None:
                     fr0 = _path_frame(P, date_col, burn_in)
@@ -2766,12 +2775,12 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
         if cached[ci - 1] is not None:
             return cached[ci - 1]
         out = [eval_path(int(i)) for i in chunks[ci - 1]]
-        if f is not None:   # seit 1.6.4 atomar: erst unter einem temporären Namen, dann umbenennen (Entscheidung 29)
+        if f is not None:   # seit 1.6.4 atomar: erst unter einem temporären Namen, dann umbenennen
             tmp = "%s.tmp%d" % (f, os.getpid())
             with open(tmp, "wb") as fh:
                 pickle.dump(out, fh)
             os.replace(tmp, f)
-        if progress:                # seit 1.6.4 bei jedem cores (Entscheidung 135; bis dahin nur cores = 1 und "auto")
+        if progress:                # seit 1.6.4 bei jedem cores (bis dahin nur cores = 1 und "auto")
             _message("  Chunk %d/%d fertig (%.0f s)" % (ci, len(chunks), time.time() - t0))
         return out
 
@@ -2780,9 +2789,10 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
                  % (method, n_paths, len(specs), len(chunks), cores if cores == "auto" else "%d" % int(cores)))
     res = _par_lapply(range(1, len(chunks) + 1), run_chunk, cores)
     res = [r for ch in res for r in ch]
-    # seit 1.6.4 (Entscheidung 28): Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte (R: gleiche
+    _hinweise_ausgeben([r.get("hinweise") for r in res if isinstance(r, dict)])
+    # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte (R: gleiche
     # Prüfung nach dem Rechnen); ohne Namen (Liste, Array) gelten sie als leer
-    # seit 1.6.5 (CR2-A-1, Entscheidung 185 K9): je Strategie dieselben Kennzahlen in jedem Pfad; andere Reihenfolge
+    # seit 1.6.5: je Strategie dieselben Kennzahlen in jedem Pfad; andere Reihenfolge
     # wird nach Namen eingeordnet, andere Menge ist ein Fehler (bis 1.6.4 still nach Position bzw. numpy-Rohfehler)
     ref = {}
     for r in res:
@@ -2862,22 +2872,18 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
                                                        int(errs["n"].iloc[0]), errs["message"].iloc[0])
     if tab is None:
         if first_err is None:
-            _stop("Keine Strategie-Ergebnisse - Strategie, Signale und sim_args prüfen.")
-        _stop("Keine Strategie-Ergebnisse: alle %d Pfad-Strategie-Kombinationen fehlgeschlagen (%d verschiedene "
-              "Fehlermeldung(en)). Häufigster Fehler (%s) - Strategie, Signale und sim_args prüfen."
-              % (n_paths * len(specs), len(errs), first_err))
+            _stop(chk_msg("m.cond_tab_3"))
+        _stop(chk_msg("m.cond_tab_4", n_paths * len(specs), len(errs), first_err))
     n_fail = n_paths * len(specs) - len(tab)
     if n_fail > 0:
-        _warn("%d Pfad-Strategie-Kombinationen ohne Ergebnis (Simulation/Signal fehlgeschlagen)%s."
-              % (n_fail, "" if first_err is None else
+        _warn(chk_msg("m.cond_tab", n_fail, "" if first_err is None else
                  "; häufigster Fehler (%s); alle Fehler in $errors" % first_err))
     if warns is not None:
         k = min(3, len(warns))
         txt = "; ".join("[Strategie '%s', %d von %d Pfaden] %s" % (warns["strategy"].iloc[j], int(warns["n"].iloc[j]),
                                                                    n_paths, warns["message"].iloc[j])
                         for j in range(k))
-        _warn("Warnungen der Einzelsimulationen (%d verschiedene, zusammengefasst; alle in $warnings): %s%s"
-              % (len(warns), txt, "; ... und %d weitere" % (len(warns) - k) if len(warns) > k else ""))
+        _warn(chk_msg("m.cond_tab_2", len(warns), txt, "; ... und %d weitere" % (len(warns) - k) if len(warns) > k else ""))
     returns = aux_returns = None
     if ret_ends is not None:
         n_per = len(ret_ends) - 1
@@ -2900,16 +2906,8 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
             r = r[~np.isnan(r)]
             badv = r[~np.isfinite(r) | (r <= 0)] if r.size else r
             if badv.size:
-                if a in rate_aux:
-                    msg = ("keep_aux: Zusatzreihe '%s' (aux_type 'rate') ergibt nicht endliche oder nicht positive "
-                           "Periodenfaktoren (z. B. %s; Rate <= -100 %%?); als Inflation in withdrawal_paths()/"
-                           "withdrawal_simulation() nicht verwendbar.")
-                else:
-                    msg = ("keep_aux: Zusatzreihe '%s' ist kein positives Niveau (Periodenverhältnisse nicht "
-                           "endlich oder <= 0, z. B. %s); als Inflation in withdrawal_paths()/withdrawal_simulation() "
-                           "nicht verwendbar. Für eine Rate aux_type = c(<Name> = 'rate') in bootstrap_config() "
-                           "angeben.")
-                _warn(msg % (a, _fmt1(float(badv[0]), digits=4)))
+                _warn(chk_msg("m.keep_aux_rate" if a in rate_aux else "m.keep_aux_niveau", a,
+                              _fmt1(float(badv[0]), digits=4)))
     elapsed = time.time() - t0
     if progress:
         _message("Fertig: %d Ergebniszeilen in %.1f s." % (len(tab), elapsed))
@@ -2978,7 +2976,7 @@ def _wquantile(x, w, probs):
     w = w[ok]
     if not len(x):
         return np.full(len(probs), _NAN)
-    if bool((w == w[0]).all()):   # seit 1.6.4 (A-090) auf dem Feld (w endlich; ±0 gleich wie im Set)
+    if bool((w == w[0]).all()):   # seit 1.6.4 auf dem Feld (w endlich; ±0 gleich wie im Set)
         return _quantile7(x, probs)
     sw = r_sum(w)
     if not (sw > 0):
@@ -3011,7 +3009,7 @@ def _eval_condition(cond, d, env):
         from ._r import rexpr as _rexpr
         return _rexpr.as_logical(_rexpr.eval_r(str(cond), d, env=env))
     v = cond(d)
-    # seit 1.6.5 (CR2-X9-2): Ergebnis wie Text über as.logical (R, Julia): Text "TRUE"/"FALSE" als Wahrheitswert,
+    # seit 1.6.5: Ergebnis wie Text über as.logical (R, Julia): Text "TRUE"/"FALSE" als Wahrheitswert,
     # anderer Text NA, pd.NA als NA, Matrix spaltenweise; bis 1.6.4 bool() je Element (jeder Text wahr, pd.NA Rohfehler)
     a = np.asarray(v.to_numpy(dtype=object) if hasattr(v, "to_numpy") else v, dtype=object)
     if a.ndim == 0:
@@ -3140,7 +3138,7 @@ def _bootstrap_probability(study, args, kwargs, thresholds, env):
 
 @_quiet
 def _q_names(probs):
-    """Spaltennamen der Quantile (seit 1.6.5, CR2-S-3/X5-3; R ``.q_names``): ganze Prozente "q05", sonst mit so vielen
+    """Spaltennamen der Quantile (seit 1.6.5; R ``.q_names``): ganze Prozente "q05", sonst mit so vielen
     Nachkommastellen wie nötig ("q02.5"); bis 1.6.4 gerundet ("q02", doppelte Namen)."""
     out = []
     for p0 in probs:
@@ -3156,7 +3154,7 @@ def _q_names(probs):
 
 
 def _check_probs(probs, fn):
-    """probs der Zusammenfassungen (seit 1.6.5, CR2-X5-3; R ``.check_probs``): Zahlen von 0 bis 1 ohne NA, doppelte
+    """probs der Zusammenfassungen (seit 1.6.5; R ``.check_probs``): Zahlen von 0 bis 1 ohne NA, doppelte
     einmal."""
     vals = list(np.asarray(probs, dtype=object).ravel()) if isinstance(probs, (list, tuple, np.ndarray, pd.Series)) \
         else [probs]
@@ -3176,9 +3174,9 @@ def _check_probs(probs, fn):
 
 def _summary_study(obj, metrics=("cagr", "ttwror", "max_drawdown", "sharpe", "ulcer_index", "final_value"),
                    probs=(0.05, 0.25, 0.5, 0.75, 0.95)):
-    probs = _check_probs(probs, "summary")   # seit 1.6.5 (CR2-X5-3)
+    probs = _check_probs(probs, "summary")   # seit 1.6.5
     tab = obj["results"]
-    # ein einzelner Name als Text gilt als ein Name (seit 1.6.4, A-006; bis 1.6.3 von list() in Buchstaben zerlegt)
+    # ein einzelner Name als Text gilt als ein Name (seit 1.6.4; bis 1.6.3 von list() in Buchstaben zerlegt)
     metrics = [m for m in _uniq([metrics] if isinstance(metrics, str) else list(metrics)) if m in tab.columns]
     qn = _q_names(probs)
     rows = []
@@ -3276,7 +3274,7 @@ def _plot_study(x, metric="cagr", width=640, height=420):
     from .svg import _esc, _jl_fmt, _jl_max, _jl_maximum, _jl_minimum, _jl_str as J
     tab = x["results"]
     strats = [str(v) for v in x["strategies"]]
-    # seit 1.6.5 (CR2-X4-3): metric aus den Zahlenspalten von results; Strategien mit weniger als 2 endlichen Werten
+    # seit 1.6.5: metric aus den Zahlenspalten von results; Strategien mit weniger als 2 endlichen Werten
     # fehlen mit Hinweis, sind es alle: Fehler (bis 1.6.4 innere Meldung von bw.nrd0 bzw. KeyError)
     num = [str(c) for c in tab.columns if tab[c].dtype.kind in "fiu" and str(c) not in ("path", "weight", "combo", "tries")]
     metric = chk_scalar(metric)
@@ -3352,7 +3350,7 @@ def summary(object, *args, **kwargs):  # noqa: A002
     """``summary()`` für Bootstrap-Studien und Entnahme-Ergebnisse."""
     if hasattr(object, "summary"):
         return object.summary(*args, **kwargs)
-    chk_stop("e5.methode", "summary")   # seit 1.6.5 (CR2-O-7) wie simlev.summary (bis 1.6.4 TypeError mit Typnamen)
+    chk_stop("e5.methode", "summary")   # seit 1.6.5 wie simlev.summary (bis 1.6.4 TypeError mit Typnamen)
 
 
 def plot(x, *args, **kwargs):
@@ -3362,7 +3360,7 @@ def plot(x, *args, **kwargs):
     geschrieben wird nur mit ``file="….svg"``."""
     if hasattr(x, "plot"):
         return x.plot(*args, **kwargs)
-    chk_stop("e5.methode", "plot")   # seit 1.6.5 (CR2-O-7) wie simlev.plot
+    chk_stop("e5.methode", "plot")   # seit 1.6.5 wie simlev.plot
 
 
 from .svg import _plot_method  # noqa: E402

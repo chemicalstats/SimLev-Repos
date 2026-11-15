@@ -49,7 +49,7 @@ static void msort(const double *x, int64_t *a, int64_t *t, int64_t lo, int64_t h
     for (k = lo; k < hi; k++) a[k] = t[k];
 }
 
-/* gleicher x-Wert wie R's unique/match: NA und NaN sind verschieden (seit 1.6.4, C-051; bis 1.6.3 eine Gruppe, und im
+/* gleicher x-Wert wie R's unique/match: NA und NaN sind verschieden (seit 1.6.4; bis 1.6.3 eine Gruppe, und im
  * Fehlerfall kam vor R's Meldung eine ueberzaehlige Warnung "collapsing to unique 'x' values") */
 static int same_x(double a, double b)
 {
@@ -109,7 +109,7 @@ int sl_r_regularize(int64_t n, const double *x, const double *y, int narm, int m
             int64_t last = -1, gnan = -1, gna = -1;
             for (i = 0; i < m; i++) {
                 double v = x[idx[i]];
-                if (isnan(v)) {   /* NA und NaN je eine eigene Gruppe (seit 1.6.4, C-051) */
+                if (isnan(v)) {   /* NA und NaN je eine eigene Gruppe (seit 1.6.4) */
                     int64_t *g = slr_is_na(v) ? &gna : &gnan;
                     if (*g < 0) { *g = ng; xo[ng++] = v; }
                     grp[i] = *g;

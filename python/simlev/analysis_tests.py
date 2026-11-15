@@ -32,10 +32,10 @@ from .deep_analysis import (
 from .svg import (_AnaSvg, _ana_hline, _ana_legend, _ana_lines, _ana_panel, _ana_points, _ana_ramp, _ana_rect,
                   _ana_svg_done)
 from ._util import _num_col
-from .data_prep import _e5_choice  # seit 1.6.4 (K43 T2-N4)
+from .data_prep import _e5_choice  # seit 1.6.4
 from ._util import _cagr_q, _pow1m
 from ._pruefen import chk_col_nofactor, chk_col_type, chk_int1, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop  # seit 1.6.4
-from ._pruefen import SL_MAX_JAHRE, SL_MAX_N  # seit 1.6.4 (Entscheidung 46)
+from ._pruefen import SL_MAX_JAHRE, SL_MAX_N  # seit 1.6.4
 
 __all__ = ["signal_analysis", "sharpe_test", "overfit_reality_check", "sharpe_min_track_record", "result_heatmap",
            "SimLevSignalAnalysis", "SimLevRealityCheck", "SimLevHeatmap"]
@@ -144,7 +144,7 @@ def _st(z):
 
 
 def _sa_lrv(a, b, L):
-    """Langfristige Kovarianz mit Bartlett-Gewichten (R ``.sa_lrv``, seit 1.6.5, CR2-5)."""
+    """Langfristige Kovarianz mit Bartlett-Gewichten (R ``.sa_lrv``, seit 1.6.5)."""
     n = len(a)
     s = r_sum(a * b)
     for l in range(1, L + 1):
@@ -213,6 +213,9 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
             Wert fortgeschrieben.
         horizon: Vorwärtshorizont in Zeilen der Daten (ganze Zahl von 1 bis ``nrow(data) - 1``, Standard 21), z.
             B. 21 Handelstage oder 30 Kalendertage.
+            Seit 1.6.6: ``horizon`` und ``step`` zählen Handelstage der Zielreihe (Attribut
+            ``filled`` von ``data``, ohne ``filled`` die Regel der Indikatoren; Tage ohne Kurs zählen nicht), die
+            Annualisierung kommt aus diesen Tagen; bis 1.6.5 Zeilen.
         step: Abstand der Stichtage in Zeilen. ``None`` (Standard) = ``horizon``, die Vorwärtsrenditen überlappen
             dann nicht.
         bins: Anzahl Bereiche nach Quantilen des Signals (ganze Zahl >= 2, Standard 5). Gleiche Quantilsgrenzen
@@ -276,7 +279,7 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     """
     if not isinstance(data, pd.DataFrame) or "date" not in [str(c) for c in data.columns]:
         chk_stop("b2b.m_signal_analysis")
-    chk_col_nofactor(data, "date", "signal_analysis")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    chk_col_nofactor(data, "date", "signal_analysis")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     n = len(data)
     d = _to_date_days(data["date"], "signal_analysis: data$date")
     names = [str(c) for c in data.columns]
@@ -286,19 +289,19 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
             vl = [v] if isinstance(v, str) else [str(e) for e in np.ravel(v)]
             if len(vl) != 1 or vl[0] not in names:
                 chk_stop("b2b.m_getcol", what, vl[0], ", ".join(names))
-            chk_col_nofactor(data, vl[0], "signal_analysis")   # Entscheidung 15
+            chk_col_nofactor(data, vl[0], "signal_analysis")
             chk_col_type(data, vl[0], "signal_analysis", type)   # seit 1.6.4 (vorher Kategorie-Codes bzw. Text)
             col = data[vl[0]]
             return _num_col(col) \
                 if col.dtype != bool else col.to_numpy(dtype=np.float64)
         # seit 1.6.4: Vektoren nur numerisch oder logisch (keine Tabelle, Matrix, Kategorie oder dict)
         if (isinstance(v, pd.Categorical) or (isinstance(v, pd.Series) and isinstance(v.dtype, pd.CategoricalDtype))):
-            chk_stop("faktor", "signal_analysis", what)   # Entscheidung 15
+            chk_stop("faktor", "signal_analysis", what)
         if not _numlgl_vec(v):
             chk_stop("e2.spalte_oder_vektor", "signal_analysis", what)
         a = _num_vec(v) if not isinstance(v, pd.Series) else v.to_numpy(dtype=np.float64)
         if len(a) != n:
-            raise ValueError("signal_analysis: %s hat Länge %d, data hat %d Zeilen." % (what, len(a), n))
+            raise ValueError(chk_msg("m.getcol", what, len(a), n))
         return a.astype(np.float64)
 
     sig = getcol(signal, "signal")
@@ -307,6 +310,8 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
         chk_stop("b2b.m_getcol_2")
     px = getcol(target, "target", "numerisch")
     s2all = getcol(signal2, "signal2") if signal2 is not None else None
+    from . import indicators as _ind
+    fl = _ind._filled(data, target, d)   # vor dem Sortieren (Zeilen von data)
     o = np.argsort(np.where(np.isnan(d), np.inf, d), kind="stable")
     o = o[~np.isnan(d[o])]
     dd = d[o]
@@ -323,6 +328,18 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     if s2all is not None:
         s2all = s2all[o]
     n = len(o)
+    # seit 1.6.6: nur Handelstage der Zielreihe (Kern trading_mask, Modus "auto") mit Kurs;
+    # horizon und step zählen Handelstage, ppy aus den Handelstagen (R signal_analysis)
+    if fl is not None:
+        fl = np.asarray(fl, dtype=bool)[o]
+    if n:
+        mk, _, _ = _ind._mask(np.ascontiguousarray(px, dtype=np.float64), fl, np.asarray(d, dtype=np.float64),
+                              _ind._MASK["auto"])
+        td = (mk != 0) & ~np.isnan(px)
+        d, sig, px = d[td], sig[td], px[td]
+        if s2all is not None:
+            s2all = s2all[td]
+        n = len(d)
     px = _fill_na(px, "locf", keep_leading=True)
     # seit 1.6.4: ganze Zahlen (vorher z. B. 2.5 abgeschnitten, Text gelesen), Meldung ohne Eingabewert
     horizon, step, bins = chk_scalar(horizon), chk_scalar(step), chk_scalar(bins)
@@ -341,7 +358,7 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     hz = _as_int(horizon)
     stp = _as_int(step if step is not None else horizon)
     if len(hz) != 1 or hz[0] is None or hz[0] < 1 or hz[0] >= n:
-        raise ValueError("signal_analysis: horizon muss zwischen 1 und %d (Zeilen - 1) liegen." % (n - 1))
+        raise ValueError(chk_msg("m.int1", n - 1))
     if len(stp) != 1 or stp[0] is None or stp[0] < 1:
         chk_stop("b2b.m_int1")
     horizon, step = hz[0], stp[0]
@@ -367,7 +384,7 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     cc = ~np.isnan(df.to_numpy(dtype=np.float64)).any(axis=1)
     df = df[cc]
     if len(df) < 20:
-        raise ValueError("signal_analysis: zu wenige Stichtage (%d, mindestens 20) mit Signal und Vorwärtsrendite." % len(df))
+        raise ValueError(chk_msg("m.int1_2", len(df)))
     sv = df["signal"].to_numpy(dtype=np.float64)
     if len(np.unique(sv)) < 2:
         chk_stop("b2b.m_int1_4")
@@ -396,7 +413,7 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
         tstat = pval = _NAN
     spread = pd.Series({"difference": r_mean(hi) - r_mean(lo), "t": tstat, "p": pval}, dtype=np.float64)
     overall = pd.Series(_st(fw), dtype=np.float64)
-    # seit 1.6.5 (CR2-5, K3): bei step < horizon Newey-West-Standardfehler (Bartlett, Lag ceiling(horizon / step) - 1)
+    # seit 1.6.5: bei step < horizon Newey-West-Standardfehler (Bartlett, Lag ceiling(horizon / step) - 1)
     if step < horizon:
         L = int(math.ceil(horizon / step)) - 1
 
@@ -592,7 +609,7 @@ def _sr(r):
 
 
 def _st_hac(Y, kernel, prewhiten):
-    """Langfristkovarianz für sharpe_test (R ``.st_hac``, seit 1.6.5, Entscheidung 177): Bartlett ohne Prewhitening
+    """Langfristkovarianz für sharpe_test (R ``.st_hac``, seit 1.6.5): Bartlett ohne Prewhitening
     wie bisher (Newey-West), sonst Schätzer nach Ledoit & Wolf (2008, Abschnitt 3.1) im Kern (research_vec op 8)."""
     if kernel == "bartlett" and not prewhiten:
         return _hac_cov(Y)
@@ -706,19 +723,19 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
         d["b"] = 100 * np.cumprod(1 + rng.normal(2e-4, 0.01, n))
         print(simlev.sharpe_test(d[["date", "a"]], d[["date", "b"]]))
     """
-    _e5_choice(frequency, ("week", "day", "month"), "sharpe_test", "frequency")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(frequency, ("week", "day", "month"), "sharpe_test", "frequency")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     _e5_choice(method, ("hac", "bootstrap"), "sharpe_test", "method")
     frequency = _match_arg(frequency, ("week", "day", "month"))
     method = _match_arg(method, ("hac", "bootstrap"))
     # seit 1.6.4: B, block, ppy und seed vor der Rechnung
     B = chk_int1(B, "sharpe_test", "B")
-    chk_max(B, SL_MAX_N, "sharpe_test", "B")   # seit 1.6.4 (Entscheidung 16, wie n)
+    chk_max(B, SL_MAX_N, "sharpe_test", "B")   # seit 1.6.4 (wie n)
     block = chk_num1(block, "sharpe_test", "block", lo=1, null_ok=True)
     ppy = chk_num1(ppy, "sharpe_test", "ppy", lo=0, lo_open=True, null_ok=True)
     seed = chk_scalar(seed)
     if seed is not None:
         _lib.check_seed(seed, "sharpe_test")
-    # seit 1.6.5 (Entscheidung 177): studentisierter zirkulärer Block-Bootstrap (Standard), Kern und Prewhitening
+    # seit 1.6.5: studentisierter zirkulärer Block-Bootstrap (Standard), Kern und Prewhitening
     from ._pruefen import chk_bool1
     studentize = chk_bool1(studentize, "sharpe_test", "studentize")
     kernel = chk_scalar(kernel)
@@ -737,7 +754,7 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
     if (a["date"] is None) != (b["date"] is None):
         chk_stop("b2b.m_sharpe_test")
     if a["date"] is not None:
-        # seit 1.6.5 (CR2-H-2): erst die gemeinsamen Perioden-Enddaten, dann die Renditen zwischen ihnen
+        # seit 1.6.5: erst die gemeinsamen Perioden-Enddaten, dann die Renditen zwischen ihnen
         la, lb = _days(a["ldate"]).tolist(), _days(b["ldate"]).tolist()
         sb = set(lb)
         cl = list(dict.fromkeys([v for v in la if v in sb]))
@@ -760,8 +777,7 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
             ppy = (len(common) - 1) / ((max(common) - min(common)) / 365.25)
     else:
         if len(a["r"]) != len(b["r"]):
-            raise ValueError("sharpe_test: Renditevektoren x und y müssen gleich lang und zeitgleich sein (Längen "
-                             "%d und %d)." % (len(a["r"]), len(b["r"])))
+            raise ValueError(chk_msg("m.sharpe_test", len(a["r"]), len(b["r"])))
         ra, rb = a["r"], b["r"]
         if ppy is None:
             ppy = _ppy_default(frequency)
@@ -769,7 +785,7 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
     ra, rb = ra[ok], rb[ok]
     Tn = len(ra)
     if Tn < 10:
-        raise ValueError("sharpe_test: zu wenige gemeinsame Renditepaare (%d, mindestens 10)." % Tn)
+        raise ValueError(chk_msg("m.sharpe_test_2", Tn))
     for k, v in (("x", ra), ("y", rb)):
         if r_sd(v) == 0:
             chk_stop("b2b.m_sharpe_test_2", k)
@@ -780,7 +796,7 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
         return pd.Series([_sr(ra) * math.sqrt(ppy), _sr(rb) * math.sqrt(ppy), 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, float(Tn)],
                          index=names, dtype=np.float64)
     if method == "hac" or stud:
-        # seit 1.6.5 (Entscheidung 142): Schwankung über die Abweichungen vom Mittel
+        # seit 1.6.5: Schwankung über die Abweichungen vom Mittel
         mu = [r_mean(ra), r_mean(rb)]
         g = [r_mean(ra * ra), r_mean(rb * rb)]
         v1 = r_pow(r_mean((ra - mu[0]) ** 2), 1.5)
@@ -794,13 +810,13 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
         qq = float(_lib.qnorm(0.975))
         ci = [d0 + (-1 * qq) * se, d0 + (1 * qq) * se]
     if stud:
-        # seit 1.6.5 (Entscheidung 177): studentisierter zirkulärer Block-Bootstrap nach Ledoit & Wolf (2008,
+        # seit 1.6.5: studentisierter zirkulärer Block-Bootstrap nach Ledoit & Wolf (2008,
         # Abschnitt 3.2.2, Bemerkung 3.2; Gl. 7-9), R: gleicher Weg
         if block is None:
             block = max(2.0, float(_fmt.r_round(r_pow(Tn, 1 / 3))))
         if block > Tn:
             chk_stop("b2.st_block", "sharpe_test", Tn)
-        # seit 1.6.5 (PR2-1): mindestens 4 Blöcke (l = floor(T / b) >= 4), sonst ist die 4x4-Block-Kovarianz singulär
+        # seit 1.6.5: mindestens 4 Blöcke (l = floor(T / b) >= 4), sonst ist die 4x4-Block-Kovarianz singulär
         if 4 * block > Tn:
             chk_stop("pf2.st_bloecke", "sharpe_test", Tn // 4, Tn)
         S = _main_stream(seed, "sharpe_test")
@@ -827,7 +843,7 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
         if block is None:
             block = max(2.0, float(_fmt.r_round(r_pow(Tn, 1 / 3))))
 
-        if block > Tn:                                   # seit 1.6.5 (CR2-H-1)
+        if block > Tn:                                   # seit 1.6.5
             chk_stop("b2.st_block", "sharpe_test", Tn)
         S = _main_stream(seed, "sharpe_test")
         db = np.empty(int(B))
@@ -854,10 +870,6 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
 # overfit_reality_check
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _apply_sd(M):
-    return np.array([r_sd(M[:, j]) for j in range(M.shape[1])], dtype=np.float64)
-
-
 def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("week", "day", "month"), dates=None, seed=None):
     """White Reality Check und Hansen-SPA-Test.
 
@@ -865,6 +877,13 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
     schlägt, unter Berücksichtigung, dass die beste aus vielen gewählt wurde. Der SPA-Test (Hansen 2005) ist
     weniger empfindlich gegen schlechte, irrelevante Strategien als der Reality Check (White 2000). Beide mit
     stationärem Block-Bootstrap der Ueberrenditen d_t,k = r_t,k - b_t.
+
+    Die SPA-Statistik ist mit ω_k studentisiert, der Streuung von √T d̄_k. Seit 1.6.6 wird ω_k fest aus den Daten
+    geschätzt, mit dem Kernschätzer, der zum stationären Bootstrap passt (Autokovarianz zum Lag i mit Gewicht (1 -
+    i/T) ρ^i + (i/T) ρ^(T-i), ρ = 1 - 1/block; Politis & Romano 1994), und gilt für die Statistik der Daten und alle
+    Wiederholungen gleich (Hansen 2005; Kern wie Python arch). Bis 1.6.5 kam ω_k aus der Standardabweichung
+    derselben B Bootstrap-Mittel, aus denen auch der p-Wert gezählt wird; die SPA-p-Werte schwankten dadurch mit
+    seed etwa doppelt so stark wie bei arch und ändern sich (der Reality Check nicht).
 
     Args:
         x: Renditequelle:
@@ -924,16 +943,16 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
         R = rng.normal(0, 0.01, (800, 10)); R[:, 1] += 0.003   # eine Strategie mit echter Überrendite
         print(simlev.overfit_reality_check(R, B=200, frequency="day", seed=1))
     """
-    _e5_choice(frequency, ("week", "day", "month"), "overfit_reality_check", "frequency")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(frequency, ("week", "day", "month"), "overfit_reality_check", "frequency")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     frequency = _match_arg(frequency, ("week", "day", "month"))
     # seit 1.6.4: benchmark nur Zahl(en) oder ein Name (vorher Kategorie als Codes), Spaltennummer ganz; B, block,
     # seed vorab
     if (isinstance(benchmark, pd.Categorical) or (isinstance(benchmark, pd.Series) and isinstance(benchmark.dtype, pd.CategoricalDtype))):
-        chk_stop("faktor", "overfit_reality_check", "benchmark")   # Entscheidung 15
+        chk_stop("faktor", "overfit_reality_check", "benchmark")
     if benchmark is not None and not _bench_ok(benchmark):
         chk_stop("e2.benchmark", "overfit_reality_check")
     B = chk_int1(B, "overfit_reality_check", "B")
-    chk_max(B, SL_MAX_N, "overfit_reality_check", "B")   # seit 1.6.4 (Entscheidung 16, wie n)
+    chk_max(B, SL_MAX_N, "overfit_reality_check", "B")   # seit 1.6.4 (wie n)
     block = chk_num1(block, "overfit_reality_check", "block", lo=1, null_ok=True)
     seed = chk_scalar(seed)
     if seed is not None:
@@ -953,7 +972,7 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
         barr = np.atleast_1d(np.asarray(bl, dtype=object)).ravel()
         if barr.size == 1:
             e = barr[0]
-            # seit 1.6.5 (CR2-D-5, K7): Nummer = Spalte der Eingabe (bei einer Suche die id); leere Spalte: Fehler
+            # seit 1.6.5: Nummer = Spalte der Eingabe (bei einer Suche die id); leere Spalte: Fehler
             if isinstance(e, str):
                 j = cn.index(e) + 1 if e in cn else None
             else:
@@ -975,14 +994,14 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
             b = barr.astype(np.float64)
     if len(b) != R.shape[0]:
         chk_stop("rs.benchmark_laenge", "overfit_reality_check")
-    # seit 1.6.5 (CR2-X9-1): Inf in der Vergleichsreihe Fehler, Perioden mit NA/NaN entfallen für alle
+    # seit 1.6.5: Inf in der Vergleichsreihe Fehler, Perioden mit NA/NaN entfallen für alle
     if np.isinf(b).any():
         chk_stop("b2.bench_inf", "overfit_reality_check")
     if np.isnan(b).any():
         ok = ~np.isnan(b)
         R = R[ok]
         b = b[ok]
-    if R.shape[0] < 3:                     # seit 1.6.5 (CR2-D-6)
+    if R.shape[0] < 3:                     # seit 1.6.5
         chk_stop("b2.rc_perioden", "overfit_reality_check")
     D = R - b[:, None]
     Tn, K = D.shape
@@ -993,7 +1012,7 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
     S = _main_stream(seed, "overfit_reality_check")
     Fb = np.empty((int(B), K))
     D = np.ascontiguousarray(D, dtype=np.float64)
-    DF = np.ascontiguousarray(D.ravel(order="F"))   # seit 1.6.4 spaltenweise (B-073; bis 1.6.3 zeilenweise, langsamer)
+    DF = np.ascontiguousarray(D.ravel(order="F"))   # seit 1.6.4 spaltenweise (bis 1.6.3 zeilenweise, langsamer)
     for i in range(int(B)):   # colMeans(D[idx, ]) im Kern ohne Zeilenkopie (seit 1.6.3; dieselbe Summenfolge)
         idx = np.ascontiguousarray(_boot_idx(Tn, Tn, block, S), dtype=np.int64)
         if Tn and K:
@@ -1001,7 +1020,11 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
         else:
             Fb[i] = _col_means(D[idx, :])
     sq = math.sqrt(Tn)
-    om = np.maximum(_apply_sd(Fb), 1e-12) * sq
+    # seit 1.6.6: Streuung fest aus den Daten, Kernschätzer passend zum stationären
+    # Bootstrap (wie Python arch; Kern research_vec op 10); bis 1.6.5 Standardabweichung derselben B Bootstrap-Mittel
+    from ._signals_core import research_vec
+    kv = research_vec(10, DF, [Tn, K, block], K)
+    om = np.maximum(np.sqrt(kv / Tn), 1e-12) * sq
     V = float(np.max(sq * fbar))
     Vb = np.max(sq * (Fb - fbar[None, :]), axis=1)
     p_rc = _mean_lgl(Vb >= V)
@@ -1047,8 +1070,10 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
     Wie viele Perioden braucht es, um mit Wahrscheinlichkeit ``prob`` sagen zu können, dass die wahre Sharpe Ratio
     über ``target`` liegt? MinTRL = 1 + (1 - γ_3 SR + (γ_4 - 1)/(4)SR^2) ((z_prob)/(SR - SR^*))^2 Dabei sind SR und
     SR^* Sharpe Ratios je Periode (Mittelwert / Standardabweichung, ohne Abzug eines risikolosen Zinses), γ_3 die
-    Schiefe und γ_4 die Wölbung (nicht Exzess) der Renditen. Eingabe ist ein Renditevektor oder eine fertige
-    Simulation bzw. Kursreihe.
+    Schiefe und γ_4 die Wölbung (nicht Exzess) der Renditen, geschätzt als Mittel von z^3 bzw. z^4 mit
+    z = (r - Mittelwert)/s und der Standardabweichung s mit Teiler T - 1 (weder Populations- noch bereinigte
+    Momente; der Unterschied zu den Populationsmomenten ist gering). Eingabe ist ein Renditevektor oder eine
+    fertige Simulation bzw. Kursreihe.
 
     Args:
         x: Renditequelle: numerischer Vektor einfacher Periodenrenditen als Anteil (0.01 = 1 %; nicht endliche
@@ -1082,7 +1107,7 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
         r = np.random.default_rng(1).normal(0.002, 0.02, 520)   # 10 Jahre Wochenrenditen
         print(simlev.sharpe_min_track_record(r, target=0, ppy=52))
     """
-    _e5_choice(frequency, ("week", "day", "month"), "sharpe_min_track_record", "frequency")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    _e5_choice(frequency, ("week", "day", "month"), "sharpe_min_track_record", "frequency")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     frequency = _match_arg(frequency, ("week", "day", "month"))
     # seit 1.6.4: target endlich, prob in (0, 1), ppy > 0
     target = chk_num1(target, "sharpe_min_track_record", "target")
@@ -1090,7 +1115,7 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
     ppy = chk_num1(ppy, "sharpe_min_track_record", "ppy", lo=0, lo_open=True, null_ok=True)
     a = _ret_from(x, frequency)
     r = a["r"][np.isfinite(a["r"])]
-    # seit 1.6.4 (Entscheidung 37): entartete Renditen (weniger als zwei, alle gleich) sind ein Fehler wie in R
+    # seit 1.6.4: entartete Renditen (weniger als zwei, alle gleich) sind ein Fehler wie in R
     if len(r) < 2 or not r_sd(r) > 0:
         chk_stop("renditen_entartet", "sharpe_min_track_record")
     if ppy is None:
@@ -1179,12 +1204,12 @@ def result_heatmap(x, *, inflation=None, max_years=30):
         print(hm["matrix"].shape)
     """
     max_years = chk_int1(max_years, "result_heatmap", "max_years")   # seit 1.6.4
-    chk_max(max_years, SL_MAX_JAHRE, "result_heatmap", "max_years")   # Entscheidungen 16 und 46
+    chk_max(max_years, SL_MAX_JAHRE, "result_heatmap", "max_years")
     s = _da_series(x, "x")
     if inflation is not None:
         s = _da_deflate(s, inflation)
     d = s["date"]
-    # seit 1.6.5 (CR2-N-1, Entscheidung 195 F2 Weg b): alle Zeilen am 1.1. -> Wert gilt als Jahresende des Vorjahres
+    # seit 1.6.5: alle Zeilen am 1.1. -> Wert gilt als Jahresende des Vorjahres
     jan1 = len(d) > 1 and all(t == "01-01" for t in _fmt.format_date(_dates(np.asarray(d)), "%m-%d"))
     dt = np.asarray(d, dtype=np.float64) - 1.0 if jan1 else d
     yr = np.array([int(k) for k in _key_year(dt)], dtype=np.int64)
@@ -1194,7 +1219,7 @@ def result_heatmap(x, *, inflation=None, max_years=30):
     gaps = np.diff(d[keep])
     tol = min(7.0, float(np.max(gaps)))
     dec31 = float(_days(np.array(["%04d-12-31" % yr[-1]], dtype="datetime64[D]"))[0])
-    # seit 1.6.5 (CR2-N-1): Haltedauer nach Kalenderjahren, grobe Daten mit Dezemberwert (R result_heatmap)
+    # seit 1.6.5: Haltedauer nach Kalenderjahren, grobe Daten mit Dezemberwert (R result_heatmap)
     coarse = gaps.size > 0 and float(r_median(gaps)) > 7
     annual = len(set(int(y) for y in yr)) == m
     last_ok = dec31 - dt[m - 1] < tol
@@ -1349,7 +1374,7 @@ def _plot_heatmap(x):
             if not math.isfinite(v):
                 continue
             v = -lim if v < -lim else (lim if v > lim else v)
-            # seit 1.6.5 (CR2-N-2): ohne Wertänderung (lim = 0) die mittlere Farbstufe
+            # seit 1.6.5: ohne Wertänderung (lim = 0) die mittlere Farbstufe
             c = pal[25] if lim == 0 else pal[min(max(int(round((v + lim) / (2 * lim) * 50)) + 1, 1), 51) - 1]
             _ana_rect(s, p, yrs[i] - 0.5, h - 0.5, yrs[i] + 0.5, h + 0.5, fill=c)
             sy.append(yrs[i])

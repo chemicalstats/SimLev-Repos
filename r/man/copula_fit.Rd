@@ -4,7 +4,7 @@
 \alias{copula_fit}
 \title{Copulas an zwei Reihen anpassen}
 \usage{
-copula_fit(x, y, families = NULL)
+copula_fit(x, y, families = NULL, criterion = c("aic", "bic"))
 }
 \arguments{
 \item{x, y}{Numerische Vektoren gleicher Laenge (z. B. Renditen; nur die
@@ -13,23 +13,37 @@ mindestens 20 Paare noetig.
 Seit 1.6.4 nur Zahlenvektoren (keine Matrix, Liste, Wahrheitswerte, Faktor oder Text).}
 
 \item{families}{Zeichenvektor der Familien: \code{"gaussian"}, \code{"t"},
-\code{"clayton"}, \code{"gumbel"}, \code{"frank"}, jeweils optional mit
-Rotation \code{"_90"}, \code{"_180"} oder \code{"_270"} (z. B.
-\code{"clayton_180"}). \code{NULL} (Standard) = Auswahl nach dem
-Vorzeichen von Kendalls Tau: bei Tau >= 0 \code{gaussian}, \code{t},
-\code{clayton}, \code{gumbel}, \code{frank}, \code{clayton_180},
-\code{gumbel_180}; sonst \code{gaussian}, \code{t}, \code{frank},
-\code{clayton_90}, \code{clayton_270}, \code{gumbel_90},
-\code{gumbel_270}. Rotationen gibt es nur fuer \code{clayton} und
-\code{gumbel} (Gauss-, t- und Frank-Copula sind radialsymmetrisch);
+\code{"frank"} sowie \code{"clayton"}, \code{"gumbel"}, \code{"joe"},
+\code{"galambos"}, \code{"tawn1"}, \code{"tawn2"} (die letzten vier seit
+1.6.6), diese jeweils optional mit Rotation \code{"_90"}, \code{"_180"}
+oder \code{"_270"} (z. B. \code{"clayton_180"}). Namen gelten woertlich
+(\code{"joe"} ist nur die ungedrehte Joe-Copula). \code{NULL} (Standard)
+= Auswahl nach dem Vorzeichen von Kendalls Tau: bei Tau >= 0
+\code{gaussian}, \code{t}, \code{clayton}, \code{gumbel}, \code{frank},
+\code{joe}, \code{galambos}, \code{tawn1}, \code{tawn2},
+\code{clayton_180}, \code{gumbel_180}, \code{joe_180},
+\code{galambos_180}, \code{tawn1_180}, \code{tawn2_180}; sonst
+\code{gaussian}, \code{t}, \code{frank} und \code{clayton},
+\code{gumbel}, \code{joe}, \code{galambos}, \code{tawn1}, \code{tawn2}
+je mit \code{_90} und \code{_270}. \code{"all"} (allein) ist dieselbe
+Liste. Bis 1.6.5 enthielt die Standardliste nur die ersten sieben Namen
+(ohne Joe, Galambos, Tawn); deren Zeilen sind unveraendert. Rotationen
+gibt es nicht fuer die radialsymmetrischen Gauss-, t- und Frank-Copulas;
 andere Namen sind ein Fehler, ebenso eine konstante Reihe.
 Seit 1.6.4 nicht leer.}
+
+\item{criterion}{Sortierung der Tabelle (seit 1.6.6): \code{"aic"}
+(Standard, wie bisher) oder \code{"bic"}. Die Spalten \code{aic} und
+\code{bic} stehen immer beide in der Tabelle.}
 }
 \value{
-data.frame mit einer Zeile je Familie, aufsteigend nach AIC
-sortiert (erste Zeile = beste Familie): \code{family}, \code{par1}
-(Korrelation bei Gauss/t, sonst \eqn{\theta}), \code{par2}
-(Freiheitsgrade der t-Copula, hoechstens 500; sonst \code{NA}),
+data.frame mit einer Zeile je Familie, aufsteigend nach \code{criterion}
+sortiert (erste Zeile = beste Familie; Gleichstand: die Reihenfolge von
+\code{families}): \code{family}, \code{par1}
+(Korrelation bei Gauss/t, sonst \eqn{\theta} bzw. \eqn{\delta} bei
+Galambos), \code{par2}
+(Freiheitsgrade der t-Copula, hoechstens 500; \eqn{\psi} bei
+\code{tawn1}/\code{tawn2}; sonst \code{NA}),
 \code{loglik}, \code{aic}, \code{bic}, \code{lambda_lower},
 \code{lambda_upper} (implizite Tail-Koeffizienten der Copula, Anteile
 0 bis 1; fuer die um 90/270 Grad rotierten Familien 0). Attribute
@@ -41,9 +55,10 @@ Periodenrenditen zweier Anlagen) an und vergleicht sie per AIC.
 Pseudo-Maximum-Likelihood auf Raengen (Genest, Ghoudi & Rivest 1995):
 Die Reihen werden in Pseudo-Beobachtungen Rang / (n + 1) umgerechnet, die
 Raender gehen also nicht ein. Familien: Gauss-, t-, Clayton-, Gumbel- und
-Frank-Copula. Clayton und Gumbel erfassen asymmetrische Tails: Clayton die
-gemeinsamen Abstuerze (unterer Tail), Gumbel gemeinsame Anstiege; die um
-180 Grad rotierten Varianten jeweils umgekehrt. Bei negativer Abhaengigkeit
+Frank-Copula, seit 1.6.6 auch Joe-, Galambos- und Tawn-Copula. Clayton,
+Gumbel, Joe, Galambos und Tawn erfassen asymmetrische Tails: Clayton die
+gemeinsamen Abstuerze (unterer Tail), die uebrigen gemeinsame Anstiege; die
+um 180 Grad rotierten Varianten jeweils umgekehrt. Bei negativer Abhaengigkeit
 (z. B. Aktien und Anleihen in Deflationsphasen) werden die um 90/270 Grad
 rotierten Varianten verwendet. Kendalls Tau wird intern in O(n log n)
 berechnet (gleiches Ergebnis wie \code{stats::cor(method = "kendall")}).
@@ -55,8 +70,9 @@ fuer jedes \eqn{\nu} eines Rasters (\eqn{\nu = 2 + 2^k}, \eqn{k = -4,
 \dots, 12}, und \eqn{\nu = \infty}, der Grenzfall Gauss-Copula) das
 Maximum in der Korrelation, danach eine eindimensionale Suche um den
 besten Rasterpunkt. Liegt das Maximum bei \eqn{\nu > 500} (auch
-\eqn{\nu = \infty}), steht in \code{par2} 500; \code{loglik} gilt fuer
-das gefundene \eqn{\nu}.
+\eqn{\nu = \infty}), steht in \code{par2} 500; seit 1.6.6 gelten
+\code{loglik}, \code{aic} und \code{bic} dann fuer die gezeigten
+Parameter (\eqn{\rho}, 500) (bis 1.6.5 fuer das gefundene \eqn{\nu}).
 Die Gauss-Copula wird seit 1.6.5 wie die t-Copula ueber \eqn{\mathrm{atanh}\,\rho}
 geschaetzt (ohne die fruehere Schranke \eqn{|\rho| \le 0.995}). Die
 Log-Dichte der Frank-Copula rechnet seit 1.6.5 ohne Ausloeschung (bis
@@ -65,10 +81,45 @@ Log-Dichte der Frank-Copula rechnet seit 1.6.5 ohne Ausloeschung (bis
 Gumbel oder Frank am Rand starker Abhaengigkeit des Suchbereichs
 (\eqn{\theta} bis 60 bzw. \eqn{\pm 60}), gibt die Funktion einen Hinweis;
 Schaetzung, Log-Likelihood und AIC dieser Familie sind dann unzuverlaessig.
+Andere Programme begrenzen die Parameter frueher (VineCopula: Clayton 28,
+Gumbel 17, Frank \eqn{\pm 35}, Joe 30), weil ihre Formeln darueber
+ueberlaufen; SimLev rechnet Dichten und h-Funktionen im Logarithmus und
+bleibt bis 60 stabil. Bei so starker Abhaengigkeit sind die Reihen fast
+gleich (Clayton \eqn{\theta = 28} entspricht Kendalls \eqn{\tau \approx 0.93},
+\eqn{\theta = 60} \eqn{\tau \approx 0.97}); liegt das Maximum der
+Likelihood ueber der Grenze eines anderen Programms, bleibt dieses an
+seiner Grenze stehen, SimLev findet es.
 Ebenso seit 1.6.5 fuer Gauss und t bei nahezu vollstaendiger Abhaengigkeit
 (\eqn{1 - |\rho| \le 10^{-12}}, z. B. ein Index gegen seinen eigenen
 Hebelindex): die Log-Likelihood waechst dort unbeschraenkt, ihr Wert haengt
 nur von der Rundung ab und gewinnt den AIC-Vergleich ohne Aussage.
+
+Neue Familien seit 1.6.6 (Rechnung im gemeinsamen C++-Kern):
+Joe \eqn{C = 1 - (\bar u^\theta + \bar v^\theta - \bar u^\theta
+\bar v^\theta)^{1/\theta}}, \eqn{\bar u = 1 - u}, \eqn{\theta \ge 1}
+(Joe 2014); Galambos \eqn{C = u v \exp((x^{-\delta} +
+y^{-\delta})^{-1/\delta})}, \eqn{x = -\log u}, \eqn{y = -\log v},
+\eqn{\delta > 0} (Galambos 1975); Tawn (asymmetrisches logistisches Modell,
+Tawn 1988) \eqn{C = \exp(-(1 - \psi_1) x - (1 - \psi_2) y -
+((\psi_1 x)^\theta + (\psi_2 y)^\theta)^{1/\theta})}, \eqn{\theta \ge
+1}, mit \eqn{\psi_2 = 1} und \eqn{\psi = \psi_1 \in [0, 1]} bei
+\code{tawn1} (die erste Reihe nimmt nur zum Anteil \eqn{\psi} an gemeinsamen
+Extremen teil) bzw. \eqn{\psi_1 = 1}, \eqn{\psi = \psi_2} bei
+\code{tawn2}; \eqn{\psi = 1} ist die Gumbel-Copula. Tail-Koeffizienten:
+Joe \eqn{\lambda_U = 2 - 2^{1/\theta}}, Galambos \eqn{2^{-1/\delta}},
+Tawn \eqn{\psi + 1 - (\psi^\theta + 1)^{1/\theta}}.
+Schaetzung: Joe in \eqn{\log(\theta - 1)} auf \eqn{[\log 10^{-5}, \log 60]}
+und Galambos in \eqn{\log\delta} auf \eqn{[\log 0.01, \log 60]} mit Brent
+wie die uebrigen Familien; Tawn mit einem projizierten BFGS in
+\eqn{(\log(\theta - 1), \psi)} auf \eqn{[\log 10^{-5}, \log 60] \times
+[0.05, 1]} (untere Grenze: darunter passt sich die
+Tawn-Copula an einzelne Randbeobachtungen an) mit zwei Starts aus der Gumbel-Copula derselben Rotation (der
+bessere Endpunkt zaehlt; die Gumbel-Loesung mit \eqn{\psi = 1}, wenn sie
+besser ist). Galambos und Gumbel liegen im AIC oft dicht beieinander (beide
+Extremwert-Copulas). Der Randhinweis gilt auch fuer diese Familien.
+\code{tawn1}/\code{tawn2} entsprechen den Tawn-Typen 1/2 des R-Pakets
+VineCopula (Zuordnung nicht am Paket geprueft); rvinecopulib und
+pyvinecopulib schaetzen eine Tawn-Copula mit drei Parametern.
 }
 \examples{
 set.seed(1); z <- matrix(rnorm(2000), ncol = 2) \%*\% chol(matrix(c(1, .6, .6, 1), 2))
@@ -77,7 +128,9 @@ copula_fit(x, y)[, c("family", "par1", "par2", "aic", "lambda_lower")]
 }
 \references{
 Genest, C., Ghoudi, K. & Rivest, L.-P. (1995), Biometrika
-82(3); Joe, H. (2014), Dependence Modeling with Copulas.
+82(3); Joe, H. (2014), Dependence Modeling with Copulas; Galambos, J.
+(1975), Journal of the American Statistical Association 70(351), 674-680;
+Tawn, J. A. (1988), Biometrika 75(3), 397-415.
 }
 \seealso{
 \code{\link[=tail_dependence]{tail_dependence()}} fuer die empirischen Tail-Koeffizienten,

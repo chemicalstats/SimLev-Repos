@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/chemicalstats/SimLev-Repos/main/r/man/figures/logo.png" alt="SimLev-Logo" width="220" />
+  <img src="../assets/logo.png" alt="SimLev-Logo" width="220" />
 </p>
 
 <h1 align="center">SimLev für Python</h1>

@@ -75,12 +75,12 @@ end
 function _rb_psort(x::Vector{Float64}, k::Vector{Int64})
     v = copy(x)
     st = ccall((:sl_r_psort, LIBSLC), Cint, (Int64, Ptr{Float64}, Int64, Ptr{Int64}), length(v), v, length(k), k)
-    st == 1 && error("interner Fehler: partial ausserhalb 1 ... length(x)")   # seit 1.6.4 (C-015, SL_EARG)
+    st == 1 && error("interner Fehler: partial ausserhalb 1 ... length(x)")   # seit 1.6.4 (SL_EARG)
     st == 0 || throw(OutOfMemoryError())
     v
 end
 
-"Statuscode des Kerns für fehlenden Speicher (`SL_ENOMEM` in core/slc.h; seit 1.6.4 benannt statt der Zahl 7, C-092)."
+"Statuscode des Kerns für fehlenden Speicher (`SL_ENOMEM` in core/slc.h; seit 1.6.4 benannt statt der Zahl 7)."
 const _SL_ENOMEM = Cint(7)
 
 "quantile(x, p, type) für x ohne NA und begrenzte p (NaN erlaubt)."

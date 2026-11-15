@@ -113,7 +113,7 @@ int32_t sl_rng_seed31(sl_rng *g)
     return (int32_t) (sl_rng_next(g) >> 33);
 }
 
-/* seit 1.6.5 (CR1-Y8-1): für k = 2^53 - 1 rundet k + 1/2 auf 2^53, das ergäbe genau 1 (rnorm dann NaN); dieser eine
+/* seit 1.6.5: für k = 2^53 - 1 rundet k + 1/2 auf 2^53, das ergäbe genau 1 (rnorm dann NaN); dieser eine
  * Wert wird auf 1 - 2^-53 begrenzt, alle übrigen bleiben bitgleich */
 double sl_unif01(sl_rng *r)
 {

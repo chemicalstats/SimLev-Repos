@@ -9,7 +9,7 @@ testthat::local_edition(3)   # Edition 3 wie bisher (Config/testthat/edition in 
 # ── aus test-review7-stats.R (9 Blöcke) ──
 local({
 
-test_that("C7-08: plot.SimLevResult prueft panels, warnt ohne style = 'custom' und ergaenzt Teilfarben", {
+test_that("plot.SimLevResult prueft panels, warnt ohne style = 'custom' und ergaenzt Teilfarben", {
   set.seed(7); n <- 500
   data <- data.frame(date = seq.Date(as.Date("2021-01-01"), by = "day", length.out = n), ETF = 100 * cumprod(1 + rnorm(n, 4e-4, 0.012)))
   r <- suppressWarnings(simulation(data, create_strategy(ETF = asset_config("etf", share = 1))))
@@ -38,7 +38,7 @@ test_that("plot(colors =) akzeptiert R-Farbnamen, prueft Farbwerte, Transparenz 
   expect_silent(plot(r, colors = list(negative = "darkred", positive = "forestgreen")))
   expect_silent(plot(r, colors = list(primary = "#00336680")))            # eigene Transparenz wird multipliziert
   # vorher: invalid RGB specification (bzw. kryptisch je nach Farbe)
-  expect_error(plot(r, colors = list(primary = "navyy")), "ung\u00fcltige Farbe\\(n\\) in colors: 'primary'")   # seit 1.6.4 ohne Wert (Entscheidung 8)
+  expect_error(plot(r, colors = list(primary = "navyy")), "ung\u00fcltige Farbe\\(n\\) in colors: 'primary'")   # seit 1.6.4 ohne Wert
   expect_error(plot(r, colors = list(primary = "#12345")), "in colors: 'primary'")   # seit 1.6.4 ohne Wert
   expect_error(plot(r, colors = list(grid = NA)), "in colors: 'grid'")   # seit 1.6.4 ohne Wert
   expect_error(plot(r, colors = list(primary = c("red", "blue"))), "ung\u00fcltige Farbe")
@@ -374,7 +374,7 @@ test_that("expected-return shift, pooled bootstrap, random horizon and goal plan
   d$r <- c(1, d$A[-1] / d$A[-nrow(d)])
   d2 <- series_shift_return(d, "r", 4)
   yrs <- as.numeric(max(d$date) - min(d$date)) / 365.25
-  # seit 1.6.5 (CR2-E-7): ppy = (n - 1) / Spanne; n Renditen decken n Perioden zu je 1 / ppy Jahren
+  # seit 1.6.5: ppy = (n - 1) / Spanne; n Renditen decken n Perioden zu je 1 / ppy Jahren
   expect_equal(prod(d2$r)^((nrow(d) - 1) / (nrow(d) * yrs)) - 1, 0.04, tolerance = 1e-10)
   expect_equal(sd(log(d2$r)), sd(log(d$r)))
   mk <- function(mu, seed) { set.seed(seed); n <- 60

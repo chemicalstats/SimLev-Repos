@@ -39,7 +39,7 @@ from .bootstrap import (_quiet, _get, _is_boot_result, _is_num, _is_study, _keep
 from ._util import _match_arg, _pmatch
 from ._pruefen import (chk_bool1, chk_col_nona, chk_cols, chk_date1, chk_df, chk_dots, chk_int1, chk_intvec, chk_is_factor,
                        chk_max, chk_msg, chk_name1, chk_nofactor, chk_nona, chk_num1, chk_scalar, chk_stop, chk_fmt)
-from ._pruefen import SL_MAX_JAHRE, chk_jahre  # seit 1.6.4 (Entscheidungen 46 und 47)
+from ._pruefen import SL_MAX_JAHRE, chk_jahre  # seit 1.6.4
 from .data_prep import _to_date
 from ._util import _fmt1, _pow_rec
 from .backcast import _fill_locf
@@ -76,7 +76,7 @@ _DEF_IT = ("level", "rate_pa")
 _DEF_FREQ = ("year", "quarter", "month")
 
 
-# --- Eingabeprüfung Entnahme und Planung (seit 1.6.4, K42 E3; Hilfen in _pruefen.py) ----------------------------
+# --- Eingabeprüfung Entnahme und Planung (seit 1.6.4; Hilfen in _pruefen.py) ----------------------------
 
 def _e3_choice(x, choices, fn, arg):
     """Auswahl wie R ``match.arg`` (``None`` oder der ganze Auswahlvektor = erste Wahl, eindeutige Präfixe werden
@@ -97,7 +97,7 @@ def _e3_choice(x, choices, fn, arg):
 
 
 def _e3_datecol(data, fn):
-    """Datumsspalte keine Kategorie (Entscheidung 15; R ``.e3_datecol``)."""
+    """Datumsspalte keine Kategorie (R ``.e3_datecol``)."""
     if isinstance(data, pd.DataFrame) and "date" in data.columns and chk_is_factor(data["date"]):
         chk_stop("spalte_faktor", fn, "date")
     return data
@@ -105,11 +105,11 @@ def _e3_datecol(data, fn):
 
 def _e3_numcol(data, col, fn):
     """Zahlenspalte (keine Kategorie, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte
-    (Entscheidung 14; R ``.e3_numcol``)."""
+    (R ``.e3_numcol``)."""
     from ._sim_base import _column, _isna
     k, a = _column(data[col])
     if k == "factor":
-        chk_stop("spalte_faktor", fn, col)              # Entscheidung 15
+        chk_stop("spalte_faktor", fn, col)
     if not (k == "numeric" or all(_isna(v) for v in a)):
         chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
     return data
@@ -232,7 +232,7 @@ def _apply_cols(M, f):
 
 def _vapply_mat(vecs, L):
     """``vapply(X, f, numeric(L))`` als Matrix L x len(X) (R: ``vmat`` in ``withdrawal_paths``); seit 1.6.4 auch bei
-    L = 1 eine Zeile (A-002; bis 1.6.3 wie ``as.matrix`` eine Spalte, Pfade und Perioden vertauscht)."""
+    L = 1 eine Zeile (bis 1.6.3 wie ``as.matrix`` eine Spalte, Pfade und Perioden vertauscht)."""
     if L == 1:
         return np.array([float(np.asarray(v).ravel()[0]) for v in vecs]).reshape(1, -1)
     if not vecs:
@@ -298,7 +298,7 @@ def _cat_rule(x) -> str:
         ex = _sp("  Mindestens %.0f %% der Vorjahresentnahme\n", x["floor95"])
     out.append(ex)
     if x["min_real"] > 0 or math.isfinite(x["max_real"]):
-        # seit 1.6.5 (CR2-X6-3, CR2-W4-3): ohne Exponent und ohne Rundung auf ganze Zahlen
+        # seit 1.6.5: ohne Exponent und ohne Rundung auf ganze Zahlen
         out.append(_sp("  Grenzen:   %s bis %s (real)\n", _wd_fmt_betrag(x["min_real"]), _wd_fmt_betrag(x["max_real"])))
     return "".join(out)
 
@@ -312,7 +312,7 @@ def _wd_fmt_betrag(v) -> str:
 
 
 def _as_integer(x):
-    """``as.integer(x)`` einer Zahl für den Druck wie R (seit 1.6.4, K43 T2-N2): außerhalb des int-Bereichs NA (für
+    """``as.integer(x)`` einer Zahl für den Druck wie R (seit 1.6.4): außerhalb des int-Bereichs NA (für
     ``%d`` als NA_real_, Druck "NA") mit der Warnung von R; bis dahin Abbruch „invalid format '%d'“."""
     v = _fmt._r_as_int1(x)
     return _fmt.NA_REAL if v is None else v
@@ -505,7 +505,7 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
         k = next(iter(kwargs))
         _stop("unused argument (%s = %s)" % (k, _deparse(kwargs[k])))
     type = _e3_choice(type, tuple(_WD_RULES), "withdrawal_rule", "type")  # noqa: A001
-    # Länge 1 wie Einzelwert (Entscheidung 4)
+    # Länge 1 wie Einzelwert
     (rate, ceiling, floor, cut, raise_, cpr_years, inflation_cap, skip_inflation, smoothing, exp_return, stock_share,
      age, max_age, fv, cape_a, cape_b, ratchet_threshold, ratchet_gap, extra, floor95, min_real, max_real,
      max_rate) = (chk_scalar(v) for v in (
@@ -518,24 +518,24 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
         v = _num_vec(x)
         if v is None or v.size != 1 or math.isnan(v[0]) or (not inf_ok and not math.isfinite(v[0])) or \
                 v[0] < lo or v[0] > hi:
-            _stop("withdrawal_rule: %s muss %s sein." % (arg, what))
+            _stop(chk_msg("b1.m_chk", arg, what))
 
     v = _num_vec(rate)
     if v is None or v.size != 1 or not math.isfinite(v[0]) or v[0] < 0 or v[0] > 100:
-        _stop("withdrawal_rule: rate muss zwischen 0 und 100 Prozent liegen (z. B. 4).")
-    # seit 1.6.5 (CR2-B-9, K25) für alle Regeln, die rate nutzen
+        _stop(chk_msg("b1.m_chk_2"))
+    # seit 1.6.5 für alle Regeln, die rate nutzen
     if 0 < rate < 0.2 and type in ("constant", "percent", "vanguard", "guyton_klinger", "floor_ceiling", "clyatt",
                                    "ratchet", "endowment", "sensible"):
-        _warn("rate wirkt wie eine Dezimalzahl. PROZENT-KONVENTION: 4 bedeutet 4 %.")
+        _warn(chk_msg("m.chk"))
     chk(ceiling, "ceiling", 0, what="NULL oder eine Zahl >= 0 in Prozent (z. B. 20)", null_ok=True)
     chk(floor, "floor", 0, 100, what="NULL oder eine Zahl von 0 bis 100 in Prozent (z. B. 20)", null_ok=True)
     chk(cut, "cut", 0, 100, what="eine Zahl von 0 bis 100 in Prozent (z. B. 10)")
     chk(raise_, "raise", 0, what="eine Zahl >= 0 in Prozent (z. B. 10)")
     chk(cpr_years, "cpr_years", 0, what="eine Zahl von Jahren >= 0 (z. B. 15)")
-    chk_max(cpr_years, SL_MAX_JAHRE, "withdrawal_rule", "cpr_years")   # seit 1.6.4 (K43 T2-N2; Entscheidung 46 sinngemäß)
+    chk_max(cpr_years, SL_MAX_JAHRE, "withdrawal_rule", "cpr_years")   # seit 1.6.4
     chk(inflation_cap, "inflation_cap", 0, what="eine Zahl >= 0 in Prozent oder Inf (unbegrenzt)", inf_ok=True)
     if not isinstance(skip_inflation, (bool, np.bool_)):
-        _stop("withdrawal_rule: skip_inflation muss TRUE oder FALSE sein.")
+        _stop(chk_msg("b1.m_chk_3"))
     chk(smoothing, "smoothing", 0, 100, what="NULL oder eine Zahl von 0 bis 100 in Prozent (z. B. 70)", null_ok=True)
     chk(exp_return, "exp_return", -99.99, what="NULL oder eine Zahl in Prozent p. a. über -100 (z. B. 3.5)",
         null_ok=True)
@@ -549,30 +549,27 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
     chk(cape_b, "cape_b", 0, what="eine Zahl >= 0 (Faktor auf 1 / CAPE, z. B. 0.5)")
     chk(ratchet_threshold, "ratchet_threshold", 0, what="ein Faktor > 0 (z. B. 1.5 = 150 %)")
     chk(ratchet_gap, "ratchet_gap", 0, what="eine Zahl von Jahren >= 0 (z. B. 3)")
-    chk_max(ratchet_gap, SL_MAX_JAHRE, "withdrawal_rule", "ratchet_gap")   # seit 1.6.4 (K43 T2-N2)
+    chk_max(ratchet_gap, SL_MAX_JAHRE, "withdrawal_rule", "ratchet_gap")   # seit 1.6.4
     chk(extra, "extra", 0, 100, what="eine Zahl von 0 bis 100 in Prozent (z. B. 10)")
     chk(floor95, "floor95", 0, 100, what="eine Zahl von 0 bis 100 in Prozent (z. B. 95)")
     chk(min_real, "min_real", 0, what="ein Geldbetrag >= 0")
     chk(max_real, "max_real", 0, what="ein Geldbetrag >= 0 oder Inf", inf_ok=True)
     if min_real > max_real:
-        _stop("withdrawal_rule: min_real darf nicht größer als max_real sein.")
+        _stop(chk_msg("b1.m_chk_4"))
     chk(max_rate, "max_rate", 0, 100, what="eine Zahl von 0 bis 100 in Prozent (z. B. 100)")
     if type == "vpw" and max_rate == 0:
-        _stop("withdrawal_rule('vpw'): max_rate = 0 erlaubt keine Entnahme; Höchstsatz in Prozent > 0 angeben "
-              "(z. B. 100).")
+        _stop(chk_msg("b1.m_chk_5"))
     frac = [("ceiling", _NAN if ceiling is None else float(ceiling)), ("floor", _NAN if floor is None else float(floor)),
             ("cut", float(cut)), ("raise", float(raise_)), ("smoothing", _NAN if smoothing is None else float(smoothing)),
             ("inflation_cap", float(inflation_cap)), ("extra", float(extra)), ("floor95", float(floor95)),
             ("max_rate", float(max_rate)), ("cape_a", float(cape_a))]
-    # seit 1.6.5 (CR2-B-9, K25): auch cape_a; smoothing und floor95 schon bei Werten > 0 und <= 1
+    # seit 1.6.5: auch cape_a; smoothing und floor95 schon bei Werten > 0 und <= 1
     frac = [(k, v) for k, v in frac if not math.isnan(v) and 0 < v and
             (v <= 1 if k in ("smoothing", "floor95") else v < 0.2)]
     if frac:
         a = _fmtv([v for _, v in frac])
         b = _fmtv([100 * v for _, v in frac])
-        _warn("withdrawal_rule: %s wirkt wie ein Anteil; PROZENT-KONVENTION: 5 bedeutet 5 %% (gemeint vermutlich %s)."
-              % (", ".join("%s = %s" % (k, s) for (k, _), s in zip(frac, a)),
-                 ", ".join("%s = %s" % (k, s) for (k, _), s in zip(frac, b))))
+        _warn(chk_msg("m.chk_2", ", ".join("%s = %s" % (k, s) for (k, _), s in zip(frac, a)), ", ".join("%s = %s" % (k, s) for (k, _), s in zip(frac, b))))
     dflt = {"vanguard": (5, 2.5), "guyton_klinger": (20, 20), "floor_ceiling": (20, 15)}.get(type, (0, 0))
     ceiling = dflt[0] if ceiling is None else ceiling
     floor = dflt[1] if floor is None else floor
@@ -614,7 +611,7 @@ def _wd_ppy(frequency):
     m = {"year": 1, "quarter": 4, "month": 12}
     if isinstance(frequency, str) and frequency in m:
         return m[frequency]
-    _stop("frequency muss 'year', 'quarter' oder 'month' sein.")
+    _stop(chk_msg("b1.m_wd_ppy"))
 
 
 def _period_ends(dates, frequency):
@@ -653,7 +650,7 @@ def _wd_check_level(v, dates, col, fn):
 
 
 def _chk_periods(years, periods, fn, null_years=False, default_years=30, ppy=12):
-    """periods (seit 1.6.5, Entscheidung 173; R ``.chk_periods``): None oder ganze Zahl >= 1, ausschließend zu years."""
+    """periods (seit 1.6.5; R ``.chk_periods``): None oder ganze Zahl >= 1, ausschließend zu years."""
     if periods is None:
         return None
     periods = chk_int1(periods, fn, "periods")
@@ -752,7 +749,7 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
     step = _e3_choice(step, ("month", "year"), fn, "step")
     inflation_type = _e3_choice(inflation_type, _DEF_IT, fn, "inflation_type")
     wrap = chk_bool1(wrap, fn, "wrap")
-    inflation = chk_scalar(inflation)                  # Länge 1 wie Einzelwert (Entscheidung 4)
+    inflation = chk_scalar(inflation)                  # Länge 1 wie Einzelwert
     years = chk_scalar(years)
     if _is_result(data):
         if isinstance(inflation, str) or cape is not None or base_rate is not None:
@@ -763,7 +760,7 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
     # genannte Spalten vorhanden und numerisch
     chk_df(data, fn, "data")
     for a, v in (("price", price), ("inflation", inflation), ("cape", cape), ("base_rate", base_rate)):
-        chk_nofactor(v, fn, a)                         # Entscheidung 15
+        chk_nofactor(v, fn, a)
     price = chk_name1(price, fn, "price")
     if isinstance(inflation, str) or (isinstance(inflation, (list, tuple, np.ndarray)) and len(inflation) and
                                       all(isinstance(v, str) for v in inflation)):
@@ -782,7 +779,7 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
     _e3_datecol(data, fn)
     for k in [price] + xcols:
         _e3_numcol(data, k, fn)
-    # seit 1.6.4 CAPE und Basiszins ohne NA (Entscheidung 17)
+    # seit 1.6.4 CAPE und Basiszins ohne NA
     if cape is not None:
         chk_col_nona(data, cape, fn, chk_msg("hinweis.cape"))
     if base_rate is not None:
@@ -794,8 +791,7 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
         vals = _values(at)
         attr_rate = inflation in nm and vals[nm.index(inflation)] == "rate"
     if attr_rate and it_given and inflation_type != "rate_pa":
-        _stop(("inflation_type passt nicht zu aux_type['%s'] = 'rate' (Attribut aus bootstrap_data()); "
-               "inflation_type weglassen oder 'rate_pa' angeben.") % inflation)
+        _stop(chk_msg("m.withdrawal_cohorts", inflation))
     infl_rate = isinstance(inflation, str) and (attr_rate or inflation_type == "rate_pa")
     dd = _to_date(_df_col(data, "date"), "withdrawal_cohorts: data$date")
     if np.isnat(np.asarray(dd).astype("datetime64[D]")).any():
@@ -819,12 +815,9 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
     mi = y * 12 + m
     gap = np.flatnonzero(np.diff(mi) != 1)
     if len(gap):
-        _stop(("withdrawal_cohorts braucht l\u00fcckenlose Monatsdaten (mindestens ein Datum je Kalendermonat), "
-               "aber nach %s folgt %s%s.") % (
-            str(mdates[gap[0]]), str(mdates[gap[0] + 1]),
-            (" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten an withdrawal_simulation() \u00fcbergeben)"
+        _stop(chk_msg("m.withdrawal_cohorts_2", str(mdates[gap[0]]), str(mdates[gap[0] + 1]), (" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten an withdrawal_simulation() \u00fcbergeben)"
              if r_median(np.diff(mi).astype(np.float64)) >= 12 else "")))
-    # seit 1.6.5 (CR2-A-6): verwendete Monatsendkurse und Preisindexwerte endlich und > 0
+    # seit 1.6.5: verwendete Monatsendkurse und Preisindexwerte endlich und > 0
     _wd_check_level(mpx, mdates, price, fn)
     if isinstance(inflation, str) and not infl_rate:
         _wd_check_level(_fill_locf(col(inflation))[ends - 1], mdates, inflation, fn)
@@ -852,17 +845,17 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
     nm = len(mret)
     ppy = _wd_ppy(frequency)
     mpp = 12 / ppy
-    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (Entscheidungen 46 und 47; bis 1.6.3
+    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (bis 1.6.3
     # jede Zahl > 0, die ganze Perioden ergab, z. B. 2.5 bei Monaten)
     years = chk_jahre(years, fn, "years")
-    # seit 1.6.5 (Entscheidung 173): Kohortenlänge wahlweise in Perioden von frequency (periods; years dann nur 30)
+    # seit 1.6.5: Kohortenlänge wahlweise in Perioden von frequency (periods; years dann nur 30)
     periods = _chk_periods(years, periods, fn, ppy=ppy)
     mpp = int(mpp)
     len_m = int(_r_round0(float(years) * 12)) if periods is None else int(periods) * mpp
     if step == "month":
         starts = np.arange(1, nm + 1)
     else:
-        # seit 1.6.4 (K43 T2-N4) ohne volle Monatsrendite die Meldung unten (bis dahin "wrong sign in 'by' argument")
+        # seit 1.6.4 ohne volle Monatsrendite die Meldung unten (bis dahin "wrong sign in 'by' argument")
         starts = np.arange(1, nm + 1, 12)
     if not wrap:
         starts = starts[starts + len_m - 1 <= nm]
@@ -875,7 +868,7 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
     def agg(M):
         if mpp == 1:
             return M
-        # seit 1.6.4 (A-060) Produkt je Periode im Kern wd_annual_prod (sl_r_prod wie r_prod, gleiche Werte; Form
+        # seit 1.6.4 Produkt je Periode im Kern wd_annual_prod (sl_r_prod wie r_prod, gleiche Werte; Form
         # Perioden x Kohorten wie über to_mat); ein Rest kürzer als mpp (heute nicht erreichbar, years ganz) wie bisher
         if M.ndim == 2 and M.shape[1] and M.shape[0] >= mpp and M.shape[0] % mpp == 0:
             return _wcore.wd_annual_prod(M, mpp)
@@ -947,7 +940,7 @@ def result_index(x, *, base=100):
         M = np.column_stack(fls)
         fl = r_rowsums(M)   # C-Kern core/slc_rbase.cpp (long double wie R)
     elif fls:
-        # seit 1.6.5 (CR2-O-3): ein Tag mit mehreren Assets: Summe der Zahlungen (bis 1.6.4 ein Wert je Asset, Rohfehler)
+        # seit 1.6.5: ein Tag mit mehreren Assets: Summe der Zahlungen (bis 1.6.4 ein Wert je Asset, Rohfehler)
         fl = np.array([r_sum(np.array([float(f[0]) for f in fls]))])
     else:
         fl = np.zeros(0)
@@ -1103,10 +1096,10 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
     frequency = _e3_choice(frequency, _DEF_FREQ, fn, "frequency")
     inflation_type = _e3_choice(inflation_type, _DEF_IT, fn, "inflation_type")
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): Namen, Startdatum (Datum oder "JJJJ-MM-TT"); Länge 1 wie
-    # Einzelwert (Entscheidung 4)
+    # Einzelwert
     for a, v in (("column", column), ("strategy", strategy), ("cape", cape), ("inflation", inflation), ("start", start),
                  ("dates", dates)):
-        chk_nofactor(v, fn, a)                         # Entscheidung 15
+        chk_nofactor(v, fn, a)
     column = chk_name1(column, fn, "column", null_ok=True)
     strategy = chk_name1(strategy, fn, "strategy", null_ok=True)
     cape = chk_name1(cape, fn, "cape", null_ok=True)
@@ -1150,21 +1143,12 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
                 chk_stop("rs.aux_gespeichert", fn, inflation)
             kind = _aux_kind(x["config"], inflation, it_given, inflation_type)
             if kind is None and it_given and inflation_type == "rate_pa":
-                _stop(("inflation_type = 'rate_pa': die mit keep_aux gespeicherten Faktoren der Zusatzreihe '%s' sind "
-                       "die Niveau-Variante (Reihe nicht in aux_type genannt). Für eine Rate in Prozent p. a. "
-                       "aux_type = c(%s = 'rate') in bootstrap_config() angeben und die Studie neu rechnen.")
-                      % (inflation, inflation))
+                _stop(chk_msg("m.mk", inflation, inflation))
             I0 = np.asarray(ar[inflation], dtype=np.float64)
             r = I0[:, ok]
             bad = ~np.isfinite(r) | (r <= 0)
             if bad.any():
-                if kind == "rate":
-                    msg = "Zusatzreihe '%s' (aux_type 'rate') ergibt nicht endliche oder nicht positive Periodenfaktoren."
-                else:
-                    msg = ("Zusatzreihe '%s' ist kein positives Niveau (gespeicherte Periodenverhältnisse nicht "
-                           "endlich oder <= 0); für eine Rate in Prozent p. a. aux_type = c(<Name> = "
-                           "'rate') in bootstrap_config() angeben.")
-                _stop(msg % inflation)
+                _stop(chk_msg("m.aux_rate_faktoren" if kind == "rate" else "m.aux_niveau", inflation))
             I = I0
         else:
             I = infl_from(R.shape[0], R.shape[1], x["returns_dates"])
@@ -1248,9 +1232,7 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
             elif _get(x, "method") in ("wild", "reset"):
                 v = P[inflation].to_numpy(dtype=np.float64)
             else:
-                _stop(("inflation_type = 'level': Pfad ohne Niveau-Variante der Reihe '%s' (Attribut aux_level); "
-                       "beim Verfahren '%s' springen die Originalwerte an Blockgrenzen. Pfade mit bootstrap() neu "
-                       "erzeugen.") % (inflation, _get(x, "method")))
+                _stop(chk_msg("m.per", inflation, _get(x, "method")))
             r = per(v)
             if (~np.isfinite(r) | (r <= 0)).any():
                 chk_stop("rs.niveau", fn, inflation)
@@ -1259,7 +1241,7 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
     C = None
     if cape is not None:
         cv = [P[cape].to_numpy(dtype=np.float64)[e0] for P in x["paths"]]
-        C = _vapply_mat(cv, n_per)   # seit 1.6.4 auch bei einer Periode Perioden x Pfade (A-002)
+        C = _vapply_mat(cv, n_per)   # seit 1.6.4 auch bei einer Periode Perioden x Pfade
     w = _get(x, "weights")
     return mk(R, I, C, w, column, frequency)
 
@@ -1280,7 +1262,7 @@ def _annual_real(wp):
     if real.ndim != 2 or ny < 1 or not real.shape[1]:
         sub = real[:ny * ppy, :]
         return _apply_cols(sub, lambda c: [r_prod(c[i:i + ppy]) for i in range(0, len(c), ppy)])
-    # Produkt je Jahr im Kern; immer Jahre x Pfade (seit 1.6.4, A-003: bis 1.6.3 bei einem Jahr ein Vektor wie apply,
+    # Produkt je Jahr im Kern; immer Jahre x Pfade (seit 1.6.4: bis 1.6.3 bei einem Jahr ein Vektor wie apply,
     # den withdrawal_perfect_rate als einen Pfad las)
     return _wcore.wd_annual_prod(real, ppy)
 
@@ -1320,8 +1302,7 @@ def withdrawal_perfect_rate(real_returns, *, legacy=0):
         R = _as_matrix(real_returns) if _e3_numarray(real_returns) else None
     except (TypeError, ValueError):
         R = None
-    msg_a = ("withdrawal_perfect_rate: real_returns muss eine Matrix endlicher realer Brutto-Jahresrenditen sein "
-             "(1.05 = +5 %).")
+    msg_a = chk_msg("m.wpr_matrix")
     if R is None or not R.size or R.ndim != 2:   # ndim > 2: z. B. Liste aus einer Matrix (R list(m) ebenso abgelehnt)
         _stop(msg_a)
     lv = _num_vec(legacy)
@@ -1332,13 +1313,12 @@ def withdrawal_perfect_rate(real_returns, *, legacy=0):
         _stop(msg_a)
     if st == 2:
         med = r_median(R.ravel(order="F"))
-        _stop(("withdrawal_perfect_rate: real_returns sieht nicht wie Brutto-Renditen aus (Median %s); erwartet z. B. "
-               "1.05 für +5 %%, nicht 0.05 (Nettorendite: 1 + r übergeben).") % _fmt1(med, digits=4))
+        _stop(chk_msg("m.withdrawal_perfect_rate", _fmt1(med, digits=4)))
     if st == 3:
-        _stop("withdrawal_perfect_rate: Brutto-Renditen in real_returns müssen >= 0 sein (0 = Totalverlust).")
+        _stop(chk_msg("b1.m_withdrawal_perfect_rate"))
     if not lg_ok:
-        chk_stop("e.legacy_anteil")   # seit 1.6.5 aus der Tabelle (193, Paket E)
-    # seit 1.6.5 (CR2-M-8): Totalverlust im letzten Jahr mit legacy > 0: PWR NA mit Hinweis
+        chk_stop("e.legacy_anteil")   # seit 1.6.5 aus der Tabelle
+    # seit 1.6.5: Totalverlust im letzten Jahr mit legacy > 0: PWR NA mit Hinweis
     if float(lv[0]) > 0:
         na_ = int((R[R.shape[0] - 1, :] == 0).sum())
         if na_:
@@ -1403,10 +1383,10 @@ def _wd_lots(ol, report, sv, tol=1e-12):
         vp.append(0.0)
         group.append(g)
     elif -cash > tol * sv:
-        # negativer Geldbestand: seit 1.6.4 kein negativer Cash-Lot (A-062, Entscheidungen 87 und 104), sondern vom
+        # negativer Geldbestand: seit 1.6.4 kein negativer Cash-Lot, sondern vom
         # ersten Verkauf abgezogen: der älteste Lot des wertgrößten Assets wird um den Fehlbetrag gemindert (reicht er
         # nicht, die nächsten Lots dieses Assets), Basis und Vorabpauschale anteilig; keine Steuer auf diesen Rest
-        # seit 1.6.5 (CR2-X7-3): reicht das wertgrößte Asset nicht, die nächstgrößeren; Gruppen danach lückenlos
+        # seit 1.6.5: reicht das wertgrößte Asset nicht, die nächstgrößeren; Gruppen danach lückenlos
         keep = [True] * len(n)
         rest = -cash
         wa = np.asarray(wvs, dtype=np.float64)
@@ -1506,15 +1486,13 @@ def _wd_tax_mode(tax):
         return "none"
     from ._sim_blocks import SimLevTaxProfile
     if not isinstance(tax, SimLevTaxProfile):
-        _stop("withdrawal_simulation: tax muss NULL oder ein Objekt aus tax_profile() sein.")
+        _stop(chk_msg("b1.m_wd_tax_mode"))
     pst = tax["private_sale_threshold"]
     un = [("private_sale_threshold", not (_num1(pst) and float(pst) == 1000)),
           ("base_rate", tax["base_rate"] is not None), ("harvest", tax["harvest"] is not None)]
     bad = [k for k, v in un if v]
     if bad:
-        _stop("withdrawal_simulation: tax_profile(%s) bildet die Entnahmephase nicht ab; ausgewertet werden rate, "
-              "church_tax, sparer_pauschbetrag, guenstigerpruefung und income = income_rate() oder income_tariff() "
-              "(Basiszins über base_rate von withdrawal_simulation())." % ", ".join(bad))
+        _stop(chk_msg("b1.m_wd_tax_mode_2", ", ".join(bad)))
     return "person"
 
 
@@ -1533,6 +1511,8 @@ def _wd_tariff_par(tt, church_k, use_gp):
            float(so["satz"]), float(so["milderung"]), float(len(z))]
     for c in ("ab", "bezug", "teiler", "a", "b", "c"):
         out += [float(v) for v in z[c]]
+    from ._tax_tariff import _tariff_par_ext   # seit 1.6.6: Tarifwährung und Tabellenstufen (vier Werte mehr)
+    out += _tariff_par_ext(tt)
     return np.array(out, dtype=np.float64)
 
 
@@ -1552,12 +1532,9 @@ def _wd_zve(x, ny, year1):
         v = zv["plan"]
         if len(v) == ny:
             return np.array(list(v) + [_NA], dtype=np.float64)
-        _stop("%s: taxable_income (income_tariff()) hat %d Werte, die Entnahme %d Planjahre; erwartet wird %s."
-              % (who, len(v), ny, form))
+        _stop(chk_msg("m.wd_zve", who, len(v), ny, form))
     if year1 is None:
-        _stop("%s: taxable_income (income_tariff()) nach Kalenderjahren lässt sich nur mit einem SimLevResult als "
-              "start_value auf Planjahre abbilden (Planjahr 1 = tax_report$next_year$year); erwartet wird %s."
-              % (who, form))
+        _stop(chk_msg("b1.m_wd_zve", who, form))
     zv = _check_taxable_income(x, list(range(year1, year1 + ny)), who=who)
     by = zv["by_year"]
     return np.array([float(by[str(y)]) if str(y) in by else _NA for y in range(year1, year1 + ny + 1)],
@@ -1917,7 +1894,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     chk_nofactor(strategy, fn, "strategy")
     strategy = chk_name1(strategy, fn, "strategy", null_ok=True)
 
-    def _s1(v):   # Länge 1 wie Einzelwert (Entscheidung 4); Matrizen bleiben Matrizen
+    def _s1(v):   # Länge 1 wie Einzelwert; Matrizen bleiben Matrizen
         if isinstance(v, pd.DataFrame) or (isinstance(v, np.ndarray) and v.ndim >= 2):
             return v
         return chk_scalar(v)
@@ -1945,9 +1922,8 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     sparer_pauschbetrag = 1000 if tax is None else tax["sparer_pauschbetrag"]
     if horizon is not None and not _is_horizon(horizon):
         if not _num1(horizon) or float(horizon) <= 0:
-            _stop("withdrawal_simulation: 'horizon' muss NULL, ein Objekt aus withdrawal_horizon() oder eine Zahl von Jahren "
-                  "> 0 sein.")
-        chk_jahre(horizon, fn, "horizon")      # seit 1.6.4 ganze Jahre bis 100 (Entscheidungen 19 und 46)
+            _stop(chk_msg("b1.m_withdrawal_simulation"))
+        chk_jahre(horizon, fn, "horizon")      # seit 1.6.4 ganze Jahre bis 100
         horizon = withdrawal_horizon(type="fixed", years=horizon)
     if not _is_rule(rule):
         chk_stop("klasse", "withdrawal_simulation", "rule", "withdrawal_rule()")
@@ -1956,7 +1932,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
 
     def chk(v, arg, what, lo=0.0, hi=math.inf):
         if not _num1(v) or float(v) < lo or float(v) > hi:
-            _stop("withdrawal_simulation: '%s' muss %s sein." % (arg, what))
+            _stop(chk_msg("b1.m_chk_6", arg, what))
 
     def frac(v, arg, hi=1.0, unit="%"):
         if _num1(v) and 0 < float(v) < hi:
@@ -1970,7 +1946,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     chk(loss_carryforward, "loss_carryforward", "eine Zahl >= 0 (EUR)")
     chk(gamma, "gamma", "eine Zahl >= 0 (relative Risikoaversion, z. B. 2)")
     if not _is_logical1(vorabpauschale):
-        _stop("withdrawal_simulation: 'vorabpauschale' muss TRUE oder FALSE sein.")
+        _stop(chk_msg("b1.m_frac_2"))
     vorabpauschale = bool(vorabpauschale)               # numpy.bool_ wie True/False (unten mit "is True" verglichen)
     kp = _keep_count(keep_paths, math.inf, "withdrawal_simulation")   # Anzahl behaltener Pfade, begrenzt nach ncol(R)
     infl_is_mat = isinstance(inflation, (np.ndarray, pd.DataFrame)) and np.ndim(inflation) == 2
@@ -1980,10 +1956,10 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     br_is_mat = isinstance(base_rate, (np.ndarray, pd.DataFrame)) and np.ndim(base_rate) == 2
     if not br_is_mat:
         frac(base_rate, "base_rate", hi=0.05)
-    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (Entscheidungen 46 und 47; bis 1.6.3
+    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (bis 1.6.3
     # jede Zahl > 0, die ganze Perioden ergab)
     years = chk_jahre(years, fn, "years", null_ok=True)
-    # seit 1.6.5 (Entscheidung 173): Laufzeit wahlweise in Perioden (periods), ausschließend zu years
+    # seit 1.6.5: Laufzeit wahlweise in Perioden (periods), ausschließend zu years
     periods = _chk_periods(years, periods, fn, null_years=True)
     if (not _e3_numarray(base_rate)) if br_is_mat else (not _num1(base_rate)):
         chk_stop("ut2.base_rate", "withdrawal_simulation")
@@ -2013,8 +1989,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
             if _num1(debt) and math.isfinite(float(debt)) and float(debt) > 0:
                 extra = (" (offene, nicht gedeckte Steuerschuld der Ansparphase: %s EUR, tax_report$open_tax_debt)"
                          % _sp("%.2f", float(debt)))
-            _stop("start_value: Endwert der Ansparphase (SimLevResult) ist %s EUR; withdrawal_simulation() braucht ein "
-                  "positives Startvermögen%s." % (_sp("%.2f", sv), extra))
+            _stop(chk_msg("b1.m_frac_3", _sp("%.2f", sv), extra))
         ol = _rget(sres, "open_lots")
         if ol is None:
             ol = {}
@@ -2055,16 +2030,9 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
                 vorabpauschale = False
                 adopted["vorabpauschale"] = False
             if mixed:
-                _warn(("Am Ende gehaltene Assets mit verschiedenen Regimen (Investmentfonds: %s; andere: %s): "
-                       "withdrawal_simulation() wendet Vorabpauschale (vorabpauschale = %s) und Teilfreistellung "
-                       "(partial_exemption = %s %%) auf den ganzen Bestand an; beide werden nicht übernommen.")
-                      % (", ".join(n for n, f in zip(hold_n, fund) if f), ", ".join(n for n, f in zip(hold_n, fund) if not f),
-                         "TRUE" if vorabpauschale is True else "FALSE", _sp("%g", float(partial_exemption))))
+                _warn(chk_msg("m.frac_2", ", ".join(n for n, f in zip(hold_n, fund) if f), ", ".join(n for n, f in zip(hold_n, fund) if not f), "TRUE" if vorabpauschale is True else "FALSE", float(partial_exemption)))
             if any(r == "private_sale" for r in reg):
-                _warn(("Assets mit Regime 'private_sale' (Paragraf 23 EStG: %s) am Ende der Ansparphase: Spekulationsfrist "
-                       "und Freigrenze bildet withdrawal_simulation() nicht ab; deren Gewinne werden wie Fondsgewinne mit "
-                       "Teilfreistellung partial_exemption = %s %% besteuert.")
-                      % (", ".join(n for n, r in zip(hold_n, reg) if r == "private_sale"), _sp("%g", float(partial_exemption))))
+                _warn(chk_msg("m.frac_3", ", ".join(n for n, r in zip(hold_n, reg) if r == "private_sale"), float(partial_exemption)))
             fs = [r != "private_sale" for r in reg]
             tfs_all = [float(_get(a, "partial_exemption", 0)) if r == "investment_fund" else 0.0 for a, r in zip(hold, reg)]
             tfs = [t for t, f in zip(tfs_all, fs) if f]
@@ -2073,10 +2041,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
                 partial_exemption = tfs[0]
                 adopted["partial_exemption"] = partial_exemption
             elif not mixed and tfs and any(abs(t - float(partial_exemption)) > 1e-9 for t in tfs):
-                _warn(("partial_exemption = %s %%, aber die am Ende gehaltenen Assets haben die Teilfreistellung %s; "
-                       "withdrawal_simulation() rechnet mit einer Teilfreistellung für den ganzen Bestand "
-                       "(partial_exemption passend angeben; bei verschiedenen Werten keine exakte Abbildung).")
-                      % (_sp("%g", float(partial_exemption)), ", ".join(_sp("%s %g %%", n, t) for n, t in zip(fs_names, tfs))))
+                _warn(chk_msg("m.frac_4", float(partial_exemption), ", ".join(_sp("%s %g %%", n, t) for n, t in zip(fs_names, tfs))))
             tr = _rget(sres, "tax_report", {})
             ny_ = _get(tr, "next_year")
 
@@ -2099,14 +2064,10 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
                     sale_cost = spr[0] / 2
                     adopted["sale_cost"] = sale_cost
                 else:
-                    _warn(("sale_cost nicht übernommen: die gehaltenen Assets haben verschiedene Spreads (%s); "
-                           "withdrawal_simulation() rechnet mit einem Verkaufskostensatz für den ganzen Bestand "
-                           "(sale_cost angeben).") % ", ".join(_sp("%s %g %%", n, s) for n, s in zip(hold_n, spr)))
+                    _warn(chk_msg("m.num1_3", ", ".join(_sp("%s %g %%", n, s) for n, s in zip(hold_n, spr))))
             fee_set = [_wd_fee_set(_get(a, "order_fee")) for a in hold]
             if any(fee_set):
-                _warn(("Ordergebühren der Ansparphase (%s) bildet withdrawal_simulation() beim Verkauf nicht ab; "
-                       "gegebenenfalls in sale_cost (Prozent des Verkaufsbetrags) berücksichtigen.")
-                      % ", ".join(n for n, f in zip(hold_n, fee_set) if f))
+                _warn(chk_msg("m.num1_4", ", ".join(n for n, f in zip(hold_n, fee_set) if f)))
         if spb_used1 > 0:
             adopted["sparer_pauschbetrag_used_year1"] = spb_used1
         if lots is not None:
@@ -2142,9 +2103,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         x = withdrawal_cohorts(x, price="nav", inflation=inflation, years=30 if years is None or periods is not None else years,
                                frequency=_match_arg(freq_arg, _DEF_FREQ), periods=periods)
     elif isinstance(x, pd.DataFrame) and "date" in [str(c) for c in x.columns]:   # Kurstabelle
-        _stop("x ist eine Tabelle mit Spalte 'date' (z. B. ein Ausschnitt aus wrapper_nav(), der eine gewöhnliche "
-              "Tabelle ist); Kurse zuerst mit withdrawal_cohorts(x, price = \"<Kursspalte>\") in Renditen umwandeln "
-              "oder das ganze Ergebnis von wrapper_nav() übergeben.")
+        _stop(chk_msg("m.num1_5"))
     elif _is_study(x) or _is_result_list(x):
         if not _is_study(x):
             lst = list(x.values()) if isinstance(x, Mapping) else list(x)
@@ -2219,7 +2178,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     else:
         BASE = np.full(R.shape, float(base_rate))
     # Werte der Reihen (seit 1.6.4): Renditen endlich, Inflation als Brutto-Faktor endlich und > 0, CAPE und Basiszins
-    # ohne NA (Entscheidung 17; bis 1.6.3 rechnete der Kern NA als 0 bzw. "nur cape_a")
+    # ohne NA (bis 1.6.3 rechnete der Kern NA als 0 bzw. "nur cape_a")
     chk_nona(CAPE, fn, "cape", chk_msg("hinweis.cape"))
     chk_nona(BASE, fn, "base_rate", chk_msg("hinweis.basiszins"))
     if not np.isfinite(R).all():
@@ -2234,15 +2193,15 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         e0 = math.inf if e0 is None else e0
         sv0 = _num_vec(s0)
         ev0 = _num_vec(e0)
-        # seit 1.6.4 start ein ganzes Planjahr >= 1 (Entscheidung 44; bis 1.6.3 lief start = Inf als "nie" und start <= 0
+        # seit 1.6.4 start ein ganzes Planjahr >= 1 (bis 1.6.3 lief start = Inf als "nie" und start <= 0
         # als Planjahr 1; kein Einkommen: Eintrag weglassen)
         if sv0 is None or sv0.size != 1 or not math.isfinite(sv0[0]) or sv0[0] != math.trunc(sv0[0]) or sv0[0] < 1:
             chk_stop("n2.einkommen_start", fn)
-        # seit 1.6.4 ganze Planjahre (Entscheidung 19; bis 1.6.3 start auf- und end abgerundet), end auch Inf
-        # (start ist nach der ersten Prüfung ein ganzes Planjahr >= 1; seit 1.6.4 K43 T2-N8 prüft die zweite nur end)
+        # seit 1.6.4 ganze Planjahre (bis 1.6.3 start auf- und end abgerundet), end auch Inf
+        # (start ist nach der ersten Prüfung ein ganzes Planjahr >= 1; seit 1.6.4 prüft die zweite nur end)
         if ev0 is None or ev0.size != 1 or math.isnan(ev0[0]) or ev0[0] < sv0[0] \
                 or (math.isfinite(ev0[0]) and ev0[0] != math.trunc(ev0[0])):
-            _stop("income: start und end müssen Planjahre mit start <= end sein.")
+            _stop(chk_msg("b1.m_num1_2"))
         s1 = max(1, math.ceil(sv0[0]))
         e1 = min(ny, math.floor(ev0[0]) if math.isfinite(ev0[0]) else ny)
         if s1 <= e1:
@@ -2270,7 +2229,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         lots["group"] if lots is not None else np.zeros(0, dtype=np.int64),
         max(0.0, float(sparer_pauschbetrag) - spb_used1) if spb_used1 > 0 else -1.0, horizon is not None,
         tariff_par, zve)
-    # seit 1.6.5 (CR2-1): withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte
+    # seit 1.6.5: withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte
     if _WD_FAST[0]:
         succ = core["failed"] == 0
         if horizon is not None:
@@ -2286,7 +2245,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     gamma = float(gamma)
     ncol = sp.shape[1]
     # Konsumkennzahlen je Pfad im Kern (wd_metrics, core/withdrawal_core_impl.h): je Jahr nur über volle Planjahre
-    # seit 1.6.4 (A-092) mit horizon nicht für den vollen Zeitraum (die fünf Spalten werden unten mit den Kennzahlen bis
+    # seit 1.6.4 mit horizon nicht für den vollen Zeitraum (die fünf Spalten werden unten mit den Kennzahlen bis
     # zum Horizont ersetzt; bis 1.6.3 hier gerechnet und verworfen); die volle PWR bleibt (Prüfung, Fehler wie bisher)
     if horizon is None:
         mt = _wcore.wd_metrics(sp, nfy, None, gamma, start_value)
@@ -2319,8 +2278,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     if horizon is not None:
         H = _draw_horizon(horizon, R.shape[1])
         if H.max() > ny:
-            _warn("Horizont bis %d Jahre, Pfade nur %d Jahre: längere Horizonte werden auf %d gekürzt."
-                  % (int(H.max()), ny, ny))
+            _warn(chk_msg("m.num1_6", int(H.max()), ny, ny))
             H = np.minimum(H, ny)
         dy = dep
         paths["success_full"] = paths["success"].to_numpy()
@@ -2364,7 +2322,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
 # Argumente von withdrawal_simulation(), die withdrawal_max_rate() weiterreicht (ohne x, rule, keep_paths; R: formals)
 _WMR_ARGS = ("start_value", "inflation", "frequency", "strategy", "years", "timing", "income", "tax", "partial_exemption",
              "base_rate", "vorabpauschale", "sale_cost", "cost_basis", "loss_carryforward", "gamma", "horizon", "periods")
-# withdrawal_max_rate: nur Erfolge je Pfad ab dem zweiten Suchschritt (seit 1.6.5, CR2-1; R .wd_reuse$fast)
+# withdrawal_max_rate: nur Erfolge je Pfad ab dem zweiten Suchschritt (seit 1.6.5; R .wd_reuse$fast)
 _WD_FAST = [False]
 
 
@@ -2406,7 +2364,7 @@ def withdrawal_max_rate(x, *, rule=None, success=0.95, lower=0.5, upper=20, tol=
         R = np.exp(rng.normal(0.05, 0.15, (30, 200)))   # 30 Jahre, 200 Pfade
         print(simlev.withdrawal_max_rate(R, rule=simlev.withdrawal_rule(type="constant"), success=0.9, inflation=2))
     """
-    # seit 1.6.4 (Entscheidung 21): weitere Argumente vor der Suche prüfen (bis 1.6.3 TypeError); keep_paths setzt
+    # seit 1.6.4: weitere Argumente vor der Suche prüfen (bis 1.6.3 TypeError); keep_paths setzt
     # withdrawal_max_rate() selbst
     chk_dots(list(kwargs), _WMR_ARGS, "withdrawal_max_rate", taken=("keep_paths",))
     if rule is None:
@@ -2414,18 +2372,17 @@ def withdrawal_max_rate(x, *, rule=None, success=0.95, lower=0.5, upper=20, tol=
     if not _is_rule(rule):
         chk_stop("klasse", "withdrawal_max_rate", "rule", "withdrawal_rule()")
     if rule["type"] in ("one_over_n", "vpw", "abw", "cape", "hebeler"):
-        _stop("withdrawal_max_rate: Die Regel '%s' nutzt rate nicht; eine Suche über rate ist dafür nicht "
-              "möglich." % rule["type"])
-    success, lower, upper, tol = (chk_scalar(v) for v in (success, lower, upper, tol))   # Länge 1 (Entscheidung 4)
+        _stop(chk_msg("b1.m_withdrawal_max_rate", rule["type"]))
+    success, lower, upper, tol = (chk_scalar(v) for v in (success, lower, upper, tol))   # Länge 1
     if not _num1(success) or float(success) <= 0 or float(success) > 1:
         hint = ""
         if _num1(success) and 1 < float(success) <= 100:
             hint = "; Prozentangaben durch 100 teilen"
-        chk_stop("e.success_anteil", hint)   # seit 1.6.5 aus der Tabelle (193, Paket E)
+        chk_stop("e.success_anteil", hint)   # seit 1.6.5 aus der Tabelle
     if not _num1(lower) or not _num1(upper) or lower < 0 or upper > 100 or lower >= upper:
-        _stop("withdrawal_max_rate: lower und upper müssen Raten in Prozent mit 0 <= lower < upper <= 100 sein.")
+        _stop(chk_msg("b1.m_num1_3"))
     if not _num1(tol) or float(tol) <= 0:
-        _stop("withdrawal_max_rate: tol muss eine Zahl > 0 in Prozentpunkten sein (z. B. 0.005).")
+        _stop(chk_msg("b1.m_num1_4"))
     # Ein Horizont mit seed=None wird einmal zu k aufgelöst; alle Suchschritte
     # ziehen damit dieselben Laufzeiten
     hz = kwargs.get("horizon")
@@ -2445,7 +2402,7 @@ def withdrawal_max_rate(x, *, rule=None, success=0.95, lower=0.5, upper=20, tol=
                 warnings.simplefilter("ignore")
                 if "x" not in state:   # Quelle einmal in Renditepfade umwandeln (seit 1.6.3; hängt nicht von der Rate ab)
                     state["x"] = _wd_source(x, kwargs)
-                _WD_FAST[0] = True     # seit 1.6.5 (CR2-1): nur Erfolge je Pfad
+                _WD_FAST[0] = True     # seit 1.6.5: nur Erfolge je Pfad
                 try:
                     s = withdrawal_simulation(state["x"], rule=rl, keep_paths=False, **kwargs)
                 finally:
@@ -2458,14 +2415,14 @@ def withdrawal_max_rate(x, *, rule=None, success=0.95, lower=0.5, upper=20, tol=
         return _Rate(_NA, s_lo)
     s_up = f(upper)
     if s_up >= success:
-        # seit 1.6.5 (CR2-F-10, K22): Hinweis, dass das Ergebnis die Suchgrenze ist
+        # seit 1.6.5: Hinweis, dass das Ergebnis die Suchgrenze ist
         nie = rule["type"] == "percent" or (rule["type"] == "endowment" and float(rule["min_real"]) == 0)
         _warn(chk_msg("b1.wmr_grenze", "withdrawal_max_rate", chk_fmt(upper),
                       chk_msg("b1.wmr_nie", rule["type"]) if nie else ""))
         return _Rate(upper, s_up)
     while upper - lower > tol:
         mid = (lower + upper) / 2
-        # seit 1.6.4 (A-007): Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter
+        # seit 1.6.4: Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter
         # Zahlen, z. B. 1e-15); bis 1.6.3 lief die Suche dann endlos
         if mid <= lower or mid >= upper:
             break
@@ -2563,7 +2520,7 @@ def _summary_wd(obj, probs=(0.05, 0.25, 0.5, 0.75, 0.95)):
         ("spending_drawdown", wq(p["spending_drawdown"])), ("ce_spending", wq(p["ce_spending"])),
         ("spending_by_year", sby), ("taxes", wq(p["taxes"])), ("pwr", wq(pwr)), ("swr", swr),
         ("probs", probs), ("start_value", obj["start_value"]), ("tax_mode", obj["tax_mode"]), ("gamma", obj["gamma"]),
-        # Median der Erschöpfungsjahre als 0,5-Quantil (seit 1.6.4, A-004; bis 1.6.3 das mittlere Element von probs)
+        # Median der Erschöpfungsjahre als 0,5-Quantil (seit 1.6.4; bis 1.6.3 das mittlere Element von probs)
         ("depletion_median", float(_wquantile(p["depletion_year"].to_numpy(dtype=np.float64)[~succ], w[~succ], [0.5])[0])
          if (~succ).any() else None)])
 
@@ -2628,7 +2585,7 @@ def _plot_wd(x, probs=(0.05, 0.25, 0.5, 0.75, 0.95), width=900, height=380):
     from .svg import _jl_str
     probs = np.atleast_1d(np.asarray(probs, dtype=np.float64))
     if not probs.size:
-        chk_stop("fa.probs_leer", "plot")      # seit 1.6.4 (A-032; bis 1.6.3 IndexError)
+        chk_stop("fa.probs_leer", "plot")      # seit 1.6.4 (bis 1.6.3 IndexError)
     w = np.asarray(x["weights"], dtype=np.float64)
     panels = []
     # keep_paths = k < Pfade: Vermögensfächer mit den Gewichten der behaltenen Spalten, Konsum mit allen;
@@ -2679,7 +2636,7 @@ def _plot_wd(x, probs=(0.05, 0.25, 0.5, 0.75, 0.95), width=900, height=380):
         out.append("<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" fill=\"none\" stroke=\"black\"/>\n"
                    % (_jl_str(ox + ml), _jl_str(mt), _jl_str(aw), _jl_str(ah)))
         out.append("<text x=\"%s\" y=\"%s\" text-anchor=\"middle\">Jahr</text>\n" % (_jl_str(ox + ml + aw / 2), _jl_str(height - 10)))
-        # seit 1.6.5 (CR2-L-1): Achsenmarken mit Zahlen (r_pretty) und y-Beschriftung wie R (bis 1.6.4 ohne)
+        # seit 1.6.5: Achsenmarken mit Zahlen (r_pretty) und y-Beschriftung wie R (bis 1.6.4 ohne)
         from .svg import r_pretty
         for tv in r_pretty(float(xlo), float(xhi)):
             if xlo <= tv <= xhi:
@@ -2714,7 +2671,7 @@ class SimLevHorizon(RList):
     r_class = ("SimLevHorizon",)
 
     def format(self) -> str:
-        # seit 1.6.5 (CR2-E-3, K32): mit seed = None Zufallszustand nach der Anzeige zurücksetzen (angezeigte Zahlen wie
+        # seit 1.6.5: mit seed = None Zufallszustand nach der Anzeige zurücksetzen (angezeigte Zahlen wie
         # bisher; bis 1.6.4 verbrauchte schon das Anzeigen Zufallszahlen)
         if self.get("seed") is None and self.get("type") != "fixed":
             from . import _lib
@@ -2793,14 +2750,14 @@ def withdrawal_horizon(*, type=("fixed", "uniform", "discrete", "normal", "trian
                       "withdrawal_horizon", "type")
     min, max, mean, sd, mode, seed = (chk_scalar(v) for v in (min, max, mean, sd, mode, seed))   # noqa: A001
     if type == "fixed":
-        years = chk_scalar(years)                        # Länge 1 wie Einzelwert (Entscheidung 4)
+        years = chk_scalar(years)                        # Länge 1 wie Einzelwert
     need = {"fixed": ["years"], "uniform": ["min", "max"], "discrete": ["years", "prob"],
             "normal": ["mean", "sd", "min", "max"], "triangular": ["min", "mode", "max"], "sample": ["years"]}[type]
     given = {"years": years, "prob": prob, "min": min, "max": max, "mean": mean, "sd": sd, "mode": mode}
     miss = [k for k in need if given[k] is None]
     if miss:
-        _stop("withdrawal_horizon('%s') braucht: %s" % (type, ", ".join(miss)))
-    # seit 1.6.5 (CR2-E-4): Argumente, die der Typ nicht nutzt, mit Warnung und ohne Prüfung
+        _stop(chk_msg("m.withdrawal_horizon", type, ", ".join(miss)))
+    # seit 1.6.5: Argumente, die der Typ nicht nutzt, mit Warnung und ohne Prüfung
     unused = [k for k, v in given.items() if v is not None and k not in need]
     if unused:
         _warn(chk_msg("b1.hz_unbenutzt", "withdrawal_horizon('%s')" % type, ", ".join(unused), type))
@@ -2813,8 +2770,7 @@ def withdrawal_horizon(*, type=("fixed", "uniform", "discrete", "normal", "trian
     for k in [k for k in need if k in ("years", "min", "max", "mean", "mode")]:
         if (_num_vec(given[k]) <= 0).any():
             chk_stop("ut2.laufzeit_pos", "withdrawal_horizon('%s')" % type, k)
-    # seit 1.6.4: Laufzeiten in ganzen Jahren (Entscheidung 19; bis 1.6.3 still abgeschnitten) und höchstens 100 Jahre
-    # (Entscheidung 46)
+    # seit 1.6.4: Laufzeiten in ganzen Jahren (bis 1.6.3 still abgeschnitten) und höchstens 100 Jahre
     fnt = "withdrawal_horizon('%s')" % type
     for k in [k for k in need if k in ("years", "min", "max")]:
         if k == "years" and type in ("discrete", "sample"):
@@ -2825,11 +2781,11 @@ def withdrawal_horizon(*, type=("fixed", "uniform", "discrete", "normal", "trian
     if type == "discrete":
         yv, pv = _num_vec(years), _num_vec(prob)
         if len(yv) != len(pv) or (pv < 0).any() or r_sum(pv) <= 0:
-            _stop("withdrawal_horizon('discrete'): years und prob gleich lang, prob >= 0 mit Summe > 0.")
+            _stop(chk_msg("b1.m_withdrawal_horizon"))
     if "min" in need and "max" in need and min > max:
         chk_stop("rs.min_max", fnt)
     if type == "normal" and (mean < min or mean > max):
-        _warn(chk_msg("b1.hz_mean", fnt))   # seit 1.6.5 (CR2-E-4)
+        _warn(chk_msg("b1.hz_mean", fnt))   # seit 1.6.5
     if type == "triangular" and (mode < min or mode > max):
         chk_stop("ut2.mode", "withdrawal_horizon('triangular')")
     if type == "normal" and sd < 0:
@@ -2843,7 +2799,7 @@ def _seq_from_to(a, b):
     """``seq(a, b)`` (Schritt 1)."""
     a = float(a)
     b = float(b)
-    # Anzahl wie R's `:` (seq_colon): (R_xlen_t)(|b - a| + 1 + FLT_EPSILON), seit 1.6.4 (A-054; bis 1.6.3
+    # Anzahl wie R's `:` (seq_colon): (R_xlen_t)(|b - a| + 1 + FLT_EPSILON), seit 1.6.4 (bis 1.6.3
     # floor(b - a + 1e-10) + 1, im Band knapp unter einer ganzen Zahl ein Wert weniger als R)
     n = int(abs(b - a) + 1 + 1.1920928955078125e-07)
     return a + np.arange(0, n, dtype=np.float64) if a <= b else a - np.arange(0, n, dtype=np.float64)
@@ -2872,7 +2828,7 @@ def _draw_horizon(h, n):
             return pick(h["years"], np.atleast_1d(np.asarray(h["prob"], dtype=np.float64)))
         if t == "normal":
             z = np.asarray(_sl.rnorm(n, float(h["mean"]), float(h["sd"]), stream=rs), dtype=np.float64)
-            r = _fmt.r_round(z, 0)   # seit 1.6.4 (A-061) auf dem Vektor (C-Kern, gleiche Werte wie je Element)
+            r = _fmt.r_round(z, 0)   # seit 1.6.4 auf dem Vektor (C-Kern, gleiche Werte wie je Element)
             return np.minimum(float(h["max"]), np.maximum(float(h["min"]), r))
         if t == "triangular":
             u = np.atleast_1d(np.asarray(_sl.runif(n, stream=rs), dtype=np.float64))
@@ -2882,7 +2838,7 @@ def _draw_horizon(h, n):
             f = (c - a) / (b - a)
             v1 = a + np.sqrt(u * (b - a) * (c - a))
             v2 = b - np.sqrt((1 - u) * (b - a) * (b - c))
-            return _fmt.r_round(np.where(u < f, v1, v2), 0)   # seit 1.6.4 (A-061) auf dem Vektor
+            return _fmt.r_round(np.where(u < f, v1, v2), 0)   # seit 1.6.4 auf dem Vektor
         return pick(h["years"])
 
     out = body()

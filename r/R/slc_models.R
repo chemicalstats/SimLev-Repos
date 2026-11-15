@@ -24,7 +24,7 @@
         as.double(gamma), as.double(s2_init))
 
 # NLL an par = c(mu, omega, alpha, beta, gamma); s2_init = NULL: Stichprobenvarianz
-# seit 1.6.4 nur 4 oder 5 Werte (B-095: bis 1.6.3 wiederholte R kuerzere Angaben, Python/Julia fuellten mit 0 auf)
+# seit 1.6.4 nur 4 oder 5 Werte (bis 1.6.3 wiederholte R kuerzere Angaben, Python/Julia fuellten mit 0 auf)
 .sl_garch11_nll <- function(e, par, gjr = FALSE, s2_init = NULL) {
   if (!length(par) %in% c(4L, 5L)) stop("garch11_nll: par muss 4 oder 5 Werte haben (mu, omega, alpha, beta[, gamma]).")
   .Call(C_sl_garch11_nll, as.double(e), as.double(rep_len(c(par, 0), 5)), as.logical(gjr),
@@ -53,7 +53,7 @@
   if (method == "konstant")
     return(list(mu = f$mu, omega = f$omega, alpha = 0, beta = 0, gamma = 0, s2 = f$s2, z = f$z,
                 method = "konstant", s2_init = f$s2_init))
-  if (method == "momente" && !quiet) warning("GARCH: ML-Sch\u00e4tzung fehlgeschlagen, verwende Moment-Sch\u00e4tzer", call. = FALSE)
+  if (method == "momente" && !quiet) warning(chk_msg("m.garch_momente"), call. = FALSE)
   list(mu = f$mu, omega = f$omega, alpha = f$alpha, beta = f$beta, gamma = f$gamma, s2 = f$s2, z = f$z,
        method = method, persistence = f$persistence, s2_init = f$s2_init)
 }
@@ -210,7 +210,7 @@
 }
 
 .sl_rolling_vol <- function(x, window) .Call(C_sl_rolling_vol, as.double(x), as.integer(window))
-# seit 1.6.5: Fenster in Kalendertagen (E-T2-6) und stationaere Verteilung direkt (CR2-M-1)
+# seit 1.6.5: Fenster in Kalendertagen und stationaere Verteilung direkt
 .sl_rolling_vol_days <- function(x, day, days) .Call(C_sl_rolling_vol_days, as.double(x), as.double(day), as.double(days))
 .sl_msgarch_stat <- function(P) .Call(C_sl_msgarch_stat, matrix(as.double(P), nrow(P), ncol(P)))
 

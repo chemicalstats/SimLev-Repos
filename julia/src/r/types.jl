@@ -130,14 +130,14 @@ struct RVector{T} <: AbstractVector{T}
     names::Union{Nothing,Vector{String}}
     attrs::Dict{String,Any}
 end
-# seit 1.6.5 (CR2-W1-5): so viele Namen wie Werte (bis 1.6.4 angenommen, BoundsError erst beim Zugriff)
+# seit 1.6.5: so viele Namen wie Werte (bis 1.6.4 angenommen, BoundsError erst beim Zugriff)
 function RVector(v::AbstractVector{T}; names = nothing, attrs = Dict{String,Any}()) where {T}
     names === nothing || length(names) == length(v) || chk_stop("laenge", "RVector", "names", chk_fmt(length(v)))
     RVector{T}(collect(v), names === nothing ? nothing : collect(String, names), Dict{String,Any}(attrs))
 end
 "Benannter Vektor aus Paaren: `named(\"a\" => 1.0, \"b\" => 2.0)`."
 named(ps::Pair...) = (_named_check(ps); RVector([p.second for p in ps]; names = [String(p.first) for p in ps]))
-# seit 1.6.4 (K42 E5): nur Paare mit nicht leerem Namen (Text oder Symbol), sonst Meldung statt MethodError
+# seit 1.6.4: nur Paare mit nicht leerem Namen (Text oder Symbol), sonst Meldung statt MethodError
 _named_check(ps) = all(p -> p.first isa Union{AbstractString,Symbol} && !isempty(String(p.first)), ps) ||
     chk_stop("e5.named", "named")
 named(ps...) = chk_stop("e5.named", "named")
@@ -165,7 +165,7 @@ Base.haskey(x::RVector, k::AbstractString) = x.names !== nothing && k in x.names
 Matrix mit dimnames. Zugriff nach Namen und Nummern gemischt: `m["zeile", "spalte"]`, `m[1, "spalte"]`,
 `m["zeile", 2]`, `m[:, "spalte"]`, `m["zeile", :]`, Namenvektoren `m[:, ["x", "z"]]`, `m[["a"], :]`; ebenso
 Zuweisungen (`m["a", "x"] = 9.0`). Teilmatrizen (`m[1:2, :]`, `m[:, ["x", "z"]]`) und Rechnungen ergeben eine
-gewöhnliche `Matrix` ohne Namen (Entscheidung 189); sonst wie `Matrix`. Doppelte Namen sind wie in R erlaubt, ein Name
+gewöhnliche `Matrix` ohne Namen; sonst wie `Matrix`. Doppelte Namen sind wie in R erlaubt, ein Name
 trifft dann den ersten.
 """
 struct NamedMat{T} <: AbstractMatrix{T}
@@ -174,7 +174,7 @@ struct NamedMat{T} <: AbstractMatrix{T}
     colnames::Union{Nothing,Vector{String}}
     attrs::Dict{String,Any}
 end
-# seit 1.6.5 (CR2-W4-1): Zahl der Namen muss zur Matrix passen (bis 1.6.4 ohne Prüfung)
+# seit 1.6.5: Zahl der Namen muss zur Matrix passen (bis 1.6.4 ohne Prüfung)
 function NamedMat(m::AbstractMatrix{T}; rownames = nothing, colnames = nothing, attrs = Dict{String,Any}()) where {T}
     rownames === nothing || length(rownames) == size(m, 1) || chk_stop("laenge", "NamedMat", "rownames", chk_fmt(size(m, 1)))
     colnames === nothing || length(colnames) == size(m, 2) || chk_stop("laenge", "NamedMat", "colnames", chk_fmt(size(m, 2)))
@@ -185,7 +185,7 @@ Base.size(m::NamedMat) = size(m.data)
 Base.IndexStyle(::Type{<:NamedMat}) = IndexCartesian()
 Base.getindex(m::NamedMat, i::Int, j::Int) = m.data[i, j]
 Base.setindex!(m::NamedMat, v, i::Int, j::Int) = (m.data[i, j] = v)
-# Namen in Nummern (seit 1.6.5, CR2-W4-1: zwei Namen, Namenvektoren, Zuweisung; fehlender Name mit Meldung statt
+# Namen in Nummern (seit 1.6.5: zwei Namen, Namenvektoren, Zuweisung; fehlender Name mit Meldung statt
 # KeyError); andere Indizes unverändert
 function _nm_idx(nm, k::AbstractString)
     i = nm === nothing ? nothing : findfirst(==(k), nm)
@@ -219,7 +219,7 @@ mutable struct RFrame
     class::Vector{String}
 end
 function RFrame(ps::Pair...; rownames = nothing, class = String[], attrs = Dict{String,Any}(), nrow = nothing, kw...)
-    # seit 1.6.5 (FB-2): Spalten auch als Schlüsselwörter, RFrame(; date = d, A = a); rownames, class, attrs und nrow
+    # seit 1.6.5: Spalten auch als Schlüsselwörter, RFrame(; date = d, A = a); rownames, class, attrs und nrow
     # bleiben Einstellungen
     isempty(kw) || (ps = (ps..., (String(k) => v for (k, v) in kw)...))
     nms = String[String(p.first) for p in ps]   # doppelte Namen bleiben erlaubt (die Funktionen melden sie selbst)
@@ -232,7 +232,7 @@ function RFrame(ps::Pair...; rownames = nothing, class = String[], attrs = Dict{
            collect(String, class isa AbstractString ? [class] : class))
 end
 RFrame(nms::AbstractVector{<:AbstractString}, cols::AbstractVector; kw...) = RFrame((String(k) => c for (k, c) in zip(nms, cols))...; kw...)
-"`RFrame(nt)`: Tabelle aus einem NamedTuple von Spalten (seit 1.6.5, FB-2; bis 1.6.4 `RFrame(pairs(nt)...)`)."
+"`RFrame(nt)`: Tabelle aus einem NamedTuple von Spalten (seit 1.6.5; bis 1.6.4 `RFrame(pairs(nt)...)`)."
 RFrame(nt::NamedTuple; kw...) = RFrame((String(k) => v for (k, v) in pairs(nt))...; kw...)
 _as_col(v::AbstractVector) = v isa RVector ? v.values : v
 _as_col(v) = [v]
@@ -240,7 +240,7 @@ _as_col(v) = [v]
 _rf(df::RFrame, s::Symbol) = getfield(df, s)
 nrow(df::RFrame) = _rf(df, :nrow)
 ncol(df::RFrame) = length(_rf(df, :names))
-# seit 1.6.4 (K42 E5): andere Typen mit der Meldung tabelle statt MethodError
+# seit 1.6.4: andere Typen mit der Meldung tabelle statt MethodError
 nrow(@nospecialize(df)) = chk_stop("tabelle", "nrow", "df", chk_msg("tabelle.formen"))
 ncol(@nospecialize(df)) = chk_stop("tabelle", "ncol", "df", chk_msg("tabelle.formen"))
 Base.names(df::RFrame) = copy(_rf(df, :names))
@@ -288,7 +288,7 @@ Zeilen auswählen (Vektor von Indizes oder Bool-Maske), wie `df[rows, , drop = F
 bleiben, außer für Klassen aus `register_plain_rows!` (dann gewöhnliche Tabelle, wie R mit eigener `[`-Methode).
 """
 function rows(df::RFrame, idx)
-    # seit 1.6.4 (K42 E5): Zeilennummern 1 bis nrow (ganze Zahlen) oder logische Auswahl der Länge nrow
+    # seit 1.6.4: Zeilennummern 1 bis nrow (ganze Zahlen) oder logische Auswahl der Länge nrow
     n = _rf(df, :nrow)
     okidx = idx isa AbstractVector{Bool} ? length(idx) == n :
         (idx isa Union{Integer,AbstractVector,AbstractRange,Tuple} && !(idx isa Bool) &&
@@ -371,11 +371,11 @@ attrs(x::RVector) = x.attrs
 attrs(x::RList) = getfield(x, :attrs)
 attrs(x::NamedMat) = x.attrs
 attrs(x::RFrame) = getfield(x, :attrs)
-# seit 1.6.4 (K42 E5): andere Typen mit Meldung statt MethodError
-attrs(@nospecialize(x)) = chk_stop("klasse", "attrs", "x", "RList, RFrame, RVector, NamedMat oder approxfun()")   # seit 1.6.5 "x" statt "F" (CR2-V3-4)
+# seit 1.6.4: andere Typen mit Meldung statt MethodError
+attrs(@nospecialize(x)) = chk_stop("klasse", "attrs", "x", "RList, RFrame, RVector, NamedMat oder approxfun()")   # seit 1.6.5 "x" statt "F"
 
 "`inherits(x, cls)`; seit 1.6.4 wie R auch ein Vektor von Klassennamen (wahr, wenn einer passt); seit 1.6.5 erbt jede
-`RFrame` wie in R von \"data.frame\" (CR2-V3-4)."
+`RFrame` wie in R von \"data.frame\"."
 _inh_class(x) = r_class(x)
 _inh_class(x::RFrame) = (c = r_class(x); "data.frame" in c ? c : vcat(c, "data.frame"))
 inherits(x, cls::AbstractString) = cls in _inh_class(x)
@@ -389,7 +389,7 @@ function Base.show(io::IO, ::MIME"text/plain", x::Union{RList,RFrame})
     f === nothing ? _default_print(io, x) : f(io, x)
 end
 Base.show(io::IO, x::RList) = print(io, "RList(", join(_rl_keys(x), ", "), ")")
-# seit 1.6.5 (CR2-V1-2): print/println/string zeigen wie R print die registrierte Druckausgabe (show bleibt kurz für
+# seit 1.6.5: print/println/string zeigen wie R print die registrierte Druckausgabe (show bleibt kurz für
 # die Einbettung in Sammlungen); ohne registrierte Methode wie bisher
 function Base.print(io::IO, x::Union{RList,RFrame})
     f = _dispatch(_PRINTERS, x)
@@ -416,12 +416,12 @@ _default_print(io, x) = _DEFAULT_PRINT[](io, x)
 "Generisches `summary(object, ...)` wie in R (Methode nach S3-Klasse; Argumentname `object` wie R)."
 function r_summary(object, args...; kw...)
     f = _dispatch(_SUMMARIES, object)
-    f === nothing && chk_stop("e5.methode", "summary")   # seit 1.6.4 ohne Typ (Entscheidung 8)
+    f === nothing && chk_stop("e5.methode", "summary")   # seit 1.6.4 ohne Typ
     f(object, args...; kw...)
 end
 "Generisches `plot()` wie in R (Methode nach S3-Klasse; erzeugt SVG)."
 function r_plot(x, args...; kw...)
     f = _dispatch(_PLOTS, x)
-    f === nothing && chk_stop("e5.methode", "plot")   # seit 1.6.4 ohne Typ (Entscheidung 8)
+    f === nothing && chk_stop("e5.methode", "plot")   # seit 1.6.4 ohne Typ
     f(x, args...; kw...)
 end

@@ -19,7 +19,7 @@ const OF = SimLev.Overfitting
 const _MISSING = SimLev.Bootstrap._MISSING
 
 # Kennzahlen aus metrics() als (Namen, Werte); seit 1.6.4 ergibt ein unbenannter Zahlenvektor keine Namen (statt eines
-# Fehlers in OF._metric_pairs), damit chk_kennzahlen ihn wie in R und Python als unbenannt meldet (Entscheidung 43)
+# Fehlers in OF._metric_pairs), damit chk_kennzahlen ihn wie in R und Python als unbenannt meldet
 _e2_pairs(m) = (m isa AbstractVector && !(m isa SL.RVector) && !isempty(m) && all(v -> v isa Real, m)) ?
     (String[], Float64[SL._f64(v) for v in m]) : OF._metric_pairs(m)
 
@@ -72,18 +72,18 @@ function param_space(args...; dims...)
         push!(items, String(k) => v)
     end
     (isempty(items) || any(p -> isempty(p.first), items)) && SL.chk_stop("b2b.m_param_space")
-    # seit 1.6.5 (CR2-O-4): doppelte Namen sind ein Fehler (bis 1.6.4 galt still die letzte Dimension)
+    # seit 1.6.5: doppelte Namen sind ein Fehler (bis 1.6.4 galt still die letzte Dimension)
     nms = String[p.first for p in items]
     dup = findfirst(i -> nms[i] in nms[1:i-1], eachindex(nms))
     dup === nothing || SL.chk_stop("b2b.dim_doppelt", "param_space", nms[dup])
     for (k, v) in items
-        # seit 1.6.5 (CR2-W2-4, Entscheidung 189): Datum mit eigener Meldung wie in R und Python
+        # seit 1.6.5: Datum mit eigener Meldung wie in R und Python
         (v isa Dates.TimeType || v isa Dates.Period || (v isa AbstractVector && !isempty(v) &&
          any(e -> e isa Dates.TimeType || e isa Dates.Period, v))) && SL.chk_stop("b2b.dim_datum", "param_space", k)
         _is_range(v) || _is_atomic(v) || SL.chk_stop("b2b.m_param_space_2", k)
     end
     for (k, v) in items
-        SL.chk_nofactor(v, "param_space", k)   # seit 1.6.4 (Entscheidung 15)
+        SL.chk_nofactor(v, "param_space", k)   # seit 1.6.4
     end
     return SL.RList(items...; class = "SimLevParamSpace")
 end
@@ -127,25 +127,25 @@ println(sp)
 """
 function param_range(lower, upper; n = 5, step = nothing, integer = false, log = false)
     # seit 1.6.4: Grenzen je eine endliche Zahl (vorher NaN/Inf still als Stufe), integer/log TRUE/FALSE, Meldungen
-    # ohne Eingabewert; Länge 1 wie Einzelwert (Entscheidung 4)
+    # ohne Eingabewert; Länge 1 wie Einzelwert
     lower, upper, n, step = SL.chk_scalar(lower), SL.chk_scalar(upper), SL.chk_scalar(n), SL.chk_scalar(step)
     isnumv(x) = _is_num(x) || (x isa AbstractArray && !(eltype(x) <: Bool) && all(_is_num, x))
-    (isnumv(lower) && isnumv(upper)) || error("param_range: lower <= upper erforderlich.")
+    (isnumv(lower) && isnumv(upper)) || error(SimLev.chk_msg("m.param_range"))
     lower = SL.chk_num1(lower, "param_range", "lower")
     upper = SL.chk_num1(upper, "param_range", "upper")
-    upper < lower && error("param_range: lower <= upper erforderlich.")
+    upper < lower && error(SimLev.chk_msg("m.param_range"))
     integer = SL.chk_bool1(integer, "param_range", "integer")
     log = SL.chk_bool1(log, "param_range", "log")
-    log && lower <= 0 && error("param_range: log = TRUE erfordert lower > 0.")
+    log && lower <= 0 && error(SimLev.chk_msg("m.param_range_2"))
     if step === nothing && !(_is_num(n) && isfinite(n) && n >= 1 && n == OF._r_round(n))
         SL.chk_stop("b2b.m_param_range")
     end
-    step === nothing && SL.chk_max(n, SL.SL_MAX_GITTER, "param_range", "n")   # seit 1.6.4 (B-004, wie n_grid; Entscheidung 16)
+    step === nothing && SL.chk_max(n, SL.SL_MAX_GITTER, "param_range", "n")   # seit 1.6.4 (wie n_grid)
     if step !== nothing && !(_is_num(step) && isfinite(step) && step > 0)
         SL.chk_stop("b2b.m_param_range_2")
     end
     if step !== nothing
-        # seit 1.6.5 (CR2-M-5): Stufenzahl mit step höchstens 1e6 wie n; n wird mit step nicht verwendet und nur als
+        # seit 1.6.5: Stufenzahl mit step höchstens 1e6 wie n; n wird mit step nicht verwendet und nur als
         # ganze Zahl von 1 bis 1e6 abgelegt, sonst missing (bis 1.6.4 trunc(Int, n) mit Rohfehler)
         ns = floor((Float64(upper) - Float64(lower)) / Float64(step) + 1e-10) + 1
         ns > SL.SL_MAX_GITTER && SL.chk_stop("b2b.step_punkte", "param_range", OF._spf("%.0f", ns), OF._spf("%.0f", Float64(SL.SL_MAX_GITTER)))
@@ -157,18 +157,18 @@ function param_range(lower, upper; n = 5, step = nothing, integer = false, log =
                     "log" => log; class = "SimLevParamRange")
 end
 
-# Zahlen im Druck des Suchraums ohne Exponentenschreibweise (seit 1.6.5, CR2-W2-3; R .ps_fmt_num/.ps_range_text)
+# Zahlen im Druck des Suchraums ohne Exponentenschreibweise (seit 1.6.5; R .ps_fmt_num/.ps_range_text)
 _ps_fmt_num(d) = (v = _vec(d); (!isempty(v) && all(e -> _is_num(e) && isfinite(e), v)) ? String[SL._blk_fmt(e) for e in v] : OF._formatv(v))
 _ps_range_text(d) = OF._spf("Bereich [%s, %s]%s%s, Raster %s", SL._blk_fmt(d["lower"]), SL._blk_fmt(d["upper"]),
                             d["integer"] ? " ganzzahlig" : "", d["log"] ? " log" : "",
                             d["step"] !== nothing ? "Schritt " * SL._blk_fmt(d["step"]) : "$(d["n"]) Punkte")
-# seit 1.6.5 (CR2-W4-3): eine Zeile wie im Parameterraum (bis 1.6.4 die rohe Liste)
+# seit 1.6.5: eine Zeile wie im Parameterraum (bis 1.6.4 die rohe Liste)
 _print_range(io::IO, x) = (print(io, "SimLev-Parameterbereich: ", _ps_range_text(x), "\n"); nothing)
 
 function _print_space(io::IO, x)
     print(io, "SimLev-Parameterraum\n")
     for (k, d) in x
-        # seit 1.6.5 (CR2-W2-3): Grenzen und Zahlen einzeln ohne Exponentenschreibweise (bis 1.6.4 %g bzw. gemeinsam)
+        # seit 1.6.5: Grenzen und Zahlen einzeln ohne Exponentenschreibweise (bis 1.6.4 %g bzw. gemeinsam)
         if _is_range(d)
             print(io, OF._spf("  %-14s %s\n", k, _ps_range_text(d)))
         else
@@ -218,7 +218,7 @@ end
 _round_vec(v) = Float64[OF._r_round(x) for x in v]
 "`unique(v)` mit Reihenfolge des ersten Auftretens (NaN gleich NaN, -0 gleich 0)."
 function _unique(v)
-    # seit 1.6.5 (CR2-M-3): über eine Menge von Schlüsseln mit der Gleichheit von _same (bis 1.6.4 jeder Wert gegen
+    # seit 1.6.5: über eine Menge von Schlüsseln mit der Gleichheit von _same (bis 1.6.4 jeder Wert gegen
     # alle bisherigen, quadratisch); gleiche Auswahl in gleicher Reihenfolge
     out = similar(v, 0)
     seen = Set{Any}()
@@ -301,7 +301,7 @@ function _rbind(A::SL.RFrame, B::SL.RFrame)
     SL.RFrame((k => _cat_cols(A[k], B[k]) for k in nm)...; nrow = SL.nrow(A) + SL.nrow(B))
 end
 function _unique_rows(D::SL.RFrame)
-    # seit 1.6.5 (CR2-M-3): Zeilenschlüssel in einer Menge (bis 1.6.4 jede Zeile gegen alle bisherigen)
+    # seit 1.6.5: Zeilenschlüssel in einer Menge (bis 1.6.4 jede Zeile gegen alle bisherigen)
     nm = names(D); n = SL.nrow(D)
     keep = falses(n)
     seen = Set{Vector{Any}}()
@@ -337,7 +337,7 @@ function _ps_design(space, method, n, constraint, stream = nothing)
             tries += 1
         end
         D = SL.rows(D, 1:(n >= 0 ? min(Int(n), SL.nrow(D)) : max(SL.nrow(D) + Int(n), 0)))
-        # seit 1.6.5 (CR2-A-7, Entscheidung 185 K22): Hinweis, wenn der Plan weniger als n zulässige Punkte hat
+        # seit 1.6.5: Hinweis, wenn der Plan weniger als n zulässige Punkte hat
         0 < SL.nrow(D) < n && SL.DeepAnalysis._message(SL.chk_msg("b2b.weniger_punkte", "param_search", SL.nrow(D), Int(n)))
     end
     SL.nrow(D) == 0 && SL.chk_stop("b2b.m_ok_rows")
@@ -528,41 +528,41 @@ SimLev.@study function param_search(data, builder_pos = nothing, space_pos = _MI
                       sim_args = nothing, burn_in = 0, metrics = nothing, objective = "sharpe", maximize = true,
                       keep_returns = nothing, seed = nothing, cores = "auto")
     @nospecialize   # seit 1.6.3: ein Rumpf für alle Typen der Schlüsselwörter (Übersetzung je Aufrufform entfällt)
-    SimLev.DataPrep._e5_match_arg(method, ("grid", "random", "lhs"), "param_search", "method")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    SimLev.DataPrep._e5_match_arg(method, ("grid", "random", "lhs"), "param_search", "method")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     method = OF._match_arg(method, ("grid", "random", "lhs"))
-    # Text statt Logisch, ohne Alias (E1); logisch vor dem Text prüfen
+    # Text statt Logisch, ohne Alias; logisch vor dem Text prüfen
     keep_returns isa Bool && SL.chk_stop("b2b.m_param_search")
     SimLev.DataPrep._e5_match_arg(keep_returns, ("day", "none"), "param_search", "keep_returns")
     keep_returns = OF._match_arg(keep_returns, ("day", "none"))
     keep_ret = keep_returns == "day"
     # einheitliche Eingabeprüfung (seit 1.6.4); data/strategy mit den Meldungen von simulation(), data nur als RFrame
-    # (Entscheidung 6; vorher NamedTuple/Dict umgewandelt)
+    # (vorher NamedTuple/Dict umgewandelt)
     fn = "param_search"
     (data isa SL.RFrame || data isa SL._Frame) ||
         SL.chk_stop("a.m_sim_check_inputs", SL.chk_msg("tabelle.formen"))
-    (data isa SL.RFrame ? SL.nrow(data) : SL._fnrow(data)) == 0 && SL.chk_stop("zeilen_keine", fn, "data")   # seit 1.6.4 (Entscheidung 38)
+    (data isa SL.RFrame ? SL.nrow(data) : SL._fnrow(data)) == 0 && SL.chk_stop("zeilen_keine", fn, "data")   # seit 1.6.4
     builder === nothing || builder isa Function || SL.chk_stop("e2.funktion", fn, "builder")
     space === _MISSING && SL.chk_stop("fehlt", fn, "space")
     (space isa Union{SL.RList,NamedTuple,AbstractDict,AbstractVector,Tuple}) || SL.chk_stop("liste", fn, "space")
     builder === nothing && strategy !== nothing && SL.Sensitivity._e2_check_strategy(strategy)
     n = SL.chk_int1(n, fn, "n")
-    SL.chk_max(n, SL.SL_MAX_N, fn, "n")   # seit 1.6.4 (Entscheidungen 16 und 36)
+    SL.chk_max(n, SL.SL_MAX_N, fn, "n")   # seit 1.6.4
     constraint === nothing || constraint isa Function || SL.chk_stop("e2.funktion", fn, "constraint")
     SL.Bootstrap._is_listlike(sim_args) || SL.chk_stop("liste", fn, "sim_args")
     sim_args = SL.Bootstrap._e2_sim_args(sim_args)
     burn_in = SL.chk_int1(burn_in, fn, "burn_in"; lo = 0)
-    # seit 1.6.5 (CR2-A-7): burn_in kleiner als die Zahl der Datenzeilen, vorab
+    # seit 1.6.5: burn_in kleiner als die Zahl der Datenzeilen, vorab
     nrow_d = data isa SL.RFrame ? SL.nrow(data) : SL._fnrow(data)
     burn_in >= nrow_d && SL.chk_stop("b2b.burn_in", fn, Int(burn_in), Int(nrow_d))
     metrics === nothing || metrics isa Function || SL.chk_stop("e2.funktion", fn, "metrics")
     objective = SL.chk_name1(objective, fn, "objective")
     maximize = SL.chk_bool1(maximize, fn, "maximize")
-    cores = SL.chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis (Entscheidung 41b)
+    cores = SL.chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis
     sim_args = sim_args === nothing ? SL.RList() : OF._as_rlist(sim_args)
     metrics === nothing && (metrics = SL.Bootstrap.bootstrap_study_metrics)
     # R: unbenannter Vektor -> Meldung von param_space
     space isa Union{Tuple,AbstractVector} && !(space isa AbstractVector{<:Pair}) && SL.chk_stop("b2b.m_param_space")
-    # seit 1.6.5 (CR2-7, K19): ein Dict mit mehreren Dimensionen gibt eine Warnung (Reihenfolge der Hash-Tabelle)
+    # seit 1.6.5: ein Dict mit mehreren Dimensionen gibt eine Warnung (Reihenfolge der Hash-Tabelle)
     space isa Base.Dict && SL.DeepAnalysis._list_items(space; fn = fn)
     (space isa SL.RList && SL.inherits(space, "SimLevParamSpace")) || (space = param_space(OF._kv(space)...))
     if builder === nothing
@@ -575,7 +575,7 @@ SimLev.@study function param_search(data, builder_pos = nothing, space_pos = _MI
     # Zufall nur im Versuchsplan (Hauptstrom); die Auswertung je Punkt ist deterministisch
     design = _ps_design(space, method, n, constraint, method == "grid" ? nothing : SL.SLib.main_stream(seed, "param_search"))
     t0 = time()
-    function run(i)
+    function run0(i)
         p = _row_list(design, i)
         res = try
             _run_spec(data, _as_spec(builder(p)), sim_run_args, burn_in)
@@ -598,17 +598,26 @@ SimLev.@study function param_search(data, builder_pos = nothing, space_pos = _MI
         end
         return (m = mp, err = missing, date = nothing, ret = nothing)
     end
-    # seit 1.6.5 (CR2-W1-3): der erste Punkt vorab, damit Namen der Kennzahlen und objective vor der ganzen Rechnung
+    # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
+    run(i) = SL.DataPrep._hinweise_sammeln(() -> run0(i))
+    # seit 1.6.5: der erste Punkt vorab, damit Namen der Kennzahlen und objective vor der ganzen Rechnung
     # geprüft werden (bis 1.6.4 erst nach allen Punkten)
     first_ = run(1)
     if first_.m !== nothing
-        SL.chk_kennzahlen(first_.m[1], length(first_.m[2]), vcat("id", String[string(k) for k in names(design)], "error"), fn)
-        objective in first_.m[1] || SL.chk_stop("rs.objective", fn, objective, join(first_.m[1], ", "))
+        try
+            SL.chk_kennzahlen(first_.m[1], length(first_.m[2]), vcat("id", String[string(k) for k in names(design)],
+                                                                    "error"), fn)
+            objective in first_.m[1] || SL.chk_stop("rs.objective", fn, objective, join(first_.m[1], ", "))
+        catch
+            SL.DataPrep._hinweise_ausgeben(Any[first_.hinweise])
+            rethrow()
+        end
     end
     out = SL.nrow(design) > 1 ? vcat(Any[first_], collect(Any, _par_lapply(2:SL.nrow(design), run, cores))) : Any[first_]
+    SL.DataPrep._hinweise_ausgeben(Any[o.hinweise for o in out])
     okm = [o for o in out if o.m !== nothing]
-    isempty(okm) && error("param_search: alle Punkte fehlgeschlagen, z. B.: $(out[1].err)")
-    # seit 1.6.4 (Entscheidung 43, Regel 28 wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
+    isempty(okm) && error(SimLev.chk_msg("m.run", out[1].err))
+    # seit 1.6.4 (wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
     # feste Spalte (id, Parameter, error); geprüft nach dem Rechnen, bei jedem cores gleich (R: gleiche Prüfung)
     for o in okm
         SL.chk_kennzahlen(o.m[1], length(o.m[2]), vcat("id", String[string(k) for k in names(design)], "error"), fn)
@@ -702,7 +711,7 @@ function _ps_grid_nb(Lm::Matrix{Int}, Lok::BitMatrix, nr::Int, np_::Int, radius)
     return out
 end
 
-# Rasternachbarn über die Zellen der (2 radius + 1)^d Versätze (seit 1.6.4, B-074; R `.ps_neighbours`): dieselben
+# Rasternachbarn über die Zellen der (2 radius + 1)^d Versätze (seit 1.6.4; R `.ps_neighbours`): dieselben
 # Zeilen wie _ps_grid_nb (alle Stufen vorhanden, Abstand <= radius je Dimension), aufsteigend; `nothing`, wenn es
 # mindestens so viele Versätze wie Punkte gibt (dann paarweise wie bisher)
 function _ps_grid_nb_box(Lm::Matrix{Int}, Lok::BitMatrix, nr::Int, np_::Int, radius, nl::Vector{Int})
@@ -780,7 +789,7 @@ function _ps_neighbours(x; radius = 1, k = 5)
         mx = maximum(r); mn = minimum(r)
         push!(zs, mx > mn ? (r .- mn) ./ (mx - mn) : r .* 0)
     end
-    # seit 1.6.5 (CR2-X1-1): immer eine Zeile je Punkt (bis 1.6.4 bei genau einem Punkt p Zeilen, dann BoundsError)
+    # seit 1.6.5: immer eine Zeile je Punkt (bis 1.6.4 bei genau einem Punkt p Zeilen, dann BoundsError)
     Z = reduce(hcat, zs)
     Z isa AbstractMatrix || (Z = reshape(Z, :, 1))
     D = _dist_matrix(Matrix{Float64}(Z))
@@ -852,7 +861,7 @@ function param_plateau(x; metric = nothing, radius = 1, k = 5)
         isempty(a) && return lower_better ? -Inf : Inf
         return lower_better ? maximum(a) : minimum(a)
     end
-    # seit 1.6.5 (CR2-R-1, Entscheidung 189): Punkte ohne eigenen Wert ohne Plateau (NA); Spalte valid
+    # seit 1.6.5: Punkte ohne eigenen Wert ohne Plateau (NA); Spalte valid
     own = .!isnan.(v)
     return SL.RFrame("id" => tab["id"], "value" => v,
                      "plateau_mean" => Float64[own[i] ? SL.r_mean(v[j]; na_rm = true) : NA for (i, j) in enumerate(nb)],
@@ -923,7 +932,7 @@ function _plot_ps(x; metric = nothing, params = nothing, fun = maximum, kw...)
     params = params === nothing ? OF._strs(x["params"])[1:min(2, end)] : OF._strs(params)
     agg(v) = (w = filter(isfinite, v); isempty(w) ? NA : fun(w))
     vals = OF._tofloat(tab[metric])
-    # seit 1.6.4 (Entscheidung 40): ohne endlichen Wert der Zielgröße ein Fehler wie in R (bis 1.6.3 ein leeres Bild)
+    # seit 1.6.4: ohne endlichen Wert der Zielgröße ein Fehler wie in R (bis 1.6.3 ein leeres Bild)
     any(isfinite, vals) || SL.chk_stop("grafik_leer", "plot", metric)
     f = _res_fig(700, 460)
     if length(params) == 1
@@ -938,7 +947,7 @@ function _plot_ps(x; metric = nothing, params = nothing, fun = maximum, kw...)
     end
     if x["method"] != "grid"
         xs = OF._tofloat(tab[params[1]]); ys = OF._tofloat(tab[params[2]])
-        # seit 1.6.4 wie R (B-063, Entscheidung 99): 64 Stufen über range(v), Stufe round(1 + 63 (v - lo) /
+        # seit 1.6.4 wie R: 64 Stufen über range(v), Stufe round(1 + 63 (v - lo) /
         # max(hi - lo, 1e-12)), begrenzt auf 1 … 64 (bis 1.6.3 stetig über mindestens [0, 1]); NaN grau wie bisher
         fin = filter(!isnan, vals)
         lo, hi = isempty(fin) ? (0.0, 1.0) : (minimum(fin), maximum(fin))
@@ -963,7 +972,7 @@ function _plot_ps(x; metric = nothing, params = nothing, fun = maximum, kw...)
                    xlab = params[1], ylab = params[2], xticks = collect(1.0:length(l1)), xticklabels = OF._formatv(l1),
                    yticks = collect(1.0:length(l2)), yticklabels = OF._formatv(l2), grid = false)
     sc = metric in ("cagr", "ttwror", "max_drawdown", "avg_drawdown") ? 100 : 1
-    # seit 1.6.4 wie R's image() mit 64 Farben (B-063): zlim = range(M), bei Breite 0 erweitert, Stufe
+    # seit 1.6.4 wie R's image() mit 64 Farben: zlim = range(M), bei Breite 0 erweitert, Stufe
     # floor(63 z + 0.5) (bis 1.6.3 stetig)
     pal = _res_pal()
     zl0, zl1 = lo, hi

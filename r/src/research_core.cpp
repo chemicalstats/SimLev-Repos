@@ -11,6 +11,7 @@
 //
 //   .proj_box_simplex   exakte Projektion auf {w : sum w = 1, lo <= w <= hi}
 //   .qp_box_simplex     min 0.5 w'Qw + c'w auf dem beschraenkten Simplex
+//   .qp_max_ratio       groesster Quotient (m'w - rf) / sqrt(w'Qw) (seit 1.6.6)
 //   .min_cvar_core      minimaler CVaR
 //   .min_cdar_core      minimaler Conditional Drawdown at Risk
 //   .quantile_reg_core  lineare Quantilsregression
@@ -33,7 +34,7 @@
 #include "wrapper_core_impl.h"
 #include <vector>
 
-// seit 1.6.4 (B-029): Laengen wie die Python-Huelle pruefen (bis 1.6.3 las der Kern bei zu kurzen Feldern dahinter)
+// seit 1.6.4: Laengen wie die Python-Huelle pruefen (bis 1.6.3 las der Kern bei zu kurzen Feldern dahinter)
 static void need_len(R_xlen_t got, R_xlen_t want, const char* fn, const char* what) {
   if (got != want) sl::stop("%s: '%s' muss die Laenge %ld haben (hat %ld).", fn, what, (long) want, (long) got);
 }
@@ -76,6 +77,22 @@ extern "C" SEXP C_qp_box_simplex(SEXP s_Q, SEXP s_cvec, SEXP s_lo, SEXP s_hi, SE
     need_len(cvec.size(), Q.ncol(), fn, "cvec"); need_len(lo.size(), Q.ncol(), fn, "lo");
     need_len(hi.size(), Q.ncol(), fn, "hi"); need_len(w0.size(), Q.ncol(), fn, "w0");
     return simlev::qp_box_simplex(Q, cvec, lo, hi, w0, L, maxit, tol);
+  });
+}
+
+// seit 1.6.6: max_sharpe/max_diversification als ein quadratisches Programm (NA, wenn nicht loesbar)
+extern "C" SEXP C_qp_max_ratio(SEXP s_Q, SEXP s_m, SEXP s_rf, SEXP s_lo, SEXP s_hi) {
+  return sl::call([&]() {
+    sl::NumMat Q = sl::num_mat(s_Q);
+    sl::NumVec m = sl::num_vec(s_m);
+    double rf = sl::as_double(s_rf);
+    sl::NumVec lo = sl::num_vec(s_lo);
+    sl::NumVec hi = sl::num_vec(s_hi);
+    const char* fn = "qp_max_ratio";
+    if (Q.nrow() < Q.ncol()) sl::stop("%s: 'Q' braucht mindestens so viele Zeilen wie Spalten.", fn);
+    need_len(m.size(), Q.ncol(), fn, "m"); need_len(lo.size(), Q.ncol(), fn, "lo");
+    need_len(hi.size(), Q.ncol(), fn, "hi");
+    return simlev::qp_max_ratio(Q, m, rf, lo, hi);
   });
 }
 
@@ -159,7 +176,7 @@ extern "C" SEXP C_goal_dp(SEXP s_R, SEXP s_grid, SEXP s_cf, SEXP s_goal, SEXP s_
     if (S < 1 || K < 1 || ng < 2 || h < 1 || tie.size() != K) sl::stop("goal_dp: Abmessungen passen nicht");
     sl::NumVec stat = sl::new_num(K);
     sl::NumMat value = sl::new_mat(ng, h + 1);
-    // seit 1.6.4 (K43 T1-B2) ueber sl::alloc (Groesse h x ng vom Aufrufer) und dim unter rcall wie sl::new_mat
+    // seit 1.6.4 ueber sl::alloc (Groesse h x ng vom Aufrufer) und dim unter rcall wie sl::new_mat
     SEXP pol = sl::alloc(INTSXP, (R_xlen_t) h * (R_xlen_t) ng);
     sl::rcall([&]() {
       SEXP dim = PROTECT(Rf_allocVector(INTSXP, 2));
@@ -189,7 +206,7 @@ extern "C" SEXP C_pbo_cscv(SEXP s_B, SEXP s_T, SEXP s_combos, SEXP s_half, SEXP 
       sl::stop("pbo_cscv: Abmessungen passen nicht");
     const int C = (int) (cb.size() / (S / 2));
     for (R_xlen_t i = 0; i < cb.size(); i++) if (cb[i] < 1 || cb[i] > S) sl::stop("pbo_cscv: Block ausserhalb 1..%d", S);
-    // seit 1.6.4 (B-030): metric 0 bis 3 wie die Julia-Huelle (bis 1.6.3 rechnete ein anderer Wert still wie "mean")
+    // seit 1.6.4: metric 0 bis 3 wie die Julia-Huelle (bis 1.6.3 rechnete ein anderer Wert still wie "mean")
     if (sl::as_int(s_metric) < 0 || sl::as_int(s_metric) > 3) sl::stop("pbo_cscv: metric muss 0, 1, 2 oder 3 sein");
     sl::NumVec lam = sl::new_num(C), isb = sl::new_num(C), oosb = sl::new_num(C), oosm = sl::new_num(C);
     simlev::pbo_cscv(S, N, C, B.ptr, T.ptr, cb.ptr, sl::as_double(s_half), sl::as_int(s_metric), lam.ptr, isb.ptr, oosb.ptr,
@@ -245,7 +262,7 @@ extern "C" SEXP C_kendall_tau_core(SEXP s_x, SEXP s_y) {
   return sl::call([&]() {
     sl::NumVec x = sl::num_vec(s_x);
     sl::NumVec y = sl::num_vec(s_y);
-    need_len(y.size(), x.size(), "kendall_tau_core", "y");   // seit 1.6.4 (B-029)
+    need_len(y.size(), x.size(), "kendall_tau_core", "y");   // seit 1.6.4
     return sl::wrap(simlev::kendall_tau_core(x, y));
   });
 }
@@ -255,7 +272,7 @@ extern "C" SEXP C_roll_cov_core(SEXP s_x, SEXP s_y, SEXP s_n) {
     sl::NumVec x = sl::num_vec(s_x);
     sl::NumVec y = sl::num_vec(s_y);
     int n = sl::as_int(s_n);
-    need_len(y.size(), x.size(), "roll_cov_core", "y");   // seit 1.6.4 (B-029)
+    need_len(y.size(), x.size(), "roll_cov_core", "y");   // seit 1.6.4
     return simlev::roll_cov_core(x, y, n);
   });
 }

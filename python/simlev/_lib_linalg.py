@@ -296,7 +296,7 @@ def kde(x, bw=None, n=512, from_=None, to=None, cut=3, weights=None):
         raise ValueError("density: mindestens 2 Gitterpunkte")
     wv = None if weights is None else _vec(weights)
     if wv is not None and wv.size != xv.size:
-        # seit 1.6.4 eine Meldung für alle drei Sprachen (T4-R7; bis dahin TypeError „interner Fehler“ aus C)
+        # seit 1.6.4 eine Meldung für alle drei Sprachen (bis dahin TypeError „interner Fehler“ aus C)
         from ._pruefen import chk_stop
         chk_stop("ut4.kde_weights", "density")
     gx, gy = np.empty(n), np.empty(n)

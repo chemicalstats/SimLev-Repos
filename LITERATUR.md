@@ -176,7 +176,57 @@ Hyperparameter.
   – Pseudo-Maximum-Likelihood auf Rängen in `copula_fit()`.
 - Joe, H. (2014). *Dependence Modeling with Copulas*. Chapman & Hall/CRC,
   Boca Raton (Monographs on Statistics and Applied Probability 134). –
-  Copula-Familien und implizite Tail-Abhängigkeit in `copula_fit()`.
+  Copula-Familien und implizite Tail-Abhängigkeit in `copula_fit()`; seit
+  1.6.6 die Joe-Copula (Familie B5) im Kern `core/slc_cop.cpp`.
+- Galambos, J. (1975). Order statistics of samples from multivariate
+  distributions. *Journal of the American Statistical Association*
+  70(351), 674–680.
+  [doi:10.1080/01621459.1975.10482493](https://doi.org/10.1080/01621459.1975.10482493)
+  – Galambos-Copula in `copula_fit()` (seit 1.6.6, `core/slc_cop.cpp`).
+- Tawn, J. A. (1988). Bivariate extreme value theory: Models and
+  estimation. *Biometrika* 75(3), 397–415.
+  [doi:10.1093/biomet/75.3.397](https://doi.org/10.1093/biomet/75.3.397) –
+  asymmetrisches logistisches Modell, Familien `tawn1`/`tawn2` in
+  `copula_fit()` (seit 1.6.6, `core/slc_cop.cpp`).
+- Genest, C., Favre, A.-C. (2007). Everything you always wanted to know
+  about copula modeling but were afraid to ask. *Journal of Hydrologic
+  Engineering* 12(4), 347–368. – Unabhängigkeitstest über Kendalls τ im
+  Kern `core/slc_cop.cpp` (seit 1.6.6, für die Vine-Copula);
+  Option `independence` von `copula_vine_fit()`.
+- Aas, K., Czado, C., Frigessi, A., Bakken, H. (2009). Pair-copula
+  constructions of multiple dependence. *Insurance: Mathematics and
+  Economics* 44(2), 182–198.
+  [doi:10.1016/j.insmatheco.2007.02.001](https://doi.org/10.1016/j.insmatheco.2007.02.001)
+  – Paar-Copula-Konstruktion, sequentielle Schätzung und Simulation in
+  `copula_vine_fit()` und `scenario_copula()` (seit 1.6.6,
+  `core/slc_vine.cpp`).
+- Dißmann, J., Brechmann, E. C., Czado, C., Kurowicka, D. (2013).
+  Selecting and estimating regular vine copulae and application to
+  financial returns. *Computational Statistics & Data Analysis* 59, 52–69.
+  [doi:10.1016/j.csda.2012.08.010](https://doi.org/10.1016/j.csda.2012.08.010)
+  – Baumwahl der R-Vine (maximaler Spannbaum über |τ|, Familienwahl je Paar
+  nach AIC) und R-Vine-Matrix in `copula_vine_fit()` (seit 1.6.6).
+- Czado, C., Schepsmeier, U., Min, A. (2012). Maximum likelihood estimation
+  of mixed C-vines with application to exchange rates. *Statistical
+  Modelling* 12(3), 229–255. – Wurzelwahl der C-Vine (größte Summe |τ|) in
+  `copula_vine_fit(structure = "cvine")` (seit 1.6.6).
+- Brechmann, E. C., Czado, C., Aas, K. (2012). Truncated regular vines in
+  high dimensions with application to financial data. *Canadian Journal of
+  Statistics* 40, 68–85.
+  [doi:10.1002/cjs.10141](https://doi.org/10.1002/cjs.10141) – Kürzung
+  (`truncation`) in `copula_vine_fit()` (seit 1.6.6).
+- Cooke, R. M., Kurowicka, D., Wilson, K. (2015). Sampling,
+  conditionalizing, counting, merging, searching regular vines. *Journal of
+  Multivariate Analysis* 138, 4–18.
+  [doi:10.1016/j.jmva.2015.02.001](https://doi.org/10.1016/j.jmva.2015.02.001)
+  – Ziehreihenfolgen einer Vine (jede Reihe kann zuerst gezogen werden);
+  Bedingung `stress` in `scenario_copula()` mit Vine (seit 1.6.6).
+- Czado, C. (2019). *Analyzing Dependent Data with Vine Copulas*. Springer
+  (Lecture Notes in Statistics 222). – Reguläre Vines, Simulation,
+  Schätzung und Auswahl (Kap. 5–8) in `copula_vine_fit()` (seit 1.6.6).
+- Mächler, M. (2012). Accurately Computing log(1 − exp(−|a|)). Vignette
+  des R-Pakets Rmpfr. – `log1mexp` in den Log-Dichten von Galambos und
+  Tawn (`core/slc_cop.cpp`, seit 1.6.6).
 - Longin, F., Solnik, B. (2001). Extreme correlation of international
   equity markets. *The Journal of Finance* 56(2), 649–676.
   [doi:10.1111/0022-1082.00340](https://doi.org/10.1111/0022-1082.00340)
@@ -186,7 +236,8 @@ Hyperparameter.
   61(314), 436–439.
   [doi:10.1080/01621459.1966.10480879](https://doi.org/10.1080/01621459.1966.10480879)
   – Kendalls τ in O(n log n) (`tail_dependence()`, `copula_fit()`,
-  `dependence_analysis()`, `scenario_copula()`).
+  `dependence_analysis()`, `scenario_copula()`; seit 1.6.6 auch die Gewichte
+  der Baumwahl in `core/slc_vine.cpp`).
 - Koenker, R., Bassett, G. (1978). Regression quantiles. *Econometrica*
   46(1), 33–50. [doi:10.2307/1913643](https://doi.org/10.2307/1913643) –
   `quantile_regression()`, `tail_regression()`, `tail_covar()`.
@@ -231,6 +282,15 @@ Hyperparameter.
   *The Journal of Portfolio Management* 35(1), 40–51.
   [doi:10.3905/jpm.2008.35.1.40](https://doi.org/10.3905/jpm.2008.35.1.40)
   – `method = "max_diversification"`.
+- Cornuéjols, G., Tütüncü, R. (2007). *Optimization Methods in Finance*.
+  Cambridge University Press, Abschnitt 8.2.
+  [doi:10.1017/CBO9780511753886](https://doi.org/10.1017/CBO9780511753886)
+  – `max_sharpe` und `max_diversification` als ein quadratisches Programm
+  (seit 1.6.6).
+- Goldfarb, D., Idnani, A. (1983). A numerically stable dual method for
+  solving strictly convex quadratic programs. *Mathematical Programming*
+  27(1), 1–33. [doi:10.1007/BF02591962](https://doi.org/10.1007/BF02591962)
+  – quadratische Programme der Portfoliooptimierung (seit 1.6.6).
 - Spinu, F. (2013). An algorithm for computing risk parity weights. SSRN
   2297383. [doi:10.2139/ssrn.2297383](https://doi.org/10.2139/ssrn.2297383)
   – `method = "risk_parity"` mit Risikobudgets.
@@ -448,6 +508,192 @@ Hyperparameter.
   [doi:10.1016/S0304-405X(97)00020-2](https://doi.org/10.1016/S0304-405X%2897%2900020-2)
   – Regressions-Rückrechnung `backcast_fit(model = "linear")`.
 
+## Indikatoren (seit 1.6.6)
+
+- Wilder, J. W. (1978). *New Concepts in Technical Trading Systems*.
+  Greensboro: Trend Research (ISBN 0894590278). – `indicator_ma(method =
+  "wilder")` (Glättung mit Gewicht 1/n, Start mit dem Mittel der ersten n
+  Werte); seit 1.6.6 auch `indicator_sar()` (Parabolic SAR auf
+  Schlusskursen, Start nach TA-Lib/MetaStock, Formelblatt p166/I0 §1.10) und
+  `indicator_adx()` (DMI/ADX mit Hoch = Tief = Schluss). Angaben nach der
+  Quellenliste des Indikatorkatalogs (Buch selbst nicht eingesehen).
+- J.P. Morgan/Reuters (1996). *RiskMetrics – Technical Document*, 4. Aufl.,
+  Tab. 5.1 und Gl. 5.3. – `indicator_ma(method = "ema", lambda = …)`
+  (exponentielle Glättung mit Gewicht λ des Vorwerts, 0 < λ < 1).
+- Mulloy, P. G. (1994). Smoothing Data with Faster Moving Averages.
+  *Technical Analysis of Stocks & Commodities* 12(1). – `indicator_ma(method =
+  "dema")`, `"tema"` (seit 1.6.6; nach der Quellenliste des
+  Indikatorkatalogs, Aufsatz selbst nicht eingesehen).
+- Tillson, T. (1998). Smoothing Techniques for More Accurate Signals.
+  *Technical Analysis of Stocks & Commodities* 16(1); Fassung „Better Moving
+  Averages“ mit Anhang I (Koeffizientenform und MetaStock-Code). –
+  `indicator_ma(method = "tillson_gd")`, `"tillson"` (T3 in der
+  Koeffizientenform mit sechs EMAs, n = 5, v = 0,7; Formelblatt p166/I0 §1.25).
+- Legoux, A., Kouzis-Loukas, D. (2009). Arnaud Legoux Moving Average (ALMA). –
+  `indicator_ma(method = "alma")` (Gauß-Gewichte, n = 9, offset = 0,85,
+  sigma = 6).
+- Hull, A. (2005). Hull Moving Average. – `indicator_ma(method = "hma")`.
+- Ehlers, J. F. (2020). Correlation As A Trend Indicator. *Technical Analysis
+  of Stocks & Commodities*, Mai 2020 (Traders' Tips, TradeStation-Code). –
+  `indicator_regression(output = "cor")` gegen die Zeit (CTI; im flachen
+  Fenster der Vorwert).
+- Clenow, A. F. (2015). *Stocks on the Move*. – `indicator_regression(output =
+  "clenow")` (exponentielle Steigung mal R², n = 90; nur sekundär belegt,
+  Formelblatt p166/I0 §1.24).
+- Hyndman, R. J., Fan, Y. (1996). Sample Quantiles in Statistical Packages.
+  *The American Statistician* 50(4), 361–365. – `indicator_quantile(stat =
+  "quantile")` (Art 7 wie R `quantile`).
+- Connors Research (2012). *An Introduction to ConnorsRSI*, S. 7–8. –
+  `indicator_quantile(stat = "percent_rank", ties = "below", current =
+  "exclude")`.
+- Fenwick, P. M. (1994). A New Data Structure for Cumulative Frequency Tables.
+  *Software – Practice and Experience* 24(3), 327–336. – Ordnungsstruktur von
+  `indicator_quantile` (Fenwick-Baum über die Ränge, O(log m) je Schritt).
+- Hosoda, G. (1969). *Ichimoku Kinko Hyo*. – `indicator_ichimoku()`
+  (Mittelpunktlinien 9/26/52, kausal ohne Vorverschiebung; seit 1.6.6;
+  nach ta-lib.org, Buch nicht eingesehen).
+- Chande, T. S. (1995). Aroon. – `indicator_aroon()` (Jahr nach der Hilfe von
+  TTR, Zeitschrift nicht belegt; Formel nach ta-lib.org und dem
+  Indikatorkatalog).
+- Kaufman, P. J. (1995). *Smarter Trading: Improving Performance in Changing
+  Markets*. McGraw-Hill. – `indicator_efficiency(type = "kaufman")`
+  (Efficiency Ratio, n = 10; sekundär über ta-lib.org).
+- White, A. (1991). Vertical Horizontal Filter. *Futures*, August 1991. –
+  `indicator_efficiency(type = "white")` (über n + 1 Kurse;
+  sekundär).
+- Burke, G. (1993). Measuring market choppiness with chaos. *Futures*, Oktober
+  1993, 52–53 (Choppiness Index von E. W. Dreiss). –
+  `indicator_efficiency(type = "dreiss")` (sekundär über ta-lib.org).
+- Williams, L. (2007). The VIX Fix. *Active Trader*, Dezember 2007. –
+  `indicator_drawdown(output = "vix_fix")` (Fenster 22; sekundär, Aufsatz nicht
+  eingesehen).
+- Martin, P. G., McCann, B. (1989), siehe oben (Kennzahlen). –
+  `indicator_drawdown(output = "ulcer")` (Hoch ab Fensterbeginn wie Martin).
+- Sharpe (1966) und Sortino & Price (1994), siehe oben (Kennzahlen). –
+  `indicator_sharpe()` (rollierend über n Renditen, Formeln wie
+  `result_analysis()`).
+- Dekker, T. J. (1971). A floating-point technique for extending the available
+  precision. *Numerische Mathematik* 18, 224–242. – fehlerfreies Produkt für
+  den Beschleunigungsfaktor von `indicator_sar()` (af_start + k · af_step
+  korrekt gerundet).
+- Seit 1.6.6 (Momentum, Volatilität, Bänder, Stopps; Angaben nach Katalog
+  p165 IND §5.B–§5.D, Sonderfallliste p166/I0 und Formelblatt p166/I0, Bücher
+  und Aufsätze ohne Vermerk nicht selbst eingesehen):
+  - Appel, G. (1979). *The Moving Average Convergence-Divergence Trading
+    Method*. – `indicator_macd()` (12/26/9).
+  - Hutson, J. (1983). Good TRIX. *Technical Analysis of Stocks & Commodities*
+    1(5). – `indicator_trix()`.
+  - Wilder (1978, oben). – `indicator_rsi(method = "wilder")`,
+    `indicator_atr()` (True Range, ATR, n = 14).
+  - Chande, T. S., Kroll, S. (1994). *The New Technical Trader*. Wiley. –
+    `indicator_rsi(method = "chande")` (CMO), StochRSI
+    (`indicator_stochastic(source = "rsi")`).
+  - Ehlers, J. F. (2004). Time Warp – Without Space Travel (MESA-Papier,
+    Abb. 9; gelesen). – `indicator_rsi(method = "ehlers")` (Laguerre-RSI,
+    γ = 0,5).
+  - Lane, G. C. (Stochastik %K/%D; Erstveröffentlichung unbelegt) und Williams,
+    L. (%R). – `indicator_stochastic()`.
+  - Connors Research (2012, oben). – `indicator_connors_rsi()` (3/2/100).
+  - Blau, W. (1991). True Strength Index. *Technical Analysis of Stocks &
+    Commodities*. – `indicator_tsi()` (25/13).
+  - Lambert, D. R. (1980). Commodity Channel Index. *Commodities*. –
+    `indicator_cci()` (c = 0,015).
+  - Schaff, D. (2008). Releasing the Code to the Schaff Trend Cycle
+    (FX-Strategy; Code nach Twomey gelesen). – `indicator_schaff()`
+    (23/50/10, f = 0,5).
+  - Moskowitz, T. J., Ooi, Y. H., Pedersen, L. H. (2012). Time Series
+    Momentum. *Journal of Financial Economics* 104(2), 228–250 (gelesen). –
+    `indicator_roc(type = "sign")`; Jegadeesh, N., Titman, S. (1993).
+    Returns to Buying Winners and Selling Losers. *Journal of Finance* 48(1).
+    – `indicator_roc(skip = …)`.
+  - Lempérière, Y., Deremble, C., Seager, P., Potters, M., Bouchaud, J.-P.
+    (2014). Two Centuries of Trend Following. *Journal of Investment
+    Strategies* 3(3). – `indicator_distance(unit = "vol")`.
+  - J.P. Morgan/Reuters (1996, oben), Tab. 5.3 und 5.9 (gelesen). –
+    `indicator_volatility(method = "ewma")` (λ = 0,94, Start mit der ersten
+    quadrierten Rendite); Chaikin, M. (Chaikin-Volatilität, nach TTR) –
+    `"chaikin"` als eigene Abwandlung auf Schlusskursen; Bongaerts, D.,
+    Kang, X., van Dijk, M. (2020, siehe Taktik) – `output = "percentile"`.
+  - Bollinger, J. (2001). *Bollinger on Bollinger Bands*. McGraw-Hill;
+    Regeln 15 und 18 auf bollingerbands.com (gelesen). – `indicator_bands(type
+    = "bollinger")`; Keltner, C. W. (1960). *How to Make Money in
+    Commodities* (moderne Form nach TTR/TA-Lib) – `"keltner"`; Donchian
+    (Kanal nach Katalog §5.D) – `"donchian"`.
+  - LeBeau, C. (Chandelier Exit, beschrieben in Elder, A. (2002). *Come Into
+    My Trading Room*. Wiley) und Seban, O. (Supertrend, nach ta-lib.org) –
+    `indicator_stop()`.
+- Seit 1.6.6 (adaptive Mittel, Ehlers-Filter, Trendmodus, Center of
+  Gravity; Formeln nach dem Formelblatt p166/I0 §1.1–§1.9, §1.13, §1.16 und
+  den Fassungsentscheidungen D1–D6):
+  - Kaufman, P. J. (1995, oben); Code in *Technical Analysis of Stocks &
+    Commodities*, Traders' Tips, März 1998 (gelesen). –
+    `indicator_adaptive_ma(method = "kama")` (10/2/30, Start mit dem Kurs).
+  - Ehlers, J. F. (2005). Fractal Adaptive Moving Averages. *Technical
+    Analysis of Stocks & Commodities* 23(10) (MESA-Papier „FRAMA“, gelesen). –
+    `method = "frama"` (n = 16).
+  - Ehlers, J. F. (2001). *Rocket Science for Traders*. Wiley (Buch nicht
+    eingesehen); MESA-Papier „MAMA – The Mother of Adaptive Moving Averages“
+    (gelesen). – `method = "mama"` (0,5/0,05), `method = "ehlers"`
+    (Instantaneous Trendline) und `indicator_trend_mode()` (Einzelheiten nach
+    dem Quelltext von TA-Lib `HT_TRENDLINE`, `HT_TRENDMODE`, BSD, nur gelesen).
+  - Ehlers, J. F. (2014). Predictive and Successful Indicators. *Technical
+    Analysis of Stocks & Commodities* 32(1) (MESA-Papier „Predictive Indicators
+    for Effective Trading Strategies“, gelesen). – `indicator_filter(type =
+    "supersmoother")`, `"roofing"` (48/10).
+  - Ehlers, J. F. Poles, Zeros, and Higher Order Filters; Gaussian and Other Low
+    Lag Filters (MESA-Papiere, gelesen). – `"butterworth"` (2 und 3 Pole),
+    `"gauss"` (1 bis 4 Pole).
+  - Ehlers, J. F. (2006). Swiss Army Knife Indicator. *Technical Analysis of
+    Stocks & Commodities* 24(1) (MESA-Papier, gelesen). – `"bandpass"`
+    (δ = 0,1).
+  - Ehlers, J. F. (2004). Time Warp – Without Space Travel (oben). –
+    `"laguerre"` (γ = 0,8, Start im Gleichgewicht).
+  - Ehlers, J. F. (2015). Decyclers. *Technical Analysis of Stocks &
+    Commodities*, September 2015 (nur der Code der Traders' Tips gelesen). –
+    `"decycler"` (125).
+  - Ehlers, J. F. (2024). The Ultimate Smoother. *Technical Analysis of Stocks
+    & Commodities* 42(4) (gelesen). – `"ultimate"`, `"highpass"` (20; Start
+    „CurrentBar < 4“ für alle Filter).
+  - Kalman, R. E. (1960). A new approach to linear filtering and prediction
+    problems. *Journal of Basic Engineering* 82(1), 35–45; Durbin, J., Koopman,
+    S. J. (2012). *Time Series Analysis by State Space Methods*, 2. Aufl.,
+    Kap. 2 (nicht eingesehen). – `"kalman"` (lokales Niveau, nur q).
+  - Ehlers, J. F. (2002). The CG Oscillator. *Technical Analysis of Stocks &
+    Commodities*, Mai 2002 (MESA-Papier, gelesen). – `indicator_cog()`
+    (n = 10).
+- Seit 1.6.6 (Persistenz, Varianzquotient, Turbulenz; Formelblatt p166/I0
+  §1.19–§1.22; Bücher und Aufsätze ohne Vermerk nicht selbst
+  eingesehen):
+  - Hurst, H. E. (1951). Long-term storage capacity of reservoirs.
+    *Transactions of the American Society of Civil Engineers* 116, 770–799;
+    Anis, A. A., Lloyd, E. H. (1976). The expected value of the adjusted
+    rescaled Hurst range of independent normal summands. *Biometrika* 63(1),
+    111–116; Peters, E. E. (1994). *Fractal Market Analysis*. Wiley. –
+    `indicator_persistence(method = "hurst")` (R/S mit Korrektur E(R/S) über
+    lgamma).
+  - Weron, R. (2002). Estimating long-range dependence: finite sample
+    properties and confidence intervals. *Physica A* 312, 285–299
+    (arXiv cond-mat/0103510, gelesen; Rechenform nach Werons Code in der
+    Übernahme durch R-pracma `hurstexp`). – Rechenform von `"hurst"`
+    (Fensterlänge mit den meisten Teilern, d ≥ 50).
+  - Peng, C.-K., Buldyrev, S. V., Havlin, S., Simons, M., Stanley, H. E.,
+    Goldberger, A. L. (1994). Mosaic organization of DNA nucleotides.
+    *Physical Review E* 49, 1685–1689; Programm `dfa.c` (PhysioNet, Detrended
+    Fluctuation Analysis 1.0.0, 2001; nach dem Formelblatt). –
+    `indicator_persistence(method = "peng")` (DFA, Boxen 4 … n/4, Faktor
+    2^(1/8), `order`).
+  - Lo, A. W., MacKinlay, A. C. (1988). Stock market prices do not follow
+    random walks: evidence from a simple specification test. *The Review of
+    Financial Studies* 1(1), 41–66; Campbell, J. Y., Lo, A. W., MacKinlay,
+    A. C. (1997). *The Econometrics of Financial Markets*. Princeton
+    University Press, Gl. 2.4.39 und 2.4.43 (über Python `arch`). –
+    `indicator_variance_ratio()` (überlappend, bias-korrigiert, z robust).
+  - Kritzman, M., Li, Y. (2010). Skulls, financial turbulence, and risk
+    management. *Financial Analysts Journal* 66(5), 30–41 (gelesen);
+    Kinlaw, W., Turkington, D. (2014). Correlation surprise. *Journal of
+    Asset Management* 14(6), 385–399 (gelesen). – `indicator_turbulence()`
+    (Fenster 2520 vor dem Tag, `per_asset`).
+
 ## Numerische Grundlagen der eigenen Kerne
 
 Die C-Bibliothek in [`core/`](core/) ist nach diesen Quellen geschrieben;
@@ -628,6 +874,19 @@ MS-GARCH-Schätzungen):
   Quicksort; Algorithm 65: Find. *Communications of the ACM* 4(7),
   321–322. – Auswahl für die partielle Sortierung in `slc_rbase_sort.cpp`.
 
+**Graphen der Vine-Copula** (`copula_vine_fit()`, seit 1.6.6, `core/slc_vine.cpp`):
+
+- Kruskal, J. B. (1956). On the shortest spanning subtree of a graph and
+  the traveling salesman problem. *Proceedings of the American Mathematical
+  Society* 7(1), 48–50.
+  [doi:10.1090/S0002-9939-1956-0078686-7](https://doi.org/10.1090/S0002-9939-1956-0078686-7)
+  – maximaler Spannbaum je Baum der R-Vine.
+- Held, M., Karp, R. M. (1962). A dynamic programming approach to
+  sequencing problems. *Journal of the Society for Industrial and Applied
+  Mathematics* 10(1), 196–210.
+  [doi:10.1137/0110015](https://doi.org/10.1137/0110015) – exakte
+  Pfadsuche des D-Vine (bis 15 Reihen).
+
 ## Pakete als Vorbild bzw. Prüforakel
 
 **SimLev enthält keinen Code aus diesen Paketen.** In den Versionen 0.5.1
@@ -640,7 +899,7 @@ Abhängigkeit. Angaben aus den DESCRIPTION-Dateien der genannten Fassungen:
 
 | Paket | Fassung | Autorinnen und Autoren | Lizenz | Rolle |
 |---|---|---|---|---|
-| evd | 2.3-7.1 (2024-09-21) | Alec Stephenson; Funktion `fbvpot` von Chris Ferro | GPL-3 | Prüforakel der GPD-Schätzung (`fpot`) |
+| evd | 2.3-7.1 (2024-09-21) | Alec Stephenson; Funktion `fbvpot` von Chris Ferro | GPL-3 | Prüforakel der GPD-Schätzung (`fpot`); seit 1.6.6 der Galambos- und Tawn-Copula (`pbvevd`, `dbvevd`) |
 | imputeTS | 3.4 (2025-08-25) | Steffen Moritz, Sebastian Gatscha, Earo Wang, Ron Hause | GPL-3 | Vorbild und Prüforakel der Stineman-Interpolation (`na_interpolation`) |
 | stinepack | 1.5 (2024-03-07) | Tomas Johannesson, Halldor Bjornsson (Icelandic Met. Office), Gabor Grothendieck | GPL (≥ 2) | Vorbild und Prüforakel der Stineman-Interpolation (`stinterp`) |
 | rugarch | 1.5-6 (2026-07-18) | Alexios Galanos, Tobias Kley | GPL-3 | Prüforakel der GARCH- und GJR-Schätzung (`ugarchfit`) |
@@ -648,6 +907,12 @@ Abhängigkeit. Angaben aus den DESCRIPTION-Dateien der genannten Fassungen:
 | Rsolnp | 1.16 (2015-12-28) | Alexios Ghalanos, Stefan Theussl | GPL | früher über den rugarch-Weg genutzt, heute ohne Rolle |
 | truncnorm | 1.0-9 (2023-03-20) | Olaf Mersmann, Heike Trautmann, Detlef Steuer, Björn Bornkamp | GPL (≥ 2) | früher über den rugarch-Weg genutzt, heute ohne Rolle |
 | numDeriv | 2016.8-1.1 (2019-06-06) | Paul Gilbert, Ravi Varadhan | GPL-2 | früher Prüforakel der numerischen Ableitungen, heute ohne Rolle |
+| TTR | 0.24.4.1 | Joshua Ulrich, Ethan B. Smith | GPL (≥ 2) | Prüforakel der Indikatorbibliothek (`tests/werkzeuge/indikatoren/`, seit 1.6.6) |
+| TA-Lib (ta-lib-python) | 0.8.3 (TA-Lib C 0.8.3) | John Benediktsson (Python-Hülle) | BSD-2-Clause | Prüforakel der Indikatorbibliothek (`tests/werkzeuge/indikatoren/`, seit 1.6.6) |
+| pyvinecopulib | 1.0.1 | Thibault Vatter, Thomas Nagler | MIT | Prüforakel der Copula-Familien (Dichte, h-Funktionen, Umkehrung, τ, Anpassung; seit 1.6.6, nur Entwicklung) |
+| VineCopula | 2.6.1 (2025-03-24) | Thomas Nagler, Ulf Schepsmeier, Jakob Stoeber, Eike Christian Brechmann, Benedikt Graeler, Tobias Erhardt (Autoren; dazu Beitragende) | GPL (≥ 2) | Prüforakel der Copula-Familien (`BiCopPDF`, `BiCopHfunc`, `BiCopHinv`; Zuordnung der Tawn-Typen), der Vine-Baumwahl (`RVineStructureSelect`), der Log-Likelihood (`RVineLogLik`) und der Simulation (`RVineSim`; seit 1.6.6, nur Entwicklung) |
+| rvinecopulib | 1.0.0.1.0 (2026-09-20) | Thomas Nagler, Thibault Vatter | GPL-3 | Prüforakel der Vine-Baumwahl und Log-Likelihood (`vinecop`) und Laufzeitvergleich (seit 1.6.6, nur Entwicklung) |
+| copula | 1.1-7 (2026-02-19) | Marius Hofert, Ivan Kojadinovic, Martin Maechler, Jun Yan (Autoren; dazu Beitragende) | GPL (≥ 3) | Prüforakel der Galambos-Copula (`galambosCopula`: Dichte, Verteilung; seit 1.6.6, nur Entwicklung) |
 
 R selbst: R Core Team (2024). *R: A Language and Environment for
 Statistical Computing*. R Foundation for Statistical Computing, Wien.

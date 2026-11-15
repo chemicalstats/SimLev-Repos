@@ -1,5 +1,5 @@
 # =============================================================================
-# Studienkern: vorbereiteter Kernlauf je Pfad bzw. Punkt (seit 1.6.5, Paket E, Entscheidung 176; FB-12)
+# Studienkern: vorbereiteter Kernlauf je Pfad bzw. Punkt (seit 1.6.5)
 # =============================================================================
 #
 # Studien (bootstrap_study, param_search, sensitivity_*, planning_lumpsum_vs_dca) rufen simulation() ueber .sim_call

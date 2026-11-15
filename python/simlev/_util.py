@@ -49,7 +49,7 @@ def _pow1m_v(x, e):
     if x.ndim != 1 or e.ndim != 1:
         with np.errstate(all="ignore"):
             return np.array([_pow1m1(a, b) for a, b in zip(x.tolist(), e.tolist())], dtype=np.float64)
-    # als Feld (seit 1.6.4, C-074; bis dahin je Element): dieselbe Fallunterscheidung wie _pow1m1, log1p/expm1 über die
+    # als Feld (seit 1.6.4; bis dahin je Element): dieselbe Fallunterscheidung wie _pow1m1, log1p/expm1 über die
     # C-Schleife sl_r_math1 mit denselben libm-Funktionen und Regeln (ohne Warnung: im genauen Zweig entsteht kein NaN),
     # sonst sl_r_pow_rec (je Element wie r_pow)
     n = min(x.size, e.size)
@@ -152,11 +152,48 @@ class _Missing:
 _MISSING = _Missing()
 
 
+#: gesammelte Hinweise der laufenden Einheit einer Studie (seit 1.6.6; ``None`` = sofort ausgeben) und der Strom
+#: ``sys.stderr`` bei ihrem Beginn (ein umgeleiteter Strom, z. B. zum Unterdrücken, geht vor)
+_HINWEISE = None
+_HINWEISE_ZIEL = None
+
+
 def _message(text) -> None:
     """R-``message()``: Text mit Zeilenumbruch auf ``sys.stderr`` (seit 1.6.3 eine Fassung für bootstrap,
-    data_prep, dependence)."""
+    data_prep, dependence); in einer Einheit einer Studie gesammelt (:func:`_hinweise_sammeln`)."""
+    if _HINWEISE is not None and sys.stderr is _HINWEISE_ZIEL:
+        _HINWEISE.append(str(text))
+        return
     sys.stderr.write(str(text) + "\n")
     sys.stderr.flush()
+
+
+def _hinweise_sammeln(fn, *args):
+    """Hinweise einer Einheit einer Studie sammeln statt ausgeben (seit 1.6.6; R ``.hinweise_sammeln``): Ergebnis das
+    der Einheit, ein ``dict`` mit dem Schlüssel ``hinweise`` (Texte in der Reihenfolge des Auftretens)."""
+    global _HINWEISE, _HINWEISE_ZIEL
+    alt, alt_ziel = _HINWEISE, _HINWEISE_ZIEL
+    _HINWEISE, _HINWEISE_ZIEL = [], sys.stderr
+    try:
+        r = fn(*args)
+    finally:
+        h = _HINWEISE
+        _HINWEISE, _HINWEISE_ZIEL = alt, alt_ziel
+    if isinstance(r, dict):
+        r["hinweise"] = h
+    return r
+
+
+def _hinweise_ausgeben(hs) -> None:
+    """Gesammelte Hinweise der Einheiten ausgeben (R ``.hinweise_ausgeben``): jeder Text einmal in der Reihenfolge des
+    ersten Auftretens, bei mehr als einem Auftreten mit der Anzahl."""
+    from ._pruefen import chk_msg
+    zahl = {}
+    for h in hs:
+        for t in h or ():
+            zahl[t] = zahl.get(t, 0) + 1
+    for t, k in zahl.items():
+        _message(chk_msg("bs.mehrfach", t, k) if k > 1 else t)
 
 
 def _fmt1(x, **kw) -> str:
@@ -178,7 +215,7 @@ def _unique(seq) -> list:
 
 def _fp_quiet(f):
     """``(f(), True)``, wenn ``f`` ohne Gleitkomma-Ausnahme läuft, die im aktuellen ``np.errstate`` gemeldet würde
-    (diese werden für den Versuch zu Fehlern); sonst ``(None, False)`` ohne Meldung. Seit 1.6.4 (B-072, B-079, B-107)
+    (diese werden für den Versuch zu Fehlern); sonst ``(None, False)`` ohne Meldung. Seit 1.6.4
     für die Wiederverwendung eines Zwischenergebnisses: ohne Ausnahme hätte auch eine zweite Rechnung nichts
     gemeldet (für Rechnungen, die sonst nur über numpy melden können)."""
     st = {k: ("ignore" if v == "ignore" else "raise") for k, v in np.geterr().items()}
@@ -190,7 +227,7 @@ def _fp_quiet(f):
 
 
 def _match_days(a, b) -> np.ndarray:
-    """``match(a, b)`` für Tage (0-basiert, -1 = kein Treffer). Seit 1.6.4 (B-078) für Gleitkommafelder vektorisiert
+    """``match(a, b)`` für Tage (0-basiert, -1 = kein Treffer). Seit 1.6.4 für Gleitkommafelder vektorisiert
     (erster Treffer, 0 = -0, NaN ohne Treffer wie im Wörterbuch); sonst wie bisher."""
     av = np.asarray(a)
     bv = np.asarray(b)
@@ -310,7 +347,7 @@ def _dates(days):
     eine Fassung für ``deep_analysis`` und ``tactical`` (``data_prep._as_dates`` rundet ab und bleibt eigen)."""
     a = np.asarray(days, dtype=np.float64)
     out = np.full(a.shape, np.datetime64("NaT", "D"), dtype="datetime64[D]")
-    # seit 1.6.4 (Befund C-104): nur endliche Tageszahlen im Bereich von int64; ±Inf und |x| >= 2^63 ergeben NaT
+    # seit 1.6.4: nur endliche Tageszahlen im Bereich von int64; ±Inf und |x| >= 2^63 ergeben NaT
     # (wie NA in R) auf jeder Plattform, ohne undefinierte Umwandlung (bis 1.6.3 x86 zufällig NaT mit Warnung)
     with np.errstate(invalid="ignore"):
         ok = np.isfinite(a) & (np.abs(a) < 2.0 ** 63)

@@ -55,7 +55,7 @@ function _seq_int(frm, to, n)
     isfinite(frm) || error("'from' must be a finite number")
     isfinite(to) || error("'to' must be a finite number")
     out = seq_len_out(frm, to, n)
-    n = ceil(Int, Float64(n))   # seit 1.6.4 wie R aufgerundet (C-061)
+    n = ceil(Int, Float64(n))   # seit 1.6.4 wie R aufgerundet
     rby = 0.0
     if n > 2
         nint = Float64(n - 1)
@@ -79,7 +79,7 @@ function _approx_setup(x, y, method, yleft, yright, rule, f, ties, na_rm::Bool, 
     m = isempty(method) ? Int[] : [v for (k, v) in meths if startswith(k, method)]
     length(m) != 1 && error("invalid interpolation method")
     method = m[1]
-    # seit 1.6.4 wie R stopifnot(is.numeric(rule), (lenR <- length(rule)) >= 1L, lenR <= 2L) (C-061)
+    # seit 1.6.4 wie R stopifnot(is.numeric(rule), (lenR <- length(rule)) >= 1L, lenR <= 2L)
     rv = rule isa Union{AbstractVector,Tuple} ? collect(rule) : [rule]
     (all(v -> v isa Real && !(v isa Bool), rv) && !(!isempty(rv) && all(ismissing, rv))) ||
         error("is.numeric(rule) is not TRUE")
@@ -98,7 +98,7 @@ function _approx_setup(x, y, method, yleft, yright, rule, f, ties, na_rm::Bool, 
     yleft === nothing && (yleft = rule[1] == 1 ? NA : yv[1])
     yright === nothing && isnan(rule[2]) && error("missing value where TRUE/FALSE needed")
     yright === nothing && (yright = rule[2] == 1 ? NA : yv[end])
-    # seit 1.6.4 wie R stopifnot(length(yleft) == 1L, length(yright) == 1L, length(f) == 1L) (T4-R3; bis dahin
+    # seit 1.6.4 wie R stopifnot(length(yleft) == 1L, length(yright) == 1L, length(f) == 1L) (bis dahin
     # MethodError/TypeError); die f- und NA-Prüfung (C_ApproxTest) folgt in approx erst nach n und xout
     _ax_len(yleft) == 1 || error("length(yleft) == 1L is not TRUE")
     _ax_len(yright) == 1 || error("length(yright) == 1L is not TRUE")
@@ -134,7 +134,7 @@ Warnung beim Zusammenfassen); auch "ordered", eine Funktion oder
 function approx(x, y = nothing; xout = nothing, method::AbstractString = "linear", n = 50, yleft = nothing,
                 yright = nothing, rule = 1, f = 0, ties = nothing, na_rm::Bool = true)
     ties_missing = ties === nothing
-    # Reihenfolge der Prüfungen seit 1.6.4 wie stats::approx 4.3.3 (T4-R3): method, rule, Werte, yleft/yright/f-Längen,
+    # Reihenfolge der Prüfungen seit 1.6.4 wie stats::approx 4.3.3: method, rule, Werte, yleft/yright/f-Längen,
     # n und xout, dann f und NA (C_ApproxTest)
     xv, yv, meth, yl, yr, nona, notna, nx, fv = _approx_setup(x, y, method, yleft, yright, rule, f,
                                                              ties === nothing ? _rmean : ties, na_rm, ties_missing)
@@ -218,14 +218,14 @@ function r_filter(x, filter; method::AbstractString = "convolution", sides = 2, 
     is_mat = x isa AbstractMatrix || x isa RFrame
     X = is_mat ? _as_cov_input(x)[1] : reshape(_v(x), :, 1)
     n, nser = size(X)
-    n == 0 && error("'ts' object must have one or more observations")   # seit 1.6.4 wie R as.ts(x) (C-052)
+    n == 0 && error("'ts' object must have one or more observations")   # seit 1.6.4 wie R as.ts(x)
     fv = _v(filter)
     nf = length(fv)
     any(isnan, fv) && error("missing values in 'filter'")
     Y = Matrix{Float64}(undef, n, nser)
     if method == "convolution"
         nf > n && error("'filter' is longer than time series")
-        sv = _as_int1(sides)   # seit 1.6.4 wie R as.integer(sides), NA mit Meldung (C-052)
+        sv = _as_int1(sides)   # seit 1.6.4 wie R as.integer(sides), NA mit Meldung
         (sv === nothing || !(sv in (1, 2))) && error("argument 'sides' must be 1 or 2")
         sides = sv
         cv = _as_lgl1(circular)

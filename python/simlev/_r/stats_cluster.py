@@ -46,7 +46,7 @@ class RDist(np.ndarray):
         for k in ("Size", "Labels", "Diag", "Upper", "method"):
             setattr(self, k, getattr(obj, k, None))
 
-    # seit 1.6.4 (C-046): die Attribute gehen beim Pickeln mit (z. B. an Parallelprozesse); bis 1.6.3 fielen sie weg
+    # seit 1.6.4: die Attribute gehen beim Pickeln mit (z. B. an Parallelprozesse); bis 1.6.3 fielen sie weg
     _ATTRS = ("Size", "Labels", "Diag", "Upper", "method")
 
     def __reduce__(self):
@@ -128,7 +128,7 @@ def hclust(d, method="complete", members=None):
     ``labels``, ``method``, ``call``, ``dist.method``.
     """
     if method == "ward":
-        # seit 1.6.4 wie R (message) und Julia auf stderr (C-091; bis 1.6.3 stdout)
+        # seit 1.6.4 wie R (message) und Julia auf stderr (bis 1.6.3 stdout)
         import sys
         sys.stderr.write('The "ward" method has been renamed to "ward.D"; note new "ward.D2"\n')
         method = "ward.D"
@@ -153,7 +153,7 @@ def hclust(d, method="complete", members=None):
     membr = [1.0] * n if members is None else [float(v) for v in members]
     if len(membr) != n:
         raise RError("invalid length of members")
-    # seit 1.6.4 (C-016, Entscheidung 78) wie R .Fortran: nicht endliche Gewichte (Argument 7) bzw. Abstände
+    # seit 1.6.4 wie R .Fortran: nicht endliche Gewichte (Argument 7) bzw. Abstände
     # (Argument 10) sind ein Fehler; bis 1.6.3 rechnete der Kern still falsch oder schrieb außerhalb des Speichers
     if not np.isfinite(np.asarray(membr, dtype=np.float64)).all():
         raise RError("NA/NaN/Inf in foreign function call (arg 7)")

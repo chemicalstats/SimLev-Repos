@@ -102,7 +102,7 @@ int sl_rexp(sl_ctx *cx, sl_rng *r, int64_t n, double rate, double *out) SL_NOTHR
 int sl_rgeom(sl_ctx *cx, sl_rng *r, int64_t n, double p, double *out) SL_NOTHROW;
 int sl_rgamma(sl_ctx *cx, sl_rng *r, int64_t n, double shape, double scale, double *out) SL_NOTHROW;
 int sl_rchisq(sl_ctx *cx, sl_rng *r, int64_t n, double df, double *out) SL_NOTHROW;
-/* Länderblöcke von bootstrap_pooled (seit 1.6.5, Paket E, K40/CR2-6): n Pfade zu nper Perioden; je Block Land
+/* Länderblöcke von bootstrap_pooled (seit 1.6.5): n Pfade zu nper Perioden; je Block Land
  * sample(nc, 1, prob = cw), Länge 1 + rgeom(1, 1 / L), Startzeile sample(nr[Land], 1) (dieselben Züge in derselben
  * Reihenfolge wie die Schleife der Sprachen bis 1.6.4); ctry, row je nper x n (spaltenweise, 1-basiert) */
 int sl_pooled_draw(sl_ctx *cx, sl_rng *r, int64_t nc, const int64_t *nr, const double *cw, double L, int64_t nper,

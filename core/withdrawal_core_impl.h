@@ -115,9 +115,9 @@ enum { S_T = 0, S_WPREV, S_W1, S_P1, S_WR0, S_LAST_RATCH, S_PREAL_AFTER, S_N };
 
 static inline double pmt_due(double r, double n) {          // Annuitaet (vorschuessig) je 1 Kapital
   if (n <= 1.0) return 1.0;
-  // seit 1.6.4 (K43 T2-R12) nur r = +-0 exakt 1/n; bis dahin auch 0 < |r| < 1e-12 (Fehler bis 5e-10 relativ)
+  // seit 1.6.4 nur r = +-0 exakt 1/n; bis dahin auch 0 < |r| < 1e-12 (Fehler bis 5e-10 relativ)
   if (r == 0.0) return 1.0 / n;
-  // seit 1.6.4 (A-094, Entscheidung 90) fuer |r| < 1e-4 ohne Ausloeschung: 1 - (1 + r)^-n = -expm1(-n log1p(r))
+  // seit 1.6.4 fuer |r| < 1e-4 ohne Ausloeschung: 1 - (1 + r)^-n = -expm1(-n log1p(r))
   // (bis 1.6.3 bis zu 1e-5 relativer Fehler nahe 0); sonst wie bisher (bitgleich fuer uebliche Renditen)
   if (std::fabs(r) < 1e-4) return r / ((-std::expm1(-n * std::log1p(r))) * (1.0 + r));
   return r / ((1.0 - std::pow(1.0 + r, -n)) * (1.0 + r));
@@ -370,7 +370,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
   if (tax_on && vp_on && (BASE.nrow() < np || BASE.ncol() != paths))
     SIMLEV_FAIL("Basiszins-Matrix %d x %d passt nicht zu den Renditen %d x %d", BASE.nrow(), BASE.ncol(), np, paths);
   if (np > 0 && income_real.size() < 1) SIMLEV_FAIL("income_real darf nicht leer sein");
-  const int ny = (int) (((int64_t) np + ppy - 1) / ppy);   // seit 1.6.4 in 64 Bit (A-033: Ueberlauf bei ppy = 2^31 - 1)
+  const int ny = (int) (((int64_t) np + ppy - 1) / ppy);   // seit 1.6.4 in 64 Bit (Ueberlauf bei ppy = 2^31 - 1)
   auto wealth = SIMLEV_MATRIX(keep ? ny + 1 : 0, keep ? paths : 0);    // real, Jahresanfang
   auto spend = SIMLEV_MATRIX(ny, paths);                                 // real, Konsum je Planjahr
   auto planned = SIMLEV_MATRIX(ny, paths);                               // real, geplante Entnahme
@@ -744,7 +744,7 @@ inline int wd_pwr(int64_t ny, int64_t np, const double* AR, double legacy, const
     double* rv = w;
     double* tp = w + n;
     if (n >= 1 && r[n - 1] == 0.0) {
-      // seit 1.6.5 (CR2-M-8): Totalverlust im letzten Jahr. Formel durch r_n gekuerzt: PWR = prod_{j<n} r_j /
+      // seit 1.6.5: Totalverlust im letzten Jahr. Formel durch r_n gekuerzt: PWR = prod_{j<n} r_j /
       // (1 + sum_{i<n} prod_{i<=j<n} r_j) * 100 (Entnahme zu Jahresbeginn, das letzte Jahr kuerzt sich heraus);
       // bis 1.6.4 0/0 = NaN. Mit legacy > 0 ist das Erbe nicht erreichbar: NA (Hinweis in der Huelle).
       if (legacy > 0) { out[i] = simlev_na_real(); continue; }
@@ -781,7 +781,7 @@ inline int64_t wd_tariff_count(int64_t N, const double* M) {
 }
 inline void wd_tariff_compact(int64_t N, const double* M, int64_t ny, int64_t nkeep, double* out) {
   int64_t row = 0;
-  if (ny < 0) return;   // seit 1.6.5 (CR1-Y9-1): die Huellen lehnen ny < 0 ab; hier keine Division durch 0
+  if (ny < 0) return;   // seit 1.6.5: die Huellen lehnen ny < 0 ab; hier keine Division durch 0
   for (int64_t c = 0; c < N; c++) {
     const double* col = M + c * (int64_t) TR_N;
     if (std::isnan(col[0])) continue;

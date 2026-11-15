@@ -30,7 +30,8 @@ eigenen Einheit), bei Kursdaten verzoegert wie in
 
 \item{frequency}{Renditefrequenz bei Kursdaten: \code{"week"} (Standard,
 ISO-Woche), \code{"day"} oder \code{"month"}; bei einer fertigen
-Tabelle nur Beschriftung.}
+Tabelle nur Beschriftung.
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 
 \item{prior}{Ausgangswahrscheinlichkeiten als numerischer Vektor mit
 einem Wert je Szenario (also je Zeile nach der Aufbereitung; andere

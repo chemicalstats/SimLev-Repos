@@ -54,7 +54,7 @@ function p_adjust(p, method::AbstractString = "holm"; n = nothing)
     n === nothing && (n = lp)
     n >= lp || error("n >= lp is not TRUE")
     n <= 1 && return _vec_out(p0, nm)
-    # seit 1.6.4 (C-017) wie R: hommel und BY brauchen n Werte (rep.int(1, n - lp) bzw. 1/(1L:n)); n = Inf ist dort
+    # seit 1.6.4 wie R: hommel und BY brauchen n Werte (rep.int(1, n - lp) bzw. 1/(1L:n)); n = Inf ist dort
     # ein Fehler, ohne Speicher die Meldung von R (bis 1.6.3 undefinierte Umwandlung, Absturz bzw. ganzer Speicher)
     if method in ("hommel", "BY") && !(method == "hommel" && n == 2) && !isfinite(n)
         error(method == "hommel" ? "invalid 'times' value" : "result would be too long a vector")

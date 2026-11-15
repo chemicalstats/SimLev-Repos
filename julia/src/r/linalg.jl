@@ -78,7 +78,7 @@ _rerr(msg) = error(msg)
 
 "Kern von `all.equal.numeric` (ohne Attribute); `true` oder Text."
 function all_equal_numeric(target, current; tolerance = 1.4901161193847656e-08)
-    # seit 1.6.4 (Befund C-095) wie R: tolerance eine Zahl, NaN bei Unterschieden R's Fehler, Abweichung wie format()
+    # seit 1.6.4 wie R: tolerance eine Zahl, NaN bei Unterschieden R's Fehler, Abweichung wie format()
     (tolerance isa Real && !(tolerance isa Bool)) || error("'tolerance' should be numeric")
     t = _as_r(target).v
     c = _as_r(current).v
@@ -140,7 +140,7 @@ function diag(x = 1; nrow = nothing, ncol = nothing, names::Bool = true)
         end
         return length(y) == 1 ? y[1] : y
     end
-    # seit 1.6.4 wie R (C-044, Entscheidung 97): nrow/ncol wie asInteger mit R's Meldungen, ein leerer Vektor ergibt bei
+    # seit 1.6.4 wie R: nrow/ncol wie asInteger mit R's Meldungen, ein leerer Vektor ergibt bei
     # Größe 0 eine 0×0-Matrix (bis 1.6.3 InexactError/ArgumentError bzw. „'x' must have positive length“)
     if (x isa Number || x === missing) && nrow === nothing && ncol === nothing
         n = _as_integer1(x)

@@ -271,6 +271,7 @@ typedef ext::Mat NumMat;
 extern PyMethodDef simlev_ext_research_methods[];
 extern PyMethodDef simlev_ext_withdrawal_methods[];
 extern PyMethodDef simlev_ext_engine_methods[];
+extern PyMethodDef simlev_ext_indicator_methods[];   /* _ext_indicator.cpp (seit 1.6.6) */
 /* _ext_slc.cpp (C): Huellen der C-Bibliothek slc */
 extern "C" PyMethodDef simlev_ext_slc_methods[];
 /* _ext_slc_linalg.cpp (C): lineare Algebra, Matrixprodukt, kleinste Quadrate, Stineman, Spline, Kerndichte */
@@ -283,5 +284,6 @@ extern "C" PyMethodDef simlev_ext_slc_models_methods[];
 extern "C" PyMethodDef simlev_ext_slc_rbase_methods[];   /* _ext_slc_rbase.cpp */
 extern "C" PyMethodDef simlev_ext_slc_prep_methods[];    /* _ext_slc_prep.cpp (seit 1.6.0) */
 extern "C" PyMethodDef simlev_ext_slc_rbase2_methods[];  /* _ext_slc_rbase2.cpp (seit 1.6.0) */
+extern "C" PyMethodDef simlev_ext_slc_cop_methods[];     /* _ext_slc_cop.cpp (seit 1.6.6) */
 
 #endif

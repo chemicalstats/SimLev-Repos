@@ -37,7 +37,7 @@ from ._util import _dates as _u_dates, _message
 from ._r.rnum import r_median
 from ._pruefen import (chk_cols, chk_df, chk_int1, chk_max, chk_name1, chk_nofactor, chk_num1, chk_range_text,
                        chk_stop, chk_msg)
-from ._pruefen import SL_MAX_GITTER, SL_MAX_JAHRE, SL_MAX_N, SL_MAX_TAGE, chk_jahre  # seit 1.6.4 (Entscheidungen 46 und 47)
+from ._pruefen import SL_MAX_GITTER, SL_MAX_JAHRE, SL_MAX_N, SL_MAX_TAGE, chk_jahre  # seit 1.6.4
 
 __all__ = ["series_shift_return", "bootstrap_pooled", "portfolio_returns", "planning_goal", "SimLevGoalPlan"]
 
@@ -148,7 +148,7 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
         vals = ["NA" if math.isnan(v) else v for v in dd.tolist()]
         if len(set(vals)) < len(vals):
             chk_stop("rs.preise_doppelt", fn)
-    # seit 1.6.5 (CR2-E-8): Werte > 0, bei Renditen Median >= 0.5, mindestens 2 Kurse bzw. eine Datumsspanne > 0
+    # seit 1.6.5: Werte > 0, bei Renditen Median >= 0.5, mindestens 2 Kurse bzw. eine Datumsspanne > 0
     for k in columns:
         v = _num_col(data[k])
         v = v[~np.isnan(v)]
@@ -164,7 +164,7 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
         span = float(np.max(okd)) - float(np.min(okd)) if len(okd) else _NAN
     if ppy is None and dd is not None and not span > 0:
         chk_stop("b1.ssr_kurz", fn)
-    # seit 1.6.5 (CR2-E-7, K4): n - 1 Abstände auch bei Renditen (bis 1.6.4 n Renditen auf n - 1 Abstände)
+    # seit 1.6.5: n - 1 Abstände auch bei Renditen (bis 1.6.4 n Renditen auf n - 1 Abstände)
     if ppy is None:
         ppy = float(np.float64(n - 1) / np.float64(span / 365.25)) if dd is not None else 252.0
     ppy = float(ppy)
@@ -175,7 +175,7 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
         if type == "returns":
             g_hist = r_mean(_libm.log(v), na_rm=True)
         else:
-            # seit 1.6.5 (CR2-E-9): mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs über ihren Zeilenabstand
+            # seit 1.6.5: mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs über ihren Zeilenabstand
             vo = v[o]
             okp = np.flatnonzero(~np.isnan(vo))
             a_, b_ = int(okp[0]), int(okp[-1])
@@ -219,11 +219,11 @@ def _period_gross(df, columns, frequency, fn=None, land=None):
     V = np.column_stack([_fill_na(_num_col(df[k]),
                                   "locf", keep_leading=True)[end] for k in columns]) if columns else np.zeros((len(end), 0))
     de = np.asarray(d)[end]
-    # seit 1.6.5 (CR2-K-3): verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
+    # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
     for j, k in enumerate(columns):
         _wd()._wd_check_level(V[:, j], _fmt_days(de), k, fn if fn is not None else "portfolio_returns")
     G = V[1:, :] / V[:-1, :]
-    # seit 1.6.5 (CR2-K-1): Rendite über eine fehlende Periode entfällt, mit Hinweis
+    # seit 1.6.5: Rendite über eine fehlende Periode entfällt, mit Hinweis
     ym = [str(s) for s in _key_month(de)]
     yy = np.array([int(s[:4]) for s in ym], dtype=np.int64)
     mm = np.array([int(s[5:7]) - 1 for s in ym], dtype=np.int64)
@@ -369,15 +369,15 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
         W._e3_datecol(df, fn)
     ppy = _wd_ppy(frequency)
     n = chk_int1(n, fn, "n", lo=1)
-    chk_max(n, SL_MAX_N, fn, "n")                # seit 1.6.4 (Entscheidung 16)
-    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (Entscheidungen 46 und 47; vorher
+    chk_max(n, SL_MAX_N, fn, "n")                # seit 1.6.4
+    # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (vorher
     # Baustein e3.jahre_perioden: jede Zahl > 0, die ganze Perioden ergab)
     years = chk_jahre(years, fn, "years")
-    # seit 1.6.5 (Entscheidung 173): Pfadlänge wahlweise in Perioden von frequency (periods; years dann nur 30)
+    # seit 1.6.5: Pfadlänge wahlweise in Perioden von frequency (periods; years dann nur 30)
     periods = W._chk_periods(years, periods, fn, ppy=ppy)
     L = chk_num1(L, fn, "L", lo=1, null_ok=True)
     if L is not None:
-        chk_max(L, SL_MAX_JAHRE * ppy, fn, "L")  # seit 1.6.4 höchstens 100 Jahre in Perioden (K43 T2-N1)
+        chk_max(L, SL_MAX_JAHRE * ppy, fn, "L")  # seit 1.6.4 höchstens 100 Jahre in Perioden
     if country_weights is not None:
         nc0 = len(datasets)
         cwv, cwn = _numvals(country_weights)
@@ -440,7 +440,7 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
     cw = cw / r_sum(cw)
     nrs = [g.shape[0] for g in G]
 
-    # seit 1.6.5 (Paket E, K40/CR2-6) im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Länge
+    # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Länge
     # 1 + rgeom(1 / L) und Startzeile, dieselben Züge in derselben Reihenfolge wie bis 1.6.4 die Schleife hier
     ctry, row = _sl.pooled_draw(nrs, cw, L, nper, int(n), stream=_sl.main_stream(seed, "bootstrap_pooled"))  # Hauptstrom
     Gall = np.vstack(G)
@@ -672,7 +672,7 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
         f = float(np.ravel(v)[0])
         return f == _fmt.r_round(f)
 
-    # Meldungen ohne den Eingabewert (seit 1.6.4, Entscheidung 8); n_grid und n_sim seit 1.6.4 ganzzahlig
+    # Meldungen ohne den Eingabewert (seit 1.6.4); n_grid und n_sim seit 1.6.4 ganzzahlig
     if not num1(start_value) or float(np.ravel(start_value)[0]) <= 0:
         chk_stop("ut2.geldbetrag_gt0", "planning_goal", "start_value")
     if not num1(goal) or float(np.ravel(goal)[0]) < 0:
@@ -683,7 +683,7 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
         chk_stop("ganz", "planning_goal", "n_grid", "2")
     if not num1(n_sim) or float(np.ravel(n_sim)[0]) < 1 or not whole(n_sim):
         chk_stop("ganz", "planning_goal", "n_sim", "1")
-    # seit 1.6.4 Obergrenzen (Entscheidungen 16 und 46; horizon in Perioden wie path_length: 36 600 = 100 Jahre in Tagen)
+    # seit 1.6.4 Obergrenzen (horizon in Perioden wie path_length: 36 600 = 100 Jahre in Tagen)
     chk_max(horizon, SL_MAX_TAGE, "planning_goal", "horizon")
     chk_max(n_grid, SL_MAX_GITTER, "planning_goal", "n_grid")
     chk_max(n_sim, SL_MAX_N, "planning_goal", "n_sim")
@@ -704,7 +704,7 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
     wmin = max(1e-6, min(pos) / 1000)
     lg = _stats("seq_len_out")(float(_libm.log(wmin)), float(_libm.log(wmax)), int(math.ceil(n_grid)))
     pts = list(_libm.exp(np.asarray(lg, dtype=np.float64)))
-    # seit 1.6.5 (CR2-C-6): Rasterpunkte relativ näher als 1e-12 an Ziel oder Startwert entfallen
+    # seit 1.6.5: Rasterpunkte relativ näher als 1e-12 an Ziel oder Startwert entfallen
     ex = ([goal] if goal > 0 else []) + [start_value]
     pts = [v for v in pts if not any(v != e and abs(v - e) <= 1e-12 * e for e in ex)]
     if goal > 0:
@@ -748,8 +748,7 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
     se = math.sqrt(p_sim * (1 - p_sim) / n_sim)
     tol = 4 * math.sqrt(max(p_sim * (1 - p_sim), 1 / n_sim) / n_sim) + 0.01
     if abs(p_dp - p_sim) > tol:
-        warnings.warn(_sp("planning_goal: DP-Wert %.1f %% weicht von der Vorwärtssimulation %.1f %% ab; "
-                          "probability ist der simulierte Wert (n_grid erhöhen).", 100 * p_dp, 100 * p_sim))
+        warnings.warn(chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim))
     return SimLevGoalPlan([
         ("probability", p_sim), ("probability_se", se), ("probability_dp", p_dp),
         ("static", pd.Series(static, index=cn)), ("policy", pol), ("grid", grid), ("value", Vt),
@@ -759,7 +758,7 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
 
 def _eur(v):
     a = _fmt.r_round(np.atleast_1d(np.asarray(v, dtype=np.float64)))
-    out = _fmt.formatC(a, format="f", digits=0, big_mark=" ")   # seit 1.6.5 (CR2-X37-2; bis 1.6.4 "d": ab 2^31 "NA")
+    out = _fmt.formatC(a, format="f", digits=0, big_mark=" ")   # seit 1.6.5 (bis 1.6.4 "d": ab 2^31 "NA")
     return [str(s) for s in np.atleast_1d(out)]
 
 

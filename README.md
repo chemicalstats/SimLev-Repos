@@ -1,15 +1,27 @@
 <p align="center">
-  <img src="r/man/figures/logo.png" alt="SimLev-Logo" width="340" />
+  <img src="assets/logo.png" alt="SimLev-Logo" width="340" />
 </p>
 
 <h1 align="center">SimLev</h1>
 
 <p align="center">
   <strong>Simulation und Backtesting für Basis-, Hebel- und Multi-Asset-Strategien für Exchange Traded Products</strong><br>
-  für <a href="r/">R</a> · <a href="python/">Python</a> · <a href="julia/">Julia</a>
+  <a href="r/">R</a> · <a href="python/">Python</a> · <a href="julia/">Julia</a>
 </p>
 
 ---
+
+> [!CAUTION]
+> Aktuell wird die Funktionalität von **SimLev** deutlich ausgeweitet,
+> wobei sich gezeigt hat, dass viele Funktionen (z.B. Indikatoren, Evaluatoren)
+> in R, Python und Julia von einer Verlagerung in den C++-Kern profitieren
+> und gleichzeitig Abweichungen in Grenzfällen behoben werden, welche die 
+> Spachen bisher unterschiedlich behandelt haben. Ziel ist eine deutliche
+> Optimierung und Bereinigung der Code-Basis, um lokale Analysen selbst auf
+> älteren Systemen zu ermöglichen.
+>
+> Insofern bitte alle Ergebnisse solange als Demo-Analysen betrachten, wie 
+> diese Meldung aktiv ist. Danke, ChemicalStats.
 
 **SimLev** rechnet Anlagestrategien auf täglichen Kursreihen durch, von der
 einfachen Mischung aus Aktien- und Anleihe-ETF über Sparpläne und
@@ -40,6 +52,48 @@ keinen Code aus fremden Paketen; die Verfahren und ihre Quellen stehen in
 | **R** | [`r/`](r/) | R ≥ 4.0, C- und C++-Compiler, keine externen Pakete |
 | **Python** | [`python/`](python/) | Python ≥ 3.10, `numpy`, `pandas`, C- und C++-Compiler |
 | **Julia** | [`julia/`](julia/) | Julia ≥ 1.10, C- und C++-Compiler, nur die Standardbibliothek |
+
+## Abläufe auf einen Blick
+
+Das Diagramm zeigt, welche Abläufe SimLev bietet und welche Funktionen dazu
+gehören. Der Hauptweg führt von den Daten über Strategie, Kosten und Steuer
+zur Simulation und weiter zu Auswertung, Robustheit, Optimierung und
+Planung; Indikatoren und Signale sowie die Steuertarife speisen ihn von der
+Seite.
+
+```mermaid
+flowchart TB
+  subgraph DAT["Daten"]
+    dat["series_align · series_check · series_splice<br/>series_leverage · series_trading_days · index_*"]
+  end
+  subgraph IND["Indikatoren und Signale"]
+    ind["indicator_* (33 Funktionen) · momentum_score<br/>signal_* · signal_threshold · signal_cross · tactical_rules"]
+  end
+  subgraph STR["Strategie, Kosten, Steuer"]
+    str["create_strategy · asset_config · wrapper_config<br/>sim_costs · dca_plan · rebalance_plan · tax_profile"]
+  end
+  subgraph TAR["Steuertarife 2000–2026"]
+    tar["tax_tariff(year = …) · tax_tariff_compare<br/>income_tariff · income_rate"]
+  end
+  subgraph SIM["Simulation"]
+    sim["simulation · tactical_simulation<br/>tactical_rotation · tactical_target_volatility"]
+  end
+  subgraph AUS["Auswertung"]
+    aus["result_analysis · plot · export_dashboard<br/>signal_analysis · regime_hmm"]
+  end
+  subgraph ROB["Robustheit und Studien"]
+    rob["bootstrap_study · sensitivity_* · dependence_analysis<br/>copula_fit · copula_vine_fit · scenario_copula · scenario_*"]
+  end
+  subgraph OPT["Optimierung und Parametersuche"]
+    opt["portfolio_optimize · portfolio_rolling · portfolio_cpcv<br/>param_search · overfit_* · sharpe_*"]
+  end
+  subgraph PLA["Planung und Entnahme"]
+    pla["planning_goal · planning_lumpsum_vs_dca<br/>withdrawal_simulation · withdrawal_max_rate"]
+  end
+  dat --> str --> sim --> aus --> rob --> opt --> pla
+  dat --> ind --> str
+  tar --> str
+```
 
 ## Installation
 
@@ -72,7 +126,7 @@ Pkg.add(url = "https://github.com/chemicalstats/SimLev-Repos", subdir = "julia")
 ```
 
 Beim ersten `using SimLev` kompiliert Julia das Paket einmalig vor; das
-dauert einige Minuten. Einzelheiten stehen in den READMEs der Sprachordner.
+dauert auf zwei Kernen rund 10 min. Einzelheiten stehen in den READMEs der Sprachordner.
 
 > [!CAUTION]
 > **Haftungsausschluss.** SimLev ist ein privates Hobbyprojekt. Nichts in
@@ -176,7 +230,7 @@ Anleihen–Managed Futures −0,05, Rohstoffe–Managed Futures 0,10.
 SimLev erwartet eine Tabelle mit einer Spalte `date` und je Asset einer
 Spalte mit dem Kursniveau. `series_check()` prüft sie auf Lücken, Sprünge
 und mögliche Splits; `result_analysis()` wertet Kursreihen wie
-Simulationsergebnisse aus. `zeige()` ist eine kleine Hilfsfunktion, die
+Simulationsergebnisse aus. `show_values()` ist eine kleine Hilfsfunktion, die
 Zahlen in allen drei Sprachen gleich druckt.
 
 <details>
@@ -185,15 +239,15 @@ Zahlen in allen drei Sprachen gleich druckt.
 ```r
 library(SimLev)
 
-datei  <- system.file("extdata", "anlageklassen.csv", package = "SimLev")
-data   <- read.csv(datei)
+path   <- system.file("extdata", "anlageklassen.csv", package = "SimLev")
+data   <- read.csv(path)
 data$date <- as.Date(data$date)
 assets <- c("AKTIEN", "ANLEIHEN", "ROHSTOFFE", "MFUTURES")
-zeige  <- function(...) { x <- c(...); cat(sprintf("%-30s %12.2f\n", names(x), x), sep = "") }
+show_values <- function(...) { x <- c(...); cat(sprintf("%-30s %12.2f\n", names(x), x), sep = "") }
 
 series_check(data)
-reihen <- lapply(setNames(assets, assets), function(a) data.frame(date = data$date, value = data[[a]]))
-result_analysis(reihen)
+series <- lapply(setNames(assets, assets), function(a) data.frame(date = data$date, value = data[[a]]))
+result_analysis(series)
 ```
 
 ```text
@@ -241,16 +295,16 @@ import numpy as np
 import pandas as pd
 import simlev
 
-datei = os.path.join(os.path.dirname(simlev.__file__), "data", "anlageklassen.csv")
-data = pd.read_csv(datei, parse_dates=["date"])
+path = os.path.join(os.path.dirname(simlev.__file__), "data", "anlageklassen.csv")
+data = pd.read_csv(path, parse_dates=["date"])
 assets = ["AKTIEN", "ANLEIHEN", "ROHSTOFFE", "MFUTURES"]
-def zeige(**x):
+def show_values(**x):
     for k, v in x.items():
         print(f"{k:<30s} {v:12.2f}")
 
 print(simlev.series_check(data))
-reihen = {a: pd.DataFrame({"date": data["date"], "value": data[a]}) for a in assets}
-print(simlev.result_analysis(reihen))
+series = {a: pd.DataFrame({"date": data["date"], "value": data[a]}) for a in assets}
+print(simlev.result_analysis(series))
 ```
 
 ```text
@@ -294,16 +348,16 @@ Keine Auffälligkeiten.
 ```julia
 using SimLev, Dates, Printf
 
-datei  = joinpath(pkgdir(SimLev), "data", "anlageklassen.csv")
-zeilen = split.(readlines(datei)[2:end], ',')
+path   = joinpath(pkgdir(SimLev), "data", "anlageklassen.csv")
+rows   = split.(readlines(path)[2:end], ',')
 assets = ["AKTIEN", "ANLEIHEN", "ROHSTOFFE", "MFUTURES"]
-data   = RFrame("date" => Date.(first.(zeilen)),
-                (a => parse.(Float64, getindex.(zeilen, j + 1)) for (j, a) in enumerate(assets))...)
-zeige(; x...) = foreach(((k, v),) -> @printf("%-30s %12.2f\n", k, v), pairs(x))
+data   = RFrame("date" => Date.(first.(rows)),
+                (a => parse.(Float64, getindex.(rows, j + 1)) for (j, a) in enumerate(assets))...)
+show_values(; x...) = foreach(((k, v),) -> @printf("%-30s %12.2f\n", k, v), pairs(x))
 
 display(series_check(data))
-reihen = RList((a => RFrame("date" => data["date"], "value" => data[a]) for a in assets)...)
-display(result_analysis(reihen))
+series = RList((a => RFrame("date" => data["date"], "value" => data[a]) for a in assets)...)
+display(result_analysis(series))
 ```
 
 ```text
@@ -378,7 +432,7 @@ mix <- create_strategy(
   ROHSTOFFE = asset_config("etc", share = 0.15, spread = 0.20),
   MFUTURES  = asset_config("etf", share = 0.15, spread = 0.30)
 )
-klassisch <- create_strategy(
+classic <- create_strategy(
   AKTIEN   = asset_config("etf", share = 0.60, spread = 0.10, partial_exemption = 30),
   ANLEIHEN = asset_config("etf", share = 0.40, spread = 0.10)
 )
@@ -411,7 +465,7 @@ mix = simlev.create_strategy(
     ROHSTOFFE=simlev.asset_config(asset_class="etc", share=0.15, spread=0.20),
     MFUTURES=simlev.asset_config(asset_class="etf", share=0.15, spread=0.30),
 )
-klassisch = simlev.create_strategy(
+classic = simlev.create_strategy(
     AKTIEN=simlev.asset_config(asset_class="etf", share=0.60, spread=0.10, partial_exemption=30),
     ANLEIHEN=simlev.asset_config(asset_class="etf", share=0.40, spread=0.10),
 )
@@ -444,7 +498,7 @@ mix = create_strategy(
     ROHSTOFFE = asset_config("etc"; share = 0.15, spread = 0.20),
     MFUTURES  = asset_config("etf"; share = 0.15, spread = 0.30),
 )
-klassisch = create_strategy(
+classic = create_strategy(
     AKTIEN   = asset_config("etf"; share = 0.60, spread = 0.10, partial_exemption = 30),
     ANLEIHEN = asset_config("etf"; share = 0.40, spread = 0.10),
 )
@@ -487,16 +541,16 @@ Vorabpauschale mit einem angenommenen Basiszins von 2,5 % für alle Jahre.
 <summary><b>R</b></summary>
 
 ```r
-steuer <- tax_profile(base_rate = 2.5)
-anspar <- function(strategie, tax = steuer, rebalance = rebalance_plan(1, unit = "year", thresh = 5)) {
-  simulation(data, strategie, start_value = 10000,
+taxes <- tax_profile(base_rate = 2.5)
+savings_phase <- function(strategy, tax = taxes, rebalance = rebalance_plan(1, unit = "year", thresh = 5)) {
+  simulation(data, strategy, start_value = 10000,
              costs     = sim_costs(order_fee = 1, dca_fee = 0),
              dca       = dca_plan(300, 1, unit = "month"),
              rebalance = rebalance,
              tax       = tax)
 }
-res_mix <- anspar(mix)
-res_kl  <- anspar(klassisch)
+res_mix <- savings_phase(mix)
+res_classic <- savings_phase(classic)
 res_mix
 ```
 
@@ -509,7 +563,7 @@ res_mix
   ─────────────────────
   CAGR:             +7.43% (geldgewichtet, XIRR)
   TTWROR:           +7.58% (zeitgewichtet)
-  Endwert:          201375.05 EUR
+  Endwert:          201501.11 EUR
   Eingezahlt:       81700.00 EUR (Start + Sparraten)
 
   Risiko (zeitgewichtet, ohne Einzahlungseffekte)
@@ -523,26 +577,26 @@ res_mix
   Kennzahlen
   ─────────────────────
   Sharpe:           +1.016
-  Sortino:          +1.519
-  Calmar:           +0.602
+  Sortino:          +1.518
+  Calmar:           +0.601
   Omega:            +1.171
   Gain/Pain:        +0.171
-  Serenity:         +14.076
-  Martin Ratio:     +1.773
+  Serenity:         +1.284
+  Martin Ratio:     +1.775
   (Calmar, Serenity, Martin mit TTWROR)
 
   Verteilung
   ─────────────────────
   Mittel je Tag:    +0.0291%
-  Std.-Abw. je Tag: 0.4622%
+  Std.-Abw. je Tag: 0.4621%
   Schiefe:          0.023
   Wölbung:          -0.012
 
   Steuern
   ─────────────────────
-  Gezahlte Steuern: 6716.09 EUR
+  Gezahlte Steuern: 6637.06 EUR
   Verlustvortrag:   0.00 EUR (§ 20) / 0.00 EUR (§ 23)
-  SPB genutzt:      13768.74 EUR (Ersparnis: 3631.51 EUR)
+  SPB genutzt:      13769.25 EUR (Ersparnis: 3631.64 EUR)
 
 ══════════════════════════════════════════════════════════════
 ```
@@ -553,15 +607,15 @@ res_mix
 <summary><b>Python</b></summary>
 
 ```python
-steuer = simlev.tax_profile(base_rate=2.5)
-def anspar(strategie, tax=steuer, rebalance=simlev.rebalance_plan(span=1, unit="year", thresh=5)):
-    return simlev.simulation(data, strategie, start_value=10000,
+taxes = simlev.tax_profile(base_rate=2.5)
+def savings_phase(strategy, tax=taxes, rebalance=simlev.rebalance_plan(span=1, unit="year", thresh=5)):
+    return simlev.simulation(data, strategy, start_value=10000,
                              costs=simlev.sim_costs(order_fee=1, dca_fee=0),
                              dca=simlev.dca_plan(300, 1, unit="month"),
                              rebalance=rebalance,
                              tax=tax)
-res_mix = anspar(mix)
-res_kl = anspar(klassisch)
+res_mix = savings_phase(mix)
+res_classic = savings_phase(classic)
 print(res_mix)
 ```
 
@@ -574,7 +628,7 @@ print(res_mix)
   ─────────────────────
   CAGR:             +7.43% (geldgewichtet, XIRR)
   TTWROR:           +7.58% (zeitgewichtet)
-  Endwert:          201375.05 EUR
+  Endwert:          201501.11 EUR
   Eingezahlt:       81700.00 EUR (Start + Sparraten)
 
   Risiko (zeitgewichtet, ohne Einzahlungseffekte)
@@ -588,26 +642,26 @@ print(res_mix)
   Kennzahlen
   ─────────────────────
   Sharpe:           +1.016
-  Sortino:          +1.519
-  Calmar:           +0.602
+  Sortino:          +1.518
+  Calmar:           +0.601
   Omega:            +1.171
   Gain/Pain:        +0.171
-  Serenity:         +14.076
-  Martin Ratio:     +1.773
+  Serenity:         +1.284
+  Martin Ratio:     +1.775
   (Calmar, Serenity, Martin mit TTWROR)
 
   Verteilung
   ─────────────────────
   Mittel je Tag:    +0.0291%
-  Std.-Abw. je Tag: 0.4622%
+  Std.-Abw. je Tag: 0.4621%
   Schiefe:          0.023
   Wölbung:          -0.012
 
   Steuern
   ─────────────────────
-  Gezahlte Steuern: 6716.09 EUR
+  Gezahlte Steuern: 6637.06 EUR
   Verlustvortrag:   0.00 EUR (§ 20) / 0.00 EUR (§ 23)
-  SPB genutzt:      13768.74 EUR (Ersparnis: 3631.51 EUR)
+  SPB genutzt:      13769.25 EUR (Ersparnis: 3631.64 EUR)
 
 ══════════════════════════════════════════════════════════════
 ```
@@ -618,15 +672,15 @@ print(res_mix)
 <summary><b>Julia</b></summary>
 
 ```julia
-steuer = tax_profile(; base_rate = 2.5)
-anspar(strategie; tax = steuer, rebalance = rebalance_plan(1; unit = "year", thresh = 5)) =
-    simulation(data, strategie; start_value = 10000,
+taxes = tax_profile(; base_rate = 2.5)
+savings_phase(strategy; tax = taxes, rebalance = rebalance_plan(1; unit = "year", thresh = 5)) =
+    simulation(data, strategy; start_value = 10000,
                costs     = sim_costs(; order_fee = 1, dca_fee = 0),
                dca       = dca_plan(300, 1; unit = "month"),
                rebalance = rebalance,
                tax       = tax)
-res_mix = anspar(mix)
-res_kl  = anspar(klassisch)
+res_mix = savings_phase(mix)
+res_classic = savings_phase(classic)
 display(res_mix)
 ```
 
@@ -639,7 +693,7 @@ display(res_mix)
   ─────────────────────
   CAGR:             +7.43% (geldgewichtet, XIRR)
   TTWROR:           +7.58% (zeitgewichtet)
-  Endwert:          201375.05 EUR
+  Endwert:          201501.11 EUR
   Eingezahlt:       81700.00 EUR (Start + Sparraten)
 
   Risiko (zeitgewichtet, ohne Einzahlungseffekte)
@@ -653,36 +707,36 @@ display(res_mix)
   Kennzahlen
   ─────────────────────
   Sharpe:           +1.016
-  Sortino:          +1.519
-  Calmar:           +0.602
+  Sortino:          +1.518
+  Calmar:           +0.601
   Omega:            +1.171
   Gain/Pain:        +0.171
-  Serenity:         +14.076
-  Martin Ratio:     +1.773
+  Serenity:         +1.284
+  Martin Ratio:     +1.775
   (Calmar, Serenity, Martin mit TTWROR)
 
   Verteilung
   ─────────────────────
   Mittel je Tag:    +0.0291%
-  Std.-Abw. je Tag: 0.4622%
+  Std.-Abw. je Tag: 0.4621%
   Schiefe:          0.023
   Wölbung:          -0.012
 
   Steuern
   ─────────────────────
-  Gezahlte Steuern: 6716.09 EUR
+  Gezahlte Steuern: 6637.06 EUR
   Verlustvortrag:   0.00 EUR (§ 20) / 0.00 EUR (§ 23)
-  SPB genutzt:      13768.74 EUR (Ersparnis: 3631.51 EUR)
+  SPB genutzt:      13769.25 EUR (Ersparnis: 3631.64 EUR)
 
 ══════════════════════════════════════════════════════════════
 ```
 
 </details>
 
-**Einordnung:** Aus 81.700 EUR Einzahlungen werden 201.375 EUR,
+**Einordnung:** Aus 81.700 EUR Einzahlungen werden 201.501 EUR,
 eine geldgewichtete Rendite (XIRR) von 7,43 % p. a. Der größte Rückgang
 des zeitgewichteten Wertindex beträgt 12,59 %. Bis zum Ende der
-Ansparphase hat die Mischung 6.716 EUR Steuern gezahlt; der
+Ansparphase hat die Mischung 6.637 EUR Steuern gezahlt; der
 Sparer-Pauschbetrag hat 13.769 EUR Erträge freigestellt und 3.632 EUR
 Steuer gespart. Die Gewinne, die noch im Depot stecken, sind dabei noch
 nicht versteuert.
@@ -699,22 +753,22 @@ Entnahmephase (Abschnitt „Entnahmephase mit Steuer“) über, und zwar mit sei
 <summary><b>R</b></summary>
 
 ```r
-ohne <- anspar(mix, tax = NULL)
-zeige(Endwert_ohne_Steuer      = tail(ohne$worth, 1),
-      Endwert_mit_Steuer       = tail(res_mix$worth, 1),
-      Steuern_Mischung         = res_mix$tax_report$total_taxes_paid,
-      Steuern_60_40            = res_kl$tax_report$total_taxes_paid,
-      Steuern_Mischung_ohne_Reb = anspar(mix, rebalance = NULL)$tax_report$total_taxes_paid,
-      Steuern_60_40_ohne_Reb   = anspar(klassisch, rebalance = NULL)$tax_report$total_taxes_paid)
+no_tax <- savings_phase(mix, tax = NULL)
+show_values(final_value_no_tax         = tail(no_tax$worth, 1),
+            final_value_with_tax       = tail(res_mix$worth, 1),
+            taxes_mix                  = res_mix$tax_report$total_taxes_paid,
+            taxes_60_40                = res_classic$tax_report$total_taxes_paid,
+            taxes_mix_no_rebalancing   = savings_phase(mix, rebalance = NULL)$tax_report$total_taxes_paid,
+            taxes_60_40_no_rebalancing = savings_phase(classic, rebalance = NULL)$tax_report$total_taxes_paid)
 ```
 
 ```text
-Endwert_ohne_Steuer               210345.41
-Endwert_mit_Steuer                201375.05
-Steuern_Mischung                    6716.09
-Steuern_60_40                       3237.10
-Steuern_Mischung_ohne_Reb            935.39
-Steuern_60_40_ohne_Reb              1200.41
+final_value_no_tax                210344.72
+final_value_with_tax              201501.11
+taxes_mix                           6637.06
+taxes_60_40                         3110.90
+taxes_mix_no_rebalancing             840.50
+taxes_60_40_no_rebalancing          1069.04
 ```
 
 </details>
@@ -723,22 +777,22 @@ Steuern_60_40_ohne_Reb              1200.41
 <summary><b>Python</b></summary>
 
 ```python
-ohne = anspar(mix, tax=None)
-zeige(Endwert_ohne_Steuer=ohne.worth[-1],
-      Endwert_mit_Steuer=res_mix.worth[-1],
-      Steuern_Mischung=res_mix.tax_report["total_taxes_paid"],
-      Steuern_60_40=res_kl.tax_report["total_taxes_paid"],
-      Steuern_Mischung_ohne_Reb=anspar(mix, rebalance=None).tax_report["total_taxes_paid"],
-      Steuern_60_40_ohne_Reb=anspar(klassisch, rebalance=None).tax_report["total_taxes_paid"])
+no_tax = savings_phase(mix, tax=None)
+show_values(final_value_no_tax=no_tax.worth[-1],
+            final_value_with_tax=res_mix.worth[-1],
+            taxes_mix=res_mix.tax_report["total_taxes_paid"],
+            taxes_60_40=res_classic.tax_report["total_taxes_paid"],
+            taxes_mix_no_rebalancing=savings_phase(mix, rebalance=None).tax_report["total_taxes_paid"],
+            taxes_60_40_no_rebalancing=savings_phase(classic, rebalance=None).tax_report["total_taxes_paid"])
 ```
 
 ```text
-Endwert_ohne_Steuer               210345.41
-Endwert_mit_Steuer                201375.05
-Steuern_Mischung                    6716.09
-Steuern_60_40                       3237.10
-Steuern_Mischung_ohne_Reb            935.39
-Steuern_60_40_ohne_Reb              1200.41
+final_value_no_tax                210344.72
+final_value_with_tax              201501.11
+taxes_mix                           6637.06
+taxes_60_40                         3110.90
+taxes_mix_no_rebalancing             840.50
+taxes_60_40_no_rebalancing          1069.04
 ```
 
 </details>
@@ -747,31 +801,31 @@ Steuern_60_40_ohne_Reb              1200.41
 <summary><b>Julia</b></summary>
 
 ```julia
-ohne = anspar(mix; tax = nothing)
-zeige(Endwert_ohne_Steuer  = ohne.worth[end],
-      Endwert_mit_Steuer   = res_mix.worth[end],
-      Steuern_Mischung     = res_mix.tax_report.total_taxes_paid,
-      Steuern_60_40        = res_kl.tax_report.total_taxes_paid,
-      Steuern_Mischung_ohne_Reb = anspar(mix; rebalance = nothing).tax_report.total_taxes_paid,
-      Steuern_60_40_ohne_Reb    = anspar(klassisch; rebalance = nothing).tax_report.total_taxes_paid)
+no_tax = savings_phase(mix; tax = nothing)
+show_values(final_value_no_tax         = no_tax.worth[end],
+            final_value_with_tax       = res_mix.worth[end],
+            taxes_mix                  = res_mix.tax_report.total_taxes_paid,
+            taxes_60_40                = res_classic.tax_report.total_taxes_paid,
+            taxes_mix_no_rebalancing   = savings_phase(mix; rebalance = nothing).tax_report.total_taxes_paid,
+            taxes_60_40_no_rebalancing = savings_phase(classic; rebalance = nothing).tax_report.total_taxes_paid)
 ```
 
 ```text
-Endwert_ohne_Steuer               210345.41
-Endwert_mit_Steuer                201375.05
-Steuern_Mischung                    6716.09
-Steuern_60_40                       3237.10
-Steuern_Mischung_ohne_Reb            935.39
-Steuern_60_40_ohne_Reb              1200.41
+final_value_no_tax                210344.72
+final_value_with_tax              201501.11
+taxes_mix                           6637.06
+taxes_60_40                         3110.90
+taxes_mix_no_rebalancing             840.50
+taxes_60_40_no_rebalancing          1069.04
 ```
 
 </details>
 
 **Einordnung:** Ohne Steuer stünden am Ende 210.345 EUR im
-Depot, 8.970 EUR mehr. Die Mischung zahlt mehr als doppelt so viel Steuer
-wie 60/40 (6.716 gegen 3.237 EUR). Das liegt am Rebalancing: Ohne
-Umschichten zahlt die Mischung sogar weniger als 60/40 (935 gegen
-1.200 EUR). Rebalancing verkauft, was gestiegen ist, und realisiert damit
+Depot, 8.844 EUR mehr. Die Mischung zahlt mehr als doppelt so viel Steuer
+wie 60/40 (6.637 gegen 3.111 EUR). Das liegt am Rebalancing: Ohne
+Umschichten zahlt die Mischung sogar weniger als 60/40 (841 gegen
+1.069 EUR). Rebalancing verkauft, was gestiegen ist, und realisiert damit
 Gewinne; die des Rohstoff-ETC sind ohne Teilfreistellung voll
 steuerpflichtig. Mit
 `income = income_tariff()` und `guenstigerpruefung = TRUE` rechnet
@@ -789,7 +843,7 @@ auch Alpha, Beta und Capture-Werte; das Dashboard zeichnet `plot(res_mix)` (R),
 <summary><b>R</b></summary>
 
 ```r
-da <- result_analysis(list(klassisch = res_kl, mix = res_mix), benchmark = "klassisch")
+da <- result_analysis(list(classic = res_classic, mix = res_mix), benchmark = "classic")
 da
 plot(res_mix)
 ```
@@ -800,19 +854,19 @@ plot(res_mix)
 ══════════════════════════════════════════════════════════════
   Zeitraum: 2005-01-03 bis 2024-12-31 (20.0 Jahre)
 
-                               klassisch         mix
-  Gesamtrendite                 323.25 %    330.70 %
-  CAGR (TWR)                      7.48 %      7.58 %
-  MWRR (geldgewichtet)            6.72 %      7.43 %
-  Volatilität p. a.              10.25 %      7.47 %
+                                 classic         mix
+  Gesamtrendite                 323.36 %    330.51 %
+  CAGR (TWR)                      7.49 %      7.58 %
+  MWRR (geldgewichtet)            6.73 %      7.43 %
+  Volatilität p. a.              10.25 %      7.46 %
   Sharpe                           0.756       1.016
-  Sortino                          1.112       1.519
-  Calmar                           0.372       0.602
+  Sortino                          1.113       1.520
+  Calmar                           0.372       0.601
   Max. Drawdown                  20.10 %     12.59 %
 ...
-  Steuern                          3 237       6 716
+  Steuern                          3 111       6 637
 
-  Gegen Benchmark 'klassisch'
+  Gegen Benchmark 'classic'
                                      mix
   Alpha p. a.                     2.44 %
   Beta                             0.664
@@ -824,7 +878,7 @@ plot(res_mix)
   Aktive Rendite p. a.            0.09 %
   Tracking Error                  4.60 %
   Information Ratio               -0.035
-  M² (Modigliani)                10.41 %
+  M² (Modigliani)                10.42 %
 ══════════════════════════════════════════════════════════════
 ```
 
@@ -834,7 +888,7 @@ plot(res_mix)
 <summary><b>Python</b></summary>
 
 ```python
-da = simlev.result_analysis({"klassisch": res_kl, "mix": res_mix}, benchmark="klassisch")
+da = simlev.result_analysis({"classic": res_classic, "mix": res_mix}, benchmark="classic")
 print(da)
 res_mix.plot()
 ```
@@ -845,19 +899,19 @@ res_mix.plot()
 ══════════════════════════════════════════════════════════════
   Zeitraum: 2005-01-03 bis 2024-12-31 (20.0 Jahre)
 
-                               klassisch         mix
-  Gesamtrendite                 323.25 %    330.70 %
-  CAGR (TWR)                      7.48 %      7.58 %
-  MWRR (geldgewichtet)            6.72 %      7.43 %
-  Volatilität p. a.              10.25 %      7.47 %
+                                 classic         mix
+  Gesamtrendite                 323.36 %    330.51 %
+  CAGR (TWR)                      7.49 %      7.58 %
+  MWRR (geldgewichtet)            6.73 %      7.43 %
+  Volatilität p. a.              10.25 %      7.46 %
   Sharpe                           0.756       1.016
-  Sortino                          1.112       1.519
-  Calmar                           0.372       0.602
+  Sortino                          1.113       1.520
+  Calmar                           0.372       0.601
   Max. Drawdown                  20.10 %     12.59 %
 ...
-  Steuern                          3 237       6 716
+  Steuern                          3 111       6 637
 
-  Gegen Benchmark 'klassisch'
+  Gegen Benchmark 'classic'
                                      mix
   Alpha p. a.                     2.44 %
   Beta                             0.664
@@ -869,7 +923,7 @@ res_mix.plot()
   Aktive Rendite p. a.            0.09 %
   Tracking Error                  4.60 %
   Information Ratio               -0.035
-  M² (Modigliani)                10.41 %
+  M² (Modigliani)                10.42 %
 ══════════════════════════════════════════════════════════════
 ```
 
@@ -879,7 +933,7 @@ res_mix.plot()
 <summary><b>Julia</b></summary>
 
 ```julia
-da = result_analysis(RList("klassisch" => res_kl, "mix" => res_mix); benchmark = "klassisch")
+da = result_analysis(RList("classic" => res_classic, "mix" => res_mix); benchmark = "classic")
 display(da)
 plot_dashboard(res_mix)
 ```
@@ -890,19 +944,19 @@ plot_dashboard(res_mix)
 ══════════════════════════════════════════════════════════════
   Zeitraum: 2005-01-03 bis 2024-12-31 (20.0 Jahre)
 
-                               klassisch         mix
-  Gesamtrendite                 323.25 %    330.70 %
-  CAGR (TWR)                      7.48 %      7.58 %
-  MWRR (geldgewichtet)            6.72 %      7.43 %
-  Volatilität p. a.              10.25 %      7.47 %
+                                 classic         mix
+  Gesamtrendite                 323.36 %    330.51 %
+  CAGR (TWR)                      7.49 %      7.58 %
+  MWRR (geldgewichtet)            6.73 %      7.43 %
+  Volatilität p. a.              10.25 %      7.46 %
   Sharpe                           0.756       1.016
-  Sortino                          1.112       1.519
-  Calmar                           0.372       0.602
+  Sortino                          1.113       1.520
+  Calmar                           0.372       0.601
   Max. Drawdown                  20.10 %     12.59 %
 ...
-  Steuern                          3 237       6 716
+  Steuern                          3 111       6 637
 
-  Gegen Benchmark 'klassisch'
+  Gegen Benchmark 'classic'
                                      mix
   Alpha p. a.                     2.44 %
   Beta                             0.664
@@ -914,21 +968,21 @@ plot_dashboard(res_mix)
   Aktive Rendite p. a.            0.09 %
   Tracking Error                  4.60 %
   Information Ratio               -0.035
-  M² (Modigliani)                10.41 %
+  M² (Modigliani)                10.42 %
 ══════════════════════════════════════════════════════════════
 ```
 
 </details>
 
 <p align="center">
-  <img src="r/man/figures/README-ansparphase.png" alt="Dashboard der Ansparphase mit vier Anlageklassen" width="100%" />
+  <img src="assets/README-ansparphase.png" alt="Dashboard der Ansparphase mit vier Anlageklassen" width="100%" />
 </p>
 
 **Einordnung:** Die Mischung schwankt weniger als 60/40
-(Volatilität 7,47 % gegen 10,25 %, größter Rückgang 12,59 % gegen 20,10 %)
+(Volatilität 7,46 % gegen 10,25 %, größter Rückgang 12,59 % gegen 20,10 %)
 und hat die höhere Sharpe Ratio (1,016 gegen 0,756). Die zeitgewichtete
-Rendite ist etwas höher (7,58 % gegen 7,48 % p. a.), die geldgewichtete
-ebenfalls (7,43 % gegen 6,72 %). Gegenüber 60/40 fängt sie
+Rendite ist etwas höher (7,58 % gegen 7,49 % p. a.), die geldgewichtete
+ebenfalls (7,43 % gegen 6,73 %). Gegenüber 60/40 fängt sie
 57 % der Verluste, aber 75 % der Gewinne ein (Down- und Up-Capture); das
 Beta liegt bei 0,66. Das Dashboard zeigt Depotwert und Einzahlungen,
 Drawdowns, die Verteilung der Tagesrenditen, rollierende Renditen,
@@ -951,14 +1005,14 @@ erfüllen.
 ```r
 cfg <- bootstrap_config(setNames(assets, assets), input = "prices")
 study <- bootstrap_study(data, cfg, "stationary", n = 100, params = list(L = 250),
-  dates = data$date, strategies = list(klassisch = klassisch, mix = mix),
+  dates = data$date, strategies = list(classic = classic, mix = mix),
   sim_args = list(start_value = 10000, costs = sim_costs(order_fee = 1, dca_fee = 0),
                   dca = dca_plan(300, 1, unit = "month"),
-                  rebalance = rebalance_plan(1, unit = "year", thresh = 5), tax = steuer),
+                  rebalance = rebalance_plan(1, unit = "year", thresh = 5), tax = taxes),
   seed = 1, keep_returns = "year", progress = FALSE)
 summary(study)
 p <- bootstrap_probability(study, max_drawdown > 0.2)
-zeige(P_Drawdown_ueber_20_klassisch = p$probability[1], P_Drawdown_ueber_20_mix = p$probability[2])
+show_values(p_drawdown_over_20_classic = p$probability[1], p_drawdown_over_20_mix = p$probability[2])
 ```
 
 ```text
@@ -969,32 +1023,32 @@ zeige(P_Drawdown_ueber_20_klassisch = p$probability[1], P_Drawdown_ueber_20_mix 
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           7.28%      3.98%     6.09%     7.02%     8.56%    10.89%
+  classic             7.29%      3.98%     6.09%     7.03%     8.57%    10.90%
   mix                 7.50%      5.38%     6.63%     7.37%     8.29%    10.13%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           7.30%      4.32%     6.03%     7.28%     8.22%    10.86%
-  mix                 7.54%      5.18%     6.67%     7.45%     8.38%    10.58%
+  classic             7.30%      4.31%     6.03%     7.28%     8.22%    10.86%
+  mix                 7.54%      5.17%     6.67%     7.45%     8.38%    10.57%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch          22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
+  classic            22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
   mix                13.96%     10.47%    11.98%    13.25%    15.83%    18.72%
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           0.737      0.458     0.619     0.737     0.823     1.051
+  classic             0.737      0.458     0.619     0.737     0.823     1.051
   mix                 1.002      0.722     0.898     1.007     1.103     1.371
 
 ...
   final_value
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch          206786     130469    169627    191183    233484    318221
-  mix                207569     155174    181776    199866    225262    287257
+  classic            206920     130492    169694    191302    233713    318455
+  mix                207645     155203    181858    199937    225451    287417
 ══════════════════════════════════════════════════════════════
-P_Drawdown_ueber_20_klassisch          0.62
-P_Drawdown_ueber_20_mix                0.03
+p_drawdown_over_20_classic             0.62
+p_drawdown_over_20_mix                 0.03
 ```
 
 </details>
@@ -1005,14 +1059,14 @@ P_Drawdown_ueber_20_mix                0.03
 ```python
 cfg = simlev.bootstrap_config({a: a for a in assets}, input="prices")
 study = simlev.bootstrap_study(data, cfg, "stationary", n=100, params={"L": 250},
-    dates=data["date"], strategies={"klassisch": klassisch, "mix": mix},
+    dates=data["date"], strategies={"classic": classic, "mix": mix},
     sim_args={"start_value": 10000, "costs": simlev.sim_costs(order_fee=1, dca_fee=0),
               "dca": simlev.dca_plan(300, 1, unit="month"),
-              "rebalance": simlev.rebalance_plan(span=1, unit="year", thresh=5), "tax": steuer},
+              "rebalance": simlev.rebalance_plan(span=1, unit="year", thresh=5), "tax": taxes},
     seed=1, keep_returns="year", progress=False)
 print(simlev.summary(study))
 p = simlev.bootstrap_probability(study, "max_drawdown > 0.2")
-zeige(P_Drawdown_ueber_20_klassisch=p["probability"][0], P_Drawdown_ueber_20_mix=p["probability"][1])
+show_values(p_drawdown_over_20_classic=p["probability"][0], p_drawdown_over_20_mix=p["probability"][1])
 ```
 
 ```text
@@ -1023,32 +1077,32 @@ zeige(P_Drawdown_ueber_20_klassisch=p["probability"][0], P_Drawdown_ueber_20_mix
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           7.28%      3.98%     6.09%     7.02%     8.56%    10.89%
+  classic             7.29%      3.98%     6.09%     7.03%     8.57%    10.90%
   mix                 7.50%      5.38%     6.63%     7.37%     8.29%    10.13%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           7.30%      4.32%     6.03%     7.28%     8.22%    10.86%
-  mix                 7.54%      5.18%     6.67%     7.45%     8.38%    10.58%
+  classic             7.30%      4.31%     6.03%     7.28%     8.22%    10.86%
+  mix                 7.54%      5.17%     6.67%     7.45%     8.38%    10.57%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch          22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
+  classic            22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
   mix                13.96%     10.47%    11.98%    13.25%    15.83%    18.72%
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           0.737      0.458     0.619     0.737     0.823     1.051
+  classic             0.737      0.458     0.619     0.737     0.823     1.051
   mix                 1.002      0.722     0.898     1.007     1.103     1.371
 
 ...
   final_value
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch          206786     130469    169627    191183    233484    318221
-  mix                207569     155174    181776    199866    225262    287257
+  classic            206920     130492    169694    191302    233713    318455
+  mix                207645     155203    181858    199937    225451    287417
 ══════════════════════════════════════════════════════════════
-P_Drawdown_ueber_20_klassisch          0.62
-P_Drawdown_ueber_20_mix                0.03
+p_drawdown_over_20_classic             0.62
+p_drawdown_over_20_mix                 0.03
 ```
 
 </details>
@@ -1059,14 +1113,14 @@ P_Drawdown_ueber_20_mix                0.03
 ```julia
 cfg = bootstrap_config(RList((a => a for a in assets)...); input = "prices")
 study = bootstrap_study(data, cfg, "stationary"; n = 100, params = (L = 250,),
-    dates = data["date"], strategies = (klassisch = klassisch, mix = mix),
+    dates = data["date"], strategies = (classic = classic, mix = mix),
     sim_args = (start_value = 10000, costs = sim_costs(; order_fee = 1, dca_fee = 0),
                 dca = dca_plan(300, 1; unit = "month"),
-                rebalance = rebalance_plan(1; unit = "year", thresh = 5), tax = steuer),
+                rebalance = rebalance_plan(1; unit = "year", thresh = 5), tax = taxes),
     seed = 1, keep_returns = "year", progress = false)
 display(r_summary(study))
 p = bootstrap_probability(study, "max_drawdown > 0.2")
-zeige(P_Drawdown_ueber_20_klassisch = p["probability"][1], P_Drawdown_ueber_20_mix = p["probability"][2])
+show_values(p_drawdown_over_20_classic = p["probability"][1], p_drawdown_over_20_mix = p["probability"][2])
 ```
 
 ```text
@@ -1077,32 +1131,32 @@ zeige(P_Drawdown_ueber_20_klassisch = p["probability"][1], P_Drawdown_ueber_20_m
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           7.28%      3.98%     6.09%     7.02%     8.56%    10.89%
+  classic             7.29%      3.98%     6.09%     7.03%     8.57%    10.90%
   mix                 7.50%      5.38%     6.63%     7.37%     8.29%    10.13%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           7.30%      4.32%     6.03%     7.28%     8.22%    10.86%
-  mix                 7.54%      5.18%     6.67%     7.45%     8.38%    10.58%
+  classic             7.30%      4.31%     6.03%     7.28%     8.22%    10.86%
+  mix                 7.54%      5.17%     6.67%     7.45%     8.38%    10.57%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch          22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
+  classic            22.28%     15.40%    19.39%    20.66%    25.15%    31.53%
   mix                13.96%     10.47%    11.98%    13.25%    15.83%    18.72%
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch           0.737      0.458     0.619     0.737     0.823     1.051
+  classic             0.737      0.458     0.619     0.737     0.823     1.051
   mix                 1.002      0.722     0.898     1.007     1.103     1.371
 
 ...
   final_value
   Strategie          Mittel        q05       q25       q50       q75       q95
-  klassisch          206786     130469    169627    191183    233484    318221
-  mix                207569     155174    181776    199866    225262    287257
+  classic            206920     130492    169694    191302    233713    318455
+  mix                207645     155203    181858    199937    225451    287417
 ══════════════════════════════════════════════════════════════
-P_Drawdown_ueber_20_klassisch          0.62
-P_Drawdown_ueber_20_mix                0.03
+p_drawdown_over_20_classic             0.62
+p_drawdown_over_20_mix                 0.03
 ```
 
 </details>
@@ -1112,8 +1166,8 @@ bestehen: Die Mischung hat in allen gezeigten Quantilen die höhere Sharpe
 Ratio und den kleineren größten Rückgang (im 95-%-Quantil 18,72 % gegen
 31,53 %). Einen Rückgang von mehr als 20 % erleben 62 % der Pfade von
 60/40, aber nur 3 % der Pfade der Mischung. Auch bei der Rendite liegt die
-Mischung im Median leicht vorn (XIRR 7,37 % gegen 7,02 %); 60/40 streut
-breiter (5-%-Quantil 3,98 % gegen 5,38 %, 95-%-Quantil 10,89 % gegen
+Mischung im Median leicht vorn (XIRR 7,37 % gegen 7,03 %); 60/40 streut
+breiter (5-%-Quantil 3,98 % gegen 5,38 %, 95-%-Quantil 10,90 % gegen
 10,13 %). Der echte Lauf der Mischung (7,43 %) liegt zwischen Median und
 75-%-Quantil.
 
@@ -1134,6 +1188,7 @@ Hidden-Markov-Modell: 2 Zustände auf AKTIEN (week), 1043 Perioden, logL 2485.6,
 
   Z1: Anteil 3 %, erwartete Dauer 7.3 Perioden, Rendite -76.8 % p. a., Vola 9.6 %
   Z2: Anteil 97 %, erwartete Dauer 277.4 Perioden, Rendite 11.3 % p. a., Vola 16.2 %
+  Schritte: 225
 
 Übergangsmatrix
       Z1    Z2
@@ -1157,6 +1212,7 @@ Hidden-Markov-Modell: 2 Zustände auf AKTIEN (week), 1043 Perioden, logL 2485.6,
 
   Z1: Anteil 3 %, erwartete Dauer 7.3 Perioden, Rendite -76.8 % p. a., Vola 9.6 %
   Z2: Anteil 97 %, erwartete Dauer 277.4 Perioden, Rendite 11.3 % p. a., Vola 16.2 %
+  Schritte: 225
 
 Übergangsmatrix
       Z1    Z2
@@ -1180,6 +1236,7 @@ Hidden-Markov-Modell: 2 Zustände auf AKTIEN (week), 1043 Perioden, logL 2485.6,
 
   Z1: Anteil 3 %, erwartete Dauer 7.3 Perioden, Rendite -76.8 % p. a., Vola 9.6 %
   Z2: Anteil 97 %, erwartete Dauer 277.4 Perioden, Rendite 11.3 % p. a., Vola 16.2 %
+  Schritte: 225
 
 Übergangsmatrix
       Z1    Z2
@@ -1223,23 +1280,23 @@ ROHSTOFFE  0.099   -0.136     1.000    0.050
 MFUTURES  -0.024   -0.064     0.077    1.000
 
 Tail-Abhängigkeit je Paar
-                 Paar Kendall lamL 0.05 lamU 0.05 lamL 0.1 lamU 0.1     Copula
-    AKTIEN ~ ANLEIHEN   0.061      0.10      0.08     0.12     0.09      frank
-   AKTIEN ~ ROHSTOFFE   0.062      0.12      0.08     0.17     0.10    clayton
-    AKTIEN ~ MFUTURES  -0.016      0.08      0.04     0.11     0.12 gumbel_270
- ANLEIHEN ~ ROHSTOFFE  -0.078      0.02      0.02     0.06     0.05   gaussian
-  ANLEIHEN ~ MFUTURES  -0.042      0.04      0.04     0.07     0.12 clayton_90
- ROHSTOFFE ~ MFUTURES   0.050      0.10      0.06     0.12     0.15 gumbel_180
- Cop. lamL Cop. lamU     t: rho/nu
-      0.00      0.00  0.09 / 189.0
-      0.01      0.00  0.10 / 175.7
-      0.00      0.00  -0.03 / 58.2
-      0.00      0.00  -0.13 / 57.4
-      0.00      0.00 -0.07 / 500.0
-      0.06      0.00  0.08 / 500.0
+                 Paar Kendall lamL 0.05 lamU 0.05 lamL 0.1 lamU 0.1
+    AKTIEN ~ ANLEIHEN   0.061      0.10      0.08     0.12     0.09
+   AKTIEN ~ ROHSTOFFE   0.062      0.12      0.08     0.17     0.10
+    AKTIEN ~ MFUTURES  -0.016      0.08      0.04     0.11     0.12
+ ANLEIHEN ~ ROHSTOFFE  -0.078      0.02      0.02     0.06     0.05
+  ANLEIHEN ~ MFUTURES  -0.042      0.04      0.04     0.07     0.12
+ ROHSTOFFE ~ MFUTURES   0.050      0.10      0.06     0.12     0.15
+       Copula Cop. lamL Cop. lamU     t: rho/nu
+        frank      0.00      0.00  0.09 / 189.0
+      clayton      0.01      0.00  0.10 / 175.7
+ galambos_270      0.00      0.00  -0.03 / 58.2
+ galambos_270      0.00      0.00  -0.13 / 57.4
+   clayton_90      0.00      0.00 -0.07 / 500.0
+   gumbel_180      0.06      0.00  0.08 / 500.0
   (Unabhängigkeit: lam(q) ~ q; Gauß-Abhängigkeit: lam -> 0 für kleine q)
 
-DCC(1,1): a = 0.0018, b = 0.9757 (Persistenz 0.9775); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
+DCC(1,1): a = 0.0018, b = 0.9756 (Persistenz 0.9774); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
 ```
 
 </details>
@@ -1262,23 +1319,23 @@ ROHSTOFFE  0.099   -0.136     1.000    0.050
 MFUTURES  -0.024   -0.064     0.077    1.000
 
 Tail-Abhängigkeit je Paar
-                 Paar Kendall lamL 0.05 lamU 0.05 lamL 0.1 lamU 0.1     Copula
-    AKTIEN ~ ANLEIHEN   0.061      0.10      0.08     0.12     0.09      frank
-   AKTIEN ~ ROHSTOFFE   0.062      0.12      0.08     0.17     0.10    clayton
-    AKTIEN ~ MFUTURES  -0.016      0.08      0.04     0.11     0.12 gumbel_270
- ANLEIHEN ~ ROHSTOFFE  -0.078      0.02      0.02     0.06     0.05   gaussian
-  ANLEIHEN ~ MFUTURES  -0.042      0.04      0.04     0.07     0.12 clayton_90
- ROHSTOFFE ~ MFUTURES   0.050      0.10      0.06     0.12     0.15 gumbel_180
- Cop. lamL Cop. lamU     t: rho/nu
-      0.00      0.00  0.09 / 189.0
-      0.01      0.00  0.10 / 175.7
-      0.00      0.00  -0.03 / 58.2
-      0.00      0.00  -0.13 / 57.4
-      0.00      0.00 -0.07 / 500.0
-      0.06      0.00  0.08 / 500.0
+                 Paar Kendall lamL 0.05 lamU 0.05 lamL 0.1 lamU 0.1
+    AKTIEN ~ ANLEIHEN   0.061      0.10      0.08     0.12     0.09
+   AKTIEN ~ ROHSTOFFE   0.062      0.12      0.08     0.17     0.10
+    AKTIEN ~ MFUTURES  -0.016      0.08      0.04     0.11     0.12
+ ANLEIHEN ~ ROHSTOFFE  -0.078      0.02      0.02     0.06     0.05
+  ANLEIHEN ~ MFUTURES  -0.042      0.04      0.04     0.07     0.12
+ ROHSTOFFE ~ MFUTURES   0.050      0.10      0.06     0.12     0.15
+       Copula Cop. lamL Cop. lamU     t: rho/nu
+        frank      0.00      0.00  0.09 / 189.0
+      clayton      0.01      0.00  0.10 / 175.7
+ galambos_270      0.00      0.00  -0.03 / 58.2
+ galambos_270      0.00      0.00  -0.13 / 57.4
+   clayton_90      0.00      0.00 -0.07 / 500.0
+   gumbel_180      0.06      0.00  0.08 / 500.0
   (Unabhängigkeit: lam(q) ~ q; Gauß-Abhängigkeit: lam -> 0 für kleine q)
 
-DCC(1,1): a = 0.0018, b = 0.9757 (Persistenz 0.9775); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
+DCC(1,1): a = 0.0018, b = 0.9756 (Persistenz 0.9774); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
 ```
 
 </details>
@@ -1301,23 +1358,23 @@ ROHSTOFFE  0.099   -0.136     1.000    0.050
 MFUTURES  -0.024   -0.064     0.077    1.000
 
 Tail-Abhängigkeit je Paar
-                 Paar Kendall lamL 0.05 lamU 0.05 lamL 0.1 lamU 0.1     Copula
-    AKTIEN ~ ANLEIHEN   0.061      0.10      0.08     0.12     0.09      frank
-   AKTIEN ~ ROHSTOFFE   0.062      0.12      0.08     0.17     0.10    clayton
-    AKTIEN ~ MFUTURES  -0.016      0.08      0.04     0.11     0.12 gumbel_270
- ANLEIHEN ~ ROHSTOFFE  -0.078      0.02      0.02     0.06     0.05   gaussian
-  ANLEIHEN ~ MFUTURES  -0.042      0.04      0.04     0.07     0.12 clayton_90
- ROHSTOFFE ~ MFUTURES   0.050      0.10      0.06     0.12     0.15 gumbel_180
- Cop. lamL Cop. lamU     t: rho/nu
-      0.00      0.00  0.09 / 189.0
-      0.01      0.00  0.10 / 175.7
-      0.00      0.00  -0.03 / 58.2
-      0.00      0.00  -0.13 / 57.4
-      0.00      0.00 -0.07 / 500.0
-      0.06      0.00  0.08 / 500.0
+                 Paar Kendall lamL 0.05 lamU 0.05 lamL 0.1 lamU 0.1
+    AKTIEN ~ ANLEIHEN   0.061      0.10      0.08     0.12     0.09
+   AKTIEN ~ ROHSTOFFE   0.062      0.12      0.08     0.17     0.10
+    AKTIEN ~ MFUTURES  -0.016      0.08      0.04     0.11     0.12
+ ANLEIHEN ~ ROHSTOFFE  -0.078      0.02      0.02     0.06     0.05
+  ANLEIHEN ~ MFUTURES  -0.042      0.04      0.04     0.07     0.12
+ ROHSTOFFE ~ MFUTURES   0.050      0.10      0.06     0.12     0.15
+       Copula Cop. lamL Cop. lamU     t: rho/nu
+        frank      0.00      0.00  0.09 / 189.0
+      clayton      0.01      0.00  0.10 / 175.7
+ galambos_270      0.00      0.00  -0.03 / 58.2
+ galambos_270      0.00      0.00  -0.13 / 57.4
+   clayton_90      0.00      0.00 -0.07 / 500.0
+   gumbel_180      0.06      0.00  0.08 / 500.0
   (Unabhängigkeit: lam(q) ~ q; Gauß-Abhängigkeit: lam -> 0 für kleine q)
 
-DCC(1,1): a = 0.0018, b = 0.9757 (Persistenz 0.9775); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
+DCC(1,1): a = 0.0018, b = 0.9756 (Persistenz 0.9774); Korrelation zuletzt: AKTIEN ~ ANLEIHEN 0.10, AKTIEN ~ ROHSTOFFE 0.11, AKTIEN ~ MFUTURES -0.02, ANLEIHEN ~ ROHSTOFFE -0.15, ANLEIHEN ~ MFUTURES -0.05, ROHSTOFFE ~ MFUTURES 0.07
 ```
 
 </details>
@@ -1327,6 +1384,9 @@ an den Vorgaben. Für die Krise zählen die Ränder: Die
 geschätzte Tail-Abhängigkeit der Copulas ist fast überall 0, die
 t-Copula landet bei ν zwischen 57 und 500 und ist damit nahe an der
 Gauß-Copula, und die DCC-Korrelation ist mit a = 0,0018 nahezu konstant.
+Je Paar gewinnt die Copula mit dem kleinsten AIC; zur Auswahl stehen auch
+Joe, Galambos und Tawn, hier wählen zwei Paare eine gedrehte
+Galambos-Copula.
 Das entspricht der Konstruktion der Daten: Eine gemeinsame
 Normalverteilung hat keine Randabhängigkeit, und die Korrelation ist fest.
 Die Diversifikation hält hier also auch in schlechten Wochen; das ist eine
@@ -1491,7 +1551,11 @@ Gewicht, knapp vor den Rohstoffen (15,6 %). Wer andere Erwartungen hat als
 die Kennzahlen der Daten, gibt sie vor (`mu` in
 `portfolio_optimize()`) oder nutzt Szenarien
 (`scenario_entropy_pooling()`); `portfolio_frontier()` zeigt die ganze
-Effizienzkurve.
+Effizienzkurve. `max_sharpe` und `max_diversification` löst SimLev als ein
+exaktes quadratisches Programm, `min_cvar` und `min_cdar` als exaktes
+lineares Programm. Als Kovarianz stehen neben der Stichprobe Ledoit-Wolf,
+EWMA, ein Rauschfilter und die Gerber-Statistik zur Wahl (`cov = "gerber"`
+in der Form der Autoren, die frühere Form als `"gerber_a1"`).
 
 ### Parametersuche, Überanpassung und Sensitivität
 
@@ -1511,13 +1575,13 @@ trend <- create_strategy(AKTIEN = asset_config("etf", trading = "signal", spread
 ps <- param_search(data,
   builder = function(p) list(strategy = trend, signal = function(df) signal_sma(df$AKTIEN, p$n)),
   space = param_space(n = c(20, 50, 100, 150, 200, 250, 300)),
-  sim_args = list(tax = steuer), objective = "sharpe")
+  sim_args = list(tax = taxes), objective = "sharpe")
 ps
 sharpe_deflated(ps)
 overfit_pbo(ps)
-halten <- simulation(data, create_strategy(AKTIEN = asset_config("etf", spread = 0.10, partial_exemption = 30)),
-                     tax = steuer)
-zeige(Sharpe_Halten = halten$statistics$sharpe, CAGR_Halten_Prozent = 100 * halten$cagr)
+hold <- simulation(data, create_strategy(AKTIEN = asset_config("etf", spread = 0.10, partial_exemption = 30)),
+                   tax = taxes)
+show_values(sharpe_hold = hold$statistics$sharpe, cagr_hold_percent = 100 * hold$cagr)
 ```
 
 ```text
@@ -1525,13 +1589,13 @@ zeige(Sharpe_Halten = halten$statistics$sharpe, CAGR_Halten_Prozent = 100 * halt
 Zielgröße: sharpe
 
  id   n   cagr max_drawdown sharpe ulcer_index trades plateau
-  2  50 7.22 %      25.11 %  0.623       0.100 18.157   0.455
-  3 100 5.07 %      29.66 %  0.452       0.131 13.105   0.454
-  7 300 4.50 %      29.92 %  0.397       0.163  7.453   0.384
-  6 250 4.07 %      31.21 %  0.371       0.169  7.853   0.372
-  5 200 3.75 %      29.17 %  0.347       0.156  8.854   0.334
-  1  20 2.87 %      36.76 %  0.289       0.150 32.713   0.456
-  4 150 2.88 %      31.17 %  0.285       0.180 12.655   0.362
+  2  50 7.22 %      25.11 %  0.623       0.099 17.507   0.455
+  3 100 5.07 %      29.66 %  0.452       0.131 12.805   0.454
+  7 300 4.50 %      29.92 %  0.397       0.163  7.203   0.384
+  6 250 4.07 %      31.21 %  0.371       0.169  7.703   0.372
+  5 200 3.75 %      29.17 %  0.347       0.156  8.754   0.334
+  1  20 2.87 %      36.76 %  0.289       0.149 32.163   0.456
+  4 150 2.88 %      31.17 %  0.285       0.180 12.605   0.362
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 
 Bester Punkt:   #2 (n = 50), sharpe = 0.623
@@ -1540,7 +1604,7 @@ Deflated Sharpe Ratio
   Punkt #2, 1044 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.619
   Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 2.1
-  Erwartetes Maximum ohne Können (p. a.):  0.065
+  Erwartetes Maximum ohne Können (p. a.):  0.069
   PSR (SR > 0):                         99.7 %
   DSR (SR > erwartetes Maximum):        99.4 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
@@ -1552,8 +1616,8 @@ Probability of Backtest Overfitting (PBO, CSCV)
   OOS-Verlustwahrscheinlichkeit:    1.2 %
   Gewählter Punkt OOS vor Median:   95.0 %
   Lesart: PBO nahe 0 = Auswahl trägt, um 57 % = Zufall (ungerade Punktezahl: (N + 1) / (2N)), darüber = Auswahl schadet.
-Sharpe_Halten                          0.62
-CAGR_Halten_Prozent                    9.00
+sharpe_hold                            0.62
+cagr_hold_percent                      9.00
 ```
 
 </details>
@@ -1567,13 +1631,13 @@ trend = simlev.create_strategy(AKTIEN=simlev.asset_config(asset_class="etf", tra
 ps = simlev.param_search(data,
     builder=lambda p: {"strategy": trend, "signal": lambda df: simlev.signal_sma(df["AKTIEN"], n=p["n"])},
     space=simlev.param_space(n=[20, 50, 100, 150, 200, 250, 300]),
-    sim_args={"tax": steuer}, objective="sharpe")
+    sim_args={"tax": taxes}, objective="sharpe")
 print(ps)
 print(simlev.sharpe_deflated(ps))
 print(simlev.overfit_pbo(ps))
-halten = simlev.simulation(data, simlev.create_strategy(AKTIEN=simlev.asset_config(asset_class="etf", spread=0.10,
-                           partial_exemption=30)), tax=steuer)
-zeige(Sharpe_Halten=halten.statistics["sharpe"], CAGR_Halten_Prozent=100 * halten.cagr)
+hold = simlev.simulation(data, simlev.create_strategy(AKTIEN=simlev.asset_config(asset_class="etf", spread=0.10,
+                         partial_exemption=30)), tax=taxes)
+show_values(sharpe_hold=hold.statistics["sharpe"], cagr_hold_percent=100 * hold.cagr)
 ```
 
 ```text
@@ -1581,13 +1645,13 @@ zeige(Sharpe_Halten=halten.statistics["sharpe"], CAGR_Halten_Prozent=100 * halte
 Zielgröße: sharpe
 
  id   n   cagr max_drawdown sharpe ulcer_index trades plateau
-  2  50 7.22 %      25.11 %  0.623       0.100 18.157   0.455
-  3 100 5.07 %      29.66 %  0.452       0.131 13.105   0.454
-  7 300 4.50 %      29.92 %  0.397       0.163  7.453   0.384
-  6 250 4.07 %      31.21 %  0.371       0.169  7.853   0.372
-  5 200 3.75 %      29.17 %  0.347       0.156  8.854   0.334
-  1  20 2.87 %      36.76 %  0.289       0.150 32.713   0.456
-  4 150 2.88 %      31.17 %  0.285       0.180 12.655   0.362
+  2  50 7.22 %      25.11 %  0.623       0.099 17.507   0.455
+  3 100 5.07 %      29.66 %  0.452       0.131 12.805   0.454
+  7 300 4.50 %      29.92 %  0.397       0.163  7.203   0.384
+  6 250 4.07 %      31.21 %  0.371       0.169  7.703   0.372
+  5 200 3.75 %      29.17 %  0.347       0.156  8.754   0.334
+  1  20 2.87 %      36.76 %  0.289       0.149 32.163   0.456
+  4 150 2.88 %      31.17 %  0.285       0.180 12.605   0.362
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 
 Bester Punkt:   #2 (n = 50), sharpe = 0.623
@@ -1596,7 +1660,7 @@ Deflated Sharpe Ratio
   Punkt #2, 1044 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.619
   Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 2.1
-  Erwartetes Maximum ohne Können (p. a.):  0.065
+  Erwartetes Maximum ohne Können (p. a.):  0.069
   PSR (SR > 0):                         99.7 %
   DSR (SR > erwartetes Maximum):        99.4 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
@@ -1608,8 +1672,8 @@ Probability of Backtest Overfitting (PBO, CSCV)
   OOS-Verlustwahrscheinlichkeit:    1.2 %
   Gewählter Punkt OOS vor Median:   95.0 %
   Lesart: PBO nahe 0 = Auswahl trägt, um 57 % = Zufall (ungerade Punktezahl: (N + 1) / (2N)), darüber = Auswahl schadet.
-Sharpe_Halten                          0.62
-CAGR_Halten_Prozent                    9.00
+sharpe_hold                            0.62
+cagr_hold_percent                      9.00
 ```
 
 </details>
@@ -1623,13 +1687,13 @@ trend = create_strategy(AKTIEN = asset_config("etf", "signal"; spread = 0.10,
 ps = param_search(data;
     builder = p -> (strategy = trend, signal = df -> signal_sma(df["AKTIEN"], p["n"])),
     space = param_space(n = [20, 50, 100, 150, 200, 250, 300]),
-    sim_args = (tax = steuer,), objective = "sharpe")
+    sim_args = (tax = taxes,), objective = "sharpe")
 display(ps)
 display(sharpe_deflated(ps))
 display(overfit_pbo(ps))
-halten = simulation(data, create_strategy(AKTIEN = asset_config("etf"; spread = 0.10, partial_exemption = 30));
-                    tax = steuer)
-zeige(Sharpe_Halten = halten.statistics["sharpe"], CAGR_Halten_Prozent = 100 * halten.cagr)
+hold = simulation(data, create_strategy(AKTIEN = asset_config("etf"; spread = 0.10, partial_exemption = 30));
+                  tax = taxes)
+show_values(sharpe_hold = hold.statistics["sharpe"], cagr_hold_percent = 100 * hold.cagr)
 ```
 
 ```text
@@ -1637,13 +1701,13 @@ zeige(Sharpe_Halten = halten.statistics["sharpe"], CAGR_Halten_Prozent = 100 * h
 Zielgröße: sharpe
 
  id   n   cagr max_drawdown sharpe ulcer_index trades plateau
-  2  50 7.22 %      25.11 %  0.623       0.100 18.157   0.455
-  3 100 5.07 %      29.66 %  0.452       0.131 13.105   0.454
-  7 300 4.50 %      29.92 %  0.397       0.163  7.453   0.384
-  6 250 4.07 %      31.21 %  0.371       0.169  7.853   0.372
-  5 200 3.75 %      29.17 %  0.347       0.156  8.854   0.334
-  1  20 2.87 %      36.76 %  0.289       0.150 32.713   0.456
-  4 150 2.88 %      31.17 %  0.285       0.180 12.655   0.362
+  2  50 7.22 %      25.11 %  0.623       0.099 17.507   0.455
+  3 100 5.07 %      29.66 %  0.452       0.131 12.805   0.454
+  7 300 4.50 %      29.92 %  0.397       0.163  7.203   0.384
+  6 250 4.07 %      31.21 %  0.371       0.169  7.703   0.372
+  5 200 3.75 %      29.17 %  0.347       0.156  8.754   0.334
+  1  20 2.87 %      36.76 %  0.289       0.149 32.163   0.456
+  4 150 2.88 %      31.17 %  0.285       0.180 12.605   0.362
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 
 Bester Punkt:   #2 (n = 50), sharpe = 0.623
@@ -1652,7 +1716,7 @@ Deflated Sharpe Ratio
   Punkt #2, 1044 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.619
   Versuche: 7 nominal, 2.1 effektiv (mittlere Korrelation 0.82), verwendet 2.1
-  Erwartetes Maximum ohne Können (p. a.):  0.065
+  Erwartetes Maximum ohne Können (p. a.):  0.069
   PSR (SR > 0):                         99.7 %
   DSR (SR > erwartetes Maximum):        99.4 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
@@ -1664,8 +1728,8 @@ Probability of Backtest Overfitting (PBO, CSCV)
   OOS-Verlustwahrscheinlichkeit:    1.2 %
   Gewählter Punkt OOS vor Median:   95.0 %
   Lesart: PBO nahe 0 = Auswahl trägt, um 57 % = Zufall (ungerade Punktezahl: (N + 1) / (2N)), darüber = Auswahl schadet.
-Sharpe_Halten                          0.62
-CAGR_Halten_Prozent                    9.00
+sharpe_hold                            0.62
+cagr_hold_percent                      9.00
 ```
 
 </details>
@@ -1678,7 +1742,7 @@ Halten. Das passt zu den Daten: Sie enthalten keinen
 Trend, den ein Filter ausnutzen könnte. Die beiden Prüfungen auf
 Überanpassung schlagen trotzdem nicht an, und das ist kein Widerspruch.
 Die Deflated Sharpe Ratio prüft, ob die beste Sharpe Ratio über dem
-Wert liegt, den sieben Versuche ohne jedes Können erwarten ließen (0,065
+Wert liegt, den sieben Versuche ohne jedes Können erwarten ließen (0,069
 p. a.); mit 0,619 tut sie das klar (DSR 99,4 %). Die PBO von 5,0 % sagt,
 dass die im Ausschnitt beste Variante meist auch außerhalb davon vorn
 liegt. Beide Prüfungen vergleichen gegen null bzw. die geprüften Varianten
@@ -1693,20 +1757,20 @@ Rhythmen mit und ohne Toleranzband von 5 Prozentpunkten:
 
 ```r
 sensitivity_rebalancing(data, mix,
-  frequencies = list(monat = c("month", 1), quartal = c("quarter", 1), jahr = c("year", 1)),
-  bands = c(NA, 5), sim_args = list(start_value = 10000, tax = steuer))
+  frequencies = list(monthly = c("month", 1), quarterly = c("quarter", 1), yearly = c("year", 1)),
+  bands = c(NA, 5), sim_args = list(start_value = 10000, tax = taxes))
 ```
 
 ```text
 Toleranzbänder: absolut (Prozentpunkte)
  frequency offset band   cagr max_drawdown sharpe ulcer_index  taxes trades
-     monat     NA    - 7.52 %      13.47 %  1.012       0.045 2261.8   48.9
-     monat     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    2.2
-   quartal     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.9
-   quartal     NA    5 7.72 %      12.78 %  1.020       0.045  778.5    2.2
-      jahr     NA    - 7.79 %      12.58 %  1.042       0.044  480.9    4.9
-      jahr     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.6
-      none     NA    - 7.59 %      17.97 %  0.866       0.061    0.0    0.3
+   monthly     NA    - 7.52 %      13.47 %  1.011       0.045 2261.8   48.0
+   monthly     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    1.8
+ quarterly     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.0
+ quarterly     NA    5 7.71 %      12.78 %  1.019       0.045  778.5    1.8
+    yearly     NA    - 7.79 %      12.58 %  1.042       0.043  480.9    4.0
+    yearly     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.2
+      none     NA    - 7.59 %      17.97 %  0.865       0.061    0.0    0.2
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 ```
 
@@ -1717,20 +1781,20 @@ cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 
 ```python
 print(simlev.sensitivity_rebalancing(data, mix,
-    frequencies={"monat": ["month", 1], "quartal": ["quarter", 1], "jahr": ["year", 1]},
-    bands=[np.nan, 5], sim_args={"start_value": 10000, "tax": steuer}))
+    frequencies={"monthly": ["month", 1], "quarterly": ["quarter", 1], "yearly": ["year", 1]},
+    bands=[np.nan, 5], sim_args={"start_value": 10000, "tax": taxes}))
 ```
 
 ```text
 Toleranzbänder: absolut (Prozentpunkte)
  frequency offset band   cagr max_drawdown sharpe ulcer_index  taxes trades
-     monat     NA    - 7.52 %      13.47 %  1.012       0.045 2261.8   48.9
-     monat     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    2.2
-   quartal     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.9
-   quartal     NA    5 7.72 %      12.78 %  1.020       0.045  778.5    2.2
-      jahr     NA    - 7.79 %      12.58 %  1.042       0.044  480.9    4.9
-      jahr     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.6
-      none     NA    - 7.59 %      17.97 %  0.866       0.061    0.0    0.3
+   monthly     NA    - 7.52 %      13.47 %  1.011       0.045 2261.8   48.0
+   monthly     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    1.8
+ quarterly     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.0
+ quarterly     NA    5 7.71 %      12.78 %  1.019       0.045  778.5    1.8
+    yearly     NA    - 7.79 %      12.58 %  1.042       0.043  480.9    4.0
+    yearly     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.2
+      none     NA    - 7.59 %      17.97 %  0.865       0.061    0.0    0.2
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 ```
 
@@ -1741,33 +1805,33 @@ cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 
 ```julia
 display(sensitivity_rebalancing(data, mix;
-    frequencies = RList("monat" => ("month", 1), "quartal" => ("quarter", 1), "jahr" => ("year", 1)),
-    bands = [missing, 5], sim_args = (start_value = 10000, tax = steuer)))
+    frequencies = RList("monthly" => ("month", 1), "quarterly" => ("quarter", 1), "yearly" => ("year", 1)),
+    bands = [missing, 5], sim_args = (start_value = 10000, tax = taxes)))
 ```
 
 ```text
 Toleranzbänder: absolut (Prozentpunkte)
  frequency offset band   cagr max_drawdown sharpe ulcer_index  taxes trades
-     monat     NA    - 7.52 %      13.47 %  1.012       0.045 2261.8   48.9
-     monat     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    2.2
-   quartal     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.9
-   quartal     NA    5 7.72 %      12.78 %  1.020       0.045  778.5    2.2
-      jahr     NA    - 7.79 %      12.58 %  1.042       0.044  480.9    4.9
-      jahr     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.6
-      none     NA    - 7.59 %      17.97 %  0.866       0.061    0.0    0.3
+   monthly     NA    - 7.52 %      13.47 %  1.011       0.045 2261.8   48.0
+   monthly     NA    5 7.66 %      12.92 %  1.018       0.044  669.2    1.8
+ quarterly     NA    - 7.71 %      13.01 %  1.034       0.044 1912.3   16.0
+ quarterly     NA    5 7.71 %      12.78 %  1.019       0.045  778.5    1.8
+    yearly     NA    - 7.79 %      12.58 %  1.042       0.043  480.9    4.0
+    yearly     NA    5 7.72 %      12.34 %  1.035       0.042  689.6    1.2
+      none     NA    - 7.59 %      17.97 %  0.865       0.061    0.0    0.2
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 ```
 
 </details>
 
 **Einordnung:** Ohne Rebalancing (`none`) fällt die Sharpe Ratio auf
-0,866, und der größte Rückgang steigt auf 17,97 %. Häufiges Umschichten
+0,865, und der größte Rückgang steigt auf 17,97 %. Häufiges Umschichten
 hält das Risiko klein, kostet aber Steuern: monatlich ohne Band
 2.262 EUR. Die Sharpe Ratio liegt bei allen Rhythmen mit Rebalancing
-zwischen 1,012 und 1,042. Monatlich und vierteljährlich senkt das
+zwischen 1,011 und 1,042. Monatlich und vierteljährlich senkt das
 Toleranzband die Zahl der Umschichtungen und die Steuer deutlich (auf
 669 bzw. 779 EUR), bei kaum veränderten Kennzahlen; jährlich senkt es die
-Zahl der Umschichtungen (1,6 gegen 4,9), die Steuer aber steigt (690 gegen
+Zahl der Umschichtungen (1,2 gegen 4,0), die Steuer aber steigt (690 gegen
 481 EUR). Das jährliche Rebalancing mit Band aus Abschnitt „Ansparphase
 mit `simulation()`“ hat den kleinsten größten Rückgang (12,34 %) und die
 wenigsten Umschichtungen, aber weder die höchste Sharpe Ratio noch die
@@ -1784,22 +1848,22 @@ mit Wechsel von Jahr zu Jahr (dynamische Programmierung nach Das u. a.
 <summary><b>R</b></summary>
 
 ```r
-kandidaten <- list(klassisch = c(AKTIEN = 0.6, ANLEIHEN = 0.4),
-                   mix       = c(AKTIEN = 0.4, ANLEIHEN = 0.3, ROHSTOFFE = 0.15, MFUTURES = 0.15),
-                   aktien    = c(AKTIEN = 1))
-planning_goal(portfolio_returns(data, kandidaten), start_value = 10000, goal = 250000,
+candidates <- list(classic  = c(AKTIEN = 0.6, ANLEIHEN = 0.4),
+                   mix      = c(AKTIEN = 0.4, ANLEIHEN = 0.3, ROHSTOFFE = 0.15, MFUTURES = 0.15),
+                   equities = c(AKTIEN = 1))
+planning_goal(portfolio_returns(data, candidates), start_value = 10000, goal = 250000,
               horizon = 20, contributions = 3600, seed = 1)
 ```
 
 ```text
 Zielplanung: Ziel 250 000 in 20 Perioden, Start 10 000, Zahlungen 3 600 je Periode
 Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, SE 0.7 Prozentpunkte; DP-Wert 62.1 %)
-Bester fester Kandidat: aktien mit 55.8 %
+Bester fester Kandidat: equities mit 55.8 %
 
-klassisch       mix    aktien
-     33.9      36.9      55.8
+ classic      mix equities
+    33.9     36.9     55.8
 
-Wahl im ersten Schritt: aktien
+Wahl im ersten Schritt: equities
 ```
 
 </details>
@@ -1808,22 +1872,22 @@ Wahl im ersten Schritt: aktien
 <summary><b>Python</b></summary>
 
 ```python
-kandidaten = {"klassisch": {"AKTIEN": 0.6, "ANLEIHEN": 0.4},
+candidates = {"classic": {"AKTIEN": 0.6, "ANLEIHEN": 0.4},
               "mix": {"AKTIEN": 0.4, "ANLEIHEN": 0.3, "ROHSTOFFE": 0.15, "MFUTURES": 0.15},
-              "aktien": {"AKTIEN": 1}}
-print(simlev.planning_goal(simlev.portfolio_returns(data, kandidaten), start_value=10000, goal=250000,
+              "equities": {"AKTIEN": 1}}
+print(simlev.planning_goal(simlev.portfolio_returns(data, candidates), start_value=10000, goal=250000,
                            horizon=20, contributions=3600, seed=1))
 ```
 
 ```text
 Zielplanung: Ziel 250 000 in 20 Perioden, Start 10 000, Zahlungen 3 600 je Periode
 Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, SE 0.7 Prozentpunkte; DP-Wert 62.1 %)
-Bester fester Kandidat: aktien mit 55.8 %
+Bester fester Kandidat: equities mit 55.8 %
 
-klassisch       mix    aktien
-     33.9      36.9      55.8
+ classic      mix equities
+    33.9     36.9     55.8
 
-Wahl im ersten Schritt: aktien
+Wahl im ersten Schritt: equities
 ```
 
 </details>
@@ -1832,22 +1896,22 @@ Wahl im ersten Schritt: aktien
 <summary><b>Julia</b></summary>
 
 ```julia
-kandidaten = RList("klassisch" => (AKTIEN = 0.6, ANLEIHEN = 0.4),
-                   "mix"       => (AKTIEN = 0.4, ANLEIHEN = 0.3, ROHSTOFFE = 0.15, MFUTURES = 0.15),
-                   "aktien"    => (AKTIEN = 1,))
-display(planning_goal(portfolio_returns(data, kandidaten), 10000, 250000, 20;
+candidates = RList("classic"  => (AKTIEN = 0.6, ANLEIHEN = 0.4),
+                   "mix"      => (AKTIEN = 0.4, ANLEIHEN = 0.3, ROHSTOFFE = 0.15, MFUTURES = 0.15),
+                   "equities" => (AKTIEN = 1,))
+display(planning_goal(portfolio_returns(data, candidates), 10000, 250000, 20;
                       contributions = 3600, seed = 1))
 ```
 
 ```text
 Zielplanung: Ziel 250 000 in 20 Perioden, Start 10 000, Zahlungen 3 600 je Periode
 Zielwahrscheinlichkeit dynamisch: 60.9 % (Vorwärtssimulation, SE 0.7 Prozentpunkte; DP-Wert 62.1 %)
-Bester fester Kandidat: aktien mit 55.8 %
+Bester fester Kandidat: equities mit 55.8 %
 
-klassisch       mix    aktien
-     33.9      36.9      55.8
+ classic      mix equities
+    33.9     36.9     55.8
 
-Wahl im ersten Schritt: aktien
+Wahl im ersten Schritt: equities
 ```
 
 </details>
@@ -1858,7 +1922,7 @@ Mischung das Ziel in 33,9 % bzw. 36,9 % der Fälle, reine Aktien in
 die Mischung jedes Jahr nach dem erreichten Vermögen neu wählt, kommt auf
 60,9 % und beginnt mit Aktien. Die Rechnung kennt nur die Jahresrenditen
 der Daten, keine Steuern und keine Kosten; der echte Lauf der Mischung
-endete in Abschnitt „Ansparphase mit `simulation()`“ nach Steuern bei 201.375 EUR.
+endete in Abschnitt „Ansparphase mit `simulation()`“ nach Steuern bei 201.501 EUR.
 
 ### Entnahmephase mit Steuer
 
@@ -1878,14 +1942,14 @@ von 15.000 EUR im Jahr an, etwa aus einer Rente.
 <summary><b>R</b></summary>
 
 ```r
-entnahme <- function(tax) {
+withdraw <- function(tax) {
   withdrawal_simulation(study, withdrawal_rule("constant", rate = 4), strategy = "mix",
                         years = 15, inflation = 2, start_value = res_mix,
                         partial_exemption = 12, sale_cost = 0.15, base_rate = 2.5, tax = tax)
 }
-wd <- entnahme(tax_profile())
+wd <- withdraw(tax_profile())
 wd
-wd_gp <- entnahme(tax_profile(guenstigerpruefung = TRUE, income = income_tariff(15000)))
+wd_gp <- withdraw(tax_profile(guenstigerpruefung = TRUE, income = income_tariff(15000)))
 wd_gp
 ```
 
@@ -1895,7 +1959,7 @@ wd_gp
 ══════════════════════════════════════════════════════════════
 
   Regel:            Konstante reale Entnahme (Bengen/Trinity)
-  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201375
+  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201501
   Steuern:          deutsche Privatperson (vereinfacht)
 
   Erfolgsquote:     100.0 % (Depot reicht für alle geplanten Entnahmen)
@@ -1903,24 +1967,24 @@ wd_gp
   SWR (5-%-Quantil PWR): 6.92 % der Startsumme
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
-  Endvermögen                      78194    112625    136476    162412    225257
-  Entnahme Jahr 1                   8055      8055      8055      8055      8055
-  Konsum Jahr 1                     8055      8055      8055      8055      8055
-  Konsum Jahr 10                    8055      8055      8055      8055      8055
+  Endvermögen                      78189    112641    136517    162466    225354
+  Entnahme Jahr 1                   8060      8060      8060      8060      8060
+  Konsum Jahr 1                     8060      8060      8060      8060      8060
+  Konsum Jahr 10                    8060      8060      8060      8060      8060
   Konsum Jahr 20                       –         –         –         –         –
   Konsum Jahr 30                       –         –         –         –         –
-  Konsum Durchschnitt               8055      8055      8055      8055      8055
-  Konsum Minimum                    8055      8055      8055      8055      8055
-  Sicherheitsäquiv. (g=2)           8055      8055      8055      8055      8055
+  Konsum Durchschnitt               8060      8060      8060      8060      8060
+  Konsum Minimum                    8060      8060      8060      8060      8060
+  Sicherheitsäquiv. (g=2)           8060      8060      8060      8060      8060
   Max. Konsumrückgang              0.00%     0.00%     0.00%     0.00%     0.00%
   PWR                              6.92%     7.72%     8.36%     8.99%    10.09%
-  Steuern gesamt                   18965     22627     24471     27049     31854
+  Steuern gesamt                   19041     22692     24527     27100     31906
 
 ══════════════════════════════════════════════════════════════
 ...
   Kapitalerhalt:    12.0 % (reales Endvermögen >= Start)
 ...
-  Steuern gesamt                   16406     19820     21531     23996     28659
+  Steuern gesamt                   16469     19878     21583     24043     28712
 ...
 ```
 
@@ -1930,13 +1994,13 @@ wd_gp
 <summary><b>Python</b></summary>
 
 ```python
-def entnahme(tax):
+def withdraw(tax):
     return simlev.withdrawal_simulation(study, rule=simlev.withdrawal_rule(type="constant", rate=4), strategy="mix",
                                         years=15, inflation=2, start_value=res_mix,
                                         partial_exemption=12, sale_cost=0.15, base_rate=2.5, tax=tax)
-wd = entnahme(simlev.tax_profile())
+wd = withdraw(simlev.tax_profile())
 print(wd)
-wd_gp = entnahme(simlev.tax_profile(guenstigerpruefung=True, income=simlev.income_tariff(15000)))
+wd_gp = withdraw(simlev.tax_profile(guenstigerpruefung=True, income=simlev.income_tariff(15000)))
 print(wd_gp)
 ```
 
@@ -1946,7 +2010,7 @@ print(wd_gp)
 ══════════════════════════════════════════════════════════════
 
   Regel:            Konstante reale Entnahme (Bengen/Trinity)
-  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201375
+  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201501
   Steuern:          deutsche Privatperson (vereinfacht)
 
   Erfolgsquote:     100.0 % (Depot reicht für alle geplanten Entnahmen)
@@ -1954,24 +2018,24 @@ print(wd_gp)
   SWR (5-%-Quantil PWR): 6.92 % der Startsumme
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
-  Endvermögen                      78194    112625    136476    162412    225257
-  Entnahme Jahr 1                   8055      8055      8055      8055      8055
-  Konsum Jahr 1                     8055      8055      8055      8055      8055
-  Konsum Jahr 10                    8055      8055      8055      8055      8055
+  Endvermögen                      78189    112641    136517    162466    225354
+  Entnahme Jahr 1                   8060      8060      8060      8060      8060
+  Konsum Jahr 1                     8060      8060      8060      8060      8060
+  Konsum Jahr 10                    8060      8060      8060      8060      8060
   Konsum Jahr 20                       –         –         –         –         –
   Konsum Jahr 30                       –         –         –         –         –
-  Konsum Durchschnitt               8055      8055      8055      8055      8055
-  Konsum Minimum                    8055      8055      8055      8055      8055
-  Sicherheitsäquiv. (g=2)           8055      8055      8055      8055      8055
+  Konsum Durchschnitt               8060      8060      8060      8060      8060
+  Konsum Minimum                    8060      8060      8060      8060      8060
+  Sicherheitsäquiv. (g=2)           8060      8060      8060      8060      8060
   Max. Konsumrückgang              0.00%     0.00%     0.00%     0.00%     0.00%
   PWR                              6.92%     7.72%     8.36%     8.99%    10.09%
-  Steuern gesamt                   18965     22627     24471     27049     31854
+  Steuern gesamt                   19041     22692     24527     27100     31906
 
 ══════════════════════════════════════════════════════════════
 ...
   Kapitalerhalt:    12.0 % (reales Endvermögen >= Start)
 ...
-  Steuern gesamt                   16406     19820     21531     23996     28659
+  Steuern gesamt                   16469     19878     21583     24043     28712
 ...
 ```
 
@@ -1981,12 +2045,12 @@ print(wd_gp)
 <summary><b>Julia</b></summary>
 
 ```julia
-entnahme(tax) = withdrawal_simulation(study, withdrawal_rule("constant"; rate = 4); strategy = "mix",
+withdraw(tax) = withdrawal_simulation(study, withdrawal_rule("constant"; rate = 4); strategy = "mix",
     years = 15, inflation = 2, start_value = res_mix,
     partial_exemption = 12, sale_cost = 0.15, base_rate = 2.5, tax = tax)
-wd = entnahme(tax_profile())
+wd = withdraw(tax_profile())
 display(wd)
-wd_gp = entnahme(tax_profile(; guenstigerpruefung = true, income = income_tariff(15000)))
+wd_gp = withdraw(tax_profile(; guenstigerpruefung = true, income = income_tariff(15000)))
 display(wd_gp)
 ```
 
@@ -1996,7 +2060,7 @@ display(wd_gp)
 ══════════════════════════════════════════════════════════════
 
   Regel:            Konstante reale Entnahme (Bengen/Trinity)
-  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201375
+  Pfade:            100 Pfade über 15 Jahre, Startvermögen 201501
   Steuern:          deutsche Privatperson (vereinfacht)
 
   Erfolgsquote:     100.0 % (Depot reicht für alle geplanten Entnahmen)
@@ -2004,37 +2068,37 @@ display(wd_gp)
   SWR (5-%-Quantil PWR): 6.92 % der Startsumme
 
   real, in Startkaufkraft            q05       q25       q50       q75       q95
-  Endvermögen                      78194    112625    136476    162412    225257
-  Entnahme Jahr 1                   8055      8055      8055      8055      8055
-  Konsum Jahr 1                     8055      8055      8055      8055      8055
-  Konsum Jahr 10                    8055      8055      8055      8055      8055
+  Endvermögen                      78189    112641    136517    162466    225354
+  Entnahme Jahr 1                   8060      8060      8060      8060      8060
+  Konsum Jahr 1                     8060      8060      8060      8060      8060
+  Konsum Jahr 10                    8060      8060      8060      8060      8060
   Konsum Jahr 20                       –         –         –         –         –
   Konsum Jahr 30                       –         –         –         –         –
-  Konsum Durchschnitt               8055      8055      8055      8055      8055
-  Konsum Minimum                    8055      8055      8055      8055      8055
-  Sicherheitsäquiv. (g=2)           8055      8055      8055      8055      8055
+  Konsum Durchschnitt               8060      8060      8060      8060      8060
+  Konsum Minimum                    8060      8060      8060      8060      8060
+  Sicherheitsäquiv. (g=2)           8060      8060      8060      8060      8060
   Max. Konsumrückgang              0.00%     0.00%     0.00%     0.00%     0.00%
   PWR                              6.92%     7.72%     8.36%     8.99%    10.09%
-  Steuern gesamt                   18965     22627     24471     27049     31854
+  Steuern gesamt                   19041     22692     24527     27100     31906
 
 ══════════════════════════════════════════════════════════════
 ...
   Kapitalerhalt:    12.0 % (reales Endvermögen >= Start)
 ...
-  Steuern gesamt                   16406     19820     21531     23996     28659
+  Steuern gesamt                   16469     19878     21583     24043     28712
 ...
 ```
 
 </details>
 
-**Einordnung:** Die Entnahme von 8.055 EUR im Jahr (4 % von
-201.375 EUR) gelingt auf allen 100 Pfaden; nach 15 Jahren liegt das reale
-Vermögen im Median bei 136.476 EUR, und 11 % der Pfade haben ihr
+**Einordnung:** Die Entnahme von 8.060 EUR im Jahr (4 % von
+201.501 EUR) gelingt auf allen 100 Pfaden; nach 15 Jahren liegt das reale
+Vermögen im Median bei 136.517 EUR, und 11 % der Pfade haben ihr
 Startvermögen real erhalten. Die höchste Anfangsrate, die auf 95 % der
 Pfade bis zum vollständigen Verzehr getragen hätte (SWR), liegt bei
 6,92 %. An Steuern fallen im Median
-24.471 EUR an (real). Mit Günstigerprüfung und 15.000 EUR übrigem zu
-versteuernden Einkommen sind es 21.531 EUR, weil der persönliche Tarif
+24.527 EUR an (real). Mit Günstigerprüfung und 15.000 EUR übrigem zu
+versteuernden Einkommen sind es 21.583 EUR, weil der persönliche Tarif
 dann unter der Abgeltungsteuer liegt. `withdrawal_rule()` kennt 14 Regeln, `withdrawal_max_rate()` sucht die
 höchste Anfangsrate für eine Ziel-Erfolgsquote.
 
@@ -2060,11 +2124,27 @@ und stehen in den Tutorials
 - **Datenaufbereitung**: `series_align()`, `series_splice()`,
   `series_convert_currency()`, `series_deflate()` und Indizes wie
   `index_bond()` und `index_total_return()`.
+- **Indikatoren und Signale**: 33 Funktionen `indicator_*` (gleitende
+  Mittel, Momentum, Volatilität, Bänder, Stopps, Trend, Regime, Drawdown,
+  Ehlers-Filter, Persistenz, Turbulenz), `momentum_score()` und die Signale
+  `signal_threshold()`, `signal_cross()` und `signal_*`. Fenster zählen
+  Handelstage (`series_trading_days()`), auch in den Regeltexten von
+  `tactical_rules()`.
+- **Steuertarife 2000 bis 2026**: `tax_tariff(year = …)` wählt den
+  Einkommensteuertarif eines Veranlagungsjahres (2000 und 2001 in DM wie im
+  Gesetz), `tax_tariff_compare()` vergleicht zwei Jahre.
 - **Szenarien und Tail-Risiko**: `scenario_entropy_pooling()`,
   `scenario_crisis()`, `scenario_copula()`, `copula_fit()`, `tail_covar()`.
+  Neben Gauß-, t-, Clayton-, Gumbel- und Frank-Copula gibt es Joe, Galambos
+  und Tawn mit ihren Drehungen; ab drei Reihen schätzt `copula_vine_fit()`
+  eine Vine-Copula (R-Vine nach Dißmann als Standard, C- und D-Vine
+  wählbar), die `scenario_copula()` für Szenarien nutzt.
 - **Statistische Prüfungen**: `sharpe_test()`, `sharpe_haircut()`,
   `overfit_reality_check()`, `overfit_walk_forward()`,
-  `portfolio_cpcv()`.
+  `portfolio_cpcv()`, `quantile_regression()`.
+- **Rollierende Optimierung**: `portfolio_rolling()` nimmt die
+  Fensterlänge auch als Zahl der Perioden (`periods`, bei Tagesdaten in
+  Handelstagen).
 - **Sparplan oder Einmalanlage**: `planning_lumpsum_vs_dca()`.
 
 ## Bitgleichheit
@@ -2080,15 +2160,15 @@ allen drei Sprachen gleich ist:
 <summary><b>R</b></summary>
 
 ```r
-bits <- function(x) paste(rev(as.character(writeBin(x, raw(), endian = "little"))), collapse = "")
-cat(bits(tail(res_mix$worth, 1)), bits(res_mix$tax_report$total_taxes_paid),
-    bits(wd$paths$taxes[1]), sep = "\n")
+hex_bits <- function(x) paste(rev(as.character(writeBin(x, raw(), endian = "little"))), collapse = "")
+cat(hex_bits(tail(res_mix$worth, 1)), hex_bits(res_mix$tax_report$total_taxes_paid),
+    hex_bits(wd$paths$taxes[1]), sep = "\n")
 ```
 
 ```text
-410894f85cbc3c16
-40ba3c17d02c18e3
-40d98a89aa06b34a
+410898e8dc40549e
+40b9ed104f955aec
+40d9972532ead857
 ```
 
 </details>
@@ -2097,15 +2177,15 @@ cat(bits(tail(res_mix$worth, 1)), bits(res_mix$tax_report$total_taxes_paid),
 <summary><b>Python</b></summary>
 
 ```python
-bits = lambda x: struct.pack(">d", x).hex()
-print(bits(res_mix.worth[-1]), bits(res_mix.tax_report["total_taxes_paid"]),
-      bits(wd.paths["taxes"][0]), sep="\n")
+hex_bits = lambda x: struct.pack(">d", x).hex()
+print(hex_bits(res_mix.worth[-1]), hex_bits(res_mix.tax_report["total_taxes_paid"]),
+      hex_bits(wd.paths["taxes"][0]), sep="\n")
 ```
 
 ```text
-410894f85cbc3c16
-40ba3c17d02c18e3
-40d98a89aa06b34a
+410898e8dc40549e
+40b9ed104f955aec
+40d9972532ead857
 ```
 
 </details>
@@ -2114,15 +2194,15 @@ print(bits(res_mix.worth[-1]), bits(res_mix.tax_report["total_taxes_paid"]),
 <summary><b>Julia</b></summary>
 
 ```julia
-bits(x) = string(reinterpret(UInt64, Float64(x)); base = 16, pad = 16)
-println(bits(res_mix.worth[end]), "\n", bits(res_mix.tax_report.total_taxes_paid), "\n",
-        bits(wd.paths["taxes"][1]))
+hex_bits(x) = string(reinterpret(UInt64, Float64(x)); base = 16, pad = 16)
+println(hex_bits(res_mix.worth[end]), "\n", hex_bits(res_mix.tax_report.total_taxes_paid), "\n",
+        hex_bits(wd.paths["taxes"][1]))
 ```
 
 ```text
-410894f85cbc3c16
-40ba3c17d02c18e3
-40d98a89aa06b34a
+410898e8dc40549e
+40b9ed104f955aec
+40d9972532ead857
 ```
 
 </details>
@@ -2182,11 +2262,11 @@ SimLev-Repos/
 ├── README.md, LICENSE.md
 ├── STRUKTUR.md     Zuordnung R / Python / Julia (erzeugt aus tests/schnittstelle)
 ├── LITERATUR.md    Quellen der Verfahren
-├── assets/         Logo-Varianten (simlev-blue.png, simlev-green.png)
+├── assets/         Bilder der READMEs und Tutorials, Logo-Varianten
+│                   (simlev-blue.png, simlev-green.png)
 ├── core/           C-Bibliothek und gemeinsame C++-Kerne; Kopien in r/src,
 │                   python/src/core und julia/deps/core (core/sync.py)
-├── r/              R-Paket mit Vignette (r/vignettes), Beispieldaten (r/inst/extdata)
-│                   und Abbildungen (r/man/figures)
+├── r/              R-Paket mit Vignette (r/vignettes) und Beispieldaten (r/inst/extdata)
 ├── python/         Python-Paket, Tutorial und Beispiele (python/examples)
 ├── julia/          Julia-Paket, Tutorial und Beispiele (julia/examples)
 └── tests/          Tests nach Zweck (Katalog tests/README.md); die Pakete brauchen sie nicht

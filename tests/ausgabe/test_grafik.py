@@ -344,7 +344,7 @@ def test_r9_05_korrelation():
     with pytest.raises(ValueError, match="compare muss ein SimLevResult über dieselben Tage"):
         plot_dashboard(r1, compare=sim(d.iloc[:400], create_strategy(B=asset_config(asset_class="etf"))))
     with pytest.raises(ValueError, match="compare muss ein SimLevResult über dieselben Tage"):
-        plot_dashboard(r1, compare=[1, 2])  # K42 E5: Meldung ohne Klasse der Eingabe
+        plot_dashboard(r1, compare=[1, 2])  # Meldung ohne Klasse der Eingabe
 
 
 def test_r1_19_r1_22_kurze_reihen_und_export(tmp_path):
@@ -461,7 +461,7 @@ def test_simlevplot_objekt(r500, tmp_path):
 
 def test_plot_methode_datei_und_warnungen(r500, in_tmp):
     r = r500
-    # seit 1.6.4 (K42 E5, Entscheidung 57) sind unbekannte Argumente wie in R ein Fehler (bis 1.6.3 eine Warnung)
+    # seit 1.6.4 sind unbekannte Argumente wie in R ein Fehler (bis 1.6.3 eine Warnung)
     with pytest.raises(ValueError, match="plot.SimLevResult: unbekanntes Argument 'colour'."):
         r.plot(style="compact", colour="red")
     with pytest.raises(ValueError, match="plot.SimLevResult: unbekanntes Argument 'colour'."):
@@ -567,7 +567,7 @@ def test_trigger_types_match_r_reference():
     df = rebalance_trigger(df, "combined", triggers=[{"type": "abs_leverage", "threshold": 10},
                                                          {"type": "vol_band", "threshold": 20}], out_col="c")
     T, F = True, False
-    # seit 1.6.5 (CR2-D-1, K15): der letzte Schritt 2.10 -> 2.00 liegt genau auf der Schwelle 0.10 und löst nicht aus
+    # seit 1.6.5: der letzte Schritt 2.10 -> 2.00 liegt genau auf der Schwelle 0.10 und löst nicht aus
     assert df["a"].tolist() == [F, F, T, F, T, F, T, F, T, F]
     assert df["r"].tolist() == [F, F, T, F, T, F, T, F, T, F]
     assert df["v"].tolist() == [F, F, T, F, T, F, T, F, T, F]
@@ -577,9 +577,9 @@ def test_trigger_types_match_r_reference():
 def test_trigger_errors():
     with pytest.raises(ValueError, match="type muss einer von"):
         rebalance_trigger(_df(), "nope")
-    with pytest.raises(ValueError, match="lev_col muss der Name einer Spalte von df sein"):   # seit 1.6.4 (K43 T1-R5)
+    with pytest.raises(ValueError, match="lev_col muss der Name einer Spalte von df sein"):   # seit 1.6.4
         rebalance_trigger(_df(), "abs_leverage", lev_col="xx")
-    with pytest.raises(ValueError, match="triggers fehlt"):   # seit 1.6.4 (K43 T1-R5)
+    with pytest.raises(ValueError, match="triggers fehlt"):   # seit 1.6.4
         rebalance_trigger(_df(), "combined")
 
 
@@ -738,7 +738,7 @@ def test_bootstrap_study_values(capsys):
         keep = (gx >= np.nanmin(allv)) & (gx <= np.nanmax(allv))             # gezeichneter Bereich
         assert _gleich(d.loc[d["strategy"] == s, "x"], gx[keep]) and _gleich(d.loc[d["strategy"] == s, "density"], gy[keep])
     assert "Verteilung max_drawdown" in p.svg and 'width="700"' in p.svg
-    y = _obj("bootstrap/study_print_paired")   # seit 1.6.5 (CR2-X4-3): Strategie mit < 2 Werten fehlt mit Hinweis (bis 1.6.4 Fehler bw.nrd0)
+    y = _obj("bootstrap/study_print_paired")   # seit 1.6.5: Strategie mit < 2 Werten fehlt mit Hinweis (bis 1.6.4 Fehler bw.nrd0)
     capsys.readouterr()
     assert "<svg" in y.plot().svg
     assert "diese Strategien fehlen in der Grafik" in capsys.readouterr().err

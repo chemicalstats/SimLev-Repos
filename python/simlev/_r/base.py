@@ -94,7 +94,7 @@ def _not_numeric_mean(x):
 
 def mean(x, na_rm=False):
     """``mean(x)`` auch für Matrizen/Arrays/DataFrame-Werte (alle Elemente); Faktor, Text und NULL ergeben seit
-    1.6.4 wie R ``NA`` mit Warnung (C-066)."""
+    1.6.4 wie R ``NA`` mit Warnung."""
     if _not_numeric_mean(x):
         import warnings
         warnings.warn("argument is not numeric or logical: returning NA")
@@ -112,7 +112,7 @@ def mean(x, na_rm=False):
 
 def diff(x, lag=1, differences=1):
     """``diff(x, lag, differences)`` für Vektoren und Matrizen (zeilenweise)."""
-    # seit 1.6.4 wie R diff.default (C-066): lag und differences ganze Zahlen >= 1 (bisher negativer Abstand)
+    # seit 1.6.4 wie R diff.default: lag und differences ganze Zahlen >= 1 (bisher negativer Abstand)
     lv = list(lag) if isinstance(lag, (list, tuple, _np.ndarray)) else [lag]
     dv = list(differences) if isinstance(differences, (list, tuple, _np.ndarray)) else [differences]
     if len(lv) != 1 or len(dv) > 1 or not dv or lv[0] is None or dv[0] is None or not lv[0] >= 1 or not dv[0] >= 1:
@@ -146,11 +146,11 @@ def _pext(args, na_rm, greater):
     n = max(v.size for v, _ in vals)
     if any(v.size == 0 for v, _ in vals):
         return _np.zeros(0)
-    if any(n % v.size for v, _ in vals):   # seit 1.6.4 wie R do_pmin (C-094), eine Warnung je Aufruf
+    if any(n % v.size for v, _ in vals):   # seit 1.6.4 wie R do_pmin, eine Warnung je Aufruf
         import warnings
         warnings.warn("an argument will be fractionally recycled", UserWarning, stacklevel=3)
     first, nm = vals[0]
-    # seit 1.6.5 (CR2-O-5): Einzelwerte über Broadcast statt np.resize (bei 1e5 Werten 10-mal schneller), Länge n ohne
+    # seit 1.6.5: Einzelwerte über Broadcast statt np.resize (bei 1e5 Werten 10-mal schneller), Länge n ohne
     # Kopie; sonst np.resize wie bisher (Werte und Bits unverändert)
     if first.size == n:
         out = first.copy()
@@ -161,7 +161,7 @@ def _pext(args, na_rm, greater):
         out = _np.resize(first, n)
     for v, _ in vals[1:]:
         t = v if v.size in (1, n) else _np.resize(v, n)
-        # wie do_pmin: (narm && ISNAN(r)) || (!ISNAN(b) && b > r) || (!narm && ISNAN(b)); als Feld (seit 1.6.4, C-071;
+        # wie do_pmin: (narm && ISNAN(r)) || (!ISNAN(b) && b > r) || (!narm && ISNAN(b)); als Feld (seit 1.6.4;
         # bis dahin je Element, dieselbe Bedingung, Werte unverändert kopiert)
         with _np.errstate(invalid="ignore"):
             take = (t > out) if greater else (t < out)
@@ -172,7 +172,7 @@ def _pext(args, na_rm, greater):
         _np.copyto(out, t, where=take)
     if nm is not None and len(nm) == n:
         return _pd.Series(out, index=nm)
-    # seit 1.6.4 wie R mostattributes(): Form (dim, dimnames) des ersten Arguments, wenn die Länge passt (C-094)
+    # seit 1.6.4 wie R mostattributes(): Form (dim, dimnames) des ersten Arguments, wenn die Länge passt
     a0 = args[0]
     if isinstance(a0, _pd.DataFrame) and a0.size == n:
         return _pd.DataFrame(out.reshape(a0.shape, order="F"), index=a0.index, columns=a0.columns)

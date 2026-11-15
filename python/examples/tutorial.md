@@ -135,12 +135,12 @@ Bausteine für Kosten, Sparplan, Rebalancing, Splits und Steuer. Jeder
 Baustein ist ein eigenes Objekt; ohne Angabe ist er aus.
 
 ```python
-steuer = simlev.tax_profile(rate=26.375, income=simlev.income_rate(42))
+taxes = simlev.tax_profile(rate=26.375, income=simlev.income_rate(42))
 result = simlev.simulation(
     data, strategy,
     start_value=10000,
     rebalance=simlev.rebalance_plan(span=1, unit="year"),
-    tax=steuer,
+    tax=taxes,
     liquidate=True,
     risk_free=2,
 )
@@ -168,20 +168,20 @@ print(result)
 
   Kennzahlen
   ─────────────────────
-  Sharpe:           +0.359
+  Sharpe:           +0.358
   Sortino:          +0.504
   Calmar:           +0.178
-  Omega:            +1.073
-  Gain/Pain:        +0.073
-  Serenity:         +1.429
-  Martin Ratio:     +0.458
+  Omega:            +1.072
+  Gain/Pain:        +0.072
+  Serenity:         +0.117
+  Martin Ratio:     +0.297
 
   Verteilung
   ─────────────────────
   Mittel je Tag:    +0.0171%
   Std.-Abw. je Tag: 0.6250%
   Schiefe:          -0.533
-  Wölbung:          6.494
+  Wölbung:          6.493
 
   Steuern
   ─────────────────────
@@ -205,17 +205,17 @@ Spreads stehen je Asset in `asset_config()`. Ordergebühren setzt
 `fixed`, `percent`, `min` und `max`; `dca_fee` gilt für Sparplankäufe.
 
 ```python
-res_kosten = simlev.simulation(
+res_costs = simlev.simulation(
     data, strategy, start_value=10000,
     costs=simlev.sim_costs(order_fee={"fixed": 4.9, "percent": 0.25, "min": 9.9, "max": 59},
                            dca_fee=0),
     rebalance=simlev.rebalance_plan(span=1, unit="year"),
-    tax=steuer, liquidate=True)
-print(round(res_kosten.fees_paid, 2), round(res_kosten.worth[-1], 2))
+    tax=taxes, liquidate=True)
+print(round(res_costs.fees_paid, 2), round(res_costs.worth[-1], 2))
 ```
 
 ```text
-361.41 16898.89
+361.37 16898.2
 ```
 
 ### Sparplan
@@ -229,7 +229,7 @@ res_dca = simlev.simulation(
     data, strategy, start_value=10000,
     dca=simlev.dca_plan(250, 1, unit="month", fill_deficits=True),
     rebalance=simlev.rebalance_plan(span=1, unit="year"),
-    tax=steuer, liquidate=True)
+    tax=taxes, liquidate=True)
 print(f"CAGR (geldgewichtet) {100 * res_dca.cagr:.2f} %, TTWROR {100 * res_dca.ttwror:.2f} %")
 print(f"eingezahlt {res_dca.invested[-1]:.2f} EUR, Endwert {res_dca.worth[-1]:.2f} EUR")
 ```
@@ -256,7 +256,7 @@ Tagen, an denen eine logische Datenspalte wahr ist (z. B. aus
 res_band = simlev.simulation(
     data, strategy, start_value=10000,
     rebalance=simlev.rebalance_plan(span=1, unit="quarter", thresh=5),
-    tax=steuer, liquidate=True)
+    tax=taxes, liquidate=True)
 print(res_band.sells.round(2).to_dict())
 ```
 
@@ -307,16 +307,16 @@ Steuern). Wichtige Argumente: `rate` (Abgeltungsteuer mit Soli, Standard
 `tax_tariff()` (mitgeliefert: `simlev/data/steuertarif.csv`).
 
 ```python
-res_steuer = simlev.simulation(
+res_tax = simlev.simulation(
     data, strategy, start_value=100000,
     rebalance=simlev.rebalance_plan(span=1, unit="month", thresh=3),
     tax=simlev.tax_profile(base_rate=2.55, church_tax=9, guenstigerpruefung=True,
                            income=simlev.income_tariff(14000)),
     liquidate=True)
-ty = res_steuer.tax_report["tariff_years"]
+ty = res_tax.tax_report["tariff_years"]
 print(ty.loc[ty["year"] >= 2023, ["year", "capital_income", "abgeltung_burden",
                                    "gain_p23", "tax_p23", "settlement"]].round(2))
-print(round(res_steuer.tax_report["total_taxes_paid"], 2))
+print(round(res_tax.tax_report["total_taxes_paid"], 2))
 ```
 
 ```text
@@ -348,7 +348,7 @@ inner = simlev.wrapper_config(
 nav = simlev.wrapper_nav(data, inner)
 print(nav.tail(2))
 strategy_wrap = simlev.create_strategy(
-    Zertifikat=simlev.asset_config(asset_class="certificate", share=0.8, spread=0.5, wrapper=inner),
+    Certificate=simlev.asset_config(asset_class="certificate", share=0.8, spread=0.5, wrapper=inner),
     BONDS=simlev.asset_config(asset_class="etf", share=0.2, spread=0.1),
 )
 res_wrap = simlev.simulation(data, strategy_wrap, start_value=10000,
@@ -358,14 +358,14 @@ print(round(res_wrap.worth[-1], 2))
 
 ```text
            date         nav       gross  ...  perf_fee  perf_paid         hwm
-3648 2024-12-27  145.090422  162.405244  ...  1.445106        0.0  117.633417
-3649 2024-12-28  145.212490  162.551872  ...  1.451530        0.0  117.633417
+3648 2024-12-27  145.090423  162.405246  ...  1.445105        0.0  117.633429
+3649 2024-12-28  145.212491  162.551873  ...  1.451530        0.0  117.633429
 
 [2 rows x 7 columns]
 13707.95
 ```
 
-Der Name `Zertifikat` ist keine Kursspalte; `simulation()` rechnet den
+Der Name `Certificate` ist keine Kursspalte; `simulation()` rechnet den
 Anteilswert vorab aus `WORLD` und `GOLD`.
 
 ## 4 Ergebnis und Auswertung
@@ -383,9 +383,9 @@ print(simlev.summary(result)["total_return_twr"])
 ```
 
 ```text
-{'sharpe': 0.3586, 'sortino': 0.5043, 'calmar': 0.1778, 'omega': 1.0726}
+{'sharpe': 0.3581, 'sortino': 0.5036, 'calmar': 0.1776, 'omega': 1.0725}
 ['WORLD', 'BONDS', 'GOLD']
-0.7406879338114263
+0.7397311212182358
 ```
 
 `result_analysis()` wertet gespeicherte Ergebnisse oder Kursreihen
@@ -393,8 +393,8 @@ nachträglich aus, auch gegen eine Benchmark (Alpha, Beta, Capture, Tracking
 Error, VaR/CVaR, Jahres- und Monatstabellen, rollierende Kennzahlen):
 
 ```python
-da = simlev.result_analysis({"Mischung": result, "Mit_Sparplan": res_dca},
-                            benchmark="Mischung", risk_free=2)
+da = simlev.result_analysis({"mix": result, "with_savings_plan": res_dca},
+                            benchmark="mix", risk_free=2)
 print(da)
 ```
 
@@ -404,42 +404,42 @@ print(da)
 ══════════════════════════════════════════════════════════════
   Zeitraum: 2015-01-01 bis 2024-12-28 (10.0 Jahre)
 
-                                 Mischung Mit_Sparplan
-  Gesamtrendite                   74.07 %      70.75 %
-  CAGR (TWR)                       5.70 %       5.50 %
-  MWRR (geldgewichtet)             5.70 %       7.54 %
-  Volatilität p. a.               11.95 %      11.92 %
-  Sharpe                            0.359        0.343
-  Sortino                           0.504        0.481
-  Calmar                            0.178        0.168
-  Max. Drawdown                   32.09 %      32.84 %
-  Mittlerer Drawdown               2.65 %       2.60 %
-  Ulcer Index                     12.44 %      12.72 %
-  Ulcer Performance Index           0.298        0.275
-  Längster Drawdown               1330 T.      1331 T.
-  Bestes Jahr                     25.96 %      25.46 %
-  Schlechtestes Jahr             -17.58 %     -18.41 %
-  Schlechtester Monat             -7.29 %      -7.37 %
-  Positive Monate                 55.00 %      55.00 %
-  VaR 5 % (Tag)                    1.00 %       0.99 %
-  CVaR 5 % (Tag)                   1.28 %       1.28 %
-  VaR 5 % (Monat)                  5.14 %       5.36 %
-  CVaR 5 % (Monat)                 6.56 %       6.65 %
-  Steuern                           1 480        5 867
+                                           mix with_savings_plan
+  Gesamtrendite                        73.97 %           70.65 %
+  CAGR (TWR)                            5.70 %            5.50 %
+  MWRR (geldgewichtet)                  5.70 %            7.54 %
+  Volatilität p. a.                    11.95 %           11.92 %
+  Sharpe                                 0.359             0.343
+  Sortino                                0.504             0.481
+  Calmar                                 0.178             0.167
+  Max. Drawdown                        32.09 %           32.84 %
+  Mittlerer Drawdown                    2.65 %            2.60 %
+  Ulcer Index                          12.44 %           12.72 %
+  Ulcer Performance Index                0.297             0.275
+  Längster Drawdown                    1330 T.           1331 T.
+  Bestes Jahr                          25.96 %           25.46 %
+  Schlechtestes Jahr                  -17.58 %          -18.41 %
+  Schlechtester Monat                  -7.29 %           -7.37 %
+  Positive Monate                      55.00 %           55.00 %
+  VaR 5 % (Tag)                         1.00 %            0.99 %
+  CVaR 5 % (Tag)                        1.28 %            1.28 %
+  VaR 5 % (Monat)                       5.14 %            5.36 %
+  CVaR 5 % (Monat)                      6.56 %            6.65 %
+  Steuern                                1 480             5 867
 
-  Gegen Benchmark 'Mischung'
-                             Mit_Sparplan
-  Alpha p. a.                     -0.18 %
-  Beta                              0.997
-  Korrelation                       0.999
-  R²                                0.999
-  Up-Capture                        0.991
-  Down-Capture                      1.002
-  Capture Spread                   -0.011
-  Aktive Rendite p. a.            -0.20 %
-  Tracking Error                   0.39 %
-  Information Ratio                -0.497
-  M² (Modigliani)                  6.10 %
+  Gegen Benchmark 'mix'
+                             with_savings_plan
+  Alpha p. a.                          -0.18 %
+  Beta                                   0.997
+  Korrelation                            0.999
+  R²                                     0.999
+  Up-Capture                             0.991
+  Down-Capture                           1.002
+  Capture Spread                        -0.011
+  Aktive Rendite p. a.                 -0.20 %
+  Tracking Error                        0.39 %
+  Information Ratio                     -0.497
+  M² (Modigliani)                       6.10 %
 ══════════════════════════════════════════════════════════════
 ```
 
@@ -474,11 +474,11 @@ print(simlev.bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  mix                 6.86%     -0.93%     3.45%     6.24%     9.36%    17.14%
+  mix                 6.85%     -0.93%     3.44%     6.23%     9.36%    17.13%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  mix                 6.86%     -0.93%     3.45%     6.24%     9.36%    17.14%
+  mix                 6.85%     -0.93%     3.44%     6.23%     9.36%    17.13%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
@@ -486,7 +486,7 @@ print(simlev.bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  mix                 0.550     -0.039     0.355     0.584     0.741     1.143
+  mix                 0.550     -0.039     0.354     0.584     0.740     1.143
 
   ulcer_index
   Strategie          Mittel        q05       q25       q50       q75       q95
@@ -594,11 +594,11 @@ print(simlev.sharpe_deflated(ps))
 Zielgröße: sharpe
 
  id   n   cagr max_drawdown sharpe ulcer_index trades plateau
-  5 250 6.95 %      32.33 %  0.528       0.188 11.411   0.519
-  4 200 6.59 %      25.52 %  0.509       0.150 11.411   0.510
+  5 250 6.95 %      32.33 %  0.528       0.188 11.311   0.519
+  4 200 6.59 %      25.52 %  0.509       0.150 11.311   0.510
   2 100 6.37 %      30.13 %  0.508       0.163 17.317   0.495
-  3 150 6.20 %      30.86 %  0.494       0.173 14.514   0.504
-  1  50 5.99 %      35.48 %  0.482       0.160 28.027   0.495
+  3 150 6.20 %      30.86 %  0.494       0.173 13.913   0.504
+  1  50 5.99 %      35.48 %  0.482       0.160 27.727   0.495
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 
 Bester Punkt:   #5 (n = 250), sharpe = 0.528
@@ -607,9 +607,9 @@ Deflated Sharpe Ratio
   Punkt #5, 522 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.510
   Versuche: 5 nominal, 1.5 effektiv (mittlere Korrelation 0.87), verwendet 1.5
-  Erwartetes Maximum ohne Können (p. a.):  0.003
+  Erwartetes Maximum ohne Können (p. a.):  0.005
   PSR (SR > 0):                         94.8 %
-  DSR (SR > erwartetes Maximum):        94.7 %
+  DSR (SR > erwartetes Maximum):        94.6 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
 ```
 
@@ -699,9 +699,9 @@ fest (hier: Aktien über dem 200-Tage-Durchschnitt, sonst Anleihen),
 ```python
 w = simlev.tactical_rules(data, [{"when": simlev.signal_sma(data["WORLD"], n=200), "weights": {"WORLD": 1}}],
                           {"BONDS": 1})
-res_takt = simlev.tactical_simulation(data, w, rebalance="switch")
-print(res_takt["tactical"]["switches"])
-print(round(res_takt["cagr"], 4))
+res_tactical = simlev.tactical_simulation(data, w, rebalance="switch")
+print(res_tactical["tactical"]["switches"])
+print(round(res_tactical["cagr"], 4))
 ```
 
 ```text
@@ -716,16 +716,16 @@ Krisenfenster (eigene Fenster oder die eingebaute Liste):
 ```python
 td = simlev.tail_dependence(np.diff(np.log(data["WORLD"])), np.diff(np.log(data["GOLD"])), q=[0.05, 0.10])
 print(td[["q", "lower", "upper"]])
-kr = pd.DataFrame({"crisis": ["Beispiel"], "start": pd.to_datetime(["2020-02-15"]), "end": pd.to_datetime(["2020-04-30"])})
-print(simlev.scenario_crisis(data, {"WORLD": 0.6, "BONDS": 0.4}, crises=kr)[["crisis", "portfolio", "max_drawdown"]])
+crises = pd.DataFrame({"crisis": ["example"], "start": pd.to_datetime(["2020-02-15"]), "end": pd.to_datetime(["2020-04-30"])})
+print(simlev.scenario_crisis(data, {"WORLD": 0.6, "BONDS": 0.4}, crises=crises)[["crisis", "portfolio", "max_drawdown"]])
 ```
 
 ```text
       q     lower     upper
 0  0.05  0.032886  0.049329
 1  0.10  0.095917  0.095917
-     crisis  portfolio  max_drawdown
-0  Beispiel -13.624182    -13.624182
+    crisis  portfolio  max_drawdown
+0  example -13.624182    -13.624182
 ```
 
 Weitere Werkzeuge: Bootstrap-Verfahren und Studien mit Signalen
@@ -779,5 +779,5 @@ So sieht das Dashboard des Schnellstarts aus
 ([`schnellstart.py`](schnellstart.py)):
 
 <p align="center">
-  <img src="dashboard-python.png" alt="SimLev-Dashboard aus Python" width="100%" />
+  <img src="../../assets/dashboard-python.png" alt="SimLev-Dashboard aus Python" width="100%" />
 </p>

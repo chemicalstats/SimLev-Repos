@@ -2,6 +2,7 @@
 % Please edit documentation in R/withdrawal.R
 \name{withdrawal_simulation}
 \alias{withdrawal_simulation}
+\encoding{UTF-8}
 \title{Entnahme-Simulation ueber viele Pfade}
 \usage{
 withdrawal_simulation(

@@ -11,9 +11,9 @@
 - :func:`portfolio_risk_contributions`    Euler-Zerlegung von Volatilität bzw. CVaR
 - :func:`portfolio_cpcv`        kombinatorische Kreuzvalidierung (CPCV)
 
-Löser ohne Zusatzpakete (Kerne in :mod:`simlev._optimize_core`): FISTA auf dem
-beschränkten Simplex, gedämpftes Newton-Verfahren für die Risikoparität,
-geglätteter CVaR, Clusterbaum (``hclust`` "single") für HRP.
+Löser ohne Zusatzpakete (Kerne in :mod:`simlev._optimize_core`): quadratische Programme auf dem
+beschränkten Simplex nach Goldfarb & Idnani (seit 1.6.6; FISTA als Rückfall), gedämpftes Newton-Verfahren für die Risikoparität,
+CVaR und CDaR als lineares Programm (seit 1.6.6), Clusterbaum (``hclust`` "single") für HRP.
 """
 from __future__ import annotations
 
@@ -55,10 +55,10 @@ _NA = _fmt.NA_REAL       # R's NA_real_
 
 _METHODS = ("min_variance", "max_sharpe", "mean_variance", "max_diversification", "risk_parity", "hrp",
             "min_cvar", "min_cdar", "inverse_vol", "equal")
-_COVS = ("sample", "ledoit_wolf", "ewma", "denoise", "gerber")
+_COVS = ("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")
 _FREQS = ("week", "day", "month")
 _PO_FORMALS = ("x", "assets", "method", "lower", "upper", "cov", "mu", "risk_free", "risk_aversion", "budget",
-               "alpha", "frequency", "resample", "block", "seed", "cvar_coarse")   # cvar_coarse seit 1.6.5 (PRG2-3)
+               "alpha", "frequency", "resample", "block", "seed", "cvar_coarse")   # cvar_coarse seit 1.6.5
 
 
 class SimLevBoundsPercent(UserWarning):
@@ -177,7 +177,7 @@ def _opt_returns(x, assets=None, frequency="week"):
         assets = [str(a) for a in assets]
         from .dependence import _dep_returns
         rd = _dep_returns(x, assets, None, frequency)
-        # seit 1.6.5 (K13, CR2-F-8, Entscheidung 195 F1 Weg c): letzter Abstand < halber mittlerer Abstand -> letzte
+        # seit 1.6.5: letzter Abstand < halber mittlerer Abstand -> letzte
         # (angebrochene) Periode fällt aus ppy, Mittelwert und Kovarianz (R .opt_returns)
         if len(rd) >= 3:
             g = np.diff(_days(np.asarray(rd["date"]))).astype(np.float64)
@@ -192,16 +192,16 @@ def _opt_returns(x, assets=None, frequency="week"):
         return {"R": R, "ppy": float(ppy), "dates": rd["date"].to_numpy()}
     if isinstance(x, pd.DataFrame):
         cn = [str(c) for c in x.columns] if not isinstance(x.columns, pd.RangeIndex) else None
-        isnum = all(_is_numeric_col(x[c]) for c in x.columns)   # seit 1.6.4 ohne Wahrheitswerte (B-040, wie R)
+        isnum = all(_is_numeric_col(x[c]) for c in x.columns)   # seit 1.6.4 ohne Wahrheitswerte (wie R)
         A = x.to_numpy(dtype=np.float64) if isnum else x.to_numpy(dtype=object)
     else:
-        if not isinstance(x, (np.ndarray, pd.Series)):          # seit 1.6.4 wie R: keine Liste (B-057)
+        if not isinstance(x, (np.ndarray, pd.Series)):          # seit 1.6.4 wie R: keine Liste
             chk_stop("c.m_opt_returns")
         A = np.asarray(x)
         if A.ndim == 1:
             A = A.reshape(-1, 1)
         cn = None
-        isnum = A.dtype.kind in "iuf"                           # seit 1.6.4 ohne Wahrheitswerte (B-040, wie R)
+        isnum = A.dtype.kind in "iuf"                           # seit 1.6.4 ohne Wahrheitswerte (wie R)
         if A.dtype == object:
             isnum = all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool) for v in A.ravel())
             if isnum:
@@ -214,7 +214,7 @@ def _opt_returns(x, assets=None, frequency="week"):
         assets = [str(a) for a in ([assets] if isinstance(assets, str) else assets)]
         miss = _setdiff(assets, cn)
         if miss:
-            raise ValueError("Spalten fehlen: %s" % ", ".join(miss))
+            raise ValueError(chk_msg("m.dep_returns", ", ".join(miss)))
         A = A[:, [cn.index(a) for a in assets]]
         cn = assets
     if not isnum:
@@ -227,7 +227,7 @@ def _opt_returns(x, assets=None, frequency="week"):
 
 
 def _opt_check_x(x, assets, fn):
-    """Eingabe ``x`` und ``assets`` der Optimierungsfunktionen (seit 1.6.4, K42 E4; R ``.opt_check_x``): ``assets``
+    """Eingabe ``x`` und ``assets`` der Optimierungsfunktionen (seit 1.6.4; R ``.opt_check_x``): ``assets``
     ``None`` oder Namen ohne NA, doppelte und ``'date'``; bei Kursdaten Datumsspalte keine Kategorie und die Anlagen
     als Zahlenspalten; bei einer Renditetabelle nur Zahlenspalten. Ergebnis: ``assets`` als Liste oder ``None``."""
     from .dependence import _e4_names, _e4_numcol
@@ -255,9 +255,7 @@ def _opt_check_finite(A, cn):
     cols = _unique([cn[j] for j, _ in pos])
     j0 = pos[0][0]
     first = int(min(i for j, i in pos if j == j0)) + 1
-    raise ValueError("x: unendliche Rendite(n) (Inf/-Inf) in der Renditematrix, Spalte(n) %s (%d Wert(e), erster in "
-                     "Zeile %d); Renditen als endliche Anteile angeben (fehlende Werte als NA)."
-                     % (", ".join("'%s'" % c for c in cols), len(pos), first))
+    raise ValueError(chk_msg("m.opt_check_finite", ", ".join("'%s'" % c for c in cols), len(pos), first))
 
 
 def _opt_check_alpha(alpha, fn):
@@ -266,7 +264,7 @@ def _opt_check_alpha(alpha, fn):
     one = isnum and len(vals) == 1 and vals[0] is not None and math.isfinite(float(vals[0]))
     if one and float(vals[0]) > 0 and float(vals[0]) <= 0.5:
         return
-    # seit 1.6.4 ohne den Wert, Hinweise wertfrei (Entscheidung 8, wie 12)
+    # seit 1.6.4 ohne den Wert, Hinweise wertfrei (wie 12)
     hint = ""
     if one and not chk_is_factor(alpha):
         a = float(vals[0])
@@ -274,7 +272,7 @@ def _opt_check_alpha(alpha, fn):
             hint = " - als Anteil angeben (Prozentangaben durch 100 teilen)"
         elif a > 0.5:
             hint = " - gemeint ist der Tail-Anteil, nicht das Konfidenzniveau (alpha = 1 - Konfidenzniveau)"
-    chk_stop("e.alpha_anteil", fn, hint)   # seit 1.6.5 aus der Tabelle (193, Paket E)
+    chk_stop("e.alpha_anteil", fn, hint)   # seit 1.6.5 aus der Tabelle
 
 
 def _opt_bounds(b, nm, default, what="upper"):
@@ -289,12 +287,10 @@ def _opt_bounds(b, nm, default, what="upper"):
             return np.repeat(v[0], len(nm))
         if len(v) == len(nm):
             return v
-        raise ValueError("%s: unbenannter Vektor der Länge %d passt nicht zu %d Anlagen (Skalar, benannter Vektor "
-                         "oder ein Wert je Anlage in Spaltenreihenfolge)." % (what, len(v), len(nm)))
+        raise ValueError(chk_msg("m.opt_bounds", what, len(v), len(nm)))
     unk = _setdiff(names, nm)
     if unk:
-        raise ValueError("%s: unbekannte Anlage(n) %s; vorhanden: %s." % (what, ", ".join("'%s'" % u for u in unk),
-                                                                         ", ".join(nm)))
+        raise ValueError(chk_msg("m.opt_bounds_2", what, ", ".join("'%s'" % u for u in unk), ", ".join(nm)))
     out = np.repeat(float(default), len(nm))
     for k, x in zip(names, v):
         out[nm.index(k)] = x
@@ -309,16 +305,14 @@ def _opt_check_bounds(lower, upper, nm):
     if (hi > 1).any():
         big = np.flatnonzero(hi > 1)
         fb = _fmt1(hi[big])
-        _warn("upper: Obergrenze(n) > 1 (%s); Grenzen sind Anteile (0.26 = 26 %%), Werte > 1 wirken wie 1. "
-              "Prozentangabe? Dann durch 100 teilen." % ", ".join("%s = %s" % (nm[i], s) for i, s in zip(big, fb)),
+        _warn(chk_msg("m.opt_check_bounds_2", ", ".join("%s = %s" % (nm[i], s) for i, s in zip(big, fb))),
               SimLevBoundsPercent)
     if (lo < 0).any():
         chk_stop("c.m_opt_check_bounds")   # seit 1.6.4 ohne Wert
     slo = _sum(lo)
     shi = _sum(hi)
     if slo > 1 + 1e-12 or shi < 1 - 1e-12 or (lo > hi).any():
-        raise ValueError(_sprintf("Grenzen nicht erfüllbar (sum(lower) <= 1 <= sum(upper) und lower <= upper; hier "
-                                  "sum(lower) = %g, sum(upper) = %g).", slo, shi))
+        raise ValueError(chk_msg("m.opt_check_bounds", slo, shi))
     return lo, hi
 
 
@@ -328,7 +322,7 @@ def _opt_flat(S, nm):
 
 
 def _opt_check_cov(S, nm):
-    """``.opt_check_cov`` (seit 1.6.5, CR2-X49-1): Kovarianz nicht darstellbar -> Meldung."""
+    """``.opt_check_cov`` (seit 1.6.5): Kovarianz nicht darstellbar -> Meldung."""
     S = np.asarray(S, dtype=np.float64)
     if np.isfinite(S).all():
         return
@@ -337,7 +331,7 @@ def _opt_check_cov(S, nm):
 
 
 def _opt_lw_hint(A, fn):
-    """``.opt_lw_hint`` (seit 1.6.5, CR2-M-2): Hinweis bei Varianzverhältnis über 100."""
+    """``.opt_lw_hint`` (seit 1.6.5): Hinweis bei Varianzverhältnis über 100."""
     A = np.asarray(A, dtype=np.float64)
     if A.ndim != 2 or A.shape[1] < 2 or A.shape[0] < 2:
         return
@@ -347,7 +341,7 @@ def _opt_lw_hint(A, fn):
 
 
 def _front_best(f):
-    """``.front_best`` (seit 1.6.5, CR2-X3-2): Punkt "Max. Sharpe" mit Gleichstandsregel."""
+    """``.front_best`` (seit 1.6.5): Punkt "Max. Sharpe" mit Gleichstandsregel."""
     sh = np.asarray(f["sharpe"], dtype=np.float64)
     ok = ~np.isnan(sh)
     if not ok.any():
@@ -406,7 +400,7 @@ def _opt_cov_m(R, type):  # noqa: A002
         b2 = min(d2, _sum(acc) / (Tn * Tn))
         a2 = d2 - b2
         if not d2 > 0:
-            chk_stop("e4.lw")                                     # Entscheidung 73 (B-039): keine neue Rechnung
+            chk_stop("e4.lw")                                     # keine neue Rechnung
         Sh = (b2 / d2) * dm + (a2 / d2) * S1
         return Sh * Tn / (Tn - 1)
     if type == "ewma":
@@ -440,23 +434,36 @@ def _opt_cov_m(R, type):  # noqa: A002
         C2 = _mp(_mp(V, _la.diag(vals, N)), V.T)
         C2 = np.asarray(_st().cov2cor(C2), dtype=np.float64)
         return _psd(C2 * np.asarray(_la.outer(sd, sd), dtype=np.float64), N)
+    # Gerber-Statistik (Schwelle sd / 2): seit 1.6.6 "gerber" nach Gerber et al.
+    # (2022), Gleichung A-3: (n_c - n_d) / (T - n_NN), Eigenwertkorrektur nur als Sicherung; "gerber_a1" bisherige Form
+    # (n_c - n_d) / (n_c + n_d) mit Eigenwertkorrektur (bis 1.6.5 "gerber")
     H = 0.5 * sd
-    Up = (R >= H[None, :]).astype(np.float64)
-    Dn = (R <= -H[None, :]).astype(np.float64)
+    Upb = R >= H[None, :]
+    Dnb = R <= -H[None, :]
+    Up = Upb.astype(np.float64)
+    Dn = Dnb.astype(np.float64)
     Uu = np.asarray(_lib.crossprod(Up), dtype=np.float64)
     Dd = np.asarray(_lib.crossprod(Dn), dtype=np.float64)
     Ud = np.asarray(_lib.crossprod(Up, Dn), dtype=np.float64)
     nc = Uu + Dd
     nd = Ud + Ud.T
+    if type == "gerber_a1":
+        with np.errstate(all="ignore"):
+            G = np.where(nc + nd > 0, (nc - nd) / (nc + nd), 0.0)
+        G[np.arange(N), np.arange(N)] = 1.0
+        return _psd(G * np.asarray(_la.outer(sd, sd), dtype=np.float64), N)
+    den = Tn - np.asarray(_lib.crossprod((~(Upb | Dnb)).astype(np.float64)), dtype=np.float64)
     with np.errstate(all="ignore"):
-        G = np.where(nc + nd > 0, (nc - nd) / (nc + nd), 0.0)
+        G = np.where(den > 0, (nc - nd) / den, 0.0)
     G[np.arange(N), np.arange(N)] = 1.0
-    return _psd(G * np.asarray(_la.outer(sd, sd), dtype=np.float64), N)
+    M = G * np.asarray(_la.outer(sd, sd), dtype=np.float64)
+    ev = np.asarray(_lib.eigen_sym(M, only_values=True)["values"], dtype=np.float64)
+    return _psd(M, N) if (np.isnan(ev).any() or ev.min() < 1e-12) else M
 
 
 def _opt_cov_once(A, cov_type, ppy, scache):
     """``_opt_cov_m(A, cov_type) * ppy``; mit ``scache`` (dict) dort zusätzlich eine Kopie unter ``"S"``, wenn die
-    Rechnung keine Meldung geben konnte (seit 1.6.4, B-072: Wiederverwendung in ``_opt_vol`` und
+    Rechnung keine Meldung geben konnte (seit 1.6.4: Wiederverwendung in ``_opt_vol`` und
     ``portfolio_risk_contributions``). ``denoise`` kann über ``cov2cor`` warnen und wird nicht gemerkt."""
     if scache is None or cov_type == "denoise":
         return _opt_cov_m(A, cov_type) * ppy
@@ -468,7 +475,7 @@ def _opt_cov_once(A, cov_type, ppy, scache):
 
 
 def _opt_cov(R, type="sample"):  # noqa: A002
-    """``.opt_cov``: Kovarianzschätzer (``sample``, ``ledoit_wolf``, ``ewma``, ``denoise``, ``gerber``)."""
+    """``.opt_cov``: Kovarianzschätzer (``sample``, ``ledoit_wolf``, ``ewma``, ``denoise``, ``gerber``, ``gerber_a1``)."""
     type = _match_arg(type, _COVS)  # noqa: A001
     cn = [str(c) for c in R.columns] if isinstance(R, pd.DataFrame) else None
     S = _opt_cov_m(R.to_numpy(dtype=np.float64) if isinstance(R, pd.DataFrame) else R, type)
@@ -484,13 +491,12 @@ def _proj_capped_simplex(v, lo, hi):
 
 
 def _qp_simplex(Q, cvec, lo, hi, w0=None, maxit=20000, tol=1e-12):
-    """``.qp_simplex``: FISTA für min 0.5 w'Qw + c'w auf dem beschränkten Simplex."""
+    """``.qp_simplex``: min 0.5 w'Qw + c'w auf dem beschränkten Simplex; seit 1.6.6 mit L = NaN:
+    Goldfarb-Idnani im Kern, nur bei nicht positiv definitem Q FISTA wie bisher (L im Kern bestimmt)."""
     Q = np.asarray(Q, dtype=np.float64)
     N = Q.shape[1]
-    ev = np.asarray(_lib.eigen_sym(Q, only_values=True)["values"], dtype=np.float64)
-    L = max(float(ev.max()), 1e-12) if not np.isnan(ev).any() else _NAN
     w0 = np.repeat(1 / N, N) if w0 is None else w0
-    return _core.qp_box_simplex(Q, cvec, lo, hi, w0, L, int(maxit), tol)
+    return _core.qp_box_simplex(Q, cvec, lo, hi, w0, _NAN, int(maxit), tol)
 
 
 def _risk_parity(S, b):
@@ -513,7 +519,7 @@ def _risk_parity(S, b):
         fyc = []
 
         def fy():
-            # seit 1.6.4 f(y) einmal je Schritt (B-107), wenn y > 0 und ohne Gleitkomma-Meldung; sonst wie bisher
+            # seit 1.6.4 f(y) einmal je Schritt, wenn y > 0 und ohne Gleitkomma-Meldung; sonst wie bisher
             if fyc:
                 return fyc[0]
             if (y > 0).all():
@@ -557,7 +563,7 @@ def _hrp(S):
     C = np.asarray(_st().cov2cor(S), dtype=np.float64)
     Dm = (1 - C) / 2
     Dm[Dm < 0] = 0.0
-    # seit 1.6.5 (CR2-X17-1): Baum auf dem euklidischen Abstand der Spalten von d (Lopez de Prado 2016, Stufe 1)
+    # seit 1.6.5: Baum auf dem euklidischen Abstand der Spalten von d (Lopez de Prado 2016, Stufe 1)
     ordv = _hclust_order(np.sqrt(Dm), dist=True)
     w = np.ones(N)
     clusters = [ordv]
@@ -589,8 +595,8 @@ def _hrp(S):
 
 
 def _min_cvar(R, alpha, lo, hi, coarse=True):
-    """``.min_cvar``: minimaler CVaR (geglättet, FISTA); seit 1.6.5 (K39, CR1-2) ohne grobe Vorstufe mit
-    ``coarse=False`` und Warnung, wenn die letzte Stufe die Schrittgrenze erreicht."""
+    """``.min_cvar``: minimaler CVaR; seit 1.6.6 exaktes lineares Programm im Kern, nur im Rückfall geglättet (FISTA;
+    seit 1.6.5 ohne grobe Vorstufe mit ``coarse=False`` und Warnung, wenn die letzte Stufe die Schrittgrenze erreicht)."""
     R = np.asarray(R, dtype=np.float64)
     N = R.shape[1]
     sc = r_sd(R.ravel(order="F"))
@@ -654,7 +660,12 @@ def _opt_core(R, method, lo, hi, cov_type, mu, risk_free, risk_aversion, budget,
         with np.errstate(all="ignore"):
             return float((np.float64(_sum(w * mm)) - env["rf"]) / np.sqrt(np.float64(_quad(w, S))))
 
+    # seit 1.6.6 ein quadratisches Programm nach Cornuéjols & Tütüncü (2007) im Kern (R best_sharpe); nur wenn es
+    # nicht lösbar ist oder die Kovarianz nicht positiv definit ist, die Suche wie bis 1.6.5
     def best_sharpe(mm):
+        w = _core.qp_max_ratio(S, mm, env["rf"], lo, hi)
+        if not np.isnan(w).any():
+            return w
         st = _st()
         lg = st.seq_len_out(math.log(500), math.log(0.05), 30)
         ws = []
@@ -664,7 +675,7 @@ def _opt_core(R, method, lo, hi, cov_type, mu, risk_free, risk_aversion, budget,
             prev = ws[k]
         sh = [sharpe_of(w, mm) for w in ws]
         k = _which_max(np.array(sh), 0)
-        # seit 1.6.5 (K8, CR2-G-3 a): Raster am Rand je Faktor 10 verlängern (R best_sharpe)
+        # seit 1.6.5 (a): Raster am Rand je Faktor 10 verlängern (R best_sharpe)
         if k == 0 or k == len(lg) - 1:
             lg = [float(v) for v in lg]
             md = float(np.max(np.diag(S)))
@@ -731,7 +742,7 @@ def _opt_core(R, method, lo, hi, cov_type, mu, risk_free, risk_aversion, budget,
     elif method == "inverse_vol":
         if not default_bounds:
             _warn(chk_msg("c.m_fx_3"))
-        if N == 1:                                  # seit 1.6.5 eine Anlage: 1 (K38)
+        if N == 1:                                  # seit 1.6.5 eine Anlage: 1
             w = np.array([1.0])
         else:
             v = 1 / np.sqrt(np.diag(S))
@@ -757,7 +768,7 @@ def _opt_core(R, method, lo, hi, cov_type, mu, risk_free, risk_aversion, budget,
             if (v < 0).any() or _sum(v) <= 0:
                 chk_stop("c.m_fx_5")
             b = v / _sum(v)
-        # seit 1.6.5: eine Anlage 1 (K38); Budget 0 = Gewicht 0, Risikoparität über die übrigen (CR2-J-1)
+        # seit 1.6.5: eine Anlage 1; Budget 0 = Gewicht 0, Risikoparität über die übrigen
         if N == 1:
             w = np.array([1.0])
         elif (b > 0).all():
@@ -779,7 +790,7 @@ def _opt_core(R, method, lo, hi, cov_type, mu, risk_free, risk_aversion, budget,
     elif method == "min_cdar":
         w = _min_cdar(A, alpha, lo, hi)
     else:
-        raise ValueError("Unbekannte Methode '%s'." % method)
+        raise ValueError(chk_msg("m.fx", method))
     w = np.array(w, dtype=np.float64)
     w[np.abs(w) < 1e-12] = 0.0
     return pd.Series(w / _sum(w), index=nm)
@@ -821,8 +832,9 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
             ``equal`` ignorieren ``lower``/``upper`` (mit Warnung, wenn andere als die Standardgrenzen angegeben
             sind). ``risk_parity``, ``hrp`` und ``inverse_vol`` brechen bei Anlagen ohne Schwankung (Volatilität
             0, z. B. Geldmarkt mit festem Zins) mit Fehler ab; seit 1.6.5 erhält eine einzige Anlage in allen
-            Verfahren das Gewicht 1 (ohne Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Bei
-            ``max_sharpe`` und ``max_diversification`` wird der Suchbereich der Risikoaversion (0,05 bis 500) seit
+            Verfahren das Gewicht 1 (ohne Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Suchen
+            ``max_sharpe`` und ``max_diversification`` entlang der Effizienzgrenze (seit 1.6.6 nur noch, wenn ihr
+            quadratisches Programm nicht lösbar ist), wird der Suchbereich der Risikoaversion (0,05 bis 500) seit
             1.6.5 verlängert, wenn das Optimum am Rand liegt (sehr ruhige Anlagen, sehr kleine Prämie).
         lower, upper: Unter- und Obergrenzen der Gewichte als Anteil (0.6 = 60 %): Skalar für alle Anlagen,
             benannter Vektor (nicht genannte Anlagen erhalten 0 bzw. 1; unbekannte Namen sind ein Fehler) oder
@@ -834,17 +846,27 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
         cov: Kovarianzschätzer: ``"sample"`` (Standard, Stichprobe), ``"ledoit_wolf"`` (Schrumpfung auf skalierte
             Einheitsmatrix, Ledoit & Wolf 2004), ``"ewma"`` (exponentiell gewichtet, Halbwertszeit ein Viertel der
             Stichprobe, 5 bis 52 Perioden), ``"denoise"`` (Marchenko-Pastur-Rauschfilter, Laloux et al. 1999) oder
-            ``"gerber"`` (Gerber-Statistik, Gerber et al. 2022). ``"ledoit_wolf"`` eignet sich für Anlagen ähnlicher
+            ``"gerber"`` (Gerber-Statistik, Gerber et al. 2022) oder ``"gerber_a1"`` (seit 1.6.6; bis 1.6.5
+            ``"gerber"``). ``"ledoit_wolf"`` rechnet wie Ledoit & Wolf (2004) und bezieht die geschrumpfte Matrix
+            auf den Teiler T - 1 der Stichprobenkovarianz, also mit dem Faktor T/(T - 1) gegenüber der Form mit
+            Teiler T (etwa in scikit-learn); bei T = 104 sind die Varianzen so rund 1 % größer. Die Gewichte von
+            ``min_variance``, ``max_sharpe`` und ``risk_parity`` hängen davon nicht ab, ``mean_variance`` und die
+            ausgewiesene Volatilität leicht. ``"ledoit_wolf"`` eignet sich für Anlagen ähnlicher
             Schwankung: das Ziel (mittlere Varianz mal Einheitsmatrix) hebt die Varianz ruhiger Anlagen an (z. B.
             Geldmarkt neben Aktien) und verschiebt die Gewichte; unterscheiden sich die Stichprobenvarianzen um
             mehr als das 100-Fache, kommt ein Hinweis. ``"gerber"`` zählt gemeinsame Bewegungen über der Schwelle
             0,5 Standardabweichungen; die Schwelle hängt an der gewöhnlichen Standardabweichung, ein einzelner
             großer Ausreißer kann die Korrelation einer Anlage deshalb stark verzerren (robust nur gegen kleine
-            Bewegungen). ``"denoise"`` setzt alle Eigenwerte unter der Marchenko-Pastur-Grenze (1 + √(N/T))^2
+            Bewegungen). Seit 1.6.6 rechnet ``"gerber"`` die Form, die die Autoren verwenden (Gleichung A-3): (n_c - n_d) / (T -
+            n_NN) mit n_NN = Perioden, in denen beide Renditen innerhalb der Schwelle liegen; sie ist positiv
+            semidefinit. Die bisherige Form (n_c - n_d) / (n_c + n_d) (Gleichung A-1) bleibt als ``"gerber_a1"``
+            wählbar; sie ist bei vielen Anlagen oft nicht positiv semidefinit, und ihre Eigenwertkorrektur kann die
+            Matrix deutlich verschieben (min_variance-Gewichte bis 14 Prozentpunkte anders als mit A-3).
+            ``"denoise"`` setzt alle Eigenwerte unter der Marchenko-Pastur-Grenze (1 + √(N/T))^2
             gleich; die Grenze gilt für viele Anlagen, bei wenigen Anlagen (z. B. 2 oder 3) löscht sie auch echte
             Korrelationen (bei N = 2 gilt jede Korrelation mit |r| < 0,275 als Rauschen, wenn T = 120).
-            ``"ewma"``, ``"denoise"`` und ``"gerber"`` heben Eigenwerte unter 1e-12 auf 1e-12 an (Renditen in sehr
-            kleiner Einheit vorher skalieren).
+            ``"ewma"``, ``"denoise"`` und ``"gerber_a1"`` heben Eigenwerte unter 1e-12 auf 1e-12 an, ``"gerber"`` nur,
+            wenn ein Eigenwert darunter liegt (Renditen in sehr kleiner Einheit vorher skalieren).
         mu: Optional erwartete Renditen in Prozent p. a. (5 = 5 %), endlich, ohne NA: benannter Vektor (unbekannte
             Namen sind ein Fehler), unbenannter Vektor mit genau einem Wert je Anlage (in der Reihenfolge der
             Spalten) oder Skalar (für alle Anlagen gleich); nur für ``max_sharpe`` und ``mean_variance`` verwendet
@@ -864,6 +886,10 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
             beides ist ein Fehler. Wirkt auf ``min_cvar``, ``min_cdar`` und die ausgewiesenen Kennzahlen.
         frequency: Renditefrequenz: ``"week"`` (Standard), ``"day"`` oder ``"month"``. Bei Kursdaten Aggregation
             (ISO-Woche, Kalendermonat); bei einer Renditematrix nur die Perioden je Jahr (52, 252, 12).
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
         resample: Anzahl Block-Bootstrap-Stichproben für das Michaud-Resampling (ganze Zahl, Standard 0 = aus);
             die Gewichte sind dann das Mittel der Einzeloptimierungen.
             Seit 1.6.4 höchstens 10^8.
@@ -876,7 +902,8 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
         cvar_coarse: Nur ``min_cvar``: ``True`` (Standard) glättet in zwei Stufen (0,05 und 0,005
             Standardabweichungen der Renditen), ``False`` nur in der feinen Stufe - je nach Daten bis rund 40 % schneller, die
             Gewichte ändern sich etwa in der 5. Nachkommastelle (seit 1.6.5). Erreicht die letzte Stufe die
-            Schrittgrenze (2000 Schritte), warnt die Funktion.
+            Schrittgrenze (2000 Schritte), warnt die Funktion. Seit 1.6.6 ohne Wirkung, solange das lineare Programm löst (Regelfall); Glättung und Warnung gelten nur
+            im Rückfall.
 
     Returns:
         Objekt der Klasse ``SimLevOptimization``, eine Liste mit
@@ -910,15 +937,46 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
 
         - ``min_variance`` | minimale Varianz
         - ``mean_variance`` | max μ'w - (γ)/(2) w'Σ w mit Risikoaversion ``risk_aversion``
-        - ``max_sharpe`` | maximale Sharpe Ratio (Suche entlang der Effizienzgrenze)
+        - ``max_sharpe`` | maximale Sharpe Ratio (seit 1.6.6 exaktes Optimum als ein quadratisches Programm nach
+          Cornuéjols & Tütüncü 2007; bis 1.6.5 Suche entlang der Effizienzgrenze)
         - ``max_diversification`` | maximales Diversifikationsverhältnis w'σ / √(w'Σ w) (Choueifaty & Coignard
-          2008)
+          2008; seit 1.6.6 exaktes Optimum wie ``max_sharpe``)
         - ``risk_parity`` | gleiche (oder vorgegebene, ``budget``) Risikobeiträge (Spinu 2013)
         - ``hrp`` | Hierarchical Risk Parity (Lopez de Prado 2016; Clusterbaum seit 1.6.5 wie dort auf dem
           euklidischen Abstand der Spalten von d = √((1 - ρ)/2))
-        - ``min_cvar`` | minimaler historischer CVaR (Rockafellar & Uryasev 2000, geglättet)
-        - ``min_cdar`` | minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005)
-        - ``inverse_vol``, ``equal`` | einfache Heuristiken
+        - ``min_cvar`` | minimaler historischer CVaR (Rockafellar & Uryasev 2000; seit 1.6.6 exakt als lineares
+          Programm, bis 1.6.5 geglättet)
+        - ``min_cdar`` | minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005; seit 1.6.6
+          exakt als lineares Programm)
+        - ``inverse_vol``, ``equal`` | einfache Heuristiken (``inverse_vol``: Gewichte proportional zu 1/σ_i, σ_i²
+          aus der Diagonale der Kovarianz nach ``cov``, also mit Mittelwertabzug; die Rotation
+          ``tactical_rotation(weighting = "inverse_vol")`` rechnet ohne Mittelwertabzug, siehe dort)
+
+        Die quadratischen Programme (``min_variance``, ``mean_variance``, ``max_sharpe``, ``max_diversification``,
+        ``portfolio_frontier``) löst SimLev seit 1.6.6 mit dem dualen Verfahren der aktiven
+        Menge nach Goldfarb & Idnani (1983) wie R quadprog, nur bei nicht positiv definiter Kovarianz (z. B. mehr
+        Anlagen als Perioden) wie bis 1.6.5 mit FISTA; die Gewichte ändern sich dadurch nur in den letzten Stellen.
+        ``min_cvar`` und ``min_cdar`` lösen seit 1.6.6 das lineare Programm von Rockafellar & Uryasev (2000) bzw.
+        Chekhlov, Uryasev & Zabarankin (2005) exakt (Simplex-Verfahren); bis 1.6.5 lagen die Ergebnisse der Glättung
+        bzw. des Subgradientenverfahrens bis rund 0,3 % über dem Optimum (Gewichte bis rund 4 Prozentpunkte
+        daneben).
+        Das lineare Programm minimiert den CVaR nach Rockafellar & Uryasev: das Mittel über genau die Masse ``alpha``
+        der schlechtesten Perioden, die Grenzperiode anteilig (wie ``scenario_risk()``). Die ausgewiesene Kennzahl
+        ``cvar`` ist dagegen der historische CVaR wie in ``result_analysis()`` (Mittel aller Verluste ab dem Quantil
+        nach
+        Typ 7, wie PerformanceAnalytics). Bei ganzzahligem ``alpha`` mal Periodenzahl und ohne gleiche Werte stimmen
+        beide
+        überein, sonst unterscheiden sie sich leicht.
+
+        ``max_sharpe`` und ``max_diversification`` lösen seit 1.6.6 ein einziges quadratisches Programm und liefern
+        das exakte Optimum (Cornuéjols & Tütüncü 2007, Abschnitt 8.2): mit y = κ w (κ > 0) wird y'Σ y minimiert
+        unter (μ - r_f)'y = 1 und lower_i Σ_j y_j ≤ y_i ≤ upper_i Σ_j y_j; die Gewichte sind w = y / Σ_j y_j
+        (``max_diversification``: Volatilitäten σ statt μ - r_f). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio
+        entlang der Effizienzgrenze (rund 55 Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit
+        Grenzen in Einzelfällen bis rund 1e-3. Hat kein zulässiges Portfolio eine erwartete Rendite über
+        ``risk_free`` (dann ist das Programm nicht lösbar) oder ist die Kovarianz nicht positiv definit, sucht
+        SimLev wie bisher entlang der Effizienzgrenze, mit einem Hinweis, wenn das beste Portfolio am Rand des
+        Suchbereichs liegt.
 
         Erwartete Renditen aus der Historie sind sehr unsicher; Verfahren, die sie nutzen (``max_sharpe``,
         ``mean_variance``), reagieren stark auf Schätzfehler. ``resample`` mittelt die Gewichte über
@@ -927,7 +985,9 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
     Literatur:
         Ledoit, O. & Wolf, M. (2004), Journal of Multivariate Analysis 88(2); Spinu, F. (2013), SSRN 2297383;
         Lopez de Prado, M. (2016), Journal of Portfolio Management 42(4); Rockafellar, R. T. & Uryasev, S. (2000),
-        Journal of Risk 2(3); Michaud, R. (1998), Efficient Asset Management.
+        Journal of Risk 2(3); Michaud, R. (1998), Efficient Asset Management; Choueifaty, Y. & Coignard, Y. (2008),
+        Journal of Portfolio Management 35(1); Goldfarb, D. & Idnani, A. (1983), Mathematical Programming 27(1);
+        Cornuéjols, G. & Tütüncü, R. (2007), Optimization Methods in Finance, Cambridge University Press.
 
     Beispiel::
 
@@ -949,21 +1009,20 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
     method = _match_arg(method, _METHODS)
     cov = _match_arg(cov, _COVS)
     frequency = _match_arg(frequency, _FREQS)
-    fn = "portfolio_optimize"                                  # seit 1.6.4 vor der Rechnung (K42 E4)
-    chk_bool1(cvar_coarse, fn, "cvar_coarse")                  # seit 1.6.5 (K39)
+    fn = "portfolio_optimize"                                  # seit 1.6.4 vor der Rechnung
+    chk_bool1(cvar_coarse, fn, "cvar_coarse")                  # seit 1.6.5
     assets = _opt_check_x(x, assets, fn)
-    risk_free = chk_num1(risk_free, fn, "risk_free")           # B-018
+    risk_free = chk_num1(risk_free, fn, "risk_free")
     risk_aversion = chk_num1(risk_aversion, fn, "risk_aversion", lo=0)
     from .dependence import _e4_count
-    resample = _e4_count(resample, fn, "resample", lo=0)       # B-018
+    resample = _e4_count(resample, fn, "resample", lo=0)
     block = chk_num1(block, fn, "block", lo=1, null_ok=True)
     rr = _opt_returns(x, assets, frequency)
     R = rr["R"]
     nm = [str(c) for c in R.columns]
     N = len(nm)
     if len(R) < N + 5:
-        raise ValueError("Zu wenige Beobachtungen für die Optimierung (%d Perioden für %d Anlagen, mindestens %d)."
-                         % (len(R), N, N + 5))
+        raise ValueError(chk_msg("m.portfolio_optimize", len(R), N, N + 5))
     lo, hi = _opt_check_bounds(lower, upper, nm)
     _opt_check_alpha(alpha, "portfolio_optimize")
     if mu is not None:
@@ -978,7 +1037,7 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
 
     if cov == "ledoit_wolf" and not weights_only:
         _opt_lw_hint(R.to_numpy(dtype=np.float64), fn)
-    sc = {}                                                    # Kovarianz von R für _opt_vol (seit 1.6.4, B-072)
+    sc = {}                                                    # Kovarianz von R für _opt_vol (seit 1.6.4)
     w = core(R, sc)
     wb = None
     if resample > 0:
@@ -1014,7 +1073,7 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
 def _opt_vol(wv, A, ppy, cov_type, S=None):
     """Kovarianz (annualisiert) und Volatilität des Portfolios wie in ``.opt_summary`` mit dessen Warnung bei
     Volatilität 0: ``(S, vol, vq)`` (``vq`` NA bei Volatilität 0). ``S``: schon gerechnete Kovarianz von ``A``
-    (seit 1.6.4, B-072, aus :func:`_opt_cov_once`), sonst neu."""
+    (seit 1.6.4, aus :func:`_opt_cov_once`), sonst neu."""
     if S is None:
         S = _opt_cov_m(A, cov_type) * ppy
     q = _quad(wv, S)
@@ -1179,11 +1238,16 @@ def portfolio_frontier(x, *, assets=None, n=40, lower=0, upper=1, cov=_COVS, ris
         cov: Kovarianzschätzer: ``"sample"`` (Standard, Stichprobe), ``"ledoit_wolf"`` (Schrumpfung auf skalierte
             Einheitsmatrix, Ledoit & Wolf 2004), ``"ewma"`` (exponentiell gewichtet, Halbwertszeit ein Viertel der
             Stichprobe, 5 bis 52 Perioden), ``"denoise"`` (Marchenko-Pastur-Rauschfilter, Laloux et al. 1999) oder
-            ``"gerber"`` (Gerber-Statistik, Gerber et al. 2022).
+            ``"gerber"`` (Gerber-Statistik, Gerber et al. 2022) oder ``"gerber_a1"`` (seit 1.6.6; bis 1.6.5
+            ``"gerber"``; siehe ``portfolio_optimize``).
         risk_free: Risikoloser Zins in Prozent p. a. (Standard 0) für ``max_sharpe`` und die ausgewiesene Sharpe
             Ratio.
         frequency: Renditefrequenz: ``"week"`` (Standard), ``"day"`` oder ``"month"``. Bei Kursdaten Aggregation
             (ISO-Woche, Kalendermonat); bei einer Renditematrix nur die Perioden je Jahr (52, 252, 12).
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
 
     Returns:
         Objekt der Klasse ``SimLevFrontier`` mit ``frontier`` (DataFrame je Punkt: ``expected_return``,
@@ -1201,11 +1265,11 @@ def portfolio_frontier(x, *, assets=None, n=40, lower=0, upper=1, cov=_COVS, ris
     """
     cov = _match_arg(cov, _COVS)
     frequency = _match_arg(frequency, _FREQS)
-    fn = "portfolio_frontier"                                  # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "portfolio_frontier"                                  # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
     from .dependence import _e4_count
     from ._pruefen import SL_MAX_GITTER
-    n = _e4_count(n, fn, "n", hi=SL_MAX_GITTER)                 # B-011, B-038
+    n = _e4_count(n, fn, "n", hi=SL_MAX_GITTER)
     risk_free = chk_num1(risk_free, fn, "risk_free")
     rr = _opt_returns(x, assets, frequency)
     R = rr["R"]
@@ -1345,7 +1409,7 @@ def _err_text(e):
 
 
 def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("month", "quarter", "year"),
-                         frequency=_FREQS, **kwargs):
+                         frequency=_FREQS, periods=None, **kwargs):
     """Rollierende Optimierung (Zielgewichte außerhalb der Stichprobe).
 
     Optimiert an jedem Entscheidungstermin auf den Renditen des zurückliegenden Fensters und hält die Gewichte bis
@@ -1363,6 +1427,15 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
         every: Entscheidungsrhythmus: ``"month"`` (Standard), ``"quarter"`` oder ``"year"``.
         frequency: Renditefrequenz innerhalb des Fensters: ``"week"`` (Standard, ISO-Woche), ``"day"`` oder
             ``"month"``.
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
+        periods: Seit 1.6.6: Fensterlänge als Zahl der Perioden von ``frequency`` (ganze Zahl >= 2, z. B. 26 Wochen
+            oder 18 Monate) statt in Jahren; schließt ``window`` aus (``window`` dann nur mit dem Standardwert 3).
+            ``None`` (Standard) = Fenster aus ``window``.
+            Seit 1.6.6: bei ``frequency="day"`` zählt ``periods`` gemeinsame Handelstage (die
+            letzten ``periods`` Tagesrenditen bis zum Termin), bis 1.6.5 Zeilen.
         **kwargs: Weitere Argumente für ``portfolio_optimize()`` (``lower``, ``upper``, ``cov``, ``mu``,
             ``risk_free``, ``budget``, ``alpha``, ``resample``, ...).
 
@@ -1378,7 +1451,11 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
     Details:
         Entscheidungstermine sind die letzten Zeilen jedes Monats, Quartals bzw. Jahres, deren Datum mindestens
         ``window`` Jahre (``window * 365.25`` Tage, gerundet) nach dem ersten Datum liegt. Das Fenster umfasst die
-        Zeilen mit Datum im Zeitraum (Termin - ``window * 365.25`` Tage, Termin]. Argumentfehler (unbekanntes
+        Zeilen mit Datum im Zeitraum (Termin - ``window * 365.25`` Tage, Termin]. Seit 1.6.6 mit ``periods``: Das
+        Fenster umfasst die letzten ``periods`` Renditen der Häufigkeit ``frequency``, also die Zeilen vom
+        ``periods``-ten Periodenende vor dem Termin bis zum Termin (Periodenende = letzte Zeile einer ISO-Woche bzw.
+        eines Monats, bei ``"day"`` jede Zeile; der Termin zählt als letztes Ende); Entscheidungstermine sind die
+        Termine, vor denen es mindestens ``periods`` Periodenenden gibt. Argumentfehler (unbekanntes
         ``method``, unbekannte Argumente in ``...``, unerfüllbare Grenzen) brechen sofort ab. Schlägt eine
         Optimierung an einem Termin fehl (z. B. zu wenige Perioden im Fenster), gilt dort Gleichgewichtung; die
         Funktion warnt mit der Anzahl und der ersten Fehlermeldung. Die Zeilen von ``data`` werden nach ``date``
@@ -1400,20 +1477,26 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
     fn = "portfolio_rolling"
     method = chk_scalar(method)
     if not isinstance(method, str) or method not in _METHODS:   # seit 1.6.4 ohne Wert
-        raise ValueError("portfolio_rolling: unbekanntes Verfahren; erlaubt: %s." % ", ".join(_METHODS))
+        raise ValueError(chk_msg("m.portfolio_rolling", ", ".join(_METHODS)))
     dots = dict(kwargs)
     allowed = [a for a in _PO_FORMALS if a not in ("x", "assets", "method", "frequency")]
-    # seit 1.6.4 einheitlich (Entscheidung 21); x und assets setzt portfolio_rolling selbst
+    # seit 1.6.4 einheitlich; x und assets setzt portfolio_rolling selbst
     chk_dots(list(dots), allowed, fn, taken=("x", "assets", "method", "frequency"))
-    from ._pruefen import chk_jahre
-    from .dependence import _e4_names, _e4_numcol
-    window = chk_jahre(window, fn, "window")                     # B-098, Entscheidung 70 (ganze Jahre 1 bis 100)
+    from ._pruefen import chk_int1, chk_jahre
+    from .dependence import _e4_names, _e4_numcol, _period_breaks
+    window = chk_jahre(window, fn, "window")                     # (ganze Jahre 1 bis 100)
+    # seit 1.6.6: Fenster wahlweise als Zahl der Perioden von frequency (periods, ganze Zahl
+    # >= 2 wie vol_window in tactical_rotation); schließt window aus (window dann nur mit dem Standardwert 3)
+    if periods is not None:
+        periods = int(chk_int1(periods, fn, "periods", lo=2, hi=2147483647))
+        if float(window) != 3:
+            chk_stop("m.window_periods", fn)
     assets = _e4_names(assets, fn, "assets")
     if not isinstance(data, pd.DataFrame) or "date" not in [str(c) for c in data.columns]:
         chk_stop("c.m_portfolio_rolling_2")
     miss = _setdiff(assets, [str(c) for c in data.columns])
     if miss:
-        raise ValueError("Spalten fehlen: %s" % ", ".join(miss))
+        raise ValueError(chk_msg("m.dep_returns", ", ".join(miss)))
     chk_col_nofactor(data, "date", fn)
     for a in assets:
         _e4_numcol(data, a, fn)
@@ -1429,17 +1512,37 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
     N = len(assets)
     rows = _period_last(d, every)
     wd = float(_fmt.r_round(window * 365.25))
-    first_ok = d[0] + wd
-    rows = rows[d[rows - 1] >= first_ok]
+    if periods is None:
+        first_ok = d[0] + wd
+        rows = rows[d[rows - 1] >= first_ok]
+    else:
+        pre = _roll_prep(data, d, assets, frequency)
+        brk = pre["brk"] if pre is not None else (_period_breaks(_as_dates(d), frequency) if frequency != "day" else None)
+        kidx = pre["kidx"] if pre is not None else None
+        if pre is None and frequency == "day":
+            # seit 1.6.6 auch im Rückfallweg (z. B. Kursspalte vom Typ object) gemeinsame Handelstage wie R und Julia
+            # (bis dahin zählte periods hier Zeilen); bei doppelten Namen die erste Spalte wie R
+            from .dependence import _dep_trading
+            cols = [str(c) for c in data.columns]
+            sub = pd.DataFrame({a: data.iloc[:, cols.index(a)] for a in assets})
+            sub.attrs = dict(data.attrs)
+            kidx = np.flatnonzero(_dep_trading(sub, assets, np.asarray(d, dtype=np.float64)))
+        lo_p = _roll_lo_periods(rows, brk, periods, frequency, kidx)
+        rows = rows[lo_p >= 0]
+        lo_p = lo_p[lo_p >= 0]
     if not len(rows):
         chk_stop("c.m_portfolio_rolling_3")
     msg = [""] * len(rows)
     M = np.empty((len(rows), N))
     sub_cols = ["date"] + assets
-    pre = _roll_prep(data, d, assets, frequency)      # seit 1.5.1: Kurse und Perioden einmal statt je Fenster
+    if periods is None:
+        pre = _roll_prep(data, d, assets, frequency)      # seit 1.5.1: Kurse und Perioden einmal statt je Fenster
     for k, i1 in enumerate(rows):
         di = d[i1 - 1]
-        lo = int(np.searchsorted(d, di - wd, side="right")) if pre is not None else 0
+        if periods is not None:
+            lo = int(lo_p[k])
+        else:
+            lo = int(np.searchsorted(d, di - wd, side="right")) if pre is not None else 0
         w = None
         try:
             with warnings.catch_warnings():
@@ -1448,7 +1551,11 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
                     rr = _roll_returns(pre, lo, i1 - 1, assets, frequency)
                     w = _portfolio_optimize(rr, method=method, frequency=frequency, weights_only=True, **dots)
                 else:
-                    sel = (d > di - wd) & (d <= di)
+                    if periods is None:
+                        sel = (d > di - wd) & (d <= di)
+                    else:
+                        sel = np.zeros(n, dtype=bool)
+                        sel[lo:i1] = True
                     sub = data.loc[sel, sub_cols].reset_index(drop=True)
                     w = portfolio_optimize(sub, assets=assets, method=method, frequency=frequency, **dots)["weights"]
             w = np.asarray(w, dtype=np.float64)
@@ -1463,18 +1570,40 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
     failed = [k for k in range(len(rows)) if msg[k]]
     if failed:
         f0 = failed[0]
-        _warn("portfolio_rolling: Optimierung an %d von %d Terminen fehlgeschlagen (erster am %s: %s); dort "
-              "Gleichgewichtung. Termine im Attribut 'failed_dates'."
-              % (len(failed), len(rows), _fmt.format(_as_dates([d[rows[f0] - 1]]))[0], msg[f0]))
+        _warn(chk_msg("m.portfolio_rolling_2", len(failed), len(rows), _fmt.format(_as_dates([d[rows[f0] - 1]]))[0], msg[f0]))
     H = _hold_rows_m(n, rows, M)
     H[:rows[0] - 1, :] = 1 / N
     out = _as_weights_m(_as_dates(d), H, assets, "rolling %s" % method)
     out.attrs["decision_rows"] = rows
     out.attrs["failed_dates"] = _as_dates(d[rows[failed] - 1]) if failed else _as_dates(np.zeros(0))
-    # seit 1.6.5 (E-T3-4): Umschlag je Termin (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
+    # seit 1.6.5: Umschlag je Termin (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
     P = np.vstack([np.repeat(1 / N, N).reshape(1, N), M[:-1, :]])
     out.attrs["turnover"] = np.asarray(r_rowsums(np.abs(M - P)), dtype=np.float64)
     return out
+
+
+def _roll_lo_periods(rows, brk, periods, frequency, kidx=None):
+    """Fensteranfang (0-basiert) je Termin bei ``portfolio_rolling(periods=)`` (seit 1.6.6;
+    R ``.roll_lo_periods``): die letzten ``periods + 1`` Periodenenden bis zum Termin (Ende = letzte Zeile einer
+    ISO-Woche bzw. eines Monats, der Termin selbst ist das letzte Ende; bei ``"day"`` jede Zeile); -1, wenn es vor dem
+    Termin weniger Enden gibt. ``rows`` 1-basiert wie ``_period_last``."""
+    rows = np.asarray(rows, dtype=np.int64)
+    if frequency == "day" and kidx is not None:
+        # seit 1.6.6: periods gemeinsame Handelstage (kidx, 0-basiert) bis zum Termin
+        k = np.searchsorted(kidx, rows - 1, side="right") - periods - 1
+        lo = np.full(len(rows), -1, dtype=np.int64)
+        ok = k >= 0
+        lo[ok] = kidx[k[ok]]
+    elif frequency == "day":
+        lo = rows - 1 - periods
+    else:
+        ends = np.flatnonzero(brk) if brk is not None else np.zeros(0, dtype=np.int64)   # 0-basierte Enden
+        k = np.searchsorted(ends, rows - 1, side="left") - periods                   # Enden vor dem Termin - periods
+        lo = np.full(len(rows), -1, dtype=np.int64)
+        ok = k >= 0
+        lo[ok] = ends[k[ok]]
+    lo[lo < 0] = -1
+    return lo
 
 
 class _RetMat:
@@ -1518,11 +1647,16 @@ def _roll_prep(data, d, assets, frequency):
     dates = _as_dates(d)
     brk = None
     if frequency != "day":
-        brk = _period_breaks(dates, frequency)                 # seit 1.6.4 ganzzahlig (B-103, B-107)
-    # Logarithmen ohne die Warnung "NaNs produced" (seit 1.6.4, T3-R1): unzulässige Kurse (< 0, -Inf) gehen nur in
+        brk = _period_breaks(dates, frequency)                 # seit 1.6.4 ganzzahlig
+    # Logarithmen ohne die Warnung "NaNs produced" (seit 1.6.4): unzulässige Kurse (< 0, -Inf) gehen nur in
     # Fenster ein, die _dep_check_prices vorher ablehnt; R und Julia warnen dort nicht (gleiche Bits)
     lg = lambda A: _libm._math1(1, _libm._log, A)                 # noqa: E731
-    return {"V": V, "nbad": nbad, "idx": idx, "lv": lg(Vf), "lv0": lg(V), "brk": brk, "d": d, "dates": dates}
+    kidx = None
+    if frequency == "day":                                       # seit 1.6.6
+        from .dependence import _dep_trading
+        kidx = np.flatnonzero(_dep_trading(data, assets, np.asarray(d, dtype=np.float64)))
+    return {"V": V, "nbad": nbad, "idx": idx, "lv": lg(Vf), "lv0": lg(V), "brk": brk, "d": d, "dates": dates,
+            "kidx": kidx}
 
 
 def _roll_returns(pre, lo, hi, assets, frequency):
@@ -1535,7 +1669,11 @@ def _roll_returns(pre, lo, hi, assets, frequency):
         if nbad[hi + 1, j] > nbad[lo, j]:
             _dep_check_prices(V[lo:hi + 1, j], a, pre["dates"][lo:hi + 1])      # meldet wie je Fenster
     if frequency == "day":
-        e = np.arange(lo, hi + 1)
+        # seit 1.6.6: gemeinsame Handelstage im Fenster, Basis der letzte solche Tag bis lo
+        kidx = pre["kidx"]
+        j0 = int(np.searchsorted(kidx, lo, side="right"))
+        j1 = int(np.searchsorted(kidx, hi, side="right"))
+        e = kidx[max(j0 - 1, 0):j1] if j1 >= 1 else np.zeros(0, dtype=np.int64)
     else:
         e = np.concatenate([np.flatnonzero(pre["brk"][lo:hi]) + lo, [hi]]).astype(np.int64)
     L = np.where(pre["idx"][e] >= lo, pre["lv"][e], pre["lv0"][e])
@@ -1574,6 +1712,10 @@ def portfolio_risk_contributions(x, weights, *, measure=("volatility", "cvar"), 
         alpha: Tail-Wahrscheinlichkeit als Anteil für den CVaR (Standard 0.05 = schlechteste 5 % der Perioden), im
             Bereich (0, 0.5].
         frequency, cov: Siehe ``portfolio_optimize()`` (``cov`` nur für ``measure = "volatility"``).
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
 
     Returns:
         DataFrame je Anlage: ``asset``, ``weight``, ``contribution`` (Beitrag RC_i; bei ``"volatility"`` als
@@ -1603,7 +1745,7 @@ def portfolio_risk_contributions(x, weights, *, measure=("volatility", "cvar"), 
             or not all(math.isfinite(float(v)) for v in vals) or chk_is_factor(weights)):
         chk_stop("c.m_portfolio_risk_contribut")
     if len(set(names)) < len(names):
-        chk_stop("e2.doppelt", fn, "weights")                  # B-052
+        chk_stop("e2.doppelt", fn, "weights")
     if "date" in names:
         chk_stop("e4.date", fn, "weights")
     if isinstance(x, pd.DataFrame) and "date" in [str(c) for c in x.columns]:
@@ -1615,8 +1757,7 @@ def portfolio_risk_contributions(x, weights, *, measure=("volatility", "cvar"), 
         avail = ["A%d" % (j + 1) for j in range(nc)]
     unk = _setdiff(names, avail)
     if unk:
-        raise ValueError("weights: unbekannte Anlage(n) %s; vorhanden: %s." % (
-            ", ".join("'%s'" % u for u in unk), ", ".join(a for a in avail if a != "date")))
+        raise ValueError(chk_msg("m.portfolio_risk_contributions", ", ".join("'%s'" % u for u in unk), ", ".join(a for a in avail if a != "date")))
     _opt_check_x(x, names, fn)
     rr = _opt_returns(x, names, frequency)
     R = rr["R"]
@@ -1628,10 +1769,10 @@ def portfolio_risk_contributions(x, weights, *, measure=("volatility", "cvar"), 
     A = R.to_numpy(dtype=np.float64)
     sc = {}
     if measure == "volatility":
-        S = _opt_cov_once(A, cov, rr["ppy"], sc)               # seit 1.6.4 (B-072) auch für das Verhältnis unten
+        S = _opt_cov_once(A, cov, rr["ppy"], sc)               # seit 1.6.4 auch für das Verhältnis unten
         tot = math.sqrt(_quad(w, S))
         if not abs(tot) > 0:
-            chk_stop("e4.risiko0", fn)                            # Entscheidung 73 (B-039)
+            chk_stop("e4.risiko0", fn)
         mc = _mat_vec(S, w) / tot
         rc = w * mc
     else:
@@ -1643,7 +1784,7 @@ def portfolio_risk_contributions(x, weights, *, measure=("volatility", "cvar"), 
         rc = mc * w
         tot = _sum(rc)
         if not abs(tot) > 0:
-            chk_stop("e4.risiko0", fn)                            # Entscheidung 73 (B-039)
+            chk_stop("e4.risiko0", fn)
     out = pd.DataFrame({"asset": cn, "weight": w, "contribution": rc, "share": rc / tot, "marginal": mc})
     out.attrs["total"] = tot
     out.attrs["measure"] = measure
@@ -1694,6 +1835,10 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
             Zahlen >= 0, je Standard 2).
             Seit 1.6.4 höchstens 10^8.
         frequency: Siehe ``portfolio_optimize()``.
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
 
     Returns:
         Objekt der Klasse ``SimLevCPCV`` mit
@@ -1729,10 +1874,10 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
         print(simlev.portfolio_cpcv(R, methods=["equal", "inverse_vol", "min_variance"], n_groups=5, test_groups=2))
     """
     frequency = _match_arg(frequency, _FREQS)
-    fn = "portfolio_cpcv"                                      # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "portfolio_cpcv"                                      # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
     from .dependence import _e4_count, _e4_names
-    # seit 1.6.4 Bausteine der Tabelle eingabe (ohne Wert); Obergrenze wie Entscheidung 16
+    # seit 1.6.4 Bausteine der Tabelle eingabe (ohne Wert); Obergrenze
     n_groups = _e4_count(n_groups, fn, "n_groups", lo=2)
     test_groups = _e4_count(test_groups, fn, "test_groups")
     purge = _e4_count(purge, fn, "purge", lo=0)
@@ -1746,7 +1891,7 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
         chk_stop("c.m_portfolio_cpcv")
     if isinstance(methods, (str, list, tuple, np.ndarray, pd.Series)) and \
             all(isinstance(m, str) for m in ([methods] if isinstance(methods, str) else list(methods))):
-        methods = _e4_names(methods, fn, "methods", no_date=False)   # B-052
+        methods = _e4_names(methods, fn, "methods", no_date=False)
     rr = _opt_returns(x, assets, frequency)
     R = rr["R"]
     Tn = len(R)
@@ -1765,7 +1910,7 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
         if sp.get("method") is not None and not isinstance(chk_scalar(sp["method"]), str):
             chk_stop("text", fn, "methods$%s$method" % nm)       # seit 1.6.4
         if sp.get("method") is not None and sp["method"] not in _METHODS:
-            raise ValueError("portfolio_cpcv: unbekanntes Verfahren '%s'; erlaubt: %s." % (sp["method"], ", ".join(_METHODS)))
+            raise ValueError(chk_msg("m.portfolio_cpcv", sp["method"], ", ".join(_METHODS)))
         bad = [k for k in sp.keys() if k not in allowed_args]
         if bad:
             chk_stop("c.m_portfolio_cpcv_4", nm, ", ".join("'%s'" % b for b in _unique(bad)))
@@ -1820,12 +1965,9 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
                          "sharpe": shr, "cdar": _cdar_hist(r, 0.05)})
     fl = pd.DataFrame(fails, columns=["method", "split", "message"]) if fails else None
     if not rows:
-        raise ValueError("portfolio_cpcv: keine Optimierung erfolgreich (z. B. '%s' in Aufteilung %d: %s)."
-                         % (fl["method"].iloc[0], int(fl["split"].iloc[0]), fl["message"].iloc[0]))
+        raise ValueError(chk_msg("m.drop_rows", fl["method"].iloc[0], int(fl["split"].iloc[0]), fl["message"].iloc[0]))
     if fl is not None:
-        _warn("portfolio_cpcv: %d von %d Optimierungen fehlgeschlagen (z. B. '%s' in Aufteilung %d: %s); sie fehlen in der "
-              "Auswertung, Einzelheiten in $failed." % (len(fl), len(combos) * len(specs), fl["method"].iloc[0],
-                                                        int(fl["split"].iloc[0]), fl["message"].iloc[0]))
+        _warn(chk_msg("m.drop_rows_2", len(fl), len(combos) * len(specs), fl["method"].iloc[0], int(fl["split"].iloc[0]), fl["message"].iloc[0]))
     sp = pd.DataFrame(rows, columns=["method", "split", "return", "volatility", "sharpe", "cdar"])
     st = _st()
     summ = []

@@ -24,7 +24,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from ._pruefen import chk_msg, chk_stop   # seit 1.6.5 (Entscheidung 193)
+from ._pruefen import chk_msg, chk_stop   # seit 1.6.5
 from . import _lib
 from ._r import libm as _libm
 from ._r.base import quiet_fp
@@ -88,7 +88,7 @@ def _resolve_series(x, data, what, default=0):
     n = _nrow(data)
     if x is None:
         return np.full(n, float(default))
-    # seit 1.6.5 (CR2-P-5): Stufentabelle bzw. benannter Vektor braucht die Spalte date in data (R .resolve_series)
+    # seit 1.6.5: Stufentabelle bzw. benannter Vektor braucht die Spalte date in data (R .resolve_series)
     if (isinstance(x, pd.DataFrame) or _is_named_numeric(x)) and "date" not in _names(data):
         chk_stop("spalten", what, "'date'")
     xf = _as_frame(x)
@@ -99,7 +99,7 @@ def _resolve_series(x, data, what, default=0):
         dcol = "date" if "date" in nm else nm[0]
         vcol = [k for k in nm if k != dcol][0]
         fd = _days(_to_date(_col(xf, dcol), "%s: Datum" % what))
-        if np.isnan(fd).any():   # seit 1.6.4 abgelehnt wie in R und Julia (Entscheidung 147, T3-N5)
+        if np.isnan(fd).any():   # seit 1.6.4 abgelehnt wie in R und Julia
             chk_stop("ut3.datum_fehlt", what, int(np.flatnonzero(np.isnan(fd))[0]) + 1)
         return _step_series(fd, _as_numeric(_col(xf, vcol)), _days(_to_date(_col(data, "date"), what)))
     if isinstance(x, str) or (isinstance(x, (list, tuple, np.ndarray)) and len(x) == 1 and isinstance(list(np.ravel(x))[0], str)):
@@ -122,8 +122,7 @@ def _resolve_series(x, data, what, default=0):
             return np.full(n, float(a[0]))
         if a.size == n:
             return a.copy()
-    raise ValueError("%s: nicht interpretierbare Angabe (Skalar, Vektor der Länge %d, Spaltenname, "
-                     "data.frame(date, Wert) oder benannter Vektor mit Datumsnamen)." % (what, n))
+    raise ValueError(chk_msg("m.resolve_series", what, n))
 
 
 def _step_series(from_, value, dates):
@@ -235,12 +234,12 @@ def _bc_loss(e, loss):
         return r_median(np.abs(e))
     if loss == "max":
         return float(np.max(np.abs(e)))
-    raise ValueError("Unbekannte loss-Funktion '%s'." % loss)
+    raise ValueError(chk_msg("m.bc_loss", loss))
 
 
 def _bc_metric_table(err_mat, grid, m=None):
     """Grid-Search-Metriken (R: ``.bc_metric_table``): bestes Gitterelement je Metrik. ``err_mat``: Matrix (Spalten =
-    Gitterpunkte) oder Liste der Spalten (Länge ``m`` je Spalte). Seit 1.6.4 (B-071) je Spalte einmal NA-Filter und
+    Gitterpunkte) oder Liste der Spalten (Länge ``m`` je Spalte). Seit 1.6.4 je Spalte einmal NA-Filter und
     abs (bis 1.6.3 je Metrik eine eigene Kopie); gleiche Werte (``x * x`` = ``|x| * |x|``, dieselben Summen)."""
     names = ("median_absolute_error", "mean_absolute_error", "mean_squared_error", "root_mean_squared_error",
              "max_absolute_error", "final_absolute_error")
@@ -495,7 +494,7 @@ class SimLevBackcastFit(RList):
     def summary(self):
         return summary_SimLevBackcastFit(self)
 
-# --- Eingabeprüfung Backcast (seit 1.6.4, K42 E4, B-017, B-087; Hilfen in _pruefen.py und dependence.py) -------
+# --- Eingabeprüfung Backcast (seit 1.6.4; Hilfen in _pruefen.py und dependence.py) -------
 
 def _bc_check_series(x, data, fn, arg):
     """Angabe einer Reihe (ter, rate, fx) vor ``_resolve_series`` (R ``.bc_check_series``): Zahl(en) endlich,
@@ -515,7 +514,7 @@ def _bc_check_series(x, data, fn, arg):
             if chk_is_factor(x[dcol]):
                 chk_stop("spalte_faktor", fn, dcol)
             _e4_numcol(x, vcol, fn)
-            # seit 1.6.5 (CR2-K-4): Tabelle ohne Zeile wie fehlende Werte abgelehnt
+            # seit 1.6.5: Tabelle ohne Zeile wie fehlende Werte abgelehnt
             if len(x) == 0 or not np.isfinite(np.asarray(x[vcol], dtype=np.float64)).all():
                 chk_stop("e3.werte", fn, arg)
         return x
@@ -529,7 +528,7 @@ def _bc_check_series(x, data, fn, arg):
             v = np.asarray(_as_numeric(_col(data, x)), dtype=np.float64)
             if np.isinf(v).any():
                 chk_stop("e1.spalte_endlich", fn, x)
-            # seit 1.6.5 (CR2-H-4): Spalte ohne Wert Fehler, späterer Beginn Hinweis (R .bc_check_series)
+            # seit 1.6.5: Spalte ohne Wert Fehler, späterer Beginn Hinweis (R .bc_check_series)
             ok = np.flatnonzero(~np.isnan(v))
             if v.size and not ok.size:
                 chk_stop("c.bc_spalte_leer", fn, x, arg)
@@ -562,12 +561,12 @@ def _bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, 
     """Gemeinsame Modellangaben von ``backcast_fit()`` und ``backcast()`` ohne Fit (R ``.bc_check_args``)."""
     from ._pruefen import chk_col_nofactor, chk_df, chk_int1, chk_is_factor, chk_name1, chk_num1
     from .dependence import _e4_numcol
-    chk_df(data, fn, "data")                                   # Entscheidung 6, B-057
+    chk_df(data, fn, "data")
     chk_name1(product, fn, "product")
     chk_name1(index, fn, "index")
     nm = [str(c) for c in data.columns]
     if "date" in nm:
-        chk_col_nofactor(data, "date", fn)                     # Entscheidung 15
+        chk_col_nofactor(data, "date", fn)
     for col in (product, index):
         if col in nm:
             _e4_numcol(data, col, fn)
@@ -578,7 +577,7 @@ def _bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, 
     _bc_check_series(ter, data, fn, "ter")
     _bc_check_series(rate, data, fn, "rate")
     _bc_check_series(fx, data, fn, "fx")
-    from .bonds import _step_start_warn                        # seit 1.6.5 (CR2-V3-4 Punkt 4)
+    from .bonds import _step_start_warn                        # seit 1.6.5
     _step_start_warn(ter, data, fn, "ter")
     _step_start_warn(rate, data, fn, "rate")
     _step_start_warn(fx, data, fn, "fx")
@@ -685,6 +684,8 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         objective: ``"level"`` (Standard; kumulierte Pfadabweichung der Log-Niveaus, wie im Skript '02 Funds
             Data'; bestimmt die Tracking Difference), ``"return"`` (Log-Renditeabweichungen über ``horizon``
             Beobachtungen; Tracking Error) oder ``"hybrid"`` (gewichtete Kombination beider RMS-Fehler).
+            Hinweis: Renditen und ``horizon`` zählen Zeilen der Daten, bei Kalendertagsdaten also
+            Kalendertage (Wochenenden mit Rendite 0); Handelstagsdaten bevorzugen.
         loss: Fehlermaß für "level" und "return": "rmse" (Standard), "mse", "mae", "median" (Median der Beträge)
             oder "max". Bei "hybrid" ohne Wirkung (immer RMS).
         horizon: Renditehorizont in Produktbeobachtungen für "return"/"hybrid" (ganze Zahl >= 1, Standard 1).
@@ -779,18 +780,18 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
     index_fill = _match_arg(index_fill, ("locf", "linear", "stine"))
     from ._pruefen import chk_bool1, chk_date1, chk_is_factor, chk_prob
     from .dependence import _e4_count, _e4_vec
-    fn = "backcast_fit"                                        # seit 1.6.4 vor der Rechnung (K42 E4, B-017)
+    fn = "backcast_fit"                                        # seit 1.6.4 vor der Rechnung
     _bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, ter_basis, rate_basis)
     leverage, ter_basis, rate_basis = _chk_scalar1(leverage), _chk_scalar1(ter_basis), _chk_scalar1(rate_basis)
     if chk_is_factor(fit):
         chk_stop("faktor", fn, "fit")
-    _bc_check_par({} if fixed is None else fixed, fn, "fixed")   # B-087
-    horizon = _e4_count(horizon, fn, "horizon")                # B-011, B-017
+    _bc_check_par({} if fixed is None else fixed, fn, "fixed")
+    horizon = _e4_count(horizon, fn, "horizon")
     hybrid_weight = chk_prob(hybrid_weight, fn, "hybrid_weight")
     lag = _bc_check_lag(lag, data, fn)
     rate_lag = _chk_scalar1(rate_lag)
     if start is not None:
-        start = chk_date1(start, fn, "start")                  # B-011 (Entscheidung 7: keine Zahl)
+        start = chk_date1(start, fn, "start")                  # keine Zahl
     if end is not None:
         end = chk_date1(end, fn, "end")
     if grid is not None:
@@ -801,8 +802,8 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         except (ValueError, TypeError):
             gok = False
         if not gok:
-            chk_stop("e2.zahlen_endlich", fn, "grid")          # B-017
-    validate = chk_bool1(validate, fn, "validate")            # B-051
+            chk_stop("e2.zahlen_endlich", fn, "grid")
+    validate = chk_bool1(validate, fn, "validate")
     fixed = {k: (v if not isinstance(v, (list, tuple, np.ndarray, pd.Series)) else _chk_scalar1(v))
              for k, v in dict(fixed or {}).items()}
     grid = _default_grid() if grid is None else np.atleast_1d(np.asarray(grid, dtype=np.float64))
@@ -818,7 +819,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         ok = _is_numeric_value(b) and np.size(b) == 2 and not chk_is_factor(b)
         if ok:
             bb = np.asarray(b, dtype=np.float64).ravel()
-            # seit 1.6.4 auch die Breite endlich (B-005: c(-1e308, 1e308) ergab eine endlose Brent-Suche)
+            # seit 1.6.4 auch die Breite endlich (c(-1e308, 1e308) ergab eine endlose Brent-Suche)
             ok = bool(np.isfinite(bb).all()) and bb[0] < bb[1] and math.isfinite(float(bb[1]) - float(bb[0]))
         if not ok:                                             # seit 1.6.4 ohne Wert, endlich
             chk_stop("c.m_backcast_fit_3", k)
@@ -830,7 +831,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         warnings.warn(chk_msg("c.m_backcast_fit_5"))
         fit = [f for f in fit if f != "spread"]
     elif "drag" in fit and "spread" in fit:
-        # seit 1.6.5 (K10, CR2-A-4): gemeinsam nicht bestimmbar, nur drag (R backcast_fit)
+        # seit 1.6.5: gemeinsam nicht bestimmbar, nur drag (R backcast_fit)
         warnings.warn(chk_msg("c.bc_kollinear", fn))
         fit = [f for f in fit if f != "spread"]
 
@@ -848,7 +849,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
             cors.append(_NAN if ok.sum() < 30 else _cor(xs[ok], pr[ok]))
         sg = 1.0 if prep.leverage > 0 else -1.0
         j = _which_max([sg * c for c in cors])
-        if j is None:   # keine Korrelation bestimmbar: seit 1.6.4 Meldung wie R und Julia (Entscheidung 145)
+        if j is None:   # keine Korrelation bestimmbar: seit 1.6.4 Meldung wie R und Julia
             chk_stop("ut3.lag_auto", "backcast_fit")
         lag = cand[j]
         prep = _bc_prepare(data, product, index, ter, leverage, rate, fx, int(rate_lag), ter_basis, rate_basis,
@@ -871,7 +872,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         return {"pos": pos, "logp": _libm.log(prep.prod[rows][pos])}
 
     obs = make_obs(win)
-    # seit 1.6.4: ohne Renditepaare wäre die Zielfunktion leer (B-017; bis 1.6.3 Ergebnis an der Suchgrenze)
+    # seit 1.6.4: ohne Renditepaare wäre die Zielfunktion leer (bis 1.6.3 Ergebnis an der Suchgrenze)
     if objective != "level" and horizon >= len(obs["pos"]):
         chk_stop("e4.horizont", fn, len(obs["pos"]))
 
@@ -895,7 +896,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
     par0 = _modify_list({"drag": 0.0, "spread": 0.0, "beta": 1.0}, fixed)
 
     def rows_of(rows, rg):
-        """Fenster rows (seit 1.6.4, B-068, B-106; R ``make_obj``): Einheiten und Basis einmal je Fit auf rows
+        """Fenster rows (seit 1.6.4; R ``make_obj``): Einheiten und Basis einmal je Fit auf rows
         (elementweise wie ``_bc_model_returns(prep, p, model, rg)[rows]``), die Basis ``None``, wenn sie vom gesuchten
         beta abhängt (Strukturmodell; dann je Auswertung nur auf rows)."""
         rws = np.asarray(rows)
@@ -923,7 +924,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         return obj
 
     def run_fit(rows, ob, rg, metrics=True):
-        # metrics=False (Validierung, seit 1.6.4, B-070): im Gitter nur die Zielwerte, ohne Fehlermatrix, Metrik- und
+        # metrics=False (Validierung, seit 1.6.4): im Gitter nur die Zielwerte, ohne Fehlermatrix, Metrik- und
         # Gittertabelle (genutzt wird dort nur par)
         if not len(fit):
             return {"par": dict(par0), "value": make_obj(rows, ob, rg)(np.empty(0)), "grid": None}
@@ -932,7 +933,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
                 chk_stop("c.m_run_fit")
             # Modellrenditen je Gitterpunkt einmal für Zielwert und Fehlermatrix (seit 1.6.3; bis 1.6.2 zweimal),
             # nur im Fenster rows (elementweise dieselben Ausdrücke wie auf allen Zeilen); seit 1.6.4 die Basis vorab
-            # in allen Modellen (B-068) und je Punkt ein _bc_errors (B-069: "level" bei objective = "level",
+            # in allen Modellen und je Punkt ein _bc_errors ("level" bei objective = "level",
             # horizon bleibt dort unausgewertet, sonst "hybrid"; Zielwert wie _bc_objective)
             w = rows_of(rows, rg)
             ix = np.arange(len(rows))
@@ -987,7 +988,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         return {"par": p, "value": oval, "grid": None, "convergence": conv}
 
     res = run_fit(win, obs, reg)
-    # seit 1.6.5 (CR2-A-5, K22): Schätzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden
+    # seit 1.6.5: Schätzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden
     from ._pruefen import chk_msg as _cm
     for k in fit:
         v = float(res["par"][k])
@@ -1019,7 +1020,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
         except ValueError:
             rg_tr = None
         if model == "structural" or rg_tr is not None:
-            res_tr = run_fit(tr_rows, ob_tr, rg_tr, metrics=False)   # nur par (B-070)
+            res_tr = run_fit(tr_rows, ob_tr, rg_tr, metrics=False)   # nur par
             d_te = _bc_diagnostics(_bc_model_returns(prep, res_tr["par"], model, rg_tr)[te_rows],
                                    np.arange(len(te_rows)), ob_te, prep.dates[te_rows])
             d_te0 = _bc_diagnostics(_bc_model_returns(prep, par0, model, rg_tr)[te_rows],
@@ -1047,7 +1048,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
     out["grid"] = res.get("grid")
     out["grid_metrics"] = res.get("metrics")
     out["validation"] = oos
-    out["convergence"] = int(res["convergence"]) if res.get("convergence") is not None else 0   # seit 1.6.5 (CR2-A-5)
+    out["convergence"] = int(res["convergence"]) if res.get("convergence") is not None else 0   # seit 1.6.5
     out["regression"] = reg
     out["inception"] = inception
     out["window"] = _as_dates([prep.dates[w0], prep.dates[w1]])
@@ -1137,19 +1138,19 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
     fill = _match_arg(fill, ("locf", "linear", "stine", "model"))
     import datetime as _dtm
     from ._pruefen import chk_choice, chk_df, chk_dots, chk_num1, chk_scalar
-    fn = "backcast"                                            # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "backcast"                                            # seit 1.6.4 vor der Rechnung
     chk_dots(list(kwargs), ("product", "index", "ter", "leverage", "rate", "fx", "rate_lag", "ter_basis", "rate_basis",
-                            "accrual", "index_fill", "lag", "model"), fn)   # Entscheidung 21
+                            "accrual", "index_fill", "lag", "model"), fn)
     if fit is not None and not isinstance(fit, SimLevBackcastFit):
         chk_stop("c.m_backcast")
-    chk_df(data, fn, "data", null_ok=True)                     # Entscheidung 6
+    chk_df(data, fn, "data", null_ok=True)
     _bc_check_par(params, fn, "params", null_ok=True)
     if params is not None:
         params = {k: chk_scalar(v) for k, v in params.items()}
     splice = chk_scalar(splice)
     if not (isinstance(splice, str) or (isinstance(splice, (_dtm.date, np.datetime64)) and not isinstance(splice, bool))):
-        chk_stop("e4.splice", fn)                              # Entscheidung 7 und 15 (keine Zahl, keine Kategorie)
-    rebase = chk_num1(rebase, fn, "rebase", lo=0, lo_open=True, null_ok=True)   # B-017
+        chk_stop("e4.splice", fn)                              # keine Zahl, keine Kategorie
+    rebase = chk_num1(rebase, fn, "rebase", lo=0, lo_open=True, null_ok=True)
     if fit is None:
         dots = dict(kwargs)
         if data is None:
@@ -1176,7 +1177,7 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
         if not isinstance(fit, SimLevBackcastFit):
             chk_stop("c.m_backcast")
         if kwargs:
-            chk_stop("e4.fit_angabe", fn, str(next(iter(kwargs))))   # Entscheidung 71 (bis 1.6.3 still ignoriert)
+            chk_stop("e4.fit_angabe", fn, str(next(iter(kwargs))))   # bis 1.6.3 still ignoriert
         a = dict(fit["call_args"])
         if data is not None:
             a["data"] = data                                   # seit 1.6.4 wie im Fit geprüft
@@ -1202,8 +1203,7 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
             chk_stop("c.m_backcast_5")
         cand = obs[prep.dates[obs] >= sd0[0]]
         if not len(cand):
-            raise ValueError("Kein Produktkurs ab dem Verkettungsdatum vorhanden (letzter Produktkurs am %s)."
-                             % _date_str(prep.dates[obs.max()]))   # seit 1.6.4 ohne Eingabewert
+            raise ValueError(chk_msg("m.backcast", _date_str(prep.dates[obs.max()])))   # seit 1.6.4 ohne Eingabewert
         k0 = int(cand[0])
     r_out = r_mod.copy()
     source = np.array(["backcast"] * n, dtype=object)
@@ -1217,7 +1217,7 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
             lv[po] = _libm.log(pv[po])
             rm = r_mod[seg]
             lr = _libm.log1p(np.maximum(np.where(np.isfinite(rm), rm, 0.0), -0.999999))
-            for j in np.flatnonzero(np.diff(po) > 1):              # seit 1.6.4 nur die Lücken (B-107)
+            for j in np.flatnonzero(np.diff(po) > 1):              # seit 1.6.4 nur die Lücken
                 a0, a1 = int(po[j]), int(po[j + 1])
                 if a1 - a0 > 1:
                     step = lr[a0 + 1: a1 + 1]
@@ -1231,7 +1231,7 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
         source[seg] = np.where(np.isnan(pv), "filled", "product")
         if last_obs < n - 1:
             source[last_obs + 1:] = "filled"
-            # seit 1.6.5 (K23, CR2-B-4): Produktkurse enden vor dem Datenende -> Warnung (R backcast)
+            # seit 1.6.5: Produktkurse enden vor dem Datenende -> Warnung (R backcast)
             warnings.warn(chk_msg("c.bc_ende", "backcast", _date_str(prep.dates[last_obs]), n - 1 - last_obs))
         with np.errstate(invalid="ignore", divide="ignore"):
             r_seg = np.concatenate([[_NAN], pf[1:] / pf[:-1] - 1])
@@ -1239,7 +1239,7 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
         r_out[k0] = r_mod[k0]
     lr_all = _libm.log1p(np.maximum(np.where(np.isfinite(r_out), r_out, 0.0), -0.999999))
     lr_mod = _libm.log1p(np.maximum(np.where(np.isfinite(r_mod), r_mod, 0.0), -0.999999))
-    # seit 1.6.5 (CR2-B-1): Renditen nur bis min(first_idx, k0) genullt, value ab k0 nicht NA; model am ersten Tag
+    # seit 1.6.5: Renditen nur bis min(first_idx, k0) genullt, value ab k0 nicht NA; model am ersten Tag
     # mit Index und Produkt verankert (R backcast)
     f0 = first_idx if k0 is None else min(first_idx, k0)
     lr_all[: f0 + 1] = 0
@@ -1261,7 +1261,7 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
         value[:f0] = _NAN
     if first_idx > 0:
         model_v[:first_idx] = _NAN
-    # seit 1.6.5 (K11, CR2-B-2): an Produkttagen genau der Produktkurs
+    # seit 1.6.5: an Produkttagen genau der Produktkurs
     ptd = source == "product"
     value[ptd] = prod[ptd]
     if rebase is not None:
@@ -1270,7 +1270,7 @@ def backcast(*, fit=None, data=None, params=None, splice="inception", fill=("loc
         model_v = model_v * s
     with np.errstate(invalid="ignore", divide="ignore"):
         ret = np.concatenate([[_NAN], value[1:] / value[:-1] - 1])
-    # seit 1.6.5 (CR2-W4-3): fehlende Produktkurse als NA wie in R und Julia (bis 1.6.4 schlichtes NaN, Druck "NaN")
+    # seit 1.6.5: fehlende Produktkurse als NA wie in R und Julia (bis 1.6.4 schlichtes NaN, Druck "NaN")
     prod_o = np.where(np.isnan(prod), _NAN, prod)
     out = SimLevBackcast({"date": _as_dates(prep.dates), "value": value, "return": ret, "model": model_v,
                           "product": prod_o, "source": source})
@@ -1400,7 +1400,7 @@ def _plot_backcast(x, log=True, width=720, height=450):
         gezeichneten Zeilen, d. h. mit endlichem ``value``).
     """
     from ._pruefen import chk_bool1
-    log = chk_bool1(log, "plot.SimLevBackcast", "log")        # seit 1.6.4 (B-051)
+    log = chk_bool1(log, "plot.SimLevBackcast", "log")        # seit 1.6.4
     val = x["value"].to_numpy(dtype=np.float64)
     mdl = x["model"].to_numpy(dtype=np.float64)
     d = _days(x["date"].to_numpy())
@@ -1441,7 +1441,7 @@ def summary(object, *args, **kwargs):  # noqa: A002
     """Generisches ``summary()`` für Objekte dieses Moduls."""
     if isinstance(object, SimLevBackcastFit):
         return summary_SimLevBackcastFit(object)
-    chk_stop("e5.methode", "summary")   # seit 1.6.5 (CR2-O-7) wie simlev.summary: ohne Typ (Entscheidung 8)
+    chk_stop("e5.methode", "summary")   # seit 1.6.5 wie simlev.summary: ohne Typ
 
 
 from .svg import _bc_doc, _bc_panel, _plot_method  # noqa: E402

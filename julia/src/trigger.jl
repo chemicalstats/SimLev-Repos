@@ -22,11 +22,11 @@ _first_obs(v) = (i = findfirst(!isnan, v); i === nothing ? length(v) : i)
 const _TRIG_FN = "rebalance_trigger"
 const _TRIG_SUB_FIELDS = ("type", "threshold", "lev_col", "vol_col", "triggers", "df", "combine")
 
-"Spalte numerisch (eine Spalte nur aus NA zählt als Zahlenspalte, Entscheidung 14), ohne ±Inf; erster Wert."
+"Spalte numerisch (eine Spalte nur aus NA zählt als Zahlenspalte), ohne ±Inf; erster Wert."
 function _trig_series(df, name::AbstractString, arg::AbstractString)
     col = _getcol(df, name)
-    col === nothing && chk_stop("e2.spalte_von", _TRIG_FN, arg, "df")   # seit K43 T1-R5 (bis dahin "Spalte '<name>' fehlt.")
-    col isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", _TRIG_FN, name)   # Entscheidung 15
+    col === nothing && chk_stop("e2.spalte_von", _TRIG_FN, arg, "df")   # bis dahin "Spalte '<name>' fehlt."
+    col isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", _TRIG_FN, name)
     kind, arr = all(ismissing, col) ? (:logical, fill(missing, length(col))) : _column(col)
     if kind == :logical && all(ismissing, arr)
         kind, arr = :numeric, fill(NaN, length(arr))
@@ -121,25 +121,25 @@ function rebalance_trigger(df, type; threshold = 10,
                                triggers = nothing, out_col = "rebal_trigger", combine = "or")
     @nospecialize
     fn = _TRIG_FN
-    # seit 1.6.4 Eingabeprüfung vor der Rechnung (A-013, A-036): df nur als RFrame (Entscheidung 6), type aus der
+    # seit 1.6.4 Eingabeprüfung vor der Rechnung: df nur als RFrame, type aus der
     # Liste, threshold eine einzelne endliche Zahl >= 0, Spaltennamen einzeln und nicht leer, die genutzte Spalte
     # numerisch und ohne ±Inf, Teil-Trigger von "combined" mit den Feldern type, threshold, lev_col, vol_col,
     # triggers und df (eigenes df mit gleicher Zeilenzahl; out_col dort nicht)
     chk_df(df, fn, "df")
     n = nrow(df)
-    n < 1 && chk_stop("zeilen_keine", fn, "df")   # seit K43 T1-R5 aus der Tabelle
+    n < 1 && chk_stop("zeilen_keine", fn, "df")   # aus der Tabelle
     type = chk_choice(type, fn, "type", ("abs_leverage", "rel_leverage", "vol_band", "combined"))
     threshold = chk_num1(threshold, fn, "threshold"; lo = 0)
     lev_col = chk_name1(lev_col, fn, "lev_col")
     vol_col = chk_name1(vol_col, fn, "vol_col")
     out_col = chk_name1(out_col, fn, "out_col")
-    combine = chk_choice(combine, fn, "combine", ("or", "and"))   # seit 1.6.5 (Entscheidung 150)
-    # seit 1.6.4 (Entscheidung 26): vorhandene Spalte nicht still überschreiben
+    combine = chk_choice(combine, fn, "combine", ("or", "and"))   # seit 1.6.5
+    # seit 1.6.4: vorhandene Spalte nicht still überschreiben
     String(out_col) in names(df) && chk_stop("spalte_vorhanden", fn, out_col, "df", "out_col")
     thr = threshold / 100
     trig = falses(n)
-    # Seit 1.6.5 (CR2-D-1, Entscheidung 185 K15) Vergleich mit kleiner Toleranz (absolut thr + 1e-12 * max(1,
-    # |Referenz|), relativ thr + 1e-12); seit 1.6.5 (CR2-D-2, K14) ersetzt bei rel_leverage/vol_band der erste Wert
+    # Seit 1.6.5 Vergleich mit kleiner Toleranz (absolut thr + 1e-12 * max(1,
+    # |Referenz|), relativ thr + 1e-12); seit 1.6.5 ersetzt bei rel_leverage/vol_band der erste Wert
     # != 0 eine Referenz 0 (ohne auszulösen)
     if type == "abs_leverage"
         lev, t0 = _trig_series(df, lev_col, "lev_col")
@@ -164,7 +164,7 @@ function rebalance_trigger(df, type; threshold = 10,
             end
         end
     else
-        # seit K43 T1-R5 aus der Tabelle (bis dahin "type='combined' benötigt eine nicht-leere Liste 'triggers'.")
+        # aus der Tabelle (bis dahin "type='combined' benötigt eine nicht-leere Liste 'triggers'.")
         triggers === nothing && chk_stop("fehlt", fn, "triggers")
         (triggers isa Union{AbstractVector,Tuple,AbstractDict,NamedTuple} && isempty(triggers)) &&
             chk_stop("ut1.liste_leer", fn, "triggers")
@@ -189,7 +189,7 @@ function rebalance_trigger(df, type; threshold = 10,
                 trig .|= Bool.(_getcol(sub_df, "..__sub__.."))
                 continue
             end
-            # "and" (seit 1.6.5, Entscheidung 150): nur einfache Teil-Trigger; Spalte und Schwelle im Teilaufruf geprüft
+            # "and" (seit 1.6.5): nur einfache Teil-Trigger; Spalte und Schwelle im Teilaufruf geprüft
             st == "combined" && chk_stop("a.trigger_und", fn, i)
             isvol = st == "vol_band"
             col = isvol ? get(kw, :vol_col, "sigma_ewma") : get(kw, :lev_col, "target_leverage")

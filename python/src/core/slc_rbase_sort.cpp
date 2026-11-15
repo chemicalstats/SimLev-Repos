@@ -278,7 +278,7 @@ int sl_r_psort(int64_t n, double *x, int64_t nk, const int64_t *k)
 {
     int64_t *s, i;
     if (nk > 10) { qsort_singleton(x, n); return SL_OK; }
-    /* seit 1.6.4 (C-015): Stellen 1 ... n wie R's do_psort (bis 1.6.3 lief psort2 ueber das Feld oder hing);
+    /* seit 1.6.4: Stellen 1 ... n wie R's do_psort (bis 1.6.3 lief psort2 ueber das Feld oder hing);
      * die Huellen melden vorher wie R "index %d outside bounds" */
     for (i = 0; i < nk; i++)
         if (k[i] < 1 || k[i] > n) return SL_EARG;
@@ -330,7 +330,7 @@ int sl_r_quantile(int64_t n, const double *x, int64_t np, const double *p, int t
     xx = (double *) malloc((size_t) (n + 4) * sizeof(double));
     if (xs == NULL || part == NULL || xx == NULL) { st = SL_ENOMEM; goto done; }
     if (n > 0) memcpy(xs, x, (size_t) n * sizeof(double));
-    /* Indizes der partiellen Sortierung (Reihenfolge des ersten Auftretens, ohne Wiederholung). Seit 1.6.4 (C-072)
+    /* Indizes der partiellen Sortierung (Reihenfolge des ersten Auftretens, ohne Wiederholung). Seit 1.6.4
      * endet die Sammlung beim 11. verschiedenen Index: ab 11 Indizes sortiert sl_r_psort ohnehin das ganze Feld (ohne
      * Blick auf die Indizes), das Ergebnis ist also dasselbe; bis 1.6.3 lineare Suche über alle gesammelten Indizes. */
     if (n > 0) {

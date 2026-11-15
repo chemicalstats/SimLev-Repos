@@ -25,7 +25,7 @@ _api_err(f) = try f(); "" catch e; e isa ErrorException ? e.msg : sprint(showerr
 
 @testset "Dashboards" begin
     n = 400
-    # seit 1.6.4 RFrame: simulation() nimmt nur Tabellen (Entscheidung 6; bis 1.6.3 NamedTuple)
+    # seit 1.6.4 RFrame: simulation() nimmt nur Tabellen (bis 1.6.3 NamedTuple)
     d = RFrame("date" => days("2022-01-03", "2023-02-06"), "A" => collect(range(100, 130; length = n)), "B" => collect(range(100, 110; length = n)))
     r = simulation(d, create_strategy(A = asset_config("etf", "bnh", 0.6, 0, 30), B = asset_config("etf", "bnh", 0.4, 0, 0)))
     dsh = plot_dashboard(r)
@@ -90,7 +90,7 @@ end
     r = simulation(d, create_strategy(A = asset_config("etf", "bnh", 0.6, 0, 30), B = asset_config("etf", "bnh", 0.4, 0, 0)); io = devnull)
     dir = mktempdir()
     cd(dir) do
-        # seit 1.6.4 (K42 E5, Entscheidung 57) sind unbekannte Argumente wie in R ein Fehler (bis 1.6.3 eine Warnung)
+        # seit 1.6.4 sind unbekannte Argumente wie in R ein Fehler (bis 1.6.3 eine Warnung)
         @test _api_err(() -> r_plot(r; style = "compact", colour = "red")) ==
               "plot.SimLevResult: unbekanntes Argument 'colour'."
         @test isempty(readdir(dir))                       # kein stilles Rplots.svg
@@ -309,7 +309,7 @@ end
     @test _bits(r_plot(bl).data["backcast"]["value"]) == _bits(bl["value"][ok]) && !all(ok)
     st = _plot_case_obj("bootstrap/study_basic")
     @test occursin("width=\"700\"", r_plot(st; metric = "max_drawdown", width = 700).svg)
-    # seit 1.6.5 (CR2-X4-3): Strategie mit < 2 Werten fehlt mit Hinweis (bis 1.6.4 Fehler bw.nrd0 der C-Bibliothek)
+    # seit 1.6.5: Strategie mit < 2 Werten fehlt mit Hinweis (bis 1.6.4 Fehler bw.nrd0 der C-Bibliothek)
     @test occursin("<svg", redirect_stderr(devnull) do; r_plot(_plot_case_obj("bootstrap/study_print_paired")).svg; end)
     da = _plot_case_obj("deep_analysis/da_df_aligned")
     g = r_plot(da).data

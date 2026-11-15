@@ -9,7 +9,7 @@ from ._r.rlist import RList, _PrintFormat
 from ._r.rformat import r_round, r_sprintf
 from ._r.rnum import NA_REAL, r_sum
 from ._util import _n_tage, _na
-from ._pruefen import chk_msg   # seit 1.6.5 (Entscheidung 197)
+from ._pruefen import chk_msg   # seit 1.6.5
 
 __all__ = ["SimLevResult", "SimLevSummary"]
 
@@ -96,7 +96,7 @@ class SimLevResult(RList, _PrintFormat):
         out.append("  Martin Ratio:     %s" % fr(s["martin_ratio"]))
         if ext:
             out.append("  (Calmar, Serenity, Martin mit TTWROR)")
-        if len(self["worth"]) < 365:   # seit 1.6.5 (FB-6, Entscheidung 197): Auswertung unter einem Jahr
+        if len(self["worth"]) < 365:   # seit 1.6.5: Auswertung unter einem Jahr
             out.append("  " + chk_msg("e.kurz_jahr", _n_tage(len(self["worth"]))))
         out.append("")
         out += ["  Verteilung", _RULE]
@@ -183,7 +183,7 @@ class SimLevSummary(RList, _PrintFormat):
             out.append("  %s %s" % (k.ljust(16), v))
         if ext:
             out.append("  (Drawdowns zeitgewichtet; Calmar, Serenity, Martin mit TTWROR)")
-        if n_days < 365:   # seit 1.6.5 (FB-6, Entscheidung 197)
+        if n_days < 365:   # seit 1.6.5
             out.append("  " + chk_msg("e.kurz_jahr", _n_tage(n_days)))
         out.append("")
         out.append(_LINE)

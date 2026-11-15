@@ -2,7 +2,7 @@
 // .Call-Huelle der Tagesengine (Kern src/engine_core_impl.h; R-Seite R/sim_engine.R)
 //
 // Die Huelle liest die flache Eingabe des Kerns (struct Input) und die Angaben der Vorbereitung
-// (prepare_core_impl.h: PrepFlat) aus einer benannten Liste (Aufbau in .sim_engine_run), laesst den Kern
+// (prepare_core_impl.h: PrepFlat) aus einer benannten Liste (Aufbau in .sim_engine_input), laesst den Kern
 // vorbereiten und rechnen und gibt die Tagesflags (Freibetragstage), Status, Report-Vektoren, geaenderte Kursreihen
 // (Splits), Toepfe, Gebuehren, offene Steuer, Jahreszeilen und KiSt-Salden des Tarifwegs, das Ereignisprotokoll,
 // einen etwaigen Abbruch, die Zahl der Kaeufe und Verkaeufe und die offenen Lots je Asset als Liste zurueck (seit
@@ -53,7 +53,7 @@ const double* signal(SEXP x, R_xlen_t n, std::vector<double>& store, int& logica
 SEXP names_of(std::initializer_list<const char*> nm) {
   SEXP x = sl::alloc(STRSXP, (R_xlen_t) nm.size());
   R_xlen_t i = 0;
-  for (const char* s : nm) SET_STRING_ELT(x, i++, sl::mkchar(s));   // seit 1.6.4 unter rcall (K43 T1-B2)
+  for (const char* s : nm) SET_STRING_ELT(x, i++, sl::mkchar(s));   // seit 1.6.4 unter rcall
   return x;
 }
 // Neue geschuetzte Zahlenvektoren ueber sl::num_copy (simlev_capi.h; seit 1.6.4 statt eigener Kopien;
@@ -172,7 +172,7 @@ void engine_in(SEXP inp, EngineIn& X) {
     I.ad = real_of(inp, "ad", AD_N * (R_xlen_t) na);
     I.ci = int_of(inp, "ci", CI_N);
     I.cd = real_of(inp, "cd", CD_N);
-    I.fees = real_of(inp, "fees", 15);   // seit 1.6.5 mit Depotgebuehr (Entscheidung 150)
+    I.fees = real_of(inp, "fees", 15);   // seit 1.6.5 mit Depotgebuehr
     I.tot0 = real_of(inp, "tot0", TT_N);
     SEXP tp = el(inp, "tariff_par"), zv = el(inp, "zve");
     if (TYPEOF(tp) != REALSXP || TYPEOF(zv) != REALSXP || Rf_xlength(zv) % 2 != 0)
@@ -222,7 +222,7 @@ SEXP engine_out(simlev_engine::Engine& E, int rc, SEXP inp, EngineIn& X) {
     buf.assign(TT_N, 0.0);
     E.totals_out(buf.data());
     SEXP totals = num_vec(buf);
-    SEXP date_class = sl::mkstring("Date");   // gehalten (seit 1.6.4 unter rcall, K43 T1-B2)
+    SEXP date_class = sl::mkstring("Date");   // gehalten (seit 1.6.4 unter rcall)
     // compact (seit 1.6.3 Pflicht: fehlt es, gilt 0 und der Aufruf bricht unten ab; Engine::open_lots_n/open_lots_out):
     // je Asset die Zahl der Kaeufe und Verkaeufe
     // (n_buys, n_sells, double); 2 dazu open_lots: offene Lots je Asset als list(date <Date>, units, price, vp)
@@ -445,7 +445,7 @@ extern "C" SEXP C_sim_xirr(SEXP t, SEXP amount, SEXP end_value, SEXP horizon) {
   });
 }
 
-// Vorbereiteter Kernlauf (seit 1.6.5, Paket E, Entscheidung 176): Tagesengine und Auswertung in einem Aufruf
+// Vorbereiteter Kernlauf (seit 1.6.5): Tagesengine und Auswertung in einem Aufruf
 // (core/evaluate_core_impl.h, simlev_run::run_prepared; R-Seite .sim_prep_run in R/sim_prepared.R).
 // inp wie C_sim_engine_run; ev = list(day, filled (0/1 oder NULL), sc = c(start_date, stopp_date, start_value),
 // rf (Zahlen oder NULL), rf_ok). Rueckgabe list(engine = wie C_sim_engine_run, eval = wie C_sim_evaluate bzw. NULL

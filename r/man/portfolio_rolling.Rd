@@ -11,6 +11,7 @@ portfolio_rolling(
   window = 3,
   every = c("month", "quarter", "year"),
   frequency = c("week", "day", "month"),
+  periods = NULL,
   ...
 )
 }
@@ -30,7 +31,14 @@ Standard \code{"min_variance"}).}
 \code{"quarter"} oder \code{"year"}.}
 
 \item{frequency}{Renditefrequenz innerhalb des Fensters: \code{"week"}
-(Standard, ISO-Woche), \code{"day"} oder \code{"month"}.}
+(Standard, ISO-Woche), \code{"day"} oder \code{"month"}.
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
+
+\item{periods}{Seit 1.6.6: Fensterlaenge als Zahl der Perioden von
+\code{frequency} (ganze Zahl >= 2, z. B. 26 Wochen oder 18 Monate)
+statt in Jahren; schliesst \code{window} aus (\code{window} dann nur mit
+dem Standardwert 3). \code{NULL} (Standard) = Fenster aus \code{window}.
+Seit 1.6.6: bei \code{frequency = "day"} zaehlt \code{periods} gemeinsame Handelstage (die letzten \code{periods} Tagesrenditen bis zum Termin), bis 1.6.5 Zeilen.}
 
 \item{...}{Weitere Argumente fuer \code{\link[=portfolio_optimize]{portfolio_optimize()}} (\code{lower},
 \code{upper}, \code{cov}, \code{mu}, \code{risk_free}, \code{budget},
@@ -61,7 +69,13 @@ Entscheidungstermine sind die letzten Zeilen jedes Monats, Quartals bzw.
 Jahres, deren Datum mindestens \code{window} Jahre (\code{window * 365.25}
 Tage, gerundet) nach dem ersten Datum liegt. Das Fenster umfasst die
 Zeilen mit Datum im Zeitraum (Termin - \code{window * 365.25} Tage,
-Termin]. Argumentfehler (unbekanntes \code{method}, unbekannte
+Termin]. Seit 1.6.6 mit \code{periods}: Das Fenster umfasst die letzten
+\code{periods} Renditen der Haeufigkeit \code{frequency}, also die Zeilen
+vom \code{periods}-ten Periodenende vor dem Termin bis zum Termin
+(Periodenende = letzte Zeile einer ISO-Woche bzw. eines Monats, bei
+\code{"day"} jede Zeile; der Termin zaehlt als letztes Ende);
+Entscheidungstermine sind die Termine, vor denen es mindestens
+\code{periods} Periodenenden gibt. Argumentfehler (unbekanntes \code{method}, unbekannte
 Argumente in \code{...}, unerfuellbare Grenzen) brechen sofort ab.
 Schlaegt eine Optimierung an einem Termin fehl (z. B. zu wenige Perioden
 im Fenster), gilt dort Gleichgewichtung; die Funktion warnt mit der Anzahl

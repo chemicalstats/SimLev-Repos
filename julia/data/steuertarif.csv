@@ -1,7 +1,13 @@
 # Einkommensteuertarif (§ 32a Abs. 1 EStG) und Solidaritaetszuschlag (§§ 3, 4 SolZG)
 # Geltung: ab VZ 2026
 # Veranlagung: Einzelveranlagung (Grundtarif), kein Splitting
-# Quelle: Gesetzestext § 32a Abs. 1 EStG und § 3 Abs. 3, § 4 SolZG 1995, jeweils in der Fassung ab VZ 2026
+# Quelle: § 32a Abs. 1 EStG i. d. F. Art. 2 Steuerfortentwicklungsgesetz v. 23.12.2024 (BGBl. 2024 I Nr. 449);
+#   abgeglichen mit gesetze-im-internet.de (abgerufen 11.11.2026).
+#   Soli: § 3 Abs. 3 Satz 1 Nr. 2 SolZG 1995 (20350 EUR) i. d. F. Art. 4 SteFeG v. 23.12.2024 (BGBl. 2024 I Nr. 449), erstmals VZ 2026 (§ 6 Abs. 27);
+#   § 4 (5,5 und 11,9 Prozent, Bruchteile eines Cents) i. d. F. G. v. 10.12.2019 (BGBl. I S. 2115).
+# Frueherer Stand: Kein rueckwirkender Eingriff gefunden (Stand 11.11.2026; der Entwurf eines Einkommensteuerreformgesetzes 2027,
+#   BT-Drs. 21/8235, betrifft erst VZ 2027).
+# Status: belegt (Recherche zu SimLev 1.6.6; Stand 11.11.2026)
 #
 # Austausch: Fuer einen anderen Tarif diese Datei kopieren, die Zahlen aendern und den Pfad als
 # income_tariff(..., tariff = "<Datei>") (in tax_profile(income = ...)) bzw. tax_tariff("<Datei>") angeben. Die

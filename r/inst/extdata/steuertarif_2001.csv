@@ -1,0 +1,63 @@
+# Einkommensteuertarif (§ 32a Abs. 1 EStG) und Solidaritaetszuschlag (§§ 3, 4 SolZG)
+# Geltung: VZ 2001 (Deutsche Mark)
+# Veranlagung: Einzelveranlagung (Grundtarif), kein Splitting
+# Quelle: § 32a Abs. 1 und 2 EStG i. d. F. Art. 1 Nr. 15 StSenkG v. 23.10.2000 (BGBl. I S. 1433, 1436; Inkrafttreten
+#   1.1.2001 nach Art. 19 Abs. 1); Abs. 2 neu: Stufe 54 DM und Erhoehung um 27 DM; Abs. 3 unveraendert i. d. F. v.
+#   16.4.1997 (BGBl. I S. 875); Abs. 4 (Grundtabelle) aufgehoben (Art. 1 Nr. 15 Buchst. c StSenkG).
+#   Soli: § 3 Abs. 3 Nr. 2, § 4 SolZG 1995 wie VZ 2000 (StSenkG Art. 4 aendert nur § 3 Abs. 1 Nr. 5 und § 6;
+#   Ausgangswortlaut 1 836 DM bzw. "Pfennigs" bestaetigt durch Art. 6 StEuglG v. 19.12.2000, BGBl. I S. 1790, 1797 f.).
+# Frueherer Stand: Nach § 52 Abs. 41 Nr. 1 i. d. F. StEntlG 1999/2000/2002 bzw. § 32a Abs. 1 i. d. F. StBereinG 1999 haette fuer
+#   2001 der Tarif 2000 gegolten; durch das StSenkG vor Beginn des VZ 2001 ersetzt (nicht rueckwirkend).
+# Hinweis: Tarifwaehrung DM. Zonengrenzen sind Vielfache von 54 und gelten fuer das nach Abs. 2 ermittelte x.
+# Hinweis: Fuer 2001 bis 2003 (Tabellenstufen mit Zuschlag) wurden keine veroeffentlichten Steuerbetraege zum
+#   Vergleich gefunden; Regel und Zahlen sind aus dem Gesetzestext belegt, die Ergebnisse aber nicht unabhaengig
+#   bestaetigt. Die Rechnung ist an der amtlichen Grundtabelle 2000 geprueft.
+# Hinweis: Gegenpruefung (sekundaer): BMF-Steuerrechner, Tarifhistorie (Stand 15.02.2024).
+# Waehrung: DEM (Deutsche Mark), 1 EUR = 1.95583 DEM; zvE-Umrechnung mit diesem Kurs
+# Rundung: zvE auf durch 54 teilbaren Betrag abrunden, dann + 27; Zwischenergebnisse 3 Dezimalstellen (Horner)
+# Status: belegt (Recherche zu SimLev 1.6.6; Stand 11.11.2026)
+#
+# ACHTUNG: In dieser Datei stehen alle Betraege in DM (Tarifwaehrung, Zeile waehrung); "EUR" im
+# folgenden Formatblock heisst hier DM.
+# Austausch: Fuer einen anderen Tarif diese Datei kopieren, die Zahlen aendern und den Pfad als
+# income_tariff(..., tariff = "<Datei>") (in tax_profile(income = ...)) bzw. tax_tariff("<Datei>") angeben. Die
+# Datei gilt fuer alle Simulationsjahre (aktuelle Rechtslage, auf alle Jahre projiziert).
+#
+# Format: Basis-R lesbar mit read.csv(datei, comment.char = "#"); KOMMA als Trennzeichen (kein Semikolon),
+# PUNKT als Dezimalzeichen (0.42, nicht 0,42), Zeilen mit # sind Kommentare. Spalten und Einheiten:
+#   art     "zone" = Tarifzone der Einkommensteuer, "soli" = Solidaritaetszuschlag (genau eine Zeile)
+#   ab      zone: EUR. Zone gilt ab x >= ab (x = zu versteuerndes Einkommen, auf volle Euro abgerundet);
+#                 die erste Zone beginnt bei 0, die Zonen stehen aufsteigend
+#           soli: EUR. Freigrenze in EUR Einkommensteuer (Soli nur, wenn die ESt sie uebersteigt)
+#   bezug   zone: EUR. Bezugswert fuer u = (x - bezug) / teiler           (soli: leer)
+#   teiler  zone: EUR (> 0). Teiler fuer u; u selbst ist dimensionslos   (soli: leer)
+#   a, b    zone: Koeffizienten in Steuer = (a * u + b) * u + c. Progressionszonen (teiler = 10000, u
+#                 dimensionslos): a, b in EUR (z. B. 914.51, 1400). Lineare Zonen (a = 0, bezug = 0,
+#                 teiler = 1, also u = x): b ist der Grenzsteuersatz als ANTEIL, 0.42 fuer 42 % (NICHT 42).
+#           soli: PROZENT. a = Zuschlagsatz in Prozent der ESt (5.5 fuer 5,5 %), b = Milderungssatz
+#                 in Prozent des Betrags, um den die ESt die Freigrenze uebersteigt (11.9 fuer 11,9 %)
+#   c       zone: EUR. Konstante der Formel (bei linearen Zonen der Abzugsbetrag, negativ)  (soli: leer)
+# Ergebnis der Zonenformel in EUR, danach auf volle Euro abgerundet. tax_tariff() prueft u. a.,
+# dass der Grenzsteuersatz jeder Zone zwischen 0 und 1 liegt und die Steuer das Einkommen nicht uebersteigt.
+#
+# Erweiterung (seit SimLev 1.6.6): zusaetzliche Zeilen
+#   waehrung  hoechstens eine Zeile. ab = Einheiten der Tarifwaehrung je EUR (1.95583 fuer DM). Fehlt sie,
+#             ist die Tarifwaehrung EUR. Alle Betraege der Datei (ab, bezug, teiler, c, a/b der Progressions-
+#             zonen, Soli-Freigrenze) sind dann in der Tarifwaehrung; das zvE in EUR wird mit ab multipliziert,
+#             Steuer und Soli (volle Einheit bzw. Bruchteile eines Pfennigs/Cents abgerundet) durch ab geteilt.
+#   rundung   hoechstens eine Zeile (Tabellenstufen, § 32a Abs. 2 und 3 EStG bis VZ 2003). ab = Stufe: das zvE
+#             (Tarifwaehrung) wird auf den naechsten durch ab teilbaren vollen Betrag abgerundet; bezug = Betrag,
+#             um den es danach erhoeht wird (0 = keiner); a = Dezimalstellen der Zwischenergebnisse der
+#             Multiplikationen nach dem Horner-Schema, weitere Stellen fortgelassen (leer = keine Zwischenrundung).
+#             Fehlt sie: x = zvE auf volle Einheit abgerundet, keine Zwischenrundung. Die Zonengrenzen ab sind
+#             Vielfache der Stufe und gelten fuer das so ermittelte x.
+# SimLev bis 1.6.5 kennt diese Zeilen nicht und bricht mit "ungueltiges art" ab (gewollt: keine stille
+# Rechnung in EUR mit DM-Werten).
+art,ab,bezug,teiler,a,b,c
+zone,0,0,1,0,0,0
+zone,14094,14040,10000,387.89,1990,0
+zone,18090,18036,10000,142.49,2300,857
+zone,107568,0,1,0,0.485,-19299
+soli,1836,,,5.5,20,
+waehrung,1.95583,,,,,
+rundung,54,27,,3,,

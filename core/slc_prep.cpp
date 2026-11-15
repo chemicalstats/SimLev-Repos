@@ -45,7 +45,7 @@
 
 /* Zahl der logischen Prozessoren, die das System meldet (POSIX: sysconf(_SC_NPROCESSORS_ONLN), Windows:
  * GetSystemInfo), mindestens 1; Hoechstwert fuer Parallelitaet (cores der Funktionen, Threads der Kerne), eine Quelle
- * fuer R, Python und Julia (seit 1.6.4, Entscheidung 41b; bis 1.6.3 ohne SIMLEV_THREADS hoechstens 8 Threads, sonst bis
+ * fuer R, Python und Julia (seit 1.6.4; bis 1.6.3 ohne SIMLEV_THREADS hoechstens 8 Threads, sonst bis
  * 64). */
 int sl_nprocs(void)
 {
@@ -139,7 +139,7 @@ static int sl_stat_fields(const char *path, char *state, long *nice, long *nthr)
 }
 
 /* Laufende Threads anderer Prozesse mit niedrigerer Prioritaet als der eigene (nice groesser als das eigene; seit
- * 1.6.4, Entscheidung 139): je Prozess /proc/<pid>/stat, bei mehreren Threads /proc/<pid>/task/<tid>/stat (Zustand R).
+ * 1.6.4): je Prozess /proc/<pid>/stat, bei mehreren Threads /proc/<pid>/task/<tid>/stat (Zustand R).
  * Sichtbar sind nur die Prozesse des eigenen PID-Namensraums. */
 static double sl_load_lower(void)
 {
@@ -186,9 +186,9 @@ static double sl_load_lower(void)
 }
 #endif
 
-/* Laufende Prozesse laut System einschliesslich des eigenen (seit 1.6.4, Entscheidung 112): Linux /proc/loadavg
+/* Laufende Prozesse laut System einschliesslich des eigenen (seit 1.6.4): Linux /proc/loadavg
  * (viertes Feld "laufend/gesamt", Zahl vor dem Schraegstrich; laufende Threads des eigenen Prozesses zaehlen als einer;
- * seit Entscheidung 139 zaehlen laufende Threads anderer Prozesse mit niedrigerer Prioritaet, also groesserem nice als
+ * zaehlen laufende Threads anderer Prozesse mit niedrigerer Prioritaet, also groesserem nice als
  * der eigene Prozess, nicht mit, gleich und hoeher priorisierte weiter voll),
  * macOS getloadavg() (Mittel der letzten Minute,
  * gerundet); sonst (Windows) unbekannt: -1 (der Planer rechnet dann nur mit der Zahl der Prozessoren). Testschalter
@@ -233,7 +233,7 @@ double sl_load_running(void)
         closedir(dir);
     }
     if (own > 1) run -= own - 1;
-    run -= sl_load_lower();                         /* seit Entscheidung 139: niedriger priorisierte zaehlen nicht */
+    run -= sl_load_lower();                         /* niedriger priorisierte zaehlen nicht */
     return run >= 1 ? run : 1.0;
 #elif defined(__APPLE__)
     double la[1];
@@ -245,7 +245,7 @@ double sl_load_running(void)
     }
 }
 
-/* Schutz eines Kindprozesses (Fork der Huellen R und Python; seit 1.6.4, K43 T2-B4): unter Linux erhaelt das Kind
+/* Schutz eines Kindprozesses (Fork der Huellen R und Python; seit 1.6.4): unter Linux erhaelt das Kind
  * SIGTERM, wenn der Elternprozess endet (PR_SET_PDEATHSIG), auch nach einem harten Ende (SIGKILL); endete er schon
  * zwischen Fork und Aufruf (getppid() ist nicht mehr parent_pid), beendet sich das Kind sofort mit SIGTERM. Sonst
  * (macOS, Windows) ohne Wirkung. Rueckgabe 1 mit Schutz, 0 ohne. */
@@ -261,7 +261,7 @@ int sl_child_guard(long parent_pid)
 #endif
 }
 
-/* Freie Prozessoren (seit 1.6.4, Entscheidung 112): max(1, nprocs - (running - 1)); der eigene Prozess zaehlt in
+/* Freie Prozessoren (seit 1.6.4): max(1, nprocs - (running - 1)); der eigene Prozess zaehlt in
  * running mit und wird abgezogen; running < 0 (unbekannt): nprocs. */
 int sl_par_free(int nprocs, double running)
 {
@@ -273,9 +273,8 @@ int sl_par_free(int nprocs, double running)
     return fr > nprocs ? nprocs : (int) fr;
 }
 
-/* Planer fuer cores = "auto" (seit 1.6.4, Entscheidungen 41b/41c): Kosten je System, gemessen am 08.11.2026 auf der
- * Entwicklungsmaschine (Linux x86-64, 2 logische Prozessoren, 7 GB, ein zweiter Agent rechnete nebenher; Messskripte
- * und Absolutzeiten im Bericht des Pakets K42 PAR):
+/* Planer fuer cores = "auto" (seit 1.6.4): Kosten je System, gemessen am 08.11.2026 auf der
+ * Entwicklungsmaschine (Linux x86-64, 2 logische Prozessoren, 7 GB, ein zweiter Agent rechnete nebenher):
  *   fork_s    Start eines Kinds (R: Fork mit mcparallel/mccollect je Paket, 25 ms fuer 4 Forks bei kleinem Speicher;
  *             Python: Prozess mit Pipe, 6-10 ms; Julia: Task, 0,07 ms), aus synthetischen Einheiten (2/10/50 ms, 8 und
  *             32 Einheiten, 2 Laeufe gegen nacheinander),
@@ -289,7 +288,7 @@ int sl_par_free(int nprocs, double running)
  *   mem_b     oben, also etwa 26 MB + 0,23; Python 8/15/46/122 MB, etwa 3 MB + 0,16; Julia: Task im selben Prozess, 0),
  *   packs     Pakete (R: Forks) je Lauf.
  * Der Plan haengt nur von diesen Kosten, der gemessenen Rechenzeit je Einheit und den Grenzen ab, nie das Ergebnis
- * (die Einheiten sind unabhaengig; Strom je Einheit). Seit Entscheidung 112 zaehlen nur freie Prozessoren
+ * (die Einheiten sind unabhaengig; Strom je Einheit). Es zaehlen nur freie Prozessoren
  * (sl_par_free: Zahl der Prozessoren minus andere laufende Prozesse laut sl_load_running). */
 typedef struct { double fork_s, fork_b, unit_s, byte_s, mem0, mem_b; int packs; } sl_par_cost;
 static const sl_par_cost SL_PAR_COST[3] = {
@@ -356,7 +355,7 @@ int sl_par_threads(int nthreads, int64_t n, int64_t min_per)
     int64_t nt = nthreads;
 #ifdef SLC_THREADS
     /* nthreads <= 0: Hoechstwert; mehr als der Hoechstwert (die Sprachen begrenzen schon, mit Hinweis):
-     * Sicherheitsgrenze (seit 1.6.4, Entscheidung 41b) */
+     * Sicherheitsgrenze (seit 1.6.4) */
     {
         int64_t mx = sl_nprocs();
         if (nt <= 0 || nt > mx) nt = mx;
@@ -480,7 +479,7 @@ int sl_mom_back(sl_ctx *cx, int64_t n, const double *d, int nlb, const int *lb, 
     int mon, mday, c, mo, mo2;
     double target;
     if (n < 0 || nlb < 0) return sl_fail(cx, SL_EARG, "mom_back: negative Länge");
-    /* seit 1.6.4 (C-019): Rueckblicke im Bereich +-1200000 Monate (bis 1.6.3 lief mon - lb in int ueber und lieferte
+    /* seit 1.6.4: Rueckblicke im Bereich +-1200000 Monate (bis 1.6.3 lief mon - lb in int ueber und lieferte
      * still Leerwerte); momentum_score prueft vorher 1 ... 1200 */
     for (c = 0; c < nlb; c++)
         if (lb[c] < -1200000 || lb[c] > 1200000) return sl_fail(cx, SL_EARG, "mom_back: Rückblick außerhalb des Bereichs");
@@ -568,5 +567,82 @@ int sl_mom_score(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, co
     }
 done:
     free(x); free(R);
+    return st;
+}
+
+/* seit 1.6.6: Score = w_1 r_1 + w_2 r_2 + ... (Summe von links, Gewichte je Rückblick);
+ * Renditen wie sl_mom_score */
+int sl_mom_score_w(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, const int64_t *back, const double *w,
+                   double *S)
+{
+    const double NA = slc_na_real();
+    double *x = NULL, *R = NULL, a, b, r;
+    int64_t i, j, k;
+    int c, st = SL_OK;
+    if (n < 0 || na < 0 || nlb < 1) return sl_fail(cx, SL_EARG, "mom_score: ungültige Größen");
+    x = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1));
+    R = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1) * (size_t) nlb);
+    if (!x || !R) { st = sl_fail(cx, SL_ENOMEM, "mom_score: kein Speicher"); goto done; }
+    for (j = 0; j < na; j++) {
+        locf_lead_(n, X + j * n, x);
+        for (c = 0; c < nlb; c++)
+            for (i = 0; i < n; i++) {
+                k = back[(int64_t) c * n + i];
+                if (k > 0) {
+                    a = x[i] / x[k - 1];
+                    a = slc_lnan(a, x[i], x[k - 1]);
+                    b = a - 1.0;
+                    R[(int64_t) c * n + i] = slc_lnan(b, a, 1.0);
+                } else R[(int64_t) c * n + i] = NA;
+            }
+        for (i = 0; i < n; i++) {
+            a = w[0] * R[i]; a = slc_lnan(a, w[0], R[i]);
+            for (c = 1; c < nlb; c++) {
+                r = w[c] * R[(int64_t) c * n + i]; r = slc_lnan(r, w[c], R[(int64_t) c * n + i]);
+                b = a + r; a = slc_lnan(b, a, r);
+            }
+            S[j * n + i] = a;
+        }
+        if (sl_interrupted(cx)) { st = SL_EINTR; goto done; }
+    }
+done:
+    free(x); free(R);
+    return st;
+}
+
+/* seit 1.6.6 (statt der Kalendertage): Rückblicke in Handelstagen je Anlage. M: n × na
+ * Handelstage (0/1, spaltenweise; die Hüllen bestimmen sie wie die Indikatoren: Attribut filled, sonst bei Daten mit
+ * Sonntagszeilen ein wiederholter Kurs kein Handelstag); Zeilen ohne Kurs (NA) zählen nicht. Kurs je Zeile = Kurs des letzten Handelstags (davor NA);
+ * Rückblick lb: Kurs des Handelstags lb Handelstage vor diesem (zu wenige: NA), also das Ergebnis des letzten
+ * Handelstags auf die übrigen Zeilen fortgeschrieben. Renditen und Score wie sl_mom_score (type 0, 1) bzw.
+ * sl_mom_score_w (type 2, Gewichte w). */
+int sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const int *M, int nlb, const int *lb, int type,
+                    const double *w, double *S)
+{
+    const double NA = slc_na_real();
+    double *x = NULL, v;
+    int64_t *back = NULL, *pos = NULL, i, j, q;
+    int c, st = SL_OK;
+    if (n < 0 || na < 0 || nlb < 1) return sl_fail(cx, SL_EARG, "mom_score: ungültige Größen");
+    if (type == 2 && w == NULL) return sl_fail(cx, SL_EARG, "mom_score: Gewichte fehlen");
+    for (c = 0; c < nlb; c++)
+        if (lb[c] < 1 || lb[c] > 36600000) return sl_fail(cx, SL_EARG, "mom_back: Rückblick außerhalb des Bereichs");
+    x = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1));
+    pos = (int64_t *) malloc(sizeof(int64_t) * (size_t) (n > 0 ? n : 1));
+    back = (int64_t *) malloc(sizeof(int64_t) * (size_t) (n > 0 ? n : 1) * (size_t) nlb);
+    if (!x || !pos || !back) { st = sl_fail(cx, SL_ENOMEM, "mom_score: kein Speicher"); goto done; }
+    for (j = 0; j < na; j++) {
+        q = 0;
+        for (i = 0; i < n; i++) {
+            v = X[j * n + i];
+            if (M[j * n + i] && !isnan(v)) { pos[q++] = i; x[i] = v; } else x[i] = NA;
+            for (c = 0; c < nlb; c++) back[(int64_t) c * n + i] = q > lb[c] ? pos[q - 1 - lb[c]] + 1 : 0;
+        }
+        st = type == 2 ? sl_mom_score_w(cx, n, 1, x, nlb, back, w, S + j * n)
+                       : sl_mom_score(cx, n, 1, x, nlb, back, type, S + j * n);
+        if (st != SL_OK) goto done;
+    }
+done:
+    free(x); free(pos); free(back);
     return st;
 }

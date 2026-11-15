@@ -48,12 +48,12 @@ class RList(OrderedDict):
             raise AttributeError(name) from None
 
     def format(self) -> str:  # pragma: no cover - Unterklassen
-        # seit 1.6.5 (CR2-W3-3): Schlüssel, die kein Text sind, als Text (bis 1.6.4 roher TypeError)
+        # seit 1.6.5: Schlüssel, die kein Text sind, als Text (bis 1.6.4 roher TypeError)
         return "<%s: %s>" % (type(self).__name__, ", ".join(map(str, self.keys())))
 
     def print(self):
         """Ausgabe wie R's ``print`` (Text von ``format()``); gibt das Objekt zurück. Seit 1.6.5 für alle Ergebnisse
-        (CR2-W1-1; bis 1.6.4 nur bei 13 von 48 Klassen, sonst ``AttributeError``)."""
+        (bis 1.6.4 nur bei 13 von 48 Klassen, sonst ``AttributeError``)."""
         print(self.format())
         return self
 

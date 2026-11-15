@@ -2,6 +2,7 @@
 % Please edit documentation in R/deep_analysis.R
 \name{result_analysis}
 \alias{result_analysis}
+\encoding{UTF-8}
 \title{Vertiefte Analyse von Simulationsergebnissen}
 \usage{
 result_analysis(
@@ -166,6 +167,42 @@ Gegen einen Benchmark: Alpha (annualisiert, CAPM auf Ueberschussrenditen),
 Beta, Korrelation gesamt sowie in Auf- und Abwaertsphasen, R²,
 Up-/Down-Capture (Monatsbasis), Capture Spread, aktive Rendite, Tracking
 Error, Information Ratio, M² (Modigliani) und Treynor.
+
+VaR und CVaR (historisch, je Tag und je Monat, Verluste positiv):
+\eqn{VaR_\alpha = -q_\alpha} mit dem Quantil \eqn{q_\alpha} der Renditen nach
+Typ 7 (lineare Interpolation, Standard von \code{quantile()}) und
+\eqn{CVaR_\alpha} = minus dem Mittel aller Renditen \eqn{\le q_\alpha}. So
+rechnen auch PerformanceAnalytics (\code{ES(method = "historical")}) und
+empyrical; die Werte sind mit diesen Paketen vergleichbar.
+\code{\link[=scenario_risk]{scenario_risk()}} rechnet dagegen nach Rockafellar & Uryasev (2002):
+VaR als Quantil Typ 1, CVaR als Mittel ueber genau die
+Wahrscheinlichkeitsmasse \eqn{\alpha} der schlechtesten Szenarien, das
+Grenzszenario anteilig. Dieser Weg ist kohaerent, faellt monoton in
+\eqn{\alpha} und passt zu ungleich gewichteten Szenarien (etwa nach
+\code{\link[=scenario_entropy_pooling]{scenario_entropy_pooling()}}). Auf denselben Renditen
+unterscheiden sich beide meist erst in der vierten Stelle.
+
+Formeln der Benchmark-Kennzahlen (Renditen \eqn{r_t} der Reihe und
+\eqn{b_t} des Benchmarks auf den gemeinsamen echten Tagen, \eqn{r_f}
+risikoloser Zins je Periode, \eqn{ppy} Perioden je Jahr, Mittelwerte
+\eqn{\bar x} arithmetisch, \eqn{sd} mit Teiler \eqn{n - 1}):
+\itemize{
+\item Tracking Error \eqn{TE = sd(r - b)\sqrt{ppy}}, Information Ratio
+\eqn{IR = \overline{(r - b)}\, ppy / TE} (Grinold & Kahn);
+\item Beta \eqn{\beta = cov(r - r_f, b - r_f) / var(b - r_f)}, Treynor
+\eqn{= \overline{(r - r_f)}\, ppy / \beta};
+\item Up-Capture (Down-Capture): geometrisches Mittel der Monatsrenditen
+der Reihe in den Monaten mit Benchmarkrendite \eqn{> 0} (\eqn{< 0}),
+\eqn{(\prod (1 + r_m))^{1/n} - 1}, geteilt durch dasselbe Mittel des
+Benchmarks in diesen Monaten (Art von Morningstar); Capture Spread =
+Up- minus Down-Capture;
+\item Sharpe \eqn{= \overline{(r - r_f)}\, ppy / (sd(r - r_f)\sqrt{ppy})}
+(arithmetisch nach Sharpe 1994, wie quantstats und empyrical).
+}
+Schiefe und Kurtosis (Exzess) sind die stichprobenbereinigten Groessen
+G1 und G2. PerformanceAnalytics rechnet Information Ratio, Treynor und
+standardmaessig auch Sharpe geometrisch und die Capture-Kennzahlen auf
+anderer Grundlage; die Werte weichen daher ab.
 }
 \examples{
 set.seed(1)

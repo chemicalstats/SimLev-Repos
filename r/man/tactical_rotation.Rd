@@ -52,14 +52,31 @@ Seit 1.6.4 ganze Zahl.}
 
 \item{weighting}{Gewichtung der gewaehlten Anlagen: \code{"equal"}
 (Standard) oder \code{"inverse_vol"} (umgekehrt proportional zur
-Wurzel der mittleren quadrierten Log-Renditen der letzten 63 Zeilen).
-Seit 1.6.4 liegen die Termine dann erst ab Zeile 63 (volles Fenster; bis
-1.6.3 brach jeder fruehere Termin ab, mit Wochen- und Monatskursen auch mit den
-Standardrueckblicken).}
+Wurzel der mittleren quadrierten Log-Renditen der letzten \code{vol_window}
+Handelstage der Anlage). Seit 1.6.6 zaehlen nur Handelstage
+je Anlage wie bei den Indikatoren (siehe \code{series_trading_days}):
+aufgefuellte Tage (Attribut \code{filled} der Tabelle aus
+\code{series_align}; ohne \code{filled} bei Kalendertagsdaten mit
+Sonntagszeilen Tage mit unveraendertem Kurs) und fehlende Kurse gehen nicht in
+die Schwankung ein; die Rendite eines Handelstags reicht bis zum vorigen
+Handelstag der Anlage. Die Termine liegen erst dort, wo jede gewaehlte Anlage
+ein volles Fenster hat; an anderen Zeilen gilt der Wert des letzten
+Handelstags. Bis 1.6.5 waren es die letzten 63 bzw. \code{vol_window} Zeilen
+mit Nullrenditen an aufgefuellten Tagen (bei Kalendertagsdaten eine um rund
+15 bis 20 Prozent zu kleine Schwankung) und Termine ab Zeile
+\code{vol_window}; bis 1.6.3 brach jeder Termin vor Zeile 63 ab.
+Die Schwankung ist hier eine realisierte Schwankung ohne Mittelwertabzug
+(Mittelwert 0 wie bei RiskMetrics) aus Log-Renditen eines kurzen Fensters je
+Anlage. \code{portfolio_optimize(method = "inverse_vol")} nimmt dagegen die
+Standardabweichung der einfachen Periodenrenditen mit Mittelwertabzug (die
+Diagonale der Kovarianz nach \code{cov}) ueber das ganze Fenster. Im
+Normalfall unterscheiden sich die Gewichte kaum (in Beispielen um weniger
+als einen Prozentpunkt); bei einer Anlage mit starkem Trend zaehlt der
+Trend hier als Schwankung, ihr Gewicht faellt dann deutlich kleiner aus.}
 
-\item{vol_window}{Seit 1.6.5 (Entscheidung 144): Fenster der Schwankung fuer
-\code{weighting = "inverse_vol"} in Zeilen (ganze Zahl >= 2, Standard 63);
-die Termine liegen erst ab Zeile \code{vol_window}.}
+\item{vol_window}{Seit 1.6.5: Fenster der Schwankung fuer
+\code{weighting = "inverse_vol"} (ganze Zahl >= 2, Standard 63); seit 1.6.6
+in Handelstagsrenditen je Anlage (bis 1.6.5 in Zeilen).}
 }
 \value{
 \code{SimLevWeights} (data.frame mit \code{date} und

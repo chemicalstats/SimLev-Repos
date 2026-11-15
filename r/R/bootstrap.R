@@ -175,7 +175,7 @@
 #' @export
 bootstrap_config <- function(indices, letfs = list(), regime_index = NULL, aux = NULL, aux_type = NULL,
                              cross = c("ratio", "joint"), input = c("returns", "prices")) {
-  .e5_choice(cross, c("ratio", "joint"), "bootstrap_config", "cross")   # seit 1.6.4 (K43 T2-N4) Pruefung vor match.arg (Meldung auswahl)
+  .e5_choice(cross, c("ratio", "joint"), "bootstrap_config", "cross")   # seit 1.6.4 Pruefung vor match.arg (Meldung auswahl)
   .e5_choice(input, c("returns", "prices"), "bootstrap_config", "input")
   cross <- match.arg(cross); input <- match.arg(input)
   if (is.null(names(indices)) || any(names(indices) == ""))
@@ -184,7 +184,7 @@ bootstrap_config <- function(indices, letfs = list(), regime_index = NULL, aux =
   if (anyDuplicated(index_names)) chk_stop("rs.index_doppelt", "bootstrap_config", paste(index_names[duplicated(index_names)], collapse = ", "))
   if (!is.null(aux) && (is.null(names(aux)) || any(names(aux) == ""))) chk_stop("ut2.aux", "bootstrap_config")
   # seit 1.6.4: Spaltenangaben je ein Name (Text); bis 1.6.3 waehlte R bei Faktor bzw. Zahl still die Spalte ueber
-  # den Code bzw. die Position (FW2-1)
+  # den Code bzw. die Position
   for (i in seq_along(indices)) chk_name1(indices[[i]], "bootstrap_config", sprintf("indices['%s']", index_names[i]))
   for (i in seq_along(aux)) chk_name1(aux[[i]], "bootstrap_config", sprintf("aux['%s']", names(aux)[i]))
   if (!is.null(letfs) && !is.list(letfs)) chk_stop("liste", "bootstrap_config", "letfs")
@@ -197,7 +197,7 @@ bootstrap_config <- function(indices, letfs = list(), regime_index = NULL, aux =
       chk_stop("ut2.aux_type", "bootstrap_config")
     bad <- setdiff(names(aux_type), aux_names)
     if (length(bad)) stop(chk_msg("b1.m_bootstrap_config", paste(bad, collapse = "', '"), if (length(aux_names)) paste(aux_names, collapse = ", ") else "keine"))
-    if (anyDuplicated(names(aux_type))) stop(sprintf("aux_type: Name '%s' doppelt angegeben.", names(aux_type)[duplicated(names(aux_type))][1]))
+    if (anyDuplicated(names(aux_type))) stop(chk_msg("m.bootstrap_config", names(aux_type)[duplicated(names(aux_type))][1]))
     bad <- which(!aux_type %in% c("level", "rate"))
     if (length(bad)) chk_stop("rs.aux_type_wert", "bootstrap_config", names(aux_type)[bad[1]])   # seit 1.6.4 ohne Eingabewert
   }
@@ -216,7 +216,7 @@ bootstrap_config <- function(indices, letfs = list(), regime_index = NULL, aux =
   letf_felder <- c("base", "leverage", "finance", "expense", "spread", "days", "rate_basis", "ter_basis", "name")
   letf_list <- lapply(seq_along(letfs), function(i) {
     l <- letfs[[i]]
-    # seit 1.6.5 (CR2-A-2, Entscheidung 185 K21): nur die neun Felder, Namen genau (bis 1.6.4 still uebergangen, R nahm
+    # seit 1.6.5: nur die neun Felder, Namen genau (bis 1.6.4 still uebergangen, R nahm
     # ueber $ auch Teilnamen wie leverage_x)
     if (length(l) && (is.null(names(l)) || anyNA(names(l)) || any(names(l) == "")))
       chk_stop("e2.benannt", "bootstrap_config", sprintf("letfs[[%d]]", i))
@@ -234,7 +234,7 @@ bootstrap_config <- function(indices, letfs = list(), regime_index = NULL, aux =
     chk_col(i, fin, "finance")
     if (is.character(fin) && !fin %in% aux_names) chk_stop("rs.letf_aux", "bootstrap_config", sprintf("letfs[[%d]]$finance", i), fin)
     if (is_level(fin)) chk_stop("ut2.finance_level", "bootstrap_config", sprintf("letfs[[%d]]$finance", i), fin)
-    if (is.numeric(fin) && fin < 0) warning(sprintf("LETF %d: negativer Finanzierungszins.", i))
+    if (is.numeric(fin) && fin < 0) warning(chk_msg("m.chk_col", i))
     exp_ <- l[["expense"]] %||% 0.5
     chk_num(i, exp_, "expense")
     if (exp_ < 0) chk_stop("ut2.expense", "bootstrap_config", sprintf("letfs[[%d]]$expense", i))
@@ -298,13 +298,13 @@ print.bootstrap_config <- function(x, ...) {
 #' @keywords internal
 #' @noRd
 .boot_data_check <- function(data, who = "bootstrap") {
-  if (!is.data.frame(data) && !is.matrix(data)) chk_stop("ut2.boot_data", who)   # seit 1.6.4 mit Funktionsnamen (K43 T2-B6)
+  if (!is.data.frame(data) && !is.matrix(data)) chk_stop("ut2.boot_data", who)   # seit 1.6.4 mit Funktionsnamen
   if (nrow(data) == 0) chk_stop("rs.data_leer", who)
   invisible(NULL)
 }
-# Spalten der Konfiguration (Indizes und Zusatzreihen) nur als Zahlen (seit 1.6.4, Entscheidung 39 wie Entscheidung 2;
+# Spalten der Konfiguration (Indizes und Zusatzreihen) nur als Zahlen (seit 1.6.4;
 # bis 1.6.3 rechneten R und Python mit Zahlen als Text, Julia brach ab): Faktor -> spalte_faktor, sonst nicht numerisch
-# -> spalte_typ; eine Spalte nur aus NA zaehlt als Zahlenspalte (Entscheidung 14). Fehlende Spalten meldet
+# -> spalte_typ; eine Spalte nur aus NA zaehlt als Zahlenspalte. Fehlende Spalten meldet
 # .extract_returns. Nur bootstrap() und bootstrap_study() (E4 nutzt .extract_returns ohne diese Pruefung).
 .boot_numcols <- function(data, config, who) {
   nms <- if (is.data.frame(data)) names(data) else colnames(data)
@@ -321,7 +321,7 @@ print.bootstrap_config <- function(x, ...) {
   get_col <- function(col) {
     nms <- if (is.data.frame(data)) names(data) else colnames(data)
     if (!col %in% nms) chk_stop("rs.spalte_fehlt", who, col, paste(nms, collapse = ", "))
-    # seit 1.6.4 (Entscheidung 15): keine Faktorspalte (vorher rechnete R mit den Codes)
+    # seit 1.6.4: keine Faktorspalte (vorher rechnete R mit den Codes)
     if (is.data.frame(data) && is.factor(data[[col]])) chk_stop("spalte_faktor", who, col)
     as.numeric(if (is.data.frame(data)) data[[col]] else data[, col])
   }
@@ -356,8 +356,7 @@ print.bootstrap_config <- function(x, ...) {
     rows <- if (config$input == "prices") c(which(ok)[1], which(ok) + 1L) else c(which(ok)[1], which(ok))
     for (a in names(which((config$aux_type %||% character(0)) == "level"))) {
       v <- c(prev1[[a]], aux[, a]); b <- which(!is.finite(v) | v <= 0)
-      if (length(b)) stop(sprintf("aux_type: Zusatzreihe '%s' (Spalte '%s') ist als 'level' gekennzeichnet und muss positiv und endlich sein; Zeile %d von data hat den Wert %s.",
-                                  a, config$aux[[a]], rows[b[1]], format(v[b[1]])))
+      if (length(b)) stop(chk_msg("m.get_col", a, config$aux[[a]], rows[b[1]], format(v[b[1]])))
     }
     prev1[!is.finite(prev1)] <- aux[1, !is.finite(prev1)]   # fehlende Startzeile (nur "rate"-Reihen): Verhaeltnis 1
     aux_ratio <- aux / rbind(prev1, aux[-nrow(aux), , drop = FALSE])
@@ -367,7 +366,7 @@ print.bootstrap_config <- function(x, ...) {
   if (any(ret <= 0)) chk_stop("rs.rendite_null", who)
   if (stats::median(abs(ret - 1)) > 0.5)
     warning(chk_msg("b1.m_get_col"))
-  # seit 1.6.5: Zeile von data je Renditezeile (fuer das Regime-Fenster in Kalendertagen, E-T2-6)
+  # seit 1.6.5: Zeile von data je Renditezeile (fuer das Regime-Fenster in Kalendertagen)
   src_rows <- if (config$input == "prices") which(ok) + 1L else which(ok)
   list(ret = ret, aux = aux, aux_ratio = aux_ratio, aux_start = aux_start, src_rows = src_rows)
 }
@@ -375,7 +374,7 @@ print.bootstrap_config <- function(x, ...) {
 #' Standardparameter je Verfahren
 #' @keywords internal
 #' @noRd
-# seit 1.6.5: L und block_length Standard "auto" (Entscheidung 178; bis 1.6.4 fest 20), vol_unit neu (E-T2-6)
+# seit 1.6.5: L und block_length Standard "auto" (bis 1.6.4 fest 20), vol_unit neu
 .boot_param_defaults <- list(
     L = "auto", block_length = "auto", wild_type = 0, n_regimes = 2, vol_window = 20, vol_unit = "rows",
     tail_prob = 0.05, both_tails = TRUE, p_break = 0.02, garch_order = c(1, 1),
@@ -387,7 +386,7 @@ print.bootstrap_config <- function(x, ...) {
   params
 }
 
-# Parameter, die ein Verfahren verwendet (seit 1.6.5 fuer die Pruefung von ess_grid, CR2-O-1)
+# Parameter, die ein Verfahren verwendet (seit 1.6.5 fuer die Pruefung von ess_grid)
 .boot_method_params <- function(method) switch(method,
   block = , circular = "block_length", stationary = "L", wild = "wild_type",
   regime = c("n_regimes", "vol_window", "vol_unit"), evt = c("tail_prob", "both_tails"), tails = "tail_prob",
@@ -395,7 +394,7 @@ print.bootstrap_config <- function(x, ...) {
   ms_ar_garch_m = c("ms_ar_n_regimes", "ms_ar_garch_model"), tvtp_ms_garch = c("tvtp_n_regimes", "tvtp_garch_model"),
   character(0))
 
-# seit 1.6.5 (CR2-O-1, Entscheidung 189): unbekannte Namen in params und ess_grid sind ein Fehler (bis 1.6.4 still
+# seit 1.6.5: unbekannte Namen in params und ess_grid sind ein Fehler (bis 1.6.4 still
 # uebergangen, z. B. params = list(l = 200) ohne Wirkung); in ess_grid auch Namen, die das Verfahren nicht nutzt
 # (bis 1.6.4 Kombinationen mit gleicher ESS). params darf Namen anderer Verfahren enthalten (eine Liste fuer mehrere).
 .check_param_names <- function(params, ess_grid, method, who) {
@@ -478,6 +477,17 @@ print.bootstrap_config <- function(x, ...) {
 #' verwenden [bootstrap()] und [bootstrap_study()] diese Schaetzung (Maximum
 #' ueber alle Indizes, jeweils fuer Log-Renditen und deren Betraege).
 #'
+#' Wahl des Lagfensters (Regel von Patton, Politis & White): \eqn{\hat m} ist
+#' der kleinste Lag \eqn{k}, ab dem \eqn{\lceil K_N \rceil} aufeinanderfolgende
+#' Autokorrelationen (Lags \eqn{k} bis \eqn{k + \lceil K_N \rceil - 1}) dem Betrag
+#' nach unter \eqn{c \sqrt{\log_{10} n / n}} liegen; gibt es keinen solchen
+#' Lauf, gilt der groesste auffaellige Lag (ohne auffaelligen Lag 1). Das
+#' Fenster ist \eqn{M = \min(2 \hat m, \lfloor \lceil \sqrt n \rceil + K_N \rfloor)}.
+#' So rechnen Pattons eigener Code und die Pakete np (\code{b.star}) und arch
+#' (\code{optimal_block_length}). Liest man den Aufsatztext als den Lag vor
+#' diesem Lauf (so das R-Paket blocklength), wird die Blocklaenge in
+#' Beispielen bis etwa 1 \% kleiner, oft ist sie gleich.
+#'
 #' @param x Numerischer Vektor oder Matrix (Spalten = Reihen), z. B.
 #'   (Log-)Renditen je Zeile. Nicht-endliche Werte werden je Spalte entfernt.
 #' @param transform Transformation vor der Schaetzung: \code{"none"}
@@ -499,10 +509,10 @@ print.bootstrap_config <- function(x, ...) {
 #' @seealso [bootstrap()], [bootstrap_study()]
 #' @export
 bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
-  .e5_choice(transform, c("none", "abs", "squared"), "bootstrap_block_length", "transform")   # seit 1.6.4 (K43 T2-N4) Pruefung vor match.arg (Meldung auswahl)
+  .e5_choice(transform, c("none", "abs", "squared"), "bootstrap_block_length", "transform")   # seit 1.6.4 Pruefung vor match.arg (Meldung auswahl)
   transform <- match.arg(transform)
   # seit 1.6.4: nur Zahlen (vorher Text still 1; Python rechnete Text wie Zahlen und Kategorien als Codes)
-  # Entscheidung 15: Faktor bzw. Faktorspalte mit eigener Meldung
+  # Faktor bzw. Faktorspalte mit eigener Meldung
   chk_nofactor(x, "bootstrap_block_length", "x")
   if (is.data.frame(x)) for (k in names(x)) chk_col_nofactor(x, k, "bootstrap_block_length")
   ok <- if (is.data.frame(x)) ncol(x) >= 1L && all(vapply(x, function(v) is.numeric(v) && !is.factor(v), NA))
@@ -529,10 +539,10 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   xc <- x - mean(x)
   acov <- function(k) sum(xc[1:(n - k)] * xc[(1 + k):n]) / n
   r0 <- acov(0)
-  # seit 1.6.5 (CR2-X51-1, Uebergabe aus Paket C): nicht endliche Varianz (NaN-Eingabe) wie Varianz 0 (bis 1.6.4 Rohfehler)
+  # seit 1.6.5 (Uebergabe): nicht endliche Varianz (NaN-Eingabe) wie Varianz 0 (bis 1.6.4 Rohfehler)
   if (!is.finite(r0) || r0 <= 0) return(c(stationary = 1, circular = 1))
   lags <- seq_len(floor(mmax))
-  A <- vapply(lags, acov, 0)   # seit 1.6.4 (A-089) einmal fuer rho und Rk (M <= floor(mmax))
+  A <- vapply(lags, acov, 0)   # seit 1.6.4 einmal fuer rho und Rk (M <= floor(mmax))
   rho <- A / r0
   insig <- abs(rho) < crit
   KNi <- ceiling(KN)
@@ -557,7 +567,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #' "auto"-Parameter aufloesen (L, block_length)
 #' @keywords internal
 #' @noRd
-# seit 1.6.5 (Entscheidung 178): ohne Angabe gilt "auto" fuer den Blockparameter des Verfahrens (method; NULL = wie
+# seit 1.6.5: ohne Angabe gilt "auto" fuer den Blockparameter des Verfahrens (method; NULL = wie
 # bis 1.6.4 nur ausdruecklich angegebene "auto"); skip: Namen, die das ESS-Gitter setzt (dort keine Schaetzung)
 .resolve_auto <- function(params, returns, method = NULL, skip = character(0)) {
   if (!is.null(method)) {
@@ -632,15 +642,15 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   }, error = function(e) NULL)
   if (is.null(scale) && ne >= 20) {
     m <- mean(exc); v <- .sl_var(exc)
-    # seit 1.6.5 (CR2-S-2, Entscheidung 189): scale aus dem begrenzten shape (GPD-Mittel scale / (1 - shape) = m);
+    # seit 1.6.5: scale aus dem begrenzten shape (GPD-Mittel scale / (1 - shape) = m);
     # bis 1.6.4 0.5 m (1 + ratio) mit dem unbegrenzten Wert (Randmittel bei shape = -0.5 zu gross)
     if (v > 0 && m > 0) { ratio <- m^2 / v; shape <- max(-0.5, min(1, 0.5 * (1 - ratio)))
       scale <- max(1e-3, m * (1 - shape)); method <- "Momente" }
   }
   if (is.null(scale) && ne >= 5) { scale <- max(1e-3, .sl_sd(exc)); shape <- 0.1; method <- "empirisch" }
   if (is.null(scale)) { scale <- max(0.005, 2 * .sl_sd(base_ret - 1)); shape <- 0.1; method <- "Default"
-    warning(sprintf("Tail-Fit: Default-Parameter (nur %d Tail-Beobachtungen)", ne)) }
-  if (shape >= 0.5) warning(sprintf("GPD shape = %.3f (%s): unendliche Varianz", shape, side))
+    warning(chk_msg("m.fit_tail", ne)) }
+  if (shape >= 0.5) warning(chk_msg("m.fit_tail_2", shape, side))
   list(prob = prob, thresh = thr, scale = scale, shape = shape, pool = which(mask), method = method)
 }
 
@@ -648,7 +658,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #' @keywords internal
 #' @noRd
 .prepare_regime_info <- function(base_ret, vol_window, n_regimes, vol_unit = "rows", day = NULL) {
-  # seit 1.6.5 (E-T2-6): Fenster wahlweise in Kalendertagen (vol_unit = "days", Datum der Renditezeilen in day)
+  # seit 1.6.5: Fenster wahlweise in Kalendertagen (vol_unit = "days", Datum der Renditezeilen in day)
   vol <- if (identical(vol_unit, "days")) .sl_rolling_vol_days(base_ret, day, vol_window)
          else .sl_rolling_vol(base_ret, as.integer(vol_window))
   th <- stats::quantile(vol, probs = seq(0, 1, length.out = n_regimes + 1))
@@ -664,7 +674,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   .ms_garch_check(K, garch_model)
   ex <- returns[, base] - 1; n <- length(ex)
   fit <- tryCatch(.ms_garch_fit(ex, K, garch_model, cores),   # cores Threads fuer die Starts
-                  error = function(e) stop(sprintf("MS-GARCH(%d, %s) Fit fehlgeschlagen: %s", K, garch_model, e$message)))
+                  error = function(e) stop(chk_msg("m.prepare_ms_info", K, garch_model, e$message)))
   om <- fit$omega; al <- fit$alpha; be <- fit$beta; ga <- fit$gamma
   P <- fit$P
   reg <- fit$regimes
@@ -679,7 +689,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
     if (is.finite(b)) phi[r] <- max(-0.5, min(0.5, b))
     l <- tryCatch(.sl_lsfit(cbind(sig[i]), ex[i] - mu[r] - phi[r] * lag_ex[i])$coefficients[1], error = function(e) NA)
     if (is.finite(l)) lam[r] <- max(-5, min(5, l))
-    # seit 1.6.5 (CR2-C-12, Entscheidung 185 K2): Achsenabschnitt nach phi und lambda (samt Grenzen) neu, damit
+    # seit 1.6.5: Achsenabschnitt nach phi und lambda (samt Grenzen) neu, damit
     # das Mittel des bedingten Mittelwerts im Regime das Datenmittel trifft (Engle, Lilien, Robins 1987: Achsenabschnitt
     # und Risikopraemie gemeinsam); bis 1.6.4 blieb mu das Regimemittel (Drift je Regime bis rund 2.7 % p. a. daneben)
     mu[r] <- mean(ex[i] - phi[r] * lag_ex[i] - lam[r] * sig[i])
@@ -700,12 +710,12 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   cm <- mu[reg] + phi[reg] * lag_ex + lam[reg] * sig
   z <- (ex - cm) / sig; z[!is.finite(z)] <- 0
   pools <- lapply(seq_len(K), function(r) { i <- which(reg == r); if (length(i) < 10) seq_len(n) else i })
-  # seit 1.6.5 (Entscheidung 195, Nebenpunkt von CR2-C-12): nur Regime ab 10 Tagen normieren; ein kleineres Regime zieht
+  # seit 1.6.5 : nur Regime ab 10 Tagen normieren; ein kleineres Regime zieht
   # aus allen Tagen, ohne alle Residuen erneut zu normieren (bis 1.6.4 hob das die Normierung der anderen Regime auf)
   for (r in seq_len(K)) if (sum(reg == r) >= 10) {
     i <- pools[[r]]; s <- .sl_sd(z[i]); if (is.finite(s) && s > 0) z[i] <- (z[i] - mean(z[i])) / s
   }
-  # seit 1.6.5 (CR2-M-1, Entscheidung 189): stationaere Verteilung direkt im Kern (bis 1.6.4 hoechstens 1000 Schritte der
+  # seit 1.6.5: stationaere Verteilung direkt im Kern (bis 1.6.4 hoechstens 1000 Schritte der
   # Potenziteration ab der Gleichverteilung; bei traegen Regimen deutlich daneben)
   pi_ <- .sl_msgarch_stat(P)
   message(sprintf("MS-GARCH(%d, %s%s%s): P(stay) = %s", K, garch_model, if (ar_gm) ", AR-M" else "",
@@ -741,7 +751,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
     f <- .fit_garch11(br - 1, gjr = method == "gjr_garch")
     message(sprintf("%s(1,1) [%s]: mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f, gamma=%.4f, Persistenz=%.4f",
                     toupper(method), f$method, f$mu, f$omega, f$alpha, f$beta, f$gamma, f$persistence))
-    if (f$persistence >= 0.999) warning(sprintf("GARCH: Persistenz %.4f (nahe IGARCH)", f$persistence))
+    if (f$persistence >= 0.999) warning(chk_msg("m.prepare_method_info", f$persistence))
     info$garch <- f
     info$cross <- .fit_cross(returns, config, base)
   }
@@ -790,7 +800,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
                         m$phi, m$lambda, m$trans, m$delta, m$unc, m$stat, m$pools, m$z,
                         cr$cols, cr$mu, cr$om, cr$al, cr$be, cr$ratio, cr$s2, cr$z, stream = stream)
     },
-    stop(sprintf("Unbekannte Methode: %s", method)))
+    stop(chk_msg("m.from_idx", method)))
   colnames(g$ret) <- colnames(returns)
   g
 }
@@ -803,7 +813,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   n_out <- nrow(ret)
   if (!is.double(ret) || n_out < 1L || ncol(ret) < 1L || !is.null(rownames(ret)) || !dbl1(start) ||
       !is.numeric(idx) || length(idx) != n_out || anyNA(idx)) return(NULL)
-  # seit 1.6.5 (CR2-E-13): die je Lauf festen Angaben einmal (.boot_path_fixed in .boot_setup, wie Python/Julia);
+  # seit 1.6.5: die je Lauf festen Angaben einmal (.boot_path_fixed in .boot_setup, wie Python/Julia);
   # je Pfad nur Typ und Laenge von ret und der Wertebereich von idx (bis 1.6.4 alles je Pfad, rund 20 % der Laufzeit)
   if (is.null(fixed)) fixed <- .boot_path_fixed(colnames(ret), aux, config, aux_ratio, aux_start)
   if (is.null(fixed) || !identical(colnames(ret), fixed$cn)) return(NULL)
@@ -861,7 +871,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #' @noRd
 .build_path <- function(g, aux, config, start = 100, aux_ratio = NULL, aux_start = NULL, fixed = NULL) {
   ret <- g$ret; idx <- g$idx
-  # seit 1.6.4 (A-058) ohne die Vorpruefung any(!is.finite(ret)) || any(ret <= 0): der Kern (sl_boot_path) prueft
+  # seit 1.6.4 ohne die Vorpruefung any(!is.finite(ret)) || any(ret <= 0): der Kern (sl_boot_path) prueft
   # dieselbe Bedingung und liefert dann NULL (gleiches Ergebnis, ein Durchlauf statt drei)
   if (!is.matrix(ret)) return(NULL)
   # seit 1.6.0 im Kern (sl_boot_path: Kurspfade, Hebelprodukte, Zusatzreihen und Niveau-Variante in einem Aufruf)
@@ -889,7 +899,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 }
 .span_days <- function(day) if (is.null(day) || !length(day)) NULL else day[length(day)] - day[1L] + 1
 
-# seit 1.6.5 (FB-5, Entscheidung 184): Speicher aller Pfade (n x (path_length + 1) x Spalten x 8 Byte, mit der
+# seit 1.6.5: Speicher aller Pfade (n x (path_length + 1) x Spalten x 8 Byte, mit der
 # Niveau-Variante der Zusatzreihen) vor dem Ziehen gegen den freien Speicher laut System (unbekannt: keine Pruefung)
 .boot_mem_check <- function(setup, config, who) {
   cols <- config$n_indices + config$n_letfs + 2 * config$n_aux
@@ -906,11 +916,11 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   if (is.null(grid)) grid <- .get_ess_grid(method, n_obs)
   if (is.null(grid) || !length(grid)) return(NULL)
   ess_params <- c("L", "block_length", "n_regimes", "tail_prob", "ms_n_regimes", "ms_ar_n_regimes", "tvtp_n_regimes")
-  non_ess <- c("vol_window", "wild_type", "both_tails", "p_break", "garch_order")   # seit 1.6.4 ohne Textparameter (Entscheidung 31)
+  non_ess <- c("vol_window", "wild_type", "both_tails", "p_break", "garch_order")   # seit 1.6.4 ohne Textparameter
   nm <- names(grid)
   design <- expand.grid(grid, stringsAsFactors = FALSE, KEEP.OUT.ATTRS = FALSE)
   rows <- lapply(seq_len(nrow(design)), function(i) as.list(design[i, nm, drop = FALSE]))
-  # seit 1.6.5 (CR2-O-2): jede Kombination vor der ESS-Rechnung pruefen (bis 1.6.4 rohe Fehler bei 0, NA, NaN)
+  # seit 1.6.5: jede Kombination vor der ESS-Rechnung pruefen (bis 1.6.4 rohe Fehler bei 0, NA, NaN)
   if (!is.null(base_ret)) for (r in rows)
     .check_boot_params(method, .get_base_params(utils::modifyList(params %||% list(), r)), n_obs, who, .span_days(day))
   # seit 1.6.5 (P04-R13): "regime" rechnet die ESS mit der Verweildauer der geschaetzten Uebergangsmatrix (bis 1.6.4
@@ -931,7 +941,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   q <- budget * design$weight_alloc / sum(design$weight_alloc)
   design$n_sims <- pmax(1, round(q))
   while (sum(design$n_sims) > budget) { i <- which.max(design$n_sims); design$n_sims[i] <- design$n_sims[i] - 1 }
-  # seit 1.6.5 (CR2-J-2, Entscheidung 189): immer genau budget Pfade; fehlende nach groesstem Bruchteil q - n_sims
+  # seit 1.6.5: immer genau budget Pfade; fehlende nach groesstem Bruchteil q - n_sims
   # (bei Gleichstand die erste Kombination); bis 1.6.4 ohne Hinweis weniger Pfade (z. B. 199 statt 200)
   miss <- budget - sum(design$n_sims)
   if (miss > 0) {
@@ -976,7 +986,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
     chk_int1(p$n_regimes, who, "params$n_regimes", lo = 1)
     chk_int1(p$vol_window, who, "params$vol_window", lo = 2)
     chk_choice(p$vol_unit, who, "params$vol_unit", c("rows", "days"))
-    # seit 1.6.5 (CR2-M-9, Entscheidung 189): Fenster hoechstens so lang wie die Historie (Zeilen bzw. Kalendertage;
+    # seit 1.6.5: Fenster hoechstens so lang wie die Historie (Zeilen bzw. Kalendertage;
     # bis 1.6.4 still gekuerzt) und hoechstens eine Regime je 10 Beobachtungen
     span <- if (identical(p$vol_unit, "days")) n_days else n_obs
     if (!is.null(span) && p$vol_window > span)
@@ -997,15 +1007,15 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #' @noRd
 .check_ess_grid <- function(g, who) {
   if (is.null(g)) return(invisible(NULL))
-  if (is.list(g) && any(vapply(g, is.factor, NA))) chk_stop("faktor", who, "ess_grid")   # Entscheidung 15
+  if (is.list(g) && any(vapply(g, is.factor, NA))) chk_stop("faktor", who, "ess_grid")
   if (!is.list(g) || is.data.frame(g) || !length(g) || is.null(names(g)) || anyNA(names(g)) || any(names(g) == "") ||
       !all(vapply(g, function(v) is.atomic(v) && length(v) > 0L && !is.factor(v), NA)))
     chk_stop("e2.gitter", who)
   if (anyDuplicated(names(g))) chk_stop("e2.doppelt", who, "ess_grid")
-  # seit 1.6.4 nur Zahlen (Entscheidung 31; bis 1.6.3 scheiterten Textparameter wie ms_garch_model technisch);
-  # Wahrheitswerte (z. B. both_tails) bleiben erlaubt (Entscheidung 45)
+  # seit 1.6.4 nur Zahlen (bis 1.6.3 scheiterten Textparameter wie ms_garch_model technisch);
+  # Wahrheitswerte (z. B. both_tails) bleiben erlaubt
   if (!all(vapply(g, function(v) is.numeric(v) || is.logical(v), NA))) chk_stop("gitter_zahlen", who)
-  if (any(vapply(g, anyNA, NA))) chk_stop("b1.gitter_na", who)   # seit 1.6.5 (CR2-O-2; bis 1.6.4 Rohfehler)
+  if (any(vapply(g, anyNA, NA))) chk_stop("b1.gitter_na", who)   # seit 1.6.5 (bis 1.6.4 Rohfehler)
   invisible(NULL)
 }
 
@@ -1015,7 +1025,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 .boot_setup <- function(data, config, method, n, params, ess, ess_grid, path_length, cores = 1L,
                         max_tries = 10L, progress = TRUE, who = "bootstrap") {
   if (!inherits(config, "bootstrap_config")) chk_stop("klasse", who, "config", "bootstrap_config()")
-  # seit 1.6.4: Methode als einzelner Text, n auch NA, Meldungen ohne Eingabewert (Entscheidung 8)
+  # seit 1.6.4: Methode als einzelner Text, n auch NA, Meldungen ohne Eingabewert
   if (!is.character(method) || length(method) != 1L || is.na(method) || !method %in% .boot_methods)
     chk_stop("auswahl", who, "method", paste0('"', .boot_methods, '"', collapse = ", "))
   if (!is.numeric(n) || length(n) != 1 || is.na(n) || n < 1) chk_stop("ut2.n_positiv", who)
@@ -1025,35 +1035,35 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   # einheitliche Eingabepruefung (seit 1.6.4): data wie .extract_returns, dann die uebrigen Argumente vor der Vorberechnung
   .boot_data_check(data, who)
   chk_int1(n, who, "n")
-  # seit 1.6.4 Obergrenzen (Entscheidungen 16, 36 und 46): n <= 10^8, path_length <= 36 600 Tage (100 Jahre)
+  # seit 1.6.4 Obergrenzen (36 und 46): n <= 10^8, path_length <= 36 600 Tage (100 Jahre)
   chk_max(n, SL_MAX_N, who, "n")
   if (!is.null(path_length)) chk_max(path_length, SL_MAX_TAGE, who, "path_length")
   if (!is.null(params) && !is.list(params)) chk_stop("liste", who, "params")
   chk_bool1(ess, who, "ess")
   .check_ess_grid(ess_grid, who)
-  .check_param_names(params, if (isTRUE(ess)) ess_grid, method, who)   # seit 1.6.5 (CR2-O-1)
+  .check_param_names(params, if (isTRUE(ess)) ess_grid, method, who)   # seit 1.6.5
   chk_int1(max_tries, who, "max_tries")
-  cores <- chk_cores(cores, who)   # seit 1.6.4 hoechstens Zahl der Prozessoren, mit Hinweis (Entscheidung 41b)
+  cores <- chk_cores(cores, who)   # seit 1.6.4 hoechstens Zahl der Prozessoren, mit Hinweis
   chk_bool1(progress, who, "progress")
-  .boot_numcols(data, config, who)   # seit 1.6.4 nur Zahlenspalten (Entscheidung 39)
+  .boot_numcols(data, config, who)   # seit 1.6.4 nur Zahlenspalten
   ex <- .extract_returns(data, config, who)
   n_obs <- nrow(ex$ret)
-  # seit 1.6.4 (Entscheidung 38): ess = TRUE mit dem Standardgitter braucht fuer Blocklaengen mindestens 4 Renditen
+  # seit 1.6.4: ess = TRUE mit dem Standardgitter braucht fuer Blocklaengen mindestens 4 Renditen
   # (bis 1.6.3 R-Rohfehler "missing value where TRUE/FALSE needed", Python ZeroDivisionError)
   if (isTRUE(ess) && is.null(ess_grid) && method %in% c("stationary", "block", "circular") && n_obs < 4L)
     chk_stop("ess_kurz", who, 4L)
   n_out <- as.integer(path_length %||% n_obs)
-  # seit 1.6.5 (FB-6): Hinweise bei langen Pfaden und GARCH-Schaetzung auf wenigen Beobachtungen
+  # seit 1.6.5: Hinweise bei langen Pfaden und GARCH-Schaetzung auf wenigen Beobachtungen
   if (n_out > 5 * n_obs) message(chk_msg("b1.pfad_lang", who, n_out, n_obs))
   if (method %in% c("garch", "gjr_garch", "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch") && n_obs < 500L)
     message(chk_msg("b1.garch_kurz", who, method, n_obs))
   if (method %in% c("wild", "reset") && n_out != n_obs)
     chk_stop("ut2.chronologie", who, method, as.integer(n_obs))
-  # seit 1.6.5 (E-T2-6): Datum der Renditezeilen nur fuer vol_unit = "days"
+  # seit 1.6.5: Datum der Renditezeilen nur fuer vol_unit = "days"
   day <- NULL
   if (method == "regime" && (identical(params$vol_unit, "days"))) day <- .boot_days(data, ex, who)
   grid0 <- if (isTRUE(ess)) ess_grid %||% .get_ess_grid(method, n_obs)
-  params <- .resolve_auto(params, ex$ret, method, skip = names(grid0))   # seit 1.6.5 Standard "auto" (Entscheidung 178)
+  params <- .resolve_auto(params, ex$ret, method, skip = names(grid0))   # seit 1.6.5 Standard "auto"
   design <- if (ess) .ess_design(method, ess_grid, as.integer(n), n_obs, params, ex$ret[, which(config$index_names == config$regime_index)],
                                  who, day) else NULL
   if (ess && is.null(design)) message("Keine Hyperparameter f\u00fcr ESS - nutze Standard-Bootstrap")
@@ -1066,7 +1076,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   base_p <- lapply(combos, .get_base_params)
   for (bp in base_p) .check_boot_params(method, bp, n_obs, who, .span_days(day))   # seit 1.6.4 vor der Vorberechnung
   infos <- lapply(combos, function(cp) tryCatch(.prepare_method_info(ex$ret, config, method, cp, cores, day),
-                                               error = function(e) stop(sprintf("Vorberechnung fehlgeschlagen: %s", e$message))))
+                                               error = function(e) stop(chk_msg("m.boot_setup", e$message))))
   weights <- if (is.null(design)) rep(1, n_paths) else design$weight[combo_of_path]
   weights <- weights / sum(weights) * length(weights)
   list(ex = ex, n_obs = n_obs, n_out = n_out, design = design, combos = combos, base_p = base_p,
@@ -1104,9 +1114,9 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #' wird weder gelesen noch gesetzt.
 #' \itemize{
 #'   \item \code{cores = "auto"}: [.par_lapply_auto()].
-#'   \item Feste Zahl >= 2 auf Unix: seit 1.6.5 (Entscheidungen 140, 179) der Hoechstwert der automatischen Wahl
-#'     ([.par_lapply_auto()] mit hoechstens \code{cores} Laeufen; misst und plant wie \code{"auto"}). 1.6.4
-#'     (Entscheidung 133): [.par_auto_fork()] ueber alle Einheiten mit min(cores, Einheiten) Forks ohne Messung. Ergebnis, Ausgaben, Meldungen, Warnungen und Fehler wie \code{cores = 1}; endet ein Kind
+#'   \item Feste Zahl >= 2 auf Unix: seit 1.6.5 der Hoechstwert der automatischen Wahl
+#'     ([.par_lapply_auto()] mit hoechstens \code{cores} Laeufen; misst und plant wie \code{"auto"}). 1.6.4:
+#'     [.par_auto_fork()] ueber alle Einheiten mit min(cores, Einheiten) Forks ohne Messung. Ergebnis, Ausgaben, Meldungen, Warnungen und Fehler wie \code{cores = 1}; endet ein Kind
 #'     ohne Ergebnis: Fehler. Bis dahin \code{mclapply} ueber hoechstens 4 cores Pakete
 #'     (\code{.par_lapply_fork}): Ausgaben und Warnungen der Einheiten gingen verloren, Fehler kamen als
 #'     \code{try-error}-Elemente mit Warnung "k function calls resulted in an error" zurueck (Folgefehler oder still
@@ -1115,10 +1125,29 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #' }
 #' @keywords internal
 #' @noRd
+# Hinweise (message) einer Einheit einer Studie sammeln statt ausgeben (seit 1.6.6): Ergebnis die Liste der Einheit mit
+# dem Element hinweise (Texte in der Reihenfolge des Auftretens; eine Einheit ohne Ergebnisliste bleibt unveraendert)
+.hinweise_sammeln <- function(expr) {
+  h <- character()
+  r <- withCallingHandlers(expr, message = function(m) {
+    h <<- c(h, sub("\n$", "", conditionMessage(m))); invokeRestart("muffleMessage") })
+  if (is.list(r)) r$hinweise <- h
+  r
+}
+# gesammelte Hinweise der Einheiten ausgeben: jeder Text einmal in der Reihenfolge des ersten Auftretens, bei mehr als
+# einem Auftreten mit der Anzahl
+.hinweise_ausgeben <- function(hs) {
+  a <- unlist(hs, use.names = FALSE)
+  if (!length(a)) return(invisible(NULL))
+  u <- unique(a); k <- tabulate(match(a, u), length(u))
+  for (j in seq_along(u)) message(if (k[j] > 1L) chk_msg("bs.mehrfach", u[j], k[j]) else u[j])
+  invisible(NULL)
+}
+
 .par_lapply <- function(X, FUN, cores) {
   if (identical(cores, "auto")) return(.par_lapply_auto(X, FUN))   # seit 1.6.4: Planer
   if (cores <= 1 || length(X) <= 1) return(.sl_in_unit(lapply(X, FUN)))
-  # seit 1.6.5 (Entscheidungen 140, 179): eine feste Zahl ist der Hoechstwert der automatischen Wahl (Planer mit
+  # seit 1.6.5: eine feste Zahl ist der Hoechstwert der automatischen Wahl (Planer mit
   # hoechstens cores Laeufen); bis 1.6.4 immer min(cores, Einheiten) Forks ohne Messung (.par_lapply_fixed)
   if (.Platform$OS.type == "unix") return(.par_lapply_auto(X, FUN, max_runs = as.integer(cores)))
   .sl_nthreads()                                               # Hinweis zu SIMLEV_THREADS hoechstens einmal, hier
@@ -1126,13 +1155,13 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   on.exit(parallel::stopCluster(cl))
   parallel::clusterEvalQ(cl, { suppressPackageStartupMessages(library(SimLev))
     assign("in_unit", TRUE, envir = SimLev:::.sl_state) })      # Merker "in Einheit": globaler Zustand gesperrt
-  # Kern-Threads je Prozess (seit 1.6.4, Entscheidung 41c): Prozessoren / Prozesse, mindestens 1
+  # Kern-Threads je Prozess (seit 1.6.4): Prozessoren / Prozesse, mindestens 1
   parallel::clusterCall(cl, function(k) assign("thread_cap", k, envir = get(".sl_state", envir = asNamespace("SimLev"))),
                         .sl_unit_threads(min(as.integer(cores), length(X))))
   parallel::parLapplyLB(cl, X, FUN)
 }
 
-#' Parallele Ausfuehrung mit cores = "auto" (seit 1.6.4, Entscheidungen 41b/41c)
+#' Parallele Ausfuehrung mit cores = "auto" (seit 1.6.4)
 #'
 #' Ergebnis, Ausgaben, Meldungen, Warnungen und Fehler wie \code{cores = 1} (\code{lapply} als parallele Einheit):
 #' \itemize{
@@ -1233,7 +1262,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   packs <- unname(split(idx, ((seq_len(m) - 1) * n_pk) %/% m))
   parent <- Sys.getpid()
   run_pack <- function(ii) {
-    .Call(C_sl_child_guard, parent)                               # seit 1.6.4 (K43 T2-B4): endet mit dem Elternprozess
+    .Call(C_sl_child_guard, parent)                               # seit 1.6.4: endet mit dem Elternprozess
     .sl_state$in_unit <- TRUE                                     # nur im Kind
     .sl_state$thread_cap <- cap
     out <- vector("list", length(ii))
@@ -1246,8 +1275,8 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
   res <- vector("list", m)
   got <- vector("list", n_pk); have <- logical(n_pk)
   running <- list(); nxt <- 1L; done <- 0L
-  # Aufraeumen und Einsammeln ohne die Warnung "k parallel job(s) did not deliver a result" von mccollect (seit 1.6.4,
-  # K43 T2-R5): ob ein Kind kein Ergebnis lieferte, prueft die Wiedergabe unten (Fehler)
+  # Aufraeumen und Einsammeln ohne die Warnung "k parallel job(s) did not deliver a result" von mccollect (seit 1.6.4):
+  # ob ein Kind kein Ergebnis lieferte, prueft die Wiedergabe unten (Fehler)
   on.exit(for (r in running) {
     tools::pskill(r$job$pid); suppressWarnings(parallel::mccollect(r$job, wait = TRUE))
   }, add = TRUE)
@@ -1267,7 +1296,7 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
     }
     while (done < n_pk && have[done + 1L]) {
       p <- done + 1L; out <- got[[p]]
-      # Kind ohne Ergebnis: seit 1.6.4 (K43 T2-R4) Baustein ohne Nummer, in R und Python gleich (bis dahin
+      # Kind ohne Ergebnis: seit 1.6.4 Baustein ohne Nummer, in R und Python gleich (bis dahin
       # "par_lapply: Prozess endete ohne Ergebnis (Element k)" mit dem ersten Element des Pakets)
       if (!is.list(out) || inherits(out, "try-error")) chk_stop("ut2.prozess", "par_lapply")
       for (j in seq_along(out)) {
@@ -1317,8 +1346,8 @@ bootstrap_block_length <- function(x, transform = c("none", "abs", "squared")) {
 #'   \item{"evt"}{GPD-Tails des Referenzindex plus empirischer Bulk (\code{tail_prob}, \code{both_tails}); uebrige Indizes ueber das historische Verhaeltnis zum Referenzindex gekoppelt}
 #'   \item{"tails"}{Empirische Tail-Schichtung des Referenzindex (\code{tail_prob})}
 #'   \item{"reset"}{Chronologie mit zufaellig gespiegelten Segmenten (\code{p_break}); erhaelt die Chronologie}
-#'   \item{"garch", "gjr_garch"}{(GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung ueber \code{cross} in \code{\link[=bootstrap_config]{bootstrap_config()}}). Geschaetzt per Maximum Likelihood unter Normalverteilung mit der C-Bibliothek von SimLev (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; bis Version 1.0.0 \eqn{\gamma \ge 0}; BFGS von sieben Rasterpunkten), notfalls mit Momentschaetzern; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0 "rugarch"/"optim")}
-#'   \item{"ms_garch", "ms_ar_garch_m", "tvtp_ms_garch"}{Markov-Switching-GARCH-Familie: eigene ML-Schaetzung des MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder "gjrGARCH" je Regime (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; BFGS mit analytischem Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten); "ms_ar_garch_m" zusaetzlich mit AR- und GARCH-in-Mean-Termen je Regime, "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (\code{ms_n_regimes}/\code{ms_garch_model}, \code{ms_ar_n_regimes}/\code{ms_ar_garch_model} bzw. \code{tvtp_n_regimes}/\code{tvtp_garch_model})}
+#'   \item{"garch", "gjr_garch"}{(GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung ueber \code{cross} in \code{\link[=bootstrap_config]{bootstrap_config()}}). Geschaetzt per Maximum Likelihood unter Normalverteilung mit der C-Bibliothek von SimLev (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; bis Version 1.0.0 \eqn{\gamma \ge 0}; BFGS von sieben Rasterpunkten), notfalls mit Momentschaetzern; seit 1.6.6 zusaetzlich je ein Lauf von den besten Startpunkten der uebrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zaehlt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewoehnliche Daten wie bisher, bei einem extremen Ausreisser das bessere innere Optimum statt der Randloesung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0 "rugarch"/"optim")}
+#'   \item{"ms_garch", "ms_ar_garch_m", "tvtp_ms_garch"}{Markov-Switching-GARCH-Familie: eigene ML-Schaetzung des MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder "gjrGARCH" je Regime (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; BFGS mit analytischem Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Loesung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden haelt), wird mit dieser Untergrenze neu geschaetzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusaetzlich zwei Starts aus der Loesung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zaehlen); "ms_ar_garch_m" zusaetzlich mit AR- und GARCH-in-Mean-Termen je Regime, "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (\code{ms_n_regimes}/\code{ms_garch_model}, \code{ms_ar_n_regimes}/\code{ms_ar_garch_model} bzw. \code{tvtp_n_regimes}/\code{tvtp_garch_model})}
 #'   }
 #'   Bei "wild" und "reset" muss \code{path_length} der Laenge der Historie
 #'   entsprechen.
@@ -1512,16 +1541,15 @@ bootstrap <- function(data, config, method = "raw", n = 1000, params = list(), e
                       cores = "auto", progress = TRUE) {
   t0 <- Sys.time()
   setup <- .boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cores, max_tries, progress, "bootstrap")
-  cores <- setup$cores   # begrenzt (Entscheidung 41)
-  .boot_mem_check(setup, config, "bootstrap")   # seit 1.6.5 (FB-5)
+  cores <- setup$cores   # begrenzt
+  .boot_mem_check(setup, config, "bootstrap")   # seit 1.6.5
   if (is.null(seed)) seed <- .sl_next_seed() else .sl_check_seed(seed, "bootstrap")   # NULL -> einmal k aus G
   streams <- .sl_streams(seed, setup$n_paths)                 # U_i = J^i(S_0) je Pfad
   res <- .par_lapply(seq_len(setup$n_paths), function(i)
     .draw_path(setup, i, streams[[i]], config, method, max_tries), cores)
   ok <- !vapply(res, function(r) is.null(r$path), TRUE)
   tries <- vapply(res, `[[`, 0, "tries")
-  if (!any(ok)) stop(sprintf("Keine g\u00fcltigen Pfade erzeugt (%d Versuche; letzte Ursache: %s).",
-                             sum(tries), res[[length(res)]]$err %||% "unbekannt"))
+  if (!any(ok)) stop(chk_msg("m.bootstrap", sum(tries), res[[length(res)]]$err %||% "unbekannt"))
   ko <- (sum(tries) - sum(ok)) / sum(tries)                 # Anteil ungueltiger Versuche
   w <- setup$weights[ok]; w <- w / sum(w) * length(w)
   if (progress) message(sprintf("Bootstrap '%s': %d Pfade x %d Tage in %.1f s (Knockout-Rate %.2f %%).",
@@ -1581,7 +1609,7 @@ bootstrap_validate <- function(result, min_rows = NULL, verbose = TRUE) {
   ok <- vapply(P, function(p) !is.null(p) && (is.matrix(p) || is.data.frame(p)) && nrow(p) > 0 &&
                  !anyNA(p) && all(is.finite(as.matrix(p))), TRUE)
   if (any(ok)) {
-    # seit 1.6.5 (CR2-H-3): Laenge nur fuer Matrizen/Tabellen (bis 1.6.4 Rohfehler bei einem Vektor als Pfad)
+    # seit 1.6.5: Laenge nur fuer Matrizen/Tabellen (bis 1.6.4 Rohfehler bei einem Vektor als Pfad)
     len <- vapply(P, function(p) if (is.matrix(p) || is.data.frame(p)) nrow(p) else NA_integer_, 0L)
     mode_len <- as.numeric(names(sort(table(len[ok]), decreasing = TRUE))[1])
     ok <- ok & len == mode_len
@@ -1644,16 +1672,16 @@ bootstrap_data <- function(result, i = 1L, dates = NULL, start = "2000-01-01") {
   # seit 1.6.4: Pfadnummer als ganze Zahl von 1 bis zur Pfadzahl (vorher z. B. i = 2.5 abgeschnitten), start als Datum
   is_res <- inherits(result, "bootstrap_result")
   if (is_res) chk_int1(i, "bootstrap_data", "i", lo = 1, hi = length(result$paths))
-  # seit 1.6.4 (Entscheidung 30) wie dokumentiert auch ein einzelner Pfad: Zahlenmatrix oder Tabelle aus Zahlenspalten
+  # seit 1.6.4 wie dokumentiert auch ein einzelner Pfad: Zahlenmatrix oder Tabelle aus Zahlenspalten
   # (bis 1.6.3 "$ operator is invalid for atomic vectors" bei einer Matrix)
   else if (!((is.matrix(result) && is.numeric(result) && ncol(result) >= 1L) ||
              (is.data.frame(result) && ncol(result) >= 1L && all(vapply(result, is.numeric, NA)))))
     chk_stop("pfad", "bootstrap_data")
   chk_date1(start, "bootstrap_data", "start")
   P <- if (is_res) result$paths[[i]] else result
-  # seit 1.6.5 (CR2-N-4): eine Pfadspalte 'date' ist ein Fehler (bis 1.6.4 R/Julia zwei Spalten date, Python ueberschrieb)
+  # seit 1.6.5: eine Pfadspalte 'date' ist ein Fehler (bis 1.6.4 R/Julia zwei Spalten date, Python ueberschrieb)
   if ("date" %in% colnames(P)) chk_stop("b1.pfad_date", "bootstrap_data")
-  chk_nofactor(dates, "bootstrap_data", "dates")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+  chk_nofactor(dates, "bootstrap_data", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
   if (is.null(dates)) dates <- seq.Date(.to_date(start, "start"), by = "day", length.out = nrow(P))
   if (length(dates) != nrow(P)) chk_stop("rs.dates_pfad", "bootstrap_data", length(dates), nrow(P))
   out <- data.frame(date = .to_date(dates, "dates"), as.data.frame(P), check.names = FALSE)
@@ -1937,7 +1965,7 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
                             keep_returns = c("none", "year", "quarter", "month"), keep_aux = NULL,
                             max_tries = 10L, chunk_size = 25L, seed = NULL, cores = "auto", progress = TRUE) {
   own_cache <- .sim_study(); on.exit(.sim_study_end(own_cache), add = TRUE)   # Pruef-Cache je Studie (seit 1.5.1)
-  .e5_choice(keep_returns, c("none", "year", "quarter", "month"), "bootstrap_study", "keep_returns")   # seit 1.6.4 (K43 T2-N4) Pruefung vor match.arg (Meldung auswahl)
+  .e5_choice(keep_returns, c("none", "year", "quarter", "month"), "bootstrap_study", "keep_returns")   # seit 1.6.4 Pruefung vor match.arg (Meldung auswahl)
   keep_returns <- match.arg(keep_returns)
   fn <- "bootstrap_study"
   # seit 1.6.4: config vor keep_aux (vorher "$ operator is invalid"), keep_aux nur Text ohne Doppel
@@ -1969,9 +1997,9 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
   sim_args <- .sim_args_set(list(), sim_args, "bootstrap_study")
   for (nm in names(specs)) specs[[nm]]$sim <- .sim_args_set(sim_args, specs[[nm]]$args, "bootstrap_study")
   setup <- .boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cores, max_tries, progress, fn)
-  cores <- setup$cores   # begrenzt (Entscheidung 41)
+  cores <- setup$cores   # begrenzt
   keep_paths <- .keep_count(keep_paths, setup$n_paths, "bootstrap_study")   # TRUE = alle Pfade
-  chk_nofactor(dates, "bootstrap_study", "dates")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+  chk_nofactor(dates, "bootstrap_study", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
   if (is.null(dates)) dates <- seq.Date(.to_date(start, "start"), by = "day", length.out = setup$n_out + 1L)
   if (length(dates) != setup$n_out + 1L) chk_stop("rs.dates_studie", fn, setup$n_out + 1L)
   dates <- .to_date(dates, "dates")
@@ -1985,8 +2013,8 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
     dir.create(chunk_dir, showWarnings = FALSE, recursive = TRUE)
     chunk_file <- function(ci) file.path(chunk_dir, paste0(.chunk_stem(ci, seed, keep_returns, keep_paths), "_r.rds"))
     .chunk_pruefen(chunk_dir, length(chunks), seed, keep_returns, keep_paths, "_r.rds")
-    .chunk_tmp_weg(chunk_dir, "_r.rds", fn)   # seit 1.6.5 (E-T2-5)
-    # seit 1.6.4 (Entscheidung 29): vorhandene Zwischendateien vor dem Rechnen lesen; eine unvollstaendige oder
+    .chunk_tmp_weg(chunk_dir, "_r.rds", fn)   # seit 1.6.5
+    # seit 1.6.4: vorhandene Zwischendateien vor dem Rechnen lesen; eine unvollstaendige oder
     # beschaedigte Datei bricht bei jedem cores mit derselben Meldung ab (bis 1.6.3 bei cores > 1 nur Warnung und
     # fehlende Pfade)
     for (ci in seq_along(chunks)) {
@@ -2011,7 +2039,9 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
     if (isTRUE(config$aux_type[[a]] == "level")) P[sim_rows, a] else attr(P, "aux_level")[sim_rows, a]
   }
 
-  eval_path <- function(i) {
+  # seit 1.6.6: Hinweise je Pfad gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
+  eval_path <- function(i) .hinweise_sammeln(eval_path0(i))
+  eval_path0 <- function(i) {
     dp <- .draw_path(setup, i, streams[[i]], config, method, max_tries)
     if (is.null(dp$path)) return(NULL)
     df0 <- .path_frame(dates, dp$path)
@@ -2052,12 +2082,12 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
     if (!is.null(cached[[ci]])) return(cached[[ci]])
     f <- chunk_file(ci)
     out <- lapply(chunks[[ci]], eval_path)
-    if (!is.null(f)) {   # seit 1.6.4 atomar: erst unter einem temporaeren Namen, dann umbenennen (Entscheidung 29)
+    if (!is.null(f)) {   # seit 1.6.4 atomar: erst unter einem temporaeren Namen, dann umbenennen
       tmp <- paste0(f, ".tmp", Sys.getpid())
       saveRDS(out, tmp)
       if (!file.rename(tmp, f)) { unlink(tmp); saveRDS(out, f) }
     }
-    # seit 1.6.4 bei jedem cores (Entscheidung 135; bis dahin nur bei cores = 1 und "auto")
+    # seit 1.6.4 bei jedem cores (bis dahin nur bei cores = 1 und "auto")
     if (progress) message(sprintf("  Chunk %d/%d fertig (%.0f s)", ci, length(chunks),
                                   as.numeric(difftime(Sys.time(), t0, units = "secs"))))
     out
@@ -2065,12 +2095,13 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
   if (progress) message(sprintf("Bootstrap-Studie '%s': %d Pfade x %d Strategien, %d Chunks, %s Kern(e)",
                                 method, setup$n_paths, length(specs), length(chunks), format(cores)))
   res <- .par_lapply(seq_along(chunks), run_chunk, cores)
-  # seit 1.6.4 (K43 KR/UT2) ohne die Behandlung von try-error-Chunks ("k Chunks mit Fehler"): seit Entscheidung 133
+  # seit 1.6.4 (/UT2) ohne die Behandlung von try-error-Chunks ("k Chunks mit Fehler"):
   # loest jeder Weg von .par_lapply den ersten Fehler aus (Unix wie cores = 1, Windows parLapplyLB selbst)
   res <- unlist(res, recursive = FALSE)
-  # seit 1.6.4 (Entscheidung 28): Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte (bis 1.6.3 je
+  .hinweise_ausgeben(lapply(res, `[[`, "hinweise"))
+  # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte (bis 1.6.3 je
   # Sprache verschiedene falsche Tabellen); geprueft nach dem Rechnen, bei jedem cores gleich
-  # seit 1.6.5 (CR2-A-1, Entscheidung 185 K9): je Strategie dieselben Kennzahlen in jedem Pfad; andere Reihenfolge
+  # seit 1.6.5: je Strategie dieselben Kennzahlen in jedem Pfad; andere Reihenfolge
   # wird nach Namen eingeordnet (wie Julia), andere Menge ist ein Fehler (bis 1.6.4 R/Python still nach Position)
   ref <- list()
   for (ri in seq_along(res)) for (nm in names(specs)) {
@@ -2095,7 +2126,7 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
     data.frame(strategy = nm, m, check.names = FALSE, stringsAsFactors = FALSE)
   }))
   # Fehler und Warnungen der Einzelsimulationen je Strategie zusammenfassen (Anzahl = Pfade)
-  # seit 1.6.4 (A-059) die Teile je Pfad und Strategie in vorab angelegten Listen, am Ende einmal unlist (bis 1.6.3 c()
+  # seit 1.6.4 die Teile je Pfad und Strategie in vorab angelegten Listen, am Ende einmal unlist (bis 1.6.3 c()
   # je Eintrag, quadratisch in der Zahl der Eintraege); gleiche Vektoren in gleicher Reihenfolge
   cond_tab <- function(field) {
     m <- length(res) * length(specs)
@@ -2116,18 +2147,14 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
   }
   errs <- cond_tab("err"); warns <- cond_tab("warn")
   first_err <- if (!is.null(errs)) sprintf("Strategie '%s', %s, %d-mal: %s", errs$strategy[1], errs$stage[1], errs$n[1], errs$message[1]) else NULL
-  if (is.null(tab)) stop(if (is.null(first_err)) "Keine Strategie-Ergebnisse - Strategie, Signale und sim_args pr\u00fcfen."
-                         else sprintf("Keine Strategie-Ergebnisse: alle %d Pfad-Strategie-Kombinationen fehlgeschlagen (%d verschiedene Fehlermeldung(en)). H\u00e4ufigster Fehler (%s) - Strategie, Signale und sim_args pr\u00fcfen.",
-                                      setup$n_paths * length(specs), nrow(errs), first_err))
+  if (is.null(tab)) stop(if (is.null(first_err)) chk_msg("m.cond_tab_3")
+                         else chk_msg("m.cond_tab_4", setup$n_paths * length(specs), nrow(errs), first_err))
   rownames(tab) <- NULL
   n_fail <- setup$n_paths * length(specs) - nrow(tab)
-  if (n_fail > 0) warning(sprintf("%d Pfad-Strategie-Kombinationen ohne Ergebnis (Simulation/Signal fehlgeschlagen)%s.", n_fail,
-                                  if (is.null(first_err)) "" else sprintf("; h\u00e4ufigster Fehler (%s); alle Fehler in $errors", first_err)))
+  if (n_fail > 0) warning(chk_msg("m.cond_tab", n_fail, if (is.null(first_err)) "" else sprintf("; h\u00e4ufigster Fehler (%s); alle Fehler in $errors", first_err)))
   if (!is.null(warns)) {
     k <- min(3L, nrow(warns))
-    warning(sprintf("Warnungen der Einzelsimulationen (%d verschiedene, zusammengefasst; alle in $warnings): %s%s", nrow(warns),
-                    paste(sprintf("[Strategie '%s', %d von %d Pfaden] %s", warns$strategy[1:k], warns$n[1:k], setup$n_paths, warns$message[1:k]), collapse = "; "),
-                    if (nrow(warns) > k) sprintf("; ... und %d weitere", nrow(warns) - k) else ""), call. = FALSE)
+    warning(chk_msg("m.cond_tab_2", nrow(warns), paste(sprintf("[Strategie '%s', %d von %d Pfaden] %s", warns$strategy[1:k], warns$n[1:k], setup$n_paths, warns$message[1:k]), collapse = "; "), if (nrow(warns) > k) sprintf("; ... und %d weitere", nrow(warns) - k) else ""), call. = FALSE)
   }
   returns <- aux_returns <- NULL
   if (!is.null(ret_ends)) {
@@ -2142,9 +2169,8 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
     if (length(keep_aux)) aux_returns <- lapply(stats::setNames(keep_aux, keep_aux), function(a) fill_mat(function(r) r$aux[[a]]))
     for (a in keep_aux) { r <- aux_returns[[a]]; r <- r[!is.na(r)]       # Raten statt Niveaus ergeben unsinnige Faktoren
       if (any(!is.finite(r) | r <= 0))
-        warning(sprintf(if (a %in% rate_aux) "keep_aux: Zusatzreihe '%s' (aux_type 'rate') ergibt nicht endliche oder nicht positive Periodenfaktoren (z. B. %s; Rate <= -100 %%?); als Inflation in withdrawal_paths()/withdrawal_simulation() nicht verwendbar."
-                        else "keep_aux: Zusatzreihe '%s' ist kein positives Niveau (Periodenverh\u00e4ltnisse nicht endlich oder <= 0, z. B. %s); als Inflation in withdrawal_paths()/withdrawal_simulation() nicht verwendbar. F\u00fcr eine Rate aux_type = c(<Name> = 'rate') in bootstrap_config() angeben.",
-                        a, format(r[!is.finite(r) | r <= 0][1], digits = 4))) }
+        warning(chk_msg(if (a %in% rate_aux) "m.keep_aux_rate" else "m.keep_aux_niveau", a,
+                        format(r[!is.finite(r) | r <= 0][1], digits = 4))) }
   }
   elapsed <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   if (progress) message(sprintf("Fertig: %d Ergebniszeilen in %.1f s.", nrow(tab), elapsed))
@@ -2160,7 +2186,7 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
 }
 
 #' Pfad als Tabelle fuer simulation(): wie data.frame(date = dates, as.data.frame(P), check.names = FALSE), seit 1.6.5
-#' (Paket E, Studienkern) ohne die Umwege von data.frame() direkt gebaut (gleiches Objekt, identical()), wenn der Pfad
+#' (Studienkern) ohne die Umwege von data.frame() direkt gebaut (gleiches Objekt, identical()), wenn der Pfad
 #' keine Zeilennamen und eindeutige, nicht leere Spaltennamen ausser "date" hat; sonst ueber data.frame()
 #' @keywords internal
 #' @noRd
@@ -2185,8 +2211,7 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
   sprintf("chunk_%05d_seed%.0f%s%s", ci, seed, if (keep_returns != "none") paste0("_", keep_returns) else "",
           if (keep_paths > 0) sprintf("_keep%.0f", keep_paths) else "")
 .CHUNK_KENNUNG <- c(".rds", "_r.rds", "_py.pkl", "_jl.bin")
-.chunk_meldung <- function(datei)
-  sprintf("chunk_dir: '%s' stammt von einer anderen Sprache oder einer \u00e4lteren Fassung von SimLev (bis 1.6.2) und wird nicht gelesen; je Sprache ein eigenes Verzeichnis verwenden.", datei)
+.chunk_meldung <- function(datei) chk_msg("m.chunk_fremd", datei)
 .chunk_pruefen <- function(dir, n_chunks, seed, keep_returns, keep_paths, eigen) {
   for (ci in seq_len(n_chunks)) {
     st <- .chunk_stem(ci, seed, keep_returns, keep_paths)
@@ -2197,7 +2222,7 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
   invisible(NULL)
 }
 
-# seit 1.6.5 (E-T2-5): verwaiste Zwischendateien <Chunk-Datei>.tmp<Prozessnummer> der eigenen Sprache (Abbruch
+# seit 1.6.5: verwaiste Zwischendateien <Chunk-Datei>.tmp<Prozessnummer> der eigenen Sprache (Abbruch
 # waehrend des Schreibens) vor dem Rechnen entfernen, mit Hinweis; bis 1.6.4 blieben sie liegen (nie gelesen)
 .chunk_tmp_weg <- function(dir, eigen, fn) {
   pat <- paste0("^chunk_.*", gsub(".", "\\.", eigen, fixed = TRUE), "\\.tmp[0-9]+$")
@@ -2220,7 +2245,7 @@ bootstrap_study <- function(data, config, method = "stationary", n = 1000, strat
 .keep_count <- function(x, n, who) {
   if (is.logical(x) && length(x) == 1L && !is.na(x)) return(if (x) n else 0)
   if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x < 0 || x != round(x))
-    chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle (K43 T2-B6)
+    chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle
   min(as.numeric(x), n)
 }
 
@@ -2320,7 +2345,7 @@ bootstrap_probability <- function(study, ..., thresholds = NULL) {
   env <- parent.frame()                                   # freie Variablen im Aufrufer suchen
   conds <- as.list(substitute(list(...)))[-1]
   if (!length(conds) && is.null(thresholds)) chk_stop("e2.bedingung", "bootstrap_probability")   # seit 1.6.4 (vorher NULL)
-  # seit 1.6.5 (CR2-H-3): Name wie eingegeben ohne Umbruch von deparse (bis 1.6.4 mit eingeschobenen Leerzeichen)
+  # seit 1.6.5: Name wie eingegeben ohne Umbruch von deparse (bis 1.6.4 mit eingeschobenen Leerzeichen)
   dp <- function(e) paste(deparse(e, width.cutoff = 500L), collapse = " ")
   if (is.null(names(conds))) names(conds) <- vapply(conds, dp, "")
   names(conds)[names(conds) == ""] <- vapply(conds[names(conds) == ""], dp, "")
@@ -2393,7 +2418,7 @@ NULL
 #' @export
 summary.SimLevBootstrapStudy <- function(object, metrics = c("cagr", "ttwror", "max_drawdown", "sharpe", "ulcer_index", "final_value"),
                                          probs = c(0.05, 0.25, 0.5, 0.75, 0.95), ...) {
-  probs <- .check_probs(probs, "summary")   # seit 1.6.5 (CR2-X5-3): Pruefung vorab, doppelte Werte einmal
+  probs <- .check_probs(probs, "summary")   # seit 1.6.5: Pruefung vorab, doppelte Werte einmal
   tab <- object$results
   metrics <- intersect(metrics, names(tab))
   dist <- do.call(rbind, lapply(object$strategies, function(s) {
@@ -2428,7 +2453,7 @@ summary.SimLevBootstrapStudy <- function(object, metrics = c("cagr", "ttwror", "
   out
 }
 
-# Spaltennamen der Quantile (seit 1.6.5, CR2-S-3/X5-3, Entscheidung 189): ganze Prozente wie bisher "q05", sonst mit so
+# Spaltennamen der Quantile (seit 1.6.5): ganze Prozente wie bisher "q05", sonst mit so
 # vielen Nachkommastellen wie noetig ("q02.5", "q97.5", "q00.5"); bis 1.6.4 gerundet (2.5 % -> "q02", doppelte Namen)
 .q_names <- function(probs) vapply(100 * probs, function(p) {
   if (abs(p - round(p)) < 1e-8) return(sprintf("q%02d", as.integer(round(p))))
@@ -2489,7 +2514,7 @@ print.SimLevBootstrapStudy <- function(x, ...) {
 #' @export
 plot.SimLevBootstrapStudy <- function(x, metric = "cagr", ...) {
   tab <- x$results
-  # seit 1.6.5 (CR2-X4-3): metric aus den Zahlenspalten von results; Strategien mit weniger als 2 endlichen Werten
+  # seit 1.6.5: metric aus den Zahlenspalten von results; Strategien mit weniger als 2 endlichen Werten
   # fehlen mit Hinweis (Legende "(nicht definiert)"), sind es alle: Fehler (bis 1.6.4 innere Meldung von bw.nrd0)
   num <- setdiff(names(tab)[vapply(tab, is.numeric, NA)], c("path", "weight", "combo", "tries"))
   chk_choice(metric, "plot", "metric", num)

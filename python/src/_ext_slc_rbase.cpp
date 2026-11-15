@@ -172,7 +172,7 @@ static PyObject *slc_r_pow_rec(PyObject *self, PyObject *args)
     {
         int64_t nw = sl_r_pow_rec(nx, (const double *) vx.buf, ny, (const double *) vy.buf, (double *) vo.buf);
         rel(&vx); rel(&vy); rel(&vo);
-        return PyLong_FromLongLong((long long) nw);   /* seit 1.6.4 (T4-R2): Zahl der Warnungen (-Inf)^y, y > 2^64 */
+        return PyLong_FromLongLong((long long) nw);   /* seit 1.6.4: Zahl der Warnungen (-Inf)^y, y > 2^64 */
     }
 }
 
@@ -239,7 +239,7 @@ static PyObject *slc_r_psort(PyObject *self, PyObject *args)
     if (LBUF(k, &vk, 0, -1, "partial") < 0) { rel(&vx); return NULL; }
     st = sl_r_psort(NITEMS(vx), (double *) vx.buf, NITEMS(vk), (const int64_t *) vk.buf);
     rel(&vx); rel(&vk);
-    if (st == SL_EARG) {   /* seit 1.6.4 (C-015) */
+    if (st == SL_EARG) {   /* seit 1.6.4 */
         PyErr_SetString(PyExc_ValueError, "interner Fehler: partial ausserhalb 1 ... length(x)");
         return NULL;
     }

@@ -856,7 +856,7 @@ static PyObject *slc_rolling_vol(PyObject *self, PyObject *args)
     Py_RETURN_NONE;
 }
 
-/* seit 1.6.5 (E-T2-6): Fenster in Kalendertagen */
+/* seit 1.6.5: Fenster in Kalendertagen */
 static PyObject *slc_rolling_vol_days(PyObject *self, PyObject *args)
 {
     PyObject *x, *d, *o;
@@ -877,7 +877,7 @@ static PyObject *slc_rolling_vol_days(PyObject *self, PyObject *args)
     Py_RETURN_NONE;
 }
 
-/* seit 1.6.5 (CR2-M-1): stationäre Verteilung (P spaltenweise, K x K) */
+/* seit 1.6.5: stationäre Verteilung (P spaltenweise, K x K) */
 static PyObject *slc_msgarch_stat(PyObject *self, PyObject *args)
 {
     PyObject *p, *o;

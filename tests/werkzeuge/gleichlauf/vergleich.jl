@@ -21,7 +21,7 @@ include(joinpath(@__DIR__, "..", "..", "lib", "faelle.jl"))
 function pruefe_datei(io, f, k, verbose, strict)
     stat = Dict{String,Vector{Int}}(); order = String[]
     zeit = Dict{String,Vector{Float64}}()
-    zf = get(ENV, "SIMLEV_ZEITEN", "")   # seit 1.6.5 (FB-14): Laufzeit je Fall, Zeilen „jl<TAB>Kennung<TAB>Sekunden“
+    zf = get(ENV, "SIMLEV_ZEITEN", "")   # seit 1.6.5: Laufzeit je Fall, Zeilen „jl<TAB>Kennung<TAB>Sekunden“
     zh = isempty(zf) ? nothing : open(zf, "a")
     je_fall(f) do store, c
         key = kennung(c)
@@ -53,7 +53,7 @@ function pruefe_datei(io, f, k, verbose, strict)
         println(io, rpad(m, 16), " $(stat[m][1])/$(stat[m][2]) bitgleich")
         ok += stat[m][1]; n += stat[m][2]
     end
-    for m in order   # seit 1.6.5 (FB-14): Laufzeit je Modul
+    for m in order   # seit 1.6.5: Laufzeit je Modul
         ts = sort(zeit[m])
         println(io, "zeit ", rpad(m, 16), " n=$(length(ts)) median=", round(1000 * ts[length(ts) ÷ 2 + 1]; digits = 3),
                 " ms summe=", round(sum(ts); digits = 3), " s")

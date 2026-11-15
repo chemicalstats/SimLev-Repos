@@ -37,21 +37,21 @@ rebalance_trigger <- function(df, type,
                                   out_col   = "rebal_trigger",
                                   combine   = "or"){
   fn <- "rebalance_trigger"
-  # seit 1.6.4 Eingabepruefung vor der Rechnung (A-013, A-036): df nur als Tabelle (Entscheidung 6), type aus der
+  # seit 1.6.4 Eingabepruefung vor der Rechnung: df nur als Tabelle, type aus der
   # Liste, threshold eine einzelne endliche Zahl >= 0, Spaltennamen einzeln und nicht leer, die genutzte Spalte
-  # numerisch (eine Spalte nur aus NA zaehlt als Zahlenspalte, Entscheidung 14) und ohne +-Inf, Teil-Trigger von
+  # numerisch (eine Spalte nur aus NA zaehlt als Zahlenspalte) und ohne +-Inf, Teil-Trigger von
   # "combined" als Liste mit den Feldern type, threshold, lev_col, vol_col, triggers und df (eigenes df mit gleicher
   # Zeilenzahl; out_col dort nicht).
   # Bis 1.6.3 rechneten Python und Julia z. B. mit Text-Schwellen, Inf-Werten oder fremdem out_col anders als R.
   chk_df(df, fn, "df")
   n <- nrow(df)
-  if(n < 1L) chk_stop("zeilen_keine", fn, "df")   # seit K43 T1-R5 aus der Tabelle (bis dahin "leerer data.frame.")
+  if(n < 1L) chk_stop("zeilen_keine", fn, "df")   # aus der Tabelle (bis dahin "leerer data.frame.")
   if (missing(type)) chk_stop("fehlt", fn, "type")
   chk_choice(type, fn, "type", c("abs_leverage", "rel_leverage", "vol_band", "combined"))
   chk_num1(threshold, fn, "threshold", lo = 0)
   chk_name1(lev_col, fn, "lev_col"); chk_name1(vol_col, fn, "vol_col"); chk_name1(out_col, fn, "out_col")
-  chk_choice(combine, fn, "combine", c("or", "and"))   # seit 1.6.5 (Entscheidung 150)
-  # seit 1.6.4 (Entscheidung 26): eine vorhandene Spalte wird nicht still ueberschrieben
+  chk_choice(combine, fn, "combine", c("or", "and"))   # seit 1.6.5
+  # seit 1.6.4: eine vorhandene Spalte wird nicht still ueberschrieben
   if (out_col %in% names(df)) chk_stop("spalte_vorhanden", fn, out_col, "df", "out_col")
   threshold <- threshold / 100               # PROZENT-KONVENTION (Sub-Trigger via Rekursion)
   trig <- logical(n)                         # Tag 1 (Einstieg) bleibt immer FALSE
@@ -59,19 +59,19 @@ rebalance_trigger <- function(df, type,
   # bis dahin und bei NA kein Trigger. Nur NA -> nie ein Trigger.
   .first_obs <- function(v) { i <- which(!is.na(v))[1]; if (is.na(i)) length(v) else i }
   .col <- function(col, arg) {
-    # seit K43 T1-R5 mit Funktions- und Argumentnamen (bis dahin "Spalte '<name>' fehlt.")
+    # mit Funktions- und Argumentnamen (bis dahin "Spalte '<name>' fehlt.")
     if(is.null(df[[col]])) chk_stop("e2.spalte_von", fn, arg, "df")
     v <- df[[col]]
     if (is.logical(v) && all(is.na(v))) v <- as.numeric(v)
-    if (is.factor(v)) chk_stop("spalte_faktor", fn, col)   # Entscheidung 15
+    if (is.factor(v)) chk_stop("spalte_faktor", fn, col)
     if (!is.numeric(v)) chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
     if (any(is.infinite(v))) chk_stop("e1.spalte_endlich", fn, col)
     as.numeric(v)
   }
 
-  # Seit 1.6.5 (CR2-D-1, Entscheidung 185 K15) vergleichen die Schwellen mit einer kleinen Toleranz (eine Abweichung
+  # Seit 1.6.5 vergleichen die Schwellen mit einer kleinen Toleranz (eine Abweichung
   # genau auf der Schwelle, z. B. 2.1 - 2 = 0.10000000000000009 bei 10, loest nicht aus): absolut
-  # |d| > threshold + 1e-12 * max(1, |Referenz|), relativ |d| > threshold + 1e-12. Seit 1.6.5 (CR2-D-2, K14) ersetzt
+  # |d| > threshold + 1e-12 * max(1, |Referenz|), relativ |d| > threshold + 1e-12. Seit 1.6.5 ersetzt
   # bei "rel_leverage"/"vol_band" der erste Wert != 0 eine Referenz 0 (ohne auszuloesen; bis 1.6.4 sperrte die
   # Referenz 0 den Ausloeser fuer immer).
   if(type == "abs_leverage"){
@@ -93,10 +93,10 @@ rebalance_trigger <- function(df, type,
 
   } else {
     # "combined": OR-Verknuepfung beliebig vieler Sub-Trigger (jeder mit eigener Referenz-Fortschreibung)
-    # seit K43 T1-R5 aus der Tabelle (bis dahin "type='combined' benoetigt eine nicht-leere Liste 'triggers'.")
+    # aus der Tabelle (bis dahin "type='combined' benoetigt eine nicht-leere Liste 'triggers'.")
     if (is.null(triggers)) chk_stop("fehlt", fn, "triggers")
     if (length(triggers) == 0) chk_stop("ut1.liste_leer", fn, "triggers")
-    # seit 1.6.5 (CR2-D-3): eine benannte Liste (ein Teil-Trigger ohne aeussere Liste) meldet wie Python und Julia
+    # seit 1.6.5: eine benannte Liste (ein Teil-Trigger ohne aeussere Liste) meldet wie Python und Julia
     if (!is.list(triggers) || is.data.frame(triggers) || !is.null(names(triggers))) chk_stop("liste", fn, "triggers")
     for (i in seq_along(triggers)) {
       sub <- triggers[[i]]
@@ -115,7 +115,7 @@ rebalance_trigger <- function(df, type,
       sub_df <- do.call(rebalance_trigger, args)
       if (nrow(sub_df) != n) chk_stop("e1.trigger_df", fn, n)   # eigenes df eines Teil-Triggers: gleiche Zeilenzahl
       if (combine == "or") { trig <- trig | sub_df[["..__sub__.."]]; next }
-      # "and" (seit 1.6.5, Entscheidung 150): nur einfache Teil-Trigger; Spalte und Schwelle wie im Teilaufruf geprueft
+      # "and" (seit 1.6.5): nur einfache Teil-Trigger; Spalte und Schwelle wie im Teilaufruf geprueft
       if (identical(sub$type, "combined")) chk_stop("a.trigger_und", fn, i)
       d_i <- args$df
       col <- if (identical(sub$type, "vol_band")) args$vol_col %||% "sigma_ewma" else args$lev_col %||% "target_leverage"

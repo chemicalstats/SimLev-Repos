@@ -33,7 +33,7 @@ def pruefe_datei(out, f, k, verbose):
     store = next(strom)["inputs"]
     stat = {}
     zeit = {}
-    zf = os.environ.get("SIMLEV_ZEITEN")   # seit 1.6.5 (FB-14): Laufzeit je Fall, Zeilen „py<TAB>Kennung<TAB>Sekunden“
+    zf = os.environ.get("SIMLEV_ZEITEN")   # seit 1.6.5: Laufzeit je Fall, Zeilen „py<TAB>Kennung<TAB>Sekunden“
     zh = open(zf, "a", encoding="utf-8") if zf else None
     for c in strom:
         key = faelle.kennung(c)
@@ -59,7 +59,7 @@ def pruefe_datei(out, f, k, verbose):
         zh.close()
     for m, (ok, n) in stat.items():
         print("%-16s %d/%d bitgleich" % (m, ok, n), file=out)
-    for m, ts in zeit.items():   # seit 1.6.5 (FB-14): Laufzeit je Modul
+    for m, ts in zeit.items():   # seit 1.6.5: Laufzeit je Modul
         ts = sorted(ts)
         print("zeit %-16s n=%d median=%.3f ms summe=%.3f s" % (m, len(ts), 1000 * ts[len(ts) // 2], sum(ts)), file=out)
     return sum(s[0] for s in stat.values()), sum(s[1] for s in stat.values())

@@ -17,7 +17,7 @@ module DataPrep
 import ..SimLev
 using ..SimLev: _match_arg, _which_min   # util.jl (_match_arg auch für Backcast über DP.) (seit 1.6.1 eine Fassung)
 using ..SimLev: chk_numvec   # pruefen.jl (seit 1.6.4)
-using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5, Entscheidung 193)
+using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5)
 using ..SimLev: RList, RFrame, RVector, nrow, attrs, NA, rows,
                 register_print!, inherits
 using Dates
@@ -31,6 +31,39 @@ export series_align, series_check, series_align_macro, series_convert_currency, 
 
 "R-`message()`: Text mit Zeilenumbruch auf `stderr`."
 message(text) = (io = SimLev.RParallel.r_stderr(); println(io, text); flush(io); nothing)
+
+"""
+Hinweise einer Einheit einer Studie sammeln statt ausgeben (seit 1.6.6; R `.hinweise_sammeln`): `f()` läuft mit
+umgeleiteten Meldungen; Ergebnis das von `f()` als NamedTuple mit dem Feld `hinweise` (Zeilen in der Reihenfolge des
+Auftretens), `nothing` bleibt `nothing`.
+"""
+function _hinweise_sammeln(f)
+    io = IOBuffer()
+    r = SimLev.RParallel.with_message_stream(f, io)
+    t = String(take!(io))
+    h = isempty(t) ? String[] : String.(split(chomp(t), "\n"))
+    return r isa NamedTuple ? merge(r, (hinweise = h,)) : r
+end
+
+"""
+Gesammelte Hinweise der Einheiten ausgeben (R `.hinweise_ausgeben`): jeder Text einmal in der Reihenfolge des ersten
+Auftretens, bei mehr als einem Auftreten mit der Anzahl.
+"""
+function _hinweise_ausgeben(hs)
+    reihe = String[]
+    zahl = Dict{String,Int}()
+    for h in hs
+        h === nothing && continue
+        for t in h
+            haskey(zahl, t) || push!(reihe, t)
+            zahl[t] = get(zahl, t, 0) + 1
+        end
+    end
+    for t in reihe
+        message(zahl[t] > 1 ? SimLev.chk_msg("bs.mehrfach", t, zahl[t]) : t)
+    end
+    return nothing
+end
 
 using ..SimLev: _isna   # r/rnum.jl (seit 1.6.3; ein Datum ist nie NA)
 using ..SimLev: _isnum   # util.jl (seit 1.6.4 eine Fassung)
@@ -154,13 +187,13 @@ function _names_as_dates_optional(nms)
     r === nothing ? fill(NA, length(nms)) : r
 end
 
-# seit 1.6.5 (CR2-C-3, Entscheidung 185 K27): vierstellige Jahreszahl vorn, nach dem Tag nur das Ende oder eine Uhrzeit
+# seit 1.6.5: vierstellige Jahreszahl vorn, nach dem Tag nur das Ende oder eine Uhrzeit
 const _RX4 = r"^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([ T][0-9]{1,2}:[0-9]{2}.*)?$"s
 _trimws(s) = s === nothing ? nothing : String(strip(s, [' ', '\t', '\r', '\n']))
 
-# seit 1.6.4 ohne Eingabewert (Entscheidung 8)
+# seit 1.6.4 ohne Eingabewert
 function _todate_numeric_error(what, x1)
-    error(_sprintf("%s: Datum ist numerisch; erwartet Date, POSIXct oder Text 'JJJJ-MM-TT'.", what))
+    error(chk_msg("a.m_to_date", what))
 end
 
 """
@@ -174,7 +207,7 @@ mit NA `Vector{Union{Missing,Date}}`).
 """
 function _to_date(x, what = "date"; strict::Bool = true)
     x === nothing && return Date[]
-    x isa SimLev.RFmt.RFactor && chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (Entscheidung 61; bis 1.6.3 als Text)
+    x isa SimLev.RFmt.RFactor && chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (bis 1.6.3 als Text)
     x isa RVector && (x = x.values)
     x isa Union{Date,DateTime,AbstractString,Real,Missing} && (x = [x])
     x isa Tuple && (x = collect(x))
@@ -191,7 +224,7 @@ function _to_date(x, what = "date"; strict::Bool = true)
         return _as_dates([v === missing || v === nothing ? NA : _day_of(v) for v in x])
     end
     if (T <: Real && !(T <: Bool) && T !== Union{}) || (!isempty(vals) && all(_isnum, vals))
-        # seit 1.6.5 (CR2-C-3): nur NA ergibt NA wie in R und Python
+        # seit 1.6.5: nur NA ergibt NA wie in R und Python
         (!isempty(x) && isempty(vals)) && return _as_dates(fill(NA, length(x)))
         _todate_numeric_error(what, isempty(x) ? missing : (x[1] === nothing ? missing : x[1]))
     end
@@ -206,13 +239,13 @@ function _to_date(x, what = "date"; strict::Bool = true)
     end
     bad = [i for i in eachindex(s) if s[i] !== nothing && (isnan(d[i]) || !occursin(_RX4, s[i]))]
     if !isempty(bad) && strict
-        chk_stop("e.datum_format", what, length(bad), bad[1])   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+        chk_stop("e.datum_format", what, length(bad), bad[1])   # seit 1.6.5 sprachneutral
     end
     d[bad] .= NA
     return _as_dates(d)
 end
 
-# --- Eingabeprüfung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4, K42 E5; Hilfen in pruefen.jl) ---
+# --- Eingabeprüfung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4; Hilfen in pruefen.jl) ---
 using ..SimLev: chk_cols, chk_col_nofactor, chk_date1, chk_df, chk_dots, chk_fmt, chk_int1, chk_intvec, chk_max,
                 chk_msg, chk_name1, chk_nofactor, chk_num1, chk_scalar, chk_stop, chk_text1
 
@@ -251,7 +284,7 @@ end
 
 """
 Zahlenvektor wie `chk_numvec`; ein Vektor nur aus `missing`/NaN (ohne Text-Elementtyp) gilt wie in R (`c(NA, NA)`) als
-Zahlenvektor mit NA (Entscheidung 14 sinngemäß; R `.e5_numvec`). Ergebnis: `x` bzw. bei nur `missing` ein Vektor aus NA.
+Zahlenvektor mit NA (R `.e5_numvec`). Ergebnis: `x` bzw. bei nur `missing` ein Vektor aus NA.
 """
 function _e5_numvec(@nospecialize(x), fn, arg)
     if x isa AbstractVector && !isempty(x)
@@ -265,11 +298,11 @@ function _e5_numvec(@nospecialize(x), fn, arg)
     return x
 end
 
-"Zahlenspalten (kein Faktor, kein Text, kein Datum); nur NA gilt als Zahlenspalte (Entscheidung 14; R `.e5_numcols`)."
+"Zahlenspalten (kein Faktor, kein Text, kein Datum); nur NA gilt als Zahlenspalte (R `.e5_numcols`)."
 function _e5_numcols(@nospecialize(data), cols, fn)
     for col in cols
         v = data[col]
-        v isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, col)   # Entscheidung 15
+        v isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, col)
         k, a = SimLev._column(v)
         (k == :numeric || (!(k in (:character, :date, :posixct, :factor)) &&
                            all(z -> z === missing || z === nothing || (z isa AbstractFloat && isnan(z)), a))) ||
@@ -289,8 +322,21 @@ function _e5_data_dates(@nospecialize(data), fn, what)
     chk_col_nofactor(data, "date", fn)
     nrow(data) < 1 && chk_stop("zeilen_keine", fn, "data")
     d = _to_date(data["date"], what)
-    _e5_sorted(Float64[v === missing ? NaN : Float64(Dates.value(v - Date(1970, 1, 1))) for v in d]) || chk_stop("e3.datum", fn)
+    _e5_dates_sorted(d) || chk_stop("e3.datum", fn)
     return d
+end
+
+"""Datum ohne NA und aufsteigend (seit 1.6.6 eigene Funktion: Julia übersetzt sie für den Elementtyp des Datums; bis
+dahin lief die Prüfung im Rumpf ohne festen Typ, rund 0,3–0,4 µs je Zeile)."""
+function _e5_dates_sorted(d::AbstractVector)
+    prev = typemin(Int64)
+    for v in d
+        v === missing && return false
+        x = Int64(Dates.value(v))
+        x < prev && return false
+        prev = x
+    end
+    return true
 end
 
 """Benannte Gewichte (`NamedTuple`, `Dict`, Paar-Vektor, `RVector` mit Namen): Namen nicht leer, Werte endliche
@@ -408,7 +454,7 @@ function _is_date_col(v)
     return !isempty(vals) && all(e -> e isa Union{Date,DateTime}, vals)
 end
 
-# seit 1.6.5 (CR2-X42-1) wie R's as.numeric über r_as_numeric (R_strtod: Hex, "1e", Überlauf, Rundung wie R; "NA"
+# seit 1.6.5 wie R's as.numeric über r_as_numeric (R_strtod: Hex, "1e", Überlauf, Rundung wie R; "NA"
 # als Text NA mit Warnung, leerer Text ohne; bis 1.6.4 tryparse, das manche Texte anders las)
 function _parse_num(s::AbstractString)
     t = _trimws(String(s))
@@ -495,8 +541,8 @@ end
 "Fehlermeldung für Zahlen als Text (R: `.num_text_stop`)."
 function _num_text_stop(x, cols, name)
     cols isa AbstractString && (cols = [cols])
-    # seit 1.6.4 ohne Beispielwert aus den Daten (Entscheidung 8)
-    chk_stop("e.zahl_text", name, join(("'" * c * "'" for c in cols), ", "))   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+    # seit 1.6.4 ohne Beispielwert aus den Daten
+    chk_stop("e.zahl_text", name, join(("'" * c * "'" for c in cols), ", "))   # seit 1.6.5 sprachneutral
 end
 
 "Benannter numerischer Vektor (`RVector` mit Namen, Paare oder Dict aus Zahlen)?"
@@ -527,7 +573,7 @@ function _duplicated(v; from_last::Bool = false)
     out
 end
 
-# seit 1.6.4 für Gleitkommafelder mit Set{Float64} (B-079; bis 1.6.3 Set{Any}, jeder Wert geboxt): dieselbe
+# seit 1.6.4 für Gleitkommafelder mit Set{Float64} (bis 1.6.3 Set{Any}, jeder Wert geboxt): dieselbe
 # Gleichheit (isequal: alle NaN ein Schlüssel wie :NA, -0.0 und 0.0 verschieden wie bisher)
 function _duplicated(v::AbstractVector{Float64}; from_last::Bool = false)
     out = falses(length(v))
@@ -569,7 +615,7 @@ function _dp_frame(x, name, fn = nothing)
         isempty(dc) ? (isempty(nms) ? nothing : nms[1]) : dc[1]
     end
     dcol === nothing && chk_stop("a.m_dp_frame_3", name)
-    fn !== nothing && x[dcol] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, dcol)   # seit 1.6.4 (Entscheidung 15)
+    fn !== nothing && x[dcol] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, dcol)   # seit 1.6.4
     _is_numeric_col(_col(x, dcol)) &&
         chk_stop("a.m_dp_frame_2", name, dcol)
     num = [k for k in nms if _is_numeric_col(_col(x, k)) && k != dcol]
@@ -587,7 +633,7 @@ function _dp_frame(x, name, fn = nothing)
     cn = length(num) == 1 ? [String(name)] : num
     keep = findall(!isnan, days)
     days = days[keep]; cols = [c[keep] for c in cols]
-    # seit 1.6.5 (CR2-I-5): Quelle ohne Zeilen mit Meldung
+    # seit 1.6.5: Quelle ohne Zeilen mit Meldung
     (isempty(days) && fn !== nothing) && chk_stop("zeilen_keine", fn, "'$(name)'")
     o = _stable_order(days)
     days = days[o]; cols = [c[o] for c in cols]
@@ -695,7 +741,7 @@ function series_align(args...; calendar = ("day", "union", "intersect"), range =
     calendar = _e5_match_arg(calendar, ("day", "union", "intersect"), fn, "calendar")
     rng = _e5_match_arg(range, ("common", "all"), fn, "range")
     fill = _e5_match_arg(fill, ("locf", "linear", "none"), fn, "fill")
-    # seit 1.6.4 (K42 E5): max_gap Zahl >= 0 oder Inf, start/end Datum (keine Zahl, Entscheidung 7)
+    # seit 1.6.4: max_gap Zahl >= 0 oder Inf, start/end Datum (keine Zahl)
     max_gap = chk_scalar(max_gap)
     (max_gap isa Real && !(max_gap isa Bool) && !isnan(Float64(max_gap)) && Float64(max_gap) >= 0) ||
         chk_stop("e5.max_gap", fn)
@@ -703,7 +749,7 @@ function series_align(args...; calendar = ("day", "union", "intersect"), range =
     end_ = chk_date1(end_, fn, "end"; null_ok = true)
     src = _named_sources(args, sources)
     (src === nothing || isempty(src) || any(p -> p[1] == "", src)) &&
-        error("series_align: Quellen benennen, z. B. series_align(us = df1, eu = df2).")
+        error(chk_msg("m.series_align"))
     fr = [(k, _dp_frame(v, k, fn)) for (k, v) in src]
     fdays = [_days(f["date"]) for (_, f) in fr]
     first_ = [isempty(d) ? NA : d[1] for d in fdays]
@@ -740,7 +786,7 @@ function series_align(args...; calendar = ("day", "union", "intersect"), range =
     fcols = AbstractVector[]
     for (j, (nm, f)) in enumerate(fr)
         fd = fdays[j]
-        # seit 1.6.4 einmal je Quelle (B-110; fd ist nicht leer, sonst bricht series_align schon oben ab)
+        # seit 1.6.4 einmal je Quelle (fd ist nicht leer, sonst bricht series_align schon oben ab)
         mi = _match_days(dates, fd)
         in_life = [d >= fd[1] && d <= fd[end] for d in dates]
         for k in names(f)
@@ -812,6 +858,8 @@ Funktion ändert die Daten nicht.
   gemeldet wird.
 - `stale`: Mindestlänge in Zeilen einer Folge unveränderter Werte, die als stehender Kurs gemeldet wird (bei
   Kalendertagsdaten sind 2-4 Zeilen über Wochenenden und Feiertage normal).
+  Seit 1.6.6: aufgefüllte Tage (Attribut `filled` aus `series_align()`) zählen nicht mit; ohne
+  `filled` alle Zeilen.
 - `revert`: Rücklauf am Folgetag als Anteil des Sprungs (0.8 = 80 %, gemessen in Log-Renditen), ab dem ein
   Sprung als Spike gilt.
 
@@ -846,14 +894,14 @@ println(series_check(d)["summary"])
 """
 function series_check(data; columns = nothing, jump = 20, stale = 10, revert = 0.8)
     fn = "series_check"
-    # seit 1.6.4 (K42 E5): Tabelle mit Spalte date (kein Faktor), Spalten vorhanden, numerisch, ohne Doppel
-    # (B-046, B-052), Schwellen als Zahlen
+    # seit 1.6.4: Tabelle mit Spalte date (kein Faktor), Spalten vorhanden, numerisch, ohne Doppel,
+    # Schwellen als Zahlen
     chk_df(data, fn, "data")
     chk_cols(data, ["date"], fn)
     chk_col_nofactor(data, "date", fn)
     if columns !== nothing && (columns isa AbstractString || !isempty(columns))   # leer: keine Spalten (wie bisher)
         columns = _e5_names(columns, fn, "columns")
-        allunique(columns) || chk_stop("e1.doppelt", fn, "columns")   # Entscheidung 53 (B-052)
+        allunique(columns) || chk_stop("e1.doppelt", fn, "columns")
         chk_cols(data, columns, fn)
         _e5_numcols(data, columns, fn)
     end
@@ -884,7 +932,7 @@ function series_check(data; columns = nothing, jump = 20, stale = 10, revert = 0
     if any(<(0), dg)
         add("date", okd[findfirst(<(0), dg) + 1], "Datum nicht sortiert", NA)
     end
-    # seit 1.6.5 (CR2-B-6, Entscheidung 185 K24): Kalenderlücke, wenn der Abstand größer ist als
+    # seit 1.6.5: Kalenderlücke, wenn der Abstand größer ist als
     # max(5, 1.5 * Median der positiven Abstände) Tage (Tagesdaten 5 wie bisher, Wochen 10.5, Monate rund 46)
     dpos = Float64[g for g in dg if !isnan(g) && g > 0]
     gap = isempty(dpos) ? 5.0 : max(5.0, 1.5 * SimLev.r_median(dpos))
@@ -933,7 +981,11 @@ function series_check(data; columns = nothing, jump = 20, stale = 10, revert = 0
                 add(k, ri[j], "Sprung", v[ri[j]], 100 * rj)
             end
         end
-        lengths, values = _rle(Bool[x[j+1] - x[j] == 0 for j in 1:m-1])
+        # seit 1.6.6: aufgefüllte Tage (Attribut filled aus series_align) zählen nicht mit
+        fk = SimLev.Indicators._filled(data, k)
+        os_ = fk === nothing ? ok : ok[.!fk[ok]]
+        xs = v[os_]
+        lengths, values = _rle(Bool[xs[j+1] - xs[j] == 0 for j in 1:length(xs)-1])
         runs = [L for (L, b) in zip(lengths, values) if b]
         smax = isempty(runs) ? 1 : maximum(runs) + 1
         if !isempty(runs)
@@ -941,7 +993,7 @@ function series_check(data; columns = nothing, jump = 20, stale = 10, revert = 0
             ends = [cs[i] for i in eachindex(values) if values[i]]
             long = [q for q in eachindex(runs) if runs[q] + 1 >= stale]
             for q in first(long, 20)
-                add(k, ok[ends[q] - runs[q] + 1], "stehender Kurs (Zeilen)", x[ends[q]], Float64(runs[q] + 1))
+                add(k, os_[ends[q] - runs[q] + 1], "stehender Kurs (Zeilen)", xs[ends[q]], Float64(runs[q] + 1))
             end
         end
         jumps = count(j -> !(j in skip), J)
@@ -972,7 +1024,7 @@ end
 
 "Druckausgabe von `SimLevDataCheck` (wie `print.SimLevDataCheck(x, max_issues = 25)`)."
 function format_SimLevDataCheck(x; max_issues = 25)
-    max_issues = Int(chk_int1(max_issues, "print", "max_issues"; lo = 0))   # seit 1.6.5 (CR2-W1-2)
+    max_issues = Int(chk_int1(max_issues, "print", "max_issues"; lo = 0))   # seit 1.6.5
     F = SimLev.RFmt
     io = IOBuffer()
     print(io, "SimLev-Datenprüfung\n\n")
@@ -1066,13 +1118,13 @@ function series_align_macro(data, macro_; name = "macro", lag = 0, lag_unit = ("
     fn = "series_align_macro"
     lag_unit = _e5_match_arg(lag_unit, ("day", "month"), fn, "lag_unit")
     transform = _e5_match_arg(transform, ("level", "yoy", "mom", "diff", "yoy_diff"), fn, "transform")
-    # seit 1.6.4 (K42 E5): data Tabelle mit Datum oder Datumsvektor, name, lag ganze Zahl >= 0 (kein Vorausblick,
-    # B-025; höchstens 36600 Tage bzw. 1200 Monate, Entscheidung 46), periods ganze Zahl >= 1
+    # seit 1.6.4: data Tabelle mit Datum oder Datumsvektor, name, lag ganze Zahl >= 0 (kein Vorausblick;
+    # höchstens 36600 Tage bzw. 1200 Monate), periods ganze Zahl >= 1
     if data isa RFrame
         chk_cols(data, ["date"], fn)
         chk_col_nofactor(data, "date", fn)
         name = chk_name1(name, fn, "name")
-        name in _names(data) && chk_stop("spalte_vorhanden", fn, name, "data", "name")   # Entscheidung 58
+        name in _names(data) && chk_stop("spalte_vorhanden", fn, name, "data", "name")
     else
         chk_nofactor(data, fn, "data")
     end
@@ -1182,7 +1234,7 @@ println(series_convert_currency(d, "sp500_usd", "eurusd"; suffix = "_eur"))
 function series_convert_currency(data, columns, fx; method = ("divide", "multiply"), suffix = nothing)
     fn = "series_convert_currency"
     method = _e5_match_arg(method, ("divide", "multiply"), fn, "method")
-    # seit 1.6.4 (K42 E5): Tabelle, Spaltennamen, Zahlenspalten, fx kein Faktor, suffix Text
+    # seit 1.6.4: Tabelle, Spaltennamen, Zahlenspalten, fx kein Faktor, suffix Text
     chk_df(data, fn, "data")
     columns = _e5_names(columns, fn, "columns")
     suffix = chk_text1(suffix, fn, "suffix"; null_ok = true)
@@ -1196,10 +1248,10 @@ function series_convert_currency(data, columns, fx; method = ("divide", "multipl
     chk_nofactor(fx, fn, "fx")
     (fx isa Union{AbstractVector,Tuple} && length(fx) == 1 && first(fx) isa AbstractString) && (fx = first(fx))
     fx isa AbstractString && fx in nms && _e5_numcols(data, [String(fx)], fn)
-    SimLev.Bonds._step_start_warn(fx, data, fn, "fx")   # seit 1.6.5 (CR2-V3-4 Punkt 4, Entscheidung 189)
+    SimLev.Bonds._step_start_warn(fx, data, fn, "fx")   # seit 1.6.5
     f = SimLev.Backcast._resolve_series(fx, data, "fx")
     bad = [i for i in eachindex(f) if !isfinite(f[i]) || f[i] <= 0]
-    isempty(bad) || chk_stop("a.m_series_convert_currency_2", length(bad), bad[1])
+    isempty(bad) || chk_stop("m.series_convert_currency", length(bad), bad[1])
     data = copy(data)
     for k in columns
         nm = suffix === nothing ? k : k * suffix
@@ -1258,7 +1310,7 @@ function index_total_return(price; dividends = nothing, yield = nothing, yield_ 
                             dates = nothing, start = nothing)
     yv = yield === nothing ? yield_ : yield
     fn = "index_total_return"
-    # seit 1.6.4 (K42 E5): Zahlenvektoren (kein Faktor, B-009), dividends gleich lang wie price (B-023), yield ein
+    # seit 1.6.4: Zahlenvektoren (kein Faktor), dividends gleich lang wie price, yield ein
     # Wert oder je Zeile und endlich, withholding 0 bis 100, start Zahl > 0
     chk_nofactor(price, fn, "price"); price = _e5_numvec(price, fn, "price")
     (price isa AbstractMatrix || price isa RFrame) && chk_stop("zahlen", fn, "price")
@@ -1281,14 +1333,14 @@ function index_total_return(price; dividends = nothing, yield = nothing, yield_ 
     n = length(p)
     w = withholding / 100
     any(isnan, p) && (p = SimLev.Backcast._fill_na(p, "locf"))
-    # seit 1.6.5 (CR2-I-4, Entscheidung 189): Kurse endlich und > 0 (bis 1.6.4 still NaN)
+    # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still NaN)
     ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), p)
     ib === nothing || chk_stop("a.werte_positiv", fn, "price", ib)
     D = dividends === nothing ? zeros(n) : (x = _as_numeric(dividends); x[isnan.(x)] .= 0; x)
     y = yv === nothing ? zeros(n) : _rep_len(_as_numeric(yv), n)
     if dates !== nothing
         dd = _days(_to_date(dates, "index_total_return: dates"))
-        length(dd) != n && chk_stop("a.m_index_total_return_2", length(dd), n)
+        length(dd) != n && chk_stop("m.index_total_return", length(dd), n)
         (any(isnan, dd) || any(i -> dd[i+1] < dd[i], 1:length(dd)-1)) &&
             chk_stop("a.m_index_total_return")
         dt = vcat(0.0, [dd[i+1] - dd[i] for i in 1:n-1])
@@ -1340,7 +1392,7 @@ function _cpi_level(cpi, data, dts, what)
     return v
 end
 
-"""Preisindex endet mehr als 92 Tage vor dem letzten Datum der Reihe: Warnung (seit 1.6.5, CR2-X5-1, Entscheidung 189;
+"""Preisindex endet mehr als 92 Tage vor dem letzten Datum der Reihe: Warnung (seit 1.6.5;
 R `.cpi_end_warn`); danach gilt sein letzter Stand."""
 function _cpi_end_warn(last_, dd, what)
     (last_ === nothing || isempty(dd) || all(isnan, dd)) && return nothing
@@ -1390,7 +1442,7 @@ println(series_deflate(d, "depot", "cpi")["depot_real"][end])
 """
 function series_deflate(data, columns, cpi; base_date = nothing, suffix = "_real")
     fn = "series_deflate"
-    # seit 1.6.4 (K42 E5): Tabelle mit date, Spalten vorhanden und numerisch (B-046), cpi kein Faktor, base_date
+    # seit 1.6.4: Tabelle mit date, Spalten vorhanden und numerisch, cpi kein Faktor, base_date
     # Datum, suffix Text
     chk_df(data, fn, "data")
     chk_cols(data, ["date"], fn)
@@ -1402,13 +1454,13 @@ function series_deflate(data, columns, cpi; base_date = nothing, suffix = "_real
     cpi isa AbstractString && cpi in names(data) && _e5_numcols(data, [String(cpi)], fn)
     base_date = chk_date1(base_date, fn, "base_date"; null_ok = true)
     suffix = chk_text1(suffix, fn, "suffix")
-    suffix == "" && chk_stop("name", fn, "suffix")   # seit 1.6.5 (CR2-V1-4; bis 1.6.4 überschrieb "" die Spalten)
+    suffix == "" && chk_stop("name", fn, "suffix")   # seit 1.6.5 (bis 1.6.4 überschrieb "" die Spalten)
     data = SimLev.as_rframe(data)
     cpi = SimLev.as_rframe(cpi)
     data = _as_frame(data)
     dts = _days(_to_date(_col(data, "date"), "series_deflate: data\$date"))
     c0 = _cpi_level(cpi, data, dts, "cpi")
-    # seit 1.6.5 (CR2-V1-4): Preisindex endlich und > 0
+    # seit 1.6.5: Preisindex endlich und > 0
     ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), c0)
     ib === nothing || chk_stop("a.werte_positiv", fn, "cpi", ib)
     known = findall(!isnan, c0)
@@ -1471,10 +1523,10 @@ println(count(isequal("proxy"), lang["source"]))
 """
 function series_splice(args...; dates = nothing, series...)
     src = _named_sources(args, series)
-    (src === nothing || length(src) < 2 || any(p -> p[1] == "", src)) && error("series_splice: mindestens zwei benannte Reihen.")
+    (src === nothing || length(src) < 2 || any(p -> p[1] == "", src)) && error(chk_msg("m.series_splice"))
     nms = [s[1] for s in src]
     fn = "series_splice"
-    # seit 1.6.4 (K42 E5): Vektoren numerisch und gleich lang wie dates (B-047)
+    # seit 1.6.4: Vektoren numerisch und gleich lang wie dates
     if !all(s -> _as_frame(s[2]) isa RFrame, src)
         dates === nothing && chk_stop("a.m_series_splice")
         chk_nofactor(dates, fn, "dates")
@@ -1486,7 +1538,7 @@ function series_splice(args...; dates = nothing, series...)
         end
     end
     Fl = nothing
-    # seit 1.6.5 (CR2-C-5): je Reihe mindestens eine Zeile
+    # seit 1.6.5: je Reihe mindestens eine Zeile
     if all(s -> _as_frame(s[2]) isa RFrame, src)
         for (k, v) in src
             nrow(_as_frame(v)) == 0 && chk_stop("zeilen_keine", fn, "'$(k)'")
@@ -1496,7 +1548,7 @@ function series_splice(args...; dates = nothing, series...)
     end
     if all(s -> _as_frame(s[2]) isa RFrame, src)
         al = series_align((k => _as_frame(v) for (k, v) in src)...; range = "all")
-        # Quelle mit mehreren Wertspalten (seit 1.6.4 Meldung wie R und Python, T3-N7; bis 1.6.3 KeyError)
+        # Quelle mit mehreren Wertspalten (seit 1.6.4 Meldung wie R und Python; bis 1.6.3 KeyError)
         for k in nms
             k in names(al) || chk_stop("ut3.splice_spalte", "series_splice", k)
         end
@@ -1510,7 +1562,7 @@ function series_splice(args...; dates = nothing, series...)
     end
     n = length(V[1])
     nc = length(V)
-    # seit 1.6.5 (CR2-C-5): Werte endlich und > 0 oder NA (bis 1.6.4 ungeprüft verkettet)
+    # seit 1.6.5: Werte endlich und > 0 oder NA (bis 1.6.4 ungeprüft verkettet)
     for j in 1:nc
         ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), V[j])
         if ib !== nothing
@@ -1619,15 +1671,15 @@ function strategy_from_weights(weights; kwargs...)
     dup = _duplicated(nms)
     if any(dup)
         u = unique(nms[dup])
-        error("weights: doppelte Namen $(join(("'" * k * "'" for k in u), ", ")); jedes Asset nur einmal angeben.")
+        error(chk_msg("m.strategy_from_weights", join(("'" * k * "'" for k in u), ", ")))
     end
     chk_numvec(collect(vals), "strategy_from_weights", "weights")   # seit 1.6.4 (bis 1.6.3: Text MethodError)
     w = Float64[_isna(v) ? NA : Float64(v) for v in vals]
     (any(isnan, w) || any(<=(0), w)) && chk_stop("a.m_strategy_from_weights_2")
     s = SimLev.r_sum(w)
-    # seit 1.6.5 (CR2-E-6) mit 8 Stellen (bis 1.6.4 %.4f: "1.0000" bei einer Abweichung von 2e-06)
-    abs(s - 1) > 1e-6 && error(_sprintf("Gewichte summieren sich zu %.8g; simulation() verlangt die Summe 1 (Anteile, 0.6 = 60 %%).", s))
-    # seit 1.6.4 (Entscheidung 21): Argumente für asset_config() vor dem Aufruf prüfen (bis 1.6.3 eigene Meldung bzw.
+    # seit 1.6.5 mit 8 Stellen (bis 1.6.4 %.4f: "1.0000" bei einer Abweichung von 2e-06)
+    abs(s - 1) > 1e-6 && error(chk_msg("m.strategy_from_weights_2", s))
+    # seit 1.6.4: Argumente für asset_config() vor dem Aufruf prüfen (bis 1.6.3 eigene Meldung bzw.
     # MethodError); share setzt die Funktion selbst
     SimLev.chk_dots(keys(kwargs), [f for f in SimLev._FIELDS if f != "share"], "strategy_from_weights"; taken = ["share"])
     # Fonds-Wrapper: ein SimLevWrapperConfig gilt für alle Assets, eine benannte Liste je Asset
@@ -1636,8 +1688,8 @@ function strategy_from_weights(weights; kwargs...)
         wmap = _sfw_wrappers(kwargs[:wrapper], nms)
         kwargs = pairs((; (k => v for (k, v) in kwargs if k !== :wrapper)...))
     end
-    # Benannt -> je Asset (auch bei einem Element); unbenannt ein Wert für alle. Seit 1.6.5 (CR2-E-5, Entscheidung
-    # 185 K30) sind Namen, die kein Asset sind, und doppelte Namen ein Fehler (bis 1.6.4 still übergangen; ein
+    # Benannt -> je Asset (auch bei einem Element); unbenannt ein Wert für alle. Seit 1.6.5
+    # sind Namen, die kein Asset sind, und doppelte Namen ein Fehler (bis 1.6.4 still übergangen; ein
     # einzelner benannter Wert mit fremdem Namen galt für alle)
     per_asset(v) = _named(v)[1] !== nothing
     for (key, v) in kwargs
@@ -1700,11 +1752,11 @@ function _sfw_wrappers(wv, assets::Vector{String})
     _rlen(wv) == 0 && return Dict{String,Any}()
     nm, vals = wv isa Tuple ? (nothing, collect(Any, wv)) : _named(wv)
     (nm === nothing || any(k -> k == "", nm)) &&
-        error("wrapper: als Liste braucht jedes Element einen Namen (Name = Asset, z. B. list($(assets[1]) = wrapper_config(...))).")
+        error(chk_msg("m.sfw_wrappers", assets[1]))
     dup = _duplicated(nm)
     if any(dup)
         u = unique(nm[dup])
-        error("wrapper: doppelte Namen $(join(("'" * k * "'" for k in u), ", ")); jedes Asset nur einmal angeben.")
+        error(chk_msg("m.sfw_wrappers_2", join(("'" * k * "'" for k in u), ", ")))
     end
     unk = [k for k in nm if !(k in assets)]
     isempty(unk) || error("wrapper: $(join(("'" * k * "'" for k in unk), ", ")) $(length(unk) == 1 ? "ist kein Asset der Strategie" : "sind keine Assets der Strategie") (Assets: $(join(assets, ", "))).")
@@ -1773,7 +1825,7 @@ function portfolio_template(name_pos = nothing; name = name_pos, map = nothing, 
             chk_stop("a.m_portfolio_template")
         return _template_list()
     end
-    name = chk_name1(name, "portfolio_template", "name")   # seit 1.6.4 (K42 E5)
+    name = chk_name1(name, "portfolio_template", "name")   # seit 1.6.4
     i = findfirst(p -> p.first == name, _PORTFOLIO_TEMPLATES)
     i === nothing && chk_stop("a.m_portfolio_template_2", name, join(first.(_PORTFOLIO_TEMPLATES), ", "))
     w = _PORTFOLIO_TEMPLATES[i].second
@@ -1784,7 +1836,7 @@ function portfolio_template(name_pos = nothing; name = name_pos, map = nothing, 
         (mn === nothing || any(k -> k == "", mn) || any(v -> !(v isa AbstractString) || isempty(v), mv)) &&
             chk_stop("a.m_portfolio_template_3")
         unk = unique([k for k in mn if !(k in roles)])
-        isempty(unk) || error("map: unbekannte Rolle(n) $(join(("'" * k * "'" for k in unk), ", ")) für Vorlage '$(name)'; Rollen: $(join(roles, ", ")).")
+        isempty(unk) || error(chk_msg("a.m_portfolio_template_4", join(("'" * k * "'" for k in unk), ", "), name, join(roles, ", ")))
         roles = [(j = findfirst(==(r), mn); j === nothing ? r : string(mv[j])) for r in roles]
         dup = _duplicated(roles)
         if any(dup)

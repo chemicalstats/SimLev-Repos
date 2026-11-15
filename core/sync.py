@@ -17,7 +17,7 @@ Teilbaum und bekommen daher Byte-für-Byte-Kopien:
 * die Grundfunktionen mit R-Regeln (``core/slc_rbase*``) nur nach ``python/src/core/`` und
   ``julia/deps/core/`` (R rechnet sie selbst); auch nach ``r/src/`` nur ``slc_rbase.cpp`` und ``slc_rbase.h``
   (``sl_r_sum`` und ``sl_r_zeroin2`` für Tagesengine und Auswertung von ``simulation()``, seit 1.6.4 ``sl_r_approx``)
-  und seit 1.6.4 (C-035) ``slc_rbase2.h``, ``slc_rbase_cov.cpp``, ``slc_rbase_smooth.cpp`` und
+  und seit 1.6.4 ``slc_rbase2.h``, ``slc_rbase_cov.cpp``, ``slc_rbase_smooth.cpp`` und
   ``slc_rbase_clust.cpp`` (cov/cor/var/sd, filter, dist, hclust in R über die Kerne, ``r/R/slc_stats.R``).
 
 Aufruf::
@@ -29,8 +29,11 @@ Aufruf::
 ``core/gen_constants.py`` entspricht und (seit 1.6.0) die Meldungstabellen ``r/R/meldungen.R``,
 ``python/simlev/_meldungen.py`` und ``julia/src/meldungen.jl`` dem Stand von ``core/meldungen.tsv``
 (``core/gen_meldungen.py --check``; ``--write`` schreibt sie) und (seit 1.6.1), dass ``r/src/Makevars`` und
-``Makevars.win`` für jede ``.cpp``-Datei in ``r/src/`` eine eigene Regel mit den Gleitkomma-Schaltern haben. Nur
-Standardbibliothek.
+``Makevars.win`` für jede ``.cpp``-Datei in ``r/src/`` eine eigene Regel mit den Gleitkomma-Schaltern haben, und (seit
+1.6.6) die Spezifikation der Indikatorbibliothek dem Stand von ``core/indikatoren.tsv`` (``core/gen_indikatoren.py
+--check``: ``core/indicator_ids.h``, ``r/R/indicators_spec.R``, ``python/simlev/_indicators_spec.py``,
+``julia/src/indicators_spec.jl`` und die Standardtabellen der Hilfe); die Teile ``core/indicator_*.h`` gehen wie die
+geteilten Kerne in alle drei Ziele. Nur Standardbibliothek.
 """
 from __future__ import annotations
 
@@ -61,7 +64,7 @@ def is_old_c(f: str) -> bool:
 
 
 # rbase-Dateien, die auch nach r/src/ gehen: slc_rbase.cpp/.h (sl_r_sum für die Summen der Tagesengine,
-# core/engine_core_impl.h) und seit 1.6.4 (C-035) die Kerne der Statistikwege von R (r/R/slc_stats.R)
+# core/engine_core_impl.h) und seit 1.6.4 die Kerne der Statistikwege von R (r/R/slc_stats.R)
 R_RBASE = ("slc_rbase.cpp", "slc_rbase.h", "slc_rbase2.h", "slc_rbase_cov.cpp", "slc_rbase_smooth.cpp",
            "slc_rbase_clust.cpp")
 
@@ -73,8 +76,8 @@ def is_rbase(f: str) -> bool:
 
 
 def is_shared(f: str) -> bool:
-    """Geteilter Kern (simlev_core.h, *_core_impl.h)."""
-    return f == "simlev_core.h" or f.endswith("_core_impl.h")
+    """Geteilter Kern (simlev_core.h, *_core_impl.h; seit 1.6.6 die Teile der Indikatorbibliothek indicator_*.h)."""
+    return f == "simlev_core.h" or f.endswith("_core_impl.h") or (f.startswith("indicator_") and f.endswith(".h"))
 
 
 def is_cabi(f: str) -> bool:
@@ -149,6 +152,16 @@ def main(argv=None) -> int:
         print(r.stdout, end="")
     if r.returncode != 0:
         print("core_sync: Meldungstabellen nicht aktuell (core/gen_meldungen.py; aus core/meldungen.tsv)")
+        print(r.stdout + r.stderr, end="")
+        bad += 1
+    # seit 1.6.6: Spezifikation der Indikatorbibliothek (core/indicator_ids.h, Spezifikationen und Hilfetabellen der
+    # Sprachen) aus core/indikatoren.tsv; --write schreibt sie vor dem Kopieren
+    r = subprocess.run([sys.executable, os.path.join(CORE, "gen_indikatoren.py")] + (["--check"] if a.check else []),
+                       capture_output=True, text=True)
+    if a.write and r.stdout:
+        print(r.stdout, end="")
+    if r.returncode != 0:
+        print("core_sync: Spezifikation der Indikatoren nicht aktuell (core/gen_indikatoren.py; aus core/indikatoren.tsv)")
         print(r.stdout + r.stderr, end="")
         bad += 1
     n = 0

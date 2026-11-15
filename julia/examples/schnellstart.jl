@@ -33,5 +33,5 @@ display(result)
 println()
 
 # 4. Dashboard als SVG
-export_dashboard(result, "schnellstart_dashboard.svg")
-println("Dashboard geschrieben: schnellstart_dashboard.svg")
+export_dashboard(result, "quickstart_dashboard.svg")
+println("Dashboard geschrieben: quickstart_dashboard.svg")

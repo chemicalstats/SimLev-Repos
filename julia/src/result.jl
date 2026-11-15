@@ -113,7 +113,7 @@ function format_result(x)
     ln("  Serenity:         " * fr(s["serenity"]))
     ln("  Martin Ratio:     " * fr(s["martin_ratio"]))
     ext && ln("  (Calmar, Serenity, Martin mit TTWROR)")
-    # seit 1.6.5 (FB-6, Entscheidung 197): Hinweis bei Auswertungen über weniger als ein Jahr
+    # seit 1.6.5: Hinweis bei Auswertungen über weniger als ein Jahr
     length(x["worth"]) < 365 && ln("  " * chk_msg("e.kurz_jahr", _n_tage(length(x["worth"]))))
     ln("")
     ln("  Verteilung"); ln(_SUBRULE)
@@ -215,7 +215,7 @@ function format_summary(x)
         ln("  " * rpad(k, 16) * " " * v)
     end
     ext && ln("  (Drawdowns zeitgewichtet; Calmar, Serenity, Martin mit TTWROR)")
-    n_days < 365 && ln("  " * chk_msg("e.kurz_jahr", _n_tage(n_days)))   # seit 1.6.5 (FB-6, Entscheidung 197)
+    n_days < 365 && ln("  " * chk_msg("e.kurz_jahr", _n_tage(n_days)))   # seit 1.6.5
     ln("")
     print(io, _RULE)
     return String(take!(io))

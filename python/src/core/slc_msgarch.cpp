@@ -12,7 +12,7 @@
  *             Zielfunktion rechnet dieselben Schritte ohne die n x K-Felder.
  *             Umparametrisierung, stationäre Verteilung, Startwerte und Ablauf wie die eigene
  *             R-Funktion .ms_garch_fit (r/R/ms_garch.R, eigener Code):
- *             .ms_garch_unpack/.ms_garch_pack, .ms_garch_stat (seit 1.6.5 direkt gelöst, CR2-M-1), Startfamilie 1 aus
+ *             .ms_garch_unpack/.ms_garch_pack, .ms_garch_stat (seit 1.6.5 direkt gelöst), Startfamilie 1 aus
  *             dem Baum-Welch-EM des Gauß-HMM (Baum u. a. 1970; wie .hmm_em mit Start
  *             .hmm_init_rank, r/R/regimes.R), Startfamilie 2 aus der Rangeinteilung der
  *             rollierenden Volatilität (.rolling_vol, Quantile, .assign_regimes,
@@ -243,7 +243,7 @@ void sl_msgarch_pack(int K, int gjr, const double *om, const double *al, const d
     for (i = 0; i < K; i++) for (j = 0; j < K; j++) if (j != i) th[p++] = log(P[i + K * j] / P[i + K * i]);
 }
 
-/* seit 1.6.5 (CR2-M-1, Entscheidung 189): stationäre Verteilung einer Markov-Kette direkt aus
+/* seit 1.6.5: stationäre Verteilung einer Markov-Kette direkt aus
  * (I - P)' pi = 0 mit sum pi = 1 (letzte Gleichung durch Einsen ersetzt; LU mit Spaltenpivotsuche,
  * Golub, Van Loan 2013, Alg. 3.4.1; dieselbe Matrix wie für die Ableitung in ms_grad_core).
  * Rückgabe 1 bei Erfolg. 0 (pi unverändert), wenn das System singulär ist (Pivot <= 1e-13, z. B.
@@ -304,9 +304,9 @@ void sl_msgarch_stat(int K, const double *P, double *pi)
 {
     double p2[64], *q;
     int it, i, j, k;
-    if (sl_markov_stat_exact(K, P, pi)) return;   /* seit 1.6.5 direkt (CR2-M-1, CR1-Y2-1) */
+    if (sl_markov_stat_exact(K, P, pi)) return;   /* seit 1.6.5 direkt */
     q = K <= 64 ? p2 : (double *) malloc((size_t) K * sizeof(double));
-    /* seit 1.6.4 (B-031): ohne Speicher NaN statt still der Gleichverteilung (nur K > 64) */
+    /* seit 1.6.4: ohne Speicher NaN statt still der Gleichverteilung (nur K > 64) */
     if (q == NULL) { for (k = 0; k < K; k++) pi[k] = NAN; return; }
     for (k = 0; k < K; k++) pi[k] = 1.0 / K;
     for (it = 0; it < 1000; it++) {
@@ -429,7 +429,7 @@ static MS_INLINE int ms_grad_core(const ms_data *d, const double *th, double *g,
      * Startpunkt schon nach 0 Schritten endet (z. B. symmetrisches P).
      * zuerst nur pi (wie sl_msgarch_stat); die mitgeführte Ableitung läuft nur, wenn die Grenze erreicht
      * wird, dann mit derselben Iteration von vorn (gleiche pi, gleiche Ableitung wie bisher). */
-    /* seit 1.6.5 (CR2-M-1): pi direkt wie sl_msgarch_stat; nur ohne direkte Lösung die Iteration wie bis 1.6.4 */
+    /* seit 1.6.5: pi direkt wie sl_msgarch_stat; nur ohne direkte Lösung die Iteration wie bis 1.6.4 */
     conv = sl_markov_stat_exact(K, P, pi);
     if (!conv) {
         for (k = 0; k < K; k++) pi[k] = 1.0 / K;
@@ -603,7 +603,7 @@ static int ms_grad_w(const ms_data *d, const double *th, double *g, double *gw, 
  * ms_grad_w auch g und bewahrt beides auf; die Anfrage nach g am selben Punkt (BFGS fragt sie nach erfüllter
  * Abnahmebedingung, gemessen bei 92 % der Punkte) und eine zweite nach f lesen nur den Speicher. f ist
  * bitgleich zu ms_nll_w (siehe ms_grad_w), g zu ms_gr; nur die Zahl der Durchläufe sinkt. */
-typedef struct { ms_data *d; double *xc, *gc, fc; int np, have; } ms_cache;
+typedef struct { ms_data *d; double *xc, *gc, fc; int np, have; double b, *xt, *gt; } ms_cache;   /* b, xt, gt: seit 1.6.6 */
 
 static double ms_fc(const double *th, void *data)
 {
@@ -622,6 +622,87 @@ static void ms_gc(const double *th, double *g, void *data)
     ms_cache *k = (ms_cache *) data;
     if (k->have && memcmp(k->xc, th, (size_t) k->np * sizeof(double)) == 0) memcpy(g, k->gc, (size_t) k->np * sizeof(double));
     else ms_grad_w(k->d, th, g, k->d->gw, NULL);
+}
+
+/* Seit 1.6.6: Untergrenze b der Bleibewahrscheinlichkeit über
+ * P = b I + (1 - b) Pt(theta), Pt wie sl_msgarch_unpack (je Zeile i: Pt_ii = 1 / S, Pt_im = exp(t_im) / S,
+ * S = 1 + sum_m exp(t_im)); damit P_ii in (b, 1). Abbildung auf die bisherigen Parameter theta' mit P(theta') = P
+ * (Zielfunktion, Gradient und Auspacken bleiben unverändert): t'_im = log(1 - b) + t_im - log(b S + 1 - b),
+ * dt'_im / dt_in = d_mn - v_n mit v_n = b exp(t_in) / (b S + 1 - b), also g_n = g'_n - v_n sum_m g'_m.
+ * GARCH-Teil unverändert. v (NULL oder K (K - 1) Werte) erhält v_n. */
+static void ms_phi(int K, int gjr, double b, const double *th, double *tp, double *v)
+{
+    const int off = K * (gjr ? 4 : 3);
+    int i, m, pos = off;
+    memcpy(tp, th, (size_t) off * sizeof(double));
+    for (i = 0; i < K; i++) {
+        double S = 1.0, den;
+        for (m = 0; m < K - 1; m++) S += exp(th[pos + m]);
+        den = b * S + 1.0 - b;
+        for (m = 0; m < K - 1; m++) {
+            tp[pos + m] = log(1.0 - b) + th[pos + m] - log(den);
+            if (v != NULL) v[pos - off + m] = b * exp(th[pos + m]) / den;
+        }
+        pos += K - 1;
+    }
+}
+
+/* Umkehrung für Startpunkte: theta' (bisherige Parameter) -> theta mit Untergrenze b; Pt_ii = (P_ii - b) / (1 - b),
+ * höchstens auf 0.05 angehoben (Start mit P_ii < b + 0.05 (1 - b)), Pt_im = P_im / (1 - b) */
+static void ms_phi_inv(int K, int gjr, double b, const double *tp, double *th)
+{
+    const int off = K * (gjr ? 4 : 3);
+    int i, m, pos = off;
+    memcpy(th, tp, (size_t) off * sizeof(double));
+    for (i = 0; i < K; i++) {
+        double S = 1.0, pii, ptii;
+        for (m = 0; m < K - 1; m++) S += exp(tp[pos + m]);
+        pii = 1.0 / S;
+        ptii = (pii - b) / (1.0 - b);
+        if (!(ptii >= 0.05)) ptii = 0.05;
+        for (m = 0; m < K - 1; m++) th[pos + m] = log((exp(tp[pos + m]) / S) / (1.0 - b) / ptii);
+        pos += K - 1;
+    }
+}
+
+static void ms_chain(const ms_cache *k, const double *gp, double *g)
+{
+    const int K = k->d->K, off = K * (k->d->gjr ? 4 : 3);
+    double *v = k->gt + k->np;   /* Arbeitsfeld v (K (K - 1)) hinter gt */
+    int i, m, pos = off;
+    memcpy(g, gp, (size_t) off * sizeof(double));
+    for (i = 0; i < K; i++) {
+        double sg = 0.0;
+        for (m = 0; m < K - 1; m++) sg += gp[pos + m];
+        for (m = 0; m < K - 1; m++) g[pos + m] = gp[pos + m] - v[pos - off + m] * sg;
+        pos += K - 1;
+    }
+}
+
+/* f und g mit Untergrenze (b > 0); b = 0: ms_fc/ms_gc unverändert */
+static double ms_fcb(const double *th, void *data)
+{
+    ms_cache *k = (ms_cache *) data;
+    double f;
+    if (!(k->b > 0.0)) return ms_fc(th, data);
+    if (k->have && memcmp(k->xc, th, (size_t) k->np * sizeof(double)) == 0) return k->fc;
+    ms_phi(k->d->K, k->d->gjr, k->b, th, k->xt, k->gt + k->np);
+    ms_grad_w(k->d, k->xt, k->gt, k->d->gw, &f);
+    if (isnan(f)) f = ms_nll_w(k->d, k->xt);
+    ms_chain(k, k->gt, k->gc);
+    memcpy(k->xc, th, (size_t) k->np * sizeof(double));
+    k->fc = f; k->have = 1;
+    return f;
+}
+
+static void ms_gcb(const double *th, double *g, void *data)
+{
+    ms_cache *k = (ms_cache *) data;
+    if (!(k->b > 0.0)) { ms_gc(th, g, data); return; }
+    if (k->have && memcmp(k->xc, th, (size_t) k->np * sizeof(double)) == 0) { memcpy(g, k->gc, (size_t) k->np * sizeof(double)); return; }
+    ms_phi(k->d->K, k->d->gjr, k->b, th, k->xt, k->gt + k->np);
+    ms_grad_w(k->d, k->xt, k->gt, k->d->gw, NULL);
+    ms_chain(k, k->gt, g);
 }
 
 static int ms_data_init(sl_ctx *cx, ms_data *d, int n, const double *y, int K, int gjr, double h1)
@@ -693,7 +774,7 @@ int sl_msgarch_grad(sl_ctx *cx, int n, const double *y, int K, int gjr, const do
 typedef struct {
     int n, K, gjr, np, nstart;
     const double *y, *starts;
-    double h1;
+    double h1, b;             /* b: Untergrenze der Bleibewahrscheinlichkeit (seit 1.6.6; 0 = keine) */
     const sl_opt_ctrl *c;
     sl_ctx *main_cx;          /* Abbruchabfrage des aufrufenden Threads */
     double *xs, *fs;          /* je Start: Ergebnis (np Werte) und NLL */
@@ -749,9 +830,10 @@ static void pool_work(ms_pool *p, int is_main)
     sl_ctx_init(&tmp);
     if (ms_data_init(&tmp, &d, p->n, p->y, p->K, p->gjr, p->h1) != SL_OK) return;
     if (ms_data_grad(&tmp, &d) != SL_OK) return;
-    buf = (double *) malloc(2 * (size_t) p->np * sizeof(double));
+    buf = (double *) malloc((4 * (size_t) p->np + (size_t) p->K * p->K) * sizeof(double));
     if (buf == NULL) { ms_data_free(&d); return; }
     k.d = &d; k.xc = buf; k.gc = buf + p->np; k.np = p->np;
+    k.b = p->b; k.xt = buf + 2 * (size_t) p->np; k.gt = buf + 3 * (size_t) p->np;
     for (;;) {
         int s, iter, nfev;
         double *x;
@@ -767,8 +849,8 @@ static void pool_work(ms_pool *p, int is_main)
         cx->interrupted = is_main ? pool_interrupted_main : pool_stopped; cx->host = p;
         memcpy(x, p->starts + (size_t) p->np * s, (size_t) p->np * sizeof(double));
         k.have = 0;
-        if (!isfinite(ms_fc(x, &k))) { p->run[s] = 1; continue; }   /* Start ohne endliche Likelihood auslassen */
-        p->sts[s] = sl_minimize(cx, SL_OPT_BFGS, p->np, x, NULL, NULL, p->c, ms_fc, ms_gc, &k, p->fs + s, p->cds + s, &iter, &nfev);
+        if (!isfinite(ms_fcb(x, &k))) { p->run[s] = 1; continue; }   /* Start ohne endliche Likelihood auslassen */
+        p->sts[s] = sl_minimize(cx, SL_OPT_BFGS, p->np, x, NULL, NULL, p->c, ms_fcb, ms_gcb, &k, p->fs + s, p->cds + s, &iter, &nfev);
         p->run[s] = 2;
         if (p->sts[s] != SL_OK) { pool_lock(p); if (s + 1 < p->stop_at) p->stop_at = s + 1; pool_unlock(p); }   /* wie bisher: kein späterer Start */
     }
@@ -779,9 +861,20 @@ static void pool_work(ms_pool *p, int is_main)
 static void *pool_thread(void *arg) { pool_work((ms_pool *) arg, 0); return NULL; }
 #endif
 
+/* seit 1.6.6: mit Untergrenze b der Bleibewahrscheinlichkeit (b = 0 wie bisher); starts und theta in den Parametern
+ * mit Untergrenze (ms_phi) */
+static int ms_fit_b(sl_ctx *cx, int n, const double *y, int K, int gjr, int nstart, const double *starts, double h1,
+                    const sl_opt_ctrl *ctrl, double *theta, double *nll, int *code, int nthreads, double b);
+
 int sl_msgarch_fit_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, int nstart,
                       const double *starts, double h1, const sl_opt_ctrl *ctrl, double *theta,
                       double *nll, int *code, int nthreads)
+{
+    return ms_fit_b(cx, n, y, K, gjr, nstart, starts, h1, ctrl, theta, nll, code, nthreads, 0.0);
+}
+
+static int ms_fit_b(sl_ctx *cx, int n, const double *y, int K, int gjr, int nstart, const double *starts, double h1,
+                    const sl_opt_ctrl *ctrl, double *theta, double *nll, int *code, int nthreads, double b)
 {
     sl_opt_ctrl c;
     ms_pool p;
@@ -796,7 +889,7 @@ int sl_msgarch_fit_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, int ns
     else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = 500; c.reltol = 1e-10; }
     if (K > 64) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");    /* Gradient */
     memset(&p, 0, sizeof p);
-    p.n = n; p.K = K; p.gjr = gjr; p.np = np; p.nstart = nstart; p.y = y; p.starts = starts; p.h1 = h1; p.c = &c;
+    p.n = n; p.K = K; p.gjr = gjr; p.np = np; p.nstart = nstart; p.y = y; p.starts = starts; p.h1 = h1; p.c = &c; p.b = b;
     p.main_cx = cx; p.stop_at = nstart;
     p.xs = (double *) malloc((size_t) np * nstart * sizeof(double) + (size_t) nstart * sizeof(double));
     p.cds = (int *) calloc(3 * (size_t) nstart, sizeof(int));
@@ -806,7 +899,7 @@ int sl_msgarch_fit_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, int ns
     nt = nthreads < 1 ? 1 : nthreads;
     if (nt > nstart) nt = nstart;
 #ifdef SLC_THREADS
-    if (nt > sl_nprocs()) nt = sl_nprocs();   /* seit 1.6.4 Sicherheitsgrenze Zahl der Prozessoren (Entscheidung 41b) */
+    if (nt > sl_nprocs()) nt = sl_nprocs();   /* seit 1.6.4 Sicherheitsgrenze Zahl der Prozessoren */
     pthread_t *th = nt > 1 ? (pthread_t *) malloc((size_t) nt * sizeof(pthread_t)) : NULL;
     if (th != NULL) {
         int nw = 0;
@@ -885,7 +978,7 @@ static void fix_P(int K, double *P)
 #define MS_NG_S 3
 #define MS_NG_G 5
 #define MS_NG(gjr) ((gjr) ? MS_NG_G : MS_NG_S)
-/* Rueckgabe 0, ohne Speicher -1 (seit 1.6.4, B-031: bis 1.6.3 kehrte best_start still zurueck und der Aufrufer
+/* Rueckgabe 0, ohne Speicher -1 (seit 1.6.4: bis 1.6.3 kehrte best_start still zurueck und der Aufrufer
  * zaehlte den nicht beschriebenen Start mit) */
 static int best_start(const ms_data *d, const double *s2k, const double *P0, double *out, double *rest)
 {
@@ -1033,7 +1126,7 @@ static double estep(int n, int K, const double *x, const double *mu, const doubl
     for (j = 0; j < K; j++) {
         const double L = sqrt(S[j]);
         if (!(L > 0.0) || !isfinite(L)) return NAN;
-        /* seit 1.6.4 log(L) und 0.5 log(2 pi) einmal je Regime (B-104; bis 1.6.3 je Beobachtung, gleiche Werte) */
+        /* seit 1.6.4 log(L) und 0.5 log(2 pi) einmal je Regime (bis 1.6.3 je Beobachtung, gleiche Werte) */
         const double lL = log(L), lc = 0.5 * 1.0 * log(TWO_PI);
         for (t = 0; t < n; t++) {
             const double z = (x[t] - mu[j]) / L;
@@ -1284,6 +1377,45 @@ out:
     return st;
 }
 
+/* Fit mit allen Startpunkten wie bis 1.6.5; seit 1.6.6 mit Untergrenze 0.5 der
+ * Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0.5 (ein Zustand, der im Mittel keine
+ * zwei Tage hält, ist ein Sprungzustand und kein Regime; Haas, Mittnik, Paolella 2004 deuten die Regime als
+ * persistente Zustände), läuft der Fit von denselben Starts erneut mit P = 0.5 I + 0.5 Pt (ms_phi) und dessen beste
+ * Lösung gilt. Sonst bitgleich wie bisher. theta in den bisherigen Parametern; starts: Arbeitsfeld
+ * (SL_MSGARCH_MAXSTART np Werte). */
+static int ms_fit_rule(sl_ctx *cx, int n, const double *y, int K, int gjr, double h1, int nthreads, double *starts,
+                       double *theta, double *nll, int *code)
+{
+    const int np = sl_msgarch_npar(K, gjr);
+    double om[64], al[64], be[64], ga[64], P[64 * 64];
+    int st, ns = 0, k, s, low = 0;
+    st = sl_msgarch_starts(cx, n, y, K, gjr, h1, 1, &ns, starts);
+    if (st != SL_OK) return st;
+    st = ms_fit_b(cx, n, y, K, gjr, ns, starts, h1, NULL, theta, nll, code, nthreads, 0.0);
+    if (st != SL_OK) return st;
+    if (!isfinite(*nll) || !slc_all_finite(np, theta)) return SL_OK;
+    sl_msgarch_unpack(K, gjr, theta, om, al, be, ga, P);
+    for (k = 0; k < K; k++) if (!(P[k + K * k] >= 0.5)) low = 1;
+    if (!low) return SL_OK;
+    {
+        double *sc = (double *) malloc(((size_t) ns + 1) * (size_t) np * sizeof(double)), nllc;
+        int codec, i;
+        sl_ctx c2;
+        if (sc == NULL) return sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher");
+        sl_ctx_init(&c2); c2.interrupted = cx->interrupted; c2.host = cx->host;
+        for (s = 0; s < ns; s++) ms_phi_inv(K, gjr, 0.5, starts + (size_t) np * s, sc + (size_t) np * s);
+        st = ms_fit_b(&c2, n, y, K, gjr, ns, sc, h1, NULL, sc + (size_t) np * ns, &nllc, &codec, nthreads, 0.5);
+        if (st == SL_EINTR) { free(sc); return sl_fail(cx, SL_EINTR, "%s", c2.msg); }
+        /* ohne Ergebnis (kein Start mit endlicher Likelihood): Lösung ohne Untergrenze wie bisher */
+        if (st == SL_OK && isfinite(nllc) && slc_all_finite(np, sc + (size_t) np * ns)) {
+            ms_phi(K, gjr, 0.5, sc + (size_t) np * ns, theta, NULL); *nll = nllc; *code = codec;
+            for (i = 0; i < c2.n_warn; i++) sl_warn(cx, "%s", c2.warn[i]);
+        }
+        free(sc);
+    }
+    return SL_OK;
+}
+
 int sl_msgarch_estimate_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, double *omega,
                            double *alpha, double *beta, double *gamma, double *P, int32_t *regimes,
                            double *s2, double *loglik, int *code, int nthreads)
@@ -1291,7 +1423,7 @@ int sl_msgarch_estimate_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, d
     const int np = sl_msgarch_npar(K, gjr);
     double *starts = NULL, *theta = NULL, *buf = NULL, h1, nll, om[64], al[64], be[64], ga[64], Pu[64 * 64],
            unc[64] = {0}, xi0[64], lA[64 * 64], lp0[64], ll;
-    int st, ns = 0, ord[64], i, j, k, t;
+    int st, ord[64], i, j, k, t;
     st = check_ms(cx, n, y, K, 2);
     if (st != SL_OK) return st;
     if (K > 64) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");
@@ -1299,10 +1431,55 @@ int sl_msgarch_estimate_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, d
     starts = (double *) malloc((SL_MSGARCH_MAXSTART + 1) * (size_t) np * sizeof(double));
     if (starts == NULL) return sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher");
     theta = starts + (size_t) SL_MSGARCH_MAXSTART * np;
-    st = sl_msgarch_starts(cx, n, y, K, gjr, h1, 1, &ns, starts);
+    st = ms_fit_rule(cx, n, y, K, gjr, h1, nthreads, starts, theta, &nll, code);
     if (st != SL_OK) goto out;
-    st = sl_msgarch_fit_mt(cx, n, y, K, gjr, ns, starts, h1, NULL, theta, &nll, code, nthreads);
-    if (st != SL_OK) goto out;
+    /* seit 1.6.6: K = 3 zusätzlich zwei Starts aus der K = 2-Lösung (je ein
+       Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p, p = P(bleiben) der
+       K = 2-Lösung), mit Untergrenze 0.5; ersetzen das Ergebnis nur, wenn die NLL um mehr als 1e-10 |NLL| kleiner
+       ist. Von den bisherigen Starts blieb der Fit bei SMI (sGARCH) in einem lokalen Optimum (1.37 schlechter). */
+    if (K == 3 && isfinite(nll) && slc_all_finite(np, theta)) {
+        const int np2 = sl_msgarch_npar(2, gjr);
+        double *st2 = (double *) malloc(((size_t) SL_MSGARCH_MAXSTART + 1) * (size_t) np2 * sizeof(double) + 6 * (size_t) np * sizeof(double));
+        if (st2 == NULL) { st = sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher"); goto out; }
+        {
+            double *th2 = st2 + (size_t) SL_MSGARCH_MAXSTART * np2, *x3 = th2 + np2, *xc = x3 + 2 * (size_t) np, *tb = xc + 2 * (size_t) np;
+            double nll2, nllx, o2[2], a2[2], b2[2], g2[2], P2[4], o3[3], a3[3], b3[3], g3[3], P3[9];
+            int code2, codex, r, i, j;
+            sl_ctx c2;
+            sl_ctx_init(&c2); c2.interrupted = cx->interrupted; c2.host = cx->host;
+            st = ms_fit_rule(&c2, n, y, 2, gjr, h1, nthreads, st2, th2, &nll2, &code2);
+            if (st == SL_OK && isfinite(nll2) && slc_all_finite(np2, th2)) {
+                sl_msgarch_unpack(2, gjr, th2, o2, a2, b2, g2, P2);
+                for (r = 0; r < 2; r++) {                /* Regime r geteilt in die Zustände 1 und 2, das andere Zustand 0 */
+                    const int o = 1 - r, map[3] = {o, r, r};
+                    const double pr = P2[r + 2 * r];
+                    for (i = 0; i < 3; i++) { o3[i] = o2[map[i]] * (i == 1 ? 0.7 : (i == 2 ? 1.4 : 1.0)); a3[i] = a2[map[i]]; b3[i] = b2[map[i]]; g3[i] = g2[map[i]]; }
+                    for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) {
+                        double v;
+                        if (i == 0) v = (j == 0) ? P2[o + 2 * o] : P2[o + 2 * r] / 2.0;
+                        else v = (j == 0) ? P2[r + 2 * o] : (j == i ? 0.9 * pr : 0.1 * pr);
+                        P3[i + 3 * j] = v;
+                    }
+                    sl_msgarch_pack(3, gjr, o3, a3, b3, g3, P3, tb);
+                    ms_phi_inv(3, gjr, 0.5, tb, x3 + (size_t) np * r);
+                }
+                if (slc_all_finite(2 * np, x3)) {
+                    sl_ctx c3;
+                    sl_ctx_init(&c3); c3.interrupted = cx->interrupted; c3.host = cx->host;
+                    st = ms_fit_b(&c3, n, y, 3, gjr, 2, x3, h1, NULL, xc, &nllx, &codex, nthreads, 0.5);
+                    if (st == SL_OK && isfinite(nllx) && slc_all_finite(np, xc) && nllx < nll - 1e-10 * fabs(nll)) {
+                        ms_phi(3, gjr, 0.5, xc, theta, NULL);
+                        nll = nllx; *code = codex;
+                        for (i = 0; i < c3.n_warn; i++) sl_warn(cx, "%s", c3.warn[i]);
+                    }
+                    if (st == SL_EINTR) memcpy(c2.msg, c3.msg, sizeof c2.msg);
+                }
+            }
+            if (st == SL_EINTR) { free(st2); st = sl_fail(cx, SL_EINTR, "%s", c2.msg); goto out; }
+            st = SL_OK;
+        }
+        free(st2);
+    }
     if (!isfinite(nll) || !slc_all_finite(np, theta)) {
         st = sl_fail(cx, SL_ECONV, "Log-Likelihood nicht endlich (Optimierer-Code %d).", *code);
         goto out;

@@ -53,9 +53,9 @@ with _LOCK:
 
 def check_seed(seed, fn="simlev_seed"):
     """Seed prüfen: ganze Zahl mit ``|seed| < 2**53`` wie R (``int``, NumPy-Ganzzahl oder ganzzahliger ``float``,
-    kein ``bool``; Länge 1 wie Einzelwert). Seit 1.6.4 ohne Eingabewert in der Meldung (Entscheidung 8, C-096) und
-    wie R auch ``42.0`` (bis 1.6.3 nur ``int``); seit K43 T1-R5 mit dem Namen ``fn`` der Funktion (Baustein
-    ``ut1.seed``; bis dahin "seed: ganze Zahl erwartet") und T1-R4 ohne ``OverflowError`` bei ``10**400``."""
+    kein ``bool``; Länge 1 wie Einzelwert). Seit 1.6.4 ohne Eingabewert in der Meldung und
+    wie R auch ``42.0`` (bis 1.6.3 nur ``int``); mit dem Namen ``fn`` der Funktion (Baustein
+    ``ut1.seed``; bis dahin "seed: ganze Zahl erwartet") und ohne ``OverflowError`` bei ``10**400``."""
     import math
     from ._pruefen import _to_float, chk_scalar, chk_stop
     seed = chk_scalar(seed)
@@ -271,7 +271,7 @@ def sample(n, size=None, replace=False, prob=None, stream=None):
 
 
 def pooled_draw(nr, cw, L, nper, n, stream=None):
-    """Länderblöcke von ``bootstrap_pooled`` im Kern (seit 1.6.5, Paket E, K40/CR2-6; ``sl_pooled_draw``): Land und Zeile
+    """Länderblöcke von ``bootstrap_pooled`` im Kern (seit 1.6.5; ``sl_pooled_draw``): Land und Zeile
     je Periode und Pfad als int64-Felder (nper x n), dieselben Züge wie die Schleife bis 1.6.4."""
     nper, n = int(nper), int(n)
     c = np.empty(nper * n, dtype=np.int32)
@@ -317,25 +317,25 @@ def pbeta(q, shape1, shape2, lower_tail=True):
 
 
 def nprocs():
-    """Höchstwert für Parallelität (seit 1.6.4, Entscheidung 41b; ``cores`` und Kern-Threads): Zahl der Prozessoren,
+    """Höchstwert für Parallelität (seit 1.6.4; ``cores`` und Kern-Threads): Zahl der Prozessoren,
     mindestens 1, aus dem Kern (``sl_nprocs``; eine Quelle für R, Python und Julia)."""
     return int(_ext.slc_nprocs())
 
 
 _THREADS_HINT = [False]
-# Threads je parallele Einheit (seit 1.6.4, Entscheidung 41c; von _r.parallel vor dem Fork gesetzt), sonst None
+# Threads je parallele Einheit (seit 1.6.4; von _r.parallel vor dem Fork gesetzt), sonst None
 _THREAD_CAP = [None]
 
 
 def unit_threads(w):
-    """Threads je Einheit bei ``w`` gleichzeitigen Einheiten (seit 1.6.4, Entscheidung 41c): Zahl der Prozessoren
+    """Threads je Einheit bei ``w`` gleichzeitigen Einheiten (seit 1.6.4): Zahl der Prozessoren
     // ``w``, mindestens 1 (R ``.sl_unit_threads``)."""
     return max(1, nprocs() // int(w))
 
 
 def env_threads():
-    """``SIMLEV_THREADS`` als ganze Zahl >= 1, sonst 0 (ohne Begrenzung und Hinweis; seit 1.6.4 nur ASCII-Ziffern,
-    Entscheidungen 27, 65; "2.7", "0x10", "+3", "３" wie andere Fehlwerte: 0; R ``.sl_env_threads``)."""
+    """``SIMLEV_THREADS`` als ganze Zahl >= 1, sonst 0 (ohne Begrenzung und Hinweis; seit 1.6.4 nur ASCII-Ziffern;
+    "2.7", "0x10", "+3", "３" wie andere Fehlwerte: 0; R ``.sl_env_threads``)."""
     v = os.environ.get("SIMLEV_THREADS", "").strip(" \t\r\n")
     n = int(v) if v and all(c in "0123456789" for c in v) else 0
     return n if 1 <= n < 2 ** 31 else 0
@@ -364,8 +364,8 @@ def par_probe(sys_=1, self_bytes=None):
 
 
 def load_running():
-    """Laufende Prozesse laut System einschließlich des eigenen (-1 unbekannt; Kern ``sl_load_running``, seit 1.6.4,
-    Entscheidung 112)."""
+    """Laufende Prozesse laut System einschließlich des eigenen (-1 unbekannt; Kern ``sl_load_running``, seit 1.6.4).
+    """
     return float(_ext.slc_load_running())
 
 
@@ -376,7 +376,7 @@ def par_plan(n, unit_s, unit_bytes=0.0, sys_=1, nprocs_=None, max_runs=None, env
     Ergebnisgröße ``unit_bytes`` je Einheit. ``sys_`` 1 = Python (Fork-Prozess). ``nprocs_``, ``mem``, ``self_bytes``,
     ``running`` und ``env`` lassen sich für Proben der Regel vorgeben (Testschalter für andere Rechnergrößen und
     Fremdlast, nicht öffentlich); sonst Zahl der Prozessoren, freier Speicher laut System, Speicher des eigenen
-    Prozesses, laufende Prozesse (Entscheidung 112) und ``SIMLEV_THREADS``."""
+    Prozesses, laufende Prozesse und ``SIMLEV_THREADS``."""
     np_ = nprocs() if nprocs_ is None else int(nprocs_)
     return tuple(_ext.slc_par_plan(int(sys_), np_, np_ if max_runs is None else int(max_runs),
                                    env_threads() if env is None else int(env), int(n), float(unit_s),
@@ -388,8 +388,8 @@ def par_plan(n, unit_s, unit_bytes=0.0, sys_=1, nprocs_=None, max_runs=None, env
 def nthreads():
     """Threads der elementweisen Kerne (seit 1.6.0): ``SIMLEV_THREADS`` (ganze Zahl >= 1, seit 1.6.4 nur ASCII-Ziffern),
     sonst 0 = Höchstwert
-    (Zahl der Prozessoren; bis 1.6.3 höchstens 8). Seit 1.6.4 (Entscheidung 41b) wird mehr als der Höchstwert
-    mit einem Hinweis (einmal je Sitzung) begrenzt; wie ``.sl_nthreads`` in R. Seit 1.6.4 (Entscheidung 41c)
+    (Zahl der Prozessoren; bis 1.6.3 höchstens 8). Seit 1.6.4 wird mehr als der Höchstwert
+    mit einem Hinweis (einmal je Sitzung) begrenzt; wie ``.sl_nthreads`` in R. Seit 1.6.4
     zusätzlich je parallele Einheit höchstens ``_THREAD_CAP`` Threads, auch bei gesetztem ``SIMLEV_THREADS``."""
     n = env_threads()
     mx = nprocs()

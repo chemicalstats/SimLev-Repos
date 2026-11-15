@@ -19,7 +19,7 @@
 const _OPT = Dict{Symbol,Any}(:digits => 7, :scipen => 0, :width => 80, :OutDec => ".", :digits_secs => nothing)
 
 """`asInteger` von R für ein Argument: erstes Element, Wahrheitswert 0/1, Zahl zur Null hin, Text wie `as.integer`;
-NA, NaN und Werte außerhalb des int-Bereichs als `nothing` (außerhalb mit der Warnung von R). Seit 1.6.4 (C-012) für
+NA, NaN und Werte außerhalb des int-Bereichs als `nothing` (außerhalb mit der Warnung von R). Seit 1.6.4 für
 die Prüfung von `digits`/`nsmall` wie R."""
 function _r_as_int1(v)
     if v isa AbstractVector || v isa Tuple
@@ -29,7 +29,7 @@ function _r_as_int1(v)
     (v === nothing || v === missing) && return nothing
     v isa Bool && return Int(v)
     if v isa AbstractString
-        # seit 1.6.5 (CR2-Q-3) wie R's IntegerFromString (wie Python): leerer Text NA ohne Warnung, sonst R_strtod mit
+        # seit 1.6.5 wie R's IntegerFromString (wie Python): leerer Text NA ohne Warnung, sonst R_strtod mit
         # Rest nur aus Leerraum; NaN ohne Warnung, außerhalb des int-Bereichs (auch Inf) die Bereichswarnung
         isws(c) = c in (' ', '\t', '\n', '\v', '\f', '\r')
         all(isws, v) && return nothing
@@ -49,7 +49,7 @@ function _r_as_int1(v)
 end
 
 """`asLogical` von R für ein Argument: erstes Element; Zahl ungleich 0 true, NaN NA; Text "TRUE"/"true"/"True"/"T"
-bzw. "FALSE"/"false"/"False"/"F", sonst NA; leer NA. Ergebnis true, false oder `nothing` (NA). Seit 1.6.4 (C-056)."""
+bzw. "FALSE"/"false"/"False"/"F", sonst NA; leer NA. Ergebnis true, false oder `nothing` (NA). Seit 1.6.4."""
 function _r_as_lgl1(v)
     if v isa AbstractVector || v isa Tuple
         isempty(v) && return nothing
@@ -63,14 +63,14 @@ function _r_as_lgl1(v)
     return isnan(f) ? nothing : f != 0
 end
 
-"Wahrheitswert eines Arguments wie R `asLogical` mit Abbruch „invalid 'what' argument“ bei NA (seit 1.6.4, C-056)."
+"Wahrheitswert eines Arguments wie R `asLogical` mit Abbruch „invalid 'what' argument“ bei NA (seit 1.6.4)."
 function _r_lgl_arg(v, what::AbstractString)
     b = _r_as_lgl1(v)
     b === nothing && error("invalid '$what' argument")
     return b
 end
 
-"`match.arg(arg, choices)` von R (seit 1.6.4, C-056)."
+"`match.arg(arg, choices)` von R (seit 1.6.4)."
 function _r_match_arg(arg, choices)
     arg === nothing && return choices[1]
     a = arg isa AbstractVector || arg isa Tuple ? collect(arg) : [arg]
@@ -86,7 +86,7 @@ function _r_match_arg(arg, choices)
     return hits[1]
 end
 
-"`digits` wie R prüfen (seit 1.6.4, C-012, Entscheidung 77): 1 bis 22; `kind` :format oder :print."
+"`digits` wie R prüfen (seit 1.6.4): 1 bis 22; `kind` :format oder :print."
 function _chk_digits(digits, kind::Symbol = :format)
     digits === nothing && return nothing
     d = _r_as_int1(digits)
@@ -98,7 +98,7 @@ function _chk_digits(digits, kind::Symbol = :format)
     return d
 end
 
-"`nsmall` wie R prüfen (seit 1.6.4, C-012, Entscheidung 77): ganze Zahl 0 bis 20."
+"`nsmall` wie R prüfen (seit 1.6.4): ganze Zahl 0 bis 20."
 function _chk_nsmall(nsmall)
     n = _r_as_int1(nsmall)
     (n === nothing || n < 0 || n > 20) && error("invalid 'nsmall' argument")
@@ -120,7 +120,7 @@ function set_options(; kw...)
     for (k, v) in kw
         haskey(_OPT, k) || throw(KeyError(k))
         k === :digits_secs && !(v === nothing || v isa Real) && throw(ArgumentError("digits_secs: nothing oder eine Zahl"))
-        if k === :digits   # seit 1.6.4 (C-012, Entscheidung 77) wie R options(digits =)
+        if k === :digits   # seit 1.6.4 wie R options(digits =)
             d = _r_as_int1(v)
             (d === nothing || d < 1 || d > 22) && error("invalid 'digits' parameter, allowed 1...22")
             v = d
@@ -480,7 +480,7 @@ function _math2(f, x, digits)
     elseif x isa SimLev.NamedMat
         return SimLev.NamedMat(_math2(f, x.data, digits); rownames = x.rownames, colnames = x.colnames, attrs = copy(x.attrs))
     end
-    # seit 1.6.4 wie R (C-040): NULL, Text, Faktor und Listen sind ein Fehler, digits NULL bzw. der Länge 0 „invalid
+    # seit 1.6.4 wie R: NULL, Text, Faktor und Listen sind ein Fehler, digits NULL bzw. der Länge 0 „invalid
     # second argument of length 0“, NA bleibt NA, digits wird auch bei einem Skalar recycelt; ganze Zahlen bleiben nur
     # bei digits >= 0 unverändert (bis 1.6.3 auch bei digits < 0, z. B. round(15L, -1) = 15 statt 20)
     _m2_bad(z) = z === nothing || z isa AbstractString || z isa AbstractChar || z isa RFactor || z isa SimLev.RList ||
@@ -683,7 +683,7 @@ function _wcwidth(c::Char)
     return i >= 1 && k <= _WC_HI[i] ? Int(_WC_W[i]) : 1
 end
 
-# Druckbar wie R unter Linux (glibc 2.39 iswprint in C.UTF-8, julia/src/r/wctype.jl; seit 1.6.4 feste Tabelle, C-047;
+# Druckbar wie R unter Linux (glibc 2.39 iswprint in C.UTF-8, julia/src/r/wctype.jl; seit 1.6.4 feste Tabelle;
 # bis 1.6.3 nach utf8proc, das an rund 10 000 neueren Codepunkten abwich)
 _printable(c::Char) = SimLev._wct_print(c)
 
@@ -693,7 +693,7 @@ const _NOQ = '\0'
 function _strwid(s::AbstractString, q::Char = _NOQ)
     n = 0
     for c in s
-        # seit 1.6.5 (CR2-X4-4): ungültiges UTF-8 wie R als \\xHH je Byte (Breite 4; bis 1.6.4 InvalidCharError)
+        # seit 1.6.5: ungültiges UTF-8 wie R als \\xHH je Byte (Breite 4; bis 1.6.4 InvalidCharError)
         isvalid(c) || (n += 4 * ncodeunits(c); continue)
         k = UInt32(c)
         if 0x20 <= k < 0x7F
@@ -719,7 +719,7 @@ const _ESC = Dict('\a' => "\\a", '\b' => "\\b", '\f' => "\\f", '\n' => "\\n", '\
 function _escape(s::AbstractString, q::Char = _NOQ)
     io = IOBuffer()
     for c in s
-        if !isvalid(c)   # seit 1.6.5 (CR2-X4-4) wie R: \\xHH je Byte
+        if !isvalid(c)   # seit 1.6.5 wie R: \\xHH je Byte
             for b in codeunits(string(c))
                 print(io, "\\x", string(b, base = 16, pad = 2))
             end
@@ -786,7 +786,7 @@ end
 `nchar(x, type)`: "chars", "bytes" oder "width" (NA → 2 wie in R).
 """
 function nchar(x, t = "chars"; type = t)
-    # seit 1.6.4 wie R (C-049, C-056): Teilanfang von type erlaubt, sonst „invalid 'type' argument“; Faktor ist ein Fehler
+    # seit 1.6.4 wie R: Teilanfang von type erlaubt, sonst „invalid 'type' argument“; Faktor ist ein Fehler
     x isa RFactor && error("'nchar()' requires a character vector")
     hit = type isa AbstractString && !isempty(type) ? [k for k in ("bytes", "chars", "width") if startswith(k, type)] : String[]
     isempty(hit) && error("invalid 'type' argument")
@@ -795,7 +795,7 @@ function nchar(x, t = "chars"; type = t)
     res = Union{Missing,Int}[]
     for s in v.s
         if s === nothing
-            # seit 1.6.4 wie R (keepNA = NA, C-039): NA ergibt für "chars" und "bytes" `missing`, für "width" 2; bis
+            # seit 1.6.4 wie R (keepNA = NA): NA ergibt für "chars" und "bytes" `missing`, für "width" 2; bis
             # 1.6.3 immer 2
             push!(res, type == "width" ? 2 : missing)
         elseif type == "bytes"
@@ -846,7 +846,7 @@ end
 
 `paste(..., sep, collapse)` (NA wird zu "NA").
 """
-# sep/collapse wie R's do_paste (seit 1.6.4, RP, C-056): Text (erster Wert eines Textvektors), nicht NA
+# sep/collapse wie R's do_paste (seit 1.6.4, RP): Text (erster Wert eines Textvektors), nicht NA
 function _paste_str1(v, msg)
     if v isa AbstractVector || v isa Tuple
         vv = collect(v)
@@ -864,7 +864,7 @@ function paste(args...; sep = " ", collapse = nothing)
     allscalar = true
     for a in args
         v = _as_v(a)
-        # seit 1.6.5 (CR2-R-6) wie R ein leerer Vektor ("" neben anderen; bis 1.6.4 übergangen)
+        # seit 1.6.5 wie R ein leerer Vektor ("" neben anderen; bis 1.6.4 übergangen)
         v.type === :NULL && (push!(vecs, String[]); continue)
         v.scalar || (allscalar = false)
         push!(vecs, String[q === nothing ? "NA" : q for q in _as_character_list(v)])

@@ -12,7 +12,7 @@
 const _GARCH_METHODS = ("konstant", "ml", "momente")
 # SL_MSGARCH_MAXSTART in slc_models.h: 20 (bis 1.0.0 12)
 
-_fv(x) = vec(collect(Float64, x))      # seit 1.6.4 eine Kopie (B-105; bis 1.6.3 zwei), neues Feld wie bisher
+_fv(x) = vec(collect(Float64, x))      # seit 1.6.4 eine Kopie (bis 1.6.3 zwei), neues Feld wie bisher
 _iv(x) = Vector{Int32}(vec(collect(x)))
 function _fm(x)
     m = x isa AbstractMatrix ? Matrix{Float64}(x) : reshape(_fv(x), :, 1)
@@ -34,7 +34,7 @@ end
 "NLL an par = (mu, omega, alpha, beta[, gamma]); s2_init `nothing`: Stichprobenvarianz."
 function garch11_nll(e, par; gjr = false, s2_init = nothing)
     p = zeros(5); pv = _fv(par)
-    length(pv) in (4, 5) || error("garch11_nll: par muss 4 oder 5 Werte haben (mu, omega, alpha, beta[, gamma]).")   # seit 1.6.4 wie R (B-095)
+    length(pv) in (4, 5) || error("garch11_nll: par muss 4 oder 5 Werte haben (mu, omega, alpha, beta[, gamma]).")   # seit 1.6.4 wie R
     p[1:length(pv)] = pv
     ev = _fv(e); v = Ref{Float64}(0.0)
     cx = _ctx()
@@ -84,7 +84,7 @@ function fit_garch11(e; gjr = false, quiet = false)
         return _P.RList("mu" => p[1], "omega" => p[2], "alpha" => 0.0, "beta" => 0.0, "gamma" => 0.0, "s2" => s2, "z" => z,
                         "method" => "konstant", "s2_init" => s2i[])
     end
-    method == "momente" && !quiet && @warn "GARCH: ML-Schätzung fehlgeschlagen, verwende Moment-Schätzer"
+    method == "momente" && !quiet && @warn SimLev.chk_msg("m.garch_momente")
     _P.RList("mu" => p[1], "omega" => p[2], "alpha" => p[3], "beta" => p[4], "gamma" => p[5], "s2" => s2, "z" => z,
              "method" => method, "persistence" => pers[], "s2_init" => s2i[])
 end
@@ -243,7 +243,7 @@ end
 function ms_garch_starts(y, K, model; h1 = nothing, all = false)
     g = _gjr(model); yv = _fv(y)
     2 <= K <= 64 || error("MS-GARCH: Anzahl Regime muss zwischen 2 und 64 liegen (erhalten: $(K))")
-    # Puffer npar x SL_MSGARCH_MAXSTART; die Grenze fragt Julia seit 1.6.4 beim Kern ab (B-132, wie Python)
+    # Puffer npar x SL_MSGARCH_MAXSTART; die Grenze fragt Julia seit 1.6.4 beim Kern ab (wie Python)
     np = _npar(K, g); out = Vector{Float64}(undef, Int(ccall((:sl_msgarch_maxstart, LIBSLC), Cint, ())) * np); ns = Ref{Cint}(0)
     cx = _ctx()
     st = ccall((:sl_msgarch_starts, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Float64, Cint, Ref{Cint}, Ptr{Float64}),
@@ -306,7 +306,7 @@ end
 function hmm_viterbi(lB, lA, lp0)
     b = _fm(lB); a = _fm(lA); n, K = size(b); p = _fv(lp0)
     size(a) == (K, K) || error("interner Fehler: lA muss K x K sein")
-    length(p) == K || error("interner Fehler: lp0 muss die Länge K haben")   # seit 1.6.4 (B-029; bis 1.6.3 ungeprüft)
+    length(p) == K || error("interner Fehler: lp0 muss die Länge K haben")   # seit 1.6.4 (bis 1.6.3 ungeprüft)
     out = Vector{Int32}(undef, n)
     cx = _ctx()
     st = ccall((:sl_hmm_viterbi, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}),
@@ -479,7 +479,7 @@ function rolling_vol(x, window)
     out
 end
 
-# seit 1.6.5 (E-T2-6): Fenster in Kalendertagen (day streng aufsteigend)
+# seit 1.6.5: Fenster in Kalendertagen (day streng aufsteigend)
 function rolling_vol_days(x, day, days)
     v = _fv(x); d = _fv(day); out = similar(v)
     length(d) == length(v) || error("interner Fehler: day hat die falsche Länge")
@@ -490,7 +490,7 @@ function rolling_vol_days(x, day, days)
     out
 end
 
-# seit 1.6.5 (CR2-M-1): stationäre Verteilung wie im Kern (direkt gelöst)
+# seit 1.6.5: stationäre Verteilung wie im Kern (direkt gelöst)
 function msgarch_stat(P)
     M = Matrix{Float64}(P); K = size(M, 1)
     out = Vector{Float64}(undef, K)

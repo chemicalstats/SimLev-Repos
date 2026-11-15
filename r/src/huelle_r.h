@@ -38,7 +38,7 @@ static inline void finish(sl_ctx *cx, int st, int nprot)
     if (st != SL_OK) {
         memcpy(msg, cx->msg, SL_MSG_LEN);
         if (nprot) UNPROTECT(nprot);
-        /* seit 1.6.5 (C-033, Entscheidung 171): R_ToplevelExec hat den Abbruch verbraucht; eine echte Unterbrechung
+        /* seit 1.6.5: R_ToplevelExec hat den Abbruch verbraucht; eine echte Unterbrechung
          * (Bedingung interrupt) statt des Fehlers "Benutzerabbruch", den tryCatch(error = ) verschluckte */
         if (st == SL_EINTR) Rf_onintr();
         Rf_errorcall(R_NilValue, "%s", msg);

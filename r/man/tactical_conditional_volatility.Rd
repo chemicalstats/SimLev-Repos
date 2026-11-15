@@ -2,6 +2,7 @@
 % Please edit documentation in R/tactical.R
 \name{tactical_conditional_volatility}
 \alias{tactical_conditional_volatility}
+\encoding{UTF-8}
 \title{Bedingte Volatilitaetssteuerung}
 \usage{
 tactical_conditional_volatility(

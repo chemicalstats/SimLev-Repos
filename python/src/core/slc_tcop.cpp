@@ -137,7 +137,7 @@ static double cop_prof_(double nu, void *p)
     double mn, ob;
     int64_t i;
     if (C->st != SL_OK) return 0.0;
-    /* seit 1.6.5 (Entscheidungen 171, 188): Benutzerabbruch je Profilpunkt, nur aus dem aufrufenden Thread */
+    /* seit 1.6.5: Benutzerabbruch je Profilpunkt, nur aus dem aufrufenden Thread */
     if (sl_interrupted(C->cx)) { C->st = SL_EINTR; return 0.0; }
     C->nu = nu;
     C->gauss = isinf(nu);
@@ -214,7 +214,7 @@ static double nu_f_(double nu, void *p)
     double c0, E, F, s;
     int64_t i;
     if (N->st != SL_OK) return 0.0;
-    /* seit 1.6.5 (Entscheidungen 171, 188): Benutzerabbruch je Auswertung, nur aus dem aufrufenden Thread */
+    /* seit 1.6.5: Benutzerabbruch je Auswertung, nur aus dem aufrufenden Thread */
     if (sl_interrupted(N->cx)) { N->st = SL_EINTR; return 0.0; }
     N->st = sl_qt_mt(N->cx, m, N->U, nu, 1, N->Z, N->nthreads);
     if (N->st != SL_OK) return 0.0;
@@ -238,7 +238,7 @@ int sl_tcop_nu(sl_ctx *cx, int64_t Tn, int k, const double *U, const double *Ri,
     const int64_t m = Tn * (int64_t) k;
     *flag = 0;
     if (Tn < 1 || k < 1) return sl_fail(cx, SL_EARG, "tcop_nu: leere Eingabe");
-    /* seit 1.6.4 (B-030, C-020): Suchintervall endlich mit lower < upper und tol endlich > 0 (bis 1.6.3 hing die
+    /* seit 1.6.4: Suchintervall endlich mit lower < upper und tol endlich > 0 (bis 1.6.3 hing die
      * Brent-Suche bei lower = NaN, upper = Inf oder tol <= 0 bzw. NaN) */
     if (!(isfinite(lower) && isfinite(upper) && lower < upper && isfinite(upper - lower)))
         return sl_fail(cx, SL_EARG, "tcop_nu: lower und upper muessen endlich sein mit lower < upper");

@@ -99,7 +99,9 @@ Startwerte der Optimierung.}
 Log-Niveaus, wie im Skript '02 Funds Data'; bestimmt die Tracking
 Difference), \code{"return"} (Log-Renditeabweichungen ueber
 \code{horizon} Beobachtungen; Tracking Error) oder \code{"hybrid"}
-(gewichtete Kombination beider RMS-Fehler).}
+(gewichtete Kombination beider RMS-Fehler).
+Hinweis: Renditen und \code{horizon} zaehlen Zeilen der Daten, bei Kalendertagsdaten also
+Kalendertage (Wochenenden mit Rendite 0); Handelstagsdaten bevorzugen.}
 
 \item{loss}{Fehlermass fuer "level" und "return": "rmse" (Standard),
 "mse", "mae", "median" (Median der Betraege) oder "max". Bei "hybrid"

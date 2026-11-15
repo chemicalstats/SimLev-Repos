@@ -97,7 +97,7 @@ funds_costs(fee = 0.95, performance_fee = 5)
     \code{percent} in Prozent p. a. des Depotwerts (Geld und Bestände zum Kurs) am 31.12.
     Abgerechnet wird an jedem 31.12. im Zeitraum, im ersten (angebrochenen) Jahr anteilig nach
     Kalendertagen; ein angebrochenes letztes Jahr (Ende vor dem 31.12.) wird am letzten Tag anteilig nach
-    Kalendertagen abgerechnet (seit Entscheidung 194). Gezahlt wird
+    Kalendertagen abgerechnet. Gezahlt wird
     zuerst aus den Geldbeständen der Assets (absteigend nach Wert), dann durch Verkauf wie eine
     Steuerzahlung (mit Ordergebühr und Steuer auf den Veräußerungsgewinn; die Depotgebühr
     selbst mindert keine Steuer, § 20 Abs. 9 EStG). Sie zählt in \code{fees_paid} und mindert
@@ -294,9 +294,8 @@ funds_costs(fee = 0.95, performance_fee = 5)
     Teil (etwa einer Rente) selbst in \code{taxable_income} einrechnen.
   }
   \item{tariff}{
-    \code{income_tariff}: \code{NULL} (Standard: mitgelieferte Datei
-    \code{system.file("extdata", "steuertarif.csv", package = "SimLev")}, Rechtslage ab VZ
-    2026), ein Dateipfad (wird beim Anlegen mit \code{\link{tax_tariff}} gelesen) oder ein
+    \code{income_tariff}: \code{NULL} (Standard: neueste mitgelieferte Datei
+    \code{extdata/steuertarif_<VZ>.csv}, derzeit VZ 2026; siehe \code{\link{tax_tariff}}), ein Dateipfad (wird beim Anlegen mit \code{\link{tax_tariff}} gelesen) oder ein
     Objekt aus \code{\link{tax_tariff}}.
   }
   \item{day}{

@@ -815,6 +815,11 @@ function _run_ref_case(case; check_print = true, check_output = true, check_warn
     if get(case, "error", nothing) !== nothing
         err === nothing && return ["R bricht ab ($(case["error"])), Julia nicht"]
         _errmsg(err) == case["error"] || push!(errs, "Fehlermeldung abweichend:\n  R:  $(case["error"])\n  Jl: $(_errmsg(err))")
+        # seit 1.6.6 auch die Warnungen vor dem Abbruch (bis dahin nur der Fehlertext)
+        if check_warnings
+            rw = String.(_aslist(get(case, "warnings", nothing)))
+            rw == logger.msgs || push!(errs, "Warnungen vor dem Abbruch abweichend:\n  R:  $(rw)\n  Jl: $(logger.msgs)")
+        end
         return errs
     end
     err !== nothing && return ["Julia-Fehler: " * sprint(showerror, err) * "\n" * sprint(Base.show_backtrace, bt)[1:min(end, 3000)]]

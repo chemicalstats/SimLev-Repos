@@ -2,6 +2,7 @@
 % Please edit documentation in R/slc.R
 \name{simlev_seed}
 \alias{simlev_seed}
+\encoding{UTF-8}
 \title{Zufallszustand von SimLev setzen}
 \usage{
 simlev_seed(seed = NULL)

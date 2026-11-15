@@ -185,7 +185,7 @@ void sl_r_cov2cor(int64_t p, const double *v, double *out, int *warn)
         if (!isfinite(s)) *warn = 1;
         if (is) is[i] = s;
     }
-    /* seit 1.6.4 (C-014): ohne Speicher fuer die Hilfsspalte dieselben Werte je Element neu (bis 1.6.3 blieb out dann
+    /* seit 1.6.4: ohne Speicher fuer die Hilfsspalte dieselben Werte je Element neu (bis 1.6.3 blieb out dann
      * unbeschrieben und die Huellen gaben zufaelligen Speicher zurueck) */
     for (j = 0; j < p; j++)
         for (i = 0; i < p; i++) {

@@ -121,13 +121,13 @@ _pmax(a::Float64, b::Float64) = isnan(b) ? b : isnan(a) ? a : (b > a ? b : a)
 _pmin(a::Float64, b::Float64) = isnan(b) ? b : isnan(a) ? a : (b < a ? b : a)
 
 """
-Umgebung eines Moduls nur mit den eigenen Namen des Moduls (seit 1.6.4, Entscheidungen 59 und 72): Regeltexte
+Umgebung eines Moduls nur mit den eigenen Namen des Moduls (seit 1.6.4): Regeltexte
 (`tactical_rules`, `regime_subset`, `view_prob`) kennen in allen drei Sprachen nur den gemeinsamen RExpr-Umfang und
 eigene Variablen und Funktionen des Aufrufers, nicht die Funktionen der Sprache oder geladener Pakete (bis 1.6.3 z. B.
 `cumprod` aus `Base` über `Main`, in `regime_subset` und `view_prob` auch `minimum`, `first`, `nrow`). Eigen ist ein
 Name, dessen Bindung im Modul selbst liegt (`which(mod, s) === mod`, dokumentierte Form von `Base.binding_module`);
 mit `import Paket: f` oder `using` geholte Namen gelten als fremd. Zuerst nur in Tactical für `tactical_rules` mit der Regel „alles außer `Base`/`Core`“
-(dort waren Paketfunktionen wie `nrow` sichtbar); gemeinsam und mit der Regel des eigenen Moduls seit T3-R2.
+(dort waren Paketfunktionen wie `nrow` sichtbar); gemeinsam und mit der Regel des eigenen Moduls.
 """
 struct _UserEnv <: AbstractDict{String,Any}
     mod::Module

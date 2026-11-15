@@ -162,7 +162,7 @@
   if (is.null(to)) to <- if (ok) max(x) + cut * bw else 1
   if (!is.null(weights)) {
     weights <- .sl_dvec(weights)
-    # seit 1.6.4 eine Meldung fuer alle drei Sprachen (T4-R7; bis dahin "density: x und weights ungleich lang" aus C)
+    # seit 1.6.4 eine Meldung fuer alle drei Sprachen (bis dahin "density: x und weights ungleich lang" aus C)
     if (length(weights) != length(x)) chk_stop("ut4.kde_weights", "density")
   }
   res <- .Call(C_sl_kde, x, weights, as.double(bw), as.double(n), as.double(from), as.double(to))

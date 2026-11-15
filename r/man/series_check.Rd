@@ -19,7 +19,8 @@ vorigen vorhandenen Wert, ab der ein Sprung gemeldet wird.}
 
 \item{stale}{Mindestlaenge in Zeilen einer Folge unveraenderter Werte, die
 als stehender Kurs gemeldet wird (bei Kalendertagsdaten sind 2-4 Zeilen
-ueber Wochenenden und Feiertage normal).}
+ueber Wochenenden und Feiertage normal).
+Seit 1.6.6: aufgefuellte Tage (Attribut \code{filled} aus \code{series_align}) zaehlen nicht mit; ohne \code{filled} alle Zeilen.}
 
 \item{revert}{Ruecklauf am Folgetag als Anteil des Sprungs (0.8 = 80 \%,
 gemessen in Log-Renditen), ab dem ein Sprung als Spike gilt.}

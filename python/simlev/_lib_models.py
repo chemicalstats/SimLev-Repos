@@ -50,7 +50,7 @@ def garch11_nll(e, par, gjr=False, s2_init=None):
     """NLL an par = (mu, omega, alpha, beta[, gamma]); s2_init None: Stichprobenvarianz."""
     p = np.zeros(5)
     pv = _vec(par)
-    if pv.size not in (4, 5):                   # seit 1.6.4 wie R (B-095)
+    if pv.size not in (4, 5):                   # seit 1.6.4 wie R
         raise ValueError("garch11_nll: par muss 4 oder 5 Werte haben (mu, omega, alpha, beta[, gamma]).")
     p[:pv.size] = pv
     return _ext.slc_garch11_nll(_vec(e), p, bool(gjr), math.nan if s2_init is None else float(s2_init))
@@ -83,7 +83,8 @@ def fit_garch11(e, gjr=False, quiet=False):
         return {"mu": float(p[0]), "omega": float(p[1]), "alpha": 0.0, "beta": 0.0, "gamma": 0.0, "s2": s2, "z": z,
                 "method": "konstant", "s2_init": s2i}
     if method == "momente" and not quiet:
-        warnings.warn("GARCH: ML-Schätzung fehlgeschlagen, verwende Moment-Schätzer", UserWarning, stacklevel=2)
+        from ._pruefen import chk_msg   # seit 1.6.6; hier, damit _lib_models ohne _pruefen lädt
+        warnings.warn(chk_msg("m.garch_momente"), UserWarning, stacklevel=2)
     return {"mu": float(p[0]), "omega": float(p[1]), "alpha": float(p[2]), "beta": float(p[3]), "gamma": float(p[4]),
             "s2": s2, "z": z, "method": method, "persistence": pers, "s2_init": s2i}
 
@@ -376,7 +377,7 @@ def rolling_vol(x, window):
 
 
 def rolling_vol_days(x, day, days):
-    """seit 1.6.5 (E-T2-6): Fenster in Kalendertagen (day streng aufsteigend)."""
+    """seit 1.6.5: Fenster in Kalendertagen (day streng aufsteigend)."""
     v = _vec(x)
     out = np.empty(v.size)
     _ext.slc_rolling_vol_days(v, _vec(day), float(days), out)
@@ -384,7 +385,7 @@ def rolling_vol_days(x, day, days):
 
 
 def msgarch_stat(P):
-    """seit 1.6.5 (CR2-M-1): stationäre Verteilung wie im Kern (direkt gelöst)."""
+    """seit 1.6.5: stationäre Verteilung wie im Kern (direkt gelöst)."""
     P = np.asarray(P, dtype=np.float64)
     K = int(P.shape[0])
     out = np.empty(K)

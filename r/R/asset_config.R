@@ -119,14 +119,13 @@ asset_config <- function(
   }
   .num1(share, "share"); .num1(spread, "spread"); .num1(partial_exemption, "partial_exemption")
 
-  if (share <= 0 || share > 1) {   # C7-04: Hinweis auf die Anteil-Konvention (seit 1.6.4 ohne Eingabewert)
-    # bei 1 < share <= 100 wertfreier Hinweis (Entscheidung 12; seit 1.6.4, K43 KE)
-    stop(paste0("asset_config: share muss ein Anteil gr\u00f6\u00dfer 0 und h\u00f6chstens 1 sein (z. B. 0.6 f\u00fcr 60 %)",
-                if (share > 1 && share <= 100) chk_msg("ke.prozent_teilen") else "", "."))
+  if (share <= 0 || share > 1) {   # Hinweis auf die Anteil-Konvention (seit 1.6.4 ohne Eingabewert)
+    # bei 1 < share <= 100 wertfreier Hinweis (seit 1.6.4)
+    stop(chk_msg("m.num1", if (share > 1 && share <= 100) chk_msg("ke.prozent_teilen") else ""))
   }
   
   if (spread < 0) {
-    stop(chk_msg("e.spread_negativ"))   # seit 1.6.5 aus der Tabelle (193, Paket E)
+    stop(chk_msg("e.spread_negativ"))   # seit 1.6.5 aus der Tabelle
   }
   if (spread == Inf) chk_stop("zahl", "asset_config", "spread")   # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen)
   
@@ -138,9 +137,9 @@ asset_config <- function(
                     format(partial_exemption * 100)), call. = FALSE)
 
   if (!is.null(start)) {
-    # seit 1.6.4 nur Date, Datum-Uhrzeit oder Text (bis 1.6.3 auch Zahlen als Tage seit 1970, Faktoren und +-Inf;
-    # Entscheidung 7); Meldung ohne Eingabewert
-    # seit 1.6.5 (CR2-C-8, Entscheidung 185 K27) nach der Regel von .to_date(): vierstellige Jahreszahl vorn, danach
+    # seit 1.6.4 nur Date, Datum-Uhrzeit oder Text (bis 1.6.3 auch Zahlen als Tage seit 1970, Faktoren und +-Inf);
+    # Meldung ohne Eingabewert
+    # seit 1.6.5 nach der Regel von .to_date(): vierstellige Jahreszahl vorn, danach
     # nur eine Uhrzeit; Zeitstempel ergeben den Kalendertag ihrer eigenen Zeitzone (bis 1.6.4 as.Date: "05-01-2024"
     # still als 20.01.0005, Zeitstempel als Tag in UTC)
     st <- if (length(start) == 1L && (inherits(start, c("Date", "POSIXt")) || is.character(start)))

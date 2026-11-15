@@ -23,7 +23,7 @@
   }
   if (is.data.frame(x)) {
     if (!"date" %in% names(x))
-      stop(chk_msg("c.m_da_series", name, paste(names(x), collapse = ", "), if (ncol(x) == 1L) "; nur eine Spalte: Trennzeichen pr\u00fcfen (Semikolon-Dateien mit Semikolon als Trennzeichen und Dezimalkomma einlesen)" else ""))   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+      stop(chk_msg("c.m_da_series", name, paste(names(x), collapse = ", "), if (ncol(x) == 1L) "; nur eine Spalte: Trennzeichen pr\u00fcfen (Semikolon-Dateien mit Semikolon als Trennzeichen und Dezimalkomma einlesen)" else ""))   # seit 1.6.5 sprachneutral
     vc <- if ("value" %in% names(x)) "value" else {
       txt <- .num_text_cols(x, "date"); if (length(txt)) .num_text_stop(x, txt, name)
       num <- setdiff(names(x)[vapply(x, is.numeric, TRUE)], "date")
@@ -32,24 +32,24 @@
                                             name, num[1], paste(num[-1], collapse = ", ")))
       num[1]
     }
-    if (is.factor(x[[vc]])) chk_stop("spalte_faktor", "result_analysis", vc)   # Entscheidung 15
+    if (is.factor(x[[vc]])) chk_stop("spalte_faktor", "result_analysis", vc)
     if (!is.numeric(x[[vc]])) {
       if (length(.num_text_cols(x[vc]))) .num_text_stop(x, vc, name)
       stop(chk_msg("c.m_da_series_3", name, vc))   # seit 1.6.4 ohne Klasse
     }
-    if (is.factor(x$date)) chk_stop("spalte_faktor", "result_analysis", "date")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 Text)
+    if (is.factor(x$date)) chk_stop("spalte_faktor", "result_analysis", "date")   # seit 1.6.4 (bis 1.6.3 Text)
     v <- as.numeric(x[[vc]]); d <- .to_date(x$date, sprintf("'%s': Spalte 'date'", name))
     fm <- attr(x, "filled")                                   # gefuellte Tage aus series_align()
     j <- if (is.matrix(fm) && nrow(fm) == length(v)) { if (vc %in% colnames(fm)) vc else if (ncol(fm) == 1L) 1L else NULL } else NULL
     fl <- if (is.null(j)) rep(FALSE, length(v)) else as.logical(fm[, j]) %in% TRUE
     idx <- which(!is.na(d)); idx <- idx[order(d[idx])]          # Zeilen ohne Datum weg, nach Datum sortieren
-    # seit 1.6.5 (CR2-D-10): Hinweis auf Zeilen ohne Datum
+    # seit 1.6.5: Hinweis auf Zeilen ohne Datum
     if (length(idx) < length(d)) message(chk_msg("c.da_ohne_datum", name, length(d) - length(idx)))
     d <- d[idx]; v <- v[idx]; fl <- fl[idx]
     dup <- duplicated(d, fromLast = TRUE)
     if (any(dup)) {
       message(sprintf("Hinweis: '%s' hat %d doppelte Daten; der letzte Wert je Datum wird verwendet.", name, sum(dup)))
-      # seit 1.6.5 (CR2-D-10): je Datum der letzte vorhandene Wert (bis 1.6.4 die letzte Zeile, auch mit NA)
+      # seit 1.6.5: je Datum der letzte vorhandene Wert (bis 1.6.4 die letzte Zeile, auch mit NA)
       g <- cumsum(!duplicated(d)); sel <- which(!dup)
       okv <- which(!is.na(v)); lo <- tapply(okv, g[okv], max)
       m <- match(g[sel], as.integer(names(lo))); sel[!is.na(m)] <- lo[m[!is.na(m)]]
@@ -61,9 +61,8 @@
     d <- d[r]; v <- v[r]; fl <- fl[r]
     if (anyNA(v)) { fl <- fl | is.na(v); v <- .fill_na(v, "locf") }   # innere Luecken: LOCF, als gefuellt markiert
     bad <- which(!is.finite(v) | v <= 0)
-    # seit 1.6.5 (CR2-D-10) "nicht endlich oder <= 0" (bis 1.6.4 "<= 0" auch fuer Inf)
-    if (length(bad)) stop(sprintf("'%s': Wertspalte '%s' muss positive Niveaus enthalten (Kurse oder Indexst\u00e4nde, keine Renditen); %d Werte nicht endlich oder <= 0, z. B. am %s.",
-                                  name, vc, length(bad), format(d[bad[1]])))   # seit 1.6.4 ohne den Wert
+    # seit 1.6.5 "nicht endlich oder <= 0" (bis 1.6.4 "<= 0" auch fuer Inf)
+    if (length(bad)) stop(chk_msg("m.da_series", name, vc, length(bad), format(d[bad[1]])))   # seit 1.6.4 ohne den Wert
     if (length(v) < 2L) stop(chk_msg("c.m_da_series_5", name))
     return(list(name = name, date = d, value = v, filled = fl, worth = NULL, flows = NULL, result = NULL))
   }
@@ -91,11 +90,10 @@
 #' @keywords internal
 #' @noRd
 .da_deflate <- function(s, inflation) {
-  # seit 1.6.5 (CR2-X5-2): benannter Vektor (Datumsnamen) ist auch mit Laenge 1 ein Preisindex (wie Julia)
+  # seit 1.6.5: benannter Vektor (Datumsnamen) ist auch mit Laenge 1 ein Preisindex (wie Julia)
   cpi <- if (is.numeric(inflation) && length(inflation) == 1L && is.null(names(inflation))) (1 + inflation / 100)^(as.numeric(s$date - s$date[1]) / 365.25)
          else .cpi_level(inflation, data.frame(date = s$date), s$date, "inflation")
-  if (anyNA(cpi)) stop(sprintf("inflation: Preisindex erst ab %s bekannt, die Reihe '%s' beginnt am %s.",
-                               format(s$date[which(!is.na(cpi))[1]]), s$name, format(s$date[1])))
+  if (anyNA(cpi)) stop(chk_msg("m.da_deflate", format(s$date[which(!is.na(cpi))[1]]), s$name, format(s$date[1])))
   f <- cpi / cpi[1]
   s$defl <- f                                                 # fuer den realen risikolosen Zins
   s$value <- s$value / f
@@ -130,7 +128,7 @@
 #' gleiche Konvention und gleiches Verfahren wie die Engine (simulation()$cagr): mit
 #' Einzahlungen nach dem Starttag XIRR ueber .xirr_rate() (Startbetrag brutto, Kalendertage /
 #' 365,25, adaptive Klammer, auch bei Beinahe-Totalverlust und sehr hohen Renditen), sonst die
-#' CAGR aus dem Startbetrag brutto (seit 1.6.5, Entscheidung 200: Kaufkosten am Starttag zaehlen
+#' CAGR aus dem Startbetrag brutto (seit 1.6.5: Kaufkosten am Starttag zaehlen
 #' wie in simulation(); bis dahin aus dem Depotwert am Starttag), ohne invested aus dem Depotwert.
 #' @noRd
 .da_mwrr <- function(s) {
@@ -178,7 +176,7 @@
   r <- vk[-1] / vk[-length(vk)] - 1                           # Renditen von echtem zu echtem Wert
   rfl <- .da_rf(s$date, rate, kk, s$defl); rf <- rfl$r
   yrs <- as.numeric(s$date[length(s$date)] - s$date[1]) / 365.25
-  # seit 1.6.5 (Entscheidung 200, M4): bei einem Ergebnis von simulation() Bezug auf den Indexstand vor den
+  # seit 1.6.5: bei einem Ergebnis von simulation() Bezug auf den Indexstand vor den
   # Kaufkosten des Starttags (Basis 100 von result_index(), wie ttwror bzw. cagr der Engine); bis dahin value[1]
   b0 <- if (!is.null(s$result)) 100 else s$value[1]
   tot <- s$value[length(s$value)] / b0 - 1
@@ -186,18 +184,20 @@
   vol <- .sl_sd(r) * sqrt(ppy)
   ex <- r - rf
   down <- ex[ex < 0]
-  # seit 1.6.5 (CR2-I-6, Entscheidungen 186 M7, 187): Streuung im Rundungsrauschen gilt als 0 wie im Kern
+  # seit 1.6.5: Streuung im Rundungsrauschen gilt als 0 wie im Kern
   # (sd <= 16 sqrt(N) eps (1 + max|x|)); Sharpe dann NA mit Hinweis (bis 1.6.4 um 1e13)
   sdx <- .sl_sd(ex)
   zero_vol <- !isTRUE(sdx > 16 * sqrt(length(ex)) * .Machine$double.eps * (1 + max(abs(ex))))
   peak <- cummax(s$value); dd <- 1 - s$value / peak
   mdd <- max(dd)
-  ulcer <- sqrt(mean(dd^2))
+  # seit 1.6.6 Ulcer Index (und UPI) nur ueber Zeilen mit echten Werten wie die Renditen (aufgefuellte Tage zaehlten
+  # den Rueckgang des Vortags mehrfach); Teiler weiter Zahl dieser Zeilen samt Startzeile
+  ulcer <- sqrt(mean(dd[kk]^2))
   m <- .da_period_values(s$date, s$value, "month")
   mr <- c(m$value[1] / m$start_value, m$value[-1] / m$value[-length(m$value)]) - 1
   y <- .da_period_values(s$date, s$value, "year")
   yr <- c(y$value[1] / y$start_value, y$value[-1] / y$value[-length(y$value)]) - 1
-  # seit 1.6.4 (B-110) ein quantile() je Renditereihe fuer alle Stufen (bis 1.6.3 je Stufe zweimal): dieselben
+  # seit 1.6.4 ein quantile() je Renditereihe fuer alle Stufen (bis 1.6.3 je Stufe zweimal): dieselben
   # Ordnungsstatistiken; r und mr sind Quotienten - 1 und enthalten keine -0, die Werte haben also dieselben Bits
   q_d <- stats::setNames(stats::quantile(r, as.vector(var_levels), names = FALSE), names(var_levels))
   q_m <- stats::setNames(stats::quantile(mr, as.vector(var_levels), names = FALSE), names(var_levels))
@@ -206,7 +206,7 @@
   var_m <- -q_m
   cvar_m <- vapply(q_m, function(q) -mean(mr[mr <= q]), 0)
   ddt <- .da_drawdowns(s$date, s$value, top = 1e6)
-  # seit 1.6.4 fuer die Tabelle drawdowns gemerkt (B-079; dort deren Kopf, gleiche stabile Sortierung)
+  # seit 1.6.4 fuer die Tabelle drawdowns gemerkt (dort deren Kopf, gleiche stabile Sortierung)
   if (!is.null(dd_memo) && nrow(ddt) < 1e6) dd_memo$l[[length(dd_memo$l) + 1L]] <- list(s$date, s$value, ddt)
   rf_ann <- rfl$ann
   out <- c(
@@ -244,8 +244,7 @@
   vs <- s$value[is]; vb <- b$value[ib]
   keep <- !(s$filled[is][-1] | b$filled[ib][-1])
   if (sum(keep) < 3L)
-    stop(sprintf("Benchmark '%s' und Reihe '%s' haben zu wenige gemeinsame Daten (%d gemeinsame Renditen, mindestens 3).",
-                 b$name, s$name, sum(keep)), call. = FALSE)
+    stop(chk_msg("m.da_benchmark", b$name, s$name, sum(keep)), call. = FALSE)
   kk <- c(1L, which(keep) + 1L)
   rs <- vs[kk][-1] / vs[kk][-length(kk)] - 1; rb <- vb[kk][-1] / vb[kk][-length(kk)] - 1
   rfl <- .da_rf(common, rate[is], kk, if (!is.null(s$defl)) s$defl[is] else NULL); rf <- rfl$r
@@ -262,7 +261,7 @@
   dnc <- if (any(dn)) gm(mrs[dn]) / gm(mrb[dn]) else NA_real_
   sharpe_s <- mean(es) * ppy / (.sl_sd(es) * sqrt(ppy))
   rf_ann <- rfl$ann
-  cc <- .sl_cor(rs, rb)                     # seit 1.6.4 einmal (Entscheidung 156; bis 1.6.3 zweimal, doppelte Warnung)
+  cc <- .sl_cor(rs, rb)                     # seit 1.6.4 einmal (bis 1.6.3 zweimal, doppelte Warnung)
   c(alpha = alpha, beta = beta, correlation = cc, r_squared = cc^2,
     correlation_up = if (sum(rb > 0) > 2) .sl_cor(rs[rb > 0], rb[rb > 0]) else NA_real_,
     correlation_down = if (sum(rb < 0) > 2) .sl_cor(rs[rb < 0], rb[rb < 0]) else NA_real_,
@@ -270,7 +269,7 @@
     active_return = cagr_s - cagr_b, tracking_error = te,
     information_ratio = if (te > 0) mean(rs - rb) * ppy / te else NA_real_,
     m2 = sharpe_s * .sl_sd(rb) * sqrt(ppy) + rf_ann,
-    treynor = if (!is.na(beta) && beta != 0) (mean(es) * ppy) / beta else NA_real_)   # seit 1.6.4 (Entscheidung 146): Beta NaN bei Benchmark ohne Schwankung
+    treynor = if (!is.na(beta) && beta != 0) (mean(es) * ppy) / beta else NA_real_)   # seit 1.6.4: Beta NaN bei Benchmark ohne Schwankung
 }
 
 #' Monatsrenditen-Tabelle (Jahr x Monat, plus Jahr)
@@ -385,6 +384,42 @@
 #' Up-/Down-Capture (Monatsbasis), Capture Spread, aktive Rendite, Tracking
 #' Error, Information Ratio, M² (Modigliani) und Treynor.
 #'
+#' VaR und CVaR (historisch, je Tag und je Monat, Verluste positiv):
+#' \eqn{VaR_\alpha = -q_\alpha} mit dem Quantil \eqn{q_\alpha} der Renditen nach
+#' Typ 7 (lineare Interpolation, Standard von \code{quantile()}) und
+#' \eqn{CVaR_\alpha} = minus dem Mittel aller Renditen \eqn{\le q_\alpha}. So
+#' rechnen auch PerformanceAnalytics (\code{ES(method = "historical")}) und
+#' empyrical; die Werte sind mit diesen Paketen vergleichbar.
+#' \code{\link[=scenario_risk]{scenario_risk()}} rechnet dagegen nach Rockafellar & Uryasev (2002):
+#' VaR als Quantil Typ 1, CVaR als Mittel ueber genau die
+#' Wahrscheinlichkeitsmasse \eqn{\alpha} der schlechtesten Szenarien, das
+#' Grenzszenario anteilig. Dieser Weg ist kohaerent, faellt monoton in
+#' \eqn{\alpha} und passt zu ungleich gewichteten Szenarien (etwa nach
+#' \code{\link[=scenario_entropy_pooling]{scenario_entropy_pooling()}}). Auf denselben Renditen
+#' unterscheiden sich beide meist erst in der vierten Stelle.
+#'
+#' Formeln der Benchmark-Kennzahlen (Renditen \eqn{r_t} der Reihe und
+#' \eqn{b_t} des Benchmarks auf den gemeinsamen echten Tagen, \eqn{r_f}
+#' risikoloser Zins je Periode, \eqn{ppy} Perioden je Jahr, Mittelwerte
+#' \eqn{\bar x} arithmetisch, \eqn{sd} mit Teiler \eqn{n - 1}):
+#' \itemize{
+#' \item Tracking Error \eqn{TE = sd(r - b)\sqrt{ppy}}, Information Ratio
+#' \eqn{IR = \overline{(r - b)}\, ppy / TE} (Grinold & Kahn);
+#' \item Beta \eqn{\beta = cov(r - r_f, b - r_f) / var(b - r_f)}, Treynor
+#' \eqn{= \overline{(r - r_f)}\, ppy / \beta};
+#' \item Up-Capture (Down-Capture): geometrisches Mittel der Monatsrenditen
+#' der Reihe in den Monaten mit Benchmarkrendite \eqn{> 0} (\eqn{< 0}),
+#' \eqn{(\prod (1 + r_m))^{1/n} - 1}, geteilt durch dasselbe Mittel des
+#' Benchmarks in diesen Monaten (Art von Morningstar); Capture Spread =
+#' Up- minus Down-Capture;
+#' \item Sharpe \eqn{= \overline{(r - r_f)}\, ppy / (sd(r - r_f)\sqrt{ppy})}
+#' (arithmetisch nach Sharpe 1994, wie quantstats und empyrical).
+#' }
+#' Schiefe und Kurtosis (Exzess) sind die stichprobenbereinigten Groessen
+#' G1 und G2. PerformanceAnalytics rechnet Information Ratio, Treynor und
+#' standardmaessig auch Sharpe geometrisch und die Capture-Kennzahlen auf
+#' anderer Grundlage; die Werte weichen daher ab.
+#'
 #' @param x Ein \code{SimLevResult}, ein \code{data.frame(date, value)} oder
 #'   eine (benannte) Liste davon, z. B. mehrere gespeicherte Laeufe (siehe
 #'   Details).
@@ -479,6 +514,7 @@
 #' plot(da, type = "annual")
 #' @seealso [result_index()], [simulation()], [tactical_simulation()],
 #'   [series_align()] fuer eigene Kursreihen
+#' @encoding UTF-8
 #' @export
 result_analysis <- function(x, benchmark = NULL, risk_free = 0, rolling_years = 3,
                           var_levels = c(0.01, 0.05, 0.10), top_drawdowns = 10, inflation = NULL) {
@@ -492,7 +528,7 @@ result_analysis <- function(x, benchmark = NULL, risk_free = 0, rolling_years = 
   chk_num1(rolling_years, fn, "rolling_years")   # seit 1.6.4 endlich (Inf lief still ohne rollierende Kennzahlen)
   if (!is.numeric(var_levels) || !length(var_levels) || anyNA(var_levels) || any(var_levels <= 0 | var_levels >= 1))
     stop(chk_msg("c.m_result_analysis_3"))
-  # seit 1.6.4 (B-052, B-045, B-012): var_levels ohne doppelte Werte (doppelte Kennzahlnamen), top_drawdowns eine
+  # seit 1.6.4: var_levels ohne doppelte Werte (doppelte Kennzahlnamen), top_drawdowns eine
   # ganze Zahl >= 0 oder Inf (alle; bis 1.6.3 schnitt R gebrochene Werte ab und nahm -2 als "alle bis auf zwei"),
   # risk_free und inflation als einzelne Zahl endlich (inflation > -100)
   if (anyDuplicated(var_levels)) chk_stop("e1.doppelt", fn, "var_levels")
@@ -500,7 +536,7 @@ result_analysis <- function(x, benchmark = NULL, risk_free = 0, rolling_years = 
         (identical(as.numeric(top_drawdowns), Inf) || (is.finite(top_drawdowns) && top_drawdowns == trunc(top_drawdowns) &&
                                                        top_drawdowns >= 0))))
     chk_stop("e1.ganz_inf", fn, "top_drawdowns", chk_fmt(0))
-  for (a in list(risk_free, inflation)) {   # Entscheidung 15: kein Faktor
+  for (a in list(risk_free, inflation)) {   # kein Faktor
     if (is.factor(a)) chk_stop("faktor", fn, if (identical(a, risk_free)) "risk_free" else "inflation")
     .no_factor_df(a, fn)
   }
@@ -522,12 +558,12 @@ result_analysis <- function(x, benchmark = NULL, risk_free = 0, rolling_years = 
     }
   }
   for (s in ser) if (sum(!s$filled[-1]) < 2L)
-    stop(sprintf("'%s': zu kurz (%d Renditen ohne gef\u00fcllte Tage, mindestens 2).", s$name, sum(!s$filled[-1])))
+    stop(chk_msg("m.result_analysis", s$name, sum(!s$filled[-1])))
   if (!is.null(inflation)) {
     ser <- lapply(ser, .da_deflate, inflation = inflation)
     if (!is.null(bname)) bser <- ser[[bname]]
   }
-  # Prozent p. a. je Zeile; seit 1.6.4 je Datumsreihe gemerkt, wenn die Rechnung ohne Meldung blieb (B-110; sonst je
+  # Prozent p. a. je Zeile; seit 1.6.4 je Datumsreihe gemerkt, wenn die Rechnung ohne Meldung blieb (sonst je
   # Aufruf neu wie bisher, Meldungen in gleicher Zahl)
   rf_memo <- list()
   rf_of <- function(s) {
@@ -548,7 +584,7 @@ result_analysis <- function(x, benchmark = NULL, risk_free = 0, rolling_years = 
   f_met <- function(s) .da_metrics(s, rf_of(s), ppy_of(s), var_levels, dd_memo)
   met <- if (quiet) matrix(c(m1, vapply(ser[-1], f_met, m1)), nrow = length(m1), dimnames = list(names(m1), names(ser)))
          else vapply(ser, function(s) .da_metrics(s, rf_of(s), ppy_of(s), var_levels, dd_memo), m1)
-  # seit 1.6.5 (CR2-I-6): Hinweis je Reihe mit Sharpe NA bei bestimmter Volatilitaet (Ueberrendite ohne Schwankung)
+  # seit 1.6.5: Hinweis je Reihe mit Sharpe NA bei bestimmter Volatilitaet (Ueberrendite ohne Schwankung)
   for (nm in colnames(met)) if (is.na(met["sharpe", nm]) && !is.na(met["volatility", nm])) message(chk_msg("c.da_sharpe", nm))
   bm <- NULL
   if (!is.null(bser)) {
@@ -687,7 +723,7 @@ summary.SimLevAnalysis <- function(object, ...) {
   for (nm in names(object$drawdowns)) {
     cat(sprintf("\n  Gr\u00f6\u00dfte Drawdowns: %s\n", nm))
     d <- object$drawdowns[[nm]]
-    if (!nrow(d)) { cat("  (keine Drawdowns)\n"); next }      # seit 1.6.5 (CR2-X10-2) statt der leeren Tabelle
+    if (!nrow(d)) { cat("  (keine Drawdowns)\n"); next }      # seit 1.6.5 statt der leeren Tabelle
     d$depth <- sprintf("%.2f %%", 100 * d$depth)
     print(utils::head(d, 5), row.names = FALSE)
   }
@@ -700,7 +736,7 @@ summary.SimLevAnalysis <- function(object, ...) {
 plot.SimLevAnalysis <- function(x, type = c("overview", "growth", "drawdown", "rolling", "annual", "monthly"),
                                 series = 1, metric = "cagr", ...) {
   type <- match.arg(type)
-  # seit 1.6.5 (CR2-C-4): genau ein Name oder eine ganze Zahl 1..k, in allen drei Sprachen gleich geprueft
+  # seit 1.6.5: genau ein Name oder eine ganze Zahl 1..k, in allen drei Sprachen gleich geprueft
   if (type == "monthly" && !(length(series) == 1L && !is.na(series) &&
                              ((is.character(series) && series %in% names(x$monthly)) ||
                               (is.numeric(series) && !is.factor(series) && series == trunc(series) &&
@@ -709,7 +745,7 @@ plot.SimLevAnalysis <- function(x, type = c("overview", "growth", "drawdown", "r
   if (type %in% c("overview", "rolling") && !metric %in% c("cagr", "volatility", "sharpe", "max_drawdown", "beta", "excess_cagr"))
     stop(chk_msg("c.m_plot_simlevanalysis_2"))
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
-  cols <- rep_len(c("#2C6E9B", "#B5562B", "#3E8E5A", "#8A5BA8", "#C49A2C", "#4A4A4A"), length(x$series))   # seit 1.6.5 (CR2-M-10)
+  cols <- rep_len(c("#2C6E9B", "#B5562B", "#3E8E5A", "#8A5BA8", "#C49A2C", "#4A4A4A"), length(x$series))   # seit 1.6.5
   nms <- names(x$series)
   base_par <- function() graphics::par(mar = c(3.6, 4.4, 2.4, 1), mgp = c(2.5, 0.6, 0), las = 1, cex.axis = 0.85)
   p_growth <- function() {

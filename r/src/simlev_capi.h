@@ -377,7 +377,7 @@ inline NumMat new_mat(int nr, int nc) {
 }
 
 // Attribut ueber ein Symbol setzen (names, class; value gehalten), Zeichen und Text-Skalar anlegen: unter rcall
-// (seit 1.6.4, K43 T1-B2; bis dahin direkt, ein Allokationsfehler sprang per longjmp ueber die C++-Rahmen)
+// (seit 1.6.4; bis dahin direkt, ein Allokationsfehler sprang per longjmp ueber die C++-Rahmen)
 inline void set_attr_sym(SEXP x, SEXP sym, SEXP value) {
   rcall([&]() {
     Rf_setAttrib(x, sym, value);
@@ -402,7 +402,7 @@ inline void set_attr(SEXP x, const char* name, SEXP value) {
 // wrap(): Skalare und Container als neue R-Objekte
 // ---------------------------------------------------------------------------
 
-// seit 1.6.4 (K43 T1-B2) ueber sl::alloc bzw. rcall (gehalten bis zum Ende des .Call)
+// seit 1.6.4 ueber sl::alloc bzw. rcall (gehalten bis zum Ende des .Call)
 inline SEXP wrap(double v) { SEXP x = alloc(REALSXP, 1); REAL(x)[0] = v; return x; }
 inline SEXP wrap(int v) { SEXP x = alloc(INTSXP, 1); INTEGER(x)[0] = v; return x; }
 inline SEXP wrap(bool v) { SEXP x = alloc(LGLSXP, 1); LOGICAL(x)[0] = v ? 1 : 0; return x; }
@@ -434,7 +434,7 @@ void fill_list(SEXP res, SEXP names, R_xlen_t i, const char* name, const T& valu
 
 template <class... Args> SEXP named_list(const Args&... args) {
   const R_xlen_t n = (R_xlen_t) (sizeof...(Args) / 2);
-  SEXP res = alloc(VECSXP, n);   // seit 1.6.4 (K43 T1-B2) Liste, Namen und Attribut unter rcall
+  SEXP res = alloc(VECSXP, n);   // seit 1.6.4 Liste, Namen und Attribut unter rcall
   SEXP names = alloc(STRSXP, n);
   detail::fill_list(res, names, 0, args...);
   set_attr_sym(res, R_NamesSymbol, names);

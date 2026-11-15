@@ -57,7 +57,7 @@ static PyObject *slc_opt_wsize(PyObject *self, PyObject *args)
     return PyLong_FromLongLong((long long) sl_opt_wsize(m, n));
 }
 
-/* seit 1.6.4 (B-028): maxit/maxfev nur im Bereich von int umwandeln (bis 1.6.3 undefiniert ab 2^31) */
+/* seit 1.6.4: maxit/maxfev nur im Bereich von int umwandeln (bis 1.6.3 undefiniert ab 2^31) */
 static int ctrl_int_ok(double a, double b)
 {
     if (a >= -2147483648.0 && a <= 2147483647.0 && b >= -2147483648.0 && b <= 2147483647.0) return 1;
@@ -65,7 +65,7 @@ static int ctrl_int_ok(double a, double b)
     return 0;
 }
 
-/* seit 1.6.4 (B-029): Arbeitsfeld mindestens so lang wie sein Kopf und wie fuer BFGS mit seiner Dimension (wie die
+/* seit 1.6.4: Arbeitsfeld mindestens so lang wie sein Kopf und wie fuer BFGS mit seiner Dimension (wie die
  * R-Huelle check_ws); bis 1.6.3 las sl_opt_dim auch aus zu kurzen Feldern */
 static int ws_ok(const Py_buffer *ws)
 {
@@ -94,7 +94,7 @@ static PyObject *slc_opt_init(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OiOOO(dddddd)Op", &ows, &m, &ox, &olo, &ohi, &c_maxit, &c_maxfev, &c.reltol,
                           &c.gtol, &c.xtol, &c.fnscale, &ops, &have_grad))
         return NULL;
-    if (!ctrl_int_ok(c_maxit, c_maxfev)) return NULL;   /* seit 1.6.4 (B-028) */
+    if (!ctrl_int_ok(c_maxit, c_maxfev)) return NULL;   /* seit 1.6.4 */
     c.maxit = (int) c_maxit;
     c.maxfev = (int) c_maxfev;
     if (dbuf(ox, &x, 0, -1, "par") < 0) return NULL;
@@ -217,7 +217,7 @@ static PyObject *slc_opt_minimize_test(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "iiOOO(dddddd)Op", &id, &m, &ox, &olo, &ohi, &c_maxit, &c_maxfev, &c.reltol,
                           &c.gtol, &c.xtol, &c.fnscale, &ops, &use_grad))
         return NULL;
-    if (!ctrl_int_ok(c_maxit, c_maxfev)) return NULL;   /* seit 1.6.4 (B-028) */
+    if (!ctrl_int_ok(c_maxit, c_maxfev)) return NULL;   /* seit 1.6.4 */
     c.maxit = (int) c_maxit;
     c.maxfev = (int) c_maxfev;
     if (dbuf(ox, &x, 1, -1, "par") < 0) return NULL;

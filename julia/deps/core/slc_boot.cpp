@@ -113,7 +113,7 @@ int sl_boot_idx_stationary(sl_ctx *cx, sl_rng *r, int n_src, int n_out, double L
     double p, g;
     int i = 0, len, start, t, st;
     if (n_src < 1) return sl_fail(cx, SL_EARG, "Keine Quellzeilen");
-    /* seit 1.6.4 (B-003, A-033): L endlich; bis 1.6.3 ergab L = Inf (int) NaN und einen Ganzzahlueberlauf */
+    /* seit 1.6.4: L endlich; bis 1.6.3 ergab L = Inf (int) NaN und einen Ganzzahlueberlauf */
     if (!(L >= 1.0 && L <= DBL_MAX)) return sl_fail(cx, SL_EARG, "L muss eine endliche Zahl >= 1 sein");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
     p = 1.0 / L;
@@ -132,7 +132,7 @@ int sl_boot_idx_stationary(sl_ctx *cx, sl_rng *r, int n_src, int n_out, double L
     return SL_OK;
 }
 
-/* stationäre Verteilung: seit 1.6.5 direkt (sl_markov_stat_exact, slc_msgarch.cpp; CR2-M-1, CR1-Y10-1),
+/* stationäre Verteilung: seit 1.6.5 direkt (sl_markov_stat_exact, slc_msgarch.cpp),
  * nur bei singulärem System die Potenziteration wie bis 1.6.4 (höchstens 2000 Schritte) */
 static void stationary_dist(int K, const double *P, double *pi, double *nw)
 {
@@ -163,7 +163,7 @@ int sl_boot_idx_regime(sl_ctx *cx, sl_rng *r, int n, const int32_t *regimes, int
     double *pi, *nw, *row, s = 0.0;
     if (K < 1) return sl_fail(cx, SL_EARG, "Übergangsmatrix ist leer");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
-    if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");   /* seit 1.6.4 eigene Meldung (A-066) */
+    if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");   /* seit 1.6.4 eigene Meldung */
     if (!slc_all_finite((int64_t) K * K, trans)) return sl_fail(cx, SL_ENONFINITE, "Übergangsmatrix enthält nicht endliche Werte");
     cnt = (int *) calloc((size_t) (2 * (K + 1) + n + 1), sizeof(int));
     pi = (double *) malloc(3 * (size_t) K * sizeof(double));
@@ -199,7 +199,7 @@ int sl_boot_idx_tails(sl_ctx *cx, sl_rng *r, int n_out, double p_l, double p_r, 
     int t, st;
     if (nb == 0) return sl_fail(cx, SL_EARG, "Keine Bulk-Beobachtungen");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
-    /* seit 1.6.4 (A-033, B-030): Anzahlen >= 0 und Indizes >= 1 (bis 1.6.3 gab der Kern z. B. -3 als Zeile zurueck) */
+    /* seit 1.6.4: Anzahlen >= 0 und Indizes >= 1 (bis 1.6.3 gab der Kern z. B. -3 als Zeile zurueck) */
     if (nb < 0 || nl < 0 || nr < 0) return sl_fail(cx, SL_EARG, "interner Fehler: negative Anzahl von Indizes");
     if ((st = check_idx(cx, nb, bulk_idx, INT32_MAX, "bulk_idx")) != SL_OK) return st;
     if ((st = check_idx(cx, nl, left_idx, INT32_MAX, "left_idx")) != SL_OK) return st;
@@ -207,7 +207,7 @@ int sl_boot_idx_tails(sl_ctx *cx, sl_rng *r, int n_out, double p_l, double p_r, 
     for (t = 0; t < n_out; t++) {
         double u = sl_unif01(r);
         if (u < p_l && nl > 0) idx[t] = left_idx[draw_int(r, nl)];
-        /* seit 1.6.5 (CR1-R2-1): ein leerer linker Rand fällt in die Mitte (bis 1.6.4 in den rechten Rand) */
+        /* seit 1.6.5: ein leerer linker Rand fällt in die Mitte (bis 1.6.4 in den rechten Rand) */
         else if (u >= p_l && u < p_l + p_r && nr > 0) idx[t] = right_idx[draw_int(r, nr)];
         else idx[t] = bulk_idx[draw_int(r, nb)];
     }
@@ -223,7 +223,7 @@ int sl_boot_wild(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, int typ
     double *mu;
     int i, j, st;
     if (type < 0 || type > 2) return sl_fail(cx, SL_EARG, "wild_type muss 0, 1 oder 2 sein (erhalten: %d)", type);
-    if (k < 0) return sl_fail(cx, SL_EARG, "k muss >= 0 sein");   /* seit 1.6.4 eigene Meldung (A-066) */
+    if (k < 0) return sl_fail(cx, SL_EARG, "k muss >= 0 sein");   /* seit 1.6.4 eigene Meldung */
     if (n < 1) return sl_fail(cx, SL_ESMALL, "Keine Quellzeilen");
     mu = (double *) malloc(((size_t) k + 1) * sizeof(double));
     if (mu == NULL) return sl_fail(cx, SL_ENOMEM, "Bootstrap: kein Speicher");
@@ -246,7 +246,7 @@ int sl_boot_reset(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, double
 {
     int t, j, flipped = 0;
     if (!(p_break >= 0.0 && p_break <= 1.0)) return sl_fail(cx, SL_EARG, "p_break muss in [0, 1] liegen");
-    /* seit 1.6.4 (B-030): bis 1.6.3 meldete der Kern bei n < 0 bzw. k < 0 Erfolg, ohne out zu beschreiben */
+    /* seit 1.6.4: bis 1.6.3 meldete der Kern bei n < 0 bzw. k < 0 Erfolg, ohne out zu beschreiben */
     if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");
     if (k < 0) return sl_fail(cx, SL_EARG, "k muss >= 0 sein");
     for (t = 0; t < n; t++) {
@@ -263,7 +263,7 @@ int sl_boot_reset(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, double
 static double rgpd(sl_rng *r, double scale, double shape)
 {
     const double u = sl_unif01(r), lu = log(u), x = -shape * lu;
-    /* seit 1.6.5 (CR1-Y23-1): Grenzfall nur bei shape = 0 oder unterlaufendem shape log u (bis 1.6.4 schon
+    /* seit 1.6.5: Grenzfall nur bei shape = 0 oder unterlaufendem shape log u (bis 1.6.4 schon
      * bei |shape| < 1e-10, relativer Fehler bis 1.8e-9) */
     if (shape == 0.0 || fabs(x) < DBL_MIN) return -scale * lu;
     return scale * expm1(x) / shape;
@@ -331,7 +331,7 @@ static void cross_step(cross_state *cs, double *out, int n_out, int t, double ba
 {
     int c;
     for (c = 0; c < cs->m; c++) {
-        /* seit 1.6.5 (CR1-1): erster Tag mit der Startvarianz s2_init (bis 1.6.4 schon fortgeschrieben mit eps = 0) */
+        /* seit 1.6.5: erster Tag mit der Startvarianz s2_init (bis 1.6.4 schon fortgeschrieben mit eps = 0) */
         double s2 = t == 0 ? cs->s2[c] : cs->om[c] + cs->al[c] * cs->eps[c] * cs->eps[c] + cs->be[c] * cs->s2[c], e, g;
         if (s2 < VFLOOR) s2 = VFLOOR;
         cs->s2[c] = s2;
@@ -352,11 +352,11 @@ int sl_boot_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, double mu, 
     cross_state cs;
     double s2 = s2_init, eps = 0.0;
     int t, st;
-    if (!(omega > 0)) return sl_fail(cx, SL_EARG, "omega muss > 0 sein");   /* seit 1.6.4 auch NaN (A-066) */
+    if (!(omega > 0)) return sl_fail(cx, SL_EARG, "omega muss > 0 sein");   /* seit 1.6.4 auch NaN */
     if (nv == 0) return sl_fail(cx, SL_EARG, "Keine gültigen Residuen");
     if (base < 0 || base >= k) return sl_fail(cx, SL_EARG, "interner Fehler: Basisreihe außerhalb 0 ... %d", k - 1);
     if ((st = check_idx(cx, nv, valid, n_src, "valid")) != SL_OK) return st;
-    /* seit 1.6.4 (B-030): gezogene Residuen endlich (bis 1.6.3 rechnete der Kern mit NaN in z_base still weiter) */
+    /* seit 1.6.4: gezogene Residuen endlich (bis 1.6.3 rechnete der Kern mit NaN in z_base still weiter) */
     for (t = 0; t < nv; t++)
         if (!isfinite(z_base[valid[t] - 1])) return sl_fail(cx, SL_ENONFINITE, "z_base enthält nicht endliche Werte");
     if ((st = cross_init(cx, &cs, m, n_src, k, base, cross_cols, cmu, com, cal, cbe, cratio, cs2, z_cross)) != SL_OK) return st;
@@ -364,7 +364,7 @@ int sl_boot_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, double mu, 
         const double ind = (eps < 0.0) ? 1.0 : 0.0;
         double rb;
         int ts;
-        /* seit 1.6.5 (CR1-1, Entscheidung 185 K1): der erste Tag hat die Langfrist-Varianz s2_init; bis 1.6.4
+        /* seit 1.6.5: der erste Tag hat die Langfrist-Varianz s2_init; bis 1.6.4
          * rechnete schon er omega + beta s2_init mit eps = 0 (Varianz rund alpha zu niedrig) */
         if (t > 0) s2 = omega + (alpha + gamma * ind) * eps * eps + beta * s2;
         if (s2 < VFLOOR) s2 = VFLOOR;
@@ -394,7 +394,7 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, c
     int i, j, t, st, rg, tvtp = 0;
     if (K < 1) return sl_fail(cx, SL_EARG, "Anzahl Regime muss >= 1 sein");
     if (base < 0 || base >= k) return sl_fail(cx, SL_EARG, "interner Fehler: Basisreihe außerhalb 0 ... %d", k - 1);
-    /* seit 1.6.4 (A-066): Modellparameter ohne NaN (bis 1.6.3 zog der Kern dann still aus der letzten Marktphase) */
+    /* seit 1.6.4: Modellparameter ohne NaN (bis 1.6.3 zog der Kern dann still aus der letzten Marktphase) */
     if (!slc_all_finite((int64_t) K * K, trans)) return sl_fail(cx, SL_ENONFINITE, "Übergangsmatrix enthält nicht endliche Werte");
     if (!slc_all_finite((int64_t) K * K, delta)) return sl_fail(cx, SL_ENONFINITE, "delta enthält nicht endliche Werte");
     if (!slc_all_finite(K, stat_prob)) return sl_fail(cx, SL_ENONFINITE, "stat_prob enthält nicht endliche Werte");
@@ -441,7 +441,7 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, c
             if (rg != old) s2 = 0.5 * s2 + 0.5 * unc_var[rg];     /* Varianz-Glättung beim Regimewechsel */
         }
         ind = (eps < 0.0) ? 1.0 : 0.0;
-        /* seit 1.6.5 (CR1-1): erster Tag mit der unbedingten Varianz des Start-Regimes (bis 1.6.4 fortgeschrieben) */
+        /* seit 1.6.5: erster Tag mit der unbedingten Varianz des Start-Regimes (bis 1.6.4 fortgeschrieben) */
         if (t > 0) s2 = omega[rg] + (alpha[rg] + gamma[rg] * ind) * eps * eps + beta[rg] * s2;
         if (s2 < VFLOOR) s2 = VFLOOR;
         sig = sqrt(s2);
@@ -479,7 +479,7 @@ static double roll_vol_span(const double *x, int s, int i)
     return sqrt(q > 0.0 ? q : 0.0);
 }
 
-/* seit 1.6.5 (Entscheidung 141, T2-R11): je Fenster zwei Durchgänge statt laufender Summen mit Abziehen
+/* seit 1.6.5: je Fenster zwei Durchgänge statt laufender Summen mit Abziehen
  * (bis 1.6.4 Auslöschung in sq - cnt m^2: Geldmarkt-artige Reihen bis 7e-11, nach Ausreißern dauerhaft
  * bis 5e-10 relativ daneben); Aufwand n * window statt n */
 int sl_rolling_vol(sl_ctx *cx, int n, const double *x, int window, double *vol)
@@ -491,7 +491,7 @@ int sl_rolling_vol(sl_ctx *cx, int n, const double *x, int window, double *vol)
     return SL_OK;
 }
 
-/* seit 1.6.5 (E-T2-6): Fenster in Kalendertagen; Zeile i umfasst die Zeilen j <= i mit
+/* seit 1.6.5: Fenster in Kalendertagen; Zeile i umfasst die Zeilen j <= i mit
  * day[j] > day[i] - days (day aufsteigend, z. B. Tage seit 1970-01-01) */
 int sl_rolling_vol_days(sl_ctx *cx, int n, const double *x, const double *day, double days, double *vol)
 {
@@ -532,7 +532,7 @@ int sl_estimate_trans_mat(sl_ctx *cx, int n, const int32_t *regimes, int K, doub
     for (i = 0; i < K; i++) {
         double s = 0.0;
         for (j = 0; j < K; j++) { P[i + K * j] += alpha; s += P[i + K * j]; }
-        /* seit 1.6.5 (CR1-Y2-2): Zeile ohne Übergang (nur mit alpha = 0) gleichverteilt statt NaN */
+        /* seit 1.6.5: Zeile ohne Übergang (nur mit alpha = 0) gleichverteilt statt NaN */
         for (j = 0; j < K; j++) P[i + K * j] = s > 0.0 ? P[i + K * j] / s : 1.0 / K;
     }
     return SL_OK;

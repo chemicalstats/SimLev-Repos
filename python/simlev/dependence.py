@@ -73,11 +73,11 @@ def _boot_idx_stationary(n_src, n_out, L, stream):
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Eingabeprüfung Abhängigkeit, Regime, Optimierung, Backcast, Szenarien (seit 1.6.4, K42 E4; Hilfen in
+# Eingabeprüfung Abhängigkeit, Regime, Optimierung, Backcast, Szenarien (seit 1.6.4; Hilfen in
 # _pruefen.py, Bausteine e4.* der Tabelle eingabe). Gegenstücke in dependence.R und dependence.jl.
 # ═════════════════════════════════════════════════════════════════════════════
 
-from ._pruefen import (chk_bool1, chk_cols, chk_col_nofactor, chk_df, chk_fmt, chk_int1,  # noqa: E402
+from ._pruefen import (chk_bool1, chk_choice, chk_cols, chk_col_nofactor, chk_df, chk_fmt, chk_int1,  # noqa: E402
                        chk_is_factor, chk_max, chk_msg, chk_name1, chk_nofactor, chk_num1, chk_scalar, chk_stop,
                        SL_MAX_N)
 
@@ -91,16 +91,16 @@ def _e4_names(x, fn, arg, null_ok=False, no_date=True):
     ``'date'`` (R ``.e4_names``). Ergebnis als Liste."""
     if x is None and null_ok:
         return None
-    chk_nofactor(x, fn, arg)                                   # Entscheidung 15
+    chk_nofactor(x, fn, arg)
     v = [x] if isinstance(x, str) else (list(x) if isinstance(x, (list, tuple, pd.Series, pd.Index)) or
                                         (isinstance(x, np.ndarray) and x.ndim == 1) else None)
     if not v or not all(isinstance(c, str) and c != "" for c in v):
         chk_stop("e3.namen", fn, arg)
     v = [str(c) for c in v]
     if len(set(v)) < len(v):
-        chk_stop("e2.doppelt", fn, arg)                        # B-052
+        chk_stop("e2.doppelt", fn, arg)
     if no_date and "date" in v:
-        chk_stop("e4.date", fn, arg)                           # B-052, B-055
+        chk_stop("e4.date", fn, arg)
     return v
 
 
@@ -130,19 +130,19 @@ def _e4_vec(x, fn, arg):
 
 def _e4_numcol(data, col, fn):
     """Zahlenspalte (keine Kategorie, kein Text, keine Wahrheitswerte); eine Spalte nur aus NA gilt als
-    Zahlenspalte (Entscheidung 14; R ``.e4_numcol``)."""
+    Zahlenspalte (R ``.e4_numcol``)."""
     from ._sim_base import _column
     k, a = _column(data[col])
     if k == "factor":
-        chk_stop("spalte_faktor", fn, col)                     # Entscheidung 15, B-009
+        chk_stop("spalte_faktor", fn, col)
     if not (k == "numeric" or all(_e4_isna(v) for v in a)):
         chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
     return data
 
 
 def _e4_data(data, cols, fn):
-    """Kursdaten: Tabelle (Entscheidung 6) mit Spalte ``date`` (keine Kategorie) und den Zahlenspalten ``cols``
-    (R ``.e4_data``; B-015, B-040)."""
+    """Kursdaten: Tabelle mit Spalte ``date`` (keine Kategorie) und den Zahlenspalten ``cols``
+    (R ``.e4_data``)."""
     chk_df(data, fn, "data")
     chk_cols(data, ["date"] + list(cols), fn)
     chk_col_nofactor(data, "date", fn)
@@ -152,14 +152,14 @@ def _e4_data(data, cols, fn):
 
 
 def _e4_disjoint(a, b, fn, arg_a, arg_b):
-    """Keine gemeinsame Spalte in ``a`` und ``b`` (B-013; R ``.e4_disjoint``)."""
+    """Keine gemeinsame Spalte in ``a`` und ``b`` (R ``.e4_disjoint``)."""
     if set(a or []) & set(b or []):
         chk_stop("e4.gemeinsam", fn, arg_a, arg_b)
     return a
 
 
 def _e4_count(x, fn, arg, lo=1, hi=None, null_ok=False):
-    """Anzahl: ganze Zahl >= lo, höchstens hi (Entscheidung 16 sinngemäß; R ``.e4_count``). Ergebnis: Einzelwert."""
+    """Anzahl: ganze Zahl >= lo, höchstens hi (R ``.e4_count``). Ergebnis: Einzelwert."""
     x = chk_scalar(x)
     if x is None and null_ok:
         return x
@@ -169,7 +169,7 @@ def _e4_count(x, fn, arg, lo=1, hi=None, null_ok=False):
 
 
 def _e4_probs(x, fn, arg):
-    """Vektor von Anteilen echt zwischen 0 und 1 ohne doppelte Werte (B-054; R ``.e4_probs``). Ergebnis: float64-Feld."""
+    """Vektor von Anteilen echt zwischen 0 und 1 ohne doppelte Werte (R ``.e4_probs``). Ergebnis: float64-Feld."""
     chk_nofactor(x, fn, arg)
     try:
         _e4_vec(x, fn, arg)
@@ -183,7 +183,7 @@ def _e4_probs(x, fn, arg):
 
 def _e4_breaks(breaks, conditions, fn):
     """breaks: ``None`` oder nach Spalten aus ``conditions`` benannte Liste (dict) streng steigender Zahlengrenzen
-    ohne NA (Länge >= 2; B-014; R ``.e4_breaks``)."""
+    ohne NA (Länge >= 2; R ``.e4_breaks``)."""
     if breaks is None:
         return breaks
     if not isinstance(breaks, Mapping) or not all(isinstance(k, str) and k != "" for k in breaks):
@@ -205,7 +205,7 @@ def _e4_breaks(breaks, conditions, fn):
 
 
 def _e4_pick(v, nm, fn, arg):
-    """Auswahl als Name aus ``nm`` oder ganze Zahl 1 bis ``len(nm)`` (B-007; R ``.e4_pick``). Ergebnis: Einzelwert."""
+    """Auswahl als Name aus ``nm`` oder ganze Zahl 1 bis ``len(nm)`` (R ``.e4_pick``). Ergebnis: Einzelwert."""
     v = chk_scalar(v)
     if isinstance(v, str):
         if v not in nm:
@@ -221,7 +221,7 @@ _E4_FALSE = ("F", "FALSE", "false", "False")
 
 def _e4_cond(cond, fn):
     """Bedingung als Wahrheitswerte wie R ``as.logical`` (Text ``"TRUE"``/``"FALSE"`` usw., Zahlen ungleich 0 = wahr,
-    anderer Text NA), NA = False (mildere Regel bis zur Antwort auf Frage F1, B-008, B-034); Kategorie, Datum, Matrix
+    anderer Text NA), NA = False (mildere Regel); Kategorie, Datum, Matrix
     und andere Objekte sind ein Fehler (R ``.e4_cond``). Ergebnis: bool-Feld."""
     if chk_is_factor(cond):
         chk_stop("e4.bedingung", fn)
@@ -229,13 +229,13 @@ def _e4_cond(cond, fn):
         if isinstance(cond.dtype, pd.CategoricalDtype) or pd.api.types.is_datetime64_any_dtype(cond.dtype):
             chk_stop("e4.bedingung", fn)
         if isinstance(cond.dtype, np.dtype) and cond.dtype.kind in "biuf":
-            cond = cond.to_numpy()                             # seit 1.6.4 ohne object (B-066), Regel wie unten
+            cond = cond.to_numpy()                             # seit 1.6.4 ohne object, Regel wie unten
         else:
             cond = cond.to_numpy(dtype=object)
     if isinstance(cond, (bool, np.bool_)) or _e4_numscalar(cond) or cond is None or cond is pd.NA:
         cond = [cond]
     if isinstance(cond, np.ndarray) and cond.ndim == 1 and cond.dtype.kind in "biuf":
-        # seit 1.6.4 (B-066) für Wahrheitswert- und Zahlenfelder ohne Umweg über object: dieselbe Regel wie unten
+        # seit 1.6.4 für Wahrheitswert- und Zahlenfelder ohne Umweg über object: dieselbe Regel wie unten
         # (NA/NaN = False, Zahl ungleich 0 = True)
         if cond.dtype.kind == "b":
             return cond.astype(bool, copy=True)
@@ -258,7 +258,7 @@ def _e4_cond(cond, fn):
             out[i] = float(v) != 0.0
         elif isinstance(v, str):
             if v not in _E4_TRUE and v not in _E4_FALSE:
-                chk_stop("e4.bedingung_text", fn)              # Entscheidung 68: nicht lesbarer Text ist ein Fehler
+                chk_stop("e4.bedingung_text", fn)              # nicht lesbarer Text ist ein Fehler
             out[i] = v in _E4_TRUE
         else:
             chk_stop("e4.bedingung", fn)
@@ -413,7 +413,7 @@ def _bincode(x, breaks, right=True, include_lowest=False):
 
 def _seq_len_core(a, b, n):
     """``seq.int(a, b, length.out = n)`` wie R (seit 1.6.5 Kern ``sl_r_seq_len`` über ``stats.seq_len_out``; bis
-    1.6.4 eigene Fassung mit ``b - (n - 1 - i) by`` ab der Mitte, 1 ulp anders, CR2-X26-1)."""
+    1.6.4 eigene Fassung mit ``b - (n - 1 - i) by`` ab der Mitte, 1 ulp anders)."""
     return np.array(np.atleast_1d(_stats().seq_len_out(float(a), float(b), int(n))), dtype=np.float64)
 
 
@@ -532,9 +532,13 @@ def _dep_sort_dates(data, what="data"):
         more = " und %d weitere" % (len(dup) - 5) if len(dup) > 5 else ""
         chk_stop("c.m_dep_sort_dates_2", what, txt, more)
     if np.any(days[1:] < days[:-1]):
-        message("%s: Zeilen sind nicht nach 'date' sortiert und werden aufsteigend sortiert." % what)
+        message(chk_msg("bs.sortiert", what))
         o = np.argsort(days, kind="stable")
+        f = data.attrs.get("filled")
         data = data.iloc[o]
+        # seit 1.6.6 mit dem Attribut filled in derselben Ordnung (bis dahin ließ Python es weg, R las es falsch)
+        if isinstance(f, pd.DataFrame) and len(f) == len(o):
+            data.attrs["filled"] = f.iloc[o].reset_index(drop=True)
     return data
 
 
@@ -544,7 +548,7 @@ def _dep_check_prices(v, a, d):
     bad = np.nonzero(~np.isnan(v) & (~np.isfinite(v) | (v <= 0)))[0]
     if bad.size:
         more = " und %d weitere Werte" % (bad.size - 1) if bad.size > 1 else ""
-        # seit 1.6.4 ohne den Wert (Entscheidung 8), mit dem Datum als Ort in data
+        # seit 1.6.4 ohne den Wert, mit dem Datum als Ort in data
         chk_stop("c.m_dep_check_prices", a, _date_str(_dates_arr(d)[bad[0]]), more)
     return v
 
@@ -556,7 +560,7 @@ def _period_keys(d, frequency):
 
 
 def _period_codes(d, frequency):
-    """Ganzzahlige Periodenschlüssel mit derselben Gleichheit wie :func:`_period_keys` (seit 1.6.4, B-103; wie R
+    """Ganzzahlige Periodenschlüssel mit derselben Gleichheit wie :func:`_period_keys` (seit 1.6.4; wie R
     ``.date_key``): Tag des Montags der ISO-Woche bzw. Monatsindex (``datetime64[M]``); ``None`` bei fehlenden Daten
     (dann Text wie bisher)."""
     da = _dates_arr(d)
@@ -577,6 +581,20 @@ def _period_breaks(d, frequency):
     return c[1:] != c[:-1]
 
 
+def _dep_trading(data, assets, day):
+    """Gemeinsame Handelstage mehrerer Kursspalten (R ``.dep_trading``; seit 1.6.6): Zeile zählt, wenn sie für jede
+    Anlage ein Handelstag ist (Kern ``trading_mask``, Modus "auto") und jede Anlage einen Kurs hat.
+    ``_dep_sort_dates`` sortiert ``filled`` mit den Zeilen."""
+    from . import indicators as _ind
+    K = np.ones(len(day), dtype=bool)
+    dd = np.asarray(day, dtype=np.float64)
+    for a in assets:
+        x = np.ascontiguousarray(_num(data[a]), dtype=np.float64)
+        mask, _, _ = _ind._mask(x, _ind._filled(data, a, dd), dd, _ind._MASK["auto"])
+        K &= (mask != 0) & ~np.isnan(x)
+    return K
+
+
 def _dep_returns(data, assets, conditions=None, frequency="week", drop_flat=True):
     """Periodenrenditen und verzögerte Zustandsvariablen (R: ``.dep_returns``)."""
     if not isinstance(data, pd.DataFrame) or "date" not in data.columns:
@@ -585,14 +603,15 @@ def _dep_returns(data, assets, conditions=None, frequency="week", drop_flat=True
     conditions = _as_names(conditions)
     miss = [c for c in dict.fromkeys(assets + conditions) if c not in data.columns]
     if miss:
-        raise ValueError("Spalten fehlen: %s" % ", ".join(miss))
+        raise ValueError(chk_msg("m.dep_returns", ", ".join(miss)))
     data = _dep_sort_dates(data)
     d = _dates_arr(data["date"].to_numpy())
     nr = d.size
     if frequency == "day":
-        end = np.arange(nr)
+        # seit 1.6.6: nur gemeinsame Handelstage (bis 1.6.5 jede Zeile)
+        end = np.flatnonzero(_dep_trading(data, assets, _days(d)))
     else:
-        # letzte Zeile je Periode; seit 1.6.4 über ganzzahlige Schlüssel (B-103), gleiche Enden
+        # letzte Zeile je Periode; seit 1.6.4 über ganzzahlige Schlüssel, gleiche Enden
         end = np.flatnonzero(np.r_[_period_breaks(d, frequency), True]) if nr else np.zeros(0, dtype=np.int64)
     V = np.empty((nr, len(assets)))
     for j, a in enumerate(assets):
@@ -694,29 +713,40 @@ def _cop_ll(family, par, u, v):
                            (nu + 1) / 2 * (l1p(x * x / nu) + l1p(y * y / nu)))
         elif base == "clayton":
             th = par[0]
-            ll = (_libm.log1p(th) - (1 + th) * (lg(u) + lg(v))
-                  - (2 + 1 / th) * lg(r_pow_vec(u, -th) + r_pow_vec(v, -th) - 1))
+            ll = _cop_ll_log((_libm.log1p(th) - (1 + th) * (lg(u) + lg(v))
+                              - (2 + 1 / th) * lg(r_pow_vec(u, -th) + r_pow_vec(v, -th) - 1)), "clayton", th, u, v)
         elif base == "gumbel":
             th = par[0]
             a = -lg(u)
             b = -lg(v)
             A = r_pow_vec(a, th) + r_pow_vec(b, th)
             A1 = r_pow_vec(A, 1 / th)
-            ll = (-A1 + a + b + (th - 1) * (lg(a) + lg(b)) + (2 / th - 2) * lg(A)
-                  + l1p((th - 1) / A1))
+            ll = _cop_ll_log((-A1 + a + b + (th - 1) * (lg(a) + lg(b)) + (2 / th - 2) * lg(A)
+                              + l1p((th - 1) / A1)), "gumbel", th, u, v)
         elif base == "frank":
             th = par[0]
             if abs(th) < 1e-8:
                 return 0.0
             e1 = -_libm.expm1(-th)
-            # seit 1.6.5 (CR2-X7-1): Nenner ohne Auslöschung (R .cop_ll)
+            # seit 1.6.5: Nenner ohne Auslöschung (R .cop_ll)
             D = (_libm.exp(-th * u) * (-_libm.expm1(-th * v))
                  + _libm.exp(-th * v) * (-_libm.expm1(-th * (1 - v))))
             ll = lg(th * e1) - th * (u + v) - 2 * lg(np.abs(D))
         else:
-            raise ValueError("Unbekannte Copula-Familie '%s'." % family)
+            raise ValueError(chk_msg("m.cop_ll", family))
     s = r_sum(ll)
     return -1e10 if not math.isfinite(s) else s
+
+
+def _cop_ll_log(ll, base, th, u, v):
+    """Seit 1.6.6: nicht endliche Terme der Log-Dichte von Clayton/Gumbel ganz im Logarithmus aus
+    dem Kern (wie R ``.cop_ll_log``); bitgleich, wo die Formel endlich ist."""
+    if np.isfinite(ll).all():
+        return ll
+    ll = np.array(ll, dtype=np.float64, ndmin=1)
+    b = ~np.isfinite(ll)
+    ll[b] = _cop_eval(base, [th], np.atleast_1d(u)[b], np.atleast_1d(v)[b], 0)
+    return ll
 
 
 # Teile der Log-Dichten der Gauss- und t-Copula je Beobachtung (wie .cop_g_ll, .cop_t_ll in R), auch für die
@@ -814,6 +844,97 @@ def _cop_lambda(family, par):
     return pd.Series(lam, index=["lower", "upper"], dtype=np.float64)
 
 
+# ── Familien im Kern (seit 1.6.6; core/slc_cop.h), wie in R/dependence.R ──
+_COP_FAM = {"independence": 0, "gaussian": 1, "t": 2, "clayton": 3, "gumbel": 4, "frank": 5, "joe": 6,
+            "galambos": 7, "tawn1": 8, "tawn2": 9}
+_COP_NEU = ("joe", "galambos", "tawn1", "tawn2")
+_COP_R_LEN = 8
+
+
+def _cop_code(fam):
+    """Name "<familie>[_<rotation>]" -> (Nummer, Rotation) (Name vorher geprüft)."""
+    base = fam.split("_", 1)[0]
+    rot = fam.split("_", 1)[1] if "_" in fam else "0"
+    return _COP_FAM[base], int(rot)
+
+
+def _cop_name_ok(f):
+    base = f.split("_", 1)[0]
+    rot = f.split("_", 1)[1] if "_" in f else ""
+    return (base in _COP_FAM and base != "independence" and rot in ("", "90", "180", "270")
+            and not (base in ("gaussian", "t", "frank") and rot != ""))
+
+
+def _cop_default(tau):
+    """Standardliste nach dem Vorzeichen von tau (seit 1.6.6 mit Joe, Galambos, tawn1, tawn2)."""
+    if tau >= 0:
+        return ["gaussian", "t", "clayton", "gumbel", "frank", "joe", "galambos", "tawn1", "tawn2",
+                "clayton_180", "gumbel_180", "joe_180", "galambos_180", "tawn1_180", "tawn2_180"]
+    return ["gaussian", "t", "frank", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "joe_90", "joe_270",
+            "galambos_90", "galambos_270", "tawn1_90", "tawn1_270", "tawn2_90", "tawn2_270"]
+
+
+def _cop_criterion(criterion, fn):
+    """Auswahlkriterium "aic" (Standard) oder "bic"."""
+    if isinstance(criterion, (tuple, list)) and list(criterion) == ["aic", "bic"]:
+        return "aic"
+    return chk_choice(criterion, fn, "criterion", ["aic", "bic"])
+
+
+def _cop_par2(par):
+    p = [float(x) for x in np.atleast_1d(np.asarray(par, dtype=np.float64))][:2] + [0.0, 0.0]
+    return np.array([0.0 if math.isnan(z) else z for z in p[:2]], dtype=np.float64)
+
+
+def _cop_eval(family, par, u, v, what):
+    """Kern-Auswertung (what: 0 Log-Dichte, 1 h1(u | v), 2 h2(v | u), 3 h1^-1, 4 h2^-1, 5 Verteilung) wie .cop_eval."""
+    f, r = _cop_code(family)
+    uu = np.ascontiguousarray(u, dtype=np.float64)
+    vv = np.ascontiguousarray(v, dtype=np.float64)
+    out = np.empty(uu.shape[0], dtype=np.float64)
+    _ext.slc_cop_eval(f, r, _cop_par2(par), uu, vv, int(what), _sl().nthreads(), out)
+    return out
+
+
+def _cop_tau(family, par):
+    f, r = _cop_code(family)
+    return _ext.slc_cop_tau(f, r, _cop_par2(par))
+
+
+def _cop_tau_par(family, tau, par2=0.0):
+    f, r = _cop_code(family)
+    return _ext.slc_cop_tau_par(f, r, float(tau), _cop_par2([0.0, par2]))
+
+
+def _cop_tail(family, par):
+    f, r = _cop_code(family)
+    return list(_ext.slc_cop_tail(f, r, _cop_par2(par)))
+
+
+def _cop_fit_core(family, u, v):
+    """Anpassung im Kern: SL_COP_R_LEN Felder (par1, par2, nll, k, aic, bic, edge, flag) und Tail unten, oben."""
+    f, r = _cop_code(family)
+    res = np.zeros(_COP_R_LEN + 2, dtype=np.float64)
+    _ext.slc_cop_fit(f, r, np.ascontiguousarray(u, dtype=np.float64), np.ascontiguousarray(v, dtype=np.float64),
+                     _sl().nthreads(), res)
+    return res
+
+
+def _cop_indep_test(n, tau):
+    return list(_ext.slc_cop_indep_test(int(n), float(tau)))
+
+
+def _cop_select(families, u, v, criterion="aic"):
+    """Auswahl im Kern (sl_cop_select): [Matrix je Kandidat (par1, par2, nll, k, aic, bic, edge, flag), best 1-basiert]."""
+    cd = [_cop_code(f) for f in families]
+    fam = np.array([c[0] for c in cd], dtype=np.int32)
+    rot = np.array([c[1] for c in cd], dtype=np.int32)
+    res = np.zeros(len(cd) * _COP_R_LEN, dtype=np.float64)
+    best = _ext.slc_cop_select(fam, rot, ["aic", "bic"].index(criterion), np.ascontiguousarray(u, dtype=np.float64),
+                               np.ascontiguousarray(v, dtype=np.float64), _sl().nthreads(), res)
+    return [res.reshape(len(cd), _COP_R_LEN), best + 1]
+
+
 def _finite_pairs(x, y):
     x = _num(x)
     y = _num(y)
@@ -821,14 +942,15 @@ def _finite_pairs(x, y):
     return x[ok], y[ok]
 
 
-def copula_fit(x, y, *, families=None):
-    """Copulas an zwei Reihen anpassen (Pseudo-ML auf Rängen, Auswahl per AIC).
+def copula_fit(x, y, *, families=None, criterion=("aic", "bic")):
+    """Copulas an zwei Reihen anpassen (Pseudo-ML auf Rängen, Auswahl per AIC oder BIC).
 
     Passt mehrere bivariate Copula-Familien an zwei Reihen (z. B. Periodenrenditen zweier Anlagen) an und
     vergleicht sie per AIC. Pseudo-Maximum-Likelihood auf Rängen (Genest, Ghoudi & Rivest 1995): Die Reihen werden
     in Pseudo-Beobachtungen Rang / (n + 1) umgerechnet, die Ränder gehen also nicht ein. Familien: Gauß-, t-,
-    Clayton-, Gumbel- und Frank-Copula. Clayton und Gumbel erfassen asymmetrische Tails: Clayton die gemeinsamen
-    Abstürze (unterer Tail), Gumbel gemeinsame Anstiege; die um 180 Grad rotierten Varianten jeweils umgekehrt.
+    Clayton-, Gumbel- und Frank-Copula, seit 1.6.6 auch Joe-, Galambos- und Tawn-Copula. Clayton, Gumbel, Joe,
+    Galambos und Tawn erfassen asymmetrische Tails: Clayton die gemeinsamen Abstürze (unterer Tail), die übrigen
+    gemeinsame Anstiege; die um 180 Grad rotierten Varianten jeweils umgekehrt.
     Bei negativer Abhängigkeit (z. B. Aktien und Anleihen in Deflationsphasen) werden die um 90/270 Grad rotierten
     Varianten verwendet. Kendalls Tau wird intern in O(n log n) berechnet (gleiches Ergebnis wie
     ``stats::cor(method = "kendall")``).
@@ -837,19 +959,27 @@ def copula_fit(x, y, *, families=None):
         x, y: Numerische Vektoren gleicher Länge (z. B. Renditen; nur die Ränge zählen). Paare mit nicht endlichen
             Werten werden entfernt; mindestens 20 Paare nötig.
             Seit 1.6.4 nur Zahlenvektoren (keine Matrix, Liste, Wahrheitswerte, Faktor oder Text).
-        families: Zeichenvektor der Familien: ``"gaussian"``, ``"t"``, ``"clayton"``, ``"gumbel"``, ``"frank"``,
-            jeweils optional mit Rotation ``"_90"``, ``"_180"`` oder ``"_270"`` (z. B. ``"clayton_180"``).
-            ``None`` (Standard) = Auswahl nach dem Vorzeichen von Kendalls Tau: bei Tau >= 0 ``gaussian``, ``t``,
-            ``clayton``, ``gumbel``, ``frank``, ``clayton_180``, ``gumbel_180``; sonst ``gaussian``, ``t``,
-            ``frank``, ``clayton_90``, ``clayton_270``, ``gumbel_90``, ``gumbel_270``. Rotationen gibt es nur für
-            ``clayton`` und ``gumbel`` (Gauß-, t- und Frank-Copula sind radialsymmetrisch); andere Namen sind ein
-            Fehler, ebenso eine konstante Reihe.
+        families: Zeichenvektor der Familien: ``"gaussian"``, ``"t"``, ``"frank"`` sowie ``"clayton"``,
+            ``"gumbel"``, ``"joe"``, ``"galambos"``, ``"tawn1"``, ``"tawn2"`` (die letzten vier seit 1.6.6),
+            diese jeweils optional mit Rotation ``"_90"``, ``"_180"`` oder ``"_270"`` (z. B. ``"clayton_180"``).
+            Namen gelten wörtlich (``"joe"`` ist nur die ungedrehte Joe-Copula). ``None`` (Standard) = Auswahl
+            nach dem Vorzeichen von Kendalls Tau: bei Tau >= 0 ``gaussian``, ``t``, ``clayton``, ``gumbel``,
+            ``frank``, ``joe``, ``galambos``, ``tawn1``, ``tawn2``, ``clayton_180``, ``gumbel_180``,
+            ``joe_180``, ``galambos_180``, ``tawn1_180``, ``tawn2_180``; sonst ``gaussian``, ``t``, ``frank``
+            und ``clayton``, ``gumbel``, ``joe``, ``galambos``, ``tawn1``, ``tawn2`` je mit ``_90`` und
+            ``_270``. ``"all"`` (allein) ist dieselbe Liste. Bis 1.6.5 enthielt die Standardliste nur die ersten
+            sieben Namen (ohne Joe, Galambos, Tawn); deren Zeilen sind unverändert. Rotationen gibt es nicht für
+            die radialsymmetrischen Gauß-, t- und Frank-Copulas; andere Namen sind ein Fehler, ebenso eine
+            konstante Reihe.
             Seit 1.6.4 nicht leer.
+        criterion: Sortierung der Tabelle (seit 1.6.6): ``"aic"`` (Standard, wie bisher) oder ``"bic"``. Die Spalten
+            ``aic`` und ``bic`` stehen immer beide in der Tabelle.
 
     Returns:
-        DataFrame mit einer Zeile je Familie, aufsteigend nach AIC sortiert (erste Zeile = beste Familie):
-        ``family``, ``par1`` (Korrelation bei Gauß/t, sonst θ), ``par2`` (Freiheitsgrade der t-Copula, höchstens
-        500; sonst ``NA``), ``loglik``, ``aic``, ``bic``, ``lambda_lower``, ``lambda_upper`` (implizite
+        DataFrame mit einer Zeile je Familie, aufsteigend nach ``criterion`` sortiert (erste Zeile = beste Familie;
+        Gleichstand: die Reihenfolge von ``families``): ``family``, ``par1`` (Korrelation bei Gauß/t, sonst θ bzw. δ
+        bei Galambos), ``par2`` (Freiheitsgrade der t-Copula, höchstens 500; ψ bei ``tawn1``/``tawn2``; sonst
+        ``NA``), ``loglik``, ``aic``, ``bic``, ``lambda_lower``, ``lambda_upper`` (implizite
         Tail-Koeffizienten der Copula, Anteile 0 bis 1; für die um 90/270 Grad rotierten Familien 0). Attribute
         ``tau`` (Kendalls Tau) und ``n`` (Anzahl Paare).
 
@@ -857,18 +987,40 @@ def copula_fit(x, y, *, families=None):
         Die t-Copula wird über die Profil-Likelihood in den Freiheitsgraden ν geschätzt, weil die Likelihood in ν
         sehr flach ist: für jedes ν eines Rasters (ν = 2 + 2^k, k = -4, …, 12, und ν = ∞, der Grenzfall
         Gauß-Copula) das Maximum in der Korrelation, danach eine eindimensionale Suche um den besten Rasterpunkt.
-        Liegt das Maximum bei ν > 500 (auch ν = ∞), steht in ``par2`` 500; ``loglik`` gilt für das gefundene ν.
+        Liegt das Maximum bei ν > 500 (auch ν = ∞), steht in ``par2`` 500; seit 1.6.6 gelten ``loglik``, ``aic`` und
+        ``bic`` dann für die gezeigten Parameter (ρ, 500) (bis 1.6.5 für das gefundene ν).
         Die Gauß-Copula wird seit 1.6.5 wie die t-Copula über atanh ρ geschätzt (ohne die frühere Schranke |ρ| ≤ 0.995).
         Die Log-Dichte der Frank-Copula rechnet seit 1.6.5 ohne Auslöschung (bis 1.6.4 blieb die Schätzung bei starker
         positiver Abhängigkeit bei θ ≈ 37 stehen). Liegt der Parameter von Clayton, Gumbel oder Frank am Rand starker
         Abhängigkeit des Suchbereichs (θ bis 60 bzw. ±60), gibt die Funktion einen Hinweis; Schätzung, Log-Likelihood und
-        AIC dieser Familie sind dann unzuverlässig. Ebenso seit 1.6.5 für Gauß und t bei nahezu vollständiger
+        AIC dieser Familie sind dann unzuverlässig. Andere Programme begrenzen die Parameter früher (VineCopula: Clayton
+        28, Gumbel 17, Frank ±35, Joe 30), weil ihre Formeln darüber überlaufen; SimLev rechnet Dichten und
+        h-Funktionen im
+        Logarithmus und bleibt bis 60 stabil. Bei so starker Abhängigkeit sind die Reihen fast gleich (Clayton θ = 28
+        entspricht Kendalls τ ≈ 0,93, θ = 60 τ ≈ 0,97); liegt das Maximum der Likelihood über der Grenze eines anderen
+        Programms, bleibt dieses an seiner Grenze stehen, SimLev findet es. Ebenso seit 1.6.5 für Gauß und t bei
+        nahezu vollständiger
         Abhängigkeit (1 - |ρ| ≤ 1e-12, z. B. ein Index gegen seinen eigenen Hebelindex): die Log-Likelihood wächst dort
         unbeschränkt, ihr Wert hängt nur von der Rundung ab und gewinnt den AIC-Vergleich ohne Aussage.
+        Neue Familien seit 1.6.6 (Rechnung im gemeinsamen C++-Kern): Joe C = 1 - (ū^θ + v̄^θ - ū^θ v̄^θ)^(1/θ),
+        ū = 1 - u, θ ≥ 1 (Joe 2014); Galambos C = u v exp((x^-δ + y^-δ)^(-1/δ)), x = -log u, y = -log v, δ > 0
+        (Galambos 1975); Tawn (asymmetrisches logistisches Modell, Tawn 1988) C = exp(-(1 - ψ₁) x - (1 - ψ₂) y -
+        ((ψ₁ x)^θ + (ψ₂ y)^θ)^(1/θ)), θ ≥ 1, mit ψ₂ = 1 und ψ = ψ₁ ∈ [0, 1] bei ``tawn1`` (die erste Reihe nimmt
+        nur zum Anteil ψ an gemeinsamen Extremen teil) bzw. ψ₁ = 1, ψ = ψ₂ bei ``tawn2``; ψ = 1 ist die
+        Gumbel-Copula. Tail-Koeffizienten: Joe λ_U = 2 - 2^(1/θ), Galambos 2^(-1/δ), Tawn ψ + 1 - (ψ^θ +
+        1)^(1/θ). Schätzung: Joe in log(θ - 1) auf [log 1e-5, log 60] und Galambos in log δ auf [log 0.01, log
+        60] mit Brent wie die übrigen Familien; Tawn mit einem projizierten BFGS in (log(θ - 1), ψ) auf [log
+        1e-5, log 60] × [0.05, 1] (untere Grenze: darunter passt sich die Tawn-Copula an
+        einzelne Randbeobachtungen an) mit zwei Starts aus der Gumbel-Copula derselben Rotation (der bessere
+        Endpunkt zählt; die Gumbel-Lösung mit ψ = 1, wenn sie besser ist). Galambos und Gumbel liegen im AIC oft
+        dicht beieinander (beide Extremwert-Copulas). Der Randhinweis gilt auch für diese Familien.
+        ``tawn1``/``tawn2`` entsprechen den Tawn-Typen 1/2 des R-Pakets VineCopula (Zuordnung nicht am Paket
+        geprüft); rvinecopulib und pyvinecopulib schätzen eine Tawn-Copula mit drei Parametern.
 
     Literatur:
         Genest, C., Ghoudi, K. & Rivest, L.-P. (1995), Biometrika 82(3); Joe, H. (2014), Dependence Modeling with
-        Copulas.
+        Copulas; Galambos, J. (1975), Journal of the American Statistical Association 70(351), 674–680; Tawn, J. A.
+        (1988), Biometrika 75(3), 397–415.
 
     Beispiel::
 
@@ -878,55 +1030,65 @@ def copula_fit(x, y, *, families=None):
         w = np.sqrt(rng.chisquare(4, 1000) / 4)
         print(simlev.copula_fit(z[:, 0] / w, z[:, 1] / w)[["family", "par1", "par2", "aic"]])
     """
-    _e4_vec(x, "copula_fit", "x")                              # seit 1.6.4 (B-009, B-010, B-050)
+    _e4_vec(x, "copula_fit", "x")                              # seit 1.6.4
     _e4_vec(y, "copula_fit", "y")
-    if families is not None:                                   # B-035
+    if families is not None:
         families = _e4_names(families, "copula_fit", "families", no_date=False)
     lx, ly = len(np.atleast_1d(x)), len(np.atleast_1d(y))
     if lx != ly:
-        raise ValueError("copula_fit: x und y müssen gleich lang sein (%d bzw. %d Werte)." % (lx, ly))
+        raise ValueError(chk_msg("m.copula_fit", lx, ly))
     x, y = _finite_pairs(x, y)
     n = x.size
     if n < 20:
         chk_stop("c.m_copula_fit")
+    # seit 1.6.6: Joe, Galambos, tawn1, tawn2 mit Rotationen; "all" allein =
+    # Liste nach dem Vorzeichen von tau (wie None); criterion sortiert die Tabelle
+    crit = _cop_criterion(criterion, "copula_fit")
     if families is not None:
-        import re
         families = _as_names(families)
-        bad = []
-        for f in families:
-            base = re.sub(r"_.*$", "", f, count=1)
-            rot = re.sub(r"^[^_]*_", "", f, count=1) if "_" in f else ""
-            if (base not in ("gaussian", "t", "clayton", "gumbel", "frank") or rot not in ("", "90", "180", "270")
-                    or (base in ("gaussian", "t", "frank") and rot != "")):
-                bad.append(f)
+    alle = families is not None and list(families) == ["all"]
+    if families is not None and not alle:
+        if "all" in families:
+            chk_stop("co1.copula_fit_all")
+        bad = [f for f in families if not _cop_name_ok(f)]
         if bad:
-            raise ValueError("copula_fit: unbekannte Familie %s; erlaubt sind gaussian, t, frank sowie clayton und gumbel "
-                             "mit optionaler Rotation _90, _180 oder _270." % ", ".join("'%s'" % b for b in bad))
+            raise ValueError(chk_msg("co1.copula_fit_familie", ", ".join("'%s'" % b for b in bad)))
     u = _pobs(x)
     v = _pobs(y)
     tau = _kendall(x, y)
     if not math.isfinite(tau):
         chk_stop("c.m_copula_fit_3")
-    if families is None:
-        families = (["gaussian", "t", "clayton", "gumbel", "frank", "clayton_180", "gumbel_180"] if tau >= 0
-                    else ["gaussian", "t", "frank", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270"])
+    if families is None or alle:
+        families = _cop_default(tau)
     # Startwert rho0 entfällt (t-Copula per Profil-Likelihood, _cop_fit_t)
     rows = []
     for fam in families:
         base = fam.split("_", 1)[0]
+        if base in _COP_NEU:                  # seit 1.6.6 im Kern (core/slc_cop.cpp)
+            r = _cop_fit_core(fam, u, v)
+            par = [float(r[0]), float(r[1]) if base in ("tawn1", "tawn2") else _NAN]
+            nll, k = float(r[2]), float(r[3])
+            if r[6] != 0:
+                message(chk_msg("c.cop_rand", "copula_fit", fam, _fmt.format(par[0], digits=6)))
+            rows.append({"family": fam, "par1": par[0], "par2": par[1], "loglik": -nll,
+                         "aic": 2 * k + 2 * nll, "bic": math.log(n) * k + 2 * nll,
+                         "lambda_lower": float(r[8]), "lambda_upper": float(r[9])})
+            continue
 
         def f(p, fam=fam):
             return -_cop_ll(fam, p, u, v)
         edge = False
-        if base == "gaussian":                # seit 1.6.5 (E-T3-5) über atanh rho in [-20, 20]
+        if base == "gaussian":                # seit 1.6.5 über atanh rho in [-20, 20]
             o = _stats().optimize(lambda th: f([math.tanh(th)]), (-20, 20), tol=1e-10)
             mn, ob = float(o["minimum"]), float(o["objective"])
             par, nll, k = [math.tanh(mn), _NAN], ob, 1
-            edge = 1 - abs(par[0]) <= 1e-12     # seit 1.6.5 (PRG2-4): |rho| bis auf 1e-12 an 1
+            edge = 1 - abs(par[0]) <= 1e-12     # seit 1.6.5: |rho| bis auf 1e-12 an 1
         elif base == "t":                     # Profil-Likelihood in nu
             o = _cop_fit_t(u, v)
             par, nll, k = [math.tanh(o[0]), min(o[1], 500)], o[2], 2
-            edge = 1 - abs(par[0]) <= 1e-12     # PRG2-4
+            if o[1] > 500:                    # seit 1.6.6: Zeile an (rho, 500) neu bewertet
+                nll = f([par[0], 500.0])
+            edge = 1 - abs(par[0]) <= 1e-12
         elif base == "clayton":
             mn, ob = _optimize(lambda lt: f([_libm.exp(lt)]), math.log(1e-4), math.log(60))
             par, nll, k = [_libm.exp(mn), _NAN], ob, 1
@@ -939,14 +1101,14 @@ def copula_fit(x, y, *, families=None):
             mn, ob = _optimize(lambda th: f([th]), -60, 60)
             par, nll, k = [mn, _NAN], ob, 1
             edge = abs(mn) > 60 - 1e-3 * 120
-        if edge:                              # seit 1.6.5 (CR2-X7-1): Parameter am Suchrand
+        if edge:                              # seit 1.6.5: Parameter am Suchrand
             message(chk_msg("c.cop_rand", "copula_fit", fam, _fmt.format(par[0], digits=6)))
         lam = _cop_lambda(fam, par)
         rows.append({"family": fam, "par1": par[0], "par2": par[1], "loglik": -nll,
                      "aic": 2 * k + 2 * nll, "bic": math.log(n) * k + 2 * nll,
                      "lambda_lower": float(lam.iloc[0]), "lambda_upper": float(lam.iloc[1])})
     out = pd.DataFrame(rows, columns=["family", "par1", "par2", "loglik", "aic", "bic", "lambda_lower", "lambda_upper"])
-    o = np.argsort(out["aic"].to_numpy(), kind="stable")
+    o = np.argsort(out[crit].to_numpy(), kind="stable")
     out = out.iloc[o].reset_index(drop=True)
     out.attrs["tau"] = tau
     out.attrs["n"] = n
@@ -987,11 +1149,11 @@ def tail_dependence(x, y, *, q=(0.01, 0.025, 0.05, 0.10, 0.20)):
         z = rng.normal(size=2000)
         print(simlev.tail_dependence(z + rng.normal(size=2000), z + rng.normal(size=2000), q=[0.05, 0.10]))
     """
-    _e4_vec(x, "tail_dependence", "x")                         # seit 1.6.4 (B-009, B-010, B-050)
+    _e4_vec(x, "tail_dependence", "x")                         # seit 1.6.4
     _e4_vec(y, "tail_dependence", "y")
     lx, ly = len(np.atleast_1d(x)), len(np.atleast_1d(y))
     if lx != ly:
-        raise ValueError("tail_dependence: x und y müssen gleich lang sein (%d bzw. %d Werte)." % (lx, ly))
+        raise ValueError(chk_msg("m.tail_dependence", lx, ly))
     chk_nofactor(q, "tail_dependence", "q")
     qa = np.atleast_1d(np.asarray(q.to_numpy() if isinstance(q, pd.Series) else q))
     if (qa.ndim != 1 or qa.dtype.kind not in "fiu" or not qa.size
@@ -1002,7 +1164,7 @@ def tail_dependence(x, y, *, q=(0.01, 0.025, 0.05, 0.10, 0.20)):
     n = x.size
     if n < 2:
         chk_stop("c.m_tail_dependence_2")
-    u = _rank_avg(x)                                          # seit 1.6.5 Ränge (CR2-S-1)
+    u = _rank_avg(x)                                          # seit 1.6.5 Ränge
     v = _rank_avg(y)
     rows = []
     for p in qa.tolist():
@@ -1013,14 +1175,14 @@ def tail_dependence(x, y, *, q=(0.01, 0.025, 0.05, 0.10, 0.20)):
 
 
 def _tail_dep_core(x, y, u, v, n, p):
-    """Kern von ``tail_dependence`` für ein p auf endlichen Paaren (seit 1.6.4, B-064; R ``.tail_dep_core``): je Reihe
+    """Kern von ``tail_dependence`` für ein p auf endlichen Paaren (seit 1.6.4; R ``.tail_dep_core``): je Reihe
     ein Quantilaufruf für p und 1 - p (dieselben Ordnungsstatistiken; die Quantile gehen nur in Vergleiche ein).
     Ergebnis (lower, upper, exceed_lower, exceed_upper, n_lower, n_upper)."""
     def ec(s):
         if s.sum() >= 8 and r_sd(x[s]) > 0 and r_sd(y[s]) > 0:
             return _cor1(x[s], y[s])
         return _NAN
-    # seit 1.6.5 (CR2-S-1): u, v Ränge, beide Ränder spiegelbildlich (R .tail_dep_core)
+    # seit 1.6.5: u, v Ränge, beide Ränder spiegelbildlich (R .tail_dep_core)
     cq = p * (n + 1) + 1e-7
     lo = (u <= cq) & (v <= cq)
     hi = ((n + 1 - u) <= cq) & ((n + 1 - v) <= cq)
@@ -1036,7 +1198,7 @@ def _tail_dep_core(x, y, u, v, n, p):
 def _tail_dep_fun(q):
     """``tail_dependence(x, y, q=q)`` als (lower, upper, exceed_lower) für ein geprüftes q in Schleifen
     (``dependence_validate``, ``dependence_analysis``; x, y float-Felder): gleiche Filterung und Meldung ohne
-    DataFrame (seit 1.6.4, B-064; R ``.tail_dep_fun``). q wie in ``tail_dependence`` umgewandelt; ein q, das dort
+    DataFrame (seit 1.6.4; R ``.tail_dep_fun``). q wie in ``tail_dependence`` umgewandelt; ein q, das dort
     nicht als ein Wert durchgeht, läuft wie bisher über ``tail_dependence``."""
     qa = np.atleast_1d(np.asarray(q.to_numpy() if isinstance(q, pd.Series) else q))
     if qa.ndim != 1 or qa.size != 1 or qa.dtype.kind not in "fiu" or chk_is_factor(q):
@@ -1120,7 +1282,7 @@ def dependence_dcc(R):
     Z = np.column_stack([np.asarray(gi["z"], dtype=np.float64) for gi in g])
     flat = [nm[j] for j in range(Z.shape[1]) if r_sd(Z[:, j]) == 0]
     if flat:
-        raise ValueError("dependence_dcc: Reihe %s ist konstant; keine Korrelation schätzbar." % ", ".join("'%s'" % f for f in flat))
+        raise ValueError(chk_msg("c.m_dependence_dcc_2", ", ".join("'%s'" % f for f in flat)))
     Qb = _cormat(Z)
     ev = np.asarray(_sl().eigen_sym(Qb, only_values=True)["values"], dtype=np.float64)
     if _rmin(ev) < 1e-8:
@@ -1181,7 +1343,7 @@ def _dep_regimes(cv, breaks=None, n_regimes=3):
         breaks = np.array([-math.inf] + list(br) + [math.inf], dtype=np.float64)
     else:
         breaks = np.asarray(breaks, dtype=np.float64).ravel()
-    # seit 1.6.5 (CR2-X4-2): so viele gültige Stellen (3 bis 15), dass die Grenzen verschieden lauten (R .dep_regimes)
+    # seit 1.6.5: so viele gültige Stellen (3 bis 15), dass die Grenzen verschieden lauten (R .dep_regimes)
     fb = [float(v) for v in breaks if math.isfinite(v)]
     dg = 3
     while dg < 15 and len(set(_signif_str(v, dg) for v in fb)) < len(fb):
@@ -1267,6 +1429,10 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
             Seit 1.6.4 ohne doppelte Namen und keine Spalte aus assets.
         frequency: Renditefrequenz: ``"week"`` (Standard; ISO-Woche, vermeidet Effekte unterschiedlicher
             Handelszeiten), ``"day"`` oder ``"month"``.
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
         quantiles: Numerischer Vektor von Tail-Wahrscheinlichkeiten als Anteil (Standard ``[0.05, 0.10]``) für die
             Tail-Kennzahlen über die ganze Stichprobe (siehe ``tail_dependence()``).
             Seit 1.6.4 echt zwischen 0 und 1, ohne doppelte Werte.
@@ -1348,28 +1514,28 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
         print(da["correlation"])
     """
     frequency = _match_arg(frequency, ("week", "day", "month"))
-    fn = "dependence_analysis"                                 # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "dependence_analysis"                                 # seit 1.6.4 vor der Rechnung
     assets = _e4_names(assets, fn, "assets")
     if len(assets) < 2:
-        raise ValueError("dependence_analysis: mindestens zwei Anlagen.")
+        raise ValueError(chk_msg("m.dependence_analysis"))
     conditions = _e4_names(conditions, fn, "conditions", null_ok=True)
-    _e4_disjoint(assets, conditions, fn, "assets", "conditions")   # B-013
+    _e4_disjoint(assets, conditions, fn, "assets", "conditions")
     _e4_data(data, assets + (conditions or []), fn)
-    quantiles = _e4_probs(quantiles, fn, "quantiles")          # B-054
-    _e4_breaks(breaks, conditions, fn)                         # B-014
-    n_regimes = _e4_count(n_regimes, fn, "n_regimes")          # B-032
-    window = _e4_count(window, fn, "window", null_ok=True)     # B-012
-    dcc = chk_bool1(dcc, fn, "dcc")                            # B-051
+    quantiles = _e4_probs(quantiles, fn, "quantiles")
+    _e4_breaks(breaks, conditions, fn)
+    n_regimes = _e4_count(n_regimes, fn, "n_regimes")
+    window = _e4_count(window, fn, "window", null_ok=True)
+    dcc = chk_bool1(dcc, fn, "dcc")
     copulas = chk_bool1(copulas, fn, "copulas")
-    B = _e4_count(B, fn, "B", lo=0)                            # B-011, B-032
+    B = _e4_count(B, fn, "B", lo=0)
     block = chk_num1(block, fn, "block", lo=1, null_ok=True)
-    tail_q = chk_num1(tail_q, fn, "tail_q", lo=0, hi=1, lo_open=True, hi_open=True)   # B-011
-    td_fun = _tail_dep_fun(tail_q)                             # seit 1.6.4 ohne DataFrame je Paar und Regime (B-064)
+    tail_q = chk_num1(tail_q, fn, "tail_q", lo=0, hi=1, lo_open=True, hi_open=True)
+    td_fun = _tail_dep_fun(tail_q)                             # seit 1.6.4 ohne DataFrame je Paar und Regime
     rd = _dep_returns(data, assets, conditions, frequency)
     X = rd[assets].to_numpy(dtype=np.float64)
     n = X.shape[0]
     if n < 30:
-        raise ValueError("dependence_analysis: nur %d Perioden." % n)
+        raise ValueError(chk_msg("m.dependence_analysis_3", n))
     dd = _days(rd["date"].to_numpy())
     ppy = (n - 1) / ((dd[n - 1] - dd[0]) / 365.25)
     if window is None:
@@ -1428,7 +1594,7 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
     diff_names = []
     if conditions:
         if block is None:
-            # seit 1.6.5 (CR2-X51-1): Anlage ohne Schwankung -> klare Meldung (R dependence_analysis)
+            # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (R dependence_analysis)
             flat = [assets[j] for j in range(len(assets)) if not (r_sd(X[:, j]) > 0)]
             if flat:
                 chk_stop("c.dep_konstant", fn, ", ".join("'%s'" % a for a in flat))
@@ -1467,7 +1633,7 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
                     s = np.nonzero(code == li + 1)[0]
                     x = Xk[s, i]
                     y = Xk[s, j]
-                    td = td_fun(x, y) if s.size >= 20 else None   # seit 1.6.4 ohne DataFrame (B-064)
+                    td = td_fun(x, y) if s.size >= 20 else None   # seit 1.6.4 ohne DataFrame
                     kt = _kendall(x, y) if s.size >= 2 else _NAN
                     fams = (["t", "gaussian", "clayton_90", "clayton_270"] if s.size >= 2 and kt < 0
                             else ["t", "gaussian", "clayton", "gumbel"])
@@ -1667,11 +1833,11 @@ def _plot_dependence(x, type=("overview", "rolling", "tail", "conditional", "sca
     from .svg import _jl_log10
     type = _match_arg(type, ("overview", "rolling", "tail", "conditional", "scatter"), "type")  # noqa: A001
     pn = [str(v) for v in x["pairs"]["pair"]]
-    pair = _e4_pick(pair, pn, "plot.SimLevDependence", "pair")   # seit 1.6.4 (B-007)
+    pair = _e4_pick(pair, pn, "plot.SimLevDependence", "pair")   # seit 1.6.4
     if x["conditional"]:
         condition = _e4_pick(condition, list(x["conditional"].keys()), "plot.SimLevDependence", "condition")
     i = pn.index(pair) if isinstance(pair, str) else int(pair) - 1
-    # seit 1.6.5 (CR2-L-2): Anlagen aus der Paarliste, nicht aus dem Text
+    # seit 1.6.5: Anlagen aus der Paarliste, nicht aus dem Text
     ab = [x["assets"][k] for k in _combn2(len(x["assets"]))[i]]
     X = x["returns"]
     data = {}
@@ -1831,7 +1997,10 @@ def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=
     Seit 1.6.5 werden die Regressoren vorher zentriert (mit Konstante) und auf Standardabweichung 1 skaliert, die
     Koeffizienten danach zurückgerechnet; so hängt das Ergebnis nicht von Einheit oder Niveau der Regressoren ab (bis
     1.6.4 bei Indexständen oder Jahreszahlen Steigungen bis 85 % daneben, mit der Warnung "Optimalität nicht
-    nachgewiesen").
+    nachgewiesen"). Seit 1.6.6 beginnt die Rechnung direkt mit den Austauschschritten (siehe unten, Simplex-Verfahren nach Barrodale
+    & Roberts 1974 wie quantreg "br") ab der Ecke an der KQ-Lösung, deren Konstante um das τ-Quantil der Residuen
+    verschoben ist; gelingt dort der Optimalitätsnachweis (Regelfall), ist diese Ecke das Ergebnis (bei n = 5521, p
+    = 3 rund 15- bis 35-mal schneller als bis 1.6.5, Ergebnis gleich). Nur sonst folgen die Schritte wie bis 1.6.5:
 
     - MM-Algorithmus von Hunter & Lange (2000), ausgehend von der KQ-Lösung: iterativ gewichtete kleinste Quadrate
       mit β ← (X'WX)^(-1) (X'Wy + (τ - 1/2) X'1), W = diag(1 / (2(ε + |r_i|))) in vier Stufen mit ε = sd(y) mal 1e-2,
@@ -1864,9 +2033,9 @@ def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=
         intercept: Logisch: Konstante aufnehmen (Standard ``True``).
         tol: Konvergenzschwelle der MM-Stufen: Eine Stufe endet, wenn sich kein Koeffizient um mehr als ``tol * (1
             + max|beta|)`` ändert (in den ersten drei Stufen wird höchstens 1e-7 verlangt). Standard 1e-10.
-            Seit 1.6.4 eine Zahl > 0.
+            Seit 1.6.4 eine Zahl > 0. Seit 1.6.6 nur im Rückfall (siehe oben) verwendet.
         maxit: Höchstzahl der Iterationen je MM-Stufe (ganze Zahl, Standard 2000).
-            Seit 1.6.4 höchstens 10^8.
+            Seit 1.6.4 höchstens 10^8. Seit 1.6.6 nur im Rückfall (siehe oben) verwendet.
 
     Returns:
         Benannter numerischer Koeffizientenvektor in der Einheit von ``y`` je Einheit des Regressors:
@@ -1898,16 +2067,15 @@ def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=
         chk_stop("c.m_quantile_regression_2")
     fn = "quantile_regression"
     if chk_is_factor(X):
-        chk_stop("faktor", fn, "X")                            # Entscheidung 15
-    intercept = chk_bool1(intercept, fn, "intercept")         # B-051
-    tol = chk_num1(tol, fn, "tol", lo=0, lo_open=True)        # B-032
-    maxit = _e4_count(maxit, fn, "maxit")                      # B-032
+        chk_stop("faktor", fn, "X")
+    intercept = chk_bool1(intercept, fn, "intercept")
+    tol = chk_num1(tol, fn, "tol", lo=0, lo_open=True)
+    maxit = _e4_count(maxit, fn, "maxit")
     y = ya.astype(np.float64).ravel()
     if isinstance(X, pd.DataFrame):
         nn = [str(c) for c, dt in zip(X.columns, X.dtypes) if dt.kind not in "fiu"]   # auch doppelte Namen
         if nn:
-            raise ValueError("quantile_regression: Spalte(n) %s von X nicht numerisch (Faktoren vorher z. B. mit model.matrix() "
-                             "in Indikatorspalten umwandeln)." % ", ".join("'%s'" % c for c in nn))
+            raise ValueError(chk_msg("c.m_quantile_regression_3", ", ".join("'%s'" % c for c in nn)))
     if X is None:
         Xm = np.zeros((y.size, 0))
         nm = []
@@ -1924,7 +2092,7 @@ def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=
                 Xm = Xm.reshape(-1, 1)
             nm = None
         if Xm.shape[0] != y.size:
-            raise ValueError("quantile_regression: X hat %d Zeilen, y aber %d Werte." % (Xm.shape[0], y.size))
+            raise ValueError(chk_msg("m.quantile_regression", Xm.shape[0], y.size))
         if nm is None:
             nm = ["x%d" % (j + 1) for j in range(Xm.shape[1])]
     if intercept:
@@ -1937,15 +2105,14 @@ def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=
     if not p:
         chk_stop("c.m_quantile_regression_5")
     if y.size < p:
-        raise ValueError("quantile_regression: %d vollständige Beobachtungen für %d Koeffizienten." % (y.size, p))
+        raise ValueError(chk_msg("m.quantile_regression_2", y.size, p))
     qx = _qr_decomp(Xm, y)
     rank = int(qx["rank"])
     if rank < p:
         piv = np.asarray(qx["pivot"], dtype=np.int64)
         bad = [nm[int(k) - 1] for k in piv[rank:]]
-        raise ValueError("quantile_regression: Regressoren linear abhängig (%s); doppelte oder konstante Spalten entfernen "
-                         "(die Konstante ist bei intercept = TRUE schon enthalten)." % ", ".join("'%s'" % b for b in bad))
-    # seit 1.6.5 (K5, CR2-E-10): Regressoren zentrieren/skalieren, Koeffizienten zurückrechnen (R .qr_scale)
+        raise ValueError(chk_msg("c.m_quantile_regression_6", ", ".join("'%s'" % b for b in bad)))
+    # seit 1.6.5: Regressoren zentrieren/skalieren, Koeffizienten zurückrechnen (R .qr_scale)
     sx = _qr_scale(Xm, intercept)
     Z = sx[0]
     beta = np.asarray(_qr_decomp(Z, y)["coefficients"], dtype=np.float64).ravel()
@@ -1957,7 +2124,7 @@ def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=
 
 
 def _qr_scale(X, intercept):
-    """``.qr_scale`` (seit 1.6.5, K5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten."""
+    """``.qr_scale`` (seit 1.6.5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten."""
     X = np.asarray(X, dtype=np.float64)
     p = X.shape[1]
     m = np.zeros(p)
@@ -2032,6 +2199,10 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
             Seit 1.6.4 mindestens einer, ohne doppelte Namen und nicht asset.
         quantiles: Numerischer Vektor der Quantile als Anteil (Standard ``[0.05, 0.25, 0.5, 0.75, 0.95]``).
         frequency: Renditefrequenz: ``"week"`` (Standard, ISO-Woche), ``"day"`` oder ``"month"``.
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
         B: Anzahl Bootstrap-Wiederholungen (ganze Zahl, Standard 199; 0 = keine Standardfehler und Intervalle).
             Seit 1.6.4 höchstens 10^8.
         block: Mittlere Blocklänge des stationären Bootstraps in Perioden. ``None`` (Standard) =
@@ -2069,15 +2240,15 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
         print(tr["coefficients"])
     """
     frequency = _match_arg(frequency, ("week", "day", "month"))
-    fn = "tail_regression"                                     # seit 1.6.4 vor der Rechnung (K42 E4, B-054)
+    fn = "tail_regression"                                     # seit 1.6.4 vor der Rechnung
     asset = chk_name1(asset, fn, "asset")
     if asset == "date":
         chk_stop("e4.date", fn, "asset")
     drivers = _e4_names(drivers, fn, "drivers")
-    _e4_disjoint([asset], drivers, fn, "asset", "drivers")     # B-013
+    _e4_disjoint([asset], drivers, fn, "asset", "drivers")
     _e4_data(data, [asset] + drivers, fn)
     quantiles = _e4_probs(quantiles, fn, "quantiles")
-    B = _e4_count(B, fn, "B", lo=0)                            # B-032
+    B = _e4_count(B, fn, "B", lo=0)
     block = chk_num1(block, fn, "block", lo=1, null_ok=True)
     rd = _dep_returns(data, [asset], drivers, frequency)
     ok = _complete_rows(*[rd[c].to_numpy() for c in [asset] + drivers])
@@ -2091,7 +2262,7 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
     Xdf = pd.DataFrame(X, columns=drivers)
     est = np.column_stack([quantile_regression(y, X=Xdf, tau=q).to_numpy() for q in quantiles.tolist()])
     X1 = np.column_stack([np.ones(n), X])
-    # seit 1.6.5 (K5): Bootstrap auf denselben zentrierten/skalierten Treibern (R tail_regression)
+    # seit 1.6.5: Bootstrap auf denselben zentrierten/skalierten Treibern (R tail_regression)
     sx = _qr_scale(X1, True)
     Z1 = sx[0]
     g0 = est.copy()
@@ -2125,12 +2296,9 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
                 bs.append(np.full((p, nq), _NAN))
         n_failed = int(sum(bool(np.isnan(a).any()) for a in bs))
         if n_failed == B:
-            warnings.warn("tail_regression: keine der %d Bootstrap-Stichproben schätzbar (singuläre Regressoren); "
-                          "keine Standardfehler." % B)
+            warnings.warn(chk_msg("m.qfit", B))
         elif n_failed > 0:
-            warnings.warn("tail_regression: %d von %d Bootstrap-Stichproben nicht schätzbar (singuläre Regressoren, "
-                          "z. B. Treiber in der Stichprobe konstant); Standardfehler und Intervalle aus den übrigen %d."
-                          % (n_failed, B, B - n_failed))
+            warnings.warn(chk_msg("m.qfit_2", n_failed, B, B - n_failed))
         A = np.stack(bs, axis=2)
         for i in range(p):
             for j in range(nq):
@@ -2209,6 +2377,10 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
             Koeffizienten + 1 und eine Warnung, wenn im Rand erwartet weniger als 5 Beobachtungen liegen (Perioden
             mal min(q, 1 - q) < 5; eigene Schwelle).
         frequency: Renditefrequenz: ``"week"`` (Standard, ISO-Woche), ``"day"`` oder ``"month"``.
+            Seit 1.6.6: bei ``"day"`` nur gemeinsame Handelstage aller Anlagen (Attribut ``filled``
+            aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
+            Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
+            mit Nullrenditen an den Feiertagen einzelner Anlagen.
 
     Returns:
         Objekt der Klasse ``SimLevCoVaR`` mit
@@ -2239,13 +2411,13 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
         print(simlev.tail_covar(d, "portfolio", ["aktien", "anleihen"], q=0.05))
     """
     frequency = _match_arg(frequency, ("week", "day", "month"))
-    fn = "tail_covar"                                          # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "tail_covar"                                          # seit 1.6.4 vor der Rechnung
     system = chk_name1(system, fn, "system")
     if system == "date":
         chk_stop("e4.date", fn, "system")
     assets = _e4_names(assets, fn, "assets")
     state = _e4_names(state, fn, "state", null_ok=True)
-    _e4_disjoint([system] + assets, state, fn, "system/assets", "state")   # B-013
+    _e4_disjoint([system] + assets, state, fn, "system/assets", "state")
     _e4_data(data, list(dict.fromkeys([system] + assets + (state or []))), fn)
     q = chk_num1(q, fn, "q", lo=0, hi=1, lo_open=True, hi_open=True)
     cols = list(dict.fromkeys([system] + assets))
@@ -2258,7 +2430,7 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
     summ = []
     series = []
     nr = len(rd)
-    # seit 1.6.5 (CR2-R-5): zu wenige Perioden Fehler, wenige Randbeobachtungen Warnung (R tail_covar)
+    # seit 1.6.5: zu wenige Perioden Fehler, wenige Randbeobachtungen Warnung (R tail_covar)
     kc = 2 + (M.shape[1] if M is not None else 0)
     if 0 < nr < kc + 1:
         chk_stop("c.covar_perioden", fn, nr, kc, kc + 1)
@@ -2318,6 +2490,7 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
         agg: Zeilen je Periode für die Aggregation (ganze Zahl, Standard 5; z. B. 5 Handelstage oder 7
             Kalendertage ergibt Wochen; 1 = keine Aggregation).
             Seit 1.6.4 eine ganze Zahl ≥ 1, höchstens 10^8.
+            Hinweis: ``agg`` zählt Zeilen der Daten, bei Kalendertagsdaten also Kalendertage.
         q: Tail-Wahrscheinlichkeit als Anteil für die Tail-Kennzahlen (Standard 0.10, siehe
             ``tail_dependence()``).
         max_paths: Höchstens so viele Pfade auswerten (die ersten ``max_paths`` Pfade; Standard 200).
@@ -2350,7 +2523,7 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
     rc = getattr(boot, "r_class", ())
     if "bootstrap_result" not in tuple(rc):
         chk_stop("c.m_dependence_validate")
-    fn = "dependence_validate"                                 # seit 1.6.4 (B-033, B-053)
+    fn = "dependence_validate"                                 # seit 1.6.4
     agg = _e4_count(agg, fn, "agg")
     q = chk_num1(q, fn, "q", lo=0, hi=1, lo_open=True, hi_open=True)
     max_paths = chk_scalar(max_paths)
@@ -2360,8 +2533,8 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
     cfg = boot["config"]
     idx_names = _as_names(cfg["index_names"])
     if len(idx_names) < 2:
-        raise ValueError("dependence_validate: mindestens zwei Indizes in der Konfiguration.")
-    _boot()._boot_numcols(data, cfg, fn)                      # seit 1.6.5 (CR2-X6-1) wie bootstrap()
+        raise ValueError(chk_msg("m.dependence_validate"))
+    _boot()._boot_numcols(data, cfg, fn)                      # seit 1.6.5 wie bootstrap()
     ret = _boot()._extract_returns(data, cfg, who=fn)["ret"]
     hist = _libm.log(np.asarray(ret, dtype=np.float64))
     agg = int(agg)
@@ -2380,7 +2553,7 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
         for i, j in _combn2(A.shape[1]):
             x = A[:, i]
             y = A[:, j]
-            td = td_fun(x, y)                                  # seit 1.6.4 ohne DataFrame (B-064)
+            td = td_fun(x, y)                                  # seit 1.6.4 ohne DataFrame
             out += [_kendall(x, y), _cor1(x, y), td[0], td[1], td[2]]
         return np.array(out, dtype=np.float64)
     h = stats_of(hist)
@@ -2422,7 +2595,7 @@ def _eval_condition(expr, data, env=None):
         return expr(data)
     from ._r import rexpr as _rexpr
     df = data if isinstance(data, pd.DataFrame) else pd.DataFrame(data)
-    return _rexpr.eval_r(expr, df, env={} if env is None else env)
+    return _rexpr.eval_r(expr, df, env={} if env is None else env, kurz=True)
 
 
 @env_from_caller
@@ -2446,6 +2619,7 @@ def regime_subset(data, condition, *, min_run=1, env=None):
             sein (Ergebnis wie oben).
         min_run: Mindestlänge einer Episode in Zeilen (ganze Zahl, Standard 1); kürzere zusammenhängende
             Abschnitte werden verworfen.
+            Hinweis: ``min_run`` zählt Zeilen der Daten, bei Kalendertagsdaten also Kalendertage.
         env: Mapping für freie Variablen und Funktionen in ``condition`` (Voreinstellung: Namensraum des
             Aufrufers).
 
@@ -2463,9 +2637,9 @@ def regime_subset(data, condition, *, min_run=1, env=None):
         s = simlev.regime_subset(d, "infl >= 4", min_run=10)
         print(len(s))
     """
-    fn = "regime_subset"                                       # seit 1.6.4 (K42 E4, B-008, B-034, B-036)
+    fn = "regime_subset"                                       # seit 1.6.4
     chk_df(data, fn, "data")
-    # seit 1.6.5 (CR2-P-4): Textvektor auch mit fehlenden Werten (alle übrigen Elemente Text) wie in R
+    # seit 1.6.5: Textvektor auch mit fehlenden Werten (alle übrigen Elemente Text) wie in R
     cl = (condition.tolist() if hasattr(condition, "tolist") else list(condition)) \
         if isinstance(condition, (list, tuple, np.ndarray, pd.Series)) else []
     if cl and any(isinstance(v, str) for v in cl) and all(isinstance(v, str) or _e4_isna(v) for v in cl):
@@ -2484,7 +2658,7 @@ def regime_subset(data, condition, *, min_run=1, env=None):
     c = _e4_cond(cond, fn)
     if c.size != len(data):
         chk_stop("c.m_regime_subset")
-    # rle (seit 1.6.4 vektorisiert, B-066; bis 1.6.3 Listenschleife je Element, gleiche Läufe)
+    # rle (seit 1.6.4 vektorisiert; bis 1.6.3 Listenschleife je Element, gleiche Läufe)
     if c.size:
         st = np.flatnonzero(np.r_[True, c[1:] != c[:-1]])
         lens = np.diff(np.r_[st, c.size]).astype(np.int64)

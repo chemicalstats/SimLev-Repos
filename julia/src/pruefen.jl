@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Einheitliche Eingabeprüfung (seit 1.6.4, Entscheidung 05.11.2026; Gegenstück zu r/R/pruefen.R)
+# Einheitliche Eingabeprüfung (seit 1.6.4.11.2026; Gegenstück zu r/R/pruefen.R)
 #
 # Prüfhilfen für die öffentlichen Funktionen: vorhanden, richtiger Typ, plausibler Wertebereich. Bei einem
 # Verstoß bricht die Hilfe mit dem Text aus der Tabelle `eingabe` ab (core/meldungen.tsv, `_MELD_EINGABE` in
@@ -7,7 +7,7 @@
 # steht nicht im Text); Fehler wie die übrigen Meldungen mit `error()`. Gegenstücke mit gleichen Namen und gleicher
 # Semantik: r/R/pruefen.R, python/simlev/_pruefen.py.
 #
-# Regeln (wie R, auch wo R selbst still annimmt; Entscheidungen des Nutzers vom 05.11.2026):
+# Regeln (wie R, auch wo R selbst still annimmt):
 # - Länge 1: Vektoren und Tupel der Länge 1 zählen wie Einzelwerte (R: c(TRUE) ist TRUE); die Hilfen geben den
 #   Einzelwert zurück (`chk_scalar`).
 # - Zahl: `Real` außer `Bool` (kein Text, kein `missing`), ein Wert, nicht NaN, endlich; ganze Zahl zusätzlich
@@ -21,17 +21,19 @@
 # - `nothing` (R NULL) nur, wo null_ok = true (nie bei Wahrheitswerten); `missing` gilt als NA.
 # - Meldungen nennen den Eingabewert nicht (nur Funktion, Argument, Spalten- bzw. Asset-Namen und Grenzen).
 # - Kategorie (R-Faktor, `RFactor`): weder als Argument noch als Spalte (`chk_nofactor`, `chk_col_nofactor`).
-# - Ganze Zahl: nie abschneiden, 2.5 ist ein Fehler (Entscheidung 19); Obergrenzen mit `chk_max` (16, 36) und den
-#   gemeinsamen Werten `SL_MAX_*` (Laufzeiten 100 Jahre, Entscheidung 46); Jahre mit `chk_jahre` (47).
-# - Namen eigener Kennzahlen eindeutig, nicht leer, keine feste Spalte (`chk_kennzahlen`; Entscheidungen 28 und 43).
-# - NA in Basiszins- und CAPE-Reihen ist ein Fehler (`chk_col_nona`, `chk_nona`; Entscheidung 17).
-# - Zahl aus Text nur mit ASCII-Zeichen (`chk_as_num`; Entscheidung 27).
-# - Unbekannte und doppelte Schlüsselwort-Argumente vor dem Aufruf melden (`chk_dots`; Entscheidung 21).
+# - Ganze Zahl: nie abschneiden, 2.5 ist ein Fehler; Obergrenzen mit `chk_max` (16, 36) und den
+#   gemeinsamen Werten `SL_MAX_*` (Laufzeiten 100 Jahre); Jahre mit `chk_jahre` (47).
+# - Namen eigener Kennzahlen eindeutig, nicht leer, keine feste Spalte (`chk_kennzahlen`).
+# - NA in Basiszins- und CAPE-Reihen ist ein Fehler (`chk_col_nona`, `chk_nona`).
+# - Zahl aus Text nur mit ASCII-Zeichen (`chk_as_num`).
+# - Unbekannte und doppelte Schlüsselwort-Argumente vor dem Aufruf melden (`chk_dots`).
 # ─────────────────────────────────────────────────────────────────────────────
 
-"Text der Tabelle eingabe (nur `%s`-Platzhalter, der Reihe nach ersetzt)."
+const _CHK_SPEC = r"%[-+ #0]*[0-9]*(?:\.[0-9]+)?[dieEfgGxX]"
+
+"Text der Tabelle eingabe (Platzhalter `%s` und seit 1.6.6 Zahlformate wie `%d`/`%.2f`/`%g`, der Reihe nach ersetzt)."
 function chk_msg(key::AbstractString, args...)
-    # Platzhalter %s und %% (seit 1.6.5, Paket E: "%%" ergibt "%" wie sprintf in R und % in Python; bis dahin blieb
+    # Platzhalter %s und %% (seit 1.6.5: "%%" ergibt "%" wie sprintf in R und % in Python; bis dahin blieb
     # "%%" stehen, Texte mit Prozentzeichen standen deshalb im Code)
     tmpl = _MELD_EINGABE[key]
     io = IOBuffer()
@@ -47,10 +49,16 @@ function chk_msg(key::AbstractString, args...)
                 k += 1
                 k <= length(args) || error("chk_msg: Vorlage '$key' erwartet mehr als $(length(args)) Werte")
                 a = args[k]
-                # seit 1.6.5 (CR2-W1-4): Vektoren und Tupel mit ", " verbunden, nothing als "" (wie R und Python)
+                # seit 1.6.5: Vektoren und Tupel mit ", " verbunden, nothing als "" (wie R und Python)
                 a isa Union{AbstractVector,Tuple} ? join(io, a, ", ") : a === nothing ? nothing : print(io, a)
             end
             i = nextind(tmpl, j)
+        elseif c == '%' && (m = match(_CHK_SPEC, tmpl, i)) !== nothing && m.offset == i
+            # seit 1.6.6: Zahlformate %d, %.2f, %g, %e … wie sprintf in R (r_sprintf)
+            k += 1
+            k <= length(args) || error("chk_msg: Vorlage '$key' erwartet mehr als $(length(args)) Werte")
+            print(io, r_sprintf(String(m.match), args[k]))
+            i = i + ncodeunits(m.match)
         else
             print(io, c)
             i = j
@@ -65,7 +73,7 @@ chk_stop(key::AbstractString, args...) = error(chk_msg(key, args...))
 
 "Zahl in einer Meldung wie `format(x, digits = 15)`."
 chk_fmt(x) = r_format1(Float64(x); digits = 15)
-chk_fmt(x::Union{Signed,Unsigned}) = r_format1(x; digits = 15)   # ganze Zahlen wie R-integer (Entscheidung 63)
+chk_fmt(x::Union{Signed,Unsigned}) = r_format1(x; digits = 15)   # ganze Zahlen wie R-integer
 
 "Bereichstext wie R `chk_range_text` (z. B. \"> 0\", \"≥ 0 und ≤ 1\")."
 function chk_range_text(lo = nothing, hi = nothing, lo_open::Bool = false, hi_open::Bool = false)
@@ -127,14 +135,14 @@ function chk_intvec(@nospecialize(x), fn, arg; lo = 1)
     return x
 end
 
-"""Zahl der Prozesse (seit 1.6.4, Entscheidung 41b): `"auto"` (Standard seit 1.6.4: Planer in `RParallel.par_lapply`)
-oder ganze Zahl ≥ 1 (sonst Fehler mit Meldung `par.cores`, Entscheidung 113); mehr als die Zahl der Prozessoren (`SLib.nprocs`) wird mit
+"""Zahl der Prozesse (seit 1.6.4): `"auto"` (Standard seit 1.6.4: Planer in `RParallel.par_lapply`)
+oder ganze Zahl ≥ 1 (sonst Fehler mit Meldung `par.cores`); mehr als die Zahl der Prozessoren (`SLib.nprocs`) wird mit
 einem Hinweis begrenzt (R `chk_cores`). Ergebnis: `"auto"` bzw. die Zahl."""
 function chk_cores(@nospecialize(cores), fn, arg = "cores")
     v = chk_scalar(cores)
     v isa AbstractString && v == "auto" && return "auto"
     (_chk_finite(v) && Float64(v) == trunc(Float64(v)) && Float64(v) >= 1) ||
-        chk_stop("par.cores", fn, arg)       # seit 1.6.4 (Entscheidung 113; vorher Meldung ganz)
+        chk_stop("par.cores", fn, arg)       # seit 1.6.4 (vorher Meldung ganz)
     cores = v
     mx = SLib.nprocs()
     if cores > mx
@@ -144,7 +152,7 @@ function chk_cores(@nospecialize(cores), fn, arg = "cores")
     return cores
 end
 
-"""Obergrenze (seit 1.6.4, Entscheidungen 16 und 36): Zahl bzw. alle Werte ≤ hi; `nothing`, Text und NA prüft der
+"""Obergrenze (seit 1.6.4): Zahl bzw. alle Werte ≤ hi; `nothing`, Text und NA prüft der
 Aufrufer vorher. Die Grenze steht als ganze Zahl ohne Exponent in der Meldung (R `chk_max`)."""
 function chk_max(@nospecialize(x), hi, fn, arg)
     any(v -> _chk_numscalar(v) && !isnan(Float64(v)) && Float64(v) > hi, _chk_vals(chk_scalar(x))) &&
@@ -152,7 +160,7 @@ function chk_max(@nospecialize(x), hi, fn, arg)
     return x
 end
 
-# Gemeinsame Obergrenzen (seit 1.6.4; Entscheidung 46 ersetzt die 1 000 Jahre aus 16 und 36 durch 100 Jahre; gleiche
+# Gemeinsame Obergrenzen (seit 1.6.4; ersetzt die 1 000 Jahre aus 16 und 36 durch 100 Jahre; gleiche
 # Namen und Werte in r/R/pruefen.R und python/simlev/_pruefen.py, für alle Bereiche)
 const SL_MAX_JAHRE = 100        # Laufzeiten in Jahren (years, max_years, horizon in Jahren)
 const SL_MAX_TAGE = 36600       # Laufzeiten in Tagen bzw. Tagesperioden (path_length, planning_goal(horizon)): 100 Jahre
@@ -160,7 +168,7 @@ const SL_MAX_MONATE = 1200      # Laufzeiten in Monaten (planning_lumpsum_vs_dca
 const SL_MAX_N = 1e8            # Anzahlen (n, n_sim, B)
 const SL_MAX_GITTER = 1e6       # Gitterpunkte (n_grid)
 
-"""Laufzeit in ganzen Jahren (seit 1.6.4, Entscheidungen 19, 46 und 47): ganze Zahl ≥ 1 (Meldung ganz) und höchstens
+"""Laufzeit in ganzen Jahren (seit 1.6.4, 46 und 47): ganze Zahl ≥ 1 (Meldung ganz) und höchstens
 `SL_MAX_JAHRE` (Meldung obergrenze); auch bei unterjähriger `frequency` nur ganze Jahre (R `chk_jahre`). Ergebnis:
 der Einzelwert."""
 function chk_jahre(@nospecialize(x), fn, arg; null_ok::Bool = false)
@@ -178,7 +186,7 @@ function chk_oder(x)
     return string(join(v[1:end-1], ", "), " oder ", v[end])
 end
 
-"""Namen eigener Kennzahlen (seit 1.6.4, Entscheidungen 28 und 43): `nm` = Namen des Ergebnisses von `metrics()`
+"""Namen eigener Kennzahlen (seit 1.6.4): `nm` = Namen des Ergebnisses von `metrics()`
 (`nothing` oder weniger Namen als Werte = unbenannt), `n` = seine Länge; bei `n > 0` Fehler, wenn unbenannt, ein Name
 leer, doppelt oder gleich einer festen Spalte der Ergebnistabelle (`fixed`) ist (R `chk_kennzahlen`)."""
 function chk_kennzahlen(nm, n::Integer, fixed, fn)
@@ -226,7 +234,7 @@ function chk_date1(@nospecialize(x), fn, arg; null_ok::Bool = false)
     x = chk_scalar(x)
     x === nothing && null_ok && return x
     z = x isa Union{AbstractString,Date,DateTime} ? _as_date(x) : nothing
-    # seit 1.6.5 (CR2-X8-3): Tage vor dem 01.01.0001 (-719162) abgelehnt wie in Python (kein Jahr 0)
+    # seit 1.6.5: Tage vor dem 01.01.0001 (-719162) abgelehnt wie in Python (kein Jahr 0)
     (z === nothing || z < -719162) && chk_stop("datum", fn, arg)
     return from_days(z)
 end
@@ -248,7 +256,7 @@ function chk_len(@nospecialize(x), n, fn, arg)
     return x
 end
 
-"""Nur Tabelle: `RFrame` (wie R data.frame; seit E0b kein NamedTuple, Dict oder Paar-Vektor mehr); die Meldung
+"""Nur Tabelle: `RFrame` (wie R data.frame; seit 1.6.4 kein NamedTuple, Dict oder Paar-Vektor mehr); die Meldung
 nennt die Umwandlung. Der interne Rahmen `_Frame` (Aufrufe innerhalb von SimLev) gilt als Tabelle."""
 function chk_df(@nospecialize(x), fn, arg; null_ok::Bool = false)
     x === nothing && null_ok && return x
@@ -279,7 +287,7 @@ function chk_col_type(@nospecialize(data), col, fn, type::AbstractString = "nume
     return data
 end
 
-"Keine Kategorie (R-Faktor, `RFactor`) als Argument (Entscheidungen 15 und 22; R `chk_nofactor`)."
+"Keine Kategorie (R-Faktor, `RFactor`) als Argument (R `chk_nofactor`)."
 function chk_nofactor(@nospecialize(x), fn, arg)
     x isa RFmt.RFactor && chk_stop("faktor", fn, arg)
     return x
@@ -307,7 +315,7 @@ end
 
 _chk_isna(@nospecialize(v)) = v === missing || v === nothing || (v isa AbstractFloat && isnan(v))
 
-"""Spalte ohne NA (seit 1.6.4, Entscheidung 17: Basiszins- und CAPE-Reihen); `hint` aus der Tabelle eingabe (z. B.
+"""Spalte ohne NA (seit 1.6.4: Basiszins- und CAPE-Reihen); `hint` aus der Tabelle eingabe (z. B.
 `chk_msg("hinweis.basiszins")`) oder ""."""
 function chk_col_nona(@nospecialize(data), col, fn, hint = "")
     fr = data isa _Frame ? data : _to_frame(data)
@@ -315,22 +323,22 @@ function chk_col_nona(@nospecialize(data), col, fn, hint = "")
     return data
 end
 
-"Werte ohne NA (Vektor oder Matrix; Entscheidung 17)."
+"Werte ohne NA (Vektor oder Matrix)."
 function chk_nona(@nospecialize(x), fn, arg, hint = "")
     any(_chk_isna, _chk_vals(x)) && chk_stop("na", fn, arg, hint)
     return x
 end
 
 """Zahl aus Text wie R `as.numeric()` (NA bei ungültigem Text), aber nur mit ASCII-Zeichen (Ziffern, Vorzeichen,
-Punkt, Exponent, ASCII-Leerraum); andere Zeichen (z. B. U+00A0, fremde Ziffern) ergeben NA (Entscheidung 27; R
+Punkt, Exponent, ASCII-Leerraum); andere Zeichen (z. B. U+00A0, fremde Ziffern) ergeben NA (R
 `chk_as_num`)."""
-# seit 1.6.5 (CR2-X13-1, Entscheidung 189): strenge Zahlengrammatik wie Python und R (Dezimalzahl mit vollständigem
+# seit 1.6.5: strenge Zahlengrammatik wie Python und R (Dezimalzahl mit vollständigem
 # Exponenten, ganzzahliges Hex, Inf/inf, NaN, NA); sonst NA (bis 1.6.4 "1400e" = 1400 wie R_strtod)
 const _CHK_NUM_RE = r"^[ \t\n\r\f\x0B]*[-+]?(([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?|0[xX][0-9a-fA-F]+|Inf|inf|NaN|NA)[ \t\n\r\f\x0B]*$"
 chk_as_num(s::AbstractString) = isascii(s) && occursin(_CHK_NUM_RE, s) ? r_as_numeric(s) : NA
 chk_as_num(::Missing) = NA
 
-"""Argumente aus Schlüsselwörtern (seit 1.6.4, Entscheidung 21): Namen müssen in `allowed` stehen (sonst
+"""Argumente aus Schlüsselwörtern (seit 1.6.4): Namen müssen in `allowed` stehen (sonst
 „unbekanntes Argument“) und dürfen nicht in `taken` (vom Aufrufer selbst gesetzt) vorkommen (sonst „doppeltes
 Argument“); R `chk_dots`."""
 function chk_dots(nm, allowed, fn; taken = String[])

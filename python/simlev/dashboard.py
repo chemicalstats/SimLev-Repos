@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from ._pruefen import chk_msg   # seit 1.6.5 (Entscheidung 193)
+from ._pruefen import chk_msg   # seit 1.6.5
 from ._r.rformat import r_round, r_sprintf
 from . import _ext
 from ._r.rnum import NA_REAL, r_cumprod, r_cumsum, r_mean, r_median, r_pow, r_prod, r_sd
@@ -93,13 +93,11 @@ def _check_colors(colors: Any) -> dict:
         if isinstance(colors, pd.Series):
             names = [str(k) for k in colors.index]
             items = list(zip(names, colors.tolist()))
-    if names is None or not names or any(k == "" for k in names):   # seit 1.6.4 leer wie R ein Fehler (B-057)
-        _stop("plot.SimLevResult: colors muss eine benannte Liste (oder ein benannter Zeichenvektor) sein, "
-              "z. B. list(primary = \"#003366\"); möglich: %s." % ", ".join(DEFAULT_COLORS))
+    if names is None or not names or any(k == "" for k in names):   # seit 1.6.4 leer wie R ein Fehler
+        _stop(chk_msg("c.m_plot_simlevresult_4", ", ".join(DEFAULT_COLORS)))
     unk = [k for k in dict.fromkeys(names) if k not in DEFAULT_COLORS]
     if unk:
-        _stop("plot.SimLevResult: unbekannte Farbe(n) %s in colors; möglich: %s."
-              % (", ".join("'%s'" % k for k in unk), ", ".join(DEFAULT_COLORS)))
+        _stop(chk_msg("c.m_plot_simlevresult_5", ", ".join("'%s'" % k for k in unk), ", ".join(DEFAULT_COLORS)))
 
     def ok(v: Any) -> bool:
         if isinstance(v, (list, tuple, np.ndarray)):
@@ -120,9 +118,7 @@ def _check_colors(colors: Any) -> dict:
 
     bad = [(k, v) for k, v in items if not ok(v)]
     if bad:
-        _stop("plot.SimLevResult: ungültige Farbe(n) in colors: %s; erwartet je Element ein R-Farbname "
-              "(z. B. \"navy\", siehe grDevices::colors()) oder ein Hex-Code \"#RRGGBB\" bzw. \"#RRGGBBAA\"."
-              % ", ".join("'%s'" % k for k, v in bad))   # seit 1.6.4 nur die Namen (Entscheidung 8)
+        _stop(chk_msg("c.m_plot_simlevresult_6", ", ".join("'%s'" % k for k, v in bad)))   # seit 1.6.4 nur die Namen
     out = dict(DEFAULT_COLORS)
     for k, v in items:
         out[k] = v[0] if isinstance(v, (list, tuple, np.ndarray)) else v
@@ -205,7 +201,7 @@ def _format_amount(x: Any, signif3: bool = False) -> list[str]:
                         break
             return v, int(d), u
         v, d, u = pick(1e6 if abs(z) >= 1e6 else (1e3 if abs(z) >= 1e3 else 1.0))
-        # seit 1.6.5 (CR2-X16-2): Rundung auf 1000 -> nächste Einheit; Endwert höchstens 3 gültige Stellen (R)
+        # seit 1.6.5: Rundung auf 1000 -> nächste Einheit; Endwert höchstens 3 gültige Stellen (R)
         if u < 1e6 and abs(float(r_sprintf("%.*f", d, v))) >= 1000:
             v, d, u = pick(u * 1000)
         if signif3 and d > 0 and abs(float(r_sprintf("%.*f", d, v))) >= 10.0 ** (3 - d):
@@ -242,7 +238,7 @@ def _tot_ret(r: Any) -> float:
 def _ann_vol(r: Any) -> float:
     sd = _get(r, "statistics")["sd"]
     if _isnan(sd):
-        return NA_REAL                     # seit 1.6.4 NA wie R und Julia („NA%“, B-102; bis 1.6.3 NaN)
+        return NA_REAL                     # seit 1.6.4 NA wie R und Julia („NA%“; bis 1.6.3 NaN)
     return sd * math.sqrt(_dashboard_returns(r)["ppy"])
 
 
@@ -481,12 +477,12 @@ def _panel_distribution(c, cell, x, dash):
         br = [lo, lo + 1 if hi == lo else hi]
     counts = [0] * (len(br) - 1)
     bra = np.asarray(br)
-    # seit 1.6.4 mit der Toleranz von hist.default (B-061, Entscheidung 99): fuzz = 1e-7 median(diff(br)), erste
+    # seit 1.6.4 mit der Toleranz von hist.default: fuzz = 1e-7 median(diff(br)), erste
     # Grenze - fuzz, übrige + fuzz (bis 1.6.3 ohne; Werte auf einer Grenze fielen in die Nachbarklasse)
     fz = 1e-7 * r_median(np.diff(bra))
     fba = bra + fz
     fba[0] = bra[0] - fz
-    # rechts geschlossene Klassen (wie hist()); seit 1.6.4 für alle Werte in einem Aufruf (B-085; gleiche Klassen)
+    # rechts geschlossene Klassen (wie hist()); seit 1.6.4 für alle Werte in einem Aufruf (gleiche Klassen)
     jj = np.clip(np.searchsorted(fba, np.asarray(rets, dtype=np.float64), side="left") - 1, 0, len(counts) - 1)
     counts = np.bincount(jj, minlength=len(counts)).tolist()
     ymax = max(counts) * 1.04
@@ -511,7 +507,7 @@ def _panel_distribution(c, cell, x, dash):
         xsq = [lo + (hi - lo) * i / 99 for i in range(100)]
         from . import _lib
         dn = _lib.dnorm(np.array(xsq, dtype=np.float64), mu, sd)   # Normaldichte der C-Bibliothek slc (wie R)
-        bw = br[1] - br[0]                 # seit 1.6.4 Klassenbreite der Balken (B-001, Entscheidung 91; bis 1.6.3 (hi - lo) / 50)
+        bw = br[1] - br[0]                 # seit 1.6.4 Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
         yn = [float(d) * n * bw for d in dn]
         _polyline(c, p, xsq, yn, color=_col(col["secondary"]), width=2, dash="6,4")
     _line(c, _px(p, mu), p.y0, _px(p, mu), p.y0 + p.h, color=_col(col["positive"]), width=2, dash="6,4")
@@ -566,7 +562,7 @@ def _panel_monthly(c, cell, x):
     p = _Panel(*cell, 0.5, 12.5, 0.5, ny + 0.5)
     _title(c, p, "Monatsrenditen (%)")
     # seit 1.6.4 wie R's image(breaks = seq(-10, 10, length.out = 21)) mit colorRampPalette(c(negative, "white",
-    # positive))(20) (B-062, Entscheidung 99): Klassen rechts geschlossen (.bincode), Farben abgeschnitten
+    # positive))(20): Klassen rechts geschlossen (.bincode), Farben abgeschnitten
     # (bis 1.6.3 floor-Klassen und gerundete Farben, jede ganze Zahl eine Stufe höher)
     pal = _r_ramp_rgb([_col2rgba(col["negative"]), (1.0, 1.0, 1.0), _col2rgba(col["positive"])], 20)
     hbr = np.arange(-10, 11, dtype=np.float64)
@@ -708,9 +704,8 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
     ``comparison`` (``label``, ``value``, ``compare``, ``diff``).
     """
     from ._pruefen import chk_dots as _chk_dots
-    _chk_dots(list(kwargs), (), "plot.SimLevResult")   # seit 1.6.4 (Entscheidung 57; bis 1.6.3 Warnung)
-    # seit 1.6.4 (K42 E5, B-027, C-010): x Ergebnis von simulation(), Größe 300 bis 10000 Pixel = 3 bis 100 Zoll
-    # (Entscheidungen 54, 62)
+    _chk_dots(list(kwargs), (), "plot.SimLevResult")   # seit 1.6.4 (bis 1.6.3 Warnung)
+    # seit 1.6.4: x Ergebnis von simulation(), Größe 300 bis 10000 Pixel = 3 bis 100 Zoll
     from .result import SimLevResult as _SR
     from ._pruefen import chk_num1, chk_stop as _chk_stop
     if not isinstance(x, _SR):
@@ -720,7 +715,7 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
     if file is not None:
         _check_svg_file(file, "plot_dashboard")
     from ._util import _match_arg, _pmatch
-    try:                                                       # seit 1.6.5 (CR2-V1-3): Paketmeldung
+    try:                                                       # seit 1.6.5: Paketmeldung
         style = _match_arg(style, ("full", "compact", "custom"), "style")
     except ValueError:
         from ._pruefen import chk_stop as _cs
@@ -730,13 +725,10 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
         panels = list(_DEFAULT_PANELS)
     pv = [panels] if isinstance(panels, str) else panels
     if not isinstance(pv, (list, tuple, np.ndarray)) or not len(pv) or not all(isinstance(p, str) for p in pv):
-        _stop("plot.SimLevResult: panels muss ein Zeichenvektor sein; möglich: %s."   # seit 1.6.4 ohne Wert
-              % ", ".join('"%s"' % p for p in _ALL_PANELS))
+        _stop(chk_msg("c.m_plot_simlevresult", ", ".join('"%s"' % p for p in _ALL_PANELS)))
     pm = [_pmatch(p, _ALL_PANELS) for p in pv]
     if any(i is None for i in pm):
-        _stop("plot.SimLevResult: unbekannte(s) Panel(s) %s in panels; möglich: %s."
-              % (", ".join('"%s"' % p for p, i in zip(pv, pm) if i is None),
-                 ", ".join('"%s"' % p for p in _ALL_PANELS)))
+        _stop(chk_msg("c.m_plot_simlevresult_2", ", ".join('"%s"' % p for p, i in zip(pv, pm) if i is None), ", ".join('"%s"' % p for p in _ALL_PANELS)))
     panels = list(dict.fromkeys(_ALL_PANELS[i] for i in pm))
     if panels_given and style != "custom":
         warnings.warn(chk_msg("c.m_plot_simlevresult_3", style), stacklevel=2)
@@ -745,11 +737,9 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
     from .result import SimLevResult
     xw = _get(x, "worth")
     if compare is not None and (not isinstance(compare, SimLevResult) or _len(_get(compare, "worth")) != _len(xw)):
-        if not isinstance(compare, SimLevResult):   # seit 1.6.4 ohne Klasse der Eingabe (Entscheidung 8)
-            _stop("plot.SimLevResult: compare muss ein SimLevResult über dieselben Tage wie x sein; "
-                  "NULL = kein Vergleich.")
-        _stop("plot.SimLevResult: compare muss ein SimLevResult über dieselben Tage wie x sein (%d statt %d Tage); "
-              "NULL = kein Vergleich." % (_len(_get(compare, "worth")), _len(xw)))
+        if not isinstance(compare, SimLevResult):   # seit 1.6.4 ohne Klasse der Eingabe
+            _stop(chk_msg("c.m_plot_dashboard"))
+        _stop(chk_msg("m.plot_dashboard", _len(_get(compare, "worth")), _len(xw)))
     skipped: list[str] = []
     if style == "custom" and compare is None and any(p in ("correlation", "comparison") for p in panels):
         skipped = [p for p in panels if p in ("correlation", "comparison")]
@@ -823,7 +813,7 @@ def export_dashboard(x, filename: str = "dashboard.svg", width: float = 14, heig
     Eine andere Dateiendung bricht vor dem Zeichnen mit einer Meldung ab. Meldung wie in R nach
     ``stderr``.
     """
-    # seit 1.6.4 (K42 E5, B-027, C-010): Prüfung vor dem Zeichnen; kwargs nur Argumente von plot.SimLevResult
+    # seit 1.6.4: Prüfung vor dem Zeichnen; kwargs nur Argumente von plot.SimLevResult
     from .result import SimLevResult as _SR
     from ._pruefen import chk_dots, chk_name1, chk_num1, chk_stop as _chk_stop
     fn = "export_dashboard"
@@ -833,7 +823,7 @@ def export_dashboard(x, filename: str = "dashboard.svg", width: float = 14, heig
     width = chk_num1(width, fn, "width", lo=3, hi=100)
     height = chk_num1(height, fn, "height", lo=3, hi=100)
     chk_dots(list(kwargs), ("style", "panels", "compare", "colors"), fn)
-    import os as _os                                           # seit 1.6.5 (CR2-V1-3): Ordner vorab prüfen
+    import os as _os                                           # seit 1.6.5: Ordner vorab prüfen
     dn = _os.path.dirname(filename)
     if not _os.path.isdir(dn if dn else "."):
         _chk_stop("c.dash_ordner", fn, dn if dn else ".")

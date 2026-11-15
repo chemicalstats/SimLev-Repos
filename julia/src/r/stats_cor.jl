@@ -43,10 +43,10 @@ const _COR_METHODS = Dict("pearson" => 0, "kendall" => 1, "spearman" => 2)
 Fassung `_corcov` mit `sl_r_cov`; mit method = 0 prüft `sl_r_cor` dasselbe und rechnet `sl_r_cov`)."""
 function _cor_cov(x, y, use, method, cor::Bool; need_xy::Bool = true)
     na_method = _pmatch_use(use)
-    # seit 1.6.4 wie R match.arg (RP, C-056): Teilnamen ("k", "s"); bis 1.6.3 nur volle Namen
+    # seit 1.6.4 wie R match.arg (RP): Teilnamen ("k", "s"); bis 1.6.3 nur volle Namen
     method = SimLev.RFmt._r_match_arg(method, ("pearson", "kendall", "spearman"))
     (need_xy && !_is_matlike(x) && y === nothing) && error("supply both 'x' and 'y' or a matrix-like 'x'")
-    # NULL wie R 4.3.3 (seit 1.6.4, K43 RS; bis dahin NA bzw. „incompatible dimensions“); var: C_cov
+    # NULL wie R 4.3.3 (seit 1.6.4; bis dahin NA bzw. „incompatible dimensions“); var: C_cov
     x === nothing && error(!need_xy ? "'x' is NULL" : cor ? "'x' must be numeric" : "is.numeric(x) || is.logical(x) is not TRUE")
     X, xmat, xcn = _as_cov_input(x)
     n, ncx = size(X)
@@ -86,7 +86,7 @@ end
 
 "`sd(x, na.rm)` = `sqrt(var(x, na.rm))`."
 function sd(x; na_rm::Bool = false)
-    x = _is_matlike(x) ? _v(x) : x === nothing ? Float64[] : x   # NULL: R as.double(NULL) = numeric(0), also NA (K43 RS)
+    x = _is_matlike(x) ? _v(x) : x === nothing ? Float64[] : x   # NULL: R as.double(NULL) = numeric(0), also NA
     v = var(x; na_rm = na_rm)
     return isnan(v) ? v : _csqrt(v)
 end

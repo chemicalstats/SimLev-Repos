@@ -54,7 +54,10 @@ sagen zu koennen, dass die wahre Sharpe Ratio ueber \code{target} liegt?
 Dabei sind \eqn{\widehat{SR}} und \eqn{SR^*} Sharpe Ratios je Periode
 (Mittelwert / Standardabweichung, ohne Abzug eines risikolosen Zinses),
 \eqn{\gamma_3} die Schiefe und \eqn{\gamma_4} die Woelbung (nicht
-Exzess) der Renditen. Eingabe ist ein Renditevektor oder eine fertige
+Exzess) der Renditen, geschaetzt als Mittel von \eqn{z^3} bzw. \eqn{z^4} mit
+\eqn{z = (r - \bar r)/s} und der Standardabweichung \eqn{s} mit Teiler
+\eqn{T - 1} (weder Populations- noch bereinigte Momente; der Unterschied zu
+den Populationsmomenten ist gering). Eingabe ist ein Renditevektor oder eine fertige
 Simulation bzw. Kursreihe.
 }
 \examples{

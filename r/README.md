@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="man/figures/logo.png" alt="SimLev-Logo" width="220" />
+  <img src="../assets/logo.png" alt="SimLev-Logo" width="220" />
 </p>
 
 <h1 align="center">SimLev für R</h1>

@@ -1,0 +1,40 @@
+# Einkommensteuertarif (§ 32a Abs. 1 EStG) und Solidaritaetszuschlag (§§ 3, 4 SolZG)
+# Geltung: VZ 2024
+# Veranlagung: Einzelveranlagung (Grundtarif), kein Splitting
+# Quelle: § 32a Abs. 1 EStG i. d. F. Art. 1 G. zur steuerlichen Freistellung des Existenzminimums 2024 v. 2.12.2024
+#   (BGBl. 2024 I Nr. 386; verkuendet 5.12.2024, ab 1.1.2024).
+#   Soli: § 3 Abs. 3 Satz 1 Nr. 2 SolZG 1995 (18130 EUR) i. d. F. Art. 5 InflAusG v. 8.12.2022 (BGBl. I S. 2230, 2232), erstmals VZ 2024 (§ 6 Abs. 24);
+#   § 4 (5,5 und 11,9 Prozent, Bruchteile eines Cents) i. d. F. G. v. 10.12.2019 (BGBl. I S. 2115).
+# Frueherer Stand: Rueckwirkend fuer 2024: vorher galt Art. 3 InflAusG (BGBl. I 2022 S. 2230, 2231): bis 11 604: 0;
+#   11 605-17 005: (922,98 y + 1 400) y; 17 006-66 760: (181,19 z + 2 397) z + 1 025,38;
+#   66 761-277 825: 0,42 x - 10 602,13; ab 277 826: 0,45 x - 18 936,88. Soli unveraendert (Art. 2 ExMinFG
+#   aendert nur § 6 SolZG).
+# Status: belegt (Recherche zu SimLev 1.6.6; Stand 11.11.2026)
+#
+# Austausch: Fuer einen anderen Tarif diese Datei kopieren, die Zahlen aendern und den Pfad als
+# income_tariff(..., tariff = "<Datei>") (in tax_profile(income = ...)) bzw. tax_tariff("<Datei>") angeben. Die
+# Datei gilt fuer alle Simulationsjahre (aktuelle Rechtslage, auf alle Jahre projiziert).
+#
+# Format: Basis-R lesbar mit read.csv(datei, comment.char = "#"); KOMMA als Trennzeichen (kein Semikolon),
+# PUNKT als Dezimalzeichen (0.42, nicht 0,42), Zeilen mit # sind Kommentare. Spalten und Einheiten:
+#   art     "zone" = Tarifzone der Einkommensteuer, "soli" = Solidaritaetszuschlag (genau eine Zeile)
+#   ab      zone: EUR. Zone gilt ab x >= ab (x = zu versteuerndes Einkommen, auf volle Euro abgerundet);
+#                 die erste Zone beginnt bei 0, die Zonen stehen aufsteigend
+#           soli: EUR. Freigrenze in EUR Einkommensteuer (Soli nur, wenn die ESt sie uebersteigt)
+#   bezug   zone: EUR. Bezugswert fuer u = (x - bezug) / teiler           (soli: leer)
+#   teiler  zone: EUR (> 0). Teiler fuer u; u selbst ist dimensionslos   (soli: leer)
+#   a, b    zone: Koeffizienten in Steuer = (a * u + b) * u + c. Progressionszonen (teiler = 10000, u
+#                 dimensionslos): a, b in EUR (z. B. 914.51, 1400). Lineare Zonen (a = 0, bezug = 0,
+#                 teiler = 1, also u = x): b ist der Grenzsteuersatz als ANTEIL, 0.42 fuer 42 % (NICHT 42).
+#           soli: PROZENT. a = Zuschlagsatz in Prozent der ESt (5.5 fuer 5,5 %), b = Milderungssatz
+#                 in Prozent des Betrags, um den die ESt die Freigrenze uebersteigt (11.9 fuer 11,9 %)
+#   c       zone: EUR. Konstante der Formel (bei linearen Zonen der Abzugsbetrag, negativ)  (soli: leer)
+# Ergebnis der Zonenformel in EUR, danach auf volle Euro abgerundet. tax_tariff() prueft u. a.,
+# dass der Grenzsteuersatz jeder Zone zwischen 0 und 1 liegt und die Steuer das Einkommen nicht uebersteigt.
+art,ab,bezug,teiler,a,b,c
+zone,0,0,1,0,0,0
+zone,11785,11784,10000,954.80,1400,0
+zone,17006,17005,10000,181.19,2397,991.21
+zone,66761,0,1,0,0.42,-10636.31
+zone,277826,0,1,0,0.45,-18971.06
+soli,18130,,,5.5,11.9,

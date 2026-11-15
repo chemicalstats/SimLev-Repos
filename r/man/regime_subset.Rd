@@ -19,7 +19,8 @@ von \code{\link[=tactical_rules]{tactical_rules()}} (bis 1.6.3 in R jeder R-Ausd
 Funktion von \code{data} sein (Ergebnis wie oben).}
 
 \item{min_run}{Mindestlaenge einer Episode in Zeilen (ganze Zahl,
-Standard 1); kuerzere zusammenhaengende Abschnitte werden verworfen.}
+Standard 1); kuerzere zusammenhaengende Abschnitte werden verworfen.
+Hinweis: \code{min_run} zaehlt Zeilen der Daten, bei Kalendertagsdaten also Kalendertage.}
 }
 \value{
 Teilmenge von \code{data} (Zeilen der behaltenen Episoden in

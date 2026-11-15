@@ -28,7 +28,7 @@
 # =============================================================================
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Eingabepruefung Abhaengigkeit, Regime, Optimierung, Backcast, Szenarien (seit 1.6.4, K42 E4; Hilfen in
+# Eingabepruefung Abhaengigkeit, Regime, Optimierung, Backcast, Szenarien (seit 1.6.4; Hilfen in
 # pruefen.R, Bausteine e4.* der Tabelle eingabe). Gegenstuecke in dependence.py und dependence.jl.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -36,32 +36,31 @@
 # Vektor nicht leerer Namen (Spalten) ohne NA und ohne doppelte, mindestens einer; mit no_date nicht 'date'
 .e4_names <- function(x, fn, arg, null_ok = FALSE, no_date = TRUE) {
   if (is.null(x) && null_ok) return(invisible(x))
-  chk_nofactor(x, fn, arg)                                        # Entscheidung 15
+  chk_nofactor(x, fn, arg)
   if (!(is.character(x) && is.null(dim(x)) && length(x) >= 1L && !anyNA(x) && all(nzchar(x)))) chk_stop("e3.namen", fn, arg)
-  if (anyDuplicated(x)) chk_stop("e2.doppelt", fn, arg)           # B-052
-  if (no_date && "date" %in% x) chk_stop("e4.date", fn, arg)      # B-052, B-055
+  if (anyDuplicated(x)) chk_stop("e2.doppelt", fn, arg)
+  if (no_date && "date" %in% x) chk_stop("e4.date", fn, arg)
   invisible(x)
 }
 
-# numerischer Vektor (keine Matrix, Tabelle oder Liste, kein Faktor, keine Wahrheitswerte); NA erlaubt (B-009, B-010)
+# numerischer Vektor (keine Matrix, Tabelle oder Liste, kein Faktor, keine Wahrheitswerte); NA erlaubt
 .e4_vec <- function(x, fn, arg) {
   chk_nofactor(x, fn, arg)
-  ok <- is.numeric(x) || (is.logical(x) && length(x) && all(is.na(x)))   # nur NA wie Entscheidung 14
+  ok <- is.numeric(x) || (is.logical(x) && length(x) && all(is.na(x)))   # nur NA
   if (!(ok && is.null(dim(x)) && length(x) >= 1L)) chk_stop("zahlen", fn, arg)
   invisible(x)
 }
 
 # Zahlenspalte (kein Faktor, kein Text, keine Wahrheitswerte); eine Spalte nur aus NA gilt als Zahlenspalte
-# (Entscheidung 14)
 .e4_numcol <- function(data, col, fn) {
-  chk_col_nofactor(data, col, fn)                                 # Entscheidung 15, B-009
+  chk_col_nofactor(data, col, fn)
   v <- data[[col]]
-  # seit 1.6.5 (CR2-X19-1) wie Python/Julia: Spalte nur aus NA gleich welchen Typs (kein Faktor) erlaubt
+  # seit 1.6.5 wie Python/Julia: Spalte nur aus NA gleich welchen Typs (kein Faktor) erlaubt
   if (!(is.numeric(v) || all(is.na(v)))) chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
   invisible(data)
 }
 
-# Kursdaten: Tabelle (Entscheidung 6) mit Spalte 'date' (kein Faktor) und den Zahlenspalten cols (B-015, B-040)
+# Kursdaten: Tabelle mit Spalte 'date' (kein Faktor) und den Zahlenspalten cols
 .e4_data <- function(data, cols, fn) {
   chk_df(data, fn, "data")
   chk_cols(data, c("date", cols), fn)
@@ -70,13 +69,13 @@
   invisible(data)
 }
 
-# keine gemeinsame Spalte in a und b (B-013: sonst ueberschreibt der Zustand die Rendite)
+# keine gemeinsame Spalte in a und b (sonst ueberschreibt der Zustand die Rendite)
 .e4_disjoint <- function(a, b, fn, arg_a, arg_b) {
   if (length(intersect(a, b))) chk_stop("e4.gemeinsam", fn, arg_a, arg_b)
   invisible(a)
 }
 
-# Anzahl: ganze Zahl >= lo, hoechstens hi (Entscheidung 16 sinngemaess: Anzahlen <= 10^8)
+# Anzahl: ganze Zahl >= lo, hoechstens hi (Anzahlen <= 10^8)
 .e4_count <- function(x, fn, arg, lo = 1, hi = SL_MAX_N, null_ok = FALSE) {
   if (is.null(x) && null_ok) return(invisible(x))
   chk_int1(x, fn, arg, lo = lo)
@@ -84,7 +83,7 @@
   invisible(x)
 }
 
-# Vektor von Anteilen echt zwischen 0 und 1, ohne doppelte Werte (B-054)
+# Vektor von Anteilen echt zwischen 0 und 1, ohne doppelte Werte
 .e4_probs <- function(x, fn, arg) {
   chk_nofactor(x, fn, arg)
   if (!(is.numeric(x) && is.null(dim(x)) && length(x) >= 1L && all(is.finite(x)) && all(x > 0 & x < 1) && !anyDuplicated(x)))
@@ -109,8 +108,12 @@
     stop(chk_msg("c.m_dep_sort_dates_2", what, paste(format(utils::head(dup, 5)), collapse = ", "), if (length(dup) > 5) sprintf(" und %d weitere", length(dup) - 5) else ""))
   }
   if (is.unsorted(d)) {
-    message(sprintf("%s: Zeilen sind nicht nach 'date' sortiert und werden aufsteigend sortiert.", what))
-    data <- data[order(d), , drop = FALSE]
+    message(chk_msg("bs.sortiert", what))
+    # seit 1.6.6 mit dem Attribut filled in derselben Ordnung (bis dahin blieb es in R in der alten Zeilenordnung
+    # stehen und wurde falsch gelesen; Python und Julia liessen es weg)
+    o <- order(d); f <- attr(data, "filled")
+    data <- data[o, , drop = FALSE]
+    if (is.matrix(f) && nrow(f) == length(o)) attr(data, "filled") <- f[o, , drop = FALSE]
   }
   data
 }
@@ -120,9 +123,21 @@
 #' @noRd
 .dep_check_prices <- function(v, a, d) {
   bad <- which(!is.na(v) & (!is.finite(v) | v <= 0))
-  # seit 1.6.4 ohne den Wert (Entscheidung 8), mit dem Datum als Ort in data
+  # seit 1.6.4 ohne den Wert, mit dem Datum als Ort in data
   if (length(bad)) stop(chk_msg("c.m_dep_check_prices", a, format(d[bad[1]]), if (length(bad) > 1) sprintf(" und %d weitere Werte", length(bad) - 1) else ""))
   v
+}
+
+# Gemeinsame Handelstage mehrerer Kursspalten (seit 1.6.6): eine Zeile zaehlt, wenn sie fuer jede
+# Anlage ein Handelstag ist (Kern der Indikatoren, trading_mask Modus "auto": Attribut filled der Tabelle, sonst Regel
+# 216/217) und jede Anlage dort einen Kurs hat. .dep_sort_dates sortiert filled mit den Zeilen (seit 1.6.6).
+.dep_trading <- function(data, assets, day) {
+  K <- rep(TRUE, length(day))
+  for (a in assets) {
+    x <- as.numeric(data[[a]])
+    K <- K & .Call(C_ind_mask, x, .ind_filled(data, a, day), day, .IND_MASK[["auto"]])$mask & !is.na(x)
+  }
+  K
 }
 
 #' Periodenrenditen und verzoegerte Zustandsvariablen
@@ -131,10 +146,12 @@
 .dep_returns <- function(data, assets, conditions = NULL, frequency = "week", drop_flat = TRUE) {
   if (!is.data.frame(data) || !"date" %in% names(data)) stop(chk_msg("c.m_dep_returns"))
   miss <- setdiff(c(assets, conditions), names(data))
-  if (length(miss)) stop(sprintf("Spalten fehlen: %s", paste(miss, collapse = ", ")))
+  if (length(miss)) stop(chk_msg("m.dep_returns", paste(miss, collapse = ", ")))
   data <- .dep_sort_dates(data)
   d <- data$date
-  end <- if (frequency == "day") seq_along(d) else {
+  # seit 1.6.6: bei "day" nur gemeinsame Handelstage (bis 1.6.5 jede Zeile, nur ganz unbewegte
+  # Tage fielen weg; bei verschiedenen Kalendern blieben Nullrenditen an den Feiertagen einer Anlage)
+  end <- if (frequency == "day") which(.dep_trading(data, assets, as.numeric(d))) else {
     key <- .date_key(d, frequency)                    # seit 1.5.1 ganzzahlig statt format() je Tag
     if (is.null(key)) key <- if (frequency == "week") format(d, "%G-%V") else format(d, "%Y-%m")
     which(c(key[-1] != key[-length(key)], TRUE))
@@ -163,7 +180,7 @@
 #' @noRd
 .kendall <- function(x, y = NULL) {
   if (is.null(y) && is.matrix(x)) {
-    # seit 1.6.4 ueber den Kern (C-035, Entscheidung 123): mit NA-Spalte las R (stats::cor) ein nicht gesetztes
+    # seit 1.6.4 ueber den Kern: mit NA-Spalte las R (stats::cor) ein nicht gesetztes
     # Hilfsfeld (NA-Bits und die Warnung "the standard deviation is zero" je nach Speicher); jetzt stilles NA ohne
     # Warnung wie in Python und Julia
     if (any(!is.finite(x))) return(.sl_cor(x, method = "kendall"))
@@ -202,25 +219,35 @@
     },
     clayton = {
       th <- par[1]
-      log1p(th) - (1 + th) * (log(u) + log(v)) - (2 + 1 / th) * log(u^(-th) + v^(-th) - 1)
+      .cop_ll_log(log1p(th) - (1 + th) * (log(u) + log(v)) - (2 + 1 / th) * log(u^(-th) + v^(-th) - 1), "clayton", th, u, v)
     },
     gumbel = {
       th <- par[1]; a <- -log(u); b <- -log(v); A <- a^th + b^th; A1 <- A^(1 / th)
-      -A1 + a + b + (th - 1) * (log(a) + log(b)) + (2 / th - 2) * log(A) + log1p((th - 1) / A1)
+      .cop_ll_log(-A1 + a + b + (th - 1) * (log(a) + log(b)) + (2 / th - 2) * log(A) + log1p((th - 1) / A1), "gumbel", th, u, v)
     },
     frank = {
       th <- par[1]
       if (abs(th) < 1e-8) return(0)
       e1 <- -expm1(-th)
-      # seit 1.6.5 (CR2-X7-1, Entscheidung 189) Nenner ohne Ausloeschung: (1 - e^-th) - (1 - e^-th u)(1 - e^-th v) =
+      # seit 1.6.5 Nenner ohne Ausloeschung: (1 - e^-th) - (1 - e^-th u)(1 - e^-th v) =
       # e^-th u (1 - e^-th v) + e^-th v (1 - e^-th (1 - v)), beide Summanden mit gleichem Vorzeichen (bis 1.6.4 ab
       # th u, th v > 36,7 genau 0 und die Strafe -1e10)
       D <- exp(-th * u) * (-expm1(-th * v)) + exp(-th * v) * (-expm1(-th * (1 - v)))
       log(th * e1) - th * (u + v) - 2 * log(abs(D))
     },
-    stop(sprintf("Unbekannte Copula-Familie '%s'.", family)))
+    stop(chk_msg("m.cop_ll", family)))
   s <- sum(ll)
   if (!is.finite(s)) -1e10 else s
+}
+
+# Seit 1.6.6: nicht endliche Terme der Log-Dichte von Clayton und Gumbel (u^-th
+# bzw. a^th laufen ueber oder unter, erst bei th > 30 und u nahe 0 bzw. 1) ganz im Logarithmus aus dem Kern
+# (core/slc_cop.cpp, gleiche Ersatzrechnung wie die Vine); bitgleich, wo die Formel endlich ist; bis 1.6.5 wurde die
+# Summe dann -1e10. u, v schon gedreht, daher die ungedrehte Familie
+.cop_ll_log <- function(ll, base, th, u, v) {
+  b <- !is.finite(ll)
+  if (any(b)) ll[b] <- .cop_eval(base, th, u[b], v[b], 0L)
+  ll
 }
 
 # Teile der Log-Dichten der Gauss- und t-Copula (je Beobachtung), auch für die Profil-Likelihood in
@@ -301,7 +328,66 @@
   stats::setNames(lam, c("lower", "upper"))
 }
 
-# Familien von copula_fit: NULL oder Textvektor nicht leerer Namen ohne NA, mindestens einer (seit 1.6.4, B-035)
+# ── Familien im Kern (seit 1.6.6; core/slc_cop.h) ──
+# Nummern der Familien im Kern (eigene Nummern, nicht die von VineCopula); neue Familien nur über den Kern
+.COP_FAM <- c(independence = 0L, gaussian = 1L, t = 2L, clayton = 3L, gumbel = 4L, frank = 5L, joe = 6L,
+              galambos = 7L, tawn1 = 8L, tawn2 = 9L)
+.COP_NEU <- c("joe", "galambos", "tawn1", "tawn2")
+
+# Name "<familie>[_<rotation>]" -> c(Nummer, Rotation) als integer (Name vorher geprüft)
+.cop_code <- function(fam) {
+  base <- sub("_.*$", "", fam); rot <- if (grepl("_", fam)) sub("^[^_]*_", "", fam) else "0"
+  c(.COP_FAM[[base]], as.integer(rot))
+}
+
+# gültige Namen von copula_fit: Gauß, t, Frank ohne Rotation; Clayton, Gumbel, Joe, Galambos, tawn1, tawn2 mit
+# optionaler Rotation _90, _180, _270
+.cop_name_ok <- function(families) {
+  base <- sub("_.*$", "", families); rot <- ifelse(grepl("_", families), sub("^[^_]*_", "", families), "")
+  base %in% names(.COP_FAM)[-1] & rot %in% c("", "90", "180", "270") &
+    !(base %in% c("gaussian", "t", "frank") & rot != "")
+}
+
+# Standardliste nach dem Vorzeichen von tau (seit 1.6.6 mit Joe, Galambos, tawn1, tawn2); die
+# bisherigen sieben Namen stehen vorn in der Reihenfolge bis 1.6.5
+.cop_default <- function(tau) {
+  if (tau >= 0) c("gaussian", "t", "clayton", "gumbel", "frank", "joe", "galambos", "tawn1", "tawn2",
+                  "clayton_180", "gumbel_180", "joe_180", "galambos_180", "tawn1_180", "tawn2_180")
+  else c("gaussian", "t", "frank", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "joe_90", "joe_270",
+         "galambos_90", "galambos_270", "tawn1_90", "tawn1_270", "tawn2_90", "tawn2_270")
+}
+
+# Auswahlkriterium "aic" (Standard) oder "bic"
+.cop_criterion <- function(criterion, fn) {
+  if (identical(criterion, c("aic", "bic"))) return("aic")
+  chk_choice(criterion, fn, "criterion", c("aic", "bic"))
+  criterion
+}
+
+# Kern-Auswertungen für Tests und die Vine-Copulas: what wie core/slc_cop.h (0 Log-Dichte, 1 h1(u | v), 2 h2(v | u),
+# 3 h1^-1, 4 h2^-1, 5 Verteilung); par Länge 1 oder 2
+.cop_par2 <- function(par) { p <- c(as.numeric(par), 0, 0)[1:2]; p[is.na(p)] <- 0; p }
+.cop_eval <- function(family, par, u, v, what) {
+  cd <- .cop_code(family)
+  .Call(C_sl_cop_eval, cd[1], cd[2], .cop_par2(par), as.numeric(u), as.numeric(v), as.integer(what), .sl_nthreads())
+}
+.cop_tau <- function(family, par) { cd <- .cop_code(family); .Call(C_sl_cop_tau, cd[1], cd[2], .cop_par2(par)) }
+.cop_tau_par <- function(family, tau, par2 = 0) {
+  cd <- .cop_code(family); .Call(C_sl_cop_tau_par, cd[1], cd[2], as.numeric(tau), .cop_par2(c(0, par2)))
+}
+.cop_tail <- function(family, par) { cd <- .cop_code(family); .Call(C_sl_cop_tail, cd[1], cd[2], .cop_par2(par)) }
+.cop_fit_core <- function(family, u, v) {
+  cd <- .cop_code(family); .Call(C_sl_cop_fit, cd[1], cd[2], as.numeric(u), as.numeric(v), .sl_nthreads())
+}
+.cop_indep_test <- function(n, tau) .Call(C_sl_cop_indep_test, as.numeric(n), as.numeric(tau))
+# Auswahl im Kern (sl_cop_select): list(Matrix je Kandidat par1, par2, nll, k, aic, bic, edge, flag; best 1-basiert)
+.cop_select <- function(families, u, v, criterion = "aic") {
+  cd <- vapply(families, .cop_code, integer(2), USE.NAMES = FALSE)
+  .Call(C_sl_cop_select, cd[1, ], cd[2, ], match(criterion, c("aic", "bic")) - 1L, as.numeric(u), as.numeric(v),
+        .sl_nthreads())
+}
+
+# Familien von copula_fit: NULL oder Textvektor nicht leerer Namen ohne NA, mindestens einer (seit 1.6.4)
 .e4_families <- function(families, fn) {
   if (!is.null(families)) .e4_names(families, fn, "families", no_date = FALSE)
   invisible(families)
@@ -314,9 +400,10 @@
 #' Pseudo-Maximum-Likelihood auf Raengen (Genest, Ghoudi & Rivest 1995):
 #' Die Reihen werden in Pseudo-Beobachtungen Rang / (n + 1) umgerechnet, die
 #' Raender gehen also nicht ein. Familien: Gauss-, t-, Clayton-, Gumbel- und
-#' Frank-Copula. Clayton und Gumbel erfassen asymmetrische Tails: Clayton die
-#' gemeinsamen Abstuerze (unterer Tail), Gumbel gemeinsame Anstiege; die um
-#' 180 Grad rotierten Varianten jeweils umgekehrt. Bei negativer Abhaengigkeit
+#' Frank-Copula, seit 1.6.6 auch Joe-, Galambos- und Tawn-Copula. Clayton,
+#' Gumbel, Joe, Galambos und Tawn erfassen asymmetrische Tails: Clayton die
+#' gemeinsamen Abstuerze (unterer Tail), die uebrigen gemeinsame Anstiege; die
+#' um 180 Grad rotierten Varianten jeweils umgekehrt. Bei negativer Abhaengigkeit
 #' (z. B. Aktien und Anleihen in Deflationsphasen) werden die um 90/270 Grad
 #' rotierten Varianten verwendet. Kendalls Tau wird intern in O(n log n)
 #' berechnet (gleiches Ergebnis wie \code{stats::cor(method = "kendall")}).
@@ -327,8 +414,9 @@
 #' \dots, 12}, und \eqn{\nu = \infty}, der Grenzfall Gauss-Copula) das
 #' Maximum in der Korrelation, danach eine eindimensionale Suche um den
 #' besten Rasterpunkt. Liegt das Maximum bei \eqn{\nu > 500} (auch
-#' \eqn{\nu = \infty}), steht in \code{par2} 500; \code{loglik} gilt fuer
-#' das gefundene \eqn{\nu}.
+#' \eqn{\nu = \infty}), steht in \code{par2} 500; seit 1.6.6 gelten
+#' \code{loglik}, \code{aic} und \code{bic} dann fuer die gezeigten
+#' Parameter (\eqn{\rho}, 500) (bis 1.6.5 fuer das gefundene \eqn{\nu}).
 #' Die Gauss-Copula wird seit 1.6.5 wie die t-Copula ueber \eqn{\mathrm{atanh}\,\rho}
 #' geschaetzt (ohne die fruehere Schranke \eqn{|\rho| \le 0.995}). Die
 #' Log-Dichte der Frank-Copula rechnet seit 1.6.5 ohne Ausloeschung (bis
@@ -337,31 +425,79 @@
 #' Gumbel oder Frank am Rand starker Abhaengigkeit des Suchbereichs
 #' (\eqn{\theta} bis 60 bzw. \eqn{\pm 60}), gibt die Funktion einen Hinweis;
 #' Schaetzung, Log-Likelihood und AIC dieser Familie sind dann unzuverlaessig.
+#' Andere Programme begrenzen die Parameter frueher (VineCopula: Clayton 28,
+#' Gumbel 17, Frank \eqn{\pm 35}, Joe 30), weil ihre Formeln darueber
+#' ueberlaufen; SimLev rechnet Dichten und h-Funktionen im Logarithmus und
+#' bleibt bis 60 stabil. Bei so starker Abhaengigkeit sind die Reihen fast
+#' gleich (Clayton \eqn{\theta = 28} entspricht Kendalls \eqn{\tau \approx 0.93},
+#' \eqn{\theta = 60} \eqn{\tau \approx 0.97}); liegt das Maximum der
+#' Likelihood ueber der Grenze eines anderen Programms, bleibt dieses an
+#' seiner Grenze stehen, SimLev findet es.
 #' Ebenso seit 1.6.5 fuer Gauss und t bei nahezu vollstaendiger Abhaengigkeit
 #' (\eqn{1 - |\rho| \le 10^{-12}}, z. B. ein Index gegen seinen eigenen
 #' Hebelindex): die Log-Likelihood waechst dort unbeschraenkt, ihr Wert haengt
 #' nur von der Rundung ab und gewinnt den AIC-Vergleich ohne Aussage.
+#'
+#' Neue Familien seit 1.6.6 (Rechnung im gemeinsamen C++-Kern):
+#' Joe \eqn{C = 1 - (\bar u^\theta + \bar v^\theta - \bar u^\theta
+#' \bar v^\theta)^{1/\theta}}, \eqn{\bar u = 1 - u}, \eqn{\theta \ge 1}
+#' (Joe 2014); Galambos \eqn{C = u v \exp((x^{-\delta} +
+#' y^{-\delta})^{-1/\delta})}, \eqn{x = -\log u}, \eqn{y = -\log v},
+#' \eqn{\delta > 0} (Galambos 1975); Tawn (asymmetrisches logistisches Modell,
+#' Tawn 1988) \eqn{C = \exp(-(1 - \psi_1) x - (1 - \psi_2) y -
+#' ((\psi_1 x)^\theta + (\psi_2 y)^\theta)^{1/\theta})}, \eqn{\theta \ge
+#' 1}, mit \eqn{\psi_2 = 1} und \eqn{\psi = \psi_1 \in [0, 1]} bei
+#' \code{tawn1} (die erste Reihe nimmt nur zum Anteil \eqn{\psi} an gemeinsamen
+#' Extremen teil) bzw. \eqn{\psi_1 = 1}, \eqn{\psi = \psi_2} bei
+#' \code{tawn2}; \eqn{\psi = 1} ist die Gumbel-Copula. Tail-Koeffizienten:
+#' Joe \eqn{\lambda_U = 2 - 2^{1/\theta}}, Galambos \eqn{2^{-1/\delta}},
+#' Tawn \eqn{\psi + 1 - (\psi^\theta + 1)^{1/\theta}}.
+#' Schaetzung: Joe in \eqn{\log(\theta - 1)} auf \eqn{[\log 10^{-5}, \log 60]}
+#' und Galambos in \eqn{\log\delta} auf \eqn{[\log 0.01, \log 60]} mit Brent
+#' wie die uebrigen Familien; Tawn mit einem projizierten BFGS in
+#' \eqn{(\log(\theta - 1), \psi)} auf \eqn{[\log 10^{-5}, \log 60] \times
+#' [0.05, 1]} (untere Grenze: darunter passt sich die
+#' Tawn-Copula an einzelne Randbeobachtungen an) mit zwei Starts aus der Gumbel-Copula derselben Rotation (der
+#' bessere Endpunkt zaehlt; die Gumbel-Loesung mit \eqn{\psi = 1}, wenn sie
+#' besser ist). Galambos und Gumbel liegen im AIC oft dicht beieinander (beide
+#' Extremwert-Copulas). Der Randhinweis gilt auch fuer diese Familien.
+#' \code{tawn1}/\code{tawn2} entsprechen den Tawn-Typen 1/2 des R-Pakets
+#' VineCopula (Zuordnung nicht am Paket geprueft); rvinecopulib und
+#' pyvinecopulib schaetzen eine Tawn-Copula mit drei Parametern.
 #'
 #' @param x,y Numerische Vektoren gleicher Laenge (z. B. Renditen; nur die
 #'   Raenge zaehlen). Paare mit nicht endlichen Werten werden entfernt;
 #'   mindestens 20 Paare noetig.
 #'   Seit 1.6.4 nur Zahlenvektoren (keine Matrix, Liste, Wahrheitswerte, Faktor oder Text).
 #' @param families Zeichenvektor der Familien: \code{"gaussian"}, \code{"t"},
-#'   \code{"clayton"}, \code{"gumbel"}, \code{"frank"}, jeweils optional mit
-#'   Rotation \code{"_90"}, \code{"_180"} oder \code{"_270"} (z. B.
-#'   \code{"clayton_180"}). \code{NULL} (Standard) = Auswahl nach dem
-#'   Vorzeichen von Kendalls Tau: bei Tau >= 0 \code{gaussian}, \code{t},
-#'   \code{clayton}, \code{gumbel}, \code{frank}, \code{clayton_180},
-#'   \code{gumbel_180}; sonst \code{gaussian}, \code{t}, \code{frank},
-#'   \code{clayton_90}, \code{clayton_270}, \code{gumbel_90},
-#'   \code{gumbel_270}. Rotationen gibt es nur fuer \code{clayton} und
-#'   \code{gumbel} (Gauss-, t- und Frank-Copula sind radialsymmetrisch);
+#'   \code{"frank"} sowie \code{"clayton"}, \code{"gumbel"}, \code{"joe"},
+#'   \code{"galambos"}, \code{"tawn1"}, \code{"tawn2"} (die letzten vier seit
+#'   1.6.6), diese jeweils optional mit Rotation \code{"_90"}, \code{"_180"}
+#'   oder \code{"_270"} (z. B. \code{"clayton_180"}). Namen gelten woertlich
+#'   (\code{"joe"} ist nur die ungedrehte Joe-Copula). \code{NULL} (Standard)
+#'   = Auswahl nach dem Vorzeichen von Kendalls Tau: bei Tau >= 0
+#'   \code{gaussian}, \code{t}, \code{clayton}, \code{gumbel}, \code{frank},
+#'   \code{joe}, \code{galambos}, \code{tawn1}, \code{tawn2},
+#'   \code{clayton_180}, \code{gumbel_180}, \code{joe_180},
+#'   \code{galambos_180}, \code{tawn1_180}, \code{tawn2_180}; sonst
+#'   \code{gaussian}, \code{t}, \code{frank} und \code{clayton},
+#'   \code{gumbel}, \code{joe}, \code{galambos}, \code{tawn1}, \code{tawn2}
+#'   je mit \code{_90} und \code{_270}. \code{"all"} (allein) ist dieselbe
+#'   Liste. Bis 1.6.5 enthielt die Standardliste nur die ersten sieben Namen
+#'   (ohne Joe, Galambos, Tawn); deren Zeilen sind unveraendert. Rotationen
+#'   gibt es nicht fuer die radialsymmetrischen Gauss-, t- und Frank-Copulas;
 #'   andere Namen sind ein Fehler, ebenso eine konstante Reihe.
 #'   Seit 1.6.4 nicht leer.
-#' @return data.frame mit einer Zeile je Familie, aufsteigend nach AIC
-#'   sortiert (erste Zeile = beste Familie): \code{family}, \code{par1}
-#'   (Korrelation bei Gauss/t, sonst \eqn{\theta}), \code{par2}
-#'   (Freiheitsgrade der t-Copula, hoechstens 500; sonst \code{NA}),
+#' @param criterion Sortierung der Tabelle (seit 1.6.6): \code{"aic"}
+#'   (Standard, wie bisher) oder \code{"bic"}. Die Spalten \code{aic} und
+#'   \code{bic} stehen immer beide in der Tabelle.
+#' @return data.frame mit einer Zeile je Familie, aufsteigend nach \code{criterion}
+#'   sortiert (erste Zeile = beste Familie; Gleichstand: die Reihenfolge von
+#'   \code{families}): \code{family}, \code{par1}
+#'   (Korrelation bei Gauss/t, sonst \eqn{\theta} bzw. \eqn{\delta} bei
+#'   Galambos), \code{par2}
+#'   (Freiheitsgrade der t-Copula, hoechstens 500; \eqn{\psi} bei
+#'   \code{tawn1}/\code{tawn2}; sonst \code{NA}),
 #'   \code{loglik}, \code{aic}, \code{bic}, \code{lambda_lower},
 #'   \code{lambda_upper} (implizite Tail-Koeffizienten der Copula, Anteile
 #'   0 bis 1; fuer die um 90/270 Grad rotierten Familien 0). Attribute
@@ -370,43 +506,59 @@
 #'   [dependence_analysis()] (Copula-Fits fuer alle Paare),
 #'   [scenario_copula()].
 #' @references Genest, C., Ghoudi, K. & Rivest, L.-P. (1995), Biometrika
-#'   82(3); Joe, H. (2014), Dependence Modeling with Copulas.
+#'   82(3); Joe, H. (2014), Dependence Modeling with Copulas; Galambos, J.
+#'   (1975), Journal of the American Statistical Association 70(351), 674-680;
+#'   Tawn, J. A. (1988), Biometrika 75(3), 397-415.
 #' @examples
 #' set.seed(1); z <- matrix(rnorm(2000), ncol = 2) %*% chol(matrix(c(1, .6, .6, 1), 2))
 #' w <- sqrt(rchisq(1000, 4) / 4); x <- z[, 1] / w; y <- z[, 2] / w   # t-Abhaengigkeit
 #' copula_fit(x, y)[, c("family", "par1", "par2", "aic", "lambda_lower")]
 #' @export
-copula_fit <- function(x, y, families = NULL) {
-  .e4_vec(x, "copula_fit", "x"); .e4_vec(y, "copula_fit", "y")                  # seit 1.6.4 (B-009, B-010, B-050)
-  .e4_families(families, "copula_fit")                                           # B-035
-  if (length(x) != length(y)) stop(sprintf("copula_fit: x und y m\u00fcssen gleich lang sein (%d bzw. %d Werte).", length(x), length(y)))
+copula_fit <- function(x, y, families = NULL, criterion = c("aic", "bic")) {
+  .e4_vec(x, "copula_fit", "x"); .e4_vec(y, "copula_fit", "y")                  # seit 1.6.4
+  .e4_families(families, "copula_fit")
+  if (length(x) != length(y)) stop(chk_msg("m.copula_fit", length(x), length(y)))
   ok <- is.finite(x) & is.finite(y); x <- x[ok]; y <- y[ok]
   n <- length(x)
   if (n < 20) stop(chk_msg("c.m_copula_fit"))
-  if (!is.null(families)) {
-    base <- sub("_.*$", "", families); rot <- ifelse(grepl("_", families), sub("^[^_]*_", "", families), "")
-    bad <- !base %in% c("gaussian", "t", "clayton", "gumbel", "frank") | !rot %in% c("", "90", "180", "270") |
-      (base %in% c("gaussian", "t", "frank") & rot != "")
-    if (any(bad)) stop(chk_msg("c.m_copula_fit_2", paste0("'", families[bad], "'", collapse = ", ")))
+  # seit 1.6.6: Joe, Galambos, tawn1, tawn2 mit Rotationen; "all" allein = Liste
+  # nach dem Vorzeichen von tau (wie NULL); criterion sortiert die Tabelle
+  crit <- .cop_criterion(criterion, "copula_fit")
+  alle <- identical(families, "all")
+  if (!is.null(families) && !alle) {
+    if (any(families == "all")) stop(chk_msg("co1.copula_fit_all"))
+    bad <- !.cop_name_ok(families)
+    if (any(bad)) stop(chk_msg("co1.copula_fit_familie", paste0("'", families[bad], "'", collapse = ", ")))
   }
   u <- .pobs(x); v <- .pobs(y)
   tau <- .kendall(x, y)
   if (!is.finite(tau)) stop(chk_msg("c.m_copula_fit_3"))
-  if (is.null(families)) families <- if (tau >= 0)
-    c("gaussian", "t", "clayton", "gumbel", "frank", "clayton_180", "gumbel_180")
-    else c("gaussian", "t", "frank", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270")
+  if (is.null(families) || alle) families <- .cop_default(tau)
   # Startwert rho0 = sin(pi tau / 2) entfällt (t-Copula per Profil-Likelihood, .cop_fit_t)
   fit1 <- function(fam) {
     base <- sub("_.*$", "", fam)
+    if (base %in% .COP_NEU) {                                   # seit 1.6.6 im Kern (core/slc_cop.cpp)
+      cd <- .cop_code(fam)
+      r <- .Call(C_sl_cop_fit, cd[1], cd[2], u, v, .sl_nthreads())
+      res <- list(par = c(r[1], if (base %in% c("tawn1", "tawn2")) r[2] else NA), nll = r[3], k = r[4],
+                  edge = r[7] != 0)
+      if (isTRUE(res$edge)) message(chk_msg("c.cop_rand", "copula_fit", fam, format(res$par[1], digits = 6)))
+      return(data.frame(family = fam, par1 = res$par[1], par2 = res$par[2], loglik = -res$nll,
+                        aic = 2 * res$k + 2 * res$nll, bic = log(n) * res$k + 2 * res$nll,
+                        lambda_lower = r[9], lambda_upper = r[10], stringsAsFactors = FALSE))
+    }
     f <- function(p) -.cop_ll(fam, p, u, v)
     res <- switch(base,
-      # seit 1.6.5 (E-T3-5) ueber atanh rho in [-20, 20] wie die t-Copula (Brent, tol 1e-10), ohne die Schranke 0,995
+      # seit 1.6.5 ueber atanh rho in [-20, 20] wie die t-Copula (Brent, tol 1e-10), ohne die Schranke 0,995
       gaussian = { o <- .sl_optimize(function(th) f(tanh(th)), c(-20, 20), tol = 1e-10)
-                   # seit 1.6.5 (PRG2-4): Hinweis bei |rho| bis auf 1e-12 an 1 (Log-Likelihood dort Rundungsergebnis)
+                   # seit 1.6.5: Hinweis bei |rho| bis auf 1e-12 an 1 (Log-Likelihood dort Rundungsergebnis)
                    list(par = c(tanh(o$minimum), NA), nll = o$objective, k = 1, edge = 1 - abs(tanh(o$minimum)) <= 1e-12) },
       t = {                                                     # Profil-Likelihood in nu
         o <- .cop_fit_t(u, v)
-        list(par = c(tanh(o[1]), min(o[2], 500)), nll = o[3], k = 2, edge = 1 - abs(tanh(o[1])) <= 1e-12)   # PRG2-4
+        # seit 1.6.6: nu > 500 (auch Inf) -> Zeile an den gezeigten Parametern
+        # (rho, 500) neu bewertet; bis 1.6.5 galten loglik, AIC und BIC fuer das gefundene nu
+        nll <- if (isTRUE(o[2] > 500)) -.cop_ll(fam, c(tanh(o[1]), 500), u, v) else o[3]
+        list(par = c(tanh(o[1]), min(o[2], 500)), nll = nll, k = 2, edge = 1 - abs(tanh(o[1])) <= 1e-12)
       },
       clayton = { o <- .sl_optimize(function(lt) f(exp(lt)), c(log(1e-4), log(60))); list(par = c(exp(o$minimum), NA), nll = o$objective, k = 1,
                                                                                             edge = o$minimum > log(60) - 1e-3 * (log(60) - log(1e-4))) },
@@ -414,7 +566,7 @@ copula_fit <- function(x, y, families = NULL) {
                                                                                              edge = o$minimum > log(60) - 1e-3 * (log(60) - log(1e-5))) },
       frank = { o <- .sl_optimize(function(th) f(th), c(-60, 60)); list(par = c(o$minimum, NA), nll = o$objective, k = 1,
                                                                          edge = abs(o$minimum) > 60 - 1e-3 * 120) })
-    # seit 1.6.5 (CR2-X7-1): Hinweis, wenn der Parameter am Rand starker Abhaengigkeit des Suchbereichs liegt
+    # seit 1.6.5: Hinweis, wenn der Parameter am Rand starker Abhaengigkeit des Suchbereichs liegt
     if (isTRUE(res$edge)) message(chk_msg("c.cop_rand", "copula_fit", fam, format(res$par[1], digits = 6)))
     lam <- .cop_lambda(fam, res$par)
     data.frame(family = fam, par1 = res$par[1], par2 = res$par[2], loglik = -res$nll,
@@ -422,7 +574,7 @@ copula_fit <- function(x, y, families = NULL) {
                lambda_lower = lam[1], lambda_upper = lam[2], stringsAsFactors = FALSE)
   }
   out <- do.call(rbind, lapply(families, fit1))
-  out <- out[order(out$aic), , drop = FALSE]; rownames(out) <- NULL
+  out <- out[order(out[[crit]]), , drop = FALSE]; rownames(out) <- NULL
   attr(out, "tau") <- tau; attr(out, "n") <- n
   out
 }
@@ -464,14 +616,14 @@ copula_fit <- function(x, y, families = NULL) {
 #' tail_dependence(x, y, q = c(0.05, 0.10))
 #' @export
 tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
-  .e4_vec(x, "tail_dependence", "x"); .e4_vec(y, "tail_dependence", "y")        # seit 1.6.4 (B-009, B-010, B-050)
-  if (length(x) != length(y)) stop(sprintf("tail_dependence: x und y m\u00fcssen gleich lang sein (%d bzw. %d Werte).", length(x), length(y)))
+  .e4_vec(x, "tail_dependence", "x"); .e4_vec(y, "tail_dependence", "y")        # seit 1.6.4
+  if (length(x) != length(y)) stop(chk_msg("m.tail_dependence", length(x), length(y)))
   chk_nofactor(q, "tail_dependence", "q")
   if (!is.numeric(q) || !is.null(dim(q)) || !length(q) || any(!is.finite(q) | q <= 0 | q >= 1))   # seit 1.6.4 ohne Wert
     stop(chk_msg("c.m_tail_dependence"))
   ok <- is.finite(x) & is.finite(y); x <- x[ok]; y <- y[ok]; n <- length(x)
   if (n < 2) stop(chk_msg("c.m_tail_dependence_2"))
-  u <- rank(x, ties.method = "average"); v <- rank(y, ties.method = "average")   # seit 1.6.5 Raenge (CR2-S-1)
+  u <- rank(x, ties.method = "average"); v <- rank(y, ties.method = "average")   # seit 1.6.5 Raenge
   do.call(rbind, lapply(q, function(p) {
     r <- .tail_dep_core(x, y, u, v, n, p)
     data.frame(q = p, lower = r[[1L]], upper = r[[2L]], exceed_lower = r[[3L]], exceed_upper = r[[4L]],
@@ -479,10 +631,10 @@ tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
   }))
 }
 
-# Kern von tail_dependence fuer ein p auf endlichen Paaren (seit 1.6.4, B-064): je Reihe ein quantile() fuer p und
+# Kern von tail_dependence fuer ein p auf endlichen Paaren (seit 1.6.4): je Reihe ein quantile() fuer p und
 # 1 - p (dieselben Ordnungsstatistiken wie zwei Einzelaufrufe; die Quantile gehen nur in Vergleiche ein), ohne
 # data.frame. Liste lower, upper, exceed_lower, exceed_upper, n_lower, n_upper.
-# Seit 1.6.5 (CR2-S-1, Entscheidung 189) u, v Raenge (Mittel bei Bindungen) und beide Raender spiegelbildlich: unten
+# Seit 1.6.5 u, v Raenge (Mittel bei Bindungen) und beide Raender spiegelbildlich: unten
 # Rang <= q (n + 1), oben n + 1 - Rang <= q (n + 1) (Toleranz 1e-7 gegen Rundung; Raenge sind Vielfache von 0,5);
 # bis 1.6.4 oben u > 1 - q, eine Grenzbeobachtung weniger als unten. Teiler n q wie bisher.
 .tail_dep_core <- function(x, y, u, v, n, p) {
@@ -580,8 +732,7 @@ dependence_dcc <- function(R) {
   ev <- .sl_eigen_sym(Qb, only.values = TRUE)$values
   if (min(ev) < 1e-8) {
     C0 <- Qb; diag(C0) <- 0; ij <- which(abs(C0) == max(abs(C0)), arr.ind = TRUE)[1, ]
-    stop(sprintf("dependence_dcc: Korrelationsmatrix der standardisierten Residuen ist singul\u00e4r (z. B. '%s' und '%s': Korrelation %.6f); DCC nicht sch\u00e4tzbar. Doppelte bzw. linear abh\u00e4ngige Reihen entfernen.",
-                 nm[ij[1]], nm[ij[2]], Qb[ij[1], ij[2]]))
+    stop(chk_msg("c.m_dependence_dcc_4", nm[ij[1]], nm[ij[2]], sprintf("%.6f", Qb[ij[1], ij[2]])))
   }
   # Stufe 2 ganz in C: s = 0.999 plogis(th1), a = s plogis(th2), b = s - a; Start
   # (qlogis(0.98/0.999), qlogis(0.03/0.98)); BFGS mit analytischem
@@ -618,7 +769,7 @@ dependence_dcc <- function(R) {
     }
     breaks <- c(-Inf, br, Inf)
   }
-  # seit 1.6.5 (CR2-X4-2): alle Grenzen mit so vielen gueltigen Stellen (3 bis 15), dass sie verschieden lauten (bis
+  # seit 1.6.5: alle Grenzen mit so vielen gueltigen Stellen (3 bis 15), dass sie verschieden lauten (bis
   # 1.6.4 immer 3: gleiche Namen fuer verschiedene Regime, R legte sie zusammen)
   sf <- function(b, dg) if (dg <= 7L) format(signif(b, dg)) else format(signif(b, dg), digits = dg)
   fb <- breaks[is.finite(breaks)]; dg <- 3L
@@ -633,7 +784,7 @@ dependence_dcc <- function(R) {
 }
 
 # breaks: NULL oder nach Spalten aus conditions benannte Liste streng steigender Zahlengrenzen ohne NA (Laenge >= 2;
-# seit 1.6.4, B-014)
+# seit 1.6.4)
 .e4_breaks <- function(breaks, conditions, fn) {
   if (is.null(breaks)) return(invisible(breaks))
   if (!is.list(breaks) || is.data.frame(breaks) || (length(breaks) && (is.null(names(breaks)) || any(!nzchar(names(breaks))) ||
@@ -642,13 +793,13 @@ dependence_dcc <- function(R) {
   for (k in names(breaks)) {
     if (!k %in% conditions) chk_stop("e4.breaks_name", fn, k)
     b <- breaks[[k]]
-    # seit 1.6.5 (CR2-X1-2): !isTRUE(all(diff > 0)), damit doppelte unendliche Grenzen (diff NaN) die Meldung geben
+    # seit 1.6.5: !isTRUE(all(diff > 0)), damit doppelte unendliche Grenzen (diff NaN) die Meldung geben
     if (is.factor(b) || !is.numeric(b) || !is.null(dim(b)) || length(b) < 2L || anyNA(b) || !isTRUE(all(diff(b) > 0))) chk_stop("e4.breaks", fn)
   }
   invisible(breaks)
 }
 
-# Auswahl als Name aus nm oder ganze Zahl 1 bis length(nm) (seit 1.6.4, B-007: bis 1.6.3 0 und negative Nummern still
+# Auswahl als Name aus nm oder ganze Zahl 1 bis length(nm) (seit 1.6.4: bis 1.6.3 0 und negative Nummern still
 # anders ausgewertet)
 .e4_pick <- function(v, nm, fn, arg) {
   if (is.character(v) && length(v) == 1L && !is.na(v)) {
@@ -804,24 +955,24 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
                                 quantiles = c(0.05, 0.10), breaks = NULL, n_regimes = 3L, window = NULL,
                                 dcc = TRUE, copulas = TRUE, B = 499L, block = NULL, tail_q = 0.10, seed = NULL) {
   frequency <- match.arg(frequency)
-  fn <- "dependence_analysis"                                     # seit 1.6.4 vor der Rechnung (K42 E4)
+  fn <- "dependence_analysis"                                     # seit 1.6.4 vor der Rechnung
   .e4_names(assets, fn, "assets")
-  if (length(assets) < 2) stop("dependence_analysis: mindestens zwei Anlagen.")
+  if (length(assets) < 2) stop(chk_msg("m.dependence_analysis"))
   .e4_names(conditions, fn, "conditions", null_ok = TRUE)
-  .e4_disjoint(assets, conditions, fn, "assets", "conditions")    # B-013
+  .e4_disjoint(assets, conditions, fn, "assets", "conditions")
   .e4_data(data, c(assets, conditions), fn)
-  .e4_probs(quantiles, fn, "quantiles")                           # B-054
-  .e4_breaks(breaks, conditions, fn)                              # B-014
-  .e4_count(n_regimes, fn, "n_regimes")                           # B-032
-  .e4_count(window, fn, "window", null_ok = TRUE)                 # B-012
-  chk_bool1(dcc, fn, "dcc"); chk_bool1(copulas, fn, "copulas")    # B-051
-  .e4_count(B, fn, "B", lo = 0)                                   # B-011, B-032
+  .e4_probs(quantiles, fn, "quantiles")
+  .e4_breaks(breaks, conditions, fn)
+  .e4_count(n_regimes, fn, "n_regimes")
+  .e4_count(window, fn, "window", null_ok = TRUE)
+  chk_bool1(dcc, fn, "dcc"); chk_bool1(copulas, fn, "copulas")
+  .e4_count(B, fn, "B", lo = 0)
   if (!is.null(block)) chk_num1(block, fn, "block", lo = 1)
-  chk_num1(tail_q, fn, "tail_q", lo = 0, hi = 1, lo_open = TRUE, hi_open = TRUE)   # B-011
-  if (nrow(data) < 2L) stop("dependence_analysis: nur 0 Perioden.")   # seit 1.6.4 wie Python/Julia (0 oder 1 Zeile)
+  chk_num1(tail_q, fn, "tail_q", lo = 0, hi = 1, lo_open = TRUE, hi_open = TRUE)
+  if (nrow(data) < 2L) stop(chk_msg("m.dependence_analysis_2"))   # seit 1.6.4 wie Python/Julia (0 oder 1 Zeile)
   rd <- .dep_returns(data, assets, conditions, frequency)
   X <- as.matrix(rd[, assets, drop = FALSE]); n <- nrow(X)
-  if (n < 30) stop(sprintf("dependence_analysis: nur %d Perioden.", n))
+  if (n < 30) stop(chk_msg("m.dependence_analysis_3", n))
   ppy <- (n - 1) / (as.numeric(rd$date[n] - rd$date[1]) / 365.25)
   window <- window %||% max(10L, round(ppy))
   cors <- list(pearson = .sl_cor(X), spearman = .sl_cor(X, method = "spearman"),
@@ -858,7 +1009,7 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
   cond <- diffs <- regimes <- NULL
   if (length(conditions)) {
     if (is.null(block)) {
-      # seit 1.6.5 (CR2-X51-1): Anlage ohne Schwankung -> klare Meldung (bis 1.6.4 je Sprache anders)
+      # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (bis 1.6.4 je Sprache anders)
       flat <- assets[vapply(seq_along(assets), function(j) !isTRUE(.sl_sd(X[, j]) > 0), TRUE)]
       if (length(flat)) chk_stop("c.dep_konstant", fn, paste0("'", flat, "'", collapse = ", "))
       bl <- vapply(seq_len(nrow(pidx)), function(i) {
@@ -876,7 +1027,7 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
       rows <- list()
       for (i in seq_len(nrow(pidx))) for (l in lv) {
         s <- which(rk == l); x <- Xk[s, pidx[i, 1]]; y <- Xk[s, pidx[i, 2]]
-        td <- if (length(s) >= 20) td_fun(x, y) else NULL     # seit 1.6.4 ohne data.frame (B-064)
+        td <- if (length(s) >= 20) td_fun(x, y) else NULL     # seit 1.6.4 ohne data.frame
         fams <- if (length(s) >= 2 && isTRUE(.kendall(x, y) < 0)) c("t", "gaussian", "clayton_90", "clayton_270")
                 else c("t", "gaussian", "clayton", "gumbel")
         tc <- if (copulas && length(s) >= 40) tryCatch(copula_fit(x, y, fams), error = function(e) NULL) else NULL
@@ -997,10 +1148,10 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
   type <- match.arg(type)
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   pn <- x$pairs$pair
-  .e4_pick(pair, pn, "plot.SimLevDependence", "pair")             # seit 1.6.4 (B-007)
+  .e4_pick(pair, pn, "plot.SimLevDependence", "pair")             # seit 1.6.4
   if (length(x$conditional)) .e4_pick(condition, names(x$conditional), "plot.SimLevDependence", "condition")
   i <- if (is.character(pair)) match(pair, pn) else pair
-  # seit 1.6.5 (CR2-L-2): Anlagen aus der Paarliste (Reihenfolge wie combn in dependence_analysis), nicht aus dem Text
+  # seit 1.6.5: Anlagen aus der Paarliste (Reihenfolge wie combn in dependence_analysis), nicht aus dem Text
   ab <- x$assets[utils::combn(length(x$assets), 2)[, i]]
   X <- x$returns
   bp <- function() graphics::par(mar = c(3.8, 4.2, 2.6, 1), mgp = c(2.4, 0.6, 0), las = 1, cex.axis = 0.8)
@@ -1011,7 +1162,7 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
                    main = sprintf("%s: rollierend (%d) und DCC", pn[i], x$window))
     if (!is.null(x$dcc)) graphics::lines(X$date, x$dcc$correlation[, pn[i]], col = "#B5562B")
     graphics::abline(h = 0, col = "grey60", lty = 3)
-    # seit 1.6.5 (CR2-X7-4): "DCC" nur mit gerechneter DCC in der Legende (wie Python/Julia)
+    # seit 1.6.5: "DCC" nur mit gerechneter DCC in der Legende (wie Python/Julia)
     graphics::legend("bottomleft", c("rollierend", if (!is.null(x$dcc)) "DCC"), col = c("#2C6E9B", if (!is.null(x$dcc)) "#B5562B"),
                      lwd = 2, bty = "n", cex = 0.75)
   }
@@ -1057,7 +1208,7 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
 # Quantilsregression, Tail-Regression, CoVaR
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Zentrieren/Skalieren der Regressoren fuer quantile_regression (seit 1.6.5, K5): Z = (X - m) / s je Spalte ausser der
+# Zentrieren/Skalieren der Regressoren fuer quantile_regression (seit 1.6.5): Z = (X - m) / s je Spalte ausser der
 # Konstanten (erste Spalte bei intercept); m = Mittel (nur mit Konstante, sonst 0), s = Standardabweichung (0: max |x|)
 .qr_scale <- function(X, intercept) {
   p <- ncol(X); m <- numeric(p); s <- rep(1, p)
@@ -1092,7 +1243,14 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
 #' zurueckgerechnet; so haengt das Ergebnis nicht von Einheit oder Niveau
 #' der Regressoren ab (bis 1.6.4 bei Indexstaenden oder Jahreszahlen
 #' Steigungen bis 85 % daneben, mit der Warnung "Optimalitaet nicht
-#' nachgewiesen"):
+#' nachgewiesen").
+#' Seit 1.6.6 beginnt die Rechnung direkt mit den Austauschschritten (siehe
+#' unten, Simplex-Verfahren nach Barrodale & Roberts 1974 wie quantreg "br") ab
+#' der Ecke an der KQ-Loesung, deren Konstante um das \eqn{\tau}-Quantil der
+#' Residuen verschoben ist; gelingt dort der Optimalitaetsnachweis (Regelfall),
+#' ist diese Ecke das Ergebnis (bei n = 5521, p = 3 rund 15- bis 35-mal
+#' schneller als bis 1.6.5, Ergebnis gleich). Nur sonst folgen die Schritte wie
+#' bis 1.6.5:
 #' \enumerate{
 #'   \item MM-Algorithmus von Hunter & Lange (2000), ausgehend von der
 #'     KQ-Loesung: iterativ gewichtete kleinste Quadrate mit
@@ -1140,10 +1298,10 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
 #' @param tol Konvergenzschwelle der MM-Stufen: Eine Stufe endet, wenn sich
 #'   kein Koeffizient um mehr als \code{tol * (1 + max|beta|)} aendert (in
 #'   den ersten drei Stufen wird hoechstens 1e-7 verlangt). Standard 1e-10.
-#'   Seit 1.6.4 eine Zahl > 0.
+#'   Seit 1.6.4 eine Zahl > 0. Seit 1.6.6 nur im Rueckfall (siehe oben) verwendet.
 #' @param maxit Hoechstzahl der Iterationen je MM-Stufe (ganze Zahl,
 #'   Standard 2000).
-#'   Seit 1.6.4 hoechstens 10^8.
+#'   Seit 1.6.4 hoechstens 10^8. Seit 1.6.6 nur im Rueckfall (siehe oben) verwendet.
 #' @return Benannter numerischer Koeffizientenvektor in der Einheit von
 #'   \code{y} je Einheit des Regressors: \code{"(Intercept)"} (falls
 #'   \code{intercept = TRUE}) und je Spalte von \code{X} deren Name (sonst
@@ -1163,10 +1321,10 @@ quantile_regression <- function(y, X = NULL, tau = 0.5, intercept = TRUE, tol = 
     stop(chk_msg("c.m_quantile_regression"))
   if (is.factor(y) || !is.numeric(y) || !is.null(dim(y))) stop(chk_msg("c.m_quantile_regression_2"))   # seit 1.6.4 Vektor
   fn <- "quantile_regression"
-  if (is.factor(X)) chk_stop("faktor", fn, "X")                   # Entscheidung 15
-  chk_bool1(intercept, fn, "intercept")                           # B-051
-  chk_num1(tol, fn, "tol", lo = 0, lo_open = TRUE)                # B-032
-  .e4_count(maxit, fn, "maxit")                                   # B-032
+  if (is.factor(X)) chk_stop("faktor", fn, "X")
+  chk_bool1(intercept, fn, "intercept")
+  chk_num1(tol, fn, "tol", lo = 0, lo_open = TRUE)
+  .e4_count(maxit, fn, "maxit")
   y <- as.numeric(y)
   if (is.data.frame(X)) {
     nn <- names(X)[!vapply(X, is.numeric, TRUE)]
@@ -1174,16 +1332,16 @@ quantile_regression <- function(y, X = NULL, tau = 0.5, intercept = TRUE, tol = 
   }
   X <- if (is.null(X)) matrix(0, length(y), 0) else as.matrix(X)
   if (!is.numeric(X)) stop(chk_msg("c.m_quantile_regression_4"))
-  if (nrow(X) != length(y)) stop(sprintf("quantile_regression: X hat %d Zeilen, y aber %d Werte.", nrow(X), length(y)))
+  if (nrow(X) != length(y)) stop(chk_msg("m.quantile_regression", nrow(X), length(y)))
   nm <- colnames(X) %||% if (ncol(X)) paste0("x", seq_len(ncol(X))) else character(0)
   if (intercept) { X <- cbind(rep(1, nrow(X)), X); nm <- c("(Intercept)", nm) }   # 0 Zeilen ohne Warnung
   ok <- is.finite(y) & rowSums(!is.finite(X)) == 0; y <- y[ok]; X <- X[ok, , drop = FALSE]
   if (!ncol(X)) stop(chk_msg("c.m_quantile_regression_5"))
-  if (length(y) < ncol(X)) stop(sprintf("quantile_regression: %d vollst\u00e4ndige Beobachtungen f\u00fcr %d Koeffizienten.", length(y), ncol(X)))
+  if (length(y) < ncol(X)) stop(chk_msg("m.quantile_regression_2", length(y), ncol(X)))
   qx <- .sl_lsfit(X, y)                                        # OLS-Start: Householder-QR
   if (qx$rank < ncol(X))
     stop(chk_msg("c.m_quantile_regression_6", paste0("'", nm[qx$pivot[(qx$rank + 1):ncol(X)]], "'", collapse = ", ")))
-  # seit 1.6.5 (K5, CR2-E-10): Regressoren vor dem Kern zentrieren (mit Konstante) und auf Standardabweichung 1
+  # seit 1.6.5: Regressoren vor dem Kern zentrieren (mit Konstante) und auf Standardabweichung 1
   # skalieren, Koeffizienten danach zurueckrechnen; die Toleranzen des Kerns (Eckensuche) wirken sonst in den
   # Einheiten von X (Indexstand, Jahreszahl: Steigungen bis 85 % daneben). Spalte ohne Streuung (nur ohne Konstante
   # moeglich): Teiler max |x|.
@@ -1260,14 +1418,14 @@ quantile_regression <- function(y, X = NULL, tau = 0.5, intercept = TRUE, tol = 
 tail_regression <- function(data, asset, drivers, quantiles = c(0.05, 0.25, 0.5, 0.75, 0.95),
                             frequency = c("week", "day", "month"), B = 199L, block = NULL, seed = NULL) {
   frequency <- match.arg(frequency)
-  fn <- "tail_regression"                                         # seit 1.6.4 vor der Rechnung (K42 E4, B-054)
+  fn <- "tail_regression"                                         # seit 1.6.4 vor der Rechnung
   chk_name1(asset, fn, "asset")
   if (asset == "date") chk_stop("e4.date", fn, "asset")
   .e4_names(drivers, fn, "drivers")
-  .e4_disjoint(asset, drivers, fn, "asset", "drivers")            # B-013
+  .e4_disjoint(asset, drivers, fn, "asset", "drivers")
   .e4_data(data, c(asset, drivers), fn)
   .e4_probs(quantiles, fn, "quantiles")
-  .e4_count(B, fn, "B", lo = 0)                                   # B-032
+  .e4_count(B, fn, "B", lo = 0)
   if (!is.null(block)) chk_num1(block, fn, "block", lo = 1)
   rd <- .dep_returns(data, asset, drivers, frequency)
   rd <- rd[stats::complete.cases(rd[, c(asset, drivers)]), , drop = FALSE]
@@ -1276,7 +1434,7 @@ tail_regression <- function(data, asset, drivers, quantiles = c(0.05, 0.25, 0.5,
   est <- vapply(quantiles, function(q) quantile_regression(y, X, q), numeric(ncol(X) + 1))
   if (!is.matrix(est)) est <- matrix(est, nrow = 1)
   X1 <- cbind(1, X); storage.mode(X1) <- "double"
-  # seit 1.6.5 (K5): Bootstrap auf denselben zentrierten/skalierten Treibern wie die Punktschaetzung (Mittel und
+  # seit 1.6.5: Bootstrap auf denselben zentrierten/skalierten Treibern wie die Punktschaetzung (Mittel und
   # Standardabweichung der ganzen Stichprobe), Start bei der umgerechneten Punktschaetzung, Ergebnis zurueckgerechnet
   sx <- .qr_scale(X1, TRUE); Z1 <- sx$Z; storage.mode(Z1) <- "double"
   g0 <- est; if (nrow(est) > 1L) for (k in seq_len(ncol(est))) {
@@ -1295,9 +1453,8 @@ tail_regression <- function(data, asset, drivers, quantiles = c(0.05, 0.25, 0.5,
       tryCatch(vapply(seq_along(quantiles), function(k) qfit(yb, Xb, k), numeric(ncol(X) + 1)),
                error = function(e) matrix(NA_real_, ncol(X) + 1, length(quantiles))) })
     n_failed <- sum(vapply(bs, anyNA, TRUE))
-    if (n_failed == B) warning(sprintf("tail_regression: keine der %d Bootstrap-Stichproben sch\u00e4tzbar (singul\u00e4re Regressoren); keine Standardfehler.", B))
-    else if (n_failed > 0) warning(sprintf("tail_regression: %d von %d Bootstrap-Stichproben nicht sch\u00e4tzbar (singul\u00e4re Regressoren, z. B. Treiber in der Stichprobe konstant); Standardfehler und Intervalle aus den \u00fcbrigen %d.",
-                                           n_failed, B, B - n_failed))
+    if (n_failed == B) warning(chk_msg("m.qfit", B))
+    else if (n_failed > 0) warning(chk_msg("m.qfit_2", n_failed, B, B - n_failed))
     A <- simplify2array(bs); if (length(dim(A)) == 2) A <- array(A, c(1, dim(A)))
     se <- apply(A, c(1, 2), .sl_sd, na.rm = TRUE)
     lo <- apply(A, c(1, 2), stats::quantile, 0.05, na.rm = TRUE); hi <- apply(A, c(1, 2), stats::quantile, 0.95, na.rm = TRUE)
@@ -1402,20 +1559,20 @@ plot.SimLevTailRegression <- function(x, ...) {
 #' @export
 tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency = c("week", "day", "month")) {
   frequency <- match.arg(frequency)
-  fn <- "tail_covar"                                              # seit 1.6.4 vor der Rechnung (K42 E4)
+  fn <- "tail_covar"                                              # seit 1.6.4 vor der Rechnung
   chk_name1(system, fn, "system")
   if (system == "date") chk_stop("e4.date", fn, "system")
   .e4_names(assets, fn, "assets")
   .e4_names(state, fn, "state", null_ok = TRUE)
-  .e4_disjoint(c(system, assets), state, fn, "system/assets", "state")   # B-013
+  .e4_disjoint(c(system, assets), state, fn, "system/assets", "state")
   .e4_data(data, unique(c(system, assets, state)), fn)
   chk_num1(q, fn, "q", lo = 0, hi = 1, lo_open = TRUE, hi_open = TRUE)
   rd <- .dep_returns(data, unique(c(system, assets)), state, frequency)
   rd <- rd[stats::complete.cases(rd), , drop = FALSE]
   M <- if (length(state)) as.matrix(rd[, state, drop = FALSE]) else NULL
-  if (!is.null(M)) storage.mode(M) <- "double"                   # Zustand nur NA (Entscheidung 14) wie Python/Julia
+  if (!is.null(M)) storage.mode(M) <- "double"                   # Zustand nur NA wie Python/Julia
   ys <- 100 * rd[[system]]
-  # seit 1.6.5 (CR2-R-5, Entscheidung 189): Fehler bei weniger Perioden als Koeffizienten + 1, Warnung bei weniger
+  # seit 1.6.5: Fehler bei weniger Perioden als Koeffizienten + 1, Warnung bei weniger
   # als 5 erwarteten Randbeobachtungen (n min(q, 1 - q) < 5; eigene Schwelle)
   n <- nrow(rd); kc <- 2L + if (is.null(M)) 0L else ncol(M)
   if (n > 0L && n < kc + 1L) chk_stop("c.covar_perioden", fn, n, kc, kc + 1L)
@@ -1451,7 +1608,7 @@ print.SimLevCoVaR <- function(x, ...) {
 plot.SimLevCoVaR <- function(x, ...) {
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   graphics::par(mar = c(3.6, 4.4, 2.6, 1), mgp = c(2.5, 0.6, 0), las = 1, cex.axis = 0.85)
-  s <- x$series; a <- unique(s$asset); cols <- rep_len(c("#2C6E9B", "#B5562B", "#3E8E5A", "#8A5BA8", "#C49A2C"), length(a))   # seit 1.6.5 wie Python/Julia (CR2-X58-1)
+  s <- x$series; a <- unique(s$asset); cols <- rep_len(c("#2C6E9B", "#B5562B", "#3E8E5A", "#8A5BA8", "#C49A2C"), length(a))   # seit 1.6.5 wie Python/Julia
   graphics::plot(range(s$date), range(s$delta_covar), type = "n", xlab = "", ylab = "Delta-CoVaR (%)",
                  main = sprintf("Delta-CoVaR f\u00fcr '%s' (q = %g)", x$system, x$q))
   for (j in seq_along(a)) graphics::lines(s$date[s$asset == a[j]], s$delta_covar[s$asset == a[j]], col = cols[j])
@@ -1514,20 +1671,20 @@ plot.SimLevCoVaR <- function(x, ...) {
 #' @export
 dependence_validate <- function(boot, data, agg = 5L, q = 0.10, max_paths = 200L) {
   if (!inherits(boot, "bootstrap_result")) stop(chk_msg("c.m_dependence_validate"))
-  fn <- "dependence_validate"                                     # seit 1.6.4 (B-033, B-053)
+  fn <- "dependence_validate"                                     # seit 1.6.4
   .e4_count(agg, fn, "agg")
   chk_num1(q, fn, "q", lo = 0, hi = 1, lo_open = TRUE, hi_open = TRUE)
   if (!(identical(max_paths, Inf) || (is.numeric(max_paths) && length(max_paths) == 1L && is.finite(max_paths) &&
                                       max_paths == trunc(max_paths) && max_paths >= 1)))
     chk_stop("e1.ganz_inf", fn, "max_paths", chk_fmt(1))
   cfg <- boot$config
-  if (length(cfg$index_names) < 2) stop("dependence_validate: mindestens zwei Indizes in der Konfiguration.")
-  # seit 1.6.5 (CR2-X6-1): nur Zahlenspalten wie bootstrap() (Entscheidung 39), Meldungen mit diesem Funktionsnamen
+  if (length(cfg$index_names) < 2) stop(chk_msg("m.dependence_validate"))
+  # seit 1.6.5: nur Zahlenspalten wie bootstrap(), Meldungen mit diesem Funktionsnamen
   .boot_numcols(data, cfg, fn)
   hist <- log(.extract_returns(data, cfg, who = fn)$ret)
   aggr <- function(L) { k <- nrow(L) %/% agg; if (k < 20) stop(chk_msg("c.m_aggr"))
     rowsum(L[seq_len(k * agg), , drop = FALSE], rep(seq_len(k), each = agg)) }
-  td_fun <- .tail_dep_fun(q)                                     # seit 1.6.4 ohne data.frame je Paar (B-064)
+  td_fun <- .tail_dep_fun(q)                                     # seit 1.6.4 ohne data.frame je Paar
   stats_of <- function(L) {
     A <- aggr(L); pr <- utils::combn(ncol(A), 2)
     unlist(lapply(seq_len(ncol(pr)), function(j) {
@@ -1549,14 +1706,14 @@ dependence_validate <- function(boot, data, agg = 5L, q = 0.10, max_paths = 200L
 }
 
 # Bedingung als Wahrheitswerte wie bisher ueber as.logical (Text "TRUE"/"FALSE", Zahlen ungleich 0 = TRUE), NA = FALSE
-# (mildere Regel bis zur Antwort auf Frage F1, B-008); Faktor (Entscheidung 15), Datum, Liste und Matrix sind seit
+# (mildere Regel); Faktor, Datum, Liste und Matrix sind seit
 # 1.6.4 ein Fehler
 .e4_cond <- function(cond, fn) {
   ok <- is.null(dim(cond)) && !is.factor(cond) && !inherits(cond, c("Date", "POSIXt")) &&
     (is.logical(cond) || is.numeric(cond) || is.character(cond))
   if (!ok) chk_stop("e4.bedingung", fn)
   lg <- as.logical(cond)
-  if (is.character(cond) && any(!is.na(cond) & is.na(lg))) chk_stop("e4.bedingung_text", fn)   # Entscheidung 68
+  if (is.character(cond) && any(!is.na(cond) & is.na(lg))) chk_stop("e4.bedingung_text", fn)
   cond <- lg; cond[is.na(cond)] <- FALSE
   cond
 }
@@ -1601,11 +1758,11 @@ dependence_validate <- function(boot, data, agg = 5L, q = 0.10, max_paths = 200L
 #' attr(s, "episodes")
 #' @export
 regime_subset <- function(data, condition, min_run = 1L) {
-  fn <- "regime_subset"                                           # seit 1.6.4 (K42 E4, B-008, B-034, B-036)
+  fn <- "regime_subset"                                           # seit 1.6.4
   chk_df(data, fn, "data")
   if (is.character(condition) && length(condition) != 1L) chk_stop("e4.bedingung", fn)
   .e4_count(min_run, fn, "min_run")
-  # seit 1.6.4 (Entscheidung 143, T3-R3) Text nur im gemeinsamen RExpr-Umfang wie tactical_rules und view_prob (59, 72;
+  # seit 1.6.4 Text nur im gemeinsamen RExpr-Umfang wie tactical_rules und view_prob (59, 72;
   # bis 1.6.3 eval(parse()) im vollen Umfang von R); eine Funktion von data ist auch in R erlaubt
   cond <- if (is.character(condition)) { chk_text1(condition, fn, "condition"); rx <- .e5_rexpr_env(parent.frame())
                                          eval(.e5_rexpr_parse(condition), .sp_rexpr_data(data, rx), rx) }

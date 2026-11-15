@@ -198,18 +198,18 @@ Zufallszustand; Ausgaben, Warnungen und Fehler erscheinen dort wie mit `cores = 
   gepickelte Ergebnisse. Nicht pickelbare Ergebnisse (etwa mit Closures)
   rechnet der Elternprozess selbst nach, mit demselben Zufallszustand.
 - `sys.stdout`/`sys.stderr` und Warnungen eines Kinds werden eingefangen und im
-  Elternprozess in Einheitenreihenfolge wiedergegeben (seit 1.6.4, Entscheidung 133, auch bei fester Zahl: derselbe
+  Elternprozess in Einheitenreihenfolge wiedergegeben (seit 1.6.4, auch bei fester Zahl: derselbe
   Weg `_forked` wie `"auto"`, nur ohne Messung; bis dahin gingen Warnungen bei fester Zahl verloren); beim ersten
   Fehler (in Einheitenreihenfolge) erscheinen die Ausgaben der Einheiten davor, dann wird der Fehler geworfen (wie bei
   `cores = 1`; R ebenso seit 1.6.4, bis dahin bei fester Zahl ein `try-error`-Element).
 - Ohne Fork (Windows, macOS) rechnet `par_lapply` nacheinander wie mit `cores = 1`. Python ≥ 3.12 warnt bei
   `fork()` mit laufenden Threads (BLAS) mit einer `DeprecationWarning`, die die Standardfilter nicht zeigen.
 
-**`cores = "auto"` (Standard seit 1.6.4, Entscheidungen 41b/41c, 112):** `par_lapply` ruft `_auto`. Die ersten
+**`cores = "auto"` (Standard seit 1.6.4):** `par_lapply` ruft `_auto`. Die ersten
 Einheiten laufen nacheinander im Elternprozess, bis die Startzeit eines weiteren Laufs vergangen ist
 (`_lib.par_probe`, mindestens zwei Einheiten); dann wählt der Planer im Kern (`sl_par_plan`, `core/slc_prep.cpp`,
 gleiche Regel wie R und Julia) Läufe und Kern-Threads je Lauf aus der Zahl der freien Prozessoren (Prozessoren minus
-andere laufende Prozesse; seit Entscheidung 139 ohne die mit niedrigerer Priorität, also größerem `nice`), dem freien Speicher, der gemessenen Rechenzeit je Einheit, der Ergebnisgröße und den
+andere laufende Prozesse; ohne die mit niedrigerer Priorität, also größerem `nice`), dem freien Speicher, der gemessenen Rechenzeit je Einheit, der Ergebnisgröße und den
 gemessenen Startkosten (Konstanten im Kern; Fork-Kosten wachsen mit dem Speicher des eigenen Prozesses). Bei c > 1
 schneidet `_forked(record=True)` im Kind auch die Warnungen und Änderungen der Warnungsfilter mit; der Elternprozess
 gibt sie in Elementreihenfolge über `warnings.warn_explicit` mit dem Register des auslösenden Moduls wieder, so dass
@@ -249,7 +249,7 @@ Ausgaben, Warnungen und Fehler wie bei `cores = 1` erscheinen. Testschalter (nic
 | `asset_config.R`, `strategy.R` | `config.py` |
 | `wrapper.R` (Fonds-Wrapper, seit 0.10.0) | `wrapper.py` (`wrapper_config`, `wrapper_nav`, `SimLevWrapperConfig`, `SimLevWrapperNav`; Engine-Schicht, rechnet mit `simulation()`) |
 | `compute_rebal_trigger.R` | `trigger.py` |
-| `tax_tariff.R`, `inst/extdata/steuertarif.csv` | `_tax_tariff.py`, `data/steuertarif.csv` |
+| `tax_tariff.R`, `inst/extdata/steuertarif_<VZ>.csv` (2000 bis 2026, `steuertarif.csv` = Kopie der neuesten) | `_tax_tariff.py`, `data/steuertarif_<VZ>.csv` (gleiche Dateien) |
 | `print`/`summary` von `SimLevResult` | `result.py` |
 | `plot_dashboard.R` | `dashboard.py` (Daten und Panels; R-Farbnamen in `data/r_colors.csv`) |
 | Grafik (ohne R-Datei; R zeichnet mit Basisgrafik) | `svg.py` (`SimLevPlot`, plot-API, alle SVG-Zeichenbausteine) |
@@ -257,6 +257,7 @@ Ausgaben, Warnungen und Fehler wie bei `cores = 1` erscheinen. Testschalter (nic
 | `backcast.R` | `backcast.py` |
 | `bonds.R` | `bonds.py` |
 | `signals.R`; `.roll_mean_core`, `.roll_cov_core` aus `research_core.cpp` | `signals.py`, `_signals_core.py` |
+| `indicators.R`, `indicators_spec.R` (erzeugt); Kern `indicator_core.cpp` (seit 1.6.6) | `indicators.py`, `_indicators_spec.py` (erzeugt; Kern `src/_ext_indicator.cpp`) |
 | `bootstrap.R` (Kerne `.sl_boot_*` in der C-Bibliothek) | `bootstrap.py` (`simlev._lib_models.boot_*`) |
 | `ms_garch.R` (Kern `.sl_ms_garch_fit` in der C-Bibliothek) | `ms_garch.py` (`simlev._lib_models`) |
 | `withdrawal.R`, `withdrawal_core.cpp` | `withdrawal.py`, `_withdrawal_core.py` |
@@ -338,7 +339,7 @@ Die Engine ist wie in R und Julia nach Phasen auf Dateien verteilt:
 | `engine.py` | `simulation.R` | `engine.jl` (Kopf, `include`s), `sim_evaluate.jl` (`simulation`, `_simulation_flat`) | Einstieg `simulation()` (Bausteine) und Engine `_simulation_flat()` (flache Argumente); bietet die öffentlichen Helfer und `_as_date`, `_r_class_name` weiter an |
 | `_sim_base.py` | `sim_base.R` | `engine.jl` | Ausgabe- und Datumshilfen, Spaltendaten (`_Frame`), Gebühren, Termine und Flags, Handels- und Steuerfunktionen, Tarifweg, Jahreswechsel, Kennzahlen (`_xirr_rate`, Schiefe, Wölbung) |
 | `_sim_phases.py` | `sim_validate.R`, `sim_prepare.R` | `sim_phases.jl` | Phase 1 `_sim_check_inputs`, Phase 2 `_sim_prepare_data`, `_sim_build_state`, `_sim_build_calendar`, `_sim_init_weights`, `_sim_build_schedule` |
-| `_sim_engine.py` | `sim_engine.R` | `sim_engine.jl` | Phasen 4 und 5 über den gemeinsamen C++-Kern (`core/engine_core_impl.h`, Vorbereitung `core/prepare_core_impl.h`): Tagesschleife und Abschluss des letzten Jahres in `_sim_engine_run`; die Texte der Warnungen, `details`-Ausgaben und Abbrüche setzt `_sim_engine_signal` |
+| `_sim_engine.py` | `sim_engine.R` | `sim_engine.jl` | Phasen 4 und 5 über den gemeinsamen C++-Kern (`core/engine_core_impl.h`, Vorbereitung `core/prepare_core_impl.h`): Tagesschleife und Abschluss des letzten Jahres (Eingabe `_sim_engine_input`, Abschluss `_sim_engine_finish`); die Texte der Warnungen, `details`-Ausgaben und Abbrüche setzt `_sim_engine_signal` |
 | `_sim_evaluate.py` | `sim_evaluate.R` | `sim_evaluate.jl` | Phase 6 `_sim_compact_trades`, `_sim_returns`, `_sim_risk_stats`, `_sim_undefined_metrics`, `_sim_result` |
 
 `simulation()` steht in Python in `engine.py` (in Julia in `sim_evaluate.jl`),
@@ -598,6 +599,7 @@ und `simlev._ext` rufen. Julia ruft seit 1.2.0 dieselben Kerne über die C-ABI-H
 | Dateien in `core/` | Kopien | Hüllen |
 |---|---|---|
 | `slc*.cpp`, `slc*.h` (C-Bibliothek slc) | `r/src/`, `python/src/core/`, `julia/deps/core/` | R `r/src/slc_r*.cpp` (`.Call`, `R/slc*.R`), Python `src/_ext_slc*.cpp` (`simlev._lib*`), Julia `src/slib*.jl` (`ccall`) |
+| seit 1.6.6 `indicator_core_impl.h`, `indicator_ids.h` (erzeugt aus `indikatoren.tsv`), `indicator_roll.h`, `indicator_rec.h`, `indicator_stat.h` (seit 1.6.6), `indicator_mom.h`, `indicator_vol.h` (seit 1.6.6), `indicator_trend.h`, `indicator_state.h` (seit 1.6.6), `indicator_ehlers.h` (seit 1.6.6), `indicator_persist.h` (seit 1.6.6; Indikatorbibliothek) | `r/src/`, `python/src/core/`, `julia/deps/core/` | R `r/src/indicator_core.cpp` (`C_ind_mask`, `C_ind_run`), Python `src/_ext_indicator.cpp`, Julia `simlev_cabi.cpp` (`simlev_c_ind_mask`, `simlev_c_indicator`; `src/indicators.jl`, seit 1.6.6 auch `src/indicators_ehlers.jl`, seit 1.6.6 `src/indicators_persistence.jl`) |
 | `simlev_core.h`, `research_core_impl.h`, `withdrawal_core_impl.h`, `engine_core_impl.h`, `prepare_core_impl.h`, `evaluate_core_impl.h`, `tariff_core_impl.h`, seit 1.5.1 `wrapper_core_impl.h` (geteilte Kerne) | `r/src/`, `python/src/core/`, `julia/deps/core/` (dort mit der C-ABI-Hülle `simlev_cabi.cpp`) | R `r/src/<kern>.cpp` (`.Call`, `R/cores.R`), Python `src/_ext_research.cpp`, `_ext_withdrawal.cpp`, `_ext_engine.cpp` |
 
 `core/sync.py --write` kopiert (nur geänderte Dateien) und entfernt veraltete Kopien;

@@ -71,9 +71,7 @@ function _check_svg_file(file, who::AbstractString)
     f = String(file)
     ext = splitext(f)[2]
     lowercase(ext) == ".svg" ||
-        error("$who: Grafiken werden nur als SVG gespeichert; '$f' hat " *
-              (isempty(ext) ? "keine Dateiendung" : "die Endung '$ext'") *
-              ". Bitte einen Dateinamen auf .svg angeben (z. B. \"dashboard.svg\").")
+        error(chk_msg("m.check_svg_file", who, f, (isempty(ext) ? "keine Dateiendung" : "die Endung '$ext'")))
     return f
 end
 
@@ -88,8 +86,7 @@ end
 function _warn_unknown_kw(who::AbstractString, bad)
     isempty(bad) && return nothing
     nm = join(("'$k'" for k in bad), ", ")
-    @warn length(bad) == 1 ? "$who: unbekanntes Argument $nm wird ignoriert (Tippfehler?)." :
-                             "$who: unbekannte Argumente $nm werden ignoriert (Tippfehler?)."
+    @warn chk_msg(length(bad) == 1 ? "m.kw_unbekannt" : "m.kw_unbekannt_n", who, nm)
     return nothing
 end
 
@@ -130,14 +127,14 @@ oder ein `SimLevPlot`.
 Ergebnis immer `SimLevPlot(svg, data, x, cls)`; geschrieben wird nur mit
 `file = "….svg"` (deklariert `f` selbst `file`, bekommt es `file = nothing`).
 """
-# strict = true (drittes Argument, seit 1.6.4, plot.SimLevResult, Entscheidung 57): unbekannte Schlüsselwörter
+# strict = true (drittes Argument, seit 1.6.4, plot.SimLevResult): unbekannte Schlüsselwörter
 # sind ein Fehler.
 function _plot_method(f, cls::AbstractString, strict::Bool = false)
     who = "plot.$cls"
     known = _kwnames(f)
     takes_file = :file in known
     return function (x, args...; file = nothing, kw...)
-        isempty(args) || @warn chk_msg("c.m_plot_method", who, length(args))
+        isempty(args) || @warn chk_msg("m.method", who, length(args))
         strict && SimLev.chk_dots([k for k in keys(kw) if !(k in known)], String[], who)
         _warn_unknown_kw(who, [k for k in keys(kw) if !(k in known)])
         file === nothing || _check_svg_file(file, who)
@@ -157,7 +154,7 @@ end
 # Ein `_esc` für Titel, Achsen- und Legendentexte aller Stile (& < > ").
 _esc(s) = replace(string(s), "&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "\"" => "&quot;")
 
-# ── Farbverläufe wie R (seit 1.6.4, B-062/B-063, Entscheidung 99) ───────────────────────────
+# ── Farbverläufe wie R (seit 1.6.4) ───────────────────────────
 "`seq.int(0, 1, length.out = n)` wie R (`do_seq`: 0 + i by mit by = 1 / (n - 1), letztes Element genau 1)."
 function _r_seq01(n::Integer)
     n <= 0 && return Float64[]
@@ -269,7 +266,7 @@ function _col2rgba(v)
     v isa Bool && error("invalid color name '$(v ? "TRUE" : "FALSE")'")
     if v isa Real
         f = Float64(v)
-        (isfinite(f) && abs(f) < 2147483648) || return (1.0, 1.0, 1.0, 0.0)   # seit 1.6.4 wie R (NA nach as.integer) transparent (B-049)
+        (isfinite(f) && abs(f) < 2147483648) || return (1.0, 1.0, 1.0, 0.0)   # seit 1.6.4 wie R (NA nach as.integer) transparent
         f < 0 && error("numerical color values must be >= 0, found $(Int(trunc(f)))")
         i = Int(trunc(f))
         i == 0 && error("numerical color values must be positive")
@@ -278,7 +275,7 @@ function _col2rgba(v)
     v isa AbstractString || error("invalid color specification")
     if startswith(v, "#")
         length(v) in (7, 9) || error("invalid RGB specification")
-        # seit 1.6.5 (CR2-N-3) nur Hexziffern wie Python (parse nahm Vorzeichen und Leerzeichen an)
+        # seit 1.6.5 nur Hexziffern wie Python (parse nahm Vorzeichen und Leerzeichen an)
         all(ch -> ch in "0123456789abcdefABCDEF", v[2:end]) || error("invalid hex digit in 'color' or 'lty'")
         vals = try
             [parse(Int, v[i:i+1]; base = 16) for i in 2:2:length(v)]
@@ -289,7 +286,7 @@ function _col2rgba(v)
         return Tuple(c / 255 for c in vals)
     end
     v in ("NA", "transparent") && return (1.0, 1.0, 1.0, 0.0)
-    # seit 1.6.4 nur reine ASCII-Ganzzahltexte als Farbnummer (Entscheidung 55; "3.0", "2e0", "0x1", "9abc" Fehler)
+    # seit 1.6.4 nur reine ASCII-Ganzzahltexte als Farbnummer ("3.0", "2e0", "0x1", "9abc" Fehler)
     if isdigit(first(v * " "))
         all(isdigit, v) || error("invalid color specification \"$v\"")
         return _col2rgba(parse(Float64, v))
@@ -359,7 +356,7 @@ function _decimate(xs::Vector{Float64}, ys::Vector{Float64}, maxn::Int = 1600)
         seg = s:min(n, s + bucket - 1)
         good = [i for i in seg if isfinite(ys[i])]
         isempty(good) && continue
-        # seit 1.6.4 -0.0 wie +0.0 (B-101: argmin/argmax trennten ±0, numpy nicht; erster von Gleichen wie Python)
+        # seit 1.6.4 -0.0 wie +0.0 (argmin/argmax trennten ±0, numpy nicht; erster von Gleichen wie Python)
         yz = ys[good] .+ 0.0
         imin = good[argmin(yz)]; imax = good[argmax(yz)]
         for i in sort(unique([imin, imax]))
@@ -414,7 +411,7 @@ function _date_ticks(z0::Float64, z1::Float64)
             m += 1; m > 12 && (m = 1; y += 1)
         end
     end
-    # seit 1.6.5 (CR2-X2-2): weniger als zwei Marken: Tagesmarken im Abstand 1, 2 oder 7 Tage ("5. Jan")
+    # seit 1.6.5: weniger als zwei Marken: Tagesmarken im Abstand 1, 2 oder 7 Tage ("5. Jan")
     if length(ticks) < 2 && z1 > z0
         span = z1 - z0
         st = span <= 10 ? 1 : span <= 20 ? 2 : 7
@@ -574,7 +571,7 @@ function _ana_legend(s::_AnaSvg, p::_AnaPanel, labels, cols; x = nothing, y = no
         print(s.buf, "<text x=\"$(_ana_n(lx + 20))\" y=\"$(_ana_n(yy))\" font-size=\"10\">$(_esc(l))</text>\n")
     end
 end
-"Farbverlauf wie `colorRampPalette(cols)(n)`; seit 1.6.4 wie R abgeschnitten, Großbuchstaben (B-063; bis 1.6.3 gerundet)."
+"Farbverlauf wie `colorRampPalette(cols)(n)`; seit 1.6.4 wie R abgeschnitten, Großbuchstaben (bis 1.6.3 gerundet)."
 _ana_ramp(cols::Vector{String}, n::Int) = _r_ramp(cols, n)
 "SVG abschließen; Text zurück (geschrieben wird nur über `_plot_method`/`_write_svg`; seit 1.6.3 ohne `file`)."
 function _ana_svg_done(s::_AnaSvg)
@@ -667,7 +664,7 @@ function _grid_axes!(io, b::_GridBox, xlo, xhi, ylo, yhi; title = "", xlabel = "
     xt = if xticks !== nothing
         xticks
     elseif dates
-        xt0 = if xhi - xlo < 548              # seit 1.6.5 (CR2-X9-3): unter rund 18 Monaten Monatsmarken "2020-03"
+        xt0 = if xhi - xlo < 548              # seit 1.6.5: unter rund 18 Monaten Monatsmarken "2020-03"
             da = from_days(Int(floor(xlo))); de = from_days(Int(floor(xhi)))
             y, m = Dates.year(da), Dates.month(da); ye, me = Dates.year(de), Dates.month(de)
             cand = Tuple{Float64,String}[]
@@ -682,7 +679,7 @@ function _grid_axes!(io, b::_GridBox, xlo, xhi, ylo, yhi; title = "", xlabel = "
             st = max(1, cld(y1 - y0 + 1, 8))
             [(Float64(days_from_civil(y, 1, 1)), string(y)) for y in y0:st:(y1+1) if xlo <= days_from_civil(y, 1, 1) <= xhi]
         end
-        # seit 1.6.5 (CR2-X9-3): mindestens Anfang und Ende beschriften
+        # seit 1.6.5: mindestens Anfang und Ende beschriften
         (isempty(xt0) && xhi > xlo) ? [(Float64(xlo), _fmt_day(floor(xlo))), (Float64(xhi), _fmt_day(floor(xhi)))] : xt0
     else
         [(t, _grid_tick_lab(t)) for t in _grid_ticks(xlo, xhi)]
@@ -906,8 +903,8 @@ function _res_legend!(f, x, y, labels, colors)
     end
 end
 const _RES_PAL = Ref{Vector{String}}(String[])
-"""64 Stufen `colorRampPalette(c("#B5562B", "#F2E9DC", "#2C6E9B"))(64)` wie R `plot(<SimLevParamSearch>)` (seit 1.6.4,
-B-063; bis 1.6.3 stetiger Verlauf `_res_ramp`)."""
+"""64 Stufen `colorRampPalette(c("#B5562B", "#F2E9DC", "#2C6E9B"))(64)` wie R `plot(<SimLevParamSearch>)` (seit 1.6.4;
+bis 1.6.3 stetiger Verlauf `_res_ramp`)."""
 _res_pal() = (isempty(_RES_PAL[]) && (_RES_PAL[] = _r_ramp(["#B5562B", "#F2E9DC", "#2C6E9B"], 64)); _RES_PAL[])
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1011,7 +1008,7 @@ function _alloc_ticks(lo, hi; n = 5)
     collect((ceil(lo / step) * step):step:(hi+1e-12))
 end
 
-"Farbverlauf wie `colorRampPalette(c(...))(n)`; seit 1.6.4 wie R abgeschnitten, Großbuchstaben (B-063; bis 1.6.3 gerundet)."
+"Farbverlauf wie `colorRampPalette(c(...))(n)`; seit 1.6.4 wie R abgeschnitten, Großbuchstaben (bis 1.6.3 gerundet)."
 _alloc_ramp(n) = _r_ramp(["#2C6E9B", "#3E8E5A", "#C49A2C", "#B5562B", "#8A5BA8", "#4A4A4A"], n)
 
 # ═════════════════════════════════════════════════════════════════════════════

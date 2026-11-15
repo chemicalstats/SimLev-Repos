@@ -240,7 +240,7 @@ TAB("sim_costs", "Prüfungen von sim_costs()", list(
   ZB("feld_unbekannt", BK("sim_costs", order_fee = list(fix = 1))),
   ZB("text", BK("sim_costs", order_fee = "5")),
   ZB("negativ", BK("sim_costs", dca_fee = -1)),
-  # seit 1.6.5 (PRG1-3): Depotgebühr
+  # seit 1.6.5: Depotgebühr
   ZB("depot_negativ", BK("sim_costs", custody_fee = -1)),
   ZB("depot_feld_unbekannt", BK("sim_costs", custody_fee = list(prozent = 1))),
   ZB("depot_max_unter_min", BK("sim_costs", custody_fee = list(percent = 0.5, min = 20, max = 10)))))
@@ -364,7 +364,7 @@ SZ("liquidieren_gebuehr_ueber_erloes", "liquidate: Position bleibt stehen, weil 
    list(start_value = 100, order_fee = 60, liquidate = TRUE), d = "dK", s = "sC")
 SZ("ereignis_gewicht_unvollstaendig", "event_weight nennt nicht alle Assets (Warnung), event_mode replace",
    list(event_col = "ev", event_weight = c(A = "wA"), event_mode = "replace"), d = "dE", s = "sC2")
-# seit 1.6.5 (PRG1-3): Depotgebühr (Entscheidungen 150, 194; PR1-2, PR1-3, PRG1-4)
+# seit 1.6.5: Depotgebühr
 SZ("depotgebuehr_anteilig_min_max", "Depotgebühr fixed + percent mit min und max, erstes und letztes Jahr anteilig, Verkauf für die Gebühr mit Abgeltungsteuer, details",
    list(start_value = 1e5, details = TRUE, costs = BK("sim_costs", custody_fee = list(fixed = 5, percent = 0.25, min = 10, max = 40)),
         tax = BK("tax_profile")), d = "d1", s = "s1")

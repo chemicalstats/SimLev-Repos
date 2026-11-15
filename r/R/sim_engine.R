@@ -13,26 +13,7 @@
 # .perform_asset_split, if-Ausdruecke, max()), tragen den Aufruf von simulation() (.sim_restore_call).
 # Gegenstuecke: python/simlev/_sim_engine.py, julia/src/sim_engine.jl.
 
-#' Vorbereitung, Phasen 4 und 5 ueber den C++-Kern: Termine, Tages-Flags, Startgewichte, Tagesschleife und
-#' Abschluss des letzten Jahres
-#'
-#' Eingabe: sim_mem, fl (aus .sim_build_calendar), cfg (aus .sim_check_inputs), data (Spalten fuer event_weight),
-#' event_weight, split_thresh, balance_dca, harvest_loss_pot, liquidate, stopp_date, details, harvest_day.
-#' Ausgabe: list(sim_mem = sim_mem nach dem Abschluss (Geldbestand je Asset, Report, Zahl der Kaeufe und Verkaeufe,
-#' offene Lots, Toepfe, durch Splits geaenderte Kursreihen), tax_unpaid = nicht gedeckte Steuerzahlungen in EUR,
-#' flag_harvest = Freibetragstage, tax_regimes = Steuerregime je Asset); .fee_env$paid und cfg$tariff_env
-#' (Jahreszeilen als data.frame bzw. NULL, KiSt-Salden) fortgeschrieben; Warnungen des Laufs in der Reihenfolge ihres Auftretens, mit
-#' details die Ausgaben dazwischen.
-#' @keywords internal
-#' @noRd
-.sim_engine_run <- function(sim_mem, fl, cfg, data, event_weight, split_thresh, balance_dca, harvest_loss_pot,
-                            liquidate, stopp_date, details, harvest_day) {
-  ei <- .sim_engine_input(sim_mem, fl, cfg, data, event_weight, split_thresh, balance_dca, harvest_loss_pot,
-                          liquidate, stopp_date, details, harvest_day)
-  .sim_engine_finish(.Call(C_sim_engine_run, ei$inp), sim_mem, ei, ei$env, fl)
-}
-
-# Eingabe der Tagesengine (seit 1.6.5 eigene Funktion, Paket E: der Studienkern R/sim_prepared.R merkt sie sich je
+# Eingabe der Tagesengine (seit 1.6.5 eigene Funktion: der Studienkern R/sim_prepared.R merkt sie sich je
 # Strategie und tauscht je Pfad nur Kurse und Signale); Rueckgabe list(inp, nm, person, env, tax_regimes)
 .sim_engine_input <- function(sim_mem, fl, cfg, data, event_weight, split_thresh, balance_dca, harvest_loss_pot,
                               liquidate, stopp_date, details, harvest_day) {
@@ -113,7 +94,7 @@
 }
 
 # Ergebnis der Tagesengine in sim_mem, Tarifjahre (env), Gebuehren und Meldungen uebernehmen (seit 1.6.5 eigene
-# Funktion, Paket E); env: Tarifzustand dieses Laufs (cfg$tariff_env bzw. im Studienkern eine frische Kopie)
+# Funktion); env: Tarifzustand dieses Laufs (cfg$tariff_env bzw. im Studienkern eine frische Kopie)
 .sim_engine_finish <- function(out, sim_mem, ei, env, fl) {
   nm <- ei$nm; person <- ei$person; tax_regimes <- ei$tax_regimes
   for (k in seq_along(nm)) {
@@ -153,7 +134,7 @@
   for (i in seq_along(ev$code)) {
     code <- ev$code[i]
     a <- if (ev$asset[i] > 0L) nm[ev$asset[i]] else NA_character_
-    if (code == 7L) {   # seit 1.6.5 (CR2-G-6, K36): Hinweis zu unbrauchbaren event_weight an Ereignistagen
+    if (code == 7L) {   # seit 1.6.5: Hinweis zu unbrauchbaren event_weight an Ereignistagen
       message(chk_msg("a.event_gewicht", format(ev$d0[i]), dstr(ev$day[i])))
       next
     }
@@ -168,7 +149,7 @@
       "3" = simpleWarning(sprintf(m[["3"]], a, ev$d0[i])),
       "4" = simpleWarning(m[["4"]], cl),
       "5" = {
-        # seit 1.6.5 (Paket E): nicht gedeckte Depotgebuehr (Bezeichnung 3) als offene Gebuehr statt Steuerschuld
+        # seit 1.6.5: nicht gedeckte Depotgebuehr (Bezeichnung 3) als offene Gebuehr statt Steuerschuld
         if (ev$aux[i] == 3L)
           simpleWarning(chk_msg("e.gebuehr_ungedeckt", .sim_engine_label(3L, integer(0)), sprintf("%.2f", ev$d0[i]),
                                 dstr(ev$day[i]), sprintf("%.2f", ev$d1[i]), a))
@@ -183,8 +164,8 @@
   if (!is.null(err)) {
     if (err$code == 101L)
       stop(simpleError(sprintf(m[["101"]], format(err$d0)), cl))
-    if (err$code == 102L) stop(chk_msg("fa.nicht_endlich"), call. = FALSE)   # seit 1.6.4 (A-005, Entscheidung 103)
-    if (err$code == 103L) stop(chk_msg("ut1.unterlauf"), call. = FALSE)      # seit 1.6.4 (K43 T1-R9)
+    if (err$code == 102L) stop(chk_msg("fa.nicht_endlich"), call. = FALSE)   # seit 1.6.4
+    if (err$code == 103L) stop(chk_msg("ut1.unterlauf"), call. = FALSE)      # seit 1.6.4
     stop(simpleError(m[["na"]], cl))
   }
   invisible(NULL)
@@ -224,7 +205,7 @@
     "212" = cat(sprintf(m[["212"]], name, if (aux == 1L) m[["212.v1"]] else m[["212.v2"]], format(v[1], digits = 5), date)),
     "213" = cat(sprintf(m[["213"]], paste(nm[ints + 1L], collapse = ", "))),
     "214" = {
-      # Kopf, je Asset "<Name> %.2f EUR", Zeilenende; seit 1.6.4 (K43 T1-N2) die Teilstuecke einzeln wie Python und
+      # Kopf, je Asset "<Name> %.2f EUR", Zeilenende; seit 1.6.4 die Teilstuecke einzeln wie Python und
       # Julia (bis dahin standen die Namen im Format: ein Name mit '%' brach ab oder druckte falsch)
       parts <- paste(sprintf(m[["214.teil"]], nm[ints + 1L], v[-1L]), collapse = "; ")
       cat(paste0(sprintf(m[["214"]], v[1L], date), parts, "\n"))
@@ -236,10 +217,8 @@
     "219" = cat(sprintf(m[["219"]], v[1], name)),
     "220" = cat(sprintf(m[["220"]], v[1], name)),
     "221" = cat(sprintf(m[["221"]], name, v[1])),
-    "222" = cat(sprintf(m[["222"]], v[1])),
-    "223" = cat(sprintf(m[["223"]], v[1], name)),
     "224" = cat(sprintf(m[["224"]], name, v[1], date)),
-    # seit 1.6.5 (Entscheidung 194): Zahlungen der Depotgebuehr (Bezeichnung 3) mit dem Praefix "Depotgebuehr:"
+    # seit 1.6.5: Zahlungen der Depotgebuehr (Bezeichnung 3) mit dem Praefix "Depotgebuehr:"
     "225" = cat(if (aux == 3) chk_msg("a.dt_gebuehr_zahlung", sprintf("%.2f", v[1]), name, date)
                 else sprintf(m[["225"]], .sim_engine_label(aux, ints), v[1], name, date)),
     "226" = cat(if (aux == 3) chk_msg("a.dt_gebuehr_teil", sprintf("%.2f", v[1]), date)
@@ -251,7 +230,7 @@
     "230" = cat(sprintf(m[["230"]], v[1], name, date)),
     "231" = cat(sprintf(m[["231"]], v[1], date)),
     "232" = cat(sprintf(m[["232"]], name, format(structure(v[1], class = "Date")), v[2], v[3], v[4], v[5], date)),
-    # seit 1.6.5: Zahlung aus dem Geld eines anderen Assets (MA1-2) und Depotgebuehr (Entscheidung 150)
+    # seit 1.6.5: Zahlung aus dem Geld eines anderen Assets und Depotgebuehr
     "233" = cat(if (aux == 3) chk_msg("a.dt_gebuehr_anderes", sprintf("%.2f", v[1]), nm[v[2] + 1], name, ds)
                 else chk_msg("a.dt_zahlung_anderes", .sim_engine_label(aux, ints), sprintf("%.2f", v[1]), nm[v[2] + 1], name, ds)),
     "234" = cat(chk_msg("a.dt_depot", sprintf("%.2f", v[1]), sprintf("%.2f", v[2]), sprintf("%.4f", v[3]), ds)),

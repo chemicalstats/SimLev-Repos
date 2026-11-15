@@ -19,6 +19,10 @@ all: $(SHLIB)
 
 engine_core.o: engine_core.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c engine_core.cpp -o engine_core.o
+indicator_core.o: indicator_core.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c indicator_core.cpp -o indicator_core.o
+cop_r.o: cop_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c cop_r.cpp -o cop_r.o
 init.o: init.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c init.cpp -o init.o
 prep_r.o: prep_r.cpp
@@ -31,6 +35,10 @@ slc_boot.o: slc_boot.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_boot.cpp -o slc_boot.o
 slc_bootpath.o: slc_bootpath.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_bootpath.cpp -o slc_bootpath.o
+slc_cop.o: slc_cop.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_cop.cpp -o slc_cop.o
+slc_vine.o: slc_vine.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_vine.cpp -o slc_vine.o
 slc_ctx.o: slc_ctx.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ctx.cpp -o slc_ctx.o
 slc_dcc.o: slc_dcc.cpp

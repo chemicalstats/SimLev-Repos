@@ -1,0 +1,45 @@
+# Ausnahmeliste des Orakelvergleichs (Katalog p165 IND §4: TTR 0.24.4.1 gegenüber Original, T-1 … T-20; X-n: eigene
+# Festlegungen von SimLev). Spalten: kennung, stelle, orakel, simlev, folge_im_vergleich
+kennung	stelle	orakel	simlev	folge_im_vergleich
+T-1	wilderSum (DI in ADX)	Start s_n = x_n + (n−1)/n · Σ_{i<n} x_i	Wilder: Summe der ersten n Werte	erst nach Abklingen vergleichen
+T-2	EMA Startwert	SMA der ersten n Werte als Σ(x_i/n)	Start mit R mean (sl_r_mean)	Toleranz statt Bitgleichheit
+T-3	EMA mit NA	Fehler bei NA nach Beginn; führende NA übersprungen	jeder nicht endliche Wert beendet einen Abschnitt, danach neu anlaufen	nur Reihen mit führenden NA vergleichen
+T-4	ZLEMA	gebrochene Verzögerung (n+1)/2	zlema_form = "integer_lag" (Standard) bzw. "fractional_lag"	je Form eigenes Orakel
+T-5	CTI	Spearman	Pearson (Ehlers 2020)	kein Vergleich
+T-6	KST	stetige ROC × 100	diskrete ROC	kein Vergleich
+T-7	MACD	percent = TRUE als Standard	Differenz der EMAs, scale = "percent" als Option	mit percent = FALSE vergleichen
+T-8	DPO	nutzt künftige Werte	nur kausal	kein Vergleich
+T-9	TDI	fehlende Momente als 0	NA im Anlauf	kein Vergleich
+T-10	SMI(bounded = FALSE)	Tief über runMax	–	kein Vergleich
+T-11	VHF	Fenster n Kurse	n + 1 Kurse	kein Vergleich bzw. n − 1 im Orakel
+T-12	volatility(calc = "close")	Stichproben-SD über n − 1 Renditen, N = 260	Fenster = Zahl der Renditen, ppy	Fenster anpassen
+T-13	BBands	Population	Population (Argument sample)	mit sample = FALSE vergleichen
+T-14	SAR	Start immer lang	Start nach D7 (TA-Lib/MetaStock)	gegen TA-Lib vergleichen
+T-15	stoch, WPR	Spanne 0 ⇒ 0,5 als Anteil	Spanne 0 ⇒ 50	Skala 100 beachten
+T-16	DonchianChannel	include.lag = FALSE	Argument lag	mit lag = 0 vergleichen
+T-17	CMO	Summen	Summen (Chande)	gleich
+T-18	keltnerChannels	EMA ± ATR (moderne Form)	moderne Form	gleich
+T-19	ultimateOscillator	Jahr 1976 (Rd)	–	kein Vergleich
+T-20	RSI	SMA-Start über die ersten n Änderungen	gleich	gleich
+X-1	start = "first"	TTR und TA-Lib starten nur mit dem Mittel der ersten n Werte	erster Wert = erster Kurs	erst nach Abklingen vergleichen
+X-2	Wilder-Gewicht	a = 1/n	b = 1 − 1/n, a = 1 − b (damit wilder = ema mit lambda = 1 − 1/n Bit für Bit)	Toleranz statt Bitgleichheit
+X-3	TA-Lib VAR, STDDEV, SUM, CORREL	gleitende Summen über das Fenster: relativ bis 1,3e-12 vom exakten Wert (Probe var_10_p, Zeile 886: TA-Lib 1,25e-12, SimLev und TTR 3,6e-17; exakt mit Brüchen nachgerechnet); CORREL bei Korrelation nahe 0 bis 6,4e-10 (Fall cor_10_talib, Zeile 378: exakt 4,08686545137767e-05, SimLev 7,3e-13, TA-Lib 6,4e-10 daneben; seit 1.6.6)	zwei Durchgänge je Fenster (roll_cov_core)	Toleranz 1e-10, CORREL 1e-8
+X-4	PERCENTILE (TA-Lib)	nächster Rang (Sonderfallliste 2.2)	Quantil Art 7 wie R quantile	kein Vergleich mit TA-Lib; zweite Rechnung mit R quantile
+X-6	LINEARREG_SLOPE, LINEARREG_ANGLE (TA-Lib)	Summenformel (Σxy − Σx Σy / n) / (Σx² − (Σx)² / n): Auslöschung, relativ zur Steigung groß, wo sie nahe 0 ist	zwei Durchgänge je Fenster mit Korrekturterm	Toleranz 1e-8 relativ (Fall reg_slope_14_talib, Zeile 360: exakt mit Brüchen −0,0023736263736264013, SimLev genau, TA-Lib 1,2e-10 daneben); zweite Rechnung mit R cov/var 1e-10
+X-7	T3	TA-Lib: Koeffizientenform mit fma und Start je EMA wie TTR (Σ x_i / n); TTR: GD(GD(GD(x))) mit SMA-Start, im Anlauf anders (Review F1)	Koeffizientenform nach Tillson (Formelblatt §1.25), Start sl_r_mean	TA-Lib mit Toleranz; TTR erst nach Abklingen
+X-8	SAR (TA-Lib)	fma in SAR + AF (EP - SAR); AF aufsummiert (0,02 + … + 0,02 = 0,19999999999999998, dann 0,2); SAREXT gibt kurze Positionen negativ aus; nur ein Faktor bei SAR	ohne fma, AF = min(af_start + k af_step, af_max) korrekt gerundet (Formelblatt §1.10); Ausgabe sar positiv, Richtung eigene Spalte	Toleranz 1e-12 (Reihe r 1e-10); Richtung als Vorzeichen von Kurs - SAR, SAREXT mit abs()
+X-9	DX, ADX (TA-Lib, TTR)	DX aus den gerundeten DI: 100 |+DI - -DI| / (+DI + -DI)	DX aus den Wilder-Summen 100 |W(+DM) - W(-DM)| / (W(+DM) + W(-DM)) (gleiche Formel ohne die Rundung der DI)	Toleranz statt Bitgleichheit
+X-10	CHOP (TA-Lib)	Spanne über n Kurse (Hoch und Tief der n Zeilen), Summe der wahren Spannen über n Zeilen	auf Schlusskursen Spanne über n + 1 Kurse (wahre Spanne mit dem Vortag, Fassung CHOPTR; Katalog §3.2, §3.3 Nr. 2)	kein Vergleich mit TA-Lib; zweite Rechnung in Basis-R
+X-11	ICHIMOKU (TA-Lib)	alle vier Linien erst ab dem längsten Fenster (senkou), Werte ohne Verschiebung	jede Linie ab ihrem eigenen Fenster (Sonderfallliste 25.4)	vor dem gemeinsamen Anlauf mit TA-Lib MIDPRICE ergänzt (gleiche Formel)
+X-12	aroon (TTR)	erster Wert schon in Zeile n aus nur n Zeilen (unvollständiges Fenster)	Fenster n + 1 Zeilen, NA vorn n (Katalog §5.B, Sonderfallliste 26.3)	Zeile n des Orakels auf NA gesetzt
+X-21	MACD (TA-Lib)	schnelle EMA startet erst bei Zeile slow (Mittel der Zeilen slow − fast + 1 … slow)	jede EMA mit dem Mittel ihrer ersten Werte (wie TTR)	erst nach Abklingen bzw. gegen TTR vergleichen
+X-22	TRIX	Prozent (mal 100)	Anteil	SimLev mal 100 vergleichen
+X-23	NATR, BBW (TA-Lib)	Prozent (mal 100)	Anteil	SimLev mal 100 vergleichen
+X-24	SUPERTREND (TA-Lib)	Start aufwärts, Umkehr nur bei echter Über- bzw. Unterschreitung	Startrichtung aus der ersten Änderung, Umkehr bei Gleichheit nur mit ATR > 0	erst ab Zeile 301 vergleichen (gleiche Richtung nach der ersten Umkehr)
+X-25	Quotienten nahe 0 (ROC, PPO, TRIX, Abstand), Log-Renditen, CCI und Volatilität auf hohem Kursniveau	a / b − 1, log(a / b) bzw. Abweichungen vom Fenstermittel: Auslöschung, relativ bis etwa 1e-9 (TRIX, CCI auf Niveau 1e4)	(a − b) / b, log1p((a − b) / b), CCI zentriert um x_t (genauer)	Toleranz 1e-10 bis 1e-7
+X-26	STOCH, STOCHRSI (TA-Lib)	alle Ausgaben ab dem Anlauf der letzten (n − 1 + Glättungen)	jede Ausgabe ab ihrem eigenen Anlauf	Zeilen mit NA nur im Orakel überspringen; Werte 0 gegen Rundungsreste der Orakel mit absoluter Toleranz 1e-12
+X-27	STC (TA-Lib)	andere Startwerte der Glättungen PF (Spanne 0 im Anlauf ⇒ 0)	Start mit dem ersten Frac (Schaff 2008, Formelblatt §1.15)	erst nach Abklingen vergleichen (Gewicht 0,03, etwa 1000 Zeilen; die Stochastik-Stufen verstärken Startunterschiede)
+X-28	KC (TA-Lib)	EMA des typischen Preises mit anderem Start	EMA mit dem Mittel der ersten n Kurse (wie TTR)	erst nach Abklingen vergleichen
+X-29	keltnerChannels (TTR)	Mitte schon ab Zeile n (Bänder ab n + 1)	alle Ausgaben ab dem Anlauf der Bänder (n + 1)	Zeilen mit NA nur in SimLev überspringen
+X-40	MAMA, HT_TRENDLINE, HT_TRENDMODE (TA-Lib)	Hilbert-Kern erst nach 37 Zeilen (Vorlauf des gewichteten Mittels), MAMA und FAMA ab dem Kurs dieser Zeile, Phase 0 bei I1 = 0, fma	Ehlers ab der sechsten Zeile mit Startwerten 0, MAMA und FAMA ab dem Kurs der fünften Zeile, Phase bei I1 = 0 Vorwert (Formelblatt §1.2), ohne fma	erst nach Abklingen vergleichen (Gewicht slow_limit; der Trendmodus ab derselben Zeile genau)
+X-41	FRAMA (TA-Lib)	Spanne 0 in einem Teilfenster ⇒ alpha = 1	Dimension Vorwert (Code des Erfinders, Formelblatt §1.1)	nur Reihen ohne flache Teilfenster vergleichen

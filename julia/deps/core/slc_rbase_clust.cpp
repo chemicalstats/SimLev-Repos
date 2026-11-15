@@ -31,7 +31,7 @@
 
 
 
-/* Abstand der Zeilen i1 und i2 (0-basiert) einer nr × nc-Matrix (spaltenweise). Seit 1.6.4 (T4-R6) eine Schleife je
+/* Abstand der Zeilen i1 und i2 (0-basiert) einer nr × nc-Matrix (spaltenweise). Seit 1.6.4 eine Schleife je
  * Methode wie R_euclidean, R_maximum, … in distance.c (bis dahin switch je Element); Rechenfolge je Element und
  * Ergebnis unverändert. Die Spalte k liegt bei Versatz o = k * nr (fortgezählt). */
 #define DIST_LOOP(...)                                               \
@@ -131,7 +131,7 @@ static void hclust_f(int64_t n, int64_t ln, int iopt, double *membr, double *dis
             int64_t ind = ioffst(n, i, j);
             if (dmin > diss[ind]) { dmin = diss[ind]; jm = j; found = 1; }
         }
-        nn[i] = found ? jm : i + 1;   /* seit 1.6.4 (C-016): ohne Abstand < 1e300 ein gueltiger Nachbar statt des alten */
+        nn[i] = found ? jm : i + 1;   /* seit 1.6.4: ohne Abstand < 1e300 ein gueltiger Nachbar statt des alten */
         disnn[i] = dmin;
     }
     for (;;) {
@@ -140,7 +140,7 @@ static void hclust_f(int64_t n, int64_t ln, int iopt, double *membr, double *dis
         im = jm = 0;
         for (i = 1; i < n; i++)
             if (flag[i] && disnn[i] < dmin) { dmin = disnn[i]; im = i; jm = nn[i]; }
-        /* seit 1.6.4 (C-016): ohne gueltiges Paar (alle Abstaende NaN oder >= 1e300, nur ohne Pruefung der Huellen
+        /* seit 1.6.4: ohne gueltiges Paar (alle Abstaende NaN oder >= 1e300, nur ohne Pruefung der Huellen
          * erreichbar) die ersten beiden noch aktiven Objekte verbinden; bis 1.6.3 blieben im/jm alt und ioffst las und
          * schrieb ausserhalb von diss. Fuer Abstaende < 1e300 unveraendert. */
         if (!(im >= 1 && im <= n && jm >= 1 && jm <= n && im != jm && flag[im] && flag[jm])) {

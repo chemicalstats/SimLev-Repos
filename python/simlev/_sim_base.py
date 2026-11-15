@@ -23,6 +23,7 @@ from ._r.rnum import r_mean, r_pow, r_sd, r_sum
 from .config import _match_arg
 from ._tax_tariff import SimLevTaxTariff
 from ._r.rnum import NA_REAL as NA  # R's NA_real_ (Nutzlast 1954)
+from ._pruefen import chk_msg   # seit 1.6.6
 
 __all__ = [
     "calculate_skewness", "calculate_kurtosis", "calculate_dates_flags",
@@ -40,8 +41,9 @@ def _cat(text: str) -> None:
 
 
 def _message(text: str) -> None:
-    """``message()``: Hinweis auf stderr."""
-    sys.stderr.write(text + "\n")
+    """``message()``: Hinweis auf stderr (seit 1.6.6 über ``_util._message``, in Studien gesammelt)."""
+    from ._util import _message as m
+    m(text)
 
 
 def _warn(text: str) -> None:
@@ -287,7 +289,7 @@ class _StudyCache:
     Warnungen entstehen weiter je Lauf, Fehler brechen vor dem Merken ab. Außerhalb einer Studie wirkungslos."""
     on = False
     m: dict = {}
-    # Studienkern (seit 1.6.5, Paket E; _sim_prepared.py): Vorlagen, einmal gesehene und nie gemerkte Schlüssel,
+    # Studienkern (seit 1.6.5; _sim_prepared.py): Vorlagen, einmal gesehene und nie gemerkte Schlüssel,
     # Merker "nächster Lauf wird Vorlage" und die gemerkte Vorlage
     prep: list = []
     seen: list = []
@@ -382,7 +384,7 @@ _TICKS_PER_DAY = {"s": 86400, "ms": 86400 * 10 ** 3, "us": 86400 * 10 ** 6, "ns"
 
 def _column_dt(v: pd.Series, dt: Any) -> tuple[str, np.ndarray]:
     """Datums-/Zeitspalte (pandas datetime64) in ("date" bzw. "posixct", Tage seit 1970)."""
-    # seit 1.6.4 (A-056) ohne Zeitzone über die ganzzahligen Zeitstempel (Tag = abgerundeter Quotient, Mitternacht =
+    # seit 1.6.4 ohne Zeitzone über die ganzzahligen Zeitstempel (Tag = abgerundeter Quotient, Mitternacht =
     # Rest 0, NaT -> NA) statt dt.normalize(); gleiche Werte wie der Weg über pandas (normalize rundet ebenfalls ab)
     if isinstance(dt, np.dtype) and dt.kind == "M":
         unit, cnt = np.datetime_data(dt)
@@ -440,7 +442,7 @@ def _column(v: Any) -> tuple[str, np.ndarray]:
                 _memo_set("datecol", raw, (out[0], out[1].copy()))
             return out
         if pd.api.types.is_complex_dtype(dt):
-            # seit 1.6.4 (C-007, Entscheidung 81): komplexe Zahlen nicht still in ihren Realteil umwandeln (bis 1.6.3
+            # seit 1.6.4: komplexe Zahlen nicht still in ihren Realteil umwandeln (bis 1.6.3
             # mit numpys ComplexWarning); Art "other" wie andere nicht darstellbare Werte
             return "other", v.to_numpy(dtype=object)
         if pd.api.types.is_numeric_dtype(dt):
@@ -469,8 +471,7 @@ def _to_frame(data: Any) -> _Frame:
         names = [str(c) for c in data.columns]
         if len(set(names)) != len(names):
             dup = [nm for i, nm in enumerate(names) if nm in names[:i]][0]
-            _stop("simulation: Spaltenname '%s' kommt in 'data' mehrfach vor; jede Spalte muss eindeutig benannt "
-                  "sein." % dup)
+            _stop(chk_msg("a.m_sim_check_inputs_5", dup))
         cols, kinds = {}, {}
         for nm, (_, v) in zip(names, data.items()):   # items(): dieselben Spalten wie iloc[:, j], ohne Indexer
             k, a = _column(v)
@@ -483,7 +484,7 @@ def _to_frame(data: Any) -> _Frame:
         cols[nm], kinds[nm] = a, kk
     lens = {len(a) for a in cols.values()}
     if len(lens) > 1:
-        _stop("simulation: alle Spalten von 'data' m\u00fcssen gleich lang sein.")
+        _stop(chk_msg("a.m_to_frame"))
     return _Frame(names, cols, kinds, getattr(data, "attrs", {}).get("filled") if hasattr(data, "attrs") else None)
 
 
@@ -518,7 +519,7 @@ _FEE = _FeeEnv()
 
 
 def _fee_spec(x: Any, fn: str, arg: str) -> dict | None:
-    """Gebührenangabe normalisieren (R ``.fee_spec``); ``fn``/``arg`` für Meldungen (seit 1.6.4, K43 T1-R5; bis dahin
+    """Gebührenangabe normalisieren (R ``.fee_spec``); ``fn``/``arg`` für Meldungen (seit 1.6.4; bis dahin
     "order_fee/dca_fee" bzw. ganz ohne Funktionsnamen)."""
     from ._pruefen import _to_float, chk_scalar, chk_stop
     if x is None:
@@ -526,17 +527,17 @@ def _fee_spec(x: Any, fn: str, arg: str) -> dict | None:
     if isinstance(x, (list, tuple, np.ndarray, pd.Series)) and _is_num(chk_scalar(x)):   # Länge 1 wie Einzelwert
         x = chk_scalar(x)
     if _is_num(x):
-        x = {"fixed": _to_float(x)}   # seit K43 T1-R4: 10**400 ergibt inf (Meldung wie R) statt OverflowError
+        x = {"fixed": _to_float(x)}   # 10**400 ergibt inf (Meldung wie R) statt OverflowError
     if not isinstance(x, Mapping):
         chk_stop("ut1.gebuehr", fn, arg)
     names = [str(k) for k in x.keys()]
-    # Tippfehler nicht still ignorieren; seit K43 T1-R5 je Fall eine Meldung aus der Tabelle
+    # Tippfehler nicht still ignorieren; je Fall eine Meldung aus der Tabelle
     if len(x) and any(k == "" for k in names):
         chk_stop("e2.benannt", fn, arg)
     unk = [k for k in names if k not in ("fixed", "percent", "min", "max")]
     if unk:
         chk_stop("ut1.gebuehr_feld", fn, unk[0], arg)
-    # seit 1.6.4 (A-046): je Feld eine einzelne Zahl, nicht NA, endlich (max auch Inf); bis 1.6.3 rechnete Python
+    # seit 1.6.4: je Feld eine einzelne Zahl, nicht NA, endlich (max auch Inf); bis 1.6.3 rechnete Python
     # mit Text wie mit der Zahl. Negative Werte und min > max meldet die Prüfung danach.
     vals = {}
     for k in names:
@@ -615,18 +616,17 @@ def _check_taxable_income(x: Any, years: list[int], who: str = "simulation", pla
         vc = next((nm.index(c) for c in ("taxable_income", "betrag", "amount", "zve") if c in nm), None)
         if yc is None or vc is None:
             if x.shape[1] != 2:
-                _stop(who + ": taxable_income als data.frame braucht die Spalten year und taxable_income (oder "
-                      "genau zwei Spalten Jahr, Betrag); vorhanden: %s." % ", ".join(str(c) for c in x.columns))
+                _stop(chk_msg("a.m_check_taxable_income", who, ", ".join(str(c) for c in x.columns)))
             yc, vc = 0, 1
-        for j in (yc, vc):   # Entscheidung 15 (bis 1.6.3 Jahr still als Text)
+        for j in (yc, vc):   # bis 1.6.3 Jahr still als Text
             if isinstance(x.iloc[:, j].dtype, pd.CategoricalDtype):
                 from ._pruefen import chk_stop
                 chk_stop("spalte_faktor", who, str(x.columns[j]))
         kind, col = _column(x.iloc[:, vc])
         if kind != "numeric":
-            _stop(who + ": taxable_income: Spalte '%s' (Betrag) muss numerisch sein." % x.columns[vc])
+            _stop(chk_msg("a.m_check_taxable_income_2", who, x.columns[vc]))
         vals = [float(v) for v in col]
-        # seit 1.6.5 (CR2-C-2, CR2-D-15): fehlendes Jahr mit eigener Meldung, in allen drei Sprachen gleich
+        # seit 1.6.5: fehlendes Jahr mit eigener Meldung, in allen drei Sprachen gleich
         ycol = list(x.iloc[:, yc])
         for i, v in enumerate(ycol):
             if v is None or v is pd.NA or v is pd.NaT or (isinstance(v, float) and math.isnan(v)):
@@ -639,7 +639,7 @@ def _check_taxable_income(x: Any, years: list[int], who: str = "simulation", pla
             vals = None
         else:
             vals = [float(v) for v in col]
-            # seit 1.6.5 (CR2-C-1, Entscheidung 185 K17): nur der Standardindex 0, 1, 2, ... gilt als "ohne Namen";
+            # seit 1.6.5: nur der Standardindex 0, 1, 2, ... gilt als "ohne Namen";
             # jeder andere Index (auch range(2024, 2027)) sind Kalenderjahre wie in R
             idx = x.index
             if not (isinstance(idx, pd.RangeIndex) and idx.start == 0 and idx.step == 1):
@@ -653,40 +653,34 @@ def _check_taxable_income(x: Any, years: list[int], who: str = "simulation", pla
     if vals is not None and len(vals) == 0:   # seit 1.6.4 auch eine leere Tabelle (wie R)
         vals = None
     if vals is None or (isinstance(x, np.ndarray) and x.ndim > 1):
-        _stop(who + ": taxable_income muss %s sein." % form)   # seit 1.6.4 ohne Eingabewert
+        _stop(chk_msg("a.m_check_taxable_income_3", who, form))   # seit 1.6.4 ohne Eingabewert
     for i, v in enumerate(vals):
         if not math.isfinite(v):
-            _stop(who + ": taxable_income enth\u00e4lt einen ung\u00fcltigen Wert%s; erwartet werden endliche "
-                  "Betr\u00e4ge in EUR." % ((" (f\u00fcr %s)" % names[i]) if names is not None else ""))
+            _stop(chk_msg("a.m_check_taxable_income_4", who, (" (f\u00fcr %s)" % names[i]) if names is not None else ""))
     if len(vals) == 1 and names is None:
         return {"all": vals[0], "by_year": None}
     if plan_ok and names is None:
         return {"all": None, "by_year": None, "plan": vals}
     if names is None or any(nm is None or nm == "" for nm in names):
-        _stop(who + ": taxable_income mit %d Werten muss nach Kalenderjahren benannt sein; erwartet wird %s%s."
-              % (len(vals), form, " (ein Vektor ohne Namen, ein Wert je Planjahr, gilt nur in withdrawal_simulation())"
+        _stop(chk_msg("m.check_taxable_income", who, len(vals), form, " (ein Vektor ohne Namen, ein Wert je Planjahr, gilt nur in withdrawal_simulation())"
                  if names is None else ""))
     yy = []
     for nm in names:
         # wie R as.integer(trimws(nm)) und as.character(yy) == trimws(nm): nur ASCII-Leerraum abschneiden, Ziffern 0-9,
-        # Ganzzahl im R-Bereich (seit 1.6.4, A-034; bis 1.6.3 Unicode-Leerraum und Jahre wie 3000000000 angenommen)
+        # Ganzzahl im R-Bereich (seit 1.6.4; bis 1.6.3 Unicode-Leerraum und Jahre wie 3000000000 angenommen)
         t = nm.strip(" \t\r\n")
         y = int(t) if re.fullmatch(r"-?[0-9]+", t) else None
         if y is not None and abs(y) > 2147483647:
             y = None
         if y is None or str(y) != t:
-            _stop(who + ": taxable_income: Name '%s' ist kein Kalenderjahr (erwartet z. B. \"2024\")." % nm)
+            _stop(chk_msg("a.m_check_taxable_income_5", who, nm))
         yy.append(y)
     for i, y in enumerate(yy):
         if y in yy[:i]:
-            _stop(who + ": taxable_income: Jahr %d kommt mehrfach vor." % y)
+            _stop(chk_msg("m.check_taxable_income_2", who, y))
     miss = [y for y in years if y not in yy]
     if miss:
-        _stop(who + ": taxable_income fehlt f\u00fcr %s %s (angegeben: %s); je Kalenderjahr der Simulation "
-              "(%d bis %d) wird ein Betrag ben\u00f6tigt." % ("Simulationsjahr" if len(miss) == 1 else "Simulationsjahre",
-                                                              ", ".join(str(m) for m in miss),
-                                                              ", ".join(str(y) for y in sorted(yy)),
-                                                              min(years), max(years)))
+        _stop(chk_msg("m.check_taxable_income_3", who, "Simulationsjahr" if len(miss) == 1 else "Simulationsjahre", ", ".join(str(m) for m in miss), ", ".join(str(y) for y in sorted(yy)), min(years), max(years)))
     return {"all": None, "by_year": {str(y): v for y, v in zip(yy, vals)}}
 
 
@@ -728,11 +722,11 @@ def _calculate_skewness(x: np.ndarray) -> float:
         return NA
     mean_x = r_mean(x)
     sd_x = r_sd(x)
-    if not math.isfinite(sd_x) or sd_x == 0:   # seit 1.6.5 (CR2-X20-2) wie R und Julia
+    if not math.isfinite(sd_x) or sd_x == 0:   # seit 1.6.5 wie R und Julia
         return NA
-    # seit 1.6.5 (CR2-X20-2) Division wie IEEE (0/0 NaN statt ZeroDivisionError), ohne numpy-Warnung bei Überlauf
+    # seit 1.6.5 Division wie IEEE (0/0 NaN statt ZeroDivisionError), ohne numpy-Warnung bei Überlauf
     with np.errstate(all="ignore"):
-        d = x - mean_x            # seit 1.6.4 (K43 T1-R11) (d * d) * d statt pow, wie der Kern (simlev_eval::moments)
+        d = x - mean_x            # seit 1.6.4 (d * d) * d statt pow, wie der Kern (simlev_eval::moments)
         return float(np.float64(n / ((n - 1.0) * (n - 2.0))) * np.float64(r_sum(d * d * d)) / np.float64(r_pow(sd_x, 3.0)))
 
 
@@ -743,11 +737,11 @@ def _calculate_kurtosis(x: np.ndarray, excess: bool = True) -> float:
         return NA
     mean_x = r_mean(x)
     sd_x = r_sd(x)
-    if not math.isfinite(sd_x) or sd_x == 0:   # seit 1.6.5 (CR2-X20-2) wie R und Julia
+    if not math.isfinite(sd_x) or sd_x == 0:   # seit 1.6.5 wie R und Julia
         return NA
     nf = float(n)
-    with np.errstate(all="ignore"):   # seit 1.6.5 (CR2-X20-2) Division wie IEEE, ohne numpy-Warnung
-        d = x - mean_x            # seit 1.6.4 (K43 T1-R11) (d * d) * (d * d) statt pow, wie der Kern
+    with np.errstate(all="ignore"):   # seit 1.6.5 Division wie IEEE, ohne numpy-Warnung
+        d = x - mean_x            # seit 1.6.4 (d * d) * (d * d) statt pow, wie der Kern
         q = d * d
         kurt = float(np.float64((nf * (nf + 1)) / ((nf - 1) * (nf - 2) * (nf - 3))) * np.float64(r_sum(q * q))
                      / np.float64(r_pow(sd_x, 4.0)))

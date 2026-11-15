@@ -71,7 +71,7 @@ wrapper_config <- function(strategy, rebalance = NULL, costs = funds_costs(), or
   if (missing(strategy) || is.null(strategy))
     chk_stop("a.m_wrapper_config")
   if (!inherits(strategy, "strategy")) {
-    if (!is.list(strategy))   # seit 1.6.4 ohne Klasse (Entscheidung 8)
+    if (!is.list(strategy))   # seit 1.6.4 ohne Klasse
       chk_stop("a.m_wrapper_config_2")
     strategy <- create_strategy(assets = strategy)
   }
@@ -81,7 +81,7 @@ wrapper_config <- function(strategy, rebalance = NULL, costs = funds_costs(), or
     chk_stop("a.m_wrapper_config_3", nested[1])
   total <- sum(vapply(strategy, function(a) a$share, numeric(1)))
   if (abs(total - 1) > 1e-6)
-    stop(sprintf("wrapper_config: Gewichte (share) der inneren Strategie summieren sich auf %.8g, m\u00fcssen aber 1 ergeben.", total),
+    stop(chk_msg("m.wrapper_config", total),
          call. = FALSE)
   if (!is.null(rebalance) && !inherits(rebalance, "SimLevRebalancePlan"))
     chk_stop("a.m_wrapper_config_4")
@@ -91,9 +91,7 @@ wrapper_config <- function(strategy, rebalance = NULL, costs = funds_costs(), or
   if (!is.null(volume) && (!is.numeric(volume) || length(volume) != 1L || !is.finite(volume) || volume <= 0))
     chk_stop("a.m_wrapper_config_6")
   if (!is.null(fs) && is.null(volume) && (fs$fixed > 0 || fs$min > 0 || is.finite(fs$max)))
-    stop(paste0("wrapper_config: order_fee enth\u00e4lt feste Betr\u00e4ge in EUR (fixed, min oder max); daf\u00fcr ist das Fondsvolumen ",
-                "'volume' in EUR n\u00f6tig (die innere Rechnung startet dann mit diesem Volumen). Ohne volume gehen nur ",
-                "Prozentgeb\u00fchren (order_fee = list(percent = ...))."), call. = FALSE)
+    stop(chk_msg("a.m_wrapper_config_7"), call. = FALSE)
   spr <- vapply(strategy, function(a) a$spread %||% 0, numeric(1))
   if (any(spr > 0))
     message(sprintf("Hinweis: wrapper_config: innere Assets mit Spread > 0: %s; der Spread gilt in der inneren Rechnung (Kauf und Umschichten).",
@@ -141,13 +139,11 @@ print.SimLevWrapperConfig <- function(x, ...) {
   cols <- .strategy_columns(st)
   miss <- setdiff(cols, names(data))
   if (length(miss))
-    stop(sprintf("%s: %s %s der inneren Strategie %s in data (vorhanden: %s).", who,
-                 if (length(miss) == 1L) "Kursspalte" else "Kursspalten", paste0("'", miss, "'", collapse = ", "),
-                 if (length(miss) == 1L) "fehlt" else "fehlen", paste(setdiff(names(data), "date"), collapse = ", ")),
+    stop(chk_msg("m.wrapper_nav_calc", who, if (length(miss) == 1L) "Kursspalte" else "Kursspalten", paste0("'", miss, "'", collapse = ", "), if (length(miss) == 1L) "fehlt" else "fehlen", paste(setdiff(names(data), "date"), collapse = ", ")),
          call. = FALSE)
   has <- Reduce(`|`, lapply(cols, function(cc) !is.na(data[[cc]])))
   if (!any(has))
-    stop(sprintf("%s: die inneren Kursspalten (%s) enthalten nur NA.", who, paste(cols, collapse = ", ")), call. = FALSE)
+    stop(chk_msg("m.wrapper_nav_calc_2", who, paste(cols, collapse = ", ")), call. = FALSE)
   r0 <- which(has)[1L]
   d <- data
   if (r0 > 1L) {
@@ -172,10 +168,10 @@ print.SimLevWrapperConfig <- function(x, ...) {
         invokeRestart("muffleMessage")
       },
       warning = function(w) {
-        warning(sprintf("%s (innere Rechnung): %s", who, conditionMessage(w)), call. = FALSE)
+        warning(chk_msg("m.wrapper_nav_calc_3", who, conditionMessage(w)), call. = FALSE)
         invokeRestart("muffleWarning")
       }),
-    error = function(e) stop(sprintf("%s (innere Rechnung): %s", who, conditionMessage(e)), call. = FALSE))
+    error = function(e) stop(chk_msg("m.wrapper_nav_calc_3", who, conditionMessage(e)), call. = FALSE))
 
   idx <- .date_match(d$date, res$dates)          # seit 1.5.1 ueber die Tageszahl statt Texte je Tag
   idx <- idx[!res$filled[idx]]
@@ -205,8 +201,8 @@ print.SimLevWrapperConfig <- function(x, ...) {
 #' @export
 #' @noRd
 wrapper_nav <- function(data, wrapper, splits = NULL) {
-  # seit 1.6.4 Meldungen ohne Klasse (Entscheidung 8); data nur als Tabelle, die Meldung nennt die Umwandlung
-  # (Entscheidung 6, wie simulation())
+  # seit 1.6.4 Meldungen ohne Klasse; data nur als Tabelle, die Meldung nennt die Umwandlung
+  # (wie simulation())
   if (missing(wrapper) || !inherits(wrapper, "SimLevWrapperConfig"))
     chk_stop("a.m_wrapper_nav")
   if (!is.null(splits) && !inherits(splits, "SimLevSplitRule"))
@@ -215,9 +211,9 @@ wrapper_nav <- function(data, wrapper, splits = NULL) {
     chk_stop("e1.tabelle_spalten", "wrapper_nav", chk_msg("tabelle.formen"))
   fa <- attr(data, "filled")
   if (!identical(class(data), "data.frame")) data <- as.data.frame(data, stringsAsFactors = FALSE)
-  chk_col_nofactor(data, "date", "wrapper_nav")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+  chk_col_nofactor(data, "date", "wrapper_nav")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
   data$date <- .to_date(data$date, "wrapper_nav: data$date")
-  if (anyNA(data$date)) stop(sprintf("wrapper_nav: Spalte 'date' enth\u00e4lt NA (erstmals in Zeile %d).", which(is.na(data$date))[1]),
+  if (anyNA(data$date)) stop(chk_msg("m.wrapper_nav", which(is.na(data$date))[1]),
                              call. = FALSE)
   if (is.unsorted(data$date)) {                  # nach Datum sortieren (wie simulation())
     o <- order(data$date)

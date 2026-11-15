@@ -17,10 +17,10 @@ rechnen ``exp``, ``log``, ``log1p``, ``expm1``, ``log2``, ``log10`` und
 (``sl_r_math1``, ``sl_r_pow_rec`` in ``core/slc_rbase.cpp``); Skalare weiter
 über ``math.*``.
 
-Seit 1.6.4 (C-094, Entscheidung 80) warnen die Funktionen wie R's ``math1``/``math2`` einmal je Aufruf mit
+Seit 1.6.4 warnen die Funktionen wie R's ``math1``/``math2`` einmal je Aufruf mit
 "NaNs produced", wenn ein Ergebnis NaN ist, ohne dass die Eingabe (bzw. bei ``log(x, base)`` keine der beiden) NaN war;
 ``pow`` warnt wie R's Arithmetik bei Längen, die kein Vielfaches voneinander sind, und wie R's ``R_pow`` je Element
-``(-Inf)^y`` mit endlichem ``y > 2^64`` mit "probable complete loss of accuracy in modulus" (T4-R2). Für die elementweise Anwendung ohne
+``(-Inf)^y`` mit endlichem ``y > 2^64`` mit "probable complete loss of accuracy in modulus". Für die elementweise Anwendung ohne
 Warnung (RExpr warnt selbst je Ausdruck) gibt es die Skalarkerne in ``_KERN`` und ``_logb``.
 """
 from __future__ import annotations
@@ -51,8 +51,8 @@ def _nan_wrap(f):
 
 
 def _nan_warn(out, x, base=None):
-    """R ``math1``/``math2``: Warnung "NaNs produced", wenn ein Ergebnis NaN ist und die Eingabe nicht (seit 1.6.4,
-    C-094); Ergebnis unverändert."""
+    """R ``math1``/``math2``: Warnung "NaNs produced", wenn ein Ergebnis NaN ist und die Eingabe nicht (seit 1.6.4);
+    Ergebnis unverändert."""
     if np.isscalar(out) or (isinstance(out, np.ndarray) and out.ndim == 0):
         bad = out != out and not (x != x) and (base is None or base == base)
     else:
@@ -68,8 +68,8 @@ def _nan_warn(out, x, base=None):
 
 
 def _is_text(x):
-    """Text (str, Bytes oder ein Feld bzw. eine Folge mit Text): R-Funktionen für Zahlen lehnen ihn ab (seit 1.6.4,
-    C-060; bis 1.6.3 wandelte numpy Ziffern-Text still in Zahlen)."""
+    """Text (str, Bytes oder ein Feld bzw. eine Folge mit Text): R-Funktionen für Zahlen lehnen ihn ab (seit 1.6.4;
+    bis 1.6.3 wandelte numpy Ziffern-Text still in Zahlen)."""
     if isinstance(x, (str, bytes)):
         return True
     if isinstance(x, np.ndarray):
@@ -121,7 +121,7 @@ def _is_na(x):
 
 
 def _nan_lb(x):
-    """NaN-Regel von R's math2/logbase für log2/log10 (seit 1.6.4, C-068): NA ergibt NA_real_, jedes andere NaN R_NaN."""
+    """NaN-Regel von R's math2/logbase für log2/log10 (seit 1.6.4): NA ergibt NA_real_, jedes andere NaN R_NaN."""
     return NA_REAL if _is_na(x) else math.nan
 
 
@@ -143,7 +143,7 @@ def _log10(x):
 
 def _exp(x):
     if x != x:
-        return x   # seit 1.6.4 wie R math1 (C-068): NaN in x bleibt x (auch NA 0x7FF0…07A2), wie der Kern
+        return x   # seit 1.6.4 wie R math1: NaN in x bleibt x (auch NA 0x7FF0…07A2), wie der Kern
     try:
         return math.exp(x)
     except OverflowError:
@@ -152,7 +152,7 @@ def _exp(x):
 
 def _expm1(x):
     if x != x:
-        return x   # wie _exp (seit 1.6.4, C-068)
+        return x   # wie _exp (seit 1.6.4)
     try:
         return math.expm1(x)
     except OverflowError:
@@ -184,8 +184,8 @@ def log(x, base=None):
         return log2(x)
     lb = _log(float(base))
     fb = float(base)
-    # seit 1.6.4 (Befund C-029) Division in C-Semantik wie R und Julia: Basis 1 (log 1 = 0) ergibt ±Inf bzw. NaN statt
-    # ZeroDivisionError; NaN in x oder base nach R's math2 (seit 1.6.4, C-068: NA ergibt NA_real_, sonst R_NaN)
+    # seit 1.6.4 Division in C-Semantik wie R und Julia: Basis 1 (log 1 = 0) ergibt ±Inf bzw. NaN statt
+    # ZeroDivisionError; NaN in x oder base nach R's math2 (seit 1.6.4: NA ergibt NA_real_, sonst R_NaN)
     def one(v):
         if v != v or fb != fb:
             return NA_REAL if (_is_na(v) or _is_na(fb)) else math.nan
@@ -199,7 +199,7 @@ def _logb(x, b):
         return _log10(x)
     if b == 2:
         return _log2(x)
-    if x != x or b != b:   # math2 (seit 1.6.4, C-068)
+    if x != x or b != b:   # math2 (seit 1.6.4)
         return NA_REAL if (_is_na(x) or _is_na(float(b))) else math.nan
     return _cdiv(_log(x), _log(float(b)))
 
@@ -231,7 +231,7 @@ def log10(x):
 
 def pow(x, y):  # noqa: A001 - Name wie in C
     """``x ^ y`` mit R-Semantik (``x*x`` für ``y == 2``, sonst libm ``pow``); Felder mit Recycling in C."""
-    if _is_text(x) or _is_text(y):   # seit 1.6.4 wie R (C-060)
+    if _is_text(x) or _is_text(y):   # seit 1.6.4 wie R
         from .linalg import RError
         raise RError("non-numeric argument to binary operator")
     if np.isscalar(x) and np.isscalar(y):
@@ -242,7 +242,7 @@ def pow(x, y):  # noqa: A001 - Name wie in C
         return r
     a = np.asarray(x, dtype=np.float64)
     b = np.asarray(y, dtype=np.float64)
-    # seit 1.6.4 wie R (C-045): Matrizen spaltenweise (bis 1.6.3 zeilenweise abgeflacht), ein längerer Vektor als die
+    # seit 1.6.4 wie R: Matrizen spaltenweise (bis 1.6.3 zeilenweise abgeflacht), ein längerer Vektor als die
     # Matrix ist ein Fehler, zwei Felder brauchen gleiche Maße
     if a.ndim > 1 and b.ndim > 1 and a.shape != b.shape:
         from .linalg import RError
@@ -254,7 +254,7 @@ def pow(x, y):  # noqa: A001 - Name wie in C
     if a.size == 0 or b.size == 0:
         return np.empty(0)
     shape = a.shape if (a.ndim > 1 or (a.size >= b.size and b.ndim <= 1)) else b.shape
-    if max(a.size, b.size) % min(a.size, b.size):   # seit 1.6.4 wie R's Arithmetik (C-094)
+    if max(a.size, b.size) % min(a.size, b.size):   # seit 1.6.4 wie R's Arithmetik
         warnings.warn("longer object length is not a multiple of shorter object length", UserWarning, stacklevel=2)
     out = np.empty(max(a.size, b.size))
     nw = _ext.slc_r_pow_rec(np.ascontiguousarray(a.ravel(order="F")), np.ascontiguousarray(b.ravel(order="F")), out)
@@ -264,7 +264,7 @@ def pow(x, y):  # noqa: A001 - Name wie in C
 
 
 # R_pow ruft für (-Inf)^y mit ganzem y >= 0 myfmod(y, 2); das warnt bei |y / 2| * LDBL_EPSILON > 1, also y > 2^64
-# (seit 1.6.4, T4-R2; der Kern sl_r_pow_rec zählt die Fälle, die Werte sind unverändert)
+# (seit 1.6.4; der Kern sl_r_pow_rec zählt die Fälle, die Werte sind unverändert)
 _POW_LOSS = 18446744073709551616.0
 
 

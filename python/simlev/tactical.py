@@ -36,13 +36,15 @@ from ._r.rnum import r_cumsum, r_mean_int, r_pow_vec, r_rowmeans, r_rowsums as _
 from .svg import _alloc_c, _alloc_ramp, _esc, _jl_str
 from ._util import _dates, _days
 from .data_prep import _civil_to_days, _find_interval_int as _find_interval, _to_date
+from .data_prep import _date_str as _dp_date_str
 from .data_prep import _names as _df_names   # seit 1.6.4 eine Fassung
 from ._util import _MISSING, _unique
 from ._util import _colmeans
 from .backcast import _fill_na
 from .data_prep import _e5_choice, _e5_data_dates, _e5_lookbacks, _e5_names, _e5_numcols, _e5_weights
-from ._pruefen import (chk_bool1, chk_int1, chk_is_factor, chk_max, chk_name1, chk_nofactor, chk_num1,
+from ._pruefen import (chk_bool1, chk_int1, chk_intvec, chk_is_factor, chk_max, chk_name1, chk_nofactor, chk_num1,
                        chk_date1, chk_stop)
+from ._pruefen import chk_msg   # seit 1.6.6
 
 
 __all__ = ["SimLevWeights", "signal_state", "momentum_score", "tactical_rules", "tactical_rotation",
@@ -107,7 +109,7 @@ def _named(x):
 
 def _is_numeric_named(x):
     if isinstance(x, pd.Series):
-        return x.dtype.kind in "iuf" and not isinstance(x.index, pd.RangeIndex)   # seit 1.6.4 ohne Wahrheitswerte wie R (T3-N8)
+        return x.dtype.kind in "iuf" and not isinstance(x.index, pd.RangeIndex)   # seit 1.6.4 ohne Wahrheitswerte wie R
     if isinstance(x, Mapping):
         return len(x) > 0 and all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)
                                   for v in x.values())
@@ -251,7 +253,7 @@ def _as_weights_m(dates, M, cols, source=""):
     s = _rowsums(M)
     bad = s <= 0
     if bad.any():
-        raise ValueError("Gewichte: %d Zeilen ohne positive Gewichte." % int(bad.sum()))
+        raise ValueError(chk_msg("m.as_weights", int(bad.sum())))
     M = M / s[:, None]
     if cols is None:
         cols = ["X%d" % (j + 1) for j in range(M.shape[1])] if M.shape[1] > 1 else ["W"]
@@ -356,11 +358,11 @@ def _e5_sigvec_len(v):
     if chk_is_factor(v) or isinstance(v, str):
         return None
     if isinstance(v, pd.Series) and isinstance(v.dtype, pd.StringDtype):   # pandas-Text, auch nur aus NA, wie R
-        return None                                                         # NA_character_ (seit 1.6.4 K43 T3-N10)
+        return None                                                         # NA_character_ (seit 1.6.4 )
     if isinstance(v, (bool, np.bool_, int, float, np.integer, np.floating)):
         a = np.array([v], dtype=object)
     elif isinstance(v, (list, tuple, np.ndarray, pd.Series)) or (
-            isinstance(v, pd.api.extensions.ExtensionArray) and not pd.api.types.is_string_dtype(v.dtype)):   # auch pd.array (boolean mit pd.NA; K43 KE), Text wie R nicht
+            isinstance(v, pd.api.extensions.ExtensionArray) and not pd.api.types.is_string_dtype(v.dtype)):   # auch pd.array (boolean mit pd.NA), Text wie R nicht
         a = np.asarray(v.to_numpy() if isinstance(v, pd.Series) else v, dtype=object)
         if a.ndim != 1:
             return None
@@ -377,7 +379,7 @@ def _e5_sigvec_len(v):
 
 def _e5_signal(signal, fn, i=None):
     """Signal ``{"buy": ..., "sell": ...}``: beide vorhanden, je Wahrheitswerte oder 0/1 (NA erlaubt), gleich lang
-    (R ``.e5_signal``; seit 1.6.4, Entscheidung 1)."""
+    (R ``.e5_signal``; seit 1.6.4)."""
     ok = isinstance(signal, Mapping) and "buy" in signal and "sell" in signal
     if ok:
         lb, ls = _e5_sigvec_len(signal["buy"]), _e5_sigvec_len(signal["sell"])
@@ -412,14 +414,14 @@ def signal_state(signal, *, initial=False):
         x = np.array([100, 102, 105, 103, 99, 97, 100, 104])
         print(simlev.signal_state({"buy": x > 101, "sell": x < 98}))
     """
-    _e5_signal(signal, "signal_state")                     # seit 1.6.4 (Entscheidung 1; B-024)
+    _e5_signal(signal, "signal_state")                     # seit 1.6.4
     initial = chk_bool1(initial, "signal_state", "initial")
     bv, sv = _sig_part(signal, "buy"), _sig_part(signal, "sell")
-    # Text lehnt _e5_signal ab wie R (seit 1.6.4 K43 T3-N10 ohne die Fehler von R's ifelse(b & !s, …), bis dahin bei
+    # Text lehnt _e5_signal ab wie R (seit 1.6.4 ohne die Fehler von R's ifelse(b & !s, …), bis dahin bei
     # pandas-Text nur aus NA erreichbar)
     b, bna = _lgl(bv)
     s, sna = _lgl(sv)
-    n = len(b)                  # buy und sell gleich lang (_e5_signal; seit 1.6.4 K43 T3-N10 ohne Recyceln)
+    n = len(b)                  # buy und sell gleich lang (_e5_signal; seit 1.6.4 ohne Recyceln)
     na = bna | sna
     ev = np.where(b & ~s, 1, np.where(s & ~b, -1, 0))
     ev[na] = 0
@@ -449,21 +451,58 @@ def _momentum_back(d, lookbacks):
     return back
 
 
-def momentum_score(data, assets, *, lookbacks=(1, 3, 6, 12), type=("average", "13612w")):  # noqa: A002
+def _weights_ok(w, m):
+    """Gewichte je Rückblick (seit 1.6.6): Zahlen (kein Wahrheitswert), eindimensional, Länge m, endlich (R
+    ``is.numeric``, ``is.finite``)."""
+    if isinstance(w, (str, bytes, Mapping, pd.DataFrame)) or isinstance(w, (bool, np.bool_)):
+        return None
+    if isinstance(w, (int, float, np.integer, np.floating)):
+        w = [w]
+    if isinstance(w, pd.Series):
+        w = w.to_numpy()
+    if isinstance(w, np.ndarray):
+        if w.ndim != 1 or w.dtype.kind not in "fiu":
+            return None
+        v = w.astype(np.float64)
+    elif isinstance(w, (list, tuple)):
+        if not all(isinstance(e, (int, float, np.integer, np.floating)) and not isinstance(e, (bool, np.bool_))
+                   for e in w):
+            return None
+        v = np.asarray(w, dtype=np.float64)
+    else:
+        return None
+    if v.size != m or not np.all(np.isfinite(v)):
+        return None
+    return v
+
+
+def momentum_score(data, assets, *, lookbacks=(1, 3, 6, 12), type=("average", "13612w"), weights=None,  # noqa: A002
+                   unit=("months", "days")):
     """Momentum-Score: mittlere Rendite über mehrere Rückblicke (Kalendermonate).
 
     Mittlere Rendite über mehrere Rückblicke (Monate, kalenderbasiert) je Anlage, z. B. der "13612"-Score (1, 3,
     6, 12 Monate). Mit ``type = "13612w"`` gewichtet wie bei Keller & Keuning: (12 r_1 + 4 r_3 + 2 r_6 + r_12) /
-    4.
+    4. Seit 1.6.6 mit eigenen Gewichten je Rückblick (``weights``: Score w_1 r_1 + w_2 r_2 +
+    …, Summe von links; ``weights=[3, 1, 0.5, 0.25]`` zu ``lookbacks=[1, 3, 6, 12]`` ist bis auf Rundung gleich
+    ``"13612w"``) und Rückblicken in Handelstagen (``unit="days"``: Kurs des Handelstags d
+    Handelstage vor dem letzten Handelstag der Zeile; Handelstage je Anlage wie bei den Indikatoren, siehe
+    ``series_trading_days()``: Attribut ``filled`` der Tabelle, ohne ``filled`` bei Kalendertagsdaten mit
+    Sonntagszeilen nur Tage mit verändertem Kurs, Zeilen ohne Kurs zählen nicht; das Ergebnis des letzten
+    Handelstags gilt auch für die folgenden übrigen Zeilen).
 
     Args:
         data: DataFrame mit Spalte ``date`` (Klasse Date) und Kursspalten (Niveaus).
             Seit 1.6.4 Datum aufsteigend ohne NA, Kursspalten numerisch (kein Faktor).
         assets: Zeichenvektor der Kursspalten.
         lookbacks: Rückblicke in Kalendermonaten (Standard ``[1, 3, 6, 12]``); bei ``type = "13612w"`` ignoriert.
-            Seit 1.6.4 ganze Zahlen von 1 bis 1200 (kein Blick in die Zukunft).
+            Seit 1.6.4 ganze Zahlen von 1 bis 1200 (kein Blick in die Zukunft); seit 1.6.6 mit ``unit="days"``
+            Handelstage, ganze Zahlen von 1 bis 36525.
         type: ``"average"`` (Standard; ungewichtetes Mittel der Renditen) oder ``"13612w"`` (gewichtet, Rückblicke
             fest 1, 3, 6, 12).
+        weights: Seit 1.6.6: Gewichte je Rückblick (endliche Zahlen, eine je Rückblick; Standard ``None`` = wie
+            ``type``); nicht mit ``"13612w"``.
+        unit: Seit 1.6.6: Einheit der Rückblicke, ``"months"`` (Standard, Kalendermonate) oder ``"days"``
+            (Handelstage, ganze Zahlen 1 bis 36525); ``"days"`` nicht mit ``"13612w"``.
 
     Returns:
         Numerische Matrix Zeilen von ``data`` x ``assets`` mit dem Score als Anteil (NA, solange die Historie für
@@ -490,16 +529,31 @@ def momentum_score(data, assets, *, lookbacks=(1, 3, 6, 12), type=("average", "1
     """
     fn = "momentum_score"
     type = _e5_choice(type, ("average", "13612w"), fn, "type")  # noqa: A001
-    d = _days(_e5_data_dates(data, fn, "momentum_score: data$date"))   # seit 1.6.4 (K42 E5)
+    unit = _e5_choice(unit, ("months", "days"), fn, "unit")       # seit 1.6.6
+    d = _days(_e5_data_dates(data, fn, "momentum_score: data$date"))   # seit 1.6.4
     n = len(d)
     assets = _e5_names(assets, fn, "assets")
-    _e5_lookbacks(lookbacks, fn)                          # seit 1.6.4 ganze Zahlen 1 bis 1200 (B-025)
+    if unit == "months":
+        _e5_lookbacks(lookbacks, fn)                      # seit 1.6.4 ganze Zahlen 1 bis 1200
+    else:
+        chk_nofactor(lookbacks, fn, "lookbacks")
+        chk_intvec(lookbacks, fn, "lookbacks", lo=1)
+        chk_max(lookbacks, 36525, fn, "lookbacks")
     miss = _setdiff(assets, _df_names(data))
     if miss:
-        raise ValueError("momentum_score: Kursspalte(n) fehlen: %s" % ", ".join(miss))
-    _e5_numcols(data, assets, fn)                         # Entscheidung 15, B-009
+        raise ValueError(chk_msg("m.momentum_score", ", ".join(miss)))
+    _e5_numcols(data, assets, fn)
+    if type == "13612w" and (weights is not None or unit == "days"):
+        chk_stop("i2.typ_13612w", fn)
+    if weights is not None:
+        chk_nofactor(weights, fn, "weights")
+        nlb = len(np.atleast_1d(np.asarray(lookbacks, dtype=object)))
+        weights = _weights_ok(weights, nlb)
+        if weights is None:
+            chk_stop("i2.weights", fn, nlb)
     if type == "13612w":
         lookbacks = [1, 3, 6, 12]
+    styp = 2 if weights is not None else 1 if type == "13612w" else 0
     lookbacks = list(np.atleast_1d(np.asarray(lookbacks, dtype=object)))
     # seit 1.6.0 im Kern (sl_mom_score: Rückblickzeilen ganzzahlig, LOCF, Renditen, Scores) bei sortierten,
     # endlichen Daten (Jahre 1000-9000); sonst wie bisher
@@ -508,25 +562,59 @@ def momentum_score(data, assets, *, lookbacks=(1, 3, 6, 12), type=("average", "1
     if lb and (np.isnan(dv).any() or np.any(np.diff(dv) < 0)):     # wie findInterval in R (seit 1.6.0 auch hier)
         from ._r.linalg import RError
         raise RError("'vec' must be sorted non-decreasingly and not contain NAs")
-    if n and assets and lb and all(isinstance(v, (int, np.integer)) and abs(v) <= 12000 for v in lb) and \
+    grenze = 36525 if unit == "days" else 12000
+
+    def hmask(a):
+        # seit 1.6.6: unit = "days" zählt Handelstage je Anlage wie die Indikatoren (Kern
+        # trading_mask, Modus "auto": Attribut filled, sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag; Zeilen ohne Kurs zählen nicht)
+        from . import indicators as _ind
+        x = np.ascontiguousarray(_num(_col(data, a)), dtype=np.float64)
+        dd = np.ascontiguousarray(dv, dtype=np.float64)
+        return _ind._mask(x, _ind._filled(data, a, dd), dd, _ind._MASK["auto"])[0]
+
+    if n and assets and lb and all(isinstance(v, (int, np.integer)) and abs(v) <= grenze for v in lb) and \
             np.all(np.isfinite(dv)) and dv.min() >= -354285 and dv.max() <= 2568019 and np.all(np.diff(dv) >= 0):
         X = np.empty((len(assets), n))
         for j, a in enumerate(assets):
             X[j] = _num(_col(data, a))
         S = np.empty((len(assets), n))
-        _ext.slc_mom_score(np.ascontiguousarray(dv), np.asarray(lb, dtype=np.int32), X, int(type == "13612w"), S)
+        M = None
+        if unit == "days":
+            M = np.empty((len(assets), n), dtype=np.int32)
+            for j, a in enumerate(assets):
+                M[j] = hmask(a)
+        _ext.slc_mom_score(np.ascontiguousarray(dv), np.asarray(lb, dtype=np.int32), X, styp, S, int(unit == "days"),
+                           None if weights is None else np.ascontiguousarray(weights, dtype=np.float64), M)
         return pd.DataFrame(np.ascontiguousarray(S.T), columns=assets)
-    back = _momentum_back(d, lookbacks)
+    back = None if unit == "days" else _momentum_back(d, lookbacks)
     S = np.empty((n, len(assets)))
     for j, a in enumerate(assets):
-        x = _fill_na(_num(_col(data, a)), "locf", keep_leading=True)
+        x = np.array(_num(_col(data, a)), dtype=np.float64)
+        if unit == "days":                                # seit 1.6.6: Handelstage wie sl_mom_score_td
+            tr = (hmask(a) != 0) & ~np.isnan(x)
+            pos = np.flatnonzero(tr) + 1
+            q = np.cumsum(tr)
+            x[~tr] = _NA
+            back = []
+            for k in lb:
+                b = np.zeros(n, dtype=np.int64)
+                ok = q > k
+                b[ok] = pos[q[ok] - k - 1]
+                back.append(b)
+        x = _fill_na(x, "locf", keep_leading=True)
         R = np.empty((n, len(back)))
         for c, k in enumerate(back):
             kk = np.maximum(k, 1) - 1
             with np.errstate(all="ignore"):
                 r = x / x[kk] - 1 if n else np.empty(0)
             R[:, c] = np.where(k > 0, r, _NA)
-        if type == "13612w":
+        if styp == 2:                                     # seit 1.6.6: Summe von links wie sl_mom_score_w
+            with np.errstate(all="ignore"):
+                sc = weights[0] * R[:, 0]
+                for c in range(1, len(weights)):
+                    sc = sc + weights[c] * R[:, c]
+            S[:, j] = sc
+        elif type == "13612w":
             with np.errstate(all="ignore"):
                 S[:, j] = (12 * R[:, 0] + 4 * R[:, 1] + 2 * R[:, 2] + R[:, 3]) / 4
         else:
@@ -538,6 +626,92 @@ def momentum_score(data, assets, *, lookbacks=(1, 3, 6, 12), type=("average", "1
 # tactical_rules
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _rexpr_vars(node, out):
+    """Namen eines Ausdrucks (R ``all.vars``: Symbole ohne Funktionsnamen)."""
+    if isinstance(node, (list, tuple)):
+        for z in node:
+            _rexpr_vars(z, out)
+        return out
+    h = getattr(node, "head", None)
+    if h == "sym":
+        if node.val not in out:
+            out.append(node.val)
+    elif h == "callx":
+        _rexpr_vars(node.val, out)
+    if h in ("call", "callx"):
+        for a in node.args:
+            _rexpr_vars(a, out)
+    return out
+
+
+#: Operatoren und Funktionen, die Zeile für Zeile rechnen (R ``.rule_ew``)
+_RULE_EW = frozenset((
+    "(", "{", "if", "<-", "=", "!", "-", "+", "&&", "||", "&", "|", "==", "!=", "<", ">", "<=", ">=", "*", "/", "^",
+    "%%", "%/%", "%in%", "abs", "sqrt", "exp", "expm1", "log1p", "log2", "log10", "sin", "cos", "tan", "tanh", "atan",
+    "floor", "ceiling", "trunc", "sign", "log", "round", "signif", "is.na", "is.nan", "is.finite", "is.infinite",
+    "ifelse", "pmin", "pmax", "nchar", "xor", "isTRUE", "isFALSE", "as.numeric", "as.double", "as.integer",
+    "as.logical", "as.character", "as.Date", "identity"))
+
+
+def _rule_prep(data, ex):
+    """Regeltext und Handelstage (seit 1.6.6; R ``.rule_prep``): Vergleiche und elementweise Rechnungen gelten Zeile für
+    Zeile (wie bis 1.6.5); Teilausdrücke, die über mehrere Zeilen rechnen (Lauf-, Fenster- und Sammelfunktionen,
+    Indizes, eigene Funktionen), laufen auf den gemeinsamen Handelstagen der Zahlenspalten, die in ihnen stehen (wie
+    ``_dep_trading``), ihr Ergebnis gilt bis zum nächsten dieser Tage fort. Ergebnis (Ausdruck, K des ganzen Ausdrucks,
+    wenn er selbst so ein Teilausdruck ist, sonst ``None``)."""
+    from ._r.rexpr import Node
+    if not isinstance(data, pd.DataFrame) or not len(data):
+        return ex, None
+    n = len(data)
+    cols = [str(c) for c in data.columns]
+    num = {v for v in cols if v != "date" and cols.count(v) == 1 and data[v].dtype.kind in "iuf"}
+    if not num:
+        return ex, None
+    cache = {}
+    day = []
+    top = [None]
+
+    def maske(vs):
+        key = tuple(sorted(vs))
+        if key not in cache:
+            if not day:
+                day.append(_days(_to_date(_col(data, "date"), "date")))
+            from .dependence import _dep_trading
+            cache[key] = _dep_trading(data, list(key), day[0])
+        return cache[key]
+
+    def walk(e, oben):
+        if getattr(e, "head", None) != "call":
+            return e
+        if e.val in _RULE_EW:
+            args = list(e.args)
+            start = 1 if e.val in ("<-", "=") else 0
+            changed = False
+            for i in range(start, len(args)):
+                if args[i].head == "call":
+                    z = walk(args[i], False)
+                    if z is not args[i]:
+                        args[i] = z
+                        changed = True
+            if not changed:
+                return e
+            return Node(e.head, e.val, args, list(e.names), e.line, e.col)
+        av = _rexpr_vars(e, [])
+        vs = [v for v in av if v in num]
+        if not vs:
+            return e
+        K = maske(vs)
+        if bool(K.all()):
+            return e
+        if oben:
+            top[0] = K
+        pos = (np.nonzero(K)[0] + 1).tolist()
+        return Node("win", (e, pos, [v for v in av if v in cols], n), [], [], e.line, e.col)
+
+    ex = [walk(z, True) for z in ex]
+    return ex, top[0]
+
+
 def _eval_when(expr, data, env):
     """Bedingung als Text in R-Syntax auswerten (:mod:`simlev._r.rexpr`): Spalten von ``data``, dann ``env``."""
     from ._r import rexpr as _rexpr
@@ -546,7 +720,7 @@ def _eval_when(expr, data, env):
 
 
 def _when_ok(v):
-    """Ergebnis einer Bedingung: logisch oder Zahlen 0/1 (NA erlaubt), ohne Dimension (seit 1.6.5, CR2-E-12)."""
+    """Ergebnis einer Bedingung: logisch oder Zahlen 0/1 (NA erlaubt), ohne Dimension (seit 1.6.5)."""
     if isinstance(v, (bool, np.bool_)):
         return True
     if isinstance(v, pd.DataFrame) or (isinstance(v, np.ndarray) and v.ndim > 1):
@@ -619,6 +793,14 @@ def tactical_rules(data, rules, default, *, env=None):
             eine Funktion von ``data`` sein (wie in R seit 1.6.4); Regeltexte gelten in allen drei Sprachen im
             gemeinsamen Umfang (Spalten, Variablen und eigene Funktionen aus ``env``, Operatoren, ``if`` und die
             Funktionen von :mod:`simlev._r.rexpr`; R lehnt seit 1.6.4 Texte außerhalb davon ebenso ab).
+            Handelstage: Vergleiche und elementweise Rechnungen (z. B. ``"spx > 100 & zins < 3"``) gelten Zeile für
+            Zeile, auch mit Spalten, die sich selten ändern (Zins, Schwelle). Nur Teilausdrücke, die über mehrere
+            Zeilen rechnen (cumsum, cummax, cummin, cumprod, diff, mean, median, sd, var, quantile, min, max, sum, any,
+            all, length, c, rev, which, head, tail, rep, Indizes wie ``A[-length(A)]`` und eigene Funktionen), laufen
+            seit 1.6.6 auf den gemeinsamen Handelstagen der Zahlenspalten, die in ihnen stehen (Attribut ``filled``
+            von ``data``, ohne ``filled`` die Regel der Indikatoren; Tage ohne Kurs zählen nicht); ihr Ergebnis gilt
+            bis zum nächsten dieser Handelstage fort (vor dem ersten NA). ``A[-length(A)]`` heißt also „voriger
+            Handelstag von A“. Bis 1.6.5 auf allen Zeilen.
         default: Benannter Gewichtsvektor (Anteile) für Zeilen, in denen keine Regel zutrifft.
         env: Mapping für freie Variablen und Funktionen in Bedingungen (Voreinstellung: Namensraum des Aufrufers).
 
@@ -646,7 +828,7 @@ def tactical_rules(data, rules, default, *, env=None):
         print(w)
     """
     fn = "tactical_rules"
-    _e5_data_dates(data, fn, "date")                      # seit 1.6.4 (K42 E5)
+    _e5_data_dates(data, fn, "date")                      # seit 1.6.4
     n = _nrow(data)
     if not isinstance(rules, (list, tuple)):   # leere Liste: nur default
         chk_stop("liste", fn, "rules")
@@ -654,7 +836,7 @@ def tactical_rules(data, rules, default, *, env=None):
     for i, r in enumerate(rules, start=1):
         if not (isinstance(r, Mapping) and "when" in r and "weights" in r):
             chk_stop("e5.regel", fn, i)
-        bad = [k for k in r if k not in ("when", "weights")]   # Entscheidung 11 sinngemäß
+        bad = [k for k in r if k not in ("when", "weights")]
         if bad:
             chk_stop("e5.regel_feld", fn, bad[0], i)
         _e5_weights(r["weights"], fn, "rules[[%d]]$weights" % i)
@@ -678,11 +860,12 @@ def tactical_rules(data, rules, default, *, env=None):
     dn, _ = _named(default)
     assets = _unique(names + (dn or []))
     cond = np.zeros((n, len(rules)), dtype=bool)
-    # seit 1.6.5 (CR2-E-12, K33): je Regel genau ein Ausdruck; Ergebnis eines Ausdrucks oder einer Funktion wie ein
+    # seit 1.6.5: je Regel genau ein Ausdruck; Ergebnis eines Ausdrucks oder einer Funktion wie ein
     # Vektor geprüft (logisch oder 0/1, NA erlaubt); Längenmeldung mit Regel und beiden Längen
     for j, r in enumerate(rules):
         w = when(r)
         checked = False
+        K = None
         if isinstance(w, str) or (not isinstance(w, Mapping) and not callable(w) and _is_chr(w)):
             if isinstance(w, str):
                 txt = w
@@ -690,9 +873,11 @@ def tactical_rules(data, rules, default, *, env=None):
                 a = np.asarray(w.to_numpy() if isinstance(w, (pd.Series, pd.Index)) else w, dtype=object).ravel()
                 txt = "\n".join(z if isinstance(z, str) else "NA" for z in a)
             from ._r import rexpr as _rexpr
-            ex = _rexpr.parse_r(txt)
+            ex = _rexpr.parse_r(txt, kurz=True)
             if len(ex) != 1:
                 chk_stop("b2.when_mehrere", fn, j + 1)
+            # seit 1.6.6: Teilausdrücke über mehrere Zeilen auf Handelstagen (_rule_prep), Vergleiche zeilenweise
+            ex, K = _rule_prep(data, ex)
             v = _eval_when(ex, data, env)
             checked = True
         elif isinstance(w, Mapping) and w.get("buy") is not None:
@@ -705,8 +890,10 @@ def tactical_rules(data, rules, default, *, env=None):
         if checked and not _when_ok(v):
             chk_stop("e5.when", fn, j + 1)
         v = _as_logical(v)
+        # Längenmeldung: rechnet der ganze Ausdruck über mehrere Zeilen auf Handelstagen, mit deren Zahl
         if len(v) != n:
-            chk_stop("b2.when_laenge", fn, j + 1, len(v), n)
+            chk_stop("b2.when_laenge" if K is None else "m2.when_laenge_hdl", fn, j + 1, len(v),
+                     n if K is None else int(K.sum()))
         cond[:, j] = v
     regime = np.zeros(n, dtype=np.int64)
     if len(rules):
@@ -730,6 +917,34 @@ def tactical_rules(data, rules, default, *, env=None):
 # ═══════════════════════════════════════════════════════════════════════════
 # tactical_rotation
 # ═══════════════════════════════════════════════════════════════════════════
+
+def _rot_vol(data, a, day, n):
+    """Schwankung einer Anlage für ``tactical_rotation(weighting="inverse_vol")`` (R ``.rot_vol``; seit 1.6.6):
+    Wurzel des Mittels der quadrierten Log-Renditen der letzten ``n`` Handelstage, je Zeile
+    (Nicht-Handelstage mit dem Vorwert, vor dem ersten vollen Fenster NA); mindestens sqrt(1e-12). Handelstage wie die
+    Indikatoren (Kern ``trading_mask``, Modus "auto") mit endlichem Log-Kurs; Fenster im Kern der Indikatoren."""
+    from . import indicators as _ind
+    from ._indicators_spec import IND_SPEC
+    x = np.ascontiguousarray(_num(_col(data, a)), dtype=np.float64)
+    mask, _, _ = _ind._mask(x, _ind._filled(data, a, day), day, _ind._MASK["auto"])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lx = np.asarray(_libm.log(x), dtype=np.float64)
+    ok = np.flatnonzero((mask != 0) & np.isfinite(lx))
+    r2 = np.full(x.size, _NA)
+    tr = np.zeros(x.size, dtype=np.int32)
+    if ok.size > 1:
+        i = ok[1:]
+        r = lx[i] - lx[ok[:-1]]
+        r2[i] = r * r
+        tr[i] = 1
+    sp = IND_SPEC["indicator_rolling"]
+    par = np.full(len(sp["args"]), np.nan)
+    par[sp["args"]["n"]["platz"] - 1] = float(n)
+    out, _ = _ind._run(sp["fam"], sp["ids"][sp["methoden"].index("mean")], r2, tr, None, par, 1)
+    rm = out[:, 0]
+    with np.errstate(invalid="ignore"):
+        return np.sqrt(np.where(np.isnan(rm), rm, np.maximum(rm, 1e-12)))   # pmax: NA bleibt
+
 
 def tactical_rotation(data, assets, *, top=1, safe=None, absolute=True, canary=None, breadth=None,
                       lookbacks=(1, 3, 6, 12), type=("average", "13612w"),  # noqa: A002
@@ -759,11 +974,27 @@ def tactical_rotation(data, assets, *, top=1, safe=None, absolute=True, canary=N
         lookbacks, type: Siehe ``momentum_score()`` (Rückblicke in Monaten; ``"average"`` oder ``"13612w"``).
         every: Entscheidungsrhythmus: ``"month"`` (Standard), ``"week"`` (ISO-Woche) oder ``"quarter"``.
         weighting: Gewichtung der gewählten Anlagen: ``"equal"`` (Standard) oder ``"inverse_vol"`` (umgekehrt
-            proportional zur Wurzel der mittleren quadrierten Log-Renditen der letzten 63 Zeilen).
-            Seit 1.6.4 liegen die Termine dann erst ab Zeile 63 (volles Fenster; bis 1.6.3 brach jeder frühere
-            Termin ab, mit Wochen- und Monatskursen auch mit den Standardrückblicken).
-
-        vol_window: Seit 1.6.5: Fenster der Schwankung für ``weighting = "inverse_vol"`` (Standard 63).
+            proportional zur Wurzel der mittleren quadrierten Log-Renditen der letzten ``vol_window`` Handelstage der
+            Anlage). Seit 1.6.6 zählen nur Handelstage je Anlage wie bei den Indikatoren (siehe
+            ``series_trading_days()``): aufgefüllte Tage (Attribut ``filled`` der Tabelle aus ``series_align()``; ohne
+            ``filled`` bei Kalendertagsdaten mit Sonntagszeilen Tage mit unverändertem Kurs) und fehlende Kurse gehen
+            nicht in die Schwankung ein; die Rendite eines Handelstags reicht bis zum vorigen Handelstag der Anlage.
+            Die Termine liegen erst dort, wo jede gewählte Anlage ein volles Fenster hat; an anderen Zeilen gilt der
+            Wert des letzten Handelstags. Bis 1.6.5 waren es die letzten 63 bzw. ``vol_window`` Zeilen mit
+            Nullrenditen an aufgefüllten Tagen (bei Kalendertagsdaten eine um rund 15 bis 20 Prozent zu kleine
+            Schwankung) und Termine ab Zeile ``vol_window``; bis 1.6.3 brach jeder Termin vor Zeile 63 ab.
+            Die Schwankung ist hier eine realisierte Schwankung ohne Mittelwertabzug (Mittelwert 0 wie bei RiskMetrics)
+            aus Log-Renditen eines kurzen Fensters je Anlage. ``portfolio_optimize(method = "inverse_vol")`` nimmt
+            dagegen die
+            Standardabweichung der einfachen Periodenrenditen mit Mittelwertabzug (die Diagonale der Kovarianz nach
+            ``cov``)
+            über das ganze Fenster. Im Normalfall unterscheiden sich die Gewichte kaum (in Beispielen um weniger als
+            einen
+            Prozentpunkt); bei einer Anlage mit starkem Trend zählt der Trend hier als Schwankung, ihr Gewicht fällt
+            dann
+            deutlich kleiner aus.
+        vol_window: Seit 1.6.5: Fenster der Schwankung für ``weighting = "inverse_vol"`` (ganze Zahl ≥ 2, Standard
+            63); seit 1.6.6 in Handelstagsrenditen je Anlage (bis 1.6.5 in Zeilen).
 
     Returns:
         ``SimLevWeights`` (DataFrame mit ``date`` und Zielgewichten je Anlage aus ``assets`` und ``safe``,
@@ -796,7 +1027,7 @@ def tactical_rotation(data, assets, *, top=1, safe=None, absolute=True, canary=N
     type = _e5_choice(type, ("average", "13612w"), fn, "type")  # noqa: A001
     every = _e5_choice(every, ("month", "week", "quarter"), fn, "every")
     weighting = _e5_choice(weighting, ("equal", "inverse_vol"), fn, "weighting")
-    # seit 1.6.4 (K42 E5): Datum, Namen, Wahrheitswert, ganze Zahlen; Meldungen ohne Eingabewert (Entscheidung 8)
+    # seit 1.6.4: Datum, Namen, Wahrheitswert, ganze Zahlen; Meldungen ohne Eingabewert
     _e5_data_dates(data, fn, "momentum_score: data$date")
     assets = _e5_names(assets, fn, "assets")
     safe = _e5_names(safe, fn, "safe", null_ok=True) or []
@@ -804,13 +1035,13 @@ def tactical_rotation(data, assets, *, top=1, safe=None, absolute=True, canary=N
     absolute = chk_bool1(absolute, fn, "absolute")
     _e5_lookbacks(lookbacks, fn)
     if (absolute or len(canary)) and not len(safe):
-        raise ValueError("absolute bzw. canary brauchen eine sichere Anlage 'safe'.")
+        raise ValueError(chk_msg("m.tactical_rotation"))
     top = int(chk_int1(top, fn, "top", lo=1))
     if top > len(assets):
-        raise ValueError("top muss zwischen 1 und der Anzahl der Anlagen in assets (%d) liegen." % len(assets))
+        raise ValueError(chk_msg("m.tactical_rotation_2", len(assets)))
     if breadth is not None:
         breadth = chk_int1(breadth, fn, "breadth", lo=1)
-    vol_window = int(chk_int1(vol_window, fn, "vol_window", lo=2, hi=2147483647))   # seit 1.6.5 (Entscheidung 144)
+    vol_window = int(chk_int1(vol_window, fn, "vol_window", lo=2, hi=2147483647))   # seit 1.6.5
     allc = _unique(assets + safe + canary)
     Sdf = momentum_score(data, allc, lookbacks=lookbacks, type=type)
     S = Sdf.to_numpy(dtype=np.float64)
@@ -822,36 +1053,50 @@ def tactical_rotation(data, assets, *, top=1, safe=None, absolute=True, canary=N
     if len(rows):
         keep = np.isfinite(S[np.ix_(rows - 1, ja)]).sum(axis=1) >= top
         rows = rows[keep]
+
+    def pick_of(i):
+        sc = S[i, ja]
+        ok = [k for k in range(len(assets)) if math.isfinite(sc[k])]
+        ordk = sorted(ok, key=lambda k: -sc[k])
+        return [assets[k] for k in ordk][:min(top, len(ok))]
+
+    vi = {a: j for j, a in enumerate(assets)}
+    vol = None
     if weighting == "inverse_vol":
-        # Termine erst ab Zeile 63, wenn das Fenster der Schwankung voll ist (seit 1.6.4, Entscheidung 144; bis
-        # 1.6.3 Abbruch "Zeilen ohne positive Gewichte" bei jedem früheren Termin)
-        rows = rows[rows >= vol_window]
+        # Schwankung je Anlage über die letzten vol_window Handelstagsrenditen (seit 1.6.6; bis
+        # 1.6.5 vol_window Zeilen mit Nullrenditen an aufgefüllten Tagen); Termine erst, wenn jede gewählte Anlage ein
+        # volles Fenster hat (bis 1.6.5 ab Zeile vol_window; bis 1.6.3 Abbruch bei jedem früheren Termin)
+        day = np.asarray(d, dtype=np.float64)
+        vol = np.empty((n, len(assets)))
+        for j, a in enumerate(assets):
+            vol[:, j] = _rot_vol(data, a, day, vol_window)
+    picks = [pick_of(i1 - 1) for i1 in rows]
+    if weighting == "inverse_vol" and len(rows):
+        ok = [all(math.isfinite(vol[i1 - 1, vi[a]]) for a in pk) for i1, pk in zip(rows, picks)]
+        # seit 1.6.6: eigene Meldung, wenn kein Termin bleibt, und Hinweis auf Termine, die nach dem ersten entfallen
+        # (dort gelten die Gewichte des vorigen Termins); Ergebnisse unverändert (R tactical_rotation)
+
+        def los(k):
+            return next(a for a in picks[k] if not math.isfinite(vol[rows[k] - 1, vi[a]]))
+        if not any(ok):
+            chk_stop("bs.rot_kein_termin", fn, vol_window, los(len(rows) - 1))
+        k0 = ok.index(True)
+        aus = [k for k in range(len(ok)) if not ok[k] and k > k0]
+        if aus:
+            _message(chk_msg("bs.rot_ausgelassen", fn, len(aus), vol_window, _dp_date_str(d[rows[aus[0]] - 1]),
+                             los(aus[0])))
+        rows = rows[np.array(ok, dtype=bool)]
+        picks = [pk for pk, k in zip(picks, ok) if k]
     if not len(rows):
         chk_stop("b2b.m_tactical_rotation_2")
     out_assets = _unique(assets + safe)
     oi = {a: j for j, a in enumerate(out_assets)}
-    vol = None
-    if weighting == "inverse_vol":
-        from .signals import _roll_mean
-        vol = np.empty((n, len(assets)))
-        for j, a in enumerate(assets):
-            x = _fill_na(_num(_col(data, a)), "locf", keep_leading=True)
-            lx = _libm.log(x)
-            r = np.concatenate(([_NA], np.diff(lx)))
-            r0 = np.where(np.isnan(r), 0.0, r)
-            rm = np.asarray(_roll_mean(r0 * r0, vol_window), dtype=np.float64)
-            with np.errstate(invalid="ignore"):
-                vol[:, j] = np.sqrt(np.where(np.isnan(rm), rm, np.maximum(rm, 1e-12)))   # pmax: NA/NaN bleibt
-    vi = {a: j for j, a in enumerate(assets)}
     B = breadth
     M = np.zeros((len(rows), len(out_assets)))
     for r_i, i1 in enumerate(rows):
         i = i1 - 1
         w = np.zeros(len(out_assets))
-        sc = S[i, ja]
-        ok = [k for k in range(len(assets)) if math.isfinite(sc[k])]
-        ordk = sorted(ok, key=lambda k: -sc[k])
-        pick = [assets[k] for k in ordk][:min(top, len(ok))]
+        pick = picks[r_i]
         best_safe = None
         if len(safe):
             ss = S[i, [ci[a] for a in safe]]
@@ -898,14 +1143,14 @@ def tactical_rotation(data, assets, *, top=1, safe=None, absolute=True, canary=N
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _e5_risk_check(fn, data, weights, safe, window, ppy):
-    """Gemeinsame Prüfung der Volatilitätssteuerung (R ``.e5_risk_check``; seit 1.6.4, K42 E5)."""
+    """Gemeinsame Prüfung der Volatilitätssteuerung (R ``.e5_risk_check``; seit 1.6.4)."""
     _e5_data_dates(data, fn, "data$date")
     if not _is_weights(weights):
         if not _is_numeric_named(weights):
             chk_stop("b2b.m_e5_risk_check")
         _e5_weights(weights, fn, "weights")
     safe = chk_name1(safe, fn, "safe")
-    window = chk_int1(window, fn, "window", lo=2, hi=2147483647)   # seit 1.6.5 mit Obergrenze (CR2-X2-1)
+    window = chk_int1(window, fn, "window", lo=2, hi=2147483647)   # seit 1.6.5 mit Obergrenze
     ppy = chk_num1(ppy, fn, "ppy", lo=0, lo_open=True, null_ok=True)
     wn = [str(c) for c in weights.columns[1:]] if _is_weights(weights) else _named(weights)[0]
     nms = _df_names(data)
@@ -914,8 +1159,8 @@ def _e5_risk_check(fn, data, weights, safe, window, ppy):
 
 
 def _risk_vol(data, weights, safe, window, ppy, measure=0, q=2.0, alpha=0.05, est=0, lam=0.94):
-    """``.risk_vol``: Risiko des Portfolios je Zeile mit den Gewichten der Zeile (seit 1.6.5: CR2-V1-1, CR2-R-2, lit1
-    S2/S3; Kern ``research_vec`` op 3). ``ppy = "rolling"``: gleitende Annualisierung."""
+    """``.risk_vol``: Risiko des Portfolios je Zeile mit den Gewichten der Zeile (seit 1.6.5;
+    Kern ``research_vec`` op 3). ``ppy = "rolling"``: gleitende Annualisierung."""
     d = _days(_to_date(_col(data, "date"), "data$date"))
     n = len(d)
     if not _is_weights(weights):
@@ -928,7 +1173,7 @@ def _risk_vol(data, weights, safe, window, ppy, measure=0, q=2.0, alpha=0.05, es
     risky = _setdiff([str(c) for c in weights.columns[1:]], [safe])
     miss = _setdiff(risky, _df_names(data))
     if miss:
-        raise ValueError("Kursspalte(n) aus weights fehlen in data: %s" % ", ".join(miss))
+        raise ValueError(chk_msg("m.risk_vol", ", ".join(miss)))
     wd = _days(np.asarray(weights["date"]))
     if len(weights) != n or not np.array_equal(wd, d, equal_nan=True):
         chk_stop("b2b.m_risk_vol_2")
@@ -1002,8 +1247,8 @@ def tactical_target_volatility(data, weights, safe, *, target=10, window=63, max
             cushion_window: Seit 1.6.5 (lit1 S1–S5, S7) wie in R: Risikomaß ``"sd"`` (Standard), ``"downside"``,
             ``"es"`` (EWMA-gefiltert), ``"var"``, ``"lpm"``; Schätzer ``"window"``/``"ewma"``; Potenzregel; Böden;
             Referenz ``"fixed"``/``"median"``; Drawdown-Polster. ``lambda`` als ``lambda_`` (oder ``**{"lambda": …}``).
-            ``ppy = "rolling"``: gleitende Annualisierung. Die Schätzung nutzt die Gewichte der jeweiligen Zeile
-            (CR2-V1-1), Teiler n - 1 (CR2-R-2).
+            ``ppy = "rolling"``: gleitende Annualisierung. Die Schätzung nutzt die Gewichte der jeweiligen Zeile,
+            Teiler n - 1.
 
     Returns:
         ``SimLevWeights`` (DataFrame mit ``date`` und Zielgewichten der Risikoanlagen und von ``safe``, Anteile)
@@ -1040,7 +1285,7 @@ def tactical_target_volatility(data, weights, safe, *, target=10, window=63, max
     if kwargs:
         raise TypeError("tactical_target_volatility() got an unexpected keyword argument '%s'" % next(iter(kwargs)))
     every = _e5_choice(every, ("month", "week", "day", "quarter"), fn, "every")
-    # seit 1.6.5 (lit1 S1-S5, S7, Entscheidungen 175, 192)
+    # seit 1.6.5 (lit1 S1-S5)
     risk = _e5_choice(risk, ("sd", "downside", "es", "var", "lpm"), fn, "risk")
     estimator = _e5_choice(estimator, ("window", "ewma"), fn, "estimator")
     reference = _e5_choice(reference, ("fixed", "median"), fn, "reference")
@@ -1060,7 +1305,7 @@ def tactical_target_volatility(data, weights, safe, *, target=10, window=63, max
     cushion_window = chk_int1(cushion_window, fn, "cushion_window", lo=1)
     chk_max(cushion_window, 2147483647, fn, "cushion_window")
     if reference == "fixed" and target < 1:
-        _warn("target = %s ist sehr klein; target ist in Prozent p. a. (10 = 10 %%), nicht als Anteil." % _g(target))
+        _warn(chk_msg("m.target_klein", _g(target)))
     meas = {"sd": 0, "downside": 2, "lpm": 2, "var": 3, "es": 4}[risk]
     q = 2.0 if risk == "downside" else float(lpm_order)
     rv = _risk_vol(data, weights, safe, window, "rolling" if rolling else ppy0, meas, q, float(alpha),
@@ -1193,7 +1438,7 @@ def tactical_conditional_volatility(data, weights, safe, *, base=1, upper=0.8, l
     fn = "tactical_conditional_volatility"
     every = _e5_choice(every, ("month", "week", "day", "quarter"), fn, "every")
     scaling = _e5_choice(scaling, ("inverse", "fixed"), fn, "scaling")
-    # seit 1.6.4 (K42 E5): einzelne endliche Zahlen vor den Bereichsprüfungen (B-012: NA lief in Python still)
+    # seit 1.6.4: einzelne endliche Zahlen vor den Bereichsprüfungen (NA lief in Python still)
     safe, window, ppy = _e5_risk_check(fn, data, weights, safe, window, ppy)
     base = chk_num1(base, fn, "base")
     upper = chk_num1(upper, fn, "upper")
@@ -1206,7 +1451,7 @@ def tactical_conditional_volatility(data, weights, safe, *, base=1, upper=0.8, l
     if target is not None:
         chk_num1(target, fn, "target", lo=0, lo_open=True)
     min_history = chk_num1(min_history, fn, "min_history", lo=0)
-    chk_max(min_history, 100, fn, "min_history")             # Entscheidung 46
+    chk_max(min_history, 100, fn, "min_history")
     if max_exposure > 1:
         chk_stop("b2b.m_tactical_target_volatili")
     if base < 0 or base > max_exposure:
@@ -1225,7 +1470,7 @@ def tactical_conditional_volatility(data, weights, safe, *, base=1, upper=0.8, l
         if lower is not None and (low_exposure < base or low_exposure > max_exposure):
             chk_stop("b2b.m_tactical_conditional_vol_7")
     if target is not None and target < 1:
-        _warn("target = %s ist sehr klein; target ist in Prozent p. a. (10 = 10 %%), nicht als Anteil." % _g(target))
+        _warn(chk_msg("m.target_klein", _g(target)))
     if lower is not None and base >= max_exposure:
         _message("Hinweis: base = max_exposure; in ruhigen Phasen kann nicht hochskaliert werden (ohne Kredit). "
                  "base < max_exposure wählen oder lower = NULL setzen.")
@@ -1241,7 +1486,7 @@ def tactical_conditional_volatility(data, weights, safe, *, base=1, upper=0.8, l
     cs = r_cumsum(np.where(fin, vm, 0.0)) if n else np.zeros(0)
     cn = np.cumsum(fin.astype(np.int64))
     th = np.full((len(grid), 3), _NA)
-    # seit 1.6.4 wie R/Julia seit 1.6.3 (B-081): die bisherigen Werte als Anfang von ok (aufsteigend) und beide
+    # seit 1.6.4 wie R/Julia seit 1.6.3: die bisherigen Werte als Anfang von ok (aufsteigend) und beide
     # Quantile in einem Aufruf (dieselben Ordnungsstatistiken; vol_move enthält kein -0, also dieselben Bits)
     kg_ok = np.searchsorted(ok, grid, side="right")
     for gi, g in enumerate(grid):
@@ -1259,8 +1504,7 @@ def tactical_conditional_volatility(data, weights, safe, *, base=1, upper=0.8, l
                                "target": th[:, 2]})
     if np.isnan(th[:, 1]).all():
         yrs = (d[n - 1] - first_ok) / 365.25 if len(ok) else 0.0
-        _warn(_fmt.sprintf("min_history = %g Jahre ist länger als die verfügbare Volatilitätshistorie "
-                           "(%.1f Jahre); es wird nie gesteuert (Risikoanteil = base).", float(min_history), yrs))
+        _warn(chk_msg("m.tactical_conditional_volatil", float(min_history), yrs))
     kg = _find_interval(np.arange(1, n + 1), grid)
 
     def cur(j):
@@ -1339,10 +1583,10 @@ def tactical_glidepath(data, from_=_MISSING, to=_MISSING, *, start=None, end=Non
     if "from" in kwargs:
         from_ = kwargs.pop("from")
     if kwargs:
-        raise TypeError("tactical_glidepath: unbekannte Argumente %s" % ", ".join(kwargs))
+        raise TypeError(chk_msg("m.tactical_glidepath", ", ".join(kwargs)))
     fn = "tactical_glidepath"
     every = _e5_choice(every, ("year", "quarter", "month"), fn, "every")
-    # seit 1.6.4 (K42 E5): Datum ohne NA und aufsteigend, Gewichte benannt endlich >= 0, start/end Datum
+    # seit 1.6.4: Datum ohne NA und aufsteigend, Gewichte benannt endlich >= 0, start/end Datum
     if isinstance(data, pd.DataFrame):
         d = _days(_e5_data_dates(data, fn, "tactical_glidepath: Datum"))
     else:
@@ -1373,7 +1617,7 @@ def tactical_glidepath(data, from_=_MISSING, to=_MISSING, *, start=None, end=Non
         t[a.index(k)] = x
     s = _days(_to_date(_dates([d[0]]) if start is None else start, "start"))[0]
     e = _days(_to_date(_dates([d[-1]]) if end is None else end, "end"))[0]
-    if e < s:   # seit 1.6.4 ohne die Daten (Entscheidung 8)
+    if e < s:   # seit 1.6.4 ohne die Daten
         chk_stop("b2b.m_tactical_glidepath")
     pl = _period_last(d, every)
     rows = np.array(_unique([1] + [int(r) for r in pl]), dtype=np.int64)
@@ -1429,14 +1673,13 @@ def tactical_blend(*args, shares=None, **kwargs):
                                            not isinstance(v, (bool, np.bool_)) for v in sv)
     sh = np.asarray(sv, dtype=np.float64) if num else np.zeros(0)
     if not num or len(sh) != len(ws) or not np.isfinite(sh).all() or (sh < 0).any() or _ldsum(sh) <= 0:
-        # seit 1.6.4 ohne Eingabewert, endlich (Entscheidung 8)
-        raise ValueError("tactical_blend: shares braucht %d nichtnegative Anteile (einen je Gewichtsreihe, z. B. "
-                         "c(0.7, 0.3))." % len(ws))
+        # seit 1.6.4 ohne Eingabewert, endlich
+        raise ValueError(chk_msg("m.tactical_blend", len(ws)))
     d = _days(np.asarray(ws[0]["date"]))
     for w in ws:
         dw = _days(np.asarray(w["date"]))
         if len(dw) != len(d) or not np.array_equal(dw, d, equal_nan=True):
-            raise ValueError("tactical_blend: unterschiedliche Daten.")
+            raise ValueError(chk_msg("m.tactical_blend_2"))
     a = _unique([str(c) for w in ws for c in w.columns[1:]])
     W = np.zeros((len(d), len(a)))
     for k, w in enumerate(ws):
@@ -1509,7 +1752,7 @@ def plot_SimLevWeights(x, width=900, height=420, main="Zielgewichte"):  # noqa: 
            "<text x=\"%s\" y=\"22\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"bold\">%s</text>"
            % (_jl_str(L + pw / 2), _esc(main))]
     cum = np.zeros(len(t))
-    # seit 1.6.4 (B-082, Entscheidung 93) die Koordinatentexte zwischengespeichert: x einmal je Tag, y einmal je Höhe
+    # seit 1.6.4 die Koordinatentexte zwischengespeichert: x einmal je Tag, y einmal je Höhe
     # (gleicher Text: dieselbe Rechnung; +0 und -0 ergeben dieselbe Höhe)
     xs = [_alloc_c(px(t[i])) for i in range(len(t))]
     yc = {}
@@ -1644,10 +1887,10 @@ def tactical_simulation(data, weights, *, rebalance=("switch", "month", "quarter
     fn = "tactical_simulation"
     rebalance = _e5_choice(rebalance, ("switch", "month", "quarter", "year"), fn, "rebalance")
     tolerance_type = _e5_choice(tolerance_type, ("absolute", "relative"), fn, "tolerance_type")
-    _e5_data_dates(data, fn, "data$date")                 # seit 1.6.4 (K42 E5)
+    _e5_data_dates(data, fn, "data$date")                 # seit 1.6.4
     if not _is_weights(weights):
         chk_stop("b2b.m_tactical_simulation")
-    lag = chk_int1(lag, fn, "lag", lo=0)                  # seit 1.6.4 ohne Abschneiden (Entscheidung 19)
+    lag = chk_int1(lag, fn, "lag", lo=0)                  # seit 1.6.4 ohne Abschneiden
     if asset_args is not None and not isinstance(asset_args, Mapping):
         chk_stop("liste", fn, "asset_args")
     sim_args = dict(kwargs)
@@ -1655,13 +1898,13 @@ def tactical_simulation(data, weights, *, rebalance=("switch", "month", "quarter
     bad = [k for k in sim_args if k in ("event_col", "event_mode", "event_weight", "balance_mode", "balance_thresh")
            or str(k).startswith("rebalance.")]
     if bad:
-        raise ValueError("tactical_simulation steuert %s selbst." % ", ".join(_unique(bad)))
+        raise ValueError(chk_msg("m.tactical_simulation", ", ".join(_unique(bad))))
     from ._sim_blocks import _sim_args_set
     sim_args = _sim_args_set({}, sim_args, "tactical_simulation")
     assets = [str(c) for c in weights.columns[1:]]
     miss = _setdiff(assets, _df_names(data))
     if miss:
-        raise ValueError("Kursspalten fehlen: %s" % ", ".join(miss))
+        raise ValueError(chk_msg("m.tactical_simulation_2", ", ".join(miss)))
     d = _days(_to_date(_col(data, "date"), "data$date"))
     wdays = _days(np.asarray(weights["date"]))
     pos = {}

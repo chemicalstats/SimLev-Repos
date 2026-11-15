@@ -86,6 +86,17 @@ Strategien als der Reality Check (White 2000). Beide mit stationaerem
 Block-Bootstrap der Ueberrenditen \eqn{d_{t,k} = r_{t,k} - b_t}.
 }
 \details{
+Die SPA-Statistik ist mit \eqn{\hat\omega_k} studentisiert, der Streuung von
+\eqn{\sqrt{T}\bar d_k}. Seit 1.6.6 wird \eqn{\hat\omega_k} fest aus den Daten
+geschaetzt, mit dem Kernschaetzer, der zum stationaeren Bootstrap passt
+(Autokovarianz zum Lag \eqn{i} mit Gewicht \eqn{(1 - i/T)\rho^i +
+(i/T)\rho^{T-i}}, \eqn{\rho = 1 - 1/block}; Politis & Romano 1994), und gilt
+fuer die Statistik der Daten und alle Wiederholungen gleich (Hansen 2005; Kern
+wie Python arch). Bis 1.6.5 kam \eqn{\hat\omega_k} aus der Standardabweichung
+derselben B Bootstrap-Mittel, aus denen auch der p-Wert gezaehlt wird; die
+SPA-p-Werte schwankten dadurch mit \code{seed} etwa doppelt so stark wie bei
+arch und aendern sich (der Reality Check nicht).
+
 Eingabe ist eine Parametersuche oder eine Renditematrix mit einer Spalte
 je Strategie. Mehrere fertige Simulationen (Liste von \code{SimLevResult})
 werden vorher zu einer Matrix zusammengefasst, z. B. mit

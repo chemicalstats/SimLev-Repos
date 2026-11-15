@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Meldungsinventar (seit 1.6.5, FB-7, Entscheidung 184): alle Fehler- und Warnungstexte der drei Sprachen, die nicht
+"""Meldungsinventar (seit 1.6.5): alle Fehler- und Warnungstexte der drei Sprachen, die nicht
 aus der Tabelle ``core/meldungen.tsv`` kommen, mit Datei, Zeile und umgebender Funktion.
 
 Gesucht werden Aufrufe mit einem Textliteral als (erstem) Argument:
 
 - R: ``stop(``, ``warning(``, ``stop(sprintf(``, ``warning(sprintf(``, ``stop(gettextf(`` …
-- Python: ``raise <Name>(``, ``warnings.warn(``, ``_warn(``, ``_error(``, ``_stop(`` (seit 1.6.5, Paket E)
+- Python: ``raise <Name>(``, ``warnings.warn(``, ``_warn(``, ``_error(``, ``_stop(`` (seit 1.6.5)
 - Julia: ``error(``, ``@warn``, ``throw(<Name>(``, ``_warn(``
 
 Aufrufe über ``chk_stop``/``chk_msg``/``chk_warn`` und die Tabellen der Kerne zählen als „aus der Tabelle“ und erscheinen

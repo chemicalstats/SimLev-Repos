@@ -58,13 +58,25 @@ A4 <- c("aktien", "bonds", "gold", "em")
 cfg2 <- bootstrap_config(c(akt = "aktien", bo = "bonds"), input = "prices")
 st2 <- create_strategy(akt = asset_config("etf", "bnh", share = 0.6), bo = asset_config("etf", "bnh", share = 0.4))
 ds9 <- list(x = data.frame(date = d$date, A = d$aktien), y = data.frame(date = d$date, A = d$em))
+# seit 1.6.6 (Messung gegen 1.6.5): T11 quantile_regression, n = 5 000, zwei Regressoren (Seed 11); T14 gleitender
+# Median auf den ersten 200 000 Zeilen von x10. Aufgaben mit Funktionen, die es erst seit 1.6.6 gibt (T13, T14, T15),
+# entfallen in älteren Ständen.
+simlev_seed(11); x11 <- cbind(x1 = .sl_rnorm(5000), x2 = .sl_rnorm(5000)); y11 <- 1 + 0.5 * x11[, 1] - 0.3 * x11[, 2] + .sl_rnorm(5000)
+x14 <- x10[seq_len(200000)]
+cat(sprintf("Daten3: T11 %s %s\n", fp(x11), fp(y11)))
+neu166 <- exists("indicator_ma", envir = asNamespace("SimLev"))
 
 tasks <- list(
   S30 = function() simulation(d30, st30, start_value = 1e4, dca = dca_plan(value = 200, span = 1), rebalance = rebalance_plan(unit = "quarter"), tax = tax_profile(base_rate = 2)),
-  T1 = function() bootstrap(d, cfg, "stationary", n = 200, seed = 1, progress = FALSE, path_length = 2520, cores = 1),
+  # seit 1.6.6: T1 und T3 mit fester Blocklaenge L = 20 (wie bis 1.6.4 der Standard), "auto"
+  # (Standard seit 1.6.5) als eigene Aufgaben T1a und T3a
+  T1 = function() bootstrap(d, cfg, "stationary", n = 200, seed = 1, progress = FALSE, path_length = 2520, params = list(L = 20), cores = 1),
+  T1a = function() bootstrap(d, cfg, "stationary", n = 200, seed = 1, progress = FALSE, path_length = 2520, params = list(L = "auto"), cores = 1),
   T2 = function() bootstrap(d, cfg, "garch", n = 50, seed = 1, progress = FALSE, path_length = 2520, cores = 1),
-  T3 = function() bootstrap_study(d, cfg, "stationary", n = 50, path_length = 2520, seed = 1, progress = FALSE,
+  T3 = function() bootstrap_study(d, cfg, "stationary", n = 50, path_length = 2520, seed = 1, progress = FALSE, params = list(L = 20),
                                   strategies = list(a = st), cores = 1),
+  T3a = function() bootstrap_study(d, cfg, "stationary", n = 50, path_length = 2520, seed = 1, progress = FALSE, params = list(L = "auto"),
+                                   strategies = list(a = st), cores = 1),
   T4 = function() withdrawal_simulation(W, withdrawal_rule("constant", rate = 4), start_value = 1e6),
   # Entnahme mit Steuern (Satz mit Kirchensteuer und Guenstigerpruefung) und mit Tarifweg (Veranlagung je Planjahr)
   T4s = function() withdrawal_simulation(W, withdrawal_rule("constant", rate = 4), start_value = 1e6, base_rate = 2.5, cost_basis = 60,
@@ -81,6 +93,15 @@ tasks <- list(
   T4m = function() withdrawal_max_rate(W, withdrawal_rule("constant"), success = 0.9),
   T9 = function() bootstrap_pooled(ds9, "A", n = 2000, years = 15, frequency = "month", seed = 1),
   T10 = function() signal_combine(s10[[1]], s10[[2]], s10[[3]]),
+  # seit 1.6.6: max_sharpe (auch mit resample), quantile_regression, signal_sma auf 10^6 Zeilen, Indikatoren, Copulas
+  T6s = function() portfolio_optimize(d, A4, method = "max_sharpe"),
+  T6r = function() portfolio_optimize(d, A4, method = "max_sharpe", resample = 200, seed = 1),
+  T11 = function() quantile_regression(y11, x11, tau = 0.05),
+  T12 = function() signal_sma(x10, n = 200),
+  T13 = function() indicator_ma(x10, n = 20),
+  T14 = function() indicator_quantile(x14, n = 20, stat = "median"),
+  T15 = function() copula_vine_fit(d, assets = A4),
+  T16 = function() scenario_copula(d, A4, n = 10000, seed = 1),
   P1c1 = function() bootstrap(d, cfg, "stationary", n = 400, seed = 1, progress = FALSE, path_length = 2520, cores = 1),
   P1c2 = function() bootstrap(d, cfg, "stationary", n = 400, seed = 1, progress = FALSE, path_length = 2520, cores = 2),
   T3c2 = function() bootstrap_study(d, cfg, "stationary", n = 50, path_length = 2520, seed = 1, progress = FALSE,
@@ -89,6 +110,7 @@ tasks <- list(
 opt_in <- c("P1c1", "P1c2", "T3c2")    # nur auf Anforderung (mehrere Kerne)
 if (!is.null(only)) only <- unlist(lapply(only, function(a) if (a == "P1") c("P1c1", "P1c2") else a))
 tasks <- if (is.null(only)) tasks[setdiff(names(tasks), opt_in)] else tasks[intersect(names(tasks), only)]
+if (!neu166) tasks <- tasks[setdiff(names(tasks), c("T13", "T14", "T15"))]
 
 el <- function(f) {
   t0 <- proc.time()[["elapsed"]]

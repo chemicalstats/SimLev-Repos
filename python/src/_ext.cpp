@@ -27,6 +27,8 @@ static PyMethodDef* const tables[] = {
     simlev_ext_slc_rbase_methods, /* Grundfunktionen mit R-Regeln (_ext_slc_rbase.cpp) */
     simlev_ext_slc_prep_methods, /* seit 1.6.0: Kerne fuer Wirtsfunktionen, Brent fmin (_ext_slc_prep.cpp) */
     simlev_ext_slc_rbase2_methods, /* Grundfunktionen mit R-Regeln, Teil 2 (_ext_slc_rbase2.cpp, seit 1.6.0) */
+    simlev_ext_indicator_methods, /* Indikatorbibliothek (_ext_indicator.cpp, seit 1.6.6) */
+    simlev_ext_slc_cop_methods, /* Copula-Familien (_ext_slc_cop.cpp, seit 1.6.6) */
 };
 
 static std::vector<PyMethodDef> all_methods;

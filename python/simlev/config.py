@@ -54,7 +54,7 @@ def _is_date_like(x: Any) -> bool:
 
 
 def _start_days(x: Any, what: str) -> float | None:
-    """Tag eines Bezugsdatums (``start``) als Tageszahl oder ``None``; seit 1.6.5 (CR2-C-8, Entscheidung 185 K27)
+    """Tag eines Bezugsdatums (``start``) als Tageszahl oder ``None``; seit 1.6.5
     nach der Regel von ``.to_date()`` (vierstellige Jahreszahl vorn, danach nur eine Uhrzeit; Zeitstempel ergeben den
     Kalendertag ihrer eigenen Zeitzone; ``NaT`` ist kein Datum)."""
     from .data_prep import _days, _to_date as _dp_to_date
@@ -90,7 +90,7 @@ def _is_wrapper(x: Any) -> bool:
 
 
 def _fmt15(x: Any) -> str:
-    """``format(x, digits = 15)`` (R: ``.blk_fmt``); seit 1.6.5 (CR2-W2-3) für 0 und 1e-4 <= |x| < 1e15 ohne
+    """``format(x, digits = 15)`` (R: ``.blk_fmt``); seit 1.6.5 für 0 und 1e-4 <= |x| < 1e15 ohne
     Exponentenschreibweise (``scientific = FALSE``)."""
     v = float(x)
     if math.isfinite(v) and (v == 0 or 1e-4 <= abs(v) < 1e15):
@@ -244,7 +244,7 @@ def asset_config(
     """
     asset_class = _match_arg(asset_class, _ASSET_CLASSES, "asset_class")
     trading = _match_arg(trading, _ACTION_TYPES, "trading")
-    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (Entscheidung 4; R: c(0.5) ist 0.5)
+    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (R: c(0.5) ist 0.5)
     share, spread, partial_exemption, deliverable, start, tax_regime, signal_buy, signal_sell = (
         chk_scalar(v) for v in (share, spread, partial_exemption, deliverable, start, tax_regime, signal_buy,
                                 signal_sell))
@@ -259,12 +259,11 @@ def asset_config(
     for x, arg in ((share, "share"), (spread, "spread"), (partial_exemption, "partial_exemption")):
         if not _is_num1(x):
             chk_stop("a.m_num1", arg)   # seit 1.6.4 ohne Eingabewert
-    if share <= 0 or share > 1:   # bei 1 < share <= 100 wertfreier Hinweis (Entscheidung 12; seit 1.6.4, K43 KE)
-        raise ValueError("asset_config: share muss ein Anteil größer 0 und höchstens 1 sein (z. B. 0.6 für 60 %)"
-                         + (chk_msg("ke.prozent_teilen") if 1 < share <= 100 else "") + ".")
+    if share <= 0 or share > 1:   # bei 1 < share <= 100 wertfreier Hinweis (seit 1.6.4)
+        raise ValueError(chk_msg("m.num1", (chk_msg("ke.prozent_teilen") if 1 < share <= 100 else "")))
     if spread < 0:
-        chk_stop("e.spread_negativ")   # seit 1.6.5 aus der Tabelle (193, Paket E)
-    # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen); seit K43 T1-B1 über die Umwandlung geprüft (10**400)
+        chk_stop("e.spread_negativ")   # seit 1.6.5 aus der Tabelle
+    # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen); über die Umwandlung geprüft (10**400)
     if not math.isfinite(_to_float(spread)):
         chk_stop("zahl", "asset_config", "spread")
     if partial_exemption < 0 or partial_exemption > 100:
@@ -273,7 +272,7 @@ def asset_config(
         warnings.warn(chk_msg("e.teilfreistellung_anteil", r_format1(partial_exemption), r_format1(partial_exemption),
                               r_format1(partial_exemption * 100)), stacklevel=2)
     if start is not None:
-        # seit 1.6.4 nur Datum, Zeitpunkt oder Text (bis 1.6.3 auch Zahlen als Tage seit 1970; Entscheidung 7)
+        # seit 1.6.4 nur Datum, Zeitpunkt oder Text (bis 1.6.3 auch Zahlen als Tage seit 1970)
         st = _to_date(start) if _is_date_like(start) else None
         if st is None:
             chk_stop("a.m_num1_2")
@@ -296,8 +295,7 @@ def asset_config(
                       "etc": "private_sale" if deliverable else "capital_gains",
                       "certificate": "capital_gains"}[asset_class]
     elif not isinstance(tax_regime, str) or tax_regime not in _VALID_REGIMES:   # seit 1.6.4 nur ein Text
-        raise ValueError("asset_config: tax_regime ist ungültig; erlaubt sind %s (oder NULL: aus asset_class "
-                         "abgeleitet)." % ", ".join(_VALID_REGIMES))
+        raise ValueError(chk_msg("a.m_num1_5", ", ".join(_VALID_REGIMES)))
     cfg = AssetConfig()
     for k, v in (("asset_class", asset_class), ("trading", trading), ("share", share),
                  ("spread", spread), ("partial_exemption", partial_exemption), ("deliverable", deliverable),
@@ -310,7 +308,7 @@ def asset_config(
 
 
 def _asset_list_fields(a: Mapping, nm: str, fn: str) -> None:
-    """Feldnamen eines Listen-Assets prüfen (seit 1.6.4, K43 T1-N1; Entscheidungen 8, 11, 21; R ``.asset_list_fields``):
+    """Feldnamen eines Listen-Assets prüfen (seit 1.6.4; R ``.asset_list_fields``):
     unbenannte und unbekannte Felder sind ein Fehler (Schlüssel eines dict sind eindeutig). Bis dahin gab
     ``create_strategy()`` R's Rohmeldung "unused argument (foo = 1)" mit Eingabewert, ``simulation()`` übersprang
     unbekannte Felder still."""
@@ -441,8 +439,7 @@ def create_strategy(*args: Any, assets: Mapping[str, Any] | None = None, **named
             chk_stop("a.m_create_strategy_2")
         dots = list(assets.items())
     if not dots:
-        raise ValueError("create_strategy: mindestens eine Asset-Konfiguration angeben, z. B. create_strategy(ETF = "
-                         "asset_config(\"etf\")).")
+        raise ValueError(chk_msg("m.create_strategy"))
     if any(k is None or str(k) == "" for k, _ in dots):
         chk_stop("a.m_create_strategy_3")
     out = Strategy()
@@ -451,7 +448,7 @@ def create_strategy(*args: Any, assets: Mapping[str, Any] | None = None, **named
         if isinstance(cfg, AssetConfig):
             out[name] = cfg
         elif isinstance(cfg, Mapping):
-            _asset_list_fields(cfg, name, "create_strategy")   # seit 1.6.4 (K43 T1-N1, Entscheidung 11)
+            _asset_list_fields(cfg, name, "create_strategy")   # seit 1.6.4
             out[name] = _call_asset_config(cfg)
         else:
             chk_stop("a.m_create_strategy_5", name)
@@ -602,7 +599,7 @@ def strategy_add_asset(strategy: Strategy, name: str, asset: AssetConfig) -> Str
     if not isinstance(asset, AssetConfig):
         chk_stop("a.m_strategy_add_asset_2")
     name = chk_name1(name, "strategy_add_asset", "name")   # seit 1.6.4 (bis 1.6.3: Zahl oder None als Schlüssel)
-    # seit 1.6.4 kein stilles Überschreiben (Entscheidung 5): Ändern geht über strategy_update_asset()
+    # seit 1.6.4 kein stilles Überschreiben: Ändern geht über strategy_update_asset()
     if name in strategy:
         chk_stop("a.m_strategy_add_asset_3")
     out = Strategy(strategy)
@@ -672,7 +669,7 @@ def strategy_update_asset(strategy: Strategy, name: str, **updates: Any) -> Stra
     if name not in strategy:
         chk_stop("a.m_strategy_update_asset_2", name, ", ".join(strategy.keys()))
     asset = dict(strategy[name])
-    # seit 1.6.4 (K43 T1-R14, Entscheidung 21): unbekannte Angaben sind ein Fehler (bis dahin nur eine Warnung)
+    # seit 1.6.4: unbekannte Angaben sind ein Fehler (bis dahin nur eine Warnung)
     chk_dots(list(updates), list(asset) + ["wrapper"], "strategy_update_asset")   # wrapper: nur bei Wrapper-Assets
     if any(k in updates for k in ("asset_class", "deliverable")) and "tax_regime" not in updates:
         try:

@@ -25,9 +25,7 @@ function _cabi_layout_check()
     bad = [string(k, ": Julia ", want[i], ", Hülle ", got[i] < 0 ? "fehlt" : string(got[i]))
            for (i, k) in enumerate(keys(_CABI_LAYOUT)) if got[i] != want[i]]
     got[end] == -1 || push!(bad, "Hülle meldet mehr Werte als Julia kennt ($(length(want)))")
-    error("SimLev: Feldlagen der flachen Felder in julia/src/sim_engine.jl (_CABI_LAYOUT) passen nicht zur " *
-          "C-Hülle (simlev_c_flat_layout in core/simlev_cabi.cpp); beide Seiten gleich halten und libslc neu " *
-          "bauen (Pkg.build):\n  " * join(bad, "\n  "))
+    error(chk_msg("m.cabi_layout_check", join(bad, "\n  ")))
 end
 _cabi_layout_check()
 
@@ -59,7 +57,7 @@ function _harvest_md(harvest_day)
     return isempty(ok) ? 9999 : minimum(ok)
 end
 
-"""Eingabe der Tagesengine (seit 1.6.5 eigene Funktion, Paket E: der Studienkern sim_prepared.jl merkt sie sich je
+"""Eingabe der Tagesengine (seit 1.6.5 eigene Funktion: der Studienkern sim_prepared.jl merkt sie sich je
 Strategie und tauscht je Pfad nur Kurse und Signale); setzt fl.tax_regimes."""
 function _sim_engine_input(R::Run, sim::Sim, fr::_Frame, liquidate, event_weight, split_thresh, balance_dca,
                            harvest_loss_pot, stopp_date::Int, harvest_day)
@@ -129,24 +127,6 @@ function _sim_engine_input(R::Run, sim::Sim, fr::_Frame, liquidate, event_weight
     return (n = n, na = na, person = person, env = env, day = day, ew = ew, ai = ai, ad = ad, ci = ci, cd = cd,
             fees = fees, tot0 = tot0, tariff_par = tariff_par, zve = zve, pint = pint, pdbl = pdbl, starts = starts,
             filled = filled, event = event, has_ew = event_weight !== nothing)
-end
-
-"Vorbereitung, Phasen 4 und 5 über den C++-Kern: Termine, Flags, Startgewichte, Tagesschleife und Abschluss des letzten Jahres."
-function _sim_engine_run!(R::Run, sim::Sim, fr::_Frame, liquidate, event_weight, split_thresh, balance_dca,
-                          harvest_loss_pot, stopp_date::Int, harvest_day)
-    @nospecialize
-    E = _sim_engine_input(R, sim, fr, liquidate, event_weight, split_thresh, balance_dca, harvest_loss_pot, stopp_date,
-                          harvest_day)
-    h = ccall((:simlev_c_engine_new, LIBSLC), Ptr{Cvoid}, ())
-    h == C_NULL && throw(OutOfMemoryError())
-    try
-        flags_out = zeros(Int32, E.n)
-        rc = _engine_ccall(h, C_NULL, E, sim, R.fl, flags_out, nothing)
-        _sim_engine_output!(h, rc, R, sim, E, flags_out)
-    finally
-        ccall((:simlev_c_engine_free, LIBSLC), Cvoid, (Ptr{Cvoid},), h)
-    end
-    return nothing
 end
 
 """Aufruf des Kerns mit der Eingabe E und den Zeigern auf Kurse, Signale, Basiszins und Report von sim: ohne ev
@@ -313,14 +293,14 @@ function _sim_engine_signal(R::Run, fl::Flags, evi::Vector{Int32}, evd::Vector{F
             @warn r_sprintf(m["3"], nm, d0)
         elseif code == 4
             @warn m["4"]
-        elseif code == 5 && aux == 3   # seit 1.6.5 (Paket E): nicht gedeckte Depotgebühr als offene Gebühr
+        elseif code == 5 && aux == 3   # seit 1.6.5: nicht gedeckte Depotgebühr als offene Gebühr
             @warn chk_msg("e.gebuehr_ungedeckt", _engine_label(aux, ints), r_sprintf("%.2f", d0), fmt_date(fl.flag_date[day]),
                           r_sprintf("%.2f", d1), nm)
         elseif code == 5
             @warn r_sprintf(m["5"], _engine_label(aux, ints), d0, fmt_date(fl.flag_date[day]), d1, nm)
         elseif code == 6
             @warn r_sprintf(m["6"], d0, d1) * m["6.rest"]
-        elseif code == 7   # seit 1.6.5 (CR2-G-6, K36): Hinweis zu unbrauchbaren event_weight an Ereignistagen
+        elseif code == 7   # seit 1.6.5: Hinweis zu unbrauchbaren event_weight an Ereignistagen
             _message(chk_msg("a.event_gewicht", string(Int(d0)), fmt_date(fl.flag_date[day])))
         else
             error(r_sprintf(m["unbekannt"], Int(code)))
@@ -328,8 +308,8 @@ function _sim_engine_signal(R::Run, fl::Flags, evi::Vector{Int32}, evd::Vector{F
     end
     if failed
         err_code == 101 && error(r_sprintf(m["101"], r_format1(err_d0)))
-        err_code == 102 && chk_stop("fa.nicht_endlich")      # seit 1.6.4 (A-005, Entscheidung 103)
-        err_code == 103 && chk_stop("ut1.unterlauf")         # seit 1.6.4 (K43 T1-R9)
+        err_code == 102 && chk_stop("fa.nicht_endlich")      # seit 1.6.4
+        err_code == 103 && chk_stop("ut1.unterlauf")         # seit 1.6.4
         error(m["na"])
     end
     return nothing
@@ -385,13 +365,9 @@ function _sim_engine_detail(R::Run, fl::Flags, code::Int, name::AbstractString, 
         out(sp(m["220"], v[1], name))
     elseif code == 221
         out(sp(m["221"], name, v[1]))
-    elseif code == 222
-        out(sp(m["222"], v[1]))
-    elseif code == 223
-        out(sp(m["223"], v[1], name))
     elseif code == 224
         out(sp(m["224"], name, v[1], ds))
-    elseif code == 225 && Int(aux) == 3   # seit 1.6.5 (Entscheidung 194): Depotgebühr mit Präfix „Depotgebühr:“
+    elseif code == 225 && Int(aux) == 3   # seit 1.6.5: Depotgebühr mit Präfix „Depotgebühr:“
         out(chk_msg("a.dt_gebuehr_zahlung", sp("%.2f", v[1]), name, ds))
     elseif code == 226 && Int(aux) == 3
         out(chk_msg("a.dt_gebuehr_teil", sp("%.2f", v[1]), ds))
@@ -412,10 +388,10 @@ function _sim_engine_detail(R::Run, fl::Flags, code::Int, name::AbstractString, 
         out(sp(m["231"], v[1], ds))
     elseif code == 232
         out(sp(m["232"], name, fmt_date(Int(v[1])), v[2], v[3], v[4], v[5], ds))
-    elseif code == 233   # seit 1.6.5: Zahlung aus dem Geld eines anderen Assets (MA1-2)
+    elseif code == 233   # seit 1.6.5: Zahlung aus dem Geld eines anderen Assets
         out(Int(aux) == 3 ? chk_msg("a.dt_gebuehr_anderes", sp("%.2f", v[1]), fl.flag_assets[Int(v[2])+1], name, ds) :
             chk_msg("a.dt_zahlung_anderes", _engine_label(aux, ints), sp("%.2f", v[1]), fl.flag_assets[Int(v[2])+1], name, ds))
-    elseif code == 234   # seit 1.6.5: Depotgebühr (Entscheidung 150)
+    elseif code == 234   # seit 1.6.5: Depotgebühr
         out(chk_msg("a.dt_depot", sp("%.2f", v[1]), sp("%.2f", v[2]), sp("%.4f", v[3]), ds))
     elseif code == 240
         out(m["240.1"])

@@ -196,7 +196,7 @@ SEXP C_sl_sample(SEXP state, SEXP n, SEXP size, SEXP replace, SEXP prob)
     return res;
 }
 
-/* Länderblöcke von bootstrap_pooled (seit 1.6.5, Paket E, K40/CR2-6; R/planning.R): nr Zeilen je Land (double),
+/* Länderblöcke von bootstrap_pooled (seit 1.6.5; R/planning.R): nr Zeilen je Land (double),
  * cw Ländergewichte, L, nper, n -> list(list(c, r) als ganzzahlige nper x n-Matrizen, Zustand) */
 SEXP C_sl_pooled_draw(SEXP state, SEXP nr, SEXP cw, SEXP L, SEXP nper, SEXP n)
 {

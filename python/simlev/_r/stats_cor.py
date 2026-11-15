@@ -69,7 +69,7 @@ def _cor_cov(x, y, use, method, cor, need_xy=True):
     1.6.4 rechnet ``var`` hierüber statt über eine eigene Fassung ``_corcov`` mit ``sl_r_cov``; mit method = 0 prüft
     ``sl_r_cor`` dasselbe und rechnet ``sl_r_cov``)."""
     na_method = _pmatch_use(use)
-    # seit 1.6.4 wie R match.arg (RP, C-056): Teilnamen ("k", "s"), NULL bzw. alle drei = "pearson"; bis 1.6.3 nur volle
+    # seit 1.6.4 wie R match.arg (RP): Teilnamen ("k", "s"), NULL bzw. alle drei = "pearson"; bis 1.6.3 nur volle
     # Namen
     from .fmt import _r_match_arg
     try:
@@ -79,7 +79,7 @@ def _cor_cov(x, y, use, method, cor, need_xy=True):
     is_mat = isinstance(x, pd.DataFrame) or (isinstance(x, np.ndarray) and x.ndim == 2)
     if need_xy and not is_mat and y is None:
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'")
-    if x is None:   # NULL wie R 4.3.3 (seit 1.6.4, K43 RS; bis dahin NA bzw. „incompatible dimensions“)
+    if x is None:   # NULL wie R 4.3.3 (seit 1.6.4; bis dahin NA bzw. „incompatible dimensions“)
         if not need_xy:
             raise RError("'x' is NULL")               # var: C_cov
         raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE")
@@ -143,7 +143,7 @@ def sd(x, na_rm=False):
     """``sd(x, na.rm)`` = ``sqrt(var(x, na.rm))``."""
     if isinstance(x, pd.DataFrame) or (isinstance(x, np.ndarray) and x.ndim == 2):
         x = np.asarray(x, dtype=np.float64).ravel(order="F")
-    elif x is None:                     # R: as.double(NULL) = numeric(0), also NA (seit 1.6.4 ausdrücklich, K43 RS)
+    elif x is None:                     # R: as.double(NULL) = numeric(0), also NA (seit 1.6.4 ausdrücklich)
         x = np.empty(0, dtype=np.float64)
     v = var(x, na_rm=na_rm)
     if v != v:
@@ -210,7 +210,7 @@ class _ScaledArray(np.ndarray):
         self.scaled_center = getattr(obj, "scaled_center", None)
         self.scaled_scale = getattr(obj, "scaled_scale", None)
 
-    # seit 1.6.4 (C-046): die Attribute gehen beim Pickeln mit (bis 1.6.3 fielen sie weg)
+    # seit 1.6.4: die Attribute gehen beim Pickeln mit (bis 1.6.3 fielen sie weg)
     def __reduce__(self):
         f, a, st = super().__reduce__()
         return f, a, (st, self.scaled_center, self.scaled_scale)

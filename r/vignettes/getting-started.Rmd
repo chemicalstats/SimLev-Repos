@@ -109,7 +109,7 @@ strategy_sig <- create_strategy(
 )
 res_sig <- simulation(data, strategy_sig, start_value = 10000,
                       tax = tax_profile())
-round(c(Endwert = tail(res_sig$worth, 1), Verkaeufe_je_Jahr = res_sig$sells), 2)
+round(c(final_value = tail(res_sig$worth, 1), sales_per_year = res_sig$sells), 2)
 ```
 
 ## 3 `simulation()` mit Bausteinen
@@ -119,12 +119,12 @@ Bausteine für Kosten, Sparplan, Rebalancing, Splits und Steuer. Jeder
 Baustein ist ein eigenes Objekt; ohne Angabe ist er aus.
 
 ```{r}
-steuer <- tax_profile(26.375, income = income_rate(42))
+taxes <- tax_profile(26.375, income = income_rate(42))
 result <- simulation(
   data, strategy,
   start_value = 10000,
   rebalance   = rebalance_plan(1, unit = "year"),
-  tax         = steuer,
+  tax         = taxes,
   liquidate   = TRUE,
   risk_free   = 2
 )
@@ -144,12 +144,12 @@ Spreads stehen je Asset in `asset_config()`. Ordergebühren setzt
 `list(fixed, percent, min, max)`; `dca_fee` gilt für Sparplankäufe.
 
 ```{r}
-res_kosten <- simulation(data, strategy, start_value = 10000,
+res_costs <- simulation(data, strategy, start_value = 10000,
   costs = sim_costs(order_fee = list(fixed = 4.9, percent = 0.25, min = 9.9, max = 59),
                     dca_fee = 0),
   rebalance = rebalance_plan(1, unit = "year"),
-  tax = steuer, liquidate = TRUE)
-round(c(Gebuehren = res_kosten$fees_paid, Endwert = tail(res_kosten$worth, 1)), 2)
+  tax = taxes, liquidate = TRUE)
+round(c(fees = res_costs$fees_paid, final_value = tail(res_costs$worth, 1)), 2)
 ```
 
 ### Sparplan
@@ -162,9 +162,9 @@ Assets und ersetzt so einen Teil der Umschichtungen.
 res_dca <- simulation(data, strategy, start_value = 10000,
   dca = dca_plan(250, 1, unit = "month", fill_deficits = TRUE),
   rebalance = rebalance_plan(1, unit = "year"),
-  tax = steuer, liquidate = TRUE)
-round(100 * c(CAGR_geldgewichtet = res_dca$cagr, TTWROR = res_dca$ttwror), 2)
-round(c(Eingezahlt = tail(res_dca$invested, 1), Endwert = tail(res_dca$worth, 1)), 2)
+  tax = taxes, liquidate = TRUE)
+round(100 * c(cagr_money_weighted = res_dca$cagr, TTWROR = res_dca$ttwror), 2)
+round(c(paid_in = tail(res_dca$invested, 1), final_value = tail(res_dca$worth, 1)), 2)
 ```
 
 Mit Einzahlungen ist die CAGR die geldgewichtete Rendite (interner Zinsfuß,
@@ -183,7 +183,7 @@ an Tagen, an denen eine logische Datenspalte `TRUE` ist (z. B. aus
 ```{r}
 res_band <- simulation(data, strategy, start_value = 10000,
   rebalance = rebalance_plan(1, unit = "quarter", thresh = 5),
-  tax = steuer, liquidate = TRUE)
+  tax = taxes, liquidate = TRUE)
 res_band$sells
 ```
 
@@ -224,15 +224,15 @@ Steuern). Wichtige Argumente: `rate` (Abgeltungsteuer mit Soli, Standard
 `tax_tariff()`.
 
 ```{r}
-res_steuer <- simulation(data, strategy, start_value = 100000,
+res_tax <- simulation(data, strategy, start_value = 100000,
   rebalance = rebalance_plan(1, unit = "month", thresh = 3),
   tax = tax_profile(base_rate = 2.55, church_tax = 9, guenstigerpruefung = TRUE,
                     income = income_tariff(14000)),
   liquidate = TRUE)
-ty <- res_steuer$tax_report$tariff_years
+ty <- res_tax$tax_report$tariff_years
 round(ty[ty$year >= 2023, c("year", "capital_income", "abgeltung_burden",
                             "gain_p23", "tax_p23", "settlement")], 2)
-res_steuer$tax_report$total_taxes_paid
+res_tax$tax_report$total_taxes_paid
 ```
 
 `tariff_years` zeigt die Veranlagung je Jahr. SimLev projiziert die heutige
@@ -257,14 +257,14 @@ inner <- wrapper_config(
 nav <- wrapper_nav(data, inner)
 tail(nav, 2)
 strategy_wrap <- create_strategy(
-  Zertifikat = asset_config("certificate", share = 0.8, spread = 0.5, wrapper = inner),
+  Certificate = asset_config("certificate", share = 0.8, spread = 0.5, wrapper = inner),
   BONDS      = asset_config("etf", share = 0.2, spread = 0.1))
 res_wrap <- simulation(data, strategy_wrap, start_value = 10000,
                        tax = tax_profile(), liquidate = TRUE)
 round(tail(res_wrap$worth, 1), 2)
 ```
 
-Der Name `Zertifikat` ist keine Kursspalte; `simulation()` rechnet den
+Der Name `Certificate` ist keine Kursspalte; `simulation()` rechnet den
 Anteilswert vorab aus `WORLD` und `GOLD`. Mehr in `?wrapper_config` und
 `?wrapper_nav`.
 
@@ -286,8 +286,8 @@ nachträglich aus, auch gegen eine Benchmark (Alpha, Beta, Capture, Tracking
 Error, VaR/CVaR, Jahres- und Monatstabellen, rollierende Kennzahlen):
 
 ```{r}
-da <- result_analysis(list(Mischung = result, Mit_Sparplan = res_dca),
-                      benchmark = "Mischung", risk_free = 2)
+da <- result_analysis(list(mix = result, with_savings_plan = res_dca),
+                      benchmark = "mix", risk_free = 2)
 da
 ```
 
@@ -419,9 +419,9 @@ fest (hier: Aktien über dem 200-Tage-Durchschnitt, sonst Anleihen),
 ```{r}
 w <- tactical_rules(data, list(list(when = signal_sma(data$WORLD, 200), weights = c(WORLD = 1))),
                     default = c(BONDS = 1))
-res_takt <- tactical_simulation(data, w, rebalance = "switch")
-res_takt$tactical$switches
-round(res_takt$cagr, 4)
+res_tactical <- tactical_simulation(data, w, rebalance = "switch")
+res_tactical$tactical$switches
+round(res_tactical$cagr, 4)
 ```
 
 **Abhängigkeiten und Szenarien.** `tail_dependence()` misst die gemeinsamen
@@ -430,8 +430,8 @@ Krisenfenster (eigene Fenster oder die eingebaute Liste):
 
 ```{r}
 tail_dependence(diff(log(data$WORLD)), diff(log(data$GOLD)), q = c(0.05, 0.10))[, c("q", "lower", "upper")]
-kr <- data.frame(crisis = "Beispiel", start = as.Date("2020-02-15"), end = as.Date("2020-04-30"))
-scenario_crisis(data, c(WORLD = 0.6, BONDS = 0.4), crises = kr)[, c("crisis", "portfolio", "max_drawdown")]
+crises <- data.frame(crisis = "example", start = as.Date("2020-02-15"), end = as.Date("2020-04-30"))
+scenario_crisis(data, c(WORLD = 0.6, BONDS = 0.4), crises = crises)[, c("crisis", "portfolio", "max_drawdown")]
 ```
 
 Weitere Werkzeuge: Bootstrap-Verfahren und Studien mit Signalen

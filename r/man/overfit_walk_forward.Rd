@@ -61,7 +61,7 @@ wird als \code{risk_free / 100 / ppy} von jeder Tagesrendite abgezogen,
 auch auf \code{series} und die CAGR in \code{summary} (dann
 Ueberrenditen).}
 
-\item{correlation}{Seit 1.6.5 (lit1 W1, Entscheidung 192): Art der
+\item{correlation}{Seit 1.6.5 (lit1 W1): Art der
 Walk-Forward-Korrelation je Fenster zwischen der In-Sample- und der
 Out-of-Sample-Kennzahl aller Punkte (Tinsley 2026): \code{"spearman"}
 (Standard), \code{"kendall"} oder \code{"pearson"}. NA bei weniger als drei

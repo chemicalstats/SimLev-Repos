@@ -7,7 +7,7 @@
 #   sim_prepare.R   .sim_prepare_data()            Kalenderraster, LOCF
 #                   .sim_build_state()             Zentralstruktur sim_mem
 #                   .sim_build_calendar()          Angaben der Termine, Ereignis-Spalte, Pruefungen
-#   sim_engine.R    .sim_engine_run()              Termine, Tages-Flags und Startgewichte (core/prepare_core_impl.h;
+#   sim_engine.R    .sim_engine_input/_finish()    Termine, Tages-Flags und Startgewichte (core/prepare_core_impl.h;
 #                                                  bis 1.3.0 .sim_build_calendar(), .sim_init_weights(),
 #                                                  .sim_build_schedule()), Tagesschleife und Abschluss des letzten
 #                                                  Jahres im C++-Kern (core/engine_core_impl.h; bis 1.3.0
@@ -173,12 +173,7 @@
   # Guenstigerpruefung im Jahresabschluss (Tagesengine, Tarifkern core/tariff_core_impl.h)
   if (use_guenstigerpruefung && !tariff_on) {
     if (is.null(marginal_tax_rate)) {
-      warning(
-        sprintf("%s: G\u00fcnstigerpr\u00fcfung aktiviert (tax_profile(guenstigerpruefung = TRUE)), aber der Grenzsteuersatz (income_rate(marginal_rate)) ist nicht gesetzt.\n", who),
-        "Verwendet wird die Abgeltungsteuer (", round(tax_rate * 100, 2), " %).\n",
-        "F\u00fcr eine korrekte G\u00fcnstigerpr\u00fcfung tax_profile(income = income_rate(marginal_rate)) in Prozent angeben (z. B. 42).",
-        call. = FALSE
-      )
+      warning(chk_msg("m.tax_rates_2", who, round(tax_rate * 100, 2)), call. = FALSE)
     } else if ((personal_rate <- marginal_tax_rate *
                 ((if (include_soli_on_income_tax) (1 + soli_rate_income_tax) else 1.0) + church_k)) < tax_rate) {
       # § 32d Abs. 6 Satz 1 EStG: Tarif nur, wenn die Einkommensteuer EINSCHLIESSLICH
@@ -216,14 +211,14 @@
 #'
 #' Zweck: Listen-Assets (ohne asset_config()) gehen durch dieselben Regeln wie asset_config(): share in (0, 1],
 #' spread >= 0 und endlich, partial_exemption in [0, 100], deliverable TRUE/FALSE, start als Datum, Signalspalten
-#' als Name (bis 1.6.3 liefen negative Spreads, Teilfreistellung ueber 100 % oder start = NA still durch; FW1-1).
+#' als Name (bis 1.6.3 liefen negative Spreads, Teilfreistellung ueber 100 % oder start = NA still durch).
 #' Meldungen aus der Tabelle eingabe mit "simulation: Asset '<name>'" als Funktion.
 #' @keywords internal
 #' @noRd
 .sim_check_asset_fields <- function(a, nm) {
   w <- sprintf("simulation: Asset '%s'", nm)
   if (is.null(a[["share"]])) chk_stop("fehlt", w, "share")
-  s <- a[["share"]]   # bei 1 < share <= 100 wertfreier Hinweis (Entscheidung 12; seit 1.6.4, K43 KE)
+  s <- a[["share"]]   # bei 1 < share <= 100 wertfreier Hinweis (seit 1.6.4)
   if (is.numeric(s) && length(s) == 1L && is.finite(s) && s > 1 && s <= 100)
     chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, lo_open = TRUE))
   chk_num1(a[["share"]], w, "share", lo = 0, hi = 1, lo_open = TRUE)
@@ -289,7 +284,7 @@
   # seit 1.6.4: .filled ist der interne Name der aufgefuellten Tage (bis 1.6.3 schaltete eine solche Spalte den
   # Handel still ab)
   if (".filled" %in% names(data)) chk_stop("spalte_intern", "simulation", ".filled")
-  # C7-01: Listen-Strategien (ohne create_strategy()/asset_config()) wie asset_config() pruefen; ein
+  # Listen-Strategien (ohne create_strategy()/asset_config()) wie asset_config() pruefen; ein
   # ungueltiges Steuerregime (z. B. "none") fuehrte sonst still zu einer Rechnung ohne Steuern.
   # In einer Studie (seit 1.5.1, .sim_study) nur einmal je Strategie: die Pruefung meldet nur Fehler
   strat_ok <- !is.null(.sim_memo_get("strategy", strategy))
@@ -297,7 +292,7 @@
     a <- strategy[[nm]]
     if (!is.list(a))
       chk_stop("a.m_sim_check_inputs_6", nm)
-    if (!inherits(a, "asset_config")) .asset_list_fields(a, nm, "simulation")   # seit 1.6.4 (K43 T1-N1, Entscheidung 11)
+    if (!inherits(a, "asset_config")) .asset_list_fields(a, nm, "simulation")   # seit 1.6.4
     cls_ok <- c("etf", "etn", "etc", "certificate", "etn_standard", "etn_deliverable")
     if (!is.character(a$asset_class) || length(a$asset_class) != 1L || !a$asset_class %in% cls_ok)
       chk_stop("a.m_sim_check_inputs_7", nm, paste(cls_ok[1:4], collapse = ", "))
@@ -315,7 +310,7 @@
     .sim_check_asset_fields(a, nm)
   }
   if (!strat_ok) .sim_memo_set("strategy", strategy)
-  if (!"date" %in% names(data)) chk_stop("a.date_fehlt", "simulation")   # seit 1.6.5 (FB-4) mit Hinweis
+  if (!"date" %in% names(data)) chk_stop("a.date_fehlt", "simulation")   # seit 1.6.5 mit Hinweis
   # Fonds-Wrapper: Asset-Name ist keine Kursspalte; gebraucht werden die inneren Spalten (.strategy_columns)
   wraps <- .sim_memo_val("wraps", strategy, function() .strategy_wrappers(strategy))
   if (length(coll <- intersect(wraps, names(data))))
@@ -325,13 +320,12 @@
     stop(chk_msg("a.m_sim_check_inputs_13", if (length(miss) == 1L) "Kursspalte" else "Kursspalten", paste(paste0("'", miss, "'", collapse = ", "),
                  if (length(miss) == 1L) "fehlt" else "fehlen"), paste(setdiff(names(data), "date"), collapse = ", ")))
   if (nrow(data) < 1L) stop(chk_msg("a.m_sim_check_inputs_14"))
-  # seit 1.6.4 kein Faktor als Datumsspalte (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+  # seit 1.6.4 kein Faktor als Datumsspalte (bis 1.6.3 still in Text umgewandelt)
   chk_col_nofactor(data, "date", "simulation")
   if (is.character(data$date)) {
     dd <- as.Date(data$date, format = "%Y-%m-%d")
     bad <- which(is.na(dd) & !is.na(data$date))
-    if (length(bad)) stop(sprintf("simulation: Spalte 'date' ist Text und Zeile %d ist kein Datum im Format JJJJ-MM-TT; vorher mit as.Date(..., format = ...) umwandeln.",
-                                  bad[1]))   # seit 1.6.4 ohne den Text der Zelle
+    if (length(bad)) stop(chk_msg("m.sim_check_inputs", bad[1]))   # seit 1.6.4 ohne den Text der Zelle
     data$date <- dd
     message("Hinweis: Spalte 'date' wurde von Text in Date umgewandelt.")
   } else if (inherits(data$date, "POSIXt")) {
@@ -343,7 +337,7 @@
   # In einer Studie (seit 1.5.1) nur einmal je Datumsspalte, wenn sie ohne Meldung durchging (kein NA, sortiert,
   # eindeutig); sonst je Lauf wie bisher mit Meldung bzw. Fehler
   dates_ok <- !is.null(.sim_memo_get("dates", data$date))
-  if (!dates_ok && anyNA(data$date)) stop(sprintf("simulation: Spalte 'date' enth\u00e4lt NA (erstmals in Zeile %d).", which(is.na(data$date))[1]))
+  if (!dates_ok && anyNA(data$date)) stop(chk_msg("m.sim_check_inputs_2", which(is.na(data$date))[1]))
   if (!dates_ok && is.unsorted(data$date)) {
     o <- order(data$date)
     data <- data[o, , drop = FALSE]; rownames(data) <- NULL
@@ -351,8 +345,7 @@
     message("Hinweis: 'data' war nicht aufsteigend nach Datum sortiert und wurde sortiert.")
   }
   if (!dates_ok && anyDuplicated(data$date))
-    stop(sprintf("simulation: Datum %s kommt in 'data' mehrfach vor (%d doppelte Zeilen); je Tag genau eine Zeile.",
-                 format(data$date[anyDuplicated(data$date)]), sum(duplicated(data$date))))
+    stop(chk_msg("m.sim_check_inputs_3", format(data$date[anyDuplicated(data$date)]), sum(duplicated(data$date))))
   if (!dates_ok) .sim_memo_set("dates", data$date)
   # Fonds-Wrapper: Anteilswert je Wrapper-Asset aus den inneren Spalten (wrapper.R) als Kursspalte mit dem
   # Asset-Namen anhaengen (NA vor dem Beginn und an Tagen ohne inneren Kurs); danach ist das Asset ein
@@ -378,9 +371,7 @@
   # Tage ohne echten Kurs: aus series_align() (Attribut 'filled') bzw. Zeilen, in denen alle Kurse NA sind
   # Attribut mit anderer Zeilenzahl (z. B. nach Zeilenauswahl) ist nicht zuordenbar (traegt keine Daten)
   if (!is.null(filled_attr) && (n_fa <- if (is.matrix(filled_attr)) nrow(filled_attr) else length(filled_attr)) != nrow(data)) {
-    warning(sprintf(paste0("simulation: Attribut 'filled' von 'data' hat %d Zeilen, 'data' aber %d (z. B. nach Zeilenauswahl einer ",
-                           "series_align()-Ausgabe); es wird ignoriert, aufgef\u00fcllte Tage gelten dann als Handelstage. ",
-                           "Zeitraum besser mit series_align(..., start =, end =) w\u00e4hlen."), n_fa, nrow(data)), call. = FALSE)
+    warning(chk_msg("m.sim_check_inputs_4", n_fa, nrow(data)), call. = FALSE)
     filled_attr <- NULL
   }
   pre_filled <- rep(FALSE, nrow(data))
@@ -394,7 +385,7 @@
   for (nm in names(strategy)) {
     v <- data[[nm]]
     if (!is.numeric(v)) stop(chk_msg("a.m_sim_check_inputs_17", nm))
-    # seit 1.6.4 (A-086) Schnellweg ohne NA: Bereich ueber min/max statt der Indexvektoren; nur bei einem Fehler wie
+    # seit 1.6.4 Schnellweg ohne NA: Bereich ueber min/max statt der Indexvektoren; nur bei einem Fehler wie
     # bisher ueber which() (gleiche Meldung, gleiche Reihenfolge der Pruefungen)
     if (length(v) && !is.object(v) && !anyNA(v)) {
       lo <- min(v); hi <- max(v)
@@ -402,7 +393,7 @@
     }
     bad <- which(!is.na(v) & !(is.finite(v) & v > 0))
     if (length(bad)) stop(chk_msg("a.m_sim_check_inputs_18", nm, format(data$date[bad[1]])))
-    # seit 1.6.4 (A-005, Entscheidung 103): Kurse von 1e-100 bis 1e100 (sonst laeuft die Stueckzahl Geld / Kurs ueber)
+    # seit 1.6.4: Kurse von 1e-100 bis 1e100 (sonst laeuft die Stueckzahl Geld / Kurs ueber)
     bad <- which(!is.na(v) & (v < 1e-100 | v > 1e100))
     if (length(bad)) chk_stop("fa.kurs_bereich", "simulation", nm, format(data$date[bad[1]]))
     ok <- which(!is.na(v))
@@ -451,10 +442,10 @@
     if (!((is.numeric(risk_free) && length(risk_free) == 1L && is.finite(risk_free)) ||
           (is.character(risk_free) && length(risk_free) == 1L && !is.na(risk_free) && nzchar(risk_free))))
       chk_stop("zahl_oder_spalte", "simulation", "risk_free")
-    # Spalte: nur Zahlen (Entscheidung 2; bis 1.6.3 Text und Wahrheitswerte ueber as.numeric, Faktoren als Codes)
+    # Spalte: nur Zahlen (bis 1.6.3 Text und Wahrheitswerte ueber as.numeric, Faktoren als Codes)
     if (is.character(risk_free) && risk_free %in% names(data)) {
       chk_col_type(data, risk_free, "simulation", "numerisch")
-      # seit 1.6.5 (MA2-5, Entscheidung 186 M8): keine Luecken und Zinsen > -100 % (bis 1.6.4 je nach Daten LOCF oder
+      # seit 1.6.5: keine Luecken und Zinsen > -100 % (bis 1.6.4 je nach Daten LOCF oder
       # still 0, Werte <= -100 fielen still aus Mittel und Streuung)
       chk_col_nona(data, risk_free, "simulation")
       bad <- which(data[[risk_free]] <= -100)
@@ -485,7 +476,7 @@
     tariff_env$church_k <- if (!is.null(church_tax) && church_tax > 0) church_tax / 100 else 0
     tariff_env$kapest_rate <- 0.25 / (1 + 0.25 * tariff_env$church_k)   # KapESt-Satz nach § 32d Abs. 1 EStG
     tariff_env$use_gp <- isTRUE(use_guenstigerpruefung)
-    tariff_env$rows <- NULL   # Jahreszeilen (data.frame), setzt .sim_engine_run
+    tariff_env$rows <- NULL   # Jahreszeilen (data.frame), setzt .sim_engine_finish
   }
 
   # marginal_tax_rate (wenn private_sale vorhanden)
@@ -495,8 +486,7 @@
     (isTRUE(a$asset_class %in% c("etn", "etc")) && isTRUE(a$deliverable))
   })))
   if (has_private_sale && is.null(marginal_tax_rate) && tax_mode == "person" && !tariff_on) {   # nur wenn § 23 besteuert wird
-    warning("simulation: Der Grenzsteuersatz ist nicht gesetzt (tax_profile(income = income_rate(marginal_rate))), die Strategie enth\u00e4lt aber Assets mit tax_regime = \"private_sale\"; ",
-            "Gewinne nach Paragraf 23 EStG werden dann m\u00f6glicherweise nicht korrekt besteuert. income_rate(marginal_rate) in Prozent angeben (z. B. 42).")
+    warning(chk_msg("a.m_is_private"))
   }
 
   # Kirchensteuer, Prozent-Konvention und Guenstigerpruefung: .tax_rates() (unten, nach der Gewichtssumme)
@@ -515,9 +505,7 @@
   total_weight <- .sim_memo_val("share", strategy, function() sum(sapply(strategy, function(a) a$share), na.rm = TRUE))
   if (abs(total_weight - 1.0) > 1e-6) {
     # seit 1.6.4 ohne die Eingabewerte (bis 1.6.3 "Aktuelle Gewichte: A=0.300, ..."); die Summe bleibt
-    stop(sprintf(
-      "simulation: Asset-Gewichte (share) summieren sich auf %.4f, m\u00fcssen aber exakt 1.0 ergeben (Anteile, z. B. 0.6 und 0.4).",
-      total_weight))
+    stop(chk_msg("m.frac_warn_2", total_weight))
   }
 
   # Steuersaetze (Kirchensteuer, Prozent -> Anteil, Guenstigerpruefung) im gemeinsamen Helfer (seit 1.1.0

@@ -8,7 +8,7 @@
  * ihre Aufgaben rechnet die C-Bibliothek slc. Registriert sind nur .Call-Routinen
  * unter Namen ohne Praefix; NAMESPACE laedt sie mit
  * useDynLib(SimLev, .registration = TRUE, .fixes = "C_"), in R heissen sie
- * daher C_<name> (z. B. C_sim_engine_run, gerufen von .sim_engine_run in R/sim_engine.R).
+ * daher C_<name> (z. B. C_sim_engine_run, gerufen von simulation() in R/simulation.R).
  * Dynamische Symbolsuche ist abgeschaltet. Registriert sind auch die Huellen der C-Bibliothek slc
  * (slc_r.cpp; Kerne slc*.cpp als Kopien aus core/, core/sync.py).
  */
@@ -22,6 +22,7 @@ extern "C" {
 /* research_core.cpp */
 extern SEXP C_proj_box_simplex(SEXP, SEXP, SEXP);
 extern SEXP C_qp_box_simplex(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_qp_max_ratio(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_min_cvar_core(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_min_cdar_core(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_quantile_reg_core(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -34,6 +35,9 @@ extern SEXP C_kendall_tau_core(SEXP, SEXP);
 extern SEXP C_roll_cov_core(SEXP, SEXP, SEXP);
 extern SEXP C_roll_max_core(SEXP, SEXP, SEXP);
 extern SEXP C_research_vec(SEXP, SEXP, SEXP, SEXP);
+/* indicator_core.cpp (Indikatorbibliothek, seit 1.6.6) */
+extern SEXP C_ind_mask(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_ind_run(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 /* slc_r.cpp (C-Bibliothek slc) */
 extern SEXP C_sl_version(void);
 extern SEXP C_sl_rng_seed(SEXP);
@@ -145,7 +149,7 @@ extern SEXP C_sl_estimate_trans_mat(SEXP, SEXP, SEXP);
 
 /* prep_r.cpp (seit 1.6.0: Kerne fuer Wirtsfunktionen, core/slc_prep.h) */
 extern SEXP C_sl_cal_fill(SEXP, SEXP, SEXP, SEXP, SEXP);
-extern SEXP C_sl_mom_score(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_mom_score(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_boot_path(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_pt_mt(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_qt_mt(SEXP, SEXP, SEXP, SEXP);
@@ -158,11 +162,25 @@ extern SEXP C_sl_child_guard(SEXP);
 extern SEXP C_sl_par_plan(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_tcop_fit(SEXP, SEXP, SEXP);
 extern SEXP C_sl_tcop_nu(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+/* cop_r.cpp (seit 1.6.6) */
+extern SEXP C_sl_cop_eval(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_cop_loglik(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_cop_tau(SEXP, SEXP, SEXP);
+extern SEXP C_sl_cop_tau_par(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_cop_tail(SEXP, SEXP, SEXP);
+extern SEXP C_sl_cop_fit(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_cop_select(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_cop_indep_test(SEXP, SEXP);
+/* cop_r.cpp: Vine-Copulas (seit 1.6.6) */
+extern SEXP C_sl_vine_fit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_vine_order(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_vine_sim(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
     /* research_core.cpp */
     {"proj_box_simplex", (DL_FUNC) &C_proj_box_simplex, 3},
     {"qp_box_simplex", (DL_FUNC) &C_qp_box_simplex, 8},
+    {"qp_max_ratio", (DL_FUNC) &C_qp_max_ratio, 5},
     {"min_cvar_core", (DL_FUNC) &C_min_cvar_core, 8},
     {"min_cdar_core", (DL_FUNC) &C_min_cdar_core, 5},
     {"quantile_reg_core", (DL_FUNC) &C_quantile_reg_core, 7},
@@ -175,6 +193,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"roll_cov_core", (DL_FUNC) &C_roll_cov_core, 3},
     {"roll_max_core", (DL_FUNC) &C_roll_max_core, 3},
     {"research_vec", (DL_FUNC) &C_research_vec, 4},
+    {"ind_mask", (DL_FUNC) &C_ind_mask, 4},
+    {"ind_run", (DL_FUNC) &C_ind_run, 7},
     /* slc_r.cpp (C-Bibliothek slc) */
     {"sl_version", (DL_FUNC) &C_sl_version, 0},
     {"sl_rng_seed", (DL_FUNC) &C_sl_rng_seed, 1},
@@ -286,7 +306,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"wd_tariff_compact", (DL_FUNC) &C_wd_tariff_compact, 2},
     /* prep_r.cpp (seit 1.6.0) */
     {"sl_cal_fill", (DL_FUNC) &C_sl_cal_fill, 5},
-    {"sl_mom_score", (DL_FUNC) &C_sl_mom_score, 4},
+    {"sl_mom_score", (DL_FUNC) &C_sl_mom_score, 7},
     {"sl_boot_path", (DL_FUNC) &C_sl_boot_path, 8},
     {"sl_pt_mt", (DL_FUNC) &C_sl_pt_mt, 4},
     {"sl_qt_mt", (DL_FUNC) &C_sl_qt_mt, 4},
@@ -299,6 +319,19 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_par_plan", (DL_FUNC) &C_sl_par_plan, 10},
     {"sl_tcop_fit", (DL_FUNC) &C_sl_tcop_fit, 3},
     {"sl_tcop_nu", (DL_FUNC) &C_sl_tcop_nu, 7},
+    /* cop_r.cpp (seit 1.6.6) */
+    {"sl_cop_eval", (DL_FUNC) &C_sl_cop_eval, 7},
+    {"sl_cop_loglik", (DL_FUNC) &C_sl_cop_loglik, 6},
+    {"sl_cop_tau", (DL_FUNC) &C_sl_cop_tau, 3},
+    {"sl_cop_tau_par", (DL_FUNC) &C_sl_cop_tau_par, 4},
+    {"sl_cop_tail", (DL_FUNC) &C_sl_cop_tail, 3},
+    {"sl_cop_fit", (DL_FUNC) &C_sl_cop_fit, 5},
+    {"sl_cop_select", (DL_FUNC) &C_sl_cop_select, 6},
+    {"sl_cop_indep_test", (DL_FUNC) &C_sl_cop_indep_test, 2},
+    /* cop_r.cpp: Vine-Copulas (seit 1.6.6) */
+    {"sl_vine_fit", (DL_FUNC) &C_sl_vine_fit, 9},
+    {"sl_vine_order", (DL_FUNC) &C_sl_vine_order, 4},
+    {"sl_vine_sim", (DL_FUNC) &C_sl_vine_sim, 12},
     {NULL, NULL, 0}
 };
 

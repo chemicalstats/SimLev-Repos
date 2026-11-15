@@ -28,7 +28,7 @@
   if (is.data.frame(x) && "date" %in% names(x)) {
     assets <- assets %||% setdiff(names(x)[vapply(x, is.numeric, TRUE)], "date")
     rd <- .dep_returns(x, assets, NULL, frequency)
-    # seit 1.6.5 (K13, CR2-F-8, Entscheidung 195 F1 Weg c): ist der letzte Abstand der Periodenenden kuerzer als die
+    # seit 1.6.5: ist der letzte Abstand der Periodenenden kuerzer als die
     # Haelfte des mittleren Abstands (angebrochene letzte Woche bzw. letzter Monat), faellt diese Periode aus ppy,
     # Mittelwert und Kovarianz; Daten bis zum Periodenende bleiben bitgleich
     if (nrow(rd) >= 3L) {
@@ -43,7 +43,7 @@
   if (is.null(colnames(R))) colnames(R) <- paste0("A", seq_len(ncol(R)))
   if (!is.null(assets)) {
     miss <- setdiff(assets, colnames(R))
-    if (length(miss)) stop(sprintf("Spalten fehlen: %s", paste(miss, collapse = ", ")))
+    if (length(miss)) stop(chk_msg("m.dep_returns", paste(miss, collapse = ", ")))
     R <- R[, assets, drop = FALSE]
   }
   if (!is.numeric(R)) stop(chk_msg("c.m_opt_returns"))
@@ -51,15 +51,15 @@
   list(R = R[stats::complete.cases(R), , drop = FALSE], ppy = switch(frequency, day = 252, week = 52, month = 12), dates = NULL)
 }
 
-# Eingabe x und assets der Optimierungsfunktionen (seit 1.6.4, K42 E4): assets NULL oder Namen ohne NA, doppelte und
-# 'date' (B-052, B-055); bei Kursdaten (Tabelle mit 'date') Datumsspalte kein Faktor und die Anlagen als Zahlenspalten
-# (B-040: keine Wahrheitswerte). Renditematrizen prueft .opt_returns.
+# Eingabe x und assets der Optimierungsfunktionen (seit 1.6.4): assets NULL oder Namen ohne NA, doppelte und
+# 'date'; bei Kursdaten (Tabelle mit 'date') Datumsspalte kein Faktor und die Anlagen als Zahlenspalten
+# (keine Wahrheitswerte). Renditematrizen prueft .opt_returns.
 .opt_check_x <- function(x, assets, fn) {
   .e4_names(assets, fn, "assets", null_ok = TRUE)
   if (is.data.frame(x) && "date" %in% names(x)) {
     chk_col_nofactor(x, "date", fn)
     if (!is.null(assets)) { chk_cols(x, assets, fn); for (a in assets) .e4_numcol(x, a, fn) }
-  } else if (is.data.frame(x)) {                                  # Renditetabelle: nur Zahlenspalten (B-040)
+  } else if (is.data.frame(x)) {                                  # Renditetabelle: nur Zahlenspalten
     for (a in intersect(assets %||% names(x), names(x))) .e4_numcol(x, a, fn)
   }
   invisible(x)
@@ -73,8 +73,7 @@
   bad <- which(is.infinite(R), arr.ind = TRUE)
   if (!nrow(bad)) return(invisible())
   cols <- unique(colnames(R)[bad[, 2]])
-  stop(sprintf("x: unendliche Rendite(n) (Inf/-Inf) in der Renditematrix, Spalte(n) %s (%d Wert(e), erster in Zeile %d); Renditen als endliche Anteile angeben (fehlende Werte als NA).",
-               paste0("'", cols, "'", collapse = ", "), nrow(bad), min(bad[bad[, 2] == bad[1, 2], 1])))
+  stop(chk_msg("m.opt_check_finite", paste0("'", cols, "'", collapse = ", "), nrow(bad), min(bad[bad[, 2] == bad[1, 2], 1])))
 }
 
 #' alpha pruefen: Tail-Wahrscheinlichkeit als Anteil in (0, 0.5]
@@ -82,12 +81,12 @@
 #' @noRd
 .opt_check_alpha <- function(alpha, fn) {
   if (is.numeric(alpha) && length(alpha) == 1 && is.finite(alpha) && alpha > 0 && alpha <= 0.5) return(invisible())
-  # seit 1.6.4 ohne den Wert, Hinweise wertfrei (Entscheidung 8, wie 12)
+  # seit 1.6.4 ohne den Wert, Hinweise wertfrei (wie 12)
   hint <- if (!is.factor(alpha) && is.numeric(alpha) && length(alpha) == 1 && is.finite(alpha)) {
     if (alpha >= 1) " - als Anteil angeben (Prozentangaben durch 100 teilen)"
     else if (alpha > 0.5) " - gemeint ist der Tail-Anteil, nicht das Konfidenzniveau (alpha = 1 - Konfidenzniveau)"
     else "" } else ""
-  stop(chk_msg("e.alpha_anteil", fn, hint))   # seit 1.6.5 aus der Tabelle (193, Paket E)
+  stop(chk_msg("e.alpha_anteil", fn, hint))   # seit 1.6.5 aus der Tabelle
 }
 
 # Je Zeile t von X: sum((x_t x_t' - S1)^2) / N wie nrm(.sl_tcrossprod(X[t, ]) - S1) (seit 1.6.3 blockweise ohne Schleife je
@@ -119,7 +118,7 @@
 #' 2022), robust gegen kleine Bewegungen und Ausreisser.
 #' @keywords internal
 #' @noRd
-.opt_cov <- function(R, type = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber")) {
+.opt_cov <- function(R, type = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")) {
   type <- match.arg(type)
   m <- .opt_cov_memo
   if (isTRUE(m$on) && identical(m$type, type) && identical(m$R, R)) {
@@ -142,7 +141,7 @@
     d2 <- nrm(S1 - diag(m, N))
     b2 <- min(d2, sum(.opt_lw_rows(X, S1)) / Tn^2)
     a2 <- d2 - b2
-    if (!isTRUE(d2 > 0)) chk_stop("e4.lw")                        # Entscheidung 73 (B-039): keine neue Rechnung
+    if (!isTRUE(d2 > 0)) chk_stop("e4.lw")                        # keine neue Rechnung
     Sh <- (b2 / d2) * diag(m, N) + (a2 / d2) * S1
     dimnames(Sh) <- dimnames(S)
     return(Sh * Tn / (Tn - 1))
@@ -168,13 +167,24 @@
     C2 <- e$vectors %m% diag(e$values, N) %m% t(e$vectors); C2 <- stats::cov2cor(C2)
     return(psd(C2 * outer(sd, sd)))
   }
-  # Gerber-Statistik (GS2): (n_konkordant - n_diskordant) / (n_konkordant + n_diskordant)
+  # Gerber-Statistik: Schwelle H = sd / 2, n_c konkordante, n_d diskordante Perioden (beide ueber bzw. unter der
+  # Schwelle). Seit 1.6.6 "gerber" wie im Aufsatz verwendet (Gerber et al. 2022,
+  # Gleichung A-3): (n_c - n_d) / (T - n_NN), n_NN = Perioden, in denen beide Renditen innerhalb der Schwelle liegen;
+  # positiv semidefinit, die Eigenwertkorrektur greift nur noch als Sicherung (kleinster Eigenwert unter 1e-12).
+  # "gerber_a1": bisherige Form (Gleichung A-1/3) (n_c - n_d) / (n_c + n_d) mit Eigenwertkorrektur (bis 1.6.5 "gerber").
   H <- 0.5 * sd
   Up <- sweep(R, 2, H, ">="); Dn <- sweep(R, 2, -H, "<=")
   Uu <- .sl_crossprod(Up * 1); Dd <- .sl_crossprod(Dn * 1); Ud <- .sl_crossprod(Up * 1, Dn * 1)
   nc <- Uu + Dd; nd <- Ud + t(Ud)
-  G <- ifelse(nc + nd > 0, (nc - nd) / (nc + nd), 0); diag(G) <- 1
-  psd(G * outer(sd, sd))
+  if (type == "gerber_a1") {
+    G <- ifelse(nc + nd > 0, (nc - nd) / (nc + nd), 0); diag(G) <- 1
+    return(psd(G * outer(sd, sd)))
+  }
+  den <- Tn - .sl_crossprod((!(Up | Dn)) * 1)
+  G <- ifelse(den > 0, (nc - nd) / den, 0); diag(G) <- 1
+  M <- G * outer(sd, sd); dimnames(M) <- dimnames(S)
+  ev <- .sl_eigen_sym(M, only.values = TRUE)$values
+  if (anyNA(ev) || min(ev) < 1e-12) psd(M) else M
 }
 
 #' Projektion auf {sum w = 1, lo <= w <= hi}
@@ -182,15 +192,16 @@
 #' @noRd
 .proj_capped_simplex <- function(v, lo, hi) .proj_box_simplex(as.numeric(v), as.numeric(lo), as.numeric(hi))
 
-#' FISTA mit adaptivem Neustart fuer min 0.5 w'Qw + c'w auf dem beschraenkten
-#' Simplex (Kern in C++: .qp_box_simplex)
+#' min 0.5 w'Qw + c'w auf dem beschraenkten Simplex (Kern in C++: .qp_box_simplex). Seit 1.6.6
+#' mit L = NaN: duales Verfahren der aktiven Menge nach Goldfarb & Idnani (1983) im Kern;
+#' nur wenn Q nicht positiv definit ist, FISTA mit adaptivem Neustart wie bisher (w0, maxit, tol; L = groesster
+#' Eigenwert, im Kern bestimmt)
 #' @keywords internal
 #' @noRd
 .qp_simplex <- function(Q, cvec, lo, hi, w0 = NULL, maxit = 20000L, tol = 1e-12) {
   N <- ncol(Q); Q <- as.matrix(Q); storage.mode(Q) <- "double"
-  L <- max(.sl_eigen_sym(Q, only.values = TRUE)$values, 1e-12)
   .qp_box_simplex(Q, as.numeric(cvec), as.numeric(lo), as.numeric(hi), as.numeric(w0 %||% rep(1 / N, N)),
-                  L, as.integer(maxit), tol)
+                  NaN, as.integer(maxit), tol)
 }
 
 #' Risikoparitaet mit Risikobudgets (Spinu 2013, gedaempftes Newton)
@@ -204,7 +215,7 @@
     H <- S + diag(b / y^2, N)
     dx <- .sl_solve_spd(H, g)                         # H symmetrisch positiv definit (Cholesky, slc)
     step <- 1
-    # seit 1.6.4 f(y) einmal je Schritt (B-107), wenn y > 0 (dann ohne Meldung); sonst wie bisher je Pruefung
+    # seit 1.6.4 f(y) einmal je Schritt, wenn y > 0 (dann ohne Meldung); sonst wie bisher je Pruefung
     fy <- if (isTRUE(all(y > 0))) f(y)
     while (any(y - step * dx <= 0) || f(y - step * dx) > (if (is.null(fy)) f(y) else fy) - 1e-4 * step * sum(g * dx)) {
       step <- step / 2; if (step < 1e-12) break }
@@ -221,7 +232,7 @@
   N <- ncol(S); if (N == 1) return(1)
   C <- stats::cov2cor(S)
   Dm <- (1 - C) / 2; Dm[Dm < 0] <- 0
-  # seit 1.6.5 (CR2-X17-1, Entscheidung 189) wie Lopez de Prado (2016), Stufe 1: Baum auf dem euklidischen Abstand der
+  # seit 1.6.5 wie Lopez de Prado (2016), Stufe 1: Baum auf dem euklidischen Abstand der
   # Spalten der Abstandsmatrix d = sqrt((1 - rho) / 2) (bis 1.6.4 direkt auf d)
   D <- .sl_dist(sqrt(Dm))
   ord <- .sl_hclust(D, method = "single")$order
@@ -241,15 +252,15 @@
   w / sum(w)
 }
 
-#' Minimaler CVaR (geglaettete Rockafellar-Uryasev-Formulierung, FISTA mit
-#' Schrittweitensuche und Neustart)
+#' Minimaler CVaR: seit 1.6.6 exaktes lineares Programm im Kern; nur im Rueckfall die geglaettete
+#' Rockafellar-Uryasev-Formulierung (FISTA mit Schrittweitensuche und Neustart)
 #' @keywords internal
 #' @noRd
 .min_cvar <- function(R, alpha, lo, hi, coarse = TRUE) {
   N <- ncol(R); R <- as.matrix(R); storage.mode(R) <- "double"; sc <- .sl_sd(as.vector(R))
   w <- .proj_capped_simplex(rep(1 / N, N), lo, hi)
   zeta <- stats::quantile(-drop(R %m% w), 1 - alpha, names = FALSE)
-  # seit 1.6.5 (K39, CR1-2): ohne die grobe Vorstufe (cvar_coarse = FALSE) nur die feine Glaettung 0,005 sd; der Kern
+  # seit 1.6.5: ohne die grobe Vorstufe (cvar_coarse = FALSE) nur die feine Glaettung 0,005 sd; der Kern
   # meldet als letzten Wert, ob die letzte Stufe die Schrittgrenze erreicht hat (dann immer eine Warnung)
   x <- .min_cvar_core(R, alpha, as.numeric(lo), as.numeric(hi), w, zeta, sc * (if (coarse) c(0.05, 0.005) else 0.005), 2000L)
   if (x[N + 1L] != 0) warning(chk_msg("c.cvar_grenze", "min_cvar", 2000L), call. = FALSE)
@@ -265,7 +276,8 @@
   v <- stats::quantile(D, 1 - alpha, names = FALSE); mean(D[D >= v])
 }
 
-#' Minimaler CDaR (projizierter Subgradient mit Mittelung)
+#' Minimaler CDaR: seit 1.6.6 exaktes lineares Programm im Kern; nur im Rueckfall projizierter Subgradient
+#' mit Mittelung
 #' @keywords internal
 #' @noRd
 .min_cdar <- function(R, alpha, lo, hi, iters = 3000L) {
@@ -289,12 +301,10 @@
   if (is.null(names(b))) {
     if (length(b) == 1) return(rep(as.numeric(b), length(nm)))
     if (length(b) == length(nm)) return(as.numeric(b))
-    stop(sprintf("%s: unbenannter Vektor der L\u00e4nge %d passt nicht zu %d Anlagen (Skalar, benannter Vektor oder ein Wert je Anlage in Spaltenreihenfolge).",
-                 what, length(b), length(nm)))
+    stop(chk_msg("m.opt_bounds", what, length(b), length(nm)))
   }
   unk <- setdiff(names(b), nm)
-  if (length(unk)) stop(sprintf("%s: unbekannte Anlage(n) %s; vorhanden: %s.", what, paste0("'", unk, "'", collapse = ", "),
-                                paste(nm, collapse = ", ")))
+  if (length(unk)) stop(chk_msg("m.opt_bounds_2", what, paste0("'", unk, "'", collapse = ", "), paste(nm, collapse = ", ")))
   v <- stats::setNames(rep(default, length(nm)), nm); v[names(b)] <- b; unname(v)
 }
 
@@ -306,13 +316,13 @@
   hi[hi == Inf] <- 1                                # Inf = keine Obergrenze; bei Long-only mit Summe 1 gleichwertig zu 1
   if (any(hi > 1)) {                                # vermutlich Prozent statt Anteil (26 statt 0.26)
     big <- which(hi > 1)
-    w <- simpleWarning(sprintf("upper: Obergrenze(n) > 1 (%s); Grenzen sind Anteile (0.26 = 26 %%), Werte > 1 wirken wie 1. Prozentangabe? Dann durch 100 teilen.",
+    w <- simpleWarning(chk_msg("m.opt_check_bounds_2",   # seit 1.6.6 aus der Tabelle
                                paste(sprintf("%s = %s", nm[big], format(hi[big])), collapse = ", ")))
     class(w) <- c("SimLevBoundsPercent", class(w)); warning(w)
   }
   if (any(lo < 0)) stop(chk_msg("c.m_opt_check_bounds"))   # seit 1.6.4 ohne Wert
   if (sum(lo) > 1 + 1e-12 || sum(hi) < 1 - 1e-12 || any(lo > hi))
-    stop(sprintf("Grenzen nicht erf\u00fcllbar (sum(lower) <= 1 <= sum(upper) und lower <= upper; hier sum(lower) = %g, sum(upper) = %g).", sum(lo), sum(hi)))
+    stop(chk_msg("m.opt_check_bounds", sum(lo), sum(hi)))
   list(lo = lo, hi = hi)
 }
 
@@ -322,14 +332,14 @@
 .opt_flat <- function(S, nm) nm[sqrt(pmax(diag(S), 0)) <= 1e-10]
 
 # Kovarianz nicht darstellbar (endliche Renditen mit Ueberlauf, z. B. um 1e160): klare Meldung statt Rohfehler bzw.
-# stiller Gewichte (seit 1.6.5, CR2-X49-1)
+# stiller Gewichte (seit 1.6.5)
 .opt_check_cov <- function(S, nm) {
   if (all(is.finite(S))) return(invisible())
   bad <- nm[vapply(seq_along(nm), function(j) !all(is.finite(S[, j])), TRUE)]
   chk_stop("c.cov_ueberlauf", "x", paste0("'", bad, "'", collapse = ", "))
 }
 
-# Hinweis zu cov = "ledoit_wolf" bei sehr verschiedenen Varianzen (seit 1.6.5, CR2-M-2, Entscheidung 189): groesste
+# Hinweis zu cov = "ledoit_wolf" bei sehr verschiedenen Varianzen (seit 1.6.5): groesste
 # zu kleinster Stichprobenvarianz ueber 100
 .opt_lw_hint <- function(R, fn) {
   if (ncol(R) < 2L || nrow(R) < 2L) return(invisible())
@@ -338,7 +348,7 @@
   invisible()
 }
 
-# Punkt "Max. Sharpe" der Effizienzgrenze (seit 1.6.5, CR2-X3-2): unter den Punkten mit Sharpe Ratio innerhalb relativ
+# Punkt "Max. Sharpe" der Effizienzgrenze (seit 1.6.5): unter den Punkten mit Sharpe Ratio innerhalb relativ
 # 1e-9 des Maximums der mit der hoechsten Rendite (sonst hinge die Wahl bei gleicher Sharpe Ratio an der letzten Stelle)
 .front_best <- function(f) {
   sh <- f$sharpe
@@ -364,12 +374,17 @@
     stop(chk_msg("c.m_mu_miss", method, paste0("'", nm[is.na(m)], "'", collapse = ", ")))
   rf <- risk_free / 100
   sharpe_of <- function(w, mm) (sum(w * mm) - rf) / sqrt(drop(t(w) %m% S %m% w))
+  # seit 1.6.6 ein quadratisches Programm nach Cornuejols & Tuetuencue (2007) im Kern (.qp_max_ratio): exaktes
+  # Optimum; nur wenn es nicht loesbar ist (keine Ueberrendite > 0 auf der zulaessigen Menge) oder die Kovarianz nicht
+  # positiv definit ist, die Suche entlang der Effizienzgrenze wie bis 1.6.5 (samt Hinweis c.sharpe_rand)
   best_sharpe <- function(mm) {
+    w <- .qp_max_ratio(S, as.numeric(mm), rf, lo, hi)
+    if (!anyNA(w)) return(w)
     lg <- seq(log(500), log(0.05), length.out = 30)
     ws <- vector("list", length(lg)); prev <- NULL
     for (k in seq_along(lg)) { ws[[k]] <- .qp_simplex(exp(lg[k]) * S, -mm, lo, hi, prev, tol = 1e-10); prev <- ws[[k]] }
     sh <- vapply(ws, sharpe_of, 0, mm = mm); k <- which.max(sh)
-    # seit 1.6.5 (K8, CR2-G-3 a): liegt das beste Rasterelement am Rand, das Raster in diese Richtung je Faktor 10
+    # seit 1.6.5 (a): liegt das beste Rasterelement am Rand, das Raster in diese Richtung je Faktor 10
     # verlaengern, bis die Sharpe Ratio nicht mehr steigt oder lambda * max(diag S) ausserhalb [1e-12, 1e12] liegt
     # (dann Hinweis); sonst unveraendert
     if (k == 1L || k == length(lg)) {
@@ -404,7 +419,7 @@
   w <- switch(method,
     equal = { if (!default_bounds) warning(chk_msg("c.m_fx_2")); rep(1 / N, N) },
     inverse_vol = { if (!default_bounds) warning(chk_msg("c.m_fx_3"))
-                    if (N == 1L) 1 else { v <- 1 / sqrt(diag(S)); v / sum(v) } },   # seit 1.6.5 eine Anlage: 1 (K38)
+                    if (N == 1L) 1 else { v <- 1 / sqrt(diag(S)); v / sum(v) } },   # seit 1.6.5 eine Anlage: 1
     min_variance = .qp_simplex(S, rep(0, N), lo, hi),
     mean_variance = { mu_miss(); .qp_simplex(risk_aversion * S, -m, lo, hi) },
     max_sharpe = { mu_miss(); best_sharpe(m) },
@@ -414,8 +429,8 @@
                       v <- .opt_bounds(budget, nm, 0, "budget")
                       if (any(v < 0) || sum(v) <= 0) stop(chk_msg("c.m_fx_5"))
                       v / sum(v) }
-                    # seit 1.6.5: eine Anlage Gewicht 1 (K38); Budget 0 = Gewicht 0, Risikoparitaet nur ueber die
-                    # Anlagen mit Budget > 0 (CR2-J-1, Entscheidung 189)
+                    # seit 1.6.5: eine Anlage Gewicht 1; Budget 0 = Gewicht 0, Risikoparitaet nur ueber die
+                    # Anlagen mit Budget > 0
                     if (N == 1L) 1 else if (all(b > 0)) .risk_parity(S, b) else {
                       pos <- b > 0; wr <- numeric(N)
                       wr[pos] <- if (sum(pos) == 1L) 1 else .risk_parity(S[pos, pos, drop = FALSE], b[pos] / sum(b[pos]))
@@ -423,7 +438,7 @@
     hrp = { if (!default_bounds) warning(chk_msg("c.m_fx_6")); .hrp(S) },
     min_cvar = .min_cvar(R, alpha, lo, hi, cvar_coarse),
     min_cdar = .min_cdar(R, alpha, lo, hi),
-    stop(sprintf("Unbekannte Methode '%s'.", method)))
+    stop(chk_msg("m.fx", method)))
   w[abs(w) < 1e-12] <- 0
   stats::setNames(w / sum(w), nm)
 }
@@ -455,14 +470,43 @@
 #' \tabular{ll}{
 #'   \code{min_variance} \tab minimale Varianz \cr
 #'   \code{mean_variance} \tab \eqn{\max \mu'w - \frac{\gamma}{2} w'\Sigma w} mit Risikoaversion \code{risk_aversion} \cr
-#'   \code{max_sharpe} \tab maximale Sharpe Ratio (Suche entlang der Effizienzgrenze) \cr
-#'   \code{max_diversification} \tab maximales Diversifikationsverhaeltnis \eqn{w'\sigma / \sqrt{w'\Sigma w}} (Choueifaty & Coignard 2008) \cr
+#'   \code{max_sharpe} \tab maximale Sharpe Ratio (seit 1.6.6 exaktes Optimum als ein quadratisches Programm nach Cornuejols & Tuetuencue 2007; bis 1.6.5 Suche entlang der Effizienzgrenze) \cr
+#'   \code{max_diversification} \tab maximales Diversifikationsverhaeltnis \eqn{w'\sigma / \sqrt{w'\Sigma w}} (Choueifaty & Coignard 2008; seit 1.6.6 exaktes Optimum wie \code{max_sharpe}) \cr
 #'   \code{risk_parity} \tab gleiche (oder vorgegebene, \code{budget}) Risikobeitraege (Spinu 2013) \cr
 #'   \code{hrp} \tab Hierarchical Risk Parity (Lopez de Prado 2016; Clusterbaum seit 1.6.5 wie dort auf dem euklidischen Abstand der Spalten von \eqn{d = \sqrt{(1 - \rho)/2}}) \cr
-#'   \code{min_cvar} \tab minimaler historischer CVaR (Rockafellar & Uryasev 2000, geglaettet) \cr
-#'   \code{min_cdar} \tab minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005) \cr
-#'   \code{inverse_vol}, \code{equal} \tab einfache Heuristiken
+#'   \code{min_cvar} \tab minimaler historischer CVaR (Rockafellar & Uryasev 2000; seit 1.6.6 exakt als lineares Programm, bis 1.6.5 geglaettet) \cr
+#'   \code{min_cdar} \tab minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005; seit 1.6.6 exakt als lineares Programm) \cr
+#'   \code{inverse_vol}, \code{equal} \tab einfache Heuristiken (\code{inverse_vol}: Gewichte proportional zu \eqn{1/\sigma_i}, \eqn{\sigma_i^2} aus der Diagonale der Kovarianz nach \code{cov}, also mit Mittelwertabzug; die Rotation \code{tactical_rotation(weighting = "inverse_vol")} rechnet ohne Mittelwertabzug, siehe dort)
 #' }
+#'
+#' Die quadratischen Programme (\code{min_variance}, \code{mean_variance}, \code{max_sharpe},
+#' \code{max_diversification}, [portfolio_frontier()]) loest SimLev seit 1.6.6
+#' mit dem dualen Verfahren der aktiven Menge nach Goldfarb & Idnani (1983) wie R quadprog, nur bei
+#' nicht positiv definiter Kovarianz (z. B. mehr Anlagen als Perioden) wie bis 1.6.5 mit FISTA; die
+#' Gewichte aendern sich dadurch nur in den letzten Stellen. \code{min_cvar} und \code{min_cdar}
+#' loesen seit 1.6.6 das lineare Programm von Rockafellar & Uryasev (2000) bzw. Chekhlov, Uryasev &
+#' Zabarankin (2005) exakt (Simplex-Verfahren); bis 1.6.5 lagen die Ergebnisse der Glaettung bzw.
+#' des Subgradientenverfahrens bis rund 0,3 \% ueber dem Optimum (Gewichte bis rund 4 Prozentpunkte
+#' daneben).
+#' Das lineare Programm minimiert den CVaR nach Rockafellar & Uryasev: das
+#' Mittel ueber genau die Masse \code{alpha} der schlechtesten Perioden, die
+#' Grenzperiode anteilig (wie \code{\link[=scenario_risk]{scenario_risk()}}). Die ausgewiesene Kennzahl
+#' \code{cvar} ist dagegen der historische CVaR wie in \code{\link[=result_analysis]{result_analysis()}} (Mittel
+#' aller Verluste ab dem Quantil nach Typ 7, wie PerformanceAnalytics). Bei
+#' ganzzahligem \code{alpha} mal Periodenzahl und ohne gleiche Werte stimmen
+#' beide ueberein, sonst unterscheiden sie sich leicht.
+#'
+#' \code{max_sharpe} und \code{max_diversification} loesen seit 1.6.6 ein einziges quadratisches
+#' Programm und liefern das exakte Optimum (Cornuejols & Tuetuencue 2007, Abschnitt 8.2): mit
+#' \eqn{y = \kappa w} (\eqn{\kappa > 0}) wird \eqn{y'\Sigma y} minimiert unter
+#' \eqn{(\mu - r_f)'y = 1} und \eqn{lower_i \sum_j y_j \le y_i \le upper_i \sum_j y_j}; die
+#' Gewichte sind \eqn{w = y / \sum_j y_j} (\code{max_diversification}: Volatilitaeten \eqn{\sigma}
+#' statt \eqn{\mu - r_f}). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio entlang der
+#' Effizienzgrenze (rund 55 Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit
+#' Grenzen in Einzelfaellen bis rund 1e-3. Hat kein zulaessiges Portfolio eine erwartete Rendite ueber
+#' \code{risk_free} (dann ist das Programm nicht loesbar) oder ist die Kovarianz nicht positiv
+#' definit, sucht SimLev wie bisher entlang der Effizienzgrenze, mit einem Hinweis, wenn das beste
+#' Portfolio am Rand des Suchbereichs liegt.
 #'
 #' Erwartete Renditen aus der Historie sind sehr unsicher; Verfahren, die sie
 #' nutzen (\code{max_sharpe}, \code{mean_variance}), reagieren stark auf
@@ -488,10 +532,12 @@
 #'   \code{hrp} und \code{inverse_vol} brechen bei Anlagen ohne Schwankung
 #'   (Volatilitaet 0, z. B. Geldmarkt mit festem Zins) mit Fehler ab; seit
 #'   1.6.5 erhaelt eine einzige Anlage in allen Verfahren das Gewicht 1 (ohne
-#'   Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Bei
-#'   \code{max_sharpe} und \code{max_diversification} wird der Suchbereich der
-#'   Risikoaversion (0,05 bis 500) seit 1.6.5 verlaengert, wenn das Optimum am
-#'   Rand liegt (sehr ruhige Anlagen, sehr kleine Praemie).
+#'   Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Suchen
+#'   \code{max_sharpe} und \code{max_diversification} entlang der
+#'   Effizienzgrenze (seit 1.6.6 nur noch, wenn ihr quadratisches Programm nicht
+#'   loesbar ist), wird der Suchbereich der Risikoaversion (0,05 bis 500) seit
+#'   1.6.5 verlaengert, wenn das Optimum am Rand liegt (sehr ruhige Anlagen,
+#'   sehr kleine Praemie).
 #' @param lower,upper Unter- und Obergrenzen der Gewichte als Anteil (0.6 =
 #'   60 %): Skalar fuer alle Anlagen, benannter Vektor (nicht genannte
 #'   Anlagen erhalten 0 bzw. 1; unbekannte Namen sind ein Fehler) oder
@@ -508,7 +554,15 @@
 #'   Wolf 2004), \code{"ewma"} (exponentiell gewichtet, Halbwertszeit ein
 #'   Viertel der Stichprobe, 5 bis 52 Perioden), \code{"denoise"}
 #'   (Marchenko-Pastur-Rauschfilter, Laloux et al. 1999) oder
-#'   \code{"gerber"} (Gerber-Statistik, Gerber et al. 2022).
+#'   \code{"gerber"} (Gerber-Statistik, Gerber et al. 2022) oder \code{"gerber_a1"}
+#'   (seit 1.6.6; bis 1.6.5 \code{"gerber"}).
+#'   \code{"ledoit_wolf"} rechnet wie Ledoit & Wolf (2004) und bezieht die
+#'   geschrumpfte Matrix auf den Teiler \eqn{T - 1} der Stichprobenkovarianz, also
+#'   mit dem Faktor \eqn{T/(T - 1)} gegenueber der Form mit Teiler \eqn{T} (etwa in
+#'   scikit-learn); bei \eqn{T = 104} sind die Varianzen so rund 1 \% groesser.
+#'   Die Gewichte von \code{min_variance}, \code{max_sharpe} und
+#'   \code{risk_parity} haengen davon nicht ab, \code{mean_variance} und die
+#'   ausgewiesene Volatilitaet leicht.
 #'   \code{"ledoit_wolf"} eignet sich fuer Anlagen aehnlicher Schwankung: das
 #'   Ziel (mittlere Varianz mal Einheitsmatrix) hebt die Varianz ruhiger
 #'   Anlagen an (z. B. Geldmarkt neben Aktien) und verschiebt die Gewichte;
@@ -517,13 +571,19 @@
 #'   Schwelle 0,5 Standardabweichungen; die Schwelle haengt an der
 #'   gewoehnlichen Standardabweichung, ein einzelner grosser Ausreisser kann
 #'   die Korrelation einer Anlage deshalb stark verzerren (robust nur gegen
-#'   kleine Bewegungen). \code{"denoise"} setzt alle Eigenwerte unter der
+#'   kleine Bewegungen). Seit 1.6.6 rechnet \code{"gerber"} die Form, die die Autoren verwenden (Gleichung A-3): (n_c -
+#'   n_d) / (T - n_NN) mit n_NN = Perioden, in denen beide Renditen innerhalb der Schwelle liegen;
+#'   sie ist positiv semidefinit. Die bisherige Form (n_c - n_d) / (n_c + n_d) (Gleichung A-1)
+#'   bleibt als \code{"gerber_a1"} waehlbar; sie ist bei vielen Anlagen oft nicht positiv
+#'   semidefinit, und ihre Eigenwertkorrektur kann die Matrix deutlich verschieben
+#'   (min_variance-Gewichte bis 14 Prozentpunkte anders als mit A-3). \code{"denoise"} setzt alle Eigenwerte unter der
 #'   Marchenko-Pastur-Grenze \eqn{(1 + \sqrt{N/T})^2} gleich; die Grenze gilt
 #'   fuer viele Anlagen, bei wenigen Anlagen (z. B. 2 oder 3) loescht sie auch
 #'   echte Korrelationen (bei N = 2 gilt jede Korrelation mit |r| < 0,275 als
 #'   Rauschen, wenn T = 120). \code{"ewma"}, \code{"denoise"} und
-#'   \code{"gerber"} heben Eigenwerte unter 1e-12 auf 1e-12 an (Renditen in
-#'   sehr kleiner Einheit vorher skalieren).
+#'   \code{"gerber_a1"} heben Eigenwerte unter 1e-12 auf 1e-12 an, \code{"gerber"} nur,
+#'   wenn ein Eigenwert darunter liegt (Renditen in sehr kleiner Einheit vorher
+#'   skalieren).
 #' @param mu Optional erwartete Renditen in Prozent p. a. (5 = 5 %), endlich,
 #'   ohne NA: benannter Vektor (unbekannte Namen sind ein Fehler), unbenannter
 #'   Vektor mit genau einem Wert je Anlage (in der Reihenfolge der Spalten)
@@ -568,6 +628,8 @@
 #'   \code{FALSE} nur in der feinen Stufe - je nach Daten bis rund 40 % schneller, die Gewichte
 #'   aendern sich etwa in der 5. Nachkommastelle (seit 1.6.5). Erreicht die
 #'   letzte Stufe die Schrittgrenze (2000 Schritte), warnt die Funktion.
+#'   Seit 1.6.6 ohne Wirkung, solange das lineare Programm loest (Regelfall); Glaettung und Warnung
+#'   gelten nur im Rueckfall.
 #' @return Objekt der Klasse \code{SimLevOptimization}, eine Liste mit
 #'   \describe{
 #'     \item{weights}{Benannter Gewichtsvektor (Anteile, Summe 1).}
@@ -595,7 +657,11 @@
 #' @references Ledoit, O. & Wolf, M. (2004), Journal of Multivariate Analysis
 #'   88(2); Spinu, F. (2013), SSRN 2297383; Lopez de Prado, M. (2016), Journal
 #'   of Portfolio Management 42(4); Rockafellar, R. T. & Uryasev, S. (2000),
-#'   Journal of Risk 2(3); Michaud, R. (1998), Efficient Asset Management.
+#'   Journal of Risk 2(3); Michaud, R. (1998), Efficient Asset Management;
+#'   Choueifaty, Y. & Coignard, Y. (2008), Journal of Portfolio Management 35(1);
+#'   Goldfarb, D. & Idnani, A. (1983), Mathematical Programming 27(1);
+#'   Cornuejols, G. & Tuetuencue, R. (2007), Optimization Methods in Finance,
+#'   Cambridge University Press.
 #' @examples
 #' set.seed(1); R <- matrix(rnorm(520 * 3, c(0.002, 0.001, 0.0005), c(0.03, 0.02, 0.01)), 520, byrow = TRUE)
 #' colnames(R) <- c("aktien", "reits", "anleihen")
@@ -605,19 +671,19 @@
 portfolio_optimize <- function(x, assets = NULL,
                                method = c("min_variance", "max_sharpe", "mean_variance", "max_diversification",
                                           "risk_parity", "hrp", "min_cvar", "min_cdar", "inverse_vol", "equal"),
-                               lower = 0, upper = 1, cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber"), mu = NULL, risk_free = 0,
+                               lower = 0, upper = 1, cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1"), mu = NULL, risk_free = 0,
                                risk_aversion = 4, budget = NULL, alpha = 0.05, frequency = c("week", "day", "month"),
                                resample = 0L, block = NULL, seed = NULL, cvar_coarse = TRUE) {
   method <- match.arg(method); cov <- match.arg(cov); frequency <- match.arg(frequency)
-  fn <- "portfolio_optimize"                                      # seit 1.6.4 vor der Rechnung (K42 E4)
-  chk_bool1(cvar_coarse, fn, "cvar_coarse")                       # seit 1.6.5 (K39)
+  fn <- "portfolio_optimize"                                      # seit 1.6.4 vor der Rechnung
+  chk_bool1(cvar_coarse, fn, "cvar_coarse")                       # seit 1.6.5
   .opt_check_x(x, assets, fn)
-  chk_num1(risk_free, fn, "risk_free")                            # B-018
-  chk_num1(risk_aversion, fn, "risk_aversion", lo = 0)            # B-018
-  .e4_count(resample, fn, "resample", lo = 0)                     # B-018
+  chk_num1(risk_free, fn, "risk_free")
+  chk_num1(risk_aversion, fn, "risk_aversion", lo = 0)
+  .e4_count(resample, fn, "resample", lo = 0)
   if (!is.null(block)) chk_num1(block, fn, "block", lo = 1)
   rr <- .opt_returns(x, assets, frequency); R <- rr$R; nm <- colnames(R); N <- ncol(R)
-  if (nrow(R) < N + 5) stop(sprintf("Zu wenige Beobachtungen f\u00fcr die Optimierung (%d Perioden f\u00fcr %d Anlagen, mindestens %d).", nrow(R), N, N + 5))
+  if (nrow(R) < N + 5) stop(chk_msg("m.portfolio_optimize", nrow(R), N, N + 5))
   b <- .opt_check_bounds(lower, upper, nm); lo <- b$lo; hi <- b$hi
   .opt_check_alpha(alpha, "portfolio_optimize")
   if (!is.null(mu)) {                               # wie lower/upper: Skalar, benannt (Namen pruefen) oder ein Wert je Spalte
@@ -630,7 +696,7 @@ portfolio_optimize <- function(x, assets = NULL,
   memo_alt <- mget(c("on", "R", "type", "val", "wo"), envir = .opt_cov_memo, ifnotfound = list(NULL))
   on.exit(list2env(memo_alt, .opt_cov_memo), add = TRUE)
   .opt_cov_memo$on <- TRUE; .opt_cov_memo$R <- R; .opt_cov_memo$type <- cov; .opt_cov_memo$val <- NULL
-  # nur die Gewichte (portfolio_rolling, seit 1.6.4, T3-R7): .opt_summary prueft nur die Volatilitaet mit ihrer Warnung
+  # nur die Gewichte (portfolio_rolling, seit 1.6.4): .opt_summary prueft nur die Volatilitaet mit ihrer Warnung
   wo <- inherits(x, "SimLevOptReturns") && isTRUE(x$weights_only); .opt_cov_memo$wo <- wo
   if (cov == "ledoit_wolf" && !wo) .opt_lw_hint(R, fn)
   w <- core(R)
@@ -733,12 +799,12 @@ plot.SimLevOptimization <- function(x, ...) {
 #' ef
 #' head(ef$frontier, 3)
 #' @export
-portfolio_frontier <- function(x, assets = NULL, n = 40L, lower = 0, upper = 1, cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber"),
+portfolio_frontier <- function(x, assets = NULL, n = 40L, lower = 0, upper = 1, cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1"),
                                risk_free = 0, frequency = c("week", "day", "month")) {
   cov <- match.arg(cov); frequency <- match.arg(frequency)
-  fn <- "portfolio_frontier"                                      # seit 1.6.4 vor der Rechnung (K42 E4)
+  fn <- "portfolio_frontier"                                      # seit 1.6.4 vor der Rechnung
   .opt_check_x(x, assets, fn)
-  .e4_count(n, fn, "n", hi = SL_MAX_GITTER)       # B-011, B-038 (Obergrenze wie n_grid)
+  .e4_count(n, fn, "n", hi = SL_MAX_GITTER)       # Obergrenze wie n_grid
   chk_num1(risk_free, fn, "risk_free")
   rr <- .opt_returns(x, assets, frequency); R <- rr$R; nm <- colnames(R)
   b <- .opt_check_bounds(lower, upper, nm); lo <- b$lo; hi <- b$hi
@@ -796,7 +862,13 @@ plot.SimLevFrontier <- function(x, ...) {
 #' Jahres, deren Datum mindestens \code{window} Jahre (\code{window * 365.25}
 #' Tage, gerundet) nach dem ersten Datum liegt. Das Fenster umfasst die
 #' Zeilen mit Datum im Zeitraum (Termin - \code{window * 365.25} Tage,
-#' Termin]. Argumentfehler (unbekanntes \code{method}, unbekannte
+#' Termin]. Seit 1.6.6 mit \code{periods}: Das Fenster umfasst die letzten
+#' \code{periods} Renditen der Haeufigkeit \code{frequency}, also die Zeilen
+#' vom \code{periods}-ten Periodenende vor dem Termin bis zum Termin
+#' (Periodenende = letzte Zeile einer ISO-Woche bzw. eines Monats, bei
+#' \code{"day"} jede Zeile; der Termin zaehlt als letztes Ende);
+#' Entscheidungstermine sind die Termine, vor denen es mindestens
+#' \code{periods} Periodenenden gibt. Argumentfehler (unbekanntes \code{method}, unbekannte
 #' Argumente in \code{...}, unerfuellbare Grenzen) brechen sofort ab.
 #' Schlaegt eine Optimierung an einem Termin fehl (z. B. zu wenige Perioden
 #' im Fenster), gilt dort Gleichgewichtung; die Funktion warnt mit der Anzahl
@@ -815,6 +887,10 @@ plot.SimLevFrontier <- function(x, ...) {
 #'   \code{"quarter"} oder \code{"year"}.
 #' @param frequency Renditefrequenz innerhalb des Fensters: \code{"week"}
 #'   (Standard, ISO-Woche), \code{"day"} oder \code{"month"}.
+#' @param periods Seit 1.6.6: Fensterlaenge als Zahl der Perioden von
+#'   \code{frequency} (ganze Zahl >= 2, z. B. 26 Wochen oder 18 Monate)
+#'   statt in Jahren; schliesst \code{window} aus (\code{window} dann nur mit
+#'   dem Standardwert 3). \code{NULL} (Standard) = Fenster aus \code{window}.
 #' @param ... Weitere Argumente fuer [portfolio_optimize()] (\code{lower},
 #'   \code{upper}, \code{cov}, \code{mu}, \code{risk_free}, \code{budget},
 #'   \code{alpha}, \code{resample}, ...).
@@ -840,23 +916,30 @@ plot.SimLevFrontier <- function(x, ...) {
 #' w
 #' @export
 portfolio_rolling <- function(data, assets, method = "min_variance", window = 3, every = c("month", "quarter", "year"),
-                                 frequency = c("week", "day", "month"), ...) {
+                                 frequency = c("week", "day", "month"), periods = NULL, ...) {
   every <- match.arg(every); frequency <- match.arg(frequency)
   fn <- "portfolio_rolling"
   # Argumentfehler sofort melden (sonst schluege jeder Termin fehl)
   allowed <- eval(formals(portfolio_optimize)$method)
   if (!is.character(method) || length(method) != 1 || !method %in% allowed)   # seit 1.6.4 ohne Wert
-    stop(sprintf("portfolio_rolling: unbekanntes Verfahren; erlaubt: %s.", paste(allowed, collapse = ", ")))
+    stop(chk_msg("m.portfolio_rolling", paste(allowed, collapse = ", ")))
   dots <- list(...)
   if ((length(dots) && is.null(names(dots))) || any(names(dots) == ""))
     stop(chk_msg("c.m_portfolio_rolling"))
-  # seit 1.6.4 einheitlich (Entscheidung 21); x und assets setzt portfolio_rolling selbst
+  # seit 1.6.4 einheitlich; x und assets setzt portfolio_rolling selbst
   chk_dots(names(dots), setdiff(names(formals(portfolio_optimize)), c("x", "assets", "method", "frequency")), fn,
            taken = c("x", "assets", "method", "frequency"))
-  chk_jahre(window, fn, "window")                                 # B-098, Entscheidung 70 (ganze Jahre 1 bis 100)
+  chk_jahre(window, fn, "window")                                 # (ganze Jahre 1 bis 100)
+  # seit 1.6.6: Fenster wahlweise als Zahl der Perioden von frequency (periods, ganze Zahl >= 2
+  # wie vol_window in tactical_rotation); schliesst window aus (window dann nur mit dem Standardwert 3)
+  if (!is.null(periods)) {
+    chk_int1(periods, fn, "periods", lo = 2, hi = 2147483647)
+    if (!identical(as.numeric(window), 3)) chk_stop("m.window_periods", fn)
+    periods <- as.integer(periods)
+  }
   .e4_names(assets, fn, "assets")
   if (!is.data.frame(data) || !"date" %in% names(data)) stop(chk_msg("c.m_portfolio_rolling_2"))
-  miss <- setdiff(assets, names(data)); if (length(miss)) stop(sprintf("Spalten fehlen: %s", paste(miss, collapse = ", ")))
+  miss <- setdiff(assets, names(data)); if (length(miss)) stop(chk_msg("m.dep_returns", paste(miss, collapse = ", ")))
   chk_col_nofactor(data, "date", fn); for (a in assets) .e4_numcol(data, a, fn)
   .opt_check_bounds(dots$lower %||% 0, dots$upper %||% 1, assets)
   .opt_check_alpha(dots$alpha %||% 0.05, "portfolio_rolling")
@@ -864,14 +947,22 @@ portfolio_rolling <- function(data, assets, method = "min_variance", window = 3,
   data <- .dep_sort_dates(data, "data")
   d <- data$date; n <- length(d); N <- length(assets)
   rows <- .period_last(d, every)
-  first_ok <- d[1] + round(window * 365.25)
-  rows <- rows[d[rows] >= first_ok]
+  if (is.null(periods)) {
+    first_ok <- d[1] + round(window * 365.25)
+    rows <- rows[d[rows] >= first_ok]
+  } else {
+    pre <- .roll_prep(data, d, assets, frequency)
+    lo_p <- .roll_lo_periods(rows, pre$brk, periods, frequency, pre$kidx)
+    rows <- rows[!is.na(lo_p)]; lo_p <- lo_p[!is.na(lo_p)]
+  }
   if (!length(rows)) stop(chk_msg("c.m_portfolio_rolling_3"))
   msg <- character(length(rows))
-  # seit 1.6.4 (T3-R7) wie Python: Kurse, Logarithmen und Periodenwechsel einmal vorab, je Termin nur die Renditen des
+  # seit 1.6.4 wie Python: Kurse, Logarithmen und Periodenwechsel einmal vorab, je Termin nur die Renditen des
   # Fensters und die Gewichte (ohne die verworfenen Kennzahlen); gleiche Bits und Meldungen wie je Fenster
-  pre <- .roll_prep(data, d, assets, frequency)
-  lo_all <- findInterval(as.numeric(d[rows] - round(window * 365.25)), as.numeric(d)) + 1L   # erste Zeile mit d > d[i] - Fenster
+  if (is.null(periods)) {
+    pre <- .roll_prep(data, d, assets, frequency)
+    lo_all <- findInterval(as.numeric(d[rows] - round(window * 365.25)), as.numeric(d)) + 1L   # erste Zeile mit d > d[i] - Fenster
+  } else lo_all <- lo_p
   M <- matrix(vapply(seq_along(rows), function(k) {
     i <- rows[k]
     w <- tryCatch(withCallingHandlers({
@@ -883,19 +974,39 @@ portfolio_rolling <- function(data, assets, method = "min_variance", window = 3,
   }, numeric(N)), ncol = N, byrow = TRUE)
   colnames(M) <- assets
   failed <- which(nzchar(msg))
-  if (length(failed)) warning(sprintf("portfolio_rolling: Optimierung an %d von %d Terminen fehlgeschlagen (erster am %s: %s); dort Gleichgewichtung. Termine im Attribut 'failed_dates'.",
-                                      length(failed), length(rows), format(d[rows[failed[1]]]), msg[failed[1]]))
+  if (length(failed)) warning(chk_msg("m.portfolio_rolling_2", length(failed), length(rows), format(d[rows[failed[1]]]), msg[failed[1]]))
   H <- .hold_rows(n, rows, M); H[seq_len(rows[1] - 1L), ] <- 1 / N
   out <- .as_weights(d, H, paste("rolling", method))
   attr(out, "decision_rows") <- rows
   attr(out, "failed_dates") <- d[rows[failed]]
-  # seit 1.6.5 (E-T3-4): Umschlag je Termin, Summe |w_neu - w_vorher| der Zielgewichte (vor dem ersten Termin gleich
+  # seit 1.6.5: Umschlag je Termin, Summe |w_neu - w_vorher| der Zielgewichte (vor dem ersten Termin gleich
   # gewichtet)
   attr(out, "turnover") <- rowSums(abs(M - rbind(rep(1 / N, N), M[-length(rows), , drop = FALSE])))
   out
 }
 
-# Vorabrechnung fuer portfolio_rolling (seit 1.6.4, T3-R7; Gegenstueck Python _roll_prep, seit 1.5.1): Kurse je
+# Fensteranfang je Termin bei portfolio_rolling(periods = ) (seit 1.6.6; Gegenstuecke Python
+# _roll_lo_periods, Julia _roll_lo_periods): das Fenster reicht ueber die letzten periods + 1 Periodenenden bis zum Termin
+# (Ende = letzte Zeile einer ISO-Woche bzw. eines Monats, der Termin selbst ist das letzte Ende; bei "day" jede Zeile),
+# also periods Renditen; NA, wenn es vor dem Termin weniger Enden gibt (kein Termin)
+.roll_lo_periods <- function(rows, brk, periods, frequency, kidx = NULL) {
+  if (frequency == "day") {
+    # seit 1.6.6: periods gemeinsame Handelstage (kidx, .dep_trading) bis zum Termin; bis 1.6.5
+    # periods Zeilen (rows - periods)
+    k <- findInterval(rows, kidx) + 1L - periods - 1L
+    lo <- rep(NA_integer_, length(rows))
+    lo[k >= 1L] <- kidx[k[k >= 1L]]
+  } else {
+    ends <- if (is.null(brk)) integer(0) else which(brk)
+    k <- findInterval(rows - 1L, ends) + 1L - periods
+    lo <- rep(NA_integer_, length(rows))
+    lo[k >= 1L] <- ends[k[k >= 1L]]
+  }
+  lo[lo < 1L] <- NA_integer_
+  lo
+}
+
+# Vorabrechnung fuer portfolio_rolling (seit 1.6.4; Gegenstueck Python _roll_prep, seit 1.5.1): Kurse je
 # Spalte, unzulaessige Kurse (kumuliert), letzte vorhandene Zeile je Tag (Fortschreiben), Logarithmen (unzulaessige
 # Kurse als NA, sie gehen nur in Fenster ein, die .dep_check_prices ablehnt) und Periodenwechsel (ISO-Woche bzw. Monat)
 .roll_prep <- function(data, d, assets, frequency) {
@@ -915,7 +1026,8 @@ portfolio_rolling <- function(data, assets, method = "min_variance", window = 3,
     if (is.null(key)) key <- if (frequency == "week") format(d, "%G-%V") else format(d, "%Y-%m")
     brk <- key[-1] != key[-n]
   }
-  list(V = V, nbad = nbad, idx = idx, lv = lv, brk = brk, d = d)
+  kidx <- if (frequency == "day") which(.dep_trading(data, assets, as.numeric(d)))   # seit 1.6.6
+  list(V = V, nbad = nbad, idx = idx, lv = lv, brk = brk, d = d, kidx = kidx)
 }
 
 # Renditen des Fensters lo..hi wie .opt_returns(.dep_returns(Fenster)): Pruefung der Kurse, Fortschreiben nur im
@@ -924,8 +1036,14 @@ portfolio_rolling <- function(data, assets, method = "min_variance", window = 3,
 .roll_returns <- function(pre, lo, hi, assets, frequency) {
   for (j in seq_along(assets)) if (pre$nbad[hi + 1L, j] > pre$nbad[lo, j])
     .dep_check_prices(pre$V[lo:hi, j], assets[j], pre$d[lo:hi])  # meldet wie je Fenster
-  e <- if (frequency == "day" || hi == lo) lo:hi else c(lo - 1L + which(pre$brk[lo:(hi - 1L)]), hi)
-  L <- pre$lv[e, , drop = FALSE]; L[pre$idx[e, , drop = FALSE] < lo] <- NA_real_
+  # "day" seit 1.6.6: gemeinsame Handelstage im Fenster, Basis der ersten Rendite der letzte
+  # solche Tag bis lo (wie bisher der fortgeschriebene Kurs in Zeile lo); bis 1.6.5 alle Zeilen lo..hi
+  e <- if (frequency == "day") {
+    j <- findInterval(c(lo, hi), pre$kidx)
+    if (j[2L] >= 1L) pre$kidx[max(j[1L], 1L):j[2L]] else integer(0)
+  } else if (hi == lo) lo:hi else c(lo - 1L + which(pre$brk[lo:(hi - 1L)]), hi)
+  L <- pre$lv[e, , drop = FALSE]
+  if (frequency != "day") L[pre$idx[e, , drop = FALSE] < lo] <- NA_real_   # "day": nur Tage mit Kurs (Handelstage)
   R <- if (length(e) > 1L) diff(L) else L[0L, , drop = FALSE]
   ok <- stats::complete.cases(R)
   if (frequency == "day") ok <- ok & rowSums(abs(R) > 0) > 0
@@ -978,7 +1096,7 @@ portfolio_rolling <- function(data, assets, method = "min_variance", window = 3,
 #' portfolio_risk_contributions(R, w, measure = "cvar", alpha = 0.05)
 #' @export
 portfolio_risk_contributions <- function(x, weights, measure = c("volatility", "cvar"), alpha = 0.05,
-                               frequency = c("week", "day", "month"), cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber")) {
+                               frequency = c("week", "day", "month"), cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")) {
   measure <- match.arg(measure); frequency <- match.arg(frequency); cov <- match.arg(cov)
   fn <- "portfolio_risk_contributions"
   .opt_check_alpha(alpha, "portfolio_risk_contributions")
@@ -987,25 +1105,24 @@ portfolio_risk_contributions <- function(x, weights, measure = c("volatility", "
   if (is.factor(weights) || !is.numeric(weights) || !is.null(dim(weights)) || is.null(names(weights)) || any(names(weights) == "") ||
       any(!is.finite(weights)))
     stop(chk_msg("c.m_portfolio_risk_contribut"))
-  if (anyDuplicated(names(weights))) chk_stop("e2.doppelt", fn, "weights")   # B-052
+  if (anyDuplicated(names(weights))) chk_stop("e2.doppelt", fn, "weights")
   if ("date" %in% names(weights)) chk_stop("e4.date", fn, "weights")
   avail <- if (is.data.frame(x) && "date" %in% names(x)) setdiff(names(x), "date") else colnames(as.matrix(x)) %||% paste0("A", seq_len(NCOL(x)))
   unk <- setdiff(names(weights), avail)
-  if (length(unk)) stop(sprintf("weights: unbekannte Anlage(n) %s; vorhanden: %s.", paste0("'", unk, "'", collapse = ", "),
-                                paste(setdiff(avail, "date"), collapse = ", ")))
+  if (length(unk)) stop(chk_msg("m.portfolio_risk_contributions", paste0("'", unk, "'", collapse = ", "), paste(setdiff(avail, "date"), collapse = ", ")))
   .opt_check_x(x, names(weights), fn)
   rr <- .opt_returns(x, names(weights), frequency); R <- rr$R; w <- weights[colnames(R)]
   if (measure == "volatility") {
-    # seit 1.6.4 (B-072) S auch fuer das Diversifikationsverhaeltnis, wenn .opt_cov ohne Warnung blieb
+    # seit 1.6.4 S auch fuer das Diversifikationsverhaeltnis, wenn .opt_cov ohne Warnung blieb
     quiet <- TRUE
     S <- withCallingHandlers(.opt_cov(R, cov), warning = function(w) quiet <<- FALSE) * rr$ppy
     tot <- sqrt(drop(t(w) %m% S %m% w))
-    if (!isTRUE(abs(tot) > 0)) chk_stop("e4.risiko0", fn)          # Entscheidung 73 (B-039)
+    if (!isTRUE(abs(tot) > 0)) chk_stop("e4.risiko0", fn)
     mc <- drop(S %m% w) / tot; rc <- w * mc
   } else {
     rp <- drop(R %m% w); L <- -rp; v <- stats::quantile(L, 1 - alpha, names = FALSE); tail <- L >= v
     mc <- colMeans(-R[tail, , drop = FALSE]); rc <- mc * w; tot <- sum(rc)   # Grenzbeitrag auch fuer Gewicht 0
-    if (!isTRUE(abs(tot) > 0)) chk_stop("e4.risiko0", fn)          # Entscheidung 73 (B-039)
+    if (!isTRUE(abs(tot) > 0)) chk_stop("e4.risiko0", fn)
   }
   out <- data.frame(asset = names(w), weight = unname(w), contribution = unname(rc), share = unname(rc / tot),
                     marginal = unname(mc), stringsAsFactors = FALSE)
@@ -1093,13 +1210,13 @@ portfolio_cpcv <- function(x, assets = NULL, methods = c("equal", "inverse_vol",
                            n_groups = 6L, test_groups = 2L, purge = 2L, embargo = 2L,
                            frequency = c("week", "day", "month")) {
   frequency <- match.arg(frequency)
-  fn <- "portfolio_cpcv"                                          # seit 1.6.4 vor der Rechnung (K42 E4)
+  fn <- "portfolio_cpcv"                                          # seit 1.6.4 vor der Rechnung
   .opt_check_x(x, assets, fn)
-  # seit 1.6.4 Bausteine der Tabelle eingabe (ohne Wert); Obergrenze wie Entscheidung 16
+  # seit 1.6.4 Bausteine der Tabelle eingabe (ohne Wert); Obergrenze
   .e4_count(n_groups, fn, "n_groups", lo = 2); .e4_count(test_groups, fn, "test_groups")
   .e4_count(purge, fn, "purge", lo = 0); .e4_count(embargo, fn, "embargo", lo = 0)
   if (test_groups >= n_groups) stop(chk_msg("c.m_portfolio_cpcv"))
-  if (is.character(methods)) .e4_names(methods, fn, "methods", no_date = FALSE)   # B-052
+  if (is.character(methods)) .e4_names(methods, fn, "methods", no_date = FALSE)
   rr <- .opt_returns(x, assets, frequency); R <- rr$R; Tn <- nrow(R)
   specs <- if (is.character(methods)) stats::setNames(lapply(methods, function(m) list(method = m)), methods) else methods
   if (!is.list(specs) || !length(specs) || is.null(names(specs)) || any(names(specs) == ""))
@@ -1112,7 +1229,7 @@ portfolio_cpcv <- function(x, assets = NULL, methods = c("equal", "inverse_vol",
     if (!is.null(sp$method) && !(is.character(sp$method) && length(sp$method) == 1L && !is.na(sp$method)))
       chk_stop("text", fn, sprintf("methods$%s$method", nm))     # seit 1.6.4
     if (!is.null(sp$method) && !sp$method %in% allowed)
-      stop(sprintf("portfolio_cpcv: unbekanntes Verfahren '%s'; erlaubt: %s.", sp$method, paste(allowed, collapse = ", ")))
+      stop(chk_msg("m.portfolio_cpcv", sp$method, paste(allowed, collapse = ", ")))
     bad <- setdiff(names(sp), setdiff(names(formals(portfolio_optimize)), c("x", "assets", "frequency")))
     if (length(bad)) stop(chk_msg("c.m_portfolio_cpcv_4", nm, paste0("'", bad, "'", collapse = ", ")))
   }
@@ -1141,10 +1258,8 @@ portfolio_cpcv <- function(x, assets = NULL, methods = c("equal", "inverse_vol",
     }
   }
   fl <- if (length(fails)) do.call(rbind, fails) else NULL
-  if (!length(rows)) stop(sprintf("portfolio_cpcv: keine Optimierung erfolgreich (z. B. '%s' in Aufteilung %d: %s).",
-                                  fl$method[1], fl$split[1], fl$message[1]))
-  if (!is.null(fl)) warning(sprintf("portfolio_cpcv: %d von %d Optimierungen fehlgeschlagen (z. B. '%s' in Aufteilung %d: %s); sie fehlen in der Auswertung, Einzelheiten in $failed.",
-                                    nrow(fl), ncol(combos) * length(specs), fl$method[1], fl$split[1], fl$message[1]))
+  if (!length(rows)) stop(chk_msg("m.drop_rows", fl$method[1], fl$split[1], fl$message[1]))
+  if (!is.null(fl)) warning(chk_msg("m.drop_rows_2", nrow(fl), ncol(combos) * length(specs), fl$method[1], fl$split[1], fl$message[1]))
   sp <- do.call(rbind, rows)
   agg <- function(v) c(mean = mean(v), sd = .sl_sd(v), q10 = stats::quantile(v, 0.1, names = FALSE),
                        q50 = stats::median(v), q90 = stats::quantile(v, 0.9, names = FALSE))

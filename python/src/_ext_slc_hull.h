@@ -7,7 +7,7 @@
 
 static inline int py_interrupted(void *h) { (void) h; return PyErr_CheckSignals() < 0; }
 
-/* Abbruchhaken für Kerne, die ohne GIL laufen (seit 1.6.5, CR1-Y6-1, Entscheidung 188): nimmt die GIL kurz; der Kern
+/* Abbruchhaken für Kerne, die ohne GIL laufen (seit 1.6.5): nimmt die GIL kurz; der Kern
  * ruft ihn nur aus dem aufrufenden Thread (Python behandelt Signale nur im Hauptthread). Die Ausnahme
  * (KeyboardInterrupt) bleibt gesetzt und wird nach Py_END_ALLOW_THREADS gemeldet. */
 static inline int py_interrupted_nogil(void *h)

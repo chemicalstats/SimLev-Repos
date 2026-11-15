@@ -12,7 +12,7 @@ import ..SimLev
 using ..SimLev: _which_max   # util.jl (seit 1.6.1 eine Fassung)
 using ..SimLev: _grid_lines!, _grid_svg
 using Dates
-using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5, Entscheidung 193)
+using ..SimLev: chk_msg, chk_stop   # pruefen.jl (seit 1.6.5)
 
 export regime_hmm, regime_states
 
@@ -48,7 +48,7 @@ end
 "Viterbi-Pfad aus Log-Emissionen, Log-Übergangsmatrix und Log-Startverteilung (`.hmm_viterbi`)."
 function _hmm_viterbi(lB, lA, lp0)
     lB = _fmat(lB); lA = _fmat(lA); lp0 = _fvec(lp0)
-    # seit 1.6.5 (CR2-X7-2) ohne NA/NaN über den Kern (sl_hmm_viterbi, erstes Maximum; gleicher Pfad)
+    # seit 1.6.5 ohne NA/NaN über den Kern (sl_hmm_viterbi, erstes Maximum; gleicher Pfad)
     if !(any(isnan, lB) || any(isnan, lA) || any(isnan, lp0))
         return Int[Int(v) for v in SimLev.SLib.hmm_viterbi(lB, lA, lp0)]
     end
@@ -98,7 +98,7 @@ function _hmm_em(X, k, init, max_iter, tol, ridge)
     ni = trunc(Int, max_iter)                     # max_iter = 0: nur der E-Schritt zum Startwert
     ni < 0 && error("argument of length 0")       # R: seq_len(max_iter) scheitert
     r = SimLev.DependenceCore.hmm_em(_fmat(X), Int(k), init.mu, init.S, init.A, ni, Float64(tol), _fmat(ridge))
-    r === nothing && error("regime_hmm: EM-Schritt fehlgeschlagen")
+    r === nothing && error(chk_msg("m.hmm_em"))
     return r
 end
 
@@ -146,13 +146,13 @@ end
 _cov2cor(V) = _fmat(SimLev.RStats.cov2cor(_fmat(V)))
 
 """Datumsvektor (Date, DateTime oder Text wie R Date/character), keine Zahl, kein Faktor, nicht leer
-(Entscheidungen 7 und 15; R `regime_states`)."""
+(R `regime_states`)."""
 function _e4_dates(@nospecialize(dv), fn)
     dv isa RVector && (dv = dv.values)
     isd(v) = v isa Union{Date,DateTime,AbstractString} || v === missing
     ok = !(dv isa SimLev.RFmt.RFactor) && (dv isa Union{Date,DateTime,AbstractString} ||
          (dv isa AbstractVector && !(dv isa AbstractMatrix) && !isempty(dv) && all(isd, dv) &&
-          # nur fehlende Werte: gültig, wenn der Vektor als Datum oder Text getypt ist (seit 1.6.4, T3-N9; R
+          # nur fehlende Werte: gültig, wenn der Vektor als Datum oder Text getypt ist (seit 1.6.4; R
           # as.Date(c(NA, NA))); ein ungetyptes [missing] bleibt abgelehnt
           ((nonmissingtype(eltype(dv)) !== Union{} && nonmissingtype(eltype(dv)) <: Union{Date,DateTime,AbstractString}) ||
            !all(v -> v === missing, dv))))
@@ -190,6 +190,10 @@ Beschreibung.
   Seit 1.6.4 höchstens 10^8.
 - `frequency`: Periodenlänge der Renditen: `"week"` (Standard, ISO-Wochen), `"day"` oder `"month"`. Bei
   `"day"` entfallen Tage, an denen alle Renditen 0 sind (z. B. fortgeschriebene Wochenenden).
+  Seit 1.6.6: bei `"day"` nur gemeinsame Handelstage aller Anlagen (Attribut `filled` aus
+  `series_align()`, ohne `filled` die Regel der Indikatoren; fehlende Kurse zählen nicht); die Rendite reicht bis zum
+  vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
+  Feiertagen einzelner Anlagen.
 - `n_start`: Anzahl Startwerte (ganze Zahl, Standard 5): der erste aus Quantilen einer rollierenden
   Volatilität, die übrigen zufällig; es zählt das Ergebnis mit der höchsten Log-Likelihood.
   Seit 1.6.4 höchstens 10^8.
@@ -267,24 +271,22 @@ function regime_hmm(data, columns; k = 2, frequency = ("week", "day", "month"), 
                     tol = 1e-7, seed = 1)
     D = _D()
     frequency = D._match_arg(frequency, ("week", "day", "month"))
-    fn = "regime_hmm"                                          # seit 1.6.4 vor der Rechnung (K42 E4)
-    (!D._e4_isfactor(k) && _isint_scalar(k)) || error("regime_hmm: k muss eine ganze Zahl >= 2 sein; ein Zustand wäre " *
-                              "eine einzige Normalverteilung ohne Regime.")   # seit 1.6.4 ohne Wert
-    SimLev.chk_max(SimLev.chk_scalar(k), SimLev.SL_MAX_N, fn, "k")   # B-054
+    fn = "regime_hmm"                                          # seit 1.6.4 vor der Rechnung
+    (!D._e4_isfactor(k) && _isint_scalar(k)) || error(chk_msg("c.m_regime_hmm"))   # seit 1.6.4 ohne Wert
+    SimLev.chk_max(SimLev.chk_scalar(k), SimLev.SL_MAX_N, fn, "k")
     columns = D._e4_names(columns, fn, "columns")
-    D._e4_data(data, columns, fn)                              # B-015
+    D._e4_data(data, columns, fn)
     data = SimLev.as_rframe(data)
-    n_start = D._e4_count(n_start, fn, "n_start")              # B-032
+    n_start = D._e4_count(n_start, fn, "n_start")
     max_iter = D._e4_count(max_iter, fn, "max_iter"; lo = 0)
     tol = SimLev.chk_num1(tol, fn, "tol"; lo = 0)
     k = Int(Float64(k isa AbstractVector ? k[1] : k))
     rd = D._dep_returns(data, columns, nothing, frequency)
     X = reduce(hcat, [_fvec(rd[c]) for c in columns])
     Tn, d = size(X)
-    Tn < 50 * k && chk_stop("c.m_regime_hmm_4", Tn, 50 * k)
+    Tn < 50 * k && chk_stop("m.regime_hmm", Tn, 50 * k)
     flat = [columns[j] for j in 1:d if SimLev.r_sd(X[:, j]) == 0]
-    isempty(flat) || error("regime_hmm: Spalte(n) $(join(["'$f'" for f in flat], ", ")) ohne Schwankung (alle Periodenrenditen " *
-                           "gleich, z. B. konstante Kurse); kein Modell schätzbar.")
+    isempty(flat) || error(chk_msg("c.m_regime_hmm_2", join(["'$f'" for f in flat], ", ")))
     dd = D._days(rd["date"])
     ppy = (Tn - 1) / ((dd[Tn] - dd[1]) / 365.25)
     rv = 1e-10 + 1e-6 * SimLev.r_mean([SimLev.r_var(X[:, j]) for j in 1:d])
@@ -313,7 +315,7 @@ function regime_hmm(data, columns; k = 2, frequency = ("week", "day", "month"), 
             e isa InterruptException && rethrow()
             nothing
         end
-        f === nothing ? (n_failed += 1) : push!(fits, f)   # seit 1.6.5 (K34, CR2-E-11)
+        f === nothing ? (n_failed += 1) : push!(fits, f)   # seit 1.6.5
     end
     isempty(fits) && chk_stop("c.m_regime_hmm_3")
     f = fits[_which_max([fi.ll for fi in fits])]
@@ -348,7 +350,7 @@ function regime_hmm(data, columns; k = 2, frequency = ("week", "day", "month"), 
     out["frequency"] = frequency
     out["ppy"] = ppy
     out["share"] = D._colmeans(f.smoothed[:, o])
-    out["iterations"] = Int(f.iter)            # seit 1.6.5 (K34)
+    out["iterations"] = Int(f.iter)            # seit 1.6.5
     out["converged"] = converged
     out["n_failed"] = n_failed
     out
@@ -365,7 +367,7 @@ function _print_hmm(io::IO, x)
                              100 * share[j], dur[j], join(D._sprintf_vec("%.1f", mu[j, :]), "/"),
                              join(D._sprintf_vec("%.1f", vo[j, :]), "/")) * "\n")
     end
-    if haskey(x, "iterations")                 # seit 1.6.5 (K34): Schritte der Schätzung
+    if haskey(x, "iterations")                 # seit 1.6.5: Schritte der Schätzung
         nf = Int(x["n_failed"])
         print(io, D._sprintf("  Schritte: %d%s%s", Int(x["iterations"]), x["converged"] === true ? "" : " (Grenze erreicht)",
                              nf > 0 ? D._sprintf(", %d Startwert(e) verworfen", nf) : "") * "\n")
@@ -438,13 +440,13 @@ function regime_states(x, dates; type = ("filtered", "smoothed", "viterbi"), out
     D = _D()
     type = D._match_arg(type, ("filtered", "smoothed", "viterbi"))
     output = D._match_arg(output, ("state", "probability"))
-    fn = "regime_states"                                       # seit 1.6.4 vor der Rechnung (K42 E4)
+    fn = "regime_states"                                       # seit 1.6.4 vor der Rechnung
     SimLev.inherits(x, "SimLevHMM") || SimLev.chk_stop("klasse", fn, "x", "regime_hmm()")
     state_prob === nothing && (state_prob = x["k"])
-    dates isa RFrame && SimLev.chk_cols(dates, ["date"], fn)  # B-054
+    dates isa RFrame && SimLev.chk_cols(dates, ["date"], fn)
     _e4_dates(dates isa RFrame ? dates["date"] : dates, fn)
-    state_prob = SimLev.chk_int1(state_prob, fn, "state_prob"; lo = 1, hi = x["k"])   # B-007
-    lag = SimLev.chk_int1(lag, fn, "lag"; lo = 0)              # B-012
+    state_prob = SimLev.chk_int1(state_prob, fn, "state_prob"; lo = 1, hi = x["k"])
+    lag = SimLev.chk_int1(lag, fn, "lag"; lo = 0)
     type != "filtered" && @warn chk_msg("c.m_regime_states")
     src = D._is_frame(dates) ? D._as_frame(dates)["date"] : dates
     d = D._to_date(src isa AbstractVector ? src : [src], "regime_states: dates")

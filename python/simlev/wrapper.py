@@ -171,26 +171,24 @@ def wrapper_config(strategy: Any, *, rebalance: Any = None, costs: Any = _FUNDS_
     if strategy is None:
         chk_stop("a.m_wrapper_config")
     if not isinstance(strategy, Strategy):
-        if not isinstance(strategy, (Mapping, list, tuple)):   # seit 1.6.4 ohne Klasse (Entscheidung 8)
+        if not isinstance(strategy, (Mapping, list, tuple)):   # seit 1.6.4 ohne Klasse
             chk_stop("a.m_wrapper_config_2")
         strategy = create_strategy(assets=strategy)
     strategy_validate(strategy)
     nested = _strategy_wrappers(strategy)
     if nested:
-        raise ValueError("wrapper_config: Asset '%s' der inneren Strategie hat selbst einen Wrapper; verschachtelte "
-                         "Wrapper sind nicht möglich." % nested[0])
+        raise ValueError(chk_msg("a.m_wrapper_config_3", nested[0]))
     total = r_sum(np.array([float(a["share"]) for a in strategy.values()], dtype=np.float64))
     if abs(total - 1) > 1e-6:
-        raise ValueError(r_sprintf("wrapper_config: Gewichte (share) der inneren Strategie summieren sich auf %.8g, "
-                                   "müssen aber 1 ergeben.", total))
+        raise ValueError(chk_msg("m.wrapper_config", total))
     if rebalance is not None and not isinstance(rebalance, SimLevRebalancePlan):
         chk_stop("a.m_wrapper_config_4")
     if not isinstance(costs, SimLevFundsCosts):
-        raise ValueError("wrapper_config: costs muss ein Objekt aus funds_costs() sein.")
+        raise ValueError(chk_msg("a.m_wrapper_config_5"))
     from ._sim_blocks import _fee_norm
     order_fee = _fee_norm(order_fee)
     fs = _fee_spec(order_fee, "wrapper_config", "order_fee")
-    volume = chk_scalar(volume)   # Länge 1 wie Einzelwert (Entscheidung 4)
+    volume = chk_scalar(volume)   # Länge 1 wie Einzelwert
     if volume is not None and (not _one_num(volume) or volume <= 0):
         chk_stop("a.m_wrapper_config_6")
     if fs is not None and volume is None and (fs["fixed"] > 0 or fs["min"] > 0 or math.isfinite(fs["max"])):
@@ -235,7 +233,7 @@ class SimLevWrapperNav(pd.DataFrame):
         return pd.DataFrame
 
     def copy(self, deep=True):
-        """Kopie mit Klasse und ``attrs`` (seit 1.6.5, CR2-W2-2; R: ``y <- x`` behält Klasse und Attribute; bis 1.6.4
+        """Kopie mit Klasse und ``attrs`` (seit 1.6.5; R: ``y <- x`` behält Klasse und Attribute; bis 1.6.4
         lieferte ``copy()`` einen gewöhnlichen ``DataFrame``). Auswahlen bleiben gewöhnliche ``DataFrame`` (wie R)."""
         out = SimLevWrapperNav(pd.DataFrame(self).copy(deep=deep))
         out.attrs = dict(self.attrs)
@@ -265,7 +263,7 @@ class SimLevWrapperNav(pd.DataFrame):
     def format(self) -> str:
         w = self.attrs.get("wrapper")
         if not _is_wrapper(w) or not len(self) or not all(c in self.columns for c in ("date", "nav", "gross")):
-            # seit 1.6.5 (CR2-W2-2): print_data_frame gibt den Text zurück (bis 1.6.4 umgeleitet, die Ausgabe blieb leer)
+            # seit 1.6.5: print_data_frame gibt den Text zurück (bis 1.6.4 umgeleitet, die Ausgabe blieb leer)
             from ._r.fmt import print_data_frame
             return print_data_frame(pd.DataFrame(self)).rstrip("\n")
         n = len(self)
@@ -376,7 +374,7 @@ def _nav_key(d: _Frame, wrapper, splits, tag: str, who: str):
     if any(d.kinds[nm] not in ("numeric", "date", "logical", "character", "factor") for nm in d.names):
         return None
     objs = (wrapper, wrapper["strategy"], wrapper["rebalance"], wrapper["order_fee"], wrapper["volume"])
-    # seit 1.6.5 (CR2-X8-1): Abzug des Inhalts statt der Identität (id) der Bausteine; ein an Ort und Stelle geänderter
+    # seit 1.6.5: Abzug des Inhalts statt der Identität (id) der Bausteine; ein an Ort und Stelle geänderter
     # Wrapper lieferte sonst in einer Studie den alten Anteilswert
     try:
         snap = tuple(_nav_snap(o) for o in objs[1:]) + (_nav_snap({k: v for k, v in wrapper.items() if k != "strategy"}),)
@@ -391,7 +389,7 @@ class _NoSnap(Exception):
 
 
 def _nav_snap(o):
-    """Abzug eines Bausteins für den Schlüssel des Anteilswert-Caches (seit 1.6.5, CR2-X8-1): Zahlen, Texte, Daten
+    """Abzug eines Bausteins für den Schlüssel des Anteilswert-Caches (seit 1.6.5): Zahlen, Texte, Daten
     und None unverändert, Felder als Kopie, Listen und Abbildungen (auch Strategie und Bausteine) als Tupel mit Typ und
     Schlüsseln; sonst :class:`_NoSnap`."""
     import datetime as _dt
@@ -426,10 +424,7 @@ def _wrapper_nav_calc(data: _Frame, wrapper: SimLevWrapperConfig, splits: Any, t
     cols = _strategy_columns(st)
     miss = [c for c in cols if c not in data]
     if miss:
-        raise ValueError("%s: %s %s der inneren Strategie %s in data (vorhanden: %s)."
-                         % (who, "Kursspalte" if len(miss) == 1 else "Kursspalten",
-                            ", ".join("'%s'" % m for m in miss), "fehlt" if len(miss) == 1 else "fehlen",
-                            ", ".join(nm for nm in data.names if nm != "date")))
+        raise ValueError(chk_msg("m.wrapper_nav_calc", who, "Kursspalte" if len(miss) == 1 else "Kursspalten", ", ".join("'%s'" % m for m in miss), "fehlt" if len(miss) == 1 else "fehlen", ", ".join(nm for nm in data.names if nm != "date")))
     n0 = data.nrow
     has = np.zeros(n0, dtype=bool)
     for cc in cols:
@@ -437,7 +432,7 @@ def _wrapper_nav_calc(data: _Frame, wrapper: SimLevWrapperConfig, splits: Any, t
         isna = np.isnan(col) if data.is_numeric(cc) else np.array([_isna(v) for v in col], dtype=bool)
         has |= ~isna
     if not has.any():
-        raise ValueError("%s: die inneren Kursspalten (%s) enthalten nur NA." % (who, ", ".join(cols)))
+        raise ValueError(chk_msg("m.wrapper_nav_calc_2", who, ", ".join(cols)))
     r0 = int(np.flatnonzero(has)[0])
     d = data
     if r0 > 0:
@@ -484,13 +479,13 @@ def _wrapper_nav_calc(data: _Frame, wrapper: SimLevWrapperConfig, splits: Any, t
         if kk is not None and err is None:
             _StudyCache.m["wrapper_nav:" + tag] = (kk[0], ("".join(tee.text), msgs, res), kk[1])
     for m in msgs:
-        warnings.warn("%s (innere Rechnung): %s" % (who, m), UserWarning, stacklevel=2)
+        warnings.warn(chk_msg("m.wrapper_nav_calc_3", who, m), UserWarning, stacklevel=2)
     if err is not None:
-        raise ValueError("%s (innere Rechnung): %s" % (who, _cond_msg(err))) from err
+        raise ValueError(chk_msg("m.wrapper_nav_calc_3", who, _cond_msg(err))) from err
 
     rdays = np.asarray(res["dates"]).astype("datetime64[D]").astype(np.int64)
     rfilled = np.asarray(res["filled"], dtype=bool)
-    # Stelle jedes Tags in res["dates"] (aufsteigend, ohne Doppelte): seit 1.6.4 (A-088) über np.searchsorted (gleiche
+    # Stelle jedes Tags in res["dates"] (aufsteigend, ohne Doppelte): seit 1.6.4 über np.searchsorted (gleiche
     # Stellen wie das Dict int(Tag) -> Stelle); fehlt ein Tag oder ist er keine endliche Zahl, wie bisher über das Dict
     dd = np.asarray(d.get("date"))
     idx = None
@@ -621,8 +616,8 @@ def wrapper_nav(data: Any, wrapper: Any, *, splits: Any = None) -> SimLevWrapper
         nv = simlev.wrapper_nav(d, w)
         print(nv["nav"].iloc[-1] / nv["gross"].iloc[-1] - 1)   # Kosten über die Laufzeit
     """
-    # seit 1.6.4 Meldungen ohne Klasse (Entscheidung 8); data nur als Tabelle, die Meldung nennt die Umwandlung
-    # (Entscheidung 6, wie simulation())
+    # seit 1.6.4 Meldungen ohne Klasse; data nur als Tabelle, die Meldung nennt die Umwandlung
+    # (wie simulation())
     if not _is_wrapper(wrapper):
         chk_stop("a.m_wrapper_nav")
     if splits is not None and not isinstance(splits, SimLevSplitRule):
@@ -630,14 +625,14 @@ def wrapper_nav(data: Any, wrapper: Any, *, splits: Any = None) -> SimLevWrapper
     if not isinstance(data, pd.DataFrame) or "date" not in [str(c) for c in data.columns]:
         chk_stop("e1.tabelle_spalten", "wrapper_nav", chk_msg("tabelle.formen"))
     fa = data.attrs.get("filled")
-    if chk_is_factor(data["date"]):   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    if chk_is_factor(data["date"]):   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
         chk_stop("spalte_faktor", "wrapper_nav", "date")
     data = pd.DataFrame(data).copy()
     data["date"] = _to_date(data["date"], "wrapper_nav: data$date")
     days = np.asarray(data["date"]).astype("datetime64[D]")
     na = np.isnat(days)
     if na.any():
-        raise ValueError("wrapper_nav: Spalte 'date' enthält NA (erstmals in Zeile %d)." % (int(np.flatnonzero(na)[0]) + 1))
+        raise ValueError(chk_msg("m.wrapper_nav", int(np.flatnonzero(na)[0]) + 1))
     zd = days.astype(np.int64)
     fr_filled = fa
     if np.any(np.diff(zd) < 0):                  # nach Datum sortieren (wie simulation())

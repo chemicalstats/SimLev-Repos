@@ -127,7 +127,7 @@ function _format(x, fmt; trim = false, digits = nothing, nsmall = 0, justify = "
         if !(fmt === nothing && trim === false && nsmall == 0 && width === nothing && scientific === nothing &&
              big_mark == "" && big_interval == 3 && small_mark == "" && small_interval == 5 && decimal_mark === nothing &&
              zero_print === nothing && drop0trailing === false && type === nothing)
-            # seit 1.6.4 wie R format.data.frame (C-041): alle Angaben gehen an format() jeder Spalte (bis 1.6.3 nur
+            # seit 1.6.4 wie R format.data.frame: alle Angaben gehen an format() jeder Spalte (bis 1.6.3 nur
             # digits, na_encode und justify; width, nsmall usw. fielen still weg)
             for j in 1:SimLev.ncol(y)
                 r = _format(getfield(x, :cols)[j], fmt; trim, digits, nsmall, justify, width, na_encode, scientific,
@@ -137,7 +137,7 @@ function _format(x, fmt; trim = false, digits = nothing, nsmall = 0, justify = "
             end
             return y
         end
-        SimLev.ncol(x) > 0 && (digits = _chk_digits(digits))   # seit 1.6.4 wie R je Spalte (C-012)
+        SimLev.ncol(x) > 0 && (digits = _chk_digits(digits))   # seit 1.6.4 wie R je Spalte
         for j in 1:SimLev.ncol(y)
             getfield(y, :cols)[j] = _jvec(_fmt_column(getfield(x, :cols)[j]; digits, na_encode, justify))
         end
@@ -150,20 +150,20 @@ function _format(x, fmt; trim = false, digits = nothing, nsmall = 0, justify = "
     end
     v = _as_v(x, type)
     if v.type === :Date
-        # seit 1.6.4 (C-057) wie R format.POSIXlt: NA in der Vorlage „missing value where TRUE/FALSE needed“, keine bzw.
+        # seit 1.6.4 wie R format.POSIXlt: NA in der Vorlage „missing value where TRUE/FALSE needed“, keine bzw.
         # keine Textvorlage „invalid 'format' argument“ (bis 1.6.3 MethodError bzw. TypeError)
         fl = fmt === nothing ? Any["%Y-%m-%d"] : fmt isa AbstractVector || fmt isa Tuple ? collect(Any, fmt) : Any[fmt]
         any(t -> t === missing || (t isa AbstractFloat && isnan(t)), fl) && error("missing value where TRUE/FALSE needed")
         (isempty(fl) || !all(t -> t isa AbstractString, fl)) && error("invalid 'format' argument")
         r = _format_date_list(v.d, _Str[String(t) for t in fl])
         n = length(v.d)
-        for i in eachindex(r)   # NaN (nicht NA) wie R als "NaN" (seit 1.6.4, C-057)
+        for i in eachindex(r)   # NaN (nicht NA) wie R als "NaN" (seit 1.6.4)
             k = mod1(i, n)
             isnan(v.d[k]) && !v.na[k] && (r[i] = "NaN")
         end
         return _out(r, v)
     end
-    # seit 1.6.4 (C-012, C-056, Entscheidung 77) wie R format.default/do_format: justify über match.arg, dann trim,
+    # seit 1.6.4 wie R format.default/do_format: justify über match.arg, dann trim,
     # digits (1 bis 22), nsmall (0 bis 20), width, na.encode und scientific in dieser Reihenfolge mit R's Meldungen
     justify = _r_match_arg(justify, ("left", "right", "centre", "none"))
     trim = _r_lgl_arg(trim, "trim")
@@ -404,7 +404,7 @@ function formatC(x; width = nothing, digits = nothing, format = nothing, flag = 
             error("'format' must be one of {\"f\",\"e\",\"E\",\"g\",\"G\", \"fg\", \"s\"}")
         end
     end
-    v.type === :logical && error("unsupported type ")   # seit 1.6.4 wie R (C-049): formatC(<logisch>) ist ein Fehler
+    v.type === :logical && error("unsupported type ")   # seit 1.6.4 wie R: formatC(<logisch>) ist ein Fehler
     if mode == "integer"
         vals = Float64.(v.i)
         ok = .!v.na
@@ -434,7 +434,7 @@ function formatC(x; width = nothing, digits = nothing, format = nothing, flag = 
     width === nothing && (width = digits + 1)
     _isnan_num(width) && error("missing value where TRUE/FALSE needed")   # seit 1.6.4 wie R (width == 0L ist NA)
     width == 0 && (width = digits)
-    # seit 1.6.4 (C-011, FW6-6) wie R: width außerhalb des int-Bereichs wird NA (Warnung bei as.integer in i.strlen und
+    # seit 1.6.4 wie R: width außerhalb des int-Bereichs wird NA (Warnung bei as.integer in i.strlen und
     # bei asInteger im Kern), und R kann dann bzw. ab i.strlen >= 2147483645 den Puffer nicht anlegen; bis 1.6.3 Absturz
     if _r_as_int1(width) === nothing
         @warn "NAs introduced by coercion to integer range"
@@ -550,7 +550,7 @@ function _format_date_list(days::AbstractVector{Float64}, fmts::AbstractVector)
     for i in 1:max(n, nf)
         z = days[mod1(i, n)]
         f = fmts[mod1(i, nf)]
-        if isinf(z)   # seit 1.6.4 wie R 4.3.3 (C-057): "Inf", "-Inf" bei jeder Vorlage ("NaN": Aufrufer mit NA-Maske)
+        if isinf(z)   # seit 1.6.4 wie R 4.3.3: "Inf", "-Inf" bei jeder Vorlage ("NaN": Aufrufer mit NA-Maske)
             push!(out, z > 0 ? "Inf" : "-Inf")
         elseif isnan(z) || f === nothing || f === missing || !(abs(z) < 1e14)
             push!(out, nothing)

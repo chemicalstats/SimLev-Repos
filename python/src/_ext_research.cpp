@@ -10,6 +10,7 @@
  *
  *   proj_box_simplex(v, lo, hi, out)
  *   qp_box_simplex(Q, nr, nc, cvec, lo, hi, w0, L, maxit, tol, out)
+ *   qp_max_ratio(Q, nr, nc, m, rf, lo, hi, out)  (seit 1.6.6; NA in out, wenn nicht loesbar)
  *   min_cvar_core(R, T, N, alpha, lo, hi, w0, zeta0, scales, maxit, out)
  *   min_cdar_core(R, T, N, alpha, lo, hi, iters, out)
  *   quantile_reg_core(y, X, n, p, tau, beta0, sc, tol, maxit) -> (beta | None, optimal)
@@ -88,6 +89,28 @@ PyObject* r_qp(PyObject*, PyObject* args) {
     if (!ext::run([&] {
             ext::Vec w = simlev::qp_box_simplex(ext::mat(Q, nr, nc), ext::vec(c), ext::vec(lo), ext::vec(hi),
                                                 ext::vec(w0), L, maxit, tol);
+            ext::put(out, w.ptr, w.len);
+        })) return nullptr;
+    Py_RETURN_NONE;
+}
+
+PyObject* r_qp_ratio(PyObject*, PyObject* args) {
+    PyObject *oQ, *om, *olo, *ohi, *oout;
+    int nr, nc;
+    double rf;
+    const char* fn = "qp_max_ratio";
+    if (!PyArg_ParseTuple(args, "OiiOdOOO:qp_max_ratio", &oQ, &nr, &nc, &om, &rf, &olo, &ohi, &oout)) return nullptr;
+    ext::Buf Q, m, lo, hi, out;
+    if (!ext::get(oQ, Q, 'd', false, fn, "Q") || !mat_dims(Q, nr, nc, fn, "Q") ||
+        !ext::get(om, m, 'd', false, fn, "m") || !ext::get(olo, lo, 'd', false, fn, "lo") ||
+        !ext::get(ohi, hi, 'd', false, fn, "hi") || !ext::get(oout, out, 'd', true, fn, "out", nc)) return nullptr;
+    if (nr < nc) {
+        PyErr_Format(PyExc_ValueError, "%s: 'Q' braucht mindestens so viele Zeilen wie Spalten.", fn);
+        return nullptr;
+    }
+    if (!need_len(m, nc, fn, "m") || !need_len(lo, nc, fn, "lo") || !need_len(hi, nc, fn, "hi")) return nullptr;
+    if (!ext::run([&] {
+            ext::Vec w = simlev::qp_max_ratio(ext::mat(Q, nr, nc), ext::vec(m), rf, ext::vec(lo), ext::vec(hi));
             ext::put(out, w.ptr, w.len);
         })) return nullptr;
     Py_RETURN_NONE;
@@ -255,7 +278,7 @@ PyObject* r_pbo_cscv(PyObject*, PyObject* args) {
         PyErr_Format(PyExc_ValueError, "%s: ungueltige Abmessungen.", fn);
         return nullptr;
     }
-    if (metric < 0 || metric > 3) {   // seit 1.6.4 (B-030) wie die Julia-Huelle
+    if (metric < 0 || metric > 3) {   // seit 1.6.4 wie die Julia-Huelle
         PyErr_Format(PyExc_ValueError, "%s: metric muss 0, 1, 2 oder 3 sein", fn);
         return nullptr;
     }
@@ -357,6 +380,7 @@ PyObject* r_research_vec(PyObject*, PyObject* args) {
 PyMethodDef simlev_ext_research_methods[] = {
     {"proj_box_simplex", r_proj, METH_VARARGS, "proj_box_simplex(v, lo, hi, out)"},
     {"qp_box_simplex", r_qp, METH_VARARGS, "qp_box_simplex(Q, nr, nc, cvec, lo, hi, w0, L, maxit, tol, out)"},
+    {"qp_max_ratio", r_qp_ratio, METH_VARARGS, "qp_max_ratio(Q, nr, nc, m, rf, lo, hi, out)"},
     {"min_cvar_core", r_cvar, METH_VARARGS, "min_cvar_core(R, T, N, alpha, lo, hi, w0, zeta0, scales, maxit, out)"},
     {"min_cdar_core", r_cdar, METH_VARARGS, "min_cdar_core(R, T, N, alpha, lo, hi, iters, out)"},
     {"quantile_reg_core", r_qreg, METH_VARARGS,

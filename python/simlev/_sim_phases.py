@@ -55,12 +55,12 @@ from ._sim_base import (
 
 def _sim_check_asset_fields(a: dict, nm: str) -> None:
     """Felder eines Assets der Strategie prüfen (seit 1.6.4; R ``.sim_check_asset_fields``): Listen-Assets gehen
-    durch dieselben Regeln wie ``asset_config()`` (FW1-1). Meldungen mit ``"simulation: Asset '<name>'"``."""
+    durch dieselben Regeln wie ``asset_config()``. Meldungen mit ``"simulation: Asset '<name>'"``."""
     from .config import _is_date_like, _to_date
     w = "simulation: Asset '%s'" % nm
     if a.get("share") is None:
         chk_stop("fehlt", w, "share")
-    s = chk_scalar(a.get("share"))   # bei 1 < share <= 100 wertfreier Hinweis (Entscheidung 12; seit 1.6.4, K43 KE)
+    s = chk_scalar(a.get("share"))   # bei 1 < share <= 100 wertfreier Hinweis (seit 1.6.4)
     if _finite_num(s) and 1 < _to_float(s) <= 100:
         chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, lo_open=True))
     chk_num1(a.get("share"), w, "share", lo=0, hi=1, lo_open=True)
@@ -115,10 +115,7 @@ def _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli
     effective_tax_rate = tax_rate
     if use_guenstigerpruefung and not tariff_on:
         if marginal_tax_rate is None:
-            _warn(who + ": G\u00fcnstigerpr\u00fcfung aktiviert (tax_profile(guenstigerpruefung = TRUE)), aber der "
-                  "Grenzsteuersatz (income_rate(marginal_rate)) ist nicht gesetzt.\nVerwendet wird die Abgeltungsteuer ("
-                  + r_as_character(r_round(tax_rate * 100, 2)) + " %).\nF\u00fcr eine korrekte G\u00fcnstigerpr\u00fcfung "
-                  "tax_profile(income = income_rate(marginal_rate)) in Prozent angeben (z. B. 42).")
+            _warn(chk_msg("m.tax_rates_2", who, r_as_character(r_round(tax_rate * 100, 2))))
         else:
             personal_rate = marginal_tax_rate * (((1 + soli_rate_income_tax) if include_soli_on_income_tax else 1.0)
                                                  + church_k)
@@ -149,16 +146,14 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     den Bausteinen von ``simulation()`` (deren Prüfungen entfallen hier, Meldungen nennen die Bausteine; der
     flache Weg ohne Bausteine mit eigenen Prüfungen ist entfallen)."""
     tax_mode = _match_arg(tax_mode, ("none", "person"), "tax_mode")
-    # seit 1.6.4 nur pandas.DataFrame wie R data.frame (Entscheidung 6; bis 1.6.3 auch dict von Spalten), Meldung
+    # seit 1.6.4 nur pandas.DataFrame wie R data.frame (bis 1.6.3 auch dict von Spalten), Meldung
     # ohne Klasse und mit der Umwandlung; der interne Rahmen _Frame (Aufrufe innerhalb von SimLev) gilt als Tabelle
     if not isinstance(data, (pd.DataFrame, _Frame)):
-        _stop("simulation: data muss eine Tabelle mit Spalte 'date' und je Asset einer Kursspalte sein (%s)."
-              % chk_msg("tabelle.formen"))
+        _stop(chk_msg("a.m_sim_check_inputs", chk_msg("tabelle.formen")))
     if strategy is None or len(strategy) == 0:
-        _stop("simulation: strategy muss eine nicht leere, benannte Liste von Asset-Konfigurationen sein (z. B. aus "
-              "create_strategy()).")
+        _stop(chk_msg("a.m_sim_check_inputs_2"))
     if not isinstance(strategy, Mapping) or any(k is None or str(k) == "" for k in strategy.keys()):   # 1.6.4: None
-        _stop("simulation: Alle Assets in 'strategy' m\u00fcssen benannt sein (Name = Kursspalte in 'data').")
+        _stop(chk_msg("a.m_sim_check_inputs_3"))
     fr = _to_frame(data)   # meldet doppelte Spaltennamen
     # seit 1.6.4: .filled ist der interne Name der aufgefüllten Tage (bis 1.6.3 schaltete eine solche Spalte den
     # Handel still ab)
@@ -169,52 +164,42 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     for k, a in strategy.items():
         nm = str(k)
         if not isinstance(a, Mapping):
-            _stop("simulation: Asset '%s' in 'strategy' muss eine Liste bzw. asset_config() sein." % nm)
-        if not isinstance(a, AssetConfig):   # seit 1.6.4 (K43 T1-N1, Entscheidung 11)
+            _stop(chk_msg("a.m_sim_check_inputs_6", nm))
+        if not isinstance(a, AssetConfig):   # seit 1.6.4
             _asset_list_fields(a, nm, "simulation")
-        strat[nm] = {k: chk_scalar(v) for k, v in a.items()}   # seit 1.6.4 Länge 1 wie Einzelwert (Entscheidung 4)
+        strat[nm] = {k: chk_scalar(v) for k, v in a.items()}   # seit 1.6.4 Länge 1 wie Einzelwert
     cls_ok = ["etf", "etn", "etc", "certificate", "etn_standard", "etn_deliverable"]
     for nm, a in strat.items():
         ac = a.get("asset_class")
         if not isinstance(ac, str) or ac not in cls_ok:
-            _stop("simulation: asset_class von Asset '%s' ist ung\u00fcltig; erlaubt sind %s (veraltet: etn_standard, "
-                  "etn_deliverable). Strategie am besten mit create_strategy()/asset_config() bauen."
-                  % (nm, ", ".join(cls_ok[:4])))
+            _stop(chk_msg("a.m_sim_check_inputs_7", nm, ", ".join(cls_ok[:4])))
         tr_ = a.get("tax_regime")
         if tr_ is not None and (not isinstance(tr_, str) or tr_ not in ("investment_fund", "capital_gains",
                                                                            "private_sale")):
-            _stop("simulation: tax_regime von Asset '%s' ist ung\u00fcltig; erlaubt sind investment_fund, capital_gains, "
-                  "private_sale (oder weglassen: aus asset_class abgeleitet). Ohne Steuern %s verwenden."
-                  % (nm, "tax = NULL"))
+            _stop(chk_msg("a.m_sim_check_inputs_8", nm, "tax = NULL"))
         at = a.get("trading")
         if not isinstance(at, str) or at not in ("bnh", "signal"):
-            _stop("simulation: trading von Asset '%s' ist ung\u00fcltig; erlaubt sind \"bnh\" und \"signal\"." % nm)
+            _stop(chk_msg("a.m_sim_check_inputs_9", nm))
         if a.get("wrapper") is not None:   # Fonds-Wrapper (wrapper.py)
             if not _is_wrapper(a["wrapper"]):
-                _stop("simulation: wrapper von Asset '%s' muss ein Objekt aus wrapper_config() sein." % nm)
+                _stop(chk_msg("a.m_sim_check_inputs_10", nm))
             if at != "bnh":
-                _stop("simulation: Asset '%s' ist ein Fonds-Wrapper; daf\u00fcr ist nur trading = \"bnh\" m\u00f6glich "
-                      "(keine Signale auf den Anteilswert)." % nm)
+                _stop(chk_msg("a.m_sim_check_inputs_11", nm))
         _sim_check_asset_fields(a, nm)
     if "date" not in fr:
-        chk_stop("a.date_fehlt", "simulation")   # seit 1.6.5 (FB-4) mit Hinweis
+        chk_stop("a.date_fehlt", "simulation")   # seit 1.6.5 mit Hinweis
     # Fonds-Wrapper: Asset-Name ist keine Kursspalte; gebraucht werden die inneren Spalten (_strategy_columns)
     wraps = _strategy_wrappers(strat)
     coll = [w for w in wraps if w in fr.names]
     if coll:
-        _stop("simulation: Asset '%s' ist ein Fonds-Wrapper (asset_config(wrapper = )); 'data' darf keine Spalte "
-              "gleichen Namens enthalten (der Anteilswert wird aus den inneren Spalten gerechnet). Spalte umbenennen "
-              "oder entfernen." % coll[0])
+        _stop(chk_msg("a.m_sim_check_inputs_12", coll[0]))
     miss = [nm for nm in _strategy_columns(strat) if nm not in fr]
     if miss:
-        _stop("simulation: %s %s in 'data'; je Asset der Strategie wird eine Spalte gleichen Namens erwartet "
-              "(vorhanden: %s)." % ("Kursspalte" if len(miss) == 1 else "Kursspalten",
-                                    ", ".join("'%s'" % m for m in miss) + " " + ("fehlt" if len(miss) == 1 else "fehlen"),
-                                    ", ".join(nm for nm in fr.names if nm != "date")))
+        _stop(chk_msg("a.m_sim_check_inputs_13", "Kursspalte" if len(miss) == 1 else "Kursspalten", ", ".join("'%s'" % m for m in miss) + " " + ("fehlt" if len(miss) == 1 else "fehlen"), ", ".join(nm for nm in fr.names if nm != "date")))
     if fr.nrow < 1:
-        _stop("simulation: 'data' enth\u00e4lt keine Zeilen.")
+        _stop(chk_msg("a.m_sim_check_inputs_14"))
     kind = fr.kinds["date"]
-    if kind == "factor":   # seit 1.6.4 kein Faktor als Datumsspalte (Entscheidung 15; bis 1.6.3 still Text)
+    if kind == "factor":   # seit 1.6.4 kein Faktor als Datumsspalte (bis 1.6.3 still Text)
         chk_stop("spalte_faktor", "simulation", "date")
     if kind == "character":
         raw = fr.get("date")
@@ -222,18 +207,17 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
                       dtype=np.float64)
         bad = [i for i in range(len(raw)) if math.isnan(dd[i]) and raw[i] is not None]
         if bad:
-            _stop("simulation: Spalte 'date' ist Text und Zeile %d ist kein Datum im Format JJJJ-MM-TT; vorher "
-                  "mit as.Date(..., format = ...) umwandeln." % (bad[0] + 1))
+            _stop(chk_msg("m.sim_check_inputs", bad[0] + 1))
         fr.set("date", dd, "date")
         _message("Hinweis: Spalte 'date' wurde von Text in Date umgewandelt.")
     elif kind == "posixct":
         fr.kinds["date"] = "date"
         _message("Hinweis: Spalte 'date' wurde von Datum-Uhrzeit in Date umgewandelt.")
     if fr.kinds["date"] != "date":
-        _stop("simulation: Spalte 'date' muss die Klasse Date haben.")
+        _stop(chk_msg("a.m_sim_check_inputs_15"))
     dvals = fr.get("date")
     if np.isnan(dvals).any():
-        _stop("simulation: Spalte 'date' enth\u00e4lt NA (erstmals in Zeile %d)." % (int(np.flatnonzero(np.isnan(dvals))[0]) + 1))
+        _stop(chk_msg("m.sim_check_inputs_2", int(np.flatnonzero(np.isnan(dvals))[0]) + 1))
     fa_m, fa_cols, fa_n = _filled_matrix(filled_attr)
     resorted = False
     if np.any(np.diff(dvals) < 0):
@@ -257,8 +241,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     if dup_first is None and not dates_ok:
         _memo_set("dates", dvals, True)
     if dup_first is not None:
-        _stop("simulation: Datum %s kommt in 'data' mehrfach vor (%d doppelte Zeilen); je Tag genau eine Zeile."
-              % (fmt_date(int(dup_first)), n_dup))
+        _stop(chk_msg("m.sim_check_inputs_3", fmt_date(int(dup_first)), n_dup))
     # Fonds-Wrapper: Anteilswert je Wrapper-Asset aus den inneren Spalten (wrapper.py) als Kursspalte mit dem
     # Asset-Namen anhängen (NA vor dem Beginn und an Tagen ohne inneren Kurs); danach ist das Asset ein
     # gewöhnliches Asset ohne wrapper. splits gelten für die inneren Spalten, nicht für den Anteilswert.
@@ -284,9 +267,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
             del strat[nm]["wrapper"]
     nrow = fr.nrow
     if filled_attr is not None and fa_n != nrow:
-        _warn("simulation: Attribut 'filled' von 'data' hat %d Zeilen, 'data' aber %d (z. B. nach Zeilenauswahl einer "
-              "series_align()-Ausgabe); es wird ignoriert, aufgef\u00fcllte Tage gelten dann als Handelstage. Zeitraum "
-              "besser mit series_align(..., start =, end =) w\u00e4hlen." % (fa_n, nrow))
+        _warn(chk_msg("m.sim_check_inputs_4", fa_n, nrow))
         fa_m = None
     isna_of = {}   # NA-Maske je Asset (seit 1.6.3 einmal je Asset; nrow >= 1, also stets bool)
     for nm in strat:
@@ -304,24 +285,22 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     for nm in strat:
         all_na &= isna_of[nm]
     if all_na[0]:
-        _stop("simulation: In der ersten Zeile von 'data' fehlen alle Kurse (NA); mindestens ein Asset muss am ersten "
-              "Tag notieren. Daten erst ab dem ersten Kurs \u00fcbergeben.")
+        _stop(chk_msg("a.m_sim_check_inputs_16"))
     pre_filled = pre_filled | all_na
     for nm in strat:
         if not fr.is_numeric(nm):
-            _stop("simulation: Kursspalte '%s' muss numerisch sein." % nm)
+            _stop(chk_msg("a.m_sim_check_inputs_17", nm))
         v = fr.get(nm)
         bad = np.flatnonzero(~np.isnan(v) & ~(np.isfinite(v) & (v > 0)))
         if bad.size:
-            _stop("simulation: Kursspalte '%s' enth\u00e4lt ung\u00fcltige Kurse (<= 0 oder unendlich), erstmals am %s; "
-                  "erwartet werden positive Kursniveaus." % (nm, fmt_date(int(dvals[bad[0]]))))
-        # seit 1.6.4 (A-005, Entscheidung 103): Kurse von 1e-100 bis 1e100 (sonst läuft die Stückzahl Geld / Kurs über)
+            _stop(chk_msg("a.m_sim_check_inputs_18", nm, fmt_date(int(dvals[bad[0]]))))
+        # seit 1.6.4: Kurse von 1e-100 bis 1e100 (sonst läuft die Stückzahl Geld / Kurs über)
         bad = np.flatnonzero(~np.isnan(v) & ((v < 1e-100) | (v > 1e100)))
         if bad.size:
             chk_stop("fa.kurs_bereich", "simulation", nm, fmt_date(int(dvals[bad[0]])))
         ok = np.flatnonzero(~np.isnan(v))
         if ok.size == 0:
-            _stop("simulation: Kursspalte '%s' enth\u00e4lt nur NA." % nm)
+            _stop(chk_msg("a.m_sim_check_inputs_19", nm))
         if ok.size < v.size:
             if ok[0] > 0:
                 st0 = strat[nm].get("start")
@@ -342,7 +321,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         start_value = 10000.0
         _message("Hinweis: start_value ist NULL oder NA; verwendet wird der Standardwert 10000 EUR.")
     if not _is_num(start_value) or start_value <= 0:
-        _stop("simulation: start_value muss eine positive Zahl sein (Anfangskapital in EUR, z. B. 10000).")
+        _stop(chk_msg("a.m_sim_check_inputs_20"))
     if start_value == float("inf"):   # seit 1.6.4 endlich (bis 1.6.3 still ein Depot von 0)
         chk_stop("zahl", "simulation", "start_value")
     start_value = float(start_value)
@@ -355,14 +334,14 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     # seit 1.6.4 liquidate und details wie fractions (bis 1.6.3 nach bool(): Text "FALSE" galt als wahr)
     for lg, v in (("fractions", fractions), ("liquidate", liquidate), ("details", details)):
         if not _is_bool(v):
-            _stop("simulation: '%s' muss TRUE oder FALSE sein." % lg)
+            _stop(chk_msg("a.m_frac_warn", lg))
     # seit 1.6.4 risk_free: None, eine endliche Zahl oder ein Spaltenname mit Zahlen
     if risk_free is not None:
         if not ((_is_num(risk_free) and math.isfinite(float(risk_free))) or (isinstance(risk_free, str) and risk_free != "")):
             chk_stop("zahl_oder_spalte", "simulation", "risk_free")
-        if isinstance(risk_free, str) and risk_free in fr:   # nur Zahlen (Entscheidung 2; bis 1.6.3 Text/logisch umgewandelt)
+        if isinstance(risk_free, str) and risk_free in fr:   # nur Zahlen (bis 1.6.3 Text/logisch umgewandelt)
             chk_col_type(fr, risk_free, "simulation", "numerisch")
-            # seit 1.6.5 (MA2-5, Entscheidung 186 M8): keine Lücken und Zinsen > -100 %
+            # seit 1.6.5: keine Lücken und Zinsen > -100 %
             chk_col_nona(fr, risk_free, "simulation")
             with np.errstate(invalid="ignore"):
                 bad = np.flatnonzero(np.asarray(fr.get(risk_free), dtype=np.float64) <= -100)
@@ -396,8 +375,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         elif isinstance(tariff, str):
             tt = tax_tariff(file=tariff)
         else:
-            _stop("simulation: tax_tariff muss NULL (mitgelieferte Tarifdatei), ein Dateipfad oder ein Objekt aus "
-                  "tax_tariff() sein.")
+            _stop(chk_msg("a.m_frac_warn_2"))
         tariff_env = _TariffEnv()
         tariff_env.tariff = tt
         tariff_env.zve_all = zv["all"]
@@ -425,8 +403,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     total_weight = r_sum([NA if s is None else float(s) for s in shares], na_rm=True)
     if abs(total_weight - 1.0) > 1e-6:
         # seit 1.6.4 ohne die Eingabewerte (bis 1.6.3 "Aktuelle Gewichte: A=0.300, ..."); die Summe bleibt
-        _stop(_sp("simulation: Asset-Gewichte (share) summieren sich auf %.4f, m\u00fcssen aber exakt 1.0 ergeben "
-                  "(Anteile, z. B. 0.6 und 0.4).", total_weight))
+        _stop(chk_msg("m.frac_warn_2", total_weight))
     # Steuersätze (Kirchensteuer, Prozent -> Anteil, Günstigerprüfung) im gemeinsamen Helfer (seit 1.1.0 auch für
     # withdrawal_simulation()); Rechenfolge, Warnungen und Druck wie bisher an dieser Stelle
     tr = _tax_rates(tax_rate, church_tax, use_guenstigerpruefung, marginal_tax_rate, include_soli_on_income_tax,
@@ -457,9 +434,9 @@ def _sim_prepare_data(fr: _Frame, pre_filled: np.ndarray, base_rate_flex, base_r
     dates = fr.get("date")
     start_date = int(dates[0])
     stopp_date = int(dates[-1])
-    # Basiszins-Spalte (seit 1.6.4): keine Kategorie (Entscheidung 15), nur Zahlen (wie risk_free, Entscheidungen 2 und
-    # F5: Text ist ein Fehler; nur NA zählt als Zahlenspalte, Entscheidung 14) und kein NA (Entscheidung 17; bis 1.6.3
-    # zählte NA als 0), auch nicht in einer Spalte nur aus NA (Entscheidung 42)
+    # Basiszins-Spalte (seit 1.6.4): keine Kategorie, nur Zahlen (wie risk_free und
+    # F5: Text ist ein Fehler; nur NA zählt als Zahlenspalte) und kein NA (bis 1.6.3
+    # zählte NA als 0), auch nicht in einer Spalte nur aus NA
     if _is_true(base_rate_flex) and isinstance(base_rate_data, str) and base_rate_data in fr:
         k = fr.kinds[base_rate_data]
         if k == "factor":
@@ -471,7 +448,7 @@ def _sim_prepare_data(fr: _Frame, pre_filled: np.ndarray, base_rate_flex, base_r
     expected_days = (stopp_date - start_date) + 1
     fill_src = None
     if fr.nrow != expected_days:
-        # seit 1.6.5 (Entscheidung 180, FB-3): Hinweis nur bei Lücken über 5 Kalendertage (R .sim_prepare_data)
+        # seit 1.6.5: Hinweis nur bei Lücken über 5 Kalendertage (R .sim_prepare_data)
         dd0 = np.asarray(fr.get("date"), dtype=np.float64)
         dg = np.diff(dd0)
         big = np.flatnonzero(dg > 5)
@@ -498,7 +475,7 @@ def _sim_prepare_data(fr: _Frame, pre_filled: np.ndarray, base_rate_flex, base_r
         fill_src = src
     elif np.any(pre_filled):
         fr.set(".filled", np.asarray(pre_filled, dtype=bool), "filled")
-    # fill_src (seit 1.6.5, Paket E): Quellzeile je Kalendertag bzw. None ohne Auffüllen (Studienkern)
+    # fill_src (seit 1.6.5): Quellzeile je Kalendertag bzw. None ohne Auffüllen (Studienkern)
     return {"data": fr, "start_date": start_date, "stopp_date": stopp_date, "fill_src": fill_src}
 
 
@@ -561,23 +538,20 @@ def _sim_build_state(fr: _Frame, strategy: dict, start_date: int, stopp_date: in
         if a.get("trading") == "signal":
             sb, ss = a.get("signal_buy"), a.get("signal_sell")
             if sb is None or sb not in fr:
-                _stop("simulation: signal_buy-Spalte '%s' fehlt im Datensatz (Asset '%s')." % (sb if sb is not None
+                _stop(chk_msg("a.m_sim_build_state", sb if sb is not None
                                                                                             else "NULL", name))
             if ss is None or ss not in fr:
-                _stop("simulation: signal_sell-Spalte '%s' fehlt im Datensatz (Asset '%s')." % (ss if ss is not None
+                _stop(chk_msg("a.m_sim_build_state_2", ss if ss is not None
                                                                                              else "NULL", name))
-            # seit 1.6.4 nur True/False oder 0/1 mit NA (Entscheidung 1; bis 1.6.3 jeder Wert nach bool(), Text
+            # seit 1.6.4 nur True/False oder 0/1 mit NA (bis 1.6.3 jeder Wert nach bool(), Text
             # "FALSE" als wahr, jede Zahl ungleich 0 als wahr)
             chk_col_signal(fr, sb, "simulation")
             chk_col_signal(fr, ss, "simulation")
         if base_rate_flex:
             if base_rate_data is None or base_rate_data not in fr:
                 if base_rate_data is None:
-                    _stop("simulation: base_rate_flex = TRUE braucht base_rate_data (Name der Basiszins-Spalte in data, "
-                          "Prozent p. a.); base_rate_data fehlt.")
-                _stop("simulation: base_rate-Spalte '%s' fehlt in data (tax_profile(base_rate = \"%s\") braucht eine "
-                      "Basiszins-Spalte in Prozent p. a.; vorhanden: %s)." % (base_rate_data, base_rate_data,
-                                                                              ", ".join(fr.names)))
+                    _stop(chk_msg("a.m_sim_build_state_3"))
+                _stop(chk_msg("a.m_sim_build_state_4", base_rate_data, base_rate_data, ", ".join(fr.names)))
             br = np.array(fr.get(base_rate_data), dtype=np.float64)
             br[np.isnan(br)] = 0.0
         else:
@@ -590,7 +564,7 @@ def _sim_build_state(fr: _Frame, strategy: dict, start_date: int, stopp_date: in
             "signal_sell": _signal_col(fr, a.get("signal_sell")),
             "spread_rate": (0.0 if spread_a is None else float(spread_a)) / 100,
         }
-        sim["trades"][name] = {"raw": None}   # flache Felder des Kerns (_sim_engine_run, seit 1.6.3)
+        sim["trades"][name] = {"raw": None}   # flache Felder des Kerns (_sim_engine_finish, seit 1.6.3)
     return sim   # status und report setzt der Kern (Startgewichte, Anfangszustand)
 
 
@@ -621,7 +595,7 @@ def _sim_build_calendar(fr: _Frame, sim: dict, strategy: dict, start_date: int, 
                         balance_skip, event_col, event_mode, event_weight) -> dict:
     """Angaben der Termine und Tages-Flags (wie ``.sim_build_calendar`` in R): Kalender, Terminpläne
     (``_sched_spec``), Ereignis-Spalte und die Prüfungen; Termine, Splits, Flags, Aktivierung, Freibetrag und
-    Startgewichte rechnet der Kern (core/prepare_core_impl.h, über ``_sim_engine_run``)."""
+    Startgewichte rechnet der Kern (core/prepare_core_impl.h, Eingabe über ``_sim_engine_input``)."""
     flag_date = np.arange(start_date, stopp_date + 1, dtype=np.int64)
     n = flag_date.size
     if ".filled" in fr:
@@ -635,10 +609,9 @@ def _sim_build_calendar(fr: _Frame, sim: dict, strategy: dict, start_date: int, 
             continue
         sd1 = _as_date(sd0)
         if sd1 is None:
-            _stop("simulation: %s_start ist kein Datum (erwartet Date oder \"JJJJ-MM-TT\")." % a)   # seit 1.6.4 ohne Wert
+            _stop(chk_msg("a.m_sim_build_calendar", a))   # seit 1.6.4 ohne Wert
         if sd1 > stopp_date:
-            _stop("simulation: %s liegt nach dem letzten Datentag (%s); es g\u00e4be keine Termine."
-                  % ("start von %s" % ("dca_plan()" if a == "dca" else "rebalance_plan()"), fmt_date(stopp_date)))
+            _stop(chk_msg("a.m_sim_build_calendar_2", "start von %s" % ("dca_plan()" if a == "dca" else "rebalance_plan()"), fmt_date(stopp_date)))
     balance = _sched_spec(balance_mode, balance_span, balance_unit, balance_days, flag_date, None, balance_anchor,
                          balance_start, balance_skip)
     dca = _sched_spec(dca_mode, dca_span, dca_unit, dca_days, flag_date, dca_value, dca_anchor, dca_start, dca_skip)
@@ -646,40 +619,35 @@ def _sim_build_calendar(fr: _Frame, sim: dict, strategy: dict, start_date: int, 
     flag_event = None
     if event_col is not None:
         if event_col not in fr:
-            _stop("simulation: event_col '%s' nicht im Datensatz gefunden." % event_col)
-        # seit 1.6.5 (CR2-G-6, Entscheidung 185 K36) wie Signalspalten: TRUE/FALSE oder 0/1, NA erlaubt
+            _stop(chk_msg("a.m_sim_build_calendar_3", event_col))
+        # seit 1.6.5 wie Signalspalten: TRUE/FALSE oder 0/1, NA erlaubt
         chk_col_signal(fr, event_col, "simulation")
         flag_event = _as_logical_col(fr, event_col)
         if event_weight is not None:
             if not isinstance(event_weight, Mapping) or any(str(k) == "" for k in event_weight):
-                _stop("simulation: event_weight muss benannt sein (Asset = Spaltenname), z. B. c(A = \"wA\", B = \"wB\").")
+                _stop(chk_msg("a.m_sim_build_calendar_4"))
             event_weight = {str(k): v for k, v in event_weight.items()}
             unk = [k for k in event_weight if k not in strategy]
             if unk:
-                _stop("simulation: event_weight nennt unbekannte Assets: %s." % ", ".join(unk))
+                _stop(chk_msg("m.sim_build_calendar", ", ".join(unk)))
             for nm, col in event_weight.items():
                 if not isinstance(col, str) or col not in fr:
-                    _stop("simulation: event_weight-Spalte '%s' (Asset '%s') fehlt in 'data'."
-                          % (",".join(col) if isinstance(col, (list, tuple)) else str(col), nm))
+                    _stop(chk_msg("a.m_sim_build_calendar_5", ",".join(col) if isinstance(col, (list, tuple)) else str(col), nm))
                 if not fr.is_numeric(col):
-                    _stop("simulation: event_weight-Spalte '%s' muss nicht negative Zahlen enthalten." % col)
+                    _stop(chk_msg("a.m_sim_build_calendar_6", col))
                 wv = fr.get(col)[flag_event]
                 if np.any(wv[~np.isnan(wv)] < 0):
-                    _stop("simulation: event_weight-Spalte '%s' muss nicht negative Zahlen enthalten." % col)
+                    _stop(chk_msg("a.m_sim_build_calendar_6", col))
             fehlt = [nm for nm in strategy if nm not in event_weight]
             if fehlt:
-                _warn("simulation: event_weight nennt nicht alle Assets (es fehlt: %s); an Event-Tagen gelten dann die "
-                      "Strategie-Gewichte." % ", ".join(fehlt))
+                _warn(chk_msg("a.m_sim_build_calendar_7", ", ".join(fehlt)))
     for name in flag_assets:
         st_a = sim["assets"][name]["start"]
         if st_a is not None and st_a > stopp_date:
-            _stop("simulation: start von '%s' liegt nach dem letzten Datentag (%s); das Asset w\u00e4re nie "
-                  "handelbar. start auf ein Datum im Datenzeitraum setzen oder das Asset aus der Strategie "
-                  "entfernen." % (name, fmt_date(stopp_date)))   # seit 1.6.4 ohne Eingabewert
+            _stop(chk_msg("a.m_sim_build_calendar_8", name, fmt_date(stopp_date)))   # seit 1.6.4 ohne Eingabewert
     # bis 1.3.0 _sim_init_weights: mindestens ein Asset ab dem ersten Tag handelbar
     if not any(sim["assets"][nm]["start"] <= int(flag_date[0]) for nm in flag_assets):
-        _stop("simulation: Kein Asset ist am ersten Datentag (%s) handelbar (start bzw. erste Kurse sp\u00e4ter); "
-              "mindestens ein Asset muss ab Beginn handelbar sein." % fmt_date(int(flag_date[0])))
+        _stop(chk_msg("a.m_sim_build_calendar_9", fmt_date(int(flag_date[0]))))
     return {"data": fr,
             "flags": {"flag_date": flag_date, "flag_filled": flag_filled, "flag_assets": flag_assets, "dca": dca,
                       "balance": balance, "flag_event": flag_event, "event_replace": event_mode == "replace"},

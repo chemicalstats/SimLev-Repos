@@ -11,7 +11,13 @@ scenario_copula(
   family = c("t", "gaussian"),
   stress = NULL,
   frequency = c("week", "day", "month"),
-  seed = NULL
+  seed = NULL,
+  families = NULL,
+  structure = NULL,
+  truncation = NULL,
+  criterion = c("aic", "bic"),
+  independence = NULL,
+  copula = NULL
 )
 }
 \arguments{
@@ -23,7 +29,9 @@ scenario_copula(
 
 \item{n}{Anzahl Szenarien (ganze Zahl, Standard 10000). Seit 1.6.4 hoechstens 10^8.}
 
-\item{family}{Copula: \code{"t"} (Standard) oder \code{"gaussian"}.}
+\item{family}{Copula: \code{"t"} (Standard) oder \code{"gaussian"} (eine
+elliptische Copula fuer alle Reihen; nicht zusammen mit \code{families},
+\code{structure} oder \code{copula}).}
 
 \item{stress}{Optional benannte Liste von Quantilbaendern je Anlage als
 Anteile \code{c(von, bis)} mit 0 <= von < bis <= 1, z. B.
@@ -44,6 +52,29 @@ ISO-Woche), \code{"day"} oder \code{"month"}.}
 Zufallszustand von SimLev bleibt unveraendert; mit \code{NULL} wird genau einmal ein
 Startwert aus dem Zufallszustand von SimLev gezogen (siehe \code{\link[=simlev_seed]{simlev_seed()}}), wiederholte
 Aufrufe liefern dann verschiedene Ergebnisse. \code{set.seed()} wirkt nicht.}
+
+\item{families}{Seit 1.6.6: Kandidaten je Paar wie in \code{\link[=copula_vine_fit]{copula_vine_fit()}}
+(\code{"all"} oder Namen; ein Name ohne Rotation steht fuer alle zum
+Vorzeichen von Kendalls Tau passenden Drehungen). Mit \code{families},
+\code{structure} oder \code{copula} rechnet die Funktion mit einer
+Paar-Copula (zwei Reihen) bzw. Vine-Copula (ab drei Reihen) statt der einen
+elliptischen Copula. \code{NULL} (Standard) = bisheriger Weg.}
+
+\item{structure}{Seit 1.6.6: \code{"rvine"}, \code{"cvine"} oder
+\code{"dvine"} (ab drei Reihen; ohne Angabe bei gesetztem \code{families}
+\code{"rvine"}). \code{NULL} (Standard) = bisheriger Weg, sofern
+\code{families} und \code{copula} fehlen.}
+
+\item{truncation, criterion, independence}{Seit 1.6.6: wie in
+\code{\link[=copula_vine_fit]{copula_vine_fit()}} (Kuerzung, \code{"aic"} oder \code{"bic"},
+Unabhaengigkeitstest); nur zusammen mit \code{families} oder
+\code{structure}.}
+
+\item{copula}{Seit 1.6.6: fertige Anpassung aus \code{\link[=copula_vine_fit]{copula_vine_fit()}} an
+dieselben \code{assets} (wiederverwendbar fuer mehrere Stress-Faelle; die
+Raender kommen aus \code{x}). Dann sind \code{families},
+\code{structure}, \code{truncation}, \code{criterion} und
+\code{independence} nicht anzugeben.}
 }
 \value{
 Objekt der Klasse \code{SimLevScenarios} mit \code{scenarios}
@@ -51,7 +82,12 @@ Objekt der Klasse \code{SimLevScenarios} mit \code{scenarios}
 der Eingangsrenditen, bei Kursdaten Prozent je Periode), \code{prob}
 und \code{prior} (je 1 / n), \code{effective_n} (= n), \code{copula}
 (Liste: \code{family}, \code{correlation}, \code{df}; \code{Inf} bei
-\code{"gaussian"}), \code{stress}, \code{summary} (\code{var},
+\code{"gaussian"}; seit 1.6.6 im neuen Weg \code{family} = Struktur
+\code{"rvine"}/\code{"cvine"}/\code{"dvine"} bzw. Name der Paar-Copula,
+\code{correlation} = \eqn{\sin(\pi\tau/2)} (nur beschreibend),
+\code{df} = \code{NA} und \code{vine} (Ergebnis von
+\code{\link[=copula_vine_fit]{copula_vine_fit()}}) bzw. bei zwei Reihen \code{pair} (Tabelle der
+Paar-Copula) und \code{criterion}), \code{stress}, \code{summary} (\code{var},
 \code{mean_prior}, \code{sd_prior} der Historie, \code{mean_post},
 \code{sd_post} der Szenarien), \code{correlation} (Pearson-Korrelation
 der Szenarien), \code{assets}, \code{frequency}, \code{kind}
@@ -74,12 +110,27 @@ Die Periodenrenditen werden wie bei \code{\link[=scenario_entropy_pooling]{scena
 Tabelle ohne \code{date} wird unveraendert verwendet). Die Raender sind
 die empirischen Quantilfunktionen mit linearer Interpolation; simulierte
 Werte liegen daher nie ausserhalb der historischen Spannweite. Die
-Freiheitsgrade werden im Bereich 2.1 bis 100 gesucht. Bei einer Anlage in
+Freiheitsgrade werden im Bereich 2.1 bis 100 gesucht; liegen sie an der
+Obergrenze 100, gibt die Funktion seit 1.6.6 einen Hinweis (die Daten sind
+dann von der Gauss-Copula kaum zu unterscheiden). Bei einer Anlage in
 \code{stress} wird ihr Quantil gleichverteilt im Band gezogen; bei mehreren
 werden deren Werte gemeinsam aus der Copula gezogen und nur Ziehungen
 behalten, die in allen Baendern liegen (Verwerfungsverfahren, exakt
 bedingt; bei einer gemeinsamen Trefferquote, die nach 5e7 Ziehungen keine
 \code{n} Treffer liefert, bricht die Funktion ab).
+
+Seit 1.6.6 (neuer Weg mit \code{families}, \code{structure} oder
+\code{copula}): Paar- bzw. Vine-Copula aus \code{\link[=copula_vine_fit]{copula_vine_fit()}}, Simulation
+ueber die inverse Rosenblatt-Transformation (je Szenario d gleichverteilte
+Zahlen in der Ziehreihenfolge der Vine). Mit \code{stress} steht die
+Stress-Anlage mit dem schmalsten Band (Gleichstand: die zuerst genannte) vorn
+in der Ziehreihenfolge und wird gleichverteilt im Band gezogen; jede Vine
+erlaubt jede Reihe als erste, das Modell bleibt dasselbe wie ohne
+\code{stress}. Weitere Stress-Anlagen stehen so frueh wie moeglich; eine
+Ziehung wird verworfen, sobald eine ihr Band verfehlt (exakt bedingt;
+Obergrenze 5e7 Ziehungen wie oben, Hinweis bei mehr als 100 Ziehungen je
+Szenario). Ohne die neuen Angaben rechnet die Funktion Bit fuer Bit wie bis
+1.6.5.
 }
 \examples{
 set.seed(1); n <- 3 * 365
@@ -91,8 +142,12 @@ cs <- scenario_copula(d, c("aktien", "anleihen"), n = 2000,
                        stress = list(aktien = c(0, 0.05)), seed = 1)
 cs
 scenario_risk(cs, c(aktien = 0.6, anleihen = 0.4))
+d$gold <- 100 * cumprod(1 + 0.008 * rt(n, 4) / 2)
+cv <- scenario_copula(d, c("aktien", "anleihen", "gold"), n = 2000, families = "all",
+                       stress = list(aktien = c(0, 0.05)), seed = 1)
+cv
 }
 \seealso{
 \code{\link[=scenario_risk]{scenario_risk()}}, \code{\link[=scenario_entropy_pooling]{scenario_entropy_pooling()}}, \code{\link[=copula_fit]{copula_fit()}},
-\code{\link[=scenario_crisis]{scenario_crisis()}}.
+\code{\link[=scenario_crisis]{scenario_crisis()}}, \code{\link[=copula_vine_fit]{copula_vine_fit()}}.
 }

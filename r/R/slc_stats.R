@@ -1,4 +1,4 @@
-# Huellen der Statistikwege der C-Bibliothek slc (seit 1.6.4, C-035): cov, cor, var, sd, optimize, approx,
+# Huellen der Statistikwege der C-Bibliothek slc (seit 1.6.4): cov, cor, var, sd, optimize, approx,
 # filter, dist und hclust wie in stats, die Rechnung in den Kernen (src/slc_rbase_cov.cpp, slc_rbase.cpp,
 # slc_opt_fmin.cpp, slc_rbase_smooth.cpp, slc_rbase_clust.cpp; Kopien von core/, core/sync.py), die
 # .Call-Huellen in src/slc_r_stats.cpp (Registrierung in src/init.cpp, in R als C_sl_*).
@@ -6,7 +6,7 @@
 # Bis 1.6.3 rechnete R hier mit R's eigenem C- bzw. Fortran-Code; Python und Julia rechneten dieselben Funktionen
 # schon mit den Kernen. R's eigener Code wird ohne -ffp-contract=off uebersetzt und darf auf ARM (aarch64, Apple
 # Silicon) Multiplikation und Addition zu fma zusammenziehen, die Kerne nicht. Seit 1.6.4 rechnen alle drei Sprachen
-# auf jeder Maschine mit demselben Kern (Entscheidung 121); auf x86-64 sind die Ergebnisse bitgleich zu 1.6.3.
+# auf jeder Maschine mit demselben Kern; auf x86-64 sind die Ergebnisse bitgleich zu 1.6.3.
 #
 # Argumente, Standardwerte, Pruefungen, Rueckgabe und Meldungen wie R 4.3.3 (R-Code der Funktionen uebernommen);
 # Fehler und Warnungen nennen denselben Aufruf wie R's Funktion (z. B. "stats::cor(x, y)") und kommen aus R's
@@ -60,7 +60,7 @@
 
 .sl_st_use <- c("all.obs", "complete.obs", "pairwise.complete.obs", "everything", "na.or.complete")
 
-#' cor wie stats::cor (Kern sl_r_cov). Gewollte Abweichung von R (Entscheidung 123): bei method = "kendall",
+#' cor wie stats::cor (Kern sl_r_cov). Gewollte Abweichung von R: bei method = "kendall",
 #' use = "everything", ohne y und mit einer Spalte mit NA liest R ein nicht gesetztes Hilfsfeld (cov_na_1) und liefert
 #' je nach Speicherinhalt NA mit oder ohne Ruhe-Bit und die Warnung "the standard deviation is zero"; der Kern liefert
 #' stilles NA ohne Warnung wie in Python und Julia.
@@ -213,7 +213,7 @@
 # ── optimize (stats/R/optimize.R, do_fmin; Kern sl_fmin_*) ─────────────────────
 
 # asReal: erstes Element als double (leer: NA); Warnungen der Umwandlung (Text, komplex) seit 1.6.4 mit dem Aufruf call
-# wie do_fmin (T4-B1; bis dahin mit dem Aufruf .sl_st_real1(...))
+# wie do_fmin (bis dahin mit dem Aufruf .sl_st_real1(...))
 .sl_st_real1 <- function(v, call) {
   if (is.double(v)) return(if (length(v)) as.double(v[[1L]]) else NA_real_)
   withCallingHandlers(if (length(v)) as.double(v[[1L]]) else NA_real_,
@@ -229,7 +229,7 @@
          gettext("NA/Inf replaced by maximum positive value", domain = "stats"),
          gettext("invalid function value in 'optimize'", domain = "stats"))
 
-# .External2(C_do_fmin, fn, lower, upper, tol) mit dem Kern; Meldungen mit call. Seit 1.6.4 (T4-R5, T4-B1): Umwandeln
+# .External2(C_do_fmin, fn, lower, upper, tol) mit dem Kern; Meldungen mit call. Seit 1.6.4: Umwandeln
 # und Pruefen nacheinander wie do_fmin (xmin, xmax, tol), die Schleife mit den Aufrufen von fn in C (C_sl_fmin; bis
 # dahin Frage/Antwort je Wert in R)
 .sl_fmin <- function(fn, lower, upper, tol, call) {

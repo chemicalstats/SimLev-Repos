@@ -8,7 +8,7 @@ module DependenceCore
 
 import ..SimLev
 using ..SimLev: CAbi, LIBSLC
-using ..SimLev: chk_stop   # pruefen.jl (seit 1.6.5, Entscheidung 193)
+using ..SimLev: chk_stop   # pruefen.jl (seit 1.6.5)
 
 export kendall_tau_core, quantile_reg_core, hmm_em, goal_dp, pbo_cscv, QuantileRegError
 
@@ -109,7 +109,7 @@ function goal_dp(R, grid, cf, goal, wmin, wmax, start_value, tie_score)
                       Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}),
                      Rm, S, K, g, ng, c, h, Float64(goal), Float64(wmin), Float64(wmax), Float64(start_value), tie, stat,
                      pol, val, pdp, nc))
-    nc[] < 0 && error("goal_dp: Fehler der Normalverteilung")
+    nc[] < 0 && error(SimLev.chk_msg("m.goal_dp"))
     return (static = stat, policy = Int.(pol), value = val, p_dp = pdp[], collapsed = Int(nc[]))
 end
 

@@ -83,7 +83,7 @@
 # \itemize{
 #   \item Ein negativer Basiszins ergibt VP = 0 (nicht negativ).
 #   \item Eigene Funktion .calculate_vorabpauschale_tax(). Die VP wird mit dem
-#     allgemeinen § 20-Verlusttopf verrechnet (vor dem Sparer-Pauschbetrag, R-2),
+#     allgemeinen § 20-Verlusttopf verrechnet (vor dem Sparer-Pauschbetrag),
 #     erzeugt aber selbst keinen Verlust.
 #   \item Nur Lots, die zum Jahresende noch gehalten werden, zaehlen.
 # }
@@ -106,7 +106,7 @@
 #   - Behandlung negativer Basiszinsen bei der Vorabpauschale korrigiert
 #   - Zeitpunkt der § 23-Verlustverrechnung korrigiert (Jahresende, nicht je Verkauf)
 #   - Eigene Funktion .calculate_vorabpauschale_tax() ohne Verlustverrechnung
-#     (inzwischen geaendert: Verrechnung mit dem § 20-Verlusttopf, R-2)
+#     (inzwischen geaendert: Verrechnung mit dem § 20-Verlusttopf)
 #   - Vorabpauschale nur fuer Lots, die zum Jahresende gehalten werden
 #   - effective_tax_rate fuer die Guenstigerpruefung durchgaengig ergaenzt
 #   - Ausfuehrliche Dokumentation ergaenzt
@@ -290,7 +290,7 @@
 #'   \item \code{\link{asset_config}}, \code{\link{create_strategy}} zum Aufbau der Strategie
 #'   \item \code{\link{rebalance_trigger}} fuer ereignisbasiertes Rebalancing
 #'   \item \code{\link{result_analysis}}, \code{\link{withdrawal_paths}} zur Weiterverarbeitung des Ergebnisses
-#'   \item Steuerrechnung der Tagesschleife: gemeinsamer C++-Kern core/engine_core_impl.h (.sim_engine_run)
+#'   \item Steuerrechnung der Tagesschleife: gemeinsamer C++-Kern core/engine_core_impl.h (C_sim_engine_run)
 #' }
 #'
 
@@ -392,7 +392,7 @@
 #'   hinzugerechnet; bei guenstigerer Tarifbesteuerung auch die auf K einbehaltene KiSt).
 #'   marginal_tax_rate, include_soli_on_income_tax und soli_rate_income_tax wirken dann nicht (Warnung,
 #'   wenn angegeben). NULL (Standard): bisheriger Weg mit marginal_tax_rate.
-#' @param tax_tariff NULL (mitgelieferte Datei extdata/steuertarif.csv, ab VZ 2026), Dateipfad oder
+#' @param tax_tariff NULL (neueste mitgelieferte Datei extdata/steuertarif_<VZ>.csv, derzeit VZ 2026), Dateipfad oder
 #'   Objekt aus \code{\link{tax_tariff}()}. Nur mit taxable_income wirksam (sonst Warnung).
 #' @return Objekt der Klasse "SimLevResult" (Liste) mit:
 #'   \describe{
@@ -544,7 +544,7 @@ simulation <- function(data, strategy, start_value = 10000,
     base_rate_data = NULL,
     # Sonstiges
     fractions = TRUE,
-    risk_free = 0,                # A-4: Risk-Free-Jahresrate in Prozent (3 = 3 %) ODER Spaltenname in data
+    risk_free = 0,                # Risk-Free-Jahresrate in Prozent (3 = 3 %) ODER Spaltenname in data
     split_mode = FALSE,
     split_thresh = NULL,
     # === Ereignisbasiertes Rebalancing (vorberechnete Trigger-Spalte) ===
@@ -567,7 +567,7 @@ simulation <- function(data, strategy, start_value = 10000,
   # Ablauf in Phasen (interne Funktionen, Uebersicht in sim_validate.R). Fehler und Warnungen, die
   # direkt in einer Phase entstehen, tragen wie bisher den Aufruf von simulation() (.sim_restore_call).
   sim_call <- .call
-  # seit 1.6.5 (Paket E, Studienkern R/sim_prepared.R): in einer Studie merkt sich .sim_call_study einen Lauf, dessen
+  # seit 1.6.5 (Studienkern R/sim_prepared.R): in einer Studie merkt sich .sim_call_study einen Lauf, dessen
   # Phasen 1 und 2 ohne Meldung blieben; die Rechnung selbst bleibt unveraendert
   cap <- .sim_prep_cap_take()
   quiet <- TRUE
@@ -588,7 +588,7 @@ simulation <- function(data, strategy, start_value = 10000,
       split_thresh = split_thresh, event_col = event_col, church_tax = church_tax, order_fee = order_fee,
       dca_fee = dca_fee, harvest_mode = harvest_mode,
       taxable_income = taxable_income, tariff = tax_tariff, liquidate = liquidate)
-    cfg$fee_cust <- .fee_spec(custody_fee, "simulation", "custody_fee")   # seit 1.6.5 (Entscheidung 150)
+    cfg$fee_cust <- .fee_spec(custody_fee, "simulation", "custody_fee")   # seit 1.6.5
 
     # 2. Daten, Zentralstruktur sim_mem, Termine und Flags
     prep <- .sim_prepare_data(cfg$data, cfg$pre_filled, base_rate_flex, base_rate_data)
@@ -702,7 +702,7 @@ print.SimLevResult <- function(x, ...) {
   cat(sprintf("  Serenity:         %s\n", fmt_ratio(s$serenity)))
   cat(sprintf("  Martin Ratio:     %s\n", fmt_ratio(s$martin_ratio)))
   if (ext) cat("  (Calmar, Serenity, Martin mit TTWROR)\n")
-  # seit 1.6.5 (FB-6, Entscheidung 197): Hinweis bei Auswertungen ueber weniger als ein Jahr
+  # seit 1.6.5: Hinweis bei Auswertungen ueber weniger als ein Jahr
   if (length(x$worth) < 365) cat("  ", chk_msg("e.kurz_jahr", .n_tage(length(x$worth))), "\n", sep = "")
   cat("\n")
 
@@ -745,7 +745,7 @@ print.SimLevResult <- function(x, ...) {
 #' @param ... Weitere Argumente (ignoriert)
 #'
 #' @return Liste der Klasse summary.SimLevResult mit Kennzahlen (sichtbar; die Ausgabe uebernimmt
-#'   print.summary.SimLevResult, C7-06); Renditen und
+#'   print.summary.SimLevResult); Renditen und
 #'   Drawdowns als Anteil, invested in EUR:
 #'   \describe{
 #'     \item{total_return_twr}{zeitgewichtete Gesamtrendite: mit Einzahlungen (Sparplan) letzter Wert
@@ -804,7 +804,7 @@ summary.SimLevResult <- function(object, ...) {
   summary_list$return_on_invested <- (summary_list$end_value - summary_list$invested) / summary_list$invested
   
   class(summary_list) <- "summary.SimLevResult"
-  # C7-06: summary() druckt nicht mehr selbst; die Ausgabe uebernimmt print.summary.SimLevResult
+  # summary() druckt nicht mehr selbst; die Ausgabe uebernimmt print.summary.SimLevResult
   # (Konsole: summary(x) zeigt die Zusammenfassung wie bisher, s <- summary(x) bleibt still)
   summary_list
 }
@@ -869,7 +869,7 @@ print.summary.SimLevResult <- function(x, ...) {
     cat(sprintf("  %s %s\n", format(metrics$Metrik[i], width = 16), metrics$Wert[i]))   # Breite in Zeichen (Umlaute)
   }
   if (ext) cat("  (Drawdowns zeitgewichtet; Calmar, Serenity, Martin mit TTWROR)\n")
-  if (n_days < 365) cat("  ", chk_msg("e.kurz_jahr", .n_tage(n_days)), "\n", sep = "")   # seit 1.6.5 (FB-6, Entscheidung 197)
+  if (n_days < 365) cat("  ", chk_msg("e.kurz_jahr", .n_tage(n_days)), "\n", sep = "")   # seit 1.6.5
 
   cat("\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n")
   

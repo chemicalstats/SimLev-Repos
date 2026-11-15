@@ -45,8 +45,7 @@ function _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include
     effective_tax_rate = tax_rate
     if use_guenstigerpruefung && !tariff_on
         if mtr === nothing
-            @warn who * ": Günstigerprüfung aktiviert (tax_profile(guenstigerpruefung = TRUE)), aber der Grenzsteuersatz (income_rate(marginal_rate)) ist nicht gesetzt.\nVerwendet wird die Abgeltungsteuer (" *
-                  r_as_character(r_round(tax_rate * 100, 2)) * " %).\nFür eine korrekte Günstigerprüfung tax_profile(income = income_rate(marginal_rate)) in Prozent angeben (z. B. 42)."
+            @warn chk_msg("m.tax_rates_2", who, r_as_character(r_round(tax_rate * 100, 2)))
         else
             personal_rate = mtr * ((include_soli_on_income_tax ? (1 + soli_rate) : 1.0) + church_k)
             if personal_rate < tax_rate
@@ -71,7 +70,7 @@ end
 const _STUDY_ON = Ref(false)
 const _STUDY_M = Dict{String,Any}()
 const _STUDY_LOCK = ReentrantLock()
-# Studienkern (seit 1.6.5, Paket E; sim_prepared.jl): Vorlagen, einmal gesehene und nie gemerkte Schlüssel
+# Studienkern (seit 1.6.5; sim_prepared.jl): Vorlagen, einmal gesehene und nie gemerkte Schlüssel
 const _PREP = Any[]
 const _SEEN = Any[]
 const _NEVER = Any[]
@@ -131,7 +130,7 @@ function _wrapper_nav_memo(d::_Frame, wrapper, sp, tag::String, who::String, det
         if _STUDY_ON[]
             v = get!(() -> Any[], _STUDY_M, "wrapper_nav")
             length(v) >= 4 && popfirst!(v)
-            # seit 1.6.5 (CR2-X8-1): Abzug des Inhalts (deepcopy) statt der Objekte selbst; ein an Ort und Stelle
+            # seit 1.6.5: Abzug des Inhalts (deepcopy) statt der Objekte selbst; ein an Ort und Stelle
             # geänderter Wrapper bzw. geänderte Daten sind sonst `===` gleich und lieferten den alten Anteilswert
             push!(v, (deepcopy(d), deepcopy(wrapper), deepcopy(sp), tag, who, nav))
         end
@@ -158,7 +157,7 @@ _same_bits(a::Array{T}, b::Array{T}) where {T} = (size(a) == size(b) && all(i ->
 function _deep_same(a, b)
     a === b && return true
     typeof(a) === typeof(b) || return false
-    # seit 1.6.5 (Paket E): Werte ohne Felder (Zahlen, Text) direkt; bis dahin galten zwei verschiedene Texte als gleich
+    # seit 1.6.5: Werte ohne Felder (Zahlen, Text) direkt; bis dahin galten zwei verschiedene Texte als gleich
     # (String hat keine Felder, der Zweig für Strukturen unten fand keinen Unterschied)
     isbits(a) && return false   # a === b oben schon falsch
     a isa AbstractString && return a == b
@@ -183,7 +182,7 @@ function _deep_same(a, b)
     elseif a isa Union{Tuple,NamedTuple}
         return length(a) == length(b) && all(i -> _deep_same(a[i], b[i]), 1:length(a))
     elseif isstructtype(typeof(a)) && !(a isa Function)
-        # seit 1.6.5 (PRG1-1): Typen ohne Felder (Symbol u. a.) sind nach `a === b` oben verschieden; bis dahin galten
+        # seit 1.6.5: Typen ohne Felder (Symbol u. a.) sind nach `a === b` oben verschieden; bis dahin galten
         # zwei verschiedene Symbole als gleich (die Schleife fand keinen Unterschied)
         fieldcount(typeof(a)) == 0 && return false
         for f in fieldnames(typeof(a))
@@ -220,12 +219,12 @@ end
 
 """
 Felder eines Assets der Strategie prüfen (seit 1.6.4; R `.sim_check_asset_fields`): Listen-Assets gehen durch
-dieselben Regeln wie `asset_config()` (FW1-1). Meldungen mit "simulation: Asset '<name>'".
+dieselben Regeln wie `asset_config()`. Meldungen mit "simulation: Asset '<name>'".
 """
 function _sim_check_asset_fields(a::AbstractDict, nm::AbstractString)
     w = "simulation: Asset '$nm'"
     get(a, "share", nothing) === nothing && chk_stop("fehlt", w, "share")
-    s = chk_scalar(a["share"])   # bei 1 < share <= 100 wertfreier Hinweis (Entscheidung 12; seit 1.6.4, K43 KE)
+    s = chk_scalar(a["share"])   # bei 1 < share <= 100 wertfreier Hinweis (seit 1.6.4)
     _chk_finite(s) && 1 < Float64(s) <= 100 && chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, true, false))
     chk_num1(a["share"], w, "share"; lo = 0, hi = 1, lo_open = true)
     chk_num1(get(a, "spread", nothing), w, "spread"; lo = 0, null_ok = true)
@@ -249,7 +248,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
                            order_fee, dca_fee, harvest_mode, taxable_income, tariff, io::IO; liquidate = false)
     @nospecialize
     tax_mode = _match_arg(tax_mode, ("none", "person"))
-    # seit 1.6.4 nur RFrame wie R data.frame (Entscheidung 6; bis 1.6.3 auch NamedTuple, Dict und Paare), Meldung
+    # seit 1.6.4 nur RFrame wie R data.frame (bis 1.6.3 auch NamedTuple, Dict und Paare), Meldung
     # ohne Klasse und mit der Umwandlung; der interne Rahmen _Frame (Aufrufe innerhalb von SimLev) gilt als Tabelle
     (data isa RFrame || data isa _Frame) ||
         chk_stop("a.m_sim_check_inputs", chk_msg("tabelle.formen"))
@@ -273,9 +272,9 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     strat = Pair{String,Dict{String,Any}}[]
     for (nm, a) in _kvpairs(strategy isa Strategy ? collect(strategy) : strategy)
         _is_mapping(a) || chk_stop("a.m_sim_check_inputs_6", nm)
-        # seit 1.6.4 (K43 T1-N1, Entscheidung 11): Feldnamen von Listen-Assets
+        # seit 1.6.4: Feldnamen von Listen-Assets
         (a isa AssetConfig || (a isa RList && inherits(a, "asset_config"))) || _asset_list_fields(a, nm, "simulation")
-        # seit 1.6.4 Felder als Vektor der Länge 1 wie Einzelwerte (Entscheidung 4)
+        # seit 1.6.4 Felder als Vektor der Länge 1 wie Einzelwerte
         push!(strat, nm => Dict{String,Any}(k => chk_scalar(v) for (k, v) in _kvpairs(a isa AssetConfig ? collect(a) : a)))
     end
     cls_ok = ["etf", "etn", "etc", "certificate", "etn_standard", "etn_deliverable"]
@@ -299,26 +298,23 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
         end
         _sim_check_asset_fields(a, nm)
     end
-    haskey(fr, "date") || chk_stop("a.date_fehlt", "simulation")   # seit 1.6.5 (FB-4) mit Hinweis
+    haskey(fr, "date") || chk_stop("a.date_fehlt", "simulation")   # seit 1.6.5 mit Hinweis
     # Fonds-Wrapper: Asset-Name ist keine Kursspalte; gebraucht werden die inneren Spalten (_strategy_columns)
     wraps = _strategy_wrappers(strat)
     coll = [w for w in wraps if w in fr.names]
     isempty(coll) || chk_stop("a.m_sim_check_inputs_12", coll[1])
     miss = [nm for nm in _strategy_columns(strat) if !haskey(fr, nm)]
     if !isempty(miss)
-        error("simulation: " * (length(miss) == 1 ? "Kursspalte" : "Kursspalten") * " " *
-              join(("'$m'" for m in miss), ", ") * " " * (length(miss) == 1 ? "fehlt" : "fehlen") *
-              " in 'data'; je Asset der Strategie wird eine Spalte gleichen Namens erwartet (vorhanden: " *
-              join((nm for nm in fr.names if nm != "date"), ", ") * ").")
+        error(chk_msg("m.sim_check_inputs_5", (length(miss) == 1 ? "Kursspalte" : "Kursspalten"), join(("'$m'" for m in miss), ", "), (length(miss) == 1 ? "fehlt" : "fehlen"), join((nm for nm in fr.names if nm != "date"), ", ")))
     end
     _fnrow(fr) < 1 && chk_stop("a.m_sim_check_inputs_14")
     kind = fr.kinds["date"]
-    kind == :factor && chk_stop("spalte_faktor", "simulation", "date")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still Text)
+    kind == :factor && chk_stop("spalte_faktor", "simulation", "date")   # seit 1.6.4 (bis 1.6.3 still Text)
     if kind == :character
         raw = fr.cols["date"]
         dd = Float64[v === missing ? NA : (z = _r_strptime_ymd(v); z === nothing ? NA : Float64(z)) for v in raw]
         bad = findfirst(i -> isnan(dd[i]) && raw[i] !== missing, eachindex(raw))
-        bad === nothing || chk_stop("a.m_sim_check_inputs_22", bad)
+        bad === nothing || chk_stop("m.sim_check_inputs", bad)
         _fset!(fr, "date", dd, :date)
         _message("Hinweis: Spalte 'date' wurde von Text in Date umgewandelt.")
     elseif kind == :posixct
@@ -328,7 +324,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     fr.kinds["date"] == :date || chk_stop("a.m_sim_check_inputs_15")
     dvals = fr.cols["date"]::Vector{Float64}
     i_na = findfirst(isnan, dvals)
-    i_na === nothing || chk_stop("a.m_sim_check_inputs_23", i_na)
+    i_na === nothing || chk_stop("m.sim_check_inputs_2", i_na)
     fa_m, fa_cols, fa_n = _filled_matrix(filled_attr)
     resorted = false
     if _is_unsorted(dvals)
@@ -342,7 +338,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     dates_ok = _memo_get("dates", dvals) !== nothing   # Studie: einmal je Datumsspalte ohne Meldung (seit 1.5.1)
     dup_first, n_dup = dates_ok ? (nothing, 0) : _date_dups(dvals)
     dup_first === nothing && !dates_ok && _memo_set("dates", dvals, true)
-    dup_first === nothing || chk_stop("a.m_sim_check_inputs_24", fmt_date(Int(dup_first)), n_dup)
+    dup_first === nothing || chk_stop("m.sim_check_inputs_3", fmt_date(Int(dup_first)), n_dup)
     # Fonds-Wrapper: Anteilswert je Wrapper-Asset aus den inneren Spalten (wrapper.jl) als Kursspalte mit dem
     # Asset-Namen anhängen (NA vor dem Beginn und an Tagen ohne inneren Kurs); danach ist das Asset ein
     # gewöhnliches Asset ohne wrapper. splits gelten für die inneren Spalten, nicht für den Anteilswert.
@@ -376,7 +372,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     end
     nrow_ = _fnrow(fr)
     if filled_attr !== nothing && fa_n != nrow_
-        @warn chk_msg("a.m_rframe", fa_n, nrow_)
+        @warn chk_msg("m.sim_check_inputs_4", fa_n, nrow_)
         fa_m = nothing
     end
     pre_filled = falses(nrow_)
@@ -407,7 +403,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
         if bad !== nothing
             chk_stop("a.m_sim_check_inputs_18", nm, fmt_date(Int(dvals[bad])))
         end
-        # seit 1.6.4 (A-005, Entscheidung 103): Kurse von 1e-100 bis 1e100 (sonst läuft die Stückzahl Geld / Kurs über)
+        # seit 1.6.4: Kurse von 1e-100 bis 1e100 (sonst läuft die Stückzahl Geld / Kurs über)
         bad = findfirst(x -> !isnan(x) && (x < 1e-100 || x > 1e100), v)
         bad !== nothing && chk_stop("fa.kurs_bereich", "simulation", nm, fmt_date(Int(dvals[bad])))
         ok = findall(!isnan, v)
@@ -444,10 +440,10 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     if risk_free !== nothing
         ((_is_num(risk_free) && isfinite(Float64(risk_free))) || (risk_free isa AbstractString && !isempty(risk_free))) ||
             chk_stop("zahl_oder_spalte", "simulation", "risk_free")
-        # Spalte: nur Zahlen (Entscheidung 2; bis 1.6.3 Text und Wahrheitswerte umgewandelt)
+        # Spalte: nur Zahlen (bis 1.6.3 Text und Wahrheitswerte umgewandelt)
         if risk_free isa AbstractString && haskey(fr, risk_free)
             chk_col_type(fr, String(risk_free), "simulation", "numerisch")
-            # seit 1.6.5 (MA2-5, Entscheidung 186 M8): keine Lücken und Zinsen > -100 %
+            # seit 1.6.5: keine Lücken und Zinsen > -100 %
             chk_col_nona(fr, String(risk_free), "simulation")
             ib = findfirst(v -> v !== missing && Float64(v) <= -100, fr.cols[String(risk_free)])
             ib === nothing || chk_stop("a.rf_spalte", "simulation", String(risk_free), ib)
@@ -466,7 +462,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     tariff_env = nothing
     if tariff_on
         y0, y1 = year_of(Int(minimum(dvals))), year_of(Int(maximum(dvals)))
-        zv = _blk_check_taxable_income(taxable_income, collect(y0:y1))   # seit K43 T1-N5 eine Fassung
+        zv = _blk_check_taxable_income(taxable_income, collect(y0:y1))   # eine Fassung
         tt = if tariff === nothing
             tax_tariff()
         elseif inherits(tariff, "SimLevTaxTariff")
@@ -502,8 +498,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     total_weight = r_sum(shares; na_rm = true)
     if abs(total_weight - 1.0) > 1e-6
         # seit 1.6.4 ohne die Eingabewerte (bis 1.6.3 "Aktuelle Gewichte: A=0.300, ..."); die Summe bleibt
-        error(r_sprintf("simulation: Asset-Gewichte (share) summieren sich auf %.4f, müssen aber exakt 1.0 ergeben (Anteile, z. B. 0.6 und 0.4).",
-                        total_weight))
+        error(chk_msg("m.frac_warn_2", total_weight))
     end
     # Steuersätze (Kirchensteuer, Prozent -> Anteil, Günstigerprüfung) im gemeinsamen Helfer (seit 1.1.0 auch für
     # withdrawal_simulation()); Rechenfolge, Warnungen und Druck wie bisher an dieser Stelle
@@ -537,9 +532,9 @@ function _sim_prepare_data(fr::_Frame, pre_filled::BitVector, base_rate_flex, ba
     start_date = Int(dates[1])
     stopp_date = Int(dates[end])
     flex = _is_true(base_rate_flex) && base_rate_data isa AbstractString && haskey(fr, base_rate_data)
-    # Basiszins-Spalte (seit 1.6.4): kein Faktor (Entscheidung 15), nur Zahlen (wie risk_free, Entscheidungen 2 und F5:
-    # Text ist ein Fehler; nur NA zählt als Zahlenspalte, Entscheidung 14) und kein NA (Entscheidung 17; bis 1.6.3 zählte
-    # NA als 0), auch nicht in einer Spalte nur aus NA (Entscheidung 42)
+    # Basiszins-Spalte (seit 1.6.4): kein Faktor, nur Zahlen (wie risk_free und F5:
+    # Text ist ein Fehler; nur NA zählt als Zahlenspalte) und kein NA (bis 1.6.3 zählte
+    # NA als 0), auch nicht in einer Spalte nur aus NA
     if flex
         k = fr.kinds[base_rate_data]
         k == :factor && chk_stop("spalte_faktor", "simulation", base_rate_data)
@@ -550,9 +545,9 @@ function _sim_prepare_data(fr::_Frame, pre_filled::BitVector, base_rate_flex, ba
     flex && _frac_warn_col(fr, String(base_rate_data), "base_rate", 0.05)
     expected_days = (stopp_date - start_date) + 1
     nr = _fnrow(fr)
-    fill_src = nothing   # seit 1.6.5 (Paket E): Quellzeilen des Kalenderrasters für den Studienkern
+    fill_src = nothing   # seit 1.6.5: Quellzeilen des Kalenderrasters für den Studienkern
     if nr != expected_days
-        # seit 1.6.5 (Entscheidung 180, FB-3): Hinweis nur bei Lücken über 5 Kalendertage (R .sim_prepare_data)
+        # seit 1.6.5: Hinweis nur bei Lücken über 5 Kalendertage (R .sim_prepare_data)
         dd0 = Int[Int(z) for z in dates]
         big = [i for i in 1:length(dd0)-1 if dd0[i+1] - dd0[i] > 5]
         if !isempty(big)
@@ -620,10 +615,10 @@ end
 _signal_logical(v::AbstractVector) = Float64[x === missing ? NA : (x ? 1.0 : 0.0) for x in v]
 # andere Spaltenarten: wahr, wenn ein Wert vorliegt und nicht FALSE/0 ist
 _signal_other(v::AbstractVector) = Float64[_isna_val(x) ? NA : ((x === false || x == 0) ? 0.0 : 1.0) for x in v]
-# Basiszins-Spalte als Vektor (seit 1.6.4, A-055): Funktionsgrenze, die Schleife wird je Spaltentyp übersetzt (vorher
+# Basiszins-Spalte als Vektor (seit 1.6.4): Funktionsgrenze, die Schleife wird je Spaltentyp übersetzt (vorher
 # im @nospecialize-Rumpf von _sim_build_state je Element dynamisch, je Asset neu); gleiche Werte (NA als 0)
 _br_vec(col::AbstractVector) = Float64[_isna_val(x) ? 0.0 : Float64(x) for x in col]
-# Sortier- und Doppeltprüfung der Tage (seit 1.6.4, A-055) als eigene Funktionen mit festem Typ: vorher eine Closure
+# Sortier- und Doppeltprüfung der Tage (seit 1.6.4) als eigene Funktionen mit festem Typ: vorher eine Closure
 # über das neu zugewiesene dvals (Box) bzw. ein Set{Float64}
 _is_unsorted(v::Vector{Float64}) = any(i -> v[i+1] < v[i], 1:length(v)-1)
 """Erster doppelter Tag und Zahl der doppelten Zeilen (wie die Prüfung über Set{Float64}, also isequal): bei nach isless
@@ -659,7 +654,7 @@ function _sim_build_state(fr::_Frame, strategy, start_date::Int, stopp_date::Int
     totals = Totals(0.0, 0.0, 0.0, 0.0, 0.0, sparer_pauschbetrag, use_spb ? sparer_pauschbetrag : 0.0,
                     0.0, year_of(start_date), 0.0, 0.0, 0.0, 0.0)
     names_ = String[]; assets = AssetInfo[]; status = Status[]; market = Market[]; trades = Trades[]; report = Report[]
-    br_col = nothing   # Basiszins-Spalte einmal je Lauf (seit 1.6.4, A-055), je Asset eine Kopie wie bisher
+    br_col = nothing   # Basiszins-Spalte einmal je Lauf (seit 1.6.4), je Asset eine Kopie wie bisher
     for (name, a) in strategy
         ac = get(a, "asset_class", nothing)
         deliverable = _is_true(get(a, "deliverable", nothing))
@@ -680,7 +675,7 @@ function _sim_build_state(fr::_Frame, strategy, start_date::Int, stopp_date::Int
                 chk_stop("a.m_sim_build_state", sb === nothing ? "NULL" : sb, name)
             (ss === nothing || !haskey(fr, ss)) &&
                 chk_stop("a.m_sim_build_state_2", ss === nothing ? "NULL" : ss, name)
-            # seit 1.6.4 nur true/false oder 0/1 mit NA (Entscheidung 1; bis 1.6.3 jeder Text als wahr, jede Zahl
+            # seit 1.6.4 nur true/false oder 0/1 mit NA (bis 1.6.3 jeder Text als wahr, jede Zahl
             # ungleich 0 als wahr)
             chk_col_signal(fr, sb, "simulation")
             chk_col_signal(fr, ss, "simulation")
@@ -709,7 +704,7 @@ end
 
 """Angaben der Termine und Tages-Flags (wie `.sim_build_calendar` in R): Kalender, Terminpläne (`_sched_spec`),
 Ereignis-Spalte und die Prüfungen; Termine, Splits, Flags, Aktivierung, Freibetrag und Startgewichte rechnet
-der Kern (core/prepare_core_impl.h, über `_sim_engine_run!`)."""
+der Kern (core/prepare_core_impl.h, Eingabe über `_sim_engine_input`)."""
 function _sim_build_calendar(fr::_Frame, sim::Sim, strategy, start_date::Int, stopp_date::Int,
                              dca_mode, dca_span, dca_unit, dca_days, dca_value, dca_anchor, dca_start, dca_skip,
                              balance_mode, balance_span, balance_unit, balance_days, balance_anchor, balance_start,
@@ -725,7 +720,7 @@ function _sim_build_calendar(fr::_Frame, sim::Sim, strategy, start_date::Int, st
         sd1 = _as_date(sd0)
         # seit 1.6.4 ohne Eingabewert (der letzte Datentag bleibt als Ort in den Daten)
         sd1 === nothing && chk_stop("a.m_sim_build_calendar", a)
-        sd1 > stopp_date && error("simulation: $("start von " * (a == "dca" ? "dca_plan()" : "rebalance_plan()")) liegt nach dem letzten Datentag ($(fmt_date(stopp_date))); es gäbe keine Termine.")
+        sd1 > stopp_date && error(chk_msg("a.m_sim_build_calendar_2", "start von " * (a == "dca" ? "dca_plan()" : "rebalance_plan()"), fmt_date(stopp_date)))
     end
     balance = _sched_spec(balance_mode, balance_span, balance_unit, balance_days, flag_date, nothing, balance_anchor,
                          balance_start, balance_skip)
@@ -735,7 +730,7 @@ function _sim_build_calendar(fr::_Frame, sim::Sim, strategy, start_date::Int, st
     ew = nothing
     if event_col !== nothing
         haskey(fr, event_col) || chk_stop("a.m_sim_build_calendar_3", event_col)
-        # seit 1.6.5 (CR2-G-6, Entscheidung 185 K36) wie Signalspalten: TRUE/FALSE oder 0/1, NA erlaubt
+        # seit 1.6.5 wie Signalspalten: TRUE/FALSE oder 0/1, NA erlaubt
         chk_col_signal(fr, String(event_col), "simulation")
         flag_event = _as_logical_col(fr, String(event_col))
         if event_weight !== nothing
@@ -743,7 +738,7 @@ function _sim_build_calendar(fr::_Frame, sim::Sim, strategy, start_date::Int, st
                 chk_stop("a.m_sim_build_calendar_4")
             ew = _kvpairs(event_weight isa RVector ? [n_ => v for (n_, v) in zip(event_weight.names, event_weight.values)] : event_weight)
             unk = [k for (k, _) in ew if !(k in flag_assets)]
-            isempty(unk) || error("simulation: event_weight nennt unbekannte Assets: $(join(unk, ", ")).")
+            isempty(unk) || error(chk_msg("m.sim_build_calendar", join(unk, ", ")))
             for (nm, col) in ew
                 if !(col isa AbstractString) || !haskey(fr, col)
                     chk_stop("a.m_sim_build_calendar_5", col isa Union{AbstractVector,Tuple} ? join(string.(col), ",") : string(col), nm)
@@ -765,4 +760,50 @@ function _sim_build_calendar(fr::_Frame, sim::Sim, strategy, start_date::Int, st
         chk_stop("a.m_sim_build_calendar_9", fmt_date(flag_date[1]))
     fl = Flags(flag_date, flag_filled, flag_assets, dca, balance, flag_event, event_mode == "replace", falses(n), String[])
     return fl, ew
+end
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Phasen 1 und 2 als eigene Funktion (seit 1.6.6; bis 1.6.5 die Closure `phases` in
+# _simulation_flat). Die Closure fing 48 Argumente mit ihren Typen; ihr Typ war je Kombination der Argumenttypen von
+# simulation() ein anderer, und jede neue Kombination übersetzte sie samt _prep_probe neu (erster Aufruf einer
+# Studie mit neuen sim_args, z. B. Rebalancing und Steuer). Der Behälter _Phases12 hat Felder ohne Typ: ein Typ,
+# _sim_phases12 und _prep_probe einmal übersetzt (im Paket-Cache). Dieselben Aufrufe in derselben Reihenfolge wie
+# die Closure, Ergebnis bitgleich.
+# ─────────────────────────────────────────────────────────────────────────────
+
+"Argumente der Phasen 1 und 2 von `_simulation_flat` (Felder ohne Typ)."
+struct _Phases12
+    data; strategy; start_value; details; dca_mode; dca_value; dca_days; balance_mode; balance_days
+    balance_thresh; balance_thresh_type; tax_mode; tax_rate; marginal_tax_rate; use_guenstigerpruefung
+    private_sale_threshold; sparer_pauschbetrag; use_sparer_pauschbetrag; include_soli_on_income_tax
+    soli_rate_income_tax; base_rate; fractions; risk_free; split_mode; split_thresh; event_col; church_tax
+    order_fee; dca_fee; harvest_mode; taxable_income; tax_tariff; liquidate; custody_fee; base_rate_flex
+    base_rate_data; dca_span; dca_unit; dca_anchor; dca_start; dca_skip; balance_span; balance_unit
+    balance_anchor; balance_start; balance_skip; event_mode; event_weight
+end
+
+"""Phasen 1 und 2 von `simulation()`: Eingabeprüfung, Datenvorbereitung, Zentralstruktur, Termine und Ablaufplan;
+Meldungen der Prüfung an `pio`. Rückgabe `(cfg, fr, split_thresh, start_date, stopp_date, fill_src, sim, fl, ew)`."""
+# @noinline: eingebettet in den Rumpf von _simulation_flat rechnete dessen vorkompilierte Fassung warm langsamer (S30
+# +2 bis +3 ms je Aufruf, 1.6.6 gemessen; zur Laufzeit neu übersetzt nicht), als eigener Aufruf wie bis 1.6.5
+@noinline function _sim_phases12(pio::IO, a::_Phases12)
+    @nospecialize pio
+    # seit 1.6.4 prüft _sim_check_inputs details wie fractions (bis 1.6.3: details == true)
+    cfg, fr = _sim_check_inputs(a.data, a.strategy, a.start_value, a.details, a.dca_mode, a.dca_value, a.dca_days,
+                                a.balance_mode, a.balance_days, a.balance_thresh, a.balance_thresh_type, a.tax_mode,
+                                a.tax_rate, a.marginal_tax_rate, a.use_guenstigerpruefung, a.private_sale_threshold,
+                                a.sparer_pauschbetrag, a.use_sparer_pauschbetrag, a.include_soli_on_income_tax,
+                                a.soli_rate_income_tax, a.base_rate, a.fractions, a.risk_free, a.split_mode,
+                                a.split_thresh, a.event_col, a.church_tax, a.order_fee, a.dca_fee, a.harvest_mode,
+                                a.taxable_income, a.tax_tariff, pio; liquidate = a.liquidate)
+    cfg.fee_cust = _fee_spec(a.custody_fee, "simulation", "custody_fee")   # seit 1.6.5
+    st = a.split_thresh === nothing ? nothing : _num_vec(a.split_thresh)
+    start_date, stopp_date, fill_src = _sim_prepare_data(fr, cfg.pre_filled, a.base_rate_flex, a.base_rate_data)
+    sim = _sim_build_state(fr, cfg.strategy, start_date, stopp_date, cfg.sparer_pauschbetrag,
+                           cfg.use_sparer_pauschbetrag, cfg.base_rate, a.base_rate_flex, a.base_rate_data)
+    fl, ew = _sim_build_calendar(fr, sim, cfg.strategy, start_date, stopp_date, cfg.dca_mode, a.dca_span,
+                                 a.dca_unit, cfg.dca_days, cfg.dca_value, a.dca_anchor, a.dca_start, a.dca_skip,
+                                 cfg.balance_mode, a.balance_span, a.balance_unit, cfg.balance_days, a.balance_anchor,
+                                 a.balance_start, a.balance_skip, cfg.event_col, a.event_mode, a.event_weight)
+    return (cfg, fr, st, start_date, stopp_date, fill_src, sim, fl, ew)
 end

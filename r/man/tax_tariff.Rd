@@ -3,21 +3,41 @@
 \encoding{UTF-8}
 \name{tax_tariff}
 \alias{tax_tariff}
+\alias{print.SimLevTaxTariff}
 \title{Einkommensteuertarif aus einer Datei lesen}
 \usage{
-tax_tariff(file = NULL)
+tax_tariff(file = NULL, year = NULL)
+
+\method{print}{SimLevTaxTariff}(x, income = c(20000, 50000, 100000), ...)
 }
 \arguments{
-\item{file}{Zeichenkette oder NULL. Pfad der Tarifdatei; NULL = mitgelieferte Datei
-\code{system.file("extdata", "steuertarif.csv", package = "SimLev")}.
+\item{file}{Zeichenkette oder NULL. Pfad der Tarifdatei; NULL = mitgelieferte Datei (\code{year}; ohne
+\code{year} die neueste, seit 1.6.6 \code{system.file("extdata", "steuertarif_2026.csv", package = "SimLev")},
+bis 1.6.5 \code{steuertarif.csv}, die als Kopie der neuesten Datei erhalten bleibt).
 Zahlen der Datei seit 1.6.4 auch in R nur mit ASCII-Ziffern und -Leerzeichen, unabhaengig von der
 Spracheinstellung (z. B. ein geschuetztes Leerzeichen ist ein Fehler).}
+
+\item{year}{Ganze Zahl oder NULL (seit 1.6.6). Veranlagungsjahr (VZ) 2000 bis 2026: liest die mitgelieferte
+Datei \code{steuertarif_<year>.csv} mit der Rechtslage des Jahres (Quellen im Kopf der Datei). \code{file} und
+\code{year} schliessen sich aus; ohne beides gilt die neueste mitgelieferte Datei.}
+
+\item{x}{Objekt aus \code{tax_tariff()}.}
+
+\item{income}{Zahlenvektor. Zu versteuernde Einkommen in EUR (endlich, >= 0) fuer die Beispielwerte von
+\code{print()}; NULL = keine (seit 1.6.6).}
+
+\item{...}{ohne Wirkung.}
 }
 \value{
 Objekt der Klasse "SimLevTaxTariff" (Liste) mit \code{zones} (data.frame
 ab, bezug, teiler, a, b, c), \code{soli} (Liste freigrenze, satz, milderung; Saetze in
-Prozent), \code{geltung} (Text aus der Datei) und \code{file} (Pfad). print() zeigt
-Geltung, Zonen und Soli.
+Prozent), \code{geltung} (Text aus der Datei) und \code{file} (Pfad); seit 1.6.6 nur bei Dateien mit den
+Zeilen \code{waehrung} bzw. \code{rundung} zusaetzlich \code{waehrung} (Kurs, Einheiten der Tarifwaehrung je EUR)
+und \code{rundung} (Liste stufe, zuschlag, stellen; stellen NA = keine Zwischenrundung).
+print() zeigt (seit 1.6.6) Geltung, Datei, die Formeln der Zonen wie in § 32a Abs. 1 EStG (z. B.
+\dQuote{(914,51 · y + 1 400) · y}), Grundfreibetrag, Spitzensteuersatz, den Solidaritaetszuschlag in Worten und
+Beispielwerte fuer \code{income}: Einkommensteuer und Soli in EUR, Durchschnittssteuersatz (ESt / zvE) und
+Grenzsteuersatz (Ableitung der Zonenformel am gerundeten Einkommen) der Einkommensteuer in Prozent.
 }
 \description{
 Liest den Einkommensteuertarif (§ 32a Abs. 1 EStG) und den Solidaritaetszuschlag
@@ -39,7 +59,18 @@ Einkommen, auf volle Euro abgerundet); Steuer \eqn{(a u + b) u + c} mit
 \code{a = 0, bezug = 0, teiler = 1}, \code{b} = Satz als Anteil, \code{c} = Abzugsbetrag.}
 \item{art = "soli"}{genau eine Zeile: \code{ab} = Freigrenze in EUR Einkommensteuer,
 \code{a} = Zuschlagsatz in Prozent, \code{b} = Milderungssatz in Prozent.}
+\item{art = "waehrung"}{(seit 1.6.6) hoechstens eine Zeile, z. B. \code{waehrung,1.95583,,,,,}: \code{ab} =
+Einheiten der Tarifwaehrung je EUR (> 0; 1.95583 fuer die DM-Tarife 2000 und 2001). Alle Betraege der Datei
+(Zonen, Bezugswerte, Konstanten, Soli-Freigrenze) sind dann in der Tarifwaehrung.}
+\item{art = "rundung"}{(seit 1.6.6) hoechstens eine Zeile, z. B. \code{rundung,54,27,,3,,}: Tabellenstufen nach
+§ 32a Abs. 2 und 3 EStG (bis VZ 2003). \code{ab} = Stufe (ganze Zahl >= 1): das Einkommen wird auf ein
+Vielfaches der Stufe abgerundet; \code{bezug} = Zuschlag (ganze Zahl, 0 bis Stufe - 1), um den es danach erhoeht
+wird; \code{a} = Dezimalstellen (0 bis 6) der Zwischenergebnisse der Multiplikationen nach dem Horner-Schema,
+weitere Stellen werden fortgelassen; leer = keine Zwischenrundung. Bei Stufe > 1 muessen alle Zonengrenzen
+Vielfache der Stufe sein.}
 }
+Dateien ohne die Zeilen \code{waehrung} und \code{rundung} gelten unveraendert (EUR, volle Euro, keine
+Zwischenrundung); SimLev bis 1.6.5 lehnt Dateien mit diesen Zeilen ab (ungueltiges art).
 Einheiten: \code{ab}, \code{bezug}, \code{teiler} und \code{c} in EUR; bei
 Progressionszonen (\code{teiler = 10000}, u dimensionslos) auch \code{a}, \code{b} in EUR;
 bei linearen Zonen (\code{a = 0, bezug = 0, teiler = 1}) ist \code{b} der Grenzsteuersatz
@@ -50,7 +81,7 @@ Geprueft wird (seit 1.6.4 auch: kein Ordner, Kodierung UTF-8, ein UTF-8-BOM am A
 uebergangen, geschlossene Anfuehrungszeichen, keine Pflichtspalte doppelt, Zahlen nur mit
 ASCII-Ziffern): Komma als Trennzeichen (wird nur eine Spalte gelesen, z. B. Semikolon-CSV,
 bzw. hat eine Zeile mehr Felder als die Kopfzeile, z. B. Dezimalkomma: Fehler mit Hinweis),
-Pflichtspalten vorhanden, \code{art} nur "zone" oder "soli", alle benoetigten Werte
+Pflichtspalten vorhanden, \code{art} nur "zone", "soli", "waehrung" oder "rundung", alle benoetigten Werte
 numerisch und endlich, \code{teiler > 0}, Zonen streng aufsteigend mit erster Zone ab 0,
 genau eine soli-Zeile mit Saetzen von 0 bis 100. Plausibilitaet: Der Grenzsteuersatz jeder
 Zone (Ableitung \eqn{(2 a u + b) / teiler}) muss an beiden Raendern (Zonenbeginn und
@@ -58,13 +89,29 @@ letzter Euro der Zone; letzte Zone: bei 10 Mio. EUR) zwischen 0 und 1 liegen, un
 Steuer darf an diesen Stellen das Einkommen nicht uebersteigen (\eqn{T(x) \le x});
 sonst Fehler mit Zeile, Wert und Hinweis auf die Einheiten. Springt der Tarif an einer
 Zonengrenze um mehr als 1 EUR (Formel der vorigen und der neuen Zone an der Grenze), wird
-gewarnt.
+gewarnt; seit 1.6.6 bei Tabellenstufen (Stufe > 1) erst, wenn der Sprung eine Stufe zum Grenzsteuersatz der
+neuen Zone plus 1 uebersteigt (der Stufentarif springt an der Grenze um rund Stufe mal Grenzsteuersatz), bei
+einer Tarifwaehrung mit der Waehrung im Text.
 
 Rechenregeln (intern): tarifliche ESt \eqn{T(x)}: x auf volle Euro abrunden (negativ:
 0), Formel der Zone mit dem groessten \code{ab <= x}, Ergebnis auf volle Euro abrunden.
 Soli \eqn{S(E)} auf die ESt E: 0, wenn E die Freigrenze nicht uebersteigt, sonst
 \eqn{\min(a / 100 \cdot E, b / 100 \cdot (E - Freigrenze))} (Milderungszone), Bruchteile
 eines Cents bleiben ausser Ansatz.
+Seit 1.6.6 mit den Zeilen \code{waehrung} und \code{rundung}: zvE in EUR mal Kurs, auf volle Einheiten
+abgerundet; mit Stufe auf ein Vielfaches der Stufe abgerundet und um den Zuschlag erhoeht; mit Stellen d werden
+\eqn{m_1 = a u} und \eqn{m_2 = (m_1 + b) u} auf d Dezimalstellen gekuerzt (Steuer \eqn{m_2 + c}); ESt und
+Soli (auf die ESt in der Tarifwaehrung) auf volle Einheiten bzw. Pfennig/Cent abgerundet und danach durch den Kurs
+geteilt, in EUR ungerundet. Kirchensteuer und Guenstigerpruefung rechnen mit der ESt in EUR.
+
+Mitgelieferte Dateien (seit 1.6.6): \code{steuertarif_2000.csv} bis \code{steuertarif_2026.csv}, je
+Veranlagungsjahr eine, mit Fundstellen (BGBl., Fassungsvergleich) im Kopf; 2000 und 2001 in DM wie im Gesetz,
+2000 bis 2003 mit Tabellenstufen (2000: 54 DM; 2001: 54 DM und Zuschlag 27 DM; 2002, 2003: 36 EUR und 18 EUR)
+und Horner-Zwischenrundung (3 Stellen). Rueckwirkend geaenderte Jahre (2009, 2013, 2015, 2022, 2024) enthalten
+die endgueltige Fassung, der fruehere Stand steht im Kopf. Nicht abgebildet: § 32c EStG (VZ 2007, Entlastung fuer
+Gewinneinkuenfte), Splitting, Sondertarife. Fuer 2001 bis 2003 gibt es keinen unabhaengigen Vergleich mit
+veroeffentlichten Steuerbetraegen (Hinweis in den Dateien). Die Datei 2026 gilt \dQuote{ab VZ 2026}, bis ein
+Tarif 2027 verkuendet ist. Es gilt immer ein Tarif fuer alle Simulationsjahre (kein Tarif je Jahr).
 
 Mitgelieferter Tarif (ab VZ 2026): bis 12 348 EUR 0; 12 349 bis 17 799:
 (914,51 y + 1 400) y; 17 800 bis 69 878: (173,10 z + 2 397) z + 1 034,87;
@@ -81,8 +128,11 @@ writeLines(c("# Geltung: Beispiel", "art,ab,bezug,teiler,a,b,c",
              "zone,0,0,1,0,0,0", "zone,10001,10000,1,0,0.2,0",
              "soli,1e9,,,5.5,11.9,"), f)
 tax_tariff(f)
+# Rechtslage eines Veranlagungsjahres (DM-Tarif mit Tabellenstufen) und eigene Beispielwerte
+print(tax_tariff(year = 2001), income = c(15000, 40000))
 
 }
 \seealso{
-\code{\link{income_tariff}} (Argument tariff), \code{\link{tax_profile}} (Argument income)
+\code{\link{income_tariff}} (Argument tariff), \code{\link{tax_profile}} (Argument income),
+\code{\link{tax_tariff_compare}} (Vergleich zweier Tarife)
 }

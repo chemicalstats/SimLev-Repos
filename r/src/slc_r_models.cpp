@@ -658,7 +658,7 @@ SEXP C_sl_boot_ms_garch(SEXP state, SEXP n_out, SEXP base, SEXP k, SEXP m, SEXP 
     v[9] = dvec(VECTOR_ELT(m, 9), K, "unc_var");
     v[10] = dvec(VECTOR_ELT(m, 10), K, "stat_prob");
     get_cross(cross, ns, &c);
-    /* seit 1.6.4 (B-029): pool_idx mindestens pool_off[K] lang, z_base double (bis 1.6.3 las der Kern dahinter) */
+    /* seit 1.6.4: pool_idx mindestens pool_off[K] lang, z_base double (bis 1.6.3 las der Kern dahinter) */
     {
         const int32_t *po = ivec(pool_off, K + 1, "pool_off");
         if (po[K] < 0 || (R_xlen_t) po[K] > XLENGTH(pool_idx))
@@ -692,7 +692,7 @@ SEXP C_sl_rolling_vol(SEXP x, SEXP window)
     return out;
 }
 
-/* seit 1.6.5 (E-T2-6): rollierende Volatilität mit Fenster in Kalendertagen */
+/* seit 1.6.5: rollierende Volatilität mit Fenster in Kalendertagen */
 SEXP C_sl_rolling_vol_days(SEXP x, SEXP day, SEXP days)
 {
     sl_ctx cx;
@@ -705,7 +705,7 @@ SEXP C_sl_rolling_vol_days(SEXP x, SEXP day, SEXP days)
     return out;
 }
 
-/* seit 1.6.5 (CR2-M-1): stationäre Verteilung einer Übergangsmatrix (K x K, spaltenweise) wie im Kern */
+/* seit 1.6.5: stationäre Verteilung einer Übergangsmatrix (K x K, spaltenweise) wie im Kern */
 SEXP C_sl_msgarch_stat(SEXP P)
 {
     int K;

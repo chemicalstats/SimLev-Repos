@@ -109,7 +109,7 @@ def _c64(x) -> np.ndarray:
 
 
 def _text(x, kind):
-    """Text wie R (seit 1.6.4, C-060; bis 1.6.3 wandelte numpy Ziffern-Text still in Zahlen): ``kind`` "sum" Fehler
+    """Text wie R (seit 1.6.4; bis 1.6.3 wandelte numpy Ziffern-Text still in Zahlen): ``kind`` "sum" Fehler
     (sum, prod), "mean" NA mit Warnung, "num" Umwandlung wie as.numeric (NA mit Warnung bei Nicht-Zahlen; cumsum,
     cumprod, cummax, var, sd). Ergebnis: x unverändert (kein Text), sonst die Zahlen bzw. None (mean)."""
     from .libm import _is_text

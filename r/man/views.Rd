@@ -77,7 +77,7 @@ umgesetzt als Bedingung an \eqn{E[(x_1 - m_1)(x_2 - m_2)] = \rho s_1 s_2}
 mit festen Mitteln \eqn{m} und Standardabweichungen \eqn{s} (aus
 Annahmen \code{view_mean}/\code{view_vol} mit \code{op = "="} fuer
 dieselbe Spalte, sonst aus der Ausgangsverteilung). Seit der
-Pruefrunde 1.6.5 (Entscheidung 199) haelt
+Pruefrunde 1.6.5 haelt
 \code{\link[=scenario_entropy_pooling]{scenario_entropy_pooling()}} dazu Mittel und Standardabweichung beider
 Spalten als Gleichungen fest (Mittel \eqn{m}, zweites Moment um
 \eqn{m} gleich \eqn{s^2}), damit die Korrelation nach der

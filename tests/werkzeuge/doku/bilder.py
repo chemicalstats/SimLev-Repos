@@ -4,7 +4,7 @@
     python3 tests/werkzeuge/doku/bilder.py
 
 Führt alle R-Blöcke von README.md (wie beispiele.py) in einem Lauf aus und schreibt danach die
-Dashboards als PNG nach r/man/figures/ (1800 x 1350 Pixel wie die übrigen Abbildungen). Die Namen
+Dashboards als PNG nach assets/ (1800 x 1350 Pixel wie die übrigen Abbildungen). Die Namen
 der Objekte (res_mix) stammen aus dem README. Voraussetzung: R-Paket aus R_LIBS.
 """
 import os
@@ -15,7 +15,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import beispiele  # noqa: E402
 
-FIG = os.path.join(beispiele.ROOT, "r", "man", "figures")
+FIG = os.path.join(beispiele.ROOT, "assets")
 NACH = """
 png({f!r}, width = 1800, height = 1350, res = 150)
 plot(res_mix)
@@ -37,7 +37,7 @@ def main():
     if p.returncode != 0:
         print(p.stderr[-3000:])
         return 1
-    print("geschrieben: r/man/figures/README-ansparphase.png")
+    print("geschrieben: assets/README-ansparphase.png")
     return 0
 
 

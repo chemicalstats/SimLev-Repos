@@ -1,4 +1,4 @@
-// tests/werkzeuge/kern/t_threads.cpp – Kernprobe sl_pt_mt/sl_qt_mt mit vorgetäuschter Prozessorzahl (seit 1.6.4, T4-R1)
+// tests/werkzeuge/kern/t_threads.cpp – Kernprobe sl_pt_mt/sl_qt_mt mit vorgetäuschter Prozessorzahl (seit 1.6.4)
 //
 // Bis zur Behebung hielt t_mt die Merker der Teile in festen Feldern für 64 Threads: ab 65 Threads (Rechner mit mehr
 // als 64 logischen Prozessoren, ab 65 · 512 Werten) kam eine falsche Warnung „Kettenbruch nicht konvergiert“, ab 69

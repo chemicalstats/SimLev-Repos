@@ -26,8 +26,8 @@
 #' @noRd
 .ms_garch_check <- function(K, model) {
   if (!is.character(model) || length(model) != 1L || is.na(model) || !model %in% c("sGARCH", "gjrGARCH"))
-    stop(chk_msg("b1.m_ms_garch_check"))   # seit 1.6.4 ohne Wert (Entscheidung 8)
-  # seit 1.6.4 mit Obergrenze 64 des Kerns (B-097; bis 1.6.3 je Sprache andere Meldung des Kerns)
+    stop(chk_msg("b1.m_ms_garch_check"))   # seit 1.6.4 ohne Wert
+  # seit 1.6.4 mit Obergrenze 64 des Kerns (bis 1.6.3 je Sprache andere Meldung des Kerns)
   if (is.factor(K) || !is.numeric(K) || length(K) != 1L || !is.finite(K) || K != round(K) || K < 2 || K > 64)
     stop(chk_msg("b1.m_ms_garch_check_2"))
   invisible(TRUE)

@@ -19,7 +19,7 @@
 const _EPOCH = Date(1970, 1, 1)
 _fl(v) = (v === missing || v === nothing) ? NA : v isa Date ? Float64(Dates.value(v - _EPOCH)) : Float64(v)
 
-"Art der Eingabe von median/quantile (seit 1.6.4, RP, C-060): :factor, :ordered, :date, :text oder :num."
+"Art der Eingabe von median/quantile (seit 1.6.4, RP): :factor, :ordered, :date, :text oder :num."
 function _stat_kind(x)
     x isa SimLev.RFmt.RFactor && return x.ordered ? :ordered : :factor
     vals = x isa RVector ? x.values : x
@@ -72,7 +72,7 @@ _rsum(a) = SimLev.r_sum(a)
 "mean() für Doubles (long double, zweiter Korrekturdurchlauf; C-Kern)."
 _rmean(a) = SimLev._rb_mean(SimLev._rbv(a))
 
-"`seq.int(from, to, length.out = n)` (Werte wie R; seit 1.6.4 wie R aufgerundet und geprüft, C-061)."
+"`seq.int(from, to, length.out = n)` (Werte wie R; seit 1.6.4 wie R aufgerundet und geprüft)."
 function seq_len_out(frm, to, length_out)
     lo = length_out === missing ? NaN : Float64(length_out)
     (isnan(lo) || lo < 0) && error("'length.out' must be a non-negative number")
@@ -161,7 +161,7 @@ function order(args...; na_last = true, decreasing = false)
         length(k[1]) != n && error("argument lengths differ")
     end
     dv = decreasing isa AbstractVector || decreasing isa Tuple ? collect(decreasing) : [decreasing]
-    # seit 1.6.4 (C-018) wie R: mit Textschlüsseln (method "shell") höchstens ein Wert, sonst (radix) rep_len auf die
+    # seit 1.6.4 wie R: mit Textschlüsseln (method "shell") höchstens ein Wert, sonst (radix) rep_len auf die
     # Zahl der Schlüssel; ein leerer Vektor ergibt NA (bis 1.6.3 las der Kern bei zu kurzem decreasing dahinter)
     any(k -> k[3], keys) && length(dv) > 1 && error("'decreasing' of length > 1 is only for method = \"radix\"")
     (isempty(dv) || any(d -> d === missing || d === nothing || (d isa AbstractFloat && isnan(d)), dv)) &&
@@ -221,7 +221,7 @@ end
 "last", "min", "max" (integer). `na_last`: true, false, nothing (= NA) oder "keep".
 """
 function r_rank(x; na_last = true, ties_method::AbstractString = "average")
-    # seit 1.6.4 wie R match.arg (RP, C-056; bis 1.6.3 nur volle Namen); "random" braucht R's Zufallszahlen
+    # seit 1.6.4 wie R match.arg (RP; bis 1.6.3 nur volle Namen); "random" braucht R's Zufallszahlen
     ties_method = SimLev.RFmt._r_match_arg(ties_method, ("average", "first", "last", "random", "max", "min"))
     ties_method == "random" && error(SimLev.chk_msg("rp.rank_random"))
     names = _names_of(x)
@@ -289,7 +289,7 @@ end
 
 "`rle(x)`: RList (Klasse \"rle\") mit `lengths` (Int) und `values`."
 function rle(x)
-    # seit 1.6.4 (Befund C-063) wie R: Matrix, Faktor und Liste sind keine Vektoren eines Grundtyps
+    # seit 1.6.4 wie R: Matrix, Faktor und Liste sind keine Vektoren eines Grundtyps
     (x isa AbstractArray && ndims(x) > 1) || x isa SimLev.RFmt.RFactor || x isa SimLev.RList ||
         (x isa AbstractVector && any(v -> v isa Union{AbstractArray,AbstractDict,NamedTuple}, x)) ?
         error("'x' must be a vector of an atomic type") : nothing
@@ -318,7 +318,7 @@ diff_int(v) = [v[i+1] - v[i] for i in 1:length(v)-1]
 "`tabulate(bin, nbins = max(1, bin, na.rm = TRUE))` (C-Kern)."
 function tabulate(bin; nbins = nothing)
     b = _v(bin)
-    if nbins !== nothing   # seit 1.6.4 (Befund C-062) wie R: Prüfung und Meldungen von tabulate()
+    if nbins !== nothing   # seit 1.6.4 wie R: Prüfung und Meldungen von tabulate()
         nb = nbins isa Union{AbstractVector,Tuple} && length(nbins) == 1 ? first(nbins) : nbins
         (nb isa Real && !(nb isa Bool)) || error("invalid 'nbin' argument")
         isnan(Float64(nb)) && error("missing value where TRUE/FALSE needed")
@@ -362,7 +362,7 @@ function cut(x, breaks; labels = nothing, include_lowest::Bool = false, right::B
     if length(br) == 1
         b0 = br[1]
         (isnan(b0) || b0 < 2) && error("invalid number of intervals")
-        if !(b0 + 1 < 2147483648.0)   # seit 1.6.5 (CR2-D-14) wie R: as.integer(breaks + 1) ist NA, seq.int bricht ab
+        if !(b0 + 1 < 2147483648.0)   # seit 1.6.5 wie R: as.integer(breaks + 1) ist NA, seq.int bricht ab
             @warn "NAs introduced by coercion to integer range"
             error("'length.out' must be a finite number")
         end
@@ -387,7 +387,7 @@ function cut(x, breaks; labels = nothing, include_lowest::Bool = false, right::B
             br[nb] = rx[2] + dx / 1000
         end
     else
-        br = filter(!isnan, br)   # seit 1.6.4 wie R sort.int: NA/NaN entfallen (C-009)
+        br = filter(!isnan, br)   # seit 1.6.4 wie R sort.int: NA/NaN entfallen
         br = br[_stable_argsort(br, false, false)]
         nb = length(br)
     end
@@ -401,7 +401,7 @@ function cut(x, breaks; labels = nothing, include_lowest::Bool = false, right::B
             ok = all(i -> ch[i+1] != ch[i], 1:length(ch)-1)
             ok && break
         end
-        if ok && nb < 2   # seit 1.6.5 (CR2-D-14): weniger als zwei Grenzen wie R paste0 mit leeren Teilen
+        if ok && nb < 2   # seit 1.6.5: weniger als zwei Grenzen wie R paste0 mit leeren Teilen
             labs = [right ? (include_lowest ? "[,]" : "(,]") : "[,)"]
         elseif ok
             labs = [(right ? "(" : "[") * ch[i] * "," * ch[i+1] * (right ? "]" : ")") for i in 1:nb-1]
@@ -422,15 +422,15 @@ function cut(x, breaks; labels = nothing, include_lowest::Bool = false, right::B
         labs = Union{Missing,String}[(s === missing || s === nothing || (s isa AbstractFloat && isnan(s))) ? missing :
                                      string(s) for s in labels]
         length(labs) != nb - 1 && error("number of intervals and length of 'labels' differ")
-        any(ismissing, labs) && error("cut: labels darf kein NA enthalten.")   # seit 1.6.4 (Entscheidung 67)
+        any(ismissing, labs) && error("cut: labels darf kein NA enthalten.")   # seit 1.6.4
     end
     code = _bincode(xv, br, right, include_lowest)
-    if codes_only   # seit 1.6.5 (CR2-D-14) immer ein Vektor, auch bei einem Wert (bis 1.6.4 dann ein Skalar)
+    if codes_only   # seit 1.6.5 immer ein Vektor, auch bei einem Wert (bis 1.6.4 dann ein Skalar)
         any(==(0), code) && return Union{Missing,Int}[c == 0 ? missing : c for c in code]
         return collect(code)
     end
-    # seit 1.6.4 wie R factor(code, seq_along(labels), labels): gleiche Beschriftungen ergeben eine Stufe
-    # (C-009); NA als Beschriftung ist ein Fehler (oben)
+    # seit 1.6.4 wie R factor(code, seq_along(labels), labels): gleiche Beschriftungen ergeben eine Stufe;
+    # NA als Beschriftung ist ein Fehler (oben)
     cats = unique(String[s for s in labs])
     pos = Int[findfirst(==(s), cats) for s in labs]
     return SimLev.RFmt.RFactor(Int[c == 0 ? 0 : pos[c] for c in code], cats; ordered = ordered_result)
@@ -452,7 +452,7 @@ end
 # Ergebnis vom Verfahren ab.
 
 """`sort(x, partial = partial)` für Doubles wie R (1-basierte Indizes; NA/NaN entfallen wie bei `na.last = NA`).
-Seit 1.6.4 (C-015) mit den Prüfungen von R: nicht endliche Stellen „non-finite 'partial'“, bis 10 Stellen
+Seit 1.6.4 mit den Prüfungen von R: nicht endliche Stellen „non-finite 'partial'“, bis 10 Stellen
 ganzzahlig (zur Null hin) im Bereich 1 … Länge, sonst „index k outside bounds“ bzw. außerhalb des int-Bereichs
 „NA index“ (mit Warnung); bis 1.6.3 hing der Kern, stürzte ab oder las fremden Speicher."""
 function sort_partial(x, partial)
@@ -484,7 +484,7 @@ function _switch_int(t::Float64)
 end
 
 """
-`type` von `quantile.default` wie R auswerten (seit 1.6.4, Befund C-028): wirksamer Typ 1–9, 0 für den Zweig
+`type` von `quantile.default` wie R auswerten (seit 1.6.4): wirksamer Typ 1–9, 0 für den Zweig
 `type <= 3` ohne passende `switch`-Wahl (R nimmt dann die untere Ordnungsstatistik `x[j]`) oder der Fehler, den R an
 derselben Stelle meldet (`if (type == 7)`, `switch`, `type - 3`).
 """
@@ -532,7 +532,7 @@ bei `names = false` Vector (Länge 1: Skalar).
 """
 function quantile(x, probs = [0.0, 0.25, 0.5, 0.75, 1.0]; na_rm::Bool = false, names::Bool = true,
                   type = 7, digits::Integer = 7)
-    # seit 1.6.4 (RP, C-060) wie R: ungeordnete Faktoren, geordnete außer type 1/3, Text und Datum mit type 4 bis 9 mit
+    # seit 1.6.4 (RP) wie R: ungeordnete Faktoren, geordnete außer type 1/3, Text und Datum mit type 4 bis 9 mit
     # R's Meldungen; geordnete Faktoren (type 1/3), Text und Datum mit type 1 bis 3 abgelehnt (rp.stat_art; R rechnet
     # dort); bis 1.6.3 Faktor-Codes bzw. Tageszahlen als Zahlen
     kind = _stat_kind(x)
@@ -564,7 +564,7 @@ function quantile(x, probs = [0.0, 0.25, 0.5, 0.75, 1.0]; na_rm::Bool = false, n
     any(i -> pok[i] && (p[i] < -eps || p[i] > 1 + eps), eachindex(p)) && error("'probs' outside [0,1]")
     pp = Float64[isnan(t) ? t : max(0.0, min(1.0, t)) for t in p]
     np_ = length(pp)
-    typ = quantile_type(type)   # seit 1.6.4 wie R (C-028)
+    typ = quantile_type(type)   # seit 1.6.4 wie R
     qs = typ == 0 ? _quantile_lower(Vector{Float64}(xv), pp) :
          SimLev._rb_quantile(xv, pp, typ)      # C-Kern sl_r_quantile (Typen 1–9)
     qs = Float64[pok[i] ? qs[i] : p[i] for i in eachindex(qs)]
@@ -574,7 +574,7 @@ end
 
 "`median.default(x, na.rm)` (C-Kern sl_r_median, seit 1.6.0)."
 function median(x; na_rm::Bool = false)
-    # seit 1.6.4 (RP, C-060) wie R: Faktoren „need numeric data“; Text: mittlerer Wert nach R's Sortierung, bei gerader
+    # seit 1.6.4 (RP) wie R: Faktoren „need numeric data“; Text: mittlerer Wert nach R's Sortierung, bei gerader
     # Anzahl NA mit R's Warnung; Datumswerte abgelehnt (rp.stat_art; R liefert ein Datum mit Bruchteil); bis 1.6.3
     # Faktor-Codes bzw. Tageszahlen als Zahlen
     kind = _stat_kind(x)

@@ -179,10 +179,10 @@ static inline void mean_sd_narm(const std::vector<double>& x, std::vector<double
   *mean = sl_r_mean((int64_t) y.size(), y.data());
   *sd = std::sqrt(sl_r_var((int64_t) y.size(), y.data()));
 }
-// seit 1.6.5 (MA2-4, Entscheidungen 186 M7 und 187): eine Streuung im Rundungsrauschen gilt als 0, damit eine
+// seit 1.6.5: eine Streuung im Rundungsrauschen gilt als 0, damit eine
 // Kennzahl ohne Schwankung (Sharpe, Schiefe, Woelbung, Variationskoeffizient) "nicht definiert" ist statt rund 1e13:
 // sd <= 16 sqrt(N) eps (1 + max|x|) (bis 1.6.4 nur sd == 0). Massstab 1 + max|x|: eine Tagesrendite x = W_t / W_{t-1} - 1
-// traegt den Rundungsfehler des Quotienten (rund eps, nicht eps |x|); mit max|x| allein (Vorschlag MA2-4) bliebe der
+// traegt den Rundungsfehler des Quotienten (rund eps, nicht eps |x|); mit max|x| allein bliebe der
 // Beleg des Befunds (Kurs 100 * 1.0001^t, sd 8.8e-17 bei max|x| 1e-4) ueber der Schwelle
 static inline double sd_eff(double sd, const std::vector<double>& x) {
   if (!(sd > 0)) return sd;
@@ -242,7 +242,7 @@ inline double xirr(int64_t n, const double* t_in, const double* amount_in, doubl
   F.e.resize(t.size());
   F.buf.resize(t.size());
   for (std::size_t i = 0; i < t.size(); i++) F.e[i] = simlev_div(simlev_sub(horizon, t[i]), horizon);
-  // Startgitter u = -200, -195, ..., 200; gesucht ist das erste Intervall mit Vorzeichenwechsel. Seit 1.6.4 (A-080)
+  // Startgitter u = -200, -195, ..., 200; gesucht ist das erste Intervall mit Vorzeichenwechsel. Seit 1.6.4
   // wird g nur bis zu diesem Intervall ausgewertet (bis 1.6.3 an allen 81 Punkten): g hat keine Seiteneffekte, die
   // uebrigen Werte las niemand (ohne Treffer nur gv[0]); gleiche Werte
   double grid[81], gv[81];
@@ -293,10 +293,10 @@ inline double xirr(int64_t n, const double* t_in, const double* amount_in, doubl
 // ── calculate_skewness/_kurtosis/_partials fuer die Tagesrenditen ─────────────────────────────────────────
 // x: Werte ohne NA/NaN, mean_x = sl_r_mean(x), sd_x = sqrt(sl_r_var(x)) (seit 1.6.3 einmal fuer beide Momente
 // und die Tagesstatistik, mean_sd_narm). Rueckgabe je Moment: Wert; *lgl = 1 fuer R's logisches NA (zu wenige
-// Werte bzw. Standardabweichung 0). Seit 1.6.4 (K43 T1-R11, Entscheidungen 124, 127) beide Momente in einer
+// Werte bzw. Standardabweichung 0). Seit 1.6.4 beide Momente in einer
 // Schleife ueber d = x - mean, q = d * d, Summanden q * d und q * q statt (x - mean)^3 und ^4 ueber pow (je
 // Auswertung von 30 Jahren rund 0,5 auf 0,07 ms); wie calculate_skewness/_kurtosis in R, Python und Julia
-// (gleiche Rechenfolge, untereinander bitgleich). Gegen den exakten Wert so genau wie pow (Probe K43 T1).
+// (gleiche Rechenfolge, untereinander bitgleich). Gegen den exakten Wert so genau wie pow.
 inline void moments(const std::vector<double>& x, double mean_x, double sd_x, double* skew, int* skew_lgl,
                     double* kurt, int* kurt_lgl) {
   const int64_t n = (int64_t) x.size();
@@ -319,7 +319,7 @@ inline void moments(const std::vector<double>& x, double mean_x, double sd_x, do
     *kurt = k;
   }
 }
-// mean(pmax(0, -r)^1, na.rm = TRUE) bzw. mean(pmax(0, r)^1, na.rm = TRUE). Seit 1.6.4 (A-081) ohne sl_r_pow1(p, 1):
+// mean(pmax(0, -r)^1, na.rm = TRUE) bzw. mean(pmax(0, r)^1, na.rm = TRUE). Seit 1.6.4 ohne sl_r_pow1(p, 1):
 // p ist hier nie NaN (NaN faellt vorher heraus) und nie -0 (y > 0 ? y : +0), und R's x^1 ist fuer solche p exakt p
 // (sl_r_pow1: +0 -> +0, sonst pow(p, 1) = p); gleiche Werte. Die Tagesrenditen rr sind ohnehin endlich (evaluate).
 inline double partial(const std::vector<double>& r, bool lower) {
@@ -356,7 +356,7 @@ inline int evaluate(const In& I, Result& R) {
   const double stopp_worth = tw[(std::size_t) (n - 1)];
   const int64_t n_days = n;
   const double ann = days_between(I.stopp_date, I.start_date) / 365.25;
-  // seit 1.6.5 (MA2-1, Entscheidung 186 M4): Bezug aller Renditen ist das eingesetzte Kapital am ersten Tag (Startwert
+  // seit 1.6.5: Bezug aller Renditen ist das eingesetzte Kapital am ersten Tag (Startwert
   // plus Sparrate des ersten Tags), nicht der Depotwert nach dem Startkauf; Spread und Gebuehren des Startkaufs
   // mindern damit CAGR, TTWROR, Wertindex, Drawdowns und die Tagesrenditen (bis 1.6.4 nur mit spaeteren Einzahlungen)
   const double f0 = tf[0] == tf[0] ? tf[0] : 0.0;
@@ -558,7 +558,7 @@ inline int evaluate(const In& I, Result& R) {
     }
   if (!any_dd) msg(&R.msgs, W_MAX_EMPTY);
   if (!std::isfinite(max_dd)) max_dd = 0.0;
-  // Tagesrenditen: zeitgewichtet bei Zufluessen, sonst einfach; ohne aufgefuellte Tage (A-2)
+  // Tagesrenditen: zeitgewichtet bei Zufluessen, sonst einfach; ohne aufgefuellte Tage
   bool has_flows = false;
   for (double x : tf) if (x == x && x != 0) has_flows = true;
   std::vector<double> rr;
@@ -597,7 +597,7 @@ inline int evaluate(const In& I, Result& R) {
   S[ST_MEAN] = daily_mean;
   S[ST_SD] = daily_sd;
   S[ST_CV] = daily_mean != 0 ? std::fabs((std::isfinite(rr_sd0) ? rr_sd0 : 0.0) / daily_mean) : NA;
-  // risk_free in Prozent p. a. je Tag (A-4): tagesaequivalent abziehen
+  // risk_free in Prozent p. a. je Tag: tagesaequivalent abziehen
   std::vector<double> rf_full(I.rf, I.rf + I.n_rf);
   for (double& x : rf_full) {
     if (!std::isfinite(x)) x = 0.0;
@@ -616,7 +616,7 @@ inline int evaluate(const In& I, Result& R) {
   }
   std::vector<double> base(rf_ret.size()), rf_daily(rf_ret.size()), excess(rf_ret.size());
   for (std::size_t i = 0; i < rf_ret.size(); i++) base[i] = 1 + rf_ret[i];
-  // (1 + rf)^(1 / dpy) wie sl_r_pow; seit 1.6.4 (K43 T1-R12) je Folge gleicher Basen (gleiches Bitmuster, auch
+  // (1 + rf)^(1 / dpy) wie sl_r_pow; seit 1.6.4 je Folge gleicher Basen (gleiches Bitmuster, auch
   // NaN) nur einmal potenziert (risk_free als Zahl: eine Potenz statt n); gleiche Werte
   {
     const double ey = 1 / dpy;
@@ -658,21 +658,27 @@ inline int evaluate(const In& I, Result& R) {
   S[ST_SORTINO] = down_sd > 0 ? (mean_excess * dpy) / (down_sd * std::sqrt(dpy)) : NA;
   const bool rd_na = ret_dd != ret_dd;
   S[ST_CALMAR] = (max_dd > 0 && !rd_na) ? ret_dd / max_dd : NA;
+  // seit 1.6.6 Ulcer Index, CDaR (Serenity) und mittlerer Drawdown nur ueber Tage ohne aufgefuellten Wert (wie die
+  // Renditen; aufgefuellte Tage zaehlten den Rueckgang des Vortags mehrfach); die Startzeile zaehlt mit
+  std::vector<double> ddh;
+  ddh.reserve(dd.size());
+  for (std::size_t i = 0; i < dd.size(); i++)
+    if (!(I.filled && (int64_t) i < n && I.filled[i] != 0)) ddh.push_back(dd[i]);
   double ulcer;
   {
     std::vector<double> sq;
-    for (double d : dd) {
+    for (double d : ddh) {
       const double q = d * d;
       if (q == q) sq.push_back(q);
     }
     ulcer = std::sqrt(sl_r_mean((int64_t) sq.size(), sq.data()));
     if (!std::isfinite(ulcer)) ulcer = 0.0;
   }
-  // seit 1.6.5 (MA2-3, Entscheidung 186 M6): Zaehler mit Abzug des mittleren risikolosen Zinses (wie statistics$risk_free;
+  // seit 1.6.5: Zaehler mit Abzug des mittleren risikolosen Zinses (wie statistics$risk_free;
   // Martin, Ulcer Performance Index); bis 1.6.4 ohne Abzug
   const double rf_mean = rf_ret.empty() ? 0.0 : sl_r_mean((int64_t) rf_ret.size(), rf_ret.data());
   S[ST_MARTIN] = (ulcer > 0 && !rd_na) ? (ret_dd - rf_mean) / ulcer : NA;
-  // seit 1.6.5 (MA2-2, Entscheidungen 186 M5 und 194): Serenity Ratio nach KeyQuant (Baguenault de Vieville u. a. 2018,
+  // seit 1.6.5: Serenity Ratio nach KeyQuant (Baguenault de Vieville u. a. 2018,
   // wiedergegeben bei AlternativeSoft): (Rendite - risikoloser Zins) / (Ulcer Index * Pitfall), Pitfall = CDaR / Volatilitaet.
   // Eigene Festlegungen (die Quelle nennt sie nicht): CDaR zum Niveau 95 % = Mittel der Tages-Drawdowns ab ihrem
   // 95-%-Quantil (Typ 7), Volatilitaet jaehrlich wie bei Sharpe (sd der Ueberschussrenditen * sqrt(dpy)), Rendite und
@@ -680,7 +686,7 @@ inline int evaluate(const In& I, Result& R) {
   double cdar = 0.0;
   {
     std::vector<double> q;
-    for (double d : dd) if (d == d) q.push_back(d);
+    for (double d : ddh) if (d == d) q.push_back(d);
     if (!q.empty()) {
       std::vector<double> qs(q);
       const double v = slc_quantile7(qs.data(), (int64_t) qs.size(), 0.95);
@@ -705,7 +711,7 @@ inline int evaluate(const In& I, Result& R) {
   }
   {
     std::vector<double> act;
-    for (double d : dd) {
+    for (double d : ddh) {
       if (d != d) act.push_back(NA);
       else if (d > 0) act.push_back(d);
     }
@@ -779,7 +785,7 @@ inline int evaluate(const In& I, Result& R) {
       case ST_CALMAR:
         if (rd_na) inherit(mt); else row(mt, RS_NO_DD, D_NO_DD);
         break;
-      case ST_SERENITY:   // seit 1.6.5 (194): ohne Schwankung wie Sharpe nicht definiert
+      case ST_SERENITY:   // seit 1.6.5: ohne Schwankung wie Sharpe nicht definiert
         if (rd_na) inherit(mt);
         else if (!(ulcer > 0 && cdar > 0)) row(mt, RS_NO_DD, D_NO_DD);
         else if (n_r < 2) few(mt, 2);
@@ -809,7 +815,7 @@ inline int evaluate(const In& I, Result& R) {
 
 }  // namespace simlev_eval
 
-// ---- Vorbereiteter Kernlauf (seit 1.6.5, Paket E, Entscheidung 176; FB-12) ----
+// ---- Vorbereiteter Kernlauf (seit 1.6.5) ----
 // Tagesengine (mit Vorbereitung) und Auswertung in einem Aufruf: Studien (bootstrap_study, param_search,
 // sensitivity_*, planning_*) bereiten Strategie, Kalender und Bausteine einmal vor und tauschen je Pfad bzw. Punkt nur
 // die Kurs- und Signalreihen (Hosts: r/R/sim_prepared.R, python/simlev/_sim_prepared.py, julia/src/sim_prepared.jl).

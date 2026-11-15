@@ -11,31 +11,54 @@
 \alias{signal_combine}
 \title{Signal-Bausteine}
 \usage{
-signal_sma(x, n = 200, band = 0, lag = 0)
+signal_sma(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL)
 
-signal_ema(x, n = 200, band = 0, lag = 0)
+signal_ema(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL)
 
 signal_crossover(
-  x,
+  x = NULL,
   fast = 50,
   slow = 200,
   type = c("sma", "ema"),
   band = 0,
-  lag = 0
+  lag = 0,
+  trading = NULL,
+  data = NULL,
+  column = NULL
 )
 
-signal_momentum(x, n = 250, threshold = 0, band = 0, lag = 0)
+signal_momentum(x = NULL, n = 250, threshold = 0, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL)
 
-signal_drawdown(x, sell_dd = 20, buy_dd = 10, window = NULL, lag = 0)
+signal_drawdown(x = NULL, sell_dd = 20, buy_dd = 10, window = NULL, lag = 0, trading = NULL, data = NULL,
+  column = NULL)
 
-signal_volatility(x, n = 20, threshold = 25, band = 0, ppy = 365.25, lag = 0)
+signal_volatility(x = NULL, n = 20, threshold = 25, band = 0, ppy = NULL, lag = 0, trading = NULL, data = NULL,
+  column = NULL)
 
 signal_combine(..., op = c("and", "or"))
 }
 \arguments{
-\item{x}{Numerischer Vektor mit Kursniveaus (z. B. \code{df$eu}).}
+\item{x}{Numerischer Vektor mit Kursniveaus (z. B. \code{df$eu}); seit 1.6.6 auch die Tabelle (wie \code{data}, Spalte
+  ueber \code{column}; wie bei \code{indicator_*}). Seit 1.6.6
+alternativ \code{data} mit \code{column}; ohne \code{trading}
+zaehlt jede Zeile (bei einem Vektor, der nach Kalendertagsdaten aussieht, mit
+Hinweis).}
 
-\item{n}{Fensterlaenge in Zeilen (Standard: 200 bei \code{signal_sma}
+\item{trading}{Seit 1.6.6: nur bei einem Vektor \code{x}:
+Handelstage als logischer Vektor ohne NA, ein Wert je Zeile (z. B.
+\code{series_trading_days(data, "spx")}). Gerechnet wird nur auf den
+Handelstagen (Fenster, \code{lag} und Rendite in Handelstagen), an den
+uebrigen Zeilen gilt das Signal des vorigen Handelstags (davor
+\code{FALSE}). Standard \code{NULL}: alle Zeilen.}
+
+\item{data, column}{Seit 1.6.6: Tabelle mit Spalte
+\code{date} und der Kursspalte \code{column} statt \code{x}. Handelstage wie
+bei den Indikatoren: Attribut \code{filled} aus \code{series_align}, ohne
+\code{filled} bei Kalendertagsdaten mit Sonntagszeilen Tage mit
+unveraendertem Kurs keine Handelstage; Rechnung wie bei \code{trading}.
+Ergebnis eine Zeile je Zeile von \code{data}.}
+
+\item{n}{Fensterlaenge in Zeilen bzw. Handelstagen (Standard: 200 bei \code{signal_sma}
 und \code{signal_ema}, 250 bei \code{signal_momentum}, 20 bei
 \code{signal_volatility}).}
 
@@ -65,9 +88,13 @@ sein (Standard 20 und 10).}
 \item{window}{Fenster in Zeilen fuer das rollierende Hoch (Standard
 \code{NULL} = laufendes Hoch seit Beginn).}
 
-\item{ppy}{Zeilen je Jahr fuer die Annualisierung der Volatilitaet
-(Standard 365.25 fuer Kalendertagsdaten; bei Handelstagsdaten z. B.
-252). Wird nicht aus den Daten ermittelt.}
+\item{ppy}{Zeilen je Jahr fuer die Annualisierung der Volatilitaet. Standard
+\code{NULL}: bei einem Vektor ohne \code{trading} 365.25 (wie bis 1.6.5, fuer
+Kalendertagsdaten; bei Handelstagsdaten z. B. 252 angeben), mit \code{data}
+seit 1.6.6 die Handelstage je Jahr aus den Daten, bei
+einem Vektor mit \code{trading} Pflicht. Zeigt ein Vektor ohne
+\code{trading} und \code{ppy} ab 4 Wochen kein Wochenendmuster (eher Handelstagsdaten), kommt ein
+Hinweis; das Ergebnis bleibt gleich.}
 
 \item{...}{Bei \code{signal_combine}: Signal-Listen \code{list(buy, sell)}
 gleicher Laenge (sonst Fehler).}
@@ -90,10 +117,11 @@ fuer \code{\link[=tactical_rules]{tactical_rules()}} lassen sie sich direkt als 
 }
 \details{
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B.
-eine Spalte aus \code{\link[=series_align]{series_align()}}. Alle Fenster (\code{n}, \code{fast},
-\code{slow}, \code{window}, \code{lag}) zaehlen in Zeilen der Daten,
-bei Kalendertagsdaten (Wochenenden per LOCF) also in Kalendertagen, bei
-Handelstagsdaten in Handelstagen. Solange ein Fenster noch nicht gefuellt
+eine Spalte aus \code{\link[=series_align]{series_align()}}, oder eine Tabelle (\code{data} mit
+\code{column}). Alle Fenster (\code{n}, \code{fast}, \code{slow},
+\code{window}, \code{lag}) zaehlen Handelstage: bei einer Tabelle wie bei
+den Indikatoren (siehe \code{data}), bei einem Vektor alle Zeilen bzw. die
+Handelstage aus \code{trading}. Solange ein Fenster noch nicht gefuellt
 ist, sind beide Signale \code{FALSE} (ausser bei \code{signal_drawdown},
 das anfangs das Hoch der bisherigen Zeilen verwendet). \code{x} sollte
 keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -142,6 +170,17 @@ langsamen erreicht, Verkauf unter dem \code{(1 - band/100)}-fachen.}
 kaufen, und verkauft, sobald eines verkauft; \code{"or"} kauft, sobald
 eines kauft, und verkauft nur, wenn alle verkaufen.}
 }
+
+Standardwerte: SimLev setzt sie selbst fuer Signale mit Schwelle, nicht nach
+den Standards von Indikatorpaketen (TTR z. B. \code{ROC} mit \code{n = 1},
+\code{volatility} mit \code{n = 10}): 200 bei \code{signal_sma} und
+\code{signal_ema} und 50/200 bei \code{signal_crossover} (die verbreitete
+200-Tage-Linie), 250 bei \code{signal_momentum} (rund zwoelf Monate
+Boersentage), \code{sell_dd = 20} bei \code{signal_drawdown} (20 \% unter
+dem Hoch gilt verbreitet als Grenze einer Baisse) mit Wiedereinstieg ab
+\code{buy_dd = 10} (eigene Wahl), \code{n = 20} bei \code{signal_volatility}
+(rund ein Boersenmonat) mit der Schwelle 25 \% p. a. (eigene Wahl ohne
+Quelle).
 }
 \examples{
 set.seed(1)

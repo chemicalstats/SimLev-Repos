@@ -150,7 +150,7 @@ def outer(X, Y, FUN="*"):
 # ── Vergleich, Symmetrie ──────────────────────────────────────────────────
 
 def all_equal_numeric(target, current, tolerance=1.4901161193847656e-08):
-    """Kern von ``all.equal.numeric`` (ohne Attribute); ``True`` oder Text. Seit 1.6.4 (Befund C-095) wie R:
+    """Kern von ``all.equal.numeric`` (ohne Attribute); ``True`` oder Text. Seit 1.6.4 wie R:
     ``tolerance`` muss eine Zahl sein, NaN ergibt bei Unterschieden R's Fehler, die Abweichung steht wie
     ``format(xy)`` (7 Stellen) im Text."""
     from .rnum import r_sum
@@ -217,7 +217,7 @@ def _as_integer1(v):
 
 def diag(x=1, nrow=None, ncol=None):
     """``diag(x, nrow, ncol)`` wie R für einen Vektor oder eine Zahl ``x`` (seit 1.6.3 ohne den Matrixfall). Seit 1.6.4
-    wie R (C-044, Entscheidung 97): ``diag(n)`` ohne nrow/ncol ist die n×n-Einheitsmatrix (bis 1.6.3 1×1 mit n),
+    wie R: ``diag(n)`` ohne nrow/ncol ist die n×n-Einheitsmatrix (bis 1.6.3 1×1 mit n),
     nrow/ncol wie asInteger mit R's Meldungen, ein leerer Vektor ergibt bei Größe 0 eine 0×0-Matrix."""
     if isinstance(x, (pd.DataFrame, np.ndarray)) and np.ndim(x) == 2:
         raise RError("diag: Matrixfall entfallen (interner Fehler)")

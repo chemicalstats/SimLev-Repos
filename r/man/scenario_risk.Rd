@@ -35,6 +35,12 @@ Wahrscheinlichkeitsmasse \code{alpha} der schlechtesten Szenarien
 das Grenzszenario (das den VaR bestimmt) mit dem Teil seiner
 Wahrscheinlichkeit, der die Masse auf \code{alpha} auffuellt. Damit ist
 der CVaR kohaerent und faellt monoton in \code{alpha}.
+Dieser Weg passt zu ungleich gewichteten Szenarien. \code{\link[=result_analysis]{result_analysis()}}
+und die Kennzahl \code{cvar} von \code{\link[=portfolio_optimize]{portfolio_optimize()}} rechnen den
+historischen CVaR dagegen wie PerformanceAnalytics: Mittel aller Verluste ab
+dem Quantil nach Typ 7. Bei gleich gewichteten Szenarien und ganzzahligem
+\eqn{\alpha n} ohne gleiche Werte stimmen beide ueberein, sonst
+unterscheiden sie sich meist erst in der vierten Stelle.
 }
 \examples{
 set.seed(1); X <- data.frame(aktien = rnorm(1000, 0.15, 2), anleihen = rnorm(1000, 0.05, 0.6))

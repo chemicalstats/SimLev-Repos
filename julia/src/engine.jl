@@ -8,7 +8,7 @@
 #   1. _sim_check_inputs   Eingabeprüfung, Steuer- und Gebühreneinstellungen
 #   2. _sim_prepare_data   Kalenderraster, LOCF; _sim_build_state (sim_mem);
 #      _sim_build_calendar (Angaben der Termine, Ereignis-Spalte, Prüfungen)
-#   3.-5. _sim_engine_run! Termine, Tages-Flags und Startgewichte (core/prepare_core_impl.h; bis 1.3.0
+#   3.-5. _sim_engine_input/_sim_engine_output! Termine, Tages-Flags und Startgewichte (core/prepare_core_impl.h; bis 1.3.0
 #      _sim_build_calendar, _sim_init_weights!, _sim_build_schedule!), Tagesschleife und Abschluss des letzten
 #      Jahres im gemeinsamen C++-Kern (core/engine_core_impl.h; bis 1.3.0 _sim_run_days! und _sim_close_years!)
 #   6. _sim_evaluate (Kennzahlen im gemeinsamen Kern, core/evaluate_core_impl.h; früher _sim_returns,
@@ -100,8 +100,8 @@ struct FeeSpec
     max::Float64
 end
 
-# fn, arg: Funktion und Argument für Meldungen (seit 1.6.4, K43 T1-R5; bis dahin "order_fee/dca_fee" bzw. ganz ohne
-# Funktionsnamen); doppelte Felder (Pair-Vektor) seit K43 T1-R7 ein Fehler wie in R (bis dahin galt still das letzte)
+# fn, arg: Funktion und Argument für Meldungen (seit 1.6.4; bis dahin "order_fee/dca_fee" bzw. ganz ohne
+# Funktionsnamen); doppelte Felder (Pair-Vektor) ein Fehler wie in R (bis dahin galt still das letzte)
 function _fee_spec(x, fn::AbstractString, arg::AbstractString)
     @nospecialize
     x === nothing && return nothing
@@ -229,8 +229,8 @@ mutable struct Flags
     balance::_Sched                     # Terminplan Rebalancing
     flag_event::Union{Nothing,BitVector}   # event_col als TRUE/FALSE (ohne event_col nothing)
     event_replace::Bool
-    flag_harvest::BitVector             # Freibetragstage (setzt _sim_engine_run! aus dem Kern)
-    tax_regimes::Vector{String}         # Steuerregime je Asset (setzt _sim_engine_run!)
+    flag_harvest::BitVector             # Freibetragstage (setzt _sim_engine_output! aus dem Kern)
+    tax_regimes::Vector{String}         # Steuerregime je Asset (setzt _sim_engine_output!)
 end
 
 mutable struct Run
@@ -245,7 +245,7 @@ end
 @inline _cat(R::Run, s::AbstractString) = print(R.io, s)
 _message(s::AbstractString) = println(SimLev.RParallel.r_stderr(), s)
 
-# Tarifweg: die zvE-Prüfung steht seit 1.6.4 (K43 T1-N5) nur noch in sim_blocks.jl (_blk_check_taxable_income)
+# Tarifweg: die zvE-Prüfung steht seit 1.6.4 nur noch in sim_blocks.jl (_blk_check_taxable_income)
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Kennzahlen
@@ -278,8 +278,8 @@ function calculate_skewness(x::AbstractVector; na_rm::Bool = true)
     n < 3 && return NA
     mean_x = r_mean(a)
     sd_x = r_sd(a)
-    (!isfinite(sd_x) || sd_x == 0) && return NA   # seit 1.6.5 (CR2-X20-2) wie R und Python
-    # seit 1.6.4 (K43 T1-R11) (d * d) * d statt pow, wie der Kern (simlev_eval::moments)
+    (!isfinite(sd_x) || sd_x == 0) && return NA   # seit 1.6.5 wie R und Python
+    # seit 1.6.4 (d * d) * d statt pow, wie der Kern (simlev_eval::moments)
     return (n / ((n - 1.0) * (n - 2.0))) * r_sum((let d = v - mean_x; (d * d) * d end) for v in a) / r_pow(sd_x, 3.0)
 end
 
@@ -291,9 +291,9 @@ function calculate_kurtosis(x::AbstractVector; na_rm::Bool = true, excess::Bool 
     n < 4 && return NA
     mean_x = r_mean(a)
     sd_x = r_sd(a)
-    (!isfinite(sd_x) || sd_x == 0) && return NA   # seit 1.6.5 (CR2-X20-2) wie R und Python
+    (!isfinite(sd_x) || sd_x == 0) && return NA   # seit 1.6.5 wie R und Python
     nf = Float64(n)
-    # seit 1.6.4 (K43 T1-R11) (d * d) * (d * d) statt pow, wie der Kern
+    # seit 1.6.4 (d * d) * (d * d) statt pow, wie der Kern
     kurt = (nf * (nf + 1)) / ((nf - 1) * (nf - 2) * (nf - 3)) *
            r_sum((let d = v - mean_x, q = d * d; q * q end) for v in a) / r_pow(sd_x, 4.0)
     excess && (kurt = kurt - (3 * r_pow(nf - 1, 2.0)) / ((nf - 2) * (nf - 3)))

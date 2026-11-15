@@ -68,7 +68,7 @@ end
 "Eine Spalte in (Art, Vektor) umwandeln."
 function _column(v)
     v isa RVector && (v = v.values)
-    # Kategorie (R-Faktor) als eigene Art wie in R (seit 1.6.4, Entscheidung 15; bis 1.6.3 still als Text)
+    # Kategorie (R-Faktor) als eigene Art wie in R (seit 1.6.4; bis 1.6.3 still als Text)
     v isa RFmt.RFactor && return (:factor, Union{Missing,String}[x for x in v])
     v isa AbstractVector || (v = [v])
     T = eltype(v)
@@ -77,7 +77,7 @@ function _column(v)
         return (:logical, Vector{Union{Missing,Bool}}(v))
     elseif S <: Real && S !== Union{}
         return (:numeric, Float64[x === missing ? NA : Float64(x) for x in v])
-    elseif S <: AbstractString && S !== Union{}   # seit 1.6.4 Vector{Missing} wie R NA (logisch, Entscheidungen 14 und 42)
+    elseif S <: AbstractString && S !== Union{}   # seit 1.6.4 Vector{Missing} wie R NA (logisch)
         return (:character, Union{Missing,String}[x === missing ? missing : String(x) for x in v])
     elseif S === Date
         return (:date, Float64[x === missing ? NA : _dday(x) for x in v])
@@ -98,7 +98,7 @@ function _raw_columns(data)
     elseif data isa AbstractVector{<:Pair}
         return [String(string(p.first)) for p in data], [p.second for p in data], nothing
     end
-    error("unbekannte Datenstruktur")
+    error(chk_msg("m.raw_columns"))
 end
 
 "Kopie mit eigenen Spalten (Fonds-Wrapper: normalisierte Daten für die innere Rechnung)."

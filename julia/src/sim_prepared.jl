@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Studienkern: vorbereiteter Kernlauf je Pfad bzw. Punkt (seit 1.6.5, Paket E, Entscheidung 176; FB-12; R:
+# Studienkern: vorbereiteter Kernlauf je Pfad bzw. Punkt (seit 1.6.5; R:
 # r/R/sim_prepared.R, Python: python/simlev/_sim_prepared.py)
 #
 # Studien (bootstrap_study, param_search, sensitivity_*, planning_lumpsum_vs_dca) rufen simulation() über _sim_call
@@ -45,12 +45,14 @@ Base.CoreLogging.handle_message(l::_ProbeLogger, args...; kwargs...) = (l.n[] +=
 
 """Phasen 1 und 2 still rechnen: ihr Ergebnis, wenn sie ohne Hinweis, Warnung, Ausgabe und Fehler blieben, sonst
 `nothing` (dann rechnet `_simulation_flat` sie noch einmal mit allen Meldungen)."""
-function _prep_probe(phases)
+# seit 1.6.6 mit dem Behälter der Argumente (_Phases12, sim_phases.jl): ein Typ, einmal
+# übersetzt; bis 1.6.5 mit der Closure `phases`, je Kombination der Argumenttypen von simulation() neu übersetzt
+function _prep_probe(pa::_Phases12)
     lg = _ProbeLogger(Ref(0)); msg = IOBuffer(); pio = IOBuffer()
     got = try
         task_local_storage(SimLev.RParallel._MUTE_KEY, false) do
             Base.CoreLogging.with_logger(lg) do
-                SimLev.RParallel.with_message_stream(() -> phases(pio), msg)
+                SimLev.RParallel.with_message_stream(() -> _sim_phases12(pio, pa), msg)
             end
         end
     catch e
@@ -124,11 +126,13 @@ function _prep_capture(data, R::Run, sim::Sim, fr::_Frame, fill_src, E, start_da
     any(c -> c in swap, fixed) && return es
     (all(a -> get(fr.kinds, a, :none) == :numeric, nm) && all(c -> get(fr.kinds, c, :none) in (:numeric, :logical), sig)) ||
         return es
+    # Ausgabestrom im Behälter Ref{IO} (seit 1.6.6): der Typ der Vorlage hängt nicht vom Typ von stdout ab
+    # (Terminal, Datei, Pipe, devnull), die Anweisungen in precompile_statements.jl gelten für alle
     P = (names = copy(shp.names), date = dd, fixed = [(c, _prep_col(shp, c)) for c in fixed], price = nm,
          sig = [(c, fr.kinds[c]) for c in sig], sb = sb, ss = ss, src = fill_src, E = E,
          sim = _prep_sim(sim, Market[Market(m.base_rates, m.asset_price, m.signal_buy, m.signal_sell, m.spread_rate) for m in sim.market]),
          fl = _prep_shallow(fl), cfg = cfg, env0 = _prep_env_copy(cfg.tariff_env),
-         io = R.io, ev = (day = es.day, filled = es.filled, sc = es.sc, rf = es.rf, rf_ok = true))
+         io = Ref{IO}(R.io), ev = (day = es.day, filled = es.filled, sc = es.sc, rf = es.rf, rf_ok = true))
     task_local_storage(_PREP_OUT, P)
     return es
 end
@@ -186,7 +190,7 @@ function _prep_run(P, data)
     sim = _prep_sim(tmpl, market)
     cfg = _prep_shallow(P.cfg)
     cfg.tariff_env = _prep_env_copy(P.env0)
-    R = Run(cfg, _prep_shallow(P.fl), false, P.io, 0.0, 0.0)
+    R = Run(cfg, _prep_shallow(P.fl), false, (P.io::Base.RefValue{IO})[], 0.0, 0.0)
     E = P.E
     h = ccall((:simlev_c_engine_new, LIBSLC), Ptr{Cvoid}, ())
     h == C_NULL && throw(OutOfMemoryError())

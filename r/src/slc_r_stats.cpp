@@ -1,5 +1,5 @@
 /*
- * src/slc_r_stats.cpp -- R-Huellen (.Call) der Statistikwege der C-Bibliothek slc (seit 1.6.4, C-035)
+ * src/slc_r_stats.cpp -- R-Huellen (.Call) der Statistikwege der C-Bibliothek slc (seit 1.6.4)
  *
  * Bis 1.6.3 rechnete R cov/cor/var/sd, optimize, approx, filter, dist und hclust mit R's eigenem C- bzw.
  * Fortran-Code (stats), Python und Julia mit den Kernen. R's eigener Code wird ohne -ffp-contract=off
@@ -266,7 +266,7 @@ SEXP C_sl_r_hclust(SEXP sn, SEXP siopt, SEXP members, SEXP diss)
 }
 
 /* ── optimize (stats/src/optimize.c, do_fmin und fcn1; Verfahren Brent_fmin im Kern) ──
- * C_sl_fmin(fn, rho, xmin, xmax, tol, call, msg) seit 1.6.4 (T4-R5; bis dahin die Frage/Antwort-Schleife
+ * C_sl_fmin(fn, rho, xmin, xmax, tol, call, msg) seit 1.6.4 (bis dahin die Frage/Antwort-Schleife
  * C_sl_fmin_init/_next in R): xmin < xmax endlich und tol > 0 geprueft von der R-Seite (.sl_fmin, in der Reihenfolge von
  * do_fmin). Die Schleife ruft fn(x) wie fcn1 in rho; ungueltige Werte melden Warnung bzw. Fehler wie fcn1 mit dem
  * Aufruf call. Die Texte holt msg(i) erst im Bedarfsfall (i = 1: NA bei integer, 2: NA/Inf bei double, 3: ungueltiger

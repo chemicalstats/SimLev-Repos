@@ -75,7 +75,7 @@ abgezogen. \code{ppy} (Perioden je Jahr) wird aus dem Datum geschaetzt:
 
 \item{...}{ungenutzt.}
 
-\item{n_splits}{Seit 1.6.5 (E-T2-2, Entscheidung 196): Anzahl zufaellig gewaehlter
+\item{n_splits}{Seit 1.6.5: Anzahl zufaellig gewaehlter
 Aufteilungen (ganze Zahl >= 1). \code{NULL} (Standard) = alle
 \eqn{\binom{S}{S/2}} Aufteilungen wie bisher; ist \code{n_splits} kleiner, werden so
 viele ohne Zuruecklegen aus dem SimLev-Zufallsstrom gezogen. Naeherung ohne

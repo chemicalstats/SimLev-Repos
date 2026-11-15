@@ -21,7 +21,7 @@
  *             - math1 (seit 1.5.2): exp, log, log1p, expm1 elementweise mit libm wie R's math1 (?log: log(0) =
  *               -Inf, negative Werte R_NaN bzw. bei log1p(< -1) das NaN der libm; ein NaN in x bleibt Bit für Bit
  *               x, auch NA 0x7FF0…07A2), log2 und log10 wie R's math2/logbase (NA ergibt NA_real_, jedes andere
- *               NaN und x < 0 R_NaN 0x7FF8…); seit 1.6.4 (C-068), bis 1.6.3 exp/expm1(NA) das ruhige NA
+ *               NaN und x < 0 R_NaN 0x7FF8…); seit 1.6.4, bis 1.6.3 exp/expm1(NA) das ruhige NA
  *               0x7FF8…07A2 und log2/log10(NaN) x selbst (auch -NaN).
  *             - round/signif (seit 1.6.3 hier, vorher slc_rbase_fmt.cpp): siehe den Block unten.
  *             - zeroin2: Brent-Verfahren (inverse quadratische bzw. lineare Interpolation mit
@@ -222,7 +222,7 @@ void sl_r_colsums(int64_t nr, int64_t nc, const double *x, int narm, int mean, d
  * Reihenfolge von idx, Wiederholungen erlaubt), ohne sie zu bilden. Element (r, j) bei x[r rs + j cs] (spaltenweise
  * rs = 1, cs = nr; zeilenweise rs = nc, cs = 1). idx: m Zeilennummern ab base (0 oder 1). Je Spalte dieselben
  * Summanden in derselben Reihenfolge wie sl_r_colsums auf der Kopie (long double, Mittel durch die Anzahl): Bit
- * fuer Bit gleich. Seit 1.6.4 (B-073) fuer alle rs, cs dieselbe Spaltenschleife mit der Summe im Register (bis 1.6.3
+ * fuer Bit gleich. Seit 1.6.4 fuer alle rs, cs dieselbe Spaltenschleife mit der Summe im Register (bis 1.6.3
  * bei rs > cs zeilenweise mit einem long-double-Akkumulator je Spalte im Speicher: gleiche Folge je Spalte, aber
  * langsamer; die Aufrufer uebergeben die Matrix spaltenweise). Rueckgabe SL_OK, SL_EARG (Zeilennummer ausserhalb,
  * out unveraendert). */
@@ -231,7 +231,7 @@ int sl_r_colsums_idx(int64_t nr, int64_t nc, const double *x, int64_t rs, int64_
 {
     int64_t i, j;
     if (nr < 0 || nc < 0 || m < 0) return SL_EARG;
-    /* seit 1.6.4 (C-019): Vergleich ohne Subtraktion (bis 1.6.3 lief idx[i] - base bei idx = INT64_MIN ueber) */
+    /* seit 1.6.4: Vergleich ohne Subtraktion (bis 1.6.3 lief idx[i] - base bei idx = INT64_MIN ueber) */
     if (base < 0 || base > 1) return SL_EARG;
     for (i = 0; i < m; i++)
         if (idx[i] < base || idx[i] >= nr + base) return SL_EARG;
@@ -492,7 +492,7 @@ void sl_r_pow(int64_t n, const double *x, double y, double *out)
     for (i = 0; i < n; i++) out[i] = r_pow1(x[i], y);
 }
 
-/* x ^ y elementweise mit R-Recycling (nx, ny >= 1; Länge max(nx, ny)). Rückgabe (seit 1.6.4, T4-R2): Zahl der
+/* x ^ y elementweise mit R-Recycling (nx, ny >= 1; Länge max(nx, ny)). Rückgabe (seit 1.6.4): Zahl der
  * Elemente (-Inf)^y mit endlichem y > 2^64, für die R's R_pow über myfmod(y, 2) je Element „probable complete loss of
  * accuracy in modulus“ warnt (|y / 2| * LDBL_EPSILON > 1); die Werte sind unverändert. */
 int64_t sl_r_pow_rec(int64_t nx, const double *x, int64_t ny, const double *y, double *out)
@@ -509,7 +509,7 @@ int64_t sl_r_pow_rec(int64_t nx, const double *x, int64_t ny, const double *y, d
 /* libm elementweise mit den Randregeln von R (arithmetic.c): exp, log, log1p, expm1 wie math1 (NaN in x bleibt x
  * Bit für Bit, auch NA; log(0) = -Inf, log(< 0) = R_NaN, log1p(-1) = -Inf, log1p(< -1) = R_NaN; exp, expm1 sonst
  * direkt, Überlauf Inf), log2 und log10 wie math2 mit logbase (NA ergibt NA_real_, jedes andere NaN R_NaN;
- * log(0) = -Inf, x < 0 R_NaN). Seit 1.6.4 (C-068); bis 1.6.3 exp/expm1 auch für NaN direkt (NA kam als ruhiges NA
+ * log(0) = -Inf, x < 0 R_NaN). Seit 1.6.4; bis 1.6.3 exp/expm1 auch für NaN direkt (NA kam als ruhiges NA
  * 0x7FF8…07A2 zurück) und log2/log10 gaben ein NaN unverändert zurück (auch mit Vorzeichen).
  * kind: SL_R_EXP, SL_R_LOG, SL_R_LOG1P, SL_R_EXPM1, SL_R_LOG2, SL_R_LOG10. */
 void sl_r_math1(int kind, int64_t n, const double *x, double *out)

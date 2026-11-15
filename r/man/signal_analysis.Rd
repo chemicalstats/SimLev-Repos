@@ -40,7 +40,8 @@ Kurse werden mit dem letzten bekannten Wert fortgeschrieben.}
 
 \item{horizon}{Vorwaertshorizont in Zeilen der Daten (ganze Zahl von 1
 bis \code{nrow(data) - 1}, Standard 21), z. B. 21 Handelstage oder 30
-Kalendertage.}
+Kalendertage.
+Seit 1.6.6: \code{horizon} und \code{step} zaehlen Handelstage der Zielreihe (Attribut \code{filled} von \code{data}, ohne \code{filled} die Regel der Indikatoren; Tage ohne Kurs zaehlen nicht), die Annualisierung kommt aus diesen Tagen; bis 1.6.5 Zeilen.}
 
 \item{step}{Abstand der Stichtage in Zeilen. \code{NULL} (Standard) =
 \code{horizon}, die Vorwaertsrenditen ueberlappen dann nicht.}

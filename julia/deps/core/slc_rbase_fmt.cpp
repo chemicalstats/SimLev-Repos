@@ -51,7 +51,7 @@ void sl_r_free(void *p) { free(p); }
 
 static void scientific1(double r, int digits, int *kpower, int *nsig, int *rw)
 {
-    if (digits > 22) digits = 22;   /* seit 1.6.4 (C-012): R_MAX_DIGITS_OPT; bis 1.6.3 lief buff[512] ab 509 Stellen ueber */
+    if (digits > 22) digits = 22;   /* seit 1.6.4: R_MAX_DIGITS_OPT; bis 1.6.3 lief buff[512] ab 509 Stellen ueber */
     if (digits >= DBL_DIG_ + 1) {
         char buff[512];
         int j;
@@ -72,7 +72,7 @@ void sl_r_format_real(int64_t n, const double *x, const unsigned char *na, int d
     int64_t i;
     int naflag = 0, nanflag = 0, posinf = 0, neginf = 0, neg = 0, have = 0;
     int rgt = 0, mxl = 0, mnl = 0, mxsl = 0, mxns = 0;
-    /* seit 1.6.4 (C-012, FW6-6): digits auf 0 ... 22 und nsmall auf 0 ... 20 geklemmt (die Huellen lehnen andere Werte
+    /* seit 1.6.4: digits auf 0 ... 22 und nsmall auf 0 ... 20 geklemmt (die Huellen lehnen andere Werte
      * mit den Meldungen von R ab; bis 1.6.3 lasen die Tabellen ausserhalb bzw. lief nsmall = INT_MAX ueber; digits = 0
      * bleibt wie in R ein eigener Fall, scientific() rechnet dann mit einer Stelle) */
     if (digits < 0) digits = 0;
@@ -123,7 +123,7 @@ void sl_r_format_real(int64_t n, const double *x, const unsigned char *na, int d
         *d = mxns - 1;
         *w = neg + (*d > 0) + *d + 4 + *e;
         /* *w + scipen wie in R in 32 Bit mit Umlauf (R rechnet in int; scipen = 2147483647 ergibt dort wissenschaftliche
-         * Schreibweise), seit 1.6.4 ohne undefinierten Ganzzahlueberlauf (FW6-6) */
+         * Schreibweise), seit 1.6.4 ohne undefinierten Ganzzahlueberlauf */
         if (wF <= (int) (int32_t) ((uint32_t) *w + (uint32_t) scipen)) {
             *e = 0;
             if (nsmall > rgt) {
@@ -156,7 +156,7 @@ static void sb_put(sbuf *b, const char *s, int64_t len)
         if (b->ext) {
             q = (char *) malloc((size_t) c);
             if (q && b->n) memcpy(q, b->p, (size_t) b->n);
-            if (q) b->ext = 0;   /* seit 1.6.4 (C-013) erst nach Erfolg: sonst gab der Aufrufer den Stapelpuffer frei */
+            if (q) b->ext = 0;   /* seit 1.6.4 erst nach Erfolg: sonst gab der Aufrufer den Stapelpuffer frei */
         } else {
             q = (char *) realloc(b->p, (size_t) c);
         }
@@ -179,7 +179,7 @@ static void encode1(sbuf *b, double x, int isna_, int w, int d, int e, const cha
 {
     char tmp[1024];
     int len;
-    /* seit 1.6.4 wie R encodeReal0 (C-036): Breite höchstens NB - 1 = 999 Zeichen, Text in einem Puffer von NB = 1000
+    /* seit 1.6.4 wie R encodeReal0: Breite höchstens NB - 1 = 999 Zeichen, Text in einem Puffer von NB = 1000
      * Byte (bis 1.6.3 rechtsbündig in 1024 Byte und hinten gekürzt: ab etwa 1000 Zeichen fehlte die Zahl ganz oder
      * teilweise, NA/NaN/Inf ohne Grenze) */
     if (w > 999) w = 999;
@@ -272,7 +272,7 @@ static void put_cut(sbuf *b, const char *s, int len, int64_t lim)
     sb_put(b, s, len < lim ? len : lim);
 }
 
-/* seit 1.6.4 (C-011): snprintf in tmp (cap Zeichen); passt das Ergebnis nicht hinein, noch einmal in einen eigenen
+/* seit 1.6.4: snprintf in tmp (cap Zeichen); passt das Ergebnis nicht hinein, noch einmal in einen eigenen
  * Puffer *dyn (vom Aufrufer freizugeben), damit wie in R der ganze Text entsteht. Bis 1.6.3 kopierte put_cut die von
  * snprintf gewuenschte Laenge aus tmp und las ab Breite 8705 hinter den Puffer. Ergebnis: Zeiger auf den Text,
  * *len seine Laenge, NULL bei einem Fehler von snprintf oder ohne Speicher. */
@@ -305,7 +305,7 @@ int sl_r_str_signif(sl_ctx *cx, int64_t n, const double *x, int isint, int width
     sbuf b = {NULL, 0, 0, 0, 0};
     if (width == 0) return sl_fail(cx, SL_EARG, "width cannot be zero");
     if (strlen(flag) > 16 || strlen(format) > 8) return sl_fail(cx, SL_EARG, "invalid format");
-    /* seit 1.6.4 (C-011, FW6-6): keine Betraege von INT_MIN, nur die Formate von formatC (bis 1.6.3 schrieb z. B. "n"
+    /* seit 1.6.4: keine Betraege von INT_MIN, nur die Formate von formatC (bis 1.6.3 schrieb z. B. "n"
      * ueber %n in den Speicher) und Laengengrenzen >= 0; die Huellen pruefen vorher wie R */
     if (width == INT_MIN || digits == INT_MIN) return sl_fail(cx, SL_EARG, "invalid 'width' or 'digits'");
     if (strcmp(format, "d") && strcmp(format, "f") && strcmp(format, "e") && strcmp(format, "E") &&
@@ -483,7 +483,7 @@ static int dollar(const char *s, size_t len, int *skip)
 
 /* Umwandlung eines Arguments vor der Ausgabe des ersten Elements (ns == 0) wie do_sprintf: für jede Umwandlung im
  * Format erneut, das Ergebnis ersetzt das Argument (R: a[nthis] = coerceVector(...)), sodass z. B. "%1$e %1$d" mit
- * 4L rechnet. Seit 1.6.4 (C-037); bis 1.6.3 wegen des Merkers coerced nur einmal je Argument (dann der Fehler "invalid
+ * 4L rechnet. Seit 1.6.4; bis 1.6.3 wegen des Merkers coerced nur einmal je Argument (dann der Fehler "invalid
  * format '%d'"). Ein neues eigenes Feld wird erst gefüllt (es liest aus dem bisherigen) und das ersetzte danach
  * freigegeben. */
 static int coerce_once(sarg *a, char sc, int scipen, const char *dec)
@@ -652,7 +652,7 @@ static int sprintf_impl(sl_ctx *cx, int64_t nfmt, const char *const *fmt, int na
                     }
                     s = &a[nstar];
                     used[nstar] = 1;
-                    if (ns == 0 && s->type == SL_RS_DBL) {   /* neues Feld zuerst, dann das alte frei (C-037) */
+                    if (ns == 0 && s->type == SL_RS_DBL) {   /* neues Feld zuerst, dann das alte frei */
                         int32_t *ni = (int32_t *) malloc((size_t) (s->n > 0 ? s->n : 1) * sizeof(int32_t));
                         if (!ni) { st = SL_ENOMEM; goto done; }
                         for (i = 0; i < s->n; i++) {

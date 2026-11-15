@@ -47,8 +47,8 @@ nt = (date  = collect(Date(2015, 1, 1):Day(1):Date(2015, 1, 1) + Day(n - 1)),
       BONDS =  50 .* cumprod(1 .+ 1e-4 .+ 0.003 .* randn(rng, n)),
       GOLD  =  80 .* cumprod(1 .+ 2e-4 .+ 0.009 .* randn(rng, n)))
 data = RFrame(pairs(nt)...)                 # Tabelle mit benannten Spalten
-kopf(df, k) = RFrame((c => df[c][1:k] for c in names(df))...)
-display(kopf(data, 3))
+head_rows(df, k) = RFrame((c => df[c][1:k] for c in names(df))...)
+display(head_rows(data, 3))
 ```
 
 ```text
@@ -132,11 +132,11 @@ Bausteine für Kosten, Sparplan, Rebalancing, Splits und Steuer. Jeder
 Baustein ist ein eigenes Objekt; ohne Angabe ist er aus.
 
 ```julia
-steuer = tax_profile(26.375; income = income_rate(42))
+taxes = tax_profile(26.375; income = income_rate(42))
 result = simulation(data, strategy;
     start_value = 10000,
     rebalance = rebalance_plan(1; unit = "year"),
-    tax = steuer,
+    tax = taxes,
     liquidate = true,
     risk_free = 2)
 display(result)
@@ -163,13 +163,13 @@ display(result)
 
   Kennzahlen
   ─────────────────────
-  Sharpe:           +0.218
-  Sortino:          +0.308
+  Sharpe:           +0.217
+  Sortino:          +0.307
   Calmar:           +0.129
   Omega:            +1.052
   Gain/Pain:        +0.052
-  Serenity:         +1.312
-  Martin Ratio:     +0.400
+  Serenity:         +0.104
+  Martin Ratio:     +0.196
 
   Verteilung
   ─────────────────────
@@ -200,15 +200,15 @@ Spreads stehen je Asset in `asset_config()`. Ordergebühren setzt
 `fixed`, `percent`, `min` und `max`; `dca_fee` gilt für Sparplankäufe.
 
 ```julia
-res_kosten = simulation(data, strategy; start_value = 10000,
+res_costs = simulation(data, strategy; start_value = 10000,
     costs = sim_costs(; order_fee = (fixed = 4.9, percent = 0.25, min = 9.9, max = 59), dca_fee = 0),
     rebalance = rebalance_plan(1; unit = "year"),
-    tax = steuer, liquidate = true)
-println(round(res_kosten.fees_paid; digits = 2), " ", round(res_kosten.worth[end]; digits = 2))
+    tax = taxes, liquidate = true)
+println(round(res_costs.fees_paid; digits = 2), " ", round(res_costs.worth[end]; digits = 2))
 ```
 
 ```text
-352.03 14376.46
+361.91 14366.9
 ```
 
 ### Sparplan
@@ -221,7 +221,7 @@ Assets und ersetzt so einen Teil der Umschichtungen.
 res_dca = simulation(data, strategy; start_value = 10000,
     dca = dca_plan(250, 1; unit = "month", fill_deficits = true),
     rebalance = rebalance_plan(1; unit = "year"),
-    tax = steuer, liquidate = true)
+    tax = taxes, liquidate = true)
 println("CAGR (geldgewichtet) ", round(100 * res_dca.cagr; digits = 2), " %, TTWROR ",
         round(100 * res_dca.ttwror; digits = 2), " %")
 println("eingezahlt ", round(res_dca.invested[end]; digits = 2), " EUR, Endwert ",
@@ -249,7 +249,7 @@ Tagen, an denen eine logische Datenspalte wahr ist (z. B. aus
 ```julia
 res_band = simulation(data, strategy; start_value = 10000,
     rebalance = rebalance_plan(1; unit = "quarter", thresh = 5),
-    tax = steuer, liquidate = true)
+    tax = taxes, liquidate = true)
 println([k => round(res_band.sells[k]; digits = 2) for k in ("WORLD", "BONDS", "GOLD")])
 ```
 
@@ -298,18 +298,18 @@ Steuern). Wichtige Argumente: `rate` (Abgeltungsteuer mit Soli, Standard
 `tax_tariff()` (mitgeliefert: `julia/data/steuertarif.csv`).
 
 ```julia
-res_steuer = simulation(data, strategy; start_value = 100000,
+res_tax = simulation(data, strategy; start_value = 100000,
     rebalance = rebalance_plan(1; unit = "month", thresh = 3),
     tax = tax_profile(; base_rate = 2.55, church_tax = 9, guenstigerpruefung = true,
                       income = income_tariff(14000)),
     liquidate = true)
-ty = res_steuer.tax_report.tariff_years
+ty = res_tax.tax_report.tariff_years
 for i in findall(>=(2023), ty["year"])
     println(ty["year"][i], ": Kapitalerträge ", round(ty["capital_income"][i]; digits = 2),
             ", Abgeltungsteuer ", round(ty["abgeltung_burden"][i]; digits = 2),
             ", Abrechnung ", round(ty["settlement"][i]; digits = 2))
 end
-println(round(res_steuer.tax_report.total_taxes_paid; digits = 2))
+println(round(res_tax.tax_report.total_taxes_paid; digits = 2))
 ```
 
 ```text
@@ -339,7 +339,7 @@ inner = wrapper_config(
 nav = wrapper_nav(data, inner)
 println(round(nav["nav"][end]; digits = 4), " ", round(nav["hwm"][end]; digits = 4))
 strategy_wrap = create_strategy(
-    Zertifikat = asset_config("certificate"; share = 0.8, spread = 0.5, wrapper = inner),
+    Certificate = asset_config("certificate"; share = 0.8, spread = 0.5, wrapper = inner),
     BONDS      = asset_config("etf"; share = 0.2, spread = 0.1))
 res_wrap = simulation(data, strategy_wrap; start_value = 10000, tax = tax_profile(), liquidate = true)
 println(round(res_wrap.worth[end]; digits = 2))
@@ -350,7 +350,7 @@ println(round(res_wrap.worth[end]; digits = 2))
 12205.84
 ```
 
-Der Name `Zertifikat` ist keine Kursspalte; `simulation()` rechnet den
+Der Name `Certificate` ist keine Kursspalte; `simulation()` rechnet den
 Anteilswert vorab aus `WORLD` und `GOLD`.
 
 ## 4 Ergebnis und Auswertung
@@ -369,9 +369,9 @@ println(summary(result).total_return_twr)
 ```
 
 ```text
-[0.2177, 0.3078, 0.1294, 1.0519]
+[0.2172, 0.3071, 0.1292, 1.0518]
 ["WORLD", "BONDS", "GOLD"]
-0.471441018548731
+0.470632201403566
 ```
 
 `result_analysis()` wertet gespeicherte Ergebnisse oder Kursreihen
@@ -379,8 +379,8 @@ nachträglich aus, auch gegen eine Benchmark (Alpha, Beta, Capture, Tracking
 Error, VaR/CVaR, Jahres- und Monatstabellen, rollierende Kennzahlen):
 
 ```julia
-da = result_analysis(RList("Mischung" => result, "Mit_Sparplan" => res_dca);
-                     benchmark = "Mischung", risk_free = 2)
+da = result_analysis(RList("mix" => result, "with_savings_plan" => res_dca);
+                     benchmark = "mix", risk_free = 2)
 display(da)
 ```
 
@@ -390,42 +390,42 @@ display(da)
 ══════════════════════════════════════════════════════════════
   Zeitraum: 2015-01-01 bis 2024-12-28 (10.0 Jahre)
 
-                                 Mischung Mit_Sparplan
-  Gesamtrendite                   47.14 %      51.03 %
-  CAGR (TWR)                       3.94 %       4.21 %
-  MWRR (geldgewichtet)             3.94 %       2.35 %
-  Volatilität p. a.               11.94 %      11.76 %
-  Sharpe                            0.218        0.241
-  Sortino                           0.308        0.342
-  Calmar                            0.129        0.142
-  Max. Drawdown                   30.46 %      29.59 %
-  Mittlerer Drawdown               2.76 %       2.82 %
-  Ulcer Index                      9.86 %       9.57 %
-  Ulcer Performance Index           0.197        0.231
-  Längster Drawdown                917 T.       666 T.
-  Bestes Jahr                     17.67 %      18.31 %
-  Schlechtestes Jahr             -20.46 %     -19.42 %
-  Schlechtester Monat             -9.49 %      -8.56 %
-  Positive Monate                 60.00 %      59.17 %
-  VaR 5 % (Tag)                    1.01 %       1.00 %
-  CVaR 5 % (Tag)                   1.30 %       1.28 %
-  VaR 5 % (Monat)                  6.33 %       6.21 %
-  CVaR 5 % (Monat)                 8.00 %       7.57 %
-  Steuern                             544          973
+                                           mix with_savings_plan
+  Gesamtrendite                        47.06 %           50.94 %
+  CAGR (TWR)                            3.94 %            4.21 %
+  MWRR (geldgewichtet)                  3.94 %            2.35 %
+  Volatilität p. a.                    11.94 %           11.76 %
+  Sharpe                                 0.218             0.241
+  Sortino                                0.308             0.342
+  Calmar                                 0.129             0.142
+  Max. Drawdown                        30.46 %           29.59 %
+  Mittlerer Drawdown                    2.76 %            2.82 %
+  Ulcer Index                           9.86 %            9.57 %
+  Ulcer Performance Index                0.196             0.231
+  Längster Drawdown                     917 T.            666 T.
+  Bestes Jahr                          17.67 %           18.31 %
+  Schlechtestes Jahr                  -20.46 %          -19.42 %
+  Schlechtester Monat                  -9.49 %           -8.56 %
+  Positive Monate                      60.00 %           59.17 %
+  VaR 5 % (Tag)                         1.01 %            1.00 %
+  CVaR 5 % (Tag)                        1.30 %            1.28 %
+  VaR 5 % (Monat)                       6.33 %            6.21 %
+  CVaR 5 % (Monat)                      8.00 %            7.57 %
+  Steuern                                  544               973
 
-  Gegen Benchmark 'Mischung'
-                             Mit_Sparplan
-  Alpha p. a.                      0.28 %
-  Beta                              0.984
-  Korrelation                       0.999
-  R²                                0.997
-  Up-Capture                        0.996
-  Down-Capture                      0.978
-  Capture Spread                    0.017
-  Aktive Rendite p. a.             0.27 %
-  Tracking Error                   0.63 %
-  Information Ratio                 0.382
-  M² (Modigliani)                  4.88 %
+  Gegen Benchmark 'mix'
+                             with_savings_plan
+  Alpha p. a.                           0.28 %
+  Beta                                   0.984
+  Korrelation                            0.999
+  R²                                     0.997
+  Up-Capture                             0.996
+  Down-Capture                           0.978
+  Capture Spread                         0.017
+  Aktive Rendite p. a.                  0.27 %
+  Tracking Error                        0.63 %
+  Information Ratio                      0.382
+  M² (Modigliani)                       4.88 %
 ══════════════════════════════════════════════════════════════
 ```
 
@@ -459,11 +459,11 @@ display(bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
 
   cagr (mit Sparplan geldgewichtet, XIRR)
   Strategie          Mittel        q05       q25       q50       q75       q95
-  mix                 4.48%     -0.57%     2.09%     3.97%     6.36%    10.13%
+  mix                 4.47%     -0.58%     2.09%     3.96%     6.35%    10.13%
 
   ttwror
   Strategie          Mittel        q05       q25       q50       q75       q95
-  mix                 4.48%     -0.57%     2.09%     3.97%     6.36%    10.13%
+  mix                 4.47%     -0.58%     2.09%     3.96%     6.35%    10.13%
 
   max_drawdown
   Strategie          Mittel        q05       q25       q50       q75       q95
@@ -471,7 +471,7 @@ display(bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
 
   sharpe
   Strategie          Mittel        q05       q25       q50       q75       q95
-  mix                 0.390      0.001     0.243     0.375     0.524     0.783
+  mix                 0.389      0.000     0.243     0.375     0.523     0.782
 
   ulcer_index
   Strategie          Mittel        q05       q25       q50       q75       q95
@@ -482,7 +482,7 @@ display(bootstrap_probability(study, "cagr > 0.05 & max_drawdown <= 0.3"))
   mix                 16532       9437     12291     14739     18501     26218
 ══════════════════════════════════════════════════════════════
   strategy                         condition probability         se   n
-1      mix cagr > 0.05 & max_drawdown <= 0.3        0.27 0.04439595 100
+1      mix cagr > 0.05 & max_drawdown <= 0.3        0.26 0.04386342 100
 ```
 
 Verfahren sind u. a. `block`, `stationary`, `regime`, `evt`, `garch`,
@@ -577,10 +577,10 @@ display(sharpe_deflated(ps))
 Zielgröße: sharpe
 
  id   n    cagr max_drawdown sharpe ulcer_index trades plateau
-  1  50 10.29 %      15.04 %  0.776       0.079 19.919   0.632
+  1  50 10.29 %      15.04 %  0.776       0.079 19.819   0.632
   2 100  5.97 %      32.46 %  0.488       0.126 14.614   0.486
-  3 150  1.74 %      26.13 %  0.195       0.138 14.714   0.226
-  5 250 -0.63 %      28.21 %  0.024       0.156 13.113   0.010
+  3 150  1.74 %      26.13 %  0.195       0.138 14.614   0.226
+  5 250 -0.63 %      28.21 %  0.024       0.156 13.012   0.010
   4 200 -0.99 %      30.49 % -0.004       0.169 12.812   0.071
 cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts
 
@@ -590,9 +590,9 @@ Deflated Sharpe Ratio
   Punkt #1, 522 Beobachtungen (week)
   Sharpe Ratio (p. a.):                 0.777
   Versuche: 5 nominal, 1.8 effektiv (mittlere Korrelation 0.80), verwendet 1.8
-  Erwartetes Maximum ohne Können (p. a.):  0.138
+  Erwartetes Maximum ohne Können (p. a.):  0.161
   PSR (SR > 0):                         99.4 %
-  DSR (SR > erwartetes Maximum):        98.0 %
+  DSR (SR > erwartetes Maximum):        97.6 %
   Lesart: DSR über 95 % = Ergebnis hält der Mehrfachtest-Korrektur stand.
 ```
 
@@ -685,9 +685,9 @@ fest (hier: Aktien über dem 200-Tage-Durchschnitt, sonst Anleihen),
 
 ```julia
 w = tactical_rules(data, [(when = signal_sma(data["WORLD"], 200), weights = (WORLD = 1,))], (BONDS = 1,))
-res_takt = tactical_simulation(data, w; rebalance = "switch")
-println(res_takt["tactical"]["switches"])
-println(round(res_takt["cagr"]; digits = 4))
+res_tactical = tactical_simulation(data, w; rebalance = "switch")
+println(res_tactical["tactical"]["switches"])
+println(round(res_tactical["cagr"]; digits = 4))
 ```
 
 ```text
@@ -702,18 +702,18 @@ Krisenfenster (eigene Fenster oder die eingebaute Liste):
 ```julia
 td = tail_dependence(diff(log.(data["WORLD"])), diff(log.(data["GOLD"])), [0.05, 0.10])
 display(td)
-kr = RFrame("crisis" => ["Beispiel"], "start" => [Date(2020, 2, 15)], "end" => [Date(2020, 4, 30)])
-display(scenario_crisis(data, (WORLD = 0.6, BONDS = 0.4); crises = kr))
+crises = RFrame("crisis" => ["example"], "start" => [Date(2020, 2, 15)], "end" => [Date(2020, 4, 30)])
+display(scenario_crisis(data, (WORLD = 0.6, BONDS = 0.4); crises = crises))
 ```
 
 ```text
      q      lower      upper exceed_lower exceed_upper n_lower n_upper
 1 0.05 0.03836668 0.06029049           NA  -0.16657736       7      11
 2 0.10 0.09317621 0.11784050 -0.004458887   0.07216348      34      43
-    crisis      start        end portfolio max_drawdown days_to_recover
-1 Beispiel 2020-02-15 2020-04-30  5.764787    -6.240278               0
-     WORLD   BONDS
-1 6.857553 4.12564
+   crisis      start        end portfolio max_drawdown days_to_recover    WORLD
+1 example 2020-02-15 2020-04-30  5.764787    -6.240278               0 6.857553
+    BONDS
+1 4.12564
 ```
 
 Weitere Werkzeuge: Bootstrap-Verfahren und Studien mit Signalen
@@ -741,7 +741,7 @@ Panels aus `panels`, `compare` ein zweites Ergebnis daneben.
 ```julia
 p = plot_dashboard(result)
 println(p.kind, " ", sort(keys(p.data)))
-display(kopf(p.data["performance"], 3))
+display(head_rows(p.data["performance"], 3))
 p2 = plot_dashboard(result; style = "custom", panels = ["performance", "drawdown"],
                     compare = res_dca, file = "vergleich.svg")
 export_dashboard(result, "backtest.svg"; width = 16, height = 10)
@@ -767,5 +767,5 @@ So sieht das Dashboard des Schnellstarts aus
 ([`schnellstart.jl`](schnellstart.jl)):
 
 <p align="center">
-  <img src="dashboard-julia.png" alt="SimLev-Dashboard aus Julia" width="100%" />
+  <img src="../../assets/dashboard-julia.png" alt="SimLev-Dashboard aus Julia" width="100%" />
 </p>

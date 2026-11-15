@@ -110,7 +110,7 @@ function _eval_warn(code::Integer, v)
     return nothing
 end
 
-"""Teile der Auswertung ohne den Engine-Lauf (seit 1.6.5 eigene Funktion, Paket E: der Studienkern sim_prepared.jl merkt
+"""Teile der Auswertung ohne den Engine-Lauf (seit 1.6.5 eigene Funktion: der Studienkern sim_prepared.jl merkt
 sie sich): rf, rf_err (Fehler von risk_free bzw. nothing), day, filled, sc (start_date, stopp_date, start_value)."""
 function _sim_eval_static(R::Run, start_date::Int, stopp_date::Int, fr::_Frame)
     @nospecialize
@@ -712,7 +712,7 @@ function simulation(data, strategy; start_value = 10000, costs = sim_costs(), dc
                     splits = nothing, tax = nothing, risk_free = 0, fractions = true,
                     liquidate = false, details = false, io::IO = stdout)
     @nospecialize
-    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (Entscheidung 4; R: c(TRUE) ist TRUE)
+    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (R: c(TRUE) ist TRUE)
     start_value, risk_free, fractions, liquidate, details = chk_scalar.((start_value, risk_free, fractions, liquidate, details))
     flat = _sim_from_blocks(costs, dca, rebalance, splits, tax)
     return _simulation_flat(data, strategy; start_value = start_value, risk_free = risk_free, fractions = fractions,
@@ -744,31 +744,20 @@ function _simulation_flat(data, strategy; start_value = 10000, details = false, 
                     dca_fee = nothing, custody_fee = nothing, harvest_mode = false, harvest_day = "12-15", harvest_loss_pot = true,
                     taxable_income = nothing, tax_tariff = nothing, io::IO = stdout)
     @nospecialize
-    function phases(pio)
-        local cfg, fr, st, start_date, stopp_date, fill_src, sim, fl, ew
-        # seit 1.6.4 prüft _sim_check_inputs details wie fractions (bis 1.6.3: details == true)
-        cfg, fr = _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value, dca_days,
-                                    balance_mode, balance_days, balance_thresh, balance_thresh_type, tax_mode, tax_rate,
-                                    marginal_tax_rate, use_guenstigerpruefung, private_sale_threshold, sparer_pauschbetrag,
-                                    use_sparer_pauschbetrag, include_soli_on_income_tax, soli_rate_income_tax, base_rate,
-                                    fractions, risk_free, split_mode, split_thresh, event_col, church_tax,
-                                    order_fee, dca_fee, harvest_mode, taxable_income, tax_tariff, pio; liquidate = liquidate)
-        cfg.fee_cust = _fee_spec(custody_fee, "simulation", "custody_fee")   # seit 1.6.5 (Entscheidung 150)
-        st = split_thresh === nothing ? nothing : _num_vec(split_thresh)
-        start_date, stopp_date, fill_src = _sim_prepare_data(fr, cfg.pre_filled, base_rate_flex, base_rate_data)
-        sim = _sim_build_state(fr, cfg.strategy, start_date, stopp_date, cfg.sparer_pauschbetrag,
-                               cfg.use_sparer_pauschbetrag, cfg.base_rate, base_rate_flex, base_rate_data)
-        fl, ew = _sim_build_calendar(fr, sim, cfg.strategy, start_date, stopp_date, cfg.dca_mode, dca_span,
-                                     dca_unit, cfg.dca_days, cfg.dca_value, dca_anchor, dca_start, dca_skip, cfg.balance_mode,
-                                     balance_span, balance_unit, cfg.balance_days, balance_anchor, balance_start,
-                                     balance_skip, cfg.event_col, event_mode, event_weight)
-        return (cfg, fr, st, start_date, stopp_date, fill_src, sim, fl, ew)
-    end
-    # seit 1.6.5 (Paket E, Studienkern sim_prepared.jl): in einer Studie rechnet ein Lauf, den _sim_call_study als
+    # seit 1.6.6 Phasen 1 und 2 als eigene Funktion _sim_phases12 (sim_phases.jl) mit
+    # einem Behälter ohne Feldtypen; bis 1.6.5 die Closure `phases`, je Kombination der Argumenttypen neu übersetzt
+    pa = _Phases12(data, strategy, start_value, details, dca_mode, dca_value, dca_days, balance_mode, balance_days,
+                   balance_thresh, balance_thresh_type, tax_mode, tax_rate, marginal_tax_rate, use_guenstigerpruefung,
+                   private_sale_threshold, sparer_pauschbetrag, use_sparer_pauschbetrag, include_soli_on_income_tax,
+                   soli_rate_income_tax, base_rate, fractions, risk_free, split_mode, split_thresh, event_col, church_tax,
+                   order_fee, dca_fee, harvest_mode, taxable_income, tax_tariff, liquidate, custody_fee, base_rate_flex,
+                   base_rate_data, dca_span, dca_unit, dca_anchor, dca_start, dca_skip, balance_span, balance_unit,
+                   balance_anchor, balance_start, balance_skip, event_mode, event_weight)
+    # seit 1.6.5 (Studienkern sim_prepared.jl): in einer Studie rechnet ein Lauf, den _sim_call_study als
     # Vorlage merken will, die Phasen 1 und 2 zuerst still (_prep_probe); blieben sie ohne Meldung, gelten ihre
     # Ergebnisse (sie hätten nichts ausgegeben), sonst laufen sie wie bisher noch einmal mit allen Meldungen
-    got = _prep_cap_take() ? _prep_probe(phases) : nothing
-    cfg, fr, split_thresh, start_date, stopp_date, fill_src, sim, fl, ew = got === nothing ? phases(io) : got
+    got = _prep_cap_take() ? _prep_probe(pa) : nothing
+    cfg, fr, split_thresh, start_date, stopp_date, fill_src, sim, fl, ew = got === nothing ? _sim_phases12(io, pa) : got
     cfg.event_col !== nothing && (event_weight = ew)
     event_weight isa Union{Nothing,Vector{Pair{String,Any}}} || (event_weight = Pair{String,Any}[p for p in _kvpairs(event_weight)])
     R = Run(cfg, fl, details, io, 0.0, 0.0)

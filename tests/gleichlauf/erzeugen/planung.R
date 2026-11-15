@@ -581,6 +581,14 @@ SZ("rotation_und_volatilitaet", "tactical_rotation (Breite, inverse Volatilität
     r"(tactical_rotation(d, c('A', 'B', 'C'), top = 2, safe = 'CASH', weighting = 'inverse_vol', lookbacks = c(1, 6)))",
     r"(result = T.tactical_rotation(d, ['A', 'B', 'C'], top=2, safe='CASH', weighting='inverse_vol', lookbacks=[1, 6]))",
     r"(result = T.tactical_rotation(d, ["A", "B", "C"]; top = 2, safe = "CASH", weighting = "inverse_vol", lookbacks = [1, 6]))", druck = TRUE, inp = ein("tactical/rot_invvol", c("d"))),
+  rot_invvol_kal = teil(   # seit 1.6.6: Kalendertagsdaten aus series_align, Fenster in Handelstagen
+    r"(dw <- d[as.integer(format(d$date, '%u')) <= 5L, ]; dk <- series_align(x = dw); w <- tactical_rotation(dk, c('A', 'B', 'C'), top = 2, safe = 'CASH', weighting = 'inverse_vol', lookbacks = 1)
+   list(w = w, rows = attr(w, 'decision_rows'), n = nrow(dk)))",
+    r"(import simlev
+dw = d[pd.to_datetime(d['date']).dt.dayofweek.to_numpy() < 5].reset_index(drop=True); dk = simlev.series_align(x=dw); w = T.tactical_rotation(dk, ['A', 'B', 'C'], top=2, safe='CASH', weighting='inverse_vol', lookbacks=1)
+result = {'w': w, 'rows': w.attrs['decision_rows'], 'n': len(dk)})",
+    r"(dw = SL.rows(d, Dates.dayofweek.(d.date) .<= 5); dk = SL.series_align(; x = dw); w = T.tactical_rotation(dk, ["A", "B", "C"]; top = 2, safe = "CASH", weighting = "inverse_vol", lookbacks = 1)
+result = SL.RList("w" => w, "rows" => SL.attrs(w)["decision_rows"], "n" => SL.nrow(dk)))", inp = ein("tactical/rot_invvol_kal", c("d"))),
   tv_safe_in_w = teil(
     r"(tactical_target_volatility(d, c(A = 0.6, CASH = 0.4), safe = 'CASH', target = 20))",
     r"(result = T.tactical_target_volatility(d, pd.Series({'A': 0.6, 'CASH': 0.4}), safe='CASH', target=20))",
@@ -643,7 +651,7 @@ SZ("text_logik", "signal_state mit NA (pd.NA bzw. missing) und Zahlen, tactical_
     r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => ["A > 105", "B > 100"], "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d")))))
 ref_init("tactical", gruppe = "fehler")
 TB("signal_state", "Meldungen von signal_state bei Text statt logischer Werte je Zeile (seit 1.6.3 in Python und Julia wie R: Text in sell scheitert an !, Text in buy an &)", vor = VOR, zeilen = list(
-  zeile("ss_err_num2",   # seit 1.6.4 Fehler (Entscheidung 1: nur 0/1; bis 1.6.3 Teil ss_num von text_logik)
+  zeile("ss_err_num2",   # seit 1.6.4 Fehler (nur 0/1; bis 1.6.3 Teil ss_num von text_logik)
     r"(signal_state(list(buy = c(1, 0, NA, 2), sell = c(0, 1, 0, NaN))))",
     r"(result = T.signal_state({'buy': [1.0, 0.0, simlev._r.fmt.NA_REAL, 2.0], 'sell': [0.0, 1.0, 0.0, math.nan]}))",
     r"(result = T.signal_state(SL.RList("buy" => [1.0, 0.0, SL.NA, 2.0], "sell" => [0.0, 1.0, 0.0, NaN])))", inp = list()),
@@ -663,7 +671,22 @@ TB("momentum_score", "Meldungen und Warnungen von momentum_score je Zeile (Einga
   zeile("ms_err_miss",
     r"(momentum_score(d, c('A', 'X', 'Y')))",
     r"(result = T.momentum_score(d, ['A', 'X', 'Y']))",
-    r"(result = T.momentum_score(d, ["A", "X", "Y"]))", inp = ein("tactical/ms_err_miss", c("d")))))
+    r"(result = T.momentum_score(d, ["A", "X", "Y"]))", inp = ein("tactical/ms_err_miss", c("d"))),
+  # seit 1.6.6: Ersatzweg ausserhalb der Jahre 1000 bis 9000 (Datum um 3 x 400 Jahre verschoben, gleiche Wochentage)
+  zeile("ms_ersatzweg_tage",
+    r"(d1 <- d[, c('date', 'A', 'B')]; d1$date <- d1$date - 146097 * 3
+momentum_score(d1, c('A', 'B'), lookbacks = c(7, 14), unit = 'days'))",
+    r"(d1 = d[['date', 'A', 'B']].copy(); d1['date'] = np.asarray(d1['date'], dtype='datetime64[D]') - np.timedelta64(146097 * 3, 'D')
+result = T.momentum_score(d1, ['A', 'B'], lookbacks=[7, 14], unit='days'))",
+    r"(d1 = SL.RFrame("date" => d["date"] .- Dates.Day(146097 * 3), "A" => d["A"], "B" => d["B"])
+result = T.momentum_score(d1, ["A", "B"]; lookbacks = [7, 14], unit = "days"))", inp = ein("tactical/ms_err_miss", c("d"))),
+  zeile("ms_ersatzweg_monate",
+    r"(d1 <- d[, c('date', 'A', 'B')]; d1$date <- d1$date - 146097 * 3
+momentum_score(d1, c('A', 'B'), lookbacks = c(1, 3)))",
+    r"(d1 = d[['date', 'A', 'B']].copy(); d1['date'] = np.asarray(d1['date'], dtype='datetime64[D]') - np.timedelta64(146097 * 3, 'D')
+result = T.momentum_score(d1, ['A', 'B'], lookbacks=[1, 3]))",
+    r"(d1 = SL.RFrame("date" => d["date"] .- Dates.Day(146097 * 3), "A" => d["A"], "B" => d["B"])
+result = T.momentum_score(d1, ["A", "B"]; lookbacks = [1, 3]))", inp = ein("tactical/ms_err_miss", c("d")))))
 TB("tactical_rules", "Meldungen und Warnungen von tactical_rules je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
   zeile("tr_err_signal_text",
     r"(attr(tactical_rules(d, list(list(when = list(buy = rep(c("TRUE", "FALSE"), length.out = nrow(d)), sell = rep(c("FALSE", "TRUE"), length.out = nrow(d))), weights = c(A = 1))), default = c(C = 1)), 'regime'))",
@@ -680,7 +703,64 @@ TB("tactical_rules", "Meldungen und Warnungen von tactical_rules je Zeile (Einga
   zeile("tr_rx_25",
     r"(attr(tactical_rules(d, list(list(when = "A[-1] > A[-length(A)]", weights = c(A = 1)), list(when = 'B > 100', weights = c(B = 1))), default = c(C = 1)), 'regime'))",
     r"(result = T.tactical_rules(d, [{'when': "A[-1] > A[-length(A)]", 'weights': {'A': 1}}, {'when': 'B > 100', 'weights': {'B': 1}}], default={'C': 1}).attrs['regime'])",
-    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "A[-1] > A[-length(A)]", "weights" => SL.named("A" => 1)), SL.RList("when" => "B > 100", "weights" => SL.named("B" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_25", c("d")))))
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "A[-1] > A[-length(A)]", "weights" => SL.named("A" => 1)), SL.RList("when" => "B > 100", "weights" => SL.named("B" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_25", c("d"))),
+  # seit 1.6.6: Handelstage nur in Teilausdrücken über mehrere Zeilen; Kurzform des Kontexts bei Syntaxfehlern
+  zeile("tr_hdl_ruhig",
+    r"(attr(tactical_rules(d, list(list(when = 'A > 100 & infl < 2.2', weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'A > 100 & infl < 2.2', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "A > 100 & infl < 2.2", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_hdl_fenster",
+    r"(attr(tactical_rules(d, list(list(when = 'A > cummax(A) * 0.9 & infl < 2.2', weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'A > cummax(A) * 0.9 & infl < 2.2', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "A > cummax(A) * 0.9 & infl < 2.2", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_hdl_vortag",
+    r"(attr(tactical_rules(d, list(list(when = 'c(NA, infl[-length(infl)]) < infl', weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'c(NA, infl[-length(infl)]) < infl', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "c(NA, infl[-length(infl)]) < infl", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_256",
+    r"(attr(tactical_rules(d, list(list(when = paste0(strrep('x + ', 63), 'x ))'), weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x + ' * 63 + 'x ))', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x + "^63 * "x " * ')' * ')', "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_255",
+    r"(attr(tactical_rules(d, list(list(when = paste0(strrep('x + ', 63), 'x )'), weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x + ' * 63 + 'x )', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x + "^63 * "x " * ')', "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_nl_ende",
+    r"(attr(tactical_rules(d, list(list(when = paste0(strrep('x + ', 70), '\n'), weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x + ' * 70 + '\n', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x + "^70 * "\n", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_umlaut",
+    r"(attr(tactical_rules(d, list(list(when = paste0(strrep('x + ', 47), 'xx ä ä'), weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x + ' * 47 + 'xx ä ä', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x + "^47 * "xx ä ä", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_zweizeilig",
+    r"(attr(tactical_rules(d, list(list(when = 'x +\ny ) z', weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x +\ny ) z', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x +\ny ) z", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_tab",
+    r"(attr(tactical_rules(d, list(list(when = 'x\t+ ) 1', weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x\t+ ) 1', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x\t+ ) 1", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_pipebind",
+    r"(attr(tactical_rules(d, list(list(when = 'x => y', weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x => y', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x => y", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_pipebind_offen",
+    r"(attr(tactical_rules(d, list(list(when = 'x => (y', weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': 'x => (y', 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x => (y", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_pipebind_str",
+    r"(attr(tactical_rules(d, list(list(when = "x => 'a", weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': "x => 'a", 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x => 'a", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_u_offen",
+    r"(attr(tactical_rules(d, list(list(when = "x > '\\u{1", weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': "x > '\\u{1", 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x > '\\u{1", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d"))),
+  zeile("tr_syn_u_gross",
+    r"(attr(tactical_rules(d, list(list(when = "x > '\\u{110000}'", weights = c(A = 1))), default = c(C = 1)), 'regime'))",
+    r"(result = T.tactical_rules(d, [{'when': "x > '\\u{110000}'", 'weights': {'A': 1}}], default={'C': 1}).attrs['regime'])",
+    r"(result = SL.attrs(T.tactical_rules(d, [SL.RList("when" => "x > '\\u{110000}'", "weights" => SL.named("A" => 1))], SL.named("C" => 1); env = @__MODULE__))["regime"])", inp = ein("tactical/tr_rx_08", c("d")))))
 TB("tactical_rotation", "Meldungen und Warnungen von tactical_rotation je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
   zeile("rot_err_safe",
     r"(tactical_rotation(d, c('A', 'B')))",
@@ -697,7 +777,34 @@ TB("tactical_rotation", "Meldungen und Warnungen von tactical_rotation je Zeile 
   zeile("rot_err_short",
     r"(tactical_rotation(d[1:300, ], c('A', 'B'), safe = 'CASH'))",
     r"(result = T.tactical_rotation(d.iloc[:300], ['A', 'B'], safe='CASH'))",
-    r"(result = T.tactical_rotation(SL.rows(d, 1:300), ["A", "B"]; safe = "CASH"))", inp = ein("tactical/rot_err_short", c("d")))))
+    r"(result = T.tactical_rotation(SL.rows(d, 1:300), ["A", "B"]; safe = "CASH"))", inp = ein("tactical/rot_err_short", c("d"))),
+  # seit 1.6.6: Hinweis auf entfallene Termine, eigene Meldung ohne Termin
+  zeile("rot_hinweis_ausgelassen",
+    r"(d1 <- d[, c('date', 'A', 'B')]; d1$G <- 100
+m <- character(0); r <- withCallingHandlers({tactical_rotation(d1, c('A', 'B', 'G'), top = 2, absolute = FALSE, weighting = 'inverse_vol', lookbacks = 1)}, message = function(e) { m <<- c(m, sub('\n$', '', conditionMessage(e))); invokeRestart('muffleMessage') }); list(r, m))",
+    r"(d1 = d[['date', 'A', 'B']].copy(); d1['G'] = 100.0
+import io, contextlib
+buf = io.StringIO()
+with contextlib.redirect_stderr(buf):
+    r = T.tactical_rotation(d1, ['A', 'B', 'G'], top=2, absolute=False, weighting='inverse_vol', lookbacks=1)
+result = [r, buf.getvalue().splitlines()])",
+    r"(d1 = SL.RFrame("date" => d["date"], "A" => d["A"], "B" => d["B"], "G" => fill(100.0, SL.nrow(d)))
+m = mktemp() do path, io
+    global r = redirect_stderr(io) do
+        T.tactical_rotation(d1, ["A", "B", "G"]; top = 2, absolute = false, weighting = "inverse_vol", lookbacks = 1)
+    end
+    flush(io)
+    s = read(path, String)
+    isempty(s) ? String[] : String.(split(chomp(s), "\n"))
+end
+result = Any[r, m])", inp = ein("tactical/rot_err_short", c("d"))),
+  zeile("rot_err_kein_termin",
+    r"(d1 <- d[, c('date', 'A', 'B')]; d1$G <- 100
+tactical_rotation(d1, c('A', 'B', 'G'), top = 3, absolute = FALSE, weighting = 'inverse_vol', lookbacks = 1))",
+    r"(d1 = d[['date', 'A', 'B']].copy(); d1['G'] = 100.0
+result = T.tactical_rotation(d1, ['A', 'B', 'G'], top=3, absolute=False, weighting='inverse_vol', lookbacks=1))",
+    r"(d1 = SL.RFrame("date" => d["date"], "A" => d["A"], "B" => d["B"], "G" => fill(100.0, SL.nrow(d)))
+result = T.tactical_rotation(d1, ["A", "B", "G"]; top = 3, absolute = false, weighting = "inverse_vol", lookbacks = 1))", inp = ein("tactical/rot_err_short", c("d")))))
 TB("tactical_target_volatility", "Meldungen und Warnungen von tactical_target_volatility je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
   zeile("tv_warn",
     r"(tactical_target_volatility(d, c(A = 1), safe = 'CASH', target = 0.1))",

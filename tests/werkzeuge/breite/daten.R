@@ -286,7 +286,7 @@ rc("cs_split3", "series_check(data.frame(date = d6$date, A = c(90, 91, 92, 30.5,
    "result = DP.series_check(pd.DataFrame(dict(date=d6['date'], A=[90, 91, 92, 30.5, 31, 31.2, 31.3, 31.1, 93.3, 93])))", list(d6 = d6))
 dna <- data.frame(date = as.Date("2020-01-01") + 0:4, C = NA_real_, A = c(1, 2, 3, 4, 5))
 rc("cs_firstna", "series_check(d)", "result = DP.series_check(d)", list(d = dna))
-rc("cs_onlyna", "series_check(d, columns = 'C')", "result = DP.series_check(d, columns=['C'])", list(d = dna))   # seit 1.6.4 doppelte Namen Fehler (Entscheidung 53)
+rc("cs_onlyna", "series_check(d, columns = 'C')", "result = DP.series_check(d, columns=['C'])", list(d = dna))   # seit 1.6.4 doppelte Namen Fehler
 rc("cs_onlyna_dup", "series_check(d, columns = c('C', 'C'))", "result = DP.series_check(d, columns=['C', 'C'])", list(d = dna))
 rc("cs_nocols", "series_check(d, columns = character(0))", "result = DP.series_check(d, columns=[])", list(d = dna))
 
@@ -733,7 +733,7 @@ rc("bc_spline", "f <- backcast_fit(s, 'etf', 'idx', model = 'spline', fx = 'fx',
 rc("bc_nofit", sprintf("backcast(NULL, data = s, product = 'etf', index = 'idx', ter = %s, leverage = 2, rate = 'rate', params = list(drag = 0.4), fill = 'model')", TER),
    sprintf("result = BC.backcast(fit=None, data=s, product='etf', index='idx', ter=%s, leverage=2, rate='rate', params={'drag': 0.4}, fill='model')", TERP), list(s = s2))
 rc("bc_nofit_attr", "bc <- backcast(data = s, product = 'etf', index = 'idx', leverage = 2, rate = 2, ter = 0.6, splice = '2006-01-01', lag = 1, accrual = 'geometric'); list(bc = bc, params = attr(bc, 'params'), splice = attr(bc, 'splice_date'))",
-   "bc = BC.backcast(data=s, product='etf', index='idx', leverage=2, rate=2, ter=0.6, splice='2006-01-01', lag=1, accrual='geometric')\nresult = dict(bc=bc, params=bc.attrs['params'], splice=bc.attrs['splice_date'])", list(s = s2))   # seit 1.6.4 ohne unknown = 5 (Entscheidung 21)
+   "bc = BC.backcast(data=s, product='etf', index='idx', leverage=2, rate=2, ter=0.6, splice='2006-01-01', lag=1, accrual='geometric')\nresult = dict(bc=bc, params=bc.attrs['params'], splice=bc.attrs['splice_date'])", list(s = s2))   # seit 1.6.4 ohne unknown = 5
 rc("bc_unknown", "bc <- backcast(data = s, product = 'etf', index = 'idx', leverage = 2, rate = 2, ter = 0.6, splice = '2006-01-01', lag = 1, accrual = 'geometric', unknown = 5); list(bc = bc, params = attr(bc, 'params'), splice = attr(bc, 'splice_date'))",
    "bc = BC.backcast(data=s, product='etf', index='idx', leverage=2, rate=2, ter=0.6, splice='2006-01-01', lag=1, accrual='geometric', unknown=5)\nresult = dict(bc=bc, params=bc.attrs['params'], splice=bc.attrs['splice_date'])", list(s = s2))
 rc("bc_noprod", "s$etf <- NA; backcast(data = s, product = 'etf', index = 'idx', fx = 'fx', index_fill = 'linear')",
@@ -831,7 +831,7 @@ rc("core_mean_na", "SimLev:::.roll_mean_core(x, 20L)", "result = SC.roll_mean_co
 rc("core_mean_inf", "SimLev:::.roll_mean_core(x, 5L)", "result = SC.roll_mean_core(x, 5)", list(x = xinf))
 rc("core_cov", "SimLev:::.roll_cov_core(x, rev(x), 50L)", "result = SC.roll_cov_core(x, x[::-1], 50)", list(x = xc))
 rc("core_cov_na", "SimLev:::.roll_cov_core(x, sqrt(x), 15L)", "with np.errstate(invalid='ignore'):\n    y = np.sqrt(x)\nresult = SC.roll_cov_core(x, y, 15)", list(x = xna))
-# seit 1.6.4 gleich lange Reihen (die R-Hülle prüft die Länge, Paket SP, Entscheidungen 75–81)
+# seit 1.6.4 gleich lange Reihen (die R-Hülle prüft die Länge)
 rc("core_cov_edge", "list(SimLev:::.roll_cov_core(1:3 + 0, c(1, 2, 4), 2L), SimLev:::.roll_cov_core(1:3 + 0, 3:1 + 0, 3L), SimLev:::.roll_cov_core(1:3 + 0, 3:1 + 0, 4L))",
    "result = [SC.roll_cov_core(np.arange(1, 4.), np.array([1., 2, 4]), 2), SC.roll_cov_core(np.arange(1, 4.), np.arange(3, 0, -1.), 3), SC.roll_cov_core(np.arange(1, 4.), np.arange(3, 0, -1.), 4)]")
 rc("roll_mean", "SimLev:::.roll_mean(x, 50)", "result = SG._roll_mean(x, 50)", list(x = xc))

@@ -1,6 +1,6 @@
 {
  "language": "Julia",
- "stand": "2026-11-10 – 1.6.5 Paket B2b: sharpe_test nach Ledoit & Wolf, print(param_range)",
+ "stand": "2026-11-12 – 1.6.6: Auswahlwert gerber_a1 für cov",
  "hinweis": "Erzeugt von tests/schnittstelle/run.py --freeze (mit Eintrag in CHANGES.md); nicht von Hand ändern.",
  "functions": {
   "asset_config": [
@@ -153,7 +153,19 @@
    {"name": "x", "kind": "positional", "default": null},
    {"name": "y", "kind": "positional", "default": null},
    {"name": "families_pos", "kind": "positional", "default": "nothing"},
-   {"name": "families", "kind": "keyword", "default": "families_pos"}
+   {"name": "families", "kind": "keyword", "default": "families_pos"},
+   {"name": "criterion", "kind": "keyword", "default": "(\"aic\", \"bic\")"}
+  ],
+  "copula_vine_fit": [
+   {"name": "x", "kind": "positional", "default": null},
+   {"name": "assets", "kind": "keyword", "default": "nothing"},
+   {"name": "families", "kind": "keyword", "default": "nothing"},
+   {"name": "structure", "kind": "keyword", "default": "(\"rvine\", \"cvine\", \"dvine\")"},
+   {"name": "truncation", "kind": "keyword", "default": "nothing"},
+   {"name": "criterion", "kind": "keyword", "default": "(\"aic\", \"bic\")"},
+   {"name": "independence", "kind": "keyword", "default": "nothing"},
+   {"name": "order", "kind": "keyword", "default": "nothing"},
+   {"name": "frequency", "kind": "keyword", "default": "(\"week\", \"day\", \"month\")", "match_arg": true}
   ],
   "create_strategy": [
    {"name": "args...", "kind": "varargs", "default": null},
@@ -270,6 +282,358 @@
    {"name": "dates", "kind": "keyword", "default": "nothing"},
    {"name": "start", "kind": "keyword", "default": "nothing"}
   ],
+  "indicator_adaptive_ma": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "method", "kind": "keyword", "default": "(\"kama\", \"frama\", \"mama\", \"ehlers\")"},
+   {"name": "fast", "kind": "keyword", "default": "nothing"},
+   {"name": "slow", "kind": "keyword", "default": "nothing"},
+   {"name": "fast_limit", "kind": "keyword", "default": "nothing"},
+   {"name": "slow_limit", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_adx": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_aroon": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_atr": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "output", "kind": "keyword", "default": "(\"atr\", \"tr\", \"natr\")"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_bands": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "type", "kind": "keyword", "default": "nothing"},
+   {"name": "k", "kind": "keyword", "default": "nothing"},
+   {"name": "atr_n", "kind": "keyword", "default": "nothing"},
+   {"name": "ma", "kind": "keyword", "default": "nothing"},
+   {"name": "lag", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_cci": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "c", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_cog": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_connors_rsi": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n_rsi", "kind": "keyword", "default": "nothing"},
+   {"name": "n_streak", "kind": "keyword", "default": "nothing"},
+   {"name": "n_rank", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_correlation": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "y", "kind": "keyword", "default": "nothing"},
+   {"name": "output", "kind": "keyword", "default": "(\"cor\", \"cov\")"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_distance": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "unit", "kind": "keyword", "default": "nothing"},
+   {"name": "ma", "kind": "keyword", "default": "nothing"},
+   {"name": "vol_n", "kind": "keyword", "default": "nothing"},
+   {"name": "v", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_drawdown": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "window", "kind": "keyword", "default": "nothing"},
+   {"name": "output", "kind": "keyword", "default": "(\"depth\", \"duration\", \"max\", \"ulcer\", \"vix_fix\")"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_efficiency": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "type", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_filter": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "period", "kind": "keyword", "default": "nothing"},
+   {"name": "type", "kind": "keyword", "default": "nothing"},
+   {"name": "period2", "kind": "keyword", "default": "nothing"},
+   {"name": "poles", "kind": "keyword", "default": "nothing"},
+   {"name": "bandwidth", "kind": "keyword", "default": "nothing"},
+   {"name": "gamma", "kind": "keyword", "default": "nothing"},
+   {"name": "q", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_ichimoku": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "tenkan", "kind": "keyword", "default": "nothing"},
+   {"name": "kijun", "kind": "keyword", "default": "nothing"},
+   {"name": "senkou", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_ma": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "method", "kind": "keyword", "default": "(\"sma\", \"wma\", \"alma\", \"ema\", \"wilder\", \"dema\", \"tema\", \"tillson_gd\", \"tillson\", \"hma\", \"zlema\", \"median\")"},
+   {"name": "lambda", "kind": "keyword", "default": "nothing"},
+   {"name": "start", "kind": "keyword", "default": "nothing"},
+   {"name": "v", "kind": "keyword", "default": "nothing"},
+   {"name": "offset", "kind": "keyword", "default": "nothing"},
+   {"name": "sigma", "kind": "keyword", "default": "nothing"},
+   {"name": "zlema_form", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_macd": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "fast", "kind": "keyword", "default": "nothing"},
+   {"name": "scale", "kind": "keyword", "default": "(\"price\", \"percent\")"},
+   {"name": "slow", "kind": "keyword", "default": "nothing"},
+   {"name": "signal", "kind": "keyword", "default": "nothing"},
+   {"name": "ma", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_persistence": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "method", "kind": "keyword", "default": "(\"hurst\", \"peng\")"},
+   {"name": "scales", "kind": "keyword", "default": "nothing"},
+   {"name": "order", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_quantile": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "stat", "kind": "keyword", "default": "nothing"},
+   {"name": "prob", "kind": "keyword", "default": "nothing"},
+   {"name": "constant", "kind": "keyword", "default": "nothing"},
+   {"name": "ties", "kind": "keyword", "default": "nothing"},
+   {"name": "current", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_regression": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "output", "kind": "keyword", "default": "nothing"},
+   {"name": "y", "kind": "keyword", "default": "nothing"},
+   {"name": "log", "kind": "keyword", "default": "nothing"},
+   {"name": "ppy", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_roc": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "type", "kind": "keyword", "default": "(\"return\", \"log\", \"diff\", \"sign\")"},
+   {"name": "skip", "kind": "keyword", "default": "nothing"},
+   {"name": "unit", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_rolling": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "stat", "kind": "keyword", "default": "nothing"},
+   {"name": "sample", "kind": "keyword", "default": "nothing"},
+   {"name": "cumulative", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_rsi": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "method", "kind": "keyword", "default": "(\"wilder\", \"cutler\", \"chande\", \"ehlers\")"},
+   {"name": "gamma", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_sar": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "af_start", "kind": "keyword", "default": "nothing"},
+   {"name": "af_step", "kind": "keyword", "default": "nothing"},
+   {"name": "af_max", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_schaff": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "fast", "kind": "keyword", "default": "nothing"},
+   {"name": "slow", "kind": "keyword", "default": "nothing"},
+   {"name": "cycle", "kind": "keyword", "default": "nothing"},
+   {"name": "factor", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_sharpe": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "method", "kind": "keyword", "default": "(\"sharpe\", \"sortino\")"},
+   {"name": "rf", "kind": "keyword", "default": "nothing"},
+   {"name": "ppy", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_stochastic": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "scale", "kind": "keyword", "default": "(\"percent\", \"williams\")"},
+   {"name": "smooth_k", "kind": "keyword", "default": "nothing"},
+   {"name": "smooth_d", "kind": "keyword", "default": "nothing"},
+   {"name": "source", "kind": "keyword", "default": "nothing"},
+   {"name": "rsi_n", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_stop": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "type", "kind": "keyword", "default": "nothing"},
+   {"name": "k", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_trend_mode": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_trix": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "signal", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_tsi": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "long", "kind": "keyword", "default": "nothing"},
+   {"name": "short", "kind": "keyword", "default": "nothing"},
+   {"name": "signal", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_turbulence": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "per_asset", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_variance_ratio": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "output", "kind": "keyword", "default": "(\"ratio\", \"z\", \"z_homo\")"},
+   {"name": "q", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
+  "indicator_volatility": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "n", "kind": "keyword", "default": "nothing"},
+   {"name": "method", "kind": "keyword", "default": "(\"close\", \"ewma\", \"chaikin\")"},
+   {"name": "lambda", "kind": "keyword", "default": "nothing"},
+   {"name": "roc_n", "kind": "keyword", "default": "nothing"},
+   {"name": "output", "kind": "keyword", "default": "nothing"},
+   {"name": "regime_n", "kind": "keyword", "default": "nothing"},
+   {"name": "ppy", "kind": "keyword", "default": "nothing"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "columns", "kind": "keyword", "default": "nothing"},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
   "inherits": [
    {"name": "x", "kind": "positional", "default": null},
    {"name": "cls", "kind": "positional", "default": null}
@@ -281,7 +645,9 @@
    {"name": "data", "kind": "positional", "default": null},
    {"name": "assets", "kind": "positional", "default": null},
    {"name": "lookbacks", "kind": "keyword", "default": "[1, 3, 6, 12]"},
-   {"name": "type", "kind": "keyword", "default": "nothing", "match_arg": true}
+   {"name": "type", "kind": "keyword", "default": "nothing", "match_arg": true},
+   {"name": "weights", "kind": "keyword", "default": "nothing"},
+   {"name": "unit", "kind": "keyword", "default": "nothing", "match_arg": true}
   ],
   "named": [
    {"name": "ps...", "kind": "varargs", "default": null, "default_known": false}
@@ -458,6 +824,7 @@
    {"name": "window", "kind": "keyword", "default": "3"},
    {"name": "every", "kind": "keyword", "default": "nothing", "match_arg": true},
    {"name": "frequency", "kind": "keyword", "default": "nothing", "match_arg": true},
+   {"name": "periods", "kind": "keyword", "default": "nothing"},
    {"name": "kwargs...", "kind": "kwargs_rest", "default": null}
   ],
   "portfolio_template": [
@@ -567,7 +934,13 @@
    {"name": "family", "kind": "keyword", "default": "(\"t\", \"gaussian\")", "match_arg": true},
    {"name": "stress", "kind": "keyword", "default": "nothing"},
    {"name": "frequency", "kind": "keyword", "default": "(\"week\", \"day\", \"month\")", "match_arg": true},
-   {"name": "seed", "kind": "keyword", "default": "nothing"}
+   {"name": "seed", "kind": "keyword", "default": "nothing"},
+   {"name": "families", "kind": "keyword", "default": "nothing"},
+   {"name": "structure", "kind": "keyword", "default": "nothing"},
+   {"name": "truncation", "kind": "keyword", "default": "nothing"},
+   {"name": "criterion", "kind": "keyword", "default": "(\"aic\", \"bic\")"},
+   {"name": "independence", "kind": "keyword", "default": "nothing"},
+   {"name": "copula", "kind": "keyword", "default": "nothing"}
   ],
   "scenario_crisis": [
    {"name": "data", "kind": "positional", "default": null},
@@ -684,6 +1057,11 @@
    {"name": "dates", "kind": "keyword", "default": "nothing"},
    {"name": "series...", "kind": "kwargs_rest", "default": null}
   ],
+  "series_trading_days": [
+   {"name": "data", "kind": "positional", "default": null},
+   {"name": "column", "kind": "positional", "default": null},
+   {"name": "trading_days", "kind": "keyword", "default": "(\"auto\", \"filled\", \"all\")"}
+  ],
   "sharpe_deflated": [
    {"name": "x", "kind": "positional", "default": null},
    {"name": "id", "kind": "keyword", "default": "nothing"},
@@ -747,59 +1125,96 @@
    {"name": "signals...", "kind": "varargs", "default": null},
    {"name": "op", "kind": "keyword", "default": "(\"and\", \"or\")", "match_arg": true}
   ],
+  "signal_cross": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "y", "kind": "keyword", "default": "nothing"},
+   {"name": "band", "kind": "keyword", "default": "0"},
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
+  ],
   "signal_crossover": [
-   {"name": "x", "kind": "positional", "default": null},
+   {"name": "x", "kind": "positional", "default": "nothing"},
    {"name": "fast_", "kind": "positional", "default": "nothing"},
    {"name": "slow_", "kind": "positional", "default": "nothing"},
    {"name": "fast", "kind": "keyword", "default": "50"},
    {"name": "slow", "kind": "keyword", "default": "200"},
    {"name": "type", "kind": "keyword", "default": "(\"sma\", \"ema\")", "match_arg": true},
    {"name": "band", "kind": "keyword", "default": "0"},
-   {"name": "lag", "kind": "keyword", "default": "0"}
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
   ],
   "signal_drawdown": [
-   {"name": "x", "kind": "positional", "default": null},
+   {"name": "x", "kind": "positional", "default": "nothing"},
    {"name": "sell_dd_", "kind": "positional", "default": "nothing"},
    {"name": "buy_dd_", "kind": "positional", "default": "nothing"},
    {"name": "sell_dd", "kind": "keyword", "default": "20"},
    {"name": "buy_dd", "kind": "keyword", "default": "10"},
    {"name": "window", "kind": "keyword", "default": "nothing"},
-   {"name": "lag", "kind": "keyword", "default": "0"}
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
   ],
   "signal_ema": [
-   {"name": "x", "kind": "positional", "default": null},
+   {"name": "x", "kind": "positional", "default": "nothing"},
    {"name": "n_", "kind": "positional", "default": "nothing"},
    {"name": "n", "kind": "keyword", "default": "200"},
    {"name": "band", "kind": "keyword", "default": "0"},
-   {"name": "lag", "kind": "keyword", "default": "0"}
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
   ],
   "signal_momentum": [
-   {"name": "x", "kind": "positional", "default": null},
+   {"name": "x", "kind": "positional", "default": "nothing"},
    {"name": "n_", "kind": "positional", "default": "nothing"},
    {"name": "n", "kind": "keyword", "default": "250"},
    {"name": "threshold", "kind": "keyword", "default": "0"},
    {"name": "band", "kind": "keyword", "default": "0"},
-   {"name": "lag", "kind": "keyword", "default": "0"}
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
   ],
   "signal_sma": [
-   {"name": "x", "kind": "positional", "default": null},
+   {"name": "x", "kind": "positional", "default": "nothing"},
    {"name": "n_", "kind": "positional", "default": "nothing"},
    {"name": "n", "kind": "keyword", "default": "200"},
    {"name": "band", "kind": "keyword", "default": "0"},
-   {"name": "lag", "kind": "keyword", "default": "0"}
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
   ],
   "signal_state": [
    {"name": "signal", "kind": "positional", "default": null},
    {"name": "initial", "kind": "keyword", "default": "false"}
   ],
+  "signal_threshold": [
+   {"name": "x", "kind": "positional", "default": "nothing"},
+   {"name": "buy", "kind": "keyword", "default": "nothing"},
+   {"name": "sell", "kind": "keyword", "default": "nothing"},
+   {"name": "band", "kind": "keyword", "default": "0"},
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
+  ],
   "signal_volatility": [
-   {"name": "x", "kind": "positional", "default": null},
+   {"name": "x", "kind": "positional", "default": "nothing"},
    {"name": "n_", "kind": "positional", "default": "nothing"},
    {"name": "n", "kind": "keyword", "default": "20"},
    {"name": "threshold", "kind": "keyword", "default": "25"},
    {"name": "band", "kind": "keyword", "default": "0"},
-   {"name": "ppy", "kind": "keyword", "default": "365.25"},
-   {"name": "lag", "kind": "keyword", "default": "0"}
+   {"name": "ppy", "kind": "keyword", "default": "nothing"},
+   {"name": "lag", "kind": "keyword", "default": "0"},
+   {"name": "trading", "kind": "keyword", "default": "nothing"},
+   {"name": "data", "kind": "keyword", "default": "nothing"},
+   {"name": "column", "kind": "keyword", "default": "nothing"}
   ],
   "sim_costs": [
    {"name": "order_fee_pos", "kind": "positional", "default": "nothing"},
@@ -971,7 +1386,13 @@
   ],
   "tax_tariff": [
    {"name": "file_pos", "kind": "positional", "default": "nothing"},
-   {"name": "file", "kind": "keyword", "default": "file_pos"}
+   {"name": "file", "kind": "keyword", "default": "file_pos"},
+   {"name": "year", "kind": "keyword", "default": "nothing"}
+  ],
+  "tax_tariff_compare": [
+   {"name": "x", "kind": "positional", "default": null},
+   {"name": "y", "kind": "positional", "default": null},
+   {"name": "income", "kind": "keyword", "default": "[20000, 50000, 100000]"}
   ],
   "view_cor": [
    {"name": "var1", "kind": "positional", "default": null},
@@ -1351,6 +1772,14 @@
    {"name": "x", "kind": "positional", "default": null}
   ],
   "print.SimLevTaxTariff": [
+   {"name": "x", "kind": "positional", "default": null},
+   {"name": "income", "kind": "keyword", "default": "[20000, 50000, 100000]"},
+   {"name": "kw...", "kind": "kwargs_rest", "default": null}
+  ],
+  "print.SimLevTaxTariffCompare": [
+   {"name": "x", "kind": "positional", "default": null}
+  ],
+  "print.SimLevVine": [
    {"name": "x", "kind": "positional", "default": null}
   ],
   "print.SimLevWalkForward": [
@@ -1416,6 +1845,10 @@
   ],
   "summary.SimLevResult": [
    {"name": "object", "kind": "positional", "default": null}
+  ],
+  "summary.SimLevVine": [
+   {"name": "x", "kind": "positional", "default": null},
+   {"name": "io", "kind": "keyword", "default": "stdout"}
   ],
   "summary.SimLevWithdrawal": [
    {"name": "obj", "kind": "positional", "default": null},

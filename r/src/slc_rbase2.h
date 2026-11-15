@@ -6,7 +6,7 @@
  * Zweck:      Bis 1.5.2 bildeten Python (python/simlev/_r/) und Julia (julia/src/r/) diese Funktionen von R je für
  *             sich nach; seit 1.6.0 rechnen beide mit diesen Kernen, die Sprachen behalten dünne Hüllen
  *             (Argumente, NA-Kennung, Rückgabe). R selbst behält seine Grundfunktionen; nach r/src/ gehen seit 1.6.4
- *             (C-035) nur diese Datei, slc_rbase_cov.cpp, slc_rbase_smooth.cpp und slc_rbase_clust.cpp (Statistikwege
+ *             nur diese Datei, slc_rbase_cov.cpp, slc_rbase_smooth.cpp und slc_rbase_clust.cpp (Statistikwege
  *             von R, r/R/slc_stats.R; core/sync.py); keine geht in slc.h.
  * NA:         R's NA_real_ ist das NaN mit Nutzlast 1954 (0x7FF00000000007A2), R's NaN das ruhige
  *             0x7FF8000000000000. Die Kerne unterscheiden beide wie R.

@@ -24,6 +24,10 @@
   .Call(C_qp_box_simplex, Q, cvec, lo, hi, w0, L, maxit, tol)
 }
 
+.qp_max_ratio <- function(Q, m, rf, lo, hi) {
+  .Call(C_qp_max_ratio, Q, m, rf, lo, hi)
+}
+
 .min_cvar_core <- function(R, alpha, lo, hi, w0, zeta0, scales, maxit) {
   .Call(C_min_cvar_core, R, alpha, lo, hi, w0, zeta0, scales, maxit)
 }
@@ -70,7 +74,7 @@
   .Call(C_roll_cov_core, x, y, n)
 }
 
-# Die Tagesengine von simulation() ruft .sim_engine_run (R/sim_engine.R) direkt ueber .Call(C_sim_engine_run)
+# Die Tagesengine von simulation() laeuft direkt ueber .Call(C_sim_engine_run) (Eingabe .sim_engine_input in R/sim_engine.R)
 # (src/engine_core.cpp, Kern engine_core_impl.h); die frueheren Engine-Kerne simulation_core, fifo_core und
 # tax_core mit ihren Huellen sind seit 1.4.0 entfallen.
 

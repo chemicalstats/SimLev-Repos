@@ -67,16 +67,18 @@ static PyObject *slc_cal_fill_real(PyObject *self, PyObject *args)
     Py_RETURN_NONE;
 }
 
-/* slc_mom_score(d float64 (n), lb int32, X float64 (na, n), type, S float64 (na, n)) */
+/* slc_mom_score(d float64 (n), lb int32, X float64 (na, n), type, S float64 (na, n)[, unit, w float64 (nlb), M int32
+ * (na, n)]); seit 1.6.6: type 2 = Gewichte w, unit 1 = Rückblicke in Handelstagen mit den Handelstagen M
+ * */
 static PyObject *slc_mom_score(PyObject *self, PyObject *args)
 {
-    PyObject *d, *lb, *X, *S;
-    int type, st;
-    Py_buffer bd, bl, bx, bS;
+    PyObject *d, *lb, *X, *S, *w = Py_None, *M = Py_None;
+    int type, st, unit = 0;
+    Py_buffer bd, bl, bx, bS, bw, bm;
     sl_ctx cx;
     int64_t n, na, *back;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOOiO", &d, &lb, &X, &type, &S)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOOiO|iOO", &d, &lb, &X, &type, &S, &unit, &w, &M)) return NULL;
     if (buf(d, &bd, 0, 8, "d", "d (float64)", 0) < 0) return NULL;
     if (buf(lb, &bl, 0, 4, "il", "lb (int32)", 0) < 0) { rel(&bd); return NULL; }
     if (buf(X, &bx, 0, 8, "d", "X (float64)", 0) < 0) { rel(&bd); rel(&bl); return NULL; }
@@ -87,12 +89,45 @@ static PyObject *slc_mom_score(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Laengen");
         return NULL;
     }
-    back = (int64_t *) PyMem_Malloc(sizeof(int64_t) * (size_t) ((n > 0 ? n : 1) * (N(bl) > 0 ? N(bl) : 1)));
-    if (!back) { rel(&bd); rel(&bl); rel(&bx); rel(&bS); return PyErr_NoMemory(); }
+    if (type == 2) {
+        if (w == Py_None || buf(w, &bw, 0, 8, "d", "w (float64)", 0) < 0) {
+            rel(&bd); rel(&bl); rel(&bx); rel(&bS);
+            if (!PyErr_Occurred()) PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Gewichte");
+            return NULL;
+        }
+        if (N(bw) != N(bl)) {
+            rel(&bd); rel(&bl); rel(&bx); rel(&bS); rel(&bw);
+            PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Gewichte");
+            return NULL;
+        }
+    }
     ctx_init(&cx);
-    st = sl_mom_back(&cx, n, (const double *) bd.buf, (int) N(bl), (const int *) bl.buf, back);
-    if (st == SL_OK) st = sl_mom_score(&cx, n, na, (const double *) bx.buf, (int) N(bl), back, type, (double *) bS.buf);
-    PyMem_Free(back);
+    if (unit == 1) {
+        if (M == Py_None || buf(M, &bm, 0, 4, "il", "M (int32)", 0) < 0) {
+            rel(&bd); rel(&bl); rel(&bx); rel(&bS); if (type == 2) rel(&bw);
+            if (!PyErr_Occurred()) PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Handelstage");
+            return NULL;
+        }
+        if (N(bm) != N(bx)) {
+            rel(&bd); rel(&bl); rel(&bx); rel(&bS); rel(&bm); if (type == 2) rel(&bw);
+            PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Handelstage");
+            return NULL;
+        }
+        st = sl_mom_score_td(&cx, n, na, (const double *) bx.buf, (const int *) bm.buf, (int) N(bl),
+                             (const int *) bl.buf, type, type == 2 ? (const double *) bw.buf : NULL, (double *) bS.buf);
+        rel(&bm);
+    } else {
+        back = (int64_t *) PyMem_Malloc(sizeof(int64_t) * (size_t) ((n > 0 ? n : 1) * (N(bl) > 0 ? N(bl) : 1)));
+        if (!back) { rel(&bd); rel(&bl); rel(&bx); rel(&bS); if (type == 2) rel(&bw); return PyErr_NoMemory(); }
+        st = sl_mom_back(&cx, n, (const double *) bd.buf, (int) N(bl), (const int *) bl.buf, back);
+        if (st == SL_OK && type == 2)
+            st = sl_mom_score_w(&cx, n, na, (const double *) bx.buf, (int) N(bl), back, (const double *) bw.buf,
+                                (double *) bS.buf);
+        else if (st == SL_OK)
+            st = sl_mom_score(&cx, n, na, (const double *) bx.buf, (int) N(bl), back, type, (double *) bS.buf);
+        PyMem_Free(back);
+    }
+    if (type == 2) rel(&bw);
     rel(&bd); rel(&bl); rel(&bx); rel(&bS);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -244,7 +279,7 @@ static PyObject *slc_nprocs(PyObject *s, PyObject *a) { (void) s; (void) a; retu
 static PyObject *slc_mem_avail(PyObject *s, PyObject *a) { (void) s; (void) a; return PyFloat_FromDouble(sl_mem_avail()); }
 static PyObject *slc_mem_self(PyObject *s, PyObject *a) { (void) s; (void) a; return PyFloat_FromDouble(sl_mem_self()); }
 static PyObject *slc_load_running(PyObject *s, PyObject *a) { (void) s; (void) a; return PyFloat_FromDouble(sl_load_running()); }
-/* slc_child_guard(parent_pid): Kindprozess nach dem Fork schuetzen (seit 1.6.4, K43 T2-B4; simlev/_r/parallel.py) */
+/* slc_child_guard(parent_pid): Kindprozess nach dem Fork schuetzen (seit 1.6.4; simlev/_r/parallel.py) */
 static PyObject *slc_child_guard(PyObject *s, PyObject *a)
 {
     long pp;
@@ -286,7 +321,7 @@ static PyObject *slc_tcop_fit(PyObject *self, PyObject *args)
     if (buf(v, &bv, 0, 8, "d", "v (float64)", 0) < 0) { rel(&bu); return NULL; }
     if (N(bu) != N(bv) || N(bu) < 1) { rel(&bu); rel(&bv); Py_RETURN_NONE; }
     ctx_init(&cx);
-    cx.interrupted = py_interrupted_nogil;   /* seit 1.6.5 (CR1-Y6-1): Strg-C schon während der Schätzung */
+    cx.interrupted = py_interrupted_nogil;   /* seit 1.6.5: Strg-C schon während der Schätzung */
     Py_BEGIN_ALLOW_THREADS
     st = sl_tcop_fit(&cx, N(bu), (const double *) bu.buf, (const double *) bv.buf, nt, best, &flag);
     Py_END_ALLOW_THREADS
@@ -310,7 +345,7 @@ static PyObject *slc_tcop_nu(PyObject *self, PyObject *args)
     if (buf(Ri, &bR, 0, 8, "d", "Ri (float64)", 0) < 0) { rel(&bU); return NULL; }
     if (k < 1 || N(bR) != (int64_t) k * k || N(bU) % k != 0) { rel(&bU); rel(&bR); Py_RETURN_NONE; }
     ctx_init(&cx);
-    cx.interrupted = py_interrupted_nogil;   /* seit 1.6.5 (CR1-Y6-1): Strg-C schon während der Schätzung */
+    cx.interrupted = py_interrupted_nogil;   /* seit 1.6.5: Strg-C schon während der Schätzung */
     Py_BEGIN_ALLOW_THREADS
     st = sl_tcop_nu(&cx, N(bU) / k, k, (const double *) bU.buf, (const double *) bR.buf, ldR, lo, hi, tol, nt, &nu, &flag);
     Py_END_ALLOW_THREADS

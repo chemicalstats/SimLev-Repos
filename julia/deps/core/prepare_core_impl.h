@@ -85,7 +85,7 @@ static inline int month_len(int y, int m) {
   const bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
   return m == 2 && leap ? 29 : len[m - 1];
 }
-// Tageszahl abgerundet; seit 1.6.4 (A-008) auf +-1e9 Tage begrenzt und NaN als +1e9, damit (long) nie aus NaN, +-Inf
+// Tageszahl abgerundet; seit 1.6.4 auf +-1e9 Tage begrenzt und NaN als +1e9, damit (long) nie aus NaN, +-Inf
 // oder einem riesigen Wert umgewandelt wird (bis 1.6.3 undefiniert, danach Ganzzahlueberlauf; long hat unter Windows
 // 32 Bit). Fuer Kalendertage (|z| < 1e9) unveraendert.
 static inline long fl_day(double z) {
@@ -113,7 +113,7 @@ struct Sched {
 // Seit 1.6.3 ein Schnellweg fuer lueckenlose Tage (abgerundet fd[0], fd[0] + 1, ...; so in prepare()): Suche und
 // Treffer ueber den Index fd - fd[0] statt sortierter Tabelle und binary_search (gleiche Ganzzahllogik). Sonst
 // (simlev_c_dates_flags mit ausgewaehlten Tagen) wie bisher.
-// Vorarbeit auf den Tagen (seit 1.6.4, A-084, aus dates_flags herausgeloest): prepare() ruft dates_flags fuer
+// Vorarbeit auf den Tagen (seit 1.6.4, aus dates_flags herausgeloest): prepare() ruft dates_flags fuer
 // Rebalancing und Sparplan auf denselben Tagen und rechnet sie nun einmal (bis 1.6.3 je Aufruf); gleiche Werte
 struct DayInfo {
   bool finite = false;       // alle Tage endlich (|Tag| < 1e9)
@@ -125,7 +125,7 @@ struct DayInfo {
 static inline DayInfo day_info(int64_t n, const double* dates) {
   DayInfo D;
   if (n < 1) return D;
-  // seit 1.6.4 (A-008): nur endliche Tage (bis 1.6.3 lief die Monatsschleife bei einem Datum Inf endlos)
+  // seit 1.6.4: nur endliche Tage (bis 1.6.3 lief die Monatsschleife bei einem Datum Inf endlos)
   for (int64_t i = 0; i < n; i++)
     if (!(std::fabs(dates[i]) < 1e9)) return D;
   D.finite = true;
@@ -288,7 +288,7 @@ static inline int prepare(const PrepIn& I, const PrepOut& O) {
       trade((std::size_t) n), split((std::size_t) n, 0);
   std::vector<int32_t> tmp((std::size_t) n);
   for (int64_t i = 0; i < n; i++) liq[i] = I.liquidate && day[i] == I.stopp;
-  const DayInfo di = day_info(n, day);   // seit 1.6.4 (A-084) einmal fuer beide Terminplaene
+  const DayInfo di = day_info(n, day);   // seit 1.6.4 einmal fuer beide Terminplaene
   dates_flags(n, di, I.bal, I.liquidate, tmp.data());
   for (int64_t i = 0; i < n; i++) reb[i] = (char) tmp[i];
   dates_flags(n, di, I.dca, I.liquidate, tmp.data());

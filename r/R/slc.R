@@ -35,7 +35,7 @@
 }
 
 # Seed pruefen: ganze Zahl mit |seed| < 2^53 (kein Faktor); liefert double. Seit 1.6.4 ohne Eingabewert in der
-# Meldung (Entscheidung 8, Befund C-096; bis 1.6.3 "(erhalten: <Wert>)" in der Darstellung der Sprache); seit K43 T1-R5
+# Meldung (bis 1.6.3 "(erhalten: <Wert>)" in der Darstellung der Sprache);
 # mit dem Namen fn der Funktion (Baustein ut1.seed; bis dahin "seed: ganze Zahl erwartet")
 .sl_check_seed <- function(seed, fn = "simlev_seed") {
   ok <- is.numeric(seed) && !is.factor(seed) && length(seed) == 1L && !is.na(seed) && is.finite(seed) &&
@@ -92,6 +92,7 @@
 #' identical(s1, s2)   # TRUE: dieselbe Aufruffolge nach demselben simlev_seed()
 #' set.seed(1)         # wirkt auf SimLev nicht
 #' simlev_seed()       # neuer Zustand aus Uhrzeit, Prozessnummer und Zähler
+#' @encoding UTF-8
 #' @export
 simlev_seed <- function(seed = NULL) {
   if (is.null(seed)) .sl_state$rng <- .sl_entropy_state()
@@ -228,14 +229,14 @@ simlev_seed <- function(seed = NULL) {
 .sl_qt <- function(p, df, lower.tail = TRUE)
   .sl_attr(p, .Call(C_sl_qt_mt, as.double(p), as.double(df), as.logical(lower.tail), .sl_nthreads()))
 
-# Hoechstwert fuer Parallelitaet (seit 1.6.4, Entscheidung 41b; cores und Kern-Threads): Zahl der Prozessoren,
+# Hoechstwert fuer Parallelitaet (seit 1.6.4; cores und Kern-Threads): Zahl der Prozessoren,
 # mindestens 1, aus dem Kern (sl_nprocs, core/slc_prep.cpp; eine Quelle fuer R, Python und Julia)
 .sl_nprocs <- function() .Call(C_sl_nprocs)
 
 # Threads der elementweisen Kerne (seit 1.6.0): Umgebungsvariable SIMLEV_THREADS (ASCII-Ziffern, >= 1), sonst 0 =
-# Hoechstwert (Zahl der Prozessoren; bis 1.6.3 hoechstens 8). Seit 1.6.4 (Entscheidung 41b) wird mehr als der
+# Hoechstwert (Zahl der Prozessoren; bis 1.6.3 hoechstens 8). Seit 1.6.4 wird mehr als der
 # Hoechstwert mit einem Hinweis (einmal je Sitzung) begrenzt; wie python/simlev/_lib.py und julia/src/slib.jl.
-# Seit 1.6.4 (Entscheidung 41c) zusaetzlich je parallele Einheit hoechstens .sl_state$thread_cap Threads (von
+# Seit 1.6.4 zusaetzlich je parallele Einheit hoechstens .sl_state$thread_cap Threads (von
 # .par_lapply gesetzt: Zahl der Prozessoren / Zahl der gleichzeitigen Einheiten, mindestens 1), auch bei gesetztem
 # SIMLEV_THREADS (ohne Hinweis).
 .sl_nthreads <- function() {
@@ -255,8 +256,8 @@ simlev_seed <- function(seed = NULL) {
   v
 }
 
-# SIMLEV_THREADS als ganze Zahl >= 1, sonst 0 (ohne Begrenzung und Hinweis; seit 1.6.4 nur ASCII-Ziffern,
-# Entscheidungen 27, 65; "2.7", "0x10", "+3" wie andere Fehlwerte: 0)
+# SIMLEV_THREADS als ganze Zahl >= 1, sonst 0 (ohne Begrenzung und Hinweis; seit 1.6.4 nur ASCII-Ziffern;
+# "2.7", "0x10", "+3" wie andere Fehlwerte: 0)
 .sl_env_threads <- function() {
   v <- trimws(Sys.getenv("SIMLEV_THREADS", ""), whitespace = "[ \t\r\n]")
   v <- if (grepl("^[0-9]+$", v)) suppressWarnings(as.integer(v)) else NA_integer_
@@ -274,14 +275,14 @@ simlev_seed <- function(seed = NULL) {
 # c(Laeufe, Kern-Threads je Lauf) fuer n weitere Einheiten mit Rechenzeit unit_s (Sekunden) und Ergebnisgroesse
 # unit_bytes je Einheit. sys 0 = R (Fork). nprocs, mem, self, running und env lassen sich fuer Proben der Regel vorgeben
 # (Testschalter fuer andere Rechnergroessen und Fremdlast, nicht oeffentlich); sonst Zahl der Prozessoren, freier
-# Speicher laut System, Speicher des eigenen Prozesses, laufende Prozesse (Entscheidung 112) und SIMLEV_THREADS.
+# Speicher laut System, Speicher des eigenen Prozesses, laufende Prozesse und SIMLEV_THREADS.
 .sl_par_plan <- function(n, unit_s, unit_bytes = 0, sys = 0L, nprocs = .sl_nprocs(), max_runs = nprocs,
                          env = .sl_env_threads(), mem = .sl_mem_avail(), self = .sl_mem_self(),
                          running = .sl_load_running())
   .Call(C_sl_par_plan, as.integer(sys), as.integer(nprocs), as.integer(max_runs), as.integer(env), as.double(n),
         as.double(unit_s), as.double(unit_bytes), as.double(mem), as.double(self), as.double(running))
 
-# laufende Prozesse laut System einschliesslich des eigenen (-1 unbekannt; Kern sl_load_running, Entscheidung 112)
+# laufende Prozesse laut System einschliesslich des eigenen (-1 unbekannt; Kern sl_load_running)
 .sl_load_running <- function() .Call(C_sl_load_running)
 
 # freier Arbeitsspeicher bzw. Speicher des eigenen Prozesses in Bytes laut System (-1 unbekannt; Kern sl_mem_avail,
@@ -292,7 +293,7 @@ simlev_seed <- function(seed = NULL) {
 # Messzeit vor dem Plan (Kern sl_par_probe): Start eines weiteren Laufs des Systems sys in Sekunden
 .sl_par_probe <- function(sys = 0L, self = .sl_mem_self()) .Call(C_sl_par_probe, as.integer(sys), as.double(self))
 
-# Threads je Einheit bei w gleichzeitigen Einheiten (seit 1.6.4, Entscheidung 41c): Zahl der Prozessoren %/% w,
+# Threads je Einheit bei w gleichzeitigen Einheiten (seit 1.6.4): Zahl der Prozessoren %/% w,
 # mindestens 1; die Gesamtzahl der Rechenstraenge bleibt damit hoechstens bei der Zahl der Prozessoren
 .sl_unit_threads <- function(w) max(1L, .sl_nprocs() %/% as.integer(w))
 

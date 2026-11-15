@@ -49,7 +49,13 @@
 #   rbase_fuzz.R + _cmp.{py,jl} Kerne core/slc_rbase*.cpp (Summen, order …)  quick 200, full 5000 Fälle je Kern
 #   tariff_fuzz.R (1.3.0)       Tarifkern core/tariff_core_impl.h gegen      quick 200, full 10000 Fälle je Teil
 #                              .tariff_income_tax/.tariff_soli/.tariff_close (nur R; Kern in allen Sprachen gleich)
-#   (diese drei mit dem aktuellen R als Orakel: R-Basisfunktionen bzw. R-Code, frisch erzeugt)
+#   ind_fuzz.R (1.6.6)         Indikatorbibliothek core/indicator_core_impl.h  quick 300, full 2000 Fälle
+#                              (Zufallsfamilie ind; Python und Julia mit vergleich.{py,jl} gegen R neu)
+#   cop_fuzz.R (1.6.6)         Copula-Familien core/slc_cop.cpp, copula_fit      quick 300, full 2000 Fälle
+#                              (Zufallsfamilie cop wie ind; Zeile kern=sprache: alte Familien Kern = Sprache)
+#   vine_fuzz.R (1.6.6)        Vine-Copulas core/slc_vine.cpp, copula_vine_fit,  quick 60, full 600 Fälle
+#                              scenario_copula neu (Zeile eigenschaften: Matrix, Kürzung, Struktur, Bänder)
+#   (diese vier mit dem aktuellen R als Orakel: R-Basisfunktionen bzw. R-Code, frisch erzeugt)
 #   FUZZ_REF (seit 1.4.0)      je Eintrag tests/werkzeuge/gleichlauf/<name>_fuzz.R, quick 300, full 2000 Fälle: R neu
 #                              gegen die abgelegte Referenz (sim_fuzz_cmp.py), Python und Julia (vergleich.{py,jl})
 #                              gegen dieselbe Referenz; bitgleich mit Ausgabe, print(), Warnungen und Fehlertexten.
@@ -59,7 +65,7 @@
 #                              mom, eigen, clust, vec, cor, padj, fmt (1.6.0), prec (1.6.2: expm1/log1p, CAGR,
 #                              Periodenaggregation, Copula-Dichte, Fehler in ulp gegen Rmpfr); eigen seit 1.6.2 zusätzlich
 #                              gegen eine hochgenaue Rechnung (Rmpfr). Seit 1.6.2 alle gegen eine Fassung (R 1.6.2, seit 1.6.3 R
-#                              1.6.3, seit 1.6.4 R 1.6.4; bis 1.6.1 gegen R 1.3.0 bis 1.5.2, je Familie die Fassung vor ihrem
+#                              1.6.3, seit 1.6.4 R 1.6.4, seit 1.6.6 R 1.6.6; bis 1.6.1 gegen R 1.3.0 bis 1.5.2, je Familie die Fassung vor ihrem
 #                              Umbau)
 # 6 Abdeckung der Exporte durch die Katalogfälle (exporte.py). Ende 1, wenn eine Sprache abweicht, ein Schritt
 # scheitert, R vom Katalog abweicht oder core/sync.py --check abweicht. Läufe nie parallel im selben Arbeitsordner.
@@ -87,13 +93,13 @@ from erzeugen import bereiche  # noqa: E402  (Generatoren tests/gleichlauf/erzeu
 
 # Fallzahlen je Modus: Teilmenge der Kennungen, Engine-Läufe (engine_faelle, engine_stress), Zufallsprüfungen
 MODUS = {
-    "quick": dict(sub=20, ng=10, ns=20, date=500, rbase=200, tariff=200),
-    "full": dict(sub=1, ng=500, ns=1000, date=10000, rbase=5000, tariff=10000),
+    "quick": dict(sub=20, ng=10, ns=20, date=500, rbase=200, tariff=200, ind=300, cop=300, vine=60),
+    "full": dict(sub=1, ng=500, ns=1000, date=10000, rbase=5000, tariff=10000, ind=2000, cop=2000, vine=600),
 }
 # Referenz der Vorversion (seit 1.6.2 nur eine): Kennung -> (Fassung, Umgebungsvariable der Bibliothek, Standard).
 # Die Bibliothek wird nur von --ref-erzeugen gelesen; der übliche Lauf liest die abgelegten Ausgaben unter REFDIR/K.
 REFLIBS = {
-    "164": ("1.6.4", "SIMLEV_FUZZ_REFLIB164", "/home/claude/rlib164"),
+    "166": ("1.6.6", "SIMLEV_FUZZ_REFLIB166", "/home/claude/rlib166"),
 }
 # Julia: Bau ohne Grenze; die Vergleiche mit --heap-size-hint=2G (JULIA_VGL). Der Vergleich liest seit 1.6.3 Fall für
 # Fall, ein Prozess prüft aber alle FUZZ_REF-Familien; ohne Grenze wuchs er bei --full bis 4 GB und wurde neben R
@@ -106,40 +112,41 @@ REFDIR_VAR, REFDIR_STANDARD = "SIMLEV_GLEICHLAUF_REF", "/home/claude/gleichlauf_
 # Zufallsprüfungen mit abgelegter Referenz, in dieser Reihenfolge:
 # (Name: tests/werkzeuge/gleichlauf/<name>_fuzz.R, Fälle quick, Fälle full, Startwert, Referenz aus REFLIBS)
 FUZZ_REF = [
-    ("sim", 300, 2000, 20261101, "164"),      # simulation() (seit 1.4.0)
-    ("sched", 300, 2000, 20261102, "164"),    # Termine, Kalender, Flags der Vorbereitung im Kern (seit 1.4.0)
-    ("metric", 300, 2000, 20261103, "164"),   # Kennzahlen, Auswertung im Kern (seit 1.4.0)
+    ("sim", 300, 2000, 20261101, "166"),      # simulation() (seit 1.4.0)
+    ("sched", 300, 2000, 20261102, "166"),    # Termine, Kalender, Flags der Vorbereitung im Kern (seit 1.4.0)
+    ("metric", 300, 2000, 20261103, "166"),   # Kennzahlen, Auswertung im Kern (seit 1.4.0)
     # in 1.5.0 in den Kern verlagerte Teile (approx, Entnahme-Auswertung, HMM-EM, Zielplanung, CSCV)
-    ("approx", 300, 2000, 20261104, "164"),
-    ("wd", 300, 2000, 20261105, "164"),
-    ("hmm", 300, 2000, 20261106, "164"),
-    ("goal", 300, 2000, 20261107, "164"),
-    ("pbo", 300, 2000, 20261108, "164"),
-    ("nav", 300, 2000, 20261109, "164"),
-    ("rolling", 300, 2000, 20261110, "164"),
-    ("study", 300, 2000, 20261111, "164"),
-    ("libm", 300, 2000, 20261112, "164"),     # in 1.5.2 schneller in Python (libm in C, Ränge, Dubletten, Trigger)
+    ("approx", 300, 2000, 20261104, "166"),
+    ("wd", 300, 2000, 20261105, "166"),
+    ("hmm", 300, 2000, 20261106, "166"),
+    ("goal", 300, 2000, 20261107, "166"),
+    ("pbo", 300, 2000, 20261108, "166"),
+    ("nav", 300, 2000, 20261109, "166"),
+    ("rolling", 300, 2000, 20261110, "166"),
+    ("study", 300, 2000, 20261111, "166"),
+    ("libm", 300, 2000, 20261112, "166"),     # in 1.5.2 schneller in Python (libm in C, Ränge, Dubletten, Trigger)
     # in 1.6.0 (K38a) in den Kern verlagert bzw. beschleunigt: Kalenderauffüllung (cal), Pfadaufbau im Bootstrap (boot),
     # t-Copula, optimize und qt/pt auf Threads (copula), Momentum-Scores (mom), Eigenzerlegung (eigen; seit 1.6.2
     # Householder + QL, dazu Genauigkeit gegen Rmpfr)
-    ("cal", 300, 2000, 20261113, "164"),
-    ("boot", 300, 2000, 20261114, "164"),
-    ("copula", 300, 2000, 20261115, "164"),
-    ("mom", 300, 2000, 20261116, "164"),
-    ("eigen", 300, 2000, 20261117, "164"),
+    ("cal", 300, 2000, 20261113, "166"),
+    ("boot", 300, 2000, 20261114, "166"),
+    ("copula", 300, 2000, 20261115, "166"),
+    ("mom", 300, 2000, 20261116, "166"),
+    ("eigen", 300, 2000, 20261117, "166"),
     # in 1.6.0 in den Kern verlagerte R-Nachbildungen (K38b; approx_fuzz.R erweitert um filter und regularize.values)
-    ("clust", 300, 2000, 20261118, "164"),    # dist, hclust (core/slc_rbase_clust.cpp)
-    ("vec", 300, 2000, 20261119, "164"),      # cut/.bincode, seq.int, median, sort (core/slc_rbase_vec.cpp)
-    ("cor", 300, 2000, 20261120, "164"),      # cor/cov mit Rängen, cov2cor, scale (core/slc_rbase_cor.cpp)
-    ("padj", 300, 2000, 20261121, "164"),     # p.adjust, ecdf (core/slc_rbase_models.cpp)
-    ("fmt", 300, 2000, 20261122, "164"),      # sprintf, formatC, format, round/signif (core/slc_rbase_fmt.cpp)
+    ("clust", 300, 2000, 20261118, "166"),    # dist, hclust (core/slc_rbase_clust.cpp)
+    ("vec", 300, 2000, 20261119, "166"),      # cut/.bincode, seq.int, median, sort (core/slc_rbase_vec.cpp)
+    ("cor", 300, 2000, 20261120, "166"),      # cor/cov mit Rängen, cov2cor, scale (core/slc_rbase_cor.cpp)
+    ("padj", 300, 2000, 20261121, "166"),     # p.adjust, ecdf (core/slc_rbase_models.cpp)
+    ("fmt", 300, 2000, 20261122, "166"),      # sprintf, formatC, format, round/signif (core/slc_rbase_fmt.cpp)
     # seit 1.6.2: genauere Formeln (expm1/log1p, CAGR, Periodenaggregation, Copula-Dichte), Fehler in ulp gegen Rmpfr
-    ("prec", 300, 2000, 20261123, "164"),
-    # seit 1.6.5: Zufallsausdrücke der Regeltexte (RExpr) samt Warnungen (E-T4-6, E-T4-5); R rechnet mit Basisfunktionen
-    ("rexpr", 300, 2000, 20261124, "164"),
+    ("prec", 300, 2000, 20261123, "166"),
+    # seit 1.6.5: Zufallsausdrücke der Regeltexte (RExpr) samt Warnungen; R rechnet mit Basisfunktionen
+    ("rexpr", 300, 2000, 20261124, "166"),
 ]
 # Protokolle der Zusammenfassung (Schritt 7) mit Zeilen nach MUSTER; danach je FUZZ_REF fz_<name>_{r,py,jl}
-ZUSAMMENFASSUNG = ["faelle_diff", "fz_date_py", "fz_date_jl", "fz_rbase_py", "fz_rbase_jl", "fz_tariff"]
+ZUSAMMENFASSUNG = ["faelle_diff", "fz_date_py", "fz_date_jl", "fz_rbase_py", "fz_rbase_jl", "fz_tariff", "fz_ind_py",
+                   "fz_ind_jl", "fz_cop_gen", "fz_cop_py", "fz_cop_jl"]
 MUSTER = re.compile(r"textgleich|gleich$|gleich \(|^Gesamt|^GESAMT|^sim_fuzz|^[a-z0-9_]+ +[0-9]+ +[0-9]+/[0-9]+|ulp")
 
 status = 0
@@ -592,6 +599,36 @@ def main(argv):
             [g, b_jl], gruppe=JL)
         add(S("R tariff_fuzz (%d je Teil)" % n["tariff"], o("fz_tariff.txt"),
               ["Rscript", "tests/werkzeuge/gleichlauf/tariff_fuzz.R", str(n["tariff"]), "20261101"]), [b_r])
+        # seit 1.6.6: Zufallsfamilie ind der Indikatorbibliothek mit dem aktuellen R als Orakel (für die neuen
+        # Funktionen gibt es keine Referenz der Vorversion); Python und Julia mit vergleich.py/vergleich.jl
+        os.makedirs(os.path.join(fz, "ind"))
+        g = add(S("erzeugen ind_fuzz (%d)" % n["ind"], o("fz_ind_gen.txt"),
+                  ["Rscript", "tests/werkzeuge/gleichlauf/ind_fuzz.R", str(n["ind"]), "20261125"],
+                  env={"SIMLEV_FAELLE_DIR": f("ind")}), [b_r])
+        add(S("Python ind_fuzz", o("fz_ind_py.txt"),
+              ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", f("ind", "ind_fuzz.jsonl.gz")]), [g, b_py])
+        add(S("Julia ind_fuzz", o("fz_ind_jl.txt"),
+              [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", f("ind", "ind_fuzz.jsonl.gz")]), [g, b_jl], gruppe=JL)
+        # seit 1.6.6: Zufallsfamilie cop der Copula-Familien im Kern (core/slc_cop.cpp) und von copula_fit,
+        # ebenso mit dem aktuellen R als Orakel
+        os.makedirs(os.path.join(fz, "cop"))
+        g = add(S("erzeugen cop_fuzz (%d)" % n["cop"], o("fz_cop_gen.txt"),
+                  ["Rscript", "tests/werkzeuge/gleichlauf/cop_fuzz.R", str(n["cop"]), "20261126"],
+                  env={"SIMLEV_FAELLE_DIR": f("cop")}), [b_r])
+        add(S("Python cop_fuzz", o("fz_cop_py.txt"),
+              ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", f("cop", "cop_fuzz.jsonl.gz")]), [g, b_py])
+        add(S("Julia cop_fuzz", o("fz_cop_jl.txt"),
+              [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", f("cop", "cop_fuzz.jsonl.gz")]), [g, b_jl], gruppe=JL)
+        # seit 1.6.6: Zufallsfamilie vine (Vine-Copulas im Kern, copula_vine_fit, scenario_copula neu),
+        # ebenso mit dem aktuellen R als Orakel
+        os.makedirs(os.path.join(fz, "vine"))
+        g = add(S("erzeugen vine_fuzz (%d)" % n["vine"], o("fz_vine_gen.txt"),
+                  ["Rscript", "tests/werkzeuge/gleichlauf/vine_fuzz.R", str(n["vine"]), "20261127"],
+                  env={"SIMLEV_FAELLE_DIR": f("vine")}), [b_r])
+        add(S("Python vine_fuzz", o("fz_vine_py.txt"),
+              ["python3", "tests/werkzeuge/gleichlauf/vergleich.py", f("vine", "vine_fuzz.jsonl.gz")]), [g, b_py])
+        add(S("Julia vine_fuzz", o("fz_vine_jl.txt"),
+              [*JULIA_VGL, "tests/werkzeuge/gleichlauf/vergleich.jl", f("vine", "vine_fuzz.jsonl.gz")]), [g, b_jl], gruppe=JL)
         # Zufallsfälle gegen die abgelegte Referenz (FUZZ_REF); fehlt sie oder passt sie nicht, scheitert der Schritt.
         # Python und Julia je ein Prozess für alle Referenzen (seit 1.6.3; Protokolle weiter je Name)
         refs = []

@@ -10,7 +10,7 @@ portfolio_risk_contributions(
   measure = c("volatility", "cvar"),
   alpha = 0.05,
   frequency = c("week", "day", "month"),
-  cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber")
+  cov = c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")
 )
 }
 \arguments{
@@ -30,7 +30,8 @@ oder \code{"cvar"} (historischer CVaR je Periode).}
 0.05 = schlechteste 5 \% der Perioden), im Bereich (0, 0.5].}
 
 \item{frequency, cov}{Siehe \code{\link[=portfolio_optimize]{portfolio_optimize()}} (\code{cov} nur fuer
-\code{measure = "volatility"}).}
+\code{measure = "volatility"}).
+Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 }
 \value{
 data.frame je Anlage: \code{asset}, \code{weight},

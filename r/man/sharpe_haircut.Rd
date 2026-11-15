@@ -41,14 +41,14 @@ Seit 1.6.4 ganze Zahl von 1 bis 10^8, mindestens die Anzahl Sharpe Ratios bzw. P
 Wochen). Bei Suche oder Matrix wird es wie bei \code{\link[=overfit_pbo]{overfit_pbo()}} bestimmt (aus
 dem Datum geschaetzt, sonst 252/52/12 je \code{frequency}).}
 
-\item{distribution}{Seit 1.6.5 (Entscheidung 190): Verteilung des t-Werts in beiden
+\item{distribution}{Seit 1.6.5: Verteilung des t-Werts in beiden
 Richtungen (p-Wert und Rueckrechnung der abgeschlagenen Sharpe Ratio):
 \code{"t"} (Standard) = t-Verteilung mit \eqn{T - 1} Freiheitsgraden nach Harvey
 & Liu (2015, Gl. 3; braucht \code{n_obs >= 2}); \code{"normal"} =
 Normalverteilung wie bis 1.6.4. Wo der p-Wert unterlaeuft (unter 1e-290),
-rechnet SimLev im Log-Massstab (CR2-I-2; bis 1.6.4 Abschlag \code{-Inf}); die
+rechnet SimLev im Log-Massstab (bis 1.6.4 Abschlag \code{-Inf}); die
 Spalten \code{p} und \code{p_*} zeigen dort 0. Die Korrektur nach Holm und BY
-rechnet ohne Auffuellen der weiteren Tests (CR2-I-1, gleiche Werte).}
+rechnet ohne Auffuellen der weiteren Tests (gleiche Werte).}
 }
 \value{
 data.frame je Punkt, absteigend nach \code{sharpe} sortiert, mit
@@ -66,13 +66,16 @@ Wandelt die Sharpe Ratio jedes Punkts einer Suche (oder gegebene Sharpe
 Ratios) in einen t-Wert und p-Wert, korrigiert die p-Werte fuer die Zahl
 der Versuche (Bonferroni, Holm, Benjamini-Hochberg-Yekutieli) und rechnet
 sie in eine "abgeschlagene" Sharpe Ratio zurueck:
-\deqn{SR^{adj} = \Phi^{-1}(1 - p^{adj}/2) / \sqrt{T}.}
+\deqn{SR^{adj} = F_{T-1}^{-1}(1 - p^{adj}/2) / \sqrt{T}}
+mit der t-Verteilung \eqn{F_{T-1}} mit \eqn{T - 1} Freiheitsgraden (Harvey & Liu
+2015, Gl. 3; mit \code{distribution = "normal"} steht \eqn{\Phi} an ihrer Stelle).
 Der Abschlag \eqn{1 - SR^{adj}/SR} zeigt, wie viel der gemessenen
 Sharpe Ratio die Suche selbst erklaert.
 }
 \details{
 Der t-Wert ist \eqn{SR \sqrt{T}} mit der Sharpe Ratio je Periode und
-\eqn{T} Perioden, der p-Wert zweiseitig (Normalverteilung). Die
+\eqn{T} Perioden, der p-Wert zweiseitig aus derselben Verteilung
+(Standard t-Verteilung mit \eqn{T - 1} Freiheitsgraden). Die
 abgeschlagene Sharpe Ratio je Periode wird mit \eqn{\sqrt{ppy}}
 annualisiert und erhaelt das Vorzeichen von \eqn{SR}. Bei Renditen werden
 Spalten ohne Schwankung (Standardabweichung <= 1e-10 je Periode) mit

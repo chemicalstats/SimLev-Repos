@@ -41,7 +41,7 @@ from ._sim_blocks import (
 from .wrapper import wrapper_config, wrapper_nav, SimLevWrapperConfig, SimLevWrapperNav
 from .result import SimLevResult, SimLevSummary
 from .svg import SimLevPlot
-from ._tax_tariff import SimLevTaxTariff, tax_tariff
+from ._tax_tariff import SimLevTaxTariff, SimLevTaxTariffCompare, tax_tariff, tax_tariff_compare
 from .trigger import rebalance_trigger
 # Zufallszustand der C-Bibliothek slc (simlev/_lib.py)
 from ._lib import simlev_seed
@@ -80,6 +80,8 @@ from .signals import (  # noqa: E402
     signal_drawdown,
     signal_volatility,
     signal_combine,
+    signal_cross,
+    signal_threshold,
 )
 from ._r.rnum import NA_REAL as NA  # noqa: E402,F401  R's NA_real_ (NaN mit Nutzlast 1954)
 
@@ -88,6 +90,15 @@ from ._r.rnum import NA_REAL as NA  # noqa: E402,F401  R's NA_real_ (NaN mit Nut
 # und __all__ wirken wie beim sofortigen Laden. Der Name des Moduls selbst (bootstrap,
 # param_search) ist das aufrufbare Modul.
 _LAZY = {
+    "indicators": ("indicator_adx", "indicator_aroon", "indicator_atr", "indicator_bands", "indicator_cci",
+                   "indicator_connors_rsi", "indicator_correlation", "indicator_distance", "indicator_drawdown",
+                   "indicator_efficiency", "indicator_ichimoku", "indicator_ma", "indicator_macd", "indicator_quantile",
+                   "indicator_regression", "indicator_roc", "indicator_rolling", "indicator_rsi", "indicator_sar",
+                   "indicator_schaff", "indicator_sharpe", "indicator_stochastic", "indicator_stop", "indicator_trix",
+                   "indicator_tsi", "indicator_volatility",
+                   "series_trading_days"),   # seit 1.6.6
+    "indicators_ehlers": ("indicator_adaptive_ma", "indicator_cog", "indicator_filter", "indicator_trend_mode"),   # 1.6.6, Ehlers-Funktionen
+    "indicators_persistence": ("indicator_persistence", "indicator_turbulence", "indicator_variance_ratio"),  # 1.6.6, Persistenz
     "bootstrap": ("bootstrap_config", "BootstrapConfig", "bootstrap_block_length", "bootstrap", "BootstrapResult",
                   "bootstrap_validate", "bootstrap_data", "bootstrap_study_metrics", "bootstrap_study",
                   "SimLevBootstrapStudy", "SummarySimLevBootstrapStudy", "bootstrap_probability"),
@@ -98,6 +109,7 @@ _LAZY = {
     "dependence": ("copula_fit", "tail_dependence", "dependence_dcc", "dependence_analysis", "quantile_regression",
                    "tail_regression", "tail_covar", "dependence_validate", "regime_subset",
                    "SimLevDependence", "SimLevTailRegression", "SimLevCoVaR"),
+    "vine": ("copula_vine_fit", "SimLevVine"),   # seit 1.6.6
     "regimes": ("regime_hmm", "regime_states", "SimLevHMM"),
     "scenarios": ("view_mean", "view_prob", "view_vol", "view_cor", "view_rank", "scenario_entropy_pooling",
                   "scenario_copula",
@@ -127,7 +139,7 @@ def isna_strict(x):
     import numpy as _np
     from ._r.rnum import r_isna, r_isna_arr
     from ._pruefen import chk_stop
-    # seit 1.6.4 (K42 E5): nur Zahlen bzw. Zahlenfelder (Text und None mit Meldung statt TypeError/ValueError)
+    # seit 1.6.4: nur Zahlen bzw. Zahlenfelder (Text und None mit Meldung statt TypeError/ValueError)
     a = _np.asarray(x) if not isinstance(x, str) else None
     if a is None or a.dtype.kind not in "biuf":
         chk_stop("zahlen", "isna_strict", "x")
@@ -185,7 +197,7 @@ _LAZY_HIDDEN = frozenset({"_importlib", "_LAZY", "_LAZY_NAMES", "_LAZY_SUBMODULE
 def __dir__():
     return sorted((set(globals()) - _LAZY_HIDDEN) | set(_LAZY_NAMES) | set(_LAZY_SUBMODULES))
 
-__version__ = "1.6.5"
+__version__ = "1.6.6"
 
 __all__ = [
     "AssetConfig",
@@ -193,6 +205,7 @@ __all__ = [
     "SimLevPlot",
     "SimLevSummary",
     "SimLevTaxTariff",
+    "SimLevTaxTariffCompare",
     "Strategy",
     "strategy_add_asset",
     "asset_config",
@@ -200,6 +213,7 @@ __all__ = [
     "create_strategy",
     "export_dashboard",
     "tax_tariff",
+    "tax_tariff_compare",
     "strategy_remove_asset",
     "simulation",
     "sim_costs",
@@ -253,6 +267,39 @@ __all__ = [
     "signal_drawdown",
     "signal_volatility",
     "signal_combine",
+    "signal_threshold",
+    "signal_cross",
+    "indicator_adx",
+    "indicator_aroon",
+    "indicator_correlation",
+    "indicator_drawdown",
+    "indicator_efficiency",
+    "indicator_ichimoku",
+    "indicator_ma",
+    "indicator_quantile",
+    "indicator_regression",
+    "indicator_rolling",
+    "indicator_sar",
+    "indicator_sharpe",
+    "indicator_distance",
+    "indicator_macd",
+    "indicator_trix",
+    "indicator_roc",
+    "indicator_rsi",
+    "indicator_stochastic",
+    "indicator_connors_rsi",
+    "indicator_tsi",
+    "indicator_cci",
+    "indicator_schaff",
+    "indicator_volatility",
+    "indicator_atr",
+    "indicator_bands",
+    "indicator_stop",
+    "indicator_adaptive_ma", "indicator_filter", "indicator_trend_mode", "indicator_cog",   # seit 1.6.6
+    "indicator_persistence",   # seit 1.6.6 (Untermodul indicators_persistence)
+    "indicator_variance_ratio",
+    "indicator_turbulence",
+    "series_trading_days",
     "bootstrap_config",
     "BootstrapConfig",
     "bootstrap_block_length",
@@ -290,6 +337,8 @@ __all__ = [
     "SimLevDependence",
     "SimLevTailRegression",
     "SimLevCoVaR",
+    "copula_vine_fit",
+    "SimLevVine",
     "regime_hmm",
     "regime_states",
     "SimLevHMM",
@@ -468,7 +517,7 @@ def summary(object, *args, **kwargs):  # noqa: A002 - R-Name
     """Generisches ``summary()`` wie in R: ruft die Methode ``object.summary()`` auf."""
     meth = getattr(type(object), "summary", None)
     if callable(meth):
-        # seit 1.6.5 (CR2-O-7): Schlüsselwörter, die die Methode nicht kennt, werden wie in R (...) übergangen, wie
+        # seit 1.6.5: Schlüsselwörter, die die Methode nicht kennt, werden wie in R (...) übergangen, wie
         # die Hilfe sagt (bis 1.6.4 roher TypeError)
         if kwargs:
             import inspect
@@ -480,7 +529,7 @@ def summary(object, *args, **kwargs):  # noqa: A002 - R-Name
                 kwargs = {k: v for k, v in kwargs.items() if k in ps}
         return meth(object, *args, **kwargs)
     from ._pruefen import chk_stop
-    chk_stop("e5.methode", "summary")   # seit 1.6.4 ohne Typ (Entscheidung 8)
+    chk_stop("e5.methode", "summary")   # seit 1.6.4 ohne Typ
 
 
 def plot(x, *args, **kwargs):
@@ -492,4 +541,4 @@ def plot(x, *args, **kwargs):
     if callable(meth):
         return meth(x, *args, **kwargs)
     from ._pruefen import chk_stop
-    chk_stop("e5.methode", "plot")   # seit 1.6.4 ohne Typ (Entscheidung 8)
+    chk_stop("e5.methode", "plot")   # seit 1.6.4 ohne Typ

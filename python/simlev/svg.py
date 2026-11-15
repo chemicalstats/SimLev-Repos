@@ -81,9 +81,10 @@ from typing import Any
 
 import numpy as np
 
-from ._pruefen import chk_stop   # seit 1.6.5 (Entscheidung 193)
+from ._pruefen import chk_stop   # seit 1.6.5
 from ._r.rformat import r_format1, r_sprintf
 from ._r.rnum import r_pow
+from ._pruefen import chk_msg   # seit 1.6.6
 
 __all__ = ["SimLevPlot"]
 
@@ -137,9 +138,7 @@ def _check_svg_file(file: Any, who: str) -> str:
     f = os.fspath(file)
     ext = os.path.splitext(f)[1]
     if ext.lower() != ".svg":
-        raise ValueError("%s: Grafiken werden nur als SVG gespeichert; '%s' hat " % (who, f)
-                         + ("keine Dateiendung" if not ext else "die Endung '%s'" % ext)
-                         + ". Bitte einen Dateinamen auf .svg angeben (z. B. \"dashboard.svg\").")
+        raise ValueError(chk_msg("m.check_svg_file", who, f, ("keine Dateiendung" if not ext else "die Endung '%s'" % ext)))
     return f
 
 
@@ -157,8 +156,7 @@ def _warn_unknown_kw(who: str, bad, stacklevel: int = 3) -> None:
     if not bad:
         return
     nm = ", ".join("'%s'" % k for k in bad)
-    msg = ("%s: unbekanntes Argument %s wird ignoriert (Tippfehler?)." % (who, nm) if len(bad) == 1 else
-           "%s: unbekannte Argumente %s werden ignoriert (Tippfehler?)." % (who, nm))
+    msg = chk_msg("m.kw_unbekannt" if len(bad) == 1 else "m.kw_unbekannt_n", who, nm)
     warnings.warn(msg, UserWarning, stacklevel=stacklevel)
 
 
@@ -184,7 +182,7 @@ _PK = inspect.Parameter
 def _plot_method(f, cls: str, strict: bool = False):
     """Macht aus einer Zeichenfunktion ``f(x, **kw) -> (svg, data)`` die plot-Methode für ``cls``.
 
-    ``strict = True`` (seit 1.6.4, ``plot.SimLevResult``, Entscheidung 57): unbekannte Schlüsselwörter sind ein Fehler
+    ``strict = True`` (seit 1.6.4, ``plot.SimLevResult``): unbekannte Schlüsselwörter sind ein Fehler
     (Meldung ``argument_unbekannt``) statt einer Warnung.
 
     Nur die von ``f`` deklarierten Schlüsselwörter werden weitergegeben, unbekannte ergeben
@@ -200,8 +198,7 @@ def _plot_method(f, cls: str, strict: bool = False):
     def method(x, *args, file=None, **kw):
         # Wie Julia: Optionen nur als Schlüsselwort; jedes Positionsargument nach x wird ignoriert.
         if args:
-            warnings.warn("%s: %d zusätzliche(s) Positionsargument(e) wird/werden ignoriert; Optionen bitte als "
-                          "Schlüsselwort angeben." % (who, len(args)), UserWarning, stacklevel=2)
+            warnings.warn(chk_msg("m.method", who, len(args)), UserWarning, stacklevel=2)
         if strict:
             from ._pruefen import chk_dots
             chk_dots([k for k in kw if k not in known], (), who)
@@ -240,7 +237,7 @@ def _esc(s: Any) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
 
-# ── Farbverläufe wie R (seit 1.6.4, B-062/B-063, Entscheidung 99) ───────────────────────────
+# ── Farbverläufe wie R (seit 1.6.4) ───────────────────────────
 def _r_seq01(n: int) -> list:
     """``seq.int(0, 1, length.out = n)`` wie R (``do_seq``: 0 + i by mit by = 1 / (n - 1), letztes Element genau 1)."""
     if n <= 0:
@@ -369,7 +366,7 @@ def _col2rgba(v: Any) -> tuple[float, float, float, float]:
         raise ValueError("invalid color name '%s'" % ("TRUE" if v else "FALSE"))
     if isinstance(v, (int, float, np.integer, np.floating)):
         f = float(v)
-        if not math.isfinite(f) or abs(f) >= 2147483648:   # seit 1.6.4 wie R (NA nach as.integer) transparent (B-049)
+        if not math.isfinite(f) or abs(f) >= 2147483648:   # seit 1.6.4 wie R (NA nach as.integer) transparent
             return (1.0, 1.0, 1.0, 0.0)
         if f < 0:
             raise ValueError("numerical color values must be >= 0, found %d" % int(f))
@@ -382,7 +379,7 @@ def _col2rgba(v: Any) -> tuple[float, float, float, float]:
     if v.startswith("#"):
         if len(v) not in (7, 9):
             raise ValueError("invalid RGB specification")
-        # seit 1.6.4 nur ASCII-Hexziffern (Entscheidung 27, B-056; bis 1.6.3 auch z. B. "３")
+        # seit 1.6.4 nur ASCII-Hexziffern (bis 1.6.3 auch z. B. "３")
         if not all(c in "0123456789abcdefABCDEF" for c in v[1:]):
             raise ValueError("invalid hex digit in 'color' or 'lty'")
         vals = [int(v[i:i + 2], 16) for i in range(1, len(v), 2)]
@@ -391,8 +388,8 @@ def _col2rgba(v: Any) -> tuple[float, float, float, float]:
         return tuple(c / 255 for c in vals)  # type: ignore[return-value]
     if v in ("NA", "transparent"):
         return (1.0, 1.0, 1.0, 0.0)
-    if v[:1] in tuple("0123456789"):   # seit 1.6.4 nur ASCII-Ziffern (Entscheidung 27, B-056)
-        # und nur reine Ganzzahltexte als Farbnummer (Entscheidung 55; "3.0", "2e0", "0x1", "9abc" Fehler)
+    if v[:1] in tuple("0123456789"):   # seit 1.6.4 nur ASCII-Ziffern
+        # und nur reine Ganzzahltexte als Farbnummer ("3.0", "2e0", "0x1", "9abc" Fehler)
         if not all(c in "0123456789" for c in v):
             raise ValueError('invalid color specification "%s"' % v)
         return _col2rgba(float(int(v)))
@@ -548,7 +545,7 @@ def _decimate(xs, ys, maxn: int = 1600) -> tuple[np.ndarray, np.ndarray]:
         return xs, ys
     bucket = math.ceil(n / (maxn // 2))
     # je Block erstes Minimum und erstes Maximum der endlichen Werte, aufsteigend (eines bei Gleichheit); seit 1.6.4
-    # über eine Blöcke x bucket-Matrix (B-086; bis 1.6.3 numpy-Aufrufe je Block, gleiche Punkte)
+    # über eine Blöcke x bucket-Matrix (bis 1.6.3 numpy-Aufrufe je Block, gleiche Punkte)
     nb = -(-n // bucket)
     m = np.full(nb * bucket, np.nan)
     m[:n] = ys
@@ -569,7 +566,7 @@ def _decimate(xs, ys, maxn: int = 1600) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _path(p: _Panel, xs, ys, step: bool = False) -> str:
-    # seit 1.6.4 (B-086) Koordinaten als Feld gerechnet (elementweise wie _px/_py) und je Punkt nur noch verkettet
+    # seit 1.6.4 Koordinaten als Feld gerechnet (elementweise wie _px/_py) und je Punkt nur noch verkettet
     xs = np.asarray(xs, dtype=float)
     ys = np.asarray(ys, dtype=float)
     k = min(xs.size, ys.size)                                  # wie zip
@@ -637,7 +634,7 @@ def _date_ticks(z0: float, z1: float) -> list[tuple[float, str]]:
             if m > 12:
                 m = 1
                 y += 1
-    # seit 1.6.5 (CR2-X2-2): weniger als zwei Marken (Zeitraum ohne bzw. mit einem Monatsersten): Tagesmarken im Abstand
+    # seit 1.6.5: weniger als zwei Marken (Zeitraum ohne bzw. mit einem Monatsersten): Tagesmarken im Abstand
     # 1, 2 oder 7 Tage ("5. Jan")
     if len(ticks) < 2 and z1 > z0:
         span = z1 - z0
@@ -869,7 +866,7 @@ def _ana_legend(s, p, labels, cols, x=None, y=None, box=False):
 
 
 def _ana_ramp(cols, n):
-    """Farbverlauf wie ``colorRampPalette(cols)(n)``; seit 1.6.4 wie R abgeschnitten und in Großbuchstaben (B-063;
+    """Farbverlauf wie ``colorRampPalette(cols)(n)``; seit 1.6.4 wie R abgeschnitten und in Großbuchstaben (
     bis 1.6.3 gerundet, Kleinbuchstaben)."""
     return _r_ramp(cols, n)
 
@@ -990,7 +987,7 @@ def _grid_axes(out, b, xlo, xhi, ylo, yhi, title="", xlabel="", ylabel="", dates
     if xticks is not None:
         xt = xticks
     elif dates:
-        if xhi - xlo < 548:                    # seit 1.6.5 (CR2-X9-3): unter rund 18 Monaten Monatsmarken "2020-03"
+        if xhi - xlo < 548:                    # seit 1.6.5: unter rund 18 Monaten Monatsmarken "2020-03"
             (y, m), (ye, me) = _ym(int(math.floor(xlo))), _ym(int(math.floor(xhi)))
             cand = []
             while (y, m) <= (ye, me):
@@ -1007,7 +1004,7 @@ def _grid_axes(out, b, xlo, xhi, ylo, yhi, title="", xlabel="", ylabel="", dates
             st = max(1, -(-(y1 - y0 + 1) // 8))
             xt = [(float(_days_from_civil(y, 1, 1)), str(y)) for y in range(y0, y1 + 2, st)
                   if xlo <= _days_from_civil(y, 1, 1) <= xhi]
-        if not xt and xhi > xlo:               # seit 1.6.5 (CR2-X9-3): mindestens Anfang und Ende beschriften
+        if not xt and xhi > xlo:               # seit 1.6.5: mindestens Anfang und Ende beschriften
             xt = [(float(xlo), _fmt_day(math.floor(xlo))), (float(xhi), _fmt_day(math.floor(xhi)))]
     else:
         xt = [(t, _grid_tick_lab(t)) for t in _grid_ticks(xlo, xhi)]
@@ -1201,7 +1198,7 @@ def _res_tx(p, x):
 
 
 def _res_yv(p, y):
-    return _jl_log10(y) if p.logy else y   # seit 1.6.4 wie Julia (B-100; bis 1.6.3 libm)
+    return _jl_log10(y) if p.logy else y   # seit 1.6.4 wie Julia (bis 1.6.3 libm)
 
 
 def _res_ty(p, y):
@@ -1214,7 +1211,7 @@ def _res_ticks(lo, hi, n=5):
     if hi == lo:
         return [lo]
     raw = (hi - lo) / n
-    mag = _jl_pow(10.0, math.floor(_jl_log10(raw)))      # seit 1.6.4 _jl_log10/_jl_ceil wie Julia (B-100)
+    mag = _jl_pow(10.0, math.floor(_jl_log10(raw)))      # seit 1.6.4 _jl_log10/_jl_ceil wie Julia
     st = raw / mag
     step = (1 if st < 1.5 else 2 if st < 3 else 5 if st < 7 else 10) * mag
     t0 = _jl_ceil(lo / step) * step
@@ -1243,7 +1240,7 @@ def _res_range(v):
 def _res_panel(f, x0, y0, w, h, xlim, ylim, title="", xlab="", ylab="", logy=False, xticks=None, xticklabels=None,
                yticks=None, yticklabels=None, grid=True):
     """Panel mit Achsen, Titel und Beschriftungen."""
-    ylo, yhi = (_jl_log10(ylim[0]), _jl_log10(ylim[1])) if logy else ylim   # seit 1.6.4 wie Julia (B-100)
+    ylo, yhi = (_jl_log10(ylim[0]), _jl_log10(ylim[1])) if logy else ylim   # seit 1.6.4 wie Julia
     p = _ResPanel(x0, y0, w, h, xlim[0], xlim[1], ylo, yhi, logy)
     _res_svg(f, "<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" fill=\"none\" stroke=\"#555\"/>"
              % (_res_c(x0), _res_c(y0), _res_c(w), _res_c(h)))
@@ -1343,7 +1340,7 @@ _RES_PAL = None
 
 def _res_pal() -> list:
     """64 Stufen ``colorRampPalette(c("#B5562B", "#F2E9DC", "#2C6E9B"))(64)`` wie R ``plot(<SimLevParamSearch>)``
-    (seit 1.6.4, B-063; bis 1.6.3 stetiger Verlauf ``_res_ramp``)."""
+    (seit 1.6.4; bis 1.6.3 stetiger Verlauf ``_res_ramp``)."""
     global _RES_PAL
     if _RES_PAL is None:
         _RES_PAL = _r_ramp(["#B5562B", "#F2E9DC", "#2C6E9B"], 64)
@@ -1458,7 +1455,7 @@ def _alloc_ticks(lo, hi, n=5):
     if hi <= lo:
         hi = lo + 1
     raw = (hi - lo) / n
-    p = _jl_pow(10.0, math.floor(_jl_log10(raw)))        # seit 1.6.4 _jl_log10/_jl_ceil wie Julia (B-100)
+    p = _jl_pow(10.0, math.floor(_jl_log10(raw)))        # seit 1.6.4 _jl_log10/_jl_ceil wie Julia
     step = min(s_ for s_ in (1 * p, 2 * p, 5 * p, 10 * p) if s_ >= raw)
     return _jl_range(_jl_ceil(lo / step) * step, step, hi + 1e-12)
 
@@ -1470,7 +1467,7 @@ def _alloc_c(v):
 
 def _alloc_ramp(n):
     """Farbverlauf wie ``colorRampPalette(c(...))(n)`` (Julia ebenso ``_alloc_ramp``); seit 1.6.4 wie R abgeschnitten
-    und in Großbuchstaben (B-063)."""
+    und in Großbuchstaben."""
     return _r_ramp(["#2C6E9B", "#3E8E5A", "#C49A2C", "#B5562B", "#8A5BA8", "#4A4A4A"], n)
 
 
@@ -1513,7 +1510,7 @@ def _two_mul(a: float, b: float) -> tuple[float, float]:
 
 
 def _fma(a: float, b: float, c: float) -> float:
-    """``fma(a, b, c)`` mit IEEE-Ergebnis wie Julia statt Ausnahme (seit 1.6.4, Befund B-099): ungültige Operation
+    """``fma(a, b, c)`` mit IEEE-Ergebnis wie Julia statt Ausnahme (seit 1.6.4): ungültige Operation
     (z. B. ``inf * inf - inf``, ``0 * inf``) ergibt NaN, Überlauf ±Inf."""
     try:
         return math.fma(a, b, c)
@@ -1574,7 +1571,7 @@ def _jl_pow(x, y) -> float:
 
 # Tabelle ``t_log_Float64`` aus Julias ``base/special/log.jl`` (N = 39): je j = 0..128 (hi, lo) mit lb = log(1 + j/128)
 # in 80 Dezimalstellen (decimal), hi = lb auf ein Vielfaches von 2^-39 gerundet (half even), lo = lb - hi, beide als
-# float. Seit 1.6.4 als Literal (B-111; bis 1.6.3 bei der ersten Nutzung je Prozess mit Decimal berechnet, ≈ 14 ms);
+# float. Seit 1.6.4 als Literal (bis 1.6.3 bei der ersten Nutzung je Prozess mit Decimal berechnet, ≈ 14 ms);
 # die Werte sind repr der berechneten Zahlen (verlustfrei, Bit für Bit gleich; Rechnung siehe _tlog_rechnen).
 _TLOG = [
     (0.0, 0.0), (0.007782140442941454, -8.865052917267247e-13),

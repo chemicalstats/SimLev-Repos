@@ -362,15 +362,18 @@ set.seed(1); x <- rnorm(200); y <- 1 + 2 * x + rnorm(200) * (1 + abs(x)); x2 <- 
 QI <- list(x = x, y = y, x2 = x2)
 for (tv in list("0", "1", "c(0.1, 0.2)", "NA", "'a'")) EIN[[paste0("dependence/", sprintf("qreg_err_tau_%s", gsub("[^a-z0-9]", 
     "", tv)))]] <- QI
-# Warnung (Optimalität nicht nachgewiesen) bei sehr kurzen MM-Stufen
+# Warnung (Optimalität nicht nachgewiesen) bei sehr kurzen MM-Stufen. Seit 1.6.6 sucht der Generator unter diskreten
+# Daten mit zwei bis vier Regressoren (der Austauschweg weist das Optimum sonst fast immer nach; die Suche mit höchstens
+# zwei Regressoren fand keinen Warnfall mehr); ohne Fund bricht er ab, statt einen Fall ohne Warnung abzulegen
 set.seed(21); wq <- NULL
-for (s in 1:400) { n <- sample(8:60, 1); p <- sample(1:3, 1); disc <- runif(1) < 0.5
-  X <- matrix(if (disc) sample(0:2, n * (p - 1), TRUE) + 0 else round(rnorm(n * (p - 1)), 1), n)
-  yy <- if (disc) sample(0:3, n, TRUE) + 0 else round(rt(n, 2), 1); tau <- sample(c(0.01, 0.03, 0.1, 0.5, 0.9, 0.97, 0.99), 1)
+for (s in 1:400) { n <- sample(20:40, 1); p <- sample(3:5, 1)
+  X <- matrix(sample(0:2, n * (p - 1), TRUE) + 0, n)
+  yy <- sample(0:3, n, TRUE) + 0; tau <- sample(c(0.001, 0.1, 0.5), 1)
   if (qr(cbind(1, X))$rank < p) next
   w <- tryCatch({ quantile_regression(yy, X, tau, maxit = 1L); NULL }, warning = function(w) TRUE)
   if (isTRUE(w)) { wq <- list(yy = yy, X = X, tau = tau); break } }
-if (!is.null(wq)) EIN[["dependence/qreg_warn"]] <- wq
+if (is.null(wq)) stop("modelle.R: kein Warnfall für quantile_regression gefunden")
+EIN[["dependence/qreg_warn"]] <- wq
 EIN[["dependence/treg_multi"]] <- list(dna = dna)
 dsp <- d1; dsp$event <- 0; dsp$event[c(100, 101, 102, 103, 104, 105, 106)] <- 1
 EIN[["dependence/treg_fail"]] <- list(dsp = dsp)

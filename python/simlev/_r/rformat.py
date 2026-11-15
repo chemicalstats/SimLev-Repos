@@ -85,7 +85,7 @@ def _is_num(x) -> bool:
 
 
 def _flt(v) -> float:
-    """``float(v)`` wie R's double: ganze Zahlen über dem Zahlbereich ergeben ±Inf (seit 1.6.4, RP, C-049; bis 1.6.3
+    """``float(v)`` wie R's double: ganze Zahlen über dem Zahlbereich ergeben ±Inf (seit 1.6.4, RP; bis 1.6.3
     OverflowError)."""
     try:
         return float(v)
@@ -94,7 +94,7 @@ def _flt(v) -> float:
 
 
 def _rp_vals(vals, who):
-    """Werte für r_format/r_deparse (seit 1.6.4, RP, C-049): Decimal und Fraction gelten wie R als double (bis 1.6.3
+    """Werte für r_format/r_deparse (seit 1.6.4, RP): Decimal und Fraction gelten wie R als double (bis 1.6.3
     als Text ``Decimal('1.5')``/``1/3``); Werte ohne Gegenstück in R (Bytes, komplexe Zahlen) ergeben einen Fehler.
     Gemischte Zahlen und Wahrheitswerte wie R's ``c()``: Wahrheitswerte als 1/0."""
     out = []
@@ -124,10 +124,10 @@ def r_format(x: Any, digits: int | None = None, nsmall: int = 0, big_mark: str =
     if not vals:
         return []
     vals = _rp_vals(vals, "r_format")
-    # seit 1.6.4 (C-012, Entscheidung 77) digits 1 bis 22 und nsmall 0 bis 20 wie R format()
+    # seit 1.6.4 digits 1 bis 22 und nsmall 0 bis 20 wie R format()
     dg = 7 if digits is None else _fmt._chk_digits(digits)
     nsmall = _fmt._chk_nsmall(nsmall)
-    # scientific: Wahrheitswert oder (seit 1.6.4 wie R und Julia, C-048) Zahl als Strafpunkte wie options(scipen)
+    # scientific: Wahrheitswert oder (seit 1.6.4 wie R und Julia) Zahl als Strafpunkte wie options(scipen)
     if scientific is None:
         scipen = 0
     elif isinstance(scientific, (bool, np.bool_)):
@@ -138,18 +138,18 @@ def r_format(x: Any, digits: int | None = None, nsmall: int = 0, big_mark: str =
         fv = [NA_REAL if v is None else _flt(v) for v in vals]
         if all(v is None or (isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_))
                              and abs(int(v)) < 2 ** 31) for v in vals):
-            # seit 1.6.4 ganze Zahlen (|x| < 2^31) wie R-integer (Entscheidung 63, C-090; bis 1.6.3 wie double)
+            # seit 1.6.4 ganze Zahlen (|x| < 2^31) wie R-integer (bis 1.6.3 wie double)
             out = ["NA" if v is None else str(int(v)) for v in vals]
             ww = max(len(s) for s in out)
             out = [s.rjust(ww) for s in out]
         else:
             w, d, e = _format_real(fv, dg, nsmall, scipen)
-            # in einem Aufruf (seit 1.6.4, C-070, wie Julia seit 1.6.3; bis dahin je Wert): gleicher Kern
+            # in einem Aufruf (seit 1.6.4, wie Julia seit 1.6.3; bis dahin je Wert): gleicher Kern
             # sl_r_encode_real, gleiche Maske wie _encode_real (NA oder keine NaN)
             a = np.array(fv, dtype=np.float64)
             m = np.ascontiguousarray(r_isna_arr(a) | ~np.isnan(a), dtype=np.uint8)
             out = list(_ext.slc_r_encode_real(a, m, int(w), int(d), int(e), ".", "NA", False))
-        # seit 1.6.5 (CR2-D-13) wie R format.default: erst die Breite (.Internal(format)), dann die Tausenderzeichen
+        # seit 1.6.5 wie R format.default: erst die Breite (.Internal(format)), dann die Tausenderzeichen
         # (prettyNum, gemeinsame Breite); bis 1.6.4 umgekehrt (mit big_mark und width zu schmal)
         if width:
             out = [s.rjust(width) for s in out]
@@ -160,13 +160,13 @@ def r_format(x: Any, digits: int | None = None, nsmall: int = 0, big_mark: str =
         return out
     if all(isinstance(v, (bool, np.bool_)) or v is None for v in vals):
         out = ["NA" if v is None else ("TRUE" if v else "FALSE") for v in vals]
-        w = max(width or 0, max(len(s) for s in out))   # seit 1.6.5 mit width wie R (CR2-D-13)
+        w = max(width or 0, max(len(s) for s in out))   # seit 1.6.5 mit width wie R
         return [s.rjust(w) for s in out]
     out = [_as_str(v) for v in vals]
     if all(v is None or (isinstance(v, _dt.date) and not isinstance(v, _dt.datetime))
            or (isinstance(v, np.datetime64) and np.datetime_data(v.dtype)[0] == "D") for v in vals):
-        return out   # Datumswerte ohne gemeinsame Breite wie R format.Date (seit 1.6.4 mit Jahren ohne Auffüllen, C-005)
-    # Anzeigebreite wie R (seit 1.6.5, CR2-D-13: _fmt._strwid statt Zeichenzahl; breite Zeichen zählen 2)
+        return out   # Datumswerte ohne gemeinsame Breite wie R format.Date (seit 1.6.4 mit Jahren ohne Auffüllen)
+    # Anzeigebreite wie R (seit 1.6.5: _fmt._strwid statt Zeichenzahl; breite Zeichen zählen 2)
     wd = [_fmt._strwid(s) for s in out]
     w = max(width or 0, max(wd))
     return [s + " " * (w - k) for s, k in zip(out, wd)]
@@ -180,7 +180,7 @@ def r_format1(x: Any, **kw) -> str:
 
 def _r_date_text(z: int) -> str:
     """Datumstext wie R as.character/format für Tage seit 1970-01-01: ``"%d-%02d-%02d"`` mit dem Jahr ohne Auffüllen
-    (``"53-06-19"``, ``"-1-01-01"``, ``"12345-01-01"``). Seit 1.6.4 (C-005, Entscheidung 97); bis 1.6.3 ISO-Text mit
+    (``"53-06-19"``, ``"-1-01-01"``, ``"12345-01-01"``). Seit 1.6.4; bis 1.6.3 ISO-Text mit
     vierstelligem Jahr bzw. Fehler außerhalb 1–9999."""
     z += 719468
     era = z // 146097
@@ -203,7 +203,7 @@ def _date_days(v: Any) -> int:
 
 
 def _as_str(v: Any) -> str:
-    if v is None or v is pd.NaT:   # pd.NaT wie NA (seit 1.6.5, CR2-X8-3; bis 1.6.4 Rohfehler aus toordinal)
+    if v is None or v is pd.NaT:   # pd.NaT wie NA (seit 1.6.5; bis 1.6.4 Rohfehler aus toordinal)
         return "NA"
     if isinstance(v, str):
         return v
@@ -217,7 +217,7 @@ def _as_str(v: Any) -> str:
             if v == d:
                 return _r_date_text(_date_days(d))
             v = _dt.datetime(1970, 1, 1) + _dt.timedelta(microseconds=int(v.astype("datetime64[us]").astype(np.int64)))
-        if isinstance(v, _dt.datetime):   # seit 1.6.4 wie R as.character(<POSIXct>) (C-050)
+        if isinstance(v, _dt.datetime):   # seit 1.6.4 wie R as.character(<POSIXct>)
             if (v.hour, v.minute, v.second, v.microsecond) == (0, 0, 0, 0):
                 return _r_date_text(_date_days(v))
             return _r_date_text(_date_days(v)) + v.strftime(" %H:%M:%S")
@@ -246,7 +246,7 @@ _DEP_ESC = {"\a": "\\a", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t
 
 
 def r_deparse_str(s: str) -> str:
-    """Text in Anführungszeichen wie R ``deparse`` (EncodeString in UTF-8; seit 1.6.4, C-089): ``\\``, ``\"`` und
+    """Text in Anführungszeichen wie R ``deparse`` (EncodeString in UTF-8; seit 1.6.4): ``\\``, ``\"`` und
     ``\\a \\b \\f \\n \\r \\t \\v``, andere ASCII-Steuerzeichen oktal (``\\001``), nicht druckbare Zeichen als
     ``\\uxxxx``/``\\Uxxxxxxxx``, ungültige Bytes (als Ersatzzeichen U+DC80 … U+DCFF) als ``\\xNN``; ``$`` bleibt."""
     from ._wctype import iswprint
@@ -274,13 +274,13 @@ def r_deparse(x: Any) -> str:
     def one(v, all_na=False):
         if v is None:
             return "NA"
-        if isinstance(v, str):   # seit 1.6.4 wie R mit Steuerzeichen (C-089)
+        if isinstance(v, str):   # seit 1.6.4 wie R mit Steuerzeichen
             return r_deparse_str(v)
         if isinstance(v, (bool, np.bool_)):
             return "TRUE" if v else "FALSE"
         if isinstance(v, (_dt.date, np.datetime64)):
             return '"%s"' % _as_str(v)
-        if isinstance(v, (int, np.integer)) and abs(int(v)) < 2 ** 31:   # wie R-integer (Entscheidung 63, C-090)
+        if isinstance(v, (int, np.integer)) and abs(int(v)) < 2 ** 31:   # wie R-integer
             return str(int(v))
         if _is_num(v):
             f = _flt(v)
@@ -298,7 +298,7 @@ def r_deparse(x: Any) -> str:
         return "NULL"
     if not isinstance(x, (dict, list, tuple, np.ndarray)):
         x = _rp_vals([x], "r_deparse")[0]
-        if _is_day(x):                    # seit 1.6.4 wie R (RP, C-049): structure(<Tage>, class = "Date")
+        if _is_day(x):                    # seit 1.6.4 wie R (RP): structure(<Tage>, class = "Date")
             return 'structure(%s, class = "Date")' % one(NA_REAL if _day_na(x) else float(_date_days(x)), True)
     if isinstance(x, dict):
         if not x:
@@ -309,7 +309,7 @@ def r_deparse(x: Any) -> str:
         if not vals:
             if isinstance(x, (list, tuple)):
                 return "NULL"
-            # seit 1.6.5 (CR2-C-11): leeres Feld nach Elementtyp wie R (bis 1.6.4 immer "numeric(0)")
+            # seit 1.6.5: leeres Feld nach Elementtyp wie R (bis 1.6.4 immer "numeric(0)")
             k = x.dtype.kind
             if k == "M":
                 return 'structure(numeric(0), class = "Date")'
@@ -318,7 +318,7 @@ def r_deparse(x: Any) -> str:
         if any(isinstance(v, (list, tuple, dict)) for v in vals):
             return "list(" + ", ".join(r_deparse(v) for v in vals) + ")"
         vals = _rp_vals(vals, "r_deparse")
-        # seit 1.6.4 wie R (RP, C-049): Datumsvektor als structure(c(<Tage>), class = "Date"); mit Text wie c() alles
+        # seit 1.6.4 wie R (RP): Datumsvektor als structure(c(<Tage>), class = "Date"); mit Text wie c() alles
         # als Text (bis 1.6.3 Datum als Text in Anführungszeichen, Zahlen neben Text ohne Anführungszeichen)
         if all(v is None or _is_day(v) for v in vals) and any(v is not None for v in vals):
             d = [NA_REAL if v is None or _day_na(v) else float(_date_days(v)) for v in vals]
@@ -364,7 +364,7 @@ def _sp_scalar(v: Any):
         s = _as_str(v)
         if isinstance(v, np.datetime64) and np.isnat(v):   # NaT wie bis 1.6.3 (eigener Befund)
             return (5, float((_dt.date.fromisoformat(s) - _dt.date(1970, 1, 1)).days), [s])
-        return (5, float(_date_days(v)), [s])   # seit 1.6.4 ohne date.fromisoformat (C-005)
+        return (5, float(_date_days(v)), [s])   # seit 1.6.4 ohne date.fromisoformat
     return (3, None, [str(v)])
 
 

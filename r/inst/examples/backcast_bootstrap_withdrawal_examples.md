@@ -90,7 +90,7 @@ cfg <- bootstrap_config(
 )
 
 # Signale bekommen den Pfad als data.frame mit den Spalten us, eu, eu_l2, rate;
-# TTR::SMA() aus dem separat zu installierenden Paket TTR (keine Abhängigkeit
+# TTR::SMA() aus dem separat zu installierenden R-Paket „TTR“ (keine Abhängigkeit
 # von SimLev; install.packages("TTR"))
 sma_eur <- function(df, n = 310) {
   s <- TTR::SMA(df$eu, n = n)

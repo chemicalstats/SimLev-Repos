@@ -42,6 +42,17 @@ unterschreiten.
 Mit \code{params = list(L = "auto")} bzw. \code{list(block_length = "auto")}
 verwenden \code{\link[=bootstrap]{bootstrap()}} und \code{\link[=bootstrap_study]{bootstrap_study()}} diese Schaetzung (Maximum
 ueber alle Indizes, jeweils fuer Log-Renditen und deren Betraege).
+
+Wahl des Lagfensters (Regel von Patton, Politis & White): \eqn{\hat m} ist
+der kleinste Lag \eqn{k}, ab dem \eqn{\lceil K_N \rceil} aufeinanderfolgende
+Autokorrelationen (Lags \eqn{k} bis \eqn{k + \lceil K_N \rceil - 1}) dem Betrag
+nach unter \eqn{c \sqrt{\log_{10} n / n}} liegen; gibt es keinen solchen
+Lauf, gilt der groesste auffaellige Lag (ohne auffaelligen Lag 1). Das
+Fenster ist \eqn{M = \min(2 \hat m, \lfloor \lceil \sqrt n \rceil + K_N \rfloor)}.
+So rechnen Pattons eigener Code und die Pakete np (\code{b.star}) und arch
+(\code{optimal_block_length}). Liest man den Aufsatztext als den Lag vor
+diesem Lauf (so das R-Paket blocklength), wird die Blocklaenge in
+Beispielen bis etwa 1 \% kleiner, oft ist sie gleich.
 }
 \examples{
 set.seed(1); x <- arima.sim(list(ar = 0.5), 2000)

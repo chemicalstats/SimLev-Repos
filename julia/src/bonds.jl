@@ -19,21 +19,21 @@ const DP = SimLev.DataPrep
 const BC = SimLev.Backcast
 using ..SimLev: chk_cols, chk_df, chk_len, chk_msg, chk_name1, chk_num1, chk_numvec, chk_scalar, chk_stop
 
-"data nur als RFrame mit Spalte date (seit 1.6.4, Entscheidung 6; R: .idx_data)."
+"data nur als RFrame mit Spalte date (seit 1.6.4; R: .idx_data)."
 function _idx_data(data, fn)
     @nospecialize
     chk_df(data, fn, "data")
     chk_cols(data, ["date"], fn)
-    data["date"] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, "date")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
-    nrow(data) == 0 && chk_stop("zeilen_keine", fn, "data")   # seit 1.6.4 Fehler (Entscheidung 25; bis 1.6.3 R 100)
-    # seit 1.6.5 (CR2-V1-4, CR2-V3-4): Datum aufsteigend und ohne NA (bis 1.6.4 gingen negative Tageszahlen still ein)
+    data["date"] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, "date")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
+    nrow(data) == 0 && chk_stop("zeilen_keine", fn, "data")   # seit 1.6.4 Fehler (bis 1.6.3 R 100)
+    # seit 1.6.5: Datum aufsteigend und ohne NA (bis 1.6.4 gingen negative Tageszahlen still ein)
     d = DP._days(DP._to_date(DP._col(DP._as_frame(data), "date"), "data\$date"))
     (any(isnan, d) || any(k -> d[k+1] < d[k], 1:length(d)-1)) && chk_stop("e3.datum", fn)
     return data
 end
 
 """Stufentabelle (RFrame(date, Wert) oder benannter Vektor mit Datumsnamen), die erst nach dem ersten Datentag
-beginnt: Warnung (seit 1.6.5, CR2-V3-4 Punkt 4, Entscheidung 189; R `.step_start_warn`); ungültige Tabellen meldet
+beginnt: Warnung (seit 1.6.5; R `.step_start_warn`); ungültige Tabellen meldet
 danach `_resolve_series` wie bisher."""
 function _step_start_warn(x, data, fn, arg)
     @nospecialize
@@ -68,10 +68,10 @@ function _step_start_warn(x, data, fn, arg)
     return nothing
 end
 
-"Spalte numerisch (eine Spalte nur aus NA zählt als Zahlenspalte, Entscheidung 14)."
+"Spalte numerisch (eine Spalte nur aus NA zählt als Zahlenspalte)."
 function _idx_numcol(data, col, fn)
-    data[col] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, col)   # Entscheidung 15
-    all(ismissing, data[col]) && return nothing   # nur NA: Zahlenspalte (Entscheidung 14)
+    data[col] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", fn, col)
+    all(ismissing, data[col]) && return nothing   # nur NA: Zahlenspalte
     kind, arr = SimLev._column(data[col])
     (kind == :numeric || (kind == :logical && all(ismissing, arr))) || chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
     return nothing
@@ -82,14 +82,14 @@ prüft _resolve_series. nothing (R NULL) fehlt; ein Wahrheitswert ist wie in R n
 function _idx_rate(x, data, fn, arg)
     @nospecialize
     x === nothing && chk_stop("fehlt", fn, arg)
-    x isa RFrame && for k in SimLev.names(x); SimLev.chk_col_nofactor(x, k, fn); end   # Entscheidung 15 (R .no_factor_df)
-    SimLev.chk_nofactor(x, fn, arg)   # Entscheidung 15
+    x isa RFrame && for k in SimLev.names(x); SimLev.chk_col_nofactor(x, k, fn); end   # R .no_factor_df
+    SimLev.chk_nofactor(x, fn, arg)
     x1 = chk_scalar(x)
     if x1 isa AbstractString
         chk_name1(x1, fn, arg)
         x1 in SimLev.names(data) && _idx_numcol(data, String(x1), fn)
     elseif x1 isa Bool
-        chk_stop("a.m_idx_rate", arg, SimLev.nrow(data))
+        chk_stop("m.resolve_series", arg, SimLev.nrow(data))
     elseif x1 isa Real || x1 === missing
         chk_num1(x1, fn, arg)
     end
@@ -98,7 +98,7 @@ end
 
 const RL = SimLev.RLibm   # libm wie R (glibc), Skalarkerne ohne Warnung
 
-"""Modifizierte Duration der Par-Anleihe geschlossen (seit 1.6.4, K43 T1-R3, Entscheidung 136; R `.bond_dur`):
+"""Modifizierte Duration der Par-Anleihe geschlossen (seit 1.6.4; R `.bond_dur`):
 `-expm1(-n log1p(i)) / (i m)`, bei `i == 0` die Laufzeit, NA und NaN ergeben NA."""
 function _bond_dur(i::AbstractVector{Float64}, n, maturity, m)
     out = Vector{Float64}(undef, length(i))
@@ -109,7 +109,7 @@ function _bond_dur(i::AbstractVector{Float64}, n, maturity, m)
     return out
 end
 
-"""Konvexität der Par-Anleihe geschlossen bzw. als Reihe für `|i| (n + 1) < 0.05` (seit 1.6.4, K43 T1-R3; R
+"""Konvexität der Par-Anleihe geschlossen bzw. als Reihe für `|i| (n + 1) < 0.05` (seit 1.6.4; R
 `.bond_cvx`, gleiche Rechenfolge)."""
 function _bond_cvx(i::AbstractVector{Float64}, n, m)
     out = Vector{Float64}(undef, length(i))
@@ -133,7 +133,7 @@ function _bond_cvx(i::AbstractVector{Float64}, n, m)
     return out
 end
 
-"""Kurs einer Anleihe je 1 Nominal (R: `.bond_price`), elementweise; seit 1.6.5 (CR2-X44-1) über `L = log1p(i)`:
+"""Kurs einer Anleihe je 1 Nominal (R: `.bond_price`), elementweise; seit 1.6.5 über `L = log1p(i)`:
 Abzinsung `exp(-n L)`, Rentenbarwert `-expm1(-n L) / i` (bei `i == 0`: `n`), ohne Auslöschung bei sehr kleinen
 Renditen (bis 1.6.4 `(1 + i)^(-n)` und `(1 - dis) / i` mit Schwelle 1e-10)."""
 function _bond_price(y::Vector{Float64}, coupon::Vector{Float64}, maturity::Float64, m::Float64)
@@ -150,7 +150,7 @@ function _bond_price(y::Vector{Float64}, coupon::Vector{Float64}, maturity::Floa
 end
 _bond_price(y, coupon, maturity, m) = _bond_price(Vector{Float64}(y), Vector{Float64}(coupon), Float64(maturity), Float64(m))
 
-# seit 1.6.5 (CR2-V3-1): Schleifen hinter einer Funktionsgrenze mit festen Typen (bis 1.6.4 über untypisierte Werte
+# seit 1.6.5: Schleifen hinter einer Funktionsgrenze mit festen Typen (bis 1.6.4 über untypisierte Werte
 # aus _resolve_series, 9-mal langsamer); gleiche Rechenfolge
 function _mm_returns(i::Vector{Float64}, d::Vector{Float64}, spread::Float64, basis::Float64)
     n = length(i)
@@ -230,7 +230,7 @@ function index_bond(data, yield; maturity = 10, coupon_frequency = 1,
     _step_start_warn(yield, data, fn, "yield")
     y = Vector{Float64}(BC._resolve_series(yield, data, "yield")) ./ 100
     m = coupon_frequency
-    # seit 1.6.4 (K43 T1-R8): Renditen von -100 % je Kuponperiode oder weniger ablehnen (wie R und Python)
+    # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ablehnen (wie R und Python)
     iy = y ./ Float64(m)   # i = y / m je Tag (Float64(m): gleiche Werte, typstabil)
     any(<=(-1), iy) && chk_stop("ut1.rendite", fn)
     d = DP._days(DP._to_date(DP._col(data, "date"), "data\$date"))
@@ -242,7 +242,7 @@ function index_bond(data, yield; maturity = 10, coupon_frequency = 1,
     if method == "exact"
         price = _bond_price(y, c0, maturity, m)
     else
-        # seit 1.6.4 (K43 T1-R3, Entscheidung 136) Duration und Konvexität geschlossen
+        # seit 1.6.4 Duration und Konvexität geschlossen
         i0 = n == 0 ? Float64[] : vcat(iy[1], iy[1:n-1])   # y0 / m
         dur = _bond_dur(i0, nm, maturity, m)
         cvx = _bond_cvx(i0, nm, m)
@@ -252,8 +252,8 @@ function index_bond(data, yield; maturity = 10, coupon_frequency = 1,
     r = Float64[price[i] - 1 + c0[i] * dt[i] for i in 1:n]
     n > 0 && (r[1] = 0.0)
     out = start .* SimLev.RBase.r_cumprod(1 .+ r)
-    dur = _bond_dur(iy, nm, maturity, m)   # seit 1.6.4 geschlossen (K43 T1-R3)
-    cvx = _bond_cvx(iy, nm, m)             # seit 1.6.5 (Entscheidung 151): Konvexität je Tag
+    dur = _bond_dur(iy, nm, maturity, m)   # seit 1.6.4 geschlossen
+    cvx = _bond_cvx(iy, nm, m)             # seit 1.6.5: Konvexität je Tag
     return RVector(out; attrs = Dict{String,Any}("duration" => dur, "convexity" => cvx))
 end
 
@@ -304,7 +304,7 @@ function index_money_market(data, rate; spread = 0, basis = 360, start = 100)
     _step_start_warn(rate, data, fn, "rate")
     i = Vector{Float64}(BC._resolve_series(rate, data, "rate"))
     d = Vector{Float64}(DP._days(DP._to_date(DP._col(data, "date"), "data\$date")))
-    # seit 1.6.5 (CR2-V3-4 Punkt 3, wie Entscheidung 186 M8): Zinsreihe ohne Lücken, Tagesfaktor > 0
+    # seit 1.6.5: Zinsreihe ohne Lücken, Tagesfaktor > 0
     raw = (rate isa AbstractString && rate in SimLev.names(data)) ?
           [SimLev._isna(v) ? NaN : Float64(v) for v in DP._col(data, rate)] : i
     k = findfirst(isnan, raw)
@@ -366,7 +366,7 @@ function index_currency_hedged(data, local_, domestic_rate, foreign_rate; cost =
         chk_cols(data, [local_], fn)
         _idx_numcol(data, String(local_), fn)
     else
-        SimLev.chk_nofactor(local_, fn, "local")   # Entscheidung 15
+        SimLev.chk_nofactor(local_, fn, "local")
         local_ isa AbstractMatrix && chk_stop("zahlen", fn, "local")
         chk_numvec(local_, fn, "local")
         chk_len(local_ isa Union{AbstractVector,Tuple} ? local_ : [local_], nrow(data), fn, "local")
@@ -379,7 +379,7 @@ function index_currency_hedged(data, local_, domestic_rate, foreign_rate; cost =
     data = DP._as_frame(data)
     x = local_ isa AbstractString ? DP._as_numeric(DP._col(data, local_)) : DP._as_numeric(local_)
     x = Vector{Float64}(BC._fill_na(x, "locf"))
-    # seit 1.6.5 (CR2-V1-4): Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
+    # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
     ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), x)
     ib === nothing || chk_stop("a.werte_positiv", fn, "local", ib)
     _step_start_warn(domestic_rate, data, fn, "domestic_rate")

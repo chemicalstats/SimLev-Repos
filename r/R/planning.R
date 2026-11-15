@@ -84,7 +84,7 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
   o <- if (!is.null(dd)) order(dd) else seq_len(n)
   if (type == "prices" && !is.null(dd) && anyDuplicated(dd))
     chk_stop("rs.preise_doppelt", fn)
-  # seit 1.6.5 (CR2-E-8): Werte > 0 (Brutto-Renditen bzw. Kurse), bei Renditen Median >= 0.5, mindestens 2 Zeilen
+  # seit 1.6.5: Werte > 0 (Brutto-Renditen bzw. Kurse), bei Renditen Median >= 0.5, mindestens 2 Zeilen
   # bzw. eine Datumsspanne > 0 (bis 1.6.4 Unsinn bzw. Inf/NaN ohne klare Meldung)
   for (k in columns) {
     v <- as.numeric(data[[k]]); v <- v[!is.na(v)]
@@ -94,7 +94,7 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
   }
   span <- if (!is.null(dd)) as.numeric(max(dd, na.rm = TRUE) - min(dd, na.rm = TRUE)) else NA
   if (is.null(ppy) && !is.null(dd) && !(span > 0)) chk_stop("b1.ssr_kurz", fn)
-  # seit 1.6.5 (CR2-E-7, Entscheidung 185 K4): n - 1 Abstaende auch bei Renditen (bis 1.6.4 n Renditen auf n - 1
+  # seit 1.6.5: n - 1 Abstaende auch bei Renditen (bis 1.6.4 n Renditen auf n - 1
   # Abstaende: Zielrendite bei Jahresdaten 3.59 statt 4 %)
   if (is.null(ppy)) ppy <- if (!is.null(dd)) (n - 1) / (span / 365.25) else 252
   shift <- stats::setNames(numeric(length(columns)), columns)
@@ -102,7 +102,7 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
     v <- as.numeric(data[[k]])
     if (type == "returns") g_hist <- mean(log(v), na.rm = TRUE)
     else {
-      # seit 1.6.5 (CR2-E-9): mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs ueber ihren Zeilenabstand
+      # seit 1.6.5: mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs ueber ihren Zeilenabstand
       # (bis 1.6.4 Mittel der Differenzen: eine Luecke liess die Rendite darueber fallen)
       vo <- v[o]; ok <- which(!is.na(vo)); a <- ok[1L]; b <- ok[length(ok)]
       g_hist <- (log(vo[b]) - log(vo[a])) / (b - a)
@@ -127,11 +127,11 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
   V <- vapply(columns, function(k) .fill_na(as.numeric(df[[k]]), "locf", keep_leading = TRUE)[end], numeric(length(end)))
   if (!is.matrix(V)) V <- matrix(V, ncol = length(columns), dimnames = list(NULL, columns))
   de <- d[end]
-  # seit 1.6.5 (CR2-K-3, Entscheidung 189): verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
+  # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
   # (bis 1.6.4 still Renditen 0, negativ oder Inf)
   for (j in seq_along(columns)) .wd_check_level(V[, j], de, columns[j], fn %||% "portfolio_returns")
   G <- V[-1, , drop = FALSE] / V[-nrow(V), , drop = FALSE]
-  # seit 1.6.5 (CR2-K-1, Entscheidung 189): Rendite ueber eine fehlende Periode entfaellt, mit Hinweis (bis 1.6.4 still
+  # seit 1.6.5: Rendite ueber eine fehlende Periode entfaellt, mit Hinweis (bis 1.6.4 still
   # als eine Periode gezaehlt, z. B. Kurs Ende 2016 / Ende 2014 als Jahresrendite)
   lt <- as.POSIXlt(de)
   pn <- switch(frequency, year = lt$year, quarter = lt$year * 4L + lt$mon %/% 3L, month = lt$year * 12L + lt$mon)
@@ -266,14 +266,14 @@ bootstrap_pooled <- function(datasets, columns, weights = NULL, inflation = NULL
   }
   ppy <- .wd_ppy(frequency)
   chk_int1(n, fn, "n", lo = 1)
-  chk_max(n, SL_MAX_N, fn, "n")        # seit 1.6.4 (Entscheidung 16)
-  # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (Entscheidungen 46 und 47; vorher
+  chk_max(n, SL_MAX_N, fn, "n")        # seit 1.6.4
+  # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (vorher
   # Baustein e3.jahre_perioden: jede Zahl > 0, die ganze Perioden ergab)
   chk_jahre(years, fn, "years")
-  # seit 1.6.5 (Entscheidung 173): Pfadlaenge wahlweise in Perioden von frequency (periods; years dann nur 30)
+  # seit 1.6.5: Pfadlaenge wahlweise in Perioden von frequency (periods; years dann nur 30)
   .chk_periods(years, periods, fn, ppy = ppy)
   chk_num1(L, fn, "L", lo = 1, null_ok = TRUE)
-  if (!is.null(L)) chk_max(L, SL_MAX_JAHRE * ppy, fn, "L")   # seit 1.6.4 hoechstens 100 Jahre in Perioden (K43 T2-N1)
+  if (!is.null(L)) chk_max(L, SL_MAX_JAHRE * ppy, fn, "L")   # seit 1.6.4 hoechstens 100 Jahre in Perioden
   if (!is.null(country_weights)) {
     nc0 <- length(datasets); cw0 <- country_weights
     if (!(is.numeric(cw0) && length(cw0) == nc0 && all(is.finite(cw0)) && all(cw0 >= 0) && sum(cw0) > 0))
@@ -313,7 +313,7 @@ bootstrap_pooled <- function(datasets, columns, weights = NULL, inflation = NULL
   nper <- if (is.null(periods)) as.integer(years * ppy) else as.integer(periods); nc <- length(G)
   cw <- country_weights %||% rep(1 / nc, nc); cw <- cw / sum(cw)
   S <- .sl_main_stream(seed, "bootstrap_pooled")                                    # Hauptstrom
-  # seit 1.6.5 (Paket E, K40/CR2-6) im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Laenge
+  # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Laenge
   # 1 + rgeom(1 / L) und Startzeile, dieselben Zuege in derselben Reihenfolge wie bis 1.6.4 die Schleife hier (je Zug
   # ein Aufruf); Land und Zeile je Periode und Pfad als nper x n-Matrizen
   draw <- .sl_draw(C_sl_pooled_draw, S, as.double(vapply(G, nrow, 0L)), as.double(cw), as.double(L), as.double(nper),
@@ -512,14 +512,14 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
   num1 <- function(v) is.numeric(v) && length(v) == 1L && is.finite(v)
   if (!is.numeric(R) || !S || !K || any(!is.finite(R)) || any(R < 0))
     chk_stop("ut2.goal_returns", "planning_goal")
-  # Meldungen ohne den Eingabewert (seit 1.6.4, Entscheidung 8); n_grid und n_sim seit 1.6.4 ganzzahlig
+  # Meldungen ohne den Eingabewert (seit 1.6.4); n_grid und n_sim seit 1.6.4 ganzzahlig
   if (!num1(start_value) || start_value <= 0) chk_stop("ut2.geldbetrag_gt0", "planning_goal", "start_value")
   if (!num1(goal) || goal < 0) chk_stop("ut2.geldbetrag_ge0", "planning_goal", "goal")
   if (!num1(horizon) || horizon < 1 || horizon != round(horizon))
     chk_stop("ganz", "planning_goal", "horizon", "1")
   if (!num1(n_grid) || n_grid < 2 || n_grid != round(n_grid)) chk_stop("ganz", "planning_goal", "n_grid", "2")
   if (!num1(n_sim) || n_sim < 1 || n_sim != round(n_sim)) chk_stop("ganz", "planning_goal", "n_sim", "1")
-  # seit 1.6.4 Obergrenzen (Entscheidungen 16 und 46; horizon in Perioden wie path_length: 36 600 = 100 Jahre in Tagen)
+  # seit 1.6.4 Obergrenzen (horizon in Perioden wie path_length: 36 600 = 100 Jahre in Tagen)
   chk_max(horizon, SL_MAX_TAGE, "planning_goal", "horizon")
   chk_max(n_grid, SL_MAX_GITTER, "planning_goal", "n_grid")
   chk_max(n_sim, SL_MAX_N, "planning_goal", "n_sim")
@@ -531,7 +531,7 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
   wmax <- max(goal, start_value) * 20
   wmin <- max(1e-6, min(c(goal, start_value)[c(goal, start_value) > 0]) / 1000)
   # Ziel und Startwert als exakte Rasterpunkte (Stufe der Zielfunktion liegt auf dem Raster)
-  # seit 1.6.5 (CR2-C-6): Rasterpunkte relativ naeher als 1e-12 an Ziel oder Startwert entfallen (bis 1.6.4 lagen sie
+  # seit 1.6.5: Rasterpunkte relativ naeher als 1e-12 an Ziel oder Startwert entfallen (bis 1.6.4 lagen sie
   # z. B. 5 ulp daneben und ergaben je Fall hunderte Warnungen "collapsing to unique 'x' values")
   ex <- c(if (goal > 0) goal, start_value)
   g0 <- exp(seq(log(wmin), log(wmax), length.out = n_grid))
@@ -566,8 +566,7 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
   p_sim <- mean(sim$success); se <- sqrt(p_sim * (1 - p_sim) / n_sim)
   tol <- 4 * sqrt(max(p_sim * (1 - p_sim), 1 / n_sim) / n_sim) + 0.01
   if (abs(p_dp - p_sim) > tol)
-    warning(sprintf(paste0("planning_goal: DP-Wert %.1f %% weicht von der Vorw\u00e4rtssimulation %.1f %% ab; ",
-                           "probability ist der simulierte Wert (n_grid erh\u00f6hen)."), 100 * p_dp, 100 * p_sim))
+    warning(chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim))
   structure(list(probability = p_sim, probability_se = se, probability_dp = p_dp, static = static, policy = pol, grid = grid, value = Vt,
                  simulation = sim, goal = goal, start_value = start_value, horizon = horizon,
                  contributions = cf, candidates = colnames(R)), class = "SimLevGoalPlan")
@@ -591,7 +590,7 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
 #' @keywords internal
 #' @export
 print.SimLevGoalPlan <- function(x, ...) {
-  # Leerzeichen als Tausendertrenner; seit 1.6.5 (CR2-X37-2) ueber "f" (bis 1.6.4 "d": ab 2^31 "NA")
+  # Leerzeichen als Tausendertrenner; seit 1.6.5 ueber "f" (bis 1.6.4 "d": ab 2^31 "NA")
   eur <- function(v) formatC(round(v), format = "f", digits = 0, big.mark = " ")
   cat(sprintf("Zielplanung: Ziel %s in %d Perioden, Start %s%s\n", eur(x$goal), x$horizon, eur(x$start_value),
               if (any(x$contributions != 0)) sprintf(", Zahlungen %s je Periode", paste(eur(unique(x$contributions)), collapse = "/")) else ""))

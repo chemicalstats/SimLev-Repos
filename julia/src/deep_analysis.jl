@@ -292,8 +292,7 @@ function _da_series(x, name::AbstractString)
         x = _as_frame(x)
         nms = names(x)
         if !("date" in nms)
-            _stop(_sp("'%s': data.frame braucht eine Spalte 'date' (vorhanden: %s)%s.", name, join(nms, ", "),
-                      length(nms) == 1 ? "; nur eine Spalte: Trennzeichen prüfen (Semikolon-Dateien mit Semikolon als Trennzeichen und Dezimalkomma einlesen)" : ""))   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+            _stop(chk_msg("c.m_da_series", name, join(nms, ", "), length(nms) == 1 ? "; nur eine Spalte: Trennzeichen prüfen (Semikolon-Dateien mit Semikolon als Trennzeichen und Dezimalkomma einlesen)" : ""))   # seit 1.6.5 sprachneutral
         end
         vc = if "value" in nms
             "value"
@@ -301,20 +300,20 @@ function _da_series(x, name::AbstractString)
             txt = _strs(SimLev.DataPrep._num_text_cols(x, "date"))
             isempty(txt) || SimLev.DataPrep._num_text_stop(x, txt, name)
             num = [k for k in nms if _col_is_numeric(x[k]) && k != "date"]
-            isempty(num) && _stop(_sp("'%s': keine numerische Wertspalte gefunden.", name))
+            isempty(num) && _stop(chk_msg("c.m_da_series_2", name))
             length(num) > 1 && _message(_sp("Hinweis: '%s': Wertspalte '%s' verwendet (weitere numerische Spalten: %s).",
                                             name, num[1], join(num[2:end], ", ")))
             num[1]
         end
         col = x[vc]
-        col isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", "result_analysis", vc)   # Entscheidung 15 (wie R und Python; seit 1.6.4, K43 KE)
+        col isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", "result_analysis", vc)   # wie R und Python; seit 1.6.4
         if !_col_is_numeric(col)
             sub = SimLev.RFrame(vc => col)
             isempty(_strs(SimLev.DataPrep._num_text_cols(sub))) || SimLev.DataPrep._num_text_stop(x, [vc], name)
-            _stop(_sp("'%s': Wertspalte '%s' ist nicht numerisch.", name, vc))   # seit 1.6.4 ohne Klasse
+            _stop(chk_msg("c.m_da_series_3", name, vc))   # seit 1.6.4 ohne Klasse
         end
         v = _as_numeric_col(col)
-        x["date"] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", "result_analysis", "date")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+        x["date"] isa SimLev.RFmt.RFactor && chk_stop("spalte_faktor", "result_analysis", "date")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
         d = _to_date_days(x["date"], "'$name': Spalte 'date'")
         fm = get(SimLev.attrs(x), "filled", nothing)
         fl = fill(false, length(v))
@@ -329,13 +328,13 @@ function _da_series(x, name::AbstractString)
         end
         idx = findall(!isnan, d)
         idx = idx[sortperm(d[idx]; alg = MergeSort)]
-        # seit 1.6.5 (CR2-D-10): Hinweis auf Zeilen ohne Datum
+        # seit 1.6.5: Hinweis auf Zeilen ohne Datum
         length(idx) < length(d) && _message(chk_msg("c.da_ohne_datum", name, length(d) - length(idx)))
         d = d[idx]; v = v[idx]; fl = fl[idx]
         dup = SimLev.DataPrep._duplicated(d; from_last = true)   # duplicated(d, fromLast = TRUE) (seit 1.6.4 eine Fassung)
         if any(dup)
             _message(_sp("Hinweis: '%s' hat %d doppelte Daten; der letzte Wert je Datum wird verwendet.", name, count(dup)))
-            # seit 1.6.5 (CR2-D-10): je Datum der letzte vorhandene Wert (R .da_series)
+            # seit 1.6.5: je Datum der letzte vorhandene Wert (R .da_series)
             sel = Int[]
             i = 1
             while i <= length(d)
@@ -350,7 +349,7 @@ function _da_series(x, name::AbstractString)
             d = d[sel]; v = v[sel]; fl = fl[sel]
         end
         has = findall(!isnan, v)
-        isempty(has) && _stop(_sp("'%s': Wertspalte '%s' hat keine Werte.", name, vc))
+        isempty(has) && _stop(chk_msg("c.m_da_series_4", name, vc))
         r = has[1]:has[end]
         d = d[r]; v = v[r]; fl = fl[r]
         if any(isnan, v)
@@ -359,13 +358,12 @@ function _da_series(x, name::AbstractString)
         end
         bad = findall(e -> !isfinite(e) || e <= 0, v)
         if !isempty(bad)
-            _stop(_sp("'%s': Wertspalte '%s' muss positive Niveaus enthalten (Kurse oder Indexstände, keine Renditen); %d Werte nicht endlich oder <= 0, z. B. am %s.",
-                      name, vc, length(bad), _fmt_date1(d[bad[1]])))   # seit 1.6.4 ohne den Wert
+            _stop(chk_msg("m.da_series", name, vc, length(bad), _fmt_date1(d[bad[1]])))   # seit 1.6.4 ohne den Wert
         end
-        length(v) < 2 && _stop(_sp("'%s': mindestens zwei Daten mit Wert nötig.", name))
+        length(v) < 2 && _stop(chk_msg("c.m_da_series_5", name))
         return DASeries(name, d, v, collect(Bool, fl), nothing, nothing, nothing, nothing, nothing)
     end
-    _stop(_sp("'%s' muss ein SimLevResult oder ein data.frame(date, value) sein.", name))
+    _stop(chk_msg("c.m_da_series_6", name))
 end
 
 """
@@ -409,8 +407,7 @@ function _da_deflate(s::DASeries, inflation)
     end
     if any(isnan, cpi)
         ok = findall(!isnan, cpi)
-        _stop(_sp("inflation: Preisindex erst ab %s bekannt, die Reihe '%s' beginnt am %s.",
-                  isempty(ok) ? "NA" : _fmt_date1(d[ok[1]]), s.name, _fmt_date1(d[1])))
+        _stop(chk_msg("m.da_deflate", isempty(ok) ? "NA" : _fmt_date1(d[ok[1]]), s.name, _fmt_date1(d[1])))
     end
     f = cpi ./ cpi[1]
     t = DASeries(s.name, s.date, s.value ./ f, s.filled, s.worth === nothing ? nothing : s.worth ./ f,
@@ -450,7 +447,7 @@ function _da_mwrr(s::DASeries)
     fi = [i for i in 2:n if fl[i] != 0]
     start = s.start_gross !== nothing ? s.start_gross : w[1]   # Start brutto wie cagr der Engine
     if isempty(fi)
-        # seit 1.6.5 (Entscheidung 200): Startbetrag brutto (Kaufkosten am Starttag zählen), bis dahin w[1]
+        # seit 1.6.5: Startbetrag brutto (Kaufkosten am Starttag zählen), bis dahin w[1]
         return (start > 0 && horizon > 0 && w[n] >= 0) ? SimLev._cagr_q(w[n] / start, horizon) : _NA
     end
     Float64(_xirr_rate(vcat(0.0, t[fi]), vcat(start, fl[fi]), w[n], horizon))
@@ -475,7 +472,7 @@ function _da_drawdowns(date, value, top = 10)
     end
     en = findall(neg .& .!nxt)
     seg = cumsum(neg .& .!prev)[neg]
-    # Tiefpunkt je Episode (erstes Minimum); seit 1.6.4 je Episode nur ihre Zeilen st..en (B-079; bis 1.6.3 je
+    # Tiefpunkt je Episode (erstes Minimum); seit 1.6.4 je Episode nur ihre Zeilen st..en (bis 1.6.3 je
     # Episode ein Vergleich über alle Zeilen, gleiche Indizes)
     tr = Int[st[k] - 1 + something(_which_min(view(dd, st[k]:en[k])), 0) for k in eachindex(st)]
     s0 = max.(1, st .- 1); rec = en .+ 1; opn = rec .> n
@@ -492,7 +489,7 @@ function _da_drawdowns(date, value, top = 10)
                   "depth" => depth[o], "days_to_trough" => dtt[o], "days_to_recover" => dtr[o], "days_total" => dtot[o])
 end
 
-# Kopf einer Tabelle aus _da_drawdowns(…, 1e6) wie _da_drawdowns(…, top) (seit 1.6.4, B-079): dieselben Spalten
+# Kopf einer Tabelle aus _da_drawdowns(…, 1e6) wie _da_drawdowns(…, top) (seit 1.6.4): dieselben Spalten
 # mit den ersten min(top, n) Zeilen
 function _da_dd_head(ddt, top)
     n = SimLev.nrow(ddt)
@@ -521,7 +518,7 @@ function _da_metrics(s::DASeries, rate, ppy, var_levels, dd_memo = nothing)
     r = Float64[vk[i] / vk[i-1] - 1 for i in 2:length(vk)]
     rfl = _da_rf(s.date, rate, kk, s.defl); rf = rfl["r"]
     yrs = (s.date[end] - s.date[1]) / 365.25
-    # seit 1.6.5 (Entscheidung 200, M4): bei einem Ergebnis von simulation() Bezug auf den Indexstand vor den
+    # seit 1.6.5: bei einem Ergebnis von simulation() Bezug auf den Indexstand vor den
     # Kaufkosten des Starttags (Basis 100 von result_index(), wie ttwror bzw. cagr der Engine); bis dahin val[1]
     b0 = s.result !== nothing ? 100.0 : val[1]
     tot = val[end] / b0 - 1
@@ -531,10 +528,11 @@ function _da_metrics(s::DASeries, rate, ppy, var_levels, dd_memo = nothing)
     down = ex[ex .< 0]
     peak = _cummax(val); dd = 1 .- val ./ peak
     mdd = _rmax(dd)
-    ulcer = sqrt(SimLev.r_mean(dd .* dd))
+    ddk = dd[kk]   # seit 1.6.6 nur Zeilen mit echten Werten (R .da_metrics)
+    ulcer = sqrt(SimLev.r_mean(ddk .* ddk))
     mr = _period_returns(_da_period_values(s.date, val, "month"))
     yr = _period_returns(_da_period_values(s.date, val, "year"))
-    # seit 1.6.4 je Stufe ein Quantil für VaR und CVaR (B-110; bis 1.6.3 zweimal, gleiche Werte)
+    # seit 1.6.4 je Stufe ein Quantil für VaR und CVaR (bis 1.6.3 zweimal, gleiche Werte)
     qd = Float64[_q1(r, a) for a in var_levels]
     var_d = Float64[-q for q in qd]
     cvar_d = Float64[-SimLev.r_mean(r[r .<= q]) for q in qd]
@@ -542,12 +540,12 @@ function _da_metrics(s::DASeries, rate, ppy, var_levels, dd_memo = nothing)
     var_m = Float64[-q for q in qm]
     cvar_m = Float64[-SimLev.r_mean(mr[mr .<= q]) for q in qm]
     ddt = _da_drawdowns(s.date, val, 1e6)
-    # seit 1.6.4 für die Tabelle drawdowns gemerkt (B-079; dort deren Kopf, gleiche stabile Sortierung)
+    # seit 1.6.4 für die Tabelle drawdowns gemerkt (dort deren Kopf, gleiche stabile Sortierung)
     dd_memo === nothing || SimLev.nrow(ddt) >= 1e6 || push!(dd_memo, (s, ddt))
     rf_ann = rfl["ann"]
     sdex = SimLev.r_sd(ex)
     mex = SimLev.r_mean(ex)
-    # seit 1.6.5 (CR2-I-6): Streuung im Rundungsrauschen gilt als 0 (R .da_metrics, Kern sd_eff)
+    # seit 1.6.5: Streuung im Rundungsrauschen gilt als 0 (R .da_metrics, Kern sd_eff)
     zero_vol = !(sdex > 16 * sqrt(length(ex)) * eps(Float64) * (1 + (isempty(ex) ? 0.0 : maximum(abs.(ex)))))
     nd = SimLev.nrow(ddt)
     neg = r[r .< 0]; pos = r[r .> 0]
@@ -599,8 +597,7 @@ function _da_benchmark(s::DASeries, b::DASeries, rate, ppy, cagr_s, cagr_b)
     vs = s.value[is]; vb = b.value[ib]
     keep = .!(s.filled[is][2:end] .| b.filled[ib][2:end])
     if count(keep) < 3
-        _stop(_sp("Benchmark '%s' und Reihe '%s' haben zu wenige gemeinsame Daten (%d gemeinsame Renditen, mindestens 3).",
-                  b.name, s.name, count(keep)))
+        _stop(chk_msg("m.da_benchmark", b.name, s.name, count(keep)))
     end
     kk = vcat(1, findall(keep) .+ 1)
     vsk = vs[kk]; vbk = vb[kk]
@@ -625,7 +622,7 @@ function _da_benchmark(s::DASeries, b::DASeries, rate, ppy, cagr_s, cagr_b)
             upc, dnc, upc - dnc, cagr_s - cagr_b, te,
             te > 0 ? SimLev.r_mean(rs .- rb) * ppy / te : _NA,
             sharpe_s * SimLev.r_sd(rb) * sqrt(ppy) + rf_ann,
-            !isnan(beta) && beta != 0 ? (SimLev.r_mean(es) * ppy) / beta : _NA]   # seit 1.6.4 NA wie R (Entscheidung 146)
+            !isnan(beta) && beta != 0 ? (SimLev.r_mean(es) * ppy) / beta : _NA]   # seit 1.6.4 NA wie R
 end
 
 "Monatsrenditen-Tabelle (Jahr x Monat, plus Jahr) als NamedMat."
@@ -694,7 +691,7 @@ _is_listlike(x) = (x isa AbstractDict && !_is_result(x)) || x isa AbstractVector
                   (x isa AbstractVector && !(x isa SimLev.RVector) &&
                    !(eltype(x) <: Union{Real,Missing,AbstractString,Date}))
 
-"""Namen und Elemente einer R-Liste (`names(x)` → nothing, wenn unbenannt). Seit 1.6.5 (K19, CR2-7): ein
+"""Namen und Elemente einer R-Liste (`names(x)` → nothing, wenn unbenannt). Seit 1.6.5: ein
 ungeordnetes `Dict` mit mehr als einem Eintrag gibt eine Warnung (Hash-Reihenfolge; später ein Fehler); `fn` nennt
 die aufrufende Funktion."""
 function _list_items(x; fn = nothing)
@@ -814,6 +811,30 @@ Gegen einen Benchmark: Alpha (annualisiert, CAPM auf Überschussrenditen), Beta,
 Auf- und Abwärtsphasen, R², Up-/Down-Capture (Monatsbasis), Capture Spread, aktive Rendite, Tracking Error,
 Information Ratio, M² (Modigliani) und Treynor.
 
+VaR und CVaR (historisch, je Tag und je Monat, Verluste positiv): VaR_α = -q_α mit dem Quantil q_α der
+Renditen nach Typ 7 (lineare Interpolation, Standard von R `quantile()`) und CVaR_α = minus dem Mittel aller
+Renditen <= q_α. So rechnen auch PerformanceAnalytics (`ES(method = "historical")`) und empyrical; die Werte
+sind mit diesen Paketen vergleichbar. `scenario_risk()` rechnet dagegen nach Rockafellar & Uryasev (2002): VaR
+als Quantil Typ 1, CVaR als Mittel über genau die Wahrscheinlichkeitsmasse α der schlechtesten Szenarien, das
+Grenzszenario anteilig. Dieser Weg ist kohärent, fällt monoton in α und passt zu ungleich gewichteten Szenarien
+(etwa nach `scenario_entropy_pooling()`). Auf denselben Renditen unterscheiden sich beide meist erst in der
+vierten Stelle.
+
+Formeln der Benchmark-Kennzahlen (Renditen r_t der Reihe und b_t des Benchmarks auf den gemeinsamen echten
+Tagen, r_f risikoloser Zins je Periode, ppy Perioden je Jahr, Mittelwerte mean() arithmetisch, sd() mit Teiler
+n - 1):
+
+- Tracking Error TE = sd(r - b) √ppy, Information Ratio IR = mean(r - b) ppy / TE (Grinold & Kahn);
+- Beta β = cov(r - r_f, b - r_f) / var(b - r_f), Treynor = mean(r - r_f) ppy / β;
+- Up-Capture (Down-Capture): geometrisches Mittel der Monatsrenditen der Reihe in den Monaten mit
+  Benchmarkrendite > 0 (< 0), (∏(1 + r_m))^(1/n) - 1, geteilt durch dasselbe Mittel des Benchmarks in diesen
+  Monaten (Art von Morningstar); Capture Spread = Up- minus Down-Capture;
+- Sharpe = mean(r - r_f) ppy / (sd(r - r_f) √ppy) (arithmetisch nach Sharpe 1994, wie quantstats und empyrical).
+
+Schiefe und Kurtosis (Exzess) sind die stichprobenbereinigten Größen G1 und G2. PerformanceAnalytics rechnet
+Information Ratio, Treynor und standardmäßig auch Sharpe geometrisch und die Capture-Kennzahlen auf anderer
+Grundlage; die Werte weichen daher ab.
+
 # Beispiel
 ```julia
 using SimLev, Dates, Random
@@ -832,7 +853,7 @@ println(da["metrics"])
 function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 3,
                        var_levels = [0.01, 0.05, 0.10], top_drawdowns = 10, inflation = nothing)
     @nospecialize   # seit 1.6.3: ein Rumpf für alle Typen der Schlüsselwörter (Übersetzung je Aufrufform entfällt)
-    # seit 1.6.5 (CR2-D-11): nur RFrame als Tabelle; Dict, NamedTuple und Paare sind wie in R und Python eine Liste
+    # seit 1.6.5: nur RFrame als Tabelle; Dict, NamedTuple und Paare sind wie in R und Python eine Liste
     # von Reihen (bis 1.6.4 wurden Dict/NamedTuple mit date und value als Tabelle angenommen)
     x isa Union{AbstractDict,NamedTuple,AbstractVector{<:Pair}} || (x = SimLev.as_rframe(x))
     x isa NamedTuple && (x = SimLev.RList((String(k) => v for (k, v) in pairs(x))...))
@@ -842,7 +863,7 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
     if _is_result(x) || x isa SimLev.RFrame
         x = SimLev.RList("Strategie" => x)
     end
-    (_is_listlike(x) && length(x) > 0) || _stop("x muss ein SimLevResult, ein data.frame oder eine Liste davon sein.")
+    (_is_listlike(x) && length(x) > 0) || _stop(chk_msg("c.m_result_analysis"))
     keys_, vals = _list_items(x; fn = "result_analysis")
     if keys_ === nothing || any(==(""), keys_)
         keys_ = ["S$i" for i in eachindex(vals)]
@@ -851,16 +872,16 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
     ryv = ry isa AbstractVector ? collect(ry) : Any[ry]
     rynum = all(_isnum_el, ryv)
     if !rynum || length(ryv) != 1 || isnan(Float64(ryv[1])) || _rround(12 * Float64(ryv[1])) < 2
-        _stop("rolling_years muss mindestens 2/12 (zwei Monate) betragen.")   # seit 1.6.4 ohne Eingabewert
+        _stop(chk_msg("c.m_result_analysis_2"))   # seit 1.6.4 ohne Eingabewert
     end
     fn = "result_analysis"
     chk_num1(ryv[1], fn, "rolling_years")   # seit 1.6.4 endlich
     vl = var_levels isa AbstractVector ? collect(var_levels) : Any[var_levels]
     if isempty(vl) || !all(_isnum_el, vl) || any(e -> isnan(Float64(e)), vl) || any(e -> e <= 0 || e >= 1, vl)
-        _stop("var_levels: Wahrscheinlichkeiten als Anteile zwischen 0 und 1, z. B. c(0.01, 0.05).")
+        _stop(chk_msg("c.m_result_analysis_3"))
     end
     vlf = Float64[Float64(e) for e in vl]
-    # seit 1.6.4 (B-052, B-045, B-012): var_levels ohne doppelte Werte, top_drawdowns eine ganze Zahl >= 0 oder Inf,
+    # seit 1.6.4: var_levels ohne doppelte Werte, top_drawdowns eine ganze Zahl >= 0 oder Inf,
     # risk_free und inflation als einzelne Zahl endlich (inflation > -100)
     length(unique(vlf)) == length(vlf) || chk_stop("e1.doppelt", fn, "var_levels")
     td = chk_scalar(top_drawdowns)
@@ -868,7 +889,7 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
      (Float64(td) == Inf || (isfinite(Float64(td)) && Float64(td) == trunc(Float64(td)) && Float64(td) >= 0))) ||
         chk_stop("e1.ganz_inf", fn, "top_drawdowns", chk_fmt(0))
     top_drawdowns = td
-    for (a, nm) in ((risk_free, "risk_free"), (inflation, "inflation"))   # Entscheidung 15: kein Faktor
+    for (a, nm) in ((risk_free, "risk_free"), (inflation, "inflation"))   # kein Faktor
         SimLev.chk_nofactor(a, fn, nm)
         a isa SimLev.RFrame && for k in SimLev.names(a); SimLev.chk_col_nofactor(a, k, fn); end
     end
@@ -886,18 +907,18 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
     if benchmark !== nothing
         if benchmark isa AbstractString || (benchmark isa AbstractVector && !isempty(benchmark) && all(e -> e isa AbstractString, benchmark))
             bl = benchmark isa AbstractString ? [String(benchmark)] : String.(benchmark)
-            (length(bl) != 1 || !haskey(ser, bl[1])) && _stop(_sp("benchmark muss ein Name aus x sein (%s).", join(order, ", ")))
+            (length(bl) != 1 || !haskey(ser, bl[1])) && _stop(chk_msg("c.m_result_analysis_4", join(order, ", ")))
             bname = bl[1]; bser = ser[bname]
         else
             bname = "Benchmark"
-            haskey(ser, bname) && _stop("x enthält bereits eine Reihe 'Benchmark'; benchmark = \"Benchmark\" wählen oder die Reihe in x umbenennen.")
+            haskey(ser, bname) && _stop(chk_msg("c.m_result_analysis_5"))
             bser = _da_series(benchmark, bname)
             ser[bname] = bser; push!(order, bname)
         end
     end
     for k in order
         s = ser[k]; nn = count(.!s.filled[2:end])
-        nn < 2 && _stop(_sp("'%s': zu kurz (%d Renditen ohne gefüllte Tage, mindestens 2).", s.name, nn))
+        nn < 2 && _stop(chk_msg("m.result_analysis", s.name, nn))
     end
     if inflation !== nothing
         for k in order
@@ -912,7 +933,7 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
     mets = [_da_metrics(ser[k], rfs[k], ppy_of(ser[k]), vlf, dd_memo) for k in order]
     mnames = mets[1][1]
     let ish = findfirst(==("sharpe"), mnames), iv = findfirst(==("volatility"), mnames)
-        for (q, k) in enumerate(order)          # seit 1.6.5 (CR2-I-6): Hinweis bei Sharpe ohne Schwankung
+        for (q, k) in enumerate(order)          # seit 1.6.5: Hinweis bei Sharpe ohne Schwankung
             (isnan(mets[q][2][ish]) && !isnan(mets[q][2][iv])) && _message(chk_msg("c.da_sharpe", k))
         end
     end
@@ -1064,7 +1085,7 @@ function _summary_analysis(object; io::IO = stdout)
     _print_matrix(io, SimLev.NamedMat(map(v -> _rround(100 * v, 2), A.data); rownames = A.rownames, colnames = A.colnames))
     for (nm, d) in object["drawdowns"]
         print(io, _sp("\n  Größte Drawdowns: %s\n", nm))
-        if SimLev.nrow(d) == 0                 # seit 1.6.5 (CR2-X10-2) statt der leeren Tabelle
+        if SimLev.nrow(d) == 0                 # seit 1.6.5 statt der leeren Tabelle
             print(io, "  (keine Drawdowns)\n")
             continue
         end
@@ -1093,7 +1114,7 @@ function _plot_analysis(x; type = ["overview", "growth", "drawdown", "rolling", 
     type = _match_arg(type, ["overview", "growth", "drawdown", "rolling", "annual", "monthly"])
     nms = collect(keys(x["monthly"]))
     if type == "monthly"
-        # seit 1.6.5 (CR2-C-4): genau ein Name oder eine ganze Zahl 1..k (R plot.SimLevAnalysis)
+        # seit 1.6.5: genau ein Name oder eine ganze Zahl 1..k (R plot.SimLevAnalysis)
         sv = series isa AbstractVector ? (length(series) == 1 ? series[1] : nothing) : series
         bad = if sv isa AbstractString
             !(sv in nms)
@@ -1102,10 +1123,10 @@ function _plot_analysis(x; type = ["overview", "growth", "drawdown", "rolling", 
         else
             true
         end
-        bad && _stop(_sp("series: Name oder Nummer einer Reihe (%s).", join(nms, ", ")))
+        bad && _stop(chk_msg("c.m_plot_simlevanalysis", join(nms, ", ")))
     end
     if type in ("overview", "rolling") && !(metric in _ROLL_COLS)
-        _stop("metric: 'cagr', 'volatility', 'sharpe', 'max_drawdown', 'beta' oder 'excess_cagr'.")
+        _stop(chk_msg("c.m_plot_simlevanalysis_2"))
     end
     snames = collect(keys(x["series"]))
     cols = [_COLS[mod1(i, 6)] for i in eachindex(snames)]
@@ -1182,7 +1203,7 @@ function _plot_analysis(x; type = ["overview", "growth", "drawdown", "rolling", 
         nm = sv isa AbstractString ? String(sv) : nms[Int(sv)]
         M = 100 .* x["monthly"][nm].data[:, 1:12]
         fin = filter(isfinite, M); lim = isempty(fin) ? 1.0 : maximum(abs.(fin))
-        lim == 0 && (lim = 1.0)                # seit 1.6.5 (CR2-C-4): ohne Monatsänderung wie ohne Werte
+        lim == 0 && (lim = 1.0)                # seit 1.6.5: ohne Monatsänderung wie ohne Werte
         pal = _ana_ramp(["#B5562B", "#F7F3EE", "#2C6E9B"], 41)
         ny = size(M, 1)
         raw = x["monthly"][nm].data[:, 1:12]; rn = x["monthly"][nm].rownames

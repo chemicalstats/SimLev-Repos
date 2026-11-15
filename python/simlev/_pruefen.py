@@ -1,4 +1,4 @@
-"""Einheitliche Eingabeprüfung (seit 1.6.4, Entscheidung 05.11.2026; Gegenstück zu ``r/R/pruefen.R``).
+"""Einheitliche Eingabeprüfung (seit 1.6.4.11.2026; Gegenstück zu ``r/R/pruefen.R``).
 
 Prüfhilfen für die öffentlichen Funktionen: vorhanden, richtiger Typ, plausibler Wertebereich. Bei einem Verstoß
 bricht die Hilfe mit dem Text aus der Tabelle ``eingabe`` ab (``core/meldungen.tsv``, ``_meldungen.EINGABE``):
@@ -6,7 +6,7 @@ deutsch, ``"<funktion>: <argument> muss …"``, in R, Python und Julia zeichengl
 Text); Fehlerklasse ``ValueError`` wie die übrigen Meldungen. Gegenstücke mit gleichen Namen und gleicher Semantik:
 ``r/R/pruefen.R``, ``julia/src/pruefen.jl``.
 
-Regeln (wie R, auch wo R selbst still annimmt; Entscheidungen des Nutzers vom 05.11.2026):
+Regeln (wie R, auch wo R selbst still annimmt):
 
 - Länge 1: Vektoren der Länge 1 (``list``, ``tuple``, ``numpy.ndarray``, ``pandas.Series``) zählen wie Einzelwerte
   (R: ``c(TRUE)`` ist ``TRUE``); die Hilfen geben den Einzelwert zurück (:func:`chk_scalar`).
@@ -22,13 +22,12 @@ Regeln (wie R, auch wo R selbst still annimmt; Entscheidungen des Nutzers vom 05
 - ``None`` (R ``NULL``) nur, wo ``null_ok=True`` (nie bei Wahrheitswerten); ``pd.NA`` und ``NaN`` gelten als NA.
 - Meldungen nennen den Eingabewert nicht (nur Funktion, Argument, Spalten- bzw. Asset-Namen und Grenzen).
 - Kategorie (R-Faktor): weder als Argument noch als Spalte (:func:`chk_nofactor`, :func:`chk_col_nofactor`).
-- Ganze Zahl: nie abschneiden, 2.5 ist ein Fehler (Entscheidung 19); Obergrenzen mit :func:`chk_max` (16, 36) und
-  den gemeinsamen Werten ``SL_MAX_*`` (Laufzeiten 100 Jahre, Entscheidung 46); Jahre mit :func:`chk_jahre` (47).
-- Namen eigener Kennzahlen eindeutig, nicht leer, keine feste Spalte (:func:`chk_kennzahlen`; Entscheidungen 28 und
-  43).
-- NA in Basiszins- und CAPE-Reihen ist ein Fehler (:func:`chk_col_nona`, :func:`chk_nona`; Entscheidung 17).
-- Zahl aus Text nur mit ASCII-Zeichen (:func:`chk_as_num`; Entscheidung 27).
-- Unbekannte und doppelte Argumente in ``**kwargs`` vor dem Aufruf melden (:func:`chk_dots`; Entscheidung 21).
+- Ganze Zahl: nie abschneiden, 2.5 ist ein Fehler; Obergrenzen mit :func:`chk_max` (16, 36) und
+  den gemeinsamen Werten ``SL_MAX_*`` (Laufzeiten 100 Jahre); Jahre mit :func:`chk_jahre` (47).
+- Namen eigener Kennzahlen eindeutig, nicht leer, keine feste Spalte (:func:`chk_kennzahlen`).
+- NA in Basiszins- und CAPE-Reihen ist ein Fehler (:func:`chk_col_nona`, :func:`chk_nona`).
+- Zahl aus Text nur mit ASCII-Zeichen (:func:`chk_as_num`).
+- Unbekannte und doppelte Argumente in ``**kwargs`` vor dem Aufruf melden (:func:`chk_dots`).
 """
 from __future__ import annotations
 
@@ -45,7 +44,7 @@ from ._r.rformat import r_format1
 
 
 def _msg_val(v: Any) -> Any:
-    # seit 1.6.5 (CR2-W1-4): Folgen (Liste, Tupel, Feld) mit ", " verbunden, None als "" – wie R und Julia
+    # seit 1.6.5: Folgen (Liste, Tupel, Feld) mit ", " verbunden, None als "" – wie R und Julia
     if v is None:
         return ""
     if isinstance(v, (list, tuple, np.ndarray)):
@@ -54,7 +53,7 @@ def _msg_val(v: Any) -> Any:
 
 
 def chk_msg(key: str, *args: Any) -> str:
-    """Text der Tabelle ``eingabe`` (nur ``%s``-Platzhalter)."""
+    """Text der Tabelle ``eingabe`` (Platzhalter ``%s`` und seit 1.6.6 Zahlformate wie ``%d``/``%.2f``/``%g``)."""
     return EINGABE[key] % tuple(_msg_val(a) for a in args)
 
 
@@ -64,7 +63,7 @@ def chk_stop(key: str, *args: Any):
 
 
 def chk_fmt(x: Any) -> str:
-    """Zahl in einer Meldung wie ``format(x, digits = 15)``; ganze Zahlen wie R-integer (Entscheidung 63)."""
+    """Zahl in einer Meldung wie ``format(x, digits = 15)``; ganze Zahlen wie R-integer."""
     if isinstance(x, (int, np.integer)) and not isinstance(x, (bool, np.bool_)):
         return r_format1(x, digits=15)
     return r_format1(float(x), digits=15)
@@ -102,7 +101,7 @@ def _num_scalar(x: Any) -> bool:
 
 
 def _to_float(x: Any) -> float:
-    """``float(x)`` für Prüfungen; seit 1.6.4 (K43 T1-R4) ergeben Python-Ganzzahlen außerhalb des double-Bereichs
+    """``float(x)`` für Prüfungen; seit 1.6.4 ergeben Python-Ganzzahlen außerhalb des double-Bereichs
     (``abs(x) >= 2**1024``, z. B. ``10**400``) ±inf statt ``OverflowError`` (Meldung wie R mit ``1e400`` und Julia).
     Gleiche Werte für alle anderen Eingaben."""
     try:
@@ -171,8 +170,8 @@ def chk_intvec(x, fn, arg, lo=1):
 
 
 def chk_cores(cores, fn, arg="cores"):
-    """Zahl der Prozesse (seit 1.6.4, Entscheidung 41b): ``"auto"`` (Standard seit 1.6.4) oder ganze Zahl ``>= 1`` (sonst
-    Fehler mit Meldung ``par.cores``, Entscheidung 113); mehr als die
+    """Zahl der Prozesse (seit 1.6.4): ``"auto"`` (Standard seit 1.6.4) oder ganze Zahl ``>= 1`` (sonst
+    Fehler mit Meldung ``par.cores``); mehr als die
     Zahl der Prozessoren (:func:`simlev._lib.nprocs`) wird mit einem Hinweis begrenzt (R ``chk_cores``). Ergebnis:
     die Zahl."""
     import sys
@@ -181,7 +180,7 @@ def chk_cores(cores, fn, arg="cores"):
     if isinstance(v, str) and v == "auto":   # seit 1.6.4 Standard: Planer in _r.parallel.par_lapply
         return "auto"
     if not (_finite_num(v) and _to_float(v) == math.trunc(_to_float(v)) and _to_float(v) >= 1):
-        chk_stop("par.cores", fn, arg)       # seit 1.6.4 (Entscheidung 113; vorher Meldung ganz)
+        chk_stop("par.cores", fn, arg)       # seit 1.6.4 (vorher Meldung ganz)
     cores = v
     mx = nprocs()
     if cores > mx:
@@ -191,7 +190,7 @@ def chk_cores(cores, fn, arg="cores"):
 
 
 def chk_max(x, hi, fn, arg):
-    """Obergrenze (seit 1.6.4, Entscheidungen 16 und 36): Zahl bzw. alle Werte ``<= hi``; ``None``, Text und NA
+    """Obergrenze (seit 1.6.4): Zahl bzw. alle Werte ``<= hi``; ``None``, Text und NA
     prüft der Aufrufer vorher. Die Grenze steht als ganze Zahl ohne Exponent in der Meldung (R ``chk_max``)."""
     vals = _flat_vals(chk_scalar(x))
     if any(_num_scalar(v) and not math.isnan(_to_float(v)) and _to_float(v) > hi for v in vals):
@@ -199,7 +198,7 @@ def chk_max(x, hi, fn, arg):
     return x
 
 
-# Gemeinsame Obergrenzen (seit 1.6.4; Entscheidung 46 ersetzt die 1 000 Jahre aus 16 und 36 durch 100 Jahre; gleiche
+# Gemeinsame Obergrenzen (seit 1.6.4; ersetzt die 1 000 Jahre aus 16 und 36 durch 100 Jahre; gleiche
 # Namen und Werte in r/R/pruefen.R und julia/src/pruefen.jl, für alle Bereiche)
 SL_MAX_JAHRE = 100          # Laufzeiten in Jahren (years, max_years, horizon in Jahren)
 SL_MAX_TAGE = 36600         # Laufzeiten in Tagen bzw. Tagesperioden (path_length, planning_goal(horizon)): 100 Jahre
@@ -209,7 +208,7 @@ SL_MAX_GITTER = 1e6         # Gitterpunkte (n_grid)
 
 
 def chk_jahre(x, fn, arg, null_ok=False):
-    """Laufzeit in ganzen Jahren (seit 1.6.4, Entscheidungen 19, 46 und 47): ganze Zahl ``>= 1`` (Meldung ``ganz``)
+    """Laufzeit in ganzen Jahren (seit 1.6.4, 46 und 47): ganze Zahl ``>= 1`` (Meldung ``ganz``)
     und höchstens :data:`SL_MAX_JAHRE` (Meldung ``obergrenze``); auch bei unterjähriger ``frequency`` nur ganze
     Jahre (R ``chk_jahre``). Ergebnis: der Einzelwert."""
     x = chk_scalar(x)
@@ -229,7 +228,7 @@ def chk_oder(x) -> str:
 
 
 def chk_kennzahlen(nm, n, fixed, fn):
-    """Namen eigener Kennzahlen (seit 1.6.4, Entscheidungen 28 und 43): ``nm`` = Namen des Ergebnisses von
+    """Namen eigener Kennzahlen (seit 1.6.4): ``nm`` = Namen des Ergebnisses von
     ``metrics()`` (``None`` = unbenannt; Namen, die kein Text sind, etwa die Positionen einer Liste, gelten als
     fehlend), ``n`` = seine Länge; bei ``n > 0`` Fehler, wenn unbenannt, ein Name leer, doppelt oder gleich einer
     festen Spalte der Ergebnistabelle (``fixed``) ist (R ``chk_kennzahlen``)."""
@@ -286,7 +285,7 @@ def chk_date1(x, fn, arg, null_ok=False):
         return x
     from ._sim_base import _as_date
     z = None
-    # seit 1.6.5 (CR2-X8-3): pd.NaT wie None (bis 1.6.4 Rohfehler aus toordinal); Tage vor dem 01.01.0001 (-719162)
+    # seit 1.6.5: pd.NaT wie None (bis 1.6.4 Rohfehler aus toordinal); Tage vor dem 01.01.0001 (-719162)
     # überall abgelehnt (Python kennt kein Jahr 0; bis 1.6.4 dort OverflowError, in R und Julia angenommen)
     if x is not pd.NaT and isinstance(x, (str, _dt.date, np.datetime64)):
         z = _as_date(x)
@@ -299,7 +298,7 @@ def chk_numvec(x, fn, arg, null_ok=False):
     """Numerischer Vektor (mindestens ein Wert; NA erlaubt, Namen erlaubt: ``dict``/``Series``)."""
     if x is None and null_ok:
         return x
-    # seit 1.6.5 (CR2-V2-2): Feld oder Series mit Zahlentyp und mindestens einem Wert sofort (bis 1.6.4 je Element im
+    # seit 1.6.5: Feld oder Series mit Zahlentyp und mindestens einem Wert sofort (bis 1.6.4 je Element im
     # Interpreter, bei sharpe_probabilistic 68–91 % der Laufzeit); Ergebnis und Meldungen gleich
     if isinstance(x, (np.ndarray, pd.Series)) and x.dtype.kind in "fiu" and x.size >= 1:
         return x
@@ -326,7 +325,7 @@ def chk_len(x, n, fn, arg):
 
 
 def chk_df(x, fn, arg, null_ok=False):
-    """Nur Tabelle: ``pandas.DataFrame`` (wie R ``data.frame``; seit E0b kein ``dict`` von Spalten mehr); die
+    """Nur Tabelle: ``pandas.DataFrame`` (wie R ``data.frame``; seit 1.6.4 kein ``dict`` von Spalten mehr); die
     Meldung nennt die Umwandlung. Der interne Rahmen ``_Frame`` (Aufrufe innerhalb von SimLev) gilt als Tabelle."""
     from ._sim_base import _Frame
     if x is None and null_ok:
@@ -371,7 +370,7 @@ def chk_is_factor(x) -> bool:
 
 
 def chk_nofactor(x, fn, arg):
-    """Keine Kategorie (R-Faktor) als Argument (Entscheidungen 15 und 22; R ``chk_nofactor``)."""
+    """Keine Kategorie (R-Faktor) als Argument (R ``chk_nofactor``)."""
     if chk_is_factor(x):
         chk_stop("faktor", fn, arg)
     return x
@@ -379,7 +378,15 @@ def chk_nofactor(x, fn, arg):
 
 def chk_col_nofactor(data, col, fn):
     """Spalte keine Kategorie (R-Faktor; R rechnete sonst mit den Codes)."""
-    from ._sim_base import _Frame, _to_frame
+    from ._sim_base import _Frame, _column, _to_frame
+    if isinstance(data, pd.DataFrame):
+        names = [str(c) for c in data.columns]
+        if col in names and len(set(names)) == len(names):
+            # seit 1.6.6 nur die eine Spalte (bis dahin die ganze Tabelle umgewandelt; gleiche Art, gleiche Meldung)
+            v = data[col]
+            if isinstance(v.dtype, pd.CategoricalDtype) or (v.dtype == object and _column(v)[0] == "factor"):
+                chk_stop("spalte_faktor", fn, col)
+            return data
     fr = data if isinstance(data, _Frame) else _to_frame(data)
     if fr.kinds.get(col) == "factor":
         chk_stop("spalte_faktor", fn, col)
@@ -416,7 +423,7 @@ def _anyna(v) -> bool:
 
 
 def chk_col_nona(data, col, fn, hint=""):
-    """Spalte ohne NA (seit 1.6.4, Entscheidung 17: Basiszins- und CAPE-Reihen); ``hint`` aus der Tabelle
+    """Spalte ohne NA (seit 1.6.4: Basiszins- und CAPE-Reihen); ``hint`` aus der Tabelle
     ``eingabe`` (z. B. ``chk_msg("hinweis.basiszins")``) oder ``""``."""
     from ._sim_base import _Frame, _to_frame
     fr = data if isinstance(data, _Frame) else _to_frame(data)
@@ -426,20 +433,20 @@ def chk_col_nona(data, col, fn, hint=""):
 
 
 def chk_nona(x, fn, arg, hint=""):
-    """Werte ohne NA (Vektor oder Matrix; Entscheidung 17)."""
+    """Werte ohne NA (Vektor oder Matrix)."""
     if _anyna(x):
         chk_stop("na", fn, arg, hint)
     return x
 
 
-# seit 1.6.4 nur ASCII-Ziffern und -Leerraum (Entscheidung 27; vorher in _tax_tariff.py)
+# seit 1.6.4 nur ASCII-Ziffern und -Leerraum (vorher in _tax_tariff.py)
 _NUM_RE = re.compile(r"^\s*[-+]?((\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|0[xX][0-9a-fA-F]+|Inf|inf|NaN|NA)\s*$", re.ASCII)
 
 
 def chk_as_num(s: Any) -> float:
     """Zahl aus Text wie R ``as.numeric()`` (NA bei ungültigem Text), aber nur mit ASCII-Zeichen (Ziffern,
     Vorzeichen, Punkt, Exponent, ASCII-Leerraum); andere Zeichen (z. B. U+00A0, fremde Ziffern) ergeben NA
-    (Entscheidung 27; R ``chk_as_num``)."""
+    (R ``chk_as_num``)."""
     from ._r.rnum import NA_REAL as _NA
     if s is None:
         return _NA
@@ -456,14 +463,14 @@ def chk_as_num(s: Any) -> float:
         return sign * float(int(t.lstrip("+-"), 16))
     if t.lstrip("+-") in ("Inf", "inf"):
         return -math.inf if t.startswith("-") else math.inf
-    # Dezimalzahl seit 1.6.4 wie R's R_strtod (long double, C-Kern sl_r_strtod_num; B-059: float() rundet korrekt,
+    # Dezimalzahl seit 1.6.4 wie R's R_strtod (long double, C-Kern sl_r_strtod_num: float() rundet korrekt,
     # R und Julia nicht immer, z. B. "31.3198600204241" eine Stelle im letzten Bit anders); Julia chk_as_num ebenso
     from ._r.rnum import r_string_to_real
     return float(r_string_to_real(t)[0])
 
 
 def chk_dots(nm, allowed, fn, taken=()):
-    """Argumente aus ``**kwargs`` (seit 1.6.4, Entscheidung 21): Namen müssen in ``allowed`` stehen (sonst
+    """Argumente aus ``**kwargs`` (seit 1.6.4): Namen müssen in ``allowed`` stehen (sonst
     „unbekanntes Argument“) und dürfen nicht in ``taken`` (vom Aufrufer selbst gesetzt) vorkommen (sonst „doppeltes
     Argument“); R ``chk_dots``."""
     nm = [k for k in nm if k != ""]

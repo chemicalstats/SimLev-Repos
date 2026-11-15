@@ -24,7 +24,7 @@ Aus der Repo-Wurzel, immer mit `LC_ALL=C.UTF-8`:
 python3 core/sync.py --check          # Kopien der C-Quellen (auch julia/deps/core) prüfen
 python3 core/sync.py --write          # nach einer Änderung in core/ verteilen
 julia --project=julia -e 'using Pkg; Pkg.build()'   # deps/build.jl: libslc mit C- und C++-Compiler
-julia --project=julia -e 'using SimLev'             # Vorkompilieren (rund 5 min, Speicherspitze rund 3 GB; siehe unten)
+julia --project=julia -e 'using SimLev'             # Vorkompilieren (auf zwei Kernen rund 10 min; siehe unten)
 julia --project=julia tests/run.jl                  # Tests (Gruppen gleichlauf, fehler, ausgabe, schnittstelle)
 tests/werkzeuge/gleichlauf/run.py --quick           # Gleichlauf mit R und Python
 tests/werkzeuge/doku/beispiele.py julia             # Beispiele der READMEs und des Tutorials
@@ -178,7 +178,7 @@ zwei Kernen oder mit höchstens einem Element `lapply`; sonst rechnet jede
 Einheit mit dem Strom, den ihr der Aufrufer mitgibt (seit 1.0.0, Regeln unter [Zufall](#zufall); der globale Zustand
 ist in einer Einheit gesperrt);
 Ergebnisse in Eingangsreihenfolge; Meldungen, Ausgaben über `r_stdout()`/`r_stderr()` und Warnungen erscheinen
-in Einheitenreihenfolge wie mit `cores = 1` (seit 1.6.4, Entscheidung 133, auch bei fester Zahl; bis dahin gingen
+in Einheitenreihenfolge wie mit `cores = 1` (seit 1.6.4, auch bei fester Zahl; bis dahin gingen
 Warnungen bei fester Zahl verloren); beim ersten Fehler (in Einheitenreihenfolge) erscheinen die Ausgaben davor, dann
 der Fehler. Eine feste Zahl nimmt in allen drei Sprachen denselben Verteilweg wie `"auto"`, nur ohne Messung (R auf
 Unix `.par_lapply_fixed` → `.par_auto_fork`, höchstens `2 × c` Pakete; bis 1.6.3 `mclapply` mit höchstens
@@ -194,14 +194,14 @@ R-Zufallszustands über `RRng.with_state` ist mit 1.0.0 entfallen); Warnungen sc
 Anwender) erscheinen mit mehreren Aufgaben in Fertigstellungsreihenfolge. Referenzfälle zusätzlich mit `julia -t 2`
 prüfen.
 
-`cores = "auto"` (Standard seit 1.6.4, Entscheidungen 41b/41c, 112): `par_lapply` ruft `_auto` wie die Python-Fassung
+`cores = "auto"` (Standard seit 1.6.4): `par_lapply` ruft `_auto` wie die Python-Fassung
 (Messen der ersten Elemente, Planer `SLib.par_plan` im Kern, höchstens `Threads.nthreads()` Aufgaben); bei c > 1
 schneidet `_RecLogger` je Aufgabe die Warnungen mit, die Wiedergabe gibt sie in Elementreihenfolge an den Logger der
 aufrufenden Aufgabe; den Hinweis zu SIMLEV_THREADS stellt `defer_hint` bis zur Wiedergabe zurück. Seit 1.6.4 heißt
-der Ausgabepuffer in `_threaded` `capture` (bis dahin überschrieb er die Thread-Grenze `cap` der Aufgaben). Seit K43 KR
+der Ausgabepuffer in `_threaded` `capture` (bis dahin überschrieb er die Thread-Grenze `cap` der Aufgaben). Seit 1.6.4
 verteilt `"auto"` auch die Studien (bis dahin `tasks = false`): behoben sind die gemeinsame Variable `res` in
-`bootstrap_study` (T2-R1, Core.Box), die Formatierpuffer je Thread von `r_sprintf` (T2-B3: aus dem Vorkompilieren mit
-einem Platz) und der Dict ohne Sperre in `planning_lumpsum_vs_dca` (T2-B7).
+`bootstrap_study` (Core.Box), die Formatierpuffer je Thread von `r_sprintf` (aus dem Vorkompilieren mit
+einem Platz) und der Dict ohne Sperre in `planning_lumpsum_vs_dca`.
 
 **Regeln für neue Module (Thread-Sicherheit):**
 
@@ -304,12 +304,16 @@ Aufrufers, ohne Closures). Bis 1.3.0 deckte die Arbeitslast nur Engine,
 `bootstrap`, `bootstrap_study`, `_ms_garch_fit`, Entnahme ohne Steuer,
 Optimierung auf Renditematrizen und `result_analysis` ab.
 
-Seit 1.6.4 (K43 T1-N7, Entscheidung 154) laufen wieder alle Schritte der Arbeitslast (Daten als `RFrame`). Gemessen
+Seit 1.6.4 laufen wieder alle Schritte der Arbeitslast (Daten als `RFrame`). Gemessen
 auf der Entwicklungsmaschine (zwei Kerne, Julia 1.13.2, `Base.compilecache`, größter Speicher des
-Vorkompilierprozesses): Vorkompilieren 208 s → 293 s, Speicherspitze 2,53 GB → 2,97 GB. Der Bau braucht daher rund
-3 GB freien Arbeitsspeicher. Erster Aufruf in einem frischen Prozess (Median aus 5 Prozessen) z. B.
+Vorkompilierprozesses): Vorkompilieren 208 s → 293 s, Speicherspitze 2,53 GB → 2,97 GB. Erster Aufruf in einem frischen Prozess (Median aus 5 Prozessen) z. B.
 `dependence_analysis` 4,58 → 0,35 s, `regime_hmm` 2,77 → 0,08 s, `bootstrap` 0,98 → 0,08 s, `tactical_rotation`
 1,77 → 0,31 s, `portfolio_optimize` 0,90 → 0,24 s.
+
+Seit 1.6.6 deckt die Arbeitslast alle exportierten Funktionen ab (`src/precompile_alle.jl`, mit den Schritten der
+Vine-Copulas und der neuen Copula-Familien): Vorkompilieren 337–370 s → 591–668 s (auf zwei Kernen rund 10 min), Cache
+132–135 MB → 197–203 MB, `using SimLev` 0,93–1,09 s → 1,25–1,48 s; erster Aufruf im Terminal (frischer Prozess, Summe
+über 204 Fälle, je Export einer) 210 s → 22,5 s, mit `display` 89 s → 5,4 s, kein Fall mehr über 1 s.
 
 Ältere Messung (1.4.0), gemessen auf zwei Kernen, Julia 1.13.2, eigenes Depot; erster Aufruf je
 Aufgabe in einem frischen Prozess (die Bench-Aufgaben aus `tests/werkzeuge/bench`
@@ -334,6 +338,17 @@ der Entwicklung spart `SIMLEV_SKIP_PRECOMPILE_EXT=1` den Teil der
 Erweiterungen. Neue Hauptfunktionen gehören in die Arbeitslast; fehlen nach
 einer Änderung Methoden im Cache, zeigt `julia --trace-compile=stderr
 --trace-compile-timing` beim ersten Aufruf, welche.
+
+Seit 1.6.6: Eine Closure, die viele Argumente mit ihren
+Typen fängt, wird je Kombination der Argumenttypen neu übersetzt (bis 1.6.5
+die Phasen 1 und 2 von `_simulation_flat` als Closure `phases`, beim ersten
+Studienlauf mit neuen `sim_args` im Trace rund 0,23 s). Solche Teile stehen als
+eigene Funktion mit einem Behälter ohne Feldtypen (`_sim_phases12` und
+`_Phases12` in `sim_phases.jl`). Vorlagen des Studienkerns enthalten keinen
+Typ, der von der Umgebung abhängt (Ausgabestrom als `Ref{IO}`), damit die
+Anweisungen in `precompile_statements.jl` für Terminal, Datei und Pipe
+gleich gelten. Die Messbasis `tests/werkzeuge/bench` misst T1 und T3 mit
+`L = 20` und den Weg `"auto"` getrennt (T1a, T3a).
 
 Was ein Referenzfall bitgleich prüft, steht nicht noch einmal als eigener Test.
 

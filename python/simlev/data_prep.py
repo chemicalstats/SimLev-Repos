@@ -249,7 +249,7 @@ def _to_date(x, what="date", strict=True) -> np.ndarray:
         if isinstance(dt, pd.DatetimeTZDtype):
             loc = x.dt.tz_localize(None) if isinstance(x, pd.Series) else x.tz_localize(None)
             return _as_dates(_days(np.asarray(loc, dtype="datetime64[ns]")))
-        if isinstance(dt, pd.CategoricalDtype):   # seit 1.6.4 Fehler (Entscheidung 61; bis 1.6.3 still als Text)
+        if isinstance(dt, pd.CategoricalDtype):   # seit 1.6.4 Fehler (bis 1.6.3 still als Text)
             _chk().chk_stop("e5.datum_faktor", what)
         else:
             x = x.to_numpy()
@@ -266,8 +266,8 @@ def _to_date(x, what="date", strict=True) -> np.ndarray:
         a = a.reshape(1)
     if a.dtype.kind == "M":
         return _as_dates(_days(a))
-    if a.dtype.kind in "iuf":   # seit 1.6.4 ohne Eingabewert (Entscheidung 8)
-        if a.dtype.kind == "f" and a.size and np.isnan(a).all():   # seit 1.6.5 (CR2-C-3): nur NA ergibt NA wie R
+    if a.dtype.kind in "iuf":   # seit 1.6.4 ohne Eingabewert
+        if a.dtype.kind == "f" and a.size and np.isnan(a).all():   # seit 1.6.5: nur NA ergibt NA wie R
             return np.full(a.size, np.datetime64("NaT", "D"), dtype="datetime64[D]")
         _chk().chk_stop("a.m_to_date", what)
     a = a.ravel()
@@ -286,16 +286,16 @@ def _to_date(x, what="date", strict=True) -> np.ndarray:
     for i, v in enumerate(s):
         if v is not None and math.isnan(d[i]):
             d[i] = _strptime_ymd(v, "/")
-    # seit 1.6.5 (CR2-C-3, Entscheidung 185 K27) nach dem Tag nur das Ende oder eine Uhrzeit
+    # seit 1.6.5 nach dem Tag nur das Ende oder eine Uhrzeit
     rx4 = _DATE_RX
     bad = [i for i, v in enumerate(s) if v is not None and (math.isnan(d[i]) or not rx4.search(v))]
     if bad and strict:
-        _chk().chk_stop("e.datum_format", what, len(bad), bad[0] + 1)   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+        _chk().chk_stop("e.datum_format", what, len(bad), bad[0] + 1)   # seit 1.6.5 sprachneutral
     d[bad] = _NAN
     return _as_dates(d)
 
 
-# --- Eingabeprüfung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4, K42 E5; Hilfen in _pruefen.py) ---
+# --- Eingabeprüfung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4; Hilfen in _pruefen.py) ---
 
 def _chk():
     from . import _pruefen
@@ -325,7 +325,7 @@ def _e5_choice(x, choices, fn, arg):
 
 def _e5_numvec(x, fn, arg):
     """Zahlenvektor wie ``chk_numvec``; ein Vektor nur aus NA (``None``, ``pd.NA``, NaN) gilt wie in R (``c(NA, NA)``)
-    als Zahlenvektor mit NA (Entscheidung 14 sinngemäß; R ``.e5_numvec``). Ergebnis: ``x`` bzw. bei nur ``None``/``pd.NA``
+    als Zahlenvektor mit NA (R ``.e5_numvec``). Ergebnis: ``x`` bzw. bei nur ``None``/``pd.NA``
     ein Feld aus NA_real_."""
     from ._pruefen import chk_numvec
     if isinstance(x, (list, tuple)) or (isinstance(x, np.ndarray) and x.dtype == object) or \
@@ -352,15 +352,15 @@ def _e5_names(x, fn, arg, null_ok=False):
 
 def _e5_numcols(data, cols, fn):
     """Zahlenspalten (keine Kategorie, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte
-    (Entscheidung 14; R ``.e5_numcols``)."""
+    (R ``.e5_numcols``)."""
     from ._pruefen import chk_msg, chk_stop
     from ._sim_base import _column, _isna
     for col in cols:
         k, a = _column(data[col])
         if k == "factor":
-            chk_stop("spalte_faktor", fn, col)              # Entscheidung 15
+            chk_stop("spalte_faktor", fn, col)
         if not (k == "numeric" or (k == "logical" and all(_isna(v) for v in a))):
-            chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
+            chk_stop("spalte_typ", fn, col, _chk().chk_msg("typ.numerisch"))
     return data
 
 
@@ -556,7 +556,7 @@ def _as_numeric(v) -> np.ndarray:
         elif isinstance(e, (bool, np.bool_)) or _is_number(e):
             out[i] = float(e)
         else:
-            # seit 1.6.5 (CR2-X42-1) wie R's as.numeric (String_to_real: Hex, "1e", Überlauf, Rundung wie R; "NA" als
+            # seit 1.6.5 wie R's as.numeric (String_to_real: Hex, "1e", Überlauf, Rundung wie R; "NA" als
             # Text NA mit Warnung, leerer Text ohne; bis 1.6.4 float(), das manche Texte anders las)
             out[i], bad = r_string_to_real(str(e))
             coerced |= bad
@@ -616,8 +616,8 @@ def _num_text_stop(x, cols, name):
     """Fehlermeldung für Zahlen als Text (R: ``.num_text_stop``); löst ``ValueError`` aus."""
     if isinstance(cols, str):
         cols = [cols]
-    # seit 1.6.4 ohne Beispielwert aus den Daten (Entscheidung 8)
-    _chk().chk_stop("e.zahl_text", name, ", ".join("'%s'" % c for c in cols))   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+    # seit 1.6.4 ohne Beispielwert aus den Daten
+    _chk().chk_stop("e.zahl_text", name, ", ".join("'%s'" % c for c in cols))   # seit 1.6.5 sprachneutral
 
 
 def _is_named_numeric(x) -> bool:
@@ -626,7 +626,7 @@ def _is_named_numeric(x) -> bool:
         return not isinstance(x.index, pd.RangeIndex) and _is_numeric_col(x)
     if isinstance(x, Mapping) and not isinstance(x, pd.DataFrame):
         vals = list(x.values())
-        # seit 1.6.5 (CR2-X17-2): None und pd.NA zählen als NA (wie NA in R und missing in Julia); mindestens ein
+        # seit 1.6.5: None und pd.NA zählen als NA (wie NA in R und missing in Julia); mindestens ein
         # Wert, Wahrheitswerte nicht
         return (bool(vals) and all(v is None or v is pd.NA or (_is_number(v) and not isinstance(v, (bool, np.bool_)))
                                    or isinstance(v, float) for v in vals))
@@ -701,7 +701,7 @@ def _dp_frame(x, name, fn=None):
         dcol = dc[0] if dc else (names[0] if names else None)
     if dcol is None:
         _chk().chk_stop("a.m_dp_frame_3", name)
-    if fn is not None and _chk().chk_is_factor(x[dcol]):   # seit 1.6.4 (Entscheidung 15)
+    if fn is not None and _chk().chk_is_factor(x[dcol]):   # seit 1.6.4
         _chk().chk_stop("spalte_faktor", fn, dcol)
     if _is_numeric_col(_col(x, dcol)):
         _chk().chk_stop("a.m_dp_frame_2", name, dcol)
@@ -724,7 +724,7 @@ def _dp_frame(x, name, fn=None):
     keep = ~np.isnan(days)
     days = days[keep]
     cols = {k: v[keep] for k, v in cols.items()}
-    if not len(days) and fn is not None:   # seit 1.6.5 (CR2-I-5): Quelle ohne Zeilen mit Meldung
+    if not len(days) and fn is not None:   # seit 1.6.5: Quelle ohne Zeilen mit Meldung
         _chk().chk_stop("zeilen_keine", fn, "'%s'" % name)
     o = np.argsort(days, kind="stable")
     days = days[o]
@@ -819,7 +819,7 @@ def series_align(*args, calendar=("day", "union", "intersect"), range=("common",
     calendar = _e5_choice(calendar, ("day", "union", "intersect"), fn, "calendar")
     rng = _e5_choice(range, ("common", "all"), fn, "range")
     fill = _e5_choice(fill, ("locf", "linear", "none"), fn, "fill")
-    # seit 1.6.4 (K42 E5): max_gap Zahl >= 0 oder Inf, start/end Datum (keine Zahl, Entscheidung 7)
+    # seit 1.6.4: max_gap Zahl >= 0 oder Inf, start/end Datum (keine Zahl)
     max_gap = C.chk_scalar(max_gap)
     if C.chk_is_factor(max_gap) or not (isinstance(max_gap, (int, float, np.integer, np.floating)) and
                                        not isinstance(max_gap, (bool, np.bool_)) and not math.isnan(float(max_gap))
@@ -828,7 +828,7 @@ def series_align(*args, calendar=("day", "union", "intersect"), range=("common",
     start = C.chk_date1(start, fn, "start", null_ok=True)
     end = C.chk_date1(end, fn, "end", null_ok=True)
     if args or not sources or any(k == "" for k in sources):
-        raise ValueError("series_align: Quellen benennen, z. B. series_align(us = df1, eu = df2).")
+        raise ValueError(_chk().chk_msg("m.series_align"))
     fr = [(nm,) + _dp_frame(src, nm, fn) for nm, src in sources.items()]
     first = [f[1][0] if len(f[1]) else _NAN for f in fr]
     last = [f[1][-1] if len(f[1]) else _NAN for f in fr]
@@ -860,7 +860,7 @@ def series_align(*args, calendar=("day", "union", "intersect"), range=("common",
     filled = {}
     from .backcast import _fill_na
     for nm, fd, fc in fr:
-        mi = in_life = None                                    # seit 1.6.4 einmal je Quelle (B-110)
+        mi = in_life = None                                    # seit 1.6.4 einmal je Quelle
         for k, vals in fc.items():
             if k in out:
                 _chk().chk_stop("a.m_series_align_2", k)
@@ -900,7 +900,7 @@ class SimLevDataCheck(RList):
     def format(self, max_issues=25) -> str:
         from ._r import fmt as _fmt
         C = _chk()
-        max_issues = int(C.chk_int1(max_issues, "print", "max_issues", lo=0))   # seit 1.6.5 (CR2-W1-2)
+        max_issues = int(C.chk_int1(max_issues, "print", "max_issues", lo=0))   # seit 1.6.5
         out = ["SimLev-Datenpr\u00fcfung\n\n"]
         S = self["summary"]
         if S is None:
@@ -987,6 +987,8 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
             gemeldet wird.
         stale: Mindestlänge in Zeilen einer Folge unveränderter Werte, die als stehender Kurs gemeldet wird (bei
             Kalendertagsdaten sind 2-4 Zeilen über Wochenenden und Feiertage normal).
+            Seit 1.6.6: aufgefüllte Tage (Attribut ``filled`` aus ``series_align()``) zählen nicht
+            mit; ohne ``filled`` alle Zeilen.
         revert: Rücklauf am Folgetag als Anteil des Sprungs (0.8 = 80 %, gemessen in Log-Renditen), ab dem ein
             Sprung als Spike gilt.
 
@@ -1021,14 +1023,14 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
     """
     C = _chk()
     fn = "series_check"
-    # seit 1.6.4 (K42 E5): Tabelle mit Spalte date (keine Kategorie), Spalten vorhanden, numerisch, ohne Doppel
-    # (B-046, B-052), Schwellen als Zahlen
+    # seit 1.6.4: Tabelle mit Spalte date (keine Kategorie), Spalten vorhanden, numerisch, ohne Doppel,
+    # Schwellen als Zahlen
     C.chk_df(data, fn, "data")
     C.chk_cols(data, ["date"], fn)
     C.chk_col_nofactor(data, "date", fn)
     if columns is not None and (isinstance(columns, str) or len(columns)):   # leer: keine Spalten (wie bisher)
         columns = _e5_names(columns, fn, "columns")
-        if len(set(columns)) != len(columns):   # Entscheidung 53 (B-052)
+        if len(set(columns)) != len(columns):
             C.chk_stop("e1.doppelt", fn, "columns")
         C.chk_cols(data, columns, fn)
         _e5_numcols(data, columns, fn)
@@ -1055,7 +1057,7 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
     dg = np.diff(dd)
     if (dg < 0).any():
         add("date", okd[np.flatnonzero(dg < 0)[0] + 1], "Datum nicht sortiert", _NAN)
-    # seit 1.6.5 (CR2-B-6, Entscheidung 185 K24): Kalenderlücke, wenn der Abstand größer ist als
+    # seit 1.6.5: Kalenderlücke, wenn der Abstand größer ist als
     # max(5, 1.5 * Median der positiven Abstände) Tage (Tagesdaten 5 wie bisher, Wochen 10.5, Monate rund 46)
     dpos = dg[~np.isnan(dg) & (dg > 0)]
     gap = max(5.0, 1.5 * float(r_median(dpos))) if len(dpos) else 5.0
@@ -1077,7 +1079,7 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
         for i in npos[:20]:
             add(k, i, "Wert <= 0", float(v[i]))
         x = v[ok]
-        with np.errstate(all="ignore"):   # seit 1.6.5 (CR2-B-10) auch Überlauf ohne numpy-Warnung
+        with np.errstate(all="ignore"):   # seit 1.6.5 auch Überlauf ohne numpy-Warnung
             r = x[1:] / x[:-1] - 1
             r[~((x[1:] > 0) & (x[:-1] > 0))] = _NAN
         ri = ok[1:]
@@ -1103,7 +1105,12 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
                 add(k, ri[j], "m\u00f6glicher Split (Verh\u00e4ltnis %s)" % lab, float(v[ri[j]]), 100 * rj)
             else:
                 add(k, ri[j], "Sprung", float(v[ri[j]]), 100 * rj)
-        lengths, values = _rle_true_runs(list(np.diff(x) == 0))
+        # seit 1.6.6: aufgefüllte Tage (Attribut filled aus series_align) zählen nicht mit
+        from .indicators import _filled as _ind_filled
+        fk = _ind_filled(data, k)
+        os_ = ok if fk is None else ok[~fk[ok]]
+        xs = v[os_]
+        lengths, values = _rle_true_runs(list(np.diff(xs) == 0))
         runs = [L for L, b in zip(lengths, values) if b]
         smax = (max(runs) + 1) if runs else 1
         if runs:
@@ -1111,7 +1118,7 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
             ends = [int(cs[i]) for i, b in enumerate(values) if b]
             long = [q for q in np.arange(len(runs)) if runs[q] + 1 >= stale]
             for q in long[:20]:
-                add(k, ok[ends[q] - runs[q]], "stehender Kurs (Zeilen)", float(x[ends[q] - 1]), float(runs[q] + 1))
+                add(k, os_[ends[q] - runs[q]], "stehender Kurs (Zeilen)", float(xs[ends[q] - 1]), float(runs[q] + 1))
         sk = set(skip)   # einmal statt je Element (seit 1.6.3)
         jumps = len([j for j in J if j not in sk])
         rows.append(dict(column=k, start=d[ok[0]], end=d[ok[-1]], n=len(ok), missing=miss, jumps=jumps,
@@ -1221,13 +1228,13 @@ def series_align_macro(data, macro, *, name="macro", lag=0, lag_unit=("day", "mo
     fn = "series_align_macro"
     lag_unit = _e5_choice(lag_unit, ("day", "month"), fn, "lag_unit")
     transform = _e5_choice(transform, ("level", "yoy", "mom", "diff", "yoy_diff"), fn, "transform")
-    # seit 1.6.4 (K42 E5): data Tabelle mit Datum oder Datumsvektor, name, lag ganze Zahl >= 0 (kein Vorausblick,
-    # B-025; höchstens 36600 Tage bzw. 1200 Monate, Entscheidung 46), periods ganze Zahl >= 1
+    # seit 1.6.4: data Tabelle mit Datum oder Datumsvektor, name, lag ganze Zahl >= 0 (kein Vorausblick;
+    # höchstens 36600 Tage bzw. 1200 Monate), periods ganze Zahl >= 1
     if isinstance(data, pd.DataFrame):
         C.chk_cols(data, ["date"], fn)
         C.chk_col_nofactor(data, "date", fn)
         name = C.chk_name1(name, fn, "name")
-        if name in [str(c) for c in data.columns]:   # Entscheidung 58
+        if name in [str(c) for c in data.columns]:
             C.chk_stop("spalte_vorhanden", fn, name, "data", "name")
     else:
         C.chk_nofactor(data, fn, "data")
@@ -1339,7 +1346,7 @@ def series_convert_currency(data, columns, fx, *, method=("divide", "multiply"),
     C = _chk()
     fn = "series_convert_currency"
     method = _e5_choice(method, ("divide", "multiply"), fn, "method")
-    # seit 1.6.4 (K42 E5): Tabelle, Spaltennamen, Zahlenspalten, fx keine Kategorie, suffix Text
+    # seit 1.6.4: Tabelle, Spaltennamen, Zahlenspalten, fx keine Kategorie, suffix Text
     C.chk_df(data, fn, "data")
     columns = _e5_names(columns, fn, "columns")
     suffix = C.chk_text1(suffix, fn, "suffix", null_ok=True)
@@ -1357,13 +1364,12 @@ def series_convert_currency(data, columns, fx, *, method=("divide", "multiply"),
     if isinstance(fx, str) and fx in nms:
         _e5_numcols(data, [fx], fn)
     from .bonds import _step_start_warn
-    _step_start_warn(fx, data, fn, "fx")   # seit 1.6.5 (CR2-V3-4 Punkt 4, Entscheidung 189)
+    _step_start_warn(fx, data, fn, "fx")   # seit 1.6.5
     f = _resolve_series(fx, data, "fx")
     with np.errstate(invalid="ignore"):
         bad = np.flatnonzero(~np.isfinite(f) | (f <= 0))
     if len(bad):
-        raise ValueError("series_convert_currency: Wechselkurs fx muss positiv sein; %d Zeilen ung\u00fcltig (erstmals Zeile %d)."
-                         % (len(bad), bad[0] + 1))
+        raise ValueError(_chk().chk_msg("m.series_convert_currency", len(bad), bad[0] + 1))
     data = data.copy()
     for k in columns:
         nm = k if suffix is None else k + suffix
@@ -1418,7 +1424,7 @@ def index_total_return(price, *, dividends=None, yield_=None, withholding=0, dat
         raise TypeError("unused argument(s): %s" % ", ".join(kw))
     C = _chk()
     fn = "index_total_return"
-    # seit 1.6.4 (K42 E5): Zahlenvektoren (keine Kategorie, B-009), dividends gleich lang wie price (B-023), yield
+    # seit 1.6.4: Zahlenvektoren (keine Kategorie), dividends gleich lang wie price, yield
     # ein Wert oder je Zeile und endlich, withholding 0 bis 100, start Zahl > 0
     C.chk_nofactor(price, fn, "price")
     price = _e5_numvec(price, fn, "price")
@@ -1447,7 +1453,7 @@ def index_total_return(price, *, dividends=None, yield_=None, withholding=0, dat
     w = withholding / 100
     if np.isnan(p).any():
         p = _fill_na(p, "locf")
-    # seit 1.6.5 (CR2-I-4, Entscheidung 189): Kurse endlich und > 0 (bis 1.6.4 still NaN, mit numpy-Rohwarnung)
+    # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still NaN, mit numpy-Rohwarnung)
     with np.errstate(invalid="ignore"):
         bad = np.flatnonzero(~np.isnan(p) & (np.isinf(p) | (p <= 0)))
     if bad.size:
@@ -1461,7 +1467,7 @@ def index_total_return(price, *, dividends=None, yield_=None, withholding=0, dat
     if dates is not None:
         dd = _days(_to_date(dates, "index_total_return: dates"))
         if len(dd) != n:
-            raise ValueError("index_total_return: dates hat L\u00e4nge %d, price %d." % (len(dd), n))
+            raise ValueError(_chk().chk_msg("m.index_total_return", len(dd), n))
         if np.isnan(dd).any() or (np.diff(dd) < 0).any():
             _chk().chk_stop("a.m_index_total_return")
         dt = np.concatenate([[0.0], np.diff(dd)])
@@ -1517,8 +1523,8 @@ def _cpi_level(cpi, data, dts, what):
 
 
 def _cpi_end_warn(last, dts_days, what):
-    """Preisindex endet mehr als 92 Tage vor dem letzten Datum der Reihe: Warnung (seit 1.6.5, CR2-X5-1, Entscheidung
-    189; R ``.cpi_end_warn``); danach gilt sein letzter Stand."""
+    """Preisindex endet mehr als 92 Tage vor dem letzten Datum der Reihe: Warnung (seit 1.6.5;
+    R ``.cpi_end_warn``); danach gilt sein letzter Stand."""
     d = np.asarray(dts_days, dtype=np.float64)
     if last is None or d.size == 0 or np.isnan(d).all():
         return
@@ -1567,7 +1573,7 @@ def series_deflate(data, columns, cpi, *, base_date=None, suffix="_real"):
     """
     C = _chk()
     fn = "series_deflate"
-    # seit 1.6.4 (K42 E5): Tabelle mit date, Spalten vorhanden und numerisch (B-046), cpi keine Kategorie,
+    # seit 1.6.4: Tabelle mit date, Spalten vorhanden und numerisch, cpi keine Kategorie,
     # base_date Datum, suffix Text
     C.chk_df(data, fn, "data")
     C.chk_cols(data, ["date"], fn)
@@ -1580,12 +1586,12 @@ def series_deflate(data, columns, cpi, *, base_date=None, suffix="_real"):
         _e5_numcols(data, [cpi], fn)
     base_date = C.chk_date1(base_date, fn, "base_date", null_ok=True)
     suffix = C.chk_text1(suffix, fn, "suffix")
-    if suffix == "":   # seit 1.6.5 (CR2-V1-4; bis 1.6.4 überschrieb "" die Spalten)
+    if suffix == "":   # seit 1.6.5 (bis 1.6.4 überschrieb "" die Spalten)
         C.chk_stop("name", fn, "suffix")
     data = _as_frame(data)
     dts = _days(_to_date(_col(data, "date"), "series_deflate: data$date"))
     c0 = _cpi_level(cpi, data, dts, "cpi")
-    # seit 1.6.5 (CR2-V1-4): Preisindex endlich und > 0 (bis 1.6.4 Inf mit numpy-Rohwarnung bzw. falsches Vorzeichen)
+    # seit 1.6.5: Preisindex endlich und > 0 (bis 1.6.4 Inf mit numpy-Rohwarnung bzw. falsches Vorzeichen)
     with np.errstate(invalid="ignore"):
         bad = np.flatnonzero(~np.isnan(c0) & (np.isinf(c0) | (c0 <= 0)))
     if bad.size:
@@ -1665,11 +1671,11 @@ def series_splice(*args, dates=None, **series):
     """
     src = series
     if args or len(src) < 2:
-        raise ValueError("series_splice: mindestens zwei benannte Reihen.")
+        raise ValueError(_chk().chk_msg("m.series_splice"))
     names = list(src.keys())
     C = _chk()
     fn = "series_splice"
-    # seit 1.6.4 (K42 E5): Vektoren numerisch und gleich lang wie dates (B-047)
+    # seit 1.6.4: Vektoren numerisch und gleich lang wie dates
     if not all(isinstance(_as_frame(v), pd.DataFrame) for v in src.values()):
         if dates is None:
             _chk().chk_stop("a.m_series_splice")
@@ -1683,7 +1689,7 @@ def series_splice(*args, dates=None, **series):
             if (1 if np.ndim(v) == 0 else len(v)) != nd:
                 C.chk_stop("laenge", fn, k, C.chk_fmt(nd))
     Fl = None
-    # seit 1.6.5 (CR2-C-5): je Reihe mindestens eine Zeile
+    # seit 1.6.5: je Reihe mindestens eine Zeile
     if all(isinstance(_as_frame(v), pd.DataFrame) for v in src.values()):
         for k, v in src.items():
             if _as_frame(v).shape[0] == 0:
@@ -1692,7 +1698,7 @@ def series_splice(*args, dates=None, **series):
         C.chk_stop("zeilen_keine", fn, "dates")
     if all(isinstance(_as_frame(v), pd.DataFrame) for v in src.values()):
         al = series_align(**{k: _as_frame(v) for k, v in src.items()}, range="all")
-        # Quelle mit mehreren Wertspalten (seit 1.6.4 Meldung wie R und Julia, T3-N7; bis 1.6.3 KeyError)
+        # Quelle mit mehreren Wertspalten (seit 1.6.4 Meldung wie R und Julia; bis 1.6.3 KeyError)
         for k in names:
             if k not in [str(c) for c in al.columns]:
                 C.chk_stop("ut3.splice_spalte", fn, k)
@@ -1705,7 +1711,7 @@ def series_splice(*args, dates=None, **series):
         V = np.column_stack([_as_numeric(v) for v in src.values()])
         dts = None
     n = V.shape[0]
-    # seit 1.6.5 (CR2-C-5): Werte endlich und > 0 oder NA (bis 1.6.4 ungeprüft verkettet)
+    # seit 1.6.5: Werte endlich und > 0 oder NA (bis 1.6.4 ungeprüft verkettet)
     for j in range(V.shape[1]):
         with np.errstate(invalid="ignore"):
             bad = np.flatnonzero(~np.isnan(V[:, j]) & (np.isinf(V[:, j]) | (V[:, j] <= 0)))
@@ -1720,7 +1726,7 @@ def series_splice(*args, dates=None, **series):
         run = np.cumsum(~Fl[:, 0])
         a1 = (other & Fl[:, 0]).astype(np.float64)
         a2 = Fl[:, 0].astype(np.float64)
-        # Maximum und Summe je Gruppe (ave(..., run, max/sum)); seit 1.6.4 vektorisiert (B-083; Werte 0/1, also
+        # Maximum und Summe je Gruppe (ave(..., run, max/sum)); seit 1.6.4 vektorisiert (Werte 0/1, also
         # dieselben Summen in jeder Reihenfolge)
         u, inv = np.unique(run, return_inverse=True)
         gm = np.full(len(u), -math.inf)
@@ -1819,18 +1825,18 @@ def strategy_from_weights(weights, **kwargs):
         _chk().chk_stop("a.m_strategy_from_weights")
     u = _dup_names(nms)
     if u:
-        raise ValueError("weights: doppelte Namen %s; jedes Asset nur einmal angeben." % ", ".join("'%s'" % k for k in u))
+        raise ValueError(_chk().chk_msg("m.strategy_from_weights", ", ".join("'%s'" % k for k in u)))
     from ._pruefen import chk_numvec
     chk_numvec(vals, "strategy_from_weights", "weights")   # seit 1.6.4 (bis 1.6.3: Text als Zahl gelesen)
     w = np.array([_NAN if _isna_scalar(v) else float(v) for v in vals], dtype=np.float64)
     if np.isnan(w).any() or (w <= 0).any():
         _chk().chk_stop("a.m_strategy_from_weights_2")
     s = r_sum(w)
-    # seit 1.6.5 (CR2-E-6, CR2-X3-1) mit 8 Stellen und R-Zahlform (bis 1.6.4 %.4f, unendlich als "inf")
+    # seit 1.6.5 mit 8 Stellen und R-Zahlform (bis 1.6.4 %.4f, unendlich als "inf")
     if abs(s - 1) > 1e-6:
-        raise ValueError(r_sprintf("Gewichte summieren sich zu %.8g; simulation() verlangt die Summe 1 (Anteile, 0.6 = 60 %%).", s))
+        raise ValueError(_chk().chk_msg("m.strategy_from_weights_2", s))
 
-    # seit 1.6.4 (Entscheidung 21): Argumente für asset_config() vor dem Aufruf prüfen (bis 1.6.3 TypeError); share
+    # seit 1.6.4: Argumente für asset_config() vor dem Aufruf prüfen (bis 1.6.3 TypeError); share
     # setzt die Funktion selbst
     from ._pruefen import chk_dots
     chk_dots(list(kwargs), ("asset_class", "trading", "spread", "partial_exemption", "deliverable", "start", "tax_regime",
@@ -1841,8 +1847,8 @@ def strategy_from_weights(weights, **kwargs):
         kwargs = dict(kwargs)
         wmap = _sfw_wrappers(kwargs.pop("wrapper"), nms)
 
-    # Benannt -> je Asset (auch bei einem Element); unbenannt ein Wert für alle. Seit 1.6.5 (CR2-E-5, Entscheidung
-    # 185 K30) sind Namen, die kein Asset sind, und doppelte Namen ein Fehler (bis 1.6.4 still übergangen; ein
+    # Benannt -> je Asset (auch bei einem Element); unbenannt ein Wert für alle. Seit 1.6.5
+    # sind Namen, die kein Asset sind, und doppelte Namen ein Fehler (bis 1.6.4 still übergangen; ein
     # einzelner benannter Wert mit fremdem Namen galt für alle)
     def per_asset(v):
         return _named(v)[0] is not None
@@ -1902,9 +1908,7 @@ def strategy_from_weights(weights, **kwargs):
             assets[nm] = asset_config(share=float(w[i]), **a, wrapper=wr)
         except ValueError as e:
             if str(e) == _AC_MSG_WRAPPER_SIGNAL:
-                raise ValueError("wrapper: Asset '%s' hat trading = \"signal\"; mit wrapper ist nur trading = \"bnh\" "
-                                 "möglich (keine Signale auf den Anteilswert; Signale gehen in der inneren Strategie)."
-                                 % nm) from None
+                raise ValueError(_chk().chk_msg("a.m_scalar", nm)) from None
             raise
     return create_strategy(assets=assets)
 
@@ -1927,11 +1931,10 @@ def _sfw_wrappers(wv, assets):
         return {}
     nm, vals = _named(wv) if not isinstance(wv, (list, tuple)) else (None, list(wv))
     if nm is None or any(k is None or k == "" for k in nm):
-        raise ValueError("wrapper: als Liste braucht jedes Element einen Namen (Name = Asset, z. B. "
-                         "list(%s = wrapper_config(...)))." % assets[0])
+        raise ValueError(_chk().chk_msg("m.sfw_wrappers", assets[0]))
     u = _dup_names(nm)
     if u:
-        raise ValueError("wrapper: doppelte Namen %s; jedes Asset nur einmal angeben." % ", ".join("'%s'" % k for k in u))
+        raise ValueError(_chk().chk_msg("m.sfw_wrappers_2", ", ".join("'%s'" % k for k in u)))
     unk = [k for k in nm if k not in assets]
     if unk:
         raise ValueError("wrapper: %s %s (Assets: %s)." % (", ".join("'%s'" % k for k in unk),
@@ -1998,7 +2001,7 @@ def portfolio_template(name=None, *, map=None, **kwargs):  # noqa: A002 - R-Argu
         if map is not None or kwargs:
             _chk().chk_stop("a.m_portfolio_template")
         return _template_list()
-    name = _chk().chk_name1(name, "portfolio_template", "name")   # seit 1.6.4 (K42 E5)
+    name = _chk().chk_name1(name, "portfolio_template", "name")   # seit 1.6.4
     w = _PORTFOLIO_TEMPLATES.get(name)
     if w is None:
         _chk().chk_stop("a.m_portfolio_template_2", name, ", ".join(_PORTFOLIO_TEMPLATES))
@@ -2022,9 +2025,7 @@ def portfolio_template(name=None, *, map=None, **kwargs):  # noqa: A002 - R-Argu
         roles = [str(lookup[r]) if r in lookup else r for r in roles]
         u = _dup_names(roles)
         if u:
-            raise ValueError("map: mehrere Rollen zeigen auf dieselbe Spalte %s; je Spalte nur eine Rolle "
-                             "(Gewichte sonst selbst zusammenfassen und strategy_from_weights() verwenden)."
-                             % ", ".join("'%s'" % k for k in u))
+            raise ValueError(_chk().chk_msg("a.m_portfolio_template_5", ", ".join("'%s'" % k for k in u)))
     return strategy_from_weights(pd.Series(vals, index=roles, dtype=np.float64), **kwargs)
 
 

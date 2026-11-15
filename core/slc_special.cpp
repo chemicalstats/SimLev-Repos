@@ -220,7 +220,7 @@ static void cf_terms(double a, double b, double x, double y, long m, double *bet
         *beta = 1.0 + dm * (b - dm) * x / ((c - 1.0) * c)
                 - (a + dm) * (a + b + dm) * x / (c * (c + 1.0));
     }
-    /* seit 1.6.4 (C-075, Entscheidung 110): ist a so klein, dass a + 2 = 2 gilt, wäre das erste Glied 0/0 (bis 1.6.3
+    /* seit 1.6.4: ist a so klein, dass a + 2 = 2 gilt, wäre das erste Glied 0/0 (bis 1.6.3
      * NaN, z. B. pt(1e300, df = 1e-300)); dort ist (a + m - 1)/(c - 2) = a/a = 1 exakt. Sonst unverändert. */
     if (m == 1 && c - 2.0 == 0.0)
         *alpha = (a + b) * (b - 1.0) * x * x / ((c - 1.0) * (c - 1.0) * c);
@@ -272,7 +272,7 @@ static double ibeta_cf(double a, double b, double x, double y, int *conv)
     }
 }
 
-/* ── kleiner Formparameter (seit 1.6.5, CR1-Y3-1, Entscheidung 116) ──
+/* ── kleiner Formparameter (seit 1.6.5) ──
  * Ist ein Parameter s klein, liegt I_z(s, o) für fast alle z nahe 1, und das kleine Ende 1 - I_z(s, o) entstand bis
  * 1.6.4 als Komplement (Auslöschung: relativ eps/(1 - I), bei s ≈ 1e-16 bis 50 % daneben, bei s = 2e-8 noch 3e-4)
  * oder über einen nicht konvergierenden Kettenbruch. Es wird nun direkt aus der Potenzreihe (DLMF 8.17.7) gebildet:
@@ -326,7 +326,7 @@ static void ibeta_eval(const ibeta_par *P, double x, double y, double lx, double
 {
     int swap;
     double a, b, xs, ys, lxs, lys, v;
-    /* kleiner Parameter: kleines Ende direkt aus der Reihe (seit 1.6.5, CR1-Y3-1; Bereich siehe ibeta_small) */
+    /* kleiner Parameter: kleines Ende direkt aus der Reihe (seit 1.6.5; Bereich siehe ibeta_small) */
     if (P->a <= IBETA_SMALL && P->a <= P->b && x <= 0.5 && P->b * x <= 1.0) {
         *w1 = ibeta_small(P->a, P->b, x);
         *w = 1.0 - *w1;
@@ -372,7 +372,7 @@ static void ibeta_eval(const ibeta_par *P, double x, double y, double lx, double
     if (isinf(lxs) && lxs < 0) v = 0.0;
     else {
         double f = ibeta_cf(a, b, xs, ys, conv), pre = exp(ibeta_lnpre(P, swap, xs, ys, lxs, lys));
-        /* seit 1.6.4 (C-075, Entscheidung 110): Vorfaktor 0 ergibt 0, auch wenn die Glieder überlaufen (bis 1.6.3
+        /* seit 1.6.4: Vorfaktor 0 ergibt 0, auch wenn die Glieder überlaufen (bis 1.6.3
          * 0 * NaN = NaN mit Warnung, z. B. pbeta(0.5, 1e-300, 1e300)); sonst unverändert */
         if (pre == 0.0 && !isfinite(f)) { v = 0.0; *conv = 1; }
         else v = pre * f;
@@ -387,7 +387,7 @@ int sl_pbeta(sl_ctx *cx, int64_t n, const double *x, double a, double b, int low
 {
     int64_t i;
     ibeta_par P;
-    /* Ränder seit 1.6.4 wie R 4.3.3 pbeta (C-075, Entscheidung 96; Tabelle in R nachgeprüft): a < 0 oder b < 0 NaN;
+    /* Ränder seit 1.6.4 wie R 4.3.3 pbeta (Tabelle in R nachgeprüft): a < 0 oder b < 0 NaN;
      * x >= 1 ergibt 1; a, b = 0 oder Inf als Punktmassen (bis 1.6.3 NaN), auch für x <= 0: a = b = 0 je 1/2 bei 0 und 1
      * (0,5), a = 0 oder b/a = Inf bei 0 (1), b = 0 oder a/b = Inf bei 1 (0), a = b = Inf bei 1/2 (x < 1/2: 0, sonst 1) */
     int bad = isnan(a) || isnan(b) || a < 0 || b < 0, warned = 0, noconv = 0;
@@ -415,7 +415,7 @@ int sl_pbeta(sl_ctx *cx, int64_t n, const double *x, double a, double b, int low
         lx = (xi <= 0.5) ? log(xi) : log1p(-yi);
         ly = (xi >= 0.5) ? log(yi) : log1p(-xi);
         ibeta_eval(&P, xi, yi, lx, ly, &w, &w1, &direct, &conv);
-        /* seit 1.6.5 (CR1-Y3-1): die Meldung nur, wenn das gelieferte Ende betroffen ist – nicht beim Komplement eines
+        /* seit 1.6.5: die Meldung nur, wenn das gelieferte Ende betroffen ist – nicht beim Komplement eines
          * direkt berechneten Werts unter 2^-60 (dann ist es auf alle Stellen 1) */
         if (!conv && ((direct == 0) == (lower != 0) || (direct ? w1 : w) >= 0x1p-60)) noconv = 1;
         out[i] = lower ? w : w1;
@@ -488,7 +488,7 @@ static double t_logdens(const t_par *T, double t)
 }
 
 /* Parameter von pt/qt (für sl_pt, sl_qt und die Threads in t_mt; seit 1.6.4 eine Fassung): bad = df nicht > 0,
- * normal = df > 1e20 (seit 1.6.4, C-075, Entscheidung 96, wie R's qt: ndf > 1e20 über qnorm; pt dort wie pnorm bis
+ * normal = df > 1e20 (seit 1.6.4, wie R's qt: ndf > 1e20 über qnorm; pt dort wie pnorm bis
  * auf die letzte Stelle von R; bis 1.6.3 nur df = +Inf, darüber ab etwa 1e80 still falsche Werte); T nur sonst gesetzt */
 static void t_setup(double df, t_par *T, int *bad, int *normal)
 {
@@ -511,7 +511,7 @@ static int pt1(const t_par *T, double ti, double df, int bad, int normal, int lo
     if (normal) { *out = sl_pnorm1(ti, lower); return 0; }
     if (isinf(ti)) { *out = ((ti < 0) == (lower != 0)) ? 0.0 : 1.0; return 0; }
     t_tails(T, ti, &sm, &lg, &h, &direct, &conv);
-    /* seit 1.6.5 (CR1-Y3-1): Meldung nur, wenn das gelieferte Ende betroffen ist (wie in sl_pbeta) */
+    /* seit 1.6.5: Meldung nur, wenn das gelieferte Ende betroffen ist (wie in sl_pbeta) */
     if (!conv && ((!direct && (ti < 0) == (lower != 0)) || h >= 0x1p-60)) *noconv = 1;
     *out = ((ti < 0) == (lower != 0)) ? sm : lg;
     return 1;
@@ -598,7 +598,7 @@ static int qt1(const t_par *T, double pi, double df, int bad, int normal, int lo
 {
     double q, r;
     int conv = 1, neg;
-    /* seit 1.6.4 wie R's qt (C-075): die Ränder p = 0, 1 (±Inf) vor der df-Prüfung (R_Q_P01_boundaries) */
+    /* seit 1.6.4 wie R's qt: die Ränder p = 0, 1 (±Inf) vor der df-Prüfung (R_Q_P01_boundaries) */
     if (isnan(pi)) { *out = pi; return 0; }
     if (isnan(df)) { *out = df; return 0; }
     if (pi < 0 || pi > 1) { *out = NAN; *warned = 1; return 0; }
@@ -676,7 +676,7 @@ typedef struct {
     double *out, df;
     int lower, bad, normal, qt;
     t_par T;
-    int *warned, *noconv;      /* je Teil ein Merker; Felder je Aufruf (seit 1.6.4 ohne feste Grenze, T4-R1) */
+    int *warned, *noconv;      /* je Teil ein Merker; Felder je Aufruf (seit 1.6.4 ohne feste Grenze) */
     int64_t n;
     int nt;
 } t_job;

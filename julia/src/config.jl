@@ -76,7 +76,7 @@ _kvpairs(x::AbstractVector{<:Pair}) = [String(string(p.first)) => p.second for p
 _kvpairs(x::AbstractDict) = [String(string(k)) => v for (k, v) in x]
 
 _to_date_or_nothing(x) = (z = _as_date(x); z === nothing ? nothing : from_days(z))
-# Bezugsdatum start (asset_config, Bausteine): seit 1.6.5 (CR2-C-8, Entscheidung 185 K27) nach der Regel von
+# Bezugsdatum start (asset_config, Bausteine): seit 1.6.5 nach der Regel von
 # .to_date() (vierstellige Jahreszahl vorn, danach nur eine Uhrzeit; DateTime ergibt seinen Kalendertag); Date
 # oder nothing
 function _start_date(x, what)
@@ -243,7 +243,7 @@ end
 function _asset_config(vals::Dict{String,Any})
     asset_class = _match_arg(get(vals, "asset_class", ASSET_CLASSES), ASSET_CLASSES)
     trading = _match_arg(get(vals, "trading", ACTION_TYPES), ACTION_TYPES)
-    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (Entscheidung 4; R: c(0.5) ist 0.5)
+    # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (R: c(0.5) ist 0.5)
     share = chk_scalar(get(vals, "share", 1.0))
     spread = chk_scalar(get(vals, "spread", 0.0))
     partial_exemption = chk_scalar(get(vals, "partial_exemption", 0.0))
@@ -263,11 +263,10 @@ function _asset_config(vals::Dict{String,Any})
     for (x, arg) in ((share, "share"), (spread, "spread"), (partial_exemption, "partial_exemption"))
         _is_num1(x) || chk_stop("a.m_num1", arg)   # seit 1.6.4 ohne Eingabewert
     end
-    # bei 1 < share <= 100 wertfreier Hinweis (Entscheidung 12; seit 1.6.4, K43 KE)
-    (share <= 0 || share > 1) && error("asset_config: share muss ein Anteil größer 0 und höchstens 1 sein (z. B. 0.6 für 60 %)" *
-                                       (1 < share <= 100 ? chk_msg("ke.prozent_teilen") : "") * ".")
-    spread < 0 && chk_stop("e.spread_negativ")   # seit 1.6.5 aus der Tabelle (193, Paket E)
-    # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen); seit K43 T1-B1 über die Umwandlung geprüft (big(10)^400)
+    # bei 1 < share <= 100 wertfreier Hinweis (seit 1.6.4)
+    (share <= 0 || share > 1) && error(chk_msg("m.num1", (1 < share <= 100 ? chk_msg("ke.prozent_teilen") : "")))
+    spread < 0 && chk_stop("e.spread_negativ")   # seit 1.6.5 aus der Tabelle
+    # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen); über die Umwandlung geprüft (big(10)^400)
     isfinite(Float64(spread)) || chk_stop("zahl", "asset_config", "spread")
     (partial_exemption < 0 || partial_exemption > 100) &&
         chk_stop("e.teilfreistellung_bereich")
@@ -276,7 +275,7 @@ function _asset_config(vals::Dict{String,Any})
                       r_format1(partial_exemption * 100))
     end
     if start !== nothing
-        # seit 1.6.4 nur Date, DateTime oder Text (bis 1.6.3 auch Zahlen als Tage seit 1970; Entscheidung 7)
+        # seit 1.6.4 nur Date, DateTime oder Text (bis 1.6.3 auch Zahlen als Tage seit 1970)
         st = _is_date_like(start) ? _start_date(start, "asset_config: start") : nothing
         st === nothing && chk_stop("a.m_num1_2")
         start = st
@@ -310,7 +309,7 @@ end
 
 _isTRUE(x) = x isa Bool && x
 
-"""Feldnamen eines Listen-Assets prüfen (seit 1.6.4, K43 T1-N1; Entscheidungen 8, 11, 21; R `.asset_list_fields`):
+"""Feldnamen eines Listen-Assets prüfen (seit 1.6.4; R `.asset_list_fields`):
 unbenannte, unbekannte und doppelte Felder (Pair-Vektor) sind ein Fehler. Bis dahin gab `create_strategy()` R's
 Rohmeldung "unused argument (foo = 1)" mit Eingabewert, `simulation()` übersprang unbekannte Felder still, und von
 doppelten galt still das letzte."""
@@ -432,7 +431,7 @@ function create_strategy(args...; assets = nothing, kwargs...)
         end
         dots = Pair{String,Any}[p for p in _kvpairs(assets)]
     end
-    isempty(dots) && error("create_strategy: mindestens eine Asset-Konfiguration angeben, z. B. create_strategy(ETF = asset_config(\"etf\")).")
+    isempty(dots) && error(chk_msg("m.create_strategy"))
     (unnamed || any(p -> isempty(p.first), dots)) &&
         chk_stop("a.m_create_strategy_3")
     seen = Set{String}()
@@ -447,7 +446,7 @@ function create_strategy(args...; assets = nothing, kwargs...)
         elseif inherits(cfg, "asset_config") && cfg isa RList
             out[name] = AssetConfig(copy(cfg))
         elseif _is_mapping(cfg)
-            _asset_list_fields(cfg, name, "create_strategy")   # seit 1.6.4 (K43 T1-N1, Entscheidung 11)
+            _asset_list_fields(cfg, name, "create_strategy")   # seit 1.6.4
             out[name] = _config_from_mapping(cfg)
         else
             chk_stop("a.m_create_strategy_5", name)
@@ -532,8 +531,7 @@ function strategy_validate(strategy, data_pos = nothing; data = data_pos)
         coll = [w for w in _strategy_wrappers(strategy) if w in cols]
         isempty(coll) || chk_stop("a.m_strategy_validate_3", coll[1])
         miss = [n for n in _strategy_columns(strategy) if !(n in cols)]
-        isempty(miss) || error("strategy_validate: Kursspalte(n) " * join(("'$m'" for m in miss), ", ") *
-                               " fehlen in data (je Asset eine Spalte gleichen Namens; vorhanden: $(join(cols, ", "))).")
+        isempty(miss) || error(chk_msg("a.m_strategy_validate_4", join(("'$m'" for m in miss), ", "), join(cols, ", ")))
         for (name, a) in strategy
             if _is_wrapper(get(a, "wrapper", nothing))   # innere Signale
                 strategy_validate(a["wrapper"]["strategy"], data)
@@ -609,7 +607,7 @@ function strategy_add_asset(strategy, name, asset)
         chk_stop("a.m_strategy_add_asset")
     inherits(asset, "asset_config") || chk_stop("a.m_strategy_add_asset_2")
     name = chk_name1(name, "strategy_add_asset", "name")   # seit 1.6.4 (bis 1.6.3 MethodError bei anderen Typen)
-    # seit 1.6.4 kein stilles Überschreiben (Entscheidung 5): Ändern geht über strategy_update_asset()
+    # seit 1.6.4 kein stilles Überschreiben: Ändern geht über strategy_update_asset()
     haskey(strategy, name) &&
         chk_stop("a.m_strategy_add_asset_3")
     out = Strategy(RList(collect(strategy)...))
@@ -682,7 +680,7 @@ function strategy_update_asset(strategy, name; updates...)
     haskey(strategy, name) || chk_stop("a.m_strategy_update_asset_2", name, join(keys(strategy), ", "))
     asset = RList(collect(strategy[name])...)
     upd = [String(k) => v for (k, v) in updates]
-    # seit 1.6.4 (K43 T1-R14, Entscheidung 21): unbekannte Angaben sind ein Fehler (bis dahin nur eine Warnung)
+    # seit 1.6.4: unbekannte Angaben sind ein Fehler (bis dahin nur eine Warnung)
     chk_dots(first.(upd), vcat(collect(String, keys(asset)), "wrapper"), "strategy_update_asset")   # wrapper: nur bei Wrapper-Assets
     if any(p -> p.first in ("asset_class", "deliverable"), upd) && !any(p -> p.first == "tax_regime", upd)
         derived = try

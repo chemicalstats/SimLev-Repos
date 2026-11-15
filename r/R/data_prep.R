@@ -34,25 +34,25 @@
 .to_date <- function(x, what = "date", strict = TRUE) {
   if (inherits(x, "Date")) return(x)
   if (inherits(x, "POSIXt")) return(as.Date(format(x, "%Y-%m-%d")))
-  if (is.factor(x)) chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (Entscheidung 61; bis 1.6.3 still als Text)
-  # seit 1.6.4 ohne Eingabewert in der Meldung (Entscheidung 8; bis 1.6.3 "z. B. <Wert>")
-  # seit 1.6.5 (CR2-C-3): ein Zahlenvektor nur aus NA ergibt NA wie in Python und Julia (bis 1.6.4 Fehler)
+  if (is.factor(x)) chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (bis 1.6.3 still als Text)
+  # seit 1.6.4 ohne Eingabewert in der Meldung (bis 1.6.3 "z. B. <Wert>")
+  # seit 1.6.5: ein Zahlenvektor nur aus NA ergibt NA wie in Python und Julia (bis 1.6.4 Fehler)
   if (is.numeric(x) && !(length(x) && all(is.na(x))))
     stop(chk_msg("a.m_to_date", what))
   s <- trimws(as.character(x)); s[!is.na(s) & s == ""] <- NA
   d <- as.Date(s, format = "%Y-%m-%d"); i <- is.na(d) & !is.na(s)
   if (any(i)) d[i] <- as.Date(s[i], format = "%Y/%m/%d")
-  # vierstellige Jahreszahl vorn (kein "TT-MM-JJJJ"); seit 1.6.5 (CR2-C-3, Entscheidung 185 K27) nach dem Tag nur
+  # vierstellige Jahreszahl vorn (kein "TT-MM-JJJJ"); seit 1.6.5 nach dem Tag nur
   # das Ende oder eine Uhrzeit (Leerzeichen oder "T", dann Stunde:Minute ...; bis 1.6.4 wurde "2024-01-011" still als
   # 01.01.2024 gelesen)
   bad <- which((is.na(d) | !grepl(.DATE_RX, s)) & !is.na(s))
   if (length(bad) && strict)
-    stop(chk_msg("e.datum_format", what, length(bad), bad[1]))   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+    stop(chk_msg("e.datum_format", what, length(bad), bad[1]))   # seit 1.6.5 sprachneutral
   d[bad] <- NA
   d
 }
 
-# --- Eingabepruefung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4, K42 E5; Hilfen in pruefen.R) ---
+# --- Eingabepruefung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4; Hilfen in pruefen.R) ---
 # Auswahl wie match.arg (Standardvektor oder NULL = erste Wahl, eindeutige Praefixe werden ergaenzt); alles andere
 # (NA, Zahl, Vektor, Faktor, unbekannter Text) mit der Meldung auswahl (gleiche Regel wie .e3_choice in withdrawal.R)
 .e5_choice <- function(x, choices, fn, arg) {
@@ -73,18 +73,18 @@
   invisible(x)
 }
 
-# Zahlenspalten (kein Faktor, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte (Entscheidung 14)
+# Zahlenspalten (kein Faktor, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte
 .e5_numcols <- function(data, cols, fn) {
   for (k in cols) {
     v <- data[[k]]
-    if (is.factor(v)) chk_stop("spalte_faktor", fn, k)                                  # Entscheidung 15
+    if (is.factor(v)) chk_stop("spalte_faktor", fn, k)
     if (!(is.numeric(v) || (is.logical(v) && all(is.na(v))))) chk_stop("spalte_typ", fn, k, chk_msg("typ.numerisch"))
   }
   invisible(data)
 }
 
 # Zahlenvektor wie chk_numvec; ein Vektor nur aus NA (in R logisch) gilt wie in Python/Julia (NA_real_) als
-# Zahlenvektor mit NA (Entscheidung 14 sinngemaess fuer Vektoren)
+# Zahlenvektor mit NA (fuer Vektoren)
 .e5_numvec <- function(x, fn, arg) {
   if (is.logical(x) && length(x) >= 1L && all(is.na(x))) return(invisible(x))
   chk_numvec(x, fn, arg)
@@ -112,8 +112,8 @@
   invisible(w)
 }
 
-# Rueckblicke in Monaten: ganze Zahlen >= 1 (kein Vorausblick, Entscheidungen 19/32; Befund B-025), hoechstens
-# 1200 Monate (100 Jahre, Entscheidung 46)
+# Rueckblicke in Monaten: ganze Zahlen >= 1 (kein Vorausblick), hoechstens
+# 1200 Monate (100 Jahre)
 .e5_lookbacks <- function(lookbacks, fn) {
   chk_nofactor(lookbacks, fn, "lookbacks")
   chk_intvec(lookbacks, fn, "lookbacks", lo = 1)
@@ -154,8 +154,8 @@
 #' @keywords internal
 #' @noRd
 .num_text_stop <- function(x, cols, name) {
-  # seit 1.6.4 ohne Beispielwert aus den Daten (Entscheidung 8)
-  chk_stop("e.zahl_text", name, paste0("'", cols, "'", collapse = ", "))   # seit 1.6.5 sprachneutral (K29, CR2-D-9)
+  # seit 1.6.4 ohne Beispielwert aus den Daten
+  chk_stop("e.zahl_text", name, paste0("'", cols, "'", collapse = ", "))   # seit 1.6.5 sprachneutral
 }
 
 #' Eine Quelle in data.frame(date, ...) mit numerischen Spalten wandeln
@@ -168,7 +168,7 @@
     dc <- names(x)[vapply(x, function(v) inherits(v, c("Date", "POSIXt")), TRUE)]   # Datumsspalte bevorzugt
     if (length(dc)) dc[1] else names(x)[1]
   }
-  if (!is.null(fn) && is.factor(x[[dcol]])) chk_stop("spalte_faktor", fn, dcol)   # seit 1.6.4 (Entscheidung 15)
+  if (!is.null(fn) && is.factor(x[[dcol]])) chk_stop("spalte_faktor", fn, dcol)   # seit 1.6.4
   if (is.numeric(x[[dcol]]))
     stop(chk_msg("a.m_dp_frame_2", name, dcol))
   num <- setdiff(names(x)[vapply(x, is.numeric, TRUE)], dcol)
@@ -183,7 +183,7 @@
   out <- data.frame(date = .to_date(x[[dcol]], sprintf("'%s': Spalte '%s'", name, dcol)), x[num], check.names = FALSE)
   if (length(num) == 1L) names(out)[2] <- name
   out <- out[!is.na(out$date), , drop = FALSE]
-  # seit 1.6.5 (CR2-I-5): eine Quelle ohne Zeilen mit Meldung (bis 1.6.4 Rohfehler "missing value where TRUE/FALSE
+  # seit 1.6.5: eine Quelle ohne Zeilen mit Meldung (bis 1.6.4 Rohfehler "missing value where TRUE/FALSE
   # needed")
   if (!nrow(out) && !is.null(fn)) chk_stop("zeilen_keine", fn, sprintf("'%s'", name))
   out <- out[order(out$date), , drop = FALSE]
@@ -288,12 +288,12 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
   range <- match.arg(range)
   .e5_choice(fill, c("locf", "linear", "none"), fn, "fill")   # Pruefung (Meldung auswahl)
   fill <- match.arg(fill)
-  # seit 1.6.4 (K42 E5): max_gap Zahl >= 0 oder Inf, start/end Datum (keine Zahl, Entscheidung 7)
+  # seit 1.6.4: max_gap Zahl >= 0 oder Inf, start/end Datum (keine Zahl)
   if (!(is.numeric(max_gap) && !is.factor(max_gap) && length(max_gap) == 1L && !is.na(max_gap) && max_gap >= 0))
     chk_stop("e5.max_gap", fn)
   start <- chk_date1(start, fn, "start", null_ok = TRUE); end <- chk_date1(end, fn, "end", null_ok = TRUE)
   src <- list(...)
-  if (!length(src) || is.null(names(src)) || any(names(src) == "")) stop("series_align: Quellen benennen, z. B. series_align(us = df1, eu = df2).")
+  if (!length(src) || is.null(names(src)) || any(names(src) == "")) stop(chk_msg("m.series_align"))
   fr <- Map(function(x, nm) .dp_frame(x, nm, fn), src, names(src))
   first <- do.call(c, lapply(fr, function(f) f$date[1])); last <- do.call(c, lapply(fr, function(f) f$date[nrow(f)]))
   lo <- if (range == "common") max(first) else min(first); hi <- if (range == "common") min(last) else max(last)
@@ -307,7 +307,7 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
   out <- data.frame(date = dates)
   filled <- list()
   for (f in fr) {
-  mi <- match(as.numeric(dates), as.numeric(f$date))             # seit 1.6.4 einmal je Quelle (B-110)
+  mi <- match(as.numeric(dates), as.numeric(f$date))             # seit 1.6.4 einmal je Quelle
   in_life <- dates >= f$date[1] & dates <= f$date[nrow(f)]
   for (k in setdiff(names(f), "date")) {
     if (k %in% names(out)) stop(chk_msg("a.m_series_align_2", k))
@@ -394,14 +394,14 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
 #' @export
 series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0.8) {
   fn <- "series_check"
-  # seit 1.6.4 (K42 E5): Tabelle mit Spalte date (kein Faktor), Spalten vorhanden, numerisch, ohne Doppel (B-046,
-  # B-052), Schwellen als Zahlen
+  # seit 1.6.4: Tabelle mit Spalte date (kein Faktor), Spalten vorhanden, numerisch, ohne Doppel,
+  # Schwellen als Zahlen
   chk_df(data, fn, "data")
   chk_cols(data, "date", fn)
   chk_col_nofactor(data, "date", fn)
   if (length(columns)) {                  # NULL oder leer: alle bzw. keine Spalten (wie bisher)
     .e5_names(columns, fn, "columns")
-    if (anyDuplicated(columns)) chk_stop("e1.doppelt", fn, "columns")   # Entscheidung 53 (B-052)
+    if (anyDuplicated(columns)) chk_stop("e1.doppelt", fn, "columns")
     chk_cols(data, columns, fn)
     .e5_numcols(data, columns, fn)
   }
@@ -410,7 +410,7 @@ series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0
   chk_num1(revert, fn, "revert", lo = 0)
   d <- .to_date(data$date, "series_check: date", strict = FALSE)
   columns <- columns %||% setdiff(names(data)[vapply(data, is.numeric, TRUE)], "date")
-  # seit 1.6.5 (CR2-B-5): Funde in Vektoren sammeln, ein data.frame am Ende (bis 1.6.4 je Fund ein data.frame und
+  # seit 1.6.5: Funde in Vektoren sammeln, ein data.frame am Ende (bis 1.6.4 je Fund ein data.frame und
   # rbind, bei vielen Funden 55- bis 270-mal langsamer); value immer als Zahl
   ic <- character(0); ii <- integer(0); it <- character(0); iv <- numeric(0); ifo <- numeric(0)
   add <- function(col, i, type, value, info = NA_real_) {
@@ -421,7 +421,7 @@ series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0
   okd <- which(!is.na(d)); dd <- d[okd]                      # Datumspruefungen nur auf vorhandenen Daten
   if (any(duplicated(dd))) for (i in okd[duplicated(dd)]) add("date", i, "doppeltes Datum", NA)
   if (is.unsorted(dd)) add("date", okd[which(diff(as.numeric(dd)) < 0)[1] + 1L], "Datum nicht sortiert", NA)
-  # seit 1.6.5 (CR2-B-6, Entscheidung 185 K24): Kalenderluecke, wenn der Abstand groesser ist als
+  # seit 1.6.5: Kalenderluecke, wenn der Abstand groesser ist als
   # max(5, 1.5 * Median der positiven Abstaende) Tage (Tagesdaten 5 wie bisher, Wochen 10.5, Monate rund 46)
   dg <- diff(as.numeric(dd)); dpos <- dg[!is.na(dg) & dg > 0]
   gap <- if (length(dpos)) max(5, 1.5 * stats::median(dpos)) else 5
@@ -450,14 +450,16 @@ series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0
                                     v[ri[j]], 100 * r[j])
       } else add(k, ri[j], "Sprung", v[ri[j]], 100 * r[j])
     }
-    # seit 1.6.4 (Entscheidung 123, T3-N4) wie Python und Julia: zwei gleiche unendliche Werte (Inf - Inf = NaN)
+    # seit 1.6.4 wie Python und Julia: zwei gleiche unendliche Werte (Inf - Inf = NaN)
     # zaehlen nicht als stehend (bis 1.6.3 NA im Lauf, stale_max NA)
-    d0 <- diff(x) == 0; d0[is.na(d0)] <- FALSE
+    # seit 1.6.6: aufgefuellte Tage (Attribut filled aus series_align) zaehlen nicht mit
+    fk <- .ind_filled(data, k); os <- if (is.null(fk)) ok else ok[!fk[ok]]; xs <- v[os]
+    d0 <- diff(xs) == 0; d0[is.na(d0)] <- FALSE
     rl <- rle(d0); runs <- rl$lengths[rl$values]
     smax <- if (length(runs)) max(runs) + 1L else 1L
     if (length(runs)) {
       ends <- cumsum(rl$lengths)[rl$values]; long <- which(runs + 1L >= stale)
-      for (q in utils::head(long, 20)) add(k, ok[ends[q] - runs[q] + 1L], "stehender Kurs (Zeilen)", x[ends[q]], runs[q] + 1L)
+      for (q in utils::head(long, 20)) add(k, os[ends[q] - runs[q] + 1L], "stehender Kurs (Zeilen)", xs[ends[q]], runs[q] + 1L)
     }
     data.frame(column = k, start = d[ok[1]], end = d[ok[length(ok)]], n = length(ok), missing = miss,
                jumps = length(setdiff(J, skip)), spikes = n_spike, splits = n_split, stale_max = smax, nonpositive = length(np))
@@ -470,7 +472,7 @@ series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0
 
 #' @export
 print.SimLevDataCheck <- function(x, max_issues = 25L, ...) {
-  chk_int1(max_issues, "print", "max_issues", lo = 0)   # seit 1.6.5 (CR2-W1-2), vor der ersten Ausgabe
+  chk_int1(max_issues, "print", "max_issues", lo = 0)   # seit 1.6.5, vor der ersten Ausgabe
   cat("SimLev-Datenpr\u00fcfung\n\n")
   print(x$summary, row.names = FALSE)
   n <- nrow(x$issues)
@@ -542,12 +544,12 @@ series_align_macro <- function(data, macro, name = "macro", lag = 0, lag_unit = 
   lag_unit <- match.arg(lag_unit)
   .e5_choice(transform, c("level", "yoy", "mom", "diff", "yoy_diff"), fn, "transform")   # Pruefung (Meldung auswahl)
   transform <- match.arg(transform)
-  # seit 1.6.4 (K42 E5): data Tabelle mit Datum oder Datumsvektor, name, lag ganze Zahl >= 0 (kein Vorausblick,
-  # B-025; hoechstens 36600 Tage bzw. 1200 Monate, Entscheidung 46), periods ganze Zahl >= 1
+  # seit 1.6.4: data Tabelle mit Datum oder Datumsvektor, name, lag ganze Zahl >= 0 (kein Vorausblick;
+  # hoechstens 36600 Tage bzw. 1200 Monate), periods ganze Zahl >= 1
   if (is.data.frame(data)) {
     chk_cols(data, "date", fn); chk_col_nofactor(data, "date", fn)
     chk_name1(name, fn, "name")
-    if (name %in% names(data)) chk_stop("spalte_vorhanden", fn, name, "data", "name")   # Entscheidung 58
+    if (name %in% names(data)) chk_stop("spalte_vorhanden", fn, name, "data", "name")
   } else chk_nofactor(data, fn, "data")
   chk_int1(lag, fn, "lag", lo = 0)
   chk_max(lag, if (lag_unit == "day") 36600 else 1200, fn, "lag")
@@ -614,7 +616,7 @@ series_convert_currency <- function(data, columns, fx, method = c("divide", "mul
   fn <- "series_convert_currency"
   .e5_choice(method, c("divide", "multiply"), fn, "method")   # Pruefung (Meldung auswahl)
   method <- match.arg(method)
-  # seit 1.6.4 (K42 E5): Tabelle, Spaltennamen, Zahlenspalten, fx kein Faktor, suffix Text
+  # seit 1.6.4: Tabelle, Spaltennamen, Zahlenspalten, fx kein Faktor, suffix Text
   chk_df(data, fn, "data")
   .e5_names(columns, fn, "columns")
   chk_text1(suffix, fn, "suffix", null_ok = TRUE)
@@ -623,11 +625,10 @@ series_convert_currency <- function(data, columns, fx, method = c("divide", "mul
   .e5_numcols(data, columns, fn)
   chk_nofactor(fx, fn, "fx")
   if (is.character(fx) && length(fx) == 1L && fx %in% names(data)) .e5_numcols(data, fx, fn)
-  .step_start_warn(fx, data, fn, "fx")   # seit 1.6.5 (CR2-V3-4 Punkt 4, Entscheidung 189)
+  .step_start_warn(fx, data, fn, "fx")   # seit 1.6.5
   f <- .resolve_series(fx, data, "fx")
   bad <- which(!is.finite(f) | f <= 0)
-  if (length(bad)) stop(sprintf("series_convert_currency: Wechselkurs fx muss positiv sein; %d Zeilen ung\u00fcltig (erstmals Zeile %d).",
-                                length(bad), bad[1]))
+  if (length(bad)) stop(chk_msg("m.series_convert_currency", length(bad), bad[1]))
   for (k in columns) {
     nm <- if (is.null(suffix)) k else paste0(k, suffix)
     data[[nm]] <- if (method == "divide") as.numeric(data[[k]]) / f else as.numeric(data[[k]]) * f
@@ -676,7 +677,7 @@ series_convert_currency <- function(data, columns, fx, method = c("divide", "mul
 #' @export
 index_total_return <- function(price, dividends = NULL, yield = NULL, withholding = 0, dates = NULL, start = NULL) {
   fn <- "index_total_return"
-  # seit 1.6.4 (K42 E5): Zahlenvektoren (kein Faktor, B-009), dividends gleich lang wie price (B-023), yield ein Wert
+  # seit 1.6.4: Zahlenvektoren (kein Faktor), dividends gleich lang wie price, yield ein Wert
   # oder je Zeile und endlich, withholding 0 bis 100, start Zahl > 0
   chk_nofactor(price, fn, "price"); .e5_numvec(price, fn, "price")
   if (!is.null(dim(price))) chk_stop("zahlen", fn, "price")
@@ -694,14 +695,14 @@ index_total_return <- function(price, dividends = NULL, yield = NULL, withholdin
   if (!is.null(dates)) chk_nofactor(dates, fn, "dates")
   p <- as.numeric(price); n <- length(p); w <- withholding / 100
   if (anyNA(p)) p <- .fill_na(p, "locf")
-  # seit 1.6.5 (CR2-I-4, Entscheidung 189): Kurse endlich und > 0 (bis 1.6.4 still NaN bzw. sinnlose Werte)
+  # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still NaN bzw. sinnlose Werte)
   bad <- which(!is.na(p) & (is.infinite(p) | p <= 0))
   if (length(bad)) chk_stop("a.werte_positiv", fn, "price", bad[1])
   D <- if (is.null(dividends)) rep(0, n) else { x <- as.numeric(dividends); x[is.na(x)] <- 0; x }
   y <- if (is.null(yield)) rep(0, n) else rep_len(as.numeric(yield), n)
   if (!is.null(dates)) {
     dates <- .to_date(dates, "index_total_return: dates")
-    if (length(dates) != n) stop(sprintf("index_total_return: dates hat L\u00e4nge %d, price %d.", length(dates), n))   # Laengen, keine Eingabewerte
+    if (length(dates) != n) stop(chk_msg("m.index_total_return", length(dates), n))   # Laengen, keine Eingabewerte
     if (anyNA(dates) || is.unsorted(dates)) stop(chk_msg("a.m_index_total_return"))
   }
   dt <- if (is.null(dates)) rep(1, n) else c(0, diff(as.numeric(dates)))
@@ -750,7 +751,7 @@ index_total_return <- function(price, dividends = NULL, yield = NULL, withholdin
 #' @export
 series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real") {
   fn <- "series_deflate"
-  # seit 1.6.4 (K42 E5): Tabelle mit date, Spalten vorhanden und numerisch (B-046), cpi kein Faktor, base_date
+  # seit 1.6.4: Tabelle mit date, Spalten vorhanden und numerisch, cpi kein Faktor, base_date
   # Datum, suffix nicht leerer Text
   chk_df(data, fn, "data")
   chk_cols(data, "date", fn); chk_col_nofactor(data, "date", fn)
@@ -761,10 +762,10 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
   if (is.character(cpi) && length(cpi) == 1L && cpi %in% names(data)) .e5_numcols(data, cpi, fn)
   base_date <- chk_date1(base_date, fn, "base_date", null_ok = TRUE)
   chk_text1(suffix, fn, "suffix")
-  if (!nzchar(suffix)) chk_stop("name", fn, "suffix")   # seit 1.6.5 (CR2-V1-4; bis 1.6.4 ueberschrieb "" die Spalten)
+  if (!nzchar(suffix)) chk_stop("name", fn, "suffix")   # seit 1.6.5 (bis 1.6.4 ueberschrieb "" die Spalten)
   dts <- .to_date(data$date, "series_deflate: data$date")
   c0 <- .cpi_level(cpi, data, dts, "cpi")
-  # seit 1.6.5 (CR2-V1-4): Preisindex endlich und > 0 (bis 1.6.4 Inf bzw. negatives Vorzeichen ohne Meldung)
+  # seit 1.6.5: Preisindex endlich und > 0 (bis 1.6.4 Inf bzw. negatives Vorzeichen ohne Meldung)
   bad <- which(!is.na(c0) & (is.infinite(c0) | c0 <= 0))
   if (length(bad)) chk_stop("a.werte_positiv", fn, "cpi", bad[1])
   known <- which(!is.na(c0))
@@ -788,7 +789,7 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
     .cpi_end_warn(if (length(ok)) dts[max(ok)], dts, what)
     return(.fill_na(v0, "locf", keep_leading = TRUE))
   }
-  # seit 1.6.4 zuerst .resolve_series: lehnt fehlende Daten ab (Entscheidung 147), bevor min() ueber lauter NA warnt
+  # seit 1.6.4 zuerst .resolve_series: lehnt fehlende Daten ab, bevor min() ueber lauter NA warnt
   v <- .resolve_series(cpi, data.frame(date = dts), what)
   first <- last <- NULL
   if (is.data.frame(cpi)) {
@@ -804,8 +805,8 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
   v
 }
 
-# Preisindex endet mehr als 92 Tage vor dem letzten Datum der Reihe: Warnung, danach gilt sein letzter Stand (seit 1.6.5,
-# CR2-X5-1, Entscheidung 189; Preisindizes erscheinen mit Verzug, darunter still)
+# Preisindex endet mehr als 92 Tage vor dem letzten Datum der Reihe: Warnung, danach gilt sein letzter Stand (seit 1.6.5;
+# Preisindizes erscheinen mit Verzug, darunter still)
 .cpi_end_warn <- function(last, dts, what) {
   if (is.null(last) || !length(dts) || all(is.na(dts))) return(invisible(NULL))
   d1 <- max(dts, na.rm = TRUE)
@@ -866,8 +867,8 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
 series_splice <- function(..., dates = NULL) {
   src <- list(...)
   fn <- "series_splice"
-  if (length(src) < 2 || is.null(names(src)) || any(names(src) == "")) stop("series_splice: mindestens zwei benannte Reihen.")
-  # seit 1.6.4 (K42 E5): Vektoren numerisch und gleich lang wie dates (B-047; bis 1.6.3 recycelte R mit Warnung)
+  if (length(src) < 2 || is.null(names(src)) || any(names(src) == "")) stop(chk_msg("m.series_splice"))
+  # seit 1.6.4: Vektoren numerisch und gleich lang wie dates (bis 1.6.3 recycelte R mit Warnung)
   if (!all(vapply(src, is.data.frame, TRUE))) {
     if (is.null(dates)) stop(chk_msg("a.m_series_splice"))
     chk_nofactor(dates, fn, "dates")
@@ -878,14 +879,14 @@ series_splice <- function(..., dates = NULL) {
     }
   }
   Fl <- NULL
-  # seit 1.6.5 (CR2-C-5): je Reihe mindestens eine Zeile (bis 1.6.4 Rohfehler "missing value where TRUE/FALSE needed")
+  # seit 1.6.5: je Reihe mindestens eine Zeile (bis 1.6.4 Rohfehler "missing value where TRUE/FALSE needed")
   if (all(vapply(src, is.data.frame, TRUE))) {
     for (k in names(src)) if (!nrow(src[[k]])) chk_stop("zeilen_keine", fn, sprintf("'%s'", k))
   } else if (!length(dates)) chk_stop("zeilen_keine", fn, "dates")
   if (all(vapply(src, is.data.frame, TRUE))) {
     al <- do.call(series_align, c(src, list(range = "all")))
     # Quelle mit mehreren Wertspalten: series_align benennt sie nicht nach der Quelle (seit 1.6.4 eigene Meldung in
-    # allen drei Sprachen, T3-N7; bis 1.6.3 "undefined columns selected")
+    # allen drei Sprachen; bis 1.6.3 "undefined columns selected")
     for (k in names(src)) if (!k %in% names(al)) chk_stop("ut3.splice_spalte", fn, k)
     dates <- al$date; V <- as.matrix(al[, names(src)])
     Fl <- attr(al, "filled")[, names(src), drop = FALSE]       # per LOCF gefuellte Tage (keine echten Werte)
@@ -894,7 +895,7 @@ series_splice <- function(..., dates = NULL) {
     V <- do.call(cbind, lapply(src, as.numeric)); colnames(V) <- names(src)
   }
   n <- nrow(V)
-  # seit 1.6.5 (CR2-C-5): Werte endlich und > 0 oder NA (bis 1.6.4 ungeprueft verkettet, z. B. Inf im Ergebnis)
+  # seit 1.6.5: Werte endlich und > 0 oder NA (bis 1.6.4 ungeprueft verkettet, z. B. Inf im Ergebnis)
   for (j in seq_len(ncol(V))) {
     bad <- which(!is.na(V[, j]) & (is.infinite(V[, j]) | V[, j] <= 0))
     if (length(bad)) chk_stop("a.werte_positiv_datum", fn, sprintf("'%s'", colnames(V)[j]),
@@ -911,7 +912,7 @@ series_splice <- function(..., dates = NULL) {
            stats::ave(as.numeric(Fl[, 1]), run, FUN = sum) > 4
     p[gap] <- NA; Rm[gap, 1] <- NA
   }
-  # erste Reihe mit endlicher Rendite je Zeile; seit 1.6.4 spaltenweise von hinten (B-080, bis 1.6.3 apply je Zeile)
+  # erste Reihe mit endlicher Rendite je Zeile; seit 1.6.4 spaltenweise von hinten (bis 1.6.3 apply je Zeile)
   pick <- rep(NA_integer_, n); for (j in rev(seq_len(ncol(Rm)))) pick[is.finite(Rm[, j])] <- j
   r <- Rm[cbind(seq_len(n), ifelse(is.na(pick), 1L, pick))]; r[is.na(pick)] <- NA
   a <- which(!is.na(p))[1]
@@ -980,15 +981,14 @@ series_splice <- function(..., dates = NULL) {
 strategy_from_weights <- function(weights, ...) {
   if (is.null(names(weights)) || any(is.na(names(weights)) | names(weights) == "")) stop(chk_msg("a.m_strategy_from_weights"))
   if (anyDuplicated(names(weights)))
-    stop(sprintf("weights: doppelte Namen %s; jedes Asset nur einmal angeben.",
-                 paste0("'", unique(names(weights)[duplicated(names(weights))]), "'", collapse = ", ")))
+    stop(chk_msg("m.strategy_from_weights", paste0("'", unique(names(weights)[duplicated(names(weights))]), "'", collapse = ", ")))
   chk_numvec(weights, "strategy_from_weights", "weights")   # seit 1.6.4 (bis 1.6.3: Text in Python als Zahl, in R Rohfehler)
   if (anyNA(weights) || any(weights <= 0)) stop(chk_msg("a.m_strategy_from_weights_2"))
-  # seit 1.6.5 (CR2-E-6) mit 8 Stellen (bis 1.6.4 %.4f: "1.0000" bei einer Abweichung von 2e-06)
+  # seit 1.6.5 mit 8 Stellen (bis 1.6.4 %.4f: "1.0000" bei einer Abweichung von 2e-06)
   if (abs(sum(weights) - 1) > 1e-6)
-    stop(sprintf("Gewichte summieren sich zu %.8g; simulation() verlangt die Summe 1 (Anteile, 0.6 = 60 %%).", sum(weights)))
+    stop(chk_msg("m.strategy_from_weights_2", sum(weights)))
   extra <- list(...)
-  # seit 1.6.4 (Entscheidung 21): Argumente fuer asset_config() vor dem Aufruf pruefen (bis 1.6.3 Meldung des
+  # seit 1.6.4: Argumente fuer asset_config() vor dem Aufruf pruefen (bis 1.6.3 Meldung des
   # R-Interpreters "unused argument" bzw. "matched by multiple actual arguments"); share setzt die Funktion selbst
   chk_dots(names(extra) %||% character(0), setdiff(names(formals(asset_config)), "share"), "strategy_from_weights",
            taken = "share")
@@ -999,8 +999,8 @@ strategy_from_weights <- function(weights, ...) {
     wmap <- .sfw_wrappers(extra[[iw]], names(weights))
     extra <- extra[-iw]
   }
-  # Benannt -> je Asset (auch bei einem Element); unbenannt ein Wert fuer alle. Seit 1.6.5 (CR2-E-5, Entscheidung
-  # 185 K30) sind Namen, die kein Asset sind, und doppelte Namen ein Fehler (bis 1.6.4 still uebergangen bzw. der
+  # Benannt -> je Asset (auch bei einem Element); unbenannt ein Wert fuer alle. Seit 1.6.5
+  # sind Namen, die kein Asset sind, und doppelte Namen ein Fehler (bis 1.6.4 still uebergangen bzw. der
   # erste; ein einzelner benannter Wert mit fremdem Namen galt fuer alle)
   per_asset <- function(v) !is.null(names(v))
   for (k in names(extra)) {
@@ -1022,8 +1022,7 @@ strategy_from_weights <- function(weights, ...) {
     tryCatch(do.call(asset_config, c(list(share = unname(weights[nm])), a, list(wrapper = w))),
              error = function(e) {
                if (identical(conditionMessage(e), .ac_msg_wrapper_signal))
-                 stop(sprintf(paste0("wrapper: Asset '%s' hat trading = \"signal\"; mit wrapper ist nur trading = \"bnh\" ",
-                                     "m\u00f6glich (keine Signale auf den Anteilswert; Signale gehen in der inneren Strategie)."), nm),
+                 stop(chk_msg("a.m_scalar", nm),
                       call. = FALSE)
                stop(e)
              })
@@ -1044,16 +1043,13 @@ strategy_from_weights <- function(weights, ...) {
   if (is.null(w)) return(list())
   if (inherits(w, "SimLevWrapperConfig")) return(stats::setNames(rep(list(w), length(assets)), assets))
   if (!is.list(w) || is.data.frame(w))
-    stop(paste0("wrapper muss ein Objekt aus wrapper_config() (gilt f\u00fcr alle Assets) oder eine benannte Liste ",
-                "solcher Objekte sein (Name = Asset)."), call. = FALSE)   # seit 1.6.4 ohne Klasse
+    stop(chk_msg("a.m_sfw_wrappers_2"), call. = FALSE)   # seit 1.6.4 ohne Klasse
   if (!length(w)) return(list())
   nm <- names(w)
   if (is.null(nm) || anyNA(nm) || any(nm == ""))
-    stop(sprintf("wrapper: als Liste braucht jedes Element einen Namen (Name = Asset, z. B. list(%s = wrapper_config(...))).",
-                 assets[1]), call. = FALSE)
+    stop(chk_msg("m.sfw_wrappers", assets[1]), call. = FALSE)
   if (anyDuplicated(nm))
-    stop(sprintf("wrapper: doppelte Namen %s; jedes Asset nur einmal angeben.",
-                 paste0("'", unique(nm[duplicated(nm)]), "'", collapse = ", ")), call. = FALSE)
+    stop(chk_msg("m.sfw_wrappers_2", paste0("'", unique(nm[duplicated(nm)]), "'", collapse = ", ")), call. = FALSE)
   unk <- setdiff(nm, assets)
   if (length(unk))
     stop(sprintf("wrapper: %s %s (Assets: %s).", paste0("'", unk, "'", collapse = ", "),
@@ -1130,7 +1126,7 @@ portfolio_template <- function(name = NULL, map = NULL, ...) {
     return(do.call(rbind, lapply(names(.portfolio_templates), function(n)
       data.frame(template = n, role = names(.portfolio_templates[[n]]), weight = unname(.portfolio_templates[[n]])))))
   }
-  chk_name1(name, "portfolio_template", "name")   # seit 1.6.4 (K42 E5)
+  chk_name1(name, "portfolio_template", "name")   # seit 1.6.4
   w <- .portfolio_templates[[name]]
   if (is.null(w)) stop(chk_msg("a.m_portfolio_template_2", name, paste(names(.portfolio_templates), collapse = ", ")))
   if (!is.null(map)) {

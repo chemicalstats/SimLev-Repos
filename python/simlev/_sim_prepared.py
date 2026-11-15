@@ -1,4 +1,4 @@
-"""Studienkern: vorbereiteter Kernlauf je Pfad bzw. Punkt (seit 1.6.5, Paket E, Entscheidung 176; FB-12; R:
+"""Studienkern: vorbereiteter Kernlauf je Pfad bzw. Punkt (seit 1.6.5; R:
 ``r/R/sim_prepared.R``, Julia: ``julia/src/sim_prepared.jl``).
 
 Studien (``bootstrap_study``, ``param_search``, ``sensitivity_*``, ``planning_lumpsum_vs_dca``) rufen ``simulation()``

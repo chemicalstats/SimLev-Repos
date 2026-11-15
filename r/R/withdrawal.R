@@ -39,7 +39,7 @@
                 sensible = "Sensible Withdrawals",
                 hebeler = "Hebeler Autopilot II")
 
-# --- Eingabepruefung Entnahme und Planung (seit 1.6.4, K42 E3; Hilfen in pruefen.R) ----------------------------
+# --- Eingabepruefung Entnahme und Planung (seit 1.6.4; Hilfen in pruefen.R) ----------------------------
 # Auswahl wie match.arg (Standardvektor oder NULL = erste Wahl, eindeutige Praefixe werden ergaenzt); alles andere
 # (NA, Zahl, Vektor, unbekannter Text) mit der Meldung auswahl
 .e3_choice <- function(x, choices, fn, arg) {
@@ -52,16 +52,16 @@
   chk_stop("auswahl", fn, arg, paste0("\"", choices, "\"", collapse = ", "))
 }
 
-# Datumsspalte kein Faktor (Entscheidung 15; bisher still in Text umgewandelt)
+# Datumsspalte kein Faktor (bisher still in Text umgewandelt)
 .e3_datecol <- function(data, fn) {
   if (is.factor(data[["date"]])) chk_stop("spalte_faktor", fn, "date")
   invisible(data)
 }
 
-# Zahlenspalte (kein Faktor, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte (Entscheidung 14)
+# Zahlenspalte (kein Faktor, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte
 .e3_numcol <- function(data, col, fn) {
   v <- data[[col]]
-  if (is.factor(v)) chk_stop("spalte_faktor", fn, col)              # Entscheidung 15
+  if (is.factor(v)) chk_stop("spalte_faktor", fn, col)
   if (!((is.numeric(v) && !is.factor(v)) || all(is.na(v)))) chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
   invisible(data)
 }
@@ -290,7 +290,7 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   .e3_choice(type, names(.wd_rules), "withdrawal_rule", "type")   # Pruefung (Meldung auswahl)
   type <- match.arg(type)
   # jede Zahl einzeln, endlich (bzw. Inf, wo erlaubt) und im zulaessigen Bereich; Meldungen ohne den Eingabewert
-  # (seit 1.6.4, Entscheidung 8)
+  # (seit 1.6.4)
   chk <- function(x, arg, lo = -Inf, hi = Inf, what, inf_ok = FALSE, null_ok = FALSE) {
     if (is.null(x) && null_ok) return(invisible(NULL))
     if (!is.numeric(x) || length(x) != 1L || is.na(x) || (!inf_ok && !is.finite(x)) || x < lo || x > hi)
@@ -298,16 +298,16 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   }
   if (!is.numeric(rate) || length(rate) != 1L || !is.finite(rate) || rate < 0 || rate > 100)
     chk_stop("b1.m_chk_2")
-  # seit 1.6.5 (CR2-B-9, Entscheidung 185 K25) fuer alle Regeln, die rate nutzen (bis 1.6.4 nur die ersten vier)
+  # seit 1.6.5 fuer alle Regeln, die rate nutzen (bis 1.6.4 nur die ersten vier)
   if (rate > 0 && rate < 0.2 && type %in% c("constant", "percent", "vanguard", "guyton_klinger", "floor_ceiling",
                                             "clyatt", "ratchet", "endowment", "sensible"))
-    warning("rate wirkt wie eine Dezimalzahl. PROZENT-KONVENTION: 4 bedeutet 4 %.")
+    warning(chk_msg("m.chk"))
   chk(ceiling, "ceiling", 0, what = "NULL oder eine Zahl >= 0 in Prozent (z. B. 20)", null_ok = TRUE)
   chk(floor, "floor", 0, 100, what = "NULL oder eine Zahl von 0 bis 100 in Prozent (z. B. 20)", null_ok = TRUE)
   chk(cut, "cut", 0, 100, what = "eine Zahl von 0 bis 100 in Prozent (z. B. 10)")
   chk(raise, "raise", 0, what = "eine Zahl >= 0 in Prozent (z. B. 10)")
   chk(cpr_years, "cpr_years", 0, what = "eine Zahl von Jahren >= 0 (z. B. 15)")
-  chk_max(cpr_years, SL_MAX_JAHRE, "withdrawal_rule", "cpr_years")   # seit 1.6.4 (K43 T2-N2; Entscheidung 46 sinngemaess)
+  chk_max(cpr_years, SL_MAX_JAHRE, "withdrawal_rule", "cpr_years")   # seit 1.6.4
   chk(inflation_cap, "inflation_cap", 0, what = "eine Zahl >= 0 in Prozent oder Inf (unbegrenzt)", inf_ok = TRUE)
   if (!is.logical(skip_inflation) || length(skip_inflation) != 1L || is.na(skip_inflation))
     chk_stop("b1.m_chk_3")
@@ -323,7 +323,7 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   chk(cape_b, "cape_b", 0, what = "eine Zahl >= 0 (Faktor auf 1 / CAPE, z. B. 0.5)")
   chk(ratchet_threshold, "ratchet_threshold", 0, what = "ein Faktor > 0 (z. B. 1.5 = 150 %)")
   chk(ratchet_gap, "ratchet_gap", 0, what = "eine Zahl von Jahren >= 0 (z. B. 3)")
-  chk_max(ratchet_gap, SL_MAX_JAHRE, "withdrawal_rule", "ratchet_gap")   # seit 1.6.4 (K43 T2-N2)
+  chk_max(ratchet_gap, SL_MAX_JAHRE, "withdrawal_rule", "ratchet_gap")   # seit 1.6.4
   chk(extra, "extra", 0, 100, what = "eine Zahl von 0 bis 100 in Prozent (z. B. 10)")
   chk(floor95, "floor95", 0, 100, what = "eine Zahl von 0 bis 100 in Prozent (z. B. 95)")
   chk(min_real, "min_real", 0, what = "ein Geldbetrag >= 0")
@@ -334,15 +334,13 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   if (type == "vpw" && max_rate == 0)
     chk_stop("b1.m_chk_5")
   # Schranken in Prozent: Werte zwischen 0 und 0,2 sind vermutlich Anteile (0.05 statt 5)
-  # seit 1.6.5 (CR2-B-9, K25): auch cape_a; smoothing und floor95 schon bei Werten > 0 und <= 1 (0.75 statt 75 %)
+  # seit 1.6.5: auch cape_a; smoothing und floor95 schon bei Werten > 0 und <= 1 (0.75 statt 75 %)
   frac <- c(ceiling = ceiling %||% NA, floor = floor %||% NA, cut = cut, raise = raise, smoothing = smoothing %||% NA,
             inflation_cap = inflation_cap, extra = extra, floor95 = floor95, max_rate = max_rate, cape_a = cape_a)
   hi <- ifelse(names(frac) %in% c("smoothing", "floor95"), 1, 0.2)
   frac <- frac[!is.na(frac) & frac > 0 & (frac < hi | (hi == 1 & frac == 1))]
   if (length(frac))
-    warning(sprintf("withdrawal_rule: %s wirkt wie ein Anteil; PROZENT-KONVENTION: 5 bedeutet 5 %% (gemeint vermutlich %s).",
-                    paste(sprintf("%s = %s", names(frac), format(frac)), collapse = ", "),
-                    paste(sprintf("%s = %s", names(frac), format(100 * frac)), collapse = ", ")), call. = FALSE)
+    warning(chk_msg("m.chk_2", paste(sprintf("%s = %s", names(frac), format(frac)), collapse = ", "), paste(sprintf("%s = %s", names(frac), format(100 * frac)), collapse = ", ")), call. = FALSE)
   dflt <- switch(type,
     vanguard = list(ceiling = 5, floor = 2.5),
     guyton_klinger = list(ceiling = 20, floor = 20),
@@ -381,7 +379,7 @@ print.withdrawal_rule <- function(x, ...) {
     sensible = sprintf("  Zusatz: %.0f %% des realen Vorjahresgewinns\n", x$extra),
     clyatt = sprintf("  Mindestens %.0f %% der Vorjahresentnahme\n", x$floor95), "")
   cat(extra)
-  # seit 1.6.5 (CR2-X6-3, CR2-W4-3): Grenzen und Alter ohne Exponent und ohne Rundung auf ganze Zahlen (bis 1.6.4
+  # seit 1.6.5: Grenzen und Alter ohne Exponent und ohne Rundung auf ganze Zahlen (bis 1.6.4
   # "1e+05", min_real 2.5 als "2", max_age ab 2^31 als "NA")
   if (x$min_real > 0 || is.finite(x$max_real))
     cat(sprintf("  Grenzen:   %s bis %s (real)\n", .wd_fmt_betrag(x$min_real), .wd_fmt_betrag(x$max_real)))
@@ -401,7 +399,7 @@ print.withdrawal_rule <- function(x, ...) {
     as.numeric(isTRUE(r$skip_inflation)), r$max_rate / 100)
 }
 
-# periods (seit 1.6.5, Entscheidung 173): NULL oder ganze Zahl >= 1 (hoechstens 100 Jahre in Monaten); ausschliessend
+# periods (seit 1.6.5): NULL oder ganze Zahl >= 1 (hoechstens 100 Jahre in Monaten); ausschliessend
 # zu years (null_years = TRUE: years ist NULL ohne Angabe; sonst gilt years nur mit dem Standardwert default_years)
 .chk_periods <- function(years, periods, fn, null_years = FALSE, default_years = 30, ppy = 12L) {
   if (is.null(periods)) return(invisible(NULL))
@@ -549,15 +547,14 @@ withdrawal_cohorts <- function(data, price = "value", inflation = NULL, years = 
   chk_cols(data, xcols, fn)
   .e3_datecol(data, fn)
   for (k in c(price, xcols)) .e3_numcol(data, k, fn)
-  # seit 1.6.4 CAPE und Basiszins ohne NA (Entscheidung 17; bis 1.6.3 fortgeschrieben bzw. als 0 bzw. "nur cape_a")
+  # seit 1.6.4 CAPE und Basiszins ohne NA (bis 1.6.3 fortgeschrieben bzw. als 0 bzw. "nur cape_a")
   if (!is.null(cape)) chk_col_nona(data, cape, fn, chk_msg("hinweis.cape"))
   if (!is.null(base_rate)) chk_col_nona(data, base_rate, fn, chk_msg("hinweis.basiszins"))
   # Art der Inflationsspalte: Attribut aus bootstrap_data() (aux_type "rate"), sonst inflation_type;
   # ein ausdrueckliches inflation_type muss zum Attribut passen
   attr_rate <- is.character(inflation) && identical(unname((attr(data, "aux_type") %||% character(0))[inflation]), "rate")
   if (attr_rate && it_given && inflation_type != "rate_pa")
-    stop(sprintf(paste0("inflation_type passt nicht zu aux_type['%s'] = 'rate' (Attribut aus bootstrap_data()); ",
-                        "inflation_type weglassen oder 'rate_pa' angeben."), inflation))
+    stop(chk_msg("m.withdrawal_cohorts", inflation))
   infl_rate <- is.character(inflation) && (attr_rate || inflation_type == "rate_pa")
   data$date <- .to_date(data$date, "withdrawal_cohorts: data$date")
   if (anyNA(data$date)) chk_stop("spalte_na", fn, "date", "")   # seit 1.6.4 (bisher R-Rohfehler)
@@ -569,11 +566,9 @@ withdrawal_cohorts <- function(data, price = "value", inflation = NULL, years = 
   mi <- as.integer(format(mdates, "%Y")) * 12L + as.integer(format(mdates, "%m"))
   gap <- which(diff(mi) != 1L)
   if (length(gap))
-    stop(sprintf(paste0("withdrawal_cohorts braucht l\u00fcckenlose Monatsdaten (mindestens ein Datum je Kalendermonat), ",
-                        "aber nach %s folgt %s%s."), format(mdates[gap[1]]), format(mdates[gap[1] + 1L]),
-                 if (stats::median(diff(mi)) >= 12) paste0(" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten ",
+    stop(chk_msg("m.withdrawal_cohorts_2", format(mdates[gap[1]]), format(mdates[gap[1] + 1L]), if (stats::median(diff(mi)) >= 12) paste0(" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten ",
                                                            "an withdrawal_simulation() \u00fcbergeben)") else ""))
-  # seit 1.6.5 (CR2-A-6): verwendete Monatsendkurse und Preisindexwerte endlich und > 0 (bis 1.6.4 still Inf/NaN bzw.
+  # seit 1.6.5: verwendete Monatsendkurse und Preisindexwerte endlich und > 0 (bis 1.6.4 still Inf/NaN bzw.
   # negative Renditen, Fehler erst in withdrawal_simulation() unter anderem Namen)
   .wd_check_level(mpx, mdates, price, fn)
   if (is.character(inflation) && !infl_rate) .wd_check_level(.fill_na(as.numeric(data[[inflation]]), "locf")[ends], mdates, inflation, fn)
@@ -593,13 +588,13 @@ withdrawal_cohorts <- function(data, price = "value", inflation = NULL, years = 
   mret <- mpx[-1] / mpx[-length(mpx)]; minf <- cpi[-1] / cpi[-length(cpi)]
   nm <- length(mret)
   ppy <- .wd_ppy(frequency); mpp <- 12L / ppy
-  # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (Entscheidungen 46 und 47; bis 1.6.3
+  # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (bis 1.6.3
   # jede Zahl > 0, die ganze Perioden ergab, z. B. 2.5 bei Monaten)
   chk_jahre(years, fn, "years")
-  # seit 1.6.5 (Entscheidung 173): Kohortenlaenge wahlweise in Perioden von frequency (periods; years dann nur 30)
+  # seit 1.6.5: Kohortenlaenge wahlweise in Perioden von frequency (periods; years dann nur 30)
   .chk_periods(years, periods, fn, ppy = ppy)
   len_m <- if (is.null(periods)) as.integer(round(years * 12)) else as.integer(periods * mpp)
-  # seit 1.6.4 (K43 T2-N4) ohne volle Monatsrendite auch bei step = "year" die Meldung unten (bis dahin R-Rohfehler
+  # seit 1.6.4 ohne volle Monatsrendite auch bei step = "year" die Meldung unten (bis dahin R-Rohfehler
   # "wrong sign in 'by' argument" von seq)
   starts <- if (step == "month") seq_len(nm) else if (nm >= 1L) seq(1L, nm, by = 12L) else integer(0)
   if (!wrap) starts <- starts[starts + len_m - 1L <= nm]
@@ -664,7 +659,7 @@ result_index <- function(x, base = 100) {
   chk_num1(base, "result_index", "base", lo = 0, lo_open = TRUE)   # Startwert des Index (seit 1.6.4 geprueft)
   w <- as.numeric(x$worth)
   fl <- vapply(x$report, function(a) as.numeric(a$flows), numeric(length(w)))
-  # seit 1.6.5 (CR2-O-3): ein Tag mit mehreren Assets ergibt einen Vektor je Asset; Summe wie bei mehreren Tagen
+  # seit 1.6.5: ein Tag mit mehreren Assets ergibt einen Vektor je Asset; Summe wie bei mehreren Tagen
   # (bis 1.6.4 eine Zeile je Asset)
   fl <- if (is.matrix(fl)) rowSums(fl) else if (length(w) == 1L) sum(fl) else as.numeric(fl)
   if (length(x$twr_index) == length(w)) {
@@ -817,7 +812,7 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
   .e3_choice(inflation_type, c("level", "rate_pa"), fn, "inflation_type")   # Pruefung (Meldung auswahl)
   inflation_type <- match.arg(inflation_type)
   # Eingaben vor der Rechnung pruefen (seit 1.6.4): Namen, Startdatum (Date oder "JJJJ-MM-TT")
-  for (a in c("column", "strategy", "cape", "inflation", "start", "dates")) chk_nofactor(get(a), fn, a)   # Entscheidung 15
+  for (a in c("column", "strategy", "cape", "inflation", "start", "dates")) chk_nofactor(get(a), fn, a)
   chk_name1(column, fn, "column", null_ok = TRUE)
   chk_name1(strategy, fn, "strategy", null_ok = TRUE)
   chk_name1(cape, fn, "cape", null_ok = TRUE)
@@ -841,7 +836,7 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
     matrix((1 + inflation / 100)^(as.numeric(diff(ends_dates)) / 365.25), n_per, n_paths)
   }
   # vapply(..., numeric(L)) als Matrix L x Pfade; bei L = 1 liefert vapply einen Vektor, den as.matrix bis 1.6.3 zu
-  # einer Spalte machte (Pfade und Perioden vertauscht, A-002); seit 1.6.4 eine Zeile mit den Namen als Spaltennamen
+  # einer Spalte machte (Pfade und Perioden vertauscht); seit 1.6.4 eine Zeile mit den Namen als Spaltennamen
   vmat <- function(v, L) if (is.matrix(v)) v else matrix(v, nrow = L, dimnames = list(NULL, names(v)))
   mk <- function(R, I, C, w, src) structure(list(returns = as.matrix(R), inflation = as.matrix(I),
     cape = if (!is.null(C)) as.matrix(C) else NULL, base_rate = NULL, frequency = frequency,
@@ -860,14 +855,10 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
       kind <- aux_kind(x$config)
       # ohne aux_type sind die gespeicherten Faktoren die Niveau-Variante; eine Rate p. a. laesst sich daraus nicht gewinnen
       if (is.null(kind) && it_given && inflation_type == "rate_pa")
-        stop(sprintf(paste0("inflation_type = 'rate_pa': die mit keep_aux gespeicherten Faktoren der Zusatzreihe '%s' sind die Niveau-Variante ",
-                            "(Reihe nicht in aux_type genannt). F\u00fcr eine Rate in Prozent p. a. aux_type = c(%s = 'rate') in bootstrap_config() ",
-                            "angeben und die Studie neu rechnen."), inflation, inflation))
+        stop(chk_msg("m.mk", inflation, inflation))
       I0 <- x$aux_returns[[inflation]]; r <- I0[, ok, drop = FALSE]
       if (any(!is.finite(r) | r <= 0))
-        stop(sprintf(if (identical(kind, "rate")) "Zusatzreihe '%s' (aux_type 'rate') ergibt nicht endliche oder nicht positive Periodenfaktoren."
-                     else "Zusatzreihe '%s' ist kein positives Niveau (gespeicherte Periodenverh\u00e4ltnisse nicht endlich oder <= 0); f\u00fcr eine Rate in Prozent p. a. aux_type = c(<Name> = 'rate') in bootstrap_config() angeben.",
-                     inflation))
+        stop(chk_msg(if (identical(kind, "rate")) "m.aux_rate_faktoren" else "m.aux_niveau", inflation))
       I0
     } else infl_from(nrow(R), ncol(R), x$returns_dates)
     w <- x$path_weights
@@ -921,9 +912,7 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
       v <- if (identical(kind, "level")) P[, inflation]
            else if (!is.null(lv) && inflation %in% colnames(lv)) lv[, inflation]
            else if (x$method %in% c("wild", "reset")) P[, inflation]
-           else stop(sprintf(paste0("inflation_type = 'level': Pfad ohne Niveau-Variante der Reihe '%s' (Attribut aux_level); ",
-                                    "beim Verfahren '%s' springen die Originalwerte an Blockgrenzen. Pfade mit bootstrap() neu erzeugen."),
-                             inflation, x$method))
+           else stop(chk_msg("m.per", inflation, x$method))
       r <- per(v)
       if (any(!is.finite(r) | r <= 0))
         chk_stop("rs.niveau", fn, inflation)
@@ -969,7 +958,7 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
 withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
   if (inherits(real_returns, "withdrawal_paths")) real_returns <- .annual_real(real_returns)
   R <- as.matrix(real_returns)
-  msg_a <- "withdrawal_perfect_rate: real_returns muss eine Matrix endlicher realer Brutto-Jahresrenditen sein (1.05 = +5 %)."
+  msg_a <- chk_msg("m.wpr_matrix")
   # Feld mit mehr als zwei Dimensionen: seit 1.6.4 abgelehnt (bisher von as.matrix still zu einer Spalte gemacht)
   if (!is.numeric(R) || !length(R) || length(dim(real_returns)) > 2L) stop(msg_a)
   lg_ok <- is.numeric(legacy) && length(legacy) == 1L && is.finite(legacy) && legacy >= 0
@@ -977,12 +966,11 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
   core <- .wd_pwr(R, if (lg_ok) legacy else 0)
   if (core$status == 1L) stop(msg_a)
   if (core$status == 2L)
-    stop(sprintf(paste0("withdrawal_perfect_rate: real_returns sieht nicht wie Brutto-Renditen aus (Median %s); erwartet z. B. 1.05 ",
-                        "f\u00fcr +5 %%, nicht 0.05 (Nettorendite: 1 + r \u00fcbergeben)."), format(stats::median(R), digits = 4)))
+    stop(chk_msg("m.withdrawal_perfect_rate", format(stats::median(R), digits = 4)))
   if (core$status == 3L) stop(chk_msg("b1.m_withdrawal_perfect_rate"))
   if (!lg_ok)
-    stop(chk_msg("e.legacy_anteil"))   # seit 1.6.5 aus der Tabelle (193, Paket E)
-  # seit 1.6.5 (CR2-M-8): Totalverlust im letzten Jahr mit legacy > 0: Erbe nicht erreichbar, PWR NA mit Hinweis
+    stop(chk_msg("e.legacy_anteil"))   # seit 1.6.5 aus der Tabelle
+  # seit 1.6.5: Totalverlust im letzten Jahr mit legacy > 0: Erbe nicht erreichbar, PWR NA mit Hinweis
   na_ <- if (legacy > 0) sum(R[nrow(R), ] == 0) else 0L
   if (na_) message(chk_msg("b1.pwr_legacy", "withdrawal_perfect_rate", na_))
   stats::setNames(core$pwr, colnames(R))                  # wie apply(R, 2, ...): Namen der Spalten
@@ -998,7 +986,7 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
   np <- nrow(real); ny <- np %/% ppy
   if (!is.matrix(real) || ny < 1L || !ncol(real))
     return(apply(real[seq_len(ny * ppy), , drop = FALSE], 2, function(col) apply(matrix(col, nrow = ppy), 2, prod)))
-  # Produkt je Jahr im Kern (wd_annual_prod); immer eine Matrix Jahre x Pfade mit den Spaltennamen (seit 1.6.4, A-003:
+  # Produkt je Jahr im Kern (wd_annual_prod); immer eine Matrix Jahre x Pfade mit den Spaltennamen (seit 1.6.4:
   # bis 1.6.3 bei einem Jahr ein Vektor wie apply(), den withdrawal_perfect_rate() als einen Pfad las)
   A <- .wd_annual_prod(real, ppy)
   dn <- dimnames(real)[2L]
@@ -1034,10 +1022,10 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
   if (cash > tol * sv) { n <- c(n, cash); basis <- c(basis, cash); vp <- c(vp, 0); group <- c(group, g) }
   else if (-cash > tol * sv) {
     # Negativer Geldbestand (Rundungsrest oder ungedeckte Steuer der Ansparphase): seit 1.6.4 kein negativer
-    # Cash-Lot mehr (A-062, Entscheidungen 87 und 104), sondern vom ersten Verkauf abgezogen: der aelteste Lot des
+    # Cash-Lot mehr, sondern vom ersten Verkauf abgezogen: der aelteste Lot des
     # wertgroessten Assets wird um den Fehlbetrag gemindert (reicht er nicht, die naechsten Lots dieses Assets),
     # Basis und Vorabpauschale anteilig; auf diesen Rest wird keine Steuer gerechnet
-    # seit 1.6.5 (CR2-X7-3): reicht das wertgroesste Asset nicht, die naechstgroesseren (bis 1.6.4 blieb der Rest stehen,
+    # seit 1.6.5: reicht das wertgroesste Asset nicht, die naechstgroesseren (bis 1.6.4 blieb der Rest stehen,
     # Summe der Lots != Startwert); Gruppen danach lueckenlos
     keep <- rep(TRUE, length(n)); rest <- -cash
     for (ga in order(-wvs)) {
@@ -1519,6 +1507,7 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' summary(wr)
 #' @seealso [withdrawal_rule()], [withdrawal_cohorts()], [withdrawal_paths()],
 #'   [result_index()], [withdrawal_max_rate()], [simulation()], [bootstrap_study()]
+#' @encoding UTF-8
 #' @export
 withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_value = 1e6,
                                   inflation = 0, frequency = c("year", "quarter", "month"),
@@ -1554,7 +1543,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   if (!is.null(horizon) && !inherits(horizon, "SimLevHorizon")) {
     if (!is.numeric(horizon) || length(horizon) != 1L || !is.finite(horizon) || horizon <= 0)
       chk_stop("b1.m_withdrawal_simulation")
-    chk_jahre(horizon, fn, "horizon")     # seit 1.6.4 ganze Jahre bis 100 (Entscheidungen 19 und 46; bis 1.6.3 still abgeschnitten)
+    chk_jahre(horizon, fn, "horizon")     # seit 1.6.4 ganze Jahre bis 100 (bis 1.6.3 still abgeschnitten)
     horizon <- withdrawal_horizon("fixed", years = horizon)
   }
   if (!inherits(rule, "withdrawal_rule")) chk_stop("klasse", "withdrawal_simulation", "rule", "withdrawal_rule()")
@@ -1581,10 +1570,10 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
     .frac(inflation, "inflation", hi = 0.05, unit = "% p. a.")
   }
   if (!is.matrix(base_rate)) .frac(base_rate, "base_rate", hi = 0.05)
-  # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (Entscheidungen 46 und 47; bis 1.6.3
+  # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (bis 1.6.3
   # jede Zahl > 0, die ganze Perioden ergab)
   chk_jahre(years, fn, "years", null_ok = TRUE)
-  # seit 1.6.5 (Entscheidung 173): Laufzeit wahlweise als ganze Zahl von Perioden der Daten (periods), ausschliessend zu
+  # seit 1.6.5: Laufzeit wahlweise als ganze Zahl von Perioden der Daten (periods), ausschliessend zu
   # years; erlaubt z. B. 10 Quartale (2,5 Jahre, letztes Planjahr unvollstaendig)
   .chk_periods(years, periods, fn, null_years = TRUE)
   if (if (is.matrix(base_rate)) !is.numeric(base_rate) else (!is.numeric(base_rate) || length(base_rate) != 1L || !is.finite(base_rate)))
@@ -1627,9 +1616,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
         if (tax_mode == "person") lots <- .wd_lots(ol, start_value$report, sv)
       } else {
         if (tax_mode == "person")
-          warning("cost_basis: N\u00e4herung 100 x (Startwert brutto + Einzahlungen) / Endwert, da das Ansparergebnis keine offenen Lots ",
-                  "enth\u00e4lt (simulation() ohne tax = tax_profile() oder \u00e4lteres Ergebnis); realisierte Gewinne und Cash z\u00e4hlen dabei ",
-                  "als stille Reserven. F\u00fcr genaue Werte die Ansparphase mit tax = tax_profile() rechnen oder cost_basis angeben.")
+          warning(chk_msg("b1.m_frac_4"))
         # Naeherung: Startbetrag brutto (vor Kaufkosten des Starttags) wie x$invested der Engine
         # plus Einzahlungen, bezogen auf den Endwert (realisierte, versteuerte Gewinne und Cash
         # werden dabei nicht abgezogen)
@@ -1648,25 +1635,15 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       mixed <- any(fund) && any(!fund)
       if (length(hold) && !any(fund) && missing(vorabpauschale)) { vorabpauschale <- FALSE; adopted$vorabpauschale <- FALSE }
       if (mixed)
-        warning(sprintf(paste0("Am Ende gehaltene Assets mit verschiedenen Regimen (Investmentfonds: %s; andere: %s): ",
-                               "withdrawal_simulation() wendet Vorabpauschale (vorabpauschale = %s) und Teilfreistellung ",
-                               "(partial_exemption = %g %%) auf den ganzen Bestand an; beide werden nicht \u00fcbernommen."),
-                        paste(names(hold)[fund], collapse = ", "), paste(names(hold)[!fund], collapse = ", "),
-                        isTRUE(vorabpauschale), partial_exemption))
+        warning(chk_msg("m.frac_2", paste(names(hold)[fund], collapse = ", "), paste(names(hold)[!fund], collapse = ", "), isTRUE(vorabpauschale), partial_exemption))
       if (any(reg == "private_sale"))
-        warning(sprintf(paste0("Assets mit Regime 'private_sale' (Paragraf 23 EStG: %s) am Ende der Ansparphase: Spekulationsfrist und ",
-                               "Freigrenze bildet withdrawal_simulation() nicht ab; deren Gewinne werden wie Fondsgewinne mit ",
-                               "Teilfreistellung partial_exemption = %g %% besteuert."), paste(names(hold)[reg == "private_sale"], collapse = ", "),
-                        partial_exemption))
+        warning(chk_msg("m.frac_3", paste(names(hold)[reg == "private_sale"], collapse = ", "), partial_exemption))
       fs <- reg != "private_sale"
       tfs <- ifelse(reg == "investment_fund", vapply(hold, function(a) as.numeric(a$partial_exemption %||% 0), 0), 0)[fs]
       if (missing(partial_exemption) && !mixed && length(tfs) && all(fs) && all(abs(tfs - tfs[1]) < 1e-9)) {
         partial_exemption <- unname(tfs[1]); adopted$partial_exemption <- partial_exemption
       } else if (!mixed && length(tfs) && any(abs(tfs - partial_exemption) > 1e-9))
-        warning(sprintf(paste0("partial_exemption = %g %%, aber die am Ende gehaltenen Assets haben die Teilfreistellung %s; ",
-                               "withdrawal_simulation() rechnet mit einer Teilfreistellung f\u00fcr den ganzen Bestand ",
-                               "(partial_exemption passend angeben; bei verschiedenen Werten keine exakte Abbildung)."),
-                        partial_exemption, paste(sprintf("%s %g %%", names(hold)[fs], tfs), collapse = ", ")))
+        warning(chk_msg("m.frac_4", partial_exemption, paste(sprintf("%s %g %%", names(hold)[fs], tfs), collapse = ", ")))
       # Steuerzustand des Jahres nach dem letzten Datentag (= erstes Planjahr): was die Engine diesem Jahr
       # schon zugerechnet hat (am 31.12. festgesetzte Vorabpauschale: Pauschbetrag und Verlusttopf)
       ny <- start_value$tax_report$next_year
@@ -1682,15 +1659,11 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       spr <- vapply(hold, function(a) if (is.numeric(a$spread) && length(a$spread) == 1L) a$spread else NA_real_, 0)
       if (missing(sale_cost) && length(spr) && !anyNA(spr)) {
         if (all(abs(spr - spr[1]) < 1e-12)) { sale_cost <- unname(spr[1]) / 2; adopted$sale_cost <- sale_cost }
-        else warning(sprintf(paste0("sale_cost nicht \u00fcbernommen: die gehaltenen Assets haben verschiedene Spreads (%s); ",
-                                    "withdrawal_simulation() rechnet mit einem Verkaufskostensatz f\u00fcr den ganzen Bestand (sale_cost angeben)."),
-                             paste(sprintf("%s %g %%", names(hold), spr), collapse = ", ")))
+        else warning(chk_msg("m.num1_3", paste(sprintf("%s %g %%", names(hold), spr), collapse = ", ")))
       }
       fee_set <- vapply(hold, function(a) .wd_fee_set(a$order_fee), TRUE)
       if (any(fee_set))
-        warning(sprintf(paste0("Ordergeb\u00fchren der Ansparphase (%s) bildet withdrawal_simulation() beim Verkauf nicht ab; ",
-                               "gegebenenfalls in sale_cost (Prozent des Verkaufsbetrags) ber\u00fccksichtigen."),
-                        paste(names(hold)[fee_set], collapse = ", ")))
+        warning(chk_msg("m.num1_4", paste(names(hold)[fee_set], collapse = ", ")))
     }
     if (spb_used1 > 0) adopted$sparer_pauschbetrag_used_year1 <- spb_used1
     if (!is.null(lots)) adopted$lots <- length(lots$n)
@@ -1717,9 +1690,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
     x <- withdrawal_cohorts(x, price = "nav", inflation = inflation, years = if (is.null(periods)) years %||% 30 else 30, frequency = frequency,
                             periods = periods)
   } else if (is.data.frame(x) && "date" %in% names(x)) {   # Kurstabelle, z. B. Ausschnitt aus wrapper_nav()
-    stop(paste0("x ist eine Tabelle mit Spalte 'date' (z. B. ein Ausschnitt aus wrapper_nav(), der eine gew\u00f6hnliche ",
-                "Tabelle ist); Kurse zuerst mit withdrawal_cohorts(x, price = \"<Kursspalte>\") in Renditen umwandeln ",
-                "oder das ganze Ergebnis von wrapper_nav() \u00fcbergeben."))
+    stop(chk_msg("m.num1_5"))
   } else if (inherits(x, "SimLevBootstrapStudy") || (is.list(x) && length(x) && all(vapply(x, inherits, TRUE, "SimLevResult")))) {
     if (is.list(x) && !inherits(x, "SimLevBootstrapStudy"))
       src_taxed <- any(vapply(x, function(r) isTRUE(r$tax_report$total_taxes_paid > 0), TRUE))
@@ -1767,7 +1738,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   BASE <- if (!is.null(x$base_rate)) as.matrix(x$base_rate)
           else if (is.matrix(base_rate)) base_rate else matrix(base_rate, nrow(R), ncol(R))
   # Werte der Reihen (seit 1.6.4): Renditen endlich, Inflation als Brutto-Faktor endlich und > 0, CAPE und Basiszins
-  # ohne NA (Entscheidung 17; bis 1.6.3 rechnete der Kern NA als 0 bzw. "nur cape_a")
+  # ohne NA (bis 1.6.3 rechnete der Kern NA als 0 bzw. "nur cape_a")
   chk_nona(CAPE, fn, "cape", chk_msg("hinweis.cape"))
   chk_nona(BASE, fn, "base_rate", chk_msg("hinweis.basiszins"))
   if (any(!is.finite(R))) chk_stop("e3.werte", fn, "x (Renditen)")
@@ -1775,12 +1746,12 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   inc <- rep(0, ny)
   for (e in income) {
     s0 <- e$start %||% 1; e0 <- e$end %||% Inf                # ohne end: bis zum Pfadende
-    # seit 1.6.4 start ein ganzes Planjahr >= 1 (Entscheidung 44; bis 1.6.3 lief start = Inf als "nie" und start <= 0 als
+    # seit 1.6.4 start ein ganzes Planjahr >= 1 (bis 1.6.3 lief start = Inf als "nie" und start <= 0 als
     # Planjahr 1; kein Einkommen: Eintrag weglassen)
     if (!(is.numeric(s0) && length(s0) == 1L && is.finite(s0) && s0 == trunc(s0) && s0 >= 1))
       chk_stop("n2.einkommen_start", fn)
-    # seit 1.6.4 ganze Planjahre (Entscheidung 19; bis 1.6.3 start auf- und end abgerundet), end auch Inf
-    # (start ist nach der ersten Pruefung ein ganzes Planjahr >= 1; seit 1.6.4 K43 T2-N8 prueft die zweite nur end)
+    # seit 1.6.4 ganze Planjahre (bis 1.6.3 start auf- und end abgerundet), end auch Inf
+    # (start ist nach der ersten Pruefung ein ganzes Planjahr >= 1; seit 1.6.4 prueft die zweite nur end)
     if (!is.numeric(e0) || length(e0) != 1L || is.na(e0) || e0 < s0 || (is.finite(e0) && e0 != trunc(e0)))
       stop(chk_msg("b1.m_num1_2"))
     s1 <- max(1, ceiling(s0)); e1 <- min(ny, floor(e0))
@@ -1804,7 +1775,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
                        lots$n %||% numeric(0), lots$basis %||% numeric(0), lots$vp %||% numeric(0), lots$group %||% integer(0),
                        if (spb_used1 > 0) max(0, sparer_pauschbetrag - spb_used1) else -1, !is.null(horizon),
                        tariff_par, zve)
-  # seit 1.6.5 (CR2-1): withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte;
+  # seit 1.6.5: withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte;
   # Kennzahlen und PWR (bis 1.6.4 in jedem Schritt, rund die Haelfte der Zeit) entfallen dort
   if (isTRUE(.wd_reuse$fast)) {
     succ <- core$failed == 0
@@ -1819,7 +1790,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   # Konsumkennzahlen je Pfad im Kern (wd_metrics): je Jahr nur ueber volle Planjahre (ein Rumpfjahr zaehlt nicht
   # als volles Jahr); Mittel, Minimum, Drawdown der Entnahmen max(1 - c / cummax(c)), Sicherheitsaequivalent mit
   # pmax(c, 1e-9 start_value) (gamma = 1: geometrisches Mittel), Summe
-  # seit 1.6.4 (A-092) mit horizon nicht fuer den vollen Zeitraum (die fuenf Spalten werden unten mit den Kennzahlen bis
+  # seit 1.6.4 mit horizon nicht fuer den vollen Zeitraum (die fuenf Spalten werden unten mit den Kennzahlen bis
   # zum Horizont ersetzt; bis 1.6.3 hier gerechnet und verworfen); die volle PWR bleibt (Pruefung, Fehler wie bisher)
   mt <- if (is.null(horizon)) .wd_metrics(sp, nfy, NULL, gamma, start_value) else {
     na_ <- rep(NA_real_, ncol(sp))
@@ -1843,7 +1814,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   if (!is.null(horizon)) {
     H <- .draw_horizon(horizon, ncol(R))
     if (max(H) > ny) {
-      warning(sprintf("Horizont bis %d Jahre, Pfade nur %d Jahre: l\u00e4ngere Horizonte werden auf %d gek\u00fcrzt.", max(H), ny, ny))
+      warning(chk_msg("m.num1_6", max(H), ny, ny))
       H <- pmin(H, ny)
     }
     dy <- ceiling(core$depletion_period / ppy)
@@ -1930,7 +1901,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
 #' @export
 withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success = 0.95,
                                 lower = 0.5, upper = 20, tol = 0.005, ...) {
-  # seit 1.6.4 (Entscheidung 21): Argumente in ... vor der Suche pruefen (bis 1.6.3 Meldung des R-Interpreters, in
+  # seit 1.6.4: Argumente in ... vor der Suche pruefen (bis 1.6.3 Meldung des R-Interpreters, in
   # Python TypeError, in Julia MethodError); keep_paths setzt withdrawal_max_rate() selbst
   chk_dots(names(list(...)) %||% character(0), .wmr_args, "withdrawal_max_rate", taken = "keep_paths")
   if (!inherits(rule, "withdrawal_rule")) chk_stop("klasse", "withdrawal_max_rate", "rule", "withdrawal_rule()")
@@ -1964,7 +1935,7 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
       .wd_reuse$x <- NULL
       s1
     } else {
-      .wd_reuse$fast <- TRUE   # seit 1.6.5 (CR2-1): nur Erfolge je Pfad
+      .wd_reuse$fast <- TRUE   # seit 1.6.5: nur Erfolge je Pfad
       s2 <- suppressWarnings(suppressMessages(sim(x, rl, ...)))
       .wd_reuse$fast <- FALSE
       s2
@@ -1976,7 +1947,7 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
   if (s_lo < success) return(structure(NA_real_, success = s_lo))
   s_up <- f(upper)
   if (s_up >= success) {
-    # seit 1.6.5 (CR2-F-10, Entscheidung 185 K22): Hinweis, dass das Ergebnis die Suchgrenze ist
+    # seit 1.6.5: Hinweis, dass das Ergebnis die Suchgrenze ist
     nie <- rule$type == "percent" || (rule$type == "endowment" && rule$min_real == 0)
     warning(chk_msg("b1.wmr_grenze", "withdrawal_max_rate", chk_fmt(upper),
                     if (nie) chk_msg("b1.wmr_nie", rule$type) else ""), call. = FALSE)
@@ -1984,7 +1955,7 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
   }
   while (upper - lower > tol) {
     mid <- (lower + upper) / 2
-    # seit 1.6.4 (A-007): Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter Zahlen,
+    # seit 1.6.4: Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter Zahlen,
     # z. B. 1e-15); bis 1.6.3 lief die Suche dann endlos
     if (mid <= lower || mid >= upper) break
     s_mid <- f(mid)
@@ -2065,7 +2036,7 @@ summary.SimLevWithdrawal <- function(object, probs = c(0.05, 0.25, 0.5, 0.75, 0.
     taxes = wq(p$taxes), pwr = wq(p$pwr),
     swr = if (object$historical) min(p$pwr, na.rm = TRUE) else .wquantile(p$pwr, w, 0.05),
     probs = probs, start_value = object$start_value, tax_mode = object$tax_mode, gamma = object$gamma,
-    # Median der Erschoepfungsjahre als 0,5-Quantil (seit 1.6.4, A-004; bis 1.6.3 das mittlere Element von probs)
+    # Median der Erschoepfungsjahre als 0,5-Quantil (seit 1.6.4; bis 1.6.3 das mittlere Element von probs)
     depletion_median = if (any(!p$success)) .wquantile(p$depletion_year[!p$success], w[!p$success], 0.5) else NULL)
   class(out) <- "summary.SimLevWithdrawal"
   out
@@ -2078,7 +2049,7 @@ print.summary.SimLevWithdrawal <- function(x, ...) {
   # Bytes zaehlt (der Gedankenstrich hat in UTF-8 drei)
   q <- function(v, pct = FALSE) paste(vapply(v, function(z) if (is.na(z)) paste0(strrep(" ", 9L), "\u2013")
                                              else if (pct) sprintf("%9.2f%%", z) else sprintf("%10.0f", z), ""), collapse = "")
-  hdr <- paste(sprintf("%10s", .q_names(x$probs)), collapse = "")   # seit 1.6.5 ohne Rundung (CR2-W4-3 wie S-3)
+  hdr <- paste(sprintf("%10s", .q_names(x$probs)), collapse = "")   # seit 1.6.5 ohne Rundung
   cat("\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n")
   cat("                 SimLev Entnahme-Simulation                    \n")
   cat("\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n\n")
@@ -2112,13 +2083,13 @@ print.SimLevWithdrawal <- function(x, ...) { print(summary(x, ...)); invisible(x
 #' @rdname SimLevWithdrawal-methods
 #' @export
 plot.SimLevWithdrawal <- function(x, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), ...) {
-  if (!length(probs)) chk_stop("fa.probs_leer", "plot")      # seit 1.6.4 (A-032; bis 1.6.3 R-Rohfehler)
+  if (!length(probs)) chk_stop("fa.probs_leer", "plot")      # seit 1.6.4 (bis 1.6.3 R-Rohfehler)
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   graphics::par(mfrow = c(1, if (is.null(x$wealth)) 1 else 2), mar = c(4, 4.6, 2.5, 1),
                 mgp = c(2.9, 0.7, 0), las = 1)
   # keep_paths = k < Pfade: Vermoegensfaecher mit den Gewichten der behaltenen Spalten, Konsum mit allen
   fan <- function(M, main, xs, w = x$weights) {
-    # Quantile x Jahre; bei einem Quantil liefert apply einen Vektor (seit 1.6.4 Matrix mit einer Zeile, A-032)
+    # Quantile x Jahre; bei einem Quantil liefert apply einen Vektor (seit 1.6.4 Matrix mit einer Zeile)
     Q <- matrix(apply(M, 1, function(r) .wquantile(r, w, probs)), nrow = length(probs)) / 1000
     plot(range(xs), range(Q, finite = TRUE), type = "n", xlab = "Jahr",
          ylab = "Tsd. (Startkaufkraft)", main = main, ...)
@@ -2208,8 +2179,8 @@ withdrawal_horizon <- function(type = c("fixed", "uniform", "discrete", "normal"
                  normal = c("mean", "sd", "min", "max"), triangular = c("min", "mode", "max"), sample = "years")
   given <- list(years = years, prob = prob, min = min, max = max, mean = mean, sd = sd, mode = mode)
   miss <- need[vapply(need, function(k) is.null(given[[k]]), TRUE)]
-  if (length(miss)) stop(sprintf("withdrawal_horizon('%s') braucht: %s", type, paste(miss, collapse = ", ")))
-  # seit 1.6.5 (CR2-E-4): Argumente, die der Typ nicht nutzt, mit Warnung und ohne Pruefung (bis 1.6.4 teils geprueft,
+  if (length(miss)) stop(chk_msg("m.withdrawal_horizon", type, paste(miss, collapse = ", ")))
+  # seit 1.6.5: Argumente, die der Typ nicht nutzt, mit Warnung und ohne Pruefung (bis 1.6.4 teils geprueft,
   # z. B. min > max bei "fixed" ein Fehler, teils still uebergangen)
   unused <- setdiff(names(given)[!vapply(given, is.null, TRUE)], need)
   if (length(unused))
@@ -2222,8 +2193,8 @@ withdrawal_horizon <- function(type = c("fixed", "uniform", "discrete", "normal"
   # Laufzeiten in Jahren muessen positiv sein (0 oder negativ wurde still zu 1 Jahr)
   for (k in intersect(need, c("years", "min", "max", "mean", "mode"))) if (any(given[[k]] <= 0))
     chk_stop("ut2.laufzeit_pos", sprintf("withdrawal_horizon('%s')", type), k)
-  # seit 1.6.4: Laufzeiten in ganzen Jahren (Entscheidung 19; bis 1.6.3 still abgeschnitten, 2.5 -> 2) und hoechstens
-  # 100 Jahre (Entscheidung 46)
+  # seit 1.6.4: Laufzeiten in ganzen Jahren (bis 1.6.3 still abgeschnitten, 2.5 -> 2) und hoechstens
+  # 100 Jahre
   fnt <- sprintf("withdrawal_horizon('%s')", type)
   for (k in intersect(need, c("years", "min", "max"))) {
     if (k == "years" && type %in% c("discrete", "sample")) chk_intvec(years, fnt, k) else chk_int1(given[[k]], fnt, k)
@@ -2262,7 +2233,7 @@ withdrawal_horizon <- function(type = c("fixed", "uniform", "discrete", "normal"
 #' @rdname SimLevWithdrawal-methods
 #' @export
 print.SimLevHorizon <- function(x, ...) {
-  # seit 1.6.5 (CR2-E-3, Entscheidung 185 K32): mit seed = NULL zieht die Anzeige aus dem Zufallszustand von SimLev und
+  # seit 1.6.5: mit seed = NULL zieht die Anzeige aus dem Zufallszustand von SimLev und
   # setzt ihn danach zurueck (bis 1.6.4 verbrauchte schon das Anzeigen Zufallszahlen; angezeigte Zahlen unveraendert)
   if (is.null(x$seed) && !identical(x$type, "fixed")) {
     .sl_global_check()
@@ -2316,13 +2287,14 @@ print.SimLevHorizon <- function(x, ...) {
 #'
 #' Eingabe: tt (Objekt aus tax_tariff()), church_k (church_tax / 100), use_gp (Guenstigerpruefung).
 #' Ausgabe: Zahlenvektor use_gp, church_k, KapESt-Satz 0.25 / (1 + 0.25 k) (wie simulation()), Soli-Freigrenze,
-#' -Satz, -Milderung, Zahl der Zonen, dann je Zone ab, bezug, teiler, a, b, c.
+#' -Satz, -Milderung, Zahl der Zonen, dann je Zone ab, bezug, teiler, a, b, c; seit 1.6.6 bei Tarifwaehrung bzw.
+#' Tabellenstufen vier Werte mehr (.tariff_par_ext in tax_tariff.R).
 #' @keywords internal
 #' @noRd
 .wd_tariff_par <- function(tt, church_k, use_gp) {
   z <- tt$zones; s <- tt$soli
   c(as.numeric(isTRUE(use_gp)), church_k, 0.25 / (1 + 0.25 * church_k), s$freigrenze, s$satz, s$milderung,
-    nrow(z), z$ab, z$bezug, z$teiler, z$a, z$b, z$c)
+    nrow(z), z$ab, z$bezug, z$teiler, z$a, z$b, z$c, .tariff_par_ext(tt))
 }
 
 #' zvE je Planjahr fuer den Tarifweg der Entnahme
@@ -2343,8 +2315,7 @@ print.SimLevHorizon <- function(x, ...) {
   if (is.numeric(x) && !is.data.frame(x) && is.null(names(x))) {
     if (length(x) == 1L) return(rep(as.numeric(x), ny + 1L))
     if (length(x) == ny) return(c(as.numeric(x), NA_real_))
-    stop(sprintf("%s: taxable_income (income_tariff()) hat %d Werte, die Entnahme %d Planjahre; erwartet wird %s.",
-                 who, length(x), ny, form), call. = FALSE)
+    stop(chk_msg("m.wd_zve", who, length(x), ny, form), call. = FALSE)
   }
   if (is.null(year1))
     chk_stop("b1.m_wd_zve", who, form)
@@ -2352,6 +2323,6 @@ print.SimLevHorizon <- function(x, ...) {
   unname(zv$by_year[as.character(seq.int(year1, length.out = ny + 1L))])
 }
 
-# Argumente, die withdrawal_max_rate() in ... annimmt (seit 1.6.4, Entscheidung 21): die von withdrawal_simulation()
+# Argumente, die withdrawal_max_rate() in ... annimmt (seit 1.6.4): die von withdrawal_simulation()
 # ohne x, rule und keep_paths; beim Bau des Pakets festgelegt (wie _WMR_ARGS in Python und Julia)
 .wmr_args <- setdiff(names(formals(withdrawal_simulation)), c("x", "rule", "keep_paths"))

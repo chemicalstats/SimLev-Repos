@@ -95,13 +95,25 @@ A4 = ["aktien", "bonds", "gold", "em"]
 cfg2 = sl.bootstrap_config({"akt": "aktien", "bo": "bonds"}, input="prices")
 st2 = sl.create_strategy(akt=sl.asset_config(asset_class="etf", trading="bnh", share=0.6), bo=sl.asset_config(asset_class="etf", trading="bnh", share=0.4))
 ds9 = {"x": pd.DataFrame({"date": d["date"], "A": d["aktien"]}), "y": pd.DataFrame({"date": d["date"], "A": d["em"]})}
+# seit 1.6.6 (Messung gegen 1.6.5): T11 quantile_regression, n = 5 000, zwei Regressoren (Seed 11); T14 gleitender
+# Median auf den ersten 200 000 Zeilen von x10. Aufgaben mit Funktionen, die es erst seit 1.6.6 gibt (T13, T14, T15),
+# entfallen in älteren Ständen.
+sl.simlev_seed(11); x11 = np.column_stack([rng.rnorm(5000), rng.rnorm(5000)]); y11 = 1 + 0.5 * x11[:, 0] - 0.3 * x11[:, 1] + rng.rnorm(5000)
+x14 = x10[:200000]
+print("Daten3: T11 %s %s" % (fp(x11), fp(y11)))
+NEU166 = hasattr(sl, "indicator_ma")
 
 TASKS = {
     "S30": lambda: sl.simulation(d30, st30, start_value=1e4, dca=sl.dca_plan(value=200, span=1), rebalance=sl.rebalance_plan(unit="quarter"), tax=sl.tax_profile(base_rate=2)),
-    "T1": lambda: sl.bootstrap(d, cfg, method="stationary", n=200, seed=1, progress=False, path_length=2520, cores=1),
+    # seit 1.6.6: T1 und T3 mit fester Blocklänge L = 20 (wie bis 1.6.4 der Standard), "auto"
+    # (Standard seit 1.6.5) als eigene Aufgaben T1a und T3a
+    "T1": lambda: sl.bootstrap(d, cfg, method="stationary", n=200, seed=1, progress=False, path_length=2520, params={"L": 20}, cores=1),
+    "T1a": lambda: sl.bootstrap(d, cfg, method="stationary", n=200, seed=1, progress=False, path_length=2520, params={"L": "auto"}, cores=1),
     "T2": lambda: sl.bootstrap(d, cfg, method="garch", n=50, seed=1, progress=False, path_length=2520, cores=1),
-    "T3": lambda: sl.bootstrap_study(d, cfg, "stationary", n=50, path_length=2520, seed=1, progress=False,
+    "T3": lambda: sl.bootstrap_study(d, cfg, "stationary", n=50, path_length=2520, seed=1, progress=False, params={"L": 20},
                                      strategies={"a": st}, cores=1),
+    "T3a": lambda: sl.bootstrap_study(d, cfg, "stationary", n=50, path_length=2520, seed=1, progress=False, params={"L": "auto"},
+                                      strategies={"a": st}, cores=1),
     "T4": lambda: sl.withdrawal_simulation(W, rule=sl.withdrawal_rule(type="constant", rate=4), start_value=1e6),
     # Entnahme mit Steuern (Satz mit Kirchensteuer und Günstigerprüfung) und mit Tarifweg (Veranlagung je Planjahr)
     "T4s": lambda: sl.withdrawal_simulation(W, rule=sl.withdrawal_rule(type="constant", rate=4), start_value=1e6, base_rate=2.5,
@@ -120,6 +132,15 @@ TASKS = {
     "T4m": lambda: sl.withdrawal_max_rate(W, rule=sl.withdrawal_rule(type="constant"), success=0.9),
     "T9": lambda: sl.bootstrap_pooled(ds9, "A", n=2000, years=15, frequency="month", seed=1),
     "T10": lambda: sl.signal_combine(s10[0], s10[1], s10[2]),
+    # seit 1.6.6: max_sharpe (auch mit resample), quantile_regression, signal_sma auf 10^6 Zeilen, Indikatoren, Copulas
+    "T6s": lambda: sl.portfolio_optimize(d, assets=A4, method="max_sharpe"),
+    "T6r": lambda: sl.portfolio_optimize(d, assets=A4, method="max_sharpe", resample=200, seed=1),
+    "T11": lambda: sl.quantile_regression(y11, X=x11, tau=0.05),
+    "T12": lambda: sl.signal_sma(x10, n=200),
+    "T13": lambda: sl.indicator_ma(x10, n=20),
+    "T14": lambda: sl.indicator_quantile(x14, n=20, stat="median"),
+    "T15": lambda: sl.copula_vine_fit(d, assets=A4),
+    "T16": lambda: sl.scenario_copula(d, A4, n=10000, seed=1),
     "P1c1": lambda: sl.bootstrap(d, cfg, method="stationary", n=400, seed=1, progress=False, path_length=2520, cores=1),
     "P1c2": lambda: sl.bootstrap(d, cfg, method="stationary", n=400, seed=1, progress=False, path_length=2520, cores=2),
 }
@@ -128,6 +149,8 @@ if ONLY:
     TASKS = {k: v for k, v in TASKS.items() if k in ONLY}
 else:
     TASKS = {k: v for k, v in TASKS.items() if not k.startswith("P")}
+if not NEU166:
+    TASKS = {k: v for k, v in TASKS.items() if k not in ("T13", "T14", "T15")}
 
 
 def el(f):

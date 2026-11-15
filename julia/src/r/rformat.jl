@@ -18,7 +18,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 """Datumstext wie R as.character/format für Tage seit 1970-01-01: `"%d-%02d-%02d"` mit dem Jahr ohne Auffüllen
-(`"53-06-19"`, `"-1-01-01"`, `"12345-01-01"`). Seit 1.6.4 (C-005, Entscheidung 97); bis 1.6.3 `Dates.format` mit
+(`"53-06-19"`, `"-1-01-01"`, `"12345-01-01"`). Seit 1.6.4; bis 1.6.3 `Dates.format` mit
 vierstelligem, abgeschnittenem Jahr."""
 function _r_date_text(z::Integer)
     z += 719468
@@ -40,7 +40,7 @@ function _as_str(@nospecialize(v))
     v isa AbstractChar && return string(v)
     v isa Bool && return v ? "TRUE" : "FALSE"
     v isa Date && return _r_date_text(Dates.value(v - Date(1970, 1, 1)))
-    # seit 1.6.4 wie R as.character(<POSIXct>) (C-050): Mitternacht nur als Datum, sonst mit Uhrzeit
+    # seit 1.6.4 wie R as.character(<POSIXct>): Mitternacht nur als Datum, sonst mit Uhrzeit
     v isa DateTime && return _r_date_text(Dates.value(Date(v) - Date(1970, 1, 1))) *
                              (Dates.Time(v) == Dates.Time(0) ? "" : " " * Dates.format(v, dateformat"HH:MM:SS"))
     v isa Real && return r_as_character(v)
@@ -66,7 +66,7 @@ struct _SPBuf
 end
 _SPBuf() = _SPBuf(Vector{Cint}(undef, 16), Vector{Float64}(undef, 16), Vector{Int32}(undef, 16),
                   Vector{Ptr{UInt8}}(undef, 16), Vector{UInt8}(undef, 1024), Ref{Cint}(0))
-# Seit 1.6.4 (K43 T2-B3): Bis dahin füllte der erste Aufruf die Puffer schon beim Vorkompilieren (ein Thread); nach
+# Seit 1.6.4: Bis dahin füllte der erste Aufruf die Puffer schon beim Vorkompilieren (ein Thread); nach
 # dem Laden blieb es bei einem Platz, und r_sprintf warf auf Thread >= 2 einen BoundsError. Jetzt: beim Laden neu
 # aufgesetzt (__init__), bei Bedarf unter der Sperre ergänzt. Ein veröffentlichter Vektor wird nie verändert:
 # Ergänzen legt einen neuen an (alte Puffer bleiben) und setzt ihn atomar, so dass Leser ohne Sperre auskommen.
@@ -177,7 +177,7 @@ end
 
 _isnumval(v) = v isa Real && !(v isa Bool)
 
-# seit 1.6.4 (RP, C-049): Werte ohne Gegenstück in R (komplexe Zahlen) ergeben einen Fehler; gemischte Zahlen und
+# seit 1.6.4 (RP): Werte ohne Gegenstück in R (komplexe Zahlen) ergeben einen Fehler; gemischte Zahlen und
 # Wahrheitswerte wie R's c(): Wahrheitswerte als 1/0 (bis 1.6.3 "TRUE" neben Zahlen)
 function _rp_vals(vals::Vector{Any}, who::AbstractString)
     any(v -> v isa Complex, vals) && error(SimLev.chk_msg("rp.wert_typ", who))
@@ -199,13 +199,13 @@ function r_format(x; digits = nothing, nsmall::Int = 0, big_mark::AbstractString
     vals = x isa AbstractVector ? collect(Any, x) : x isa Tuple ? collect(Any, x) : Any[x]
     isempty(vals) && return String[]
     vals = _rp_vals(vals, "r_format")
-    # seit 1.6.4 (C-012, Entscheidung 77) digits 1 bis 22 und nsmall 0 bis 20 wie R format()
+    # seit 1.6.4 digits 1 bis 22 und nsmall 0 bis 20 wie R format()
     dg = digits === nothing ? 7 : RFmt._chk_digits(digits)
     nsmall = RFmt._chk_nsmall(nsmall)
     scipen = scientific === nothing ? 0 : scientific isa Bool ? (scientific ? -99 : 310) : Int(scientific)
     if all(v -> _isnumval(v) || v === missing || v === nothing, vals) && any(_isnumval, vals)
         fv = Float64[_isnumval(v) ? Float64(v) : NA for v in vals]
-        # ganze Zahlen wie R-integer nur im int-Bereich (seit 1.6.4, Entscheidung 63, C-090), sonst wie double
+        # ganze Zahlen wie R-integer nur im int-Bereich (seit 1.6.4), sonst wie double
         if all(v -> (v isa Integer && abs(v) < 2^31) || v === missing || v === nothing, vals)
             out = String[v isa Integer ? string(v) : "NA" for v in vals]
             ww = maximum(length, out)
@@ -215,7 +215,7 @@ function r_format(x; digits = nothing, nsmall::Int = 0, big_mark::AbstractString
             # in einem Aufruf (seit 1.6.3; bis 1.6.2 je Wert, gleicher Kern sl_r_encode_real, gleiche NA-Maske)
             out = SimLev._rb_encode_real(fv, UInt8[isna_strict(v) for v in fv], w, d, e, ".", "NA", false)
         end
-        # seit 1.6.5 (CR2-D-13) wie R format.default: erst die Breite, dann die Tausenderzeichen (gemeinsame Breite)
+        # seit 1.6.5 wie R format.default: erst die Breite, dann die Tausenderzeichen (gemeinsame Breite)
         width !== nothing && (out = [lpad(s, Int(width)) for s in out])
         if !isempty(big_mark)
             out = [_insert_big_mark(s, String(big_mark)) for s in out]
@@ -226,11 +226,11 @@ function r_format(x; digits = nothing, nsmall::Int = 0, big_mark::AbstractString
     end
     if all(v -> v isa Bool || v === missing || v === nothing, vals)
         out = String[v isa Bool ? (v ? "TRUE" : "FALSE") : "NA" for v in vals]
-        ww = max(width === nothing ? 0 : Int(width), maximum(length, out))   # seit 1.6.5 mit width wie R (CR2-D-13)
+        ww = max(width === nothing ? 0 : Int(width), maximum(length, out))   # seit 1.6.5 mit width wie R
         return [lpad(s, ww) for s in out]
     end
     out = String[v === missing || v === nothing ? "NA" : _as_str(v) for v in vals]
-    # Datumswerte ohne gemeinsame Breite wie R format.Date (seit 1.6.4 mit Jahren ohne Auffüllen, C-005)
+    # Datumswerte ohne gemeinsame Breite wie R format.Date (seit 1.6.4 mit Jahren ohne Auffüllen)
     all(v -> v === missing || v === nothing || v isa Date, vals) && return out
     ww = max(width === nothing ? 0 : Int(width), maximum(length, out))
     return [rpad(s, ww) for s in out]
@@ -256,7 +256,7 @@ function r_as_character(x)
     return _rb_as_character_real([xf], 0, ".")[1]
 end
 
-"""Text in Anführungszeichen wie R `deparse` (EncodeString in UTF-8; seit 1.6.4, C-089): `\\`, `\"` und
+"""Text in Anführungszeichen wie R `deparse` (EncodeString in UTF-8; seit 1.6.4): `\\`, `\"` und
 `\\a \\b \\f \\n \\r \\t \\v`, andere ASCII-Steuerzeichen oktal (`\\001`), nicht druckbare Zeichen als
 `\\uxxxx`/`\\Uxxxxxxxx`, ungültige Bytes als `\\xNN`; `\$` bleibt."""
 function r_deparse_str(s::AbstractString)
@@ -289,30 +289,30 @@ end
 "`paste(deparse(x), collapse = \"\")` für einfache Werte."
 function r_deparse(@nospecialize(x))
     one(v) = v === nothing || v === missing ? "NA" :
-             v isa AbstractString ? r_deparse_str(v) :   # seit 1.6.4 wie R mit Steuerzeichen (C-089)
+             v isa AbstractString ? r_deparse_str(v) :   # seit 1.6.4 wie R mit Steuerzeichen
              v isa Bool ? (v ? "TRUE" : "FALSE") :
              v isa Date ? "\"" * _as_str(v) * "\"" :
-             v isa Integer && abs(v) < 2^31 ? string(v) :   # wie R-integer (Entscheidung 63, C-090)
+             v isa Integer && abs(v) < 2^31 ? string(v) :   # wie R-integer
              v isa Real ? (isnan(v) ? (isna_strict(Float64(v)) ? "NA" : "NaN") : isinf(v) ? (v > 0 ? "Inf" : "-Inf") :
                            (r = _format_real([Float64(v)], 15, 0, 0); _encode_real(Float64(v), r...))) :
              v isa Symbol ? String(v) : repr(v)
     x === nothing && return "NULL"
     x isa Complex && error(SimLev.chk_msg("rp.wert_typ", "r_deparse"))
-    # seit 1.6.4 wie R (RP, C-049): Datum als structure(<Tage>, class = "Date") (bis 1.6.3 Text in Anführungszeichen)
+    # seit 1.6.4 wie R (RP): Datum als structure(<Tage>, class = "Date") (bis 1.6.3 Text in Anführungszeichen)
     x isa Date && return "structure(" * one(Float64(Dates.value(x - Date(1970, 1, 1)))) * ", class = \"Date\")"
     if x isa AbstractDict || x isa NamedTuple || x isa AbstractVector{<:Pair}
         ps = x isa NamedTuple ? collect(pairs(x)) : collect(x)
         isempty(ps) && return "list()"
         return "list(" * join((string(k) * " = " * r_deparse(v) for (k, v) in ps), ", ") * ")"
     end
-    # seit 1.6.5 (CR2-C-11): benannter Vektor wie R "c(a = 1, b = 2)" (bis 1.6.4 ohne Namen)
+    # seit 1.6.5: benannter Vektor wie R "c(a = 1, b = 2)" (bis 1.6.4 ohne Namen)
     if x isa SimLev.RVector && x.names !== nothing && !isempty(x.values)
         nm(k) = occursin(r"^([A-Za-z]|[.](?![0-9]))[A-Za-z0-9._]*$", k) ? k : r_deparse_str(k)
         return "c(" * join((nm(k) * " = " * r_deparse(v) for (k, v) in zip(x.names, x.values)), ", ") * ")"
     end
     if x isa AbstractVector || x isa Tuple
         vals = collect(Any, x)
-        # seit 1.6.5 (CR2-C-11): leerer Vektor nach Elementtyp wie R (bis 1.6.4 Text "NULL", Zahl "numeric(0)")
+        # seit 1.6.5: leerer Vektor nach Elementtyp wie R (bis 1.6.4 Text "NULL", Zahl "numeric(0)")
         if isempty(vals)
             x isa Tuple && return "NULL"
             T = nonmissingtype(eltype(x))
@@ -326,7 +326,7 @@ function r_deparse(@nospecialize(x))
         any(v -> v isa Union{AbstractVector,Tuple,AbstractDict,NamedTuple}, vals) &&
             return "list(" * join((r_deparse(v) for v in vals), ", ") * ")"
         vals = _rp_vals(vals, "r_deparse")
-        # seit 1.6.4 wie R (RP, C-049): Datumsvektor als structure(c(<Tage>), class = "Date"); mit Text wie c() alles als
+        # seit 1.6.4 wie R (RP): Datumsvektor als structure(c(<Tage>), class = "Date"); mit Text wie c() alles als
         # Text (bis 1.6.3 Datum als Text in Anführungszeichen, Zahlen neben Text ohne Anführungszeichen)
         if all(v -> v === missing || v === nothing || v isa Date, vals) && any(v -> v isa Date, vals)
             d = Any[v isa Date ? Float64(Dates.value(v - Date(1970, 1, 1))) : NA for v in vals]

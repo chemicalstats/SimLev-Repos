@@ -19,7 +19,7 @@ Verhalten (siehe ``python/DEVELOPING.md``; Zufall seit 1.0.0):
   R-Zufallszustands je Element entfällt.
 - Ergebnisse in der Reihenfolge von ``X``; was ein Element auf ``sys.stdout``/``sys.stderr`` schreibt und welche
   Warnungen es auslöst, erscheint im Elternprozess in der Reihenfolge der Elemente wie mit ``cores = 1`` (seit 1.6.4,
-  Entscheidung 133, auch bei fester Zahl; bis dahin gingen Warnungen bei fester Zahl ≥ 2 verloren).
+  auch bei fester Zahl; bis dahin gingen Warnungen bei fester Zahl ≥ 2 verloren).
 - Fehler: Ausgaben der Elemente davor, dann der erste Fehler in Elementreihenfolge (wie die
   sequentielle Fassung).
 
@@ -73,8 +73,8 @@ def _ncores(cores) -> int:
 
 def par_lapply(X, FUN, cores=1):
     """Gegenstück zu ``.par_lapply(X, FUN, cores)`` in R; Ergebnis als Liste. ``cores = "auto"`` (seit 1.6.4):
-    :func:`_auto`. Eine feste Zahl ≥ 2 ist seit 1.6.5 (Entscheidungen 140, 179) der Höchstwert der automatischen
-    Wahl: :func:`_auto` mit höchstens ``cores`` Läufen (1.6.4, Entscheidung 133: :func:`_forked` mit min(cores,
+    :func:`_auto`. Eine feste Zahl ≥ 2 ist seit 1.6.5 der Höchstwert der automatischen
+    Wahl: :func:`_auto` mit höchstens ``cores`` Läufen (1.6.4: :func:`_forked` mit min(cores,
     Elemente) Kindern ohne Messung); ohne ``fork`` nacheinander wie ``cores = 1``."""
     X = list(X)
     if isinstance(cores, str) and cores == "auto":
@@ -88,13 +88,13 @@ def par_lapply(X, FUN, cores=1):
 
 
 def _auto(X, FUN, max_runs=None):
-    """``cores = "auto"`` (seit 1.6.4, Entscheidungen 41b/41c; wie R ``.par_lapply_auto``). Ergebnis, Ausgaben,
+    """``cores = "auto"`` (seit 1.6.4; wie R ``.par_lapply_auto``). Ergebnis, Ausgaben,
     Warnungen und Fehler wie ``cores = 1``:
 
     - Messen: die ersten Einheiten laufen nacheinander im Elternprozess, bis die Startzeit eines weiteren Laufs
       (:func:`simlev._lib.par_probe`) vergangen ist (mindestens zwei Einheiten); Rechenzeit je Einheit = Mittel ohne
       die erste (Anlaufkosten), bei nur einer Einheit deren Zeit; Ergebnisgröße je Einheit aus ``pickle`` von
-      höchstens 8 gleichmäßig verteilten gemessenen Einheiten (seit K43 T2-B1).
+      höchstens 8 gleichmäßig verteilten gemessenen Einheiten.
     - Planen: :func:`simlev._lib.par_plan` (Kern ``sl_par_plan``) wählt Läufe c und Kern-Threads je Lauf; c = 1: der
       Rest nacheinander.
     - Verteilen (c > 1, nur mit ``fork``): :func:`_forked` mit Mitschnitt der Warnungen; die Kinder
@@ -126,7 +126,7 @@ def _auto(X, FUN, max_runs=None):
     if k >= n:
         return res
     u = t_rest / (k - 1) if k >= 2 else t_first
-    # Ergebnisgröße je Einheit aus höchstens 8 gleichmäßig verteilten gemessenen Einheiten (seit 1.6.4, K43 T2-B1; bis
+    # Ergebnisgröße je Einheit aus höchstens 8 gleichmäßig verteilten gemessenen Einheiten (seit 1.6.4; bis
     # dahin aus allen gemessenen, bei vielen leichten Einheiten bis +51 % Laufzeit); ändert höchstens den Plan
     sel = res if k <= 8 else [res[(j * (k - 1)) // 7] for j in range(8)]
     try:
@@ -222,7 +222,7 @@ def _replay(chunks) -> None:
 
 def _run_one(X, FUN, i):
     """Ein Element im Kind: (ok, Wert oder Ausnahme, Ausgaben). Seit 1.6.4 schneidet das Kind die Warnungen nach seinen
-    Filtern (vom Elternprozess geerbt) mit, statt sie zu verwerfen (seit Entscheidung 133 auch bei fester Zahl)."""
+    Filtern (vom Elternprozess geerbt) mit, statt sie zu verwerfen (auch bei fester Zahl)."""
     rec = _Rec()
     old = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = _Stream(rec, 1, old[0]), _Stream(rec, 2, old[1])
@@ -278,7 +278,7 @@ def _worker(conn, parent, others) -> None:
     """Kindprozess: Block (erster Index, Anzahl) empfangen, Elemente der Reihe nach rechnen (nach einem Fehler im
     Block keine weiteren), Ergebnisse als eine Nachricht senden (seit 1.6.3; bis 1.6.2 je Element eine).
 
-    Seit 1.6.4 (K43 T2-B4): das Kind endet mit dem Elternprozess ``parent`` (Kern ``sl_child_guard``, Linux), und es
+    Seit 1.6.4: das Kind endet mit dem Elternprozess ``parent`` (Kern ``sl_child_guard``, Linux), und es
     schließt die geerbten Elternenden ``others`` der Verbindungen (eigene und die der früher gestarteten Geschwister),
     damit kein Kind das Ende eines anderen offen hält."""
     from .. import _ext
@@ -314,7 +314,7 @@ def _worker(conn, parent, others) -> None:
 
 def _forked(X, FUN, n, cap=None):
     """Elemente auf ``n`` Kindprozesse (Fork), dynamisch in Blöcken zugeteilt; Wiedergabe in Elementreihenfolge. Seit
-    1.6.4 für ``"auto"`` und feste Zahlen gleich (Entscheidung 133): Warnungen mitgeschnitten und im Elternprozess
+    1.6.4 für ``"auto"`` und feste Zahlen gleich: Warnungen mitgeschnitten und im Elternprozess
     wieder ausgelöst, der Hinweis zu SIMLEV_THREADS an der Stelle wie nacheinander; bis dahin verwarf eine feste Zahl
     die Warnungen (Schalter ``record``). ``cap``: Kern-Threads je Kind (Plan von ``"auto"``), sonst
     Prozessoren // n."""
@@ -327,7 +327,7 @@ def _forked(X, FUN, n, cap=None):
     ctx = mp.get_context("fork")
     prev = _JOB
     _JOB = (X, FUN)
-    # Kern-Threads je Kind (seit 1.6.4, Entscheidung 41c): Prozessoren // Kinder, mindestens 1 (cores = "auto": aus dem
+    # Kern-Threads je Kind (seit 1.6.4): Prozessoren // Kinder, mindestens 1 (cores = "auto": aus dem
     # Plan); der Hinweis zu SIMLEV_THREADS erscheint höchstens einmal je Sitzung, bei der Wiedergabe an der Stelle wie
     # nacheinander (_replay_unit)
     prev_cap = _lib._THREAD_CAP[0]
@@ -374,7 +374,7 @@ def _forked(X, FUN, n, cap=None):
                 try:
                     data = pc.recv_bytes()
                 except (EOFError, OSError):
-                    # Kind ohne Ergebnis (seit 1.6.4, K43 T2-R4): Fehler am Anfang seines Blocks, gemeldet in
+                    # Kind ohne Ergebnis (seit 1.6.4): Fehler am Anfang seines Blocks, gemeldet in
                     # Elementreihenfolge wie die übrigen Fehler (frühere zuerst), Text aus der Tabelle wie in R (bis
                     # dahin sofort "par_lapply: Prozess <pid> endete ohne Ergebnis (Element k)")
                     state[i], res[i], outs[i] = 2, RuntimeError(EINGABE["ut2.prozess"] % "par_lapply"), []

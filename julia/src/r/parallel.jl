@@ -18,7 +18,7 @@
 #   bekommen ihren Strom als Argument; das Ergebnis hängt nicht von `cores` oder
 #   der Zahl der Threads ab. Die frühere Kopie des R-Zufallszustands je Aufgabe
 #   (`RRng.with_state`) entfällt.
-# * Ergebnisse in der Reihenfolge von `X`; seit 1.6.4 (Entscheidung 133) bei jedem `cores` Meldungen, Ausgaben
+# * Ergebnisse in der Reihenfolge von `X`; seit 1.6.4 bei jedem `cores` Meldungen, Ausgaben
 #   über `r_stderr()`/`r_stdout()` und Warnungen (Logger) wie mit `cores = 1` in der Reihenfolge der Elemente (bis
 #   dahin gingen Warnungen bei fester Zahl ≥ 2 verloren). Direkte Ausgaben mit `println`/`print` auf
 #   `stdout`/`stderr` (etwa in Funktionen des Anwenders) erscheinen mit mehreren Aufgaben in der Reihenfolge der
@@ -40,7 +40,7 @@ export par_lapply, r_stderr, r_stdout, suppress_messages, with_message_stream
 const _OUT_KEY = :SimLev_RParallel_capture
 const _MUTE_KEY = :SimLev_RParallel_mute
 const _MSG_KEY = :SimLev_RParallel_messages
-const _CAP_KEY = :SimLev_RParallel_thread_cap   # Kern-Threads je Aufgabe (seit 1.6.4, Entscheidung 41c)
+const _CAP_KEY = :SimLev_RParallel_thread_cap   # Kern-Threads je Aufgabe (seit 1.6.4)
 
 # ── Ausgaben je Aufgabe ──────────────────────────────────────────────────
 
@@ -55,7 +55,7 @@ Capture() = Capture(Tuple{Int,Vector{UInt8}}[], Any[])
 const _PAR_LAST = Ref{Tuple{Int,Int,Int}}((0, 0, 0))   # letzter Plan von cores = "auto" (seit 1.6.4; intern, für Proben)
 const _REC_KEY = :SimLev_RParallel_record   # Mitschnitt von Warnungen und Hinweis in Aufgaben (seit 1.6.4)
 
-"""Logger einer parallelen Aufgabe (seit 1.6.4; seit Entscheidung 133 auch bei fester Zahl): legt jede Meldung, die
+"""Logger einer parallelen Aufgabe (seit 1.6.4; auch bei fester Zahl): legt jede Meldung, die
 der Logger der aufrufenden Aufgabe annehmen würde, in der Folge der Ausgaben ab; die Wiedergabe gibt sie an diesen
 Logger weiter."""
 struct _RecLogger <: Base.CoreLogging.AbstractLogger
@@ -177,7 +177,7 @@ function _replay(cap::Capture)
     nothing
 end
 
-"""Kern-Threads der laufenden `par_lapply`-Aufgabe (seit 1.6.4, Entscheidung 41c): Zahl der Prozessoren ÷ Zahl der
+"""Kern-Threads der laufenden `par_lapply`-Aufgabe (seit 1.6.4): Zahl der Prozessoren ÷ Zahl der
 parallelen Aufgaben, mindestens 1; außerhalb `nothing` (R `.sl_state\$thread_cap`)."""
 thread_cap() = _tls_get(_CAP_KEY, nothing)
 
@@ -196,10 +196,10 @@ _ncores(cores) = cores isa Integer ? Int(cores) : unsafe_trunc(Int, Float64(core
 
 R: `.par_lapply(X, FUN, cores)`; Ergebnis `Vector{Any}` in der Reihenfolge
 von `X`. Parallel mit `Threads.@spawn`, wenn `Threads.nthreads() > 1`. Eine feste Zahl ≥ 2 ist seit 1.6.5
-(Entscheidungen 140, 179) der Höchstwert der automatischen Wahl (`_auto` mit höchstens `cores` Aufgaben; 1.6.4,
-Entscheidung 133: min(cores, Elemente, Threads) Aufgaben ohne Messung); Ausgaben, Meldungen, Warnungen und Fehler wie `cores = 1`. Mit einem
-Thread nacheinander wie `cores = 1` (bis dahin `_sequential`: Warnungen verworfen). Im Paket K42 PAR rechnete
-`"auto"` die Studien nacheinander (Schlüsselwort `tasks = false`, entfallen mit K43 T2-R1/T2-R9).
+der Höchstwert der automatischen Wahl (`_auto` mit höchstens `cores` Aufgaben; 1.6.4:
+min(cores, Elemente, Threads) Aufgaben ohne Messung); Ausgaben, Meldungen, Warnungen und Fehler wie `cores = 1`. Mit einem
+Thread nacheinander wie `cores = 1` (bis dahin `_sequential`: Warnungen verworfen). Zwischenzeitlich rechnete
+`"auto"` die Studien nacheinander (Schlüsselwort `tasks = false`, entfallen).
 """
 function par_lapply(X, FUN, cores = 1)
     xs = collect(X)
@@ -212,8 +212,8 @@ function par_lapply(X, FUN, cores = 1)
         _PRECOMPILE_THREADED[] || return Any[_unit(FUN, x) for x in xs]
         return _threaded(xs, FUN, min(n, 2))   # nur in der Arbeitslast beim Vorkompilieren (seit 1.6.3)
     end
-    # seit 1.6.5 (Entscheidungen 140, 179): feste Zahl = Höchstwert der automatischen Wahl (_auto mit höchstens cores
-    # Aufgaben); 1.6.4 (Entscheidung 133): _threaded mit min(cores, Elemente, Threads) Aufgaben ohne Messung
+    # seit 1.6.5: feste Zahl = Höchstwert der automatischen Wahl (_auto mit höchstens cores
+    # Aufgaben); 1.6.4: _threaded mit min(cores, Elemente, Threads) Aufgaben ohne Messung
     return _auto(xs, FUN; max_runs = _ncores(cores))
 end
 
@@ -223,7 +223,7 @@ const _PRECOMPILE_THREADED = Ref(false)
 """
     _auto(xs, FUN)
 
-`cores = "auto"` (seit 1.6.4, Entscheidungen 41b/41c; wie R `.par_lapply_auto`). Ergebnis, Ausgaben, Warnungen und
+`cores = "auto"` (seit 1.6.4; wie R `.par_lapply_auto`). Ergebnis, Ausgaben, Warnungen und
 Fehler wie `cores = 1`:
 * Messen: die ersten Elemente laufen nacheinander in der aufrufenden Aufgabe, bis die Startzeit eines weiteren Laufs
   (`SLib.par_probe`) vergangen ist (mindestens zwei Elemente); Rechenzeit je Element = Mittel ohne das erste
@@ -233,10 +233,10 @@ Fehler wie `cores = 1`:
 * Verteilen (c > 1): `_threaded` mit Mitschnitt der Warnungen (`_RecLogger`) und des Hinweises zu SIMLEV_THREADS; die
   Wiedergabe in Elementreihenfolge gibt Warnungen an den Logger der aufrufenden Aufgabe.
 * Mit einem Thread (`julia` ohne `-t`) oder einem Prozessor: nacheinander.
-* Im Paket K42 PAR rechneten die Studien hier nacheinander (`tasks = false`), weil mit mehreren Aufgaben
-  gelegentlich das Ergebnis einer Einheit abwich; die Ursachen sind seit K43 KR behoben (T2-R1 `local res` in
-  `bootstrap_study`, T2-B3 Formatierpuffer je Thread, T2-B7 Sperre in `planning_lumpsum_vs_dca`), seitdem verteilt
-  `"auto"` überall (Entscheidung 134).
+* Zwischenzeitlich rechneten die Studien hier nacheinander (`tasks = false`), weil mit mehreren Aufgaben
+  gelegentlich das Ergebnis einer Einheit abwich; die Ursachen sind behoben (`local res` in
+  `bootstrap_study`, Formatierpuffer je Thread, Sperre in `planning_lumpsum_vs_dca`), seitdem verteilt
+  `"auto"` überall.
 """
 function _auto(xs, FUN; max_runs::Union{Nothing,Integer} = nothing)
     n = length(xs)
@@ -270,7 +270,7 @@ function _auto(xs, FUN; max_runs::Union{Nothing,Integer} = nothing)
 end
 
 """Elemente auf `n` Aufgaben (`Threads.@spawn`), dynamisch zugeteilt; Wiedergabe in Elementreihenfolge. Seit 1.6.4 für
-`"auto"` und feste Zahlen gleich (Entscheidung 133): Warnungen über `_RecLogger` mitgeschnitten und an den Logger der
+`"auto"` und feste Zahlen gleich: Warnungen über `_RecLogger` mitgeschnitten und an den Logger der
 aufrufenden Aufgabe weitergegeben, der Hinweis zu SIMLEV_THREADS zurückgestellt (`defer_hint`); bis dahin verwarf eine
 feste Zahl die Warnungen (`NullLogger`, Schlüsselwort `record`). `cap`: Kern-Threads je Aufgabe (Plan von `"auto"`),
 sonst Prozessoren ÷ n."""
@@ -283,7 +283,7 @@ function _threaded(xs, FUN, n::Int; cap::Union{Nothing,Int} = nothing)
     stop = Threads.Atomic{Int}(nx + 1)  # kleinster Index mit Fehler
     done = Channel{Int}(nx)
     # Hinweis zu SIMLEV_THREADS höchstens einmal je Sitzung, bei der Wiedergabe an der Stelle wie nacheinander
-    # Kern-Threads je Aufgabe (seit 1.6.4, Entscheidung 41c; cores = "auto": aus dem Plan)
+    # Kern-Threads je Aufgabe (seit 1.6.4; cores = "auto": aus dem Plan)
     tcap = cap === nothing ? max(1, SimLev.SLib.nprocs() ÷ n) : cap
     parent_logger = Base.CoreLogging.current_logger()
     function work()
@@ -327,7 +327,7 @@ function _threaded(xs, FUN, n::Int; cap::Union{Nothing,Int} = nothing)
             err === nothing || break
         end
     catch e
-        # Strg-C (seit 1.6.4, K43 T2-R6): keine neuen Einheiten mehr; laufende enden nach ihrem Aufruf, dann erneut
+        # Strg-C (seit 1.6.4): keine neuen Einheiten mehr; laufende enden nach ihrem Aufruf, dann erneut
         # auslösen (bis dahin rechneten die Aufgaben alle restlichen Einheiten, bevor der Abbruch ankam). Jede Ausnahme
         # beim Warten bricht ab: trifft Strg-C das Warten in take!, kommt sie auch als Fehler der Sperre des Channels
         # ("unlock count must match lock count") an

@@ -8,7 +8,9 @@ momentum_score(
   data,
   assets,
   lookbacks = c(1, 3, 6, 12),
-  type = c("average", "13612w")
+  type = c("average", "13612w"),
+  weights = NULL,
+  unit = c("months", "days")
 )
 }
 \arguments{
@@ -20,10 +22,18 @@ Seit 1.6.4 Datum aufsteigend ohne NA, Kursspalten numerisch (kein Faktor).}
 
 \item{lookbacks}{Rueckblicke in Kalendermonaten (Standard
 \code{c(1, 3, 6, 12)}); bei \code{type = "13612w"} ignoriert.
-Seit 1.6.4 ganze Zahlen von 1 bis 1200 (kein Blick in die Zukunft).}
+Seit 1.6.4 ganze Zahlen von 1 bis 1200 (kein Blick in die Zukunft);
+seit 1.6.6 mit \code{unit = "days"} Handelstage, ganze Zahlen von 1 bis 36525.}
 
 \item{type}{\code{"average"} (Standard; ungewichtetes Mittel der
 Renditen) oder \code{"13612w"} (gewichtet, Rueckblicke fest 1, 3, 6, 12).}
+
+\item{weights}{Seit 1.6.6: Gewichte je Rueckblick (endliche Zahlen, eine je
+Rueckblick; Standard \code{NULL} = wie \code{type}); nicht mit \code{"13612w"}.}
+
+\item{unit}{Seit 1.6.6: Einheit der Rueckblicke, \code{"months"} (Standard,
+Kalendermonate) oder \code{"days"} (Handelstage, ganze Zahlen 1 bis 36525);
+\code{"days"} nicht mit \code{"13612w"}.}
 }
 \value{
 Numerische Matrix Zeilen von \code{data} x \code{assets} mit dem
@@ -35,6 +45,16 @@ Mittlere Rendite ueber mehrere Rueckblicke (Monate, kalenderbasiert) je
 Anlage, z. B. der "13612"-Score (1, 3, 6, 12 Monate). Mit
 \code{type = "13612w"} gewichtet wie bei Keller & Keuning:
 \eqn{(12 r_1 + 4 r_3 + 2 r_6 + r_{12}) / 4}.
+Seit 1.6.6 mit eigenen Gewichten je Rueckblick
+(\code{weights}: Score \eqn{w_1 r_1 + w_2 r_2 + \dots}, Summe von links;
+\code{weights = c(3, 1, 0.5, 0.25)} zu \code{lookbacks = c(1, 3, 6, 12)}
+ist bis auf Rundung gleich \code{"13612w"}) und Rueckblicken in Handelstagen
+(\code{unit = "days"}: Kurs des Handelstags \eqn{d}
+Handelstage vor dem letzten Handelstag der Zeile; Handelstage je Anlage wie
+bei den Indikatoren, siehe \code{\link[=series_trading_days]{series_trading_days()}}: Attribut \code{filled}
+der Tabelle, ohne \code{filled} bei Kalendertagsdaten mit Sonntagszeilen
+nur Tage mit veraendertem Kurs, Zeilen ohne Kurs zaehlen nicht; das Ergebnis
+des letzten Handelstags gilt auch fuer die folgenden uebrigen Zeilen).
 }
 \details{
 Die Rendite \eqn{r_m} je Zeile ist der aktuelle Kurs geteilt durch den

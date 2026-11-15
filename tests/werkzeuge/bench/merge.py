@@ -16,7 +16,7 @@ import argparse
 import csv
 import os
 
-ORDER = ["Laden", "S30", "T1", "T2", "T3", "T4", "T4s", "T4t", "T5", "T6", "T7", "T8", "T3c2", "P1c1", "P1c2"]
+ORDER = ["Laden", "S30", "T1", "T1a", "T2", "T3", "T3a", "T4", "T4s", "T4t", "T5", "T6", "T7", "T8", "T3c2", "P1c1", "P1c2"]
 LANGS = ["R", "Python", "Python ohne C", "Julia"]   # "Python ohne C": reiner Python-Kern (bis 0.10.0)
 COLS = ["aufgabe", "sprache", "median_s", "min_s", "max_s", "erster_lauf_s"]
 

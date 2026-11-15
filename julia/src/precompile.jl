@@ -5,10 +5,10 @@
 # (etwa die Eingangsfunktion für eine NamedTuple mit anderen Spaltennamen oder Pfade, die die Arbeitslast
 # nicht berührt) kosten weiterhin Übersetzungszeit.
 #
-# Daten wie beim Aufrufer: RFrame mit Spalte date (Vector{Date}) und Kursen (Vector{Float64}) (seit 1.6.4, K43
-# T1-N7; bis dahin NamedTuple, das die Hauptfunktionen seit Entscheidung 6 ablehnen), dazu RList, NamedMat und
+# Daten wie beim Aufrufer: RFrame mit Spalte date (Vector{Date}) und Kursen (Vector{Float64}) (seit 1.6.4;
+# bis dahin NamedTuple, das die Hauptfunktionen ablehnen), dazu RList, NamedMat und
 # Matrizen. rechnen Tagesengine, Vorbereitung und Auswertung von
-# simulation() im C++-Kern; die Arbeitslast der Engine deckt die Kernhüllen (_sim_engine_run!, die Texte der
+# simulation() im C++-Kern; die Arbeitslast der Engine deckt die Kernhüllen (_sim_engine_input, _sim_engine_output!, die Texte der
 # Ereignisse in _sim_engine_signal mit und ohne details, _sim_evaluate, calculate_dates_flags, xirr_rate) und
 # die Ausgabe ab, die früheren Wege der Julia-Tagesschleife nicht mehr (details nur noch in zwei Läufen statt
 # für jede Variante). Die Erweiterungen decken je Modul die Hauptfunktion mit kleinen Daten ab (bis
@@ -17,6 +17,14 @@
 #
 # Was die Arbeitslast nur über Laufzeit-Dispatch erreicht, nennt precompile_statements.jl ausdrücklich (sonst
 # fehlt es im Cache, siehe dort).
+#
+# Seit 1.6.6 (so viel wie möglich) läuft zusätzlich precompile_alle.jl: jede exportierte
+# Funktion mit den üblichen Eingangsformen, jeder Auswahl mit eigenem Weg und der Ausgabe (print, display, summary,
+# plot), dazu die Ausgabe auf Terminal, REPL und Datei. Vorher registriert die Arbeitslast die Druck-, summary- und
+# plot-Methoden der Untermodule (_precompile_init; deren __init__ läuft beim Vorkompilieren nicht) und stellt danach
+# den Stand wieder her. Die Arbeitslast der Vine-Copulas (precompile_vine.jl) läuft dort als Schritt "vine".
+# Grenzen: Eingaben als NamedTuple mit eigenen Namen (z. B. `weights = (aktien = 0.6, …)`) sind
+# je Namensfolge ein eigener Typ, ebenso Ausgabe in eine Pipe (`PipeEndpoint`); beides übersetzt beim ersten Aufruf.
 #
 # Die Arbeitslast verändert den Laufzeitzustand nicht: Die Daten kommen aus einem eigenen SimLev-Strom
 # (`SLib.main_stream(1)`), jede zufällige Funktion bekommt einen festen `seed`, der globale Zustand bleibt
@@ -30,6 +38,9 @@
 # SIMLEV_SKIP_PRECOMPILE=1 (alles), SIMLEV_SKIP_PRECOMPILE_EXT=1 (Erweiterungen).
 
 include("precompile_statements.jl")   # ausdrückliche Übersetzungsanweisungen (aus Traces)
+include("precompile_alle.jl")         # Arbeitslast aller Exporte (seit 1.6.6)
+include("precompile_vine.jl")         # Vine-Copulas und Wege der neuen Copula-Familien (seit 1.6.6; Schritt "vine" in
+                                      # _precompile_alle)
 
 # Fehler der Arbeitslast: `nothing` (verschlucken, beim Vorkompilieren) oder ein Vektor `Bezeichnung => Meldung`
 # (`_precompile_check`, seit 1.6.4)
@@ -176,13 +187,14 @@ function _precompile_ext()
             sh(DeepAnalysis.result_analysis(r))
         end
         _precompile_more(d, nt, dates, A3, st, stn, ra, rb, rc, rd, sh, step)
+        _precompile_alle(step)   # seit 1.6.6: alle Exporte, Eingangsformen, Auswahlen und Ausgabe
     finally
         RParallel._PRECOMPILE_THREADED[] = false
     end
     return nothing
 end
 
-"""Weitere Erstaufrufe (seit 1.6.3; K41 Teil B: 78 von 129 Exporten ohne Arbeitslast, Erstaufrufe 1–5 s mit 75–99 %
+"""Weitere Erstaufrufe (seit 1.6.3; Teil B: 78 von 129 Exporten ohne Arbeitslast, Erstaufrufe 1–5 s mit 75–99 %
 Übersetzung): Grafiken, Entnahme über Pfade, Taktik, Prüfungen auf Überanpassung, `cores = 2` über `_threaded`."""
 function _precompile_more(d, nt, dates, A3, st, stn, ra, rb, rc, rd, sh, step)
     n = length(dates)
@@ -307,6 +319,39 @@ function _precompile_engine()
     return nothing
 end
 
+# Untermodule, deren __init__ nur Druck-, summary- und plot-Methoden registriert (RFmt: R-genauer Standarddruck von
+# RFrame/RList). Beim Vorkompilieren laufen die __init__ der Untermodule nicht; ohne diese Registrierungen druckte die
+# Arbeitslast bis 1.6.5 nur den Ersatzdruck (`RList(…)`), `r_summary`/`r_plot` scheiterten, und die Druckfunktionen
+# fehlten im Cache (erster `print` einer Studie 3 s). Nicht hier: SLib (Zufall, Rückruf), RStats
+# (Sortierfolge), SimLev selbst (Puffer); `_precompile_check()` meldet Untermodule mit __init__, die hier fehlen.
+const _PC_INIT = (:RFmt, :DataPrep, :Backcast, :Bootstrap, :Withdrawal, :Dependence, :Regimes, :Scenarios, :Vine,
+                  :Optimize, :Tactical, :DeepAnalysis, :Planning, :AnalysisTests, :Overfitting, :ParamSearch, :Sensitivity)
+const _PC_INIT_OHNE = (:SLib, :RStats)
+
+"Registrierungen der Untermodule für die Arbeitslast setzen (seit 1.6.6); Rückgabe: der Stand davor."
+function _precompile_init()
+    vorher = (copy(_PRINTERS), copy(_SUMMARIES), copy(_PLOTS), _DEFAULT_PRINT[])
+    for m in _PC_INIT
+        getfield(SimLev, m).__init__()
+    end
+    return vorher
+end
+
+"Stand der Registrierungen vor `_precompile_init()` wiederherstellen (der Cache enthält den Zustand wie ohne Arbeitslast)."
+function _precompile_uninit(vorher)
+    for (d, v) in zip((_PRINTERS, _SUMMARIES, _PLOTS), vorher[1:3])
+        empty!(d); merge!(d, v)
+    end
+    _DEFAULT_PRINT[] = vorher[4]
+    return nothing
+end
+
+"Untermodule mit __init__, die weder in _PC_INIT noch in _PC_INIT_OHNE stehen (Prüfung in `_precompile_check`)."
+_precompile_init_fehlt() = [String(nm) for nm in names(SimLev; all = true)
+                            if isdefined(SimLev, nm) && (v = getfield(SimLev, nm)) isa Module && v !== SimLev &&
+                               parentmodule(v) === SimLev && isdefined(v, :__init__) && !(nm in _PC_INIT) &&
+                               !(nm in _PC_INIT_OHNE)]
+
 "Zustand nach der Arbeitslast zurücksetzen (Zufall, Zwischenspeicher, Bibliotheks-Handles)."
 function _precompile_reset()
     for f in (() -> (empty!(RExpr._CACHE); empty!(RExpr._CACHE_ORDER)),
@@ -321,11 +366,14 @@ function _precompile_reset()
     return nothing
 end
 
-"""Arbeitslast im laufenden Prozess mit sichtbaren Fehlern (seit 1.6.4, K43 T1-N7): Engine und Erweiterungen wie
+"""Arbeitslast im laufenden Prozess mit sichtbaren Fehlern (seit 1.6.4): Engine und Erweiterungen wie
 beim Vorkompilieren, danach `_precompile_reset()`. Rückgabe: Vektor `Bezeichnung => Meldung` der gescheiterten Schritte
 (leer: alle liefen). Werkzeug: `julia --project=julia tests/werkzeuge/precompile_check.jl`."""
 function _precompile_check()
     errs = Pair{String,String}[]
+    for nm in _precompile_init_fehlt()   # seit 1.6.6: Registrierung, die beim Vorkompilieren fehlen würde
+        push!(errs, "init" => "Untermodul $nm hat __init__, fehlt in _PC_INIT (precompile.jl)")
+    end
     _PRECOMPILE_ERRORS[] = errs
     try
         try
@@ -346,20 +394,33 @@ function _precompile_check()
 end
 
 if ccall(:jl_generating_output, Cint, ()) == 1 && !REnv.skip_precompile()
-    try
-        Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do; redirect_stderr(devnull) do
-            try
-                _precompile_engine()
-            catch
-            end
-            REnv.skip_precompile_ext() || _precompile_ext()
-            try
-                _precompile_statements()
-            catch
-            end
-        end; end
-    catch
-        # Fehler in der Arbeitslast (auch beim Umleiten von stderr) verhindern das Laden nie
+    let vorher = try
+            _precompile_init()   # seit 1.6.6: Druck-, summary- und plot-Methoden der Untermodule
+        catch
+            nothing
+        end
+        try
+            Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do; redirect_stderr(devnull) do
+                try
+                    _precompile_engine()
+                catch
+                end
+                try   # seit 1.6.6 eigenes try: ein Fehler außerhalb der Schritte überspringt die Anweisungen nicht
+                    REnv.skip_precompile_ext() || _precompile_ext()
+                catch
+                end
+                try
+                    _precompile_statements()
+                catch
+                end
+            end; end
+        catch
+            # Fehler in der Arbeitslast (auch beim Umleiten von stderr) verhindern das Laden nie
+        end
+        try
+            vorher === nothing || _precompile_uninit(vorher)
+        catch
+        end
     end
     _precompile_reset()
 end

@@ -3,7 +3,7 @@
  *
  * Kern core/engine_core_impl.h (Kopie in src/core/; gemeinsam mit R r/src/engine_core.cpp und Julia
  * core/simlev_cabi.cpp, simlev_c_engine_*): eigener Zustand im Kern, flache Eingabe (struct Input), Ergebnisse
- * ueber die Methoden *_out. Aufruf aus simlev/_sim_engine.py (sim_engine_run); mit der Vorbereitung
+ * ueber die Methoden *_out. Aufruf aus simlev/engine.py (sim_engine_run); mit der Vorbereitung
  * (core/prepare_core_impl.h) im selben Aufruf, dazu sim_dates_flags (calculate_dates_flags). Die frueheren Engine-Kerne
  * (simulation_core_impl.h, fifo_core_impl.h, tax_core_impl.h) mit ihrem Host auf der dict/list-Struktur sim
  * (simlev_host::Obj) und die Funktionen sim_dca_flows ... sim_sell_count sind seit 1.4.0 entfallen.
@@ -205,7 +205,7 @@ PyObject* engine_out(simlev_engine::Engine& E, int rc, Py_ssize_t n, Py_ssize_t 
         const Event& e = E.events[i];
         PyObject* ints = PyTuple_New(e.ny);
         if (!ints) return drop();
-        // seit 1.6.4 (K43 T1-N4): jede neue Zahl geprueft; bei Speichermangel Tupel freigeben (leere Plaetze sind
+        // seit 1.6.4: jede neue Zahl geprueft; bei Speichermangel Tupel freigeben (leere Plaetze sind
         // erlaubt) und MemoryError statt eines NULL-Eintrags im Tupel
         for (int j = 0; j < e.ny; j++) {
             PyObject* o = PyLong_FromLong(E.ev_ints[(std::size_t) (e.y_off + j)]);
@@ -409,7 +409,7 @@ PyObject* e_xirr(PyObject*, PyObject* a) {
     return Py_BuildValue("(dN)", v, msgs_tuple(m));
 }
 
-/* Vorbereiteter Kernlauf (seit 1.6.5, Paket E, Entscheidung 176; core/evaluate_core_impl.h simlev_run::run_prepared):
+/* Vorbereiteter Kernlauf (seit 1.6.5; core/evaluate_core_impl.h simlev_run::run_prepared):
  * Tagesengine und Auswertung in einem Aufruf. Aufruf aus simlev/_sim_prepared.py:
  *   sim_run_prepared(engine, ev)
  *   engine: Tupel mit den 16 Argumenten von sim_engine_run; ev: (day float64[n], filled int32[n] oder None,

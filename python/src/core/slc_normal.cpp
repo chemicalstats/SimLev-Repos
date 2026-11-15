@@ -244,7 +244,7 @@ double sl_dnorm1(double x, int give_log)
     if (!give_log) return isinf(a) ? 0.0 : dens(a);
     if (isinf(a)) return -INFINITY;
     if (a <= SLC_NT_XMAX) return log(dens(a));
-    /* seit 1.6.5 (CR1-Y8-2, PR1-1): Schwelle 2 sqrt(DBL_MAX) (etwa 2,68e154) wie R dnorm.c statt 1e150
+    /* seit 1.6.5: Schwelle 2 sqrt(DBL_MAX) (etwa 2,68e154) wie R dnorm.c statt 1e150
      * (bis 1.6.4). Darüber läuft (0.5 xh) xh ohnehin nach +Inf über; ab etwa 1,1e158 liefe auch
      * xl (a + xh) über und ergäbe bei xl < 0 Inf - Inf = NaN, darum muss die Schwelle darunter liegen */
     if (a >= 2.0 * sqrt(DBL_MAX)) return -INFINITY;
@@ -403,7 +403,7 @@ int sl_pnorm(sl_ctx *cx, int64_t n, const double *x, double mu, double sd, int l
     int st = check_musd(mu, sd, &nv), warned = 0;
     for (i = 0; i < n; i++) {
         double xi = x[i];
-        /* Reihenfolge seit 1.6.4 wie R's pnorm5 (C-043, Entscheidung 95): x = mu = ±Inf NaN ohne Warnung vor der
+        /* Reihenfolge seit 1.6.4 wie R's pnorm5: x = mu = ±Inf NaN ohne Warnung vor der
          * sd-Prüfung; nicht endliches (x - mu) / sd (auch sd = Inf mit x oder mu unendlich) als Grenzwert 0/1 */
         if (isnan(xi)) out[i] = xi;
         else if (st == 1) out[i] = nv;
@@ -427,7 +427,7 @@ int sl_qnorm(sl_ctx *cx, int64_t n, const double *p, double mu, double sd, int l
     int st = check_musd(mu, sd, &nv), warned = 0;
     for (i = 0; i < n; i++) {
         double pi = p[i];
-        /* seit 1.6.4 wie R's qnorm (C-043): die Ränder p = 0, 1 (±Inf) vor der sd-Prüfung (R_Q_P01_boundaries) */
+        /* seit 1.6.4 wie R's qnorm: die Ränder p = 0, 1 (±Inf) vor der sd-Prüfung (R_Q_P01_boundaries) */
         if (isnan(pi)) out[i] = pi;
         else if (st == 1) out[i] = nv;
         else if (pi < 0 || pi > 1) { out[i] = NAN; warned = 1; }
@@ -448,7 +448,7 @@ int sl_dnorm(sl_ctx *cx, int64_t n, const double *x, double mu, double sd, int g
     int st = check_musd(mu, sd, &nv), warned = 0;
     for (i = 0; i < n; i++) {
         double xi = x[i];
-        /* Reihenfolge seit 1.6.4 wie R's dnorm (C-043): sd < 0 NaN, sd = Inf 0 (log -Inf), x = mu = ±Inf NaN, sd = 0,
+        /* Reihenfolge seit 1.6.4 wie R's dnorm: sd < 0 NaN, sd = Inf 0 (log -Inf), x = mu = ±Inf NaN, sd = 0,
          * nicht endliches (x - mu) / sd 0 (log -Inf) */
         if (isnan(xi)) out[i] = xi;
         else if (st == 1) out[i] = nv;

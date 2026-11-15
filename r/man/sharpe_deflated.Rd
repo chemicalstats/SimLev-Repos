@@ -74,7 +74,7 @@ gleich; \code{rho}, \code{n_eff}, \code{n_trials}, \code{sr0} und
 gleich). Mit nicht endlichen Renditen rechnet auch \code{"linear"} ueber
 die Korrelationsmatrix. Seit 1.6.4.}
 
-\item{expected_max}{Seit 1.6.5 (CR2-K-2, Entscheidung 189): erwartetes Maximum von
+\item{expected_max}{Seit 1.6.5: erwartetes Maximum von
 \eqn{N} wertlosen Versuchen. \code{"exact"} (Standard): exakter Erwartungswert des
 Maximums von \eqn{N} unabhaengigen Standardnormalverteilten fuer reelles
 \eqn{N \ge 1} (\eqn{\int z\,d\Phi(z)^N}, Gauss-Legendre-Quadratur im Kern; fuer
@@ -102,9 +102,14 @@ beschrieben bestimmt.
 Korrigiert die Sharpe Ratio des besten Punkts einer Suche um die Zahl der
 Versuche: Die Nullhypothese ist nicht SR = 0, sondern die Sharpe Ratio, die
 man als Maximum aus \eqn{N} wertlosen Versuchen erwarten wuerde,
-\deqn{SR_0 = \sqrt{V[\widehat{SR}_n]}\left((1-\gamma)\Phi^{-1}(1 - 1/N) +
-      \gamma \Phi^{-1}(1 - 1/(N e))\right)}
-(\eqn{\gamma} Euler-Mascheroni). Weil die Punkte einer Suche stark
+\deqn{SR_0 = \sqrt{V[\widehat{SR}_n]}\; E\left[\max(Z_1, \ldots, Z_N)\right]}
+mit \eqn{N} unabhaengigen Standardnormalverteilten \eqn{Z_i}. Standard
+(\code{expected_max = "exact"}) ist der exakte Erwartungswert; mit
+\code{expected_max = "bailey"} steht dort die Naeherung von Bailey & Lopez
+de Prado (2014),
+\eqn{(1-\gamma)\Phi^{-1}(1 - 1/N) + \gamma \Phi^{-1}(1 - 1/(N e))}
+(\eqn{\gamma} Euler-Mascheroni). Ausgewiesen wird \code{sr0} wie
+\code{sharpe} annualisiert. Weil die Punkte einer Suche stark
 korreliert sind, wird standardmaessig eine effektive Versuchsanzahl
 \eqn{N_{eff} = \bar\rho + (1 - \bar\rho) N} aus der mittleren paarweisen
 Korrelation verwendet (mindestens 1; bei negativer mittlerer Korrelation

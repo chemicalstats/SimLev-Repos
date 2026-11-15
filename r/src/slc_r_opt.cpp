@@ -39,7 +39,7 @@ static void get_ctrl(SEXP ctrl, SEXP parscale, int n, sl_opt_ctrl *c, int method
     sl_opt_ctrl_default(c, method);
     need_real_n(ctrl, 6, "ctrl");
     v = REAL(ctrl);
-    /* seit 1.6.4 (B-028): nur Werte im Bereich von int umwandeln (bis 1.6.3 undefiniert ab 2^31) */
+    /* seit 1.6.4: nur Werte im Bereich von int umwandeln (bis 1.6.3 undefiniert ab 2^31) */
     if (!(v[0] >= -2147483648.0 && v[0] <= 2147483647.0) || !(v[1] >= -2147483648.0 && v[1] <= 2147483647.0))
         Rf_errorcall(R_NilValue, "interner Fehler: maxit/maxfev ausserhalb des Bereichs von int");
     c->maxit = (int) v[0];

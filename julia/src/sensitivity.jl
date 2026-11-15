@@ -21,7 +21,7 @@ export sensitivity_grid, sensitivity_rebalancing, planning_lumpsum_vs_dca, serie
 _metrics(m) = m === nothing ? SL.Bootstrap.bootstrap_study_metrics : m
 
 # Einheitliche Eingabeprüfung (seit 1.6.4, R: .sens_check_sim, .sens_check_common, .lev_check): data und strategy, die
-# an simulation() gehen, früh mit dessen Meldungen; data nur als RFrame (Entscheidung 6; vorher NamedTuple/Dict
+# an simulation() gehen, früh mit dessen Meldungen; data nur als RFrame (vorher NamedTuple/Dict
 # umgewandelt); sim_args als Liste, metrics als Funktion (nothing = Standard), cores ganze Zahl >= 1.
 function _sens_check_sim(data, strategy)
     (data isa SL.RFrame || data isa SL._Frame) ||
@@ -40,14 +40,14 @@ end
 function _sens_check_common(fn, sim_args, cores; metrics = nothing, check_metrics::Bool = true)
     SL.Bootstrap._is_listlike(sim_args) || SL.chk_stop("liste", fn, "sim_args")
     check_metrics && metrics !== nothing && !(metrics isa Function) && SL.chk_stop("e2.funktion", fn, "metrics")
-    return SL.chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis (Entscheidung 41b)
+    return SL.chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis
 end
 function _lev_check(fn, data, index, rate, expense, spread)
     SL.chk_df(data, fn, "data")
     index = SL.chk_name1(index, fn, "index")
     SL.chk_cols(data, ["date", index], fn)
-    SL.chk_col_nofactor(data, "date", fn)   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
-    SL.chk_col_nofactor(data, index, fn)   # Entscheidung 15
+    SL.chk_col_nofactor(data, "date", fn)   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
+    SL.chk_col_nofactor(data, index, fn)
     SL.chk_col_type(data, index, fn, "numerisch")
     r1 = SL.chk_scalar(rate)
     if r1 isa Real && !(r1 isa Bool)
@@ -59,8 +59,8 @@ function _lev_check(fn, data, index, rate, expense, spread)
     end
     SL.chk_num1(expense, fn, "expense")
     SL.chk_num1(spread, fn, "spread")
-    # seit 1.6.5 (CR2-V2-1): Datum ohne NA und aufsteigend, Index nach dem Auffüllen endlich und > 0, Zinsreihe ohne
-    # Lücke (bis 1.6.4 Rohfehler bzw. still NaN, 0 oder negative Tagesabstände; Entscheidung 186 M8)
+    # seit 1.6.5: Datum ohne NA und aufsteigend, Index nach dem Auffüllen endlich und > 0, Zinsreihe ohne
+    # Lücke (bis 1.6.4 Rohfehler bzw. still NaN, 0 oder negative Tagesabstände)
     if SL.nrow(data) > 0
         dt = OF._dates(_col(data, "date"), "data\$date")
         (any(ismissing, dt) || any(i -> dt[i] < dt[i-1], 2:length(dt))) && SL.chk_stop("e3.datum", fn)
@@ -74,7 +74,7 @@ function _lev_check(fn, data, index, rate, expense, spread)
     return index
 end
 
-# Fehlgeschlagene Läufe der Studien (seit 1.6.5, CR2-C-10/CR2-H-6; R `.sens_failed`): alle fehlgeschlagen = Fehler,
+# Fehlgeschlagene Läufe der Studien (seit 1.6.5; R `.sens_failed`): alle fehlgeschlagen = Fehler,
 # sonst Warnung mit Anzahl und Meldungen
 function _sens_failed(fn, err, n)
     txt = _table_msg(err)
@@ -191,16 +191,16 @@ SimLev.@study function sensitivity_grid(data, strategy, grid; sim_args = nothing
     @nospecialize   # seit 1.6.3: ein Rumpf für alle Typen der Schlüsselwörter (Übersetzung je Aufrufform entfällt)
     _sens_check_sim(data, strategy)
     # grid: RFrame oder benannte Liste (R nannte unbenannte Elemente "Var1"); seit 1.6.4
-    # seit 1.6.5 (CR2-C-9, Entscheidung 185 K28): Tupel von Paaren wie im Beispiel wieder erlaubt (seit 1.6.4 abgelehnt)
+    # seit 1.6.5: Tupel von Paaren wie im Beispiel wieder erlaubt (seit 1.6.4 abgelehnt)
     grid isa Tuple && !isempty(grid) && all(p -> p isa Pair, grid) && (grid = collect(Pair, grid))
-    # seit 1.6.5 (CR2-7, K19): ein Dict mit mehreren Einträgen gibt eine Warnung (Reihenfolge der Hash-Tabelle)
+    # seit 1.6.5: ein Dict mit mehreren Einträgen gibt eine Warnung (Reihenfolge der Hash-Tabelle)
     grid isa Base.Dict && SL.DeepAnalysis._list_items(grid; fn = "sensitivity_grid")
     gn = grid isa SL.RFrame ? names(grid) : grid isa Union{SL.RList,NamedTuple,AbstractDict,AbstractVector{<:Pair}} ?
          SL.Bootstrap._names(grid) : nothing
     (gn !== nothing && (grid isa SL.RFrame || (!isempty(gn) && all(k -> k isa AbstractString && !isempty(k), gn)))) ||
         SL.chk_stop("e2.benannt", "sensitivity_grid", "grid")
     length(unique(gn)) == length(gn) || SL.chk_stop("e2.doppelt", "sensitivity_grid", "grid")
-    if grid isa SL.RFrame   # Entscheidung 15
+    if grid isa SL.RFrame
         for k in gn; SL.chk_col_nofactor(grid, k, "sensitivity_grid"); end
     else
         for (k, v) in zip(gn, SL.Bootstrap._values(grid))
@@ -232,7 +232,7 @@ SimLev.@study function sensitivity_grid(data, strategy, grid; sim_args = nothing
     out = SL.RParallel.par_lapply(1:SL.nrow(design), run, cores)
     okm = [o.m for o in out if o.m !== nothing]
     isempty(okm) && _sens_failed("sensitivity_grid", Any[o.err for o in out], length(out))   # Fehler (Tabelle seit 1.6.5)
-    # seit 1.6.4 (Entscheidung 43, Regel 28 wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
+    # seit 1.6.4 (wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
     # Spalte des Rasters bzw. error; geprüft nach dem Rechnen, bei jedem cores gleich (R: gleiche Prüfung)
     for m in okm
         SL.chk_kennzahlen(m[1], length(m[2]), vcat(String[string(k) for k in names(design)], "error"), "sensitivity_grid")
@@ -354,20 +354,20 @@ println(sensitivity_rebalancing(d, st; frequencies = (monthly = ["month", 1], ye
 SimLev.@study function sensitivity_rebalancing(data, strategy; frequencies = nothing, offsets = nothing, bands = missing,
                                  band_type = nothing, include_none = true, sim_args = nothing, metrics = nothing,
                                  cores = "auto")
-    SimLev.DataPrep._e5_match_arg(band_type, ("absolute", "relative"), "sensitivity_rebalancing", "band_type")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    SimLev.DataPrep._e5_match_arg(band_type, ("absolute", "relative"), "sensitivity_rebalancing", "band_type")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     band_type = OF._match_arg(band_type, ("absolute", "relative"))
     fn = "sensitivity_rebalancing"
     _sens_check_sim(data, strategy)
     if frequencies !== nothing
         frequencies isa Tuple && !isempty(frequencies) && all(p -> p isa Pair, frequencies) &&
-            (frequencies = collect(Pair, frequencies))   # seit 1.6.5 wie grid (K28)
-        frequencies isa Base.Dict && SL.DeepAnalysis._list_items(frequencies; fn = fn)   # seit 1.6.5 (CR2-7, K19)
+            (frequencies = collect(Pair, frequencies))   # seit 1.6.5 wie grid
+        frequencies isa Base.Dict && SL.DeepAnalysis._list_items(frequencies; fn = fn)   # seit 1.6.5
         fnm = frequencies isa Union{SL.RList,NamedTuple,AbstractDict,AbstractVector{<:Pair}} ? SL.Bootstrap._names(frequencies) : nothing
         (fnm !== nothing && !isempty(fnm) && all(k -> k isa AbstractString && !isempty(k), fnm)) || SL.chk_stop("e2.benannt", fn, "frequencies")
         for (k, f) in zip(fnm, SL.Bootstrap._values(frequencies))
             (f isa Union{AbstractVector,Tuple} && length(f) == 2) || SL.chk_stop("e2.frequenz", fn, k)
         end
-        # seit 1.6.5 (CR2-C-10, Entscheidung 185 K26): Einheit und Abstand vorab (bis 1.6.4 fehlten solche Läufe still
+        # seit 1.6.5: Einheit und Abstand vorab (bis 1.6.4 fehlten solche Läufe still
         # bzw. Rohfehler "cannot parse")
         for (k, f) in zip(fnm, SL.Bootstrap._values(frequencies))
             u = collect(f)[1]; spv = collect(f)[2]
@@ -420,10 +420,10 @@ SimLev.@study function sensitivity_rebalancing(data, strategy; frequencies = not
     end
     out = SL.RParallel.par_lapply(1:length(rows), run, cores)
     ok = [!(o isa AbstractString) for o in out]
-    # seit 1.6.5 (CR2-C-10 b): einzelne fehlgeschlagene Läufe mit Warnung (bis 1.6.4 fehlten sie still)
+    # seit 1.6.5 (b): einzelne fehlgeschlagene Läufe mit Warnung (bis 1.6.4 fehlten sie still)
     _sens_failed("sensitivity_rebalancing", Any[o for o in out if o isa AbstractString], length(out))
     good = out[ok]; lab = [r.label for r in rows[ok]]
-    # seit 1.6.4 (Entscheidung 43, Regel 28): Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte
+    # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte
     for g in good
         SL.chk_kennzahlen(g[1], length(g[2]), ["frequency", "offset", "band", "band_type"], "sensitivity_rebalancing")
     end
@@ -462,7 +462,7 @@ function _seq_date_2nd(s::Date, by::AbstractString)
     return Date(y2, m2, 1) + Day(d - 1)
 end
 
-# seit 1.6.5 (CR2-F-7): eine Spalte vom Typ Vector{Float64} ohne Kopie (bis 1.6.4 elementweise umgewandelt, rund 40 %
+# seit 1.6.5: eine Spalte vom Typ Vector{Float64} ohne Kopie (bis 1.6.4 elementweise umgewandelt, rund 40 %
 # der Laufzeit); Leser verändern sie nicht
 function _rep_get(rep, a, key)
     r = rep[a]
@@ -564,10 +564,10 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
     amount = SL.chk_num1(amount, fn, "amount"; lo = 0, lo_open = true)   # seit 1.6.4
     months = SL.chk_int1(months, fn, "months")
     horizon = SL.chk_int1(horizon, fn, "horizon")
-    # seit 1.6.4 Obergrenzen (Entscheidungen 16 und 46): Laufzeiten bis 100 Jahre (months in Monaten)
+    # seit 1.6.4 Obergrenzen: Laufzeiten bis 100 Jahre (months in Monaten)
     SL.chk_max(months, SL.SL_MAX_MONATE, fn, "months")
     SL.chk_max(horizon, SL.SL_MAX_JAHRE, fn, "horizon")
-    # seit 1.6.5 (CR2-F-6): Einstiegsphase höchstens so lang wie der Horizont (bis 1.6.4 Rohfehler MethodError)
+    # seit 1.6.5: Einstiegsphase höchstens so lang wie der Horizont (bis 1.6.4 Rohfehler MethodError)
     months > 12 * horizon && SL.chk_stop("b2b.months_horizont", fn, Int(months), Int(horizon))
     step = SL.chk_int1(step, fn, "step")
     cores = _sens_check_common(fn, sim_args, cores; check_metrics = false)
@@ -578,7 +578,7 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
     isempty(own) || SL.chk_stop("rs.sim_args_eigen", fn, join(own, ", "))
     sim_args = SL._sim_args_set(SL.RList(), sim_args, "planning_lumpsum_vs_dca")
     data = PS._as_frame(data)
-    data["date"] isa SL.RFmt.RFactor && SL.chk_stop("spalte_faktor", "planning_lumpsum_vs_dca", "date")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    data["date"] isa SL.RFmt.RFactor && SL.chk_stop("spalte_faktor", "planning_lumpsum_vs_dca", "date")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     data["date"] = OF._dates(data["date"], "planning_lumpsum_vs_dca: data\$date")
     data = SL.rows(data, OF._order(Float64[OF._days(v) for v in data["date"]]))
     d = collect(Date, data["date"])
@@ -586,14 +586,14 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
     get(sim_args, "tax", nothing) !== nothing &&
         @warn SL.chk_msg("b2b.m_planning_lumpsum_vs_dca")
     firsts = d[Dates.day.(d) .== 1]
-    # seit 1.6.5 (CR2-F-5, K12): ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
+    # seit 1.6.5: ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
     last_ok = _seq_date_2nd(maximum(d) + Day(1), "-" * _num_str(horizon) * " years")
     starts = firsts[firsts .<= last_ok]
     isempty(starts) && SL.chk_stop("rs.horizont_kurz", fn)   # seit 1.6.4 vor seq (vorher "wrong sign in 'by' argument")
     sel = PS._seq_by(1, length(starts), step)
     starts = starts[Int.(sel)]
     hz = _num_str(horizon) * " years"; mo = _num_str(months) * " months"
-    # Kurse je Spalte, gefüllt beim ersten Zugriff; seit 1.6.4 (K43 T2-B7) nur unter der Sperre (die Einheiten laufen
+    # Kurse je Spalte, gefüllt beim ersten Zugriff; seit 1.6.4 nur unter der Sperre (die Einheiten laufen
     # mit cores >= 2 in mehreren Aufgaben, Dict ist nicht threadsicher)
     cache = Dict{String,Vector{Float64}}()
     cache_lock = ReentrantLock()
@@ -650,17 +650,17 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
     adv = lump ./ dcav .- 1
     tab = SL.RFrame("start" => starts, "lump_sum" => lump, "dca" => dcav, "advantage" => adv,
                     "exact" => Bool[r[3] for r in res]; class = ["SimLevLumpSum", "data.frame"])
-    # seit 1.6.5 (CR2-W3-1, Entscheidung 189): Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
+    # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
     # hinten
     SL.attrs(tab)["summary"] = _ls_summary(adv)
     SL.attrs(tab)["settings"] = SL.RList("amount" => amount, "months" => months, "horizon" => horizon)
     return tab
 end
 
-"Vergleich mit Toleranz (seit 1.6.5, Entscheidung 189 W2-1/W3-1; R `.near_eq`): gleich, wenn |a - b| <= tol max(1, |a|, |b|)."
+"Vergleich mit Toleranz (seit 1.6.5; R `.near_eq`): gleich, wenn |a - b| <= tol max(1, |a|, |b|)."
 _near_eq(a::Real, b::Real, tol = 1e-12) = abs(a - b) <= tol * max(1.0, abs(a), abs(b))
 
-"Kennzahlen von planning_lumpsum_vs_dca aus den Vorsprüngen (R `.ls_summary`; seit 1.6.5 eigene Funktion, CR2-W3-2)."
+"Kennzahlen von planning_lumpsum_vs_dca aus den Vorsprüngen (R `.ls_summary`; seit 1.6.5 eigene Funktion)."
 function _ls_summary(adv)
     adv = Float64[Float64(z) for z in adv]
     tie = _near_eq.(adv, 0.0)
@@ -672,10 +672,10 @@ function _ls_summary(adv)
 end
 
 function _print_lumpsum(io::IO, x)
-    # seit 1.6.5 (CR2-W3-2): Kennzahlen aus den vorhandenen Zeilen (bis 1.6.4 aus dem Attribut der ganzen Tabelle, auch
+    # seit 1.6.5: Kennzahlen aus den vorhandenen Zeilen (bis 1.6.4 aus dem Attribut der ganzen Tabelle, auch
     # für rows(x, 1:3)); für das ungeteilte Ergebnis dieselben Werte
     s = _ls_summary(x["advantage"]); st = SL.attrs(x)["settings"]
-    # seit 1.6.5 (CR2-W3-3): Betrag unter 1 mit %.15g
+    # seit 1.6.5: Betrag unter 1 mit %.15g
     amt = Float64(st["amount"]) < 1 ? OF._spf("%.15g", Float64(st["amount"])) :
           SL.RFmt.formatC(st["amount"]; format = "f", digits = 0, big_mark = " ")
     amt = amt isa AbstractString ? String(amt) : String(first(amt))
@@ -739,7 +739,7 @@ println(d["l2"][end])
 """
 function series_leverage(data, index; leverage = 2, rate = 0, expense = 0, spread = 0, start = 100)
     index = _lev_check("series_leverage", data, index, rate, expense, spread)   # seit 1.6.4
-    SL.nrow(data) == 0 && SL.chk_stop("zeilen_keine", "series_leverage", "data")   # seit 1.6.4 (Entscheidung 38; bis 1.6.3 R 100)
+    SL.nrow(data) == 0 && SL.chk_stop("zeilen_keine", "series_leverage", "data")   # seit 1.6.4 (bis 1.6.3 R 100)
     leverage = SL.chk_num1(leverage, "series_leverage", "leverage")
     start = SL.chk_num1(start, "series_leverage", "start"; lo = 0, lo_open = true)
     rate, expense, spread = SL.chk_scalar(rate), SL.chk_scalar(expense), SL.chk_scalar(spread)
@@ -841,10 +841,10 @@ SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, ra
     end
     if strategy !== nothing
         _sens_check_sim(data, strategy)
-        # seit 1.6.5 (CR2-H-6): die Strategie muss das Asset LEV enthalten
+        # seit 1.6.5: die Strategie muss das Asset LEV enthalten
         "LEV" in String[String(string(p.first)) for p in SL._strategy_pairs(strategy)] || SL.chk_stop("b2b.lev_asset", fn)
     end
-    # seit 1.6.5 (CR2-H-6, Entscheidung 189): alle Spalten von data gehen mit an simulation(); Spalte LEV = Fehler
+    # seit 1.6.5: alle Spalten von data gehen mit an simulation(); Spalte LEV = Fehler
     "LEV" in names(data) && SL.chk_stop("b2b.lev_spalte", fn)
     cores = _sens_check_common(fn, sim_args, cores; metrics = metrics)
     sim_args = SL.Bootstrap._e2_sim_args(sim_args)
@@ -870,10 +870,10 @@ SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, ra
     end
     out = SL.RParallel.par_lapply(leverages, run, cores)
     ok = [!(o isa AbstractString) for o in out]
-    # seit 1.6.5 (CR2-H-6): alle fehlgeschlagen = Fehler, einzelne = Warnung und Attribut failed (bis 1.6.4 still)
+    # seit 1.6.5: alle fehlgeschlagen = Fehler, einzelne = Warnung und Attribut failed (bis 1.6.4 still)
     _sens_failed(fn, Any[o for o in out if o isa AbstractString], length(out))
     good = out[ok]
-    # seit 1.6.4 (Entscheidung 43, Regel 28): Namen der Kennzahlen eindeutig, nicht leer und nicht leverage
+    # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und nicht leverage
     for g in good
         SL.chk_kennzahlen(g[1], length(g[2]), ["leverage"], fn)
     end
@@ -885,8 +885,8 @@ SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, ra
     end
     SL.attrs(tab)["kind"] = "leverage"
     lv = tab["leverage"]
-    # seit 1.6.4 (K43 T2-N3) immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
-    # oder bei lauter NA, der Druck las dann den Sharpe-Hebel als CAGR); seit 1.6.5 (CR2-X15-1, Entscheidung 189) NA
+    # seit 1.6.4 immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
+    # oder bei lauter NA, der Druck las dann den Sharpe-Hebel als CAGR); seit 1.6.5 NA
     # mit Hinweis, wenn mehrere Hebel mit dem besten Wert gleichauf liegen (_near_eq)
     function best(k)
         haskey(tab, k) || return NA
@@ -947,7 +947,7 @@ function _print_sens(io::IO, x)
         ov = opt isa SL.RVector ? opt.values : opt isa AbstractVector ? opt : [opt]
         o(i) = i <= length(ov) ? OF._f64(ov[i]) : NA          # R: x[i] jenseits der Länge = NA
         print(io, OF._spf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", o(1), o(2)))
-        # seit 1.6.5 (CR2-X15-1): Gleichstand benennen
+        # seit 1.6.5: Gleichstand benennen
         for k in ("cagr", "sharpe")
             haskey(x, k) || continue
             v = OF._tofloat(x[k]); j = SimLev._which_max(v)

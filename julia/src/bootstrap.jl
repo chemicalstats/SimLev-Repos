@@ -98,14 +98,14 @@ _ivec(x) = x === nothing ? Int[] : x isa Real ? [Int(x)] : Int[Int(v) for v in v
 "Matrix (Float64) aus Matrix/NamedMat/Vektor."
 function _mat(x)
     x isa NamedMat && return _mat(x.data)
-    # seit 1.6.5 (CR2-X8-2): missing als NA (bis 1.6.4 MethodError)
+    # seit 1.6.5: missing als NA (bis 1.6.4 MethodError)
     x isa AbstractMatrix && Missing <: eltype(x) && return Float64[v === missing ? NA : Float64(v) for v in x]
     x isa AbstractMatrix && return Matrix{Float64}(x)
     v = _dvec(x)
     return reshape(v, length(v), 1)
 end
 _colnames(x) = x isa NamedMat ? x.colnames : x isa RFrame ? names(x) : nothing
-"Wie `_mat`, aber ohne Kopie bei `Matrix{Float64}` (nur lesende Aufrufer; seit 1.6.5, CR2-2)."
+"Wie `_mat`, aber ohne Kopie bei `Matrix{Float64}` (nur lesende Aufrufer; seit 1.6.5)."
 _matro(x::Matrix{Float64}) = x
 _matro(x::NamedMat) = x.data isa Matrix{Float64} ? x.data : _mat(x)
 _matro(x) = _mat(x)
@@ -179,7 +179,7 @@ function _as_rlist(x)
     out = RList()
     nms = _names(x)
     nms === nothing && (x isa AbstractVector && isempty(x)) && return out
-    nms === nothing && _stop("Liste mit Namen erwartet")
+    nms === nothing && _stop(SimLev.chk_msg("m.as_rlist"))
     for (k, v) in zip(nms, _values(x))
         v === nothing || (out[k] = _rval(v))
     end
@@ -322,7 +322,7 @@ function _aux_type_of(at, nm)
     return _get(at, nm)
 end
 
-# Dict ohne feste Reihenfolge mit mehr als einem Eintrag (seit 1.6.5, K19; RList ist geordnet)
+# Dict ohne feste Reihenfolge mit mehr als einem Eintrag (seit 1.6.5; RList ist geordnet)
 _ungeordnet(x) = x isa AbstractDict && !(x isa SimLev.RList) && length(x) > 1
 
 """
@@ -430,17 +430,17 @@ const _LETF_FELDER = ("base", "leverage", "finance", "expense", "spread", "days"
 function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = nothing, aux_type = nothing,
                           cross = nothing, input = nothing)
     @nospecialize   # seit 1.6.3: ein Rumpf für alle Typen der Schlüsselwörter (Übersetzung je Aufrufform entfällt)
-    SimLev.DataPrep._e5_match_arg(cross, ("ratio", "joint"), "bootstrap_config", "cross")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    SimLev.DataPrep._e5_match_arg(cross, ("ratio", "joint"), "bootstrap_config", "cross")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     SimLev.DataPrep._e5_match_arg(input, ("returns", "prices"), "bootstrap_config", "input")
     cross = _match_arg(cross, ("ratio", "joint"))
     input = _match_arg(input, ("returns", "prices"))
-    # seit 1.6.5 (CR2-7, Entscheidung 185 K19): Dict hat keine feste Reihenfolge (Spaltenreihenfolge der Pfade)
+    # seit 1.6.5: Dict hat keine feste Reihenfolge (Spaltenreihenfolge der Pfade)
     _ungeordnet(indices) && @warn SimLev.chk_msg("b1.dict_reihenfolge", "bootstrap_config", "indices")
     _ungeordnet(aux) && @warn SimLev.chk_msg("b1.dict_reihenfolge", "bootstrap_config", "aux")
     inames = _names(indices)
     (inames === nothing || isempty(inames) || any(==(""), inames)) && chk_stop("ut2.indices", "bootstrap_config")
     index_names = collect(String, inames)
-    ivals = Any[chk_scalar(v) for v in _values(indices)]   # seit 1.6.4 Länge 1 wie Einzelwert (Entscheidung 4)
+    ivals = Any[chk_scalar(v) for v in _values(indices)]   # seit 1.6.4 Länge 1 wie Einzelwert
     icols = String[string(v) for v in ivals]
     dup = _duplicated(index_names)
     any(dup) && chk_stop("rs.index_doppelt", "bootstrap_config", join(index_names[dup], ", "))
@@ -448,7 +448,7 @@ function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = 
         chk_stop("ut2.aux", "bootstrap_config")
     end
     aux_names = aux === nothing ? String[] : collect(String, _names(aux))
-    # seit 1.6.4: Spaltenangaben je ein Name (Text); bis 1.6.3 wurde jeder Wert mit string() umgewandelt (FW2-1)
+    # seit 1.6.4: Spaltenangaben je ein Name (Text); bis 1.6.3 wurde jeder Wert mit string() umgewandelt
     for (nm, v) in zip(index_names, ivals)
         chk_name1(v, "bootstrap_config", "indices['$nm']")
     end
@@ -478,11 +478,10 @@ function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = 
         at_names = collect(String, nm); at_vals = String[String(v) for v in vals]
         bad = _setdiff(at_names, aux_names)
         if !isempty(bad)
-            _stop(@sprintf("aux_type: '%s' ist keine Zusatzreihe aus aux (verfügbar: %s).", join(bad, "', '"),
-                           isempty(aux_names) ? "keine" : join(aux_names, ", ")))
+            _stop(SimLev.chk_msg("b1.m_bootstrap_config", join(bad, "', '"), isempty(aux_names) ? "keine" : join(aux_names, ", ")))
         end
         d = _duplicated(at_names)
-        any(d) && _stop(@sprintf("aux_type: Name '%s' doppelt angegeben.", at_names[d][1]))
+        any(d) && _stop(SimLev.chk_msg("m.bootstrap_config", at_names[d][1]))
         badi = findall(v -> !(v in ("level", "rate")), at_vals)
         if !isempty(badi)
             chk_stop("rs.aux_type_wert", "bootstrap_config", at_names[badi[1]])   # seit 1.6.4 ohne Eingabewert
@@ -504,14 +503,14 @@ function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = 
     letf_list = Any[]
     for (i, lt0) in enumerate(collect(letfs === nothing ? Any[] : letfs))
         lt = lt0 isa Union{RList,NamedTuple,AbstractDict} ? lt0 : RList()
-        # seit 1.6.5 (CR2-A-2, Entscheidung 185 K21): nur die neun Felder (bis 1.6.4 unbekannte still übergangen)
+        # seit 1.6.5: nur die neun Felder (bis 1.6.4 unbekannte still übergangen)
         ln = something(_names(lt), String[])
         any(k -> !(k isa AbstractString) || isempty(k), ln) && chk_stop("e2.benannt", "bootstrap_config", "letfs[[$i]]")
         for k in ln
             k in _LETF_FELDER || chk_stop("b1.letf_feld", "bootstrap_config", k, i)
         end
-        # seit 1.6.4 Felder als Vektor der Länge 1 wie Einzelwerte (Entscheidung 4)
-        _get(lt, "base") isa SimLev.RFmt.RFactor && chk_stop("text", "bootstrap_config", "letfs[[$i]]\$base")   # Faktor wie in R kein Text (Entscheidung 15; seit 1.6.4, K43 KE)
+        # seit 1.6.4 Felder als Vektor der Länge 1 wie Einzelwerte
+        _get(lt, "base") isa SimLev.RFmt.RFactor && chk_stop("text", "bootstrap_config", "letfs[[$i]]\$base")   # Faktor wie in R kein Text (seit 1.6.4)
         base = chk_scalar(_get(lt, "base"))
         base === nothing && chk_stop("fehlt", "bootstrap_config", "letfs[[$i]]\$base")
         base isa AbstractString || chk_stop("text", "bootstrap_config", "letfs[[$i]]\$base")
@@ -523,7 +522,7 @@ function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = 
         chk_col(i, fin, "finance")
         fin isa AbstractString && !(fin in aux_names) && chk_stop("rs.letf_aux", "bootstrap_config", "letfs[[$i]]\$finance", fin)
         is_level(fin) && chk_stop("ut2.finance_level", "bootstrap_config", "letfs[[$i]]\$finance", fin)
-        _isnum(fin) && fin < 0 && _warn(@sprintf("LETF %d: negativer Finanzierungszins.", i))
+        _isnum(fin) && fin < 0 && _warn(SimLev.chk_msg("m.chk_col", i))
         exp_ = _rval(chk_scalar(_get(lt, "expense", 0.5)))
         chk_num(i, exp_, "expense")
         exp_ < 0 && chk_stop("ut2.expense", "bootstrap_config", "letfs[[$i]]\$expense")
@@ -612,7 +611,7 @@ end
 _complete_rows(m::Matrix{Float64}) = Bool[!any(isnan, view(m, i, :)) for i in 1:size(m, 1)]
 
 "Renditematrix und Zusatzreihen extrahieren (R: `.extract_returns`)."
-function _extract_returns(data, config, who = "bootstrap")   # who seit 1.6.4 wie R (Meldungen mit Funktionsnamen, K43 RS)
+function _extract_returns(data, config, who = "bootstrap")   # who seit 1.6.4 wie R (Meldungen mit Funktionsnamen)
     _boot_data_check(data, who)
     is_df = data isa RFrame
     is_mat = data isa AbstractMatrix
@@ -669,8 +668,7 @@ function _extract_returns(data, config, who = "bootstrap")   # who seit 1.6.4 wi
             v = vcat(prev1[j], aux[:, j])
             b = findfirst(z -> !isfinite(z) || z <= 0, v)
             if b !== nothing
-                _stop(@sprintf("aux_type: Zusatzreihe '%s' (Spalte '%s') ist als 'level' gekennzeichnet und muss positiv und endlich sein; Zeile %d von data hat den Wert %s.",
-                               a, aux_cols[j], rows[b], _fmt1(v[b])))
+                _stop(SimLev.chk_msg("m.get_col", a, aux_cols[j], rows[b], _fmt1(v[b])))
             end
         end
         for j in eachindex(prev1)
@@ -684,13 +682,13 @@ function _extract_returns(data, config, who = "bootstrap")   # who seit 1.6.4 wi
     any(<=(0), ret) && chk_stop("rs.rendite_null", who)
     _median(abs.(vec(ret) .- 1)) > 0.5 &&
         _warn(SimLev.chk_msg("b1.m_get_col"))
-    # seit 1.6.5: Zeile von data je Renditezeile (Regime-Fenster in Kalendertagen, E-T2-6)
+    # seit 1.6.5: Zeile von data je Renditezeile (Regime-Fenster in Kalendertagen)
     src_rows = prices ? findall(ok) .+ 1 : findall(ok)
     return RList("ret" => NamedMat(ret; colnames = inames), "aux" => aux, "aux_ratio" => aux_ratio, "aux_start" => aux_start,
                  "src_rows" => src_rows)
 end
 
-# seit 1.6.5: L und block_length Standard "auto" (Entscheidung 178; bis 1.6.4 fest 20), vol_unit neu (E-T2-6)
+# seit 1.6.5: L und block_length Standard "auto" (bis 1.6.4 fest 20), vol_unit neu
 const _PARAM_DEFAULTS = (
     "L" => "auto", "block_length" => "auto", "wild_type" => 0.0, "n_regimes" => 2.0, "vol_window" => 20.0,
     "vol_unit" => "rows", "tail_prob" => 0.05, "both_tails" => true, "p_break" => 0.02, "garch_order" => [1.0, 1.0],
@@ -703,7 +701,7 @@ const _METHOD_PARAMS = Dict{String,Vector{String}}(
     "reset" => ["p_break"], "ms_garch" => ["ms_n_regimes", "ms_garch_model"],
     "ms_ar_garch_m" => ["ms_ar_n_regimes", "ms_ar_garch_model"], "tvtp_ms_garch" => ["tvtp_n_regimes", "tvtp_garch_model"])
 
-"""Seit 1.6.5 (CR2-O-1, Entscheidung 189; R `.check_param_names`): unbekannte Namen in `params` und `ess_grid` sind ein
+"""Seit 1.6.5 (R `.check_param_names`): unbekannte Namen in `params` und `ess_grid` sind ein
 Fehler, in `ess_grid` auch Namen, die das Verfahren nicht nutzt."""
 function _check_param_names(params, ess_grid, method, who)
     ok = String[first(p) for p in _PARAM_DEFAULTS]
@@ -814,9 +812,9 @@ function _pw_block(x)
     xc = x .- m
     acov(k) = _rsum(Float64[xc[i] * xc[i+k] for i in 1:n-k]) / n
     r0 = acov(0)
-    (!isfinite(r0) || r0 <= 0) && return _pw_one()   # seit 1.6.5 (CR2-X51-1): NaN-Eingabe wie Varianz 0 (R .pw_block)
+    (!isfinite(r0) || r0 <= 0) && return _pw_one()   # seit 1.6.5: NaN-Eingabe wie Varianz 0 (R .pw_block)
     nlag = Int(floor(mmax))
-    A = Float64[acov(k) for k in 1:nlag]   # seit 1.6.4 (A-089) einmal für rho und Rk (M <= nlag)
+    A = Float64[acov(k) for k in 1:nlag]   # seit 1.6.4 einmal für rho und Rk (M <= nlag)
     rho = A ./ r0
     insig = abs.(rho) .< crit
     KNi = Int(ceil(KN))
@@ -870,12 +868,19 @@ sind nicht gerundet, mindestens 1 und höchstens ⌈min(3√(n), n/3)⌉; bei we
 # Details
 Hinweis: Das Verfahren optimiert die Varianzschätzung des Mittelwerts. Für tägliche Aktienrenditen ergeben
 sich oft sehr kurze Blöcke, weil die Renditen kaum autokorreliert sind. Für Pfad-Simulationen mit
-Trendfolge-Signalen ist daher `transform = "abs"` (Volatilitäts- Clustering) und eine Sensitivitätsanalyse
+Trendfolge-Signalen ist daher `transform = "abs"` (Volatilitäts-Clustering) und eine Sensitivitätsanalyse
 über mehrere Blocklängen zu empfehlen; die Blocklänge sollte die Signal-Lookback-Länge nicht weit
 unterschreiten.
 
 Mit `params = (L = "auto",)` bzw. `(block_length = "auto",)` verwenden `bootstrap()` und `bootstrap_study()`
 diese Schätzung (Maximum über alle Indizes, jeweils für Log-Renditen und deren Beträge).
+
+Wahl des Lagfensters (Regel von Patton, Politis & White): m-Dach ist der kleinste Lag k, ab dem ⌈K_N⌉
+aufeinanderfolgende Autokorrelationen (Lags k bis k + ⌈K_N⌉ - 1) dem Betrag nach unter c √(log_10 n / n) liegen;
+gibt es keinen solchen Lauf, gilt der größte auffällige Lag (ohne auffälligen Lag 1). Das Fenster ist
+M = min(2 m-Dach, ⌊⌈√n⌉ + K_N⌋). So rechnen Pattons eigener Code und die Pakete np (`b.star`) und arch
+(`optimal_block_length`). Liest man den Aufsatztext als den Lag vor diesem Lauf (so das R-Paket blocklength),
+wird die Blocklänge in Beispielen bis etwa 1 % kleiner, oft ist sie gleich.
 
 # Literatur
 Politis, D.N. & White, H. (2004), Econometric Reviews 23(1); Patton, A., Politis, D.N. & White, H. (2009),
@@ -890,10 +895,10 @@ println(bootstrap_block_length(x))
 ```
 """
 function bootstrap_block_length(x, transform_ = nothing; transform = nothing)
-    SimLev.DataPrep._e5_match_arg(transform === nothing ? transform_ : transform, ("none", "abs", "squared"), "bootstrap_block_length", "transform")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    SimLev.DataPrep._e5_match_arg(transform === nothing ? transform_ : transform, ("none", "abs", "squared"), "bootstrap_block_length", "transform")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     transform = _match_arg(transform === nothing ? transform_ : transform, ("none", "abs", "squared"))
     # seit 1.6.4: nur Zahlen (vorher Text MethodError; R: Text still 1, Python: Text wie Zahlen)
-    # Entscheidung 15: Faktor bzw. Faktorspalte mit eigener Meldung
+    # Faktor bzw. Faktorspalte mit eigener Meldung
     SimLev.chk_nofactor(x, "bootstrap_block_length", "x")
     x isa RFrame && for k in names(x); SimLev.chk_col_nofactor(x, k, "bootstrap_block_length"); end
     numel(e) = e === missing || (e isa Real && !(e isa Bool))
@@ -925,7 +930,7 @@ function bootstrap_block_length(x, transform_ = nothing; transform = nothing)
 end
 
 "\"auto\"-Parameter auflösen (R: `.resolve_auto`)."
-# seit 1.6.5 (Entscheidung 178): ohne Angabe gilt "auto" für den Blockparameter von `method`; `skip`: Namen, die das
+# seit 1.6.5: ohne Angabe gilt "auto" für den Blockparameter von `method`; `skip`: Namen, die das
 # ESS-Gitter setzt
 function _resolve_auto(params, returns, method = nothing, skip = String[])
     params = _as_rlist(params)
@@ -1021,7 +1026,7 @@ function _fit_tail(base_ret, prob, side)
         if v > 0 && m > 0
             ratio = m * m / v
             shape = max(-0.5, min(1.0, 0.5 * (1 - ratio)))
-            # seit 1.6.5 (CR2-S-2): scale aus dem begrenzten shape (GPD-Mittel scale / (1 - shape) = m)
+            # seit 1.6.5: scale aus dem begrenzten shape (GPD-Mittel scale / (1 - shape) = m)
             scale = max(1e-3, m * (1 - shape))
             method = "Momente"
         end
@@ -1031,14 +1036,14 @@ function _fit_tail(base_ret, prob, side)
     end
     if scale === nothing
         scale = max(0.005, 2 * _rsd(base_ret .- 1)); shape = 0.1; method = "Default"
-        _warn(@sprintf("Tail-Fit: Default-Parameter (nur %d Tail-Beobachtungen)", ne))
+        _warn(SimLev.chk_msg("m.fit_tail", ne))
     end
-    shape >= 0.5 && _warn(_sp("GPD shape = %.3f (%s): unendliche Varianz", shape, side))
+    shape >= 0.5 && _warn(SimLev.chk_msg("m.fit_tail_2", shape, side))
     return RList("prob" => prob, "thresh" => thr, "scale" => scale, "shape" => shape,
                  "pool" => findall(mask), "method" => method)
 end
 
-"""Regime aus rollierender Volatilität (R: `.prepare_regime_info`); seit 1.6.5 (E-T2-6) Fenster wahlweise in
+"""Regime aus rollierender Volatilität (R: `.prepare_regime_info`); seit 1.6.5 Fenster wahlweise in
 Kalendertagen (`vol_unit = "days"`, Tage der Renditezeilen in `day`)."""
 function _prepare_regime_info(base_ret, vol_window, n_regimes, vol_unit = "rows", day = nothing)
     vol = vol_unit == "days" ? _SL().rolling_vol_days(base_ret, day, Float64(vol_window)) :
@@ -1064,7 +1069,7 @@ function _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, co
         MG._ms_garch_fit(ex, K, garch_model; cores = cores)   # cores Threads für die Starts
     catch e
         e isa InterruptException && rethrow()
-        _stop(_sp("MS-GARCH(%d, %s) Fit fehlgeschlagen: %s", Ki, gm, _errmsg(e)))
+        _stop(SimLev.chk_msg("m.prepare_ms_info", Ki, gm, _errmsg(e)))
     end
     K = Ki
     om = fit["omega"]; al = fit["alpha"]; be = fit["beta"]; ga = fit["gamma"]
@@ -1094,7 +1099,7 @@ function _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, co
                 NA
             end
             isfinite(l) && (lam[r] = max(-5.0, min(5.0, l)))
-            # seit 1.6.5 (CR2-C-12, K2): Achsenabschnitt nach phi und lambda neu (Mittel des bedingten Mittelwerts im
+            # seit 1.6.5: Achsenabschnitt nach phi und lambda neu (Mittel des bedingten Mittelwerts im
             # Regime = Datenmittel)
             mu[r] = SimLev.r_mean(ex[i] .- phi[r] .* lag_ex[i] .- lam[r] .* sig[i])
         end
@@ -1135,7 +1140,7 @@ function _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, co
         isfinite(z[t]) || (z[t] = 0.0)
     end
     pools = [length(i) < 10 ? collect(1:n) : i for i in idx]
-    # seit 1.6.5 (Entscheidung 195, Nebenpunkt von CR2-C-12): nur Regime ab 10 Tagen normieren; ein kleineres Regime
+    # seit 1.6.5 : nur Regime ab 10 Tagen normieren; ein kleineres Regime
     # zieht aus allen Tagen, ohne alle Residuen erneut zu normieren (R .prepare_ms_info)
     for r in 1:K
         length(idx[r]) < 10 && continue
@@ -1194,7 +1199,7 @@ function _prepare_method_info(returns, config, method, params, cores = 1, day = 
         haskey(f, "persistence") || _stop("argument is of length zero")
         _message(_sp("%s(1,1) [%s]: mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f, gamma=%.4f, Persistenz=%.4f",
                      uppercase(method), f["method"], f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"], f["persistence"]))
-        f["persistence"] >= 0.999 && _warn(_sp("GARCH: Persistenz %.4f (nahe IGARCH)", f["persistence"]))
+        f["persistence"] >= 0.999 && _warn(SimLev.chk_msg("m.prepare_method_info", f["persistence"]))
         info["garch"] = f
         info["cross"] = _fit_cross(R, config, base)
     end
@@ -1254,7 +1259,7 @@ function _generate_returns(returns, method, p, info, n_out, stream; src_ok::Bool
                         m["phi"], m["lambda"], m["trans"], m["delta"], m["unc"], m["stat"], m["pools"], m["z"],
                         cr["cols"], cr["mu"], cr["om"], cr["al"], cr["be"], cr["ratio"], cr["s2"], cr["z"]; stream = stream)
     else
-        _stop(@sprintf("Unbekannte Methode: %s", method))
+        _stop(SimLev.chk_msg("m.from_idx", method))
     end
     return g
 end
@@ -1276,7 +1281,7 @@ function _boot_path_spec(aux, config, aux_ratio, aux_start)
         s0 === nothing || length(s0) == length(anames) || return nothing
         at = _get(config, "aux_type")
         level = Cint[_aux_type_of(at, a) == "level" for a in anames]
-        cv(v) = v isa AbstractString ? (j = findfirst(==(v), anames); j === nothing ? error("Spalte") : (Cint(j - 1), 0.0)) :
+        cv(v) = v isa AbstractString ? (j = findfirst(==(v), anames); j === nothing ? error(SimLev.chk_msg("m.boot_path_spec")) : (Cint(j - 1), 0.0)) :
                 (Cint(-1), Float64(_f1(v)))
         letf = SimLev.SLib.Letf[]
         for lt in (isempty(lnames) ? Any[] : config["letfs"])
@@ -1312,7 +1317,7 @@ function _build_path(g, aux, config; start = 100.0, aux_ratio = nothing, aux_sta
     ret = g["ret"]
     idx = _ivec(g["idx"])
     ret isa AbstractMatrix || return nothing
-    # seit 1.6.4 (A-058) ohne Kopie einer Matrix{Float64} und ohne Vorprüfung auf nicht endliche Werte bzw. Werte <= 0:
+    # seit 1.6.4 ohne Kopie einer Matrix{Float64} und ohne Vorprüfung auf nicht endliche Werte bzw. Werte <= 0:
     # der Kern (sl_boot_path) prüft dieselbe Bedingung und liefert dann nothing (wie bisher); er liest ret nur
     ret = ret isa Matrix{Float64} ? ret : _mat(ret)
     # seit 1.6.0 im Kern (sl_boot_path: Kurspfade, Hebelprodukte, Zusatzreihen und Niveau-Variante in einem Aufruf)
@@ -1326,7 +1331,7 @@ function _build_path(g, aux, config; start = 100.0, aux_ratio = nothing, aux_sta
     return out
 end
 
-"Läufe gleicher Schlüssel (aufsteigend) als Pfadnummern je Chunk (seit 1.6.4, A-091; vorher findall je Schlüssel)."
+"Läufe gleicher Schlüssel (aufsteigend) als Pfadnummern je Chunk (seit 1.6.4; vorher findall je Schlüssel)."
 function _chunk_runs(keyv::Vector{Float64})
     chunks = Vector{Int}[]
     a = 1
@@ -1353,12 +1358,12 @@ function _ess_design(method, grid, budget, n_obs, params = nothing, base_ret = n
         rows = [vcat(r, x) for x in v for r in rows]
     end
     nr = length(rows)
-    # seit 1.6.4 bleiben Wahrheitswerte logisch wie in R expand.grid (Entscheidung 45; bis 1.6.3 als 1.0/0.0, die
+    # seit 1.6.4 bleiben Wahrheitswerte logisch wie in R expand.grid (bis 1.6.3 als 1.0/0.0, die
     # Parameterprüfung lehnte both_tails dann ab)
     isb = Bool[(v isa Bool) || (v isa Union{AbstractVector,Tuple} && !isempty(v) && all(x -> x isa Bool, v)) for v in _values(grid)]
     cols = Pair{String,Any}[k => (isb[i] ? Bool[r[i] != 0 for r in rows] : Float64[r[i] for r in rows]) for (i, k) in enumerate(nm)]
     rl = [RList((k => (isb[j] ? rows[i][j] != 0 : rows[i][j]) for (j, k) in enumerate(nm))...) for i in 1:nr]
-    # seit 1.6.5 (CR2-O-2): jede Kombination vor der ESS-Rechnung prüfen; "regime" mit der Verweildauer der geschätzten
+    # seit 1.6.5: jede Kombination vor der ESS-Rechnung prüfen; "regime" mit der Verweildauer der geschätzten
     # Übergangsmatrix (P04-R13)
     if base_ret !== nothing
         for r in rl
@@ -1400,7 +1405,7 @@ function _ess_design(method, grid, budget, n_obs, params = nothing, base_ret = n
         i = argmax(ns)
         ns[i] -= 1
     end
-    # seit 1.6.5 (CR2-J-2, Entscheidung 189): immer genau budget Pfade; fehlende nach größtem Bruchteil q - n_sims
+    # seit 1.6.5: immer genau budget Pfade; fehlende nach größtem Bruchteil q - n_sims
     miss = Int(budget - _rsum(ns))
     if miss > 0
         o = sort(collect(1:nr); by = j -> (-(q[j] - ns[j]), j))[1:miss]
@@ -1453,7 +1458,7 @@ function _check_boot_params(method, p, n_obs, who = "bootstrap", n_days = nothin
         chk_int1(_get(p, "n_regimes"), who, "params\$n_regimes"; lo = 1)
         chk_int1(_get(p, "vol_window"), who, "params\$vol_window"; lo = 2)
         SimLev.chk_choice(_get(p, "vol_unit"), who, "params\$vol_unit", ["rows", "days"])
-        # seit 1.6.5 (CR2-M-9): Fenster höchstens so lang wie die Historie, höchstens ein Regime je 10 Beobachtungen
+        # seit 1.6.5: Fenster höchstens so lang wie die Historie, höchstens ein Regime je 10 Beobachtungen
         days = _get(p, "vol_unit") == "days"
         span = days ? n_days : n_obs
         span !== nothing && _f1(_get(p, "vol_window")) > span &&
@@ -1485,7 +1490,7 @@ _atomic1(v) = v isa Union{Real,AbstractString,Missing}
 function _check_ess_grid(g, who)
     g === nothing && return nothing
     g isa Union{RList,NamedTuple,AbstractDict,AbstractVector{<:Pair}} && any(v -> v isa SimLev.RFmt.RFactor, _values(g)) &&
-        chk_stop("faktor", who, "ess_grid")   # Entscheidung 15
+        chk_stop("faktor", who, "ess_grid")
     nms = g isa Union{RList,NamedTuple,AbstractDict,AbstractVector{<:Pair}} ? _names(g) : nothing
     ok = nms !== nothing && !isempty(nms) && all(k -> k isa AbstractString && !isempty(k), nms)
     if ok
@@ -1495,11 +1500,11 @@ function _check_ess_grid(g, who)
     end
     ok || chk_stop("e2.gitter", who)
     length(unique(nms)) == length(nms) || chk_stop("e2.doppelt", who, "ess_grid")
-    # seit 1.6.4 nur Zahlen (Entscheidung 31; Wahrheitswerte erlaubt, Entscheidung 45); R: is.numeric/is.logical
+    # seit 1.6.4 nur Zahlen (Wahrheitswerte erlaubt); R: is.numeric/is.logical
     for v in _values(g)
         all(z -> z isa Real || z === missing, v isa Union{AbstractVector,Tuple} ? v : (v,)) || chk_stop("gitter_zahlen", who)
     end
-    # seit 1.6.5 (CR2-O-2): keine fehlenden Werte (bis 1.6.4 je Sprache andere Rohfehler)
+    # seit 1.6.5: keine fehlenden Werte (bis 1.6.4 je Sprache andere Rohfehler)
     for v in _values(g)
         any(z -> z === missing || (z isa AbstractFloat && isnan(z)), v isa Union{AbstractVector,Tuple} ? v : (v,)) &&
             chk_stop("b1.gitter_na", who)
@@ -1507,8 +1512,8 @@ function _check_ess_grid(g, who)
     return nothing
 end
 
-"""Spalten der Konfiguration nur als Zahlen (seit 1.6.4, Entscheidung 39; R `.boot_numcols`): Faktor -> spalte_faktor,
-sonst nicht numerisch -> spalte_typ; eine Spalte nur aus NA zählt als Zahlenspalte (Entscheidung 14). Fehlende
+"""Spalten der Konfiguration nur als Zahlen (seit 1.6.4; R `.boot_numcols`): Faktor -> spalte_faktor,
+sonst nicht numerisch -> spalte_typ; eine Spalte nur aus NA zählt als Zahlenspalte. Fehlende
 Spalten meldet `_extract_returns`."""
 function _boot_numcols(data, config, who)
     cols = String[string(ix["col"]) for ix in config["indices"]]
@@ -1522,7 +1527,7 @@ function _boot_numcols(data, config, who)
             (k == :numeric || (k == :logical && all(v -> v === missing, fr.cols[col]))) ||
                 chk_stop("spalte_typ", who, col, SimLev.chk_msg("typ.numerisch"))
         end
-    # seit 1.6.5 (CR2-X6-2): Wahrheitswert-Matrix nicht numerisch (wie R/Python), Zahlenmatrix mit missing numerisch
+    # seit 1.6.5: Wahrheitswert-Matrix nicht numerisch (wie R/Python), Zahlenmatrix mit missing numerisch
     # (missing = NA; bis 1.6.4 umgekehrt)
     elseif data isa AbstractMatrix && (!(nonmissingtype(eltype(_mat_or_self(data))) <: Real) ||
                                       nonmissingtype(eltype(_mat_or_self(data))) <: Bool)
@@ -1535,7 +1540,7 @@ function _boot_numcols(data, config, who)
 end
 _mat_or_self(x) = x isa NamedMat ? x.data : x
 
-"Einträge von params mit Länge 1 wie Einzelwerte (Entscheidung 4); garch_order bleibt."
+"Einträge von params mit Länge 1 wie Einzelwerte; garch_order bleibt."
 function _unwrap_params(params)
     params isa Union{RList,NamedTuple,AbstractDict,AbstractVector{<:Pair}} || return params
     nms = _names(params)
@@ -1564,7 +1569,7 @@ end
 
 _span_days(day) = (day === nothing || isempty(day)) ? nothing : day[end] - day[1] + 1
 
-"Seit 1.6.5 (FB-5; R `.boot_mem_check`): Speicher aller Pfade gegen den freien Speicher laut System."
+"Seit 1.6.5 (R `.boot_mem_check`): Speicher aller Pfade gegen den freien Speicher laut System."
 function _boot_mem_check(setup, config, who)
     cols = Int(config["n_indices"]) + Int(config["n_letfs"]) + 2 * Int(config["n_aux"])
     need = Float64(setup["n_paths"]) * (setup["n_out"] + 1) * cols * 8
@@ -1587,35 +1592,35 @@ function _boot_setup(data, config, method, n, params, ess, ess_grid, path_length
     # einheitliche Eingabeprüfung (seit 1.6.4): data wie _extract_returns, dann die übrigen Argumente vor der Vorberechnung
     _boot_data_check(data, who)
     chk_int1(n, who, "n")
-    # seit 1.6.4 Obergrenzen (Entscheidungen 16, 36 und 46): n <= 10^8, path_length <= 36 600 Tage (100 Jahre)
+    # seit 1.6.4 Obergrenzen (36 und 46): n <= 10^8, path_length <= 36 600 Tage (100 Jahre)
     SimLev.chk_max(n, SimLev.SL_MAX_N, who, "n")
     path_length === nothing || SimLev.chk_max(path_length, SimLev.SL_MAX_TAGE, who, "path_length")
     _is_listlike(params) || chk_stop("liste", who, "params")
     params = _unwrap_params(params)
     ess = chk_bool1(ess, who, "ess")
     _check_ess_grid(ess_grid, who)
-    _check_param_names(params, ess ? ess_grid : nothing, method, who)   # seit 1.6.5 (CR2-O-1)
+    _check_param_names(params, ess ? ess_grid : nothing, method, who)   # seit 1.6.5
     chk_int1(max_tries, who, "max_tries")
-    cores = SimLev.chk_cores(cores, who)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis (Entscheidung 41b)
+    cores = SimLev.chk_cores(cores, who)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis
     chk_bool1(progress, who, "progress")
-    _boot_numcols(data, config, who)   # seit 1.6.4 nur Zahlenspalten (Entscheidung 39)
+    _boot_numcols(data, config, who)   # seit 1.6.4 nur Zahlenspalten
     ex = _extract_returns(data, config, who)
     ex["_path_spec"] = _boot_path_spec(ex["aux"], config, ex["aux_ratio"], ex["aux_start"])   # Kern sl_boot_path (seit 1.6.0)
     # seit 1.6.3: Renditematrix einmal je Lauf (bis 1.6.2 je Pfad und Versuch kopiert) und ob alle Zeilen gültig sind
     ex["_ret_m"] = _mat(ex["ret"])
     ex["_src_ok"] = all(v -> isfinite(v) && v > 0, ex["_ret_m"])
     n_obs = size(ex["ret"], 1)
-    # seit 1.6.4 (Entscheidung 38): ess = true mit dem Standardgitter braucht für Blocklängen mindestens 4 Renditen
+    # seit 1.6.4: ess = true mit dem Standardgitter braucht für Blocklängen mindestens 4 Renditen
     ess && ess_grid === nothing && method in ("stationary", "block", "circular") && n_obs < 4 && chk_stop("ess_kurz", who, 4)
     n_out = _as_int(path_length !== nothing ? path_length : n_obs)
-    # seit 1.6.5 (FB-6): Hinweise bei langen Pfaden und GARCH-Schätzung auf wenigen Beobachtungen
+    # seit 1.6.5: Hinweise bei langen Pfaden und GARCH-Schätzung auf wenigen Beobachtungen
     n_out > 5 * n_obs && _message(SimLev.chk_msg("b1.pfad_lang", who, Int(n_out), Int(n_obs)))
     method in ("garch", "gjr_garch", "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch") && n_obs < 500 &&
         _message(SimLev.chk_msg("b1.garch_kurz", who, method, Int(n_obs)))
     if method in ("wild", "reset") && n_out != n_obs
         chk_stop("ut2.chronologie", who, method, Int(n_obs))
     end
-    # seit 1.6.5 (E-T2-6): Datum der Renditezeilen nur für vol_unit = "days"
+    # seit 1.6.5: Datum der Renditezeilen nur für vol_unit = "days"
     day = nothing
     if method == "regime" && params !== nothing && _get(_as_rlist(params), "vol_unit") == "days"
         day = _boot_days(data, ex, who)
@@ -1644,7 +1649,7 @@ function _boot_setup(data, config, method, n, params, ess, ess_grid, path_length
             _prepare_method_info(ex["ret"], config, method, cp, cores, day)
         catch err
             (err isa UndefVarError || err isa MethodError) && rethrow()
-            _stop(@sprintf("Vorberechnung fehlgeschlagen: %s", _errmsg(err)))
+            _stop(SimLev.chk_msg("m.boot_setup", _errmsg(err)))
         end
         push!(infos, info)
     end
@@ -1725,12 +1730,12 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   - "garch", "gjr_garch": (GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung über
     `cross` in `bootstrap_config()`). Geschätzt per Maximum Likelihood unter Normalverteilung mit der
     C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; BFGS von sieben
-    Rasterpunkten), notfalls mit Momentschätzern; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
+    Rasterpunkten), notfalls mit Momentschätzern; seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
     "rugarch"/"optim")
   - "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch": Markov-Switching-GARCH-Familie: eigene ML-Schätzung des
     MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder
     "gjrGARCH" je Regime (GJR mit α + γ ≥ 0, also auch γ < 0; BFGS mit analytischem Gradienten von 12 bzw. bei
-    "gjrGARCH" 20 Startpunkten); "ms_ar_garch_m" zusätzlich mit AR- und GARCH-in-Mean-Termen je Regime,
+    "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden hält), wird mit dieser Untergrenze neu geschätzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusätzlich zwei Starts aus der Lösung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zählen); "ms_ar_garch_m" zusätzlich mit AR- und GARCH-in-Mean-Termen je Regime,
     "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (`ms_n_regimes`/`ms_garch_model`,
     `ms_ar_n_regimes`/`ms_ar_garch_model` bzw. `tvtp_n_regimes`/`tvtp_garch_model`)
 
@@ -1742,6 +1747,8 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
 - `params`: Benannte Liste von Verfahrensparametern; nicht angegebene Einträge erhalten den Standardwert
   (Standard `()` = alle Standardwerte). Je Verfahren werden nur die oben genannten Einträge verwendet:
   Seit 1.6.4 geprüft: n_regimes ganze Zahl ≥ 1, vol_window ganze Zahl ≥ 2, tail_prob > 0 und < 0.5, both_tails TRUE oder FALSE, MS-GARCH-Regime höchstens 64.
+  Hinweis: Fenster und Blöcke zählen Zeilen der Basisrenditen auf dem Kalender der Simulation (mit
+  `vol_unit = "days"` Kalendertage).
 
   - L: Erwartete Blocklänge in Zeilen für "stationary" (Zahl >= 1) oder `"auto"` (Standard seit 1.6.5, bis
     1.6.4 fest 20; `bootstrap_block_length()`, Spalte `stationary`; der gewählte Wert wird als Meldung ausgegeben).
@@ -1868,12 +1875,12 @@ println(size(b["paths"][1]))
 """
 function bootstrap(data, config, method_pos = nothing; method = "raw", n = 1000, params = RList(), ess = false,
                    ess_grid = nothing, path_length = nothing, max_tries = 10, seed = nothing, cores = "auto", progress = true)
-    method_pos === nothing || (method = method_pos)   # seit 1.6.4 data nur als RFrame oder Matrix (Entscheidung 6)
+    method_pos === nothing || (method = method_pos)   # seit 1.6.4 data nur als RFrame oder Matrix
     method, max_tries, cores, progress = chk_scalar(method), chk_scalar(max_tries), chk_scalar(cores), chk_scalar(progress)
     t0 = time()
     setup = _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cores, max_tries, progress, "bootstrap")
-    _boot_mem_check(setup, config, "bootstrap")   # seit 1.6.5 (FB-5)
-    cores = setup["cores"]   # begrenzt (Entscheidung 41)
+    _boot_mem_check(setup, config, "bootstrap")   # seit 1.6.5
+    cores = setup["cores"]   # begrenzt
     seed = _seed_or_draw(seed, "bootstrap")
     streams = _SL().streams(seed, setup["n_paths"])            # U_i = J^i(S_0)
     res = _par_lapply(1:setup["n_paths"],
@@ -1882,8 +1889,7 @@ function bootstrap(data, config, method_pos = nothing; method = "raw", n = 1000,
     tries = Float64[r.tries for r in res]
     if !any(ok)
         last = isempty(res) ? nothing : res[end].err
-        _stop(@sprintf("Keine gültigen Pfade erzeugt (%d Versuche; letzte Ursache: %s).",
-                       Int(_rsum(tries)), last === nothing ? "unbekannt" : last))
+        _stop(SimLev.chk_msg("m.bootstrap", Int(_rsum(tries)), last === nothing ? "unbekannt" : last))
     end
     st = _rsum(tries)
     nok = count(ok)
@@ -1971,7 +1977,7 @@ function bootstrap_validate(result; min_rows = nothing, verbose = true)
         ok = ok .& Bool[v == best for v in ln]
         min_rows === nothing || (ok = ok .& Bool[v !== nothing && v >= min_rows for v in ln])
     end
-    any(ok) || _stop("Keine gültigen Pfade nach Validierung übrig")
+    any(ok) || _stop(SimLev.chk_msg("b1.m_bootstrap_validate"))
     verbose && any(!, ok) && print(stdout, @sprintf("%d von %d Pfaden entfernt\n", count(!, ok), length(ok)))
     out = copy(result)
     out["paths"] = P[ok]
@@ -2048,7 +2054,7 @@ function bootstrap_data(result, i_pos = 1; i = i_pos, dates = nothing, start = "
     is_res = _is_boot_result(result)
     # seit 1.6.4: Pfadnummer als ganze Zahl von 1 bis zur Pfadzahl (vorher z. B. 2.5 InexactError), start als Datum
     is_res && (i = chk_int1(i, "bootstrap_data", "i"; lo = 1, hi = length(result["paths"])))
-    # seit 1.6.4 (Entscheidung 30) wie dokumentiert auch ein einzelner Pfad: Zahlenmatrix (Spalten ohne Namen V1, V2, …
+    # seit 1.6.4 wie dokumentiert auch ein einzelner Pfad: Zahlenmatrix (Spalten ohne Namen V1, V2, …
     # wie R as.data.frame) oder RFrame aus Zahlenspalten (bis 1.6.3 Matrix Fehler, Dict/NamedTuple angenommen)
     if !is_res
         ok = if result isa AbstractMatrix
@@ -2064,11 +2070,11 @@ function bootstrap_data(result, i_pos = 1; i = i_pos, dates = nothing, start = "
     chk_date1(start, "bootstrap_data", "start")
     start = chk_scalar(start)
     P = is_res ? result["paths"][Int(i)] : result
-    # seit 1.6.5 (CR2-N-4): eine Pfadspalte 'date' ist ein Fehler (bis 1.6.4 zwei Spalten date)
+    # seit 1.6.5: eine Pfadspalte 'date' ist ein Fehler (bis 1.6.4 zwei Spalten date)
     pc = P isa RFrame ? names(P) : (P isa NamedMat && P.colnames !== nothing ? P.colnames : String[])
     "date" in pc && chk_stop("b1.pfad_date", "bootstrap_data")
     nr = _nrow(P)
-    SimLev.chk_nofactor(dates, "bootstrap_data", "dates")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    SimLev.chk_nofactor(dates, "bootstrap_data", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     dates === nothing && (dates = _seq_dates(_todate(start, "start")[1], nr))
     _len(dates) != nr && chk_stop("rs.dates_pfad", "bootstrap_data", _len(dates), nr)
     d = _todate(dates, "dates")
@@ -2234,9 +2240,8 @@ const _CHUNK_KENNUNG = (".rds", "_r.rds", "_py.pkl", "_jl.bin")
 _chunk_stem(ci, seed, keep_returns, keep_paths) =
     @sprintf("chunk_%05d_seed%d%s%s", ci, Int(seed), keep_returns != "none" ? "_" * keep_returns : "",
              keep_paths > 0 ? @sprintf("_keep%d", Int(keep_paths)) : "")
-_chunk_meldung(datei) = "chunk_dir: '$datei' stammt von einer anderen Sprache oder einer älteren Fassung von SimLev " *
-                        "(bis 1.6.2) und wird nicht gelesen; je Sprache ein eigenes Verzeichnis verwenden."
-"""Seit 1.6.5 (E-T2-5; R `.chunk_tmp_weg`): verwaiste Zwischendateien `<Chunk-Datei>.tmp<Prozessnummer>` der eigenen
+_chunk_meldung(datei) = SimLev.chk_msg("m.chunk_fremd", datei)
+"""Seit 1.6.5 (R `.chunk_tmp_weg`): verwaiste Zwischendateien `<Chunk-Datei>.tmp<Prozessnummer>` der eigenen
 Sprache vor dem Rechnen entfernen, mit Hinweis."""
 function _chunk_tmp_weg(d, eigen, fn)
     pat = Regex("^chunk_.*" * replace(eigen, "." => "\\.") * "\\.tmp[0-9]+\$")
@@ -2408,10 +2413,10 @@ in Julia eine Ganzzahl). Fehler bei NA, Text, Vektor, negativen oder nicht ganze
 (Float64; `n` darf `Inf` sein).
 """
 function _keep_count(x, n, who)
-    x = chk_scalar(x)   # Länge 1 wie Einzelwert (Entscheidung 4)
+    x = chk_scalar(x)   # Länge 1 wie Einzelwert
     x isa Bool && return x ? Float64(n) : 0.0
     ok = x isa Real && !(x isa Bool) && isfinite(Float64(x)) && Float64(x) >= 0 && Float64(x) == _round0(Float64(x))
-    ok || chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle (K43 T2-B6)
+    ok || chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle
     return min(Float64(x), Float64(n))
 end
 
@@ -2452,12 +2457,12 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
   - "garch", "gjr_garch": (GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung über
     `cross` in `bootstrap_config()`). Geschätzt per Maximum Likelihood unter Normalverteilung mit der
     C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; BFGS von sieben
-    Rasterpunkten), notfalls mit Momentschätzern; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
+    Rasterpunkten), notfalls mit Momentschätzern; seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
     "rugarch"/"optim")
   - "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch": Markov-Switching-GARCH-Familie: eigene ML-Schätzung des
     MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder
     "gjrGARCH" je Regime (GJR mit α + γ ≥ 0, also auch γ < 0; BFGS mit analytischem Gradienten von 12 bzw. bei
-    "gjrGARCH" 20 Startpunkten); "ms_ar_garch_m" zusätzlich mit AR- und GARCH-in-Mean-Termen je Regime,
+    "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden hält), wird mit dieser Untergrenze neu geschätzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusätzlich zwei Starts aus der Lösung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zählen); "ms_ar_garch_m" zusätzlich mit AR- und GARCH-in-Mean-Termen je Regime,
     "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (`ms_n_regimes`/`ms_garch_model`,
     `ms_ar_n_regimes`/`ms_ar_garch_model` bzw. `tvtp_n_regimes`/`tvtp_garch_model`)
 
@@ -2659,11 +2664,11 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
                          benchmark = nothing, chunk_dir = nothing, keep_paths = 0, keep_returns = nothing,
                          keep_aux = nothing, max_tries = 10, chunk_size = 25, seed = nothing, cores = "auto", progress = true)
     @nospecialize   # seit 1.6.3: ein Rumpf für alle Typen der Schlüsselwörter (Übersetzung je Aufrufform entfällt)
-    method_pos === nothing || (method = method_pos)   # seit 1.6.4 data nur als RFrame oder Matrix (Entscheidung 6)
-    SimLev.DataPrep._e5_match_arg(keep_returns, ("none", "year", "quarter", "month"), "bootstrap_study", "keep_returns")   # seit 1.6.4 (K43 T2-N4) Prüfung vor match.arg (Meldung auswahl)
+    method_pos === nothing || (method = method_pos)   # seit 1.6.4 data nur als RFrame oder Matrix
+    SimLev.DataPrep._e5_match_arg(keep_returns, ("none", "year", "quarter", "month"), "bootstrap_study", "keep_returns")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     keep_returns = _match_arg(keep_returns, ("none", "year", "quarter", "month"))
     fn = "bootstrap_study"
-    _ungeordnet(strategies) && @warn SimLev.chk_msg("b1.dict_reihenfolge", fn, "strategies")   # seit 1.6.5 (K19)
+    _ungeordnet(strategies) && @warn SimLev.chk_msg("b1.dict_reihenfolge", fn, "strategies")   # seit 1.6.5
     # seit 1.6.4: config vor keep_aux, keep_aux nur Text ohne Doppel; einheitliche Eingabeprüfung (R gleich)
     _is_config(config) || chk_stop("klasse", "bootstrap_study", "config", "bootstrap_config()")
     if keep_aux !== nothing
@@ -2708,10 +2713,10 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
     sim_args = SimLev._sim_args_set(RList(), sim_args, "bootstrap_study")
     spec_sim = Dict{String,Any}(k => SimLev._sim_args_set(sim_args, _get(specs[k], "args"), "bootstrap_study") for k in snames)
     setup = _boot_setup(data, config, method, n, params, ess, ess_grid, path_length, cores, max_tries, progress, fn)
-    cores = setup["cores"]   # begrenzt (Entscheidung 41)
+    cores = setup["cores"]   # begrenzt
     keep_paths = _keep_count(keep_paths, setup["n_paths"], "bootstrap_study")   # true = alle Pfade
     n_out = setup["n_out"]
-    SimLev.chk_nofactor(dates, "bootstrap_study", "dates")   # seit 1.6.4 (Entscheidung 15; bis 1.6.3 still in Text umgewandelt)
+    SimLev.chk_nofactor(dates, "bootstrap_study", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     dates === nothing && (dates = _seq_dates(_todate(start, "start")[1], n_out + 1))
     _len(dates) != n_out + 1 && chk_stop("rs.dates_studie", fn, n_out + 1)
     dates = _todate(dates, "dates")
@@ -2721,15 +2726,15 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
     streams = _SL().streams(seed, n_paths)                     # U_i = J^i(S_0)
     cs = Float64(chunk_size)
     keyv = Float64[ceil(i / cs) for i in 1:n_paths]
-    # seit 1.6.4 (A-091) über die Wechselstellen der (aufsteigenden) Schlüssel statt findall je Chunk über alle Pfade;
+    # seit 1.6.4 über die Wechselstellen der (aufsteigenden) Schlüssel statt findall je Chunk über alle Pfade;
     # gleiche Chunks in gleicher Reihenfolge
     chunks = _chunk_runs(keyv)
     cached = Vector{Any}(nothing, length(chunks))
     if chunk_dir !== nothing
         mkpath(chunk_dir)
         _chunk_pruefen(chunk_dir, length(chunks), seed, keep_returns, keep_paths, "_jl.bin")
-        _chunk_tmp_weg(chunk_dir, "_jl.bin", fn)   # seit 1.6.5 (E-T2-5)
-        # seit 1.6.4 (Entscheidung 29): vorhandene Zwischendateien vor dem Rechnen lesen; eine unvollständige oder
+        _chunk_tmp_weg(chunk_dir, "_jl.bin", fn)   # seit 1.6.5
+        # seit 1.6.4: vorhandene Zwischendateien vor dem Rechnen lesen; eine unvollständige oder
         # beschädigte Datei bricht bei jedem cores mit derselben Meldung ab (R: gleiche Prüfung)
         for ci in eachindex(chunks)
             f = joinpath(chunk_dir, _chunk_stem(ci, seed, keep_returns, keep_paths) * "_jl.bin")
@@ -2763,7 +2768,9 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
         _aux_type_of(at, a) == "level" && return P[:, a][sim_rows]
         return P.attrs["aux_level"][:, a][sim_rows]
     end
-    function eval_path(i)
+    # seit 1.6.6: Hinweise je Pfad gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
+    eval_path(i) = SimLev.DataPrep._hinweise_sammeln(() -> eval_path0(i))
+    function eval_path0(i)
         dp = _draw_path(setup, i, streams[i], config, method, max_tries)
         dp.path === nothing && return nothing
         P = dp.path
@@ -2817,7 +2824,7 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
                 end
             end
             args = spec_sim[nm]
-            # seit 1.6.4 (K43 T2-R1) lokal: ohne `local` schrieb die Zuweisung das `res` von bootstrap_study (eine
+            # seit 1.6.4 lokal: ohne `local` schrieb die Zuweisung das `res` von bootstrap_study (eine
             # gemeinsame Variable aller Aufgaben); mit cores >= 2 bekamen Pfade Kennzahlen und Renditen anderer Pfade
             local res
             res = try
@@ -2855,12 +2862,12 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
         end
         cached[ci] === nothing || return cached[ci]
         out = Any[eval_path(i) for i in chunks[ci]]
-        if f !== nothing   # seit 1.6.4 atomar: erst unter einem temporären Namen, dann umbenennen (Entscheidung 29)
+        if f !== nothing   # seit 1.6.4 atomar: erst unter einem temporären Namen, dann umbenennen
             tmp = f * ".tmp" * string(getpid())
             _save_chunk(tmp, out)
             mv(tmp, f; force = true)
         end
-        # seit 1.6.4 bei jedem cores (Entscheidung 135; bis dahin nur bei cores = 1 und "auto")
+        # seit 1.6.4 bei jedem cores (bis dahin nur bei cores = 1 und "auto")
         progress && _message(@sprintf("  Chunk %d/%d fertig (%.0f s)", ci, length(chunks), time() - t0))
         return out
     end
@@ -2868,9 +2875,10 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
                                   method, n_paths, length(specs), length(chunks), cores == "auto" ? cores : string(Int(cores))))
     resc = _par_lapply(1:length(chunks), run_chunk, cores)
     res = Any[r for ch in resc for r in ch]
-    # seit 1.6.4 (Entscheidung 28): Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte (R: gleiche
+    SimLev.DataPrep._hinweise_ausgeben(Any[r === nothing ? nothing : get(r, :hinweise, nothing) for r in res])
+    # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und keine feste Spalte (R: gleiche
     # Prüfung nach dem Rechnen)
-    # seit 1.6.5 (CR2-A-1, Entscheidung 185 K9): je Strategie dieselben Kennzahlen in jedem Pfad; andere Reihenfolge
+    # seit 1.6.5: je Strategie dieselben Kennzahlen in jedem Pfad; andere Reihenfolge
     # wird nach Namen eingeordnet (wie bisher in Julia), andere Menge ist ein Fehler (bis 1.6.4 still weggelassen)
     ref = Dict{String,Vector{String}}()
     for r in res
@@ -2952,20 +2960,17 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
     first_err = errs === nothing ? nothing :
                 @sprintf("Strategie '%s', %s, %d-mal: %s", errs["strategy"][1], errs["stage"][1], errs["n"][1], errs["message"][1])
     if tab === nothing
-        first_err === nothing && _stop("Keine Strategie-Ergebnisse - Strategie, Signale und sim_args prüfen.")
-        _stop(@sprintf("Keine Strategie-Ergebnisse: alle %d Pfad-Strategie-Kombinationen fehlgeschlagen (%d verschiedene Fehlermeldung(en)). Häufigster Fehler (%s) - Strategie, Signale und sim_args prüfen.",
-                       n_paths * length(specs), SimLev.nrow(errs), first_err))
+        first_err === nothing && _stop(SimLev.chk_msg("m.cond_tab_3"))
+        _stop(SimLev.chk_msg("m.cond_tab_4", n_paths * length(specs), SimLev.nrow(errs), first_err))
     end
     n_fail = n_paths * length(specs) - SimLev.nrow(tab)
     if n_fail > 0
-        _warn(@sprintf("%d Pfad-Strategie-Kombinationen ohne Ergebnis (Simulation/Signal fehlgeschlagen)%s.", n_fail,
-                       first_err === nothing ? "" : @sprintf("; häufigster Fehler (%s); alle Fehler in \$errors", first_err)))
+        _warn(SimLev.chk_msg("m.cond_tab", n_fail, first_err === nothing ? "" : @sprintf("; häufigster Fehler (%s); alle Fehler in \$errors", first_err)))
     end
     if warns !== nothing
         k = min(3, SimLev.nrow(warns))
         txt = join([@sprintf("[Strategie '%s', %d von %d Pfaden] %s", warns["strategy"][j], warns["n"][j], n_paths, warns["message"][j]) for j in 1:k], "; ")
-        _warn(@sprintf("Warnungen der Einzelsimulationen (%d verschiedene, zusammengefasst; alle in \$warnings): %s%s",
-                       SimLev.nrow(warns), txt, SimLev.nrow(warns) > k ? @sprintf("; ... und %d weitere", SimLev.nrow(warns) - k) : ""))
+        _warn(SimLev.chk_msg("m.cond_tab_2", SimLev.nrow(warns), txt, SimLev.nrow(warns) > k ? @sprintf("; ... und %d weitere", SimLev.nrow(warns) - k) : ""))
     end
     returns = aux_returns = nothing
     if ret_ends !== nothing
@@ -2987,10 +2992,7 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
             r = vec(aux_returns[a]); r = r[.!isnan.(r)]
             badv = r[.!isfinite.(r) .| (r .<= 0)]
             if !isempty(badv)
-                msg = a in rate_aux ?
-                    "keep_aux: Zusatzreihe '%s' (aux_type 'rate') ergibt nicht endliche oder nicht positive Periodenfaktoren (z. B. %s; Rate <= -100 %%?); als Inflation in withdrawal_paths()/withdrawal_simulation() nicht verwendbar." :
-                    "keep_aux: Zusatzreihe '%s' ist kein positives Niveau (Periodenverhältnisse nicht endlich oder <= 0, z. B. %s); als Inflation in withdrawal_paths()/withdrawal_simulation() nicht verwendbar. Für eine Rate aux_type = c(<Name> = 'rate') in bootstrap_config() angeben."
-                _warn(_sp(msg, a, _fmt1(badv[1]; digits = 4)))
+                _warn(SimLev.chk_msg(a in rate_aux ? "m.keep_aux_rate" : "m.keep_aux_niveau", a, _fmt1(badv[1]; digits = 4)))
             end
         end
     end
@@ -3057,7 +3059,7 @@ function _eval_condition(cond, d::RFrame, env)
     cond isa Function || return SimLev.RExpr.as_logical(SimLev.RExpr.eval_r(string(cond), d; env = env))
     v = cond(d)
     v isa NamedMat && (v = v.data)
-    v isa AbstractMatrix && (v = vec(v))   # seit 1.6.5 (CR2-X9-2): Matrix spaltenweise wie R as.logical (bis 1.6.4 NA)
+    v isa AbstractMatrix && (v = vec(v))   # seit 1.6.5: Matrix spaltenweise wie R as.logical (bis 1.6.4 NA)
     v isa AbstractVector || (v = [v])
     l = _as_lgl(collect(v))
     nr = SimLev.nrow(d)
@@ -3097,7 +3099,7 @@ die Kennzahlen aus `metrics` (bei `bootstrap_study_metrics()` z. B. `cagr`, `ttw
 Anteil) sowie `path`, `weight`, `combo` und `tries`. Zeilen mit `NA`-Ergebnis zählen nicht. Freie Variablen in
 den Bedingungen (z. B. eine Schwelle `thr`) werden im Modul `env` gesucht (Standard `Main`, also globale
 Variablen); lokale Werte einer aufrufenden Funktion nicht – dafür die Zahl in den Text einsetzen oder eine
-Funktion `d -> d["cagr"] .> thr` übergeben (seit 1.6.5 richtiggestellt, CR2-H-3). Spalten von
+Funktion `d -> d["cagr"] .> thr` übergeben (seit 1.6.5 richtiggestellt). Spalten von
 `study["results"]` haben Vorrang.
 
 # Beispiel
@@ -3198,7 +3200,7 @@ function _study_pairs(dpath::Vector{Float64}, bpath::Vector{Float64}, dsel, bsel
     return pairs_
 end
 
-"""Spaltennamen der Quantile (seit 1.6.5, CR2-S-3/X5-3; R `.q_names`): ganze Prozente "q05", sonst mit so vielen
+"""Spaltennamen der Quantile (seit 1.6.5; R `.q_names`): ganze Prozente "q05", sonst mit so vielen
 Nachkommastellen wie nötig ("q02.5"); bis 1.6.4 gerundet ("q02", doppelte Namen)."""
 function _q_names(probs)
     out = String[]
@@ -3217,7 +3219,7 @@ function _q_names(probs)
     return out
 end
 
-"probs der Zusammenfassungen (seit 1.6.5, CR2-X5-3; R `.check_probs`): Zahlen von 0 bis 1 ohne NA, doppelte einmal."
+"probs der Zusammenfassungen (seit 1.6.5; R `.check_probs`): Zahlen von 0 bis 1 ohne NA, doppelte einmal."
 function _check_probs(probs, fn)
     vals = probs isa Union{AbstractVector,Tuple} ? collect(Any, probs) : Any[probs]
     ok = !isempty(vals) && all(v -> v isa Real && !(v isa Bool) && !isnan(Float64(v)) && 0 <= Float64(v) <= 1, vals)
@@ -3229,13 +3231,13 @@ function _check_probs(probs, fn)
     return out
 end
 
-# Argumente ohne Namen in der Reihenfolge der R-Methode (seit 1.6.5, CR2-X8-4; bis 1.6.4 still übergangen)
+# Argumente ohne Namen in der Reihenfolge der R-Methode (seit 1.6.5; bis 1.6.4 still übergangen)
 _pos_kw(args, nms) = (Symbol(k) => v for (k, v) in zip(nms, args))
 
 "Zusammenfassung einer Bootstrap-Studie (R: `summary.SimLevBootstrapStudy`)."
 function _summary_study(obj; metrics = ["cagr", "ttwror", "max_drawdown", "sharpe", "ulcer_index", "final_value"],
                         probs = [0.05, 0.25, 0.5, 0.75, 0.95])
-    probs = _check_probs(probs, "summary")   # seit 1.6.5 (CR2-X5-3)
+    probs = _check_probs(probs, "summary")   # seit 1.6.5
     tab = obj["results"]
     metrics = metrics isa AbstractString ? [metrics] : collect(String, metrics)
     metrics = [m for m in _uniq(metrics) if haskey(tab, m)]
@@ -3352,7 +3354,7 @@ der Kerndichte `.sl_kde` je Strategie im Wertebereich der Kennzahl).
 function _plot_study(x; metric = "cagr", width = 640, height = 420)
     tab = x["results"]
     strats = collect(String, _values(x["strategies"]))
-    # seit 1.6.5 (CR2-X4-3): metric aus den Zahlenspalten von results; Strategien mit weniger als 2 endlichen Werten
+    # seit 1.6.5: metric aus den Zahlenspalten von results; Strategien mit weniger als 2 endlichen Werten
     # fehlen mit Hinweis, sind es alle: Fehler (bis 1.6.4 innere Meldung bzw. KeyError)
     fr = SimLev._to_frame(tab)
     num = String[c for c in fr.names if fr.kinds[c] == :numeric && !(c in ("path", "weight", "combo", "tries"))]

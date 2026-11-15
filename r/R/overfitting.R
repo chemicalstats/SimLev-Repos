@@ -31,14 +31,14 @@
     R <- as.matrix(x)
     if (!is.numeric(R)) chk_stop("ut2.of_x", fn)
     if (is.null(colnames(R))) colnames(R) <- paste0("p", seq_len(ncol(R)))
-    if (!is.null(dates)) {                                 # seit 1.6.4: Laenge, kein Faktor, aufsteigend ohne NA (B-020)
+    if (!is.null(dates)) {                                 # seit 1.6.4: Laenge, kein Faktor, aufsteigend ohne NA
       chk_nofactor(dates, fn, "dates")
       chk_len(dates, nrow(R), fn, "dates")
     }
   }
   keep <- colSums(is.finite(R)) > 0
   R <- R[, keep, drop = FALSE]
-  # seit 1.6.5 (CR2-G-7): Renditen unter -1 (Verlust ueber 100 %) vor der Aggregation ablehnen (bis 1.6.4 fiel die
+  # seit 1.6.5: Renditen unter -1 (Verlust ueber 100 %) vor der Aggregation ablehnen (bis 1.6.4 fiel die
   # Periode bei Wochen-/Monatsdaten still weg, bei Tagesdaten blieb der Wert)
   if (any(R < -1, na.rm = TRUE)) chk_stop("b2.rendite_unter", fn)
   if (!is.null(dates)) {
@@ -53,9 +53,9 @@
   }
   ok <- stats::complete.cases(R)
   R <- R[ok, , drop = FALSE]; if (!is.null(dates)) dates <- dates[ok]
-  if (any(is.infinite(R))) chk_stop("e5.renditen_inf", fn)  # seit 1.6.4 (B-012; bis 1.6.3 still Sharpe NaN bzw. sr0 = 0)
-  if (nrow(R) < 2L) chk_stop("e5.perioden", fn)            # seit 1.6.4 Mindestlaenge (B-016)
-  # seit 1.6.5 (CR2-G-7): mindestens zwei verschiedene Tage (bis 1.6.4 ppy = Inf)
+  if (any(is.infinite(R))) chk_stop("e5.renditen_inf", fn)  # seit 1.6.4 (bis 1.6.3 still Sharpe NaN bzw. sr0 = 0)
+  if (nrow(R) < 2L) chk_stop("e5.perioden", fn)            # seit 1.6.4 Mindestlaenge
+  # seit 1.6.5: mindestens zwei verschiedene Tage (bis 1.6.4 ppy = Inf)
   if (!is.null(dates) && dates[length(dates)] == dates[1]) chk_stop("b2.datum_spanne", fn)
   ppy <- if (!is.null(dates) && length(dates) > 1) (length(dates) - 1) / (as.numeric(dates[length(dates)] - dates[1]) / 365.25)
          else switch(frequency, day = 252, week = 52, month = 12)
@@ -63,18 +63,18 @@
   list(R = R, dates = dates, ppy = ppy, cols = which(keep))
 }
 
-#' Renditematrix als Eingabe: Matrix oder data.frame nur aus Zahlen (seit 1.6.4 keine logischen Spalten, B-043;
+#' Renditematrix als Eingabe: Matrix oder data.frame nur aus Zahlen (seit 1.6.4 keine logischen Spalten;
 #' Faktoren, Text und Datum ergaben schon bisher die Meldung)
 #' @keywords internal
 #' @noRd
 .of_check_x <- function(x, fn = "overfit_reality_check") {
   ok <- if (is.data.frame(x)) all(vapply(x, function(v) is.numeric(v) && !is.factor(v), TRUE))
         else is.numeric(x) && !is.factor(x)
-  if (!ok) chk_stop("ut2.of_x", fn)                         # seit 1.6.4 mit Funktionsnamen (K43 T2-B6)
+  if (!ok) chk_stop("ut2.of_x", fn)                         # seit 1.6.4 mit Funktionsnamen
   invisible(x)
 }
 
-#' Gemeinsame Pruefung von frequency, risk_free (seit 1.6.4, K42 E5)
+#' Gemeinsame Pruefung von frequency, risk_free (seit 1.6.4)
 #' @keywords internal
 #' @noRd
 .of_check_common <- function(fn, risk_free) {
@@ -88,7 +88,7 @@
 #' Verschiebung entfaellt die Ausloeschung in s2 - c1^2 / n.
 #' @keywords internal
 #' @noRd
-# Seit 1.6.5 (CR2-D-4, Entscheidungen 185 K6, 187): Sharpe bzw. Sortino ohne Schwankung (Standardabweichung bzw.
+# Seit 1.6.5: Sharpe bzw. Sortino ohne Schwankung (Standardabweichung bzw.
 # Abwaertsschwankung <= 1e-10 je Periode, Schwelle von .of_drop_flat) ist NA (bis 1.6.4 m / sqrt(1e-300), ~1e146)
 .of_metric <- function(n, s1, s2, sdn, sl, metric, c1 = s1) {
   m <- s1 / n
@@ -117,8 +117,7 @@
   flat <- which(!(sdv > 1e-10))
   if (!length(flat)) return(rr)
   if (length(flat) == ncol(rr$R)) stop(chk_msg("b2b.m_of_drop_flat", what))
-  warning(sprintf("%s: %d Spalte(n) ohne Schwankung (Standardabweichung <= 1e-10 je Periode, z. B. Geldmarkt mit festem Zins; Punkt(e) %s) ausgeschlossen - Sharpe Ratio dort nicht definiert.",
-                  what, length(flat), paste(rr$cols[flat], collapse = ", ")))
+  warning(chk_msg("m.of_drop_flat", what, length(flat), paste(rr$cols[flat], collapse = ", ")))
   rr$R <- rr$R[, -flat, drop = FALSE]; rr$cols <- rr$cols[-flat]
   rr
 }
@@ -224,12 +223,12 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
   metric <- match.arg(metric)
   .e5_choice(frequency, c("week", "day", "month"), fn, "frequency")   # Pruefung (Meldung auswahl)
   frequency <- match.arg(frequency)
-  chk_int1(S, fn, "S", lo = 2)                          # seit 1.6.4 ganze Zahl (bis 1.6.3 abgeschnitten, Entscheidung 19)
-  if (S > 24) chk_stop("e5.pbo_S", fn)                  # seit 1.6.4 S <= 24 (Speicher; Entscheidung 138, vorher 28 nach 56)
+  chk_int1(S, fn, "S", lo = 2)                          # seit 1.6.4 ganze Zahl (bis 1.6.3 abgeschnitten)
+  if (S > 24) chk_stop("e5.pbo_S", fn)                  # seit 1.6.4 S <= 24 (Speicher; vorher 28 nach 56)
   S <- as.integer(S)
   if (S < 2L || S %% 2L) chk_stop("ut2.pbo_S", fn)
   .of_check_common(fn, risk_free)
-  chk_int1(n_splits, fn, "n_splits", lo = 1, null_ok = TRUE)   # seit 1.6.5 (E-T2-2, Entscheidung 196)
+  chk_int1(n_splits, fn, "n_splits", lo = 1, null_ok = TRUE)   # seit 1.6.5
   if (!is.null(seed)) .sl_check_seed(seed, fn)
   rr <- .of_returns(x, frequency, dates, risk_free, fn)
   if (metric == "sharpe") rr <- .of_drop_flat(rr, "overfit_pbo")
@@ -240,7 +239,7 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
   R <- R[(Tn - bl * S + 1L):Tn, , drop = FALSE]
   blk <- rep(seq_len(S), each = bl)
   Rc <- sweep(R, 2, colMeans(R))                                 # zentriert fuer die Varianz (keine Ausloeschung)
-  # seit 1.6.5 (CR2-P-2, Entscheidung 189): Totalverluste (Rendite <= -1, auch nach Abzug von risk_free) je Block
+  # seit 1.6.5: Totalverluste (Rendite <= -1, auch nach Abzug von risk_free) je Block
   # gezaehlt; log1p ohne diese Perioden, bei "geometric" traegt der fuenfte Block die Zaehler (Kern: Haelfte mit
   # Totalverlust = -1; bis 1.6.4 -Inf - (-Inf) = NaN in allen Aufteilungen)
   tl <- R <= -1
@@ -250,7 +249,7 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
   T1 <- colSums(B1); T2 <- colSums(B2); Td <- colSums(Bd); Tl <- colSums(Bl); Tc <- colSums(Bc)
   combos <- utils::combn(S, S / 2L)
   C_all <- ncol(combos)
-  # seit 1.6.5 (E-T2-2, Entscheidung 196): n_splits < C(S, S/2) zieht so viele Aufteilungen ohne Zuruecklegen aus dem
+  # seit 1.6.5: n_splits < C(S, S/2) zieht so viele Aufteilungen ohne Zuruecklegen aus dem
   # SimLev-Zufallsstrom (aufsteigend sortiert); Naeherung ohne Literaturquelle, Standardfehler etwa
   # sqrt(p (1 - p) / n_splits). Ohne n_splits (Standard) alle Aufteilungen wie bisher.
   if (!is.null(n_splits) && n_splits < C_all) {
@@ -264,9 +263,9 @@ overfit_pbo <- function(x, S = 16L, metric = c("sharpe", "sortino", "geometric",
   cs <- .pbo_cscv(c(B1, B2, Bd, Bl, Bc), c(T1, T2, Td, Tl, Tc), combos, half, metric, S, N)
   lam <- cs$lambda; isb <- cs$is_best; oosb <- cs$oos_best; oosm <- cs$oos_median
   ok <- !is.na(isb) & !is.na(oosb)                              # wie lm(): Paare mit NA entfallen
-  # seit 1.6.5 (CR2-P-3): ohne zwei gueltige Paare keine Regression (bis 1.6.4 Rohmeldung von lm)
+  # seit 1.6.5: ohne zwei gueltige Paare keine Regression (bis 1.6.4 Rohmeldung von lm)
   cf <- if (sum(ok) >= 2L) .sl_lsfit(cbind(1, isb[ok]), oosb[ok])$coefficients else c(NA_real_, NA_real_)
-  # seit 1.6.5 (CR2-P-1, Entscheidung 189): PBO und Verlustanteil ueber die Aufteilungen mit Kennzahl, Warnung mit
+  # seit 1.6.5: PBO und Verlustanteil ueber die Aufteilungen mit Kennzahl, Warnung mit
   # deren Zahl (bis 1.6.4 NA bzw. still verfaelscht)
   nbad <- sum(is.na(lam))
   if (nbad > 0L) warning(chk_msg("b2.pbo_ohne", fn, nbad, C), call. = FALSE)
@@ -323,7 +322,10 @@ plot.SimLevPBO <- function(x, ...) {
 #' Dabei sind \eqn{\widehat{SR}} (Mittelwert / Standardabweichung) und
 #' \eqn{SR^*} Sharpe Ratios je Periode, \eqn{T} die Anzahl Renditen,
 #' \eqn{\gamma_3} die Schiefe und \eqn{\gamma_4} die Woelbung (nicht
-#' Exzess). Eingabe ist ein Renditevektor; fuer ein Ergebnis von
+#' Exzess), geschaetzt als Mittel von \eqn{z^3} bzw. \eqn{z^4} mit
+#' \eqn{z = (r - \bar r)/s} und der Standardabweichung \eqn{s} mit Teiler
+#' \eqn{T - 1} (weder Populations- noch bereinigte Momente; der Unterschied zu
+#' den Populationsmomenten ist gering). Eingabe ist ein Renditevektor; fuer ein Ergebnis von
 #' [simulation()] z. B. \code{v <- result_index(res)$value; r <- v[-1] / v[-length(v)] - 1}.
 #'
 #' @param r Numerischer Vektor einfacher Periodenrenditen als Anteil
@@ -349,11 +351,11 @@ sharpe_probabilistic <- function(r, benchmark = 0, ppy = 52) {
   fn <- "sharpe_probabilistic"
   chk_nofactor(r, fn, "r")
   .e5_numvec(r, fn, "r")
-  if (!is.null(dim(r))) chk_stop("zahlen", fn, "r")      # seit 1.6.5 (CR2-V2-4): Matrix wie in Julia abgelehnt
+  if (!is.null(dim(r))) chk_stop("zahlen", fn, "r")      # seit 1.6.5: Matrix wie in Julia abgelehnt
   chk_num1(benchmark, fn, "benchmark")
   chk_num1(ppy, fn, "ppy", lo = 0, lo_open = TRUE)
   rf <- r[is.finite(r)]
-  if (length(rf) < 2L || !(.sl_sd(rf) > 0)) chk_stop("e5.renditen_kurz", fn, "r")   # seit 1.6.4 (B-016, B-041)
+  if (length(rf) < 2L || !(.sl_sd(rf) > 0)) chk_stop("e5.renditen_kurz", fn, "r")   # seit 1.6.4
   .of_psr(r, benchmark, ppy)
 }
 
@@ -374,9 +376,14 @@ sharpe_probabilistic <- function(r, benchmark = 0, ppy = 52) {
 #' Korrigiert die Sharpe Ratio des besten Punkts einer Suche um die Zahl der
 #' Versuche: Die Nullhypothese ist nicht SR = 0, sondern die Sharpe Ratio, die
 #' man als Maximum aus \eqn{N} wertlosen Versuchen erwarten wuerde,
-#' \deqn{SR_0 = \sqrt{V[\widehat{SR}_n]}\left((1-\gamma)\Phi^{-1}(1 - 1/N) +
-#'       \gamma \Phi^{-1}(1 - 1/(N e))\right)}
-#' (\eqn{\gamma} Euler-Mascheroni). Weil die Punkte einer Suche stark
+#' \deqn{SR_0 = \sqrt{V[\widehat{SR}_n]}\; E\left[\max(Z_1, \ldots, Z_N)\right]}
+#' mit \eqn{N} unabhaengigen Standardnormalverteilten \eqn{Z_i}. Standard
+#' (\code{expected_max = "exact"}) ist der exakte Erwartungswert; mit
+#' \code{expected_max = "bailey"} steht dort die Naeherung von Bailey & Lopez
+#' de Prado (2014),
+#' \eqn{(1-\gamma)\Phi^{-1}(1 - 1/N) + \gamma \Phi^{-1}(1 - 1/(N e))}
+#' (\eqn{\gamma} Euler-Mascheroni). Ausgewiesen wird \code{sr0} wie
+#' \code{sharpe} annualisiert. Weil die Punkte einer Suche stark
 #' korreliert sind, wird standardmaessig eine effektive Versuchsanzahl
 #' \eqn{N_{eff} = \bar\rho + (1 - \bar\rho) N} aus der mittleren paarweisen
 #' Korrelation verwendet (mindestens 1; bei negativer mittlerer Korrelation
@@ -415,7 +422,7 @@ sharpe_probabilistic <- function(r, benchmark = 0, ppy = 52) {
 #'   gleich). Mit nicht endlichen Renditen rechnet auch \code{"linear"} ueber
 #'   die Korrelationsmatrix. Seit 1.6.4.
 #' @inheritParams overfit_pbo
-#' @param expected_max Seit 1.6.5 (CR2-K-2, Entscheidung 189): erwartetes Maximum von
+#' @param expected_max Seit 1.6.5: erwartetes Maximum von
 #'   \eqn{N} wertlosen Versuchen. \code{"exact"} (Standard): exakter Erwartungswert des
 #'   Maximums von \eqn{N} unabhaengigen Standardnormalverteilten fuer reelles
 #'   \eqn{N \ge 1} (\eqn{\int z\,d\Phi(z)^N}, Gauss-Legendre-Quadratur im Kern; fuer
@@ -458,13 +465,13 @@ sharpe_deflated <- function(x, id = NULL, n_trials = NULL, effective = TRUE,
                             frequency = c("week", "day", "month"), dates = NULL, risk_free = 0,
                             rho_method = c("cor", "linear"), expected_max = c("exact", "bailey")) {
   fn <- "sharpe_deflated"
-  .e5_choice(expected_max, c("exact", "bailey"), fn, "expected_max")   # seit 1.6.5 (CR2-K-2, Entscheidung 189)
+  .e5_choice(expected_max, c("exact", "bailey"), fn, "expected_max")   # seit 1.6.5
   expected_max <- match.arg(expected_max)
   .e5_choice(frequency, c("week", "day", "month"), fn, "frequency")   # Pruefung (Meldung auswahl)
   frequency <- match.arg(frequency)
-  .e5_choice(rho_method, c("cor", "linear"), fn, "rho_method")   # seit 1.6.4 (B-075, Entscheidung 92)
+  .e5_choice(rho_method, c("cor", "linear"), fn, "rho_method")   # seit 1.6.4
   rho_method <- match.arg(rho_method)
-  chk_int1(id, fn, "id", lo = 1, null_ok = TRUE)        # seit 1.6.4 (B-007)
+  chk_int1(id, fn, "id", lo = 1, null_ok = TRUE)        # seit 1.6.4
   chk_num1(n_trials, fn, "n_trials", lo = 0, lo_open = TRUE, null_ok = TRUE)
   chk_bool1(effective, fn, "effective")
   .of_check_common(fn, risk_free)
@@ -483,7 +490,7 @@ sharpe_deflated <- function(x, id = NULL, n_trials = NULL, effective = TRUE,
   Nt <- n_trials %||% (if (effective) n_eff else N)
   v <- if (N > 1) .sl_var(sr) else 0
   g <- 0.5772156649
-  # seit 1.6.5 (CR2-K-2, Entscheidung 189): Standard ist das exakte erwartete Maximum von Nt Standardnormalen
+  # seit 1.6.5: Standard ist das exakte erwartete Maximum von Nt Standardnormalen
   # (Gauss-Quadratur im Kern; fuer Nt = 1 genau 0, nie negativ); die Naeherung von Bailey & Lopez de Prado (2014)
   # mit expected_max = "bailey" (bis 1.6.4 der einzige Weg; fuer Nt zwischen 1 und etwa 1,29 negativ)
   e_max <- function() if (expected_max == "exact") .research_vec(1L, Nt, numeric(0), 1L)
@@ -496,7 +503,7 @@ sharpe_deflated <- function(x, id = NULL, n_trials = NULL, effective = TRUE,
                  frequency = frequency, expected_max = expected_max), class = "SimLevDSR")
 }
 
-# Mittlere paarweise Pearson-Korrelation der Spalten von R (endlich, N >= 2) in O(T N) (seit 1.6.4, B-075,
+# Mittlere paarweise Pearson-Korrelation der Spalten von R (endlich, N >= 2) in O(T N) (seit 1.6.4,
 # rho_method = "linear"): Spalten zentriert (colMeans) und auf Laenge 1 skaliert (sqrt(colSums(C * C))), dann
 # (sum(rowSums(Z)^2) - N) / (N (N - 1)); Summen in long double wie colSums/rowSums/sum, in Python und Julia ueber
 # dieselben Kerne in derselben Folge (gleiche Bits in allen drei Sprachen)
@@ -572,7 +579,7 @@ print.SimLevDSR <- function(x, ...) {
 #'   \code{ppy} = (Anzahl Tage - 1) / (Zeitspanne in Tagen / 365.25). Wirkt
 #'   auch auf \code{series} und die CAGR in \code{summary} (dann
 #'   Ueberrenditen).
-#' @param correlation Seit 1.6.5 (lit1 W1, Entscheidung 192): Art der
+#' @param correlation Seit 1.6.5 (lit1 W1): Art der
 #'   Walk-Forward-Korrelation je Fenster zwischen der In-Sample- und der
 #'   Out-of-Sample-Kennzahl aller Punkte (Tinsley 2026): \code{"spearman"}
 #'   (Standard), \code{"kendall"} oder \code{"pearson"}. NA bei weniger als drei
@@ -640,7 +647,7 @@ overfit_walk_forward <- function(x, train = 5, test = 1, step = test, anchored =
   .e5_choice(correlation, c("spearman", "kendall", "pearson"), fn, "correlation")   # seit 1.6.5 (lit1 W1)
   correlation <- match.arg(correlation)
   if (!inherits(x, "SimLevParamSearch") || is.null(x$returns)) chk_stop("ut2.ps_renditen", "overfit_walk_forward")
-  # seit 1.6.4: Jahre, die gerundet mindestens einen Monat ergeben, hoechstens 100 Jahre (B-006: step = 0 lief endlos)
+  # seit 1.6.4: Jahre, die gerundet mindestens einen Monat ergeben, hoechstens 100 Jahre (step = 0 lief endlos)
   for (a in c("train", "test", "step")) {
     v <- get(a)
     chk_nofactor(v, fn, a)
@@ -655,7 +662,7 @@ overfit_walk_forward <- function(x, train = 5, test = 1, step = test, anchored =
   t0 <- d[1]; last <- d[length(d)]
   win <- list(); k <- 0L
   n_flat <- 0L; n_val <- 0L; tl_pts <- integer(0)
-  # seit 1.6.5 (CR2-D-7, Entscheidung 185 K16): Ueberrendite unter -1 (Totalverlust abzueglich risk_free) bei
+  # seit 1.6.5: Ueberrendite unter -1 (Totalverlust abzueglich risk_free) bei
   # "geometric" mit eigener Warnung statt der Rohwarnung "NaNs produced" (Ergebnis wie bisher: Kennzahl NaN)
   cm <- function(rows) {
     Rw <- R[rows, , drop = FALSE]
@@ -678,7 +685,7 @@ overfit_walk_forward <- function(x, train = 5, test = 1, step = test, anchored =
       full <- rep(NA_real_, nrow(x$results)); full[rr$cols] <- m_is
       score <- vapply(rr$cols, function(cid) mean(full[nb[[cid]]], na.rm = TRUE), 0)
     }
-    # seit 1.6.5 (CR2-W2-1, Entscheidung 189): Auswahl mit Toleranz (der erste Punkt, dessen Wert dem Hoechstwert bis
+    # seit 1.6.5: Auswahl mit Toleranz (der erste Punkt, dessen Wert dem Hoechstwert bis
     # auf 1e-12 relativ gleicht), Rang als mittlerer Rang des Gleichstands mit Toleranz
     j <- .of_which_max_tol(score)
     if (!length(j)) chk_stop("b2.wf_keine_kennzahl", fn, format(d[is_rows[1]]))
@@ -729,7 +736,7 @@ overfit_walk_forward <- function(x, train = 5, test = 1, step = test, anchored =
             class = "SimLevWalkForward")
 }
 
-# Hilfen seit 1.6.5 (CR2-W2-1, lit1 W1): Vergleich mit Toleranz (Regel wie .near_eq in sensitivity.R, Paket B1:
+# Hilfen seit 1.6.5 (lit1 W1): Vergleich mit Toleranz (Regel wie .near_eq in sensitivity.R:
 # |a - b| <= 1e-12 * max(1, |a|, |b|)), Auswahl des ersten Punkts am Hoechstwert, Rang mit Toleranz,
 # Walk-Forward-Korrelation
 .of_which_max_tol <- function(v) {
@@ -772,7 +779,7 @@ print.SimLevWalkForward <- function(x, ...) {
               100 * s["cagr_walk_forward"], x$hindsight_id, 100 * s["cagr_hindsight"], 100 * s["cagr_average"]))
   cat(sprintf("Mittlerer OOS-Rang %.0f %% (50 %% = Zufall), Effizienz OOS/IS %.2f, %d Wechsel\n",
               100 * s["mean_oos_rank"], s["efficiency"], s["switches"]))
-  # seit 1.6.5 (lit1 W1, Entscheidung 192): Walk-Forward-Korrelation je Fenster, Mittel und Median
+  # seit 1.6.5 (lit1 W1): Walk-Forward-Korrelation je Fenster, Mittel und Median
   if (!is.null(x$correlation))
     cat(sprintf("Walk-Forward-Korrelation IS/OOS (%s) Mittel %.2f, Median %.2f\n", x$correlation,
                 s["mean_wfc"], s["median_wfc"]))
@@ -863,8 +870,8 @@ param_bootstrap <- function(x, data, config, ids = NULL, top = 5L, by = c("objec
   .e5_choice(by, c("objective", "plateau"), fn, "by")   # Pruefung (Meldung auswahl)
   by <- match.arg(by)
   if (!inherits(x, "SimLevParamSearch")) chk_stop("klasse", "param_bootstrap", "x", "param_search()")
-  # seit 1.6.4 (K42 E5): ids ganze Zahlen aus x$results$id ohne Doppel (B-007, B-045), top ganze Zahl >= 1,
-  # map benannter Zeichenvektor, include benannte Liste, ... nur Argumente von bootstrap_study() (Entscheidung 21)
+  # seit 1.6.4: ids ganze Zahlen aus x$results$id ohne Doppel, top ganze Zahl >= 1,
+  # map benannter Zeichenvektor, include benannte Liste, ... nur Argumente von bootstrap_study()
   if (!is.null(ids)) {
     chk_nofactor(ids, fn, "ids")
     if (!(is.numeric(ids) && length(ids) >= 1L && all(is.finite(ids)) && all(ids %in% x$results$id)) || anyDuplicated(ids))
@@ -885,7 +892,7 @@ param_bootstrap <- function(x, data, config, ids = NULL, top = 5L, by = c("objec
     v <- if (by == "plateau") param_plateau(x)$plateau_mean else x$results[[x$objective]]
     ids <- x$results$id[utils::head(order(v, decreasing = isTRUE(x$maximize), na.last = NA), top)]
   }
-  # seit 1.6.5 (CR2-F-4, Entscheidung 185 K35): Namen p<id> ohne Exponentenschreibweise; ein Name aus include, der
+  # seit 1.6.5: Namen p<id> ohne Exponentenschreibweise; ein Name aus include, der
   # fuer einen Suchpunkt vergeben ist, ist ein Fehler (bis 1.6.4: R Meldung zu doppelten Namen, Python/Julia ersetzten
   # den Suchpunkt still)
   nm_specs <- sprintf("p%d", as.integer(ids))
@@ -893,7 +900,7 @@ param_bootstrap <- function(x, data, config, ids = NULL, top = 5L, by = c("objec
   if (length(dup)) chk_stop("b2.pb_include", fn, dup[1])
   specs <- lapply(ids, function(i) {
     sp <- .as_spec(x$builder(as.list(x$results[i, x$params, drop = FALSE])))
-    # seit 1.6.5 (CR2-F-3, Entscheidung 185 K18): map ersetzt gleiche Aliase der Suche (bis 1.6.4 gewann in R still
+    # seit 1.6.5: map ersetzt gleiche Aliase der Suche (bis 1.6.4 gewann in R still
     # die Zuordnung der Suche, in Python und Julia die angegebene)
     if (!is.null(map)) { m <- sp$map; m[names(map)] <- map; sp$map <- m }
     sp
@@ -919,12 +926,15 @@ param_bootstrap <- function(x, data, config, ids = NULL, top = 5L, by = c("objec
 #' Ratios) in einen t-Wert und p-Wert, korrigiert die p-Werte fuer die Zahl
 #' der Versuche (Bonferroni, Holm, Benjamini-Hochberg-Yekutieli) und rechnet
 #' sie in eine "abgeschlagene" Sharpe Ratio zurueck:
-#' \deqn{SR^{adj} = \Phi^{-1}(1 - p^{adj}/2) / \sqrt{T}.}
+#' \deqn{SR^{adj} = F_{T-1}^{-1}(1 - p^{adj}/2) / \sqrt{T}}
+#' mit der t-Verteilung \eqn{F_{T-1}} mit \eqn{T - 1} Freiheitsgraden (Harvey & Liu
+#' 2015, Gl. 3; mit \code{distribution = "normal"} steht \eqn{\Phi} an ihrer Stelle).
 #' Der Abschlag \eqn{1 - SR^{adj}/SR} zeigt, wie viel der gemessenen
 #' Sharpe Ratio die Suche selbst erklaert.
 #'
 #' Der t-Wert ist \eqn{SR \sqrt{T}} mit der Sharpe Ratio je Periode und
-#' \eqn{T} Perioden, der p-Wert zweiseitig (Normalverteilung). Die
+#' \eqn{T} Perioden, der p-Wert zweiseitig aus derselben Verteilung
+#' (Standard t-Verteilung mit \eqn{T - 1} Freiheitsgraden). Die
 #' abgeschlagene Sharpe Ratio je Periode wird mit \eqn{\sqrt{ppy}}
 #' annualisiert und erhaelt das Vorzeichen von \eqn{SR}. Bei Renditen werden
 #' Spalten ohne Schwankung (Standardabweichung <= 1e-10 je Periode) mit
@@ -950,14 +960,14 @@ param_bootstrap <- function(x, data, config, ids = NULL, top = 5L, by = c("objec
 #' @param ppy Perioden je Jahr, nur bei Vektor-Eingabe (Standard 52 =
 #'   Wochen). Bei Suche oder Matrix wird es wie bei [overfit_pbo()] bestimmt (aus
 #'   dem Datum geschaetzt, sonst 252/52/12 je \code{frequency}).
-#' @param distribution Seit 1.6.5 (Entscheidung 190): Verteilung des t-Werts in beiden
+#' @param distribution Seit 1.6.5: Verteilung des t-Werts in beiden
 #'   Richtungen (p-Wert und Rueckrechnung der abgeschlagenen Sharpe Ratio):
 #'   \code{"t"} (Standard) = t-Verteilung mit \eqn{T - 1} Freiheitsgraden nach Harvey
 #'   & Liu (2015, Gl. 3; braucht \code{n_obs >= 2}); \code{"normal"} =
 #'   Normalverteilung wie bis 1.6.4. Wo der p-Wert unterlaeuft (unter 1e-290),
-#'   rechnet SimLev im Log-Massstab (CR2-I-2; bis 1.6.4 Abschlag \code{-Inf}); die
+#'   rechnet SimLev im Log-Massstab (bis 1.6.4 Abschlag \code{-Inf}); die
 #'   Spalten \code{p} und \code{p_*} zeigen dort 0. Die Korrektur nach Holm und BY
-#'   rechnet ohne Auffuellen der weiteren Tests (CR2-I-1, gleiche Werte).
+#'   rechnet ohne Auffuellen der weiteren Tests (gleiche Werte).
 #' @return data.frame je Punkt, absteigend nach \code{sharpe} sortiert, mit
 #'   \code{id} (Punkt bzw. Spaltennummer; bei Vektoren die Position),
 #'   \code{sharpe} (p. a.), \code{t}, \code{p} und fuer jedes Verfahren
@@ -984,9 +994,9 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
   fn <- "sharpe_haircut"
   .e5_choice(frequency, c("week", "day", "month"), fn, "frequency")   # Pruefung (Meldung auswahl)
   frequency <- match.arg(frequency)
-  .e5_choice(distribution, c("t", "normal"), fn, "distribution")   # seit 1.6.5 (Entscheidung 190)
+  .e5_choice(distribution, c("t", "normal"), fn, "distribution")   # seit 1.6.5
   distribution <- match.arg(distribution)
-  # seit 1.6.4: n_tests ganze Zahl von 1 bis 10^8 (Entscheidung 16; C-017), Sharpe Ratios endlich, n_obs ganze Zahl
+  # seit 1.6.4: n_tests ganze Zahl von 1 bis 10^8, Sharpe Ratios endlich, n_obs ganze Zahl
   if (!is.null(n_tests)) { chk_int1(n_tests, fn, "n_tests", lo = 1); chk_max(n_tests, 1e8, fn, "n_tests") }
   .of_check_common(fn, risk_free)
   if (is.numeric(x) && is.null(dim(x)) && !is.factor(x)) {
@@ -1000,11 +1010,11 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
     sr <- .of_col_metric(rr$R, "sharpe"); Tn <- nrow(rr$R)
     ppy <- rr$ppy; ids <- rr$cols
   }
-  # seit 1.6.4 (K43 T2-N7) mindestens so viele Tests wie Sharpe Ratios (bis dahin still durch deren Zahl ersetzt, das
+  # seit 1.6.4 mindestens so viele Tests wie Sharpe Ratios (bis dahin still durch deren Zahl ersetzt, das
   # Attribut n_tests nannte den angegebenen Wert)
   if (!is.null(n_tests) && n_tests < length(sr)) chk_stop("ut2.n_tests", fn)
   M <- n_tests %||% length(sr)
-  # seit 1.6.5 (Entscheidung 190): Standard t-Verteilung mit T - 1 Freiheitsgraden in beiden Richtungen (Harvey & Liu
+  # seit 1.6.5: Standard t-Verteilung mit T - 1 Freiheitsgraden in beiden Richtungen (Harvey & Liu
   # 2015, Gl. 3); distribution = "normal" rechnet wie bis 1.6.4 mit der Normalverteilung
   if (distribution == "t" && Tn < 2) chk_stop("b2.haircut_t", fn)
   nu <- if (distribution == "t") Tn - 1 else Inf
@@ -1014,7 +1024,7 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
     q <- if (distribution == "t") .sl_qt(pmin(pa, 1) / 2, nu, lower.tail = FALSE) else .sl_qnorm(pmin(pa, 1) / 2, lower.tail = FALSE)
     sign(sr) * q / sqrt(Tn) * sqrt(ppy)
   }
-  # seit 1.6.5 (CR2-I-2, Entscheidung 189 Weg a): wo p unterlaeuft (p < 1e-290), im Log-Massstab ueber die Kerne
+  # seit 1.6.5: wo p unterlaeuft (p < 1e-290), im Log-Massstab ueber die Kerne
   # tail_logp und tail_logp_inv (bis 1.6.4 p = 0, abgeschlagene Sharpe Ratio Inf und Abschlag -Inf)
   low <- p < 1e-290
   lp <- log(p)
@@ -1035,8 +1045,8 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
   out[order(-out$sharpe), ]
 }
 
-# p.adjust(p, method, n = M) fuer p ohne NA, ohne die bis 1.6.4 mit p = 1 aufgefuellten Tests (CR2-I-1, Entscheidung
-# 189): Bonferroni min(1, M p), Holm cummax((M - i + 1) p_(i)), BY cummin(q M / i p_(i)) von oben mit
+# p.adjust(p, method, n = M) fuer p ohne NA, ohne die bis 1.6.4 mit p = 1 aufgefuellten Tests:
+# Bonferroni min(1, M p), Holm cummax((M - i + 1) p_(i)), BY cummin(q M / i p_(i)) von oben mit
 # q = sum(1 / (1:M)) aus dem Kern (ohne Vektor); Bit fuer Bit wie stats::p.adjust ueber die aufgefuellten Werte
 .of_p_adjust <- function(p, method, M) {
   lp <- length(p)
@@ -1048,7 +1058,7 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
            q <- .research_vec(2L, M, numeric(0), 1L)
            pmin(1, cummin(q * M / i * p[o]))[ro] })
 }
-# dasselbe im Log-Massstab (fuer unterlaufende p, CR2-I-2): log der angepassten p-Werte, hoechstens 0
+# dasselbe im Log-Massstab (fuer unterlaufende p): log der angepassten p-Werte, hoechstens 0
 .of_p_adjust_log <- function(lp, method, M) {
   n <- length(lp)
   if (M <= 1) return(lp)

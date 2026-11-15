@@ -12,7 +12,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import _ext
 import math
 import re
 import sys
@@ -70,18 +69,6 @@ def _harvest_md(harvest_day) -> int:
     return min(ok) if ok else 9999
 
 
-def _sim_engine_run(sim: dict, fl: dict, cfg: dict, fr, event_weight, split_thresh, balance_dca, harvest_loss_pot,
-                    liquidate, stopp_date: int, details: bool, harvest_day) -> tuple[dict, float]:
-    """Vorbereitung, Phasen 4 und 5 über den C++-Kern (Termine, Flags, Startgewichte, Tagesschleife
-    und Abschluss des letzten Jahres); Rückgabe (sim, nicht gedeckte Steuerzahlungen in EUR). Setzt
-    fl["flag_harvest"] und fl["tax_regimes"]."""
-    ei = _sim_engine_input(sim, fl, cfg, fr, event_weight, split_thresh, balance_dca, harvest_loss_pot, liquidate,
-                           stopp_date, details, harvest_day)
-    reports = _engine_reports(ei)
-    out = _ext.sim_engine_run(*ei["args"], [r[k] for r in reports for k in _REP_KEYS])
-    return _sim_engine_finish(out, sim, fl, ei, reports, cfg.get("tariff_env") if ei["person"] else None)
-
-
 _REP_KEYS = ("worth", "money", "flows", "total", "share")
 
 
@@ -93,7 +80,7 @@ def _engine_reports(ei: dict) -> list:
 
 def _sim_engine_input(sim: dict, fl: dict, cfg: dict, fr, event_weight, split_thresh, balance_dca, harvest_loss_pot,
                       liquidate, stopp_date: int, details: bool, harvest_day) -> dict:
-    """Eingabe der Tagesengine (seit 1.6.5 eigene Funktion, Paket E: der Studienkern ``_sim_prepared.py`` merkt sie
+    """Eingabe der Tagesengine (seit 1.6.5 eigene Funktion: der Studienkern ``_sim_prepared.py`` merkt sie
     sich je Strategie und tauscht je Pfad nur Kurse und Signale): ``args`` = die ersten 15 Argumente von
     ``_ext.sim_engine_run`` (ohne reports), dazu nm, n, person, tax_regimes."""
     nm = list(fl["flag_assets"])
@@ -169,7 +156,7 @@ def _sim_engine_input(sim: dict, fl: dict, cfg: dict, fr, event_weight, split_th
 
 def _sim_engine_finish(out, sim: dict, fl: dict, ei: dict, reports: list, env) -> tuple[dict, float]:
     """Ergebnis der Tagesengine in sim, fl, Tarifjahre (env), Gebühren und Meldungen übernehmen (seit 1.6.5 eigene
-    Funktion, Paket E); env: Tarifzustand dieses Laufs (None ohne Steuer ``person``)."""
+    Funktion); env: Tarifzustand dieses Laufs (None ohne Steuer ``person``)."""
     nm, flag_date, tax_regimes = ei["nm"], ei["flag_date"], ei["tax_regimes"]
     mk, tt = sim["market"], sim["totals"]
     (status, totals, lots, sells, taxes, px, fee_paid, tax_unpaid, rows, ks, events, err, flags) = out
@@ -262,7 +249,7 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
             _warn(r_sprintf(_MS["3"], a, d0))
         elif code == 4:
             _warn(_MS["4"])
-        elif code == 5 and aux == 3:   # seit 1.6.5 (Paket E): nicht gedeckte Depotgebühr als offene Gebühr
+        elif code == 5 and aux == 3:   # seit 1.6.5: nicht gedeckte Depotgebühr als offene Gebühr
             from ._pruefen import chk_msg
             _warn(chk_msg("e.gebuehr_ungedeckt", _label(aux, ints), r_sprintf("%.2f", d0),
                           fmt_date(int(flag_date[day - 1])), r_sprintf("%.2f", d1), a))
@@ -270,7 +257,7 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
             _warn(r_sprintf(_MS["5"], _label(aux, ints), d0, fmt_date(int(flag_date[day - 1])), d1, a))
         elif code == 6:
             _warn(r_sprintf(_MS["6"], d0, d1) + _MS["6.rest"])
-        elif code == 7:   # seit 1.6.5 (CR2-G-6, K36): Hinweis zu unbrauchbaren event_weight an Ereignistagen
+        elif code == 7:   # seit 1.6.5: Hinweis zu unbrauchbaren event_weight an Ereignistagen
             from ._pruefen import chk_msg
             from ._sim_base import _message
             _message(chk_msg("a.event_gewicht", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
@@ -279,10 +266,10 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
     if err is not None:
         if err[3] == 101:
             _stop(_MS["101"] % r_format1(err[4]))
-        if err[3] == 102:                                     # seit 1.6.4 (A-005, Entscheidung 103)
+        if err[3] == 102:                                     # seit 1.6.4
             from ._pruefen import chk_stop
             chk_stop("fa.nicht_endlich")
-        if err[3] == 103:                                     # seit 1.6.4 (K43 T1-R9)
+        if err[3] == 103:                                     # seit 1.6.4
             from ._pruefen import chk_stop
             chk_stop("ut1.unterlauf")
         _stop(_MS["na"])
@@ -338,13 +325,9 @@ def _sim_engine_detail(code: int, name, aux: int, v, ints, nm, ds: str) -> None:
         out(sp(m["220"], v[0], name))
     elif code == 221:
         out(sp(m["221"], name, v[0]))
-    elif code == 222:
-        out(sp(m["222"], v[0]))
-    elif code == 223:
-        out(sp(m["223"], v[0], name))
     elif code == 224:
         out(sp(m["224"], name, v[0], ds))
-    elif code in (225, 226) and int(aux) == 3:   # seit 1.6.5 (Entscheidung 194): Depotgebühr mit Präfix „Depotgebühr:“
+    elif code in (225, 226) and int(aux) == 3:   # seit 1.6.5: Depotgebühr mit Präfix „Depotgebühr:“
         from ._pruefen import chk_msg
         if code == 225:
             out(chk_msg("a.dt_gebuehr_zahlung", sp("%.2f", v[0]), name, ds))
@@ -367,7 +350,7 @@ def _sim_engine_detail(code: int, name, aux: int, v, ints, nm, ds: str) -> None:
         out(sp(m["231"], v[0], ds))
     elif code == 232:
         out(sp(m["232"], name, fmt_date(int(v[0])), v[1], v[2], v[3], v[4], ds))
-    elif code in (233, 234):   # seit 1.6.5: Zahlung aus dem Geld eines anderen Assets (MA1-2), Depotgebühr (150)
+    elif code in (233, 234):   # seit 1.6.5: Zahlung aus dem Geld eines anderen Assets, Depotgebühr
         from ._pruefen import chk_msg
         if code == 233:
             if int(aux) == 3:

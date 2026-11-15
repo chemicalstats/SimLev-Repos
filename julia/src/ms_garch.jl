@@ -29,7 +29,7 @@ function _ms_garch_check(K, model)
     ok_k = length(kv) == 1 && kv[1] isa Real && !(kv[1] isa Bool)
     if ok_k
         k0 = Float64(kv[1])
-        ok_k = isfinite(k0) && k0 == Float64(SimLev.RFmt.r_round(k0)) && 2 <= k0 <= 64   # seit 1.6.4 bis 64 (B-097)
+        ok_k = isfinite(k0) && k0 == Float64(SimLev.RFmt.r_round(k0)) && 2 <= k0 <= 64   # seit 1.6.4 bis 64
     end
     ok_k || SimLev.chk_stop("b1.m_ms_garch_check_2")   # seit 1.6.4 ohne Wert
     return true
@@ -37,7 +37,7 @@ end
 
 """
 Stationäre Verteilung einer Übergangsmatrix (`.ms_garch_stat`): seit 1.6.5
-(CR2-M-1, Entscheidung 189) direkt im Kern gelöst (`sl_msgarch_stat`; nur bei
+direkt im Kern gelöst (`sl_msgarch_stat`; nur bei
 singulärem System die Potenziteration bis 1.6.4), wie R `.sl_msgarch_stat`.
 """
 function _ms_garch_stat(P)

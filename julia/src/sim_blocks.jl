@@ -25,7 +25,7 @@
 
 _blk_one(x) = _is_num(x) && isfinite(Float64(x))
 
-# Meldungen seit 1.6.4 ohne Eingabewert (Entscheidung 8 des Nutzers vom 05.11.2026; bis 1.6.3 ", nicht <Wert>")
+# Meldungen seit 1.6.4 ohne Eingabewert (bis 1.6.3 ", nicht <Wert>")
 function _blk_num(who, x, arg, what; mn = 0.0, null_ok = false)
     @nospecialize
     x === nothing && null_ok && return nothing
@@ -52,7 +52,7 @@ end
 function _blk_days(who, x)
     @nospecialize
     x === nothing && return nothing
-    # seit 1.6.4 nur ein Vektor (keine Matrix, mindestens ein Tag; A-047) und die Meldung ohne Eingabewert
+    # seit 1.6.4 nur ein Vektor (keine Matrix, mindestens ein Tag) und die Meldung ohne Eingabewert
     flat = !(x isa AbstractMatrix || (x isa Union{AbstractVector,Tuple} && any(e -> e isa Union{AbstractArray,Tuple}, x)))
     v = flat ? _num_vec(x) : nothing
     if v === nothing || isempty(v) || any(isnan, v) || any(d -> d < 1 || d > 31 || d != r_round(d), v)
@@ -66,13 +66,13 @@ function _blk_days(who, x)
     return x
 end
 
-"Bezugsdatum: Date, DateTime oder Text \"JJJJ-MM-TT\" (seit 1.6.4 wie asset_config(start): keine Zahl, Länge 1 (A-075),
+"Bezugsdatum: Date, DateTime oder Text \"JJJJ-MM-TT\" (seit 1.6.4 wie asset_config(start): keine Zahl, Länge 1,
 Meldung ohne Eingabewert)."
 function _blk_start(who, x)
     @nospecialize
     x === nothing && return nothing
     d = try
-        # seit 1.6.5 (Entscheidung 185 K27) Text nach der Regel von .to_date() (bis 1.6.4 wie as.Date)
+        # seit 1.6.5 Text nach der Regel von .to_date() (bis 1.6.4 wie as.Date)
         _is_date_like(x) ? _start_date(chk_scalar(x), "$who: start") : nothing
     catch
         nothing
@@ -82,8 +82,8 @@ function _blk_start(who, x)
 end
 
 """zvE prüfen wie `.check_taxable_income` in R (sim_base.R) für `income_tariff()` (seit 1.6.4; Fassung von
-`_check_taxable_income` in engine.jl mit Meldungen ohne Eingabewert (Entscheidung 8), Jahresnamen wie R (nur
-ASCII-Leerraum abschneiden, Ganzzahl im R-Bereich; A-034) und leerer Tabelle als Fehler). Seit K43 T1-N5 die
+`_check_taxable_income` in engine.jl mit Meldungen ohne Eingabewert, Jahresnamen wie R (nur
+ASCII-Leerraum abschneiden, Ganzzahl im R-Bereich) und leerer Tabelle als Fehler). Seit 1.6.4 die
 einzige Fassung (auch für simulation() und withdrawal_simulation(); die alte in engine.jl ist gestrichen)."""
 function _blk_check_taxable_income(x, years::Vector{Int}, who::String = "simulation"; plan_ok::Bool = false)
     @nospecialize
@@ -106,7 +106,7 @@ function _blk_check_taxable_income(x, years::Vector{Int}, who::String = "simulat
         kind, col = _column(x.cols[vc])
         kind != :numeric && chk_stop("a.m_check_taxable_income_2", who, names(x)[vc])
         vals = collect(Float64, col)
-        # seit 1.6.5 (CR2-C-2, CR2-D-15): fehlendes Jahr mit eigener Meldung, in allen drei Sprachen gleich
+        # seit 1.6.5: fehlendes Jahr mit eigener Meldung, in allen drei Sprachen gleich
         iy = findfirst(_isna_val, x.cols[yc])
         iy === nothing || chk_stop("a.zve_jahr_na", who, iy, names(x)[yc])
         nms = [yrname(v) for v in x.cols[yc]]
@@ -125,14 +125,12 @@ function _blk_check_taxable_income(x, years::Vector{Int}, who::String = "simulat
     vals !== nothing && isempty(vals) && (vals = nothing)
     (vals === nothing || x isa AbstractMatrix) && chk_stop("a.m_check_taxable_income_3", who, form)
     for (i, v) in enumerate(vals)
-        isfinite(v) || error("$who: taxable_income enthält einen ungültigen Wert" *
-                             (nms !== nothing ? " (für $(nms[i]))" : "") * "; erwartet werden endliche Beträge in EUR.")
+        isfinite(v) || error(chk_msg("a.m_check_taxable_income_4", who, (nms !== nothing ? " (für $(nms[i]))" : "")))
     end
     length(vals) == 1 && nms === nothing && return (all = vals[1], by_year = nothing)
     plan_ok && nms === nothing && return (all = nothing, by_year = nothing, plan = vals)
     if nms === nothing || any(isempty, nms)
-        error("$who: taxable_income mit $(length(vals)) Werten muss nach Kalenderjahren benannt sein; erwartet wird $form" *
-              (nms === nothing ? " (ein Vektor ohne Namen, ein Wert je Planjahr, gilt nur in withdrawal_simulation())" : "") * ".")
+        error(chk_msg("m.check_taxable_income", who, length(vals), form, (nms === nothing ? " (ein Vektor ohne Namen, ein Wert je Planjahr, gilt nur in withdrawal_simulation())" : "")))
     end
     yy = Int[]
     for nm in nms
@@ -143,24 +141,22 @@ function _blk_check_taxable_income(x, years::Vector{Int}, who::String = "simulat
         push!(yy, y)
     end
     for (i, y) in enumerate(yy)
-        y in yy[1:i-1] && chk_stop("a.m_yrname", who, y)
+        y in yy[1:i-1] && chk_stop("m.check_taxable_income_2", who, y)
     end
     miss = [y for y in years if !(y in yy)]
     if !isempty(miss)
-        error("$who: taxable_income fehlt für " * (length(miss) == 1 ? "Simulationsjahr" : "Simulationsjahre") * " " *
-              join(miss, ", ") * " (angegeben: " * join(sort(yy), ", ") * "); je Kalenderjahr der Simulation (" *
-              string(minimum(years)) * " bis " * string(maximum(years)) * ") wird ein Betrag benötigt.")
+        error(chk_msg("m.check_taxable_income_3", who, (length(miss) == 1 ? "Simulationsjahr" : "Simulationsjahre"), join(miss, ", "), join(sort(yy), ", "), minimum(years), maximum(years)))
     end
     return (all = nothing, by_year = Dict{String,Float64}(string(y) => v for (y, v) in zip(yy, vals)))
 end
 
-"Obergrenze des Abstands (A-009): der Schritt in Monaten muss eine R-Ganzzahl sein."
+"Obergrenze des Abstands: der Schritt in Monaten muss eine R-Ganzzahl sein."
 _blk_span_max(unit) = unit == "quarter" ? 715827882 : 2147483647
 
-"""Gebührenangabe vorab prüfen (seit 1.6.4, A-046; R und Python in `.fee_spec`/`_fee_spec`): je Feld eine einzelne
+"""Gebührenangabe vorab prüfen (seit 1.6.4; R und Python in `.fee_spec`/`_fee_spec`): je Feld eine einzelne
 Zahl, nicht NA, endlich (max auch Inf). Unbekannte Felder, negative Werte und min > max meldet `_fee_spec`.
-Gibt die Angabe mit ausgepackten Vektoren der Länge 1 zurück (Entscheidung 4). `fn`, `arg` für Meldungen (seit K43
-T1-R5)."""
+Gibt die Angabe mit ausgepackten Vektoren der Länge 1 zurück. `fn`, `arg` für Meldungen.
+"""
 function _blk_fee_check(x, fn, arg)
     @nospecialize
     x === nothing && return x
@@ -198,7 +194,7 @@ function _blk_print(io::IO, title, rows)
     return nothing
 end
 
-# seit 1.6.5 (CR2-W2-3) fuer 0 und 1e-4 <= |x| < 1e15 ohne Exponentenschreibweise (R: scientific = FALSE)
+# seit 1.6.5 fuer 0 und 1e-4 <= |x| < 1e15 ohne Exponentenschreibweise (R: scientific = FALSE)
 function _blk_fmt(x)
     v = Float64(x)
     return isfinite(v) && (v == 0 || 1e-4 <= abs(v) < 1e15) ? r_format1(v; digits = 15, scientific = false) :
@@ -219,7 +215,7 @@ function _blk_fee_text(x)
     d = Dict(_kvpairs(x))
     g(k) = get(d, k, nothing)
     p = String[]
-    # seit 1.6.5 (CR2-G-5): Nullbeträge und max = Inf erscheinen nicht
+    # seit 1.6.5: Nullbeträge und max = Inf erscheinen nicht
     (g("fixed") === nothing || Float64(g("fixed")) == 0) || push!(p, "$(_blk_fmt(g("fixed"))) EUR")
     (g("percent") === nothing || Float64(g("percent")) == 0) || push!(p, "$(_blk_fmt(g("percent"))) %")
     s = isempty(p) ? "0 EUR" : join(p, " + ")
@@ -257,7 +253,7 @@ end
 
 # ── Konstruktoren ─────────────────────────────────────────────────────────────
 
-# Gemeinsamer Text der neun Baustein-Docstrings (seit 1.6.4 eine Fassung, A-109; bis 1.6.3 neunfach kopiert wie die
+# Gemeinsamer Text der neun Baustein-Docstrings (seit 1.6.4 eine Fassung; bis 1.6.3 neunfach kopiert wie die
 # gemeinsame Rd-Seite ?sim_costs); die Docstrings setzen ihn um ihre Argumente und ihr Beispiel.
 const _BLK_DOC_KOPF = """
 Bausteine für simulation: Kosten, Sparplan, Rebalancing, Splits, Steuern; Fondskosten.
@@ -350,7 +346,7 @@ function sim_costs(order_fee_pos = nothing, dca_fee_pos = nothing; order_fee = o
     custody_fee = _blk_fee_check(custody_fee, "sim_costs", "custody_fee")
     _fee_spec(order_fee, "sim_costs", "order_fee")
     _fee_spec(dca_fee, "sim_costs", "dca_fee")
-    _fee_spec(custody_fee, "sim_costs", "custody_fee")   # seit 1.6.5 (Entscheidung 150)
+    _fee_spec(custody_fee, "sim_costs", "custody_fee")   # seit 1.6.5
     # Feld custody_fee nur, wenn gesetzt (ohne Depotgebühr derselbe Baustein wie bis 1.6.4)
     custody_fee === nothing && return RList("order_fee" => order_fee, "dca_fee" => dca_fee; class = ["SimLevSimCosts"])
     return RList("order_fee" => order_fee, "dca_fee" => dca_fee, "custody_fee" => custody_fee; class = ["SimLevSimCosts"])
@@ -413,7 +409,7 @@ function dca_plan(value_pos = _UNSET, span_pos = _UNSET, days_pos = nothing; val
                   skip = false, fill_deficits = false)
     @nospecialize
     who = "dca_plan"
-    value = chk_scalar(_val(value, nothing))   # Länge 1 wie Einzelwert (Entscheidung 4)
+    value = chk_scalar(_val(value, nothing))   # Länge 1 wie Einzelwert
     span = chk_scalar(_val(span, nothing))
     unit, anchor, start, skip, fill_deficits = (chk_scalar(v) for v in (unit, anchor, start, skip, fill_deficits))
     if !_blk_one(value) || value <= 0
@@ -422,7 +418,7 @@ function dca_plan(value_pos = _UNSET, span_pos = _UNSET, days_pos = nothing; val
     days = _blk_days(who, days)
     unit = _match_arg(unit, ("month", "quarter", "year"))
     anchor = _match_arg(anchor, ("start", "end"))
-    # seit 1.6.4 Obergrenze (A-009); seit K43 T1-R6 eine Meldung (ganz_bis) statt zweier Formen
+    # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
     chk_int1(span, who, "span"; lo = 1, hi = _blk_span_max(unit))
     _blk_start(who, start)
     _blk_lgl(who, skip, "skip")
@@ -519,9 +515,9 @@ function rebalance_plan(span_pos = nothing, days_pos = nothing; span = span_pos,
     days = _blk_days(who, days)
     unit = _match_arg(unit, ("month", "quarter", "year"))
     anchor = _match_arg(anchor, ("start", "end"))
-    # seit 1.6.4 (A-009, mildere Regel bis zur Entscheidung des Nutzers): nothing oder eine einzelne endliche Zahl >= 1
+    # seit 1.6.4 (mildere Regel): nothing oder eine einzelne endliche Zahl >= 1
     # bis zur Obergrenze; gebrochene Werte wie 1.5 laufen weiter wie bisher
-    # seit 1.6.4 ganze Zahl (Entscheidungen 19, 32) bis zur Obergrenze (A-009); seit K43 T1-R6 eine Meldung (ganz_bis)
+    # seit 1.6.4 ganze Zahl bis zur Obergrenze; eine Meldung (ganz_bis)
     chk_int1(span, who, "span"; lo = 1, hi = _blk_span_max(unit), null_ok = true)
     _blk_start(who, start)
     _blk_lgl(who, skip, "skip")
@@ -536,7 +532,7 @@ function rebalance_plan(span_pos = nothing, days_pos = nothing; span = span_pos,
     end
     event_col === nothing && event_weight !== nothing &&
         @warn chk_msg("a.m_rebalance_plan_3")
-    # seit 1.6.4 (A-049): event_weight benannt, je Asset ein Spaltenname (die Spalten prüft simulation())
+    # seit 1.6.4: event_weight benannt, je Asset ein Spaltenname (die Spalten prüft simulation())
     if event_weight !== nothing
         items = _is_mapping(event_weight) ? [String(string(k)) => chk_scalar(v) for (k, v) in _kvpairs(event_weight)] :
                 event_weight isa RVector && event_weight.names !== nothing ?
@@ -582,7 +578,7 @@ println(split_rule([20, 500]))
 function split_rule(thresh_pos = _UNSET; thresh = thresh_pos)
     @nospecialize
     thresh = _val(thresh, nothing)
-    # seit 1.6.5 (CR2-W3-3): benannte Schwellen wie R c(lo = 50, hi = 200) (NamedTuple; Reihenfolge zählt)
+    # seit 1.6.5: benannte Schwellen wie R c(lo = 50, hi = 200) (NamedTuple; Reihenfolge zählt)
     thresh isa NamedTuple && (thresh = collect(values(thresh)))
     st = thresh === nothing ? nothing : _num_vec(thresh)
     if st === nothing || length(st) != 2 || any(isnan, st)
@@ -628,7 +624,7 @@ function income_rate(marginal_rate_pos = _UNSET, soli_rate_pos = 0; marginal_rat
         chk_stop("e.grenzsteuersatz")
     end
     _blk_num(who, soli_rate, "soli_rate", "eine einzelne endliche Zahl >= 0 in Prozent (z. B. 5.5; 0 = ohne Soli)")
-    _blk_frac_warn(who, soli_rate, "soli_rate")   # seit 1.6.5 (CR2-V2-3)
+    _blk_frac_warn(who, soli_rate, "soli_rate")   # seit 1.6.5
     return RList("marginal_rate" => marginal_rate, "soli_rate" => soli_rate; class = ["SimLevIncomeRate"])
 end
 
@@ -648,8 +644,8 @@ $(_BLK_DOC_KOPF)
   Wert je Planjahr (in `simulation()` ein Fehler); nach Kalenderjahren benannt nur mit einem `SimLevResult`
   als `start_value`. Das `income` von `withdrawal_simulation()` zählt nicht zum zvE; einen steuerpflichtigen
   Teil (etwa einer Rente) selbst in `taxable_income` einrechnen.
-- `tariff`: `income_tariff`: `nothing` (Standard: mitgelieferte Datei `system.file("extdata",
-  "steuertarif.csv", package = "SimLev")`, Rechtslage ab VZ 2026), ein Dateipfad (wird beim Anlegen mit
+- `tariff`: `income_tariff`: `nothing` (Standard: neueste mitgelieferte Datei `steuertarif_<VZ>.csv`, derzeit
+  VZ 2026; siehe `tax_tariff`), ein Dateipfad (wird beim Anlegen mit
   `tax_tariff` gelesen) oder ein Objekt aus `tax_tariff`.
 
 $(_BLK_DOC_SCHLUSS)
@@ -696,8 +692,8 @@ println(tax_profile(; harvest = harvest_rule("12-15")))
 function harvest_rule(day_pos = "12-15", loss_pot_pos = true; day = day_pos, loss_pot = loss_pot_pos)
     @nospecialize
     day, loss_pot = chk_scalar(day), chk_scalar(loss_pot)
-    # wie R: nur ASCII-Ziffern, kein Zeilenende (seit 1.6.4, A-012)
-    # seit 1.6.4 Monat 01-12 und Tag 01-31 (Entscheidung 35)
+    # wie R: nur ASCII-Ziffern, kein Zeilenende (seit 1.6.4)
+    # seit 1.6.4 Monat 01-12 und Tag 01-31
     if !(day isa AbstractString) || !occursin(r"^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\z", day) || day >= "12-31"
         chk_stop("a.m_harvest_rule")   # seit 1.6.4 mit den Bereichen (F8)
     end
@@ -786,7 +782,7 @@ function tax_profile(rate_pos = _UNSET; rate = rate_pos, church_tax = 0, sparer_
     end
     _blk_num(who, sparer_pauschbetrag, "sparer_pauschbetrag", "eine einzelne endliche Zahl >= 0 (EUR je Jahr, z. B. 1000; 0 = ohne)")
     _blk_num(who, private_sale_threshold, "private_sale_threshold", "eine einzelne endliche Zahl >= 0 (Freigrenze in EUR, z. B. 1000)")
-    msg = "tax_profile: 'base_rate' muss NULL, eine einzelne endliche Zahl (Basiszins in Prozent, z. B. 2.29; negativ erlaubt) oder der Name einer Spalte in data sein."
+    msg = chk_msg("a.m_tax_profile_3")
     if base_rate isa AbstractString
         isempty(base_rate) && error(msg)
     else
@@ -832,11 +828,10 @@ function funds_costs(fee_pos = 0.95, performance_fee_pos = 5; fee = fee_pos, per
     fee, performance_fee = chk_scalar(fee), chk_scalar(performance_fee)
     for (a, x) in (("fee", fee), ("performance_fee", performance_fee))
         if !_is_num(x) || isnan(Float64(x)) || x < 0 || x > 100
-            error("funds_costs: $a muss eine Zahl in Prozent zwischen 0 und 100 sein (z. B. " *
-                  (a == "fee" ? "0.95 für 0,95 % p. a." : "5 für 5 %") * ").")
+            error(chk_msg("a.m_funds_costs", a, (a == "fee" ? "0.95 für 0,95 % p. a." : "5 für 5 %")))
         end
     end
-    _blk_frac_warn("funds_costs", performance_fee, "performance_fee")   # seit 1.6.5 (CR2-V2-3); fee nicht (0.95 üblich)
+    _blk_frac_warn("funds_costs", performance_fee, "performance_fee")   # seit 1.6.5; fee nicht (0.95 üblich)
     return RList("fee" => fee, "performance_fee" => performance_fee; class = ["SimLevFundsCosts"])
 end
 
@@ -968,7 +963,7 @@ function _sim_from_blocks(costs, dca, rebalance, splits, tax)
     _blk_check(tax, "SimLevTaxProfile", "tax", "tax_profile")
     a = Pair{Symbol,Any}[:order_fee => costs === nothing ? nothing : costs["order_fee"],
                          :dca_fee => costs === nothing ? nothing : costs["dca_fee"]]
-    # seit 1.6.5 (Entscheidung 150)
+    # seit 1.6.5
     (costs !== nothing && get(costs, "custody_fee", nothing) !== nothing) && push!(a, :custody_fee => costs["custody_fee"])
     if dca !== nothing
         append!(a, Pair{Symbol,Any}[:dca_mode => true, :dca_value => dca["value"], :dca_span => dca["span"],
@@ -1119,8 +1114,7 @@ function _sim_check_names(nms, who)
                 chk_stop("a.m_sim_check_names_2", who, k, _sim_path_text())
             continue
         end
-        error("$who: unbekanntes Argument $(isempty(k) ? "ohne Namen" : k) für simulation(); möglich sind " *
-              "$(join(_SIM_TOP, ", ")) sowie Pfade zu Parametern der Bausteine (z. B. \"dca.value\").")
+        error(chk_msg("a.m_sim_check_names_3", who, isempty(k) ? "ohne Namen" : k, join(_SIM_TOP, ", ")))
     end
     return nothing
 end
@@ -1177,7 +1171,7 @@ function _sim_args_set(args, over, who)
     isempty(ov) && return out
     nm = String[p.first for p in ov]
     _sim_check_names(nm, who)
-    # seit 1.6.4 (K43 T1-N1, Entscheidung 21): doppelte Namen sind ein Fehler (bis dahin galt still der letzte)
+    # seit 1.6.4: doppelte Namen sind ein Fehler (bis dahin galt still der letzte)
     for (i, k) in enumerate(nm)
         k in view(nm, 1:i-1) && chk_stop("argument_doppelt", who, k)
     end
@@ -1194,7 +1188,7 @@ function _sim_args_set(args, over, who)
     end
     for b in blocks
         ctor = _sim_block_ctor(b)
-        # seit 1.6.5 (CR2-F-1): ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 Rohfehler)
+        # seit 1.6.5: ein Wert, der kein Baustein ist, ist ein Fehler (bis 1.6.4 Rohfehler)
         cls = Dict("costs" => "SimLevSimCosts", "dca" => "SimLevDcaPlan", "rebalance" => "SimLevRebalancePlan",
                    "splits" => "SimLevSplitRule", "tax" => "SimLevTaxProfile")[b]
         bv = get(out, b, nothing)
@@ -1221,8 +1215,7 @@ function _sim_args_set(args, over, who)
                 bctor
             else
                 cand = [c for c in _SIM_SUB[sname] if all(k -> k in _SIM_BLOCK_PARAMS[c], ks)]
-                isempty(cand) && error("$who: die Pfade $(join(["\"$(p.first)\"" for p in jj], ", ")) passen zu keinem " *
-                                       "Baustein für $sname ($(join(["$c()" for c in _SIM_SUB[sname]], ", "))).")
+                isempty(cand) && error(chk_msg("a.m_sim_args_set_2", who, join(["\"$(p.first)\"" for p in jj], ", "), sname, join(["$c()" for c in _SIM_SUB[sname]], ", ")))
                 cand[1]
             end
             sf = sctor == bctor ? _sim_fields(base) : Pair{String,Any}[]
@@ -1236,7 +1229,7 @@ function _sim_args_set(args, over, who)
     return out
 end
 
-"""`simulation()` mit aufgelösten sim_args aufrufen (R: `.sim_call`); seit 1.6.5 (Paket E, Entscheidung 176) in einer
+"""`simulation()` mit aufgelösten sim_args aufrufen (R: `.sim_call`); seit 1.6.5 in einer
 Studie über den Studienkern (sim_prepared.jl), bitgleich."""
 _sim_call(data, strategy, args) = _STUDY_ON[] ? _sim_call_study(data, strategy, args) :
                                   simulation(data, strategy; (Symbol(k) => v for (k, v) in args)...)

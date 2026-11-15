@@ -37,6 +37,8 @@
  * Julia entfaellt seit 1.6.4; Engine::open_lots_* nutzt nur R. Ebenso simlev_c_hmm_forward_backward ohne Aufrufer im
  * Paket.)
  * Fonds-Wrapper (wrapper_core_impl.h), seit 1.5.1: simlev_c_wrapper_nav.
+ * Indikatorbibliothek (indicator_core_impl.h), seit 1.6.6: simlev_c_ind_mask (Handelstage einer Spalte, ppy) und
+ * simlev_c_indicator (eine Methode auf m x k Spalten).
  *
  * Tagesengine (engine_core_impl.h): eigener Zustand im Kern, flache Eingabe (struct Input); Julia
  * uebergibt Zeiger, Laengen und Skalare und holt die Ergebnisse ueber simlev_c_engine_* (julia/src/sim_engine.jl).
@@ -134,7 +136,7 @@ template <class... A> [[noreturn]] inline void badcall(const char* fmt, A... a) 
 #pragma GCC diagnostic pop
 #endif
 
-/* Ergebnisfelder der Kerne: Speicher je Thread, vor jedem Kern und (seit 1.6.5, CR1-5) nach ihm geleert */
+/* Ergebnisfelder der Kerne: Speicher je Thread, vor jedem Kern und (seit 1.6.5) nach ihm geleert */
 struct Alloc {
     std::deque<std::vector<double>> store;
     bool flag = false, has_flag = false;
@@ -168,7 +170,7 @@ inline Alloc& alloc() {
 }
 
 /* Kern ausfuehren; Ausnahmen in Rueckgabecodes umsetzen (Text in last_error(), nur bei Fehler gesetzt) */
-/* Leert den Speicher beim Verlassen von run, auch im Fehlerweg (seit 1.6.5, CR1-5: bis 1.6.4 blieben die
+/* Leert den Speicher beim Verlassen von run, auch im Fehlerweg (seit 1.6.5: bis 1.6.4 blieben die
  * Ergebnisfelder bis zum nächsten Kernaufruf desselben Threads belegt, z. B. 93 MB nach wd_simulate mit 60 000
  * Pfaden); die Exporte kopieren die Felder schon innerhalb von f */
 struct AllocRelease {
@@ -234,6 +236,10 @@ typedef cabi::Mat NumMat;
 #include "withdrawal_core_impl.h"
 #include "engine_core_impl.h"   /* Tagesengine (eigener Zustand, ohne Host-Objekte) */
 #include "evaluate_core_impl.h" /* Auswertung von simulation(), xirr */
+/* Indikatorbibliothek (seit 1.6.6): Sicht des Bestands (roll_mean_core, roll_cov_core) auf einen Abschnitt */
+#define SIMLEV_IND_VIEW(p, n) (cabi::vec((p), (cabi::idx_t) (n)))
+#define SIMLEV_IND_PTR(r) ((r).ptr)
+#include "indicator_core_impl.h"
 
 /* ===========================================================================
  * Exportierte Funktionen (Praefix simlev_c_). Laengen als int64_t, Matrizen spaltenweise.
@@ -259,6 +265,16 @@ SIMLEV_C_EXPORT int simlev_c_qp_box_simplex(const double* Q, int64_t nr, int64_t
     });
 }
 
+SIMLEV_C_EXPORT int simlev_c_qp_max_ratio(const double* Q, int64_t nr, int64_t nc, const double* m, int64_t nm,
+                                          double rf, const double* lo, int64_t nlo, const double* hi, int64_t nhi,
+                                          double* out) {
+    return cabi::run([&] {
+        cabi::Vec w = simlev::qp_max_ratio(cabi::mat(Q, (int) nr, (int) nc), cabi::vec(m, nm), rf, cabi::vec(lo, nlo),
+                                           cabi::vec(hi, nhi));
+        cabi::put(out, nc, w.ptr, w.len, "qp_max_ratio", "w");
+    });
+}
+
 SIMLEV_C_EXPORT int simlev_c_min_cvar_core(const double* R, int64_t T, int64_t N, double alpha, const double* lo,
                                            int64_t nlo, const double* hi, int64_t nhi, const double* w0, int64_t nw0,
                                            double zeta0, const double* sc, int64_t nsc, int64_t maxit, double* out) {
@@ -266,7 +282,7 @@ SIMLEV_C_EXPORT int simlev_c_min_cvar_core(const double* R, int64_t T, int64_t N
         cabi::Vec x = simlev::min_cvar_core(cabi::mat(R, (int) T, (int) N), alpha, cabi::vec(lo, nlo),
                                             cabi::vec(hi, nhi), cabi::vec(w0, nw0), zeta0, cabi::vec(sc, nsc),
                                             (int) maxit);
-        cabi::put(out, N + 1, x.ptr, x.len, "min_cvar_core", "x");   // seit 1.6.5: N Gewichte + Grenzmerker (K39)
+        cabi::put(out, N + 1, x.ptr, x.len, "min_cvar_core", "x");   // seit 1.6.5: N Gewichte + Grenzmerker
     });
 }
 
@@ -307,6 +323,38 @@ SIMLEV_C_EXPORT int simlev_c_roll_cov_core(const double* x, int64_t mx, const do
     return cabi::run([&] {
         cabi::Vec r = simlev::roll_cov_core(cabi::vec(x, mx), cabi::vec(y, my), n);
         cabi::put(out, mx, r.ptr, r.len, "roll_cov_core", "out");
+    });
+}
+
+/* Indikatorbibliothek (seit 1.6.6, indicator_core_impl.h). Handelstage einer Spalte: x (m), filled (m, 0/1) oder NULL,
+ * day (m Tagesnummern) oder NULL, mode 0 Vektor / 1 auto / 2 filled / 3 all -> mask (m, 0/1; bei mode 0 auch NULL),
+ * counts (5), ppy (1) */
+SIMLEV_C_EXPORT int simlev_c_ind_mask(const double* x, int64_t m, const int32_t* filled, const double* day, int mode,
+                                      int32_t* mask, double* counts, double* ppy) {
+    return cabi::run([&] {
+        if (m < 0) cabi::badcall("ind_mask: Laenge negativ");
+        int64_t c[simlev::ind::Z_N];
+        simlev::ind::trading_mask(x, m, filled, day, mode, mask, c, ppy);
+        for (int k = 0; k < simlev::ind::Z_N; ++k) counts[k] = (double) c[k];
+    });
+}
+
+/* Eine Methode: X (m x k, spaltenweise), trading (m x k, 0/1) oder NULL, day (m) oder NULL, par (n_par, NaN = nicht
+ * gesetzt) -> out (m x n_out), info (4: Anlauf, laengster Abschnitt, ppy, seit 1.6.6 Zeilen
+ * ohne Schwankung) */
+SIMLEV_C_EXPORT int simlev_c_indicator(int fam, int method, const double* X, int64_t m, int k, const int32_t* trading,
+                                       const double* day, const double* par, int n_par, double* out, int n_out,
+                                       double* info) {
+    return cabi::run([&] {
+        if (m < 0 || k < 1 || n_par < 0 || n_out < 1) cabi::badcall("indicator: Abmessungen passen nicht");
+        simlev::ind::Call c;
+        c.fam = fam; c.method = method;
+        c.X = X; c.m = m; c.k = k;
+        c.trading = trading; c.day = day;
+        c.par = par; c.n_par = n_par;
+        c.out = out; c.n_out = n_out;
+        c.info = info;
+        simlev::ind::run(c);
     });
 }
 
@@ -471,7 +519,7 @@ SIMLEV_C_EXPORT int64_t simlev_c_wd_tariff_count(const double* M, int64_t N) {
 
 SIMLEV_C_EXPORT int simlev_c_wd_tariff_compact(const double* M, int64_t N, int64_t ny, int64_t nkeep, double* out) {
     return cabi::run([&] {
-        if (ny < 0) cabi::badcall("wd_tariff_compact: Abmessungen passen nicht");   // seit 1.6.5 (CR1-Y9-1)
+        if (ny < 0) cabi::badcall("wd_tariff_compact: Abmessungen passen nicht");   // seit 1.6.5
         if (N < 0 || simlev::wd_tariff_count(N, M) != nkeep) cabi::badcall("wd_tariff_compact: Zahl der Zeilen passt nicht");
         simlev::wd_tariff_compact(N, M, ny, nkeep, out);
     });
@@ -524,7 +572,7 @@ SIMLEV_C_EXPORT int simlev_c_engine_run(void* h, int64_t n, int64_t na, const do
     return rcode != 0 ? 6 : SIMLEV_C_OK;
 }
 
-/* Vorbereiteter Kernlauf (seit 1.6.5, Paket E, Entscheidung 176; evaluate_core_impl.h simlev_run::run_prepared):
+/* Vorbereiteter Kernlauf (seit 1.6.5; evaluate_core_impl.h simlev_run::run_prepared):
  * Tagesengine und Auswertung in einem Aufruf (Julia: src/sim_prepared.jl). h aus simlev_c_engine_new, he aus
  * simlev_c_eval_new; Eingaben der Engine wie simlev_c_engine_run, dazu die Teile der Auswertung ohne den Lauf: day (n),
  * filled nullptr oder n Werte 0/1, sc[3] start_date, stopp_date, start_value; rf nullptr oder n_rf Werte, rf_ok.

@@ -1,4 +1,4 @@
-# Toleranzstufe des Stufenmodells (SimLev-Entwicklung Teil I Abschnitt 2; Entscheidungen 124 und 152, seit 1.6.4).
+# Toleranzstufe des Stufenmodells (SimLev-Entwicklung Teil I Abschnitt 2; seit 1.6.4).
 # Gelesen von tests/lib/reftree.py (Python) und tests/lib/faelle.jl (Julia) beim Vergleich der Referenzfälle (Modulformat).
 #
 # Je Zeile eine Regel: fall, pfad, funktion, toleranz (durch Tabulator getrennt; Zeilen mit # und Leerzeilen zählen nicht).

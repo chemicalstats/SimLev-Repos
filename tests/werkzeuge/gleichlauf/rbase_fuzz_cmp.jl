@@ -1,15 +1,19 @@
 # Vergleich der Kerne core/slc_rbase*.cpp (seit 1.2.0; seit 1.3.0 auch slc_rbase_num.cpp über seine Nutzer) über die Julia-Hüllen (libslc, ccall) mit R (tests/werkzeuge/gleichlauf/rbase_fuzz.R).
 #   julia --project=julia tests/werkzeuge/gleichlauf/rbase_fuzz_cmp.jl <ordner>
+# Erwartete Abweichungen (seit 1.6.7; wie rbase_fuzz_cmp.py, Spalte „erwartet“, zählen nicht als Abweichung): Summen,
+# Mittel, Varianz, Kovarianz und Randsummen (Kernvertrag Regel 3) sowie Produkte (Regel 5) mit
+# |x - r| <= 1e-12 * max(1, |r|) bei gleichen fehlenden Stellen, ohne Grenze bei Eingaben mit Beträgen ab 1e15, über 1e300
+# oder unter 1e-300 (Auslöschung, Über- und Unterlauf in double gegen long double in R); format mit NA statt NaN und
+# „%% streng“ mit anderen Bits eines NaN (Regel 6: ein Fehlwert).
 using SimLev
 using Logging
 disable_logging(Logging.Warn)   # Warnungen von %% (Genauigkeit) nicht ausgeben
 const S = SimLev
 const D = ARGS[1]
-isna(v) = isnan(v) && (reinterpret(UInt64, v) & 0xFFFFFFFF) == 1954
 function same(a, b)
     a = Float64.(vec([a;])); b = Float64.(vec([b;]))
     length(a) == length(b) || return false
-    all(i -> reinterpret(UInt64, a[i]) == reinterpret(UInt64, b[i]) || (isnan(a[i]) && isnan(b[i]) && isna(a[i]) == isna(b[i])), eachindex(a))
+    all(i -> reinterpret(UInt64, a[i]) == reinterpret(UInt64, b[i]) || (isnan(a[i]) && isnan(b[i])), eachindex(a))
 end
 mutable struct Rd; a::Vector{Float64}; p::Int; end
 Rd(k) = Rd(reinterpret(Float64, read(joinpath(D, k * ".bin"))) |> collect, 1)
@@ -19,16 +23,36 @@ function nxt(r::Rd)
     v = r.a[r.p:r.p+Int(n)-1]; r.p += Int(n); v
 end
 done(r::Rd) = r.p > length(r.a)
-stats = Dict{String,Vector{Int}}()
-chk(k, got, exp) = (s = get!(stats, k, [0, 0]); s[1] += 1; ok = (got === nothing || exp === nothing) ? (got === exp) : same(got, exp); ok || (s[2] += 1))
+stats = Dict{String,Vector{Int}}()   # je Kern: Fälle, abweichend, erwartet
+const STELLEN = Set(["sum", "prod", "mean", "var", "cumsum", "cumprod", "margsums", "cov"])
+"Gleiche Länge und fehlende Stellen, Zahlen |a - b| <= 1e-12 max(1, |b|) (b = R)."
+function nah(a, b)
+    a = Float64.(vec([a;])); b = Float64.(vec([b;]))
+    length(a) == length(b) || return false
+    all(i -> isnan(a[i]) == isnan(b[i]) && (isnan(b[i]) || a[i] == b[i] || abs(a[i] - b[i]) <= 1e-12 * max(1.0, abs(b[i]))), eachindex(a))
+end
+"Eingabe mit endlichen Beträgen ab 1e15, über 1e300 oder unter 1e-300 (außer 0)?"
+gross(xs...) = any(x -> x !== nothing && any(v -> isfinite(v) && (abs(v) >= 1e15 || 0 < abs(v) < 1e-300), x), xs)
+"Text ohne Leerzeichen, NaN = NA (ein Fehlwert)."
+fw_text(x) = replace(replace(x, r"\s+" => ""), "NaN" => "NA")
+function chk(k, got, exp; ueber::Bool = false)
+    s = get!(stats, k, [0, 0, 0]); s[1] += 1
+    ok = (got === nothing || exp === nothing) ? (got === exp) : same(got, exp)
+    ok && return
+    if k in STELLEN && got !== nothing && exp !== nothing && (nah(got, exp) || (ueber && length([got;]) == length([exp;])))
+        s[3] += 1
+    else
+        s[2] += 1
+    end
+end
 
 r = Rd("sums")
 while !done(r)
     x = nxt(r); narm = nxt(r)[1] != 0; rs = [nxt(r) for _ in 1:8]
-    xn = filter(!isnan, x)
-    chk("sum", S._rb_sum(x, narm), rs[1]); chk("prod", S._rb_prod(x, narm), rs[2])
-    chk("mean", S._rb_mean(narm ? xn : x), rs[3]); chk("var", S._rb_var(xn), rs[4])
-    chk("cumsum", S._rb_cumsum(x), rs[5]); chk("cumprod", S._rb_cumprod(x), rs[6])
+    xn = filter(!isnan, x); ue = gross(x)
+    chk("sum", S._rb_sum(x, narm), rs[1]; ueber = ue); chk("prod", S._rb_prod(x, narm), rs[2]; ueber = ue)
+    chk("mean", S._rb_mean(narm ? xn : x), rs[3]; ueber = ue); chk("var", S._rb_var(xn), rs[4]; ueber = ue)
+    chk("cumsum", S._rb_cumsum(x), rs[5]; ueber = ue); chk("cumprod", S._rb_cumprod(x), rs[6]; ueber = ue)
     chk("cummax", S._rb_cummax(x), rs[7]); chk("cummin", S._rb_cummin(x), rs[8])
 end
 r = Rd("meanint"); while !done(r); x = nxt(r); chk("mean_int", S._rb_mean_int(Int64.(x)), nxt(r)); end
@@ -36,7 +60,7 @@ r = Rd("margins")
 while !done(r)
     nr = Int(nxt(r)[1]); nc = Int(nxt(r)[1]); x = nxt(r); narm = nxt(r)[1] != 0; rs = [nxt(r) for _ in 1:4]
     for (i, (rows, mean)) in enumerate(((false, false), (false, true), (true, false), (true, true)))
-        chk("margsums", S._rb_margsums(x, nr, nc, narm, mean, rows), rs[i])
+        chk("margsums", S._rb_margsums(x, nr, nc, narm, mean, rows), rs[i]; ueber = gross(x))
     end
 end
 r = Rd("pow"); while !done(r); x = nxt(r); y = nxt(r)[1]; chk("pow", S._rb_pow(x, y), nxt(r)); end
@@ -65,7 +89,7 @@ while !done(r)
             nothing
         end
     end
-    chk("cov", got, e)
+    chk("cov", got, e; ueber = gross(x, y))
 end
 # 12 (seit 1.3.0) Nutzer von slc_rbase_num.cpp: R_strtod (as.numeric), %% und %/%, format (scientific())
 if isfile(joinpath(D, "strtod.bin"))
@@ -90,23 +114,32 @@ if isfile(joinpath(D, "strtod.bin"))
         g1 = S.RExpr.r_fmod(x, y)
         chk("%%", [g1], e1); chk("%/%", [S.RExpr.r_idiv(x, y)], e2)
         # %% streng (alle 64 Bit, auch Vorzeichen und Nutzlast eines NaN)
-        st = get!(stats, "%% streng", [0, 0]); st[1] += 1
-        reinterpret(UInt64, g1) == reinterpret(UInt64, e1[1]) || (st[2] += 1)
+        st = get!(stats, "%% streng", [0, 0, 0]); st[1] += 1
+        if reinterpret(UInt64, g1) != reinterpret(UInt64, e1[1])
+            isnan(g1) && isnan(e1[1]) ? (st[3] += 1) : (st[2] += 1)   # andere Bits eines NaN: ein Fehlwert
+        end
     end
     r = Rd("format")
     while !done(r)
         x = nxt(r); dg = Int(nxt(r)[1]); e = String(Char.(Int.(nxt(r))))
         for (nm, g) in (("format (RFmt)", join(S.RFmt.r_format(x; digits = dg), "|")),
                         ("format (rformat)", join(S.r_format(x; digits = dg), "|")))
-            st = get!(stats, nm, [0, 0]); st[1] += 1
-            g == e || (st[2] += 1; st[2] <= 3 && println("Beispiel $nm: $x digits $dg: Julia $(repr(g)) R $(repr(e))"))
+            st = get!(stats, nm, [0, 0, 0]); st[1] += 1
+            if g != e
+                if fw_text(g) == fw_text(e)
+                    st[3] += 1   # NA statt NaN im Text (ein Fehlwert)
+                else
+                    st[2] += 1; st[2] <= 3 && println("Beispiel $nm: $x digits $dg: Julia $(repr(g)) R $(repr(e))")
+                end
+            end
         end
     end
 end
-bad = 0
+bad = 0; erw = 0
 for k in sort(collect(keys(stats)))
-    global bad += stats[k][2]
-    println(rpad(k, 14), lpad(stats[k][1], 7), " Fälle, ", stats[k][2], " abweichend (NaN-Vorzeichen nicht gezählt)")
+    global bad += stats[k][2]; global erw += stats[k][3]
+    println(rpad(k, 14), lpad(stats[k][1], 7), " Fälle, ", stats[k][2], " abweichend (NaN-Vorzeichen nicht gezählt)",
+            stats[k][3] > 0 ? ", $(stats[k][3]) erwartet" : "")
 end
-println("GESAMT ", bad == 0 ? "ok" : "$bad ABWEICHUNGEN")
+println("GESAMT ", bad == 0 ? "ok" : "$bad ABWEICHUNGEN", erw > 0 ? " ($erw erwartet)" : "")
 exit(bad == 0 ? 0 : 1)

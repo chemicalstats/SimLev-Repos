@@ -40,6 +40,7 @@
     col <- columns[i]
     xv <- as.numeric(data[[col]])
     mk <- .ind_spalte_maske(fn, col, xv, data, day, trading_days)
+    if (!is.null(mk$x)) xv <- mk$x   # seit 1.6.7 Rolle "stufe": Vorwert in Luecken, alle Zeilen mit Wert
     .ind_kurs(xv, fn, "positiv", col)
     xs[[i]] <- xv
     ms[[i]] <- mk$mask

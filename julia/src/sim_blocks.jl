@@ -6,14 +6,14 @@
 # R-print-Methode:
 #
 #   sim_costs(order_fee, dca_fee)                                        → costs
-#   dca_plan(value, span; days, unit, anchor, start, skip, fill_deficits) → dca
+#   dca_plan(value, span; days, unit, anchor, start, skip, fill_deficits, drawdown) → dca
 #   rebalance_plan(span, days; unit, anchor, start, skip, thresh, thresh_type,
 #                  event_col, event_mode, event_weight)                   → rebalance
 #   split_rule(thresh)                                                   → splits
 #   tax_profile(rate; church_tax, sparer_pauschbetrag, private_sale_threshold,
 #               base_rate, guenstigerpruefung, income, harvest)          → tax
 #     income_rate(marginal_rate, soli_rate), income_tariff(taxable_income, tariff),
-#     harvest_rule(day, loss_pot)
+#     harvest_rule(day, loss_pot, cost_check)
 #
 # `nothing` heißt aus. `_sim_from_blocks` übersetzt die Bausteine in die internen
 # Werte der Engine (`_simulation_flat`), die unverändert rechnet.
@@ -307,7 +307,7 @@ $(_BLK_DOC_KOPF)
 # Argumente
 - `order_fee`: `sim_costs`: Ordergebühr: `nothing` (keine, Standard), eine Zahl (feste Gebühr in EUR je Order)
   oder `RList("fixed" => …, "percent" => …, "min" => …, "max" => …)` mit `fixed`, `min`, `max` in EUR und
-  `percent` in Prozent des Ordervolumens, z. B. `(fixed = 4.9, percent = 0.25, max = 59)`. Die Gebühr erhöht
+  `percent` in Prozent des Ordervolumens, z. B. `(fixed = 4.9, percent = 0.25, max = 59)`. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): `min` und `max` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Die Gebühr erhöht
   beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim Verkauf den Erlös
   (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum Spread je Asset (`spread` in
   `asset_config`; einen Spread für die ganze Simulation gibt es nicht). Unbekannte Listenfelder (z. B. `fix`
@@ -324,7 +324,7 @@ $(_BLK_DOC_KOPF)
   Betrag in EUR je Jahr) oder `(fixed = …, percent = …, min = …, max = …)` mit `percent` in Prozent p. a. des
   Depotwerts (Geld und Bestände zum Kurs) am 31.12. Abgerechnet wird an jedem 31.12. im Zeitraum, im ersten
   (angebrochenen) Jahr anteilig nach Kalendertagen; ein angebrochenes letztes Jahr (Ende vor dem 31.12.) wird am
-  letzten Tag anteilig nach Kalendertagen abgerechnet.
+  letzten Tag anteilig nach Kalendertagen abgerechnet. Der Jahresbetrag wird wie bei `order_fee` begrenzt (min(max(fixed + percent / 100 · Depotwert, min), max)) und erst danach in angebrochenen Jahren nach Kalendertagen gekürzt.
   Gezahlt wird zuerst aus den Geldbeständen der Assets (absteigend nach Wert), dann durch Verkauf wie eine
   Steuerzahlung (mit Ordergebühr und Steuer auf den Veräußerungsgewinn; die Depotgebühr selbst mindert keine
   Steuer, § 20 Abs. 9 EStG). Sie zählt in `fees_paid` und mindert Depotwert und Rendite; `details = true` zeigt
@@ -354,7 +354,8 @@ end
 
 """
     dca_plan(value, span; days = nothing, unit = ("month", "quarter", "year"),
-             anchor = ("start", "end"), start = nothing, skip = false, fill_deficits = false)
+             anchor = ("start", "end"), start = nothing, skip = false, fill_deficits = false,
+             drawdown = ("twr_index", "worth"))
 
 $(_BLK_DOC_KOPF)
 
@@ -390,6 +391,10 @@ $(_BLK_DOC_KOPF)
   (`share`) verteilt, renormiert über die aktiven Assets — 70:30 bleibt 70:30, unabhängig von der Depot-Drift.
   `true`: Die Rate wirkt als Mini-Rebalancing — sie füllt zuerst die Wert-Defizite zu den Strategie-Zielen;
   ein Rest wird nach Strategie-Gewichten verteilt.
+- `drawdown`: `dca_plan`: Grundlage der Drawdowns (und von `max_drawdown`, Ulcer, Calmar, Martin, Serenity) mit
+  Sparplan: `"twr_index"` (Standard) = zeitgewichteter Wertindex (Einzahlungen heben keinen Verlust auf, die
+  Rendite dazu ist `ttwror`) oder `"worth"` = Depotwert mit Einzahlungen (die Rendite dazu ist `cagr`). Ohne
+  Sparplan gilt immer der Depotwert. Seit 1.7.0; bis 1.6.6 hing die Grundlage vom ersten Zufluss in den Daten ab.
 
 $(_BLK_DOC_SCHLUSS)
 
@@ -406,25 +411,30 @@ println(r["worth"][end], " ", r["invested"][end])
 """
 function dca_plan(value_pos = _UNSET, span_pos = _UNSET, days_pos = nothing; value = value_pos, span = span_pos,
                   days = days_pos, unit = ("month", "quarter", "year"), anchor = ("start", "end"), start = nothing,
-                  skip = false, fill_deficits = false)
+                  skip = false, fill_deficits = false, drawdown = ("twr_index", "worth"))
     @nospecialize
     who = "dca_plan"
     value = chk_scalar(_val(value, nothing))   # Länge 1 wie Einzelwert
     span = chk_scalar(_val(span, nothing))
-    unit, anchor, start, skip, fill_deficits = (chk_scalar(v) for v in (unit, anchor, start, skip, fill_deficits))
+    unit, anchor, start, skip, fill_deficits, drawdown = (chk_scalar(v) for v in (unit, anchor, start, skip,
+                                                                                  fill_deficits, drawdown))
     if !_blk_one(value) || value <= 0
         chk_stop("a.m_one", who)
     end
     days = _blk_days(who, days)
-    unit = _match_arg(unit, ("month", "quarter", "year"))
-    anchor = _match_arg(anchor, ("start", "end"))
+    unit = _match_arg(unit, ("month", "quarter", "year"); fn = "dca_plan", arg = "unit")
+    anchor = _match_arg(anchor, ("start", "end"); fn = "dca_plan", arg = "anchor")
     # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
     chk_int1(span, who, "span"; lo = 1, hi = _blk_span_max(unit))
     _blk_start(who, start)
     _blk_lgl(who, skip, "skip")
     _blk_lgl(who, fill_deficits, "fill_deficits")
-    return RList("value" => value, "span" => span, "days" => days, "unit" => unit, "anchor" => anchor,
-                 "start" => start, "skip" => skip, "fill_deficits" => fill_deficits; class = ["SimLevDcaPlan"])
+    # seit 1.6.7: Grundlage der Drawdowns; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+    drawdown = _match_arg(drawdown, ("twr_index", "worth"); fn = "dca_plan", arg = "drawdown")
+    x = RList("value" => value, "span" => span, "days" => days, "unit" => unit, "anchor" => anchor,
+              "start" => start, "skip" => skip, "fill_deficits" => fill_deficits; class = ["SimLevDcaPlan"])
+    drawdown != "twr_index" && (x["drawdown"] = drawdown)
+    return x
 end
 
 """
@@ -477,7 +487,8 @@ $(_BLK_DOC_KOPF)
   % sein). `"relative"`: Prozent des Zielgewichts (25 = Ziel 40 % darf 30--50 % sein).
 - `event_col`: Character oder `nothing`. Name einer logischen Spalte in `data`, die ereignisbasiertes
   Rebalancing auslöst (siehe `rebalance_trigger`); fehlt die Spalte, bricht `simulation()` mit Fehler ab. Kein
-  Rebalancing am ersten Tag und (mit `liquidate`) am Liquidationstag. Standard: `nothing`.
+  Rebalancing am ersten Tag und (mit `liquidate`) am Liquidationstag. Auslöser und Gewichte am Tag t wirken zum Kurs von t; Spalten, die den Schlusskurs von t enthalten,
+  vorher um einen Tag verschieben. Standard: `nothing`.
 - `event_mode`: `"additional"` (Standard: zusätzlich zu den Terminen) oder `"replace"` (nur an Ereignistagen,
   die Termine entfallen; siehe `skip`). Ohne `event_col` wirkungslos (Warnung, wenn angegeben).
 - `event_weight`: Benannter Character-Vektor oder benannte Liste oder `nothing`: je Asset-Name der Name einer
@@ -513,8 +524,8 @@ function rebalance_plan(span_pos = nothing, days_pos = nothing; span = span_pos,
         chk_scalar(v) for v in (span, unit, anchor, start, skip, thresh, thresh_type, event_col))
     event_mode isa _Unset || (event_mode = chk_scalar(event_mode))
     days = _blk_days(who, days)
-    unit = _match_arg(unit, ("month", "quarter", "year"))
-    anchor = _match_arg(anchor, ("start", "end"))
+    unit = _match_arg(unit, ("month", "quarter", "year"); fn = "rebalance_plan", arg = "unit")
+    anchor = _match_arg(anchor, ("start", "end"); fn = "rebalance_plan", arg = "anchor")
     # seit 1.6.4 (mildere Regel): nothing oder eine einzelne endliche Zahl >= 1
     # bis zur Obergrenze; gebrochene Werte wie 1.5 laufen weiter wie bisher
     # seit 1.6.4 ganze Zahl bis zur Obergrenze; eine Meldung (ganz_bis)
@@ -523,10 +534,10 @@ function rebalance_plan(span_pos = nothing, days_pos = nothing; span = span_pos,
     _blk_lgl(who, skip, "skip")
     _blk_num(who, thresh, "thresh", "NULL oder eine einzelne endliche Zahl >= 0 in Prozent (z. B. 5)"; null_ok = true)
     _blk_frac_warn(who, thresh, "thresh", 0.2)
-    thresh_type = _match_arg(thresh_type, ("absolute", "relative"))
+    thresh_type = _match_arg(thresh_type, ("absolute", "relative"); fn = "rebalance_plan", arg = "thresh_type")
     event_col === nothing && !(event_mode isa _Unset) &&
         @warn chk_msg("a.m_rebalance_plan")
-    event_mode = _match_arg(_val(event_mode, ("additional", "replace")), ("additional", "replace"))
+    event_mode = _match_arg(_val(event_mode, ("additional", "replace")), ("additional", "replace"); fn = "rebalance_plan", arg = "event_mode")
     if event_col !== nothing && !(event_col isa AbstractString && !isempty(event_col))
         chk_stop("a.m_rebalance_plan_2")
     end
@@ -672,14 +683,22 @@ function income_tariff(taxable_income_pos = _UNSET, tariff_pos = nothing; taxabl
 end
 
 """
-    harvest_rule(day = "12-15", loss_pot = true)
+    harvest_rule(day = "12-15", loss_pot = true, cost_check = true)
 
 $(_BLK_DOC_KOPF)
 
 # Argumente
 - `day`: `harvest_rule`: Termin als `"MM-TT"` (Standard `"12-15"`); genutzt wird der erste Handelstag ab
   diesem Datum, vor dem 31.12. (sonst Fehler). Nur Ziffern 0--9; seit 1.6.4 Monat 01 bis 12 und Tag 01 bis 31.
-- `loss_pot`: `harvest_rule`: Auch den Verlusttopf durch realisierte Gewinne nutzen? Standard `true`.
+  Seit 1.7.0 je Anlage ihr erster eigener Handelstag ab dem Termin; handelt sie bis zum 30.12. nicht mehr, erntet
+  sie an ihrem letzten Handelstag vor dem Termin (Hinweis; bis 1.6.6 entfiel die Ernte des Jahres).
+- `loss_pot`: `harvest_rule`: Auch den Verlusttopf durch realisierte Gewinne nutzen? Standard true: realisierte
+  Gewinne gehen zuerst gegen den Verlusttopf (§ 20 Abs. 6 EStG), die Ernte reicht bis Verlusttopf plus freier
+  Pauschbetrag; seit 1.7.0 nur, wenn sie dabei Pauschbetrag nutzt (den Topf allein zu verbrauchen spart keine
+  Steuer, er verfällt nicht). false: mit Verlusttopf keine Ernte (der Pauschbetrag bliebe ungenutzt).
+- `cost_check`: `harvest_rule`: Nur ernten, wenn die Steuerersparnis (Steuersatz mal genutzter Sparer-
+  Pauschbetrag) den Wertverlust durch Verkauf und Rückkauf (Spread und Ordergebühren beider Seiten, zum Kurs des
+  Tages) übersteigt? Standard true (seit 1.7.0); false erntet wie bis 1.6.6 auch, wenn die Kosten höher sind.
 
 $(_BLK_DOC_SCHLUSS)
 
@@ -689,16 +708,21 @@ using SimLev
 println(tax_profile(; harvest = harvest_rule("12-15")))
 ```
 """
-function harvest_rule(day_pos = "12-15", loss_pot_pos = true; day = day_pos, loss_pot = loss_pot_pos)
+function harvest_rule(day_pos = "12-15", loss_pot_pos = true, cost_check_pos = true; day = day_pos,
+                      loss_pot = loss_pot_pos, cost_check = cost_check_pos)
     @nospecialize
-    day, loss_pot = chk_scalar(day), chk_scalar(loss_pot)
+    day, loss_pot, cost_check = chk_scalar(day), chk_scalar(loss_pot), chk_scalar(cost_check)
     # wie R: nur ASCII-Ziffern, kein Zeilenende (seit 1.6.4)
     # seit 1.6.4 Monat 01-12 und Tag 01-31
     if !(day isa AbstractString) || !occursin(r"^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\z", day) || day >= "12-31"
         chk_stop("a.m_harvest_rule")   # seit 1.6.4 mit den Bereichen (F8)
     end
     _blk_lgl("harvest_rule", loss_pot, "loss_pot")
-    return RList("day" => day, "loss_pot" => loss_pot; class = ["SimLevHarvestRule"])
+    _blk_lgl("harvest_rule", cost_check, "cost_check")
+    x = RList("day" => day, "loss_pot" => loss_pot; class = ["SimLevHarvestRule"])
+    # seit 1.6.7: Prüfung der Kosten; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+    cost_check === true || (x["cost_check"] = false)
+    return x
 end
 
 """
@@ -712,7 +736,9 @@ $(_BLK_DOC_KOPF)
 - `rate`: `tax_profile`: Kapitalertragsteuersatz inkl. Solidaritätszuschlag **in Prozent** (z. B. `26.375` =
   25 % KapESt + 5,5 % Soli), zulässig 0 bis 100. Werte zwischen 0 und 1 (vermutlich ein Anteil) werden mit
   Warnung als Prozent gelesen. Gilt nur ohne Kirchensteuer: `rate` zusammen mit `church_tax > 0` ergibt einen
-  Fehler. Standard: `26.375`.
+  Fehler, seit 1.7.0 auch, wenn eine Studie `church_tax` über den Pfad `"tax.church_tax"` zu einem Profil mit
+  eigenem Satz setzt (bis 1.6.6 wurde der eigene Satz dann still durch den Satz nach § 32d Abs. 1 EStG ersetzt).
+  Standard: `26.375`.
 - `church_tax`: `tax_profile`: Kirchensteuersatz in Prozent (`8` oder `9`; Standard `0`). Setzt den
   Abgeltungsteuersatz nach § 32d Abs. 1 EStG (25 % / (1 + 0,25 k) zuzüglich Solidaritätszuschlag und
   Kirchensteuer), z. B. 27,99 % bei 9 %. Auf die Einkommensteuer (§ 23-Steuer mit `income_rate()`,
@@ -732,7 +758,9 @@ $(_BLK_DOC_KOPF)
   Spalte in `data` mit täglichen Basiszinswerten in Prozent (wie `risk_free`; seit 1.6.4 Zahlen ohne `NA`, Jahre ohne Basiszins
   als 0; für ein Jahr zählt der Wert vom ersten Handelstag, § 18 Abs. 4 InvStG). Zahlen zwischen 0 und 0,05 (vermutlich Anteil)
   werden mit Warnung als Prozent gelesen, für eine Spalte gilt dieselbe Schwelle für den Median; fehlt die
-  Spalte, bricht `simulation()` mit Fehler ab.
+  Spalte, bricht `simulation()` mit Fehler ab. Seit 1.7.0 gibt `simulation()` mit `nothing` und mindestens einem
+  Investmentfonds einen Hinweis aus: ohne Basiszins fehlt die Vorabpauschale, bis zum Verkauf erscheinen
+  Depotwert zu hoch und Steuern zu niedrig (ein Basiszins gilt nicht für alle Jahre).
 - `guenstigerpruefung`: `tax_profile`: Günstigerprüfung nach § 32d Abs. 6 EStG anwenden? Mit `income_rate()`
   wird statt `rate` der persönliche Satz (mit Soli und Kirchensteuer) verwendet, wenn die Belastung
   einschließlich Zuschlagsteuern niedriger ist; ohne Grenzsteuersatz warnt `simulation()` und rechnet mit der
@@ -745,6 +773,10 @@ $(_BLK_DOC_KOPF)
   20-Produkten Gewinne bis zum noch freien Sparer-Pauschbetrag (und mit `loss_pot` bis zur Höhe des
   Verlusttopfs) realisiert und sofort wieder angelegt („Freibetrag ausschöpfen“); Spread und Gebühren fallen
   für Verkauf und Kauf an.
+  Seit 1.7.0 zählen die übrigen Verkäufe des Tages mit (Tages-Batch): reicht der freie Betrag nicht für alle
+  Anlagen, erhält jede den Anteil ihres erntbaren Gewinns (bis 1.6.6 die zuerst genannte alles); geerntet wird
+  nur, wenn dabei Sparer-Pauschbetrag genutzt wird, mit `cost_check` nur, wenn die Steuerersparnis Spread und
+  Gebühren übersteigt, und nicht am Tag der Liquidation (alle Gewinne werden dort ohnehin realisiert).
 
 $(_BLK_DOC_SCHLUSS)
 
@@ -847,12 +879,15 @@ end
 
 function _print_dca_plan(io::IO, x)
     _blk_print(io, "Sparplan (dca_plan)",
-               ["Betrag" => "$(_blk_fmt(x["value"])) EUR je Termin",
-                "Termine" => _blk_sched_text(x["span"], x["unit"], x["days"], x["anchor"]),
-                "Bezugsdatum" => _blk_start_text(x["start"]),
-                "Erster Simulationstag" => _is_true(x["skip"]) ? "ausgelassen" : "mit Termin",
-                "Verteilung" => _is_true(x["fill_deficits"]) ? "zuerst Wert-Defizite auffüllen, Rest nach Strategie-Gewichten" :
-                                "nach Strategie-Gewichten"])
+               vcat(["Betrag" => "$(_blk_fmt(x["value"])) EUR je Termin",
+                     "Termine" => _blk_sched_text(x["span"], x["unit"], x["days"], x["anchor"]),
+                     "Bezugsdatum" => _blk_start_text(x["start"]),
+                     "Erster Simulationstag" => _is_true(x["skip"]) ? "ausgelassen" : "mit Termin",
+                     "Verteilung" => _is_true(x["fill_deficits"]) ? "zuerst Wert-Defizite auffüllen, Rest nach Strategie-Gewichten" :
+                                     "nach Strategie-Gewichten"],
+                    # seit 1.6.7: nur, wenn nicht der Standard (zeitgewichteter Wertindex)
+                    get(x, "drawdown", nothing) == "worth" ? ["Drawdowns" => "auf dem Depotwert (mit Einzahlungen)"] :
+                    Pair{String,String}[]))
 end
 
 function _print_rebalance_plan(io::IO, x)
@@ -891,7 +926,8 @@ function _blk_income_text(x)
 end
 
 _blk_harvest_text(x) = x === nothing ? "nein" :
-    "jährlich ab $(x["day"]), Verlusttopf $(_is_true(x["loss_pot"]) ? "mitgenutzt" : "nicht genutzt")"
+    "jährlich ab $(x["day"]), Verlusttopf $(_is_true(x["loss_pot"]) ? "mitgenutzt" : "nicht genutzt")" *
+    (get(x, "cost_check", true) === false ? ", ohne Kostenprüfung" : "")
 
 function _print_income_rate(io::IO, x)
     _blk_print(io, "Einkommen (income_rate)",
@@ -909,7 +945,9 @@ end
 function _print_harvest_rule(io::IO, x)
     _blk_print(io, "Freibetrag nutzen (harvest_rule)",
                ["Termin" => "jährlich ab $(x["day"]) (MM-TT, nächster Handelstag)",
-                "Verlusttopf" => _is_true(x["loss_pot"]) ? "mitgenutzt" : "nicht genutzt"])
+                "Verlusttopf" => _is_true(x["loss_pot"]) ? "mitgenutzt" : "nicht genutzt",
+                "Kosten" => get(x, "cost_check", true) === false ? "ohne Prüfung" :
+                            "nur ernten, wenn die Steuerersparnis Spread und Gebühren übersteigt"])
 end
 
 function _print_tax_profile(io::IO, x)
@@ -969,7 +1007,10 @@ function _sim_from_blocks(costs, dca, rebalance, splits, tax)
         append!(a, Pair{Symbol,Any}[:dca_mode => true, :dca_value => dca["value"], :dca_span => dca["span"],
                                     :dca_days => dca["days"], :dca_unit => dca["unit"], :dca_anchor => dca["anchor"],
                                     :dca_start => dca["start"], :dca_skip => dca["skip"],
-                                    :balance_dca => dca["fill_deficits"]])
+                                    :balance_dca => dca["fill_deficits"],
+                                    :dca_drawdown => something(get(dca, "drawdown", nothing), "twr_index"),
+                                    # extra: intern (planning_lumpsum_vs_dca, seit 1.6.7)
+                                    :dca_extra => something(get(dca, "extra", nothing), 0.0)])
     end
     if rebalance !== nothing
         events_only = rebalance["event_col"] !== nothing && rebalance["event_mode"] == "replace"
@@ -1002,7 +1043,8 @@ function _sim_from_blocks(costs, dca, rebalance, splits, tax)
         end
         h = tax["harvest"]
         h === nothing || append!(a, Pair{Symbol,Any}[:harvest_mode => true, :harvest_day => h["day"],
-                                                     :harvest_loss_pot => h["loss_pot"]])
+                                                     :harvest_loss_pot => h["loss_pot"],
+                                                     :harvest_cost_check => get(h, "cost_check", true) !== false])
     end
     return a
 end
@@ -1013,12 +1055,12 @@ end
 # („dca.value“, „rebalance.thresh“, „tax.income.marginal_rate“). Alte flache Namen ergeben einen Fehler.
 
 const _SIM_TOP = ("start_value", "costs", "dca", "rebalance", "splits", "tax", "risk_free", "fractions",
-                  "liquidate", "details")
+                  "liquidate", "details", "cash_rate")
 const _SIM_BLOCKS = ["costs" => "sim_costs", "dca" => "dca_plan", "rebalance" => "rebalance_plan",
                      "splits" => "split_rule", "tax" => "tax_profile"]
 const _SIM_BLOCK_PARAMS = Dict{String,Vector{String}}(
     "sim_costs" => ["order_fee", "dca_fee", "custody_fee"],
-    "dca_plan" => ["value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits"],
+    "dca_plan" => ["value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits", "drawdown"],
     "rebalance_plan" => ["span", "days", "unit", "anchor", "start", "skip", "thresh", "thresh_type", "event_col",
                          "event_mode", "event_weight"],
     "split_rule" => ["thresh"],
@@ -1026,7 +1068,7 @@ const _SIM_BLOCK_PARAMS = Dict{String,Vector{String}}(
                       "guenstigerpruefung", "income", "harvest"],
     "income_rate" => ["marginal_rate", "soli_rate"],
     "income_tariff" => ["taxable_income", "tariff"],
-    "harvest_rule" => ["day", "loss_pot"])
+    "harvest_rule" => ["day", "loss_pot", "cost_check"])
 const _SIM_SUB = Dict{String,Vector{String}}("income" => ["income_rate", "income_tariff"], "harvest" => ["harvest_rule"])
 const _SIM_CLASS_CTOR = Dict("SimLevIncomeRate" => "income_rate", "SimLevIncomeTariff" => "income_tariff",
                              "SimLevHarvestRule" => "harvest_rule")
@@ -1150,7 +1192,13 @@ _sim_fget(f, k) = (i = findfirst(p -> p.first == k, f); i === nothing ? nothing 
 function _sim_build(ctor, f, set)
     if ctor == "tax_profile" && !("rate" in set)
         ct = _sim_fget(f, "church_tax")
-        ct isa Real && !isnan(Float64(ct)) && ct > 0 && filter!(p -> p.first != "rate", f)
+        if ct isa Real && !isnan(Float64(ct)) && ct > 0
+            # seit 1.6.7: ein gespeicherter eigener Satz ist wie im direkten Aufruf ein Fehler (bis 1.6.6 still
+            # ersetzt); nur der Standardsatz entfällt
+            r = _sim_fget(f, "rate")
+            r !== nothing && Float64(r) != 26.375 && chk_stop("a.m_tax_profile_2")
+            filter!(p -> p.first != "rate", f)
+        end
     end
     if ctor == "rebalance_plan" && !("event_mode" in set) && _sim_fget(f, "event_col") === nothing
         filter!(p -> p.first != "event_mode", f)

@@ -18,11 +18,10 @@ const DA = SimLev.DeepAnalysis
 const _NA = SimLev.NA
 
 "`is.numeric(x) && is.null(dim(x))`."
-# seit 1.6.5: auch Vector{Any} aus Zahlen (ohne Wahrheitswerte) bzw. missing, wie Python
+# seit 1.6.7 nur Vektoren mit Zahlentyp (auch mit missing): ein Vector{Any} ist wie eine Liste in R und ein
+# Objektfeld in Python keine Renditereihe (Meldung wie dort; 1.6.5 bis 1.6.6 als Zahlen gelesen)
 _is_num_vector(x) = DA._isnum_el(x) ||
-                    (x isa AbstractVector && nonmissingtype(eltype(x)) <: Real && !(nonmissingtype(eltype(x)) <: Bool)) ||
-                    (x isa AbstractVector && !isempty(x) && !(x isa SimLev.RFrame) &&
-                     all(e -> e === missing || (e isa Real && !(e isa Bool)), x))
+                    (x isa AbstractVector && nonmissingtype(eltype(x)) <: Real && !(nonmissingtype(eltype(x)) <: Bool))
 
 "Periodenrenditen aus Ergebnis, data.frame oder Vektor (`.ret_from`): `RList(r, date)`."
 function _ret_from(x, frequency, inflation = nothing)
@@ -34,8 +33,7 @@ function _ret_from(x, frequency, inflation = nothing)
         keep = vcat(true, .!s.filled[2:end])
         d = s.date[keep]; v = s.value[keep]
     else
-        key = frequency == "week" ? DA._key_isoweek(s.date) : DA._key_month(s.date)
-        e = DA._last_of_key(key)
+        e = SimLev.SLib.kal_period_last(Vector{Float64}(s.date), frequency)   # seit 1.6.7 im Kern
         d = s.date[e]; v = s.value[e]
     end
     SimLev.RList("r" => DA._ratio_m1(v), "date" => DA._dates(d[2:end]), "lvl" => v, "ldate" => DA._dates(d))
@@ -52,26 +50,22 @@ function _as_int(x)
     Union{Nothing,Int}[(e isa Real && !(e isa Float64 && isnan(e))) ? Int(trunc(Float64(e))) : nothing for e in a]
 end
 
-"Grenzen wie `cutb()` in `signal_analysis`."
-function _cut_breaks(v, k, br)
-    if br === nothing
-        u = sort(unique(v))
-        if length(u) <= k
-            br = vcat(-Inf, u[2:end], Inf)
-        else
-            p = DA._vecf(SimLev.RStats.seq_len_out(0.0, 1.0, Int(ceil(k + 1))))
-            br = unique(DA._quantile(v, p))
-        end
-    end
-    br = collect(Float64, br)
-    br[1] = -Inf; br[end] = Inf
-    br
-end
+"Übrige Rechnungen von analysis_tests und optimize im Kern (seit 1.6.7, research_vec op 60; Arten in core/research_core_impl.h)."
+_oa_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(60, Float64[Float64(v) for v in x],
+                                                            Float64[art; Float64[Float64(p) for p in par]], nout)
 
-"`cut(v, br, include.lowest = TRUE, right = FALSE)` → (Codes 1-basiert, 0 = NA; Level)."
-function _cut(v, br)
-    res = SimLev.RStats.cut(collect(Float64, v), collect(Float64, br); include_lowest = true, right = false)
-    _factor_codes(res)
+"""Bereiche wie `cutb()` in `signal_analysis` (seit 1.6.7 im Kern, research_vec op 60 Art 1: Grenzen aus wenigen Werten
+bzw. Quantilen, erste -Inf, letzte Inf, Bereiche wie `cut(include.lowest = TRUE, right = FALSE)`) → (Codes 1-basiert,
+0 = NA; Level wie `cut`)."""
+function _cut_bins(v, k, br)
+    vv = Float64[Float64(e) for e in v]
+    bb = br === nothing ? Float64[] : Float64[Float64(e) for e in br]
+    n = length(vv); nb = length(bb)
+    o = _oa_rv(1, vcat(vv, bb), Float64[n, k, nb], 3 + 2 * n + nb)
+    bk = o[3:(2 + Int(o[2]))]
+    o[1] == 1 && SimLev.RStats.cut(vv, bk; include_lowest = true, right = false)   # Fehler von cut wie bisher
+    _, lv = _factor_codes(SimLev.RStats.cut(Float64[], bk; include_lowest = true, right = false))   # Beschriftungen
+    Int[Int(c) for c in o[(4 + n + nb):(3 + 2 * n + nb)]], lv
 end
 "Codes und Level eines Faktors aus `RStats.cut`."
 function _factor_codes(res)
@@ -89,55 +83,27 @@ function _factor_codes(res)
     error(SimLev.chk_msg("m.factor_codes", typeof(res)))
 end
 "`cut(x, k, labels = FALSE)` → Codes 1..k."
-_cut_n(x, k) = DA._vecf(SimLev.RStats.cut(collect(Float64, x), Int(k); labels = false))
+_cut_n(x, k) = Float64.(SimLev.Dependence._cut_n(x, Int(k)))   # Hülle um sl_r_cut_n (wie dependence.jl)
 
-# Langfristige Kovarianz mit Bartlett-Gewichten (R .sa_lrv, seit 1.6.5)
-function _sa_lrv(a, b, L)
-    n = length(a); s = SimLev.r_sum(a .* b)
-    for l in 1:L
-        l < n || continue
-        s = s + (1 - l / (L + 1)) * (SimLev.r_sum(a[l+1:n] .* b[1:n-l]) + SimLev.r_sum(b[l+1:n] .* a[1:n-l]))
-    end
-    s
-end
+# Langfristige Kovarianz mit Bartlett-Gewichten (R .sa_lrv, seit 1.6.5; seit 1.6.7 im Kern, research_vec op 11)
+_sa_lrv(a, b, L) = SimLev.SignalsCore.research_vec(11, vcat(Float64.(vec(a)), Float64.(vec(b))), Float64[length(a), L], 1)[1]
 
-function _st(z)
-    n = length(z); m = SimLev.r_mean(z); sd = SimLev.r_sd(z)
-    Float64[n, m, _median(z), DA._mean_lgl(z .> 0), sd, m / (sd / sqrt(n))]
-end
 const _ST_NAMES = ["n", "mean", "median", "win_rate", "sd", "t"]
-_median(z) = DA._vecf(SimLev.RStats.median(collect(Float64, z)))[1]
-
-"""Welch-Test wie `.sl_welch_test` (R) → (statistic, p.value); p über `SLib.pt`.
-Bei se = 0 (beide Stichproben konstant) NA."""
-function _welch(x, y)
-    x = collect(Float64, x); y = collect(Float64, y)
-    nx, ny = length(x), length(y)
-    ax = SimLev.r_var(x) / nx; ay = SimLev.r_var(y) / ny
-    se2 = ax + ay
-    (isfinite(se2) && se2 > 0) || return (_NA, _NA)
-    tt = (SimLev.r_mean(x) - SimLev.r_mean(y)) / sqrt(se2)
-    nu = (se2 * se2) / ((ax * ax) / (nx - 1) + (ay * ay) / (ny - 1))
-    tt, 2 * SimLev.SLib.pt(-abs(tt), nu)
-end
+# Verfahren des Spread-Tests (Code des Kerns sl_ana_bins) und Beschriftung im Druck (seit 1.6.7)
+const _SA_TEST = Dict(0 => "keiner", 1 => "welch", 2 => "newey_west", 3 => "hansen_hodrick")
+const _SA_TEST_TEXT = Dict("keiner" => "t", "welch" => "Welch-t", "newey_west" => "t nach Newey-West",
+                           "hansen_hodrick" => "t nach Hansen-Hodrick")
 
 """Polynom-Kleinstquadrate wie `.sl_poly_fit` (R): Basis 1, z, ..., z^d mit
-z = (x - mean(x)) / sd(x), Lösung über `SLib.lsfit`; r² = 1 - RSS/TSS → (Modell, R²)."""
+z = (x - mean(x)) / sd(x); r² = 1 - RSS/TSS (seit 1.6.7 im Kern, `sl_ana_polyfit`) → (Modell, R²)."""
 function _poly_lm(df, degree)
     x = DA._f64(df["signal"]); y = DA._f64(df["forward"]); degree = Int(degree)
-    cx = SimLev.r_mean(x); sx = SimLev.r_sd(x)
-    z = (x .- cx) ./ sx
-    X = ones(Float64, length(z), degree + 1)
-    for j in 1:degree
-        X[:, j + 1] = X[:, j] .* z
-    end
+    coef, fitted, basis, r2, _, grad = SimLev.SLib.ana_polyfit(x, y, degree)
     nms = vcat(["(Intercept)"], degree >= 1 ? ["z"] : String[], ["z^$k" for k in 2:degree])
-    f = SimLev.SLib.lsfit(X, y)
-    res = f["residuals"]; d = y .- SimLev.r_mean(y)
-    r2 = 1 - SimLev.r_sum(res .* res) / SimLev.r_sum(d .* d)
-    model = SimLev.RList("coefficients" => SimLev.RVector(f["coefficients"]; names = nms),
-                         "fitted" => f["fitted.values"], "degree" => degree,
-                         "basis" => SimLev.RVector([cx, sx]; names = ["center", "scale"]))
+    # seit 1.6.7 degree = tatsächlicher Grad (höchste Potenz mit geschätztem Koeffizienten; bis 1.6.6 der verlangte)
+    model = SimLev.RList("coefficients" => SimLev.RVector(coef; names = nms),
+                         "fitted" => fitted, "degree" => grad,
+                         "basis" => SimLev.RVector([basis[1], basis[2]]; names = ["center", "scale"]))
     model, r2
 end
 
@@ -168,7 +134,11 @@ Zeit stabil ist. Das ist eine Beschreibung vergangener Muster, kein Nachweis ein
   ohne `filled` die Regel der Indikatoren; Tage ohne Kurs zählen nicht), die Annualisierung kommt aus diesen Tagen;
   bis 1.6.5 Zeilen.
 - `step`: Abstand der Stichtage in Zeilen. `nothing` (Standard) = `horizon`, die Vorwärtsrenditen überlappen
-  dann nicht.
+  dann nicht. Bei `step < horizon` überlappen sie: t-Werte, Standardfehler (`se`) und der Spread-Test rechnen dann
+  seit 1.7.0 mit Hansen-Hodrick-Gewichten (alle Kreuzprodukte von Stichtagen im Abstand bis
+  `ceiling(horizon / step) - 1` mit Gewicht 1; ist eine Varianz nicht positiv, mit Bartlett-Gewichten nach
+  Newey-West) und p aus der Normalverteilung. Bis 1.6.6 immer Bartlett-Gewichte, die die Streuung überlappender
+  Renditen unterschätzen (Fehlalarm in 12 bis 16 statt 5 % der Läufe).
 - `bins`: Anzahl Bereiche nach Quantilen des Signals (ganze Zahl >= 2, Standard 5). Gleiche Quantilsgrenzen
   werden zusammengefasst (dann weniger Bereiche). Hat das Signal höchstens `bins` verschiedene Werte (z. B.
   0/1), erhält jeder Wert einen eigenen Bereich. Wird ignoriert, wenn `breaks` angegeben ist.
@@ -189,20 +159,26 @@ Objekt der Klasse `SimLevSignalAnalysis`, eine Liste mit
 
 - `bins`: Tabelle (RFrame) je (nicht leerem) Bereich: `bin` (Intervall als Text), `from`, `to` (kleinster und
   größter Signalwert im Bereich), `n`, `mean`, `median` (Vorwärtsrendite als Anteil), `win_rate` (Anteil
-  positiver Renditen), `sd`, `t` (`mean / (sd / sqrt(n))`) und `annualized` ((1 + mean)^ppy / horizon - 1,
-  Anteil p. a.; `ppy` = Zeilen je Jahr, geschätzt als `(nrow(data) - 1)` / Zeitspanne in Jahren zu 365.25
-  Tagen).
+  positiver Renditen), `sd`, `t` (`mean / (sd / sqrt(n))`, bei `step < horizon` `mean / se`), `annualized`
+  ((1 + mean)^ppy / horizon - 1, Anteil p. a.; `ppy` = Zeilen je Jahr, geschätzt als `(nrow(data) - 1)` /
+  Zeitspanne in Jahren zu 365.25 Tagen) und seit 1.7.0 `se` (Standardfehler des Mittels zum Verfahren von `t`;
+  Fehlerbalken von `plot()`).
 - `overall`: benannter Vektor `n`, `mean`, `median`, `win_rate`, `sd`, `t` über alle Stichtage.
 - `spread`: benannter Vektor `difference` (Mittel oberster minus unterster Bereich, Anteil), `t` und `p`
-  (Welch-t-Test mit Freiheitsgraden nach Welch-Satterthwaite; `NA`, wenn einer der beiden Bereiche höchstens 2
-  Werte hat oder beide konstant sind).
+  (bei `step >= horizon` Welch-t-Test mit Freiheitsgraden nach Welch-Satterthwaite, bei `step < horizon` t mit
+  Hansen-Hodrick-Varianz der Differenz und p aus der Normalverteilung, siehe `step`; `NA`, wenn einer der beiden
+  Bereiche höchstens 2 Werte hat oder beide konstant sind).
+- `test`: gerechnetes Verfahren des Spread-Tests (seit 1.7.0): `"welch"`, `"hansen_hodrick"`, `"newey_west"`
+  (Rückfall) oder `"keiner"`; `print()` nennt es.
 - `splits`: Matrix Bereiche x Zeitabschnitte mit der mittleren Vorwärtsrendite (Anteil), Spaltennamen
   "Jahr-Jahr"; `nothing` bei `splits = 1`.
 - `table2d`: Liste mit `mean` (Matrix Bereich `signal` x Bereich `signal2`, mittlere Vorwärtsrendite als
   Anteil) und `n` (Häufigkeiten); `nothing` ohne `signal2`.
 - `fit`: Liste mit `model` und `r_squared` (R^2 = 1 - RSS/TSS); `nothing` ohne Polynom-Glättung. `model` ist
   eine Liste mit `coefficients` (Basis 1, z, z^2, ... mit z = (signal - Mittel) / Standardabweichung),
-  `fitted` (angepasste Werte), `degree` und `basis` (`center`, `scale`); bis 0.10.0 war es ein `lm`-Objekt mit
+  `fitted` (angepasste Werte), `degree` (seit 1.7.0 der tatsächliche Grad: fallen Terme wegen linearer
+  Abhängigkeit aus, kommt eine Warnung, und `degree` und `r_squared` gehören zum kleineren Modell) und `basis`
+  (`center`, `scale`); bis 0.10.0 war es ein `lm`-Objekt mit
   orthogonalen Polynomen (angepasste Werte und R^2 sind gleich).
 - `data`: Tabelle (RFrame) der Stichtage mit `date`, `signal`, `forward` (Anteil), ggf. `signal2`, `bin`, ggf.
   `bin2`.
@@ -228,6 +204,10 @@ d["mom"] = [i > 60 ? p[i] / p[i-60] - 1 : NaN for i in 1:n]   # 60-Tage-Rendite
 sa = signal_analysis(d, "mom", "aktien"; horizon = 21, bins = 4, splits = 2)
 println(sa["bins"])
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Eine Zielreihe ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs oder
+Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 """
 function signal_analysis(data, signal, target; horizon = 21, step = nothing, bins = 5, breaks = nothing,
                          signal2 = nothing, bins2 = 3, splits = 1, degree = 2)
@@ -270,13 +250,14 @@ function signal_analysis(data, signal, target; horizon = 21, step = nothing, bin
     d = d[o]; sig = sig[o]; px = px[o]
     s2all === nothing || (s2all = s2all[o])
     n = length(o)
+    SimLev.flach_stop("signal_analysis", Vector{Float64}(px), [String(target)]; kurse = true)   # seit 1.6.7: Abbruch
     # seit 1.6.6: nur Handelstage der Zielreihe (Kern trading_mask, Modus "auto") mit Kurs;
     # horizon und step zählen Handelstage, ppy aus den Handelstagen (R signal_analysis)
     IN = SimLev.Indicators
     fl === nothing || (fl = fl[o])
     if n > 0
-        mk, _, _ = IN._mask(Vector{Float64}(px), fl, Vector{Float64}(d), IN._MASK["auto"])
-        td = Bool[mk[i] != 0 && !isnan(px[i]) for i in eachindex(px)]
+        mk, _, _ = IN._mask(Vector{Float64}(px), fl, Vector{Float64}(d), IN._MASK["auto"], IN._HANDEL["wert"])
+        td = Bool[v != 0 for v in mk]
         d = d[td]; sig = sig[td]; px = px[td]
         s2all === nothing || (s2all = s2all[td])
         n = length(d)
@@ -311,70 +292,42 @@ function signal_analysis(data, signal, target; horizon = 21, step = nothing, bin
         bl = bins isa AbstractVector ? DA._f64(bins) : [Float64(bins)]
         (length(bl) != 1 || isnan(bl[1]) || bl[1] < 2) && DA._stop(SimLev.chk_msg("b2b.m_int1_2"))
     end
-    t0 = collect(1:step:(n - horizon))
-    fwd = px[t0 .+ horizon] ./ px[t0] .- 1
+    t0i, fwd, _ = SimLev.SLib.ana_forward(Vector{Float64}(px), horizon, step)   # seit 1.6.7 im Kern
+    t0 = Int.(t0i)
     s2 = s2all !== nothing ? s2all[t0] : nothing
     cc = [!isnan(sig[t]) && !isnan(fwd[i]) && (s2 === nothing || !isnan(s2[i])) for (i, t) in enumerate(t0)]
     rn = string.(findall(cc))
     dd = d[t0][cc]; sv = sig[t0][cc]; fw = fwd[cc]; s2v = s2 === nothing ? nothing : s2[cc]
     length(sv) < 20 && DA._stop(SimLev.chk_msg("m.int1_2", length(sv)))
-    # seit 1.6.5: -0.0 und 0.0 sind ein Wert (wie R und Python); nur für unique und Bereichsgrenzen
+    # seit 1.6.5: -0.0 und 0.0 sind ein Wert (wie R und Python); nur für unique (Bereichsgrenzen seit 1.6.7 im Kern)
     svu = sv .+ 0.0
     length(unique(svu)) < 2 && DA._stop(SimLev.chk_msg("b2b.m_int1_4"))
-    ppy = (n - 1) / ((d[n] - d[1]) / 365.25)
-    ann(m) = SimLev._pow1m(m, ppy / horizon)
-    codes, lv = _cut(sv, _cut_breaks(svu, breaks === nothing ? Float64(DA._first(bins)) : 0.0, breaks))
-    rows_ = Vector{Any}[]
-    for (j, lab) in enumerate(lv)
-        sel = codes .== j
-        any(sel) || continue
-        z = fw[sel]
-        push!(rows_, Any[lab, DA._rmin(sv[sel]), DA._rmax(sv[sel]), _st(z)..., ann(SimLev.r_mean(z))])
-    end
-    bcols = ["bin", "from", "to", _ST_NAMES..., "annualized"]
-    tab = SimLev.RFrame("bin" => String[r[1] for r in rows_],
-                        (c => Float64[r[i+1] for r in rows_] for (i, c) in enumerate(bcols[2:end]))...)
-    lo = fw[codes .== 1]; hi = fw[codes .== length(lv)]
-    tstat, pval = (length(lo) > 2 && length(hi) > 2) ? _welch(hi, lo) : (_NA, _NA)
-    spread = SimLev.RVector([SimLev.r_mean(hi) - SimLev.r_mean(lo), tstat, pval]; names = ["difference", "t", "p"])
-    ov = _st(fw)
-    # seit 1.6.5: bei step < horizon Newey-West-Standardfehler (Bartlett, Lag ceiling(horizon / step) - 1)
-    if step < horizon
-        L = Int(cld(horizon, step)) - 1
-        zb(j) = (z = zeros(length(fw)); sel = codes .== j; z[sel] = fw[sel] .- SimLev.r_mean(fw[sel]); z)
-        tv = copy(tab["t"]); r = 0
-        for j in eachindex(lv)
-            any(codes .== j) || continue
-            r += 1; z = zb(j)
-            tv[r] = tab["mean"][r] / sqrt(_sa_lrv(z, z, L) / tab["n"][r]^2)
-        end
-        tab["t"] = tv
-        z0 = fw .- ov[2]
-        ov[6] = ov[2] / sqrt(_sa_lrv(z0, z0, L) / Float64(length(fw))^2)
-        if length(lo) > 2 && length(hi) > 2
-            zh = zb(length(lv)); zl = zb(1)
-            v = _sa_lrv(zh, zh, L) / Float64(length(hi))^2 + _sa_lrv(zl, zl, L) / Float64(length(lo))^2 -
-                2 * _sa_lrv(zh, zl, L) / (Float64(length(hi)) * length(lo))
-            tt = spread["difference"] / sqrt(v)
-            spread = SimLev.RVector([spread["difference"], tt, 2 * SimLev.SLib.pnorm([-abs(tt)])[1]];
-                                    names = ["difference", "t", "p"])
-        end
-    end
+    codes, lv = _cut_bins(sv, breaks === nothing ? Float64(DA._first(bins)) : 0.0, breaks)
+    # seit 1.6.7 im Kern (sl_ana_bins): Kennzahlen je Bereich, aller Stichtage und Spread (Welch bzw. bei
+    # step < horizon seit 1.6.7 Hansen-Hodrick-Gewichte, Regel 1 des Kerns, Rückfall Bartlett bei nicht positiver
+    # Varianz; Lag ceiling(horizon / step) - 1), ppy aus den Handelstagen
+    bt, used, ov, sp, verf, _ = SimLev.SLib.ana_bins(Vector{Float64}(sv), Vector{Float64}(fw), Int32.(codes), length(lv),
+                                                     horizon, step, Vector{Float64}(d); regel = 1)
+    bcols = ["bin", "from", "to", _ST_NAMES..., "annualized", "se"]   # se seit 1.6.7
+    tab = SimLev.RFrame("bin" => String[lv[j] for j in eachindex(lv) if used[j]],
+                        (c => bt[used, i] for (i, c) in enumerate(bcols[2:end]))...)
+    spread = SimLev.RVector(sp; names = ["difference", "t", "p"])
+    test = _SA_TEST[verf]                           # seit 1.6.7: gerechnetes Verfahren des Spreads
     fit = nothing
     if degree > 0 && length(unique(svu)) > degree + 1
         dfl = SimLev.RFrame("signal" => sv, "forward" => fw; rownames = rn)
         model, r2 = _poly_lm(dfl, Int(degree))
+        # seit 1.6.7: ausfallende Terme mit Warnung und tatsächlichem Grad (bis 1.6.6 still, degree nannte weiter d)
+        model["degree"] < Int(degree) &&
+            @warn SimLev.chk_msg("c.sa_polygrad", "signal_analysis", Int(degree), model["degree"])
         fit = SimLev.RList("model" => model, "r_squared" => r2)
     end
     spl = nothing
     if splits > 1
         seg = _cut_n(collect(1.0:length(sv)), splits)
-        M = fill(_NA, length(lv), Int(splits)); cn = String[]
+        M, _ = SimLev.SLib.ana_group_mean(Vector{Float64}(fw), Int32.(codes), length(lv), Int32.(seg), Int(splits))
+        cn = String[]
         for k in 1:Int(splits)
-            for j in eachindex(lv)
-                z = fw[(seg .== k) .& (codes .== j)]
-                M[j, k] = isempty(z) ? _NA : SimLev.r_mean(z)
-            end
             dk = dd[seg .== k]
             push!(cn, join(string.(DA._key_year([DA._rmin(dk), DA._rmax(dk)])), "-"))
         end
@@ -382,15 +335,10 @@ function signal_analysis(data, signal, target; horizon = 21, step = nothing, bin
     end
     t2 = nothing; bin2 = nothing
     if s2v !== nothing
-        codes2, lv2 = _cut(s2v, _cut_breaks(s2v .+ 0.0, Float64(bins2), nothing))
-        Mm = fill(_NA, length(lv), length(lv2)); Mn = zeros(Int, length(lv), length(lv2))
-        for i in eachindex(lv), j in eachindex(lv2)
-            z = fw[(codes .== i) .& (codes2 .== j)]
-            Mn[i, j] = length(z)
-            isempty(z) || (Mm[i, j] = SimLev.r_mean(z))
-        end
+        codes2, lv2 = _cut_bins(s2v, Float64(bins2), nothing)
+        Mm, Mn = SimLev.SLib.ana_group_mean(Vector{Float64}(fw), Int32.(codes), length(lv), Int32.(codes2), length(lv2))
         t2 = SimLev.RList("mean" => SimLev.NamedMat(Mm; rownames = lv, colnames = lv2),
-                          "n" => SimLev.NamedMat(Mn; rownames = lv, colnames = lv2))
+                          "n" => SimLev.NamedMat(Matrix{Int}(Mn); rownames = lv, colnames = lv2))
         bin2 = SimLev.RFmt.RFactor(codes2, lv2)
     end
     out = SimLev.RFrame("date" => DA._dates(dd), "signal" => sv, "forward" => fw; rownames = rn)
@@ -398,7 +346,7 @@ function signal_analysis(data, signal, target; horizon = 21, step = nothing, bin
     out["bin"] = SimLev.RFmt.RFactor(codes, lv)
     bin2 === nothing || (out["bin2"] = bin2)
     SimLev.RList("bins" => tab, "overall" => SimLev.RVector(ov; names = _ST_NAMES), "spread" => spread,
-                 "splits" => spl, "table2d" => t2, "fit" => fit, "data" => out, "horizon" => horizon, "step" => step,
+                 "test" => test, "splits" => spl, "table2d" => t2, "fit" => fit, "data" => out, "horizon" => horizon, "step" => step,
                  "target" => String(target), "signal_name" => signal isa AbstractString ? String(signal) : "signal";
                  class = ["SimLevSignalAnalysis"])
 end
@@ -418,7 +366,10 @@ function _print_signal(io::IO, x)
     o = x["overall"]
     print(io, DA._sp("\nAlle Stichtage: Mittel %.2f %%, Trefferquote %.0f %%\n", 100 * o["mean"], 100 * o["win_rate"]))
     sp = x["spread"]
-    print(io, DA._sp("Oberster minus unterster Bereich: %+.2f %% (Welch-t %.2f, p = %.3f)\n", 100 * sp["difference"], sp["t"], sp["p"]))
+    # seit 1.6.7 mit dem Namen des gerechneten Tests (bis 1.6.6 immer "Welch-t")
+    lab = _SA_TEST_TEXT[haskey(x, "test") ? x["test"] : "welch"]
+    print(io, DA._sp("Oberster minus unterster Bereich: %+.2f %% (%s %.2f, p = %.3f)\n", 100 * sp["difference"], lab,
+                     sp["t"], sp["p"]))
     get(x, "fit", nothing) === nothing || print(io, DA._sp("Polynom-Glättung: R^2 = %.3f\n", x["fit"]["r_squared"]))
     if get(x, "splits", nothing) !== nothing
         print(io, "\nMittelwerte je Zeitabschnitt (Stabilität)\n")
@@ -441,7 +392,9 @@ Standardfehler als Anteil) und `scatter` (`signal`, `forward` und mit Polynom-Gl
 """
 function _plot_signal(x)
     b = x["bins"]; nb = SimLev.nrow(b)
-    m = 100 .* DA._f64(b["mean"]); se = 100 .* DA._f64(b["sd"]) ./ sqrt.(DA._f64(b["n"]))
+    m = 100 .* DA._f64(b["mean"])
+    # seit 1.6.7 Standardfehler des gerechneten Verfahrens (Spalte se)
+    se = 100 .* (haskey(b, "se") ? DA._f64(b["se"]) : DA._f64(b["sd"]) ./ sqrt.(DA._f64(b["n"])))
     lo = m .- 2 .* se; hi = m .+ 2 .* se
     fin = filter(isfinite, vcat(lo, hi, 0.0))
     s = _AnaSvg(1000, 460)
@@ -476,24 +429,14 @@ end
 # ═══════════════════════════════════════════════════════════════════════════
 
 _mat(r) = Matrix{Float64}(r isa SimLev.NamedMat ? r.data : r)
-# Matrixprodukte der C-Bibliothek slc, wie .sl_crossprod und %m% in R
-_crossprod(A) = _mat(SimLev.SLib.crossprod(Matrix{Float64}(A)))
-_crossprod(A, B) = _mat(SimLev.SLib.crossprod(Matrix{Float64}(A), Matrix{Float64}(B)))
-_matprod(A, B) = _mat(SimLev.SLib.matmul(Matrix{Float64}(A), Matrix{Float64}(B)))
 
 "Newey-West-Kovarianz mit Bartlett-Kern (`.hac_cov`)."
 function _hac_cov(Y, lag = nothing)
-    Y = Matrix{Float64}(Y isa SimLev.NamedMat ? Y.data : Y)
-    Tn = size(Y, 1)
-    lag === nothing && (lag = floor(4 * SimLev.r_pow(Tn / 100, 2 / 9)))
-    cm = DA._col_means(Y)
-    Yc = Y .- cm'
-    S = _crossprod(Yc) ./ Tn
-    for l in 1:Int(lag)
-        G = _crossprod(Yc[l+1:Tn, :], Yc[1:Tn-l, :]) ./ Tn
-        S = S .+ (1 - l / (lag + 1)) .* (G .+ permutedims(G))
-    end
-    S
+    Y = Matrix{Float64}(Y isa SimLev.NamedMat ? Y.data : Y)   # seit 1.6.7 im Kern (research_vec op 12)
+    Tn, k = size(Y)
+    o = SimLev.SignalsCore.research_vec(12, vec(Y), Float64[Tn, k, lag === nothing ? NaN : lag], k * k + 1)
+    o[k * k + 1] == 1 && error("subscript out of bounds")      # R: Yc[(l + 1):Tn, ] ab trunc(lag) >= T
+    reshape(o[1:k*k], k, k)
 end
 
 "Hauptstrom."
@@ -515,9 +458,7 @@ function _bench_ok(b)
     length(v) == 1 && v[1] isa AbstractString && return true
     return all(e -> e isa Real && !(e isa Bool), v)
 end
-_boot_idx(n, m, L, stream) = Vector{Int}(SimLev.SLib.boot_idx_stationary(n, m, L; stream = stream))
 _ppy_default(frequency) = Dict("day" => 252.0, "week" => 52.0, "month" => 12.0)[frequency]
-_sr(r) = SimLev.r_mean(r) / SimLev.r_sd(r)
 
 const _SHARPE_NAMES = ["sharpe_x", "sharpe_y", "difference", "se", "z", "p_value", "ci_low", "ci_high", "n"]
 
@@ -567,7 +508,7 @@ optimistisch.
 - `seed`: Startwert für den Bootstrap (Standard `nothing`). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das
   Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit `nothing` wird genau
   einmal ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe `simlev_seed()`), wiederholte Aufrufe
-  liefern dann verschiedene Ergebnisse. `set.seed()` wirkt nicht.
+  liefern dann verschiedene Ergebnisse. `Random.seed!()` wirkt nicht.
 - `studentize`: Logisch (seit 1.6.5, Standard `true`): bei method = "bootstrap" der studentisierte zirkuläre
   Block-Bootstrap nach Ledoit & Wolf (2008); `false` = der nicht studentisierte stationäre Block-Bootstrap bis 1.6.4
   (bitgleich).
@@ -619,19 +560,21 @@ d["a"] = 100 .* cumprod(1 .+ 4e-4 .+ 0.01 .* randn(rng, n))
 d["b"] = 100 .* cumprod(1 .+ 2e-4 .+ 0.01 .* randn(rng, n))
 println(sharpe_test(RFrame("date" => d["date"], "a" => d["a"]), RFrame("date" => d["date"], "b" => d["b"])))
 ```
-"""
-# Langfristkovarianz für sharpe_test (R `.st_hac`, seit 1.6.5): Bartlett ohne Prewhitening wie bisher
-# (Newey-West), sonst Schätzer nach Ledoit & Wolf (2008, Abschnitt 3.1) im Kern (research_vec op 8)
-function _st_hac(Y, kernel, prewhiten)
-    kernel == "bartlett" && !prewhiten && return _hac_cov(Y)
-    Y = Matrix{Float64}(Y)
-    T, k = size(Y)
-    o = SimLev.SignalsCore.research_vec(8, vec(Y), Float64[T, k, kernel == "qs" ? 2 : 1, prewhiten ? 1 : 0], k * k + 2)
-    o[k*k+1] == 1 && SimLev.chk_stop("b2b.st_prewhiten", "sharpe_test")
-    o[k*k+1] == 2 && SimLev.chk_stop("b2b.st_bandbreite", "sharpe_test")
-    return reshape(o[1:k*k], k, k)
-end
 
+# Reihen ohne Schwankung (seit 1.7.0)
+Eine Reihe mit Standardabweichung höchstens 1e-10 je Periode gilt wie bei den übrigen Sharpe-Funktionen als ohne
+Schwankung; die Sharpe Ratio ist dann nicht definiert (Abbruch; bis 1.6.6 nur bei Varianz genau 0).
+
+# Wahl des Verfahrens und entartete Fälle (seit 1.7.0)
+Der Standard `method = "hac"` (Delta-Methode mit Newey-West) lehnt bei unruhigen Renditen (Volatilitätscluster,
+schwere Ränder) die Nullhypothese gleicher Sharpe Ratios zu oft ab: in Proben mit GARCH-t-Renditen und 120 bis 260
+Perioden in 10 bis 11,5 Prozent der Läufe bei nominal 5 Prozent. Der studentisierte Bootstrap (`method = "bootstrap"`,
+Ledoit & Wolf 2008) lag dort bei 5,7 bis 8 Prozent; er ist etwa zehnmal langsamer und nur mit `seed` wiederholbar. Für
+solche Daten empfiehlt sich der Bootstrap. Identische Reihen und proportionale Reihen (`y = c * x` mit `c > 0`, bis
+auf die Rundung; relativ höchstens 1e-12 je Wert) haben dieselbe Sharpe Ratio; der Test ist dann entartet und liefert
+Differenz 0, `se = 0`, `z = 0` und `p_value = 1` (proportionale Reihen mit Hinweis; bis 1.6.6 NaN, in Python ein
+Abbruch).
+"""
 function sharpe_test(x, y; frequency = ["week", "day", "month"], method = ["hac", "bootstrap"], B = 2000,
                      block = nothing, ppy = nothing, seed = nothing, studentize = true, kernel = nothing,
                      prewhiten = nothing)
@@ -670,86 +613,44 @@ function sharpe_test(x, y; frequency = ["week", "day", "month"], method = ["hac"
         nskip > 0 && DA._message(SimLev.chk_msg("b2.st_luecke", "sharpe_test", nskip))
         va = Float64.(a["lvl"])[DA._match(cl, la)]; vb = Float64.(b["lvl"])[DA._match(cl, lb)]
         m = length(cl)
-        ra = m > 1 ? va[2:end] ./ va[1:end-1] .- 1 : Float64[]
-        rb = m > 1 ? vb[2:end] ./ vb[1:end-1] .- 1 : Float64[]
+        ra = DA._ratio_m1(va)                                           # seit 1.6.7 im Kern (op 59 Art 9)
+        rb = DA._ratio_m1(vb)
         common = cl[2:end]
-        ppy === nothing && (ppy = (length(common) - 1) / ((maximum(common) - minimum(common)) / 365.25))
+        # seit 1.6.7: ppy aus den gemeinsamen Enddaten im Kern (sl_kal_ppy, Regel 0); ohne gemeinsame Enddaten die
+        # Rohwarnungen von R's range() (bis 1.6.6 hier Abbruch „reducing over an empty collection“)
+        if ppy === nothing && isempty(common)
+            @warn "no non-missing arguments to min; returning Inf"
+            @warn "no non-missing arguments to max; returning -Inf"
+        end
+        day = Vector{Float64}(common)
     else
         length(a["r"]) != length(b["r"]) &&
             DA._stop(SimLev.chk_msg("m.sharpe_test", length(a["r"]), length(b["r"])))
         ra = a["r"]; rb = b["r"]
         ppy === nothing && (ppy = _ppy_default(frequency))
+        day = Float64[]
     end
     ok = isfinite.(ra) .& isfinite.(rb)
-    ra = ra[ok]; rb = rb[ok]; Tn = length(ra)
+    ra = Vector{Float64}(ra[ok]); rb = Vector{Float64}(rb[ok]); Tn = length(ra)
     Tn < 10 && DA._stop(SimLev.chk_msg("m.sharpe_test_2", Tn))
-    for (k, v) in (("x", ra), ("y", rb))
-        SimLev.r_sd(v) == 0 && DA._stop(SimLev.chk_msg("b2b.m_sharpe_test_2", k))
-    end
-    ppy = Float64(ppy)
-    d0 = _sr(ra) - _sr(rb)
-    if length(ra) == length(rb) && all(ra .== rb)          # identical(): -0 == 0
-        return SimLev.RVector([_sr(ra) * sqrt(ppy), _sr(rb) * sqrt(ppy), 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, Float64(Tn)]; names = _SHARPE_NAMES)
-    end
-    if method == "hac" || stud
-        mu = [SimLev.r_mean(ra), SimLev.r_mean(rb)]
-        g = [SimLev.r_mean(ra .* ra), SimLev.r_mean(rb .* rb)]
-        # seit 1.6.5: Schwankung über die Abweichungen vom Mittel
-        v1 = SimLev.r_pow(SimLev.r_mean((ra .- mu[1]) .^ 2), 1.5); v2 = SimLev.r_pow(SimLev.r_mean((rb .- mu[2]) .^ 2), 1.5)
-        grad = [g[1] / v1, -g[2] / v2, -0.5 * mu[1] / v1, 0.5 * mu[2] / v2]
-        Psi = _st_hac(hcat(ra, rb, ra .* ra, rb .* rb), kernel, prewhiten)
-        q = _matprod(_matprod(reshape(grad, 1, 4), Psi), reshape(grad, 4, 1))
-        se = sqrt(q[1] / Tn)
-        z = d0 / se
-        p = 2 * SimLev.SLib.pnorm(-abs(z))
-        qq = SimLev.SLib.qnorm(0.975)
-        ci = [d0 + (-1 * qq) * se, d0 + (1 * qq) * se]
-    end
-    if stud
-        # seit 1.6.5: studentisierter zirkulärer Block-Bootstrap nach Ledoit & Wolf (2008,
-        # Abschnitt 3.2.2, Bemerkung 3.2; Gl. 7-9), R: gleicher Weg
-        block === nothing && (block = max(2.0, SimLev.RFmt.r_round(SimLev.r_pow(Tn, 1 / 3), 0)))
-        block > Tn && SimLev.chk_stop("b2.st_block", "sharpe_test", Tn)
-        # seit 1.6.5: mindestens 4 Blöcke (l = floor(T / b) >= 4), sonst ist die 4x4-Block-Kovarianz singulär
-        4 * block > Tn && SimLev.chk_stop("pf2.st_bloecke", "sharpe_test", Tn ÷ 4, Tn)
-        S = _main_stream(seed, "sharpe_test")
-        par = Float64[Tn, block]
-        dk = SimLev.SignalsCore.research_vec(9, vcat(ra, rb), par, 2)[1]
-        ds = Vector{Float64}(undef, Int(B))
-        nz = 0
-        for i in 1:Int(B)
-            kk = Vector{Int}(SimLev.SLib.boot_idx_block(Tn, Tn, Int(block), true; stream = S))
-            o = SimLev.SignalsCore.research_vec(9, vcat(ra[kk], rb[kk]), par, 2)
-            if isnan(o[1]) || !(o[2] > 0)
-                nz += 1; ds[i] = NaN; continue
-            end
-            ds[i] = abs(o[1] - dk) / o[2]
-        end
-        nz > 0 && SimLev.chk_stop("b2.st_var0", "sharpe_test", nz, Int(B))
-        p = (count(>=(abs(dk) / se), ds) + 1) / (Int(B) + 1)
-        q95 = DA._quantile(ds, [0.95])[1]
-        ci = [d0 + (-1 * q95) * se, d0 + (1 * q95) * se]
-    elseif method == "bootstrap"
-        block === nothing && (block = max(2.0, SimLev.RFmt.r_round(SimLev.r_pow(Tn, 1 / 3), 0)))
-        block > Tn && SimLev.chk_stop("b2.st_block", "sharpe_test", Tn)   # seit 1.6.5
-        S = _main_stream(seed, "sharpe_test")
-        dbs = Vector{Float64}(undef, Int(B))
-        nz = 0
-        for i in 1:Int(B)
-            k = _boot_idx(Tn, Tn, block, S)
-            if SimLev.r_sd(ra[k]) == 0 || SimLev.r_sd(rb[k]) == 0
-                nz += 1; dbs[i] = NaN; continue
-            end
-            dbs[i] = _sr(ra[k]) - _sr(rb[k])
-        end
-        nz > 0 && SimLev.chk_stop("b2.st_var0", "sharpe_test", nz, Int(B))
-        se = SimLev.r_sd(dbs)
-        z = d0 / se
-        p = DA._mean_lgl(abs.(dbs .- d0) .>= abs(d0))
-        ci = DA._quantile(dbs, [0.025, 0.975])
-    end
-    k = sqrt(ppy)
-    SimLev.RVector([_sr(ra) * k, _sr(rb) * k, d0 * k, se * k, z, p, ci[1] * k, ci[2] * k, Float64(Tn)]; names = _SHARPE_NAMES)
+    # seit 1.6.7 im Kern (sharpe_delta, sharpe_boot in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je
+    # Wiederholung), wie R
+    par = Float64[ppy === nothing ? SimLev.NA : Float64(ppy), method == "bootstrap" ? 1 : 0, stud ? 1 : 0,
+                  kernel == "qs" ? 2 : 1, prewhiten ? 1 : 0, block === nothing ? SimLev.NA : Float64(block), 1, 1]
+    out, aux, info = SimLev.DependenceCore.sharpe_delta(ra, rb, day, par)
+    code = Int(info[3]); flags = Int(info[4])
+    (code == 1 || code == 2) && DA._stop(SimLev.chk_msg("b2b.m_sharpe_test_2", code == 1 ? "x" : "y"))
+    code == 3 && SimLev.chk_stop("b2b.st_prewhiten", "sharpe_test")
+    code == 4 && SimLev.chk_stop("b2b.st_bandbreite", "sharpe_test")
+    flags & 2 != 0 && @warn "NaNs produced"
+    code == 5 && SimLev.chk_stop("b2.st_block", "sharpe_test", Tn)
+    code == 6 && SimLev.chk_stop("pf2.st_bloecke", "sharpe_test", Tn ÷ 4, Tn)
+    flags & 4 != 0 && DA._message(SimLev.chk_msg("k.sharpe_prop"))   # seit 1.6.7: proportionale Reihen (p = 1)
+    info[2] != 0 && return SimLev.RVector(out; names = _SHARPE_NAMES)
+    S = _main_stream(seed, "sharpe_test")
+    bo = SimLev.DependenceCore.sharpe_boot(ra, rb, vcat(Float64[stud ? 1 : 0, info[1], B, 1], aux), S)
+    bo[10] > 0 && SimLev.chk_stop("b2.st_var0", "sharpe_test", Int(bo[10]), Int(B))
+    SimLev.RVector(bo[1:9]; names = _SHARPE_NAMES)
 end
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -770,7 +671,8 @@ stationärem Block-Bootstrap der Ueberrenditen d_t,k = r_t,k - b_t.
 Die SPA-Statistik ist mit ω_k studentisiert, der Streuung von √T d̄_k. Seit 1.6.6 wird ω_k fest aus den Daten
 geschätzt, mit dem Kernschätzer, der zum stationären Bootstrap passt (Autokovarianz zum Lag i mit Gewicht (1 - i/T)
 ρ^i + (i/T) ρ^(T-i), ρ = 1 - 1/block; Politis & Romano 1994), und gilt für die Statistik der Daten und alle
-Wiederholungen gleich (Hansen 2005; Kern wie Python arch). Bis 1.6.5 kam ω_k aus der Standardabweichung derselben B
+Wiederholungen gleich (Hansen 2005; Kernschätzer wie in Python arch; arch ab 9.0 studentisiert zusätzlich
+jede Wiederholung, p-Werte daher nicht gleich). Bis 1.6.5 kam ω_k aus der Standardabweichung derselben B
 Bootstrap-Mittel, aus denen auch der p-Wert gezählt wird; die SPA-p-Werte schwankten dadurch mit seed etwa doppelt
 so stark wie bei arch und ändern sich (der Reality Check nicht).
 
@@ -803,7 +705,7 @@ so stark wie bei arch und ändern sich (der Reality Check nicht).
 - `seed`: Startwert (Standard `nothing`). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis
   reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit `nothing` wird genau einmal ein
   Startwert aus dem Zufallszustand von SimLev gezogen (siehe `simlev_seed()`), wiederholte Aufrufe liefern
-  dann verschiedene Ergebnisse. `set.seed()` wirkt nicht.
+  dann verschiedene Ergebnisse. `Random.seed!()` wirkt nicht.
 
 # Rückgabe
 Objekt der Klasse `SimLevRealityCheck`, eine Liste mit `p_rc` (p-Wert Reality Check), `p_spa` (p-Wert SPA,
@@ -881,45 +783,19 @@ function overfit_reality_check(x; benchmark = nothing, B = 999, block = nothing,
         okb = .!isnan.(b); R = R[okb, :]; b = b[okb]
     end
     size(R, 1) < 3 && SimLev.chk_stop("b2.rc_perioden", "overfit_reality_check")   # seit 1.6.5
-    D = R .- b
-    Tn, K = size(D)
-    fbar = DA._col_means(D)
-    block === nothing && (block = max(2.0, SimLev.RFmt.r_round(SimLev.r_pow(Tn, 1 / 3), 0)))
+    Tn, K = size(R)
     S = _main_stream(seed, "overfit_reality_check")
-    Fb = Matrix{Float64}(undef, Int(B), K)
-    if D isa Matrix{Float64} && Tn > 0
-        # seit 1.6.3 colMeans(D[idx, ]) ohne Kopie (Kern sl_r_colsums_idx, gleiche Summanden in gleicher Folge wie
-        # sl_r_colsums auf der Kopie; m = Tn > 0, also ohne den NaN-Fall leerer Spalten von DA._col_means)
-        cm = Vector{Float64}(undef, K)
-        for i in 1:Int(B)
-            idx = Vector{Int64}(_boot_idx(Tn, Tn, block, S))
-            st = ccall((:sl_r_colsums_idx, SimLev.LIBSLC), Cint,
-                       (Int64, Int64, Ptr{Float64}, Int64, Int64, Int64, Ptr{Int64}, Int64, Cint, Cint, Ptr{Float64}),
-                       Tn, K, D, 1, Tn, length(idx), idx, 1, Cint(0), Cint(1), cm)
-            st == 0 || (Fb[i, :] = DA._col_means(D[idx, :]); continue)
-            Fb[i, :] = cm
-        end
-    else
-        for i in 1:Int(B)
-            Fb[i, :] = DA._col_means(D[_boot_idx(Tn, Tn, block, S), :])
-        end
+    if K == 0                 # kein Kandidat: wie R (Rohwarnung von max, Rohfehler von pmax; bis 1.6.6 BoundsError)
+        @warn "no non-missing arguments to max; returning -Inf"
+        error("no arguments")
     end
-    sq = sqrt(Tn)
-    # seit 1.6.6: Streuung fest aus den Daten (Kernschätzer zum stationären Bootstrap, research_vec op 10)
-    kv = SimLev.SignalsCore.research_vec(10, vec(Matrix{Float64}(D)), Float64[Tn, K, block], K)
-    om = Float64[max(sqrt(kv[j] / Tn), 1e-12) * sq for j in 1:K]
-    V = DA._rmax(sq .* fbar)
-    Vb = Float64[DA._rmax(sq .* (Fb[i, :] .- fbar)) for i in 1:size(Fb, 1)]
-    p_rc = DA._mean_lgl(Vb .>= V)
-    Tspa = max(DA._rmax(sq .* fbar ./ om), 0.0)
-    thr = -sqrt.(om .* om ./ Tn .* 2 .* SimLev.RLibm.log(SimLev.RLibm.log(Float64(Tn))))
-    function spa_p(gv)
-        Ts = Float64[max(DA._rmax((sq .* (Fb[i, :] .- gv)) ./ om), 0.0) for i in 1:size(Fb, 1)]
-        DA._mean_lgl(Ts .>= Tspa)
-    end
-    jbest = something(SimLev._which_max(fbar), 0)
-    SimLev.RList("p_rc" => p_rc, "p_spa" => spa_p(fbar .* (fbar .>= thr)), "p_spa_lower" => spa_p(max.(fbar, 0.0)),
-                 "p_spa_upper" => spa_p(fbar), "best" => cn[jbest], "mean_excess" => SimLev.RVector(fbar; names = cn),
+    # seit 1.6.7 im Kern (reality_check in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je
+    # Wiederholung), wie R
+    fbar, out = SimLev.DependenceCore.reality_check(Matrix{Float64}(R), Vector{Float64}(b),
+                                                    block === nothing ? SimLev.NA : Float64(block), Int(B), S)
+    jbest = Int(out[5])
+    SimLev.RList("p_rc" => out[1], "p_spa" => out[2], "p_spa_lower" => out[3],
+                 "p_spa_upper" => out[4], "best" => cn[jbest], "mean_excess" => SimLev.RVector(fbar; names = cn),
                  "n" => Tn, "k" => K, "B" => B; class = ["SimLevRealityCheck"])
 end
 
@@ -981,6 +857,10 @@ using SimLev, Random
 r = 0.002 .+ 0.02 .* randn(MersenneTwister(1), 520)   # 10 Jahre Wochenrenditen
 println(sharpe_min_track_record(r; target = 0, ppy = 52))
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Eine Reihe mit Standardabweichung höchstens 1e-10 je Periode gilt wie bei den übrigen Sharpe-Funktionen als ohne
+Schwankung (Abbruch; bis 1.6.6 nur bei lauter gleichen Werten).
 """
 function sharpe_min_track_record(x; target = 0, prob = 0.95, frequency = ["week", "day", "month"], ppy = nothing)
     SimLev.DataPrep._e5_match_arg(frequency, ("week", "day", "month"), "sharpe_min_track_record", "frequency")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
@@ -992,30 +872,22 @@ function sharpe_min_track_record(x; target = 0, prob = 0.95, frequency = ["week"
     _no_list(x, "x")
     a = _ret_from(x, frequency)
     r = filter(isfinite, a["r"])
-    # seit 1.6.4: entartete Renditen (weniger als zwei, alle gleich) sind ein Fehler wie in R
-    (length(r) < 2 || !(SimLev.r_sd(r) > 0)) && SimLev.chk_stop("renditen_entartet", "sharpe_min_track_record")
+    # seit 1.6.4: entartete Renditen (weniger als zwei, alle gleich) sind ein Fehler wie in R (seit 1.6.7 prüft der Kern
+    # die Schwankung)
+    length(r) < 2 && SimLev.chk_stop("renditen_entartet", "sharpe_min_track_record")
     if ppy === nothing
         if a["date"] !== nothing
-            dd = DA._days(a["date"])
-            ppy = (length(r) - 1) / ((maximum(dd) - minimum(dd)) / 365.25)
+            # (length(r) - 1) / Spanne der Daten in Jahren seit 1.6.7 im Kern (research_vec op 60 Art 2)
+            ppy = _oa_rv(2, DA._days(a["date"]), Float64[length(r)], 1)[1]
         else
             ppy = _ppy_default(frequency)
         end
     end
     ppy = Float64(ppy)
-    m = SimLev.r_mean(r); sdv = SimLev.r_sd(r)
-    sr = m / sdv; sr0 = target / sqrt(ppy)
-    z = (r .- m) ./ sdv
-    g3 = SimLev.r_mean(Float64[SimLev.r_pow(v, 3.0) for v in z])
-    g4 = SimLev.r_mean(Float64[SimLev.r_pow(v, 4.0) for v in z])
-    need = if sr <= sr0
-        Inf
-    else
-        qq = SimLev.SLib.qnorm(Float64(prob)) / (sr - sr0)
-        1 + (1 - g3 * sr + (g4 - 1) / 4 * (sr * sr)) * (qq * qq)
-    end
-    nr = length(r)
-    SimLev.RVector([sr * sqrt(ppy), Float64(nr), need, need / ppy, nr / ppy, Float64(nr >= need)];
+    # seit 1.6.7 im Kern (research_vec op 15): Momente, Mindestlänge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
+    o = SimLev.SignalsCore.research_vec(15, Float64.(r), Float64[target, prob, ppy, 1], 7)   # Schwelle 1e-10
+    o[1] == 1 && SimLev.chk_stop("renditen_entartet", "sharpe_min_track_record")
+    SimLev.RVector(o[2:7];
                    names = ["sharpe", "periods", "needed_periods", "needed_years", "available_years", "sufficient"])
 end
 
@@ -1085,54 +957,24 @@ function result_heatmap(x; inflation = nothing, max_years = 30)
     _no_list(x, "x")   # Tabellen nur als RFrame
     s = DA._da_series(x, "x")
     inflation === nothing || (s = DA._da_deflate(s, inflation))
-    d = s.date
-    # seit 1.6.5: alle Zeilen am 1.1. → Wert gilt als Jahresende des Vorjahres
-    jan1 = length(d) > 1 && all(t -> (q = DA._date1(t); Dates.month(q) == 1 && Dates.day(q) == 1), d)
-    dt = jan1 ? d .- 1 : d
-    yr = DA._key_year(dt); m = length(yr)
-    e = DA._last_of_key(yr)
-    keep = vcat(true, .!s.filled[2:end])
-    dk = d[keep]
-    gaps = Float64[dk[i] - dk[i-1] for i in 2:length(dk)]
-    tol = min(7.0, DA._rmax(gaps))
-    dec31 = DA._day1(Date(yr[m], 12, 31))
-    # seit 1.6.5: Haltedauer nach Kalenderjahren, grobe Daten mit Dezemberwert (R result_heatmap)
-    coarse = !isempty(gaps) && _median(gaps) > 7
-    annual = length(unique(yr)) == m
-    last_ok = dec31 - dt[m] < tol
-    v = s.value
-    ok = if coarse && !annual
-        Bool[Dates.month(DA._date1(d[i])) == 12 for i in e]
-    else
-        vcat(fill(true, length(e) - 1), last_ok)
-    end
-    ye = Int[yr[i] for (i, o) in zip(e, ok) if o]; ve = Float64[v[i] for (i, o) in zip(e, ok) if o]
-    d1 = DA._date1(d[1])
-    if !coarse && Dates.month(d1) == 1 && Dates.day(d1) == 1
-        ye = vcat(yr[1] - 1, ye); ve = vcat(v[1], ve)
-    end
-    ny = isempty(ye) ? 0 : maximum(ye) - minimum(ye)
+    # seit 1.6.7 im Kern (research_vec op 60 Art 3 und 4): Jahresenden (alle Zeilen am 1.1. → Wert gilt als
+    # Jahresende des Vorjahres; Rumpfjahr nach der größten Zeilenlücke; grobe Daten mit Dezemberwert) und Matrix
+    m = length(s.date)
+    o = _oa_rv(3, vcat(Float64[DA._day1(t) for t in s.date], Float64.(s.filled), Float64.(s.value)), Float64[m, max_years], 2 * m + 6)
+    o[1] == 1 && @warn "no non-missing arguments to max; returning -Inf"   # ohne Lücken: Warnung von max wie bisher
+    ny = Int(o[2])
     ny < 1 && DA._stop(SimLev.chk_msg("b2b.m_result_heatmap"))
-    years = collect(minimum(ye):(minimum(ye) + ny))
-    base = fill(_NA, ny + 1)
-    for (yv, vv) in zip(ye, ve)
-        base[yv - years[1] + 1] = vv
+    H = Int(o[3]); k = Int(o[4])
+    h = _oa_rv(4, vcat(o[5:(4 + k)], o[(6 + m):(5 + m + k)]), Float64[k, ny, H], ny * H + 5 * H + ny + 1)
+    for _ in 1:Int(h[end])                                     # Spalte ohne Wert: Warnungen von min und max wie bisher
+        @warn "no non-missing arguments to min; returning Inf"
+        @warn "no non-missing arguments to max; returning -Inf"
     end
-    H = Int(min(max_years, ny))
-    M = fill(_NA, ny, H)
-    for i in 1:ny, h in 1:min(H, ny - i + 1)
-        (isnan(base[i]) || isnan(base[i+h])) && continue
-        M[i, h] = SimLev._cagr_q(base[i+h] / base[i], h)
-    end
-    Mn = SimLev.NamedMat(M; rownames = string.(years[2:end]), colnames = string.(1:H))
-    mins = Float64[]; meds = Float64[]; maxs = Float64[]; neg = Float64[]; cnt = Float64[]
-    for j in 1:H
-        c = filter(!isnan, M[:, j])
-        push!(mins, DA._rmin(c)); push!(meds, _median(c)); push!(maxs, DA._rmax(c))
-        push!(neg, DA._mean_lgl(c .< 0)); push!(cnt, Float64(length(c)))
-    end
-    summ = SimLev.RFrame("years" => collect(1:H), "min" => mins, "median" => meds, "max" => maxs,
-                         "share_negative" => neg, "n" => cnt; rownames = string.(1:H))
+    M = reshape(h[1:(ny * H)], ny, H)
+    Mn = SimLev.NamedMat(M; rownames = string.(Int.(h[(ny * H + 5 * H + 1):(ny * H + 5 * H + ny)])), colnames = string.(1:H))
+    sv(j) = h[(ny * H + (j - 1) * H + 1):(ny * H + j * H)]
+    summ = SimLev.RFrame("years" => collect(1:H), "min" => sv(1), "median" => sv(2), "max" => sv(3),
+                         "share_negative" => sv(4), "n" => sv(5); rownames = string.(1:H))
     SimLev.RList("matrix" => Mn, "summary" => summ, "real" => inflation !== nothing; class = ["SimLevHeatmap"])
 end
 

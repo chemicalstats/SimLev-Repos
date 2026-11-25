@@ -125,7 +125,15 @@ function _sim_eval_static(R::Run, start_date::Int, stopp_date::Int, fr::_Frame)
     end
     return (rf = rf, rf_err = rf_err, day = Float64.(fl.flag_date),
             filled = any(fl.flag_filled) ? Int32.(fl.flag_filled) : Int32[],
-            sc = Float64[start_date, stopp_date, cfg.start_value])
+            sc = Float64[start_date, stopp_date, cfg.start_value, cfg.dd_basis])   # seit 1.6.7 mit dd_basis
+end
+
+"Seit 1.6.7: Hinweis, wenn Investmentfonds ohne Basiszins besteuert werden (ohne Vorabpauschale; R: `.sim_hint_base_rate`)."
+function _sim_hint_base_rate(cfg, base_rate_flex, tax_regimes, nm)
+    (cfg.tax_mode != "person" || cfg.base_rate !== nothing || base_rate_flex === true) && return nothing
+    f = String[nm[i] for i in eachindex(nm) if tax_regimes[i] == "investment_fund"]
+    isempty(f) || _message(chk_msg("a.basiszins_fehlt", join(f, ", ")))
+    return nothing
 end
 
 "Auswertung im Kern; Meldungen in der Reihenfolge von R (Warnungen, risk_free, Abbruch)."
@@ -156,7 +164,7 @@ function _sim_evaluate(R::Run, sim::Sim, start_date::Int, stopp_date::Int, fr::_
                         Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Int32, Ptr{Int64}),
                        h, n, na, pt, pf, pw, pm, pp, day, isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled), sc, sm,
                        nb, ns, rf_err === nothing ? pointer(rf) : Ptr{Float64}(C_NULL),
-                       rf_err === nothing ? length(rf) : 0, Int32(rf_err === nothing), cnt)
+                       rf_err === nothing ? length(rf) : 0, Int32(rf_err === nothing) + Int32(2 * cfg.dd_basis), cnt)
         end
         CAbi.check(rc)
         return _sim_eval_output(h, n, na, cnt, rf_err, sim.names)
@@ -207,28 +215,42 @@ function _sim_result(R::Run, sim::Sim, r::_Eval, statistics::RList, undefined_me
     flag_date = fl.flag_date
     tax_mode = cfg.tax_mode
     te = cfg.tariff_env
+    t = sim.totals
+    # Zahlen des Steuerberichts im Kern (seit 1.6.7, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+    # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veräußerungen
+    bon = tax_mode == "person" ? Float64[sim.assets[a].bonus for a in eachindex(sim.names)] : Float64[]
+    nb = length(bon)
+    tz = _eng_rv(0, [bon; t.sparer_pauschbetrag_used_total; cfg.effective_tax_rate; t.sparer_pauschbetrag_annual;
+                     t.sparer_pauschbetrag_remaining; t.private_sale_gains_ytd; t.private_sale_losses_ytd], [nb], nb + 3)
+    tk = tz[end-2:end]
     open_lots = nothing
     if tax_mode == "person"
         open_lots = RList()
         for (a, nm) in enumerate(sim.names)
-            lots = [b for b in sim.trades[a].buys if b.remaining > 0]
+            # offene Lots (remaining > 0; NaN zählt nicht) in FIFO-Reihenfolge im Kern (op 64 Art 2 wie
+            # Engine::open_lots_out)
+            bs = sim.trades[a].buys
+            nl = length(bs)
+            ov = _eng_rv(2, [Float64[b.date for b in bs]; Float64[b.remaining for b in bs]; Float64[b.price for b in bs];
+                             Float64[b.vp for b in bs]], [nl, 0], 1 + 4 * nl)
+            k = Int(ov[1])
+            ol = reshape(ov[2:1+4k], k, 4)
             sp_ = get(cfg.strategy[a].second, "spread", nothing)
-            open_lots[nm] = RList("lots" => RFrame("date" => Date[from_days(b.date) for b in lots],
-                                                   "units" => Float64[b.remaining for b in lots],
-                                                   "price" => Float64[b.price for b in lots],
-                                                   "vp" => Float64[b.vp for b in lots]; class = ["data.frame"]),
-                                  "regime" => fl.tax_regimes[a], "partial_exemption" => 100 * sim.assets[a].bonus,
+            open_lots[nm] = RList("lots" => RFrame("date" => Date[from_days(Int(d)) for d in ol[:, 1]],
+                                                   "units" => ol[:, 2],
+                                                   "price" => ol[:, 3],
+                                                   "vp" => ol[:, 4]; class = ["data.frame"]),
+                                  "regime" => fl.tax_regimes[a], "partial_exemption" => tz[a],
                                   "cash" => sim.status[a].money,
                                   "spread" => sp_ === nothing ? 0.0 : sp_,
                                   "order_fee" => cfg.order_fee)
         end
     end
-    t = sim.totals
     tax_report = RList("total_taxes_paid" => t.total_taxes, "loss_carryforward_capital" => t.loss_capital_gains,
                        "loss_carryforward_private" => t.loss_private_sales,
                        "sparer_pauschbetrag_annual" => t.sparer_pauschbetrag_annual,
                        "sparer_pauschbetrag_used" => t.sparer_pauschbetrag_used_total,
-                       "sparer_pauschbetrag_tax_saved" => t.sparer_pauschbetrag_used_total * cfg.effective_tax_rate,
+                       "sparer_pauschbetrag_tax_saved" => tk[1],
                        "open_tax_debt" => r.open_tax_debt)
     if te !== nothing && !isempty(te.rows)
         cols = keys(te.rows[1])
@@ -240,7 +262,7 @@ function _sim_result(R::Run, sim::Sim, r::_Eval, statistics::RList, undefined_me
         use_spb = cfg.use_sparer_pauschbetrag
         ny = t.current_year
         nyd = RList("year" => ny,
-                    "sparer_pauschbetrag_used" => use_spb ? _rmax(0.0, t.sparer_pauschbetrag_annual - t.sparer_pauschbetrag_remaining) : 0.0,
+                    "sparer_pauschbetrag_used" => use_spb ? tk[2] : 0.0,
                     "sparer_pauschbetrag_remaining" => use_spb ? t.sparer_pauschbetrag_remaining : 0.0,
                     "loss_carryforward_capital" => t.loss_capital_gains,
                     "loss_carryforward_private" => t.loss_private_sales,
@@ -248,7 +270,7 @@ function _sim_result(R::Run, sim::Sim, r::_Eval, statistics::RList, undefined_me
                     "loss_capital_added" => t.cgt_loss_added_ytd,
                     "loss_capital_used" => t.cgt_loss_used_ytd,
                     "loss_capital_start" => t.cgt_pool_start_ytd,
-                    "private_sale_net" => t.private_sale_gains_ytd - t.private_sale_losses_ytd)
+                    "private_sale_net" => tk[3])
         if te !== nothing
             ks = get(te.ks, string(ny), NA)
             nyd["church_tax_settlement"] = isnan(ks) ? 0.0 : ks
@@ -289,7 +311,7 @@ end
 """
     simulation(data, strategy; start_value = 10000, costs = sim_costs(), dca = nothing,
                rebalance = nothing, splits = nothing, tax = nothing, risk_free = 0,
-               fractions = true, liquidate = false, details = false, io = stdout)
+               fractions = true, liquidate = false, details = false, cash_rate = 0, io = stdout)
 
 Portfolio-Simulation (Backtest) mit Bausteinen (Anhang C).
 
@@ -304,11 +326,12 @@ InvStG, § 23 EStG).
 # Argumente
 - `data`: `data.frame` (`RFrame`; nur Tabellen, NamedTuple oder Dict vorher mit `RFrame(pairs(x)...)`,
   einen Vektor von Paaren mit `RFrame(x...)` umwandeln) mit täglichen Marktdaten. Pflichtfelder: `date`
-  (Klasse `Date`, aufsteigend) und je eine Kursspalte pro Asset (Niveaus, keine Renditen; Name muss mit dem
+  (Klasse `Date`, aufsteigend, ab dem 01.01.0001) und je eine Kursspalte pro Asset (Niveaus, keine Renditen; Name muss mit dem
   Asset-Namen in `strategy` übereinstimmen; für Fonds-Wrapper die Spalten der inneren Strategie, siehe Abschnitt
   „Fonds-Wrapper“). Optionale Spalten: Basiszins in Prozent (Spaltenname in `tax_profile(base_rate = )`),
   Signalspalten (für `trading = "signal"`; `true`/`false` oder `0`/`1`, NA erlaubt, andere Zahlen sind ein
-  Fehler), Risk-Free-Reihe in Prozent p.a. (Name in `risk_free`), logische Trigger- und numerische
+  Fehler; seit 1.7.0 heißt NA kein Signal (mit Hinweis auf Spalte, Zahl und erstes Datum) und `0`/`1` wirkt wie
+  `false`/`true`: nie fortgeschrieben, nie rückwärts gefüllt, an aufgefüllten Tagen `false`), Risk-Free-Reihe in Prozent p.a. (Name in `risk_free`), logische Trigger- und numerische
   Gewichtsspalten für `rebalance_plan(event_col, event_weight)`. Fehlende Kalendertage werden
   automatisch per LOCF aufgefüllt (logische Spalten mit `false`; seit 1.6.5 mit Hinweis nur, wenn eine Lücke
   länger als 5 Kalendertage ist); aufgefüllte Tage werden in `filled` markiert
@@ -316,10 +339,16 @@ InvStG, § 23 EStG).
   an denen keines der Strategie-Assets einen echten Kurs hat, ebenso als aufgefüllt (kein Handel, nicht in den
   Risikometriken). Passt die Zeilenzahl des Attributs nicht zu `data` (z. B. nach einer Zeilenauswahl der
   `series_align()`-Ausgabe), wird es mit Warnung ignoriert; den Zeitraum daher mit `series_align(..., start =,
-  end =)` wählen.
+  end =)` wählen. Seit 1.7.0 gilt ohne (passendes) Attribut `filled` die Regel der Indikatoren
+  (`trading_days = "auto"`, siehe `indicator_ma`): Hat `data` Sonntagszeilen (Kalendertagsdaten), ist eine Zeile,
+  an der kein Strategie-Asset einen neuen Kurs hat (Kurs wie in der Vorzeile oder NA), ein aufgefüllter Tag
+  (Wochenende, Feiertag), mit Hinweis auf `series_align()`; bis 1.6.6 handelte die Simulation dort (auch samstags
+  und sonntags). Echte Tage, an denen sich kein Kurs ändert, zählen dann ebenfalls nicht. Ein Ereignis aus
+  `rebalance_plan(event_col)` an einem aufgefüllten Tag wird am nächsten Handelstag ausgeführt (bis 1.6.6 am
+  Monatsende am vorigen).
   Seit 1.6.4 darf `date` kein Faktor sein (vorher still in Text umgewandelt).
 
-  Eingabeprüfung: `date` als Text im Format `"JJJJ-MM-TT"` (oder Faktor) wird mit Hinweis in `Date`
+  Eingabeprüfung: `date` als Text im Format `"JJJJ-MM-TT"` wird mit Hinweis in `Date`
   umgewandelt; unsortierte Zeilen werden mit Hinweis aufsteigend sortiert; doppelte Daten und doppelte
   Spaltennamen führen zu einem Fehler. Kurse müssen positiv sein (`<= 0` oder unendlich: Fehler) und seit 1.6.4 zwischen 1e-100 und 1e100 liegen (sonst Fehler). Einzelne
   fehlende Kurse (`NA`) werden mit Hinweis per LOCF gefüllt; sind in einer Zeile alle Kurse `NA`, gilt der Tag
@@ -372,6 +401,14 @@ InvStG, § 23 EStG).
   finden kein Rebalancing und keine Sparrate statt, auch wenn ein Termin von einem aufgefüllten Tag dorthin
   verschoben wurde. Standard: `false`.
 - `details`: Logisch. Detaillierte Steuer-/Trade-Ausgaben auf der Konsole? Standard: `false`.
+- `cash_rate`: Zins auf Geld im Depot in Prozent p. a. (seit 1.7.0; Prozent-Konvention wie `risk_free`,
+  Zahlen über 0 und unter 0,05 warnen). Geld jeder Anlage (wartendes Geld, Geld einer Signal-Anlage ohne
+  Position) wächst je Kalendertag mit dem Faktor (1 + cash_rate / 100)^(1/365,25), auch an aufgefüllten Tagen;
+  Mit Steuer (`tax_profile()`) sind positive Zinsen Kapitalertrag (§ 20 Abs. 1 Nr. 7 EStG, seit 1.7.0): je Jahr
+  zum 31.12. und am Ende des Laufs im Tages-Batch dieses Tages abgerechnet, mit Verlusttopf und Sparer-
+  Pauschbetrag wie Verkaufsgewinne; jede Anlage zahlt die Steuer auf die Zinsen ihres Geldes (aus Geld, sonst
+  wie eine Steuerzahlung). Negative Zinsen mindern den Kapitalertrag nicht.
+  Standard 0: kein Zins wie bis 1.6.6. Größer als -100.
 - `io`: Ausgabestrom für Meldungen und die details-Ausgabe (Standard `stdout`).
 
 # Rückgabe
@@ -410,17 +447,24 @@ Liste der Klasse `"SimLevResult"` mit:
   verkettete Tagesrenditen wie `twr_index` (Bewertung zum Zahlungszeitpunkt). Ohne Zuflüsse unverändert (W_t -
   W_t-1) / W_t-1.
 - `drawdowns`: Numerischer Vektor. Tägliche Drawdowns vom jeweiligen Höchststand als positiver Anteil (`0.2` =
-  20 % unter dem Höchststand; 0 = neuer Höchststand). Ohne Einzahlungen auf dem Depotwert, mit Einzahlungen
-  auf `twr_index` (zeitgewichtet), damit Einzahlungen keinen Drawdown verdecken; das gilt ebenso für
+  20 % unter dem Höchststand; 0 = neuer Höchststand). Ohne Sparplan auf dem Depotwert, mit Sparplan nach
+  `dca_plan(drawdown)`: Standard `"twr_index"` (zeitgewichtet, damit Einzahlungen keinen Drawdown verdecken) oder
+  `"worth"` (Depotwert mit Einzahlungen); seit 1.7.0 entscheidet die Einstellung, nicht der erste Zufluss in den
+  Daten (bis 1.6.6 änderten sich so die Drawdowns vor der ersten Rate mit späteren Daten). Das gilt ebenso für
   `max_drawdown`, `average_drawdown`, `ulcer_index`, `longest_drawdown` und `avg_recovery_time`. Fällt der
   Index durch eine Tagesrendite von -100 % oder weniger auf 0 oder darunter (Kaufkosten einer großen
   Einzahlung auf ein fast leeres Depot), werden die Drawdowns auf 1 begrenzt (mit Warnung). Ebenso werden
   Drawdowns allgemein auf [0, 1] begrenzt, wenn der Depotwert negativ wird (Steuerschuld; mit Warnung).
+  `average_drawdown` und `ulcer_index` (damit auch `martin_ratio` und `serenity`) rechnen wie die übrigen
+  Risikometriken nur über die Tage ohne `filled` (aufgefüllte Tage tragen den Wert des Vortags);
+  `longest_drawdown` zählt Kalendertage.
 - `statistics`: Benannte Liste mit Risiko- und Renditekennzahlen. Grundlage sind die Tagesrenditen der echten
   Handelstage (ohne LOCF-Tage); bei Zuflüssen (DCA) die um Zuflüsse bereinigten Renditen (`mean`, `sd`,
   `sharpe`, `sortino`, `omega`, `gain_to_pain` usw.). Annualisiert wird mit der tatsächlichen Zahl der
-  Beobachtungen je Jahr. Mit Einzahlungen verwenden `calmar`, `serenity` und `martin_ratio` statt `cagr` die
-  zeitgewichtete Jahresrendite `ttwror`, damit Zähler und (zeitgewichteter) Drawdown-Nenner zusammenpassen.
+  Beobachtungen je Jahr. Mit Drawdowns auf `twr_index` (Sparplan mit Standard `dca_plan(drawdown =
+  "twr_index")`) verwenden `calmar`, `serenity` und `martin_ratio` statt `cagr` die zeitgewichtete Jahresrendite
+  `ttwror`, damit Zähler und (zeitgewichteter) Drawdown-Nenner zusammenpassen; mit Drawdowns auf dem Depotwert
+  `cagr`.
   Renditen, Drawdowns und Ulcer Index als Anteil:
 
 - `mean`: Mittlere tägliche Rendite (Handelstage). - `sd`: Tägliche Portfoliovolatilität (Handelstage). -
@@ -523,7 +567,7 @@ bleiben so.
   übernommen werden können. Ein Verkauf zum Verkaufskurs P (Kurs mal 1 - halber Spread, abzüglich Ordergebühr
   je Stück) verbraucht die Lots in Zeilenreihenfolge; aus Lot i werden s_i ≤ units_i Stück verkauft. Die
   Engine rechnet: Gewinn G = Σ_i s_i (P - price_i); Fonds (`investment_fund`): steuerpflichtig (G - Σ_i vp_i
-  s_i / units_i) (1 - asset\\_bonus / 100), danach Verlusttopf, Sparer-Pauschbetrag und Abgeltungsteuer (§ 20
+  s_i / units_i) (1 - partial_exemption / 100), danach Verlusttopf, Sparer-Pauschbetrag und Abgeltungsteuer (§ 20
   EStG); `capital_gains`: steuerpflichtig G (ohne Teilfreistellung und Vorabpauschale), weiter wie bei Fonds;
   `private_sale` (§ 23 EStG): je Lot s_i (P - price_i), in den Jahressaldo (Freigrenze, Verlustvortrag) nur,
   wenn der Verkaufstag nicht nach demselben Kalendertag des Folgejahres liegt (Kauf am 29.02.: 28.02.), sonst
@@ -540,6 +584,18 @@ bleiben so.
   High-Water-Mark, inneres Ergebnis als Attribut `inner`). Ohne `details` gibt es das Feld nicht.
 
 # Terminverschiebung an aufgefüllten Tagen
+Termine je Anlage (seit 1.7.0): Handelt eine Anlage an einem Tag nicht, an dem andere handeln (kein Kurs: NA
+in ihrer Spalte oder aufgefüllt laut Attribut `filled` ihrer Spalte), handelt sie dort nicht zum
+fortgeschriebenen Kurs, sondern an ihrem nächsten eigenen Handelstag; ihr Anteil wartet bis dahin als Geld.
+Das gilt für die Sparrate (Kauf mit der Sparplangebühr), Signale, das Rebalancing (auch zum Ereignis und beim
+Start einer Anlage) und die Ernte (`harvest_rule()`; nur im selben Jahr vor dem 31.12.). Beim Rebalancing
+verkauft eine solche Anlage das am Termin geplante Verkaufsziel (Betrag) an ihrem nächsten Handelstag; bis
+dahin erhalten die Käufer den Erlös der übrigen anteilig, der Rest folgt mit diesem Verkauf; ein neuer
+Rebalancing-Termin ersetzt den offenen Rest. Ein Hinweis nennt die Zahl solcher Tage. Steuerzahlungen,
+Depotgebühr, Splits und die Liquidation bleiben am Termin. Ohne verschiedene Handelstage ändert sich nichts;
+die Regel auto für Tabellen ohne `filled` gilt nur für das ganze Depot (eine Anlage mit gleichbleibendem Kurs
+handelt).
+
 Geplante Ereignisse (DCA, periodisches Rebalancing, Splits, Liquidation, Asset-Starts), die auf einen per LOCF
 aufgefüllten Tag (Wochenende/Feiertag) fallen, werden automatisch auf den **nächsten echten Handelstag**
 verschoben. Würde die Verschiebung den Monat verlassen (Monatsende), wird das Ereignis stattdessen auf den
@@ -556,8 +612,8 @@ Verlusttopf, Sparer-Pauschbetrag und Günstigerprüfung des **Zuflussjahres**; d
 Kapitalertrag dieses Jahres. Hat das Folgejahr in den Daten keinen Handelstag (alle Tage aufgefüllt), wird am
 1.1. des Folgejahres mit dessen Töpfen abgerechnet. Zwangsverkäufe schätzen die Steuer wie der Verkauf selbst
 (§ 19-Anrechnung der Lot-Vorabpauschale, Teilfreistellung, Verlusttopf, freier Sparer-Pauschbetrag, effektiver
-Satz); ebenso Umschichtungen (Rebalancing, Asset-Aktivierung), so dass kein Rückkauf desselben Assets am
-selben Tag nötig ist. Am selben Tag wird danach die § 23-Steuer des Vorjahres gezahlt. Enthält die Simulation
+Satz); müssen mehrere Fonds am selben Tag verkaufen, werden ihre Verkäufe gemeinsam geplant (siehe Abschnitt
+Verkäufe am selben Tag). Am selben Tag wird danach die § 23-Steuer des Vorjahres gezahlt. Enthält die Simulation
 keinen weiteren Tag, wird so gerechnet, als begänne das Folgejahr (Jahresabschluss, Pauschbetrag voll), und
 die Steuer am letzten Simulationstag belastet; ein Zwangsverkauf dafür findet an diesem Tag statt und gehört
 mit seinem Gewinn (Sparer-Pauschbetrag, Verlusttopf) zum Jahr des letzten Datentags, die Vorabpauschale selbst
@@ -660,6 +716,37 @@ neues Geld (Sparraten, Restcash, Umverteilungen, Erstattungen) sofort an wie Buy
 Verkaufssignals; das Signal steuert nur Ein- und Ausstieg. Ohne Bestand wartet das Geld als Cash auf das
 Kaufsignal.
 
+Sind Kauf- und Verkaufssignal eines Assets am selben Tag beide wahr, gilt seit 1.7.0 wie bei `signal_state()`
+keines: der Zustand bleibt (kein Kauf ohne Bestand, kein Verkauf mit Bestand), auch am Rebalancing-Tag. Ein
+Hinweis nennt die Zahl solcher Tage und den ersten. Bis 1.6.6 kaufte die Simulation an einem solchen Tag ohne
+Bestand und verkaufte mit Bestand (tägliches Hin und Her mit Spread und Gebühren).
+
+# Verkäufe am selben Tag und Rebalancing mit Steuer
+Seit 1.7.0 werden alle Verkäufe eines Tages im Fonds- und Kapitalertrags-Regime (§ 20 EStG, Investmentfonds nach
+Teilfreistellung) als **Tages-Batch** besteuert: zuerst je Verkauf Gewinn oder Verlust, dann für die Summe des
+Tages Verlusttopf, Sparer-Pauschbetrag und Steuer einmal (wie die Verlustverrechnung der Bank nach § 43a Abs. 3
+EStG). Die Steuer des Tages tragen die Verkäufe mit Gewinn nach ihrem Anteil an der Summe der Gewinne (aus dem
+Geld ihres Assets); Steuer und Endwert hängen damit nicht von der Reihenfolge in `strategy` ab (bis 1.6.6 gingen
+Pauschbetrag und Verlusttopf an das zuerst verkaufte Asset). Mit einem Verkauf am Tag ändert sich nichts.
+Private Veräußerungen (§ 23 EStG) werden wie bisher jährlich saldiert. Müssen mehrere Assets am selben Tag für
+eine Steuerzahlung verkaufen (Vorabpauschale, § 23-Steuer), zahlen zuerst alle aus ihrem Geld und dem freien Geld
+der übrigen; die Zwangsverkäufe werden dann gemeinsam so bemessen, dass jeder Erlös nach seinem Anteil an der
+Steuer des Tages den Rest deckt.
+
+Das **Rebalancing mit Steuer** trifft die Zielgewichte genau: nach dem Rebalancing hat jedes Asset w_i V, wobei V
+der Depotwert nach der Steuer dieser Umschichtung ist. V ist ein Fixpunkt V = TS - dX(V) (TS Depotwert vor dem
+Rebalancing, dX die Steuer der Verkäufe einschließlich der Neuverteilung im Tages-Batch) und wird iterativ
+bestimmt. Endet die Iteration bei hohem Steuersatz und großem Gewinnanteil nicht nach 100 Runden, wird V mit
+Bruchteilen direkt gelöst (dX ist dann stückweise linear in V). Verkauft wird der Überschuss über w_i V (Erlös
+nach Gebühr, vor Steuer); Spread und Gebühren trägt wie bisher der Verkäufer bzw. Käufer. Bis 1.6.6 verkaufte
+jedes Asset so viel, dass sein Erlös nach Steuer dem Umschichtungsbetrag entsprach; die Steuer trug allein das
+verkaufte Asset, das Zielgewicht wurde um bis zu rund einen Prozentpunkt verfehlt. Ohne Steuer rechnet das
+Rebalancing wie bisher. Mit ganzen Stücken (`fractions = false`) bleibt die Abweichung der Rundung.
+
+Erstattungen (Verlustverrechnung am Jahresende, Günstigerprüfung) gehen seit 1.7.0 nur an Assets, die schon
+gestartet sind (nach deren Zielgewichten); noch nicht gestartete erhalten nichts (bis 1.6.6 lag ihr Anteil bis
+zum Start ungenutzt als Geld).
+
 # Fonds-Wrapper
 Ein Asset mit `asset_config(wrapper = wrapper_config(...))` ist ein Zertifikat bzw. Fonds über eine innere
 Strategie. Vor der Engine rechnet `simulation()` je Wrapper-Asset den Anteilswert mit `wrapper_nav` aus den
@@ -697,8 +784,9 @@ Zusammenspiel der Argumente von `rebalance_plan`:
 ```julia
 using SimLev, Dates, Random
 rng = MersenneTwister(1)
-n = 756
-d = RFrame("date" => Date(2020, 1, 1) .+ Day.(0:n-1))
+tage = filter(t -> dayofweek(t) <= 5, Date(2020, 1, 1):Day(1):Date(2022, 12, 31))   # 3 Jahre Handelstage (Mo bis Fr)
+n = length(tage)
+d = RFrame("date" => collect(tage))
 d["MSCI"] = 100 .* cumprod(1 .+ 4e-4 .+ 0.012 .* randn(rng, n))
 d["BOND"] = 50 .* cumprod(1 .+ 1e-4 .+ 0.004 .* randn(rng, n))
 st = create_strategy(MSCI = asset_config("etf"; share = 0.7, spread = 0.1, partial_exemption = 30),
@@ -708,15 +796,16 @@ res = simulation(d, st; start_value = 10000, rebalance = rebalance_plan(; unit =
 println(res["cagr"], " ", res["tax_report"]["total_taxes_paid"])
 ```
 """
-function simulation(data, strategy; start_value = 10000, costs = sim_costs(), dca = nothing, rebalance = nothing,
+function simulation(data, strategy, start_value_pos = 10000; start_value = start_value_pos, costs = sim_costs(), dca = nothing,
+                    rebalance = nothing,
                     splits = nothing, tax = nothing, risk_free = 0, fractions = true,
-                    liquidate = false, details = false, io::IO = stdout)
+                    liquidate = false, details = false, cash_rate = 0, io::IO = stdout)
     @nospecialize
     # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (R: c(TRUE) ist TRUE)
     start_value, risk_free, fractions, liquidate, details = chk_scalar.((start_value, risk_free, fractions, liquidate, details))
     flat = _sim_from_blocks(costs, dca, rebalance, splits, tax)
     return _simulation_flat(data, strategy; start_value = start_value, risk_free = risk_free, fractions = fractions,
-                            liquidate = liquidate, details = details, io = io, flat...)
+                            liquidate = liquidate, details = details, cash_rate = cash_rate, io = io, flat...)
 end
 
 """
@@ -732,7 +821,7 @@ der flache Weg ohne Bausteine mit eigenen Prüfungen ist entfallen). Die Aufrufe
 function _simulation_flat(data, strategy; start_value = 10000, details = false, liquidate = false,
                     dca_mode = false, dca_value = nothing, dca_span = nothing, dca_days = nothing,
                     dca_unit = ("month", "quarter", "year"), dca_anchor = ("start", "end"), dca_start = nothing,
-                    dca_skip = false, balance_mode = false, balance_span = nothing, balance_days = nothing,
+                    dca_skip = false, dca_drawdown = "twr_index", dca_extra = 0, balance_mode = false, balance_span = nothing, balance_days = nothing,
                     balance_unit = ("month", "quarter", "year"), balance_anchor = ("start", "end"),
                     balance_start = nothing, balance_skip = false, balance_dca = false, balance_thresh = nothing,
                     balance_thresh_type = ("absolute", "relative"), tax_mode = ("none", "person"),
@@ -742,7 +831,7 @@ function _simulation_flat(data, strategy; start_value = 10000, details = false, 
                     base_rate_flex = false, base_rate_data = nothing, fractions = true, risk_free = 0, split_mode = false, split_thresh = nothing, event_col = nothing,
                     event_mode = ("additional", "replace"), event_weight = nothing, church_tax = 0, order_fee = nothing,
                     dca_fee = nothing, custody_fee = nothing, harvest_mode = false, harvest_day = "12-15", harvest_loss_pot = true,
-                    taxable_income = nothing, tax_tariff = nothing, io::IO = stdout)
+                    harvest_cost_check = true, taxable_income = nothing, tax_tariff = nothing, cash_rate = 0, io::IO = stdout)
     @nospecialize
     # seit 1.6.6 Phasen 1 und 2 als eigene Funktion _sim_phases12 (sim_phases.jl) mit
     # einem Behälter ohne Feldtypen; bis 1.6.5 die Closure `phases`, je Kombination der Argumenttypen neu übersetzt
@@ -752,19 +841,22 @@ function _simulation_flat(data, strategy; start_value = 10000, details = false, 
                    soli_rate_income_tax, base_rate, fractions, risk_free, split_mode, split_thresh, event_col, church_tax,
                    order_fee, dca_fee, harvest_mode, taxable_income, tax_tariff, liquidate, custody_fee, base_rate_flex,
                    base_rate_data, dca_span, dca_unit, dca_anchor, dca_start, dca_skip, balance_span, balance_unit,
-                   balance_anchor, balance_start, balance_skip, event_mode, event_weight)
+                   balance_anchor, balance_start, balance_skip, event_mode, event_weight, cash_rate)
     # seit 1.6.5 (Studienkern sim_prepared.jl): in einer Studie rechnet ein Lauf, den _sim_call_study als
     # Vorlage merken will, die Phasen 1 und 2 zuerst still (_prep_probe); blieben sie ohne Meldung, gelten ihre
     # Ergebnisse (sie hätten nichts ausgegeben), sonst laufen sie wie bisher noch einmal mit allen Meldungen
     got = _prep_cap_take() ? _prep_probe(pa) : nothing
     cfg, fr, split_thresh, start_date, stopp_date, fill_src, sim, fl, ew = got === nothing ? _sim_phases12(io, pa) : got
     cfg.event_col !== nothing && (event_weight = ew)
+    # seit 1.6.7: Grundlage der Drawdowns (Kern: 1 Depotwert, 2 twr_index); mit Sparplan nach dca_plan(drawdown),
+    # ohne Sparplan der Depotwert (bis 1.6.6 nach dem ersten Zufluss in den Daten)
+    cfg.dd_basis = (_is_true(dca_mode) && dca_drawdown != "worth") ? 2 : 1
     event_weight isa Union{Nothing,Vector{Pair{String,Any}}} || (event_weight = Pair{String,Any}[p for p in _kvpairs(event_weight)])
     R = Run(cfg, fl, details, io, 0.0, 0.0)
     # 3.-5. Termine, Flags, Startgewichte, Tagesschleife und Abschluss des letzten Jahres im C++-Kern
     # (sim_engine.jl)
     E = _sim_engine_input(R, sim, fr, liquidate, event_weight, split_thresh, balance_dca, harvest_loss_pot, stopp_date,
-                          harvest_day)
+                          harvest_day; harvest_cost_check = harvest_cost_check !== false, dca_extra = Float64(dca_extra))
     es = got === nothing ? nothing :
          _prep_capture(data, R, sim, fr, fill_src, E, start_date, stopp_date, details, base_rate_flex, base_rate_data,
                        event_weight)
@@ -777,6 +869,7 @@ function _simulation_flat(data, strategy; start_value = 10000, details = false, 
     finally
         ccall((:simlev_c_engine_free, LIBSLC), Cvoid, (Ptr{Cvoid},), h)
     end
+    _sim_hint_base_rate(cfg, pa.base_rate_flex, R.fl.tax_regimes, R.fl.flag_assets)
     # 6. Auswertung im C++-Kern und Ergebnisobjekt
     ret, statistics, um, buys, sells = _sim_evaluate(R, sim, start_date, stopp_date, fr, es)
     return _sim_result(R, sim, ret, statistics, um, buys, sells)

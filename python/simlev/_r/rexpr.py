@@ -52,6 +52,7 @@ import math
 import struct
 import threading
 import warnings
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from collections.abc import Mapping
 
 import numpy as np
@@ -66,7 +67,7 @@ from . import rnum as _rnum
 from . import _wctype as _wct   # glibc-Zeichenklassen (seit 1.6.4)
 from . import rformat as _rformat   # r_deparse_str (seit 1.6.4)
 from .linalg import RError   # eine Klasse für RExpr und stats (seit 1.6.3)
-from .rnum import NA_REAL, _bits
+from .rnum import NA_REAL
 
 __all__ = ["parse_r", "eval_r", "r_strtod", "from_python", "to_python", "as_numeric", "as_logical"]
 
@@ -104,7 +105,7 @@ class DIF(list):
 
 
 def _warn(msg):
-    warnings.warn(msg, UserWarning, stacklevel=2)
+    _sw.warn(msg, UserWarning, stacklevel=2)
 
 
 _MAX_LEN = 100000000   # seit 1.6.4: höchstens 1e8 Werte je Vektor
@@ -168,8 +169,8 @@ def _d(b):
 
 
 def isna_strict(x):
-    """True für R's NA_real_ (NaN mit Nutzlast 1954), False für andere NaN."""
-    return x != x and (_bits(x) & 0xFFFFFFFF) == 1954
+    """Fehlt ``x``? Ein Zustand „fehlend“: jedes NaN gilt als NA (bis 1.6.6 nur das NaN mit Nutzlast 1954)."""
+    return x != x
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1481,18 +1482,17 @@ def from_python(v):
             return NUM([float(x) for x in a.tolist()])
         if k == "f":
             f = np.array(a, dtype=np.float64)
-            nan = np.isnan(f)
-            if nan.any():   # _f2na: NaN mit der NA-Nutzlast wird genau NA_REAL, andere NaN bleiben
-                na = nan & ((f.view(np.uint64) & np.uint64(0xFFFFFFFF)) == np.uint64(1954))
-                f[na] = NA_REAL
             return NUM(f.tolist())
         if k == "M":
             d = a.astype("datetime64[D]")
             f = d.astype(np.int64).astype(np.float64)   # Tage als double (seit 1.6.4)
             f[np.isnat(d)] = NA_REAL
             return DAT(f.tolist())
-        if k in "US":
+        if k == "U":
             return CHR([str(x) for x in a.tolist()])
+        if k == "S":   # seit 1.6.7 Byte-Texte abgelehnt wie in Julia (bis 1.6.6 still als Text "b'..'")
+            from .._meldungen import EINGABE
+            _error(EINGABE["b9.rexpr_bytes"])
         if k == "O":
             return _from_seq(a.tolist())
         return None
@@ -1512,12 +1512,7 @@ def to_python(v):
             return np.array([NA_REAL if x is None else float(x) for x in v], dtype=np.float64)
         return np.array(list(v), dtype=np.int64)
     if isinstance(v, (NUM, DIF)):
-        # seit 1.6.5 als Feld: NaN ohne NA-Nutzlast wird nan, NA bleibt (gleiche Bits wie je Element)
-        f = np.array(v, dtype=np.float64)
-        nan = np.isnan(f)
-        if nan.any():
-            f[nan & ((f.view(np.uint64) & np.uint64(0xFFFFFFFF)) != np.uint64(1954))] = math.nan
-        return f
+        return np.array(v, dtype=np.float64)   # fehlende Werte bleiben nan (ein Zustand)
     if isinstance(v, CHR):
         a = np.empty(len(v), dtype=object)
         a[:] = list(v)
@@ -1642,7 +1637,7 @@ def _date_chr(x):
     bis 1.6.3 ISO-Text mit vierstelligem Jahr."""
     if x != x and isna_strict(x):
         return None
-    if math.isfinite(x):
+    if math.isfinite(x) and abs(x) <= 1e15:   # darüber liegt das Jahr sicher außerhalb von int
         y, m, d = _civil_from_days(int(math.floor(x)))
         if -2147483648 <= y - 1900 <= 2147483647:
             if y > 2147483647:
@@ -1652,12 +1647,9 @@ def _date_chr(x):
 
 
 def _days_from_civil(y, m, d):
-    """Tage seit 1970-01-01 im proleptischen gregorianischen Kalender (auch Jahr 0)."""
-    y -= m <= 2
-    era = y // 400   # seit 1.6.5: // rundet schon ab (bis 1.6.4 die Korrektur der C-Division dazu)
-    yoe = y - era * 400
-    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
-    return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
+    """Tage seit 1970-01-01 im proleptischen gregorianischen Kalender (auch Jahr 0; seit 1.6.7 C-Kern
+    ``sl_r_days_from_civil``)."""
+    return _ext.slc_r_days1(int(y), int(m), int(d))
 
 
 def _strptime_ymd(x, sep):
@@ -1954,7 +1946,7 @@ def _strptime_w(s, i, fmt, tm, st):
                 i += 1
             import time as _time
             try:
-                lt = _time.localtime(secs)
+                lt = _time.gmtime(secs)   # seit 1.6.7 in UTC (bis 1.6.6 in der Systemzeitzone wie R)
             except (OverflowError, OSError, ValueError):
                 return -1
             tm.sec, tm.min, tm.hour, tm.mday = lt.tm_sec, lt.tm_min, lt.tm_hour, lt.tm_mday
@@ -2265,7 +2257,7 @@ def _glibc_fix(tm):
 
 def _strptime1(x, fmt, utc=True):
     """Ein Element von as.Date(strptime(x, fmt, tz)): Tage seit 1970-01-01 (float) oder NA_REAL; ``utc`` für tz = "GMT"
-    (mit format), sonst wie R die Systemzeitzone (tryFormats; nur für %z wirksam)."""
+    (mit format; seit 1.6.7 auch tryFormats, bis 1.6.6 dort wie R die Systemzeitzone, nur für %z wirksam)."""
     if x is None or fmt is None:
         return NA_REAL
     if len(x) > 1000:
@@ -2340,17 +2332,9 @@ def _strptime_secs(x, fmt):
 
 
 def _civil_from_days(z):
-    """Tage seit 1970-01-01 (ganze Zahl) → (Jahr, Monat, Tag), proleptisch gregorianisch."""
-    z += 719468
-    era = z // 146097
-    doe = z - era * 146097
-    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
-    y = yoe + era * 400
-    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
-    mp = (5 * doy + 2) // 153
-    d = doy - (153 * mp + 2) // 5 + 1
-    m = mp + 3 if mp < 10 else mp - 9
-    return y + (m <= 2), m, d
+    """Tage seit 1970-01-01 (ganze Zahl) → (Jahr, Monat, Tag), proleptisch gregorianisch (seit 1.6.7 C-Kern
+    ``sl_r_civil_from_days``)."""
+    return _ext.slc_r_civil1(int(z))
 
 
 _MISSING = object()
@@ -2391,7 +2375,7 @@ def _as_date_chr(v, fmt=_MISSING, try_formats=None, optional=None):
             if t == t:
                 return DAT([NA_REAL if x is None else _ymd_fast(x, sep) for x in xs])
         elif _strptime1(first, f1) == _strptime1(first, f1):
-            return DAT(_strptime_vec(xs, [f1], utc=False))   # strptime(x, ff) ohne tz: Systemzeitzone
+            return DAT(_strptime_vec(xs, [f1], utc=True))   # seit 1.6.7 %z in UTC (bis 1.6.6 wie R in der Systemzeitzone)
     if optional is not None and _cond1(optional):
         return DAT([NA_REAL] * len(xs))
     _error("character string is not in a standard unambiguous format")
@@ -2529,15 +2513,13 @@ _LDBL_EPS = 1.0842021724855044e-19   # LDBL_EPSILON (c_eps in arithmetic.c)
 
 
 def _qnan(x):
-    """NaN beruhigen (Ruhe-Bit setzen) wie SSE2."""
-    return _d(_bits(x) | 0x0008000000000000)
+    """Fehlender Wert bleibt fehlend (ein Zustand; bis 1.6.6 das Ruhe-Bit wie SSE2)."""
+    return x
 
 
 def _nanop(x, y):
-    """NaN-Operanden wie SSE2 auf x86-64 (R): der erste NaN-Operand setzt sich durch."""
-    if x != x:
-        return _qnan(x)
-    return _qnan(y)
+    """Fehlender Operand: fehlend (ein Zustand; bis 1.6.6 der erste NaN-Operand wie SSE2)."""
+    return x if x != x else y
 
 
 def _fdiv(x, y):
@@ -2693,7 +2675,6 @@ def _difftime_ops(op, a, b):
 # nachgebildet, ungültige Operationen (Inf - Inf, 0 * Inf, 0/0) liefern wie die Schleife den Standard-NaN der Hardware.
 # Die Werte bleiben Listen (LGL, INT, NUM, …); umgewandelt wird nur an den Rändern der Operation.
 _FAST_MIN = 32
-_QBIT = np.uint64(0x0008000000000000)
 _NPOP = {"+": np.add, "-": np.subtract, "*": np.multiply, "/": np.divide}
 _NPCMP = {"<": np.less, ">": np.greater, "<=": np.less_equal, ">=": np.greater_equal, "==": np.equal,
           "!=": np.not_equal}
@@ -2707,23 +2688,15 @@ def _npf(v, n):
     return a
 
 
-def _quiet(a):
-    return (a.view(np.uint64) | _QBIT).view(np.float64)
 
 
 def _fast_arith(op, A, B, n, swap):
-    """A op B für NUM-Operanden über numpy; swap: NaN-Vorrang des zweiten Operanden."""
+    """A op B für NUM-Operanden über numpy (fehlende Werte nach IEEE; swap ohne Wirkung, bis 1.6.6 NaN-Vorrang des
+    zweiten Operanden)."""
     x = _npf(A, n)
     y = _npf(B, n)
     with np.errstate(all="ignore"):
         r = _NPOP[op](x, y)
-    p, q = (y, x) if swap else (x, y)
-    mq = np.isnan(q)
-    mp = np.isnan(p)
-    if mq.any():
-        r = np.where(mq, _quiet(q), r)
-    if mp.any():
-        r = np.where(mp, _quiet(p), r)
     if r.size != n:
         r = np.broadcast_to(r, (n,))
     return NUM(r.tolist())
@@ -3473,8 +3446,10 @@ def _f_trunc(args, nms, ex):
         if unit in ("months", "years"):
             out = []
             for t in x:
-                if math.isfinite(t):
+                yy = None
+                if math.isfinite(t) and abs(t) <= 1e15:
                     yy, mm, _ = _civil_from_days(int(math.floor(t)))
+                if yy is not None and -2147483648 <= yy - 1900 <= 2147483647:   # sonst NA wie R (seit 1.6.7)
                     out.append(float(_days_from_civil(yy, mm if unit == "months" else 1, 1)))
                 else:
                     out.append(NA_REAL)
@@ -4093,19 +4068,40 @@ def _num_arg(x):
     return np.array(_as_num(x), dtype=np.float64)
 
 
+_VAR_USE = ("all.obs", "complete.obs", "pairwise.complete.obs", "everything", "na.or.complete")
+
+
+def _var_use(u):
+    """``use`` von var wie R: ``pmatch(use, c("all.obs", ...))`` und ``if (is.na(na.method)) stop(...)`` (seit 1.6.7)."""
+    if len(u) == 0:
+        _error("argument is of length zero")
+    if len(u) > 1:
+        _error("the condition has length > 1")
+    s = u[0] if isinstance(u, CHR) else None
+    if s is not None and s in _VAR_USE:
+        return s
+    hits = [k for k in _VAR_USE if s and k.startswith(s)]
+    if len(hits) == 1:
+        return hits[0]
+    _error("invalid 'use' argument")
+
+
 def _f_var(args, nms, ex):
     v, _, _ = _bind("var", args, nms, ex, ["x", "y", "na.rm", "use"])
     x = v[0]
+    # seit 1.6.7 use wie R (fünf Werte, Teilnamen; ohne use gilt na.rm: "na.or.complete" bzw. "everything"); R prüft use
+    # vor x, na.rm nur ohne use (bis 1.6.6 blieb use wirkungslos)
+    use = None if v[3] is None else _var_use(v[3])
     if x is None:
         _missing_arg("x")
-    narm = _flag_if(v[2], False)
+    narm = _flag_if(v[2], False) if use is None else False
     if x is _NULLV:   # seit 1.6.4 wie R's C_cov (bis dahin NA), auch mit y
         _error("'x' is NULL")
     # y = NULL ist R's Vorgabe, also wie ohne y (seit 1.6.4; bis dahin „nicht unterstützt“)
     if v[1] is not None and v[1] is not _NULLV:
         _error(_eg("bs.rexpr_var"))
     # ein Datum wie double (R 4.3.3 var(<Date>); seit 1.6.4, bis 1.6.3 Fehler "is.atomic(x) is not TRUE")
-    return NUM([float(_stats.var(_num_arg(x), na_rm=narm))])
+    return NUM([float(_stats.var(_num_arg(x), na_rm=narm, use=use))])
 
 
 def _f_sd(args, nms, ex):
@@ -4924,11 +4920,17 @@ _PRIMS = {"c", "sum", "min", "max", "any", "all", "length", "abs", "sqrt", "exp"
           "as.logical", "as.character", "cumsum", "rep", "cumprod", "cummax", "cummin", "seq_len"}
 
 
+#: Sammelfunktionen eines Regeltexts (R ``.rule_sammel``): ihr Ergebnis gilt als ein Wert für alle Zeilen (seit 1.6.7
+#: auch bei genau einem Handelstag)
+_RULE_SAMMEL = frozenset(("sum", "mean", "median", "var", "sd", "min", "max", "quantile", "any", "all", "length"))
+
+
 def _ev_win(e, c):
     """Teilausdruck auf ausgewählten Zeilen (seit 1.6.6, Regeltexte von ``tactical_rules``; R ``.rule_win``):
     ``e.val = (Ausdruck, Positionen 1..n der Zeilen, Namen, n)``. Die genannten Spalten (aktueller Wert der Auswertung,
     Länge n) werden auf diese Zeilen beschränkt; ein Ergebnis mit einem Wert je ausgewählter Zeile gilt bis zur nächsten
-    ausgewählten Zeile fort (davor NA). Zuweisungen im Teilausdruck bleiben in ihm."""
+    ausgewählten Zeile fort (davor NA), außer bei einer Sammelfunktion (seit 1.6.7). Zuweisungen im Teilausdruck
+    bleiben in ihm."""
     sub, pos, vs, n = e.val
     loc = dict(c.locals)
     sel = INT(pos)
@@ -4937,6 +4939,8 @@ def _ev_win(e, c):
         if len(x) == n:
             loc[v] = _index(x, sel)
     r = _ev(sub, Ctx(c.cols, c.env, loc))
+    if getattr(sub, "head", None) == "call" and sub.val in _RULE_SAMMEL:
+        return r
     nk = len(pos)
     if nk < n and len(r) == nk:
         k = []

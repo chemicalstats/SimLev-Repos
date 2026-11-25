@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import importlib
+import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from collections.abc import Mapping
 
 import numpy as np
@@ -17,15 +19,18 @@ import pandas as pd
 
 from ._sim_base import _memo_seed_dates, _study_scope  # Prüf-Cache je Studie (seit 1.5.1)
 from ._r import fmt as _fmt
-from ._r.rnum import r_cumprod, r_mean, r_mean_int, r_median, r_sum
 from ._r.parallel import par_lapply as _par_lapply
-from .param_search import (_expand_grid, _isna, _match_arg, _py, _quiet, _seq_by,
+from ._util import _laeufe_ausgeben, _lauf_sammeln
+from .param_search import (_expand_grid, _isna, _match_arg, _py, _seq_by,
                            _cond_msg)
-from .svg import _res_fig, _res_finish, _res_line, _res_panel, _res_points, _res_range, _res_rect, _res_vline
+from .svg import (_res_fig, _res_finish, _res_line, _res_panel, _res_points, _res_range, _res_rect, _res_text,
+                  _res_tx, _res_vline)
 from ._util import _ext, _which_max
+from . import _ext as _cext  # seit 1.6.7 (research_vec)
+from .overfitting import _of_rv  # seit 1.6.7 (research_vec op 61)
 from .data_prep import _e5_choice  # seit 1.6.4
 from ._util import _fmt_vec
-from ._dates import days_from_civil as _days_from_civil
+from ._r.rformat import r_format1  # seit 1.6.7 (cash_rate)
 from .backcast import _fill_locf
 from ._r.rlist import _PrintFormat
 from ._pruefen import (chk_bool1, chk_cols, chk_cores, chk_col_nofactor, chk_col_type, chk_df, chk_int1, chk_max, chk_msg, chk_name1, chk_num1,  # 1.6.4
@@ -95,6 +100,14 @@ def _sens_check_common(fn, sim_args, cores, metrics=None, check_metrics=True):
     return chk_cores(cores, fn)   # seit 1.6.4 höchstens Zahl der Prozessoren, mit Hinweis
 
 
+def _lev_scalar(rate):
+    """Zins als Einzelwert wie R ``c(rate)``: eine ``pandas.Series`` der Länge 1 mit Datum als Index (benannter Wert)
+    bleibt benannt und gilt erst ab diesem Datum (davor NA, wie ein ``dict``); sonst ``chk_scalar``."""
+    if isinstance(rate, pd.Series) and len(rate) == 1 and not isinstance(rate.index, pd.RangeIndex):
+        return rate
+    return chk_scalar(rate)
+
+
 def _lev_check(fn, data, index, rate, expense, spread):
     """Hebelreihe: ``data`` mit date und Indexspalte, Zins, Kosten (R: ``.lev_check``)."""
     chk_df(data, fn, "data")
@@ -124,12 +137,31 @@ def _lev_check(fn, data, index, rate, expense, spread):
             bad = np.flatnonzero(~(np.isfinite(idx) & (idx > 0)))
         if bad.size:
             chk_stop("b2b.index_positiv", fn, index, int(bad[0]) + 1)
-        rt = np.asarray(_ext("backcast", "_resolve_series")(chk_scalar(rate), data, "rate"), dtype=np.float64)
-        miss = np.flatnonzero(np.isnan(rt))
+        # seit 1.6.7 ohne Rückwärtsfüllen: vor dem ersten Datum bzw. Wert des Zinses kein Wert (Reihe dort NA, Hinweis);
+        # danach keine Lücke (bis 1.6.6 galt davor der erste Wert)
+        from ._dates import fmt_date
+        rt = np.asarray(_ext("backcast", "_resolve_series")(_lev_scalar(rate), data, "rate", vorher=False), dtype=np.float64)
+        rt = np.broadcast_to(rt, (len(data),))
+        ok = np.flatnonzero(~np.isnan(rt))
+        if not ok.size:
+            chk_stop("a.mm_luecke", fn, "rate", fmt_date(int(_days(dt[0:1])[0])))
+        miss = np.flatnonzero(np.isnan(rt[ok[0]:]))
         if miss.size:
-            from ._dates import fmt_date
-            chk_stop("a.mm_luecke", fn, "rate", fmt_date(int(_days(dt[miss[0]:miss[0] + 1])[0])))
+            k = ok[0] + miss[0]
+            chk_stop("a.mm_luecke", fn, "rate", fmt_date(int(_days(dt[k:k + 1])[0])))
+        if ok[0] > 0:
+            from ._util import _message
+            _message(chk_msg("kal.stufe_vor", fn, "rate", fmt_date(int(_days(dt[ok[0]:ok[0] + 1])[0])),
+                             fmt_date(int(_days(dt[0:1])[0]))))
     return index
+
+
+def _lev_k0(data, rate):
+    """Erste Zeile mit Zins, 0-basiert (seit 1.6.7; davor rechnet die Hebelreihe nicht; R ``.lev_k0``)."""
+    rt = np.broadcast_to(np.asarray(_ext("backcast", "_resolve_series")(rate, data, "rate", vorher=False),
+                                    dtype=np.float64), (len(data),))
+    ok = np.flatnonzero(~np.isnan(rt))
+    return int(ok[0]) if ok.size else 0
 
 
 def _sens_failed(fn, err, n):
@@ -139,7 +171,7 @@ def _sens_failed(fn, err, n):
     if len(err) == n:
         chk_stop("b2b.alle_fehl", fn, n, txt)
     if err:
-        warnings.warn(chk_msg("b2b.teil_fehl", fn, len(err), n, txt), UserWarning, stacklevel=3)
+        _sw.warn(chk_msg("b2b.teil_fehl", fn, len(err), n, txt), UserWarning, stacklevel=3)
 
 
 def _metrics_default(metrics):
@@ -264,7 +296,7 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
             Einheitenreihenfolge.
             Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
             ``"auto"``, nimmt aber höchstens so viele Prozesse (bis 1.6.4 immer so viele ohne Messung; ohne ``fork``
-            nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+            nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
             In Julia erscheinen Ausgaben, die
             eigene Funktionen (etwa ``metrics``) direkt mit ``println`` schreiben, bei mehreren Aufgaben in der
             Reihenfolge, in der die Einheiten fertig werden (in R und Python in Einheitenreihenfolge). Das Ergebnis
@@ -277,6 +309,11 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
         Lauf fehlschlug, eine Spalte ``error`` (Fehlermeldung, Kennzahlen dann ``NA``); schlagen alle Läufe fehl,
         ein Fehler mit den Meldungen der Läufe. Bei ``keep_results = True`` Attribut ``results`` (Liste der
         ``SimLevResult``).
+
+        Warnungen und Hinweise der einzelnen Läufe (z. B. von ``simulation()``) erscheinen seit 1.7.0 nach der
+        Studie je Text einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“; Warnungen als
+        :class:`SimLevWarning`); die Warnungen stehen zusätzlich im Attribut ``warnings`` (``.attrs``)
+        (DataFrame mit ``warning`` und ``count``; fehlt ohne Warnung).
 
     Beispiel::
 
@@ -325,11 +362,14 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
         a = {k: v for k, v in a.items() if not (not _is_list_value(v) and _isna(v))}
         try:
             args = _args_set(sim_args, a, "sensitivity_grid")
-            res = _quiet(lambda: simulation(data, strategy, **args))
+            res = simulation(data, strategy, **args)
         except Exception as e:  # noqa: BLE001
             return {"m": None, "err": _cond_msg(e), "res": None}
         return {"m": _as_series(metrics(res)), "err": None, "res": res if keep_results else None}
-    out = list(_par_lapply(list(range(len(design))), run, cores))
+    # seit 1.6.7: Hinweise und Warnungen der Läufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
+    out = list(_par_lapply(list(range(len(design))), lambda i: _lauf_sammeln(run, i), cores))
+    ww = _laeufe_ausgeben(out)
+    out = [o["v"] for o in out]
     okm = [o["m"] for o in out if o["m"] is not None]
     if not okm:
         _sens_failed("sensitivity_grid", [o["err"] for o in out], len(out))   # Fehler (Tabelle seit 1.6.5)
@@ -355,6 +395,8 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
         tab = tab.drop(columns="error")
     if keep_results:
         tab.attrs["results"] = [o["res"] for o in out]
+    if ww is not None:
+        tab.attrs["warnings"] = ww
     return tab
 
 
@@ -388,15 +430,30 @@ class _RFrame(pd.DataFrame, _PrintFormat):
 
 
 class SimLevSensitivity(_RFrame):
-    """Ergebnis von :func:`sensitivity_rebalancing` / :func:`sensitivity_leverage` (R-Klasse ``SimLevSensitivity``)."""
+    """Ergebnis von :func:`sensitivity_rebalancing` / :func:`sensitivity_leverage` (R-Klasse ``SimLevSensitivity``).
+
+    ``print(x)`` zeigt die wichtigsten Kennzahlen und seit 1.7.0 auch eigene Kennzahlen aus ``metrics`` (vier gültige
+    Stellen); den optimalen Hebel rechnet es aus den vorhandenen Zeilen. ``simlev.plot(x, metric="cagr")`` zeichnet
+    die Spalte ``metric`` (eine Kennzahl-Spalte der Tabelle; ein anderer Name ist ein Fehler, der die möglichen Namen
+    nennt): bei Hebeltabellen als Linie mit Punkten über dem Hebel, bei Rebalancing-Tabellen als waagrechte Balken je
+    Variante. ``cagr``, ``ttwror``, ``max_drawdown`` und ``avg_drawdown`` stehen in Prozent (mal 100), alle anderen
+    Spalten in ihrer eigenen Einheit. Bei Hebeltabellen markiert eine gepunktete Linie den besten Wert, nur bei
+    Kennzahlen mit Richtung (größer besser: Maximum, z. B. ``cagr``, ``sharpe``; kleiner besser: Minimum, z. B.
+    ``max_drawdown``, ``ulcer_index``; beschriftet), ohne feste Richtung keine Linie.
+    """
 
     r_class = ("SimLevSensitivity", "data.frame")
 
     def format(self):
         x = self
+        # seit 1.6.7 auch eigene Kennzahlen aus metrics (allgemeines Format, 4 gültige Stellen)
+        eigen = [c for c in x.columns if c not in _SENS_STRUKTUR and c not in _SENS_STANDARD]
         keep = [c for c in ("frequency", "offset", "band", "band_type", "leverage", "cagr", "ttwror", "max_drawdown",
-                            "sharpe", "ulcer_index", "taxes", "trades") if c in x.columns]
+                            "sharpe", "ulcer_index", "taxes", "trades") if c in x.columns] + eigen
         y = pd.DataFrame({c: x[c].to_numpy() for c in keep})
+        for k in eigen:
+            if y[k].dtype.kind in "iuf":
+                y[k] = _fmt_vec("%.4g", y[k].to_numpy(dtype=np.float64))
         out = []
         if "cagr" in y.columns and "ttwror" in y.columns and _all_equal_num(y["cagr"], y["ttwror"]):
             y = y.drop(columns="ttwror")
@@ -429,16 +486,18 @@ class SimLevSensitivity(_RFrame):
         out.append(_fmt.print_data_frame(y, row_names=False, types=types) + "\n")
         if "cagr" in y.columns:
             out.append("cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts\n")
-        opt = x.attrs.get("optimal")
-        if opt is not None:
-            o = np.asarray(opt, dtype=np.float64)
-            oi = [float(o[i]) if i < o.size else _NA for i in (0, 1)]  # R: x[i] jenseits der Länge = NA
-            out.append(_fmt.sprintf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", oi[0], oi[1]))
+        # seit 1.6.7: Hebel mit Knock-out (Totalverlust, cagr -1)
+        if "knockout" in x.columns and x["knockout"].to_numpy(dtype=bool).any():
+            kom = x["knockout"].to_numpy(dtype=bool)
+            out.append(_fmt.sprintf("Knock-out (Totalverlust, cagr -100 %%): Hebel %s\n",
+                                    ", ".join(_fmt.format(x["leverage"].to_numpy(dtype=np.float64)[kom]))))
+        if "leverage" in x.columns:
+            # seit 1.6.7 aus den vorhandenen Zeilen (bis 1.6.6 der Wert beim Erzeugen, auch für eine Auswahl)
+            out.append(_fmt.sprintf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", _lev_opt1(x, "cagr"),
+                                    _lev_opt1(x, "sharpe")))
             # seit 1.6.5: Gleichstand benennen
             for k in [c for c in ("cagr", "sharpe") if c in x.columns]:
-                v = x[k].to_numpy(dtype=np.float64)
-                j = _which_max(v)
-                if j is not None and _lev_tie(v, j):
+                if _lev_best(x[k].to_numpy(dtype=np.float64))[1] == 1:
                     out.append(chk_msg("b2b.lev_gleichauf_druck", k) + "\n")
         return "".join(out)[:-1]
 
@@ -451,6 +510,7 @@ def _plot_sens(x, metric="cagr"):
     Liefert ``(svg, data)``: ``leverage`` (``leverage``, ``value``) bzw. ``variants`` (``label``, ``value``);
     ``value`` ist die Kennzahl unskaliert wie im Ergebnis (Anteile, nicht ×100).
     """
+    _sens_metric_check(x, metric, "plot.SimLevSensitivity")   # seit 1.6.7
     kind = x.attrs.get("kind", "grid")
     sc = 100 if metric in ("cagr", "ttwror", "max_drawdown", "avg_drawdown") else 1
     raw = np.array([_num1(v) for v in x[metric].tolist()], dtype=np.float64)
@@ -462,9 +522,12 @@ def _plot_sens(x, metric="cagr"):
                        xlab="Hebel", ylab=metric)
         _res_line(f, p, lv, y)
         _res_points(f, p, lv, y)
-        j = _which_max(raw)
-        if j is not None:
-            _res_vline(f, p, float(lv[j]), width=1, dash="2,3")
+        # seit 1.6.7 nur bei Kennzahlen mit Richtung: Maximum bzw. Minimum, beschriftet (bis 1.6.6 immer Maximum)
+        j, r = _sens_best_line(raw, metric)
+        if j > 0:
+            _res_vline(f, p, float(lv[j - 1]), width=1, dash="2,3")
+            _res_text(f, _res_tx(p, float(lv[j - 1])), p.y0 - 3, "Maximum" if r == 0 else "Minimum", size=10,
+                      color="#B5562B")
         data = {"leverage": pd.DataFrame({"leverage": lv, "value": raw})}
     else:
         n = len(y)
@@ -489,27 +552,38 @@ def _num1(v):
 
 def _near_eq(a, b, tol=1e-12):
     """Vergleich mit Toleranz (seit 1.6.5; R ``.near_eq``): gleich, wenn
-    |a - b| <= tol * max(1, |a|, |b|)."""
+    |a - b| <= tol * max(1, |a|, |b|); seit 1.6.7 im Kern (core/slc_num.h über research_vec op 39), NA als falsch."""
     a = np.asarray(a, dtype=np.float64)
     b = np.asarray(b, dtype=np.float64)
-    with np.errstate(invalid="ignore"):
-        return np.abs(a - b) <= tol * np.maximum(np.maximum(1.0, np.abs(a)), np.abs(b))
+    shape = np.broadcast_shapes(a.shape, b.shape)
+    aa = np.broadcast_to(a, shape).ravel()
+    bb = np.broadcast_to(b, shape).ravel()
+    out = np.empty(aa.size)
+    _cext.research_vec(39, np.ascontiguousarray(np.concatenate([aa, bb])),
+                       np.array([6.0, float(aa.size), float(bb.size), float(tol)]), out)
+    e = (out == 1.0).reshape(shape)
+    return e[()] if shape == () else e
 
 
 def _ls_summary(adv):
-    """Kennzahlen von planning_lumpsum_vs_dca aus den Vorsprüngen (R ``.ls_summary``, seit 1.6.5 eigene Funktion)."""
-    adv = np.asarray(adv, dtype=np.float64)
-    tie = _near_eq(adv, 0.0)
-    win = (adv > 0) & ~tie
-    lose = (adv < 0) & ~tie
-    return pd.Series({"win_rate": r_mean_int(win.astype(np.int64)), "mean_advantage": r_mean(adv),
-                      "median_advantage": r_median(adv),
-                      "mlsa": r_mean(adv[win]) if win.any() else _NAN,
-                      "mlsd": r_mean(adv[lose]) if lose.any() else _NAN}, dtype=np.float64)
+    """Kennzahlen von planning_lumpsum_vs_dca aus den Vorsprüngen (R ``.ls_summary``, seit 1.6.5 eigene Funktion;
+    seit 1.6.7 im Kern, research_vec op 40)."""
+    adv = np.ascontiguousarray(np.asarray(adv, dtype=np.float64).ravel())
+    o = np.empty(6)
+    _cext.research_vec(40, adv, np.array([float(adv.size), 1e-12]), o)
+    if o[5] != 0:
+        raise ValueError("missing value where TRUE/FALSE needed")
+    return pd.Series({"win_rate": o[0], "mean_advantage": o[1], "median_advantage": o[2], "mlsa": o[3], "mlsd": o[4]},
+                     dtype=np.float64)
 
 
 class SimLevLumpSum(_RFrame):
-    """Ergebnis von :func:`planning_lumpsum_vs_dca` (R-Klasse ``SimLevLumpSum``)."""
+    """Ergebnis von :func:`planning_lumpsum_vs_dca` (R-Klasse ``SimLevLumpSum``).
+
+    ``print(x)`` zeigt die Zahl der Starttermine, Betrag, Monatsraten und Horizont, den Anteil der Starttermine, an
+    denen die Einmalanlage vorn liegt, Mittel und Median des Vorsprungs sowie MLSA und MLSD in Prozent; die Kennzahlen
+    kommen aus den vorhandenen Zeilen.
+    """
 
     r_class = ("SimLevLumpSum", "data.frame")
 
@@ -555,8 +629,9 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
     Vergleicht Rebalancing-Frequenzen, Versatz vor dem Periodenende und Toleranzbänder (absolut oder relativ) für
     eine Strategie, wie die Rebalancing-Sensitivity von testfol.io. Jede Kombination aus ``frequencies``,
     ``offsets`` und ``bands`` wird mit ``simulation()`` (``rebalance = rebalance_plan(...)``) gerechnet. Bänder
-    werden an den Kalenderterminen der jeweiligen Frequenz geprüft. Termine, die nicht als Zeile in ``data``
-    vorkommen (bei Handelstagsdaten z. B. Wochenenden), entfallen.
+    werden an den Kalenderterminen der jeweiligen Frequenz geprüft. Termine an Tagen ohne
+    Handel (bei Handelstagsdaten z. B. Wochenenden) gelten wie in ``simulation()`` am nächsten Handelstag (am
+    Monatsende am vorigen); handelt eine Anlage am Termin nicht, handelt sie an ihrem nächsten eigenen Handelstag.
 
     Args:
         data, strategy: Wie in ``simulation()``: DataFrame mit Spalte ``date`` und Kursspalten (Niveaus) bzw.
@@ -604,7 +679,7 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
             Einheitenreihenfolge.
             Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
             ``"auto"``, nimmt aber höchstens so viele Prozesse (bis 1.6.4 immer so viele ohne Messung; ohne ``fork``
-            nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+            nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
             In Julia erscheinen Ausgaben, die
             eigene Funktionen (etwa ``metrics``) direkt mit ``println`` schreiben, bei mehreren Aufgaben in der
             Reihenfolge, in der die Einheiten fertig werden (in R und Python in Einheitenreihenfolge). Das Ergebnis
@@ -617,6 +692,11 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
         Warnung mit Anzahl und Meldungen; schlagen alle fehl, ein Fehler). Attribut ``kind =
         "rebalancing"``. Ausgabe und Grafik über ``print()`` und ``plot()``. Mit Sparplan (``sim_args``) ist
         ``cagr`` geldgewichtet (XIRR); ``print()`` weist darauf hin.
+
+        Warnungen und Hinweise der einzelnen Läufe (z. B. von ``simulation()``) erscheinen seit 1.7.0 nach der
+        Studie je Text einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“; Warnungen als
+        :class:`SimLevWarning`); die Warnungen stehen zusätzlich im Attribut ``warnings`` (``.attrs``)
+        (DataFrame mit ``warning`` und ``count``; fehlt ohne Warnung).
 
     Beispiel::
 
@@ -692,11 +772,13 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
     def run(i):
         try:
             args = _args_set(sim_args, rows[i]["args"], "sensitivity_rebalancing")
-            res = _quiet(lambda: simulation(data, strategy, **args))
+            res = simulation(data, strategy, **args)
         except Exception as e:  # noqa: BLE001
             return _cond_msg(e)
         return _as_series(metrics(res))
-    out = list(_par_lapply(list(range(len(rows))), run, cores))
+    out = list(_par_lapply(list(range(len(rows))), lambda i: _lauf_sammeln(run, i), cores))   # seit 1.6.7 gesammelt
+    ww = _laeufe_ausgeben(out)
+    out = [o["v"] for o in out]
     ok = [not isinstance(o, str) for o in out]
     # seit 1.6.5 (b): einzelne fehlgeschlagene Läufe mit Warnung (bis 1.6.4 fehlten sie still)
     _sens_failed("sensitivity_rebalancing", [o for o in out if isinstance(o, str)], len(out))
@@ -715,6 +797,8 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
         cols[k] = M[:, j]
     tab = SimLevSensitivity(cols)
     tab.attrs["kind"] = "rebalancing"
+    if ww is not None:
+        tab.attrs["warnings"] = ww
     return tab
 
 
@@ -722,24 +806,15 @@ def sensitivity_rebalancing(data, strategy, *, frequencies=None, offsets=None, b
 # Lump Sum vs. DCA
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _civil(z):
-    from ._dates import ymd
-    return ymd(int(z))
-
-
 def _seq_date_2nd(s, by):
-    """``seq.Date(s, by = "<k> <einheit>", length.out = 2)[2]`` (POSIXlt-Normalisierung)."""
+    """``seq.Date(s, by = "<k> <einheit>", length.out = 2)[2]`` (POSIXlt-Normalisierung; seit 1.6.7 C-Kern
+    ``sl_kal_seq_month``)."""
+    from ._util import _kal_seq_month
     parts = by.split(" ")
     unit = parts[-1]
     k = int(float(parts[0])) if len(parts) > 1 else 1
-    z = int(_days(np.array([s]))[0])
-    y, m, d = _civil(z)
-    if unit.startswith("year"):
-        y2, m2 = y + k, m
-    else:
-        tot = (m - 1) + k
-        y2, m2 = y + tot // 12, tot % 12 + 1
-    return np.datetime64(int(_days_from_civil(y2, m2, 1) + d - 1), "D")
+    z = _kal_seq_month(_days(np.array([s])), k, "year" if unit.startswith("year") else "month")[0]
+    return np.datetime64(int(z), "D")
 
 
 def _r_num_str(x):
@@ -753,7 +828,8 @@ def _report_get(rep, a, key):
 
 
 @_study_scope
-def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=10, step=1, sim_args=None, cores="auto"):
+def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=10, step=1, sim_args=None, cores="auto",
+                            cash_rate=0):
     """Einmalanlage gegen gestreckten Einstieg (Lump Sum vs. DCA).
 
     Vergleicht für rollierende Starttermine (jeweils am Monatsersten) die sofortige Anlage eines Betrags mit einem
@@ -791,12 +867,17 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
             Einheitenreihenfolge.
             Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
             ``"auto"``, nimmt aber höchstens so viele Prozesse (bis 1.6.4 immer so viele ohne Messung; ohne ``fork``
-            nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+            nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
             In Julia erscheinen Ausgaben, die
             eigene Funktionen (etwa ``metrics``) direkt mit ``println`` schreiben, bei mehreren Aufgaben in der
             Reihenfolge, in der die Einheiten fertig werden (in R und Python in Einheitenreihenfolge). Das Ergebnis
             hängt nicht von cores ab.
             Je paralleler Einheit rechnen die Kerne mit höchstens Zahl der Prozessoren / Läufe Threads (mindestens 1).
+        cash_rate: Zins auf den noch nicht gezahlten Betrag des Sparplans in Prozent p. a. (seit 1.7.0; Prozent-
+            Konvention wie in ``simulation()``, Standard 0 = kein Zins). Der noch nicht angelegte Betrag wächst je
+            Kalendertag mit (1 + cash_rate/100)^(1/365,25); die Zinsen werden mit der letzten Rate angelegt (danach
+            ist alles angelegt wie bei der Einmalanlage), ohne Steuer. Zins auf Geld im Depot beider Läufe:
+            ``sim_args = {"cash_rate": …}``.
 
     Returns:
         DataFrame der Klasse ``SimLevLumpSum`` mit einer Zeile je Start: ``start`` (Datum), ``lump_sum`` und
@@ -805,6 +886,11 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         ``summary``: ``win_rate`` (Anteil der Starttermine mit Vorsprung der Einmalanlage), ``mean_advantage``,
         ``median_advantage``, ``mlsa`` (mittlerer Vorsprung bei Gewinn) und ``mlsd`` (mittlerer Rückstand bei
         Verlust), alle als Anteil; Attribut ``settings``.
+
+        Warnungen und Hinweise der einzelnen Läufe (z. B. von ``simulation()``) erscheinen seit 1.7.0 nach der
+        Studie je Text einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“; Warnungen als
+        :class:`SimLevWarning`); die Warnungen stehen zusätzlich im Attribut ``warnings`` (``.attrs``)
+        (DataFrame mit ``warning`` und ``count``; fehlt ohne Warnung).
 
     Details:
         Die Einmalanlage wird über den ganzen Horizont mit ``simulation()`` gerechnet, der gestreckte Einstieg
@@ -823,9 +909,18 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         (``asset_config(wrapper = )``) ist der Kurs der Anteilswert aus ``wrapper_nav()`` im Fenster der
         Einmalanlage, wie ihn ``simulation()`` rechnet.
 
-        Als Starttermine dienen nur Monatserste, die als Zeile in ``data`` vorkommen (bei Handelstagsdaten
-        entfallen Monate, deren Erster kein Handelstag ist), und nur solche, nach denen noch ``horizon`` Jahre
-        Daten folgen.
+        Mit ``sim_args = {"liquidate": True}`` ohne Steuern, Ordergebühr und Spread kostet die Liquidation nichts;
+        ihr Tag zählt dann nicht zur Prüfung der Stückzahlen, und das DCA-Depot wird exakt fortgeschrieben (seit
+        1.7.0; bis 1.6.6 stets die Näherung).
+
+        Mit ``liquidate = TRUE`` und Kosten (Näherung) liquidiert seit 1.7.0 nur die Einmalanlage am Horizont; der
+        Sparplan-Lauf liquidiert nicht schon am Ende der Einstiegsphase (bis 1.6.6 zählten die Kosten der Liquidation
+        für das DCA-Depot doppelt, einmal dort und einmal im Index der Einmalanlage).
+
+        Als Starttermine dienen alle Monatserste des Kalenders ab dem ersten Datentag, nach denen noch ``horizon``
+        Jahre Daten folgen (seit 1.7.0; bis 1.6.6 nur Monatserste, die als Zeile in ``data`` vorkommen, auf
+        Handelstagsdaten also nie im Januar oder Mai). Beide Läufe beginnen am ersten Handelstag ab dem Ersten
+        (Zeile mit einem Kurs der Strategie, im selben Monat); die Spalte ``start`` nennt den Monatsersten.
 
     Beispiel::
 
@@ -850,6 +945,12 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
     if months > 12 * horizon:
         chk_stop("b2b.months_horizont", fn, int(months), int(horizon))
     step = chk_int1(step, fn, "step")
+    # seit 1.6.7: Zins auf den noch nicht gezahlten Betrag des Sparplans (Prozent p. a., Konvention wie simulation())
+    cash_rate = 0 if cash_rate is None else chk_scalar(cash_rate)
+    cash_rate = chk_num1(cash_rate, fn, "cash_rate", lo=-100, lo_open=True)
+    if 0 < cash_rate < 0.05:
+        _sw.warn(chk_msg("e.prozent_anteil", fn, "cash_rate", r_format1(cash_rate), r_format1(cash_rate),
+                         r_format1(cash_rate * 100)), UserWarning, stacklevel=2)
     cores = _sens_check_common(fn, sim_args, cores, check_metrics=False)
     sim_args = _e2_sim_args(sim_args, fn)
     sim_args = {} if sim_args is None else dict(sim_args)
@@ -866,21 +967,37 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
     d = data["date"].to_numpy().astype("datetime64[D]")
     dn = _days(d)
     if sim_args.get("tax") is not None:
-        warnings.warn(chk_msg("b2b.m_planning_lumpsum_vs_dca"), UserWarning, stacklevel=2)
-    dd = np.array([_civil(z)[2] for z in dn])
-    firsts = d[dd == 1]
+        _sw.warn(chk_msg("b2b.m_planning_lumpsum_vs_dca"), UserWarning, stacklevel=2)
+    cmod = importlib.import_module("simlev.config")
+    wraps = cmod._strategy_wrappers(strategy)   # Fonds-Wrapper: Asset-Name ist keine Kursspalte (_strategy_columns)
+    # seit 1.6.7: jeder Monatserste des Kalenders ist ein Starttermin; der Lauf beginnt am ersten Handelstag ab diesem
+    # Tag im selben Monat (Zeile mit mindestens einem Kurs der Strategie). Bis 1.6.6 nur Monatserste, die eine
+    # Datenzeile sind (auf Handelstagsdaten nie im Januar oder Mai; mit Zeilen ohne Kurs am Ersten ein Abbruch)
     # seit 1.6.5: ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
     last_ok = _seq_date_2nd(d.max() + np.timedelta64(1, "D"), "-" + _r_num_str(horizon) + " years")
-    starts = firsts[firsts <= last_ok]
+    kcols = [c for c in cmod._strategy_columns(strategy) if c in data.columns]
+    o = _of_rv(13, np.concatenate([dn.astype(np.float64)] + [data[c].to_numpy(dtype=np.float64) for c in kcols]),
+               [float(d.size), float(len(kcols)), float(_days(np.atleast_1d(last_ok))[0])], 2 * d.size + 1)
+    m = int(o[0])
+    starts = o[1:1 + m].astype(np.int64).astype("datetime64[D]")
+    s0 = o[1 + d.size:1 + d.size + m].astype(np.int64).astype("datetime64[D]")
     if not len(starts):   # seit 1.6.4 vor seq (vorher "wrong sign in 'by' argument")
         chk_stop("rs.horizont_kurz", fn)
     sel = _seq_by(1, len(starts), step)
-    starts = starts[sel.astype(np.int64) - 1]
+    starts, s0 = starts[sel.astype(np.int64) - 1], s0[sel.astype(np.int64) - 1]
+    # seit 1.6.7: mit liquidate = True exakt, wenn die Liquidation nichts kostet (ohne Steuer, Ordergebühr und
+    # Spread): der Tag der Liquidation zählt dann nicht zur Prüfung der Stückzahlen (bis 1.6.6 stets die Näherung)
+    costs = sim_args.get("costs")
+    liq_frei = (sim_args.get("liquidate") is True and sim_args.get("tax") is None
+                and (costs is None or costs.get("order_fee") is None)
+                and all(a.get("spread") is None or a.get("spread") == 0 for a in strategy.values()))
+    # seit 1.6.7: das DCA-Depot liquidiert nie schon am Ende der Einstiegsphase (es wird bis zum Horizont
+    # fortgeschrieben; in der Näherung enthält der Index der Einmalanlage deren Liquidation am Horizont, die Kosten
+    # zählten sonst doppelt)
+    dargs = dict(sim_args, liquidate=False) if sim_args.get("liquidate") is True else sim_args
     simulation = _simulation()
     result_index = _ext("withdrawal", "result_index")
     wmod = importlib.import_module("simlev.wrapper")
-    cmod = importlib.import_module("simlev.config")
-    wraps = cmod._strategy_wrappers(strategy)   # Fonds-Wrapper: Asset-Name ist keine Kursspalte (_strategy_columns)
     to_frame = _ext("_sim_base", "_to_frame")
     hz = _r_num_str(horizon) + " years"
     mo = _r_num_str(months) + " months"
@@ -897,15 +1014,27 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         k = np.searchsorted(dn, _days(np.atleast_1d(dates)), side="right")
         return cache[a][k - 1]
 
-    def run(s):
+    rate_m = float(_of_rv(10, [float(amount), float(months)], [0.0], 1)[0])   # amount / months im Kern (op 61 Art 10)
+
+    def run(ss):
+        s, s1 = ss
         e = _seq_date_2nd(s, hz) - np.timedelta64(1, "D")
         e_dca = _seq_date_2nd(s, mo) - np.timedelta64(1, "D")
-        w = data[(d >= s) & (d <= e)].reset_index(drop=True)
-        ls = _quiet(lambda: simulation(w, strategy, start_value=amount, **sim_args))
-        wd = data[(d >= s) & (d <= e_dca)].reset_index(drop=True)
+        w = data[(d >= s1) & (d <= e)].reset_index(drop=True)
+        ls = simulation(w, strategy, start_value=amount, **sim_args)
+        wd = data[(d >= s1) & (d <= e_dca)].reset_index(drop=True)
         from ._sim_blocks import dca_plan
-        dp = dca_plan(value=amount / months, span=1, unit="month", skip=True)
-        dca = _quiet(lambda: simulation(wd, strategy, start_value=amount / months, dca=dp, **sim_args))
+        dp = dca_plan(value=rate_m, span=1, unit="month", skip=True)
+        # seit 1.6.7: kostet die Liquidation nichts, liquidiert das DCA-Depot nicht schon am Ende der Einstiegsphase
+        dca = simulation(wd, strategy, start_value=rate_m, dca=dp, **dargs)
+        if cash_rate != 0:
+            # seit 1.6.7: Zinsen des noch nicht gezahlten Betrags (Kern op 61 Art 12), mit der letzten Rate angelegt
+            dts = np.asarray(dca["dates"]).astype("datetime64[D]")
+            dp["extra"] = float(_of_rv(12, np.concatenate([[float(amount), rate_m],
+                                                           np.asarray(dca["invested"], dtype=np.float64),
+                                                           _days(dts).astype(np.float64)]),
+                                       [float(dts.size), float(cash_rate), float(months)], 1)[0])
+            dca = simulation(wd, strategy, start_value=rate_m, dca=dp, **dargs)
         ix = result_index(ls)
         # Fonds-Wrapper: Kurs = Anteilswert im Fenster der Einmalanlage (wie in simulation() aus den inneren Spalten)
         navs = {}
@@ -913,44 +1042,46 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
             wf = to_frame(w.copy())
             wf.filled_attr = None
             for a in wraps:
-                nv = _quiet(lambda a=a: wmod._wrapper_nav_calc(wf, strategy[a]["wrapper"], sim_args.get("splits"),
-                                                               tag="Wrapper '%s'" % a,
-                                                               who="planning_lumpsum_vs_dca: Wrapper '%s'" % a))
+                nv = wmod._wrapper_nav_calc(wf, strategy[a]["wrapper"], sim_args.get("splits"), tag="Wrapper '%s'" % a,
+                                            who="planning_lumpsum_vs_dca: Wrapper '%s'" % a)
                 navs[a] = wmod._nav_raw(nv)
         ixd = np.asarray(ix["date"]).astype("datetime64[D]")
         ixv = ix["value"].to_numpy(dtype=np.float64)
         wmax = np.asarray(wd["date"]).astype("datetime64[D]").max()
         k = int(np.nonzero(ixd == wmax)[0][0])
         assets = list(dca["report"].keys())
-        rows = np.arange(k, len(ix))
-        const = True
-        for a in assets:
-            p = px(a, ixd[rows], navs)
-            u = _report_get(ls["report"], a, "worth")[rows] / p
-            okc = bool(np.isfinite(u).all()) and bool((np.abs(u - u[0]) <= 1e-9 * max(1.0, abs(u[0]))).all())
-            if not okc:
-                const = False
-                break
-        if const:
-            dw = np.asarray(dca["worth"], dtype=np.float64)
-            nd = dw.size
-            ddates = np.asarray(dca["dates"])
-            vals = [_report_get(dca["report"], a, "worth")[nd - 1] / px(a, ddates[nd - 1:nd], navs)[0]
-                    * px(a, ixd[-1:], navs)[0] + _report_get(dca["report"], a, "money")[nd - 1] for a in assets]
-            dca_end = r_sum(np.array(vals, dtype=np.float64))
-        else:
-            dca_end = float(np.asarray(dca["worth"], dtype=np.float64)[-1]) * ixv[-1] / ixv[k]
-        return (float(np.asarray(ls["worth"], dtype=np.float64)[-1]), float(dca_end), bool(const))
-    res = list(_par_lapply(list(starts), run, cores))
+        rows = np.arange(k, len(ix) - 1 if (liq_frei and len(ix) - 1 > k) else len(ix))
+        dw = np.asarray(dca["worth"], dtype=np.float64)
+        nd = dw.size
+        ddates = np.asarray(dca["dates"])
+        # seit 1.6.7 im Kern (research_vec op 61 Art 9): Stückzahlen der Einmalanlage ab Zeile k konstant, dann hält
+        # das DCA-Depot seine Stückzahlen (Summe über die Anlagen), sonst letzter DCA-Wert mal Indexentwicklung
+        xs = [np.concatenate([np.asarray(_report_get(ls["report"], a, "worth"), dtype=np.float64)[rows],
+                              np.asarray(px(a, ixd[rows], navs), dtype=np.float64)]) for a in assets]
+        xs += [np.array([_report_get(dca["report"], a, "worth")[nd - 1], px(a, ddates[nd - 1:nd], navs)[0],
+                         px(a, ixd[-1:], navs)[0], _report_get(dca["report"], a, "money")[nd - 1]], dtype=np.float64)
+               for a in assets]
+        xs.append(np.array([dw[-1], ixv[-1], ixv[k]], dtype=np.float64))
+        # seit 1.6.7: Liquidation mit Kosten (nicht frei) stets über die Näherung (die Stückzahlen der Einmalanlage
+        # zeigen die Kosten am Horizont nicht; der Sparplan-Lauf liquidiert nicht)
+        o = _of_rv(9, np.concatenate(xs), [float(len(assets)), float(rows.size),
+                                           1.0 if (sim_args.get("liquidate") is True and not liq_frei) else 0.0], 2)
+        return (float(np.asarray(ls["worth"], dtype=np.float64)[-1]), float(o[1]), bool(o[0] == 1))
+    # seit 1.6.7: Hinweise und Warnungen der Läufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
+    res = list(_par_lapply(list(zip(starts, s0)), lambda s: _lauf_sammeln(run, s), cores))
+    ww = _laeufe_ausgeben(res)
+    res = [o["v"] for o in res]
     lump = np.array([r[0] for r in res], dtype=np.float64)
     dcav = np.array([r[1] for r in res], dtype=np.float64)
     exact = np.array([r[2] for r in res], dtype=bool)
-    adv = lump / dcav - 1
+    adv = _of_rv(10, np.concatenate([lump, dcav]), [1.0], lump.size)   # lump / dcav - 1 im Kern (op 61 Art 10)
     tab = SimLevLumpSum({"start": starts, "lump_sum": lump, "dca": dcav, "advantage": adv, "exact": exact})
     # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
     # hinten
     tab.attrs["summary"] = _ls_summary(adv)
     tab.attrs["settings"] = {"amount": amount, "months": months, "horizon": horizon}
+    if ww is not None:
+        tab.attrs["warnings"] = ww
     return tab
 
 
@@ -972,12 +1103,19 @@ def series_leverage(data, index, *, leverage=2, rate=0, expense=0, spread=0, sta
             Seit 1.6.4 mindestens eine Datenzeile (vorher ergab R bei 0 Zeilen still 100).
             Seit 1.6.5 muss ``date`` aufsteigend und ohne NA sein.
         index: Spaltenname des Index (Niveau, nicht Rendite; Lücken werden mit dem letzten Wert gefüllt).
+            Seit 1.7.0 rechnet die Reihe nur an den Handelstagen des Index (Attribut filled der Spalte bzw. Regel auto
+            der Indikatoren): an Tagen ohne Handel steht der Vorwert, Zins und Kosten laufen über die Kalendertage seit
+            dem letzten Handelstag. ``sensitivity_leverage()`` übergibt diese Handelstage als filled an
+            ``simulation()``; ein Knock-out ändert den Kalender nicht.
             Seit 1.6.4 geprüft: Zahlenspalte in data (kein Faktor). Seit 1.6.5 nach dem Auffüllen endlich und > 0
             (sonst Fehler mit Zeile).
         leverage: Hebel L als Zahl (Standard 2; negativ für Short).
         rate: Finanzierungszins in Prozent p. a. (Standard 0): Skalar, Spaltenname, Vektor der Länge
             ``nrow(data)``, ``data.frame(date, value)`` oder benannter Vektor mit Datumsnamen.
             Seit 1.6.5 ohne fehlende Werte (Lücke ist ein Fehler).
+            Seit 1.7.0 gilt der Zins erst ab seinem ersten Datum bzw. Wert (kein Rückwärtsfüllen, Hinweis):
+            davor ist die Reihe NA, der Startwert steht in der ersten Zeile mit Zins; bis 1.6.6 galt davor der
+            erste Wert.
         expense: TER in Prozent p. a. (Standard 0).
         spread: Spread auf den finanzierten bzw. leerverkauften Anteil m(L) in Prozent p. a. (Standard 0).
         start: Startwert der Reihe in der ersten Zeile (Standard 100).
@@ -998,27 +1136,48 @@ def series_leverage(data, index, *, leverage=2, rate=0, expense=0, spread=0, sta
         d["l2"] = simlev.series_leverage(d, "idx", leverage=2, rate="zins", expense=0.6, spread=0.3)
         print(d.tail(2))
     """
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    from .data_prep import _sl_sort_rows, _sl_zurueck
+    data, _o = _sl_sort_rows(data, "series_leverage")
+    if _o is not None:
+        return _sl_zurueck(series_leverage(data, index, leverage=leverage, rate=rate, expense=expense, spread=spread, start=start), _o)
     index = _lev_check("series_leverage", data, index, rate, expense, spread)   # seit 1.6.4
     if len(data) == 0:   # seit 1.6.4 (bis 1.6.3 Fehler je Sprache verschieden, R 100)
         chk_stop("zeilen_keine", "series_leverage", "data")
     leverage = chk_num1(leverage, "series_leverage", "leverage")
     start = chk_num1(start, "series_leverage", "start", lo=0, lo_open=True)
-    rate, expense, spread = chk_scalar(rate), chk_scalar(expense), chk_scalar(spread)
-    idx = _fill_locf(np.asarray(data[index], dtype=np.float64))
-    dts = _days(_to_date(data["date"], "data$date")).astype(np.float64)
-    dd = np.concatenate([[1.0], np.diff(dts)])
-    x = np.concatenate([[0.0], idx[1:] / idx[:-1] - 1])
-    rt = np.asarray(_ext("backcast", "_resolve_series")(rate, data, "rate"), dtype=np.float64)
-    L = float(leverage)
-    m = max(L - 1, 0.0) + max(-L, 0.0)
-    r = L * x + (1 - L) * rt / 100 * dd / 360 - expense / 100 * dd / 365 - spread / 100 * m * dd / 360
-    r = np.array(r, dtype=np.float64)
-    r[0] = 0.0
-    ko = np.nonzero(r <= -1)[0]
-    if ko.size:
-        r[ko[0]:] = -1.0
-    v = start * r_cumprod(1 + r)
-    v[v < 0] = 0.0
+    rate, expense, spread = _lev_scalar(rate), chk_scalar(expense), chk_scalar(spread)
+    return _lev_reihe(data, index, leverage, rate, expense, spread, start, _lev_handel("series_leverage", data, index))
+
+
+def _lev_handel(fn, data, index):
+    """Handelstage des Index (seit 1.6.7): Attribut filled der Spalte bzw. Regel auto der Indikatoren (Hinweise wie
+    dort); R ``.lev_handel``."""
+    from .indicators import _spalte_maske
+    dts = np.ascontiguousarray(_days(_to_date(data["date"], "data$date")), dtype=np.float64)
+    mask, _, _ = _spalte_maske(fn, index, np.asarray(data[index], dtype=np.float64), data, dts, "auto")
+    return np.asarray(mask) != 0
+
+
+def _lev_reihe(data, index, leverage, rate, expense, spread, start, hd):
+    """Hebelreihe im Kern (sl_idx_leverage, core/slc_idx.cpp): Lücken des Index per LOCF, Tagesrendite, Knock-out; seit
+    1.6.7 nur an den Handelstagen hd des Index (dazwischen der Vorwert, Kosten über die Kalendertage seit dem letzten);
+    R ``.lev_reihe``."""
+    dts = np.ascontiguousarray(_days(_to_date(data["date"], "data$date")), dtype=np.float64)
+    # seit 1.6.7 ohne Rückwärtsfüllen: Reihe erst ab der ersten Zeile mit Zins (davor NA, Startwert dort)
+    rt = np.ascontiguousarray(np.broadcast_to(np.asarray(_ext("backcast", "_resolve_series")(rate, data, "rate", vorher=False),
+                                                         dtype=np.float64), (len(dts),)))
+    from . import _ext as _kern
+    v = np.full(len(dts), np.nan)
+    ok = np.flatnonzero(~np.isnan(rt))
+    if not ok.size:
+        return v
+    z = slice(int(ok[0]), len(dts))
+    w = np.empty(len(dts) - int(ok[0]))
+    _kern.slc_idx_leverage(np.ascontiguousarray(np.asarray(data[index], dtype=np.float64)[z]), np.ascontiguousarray(dts[z]),
+                           np.ascontiguousarray(rt[z]), np.ascontiguousarray(np.asarray(hd)[z], dtype=np.int32),
+                           float(leverage), float(expense), float(spread), float(start), w)
+    v[z] = w
     return v
 
 
@@ -1041,6 +1200,8 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
             Seit 1.6.4 endliche Zahlen.
         rate: Finanzierungszins in Prozent p. a. (Standard 0): Skalar, Spaltenname, Vektor der Länge
             ``nrow(data)``, ``data.frame(date, value)`` oder benannter Vektor mit Datumsnamen.
+            Seit 1.7.0 gilt der Zins erst ab seinem ersten Datum bzw. Wert (kein Rückwärtsfüllen, Hinweis);
+            die Läufe beginnen in der ersten Zeile mit Zins.
         expense: TER in Prozent p. a. (Standard 0).
         spread: Spread auf den finanzierten bzw. leerverkauften Anteil m(L) in Prozent p. a. (Standard 0).
         strategy: Optional Strategie mit dem Asset ``"LEV"``; ``None`` (Standard) = Buy-and-Hold-ETF mit 30
@@ -1067,7 +1228,7 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
             Einheitenreihenfolge.
             Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
             ``"auto"``, nimmt aber höchstens so viele Prozesse (bis 1.6.4 immer so viele ohne Messung; ohne ``fork``
-            nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+            nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
             In Julia erscheinen Ausgaben, die
             eigene Funktionen (etwa ``metrics``) direkt mit ``println`` schreiben, bei mehreren Aufgaben in der
             Reihenfolge, in der die Einheiten fertig werden (in R und Python in Einheitenreihenfolge). Das Ergebnis
@@ -1083,6 +1244,20 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
         die Sharpe Ratio ohne Finanzierungskosten und ohne risikolosen Zins) und ``kind = "leverage"``. Mit Sparplan (``sim_args``) ist ``cagr``
         geldgewichtet (XIRR). Ausgabe und Grafik über ``print()`` und ``plot()``.
 
+        Seit 1.7.0: Fällt eine Tagesrendite der Hebelreihe auf -100 % oder darunter (Knock-out), bleibt die Reihe
+        danach bei 0. Die Spalte ``knockout`` ist dann wahr, ``cagr`` ist -1 (statt einer Rechnung mit dem Rest 1e-8),
+        es erscheint eine Warnung, und der Hebel kann nicht optimal sein. Der Sharpe-optimale Hebel liegt bei täglich
+        zurückgesetztem Hebel rechnerisch am Rand des Rasters: Mittel und Schwankung der Tagesrendite wachsen etwa
+        linear mit dem Hebel L, die Sharpe Ratio ist näherungsweise a + b / L mit b proportional zu Zins minus TER
+        minus risikolosem Zins und damit monoton in L (b > 0: kleinster Hebel, etwa mit ``rate = 3`` und ohne
+        risikolosen Zins; b < 0: größter Hebel, etwa mit ``expense = 0.5``; b = 0: alle gleichauf, ``NA``). Liegt er
+        am Rand, erscheint ein Hinweis.
+
+        Warnungen und Hinweise der einzelnen Läufe (z. B. von ``simulation()``) erscheinen seit 1.7.0 nach der
+        Studie je Text einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“; Warnungen als
+        :class:`SimLevWarning`); die Warnungen stehen zusätzlich im Attribut ``warnings`` (``.attrs``)
+        (DataFrame mit ``warning`` und ``count``; fehlt ohne Warnung).
+
     Beispiel::
 
         import numpy as np, pandas as pd, simlev
@@ -1094,6 +1269,9 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
         print(lv)
     """
     fn = "sensitivity_leverage"
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
+    from .data_prep import _sl_sort_date
+    data = _sl_sort_date(data, fn)
     index = _lev_check(fn, data, index, rate, expense, spread)   # seit 1.6.4
     if leverages is not None:
         lv = _vec(leverages)
@@ -1109,7 +1287,7 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
         chk_stop("b2b.lev_spalte", fn)
     cores = _sens_check_common(fn, sim_args, cores, metrics)
     sim_args = _e2_sim_args(sim_args, fn)
-    rate, expense, spread = chk_scalar(rate), chk_scalar(expense), chk_scalar(spread)
+    rate, expense, spread = _lev_scalar(rate), chk_scalar(expense), chk_scalar(spread)
     leverages = _seq_by(0.5, 4, 0.25) if leverages is None else np.atleast_1d(np.asarray(leverages, dtype=np.float64))
     sim_args = _args_set({}, sim_args, "sensitivity_leverage")
     metrics = _metrics_default(metrics)
@@ -1120,22 +1298,44 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
     dts = _to_date(data["date"], "data$date")
     extra = [c for c in data.columns if str(c) != "date"]
 
-    def run(L):
-        lev = series_leverage(data, index, leverage=L, rate=rate, expense=expense, spread=spread)
-        lev = np.where(lev <= 0, 1e-8, lev)
-        df = pd.DataFrame({"date": dts, "LEV": lev})
+    # seit 1.6.7: die Hebelreihe trägt die Handelstage des Index (Attribut filled an simulation(); ein Knock-out
+    # ändert den Kalender nicht), Einträge von filled für die übrigen Spalten bleiben
+    hd = _lev_handel(fn, data, index) if len(data) else np.zeros(0, dtype=bool)
+    fl = pd.DataFrame({"LEV": ~hd})
+    fm = data.attrs.get("filled") if isinstance(data, pd.DataFrame) else None
+    if isinstance(fm, pd.DataFrame) and len(fm) == len(data):
         for c in extra:
-            df[c] = data[c].to_numpy()
+            if c in [str(x) for x in fm.columns]:
+                fl[c] = np.asarray(fm[c], dtype=bool)
+
+    # seit 1.6.7: Läufe ab der ersten Zeile mit Zins (davor hat die Hebelreihe keinen Wert)
+    z0 = _lev_k0(data, rate) if len(data) else 0
+    fl = fl.iloc[z0:].reset_index(drop=True)
+
+    def run(L):
+        lev = _lev_reihe(data, index, L, rate, expense, spread, 100, hd)[z0:]
+        # seit 1.6.7 im Kern (op 61 Art 8): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
+        lo = _of_rv(8, lev, [], len(lev) + 2)
+        ko = bool(lo[-1] == 1)
+        lev = lo[:-2]
+        df = pd.DataFrame({"date": dts[z0:], "LEV": lev})
+        for c in extra:
+            df[c] = data[c].to_numpy()[z0:]
+        df.attrs["filled"] = fl
         try:
-            res = _quiet(lambda: simulation(df, strategy, **sim_args))
+            res = simulation(df, strategy, **sim_args)
         except Exception as e:  # noqa: BLE001
             return _cond_msg(e)
-        return _as_series(metrics(res))
-    out = list(_par_lapply(list(leverages), run, cores))
+        # seit 1.6.7: Knock-out als zweites Element (unten Spalte knockout, cagr -1 statt der Rechnung mit dem Rest 1e-8)
+        return (_as_series(metrics(res)), ko)
+    out = list(_par_lapply(list(leverages), lambda L: _lauf_sammeln(run, L), cores))   # seit 1.6.7 gesammelt
+    ww = _laeufe_ausgeben(out)
+    out = [o["v"] for o in out]
     ok = np.array([not isinstance(o, str) for o in out], dtype=bool)
     # seit 1.6.5: alle fehlgeschlagen = Fehler, einzelne = Warnung und Attribut failed (bis 1.6.4 still)
     _sens_failed(fn, [o for o in out if isinstance(o, str)], len(out))
-    good = [o for o in out if not isinstance(o, str)]
+    kov = np.array([bool(o[1]) for o in out if not isinstance(o, str)], dtype=bool)
+    good = [o[0] for o in out if not isinstance(o, str)]
     # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und nicht leverage
     for m in good:
         chk_kennzahlen(list(m.index), len(m), ["leverage"], fn)
@@ -1145,9 +1345,16 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
         M = np.array([g.to_numpy(dtype=np.float64) for g in good], dtype=np.float64)
         for j, k in enumerate(mnames):
             cols[k] = M[:, j]
+    if "cagr" in cols:
+        cols["cagr"] = np.where(kov, -1.0, cols["cagr"])
+    cols["knockout"] = kov
     tab = SimLevSensitivity(cols)
     tab.attrs["kind"] = "leverage"
     lv = tab["leverage"].to_numpy(dtype=np.float64)
+    kom = tab["knockout"].to_numpy(dtype=bool) if "knockout" in tab.columns else np.zeros(len(tab), dtype=bool)
+    # seit 1.6.7: Hebel mit Knock-out mit Warnung, von der Wahl des optimalen Hebels ausgenommen
+    if kom.any():
+        _sw.warn(chk_msg("k.lev_knockout", fn, ", ".join(_fmt.format(lv[kom]))))
     # seit 1.6.4 immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
     # oder bei lauter NA, der Druck las dann den Sharpe-Hebel als CAGR); seit 1.6.5 NA mit
     # Hinweis, wenn mehrere Hebel mit dem besten Wert gleichauf liegen (_near_eq)
@@ -1155,27 +1362,78 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
     def best(k):
         if k not in tab.columns:
             return _NA
-        v = tab[k].to_numpy(dtype=np.float64)
-        j = _which_max(v)
-        if j is None:
+        v = tab[k].to_numpy(dtype=np.float64).copy()
+        v[kom] = _NA
+        b = _lev_best(v)
+        if b[0] == 0:
             return _NA
-        if _lev_tie(v, j):
+        if b[1] == 1:
             from ._util import _message
             _message(chk_msg("b2b.lev_gleichauf", fn, k))
             return _NA
-        return lv[j]
+        idx = int(b[0])
+        return lv[idx - 1]
     opt = {"cagr": best("cagr"), "sharpe": best("sharpe")}
     tab.attrs["optimal"] = pd.Series(opt, dtype=np.float64)
+    # seit 1.6.7: Hinweis, wenn der Sharpe-optimale Hebel am Rand des Rasters liegt (bei täglich zurückgesetztem
+    # Hebel rechnerisch der Regelfall, siehe Hilfe)
+    so = float(opt["sharpe"])
+    if not math.isnan(so) and len(set(lv.tolist())) > 1 and (so == lv.min() or so == lv.max()):
+        from ._util import _message
+        _message(chk_msg("k.lev_rand", fn, _fmt.format(so)[0]))
     if not ok.all():
         tab.attrs["failed"] = pd.DataFrame({"leverage": leverages[~ok],
                                             "error": np.array([o for o in out if isinstance(o, str)], dtype=object)})
+    if ww is not None:
+        tab.attrs["warnings"] = ww
     return tab
 
 
-def _lev_tie(v, j):
-    """Mehrere Werte gleichauf mit dem besten ``v[j]`` (Regel ``_near_eq``; NA zählt nicht)."""
-    e = _near_eq(v, v[j])
-    return int(np.sum(e & ~np.isnan(v))) > 1
+# Spalten einer Sensitivitätstabelle (seit 1.6.7): Varianten bzw. Hebel und Knock-out; Kennzahlen von
+# bootstrap_study_metrics(); alle übrigen sind eigene Kennzahlen aus metrics
+_SENS_STRUKTUR = ("frequency", "offset", "band", "band_type", "leverage", "knockout")
+_SENS_STANDARD = ("cagr", "ttwror", "final_value", "max_drawdown", "avg_drawdown", "dd_q50", "dd_q90", "ulcer_index",
+                  "longest_drawdown", "sharpe", "sortino", "calmar", "omega", "mean", "sd", "skewness", "kurtosis",
+                  "lpm", "hpm", "taxes", "trades")
+
+
+def _sens_metric_check(x, metric, fn):
+    """``metric`` muss eine Kennzahl-Spalte sein (seit 1.6.7; Paketmeldung mit den möglichen Namen)."""
+    mc = [c for c in x.columns if c not in _SENS_STRUKTUR and x[c].dtype.kind in "biuf"]
+    if not isinstance(metric, str) or metric not in mc:
+        chk_stop("b9.sens_metric", fn, str(metric), ", ".join(mc))
+    return metric
+
+
+def _sens_best_line(v, metric):
+    """Linie beim besten Wert (seit 1.6.7): Richtung aus dem Kern (Regel 1); (Zeile 1-basiert, 0 Maximum /
+    1 Minimum), Zeile 0 ohne Linie (Kennzahl ohne Richtung oder ohne Wert)."""
+    r = int(_cext.slc_bst_richtung(metric, 1))
+    vv = np.ascontiguousarray(np.asarray(v, dtype=np.float64))
+    o = np.empty(1)
+    _cext.research_vec(55, vv, np.array([14.0, float(vv.size), float(r)]), o)   # im Kern (op 55 Art 14)
+    return (int(o[0]), 0 if o[0] == 0 else r)
+
+
+def _lev_opt1(x, k):
+    """Optimaler Hebel einer Kennzahl aus den vorhandenen Zeilen (seit 1.6.7 auch im Druck): Knock-out zählt nicht,
+    Gleichstand (``_lev_best``) ergibt NA."""
+    if k not in x.columns:
+        return _NA
+    v = x[k].to_numpy(dtype=np.float64).copy()
+    if "knockout" in x.columns:
+        v[x["knockout"].to_numpy(dtype=bool)] = _NA
+    b = _lev_best(v)
+    if b[0] == 0 or b[1] == 1:
+        return _NA
+    idx = int(b[0])
+    return float(x["leverage"].to_numpy(dtype=np.float64)[idx - 1])
+
+
+def _lev_best(v):
+    """Bester Hebel (seit 1.6.7 im Kern, ``research_vec`` op 61 Art 7): which.max (1-basiert, 0 = kein Wert) und 1 =
+    mehrere Werte gleichauf mit dem besten (Regel ``_near_eq``; NA zählt nicht)."""
+    return _of_rv(7, np.asarray(v, dtype=np.float64), [1e-12], 2)
 
 
 # plot.SimLevSensitivity (SVG, ``SimLevPlot``) wie Julias ``_plot_method(_plot_sens, "SimLevSensitivity")``

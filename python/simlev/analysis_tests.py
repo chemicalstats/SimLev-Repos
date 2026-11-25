@@ -14,28 +14,27 @@ from __future__ import annotations
 
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import numpy as np
 import pandas as pd
 
 from ._r import fmt as _fmt
 from ._r.fmt import NA_REAL
-from . import _ext as _cext
 from . import _lib
 from ._r.rlist import RList
-from ._r.rnum import r_mean, r_median, r_pow, r_pow_vec, r_sd, r_sum, r_var
 from .deep_analysis import (
-    _col_means, _da_deflate, _da_series, _dates, _days, _ext, _fill_na, _is_num_scalar, _key_isoweek,
-    _key_month, _key_year, _last_of_key, _match_arg, _mean_lgl, _message, _quantile, _sp, _stats,
+    _da_deflate, _da_series, _dates, _days, _ext, _fill_na, _is_num_scalar,
+    _key_year, _match_arg, _message, _sp, _stats,
     _to_date_days,
 )
 from .svg import (_AnaSvg, _ana_hline, _ana_legend, _ana_lines, _ana_panel, _ana_points, _ana_ramp, _ana_rect,
                   _ana_svg_done)
-from ._util import _num_col
+from ._util import _da_rv, _kal_period_last, _num_col
 from .data_prep import _e5_choice  # seit 1.6.4
-from ._util import _cagr_q, _pow1m
 from ._pruefen import chk_col_nofactor, chk_col_type, chk_int1, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop  # seit 1.6.4
 from ._pruefen import SL_MAX_JAHRE, SL_MAX_N  # seit 1.6.4
+from ._pruefen import flach_stop  # seit 1.6.7
 
 __all__ = ["signal_analysis", "sharpe_test", "overfit_reality_check", "sharpe_min_track_record", "result_heatmap",
            "SimLevSignalAnalysis", "SimLevRealityCheck", "SimLevHeatmap"]
@@ -77,11 +76,17 @@ def _ret_from(x, frequency, inflation=None):
         d = s["date"][keep]
         v = s["value"][keep]
     else:
-        key = _key_isoweek(s["date"]) if frequency == "week" else _key_month(s["date"])
-        e = _last_of_key(key)
+        e = _kal_period_last(s["date"], frequency) - 1                # seit 1.6.7 im Kern
         d = s["date"][e]
         v = s["value"][e]
-    return {"r": v[1:] / v[:-1] - 1, "date": _dates(d[1:]), "lvl": v, "ldate": _dates(d)}
+    return {"r": _da_rv(9, v, [], max(len(v) - 1, 0)), "date": _dates(d[1:]), "lvl": v, "ldate": _dates(d)}   # op 59 Art 9
+
+
+def _oa_rv(art, x, par, nout):
+    """Übrige Rechnungen von analysis_tests und optimize im Kern (seit 1.6.7, research_vec op 60; Arten in
+    ``core/research_core_impl.h``)."""
+    from ._signals_core import research_vec
+    return research_vec(60, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -104,28 +109,19 @@ def _as_int(x):
     return out
 
 
-def _cut_quantile_breaks(v, k, br):
-    """Grenzen wie ``cutb()`` in ``signal_analysis``."""
-    if br is None:
-        u = np.unique(v)
-        if len(u) <= k:
-            br = np.concatenate([[-math.inf], u[1:], [math.inf]])
-        else:
-            q = _quantile(v, _stats("seq_len_out")(0.0, 1.0, int(math.ceil(k + 1))))
-            br = np.array(list(dict.fromkeys(q.tolist())), dtype=np.float64)
-    br = np.array(br, dtype=np.float64)
-    br[0] = -math.inf
-    br[-1] = math.inf
-    return br
-
-
-def _cut(v, br, include_lowest=True, right=False):
-    """``cut(v, br, include.lowest, right)`` → (Codes 0-basiert, -1 = NA; Level-Namen)."""
-    f = _stats("cut")
-    res = f(np.asarray(v, dtype=np.float64), np.asarray(br, dtype=np.float64), include_lowest=include_lowest,
-            right=right)
-    cat = res if isinstance(res, pd.Categorical) else pd.Categorical(res)
-    return np.asarray(cat.codes, dtype=np.int64), [str(c) for c in cat.categories]
+def _cut_bins(v, k, br):
+    """Bereiche wie ``cutb()`` in ``signal_analysis`` (seit 1.6.7 im Kern, research_vec op 60 Art 1: Grenzen aus
+    wenigen Werten bzw. Quantilen, erste -Inf, letzte Inf, Bereiche wie ``cut(include.lowest = TRUE, right = FALSE)``)
+    → (Codes 0-basiert, -1 = NA; Level-Namen wie ``cut``)."""
+    v = np.asarray(v, dtype=np.float64)
+    b = np.zeros(0) if br is None else np.asarray(br, dtype=np.float64).ravel()
+    n, nb = v.size, b.size
+    o = _oa_rv(1, np.concatenate([v, b]), [n, k, nb], 3 + 2 * n + nb)
+    bk = o[2:2 + int(o[1])]
+    if o[0] == 1:
+        _stats("cut")(v, bk, include_lowest=True, right=False)       # Fehler von cut wie bisher
+    lv = [str(c) for c in _stats("cut")(np.zeros(0), bk, include_lowest=True, right=False).categories]   # Beschriftungen
+    return o[3 + n + nb:3 + 2 * n + nb].astype(np.int64) - 1, lv
 
 
 def _cut_n(x, k):
@@ -135,60 +131,74 @@ def _cut_n(x, k):
     return np.asarray(res, dtype=np.float64)
 
 
-def _st(z):
-    n = len(z)
-    m = r_mean(z)
-    sd = r_sd(z)
-    return {"n": float(n), "mean": m, "median": r_median(z), "win_rate": _mean_lgl(z > 0), "sd": sd,
-            "t": m / (sd / math.sqrt(n))}
-
-
 def _sa_lrv(a, b, L):
-    """Langfristige Kovarianz mit Bartlett-Gewichten (R ``.sa_lrv``, seit 1.6.5)."""
-    n = len(a)
-    s = r_sum(a * b)
-    for l in range(1, L + 1):
-        if l < n:
-            s = s + (1 - l / (L + 1)) * (r_sum(a[l:] * b[:n - l]) + r_sum(b[l:] * a[:n - l]))
-    return s
+    """Langfristige Kovarianz mit Bartlett-Gewichten (R ``.sa_lrv``, seit 1.6.5; seit 1.6.7 im Kern, research_vec op 11)."""
+    from ._signals_core import research_vec
+    a = np.atleast_1d(np.asarray(a, dtype=np.float64)).ravel()
+    b = np.atleast_1d(np.asarray(b, dtype=np.float64)).ravel()
+    return float(research_vec(11, np.concatenate([a, b]), [float(a.size), float(L)], 1)[0])
 
 
-def _welch(x, y):
-    """Welch-Test wie ``.sl_welch_test`` (R) → (statistic, p.value); p über ``_lib.pt``.
-    Bei se = 0 (beide Stichproben konstant) NA."""
-    x = np.asarray(x, dtype=np.float64)
-    y = np.asarray(y, dtype=np.float64)
-    nx, ny = x.size, y.size
-    ax = r_var(x) / nx
-    ay = r_var(y) / ny
-    se2 = ax + ay
-    if not math.isfinite(se2) or not se2 > 0:
-        return NA_REAL, NA_REAL
-    tt = (r_mean(x) - r_mean(y)) / math.sqrt(se2)
-    nu = (se2 * se2) / ((ax * ax) / (nx - 1) + (ay * ay) / (ny - 1))
-    return tt, 2 * float(_lib.pt(-abs(tt), nu))
+# seit 1.6.7 im Kern (core/slc_ana.cpp): Stichtage und Vorwärtsrenditen, Bereichstabelle mit Welch- und
+# Newey-West-Test, Mittel je Zelle, Polynom
+def _ana_forward(px, horizon, step):
+    """Stichtage (1-basiert, int32) und Vorwärtsrenditen ``px[t0 + h] / px[t0] - 1`` (``sl_ana_forward``)."""
+    from . import _ext
+    px = np.ascontiguousarray(px, dtype=np.float64)
+    m, _ = _ext.slc_ana_forward(px, int(horizon), int(step), None, None)
+    t0 = np.empty(m, dtype=np.int32)
+    fwd = np.empty(m, dtype=np.float64)
+    _ext.slc_ana_forward(px, int(horizon), int(step), t0, fwd)
+    return t0, fwd
+
+
+def _ana_bins(sig, fwd, code, nlev, horizon, step, day, ppy=NA_REAL, regel=0):
+    """Bereichstabelle (``sl_ana_bins``): (tab nlev x 10, used, overall 6, spread 3, verfahren, n_nan 3)."""
+    from . import _ext
+    tab = np.empty((10, nlev), dtype=np.float64)
+    used = np.zeros(nlev, dtype=np.uint8)
+    overall = np.empty(6, dtype=np.float64)
+    spread = np.empty(3, dtype=np.float64)
+    n_nan = np.zeros(3, dtype=np.int64)
+    verf = _ext.slc_ana_bins(np.ascontiguousarray(sig, dtype=np.float64), np.ascontiguousarray(fwd, dtype=np.float64),
+                             np.ascontiguousarray(code, dtype=np.int32), int(nlev), int(horizon), int(step),
+                             np.ascontiguousarray(day, dtype=np.float64), float(ppy), int(regel), tab, used, overall,
+                             spread, n_nan)
+    return tab.T, used.astype(bool), overall, spread, verf, n_nan
+
+
+# Verfahren des Spread-Tests (Code des Kerns sl_ana_bins) und Beschriftung im Druck (seit 1.6.7)
+_SA_TEST = {0: "keiner", 1: "welch", 2: "newey_west", 3: "hansen_hodrick"}
+_SA_TEST_TEXT = {"keiner": "t", "welch": "Welch-t", "newey_west": "t nach Newey-West",
+                 "hansen_hodrick": "t nach Hansen-Hodrick"}
+
+
+def _ana_group_mean(x, g1, n1, g2, n2):
+    """Mittel und Anzahl je Zelle (``sl_ana_group_mean``; Gruppen 1-basiert) → (mean n1 x n2, cnt n1 x n2)."""
+    from . import _ext
+    mean = np.empty((int(n2), int(n1)), dtype=np.float64)
+    cnt = np.empty((int(n2), int(n1)), dtype=np.int64)
+    _ext.slc_ana_group_mean(np.ascontiguousarray(x, dtype=np.float64), np.ascontiguousarray(g1, dtype=np.int32),
+                            int(n1), np.ascontiguousarray(g2, dtype=np.int32), int(n2), mean, cnt)
+    return mean.T, cnt.T
 
 
 def _poly_lm(df, degree):
     """Polynom-Kleinstquadrate wie ``.sl_poly_fit`` (R): Basis 1, z, ..., z^d mit
-    z = (x - mean(x)) / sd(x), Lösung über ``_lib.lsfit``; r² = 1 - RSS/TSS. Liefert (Modell, R²)."""
-    x = df["signal"].to_numpy(dtype=np.float64)
-    y = df["forward"].to_numpy(dtype=np.float64)
+    z = (x - mean(x)) / sd(x); r² = 1 - RSS/TSS (seit 1.6.7 im Kern, ``sl_ana_polyfit``). Liefert (Modell, R²)."""
+    from . import _ext
+    x = np.ascontiguousarray(df["signal"].to_numpy(dtype=np.float64))
+    y = np.ascontiguousarray(df["forward"].to_numpy(dtype=np.float64))
     degree = int(degree)
-    cx = r_mean(x)
-    sx = r_sd(x)
-    z = (x - cx) / sx
-    X = np.ones((z.size, degree + 1), dtype=np.float64)
-    for j in range(degree):
-        X[:, j + 1] = X[:, j] * z
+    coef = np.empty(degree + 1, dtype=np.float64)
+    fitted = np.empty(x.size, dtype=np.float64)
+    basis = np.empty(2, dtype=np.float64)
+    r2, _, grad = _ext.slc_ana_polyfit(x, y, degree, coef, fitted, basis)
     names = ["(Intercept)"] + (["z"] if degree >= 1 else []) + ["z^%d" % k for k in range(2, degree + 1)]
-    f = _lib.lsfit(X, y)
-    res = f["residuals"]
-    d = y - r_mean(y)
-    r2 = 1 - r_sum(res * res) / r_sum(d * d)
-    model = {"coefficients": pd.Series(np.asarray(f["coefficients"], dtype=np.float64), index=names),
-             "fitted": np.asarray(f["fitted.values"], dtype=np.float64), "degree": degree,
-             "basis": pd.Series([cx, sx], index=["center", "scale"], dtype=np.float64)}
+    # seit 1.6.7 degree = tatsächlicher Grad (höchste Potenz mit geschätztem Koeffizienten; bis 1.6.6 der verlangte)
+    model = {"coefficients": pd.Series(coef, index=names),
+             "fitted": fitted, "degree": int(grad),
+             "basis": pd.Series([basis[0], basis[1]], index=["center", "scale"], dtype=np.float64)}
     return model, float(r2)
 
 
@@ -201,6 +211,10 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     Rendite der Zielreihe über die folgenden ``horizon`` Zeilen gemessen (P_t+h / P_t - 1, als Anteil) und nach
     dem Signalwert am Stichtag in Bereiche eingeteilt (Regressogramm). Splits prüfen, ob der Zusammenhang über die
     Zeit stabil ist. Das ist eine Beschreibung vergangener Muster, kein Nachweis einer handelbaren Überrendite.
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Zielreihe ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter
+        Kurs oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 
     Args:
         data: DataFrame mit Spalte ``date`` (Klasse Date oder umwandelbar) und der Kursspalte ``target``; optional
@@ -217,7 +231,11 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
             ``filled`` von ``data``, ohne ``filled`` die Regel der Indikatoren; Tage ohne Kurs zählen nicht), die
             Annualisierung kommt aus diesen Tagen; bis 1.6.5 Zeilen.
         step: Abstand der Stichtage in Zeilen. ``None`` (Standard) = ``horizon``, die Vorwärtsrenditen überlappen
-            dann nicht.
+            dann nicht. Bei ``step < horizon`` überlappen sie: t-Werte, Standardfehler (``se``) und der Spread-Test
+            rechnen dann seit 1.7.0 mit Hansen-Hodrick-Gewichten (alle Kreuzprodukte von Stichtagen im Abstand bis
+            ``ceiling(horizon / step) - 1`` mit Gewicht 1; ist eine Varianz nicht positiv, mit Bartlett-Gewichten nach
+            Newey-West) und p aus der Normalverteilung. Bis 1.6.6 immer Bartlett-Gewichte, die die Streuung
+            überlappender Renditen unterschätzen (Fehlalarm in 12 bis 16 statt 5 % der Läufe).
         bins: Anzahl Bereiche nach Quantilen des Signals (ganze Zahl >= 2, Standard 5). Gleiche Quantilsgrenzen
             werden zusammengefasst (dann weniger Bereiche). Hat das Signal höchstens ``bins`` verschiedene Werte
             (z. B. 0/1), erhält jeder Wert einen eigenen Bereich. Wird ignoriert, wenn ``breaks`` angegeben ist.
@@ -238,21 +256,27 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
 
         - ``bins``: DataFrame je (nicht leerem) Bereich: ``bin`` (Intervall als Text), ``from``, ``to`` (kleinster
           und größter Signalwert im Bereich), ``n``, ``mean``, ``median`` (Vorwärtsrendite als Anteil),
-          ``win_rate`` (Anteil positiver Renditen), ``sd``, ``t`` (``mean / (sd / sqrt(n))``) und ``annualized``
-          ((1 + mean)^ppy / horizon - 1, Anteil p. a.; ``ppy`` = Zeilen je Jahr, geschätzt als ``(nrow(data) -
-          1)`` / Zeitspanne in Jahren zu 365.25 Tagen).
+          ``win_rate`` (Anteil positiver Renditen), ``sd``, ``t`` (``mean / (sd / sqrt(n))``, bei
+          ``step < horizon`` ``mean / se``), ``annualized`` ((1 + mean)^ppy / horizon - 1, Anteil p. a.; ``ppy`` =
+          Zeilen je Jahr, geschätzt als ``(nrow(data) - 1)`` / Zeitspanne in Jahren zu 365.25 Tagen) und seit 1.7.0
+          ``se`` (Standardfehler des Mittels zum Verfahren von ``t``; Fehlerbalken von ``plot()``).
         - ``overall``: benannter Vektor ``n``, ``mean``, ``median``, ``win_rate``, ``sd``, ``t`` über alle
           Stichtage.
         - ``spread``: benannter Vektor ``difference`` (Mittel oberster minus unterster Bereich, Anteil), ``t`` und
-          ``p`` (Welch-t-Test mit Freiheitsgraden nach Welch-Satterthwaite; ``NA``, wenn einer der beiden Bereiche
-          höchstens 2 Werte hat oder beide konstant sind).
+          ``p`` (bei ``step >= horizon`` Welch-t-Test mit Freiheitsgraden nach Welch-Satterthwaite, bei
+          ``step < horizon`` t mit Hansen-Hodrick-Varianz der Differenz und p aus der Normalverteilung, siehe
+          ``step``; ``NA``, wenn einer der beiden Bereiche höchstens 2 Werte hat oder beide konstant sind).
+        - ``test``: gerechnetes Verfahren des Spread-Tests (seit 1.7.0): ``"welch"``, ``"hansen_hodrick"``,
+          ``"newey_west"`` (Rückfall) oder ``"keiner"``; ``print()`` nennt es.
         - ``splits``: Matrix Bereiche x Zeitabschnitte mit der mittleren Vorwärtsrendite (Anteil), Spaltennamen
           "Jahr-Jahr"; ``None`` bei ``splits = 1``.
         - ``table2d``: Liste mit ``mean`` (Matrix Bereich ``signal`` x Bereich ``signal2``, mittlere
           Vorwärtsrendite als Anteil) und ``n`` (Häufigkeiten); ``None`` ohne ``signal2``.
         - ``fit``: Liste mit ``model`` und ``r_squared`` (R^2 = 1 - RSS/TSS); ``None`` ohne Polynom-Glättung.
           ``model`` ist eine Liste mit ``coefficients`` (Basis 1, z, z^2, ... mit z = (signal - Mittel) /
-          Standardabweichung), ``fitted`` (angepasste Werte), ``degree`` und ``basis`` (``center``, ``scale``);
+          Standardabweichung), ``fitted`` (angepasste Werte), ``degree`` (seit 1.7.0 der tatsächliche Grad: fallen
+          Terme wegen linearer Abhängigkeit aus, kommt eine Warnung, und ``degree`` und ``r_squared`` gehören zum
+          kleineren Modell) und ``basis`` (``center``, ``scale``);
           bis 0.10.0 war es ein ``lm``-Objekt mit orthogonalen Polynomen (angepasste Werte und R^2 sind gleich).
         - ``data``: DataFrame der Stichtage mit ``date``, ``signal``, ``forward`` (Anteil), ggf. ``signal2``,
           ``bin``, ggf. ``bin2``.
@@ -325,6 +349,7 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
         _message("Hinweis: signal_analysis: %d doppelte Daten; der letzte Wert je Datum wird verwendet." % int(dup.sum()))
     o = o[~dup]
     d, sig, px = d[o], sig[o], px[o]
+    flach_stop("signal_analysis", px, [target], kurse=True)   # seit 1.6.7: Zielreihe ohne Schwankung -> Abbruch
     if s2all is not None:
         s2all = s2all[o]
     n = len(o)
@@ -334,8 +359,8 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
         fl = np.asarray(fl, dtype=bool)[o]
     if n:
         mk, _, _ = _ind._mask(np.ascontiguousarray(px, dtype=np.float64), fl, np.asarray(d, dtype=np.float64),
-                              _ind._MASK["auto"])
-        td = (mk != 0) & ~np.isnan(px)
+                              _ind._MASK["auto"], _ind._HANDEL["wert"])
+        td = mk != 0
         d, sig, px = d[td], sig[td], px[td]
         if s2all is not None:
             s2all = s2all[td]
@@ -375,8 +400,8 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
         bl = np.atleast_1d(np.asarray(bins, dtype=np.float64)).ravel()
         if len(bl) != 1 or math.isnan(bl[0]) or bl[0] < 2:
             chk_stop("b2b.m_int1_2")
-    t0 = np.arange(0, n - horizon, step, dtype=np.int64)
-    fwd = px[t0 + horizon] / px[t0] - 1
+    t0, fwd = _ana_forward(px, horizon, step)   # seit 1.6.7 im Kern (1-basierte Stichtage)
+    t0 = t0.astype(np.int64) - 1
     s2 = s2all[t0] if s2all is not None else None
     df = pd.DataFrame({"date": d[t0], "signal": sig[t0], "forward": fwd}, index=np.arange(1, len(t0) + 1))
     if s2 is not None:
@@ -388,74 +413,32 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     sv = df["signal"].to_numpy(dtype=np.float64)
     if len(np.unique(sv)) < 2:
         chk_stop("b2b.m_int1_4")
-    ppy = (n - 1) / (float(d[-1] - d[0]) / 365.25)
-
-    def ann(m):
-        return _pow1m(m, ppy / horizon)
-
-    codes, lv = _cut(sv, _cut_quantile_breaks(sv, float(np.ravel(bins)[0]) if breaks is None else 0, breaks))
+    codes, lv = _cut_bins(sv, float(np.ravel(bins)[0]) if breaks is None else 0, breaks)
     fw = df["forward"].to_numpy(dtype=np.float64)
-    rows = []
-    for j, lab in enumerate(lv):
-        sel = codes == j
-        if not sel.any():
-            continue
-        z = fw[sel]
-        st = _st(z)
-        rows.append({"bin": lab, "from": float(np.min(sv[sel])), "to": float(np.max(sv[sel])), **st,
-                     "annualized": ann(r_mean(z))})
-    tab = pd.DataFrame(rows, columns=["bin", "from", "to", "n", "mean", "median", "win_rate", "sd", "t", "annualized"])
-    lo = fw[codes == 0]
-    hi = fw[codes == len(lv) - 1]
-    if len(lo) > 2 and len(hi) > 2:
-        tstat, pval = _welch(hi, lo)
-    else:
-        tstat = pval = _NAN
-    spread = pd.Series({"difference": r_mean(hi) - r_mean(lo), "t": tstat, "p": pval}, dtype=np.float64)
-    overall = pd.Series(_st(fw), dtype=np.float64)
-    # seit 1.6.5: bei step < horizon Newey-West-Standardfehler (Bartlett, Lag ceiling(horizon / step) - 1)
-    if step < horizon:
-        L = int(math.ceil(horizon / step)) - 1
-
-        def zb(j):
-            z = np.zeros(len(fw))
-            sel = codes == j
-            z[sel] = fw[sel] - r_mean(fw[sel])
-            return z
-        tv = tab["t"].to_numpy(dtype=np.float64).copy()
-        r = 0
-        for j in range(len(lv)):
-            if not (codes == j).any():
-                continue
-            z = zb(j)
-            nb = float(tab["n"].iloc[r])
-            tv[r] = float(tab["mean"].iloc[r]) / math.sqrt(_sa_lrv(z, z, L) / nb ** 2)
-            r += 1
-        tab["t"] = tv
-        z0 = fw - overall["mean"]
-        overall["t"] = overall["mean"] / math.sqrt(_sa_lrv(z0, z0, L) / float(len(fw)) ** 2)
-        if len(lo) > 2 and len(hi) > 2:
-            zh = zb(len(lv) - 1)
-            zl = zb(0)
-            v = (_sa_lrv(zh, zh, L) / float(len(hi)) ** 2 + _sa_lrv(zl, zl, L) / float(len(lo)) ** 2 -
-                 2 * _sa_lrv(zh, zl, L) / (float(len(hi)) * len(lo)))
-            tt = spread["difference"] / math.sqrt(v)
-            spread["t"] = tt
-            spread["p"] = 2 * float(np.asarray(_lib.pnorm(-abs(tt))).ravel()[0])
+    # seit 1.6.7 im Kern (sl_ana_bins): Kennzahlen je Bereich, aller Stichtage und Spread (Welch bzw. bei
+    # step < horizon seit 1.6.7 Hansen-Hodrick-Gewichte, Regel 1 des Kerns, Rückfall Bartlett bei nicht positiver
+    # Varianz; Lag ceiling(horizon / step) - 1), ppy aus den Handelstagen
+    bt, used, ov, sp, verf, _ = _ana_bins(sv, fw, codes + 1, len(lv), horizon, step, d, regel=1)
+    cols = ["from", "to", "n", "mean", "median", "win_rate", "sd", "t", "annualized", "se"]   # se seit 1.6.7
+    tab = pd.DataFrame({"bin": [lab for lab, u in zip(lv, used) if u], **{c: bt[used, i] for i, c in enumerate(cols)}},
+                       columns=["bin"] + cols)
+    spread = pd.Series({"difference": sp[0], "t": sp[1], "p": sp[2]}, dtype=np.float64)
+    test = _SA_TEST[int(verf)]                       # seit 1.6.7: gerechnetes Verfahren des Spreads
+    overall = pd.Series(dict(zip(["n", "mean", "median", "win_rate", "sd", "t"], ov)), dtype=np.float64)
     fit = None
     if degree > 0 and len(np.unique(sv)) > degree + 1:
         model, r2 = _poly_lm(df, int(degree))
+        # seit 1.6.7: ausfallende Terme mit Warnung und tatsächlichem Grad (bis 1.6.6 still, degree nannte weiter d)
+        if model["degree"] < int(degree):
+            _sw.warn(chk_msg("c.sa_polygrad", "signal_analysis", int(degree), model["degree"]))
         fit = {"model": model, "r_squared": float(r2)}
     spl = None
     if splits > 1:
         seg = _cut_n(np.arange(1, len(df) + 1, dtype=np.float64), splits)
-        M = np.full((len(lv), int(splits)), _NAN)
+        M, _ = _ana_group_mean(fw, codes + 1, len(lv), seg, int(splits))
         dts = df["date"].to_numpy(dtype=np.float64)
         cn = []
         for k in range(1, int(splits) + 1):
-            for j in range(len(lv)):
-                z = fw[(seg == k) & (codes == j)]
-                M[j, k - 1] = r_mean(z) if len(z) else _NAN
             dk = dts[seg == k]
             cn.append("-".join(_key_year(np.array([np.min(dk), np.max(dk)]))))
         spl = pd.DataFrame(M, index=lv, columns=cn)
@@ -463,15 +446,8 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     bin2 = None
     if s2 is not None:
         s2v = df["signal2"].to_numpy(dtype=np.float64)
-        codes2, lv2 = _cut(s2v, _cut_quantile_breaks(s2v, float(bins2), None))
-        Mm = np.full((len(lv), len(lv2)), _NAN)
-        Mn = np.zeros((len(lv), len(lv2)), dtype=np.int64)
-        for i in range(len(lv)):
-            for j in range(len(lv2)):
-                z = fw[(codes == i) & (codes2 == j)]
-                Mn[i, j] = len(z)
-                if len(z):
-                    Mm[i, j] = r_mean(z)
+        codes2, lv2 = _cut_bins(s2v, float(bins2), None)
+        Mm, Mn = _ana_group_mean(fw, codes + 1, len(lv), codes2 + 1, len(lv2))
         t2 = {"mean": pd.DataFrame(Mm, index=lv, columns=lv2), "n": pd.DataFrame(Mn, index=lv, columns=lv2)}
         bin2 = pd.Categorical.from_codes(codes2, categories=lv2)
     out = pd.DataFrame({"date": _dates(df["date"].to_numpy(dtype=np.float64)), "signal": sv, "forward": fw})
@@ -481,7 +457,8 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
     if bin2 is not None:
         out["bin2"] = bin2
     return SimLevSignalAnalysis([
-        ("bins", tab), ("overall", overall), ("spread", spread), ("splits", spl), ("table2d", t2), ("fit", fit),
+        ("bins", tab), ("overall", overall), ("spread", spread), ("test", test), ("splits", spl), ("table2d", t2),
+        ("fit", fit),
         ("data", out), ("horizon", horizon), ("step", step), ("target", target),
         ("signal_name", signal if isinstance(signal, str) else "signal")])
 
@@ -511,8 +488,10 @@ class SimLevSignalAnalysis(RList):
         o = self["overall"]
         out.append(_sp("\nAlle Stichtage: Mittel %.2f %%, Trefferquote %.0f %%\n", 100 * o["mean"], 100 * o["win_rate"]))
         sp = self["spread"]
-        out.append(_sp("Oberster minus unterster Bereich: %+.2f %% (Welch-t %.2f, p = %.3f)\n",
-                       100 * sp["difference"], sp["t"], sp["p"]))
+        # seit 1.6.7 mit dem Namen des gerechneten Tests (bis 1.6.6 immer "Welch-t")
+        lab = _SA_TEST_TEXT[self.get("test") or "welch"]
+        out.append(_sp("Oberster minus unterster Bereich: %+.2f %% (%s %.2f, p = %.3f)\n",
+                       100 * sp["difference"], lab, sp["t"], sp["p"]))
         if self.get("fit") is not None:
             out.append(_sp("Polynom-Glättung: R^2 = %.3f\n", self["fit"]["r_squared"]))
         if self.get("splits") is not None:
@@ -529,30 +508,18 @@ class SimLevSignalAnalysis(RList):
 # sharpe_test
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _crossprod(A, B=None):
-    """``.sl_crossprod`` (slc-Matrixprodukt)."""
-    r = _lib.crossprod(A) if B is None else _lib.crossprod(A, B)
-    return np.asarray(r.to_numpy() if isinstance(r, pd.DataFrame) else r, dtype=np.float64)
-
-
-def _matprod(A, B):
-    """``%m%`` (slc-Matrixprodukt)."""
-    r = _lib.matmul(A, B)
-    return np.asarray(r.to_numpy() if isinstance(r, pd.DataFrame) else r, dtype=np.float64)
-
-
 def _hac_cov(Y, lag=None):
     """Newey-West-Kovarianz mit Bartlett-Kern (``.hac_cov``)."""
+    # seit 1.6.7 im Kern (research_vec op 12); ab trunc(lag) >= T der Abbruch von R
+    from ._signals_core import research_vec
     Y = np.asarray(Y, dtype=np.float64)
-    Tn = Y.shape[0]
-    if lag is None:
-        lag = math.floor(4 * r_pow(Tn / 100, 2 / 9))
-    Yc = Y - _col_means(Y)[None, :]
-    S = _crossprod(Yc) / Tn
-    for l in range(1, int(lag) + 1):
-        G = _crossprod(Yc[l:Tn, :], Yc[0:Tn - l, :]) / Tn
-        S = S + (1 - l / (lag + 1)) * (G + G.T)
-    return S
+    if Y.ndim == 1:
+        Y = Y.reshape(-1, 1)
+    Tn, k = Y.shape
+    o = research_vec(12, Y.ravel(order="F"), [float(Tn), float(k), math.nan if lag is None else float(lag)], k * k + 1)
+    if o[k * k] == 1:
+        raise ValueError("subscript out of bounds")
+    return o[:k * k].reshape(k, k, order="F")
 
 
 def _numlgl_vec(v) -> bool:
@@ -594,35 +561,8 @@ def _main_stream(seed, fn):
     return main_stream(seed, fn)
 
 
-def _boot_idx(n, m, L, stream):
-    """``.sl_boot_idx_stationary(n, m, L, stream)`` als 0-basierte Indizes."""
-    from ._lib_models import boot_idx_stationary
-    return boot_idx_stationary(n, m, L, stream=stream).astype(np.int64) - 1
-
-
 def _ppy_default(frequency):
     return {"day": 252.0, "week": 52.0, "month": 12.0}[frequency]
-
-
-def _sr(r):
-    return r_mean(r) / r_sd(r)
-
-
-def _st_hac(Y, kernel, prewhiten):
-    """Langfristkovarianz für sharpe_test (R ``.st_hac``, seit 1.6.5): Bartlett ohne Prewhitening
-    wie bisher (Newey-West), sonst Schätzer nach Ledoit & Wolf (2008, Abschnitt 3.1) im Kern (research_vec op 8)."""
-    if kernel == "bartlett" and not prewhiten:
-        return _hac_cov(Y)
-    Y = np.asarray(Y, dtype=np.float64)
-    T, k = Y.shape
-    from ._signals_core import research_vec
-    o = research_vec(8, Y.ravel(order="F"), [float(T), float(k), 2.0 if kernel == "qs" else 1.0, 1.0 if prewhiten else 0.0],
-                     k * k + 2)
-    if o[k * k] == 1:
-        chk_stop("b2b.st_prewhiten", "sharpe_test")
-    if o[k * k] == 2:
-        chk_stop("b2b.st_bandbreite", "sharpe_test")
-    return np.asarray(o[:k * k], dtype=np.float64).reshape((k, k), order="F")
 
 
 def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "bootstrap"), B=2000, block=None,
@@ -634,6 +574,20 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
     (``"hac"``) oder einem Block-Bootstrap der Renditepaare (``"bootstrap"``, seit 1.6.5 studentisiert und zirkulär). Der klassische
     Jobson-Korkie-Test unterstellt Normalverteilung und unabhängige Renditen und ist für Finanzdaten zu
     optimistisch.
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Reihe mit Standardabweichung höchstens 1e-10 je Periode gilt wie bei den übrigen Sharpe-Funktionen als
+        ohne Schwankung; die Sharpe Ratio ist dann nicht definiert (Abbruch; bis 1.6.6 nur bei Varianz genau 0).
+
+    Wahl des Verfahrens und entartete Fälle (seit 1.7.0):
+        Der Standard ``method = "hac"`` (Delta-Methode mit Newey-West) lehnt bei unruhigen Renditen
+        (Volatilitätscluster, schwere Ränder) die Nullhypothese gleicher Sharpe Ratios zu oft ab: in Proben mit
+        GARCH-t-Renditen und 120 bis 260 Perioden in 10 bis 11,5 Prozent der Läufe bei nominal 5 Prozent. Der
+        studentisierte Bootstrap (``method = "bootstrap"``, Ledoit & Wolf 2008) lag dort bei 5,7 bis 8 Prozent; er ist
+        etwa zehnmal langsamer und nur mit ``seed`` wiederholbar. Für solche Daten empfiehlt sich der Bootstrap.
+        Identische Reihen und proportionale Reihen (``y = c * x`` mit ``c > 0``, bis auf die Rundung; relativ
+        höchstens 1e-12 je Wert) haben dieselbe Sharpe Ratio; der Test ist dann entartet und liefert Differenz 0, ``se
+        = 0``, ``z = 0`` und ``p_value = 1`` (proportionale Reihen mit Hinweis; bis 1.6.6 NaN, in Python ein Abbruch).
 
     Args:
         x, y: Zwei Renditequellen derselben Art (nicht mischen, sonst Fehler):
@@ -670,7 +624,7 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
         seed: Startwert für den Bootstrap (Standard ``None``). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das
             Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau
             einmal ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte
-            Aufrufe liefern dann verschiedene Ergebnisse. ``set.seed()`` wirkt nicht.
+            Aufrufe liefern dann verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
         studentize: Logisch (seit 1.6.5, Standard ``True``): bei method = "bootstrap" der studentisierte zirkuläre
             Block-Bootstrap nach Ledoit & Wolf (2008); ``False`` = der nicht studentisierte stationäre Block-Bootstrap
             bis 1.6.4 (bitgleich).
@@ -770,100 +724,58 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
             pb.setdefault(v, i)
         va = np.asarray(a["lvl"], dtype=np.float64)[[pa[c] for c in cl]]
         vb = np.asarray(b["lvl"], dtype=np.float64)[[pb[c] for c in cl]]
-        ra = va[1:] / va[:-1] - 1 if len(cl) > 1 else np.zeros(0)
-        rb = vb[1:] / vb[:-1] - 1 if len(cl) > 1 else np.zeros(0)
+        ra = _da_rv(9, va, [], max(len(cl) - 1, 0))                     # seit 1.6.7 im Kern (op 59 Art 9)
+        rb = _da_rv(9, vb, [], max(len(cl) - 1, 0))
         common = cl[1:]
-        if ppy is None:
-            ppy = (len(common) - 1) / ((max(common) - min(common)) / 365.25)
+        # seit 1.6.7: ppy aus den gemeinsamen Enddaten im Kern (sl_kal_ppy, Regel 0); ohne gemeinsame Enddaten die
+        # Rohwarnungen von R's range() (bis 1.6.6 hier Abbruch „max() iterable argument is empty“)
+        if ppy is None and not common:
+            _sw.warn("no non-missing arguments to min; returning Inf")
+            _sw.warn("no non-missing arguments to max; returning -Inf")
+        day = np.asarray(common, dtype=np.float64)
     else:
         if len(a["r"]) != len(b["r"]):
             raise ValueError(chk_msg("m.sharpe_test", len(a["r"]), len(b["r"])))
         ra, rb = a["r"], b["r"]
         if ppy is None:
             ppy = _ppy_default(frequency)
+        day = np.zeros(0)
     ok = np.isfinite(ra) & np.isfinite(rb)
-    ra, rb = ra[ok], rb[ok]
+    ra = np.ascontiguousarray(ra[ok], dtype=np.float64)
+    rb = np.ascontiguousarray(rb[ok], dtype=np.float64)
     Tn = len(ra)
     if Tn < 10:
         raise ValueError(chk_msg("m.sharpe_test_2", Tn))
-    for k, v in (("x", ra), ("y", rb)):
-        if r_sd(v) == 0:
-            chk_stop("b2b.m_sharpe_test_2", k)
-    ppy = float(ppy)
-    d0 = _sr(ra) - _sr(rb)
+    # seit 1.6.7 im Kern (sharpe_delta, sharpe_boot in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je
+    # Wiederholung), wie R: Schwankung, Sharpe Ratios, identische Reihen, Delta-Methode mit HAC-Kovarianz, Standard-block,
+    # Bootstrap (studentisiert nach Ledoit & Wolf 2008, Abschnitt 3.2.2; sonst stationär), Skalierung mit sqrt(ppy)
+    from ._dependence_core import sharpe_boot, sharpe_delta
+    par = [_NAN if ppy is None else float(ppy), 1.0 if method == "bootstrap" else 0.0, 1.0 if stud else 0.0,
+           2.0 if kernel == "qs" else 1.0, 1.0 if prewhiten else 0.0, _NAN if block is None else float(block), 1.0, 1.0]
+    out, aux, info = sharpe_delta(ra, rb, day, par)
+    code, flags = int(info[2]), int(info[3])
+    if code in (1, 2):
+        chk_stop("b2b.m_sharpe_test_2", "x" if code == 1 else "y")
+    if code == 3:
+        chk_stop("b2b.st_prewhiten", "sharpe_test")
+    if code == 4:
+        chk_stop("b2b.st_bandbreite", "sharpe_test")
+    if flags & 2:
+        _sw.warn("NaNs produced")
+    if code == 5:
+        chk_stop("b2.st_block", "sharpe_test", Tn)
+    if code == 6:
+        chk_stop("pf2.st_bloecke", "sharpe_test", Tn // 4, Tn)
     names = ["sharpe_x", "sharpe_y", "difference", "se", "z", "p_value", "ci_low", "ci_high", "n"]
-    if np.array_equal(ra, rb):
-        return pd.Series([_sr(ra) * math.sqrt(ppy), _sr(rb) * math.sqrt(ppy), 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, float(Tn)],
-                         index=names, dtype=np.float64)
-    if method == "hac" or stud:
-        # seit 1.6.5: Schwankung über die Abweichungen vom Mittel
-        mu = [r_mean(ra), r_mean(rb)]
-        g = [r_mean(ra * ra), r_mean(rb * rb)]
-        v1 = r_pow(r_mean((ra - mu[0]) ** 2), 1.5)
-        v2 = r_pow(r_mean((rb - mu[1]) ** 2), 1.5)
-        grad = np.array([g[0] / v1, -g[1] / v2, -0.5 * mu[0] / v1, 0.5 * mu[1] / v2], dtype=np.float64)
-        Psi = _st_hac(np.column_stack([ra, rb, ra * ra, rb * rb]), kernel, prewhiten)
-        q = _matprod(_matprod(grad.reshape(1, 4), Psi), grad.reshape(4, 1))
-        se = math.sqrt(float(q.ravel()[0]) / Tn)
-        z = d0 / se
-        p = 2 * float(_lib.pnorm(-abs(z)))
-        qq = float(_lib.qnorm(0.975))
-        ci = [d0 + (-1 * qq) * se, d0 + (1 * qq) * se]
-    if stud:
-        # seit 1.6.5: studentisierter zirkulärer Block-Bootstrap nach Ledoit & Wolf (2008,
-        # Abschnitt 3.2.2, Bemerkung 3.2; Gl. 7-9), R: gleicher Weg
-        if block is None:
-            block = max(2.0, float(_fmt.r_round(r_pow(Tn, 1 / 3))))
-        if block > Tn:
-            chk_stop("b2.st_block", "sharpe_test", Tn)
-        # seit 1.6.5: mindestens 4 Blöcke (l = floor(T / b) >= 4), sonst ist die 4x4-Block-Kovarianz singulär
-        if 4 * block > Tn:
-            chk_stop("pf2.st_bloecke", "sharpe_test", Tn // 4, Tn)
-        S = _main_stream(seed, "sharpe_test")
-        from ._signals_core import research_vec
-        from ._lib_models import boot_idx_block
-        par = [float(Tn), float(block)]
-        dk = float(research_vec(9, np.concatenate([ra, rb]), par, 2)[0])
-        ds = np.empty(int(B))
-        nz = 0
-        for i in range(int(B)):
-            kk = boot_idx_block(Tn, Tn, int(block), True, stream=S).astype(np.int64) - 1
-            o = research_vec(9, np.concatenate([ra[kk], rb[kk]]), par, 2)
-            if np.isnan(o[0]) or not (o[1] > 0):
-                nz += 1
-                ds[i] = _NAN
-                continue
-            ds[i] = abs(float(o[0]) - dk) / float(o[1])
-        if nz:
-            chk_stop("b2.st_var0", "sharpe_test", nz, int(B))
-        p = (int(np.sum(ds >= abs(dk) / se)) + 1) / (int(B) + 1)
-        q95 = float(_quantile(ds, [0.95])[0])
-        ci = [d0 + (-1 * q95) * se, d0 + (1 * q95) * se]
-    elif method == "bootstrap":
-        if block is None:
-            block = max(2.0, float(_fmt.r_round(r_pow(Tn, 1 / 3))))
-
-        if block > Tn:                                   # seit 1.6.5
-            chk_stop("b2.st_block", "sharpe_test", Tn)
-        S = _main_stream(seed, "sharpe_test")
-        db = np.empty(int(B))
-        nz = 0
-        for i in range(int(B)):
-            k = _boot_idx(Tn, Tn, block, S)
-            if r_sd(ra[k]) == 0 or r_sd(rb[k]) == 0:
-                nz += 1
-                db[i] = _NAN
-                continue
-            db[i] = _sr(ra[k]) - _sr(rb[k])
-        if nz:
-            chk_stop("b2.st_var0", "sharpe_test", nz, int(B))
-        se = r_sd(db)
-        z = d0 / se
-        p = _mean_lgl(np.abs(db - d0) >= abs(d0))
-        ci = list(_quantile(db, [0.025, 0.975]))
-    k = math.sqrt(ppy)
-    return pd.Series([_sr(ra) * k, _sr(rb) * k, d0 * k, se * k, z, p, ci[0] * k, ci[1] * k, float(Tn)],
-                     index=names, dtype=np.float64)
+    if flags & 4:   # seit 1.6.7: proportionale Reihen wie identische (p = 1)
+        _message(chk_msg("k.sharpe_prop"))
+    if info[1]:
+        return pd.Series(out, index=names, dtype=np.float64)
+    S = _main_stream(seed, "sharpe_test")
+    bo = sharpe_boot(ra, rb, [1.0 if stud else 0.0, float(info[0]), float(B), 1.0] + [float(v) for v in aux], S)
+    if bo[9] > 0:
+        chk_stop("b2.st_var0", "sharpe_test", int(bo[9]), int(B))
+    return pd.Series(bo[:9], index=names, dtype=np.float64)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -881,7 +793,8 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
     Die SPA-Statistik ist mit ω_k studentisiert, der Streuung von √T d̄_k. Seit 1.6.6 wird ω_k fest aus den Daten
     geschätzt, mit dem Kernschätzer, der zum stationären Bootstrap passt (Autokovarianz zum Lag i mit Gewicht (1 -
     i/T) ρ^i + (i/T) ρ^(T-i), ρ = 1 - 1/block; Politis & Romano 1994), und gilt für die Statistik der Daten und alle
-    Wiederholungen gleich (Hansen 2005; Kern wie Python arch). Bis 1.6.5 kam ω_k aus der Standardabweichung
+    Wiederholungen gleich (Hansen 2005; Kernschätzer wie in Python arch; arch ab 9.0 studentisiert
+    zusätzlich jede Wiederholung, p-Werte daher nicht gleich). Bis 1.6.5 kam ω_k aus der Standardabweichung
     derselben B Bootstrap-Mittel, aus denen auch der p-Wert gezählt wird; die SPA-p-Werte schwankten dadurch mit
     seed etwa doppelt so stark wie bei arch und ändern sich (der Reality Check nicht).
 
@@ -916,7 +829,7 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
         seed: Startwert (Standard ``None``). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis
             reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau einmal
             ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte Aufrufe
-            liefern dann verschiedene Ergebnisse. ``set.seed()`` wirkt nicht.
+            liefern dann verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
 
     Returns:
         Objekt der Klasse ``SimLevRealityCheck``, eine Liste mit ``p_rc`` (p-Wert Reality Check), ``p_spa``
@@ -1003,45 +916,19 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
         b = b[ok]
     if R.shape[0] < 3:                     # seit 1.6.5
         chk_stop("b2.rc_perioden", "overfit_reality_check")
-    D = R - b[:, None]
-    Tn, K = D.shape
-    fbar = _col_means(D)
-    if block is None:
-        block = max(2.0, float(_fmt.r_round(r_pow(Tn, 1 / 3))))
-
+    Tn, K = R.shape
     S = _main_stream(seed, "overfit_reality_check")
-    Fb = np.empty((int(B), K))
-    D = np.ascontiguousarray(D, dtype=np.float64)
-    DF = np.ascontiguousarray(D.ravel(order="F"))   # seit 1.6.4 spaltenweise (bis 1.6.3 zeilenweise, langsamer)
-    for i in range(int(B)):   # colMeans(D[idx, ]) im Kern ohne Zeilenkopie (seit 1.6.3; dieselbe Summenfolge)
-        idx = np.ascontiguousarray(_boot_idx(Tn, Tn, block, S), dtype=np.int64)
-        if Tn and K:
-            _cext.slc_r_colsums_idx(DF, Tn, K, 1, Tn, idx, 0, False, True, Fb[i])
-        else:
-            Fb[i] = _col_means(D[idx, :])
-    sq = math.sqrt(Tn)
-    # seit 1.6.6: Streuung fest aus den Daten, Kernschätzer passend zum stationären
-    # Bootstrap (wie Python arch; Kern research_vec op 10); bis 1.6.5 Standardabweichung derselben B Bootstrap-Mittel
-    from ._signals_core import research_vec
-    kv = research_vec(10, DF, [Tn, K, block], K)
-    om = np.maximum(np.sqrt(kv / Tn), 1e-12) * sq
-    V = float(np.max(sq * fbar))
-    Vb = np.max(sq * (Fb - fbar[None, :]), axis=1)
-    p_rc = _mean_lgl(Vb >= V)
-    Tspa = max(float(np.max(sq * fbar / om)), 0.0)
-    from ._r import libm as _libm
-    thr = -np.sqrt(om * om / Tn * 2 * float(_libm.log(_libm.log(float(Tn)))))
-
-    def spa_p(gv):
-        Z = Fb - gv[None, :]
-        Ts = np.maximum(np.max((sq * Z) / om[None, :], axis=1), 0.0)
-        return _mean_lgl(Ts >= Tspa)
-
-    jbest = int(np.argmax(fbar))
+    if K == 0:              # kein Kandidat: wie R (Rohwarnung von max, Rohfehler von pmax; bis 1.6.6 numpy-Fehler)
+        _sw.warn("no non-missing arguments to max; returning -Inf")
+        raise ValueError("no arguments")
+    # seit 1.6.7 im Kern (reality_check in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je Wiederholung),
+    # wie R: D = R - b, colMeans, Standard-block, stationärer Bootstrap, Streuung fest aus den Daten, RC und SPA
+    from ._dependence_core import reality_check
+    fbar, out = reality_check(R, b, _NAN if block is None else float(block), int(B), S)
+    jbest = int(out[4]) - 1
     return SimLevRealityCheck([
-        ("p_rc", p_rc), ("p_spa", spa_p(fbar * (fbar >= thr))), ("p_spa_lower", spa_p(np.maximum(fbar, 0))),
-        ("p_spa_upper", spa_p(fbar)), ("best", cn[jbest]), ("mean_excess", pd.Series(fbar, index=cn)),
-        ("n", Tn), ("k", K), ("B", int(B))])
+        ("p_rc", float(out[0])), ("p_spa", float(out[1])), ("p_spa_lower", float(out[2])), ("p_spa_upper", float(out[3])),
+        ("best", cn[jbest]), ("mean_excess", pd.Series(fbar, index=cn)), ("n", Tn), ("k", K), ("B", int(B))])
 
 
 class SimLevRealityCheck(RList):
@@ -1074,6 +961,10 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
     z = (r - Mittelwert)/s und der Standardabweichung s mit Teiler T - 1 (weder Populations- noch bereinigte
     Momente; der Unterschied zu den Populationsmomenten ist gering). Eingabe ist ein Renditevektor oder eine
     fertige Simulation bzw. Kursreihe.
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Reihe mit Standardabweichung höchstens 1e-10 je Periode gilt wie bei den übrigen Sharpe-Funktionen als
+        ohne Schwankung (Abbruch; bis 1.6.6 nur bei lauter gleichen Werten).
 
     Args:
         x: Renditequelle: numerischer Vektor einfacher Periodenrenditen als Anteil (0.01 = 1 %; nicht endliche
@@ -1115,31 +1006,24 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
     ppy = chk_num1(ppy, "sharpe_min_track_record", "ppy", lo=0, lo_open=True, null_ok=True)
     a = _ret_from(x, frequency)
     r = a["r"][np.isfinite(a["r"])]
-    # seit 1.6.4: entartete Renditen (weniger als zwei, alle gleich) sind ein Fehler wie in R
-    if len(r) < 2 or not r_sd(r) > 0:
+    # seit 1.6.4: entartete Renditen (weniger als zwei, alle gleich) sind ein Fehler wie in R (seit 1.6.7 prüft der Kern
+    # die Schwankung)
+    if len(r) < 2:
         chk_stop("renditen_entartet", "sharpe_min_track_record")
     if ppy is None:
         if a["date"] is not None:
-            dd = _days(a["date"])
-            ppy = (len(r) - 1) / ((float(np.max(dd)) - float(np.min(dd))) / 365.25)
+            # (len(r) - 1) / Spanne der Daten in Jahren seit 1.6.7 im Kern (research_vec op 60 Art 2; Spanne 0 wie in
+            # R: Inf, danach prüft der Kern)
+            ppy = _oa_rv(2, _days(a["date"]), [len(r)], 1)[0]
         else:
             ppy = _ppy_default(frequency)
     ppy = float(ppy)
-    m = r_mean(r)
-    sdv = r_sd(r)
-    sr = m / sdv
-    sr0 = target / math.sqrt(ppy)
-    z = (r - m) / sdv
-    g3 = r_mean(r_pow_vec(z, 3.0))   # Kern, je Element r_pow1 wie r_pow
-    g4 = r_mean(r_pow_vec(z, 4.0))
-    if sr <= sr0:
-        need = math.inf
-    else:
-        qq = float(_lib.qnorm(prob)) / (sr - sr0)
-        need = 1 + (1 - g3 * sr + (g4 - 1) / 4 * (sr * sr)) * (qq * qq)
-    nr = len(r)
-    return pd.Series([sr * math.sqrt(ppy), float(nr), need, need / ppy, nr / ppy, float(nr >= need)],
-                     index=["sharpe", "periods", "needed_periods", "needed_years", "available_years", "sufficient"],
+    # seit 1.6.7 im Kern (research_vec op 15): Momente, Mindestlänge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
+    from ._signals_core import research_vec
+    o = research_vec(15, np.asarray(r, dtype=np.float64), [float(target), float(prob), ppy, 1.0], 7)   # Schwelle 1e-10
+    if o[0] == 1:
+        chk_stop("renditen_entartet", "sharpe_min_track_record")
+    return pd.Series(o[1:], index=["sharpe", "periods", "needed_periods", "needed_years", "available_years", "sufficient"],
                      dtype=np.float64)
 
 
@@ -1208,57 +1092,30 @@ def result_heatmap(x, *, inflation=None, max_years=30):
     s = _da_series(x, "x")
     if inflation is not None:
         s = _da_deflate(s, inflation)
-    d = s["date"]
-    # seit 1.6.5: alle Zeilen am 1.1. -> Wert gilt als Jahresende des Vorjahres
-    jan1 = len(d) > 1 and all(t == "01-01" for t in _fmt.format_date(_dates(np.asarray(d)), "%m-%d"))
-    dt = np.asarray(d, dtype=np.float64) - 1.0 if jan1 else d
-    yr = np.array([int(k) for k in _key_year(dt)], dtype=np.int64)
-    m = len(yr)
-    e = list(_last_of_key(list(yr)))
-    keep = np.concatenate([[True], ~s["filled"][1:]])
-    gaps = np.diff(d[keep])
-    tol = min(7.0, float(np.max(gaps)))
-    dec31 = float(_days(np.array(["%04d-12-31" % yr[-1]], dtype="datetime64[D]"))[0])
-    # seit 1.6.5: Haltedauer nach Kalenderjahren, grobe Daten mit Dezemberwert (R result_heatmap)
-    coarse = gaps.size > 0 and float(r_median(gaps)) > 7
-    annual = len(set(int(y) for y in yr)) == m
-    last_ok = dec31 - dt[m - 1] < tol
-    v = s["value"]
-    if coarse and not annual:
-        mons = _fmt.format_date(_dates(np.asarray([d[i] for i in e])), "%m")
-        ok = [int(mm) == 12 for mm in mons]
-    else:
-        ok = [True] * (len(e) - 1) + [bool(last_ok)]
-    ye = [int(yr[i]) for i, o in zip(e, ok) if o]
-    ve = [float(v[i]) for i, o in zip(e, ok) if o]
-    if not coarse and _fmt.format_date(_dates(d[:1]), "%m-%d")[0] == "01-01":
-        ye = [int(yr[0]) - 1] + ye
-        ve = [float(v[0])] + ve
-    ny = (max(ye) - min(ye)) if ye else 0
+    # seit 1.6.7 im Kern (research_vec op 60 Art 3 und 4): Jahresenden (alle Zeilen am 1.1. -> Wert gilt als
+    # Jahresende des Vorjahres; Rumpfjahr nach der größten Zeilenlücke; grobe Daten mit Dezemberwert) und Matrix
+    d = np.asarray(s["date"], dtype=np.float64)
+    m = len(d)
+    o = _oa_rv(3, np.concatenate([d, np.asarray(s["filled"], dtype=np.float64), np.asarray(s["value"], dtype=np.float64)]),
+               [m, max_years], 2 * m + 6)
+    if o[0] == 1:                                                     # ohne Lücken: Warnung von max wie R (seit 1.6.7)
+        _sw.warn("no non-missing arguments to max; returning -Inf")
+    ny = int(o[1])
     if ny < 1:
         chk_stop("b2b.m_result_heatmap")
-    years = list(range(min(ye), min(ye) + ny + 1))
-    base = [_NAN] * (ny + 1)
-    for yv, vv in zip(ye, ve):
-        base[yv - years[0]] = vv
-    H = int(min(max_years, ny))
-    M = np.full((ny, H), _NAN)
-    for i in range(ny):
-        for h in range(1, min(H, ny - i) + 1):
-            if not (math.isnan(base[i]) or math.isnan(base[i + h])):
-                M[i, h - 1] = _cagr_q(base[i + h] / base[i], h)
-    Mdf = pd.DataFrame(M, index=[str(y) for y in years[1:]], columns=[str(h) for h in range(1, H + 1)])
-    mins, meds, maxs, neg, cnt = [], [], [], [], []
-    for j in range(H):
-        c = M[:, j]
-        c = c[~np.isnan(c)]
-        mins.append(float(np.min(c)))
-        meds.append(r_median(c))
-        maxs.append(float(np.max(c)))
-        neg.append(_mean_lgl(c < 0))
-        cnt.append(float(len(c)))
-    summ = pd.DataFrame({"years": np.arange(1, H + 1, dtype=np.int64), "min": mins, "median": meds, "max": maxs,
-                         "share_negative": neg, "n": cnt}, index=[str(h) for h in range(1, H + 1)])
+    H = int(o[2])
+    k = int(o[3])
+    h = _oa_rv(4, np.concatenate([o[4:4 + k], o[5 + m:5 + m + k]]), [k, ny, H], ny * H + 5 * H + ny + 1)
+    for _ in range(int(h[-1])):                                       # Spalte ohne Wert: Warnungen von min und max wie R
+        _sw.warn("no non-missing arguments to min; returning Inf")   # (seit 1.6.7; bis 1.6.6 Fehler von numpy)
+    for _ in range(int(h[-1])):
+        _sw.warn("no non-missing arguments to max; returning -Inf")
+    M = h[:ny * H].reshape((ny, H), order="F")
+    Mdf = pd.DataFrame(M, index=[str(int(y)) for y in h[ny * H + 5 * H:ny * H + 5 * H + ny]],
+                       columns=[str(j) for j in range(1, H + 1)])
+    sv = [h[ny * H + j * H:ny * H + (j + 1) * H] for j in range(5)]
+    summ = pd.DataFrame({"years": np.arange(1, H + 1, dtype=np.int64), "min": sv[0], "median": sv[1], "max": sv[2],
+                         "share_negative": sv[3], "n": sv[4]}, index=[str(j) for j in range(1, H + 1)])
     return SimLevHeatmap([("matrix", Mdf), ("summary", summ), ("real", inflation is not None)])
 
 
@@ -1292,7 +1149,7 @@ def _r_minmax(x, op):
     from .dependence import _rmax, _rmin
     v = np.asarray(x, dtype=np.float64).ravel()
     if not v.size:
-        warnings.warn("no non-missing arguments to %s; returning %s" % (op, "Inf" if op == "min" else "-Inf"))
+        _sw.warn("no non-missing arguments to %s; returning %s" % (op, "Inf" if op == "min" else "-Inf"))
     return _rmin(v) if op == "min" else _rmax(v)
 
 
@@ -1311,7 +1168,7 @@ def _plot_signal(x):
     sd = b["sd"].to_numpy(dtype=np.float64)
     nn = b["n"].to_numpy(dtype=np.float64)
     m = 100 * mean
-    se = 100 * sd / np.sqrt(nn)
+    se = 100 * (b["se"].to_numpy(dtype=np.float64) if "se" in b else sd / np.sqrt(nn))   # seit 1.6.7 nach dem Verfahren
     lo = m - 2 * se
     hi = m + 2 * se
     fin = np.concatenate([lo, hi, [0.0]])

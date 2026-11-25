@@ -1,8 +1,7 @@
 /* core/slc_matmul.cpp – Matrixprodukt A B, X'Y, X Y' (SimLev core)
- * Verfahren:  C_ij = sum_l A_il B_lj; je Element beginnt die Summe mit 0.0 und läuft in
- *             aufsteigender Reihenfolge von l. Die Schleifen sind für die
- *             spaltenweise Ablage geschachtelt (A B: j, l, i; X'Y: j, i, l; X Y': j, l, i); die
- *             Reihenfolge je Element bleibt dabei gleich, kein Blocking über l, keine Umordnung.
+ * Verfahren:  C_ij = sum_l A_il B_lj nach der Summenregel (slc_sum, seit 1.6.7); je Element beginnt die
+ *             Summe mit 0.0 und läuft in aufsteigender Reihenfolge von l (alle drei Produkte je Element
+ *             (i, j) als eigene Summe; bis 1.6.6 A B und X Y' spaltenweise mit einfacher Summe).
  *             Ohne fast-math und mit -ffp-contract=off ordnet der Compiler die Summen nicht um und
  *             zieht nicht zu fma zusammen. NaN und Inf folgen IEEE 754 (0 * Inf = NaN usw.).
  *             Fehlerschranke |C^ - C| <= k u |A||B| komponentenweise (Higham 2002, §3.5).
@@ -15,22 +14,20 @@
  * Prüforakel: R 4.3.3 %*%, crossprod, tcrossprod (Referenz-BLAS; nur Plausibilität, relativ).
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 
 #include <stddef.h>
 
 void sl_matmul(int m, int k, int n, const double *A, const double *B, double *C)
 {
     int i, j, l;
-    double b;
-    double *c;
-    const double *a;
+    slc_sum s;
     for (j = 0; j < n; j++) {
-        c = C + (size_t) j * (size_t) m;
-        for (i = 0; i < m; i++) c[i] = 0.0;
-        for (l = 0; l < k; l++) {
-            b = B[(size_t) l + (size_t) j * (size_t) k];
-            a = A + (size_t) l * (size_t) m;
-            for (i = 0; i < m; i++) c[i] += a[i] * b;
+        const double *b = B + (size_t) j * (size_t) k;
+        for (i = 0; i < m; i++) {
+            s = 0.0;
+            for (l = 0; l < k; l++) s += A[(size_t) i + (size_t) l * (size_t) m] * b[l];
+            C[(size_t) i + (size_t) j * (size_t) m] = s;
         }
     }
 }
@@ -38,7 +35,7 @@ void sl_matmul(int m, int k, int n, const double *A, const double *B, double *C)
 void sl_crossprod(int m, int k, int n, const double *X, const double *Y, double *C)
 {
     int i, j, l;
-    double s;
+    slc_sum s;
     const double *x, *y;
     for (j = 0; j < n; j++) {
         y = Y + (size_t) j * (size_t) m;
@@ -54,16 +51,12 @@ void sl_crossprod(int m, int k, int n, const double *X, const double *Y, double 
 void sl_tcrossprod(int m, int k, int n, const double *X, const double *Y, double *C)
 {
     int i, j, l;
-    double b;
-    double *c;
-    const double *x;
+    slc_sum s;
     for (j = 0; j < n; j++) {
-        c = C + (size_t) j * (size_t) m;
-        for (i = 0; i < m; i++) c[i] = 0.0;
-        for (l = 0; l < k; l++) {
-            b = Y[(size_t) j + (size_t) l * (size_t) n];
-            x = X + (size_t) l * (size_t) m;
-            for (i = 0; i < m; i++) c[i] += x[i] * b;
+        for (i = 0; i < m; i++) {
+            s = 0.0;
+            for (l = 0; l < k; l++) s += X[(size_t) i + (size_t) l * (size_t) m] * Y[(size_t) j + (size_t) l * (size_t) n];
+            C[(size_t) i + (size_t) j * (size_t) m] = s;
         }
     }
 }

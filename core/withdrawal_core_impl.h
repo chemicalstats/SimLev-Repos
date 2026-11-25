@@ -98,7 +98,18 @@
 #include <vector>
 
 #include "slc_rbase.h"
+#include "slc_la_internal.h"
 #include "tariff_core_impl.h"
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto WD_PMT_REIHE = 1e-4;
+static constexpr auto WD_SELL_TOL = 1e-12;
+static constexpr auto WD_ZAHLUNG_REL = 1e-8;
+static constexpr auto WD_VP_ANTEIL = 0.7;
+static constexpr auto WD_PWR_MED_MIN = 0.5;
+static constexpr auto WD_REST_REL = 1e-12;
+
 
 namespace simlev {
 
@@ -119,8 +130,8 @@ static inline double pmt_due(double r, double n) {          // Annuitaet (vorsch
   if (r == 0.0) return 1.0 / n;
   // seit 1.6.4 fuer |r| < 1e-4 ohne Ausloeschung: 1 - (1 + r)^-n = -expm1(-n log1p(r))
   // (bis 1.6.3 bis zu 1e-5 relativer Fehler nahe 0); sonst wie bisher (bitgleich fuer uebliche Renditen)
-  if (std::fabs(r) < 1e-4) return r / ((-std::expm1(-n * std::log1p(r))) * (1.0 + r));
-  return r / ((1.0 - std::pow(1.0 + r, -n)) * (1.0 + r));
+  if (std::fabs(r) < WD_PMT_REIHE) return r / ((-sl_expm1(-n * sl_log1p(r))) * (1.0 + r));
+  return r / ((1.0 - sl_pow(1.0 + r, -n)) * (1.0 + r));
 }
 
 // Kern der Regelberechnung. P: Depotwert vor der Entnahme (nominal),
@@ -178,7 +189,7 @@ static double rule_amount(int rule, const double* rp, double* st, double P, doub
     W = pct * P; break; }
   case 11: {
     double r = rp[P_EXP_RET], n = std::max(1.0, years_rem);
-    double p_real = P / cpi_rel, fv_disc = rp[P_FV] / std::pow(1.0 + r, n);
+    double p_real = P / cpi_rel, fv_disc = rp[P_FV] / sl_pow(1.0 + r, n);
     W = std::max(0.0, (p_real - fv_disc) * pmt_due(r, n)) * cpi_rel; break; }
   case 12: W = (rp[P_CAPE_A] + (cape > 0 ? rp[P_CAPE_B] / cape : 0.0)) * P; break;
   case 13: {
@@ -188,7 +199,11 @@ static double rule_amount(int rule, const double* rp, double* st, double P, doub
   case 14: {
     double n = std::max(1.0, years_rem);
     double pm = pmt_due(rp[P_EXP_RET], n) * P;
-    W = first ? pm : rp[P_SMOOTH] * st[S_WPREV] * infl_prev + (1.0 - rp[P_SMOOTH]) * pm; break; }
+    W = first ? pm : rp[P_SMOOTH] * st[S_WPREV] * infl_prev + (1.0 - rp[P_SMOOTH]) * pm;
+    // seit 1.6.7: im letzten Planjahr hoechstens das Depot (die Annuitaet verzehrt es dort ganz; die geglaettete
+    // Vorjahresentnahme laege sonst darueber und zaehlte als Fehlschlag)
+    if (years_rem <= 1.0 && W > P) W = P;
+    break; }
   default: SIMLEV_FAIL("Unbekannte Entnahmeregel %d", rule);
   }
   // Reale Unter-/Obergrenze (absolute Betraege in Startkaufkraft)
@@ -260,9 +275,9 @@ struct FifoLots {
   double sell(double X, double u, double keep, double tfs, double rate, const TaxState& ts,
               double& gain, bool& all) {
     const double A = ts.loss + ts.spb, c1 = 1.0 - tfs;
-    double Gd = 0.0, C = 0.0; all = false;
+    slc_sum Gd = 0.0, C = 0.0; all = false;
     while (true) {
-      double L = std::numeric_limits<double>::infinity(), s = 0.0; bool any = false, done = false;
+      double L = std::numeric_limits<double>::infinity(); slc_sum s = 0.0; bool any = false, done = false;
       for (int g = 0; g < ng; g++) {
         if (w[g] == 0.0) continue;
         if (ptr[g] >= ge[g]) { done = true; break; }
@@ -296,7 +311,7 @@ struct FifoLots {
           if (b <= a && q > 0) continue;
           bool taxed = T0 + k * 0.5 * (a + b) > 0.0;
           double r = taxed ? (X - keep * Gd + rate * T0) / (keep - rate * k) : (X - keep * Gd) / keep;
-          if (r <= b * (1.0 + 1e-12) + 1e-12) { t = std::min(std::max(r, a), b); break; }
+          if (r <= b * (1.0 + WD_SELL_TOL) + WD_SELL_TOL) { t = std::min(std::max(r, a), b); break; }
         }
       }
       // t Euro Brutto verkaufen: je Gruppe w[g] t, aus dem vordersten Lot
@@ -305,7 +320,7 @@ struct FifoLots {
         const int j = ptr[g];
         const double val = nf[g] * u, part = w[g] * t;
         const double cost_u = bu[j] + vpu[j] + vp_acc;
-        if (std::fabs(part) >= std::fabs(val) * (1.0 - 1e-12)) {       // Lot ganz verkauft
+        if (std::fabs(part) >= std::fabs(val) * (1.0 - WD_SELL_TOL)) {       // Lot ganz verkauft
           C += keep * val - cost_u * nf[g];
           ptr[g]++; nf[g] = ptr[g] < ge[g] ? n0[ptr[g]] : 0.0;
         } else {
@@ -344,7 +359,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
   const bool use_lots = tax_on && nlot > 0;
   FifoLots FL;
   if (use_lots) {
-    double tot = 0.0;
+    slc_sum tot = 0.0;
     for (int j = 0; j < nlot; j++) {
       if (!(lot_n[j] > 0.0 || lot_n[j] < 0.0) || !std::isfinite(lot_basis[j]) || !std::isfinite(lot_vp[j]))
         SIMLEV_FAIL("Lot %d: Einheiten m\u00fcssen ungleich 0 und alle Werte endlich sein", j + 1);
@@ -395,12 +410,14 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
   for (int k = 0; k < paths; k++) {
     std::fill(st, st + S_N, 0.0);
     double u = 1.0, n = start_value, basis = start_value * basis_ratio, cpi = 1.0, cpi_dec = 1.0;
-    double yr_ret = 1.0, W = 0.0, vp_due = 0.0, vp_pending = 0.0, u0 = 1.0, tax_sum = 0.0;
+    double yr_ret = 1.0, W = 0.0, vp_pending = 0.0, u0 = 1.0;
+    slc_sum vp_due = 0.0, tax_sum = 0.0;
     TaxState ts{loss0, spb_annual};
     if (use_lots) FL.reset();
     // Tarifweg: K des laufenden Planjahres (k_cur) bzw. des Folgejahres am Pfadende (k_next), KiSt-Saldo aus dem
     // Bescheid des Vorjahres (ks_prev), faelliger Tarif-Saldo (td, > 0 Nachzahlung, < 0 Erstattung)
-    double k_cur = 0.0, k_next = 0.0, k_void = 0.0, ks_prev = 0.0, td = 0.0;
+    double k_cur = 0.0, k_next = 0.0, k_void = 0.0, ks_prev = 0.0;
+    slc_sum td = 0.0;
     double* kacc = tariff_on ? &k_cur : nullptr;
     // Veranlagung des Planjahres yi (0-basiert) mit K; rec: Jahreszeile speichern. Ohne zvE keine Veranlagung.
     auto close_year = [&](int yi, double K, bool rec) -> double {
@@ -444,7 +461,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
     // (Zahl fuer alle Jahre bzw. Wert fuer Planjahr yc + 2) ebenfalls veranlagt wird; beide Salden werden sofort
     // abgerechnet (Nachzahlung per Verkauf, danach Erstattung ins Depot). rec: Jahreszeilen speichern.
     auto settle_end = [&](int yc, bool rec) -> double {
-      double add = 0.0;
+      slc_sum add = 0.0;
       bool vp_booked = false, ts_next = false;
       TaxState tn_vp{ts.loss, spb_annual};
       k_next = 0.0;
@@ -536,7 +553,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
       auto withdraw = [&](void) {
         if (td != 0.0) {                                          // Tarifweg: Saldo des Vorjahres faellig
           // faellig: VP-Steuer und Nachzahlung (obl), verfuegbar: Erstattung (rf); der Verkauf deckt den Rest
-          const double obl = vp_due + std::max(0.0, td), rf = std::max(0.0, -td);
+          const double obl = vp_due + std::max(0.0, (double) td), rf = std::max(0.0, -(double) td);
           double target = need + vp_due + td, net = 0.0, tax = 0.0;
           V = n * u;
           if (target > 0 && V > 0) {
@@ -553,7 +570,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
           }
           vp_due = 0.0; td = 0.0;
           spend(y, k) += (paid + inc) / cpi;
-          if (paid < need - 1e-8 * std::max(1.0, need) && !(plan_all && n <= 0.0)) {
+          if (paid < need - WD_ZAHLUNG_REL * std::max(1.0, need) && !(plan_all && n <= 0.0)) {
             if (!failed) { failed = true; depl_p = p + 1; }
           }
           return;
@@ -566,14 +583,14 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
           sale(target, V, G, tax, all);
           double net = G * (1.0 - cost) - tax;
           tax_sum += (tax + vp_due) / cpi;
-          paid_vp = std::min(net, vp_due); paid = net - paid_vp;
+          paid_vp = std::min(net, (double) vp_due); paid = net - paid_vp;
           tax_sum -= (vp_due - paid_vp) / cpi;                    // nicht beglichene VP nicht zaehlen
         }
         vp_due = 0.0;
         spend(y, k) += (paid + inc) / cpi;
         // Fehlschlag: geplante Entnahme nicht voll bezahlt, ausser eine Verzehrregel leert das Depot planmaessig
         // und es ist vollstaendig verkauft (Steuern und Kosten aus dem Erloes bezahlt)
-        if (paid < need - 1e-8 * std::max(1.0, need) && !(plan_all && n <= 0.0)) {
+        if (paid < need - WD_ZAHLUNG_REL * std::max(1.0, need) && !(plan_all && n <= 0.0)) {
           if (!failed) { failed = true; depl_p = p + 1; }
         }
       };
@@ -583,10 +600,11 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
       cpi *= INF(p, k);
       yr_ret *= R(p, k);
       if (!start_timing) withdraw();
-      // Jahresende: Vorabpauschale (§ 18 InvStG) festsetzen; Steuer zu Beginn des Folgejahres
+      // Jahresende: Vorabpauschale (§ 18 InvStG) festsetzen; Steuer zu Beginn des Folgejahres. Basiszins der ersten
+      // Periode des Planjahres (§ 18 Abs. 4 InvStG: Wert vom Jahresanfang, wie simulation(); bis 1.6.6 der letzten)
       if (ypos == ppy - 1 && tax_on && vp_on && n > 0) {
-        double br = std::max(0.0, BASE(p, k)) / 100.0;
-        double vp_ps = std::max(0.0, std::min(u0 * 0.7 * br, u - u0));
+        double br = std::max(0.0, BASE(y * ppy, k)) / 100.0;
+        double vp_ps = std::max(0.0, std::min(u0 * WD_VP_ANTEIL * br, u - u0));
         double vp = n * vp_ps;
         if (vp > 0) {
           vp_pending += vp;
@@ -611,6 +629,8 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
     // ablaufenden Jahr wie simulation() am letzten Tag); die Steuer dieses Verkaufs zaehlt mit, das Endvermoegen sinkt
     tax_sum += settle_end(ny - 1, true) / cpi;
     double Vend = n * u;
+    // seit 1.6.7: Rundungsreste eines verzehrten Depots (hoechstens WD_REST_REL x Startwert) als 0
+    if (Vend > 0 && Vend <= WD_REST_REL * start_value) Vend = 0.0;
     if (keep) wealth(ny, k) = Vend / cpi;
     if (horizon_end) { wealth_end(ny, k) = Vend / cpi; taxes_end(ny, k) = tax_sum; }
     terminal[k] = Vend / cpi; terminal_nom[k] = Vend; taxes[k] = tax_sum;
@@ -628,28 +648,18 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
 // .annual_real; .wd_tariff_years). Reine Funktionen auf Zeigern ohne Host-Objekte (reentrant); die
 // Hüllen legen die Ergebnisfelder an. Rechenfolge und R-Semantik wie dort: Summen, Mittel, Produkte,
 // Kumulationen und Potenz ueber core/slc_rbase.cpp (long double wie R), min/max wie R's Summary-Gruppe
-// (NA vor NaN), pmax wie R (NA/NaN bleiben), log/exp aus der libm wie R's math1.
+// (fehlend, sobald ein Wert fehlt), pmax wie R (fehlende Werte bleiben), log/exp aus der libm wie R's math1.
 // ---------------------------------------------------------------------------
 
-// NA_real_ und R's ISNA: simlev_na_real, simlev_is_na (simlev_core.h; seit 1.6.3 statt eigener Kopien)
+// fehlender Wert: simlev_na_real (simlev_core.h)
 
-// min(x) bzw. max(x) fuer n >= 1 Doubles wie R (rmin/rmax und die Zusammenfassung in do_summary)
+// min(x) bzw. max(x) fuer n >= 1 Doubles wie R (rmin/rmax und die Zusammenfassung in do_summary): fehlend, sobald ein
+// Wert fehlt
 inline double wd_r_minmax(int64_t n, const double* x, bool is_max) {
-  double s = 0.0;
-  bool upd = false;
-  for (int64_t k = 0; k < n; k++) {
-    if (std::isnan(x[k])) {
-      if (!simlev_is_na(s)) s = x[k];
-      upd = true;
-    } else if (!upd || (is_max ? x[k] > s : x[k] < s)) {
-      s = x[k];
-      upd = true;
-    }
-  }
   double z = is_max ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
-  if (upd) {
-    if (std::isnan(s)) z = simlev_is_na(s) ? s : z + s;
-    else if (is_max ? s > z : s < z) z = s;
+  for (int64_t k = 0; k < n; k++) {
+    if (std::isnan(x[k])) return x[k];
+    if (is_max ? x[k] > z : x[k] < z) z = x[k];
   }
   return z;
 }
@@ -694,7 +704,7 @@ inline void wd_metrics(int64_t ny, int64_t np, const double* sp, int64_t nfy, co
     if (log_ce) {                                       // exp(mean(log(c)))
       for (int64_t k = 0; k < r; k++) b[k] = sl_r_log1(a[k]);
       const double m = sl_r_mean(r, b);
-      ce[i] = std::isnan(m) ? m : std::exp(m);
+      ce[i] = std::isnan(m) ? m : sl_exp(m);
     } else {                                            // mean(c^(1 - gamma))^(1 / (1 - gamma))
       sl_r_pow(r, a, g1, b);
       ce[i] = sl_r_pow1(sl_r_mean(r, b), gi);
@@ -718,7 +728,7 @@ inline int wd_pwr_check(int64_t n, const double* x, double* w) {
     two[1] = *std::min_element(w + half, w + n);
     med = sl_r_mean(2, two);
   }
-  if (med < 0.5) return 2;
+  if (med < WD_PWR_MED_MIN) return 2;
   for (int64_t k = 0; k < n; k++) if (x[k] < 0) return 3;
   return 0;
 }
@@ -789,6 +799,84 @@ inline void wd_tariff_compact(int64_t N, const double* M, int64_t ny, int64_t nk
     for (int64_t j = 0; j < (int64_t) TR_N; j++) out[row + nkeep * (j + 1)] = col[j];
     row++;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Lots fuer den Start der Entnahme (seit 1.6.7; bis 1.6.6 .wd_held und .wd_lots in den Sprachen)
+// ---------------------------------------------------------------------------
+// Je Anlage a nl[a] offene Lots der Ansparphase (alle, auch Stueck <= 0), units/price/vp hintereinander, wv[a] = letzter
+// Wert der Anlage (NA, wenn die Wertreihe nicht genau einen letzten Wert hat). held[a] = 1 wie .wd_held: Lots vorhanden,
+// sum(units) > 0 (sl_r_sum wie R), wv endlich und > tol sv. Mit n == nullptr nur held. Sonst die Lots wie .wd_lots:
+// je gehaltener Anlage (Gruppe g = 0, 1, ...) die Lots mit Stueck > 0, Anteil units / U * wv (U = sum(units)), Basis
+// units * price, Vorabpauschale vp; Geldrest cash = sv - Summe der Werte (in der Reihenfolge der Anlagen): > tol sv eine
+// eigene Gruppe (Basis = Betrag), < -tol sv vom aeltesten Lot der wertgroessten Anlage abgezogen (order(-wv), stabil;
+// reicht der Lot nicht, die naechsten Lots, dann die naechste Anlage), Basis und Vorabpauschale anteilig
+// ((n - take) / n vor der Minderung), leere Lots entfallen, Gruppen danach lueckenlos. Ausgaben n, basis, vp_out, group
+// (0-basiert) mit Platz fuer sum(nl) + 1 Zeilen, *nout Zeilen. Rueckgabe 0 oder 1 (falsche Abmessungen).
+inline int wd_lots(int na, const int32_t* nl, const double* units, const double* price, const double* vp,
+                   const double* wv, double sv, double tol, unsigned char* held, double* n, double* basis,
+                   double* vp_out, int32_t* group, int64_t* nout) {
+  if (na < 0) return 1;
+  int64_t off = 0;
+  for (int a = 0; a < na; ++a) {
+    if (nl[a] < 0) return 1;
+    const int64_t L = nl[a];
+    const double U = L > 0 ? sl_r_sum(L, units + off, 0) : 0.0;
+    held[a] = (unsigned char) (L > 0 && U > 0 && std::isfinite(wv[a]) && wv[a] > tol * sv);
+    off += L;
+  }
+  if (n == nullptr) return 0;
+  int64_t m = 0;
+  int32_t g = 0;
+  slc_sum assets = 0.0;
+  std::vector<double> wvs;
+  off = 0;
+  for (int a = 0; a < na; ++a) {
+    const int64_t L = nl[a];
+    if (held[a]) {
+      const double* u = units + off;
+      const double U = sl_r_sum(L, u, 0), w = wv[a];
+      for (int64_t j = 0; j < L; ++j) {
+        if (!(u[j] > 0)) continue;
+        n[m] = u[j] / U * w; basis[m] = u[j] * price[off + j]; vp_out[m] = vp[off + j]; group[m] = g; ++m;
+      }
+      ++g; assets += w; wvs.push_back(w);
+    }
+    off += L;
+  }
+  const double cash = sv - assets;
+  if (cash > tol * sv) {
+    n[m] = cash; basis[m] = cash; vp_out[m] = 0.0; group[m] = g; ++m;
+  } else if (-cash > tol * sv) {
+    std::vector<unsigned char> keep((std::size_t) m, 1);
+    std::vector<int> ord(wvs.size());
+    for (std::size_t i = 0; i < ord.size(); ++i) ord[i] = (int) i;
+    std::stable_sort(ord.begin(), ord.end(), [&](int x, int y) { return -wvs[(std::size_t) x] < -wvs[(std::size_t) y]; });
+    double rest = -cash;
+    for (int ga : ord) {
+      for (int64_t j = 0; j < m; ++j) {
+        if (group[j] != ga) continue;
+        if (!(rest > 0)) break;
+        const double take = rest < n[j] ? rest : n[j];                 // min(n[j], rest)
+        const double f = (n[j] - take) / n[j];
+        n[j] = n[j] - take; basis[j] = basis[j] * f; vp_out[j] = vp_out[j] * f; rest = rest - take;
+        if (!(n[j] > 0)) keep[(std::size_t) j] = 0;
+      }
+      if (!(rest > 0)) break;
+    }
+    int64_t k = 0;
+    std::vector<int32_t> seen;                                          // match(group, unique(group)) - 1
+    for (int64_t j = 0; j < m; ++j) {
+      if (!keep[(std::size_t) j]) continue;
+      int32_t gi = -1;
+      for (std::size_t q = 0; q < seen.size(); ++q) if (seen[q] == group[j]) { gi = (int32_t) q; break; }
+      if (gi < 0) { gi = (int32_t) seen.size(); seen.push_back(group[j]); }
+      n[k] = n[j]; basis[k] = basis[j]; vp_out[k] = vp_out[j]; group[k] = gi; ++k;
+    }
+    m = k;
+  }
+  *nout = m;
+  return 0;
 }
 
 }  // namespace simlev

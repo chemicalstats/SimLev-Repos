@@ -81,6 +81,22 @@
 #' @seealso [create_strategy()], [simulation()]
 #' @export
 #' @noRd
+# Spread (seit 1.6.7): ab 200 (Prozent) waere der Verkaufskurs Kurs * (1 - spread / 200) null oder negativ (Abbruch),
+# ueber 20 ungewoehnlich hoch (Warnung); asset_config() und Listen-Assets in simulation()
+.pruef_spread <- function(spread, fn) {
+  if (spread >= 200) chk_stop("b9.spread_max", fn)
+  if (spread > 20) warning(chk_msg("b9.spread_hoch", fn), call. = FALSE)
+  invisible(spread)
+}
+# Angaben ohne Wirkung (seit 1.6.7, Warnung): Signalspalten bei trading = "bnh"; deliverable = TRUE, wo es das
+# Steuerregime nicht bestimmt (etf, certificate oder eigenes tax_regime)
+.pruef_ohne_wirkung <- function(trading, signal_buy, signal_sell, deliverable, asset_class, tax_regime) {
+  if (trading == "bnh" && (!is.null(signal_buy) || !is.null(signal_sell))) warning(chk_msg("b9.signal_bnh"), call. = FALSE)
+  if (isTRUE(deliverable) && (asset_class %in% c("etf", "certificate") || !is.null(tax_regime)))
+    warning(chk_msg("b9.deliverable_ohne", asset_class), call. = FALSE)
+  invisible(NULL)
+}
+
 asset_config <- function(
     asset_class = c("etf", "etn", "etc", "certificate",
                     "etn_standard", "etn_deliverable"),
@@ -96,8 +112,8 @@ asset_config <- function(
     wrapper = NULL
 ) {
   
-  asset_class <- match.arg(asset_class)
-  trading <- match.arg(trading)
+  asset_class <- .sl_arg(asset_class, "asset_config")
+  trading <- .sl_arg(trading, "asset_config")
   
   # Abwaertskompatibilitaet
   if (asset_class == "etn_standard") {
@@ -128,6 +144,7 @@ asset_config <- function(
     stop(chk_msg("e.spread_negativ"))   # seit 1.6.5 aus der Tabelle
   }
   if (spread == Inf) chk_stop("zahl", "asset_config", "spread")   # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen)
+  .pruef_spread(spread, "asset_config")
   
   if (partial_exemption < 0 || partial_exemption > 100) {
     stop(chk_msg("e.teilfreistellung_bereich"))
@@ -165,6 +182,7 @@ asset_config <- function(
   chk_name1(signal_buy, "asset_config", "signal_buy", null_ok = TRUE)
   chk_name1(signal_sell, "asset_config", "signal_sell", null_ok = TRUE)
   chk_bool1(deliverable, "asset_config", "deliverable")
+  .pruef_ohne_wirkung(trading, signal_buy, signal_sell, deliverable, asset_class, tax_regime)
 
   # Steuerregime ableiten
   if (is.null(tax_regime)) {
@@ -213,7 +231,7 @@ print.asset_config <- function(x, ...) {
   cat(sprintf("  Aktion:       %s\n", x$trading))
   cat(sprintf("  Anteil:       %.1f%%\n", x$share * 100))
   cat(sprintf("  Steuerregime: %s\n", x$tax_regime))
-  if (x$asset_class == "etf") {
+  if (identical(x$tax_regime, "investment_fund")) {   # seit 1.6.7 nach dem Steuerregime (bis 1.6.6 asset_class "etf")
     cat(sprintf("  Teilfrei.:    %.0f%%\n", x$partial_exemption))
   }
   if (x$asset_class %in% c("etn", "etc")) {

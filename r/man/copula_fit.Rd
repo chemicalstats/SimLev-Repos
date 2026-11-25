@@ -118,8 +118,26 @@ bessere Endpunkt zaehlt; die Gumbel-Loesung mit \eqn{\psi = 1}, wenn sie
 besser ist). Galambos und Gumbel liegen im AIC oft dicht beieinander (beide
 Extremwert-Copulas). Der Randhinweis gilt auch fuer diese Familien.
 \code{tawn1}/\code{tawn2} entsprechen den Tawn-Typen 1/2 des R-Pakets
-VineCopula (Zuordnung nicht am Paket geprueft); rvinecopulib und
+VineCopula (am Paket geprueft, Familien 104/204); rvinecopulib und
 pyvinecopulib schaetzen eine Tawn-Copula mit drei Parametern.
+
+Suchbereiche aller Parameter (seit 1.7.0 vollstaendig genannt): Gauss und t
+\eqn{\mathrm{atanh}\,\rho \in [-20, 20]}; t \eqn{\nu \ge 2} (Raster und
+Suche wie oben, gezeigt hoechstens 500); Clayton \eqn{\theta \in [10^{-4},
+60]}; Gumbel und Joe \eqn{\theta - 1 \in [10^{-5}, 60]}; Frank
+\eqn{\theta \in [-60, 60]}; Galambos \eqn{\delta \in [0.01, 60]}; Tawn
+\eqn{\theta - 1 \in [10^{-5}, 60]} und \eqn{\psi \in [0.05, 1]}. Seit
+1.7.0 gibt es den Randhinweis auch fuer den zweiten Parameter: \eqn{\nu}
+der t-Copula an der Untergrenze 2 (das Maximum der Likelihood liegt dann
+bei noch schwereren Raendern; Schaetzung und AIC der t-Zeile sind dort
+unzuverlaessig) und \eqn{\psi} der Tawn-Copula an 0.05 (die wahre
+Abhaengigkeit ist dann schwaecher, als die Untergrenze zulaesst).
+
+Die Tabelle vergleicht nur Familien; eine Unabhaengigkeits-Zeile gibt es
+nicht, auch bei unabhaengigen Reihen steht oben eine (schwach abhaengige)
+Familie. Ob ueberhaupt Abhaengigkeit vorliegt, zeigt Kendalls Tau
+(Attribut \code{tau}) bzw. der Unabhaengigkeitstest in
+\code{\link[=copula_vine_fit]{copula_vine_fit()}} (\code{independence}).
 }
 \examples{
 set.seed(1); z <- matrix(rnorm(2000), ncol = 2) \%*\% chol(matrix(c(1, .6, .6, 1), 2))

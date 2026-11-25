@@ -40,6 +40,13 @@ Aufrufen mit \code{seed = NULL} reproduzierbar.
 \eqn{2^{128}} je Pfad); das Ergebnis hängt nicht von \code{cores} oder \code{chunk_size} ab.
 \item \code{set.seed()}, \code{RNGkind()} und \code{.Random.seed} wirken auf SimLev nicht; SimLev liest,
 setzt und löscht \code{.Random.seed} nie.
+\item Kindprozesse (seit 1.7.0): Ein Fork (z. B. \code{parallel::mclapply()}, \code{parallel::mcparallel()})
+kopiert den Zustand. SimLev erkennt das Kind an der Prozessnummer: Stammt der Zustand vom Laden des
+Pakets oder aus \code{simlev_seed()} ohne Argument, setzt das Kind vor dem ersten Zug einen eigenen neuen
+Zustand; Kinder ohne Startwert ziehen so verschiedene Zahlen. Nach \code{simlev_seed(s)} im Elternprozess
+bleiben alle Kinder gleich und wiederholbar (jedes zieht wie der Elternprozess). Verschiedene und
+wiederholbare Kinder: im i-ten Kind \code{seed = Basis + i} übergeben oder zu Beginn \code{simlev_seed(Basis + i)}
+rufen. Serielle Läufe ändert das nicht.
 }
 }
 \examples{

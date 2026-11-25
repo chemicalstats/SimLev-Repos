@@ -46,6 +46,7 @@ Windows), verhält sich R dort ebenso; die Bitgleichheit ist dann
 plattformabhängig.
 """
 from __future__ import annotations
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import math
 import struct
@@ -74,29 +75,23 @@ def _drop_na(x: np.ndarray) -> np.ndarray:
 # ═══════════════════════════════════════════════════════════════════════════
 # NA und NaN
 # ═══════════════════════════════════════════════════════════════════════════
-# R's NA_real_ ist ein NaN mit der Nutzlast 1954 im unteren 32-Bit-Wort, im
-# Speicher signalisierend (0x7FF00000000007A2); jedes andere NaN ist R's NaN.
+# Ein Zustand „fehlend“ (Kernvertrag Regel 6): jeder Wert mit x != x fehlt; NA und NaN werden nicht
+# unterschieden, ein fehlender Wert ist ``float('nan')`` (bis 1.6.6 eine eigene NA-Konstante mit dem Bitmuster
+# 0x7FF00000000007A2 von R).
 
-_PACK_D = struct.Struct("<d")
-_PACK_Q = struct.Struct("<Q")
-#: R's ``NA_real_`` (Bitmuster wie in R)
-NA_REAL = _PACK_D.unpack(_PACK_Q.pack(0x7FF00000000007A2))[0]
-
-
-def _bits(x: float) -> int:
-    return _PACK_Q.unpack(_PACK_D.pack(x))[0]
+#: fehlender Wert (``nan``; der Name bleibt für die Stellen, die R's ``NA_real_`` nachbilden)
+NA_REAL = float("nan")
 
 
 def r_isna(x) -> bool:
-    """``R_IsNA(x)``: True nur für R's NA (NaN mit Nutzlast 1954), nicht für NaN."""
+    """Fehlt ``x``? (``x != x``; NA und NaN sind ein Zustand)."""
     x = float(x)
-    return x != x and (_bits(x) & 0xFFFFFFFF) == 1954
+    return x != x
 
 
 def r_isna_arr(a) -> np.ndarray:
-    """Maske ``R_IsNA`` für ein Array."""
-    a = np.ascontiguousarray(a, dtype=np.float64)
-    return np.isnan(a) & ((a.view(np.uint64) & np.uint64(0xFFFFFFFF)) == np.uint64(1954))
+    """Maske der fehlenden Werte eines Arrays (``np.isnan``)."""
+    return np.isnan(np.ascontiguousarray(a, dtype=np.float64))
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -120,7 +115,7 @@ def _text(x, kind):
         raise RError("invalid 'type' (character) of argument")
     if kind == "mean":
         import warnings
-        warnings.warn("argument is not numeric or logical: returning NA")
+        _sw.warn("argument is not numeric or logical: returning NA")
         return None
     from .rexpr import as_numeric
     return as_numeric(list(np.asarray(x, dtype=object).ravel()) if not isinstance(x, str) else [x])
@@ -237,12 +232,12 @@ def r_colmeans(m: np.ndarray, na_rm: bool = False) -> np.ndarray:
 # ═══════════════════════════════════════════════════════════════════════════
 
 def r_pow(x: float, y: float) -> float:
-    """Skalares ``x ^ y`` wie R's ``R_POW``/``R_pow`` (C-Kern ``sl_r_pow1``, libm ``pow``)."""
+    """Skalares ``x ^ y`` wie R's ``R_POW``/``R_pow`` (C-Kern ``sl_r_pow1_libm``, libm ``pow`` wie R)."""
     return _ext.slc_r_pow1(float(x), float(y))
 
 
 def r_pow_vec(x, y: float) -> np.ndarray:
-    """Elementweises ``x ^ y`` mit R-Semantik (C-Kern ``sl_r_pow``, libm ``pow``)."""
+    """Elementweises ``x ^ y`` mit R-Semantik (C-Kern ``sl_r_pow_libm``, libm ``pow`` wie R)."""
     a = _c64(x)
     out = np.empty(a.size)
     _ext.slc_r_pow(a, float(y), out)

@@ -7,12 +7,12 @@ tabelle	schluessel	text
 engine_signal	1	perform_trade_buy: ungültiger Kurs (%.4f) für %s am %s; der Kauf wird übersprungen.
 engine_signal	2	perform_trade_sell: angeforderte Verkaufsmenge %.4f übersteigt den Bestand %.4f von %s; verkauft wird der gesamte Bestand.
 engine_signal	3	simulation: liquidate = TRUE: Position '%s' (Wert %.2f EUR) wurde nicht verkauft, weil die Ordergebühr den Erlös übersteigt.
-engine_signal	4	no non-missing arguments to max; returning -Inf
+engine_signal	4	simulation: Rebalancing-Prüfung am %s: keine Abweichung vom Zielgewicht bestimmbar (alle Abweichungen fehlen); an diesem Tag wird nicht umgeschichtet.
 engine_signal	5	simulation: %s von %.2f EUR am %s: das Depot reicht nicht aus; %.2f EUR bleiben als negativer Geldbestand (Steuerschuld) bei '%s'.
 engine_signal	6	simulation: Paragraf 23 EStG: Gewinne (%.2f EUR) erreichen die Freigrenze (%.2f EUR), 
-engine_signal	6.rest	aber 'marginal_tax_rate' ist nicht gesetzt.\nVerwendet wird 42 % (Spitzensteuersatz); marginal_tax_rate in Prozent angeben (z. B. 42).
+engine_signal	6.rest	aber der Grenzsteuersatz ist nicht gesetzt.\nVerwendet wird 42 % (Spitzensteuersatz); tax_profile(income = income_rate(marginal_rate)) in Prozent angeben (z. B. 42).
 engine_signal	101	perform_asset_split: ratio muss > 0 sein (Split-Verhältnis), nicht %s.
-engine_signal	na	missing value where TRUE/FALSE needed
+engine_signal	na	simulation: eine Bedingung der Tagesengine ergibt einen fehlenden Wert (NA); die Rechnung bricht ab.
 engine_signal	unbekannt	simulation: interner Fehler: unbekannter Ereigniscode %d der Tagesengine.
 engine_label	0	Vorabpauschale
 engine_label	1	§ 23-Steuer
@@ -85,7 +85,7 @@ engine_detail	243.2	    Jahressaldo %.2f EUR >= Freigrenze %.2f EUR\n
 engine_detail	243.3	    → GESAMTER Gewinn nach Verlustvortrag steuerpflichtig: %.2f EUR (Freigrenze, kein Freibetrag!)\n
 engine_detail	243.tarif	    → Steuer nach dem Einkommensteuertarif (ESt + Soli + KiSt des § 23-Zuwachses): siehe Jahresveranlagung unten (Zeile § 23)\n
 engine_detail	243.satz	    → Steuersatz: %.1f%%%s%s\n
-engine_detail	243.soli	 + %.1f%%%% Soli
+engine_detail	243.soli	 + %.1f%% Soli
 engine_detail	243.kist	 + %.1f%% KiSt
 engine_detail	243.last	    → Steuerlast: %.2f EUR\n
 engine_detail	244.1	\n  Nettoverlust %.2f EUR → Vortrag ins nächste Jahr\n
@@ -112,7 +112,7 @@ engine_detail	251.2	════════════════════
 eval_detail	0	Zeitraum %s, Laufzeit 0 Jahre (Einzeltag)
 eval_detail	1	Endwert %.2f EUR negativ
 eval_detail	2	Endwert %.2f EUR negativ: offene Steuerschuld %.2f EUR
-eval_detail	3	kein interner Zinsfuß: Startwert %.2f EUR, Einzahlungen %.2f EUR, Endwert %.2f EUR
+eval_detail	3	kein interner Zinsfuß gefunden (es gibt keinen, oder zwei liegen so dicht beieinander, dass die Suche sie nicht trennt): Startwert %.2f EUR, Einzahlungen %.2f EUR, Endwert %.2f EUR
 eval_detail	4	Depotwert am Starttag %.2f EUR
 eval_detail	5	zeitgewichteter Wertindex am %s nicht positiv (Tagesrendite %.2f %%)
 eval_detail	6	Rechnung ergibt keinen endlichen Wert
@@ -131,10 +131,10 @@ eval_detail	16	kein Drawdown im Zeitraum
 eval_detail	17	Drawdown bis zum Ende nicht aufgeholt (längster Drawdown %s)
 eval_detail	18	Zeitraum %s, Laufzeit 0 Jahre: keine Anzahl je Jahr (Einzeltag)
 eval_detail	19	%s nicht definiert: %s
-eval_warn	1	-Inf replaced by maximally negative value
-eval_warn	2	NA/Inf replaced by maximum positive value
-eval_warn	3	_NOT_ converged in 1000 iterations
-eval_warn	10	simulation: geldgewichtete Rendite (cagr) mit Einzahlungen nicht bestimmbar (Startwert %.2f EUR, Einzahlungen %.2f EUR, Endwert %.2f EUR): kein interner Zinsfuß gefunden; cagr = NA.
+eval_warn	1	geldgewichtete Rendite: die Zielfunktion der Zinsfußsuche ist -Inf und wird durch den kleinsten endlichen Wert ersetzt.
+eval_warn	2	geldgewichtete Rendite: die Zielfunktion der Zinsfußsuche ist NA oder +Inf und wird durch den größten endlichen Wert ersetzt.
+eval_warn	3	geldgewichtete Rendite: die Zinsfußsuche ist nach 1000 Schritten nicht konvergiert.
+eval_warn	10	simulation: geldgewichtete Rendite (cagr) mit Einzahlungen nicht bestimmbar (Startwert %.2f EUR, Einzahlungen %.2f EUR, Endwert %.2f EUR): kein interner Zinsfuß gefunden (es gibt keinen, oder zwei liegen so dicht beieinander, dass die Suche sie nicht trennt); cagr = NA.
 eval_warn	11	simulation: Endwert negativ (%.2f EUR, %s); Verlust über 100 %%: cagr und ttwror sind nicht definiert (NA), Drawdowns auf 100 %% begrenzt.
 eval_warn	11.offen	offene Steuerschuld %.2f EUR
 eval_warn	11.ungedeckt	nicht gedeckte Steuer- oder Gebührenschuld
@@ -143,7 +143,7 @@ eval_warn	13	simulation: Zeitraum %s (Laufzeit 0 Jahre): cagr und ttwror sind ni
 eval_warn	14	simulation: Depotwert am Starttag %.2f EUR: cagr ist nicht definiert (NA).
 eval_warn	15	simulation: zeitgewichteter Wertindex am %s nicht positiv (Tagesrendite %.2f %% bei Depotwert %.2f EUR am Vortag und Einzahlung %.2f EUR); TTWROR und die zeitgewichteten Drawdowns sind nicht aussagekräftig (Drawdowns auf 100 %% begrenzt).
 eval_warn	16	simulation: Depotwert am %s negativ (%.2f EUR, Steuerschuld); Drawdowns auf 100 %% begrenzt.
-eval_warn	17	no non-missing arguments to max; returning -Inf
+eval_warn	17	simulation: kein Drawdown bestimmbar (alle Werte fehlen); max_drawdown = 0.
 eval_warn	unbekannt	simulation: interner Fehler: unbekannter Ereigniscode %d der Auswertung.
 eingabe	fehlt	%s: %s fehlt.
 eingabe	zahl	%s: %s muss eine einzelne endliche Zahl sein.
@@ -228,7 +228,7 @@ eingabe	kennzahl_namen	%s: metrics muss einen Vektor mit eindeutigen, nicht leer
 eingabe	chunk_kaputt	%s: Zwischendatei von Chunk %s in chunk_dir ist unvollständig oder beschädigt (z. B. nach einem Abbruch); die Datei löschen und neu starten.
 eingabe	pfad	%s: result muss ein Ergebnis von bootstrap() oder ein einzelner Pfad (Matrix oder Tabelle mit Zahlenspalten) sein.
 eingabe	gitter_zahlen	%s: ess_grid darf nur Zahlen enthalten.
-eingabe	renditen_entartet	%s: x muss mindestens zwei endliche Renditen enthalten, die nicht alle gleich sind.
+eingabe	renditen_entartet	%s: x muss mindestens zwei endliche Renditen mit Schwankung enthalten (Standardabweichung über 1e-10 je Periode; nicht z. B. ein Geldmarkt mit festem Zins).
 eingabe	ess_kurz	%s: für ess = TRUE braucht die Historie mindestens %s Renditen.
 eingabe	hinweis.prozessoren	Hinweis: %s auf %s begrenzt (Zahl der Prozessoren).
 eingabe	grafik_leer	%s: Spalte '%s' hat keine endlichen Werte; die Grafik wäre leer.
@@ -236,7 +236,7 @@ eingabe	n2.kennzahl_namen	%s: metrics muss einen Vektor mit eindeutigen, nicht l
 eingabe	n2.einkommen_start	%s: start eines Eintrags in income muss ein ganzes Planjahr ≥ 1 sein (Eintrag weglassen, wenn kein Einkommen).
 eingabe	e5.renditen_inf	%s: x darf keine unendlichen Renditen enthalten.
 eingabe	e5.perioden	%s: x hat nach dem Entfernen der Zeilen mit fehlenden Werten weniger als zwei Perioden.
-eingabe	e5.renditen_kurz	%s: %s muss mindestens zwei endliche Renditen enthalten, die nicht alle gleich sind.
+eingabe	e5.renditen_kurz	%s: %s muss mindestens zwei endliche Renditen mit Schwankung enthalten (Standardabweichung über 1e-10 je Periode; nicht z. B. ein Geldmarkt mit festem Zins).
 eingabe	e5.jahre_monat	%s: %s muss eine Zahl von Jahren sein, die gerundet mindestens einen Monat ergibt (12 * Jahre ≥ 1).
 eingabe	e5.ids	%s: ids muss ganze Zahlen aus x$results$id ohne Doppel enthalten.
 eingabe	e5.map	%s: map muss ein benannter Vektor nicht leerer Spaltennamen sein (Name = Spalte der Suche, Wert = Spalte im Pfad), z. B. c(letf = "eu_l2").
@@ -363,6 +363,7 @@ eingabe	rs.strategie	%s: Strategie '%s' nicht gespeichert. Verfügbar: %s
 eingabe	rs.aux_gespeichert	%s: Zusatzreihe '%s' nicht gespeichert (keep_aux).
 eingabe	rs.liste_infl	%s: Bei Ergebnislisten ist 'inflation' ein Prozentsatz p. a.
 eingabe	rs.ergebnisse_kurz	%s: Ergebnisse zu kurz für eine volle Periode.
+eingabe	rs.viterbi_na	%s: Viterbi-Pfad nicht bestimmbar: fehlende Werte (NA/NaN) in den Log-Wahrscheinlichkeiten des Modells.
 eingabe	rs.ergebnisse_laenge	%s: Alle Ergebnisse müssen gleich lang sein.
 eingabe	rs.spalte_pfad	%s: Spalte '%s' nicht im Pfad. Verfügbar: %s
 eingabe	rs.dates_pfade	%s: dates hat Länge %s, die Pfade haben %s Zeilen (path_length + 1); ein Datum je Pfadzeile angeben.
@@ -412,7 +413,12 @@ eingabe	a.werte_positiv	%s: %s muss endliche Werte > 0 enthalten (Kursniveaus bz
 eingabe	a.werte_positiv_datum	%s: %s muss endliche Werte > 0 enthalten (Kursniveaus bzw. Indexstände; erstmals am %s).
 eingabe	a.stufe_spaet	%s: die Stufentabelle %s beginnt erst am %s, nach dem ersten Datentag (%s); davor gilt ihr erster Wert.
 eingabe	a.event_gewicht	Hinweis: simulation: an %s Ereignistagen war event_weight nicht verwendbar (Wert fehlt oder nicht endlich bzw. Summe der Gewichte nicht > 0), erstmals am %s; an diesen Tagen galten die Strategie-Gewichte.
+eingabe	a.signal_beide	Hinweis: simulation: an %s Tagen waren Kauf- und Verkaufssignal einer Anlage zugleich wahr, erstmals am %s; an diesen Tagen galt kein Signal (der Zustand blieb wie bei signal_state()).
+eingabe	a.termin_je_anlage	Hinweis: simulation: an %s Tagen fielen Termine (Sparplan, Rebalancing, Ernte) oder Signale einer Anlage auf einen Tag, an dem sie nicht handelt, erstmals am %s; die Anlage handelt dort erst an ihrem nächsten eigenen Handelstag, ihr Anteil wartet bis dahin als Geld.
+eingabe	a.basiszins_fehlt	Hinweis: simulation: ohne Basiszins (tax_profile(base_rate = NULL)) rechnet die Steuer keine Vorabpauschale auf die Investmentfonds %s; bis zum Verkauf erscheinen Depotwert zu hoch und Steuern zu niedrig. Den Basiszins angeben (Prozent, z. B. base_rate = 2.29, oder eine Spalte mit dem Basiszins je Jahr).
 eingabe	a.label_depot	Depotgebühr
+eingabe	a.label_zins	Steuer auf Zinsen
+eingabe	a.ernte_vorgezogen	Hinweis: simulation: an %s Tagen zog eine Anlage ihre Ernte (harvest_rule) auf ihren letzten Handelstag vor dem Termin vor, weil sie zwischen Termin und 30.12. nicht handelte, erstmals am %s.
 eingabe	a.dt_zahlung_anderes	Steuerereignis:\tZahlung %s %s EUR für %s aus dem Geldbestand von %s am %s\n
 eingabe	a.dt_depot	Depotgebühr:\t%s EUR (Depotwert %s EUR, Anteil des Jahres %s) am %s\n
 eingabe	a.rf_zahl	%s: risk_free muss größer als -100 sein (Zins in Prozent p. a.).
@@ -549,7 +555,7 @@ eingabe	a.m_wrapper_nav_calc_2	%s: innerer Wert am %s ist %s (vorher %s); der An
 eingabe	a.m_wrapper_nav	wrapper_nav: wrapper muss ein Objekt aus wrapper_config() sein.
 eingabe	a.m_wrapper_nav_2	wrapper_nav: splits muss NULL oder ein Objekt aus split_rule() sein.
 eingabe	a.m_split_rule_2	split_rule: thresh = c(%s, %s) schließt den Zielkurs 100 nicht ein (erwartet untere < 100 < obere). Ein Split setzt den Kurs auf 100; liegt 100 außerhalb der Schwellen, folgt danach an jedem Tag ein weiterer Split (mit fractions = FALSE jeweils mit Spitzenausgleich).
-eingabe	a.m_is_private	simulation: Der Grenzsteuersatz ist nicht gesetzt (tax_profile(income = income_rate(marginal_rate))), die Strategie enthält aber Assets mit tax_regime = "private_sale"; Gewinne nach Paragraf 23 EStG werden dann möglicherweise nicht korrekt besteuert. income_rate(marginal_rate) in Prozent angeben (z. B. 42).
+eingabe	a.m_is_private	simulation: Der Grenzsteuersatz ist nicht gesetzt (tax_profile(income = income_rate(marginal_rate))), die Strategie enthält aber Assets mit tax_regime = "private_sale"; Gewinne nach Paragraf 23 EStG werden dann mit 42 %% (Spitzensteuersatz) besteuert, sobald sie die Freigrenze erreichen. income_rate(marginal_rate) in Prozent angeben (z. B. 42).
 eingabe	a.m_tax_tariff_read_5	tax_tariff: Datei '%s' ist keine lesbare CSV-Datei (no lines available in input).
 eingabe	a.m_sfw_wrappers_2	wrapper muss ein Objekt aus wrapper_config() (gilt für alle Assets) oder eine benannte Liste solcher Objekte sein (Name = Asset).
 eingabe	a.m_wrapper_config_7	wrapper_config: order_fee enthält feste Beträge in EUR (fixed, min oder max); dafür ist das Fondsvolumen 'volume' in EUR nötig (die innere Rechnung startet dann mit diesem Volumen). Ohne volume gehen nur Prozentgebühren (order_fee = list(percent = ...)).
@@ -573,9 +579,12 @@ eingabe	c.cov_ueberlauf	%s: Renditen zu groß (Varianz nicht darstellbar), Spalt
 eingabe	c.lw_hinweis	%s: cov = "ledoit_wolf": die Varianzen der Anlagen unterscheiden sich um mehr als das 100-Fache; die Schrumpfung auf die skalierte Einheitsmatrix hebt die Schwankung ruhiger Anlagen an und verschiebt die Gewichte (für Anlagen sehr verschiedener Schwankung eher cov = "sample").
 eingabe	c.front_flach	Hinweis: Sharpe Ratio auf der ganzen Grenze gleich (Anlage ohne Schwankung); markiert ist der Punkt mit der höchsten Rendite.
 eingabe	c.cop_rand	%s: der Parameter der Familie '%s' liegt am Rand des Suchbereichs (%s); Schätzung, Log-Likelihood und AIC dieser Familie sind dort unzuverlässig.
+eingabe	c.cop_rand2	%s: der zweite Parameter der Familie '%s' liegt am Rand des Suchbereichs (%s, Grenze %s); Schätzung, Log-Likelihood und AIC dieser Familie sind dort unzuverlässig.
 eingabe	c.covar_perioden	%s: %s Perioden für %s Koeffizienten; mindestens %s Perioden nötig.
 eingabe	c.covar_rand	%s: nur %s Perioden bei q = %s; im Rand liegen erwartet weniger als 5 Beobachtungen, das Quantil ist kaum schätzbar.
+eingabe	c.covar_boot	%s: %s von %s Bootstrap-Stichproben für Anlage '%s' nicht schätzbar (eine Quantilsregression ohne Lösung, z. B. Zustand in der Stichprobe konstant); Standardfehler und Intervalle aus den übrigen %s.
 eingabe	c.dep_konstant	%s: Reihe %s ist im Auswertungszeitraum konstant; mit conditions ist keine Blocklänge bestimmbar (block angeben oder die Reihe entfernen).
+eingabe	c.dep_boot_wenige	%s: Zustand '%s', Paar %s: nur %s von %s Bootstrap-Wiederholungen gültig (in den übrigen hat ein Regime weniger als 10 Perioden); Intervall und p-Wert sind NA.
 eingabe	c.view_vol0	%s: Standardabweichung 0 – die Gewichte fallen auf Szenarien mit genau dem Mittelwert (meist ein einziges Szenario).
 eingabe	c.view_gleich	%s: var1 und var2 müssen verschiedene Spalten sein.
 eingabe	c.view_rang	%s: vars muss mindestens zwei Spalten nennen (vars[1] >= vars[2] >= ...).
@@ -584,7 +593,7 @@ eingabe	c.krise_name	%s: Anlage(n) %s heißen wie eine Ergebnisspalte; bitte die
 eingabe	c.krise_teil	%s: Krise '%s' nur teilweise in den Daten (verwendet %s bis %s, Krise %s bis %s).
 eingabe	c.krise_keine	%s: Keine Krise liegt im Datenzeitraum.
 eingabe	c.bc_spalte_leer	%s: Spalte '%s' (%s) enthält keinen Wert.
-eingabe	c.bc_spalte_spaet	%s: Spalte '%s' (%s) beginnt erst nach %s Zeilen ohne Wert; davor gilt ihr erster Wert.
+eingabe	c.bc_spalte_spaet	Hinweis: %s: Spalte '%s' (%s) beginnt am %s, nach dem ersten Datum der Daten (%s); davor gilt kein Wert (Ergebnis dort NA, kein Rückwärtsfüllen).
 eingabe	c.bc_kollinear	%s: drag und spread wirken beide je Kalendertag und sind bei festem Hebel gemeinsam nicht bestimmbar; geschätzt wird nur drag, spread bleibt bei seinem festen Wert (über fixed setzbar).
 eingabe	c.bc_rand	%s: der Schätzwert von %s (%s) liegt an der Grenze des Suchbereichs; bounds bzw. grid erweitern.
 eingabe	c.bc_konvergenz	%s: die Suche über mehrere Parameter ist nicht konvergiert (convergence = %s).
@@ -593,6 +602,9 @@ eingabe	c.da_ohne_datum	Hinweis: '%s': %s Zeilen ohne Datum entfernt.
 eingabe	c.da_sharpe	Hinweis: '%s': Sharpe Ratio nicht definiert (Überrendite ohne Schwankung).
 eingabe	c.dict_reihenfolge	%s: ein Dict hat keine feste Reihenfolge; die Einträge werden in der Reihenfolge der Hash-Tabelle verarbeitet und das Ergebnis kann von R und Python abweichen. Paare ["a" => …, "b" => …] oder RList verwenden.
 eingabe	c.hmm_grenze	%s: die Schätzung hat die Iterationsgrenze max_iter = %s erreicht und ist möglicherweise nicht konvergiert; max_iter erhöhen.
+eingabe	c.sa_polygrad	%s: das Polynom vom Grad %d ist nicht vollständig schätzbar (Terme linear abhängig, z. B. zu wenige verschiedene Signalwerte); geschätzt mit Grad %d, r_squared gehört zu diesem Modell.
+eingabe	c.hmm_parameter	%s: %d Parameter bei %d Perioden und %d Spalte(n), weniger als 10 Datenwerte (Perioden mal Spalten) je Parameter; die Schätzung ist unsicher (weniger Spalten oder Zustände oder mehr Perioden verwenden).
+eingabe	c.hmm_ein_zustand	%s: ein Modell ohne Regime (ein Zustand) passt nach BIC besser (BIC %.1f gegen %.1f mit %d Zuständen); die Zustände sind dann möglicherweise keine echten Marktphasen (Felder loglik_1, bic_1).
 eingabe	c.dash_ordner	%s: der Ordner '%s' existiert nicht.
 eingabe	c.dash_zeichnen	%s: das Dashboard lässt sich in dieser Größe nicht zeichnen (%s); width bzw. height vergrößern.
 eingabe	c.m_resolve_series	%s: data.frame braucht die Spalten date und Wert.
@@ -607,7 +619,7 @@ eingabe	c.m_backcast_fit	'fit' darf nur 'drag', 'spread' und 'beta' enthalten.
 eingabe	c.m_backcast_fit_2	'bounds' muss eine benannte Liste mit Einträgen drag, spread und/oder beta sein, z. B. list(drag = c(-5, 5)).
 eingabe	c.m_backcast_fit_3	bounds$%s muss c(unten, oben) mit unten < oben sein.
 eingabe	c.m_backcast_fit_4	'beta' wird bei Regressionsmodellen über die Regression geschätzt und hier ignoriert.
-eingabe	c.m_backcast_fit_5	'spread' ist bei leverage = 1 nicht identifizierbar und wird ignoriert.
+eingabe	c.m_backcast_fit_5	'spread' wirkt nur auf den finanzierten Anteil m(L) = max(L - 1, 0) + max(-L, 0) und ist bei leverage = %s (m(L) = 0) nicht bestimmbar; er wird nicht geschätzt (fester Wert über fixed).
 eingabe	c.m_backcast_fit_6	Zu wenige gemeinsame Beobachtungen von Produkt und Index (mindestens 20).
 eingabe	c.m_fit_reg	Zu wenige aufeinanderfolgende Beobachtungen für das Regressionsmodell.
 eingabe	c.m_run_fit	method = 'grid' unterstützt genau einen Parameter in 'fit'.
@@ -682,7 +694,6 @@ eingabe	c.m_plot_simlevresult_6	plot.SimLevResult: ungültige Farbe(n) in colors
 eingabe	c.m_alpha_col	plot.SimLevResult: Panel(s) %s nicht gezeichnet: %s ein Vergleichsergebnis (compare).
 eingabe	c.m_export_dashboard	export_dashboard: Datei '%s' nicht schreibbar.
 eingabe	c.m_regime_hmm	regime_hmm: k muss eine ganze Zahl >= 2 sein; ein Zustand wäre eine einzige Normalverteilung ohne Regime.
-eingabe	c.m_regime_hmm_2	regime_hmm: Spalte(n) %s ohne Schwankung (alle Periodenrenditen gleich, z. B. konstante Kurse); kein Modell schätzbar.
 eingabe	c.m_regime_hmm_3	regime_hmm: Schätzung fehlgeschlagen.
 eingabe	c.m_regime_states	Geglättete bzw. Viterbi-Zustände nutzen Zukunftsdaten - nur zur Beschreibung verwenden.
 eingabe	c.m_regime_states_2	Wahrscheinlichkeit nicht für Viterbi.
@@ -716,7 +727,8 @@ eingabe	c.m_hmm_em	hmm_em: ungültige Abmessungen.
 eingabe	c.m_goal_dp	goal_dp: ungültige Abmessungen.
 eingabe	c.m_pbo_cscv	pbo_cscv: ungültige Abmessungen.
 eingabe	c.m_need	%s: '%s' ist zu kurz (%s statt mindestens %s).
-eingabe	c.m_gr	Annahmen nicht vollständig erfüllbar (Abweichung %s).
+eingabe	c.m_gr	Annahmen nicht vollständig erfüllbar (Abweichung %s; %d Bedingung(en) außerhalb der Toleranz 1e-4 relativ zu ihrer eigenen Größe).
+eingabe	c.ep_effn	scenario_entropy_pooling: die Lösung legt fast das ganze Gewicht auf ein einziges Szenario (effective_n = %s < 2); die Annahmen sind vermutlich unvereinbar oder zu streng.
 eingabe	c.m_as_plotdata	%s: die Grafikmethode lieferte keine Daten als RList (sondern %s).
 eingabe	b1.param_unbekannt	%s: unbekannter Parameter '%s' in %s; möglich sind %s.
 eingabe	b1.gitter_verfahren	%s: ess_grid: Parameter '%s' wird bei method = "%s" nicht verwendet (verwendet: %s).
@@ -811,6 +823,10 @@ eingabe	b2b.index_positiv	%s: Indexspalte '%s' muss nach dem Auffüllen endliche
 eingabe	b2b.lev_asset	%s: strategy muss das Asset 'LEV' (die Hebelreihe) enthalten.
 eingabe	b2b.lev_spalte	%s: data darf keine Spalte 'LEV' enthalten (Name der Hebelreihe).
 eingabe	b2b.lev_gleichauf	Hinweis: %s: beim besten Wert von %s liegen mehrere Hebel gleichauf (Unterschied höchstens relativ 1e-12, z. B. Sharpe ohne Finanzierungskosten und ohne risikolosen Zins); der optimale Hebel ist NA.
+eingabe	k.lev_knockout	%s: Totalverlust (Knock-out) bei Hebel %s; cagr = -1, von der Wahl des optimalen Hebels ausgenommen.
+eingabe	k.lev_rand	Hinweis: %s: der Sharpe-optimale Hebel %s liegt am Rand des Rasters (bei täglich zurückgesetztem Hebel liegt das Optimum rechnerisch am Rand oder fehlt; siehe Hilfe).
+eingabe	wd.ce_na	Hinweis: %s: ce_spending ist für gescheiterte Pfade NA (ohne Konsum in einem Jahr hinge es nur an der Untergrenze 1e-9 x start_value).
+eingabe	wd.nominal	Hinweis: %s: ohne Inflation (inflation = 0) sind alle Beträge nominal, nicht in Startkaufkraft; für reale Werte inflation angeben (z. B. inflation = 2).
 eingabe	b2b.lev_gleichauf_druck	%s: mehrere Hebel gleichauf (Unterschied nur Rundungsrauschen), kein optimaler Hebel
 eingabe	b2b.st_block_ganz	%s: block muss mit studentize = TRUE eine ganze Zahl sein (feste Blocklänge des zirkulären Block-Bootstraps).
 eingabe	b2b.st_prewhiten	%s: Prewhitening nicht möglich (VAR(1)-Matrix der Momente singulär); prewhiten = FALSE verwenden.
@@ -823,7 +839,7 @@ eingabe	b2b.m_int1_2	signal_analysis: bins muss eine ganze Zahl >= 2 sein.
 eingabe	b2b.m_int1_3	signal_analysis: breaks braucht mindestens 3 streng aufsteigende Grenzen (erste und letzte werden zu -Inf und Inf), z. B. c(-Inf, 0, Inf).
 eingabe	b2b.m_int1_4	signal_analysis: Signal ist an allen Stichtagen gleich; keine Bereiche möglich.
 eingabe	b2b.m_sharpe_test	sharpe_test: x und y müssen dieselbe Art sein: beide Renditevektoren oder beide Kursreihen/Ergebnisse (data.frame bzw. SimLevResult).
-eingabe	b2b.m_sharpe_test_2	sharpe_test: Renditen von %s haben die Varianz 0; die Sharpe Ratio ist nicht definiert.
+eingabe	b2b.m_sharpe_test_2	sharpe_test: Renditen von %s ohne Schwankung (Standardabweichung <= 1e-10 je Periode, z. B. Geldmarkt mit festem Zins); die Sharpe Ratio ist nicht definiert.
 eingabe	b2b.m_result_heatmap	result_heatmap: Die Reihe umfasst kein vollständiges Kalenderjahr.
 eingabe	b2b.m_flat_na	metric: 'sharpe', 'sortino', 'geometric' oder 'mean'.
 eingabe	b2b.m_of_drop_flat	%s: alle Spalten ohne Schwankung (Standardabweichung <= 1e-10); Sharpe Ratio nicht definiert.
@@ -891,10 +907,9 @@ eingabe	m.backcast	Kein Produktkurs ab dem Verkettungsdatum vorhanden (letzter P
 eingabe	m.bootstrap_config	aux_type: Name '%s' doppelt angegeben.
 eingabe	m.chk_col	LETF %d: negativer Finanzierungszins.
 eingabe	m.get_col	aux_type: Zusatzreihe '%s' (Spalte '%s') ist als 'level' gekennzeichnet und muss positiv und endlich sein; Zeile %d von data hat den Wert %s.
-eingabe	m.fit_tail	Tail-Fit: Default-Parameter (nur %d Tail-Beobachtungen)
 eingabe	m.fit_tail_2	GPD shape = %.3f (%s): unendliche Varianz
 eingabe	m.prepare_ms_info	MS-GARCH(%d, %s) Fit fehlgeschlagen: %s
-eingabe	m.prepare_method_info	GARCH: Persistenz %.4f (nahe IGARCH)
+eingabe	m.prepare_method_info	GARCH: Persistenz %.4f (nahe IGARCH): Schocks klingen kaum ab, auf langen Pfaden (Jahre) kann die Schwankung weit über der historischen liegen (in den Rändern ein Mehrfaches). Eine längere Historie oder ein Verfahren ohne Modell (z. B. method = "stationary") ist dann verlässlicher.
 eingabe	m.from_idx	Unbekannte Methode: %s
 eingabe	m.boot_setup	Vorberechnung fehlgeschlagen: %s
 eingabe	m.bootstrap	Keine gültigen Pfade erzeugt (%d Versuche; letzte Ursache: %s).
@@ -940,9 +955,10 @@ eingabe	m.of_drop_flat	%s: %d Spalte(n) ohne Schwankung (Standardabweichung <= 1
 eingabe	m.param_range	param_range: lower <= upper erforderlich.
 eingabe	m.param_range_2	param_range: log = TRUE erfordert lower > 0.
 eingabe	m.run	param_search: alle Punkte fehlgeschlagen, z. B.: %s
-eingabe	m.num1_2	planning_goal: DP-Wert %.1f %% weicht von der Vorwärtssimulation %.1f %% ab; probability ist der simulierte Wert (n_grid erhöhen).
+eingabe	m.num1_2	planning_goal: DP-Wert %.1f %% weicht von der Vorwärtssimulation %.1f %% ab; probability ist der simulierte Wert (die Wertfunktion ist auf dem Raster nur genähert: n_grid erhöhen).
+eingabe	m.goal_zeilen	planning_goal: returns hat nur %d Szenariozeilen; probability_se ist nur der Simulationsfehler der Vorwärtssimulation, die Unsicherheit aus so wenigen Daten ist viel größer (z. B. Bootstrap der Zeilen).
 eingabe	m.hmm_em	regime_hmm: EM-Schritt fehlgeschlagen
-eingabe	m.regime_hmm	regime_hmm: zu wenige Perioden für die Zustandszahl (%d Perioden, mindestens %d).
+eingabe	m.regime_hmm	regime_hmm: zu wenige Perioden für Zustands- und Spaltenzahl (%d Perioden, mindestens %d = k · max(50, 5 · Spalten)).
 eingabe	m.scenario_entropy_pooling	scenario_entropy_pooling: prior muss %d endliche Werte >= 0 mit positiver Summe haben (einer je Szenario).
 eingabe	m.sd_of	Unbekannter View-Typ.
 eingabe	m.ll_t	stress: unbekannte Anlage(n) %s; vorhanden: %s.
@@ -956,7 +972,7 @@ eingabe	m.sim_check_inputs	simulation: Spalte 'date' ist Text und Zeile %d ist k
 eingabe	m.sim_check_inputs_2	simulation: Spalte 'date' enthält NA (erstmals in Zeile %d).
 eingabe	m.sim_check_inputs_3	simulation: Datum %s kommt in 'data' mehrfach vor (%d doppelte Zeilen); je Tag genau eine Zeile.
 eingabe	m.sim_check_inputs_4	simulation: Attribut 'filled' von 'data' hat %d Zeilen, 'data' aber %d (z. B. nach Zeilenauswahl einer series_align()-Ausgabe); es wird ignoriert, aufgefüllte Tage gelten dann als Handelstage. Zeitraum besser mit series_align(..., start =, end =) wählen.
-eingabe	m.frac_warn_2	simulation: Asset-Gewichte (share) summieren sich auf %.4f, müssen aber exakt 1.0 ergeben (Anteile, z. B. 0.6 und 0.4).
+eingabe	m.frac_warn_2	simulation: Asset-Gewichte (share) summieren sich auf %.8g, müssen aber exakt 1.0 ergeben (Anteile, z. B. 0.6 und 0.4).
 eingabe	m.create_strategy	create_strategy: mindestens eine Asset-Konfiguration angeben, z. B. create_strategy(ETF = asset_config("etf")).
 eingabe	m.as_weights	Gewichte: %d Zeilen ohne positive Gewichte.
 eingabe	m.momentum_score	momentum_score: Kursspalte(n) fehlen: %s
@@ -1045,6 +1061,31 @@ eingabe	i1a.hinweis_wiederholt	Hinweis: %s: Spalte '%s': %s Werktage mit unverä
 eingabe	i1a.hinweis_muster	Hinweis: %s: x sieht nach Kalendertagsdaten aus (in %s von %s Wochen zwei unveränderte Kurse im Wochenrhythmus); alle Zeilen zählen als Handelstage. Handelstage über trading angeben, z. B. trading = series_trading_days(data, "spx").
 eingabe	i1a.hinweis_na	Hinweis: %s: Ergebnis nur NA: kein Abschnitt aus Handelstagen mit endlichen Werten erreicht den Anlauf von %s Handelstagen (längster Abschnitt %s).
 eingabe	i1a.hinweis_na_spalte	Hinweis: %s: Spalte '%s' nur NA: kein Abschnitt aus Handelstagen mit endlichen Werten erreicht den Anlauf von %s Handelstagen (längster Abschnitt %s).
+eingabe	i1a.hinweis_ohne_kurs	Hinweis: %s: Spalte '%s': %s Zeilen ohne Kurs (NA) zählen nicht als Handelstage; dort steht der Vorwert.
+eingabe	kal.roles	%s: roles muss ein nach Spalten benannter Vektor aus "kurs", "stufe" und "ereignis" sein (NA entfernt eine Rolle), z. B. c(zins = "stufe").
+eingabe	kal.roles_spalte	%s: roles nennt Spalte(n) %s, die es nicht gibt (date hat keine Rolle).
+eingabe	kal.sim_auto	Hinweis: %s: data hat kein passendes Attribut filled: %s Tage, an denen keine Anlage einen neuen Kurs hat (Kurs wie in der Vorzeile oder NA), zählen nicht als Handelstage (Regel wie bei den Indikatoren); genauer über das Attribut filled aus series_align().
+eingabe	kal.signal_na	Hinweis: %s: Spalte '%s': %s Zeilen ohne Wert (NA) gelten als kein Signal (erste am %s).
+eingabe	kal.macro_lag	Hinweis: %s: ohne lag gilt ein Wert erst einen Kalendermonat nach seinem Datum (Standard seit 1.7.0); genauer mit release (Veröffentlichungsdatum je Wert) oder lag.
+eingabe	kal.release	%s: release muss eine Spalte von macro mit dem Veröffentlichungsdatum je Wert nennen (Datum ohne NA, nicht die Spalte date); hier '%s'.
+eingabe	kal.release_lag	%s: release und lag nicht zusammen angeben; mit release gilt ein Wert ab seinem Veröffentlichungsdatum.
+eingabe	kal.lag_column	%s: lag_column braucht eine Tabelle (data mit column); bei einem Vektor zählt lag die Zeilen bzw. die Handelstage aus trading.
+eingabe	kal.pfad_daten	Hinweis: %s: ohne dates liegen die Pfadzeilen auf Handelstagen im Kalender der Daten (Abstände der Tage in data$date der Reihe nach, erster Pfadtag %s); eigener Kalender über dates.
+eingabe	kal.pfad_mofr	Hinweis: %s: ohne dates und ohne Datum der Daten liegen die Pfadzeilen auf den Werktagen Montag bis Freitag (erster Pfadtag %s); eigener Kalender über dates.
+eingabe	kal.pfad_grob	%s: Die Zeilen liegen weiter auseinander als frequency = "%s": %s Periodenenden fallen auf dieselbe Zeile wie das vorige; Zeilen mit passendem Kalender (dates) oder eine längere frequency verwenden.
+eingabe	kal.itr_tage	Hinweis: %s: ohne dates zählt für yield eine Zeile als Handelstag (Montag bis Freitag, 7/5 Kalendertage je Zeile); genauer mit dates.
+eingabe	kal.ppy_vektor	Hinweis: %s: ohne ppy und ohne Datum (Vektor) gilt ppy = 252 (Handelstage je Jahr, gemeinsamer Standard der Vektorform); für Kalendertage oder andere Daten ppy angeben oder die Kurse als Tabelle über data und column übergeben.
+eingabe	kal.luecke_rendite	Hinweis: Spalte '%s': %s Perioden ohne eigenen Kurs nach dem ersten Kurs; Renditen in und aus diesen Perioden entfallen (keine Rendite über eine Lücke, der fortgeschriebene Kurs gilt nur zur Bewertung).
+eingabe	kal.luecke_periode	Hinweis: %s: Spalte '%s'%s: %s Perioden ohne eigenen Kurs nach dem ersten Kurs; Renditen in und aus diesen Perioden entfallen (keine Rendite über eine Lücke oder nach dem Ende der Spalte).
+eingabe	kal.rand_erste	Hinweis: %s: die erste Periode (bis %s)%s ist nur Basis und liefert keine Rendite.
+eingabe	kal.rand_letzte	Hinweis: %s: die letzte Periode (bis %s)%s ist angebrochen und zählt als volle Periode.
+eingabe	kal.bm_ende	Hinweis: result_analysis: '%s': der Benchmark '%s' endet am %s; rollierendes Beta und Über-CAGR danach NA (%s Fenster).
+eingabe	kal.splice_vor	Hinweis: series_splice: %s Zeilen vor dem ersten Wert von '%s' bleiben NA, obwohl eine andere Quelle dort Werte hat (die Rückwärtsverkettung endet an einer Zeile ohne Rendite).
+eingabe	kal.stufe_vor	Hinweis: %s: %s beginnt am %s, nach dem ersten Datum der Daten (%s); davor gilt kein Wert (Ergebnis dort NA, kein Rückwärtsfüllen).
+eingabe	kal.wd_vor	Hinweis: %s: %s Zeilen vor dem ersten Kurs bzw. Index (%s) entfallen; keine Kohorte beginnt vor dem ersten Kurs (kein Rückwärtsfüllen).
+eingabe	kal.episoden	Hinweis: die Daten stammen aus regime_subset() (Episoden: %s, Nahtstellen dazwischen: %s); Renditen über eine Nahtstelle entfallen (keine Rendite aus zwei weit auseinanderliegenden Kursen).
+eingabe	kal.tac_vor_gewichten	%s: %s Zeilen von data liegen vor dem ersten Datum der Gewichte (%s); dort gilt das erste Zielgewicht.
+eingabe	kal.sig_fehlrendite	%s: %s Renditen fehlen (Kurs fehlt oder ist nicht endlich); Fenster mit einer fehlenden Rendite ergeben kein Signal.
 eingabe	i1a.ppy_fehlt	%s: ppy fehlt; ohne Datum (Vektor) die Perioden je Jahr angeben, z. B. ppy = 252.
 eingabe	i1a.ppy_unbestimmt	%s: ppy ist aus den Daten nicht bestimmbar (weniger als zwei Handelstage mit Kurs in Spalte '%s'); ppy angeben.
 # --- Ende Schlüssel i1a.* ---
@@ -1134,6 +1175,7 @@ eingabe	co2.vine_independence	%s: independence muss NULL (kein Test) oder ein Ni
 eingabe	co2.vine_order_r	%s: order gilt nur für structure = "cvine" (Wurzelfolge) oder "dvine" (Pfad); die R-Vine wählt ihre Bäume selbst.
 eingabe	co2.vine_order	%s: order muss jede der %d Reihen genau einmal nennen (%s).
 eingabe	co2.vine_rand	%s: der Parameter der Familie '%s' im Paar %s liegt am Rand des Suchbereichs (%s); Schätzung und Log-Likelihood dieses Paars sind dort unzuverlässig.
+eingabe	co2.vine_rand2	%s: der zweite Parameter der Familie '%s' im Paar %s liegt am Rand des Suchbereichs (%s, Grenze %s); Schätzung und Log-Likelihood dieses Paars sind dort unzuverlässig.
 eingabe	co2.vine_dpfad	%s: Reihenfolge des D-Vine für %d Reihen genähert (nächster Nachbar mit 2-opt; exakt bis 15 Reihen); mit order lässt sich ein Pfad vorgeben.
 eingabe	co2.vine_umkehr	%s: eine Umkehrung der h-Funktion wurde nach 100 Schritten nicht ausiteriert; das Ergebnis ist an dieser Stelle ungenau.
 eingabe	co2.copula_family	scenario_copula: family gilt nur für die eine elliptische Copula; mit families, structure oder copula family nicht angeben.
@@ -1148,7 +1190,7 @@ eingabe	bi.copula_nu_rand	%s: die Freiheitsgrade der t-Copula liegen am Rand des
 # --- Ende Schlüssel bi.* ---
 # --- Berichtigungen 1.6.6: Sprachcode (Schlüssel bs.*; Handelstage in Regeln und Signalen, Rotation, Meldungen) ---
 eingabe	bs.hinweis_filled_spalte	Hinweis: %s: Spalte '%s' steht nicht im Attribut filled von data; ihre %s Wochenendzeilen zählen nicht als Handelstage, alle Werktage zählen.
-eingabe	bs.hinweis_ruhig	Hinweis: %s: Spalte '%s': %s von %s Werktagen ohne Kursunterschied zählen nicht als Handelstage; das sind mehr als Feiertage (rund 3 %%). Ruhige Reihe (Zins, Geldmarkt, gerundeter Kurs)? Handelstage genauer über das Attribut filled aus series_align().
+eingabe	bs.hinweis_ruhig	Hinweis: %s: Spalte '%s': %s von %s Werktagen ohne Kursunterschied zählen nicht als Handelstage; das sind mehr als Feiertage (rund 3 %%). Ruhige Reihe (Zins, Geldmarkt, gerundeter Kurs)? Handelstage genauer über das Attribut filled aus series_align(); eine Hilfsreihe (Zins, Index) mit series_roles() als Rolle "stufe" angeben.
 eingabe	bs.hinweis_ppy	Hinweis: %s: x zeigt kein Wochenendmuster (eher Handelstagsdaten); angenommen ist ppy = 365.25 (Kalendertage). Für Handelstagsdaten ppy angeben (z. B. 252) oder die Kurse als Tabelle über data und column übergeben.
 eingabe	bs.rot_kein_termin	%s: an keinem Termin haben alle gewählten Anlagen für weighting = "inverse_vol" ein volles Fenster von %s Handelstagsrenditen (am letzten Termin fehlt es bei '%s'); vol_window verkleinern oder die Handelstage über das Attribut filled aus series_align() angeben (eine Anlage mit stehendem Kurs hat ohne filled kaum Handelstage).
 eingabe	bs.rot_ausgelassen	Hinweis: %s: %s Termine nach dem ersten entfallen, weil eine gewählte Anlage kein volles Fenster von %s Handelstagsrenditen hat (zuerst am %s: '%s'); dort gelten die Gewichte des vorigen Termins.
@@ -1160,3 +1202,47 @@ eingabe	bs.rexpr_data	data muss ein data.frame (%s) sein.
 eingabe	bs.rexpr_bedingung	Bedingung lieferte keinen Vektor.
 eingabe	bs.sortiert	%s: Zeilen sind nicht nach 'date' sortiert und werden aufsteigend sortiert.
 # --- Ende Berichtigungen Sprachcode ---
+eingabe	c.dash_flows	plot.SimLevResult: die Zahlungsreihen (flows) der Anlagen im report haben unpassende Längen (%s; erwartet gleiche Längen oder Länge 1); von Hand veränderte Ergebnisse lassen sich so nicht zeichnen.
+eingabe	regel_text	%s: Regel %d, Ausdruck '%s': %s
+eingabe	ausdruck_text	%s: Ausdruck '%s': %s
+eingabe	mwrr_na	result_analysis: geldgewichtete Rendite (mwrr) nicht bestimmbar: ohne Zahlungen nach dem Starttag fehlt der Startwert, die Laufzeit oder der Endwert (NA).
+eingabe	m.garch_rand	Hinweis: GARCH-Schätzung ohne Reaktion auf Schocks (Randlösung, z. B. alpha = 0 oder omega = 0); verwendet wird konstante Schwankung (omega = Stichprobenvarianz, alpha = beta = 0).
+eingabe	b2.reset_wert	%s: method = "reset": die Bruttorendite %s in Zeile %d der Spalte '%s' %s; reset spiegelt Abschnitte um das Spaltenmittel (2 mu - v) und ergäbe einen Kurs <= 0. Daten prüfen oder ein anderes Verfahren wählen.
+eingabe	b2.reset_ab2	ist >= 2 (Tagesrendite ab +100 %%)
+eingabe	b2.reset_spiegel	liegt nicht unter dem doppelten Spaltenmittel
+eingabe	b2.evt_kurz	evt: im %s Rand liegen nur %d Werte jenseits der Schwelle (tail_prob = %s); nötig sind mindestens 5 (Momente ab 20, ML-Schätzung ab 30). tail_prob vergrößern oder method = "raw" wählen.
+eingabe	b2.evt_gleich	evt: GPD-Rand nicht bestimmbar: alle %d Werte jenseits der Schwelle im %s Rand sind gleich. tail_prob ändern oder method = "raw" wählen.
+eingabe	b2.rand_links	linken
+eingabe	b2.rand_rechts	rechten
+eingabe	b2.chunk_kenndaten	%s: chunk_dir: die Zwischendatei von Chunk %s stammt aus einem Lauf mit anderen Einstellungen (Daten, Verfahren, Parameter, n, Pfadlänge, Strategien oder chunk_size); ein eigenes Verzeichnis verwenden oder die Dateien löschen.
+eingabe	b2.chunk_alt	%s: chunk_dir: die Zwischendatei von Chunk %s hat keine Kenndaten des Laufs (ältere Fassung von SimLev, bis 1.6.6); die Dateien löschen und neu starten.
+eingabe	c.bc_r2	Hinweis: %s: die Rückrechnung mit model = "%s" setzt den bedingten Erwartungswert der Regression ein; bei R² = %s der Tagesrenditen ist ihre Schwankung rund um den Faktor sqrt(R²) = %s kleiner als die des Produkts; backcast(residuals = "resample") fügt die Reststreuung des Fits hinzu.
+eingabe	c.bc_resid_fit	%s: residuals = "resample" braucht einen Fit aus backcast_fit() (die Residuen stammen aus dem Fit-Fenster).
+eingabe	c.bc_resid_leer	%s: im Fit-Fenster gibt es keine Residuen (Produktkurse an aufeinanderfolgenden Handelszeilen); residuals = "resample" ist hier nicht möglich.
+eingabe	k.flach	%s: Spalte(n) %s ohne Schwankung (Standardabweichung der Renditen <= 1e-10 je Periode, z. B. konstanter Kurs oder Geldmarkt mit festem Zins); das Verfahren ist dafür nicht definiert. Spalte entfernen.
+eingabe	k.flach_hinweis	Hinweis: %s: Spalte(n) %s ohne Schwankung (Standardabweichung der Renditen <= 1e-10 je Periode, z. B. konstanter Kurs oder Geldmarkt mit festem Zins).
+eingabe	k.flach_fenster	Hinweis: %s: %s von %s Fenstern ohne Schwankung (Standardabweichung der Renditen <= 1e-10 je Periode); %s dort NA.
+eingabe	k.hinweis_rsi	Hinweis: %s: %s Zeilen ohne Schwankung (Kurs seit Beginn des Abschnitts unverändert); RSI nach Ehlers dort NA.
+eingabe	k.hinweis_rsi_spalte	Hinweis: %s: Spalte '%s': %s Zeilen ohne Schwankung (Kurs seit Beginn des Abschnitts unverändert); RSI nach Ehlers dort NA.
+eingabe	k.studie_ohne	Hinweis: %s: %s von %s Punkten ohne Zielgröße %s (z. B. Reihe ohne Schwankung: Kennzahl nicht definiert).
+eingabe	k.pb_ohne	param_bootstrap: kein Suchpunkt mit Zielgröße %s (alle %s Punkte NA, z. B. Reihe ohne Schwankung); keine Strategie zu prüfen.
+eingabe	k.name_rollkor	rollierende Korrelation
+eingabe	k.studie_pfade	Hinweis: %s: %s von %s Läufen (Strategie und Pfad) ohne Sharpe Ratio (Pfad ohne Schwankung, z. B. Reihe ohne Kursänderung: Kennzahl nicht definiert).
+eingabe	k.sharpe_prop	Hinweis: sharpe_test: die Renditen von x und y sind proportional (y = c · x mit c > 0, bis auf die Rundung); die Sharpe Ratios sind gleich, der Test ist entartet: Differenz 0, p = 1.
+eingabe	k.dsr_ersatz	sharpe_deflated: nur eine Spalte, aber n_trials = %s Versuche: die Varianz der Sharpe Ratios der Versuche ist aus einer Spalte nicht schätzbar; das erwartete Maximum rechnet mit dem Ersatzwert 1/(T - 1) je Periode (T = %s Perioden, Varianz der geschätzten Sharpe Ratio ohne Können). Eigener Wert mit var_sr.
+eingabe	k.ms_ohne	%s: kein zulässiges Portfolio hat eine erwartete Rendite über risk_free (%s %%); die maximale Sharpe Ratio ist dann nicht sinnvoll definiert. Ergebnis ist das Minimum-Varianz-Portfolio.
+eingabe	k.lag0	Hinweis: %s: lag = 0 handelt zum Schlusskurs, aus dem das Signal berechnet wird (im Backtest ein Blick in die Zukunft); lag = 1 handelt am Folgetag (empfohlen).
+eingabe	k.tv_safe	Hinweis: tactical_target_volatility: weights enthält die sichere Anlage '%s' (Anteil %s); das Ziel gilt für den Risikoteil, die Volatilität des Depots liegt um diesen Anteil darunter. Ziel für das Depot: scope = "portfolio".
+eingabe	k.canary_ohne	tactical_rotation: an %s von %s Terminen hat mindestens eine Canary-Anlage keinen Score (sie zählt dort als nicht negativ, z. B. vor ihrem Kursbeginn); erster solcher Termin %s.
+eingabe	k.canary_leer	tactical_rotation: Canary-Spalte(n) %s ohne Kurs (kein endlicher Wert).
+eingabe	b9.spread_max	%s: spread muss kleiner als 200 sein (voller Bid-Ask-Spread in Prozent; ab 200 %% wäre der Verkaufskurs null oder negativ).
+eingabe	b9.spread_hoch	%s: spread über 20 ist ungewöhnlich hoch (voller Bid-Ask-Spread in Prozent, z. B. 0.1 für 0,1 %%); bitte prüfen.
+eingabe	b9.signal_bnh	asset_config: signal_buy und signal_sell haben bei trading = "bnh" keine Wirkung (Signale nur mit trading = "signal").
+eingabe	b9.deliverable_ohne	asset_config: deliverable = TRUE hat bei asset_class = "%s" keine Wirkung (nur bei etn und etc ohne eigenes tax_regime).
+eingabe	b9.wrap_lang	%s: wrap = TRUE: eine Kohorte (%d Monate) ist länger als die Daten (%d Monatsrenditen) und würde dieselben Renditen mehrfach durchlaufen; years kürzen oder längere Daten verwenden.
+eingabe	b9.laufzeit_lang	%s: die Laufzeit aus years bzw. periods (%d Perioden) ist länger als die Pfade (%d Perioden); gerechnet wird mit der Pfadlänge.
+eingabe	b9.compare_tage	plot.SimLevResult: compare muss ein SimLevResult über dieselben Tage wie x sein (anderes Datum am Tag %d: %s statt %s); NULL = kein Vergleich.
+eingabe	b9.rexpr_bytes	RExpr: Byte-Texte (numpy-Typ "S") werden in Regeltexten nicht unterstützt; vorher in Text umwandeln (z. B. x.astype(str) oder .str.decode("utf-8")).
+eingabe	b9.sens_metric	%s: metric = "%s" ist keine Spalte des Ergebnisses; möglich: %s.
+eingabe	b9.pwr_negativ	%s: Hinweis: %s Pfad(e) mit negativer PWR; das Zielvermögen (legacy) ist dort nur mit Einzahlungen erreichbar.
+eingabe	b9.pwr_ueberlauf	%s: Hinweis: %s Pfad(e) ohne PWR (NA): Produkt oder Summe der Renditen ist nicht als Zahl darstellbar (Überlauf).

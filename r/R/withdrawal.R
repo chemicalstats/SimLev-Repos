@@ -152,7 +152,7 @@
 #'     \item{"abw"}{Amortisation: reale vorschuessige Annuitaet \eqn{(P_{real} - fv / (1+r)^n) \cdot PMT(r, n)} ueber n = Restjahre mit r = \code{exp_return}/100 und Zielvermoegen \code{fv}; nicht negativ.}
 #'     \item{"cape"}{\eqn{(cape_a/100 + cape_b / CAPE) \cdot P} mit dem CAPE zu Beginn des Planjahres (CAPE <= 0: nur \code{cape_a}). Standard \code{cape_a} = 1,75, \code{cape_b} = 0,5 (ERN); CAPE-Reihe noetig (Argument \code{cape} in [withdrawal_cohorts()] bzw. [withdrawal_paths()]).}
 #'     \item{"sensible"}{Erstes Jahr \eqn{rate \cdot P_1}; danach diese Erstentnahme real (inflationiert) plus \code{extra} Prozent (10) des realen Depotzuwachses seit der Vorjahresentnahme (nur Zuwaechse).}
-#'     \item{"hebeler"}{Autopilot II: \eqn{\lambda W_{t-1}(1+\pi) + (1-\lambda) PMT(r, n) \cdot P} mit \eqn{\lambda} = \code{smoothing}/100 (Standard 75), r = \code{exp_return}/100, n = Restjahre; im ersten Jahr nur die Annuitaet.}
+#'     \item{"hebeler"}{Autopilot II: \eqn{\lambda W_{t-1}(1+\pi) + (1-\lambda) PMT(r, n) \cdot P} mit \eqn{\lambda} = \code{smoothing}/100 (Standard 75), r = \code{exp_return}/100, n = Restjahre; im ersten Jahr nur die Annuitaet, im letzten Planjahr hoechstens das Depot (seit 1.7.0).}
 #'   }
 #' @param rate Entnahmerate in Prozent (4 = 4 % des Depots; Standard 4;
 #'   zulaessig 0 bis 100): Anfangsrate (\code{constant}, \code{guyton_klinger},
@@ -160,8 +160,10 @@
 #'   (\code{percent}, \code{vanguard}, \code{floor_ceiling}, \code{clyatt},
 #'   \code{endowment}). Von \code{one_over_n}, \code{vpw}, \code{abw},
 #'   \code{cape} und \code{hebeler} nicht genutzt. Werte zwischen 0 und 0,2
-#'   loesen bei \code{constant}, \code{percent}, \code{vanguard} und
-#'   \code{guyton_klinger} eine Warnung aus (vermutlich Anteil statt Prozent).
+#'   loesen bei allen neun Regeln, die \code{rate} nutzen (\code{constant}, \code{percent}, \code{vanguard},
+#'   \code{guyton_klinger}, \code{floor_ceiling}, \code{clyatt}, \code{ratchet},
+#'   \code{endowment} und \code{sensible}),
+#'   eine Warnung aus (vermutlich Anteil statt Prozent).
 #' @param ceiling,floor Obere bzw. untere Schranke in Prozent (>= 0), Bedeutung
 #'   je Regel: \code{vanguard} = maximale reale Erhoehung / Senkung gegenueber
 #'   dem Vorjahr (Standard 5 / 2,5); \code{guyton_klinger} = Abstand der
@@ -195,7 +197,8 @@
 #'   1,75 %) und Faktor auf 1 / CAPE als Anteil (Standard 0.5; bei CAPE 25
 #'   also 0.5 / 25 = 0.02 = 2 %).
 #' @param ratchet_threshold \code{ratchet}: Faktor auf das reale Startdepot
-#'   (Standard 1.5 = 150 %), ab dem erhoeht wird.
+#'   (Standard 1.5 = 150 %), ab dem erhoeht wird; eine Zahl > 0 (seit 1.7.0 ist 0
+#'   ein Fehler).
 #' @param ratchet_gap \code{ratchet}: Mindestabstand zwischen Erhoehungen in
 #'   Jahren (Standard 3). Seit 1.6.4 hoechstens 100.
 #' @param extra \code{sensible}: Anteil des realen Depotzuwachses in Prozent
@@ -213,6 +216,13 @@
 #'   nicht gespeichert). Ausgabe mit \code{print()}.
 #' @section Quellen und Abweichungen:
 #' \describe{
+#'   \item{\code{constant}}{Nach Bengen (1994) und der Trinity-Studie (Cooley, Hubbard & Walz 1998): Erstentnahme \eqn{rate \cdot P_1}, danach real konstant. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+#'   \item{\code{percent}}{Fester Anteil des aktuellen Depots (ohne eigene Literaturquelle); Umsetzung wie unter \code{type}.}
+#'   \item{\code{vanguard}}{Nach Vanguard Dynamic Spending (Daga u. a. 2021): Rate auf das aktuelle Depot, die reale Veraenderung gegenueber der Vorjahresentnahme begrenzt. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+#'   \item{\code{guyton_klinger}}{Nach Guyton & Klinger (2006): Withdrawal-, Capital-Preservation- und Prosperity-Rule wie unter \code{type}. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+#'   \item{\code{floor_ceiling}}{Nach Bengen (2001): Rate auf das aktuelle Depot zwischen Unter- und Obergrenze der realen Erstentnahme. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+#'   \item{\code{ratchet}}{Nach Kitces (2015): real konstant, Erhoehung um \code{raise} Prozent, wenn das reale Depot \code{ratchet_threshold} mal das Startdepot uebersteigt. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+#'   \item{\code{vpw}}{Nach Bogleheads Wiki, Variable percentage withdrawal: Annuitaet des Depots ueber die Jahre bis \code{max_age}. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
 #'   \item{\code{clyatt}}{Nach Clyatt (2005): jedes Jahr \code{rate} des
 #'     aktuellen Depots, mindestens \code{floor95} Prozent der
 #'     Vorjahresentnahme, nominal; Kuerzungen in Folgejahren verketten sich
@@ -291,9 +301,10 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   type <- match.arg(type)
   # jede Zahl einzeln, endlich (bzw. Inf, wo erlaubt) und im zulaessigen Bereich; Meldungen ohne den Eingabewert
   # (seit 1.6.4)
-  chk <- function(x, arg, lo = -Inf, hi = Inf, what, inf_ok = FALSE, null_ok = FALSE) {
+  chk <- function(x, arg, lo = -Inf, hi = Inf, what, inf_ok = FALSE, null_ok = FALSE, lo_open = FALSE) {
     if (is.null(x) && null_ok) return(invisible(NULL))
-    if (!is.numeric(x) || length(x) != 1L || is.na(x) || (!inf_ok && !is.finite(x)) || x < lo || x > hi)
+    if (!is.numeric(x) || length(x) != 1L || is.na(x) || (!inf_ok && !is.finite(x)) || x < lo || x > hi ||
+        (lo_open && x == lo))
       chk_stop("b1.m_chk", arg, what)
   }
   if (!is.numeric(rate) || length(rate) != 1L || !is.finite(rate) || rate < 0 || rate > 100)
@@ -321,7 +332,7 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   chk(fv, "fv", 0, what = "ein Geldbetrag >= 0 (reales Zielverm\u00f6gen)")
   chk(cape_a, "cape_a", 0, 100, what = "eine Zahl von 0 bis 100 in Prozent (z. B. 1.75)")
   chk(cape_b, "cape_b", 0, what = "eine Zahl >= 0 (Faktor auf 1 / CAPE, z. B. 0.5)")
-  chk(ratchet_threshold, "ratchet_threshold", 0, what = "ein Faktor > 0 (z. B. 1.5 = 150 %)")
+  chk(ratchet_threshold, "ratchet_threshold", 0, what = "ein Faktor > 0 (z. B. 1.5 = 150 %)", lo_open = TRUE)   # seit 1.6.7: 0 abgelehnt
   chk(ratchet_gap, "ratchet_gap", 0, what = "eine Zahl von Jahren >= 0 (z. B. 3)")
   chk_max(ratchet_gap, SL_MAX_JAHRE, "withdrawal_rule", "ratchet_gap")   # seit 1.6.4
   chk(extra, "extra", 0, 100, what = "eine Zahl von 0 bis 100 in Prozent (z. B. 10)")
@@ -349,7 +360,7 @@ withdrawal_rule <- function(type = names(.wd_rules), rate = 4,
   ceiling <- ceiling %||% dflt$ceiling
   floor <- floor %||% dflt$floor
   smoothing <- smoothing %||% (if (type == "hebeler") 75 else 70)
-  exp_return <- exp_return %||% (5.0 * stock_share / 100 + 1.9 * (1 - stock_share / 100))
+  exp_return <- exp_return %||% .wd_rv(0, numeric(0), stock_share, 1L)   # seit 1.6.7 im Kern (op 57 Art 0)
   structure(list(type = type, rate = rate, ceiling = ceiling, floor = floor, cut = cut, raise = raise,
                  cpr_years = cpr_years, inflation_cap = inflation_cap, skip_inflation = skip_inflation,
                  smoothing = smoothing, exp_return = exp_return, age = age, max_age = max_age,
@@ -387,6 +398,9 @@ print.withdrawal_rule <- function(x, ...) {
 }
 .wd_fmt_betrag <- function(v) if (is.finite(v) && v == round(v) && abs(v) < 1e15) sprintf("%.0f", v) else sprintf("%.15g", v)
 
+# Rechnungen der Entnahme im Kern (seit 1.6.7; research_vec op 57, Arten in core/research_core_impl.h)
+.wd_rv <- function(art, x, par, nout) .research_vec(57L, as.double(x), c(art, par), nout)
+
 #' Parametervektor fuer den C++-Kern (Reihenfolge = enum P_* in core/withdrawal_core_impl.h)
 #' @keywords internal
 #' @noRd
@@ -413,15 +427,12 @@ print.withdrawal_rule <- function(x, ...) {
 .wd_ppy <- function(frequency) switch(frequency, year = 1L, quarter = 4L, month = 12L,
                                       stop(chk_msg("b1.m_wd_ppy")))
 
-#' Perioden-Kennzahl aus einer Tagesreihe ueber Kalendergrenzen
+#' Perioden-Kennzahl aus einer Tagesreihe ueber Kalendergrenzen (letzte Zeile je Periode; seit 1.6.7 im Kern
+#' sl_kal_period_last, leere Daten: integer(0), bis 1.6.6 1)
 #' @keywords internal
 #' @noRd
-.period_ends <- function(dates, frequency) {
-  key <- switch(frequency, year = format(dates, "%Y"),
-                quarter = paste(format(dates, "%Y"), (as.integer(format(dates, "%m")) - 1L) %/% 3L),
-                month = format(dates, "%Y-%m"))
-  which(c(key[-1] != key[-length(key)], TRUE))
-}
+.period_ends <- function(dates, frequency)
+  .Call(C_sl_kal_period_last, as.vector(as.double(unclass(dates))), match(frequency, c("month", "quarter", "year")) + 1L)
 
 
 #' Historische Entnahme-Kohorten bilden
@@ -559,34 +570,32 @@ withdrawal_cohorts <- function(data, price = "value", inflation = NULL, years = 
   data$date <- .to_date(data$date, "withdrawal_cohorts: data$date")
   if (anyNA(data$date)) chk_stop("spalte_na", fn, "date", "")   # seit 1.6.4 (bisher R-Rohfehler)
   data <- data[order(data$date), , drop = FALSE]
+  # seit 1.6.7 Lueckenregel: Zeilen vor dem ersten Kurs (und dem ersten Wert einer Inflationsspalte) entfallen mit
+  # Hinweis (bis 1.6.6 rueckwaerts gefuellt: Kohorten vor dem ersten Kurs mit erfundenen Renditen)
+  ok0 <- !is.na(as.numeric(data[[price]]))
+  if (is.character(inflation)) ok0 <- ok0 & !is.na(as.numeric(data[[inflation]]))
+  f0 <- which(ok0)[1L]
+  if (!is.na(f0) && f0 > 1L) {
+    message(chk_msg("kal.wd_vor", fn, f0 - 1L, format(data$date[f0])))
+    data <- data[f0:nrow(data), , drop = FALSE]
+  }
   dates <- data$date
-  px <- .fill_na(as.numeric(data[[price]]), "locf")
-  ends <- .period_ends(dates, "month")                     # Monatsraster als Basis
-  mdates <- dates[ends]; mpx <- px[ends]
-  mi <- as.integer(format(mdates, "%Y")) * 12L + as.integer(format(mdates, "%m"))
-  gap <- which(diff(mi) != 1L)
-  if (length(gap))
-    stop(chk_msg("m.withdrawal_cohorts_2", format(mdates[gap[1]]), format(mdates[gap[1] + 1L]), if (stats::median(diff(mi)) >= 12) paste0(" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten ",
+  # seit 1.6.7 im Kern (sl_wd_monthly, core/slc_wd.cpp): Monatsenden (letzter Wert je Kalendermonat, fehlende Werte
+  # fortgeschrieben), Prüfungen als Codes (Monatslücke, seit 1.6.5 Kurs- und Indexniveau endlich und > 0, Monatsfaktor
+  # der Rate), Preisindex (Rate in Prozent p. a. über die Kalendertage, Zahl ab dem ersten Monatsende) und die
+  # Monatsquotienten; die Meldungen stehen hier
+  num_col <- function(a) if (is.null(a)) NULL else as.numeric(data[[a]])
+  k <- .Call(C_sl_wd_monthly, as.numeric(dates), as.numeric(data[[price]]),
+             if (is.null(inflation)) 0L else if (infl_rate) 2L else if (is.character(inflation)) 1L else 3L,
+             if (is.character(inflation)) num_col(inflation), if (is.numeric(inflation)) as.numeric(inflation) else 0,
+             num_col(cape), num_col(base_rate))
+  mdates <- dates[k[[1]]]
+  if (k[[6]] == 1L)
+    stop(chk_msg("m.withdrawal_cohorts_2", format(mdates[k[[7]]]), format(mdates[k[[7]] + 1L]), if (k[[8]]) paste0(" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten ",
                                                            "an withdrawal_simulation() \u00fcbergeben)") else ""))
-  # seit 1.6.5: verwendete Monatsendkurse und Preisindexwerte endlich und > 0 (bis 1.6.4 still Inf/NaN bzw.
-  # negative Renditen, Fehler erst in withdrawal_simulation() unter anderem Namen)
-  .wd_check_level(mpx, mdates, price, fn)
-  if (is.character(inflation) && !infl_rate) .wd_check_level(.fill_na(as.numeric(data[[inflation]]), "locf")[ends], mdates, inflation, fn)
-  cpi <- if (is.null(inflation)) rep(1, length(ends))
-         else if (infl_rate) {                             # Rate in Prozent p. a. ueber die Kalendertage
-           v <- .fill_na(as.numeric(data[[inflation]]), "locf")
-           lv <- cumprod(c(1, (1 + v[-1] / 100)^(as.numeric(diff(dates)) / 365.25)))[ends]
-           f <- lv[-1] / lv[-length(lv)]
-           if (any(!is.finite(f) | f <= 0))
-             chk_stop("rs.rate_monat", fn, inflation)
-           lv
-         }
-         else if (is.character(inflation)) .fill_na(as.numeric(data[[inflation]]), "locf")[ends]
-         else (1 + inflation / 100)^(as.numeric(mdates - mdates[1]) / 365.25)
-  capev <- if (!is.null(cape)) .fill_na(as.numeric(data[[cape]]), "locf")[ends] else NULL
-  brv <- if (!is.null(base_rate)) .fill_na(as.numeric(data[[base_rate]]), "locf")[ends] else NULL
-  mret <- mpx[-1] / mpx[-length(mpx)]; minf <- cpi[-1] / cpi[-length(cpi)]
-  nm <- length(mret)
+  if (k[[6]] == 2L || k[[6]] == 3L) chk_stop("b1.niveau", fn, if (k[[6]] == 2L) price else inflation, format(mdates[k[[7]]]))
+  if (k[[6]] == 4L) chk_stop("rs.rate_monat", fn, inflation)
+  nm <- length(k[[2]])
   ppy <- .wd_ppy(frequency); mpp <- 12L / ppy
   # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (bis 1.6.3
   # jede Zahl > 0, die ganze Perioden ergab, z. B. 2.5 bei Monaten)
@@ -594,33 +603,19 @@ withdrawal_cohorts <- function(data, price = "value", inflation = NULL, years = 
   # seit 1.6.5: Kohortenlaenge wahlweise in Perioden von frequency (periods; years dann nur 30)
   .chk_periods(years, periods, fn, ppy = ppy)
   len_m <- if (is.null(periods)) as.integer(round(years * 12)) else as.integer(periods * mpp)
-  # seit 1.6.4 ohne volle Monatsrendite auch bei step = "year" die Meldung unten (bis dahin R-Rohfehler
-  # "wrong sign in 'by' argument" von seq)
-  starts <- if (step == "month") seq_len(nm) else if (nm >= 1L) seq(1L, nm, by = 12L) else integer(0)
-  if (!wrap) starts <- starts[starts + len_m - 1L <= nm]
+  # seit 1.6.7: mit wrap keine Kohorte, die laenger als die Daten ist (sie liefe mehrfach durch dieselben Renditen)
+  if (wrap && len_m > nm) chk_stop("b9.wrap_lang", fn, len_m, nm)
+  # seit 1.6.7 im Kern (sl_wd_cohorts): Starts je Monat bzw. alle 12 Monate (ohne wrap nur vollstaendige), Monate je
+  # Kohorte modulo nm, Produkt je Periode (wie prod(): long double), CAPE und Basiszins zu Periodenbeginn (seit 1.6.7
+  # auch bei Kohorten von einem Monat; bis 1.6.6 dort der R-Rohfehler "incorrect number of dimensions")
+  co <- .Call(C_sl_wd_cohorts, k[[2]], k[[3]], k[[4]], k[[5]], len_m, as.integer(mpp), step == "year", wrap)
+  starts <- co[[1]]
+  # seit 1.6.4 ohne volle Monatsrendite auch bei step = "year" die Meldung (bis dahin R-Rohfehler "wrong sign in 'by'
+  # argument" von seq)
   if (!length(starts)) chk_stop("rs.kohorte_kurz", fn)
-  take <- function(v, s) v[((s - 1L + seq_len(len_m) - 1L) %% nm) + 1L]
-  agg <- function(m) {                                     # Monate -> Perioden (Produkt)
-    if (mpp == 1L) return(m)
-    .wd_annual_prod(m, mpp)   # seit 1.6.3 im Kern (sl_r_prod wie prod(): long double, Abschneiden); Form: matrix() unten
-  }
-  R <- agg(vapply(starts, function(s) take(mret, s), numeric(len_m)))
-  I <- agg(vapply(starts, function(s) take(minf, s), numeric(len_m)))
-  pick_start <- function(v) if (is.null(v)) NULL else {
-    m <- vapply(starts, function(s) take(v[-length(v)], s), numeric(len_m))
-    m[seq(1L, len_m, by = mpp), , drop = FALSE]            # Wert zu Periodenbeginn
-  }
-  structure(list(returns = matrix(R, ncol = length(starts)), inflation = matrix(I, ncol = length(starts)),
-                 cape = pick_start(capev), base_rate = pick_start(brv),
+  structure(list(returns = co[[2]], inflation = co[[3]], cape = co[[4]], base_rate = co[[5]],
                  frequency = frequency, start_dates = mdates[starts], historical = TRUE, wrap = wrap,
                  source = price), class = "withdrawal_paths")
-}
-
-# Kurs- bzw. Indexniveaus: vorhandene Werte endlich und > 0, sonst Fehler mit Spalte und erstem Datum (seit 1.6.5)
-.wd_check_level <- function(v, dates, col, fn) {
-  b <- which(!is.na(v) & (!is.finite(v) | v <= 0))
-  if (length(b)) chk_stop("b1.niveau", fn, col, format(dates[b[1]]))
-  invisible(TRUE)
 }
 
 #' Zeitgewichteter Wertindex eines Simulationsergebnisses
@@ -657,35 +652,29 @@ withdrawal_cohorts <- function(data, price = "value", inflation = NULL, years = 
 result_index <- function(x, base = 100) {
   if (!inherits(x, "SimLevResult")) chk_stop("klasse", "result_index", "x", "simulation()")
   chk_num1(base, "result_index", "base", lo = 0, lo_open = TRUE)   # Startwert des Index (seit 1.6.4 geprueft)
-  w <- as.numeric(x$worth)
-  fl <- vapply(x$report, function(a) as.numeric(a$flows), numeric(length(w)))
+  w <- as.numeric(x$worth); n <- length(w)
   # seit 1.6.5: ein Tag mit mehreren Assets ergibt einen Vektor je Asset; Summe wie bei mehreren Tagen
   # (bis 1.6.4 eine Zeile je Asset)
-  fl <- if (is.matrix(fl)) rowSums(fl) else if (length(w) == 1L) sum(fl) else as.numeric(fl)
-  if (length(x$twr_index) == length(w)) {
-    idx <- as.numeric(x$twr_index)              # zeitgewichteter Index der Engine (bitgleich zu ttwror)
-  } else {
-    # aeltere Ergebnisse ohne twr_index: Zahlung zum Tagesende (ohne Kaufkosten exakt)
-    g <- c(1, (w[-1] - fl[-1]) / w[-length(w)])
-    g[!is.finite(g)] <- 1
-    idx <- cumprod(g)
-  }
-  data.frame(date = as.Date(x$dates), value = base * idx, worth = w, flows = fl)
+  fl <- vapply(x$report, function(a) as.numeric(a$flows), numeric(n))
+  tw <- if (length(x$twr_index) == n) as.numeric(x$twr_index) else numeric(0)   # zeitgewichteter Index der Engine
+  # seit 1.6.7 im Kern (research_vec op 37): Summe der Zahlungen je Tag, Index der Engine bzw. bei aelteren Ergebnissen
+  # ohne twr_index Zahlung zum Tagesende (ohne Kaufkosten exakt), base * Index
+  o <- .research_vec(37L, c(w, fl, tw), c(n, length(fl) %/% max(n, 1L), length(tw), 0, base), 2 * n)
+  data.frame(date = as.Date(x$dates), value = o[seq_len(n)], worth = w, flows = o[n + seq_len(n)])
 }
 
 #' Periodenenden als Jahrestage ab Startdatum
 #' @keywords internal
 #' @noRd
-.anniv_ends <- function(dates, frequency) {
+.anniv_ends <- function(dates, frequency, who = NULL) {
   # Jahres-, Quartals- bzw. Monatstage ab dem Startdatum, je vom Start aus gezaehlt und auf das Monatsende
-  # begrenzt (Start 31.01.: 29.02., 31.03., 30.04.; Start 29.02.: 28.02. des Folgejahres)
-  step <- switch(frequency, year = 12L, quarter = 3L, month = 1L)
-  d0 <- as.Date(dates[1]); d1 <- as.Date(dates[length(dates)])
-  lt0 <- as.POSIXlt(d0); lt1 <- as.POSIXlt(d1)
-  nm <- (lt1$year - lt0$year) * 12L + lt1$mon - lt0$mon
-  tg <- .add_months(d0, seq(0L, nm %/% step * step, by = step))
-  tg <- tg[tg <= d1]
-  unique(findInterval(as.numeric(tg), as.numeric(dates)))
+  # begrenzt (Start 31.01.: 29.02., 31.03., 30.04.; Start 29.02.: 28.02. des Folgejahres); seit 1.6.7 im Kern
+  # (sl_kal_anniv_ends, core/slc_kal.cpp). Seit 1.6.7 mit who: Abbruch, wenn Zeilen groeber als frequency sind (Ziele
+  # fallen auf dieselbe Zeile; bis 1.6.6 still zusammengelegt)
+  e <- .Call(C_sl_kal_anniv_ends, as.vector(as.double(unclass(dates))), switch(frequency, year = 12L, quarter = 3L, month = 1L))
+  nz <- attr(e, "n_zus"); attr(e, "n_zus") <- NULL
+  if (!is.null(who) && nz > 0) chk_stop("kal.pfad_grob", who, frequency, nz)
+  e
 }
 
 #' Pfade in Perioden-Renditen fuer Entnahmen umwandeln
@@ -764,10 +753,12 @@ result_index <- function(x, base = 100) {
 #' @param dates,start Nur bei \code{bootstrap_result}: Kalender der
 #'   Pfadzeilen. \code{dates} = Date-Vektor (oder in Date umwandelbar) mit
 #'   genau einem Datum je Pfadzeile, streng aufsteigend;
-#'   \code{NULL} (Standard) = taegliche Kalenderdaten ab \code{start}
-#'   (Standard \code{"2000-01-01"}), d. h. jede Pfadzeile zaehlt als ein
-#'   Kalendertag. Fuer Pfade aus Handelstagen passende \code{dates} angeben
-#'   (siehe [bootstrap_data()]).
+#'   \code{NULL} (Standard) = seit 1.7.0 eine Pfadzeile je Handelstag im
+#'   Kalender der Daten ab \code{start} (Standard \code{"2000-01-01"}; ohne
+#'   Datum der Daten Montag bis Freitag; bis 1.6.6 Kalendertage), mit
+#'   Hinweis; siehe [bootstrap_data()]. Liegen
+#'   die Zeilen weiter auseinander als \code{frequency}, bricht die Funktion
+#'   seit 1.7.0 ab (bis 1.6.6 still zusammengelegt).
 #'   \code{start} ist ein einzelnes Datum (Date oder Text \code{"JJJJ-MM-TT"}, keine Zahl).
 #' @param cape Nur bei \code{bootstrap_result}: optional Name einer im Pfad vorhandenen
 #'   Pfadspalte mit CAPE-Werten (Wert zu Periodenbeginn) fuer die Regel
@@ -833,7 +824,8 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
   infl_from <- function(n_per, n_paths, ends_dates) {
     if (is.null(inflation)) return(matrix(1, n_per, n_paths))
     if (!is.numeric(inflation)) return(NULL)
-    matrix((1 + inflation / 100)^(as.numeric(diff(ends_dates)) / 365.25), n_per, n_paths)
+    # seit 1.6.7 im Kern (sl_wd_infl_const): (1 + inflation / 100)^(Tage der Periode / 365.25)
+    matrix(.Call(C_sl_wd_infl_const, as.numeric(ends_dates), as.numeric(inflation)), n_per, n_paths)
   }
   # vapply(..., numeric(L)) als Matrix L x Pfade; bei L = 1 liefert vapply einen Vektor, den as.matrix bis 1.6.3 zu
   # einer Spalte machte (Pfade und Perioden vertauscht); seit 1.6.4 eine Zeile mit den Namen als Spaltennamen
@@ -868,11 +860,11 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
   if (is.list(x) && !inherits(x, "bootstrap_result") && length(x) && all(vapply(x, inherits, TRUE, "SimLevResult"))) {
     if (is.character(inflation)) chk_stop("rs.liste_infl", fn)
     idx <- lapply(x, result_index)
-    ends <- .anniv_ends(idx[[1]]$date, frequency)
+    ends <- .anniv_ends(idx[[1]]$date, frequency, fn)
     if (length(ends) < 2) chk_stop("rs.ergebnisse_kurz", fn)
     R <- vapply(idx, function(d) {
       if (nrow(d) != nrow(idx[[1]])) chk_stop("rs.ergebnisse_laenge", fn)
-      v <- d$value[ends]; v[-1] / v[-length(v)] }, numeric(length(ends) - 1L))
+      .Call(C_sl_wd_path_periods, NULL, ends, 0L, as.double(d$value))[[1]] }, numeric(length(ends) - 1L))
     R <- vmat(R, length(ends) - 1L)
     return(mk(R, infl_from(nrow(R), ncol(R), idx[[1]]$date[ends]), NULL, NULL, "results"))
   }
@@ -882,29 +874,32 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
   P1 <- x$paths[[1]]
   if (!column %in% colnames(P1)) chk_stop("rs.spalte_pfad", fn, column, paste(colnames(P1), collapse = ", "))
   if (!is.null(cape) && !cape %in% colnames(P1)) chk_stop("e3.pfadspalte", fn, cape, "cape", paste(colnames(P1), collapse = ", "))
-  if (is.null(dates)) dates <- seq.Date(start, by = "day", length.out = nrow(P1))
+  # seit 1.6.7: Tage der Pfadzeilen ohne dates aus dem Kern (sl_kal_pfadtage: eine Pfadzeile = ein Handelstag im
+  # Kalender der Daten, sonst Montag bis Freitag; bis 1.6.6 Kalendertage ab start)
+  if (is.null(dates)) day <- .pfad_tage(nrow(P1), start, x$calendar, fn)
   else {
     dates <- .to_date(dates, "dates")
     if (length(dates) != nrow(P1))
       chk_stop("rs.dates_pfade", fn, length(dates), nrow(P1))
     if (anyNA(dates) || is.unsorted(dates, strictly = TRUE)) chk_stop("ut2.dates_streng", "withdrawal_paths")
+    day <- as.numeric(dates)
   }
-  ends <- .anniv_ends(dates, frequency)
+  ends <- .anniv_ends(day, frequency, fn)
   if (length(ends) < 2) chk_stop("rs.pfade_kurz", fn)
-  per <- function(v) v[ends[-1]] / v[ends[-length(ends)]]
-  R <- vmat(vapply(x$paths, function(P) per(P[, column]), numeric(length(ends) - 1L)), length(ends) - 1L)
-  I <- infl_from(nrow(R), ncol(R), dates[ends])
+  # seit 1.6.7 im Kern (sl_wd_path_periods): Quotient der Werte an den Periodenenden (mode 0), Rate p. a. als Niveau
+  # ueber die Kalendertage (1), Wert zu Periodenbeginn (2); bad = ein Wert nicht endlich oder <= 0
+  per <- function(v, mode = 0L) .Call(C_sl_wd_path_periods, day, ends, mode, as.double(v))
+  R <- vmat(vapply(x$paths, function(P) per(P[, column])[[1]], numeric(length(ends) - 1L)), length(ends) - 1L)
+  I <- infl_from(nrow(R), ncol(R), day[ends])
   if (is.null(I)) {
     if (!inflation %in% colnames(P1)) chk_stop("rs.aux_pfad", fn, inflation, paste(colnames(P1), collapse = ", "))
     kind <- aux_kind(x$config)
     if (!is.null(kind)) inflation_type <- if (kind == "level") "level" else "rate_pa"
     I <- vmat(vapply(x$paths, function(P) {
       if (inflation_type == "rate_pa") {
-        v <- P[, inflation]
-        r <- per(cumprod(c(1, (1 + v[-1] / 100)^(as.numeric(diff(dates)) / 365.25))))
-        if (any(!is.finite(r) | r <= 0))
-          chk_stop("rs.rate_periode", fn, inflation)
-        return(r)
+        r <- per(P[, inflation], 1L)
+        if (r[[2]]) chk_stop("rs.rate_periode", fn, inflation)
+        return(r[[1]])
       }
       # Niveau: kumulierte Zeilenverhaeltnisse der gezogenen Zeilen (Originalwerte springen an Blockgrenzen);
       # bei aux_type "level" steht dieses Niveau bereits in der Pfadspalte
@@ -914,12 +909,11 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
            else if (x$method %in% c("wild", "reset")) P[, inflation]
            else stop(chk_msg("m.per", inflation, x$method))
       r <- per(v)
-      if (any(!is.finite(r) | r <= 0))
-        chk_stop("rs.niveau", fn, inflation)
-      r
+      if (r[[2]]) chk_stop("rs.niveau", fn, inflation)
+      r[[1]]
     }, numeric(length(ends) - 1L)), length(ends) - 1L)
   }
-  C <- if (!is.null(cape)) vmat(vapply(x$paths, function(P) P[ends[-length(ends)], cape], numeric(length(ends) - 1L)),
+  C <- if (!is.null(cape)) vmat(vapply(x$paths, function(P) per(P[, cape], 2L)[[1]], numeric(length(ends) - 1L)),
                                 length(ends) - 1L) else NULL
   mk(R, I, C, x$weights, column)
 }
@@ -946,7 +940,12 @@ withdrawal_paths <- function(x, column = NULL, strategy = NULL, inflation = NULL
 #'   mit Median unter 0.5, negativen oder nicht endlichen Werten ist ein
 #'   Fehler.
 #' @return Numerischer Vektor der PWR je Pfad in Prozent des Startvermoegens
-#'   (4 = 4 % je Jahr).
+#'   (4 = 4 % je Jahr). Randfaelle: Die PWR ist negativ, wenn das Zielvermoegen nur mit
+#'   Einzahlungen erreichbar waere (z. B. legacy 0,5 und Totalverlust im 2. von
+#'   5 Jahren; Hinweis); bei legacy = 0 hat die Rendite des letzten Jahres
+#'   keinen Einfluss (das Depot ist zu dessen Beginn aufgebraucht). Ist Produkt
+#'   oder Summe der Renditen nicht als Zahl darstellbar (Ueberlauf), ist die
+#'   PWR NA (Hinweis).
 #' @seealso [withdrawal_simulation()] (Spalte \code{pwr} in \code{paths}),
 #'   [withdrawal_max_rate()], [withdrawal_cohorts()]
 #' @examples
@@ -973,6 +972,11 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
   # seit 1.6.5: Totalverlust im letzten Jahr mit legacy > 0: Erbe nicht erreichbar, PWR NA mit Hinweis
   na_ <- if (legacy > 0) sum(R[nrow(R), ] == 0) else 0L
   if (na_) message(chk_msg("b1.pwr_legacy", "withdrawal_perfect_rate", na_))
+  # seit 1.6.7: negative PWR (Ziel nur mit Einzahlungen erreichbar) und Ueberlauf (NA) mit Hinweis
+  neg_ <- sum(!is.na(core$pwr) & core$pwr < 0)
+  if (neg_) message(chk_msg("b9.pwr_negativ", "withdrawal_perfect_rate", neg_))
+  ov_ <- sum(is.na(core$pwr)) - na_
+  if (ov_ > 0) message(chk_msg("b9.pwr_ueberlauf", "withdrawal_perfect_rate", ov_))
   stats::setNames(core$pwr, colnames(R))                  # wie apply(R, 2, ...): Namen der Spalten
 }
 
@@ -981,15 +985,34 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' @noRd
 .annual_real <- function(wp) {
   ppy <- .wd_ppy(wp$frequency)
-  real <- wp$returns / wp$inflation
-  if (ppy == 1L) return(real)
-  np <- nrow(real); ny <- np %/% ppy
-  if (!is.matrix(real) || ny < 1L || !ncol(real))
-    return(apply(real[seq_len(ny * ppy), , drop = FALSE], 2, function(col) apply(matrix(col, nrow = ppy), 2, prod)))
-  # Produkt je Jahr im Kern (wd_annual_prod); immer eine Matrix Jahre x Pfade mit den Spaltennamen (seit 1.6.4:
-  # bis 1.6.3 bei einem Jahr ein Vektor wie apply(), den withdrawal_perfect_rate() als einen Pfad las)
-  A <- .wd_annual_prod(real, ppy)
-  dn <- dimnames(real)[2L]
+  R <- wp$returns; I <- wp$inflation
+  # seit 1.6.7 im Kern (op 57 Art 14): Quotienten je Periode und Produkt je Jahr (wie wd_annual_prod). Renditen und
+  # Inflation gleicher Form (Zeilen und Spalten wie NROW/NCOL; bis 1.6.6 rechnete R mit Wiederverwendung der
+  # kuerzeren, Python und Julia mit Ausdehnung der Achsen). Randformen seit 1.6.7 in allen Sprachen gleich: ein Vektor
+  # ist ein Pfad (bis 1.6.6 mit Perioden ein Rohfehler), Tabellen wie Matrizen (as.matrix; bis 1.6.6 bei einem Jahr ein
+  # Wert fuer alle Spalten), Felder mit mehr als zwei Dimensionen mit der Meldung von withdrawal_perfect_rate()
+  if (is.matrix(R) && is.matrix(I) && is.double(R) && is.double(I) && identical(dim(R), dim(I))) {
+    Rm <- R; Im <- I                                        # Matrizen aus withdrawal_paths() und withdrawal_simulation()
+  } else {
+    Rm <- as.matrix(R); Im <- as.matrix(I)
+    if (!(is.numeric(Rm) || is.logical(Rm)) || !(is.numeric(Im) || is.logical(Im)))
+      stop(simpleError("non-numeric argument to binary operator", quote(wp$returns/wp$inflation)))
+    if (NROW(R) != NROW(I) || NCOL(R) != NCOL(I))
+      chk_stop("rs.infl_passt", "withdrawal_perfect_rate", NROW(I), NCOL(I), NROW(R), NCOL(R))
+    if (length(dim(R)) > 2L || length(dim(I)) > 2L) stop(chk_msg("m.wpr_matrix"))
+  }
+  nr <- nrow(Rm); nc <- ncol(Rm)
+  ny <- if (ppy == 1L) nr else nr %/% ppy
+  A <- .wd_rv(14, c(Rm, Im), c(nr, nc, ppy), ny * nc)
+  dim(A) <- c(ny, nc)
+  dn0 <- dimnames(Rm) %||% dimnames(Im)
+  if (ppy == 1L) {
+    dimnames(A) <- dn0
+    return(A)
+  }
+  # immer eine Matrix Jahre x Pfade mit den Spaltennamen (seit 1.6.4: bis 1.6.3 bei einem Jahr ein Vektor wie apply(),
+  # den withdrawal_perfect_rate() als einen Pfad las)
+  dn <- dn0[2L]
   if (!is.null(names(dn)) || !is.null(dn[[1L]])) dimnames(A) <- c(list(NULL), dn)
   A
 }
@@ -1010,37 +1033,26 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' @keywords internal
 #' @noRd
 .wd_lots <- function(ol, report, sv, tol = 1e-12) {
-  n <- basis <- vp <- numeric(0); group <- integer(0); g <- 0L; assets <- 0; wvs <- numeric(0)
-  for (nm in .wd_held(ol, report, sv, tol)) {
-    L <- ol[[nm]]$lots; U <- sum(L$units)
-    keep <- L$units > 0; L <- L[keep, , drop = FALSE]
-    wv <- utils::tail(as.numeric(report[[nm]]$worth), 1)
-    n <- c(n, L$units / U * wv); basis <- c(basis, L$units * L$price); vp <- c(vp, L$vp)
-    group <- c(group, rep(g, nrow(L))); g <- g + 1L; assets <- assets + wv; wvs <- c(wvs, wv)
-  }
-  cash <- sv - assets
-  if (cash > tol * sv) { n <- c(n, cash); basis <- c(basis, cash); vp <- c(vp, 0); group <- c(group, g) }
-  else if (-cash > tol * sv) {
-    # Negativer Geldbestand (Rundungsrest oder ungedeckte Steuer der Ansparphase): seit 1.6.4 kein negativer
-    # Cash-Lot mehr, sondern vom ersten Verkauf abgezogen: der aelteste Lot des
-    # wertgroessten Assets wird um den Fehlbetrag gemindert (reicht er nicht, die naechsten Lots dieses Assets),
-    # Basis und Vorabpauschale anteilig; auf diesen Rest wird keine Steuer gerechnet
-    # seit 1.6.5: reicht das wertgroesste Asset nicht, die naechstgroesseren (bis 1.6.4 blieb der Rest stehen,
-    # Summe der Lots != Startwert); Gruppen danach lueckenlos
-    keep <- rep(TRUE, length(n)); rest <- -cash
-    for (ga in order(-wvs)) {
-      for (j in which(group == ga - 1L)) {
-        if (!(rest > 0)) break
-        take <- min(n[j], rest); f <- (n[j] - take) / n[j]
-        n[j] <- n[j] - take; basis[j] <- basis[j] * f; vp[j] <- vp[j] * f; rest <- rest - take
-        if (!(n[j] > 0)) keep[j] <- FALSE
-      }
-      if (!(rest > 0)) break
-    }
-    n <- n[keep]; basis <- basis[keep]; vp <- vp[keep]; group <- group[keep]
-    group <- match(group, unique(group)) - 1L
-  }
-  list(n = n, basis = basis, vp = vp, group = group)
+  # seit 1.6.7 im Kern (core/withdrawal_core_impl.h, wd_lots): Negativer Geldbestand (Rundungsrest oder ungedeckte
+  # Steuer der Ansparphase) seit 1.6.4 kein negativer Cash-Lot, sondern vom ersten Verkauf abgezogen (aeltester Lot des
+  # wertgroessten Assets, dann die naechsten Lots und seit 1.6.5 die naechstgroesseren Assets; Basis und Vorabpauschale
+  # anteilig, keine Steuer auf diesen Rest; Gruppen danach lueckenlos)
+  a <- .wd_lots_in(ol, report)
+  r <- .Call(C_wd_lots, a$nl, a$units, a$price, a$vp, a$wv, as.double(sv), as.double(tol), 0L)
+  list(n = r$n, basis = r$basis, vp = r$vp, group = r$group)
+}
+
+#' Lots je Asset fuer den Kern zerlegen: Zahl der Lots, Stueck, Preis, Vorabpauschale hintereinander und der letzte
+#' Wert je Asset (NA, wenn die Wertreihe leer ist)
+#' @keywords internal
+#' @noRd
+.wd_lots_in <- function(ol, report) {
+  L <- lapply(names(ol), function(nm) ol[[nm]]$lots)
+  col <- function(k) as.double(unlist(lapply(L, function(x) as.numeric(x[[k]])), use.names = FALSE))
+  wv <- vapply(names(ol), function(nm) { w <- utils::tail(as.numeric(report[[nm]]$worth), 1); if (length(w) == 1L) w else NA_real_ }, 0,
+               USE.NAMES = FALSE)
+  list(nl = vapply(L, function(x) if (is.null(x)) 0L else nrow(x), 0L), units = col("units"), price = col("price"), vp = col("vp"),
+       wv = as.double(wv))
 }
 
 #' Am Ende der Ansparphase gehaltene Assets
@@ -1055,10 +1067,9 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' @keywords internal
 #' @noRd
 .wd_held <- function(ol, report, sv, tol = 1e-12) {
-  Filter(function(nm) {
-    L <- ol[[nm]]$lots; wv <- utils::tail(as.numeric(report[[nm]]$worth), 1)
-    nrow(L) > 0 && sum(L$units) > 0 && length(wv) == 1L && is.finite(wv) && wv > tol * sv
-  }, names(ol))
+  # seit 1.6.7 im Kern (wd_lots, nur die Auswahl)
+  a <- .wd_lots_in(ol, report)
+  names(ol)[.Call(C_wd_lots, a$nl, a$units, a$price, a$vp, a$wv, as.double(sv), as.double(tol), 1L)$held]
 }
 
 #' Ist eine Ordergebuehr gesetzt (Zahl oder list(fixed, percent, min, max))?
@@ -1093,10 +1104,24 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' aus (Steuern und Kosten aus dem Erloes bezahlt, bei unterjaehrigen
 #' Perioden auch Kursverluste im Jahr), ist das kein Fehlschlag, sofern der
 #' Jahresbetrag das Depot zu Jahresbeginn nicht uebersteigt (sonst, z. B. bei
-#' \code{hebeler} durch die Glaettung, bleibt es ein Fehlschlag). Bei allen
+#' \code{hebeler} mit einer Untergrenze \code{min_real}, bleibt es ein Fehlschlag). Bei allen
 #' anderen Regeln zaehlt jede nicht voll bezahlte Entnahme als Fehlschlag. Alle "realen" Groessen sind
 #' durch die aufgelaufene Inflation geteilt, also in Kaufkraft des
 #' Startzeitpunkts.
+#'
+#' Seit 1.7.0: Die Regel \code{hebeler} entnimmt im letzten Planjahr hoechstens das Depot zu
+#' Jahresbeginn (die Annuitaet verzehrt es dort ganz; die geglaettete Vorjahresentnahme lag bis
+#' 1.6.6 oft darueber, und der Pfad galt als gescheitert). Das Sicherheitsaequivalent
+#' \code{ce_spending} rechnet Jahre ohne Konsum mit der Untergrenze 1e-9 x \code{start_value}; fuer
+#' gescheiterte Pfade hinge es nur an dieser Untergrenze und ist darum \code{NA} (mit Hinweis; bis
+#' 1.6.6 eine bedeutungslose Kleinstzahl). Mit Steuern ist \code{terminal_real} das Depot vor der
+#' Steuer auf stille Reserven. Mit \code{timing = "end"} wird der zu Periodenbeginn festgelegte
+#' Betrag am Periodenende gezahlt; real (in Startkaufkraft) ist er um die Inflation der Periode
+#' kleiner (Jahresperioden, 2 % Inflation: 39 216 statt 40 000). \code{sale_cost} wirkt auch ohne
+#' Steuer. Ohne Inflation (\code{inflation = 0}, der Standard, oder eine Reihe mit lauter Faktoren
+#' 1) sind alle Betraege nominal: Ausgabe und Grafik nennen sie dann nominal ("nominal (inflation =
+#' 0)"), es erscheint ein Hinweis, und das Ergebnis traegt \code{nominal = TRUE}. Rundungsreste
+#' eines verzehrten Depots (hoechstens 1e-12 x \code{start_value}) stehen als 0 im Endvermoegen.
 #'
 #' Besteuerung (\code{tax = tax_profile()}): vereinfachtes Modell eines
 #' einzelnen thesaurierenden Fondsbestands nach heutiger Rechtslage
@@ -1350,10 +1375,11 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' @param base_rate Basiszins fuer die Vorabpauschale in Prozent (Standard
 #'   3.20 fuer 2026; negative Werte zaehlen als 0): Skalar oder Matrix
 #'   (Perioden x Pfade, gleiche Dimension wie die Renditen vor einer Kuerzung
-#'   mit \code{years}), massgeblich ist der Wert der letzten Periode jedes
+#'   mit \code{years}), massgeblich ist der Wert der ersten Periode jedes
 #'   Planjahres. Enthaelt \code{x} eine Basiszins-Reihe (Argument
 #'   \code{base_rate} in [withdrawal_cohorts()]), wird diese verwendet.
 #'   Seit 1.6.4 ohne NA (auch in einer Reihe aus withdrawal_cohorts()); Jahre ohne Basiszins als 0 angeben.
+#'   Seit 1.7.0 wie simulation() und § 18 Abs. 4 InvStG der Wert vom Jahresanfang (bis 1.6.6 der letzten Periode).
 #' @param vorabpauschale Logisch: Vorabpauschale beruecksichtigen (Standard
 #'   \code{TRUE}; nur mit \code{tax = tax_profile()} wirksam). Nicht angegeben
 #'   und \code{start_value} ein \code{SimLevResult} mit \code{open_lots}, in
@@ -1452,7 +1478,10 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #'   Planjahre (ein unvollstaendiges letztes Planjahr zaehlt nur in
 #'   \code{total_spending}; ohne volles Jahr \code{NA}),
 #'   \code{taxes} (Summe der Steuern, real) und \code{pwr} (Perfect
-#'   Withdrawal Rate in Prozent); bei Kohorten zusaetzlich \code{start}
+#'   Withdrawal Rate in Prozent; wie die Zeile SWR der Ausgabe fuer jaehrliche
+#'   Entnahme zu Jahresbeginn, unabhaengig von \code{timing} und
+#'   \code{frequency}; die Ausgabe nennt das dann mit dem Zusatz "(jaehrlich,
+#'   Jahresbeginn)"); bei Kohorten zusaetzlich \code{start}
 #'   (Startdatum), mit \code{horizon} zusaetzlich \code{horizon} (Jahre) und
 #'   \code{success_full}.}
 #'   \item{\code{spending}}{Matrix Planjahre x Pfade: realer Konsum
@@ -1610,8 +1639,12 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
         # exakt: Anschaffungskosten der offenen Lots (Briefkurs inkl. Ordergebuehr, wie in der
         # FIFO-Rechnung der Engine) plus bereits versteuerte, nach § 19 InvStG anzurechnende
         # Vorabpauschalen plus Cash (Basis = Betrag), bezogen auf den Endwert
-        basis <- sum(vapply(ol, function(a) sum(a$lots$units * a$lots$price) + sum(a$lots$vp) + a$cash, numeric(1)))
-        cost_basis <- 100 * basis / sv
+        # seit 1.6.7 im Kern (op 57 Art 1): je Anlage sum(units * price) + sum(vp) + cash, Summe, 100 Basis / sv
+        cost_basis <- .wd_rv(1, c(unlist(lapply(ol, function(a) a$lots$units), use.names = FALSE),
+                                  unlist(lapply(ol, function(a) a$lots$price), use.names = FALSE),
+                                  unlist(lapply(ol, function(a) a$lots$vp), use.names = FALSE),
+                                  vapply(ol, function(a) as.double(a$cash), 0)),
+                             c(length(ol), sv, vapply(ol, function(a) nrow(a$lots), 0)), 2L)[2L]
         # FIFO: die Lots selbst gehen in die Entnahmephase (nur mit Steuern wirksam)
         if (tax_mode == "person") lots <- .wd_lots(ol, start_value$report, sv)
       } else {
@@ -1621,8 +1654,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
         # plus Einzahlungen, bezogen auf den Endwert (realisierte, versteuerte Gewinne und Cash
         # werden dabei nicht abgezogen)
         start_gross <- if (length(start_value$invested)) start_value$invested[1] else acc$worth[1]
-        invested <- start_gross + sum(pmax(acc$flows[-1], 0))
-        cost_basis <- 100 * invested / sv
+        cost_basis <- .wd_rv(2, acc$flows[-1], c(start_gross, sv), 2L)[2L]   # seit 1.6.7 im Kern (op 57 Art 2)
       }
     }
     # Die Entnahmephase kennt nur einen Bestand mit einer Teilfreistellung (partial_exemption) und
@@ -1640,7 +1672,8 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
         warning(chk_msg("m.frac_3", paste(names(hold)[reg == "private_sale"], collapse = ", "), partial_exemption))
       fs <- reg != "private_sale"
       tfs <- ifelse(reg == "investment_fund", vapply(hold, function(a) as.numeric(a$partial_exemption %||% 0), 0), 0)[fs]
-      if (missing(partial_exemption) && !mixed && length(tfs) && all(fs) && all(abs(tfs - tfs[1]) < 1e-9)) {
+      # gleiche Teilfreistellung aller gehaltenen Fonds (seit 1.6.7 im Kern, op 57 Art 3: 1, 0 oder NA wie all())
+      if (missing(partial_exemption) && !mixed && length(tfs) && all(fs) && .wd_rv(3, tfs, 1e-9, 2L)[1L] == 1) {
         partial_exemption <- unname(tfs[1]); adopted$partial_exemption <- partial_exemption
       } else if (!mixed && length(tfs) && any(abs(tfs - partial_exemption) > 1e-9))
         warning(chk_msg("m.frac_4", partial_exemption, paste(sprintf("%s %g %%", names(hold)[fs], tfs), collapse = ", ")))
@@ -1658,14 +1691,15 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       # Verkaufskosten = halber Spread, wenn alle gehaltenen Assets denselben Spread haben (Feld spread)
       spr <- vapply(hold, function(a) if (is.numeric(a$spread) && length(a$spread) == 1L) a$spread else NA_real_, 0)
       if (missing(sale_cost) && length(spr) && !anyNA(spr)) {
-        if (all(abs(spr - spr[1]) < 1e-12)) { sale_cost <- unname(spr[1]) / 2; adopted$sale_cost <- sale_cost }
+        eq <- .wd_rv(3, spr, 1e-12, 2L)                       # seit 1.6.7 im Kern (op 57 Art 3): gleich, halber Spread
+        if (eq[1L] == 1) { sale_cost <- eq[2L]; adopted$sale_cost <- sale_cost }
         else warning(chk_msg("m.num1_3", paste(sprintf("%s %g %%", names(hold), spr), collapse = ", ")))
       }
       fee_set <- vapply(hold, function(a) .wd_fee_set(a$order_fee), TRUE)
       if (any(fee_set))
         warning(chk_msg("m.num1_4", paste(names(hold)[fee_set], collapse = ", ")))
     }
-    if (spb_used1 > 0) adopted$sparer_pauschbetrag_used_year1 <- spb_used1
+    if (.wd_rv(4, numeric(0), c(0, spb_used1), 2L)[2L] == 1) adopted$sparer_pauschbetrag_used_year1 <- spb_used1
     if (!is.null(lots)) adopted$lots <- length(lots$n)
     else if (!cb_given && tax_mode == "person") adopted$cost_basis <- cost_basis
     if (length(adopted))
@@ -1710,7 +1744,8 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       chk_stop("rs.infl_dim", "withdrawal_simulation", nrow(R), ncol(R), nrow(inflation), ncol(inflation))
     if (if (is.matrix(inflation)) !is.numeric(inflation) else (!is.numeric(inflation) || length(inflation) != 1L || !is.finite(inflation)))
       chk_stop("ut2.wd_inflation", "withdrawal_simulation")
-    I <- if (is.matrix(inflation)) inflation else matrix((1 + inflation / 100)^(1 / .wd_ppy(frequency)), nrow(R), ncol(R))
+    # Inflation p. a. als Faktor je Periode (seit 1.6.7 im Kern, op 57 Art 5)
+    I <- if (is.matrix(inflation)) inflation else matrix(.wd_rv(5, numeric(0), c(inflation, .wd_ppy(frequency)), 1L), nrow(R), ncol(R))
     x <- structure(list(returns = R, inflation = I, cape = NULL, base_rate = NULL, frequency = frequency,
                         historical = FALSE, start_dates = NULL, weights = NULL, source = "matrix"),
                    class = "withdrawal_paths")
@@ -1724,7 +1759,10 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   if (is.matrix(base_rate) && is.null(x$base_rate) && !identical(dim(base_rate), dim(R)))
     chk_stop("rs.base_dim", "withdrawal_simulation", nrow(R), ncol(R), nrow(base_rate), ncol(base_rate))
   if (!is.null(years) || !is.null(periods)) {               # ganze Jahre (oben geprueft): ganze Zahl von Perioden
-    keep_rows <- seq_len(min(nrow(R), if (is.null(periods)) round(years * ppy) else periods))
+    lz <- if (is.null(periods)) round(years * ppy) else periods
+    # seit 1.6.7 Warnung, wenn die Laufzeit laenger als die Pfade ist (bis 1.6.6 still gekuerzt)
+    if (lz > nrow(R)) warning(chk_msg("b9.laufzeit_lang", "withdrawal_simulation", as.integer(lz), nrow(R)), call. = FALSE)
+    keep_rows <- seq_len(min(nrow(R), lz))
     R <- R[keep_rows, , drop = FALSE]; I <- I[keep_rows, , drop = FALSE]
     if (!is.null(x$cape)) x$cape <- x$cape[keep_rows, , drop = FALSE]
     if (!is.null(x$base_rate)) x$base_rate <- x$base_rate[keep_rows, , drop = FALSE]
@@ -1743,7 +1781,10 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   chk_nona(BASE, fn, "base_rate", chk_msg("hinweis.basiszins"))
   if (any(!is.finite(R))) chk_stop("e3.werte", fn, "x (Renditen)")
   if (any(!is.finite(I) | I <= 0)) chk_stop("e3.werte_bereich", fn, "inflation (Brutto-Faktoren je Periode)", chk_msg("bereich.gt", "0"))
-  inc <- rep(0, ny)
+  # seit 1.6.7: ohne Inflation (alle Faktoren 1, z. B. inflation = 0 als Standard) sind die Betraege nominal; Hinweis
+  # und Beschriftung "nominal (inflation = 0)" statt "real, in Startkaufkraft"
+  nominal <- all(I == 1)
+  is_ <- ie <- ia <- numeric(0)
   for (e in income) {
     s0 <- e$start %||% 1; e0 <- e$end %||% Inf                # ohne end: bis zum Pfadende
     # seit 1.6.4 start ein ganzes Planjahr >= 1 (bis 1.6.3 lief start = Inf als "nie" und start <= 0 als
@@ -1754,9 +1795,10 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
     # (start ist nach der ersten Pruefung ein ganzes Planjahr >= 1; seit 1.6.4 prueft die zweite nur end)
     if (!is.numeric(e0) || length(e0) != 1L || is.na(e0) || e0 < s0 || (is.finite(e0) && e0 != trunc(e0)))
       stop(chk_msg("b1.m_num1_2"))
-    s1 <- max(1, ceiling(s0)); e1 <- min(ny, floor(e0))
-    if (s1 <= e1) inc[s1:e1] <- inc[s1:e1] + e$amount      # Einkommen nach Pfadende wirkt nicht
+    is_ <- c(is_, s0); ie <- c(ie, e0); ia <- c(ia, e$amount)
   }
+  # Einkommen je Planjahr (seit 1.6.7 im Kern, op 57 Art 6): von start bis end, nach dem Pfadende wirkt es nicht
+  inc <- .wd_rv(6, c(is_, ie, ia), c(ny, length(is_)), ny)
   rp <- .wd_param_vector(rule)
   kp <- min(kp, ncol(R))
   # Tarifweg: zvE je Planjahr (nominal wie angegeben; income zaehlt nicht dazu) und Tarif wie in simulation()
@@ -1764,7 +1806,7 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
   if (tariff_on) {
     zve <- .wd_zve(tax$income$taxable_income, ny, year1)
     tt <- tax$income$tariff %||% tax_tariff()
-    ck <- if (!is.null(tax$church_tax) && tax$church_tax > 0) tax$church_tax / 100 else 0
+    ck <- .wd_rv(12, numeric(0), tax$church_tax %||% NaN, 1L)   # Kirchensteuer als Anteil (seit 1.6.7 im Kern)
     tariff_par <- .wd_tariff_par(tt, ck, tax$guenstigerpruefung)
   }
   t0 <- Sys.time()
@@ -1773,15 +1815,16 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
                        sparer_pauschbetrag, isTRUE(vorabpauschale), sale_cost / 100, cost_basis / 100,
                        loss_carryforward, kp > 0 || !is.null(horizon),
                        lots$n %||% numeric(0), lots$basis %||% numeric(0), lots$vp %||% numeric(0), lots$group %||% integer(0),
-                       if (spb_used1 > 0) max(0, sparer_pauschbetrag - spb_used1) else -1, !is.null(horizon),
+                       .wd_rv(4, numeric(0), c(sparer_pauschbetrag, spb_used1), 2L)[1L], !is.null(horizon),
                        tariff_par, zve)
   # seit 1.6.5: withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte;
   # Kennzahlen und PWR (bis 1.6.4 in jedem Schritt, rund die Haelfte der Zeit) entfallen dort
   if (isTRUE(.wd_reuse$fast)) {
     succ <- core$failed == 0
     if (!is.null(horizon)) {
-      H <- pmin(.draw_horizon(horizon, ncol(R)), ny); dy <- ceiling(core$depletion_period / ppy)
-      succ <- is.na(dy) | dy > H
+      H <- .draw_horizon(horizon, ncol(R)); H <- pmin(H, ny)
+      m <- length(H)
+      succ <- .wd_rv(7, c(core$depletion_period, H), c(ppy, m, 1), 4L * m)[m + seq_len(m)] == 1   # op 57 Art 7
     }
     return(list(paths = data.frame(success = succ), weights = x$weights %||% rep(1, ncol(R))))
   }
@@ -1797,9 +1840,11 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
     list(mean_spending = na_, min_spending = na_, spending_drawdown = na_, ce_spending = na_, total_spending = na_)
   }
   pwr <- if (ppy == 1L || nrow(R) >= ppy) withdrawal_perfect_rate(.annual_real(list(returns = R, inflation = I, frequency = x$frequency))) else NA
+  # Erschoepfungsjahr je Pfad (seit 1.6.7 im Kern, op 57 Art 7)
+  dy <- .wd_rv(7, core$depletion_period, c(ppy, length(core$depletion_period), 0), length(core$depletion_period))
   paths <- data.frame(
     success = core$failed == 0,
-    depletion_year = ceiling(core$depletion_period / ppy),
+    depletion_year = dy,
     terminal_real = core$terminal_real,
     terminal_nominal = core$terminal_nominal,
     first_withdrawal = w0,
@@ -1817,11 +1862,12 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
       warning(chk_msg("m.num1_6", max(H), ny, ny))
       H <- pmin(H, ny)
     }
-    dy <- ceiling(core$depletion_period / ppy)
+    m <- length(H)
+    dh <- .wd_rv(7, c(core$depletion_period, H), c(ppy, m, 1), 4L * m)    # op 57 Art 7: Erfolg bis H, Jahr <= H
     paths$success_full <- paths$success
     paths$horizon <- H
-    paths$success <- is.na(dy) | dy > H
-    paths$depletion_year <- ifelse(!is.na(dy) & dy <= H, dy, NA)
+    paths$success <- dh[m + seq_len(m)] == 1
+    paths$depletion_year <- ifelse(dh[2L * m + seq_len(m)] == 1, dh[seq_len(m)], NA)
     # Endvermoegen und Steuern beim Horizont einschliesslich der Abrechnung der Vorabpauschale des Jahres H
     # (wie am Pfadende): ein H-jaehriger Pfad und Horizont H auf laengeren Pfaden ergeben dasselbe
     paths$terminal_real <- core$wealth_end[cbind(H + 1L, seq_along(H))]
@@ -1841,12 +1887,19 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
     } else paths$pwr <- NA_real_
     if (kp == 0) core$wealth <- NULL
   }
+  # seit 1.6.7: Sicherheitsaequivalent gescheiterter Pfade NA mit Hinweis (bis 1.6.6 ein Wert, der nur an der
+  # Untergrenze 1e-9 x start_value fuer Jahre ohne Konsum hing)
+  if (!all(paths$success)) {
+    paths$ce_spending[!paths$success] <- NA_real_
+    message(chk_msg("wd.ce_na", fn))
+  }
+  if (nominal) message(chk_msg("wd.nominal", fn))
   w <- x$weights %||% rep(1, ncol(R))
   out <- list(paths = paths, spending = sp, planned = core$planned,
               wealth = if (kp == 0) NULL else if (kp < ncol(core$wealth)) core$wealth[, seq_len(kp), drop = FALSE] else core$wealth,
               rule = rule, start_value = start_value, frequency = x$frequency, years = ny, full_years = nfy, horizon = horizon,
               historical = isTRUE(x$historical), weights = w, tax_mode = tax_mode, gamma = gamma,
-              timing = timing, source = x$source, adopted = if (length(adopted)) adopted else NULL,
+              timing = timing, source = x$source, adopted = if (length(adopted)) adopted else NULL, nominal = nominal,
               elapsed = as.numeric(difftime(Sys.time(), t0, units = "secs")))
   if (tariff_on) out$tariff_years <- .wd_tariff_years(core$tariff_years, ny)
   class(out) <- "SimLevWithdrawal"
@@ -1877,6 +1930,9 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
 #' @param success Ziel-Erfolgsquote als Anteil (0.95 = 95 % der Pfade,
 #'   Standard); 1 = historische SWR. Zulaessig 0 < success <= 1 (95 statt
 #'   0.95 ist ein Fehler).
+#'   Seit 1.7.0 gilt eine Erfolgsquote, die \code{success} bis auf die Rundung trifft (relativ 1e-12),
+#'   als erreicht; gleiche Pfadgewichte wirken damit wie keine (bis 1.6.6 verfehlten sie eine Quote k
+#'   / n knapp).
 #' @param lower,upper Suchintervall fuer \code{rate} in Prozent (Standard 0.5
 #'   und 20).
 #' @param tol Genauigkeit in Prozentpunkten (Standard 0.005; > 0). Es muss
@@ -1941,25 +1997,30 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
       s2
     }
     first <<- FALSE
-    stats::weighted.mean(s$paths$success, s$weights)
+    .wmean(s$paths$success, s$weights)   # seit 1.6.7 im Kern (research_vec op 34)
   }
+  # seit 1.6.7: Erfolgsquote, die die Zielquote bis auf die Rundung (relativ 1e-12, Regel .near_eq) trifft, gilt als
+  # erreicht (bis 1.6.6 verfehlten gleiche Gewichte eine Quote k / n knapp; Ergebnis anders als ohne Gewichte)
+  reicht <- function(v) v >= success || .near_eq(v, success)
   s_lo <- f(lower)                                  # jede Rate nur einmal simulieren
-  if (s_lo < success) return(structure(NA_real_, success = s_lo))
+  if (!reicht(s_lo)) return(structure(NA_real_, success = s_lo))
   s_up <- f(upper)
-  if (s_up >= success) {
+  if (reicht(s_up)) {
     # seit 1.6.5: Hinweis, dass das Ergebnis die Suchgrenze ist
     nie <- rule$type == "percent" || (rule$type == "endowment" && rule$min_real == 0)
     warning(chk_msg("b1.wmr_grenze", "withdrawal_max_rate", chk_fmt(upper),
                     if (nie) chk_msg("b1.wmr_nie", rule$type) else ""), call. = FALSE)
     return(structure(upper, success = s_up))
   }
-  while (upper - lower > tol) {
-    mid <- (lower + upper) / 2
+  repeat {
+    b <- .wd_rv(8, c(lower, upper), tol, 2L)                # seit 1.6.7 im Kern (op 57 Art 8): weiter, Mitte
+    if (b[1L] == 0) break
+    mid <- b[2L]
     # seit 1.6.4: Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter Zahlen,
     # z. B. 1e-15); bis 1.6.3 lief die Suche dann endlos
     if (mid <= lower || mid >= upper) break
     s_mid <- f(mid)
-    if (s_mid >= success) { lower <- mid; s_lo <- s_mid } else upper <- mid
+    if (reicht(s_mid)) { lower <- mid; s_lo <- s_mid } else upper <- mid
   }
   structure(lower, success = s_lo)
 }
@@ -1984,6 +2045,15 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
 #' (Titel \dQuote{Reales Vermoegen (erste k von n Pfaden)}); der Konsumfaecher
 #' nutzt immer alle Pfade.
 #'
+#' Seit 1.7.0: \code{spending_by_year} hat die Zeilen Jahr 1, 10, 20, ... und das letzte Jahr (mit
+#' \code{horizon} die laengste Laufzeit; bis 1.6.6 stets Jahr 1, 10, 20, 30); mit \code{horizon}
+#' nennt die Ausgabe die Laufzeit je Pfad (Feld \code{horizon_range}: kuerzeste und laengste). Ohne
+#' PWR (mit \code{horizon} bei Quartals- oder Monatsperioden, ohne volles Planjahr) ist \code{swr}
+#' \code{NA} ohne Warnung, die Ausgabe sagt "nicht verfuegbar". Die Zeile "Entnahme Jahr 1" (gleich
+#' "Konsum Jahr 1") entfaellt; \code{first_withdrawal} ist der Konsum im ersten Planjahr. Die
+#' Quantilnamen folgen in allen Sprachen derselben Regel (\code{q05}, \code{q02.5}), auch in den
+#' Grafikdaten.
+#'
 #' @param x Ein \code{withdrawal_rule}-, \code{SimLevHorizon}-,
 #'   \code{SimLevWithdrawal}- oder \code{summary.SimLevWithdrawal}-Objekt.
 #' @param object Ein \code{SimLevWithdrawal}-Objekt.
@@ -1992,7 +2062,7 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
 #'   ausgewiesenen Quantile, bei \code{plot()} die Quantile der Faecher
 #'   (Baender zwischen symmetrischen Quantilen, mittleres Quantil als Linie;
 #'   seit 1.6.4 mindestens ein Wert, sonst Fehler).
-#' @param ... Bei \code{plot()} weitere Argumente fuer [graphics::plot()];
+#' @param ... Bei \code{plot()} weitere Argumente fuer [graphics::plot()] (Seit 1.7.0 ersetzen main, xlab und ylab die Standardtitel);
 #'   bei \code{print.SimLevWithdrawal()} an \code{summary()} weitergereicht;
 #'   sonst ohne Wirkung.
 #' @return \code{print()} und \code{plot()}: das Objekt (unsichtbar).
@@ -2004,27 +2074,45 @@ withdrawal_max_rate <- function(x, rule = withdrawal_rule("constant"), success =
 #'   \code{pwr} (Prozent), \code{depletion} (Jahre, nur gescheiterte Pfade)),
 #'   \code{depletion_median} (seit 1.6.4: gewichteter Median der
 #'   Erschoepfungsjahre als 0,5-Quantil, unabhaengig von \code{probs})
-#'   und \code{spending_by_year} (Konsumquantile in Jahr 1, 10, 20, 30; je
+#'   und \code{spending_by_year} (Konsumquantile in Jahr 1, 10, 20, ... und im letzten Jahr; je
 #'   Jahr nur ueber Pfade, deren Horizont dieses Jahr einschliesst, und nur
 #'   fuer volle Planjahre, sonst \code{NA}).
 #' @name SimLevWithdrawal-methods
 #' @keywords internal
 NULL
 
+# min(v, na.rm = TRUE) im Kern (seit 1.6.7, op 57 Art 10); ohne Werte Inf mit der Warnung von min() wie bisher
+.wd_min_narm <- function(v) {
+  o <- .wd_rv(10, v, numeric(0), 2L)
+  if (o[2L] == 1) warning(simpleWarning("no non-missing arguments to min; returning Inf", quote(min(p$pwr, na.rm = TRUE))))
+  o[1L]
+}
+
 #' @rdname SimLevWithdrawal-methods
 #' @export
 summary.SimLevWithdrawal <- function(object, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), ...) {
+  probs <- .check_probs(probs, "summary")                 # seit 1.6.7 (bis 1.6.6 Rohfehler bzw. Python/Julia ungeprueft)
   p <- object$paths; w <- object$weights
   wq <- function(v) .wquantile(v, w, probs)
-  wm <- function(v) stats::weighted.mean(v, w, na.rm = TRUE)
+  wm <- function(v) .wmean(v, w, na.rm = TRUE)   # seit 1.6.7 im Kern (research_vec op 34)
   yrs <- object$years
   H <- p$horizon; nfy <- object$full_years %||% yrs
   pick <- function(y) {                                   # nur Pfade, deren Horizont Jahr y enthaelt; nur volle Jahre
-    j <- if (is.null(H)) seq_len(ncol(object$spending)) else which(H >= y)
+    j <- if (is.null(H)) seq_len(ncol(object$spending)) else which(.wd_rv(9, H, y, length(H)) == 1)   # op 57 Art 9
     if (y > nfy || !length(j)) rep(NA_real_, length(probs)) else .wquantile(object$spending[y, j], w[j], probs)
   }
+  # seit 1.6.7: Laufzeiten je Pfad (kleinste, groesste; op 57 Art 11) und Konsumzeilen Jahr 1, 10, 20, ... bis zum
+  # letzten Jahr (bis 1.6.6 stets Jahr 1, 10, 20, 30)
+  hr <- if (is.null(H)) NULL else .wd_rv(11, H, numeric(0), 5L)[4:5]
+  last <- if (is.null(hr)) yrs else hr[2L]
+  jz <- .wd_rv(15, numeric(0), last, 13L)                 # op 57 Art 15: Zahl, Jahre 1, 10, 20, ..., letztes
+  jahre <- jz[-1L][seq_len(jz[1L])]
+  sby <- do.call(rbind, lapply(jahre, pick)); rownames(sby) <- paste("Jahr", jahre)
+  # seit 1.6.7: ohne PWR (horizon mit Quartals- oder Monatsperioden, weniger als ein volles Jahr) swr NA ohne Warnung
+  ohne_pwr <- all(is.na(p$pwr))
   out <- list(
-    rule = object$rule, n_paths = nrow(p), years = yrs, historical = object$historical,
+    rule = object$rule, n_paths = nrow(p), years = yrs, historical = object$historical, horizon_range = hr,
+    nominal = isTRUE(object$nominal),
     success_rate = wm(p$success),
     depletion = if (any(!p$success)) .wquantile(p$depletion_year[!p$success], w[!p$success], probs) else NULL,
     terminal_real = wq(p$terminal_real),
@@ -2032,12 +2120,13 @@ summary.SimLevWithdrawal <- function(object, probs = c(0.05, 0.25, 0.5, 0.75, 0.
     first_withdrawal = wq(p$first_withdrawal),
     mean_spending = wq(p$mean_spending), min_spending = wq(p$min_spending),
     spending_drawdown = wq(p$spending_drawdown), ce_spending = wq(p$ce_spending),
-    spending_by_year = rbind(`Jahr 1` = pick(1), `Jahr 10` = pick(10), `Jahr 20` = pick(20), `Jahr 30` = pick(30)),
+    spending_by_year = sby,
     taxes = wq(p$taxes), pwr = wq(p$pwr),
-    swr = if (object$historical) min(p$pwr, na.rm = TRUE) else .wquantile(p$pwr, w, 0.05),
+    swr = if (ohne_pwr) NA_real_ else if (object$historical) .wd_min_narm(p$pwr) else .wquantile(p$pwr, w, 0.05),
     probs = probs, start_value = object$start_value, tax_mode = object$tax_mode, gamma = object$gamma,
     # Median der Erschoepfungsjahre als 0,5-Quantil (seit 1.6.4; bis 1.6.3 das mittlere Element von probs)
-    depletion_median = if (any(!p$success)) .wquantile(p$depletion_year[!p$success], w[!p$success], 0.5) else NULL)
+    depletion_median = if (any(!p$success)) .wquantile(p$depletion_year[!p$success], w[!p$success], 0.5) else NULL,
+    timing = object$timing, frequency = object$frequency)   # seit 1.6.7 (Zusatz der SWR-Zeile)
   class(out) <- "summary.SimLevWithdrawal"
   out
 }
@@ -2056,15 +2145,26 @@ print.summary.SimLevWithdrawal <- function(x, ...) {
   cat(sprintf("  Regel:            %s\n", .wd_labels[[x$rule$type]]))
   cat(sprintf("  Pfade:            %d %s \u00fcber %d Jahre, Startverm\u00f6gen %.0f\n", x$n_paths,
               if (x$historical) "historische Kohorten" else "Pfade", x$years, x$start_value))
+  # seit 1.6.7: mit horizon die Laufzeit je Pfad (Erfolgsquote, Endvermoegen und SWR gelten bis dorthin)
+  hr <- x$horizon_range
+  if (!is.null(hr)) cat(if (hr[1L] == hr[2L]) sprintf("  Laufzeit:         je Pfad %d Jahre\n", as.integer(hr[1L]))
+                        else sprintf("  Laufzeit:         je Pfad %d bis %d Jahre\n", as.integer(hr[1L]), as.integer(hr[2L])))
   cat(sprintf("  Steuern:          %s\n\n", if (x$tax_mode == "person") "deutsche Privatperson (vereinfacht)" else "keine"))
   cat(sprintf("  Erfolgsquote:     %.1f %% (Depot reicht f\u00fcr alle geplanten Entnahmen)\n", 100 * x$success_rate))
-  cat(sprintf("  Kapitalerhalt:    %.1f %% (reales Endverm\u00f6gen >= Start)\n", 100 * x$preserve_rate))
+  cat(sprintf("  Kapitalerhalt:    %.1f %% (%s >= Start)\n", 100 * x$preserve_rate,
+              if (isTRUE(x$nominal)) "nominales Endverm\u00f6gen" else "reales Endverm\u00f6gen"))
   if (!is.null(x$depletion)) cat(sprintf("  Ersch\u00f6pfung:      Median im Jahr %.0f (bei gescheiterten Pfaden)\n", x$depletion_median))
-  cat(sprintf("  %s: %.2f %% der Startsumme\n",
-              if (x$historical) "SWR historisch (min. PWR)" else "SWR (5-%-Quantil PWR)", x$swr))
-  cat(sprintf("\n  %s%s\n", format("real, in Startkaufkraft", width = 28), hdr))
+  # seit 1.6.7: ohne PWR "nicht verfuegbar" statt "NA %"
+  swr_l <- if (x$historical) "SWR historisch (min. PWR)" else "SWR (5-%-Quantil PWR)"
+  # seit 1.6.7: PWR und SWR gelten fuer jaehrliche Entnahme zu Jahresbeginn, auch bei timing = "end" oder
+  # unterjaehrigen Perioden
+  if (!identical(x$timing %||% "start", "start") || !identical(x$frequency %||% "year", "year"))
+    swr_l <- paste(swr_l, "(j\u00e4hrlich, Jahresbeginn)")
+  if (is.na(x$swr)) cat(sprintf("  %s: nicht verf\u00fcgbar (ohne volles Planjahr bzw. mit horizon nur bei Jahresperioden)\n", swr_l))
+  else cat(sprintf("  %s: %.2f %% der Startsumme\n", swr_l, x$swr))
+  # seit 1.6.7: ohne Inflation "nominal (inflation = 0)"; die Zeile "Entnahme Jahr 1" (gleich "Konsum Jahr 1") entfaellt
+  cat(sprintf("\n  %s%s\n", format(if (isTRUE(x$nominal)) "nominal (inflation = 0)" else "real, in Startkaufkraft", width = 28), hdr))
   cat(sprintf("  %s%s\n", format("Endverm\u00f6gen", width = 28), q(x$terminal_real)))
-  cat(sprintf("  %s%s\n", format("Entnahme Jahr 1", width = 28), q(x$first_withdrawal)))
   for (r in rownames(x$spending_by_year)) cat(sprintf("  %s%s\n", format(paste("Konsum", r), width = 28), q(x$spending_by_year[r, ])))
   cat(sprintf("  %s%s\n", format("Konsum Durchschnitt", width = 28), q(x$mean_spending)))
   cat(sprintf("  %s%s\n", format("Konsum Minimum", width = 28), q(x$min_spending)))
@@ -2088,11 +2188,17 @@ plot.SimLevWithdrawal <- function(x, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), ...
   graphics::par(mfrow = c(1, if (is.null(x$wealth)) 1 else 2), mar = c(4, 4.6, 2.5, 1),
                 mgp = c(2.9, 0.7, 0), las = 1)
   # keep_paths = k < Pfade: Vermoegensfaecher mit den Gewichten der behaltenen Spalten, Konsum mit allen
+  # seit 1.6.7: main, xlab und ylab aus ... haben Vorrang vor den Standardtiteln (bis 1.6.6 Fehler "formal argument
+  # matched by multiple actual arguments"); ohne Inflation y-Achse "Tsd. (nominal)"
+  dots <- list(...)
+  lab <- function(k, std) if (is.null(dots[[k]])) std else dots[[k]]
+  rest <- if (is.null(names(dots))) dots else dots[!(names(dots) %in% c("main", "xlab", "ylab"))]
+  ylab_std <- if (isTRUE(x$nominal)) "Tsd. (nominal)" else "Tsd. (Startkaufkraft)"
   fan <- function(M, main, xs, w = x$weights) {
     # Quantile x Jahre; bei einem Quantil liefert apply einen Vektor (seit 1.6.4 Matrix mit einer Zeile)
     Q <- matrix(apply(M, 1, function(r) .wquantile(r, w, probs)), nrow = length(probs)) / 1000
-    plot(range(xs), range(Q, finite = TRUE), type = "n", xlab = "Jahr",
-         ylab = "Tsd. (Startkaufkraft)", main = main, ...)
+    do.call(plot, c(list(range(xs), range(Q, finite = TRUE), type = "n", xlab = lab("xlab", "Jahr"),
+                         ylab = lab("ylab", ylab_std), main = lab("main", main)), rest))
     k <- length(probs)
     cols <- grDevices::adjustcolor("#2C6E9B", alpha.f = 0.18)
     for (i in seq_len(floor(k / 2))) graphics::polygon(c(xs, rev(xs)), c(Q[i, ], rev(Q[k + 1 - i, ])), col = cols, border = NA)
@@ -2100,10 +2206,11 @@ plot.SimLevWithdrawal <- function(x, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), ...
   }
   if (!is.null(x$wealth)) {
     k <- ncol(x$wealth); n <- ncol(x$spending)
-    fan(x$wealth, if (k < n) sprintf("Reales Verm\u00f6gen (erste %d von %d Pfaden)", k, n) else "Reales Verm\u00f6gen",
+    vt <- if (isTRUE(x$nominal)) "Verm\u00f6gen (nominal)" else "Reales Verm\u00f6gen"
+    fan(x$wealth, if (k < n) sprintf("%s (erste %d von %d Pfaden)", vt, k, n) else vt,
         0:(nrow(x$wealth) - 1), x$weights[seq_len(k)])
   }
-  fan(x$spending, "Realer Konsum je Jahr", seq_len(nrow(x$spending)))
+  fan(x$spending, if (isTRUE(x$nominal)) "Konsum je Jahr (nominal)" else "Realer Konsum je Jahr", seq_len(nrow(x$spending)))
   invisible(x)
 }
 
@@ -2215,19 +2322,13 @@ withdrawal_horizon <- function(type = c("fixed", "uniform", "discrete", "normal"
 #' @keywords internal
 #' @noRd
 .draw_horizon <- function(h, n) {
-  # Hauptstrom aus h$seed; "fixed" zieht nicht
-  rs <- if (identical(h$type, "fixed")) NULL else .sl_main_stream(h$seed, "withdrawal_horizon")
-  pick <- function(x, prob = NULL) x[.sl_sample(length(x), n, replace = TRUE, prob = prob, stream = rs)]   # auch bei Laenge 1 aus x
-  out <- switch(h$type,
-    fixed = rep(h$years, n),
-    uniform = pick(seq(h$min, h$max)),
-    discrete = pick(h$years, h$prob),
-    normal = pmin(h$max, pmax(h$min, round(.sl_rnorm(n, h$mean, h$sd, stream = rs)))),
-    triangular = { u <- .sl_runif(n, stream = rs); a <- h$min; b <- h$max; c <- h$mode
-                   if (b == a) rep(a, n) else { f <- (c - a) / (b - a)
-                   round(ifelse(u < f, a + sqrt(u * (b - a) * (c - a)), b - sqrt((1 - u) * (b - a) * (b - c)))) } },
-    sample = pick(h$years))
-  as.integer(pmax(1, out))
+  # seit 1.6.7 im Kern (core/slc_wd.cpp, sl_wd_draw_horizon); Hauptstrom aus h$seed, "fixed" zieht nicht
+  ty <- match(h$type, c("fixed", "uniform", "discrete", "normal", "triangular", "sample")) - 1L
+  par <- as.double(c(h$min %||% 0, h$max %||% 0, (if (identical(h$type, "normal")) h$mean else h$mode) %||% 0, h$sd %||% 0))
+  vals <- as.double(h$years %||% numeric(0))
+  if (identical(h$type, "fixed")) return(.Call(C_sl_wd_draw_horizon, NULL, ty, par, vals, NULL, as.double(n))[[1L]])
+  .sl_draw(C_sl_wd_draw_horizon, .sl_main_stream(h$seed, "withdrawal_horizon"), ty, par, vals,
+           if (identical(h$type, "discrete")) as.double(h$prob) else NULL, as.double(n))
 }
 
 #' @rdname SimLevWithdrawal-methods
@@ -2241,8 +2342,9 @@ print.SimLevHorizon <- function(x, ...) {
     on.exit(.sl_state$rng <- old, add = TRUE)
   }
   d <- .draw_horizon(x, 20000)
+  k <- .wd_rv(11, d, numeric(0), 5L)      # seit 1.6.7 im Kern (op 57 Art 11): Mittel, Median, 0,9-Quantil, Bereich
   cat(sprintf("Laufzeit der Entnahmephase (%s): Mittel %.1f Jahre, Median %g, 90 %%-Quantil %g, Bereich %g bis %g\n",
-              x$type, mean(d), stats::median(d), stats::quantile(d, 0.9, names = FALSE), min(d), max(d)))
+              x$type, k[1L], k[2L], k[3L], k[4L], k[5L]))
   invisible(x)
 }
 
@@ -2293,7 +2395,7 @@ print.SimLevHorizon <- function(x, ...) {
 #' @noRd
 .wd_tariff_par <- function(tt, church_k, use_gp) {
   z <- tt$zones; s <- tt$soli
-  c(as.numeric(isTRUE(use_gp)), church_k, 0.25 / (1 + 0.25 * church_k), s$freigrenze, s$satz, s$milderung,
+  c(as.numeric(isTRUE(use_gp)), church_k, .wd_rv(13, numeric(0), church_k, 1L), s$freigrenze, s$satz, s$milderung,
     nrow(z), z$ab, z$bezug, z$teiler, z$a, z$b, z$c, .tariff_par_ext(tt))
 }
 

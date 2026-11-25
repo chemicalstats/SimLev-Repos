@@ -22,7 +22,12 @@ sensitivity_leverage(
 Seit 1.6.5 geprueft wie in \code{\link{series_leverage}}; eine Spalte \code{LEV} ist ein Fehler.}
 
 \item{index}{Spaltenname des Index (Niveau, nicht Rendite; Luecken werden
-mit dem letzten Wert gefuellt).}
+mit dem letzten Wert gefuellt). Seit 1.7.0 rechnet die Reihe nur an den
+Handelstagen des Index (Attribut \code{filled} der Spalte bzw. Regel
+\code{auto} der Indikatoren): an Tagen ohne Handel steht der Vorwert,
+Zins und Kosten laufen ueber die Kalendertage seit dem letzten
+Handelstag. \code{\link[=sensitivity_leverage]{sensitivity_leverage()}} uebergibt diese Handelstage als
+\code{filled} an \code{\link[=simulation]{simulation()}}; ein Knock-out aendert den Kalender nicht.}
 
 \item{leverages}{Numerischer Vektor der zu pruefenden Hebel (Standard
 \code{seq(0.5, 4, by = 0.25)}).
@@ -30,7 +35,9 @@ Seit 1.6.4 endliche Zahlen.}
 
 \item{rate}{Finanzierungszins in Prozent p. a. (Standard 0): Skalar,
 Spaltenname, Vektor der Laenge \code{nrow(data)},
-\code{data.frame(date, value)} oder benannter Vektor mit Datumsnamen.}
+\code{data.frame(date, value)} oder benannter Vektor mit Datumsnamen.
+Seit 1.7.0 gilt der Zins erst ab seinem ersten Datum bzw. Wert (kein Rueckwaertsfuellen, Hinweis); die Laeufe
+beginnen in der ersten Zeile mit Zins.}
 
 \item{expense}{TER in Prozent p. a. (Standard 0).}
 
@@ -65,7 +72,7 @@ einem Prozess; unter Windows immer einer). Ausgaben, Meldungen, Warnungen und Fe
 erscheinen dabei wie mit \code{cores = 1}, in Einheitenreihenfolge.
 Eine feste Zahl ist seit 1.6.5 der Hoechstwert der automatischen Wahl: SimLev misst und plant wie mit
 \code{"auto"}, nimmt aber hoechstens so viele Prozesse (bis 1.6.4 immer so viele Prozesse ohne Messung);
-unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der Prozessoren:
+unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten):
 mehr wird mit einem Hinweis begrenzt.
 In Julia erscheinen Ausgaben, die eigene Funktionen (etwa
 \code{metrics}) direkt mit \code{println} schreiben, bei mehreren Aufgaben in der Reihenfolge, in
@@ -83,6 +90,18 @@ NA mit Hinweis, wenn mehrere Hebel mit dem besten Wert gleichauf liegen, Abstand
 Sharpe Ratio ohne Finanzierungskosten und ohne risikolosen Zins) und \code{kind = "leverage"}.
 Mit Sparplan (\code{sim_args}) ist \code{cagr} geldgewichtet (XIRR).
 Ausgabe und Grafik ueber \code{print()} und \code{plot()}.
+
+Seit 1.7.0: Faellt eine Tagesrendite der Hebelreihe auf -100 \% oder darunter (Knock-out), bleibt
+die Reihe danach bei 0. Die Spalte \code{knockout} ist dann wahr, \code{cagr} ist -1 (statt einer
+Rechnung mit dem Rest 1e-8), es erscheint eine Warnung, und der Hebel kann nicht optimal sein. Der
+Sharpe-optimale Hebel liegt bei taeglich zurueckgesetztem Hebel rechnerisch am Rand des Rasters:
+Mittel und Schwankung der Tagesrendite wachsen etwa linear mit dem Hebel L, die Sharpe Ratio ist
+naeherungsweise a + b / L mit b proportional zu Zins minus TER minus risikolosem Zins und damit
+monoton in L (b > 0: kleinster Hebel, etwa mit \code{rate = 3} und ohne risikolosen Zins; b < 0:
+groesster Hebel, etwa mit \code{expense = 0.5}; b = 0: alle gleichauf, \code{NA}). Liegt er am Rand,
+erscheint ein Hinweis.
+
+Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne Warnung).
 }
 \description{
 Erzeugt fuer jeden Hebel eine Reihe mit \code{\link[=series_leverage]{series_leverage()}}, simuliert

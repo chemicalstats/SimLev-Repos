@@ -139,4 +139,33 @@ set.seed(1); ng <- 300; fg <- rnorm(ng); I$dg <- data.frame(date = as.Date("2020
 for (k in c("a", "b", "c")) I$dg[[k]] <- round(100 * cumprod(1 + 0.01 * (0.6 * fg + 0.8 * rnorm(ng))), 4)
 fall("bi_szen_nu_rand", "scenario_copula(dg, c('a', 'b', 'c'), n = 50, seed = 1)",
      "simlev.scenario_copula(dg, ['a', 'b', 'c'], n=50, seed=1)", "SL.scenario_copula(dg, [\"a\", \"b\", \"c\"]; n = 50, seed = 1)", "dg")
+# ── seit 1.6.7: alte Log-Likelihood und Tail-Koeffizienten je Familie und Rotation direkt, copula_fit mit n = 20 und
+# Randhinweis je Familie (Erwartung mit dem Stand vor dem Umzug von copula_fit auf den Kern erzeugt) ─────────────
+I$x20 <- I$xs[1:20]; I$y20 <- I$ys[1:20]
+alt <- list(gaussian = 0.6, t = c(-0.4, 6), clayton = 2.2, gumbel = 1.8, frank = -3.5)
+for (fam in names(alt)) {
+  nm <- paste0(fam, if (fam %in% c("clayton", "gumbel")) c("", "_90", "_180", "_270") else "")
+  fall(sprintf("alt_ll_%s", fam),
+       sprintf("lapply(%s, function(f) list(SimLev:::.cop_ll(f, %s, pu, pv), SimLev:::.cop_lambda(f, %s)))", q3(nm)$r, vr(alt[[fam]]), vr(alt[[fam]])),
+       sprintf("[[D._cop_ll(f, %s, pu, pv), D._cop_lambda(f, %s)] for f in %s]", vp(alt[[fam]]), vp(alt[[fam]]), q3(nm)$py),
+       sprintf("Any[Any[D._cop_ll(f, %s, pu, pv), D._cop_lambda(f, %s)] for f in %s]", vp(alt[[fam]]), vp(alt[[fam]]), q3(nm)$jl),
+       c("pu", "pv"))
+}
+fall("alt_ll_frank_null", "list(SimLev:::.cop_ll('frank', 1e-9, pu, pv), SimLev:::.cop_ll('clayton', 60, c(1e-12, 0.5), c(0.3, 1e-12)))",
+     "[D._cop_ll('frank', [1e-9], pu, pv), D._cop_ll('clayton', [60], [1e-12, 0.5], [0.3, 1e-12])]",
+     "Any[D._cop_ll(\"frank\", [1e-9], pu, pv), D._cop_ll(\"clayton\", [60], [1e-12, 0.5], [0.3, 1e-12])]", c("pu", "pv"))
+cf("fit_n20", "x20", "y20")
+for (fam in c("gaussian", "t", "clayton", "gumbel", "frank", "joe", "galambos", "tawn1", "tawn2", "clayton_180"))
+  cf(paste0("fit_rand_", fam), "xk", "yk", sprintf(", families = '%s'", fam), sprintf(", families='%s'", fam), sprintf("; families = \"%s\"", fam))
+# ── seit 1.6.7: view_vol auf einer weiteren Zahlenspalte der Szenario-Tabelle (Abweichung im Quadrat im Kern) und auf
+# einer Textspalte (in allen Sprachen die Meldung c.m_sd_of) ─────────────
+set.seed(12)
+I$xe <- data.frame(a = round(rnorm(80, 0.2, 2), 3), b = round(rnorm(80, 0.1, 1), 3), c = round(rnorm(80, 0, 3), 3),
+                   t = sample(c("x", "y"), 80, TRUE), stringsAsFactors = FALSE)
+fall("szen_ep_vol_extra", "scenario_entropy_pooling(xe, c('a', 'b'), list(view_mean('c', 0.5), view_vol('c', 2.5), view_vol('a', 1.8, '<=')))",
+     "simlev.scenario_entropy_pooling(xe, ['a', 'b'], [simlev.view_mean('c', 0.5), simlev.view_vol('c', 2.5), simlev.view_vol('a', 1.8, op='<=')])",
+     "SL.Scenarios.scenario_entropy_pooling(xe, [\"a\", \"b\"], [SL.Scenarios.view_mean(\"c\", 0.5), SL.Scenarios.view_vol(\"c\", 2.5), SL.Scenarios.view_vol(\"a\", 1.8, \"<=\")])", "xe")
+fall("szen_ep_vol_text", "scenario_entropy_pooling(xe, c('a', 'b'), list(view_vol('t', 1)))",
+     "simlev.scenario_entropy_pooling(xe, ['a', 'b'], [simlev.view_vol('t', 1)])",
+     "SL.Scenarios.scenario_entropy_pooling(xe, [\"a\", \"b\"], [SL.Scenarios.view_vol(\"t\", 1)])", "xe")
 ref_done(); ref_schreiben()

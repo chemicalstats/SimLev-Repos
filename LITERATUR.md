@@ -1,10 +1,12 @@
 # SimLev – Literatur
 
 SimLev setzt die folgenden Verfahren selbst um. Zu jedem Eintrag steht, in
-welcher Funktion SimLev das Verfahren nutzt. Alle Angaben sind geprüft:
-beim Verlag, über Crossref bzw. die DOI-Auflösung, bei arXiv, auf den
-Seiten der Autoren oder in Bibliothekskatalogen. Wo eine Quelle keinen DOI
-hat, fehlt er auch hier.
+welcher Funktion SimLev das Verfahren nutzt. Die bibliografischen Angaben
+sind geprüft (beim Verlag, über Crossref bzw. die DOI-Auflösung, bei arXiv,
+auf den Seiten der Autoren oder in Bibliothekskatalogen), soweit beim
+Eintrag nichts anderes steht: Einträge mit „nicht eingesehen“, „sekundär“
+oder „unbelegt“ sind nur über andere Quellen belegt. Wo eine Quelle keinen
+DOI hat, fehlt er auch hier.
 
 ## Bootstrap und Resampling
 
@@ -514,21 +516,21 @@ Hyperparameter.
   Greensboro: Trend Research (ISBN 0894590278). – `indicator_ma(method =
   "wilder")` (Glättung mit Gewicht 1/n, Start mit dem Mittel der ersten n
   Werte); seit 1.6.6 auch `indicator_sar()` (Parabolic SAR auf
-  Schlusskursen, Start nach TA-Lib/MetaStock, Formelblatt p166/I0 §1.10) und
-  `indicator_adx()` (DMI/ADX mit Hoch = Tief = Schluss). Angaben nach der
-  Quellenliste des Indikatorkatalogs (Buch selbst nicht eingesehen).
+  Schlusskursen, Start nach TA-Lib/MetaStock) und
+  `indicator_adx()` (DMI/ADX mit Hoch = Tief = Schluss). Buch selbst nicht
+  eingesehen.
 - J.P. Morgan/Reuters (1996). *RiskMetrics – Technical Document*, 4. Aufl.,
   Tab. 5.1 und Gl. 5.3. – `indicator_ma(method = "ema", lambda = …)`
   (exponentielle Glättung mit Gewicht λ des Vorwerts, 0 < λ < 1).
 - Mulloy, P. G. (1994). Smoothing Data with Faster Moving Averages.
   *Technical Analysis of Stocks & Commodities* 12(1). – `indicator_ma(method =
-  "dema")`, `"tema"` (seit 1.6.6; nach der Quellenliste des
-  Indikatorkatalogs, Aufsatz selbst nicht eingesehen).
+  "dema")`, `"tema"` (seit 1.6.6; Aufsatz selbst nicht
+  eingesehen).
 - Tillson, T. (1998). Smoothing Techniques for More Accurate Signals.
   *Technical Analysis of Stocks & Commodities* 16(1); Fassung „Better Moving
   Averages“ mit Anhang I (Koeffizientenform und MetaStock-Code). –
   `indicator_ma(method = "tillson_gd")`, `"tillson"` (T3 in der
-  Koeffizientenform mit sechs EMAs, n = 5, v = 0,7; Formelblatt p166/I0 §1.25).
+  Koeffizientenform mit sechs EMAs, n = 5, v = 0,7).
 - Legoux, A., Kouzis-Loukas, D. (2009). Arnaud Legoux Moving Average (ALMA). –
   `indicator_ma(method = "alma")` (Gauß-Gewichte, n = 9, offset = 0,85,
   sigma = 6).
@@ -538,8 +540,8 @@ Hyperparameter.
   `indicator_regression(output = "cor")` gegen die Zeit (CTI; im flachen
   Fenster der Vorwert).
 - Clenow, A. F. (2015). *Stocks on the Move*. – `indicator_regression(output =
-  "clenow")` (exponentielle Steigung mal R², n = 90; nur sekundär belegt,
-  Formelblatt p166/I0 §1.24).
+  "clenow")` (exponentielle Steigung mal R², n = 90; nur sekundär
+  belegt).
 - Hyndman, R. J., Fan, Y. (1996). Sample Quantiles in Statistical Packages.
   *The American Statistician* 50(4), 361–365. – `indicator_quantile(stat =
   "quantile")` (Art 7 wie R `quantile`).
@@ -553,8 +555,7 @@ Hyperparameter.
   (Mittelpunktlinien 9/26/52, kausal ohne Vorverschiebung; seit 1.6.6;
   nach ta-lib.org, Buch nicht eingesehen).
 - Chande, T. S. (1995). Aroon. – `indicator_aroon()` (Jahr nach der Hilfe von
-  TTR, Zeitschrift nicht belegt; Formel nach ta-lib.org und dem
-  Indikatorkatalog).
+  TTR, Zeitschrift nicht belegt; Formel nach ta-lib.org).
 - Kaufman, P. J. (1995). *Smarter Trading: Improving Performance in Changing
   Markets*. McGraw-Hill. – `indicator_efficiency(type = "kaufman")`
   (Efficiency Ratio, n = 10; sekundär über ta-lib.org).
@@ -576,9 +577,8 @@ Hyperparameter.
   precision. *Numerische Mathematik* 18, 224–242. – fehlerfreies Produkt für
   den Beschleunigungsfaktor von `indicator_sar()` (af_start + k · af_step
   korrekt gerundet).
-- Seit 1.6.6 (Momentum, Volatilität, Bänder, Stopps; Angaben nach Katalog
-  p165 IND §5.B–§5.D, Sonderfallliste p166/I0 und Formelblatt p166/I0, Bücher
-  und Aufsätze ohne Vermerk nicht selbst eingesehen):
+- Seit 1.6.6 (Momentum, Volatilität, Bänder, Stopps; Bücher und Aufsätze
+  ohne Vermerk nicht selbst eingesehen):
   - Appel, G. (1979). *The Moving Average Convergence-Divergence Trading
     Method*. – `indicator_macd()` (12/26/9).
   - Hutson, J. (1983). Good TRIX. *Technical Analysis of Stocks & Commodities*
@@ -618,13 +618,12 @@ Hyperparameter.
     Regeln 15 und 18 auf bollingerbands.com (gelesen). – `indicator_bands(type
     = "bollinger")`; Keltner, C. W. (1960). *How to Make Money in
     Commodities* (moderne Form nach TTR/TA-Lib) – `"keltner"`; Donchian
-    (Kanal nach Katalog §5.D) – `"donchian"`.
+    (Kanal nach) – `"donchian"`.
   - LeBeau, C. (Chandelier Exit, beschrieben in Elder, A. (2002). *Come Into
     My Trading Room*. Wiley) und Seban, O. (Supertrend, nach ta-lib.org) –
     `indicator_stop()`.
 - Seit 1.6.6 (adaptive Mittel, Ehlers-Filter, Trendmodus, Center of
-  Gravity; Formeln nach dem Formelblatt p166/I0 §1.1–§1.9, §1.13, §1.16 und
-  den Fassungsentscheidungen D1–D6):
+  Gravity):
   - Kaufman, P. J. (1995, oben); Code in *Technical Analysis of Stocks &
     Commodities*, Traders' Tips, März 1998 (gelesen). –
     `indicator_adaptive_ma(method = "kama")` (10/2/30, Start mit dem Kurs).
@@ -661,9 +660,8 @@ Hyperparameter.
   - Ehlers, J. F. (2002). The CG Oscillator. *Technical Analysis of Stocks &
     Commodities*, Mai 2002 (MESA-Papier, gelesen). – `indicator_cog()`
     (n = 10).
-- Seit 1.6.6 (Persistenz, Varianzquotient, Turbulenz; Formelblatt p166/I0
-  §1.19–§1.22; Bücher und Aufsätze ohne Vermerk nicht selbst
-  eingesehen):
+- Seit 1.6.6 (Persistenz, Varianzquotient, Turbulenz; Bücher und Aufsätze
+  ohne Vermerk nicht selbst eingesehen):
   - Hurst, H. E. (1951). Long-term storage capacity of reservoirs.
     *Transactions of the American Society of Civil Engineers* 116, 770–799;
     Anis, A. A., Lloyd, E. H. (1976). The expected value of the adjusted
@@ -679,7 +677,7 @@ Hyperparameter.
   - Peng, C.-K., Buldyrev, S. V., Havlin, S., Simons, M., Stanley, H. E.,
     Goldberger, A. L. (1994). Mosaic organization of DNA nucleotides.
     *Physical Review E* 49, 1685–1689; Programm `dfa.c` (PhysioNet, Detrended
-    Fluctuation Analysis 1.0.0, 2001; nach dem Formelblatt). –
+    Fluctuation Analysis 1.0.0, 2001). –
     `indicator_persistence(method = "peng")` (DFA, Boxen 4 … n/4, Faktor
     2^(1/8), `order`).
   - Lo, A. W., MacKinlay, A. C. (1988). Stock market prices do not follow
@@ -866,7 +864,7 @@ MS-GARCH-Schätzungen):
   Prentice-Hall. – Verfahren von `optimize` (Netlib `fmin`), das Python und Julia
   aus R nachbilden, und von `zeroin` (XIRR im Kern, `sl_r_zeroin2`); siehe COPYRIGHTS.
 - Singleton, R. C. (1969). Algorithm 347: An efficient algorithm for sorting
-  with minimal storage. *Communications of the ACM* 12(3), 185–186.
+  with minimal storage. *Communications of the ACM* 12(3), 185–187.
   [doi:10.1145/362875.362901](https://doi.org/10.1145/362875.362901) –
   Quicksort in `qsort-body.c` von R, übersetzt in `slc_rbase_sort.cpp`;
   siehe COPYRIGHTS.

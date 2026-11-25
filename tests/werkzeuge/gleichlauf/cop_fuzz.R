@@ -9,9 +9,11 @@
 #   10 % t…  tau, tau -> Parameter, Tail-Koeffizienten, Unabhängigkeitstest
 #   25 % f…  copula_fit auf einer Stichprobe aus einer zufälligen Copula (n 20 bis 1 500, Bindungen), Standardliste,
 #            "all", criterion oder zufällige Namensliste
-#   15 % k…  Anpassung im Kern (.cop_fit_core) einer der fünf alten Familien gegen die Sprachfassung (copula_fit mit
-#            dieser Familie): Ergebnis list(Kern, Sprache, gleich); gleich = TRUE heißt par1, nll und (bei t) par2 Bit für
-#            Bit gleich (Skizze CO §7.3 Punkt 2; par2 der Familien mit einem Parameter: Kern NaN, Sprache NA)
+#   15 % k…  Anpassung im Kern (.cop_fit_core, Schalter 0) einer der fünf alten Familien gegen copula_fit mit dieser
+#            Familie (bis 1.6.6 die Sprachfassung, seit 1.6.7 der Kern mit dem Schalter SL_COP_FIT_ZEIGEN): Ergebnis
+#            list(Kern, copula_fit, gleich); gleich = TRUE heißt par1, nll und (bei t) par2 Bit für Bit gleich (Skizze CO
+#            §7.3 Punkt 2; par2 der Familien mit einem Parameter: Kern NaN, copula_fit NA; t mit nu > 500 ungleich, weil
+#            copula_fit an (rho, 500) bewertet)
 #   10 % s…  Auswahl im Kern (.cop_select) über eine zufällige Kandidatenliste, AIC oder BIC
 # Der Generator zählt am Ende, in wie vielen k-Fällen Kern und Sprache Bit für Bit gleich sind (Zeile "kern=sprache").
 #

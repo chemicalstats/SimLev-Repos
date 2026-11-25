@@ -39,8 +39,8 @@ Mit \code{source = "rsi"} gleich der Verkettung \code{indicator_stochastic(indic
 % indikatoren.tsv: Beginn indicator_stochastic
 \tabular{lllllll}{
   \strong{scale} \tab \strong{n} \tab \strong{smooth_k} \tab \strong{smooth_d} \tab \strong{source} \tab \strong{rsi_n} \tab \strong{Quelle} \cr
-  "percent" \tab 14 (TTR) \tab 3 (TTR) \tab 3 (TTR) \tab "price" (Skizze) \tab NULL \tab Lane (Katalog §5.C) \cr
-  "williams" \tab 14 (TTR) \tab 1 (TTR) \tab – \tab "price" (Skizze) \tab NULL \tab Williams (Katalog §5.C) \cr
+  "percent" \tab 14 (TTR) \tab 3 (TTR) \tab 3 (TTR) \tab "price" (eigene Festlegung) \tab NULL \tab Lane \cr
+  "williams" \tab 14 (TTR) \tab 1 (TTR) \tab – \tab "price" (eigene Festlegung) \tab NULL \tab Williams \cr
 }
 Bereiche: n: ganze Zahl ≥ 2; smooth_k: ganze Zahl ≥ 1; smooth_d: ganze Zahl ≥ 1; source: einer von "price", "rsi"; rsi_n: ganze Zahl ≥ 1.
 % indikatoren.tsv: Ende indicator_stochastic

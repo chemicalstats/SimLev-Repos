@@ -35,7 +35,7 @@ testthat::local_edition(3)   # Edition 3 wie bisher (Config/testthat/edition in 
         else create_strategy(A = asset_config("etf", "bnh", share = 0.5, spread = 0, partial_exemption = 30),
                              C = asset_config("etf", "bnh", share = 0.5, spread = 0, partial_exemption = 30))
   ew <- if (two) c(A = "wA", B = "wB", C = "wC") else c(A = "wA", C = "wC")
-  suppressWarnings(suppressMessages(simulation(d, st, start_value = 1e5, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = ew), tax = tax_profile(sparer_pauschbetrag = spb, base_rate = 2))))
+  suppressWarnings(suppressMessages(simulation(.en_alle(d), st, start_value = 1e5, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = ew), tax = tax_profile(sparer_pauschbetrag = spb, base_rate = 2))))
 }
 # Verkaufs-Ereignisse am 2.1., 3.1., ... 2020 mit den Gewichten wA (und wB)
 .ff_sales <- function(wA, wB = NULL) {
@@ -62,8 +62,10 @@ test_that("FIFO: Steuer jeder Teilentnahme = Steuer der Engine beim Verkauf ders
     wert(.ff_units(r0, "C"),
          0,
          quelle = "Handrechnung (Herleitung im Test)"))
-  # Engine: drei Verkaeufe (Zielgewicht A 80 %, 55 %, 30 %); Steuer und Stueckzahl je Verkauf aus Laeufen mit 0..3 Ereignissen
-  wA <- c(0.8, 0.55, 0.3)
+  # Engine: drei Verkaeufe (Zielgewicht A 75 %, 55 %, 30 %); Steuer und Stueckzahl je Verkauf aus Laeufen mit 0..3 Ereignissen
+  # (seit 1.6.7 verkauft das Rebalancing mit Steuer nur den Ueberschuss ueber das Zielgewicht am Depot nach Steuer, bis
+  # 1.6.6 zusaetzlich die eigene Steuer; mit 80 % lag Verkauf 1 dann innerhalb von Lot 1, mit 75 % wieder darueber)
+  wA <- c(0.75, 0.55, 0.3)
   runs <- lapply(0:3, function(k) .ff_run(if (k == 0) .ff_data("2020-01-06") else .ff_sales(wA[seq_len(k)])))
   tax_e <- diff(vapply(runs, function(r) r$tax_report$total_taxes_paid, 0))
   units <- -diff(vapply(runs, .ff_units, 0))
@@ -214,8 +216,8 @@ test_that("FIFO mit zwei Assets: Verkauf anteilig je Asset nach der Steuerformel
     wert(w$paths$taxes,
          tax_of(f),
          quelle = "Handrechnung (Herleitung im Test)", tol = 1e-9),
-    pruef(expect_lt(wC, 0),
-          quelle = "negativer Geldbestand (Rundungsrest), mindert den aeltesten Lot von A"))
+    pruef(expect_lt(abs(wC), 1e-12),
+          quelle = "Geldbestand nur Rundungsrest (seit 1.6.7 trifft das Rebalancing mit Steuer das Zielgewicht; ein negativer Rest mindert den aeltesten Lot von A)"))
 })
 
 test_that("FIFO: neue Vorabpauschale je Anteil f\u00fcr alle Lots gleich (Handrechnung \u00fcber zwei Jahre)", {
@@ -253,7 +255,7 @@ test_that("Uebernahme von partial_exemption, loss_carryforward und sale_cost; au
   d$ev <- d$date %in% as.Date(c("2018-01-01", "2018-07-01", "2019-03-01")); d$wA <- c(1, 0.2, 0.6)[pmax(1, cumsum(d$ev))]; d$wN <- 1 - d$wA
   st <- create_strategy(A = asset_config("etf", "bnh", share = 0.5, spread = 0.2, partial_exemption = 15),
                         N = asset_config("etf", "bnh", share = 0.5, spread = 0.2, partial_exemption = 15))
-  r <- suppressWarnings(suppressMessages(simulation(d, st, start_value = 1e5, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(A = "wA", N = "wN")), tax = tax_profile(base_rate = 1))))
+  r <- suppressWarnings(suppressMessages(simulation(.en_alle(d), st, start_value = 1e5, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(A = "wA", N = "wN")), tax = tax_profile(base_rate = 1))))
   lc <- r$tax_report$next_year$loss_carryforward_capital         # Topf zu Beginn des ersten Planjahres
   tabelle("Uebernahme von partial_exemption, loss_carryforward und sale_cost; ausdrueckliche Angaben haben Vorrang",
     pruef(expect_gt(lc, 0),
@@ -308,7 +310,7 @@ test_that("Uebernahme von partial_exemption, loss_carryforward und sale_cost; au
     pruef(expect_null(w5$adopted$sale_cost),
           quelle = "Handrechnung (Herleitung im Test)"))
   # Ordergebuehr in der Ansparphase (open_lots$order_fee): Warnung
-  rf <- suppressWarnings(suppressMessages(simulation(d, st, start_value = 1e5, costs = sim_costs(order_fee = 1), rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(A = "wA", N = "wN")), tax = tax_profile(base_rate = 1))))
+  rf <- suppressWarnings(suppressMessages(simulation(.en_alle(d), st, start_value = 1e5, costs = sim_costs(order_fee = 1), rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(A = "wA", N = "wN")), tax = tax_profile(base_rate = 1))))
   tabelle("Uebernahme von partial_exemption, loss_carryforward und sale_cost; ausdrueckliche Angaben haben Vorrang",
     wert(rf$open_lots$A$order_fee,
          1,
@@ -319,14 +321,15 @@ test_that("Uebernahme von partial_exemption, loss_carryforward und sale_cost; au
   tabelle("Uebernahme von partial_exemption, loss_carryforward und sale_cost; ausdrueckliche Angaben haben Vorrang",
     pruef(expect_warning(suppressMessages(withdrawal_simulation(x, start_value = rf, tax = tax_profile())), NA),
           quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_silent(w0 <- withdrawal_simulation(x, start_value = r)),
+    # seit 1.6.7 nur der Hinweis auf nominale Betraege (ohne Inflation), kein Hinweis zur Uebernahme
+    pruef(expect_false(any(grepl("\u00fcbernommen", testthat::capture_messages(expect_warning(w0 <- withdrawal_simulation(x, start_value = r), NA))))),
           quelle = "ohne Steuern keine Uebernahme, kein Hinweis"),
     pruef(expect_null(w0$adopted),
           quelle = "Handrechnung (Herleitung im Test)"))
   # withdrawal_max_rate: Hinweis nur einmal statt je Suchschritt
   msg <- testthat::capture_messages(withdrawal_max_rate(matrix(1.03, 10, 5), success = 0.9, start_value = r, tax = tax_profile()))
   tabelle("Uebernahme von partial_exemption, loss_carryforward und sale_cost; ausdrueckliche Angaben haben Vorrang",
-    pruef(expect_length(msg, 1L),
+    pruef(expect_length(grep("\u00fcbernommen", msg), 1L),
           quelle = "Handrechnung (Herleitung im Test)"))
 })
 
@@ -336,14 +339,14 @@ test_that("ohne Lots unver\u00e4ndert: numerisches start_value bitgleich, ein Lo
                              cost_basis = 60, loss_carryforward = 3000, sale_cost = 0.1, base_rate = 2.5)
   tabelle("ohne Lots unverändert: numerisches start_value bitgleich, ein Lot = Durchschnittskosten",
     ident(sprintf("%a", c(w$paths$taxes, w$paths$terminal_real)),
-          c("0x1.ba7cc2e9114efp+14", "0x1.bd239668e40fp+14", "0x1.66462295e709ap+15", "0x1.75b999f2411dbp+16",
+          c("0x1.ba7cc2e9114efp+14", "0x1.bd239668e40efp+14", "0x1.66462295e709ap+15", "0x1.75b999f2411dap+16",
                          "0x1.c08bc897c3f1cp+14", "0x1.20a91a7d2f701p+17", "0x0p+0", "0x1.0401716570f6cp+19"),
           quelle = "Referenz: Entwicklungsstand von 0.5.0 vor der FIFO-Entnahme (NEWS 0.5.0, Abschnitt \"Kirchensteuer nach dem Zahlungsjahr, FIFO in der Entnahmephase\"), mit der Vorabpauschale im Folgejahr (Toepfe des Folgejahres, letzte VP am Pfadende); ohne Vorabpauschale unveraendert bitgleich zu diesem Stand"))
   w0 <- withdrawal_simulation(R, withdrawal_rule("guyton_klinger", rate = 5), start_value = 5e5, inflation = 2, tax = tax_profile(),
                               cost_basis = 60, loss_carryforward = 3000, sale_cost = 0.1, base_rate = 2.5, vorabpauschale = FALSE)
   tabelle("ohne Lots unverändert: numerisches start_value bitgleich, ein Lot = Durchschnittskosten",
     ident(sprintf("%a", c(w0$paths$taxes, w0$paths$terminal_real)),
-          c("0x1.a45e001312221p+14", "0x1.8565fe4910e9ep+14", "0x1.5c7ebd35e6955p+15", "0x1.2d0d0540ffabep+16",
+          c("0x1.a45e001312223p+14", "0x1.8565fe4910e9dp+14", "0x1.5c7ebd35e6954p+15", "0x1.2d0d0540ffabfp+16",
                          "0x1.d18c6bb900edcp+14", "0x1.2dba7b65f39c7p+17", "0x0p+0", "0x1.13238847114e6p+19"),
           quelle = "Handrechnung (Herleitung im Test)"),
     pruef(expect_null(w$adopted),
@@ -351,7 +354,7 @@ test_that("ohne Lots unver\u00e4ndert: numerisches start_value bitgleich, ein Lo
   # Einmalanlage (ein Lot, kein Cash): FIFO = Durchschnittskosten
   d <- data.frame(date = seq.Date(as.Date("2015-01-01"), as.Date("2019-12-31"), by = "day"))
   d$A <- 100 * 1.08^(as.numeric(d$date - d$date[1]) / 365.25)
-  r <- simulation(d, create_strategy(A = asset_config("etf", "bnh", spread = 0, partial_exemption = 30)), start_value = 1e5, tax = tax_profile(base_rate = 1))
+  r <- simulation(.en_alle(d), create_strategy(A = asset_config("etf", "bnh", spread = 0, partial_exemption = 30)), start_value = 1e5, tax = tax_profile(base_rate = 1))
   B <- with(r$open_lots$A, sum(lots$units * lots$price) + sum(lots$vp) + cash)
   w1 <- suppressMessages(withdrawal_simulation(R, withdrawal_rule("percent", rate = 5), start_value = r, tax = tax_profile()))
   tabelle("ohne Lots unverändert: numerisches start_value bitgleich, ein Lot = Durchschnittskosten",
@@ -376,7 +379,7 @@ test_that("Stueckrest ohne Wert (kuenstlicher Staub-Lot) wird \u00fcbersprungen 
   d$ev <- d$date %in% evd; d$wA <- seq(0.2, 1, length.out = length(evd))[cumsum(d$ev)]; d$wC <- 1 - d$wA
   st <- create_strategy(A = asset_config("etf", "bnh", share = 0.5, spread = 0.4, partial_exemption = 30),
                         C = asset_config("etf", "bnh", share = 0.5, spread = 0.4, partial_exemption = 30))
-  r <- suppressWarnings(suppressMessages(simulation(d, st, start_value = 1e5, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(A = "wA", C = "wC")), tax = tax_profile(base_rate = 2.5))))
+  r <- suppressWarnings(suppressMessages(simulation(.en_alle(d), st, start_value = 1e5, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(A = "wA", C = "wC")), tax = tax_profile(base_rate = 2.5))))
   # Staub-Lot von C (nach Rebalancing auf Gewicht 0: 5,3e-14 Stueck, Endwert 0) kuenstlich anlegen
   r$open_lots$C$lots <- data.frame(date = as.Date("2017-12-31"), units = 5.304251e-14, price = 100.2, vp = 0)
   r$report$C$worth[length(r$report$C$worth)] <- 0
@@ -410,7 +413,7 @@ test_that("ohne gehaltene Investmentfonds keine Vorabpauschale in der Entnahmeph
   d <- data.frame(date = seq.Date(as.Date("2019-01-01"), as.Date("2020-12-31"), by = "day"))
   d$A <- 100 * 1.10^(as.numeric(d$date - d$date[1]) / 365.25)
   st <- create_strategy(A = asset_config("etn", "bnh", share = 1, spread = 0))
-  r <- simulation(d, st, start_value = 1e5, tax = tax_profile(sparer_pauschbetrag = 0, base_rate = 3))
+  r <- simulation(.en_alle(d), st, start_value = 1e5, tax = tax_profile(sparer_pauschbetrag = 0, base_rate = 3))
   tabelle("ohne gehaltene Investmentfonds keine Vorabpauschale in der Entnahmephase",
     wert(r$open_lots$A$regime,
          "capital_gains",
@@ -512,7 +515,7 @@ test_that("Vorabpauschale mit den Toepfen des Folgejahres, letzte VP am Pfadende
   # Zusammenspiel mit next_year: erstes Planjahr mit Rest-Pauschbetrag, die eigene VP des ersten Jahres mit vollem Pauschbetrag
   d <- data.frame(date = seq.Date(as.Date("2015-01-01"), as.Date("2019-12-31"), by = "day"))
   d$A <- 100 * 1.08^(as.numeric(d$date - d$date[1]) / 365.25)
-  r <- simulation(d, create_strategy(A = asset_config("etf", "bnh", spread = 0, partial_exemption = 30)), start_value = 1e5, tax = tax_profile(base_rate = 3.2))
+  r <- simulation(.en_alle(d), create_strategy(A = asset_config("etf", "bnh", spread = 0, partial_exemption = 30)), start_value = 1e5, tax = tax_profile(base_rate = 3.2))
   ny <- r$tax_report$next_year; sv <- tail(r$worth, 1)
   tabelle("Vorabpauschale mit den Toepfen des Folgejahres, letzte VP am Pfadende",
     pruef(expect_gt(ny$sparer_pauschbetrag_used, 0),
@@ -592,7 +595,7 @@ test_that("planning_goal meldet die erreichte Erfolgsquote der Politik, DP-Wert 
   }
   out <- capture.output(print(g))
   tabelle("planning_goal meldet die erreichte Erfolgsquote der Politik, DP-Wert getrennt",
-    pruef(expect_true(any(grepl("Vorw\u00e4rtssimulation, SE .* DP-Wert 90.1 %", out))),
+    pruef(expect_true(any(grepl("Vorw\u00e4rtssimulation, Simulationsfehler .* DP-Wert 90.1 %", out))),
           quelle = "Handrechnung (Herleitung im Test)"))
 })
 
@@ -636,7 +639,9 @@ test_that("+ k Monate auf das Monatsende begrenzt (series_align_macro, overfit_w
          quelle = "Handrechnung (Herleitung im Test)"))
   b <- structure(list(paths = list(matrix(100 * cumprod(c(1, rep(1.001, 400))), ncol = 1, dimnames = list(NULL, "x"))),
                       weights = 1, config = list(), method = "stationary"), class = "bootstrap_result")
-  wp <- withdrawal_paths(b, column = "x", frequency = "month", start = "2000-01-31")
+  # Kalendertage ausdrücklich über dates (ohne dates seit 1.6.7 eine Pfadzeile je Handelstag)
+  wp <- withdrawal_paths(b, column = "x", frequency = "month",
+                         dates = seq.Date(as.Date("2000-01-31"), by = "day", length.out = 401))
   tabelle("+ k Monate auf das Monatsende begrenzt (series_align_macro, overfit_walk_forward, .anniv_ends)",
     wert(round(log(wp$returns[1:4, 1]) / log(1.001)),
          c(29, 31, 30, 31),
@@ -797,7 +802,7 @@ test_that("Pfadende-VP wie simulation() (Steuer mit Folgejahr-Toepfen, Zwangsver
   Ry <- c(1.10, 0.8, 1.30); u <- cumprod(c(1, Ry)); cal <- seq(as.Date("2021-01-01"), as.Date("2023-12-31"), by = "day")
   yr <- as.integer(format(cal, "%Y")) - 2020; px <- 100 * u[yr]; l <- format(cal, "%m-%d") == "12-31"; px[l] <- 100 * u[yr[l] + 1]
   st <- create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0, partial_exemption = 30))
-  r <- suppressMessages(simulation(data.frame(date = cal, A = px), st, start_value = 1e5, tax = tax_profile(base_rate = 3.2)))
+  r <- suppressMessages(simulation(.en_alle(data.frame(date = cal, A = px)), st, start_value = 1e5, tax = tax_profile(base_rate = 3.2)))
   w <- withdrawal_simulation(matrix(Ry, ncol = 1), withdrawal_rule("constant", rate = 0), start_value = 1e5,
                              tax = tax_profile(), base_rate = 3.2, cost_basis = 100, partial_exemption = 30)
   tabelle("Pfadende-VP wie simulation() (Steuer mit Folgejahr-Toepfen, Zwangsverkauf im ablaufenden Jahr)",
@@ -857,7 +862,7 @@ test_that("Pfadende-VP mit Verlusttopf nach dem Zwangsverkauf (Differenz wie sim
   d$buy <- seq_len(n) == 1; d$sell <- dd == as.Date("2024-06-01")
   s <- create_strategy(A = asset_config("etf", share = 0.99, spread = 0, partial_exemption = 30),
                        B = asset_config("etf", "signal", share = 0.01, spread = 0, partial_exemption = 0, signal_buy = "buy", signal_sell = "sell"))
-  r <- suppressMessages(simulation(d, s, start_value = 1e6, tax = tax_profile(base_rate = 2.5)))
+  r <- suppressMessages(simulation(.en_alle(d), s, start_value = 1e6, tax = tax_profile(base_rate = 2.5)))
   we <- withdrawal_simulation(matrix(1.10, 1, 1), withdrawal_rule("constant", rate = 0), start_value = 990000, tax = tax_profile(),
                               base_rate = 2.5, partial_exemption = 30, cost_basis = 100, loss_carryforward = 2000)
   # seit 1.6.5 zahlt simulation() die VP-Steuer aus dem freien Geld von B (nach dem

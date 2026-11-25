@@ -24,6 +24,12 @@
  *   wd_annual_prod(real, nr, nc, ppy, out)
  *   wd_tariff_count(M, N) -> nkeep;  wd_tariff_compact(M, N, ny, nkeep, out)
  * H als int32-Puffer (Horizont je Pfad, 0..ny).
+ *
+ * Seit 1.6.7 (Ergebnisfelder legt die Python-Seite an):
+ *   wd_lots(nl int32, units, price, vp, wv, sv, tol, held uint8, n | None, basis, vp_out, group int32) -> Zeilen
+ *     (Lots fuer den Start der Entnahme, simlev::wd_lots; n = None: nur held)
+ *   wd_tariff_check(par, x, mode, out): Tarifkern je Wert (mode 1 ESt, 2 Soli, 4 x nach § 32a, 5 Grenzsteuersatz: out
+ *     n; 6 Beispielwerte: out n x 4 spaltenweise; 3 Jahresabschluss: x n x 5, out n x 25 spaltenweise)
  */
 #include "_ext_common.h"
 #include "core/withdrawal_core_impl.h"
@@ -88,6 +94,7 @@ PyObject* w_simulate(PyObject*, PyObject* args) {
             ext::alloc().reset();
             return nullptr;
         }
+        ext::doubles_aus(o[k]);
     }
     ext::alloc().reset();
     return Py_BuildValue("(iiiiiiii)NNNNNNNNNNN", dims[0], dims[1], dims[2], dims[3], dims[4], dims[5], dims[6],
@@ -200,6 +207,83 @@ PyObject* w_tariff_compact(PyObject*, PyObject* args) {
     Py_RETURN_NONE;
 }
 
+PyObject* w_lots(PyObject*, PyObject* args) {
+    PyObject *onl, *ou, *op, *ov, *ow, *oh, *on, *ob, *ovo, *og;
+    double sv, tol;
+    if (!PyArg_ParseTuple(args, "OOOOOddOOOOO:wd_lots", &onl, &ou, &op, &ov, &ow, &sv, &tol, &oh, &on, &ob, &ovo, &og))
+        return nullptr;
+    const char* fn = "wd_lots";
+    ext::Buf bnl, bu, bp, bv, bw, bh, bn, bb, bvo, bg;
+    if (!ext::get(onl, bnl, 'i', false, fn, "nl")) return nullptr;
+    const int na = (int) bnl.n;
+    Py_ssize_t nt = 0;
+    for (int a = 0; a < na; a++) nt += bnl.i()[a] > 0 ? bnl.i()[a] : 0;
+    if (!ext::get(ou, bu, 'd', false, fn, "units", nt) || !ext::get(op, bp, 'd', false, fn, "price", nt) ||
+        !ext::get(ov, bv, 'd', false, fn, "vp", nt) || !ext::get(ow, bw, 'd', false, fn, "wv", na))
+        return nullptr;
+    if (PyObject_GetBuffer(oh, &bh.view, PyBUF_C_CONTIGUOUS | PyBUF_WRITABLE) < 0) return nullptr;
+    bh.held = true;
+    if (bh.view.len != na) {
+        PyErr_Format(PyExc_ValueError, "%s: Abmessungen passen nicht", fn);
+        return nullptr;
+    }
+    const bool only = on == Py_None;
+    if (!only && (!ext::get(on, bn, 'd', true, fn, "n", nt + 1) || !ext::get(ob, bb, 'd', true, fn, "basis", nt + 1) ||
+                  !ext::get(ovo, bvo, 'd', true, fn, "vp_out", nt + 1) || !ext::get(og, bg, 'i', true, fn, "group", nt + 1)))
+        return nullptr;
+    int64_t m = 0;
+    if (simlev::wd_lots(na, bnl.i(), bu.d(), bp.d(), bv.d(), bw.d(), sv, tol, static_cast<unsigned char*>(bh.view.buf),
+                        only ? nullptr : bn.d(), only ? nullptr : bb.d(), only ? nullptr : bvo.d(),
+                        only ? nullptr : bg.i(), &m) != 0) {
+        PyErr_Format(PyExc_ValueError, "%s: Abmessungen passen nicht", fn);
+        return nullptr;
+    }
+    return PyLong_FromLongLong((long long) m);
+}
+
+PyObject* w_tariff_check(PyObject*, PyObject* args) {
+    PyObject *opar, *ox, *oo;
+    int mode;
+    if (!PyArg_ParseTuple(args, "OOiO:wd_tariff_check", &opar, &ox, &mode, &oo)) return nullptr;
+    const char* fn = "wd_tariff_check";
+    ext::Buf bpar, bx, bo;
+    if (!ext::get(opar, bpar, 'd', false, fn, "par") || !ext::get(ox, bx, 'd', false, fn, "x")) return nullptr;
+    simlev::TariffCore TC;
+    std::vector<double> par(bpar.d(), bpar.d() + bpar.n);
+    if (!TC.init(par) || !TC.on) {
+        PyErr_Format(PyExc_ValueError, "Tarifparameter: falsche L%snge (%d)", "\303\244", (int) bpar.n);
+        return nullptr;
+    }
+    const Py_ssize_t n = mode == 3 ? bx.n / 5 : bx.n;
+    if ((mode == 3 && bx.n != 5 * n) || mode < 1 || mode > 6) {
+        PyErr_Format(PyExc_ValueError, "%s: Abmessungen passen nicht", fn);
+        return nullptr;
+    }
+    const Py_ssize_t no = mode == 3 ? n * simlev::TR_N : mode == 6 ? 4 * n : n;
+    if (!ext::get(oo, bo, 'd', true, fn, "out", no)) return nullptr;
+    const double* x = bx.d();
+    double* out = bo.d();
+    if (mode == 3) {
+        double row[simlev::TR_N];
+        for (Py_ssize_t i = 0; i < n; i++) {
+            double ks = 0.0;
+            const double D = TC.close(x[i], x[i + n], x[i + 2 * n], x[i + 3 * n], x[i + 4 * n], SIMLEV_NA, row, ks);
+            row[simlev::TR_YEAR] = SIMLEV_NA;
+            for (int c = 0; c < (int) simlev::TR_N; c++) out[i + n * c] = std::isnan(D) ? SIMLEV_NA : row[c];
+        }
+    } else if (mode == 6) {
+        for (Py_ssize_t i = 0; i < n; i++) {
+            const double e = TC.income_tax(x[i]);
+            out[i] = e; out[i + n] = TC.soli(e); out[i + 2 * n] = x[i] > 0 ? e / x[i] * 100 : SIMLEV_NA;
+            out[i + 3 * n] = TC.marginal(x[i]);
+        }
+    } else {
+        for (Py_ssize_t i = 0; i < n; i++)
+            out[i] = mode == 1 ? TC.income_tax(x[i]) : mode == 2 ? TC.soli(x[i]) : mode == 4 ? TC.x_of(x[i]) : TC.marginal(x[i]);
+    }
+    Py_RETURN_NONE;
+}
+
 }  // namespace
 
 PyMethodDef simlev_ext_withdrawal_methods[] = {
@@ -215,5 +299,8 @@ PyMethodDef simlev_ext_withdrawal_methods[] = {
     {"wd_annual_prod", w_annual_prod, METH_VARARGS, "wd_annual_prod(real, nr, nc, ppy, out): Produkt je Jahr"},
     {"wd_tariff_count", w_tariff_count, METH_VARARGS, "wd_tariff_count(M, N) -> Zahl der Jahreszeilen"},
     {"wd_tariff_compact", w_tariff_compact, METH_VARARGS, "wd_tariff_compact(M, N, ny, nkeep, out): Jahreszeilen"},
+    {"wd_lots", w_lots, METH_VARARGS,
+     "wd_lots(nl, units, price, vp, wv, sv, tol, held, n | None, basis, vp_out, group) -> Zeilen (seit 1.6.7)"},
+    {"wd_tariff_check", w_tariff_check, METH_VARARGS, "wd_tariff_check(par, x, mode, out): Tarifkern je Wert (seit 1.6.7)"},
     {nullptr, nullptr, 0, nullptr}
 };

@@ -4,7 +4,7 @@
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA, eingebunden nur von core/indicator_core_impl.h (Kopien wie alle geteilten
 // Kerne, core/sync.py).
 //
-//   ind_sar          Parabolic SAR (Wilder 1978; Formelblatt §1.10, Start nach D7 wie TA-Lib/MetaStock) mit H = L = C
+//   ind_sar          Parabolic SAR (Wilder 1978; Start nach D7 wie TA-Lib/MetaStock) mit H = L = C
 //                    auf einem lückenlosen Abschnitt: Richtung aus C_1 - C_0 (Rückgang: kurz, sonst lang), SAR_1 = C_0,
 //                    EP = C_1, erste Ausgabe in Zeile 1. Je Zeile t: Umkehr, wenn der Kurs den SAR erreicht (lang:
 //                    C_t <= SAR, kurz: C_t >= SAR; Gleichheit kehrt um); dann SAR = EP des alten
@@ -12,10 +12,10 @@
 //                    Extrem -> EP = C_t und eine Stufe mehr. Danach SAR_{t+1} = SAR + AF (EP - SAR), lang höchstens
 //                    min(C_{t-1}, C_t), kurz mindestens max(C_{t-1}, C_t) (in der ersten Zeile gilt C_1 für beide, wie
 //                    TA-Lib). AF = min(af_start + k af_step, af_max) mit k Stufen, korrekt gerundet (fehlerfreies
-//                    Produkt und Summe; Formelblatt §1.10 Numerik: 0,02 + 9 · 0,02 ergibt genau 0,2, aufsummiert
+//                    Produkt und Summe; Numerik: 0,02 + 9 · 0,02 ergibt genau 0,2, aufsummiert
 //                    0,19999999999999998). Ausgabe sar (der in Zeile t geprüfte bzw. nach Umkehr neue SAR) und
 //                    direction (1 lang, -1 kurz nach Zeile t). Ohne fma (Gleitkomma-Schalter); TA-Lib rechnet mit fma.
-//   Drawdown (indicator_drawdown #32; Katalog §5.F, Formelblatt §1.23, Sonderfallliste 3.32).
+//   Drawdown (indicator_drawdown #32; Sonderfallliste 3.32).
 //   Hoch M = laufendes Hoch (window = NULL) bzw. Hoch der letzten w Zeilen je Punkt (window = w):
 //     depth          C / M - 1 (negativ als Anteil, am Hoch 0; Form wie signal_drawdown mit Vorzeichenwechsel)
 //     duration       Handelstage seit dem letzten Hoch (C >= M zählt als neues Hoch; beim Fenster die jüngste Zeile
@@ -23,21 +23,21 @@
 //     vix_fix        100 (1 - C / M) mit w = 22 (Williams; positiv in Prozent; = 0 - 100 depth Bit für
 //                    Bit, am Hoch +0)
 //     max            größter Drawdown der letzten n Zeilen, negativ: ohne window das Hoch nur aus dem
-//                    Kennzahlfenster, MDD_t = min_j (C_j / max(C_{t-n+1} … C_j) - 1) (Formelblatt §1.23); mit window
+//                    Kennzahlfenster, MDD_t = min_j (C_j / max(C_{t-n+1} … C_j) - 1); mit window
 //                    min der n letzten depth (Hoch je Punkt aus w Zeilen)
 //     ulcer          sqrt(mean(R_j^2)) über die n letzten Zeilen (Martin & McCann 1989; Anteil wie result_analysis):
 //                    ohne window R_j = C_j / M_j - 1 mit dem Hoch ab Fensterbeginn (Martin), mit window R_j = depth
 //                    mit Hoch aus w Zeilen je Punkt (StockCharts bei w = n); Mittel wie R mean (sl_r_mean)
 //                    Hoch 0 (nur Kurse 0 bisher): NA; Kurse < 0 prüfen die Hüllen.
-//     Laufende Größen (Skizze §2.4 Ausnahme): depth und duration ohne window laufen über nicht endliche
+//     Laufende Größen ( Ausnahme): depth und duration ohne window laufen über nicht endliche
 //     Werte weiter, nur die Zeile ist NA (ind_dd_laufend). Ein NA beendet sonst den Abschnitt (Fenster laufen neu an).
-//     max und ulcer ohne window: Hoch aus dem Kennzahlfenster (Formelblatt §1.23);
+//     max und ulcer ohne window: Hoch aus dem Kennzahlfenster;
 //     der Schalter DD_HOCH_LAUFEND und die Zweige des laufenden Hochs für max/ulcer sind seit 1.6.6
 //     entfernt.
 //
 // Quellen: Wilder, J. W. (1978), New Concepts in Technical Trading Systems; TA-Lib ta_SAR.c (Startregel, gelesen in
 // I0b); Martin, P., McCann, B. (1989), The Investor's Guide to Fidelity Funds; Williams, L. (2007), The VIX Fix, Active
-// Trader; Katalog p165 IND §5.F; Formelblatt p166/I0 §1.10, §1.23. Eigene Umsetzung.
+// Trader; ; Formelblatt p166/I0 §1.10, §1.23. Eigene Umsetzung.
 #ifndef SIMLEV_INDICATOR_STATE_H
 #define SIMLEV_INDICATOR_STATE_H
 
@@ -207,7 +207,7 @@ static void ind_drawdown(int method, const double* x, int64_t len, int64_t w, in
     ind_dd_kennzahl(method == 4, d.data(), w - 1, len, n, out);
     return;
   }
-  // ohne window: max und ulcer mit dem Hoch ab Fensterbeginn (Formelblatt §1.23, Martin)
+  // ohne window: max und ulcer mit dem Hoch ab Fensterbeginn (Martin)
   if (method != 3 && method != 4) SIMLEV_FAIL("interner Fehler: indicator_drawdown: Methode %d ohne Fenster", method);
   if (n > len) return;
   std::vector<double> q((std::size_t) n);
@@ -227,7 +227,7 @@ static void ind_drawdown(int method, const double* x, int64_t len, int64_t w, in
   }
 }
 
-// Laufende Größen über alle T Handelstage (fin[t] = 0: Zeile NA, Zustand bleibt; Skizze §2.4 Ausnahme): depth (1),
+// Laufende Größen über alle T Handelstage (fin[t] = 0: Zeile NA, Zustand bleibt; Ausnahme): depth (1),
 // duration (2)
 static void ind_dd_laufend(int method, const double* x, const int32_t* fin, int64_t T, double* out) {
   bool hat = false;

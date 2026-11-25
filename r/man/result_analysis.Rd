@@ -37,7 +37,10 @@ vorigen ausgewerteten Zeile, \eqn{(1 + Zins/100)^{Tage/365.25} - 1}
 in 0.5.0 (Vorfassung vor den Korrekturen) je Zeile Zins / 100 / 365.25, bei Handelstagen also
 nur rund 69 \% des Zinses). Mit \code{inflation} wird auch der Zins
 deflationiert (real). \code{upi}, rollierende Sharpe und M² verwenden
-den daraus aufgezinsten Zins p. a.}
+den daraus aufgezinsten Zins p. a.
+Seit 1.7.0 gilt eine Tabelle bzw. ein benannter Vektor erst ab dem ersten Datum (kein Rueckwaertsfuellen,
+Hinweis); fuer eine Reihe, die vorher beginnt, sind die Kennzahlen mit Zins NA (bis 1.6.6 galt davor der erste
+Wert).}
 
 \item{rolling_years}{Fensterlaenge der rollierenden Kennzahlen in Jahren
 (auf ganze Monate gerundet, mindestens 2 Monate, endlich; Standard 3).}
@@ -166,7 +169,16 @@ der Kennzahlen). Ohne Einzahlungen ist \code{mwrr} dann gleich
 Gegen einen Benchmark: Alpha (annualisiert, CAPM auf Ueberschussrenditen),
 Beta, Korrelation gesamt sowie in Auf- und Abwaertsphasen, R²,
 Up-/Down-Capture (Monatsbasis), Capture Spread, aktive Rendite, Tracking
-Error, Information Ratio, M² (Modigliani) und Treynor.
+Error, Information Ratio, M² (Modigliani) und Treynor. Die aktive Rendite
+\code{active_return} ist die Differenz der CAGR von Reihe und Benchmark (im
+Druck seit 1.7.0 \dQuote{CAGR-Differenz p. a.}); die Information Ratio teilt
+dagegen das arithmetische Mittel der Tagesdifferenzen (annualisiert) durch den
+Tracking Error, daher koennen beide verschiedene Vorzeichen haben. Im Druck
+heisst der mittlere Drawdown seit 1.7.0 \dQuote{Mittl. Drawdown je Phase} (Mittel
+der tiefsten Stelle je Drawdown-Phase; \code{print(simulation)} mittelt dagegen
+ueber die Tage unter dem Hoch) und die laengste Dauer \dQuote{Laengster DD, Hoch
+bis Hoch} (Kalendertage vom Hoch bis zum neuen Hoch bzw. bis zum Datenende;
+\code{simulation()} zaehlt die Tage unter dem Hoch).
 
 VaR und CVaR (historisch, je Tag und je Monat, Verluste positiv):
 \eqn{VaR_\alpha = -q_\alpha} mit dem Quantil \eqn{q_\alpha} der Renditen nach

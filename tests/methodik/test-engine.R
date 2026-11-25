@@ -12,7 +12,7 @@ testthat::local_edition(3)   # Edition 3 wie bisher (Config/testthat/edition in 
 # Engine-Erweiterungen: A Einkommensteuertarif (taxable_income), B undefined_metrics, C summary-Renditen,
 # D Bausteine (ohne den alten Fondsmodus), E open_lots
 .en_days <- function(a, b) seq.Date(as.Date(a), as.Date(b), by = "day")
-.en_sim <- function(...) suppressWarnings(suppressMessages(simulation(...)))
+.en_sim <- function(data, ...) suppressWarnings(suppressMessages(simulation(.en_alle(data), ...)))
 # Unabhaengige Handrechnung § 32a Abs. 1 EStG (VZ 2026) fuer Erwartungswerte
 .en_T <- function(x) {
   x <- floor(max(0, x))
@@ -493,7 +493,7 @@ test_that("A e) details = TRUE zeigt die Tarifrechnung", {
   st <- create_strategy(G = asset_config("etc", "bnh", share = 0.5, spread = 0, deliverable = TRUE),
                         H = asset_config("certificate", "bnh", share = 0.5, spread = 0))
   w <- character(0)
-  r <- withCallingHandlers(suppressMessages(simulation(df, st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax, ...)),
+  r <- withCallingHandlers(suppressMessages(simulation(.en_alle(df), st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax, ...)),
          warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   list(r = r, w = w)
 }
@@ -573,7 +573,7 @@ test_that("B no_irr_solution: Einzahlung am letzten Tag gr\u00f6\u00dfer als der
          "no_irr_solution",
          quelle = "Handrechnung (Herleitung im Test)"),
     wert(.um(r, "cagr")$detail,
-         "kein interner Zinsfu\u00df: Startwert 10000.00 EUR, Einzahlungen 1000.00 EUR, Endwert 200.00 EUR",
+         "kein interner Zinsfu\u00df gefunden (es gibt keinen, oder zwei liegen so dicht beieinander, dass die Suche sie nicht trennt): Startwert 10000.00 EUR, Einzahlungen 1000.00 EUR, Endwert 200.00 EUR",
          quelle = "Handrechnung (Herleitung im Test)"),
     pruef(expect_true(any(grepl("kein interner Zinsfu\u00df gefunden", x$w))),
           quelle = "Handrechnung (Herleitung im Test)"),
@@ -585,7 +585,7 @@ test_that("B too_short: Einzeltag und zwei Tage", {
   df <- data.frame(date = as.Date("2020-01-01"), A = 100)
   st <- create_strategy(A = asset_config("etf", "bnh", share = 1))
   tabelle("B too_short: Einzeltag und zwei Tage",
-    pruef(expect_warning(r <- simulation(df, st), "Zeitraum 1 Tag \\(Laufzeit 0 Jahre\\): cagr und ttwror sind nicht definiert"),
+    pruef(expect_warning(r <- simulation(.en_alle(df), st), "Zeitraum 1 Tag \\(Laufzeit 0 Jahre\\): cagr und ttwror sind nicht definiert"),
           quelle = "Handrechnung (Herleitung im Test)"),
     wert(.um(r, "cagr")$reason,
          "too_short",
@@ -616,7 +616,7 @@ test_that("B too_short: Einzeltag und zwei Tage", {
   tabelle("B too_short: Einzeltag und zwei Tage",
     pruef(expect_true(any(grepl("CAGR:             nicht definiert (Zeitraum 1 Tag, Laufzeit 0 Jahre (Einzeltag))", out, fixed = TRUE))),
           quelle = "Handrechnung (Herleitung im Test)"))
-  r2 <- simulation(data.frame(date = .en_days("2020-01-01", "2020-01-02"), A = c(100, 101)), st)
+  r2 <- simulation(.en_alle(data.frame(date = .en_days("2020-01-01", "2020-01-02"), A = c(100, 101))), st)
   tabelle("B too_short: Einzeltag und zwei Tage",
     wert(.um(r2, "skewness")$detail,
          "nur 1 Tagesrendite, mindestens 3 n\u00f6tig",
@@ -632,7 +632,7 @@ test_that("B too_short: Einzeltag und zwei Tage", {
 })
 
 test_that("B zero_volatility, zero_mean_return (konstanter Kurs)", {
-  r <- simulation(data.frame(date = .en_days("2020-01-01", "2020-06-30"), A = 100),
+  r <- simulation(.en_alle(data.frame(date = .en_days("2020-01-01", "2020-06-30"), A = 100)),
                   create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0)))
   tabelle("B zero_volatility, zero_mean_return (konstanter Kurs)",
     wert(.um(r, "skewness")$reason,
@@ -653,7 +653,7 @@ test_that("B zero_volatility, zero_mean_return (konstanter Kurs)", {
 
 test_that("B no_negative_returns, no_drawdown, no_recovery (stetig steigender Kurs)", {
   d <- .en_days("2020-01-01", "2020-12-31")
-  r <- simulation(data.frame(date = d, A = 100 * 1.001^(seq_along(d) - 1)),
+  r <- simulation(.en_alle(data.frame(date = d, A = 100 * 1.001^(seq_along(d) - 1))),
                   create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0)))
   for (m in c("sortino", "omega", "gain_to_pain")) expect_equal(.um(r, m)$reason, "no_negative_returns")
   for (m in c("calmar", "serenity", "martin_ratio")) expect_equal(.um(r, m)$reason, "no_drawdown")
@@ -672,7 +672,7 @@ test_that("B no_negative_returns, no_drawdown, no_recovery (stetig steigender Ku
 test_that("B alles definiert: leeres data.frame mit gleichen Spalten, Ausgabe ohne Hinweise", {
   d <- .en_days("2020-01-01", "2020-12-31")
   p <- 100 + 10 * sin(seq_along(d) / 20) + seq_along(d) / 10
-  r <- simulation(data.frame(date = d, A = p), create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0)))
+  r <- simulation(.en_alle(data.frame(date = d, A = p)), create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0)))
   tabelle("B alles definiert: leeres data.frame mit gleichen Spalten, Ausgabe ohne Hinweise",
     ident(dim(r$undefined_metrics),
           c(0L, 3L),
@@ -731,13 +731,13 @@ test_that("D Bausteine pruefen ihre Klasse; simulation(funds = ) gibt es nicht m
   df <- data.frame(date = .en_days("2020-01-01", "2020-03-01"), A = 100)
   st <- create_strategy(A = asset_config("etf", "bnh", share = 1))
   tabelle("D Bausteine pruefen ihre Klasse; simulation(funds = ) gibt es nicht mehr (seit 0.10.0)",
-    pruef(expect_no_warning(simulation(df, st, tax = tax_profile())),
+    pruef(expect_no_warning(simulation(.en_alle(df), st, tax = tax_profile())),
           quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_error(simulation(df, st, tax = list(rate = 20)), "tax muss NULL oder ein Objekt aus tax_profile\\(\\)"),
+    pruef(expect_error(simulation(.en_alle(df), st, tax = list(rate = 20)), "tax muss NULL oder ein Objekt aus tax_profile\\(\\)"),
           quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_error(simulation(df, st, funds = funds_costs()), "(funds = funds_costs())", fixed = TRUE),
+    pruef(expect_error(simulation(.en_alle(df), st, funds = funds_costs()), "(funds = funds_costs())", fixed = TRUE),
           quelle = "alter Fondsmodus: der uebliche Fehler fuer ein unbekanntes Argument, keine Sonderbehandlung"),
-    pruef(expect_error(simulation(df, st, tax = tax_profile(rate = 25, church_tax = 9)), "rate und church_tax schlie\u00dfen sich aus"),
+    pruef(expect_error(simulation(.en_alle(df), st, tax = tax_profile(rate = 25, church_tax = 9)), "rate und church_tax schlie\u00dfen sich aus"),
           quelle = "Handrechnung (Herleitung im Test)"))
 })
 
@@ -805,7 +805,7 @@ test_that("E open_lots: Verkauf aller offenen Lots (liquidate) ergibt denselben 
     wert(rl$tax_report$total_taxes_paid - r$tax_report$total_taxes_paid,
          tax_A + (if (sum(lot_g[short]) >= 1000) sum(lot_g[short]) * 0.30 else 0),
          quelle = "Handrechnung (Herleitung im Test)", tol = 1e-6),
-    pruef(expect_null(simulation(df[1:30, 1:2], create_strategy(A = asset_config("etf", "bnh", share = 1)))$open_lots),
+    pruef(expect_null(simulation(.en_alle(df[1:30, 1:2]), create_strategy(A = asset_config("etf", "bnh", share = 1)))$open_lots),
           quelle = "Handrechnung (Herleitung im Test)"))
 })
 
@@ -823,8 +823,8 @@ test_that("kein Fliesskommarest im Steuer-Saldo nach vollstaendiger Erstattung (
           quelle = "vorher 8.5e-14"),
     pruef(expect_gt(r$tax_report$tariff_years$refund[2], 0),
           quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_false(any(grepl("Gezahlte Steuern", capture.output(print(r))))),
-          quelle = "Handrechnung (Herleitung im Test)"))
+    pruef(expect_true(any(grepl("Gezahlte Steuern: 0.00 EUR", capture.output(print(r)), fixed = TRUE))),
+          quelle = "Handrechnung (Herleitung im Test); seit 1.6.7 zeigt print() den Steuerteil mit tax_profile() auch bei 0 EUR"))
 })
 
 test_that("tax_report$next_year: Steuerzustand des Jahres nach dem letzten Datentag", {
@@ -925,7 +925,7 @@ test_that("tax_report$next_year: Steuerzustand des Jahres nach dem letzten Daten
 
 .er_days <- function(from, to) seq.Date(as.Date(from), as.Date(to), by = "day")
 .er_lin <- function(dates, at, v) approx(as.numeric(as.Date(at)), v, xout = as.numeric(dates), rule = 2)$y
-.er_sim <- function(...) suppressWarnings(suppressMessages(simulation(...)))
+.er_sim <- function(data, ...) suppressWarnings(suppressMessages(simulation(.en_alle(data), ...)))
 .er_out <- function(...) { out <- utils::capture.output(r <- .er_sim(..., details = TRUE)); list(r = r, out = out) }
 
 # Lieferbares ETC (§ 23): Kauf 100 Stueck zu 100 am 1.1.2020, Verkauf zu 150 am 1.6.2020 -> Gewinn 5000
@@ -1151,9 +1151,9 @@ test_that("start nach dem letzten Datentag ist ein Fehler", {
   st <- create_strategy(A = asset_config("etf", "bnh", share = 0.5, spread = 0),
                         B = asset_config("etf", "bnh", share = 0.5, spread = 0, start = as.Date("2022-01-01")))
   tabelle("start nach dem letzten Datentag ist ein Fehler",
-    pruef(expect_error(simulation(df, st, start_value = 1e4), "start von 'B' liegt nach dem letzten Datentag \\(2021-03-31\\)"),
+    pruef(expect_error(simulation(.en_alle(df), st, start_value = 1e4), "start von 'B' liegt nach dem letzten Datentag \\(2021-03-31\\)"),
           quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_error(simulation(df, st, start_value = 1e4, rebalance = rebalance_plan(unit = "quarter")), "start von 'B'"),
+    pruef(expect_error(simulation(.en_alle(df), st, start_value = 1e4, rebalance = rebalance_plan(unit = "quarter")), "start von 'B'"),
           quelle = "Handrechnung (Herleitung im Test)"))
   st$B$start <- as.Date("2021-03-31")             # letzter Tag: zulaessig
   tabelle("start nach dem letzten Datentag ist ein Fehler",
@@ -1244,7 +1244,7 @@ test_that("simulation() liefert cagr bei Knockout mit Sparplan", {
   dd <- .er_days("2020-01-01", "2023-12-31")
   p <- rep(100, length(dd)); p[dd >= as.Date("2023-12-20")] <- 1e-3
   tabelle("simulation() liefert cagr bei Knockout mit Sparplan",
-    pruef(expect_silent(r <- suppressMessages(simulation(data.frame(date = dd, A = p), create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0)), start_value = 1000, dca = dca_plan(value = 100, span = 1)))),
+    pruef(expect_silent(r <- suppressMessages(simulation(.en_alle(data.frame(date = dd, A = p)), create_strategy(A = asset_config("etf", "bnh", share = 1, spread = 0)), start_value = 1000, dca = dca_plan(value = 100, span = 1)))),
           quelle = "Handrechnung (Herleitung im Test)"),
     pruef(expect_true(is.finite(r$cagr)),
           quelle = "Handrechnung (Herleitung im Test)"))
@@ -1536,7 +1536,7 @@ test_that("negativer Endwert -> cagr/ttwror NA mit Warnung, Drawdowns <= 100 %",
   st <- create_strategy(G = asset_config("etc", "bnh", share = 0.5, spread = 0, deliverable = TRUE),
                         H = asset_config("certificate", "bnh", share = 0.5, spread = 0))
   w <- character(0)
-  r <- withCallingHandlers(suppressMessages(simulation(df, st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax_profile(income = income_rate(marginal_rate = 42)))),
+  r <- withCallingHandlers(suppressMessages(simulation(.en_alle(df), st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax_profile(income = income_rate(marginal_rate = 42)))),
          warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   tabelle("negativer Endwert -> cagr/ttwror NA mit Warnung, Drawdowns <= 100 %",
     wert(tail(r$worth, 1),
@@ -1604,7 +1604,7 @@ test_that("dca_value/dca_span m\u00fcssen einzelne endliche Zahlen sein", {
 .fm_days <- function(from, to) seq.Date(as.Date(from), as.Date(to), by = "day")
 .fm_step <- function(dates, at, v) v[findInterval(as.numeric(dates), as.numeric(as.Date(at)))]
 .fm_flag <- function(dates, at) dates %in% as.Date(at)
-.fm_sim <- function(...) suppressWarnings(suppressMessages(simulation(...)))
+.fm_sim <- function(data, ...) suppressWarnings(suppressMessages(simulation(.en_alle(data), ...)))
 
 # ---------------------------------------------------------------------------
 # 1: Erstattung bei Verlustvortrag aus dem Vorjahr

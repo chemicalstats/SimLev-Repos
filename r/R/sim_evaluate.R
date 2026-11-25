@@ -126,7 +126,7 @@
   rfv <- if (rf$failed) NULL else rf$value
   list(rf = rf, s = list(day = as.numeric(fl$flag_date), filled = if (any(fl$flag_filled)) as.integer(fl$flag_filled),
                          sc = c(as.numeric(prep$start_date), as.numeric(prep$stopp_date), as.numeric(cfg$start_value)),
-                         rf = if (is.double(rfv)) rfv else if (!is.null(rfv)) as.double(rfv), rf_ok = as.integer(!rf$failed)))
+                         rf = if (is.double(rfv)) rfv else if (!is.null(rfv)) as.double(rfv), rf_ok = as.integer(!rf$failed) + 2L * (cfg$dd_basis %||% 0L)))
 }
 
 # core: Ergebnis der Auswertung aus C_sim_run_prepared (Studienkern, seit 1.6.5) mit rf aus .sim_eval_static; ohne
@@ -199,11 +199,23 @@
   open_tax_debt <- ev$open_tax_debt; statistics <- ev$statistics
   buys <- ev$buys; sells <- ev$sells; undefined_metrics <- ev$undefined_metrics
 
+  # Zahlen des Steuerberichts im Kern (seit 1.6.7, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+  # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veraeusserungen
+  tt <- sim_mem[["totals"]]
+  bon <- if (tax_mode == "person")
+    vapply(flag_assets, function(nm) sim_mem[["assets"]][[nm]][["bonus"]], numeric(1), USE.NAMES = FALSE) else numeric(0)
+  nb <- length(bon)
+  tz <- .eng_rv(0, c(bon, tt[["sparer_pauschbetrag_used_total"]], effective_tax_rate, tt[["sparer_pauschbetrag_annual"]],
+                     tt[["sparer_pauschbetrag_remaining"]], tt[["private_sale_gains_ytd"]] %||% 0,
+                     tt[["private_sale_losses_ytd"]] %||% 0), nb, nb + 3L)
+  tk <- tail(tz, 3L)
+
   #--------> E: offene Lots am letzten Tag (Grundlage fuer Steuerrechnungen nach dem Ende; nur tax_mode = "person")
-  open_lots <- if (tax_mode == "person") stats::setNames(lapply(flag_assets, function(nm) {
+  open_lots <- if (tax_mode == "person") stats::setNames(lapply(seq_along(flag_assets), function(k) {
+    nm <- flag_assets[k]
     list(lots = .sim_lots_frame(sim_mem[["trades"]][[nm]][["open_lots"]]),
          regime = tax_regimes[[nm]],
-         partial_exemption = 100 * sim_mem[["assets"]][[nm]][["bonus"]],
+         partial_exemption = tz[k],
          cash = sim_mem[["status"]][[nm]][["money"]],
          spread = strategy[[nm]][["spread"]] %||% 0,   # voller Spread in Prozent (wie asset_config)
          order_fee = order_fee)                                    # wie uebergeben (NULL = keine Ordergebuehr)
@@ -233,7 +245,7 @@
       sparer_pauschbetrag_annual = sim_mem[["totals"]][["sparer_pauschbetrag_annual"]],
       sparer_pauschbetrag_used = sim_mem[["totals"]][["sparer_pauschbetrag_used_total"]],
       # #21 FIX: effective_tax_rate statt tax_rate
-      sparer_pauschbetrag_tax_saved = sim_mem[["totals"]][["sparer_pauschbetrag_used_total"]] * effective_tax_rate,
+      sparer_pauschbetrag_tax_saved = tk[1L],
       open_tax_debt = open_tax_debt      # am Ende offene, nicht gedeckte Steuerschuld in EUR (0 im Normalfall)
     ),
     undefined_metrics = undefined_metrics,   # je NA-Kennzahl: metric, reason (Code), detail (Klartext)
@@ -245,11 +257,10 @@
   # Jahresabschluss hat das Jahr des letzten Datentags geschlossen; gebucht ist darin nur, was ihm schon
   # zugerechnet wurde (Vorabpauschale bei Ende am 31.12.: Verlusttopf und Sparer-Pauschbetrag dieses Jahres)
   if (tax_mode == "person") {
-    tt <- sim_mem[["totals"]]
     ny <- as.integer(tt[["current_year"]])
     results$tax_report$next_year <- list(
       year = ny,
-      sparer_pauschbetrag_used = if (use_sparer_pauschbetrag) max(0, tt[["sparer_pauschbetrag_annual"]] - tt[["sparer_pauschbetrag_remaining"]]) else 0,
+      sparer_pauschbetrag_used = if (use_sparer_pauschbetrag) tk[2L] else 0,
       sparer_pauschbetrag_remaining = if (use_sparer_pauschbetrag) tt[["sparer_pauschbetrag_remaining"]] else 0,
       loss_carryforward_capital = tt[["loss_capital_gains"]],
       loss_carryforward_private = tt[["loss_private_sales"]],
@@ -257,7 +268,7 @@
       loss_capital_added = tt[["cgt_loss_added_ytd"]] %||% 0,       # im Jahr neu entstandene § 20-Verluste
       loss_capital_used = tt[["cgt_loss_used_ytd"]] %||% 0,         # im Jahr genutzter § 20-Verlusttopf
       loss_capital_start = tt[["cgt_pool_start_ytd"]] %||% 0,       # § 20-Verlusttopf zu Beginn des Jahres
-      private_sale_net = (tt[["private_sale_gains_ytd"]] %||% 0) - (tt[["private_sale_losses_ytd"]] %||% 0))
+      private_sale_net = tk[3L])
     if (!is.null(tariff_env)) {
       ks <- unname(tariff_env$ks[as.character(ny)])
       results$tax_report$next_year$church_tax_settlement <- if (length(ks) && !is.na(ks)) ks else 0   # am letzten Tag gezahlt (> 0) bzw. erstattet (< 0)
@@ -268,6 +279,56 @@
   if (fees_on || !is.null(cfg$fee_cust)) results$fees_paid <- .fee_env$paid   # seit 1.6.5 auch mit Depotgebuehr
   if (isTRUE(harvest_mode)) results$harvest_days <- flag_date[flag_harvest]
   if (length(cfg$wrappers)) results$wrappers <- cfg$wrappers   # nur mit details = TRUE und Wrapper-Assets
+  # seit 1.6.7 Buchungen je Asset (flache Felder des Kerns) fuer res$trades wie in Python und Julia; kein Listenfeld,
+  # damit die Elemente des Ergebnisses in allen drei Sprachen gleich bleiben
+  attr(results, "trades") <- stats::setNames(lapply(flag_assets, function(a) sim_mem[["trades"]][[a]][["raw"]]),
+                                             flag_assets)
   class(results) <- "SimLevResult"
   results
+}
+
+#' Buchungsliste eines Ergebnisses
+#'
+#' \code{res$trades} (seit 1.6.7, wie \code{result.trades} in Python und Julia): je Asset die Liste \code{buys} (Lots:
+#' \code{date}, \code{type}, \code{count}, \code{price}, \code{remaining}, \code{original}, ab der ersten Festsetzung
+#' \code{vp}), \code{sells} (\code{event_date}, \code{event_type}, \code{asset_count}, \code{asset_price},
+#' \code{event_gain}, \code{event_taxes}, \code{tax_regime}, \code{tax_deferred}, \code{holding_exempt}) und
+#' \code{taxes} (Vorabpauschale bzw. Steuer auf private Veraeusserungen), gebaut aus den flachen Feldern des Kerns
+#' (Attribut \code{trades}). Andere Namen wie bei einer Liste.
+#' @keywords internal
+#' @noRd
+`$.SimLevResult` <- function(x, name) {
+  v <- .subset2(x, name)                     # schneller Weg fuer vorhandene Elemente (ohne NextMethod)
+  if (!is.null(v)) return(v)
+  if (identical(name, "trades")) return(.sim_trades(attr(x, "trades")))
+  NextMethod()
+}
+.SIM_REGIME <- c("investment_fund", "capital_gains", "private_sale")
+.sim_trades <- function(raw) {
+  if (is.null(raw)) return(NULL)
+  lapply(raw, function(r) {
+    L <- matrix(r[[1L]], nrow = 7L); S <- matrix(r[[2L]], nrow = 8L); X <- matrix(r[[3L]], nrow = 8L)
+    buys <- lapply(seq_len(ncol(L)), function(j) {
+      v <- L[, j]
+      z <- list(date = .Date(v[1L]), type = "Buy", count = v[2L], price = v[3L], remaining = v[4L], original = v[5L])
+      if (v[7L] != 0) z$vp <- v[6L]
+      z
+    })
+    sells <- lapply(seq_len(ncol(S)), function(j) {
+      v <- S[, j]; rg <- as.integer(v[6L]); mit <- rg != 0L
+      list(event_date = .Date(v[1L]), event_type = "Sell", asset_count = v[2L], asset_price = v[3L],
+           event_gain = if (mit) v[4L] else NA_real_, event_taxes = if (mit) v[5L] else NA_real_,
+           tax_regime = if (mit) .SIM_REGIME[rg] else NULL, tax_deferred = rg == 3L,
+           holding_exempt = if (v[8L] != 0) v[7L] else NA_real_)
+    })
+    taxes <- lapply(seq_len(ncol(X)), function(j) {
+      v <- X[, j]
+      if (as.integer(v[1L]) == 1L)
+        list(event_date = .Date(v[2L]), assessment_date = .Date(v[3L]), event_type = "Vorabpauschale",
+             flat_rate_gross = v[4L], bonus_applied = v[5L], flat_rate_taxable = v[6L], spb_used = v[7L],
+             taxes_paid = v[8L])
+      else list(event_date = .Date(v[2L]), event_type = "Private sale tax", taxes_paid = v[8L])
+    })
+    list(buys = buys, sells = sells, taxes = taxes)
+  })
 }

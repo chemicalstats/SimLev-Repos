@@ -10,6 +10,10 @@ Zufallszustand:
 
 * globaler Zustand G: ``bytearray(32)`` in diesem Modul, mit ``threading.Lock``; beim Laden und
   mit ``simlev_seed(None)`` aus Uhrzeit (ns), Prozessnummer und Zähler;
+* Kindprozess (seit 1.6.7): G merkt sich die Prozessnummer, unter der er gesetzt wurde, und ob er aus einem festen
+  Startwert stammt (``simlev_seed(s)``). Wird G in einem anderen Prozess benutzt (Fork, z. B. ``multiprocessing``,
+  ``os.fork``) und stammt er nicht aus einem festen Startwert, setzt :func:`_global_check` dort zuerst einen neuen
+  Zustand wie ``simlev_seed(None)``; nach ``simlev_seed(s)`` bleiben alle Kinder gleich und wiederholbar;
 * Strom-Objekt: :class:`Stream` (32 Byte); Ströme sind nicht gesperrt (je Einheit einer);
 * innerhalb einer parallelen Einheit (:func:`in_unit`) darf G nicht benutzt werden.
 
@@ -39,11 +43,17 @@ _LOCK = threading.RLock()
 _G = bytearray(32)
 _COUNTER = [0]
 _UNIT = threading.local()
+_PID = [os.getpid()]   # Prozessnummer, unter der G gesetzt wurde (seit 1.6.7)
+_FEST = [False]        # G aus einem festen Startwert (simlev_seed(s))
 
 
 def _entropy_state(buf):
     _COUNTER[0] += 1
-    _ext.slc_seed_entropy(buf, time.time_ns() & 0xFFFFFFFFFFFFFFFF, os.getpid() & 0xFFFFFFFFFFFFFFFF,
+    pid = os.getpid()
+    if buf is _G:
+        _PID[0] = pid
+        _FEST[0] = False
+    _ext.slc_seed_entropy(buf, time.time_ns() & 0xFFFFFFFFFFFFFFFF, pid & 0xFFFFFFFFFFFFFFFF,
                           _COUNTER[0] & 0xFFFFFFFFFFFFFFFF)
 
 
@@ -98,6 +108,14 @@ def simlev_seed(seed=None):
           hängt nicht von ``cores`` oder ``chunk_size`` ab.
         - ``set.seed()``, ``RNGkind()`` und ``.Random.seed`` wirken auf SimLev nicht; SimLev liest, setzt und
           löscht ``.Random.seed`` nie.
+        - Kindprozesse (seit 1.6.7): Ein Fork (``os.fork()``, ``multiprocessing`` mit der Startart ``fork``) kopiert
+          den Zustand. SimLev erkennt das Kind an der Prozessnummer: Stammt der Zustand vom Laden des Pakets oder
+          aus ``simlev_seed()`` ohne Argument, setzt das Kind vor dem ersten Zug einen eigenen neuen Zustand; Kinder
+          ohne Startwert ziehen so verschiedene Zahlen. Nach ``simlev_seed(s)`` im Elternprozess bleiben alle Kinder
+          gleich und wiederholbar (jedes zieht wie der Elternprozess). Verschiedene und wiederholbare Kinder: im
+          i-ten Kind ``seed = Basis + i`` übergeben oder zu Beginn ``simlev_seed(Basis + i)`` rufen. Serielle Läufe
+          ändert das nicht. Mit den Startarten ``spawn`` und ``forkserver`` lädt das Kind SimLev neu und hat einen
+          eigenen Zustand aus Uhrzeit, Prozessnummer und Zähler, auch nach ``simlev_seed(s)`` im Elternprozess.
 
     Literatur:
         Blackman, D., Vigna, S. (2021). Scrambled linear pseudorandom number generators. *ACM Transactions on
@@ -128,6 +146,8 @@ def simlev_seed(seed=None):
         s = check_seed(seed, "simlev_seed")
         with _LOCK:
             _ext.slc_seed(_G, s)
+            _PID[0] = os.getpid()
+            _FEST[0] = True
     return seed
 
 
@@ -165,6 +185,10 @@ def in_unit():
 def _global_check():
     if _in_unit():
         raise RuntimeError("interner Fehler: globaler Zufallszustand in paralleler Einheit")
+    if not _FEST[0] and _PID[0] != os.getpid():   # seit 1.6.7: Kindprozess ohne festen Startwert
+        with _LOCK:
+            if not _FEST[0] and _PID[0] != os.getpid():
+                _entropy_state(_G)
 
 
 def next_seed():
@@ -317,8 +341,9 @@ def pbeta(q, shape1, shape2, lower_tail=True):
 
 
 def nprocs():
-    """Höchstwert für Parallelität (seit 1.6.4; ``cores`` und Kern-Threads): Zahl der Prozessoren,
-    mindestens 1, aus dem Kern (``sl_nprocs``; eine Quelle für R, Python und Julia)."""
+    """Höchstwert für Parallelität (seit 1.6.4; ``cores`` und Kern-Threads): Zahl der nutzbaren Prozessoren,
+    mindestens 1, aus dem Kern (``sl_nprocs``; eine Quelle für R, Python und Julia; unter Linux seit 1.6.7 höchstens
+    die dem Prozess erlaubten: Affinität und aufgerundetes CPU-Kontingent der cgroup)."""
     return int(_ext.slc_nprocs())
 
 

@@ -9,7 +9,9 @@ import functools
 import math
 import re
 import sys
+import threading
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from typing import Any, Mapping
 
 import numpy as np
@@ -19,10 +21,9 @@ from . import _ext
 from ._dates import days_from_civil, from_days
 from ._meldungen import EVAL_WARN as _MELD_EVAL_WARN
 from ._r.rformat import _is_num, r_as_character, r_sprintf  # noqa: F401 (_is_num auch für Nachbarmodule)
-from ._r.rnum import r_mean, r_pow, r_sd, r_sum
 from .config import _match_arg
 from ._tax_tariff import SimLevTaxTariff
-from ._r.rnum import NA_REAL as NA  # R's NA_real_ (Nutzlast 1954)
+from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
 from ._pruefen import chk_msg   # seit 1.6.6
 
 __all__ = [
@@ -48,7 +49,7 @@ def _message(text: str) -> None:
 
 def _warn(text: str) -> None:
     """``warning()``: Python-Warnung mit dem deutschen Text aus R."""
-    warnings.warn(text, UserWarning, stacklevel=3)
+    _sw.warn(text, UserWarning, stacklevel=3)
 
 
 def _stop(text: str):
@@ -60,11 +61,11 @@ def _sp(fmt: str, *args) -> str:
     return r_sprintf(fmt, *args)
 
 
-def _rmax(a: float, b: float) -> float:
-    """R ``max(a, b)`` für zwei Skalare (NaN pflanzt sich fort)."""
-    if a != a or b != b:
-        return NA
-    return b if b > a else a
+def _eng_rv(art: int, x, par, nout: int) -> np.ndarray:
+    """Übrige Rechnungen der Engine-Schicht im Kern (seit 1.6.7, research_vec op 64; Arten in
+    ``core/research_core_impl.h``): 0 Zahlen des Steuerberichts, 1 ``summary``, 2 offene Lots."""
+    from ._signals_core import research_vec
+    return research_vec(64, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
 
 
 def _isna(x: Any) -> bool:
@@ -508,8 +509,10 @@ def _filled_matrix(fa: Any) -> tuple[np.ndarray | None, list | None, int]:
 # Gebühren (R: .fee_env, .fee_spec, .fee_amount, .fee_volume)
 # ═══════════════════════════════════════════════════════════════════════════
 
-class _FeeEnv:
-    """Paket-Umgebung ``.fee_env``: Summe der gezahlten Gebühren (die Gebühren je Order rechnet der Kern)."""
+class _FeeEnv(threading.local):
+    """Paket-Umgebung ``.fee_env``: Summe der gezahlten Gebühren (die Gebühren je Order rechnet der Kern). Seit 1.6.7
+    je Thread (``threading.local``): gleichzeitige Läufe in Threads (``cores > 1``) schreiben nicht mehr in eine
+    gemeinsame Summe (bis 1.6.6 bekamen Läufe dort das ``fees_paid`` eines anderen Laufs)."""
 
     def __init__(self):
         self.paid = 0.0
@@ -715,57 +718,38 @@ def _xirr_rate(t: np.ndarray, amount: np.ndarray, end_value: float, horizon: flo
     return v
 
 
+def _skew_kurt(x: np.ndarray, na_rm: bool, excess: bool) -> np.ndarray:
+    """Schiefe und Kurtosis im Kern (seit 1.6.7: research_vec op 38, ``sl_num_moments`` in core/slc_num.h, dieselbe
+    Rechnung wie die Auswertung von simulation() und result_analysis(), seit 1.6.7 auch deren Rauschschwelle: eine
+    Streuung im Rundungsrauschen gilt als 0); out: Schiefe, Kurtosis, je 1 = NA."""
+    out = np.empty(4)
+    _ext.research_vec(38, np.ascontiguousarray(x, dtype=np.float64),
+                      np.array([1.0 if na_rm else 0.0, 1.0 if excess else 0.0, 1.0]), out)
+    return out
+
+
 def _calculate_skewness(x: np.ndarray) -> float:
-    x = x[~np.isnan(x)]
-    n = x.size
-    if n < 3:
-        return NA
-    mean_x = r_mean(x)
-    sd_x = r_sd(x)
-    if not math.isfinite(sd_x) or sd_x == 0:   # seit 1.6.5 wie R und Julia
-        return NA
-    # seit 1.6.5 Division wie IEEE (0/0 NaN statt ZeroDivisionError), ohne numpy-Warnung bei Überlauf
-    with np.errstate(all="ignore"):
-        d = x - mean_x            # seit 1.6.4 (d * d) * d statt pow, wie der Kern (simlev_eval::moments)
-        return float(np.float64(n / ((n - 1.0) * (n - 2.0))) * np.float64(r_sum(d * d * d)) / np.float64(r_pow(sd_x, 3.0)))
+    o = _skew_kurt(x, True, True)
+    return NA if o[2] != 0 else float(o[0])
 
 
 def _calculate_kurtosis(x: np.ndarray, excess: bool = True) -> float:
-    x = x[~np.isnan(x)]
-    n = x.size
-    if n < 4:
-        return NA
-    mean_x = r_mean(x)
-    sd_x = r_sd(x)
-    if not math.isfinite(sd_x) or sd_x == 0:   # seit 1.6.5 wie R und Julia
-        return NA
-    nf = float(n)
-    with np.errstate(all="ignore"):   # seit 1.6.5 Division wie IEEE, ohne numpy-Warnung
-        d = x - mean_x            # seit 1.6.4 (d * d) * (d * d) statt pow, wie der Kern
-        q = d * d
-        kurt = float(np.float64((nf * (nf + 1)) / ((nf - 1) * (nf - 2) * (nf - 3))) * np.float64(r_sum(q * q))
-                     / np.float64(r_pow(sd_x, 4.0)))
-    if excess:
-        kurt = kurt - (3 * r_pow(nf - 1, 2.0)) / ((nf - 2) * (nf - 3))
-    return kurt
+    o = _skew_kurt(x, True, excess)
+    return NA if o[3] != 0 else float(o[1])
 
 
 # ── Öffentliche Helfer für andere Module (Namen wie in R) ──────────────────
 
 def calculate_skewness(x, na_rm: bool = True) -> float:
     """``calculate_skewness(x, na.rm = TRUE)`` (Stichproben-Schiefe wie in simulation.R)."""
-    a = np.asarray(x, dtype=np.float64).ravel()
-    if not na_rm and np.isnan(a).any():
-        return NA
-    return _calculate_skewness(a)
+    o = _skew_kurt(np.asarray(x, dtype=np.float64).ravel(), na_rm, True)
+    return NA if o[2] != 0 else float(o[0])
 
 
 def calculate_kurtosis(x, na_rm: bool = True, excess: bool = True) -> float:
     """``calculate_kurtosis(x, na.rm = TRUE, excess = TRUE)`` (Stichproben-Kurtosis wie in simulation.R)."""
-    a = np.asarray(x, dtype=np.float64).ravel()
-    if not na_rm and np.isnan(a).any():
-        return NA
-    return _calculate_kurtosis(a, excess=excess)
+    o = _skew_kurt(np.asarray(x, dtype=np.float64).ravel(), na_rm, excess)
+    return NA if o[3] != 0 else float(o[1])
 
 
 def calculate_dates_flags(mode, span, unit, days, dates, value=None, anchor=("start", "end"), start_date=None,

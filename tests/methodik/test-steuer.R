@@ -16,7 +16,7 @@ testthat::local_edition(3)   # Edition 3 wie bisher (Config/testthat/edition in 
 # stueckweise konstanter Kurs: Wert v[i] ab Datum at[i]
 .tl_step <- function(dates, at, v) v[findInterval(as.numeric(dates), as.numeric(as.Date(at)))]
 .tl_flag <- function(dates, at) dates %in% as.Date(at)
-.tl_sim <- function(...) suppressWarnings(suppressMessages(simulation(...)))
+.tl_sim <- function(data, ...) suppressWarnings(suppressMessages(simulation(.en_alle(data), ...)))
 
 # ---------------------------------------------------------------------------
 # A1: Vorabpauschale bei Kauf im laufenden Jahr (§ 18 Abs. 1-2 InvStG)
@@ -251,7 +251,7 @@ test_that("C10: Am Aktivierungstag wird auch ohne balance_mode auf die Zielgewic
   st <- create_strategy(A = asset_config("etf", share = 0.5, spread = 0),
                         B = asset_config("etf", share = 0.5, spread = 0, start = as.Date("2021-07-01")))
   tabelle("C10: Am Aktivierungstag wird auch ohne balance_mode auf die Zielgewichte umgeschichtet",
-    pruef(expect_no_warning(r <- suppressMessages(simulation(d, st))),
+    pruef(expect_no_warning(r <- suppressMessages(simulation(.en_alle(d), st))),
           quelle = "Handrechnung (Herleitung im Test)"))
   i <- match(as.Date(c("2021-06-30", "2021-07-01", "2021-12-31")), dd)
   tabelle("C10: Am Aktivierungstag wird auch ohne balance_mode auf die Zielgewichte umgeschichtet",
@@ -263,7 +263,7 @@ test_that("C10: Am Aktivierungstag wird auch ohne balance_mode auf die Zielgewic
          quelle = "Handrechnung (Herleitung im Test)"))
   # fuehrende NA wirken wie start
   d2 <- d; d2$B[dd < as.Date("2021-07-01")] <- NA
-  r2 <- suppressMessages(simulation(d2, create_strategy(A = asset_config("etf", share = 0.5, spread = 0),
+  r2 <- suppressMessages(simulation(.en_alle(d2), create_strategy(A = asset_config("etf", share = 0.5, spread = 0),
                                                         B = asset_config("etf", share = 0.5, spread = 0))))
   tabelle("C10: Am Aktivierungstag wird auch ohne balance_mode auf die Zielgewichte umgeschichtet",
     wert(r2$report$B$worth[i],
@@ -441,7 +441,7 @@ test_that("Eigene Tarifdatei wirkt in simulation() (Datei und Objekt)", {
   df$ev <- d == as.Date("2020-07-01"); df$wG <- 0; df$wH <- 1
   st <- create_strategy(G = asset_config("etc", "bnh", share = 0.5, spread = 0, deliverable = TRUE),
                         H = asset_config("certificate", "bnh", share = 0.5, spread = 0))
-  run <- function(...) suppressMessages(simulation(df, st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax_profile(income = income_tariff(taxable_income = 50000, ...))))
+  run <- function(...) suppressMessages(simulation(.en_alle(df), st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax_profile(income = income_tariff(taxable_income = 50000, ...))))
   tabelle("Eigene Tarifdatei wirkt in simulation() (Datei und Objekt)",
     wert(run(tariff = f)$tax_report$total_taxes_paid,
          500,
@@ -612,6 +612,17 @@ test_that("Tarifwaehrung DM, Tabellenstufen und Horner-Zwischenrundung (§ 32a A
   }
 })
 
+test_that("Horner-Zwischenrundung auch bei Stufe 1 (eigener Tarif)", {
+  # Zeile rundung,1,0,,3: Stufe 1 EUR ohne Zuschlag (x bleibt der volle Betrag), Zwischenergebnisse mit drei
+  # Dezimalstellen (§ 32a Abs. 3 EStG bis 2003). Zone ab 10 000: T = (a u + b) u mit u = x - 10 000, a = 0,000001,
+  # b = 0,2. x = 11 999: u = 1999, a u = 0,001999 -> 0,001; (0,001 + 0,2) * 1999 = 401,799 -> ESt 401 (ungekürzt
+  # 0,201999 * 1999 = 403,796001 -> 403).
+  tt <- tax_tariff(.tt_file(c("art,ab,bezug,teiler,a,b,c", "zone,0,0,1,0,0,0", "zone,10000,10000,1,0.000001,0.2,0",
+                              "zone,20000,0,1,0,0.22,-2300", "soli,20350,,,5.5,11.9,", "rundung,1,0,,3,,")))
+  tabelle("Horner-Zwischenrundung bei Stufe 1",
+    wert(.T(11999, tt), 401, quelle = "§ 32a Abs. 3 EStG: (0,001 + 0,2) * 1999 = 401,799", tol = 0))
+})
+
 test_that("Sprungpruefung bei Stufen- und DM-Tarifen", {
   src <- readLines(system.file("extdata", "steuertarif_2000.csv", package = "SimLev"))
   tabelle("Sprungpruefung bei Stufen- und DM-Tarifen",
@@ -654,7 +665,7 @@ test_that("cost_basis exakt aus einem Lot mit Vorabpauschalen; Steuer der ersten
   d <- data.frame(date = .cb_days("2015-01-01", "2019-12-31"))
   d$A <- 100 * 1.08^(as.numeric(d$date - d$date[1]) / 365.25)
   st <- create_strategy(A = asset_config("etf", "bnh", spread = 0, partial_exemption = 30))
-  r <- simulation(d, st, start_value = 1e5, tax = tax_profile(base_rate = 1))
+  r <- simulation(.en_alle(d), st, start_value = 1e5, tax = tax_profile(base_rate = 1))
   # Handrechnung Ansparphase: 1000 Stueck zu 100; VP je Jahr = 1000 x 0,7 x 1 % x Kurs am 1.1.
   # (Kurs um 8 % p. a. gestiegen, Basisertrag < Wertzuwachs): 700 + 755,96 + 816,57 + 881,84 + 952,34
   tage <- c(0, 365, 731, 1096, 1461)
@@ -762,27 +773,27 @@ test_that("ohne open_lots: bisherige N\u00e4herung (mit Warnung bei tax_mode = '
   d <- data.frame(date = .cb_days("2015-01-01", "2019-12-31"))
   d$A <- 100 * 1.08^(as.numeric(d$date - d$date[1]) / 365.25)
   st <- create_strategy(A = asset_config("etf", "bnh", spread = 0, partial_exemption = 30))
-  r <- simulation(d, st, start_value = 1e5, dca = dca_plan(value = 100, span = 1))     # tax_mode = "none"
+  r <- simulation(.en_alle(d), st, start_value = 1e5, dca = dca_plan(value = 100, span = 1))     # tax_mode = "none"
   tabelle("ohne open_lots: bisherige Näherung (mit Warnung bei tax_mode = 'person'); Angabe gilt immer",
     pruef(expect_null(r$open_lots),
           quelle = "Handrechnung (Herleitung im Test)"))
   x <- matrix(1.03, 5, 2)
   inv <- r$invested[1] + sum(pmax(result_index(r)$flows[-1], 0))
   tabelle("ohne open_lots: bisherige Näherung (mit Warnung bei tax_mode = 'person'); Angabe gilt immer",
-    pruef(expect_warning(w <- withdrawal_simulation(x, start_value = r, tax = tax_profile()), "cost_basis: N\u00e4herung 100 x"),
+    pruef(expect_warning(w <- suppressMessages(withdrawal_simulation(x, start_value = r, tax = tax_profile())), "cost_basis: N\u00e4herung 100 x"),
           quelle = "Handrechnung (Herleitung im Test)"),
     ident(w$paths,
           withdrawal_simulation(x, start_value = r, tax = tax_profile(), cost_basis = 100 * inv / tail(r$worth, 1))$paths,
           quelle = "Handrechnung (Herleitung im Test)"),
-    pruef(expect_silent(withdrawal_simulation(x, start_value = r)),
+    pruef(expect_warning(suppressMessages(withdrawal_simulation(x, start_value = r)), NA),
           quelle = "ohne Steuern keine Warnung"))
   # aelteres Ergebnis mit tax_mode = "person", aber ohne open_lots: ebenso
-  rp <- simulation(d, st, start_value = 1e5, tax = tax_profile(base_rate = 1)); rp$open_lots <- NULL
+  rp <- simulation(.en_alle(d), st, start_value = 1e5, tax = tax_profile(base_rate = 1)); rp$open_lots <- NULL
   tabelle("ohne open_lots: bisherige Näherung (mit Warnung bei tax_mode = 'person'); Angabe gilt immer",
     pruef(expect_warning(withdrawal_simulation(x, start_value = rp, tax = tax_profile()), "keine offenen Lots"),
           quelle = "Handrechnung (Herleitung im Test)"))
   # ausdruecklich angegebenes cost_basis gilt immer (keine Naeherungswarnung)
-  rp2 <- simulation(d[-nrow(d), ], st, start_value = 1e5, tax = tax_profile(base_rate = 1))   # Ende 30.12.: keine offene VP
+  rp2 <- simulation(.en_alle(d[-nrow(d), ]), st, start_value = 1e5, tax = tax_profile(base_rate = 1))   # Ende 30.12.: keine offene VP
   tabelle("ohne open_lots: bisherige Näherung (mit Warnung bei tax_mode = 'person'); Angabe gilt immer",
     pruef(expect_warning(w1 <- suppressMessages(withdrawal_simulation(x, start_value = rp2, tax = tax_profile(), cost_basis = 55)), NA),
           quelle = "Handrechnung (Herleitung im Test)"),
@@ -798,7 +809,7 @@ test_that("ohne open_lots: bisherige N\u00e4herung (mit Warnung bei tax_mode = '
 test_that("abweichende Teilfreistellung und Regime der gehaltenen Assets: Warnung", {
   d <- data.frame(date = .cb_days("2018-01-01", "2019-12-31"))
   d$A <- 100 * 1.05^(as.numeric(d$date - d$date[1]) / 365.25); d$N <- d$A; d$C <- d$A
-  run <- function(st, ...) suppressMessages(simulation(d, st, start_value = 1e4, tax = tax_profile(base_rate = 1, ...)))
+  run <- function(st, ...) suppressMessages(simulation(.en_alle(d), st, start_value = 1e4, tax = tax_profile(base_rate = 1, ...)))
   x <- matrix(1.02, 3, 1)
   # asset_config-Standard partial_exemption = 0 gegen Standard 30 der Entnahmephase
   r0 <- run(create_strategy(A = asset_config("etf", "bnh", spread = 0)))
@@ -841,7 +852,7 @@ test_that("abweichende Teilfreistellung und Regime der gehaltenen Assets: Warnun
          suppressMessages(suppressWarnings(withdrawal_simulation(x, start_value = rc, tax = tax_profile(),
                                                               cost_basis = 100 * B / tail(rc$worth, 1))))$paths,
          quelle = "Handrechnung (Herleitung im Test)", tol = 1e-10),
-    pruef(expect_silent(withdrawal_simulation(x, start_value = rm)),
+    pruef(expect_warning(suppressMessages(withdrawal_simulation(x, start_value = rm)), NA),
           quelle = "ohne Steuern in der Entnahmephase keine Warnung"))
 })
 
@@ -851,7 +862,7 @@ test_that("start_value <= 0 (Zahl oder Endwert eines SimLevResult) ist ein Fehle
   df$ev <- d == as.Date("2020-07-01"); df$wG <- 0; df$wH <- 1
   st <- create_strategy(G = asset_config("etc", "bnh", share = 0.5, spread = 0, deliverable = TRUE),
                         H = asset_config("certificate", "bnh", share = 0.5, spread = 0))
-  r <- suppressWarnings(simulation(df, st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax_profile(income = income_rate(marginal_rate = 42))))
+  r <- suppressWarnings(simulation(.en_alle(df), st, start_value = 1e4, rebalance = rebalance_plan(event_col = "ev", event_mode = "replace", skip = TRUE, event_weight = c(G = "wG", H = "wH")), tax = tax_profile(income = income_rate(marginal_rate = 42))))
   tabelle("start_value <= 0 (Zahl oder Endwert eines SimLevResult) ist ein Fehler",
     wert(tail(r$worth, 1),
          -800,

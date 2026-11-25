@@ -56,7 +56,8 @@ roll_cov_core = np.errstate(invalid="ignore")(roll_cov_core)
 def research_vec(op, x, par, nout):
     """``.research_vec(op, x, par, nout)``: Hilfskerne seit 1.6.5 (``core/research_core_impl.h``, ``research_vec``):
     1 erwartetes Maximum von N Standardnormalen, 2 harmonische Summe wie R, 3 Risikozustand der Zielvolatilität,
-    4 expandierender Median, 5 Drawdown-Polster."""
+    4 expandierender Median, 5 Drawdown-Polster; seit 1.6.7 die Statistik-Helfer (ops 11–22 und 39, Liste im Kommentar
+    über ``research_vec`` im Kern) mit den Warnungen der Verteilungsbausteine."""
     x = np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel())
     par = np.ascontiguousarray(np.asarray(par, dtype=np.float64).ravel())
     out = np.empty(int(nout))

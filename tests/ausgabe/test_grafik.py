@@ -775,7 +775,7 @@ def test_deep_analysis_errors_before_drawing():
     with pytest.raises(ValueError, match=r"^metric: 'cagr', 'volatility', 'sharpe', 'max_drawdown', 'beta' oder "
                                          r"'excess_cagr'\.$"):
         x.plot(metric="x")
-    with pytest.raises(ValueError, match="should be one of"):
+    with pytest.raises(ValueError, match=r'^plot\.SimLevAnalysis: type muss einer von "overview", '):
         x.plot(type="xyz")
 
 

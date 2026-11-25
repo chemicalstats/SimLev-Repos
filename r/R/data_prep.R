@@ -22,18 +22,20 @@
 #'
 #' POSIXct/POSIXlt ergeben den Kalendertag in ihrer eigenen Zeitzone (nicht
 #' UTC wie [as.Date()]), Text nur die Formate "JJJJ-MM-TT" und
-#' "JJJJ/MM/TT" mit vierstelliger Jahreszahl am Anfang (jedes Jahr zulaessig;
+#' "JJJJ/MM/TT" mit vierstelliger Jahreszahl am Anfang (jedes Jahr ab 0001;
 #' so wird z. B. "31-12-2024" nicht als Jahr 31 gelesen), danach seit 1.6.5 nur
 #' das Ende oder eine Uhrzeit ("2024-01-05 10:30", "2024-01-05T10:30:00Z");
 #' numerische Werte (ausser nur NA, seit 1.6.5 NA)
 #' und (seit 1.6.4) Faktoren werden abgelehnt. Mit \code{strict = TRUE} Fehler fuer nicht lesbare Werte,
-#' sonst NA. Leere Eintraege ergeben NA.
+#' sonst NA. Leere Eintraege ergeben NA. Seit 1.6.7 Fehler fuer Tage vor dem
+#' 01.01.0001 (auch mit \code{strict = FALSE}; Meldung wie bei Einzeldaten).
 #' @keywords internal
 #' @noRd
 .DATE_RX <- "^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([ T][0-9]{1,2}:[0-9]{2}.*)?$"
 .to_date <- function(x, what = "date", strict = TRUE) {
-  if (inherits(x, "Date")) return(x)
-  if (inherits(x, "POSIXt")) return(as.Date(format(x, "%Y-%m-%d")))
+  # seit 1.6.7 ohne Tage vor dem 01.01.0001 (chk_tage_ab1; bis 1.6.6 angenommen)
+  if (inherits(x, "Date")) return(chk_tage_ab1(x, what))
+  if (inherits(x, "POSIXt")) return(chk_tage_ab1(as.Date(format(x, "%Y-%m-%d")), what))
   if (is.factor(x)) chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (bis 1.6.3 still als Text)
   # seit 1.6.4 ohne Eingabewert in der Meldung (bis 1.6.3 "z. B. <Wert>")
   # seit 1.6.5: ein Zahlenvektor nur aus NA ergibt NA wie in Python und Julia (bis 1.6.4 Fehler)
@@ -49,7 +51,7 @@
   if (length(bad) && strict)
     stop(chk_msg("e.datum_format", what, length(bad), bad[1]))   # seit 1.6.5 sprachneutral
   d[bad] <- NA
-  d
+  chk_tage_ab1(d, what)
 }
 
 # --- Eingabepruefung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4; Hilfen in pruefen.R) ---
@@ -63,6 +65,18 @@
     if (i > 0L) return(choices[i])
   }
   chk_stop("auswahl", fn, arg, paste0("\"", choices, "\"", collapse = ", "))
+}
+# Auswahl wie match.arg mit Paketmeldung (seit 1.6.7): gueltige Werte genau wie match.arg, jede Ablehnung mit der
+# Meldung auswahl (Funktion, Argument, alle Werte); ohne choices gilt der Standardwert des Arguments der rufenden
+# Funktion (wie match.arg). Gleiche Regel: _match_arg(..., fn=) in Python, _match_arg(...; fn =) in Julia
+.sl_arg <- function(arg, fn, choices) {
+  nm <- as.character(substitute(arg))
+  if (missing(choices)) {
+    sp <- sys.parent()
+    choices <- eval(formals(sys.function(sp))[[nm]], envir = sys.frame(sp))
+  }
+  tryCatch(match.arg(arg, choices),
+           error = function(e) chk_stop("auswahl", fn, nm, paste0("\"", choices, "\"", collapse = ", ")))
 }
 
 # Vektor nicht leerer Namen (Spalten bzw. Anlagen), mindestens einer; kein Faktor
@@ -88,6 +102,61 @@
 .e5_numvec <- function(x, fn, arg) {
   if (is.logical(x) && length(x) >= 1L && all(is.na(x))) return(invisible(x))
   chk_numvec(x, fn, arg)
+}
+
+# Tabelle nach Datum ordnen (seit 1.6.7 eine Regel fuer alle Funktionen mit Tabelle und Spalte date, wie simulation()):
+# ist das Datum lesbar, ohne NA und nicht aufsteigend, werden die Zeilen stabil aufsteigend sortiert (Hinweis
+# bs.sortiert; Attribut filled mit den Zeilen, automatische Zeilennamen neu); sonst bleibt data unveraendert, und die
+# Pruefungen danach melden fehlende Spalte, NA oder nicht lesbaren Text wie bisher. Gleiche Regel: _sl_sort_date in
+# python/simlev/data_prep.py und julia/src/data_prep.jl
+.sl_sort_rows <- function(data, fn) {
+  keine <- list(data = data, o = NULL)
+  if (!is.data.frame(data) || nrow(data) < 2L || !("date" %in% names(data)) || is.factor(data$date)) return(keine)
+  d <- tryCatch(.to_date(data$date, "date"), error = function(e) NULL)
+  if (is.null(d) || anyNA(d) || !is.unsorted(d)) return(keine)
+  message(chk_msg("bs.sortiert", fn))
+  o <- order(d)
+  list(data = .sl_zeilen(data, o), o = o)
+}
+.sl_sort_date <- function(data, fn) .sl_sort_rows(data, fn)$data
+# Zeilen einer Tabelle in der Folge i (Attribut filled mit, automatische Zeilennamen neu, sonstige Attribute bleiben)
+.sl_zeilen <- function(x, i) {
+  a <- attributes(x); f <- a$filled; auto <- .row_names_info(x) < 0L
+  y <- x[i, , drop = FALSE]
+  if (auto) rownames(y) <- NULL
+  for (nm in setdiff(names(a), c("names", "row.names", "class", "filled"))) attr(y, nm) <- a[[nm]]
+  if (is.matrix(f) && nrow(f) == length(i)) attr(y, "filled") <- f[i, , drop = FALSE]
+  y
+}
+# Ergebnis je Zeile zurueck in die Zeilenfolge der Eingabe (o aus .sl_sort_rows; NULL = nicht sortiert): Vektor,
+# Matrix, Tabelle oder Liste solcher Teile (z. B. buy/sell) der Laenge length(o); Attribute bleiben. Seit 1.6.7: Ergebnisse
+# je Zeile von data (Signale, Indikatoren, series_trading_days, momentum_score, series_leverage, index_*) passen so
+# zur Tabelle des Aufrufs; gleiche Regel in Python und Julia (_sl_zurueck)
+.sl_zurueck <- function(x, o) {
+  if (is.null(o)) return(x)
+  n <- length(o); inv <- integer(n); inv[o] <- seq_len(n)
+  if (is.data.frame(x)) return(if (nrow(x) == n) .sl_zeilen(x, inv) else x)
+  if (is.matrix(x)) {
+    if (nrow(x) != n) return(x)
+    y <- x; y[] <- x[inv, , drop = FALSE]
+    if (!is.null(rownames(x))) rownames(y) <- rownames(x)[inv]
+    return(y)
+  }
+  if (is.list(x)) {
+    for (k in seq_along(x)) if (!is.null(x[[k]])) x[[k]] <- .sl_zurueck(x[[k]], o)
+    return(x)
+  }
+  if (is.atomic(x) && length(x) == n) {
+    y <- x; y[] <- x[inv]
+    if (!is.null(names(x))) names(y) <- names(x)[inv]
+    # Attribute je Zeile (z. B. duration und convexity von index_bond) mit den Zeilen
+    for (nm in setdiff(names(attributes(x)), c("names", "class", "dim", "dimnames"))) {
+      a <- attr(x, nm)
+      if (is.atomic(a) && is.null(dim(a)) && length(a) == n) attr(y, nm) <- a[inv]
+    }
+    return(y)
+  }
+  x
 }
 
 # Tabelle mit Datumsspalte: data.frame, Spalte date vorhanden und kein Faktor, mindestens eine Zeile, Datum ohne NA
@@ -130,13 +199,8 @@
 #' ueber \code{x} und \code{k} (ganze Zahlen, auch negativ).
 #' @keywords internal
 #' @noRd
-.add_months <- function(x, k) {
-  lt <- as.POSIXlt(as.Date(x)); m <- lt$mon + as.integer(k)
-  y2 <- lt$year + 1900L + m %/% 12L; mo2 <- m %% 12L
-  first <- as.Date(sprintf("%04d-%02d-01", y2, mo2 + 1L))
-  nxt <- as.Date(sprintf("%04d-%02d-01", y2 + (mo2 + 1L) %/% 12L, (mo2 + 1L) %% 12L + 1L))
-  first + pmin(lt$mday, as.integer(nxt - first)) - 1L
-}
+.add_months <- function(x, k)
+  structure(.Call(C_sl_kal_add_months, as.vector(as.double(unclass(as.Date(x)))), as.vector(as.double(k))), class = "Date")
 
 #' Text- oder Faktorspalten, die wie Zahlen aussehen (z. B. Kurse mit Dezimalkomma)
 #' @keywords internal
@@ -145,8 +209,9 @@
   cand <- setdiff(names(x)[vapply(x, function(v) is.character(v) || is.factor(v), TRUE)], exclude)
   cand[vapply(cand, function(k) {
     s <- trimws(as.character(x[[k]])); s <- s[!is.na(s) & s != ""]
-    length(s) > 0 && mean(grepl("^[-+]?[0-9][0-9.,' ]*([eE][-+]?[0-9]+)?$", s) &
-                            !grepl("^[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{2,4}$", s)) >= 0.9
+    # Anteil (mindestens 90 % der Werte) seit 1.6.7 im Kern (research_vec op 59 Art 10)
+    .da_rv(10, grepl("^[-+]?[0-9][0-9.,' ]*([eE][-+]?[0-9]+)?$", s) & !grepl("^[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{2,4}$", s),
+           0.9, 1) == 1
   }, TRUE)]
 }
 
@@ -161,9 +226,15 @@
 #' Eine Quelle in data.frame(date, ...) mit numerischen Spalten wandeln
 #' @keywords internal
 #' @noRd
-.dp_frame <- function(x, name, fn = NULL) {
+.dp_frame <- function(x, name, fn = NULL, extra = NULL) {
   if (is.numeric(x) && !is.null(names(x))) x <- data.frame(date = .to_date(names(x), sprintf("'%s' (Namen)", name)), value = unname(x))
   if (!is.data.frame(x)) stop(chk_msg("a.m_dp_frame", name))
+  # seit 1.6.7 extra: Datumsspalte, die mit den Zeilen mitgeht (series_align_macro(release =)); Ergebnis Spalte .extra
+  ex <- NULL
+  if (!is.null(extra)) {
+    ex <- as.numeric(.to_date(x[[extra]], sprintf("'%s': Spalte '%s'", name, extra)))
+    x <- x[names(x) != extra]
+  }
   dcol <- if ("date" %in% names(x)) "date" else {
     dc <- names(x)[vapply(x, function(v) inherits(v, c("Date", "POSIXt")), TRUE)]   # Datumsspalte bevorzugt
     if (length(dc)) dc[1] else names(x)[1]
@@ -182,6 +253,7 @@
   if (!length(num)) stop(chk_msg("a.m_dp_frame_3", name))
   out <- data.frame(date = .to_date(x[[dcol]], sprintf("'%s': Spalte '%s'", name, dcol)), x[num], check.names = FALSE)
   if (length(num) == 1L) names(out)[2] <- name
+  if (!is.null(ex)) out$.extra <- ex
   out <- out[!is.na(out$date), , drop = FALSE]
   # seit 1.6.5: eine Quelle ohne Zeilen mit Meldung (bis 1.6.4 Rohfehler "missing value where TRUE/FALSE
   # needed")
@@ -254,11 +326,15 @@
 #'   Seit 1.6.4 Zahl >= 0 oder Inf.
 #' @param start,end Optional Beginn und Ende des Zeitraums (Date oder
 #'   \code{"JJJJ-MM-TT"}); \code{NULL} = durch \code{range} bestimmt.
+#' @param roles Seit 1.7.0: Rolle je Spalte des Ergebnisses wie bei
+#'   [series_roles()] (benannter Vektor, z. B. \code{c(zins = "stufe")});
+#'   \code{NULL} (Standard) = keine Angabe.
 #' @return data.frame mit Spalte \code{date} (Klasse Date) und je einer
 #'   numerischen Spalte pro Reihe, mit Attribut \code{filled} (logische
-#'   Matrix Zeilen x Reihen, TRUE = gefuellter Wert).
+#'   Matrix Zeilen x Reihen, TRUE = gefuellter Wert) und mit \code{roles}
+#'   dem Attribut \code{roles} (siehe [series_roles()]).
 #' @seealso [series_check()] zur Pruefung, [series_splice()],
-#'   [series_convert_currency()], [simulation()]
+#'   [series_convert_currency()], [series_roles()], [simulation()]
 #' @examples
 #' a <- data.frame(date = as.Date("2024-01-01") + c(0, 1, 2, 5), value = c(100, 101, 102, 103))
 #' b <- data.frame(date = as.Date("2024-01-02") + 0:5, value = 50 + 0:5)
@@ -280,7 +356,7 @@
 #' res <- simulation(d, create_strategy(etf = asset_config("etf", "bnh")))
 #' @export
 series_align <- function(..., calendar = c("day", "union", "intersect"), range = c("common", "all"),
-                         fill = c("locf", "linear", "none"), max_gap = Inf, start = NULL, end = NULL) {
+                         fill = c("locf", "linear", "none"), max_gap = Inf, start = NULL, end = NULL, roles = NULL) {
   fn <- "series_align"
   .e5_choice(calendar, c("day", "union", "intersect"), fn, "calendar")   # Pruefung (Meldung auswahl)
   calendar <- match.arg(calendar)
@@ -296,40 +372,164 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
   if (!length(src) || is.null(names(src)) || any(names(src) == "")) stop(chk_msg("m.series_align"))
   fr <- Map(function(x, nm) .dp_frame(x, nm, fn), src, names(src))
   first <- do.call(c, lapply(fr, function(f) f$date[1])); last <- do.call(c, lapply(fr, function(f) f$date[nrow(f)]))
-  lo <- if (range == "common") max(first) else min(first); hi <- if (range == "common") min(last) else max(last)
-  if (!is.null(start)) lo <- max(lo, .to_date(start, "series_align: start")); if (!is.null(end)) hi <- min(hi, .to_date(end, "series_align: end"))
+  s0 <- if (!is.null(start)) .to_date(start, "series_align: start"); e0 <- if (!is.null(end)) .to_date(end, "series_align: end")
+  # Zeitraum seit 1.6.7 im Kern (research_vec op 59 Art 5; max()/min() wie R)
+  z <- .da_rv(5, c(as.numeric(first), as.numeric(last), as.numeric(s0), as.numeric(e0)),
+              c(length(first), length(s0), length(e0), range == "common", !is.null(start), !is.null(end)), 2)
+  lo <- z[1]; hi <- z[2]
   if (lo > hi) stop(chk_msg("a.m_series_align"))
-  dates <- switch(calendar,
-    day = seq.Date(lo, hi, by = "day"),
-    union = sort(unique(do.call(c, lapply(fr, `[[`, "date")))),
-    intersect = Reduce(function(a, b) a[a %in% b], lapply(fr, `[[`, "date")))
-  dates <- dates[dates >= lo & dates <= hi]
+  # seit 1.6.7 Rollen je Spalte (Pruefung gegen die Spalten aller Quellen vor dem Rechnen)
+  if (!is.null(roles)) roles <- .sl_rollen_pruefen(roles, unlist(lapply(fr, function(f) setdiff(names(f), "date"))), fn)
+  # seit 1.6.7 Kalender und Spaltenschritt im Kern (sl_kal_kalender, sl_kal_align_col; core/slc_kal.cpp)
+  fd <- lapply(fr, function(f) unclass(f$date))
+  dates <- .Call(C_sl_kal_kalender, match(calendar, c("day", "union", "intersect")) - 1L, as.numeric(lengths(fd)),
+                 as.numeric(unlist(fd, use.names = FALSE)), as.numeric(lo), as.numeric(hi))
+  # Speichertyp wie c()/unique() bzw. a[a %in% b] bis 1.6.6
+  if ((calendar == "union" && all(vapply(fd, is.integer, TRUE))) || (calendar == "intersect" && is.integer(fd[[1]])))
+    dates <- as.integer(dates)
+  dates <- .Date(dates)
   out <- data.frame(date = dates)
   filled <- list()
+  dn <- as.numeric(dates); fu <- c(locf = 2L, linear = 4L, none = 0L)[[fill]]
   for (f in fr) {
-  mi <- match(as.numeric(dates), as.numeric(f$date))             # seit 1.6.4 einmal je Quelle
-  in_life <- dates >= f$date[1] & dates <= f$date[nrow(f)]
+  fdn <- as.numeric(f$date)
   for (k in setdiff(names(f), "date")) {
     if (k %in% names(out)) stop(chk_msg("a.m_series_align_2", k))
-    v <- f[[k]][mi]
-    obs <- !is.na(v)
-    if (fill != "none" && any(obs)) {
-      w <- .fill_na(v, fill, keep_leading = TRUE)
-      w[!in_life] <- NA
-      if (is.finite(max_gap)) {
-        oi <- which(obs); gd <- diff(as.numeric(dates[oi]))
-        long <- which(gd > max_gap & diff(oi) > 1L)
-        for (j in long) w[(oi[j] + 1L):(oi[j + 1L] - 1L)] <- NA
-        if (length(long)) message(sprintf("Hinweis: '%s': %d L\u00fccken > %g Tage bleiben NA.", k, length(long), max_gap))
-      }
-      v <- w
-    }
-    out[[k]] <- v
-    filled[[k]] <- !obs & !is.na(v)
+    # Rolle (seit 1.6.7 aus roles, ohne Angabe kurs; wirkt im Kern noch nicht); gefuellt nur in der Laufzeit der
+    # Quelle, lange Luecken (max_gap) bleiben NA
+    rl <- if (!is.null(roles) && k %in% names(roles) && !is.na(roles[[k]])) .ROLLEN[[roles[[k]]]] else 0L
+    a <- .Call(C_sl_kal_align_col, dn, fdn, f[[k]], rl, fu, fdn[1], fdn[length(fdn)], as.double(max_gap))
+    if (a[[3]] > 0) message(sprintf("Hinweis: '%s': %d L\u00fccken > %g Tage bleiben NA.", k, as.integer(a[[3]]), max_gap))
+    out[[k]] <- a[[1]]
+    filled[[k]] <- a[[2]]
   }
   }
   attr(out, "filled") <- do.call(cbind, filled)
+  if (!is.null(roles)) out <- .sl_rollen_setzen(out, roles[!is.na(roles)])
   out
+}
+
+# Rollen einer Spalte (seit 1.6.7): Codes wie SL_ROLLE_* in core/slc_kal.h
+.ROLLEN <- c(kurs = 0L, stufe = 1L, ereignis = 2L)
+
+# Rollen der Tabelle (Attribut roles; seit 1.6.7): benannter Zeichenvektor der Spalten von data (ohne date) mit Rolle,
+# in der Reihenfolge der Spalten; Eintraege fuer fehlende Spalten oder mit unbekannter Rolle zaehlen nicht
+.sl_rollen <- function(data) {
+  r <- attr(data, "roles")
+  leer <- stats::setNames(character(0), character(0))
+  if (!is.character(r) || !is.null(dim(r)) || is.null(names(r))) return(leer)
+  sp <- setdiff(names(data), "date")
+  ok <- names(r) %in% sp & !is.na(r) & r %in% names(.ROLLEN) & !duplicated(names(r))
+  r <- r[ok]
+  if (!length(r)) return(leer)
+  r[order(match(names(r), sp))]
+}
+# Rollen an die Tabelle setzen (seit 1.6.7): Attribut roles (nur Spalten von data, in deren Reihenfolge) und Klasse
+# SimLevRoles vor den Klassen von data, damit Spaltenauswahl und subset() die Rollen behalten (wie pandas); ohne Rolle
+# beides entfernt
+.sl_rollen_setzen <- function(data, r) {
+  sp <- setdiff(names(data), "date")
+  r <- r[names(r) %in% sp & !is.na(r)]
+  cls <- setdiff(class(data), "SimLevRoles")
+  if (!length(r)) {
+    attr(data, "roles") <- NULL
+    class(data) <- cls
+    return(data)
+  }
+  attr(data, "roles") <- r[order(match(names(r), sp))]
+  class(data) <- c("SimLevRoles", cls)
+  data
+}
+#' Rollen bei Zeilen- und Spaltenauswahl behalten
+#'
+#' Seit 1.6.7: Auswahl aus einer Tabelle mit Rollen ([series_roles()]); das Ergebnis traegt die Rollen der
+#' verbleibenden Spalten (auch nach \code{subset()}).
+#' Gleich in Python (pandas attrs) und Julia (rows()); merge() verliert die Rollen in allen drei Sprachen.
+#' @export
+#' @noRd
+`[.SimLevRoles` <- function(x, ...) {
+  r <- .sl_rollen(x)
+  y <- NextMethod()
+  if (!is.data.frame(y)) return(y)
+  .sl_rollen_setzen(y, r)
+}
+# Rolle einer Spalte: "kurs", "stufe", "ereignis" oder NA (keine Angabe)
+.sl_rolle <- function(data, col) {
+  r <- .sl_rollen(data)
+  if (col %in% names(r)) r[[col]] else NA_character_
+}
+# Pruefung von roles (series_roles, series_align): benannter Zeichenvektor (oder nur NA), Namen eindeutig und Spalten
+# aus spalten, Werte aus kurs/stufe/ereignis oder NA (entfernt die Rolle). Rueckgabe benannter Zeichenvektor
+.sl_rollen_pruefen <- function(roles, spalten, fn) {
+  chk_nofactor(roles, fn, "roles")
+  nm <- names(roles)
+  if (!((is.character(roles) || (is.logical(roles) && all(is.na(roles)))) && is.null(dim(roles)) && length(roles) &&
+        !is.null(nm) && !anyNA(nm) && all(nzchar(nm))))
+    chk_stop("kal.roles", fn)
+  roles <- stats::setNames(as.character(roles), nm)
+  if (anyDuplicated(nm)) chk_stop("e2.doppelt", fn, "roles")
+  if (!all(is.na(roles) | roles %in% names(.ROLLEN))) chk_stop("kal.roles", fn)
+  miss <- setdiff(nm, spalten)
+  if (length(miss)) chk_stop("kal.roles_spalte", fn, paste0("'", miss, "'", collapse = ", "))
+  roles
+}
+
+#' Rolle je Spalte einer Tabelle
+#'
+#' Seit 1.7.0. Liest oder setzt die Rolle der Spalten einer Tabelle (Attribut
+#' \code{roles}): \code{"kurs"} (handelbarer Kurs; es zaehlen die Tage mit
+#' Kurs), \code{"stufe"} (Wert, der an jedem Kalendertag gilt, bis ein neuer
+#' kommt, z. B. Leitzins, Preisindex, Wechselkurs) oder \code{"ereignis"}
+#' (Ereignis an einem Tag, z. B. Kauf- oder Verkaufssignal). Eine Spalte ohne
+#' Angabe wird wie bisher behandelt.
+#'
+#' Die Rolle wird an der Tabelle getragen. Seit 1.7.0 wirkt die Rolle
+#' \code{"stufe"}: Indikatoren, Signale und [series_trading_days()] zaehlen
+#' bei einer solchen Spalte Kalendertage (Fenster und \code{lag}; der Wert
+#' gilt bis zum naechsten, auch zwischen den Zeilen einer
+#' Handelstagstabelle und in Zeilen ohne Wert), ohne die Hinweise zu
+#' Handelstagen. Seit 1.7.0 wirkt die Rolle \code{"ereignis"} bei einer Kauf- oder Verkaufsspalte
+#' von [simulation()] (\code{signal_buy}, \code{signal_sell}): ein Signal an einem Tag ohne Handel
+#' gilt am naechsten Handelstag (Einzeltag-Signal; ohne Rolle bleibt eine Signalspalte ein Pegel,
+#' und der Wert eines Tags ohne Handel wirkt nicht). Die Rolle \code{"kurs"} aendert noch kein
+#' Ergebnis; fuer eine Spalte mit Rolle entfaellt der Hinweis auf
+#' eine ruhige Reihe. Ohne Angabe nennt dieser Hinweis
+#' \code{series_roles()}, wenn eine Spalte wie eine Stufenreihe aussieht
+#' (mehr als 5 \% der Werktage ohne Wertaenderung). In R traegt eine
+#' Tabelle mit Rollen die Klasse \code{SimLevRoles}: \code{roles} bleibt
+#' (wie in pandas) bei einer Zeilen- und Spaltenauswahl (\code{d[i, ]},
+#' \code{d[, j]}, \code{d[j]}, \code{head()}, \code{subset()}),
+#' \code{rbind()} und neuen Spalten (\code{d$x <- ...}) erhalten, geht aber
+#' bei \code{merge()} (in allen Sprachen) und \code{transform()} verloren;
+#' dann die Rollen erneut setzen (\code{series_roles()} zeigt, welche Rollen
+#' eine Tabelle traegt).
+#'
+#' @param data data.frame mit Spalte \code{date} und Wertspalten.
+#' @param roles \code{NULL} (Standard): Rollen lesen. Sonst ein nach Spalten
+#'   benannter Zeichenvektor, z. B. \code{c(zins = "stufe", spx = "kurs")};
+#'   \code{NA} entfernt die Rolle einer Spalte, nicht genannte Spalten
+#'   behalten ihre Rolle.
+#' @return Ohne \code{roles} ein benannter Zeichenvektor der Spalten mit
+#'   Rolle (in der Reihenfolge der Spalten, leer ohne Rolle); mit \code{roles}
+#'   \code{data} mit dem neuen Attribut \code{roles}.
+#' @seealso [series_align()] (Argument \code{roles}),
+#'   [series_trading_days()], [indicator_ma()]
+#' @examples
+#' d <- data.frame(date = as.Date("2024-01-01") + 0:9,
+#'                 spx = 100 + 0:9, zins = rep(c(3.5, 3.75), each = 5))
+#' d <- series_roles(d, c(zins = "stufe"))
+#' series_roles(d)
+#' series_roles(series_roles(d, c(zins = NA)))
+#' @export
+series_roles <- function(data, roles = NULL) {
+  fn <- "series_roles"
+  chk_df(data, fn, "data")
+  alt <- .sl_rollen(data)
+  if (is.null(roles)) return(alt)
+  sp <- setdiff(names(data), "date")
+  roles <- .sl_rollen_pruefen(roles, sp, fn)
+  alt[names(roles)] <- roles
+  .sl_rollen_setzen(data, alt[!is.na(alt)])
 }
 
 #' Kursreihen pruefen
@@ -344,10 +544,11 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
 #' Laufzeit, Spruenge, wahrscheinliche Splits (Sprung nahe einem
 #' ganzzahligen Verhaeltnis 2:1 bis 10:1 bzw. 1:2 bis 1:10, ohne Ruecklauf),
 #' Spikes (Sprung mit sofortigem Ruecklauf, typischer Datenfehler), Werte
-#' <= 0 und stehende Kurse. Die Funktion aendert die Daten nicht.
+#' <= 0, seit 1.7.0 nicht endliche Werte (\code{Inf}, \code{-Inf}; Fundart "Wert nicht endlich")
+#' und stehende Kurse. Die Funktion aendert die Daten nicht.
 #'
-#' Spruenge werden zwischen aufeinanderfolgenden vorhandenen Werten (NA
-#' uebersprungen) gemessen, also je Zeile, nicht je Kalendertag, und nur
+#' Spruenge werden zwischen aufeinanderfolgenden vorhandenen endlichen Werten (NA
+#' und seit 1.7.0 \code{Inf} uebersprungen) gemessen, also je Zeile, nicht je Kalendertag, und nur
 #' zwischen zwei positiven Werten; Werte <= 0 (z. B. eine Zinsreihe mit
 #' negativen Saetzen) erscheinen nur als "Wert <= 0".
 #'
@@ -366,15 +567,17 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
 #' @return Objekt der Klasse \code{SimLevDataCheck}, eine Liste mit
 #'   \describe{
 #'     \item{summary}{data.frame je Spalte: \code{column}, \code{start},
-#'       \code{end} (erstes/letztes Datum mit Wert), \code{n} (Werte),
+#'       \code{end} (erstes/letztes Datum mit Wert; seit 1.7.0 immer Klasse Date, ohne Werte NA),
+#'       \code{n} (Werte),
 #'       \code{missing} (NA innerhalb der Laufzeit), \code{jumps} (alle
 #'       Spruenge ueber \code{jump}, einschliesslich Spikes und Splits),
 #'       \code{spikes}, \code{splits}, \code{stale_max} (laengste Folge
 #'       gleicher Werte in Zeilen), \code{nonpositive} (Anzahl Werte <= 0).}
 #'     \item{issues}{data.frame je Fund: \code{column}, \code{date},
-#'       \code{type} (Art des Funds), \code{value} (Kurs) und \code{info}
+#'       \code{type} (Art des Funds), \code{value} (Kurs; bei Datumsfunden NA) und \code{info}
 #'       (bei Spruengen die Veraenderung in Prozent, bei Kalenderluecken die
-#'       Tage, bei stehenden Kursen die Zeilen).}
+#'       Tage, bei stehenden Kursen die Zeilen). Seit 1.7.0 stehen die Tage einer
+#'       Kalenderluecke wie beschrieben in \code{info} (bis 1.6.6 in \code{value}).}
 #'     \item{settings}{benannter Vektor \code{jump}, \code{stale},
 #'       \code{revert} und (seit 1.6.5) \code{gap} (verwendete Schwelle der Kalenderluecke in Tagen).}
 #'   }
@@ -410,65 +613,59 @@ series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0
   chk_num1(revert, fn, "revert", lo = 0)
   d <- .to_date(data$date, "series_check: date", strict = FALSE)
   columns <- columns %||% setdiff(names(data)[vapply(data, is.numeric, TRUE)], "date")
-  # seit 1.6.5: Funde in Vektoren sammeln, ein data.frame am Ende (bis 1.6.4 je Fund ein data.frame und
-  # rbind, bei vielen Funden 55- bis 270-mal langsamer); value immer als Zahl
-  ic <- character(0); ii <- integer(0); it <- character(0); iv <- numeric(0); ifo <- numeric(0)
-  add <- function(col, i, type, value, info = NA_real_) {
-    ic[length(ic) + 1L] <<- col; ii[length(ii) + 1L] <<- i; it[length(it) + 1L] <<- type
-    iv[length(iv) + 1L] <<- as.numeric(value); ifo[length(ifo) + 1L] <<- as.numeric(info)
-  }
-  for (i in utils::head(which(is.na(d)), 20)) add("date", i, sprintf("Datum fehlt oder nicht lesbar (Zeile %d)", i), NA)
-  okd <- which(!is.na(d)); dd <- d[okd]                      # Datumspruefungen nur auf vorhandenen Daten
-  if (any(duplicated(dd))) for (i in okd[duplicated(dd)]) add("date", i, "doppeltes Datum", NA)
-  if (is.unsorted(dd)) add("date", okd[which(diff(as.numeric(dd)) < 0)[1] + 1L], "Datum nicht sortiert", NA)
-  # seit 1.6.5: Kalenderluecke, wenn der Abstand groesser ist als
-  # max(5, 1.5 * Median der positiven Abstaende) Tage (Tagesdaten 5 wie bisher, Wochen 10.5, Monate rund 46)
-  dg <- diff(as.numeric(dd)); dpos <- dg[!is.na(dg) & dg > 0]
-  gap <- if (length(dpos)) max(5, 1.5 * stats::median(dpos)) else 5
-  big <- which(dg > gap)
-  for (i in big) add("date", okd[i + 1L], "Kalenderl\u00fccke (Tage)", dg[i])
+  # seit 1.6.7: Funde und Zusammenfassung im gemeinsamen Kern (core/slc_chk.cpp: sl_series_dates, sl_series_scan;
+  # bis 1.6.6 je Sprache hier), die Texte je Fundart in .CHK_DATUM/.CHK_SPALTE; value immer als Zahl
+  # seit 1.6.7 Regel 1 (Kalenderluecke: Tage in info, value NA; bis 1.6.6 in value) und Regel 8 (0 Zeilen: Fund "keine
+  # Daten" mit Datum NA)
+  dz <- .Call(C_sl_series_dates, as.numeric(d), 9L)
+  gap <- dz$gap
+  ic <- rep("date", length(dz$row)); ii <- dz$row; it <- .CHK_DATUM[dz$type]; iv <- dz$value; ifo <- dz$info
+  na1 <- dz$type == 1L; it[na1] <- sprintf(it[na1], dz$row[na1])
   summ <- lapply(columns, function(k) {
-    v <- as.numeric(data[[k]]); ok <- which(!is.na(v))
-    if (!length(ok)) return(data.frame(column = k, start = NA, end = NA, n = 0L, missing = length(v), jumps = 0L,
-                                       spikes = 0L, splits = 0L, stale_max = 0L, nonpositive = 0L))
-    inner <- ok[1]:ok[length(ok)]
-    miss <- sum(is.na(v[inner]))
-    np <- which(v <= 0); for (i in utils::head(np, 20)) add(k, i, "Wert <= 0", v[i])
-    x <- v[ok]; r <- x[-1] / x[-length(x)] - 1; ri <- ok[-1]
-    r[!(x[-1] > 0 & x[-length(x)] > 0)] <- NA                # Spruenge nur zwischen positiven Werten (Rest: "Wert <= 0")
-    J <- which(is.finite(r) & abs(r) > jump / 100)
-    n_spike <- n_split <- 0L; skip <- integer(0)
-    for (j in J) {
-      if (j %in% skip) next
-      nxt <- if (j < length(r)) r[j + 1] else NA
-      ratio <- x[j] / x[j + 1]; cand <- c(2:10, 1 / (2:10))
-      near <- cand[which.min(abs(log(ratio / cand)))]
-      if (!is.na(nxt) && sign(nxt) != sign(r[j]) && abs(log1p(nxt)) >= revert * abs(log1p(r[j]))) {
-        n_spike <- n_spike + 1L; skip <- c(skip, j + 1L); add(k, ri[j], "Spike (R\u00fccklauf am Folgetag)", v[ri[j]], 100 * r[j])
-      } else if (abs(log(ratio / near)) < 0.02) {
-        n_split <- n_split + 1L; add(k, ri[j], sprintf("m\u00f6glicher Split (Verh\u00e4ltnis %s)", if (near >= 1) sprintf("%g:1", near) else sprintf("1:%g", 1 / near)),
-                                    v[ri[j]], 100 * r[j])
-      } else add(k, ri[j], "Sprung", v[ri[j]], 100 * r[j])
+    v <- as.numeric(data[[k]])
+    # seit 1.6.6: aufgefuellte Tage (Attribut filled aus series_align) zaehlen bei stehenden Kursen nicht mit; seit
+    # 1.6.7 als Maske der Handelstage aus dem Kern (Zeilen mit Wert, ohne aufgefuellte Tage)
+    fk <- .ind_filled(data, k)
+    hm <- .Call(C_ind_mask, v, fk, NULL, .IND_MASK[[if (is.null(fk)) "all" else "filled"]], .HANDEL[["wert"]])$mask
+    # seit 1.6.7 Regel 2: +-Inf als eigene Fundart, Spruenge zwischen endlichen Werten (bis 1.6.6 Inf ohne Fund bzw.
+    # "Sprung -100 %" am Folgetag, -Inf als "Wert <= 0")
+    o <- .Call(C_sl_series_scan, v, hm, as.double(jump), as.double(revert), as.double(stale), 2L)
+    if (o$code == 1L)   # Ruecklauf nicht entscheidbar (0 * Inf): Fehler wie bis 1.6.6 aus dem if
+      stop(simpleError("missing value where TRUE/FALSE needed", quote(
+        if (!is.na(nxt) && sign(nxt) != sign(r[j]) && abs(log1p(nxt)) >= revert * abs(log1p(r[j]))) {
+          n_spike <- n_spike + 1L; skip <- c(skip, j + 1L); add(k, ri[j], "Spike (R\u00fccklauf am Folgetag)", v[ri[j]], 100 * r[j])
+        } else if (abs(log(ratio / near)) < 0.02) {
+          n_split <- n_split + 1L; add(k, ri[j], sprintf("m\u00f6glicher Split (Verh\u00e4ltnis %s)", if (near >= 1) sprintf("%g:1", near) else sprintf("1:%g", 1 / near)),
+                                      v[ri[j]], 100 * r[j])
+        } else add(k, ri[j], "Sprung", v[ri[j]], 100 * r[j]))))
+    # seit 1.6.7 start/end als Datum auch ohne Werte (bis 1.6.6 logisches NA: stand die Spalte zuerst, wurden start
+    # und end aller Spalten Tageszahlen)
+    if (o$first == 0L) return(data.frame(column = k, start = as.Date(NA), end = as.Date(NA), n = 0L, missing = length(v),
+                                         jumps = 0L,
+                                         spikes = 0L, splits = 0L, stale_max = 0L, nonpositive = 0L))
+    if (length(o$row)) {
+      tx <- .CHK_SPALTE[o$type]; sp <- o$type == 3L
+      if (any(sp)) tx[sp] <- sprintf(tx[sp], vapply(o$info2[sp], function(near)
+        if (near >= 1) sprintf("%g:1", near) else sprintf("1:%g", 1 / near), ""))
+      ic <<- c(ic, rep(k, length(o$row))); ii <<- c(ii, o$row); it <<- c(it, tx); iv <<- c(iv, o$value)
+      ifo <<- c(ifo, o$info)
     }
-    # seit 1.6.4 wie Python und Julia: zwei gleiche unendliche Werte (Inf - Inf = NaN)
-    # zaehlen nicht als stehend (bis 1.6.3 NA im Lauf, stale_max NA)
-    # seit 1.6.6: aufgefuellte Tage (Attribut filled aus series_align) zaehlen nicht mit
-    fk <- .ind_filled(data, k); os <- if (is.null(fk)) ok else ok[!fk[ok]]; xs <- v[os]
-    d0 <- diff(xs) == 0; d0[is.na(d0)] <- FALSE
-    rl <- rle(d0); runs <- rl$lengths[rl$values]
-    smax <- if (length(runs)) max(runs) + 1L else 1L
-    if (length(runs)) {
-      ends <- cumsum(rl$lengths)[rl$values]; long <- which(runs + 1L >= stale)
-      for (q in utils::head(long, 20)) add(k, os[ends[q] - runs[q] + 1L], "stehender Kurs (Zeilen)", xs[ends[q]], runs[q] + 1L)
-    }
-    data.frame(column = k, start = d[ok[1]], end = d[ok[length(ok)]], n = length(ok), missing = miss,
-               jumps = length(setdiff(J, skip)), spikes = n_spike, splits = n_split, stale_max = smax, nonpositive = length(np))
+    s <- as.integer(o$summ)
+    data.frame(column = k, start = d[o$first], end = d[o$last], n = s[1], missing = s[2], jumps = s[3], spikes = s[4],
+               splits = s[5], stale_max = s[6], nonpositive = s[7])
   })
   S <- do.call(rbind, summ)
+  ii[ii == 0L] <- NA_integer_                                   # Fund ohne Zeile (keine Daten): Datum NA
   I <- data.frame(column = ic, date = d[ii], type = it, value = iv, info = ifo, stringsAsFactors = FALSE)
   structure(list(summary = S, issues = I, settings = c(jump = jump, stale = stale, revert = revert, gap = gap)),
             class = "SimLevDataCheck")
 }
+
+# Texte der Fundarten von series_check (Codes aus core/slc_chk.h: Datum 1-4, je Spalte 1-5; seit 1.6.7)
+.CHK_DATUM <- c("Datum fehlt oder nicht lesbar (Zeile %d)", "doppeltes Datum", "Datum nicht sortiert", "Kalenderl\u00fccke (Tage)",
+                "keine Daten (0 Zeilen)")
+.CHK_SPALTE <- c("Wert <= 0", "Spike (R\u00fccklauf am Folgetag)", "m\u00f6glicher Split (Verh\u00e4ltnis %s)", "Sprung",
+                 "stehender Kurs (Zeilen)", "Wert nicht endlich")
 
 #' @export
 print.SimLevDataCheck <- function(x, max_issues = 25L, ...) {
@@ -493,8 +690,11 @@ print.SimLevDataCheck <- function(x, max_issues = 25L, ...) {
 #' Verzug enthalten bedingte Analysen und Signale Informationen aus der
 #' Zukunft.
 #'
-#' Ein Wert gilt ab \code{Referenzdatum + lag} bis zum naechsten verfuegbaren
-#' Wert (Stufenfunktion); davor ist das Ergebnis NA. Die Umrechnung
+#' Ein Wert gilt ab \code{Referenzdatum + lag} (bzw. ab seinem
+#' Veroeffentlichungsdatum \code{release}) bis zum naechsten verfuegbaren
+#' Wert (Stufenfunktion); davor ist das Ergebnis NA. Seit 1.7.0 gilt ohne
+#' \code{lag} und \code{release} ein Kalendermonat Verzug (mit Hinweis; bis
+#' 1.6.6 \code{lag = 0}, also ab dem Referenzdatum, ein Blick in die Zukunft). Die Umrechnung
 #' (\code{transform}) erfolgt auf der Makroreihe selbst, vor der Zuordnung.
 #' Das Ergebnis eignet sich z. B. fuer Bedingungen in [tactical_rules()]
 #' (\code{"inflation > 3"}) oder als Preisindex fuer [series_deflate()].
@@ -508,7 +708,9 @@ print.SimLevDataCheck <- function(x, max_issues = 25L, ...) {
 #' @param name Name der neuen Spalte, wenn \code{data} ein data.frame ist
 #'   (Standard \code{"macro"}); seit 1.6.4 darf es keine Spalte von \code{data} sein.
 #' @param lag Veroeffentlichungsverzug als Zahl in Einheiten von
-#'   \code{lag_unit} (Standard 0 = ab dem Referenzdatum bekannt).
+#'   \code{lag_unit} (0 = ab dem Referenzdatum bekannt). Standard
+#'   \code{NULL}: seit 1.7.0 ein Kalendermonat mit Hinweis (bis 1.6.6 0);
+#'   nicht zusammen mit \code{release}.
 #'   Seit 1.6.4 ganze Zahl >= 0 (kein Blick in die Zukunft), hoechstens 36600 Tage bzw. 1200 Monate.
 #' @param lag_unit Einheit von \code{lag}: \code{"day"} (Standard;
 #'   Kalendertage) oder \code{"month"} (Kalendermonate; der Tag wird auf das
@@ -526,6 +728,10 @@ print.SimLevDataCheck <- function(x, max_issues = 25L, ...) {
 #'   einem fehlenden Monat, ist das Ergebnis NA), sonst per Zeile
 #'   (\code{periods} bzw. eine Zeile zurueck).
 #'   Seit 1.6.4 ganze Zahl >= 1; ohne Angabe braucht macro mindestens zwei Werte.
+#' @param release Seit 1.7.0: Name einer Spalte von \code{macro} mit dem
+#'   Veroeffentlichungsdatum je Wert (Datum oder \code{"JJJJ-MM-TT"}, ohne
+#'   NA). Dann gilt an jedem Tag der zuletzt veroeffentlichte Wert (as-of auf
+#'   dieses Datum), genau statt mit festem Verzug. Standard \code{NULL}.
 #' @return Bei Datumsvektor ein numerischer Vektor gleicher Laenge, sonst
 #'   \code{data} mit neuer Spalte \code{name} (NA vor dem ersten
 #'   bekannten Wert).
@@ -536,9 +742,12 @@ print.SimLevDataCheck <- function(x, max_issues = 25L, ...) {
 #' d <- data.frame(date = seq.Date(as.Date("2021-01-01"), by = "day", length.out = 400))
 #' d <- series_align_macro(d, cpi, "inflation", lag = 45, transform = "yoy")
 #' head(d[!is.na(d$inflation), ], 3)
+#' # Veroeffentlichungsdatum je Wert (hier jeweils der 14. des Folgemonats)
+#' cpi$release <- seq.Date(as.Date("2020-02-14"), by = "month", length.out = 36)
+#' d <- series_align_macro(d, cpi, "cpi", release = "release")
 #' @export
-series_align_macro <- function(data, macro, name = "macro", lag = 0, lag_unit = c("day", "month"),
-                        transform = c("level", "yoy", "mom", "diff", "yoy_diff"), periods = NULL) {
+series_align_macro <- function(data, macro, name = "macro", lag = NULL, lag_unit = c("day", "month"),
+                        transform = c("level", "yoy", "mom", "diff", "yoy_diff"), periods = NULL, release = NULL) {
   fn <- "series_align_macro"
   .e5_choice(lag_unit, c("day", "month"), fn, "lag_unit")   # Pruefung (Meldung auswahl)
   lag_unit <- match.arg(lag_unit)
@@ -551,30 +760,34 @@ series_align_macro <- function(data, macro, name = "macro", lag = 0, lag_unit = 
     chk_name1(name, fn, "name")
     if (name %in% names(data)) chk_stop("spalte_vorhanden", fn, name, "data", "name")
   } else chk_nofactor(data, fn, "data")
-  chk_int1(lag, fn, "lag", lo = 0)
-  chk_max(lag, if (lag_unit == "day") 36600 else 1200, fn, "lag")
+  chk_int1(lag, fn, "lag", lo = 0, null_ok = TRUE)
+  if (!is.null(lag)) chk_max(lag, if (lag_unit == "day") 36600 else 1200, fn, "lag")
   chk_int1(periods, fn, "periods", lo = 1, null_ok = TRUE)
-  m <- .dp_frame(macro, "macro", fn); v <- m[[2]]; md <- m$date
-  if (is.null(periods) && nrow(m) < 2L) chk_stop("e5.makro_kurz", fn)
-  if (is.null(periods)) {
-    sp <- stats::median(diff(as.numeric(md)))
-    periods <- if (sp >= 300) 1 else if (sp >= 80) 4 else if (sp >= 25) 12 else if (sp >= 6) 52 else 252
+  # seit 1.6.7 release: Spalte von macro mit dem Veroeffentlichungsdatum je Wert (as-of auf dieses Datum), nicht mit lag
+  chk_text1(release, fn, "release", null_ok = TRUE)
+  if (!is.null(release)) {
+    if (!is.null(lag)) chk_stop("kal.release_lag", fn)
+    if (!is.data.frame(macro) || !(release %in% names(macro)) || identical(release, "date") || is.factor(macro[[release]]) ||
+        is.numeric(macro[[release]]))
+      chk_stop("kal.release", fn, release)
   }
-  p <- as.integer(periods); k <- length(v)
-  # Vorperiode und Vorjahr per Datum (nicht per Zeile): fehlt der Bezugswert, ist das Ergebnis NA
-  lt <- as.POSIXlt(md); yy <- lt$year + 1900L
-  key <- switch(as.character(p), "1" = yy, "4" = 4L * yy + lt$mon %/% 3L, "12" = 12L * yy + lt$mon, NULL)
-  if (!is.null(key)) { prev <- match(key - 1L, key); prev_y <- match(key - p, key) }
-  else { prev <- c(NA_integer_, seq_len(k - 1L)); prev_y <- ifelse(seq_len(k) > p, seq_len(k) - p, NA_integer_) }   # Wochen-/Tagesdaten: Zeilen
-  shift <- function(ix) v[ix]
-  v <- switch(transform, level = v, yoy = 100 * (v / shift(prev_y) - 1), mom = 100 * (v / shift(prev) - 1),
-              diff = v - shift(prev), yoy_diff = v - shift(prev_y))
-  avail <- if (lag_unit == "day" || lag == 0) md + if (lag_unit == "day") lag else 0 else
-    .add_months(md, lag)                     # + lag Kalendermonate, auf das Monatsende begrenzt (31.01. + 1 = 29.02.)
+  m <- .dp_frame(macro, "macro", fn, extra = release); v <- m[[2]]; md <- m$date
+  if (!is.null(release) && anyNA(m$.extra)) chk_stop("kal.release", fn, release)
+  if (is.null(periods) && nrow(m) < 2L) chk_stop("e5.makro_kurz", fn)
+  # seit 1.6.7 ohne lag und release ein Kalendermonat Verzug mit Hinweis (bis 1.6.6 lag = 0)
+  if (is.null(lag) && is.null(release)) {
+    lag <- 1; lag_unit <- "month"
+    message(chk_msg("kal.macro_lag", fn))
+  }
+  if (is.null(lag)) lag <- 0
+  p <- if (is.null(periods)) 0 else as.integer(periods)
   dates <- .to_date(if (is.data.frame(data)) data$date else data, "series_align_macro: data")
-  o <- order(avail); avail <- avail[o]; v <- v[o]
-  j <- findInterval(as.numeric(dates), as.numeric(avail))
-  out <- ifelse(j > 0, v[pmax(j, 1L)], NA_real_)
+  # seit 1.6.7 im Kern (sl_kal_macro, core/slc_kal.cpp): periods 0 = aus den Datumsabstaenden; Vorperiode und Vorjahr
+  # per Datum bei 1, 4, 12 Perioden, sonst per Zeile; verfuegbar ab md + lag Tage bzw. Kalendermonate (auf das Monatsende
+  # begrenzt); vor dem ersten bekannten Wert NA
+  out <- .Call(C_sl_kal_macro, as.numeric(md), v, if (is.na(p)) 9e15 else as.double(p),
+               match(transform, c("level", "yoy", "mom", "diff", "yoy_diff")) - 1L, as.double(lag),
+               if (lag_unit == "day") 0L else 2L, as.numeric(dates), if (!is.null(release)) as.numeric(m$.extra))
   if (is.data.frame(data)) { data[[name]] <- out; return(data) }
   out
 }
@@ -625,13 +838,15 @@ series_convert_currency <- function(data, columns, fx, method = c("divide", "mul
   .e5_numcols(data, columns, fn)
   chk_nofactor(fx, fn, "fx")
   if (is.character(fx) && length(fx) == 1L && fx %in% names(data)) .e5_numcols(data, fx, fn)
-  .step_start_warn(fx, data, fn, "fx")   # seit 1.6.5
-  f <- .resolve_series(fx, data, "fx")
-  bad <- which(!is.finite(f) | f <= 0)
+  # seit 1.6.7 Lueckenregel: Kurs vor seinem ersten Datum bzw. Wert NA (Ergebnis dort NA; bis 1.6.6 der erste Wert, mit
+  # Warnung, als Spalte still rueckwaerts gefuellt)
+  .step_start_warn(fx, data, fn, "fx", vorher = FALSE)   # seit 1.6.5
+  f <- .resolve_series(fx, data, "fx", vorher = FALSE)
+  bad <- which(!is.na(f) & (!is.finite(f) | f <= 0))
   if (length(bad)) stop(chk_msg("m.series_convert_currency", length(bad), bad[1]))
   for (k in columns) {
     nm <- if (is.null(suffix)) k else paste0(k, suffix)
-    data[[nm]] <- if (method == "divide") as.numeric(data[[k]]) / f else as.numeric(data[[k]]) * f
+    data[[nm]] <- .Call(C_sl_kal_umrechnen, as.numeric(data[[k]]), f, if (method == "divide") 0L else 1L, 0)   # seit 1.6.7 im Kern
   }
   data
 }
@@ -663,7 +878,9 @@ series_convert_currency <- function(data, columns, fx, method = c("divide", "mul
 #'   \code{dividends} und \code{yield}. Standard 0.
 #' @param dates Datumsvektor gleicher Laenge fuer \eqn{\Delta t},
 #'   aufsteigend sortiert wie \code{price} (sonst Fehler); Standard
-#'   \code{NULL} = 1 Tag je Zeile (nur fuer \code{yield} von Bedeutung).
+#'   \code{NULL} = seit 1.7.0 eine Zeile je Handelstag Montag bis Freitag,
+#'   7/5 Kalendertage je Zeile, mit Hinweis (bis 1.6.6 1 Tag; nur fuer
+#'   \code{yield} von Bedeutung).
 #' @param start Startwert des Index (Standard \code{NULL} = erster Kurs).
 #' @return Numerischer Indexvektor gleicher Laenge wie \code{price}.
 #' @seealso [series_splice()], [series_convert_currency()], [series_align()]
@@ -693,21 +910,23 @@ index_total_return <- function(price, dividends = NULL, yield = NULL, withholdin
   chk_num1(withholding, fn, "withholding", lo = 0, hi = 100)
   chk_num1(start, fn, "start", lo = 0, lo_open = TRUE, null_ok = TRUE)
   if (!is.null(dates)) chk_nofactor(dates, fn, "dates")
-  p <- as.numeric(price); n <- length(p); w <- withholding / 100
+  p <- as.numeric(price); n <- length(p)
   if (anyNA(p)) p <- .fill_na(p, "locf")
   # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still NaN bzw. sinnlose Werte)
   bad <- which(!is.na(p) & (is.infinite(p) | p <= 0))
   if (length(bad)) chk_stop("a.werte_positiv", fn, "price", bad[1])
-  D <- if (is.null(dividends)) rep(0, n) else { x <- as.numeric(dividends); x[is.na(x)] <- 0; x }
-  y <- if (is.null(yield)) rep(0, n) else rep_len(as.numeric(yield), n)
   if (!is.null(dates)) {
     dates <- .to_date(dates, "index_total_return: dates")
     if (length(dates) != n) stop(chk_msg("m.index_total_return", length(dates), n))   # Laengen, keine Eingabewerte
     if (anyNA(dates) || is.unsorted(dates)) stop(chk_msg("a.m_index_total_return"))
   }
-  dt <- if (is.null(dates)) rep(1, n) else c(0, diff(as.numeric(dates)))
-  r <- c(0, (p[-1] + D[-1] * (1 - w)) / p[-n] - 1 + y[-1] / 100 * (1 - w) * dt[-1] / 365.25)
-  (start %||% p[1]) * cumprod(1 + r)
+  # seit 1.6.7 im Kern (sl_idx_total_return, core/slc_idx.cpp): Dividenden ohne Angabe = 0, yield je Zeile, Quellensteuer,
+  # Tagesabstand aus dates (sonst seit 1.6.7 eine Zeile = ein Handelstag Montag bis Freitag, 7/5 Tage, mit Hinweis; bis
+  # 1.6.6 1 Tag); start NULL = erster Kurs
+  if (!is.null(yield) && is.null(dates) && n > 1L) message(chk_msg("kal.itr_tage", fn))
+  .Call(C_sl_idx_total_return, p, if (is.null(dividends)) NULL else as.numeric(dividends),
+        if (is.null(yield)) NULL else as.numeric(yield), as.double(withholding),
+        if (is.null(dates)) NULL else as.numeric(dates), if (is.null(start)) NULL else as.double(start))
 }
 
 #' Reale Werte ueber einen Preisindex
@@ -768,13 +987,16 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
   # seit 1.6.5: Preisindex endlich und > 0 (bis 1.6.4 Inf bzw. negatives Vorzeichen ohne Meldung)
   bad <- which(!is.na(c0) & (is.infinite(c0) | c0 <= 0))
   if (length(bad)) chk_stop("a.werte_positiv", fn, "cpi", bad[1])
-  known <- which(!is.na(c0))
-  if (!length(known)) stop(chk_msg("a.m_series_deflate"))
-  if (known[1] > 1L) message(sprintf("Hinweis: series_deflate: Preisindex erst ab %s bekannt; %d Zeilen davor bleiben NA.",
-                                     format(dts[known[1]]), known[1] - 1L))
-  b <- if (is.null(base_date)) known[1] else which.min(abs(as.numeric(dts - .to_date(base_date, "base_date"))))
-  if (is.na(c0[b])) stop(chk_msg("a.m_series_deflate_2", format(dts[b]), format(dts[known[1]])))
-  for (k in columns) data[[paste0(k, suffix)]] <- as.numeric(data[[k]]) / c0 * c0[b]
+  # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.6.7 im Kern (research_vec op
+  # 59 Art 6; 0 = keine)
+  bd <- if (!is.null(base_date)) .to_date(base_date, "base_date")
+  z <- .da_rv(6, c(c0, as.numeric(dts), as.numeric(bd)), c(length(c0), length(bd)), 2)
+  k1 <- z[1]; b <- z[2]
+  if (k1 == 0) stop(chk_msg("a.m_series_deflate"))
+  if (k1 > 1) message(sprintf("Hinweis: series_deflate: Preisindex erst ab %s bekannt; %d Zeilen davor bleiben NA.",
+                              format(dts[k1]), k1 - 1L))
+  if (is.na(c0[b])) stop(chk_msg("a.m_series_deflate_2", format(dts[b]), format(dts[k1])))
+  for (k in columns) data[[paste0(k, suffix)]] <- .Call(C_sl_kal_umrechnen, as.numeric(data[[k]]), c0, 2L, c0[b])   # seit 1.6.7 im Kern
   data
 }
 
@@ -787,20 +1009,25 @@ series_deflate <- function(data, columns, cpi, base_date = NULL, suffix = "_real
     v0 <- as.numeric(data[[cpi]])
     ok <- which(!is.na(v0))
     .cpi_end_warn(if (length(ok)) dts[max(ok)], dts, what)
-    return(.fill_na(v0, "locf", keep_leading = TRUE))
+    return(.Call(C_sl_kal_spalte, v0, 1L, 2L))   # seit 1.6.7 Rolle stufe (sl_kal_spalte), LOCF mit fuehrenden NA
   }
   # seit 1.6.4 zuerst .resolve_series: lehnt fehlende Daten ab, bevor min() ueber lauter NA warnt
   v <- .resolve_series(cpi, data.frame(date = dts), what)
-  first <- last <- NULL
+  fd <- last <- NULL
   if (is.data.frame(cpi)) {
     dcol <- if ("date" %in% names(cpi)) "date" else names(cpi)[1]
     fd <- .to_date(cpi[[dcol]], sprintf("%s: Datum", what))
-    first <- min(fd, na.rm = TRUE); last <- max(fd, na.rm = TRUE)
   } else if (is.numeric(cpi) && !is.null(names(cpi)) &&
              all(!is.na(suppressWarnings(as.Date(names(cpi), optional = TRUE))))) {
-    nd <- as.Date(names(cpi)); first <- min(nd); last <- max(nd)
+    fd <- as.Date(names(cpi))
   }
-  if (!is.null(first)) v[dts < first] <- NA_real_
+  if (!is.null(fd)) {
+    # seit 1.6.7 im Kern (research_vec op 59 Art 7): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und max
+    # wie min(fd, na.rm = TRUE) bzw. max()), letztes Datum fuer die Warnung
+    n <- length(v)
+    z <- .da_rv(7, c(v, as.numeric(dts), as.numeric(fd)), c(n, length(fd)), n + 2L)
+    v <- z[seq_len(n)]; last <- .Date(z[n + 2L])
+  }
   .cpi_end_warn(last, dts, what)
   v
 }
@@ -894,35 +1121,26 @@ series_splice <- function(..., dates = NULL) {
     if (is.null(dates)) stop(chk_msg("a.m_series_splice"))
     V <- do.call(cbind, lapply(src, as.numeric)); colnames(V) <- names(src)
   }
-  n <- nrow(V)
   # seit 1.6.5: Werte endlich und > 0 oder NA (bis 1.6.4 ungeprueft verkettet, z. B. Inf im Ergebnis)
   for (j in seq_len(ncol(V))) {
     bad <- which(!is.na(V[, j]) & (is.infinite(V[, j]) | V[, j] <= 0))
     if (length(bad)) chk_stop("a.werte_positiv_datum", fn, sprintf("'%s'", colnames(V)[j]),
                               format(.to_date(dates, "series_splice: dates")[bad[1]]))
   }
-  Rm <- rbind(NA, V[-1, , drop = FALSE] / V[-n, , drop = FALSE] - 1)
-  p <- V[, 1]
-  if (!is.null(Fl)) {                                         # Luecken der ersten Reihe mit Renditen der naechsten fuellen
-    # Luecke = Folge von mehr als 4 gefuellten Kalendertagen der ersten Reihe, in der eine andere Reihe
-    # echte Werte hat; kuerzere Folgen (Wochenenden, lange Wochenenden, Feiertage) bleiben LOCF der ersten Reihe
-    other <- rowSums(!is.na(V[, -1, drop = FALSE]) & !Fl[, -1, drop = FALSE]) > 0
-    run <- cumsum(!Fl[, 1])
-    gap <- Fl[, 1] & stats::ave(as.numeric(other & Fl[, 1]), run, FUN = max) > 0 &
-           stats::ave(as.numeric(Fl[, 1]), run, FUN = sum) > 4
-    p[gap] <- NA; Rm[gap, 1] <- NA
+  # seit 1.6.7 im Kern (sl_kal_splice, core/slc_kal.cpp): Luecken der ersten Reihe (mehr als 4 gefuellte Kalendertage, an
+  # denen eine andere Reihe echte Werte hat) mit der Rendite der ersten Reihe mit endlicher Rendite verketten, vor dem
+  # Start der ersten Reihe rueckwaerts, solange Renditen vorliegen
+  # seit 1.6.7 dieselbe Lueckenregel fuer alle Quellen; Hinweis, wenn die Vorgeschichte trotz anderer Quellen NA bleibt
+  sp <- .Call(C_sl_kal_splice, V, Fl)
+  if (sp[[3]] == 0) stop(chk_msg("a.m_series_splice_2"))
+  if (sp[[3]] > 1 && ncol(V) > 1) {
+    vor <- seq_len(sp[[3]] - 1)
+    nv <- sum(is.na(sp[[1]][vor]) & rowSums(!is.na(V[vor, -1, drop = FALSE])) > 0)
+    if (nv > 0) message(chk_msg("kal.splice_vor", nv, names(src)[1]))
   }
-  # erste Reihe mit endlicher Rendite je Zeile; seit 1.6.4 spaltenweise von hinten (bis 1.6.3 apply je Zeile)
-  pick <- rep(NA_integer_, n); for (j in rev(seq_len(ncol(Rm)))) pick[is.finite(Rm[, j])] <- j
-  r <- Rm[cbind(seq_len(n), ifelse(is.na(pick), 1L, pick))]; r[is.na(pick)] <- NA
-  a <- which(!is.na(p))[1]
-  if (is.na(a)) stop(chk_msg("a.m_series_splice_2"))
-  lv <- rep(NA_real_, n); lv[a] <- p[a]
-  if (a < n) for (t in (a + 1L):n) lv[t] <- if (!is.na(p[t])) p[t] else if (!is.na(r[t])) lv[t - 1L] * (1 + r[t]) else lv[t - 1L]
-  if (a > 1L) for (t in a:2L) { if (is.na(r[t])) break; lv[t - 1L] <- lv[t] / (1 + r[t]) }
-  srcname <- ifelse(!is.na(p), names(src)[1], ifelse(is.na(pick), NA, names(src)[pmax(pick, 1L)]))
-  srcname[is.na(lv)] <- NA
-  data.frame(date = .to_date(dates, "series_splice: dates"), value = lv, source = srcname, stringsAsFactors = FALSE)
+  srcname <- ifelse(sp[[2]] == 0L, NA, names(src)[pmax(sp[[2]], 1L)])
+  names(srcname) <- names(V[, 1])                            # wie bis 1.6.6 (eine Zeile: Name der ersten Reihe)
+  data.frame(date = .to_date(dates, "series_splice: dates"), value = sp[[1]], source = srcname, stringsAsFactors = FALSE)
 }
 
 #' Strategie aus Gewichten
@@ -1017,6 +1235,10 @@ strategy_from_weights <- function(weights, ...) {
   assets <- lapply(names(weights), function(nm) {
     a <- lapply(extra, function(v) if (per_asset(v)) unname(v[nm]) else v)
     a <- a[!vapply(a, function(v) length(v) == 1 && is.na(v), TRUE)]
+    # seit 1.6.7: fuer alle Assets angegebene Signalspalten nur bei trading = "signal" weitergeben (bei "bnh" ohne
+    # Wirkung; asset_config() warnt sonst)
+    if (identical(a$trading %||% "bnh", "bnh"))
+      for (k in c("signal_buy", "signal_sell")) if (!is.null(extra[[k]]) && !per_asset(extra[[k]])) a[[k]] <- NULL
     w <- wmap[[nm]]
     if (is.null(w)) return(do.call(asset_config, c(list(share = unname(weights[nm])), a)))
     tryCatch(do.call(asset_config, c(list(share = unname(weights[nm])), a, list(wrapper = w))),

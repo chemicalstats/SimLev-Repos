@@ -21,8 +21,9 @@ Hinweis: \code{agg} zaehlt Zeilen der Daten, bei Kalendertagsdaten also Kalender
 \item{q}{Tail-Wahrscheinlichkeit als Anteil fuer die Tail-Kennzahlen
 (Standard 0.10, siehe \code{\link[=tail_dependence]{tail_dependence()}}).}
 
-\item{max_paths}{Hoechstens so viele Pfade auswerten (die ersten
-\code{max_paths} Pfade; Standard 200). Seit 1.6.4 eine ganze Zahl >= 1 oder Inf (alle Pfade).}
+\item{max_paths}{Hoechstens so viele Pfade auswerten (Standard 200): seit 1.7.0 gleichmaessig ueber alle
+N Pfade verteilt, mit m = min(max_paths, N) die Pfade floor(i N / m) + 1 fuer i = 0, ..., m - 1; bis 1.6.6
+die ersten \code{max_paths} (bei \code{ess = TRUE} nach Kombination geordnet, also nur kurze Bloecke). Seit 1.6.4 eine ganze Zahl >= 1 oder Inf (alle Pfade).}
 }
 \value{
 data.frame mit einer Zeile je Indexpaar und Kennzahl:
@@ -31,8 +32,12 @@ data.frame mit einer Zeile je Indexpaar und Kennzahl:
 \code{historical} (Wert der Historie), \code{median}, \code{p05},
 \code{p95} (Median und 5-/95-\%-Quantil ueber die Pfade) und
 \code{percentile} (Anteil der Pfade mit Wert <= Historie, 0 bis 1;
-Werte nahe 0 oder 1 zeigen, dass die Pfade die Kennzahl nicht
-wiedergeben).
+Lesart: geben die Pfade die Kennzahl wieder, ist \code{percentile} etwa
+gleichverteilt; Werte unter 0,025 oder ueber 0,975 sind dann zweiseitig
+auf dem 5-\%-Niveau auffaellig. Bei fuenf Kennzahlen je Paar ist ein
+auffaelliger Wert auch zufaellig haeufig (bei unabhaengigen Kennzahlen
+1 - 0,95^5, rund 23 \%); erst mehrere auffaellige Werte je Paar oder
+Werte nahe 0 oder 1 deuten auf eine Abweichung).
 }
 \description{
 Vergleicht Kendalls Tau, Pearson-Korrelation, empirische

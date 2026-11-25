@@ -333,8 +333,8 @@ static PyObject *slc_backcast_obj(PyObject *self, PyObject *args)
     fp = (const int32_t *) buf(&B, fit, 0, 'i', -1, &nf, "fit"); FAIL_IF(!fp);
     if (nf > 3) { bufs_free(&B); PyErr_SetString(PyExc_ValueError, "interner Fehler: hoechstens 3 Parameter"); return NULL; }
     ctx_init(&cx);
-    st = sl_backcast_obj(&cx, a.m, a.x, a.c1, a.c2, lev, a.sp, a.dr, a.nobs, a.pos, a.logp, obj, loss, hor, hw, pp,
-                         (int) nf, fp, &f, grad ? g : NULL);
+    st = sl_backcast_obj(&cx, a.m, a.x, a.c1, a.c2, lev, a.sp, a.dr, a.nobs, a.pos, a.logp, obj, loss, hor, hw, 0, pp,
+                         (int) nf, fp, &f, grad ? g : NULL, NULL, NULL);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     if (!grad) return Py_BuildValue("(dO)", f, Py_None);
@@ -344,11 +344,16 @@ static PyObject *slc_backcast_obj(PyObject *self, PyObject *args)
     return Py_BuildValue("(dN)", f, gl);
 }
 
-/* (x, c1, c2, lev, sp, dr, pos, logp, objective, loss, horizon, hw, par0, fit, lo, hi) -> (par, value, code) */
+/* Problem (x, c1, c2, lev, sp, dr, pos, logp, objective, loss, horizon, hw) am Anfang der Argumente */
+#define BC_PA(a) (a).m, (a).x, (a).c1, (a).c2, lev, (a).sp, (a).dr, (a).nobs, (a).pos, (a).logp, obj, loss, hor, hw, 0
+#define BC_PARSE(fmt, ...) PyArg_ParseTuple(args, "OOOdOOOOiiid" fmt, &x, &c1, &c2, &lev, &sp, &dr, &pos, &logp, &obj, \
+    &loss, &hor, &hw, __VA_ARGS__)
+
+/* (Problem, par0, fit, lo, hi) -> (par, value, code, rand) */
 static PyObject *slc_backcast_fit(PyObject *self, PyObject *args)
 {
     PyObject *x, *c1, *c2, *sp, *dr, *pos, *logp, *par0, *fit, *lo, *hi, *pl;
-    int obj, loss, hor, st, k, code = 0;
+    int obj, loss, hor, st, k, code = 0, rand = 0;
     Py_ssize_t nf;
     double lev, hw, v = 0.0, p[3] = {0.0, 0.0, 0.0};
     const double *pp, *lp, *hp;
@@ -357,8 +362,7 @@ static PyObject *slc_backcast_fit(PyObject *self, PyObject *args)
     bufs B = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOOdOOOOiiidOOOO", &x, &c1, &c2, &lev, &sp, &dr, &pos, &logp, &obj, &loss, &hor, &hw,
-                          &par0, &fit, &lo, &hi)) return NULL;
+    if (!BC_PARSE("OOOO", &par0, &fit, &lo, &hi)) return NULL;
     FAIL_IF(bc_get(&B, x, c1, c2, sp, dr, pos, logp, &a) < 0);
     pp = D(par0, 3, "par0"); FAIL_IF(!pp);
     fp = (const int32_t *) buf(&B, fit, 0, 'i', -1, &nf, "fit"); FAIL_IF(!fp);
@@ -366,14 +370,395 @@ static PyObject *slc_backcast_fit(PyObject *self, PyObject *args)
     lp = D(lo, nf, "lower"); FAIL_IF(!lp);
     hp = D(hi, nf, "upper"); FAIL_IF(!hp);
     ctx_init(&cx);
-    st = sl_backcast_fit(&cx, a.m, a.x, a.c1, a.c2, lev, a.sp, a.dr, a.nobs, a.pos, a.logp, obj, loss, hor, hw, pp,
-                         (int) nf, fp, lp, hp, NULL, p, &v, &code);
+    st = sl_backcast_fit(&cx, BC_PA(a), pp, (int) nf, fp, lp, hp, NULL, p, &v, &code, &rand);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     pl = PyTuple_New(nf);
     if (!pl) return NULL;
     for (k = 0; k < nf; k++) PyTuple_SET_ITEM(pl, k, PyFloat_FromDouble(p[k]));
-    return Py_BuildValue("(Ndi)", pl, v, code);
+    return Py_BuildValue("(Ndii)", pl, v, code, rand);
+}
+
+/* (Problem, par, e_lvl, e_ret) -> value; Fehler in die Felder (nobs bzw. max(nobs - horizon, 0)) */
+static PyObject *slc_backcast_err(PyObject *self, PyObject *args)
+{
+    PyObject *x, *c1, *c2, *sp, *dr, *pos, *logp, *par, *el, *er;
+    int obj, loss, hor, st;
+    double lev, hw, f = 0.0, *ev, *rv;
+    const double *pp;
+    bc_in a;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!BC_PARSE("OOO", &par, &el, &er)) return NULL;
+    FAIL_IF(bc_get(&B, x, c1, c2, sp, dr, pos, logp, &a) < 0);
+    pp = D(par, 3, "par"); FAIL_IF(!pp);
+    ev = DW(el, a.nobs, "e_lvl"); FAIL_IF(!ev);
+    rv = DW(er, a.nobs > hor ? a.nobs - hor : 0, "e_ret"); FAIL_IF(!rv);
+    ctx_init(&cx);
+    st = sl_backcast_obj(&cx, BC_PA(a), pp, 0, NULL, &f, NULL, ev, rv);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return PyFloat_FromDouble(f);
+}
+
+/* (e, loss) -> value */
+static PyObject *slc_backcast_loss(PyObject *self, PyObject *args)
+{
+    PyObject *eo;
+    int loss, st;
+    Py_ssize_t n;
+    double v = 0.0;
+    const double *e;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "Oi", &eo, &loss)) return NULL;
+    e = (const double *) buf(&B, eo, 0, 'd', -1, &n, "e"); FAIL_IF(!e);
+    ctx_init(&cx);
+    st = sl_backcast_loss(&cx, n, e, loss, &v);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return PyFloat_FromDouble(v);
+}
+
+/* (Problem, par0, which, grid, metrics, vals) -> (best, vmin, mbest oder None, rand) */
+static PyObject *slc_backcast_grid(PyObject *self, PyObject *args)
+{
+    PyObject *x, *c1, *c2, *sp, *dr, *pos, *logp, *par0, *grid, *vals, *mb;
+    int obj, loss, hor, st, which, met, rand = 0, k;
+    Py_ssize_t ng;
+    int64_t ib = 0;
+    int32_t m6[6];
+    double lev, hw, vmin = 0.0, *vv;
+    const double *pp, *g;
+    bc_in a;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!BC_PARSE("OiOpO", &par0, &which, &grid, &met, &vals)) return NULL;
+    FAIL_IF(bc_get(&B, x, c1, c2, sp, dr, pos, logp, &a) < 0);
+    pp = D(par0, 3, "par0"); FAIL_IF(!pp);
+    g = (const double *) buf(&B, grid, 0, 'd', -1, &ng, "grid"); FAIL_IF(!g);
+    vv = DW(vals, ng, "vals"); FAIL_IF(!vv);
+    ctx_init(&cx);
+    st = sl_backcast_grid(&cx, BC_PA(a), pp, which, ng, g, met, vv, &ib, &vmin, m6, &rand);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    if (!met) return Py_BuildValue("(ndOi)", (Py_ssize_t) ib, vmin, Py_None, rand);
+    mb = PyTuple_New(6);
+    if (!mb) return NULL;
+    for (k = 0; k < 6; k++) PyTuple_SET_ITEM(mb, k, PyLong_FromLong(m6[k]));
+    return Py_BuildValue("(ndNi)", (Py_ssize_t) ib, vmin, mb, rand);
+}
+
+/* (Problem, par0, which, lo, hi, tol) -> (par, value, nbad, rand) */
+static PyObject *slc_backcast_fit1(PyObject *self, PyObject *args)
+{
+    PyObject *x, *c1, *c2, *sp, *dr, *pos, *logp, *par0;
+    int obj, loss, hor, st, which, rand = 0;
+    int64_t nbad = 0;
+    double lev, hw, lo, hi, tol, t = 0.0, v = 0.0;
+    const double *pp;
+    bc_in a;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!BC_PARSE("Oiddd", &par0, &which, &lo, &hi, &tol)) return NULL;
+    FAIL_IF(bc_get(&B, x, c1, c2, sp, dr, pos, logp, &a) < 0);
+    pp = D(par0, 3, "par0"); FAIL_IF(!pp);
+    ctx_init(&cx);
+    st = sl_backcast_fit1(&cx, BC_PA(a), pp, which, lo, hi, tol, &t, &v, &nbad, &rand);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return Py_BuildValue("(ddni)", t, v, (Py_ssize_t) nbad, rand);
+}
+
+/* (err (spaltenweise), n, G) -> Indizes (6) */
+static PyObject *slc_backcast_metric_table(PyObject *self, PyObject *args)
+{
+    PyObject *eo, *t;
+    Py_ssize_t n, G;
+    int st, k;
+    int32_t b[6];
+    const double *e;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "Onn", &eo, &n, &G)) return NULL;
+    e = D(eo, n * G, "err"); FAIL_IF(!e);
+    ctx_init(&cx);
+    st = sl_backcast_metric_table(&cx, n, G, e, b, NULL);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    t = PyTuple_New(6);
+    if (!t) return NULL;
+    for (k = 0; k < 6; k++) PyTuple_SET_ITEM(t, k, PyLong_FromLong(b[k]));
+    return t;
+}
+
+/* (r, pos, logp, day, out9, rel) -> flags */
+static PyObject *slc_backcast_diag(PyObject *self, PyObject *args)
+{
+    PyObject *ro, *po, *lo, *dy, *oo, *rl;
+    Py_ssize_t m, no;
+    int st, flags = 0;
+    const double *r, *lp, *d;
+    const int32_t *pp;
+    double *out, *rel;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOOOOO", &ro, &po, &lo, &dy, &oo, &rl)) return NULL;
+    r = (const double *) buf(&B, ro, 0, 'd', -1, &m, "r"); FAIL_IF(!r);
+    pp = (const int32_t *) buf(&B, po, 0, 'i', -1, &no, "pos"); FAIL_IF(!pp);
+    lp = D(lo, no, "logp"); FAIL_IF(!lp);
+    d = D(dy, no, "day"); FAIL_IF(!d);
+    out = DW(oo, 9, "out"); FAIL_IF(!out);
+    rel = DW(rl, no, "rel"); FAIL_IF(!rel);
+    ctx_init(&cx);
+    st = sl_backcast_diag(&cx, (int) m, r, (int) no, pp, lp, d, out, rel, &flags);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return PyLong_FromLong(flags);
+}
+
+/* (idx, day, ter, rate, lev, geometric, ter_basis, rate_basis, lag, x, dd, ter_cost, fin, sp_unit, dr_unit) */
+static PyObject *slc_backcast_prep(PyObject *self, PyObject *args)
+{
+    PyObject *io, *dy, *to, *ra, *o[6];
+    Py_ssize_t n, lag;
+    int st, geom, k;
+    double lev, tb, rb, *w[6];
+    const double *idx, *day, *ter, *rate;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOOOdpddnOOOOOO", &io, &dy, &to, &ra, &lev, &geom, &tb, &rb, &lag, &o[0], &o[1], &o[2],
+                          &o[3], &o[4], &o[5])) return NULL;
+    idx = (const double *) buf(&B, io, 0, 'd', -1, &n, "idx"); FAIL_IF(!idx);
+    day = D(dy, n, "day"); FAIL_IF(!day);
+    ter = D(to, n, "ter"); FAIL_IF(!ter);
+    rate = D(ra, n, "rate"); FAIL_IF(!rate);
+    for (k = 0; k < 6; k++) { w[k] = DW(o[k], n, "Ausgabe"); FAIL_IF(!w[k]); }
+    ctx_init(&cx);
+    st = sl_backcast_prep(&cx, n, idx, day, ter, rate, lev, geom, tb, rb, lag, w[0], w[1], w[2], w[3], w[4], w[5]);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    Py_RETURN_NONE;
+}
+
+/* (modell, x, c1, c2, lev, ab, sp, dr, par, out); x, c1, c2, ab None erlaubt */
+static PyObject *slc_backcast_mr(PyObject *self, PyObject *args)
+{
+    PyObject *xo, *c1o, *c2o, *abo, *spo, *dro, *pao, *oo;
+    int modell, st;
+    Py_ssize_t n;
+    double lev, *out;
+    const double *x = NULL, *c1 = NULL, *c2 = NULL, *ab = NULL, *sp, *dr, *par;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "iOOOdOOOOO", &modell, &xo, &c1o, &c2o, &lev, &abo, &spo, &dro, &pao, &oo)) return NULL;
+    sp = (const double *) buf(&B, spo, 0, 'd', -1, &n, "sp"); FAIL_IF(!sp);
+    dr = D(dro, n, "dr"); FAIL_IF(!dr);
+    if (xo != Py_None) { x = D(xo, n, "x"); FAIL_IF(!x); }
+    if (c1o != Py_None) { c1 = D(c1o, n, "c1"); FAIL_IF(!c1); }
+    if (c2o != Py_None) { c2 = D(c2o, n, "c2"); FAIL_IF(!c2); }
+    if (abo != Py_None) { ab = D(abo, 2, "ab"); FAIL_IF(!ab); }
+    par = D(pao, 3, "par"); FAIL_IF(!par);
+    out = DW(oo, n, "r"); FAIL_IF(!out);
+    ctx_init(&cx);
+    st = sl_backcast_mr(&cx, n, modell, x, c1, c2, lev, ab, sp, dr, par, out);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    Py_RETURN_NONE;
+}
+
+/* (x, prod, lev, cors) -> (sd0, lag, code) */
+static PyObject *slc_backcast_lag(PyObject *self, PyObject *args)
+{
+    PyObject *xo, *po, *co, *t;
+    Py_ssize_t n;
+    int st, lag = 0, code = 0, sd0[5], k;
+    double lev, *cors;
+    const double *x, *prod;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOdO", &xo, &po, &lev, &co)) return NULL;
+    x = (const double *) buf(&B, xo, 0, 'd', -1, &n, "x"); FAIL_IF(!x);
+    prod = D(po, n, "prod"); FAIL_IF(!prod);
+    cors = DW(co, 5, "cors"); FAIL_IF(!cors);
+    ctx_init(&cx);
+    st = sl_backcast_lag(&cx, n, x, prod, lev, cors, sd0, &lag, &code);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    t = PyTuple_New(5);
+    if (!t) return NULL;
+    for (k = 0; k < 5; k++) PyTuple_SET_ITEM(t, k, PyLong_FromLong(sd0[k]));
+    return Py_BuildValue("(Nii)", t, lag, code);
+}
+
+/* (prod, idx, day, start, end, lo, hi, pos (int32, n), logp (n)) -> (w0, w1, nobs, code) */
+static PyObject *slc_backcast_window(PyObject *self, PyObject *args)
+{
+    PyObject *po, *io, *dy, *pso, *lpo;
+    Py_ssize_t n, lo, hi;
+    int st, code = 0;
+    int64_t w0 = 0, w1 = 0, no = 0;
+    double start, end, *lp;
+    int32_t *ps;
+    const double *prod, *idx, *day;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOOddnnOO", &po, &io, &dy, &start, &end, &lo, &hi, &pso, &lpo)) return NULL;
+    prod = (const double *) buf(&B, po, 0, 'd', -1, &n, "prod"); FAIL_IF(!prod);
+    idx = D(io, n, "idx"); FAIL_IF(!idx);
+    day = D(dy, n, "day"); FAIL_IF(!day);
+    ps = IW(pso, n, "pos"); FAIL_IF(!ps);
+    lp = DW(lpo, n, "logp"); FAIL_IF(!lp);
+    ctx_init(&cx);
+    st = sl_backcast_window(&cx, n, prod, idx, day, start, end, NULL, lo, hi, &w0, &w1, ps, lp, &no, &code);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return Py_BuildValue("(nnni)", (Py_ssize_t) w0, (Py_ssize_t) w1, (Py_ssize_t) no, code);
+}
+
+/* (prod, x, pos, lo, y, xx) -> nok */
+static PyObject *slc_backcast_regpairs(PyObject *self, PyObject *args)
+{
+    PyObject *po, *xo, *ddo, *pso, *yo, *xxo, *dzo;
+    Py_ssize_t n, no, lo;
+    int st;
+    int64_t k = 0;
+    double *y, *xx, *dz;
+    const double *prod, *x, *dd;
+    const int32_t *ps;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOOOnOOO", &po, &xo, &ddo, &pso, &lo, &yo, &xxo, &dzo)) return NULL;
+    prod = (const double *) buf(&B, po, 0, 'd', -1, &n, "prod"); FAIL_IF(!prod);
+    x = D(xo, n, "x"); FAIL_IF(!x);
+    dd = D(ddo, n, "dd"); FAIL_IF(!dd);
+    ps = (const int32_t *) buf(&B, pso, 0, 'i', -1, &no, "pos"); FAIL_IF(!ps);
+    y = DW(yo, no, "y"); FAIL_IF(!y);
+    xx = DW(xxo, no, "xx"); FAIL_IF(!xx);
+    dz = DW(dzo, no, "dd_out"); FAIL_IF(!dz);
+    ctx_init(&cx);
+    st = sl_backcast_regpairs(&cx, n, prod, x, dd, no, ps, lo, y, xx, dz, &k);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return PyLong_FromSsize_t((Py_ssize_t) k);
+}
+
+/* (modell, lev, fit int32) -> (fit, codes) */
+static PyObject *slc_backcast_fitset(PyObject *self, PyObject *args)
+{
+    PyObject *fo, *a, *b;
+    Py_ssize_t nf;
+    int modell, st, no = 0, nc = 0, codes[3], k;
+    int32_t o[3];
+    double lev;
+    const int32_t *f;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "idO", &modell, &lev, &fo)) return NULL;
+    f = (const int32_t *) buf(&B, fo, 0, 'i', -1, &nf, "fit"); FAIL_IF(!f);
+    if (nf > 3) { bufs_free(&B); PyErr_SetString(PyExc_ValueError, "interner Fehler: hoechstens 3 Parameter"); return NULL; }
+    ctx_init(&cx);
+    st = sl_backcast_fitset(&cx, 0, modell, lev, (int) nf, f, o, &no, codes, &nc);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    a = PyTuple_New(no); b = PyTuple_New(nc);
+    if (!a || !b) { Py_XDECREF(a); Py_XDECREF(b); return NULL; }
+    for (k = 0; k < no; k++) PyTuple_SET_ITEM(a, k, PyLong_FromLong(o[k]));
+    for (k = 0; k < nc; k++) PyTuple_SET_ITEM(b, k, PyLong_FromLong(codes[k]));
+    return Py_BuildValue("(NN)", a, b);
+}
+
+/* (prod, day, modus, sday) -> (k0, last_obs, code) */
+static PyObject *slc_backcast_k0(PyObject *self, PyObject *args)
+{
+    PyObject *po, *dy;
+    Py_ssize_t n;
+    int modus, st, code = 0;
+    int64_t k0 = 0, last = 0;
+    double sday;
+    const double *prod, *day;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOid", &po, &dy, &modus, &sday)) return NULL;
+    prod = (const double *) buf(&B, po, 0, 'd', -1, &n, "prod"); FAIL_IF(!prod);
+    day = D(dy, n, "day"); FAIL_IF(!day);
+    ctx_init(&cx);
+    st = sl_backcast_k0(&cx, n, prod, day, modus, sday, &k0, &last, &code);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return Py_BuildValue("(nni)", (Py_ssize_t) k0, (Py_ssize_t) last, code);
+}
+
+/* (prod, idx, r_mod, k0, fill, rebase, value, ret, model, source (int32)) -> (last_obs, f0) */
+static PyObject *slc_backcast_chain(PyObject *self, PyObject *args)
+{
+    PyObject *po, *io, *ro, *ho, *eo, *vo, *rto, *mo, *so;
+    Py_ssize_t m, n, k0;
+    int fill, st;
+    int64_t last = 0, f0 = 0;
+    double rebase, *v, *rt, *md;
+    int32_t *src;
+    const int32_t *hd = NULL;
+    const double *prod, *idx, *rm, *rs = NULL;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOOOOnidOOOO", &po, &io, &ro, &ho, &eo, &k0, &fill, &rebase, &vo, &rto, &mo, &so)) return NULL;
+    prod = (const double *) buf(&B, po, 0, 'd', -1, &m, "prod"); FAIL_IF(!prod);
+    idx = D(io, m, "idx"); FAIL_IF(!idx);
+    rm = D(ro, m, "r_mod"); FAIL_IF(!rm);
+    if (eo != Py_None) { rs = D(eo, m, "resid"); FAIL_IF(!rs); }
+    n = m;
+    if (ho != Py_None) { hd = (const int32_t *) buf(&B, ho, 0, 'i', -1, &n, "handel"); FAIL_IF(!hd); }
+    v = DW(vo, n, "value"); FAIL_IF(!v);
+    rt = DW(rto, n, "ret"); FAIL_IF(!rt);
+    md = DW(mo, n, "model"); FAIL_IF(!md);
+    src = IW(so, n, "source"); FAIL_IF(!src);
+    ctx_init(&cx);
+    st = sl_backcast_chain(&cx, n, prod, idx, rm, (const int *) hd, rs, k0, fill, rebase, v, rt, md, (int *) src, &last, &f0);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return Py_BuildValue("(nn)", (Py_ssize_t) last, (Py_ssize_t) f0);
+}
+
+/* Reststreuung (seit 1.6.7): (prod, r_mod, lo, hi, k0, draws int32 oder None, out oder None) -> (pool_n, back_n) */
+static PyObject *slc_backcast_resid(PyObject *self, PyObject *args)
+{
+    PyObject *po, *ro, *dro, *oo;
+    Py_ssize_t n, nd, lo, hi, k0;
+    int st;
+    int64_t np = 0, nb = 0;
+    const double *prod, *rm;
+    const int32_t *dr = NULL;
+    double *out = NULL;
+    bufs B = {};
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOnnnOO", &po, &ro, &lo, &hi, &k0, &dro, &oo)) return NULL;
+    prod = (const double *) buf(&B, po, 0, 'd', -1, &n, "prod"); FAIL_IF(!prod);
+    rm = D(ro, n, "r_mod"); FAIL_IF(!rm);
+    if (dro != Py_None) {
+        dr = (const int32_t *) buf(&B, dro, 0, 'i', -1, &nd, "draws"); FAIL_IF(!dr);
+        out = DW(oo, n, "out"); FAIL_IF(!out);
+    }
+    ctx_init(&cx);
+    st = sl_backcast_resid(&cx, n, prod, rm, lo, hi, k0, dr, &np, &nb, out);
+    bufs_free(&B);
+    if (finish(&cx, st) < 0) return NULL;
+    return Py_BuildValue("(nn)", (Py_ssize_t) np, (Py_ssize_t) nb);
 }
 
 /* ── MS-GARCH, HMM ── */
@@ -735,12 +1120,13 @@ static PyObject *slc_boot_reset(PyObject *self, PyObject *args)
 static PyObject *slc_boot_evt(PyObject *self, PyObject *args)
 {
     PyObject *s, *x, *pl, *ql, *pr, *qr, *bk, *o, *ix;
-    int n, k, base, no, st;
+    int n, k, base, joint, no, st;
     Py_ssize_t nl, nr, nb;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *xp, *a, *b; const int32_t *lp, *rp, *bp; double *op; int32_t *ip;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOiiiiOOOOOOO", &s, &x, &n, &k, &base, &no, &pl, &ql, &pr, &qr, &bk, &o, &ix)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOiiipiOOOOOOO", &s, &x, &n, &k, &base, &joint, &no, &pl, &ql, &pr, &qr, &bk, &o, &ix))
+        return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     xp = D(x, (Py_ssize_t) n * k, "returns"); FAIL_IF(!xp);
     a = D(pl, 4, "par_l"); FAIL_IF(!a);
@@ -751,7 +1137,7 @@ static PyObject *slc_boot_evt(PyObject *self, PyObject *args)
     op = DW(o, (Py_ssize_t) no * k, "ret"); FAIL_IF(!op);
     ip = IW(ix, no, "idx"); FAIL_IF(!ip);
     ctx_init(&cx);
-    st = sl_boot_evt(&cx, &r, n, k, xp, base, no, a[0], a[1], a[2], a[3], (int) nl, lp, b[0], b[1], b[2], b[3],
+    st = sl_boot_evt(&cx, &r, n, k, xp, base, joint, no, a[0], a[1], a[2], a[3], (int) nl, lp, b[0], b[1], b[2], b[3],
                      (int) nr, rp, (int) nb, bp, op, ip);
     BOOT_DONE(st);
 }
@@ -946,6 +1332,21 @@ PyMethodDef simlev_ext_slc_models_methods[] = {
     {"slc_dcc_fit", slc_dcc_fit, METH_VARARGS, "DCC-Schätzung"},
     {"slc_backcast_obj", slc_backcast_obj, METH_VARARGS, "Zielfunktion von backcast_fit"},
     {"slc_backcast_fit", slc_backcast_fit, METH_VARARGS, "Fit mehrerer Parameter von backcast_fit"},
+    {"slc_backcast_err", slc_backcast_err, METH_VARARGS, "Zielfunktion von backcast_fit mit Fehlervektoren"},
+    {"slc_backcast_loss", slc_backcast_loss, METH_VARARGS, "Verlust von backcast_fit"},
+    {"slc_backcast_grid", slc_backcast_grid, METH_VARARGS, "Gittersuche von backcast_fit"},
+    {"slc_backcast_fit1", slc_backcast_fit1, METH_VARARGS, "Brent-Suche von backcast_fit"},
+    {"slc_backcast_metric_table", slc_backcast_metric_table, METH_VARARGS, "Kennzahlen des Gitters"},
+    {"slc_backcast_diag", slc_backcast_diag, METH_VARARGS, "Diagnosen der Rückrechnung"},
+    {"slc_backcast_prep", slc_backcast_prep, METH_VARARGS, "Vorbereitung der Rückrechnung"},
+    {"slc_backcast_mr", slc_backcast_mr, METH_VARARGS, "Modellrenditen der Rückrechnung"},
+    {"slc_backcast_lag", slc_backcast_lag, METH_VARARGS, "Lag-Suche der Rückrechnung"},
+    {"slc_backcast_window", slc_backcast_window, METH_VARARGS, "Fit-Fenster der Rückrechnung"},
+    {"slc_backcast_regpairs", slc_backcast_regpairs, METH_VARARGS, "Regressionspaare der Rückrechnung"},
+    {"slc_backcast_fitset", slc_backcast_fitset, METH_VARARGS, "gefittete Parameter der Rückrechnung"},
+    {"slc_backcast_k0", slc_backcast_k0, METH_VARARGS, "Verkettungszeile"},
+    {"slc_backcast_chain", slc_backcast_chain, METH_VARARGS, "Verkettung der Rückrechnung"},
+    {"slc_backcast_resid", slc_backcast_resid, METH_VARARGS, "Reststreuung der Rückrechnung"},
     {"slc_ms_garch_filter", slc_ms_garch_filter, METH_VARARGS, "MS-GARCH-Filter"},
     {"slc_ms_garch_npar", slc_ms_garch_npar, METH_VARARGS, "Zahl der MS-GARCH-Parameter"},
     {"slc_ms_garch_maxstart", slc_ms_garch_maxstart, METH_NOARGS, "höchste Zahl der MS-GARCH-Startpunkte"},

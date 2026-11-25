@@ -126,12 +126,21 @@
     lo <- min(v); hi <- max(v)
     if (!(is.finite(lo) && is.finite(hi) && lo >= 1e-100 && hi <= 1e100)) return(NULL)
   }
+  # seit 1.6.7: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als TRUE/FALSE vor dem Auffuellen
   for (cc in P$sig) {
     v <- data[[cc]]
-    if (!is.null(attributes(v)) || !(is.logical(v) || (is.numeric(v) && all(is.na(v) | v == 0 | v == 1))))
+    if (!is.null(attributes(v)) || !(is.logical(v) || (is.numeric(v) && all(is.na(v) | v == 0 | v == 1))) || anyNA(v))
       return(NULL)
   }
-  sw <- lapply(P$swap, function(cc) data[[cc]])
+  # seit 1.6.7: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
+  if (nrow(data) > 1L) {
+    day <- as.numeric(data$date)
+    handel <- rep(FALSE, nrow(data))
+    for (a in P$price)
+      handel <- handel | .Call(C_ind_mask, as.numeric(data[[a]]), NULL, day, .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
+    if (!all(handel)) return(NULL)
+  }
+  sw <- lapply(P$swap, function(cc) if (cc %in% P$sig && is.numeric(data[[cc]])) as.logical(data[[cc]]) else data[[cc]])
   if (!is.null(P$fill)) {   # wie .sim_prepare_data: Kalenderauffuellung im Kern, nur wenn simulation() sie ebenso waehlte
     ok <- vapply(data[names(data) != "date"], function(v)
       is.null(attributes(v)) && typeof(v) %in% c("double", "integer", "logical", "character"), NA)

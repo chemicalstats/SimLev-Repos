@@ -10,13 +10,15 @@
 #   .sl_fit_garch11(e, gjr, quiet)  wie .fit_garch11 (Methode "ml" statt "rugarch"/"optim")
 #   .sl_gpd_fit(exc)                ersetzt .evd_fpot(exc, threshold = 0, std.err = FALSE)
 #   .sl_dcc_fit(Z, Qbar)            ersetzt optim(Nelder-Mead) in dependence_dcc
-#   .sl_backcast_fit(prob, ...)     Fit mehrerer Parameter in backcast_fit ganz in C
+#   .sl_backcast_fit(prob, ...)     Fit mehrerer Parameter in backcast_fit ganz in C (seit 1.6.7 alle
+#                                   Rechenteile von backcast_fit und backcast: .sl_backcast_*)
 #   .sl_ms_garch_fit(y, K, model, cores = 1)   wie .ms_garch_fit (ganz in C; cores Threads)
 #   .sl_boot_*(..., stream)         wie .boot_* mit Zug aus einem SimLev-Strom
 
 # ── GARCH(1,1) / GJR-GARCH(1,1) ──────────────────────────────────────────────
 
-.sl_garch_methods <- c("konstant", "ml", "momente")
+# seit 1.6.7 Code 3: Randloesung der ML-Schaetzung, Rueckfall auf konstante Schwankung (Label "konstant", mit Hinweis)
+.sl_garch_methods <- c("konstant", "ml", "momente", "konstant")
 
 # Filter: s2[1] = s2_init, Untergrenze 1e-14 (wie der frühere .garch_filter)
 .sl_garch11_filter <- function(eps, omega, alpha, beta, gamma, s2_init)
@@ -50,9 +52,11 @@
 .sl_fit_garch11 <- function(e, gjr = FALSE, quiet = FALSE) {
   f <- .Call(C_sl_garch11_estimate, as.double(e), as.logical(gjr))
   method <- .sl_garch_methods[f$method + 1L]
+  if (f$method == 3L) message(chk_msg("m.garch_rand"))
+  # seit 1.6.7 mit persistence = 0 (bis 1.6.6 fehlte das Feld: Rohfehler "argument is of length zero" im Bootstrap)
   if (method == "konstant")
     return(list(mu = f$mu, omega = f$omega, alpha = 0, beta = 0, gamma = 0, s2 = f$s2, z = f$z,
-                method = "konstant", s2_init = f$s2_init))
+                method = "konstant", persistence = 0, s2_init = f$s2_init))
   if (method == "momente" && !quiet) warning(chk_msg("m.garch_momente"), call. = FALSE)
   list(mu = f$mu, omega = f$omega, alpha = f$alpha, beta = f$beta, gamma = f$gamma, s2 = f$s2, z = f$z,
        method = method, persistence = f$persistence, s2_init = f$s2_init)
@@ -89,9 +93,43 @@
   .Call(C_sl_backcast_obj, prob, as.double(par), as.integer(fit), as.logical(grad))
 
 # Fit wie .sl_optim(method = "L-BFGS-B") ganz in C (projizierter BFGS, analytischer Gradient fuer
-# rmse, mse und hybrid); list(par, value, convergence)
-.sl_backcast_fit <- function(prob, par0, fit, lower, upper)
-  .Call(C_sl_backcast_fit, prob, as.double(par0), as.integer(fit), as.double(lower), as.double(upper))
+# rmse, mse und hybrid, sonst zentrale Differenzen); list(par, value, convergence), mit rand = TRUE zusaetzlich rand
+# (Bit k: Parameter k am Rand)
+.sl_backcast_fit <- function(prob, par0, fit, lower, upper, rand = FALSE)
+  .Call(C_sl_backcast_fit, prob, as.double(par0), as.integer(fit), as.double(lower), as.double(upper), isTRUE(rand))
+
+# seit 1.6.7: Rechenteile von backcast_fit und backcast im Kern (core/slc_backcast.cpp), eine Zielfunktion fuer alle
+# Suchwege. prob wie .bc_cprob; Positionen 1-basiert.
+.sl_backcast_err <- function(prob, par) .Call(C_sl_backcast_err, prob, as.double(par))
+.sl_backcast_loss <- function(e, loss) .Call(C_sl_backcast_loss, as.double(e), as.integer(loss))
+.sl_backcast_grid <- function(prob, par0, which, grid, metrics)
+  .Call(C_sl_backcast_grid, prob, as.double(par0), as.integer(which), as.double(grid), isTRUE(metrics))
+.sl_backcast_fit1 <- function(prob, par0, which, lower, upper, tol)
+  .Call(C_sl_backcast_fit1, prob, as.double(par0), as.integer(which), as.double(lower), as.double(upper), as.double(tol))
+.sl_backcast_metric_table <- function(err) .Call(C_sl_backcast_metric_table, err)
+.sl_backcast_diag <- function(r, pos, logp, day)
+  .Call(C_sl_backcast_diag, as.double(r), as.integer(pos), as.double(logp), as.double(day))
+.sl_backcast_prep <- function(idx, day, ter, rate, leverage, geometric, ter_basis, rate_basis, lag)
+  .Call(C_sl_backcast_prep, as.double(idx), as.double(day), as.double(ter), as.double(rate), as.double(leverage),
+        isTRUE(geometric), as.double(ter_basis), as.double(rate_basis), as.integer(lag))
+.sl_backcast_mr <- function(modell, x, c1, c2, leverage, ab, sp, dr, par)
+  .Call(C_sl_backcast_mr, as.integer(modell), if (!is.null(x)) as.double(x), if (!is.null(c1)) as.double(c1),
+        if (!is.null(c2)) as.double(c2), as.double(leverage), if (!is.null(ab)) as.double(ab), as.double(sp), as.double(dr),
+        as.double(par))
+.sl_backcast_lag <- function(x, prod, leverage) .Call(C_sl_backcast_lag, as.double(x), as.double(prod), as.double(leverage))
+.sl_backcast_window <- function(prod, idx, day, start, end, lo = 0L, hi = 0L)
+  .Call(C_sl_backcast_window, as.double(prod), as.double(idx), as.double(day), as.double(start), as.double(end),
+        as.integer(lo), as.integer(hi))
+.sl_backcast_regpairs <- function(prod, x, dd, pos, lo)
+  .Call(C_sl_backcast_regpairs, as.double(prod), as.double(x), as.double(dd), as.integer(pos), as.integer(lo))
+.sl_backcast_fitset <- function(modell, leverage, fit) .Call(C_sl_backcast_fitset, as.integer(modell), as.double(leverage), as.integer(fit))
+.sl_backcast_k0 <- function(prod, day, modus, sday) .Call(C_sl_backcast_k0, as.double(prod), as.double(day), as.integer(modus), as.double(sday))
+.sl_backcast_chain <- function(prod, idx, r_mod, k0, fill, rebase, handel = NULL, resid = NULL)
+  .Call(C_sl_backcast_chain, as.double(prod), as.double(idx), as.double(r_mod), if (!is.null(handel)) as.integer(handel),
+        if (!is.null(resid)) as.double(resid), as.integer(k0), as.integer(fill), as.double(rebase))
+.sl_backcast_resid <- function(prod, r_mod, lo, hi, k0, draws = NULL)
+  .Call(C_sl_backcast_resid, as.double(prod), as.double(r_mod), as.integer(lo), as.integer(hi), as.integer(k0),
+        if (!is.null(draws)) as.integer(draws))
 
 # ── MS-GARCH und HMM ─────────────────────────────────────────────────────────
 
@@ -179,8 +217,8 @@
   .sl_draw(C_sl_boot_reset, stream, .sl_mmat(returns), as.double(p_break))
 
 .sl_boot_evt <- function(returns, base, n_out, p_l, thresh_l, scale_l, shape_l, pool_l,
-                         p_r, thresh_r, scale_r, shape_r, pool_r, bulk_idx, stream = NULL)
-  .sl_draw(C_sl_boot_evt, stream, .sl_mmat(returns), as.integer(base), as.integer(n_out),
+                         p_r, thresh_r, scale_r, shape_r, pool_r, bulk_idx, stream = NULL, joint = FALSE)
+  .sl_draw(C_sl_boot_evt, stream, .sl_mmat(returns), as.integer(base), isTRUE(joint), as.integer(n_out),
            as.double(c(p_l, thresh_l, scale_l, shape_l)), as.integer(pool_l),
            as.double(c(p_r, thresh_r, scale_r, shape_r)), as.integer(pool_r), as.integer(bulk_idx))
 

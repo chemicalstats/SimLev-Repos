@@ -24,8 +24,9 @@
 #' @param triggers  Nur bei "combined": Liste von Sub-Trigger-Specs (type + Parameter), OR-verknuepft
 #'   (seit 1.6.5 mit combine = "and" UND-verknuepft).
 #' @param out_col   Name der zu erzeugenden Trigger-Spalte. Standard "rebal_trigger".
-#' @param combine   Nur bei "combined" (seit 1.6.5): "or" (Standard, jeder Teil-Trigger mit eigener Referenz) oder
-#'   "and" (alle Teil-Trigger zugleich, gemeinsame Referenz am letzten Ausloesetag).
+#' @param combine   Nur bei "combined" (seit 1.6.5): "or" (Standard; seit 1.6.7 gemeinsame Referenz am letzten
+#'   Ausloesetag, bis 1.6.6 je Teil-Trigger eine eigene) oder "and" (alle Teil-Trigger zugleich, gemeinsame Referenz am
+#'   letzten Ausloesetag).
 #' @return df mit zusaetzlicher logischer Spalte `out_col` (Tag 1 immer FALSE).
 #' @export
 #' @noRd
@@ -36,6 +37,22 @@ rebalance_trigger <- function(df, type,
                                   triggers  = NULL,
                                   out_col   = "rebal_trigger",
                                   combine   = "or"){
+  # seit 1.6.7: Pruefen und Zerlegen in .trig_spec, die Rechnung im gemeinsamen Kern (core/slc_chk.cpp, sl_trig_run;
+  # bis 1.6.6 je Sprache eine Schleife)
+  sp <- .trig_spec(df, type, threshold, lev_col, vol_col, triggers, out_col, combine)
+  V <- matrix(as.double(unlist(sp$v, use.names = FALSE)), nrow = sp$n)
+  # seit 1.6.7 Regel 1: relativ loest nach einer Referenz 0 der erste Wert != 0 aus; nach jedem Ausloeser schreiben alle
+  # Teile ihre Referenz fort (gemeinsamer gehaltener Stand, auch bei "or")
+  df[[out_col]] <- .Call(C_sl_trig_run, V, sp$abs, as.double(sp$thr), as.integer(sp$grp), 0L, 1L, NULL)
+  df
+}
+
+# Pruefungen von rebalance_trigger in der bisherigen Reihenfolge (auch fuer die Teil-Trigger von "combined", die
+# hierueber statt ueber den oeffentlichen Aufruf gehen) und Zerlegung in Teile: v (Werte je Teil), abs (absolut),
+# thr (Schwelle in Prozent), grp (0 = eigener Ausloeser, g >= 1 = UND-Gruppe mit gemeinsamer Referenz). Ein
+# verschachteltes "or" wird eingeebnet (ODER ueber unabhaengige Teile), ein "and" bleibt eine Gruppe.
+.trig_spec <- function(df, type, threshold = 10, lev_col = "target_leverage", vol_col = "sigma_ewma",
+                       triggers = NULL, out_col = "rebal_trigger", combine = "or") {
   fn <- "rebalance_trigger"
   # seit 1.6.4 Eingabepruefung vor der Rechnung: df nur als Tabelle, type aus der
   # Liste, threshold eine einzelne endliche Zahl >= 0, Spaltennamen einzeln und nicht leer, die genutzte Spalte
@@ -53,11 +70,6 @@ rebalance_trigger <- function(df, type,
   chk_choice(combine, fn, "combine", c("or", "and"))   # seit 1.6.5
   # seit 1.6.4: eine vorhandene Spalte wird nicht still ueberschrieben
   if (out_col %in% names(df)) chk_stop("spalte_vorhanden", fn, out_col, "df", "out_col")
-  threshold <- threshold / 100               # PROZENT-KONVENTION (Sub-Trigger via Rekursion)
-  trig <- logical(n)                         # Tag 1 (Einstieg) bleibt immer FALSE
-  # Referenz = erster nicht fehlender Wert (z. B. nach EWMA-Anlaufphase);
-  # bis dahin und bei NA kein Trigger. Nur NA -> nie ein Trigger.
-  .first_obs <- function(v) { i <- which(!is.na(v))[1]; if (is.na(i)) length(v) else i }
   .col <- function(col, arg) {
     # mit Funktions- und Argumentnamen (bis dahin "Spalte '<name>' fehlt.")
     if(is.null(df[[col]])) chk_stop("e2.spalte_von", fn, arg, "df")
@@ -68,81 +80,42 @@ rebalance_trigger <- function(df, type,
     if (any(is.infinite(v))) chk_stop("e1.spalte_endlich", fn, col)
     as.numeric(v)
   }
-
-  # Seit 1.6.5 vergleichen die Schwellen mit einer kleinen Toleranz (eine Abweichung
-  # genau auf der Schwelle, z. B. 2.1 - 2 = 0.10000000000000009 bei 10, loest nicht aus): absolut
-  # |d| > threshold + 1e-12 * max(1, |Referenz|), relativ |d| > threshold + 1e-12. Seit 1.6.5 ersetzt
-  # bei "rel_leverage"/"vol_band" der erste Wert != 0 eine Referenz 0 (ohne auszuloesen; bis 1.6.4 sperrte die
-  # Referenz 0 den Ausloeser fuer immer).
-  if(type == "abs_leverage"){
-    # Trigger, wenn |target_leverage[t] - lev_held[t-1]| > threshold
-    lev  <- .col(lev_col, "lev_col"); t0 <- .first_obs(lev); held <- lev[t0]
-    if(t0 < n) for(t in (t0 + 1L):n){
-      if(!is.na(lev[t]) && abs(lev[t] - held) > threshold + 1e-12 * max(1, abs(held))){ trig[t] <- TRUE; held <- lev[t] }
-    }
-
-  } else if(type == "rel_leverage" || type == "vol_band"){
-    # Trigger, wenn |target_leverage[t]/lev_held[t-1] - 1| > threshold bzw. |vol[t]/vol[t_last_rebal] - 1| > threshold
-    lev  <- if (type == "vol_band") .col(vol_col, "vol_col") else .col(lev_col, "lev_col")
-    t0 <- .first_obs(lev); held <- lev[t0]
-    if(t0 < n) for(t in (t0 + 1L):n){
-      if (is.na(lev[t])) next
-      if (held == 0) { if (lev[t] != 0) held <- lev[t] }
-      else if (abs(lev[t]/held - 1) > threshold + 1e-12) { trig[t] <- TRUE; held <- lev[t] }
-    }
-
-  } else {
-    # "combined": OR-Verknuepfung beliebig vieler Sub-Trigger (jeder mit eigener Referenz-Fortschreibung)
-    # aus der Tabelle (bis dahin "type='combined' benoetigt eine nicht-leere Liste 'triggers'.")
-    if (is.null(triggers)) chk_stop("fehlt", fn, "triggers")
-    if (length(triggers) == 0) chk_stop("ut1.liste_leer", fn, "triggers")
-    # seit 1.6.5: eine benannte Liste (ein Teil-Trigger ohne aeussere Liste) meldet wie Python und Julia
-    if (!is.list(triggers) || is.data.frame(triggers) || !is.null(names(triggers))) chk_stop("liste", fn, "triggers")
-    for (i in seq_along(triggers)) {
-      sub <- triggers[[i]]
-      if (!is.list(sub) || is.data.frame(sub)) chk_stop("liste", fn, sprintf("triggers[[%d]]", i))
-      nm <- names(sub); if (is.null(nm)) nm <- rep("", length(sub))
-      bad <- nm[!nm %in% c("type", "threshold", "lev_col", "vol_col", "triggers", "df", "combine")]
-      if (length(bad)) chk_stop("e1.trigger_feld", fn, bad[1], i)
-      if (is.null(sub$type)) chk_stop("fehlt", fn, sprintf("triggers[[%d]]$type", i))
-    }
-    leaves <- list()
-    for (i in seq_along(triggers)) {
-      sub <- triggers[[i]]
-      args   <- list(df = df, out_col = "..__sub__..")   # wie modifyList, aber ohne Zusammenfuehren der Spalten von df
-      for (k in names(sub)) args[k] <- list(sub[[k]])
-      args   <- args[!vapply(args, is.null, NA)]
-      sub_df <- do.call(rebalance_trigger, args)
-      if (nrow(sub_df) != n) chk_stop("e1.trigger_df", fn, n)   # eigenes df eines Teil-Triggers: gleiche Zeilenzahl
-      if (combine == "or") { trig <- trig | sub_df[["..__sub__.."]]; next }
-      # "and" (seit 1.6.5): nur einfache Teil-Trigger; Spalte und Schwelle wie im Teilaufruf geprueft
-      if (identical(sub$type, "combined")) chk_stop("a.trigger_und", fn, i)
-      d_i <- args$df
-      col <- if (identical(sub$type, "vol_band")) args$vol_col %||% "sigma_ewma" else args$lev_col %||% "target_leverage"
-      v <- d_i[[col]]
-      leaves[[length(leaves) + 1L]] <- list(abs = identical(sub$type, "abs_leverage"),
-                                            thr = (args$threshold %||% 10) / 100, v = as.numeric(v))
-    }
-    if (combine == "and") {
-      L <- length(leaves); ref <- rep(NA_real_, L)
-      for (t in seq_len(n)) {
-        ok <- TRUE
-        for (j in seq_len(L)) {
-          lf <- leaves[[j]]; v <- lf$v[t]
-          if (is.na(v)) { ok <- FALSE; next }
-          if (is.na(ref[j]) || (!lf$abs && ref[j] == 0)) {   # Referenz setzen (erster Wert, bei relativ erster Wert != 0)
-            if (is.na(ref[j]) || v != 0) ref[j] <- v
-            ok <- FALSE; next
-          }
-          hit <- if (lf$abs) abs(v - ref[j]) > lf$thr + 1e-12 * max(1, abs(ref[j]))
-                 else abs(v / ref[j] - 1) > lf$thr + 1e-12
-          if (!hit) ok <- FALSE
-        }
-        if (ok) { trig[t] <- TRUE; for (j in seq_len(L)) ref[j] <- leaves[[j]]$v[t] }
-      }
-    }
+  # Referenz = erster nicht fehlender Wert (z. B. nach EWMA-Anlaufphase); NA loest nicht aus. Seit 1.6.5 vergleichen die
+  # Schwellen mit einer kleinen Toleranz (absolut |d| > threshold + 1e-12 * max(1, |Referenz|), relativ |d| > threshold +
+  # 1e-12) und ersetzt bei "rel_leverage"/"vol_band" der erste Wert != 0 eine Referenz 0 (ohne auszuloesen) – im Kern.
+  if (type != "combined") {
+    v <- if (type == "vol_band") .col(vol_col, "vol_col") else .col(lev_col, "lev_col")
+    return(list(n = n, v = list(v), abs = type == "abs_leverage", thr = threshold, grp = 0L))
   }
-
-  df[[out_col]] <- trig
-  df
+  # "combined": OR-Verknuepfung beliebig vieler Sub-Trigger (jeder mit eigener Referenz-Fortschreibung), seit 1.6.5 mit
+  # combine = "and" UND-Verknuepfung einfacher Teil-Trigger mit gemeinsamer Referenz am letzten Ausloesetag
+  # aus der Tabelle (bis dahin "type='combined' benoetigt eine nicht-leere Liste 'triggers'.")
+  if (is.null(triggers)) chk_stop("fehlt", fn, "triggers")
+  if (length(triggers) == 0) chk_stop("ut1.liste_leer", fn, "triggers")
+  # seit 1.6.5: eine benannte Liste (ein Teil-Trigger ohne aeussere Liste) meldet wie Python und Julia
+  if (!is.list(triggers) || is.data.frame(triggers) || !is.null(names(triggers))) chk_stop("liste", fn, "triggers")
+  for (i in seq_along(triggers)) {
+    sub <- triggers[[i]]
+    if (!is.list(sub) || is.data.frame(sub)) chk_stop("liste", fn, sprintf("triggers[[%d]]", i))
+    nm <- names(sub); if (is.null(nm)) nm <- rep("", length(sub))
+    bad <- nm[!nm %in% c("type", "threshold", "lev_col", "vol_col", "triggers", "df", "combine")]
+    if (length(bad)) chk_stop("e1.trigger_feld", fn, bad[1], i)
+    if (is.null(sub$type)) chk_stop("fehlt", fn, sprintf("triggers[[%d]]$type", i))
+  }
+  out <- list(n = n, v = list(), abs = logical(0), thr = numeric(0), grp = integer(0)); g <- 0L
+  for (i in seq_along(triggers)) {
+    sub <- triggers[[i]]
+    # wie modifyList, aber ohne Zusammenfuehren der Spalten von df; seit 1.6.7 gelten lev_col und vol_col des aeusseren
+    # Aufrufs fuer Teil-Trigger ohne eigene Angabe (bis 1.6.6 deren Standard)
+    args   <- list(df = df, out_col = "..__sub__..", lev_col = lev_col, vol_col = vol_col)
+    for (k in names(sub)) if (!is.null(sub[[k]])) args[k] <- list(sub[[k]])   # NULL im Teil: Angabe von aussen
+    s <- do.call(.trig_spec, args)
+    if (s$n != n) chk_stop("e1.trigger_df", fn, n)   # eigenes df eines Teil-Triggers: gleiche Zeilenzahl
+    # "and" (seit 1.6.5): nur einfache Teil-Trigger; Spalte und Schwelle wie im Teilaufruf geprueft
+    if (combine == "and" && identical(sub$type, "combined")) chk_stop("a.trigger_und", fn, i)
+    gs <- if (combine == "and") rep(1L, length(s$grp)) else ifelse(s$grp > 0L, s$grp + g, 0L)
+    out$v <- c(out$v, s$v); out$abs <- c(out$abs, s$abs); out$thr <- c(out$thr, s$thr); out$grp <- c(out$grp, gs)
+    if (combine == "or" && length(gs)) g <- max(g, gs)
+  }
+  out
 }

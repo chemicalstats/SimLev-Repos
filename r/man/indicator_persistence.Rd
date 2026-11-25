@@ -30,7 +30,7 @@ Renditen \eqn{r_t = \log(C_t / C_{t-1})} von Handelstag zu Handelstag (gerechnet
 kleine Renditen). Der Wert in Zeile \eqn{t} nutzt die \eqn{n} Renditen bis \eqn{t} (kausal); \code{NA} vorn \eqn{n}.
 
 \strong{\code{"hurst"}} (R/S nach Hurst mit der Korrektur von Anis und Lloyd und dem Faktor von Peters in Werons Form;
-Formelblatt §1.19). Von den \eqn{n} Renditen zählen die letzten \eqn{L^*}; \eqn{L^*} ist die kleinste
+). Von den \eqn{n} Renditen zählen die letzten \eqn{L^*}; \eqn{L^*} ist die kleinste
 Länge in \eqn{[\min(\lfloor 0.99 n\rfloor, n - 1), n]} mit den meisten Teilern \eqn{d}, \eqn{scales \le d \le L^*/2}. Je
 \eqn{d} zerfällt das Fenster in \eqn{L^*/d} Blöcke; je Block ist \eqn{R/S} die Spanne der kumulierten Abweichungen vom
 Blockmittel geteilt durch die Stichproben-Standardabweichung, \eqn{(R/S)_d} das Mittel über die Blöcke. Mit
@@ -40,7 +40,14 @@ ist \eqn{H} die Steigung (kleinste Quadrate) von \eqn{\log_{10}((R/S)_d - E(R/S)
 die ersten) \eqn{L^*} Renditen, und \eqn{E(R/S)} gilt für alle \eqn{d} über \code{lgamma} (pracma nähert ab
 \eqn{d > 340} mit \eqn{1/\sqrt{d\pi/2}} und springt dort um 0,22 \%).
 
-\strong{\code{"peng"}} (DFA nach Pengs Programm \code{dfa.c}; Formelblatt §1.20, D9). Profil
+Streuung: Mit den Standards (\code{n = 504}, \code{scales = 50}) gehen nur sieben Skalen in die Steigung ein; bei
+unabhängigen Renditen streut H mit einer Standardabweichung von etwa 0.09 (5 bis 95 \%: etwa 0.34 bis 0.65, rund 60 \%
+der Werte außerhalb 0.45 bis 0.55), ein AR(1) mit \eqn{\phi = 0.2} ist davon nicht zu unterscheiden (etwa 0.53 gegen 0.49).
+Mit n = 1008 sinkt die Standardabweichung auf etwa 0.06, mit n = 2520 auf etwa 0.04; die ersten 4 bzw. 10 Jahre
+bleiben dann leer. Werte nahe 0.5 sind mit den Standards keine Aussage über Trend oder Umkehr; Weron (2002) gibt
+empirische Konfidenzbereiche des R/S-Schätzers je Fensterlänge an.
+
+\strong{\code{"peng"}} (DFA nach Pengs Programm \code{dfa.c}). Profil
 \eqn{y_k = \sum_{i \le k} (r_i - \bar r)} über das Fenster; Boxgrößen \eqn{s_1 = scales},
 \eqn{s_j = \lfloor s_1 2^{(j-1)/8} + 1/2 \rfloor}, nur wenn größer als die vorige, bis \eqn{\lfloor n/4 \rfloor}. Je
 \eqn{s} nicht überlappende Boxen vom Fensteranfang an (der Rest am Ende entfällt), je Box ein Polynom der Ordnung
@@ -61,8 +68,8 @@ für rollierende Fenster nennt kein Erfinder eine Länge):
 % indikatoren.tsv: Beginn indicator_persistence
 \tabular{lllll}{
   \strong{method} \tab \strong{n} \tab \strong{scales} \tab \strong{order} \tab \strong{Quelle} \cr
-  "hurst" \tab 504 (eigene Festlegung) \tab 50 (eigene Festlegung) \tab – \tab Hurst 1951 (R/S mit Korrektur nach Anis-Lloyd-Peters in Werons Code, D8) \cr
-  "peng" \tab 504 (eigene Festlegung) \tab NULL \tab 1 (Erfinder) \tab Peng 1994 (DFA nach dfa.c, D9) \cr
+  "hurst" \tab 504 (eigene Festlegung) \tab 50 (eigene Festlegung) \tab – \tab Hurst 1951 (R/S mit Korrektur nach Anis-Lloyd-Peters in Werons Code) \cr
+  "peng" \tab 504 (eigene Festlegung) \tab NULL \tab 1 (Erfinder) \tab Peng 1994 (DFA nach dfa.c) \cr
 }
 Bereiche: n: ganze Zahl ≥ 8; scales: ganze Zahl ≥ 2 (hurst); ganze Zahl ≥ 3 (peng); order: ganze Zahl ≥ 1.
 % indikatoren.tsv: Ende indicator_persistence

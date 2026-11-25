@@ -29,6 +29,8 @@ include("indicators_spec.jl")
 const DP = SimLev.DataPrep
 const SG = SimLev.Signals
 const _MASK = Dict("vektor" => 0, "auto" => 1, "filled" => 2, "all" => 3)
+# Zusatzregeln der Handelstage (seit 1.6.7, Bits; trading_mask): Handelstag nur mit Wert bzw. nur mit positivem Wert
+const _HANDEL = Dict("keine" => 0, "wert" => 1, "positiv" => 2)
 const _TD = ("auto", "filled", "all")
 const message = SimLev.DataPrep.message
 
@@ -46,9 +48,8 @@ function _filled(data, col, day = nothing)
     (f isa RFrame && nrow(f) == nrow(data)) || return nothing
     if !(col in names(f))
         (day === nothing || length(day) != nrow(data) || nrow(data) == 0) && return nothing
-        w = Float64[isnan(z) ? NaN : mod(floor(z) + 4, 7) for z in day]   # 0 Sonntag … 6 Samstag
-        any(==(0.0), w) || return falses(length(w)) |> Vector{Bool}
-        return Bool[!isnan(z) && (z == 0 || z == 6) for z in w]
+        # Wochentag (floor(day) + 4) %% 7 (0 Sonntag … 6 Samstag) seit 1.6.7 im Kern (research_vec op 65 Art 1)
+        return Vector{Bool}(Bool.(SimLev.SignalsCore.research_vec(65, Float64[Float64(z) for z in day], Float64[1], length(day))))
     end
     v = f[col]
     eltype(v) === Bool || return nothing
@@ -62,48 +63,93 @@ function _filled_ergaenzt(data, col)
 end
 
 """
+Seit 1.6.7 Rolle "stufe" (`series_roles`): Werte mit dem Vorwert in Lücken (davor NA; Kern sl_kal_spalte), sonst
+`nothing` (R `.ind_spalte_maske`).
+"""
+function _stufe_x(data, col, xv)
+    DP._rolle(data, col) == "stufe" || return nothing
+    return SimLev.SLib.kal_spalte(Vector{Float64}(xv), 2; rolle = 1)
+end
+
+"""
 Handelstage einer Spalte einer Tabelle mit den Hinweisen der Stufen (R `.ind_spalte_maske`): Rückgabe (Maske, Zähler,
-ppy).
+ppy). Seit 1.6.7 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert", in allen Modi), mit Hinweis
+(Zeilen nach dem ersten Wert); eine Spalte mit der Rolle "stufe" zählt an allen Zeilen mit Wert (Vorwert in Lücken),
+unabhängig von `trading_days`, ohne Hinweise.
 """
 function _spalte_maske(fn, col, xv, data, day, trading_days)
+    # seit 1.6.7 Rolle "stufe": alle Zeilen mit Wert (Vorwert in Lücken), unabhängig von trading_days, ohne Hinweise
+    xs = _stufe_x(data, col, xv)
+    xs === nothing || return _mask(xs, nothing, day, _MASK["all"], _HANDEL["wert"])
     f = _filled(data, col, trading_days == "auto" ? day : nothing)
     (trading_days == "filled" && f === nothing) && chk_stop("i1a.filled_fehlt", fn, col)
-    mask, cn, ppy = _mask(xv, trading_days == "all" ? nothing : f, day, _MASK[trading_days])
+    mask, cn, ppy = _mask(xv, trading_days == "all" ? nothing : f, day, _MASK[trading_days], _HANDEL["wert"])
     cn[1] > 0 && message(chk_msg((trading_days == "auto" && _filled_ergaenzt(data, col)) ? "bs.hinweis_filled_spalte" :
                                  "i1a.hinweis_filled", fn, col, cn[1]))
     cn[2] > 0 && message(chk_msg("i1a.hinweis_wochenende", fn, col, cn[2]))
-    cn[3] > 0 && _hinweis_werktage(fn, col, cn[3], day)
+    cn[3] > 0 && _hinweis_werktage(fn, col, cn[3], day, DP._rolle(data, col) === nothing)
+    cn[6] > 0 && message(chk_msg("i1a.hinweis_ohne_kurs", fn, col, cn[6]))
     return mask, cn, ppy
 end
 
 """
 Hinweis zu Werktagen mit unverändertem Kurs (Stufe 3; R `.ind_hinweis_werktage`): seit 1.6.6 bei mehr als 5 % der
-Werktage ein eigener Hinweis auf eine ruhige Reihe.
+Werktage ein eigener Hinweis auf eine ruhige Reihe (seit 1.6.7 mit `series_roles()`, nur für eine Spalte ohne Rolle:
+`ruhig`).
 """
-function _hinweis_werktage(fn, col, k, day)
-    nw = count(z -> (w = mod(floor(z) + 4, 7); 1 <= w <= 5), day)
-    if 20 * k > nw
-        message(chk_msg("bs.hinweis_ruhig", fn, col, k, nw))
+function _hinweis_werktage(fn, col, k, day, ruhig::Bool = true)
+    h = SG._tsp_rv(1, day, Float64[0, k, 0, 0], 3)   # seit 1.6.7 Werktage und Bedingung im Kern (op 62 Art 1)
+    if ruhig && h[1] == 1
+        message(chk_msg("bs.hinweis_ruhig", fn, col, k, Int(h[2])))
     else
         message(chk_msg("i1a.hinweis_wiederholt", fn, col, k))
     end
     return nothing
 end
 
-function _mask(x::Vector{Float64}, filled, day, mode::Integer)
+# Seit 1.6.7 mit regel (Bits aus _HANDEL); Maske nothing nur bei mode 0 = Vektor ohne Regel
+function _mask(x::Vector{Float64}, filled, day, mode::Integer, regel::Integer = 0)
     m = length(x)
-    mask = mode == _MASK["vektor"] ? nothing : Vector{Cint}(undef, m)   # Vektor: nur die Zähler
-    cnt = Vector{Float64}(undef, 5)
+    mask = mode == _MASK["vektor"] && regel == 0 ? nothing : Vector{Cint}(undef, m)   # Vektor: nur die Zähler
+    cnt = Vector{Float64}(undef, 6)   # seit 1.6.7 sechs Zähler (dazu Zeilen ohne Wert, Regel "nur mit Wert")
     ppy = Vector{Float64}(undef, 1)
     fp = filled === nothing ? C_NULL : Cint[v ? 1 : 0 for v in filled]
     dp = day === nothing ? C_NULL : Vector{Float64}(day)
     mp = mask === nothing ? C_NULL : mask
     GC.@preserve fp dp mp begin
         CAbi.check(ccall((:simlev_c_ind_mask, LIBSLC), Cint,
-                         (Ptr{Float64}, Int64, Ptr{Cint}, Ptr{Float64}, Cint, Ptr{Cint}, Ptr{Float64}, Ptr{Float64}),
-                         x, m, fp, dp, Cint(mode), mp, cnt, ppy))
+                         (Ptr{Float64}, Int64, Ptr{Cint}, Ptr{Float64}, Cint, Cint, Ptr{Cint}, Ptr{Float64},
+                          Ptr{Float64}),
+                         x, m, fp, dp, Cint(mode), Cint(regel), mp, cnt, ppy))
     end
     return mask, Int[Int(c) for c in cnt], ppy[1]
+end
+
+"""
+Gemeinsame Handelstage mehrerer Spalten aus dem Kern (seit 1.6.7; R `.ind_mask_gemeinsam`): `X` Werte je Spalte oder
+`nothing` (nur Modus "filled"/"all" ohne Regel), `filled` je Spalte (`nothing` = ohne filled); Modus "filled": eine
+Spalte ohne filled zählt überall. Ergebnis `Vector{Bool}` (n).
+"""
+function _mask_gemeinsam(n::Integer, X, filled::AbstractVector, day, mode::Integer, regel::Integer = 0)
+    k = length(filled)
+    Xm = X === nothing ? C_NULL : Float64[X[j][i] for i in 1:n, j in 1:k]
+    F = zeros(Cint, n, k)
+    hat = zeros(Cint, k)
+    for (j, f) in enumerate(filled)
+        f === nothing && continue
+        hat[j] = 1
+        for i in 1:n
+            F[i, j] = f[i] ? 1 : 0
+        end
+    end
+    dp = day === nothing ? C_NULL : Vector{Float64}(day)
+    mask = Vector{Cint}(undef, n)
+    GC.@preserve Xm F hat dp mask begin
+        CAbi.check(ccall((:simlev_c_ind_mask_gemeinsam, LIBSLC), Cint,
+                         (Ptr{Float64}, Int64, Int64, Ptr{Cint}, Ptr{Cint}, Ptr{Float64}, Cint, Cint, Ptr{Cint}),
+                         Xm, n, k, F, hat, dp, Cint(mode), Cint(regel), mask))
+    end
+    return Bool[v != 0 for v in mask]
 end
 
 # Seit 1.6.6: Maske (Vector{Cint} aus _mask) und Tagesnummern ohne Kopie, wenn sie schon die Form des
@@ -121,6 +167,40 @@ function _run(fam, mid, x::Vector{Float64}, mask, day, par::Vector{Float64}, nou
                          Cint(fam), Cint(mid), x, m, Cint(k), mp, dp, par, Cint(length(par)), out, Cint(nout), info))
     end
     return reshape(out, m, nout), info
+end
+
+"""
+Signale von `signal_volatility` aus dem Kern (seit 1.6.7, `core/indicator_signal.h`; R `C_sig_cond`): `x` Kurse, `mask`
+Handelstage oder `nothing` (alle Zeilen), `ppy` NaN = Standard der Vektorform. Ergebnis (buy, sell) als `Vector{Bool}`.
+"""
+function _sig_cond(x::Vector{Float64}, mask, n, ppy, threshold, band, lag)
+    m = length(x)
+    mp = mask === nothing ? C_NULL : mask isa Vector{Cint} ? mask : Cint[v != 0 ? 1 : 0 for v in mask]
+    b = Vector{Cint}(undef, m)
+    s = Vector{Cint}(undef, m)
+    nf = Int64[0]
+    GC.@preserve mp begin
+        CAbi.check(ccall((:simlev_c_sig_cond, LIBSLC), Cint,
+                         (Ptr{Float64}, Int64, Ptr{Cint}, Cint, Float64, Float64, Float64, Int64, Float64, Ptr{Cint},
+                          Ptr{Cint}, Ptr{Int64}),
+                         x, m, mp, Cint(n), Float64(ppy), Float64(threshold), Float64(band), Int64(lag), 1.0, b, s, nf))
+    end
+    # seit 1.6.7 dritter Wert: Zahl der fehlenden Renditen (ihre Fenster ergeben kein Signal)
+    return Bool[v != 0 for v in b], Bool[v != 0 for v in s], Int(nf[1])
+end
+
+"Schwankung einer Anlage für die Rotation aus dem Kern (seit 1.6.7; R `C_ind_rotvol`): (vol, Zahl der Kurse < 0)."
+function _rotvol(x::Vector{Float64}, mask, n)
+    m = length(x)
+    mp = mask === nothing ? C_NULL : mask isa Vector{Cint} ? mask : Cint[v != 0 ? 1 : 0 for v in mask]
+    vol = Vector{Float64}(undef, m)
+    neg = Int64[0]
+    GC.@preserve mp begin
+        CAbi.check(ccall((:simlev_c_ind_rotvol, LIBSLC), Cint, (Ptr{Float64}, Int64, Ptr{Cint}, Cint, Ptr{Float64},
+                                                               Ptr{Int64}),
+                         x, m, mp, Cint(n), vol, neg))
+    end
+    return vol, Int(neg[1])
 end
 
 "Wert eines Arguments als Zahl im Parameterfeld (Prüfung mit den Meldungen der Tabelle eingabe)."
@@ -339,7 +419,11 @@ function _ind_call(fn, x, wahl, vals; trading = nothing, data = nothing, columns
             mask = _logical(trading, length(xv))
             mask === nothing && chk_stop("i1a.trading", fn)
         end
-        mit_ppy && chk_stop("i1a.ppy_fehlt", fn)
+        # seit 1.6.7 ohne ppy der gemeinsame Standard der Vektorform 252 mit Hinweis (bis 1.6.6 Fehler)
+        if mit_ppy
+            par[sp.args["ppy"].platz] = 252.0
+            DP.message(SimLev.chk_msg("kal.ppy_vektor", fn))
+        end
         if mit_log
             _positiv(xv, fn, "x")
             for (a, yv) in reihen
@@ -350,8 +434,8 @@ function _ind_call(fn, x, wahl, vals; trading = nothing, data = nothing, columns
         mit_pos && _positiv_i2(xv, fn, "x")
         if trading === nothing && trading_days == "auto"
             _, cn, _ = _mask(xv, nothing, nothing, _MASK["vektor"])
-            w = cn[5]
-            (w >= 4 && 5 * cn[4] >= 4 * w) && message(chk_msg("i1a.hinweis_muster", fn, cn[4], w))
+            h = SG._tsp_rv(1, Float64[], Float64[1, 0, cn[4], cn[5]], 3)   # Bedingung seit 1.6.7 im Kern (op 62 Art 1)
+            h[1] == 1 && message(chk_msg("i1a.hinweis_muster", fn, cn[4], cn[5]))
         end
         (mask !== nothing && k > 1) && (mask = repeat(mask, k))
         xk = k == 1 ? xv : vcat(xv, (last(r)::Vector{Float64} for r in reihen)...)
@@ -362,25 +446,30 @@ function _ind_call(fn, x, wahl, vals; trading = nothing, data = nothing, columns
         return RFrame(aus, [out[:, i] for i in eachindex(aus)]; nrow = length(xv))
     end
     # Tabelle: je Spalte Maske (Stufen mit Hinweisen), Rechnung, Ausgabe mit attrs(df)["filled"]
-    sp.eingabe == "multi" && return _multi(fn, sp, j, par, data, columns, trading_days)   # seit 1.6.6
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    data, _o = DP._sl_sort_rows(data, fn)
+    sp.eingabe == "multi" && return DP._sl_zurueck(_multi(fn, sp, j, par, data, columns, trading_days), _o)   # seit 1.6.6
     nr = nrow(data)
     day = nr > 0 ? _tage(DP._e5_data_dates(data, fn, fn * ": data\$date")) : Float64[]
     onames, ocols = String["date"], AbstractVector[data["date"]]
     fnames, fcols = String[], AbstractVector[]
     function maske(col)
-        xv = DP._as_numeric(data[col])
-        mask, _, ppy = _spalte_maske(fn, col, xv, data, day, trading_days)
-        return xv, mask, ppy
+        roh = DP._as_numeric(data[col])
+        mask, _, ppy = _spalte_maske(fn, col, roh, data, day, trading_days)
+        xs = _stufe_x(data, col, roh)
+        return (xs === nothing ? roh : xs), mask, ppy, xs !== nothing, roh
     end
     # zweite Reihe (y): Spalte von data, Maske und Hinweise einmal vor den Kursspalten; Handelstage = Schnitt (A4)
     ry = Tuple{Vector{Float64},Vector{Cint}}[]
+    rst = Tuple{Bool,Vector{Float64}}[]
     for (_, cy) in reihen
-        yv, ym, _ = maske(cy)
+        yv, ym, _, ys, yroh = maske(cy)
         mit_log && _positiv(yv, fn, cy; spalte = true)
         push!(ry, (yv, ym))
+        push!(rst, (ys, Vector{Float64}(yroh)))
     end
     for col in columns
-        xv, mask, ppy = maske(col)
+        xv, mask, ppy, stufe, roh = maske(col)
         mit_log && _positiv(xv, fn, col; spalte = true)
         kurs === nothing || _kurs(xv, fn, kurs, col)
         mit_pos && _positiv_i2(xv, fn, col; spalte = true)
@@ -389,9 +478,27 @@ function _ind_call(fn, x, wahl, vals; trading = nothing, data = nothing, columns
         for (_, ym) in ry
             hd .&= ym .!= 0
         end
-        xk = isempty(ry) ? xv : vcat(xv, (first(r) for r in ry)...)
-        mk = isempty(ry) ? mask : vcat(mask, (last(r) for r in ry)...)
-        out, info = _run(fam, mid, xk, mk, day, par, length(aus), k)
+        # seit 1.6.7: Spalte (und zweite Reihen) mit Rolle "stufe": Fenster in Kalendertagen über das Kalenderraster
+        # des Kerns (sl_kal_raster; Wert gilt bis zum nächsten), Ergebnis an den Rastertagen der Zeilen (R .ind_call)
+        rr = nothing
+        if stufe && all(first, rst) && nr > 0
+            rr = SimLev.SLib.kal_raster(Vector{Float64}(day), vcat([Vector{Float64}(roh)], [last(r) for r in rst]))
+        end
+        if rr !== nothing
+            zl, XG, dg = rr
+            mg = [_mask(v, nothing, dg, _MASK["all"], _HANDEL["wert"])[1] for v in XG]
+            out, info = _run(fam, mid, reduce(vcat, XG), reduce(vcat, mg), dg, par, length(aus), k)
+            out = out[zl, :]
+            hdg = mg[1] .!= 0
+            for m_ in mg[2:end]
+                hdg .&= m_ .!= 0
+            end
+            hd = Bool[hdg[z] for z in zl]
+        else
+            xk = isempty(ry) ? xv : vcat(xv, (first(r) for r in ry)...)
+            mk = isempty(ry) ? mask : vcat(mask, (last(r) for r in ry)...)
+            out, info = _run(fam, mid, xk, mk, day, par, length(aus), k)
+        end
         (nr > 0 && info[2] < info[1] && all(isnan, out)) && message(chk_msg("i1a.hinweis_na_spalte", fn, col, Int(info[1]), Int(info[2])))
         info[4] > 0 && message(chk_msg(_flach_msg(fn, wahl, true), fn, col, Int(info[4])))
         nm = length(aus) == 1 ? [col] : ["$(col).$(a)" for a in aus]
@@ -402,7 +509,7 @@ function _ind_call(fn, x, wahl, vals; trading = nothing, data = nothing, columns
     end
     df = RFrame(onames, ocols; nrow = nr)
     attrs(df)["filled"] = RFrame(fnames, fcols; nrow = nr)
-    return df
+    return DP._sl_zurueck(df, _o)
 end
 
 """
@@ -429,15 +536,50 @@ Gewicht des Vorwerts `0 < lambda < 1`; `start` (Methoden mit EMA): `"sma"` (jede
 Eingabe: Vektor `x` mit optionaler Maske `trading` (`Bool`, `true` = Handelstag, z. B. aus `series_trading_days`), oder
 eine Tabelle (`x` oder `data`, `RFrame` mit `date`) mit `columns` (Pflicht) und `trading_days` (`"auto"`: Attribut
 `filled`, sonst bei Kalendertagsdaten, d. h. mit Sonntagszeilen, Wochenend- und Werktage mit unverändertem Kurs; ohne
-Sonntagszeilen, auch mit Samstagen, alle Zeilen; `"filled"`; `"all"`). Rechnung
-nur auf Handelstagen, an den übrigen Zeilen der Vorwert; jeder nicht endliche Wert beendet einen Abschnitt (NA), danach
-läuft die Rechnung neu an. Ergebnis: `Vector{Float64}` bzw. `RFrame` mit `date` und einer Spalte je Kursspalte,
+Sonntagszeilen, auch mit Samstagen, alle Zeilen; `"filled"`; `"all"`). Seit 1.7.0 ist bei einer Tabelle in allen drei
+Fällen eine Zeile ohne Kurs (NA, NaN) kein Handelstag (etwa der eigene Feiertag einer Börse in einer Tabelle über mehrere
+Börsenkalender), mit Hinweis auf Spalte und Zahl dieser Zeilen nach dem ersten Kurs.
+Seit 1.7.0 zählt eine Spalte mit der Rolle `"stufe"` (`series_roles`, z. B. ein Zins) unabhängig von `trading_days`
+alle Kalendertage: der Wert gilt bis zum nächsten (auch zwischen den Zeilen einer Handelstagstabelle und in Zeilen
+ohne Wert), Fenster zählen Kalendertage (gerechnet auf allen Kalendertagen von der ersten bis zur letzten Zeile,
+Ergebnis an den Zeilen; ebenso, wenn eine zweite Reihe `y` dieselbe Rolle hat), ohne Hinweise zu Handelstagen.
+Zusammen mit einer Kursspalte ohne diese Rolle (`y`) zählen deren Handelstage.
+Rechnung
+nur auf Handelstagen, an den übrigen Zeilen der Vorwert; bei einem Vektor beendet jeder nicht endliche Wert einen
+Abschnitt (NA), bei einer Tabelle `Inf` und `-Inf`; danach läuft die Rechnung neu an. Ergebnis: `Vector{Float64}` bzw. `RFrame` mit `date` und einer Spalte je Kursspalte,
 `attrs(df)["filled"]` = keine Handelstage. Jeder Aufruf hat in Julia Grundkosten von rund 30 µs (Eingabeprüfung,
 Argumente); viele Aufrufe auf kurzen Reihen kosten vor allem diese, mehrere Spalten einer Tabelle rechnet ein Aufruf
 zusammen. Hinweise kommen bei einem Vektor ohne `trading`, der nach Kalendertagsdaten aussieht (mindestens 4 Wochen, in
 mindestens 80 % davon zwei unveränderte Kurse im Wochenrhythmus); bei einer Tabelle je Stufe mit der Zahl der Zeilen,
 bei Werktagen mit unverändertem Kurs über 5 % der Werktage als Hinweis auf eine ruhige Reihe (Zins, Geldmarkt,
-gerundeter Kurs).
+gerundeter Kurs; seit 1.7.0 mit Verweis auf `series_roles`, nur für eine Spalte ohne Rolle).
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_ma -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse `d["spx"]`) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster in Handelstagen (ganze Zahl ≥ 1); Standard je Methode siehe Tabelle unten. Bei `"ema"` bestimmt `n`
+  das Gewicht a = 2/(n+1); mit `lambda` nur noch den Start (Mittel der ersten `n` Werte).
+- `method`: `"sma"` (einfaches Mittel, Standard), `"wma"` (linear gewichtet), `"alma"` (Arnaud Legoux), `"ema"`
+  (exponentiell), `"wilder"` (Glättung nach Wilder, Gewicht 1/n), `"dema"`, `"tema"` (Mulloy), `"tillson_gd"`
+  (Tillsons Generalized DEMA), `"tillson"` (Tillsons T3), `"hma"` (Hull), `"zlema"` (Zero-Lag-EMA) oder `"median"`
+  (gleitender Median, wie `indicator_quantile` mit `stat = "median"`).
+- `lambda`: Nur `"ema"`: Gewicht des Vorwerts 0 < λ < 1 (RiskMetrics: y_t = (1-λ) x_t + λ y_t-1); `nothing`
+  (Standard): Gewicht aus `n`.
+- `start`: Methoden mit EMA (`"ema"`, `"wilder"`, `"dema"`, `"tema"`, `"tillson_gd"`, `"tillson"`, `"zlema"`):
+  `"sma"` (Standard; jede EMA startet mit dem Mittel der ersten `n` gültigen Werte ihrer Eingabe, davor `NA`) oder
+  `"first"` (mit ihrem ersten Wert). Mit `lambda` und `start = "first"` entfällt `n` (auch sein Standard).
+  `zlema_form = "fractional_lag"` startet nur mit `"sma"`.
+- `v`: Nur `"tillson_gd"` (Standard 1, TTR; dann gleich `"dema"`) und `"tillson"` (Standard 0,7, Tillson):
+  Volumenfaktor, jede endliche Zahl (üblich 0 bis 1).
+- `offset`, `sigma`: Nur `"alma"`: Lage des Gewichtsgipfels 0 ≤ `offset` ≤ 1 (Standard 0,85) und Schärfe `sigma` > 0
+  (Standard 6), beide nach Legoux und Kouzis-Loukas.
+- `zlema_form`: Nur `"zlema"`: `"integer_lag"` (Standard) oder `"fractional_lag"` (Form von TTR), siehe Details.
+- `trading`: Nur Vektor: logischer Vektor gleicher Länge (ohne `NA`), `true` = Handelstag; z. B. aus
+  `series_trading_days`. `nothing` (Standard): alle Zeilen sind Handelstage.
+- `data`: Tabelle (`data.frame`) mit Datumsspalte `date` und Kursspalten; statt `x`.
+- `columns`: Nur mit Tabelle (Pflicht): Namen der Kursspalten.
+- `trading_days`: Nur mit Tabelle: `"auto"` (Standard), `"filled"` oder `"all"` (siehe Abschnitt Handelstage).
+<!-- indikatoren.tsv: Ende Argumente indicator_ma -->
 
 Standards je Methode (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle drei
 Pflicht):
@@ -445,27 +587,41 @@ Pflicht):
 <!-- indikatoren.tsv: Beginn indicator_ma -->
 | method | n | lambda | start | v | offset | sigma | zlema_form | Quelle |
 |---|---|---|---|---|---|---|---|---|
-| "sma" | 10 (TTR) | – | – | – | – | – | – | Katalog §5.A; Bestand roll_mean_core |
-| "wma" | 10 (TTR) | – | – | – | – | – | – | Katalog §5.A |
+| "sma" | 10 (TTR) | – | – | – | – | – | – | Bestand roll_mean_core |
+| "wma" | 10 (TTR) | – | – | – | – | – | – | – |
 | "alma" | 9 (Erfinder) | – | – | – | 0.85 (Erfinder) | 6 (Erfinder) | – | Legoux & Kouzis-Loukas 2009 |
-| "ema" | 10 (TTR) | nothing | "sma" (eigene Festlegung) | – | – | – | – | Katalog §5.A (Rechenfolge wie signal_ema) |
-| "wilder" | 10 (TTR) | – | "sma" (eigene Festlegung) | – | – | – | – | Wilder 1978 (Katalog §5.A); = ema mit lambda = 1 − 1/n |
+| "ema" | 10 (TTR) | nothing | "sma" (eigene Festlegung) | – | – | – | – | Rechenfolge wie signal_ema |
+| "wilder" | 10 (TTR) | – | "sma" (eigene Festlegung) | – | – | – | – | Wilder 1978; = ema mit lambda = 1 − 1/n |
 | "dema" | 10 (TTR) | – | "sma" (eigene Festlegung) | – | – | – | – | Mulloy 1994 |
 | "tema" | 30 (TA-Lib) | – | "sma" (eigene Festlegung) | – | – | – | – | Mulloy 1994 |
 | "tillson_gd" | 10 (TTR) | – | "sma" (eigene Festlegung) | 1 (TTR) | – | – | – | Tillson 1998 |
-| "tillson" | 5 (Erfinder) | – | "sma" (eigene Festlegung) | 0.7 (Erfinder) | – | – | – | Tillson 1998 (Koeffizientenform, Formelblatt §1.25) |
+| "tillson" | 5 (Erfinder) | – | "sma" (eigene Festlegung) | 0.7 (Erfinder) | – | – | – | Tillson 1998 (Koeffizientenform) |
 | "hma" | 20 (TTR) | – | – | – | – | – | – | Hull 2005 |
-| "zlema" | 10 (eigene Festlegung) | – | "sma" (eigene Festlegung) | – | – | – | "integer_lag" (eigene Festlegung) | Formelblatt §1.26 |
-| "median" | 10 (TTR) | – | – | – | – | – | – | Skizze §1 #5 (Kernweg von indicator_quantile) |
+| "zlema" | 10 (eigene Festlegung) | – | "sma" (eigene Festlegung) | – | – | – | "integer_lag" (eigene Festlegung) | – |
+| "median" | 10 (TTR) | – | – | – | – | – | – | Kernweg von indicator_quantile |
 
 Bereiche: n: ganze Zahl ≥ 1 (sma, wma, alma, ema, wilder, dema, tema, tillson_gd, tillson, zlema, median); ganze Zahl ≥ 2 (hma); lambda: Zahl > 0 und < 1; start: einer von "sma", "first"; v: Zahl; offset: Zahl ≥ 0 und ≤ 1; sigma: Zahl > 0; zlema_form: einer von "integer_lag", "fractional_lag".
 <!-- indikatoren.tsv: Ende indicator_ma -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_ma -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = 100 .* cumprod(1 .+ Float64[0, 0.01, -0.02, 0.015, 0.005, -0.01, 0.02, 0.01])
+println(indicator_ma(x; n = 3))
+println(indicator_ma(x; n = 3, method = "wilder"))
+println(indicator_ma(x; n = 4, method = "hma"))
+d = RFrame("date" => Date(2024, 1, 1) .+ Day.(0:7), "spx" => x)
+println(indicator_ma(d; columns = "spx", n = 3, method = "ema"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_ma -->
 
 Laufzeit: Die meisten Kerne rechnen je Zeile in fester Zeit (gleitende Summe und Mittel, EMA-Arten, Minimum
 und Maximum über eine monotone Schlange, Quantile in O(log n)). Einige Kennzahlen rechnen jedes Fenster neu, ihr
 Aufwand wächst mit Zeilen mal Fenster: `indicator_ma` mit `"wma"`, `"hma"` und `"alma"`, `indicator_rolling` mit
 `"var"`, `"sd"` und `"zscore"`, `indicator_sharpe`, `indicator_variance_ratio`, `indicator_drawdown` mit
-`"max"` und `"ulcer"`, `indicator_regression`, `indicator_cci` und `indicator_cog`. Das ist gewollt: So
+`"max"` und `"ulcer"`, `indicator_regression`, `indicator_correlation`, `indicator_volatility` mit `"close"`,
+`indicator_bands` mit `"bollinger"`, `indicator_cci` und `indicator_cog`. Das ist gewollt: So
 summieren sich keine Rundungsfehler über die Reihe auf, und ein konstantes Fenster ergibt z. B. genau die Streuung 0
 (zwei Durchgänge je Fenster). Zehn Jahre Tagesdaten (2 520 Zeilen) mit `n = 252` kosten 1 bis 5 ms je Reihe; bei
 100 000 Zeilen und `n = 2500` sind es bis rund 2 s (z. B. `indicator_sharpe` 1,9 s,
@@ -503,6 +659,20 @@ macht nur seine Zeile NA), Ergebnis ab dem `n`-ten Wert. Eingabeform, Handelstag
 `indicator_ma`. Bei `"var"`, `"sd"` und `"zscore"` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei
 `indicator_ma`).
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_rolling -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`); beliebige Reihen, auch negative Werte.
+- `n`: Fenster in Handelstagen (ganze Zahl ≥ 1, bei `"var"`, `"sd"`, `"zscore"` ≥ 2); Standard 10 (TTR), bei
+  `"zscore"` Pflicht. Mit `cumulative = true` die Zahl der Werte, ab der ein Ergebnis steht.
+- `stat`: Pflicht: `"sum"`, `"mean"`, `"min"`, `"max"`, `"range"` (Maximum minus Minimum), `"var"`, `"sd"`,
+  `"zscore"` ((x_t - x̄)/s) oder `"wilder_sum"`.
+- `sample`: Nur `"var"`, `"sd"` (Standard `true`, TTR) und `"zscore"` (Pflicht): `true` = Stichprobe (Teiler n-1),
+  `false` = Population (Teiler n).
+- `cumulative`: Nur `"sum"`, `"mean"`, `"min"`, `"max"`: `true` = laufend über alle bisherigen Handelstage mit
+  endlichem Wert (wachsendes Fenster); `nothing` (Standard) bzw. `false` = gleitendes Fenster.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_rolling -->
+
 Standards je Statistik (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle drei
 Pflicht):
 
@@ -521,6 +691,19 @@ Pflicht):
 
 Bereiche: n: ganze Zahl ≥ 1 (sum, mean, min, max, range, wilder_sum); ganze Zahl ≥ 2 (var, sd, zscore); sample: true oder false; cumulative: true oder false.
 <!-- indikatoren.tsv: Ende indicator_rolling -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_rolling -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[1, 3, 2, 5, 4, NaN, 6, 8, 7]
+println(indicator_rolling(x; n = 3, stat = "mean"))
+println(indicator_rolling(x; n = 3, stat = "max"))
+println(indicator_rolling(x; n = 3, stat = "var", sample = true))
+println(indicator_rolling(x; n = 3, stat = "zscore", sample = true))
+println(indicator_rolling(x; n = 2, stat = "max", cumulative = true))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_rolling -->
 """
 function indicator_rolling(x = nothing; n = nothing, stat = nothing, sample = nothing, cumulative = nothing,
                            trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -543,6 +726,20 @@ Werten; `ties = "half"` `h = 0.5`, `"below"` `h = 0`; `current = "include"` Fens
 `"exclude"` die `n` Werte davor, wie Connors). Ordnungsstruktur (Fenwick-Baum über die Ränge), je Schritt O(log m);
 `-0` und `+0` gelten als gleich. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_quantile -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`); beliebige Reihen, auch negative Werte.
+- `n`: Fenster in Handelstagen (ganze Zahl ≥ 1); Standard je Statistik siehe Tabelle.
+- `stat`: Pflicht: `"median"`, `"quantile"`, `"mad"` oder `"percent_rank"`.
+- `prob`: Nur `"quantile"`: Wahrscheinlichkeit 0 ≤ p ≤ 1 (Standard 0,5, TA-Lib).
+- `constant`: Nur `"mad"`: Faktor > 0 (Standard 1,4826 wie R `mad()` und TTR).
+- `ties`: Nur `"percent_rank"`: `"half"` (Standard; gleiche Werte zählen halb) oder `"below"` (nur echt kleinere
+  zählen, wie Connors).
+- `current`: Nur `"percent_rank"`: `"include"` (Standard; Fenster der letzten `n` Werte mit dem aktuellen) oder
+  `"exclude"` (die `n` Werte davor, wie Connors).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_quantile -->
+
 Standards je Statistik (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle drei
 Pflicht):
 
@@ -556,6 +753,19 @@ Pflicht):
 
 Bereiche: n: ganze Zahl ≥ 1; prob: Zahl ≥ 0 und ≤ 1; constant: Zahl > 0; ties: einer von "half", "below"; current: einer von "include", "exclude".
 <!-- indikatoren.tsv: Ende indicator_quantile -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_quantile -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[1, 5, 3, 5, 2, 1, 1, 1, 1, 1]
+println(indicator_quantile(x; n = 4, stat = "median"))
+println(indicator_quantile(x; n = 4, stat = "quantile", prob = 0.25))
+println(indicator_quantile(x; n = 4, stat = "mad"))
+println(indicator_quantile(x; n = 4, stat = "percent_rank"))
+println(indicator_quantile(x; n = 3, stat = "percent_rank", ties = "below", current = "exclude"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_quantile -->
 """
 function indicator_quantile(x = nothing; n = nothing, stat = nothing, prob = nothing, constant = nothing,
                             ties = nothing, current = nothing, trading = nothing, data = nothing, columns = nothing,
@@ -575,7 +785,19 @@ Vergleichsreihe, bei einem Vektor `x` Zahlen gleicher Länge, bei einer Tabelle 
 `output`: `"cor"` (Pearson, Standard; auf `[-1, 1]` begrenzt; eine im Fenster konstante Reihe ergibt NA) oder `"cov"`
 (Stichprobe, Teiler `n - 1`, wie R `cov`). Zwei Durchgänge je Fenster wie die Varianz von `indicator_rolling`.
 Handelstage: Schnitt der Handelstage beider Reihen; ein `trading` gilt für beide. Eingabeform, fehlende Werte und
-Hinweise wie bei `indicator_ma`.
+Hinweise wie bei `indicator_ma`. Der Aufwand wächst mit Zeilen mal Fenster (Laufzeit bei `indicator_ma`).
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_correlation -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`).
+- `y`: Pflicht: Vergleichsreihe. Bei einem Vektor `x` ein Zahlenvektor gleicher Länge, bei einer Tabelle der Name
+  einer Kursspalte von `data`.
+- `output`: `"cor"` (Korrelation, Standard) oder `"cov"` (Kovarianz als Stichprobe, Teiler n - 1, wie R `cov()` und
+  TTR `runCov`).
+- `n`: Fenster in Handelstagen (ganze Zahl ≥ 2); Standard 10 (TTR).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`; ein `trading`
+  gilt für beide Reihen.
+<!-- indikatoren.tsv: Ende Argumente indicator_correlation -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
@@ -587,6 +809,17 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 Bereiche: y: Zahlenreihe; n: ganze Zahl ≥ 2.
 <!-- indikatoren.tsv: Ende indicator_correlation -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_correlation -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[1, 2, 4, 3, 5, 7, 6, 8]
+y = Float64[2, 1, 3, 5, 4, 6, 8, 7]
+println(indicator_correlation(x; y = y, n = 4))
+println(indicator_correlation(x; y = y, output = "cov", n = 4))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_correlation -->
 """
 function indicator_correlation(x = nothing; y = nothing, output = ("cor", "cov"), n = nothing, trading = nothing,
                                data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -609,24 +842,56 @@ Grenzfälle: flaches Fenster: Steigung 0, `"r2"`/`"t"` NA, `"clenow"` 0; konstan
 Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`. Der Aufwand wächst mit Zeilen mal Fenster (Laufzeit
 bei `indicator_ma`).
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_regression -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`).
+- `n`: Fenster in Handelstagen (ganze Zahl ≥ 2, bei `"t"` ≥ 3); Standard je Ausgabe siehe Tabelle.
+- `output`: Pflicht: `"value"` (Regressionswert am letzten Tag des Fensters), `"forecast"` (Prognose für den
+  nächsten Tag), `"angle"` (Winkel der Steigung in Grad), `"t"` (t-Wert der Steigung), `"slope"`, `"intercept"`,
+  `"r2"`, `"cor"` oder `"clenow"`.
+- `y`: `nothing` (Standard): Regression gegen die Zeit j = 0, …, n-1 (älteste Zeile 0). Sonst Vergleichsreihe
+  (Vektor gleicher Länge bzw. Name einer Kursspalte von `data`); dann nur `"t"`, `"slope"` (Beta), `"intercept"`
+  (Alpha), `"r2"` und `"cor"`.
+- `log`: `true`: Regression der Logarithmen (`x` und `y` müssen Kurse > 0 sein); `nothing` (Standard) bzw. `false`:
+  der Werte selbst. Nicht bei `"clenow"` (rechnet immer mit log x).
+- `ppy`: Nur `"clenow"`: Handelstage je Jahr; `nothing` (Standard) = aus den Daten (Zahl der Handelstage weniger
+  eins durch die Jahre der Datumsspanne). Bei einem Vektor Pflicht.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`; mit `y` wie bei
+  `indicator_correlation`.
+<!-- indikatoren.tsv: Ende Argumente indicator_regression -->
+
 Standards je Ausgabe (Wert des Erfinders, sonst TTR, sonst TA-Lib, 213 und 216; ohne alle drei
 Pflicht):
 
 <!-- indikatoren.tsv: Beginn indicator_regression -->
 | output | n | y | log | ppy | Quelle |
 |---|---|---|---|---|---|
-| "value" | 14 (TA-Lib) | – | nothing | – | Katalog §5.G (LINEARREG) |
-| "forecast" | 14 (TA-Lib) | – | nothing | – | Katalog §5.G (TSF) |
-| "angle" | 14 (TA-Lib) | – | nothing | – | Katalog §5.G (Grad) |
-| "t" | Pflicht | nothing | nothing | – | Skizze §1.1 |
-| "slope" | 14 (TA-Lib) | nothing | nothing | – | Skizze §1.1 |
-| "intercept" | 14 (TA-Lib) | nothing | nothing | – | Skizze §1.1 |
-| "r2" | Pflicht | nothing | nothing | – | Skizze §1.1 (Quadrat der Korrelation) |
+| "value" | 14 (TA-Lib) | – | nothing | – | LINEARREG |
+| "forecast" | 14 (TA-Lib) | – | nothing | – | TSF |
+| "angle" | 14 (TA-Lib) | – | nothing | – | Grad |
+| "t" | Pflicht | nothing | nothing | – | eigene Festlegung |
+| "slope" | 14 (TA-Lib) | nothing | nothing | – | eigene Festlegung |
+| "intercept" | 14 (TA-Lib) | nothing | nothing | – | eigene Festlegung |
+| "r2" | Pflicht | nothing | nothing | – | Quadrat der Korrelation |
 | "cor" | 20 (TTR) | nothing | nothing | – | Ehlers 2020 (CTI, Vorwert bei flachem Fenster, 212) |
-| "clenow" | 90 (eigene Festlegung) | – | – | nothing | Formelblatt §1.24 |
+| "clenow" | 90 (eigene Festlegung) | – | – | nothing | – |
 
 Bereiche: n: ganze Zahl ≥ 2 (value, forecast, angle, slope, intercept, r2, cor, clenow); ganze Zahl ≥ 3 (t); y: Zahlenreihe; log: true oder false; ppy: Zahl > 0.
 <!-- indikatoren.tsv: Ende indicator_regression -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_regression -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[10, 11, 13, 12, 14, 16, 15, 17, 18, 18]
+println(indicator_regression(x; n = 5, output = "value"))
+println(indicator_regression(x; n = 5, output = "slope"))
+println(indicator_regression(x; n = 5, output = "cor"))
+println(indicator_regression(x; n = 5, output = "clenow", ppy = 252))
+y = Float64[5, 6, 6, 7, 8, 9, 9, 10, 11, 12]
+println(indicator_regression(x; y = y, n = 5, output = "slope"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_regression -->
 """
 function indicator_regression(x = nothing; n = nothing, output = nothing, y = nothing, log = nothing, ppy = nothing,
                               trading = nothing, data = nothing, columns = nothing,
@@ -650,22 +915,43 @@ mit ihren Standards. `vol_n`: Nur `"vol"`: Fenster der Schwankung σ; `NULL` (St
 "tillson_gd"` oder `"tillson"`: Volumenfaktor wie in `indicator_ma`. `"return"`: D_t = x_t / MA_t − 1; `"ratio"`: x_t
 / MA_t (Kurse > 0, sonst Fehler; ein Mittel ≤ 0, möglich bei überschießenden Mitteln wie HMA oder DEMA, ergibt `NA`).
 `"vol"`: (x_t − MA_t) / σ_t mit σ_t = EMA der absoluten Kursänderungen |x_t − x_{t−1}| über `vol_n` Handelstage
-(Gewicht 2 / (vol_n + 1), Start mit dem Mittel der ersten `vol_n` Änderungen; Trendsignal nach Lempérière u. a. 2014,
-die den Wert von t − 1 handeln: dafür im Signal `lag = 1`); σ = 0 (keine Bewegung) ergibt 0. Werte ≤ 0 sind bei
+(Gewicht 2 / (vol_n + 1), Start mit dem Mittel der ersten `vol_n` Änderungen; Trendsignal angelehnt an Lempérière u. a. 2014 mit drei Unterschieden: das Mittel enthält den aktuellen Kurs, σ ist ein EMA mit Gewicht 2 / (n + 1), und vol_n ist vom Fenster des Mittels getrennt; genau entspricht es der Quelle mit `ma = "wilder"`, `vol_n` = 2n − 1, dem Ergebnis mal n / (n − 1) und `lag = 1` (die Quelle handelt den Wert von t − 1); σ = 0 (keine Bewegung) ergibt 0. Werte ≤ 0 sind bei
 `"vol"` erlaubt. Ohne Erfinderwert sind `n`, `unit` und `ma` Pflicht. Fehlende Werte, Anlauf und
 Hinweise wie bei `indicator_ma`.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_distance -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Pflicht: Fenster des Mittels in Handelstagen (ganze Zahl ≥ 1; bei `ma = "hma"` ≥ 2).
+- `unit`: Pflicht: `"return"` (x / MA − 1, Anteil), `"ratio"` (x / MA) oder `"vol"` ((x − MA) / σ).
+- `ma`: Pflicht: Art des Mittels, ein Wert von `method` in `indicator_ma`; die übrigen Argumente von `indicator_ma`
+  gelten mit ihren Standards.
+- `vol_n`: Nur `"vol"`: Fenster der Schwankung σ; `nothing` (Standard) = `n`.
+- `v`: Nur mit `ma = "tillson_gd"` oder `"tillson"`: Volumenfaktor wie in `indicator_ma`.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_distance -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_distance -->
 | unit | n | ma | vol_n | v | Quelle |
 |---|---|---|---|---|---|
-| "return" | Pflicht | Pflicht | – | nothing | Katalog §5.B (Abstand als Anteil) |
-| "ratio" | Pflicht | Pflicht | – | nothing | Katalog §5.B |
-| "vol" | Pflicht | Pflicht | nothing | nothing | Lempérière u. a. 2014 (Katalog §5.B) |
+| "return" | Pflicht | Pflicht | – | nothing | Abstand als Anteil |
+| "ratio" | Pflicht | Pflicht | – | nothing | – |
+| "vol" | Pflicht | Pflicht | nothing | nothing | angelehnt an Lempérière u. a. 2014 |
 
 Bereiche: n: ganze Zahl ≥ 1; ma: einer von "sma", "wma", "alma", "ema", "wilder", "dema", "tema", "tillson_gd", "tillson", "hma", "zlema", "median"; vol_n: ganze Zahl ≥ 1; v: Zahl.
 <!-- indikatoren.tsv: Ende indicator_distance -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_distance -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = 100 .* cumprod(1 .+ Float64[0, 0.01, -0.02, 0.015, 0.005, -0.01, 0.02, 0.01, 0.004, -0.006])
+println(indicator_distance(x; n = 4, unit = "return", ma = "sma"))
+println(indicator_distance(x; n = 3, unit = "vol", ma = "ema"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_distance -->
 """
 function indicator_distance(x = nothing; n = nothing, unit = nothing, ma = nothing, vol_n = nothing, v = nothing,
                    trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -688,16 +974,38 @@ beginnt in Zeile `slow` eines Abschnitts, `signal` und `hist` in Zeile `slow + s
 `TTR::MACD` liefert standardmäßig den PPO (`percent = TRUE`); hier ist `scale = "price"` der Standard. Fehlende
 Werte, Anlauf und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_macd -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `fast`, `slow`: Fenster des schnellen und des langsamen Mittels (Standard 12 und 26, TTR); `fast < slow`.
+- `scale`: `"price"` (Standard; M = MA_fast − MA_slow in Kurseinheiten, APO) oder `"percent"` (PPO: M = 100 (MA_fast
+  / MA_slow − 1), Kurse > 0).
+- `signal`: Fenster der Signallinie (Standard 9, TTR).
+- `ma`: Art der Mittel: `"ema"` (Standard, Appel), `"sma"` oder `"wilder"`; gilt für alle drei Mittel.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_macd -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_macd -->
 | scale | fast | slow | signal | ma | Quelle |
 |---|---|---|---|---|---|
-| "price" | 12 (TTR) | 26 (TTR) | 9 (TTR) | "ema" (Erfinder) | Appel 1979 (Katalog §5.B) |
-| "percent" | 12 (TTR) | 26 (TTR) | 9 (TTR) | "ema" (Erfinder) | Katalog §5.B (PPO) |
+| "price" | 12 (TTR) | 26 (TTR) | 9 (TTR) | "ema" (Erfinder) | Appel 1979 |
+| "percent" | 12 (TTR) | 26 (TTR) | 9 (TTR) | "ema" (Erfinder) | PPO |
 
 Bereiche: fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1; ma: einer von "ema", "sma", "wilder".
 <!-- indikatoren.tsv: Ende indicator_macd -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_macd -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 80)))
+println(indicator_macd(x))
+println(indicator_macd(x; scale = "percent"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_macd -->
 """
 function indicator_macd(x = nothing; fast = nothing, scale = ("price", "percent"), slow = nothing, signal = nothing, ma = nothing,
                trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -716,15 +1024,33 @@ gestartet; TRIX_t = E3_t / E3_{t−1} − 1 als Anteil (TTR und TA-Lib rechnen i
 100). Kurse > 0. Erster Wert in Zeile 3 (n − 1) + 2 eines Abschnitts. Fehlende Werte, Anlauf und Hinweise wie bei
 `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_trix -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster der drei exponentiellen Mittel (Standard 20, TTR).
+- `signal`: Fenster der Signallinie (exponentielles Mittel der TRIX-Werte; Standard 9, TTR).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_trix -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_trix -->
 | Methode | n | signal | Quelle |
 |---|---|---|---|
-| "trix" | 20 (TTR) | 9 (TTR) | Hutson 1983 (Katalog §5.B) |
+| "trix" | 20 (TTR) | 9 (TTR) | Hutson 1983 |
 
 Bereiche: n: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_trix -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_trix -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 80)))
+println(indicator_trix(x; n = 5, signal = 3))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_trix -->
 """
 function indicator_trix(x = nothing; n = nothing, signal = nothing,
                trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -738,7 +1064,7 @@ end
 
 Änderungsrate (Momentum) (Indikatorbibliothek; R `indicator_roc`). Änderungsrate über einen Rückblick in Handelstagen
 oder Kalendermonaten: Rendite, Log-Rendite, Differenz oder ihr Vorzeichen (Zeitreihen-Momentum). `n`: Rückblick
-(Standard 1, TTR), in der Einheit `unit`. `type`: `"return"` (Standard; a / b − 1 als Anteil), `"log"` (log(a / b)),
+(Standard 1, TTR), in der Einheit `unit`. `type`: `"return"` (Standard; (a − b) / b als Anteil), `"log"` (log(a / b)),
 `"diff"` (a − b) oder `"sign"` (Vorzeichen der Rendite: 1, 0, −1; Moskowitz, Ooi und Pedersen 2012). `skip`:
 Ausgelassene jüngste Zeit (0 ≤ `skip` < `n`; `NULL` = 0): a ist der Kurs `skip` Einheiten zurück (z. B. 12-1-Momentum
 nach Jegadeesh und Titman: `n = 12, skip = 1, unit = "months"`). `unit`: `"rows"` (Standard; Handelstage), `"days"`
@@ -748,23 +1074,47 @@ Datum). Mit `unit = "rows"` und `"days"` ist b = x_{t−n} und a = x_{t−skip},
 Mit `"months"` ist b der Kurs des letzten Handelstags mit Datum am oder vor dem Tag n Monate zuvor
 (wie `momentum_score`: gleicher Tag, auf das Monatsende begrenzt, 31.03. minus 1 Monat = 29.02.), ebenso a mit `skip`.
 Liegt dieser Tag vor dem Beginn der Daten oder vor einer Lücke aus fehlenden Werten, steht `NA`.
-`indicator_roc(data = d, columns = "a", n = 1, unit = "months")` ist auf Handelstagsdaten Bit für Bit gleich
-`momentum_score(d, "a", lookbacks = 1)`. `"return"`, `"log"` und `"sign"` brauchen Kurse > 0; `"diff"` gilt für jede
+`indicator_roc(data = d, columns = "a", n = 1, unit = "months")` ist auf Handelstagsdaten gleich
+`momentum_score(d, "a", lookbacks = 1)` bis auf die letzte Stelle (Rundung: `indicator_roc` rechnet (a − b) / b,
+`momentum_score` a / b − 1). `"return"`, `"log"` und `"sign"` brauchen Kurse > 0; `"diff"` gilt für jede
 Reihe. Abweichung zu TTR: `TTR::ROC` rechnet standardmäßig stetig (`type = "continuous"`, hier `"log"`). Fehlende Werte,
 Anlauf und Hinweise wie bei `indicator_ma`.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_roc -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Rückblick (Standard 1, TTR), in der Einheit `unit`.
+- `type`: `"return"` (Standard; (a − b) / b als Anteil), `"log"` (log(a / b)), `"diff"` (a − b) oder `"sign"`
+  (Vorzeichen der Rendite: 1, 0, −1; Moskowitz, Ooi und Pedersen 2012).
+- `skip`: Ausgelassene jüngste Zeit (0 ≤ `skip` < `n`; `nothing` = 0): a ist der Kurs `skip` Einheiten zurück (z. B.
+  12-1-Momentum nach Jegadeesh und Titman: `n = 12, skip = 1, unit = "months"`).
+- `unit`: `"rows"` (Standard; Handelstage), `"days"` (ebenfalls Handelstage, wie `momentum_score`) oder `"months"`
+  (Kalendermonate; nur mit Tabelle, Datum).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_roc -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_roc -->
 | type | n | skip | unit | Quelle |
 |---|---|---|---|---|
-| "return" | 1 (TTR) | nothing | "rows" (Skizze) | Katalog §5.C |
-| "log" | 1 (TTR) | nothing | "rows" (Skizze) | Katalog §5.C |
-| "diff" | 1 (TTR) | nothing | "rows" (Skizze) | Katalog §5.C |
-| "sign" | 1 (TTR) | nothing | "rows" (Skizze) | Moskowitz, Ooi, Pedersen 2012 |
+| "return" | 1 (TTR) | nothing | "rows" (eigene Festlegung) | – |
+| "log" | 1 (TTR) | nothing | "rows" (eigene Festlegung) | – |
+| "diff" | 1 (TTR) | nothing | "rows" (eigene Festlegung) | – |
+| "sign" | 1 (TTR) | nothing | "rows" (eigene Festlegung) | Moskowitz, Ooi, Pedersen 2012 |
 
 Bereiche: n: ganze Zahl ≥ 1; skip: ganze Zahl ≥ 0; unit: einer von "rows", "days", "months".
 <!-- indikatoren.tsv: Ende indicator_roc -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_roc -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[100, 101, 99, 102, 104, 103, 105]
+println(indicator_roc(x; n = 2))
+println(indicator_roc(x; n = 3, skip = 1, type = "sign"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_roc -->
 """
 function indicator_roc(x = nothing; n = nothing, type = ("return", "log", "diff", "sign"), skip = nothing, unit = nothing,
               trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -789,18 +1139,46 @@ benachbarter Stufen, RSI = 100 CU / (CU + CD). Die Stufen starten im Gleichgewic
 (eigene Festlegung; Ehlers startet mit 0). Bei CU + CD = 0 bleibt der Vorwert stehen (Ehlers), ohne
 Vorwert `NA`. Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_rsi -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster in Änderungen (Standard 14, Wilder und Chande); nicht für `"ehlers"`.
+- `method`: `"wilder"` (Standard), `"cutler"` (einfache Summen), `"chande"` (Chande Momentum Oscillator, −100 bis
+  100) oder `"ehlers"` (Laguerre-RSI).
+- `gamma`: Nur `"ehlers"`: Dämpfung 0 ≤ γ < 1 (Standard 0,5, Ehlers 2004).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_rsi -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_rsi -->
 | method | n | gamma | Quelle |
 |---|---|---|---|
 | "wilder" | 14 (Erfinder) | – | Wilder 1978 |
-| "cutler" | 14 (Erfinder) | – | Cutler (Katalog §5.C) |
+| "cutler" | 14 (Erfinder) | – | Cutler |
 | "chande" | 14 (Erfinder) | – | Chande & Kroll 1994 (CMO) |
-| "ehlers" | – | 0.5 (Erfinder) | Ehlers 2004 (Laguerre-RSI, Formelblatt §1.14) |
+| "ehlers" | – | 0.5 (Erfinder) | Ehlers 2004 (Laguerre-RSI) |
 
 Bereiche: n: ganze Zahl ≥ 1; gamma: Zahl ≥ 0 und < 1.
 <!-- indikatoren.tsv: Ende indicator_rsi -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_rsi -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 60)))
+println(indicator_rsi(x))
+println(indicator_rsi(x; method = "chande"))
+println(indicator_rsi(x; method = "ehlers"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_rsi -->
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Ohne Kursänderung (Wilder) übernimmt der RSI den Vortageswert (mathematisch gleich; bis 1.6.6 Rundungsrauschen, das
+die Stochastik auf dem RSI zwischen 0 und 100 springen ließ); auf einem flachen Abschnitt ist die Stochastik auf dem
+RSI damit 50. Nach Ehlers gilt ein Abstand zweier Stufen im Rundungsrauschen (relativ höchstens 1e-13) als 0, also der
+Vorwert; ohne Vorwert (Kurs seit Beginn ohne Bewegung) NA mit Hinweis.
 """
 function indicator_rsi(x = nothing; n = nothing, method = ("wilder", "cutler", "chande", "ehlers"), gamma = nothing,
               trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -825,16 +1203,41 @@ von s (Kurs bzw. RSI); `k` = einfaches Mittel von K über `smooth_k`, `d` = einf
 gleich der Verkettung `indicator_stochastic(indicator_rsi(x, n = rsi_n), …)`. Fehlende Werte, Anlauf und Hinweise wie
 bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_stochastic -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster für Hoch und Tief in Handelstagen (ganze Zahl ≥ 2; Standard 14, TTR).
+- `scale`: `"percent"` (Standard; Ausgabe `k`, `d` von 0 bis 100) oder `"williams"` (%R von −100 bis 0, ungeglättet,
+  Vektor).
+- `smooth_k`: Glättung von %K (einfaches Mittel; Standard 3, TTR); bei `"williams"` nur 1.
+- `smooth_d`: Nur `"percent"`: Glättung von %D (Standard 3, TTR).
+- `source`: `"price"` (Standard) oder `"rsi"` (Stochastik des Wilder-RSI, Chande und Kroll).
+- `rsi_n`: Nur mit `source = "rsi"`: Fenster des RSI; `nothing` (Standard) = `n`.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_stochastic -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_stochastic -->
 | scale | n | smooth_k | smooth_d | source | rsi_n | Quelle |
 |---|---|---|---|---|---|---|
-| "percent" | 14 (TTR) | 3 (TTR) | 3 (TTR) | "price" (Skizze) | nothing | Lane (Katalog §5.C) |
-| "williams" | 14 (TTR) | 1 (TTR) | – | "price" (Skizze) | nothing | Williams (Katalog §5.C) |
+| "percent" | 14 (TTR) | 3 (TTR) | 3 (TTR) | "price" (eigene Festlegung) | nothing | Lane |
+| "williams" | 14 (TTR) | 1 (TTR) | – | "price" (eigene Festlegung) | nothing | Williams |
 
 Bereiche: n: ganze Zahl ≥ 2; smooth_k: ganze Zahl ≥ 1; smooth_d: ganze Zahl ≥ 1; source: einer von "price", "rsi"; rsi_n: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_stochastic -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_stochastic -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 60)))
+println(indicator_stochastic(x))
+println(indicator_stochastic(x; scale = "williams"))
+println(indicator_stochastic(x; source = "rsi"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_stochastic -->
 """
 function indicator_stochastic(x = nothing; n = nothing, scale = ("percent", "williams"), smooth_k = nothing, smooth_d = nothing, source = nothing, rsi_n = nothing,
                      trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -855,6 +1258,15 @@ steigendem (+1, +2, …) bzw. fallendem Kurs (−1, −2, …), unverändert 0, 
 mit `ties = "below"`, `current = "exclude"`). Kurse > 0. Erster Wert in Zeile `n_rank` + 2; konstanter Kurs: (50 + 50
 + 0) / 3. Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_connors_rsi -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n_rsi`: Fenster des RSI der Kurse (Standard 3, Connors).
+- `n_streak`: Fenster des RSI der Serienlänge (Standard 2, Connors).
+- `n_rank`: Zahl der vorherigen Renditen für den Perzentilrang (Standard 100, Connors).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_connors_rsi -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_connors_rsi -->
@@ -864,6 +1276,16 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 Bereiche: n_rsi: ganze Zahl ≥ 1; n_streak: ganze Zahl ≥ 1; n_rank: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_connors_rsi -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_connors_rsi -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 150)))
+println(indicator_connors_rsi(x))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_connors_rsi -->
 """
 function indicator_connors_rsi(x = nothing; n_rsi = nothing, n_streak = nothing, n_rank = nothing,
                       trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -882,6 +1304,15 @@ Erfinderwert). TSI = 100 EMA_short(EMA_long(Δ)) / EMA_short(EMA_long(|Δ|)) mit
 Stufe mit dem Mittel ihrer ersten Werte; −100 bis 100. Nenner 0 (keine Bewegung): 0. Erster Wert in Zeile `long +
 short` eines Abschnitts (38 bei 25/13). Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_tsi -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `long`: Fenster der ersten Glättung (Standard 25, Blau).
+- `short`: Fenster der zweiten Glättung (Standard 13, Blau).
+- `signal`: Pflicht: Fenster der Signallinie (exponentielles Mittel der TSI-Werte; ohne Erfinderwert).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_tsi -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_tsi -->
@@ -891,6 +1322,16 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 Bereiche: long: ganze Zahl ≥ 1; short: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_tsi -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_tsi -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 80)))
+println(indicator_tsi(x; signal = 7))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_tsi -->
 """
 function indicator_tsi(x = nothing; long = nothing, short = nothing, signal = nothing,
               trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -908,6 +1349,14 @@ absolute Abweichung der `n` Werte des Fensters vom SMA. Der typische Preis (H + 
 Kurs (wie TTR mit einer Spalte). Konstantes Fenster: 0 (wie TA-Lib; TTR liefert `NaN`). Fehlende Werte, Anlauf und
 Hinweise wie bei `indicator_ma`. Der Aufwand wächst mit Zeilen mal Fenster (Laufzeit bei `indicator_ma`).
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_cci -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster in Handelstagen (ganze Zahl ≥ 2; Standard 20, TTR).
+- `c`: Skalenfaktor > 0 (Standard 0,015, Lambert).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_cci -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_cci -->
@@ -917,6 +1366,16 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 Bereiche: n: ganze Zahl ≥ 2; c: Zahl > 0.
 <!-- indikatoren.tsv: Ende indicator_cci -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_cci -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 40)))
+println(indicator_cci(x))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_cci -->
 """
 function indicator_cci(x = nothing; n = nothing, c = nothing,
               trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -932,20 +1391,39 @@ Schaff Trend Cycle (Indikatorbibliothek; R `indicator_schaff`). Schaff Trend Cyc
 exponentiellen Mittel des MACD (Standard 23 und 50, Schaff); `fast < slow`. `cycle`: Fenster der beiden
 Stochastik-Stufen (Standard 10, Schaff). `factor`: Glättungsfaktor 0 < f ≤ 1 (Standard 0,5, Schaff). MACD = EMA_fast
 − EMA_slow; Frac1 = 100 (MACD − min) / (max − min) über `cycle` Werte, bei Spanne 0 der Vorwert (Start 0; Schaff); PF
-= PF + f (Frac1 − PF), Start mit dem ersten Frac1; dieselbe Stufe auf PF ergibt den STC (Formelblatt §1.15). Die
+= PF + f (Frac1 − PF), Start mit dem ersten Frac1; dieselbe Stufe auf PF ergibt den STC. Die
 exponentiellen Mittel starten wie alle der Bibliothek mit dem Mittel der ersten Werte (wie TA-Lib; Schaffs
 EasyLanguage-Code startet mit dem ersten Kurs); der Unterschied klingt ab. Erster Wert in Zeile `slow + 2 (cycle −
 1)` eines Abschnitts. Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_schaff -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `fast`, `slow`: Fenster der exponentiellen Mittel des MACD (Standard 23 und 50, Schaff); `fast < slow`.
+- `cycle`: Fenster der beiden Stochastik-Stufen (Standard 10, Schaff).
+- `factor`: Glättungsfaktor 0 < f ≤ 1 (Standard 0,5, Schaff).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_schaff -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_schaff -->
 | Methode | fast | slow | cycle | factor | Quelle |
 |---|---|---|---|---|---|
-| "schaff" | 23 (Erfinder) | 50 (Erfinder) | 10 (Erfinder) | 0.5 (Erfinder) | Schaff 2008 (Formelblatt §1.15) |
+| "schaff" | 23 (Erfinder) | 50 (Erfinder) | 10 (Erfinder) | 0.5 (Erfinder) | Schaff 2008 |
 
 Bereiche: fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; cycle: ganze Zahl ≥ 1; factor: Zahl > 0 und ≤ 1.
 <!-- indikatoren.tsv: Ende indicator_schaff -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_schaff -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 120)))
+println(indicator_schaff(x))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_schaff -->
 """
 function indicator_schaff(x = nothing; fast = nothing, slow = nothing, cycle = nothing, factor = nothing,
                  trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -970,22 +1448,50 @@ des Rangs in Handelstagen; `NULL` (Standard) = alle bisherigen Werte (expandiere
 Zeile n + 1. `"ewma"`: σ²_t = (1 − λ) r²_t + λ σ²_{t−1} mit σ²_1 = r²_1 (RiskMetrics 1996, Tab. 5.3; Mittel 0),
 Ausgabe √ppy · σ_t ab der ersten Rendite; RiskMetrics nennt bei λ = 0,94 etwa 75 wirksame Tage. `"chaikin"`: E_t /
 E_{t−roc_n} − 1 mit E = EMA_n(|Δ|) (Start Mittel der ersten n Änderungen; eigene Abwandlung: Chaikin nutzt die Spanne
-H − L, Formelblatt §1.17), Anteil; E_{t−roc_n} = 0 ergibt `NA`; Werte ≤ 0 erlaubt. `output = "percentile"`:
+H − L), Anteil; E_{t−roc_n} = 0 ergibt `NA`; Werte ≤ 0 erlaubt. `output = "percentile"`:
 Perzentilrang mit halbem Gleichstand und aktuellem Wert wie `indicator_quantile` mit `stat = "percent_rank"`;
 konstante Volatilität 50. Ergebnisse als Anteil p. a. (0,2 = 20 %). Abweichung zu TTR: `TTR::volatility` nimmt N =
-260 und n − 1 Renditen. Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`.
+260 und n − 1 Renditen. Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`. Bei `"close"` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei `indicator_ma`).
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_volatility -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: `"close"`: Zahl der Renditen im Fenster (ganze Zahl ≥ 2; Standard 10, TTR); `"chaikin"`: Fenster der Glättung
+  (Standard 10, TTR).
+- `method`: `"close"` (Standard), `"ewma"` oder `"chaikin"`.
+- `lambda`: Nur `"ewma"`: Gewicht des Vorwerts 0 < λ < 1 (Standard 0,94, RiskMetrics Tagesdaten).
+- `roc_n`: Nur `"chaikin"`: Rückblick der Änderungsrate (Standard 10, TTR).
+- `output`: `"vol"` (Standard) oder `"percentile"` (Perzentilrang 0 bis 100 der Volatilität).
+- `regime_n`: Nur mit `"percentile"`: Fenster des Rangs in Handelstagen; `nothing` (Standard) = alle bisherigen
+  Werte (expandierend, wie `tactical_conditional_volatility`).
+- `ppy`: Nur `"close"` und `"ewma"`: Handelstage je Jahr zur Annualisierung; `nothing` (Standard) = aus den Daten
+  (Tabelle), bei einem Vektor Pflicht.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_volatility -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_volatility -->
 | method | n | lambda | roc_n | output | regime_n | ppy | Quelle |
 |---|---|---|---|---|---|---|---|
-| "close" | 10 (TTR) | – | – | "vol" (Skizze) | nothing | nothing | Katalog §5.D |
-| "ewma" | – | 0.94 (Erfinder) | – | "vol" (Skizze) | nothing | nothing | RiskMetrics 1996 |
-| "chaikin" | 10 (TTR) | – | 10 (TTR) | "vol" (Skizze) | nothing | – | Chaikin (eigene Abwandlung, Formelblatt §1.17) |
+| "close" | 10 (TTR) | – | – | "vol" (eigene Festlegung) | nothing | nothing | – |
+| "ewma" | – | 0.94 (Erfinder) | – | "vol" (eigene Festlegung) | nothing | nothing | RiskMetrics 1996 |
+| "chaikin" | 10 (TTR) | – | 10 (TTR) | "vol" (eigene Festlegung) | nothing | – | Chaikin (eigene Abwandlung) |
 
 Bereiche: n: ganze Zahl ≥ 2 (close); ganze Zahl ≥ 1 (chaikin); lambda: Zahl > 0 und < 1; roc_n: ganze Zahl ≥ 1; output: einer von "vol", "percentile"; regime_n: ganze Zahl ≥ 1; ppy: Zahl > 0.
 <!-- indikatoren.tsv: Ende indicator_volatility -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_volatility -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 300)))
+println(indicator_volatility(x; n = 20, ppy = 252))
+println(indicator_volatility(x; method = "ewma", ppy = 252))
+println(indicator_volatility(x; n = 20, ppy = 252, output = "percentile", regime_n = 100))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_volatility -->
 """
 function indicator_volatility(x = nothing; n = nothing, method = ("close", "ewma", "chaikin"), lambda = nothing, roc_n = nothing, output = nothing, regime_n = nothing, ppy = nothing,
                      trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -1000,10 +1506,18 @@ end
 Average True Range auf Schlusskursen (Indikatorbibliothek; R `indicator_atr`). True Range und Average True Range nach Wilder auf Schlusskursen. `n`: Nur `"atr"` und `"natr"`: Fenster der
 Wilder-Glättung (Standard 14, Wilder). `output`: `"atr"` (Standard), `"tr"` (True Range) oder `"natr"` (ATR relativ
 zum Kurs, Anteil). Auf Schlusskursen ist die True Range TR_t = |x_t − x_{t−1}| (eine untere Schranke der echten True
-Range; die ATR ist etwa halb so groß wie mit Hoch und Tief, Katalog §3.1). ATR = Wilder-Glättung der TR (wie
+Range; die ATR ist etwa halb so groß wie mit Hoch und Tief). ATR = Wilder-Glättung der TR (wie
 `indicator_ma` mit `method = "wilder"`, Start mit dem Mittel der ersten `n` Werte), erster Wert in Zeile n + 1.
 `"natr"` = ATR / x als Anteil (TA-Lib `NATR` in Prozent), Kurse > 0. Konstanter Kurs: 0. Fehlende Werte, Anlauf und
 Hinweise wie bei `indicator_ma`.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_atr -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Nur `"atr"` und `"natr"`: Fenster der Wilder-Glättung (Standard 14, Wilder).
+- `output`: `"atr"` (Standard), `"tr"` (True Range) oder `"natr"` (ATR relativ zum Kurs, Anteil).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_atr -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
@@ -1012,10 +1526,20 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 |---|---|---|
 | "atr" | 14 (Erfinder) | Wilder 1978 |
 | "tr" | – | Wilder 1978 |
-| "natr" | 14 (Erfinder) | Katalog §5.D (TA-Lib) |
+| "natr" | 14 (Erfinder) | TA-Lib |
 
 Bereiche: n: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_atr -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_atr -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[100, 101, 99, 102, 104, 103, 105, 104]
+println(indicator_atr(x; n = 3))
+println(indicator_atr(x; output = "tr"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_atr -->
 """
 function indicator_atr(x = nothing; n = nothing, output = ("atr", "tr", "natr"),
               trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -1039,20 +1563,46 @@ Band ± k ATR (ATR auf Schlusskursen wie `indicator_atr`, etwa halb so groß wie
 vergleichbare Breite k etwa verdoppeln). Donchian: oben max_n x, unten min_n x, Mitte (oben + unten) / 2. Hüllkurve:
 Mitte (1 ± k), Kurse > 0. `pctb` = (x_t − unten) / (oben − unten) (Breite 0: 0,5), `width` = (oben − unten) / Mitte
 (Mitte ≤ 0: `NA`), beide mit dem Kurs der Zeile t und dem Band aus Zeile t − `lag`. Die Mitte nutzt die Standards von
-`indicator_ma` für die übrigen Argumente. Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`.
+`indicator_ma` für die übrigen Argumente. Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`. Bei `"bollinger"` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei `indicator_ma`).
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_bands -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster in Handelstagen; Standard je Typ siehe Tabelle (Bollinger ≥ 2).
+- `type`: Pflicht: `"bollinger"`, `"keltner"`, `"donchian"` oder `"envelope"`.
+- `k`: Breite: Bollinger in Standardabweichungen (Standard 2), Keltner in ATR (Standard 2, TTR), Hüllkurve als
+  Anteil der Mitte (Pflicht, z. B. 0,05); k ≥ 0; nicht für Donchian.
+- `atr_n`: Nur Keltner: Fenster der ATR; `nothing` (Standard) = `n`.
+- `ma`: Art der Mitte wie `method` in `indicator_ma`: Bollinger `"sma"` (Standard), Keltner `"ema"` (Standard),
+  Hüllkurve Pflicht; nicht für Donchian.
+- `lag`: Band aus den Zeilen bis t − `lag` (Handelstage, Standard 0); mit `lag = 1` kann der Kurs das Band (z. B.
+  das Donchian-Hoch) überschreiten.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_bands -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_bands -->
 | type | n | k | atr_n | ma | lag | Quelle |
 |---|---|---|---|---|---|---|
-| "bollinger" | 20 (Erfinder) | 2 (Erfinder) | – | "sma" (Erfinder) | 0 (Skizze) | Bollinger 2001 |
-| "keltner" | 20 (TTR) | 2 (TTR) | nothing | "ema" (TTR) | 0 (Skizze) | Keltner 1960 (moderne Form) |
-| "donchian" | 10 (TTR) | – | – | – | 0 (Skizze) | Katalog §5.D |
-| "envelope" | Pflicht | Pflicht | – | Pflicht | 0 (Skizze) | Katalog §5.B |
+| "bollinger" | 20 (Erfinder) | 2 (Erfinder) | – | "sma" (Erfinder) | 0 (eigene Festlegung) | Bollinger 2001 |
+| "keltner" | 20 (TTR) | 2 (TTR) | nothing | "ema" (TTR) | 0 (eigene Festlegung) | Keltner 1960 (moderne Form) |
+| "donchian" | 10 (TTR) | – | – | – | 0 (eigene Festlegung) | – |
+| "envelope" | Pflicht | Pflicht | – | Pflicht | 0 (eigene Festlegung) | – |
 
 Bereiche: n: ganze Zahl ≥ 2 (bollinger); ganze Zahl ≥ 1 (keltner, donchian, envelope); k: Zahl ≥ 0; atr_n: ganze Zahl ≥ 1; ma: einer von "sma", "wma", "alma", "ema", "wilder", "dema", "tema", "tillson_gd", "tillson", "hma", "zlema", "median"; lag: ganze Zahl ≥ 0.
 <!-- indikatoren.tsv: Ende indicator_bands -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_bands -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 60)))
+println(indicator_bands(x; type = "bollinger"))
+println(indicator_bands(x; type = "donchian", lag = 1))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_bands -->
 """
 function indicator_bands(x = nothing; n = nothing, type = nothing, k = nothing, atr_n = nothing, ma = nothing, lag = nothing,
                 trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -1077,16 +1627,36 @@ L_t; abwärts (−1) U_t, Umkehr bei x_t > U_t. Bei Gleichheit von Kurs und Stop
 ersten Kursänderung ungleich 0 im Abschnitt (ohne Änderung aufwärts). Auf einem konstanten Abschnitt (ATR 0) liegt der
 Stopp auf dem Kurs, und die Richtung bleibt (wie TA-Lib). Fehlende Werte, Anlauf und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_stop -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster der ATR (und des Hochs beim Chandelier); Standard 22 (Chandelier) bzw. 10 (Supertrend).
+- `type`: Pflicht: `"chandelier"` oder `"supertrend"`.
+- `k`: Vielfaches der ATR, k > 0 (Standard 3).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_stop -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_stop -->
 | type | n | k | Quelle |
 |---|---|---|---|
-| "chandelier" | 22 (eigene Festlegung) | 3 (eigene Festlegung) | LeBeau (Formelblatt §1.18) |
-| "supertrend" | 10 (eigene Festlegung) | 3 (eigene Festlegung) | Seban (Formelblatt §1.11) |
+| "chandelier" | 22 (eigene Festlegung) | 3 (eigene Festlegung) | LeBeau |
+| "supertrend" | 10 (eigene Festlegung) | 3 (eigene Festlegung) | Seban |
 
 Bereiche: n: ganze Zahl ≥ 1; k: Zahl > 0.
 <!-- indikatoren.tsv: Ende indicator_stop -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_stop -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* cumprod(1 .+ (0 .+ 0.01 .* randn(rng, 60)))
+println(indicator_stop(x; type = "chandelier"))
+println(indicator_stop(x; type = "supertrend"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_stop -->
 """
 function indicator_stop(x = nothing; n = nothing, type = nothing, k = nothing,
                trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -1100,6 +1670,19 @@ end
 Handelstage einer Kursspalte (R `series_trading_days`): `Vector{Bool}` je Zeile (`true` = Handelstag), dieselbe Maske
 wie die Indikatoren für diese Spalte (Stufen und Hinweise wie bei `indicator_ma`), zum Weitergeben an Indikatoren auf
 Vektoren (`trading =`). Für abgeleitete Reihen dieselbe Maske übergeben.
+
+# Argumente
+- `data`: Tabelle (RFrame) mit Datumsspalte `date`.
+- `column`: Name einer Kursspalte.
+- `trading_days`: `"auto"` (Standard), `"filled"` oder `"all"` wie bei `indicator_ma`.
+
+
+# Beispiel
+```julia
+using SimLev, Dates
+d = RFrame("date" => Date(2024, 1, 5) .+ Day.(0:9), "spx" => Float64[100, 100, 100, 101, 102, 103, 104, 105, 105, 105])
+println(series_trading_days(d, "spx"))
+```
 """
 function series_trading_days(data, column; trading_days = ("auto", "filled", "all"))
     @nospecialize
@@ -1112,17 +1695,23 @@ function series_trading_days(data, column; trading_days = ("auto", "filled", "al
     trading_days = String(chk_choice(_choice_std(trading_days, _TD), fn, "trading_days", _TD))
     nr = nrow(data)
     nr == 0 && return Bool[]
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    data, _o = SimLev.DataPrep._sl_sort_rows(data, fn)
+    _o === nothing || return SimLev.DataPrep._sl_zurueck(series_trading_days(data, column; trading_days = trading_days), _o)
     day = _tage(DP._e5_data_dates(data, fn, fn * ": data\$date"))
     xv = DP._as_numeric(data[column])
     mask, _, _ = _spalte_maske(fn, column, xv, data, day, trading_days)
     return Bool[v != 0 for v in mask]
 end
 
-"Nur für Proben und Gleichlauf: Handelstage, Zähler und ppy einer Spalte direkt aus dem Kern (R `.ind_mask`)."
-function _ind_mask(x; filled = nothing, day = nothing, mode = "auto")
+"""
+Nur für Proben und Gleichlauf: Handelstage, Zähler und ppy einer Spalte direkt aus dem Kern (R `.ind_mask`; seit 1.6.7
+mit `regel` "keine", "wert", "positiv"). Zähler wie bis 1.6.6 die ersten fünf (ohne die Zeilen ohne Wert).
+"""
+function _ind_mask(x; filled = nothing, day = nothing, mode = "auto", regel = "keine")
     mask, cn, ppy = _mask(DP._as_numeric(x), filled === nothing ? nothing : Vector{Bool}(filled),
-                          day === nothing ? nothing : Vector{Float64}(day), _MASK[mode])
-    return (mask = mask === nothing ? nothing : Bool[v != 0 for v in mask], counts = Float64.(cn), ppy = ppy)
+                          day === nothing ? nothing : Vector{Float64}(day), _MASK[mode], _HANDEL[regel])
+    return (mask = mask === nothing ? nothing : Bool[v != 0 for v in mask], counts = Float64.(cn[1:5]), ppy = ppy)
 end
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1144,10 +1733,12 @@ end
 
 """
 Hinweis zu Zeilen ohne Schwankung (indicator_sharpe; Sonderfallliste 33.1, 33.2; Text je
-Funktion: indicator_persistence je Methode, indicator_variance_ratio, indicator_turbulence; Zahl aus dem Kern).
+Funktion: indicator_persistence je Methode, indicator_variance_ratio, indicator_turbulence, seit 1.6.7
+indicator_rsi nach Ehlers; Zahl aus dem Kern).
 """
 function _flach_msg(fn, wahl, spalte::Bool)
-    key = fn == "indicator_persistence" ? (wahl == "peng" ? "i3c.hinweis_peng" : "i3c.hinweis_hurst") :
+    key = fn == "indicator_rsi" ? "k.hinweis_rsi" :
+          fn == "indicator_persistence" ? (wahl == "peng" ? "i3c.hinweis_peng" : "i3c.hinweis_hurst") :
           fn == "indicator_variance_ratio" ? "i3c.hinweis_vr" :
           fn == "indicator_turbulence" ? "i3c.hinweis_turbulenz" :
           (wahl == "sortino" ? "i3a.hinweis_abwaerts" : "i3a.hinweis_flach")
@@ -1159,7 +1750,7 @@ end
                   data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
 
 Parabolic SAR auf Schlusskursen (Indikatorbibliothek; R `indicator_sar`). Wilder (1978) mit Hoch = Tief = Schluss.
-Start nach TA-Lib/MetaStock (Formelblatt §1.10): Richtung aus der ersten Änderung (Rückgang: kurz, sonst lang), SAR
+Start nach TA-Lib/MetaStock: Richtung aus der ersten Änderung (Rückgang: kurz, sonst lang), SAR
 der zweiten Zeile = erster Kurs, Extrem = zweiter Kurs; die erste Zeile eines Abschnitts ist NA. Danach
 `SAR + AF (EP - SAR)`, im Langhandel höchstens der kleinere Kurs von `t - 1` und `t`, im Kurzhandel mindestens der
 größere; erreicht der Kurs den SAR (auch bei Gleichheit, wie TTR und TA-Lib), kehrt die Richtung (SAR = altes Extrem,
@@ -1169,20 +1760,39 @@ Abschnitten seine Richtung, weil er bei Gleichheit nur mit ATR > 0 umkehrt. Wer 
 weist aufgefüllte Tage am besten als Nicht-Handelstage aus (`filled` bzw. `trading`); dort gilt der Wert des letzten
 Handelstags. Faktor `min(af_start + k af_step, af_max)` nach `k` neuen Extremen, korrekt gerundet (mit den
 Standards nach neun Stufen genau 0.2). Bedingung `af_start <= af_max`. TA-Lib `SAR` rechnet mit `fma`; TTR `SAR`
-startet immer lang.
+startet immer lang und weicht auch nach der ersten Umkehr ab (mit H = L = C gemessen bis rund 4 %); ein Vergleich
+Zeile für Zeile ist daher nicht möglich.
 
 Ergebnis: RFrame mit `sar` und `direction` (1 lang, -1 kurz) bzw. bei einer Tabelle Spalten `<spalte>.sar`,
 `<spalte>.direction`. Eingabeform, Handelstage, fehlende Werte (SAR startet neu) und Hinweise wie bei `indicator_ma`.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_sar -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`).
+- `af_start`: Beschleunigungsfaktor zu Beginn eines Handels (0 <  `af_start` ≤ 1); Standard 0.02 (Wilder).
+- `af_step`: Zuwachs des Faktors je neuem Extrem (0 ≤ `af_step` ≤ 1); Standard 0.02.
+- `af_max`: Höchstwert des Faktors (0 < `af_max` ≤ 1, mindestens `af_start`); Standard 0.2.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_sar -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_sar -->
 | Methode | af_start | af_step | af_max | Quelle |
 |---|---|---|---|---|
-| "wilder" | 0.02 (Erfinder) | 0.02 (Erfinder) | 0.2 (Erfinder) | Wilder 1978 (Start nach D7) |
+| "wilder" | 0.02 (Erfinder) | 0.02 (Erfinder) | 0.2 (Erfinder) | Wilder 1978 (Start nach TA-Lib/MetaStock) |
 
 Bereiche: af_start: Zahl > 0 und ≤ 1; af_step: Zahl ≥ 0 und ≤ 1; af_max: Zahl > 0 und ≤ 1.
 <!-- indikatoren.tsv: Ende indicator_sar -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_sar -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[10, 10.5, 11, 11.2, 10.8, 10.1, 9.8, 10.4, 11.1, 11.5]
+println(indicator_sar(x))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_sar -->
 """
 function indicator_sar(x = nothing; af_start = nothing, af_step = nothing, af_max = nothing, trading = nothing,
                        data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -1197,20 +1807,38 @@ end
 
 Ichimoku auf Schlusskursen, kausal (Indikatorbibliothek; R `indicator_ichimoku`). Mittelpunkt
 `MID_k = (max_k C + min_k C) / 2` über die letzten `k` Handelstage: `tenkan`, `kijun`, `senkou_a = (tenkan + kijun) / 2`,
-`senkou_b` (Hosoda; Formelblatt §1.12), ohne Vorverschiebung und ohne Chikou (die übliche Verschiebung um 26 Tage ist
+`senkou_b` (Hosoda), ohne Vorverschiebung und ohne Chikou (die übliche Verschiebung um 26 Tage ist
 Anzeige; für die verschobene Wolke `senkou_a`/`senkou_b` der Zeile `t - 26` mit dem Kurs der Zeile `t` vergleichen).
 NA vorn `k - 1` je Linie. Ergebnis: RFrame mit `tenkan`, `kijun`, `senkou_a`, `senkou_b` bzw. `<spalte>.<linie>`.
 Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_ichimoku -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`).
+- `tenkan`, `kijun`, `senkou`: Fenster der drei Mittelpunktlinien in Handelstagen (ganze Zahlen ≥ 1); Standard 9, 26
+  und 52 (verbreitete Werte, Hosoda zugeschrieben; nicht an der Quelle geprüft, daher in der Tabelle „eigene
+  Festlegung“).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_ichimoku -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_ichimoku -->
 | Methode | tenkan | kijun | senkou | Quelle |
 |---|---|---|---|---|
-| "hosoda" | 9 (eigene Festlegung) | 26 (eigene Festlegung) | 52 (eigene Festlegung) | Hosoda (Formelblatt §1.12) |
+| "hosoda" | 9 (eigene Festlegung) | 26 (eigene Festlegung) | 52 (eigene Festlegung) | Hosoda |
 
 Bereiche: tenkan: ganze Zahl ≥ 1; kijun: ganze Zahl ≥ 1; senkou: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_ichimoku -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_ichimoku -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[10, 11, 12, 11, 10, 9, 10, 12, 13, 12]
+println(indicator_ichimoku(x; tenkan = 3, kijun = 5, senkou = 8))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_ichimoku -->
 """
 function indicator_ichimoku(x = nothing; tenkan = nothing, kijun = nothing, senkou = nothing, trading = nothing,
                             data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -1225,11 +1853,18 @@ end
 
 Aroon auf Schlusskursen (Indikatorbibliothek; R `indicator_aroon`). `up = 100 (n - d_H) / n`,
 `down = 100 (n - d_L) / n` mit `d` = Handelstage seit dem höchsten bzw. tiefsten Kurs der letzten `n + 1` Zeilen
-(Chande 1995, Katalog §5.B), `oscillator = up - down`; bei Gleichstand zählt die jüngste Zeile (wie TTR und TA-Lib).
+(Chande 1995), `oscillator = up - down`; bei Gleichstand zählt die jüngste Zeile (wie TTR und TA-Lib).
 NA vorn `n`. Ergebnis: RFrame mit `up`, `down`, `oscillator` bzw. `<spalte>.<ausgabe>`. Eingabeform, Handelstage,
 fehlende Werte und Hinweise wie bei `indicator_ma`. Standard `n = 20` wie TTR. Als Wert von Chande wird verbreitet 25
 genannt (etwa bei StockCharts; der Originalartikel war nicht einzusehen), TA-Lib nimmt 14; wer dem folgen will, gibt
 `n` an.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_aroon -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`).
+- `n`: Rückblick in Handelstagen (ganze Zahl ≥ 1); das Fenster umfasst n + 1 Zeilen. Standard 20 (TTR; TA-Lib 14).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_aroon -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
@@ -1240,6 +1875,15 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 Bereiche: n: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_aroon -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_aroon -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[10, 11, 12, 11, 10, 9, 10, 12, 13, 12]
+println(indicator_aroon(x; n = 5))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_aroon -->
 """
 function indicator_aroon(x = nothing; n = nothing, trading = nothing, data = nothing, columns = nothing,
                          trading_days = ("auto", "filled", "all"))
@@ -1260,6 +1904,13 @@ Schlusskursen ist `plus_di` der RSI nach Wilder und `adx` nur eine zweite Glätt
 RFrame mit `plus_di`, `minus_di`, `dx`, `adx` bzw. `<spalte>.<ausgabe>`. Eingabeform, Handelstage, fehlende Werte
 und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_adx -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`).
+- `n`: Glättung in Handelstagen (ganze Zahl ≥ 1); Standard 14 (Wilder).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_adx -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_adx -->
@@ -1269,6 +1920,15 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 Bereiche: n: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_adx -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_adx -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[10, 10.4, 10.2, 10.9, 11.3, 11.1, 11.8, 12.0, 11.6, 12.4, 12.9, 12.5]
+println(indicator_adx(x; n = 3))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_adx -->
 """
 function indicator_adx(x = nothing; n = nothing, trading = nothing, data = nothing, columns = nothing,
                        trading_days = ("auto", "filled", "all"))
@@ -1288,6 +1948,15 @@ TTR und TA-Lib nehmen Hoch und Tief über `n` Kurse); `"dreiss"`
 `ER <= VHF <= 1` und `0 <= CHOP <= 100` (gegen Rundungsreste begrenzt); flaches Fenster NA.
 NA vorn `n`. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_efficiency -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`).
+- `n`: Zahl der Änderungen im Fenster (n + 1 Kurse, Handelstage); Standards je `type` in der Tabelle unten.
+- `type`: Pflicht: `"dreiss"` (Choppiness Index), `"kaufman"` (Efficiency Ratio) oder `"white"` (Vertical Horizontal
+  Filter).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_efficiency -->
+
 Standards je Typ (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_efficiency -->
@@ -1299,6 +1968,17 @@ Standards je Typ (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 Bereiche: n: ganze Zahl ≥ 2 (dreiss); ganze Zahl ≥ 1 (kaufman, white).
 <!-- indikatoren.tsv: Ende indicator_efficiency -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_efficiency -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[10, 10.4, 10.2, 10.9, 11.3, 11.1, 11.8, 12.0, 11.6, 12.4, 12.9, 12.5]
+println(indicator_efficiency(x; n = 5, type = "kaufman"))
+println(indicator_efficiency(x; n = 5, type = "white"))
+println(indicator_efficiency(x; n = 5, type = "dreiss"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_efficiency -->
 """
 function indicator_efficiency(x = nothing; n = nothing, type = nothing, trading = nothing, data = nothing,
                               columns = nothing, trading_days = ("auto", "filled", "all"))
@@ -1316,7 +1996,7 @@ Drawdown-Kennzahlen (Indikatorbibliothek; R `indicator_drawdown`). Hoch `M`: `wi
 `"vix_fix"` 22 Tage (Williams); eine Zahl `window` = Hoch der letzten `window` Handelstage je Punkt. `output`:
 `"depth"` (Standard) `C / M - 1` (negativ als Anteil); `"duration"` Handelstage seit dem letzten
 Hoch (Gleichstand = neues Hoch, im Fenster die jüngste Zeile); `"max"` größter Drawdown der letzten `n` Tage (negativ,
-`n` Standard 756; ohne `window` `min_j (C_j / max(C_{t-n+1} … C_j) - 1)`, Formelblatt §1.23); `"ulcer"`
+`n` Standard 756; ohne `window` `min_j (C_j / max(C_{t-n+1} … C_j) - 1)`); `"ulcer"`
 `sqrt(mean(R_j^2))` über `n` Tage (Pflicht; Anteil wie `result_analysis`, Martin ab Fensterbeginn bzw. mit `window`
 je Punkt); `"vix_fix"` `100 (1 - C / M)` positiv in Prozent (= `-100 depth` Bit für Bit, am Hoch +0). Ohne `window` sind
 `"depth"` und `"duration"` laufend (ein fehlender Wert macht nur seine Zeile NA, das Hoch läuft weiter, die Zeit zählt
@@ -1324,19 +2004,43 @@ den Tag mit); sonst laufen die Fenster nach einem nicht endlichen Wert neu an. K
 (`depth = -1`), Hoch 0 NA, Kurse < 0 Fehler. Eingabeform, Handelstage und Hinweise wie bei `indicator_ma`.
 Bei `"max"` und `"ulcer"` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei `indicator_ma`).
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_drawdown -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`); Kurse ≥ 0.
+- `window`: Herkunft des Hochs: `nothing` oder ein Fenster in Handelstagen (ganze Zahl ≥ 1, Hoch der letzten
+  `window` Tage je Punkt). Ohne Angabe bei `"depth"` und `"duration"` das laufende Hoch, bei `"max"` und `"ulcer"`
+  das Hoch ab Beginn des Kennzahlfensters, bei `"vix_fix"` 22 (Williams).
+- `output`: `"depth"` (Standard), `"duration"`, `"max"`, `"ulcer"` oder `"vix_fix"`.
+- `n`: Kennzahlfenster in Handelstagen für `"max"` (Standard 756, rund drei Jahre) und `"ulcer"` (Pflicht).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_drawdown -->
+
 Standards je Ausgabe (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_drawdown -->
 | output | window | n | Quelle |
 |---|---|---|---|
-| "depth" | nothing | – | Katalog §5.F |
-| "duration" | nothing | – | Katalog §5.F |
-| "max" | nothing | 756 (eigene Festlegung) | Formelblatt §1.23 |
+| "depth" | nothing | – | – |
+| "duration" | nothing | – | – |
+| "max" | nothing | 756 (eigene Festlegung) | – |
 | "ulcer" | nothing | Pflicht | Martin & McCann 1989 |
 | "vix_fix" | 22 (Erfinder) | – | Larry Williams 2007 |
 
 Bereiche: window: ganze Zahl ≥ 1; n: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_drawdown -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_drawdown -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[100, 104, 101, 98, 102, 106, 103, 99, 97, 105]
+println(indicator_drawdown(x))
+println(indicator_drawdown(x; output = "duration"))
+println(indicator_drawdown(x; output = "max", n = 5))
+println(indicator_drawdown(x; output = "ulcer", n = 5))
+println(indicator_drawdown(x; output = "vix_fix", window = 4))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_drawdown -->
 """
 function indicator_drawdown(x = nothing; window = nothing, output = ("depth", "duration", "max", "ulcer", "vix_fix"),
                             n = nothing, trading = nothing, data = nothing, columns = nothing,
@@ -1358,16 +2062,37 @@ Zahl der Zeilen. `ppy`: bei einer Tabelle ohne Angabe die Handelstage je Jahr au
 NA vorn `n`. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`. Der Aufwand wächst mit
 Zeilen mal Fenster (Laufzeit bei `indicator_ma`).
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_sharpe -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`); Kurse > 0.
+- `n`: Pflicht: Zahl der Renditen im Fenster (ganze Zahl ≥ 2; n + 1 Kurse, Handelstage).
+- `method`: `"sharpe"` (Standard) oder `"sortino"`.
+- `rf`: Pflicht: risikoloser Zins p. a. als Anteil (0.02 = 2 %), größer als -1.
+- `ppy`: Perioden je Jahr; ohne Angabe bei einer Tabelle die Handelstage je Jahr aus den Daten, bei einem Vektor
+  Pflicht.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_sharpe -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_sharpe -->
 | method | n | rf | ppy | Quelle |
 |---|---|---|---|---|
 | "sharpe" | Pflicht | Pflicht | nothing | Sharpe 1966 |
-| "sortino" | Pflicht | Pflicht | nothing | Sortino (Katalog §5.F) |
+| "sortino" | Pflicht | Pflicht | nothing | Sortino |
 
 Bereiche: n: ganze Zahl ≥ 2; rf: Zahl > -1; ppy: Zahl > 0.
 <!-- indikatoren.tsv: Ende indicator_sharpe -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_sharpe -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = Float64[100, 101, 100.5, 102, 103, 102.2, 104, 105.5, 104.8, 106]
+println(indicator_sharpe(x; n = 5, rf = 0.02, ppy = 252))
+println(indicator_sharpe(x; n = 5, method = "sortino", rf = 0, ppy = 252))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_sharpe -->
 """
 function indicator_sharpe(x = nothing; n = nothing, method = ("sharpe", "sortino"), rf = nothing, ppy = nothing,
                           trading = nothing, data = nothing, columns = nothing, trading_days = ("auto", "filled", "all"))

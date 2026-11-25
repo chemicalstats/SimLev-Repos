@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import datetime as _dt
 
@@ -29,7 +30,7 @@ from .. import _ext   # C-Kerne core/slc_rbase_sort.cpp
 from ._collate import collate_key
 
 __all__ = [
-    "quantile", "median", "rank", "order", "sort", "cut", "seq_len_out",
+    "quantile", "median", "rank", "order", "sort", "cut", "seq_len_out", "seq_colon", "seq_out", "seq_by",
 ]
 
 
@@ -39,7 +40,7 @@ _DBL_MAX = 1.7976931348623157e308
 
 
 def _warn(msg):
-    warnings.warn(msg, stacklevel=3)
+    _sw.warn(msg, stacklevel=3)
 
 
 # ── Hilfen ────────────────────────────────────────────────────────────────
@@ -116,6 +117,60 @@ def seq_len_out(frm, to, length_out):
         return np.zeros(0)
     out = np.empty(n)
     _ext.slc_r_seq_len(frm, to, out)   # C-Kern sl_r_seq_len (seit 1.6.0)
+    return out
+
+
+# Texte der Rückgabecodes von sl_r_seq_* und sl_r_cut_n (seit 1.6.7; Texte von R)
+_SEQ_TEXT = {1: "NA/NaN argument", 2: "result would be too long a vector", 3: "invalid '(to - from)/by'",
+             4: "wrong sign in 'by' argument", 5: "'by' argument is much too small"}
+_CUT_TEXT = {1: "missing value where TRUE/FALSE needed", 2: "'from' must be a finite number",
+             3: "'to' must be a finite number", 4: "'breaks' are not unique"}
+
+
+def _seq_ends(frm, to):
+    """Prüfung von ``from`` und ``to`` wie ``seq.default``."""
+    frm = float(frm)
+    to = float(to)
+    if not math.isfinite(frm):
+        raise RError("'from' must be a finite number")
+    if not math.isfinite(to):
+        raise RError("'to' must be a finite number")
+    return frm, to
+
+
+def seq_colon(frm, to):
+    """``from:to`` für Doubles (``seq(from, to)``; seit 1.6.7 C-Kern ``sl_r_seq_colon``)."""
+    frm = float(frm)
+    to = float(to)
+    st, n = _ext.slc_r_seq_colon(frm, to)
+    if st:
+        raise RError(_SEQ_TEXT[st])
+    out = np.empty(n)
+    _ext.slc_r_seq_colon(frm, to, out)
+    return out
+
+
+def seq_out(frm, to, length_out):
+    """``seq.default(from, to, length.out = n)`` (seit 1.6.7 C-Kern ``sl_r_seq_out``; gleiche Enden ergeben n-mal
+    ``from``, bei überlaufender Differenz Viertelung wie R, anders als ``seq.int``)."""
+    frm, to = _seq_ends(frm, to)
+    lo = math.ceil(float(length_out)) if math.isfinite(float(length_out)) else float(length_out)
+    if lo != lo or lo < 0 or math.isinf(lo):
+        raise RError("'length.out' must be a non-negative number")
+    out = np.empty(int(lo))
+    _ext.slc_r_seq_out(frm, to, out)
+    return out
+
+
+def seq_by(frm, to, by):
+    """``seq.default(from, to, by = by)`` für Doubles (seit 1.6.7 C-Kern ``sl_r_seq_by``)."""
+    frm, to = _seq_ends(frm, to)
+    by = float(by)
+    st, n = _ext.slc_r_seq_by(frm, to, by)
+    if st:
+        raise RError(_SEQ_TEXT[st])
+    out = np.empty(n)
+    _ext.slc_r_seq_by(frm, to, by, out)
     return out
 
 
@@ -363,6 +418,21 @@ def _bincode(x, breaks, right=True, include_lowest=False):
     return out
 
 
+def combn(n, k):
+    """``utils::combn(n, k)`` als Matrix C x k (int32, 1-basiert, eine Kombination je Zeile) über den C-Kern
+    ``sl_r_combn`` (seit 1.6.7). Wie R wird die Anzahl als Ganzzahl gebildet: jenseits von ``.Machine$integer.max``
+    Warnung und Fehler, ohne die Kombinationen aufzubauen."""
+    n, k = int(n), int(k)
+    c = _ext.slc_r_combn(n, k)
+    if c < 0:
+        _sw.warn("NAs introduced by coercion to integer range", UserWarning, stacklevel=3)
+        raise ValueError("invalid 'ncol' value (too large or NA)")
+    out = np.empty((c, k), dtype=np.int32)
+    if c > 0 and k > 0:
+        _ext.slc_r_combn(n, k, out.reshape(-1))
+    return out
+
+
 def cut(x, breaks, labels=None, include_lowest=False, right=True, dig_lab=3, ordered_result=False):
     """``cut.default``; ``labels=False`` liefert die Codes (int, NA → nan),
     sonst ein ``pandas.Categorical`` mit R's Beschriftungen."""
@@ -375,33 +445,20 @@ def cut(x, breaks, labels=None, include_lowest=False, right=True, dig_lab=3, ord
         if not b0 + 1 < 2147483648.0:   # seit 1.6.5 wie R: as.integer(breaks + 1) ist NA, seq.int bricht ab
             _warn("NAs introduced by coercion to integer range")
             raise RError("'length.out' must be a finite number")
-        nb = int(b0 + 1)
-        ok = xv[~np.isnan(xv)]
-        if not ok.size:   # range(x, na.rm = TRUE) ohne Werte (Warnungen wie R, seit 1.6.0)
+        # Spannweite, Grenzen und doppelte Grenzen seit 1.6.7 im C-Kern sl_r_cut_n (Warnungen und Texte wie R)
+        br = np.empty(int(b0 + 1))
+        st, leer = _ext.slc_r_cut_n(np.ascontiguousarray(xv, dtype=np.float64), bool(right), bool(include_lowest), br)
+        if leer:   # range(x, na.rm = TRUE) ohne Werte
             _warn("no non-missing arguments to min; returning Inf")
             _warn("no non-missing arguments to max; returning -Inf")
-        rx = (float(ok.min()), float(ok.max())) if ok.size else (math.inf, -math.inf)
-        with np.errstate(invalid="ignore"):
-            dx = rx[1] - rx[0]
-        if dx != dx:   # if (dx == 0) mit NaN (nur +Inf bzw. nur -Inf; seit 1.6.0 wie R)
-            raise RError("missing value where TRUE/FALSE needed")
-        if dx == 0:
-            dx = abs(rx[0]) if rx[0] != 0 else 1.0
-            br = seq_len_out(rx[0] - dx / 1000, rx[1] + dx / 1000, nb)
-        else:
-            # seq.int prüft die Enden (seit 1.6.0 wie R)
-            if not math.isfinite(rx[0]):
-                raise RError("'from' must be a finite number")
-            if not math.isfinite(rx[1]):
-                raise RError("'to' must be a finite number")
-            br = seq_len_out(rx[0], rx[1], nb)
-            br[0] = rx[0] - dx / 1000
-            br[nb - 1] = rx[1] + dx / 1000
+        if st:
+            raise RError(_CUT_TEXT[st])
+        nb = br.size
     else:
         br = np.sort(br[~np.isnan(br)])   # seit 1.6.4 wie R sort.int: NA/NaN entfallen
         nb = br.size
-    if np.unique(br).size < br.size:
-        raise RError("'breaks' are not unique")
+        if np.unique(br).size < br.size:
+            raise RError("'breaks' are not unique")
     codes_only = False
     if labels is None:
         from . import fmt as _fmt
@@ -483,7 +540,7 @@ def sort_partial(x, partial):
     if p.size <= 10:
         ki = [int(math.trunc(t)) if -2147483648.0 < t < 2147483648.0 else None for t in np.sort(p).tolist()]
         if any(t is None for t in ki):   # as.integer: außerhalb des int-Bereichs NA mit Warnung
-            warnings.warn("NAs introduced by coercion to integer range")
+            _sw.warn("NAs introduced by coercion to integer range")
         for t in ki:
             if t is None:
                 raise RError("NA index")

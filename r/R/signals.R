@@ -31,17 +31,13 @@
 #' @keywords internal
 #' @noRd
 # seit 1.6.5: fuehrende NA werden uebersprungen (Start mit dem SMA der ersten n
-# vorhandenen Werte; bis 1.6.4 schaltete ein fehlender erster Kurs das Signal fuer die ganze Reihe ab)
-.ema <- function(x, n) {
-  m0 <- length(x); f <- which(!is.na(x))[1]
-  if (!is.na(f) && f > 1L) { out <- rep(NA_real_, m0); out[f:m0] <- .ema(x[f:m0], n); return(out) }
-  n <- as.integer(n); m <- length(x); out <- rep(NA_real_, m)
-  if (n < 1L || n > m) return(out)
-  a <- 2 / (n + 1)
-  out[n] <- mean(x[1:n])
-  if (n < m) out[(n + 1L):m] <- .sl_filter(a * x[(n + 1L):m], 1 - a, method = "recursive", init = out[n])
-  out
-}
+# vorhandenen Werte; bis 1.6.4 schaltete ein fehlender erster Kurs das Signal fuer die ganze Reihe ab); seit 1.6.7 im
+# Kern (research_vec op 62 Art 0)
+.ema <- function(x, n) .tsp_rv(0, x, c(as.integer(n), 1), length(x))
+
+# Uebrige Rechnungen von signals, tactical, planning und tax_tariff im Kern (seit 1.6.7, research_vec op 62; Arten in
+# core/research_core_impl.h)
+.tsp_rv <- function(art, x, par, nout) .research_vec(62L, as.double(x), c(art, par), nout)
 
 # Einfacher und exponentieller Durchschnitt der Signale seit 1.6.6 ueber den Indikatorkern (indicator_ma, Methoden sma
 # und ema mit Start als SMA; dieselben Bits wie .roll_mean und .ema): SMA auf der ganzen Reihe (NA nur fuer Fenster
@@ -52,16 +48,10 @@
   .Call(C_ind_run, 5L, if (ema) 4L else 1L, x, NULL, NULL, par, c(1L, 1L))$out
 }
 .sig_sma <- function(x, n) .sig_kern_ma(as.numeric(x), as.numeric(n), FALSE)
+# seit 1.6.7 im Kern (research_vec op 62 Art 0, dieselben Bits wie der Indikatorkern bzw. .ema)
 .sig_ema <- function(x, n) {
   x <- as.numeric(x)
-  if (any(is.infinite(x))) return(.ema(x, n))
-  m <- length(x); out <- rep(NA_real_, m)
-  f <- which(!is.na(x))[1L]
-  if (is.na(f)) return(out)
-  g <- which(is.na(x[f:m]))[1L]
-  e <- if (is.na(g)) m else f + g - 2L
-  out[f:e] <- .sig_kern_ma(x[f:e], as.numeric(n), TRUE)
-  out
+  .tsp_rv(0, x, c(as.numeric(n), 0), length(x))
 }
 
 # Hinweis bei fehlenden Kursen fuer den exponentiellen Durchschnitt (seit 1.6.5): fuehrende NA werden
@@ -95,22 +85,15 @@
 #' Signale um k Zeilen verzoegern und NA bereinigen
 #' @keywords internal
 #' @noRd
-.sig_out <- function(buy, sell, lag = 0L) {
-  lag <- as.integer(lag)
-  if (lag > 0L) {
-    m <- length(buy)
-    lag <- min(lag, m)   # seit 1.6.4: lag >= Laenge ergibt nur FALSE (bis 1.6.3 R-Fehler, Python falsche Laenge)
-    buy <- c(rep(FALSE, lag), buy[seq_len(m - lag)])
-    sell <- c(rep(FALSE, lag), sell[seq_len(m - lag)])
-  }
-  buy[is.na(buy)] <- FALSE; sell[is.na(sell)] <- FALSE
-  list(buy = as.logical(buy), sell = as.logical(sell))
-}
+# seit 1.6.4: lag >= Laenge ergibt nur FALSE (bis 1.6.3 R-Fehler, Python falsche Laenge); seit 1.6.7 im Kern
+# (sl_sig_run, core/slc_sig.cpp)
+.sig_out <- function(buy, sell, lag = 0L)
+  .Call(C_sl_sig_run, NULL, as.logical(buy), as.logical(sell), max(0L, as.integer(lag)), 0)
 
 # Signale auf Handelstagen (seit 1.6.6): Eingabe als Vektor x (optional mit Maske trading) oder
 # als Tabelle data mit Spalte column (Handelstage wie die Indikatoren: Kern trading_mask, Modus "auto", Attribut filled,
 # sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag). Erst die Tabelle pruefen (x muss dann fehlen), beim Vektor wie bisher .sig_x zuerst.
-.sig_in_head <- function(fn, x, data, column) {
+.sig_in_head <- function(fn, x, data, column, extra = NULL) {
   # seit 1.6.6 auch die Tabelle als erstes Argument (wie indicator_*): dann gilt sie als data
   if (is.data.frame(x)) {
     if (!is.null(data)) chk_stop("i1a.x_data", fn)
@@ -128,7 +111,54 @@
   chk_name1(column, fn, "column")
   chk_cols(data, c("date", column), fn)
   .e5_numcols(data, column, fn)
-  list(x = as.numeric(data[[column]]), tab = TRUE, data = data)
+  # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); buy/sell in der Folge von data (.sig_aus)
+  s <- .sl_sort_rows(data, fn); data <- s$data
+  inp <- list(x = as.numeric(data[[column]]), tab = TRUE, data = data, data0 = data, zeile = NULL, folge = s$o)
+  # seit 1.6.7 Rolle "stufe" (series_roles): Fenster und lag in Kalendertagen. Die Spalte (und extra, z. B. y von
+  # signal_cross) liegt dann auf allen Kalendertagen (Kern sl_kal_raster: Wert gilt bis zum naechsten, davor NA), das
+  # Ergebnis gilt an den Zeilen (.sig_aus); stehen Tage doppelt, zaehlen die Zeilen mit dem Vorwert in Luecken
+  if (identical(.sl_rolle(data, column), "stufe") && nrow(data)) {
+    day <- as.numeric(.e5_data_dates(data, fn, paste0(fn, ": data$date")))
+    ex <- if (is.character(extra) && length(extra) == 1L && !is.na(extra) && extra %in% names(data) &&
+              is.numeric(data[[extra]]) && !is.factor(data[[extra]])) extra
+    sp <- unique(c(column, ex))
+    R <- .Call(C_sl_kal_raster, day, unlist(lapply(sp, function(k) as.numeric(data[[k]])), use.names = FALSE),
+               as.double(length(sp)))
+    if (!is.null(R)) {
+      d2 <- data.frame(date = .Date(R[[3L]]))
+      for (j in seq_along(sp)) d2[[sp[j]]] <- R[[2L]][[j]]
+      d2 <- .sl_rollen_setzen(d2, stats::setNames("stufe", column))
+      inp$x <- d2[[column]]; inp$data <- d2; inp$zeile <- R[[1L]]
+    } else {
+      inp$x <- .Call(C_sl_kal_spalte, inp$x, .ROLLEN[["stufe"]], 2L)
+    }
+  }
+  inp
+}
+# Ergebnis an den Zeilen von data (Rolle "stufe": Rastertage der Zeilen) und lag in Handelstagen der Spalte lag_column
+# (seit 1.6.7; Handelstage wie die Indikatoren im Modus auto, Regel "nur mit Wert"): Zeile i erhaelt das Signal des
+# lag-ten Handelstags vor dem letzten Handelstag bis i (davor FALSE)
+.sig_aus <- function(inp, res, lag = 0, lag_column = NULL) {
+  if (!is.null(inp$zeile)) res <- list(buy = res$buy[inp$zeile], sell = res$sell[inp$zeile])
+  if (is.null(lag_column)) return(.sl_zurueck(res, inp$folge))
+  d0 <- inp$data0
+  day <- as.numeric(.e5_data_dates(d0, "signal", "data$date"))
+  mk <- .Call(C_ind_mask, as.numeric(d0[[lag_column]]), .ind_filled(d0, lag_column, day), day, .IND_MASK[["auto"]],
+              .HANDEL[["wert"]])$mask
+  .sl_zurueck(.Call(C_sl_sig_run, mk, as.logical(res$buy[mk]), as.logical(res$sell[mk]), as.double(lag), 0), inp$folge)
+}
+# lag_column pruefen (seit 1.6.7): nur mit Tabelle, Name einer Zahlenspalte von data; Rueckgabe: lag fuer den Kern (0,
+# wenn lag in den Handelstagen von lag_column zaehlt). Seit 1.6.7 nach den Pruefungen ein Hinweis bei lag = 0 (Handel zum
+# Schlusskurs des Signals; Standard bleibt, die Zahlen aendern sich nicht)
+.sig_lag_pruefen <- function(fn, inp, lag, lag_column) {
+  if (!is.null(lag_column)) {
+    if (!inp$tab) chk_stop("kal.lag_column", fn)
+    chk_name1(lag_column, fn, "lag_column")
+    chk_cols(inp$data0, lag_column, fn)
+    .e5_numcols(inp$data0, lag_column, fn)
+  }
+  if (lag == 0) message(chk_msg("k.lag0", fn))
+  if (is.null(lag_column)) lag else 0
 }
 # Maske je Zeile (NULL = alle Zeilen) und ppy der Handelstage (NA ohne Datum); Hinweis bei Vektoren ohne Maske, die
 # nach Kalendertagsdaten aussehen (Meldung der Indikatoren)
@@ -137,10 +167,18 @@
   if (inp$tab) {
     if (!is.null(trading)) chk_stop("i1a.trading_tabelle", fn)
     day <- if (nrow(data)) as.numeric(.e5_data_dates(data, fn, paste0(fn, ": data$date"))) else numeric(0)
-    mk <- .Call(C_ind_mask, xv, .ind_filled(data, column, day), day, .IND_MASK[["auto"]])
+    # seit 1.6.7 Rolle "stufe": alle Tage mit Wert (Kalenderraster aus .sig_in_head), ohne Hinweise
+    if (identical(.sl_rolle(data, column), "stufe")) {
+      mk <- .Call(C_ind_mask, xv, NULL, day, .IND_MASK[["all"]], .HANDEL[["wert"]])
+      return(list(mask = mk$mask, ppy = mk$ppy, muster = NA))
+    }
+    # seit 1.6.7 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert"), mit Hinweis
+    mk <- .Call(C_ind_mask, xv, .ind_filled(data, column, day), day, .IND_MASK[["auto"]], .HANDEL[["wert"]])
     # seit 1.6.6 Hinweis bei auffaellig vielen Werktagen mit unveraendertem Kurs (ruhige Reihe; Ergebnis unveraendert)
-    k <- mk$counts[3L]; w <- (floor(day) + 4) %% 7; nw <- sum(w >= 1 & w <= 5)
-    if (k > 0 && 20 * k > nw) message(chk_msg("bs.hinweis_ruhig", fn, column, k, nw))
+    # seit 1.6.7 Werktage und Bedingung im Kern (research_vec op 62 Art 1); nur fuer eine Spalte ohne Rolle
+    k <- mk$counts[3L]; h <- .tsp_rv(1, day, c(0, k, 0, 0), 3L)
+    if (h[1L] == 1 && is.na(.sl_rolle(data, column))) message(chk_msg("bs.hinweis_ruhig", fn, column, k, as.integer(h[2L])))
+    if (mk$counts[6L] > 0) message(chk_msg("i1a.hinweis_ohne_kurs", fn, column, mk$counts[6L]))
     return(list(mask = mk$mask, ppy = mk$ppy, muster = NA))
   }
   if (!is.null(trading)) {
@@ -148,22 +186,22 @@
       chk_stop("i1a.trading", fn)
     return(list(mask = trading, ppy = NA_real_, muster = NA))
   }
-  mk <- .Call(C_ind_mask, xv, NULL, NULL, .IND_MASK[["vektor"]])
-  w <- mk$counts[5L]
-  mu <- w >= 4 && 5 * mk$counts[4L] >= 4 * w
-  if (mu) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], w))
+  mk <- .Call(C_ind_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
+  # seit 1.6.7 Bedingung im Kern (research_vec op 62 Art 1)
+  h <- .tsp_rv(1, NULL, c(1, 0, mk$counts[4L], mk$counts[5L]), 3L)
+  if (h[1L] == 1) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], mk$counts[5L]))
   # muster: Wochenendmuster erkannt (TRUE), sicher keins (FALSE, ab 4 Wochen), sonst NA
-  list(mask = NULL, ppy = NA_real_, muster = if (w >= 4) mu else NA)
+  list(mask = NULL, ppy = NA_real_, muster = if (is.na(h[3L])) NA else h[3L] == 1)
 }
-# Rechnung f(x) -> list(buy, sell) (Bedingungen) auf den Handelstagen, lag in Handelstagen, dann auf alle Zeilen
-# fortgeschrieben (vor dem ersten Handelstag FALSE)
-.sig_run <- function(x, mask, lag, f) {
-  if (is.null(mask) || all(mask)) { z <- f(x); return(.sig_out(z[[1L]], z[[2L]], lag)) }
-  z <- f(x[mask]); o <- .sig_out(z[[1L]], z[[2L]], lag)
-  k <- cumsum(mask)
-  ex <- function(v) { r <- logical(length(k)); r[k > 0L] <- v[k[k > 0L]]; r }
-  list(buy = ex(o$buy), sell = ex(o$sell))
-}
+# Seit 1.6.7 im Kern (sl_sig_signal, core/slc_sig.cpp): Bedingungen der Art art auf den Handelstagen (x, y: Werte der
+# Handelstage, par: Schwellen), lag in Handelstagen, dann auf alle Zeilen fortgeschrieben (vor dem ersten Handelstag
+# FALSE). .sig_tage: Werte der Handelstage (mask NULL = alle Zeilen). Seit 1.6.7 Gleichstandsregel (letztes Argument 1;
+# der Kern wendet sie auf Kurs gegen Mittel bzw. zweite Reihe an): relativ hoechstens 1e-12 auseinander ergibt weder
+# Kauf noch Verkauf
+.SIG_ART <- c(band = 1L, momentum = 2L, schwelle = 3L, kreuz = 4L, drawdown = 5L)
+.sig_tage <- function(x, mask) as.numeric(if (is.null(mask)) x else x[mask])
+.sig_kern <- function(art, mask, lag, x, y, par)
+  .Call(C_sl_sig_signal, .SIG_ART[[art]], mask, x, y, as.double(par), as.double(lag), 1)
 
 #' Signal-Bausteine
 #'
@@ -224,7 +262,9 @@
 #'     \code{buy_dd} Prozent liegt; dazwischen bleibt der Zustand.}
 #'   \item{signal_volatility}{Realisierte Volatilitaet der Log-Renditen ueber
 #'     \code{n} Zeilen, annualisiert mit \code{ppy}, in Prozent p. a.: Kauf bis
-#'     \code{threshold - band}, Verkauf ueber \code{threshold + band}.}
+#'     \code{threshold - band}, Verkauf ueber \code{threshold + band}. Seit 1.7.0 ergibt
+#'     ein Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal,
+#'     mit Warnung (bis 1.6.6 still Rendite 0).}
 #'   \item{signal_combine}{Verknuepft Signale: \code{"and"} kauft nur, wenn alle
 #'     kaufen, und verkauft, sobald eines verkauft; \code{"or"} kauft, sobald
 #'     eines kauft, und verkauft nur, wenn alle verkaufen.}
@@ -262,23 +302,36 @@
 #' @param type Art der Durchschnitte bei \code{signal_crossover}:
 #'   \code{"sma"} (Standard) oder \code{"ema"}.
 #' @param ppy Zeilen je Jahr fuer die Annualisierung der Volatilitaet. Standard
-#'   \code{NULL}: bei einem Vektor ohne \code{trading} 365.25 (wie bis 1.6.5),
-#'   mit \code{data} seit 1.6.6 die Handelstage je Jahr aus den Daten,
-#'   bei einem Vektor mit \code{trading} Pflicht. Zeigt ein Vektor ohne
-#'   \code{trading} und \code{ppy} ab 4 Wochen kein Wochenendmuster (eher Handelstagsdaten), kommt ein
-#'   Hinweis; das Ergebnis bleibt gleich.
+#'   \code{NULL}: mit \code{data} die Handelstage je Jahr aus den ganzen Daten
+#'   (fruehe Werte aendern sich also, wenn Daten angehaengt werden; fuer
+#'   Werte ohne Vorgriff \code{ppy} fest angeben); bei einem Vektor seit
+#'   1.7.0 der gemeinsame Standard der Vektorform 252 mit Hinweis (bis 1.6.6
+#'   365.25, mit \code{trading} Pflicht).
 #' @param trading,data,column Seit 1.6.6: Handelstage als
 #'   logischer Vektor zu \code{x} oder Tabelle \code{data} mit Kursspalte
 #'   \code{column} statt \code{x}; siehe die Hilfeseite.
 #' @param lag Verzoegerung der Signale in Zeilen (Standard 0; z. B. 1, um
 #'   erst in der Folgezeile zu handeln). Die ersten \code{lag} Zeilen sind
 #'   \code{FALSE}.
+#'   Mit \code{lag = 0} handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen
+#'   Kurs kennt man erst nach Boersenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+#'   trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit \code{lag = 0} im
+#'   Median 5,5 Prozentpunkte ueber \code{lag = 1}. Empfohlen ist \code{lag = 1} (Handel am Folgetag wie in
+#'   [tactical_simulation()]); seit 1.7.0 gibt \code{lag = 0} einen Hinweis, die Zahlen bleiben gleich.
+#' @param lag_column Seit 1.7.0, nur mit \code{data}: Spalte (Anlage), in
+#'   deren Handelstagen \code{lag} zaehlt (Handelstage wie bei den
+#'   Indikatoren); Standard \code{NULL} = Handelstage von \code{column}.
 #' @param ... Bei \code{signal_combine}: Signal-Listen \code{list(buy, sell)}
 #'   gleicher Laenge (sonst Fehler).
 #' @param op Verknuepfung bei \code{signal_combine}: \code{"and"} (Standard)
 #'   oder \code{"or"}.
 #' @return \code{list(buy, sell)} mit logischen Vektoren der Laenge von
-#'   \code{x} (NA als \code{FALSE}).
+#'   \code{x} (NA als \code{FALSE}). Seit 1.7.0 ergibt bei \code{signal_sma}, \code{signal_ema} und
+#'   \code{signal_crossover} ein Gleichstand von Kurs und Mittel (relativ hoechstens 1e-12 auseinander, z. B. auf
+#'   einem konstanten Kurs) weder ein Kauf- noch ein Verkaufssignal: der Zustand bleibt, auf einer von Beginn an
+#'   konstanten Reihe also der Startzustand des verwendenden Bausteins (\code{\link{simulation}}: ohne Bestand, das
+#'   Geld wartet auf das Kaufsignal; \code{\link{signal_state}}: \code{initial}). Gleichheit mit einer festen
+#'   Schwelle (\code{signal_momentum}, \code{signal_drawdown}, \code{signal_volatility}) gilt wie bisher.
 #' @seealso [signal_state()], [tactical_rules()], [signal_analysis()],
 #'   [param_search()]
 #' @examples
@@ -302,135 +355,121 @@ NULL
 
 #' @rdname signals
 #' @export
-signal_sma <- function(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL) {
+signal_sma <- function(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL,
+                         lag_column = NULL) {
   fn <- "signal_sma"
   inp <- .sig_in_head(fn, x, data, column); data <- inp$data
   .sig_win(n, fn, "n"); chk_num1(band, fn, "band", lo = 0); .sig_win(lag, fn, "lag", lo = 0)
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
-  .sig_run(inp$x, mk$mask, lag, function(x) {
-    s <- .sig_sma(x, n)
-    list(x >= s * (1 + band / 100), x < s * (1 - band / 100))
-  })
+  x <- .sig_tage(inp$x, mk$mask)
+  .sig_aus(inp, .sig_kern("band", mk$mask, lk, x, .sig_sma(x, n), band), lag, lag_column)
 }
 
 #' @rdname signals
 #' @export
-signal_ema <- function(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL) {
+signal_ema <- function(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL,
+                         lag_column = NULL) {
   fn <- "signal_ema"
   inp <- .sig_in_head(fn, x, data, column); data <- inp$data
   .sig_win(n, fn, "n"); chk_num1(band, fn, "band", lo = 0); .sig_win(lag, fn, "lag", lo = 0)
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
   .sig_ema_na(if (is.null(mk$mask)) inp$x else as.numeric(inp$x)[mk$mask], fn)
-  .sig_run(inp$x, mk$mask, lag, function(x) {
-    s <- .sig_ema(x, n)
-    list(x >= s * (1 + band / 100), x < s * (1 - band / 100))
-  })
+  x <- .sig_tage(inp$x, mk$mask)
+  .sig_aus(inp, .sig_kern("band", mk$mask, lk, x, .sig_ema(x, n), band), lag, lag_column)
 }
 
 #' @rdname signals
 #' @export
 signal_crossover <- function(x = NULL, fast = 50, slow = 200, type = c("sma", "ema"), band = 0, lag = 0, trading = NULL,
-                             data = NULL, column = NULL) {
+                             data = NULL, column = NULL, lag_column = NULL) {
   fn <- "signal_crossover"
   inp <- .sig_in_head(fn, x, data, column); data <- inp$data
   .sig_win(fast, fn, "fast"); .sig_win(slow, fn, "slow")
-  type <- match.arg(type)
+  type <- .sl_arg(type, "signal_crossover")
   if (fast >= slow) stop(chk_msg("b2b.m_signal_crossover"))
   chk_num1(band, fn, "band", lo = 0); .sig_win(lag, fn, "lag", lo = 0)
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
   if (type == "ema") .sig_ema_na(if (is.null(mk$mask)) inp$x else as.numeric(inp$x)[mk$mask], fn)
-  .sig_run(inp$x, mk$mask, lag, function(x) {
-    f <- if (type == "sma") .sig_sma(x, fast) else .sig_ema(x, fast)
-    s <- if (type == "sma") .sig_sma(x, slow) else .sig_ema(x, slow)
-    list(f >= s * (1 + band / 100), f < s * (1 - band / 100))
-  })
+  x <- .sig_tage(inp$x, mk$mask)
+  ma <- if (type == "sma") .sig_sma else .sig_ema
+  .sig_aus(inp, .sig_kern("band", mk$mask, lk, ma(x, fast), ma(x, slow), band), lag, lag_column)
 }
 
 #' @rdname signals
 #' @export
 signal_momentum <- function(x = NULL, n = 250, threshold = 0, band = 0, lag = 0, trading = NULL, data = NULL,
-                            column = NULL) {
+                            column = NULL, lag_column = NULL) {
   fn <- "signal_momentum"
   inp <- .sig_in_head(fn, x, data, column); data <- inp$data
   .sig_win(n, fn, "n"); chk_num1(threshold, fn, "threshold"); chk_num1(band, fn, "band", lo = 0)
   .sig_win(lag, fn, "lag", lo = 0)
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
-  .sig_run(inp$x, mk$mask, lag, function(x) {
-    x <- as.numeric(x); m <- length(x); n <- as.integer(n)
-    r <- rep(NA_real_, m)
-    if (n < m) r[(n + 1L):m] <- 100 * (x[(n + 1L):m] / x[1:(m - n)] - 1)
-    list(r >= threshold + band, r < threshold - band)
-  })
+  .sig_aus(inp, .sig_kern("momentum", mk$mask, lk, .sig_tage(inp$x, mk$mask), NULL, c(n, threshold, band)), lag,
+           lag_column)
 }
 
 #' @rdname signals
 #' @export
 signal_drawdown <- function(x = NULL, sell_dd = 20, buy_dd = 10, window = NULL, lag = 0, trading = NULL, data = NULL,
-                            column = NULL) {
+                            column = NULL, lag_column = NULL) {
   fn <- "signal_drawdown"
   inp <- .sig_in_head(fn, x, data, column); data <- inp$data
   chk_num1(sell_dd, fn, "sell_dd", lo = 0, lo_open = TRUE, hi = 100)
   chk_num1(buy_dd, fn, "buy_dd", lo = 0, lo_open = TRUE, hi = 100)
   .sig_win(window, fn, "window", null_ok = TRUE); .sig_win(lag, fn, "lag", lo = 0)
   if (buy_dd > sell_dd) stop(chk_msg("b2b.m_signal_drawdown"))
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
-  .sig_run(inp$x, mk$mask, lag, function(x) .sig_dd(x, sell_dd, buy_dd, window))
-}
-
-# Rechnung von signal_drawdown (Bedingungen buy, sell) auf einem Vektor
-.sig_dd <- function(x, sell_dd, buy_dd, window) {
-  x <- as.numeric(x)
-  xp <- ifelse(is.na(x), -Inf, x)                              # NA unterbricht das Hoch nicht (nur die eigene Zeile ohne Signal)
-  peak <- if (is.null(window)) cummax(xp) else {
-    w <- as.integer(window); m <- length(x)
-    # seit 1.6.3 gleitendes Maximum im Kern (roll_max_core, O(m); bei Gleichstand das erste Auftreten wie max());
-    # Fenster < 1, NA oder mehrere Werte wie bisher
-    if (length(w) == 1L && !is.na(w) && w >= 1L) .Call(C_roll_max_core, xp, w, 0L)
-    else vapply(seq_len(m), function(i) max(xp[max(1L, i - w + 1L):i]), 0)
-  }
-  dd <- 100 * (1 - x / peak)
-  list(dd < buy_dd, dd >= sell_dd)
+  x <- .sig_tage(inp$x, mk$mask)
+  # NA unterbricht das Hoch nicht (nur die eigene Zeile ohne Signal); laufendes Hoch seit 1.6.7 im Signal-Kern, mit
+  # window seit 1.6.3 gleitendes Maximum im Kern (roll_max_core, O(m); bei Gleichstand das erste Auftreten wie max())
+  peak <- if (!is.null(window)) .Call(C_roll_max_core, ifelse(is.na(x), -Inf, x), as.integer(window), 0L)
+  .sig_aus(inp, .sig_kern("drawdown", mk$mask, lk, x, peak, c(sell_dd, buy_dd)), lag, lag_column)
 }
 
 #' @rdname signals
 #' @export
 signal_volatility <- function(x = NULL, n = 20, threshold = 25, band = 0, ppy = NULL, lag = 0, trading = NULL,
-                              data = NULL, column = NULL) {
+                              data = NULL, column = NULL, lag_column = NULL) {
   fn <- "signal_volatility"
   # seit 1.6.5: n >= 2 (Varianz eines Werts ist 0), Kurse > 0 (log)
   inp <- .sig_in_head(fn, x, data, column); data <- inp$data
   .sig_win(n, fn, "n", lo = 2); chk_num1(threshold, fn, "threshold", lo = 0); chk_num1(band, fn, "band", lo = 0)
   chk_num1(ppy, fn, "ppy", lo = 0, lo_open = TRUE, null_ok = TRUE); .sig_win(lag, fn, "lag", lo = 0)
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   x <- as.numeric(inp$x)
   if (any(x <= 0, na.rm = TRUE)) chk_stop("b2.kurs_positiv", fn)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
-  # ppy seit 1.6.6: Standard NULL = 365.25 bei einem Vektor ohne trading (wie bisher), bei einer
-  # Tabelle Handelstage je Jahr aus den Daten; Vektor mit trading: Pflicht (kein Datum)
+  # ppy: Standard NULL bei einer Tabelle Handelstage je Jahr aus den Daten; seit 1.6.7 bei einem Vektor (mit und ohne
+  # trading) der gemeinsame Standard der Vektorform 252 mit Hinweis (bis 1.6.6 365.25, mit trading Pflicht)
   if (is.null(ppy)) {
     if (inp$tab) {
       if (length(x) && !is.finite(mk$ppy)) chk_stop("i1a.ppy_unbestimmt", fn, column)
       ppy <- mk$ppy
-    } else if (!is.null(trading)) chk_stop("i1a.ppy_fehlt", fn)
-    else {
-      ppy <- 365.25
-      # seit 1.6.6: Hinweis, wenn der Vektor kein Wochenendmuster zeigt (dann eher Handelstagsdaten; Ergebnis unveraendert)
-      if (isFALSE(mk$muster)) message(chk_msg("bs.hinweis_ppy", fn))
+    } else {
+      ppy <- 252
+      message(chk_msg("kal.ppy_vektor", fn))
     }
   }
   if (!length(x)) return(list(buy = logical(0), sell = logical(0)))   # seit 1.6.4: leer statt eines Phantomwerts
-  .sig_run(x, mk$mask, lag, function(x) {
-    r <- c(NA, diff(log(x)))
-    r0 <- r; r0[is.na(r0)] <- 0
-    v <- 100 * sqrt(pmax(.roll_var(r0, n), 0) * n / max(n - 1, 1) * ppy)
-    v[seq_len(min(n, length(v)))] <- NA
-    list(v <= threshold - band, v > threshold + band)
-  })
+  # Volatilitaet der Log-Renditen auf den Handelstagen und Vergleiche (v <= threshold - band, v > threshold + band)
+  # seit 1.6.7 im Kern (sig_volatility, core/indicator_signal.h)
+  # seit 1.6.7 ergibt ein Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis
+  # 1.6.6 still Rendite 0)
+  z <- .Call(C_sig_cond, x, mk$mask, as.integer(n), as.double(ppy), as.double(threshold), as.double(band),
+             as.double(lk), 1)
+  if (z$fehl > 0) warning(chk_msg("kal.sig_fehlrendite", fn, as.integer(z$fehl)), call. = FALSE)
+  .sig_aus(inp, list(buy = z$buy, sell = z$sell), lag, lag_column)
 }
 
 #' @rdname signals
 #' @export
 signal_combine <- function(..., op = c("and", "or")) {
-  op <- match.arg(op)
+  op <- .sl_arg(op, "signal_combine")
   s <- list(...)
   if (!length(s)) stop(chk_msg("b2b.m_signal_combine"))
   # seit 1.6.4: je Signal eine Liste mit buy und sell, jeweils TRUE/FALSE oder 0/1 (NA
@@ -448,16 +487,17 @@ signal_combine <- function(..., op = c("and", "or")) {
   if (any(len != len[1]) || any(vapply(s, function(z) length(z$sell), 1L) != len))
     stop(chk_msg("b2b.m_sig_ok", paste(len, collapse = ", ")))
   bs <- lapply(s, `[[`, "buy"); ss <- lapply(s, `[[`, "sell")
-  # seit 1.6.3 fuer reine logische Vektoren (wie aus den signal_*-Funktionen) elementweise mit & bzw. |: gleiche Werte
-  # wie apply(, 1, all/any), auch mit NA; sonst (Zahlen, Attribute) wie bisher zeilenweise
+  # seit 1.6.7 im Kern (sl_sig_combine, dreiwertig wie & bzw. |): Mit Attributen an einer Eingabe (bis 1.6.6 der Weg
+  # ueber cbind/apply) traegt das Ergebnis die Namen der ersten Eingabe mit Namen; zeilenweise, auch bei Zeitreihen
   plain <- function(l) all(vapply(l, function(z) is.logical(z) && is.null(attributes(z)), TRUE))
-  if (plain(bs) && plain(ss)) {
-    if (op == "and") return(list(buy = Reduce(`&`, bs), sell = Reduce(`|`, ss)))
-    return(list(buy = Reduce(`|`, bs), sell = Reduce(`&`, ss)))
+  allg <- !(plain(bs) && plain(ss))
+  seite <- function(l, alle) {
+    z <- .Call(C_sl_sig_combine, l, alle, allg)
+    v <- z$werte
+    if (z$quelle > 0L) names(v) <- names(l[[z$quelle]])
+    v
   }
-  B <- do.call(cbind, bs); S <- do.call(cbind, ss)
-  if (op == "and") list(buy = apply(B, 1, all), sell = apply(S, 1, any))
-  else list(buy = apply(B, 1, any), sell = apply(S, 1, all))
+  list(buy = seite(bs, op == "and"), sell = seite(ss, op != "and"))
 }
 
 # --- Seit 1.6.6: Bindeglieder zwischen Indikatoren und Signalen (Skizze S1).
@@ -470,7 +510,7 @@ signal_combine <- function(..., op = c("and", "or")) {
 #' Siehe die Hilfeseite \code{signal_threshold}.
 #' @export
 signal_threshold <- function(x = NULL, buy = NULL, sell = NULL, band = 0, lag = 0, trading = NULL, data = NULL,
-                             column = NULL) {
+                             column = NULL, lag_column = NULL) {
   fn <- "signal_threshold"
   inp <- .sig_in_head(fn, x, data, column); data <- inp$data
   if (is.null(buy)) chk_stop("fehlt", fn, "buy")
@@ -479,25 +519,25 @@ signal_threshold <- function(x = NULL, buy = NULL, sell = NULL, band = 0, lag = 
   chk_num1(sell, fn, "sell")
   if (buy == sell) chk_stop("i2.buy_sell", fn)
   chk_num1(band, fn, "band", lo = 0); .sig_win(lag, fn, "lag", lo = 0)
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
   # buy < sell: kaufen unterhalb (z. B. RSI 30/70), sonst oberhalb; Gleichheit mit der Kaufschwelle kauft, mit der
   # Verkaufsschwelle verkauft nicht (Sonderfallliste S1.2, S1.3)
-  .sig_run(inp$x, mk$mask, lag, function(x) {
-    x <- as.numeric(x)
-    if (buy < sell) list(x <= buy - band, x > sell + band) else list(x >= buy + band, x < sell - band)
-  })
+  .sig_aus(inp, .sig_kern("schwelle", mk$mask, lk, .sig_tage(inp$x, mk$mask), NULL, c(buy, sell, band, buy < sell)),
+           lag, lag_column)
 }
 
 #' Kreuzungssignal zweier Reihen
 #'
 #' Siehe die Hilfeseite \code{signal_threshold}.
 #' @export
-signal_cross <- function(x = NULL, y = NULL, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL) {
+signal_cross <- function(x = NULL, y = NULL, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL,
+                         lag_column = NULL) {
   fn <- "signal_cross"
-  inp <- .sig_in_head(fn, x, data, column); data <- inp$data
+  inp <- .sig_in_head(fn, x, data, column, extra = y); data <- inp$data
   if (is.null(y)) chk_stop("fehlt", fn, "y")
   yv <- if (inp$tab) {
-    chk_name1(y, fn, "y"); chk_cols(data, y, fn); .e5_numcols(data, y, fn)
+    chk_name1(y, fn, "y"); chk_cols(inp$data0, y, fn); .e5_numcols(inp$data0, y, fn)
     as.numeric(data[[y]])
   } else {
     chk_nofactor(y, fn, "y")
@@ -506,16 +546,11 @@ signal_cross <- function(x = NULL, y = NULL, band = 0, lag = 0, trading = NULL, 
     as.numeric(y)
   }
   chk_num1(band, fn, "band", lo = 0); .sig_win(lag, fn, "lag", lo = 0)
+  lk <- .sig_lag_pruefen(fn, inp, lag, lag_column)
   mk <- .sig_in_mask(fn, inp, trading, data, column)
   # seit 1.6.6: Vergleich Zeile fuer Zeile (auch gegen eine Spalte y, die sich selten aendert); nur lag zaehlt
   # Handelstage von x (dann gilt an den uebrigen Zeilen das Signal des vorigen Handelstags)
-  mask <- if (lag > 0) mk$mask
-  xv <- as.numeric(inp$x)
+  mask <- if (is.null(lag_column) && lag > 0) mk$mask
   # Band relativ zu |y|: fuer y >= 0 wie signal_crossover y (1 +- band/100)
-  .sig_run(seq_along(xv), mask, lag, function(i) {
-    a <- xv[i]; b <- yv[i]
-    up <- ifelse(b >= 0, b * (1 + band / 100), b * (1 - band / 100))
-    lo <- ifelse(b >= 0, b * (1 - band / 100), b * (1 + band / 100))
-    list(a >= up, a < lo)
-  })
+  .sig_aus(inp, .sig_kern("kreuz", mask, lk, .sig_tage(inp$x, mask), .sig_tage(yv, mask), band), lag, lag_column)
 }

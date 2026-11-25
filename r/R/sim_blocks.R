@@ -14,7 +14,8 @@
 #   split_rule(thresh)                                              -> splits
 #   tax_profile(rate, church_tax, sparer_pauschbetrag, private_sale_threshold, base_rate,
 #               guenstigerpruefung, income, harvest)                -> tax
-#     income_rate(marginal_rate, soli_rate), income_tariff(taxable_income, tariff), harvest_rule(day, loss_pot)
+#     income_rate(marginal_rate, soli_rate), income_tariff(taxable_income, tariff), harvest_rule(day, loss_pot,
+#     cost_check)
 #
 # NULL heisst aus (kein Sparplan, kein Rebalancing, keine Splits, keine Steuern).
 # funds_costs(fee, performance_fee) ist der Kostenbaustein fuer den Fonds-Wrapper (wrapper_config(costs = ),
@@ -66,7 +67,7 @@
          tryCatch(.to_date(x, paste0(who, ": start"), strict = FALSE), error = function(e) NA) else NA
   if (length(d) != 1L || !is.finite(unclass(d)))
     chk_stop("a.m_blk_start", who)
-  invisible(NULL)
+  invisible(d)
 }
 
 # Obergrenze des Abstands: der Schritt in Monaten (span, bei unit = "quarter" 3 * span) muss eine
@@ -160,7 +161,7 @@ print.SimLevSimCosts <- function(x, ...) {
 #' @export
 #' @noRd
 dca_plan <- function(value, span, days = NULL, unit = c("month", "quarter", "year"), anchor = c("start", "end"),
-                     start = NULL, skip = FALSE, fill_deficits = FALSE) {
+                     start = NULL, skip = FALSE, fill_deficits = FALSE, drawdown = c("twr_index", "worth")) {
   who <- "dca_plan"
   if (missing(value)) value <- NULL
   if (missing(span)) span <- NULL
@@ -168,25 +169,30 @@ dca_plan <- function(value, span, days = NULL, unit = c("month", "quarter", "yea
   if (!.one(value) || value <= 0)
     chk_stop("a.m_one", who)
   days <- .blk_days(who, days)
-  unit <- match.arg(unit); anchor <- match.arg(anchor)
+  unit <- .sl_arg(unit, "dca_plan"); anchor <- .sl_arg(anchor, "dca_plan")
   # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
   chk_int1(span, who, "span", lo = 1, hi = .blk_span_max(unit))
   .blk_start(who, start)
   .blk_lgl(who, skip, "skip"); .blk_lgl(who, fill_deficits, "fill_deficits")
-  structure(list(value = value, span = span, days = days, unit = unit, anchor = anchor, start = start, skip = skip,
-                 fill_deficits = fill_deficits), class = "SimLevDcaPlan")
+  # seit 1.6.7: Grundlage der Drawdowns; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+  drawdown <- .sl_arg(drawdown, "dca_plan")
+  structure(c(list(value = value, span = span, days = days, unit = unit, anchor = anchor, start = start, skip = skip,
+                   fill_deficits = fill_deficits), if (drawdown != "twr_index") list(drawdown = drawdown)),
+            class = "SimLevDcaPlan")
 }
 
 #' @export
 #' @noRd
 print.SimLevDcaPlan <- function(x, ...) {
   .blk_print("Sparplan (dca_plan)",
-             list("Betrag" = sprintf("%s EUR je Termin", .blk_fmt(x$value)),
-                  "Termine" = .blk_sched_text(x$span, x$unit, x$days, x$anchor),
-                  "Bezugsdatum" = .blk_start_text(x$start),
-                  "Erster Simulationstag" = if (isTRUE(x$skip)) "ausgelassen" else "mit Termin",
-                  "Verteilung" = if (isTRUE(x$fill_deficits)) "zuerst Wert-Defizite auff\u00fcllen, Rest nach Strategie-Gewichten"
-                                 else "nach Strategie-Gewichten"))
+             c(list("Betrag" = sprintf("%s EUR je Termin", .blk_fmt(x$value)),
+                    "Termine" = .blk_sched_text(x$span, x$unit, x$days, x$anchor),
+                    "Bezugsdatum" = .blk_start_text(x$start),
+                    "Erster Simulationstag" = if (isTRUE(x$skip)) "ausgelassen" else "mit Termin",
+                    "Verteilung" = if (isTRUE(x$fill_deficits)) "zuerst Wert-Defizite auff\u00fcllen, Rest nach Strategie-Gewichten"
+                                   else "nach Strategie-Gewichten"),
+               # seit 1.6.7: nur, wenn nicht der Standard (zeitgewichteter Wertindex)
+               if (identical(x$drawdown, "worth")) list("Drawdowns" = "auf dem Depotwert (mit Einzahlungen)")))
   invisible(x)
 }
 
@@ -200,7 +206,7 @@ rebalance_plan <- function(span = NULL, days = NULL, unit = c("month", "quarter"
                            event_col = NULL, event_mode = c("additional", "replace"), event_weight = NULL) {
   who <- "rebalance_plan"
   days <- .blk_days(who, days)
-  unit <- match.arg(unit); anchor <- match.arg(anchor)
+  unit <- .sl_arg(unit, "rebalance_plan"); anchor <- .sl_arg(anchor, "rebalance_plan")
   # seit 1.6.4 (mildere Regel): NULL oder eine einzelne endliche Zahl >= 1 bis
   # zur Obergrenze; gebrochene Werte wie 1.5 laufen weiter wie bisher (Schritt wie seq(by = "<span> months"))
   # seit 1.6.4 ganze Zahl (bis 1.6.3 1.5 wie 1) bis zur Obergrenze; eine
@@ -210,10 +216,10 @@ rebalance_plan <- function(span = NULL, days = NULL, unit = c("month", "quarter"
   .blk_lgl(who, skip, "skip")
   .blk_num(who, thresh, "thresh", "NULL oder eine einzelne endliche Zahl >= 0 in Prozent (z. B. 5)", null_ok = TRUE)
   .blk_frac_warn(who, thresh, "thresh", hi = 0.2)
-  thresh_type <- match.arg(thresh_type)
+  thresh_type <- .sl_arg(thresh_type, "rebalance_plan")
   if (is.null(event_col) && !missing(event_mode))
     warning(chk_msg("a.m_rebalance_plan"), call. = FALSE)
-  event_mode <- match.arg(event_mode)
+  event_mode <- .sl_arg(event_mode, "rebalance_plan")
   if (!is.null(event_col) && (!is.character(event_col) || length(event_col) != 1L || is.na(event_col) || !nzchar(event_col)))
     chk_stop("a.m_rebalance_plan_2")
   if (is.null(event_col) && !is.null(event_weight))
@@ -312,14 +318,17 @@ income_tariff <- function(taxable_income, tariff = NULL) {
 #' Freibetrag jaehrlich ausschoepfen (fuer tax_profile(harvest =))
 #' @export
 #' @noRd
-harvest_rule <- function(day = "12-15", loss_pot = TRUE) {
+harvest_rule <- function(day = "12-15", loss_pot = TRUE, cost_check = TRUE) {
   # seit 1.6.4 ausdruecklich nur Ziffern 0-9 (Python und Julia nahmen fremde Ziffern und ein Zeilenende an)
   # seit 1.6.4 Monat 01-12 und Tag 01-31 (bis 1.6.3 z. B. "00-15" = ab Jahresbeginn, "13-01" = nie)
   if (!is.character(day) || length(day) != 1L || is.na(day) ||
       !grepl("^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$", day) || day >= "12-31")
     chk_stop("a.m_harvest_rule")   # seit 1.6.4 mit den Bereichen (F8)
   .blk_lgl("harvest_rule", loss_pot, "loss_pot")
-  structure(list(day = day, loss_pot = loss_pot), class = "SimLevHarvestRule")
+  .blk_lgl("harvest_rule", cost_check, "cost_check")
+  # seit 1.6.7: Pruefung der Kosten; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+  structure(c(list(day = day, loss_pot = loss_pot), if (!isTRUE(cost_check)) list(cost_check = FALSE)),
+            class = "SimLevHarvestRule")
 }
 
 .blk_income_text <- function(x) {
@@ -335,7 +344,8 @@ harvest_rule <- function(day = "12-15", loss_pot = TRUE) {
 
 .blk_harvest_text <- function(x) {
   if (is.null(x)) return("nein")
-  sprintf("j\u00e4hrlich ab %s, Verlusttopf %s", x$day, if (isTRUE(x$loss_pot)) "mitgenutzt" else "nicht genutzt")
+  sprintf("j\u00e4hrlich ab %s, Verlusttopf %s%s", x$day, if (isTRUE(x$loss_pot)) "mitgenutzt" else "nicht genutzt",
+          if (isFALSE(x$cost_check)) ", ohne Kostenpr\u00fcfung" else "")
 }
 
 #' @export
@@ -363,7 +373,9 @@ print.SimLevIncomeTariff <- function(x, ...) {
 print.SimLevHarvestRule <- function(x, ...) {
   .blk_print("Freibetrag nutzen (harvest_rule)",
              list("Termin" = sprintf("j\u00e4hrlich ab %s (MM-TT, n\u00e4chster Handelstag)", x$day),
-                  "Verlusttopf" = if (isTRUE(x$loss_pot)) "mitgenutzt" else "nicht genutzt"))
+                  "Verlusttopf" = if (isTRUE(x$loss_pot)) "mitgenutzt" else "nicht genutzt",
+                  "Kosten" = if (isFALSE(x$cost_check)) "ohne Pr\u00fcfung"
+                             else "nur ernten, wenn die Steuerersparnis Spread und Geb\u00fchren \u00fcbersteigt"))
   invisible(x)
 }
 
@@ -475,7 +487,8 @@ print.SimLevFundsCosts <- function(x, ...) {
   if (!is.null(dca))
     a <- c(a, list(dca_mode = TRUE, dca_value = dca$value, dca_span = dca$span, dca_days = dca$days,
                    dca_unit = dca$unit, dca_anchor = dca$anchor, dca_start = dca$start, dca_skip = dca$skip,
-                   balance_dca = dca$fill_deficits))
+                   balance_dca = dca$fill_deficits, dca_drawdown = dca$drawdown %||% "twr_index",
+                   dca_extra = dca$extra %||% 0))   # extra: intern (planning_lumpsum_vs_dca, seit 1.6.7)
   if (!is.null(rebalance)) {
     events_only <- !is.null(rebalance$event_col) && identical(rebalance$event_mode, "replace")
     a <- c(a, list(balance_mode = !(events_only && isTRUE(rebalance$skip)), balance_span = rebalance$span,
@@ -500,7 +513,8 @@ print.SimLevFundsCosts <- function(x, ...) {
     else if (inherits(inc, "SimLevIncomeTariff"))
       a <- c(a, list(taxable_income = inc$taxable_income, tax_tariff = inc$tariff))
     if (!is.null(tax$harvest))
-      a <- c(a, list(harvest_mode = TRUE, harvest_day = tax$harvest$day, harvest_loss_pot = tax$harvest$loss_pot))
+      a <- c(a, list(harvest_mode = TRUE, harvest_day = tax$harvest$day, harvest_loss_pot = tax$harvest$loss_pot,
+                     harvest_cost_check = !isFALSE(tax$harvest$cost_check)))
   }
   a
 }
@@ -516,14 +530,14 @@ print.SimLevFundsCosts <- function(x, ...) {
 # Konstruktors. Alte flache Namen (bis 0.8.0) ergeben einen Fehler mit dem neuen Baustein (keine Aliasse).
 
 .SIM_TOP <- c("start_value", "costs", "dca", "rebalance", "splits", "tax", "risk_free", "fractions",
-              "liquidate", "details")
+              "liquidate", "details", "cash_rate")
 .SIM_BLOCKS <- c(costs = "sim_costs", dca = "dca_plan", rebalance = "rebalance_plan", splits = "split_rule",
                  tax = "tax_profile")
 .SIM_BLOCK_CLASS <- c(costs = "SimLevSimCosts", dca = "SimLevDcaPlan", rebalance = "SimLevRebalancePlan",
                       splits = "SimLevSplitRule", tax = "SimLevTaxProfile")
 .SIM_BLOCK_PARAMS <- list(
   sim_costs = c("order_fee", "dca_fee", "custody_fee"),
-  dca_plan = c("value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits"),
+  dca_plan = c("value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits", "drawdown"),
   rebalance_plan = c("span", "days", "unit", "anchor", "start", "skip", "thresh", "thresh_type", "event_col",
                      "event_mode", "event_weight"),
   split_rule = "thresh",
@@ -531,7 +545,7 @@ print.SimLevFundsCosts <- function(x, ...) {
                   "guenstigerpruefung", "income", "harvest"),
   income_rate = c("marginal_rate", "soli_rate"),
   income_tariff = c("taxable_income", "tariff"),
-  harvest_rule = c("day", "loss_pot"))
+  harvest_rule = c("day", "loss_pot", "cost_check"))
 .SIM_SUB <- list(income = c("income_rate", "income_tariff"), harvest = "harvest_rule")
 .SIM_CLASS_CTOR <- c(SimLevIncomeRate = "income_rate", SimLevIncomeTariff = "income_tariff",
                      SimLevHarvestRule = "harvest_rule")
@@ -626,7 +640,12 @@ print.SimLevFundsCosts <- function(x, ...) {
 # Baustein aus Feldern neu bauen; set = vom Pfad gesetzte Felder. Nicht gesetzte Felder, die der Konstruktor nur
 # ohne ausdrueckliche Angabe annimmt (rate neben church_tax, event_mode ohne event_col), entfallen.
 .sim_build <- function(ctor, f, set) {
-  if (ctor == "tax_profile" && !"rate" %in% set && isTRUE(f$church_tax > 0)) f$rate <- NULL
+  # seit 1.6.7: ein gespeicherter eigener Satz neben church_tax > 0 ist wie im direkten Aufruf ein Fehler (bis
+  # 1.6.6 still durch den Satz nach Paragraph 32d ersetzt); nur der Standardsatz entfaellt
+  if (ctor == "tax_profile" && !"rate" %in% set && isTRUE(f$church_tax > 0)) {
+    if (!is.null(f$rate) && !identical(as.numeric(f$rate), formals(tax_profile)$rate)) chk_stop("a.m_tax_profile_2")
+    f$rate <- NULL
+  }
   if (ctor == "rebalance_plan" && !"event_mode" %in% set && is.null(f$event_col)) f$event_mode <- NULL
   do.call(get(ctor, mode = "function"), f)
 }

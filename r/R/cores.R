@@ -24,10 +24,6 @@
   .Call(C_qp_box_simplex, Q, cvec, lo, hi, w0, L, maxit, tol)
 }
 
-.qp_max_ratio <- function(Q, m, rf, lo, hi) {
-  .Call(C_qp_max_ratio, Q, m, rf, lo, hi)
-}
-
 .min_cvar_core <- function(R, alpha, lo, hi, w0, zeta0, scales, maxit) {
   .Call(C_min_cvar_core, R, alpha, lo, hi, w0, zeta0, scales, maxit)
 }
@@ -104,6 +100,7 @@
 .wd_annual_prod <- function(real, ppy) .Call(C_wd_annual_prod, real, as.integer(ppy))
 .wd_tariff_compact <- function(M, ny) .Call(C_wd_tariff_compact, M, as.integer(ny))
 
-# Pruefzugang zum Tarifkern (core/tariff_core_impl.h) fuer den Zufallsvergleich mit .tariff_income_tax,
-# .tariff_soli und .tariff_close (Gleichlauf: tariff_fuzz.R); mode 1 ESt, 2 Soli, 3 Jahresabschluss
+# Zugang zum Tarifkern (core/tariff_core_impl.h): seit 1.6.7 fuer .tariff_x, .tariff_income_tax, .tariff_soli,
+# .tariff_marginal und .tariff_examples, dazu der Zufallsvergleich tariff_fuzz.R (Orakel tests/werkzeuge/gleichlauf/
+# tariff_ref.R); mode 1 ESt, 2 Soli, 3 Jahresabschluss, 4 x nach § 32a, 5 Grenzsteuersatz, 6 Beispielwerte
 .wd_tariff_check <- function(par, x, mode) .Call(C_wd_tariff_check, as.numeric(par), x, as.integer(mode))

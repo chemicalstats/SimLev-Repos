@@ -140,6 +140,13 @@ dC <- data.frame(date = days("2020-01-01", "2021-02-03")); dC$A <- seq(100, 200,
 dK <- dC; dK$A <- 100
 d_one <- d2[1, ]
 dS <- d2; dS$b <- (seq_len(nrow(dS)) %% 50) < 20; dS$s <- (seq_len(nrow(dS)) %% 50) >= 35
+# seit 1.6.7: Kauf- und Verkaufssignal an einigen Tagen zugleich (mit und ohne Bestand)
+dSB <- dS; dSB$b[c(10, 11, 60, 61, 62, 140)] <- TRUE; dSB$s[c(10, 11, 60, 61, 62, 140)] <- TRUE
+# seit 1.6.7: B ohne Kurs am 01.10., 01.11., 01.12.2020, A ohne Kurs am 01.01., 01.02.2021 (verschiedene Handelstage)
+dK3 <- d2; dK3$B[c(31, 62, 92)] <- NA; dK3$A[c(123, 154)] <- NA
+dSK3 <- dK3; dSK3$b <- dS$b; dSK3$s <- dS$s
+# seit 1.6.7: keine Zeilen vom 28. bis 31.12.2020 (Ernte vorgezogen)
+dV <- d2[!(d2$date >= as.Date("2020-12-28") & d2$date <= as.Date("2020-12-31")), ]; rownames(dV) <- NULL
 dsp <- data.frame(date = days("2020-06-01", "2021-01-31")); set.seed(5)
 dsp$A <- round(40 * exp(cumsum(rnorm(nrow(dsp), 8e-3, 0.01))), 4); dsp$B <- round(100 * exp(cumsum(rnorm(nrow(dsp), -5e-3, 0.01))), 4)
 # § 23 / § 20 mit Umschichtung am 01.07.2020 (aus test-engine-notes.R)
@@ -173,6 +180,8 @@ ssig <- create_strategy(A = asset_config("etc", "signal", 0.5, 0.2, 0, deliverab
                         B = asset_config("etf", "bnh", 0.5, 0.1, 30))
 sP <- create_strategy(G = asset_config("etc", "bnh", share = 0.5, spread = 0, deliverable = TRUE),
                       H = asset_config("certificate", "bnh", share = 0.5, spread = 0))
+sK2 <- create_strategy(A = asset_config("certificate", "bnh", share = 0.5, spread = 0.1),
+                       B = asset_config("certificate", "bnh", share = 0.5, spread = 0.4))
 sG <- create_strategy(Z = asset_config("certificate", "bnh", share = 0.5, spread = 0),
                       M = asset_config("certificate", "bnh", share = 0.5, spread = 0))
 sL <- create_strategy(A = asset_config("etf", "bnh", 0.5, 0, 0), B = asset_config("certificate", "bnh", 0.5, 0))
@@ -372,6 +381,49 @@ SZ("depotgebuehr_fest_aus_geld", "feste Depotgebühr aus dem Geldbestand (ganze 
    list(start_value = 5000, fractions = FALSE, details = TRUE, costs = BK("sim_costs", order_fee = 1, custody_fee = 45)))
 SZ("depotgebuehr_ungedeckt", "Depotgebühr größer als das Depot: offene Gebühr als negativer Geldbestand, negativer Endwert (Warnungen), details",
    list(start_value = 1000, details = TRUE, costs = BK("sim_costs", custody_fee = 20000)), d = "dT", s = "s1")
+# seit 1.6.7: Doppelsignale, Drawdown-Grundlage, Rebalancing mit Steuer und Tages-Batch
+SZ("signal_doppeltage", "Kauf- und Verkaufssignal am selben Tag gelten wie bei signal_state() nicht (Hinweis mit Zahl der Tage), Rebalancing, details",
+   list(details = TRUE, rebalance = BK("rebalance_plan", unit = "quarter")), d = "dSB", s = "ssig")
+SZ("sparplan_drawdown_depotwert", "Sparplan mit Drawdowns auf dem Depotwert (dca_plan(drawdown = \"worth\")), Calmar mit cagr",
+   list(dca = BK("dca_plan", value = 300, span = 1, drawdown = "worth")), d = "d2", s = "s2")
+SZ("rebalancing_steuer_tagesbatch", "Rebalancing mit Steuer als Fixpunkt (Teilfreistellung, Vorabpauschale), Liquidation zweier Fonds am selben Tag als Tages-Batch, details",
+   list(details = TRUE, liquidate = TRUE, rebalance = BK("rebalance_plan", unit = "quarter"),
+        tax = BK("tax_profile", sparer_pauschbetrag = 300, base_rate = 2.5)), d = "d2", s = "s2")
+dG3 <- data.frame(date = as.Date(c("2021-12-27", "2021-12-28", "2021-12-29", "2021-12-30", "2021-12-31", "2022-01-03",
+                                   "2022-01-04", "2022-01-05")))
+dG3$A <- ifelse(dG3$date < as.Date("2021-12-31"), 9995, 10994.5); dG3$B <- ifelse(dG3$date < as.Date("2021-12-31"), 100, 110)
+dG3$C <- dG3$B
+sG3 <- create_strategy(A = asset_config("etf", share = 1/3), B = asset_config("etf", share = 1/3), C = asset_config("etf", share = 1/3))
+SZ("steuer_gruppe_eigenes_geld", "Vorabpauschale dreier Fonds am selben Tag mit ganzen Stücken: A zahlt aus dem eigenen Geld und verkauft nicht, B und C verkaufen gemeinsam, details",
+   list(start_value = 30000, fractions = FALSE, details = TRUE, tax = BK("tax_profile", sparer_pauschbetrag = 0, base_rate = 2.5)),
+   d = "dG3", s = "sG3")
+dG2 <- dG3[, c("date", "A", "B")]
+dG2$A <- ifelse(dG2$date < as.Date("2021-12-31"), 26000, 28600)
+sG2 <- create_strategy(A = asset_config("etf", share = 26005 / 33812), B = asset_config("etf", share = 7807 / 33812))
+SZ("steuer_gruppe_ein_verkaeufer", "Vorabpauschale zweier Fonds am selben Tag mit ganzen Stücken: A hat zu wenig Geld und zahlt den Rest aus dem Geld von B, nur B verkauft, daher Zahlung je Anlage nacheinander, details",
+   list(start_value = 33812, fractions = FALSE, details = TRUE, tax = BK("tax_profile", sparer_pauschbetrag = 0, base_rate = 2.5)),
+   d = "dG2", s = "sG2")
+dFx <- data.frame(date = local({x <- seq(as.Date("2021-01-04"), by = "day", length.out = 60); x[!format(x, "%u") %in% c("6", "7")][1:40]}))
+dFx$A <- c(rep(100, 20), rep(10000, 20)); dFx$B <- 100; dFx$ev <- seq_len(40) == 31L
+sFx <- create_strategy(A = asset_config(share = 0.95), B = asset_config(share = 0.05))
+SZ("rebalancing_fixpunkt_hoher_satz", "Rebalancing mit Steuersatz 100 % und Gewinnanteil 99 % (Steigung des Fixpunkts 0,94): Verkaufsziel V = TS - X(V) nach der Iterationsgrenze direkt gelöst",
+   list(rebalance = BK("rebalance_plan", event_col = "ev", event_mode = "replace", skip = TRUE),
+        tax = BK("tax_profile", rate = 100, sparer_pauschbetrag = 0, base_rate = 0)), d = "dFx", s = "sFx")
+# seit 1.6.7: Anlagen mit verschiedenen Handelstagen (NA an Monatsersten), Termine je Anlage, Geldzins
+SZ("kal3_sparplan_rebalancing", "Sparrate und Rebalancing an Tagen, an denen eine Anlage keinen Kurs hat: Kauf bzw. Verkauf am nächsten eigenen Handelstag, Anteil wartet als Geld (Hinweis), details",
+   list(details = TRUE, dca = BK("dca_plan", value = 300, span = 1), rebalance = BK("rebalance_plan", unit = "month")), d = "dK3", s = "s2")
+SZ("kal3_signal_geldzins", "Signal-Anlage und Buy-and-Hold mit verschiedenen Handelstagen, Geldzins cash_rate = 3 auf wartendes Geld, Rebalancing",
+   list(cash_rate = 3, risk_free = 3, rebalance = BK("rebalance_plan", unit = "quarter")), d = "dSK3", s = "ssig")
+SZ("kal3_ernte_steuer", "Ernte des Sparer-Pauschbetrags an einem Tag, an dem eine Anlage keinen Kurs hat (Ernte am nächsten eigenen Handelstag), Vorabpauschale, details",
+   list(details = TRUE, tax = BK("tax_profile", base_rate = 2.5, harvest = BK("harvest_rule", day = "12-01"))), d = "dK3", s = "s2")
+SZ("ernte_kosten_anteilig", "Ernte zweier Anlagen am selben Tag mit Spread und Ordergebühr: nur, wenn die Steuerersparnis die Kosten übersteigt, freier Pauschbetrag anteilig, details",
+   list(details = TRUE, costs = BK("sim_costs", order_fee = 2), tax = BK("tax_profile", sparer_pauschbetrag = 600, harvest = BK("harvest_rule", day = "11-16"))), d = "d2", s = "sK2")
+SZ("ernte_ohne_kostenpruefung", "Ernte mit harvest_rule(cost_check = FALSE) wie bis 1.6.6, Spread und Ordergebühr",
+   list(costs = BK("sim_costs", order_fee = 2), tax = BK("tax_profile", sparer_pauschbetrag = 600, harvest = BK("harvest_rule", day = "11-16", cost_check = FALSE))), d = "d2", s = "sK2")
+SZ("ernte_vorgezogen", "Ernte ohne Handelstag zwischen Termin und 30.12.: vorgezogen auf den letzten Handelstag davor (Hinweis), Vorabpauschale, details",
+   list(details = TRUE, tax = BK("tax_profile", base_rate = 2.5, harvest = BK("harvest_rule", day = "12-28"))), d = "dV", s = "s2")
+SZ("zins_steuer", "Geldzins cash_rate = 3 mit Steuer: Zinsen als Kapitalertrag zum 31.12. und am Laufende (Pauschbetrag, Verlusttopf), Signal-Anlage, details",
+   list(details = TRUE, cash_rate = 3, tax = BK("tax_profile", sparer_pauschbetrag = 100)), d = "dS", s = "ssig")
 set.seed(7); cal <- days("2019-10-01", "2020-03-31"); wd <- cal[!format(cal, "%u") %in% c("6", "7")]
 us <- data.frame(date = wd, A = round(100 * exp(cumsum(rnorm(length(wd), 4e-4, 0.011))), 4))
 ref_case("filled_nach_zeilenauswahl", note = "prüft: Attribut filled nach Zeilenauswahl einer series_align()-Tabelle (Warnung), Ergebnis und Druck",

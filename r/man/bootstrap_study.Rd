@@ -40,21 +40,72 @@ ausgewertet.}
 
 \item{config}{Objekt aus \code{\link[=bootstrap_config]{bootstrap_config()}}.}
 
-\item{method}{Verfahren (Standard in \code{bootstrap()}: \code{"raw"}, in
-\code{\link[=bootstrap_study]{bootstrap_study()}}: \code{"stationary"}). In Klammern die Eintraege von
+\item{method}{Verfahren (Standard \code{"stationary"}, seit 1.7.0 auch in \code{bootstrap()}, bis 1.6.6 dort
+\code{"raw"}; ebenso in \code{\link[=bootstrap_study]{bootstrap_study()}}). In Klammern die Eintraege von
 \code{params}, die das Verfahren verwendet:
 \describe{
-\item{"raw"}{IID-Zeilen-Bootstrap (Efron 1979); zerstoert Zeitabhaengigkeit (Nullmodell). Keine Parameter.}
+\item{"raw"}{IID-Zeilen-Bootstrap (Efron 1979); zerstoert Zeitabhaengigkeit (Nullmodell): ruhige und
+unruhige Phasen gehen verloren. Keine Parameter. Bis 1.6.6 der Standard von
+\code{\link[=bootstrap]{bootstrap()}}.}
 \item{"block"}{Moving Block Bootstrap (Kuensch 1989) (\code{block_length})}
 \item{"circular"}{Circular Block Bootstrap (Politis & Romano 1992) (\code{block_length})}
 \item{"stationary"}{Stationaerer Bootstrap (Politis & Romano 1994), geometrisch verteilte Bloecke (\code{L})}
 \item{"wild"}{Wild Bootstrap mit gemeinsamem Gewicht je Zeile fuer alle Reihen (\code{wild_type}); erhaelt die Chronologie}
 \item{"regime"}{Volatilitaetsregime-Markov-Bootstrap: Regime aus Quantilen der rollierenden Volatilitaet des Referenzindex (\code{n_regimes}, \code{vol_window})}
-\item{"evt"}{GPD-Tails des Referenzindex plus empirischer Bulk (\code{tail_prob}, \code{both_tails}); uebrige Indizes ueber das historische Verhaeltnis zum Referenzindex gekoppelt}
-\item{"tails"}{Empirische Tail-Schichtung des Referenzindex (\code{tail_prob})}
-\item{"reset"}{Chronologie mit zufaellig gespiegelten Segmenten (\code{p_break}); erhaelt die Chronologie}
-\item{"garch", "gjr_garch"}{(GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung ueber \code{cross} in \code{\link[=bootstrap_config]{bootstrap_config()}}). Geschaetzt per Maximum Likelihood unter Normalverteilung mit der C-Bibliothek von SimLev (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; bis Version 1.0.0 \eqn{\gamma \ge 0}; BFGS von sieben Rasterpunkten), notfalls mit Momentschaetzern; seit 1.6.6 zusaetzlich je ein Lauf von den besten Startpunkten der uebrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zaehlt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewoehnliche Daten wie bisher, bei einem extremen Ausreisser das bessere innere Optimum statt der Randloesung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0 "rugarch"/"optim")}
-\item{"ms_garch", "ms_ar_garch_m", "tvtp_ms_garch"}{Markov-Switching-GARCH-Familie: eigene ML-Schaetzung des MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder "gjrGARCH" je Regime (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; BFGS mit analytischem Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Loesung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden haelt), wird mit dieser Untergrenze neu geschaetzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusaetzlich zwei Starts aus der Loesung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zaehlen); "ms_ar_garch_m" zusaetzlich mit AR- und GARCH-in-Mean-Termen je Regime, "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (\code{ms_n_regimes}/\code{ms_garch_model}, \code{ms_ar_n_regimes}/\code{ms_ar_garch_model} bzw. \code{tvtp_n_regimes}/\code{tvtp_garch_model})}
+\item{"evt"}{GPD-Tails des Referenzindex plus empirischer Bulk (\code{tail_prob},
+\code{both_tails}). Rand nach McNeil und Frey (2000) in Stufen: GPD-ML ab 30, Momente ab 20,
+empirisch ab 5 Werten jenseits der Schwelle. Mit weniger als 5 Werten (z. B. 60 Monatsrenditen bei
+\code{tail_prob = 0.05}) oder lauter gleichen Werten bricht SimLev seit 1.7.0 mit einem Rat ab
+(groesseres \code{tail_prob} oder \code{method = "raw"}; bis 1.6.6 sehr breite Ersatzwerte bzw. eine
+Grenzloesung mit Warnung). Uebrige Indizes nach \code{cross} in
+\code{\link[=bootstrap_config]{bootstrap_config()}} (seit 1.7.0; Standard "joint": unveraendert aus
+dem historischen Randtag, "ratio": ueber das Verhaeltnis zum Referenzindex, bis 1.6.6 immer so); mit
+mehreren Indizes ist der Randtag seit 1.7.0 der Tag, dessen Ueberschreitung der gezogenen am
+naechsten liegt (bis 1.6.6 ein zufaelliger Tag des Rands)}
+\item{"tails"}{Empirische Tail-Schichtung des Referenzindex (\code{tail_prob}): zieht mit
+Wahrscheinlichkeit \code{tail_prob} eine Zeile aus dem linken Rand, ebenso aus dem rechten Rand,
+sonst aus der Mitte, also mit denselben Anteilen wie die Daten. In der Verteilung ist das dasselbe
+wie "raw"; \code{tail_prob} aendert daran nichts (keine Uebergewichtung der Raender).}
+\item{"reset"}{Chronologie mit zufaellig gespiegelten Segmenten (\code{p_break}); erhaelt die
+Chronologie. Gespiegelt wird je Spalte um das Spaltenmittel mu: aus der Bruttorendite v wird 2 mu -
+v (seit 1.7.0; bis 1.6.6 um 1, 2 - v, Pfade ohne Drift). Bekannte Einschraenkung: Die Pfade treffen
+die mittlere Rendite der Daten nicht ohne Verzerrung; die Abweichung der Drift haengt am Anfang der
+Daten (in Messungen je Datensatz bis etwa 8 Standardfehler der Pfadmittel). Eine Bruttorendite ab 2
+(Tagesrendite ab +100 \%) oder ein Spiegelbild <= 0 ist seit
+1.7.0 ein Fehler (bis 1.6.6 still verworfene Pfade).}
+\item{"garch", "gjr_garch"}{(GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung ueber \code{cross} in \code{\link[=bootstrap_config]{bootstrap_config()}}). Geschaetzt per Maximum Likelihood unter Normalverteilung mit der C-Bibliothek von SimLev (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; bis Version 1.0.0 \eqn{\gamma \ge 0}; BFGS von sieben Rasterpunkten), notfalls mit Momentschaetzern; seit 1.6.6 zusaetzlich je ein Lauf von den besten Startpunkten der uebrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zaehlt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewoehnliche Daten wie bisher, bei einem extremen Ausreisser das bessere innere Optimum statt der Randloesung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0 "rugarch"/"optim").
+Seit 1.7.0: Landet die Schaetzung am Rand (omega = 0 oder keine Reaktion auf Schocks, max(alpha,
+alpha + gamma) <= 1e-6; auf Reihen ohne Schwankungscluster haeufig), rechnet SimLev mit konstanter
+Schwankung (omega = Stichprobenvarianz, alpha = beta = gamma = 0, mu = Stichprobenmittel; Weg
+"konstant" mit Hinweis); bis 1.6.6 lief die Randloesung weiter (Abbruch "omega muss > 0 sein" oder
+gekoppelte Reihen ohne Streuung). Bei "gjr_garch" rechnen Persistenz, Startvarianz omega / (1 -
+Persistenz) und Warnschwelle mit dem Anteil kappa = mean(z^2 1(z < 0)) der standardisierten Residuen
+statt 1/2 (Persistenz alpha + beta + kappa gamma; bis 1.6.6 alpha + gamma/2 + beta, bei schiefen
+Residuen begannen die Pfade zu ruhig). Ab einer Persistenz von 0.999 warnt SimLev: Schocks klingen
+dann kaum ab, und lange Pfade aus kurzen Historien werden deutlich unruhiger als die Historie (in
+einer Probe mit 500 Tagen Historie und 30 Jahren Pfadlaenge im Median rund 74 \% mehr Volatilitaet,
+im 95-\%-Quantil rund das Vierfache); die Schranke alpha + beta <= 1 - 2^-50 bleibt. Die Drift der
+Pfade ist der ML-Schaetzwert mu (\code{garch_drift = "model"}, Standard) oder das Stichprobenmittel
+(\code{garch_drift = "sample"}); beide liegen meist innerhalb der Schaetzunsicherheit, ueber lange
+Pfade aber deutlich auseinander (in einer Probe 4,2 \% statt 8,3 \% geometrische Rendite p. a.).}
+\item{"ms_garch", "ms_ar_garch_m", "tvtp_ms_garch"}{Markov-Switching-GARCH-Familie: eigene ML-Schaetzung des MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder "gjrGARCH" je Regime (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; BFGS mit analytischem Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Loesung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden haelt), wird mit dieser Untergrenze neu geschaetzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusaetzlich zwei Starts aus der Loesung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zaehlen); "ms_ar_garch_m" zusaetzlich mit AR- und GARCH-in-Mean-Termen je Regime, "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (\code{ms_n_regimes}/\code{ms_garch_model}, \code{ms_ar_n_regimes}/\code{ms_ar_garch_model} bzw. \code{tvtp_n_regimes}/\code{tvtp_garch_model}).
+Vorgehen in zwei Stufen: zuerst die ML-Schaetzung des MS-GARCH (omega, alpha, beta, gamma je Regime
+und die Uebergangsmatrix P), dann je Regime auf dem Viterbi-Pfad das Mittel mu_s, bei
+"ms_ar_garch_m" und "tvtp_ms_garch" die AR- und GARCH-in-Mean-Terme phi_s in [-0.5, 0.5] und
+lambda_s in [-5, 5] (kleinste Quadrate) und bei "tvtp_ms_garch" die zeitvariablen Uebergaenge (Logit
+je Uebergang auf die vorhergesagte Varianz relativ zur Langfrist-Varianz des Regimes minus 1, delta
+in [-3, 3]). Simuliert wird seit 1.7.0 das geschaetzte Modell: alle K Varianzpfade laufen parallel,
+h_k,t = omega_k + (alpha_k + gamma_k 1(eps_t-1 < 0)) eps_t-1^2 + beta_k h_k,t-1 fuer jedes Regime k
+mit demselben Schock; im aktuellen Regime s = s_t ist eps_t = sqrt(h_s,t) z_t mit z_t aus den
+standardisierten Residuen des Regimes und die Rendite r_t = mu_s + phi_s r_t-1 + lambda_s
+sqrt(h_s,t) + eps_t (phi = lambda = 0 bei "ms_garch"). Die Pfade starten im stationaeren Zustand:
+Start-Regime aus der stationaeren Verteilung pi von P, h_k = E[h_k | s]. Diese Erwartungen und die
+Langfrist-Varianz je Regime E[h_s | s] folgen aus pi: mit q_jk = E[h_k 1(s = j)] und a_k = alpha_k +
+gamma_k / 2 gilt q_.k = (I - beta_k P')^-1 (omega_k pi + a_k P' d) mit d_j = q_jj, ein lineares
+Gleichungssystem in d; E[eps^2] = Summe d_j. Ohne stationaere Loesung gilt je Regime die
+Stichprobenvarianz. Bis 1.6.6 lief ein einziger Varianzpfad mit Glaettung 0,5/0,5 beim Regimewechsel
+und der Ein-Regime-Langfristvarianz omega / (1 - alpha - beta - gamma/2) (Pfade in Proben bis 271 \%
+zu unruhig).}
 }
 Bei "wild" und "reset" muss \code{path_length} der Laenge der Historie
 entsprechen.}
@@ -119,6 +170,9 @@ und "tails" (Standard 0.05 = 5 Prozent).}
 GPD modellieren (Standard \code{TRUE}).}
 \item{p_break}{Wahrscheinlichkeit je Zeile als Anteil (0 bis 1), dass
 bei "reset" ein neues Segment beginnt (Standard 0.02).}
+\item{garch_drift}{Seit 1.7.0, nur "garch" und "gjr_garch": Drift der Pfade, \code{"model"} (Standard, der
+ML-Schaetzwert mu wie bis 1.6.6) oder \code{"sample"} (Stichprobenmittel der Renditen; ebenso fuer die
+gekoppelten Reihen).}
 \item{ms_n_regimes, ms_ar_n_regimes, tvtp_n_regimes}{Anzahl Regime fuer
 "ms_garch", "ms_ar_garch_m" bzw. "tvtp_ms_garch" (Standard je 2). Hat die
 Reihe weniger deutlich getrennte Regime als angefordert (z. B. drei Regime
@@ -140,7 +194,11 @@ ueber Hyperparameter (wie im Original). Das Budget \code{n} wird invers
 zur effektiven Stichprobengroesse (ESS) je Kombination verteilt; die
 Pfade erhalten Gewichte (Mittel 1), mit denen \code{\link[=bootstrap_probability]{bootstrap_probability()}}
 und \code{summary()} rechnen. Fuer "raw", "garch" und "gjr_garch" gibt es
-kein Standardgitter (dann normaler Bootstrap).
+kein Standardgitter (dann normaler Bootstrap). Die Gewichte gleichen die ESS aus, nicht den Anteil
+der Pfade: Kombinationen mit langen Bloecken (kleine ESS) erhalten mehr Pfade, beim Standardgitter
+von "stationary" mit L = 100 rund ein Drittel der Pfade und des Gewichts (in einer Probe 34,5 \%).
+Die Pfade liegen nach Kombination geordnet; wer nur einen Teil auswertet, sollte gleichmaessig ueber
+alle Pfade waehlen (wie seit 1.7.0 \code{\link[=dependence_validate]{dependence_validate()}}).
 Seit 1.6.5 ist die Summe der Pfade genau \code{n} (Rest nach groesstem Bruchteil verteilt;
 bis 1.6.4 durch Runden etwas mehr oder weniger); Kombinationen ohne Pfad entfallen mit
 einem Hinweis. Beim Verfahren "regime" rechnet die ESS mit den tatsaechlich verwendeten
@@ -160,8 +218,11 @@ z. B. 50-jaehrige Pfade aus 30 Jahren Historie erzeugen. Jeder Pfad hat
 
 \item{dates, start}{Kalender der Pfade: \code{dates} ist ein
 Datumsvektor der Laenge \code{path_length + 1}; \code{NULL} (Standard) =
-aufeinanderfolgende Kalendertage ab \code{start} (Standard
-"2000-01-01"), siehe \code{\link[=bootstrap_data]{bootstrap_data()}}.}
+seit 1.7.0 eine Pfadzeile je Handelstag im Kalender der Daten ab
+\code{start} (Standard "2000-01-01"; bis 1.6.6 Kalendertage), siehe
+\code{\link[=bootstrap_data]{bootstrap_data()}}. Mit \code{keep_returns}
+bricht die Studie ab, wenn die Pfadzeilen weiter auseinander liegen als
+die Periode.}
 
 \item{burn_in}{Anzahl Anfangszeilen des Pfads, die nach der
 Signalberechnung verworfen werden (Signal-Vorlauf, z. B. 730 Tage fuer
@@ -185,7 +246,9 @@ weight, combo, tries oder strategy heissen (sonst Fehler nach dem Rechnen).}
 
 \item{benchmark}{Name einer Strategie aus \code{strategies} als Vergleich
 fuer die gepaarte Auswertung in \code{summary()}; \code{NULL} (Standard)
-= keine.}
+= keine. Seit 1.7.0 gelten dort sd, lpm und taxes als "kleiner ist besser", Kennzahlen ohne feste
+Richtung (skewness, kurtosis, hpm, trades, eigene) als neutral (Anteil mit groesserem Wert; Spalte
+\code{direction}), dazu das Wilson-Intervall \code{p_lower}, \code{p_upper}.}
 
 \item{chunk_dir}{Optional (Standard \code{NULL}) Verzeichnis fuer
 Zwischenergebnisse je Chunk (Dateien \code{chunk_<Nr>_seed<Seed>_r.rds},
@@ -195,9 +258,13 @@ Suffix \code{_keep<k>}, jeweils vor \code{_r.rds}; Python schreibt
 einer anderen Sprache oder der Form bis 1.6.2 (\code{chunk_<Nr>_seed<Seed>.rds}),
 bricht die Studie mit einer Meldung ab. Vorhandene Dateien werden
 gelesen statt neu gerechnet; so wird ein abgebrochener Lauf mit
-gleichem Seed fortgesetzt. Die Dateien werden nur ueber Chunk-Nummer,
-Seed, \code{keep_returns} und \code{keep_paths} zugeordnet: bei geaenderten
-Strategien, Daten oder Parametern ein neues Verzeichnis verwenden.
+gleichem Seed fortgesetzt. Die Dateinamen tragen Chunk-Nummer, Seed, \code{keep_returns} und
+\code{keep_paths}; seit 1.7.0 enthaelt jede Datei zusaetzlich die Kenndaten des Laufs (Verfahren,
+Parameter je Kombination, Zahl der Pfade, \code{chunk_size}, Pfadlaenge, Daten, Pfade des Chunks mit
+Kombination und Gewicht, Daten der Pfadzeilen, \code{burn_in}, \code{keep_aux} und Strategien). Eine
+Datei eines Laufs mit anderen Einstellungen oder ohne Kenndaten (geschrieben bis 1.6.6) bricht mit
+einer Meldung ab (bis 1.6.6 still gelesen: z. B. mit \code{ess = TRUE} und groesserem \code{n}
+falsche Parameter je Pfad); dann ein eigenes Verzeichnis verwenden oder die Dateien loeschen.
 Seit 1.6.4 ein einzelner, nicht leerer Text.
 Seit 1.6.4 werden die Dateien atomar geschrieben (temporaerer Name, dann umbenannt); eine
 unvollstaendige oder beschaedigte Datei bricht bei jedem cores mit derselben Meldung ab.}
@@ -269,7 +336,7 @@ einem Prozess; unter Windows immer einer). Ausgaben, Meldungen, Warnungen und Fe
 erscheinen dabei wie mit \code{cores = 1}, in Einheitenreihenfolge.
 Eine feste Zahl ist seit 1.6.5 der Hoechstwert der automatischen Wahl: SimLev misst und plant wie mit
 \code{"auto"}, nimmt aber hoechstens so viele Prozesse (bis 1.6.4 immer so viele Prozesse ohne Messung);
-unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der Prozessoren:
+unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten):
 mehr wird mit einem Hinweis begrenzt.
 In Julia erscheinen Ausgaben, die eigene Funktionen (etwa
 \code{metrics}) direkt mit \code{println} schreiben, bei mehreren Aufgaben in der Reihenfolge, in
@@ -329,6 +396,9 @@ anwenden, die ersten \code{burn_in} Zeilen verwerfen, \code{\link[=simulation]{s
 \code{\link[=bootstrap_probability]{bootstrap_probability()}}; mit \code{keep_returns} zusaetzlich
 \code{\link[=withdrawal_paths]{withdrawal_paths()}} bzw. \code{\link[=withdrawal_simulation]{withdrawal_simulation()}} (Entnahmephase auf den
 simulierten Strategiepfaden).
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Laeufe (Strategie und Pfad) ohne Sharpe Ratio (Pfad ohne Schwankung) nennt ein Sammelhinweis mit ihrer Zahl.
 }
 \examples{
 # Kleine Studie: 4 Pfade, 2 Jahre (plus 100 Tage Vorlauf), 2 Strategien

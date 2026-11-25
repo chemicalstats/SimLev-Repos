@@ -81,7 +81,7 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
   n <- nrow(data)
   # Reihenfolge der Zeilen: bei Kursniveaus zaehlt die zeitliche Abfolge (nach date, falls vorhanden)
   dd <- if ("date" %in% names(data)) .to_date(data$date, "series_shift_return: data$date") else NULL
-  o <- if (!is.null(dd)) order(dd) else seq_len(n)
+  o <- if (!is.null(dd)) .dep_rv(12, dd, NULL, n) else seq_len(n)   # seit 1.6.7 order() im Kern (op 58 Art 12)
   if (type == "prices" && !is.null(dd) && anyDuplicated(dd))
     chk_stop("rs.preise_doppelt", fn)
   # seit 1.6.5: Werte > 0 (Brutto-Renditen bzw. Kurse), bei Renditen Median >= 0.5, mindestens 2 Zeilen
@@ -96,22 +96,17 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
   if (is.null(ppy) && !is.null(dd) && !(span > 0)) chk_stop("b1.ssr_kurz", fn)
   # seit 1.6.5: n - 1 Abstaende auch bei Renditen (bis 1.6.4 n Renditen auf n - 1
   # Abstaende: Zielrendite bei Jahresdaten 3.59 statt 4 %)
-  if (is.null(ppy)) ppy <- if (!is.null(dd)) (n - 1) / (span / 365.25) else 252
+  # seit 1.6.7: ppy im Kern (sl_kal_ppy, (n - 1) / Spanne der vorhandenen Daten in Jahren)
+  if (is.null(ppy)) ppy <- if (!is.null(dd)) .Call(C_sl_kal_ppy, as.double(dd), NULL, 3L) else 252
   shift <- stats::setNames(numeric(length(columns)), columns)
   for (k in columns) {
-    v <- as.numeric(data[[k]])
-    if (type == "returns") g_hist <- mean(log(v), na.rm = TRUE)
-    else {
-      # seit 1.6.5: mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs ueber ihren Zeilenabstand
-      # (bis 1.6.4 Mittel der Differenzen: eine Luecke liess die Rendite darueber fallen)
-      vo <- v[o]; ok <- which(!is.na(vo)); a <- ok[1L]; b <- ok[length(ok)]
-      g_hist <- (log(vo[b]) - log(vo[a])) / (b - a)
-    }
-    g_tgt <- log1p(target[[k]] / 100) / ppy
-    delta <- g_tgt - g_hist
-    if (type == "returns") data[[k]] <- v * exp(delta)
-    else { pos <- integer(n); pos[o] <- seq_len(n); data[[k]] <- v * exp(delta * (pos - 1)) }   # Trend nach Zeitfolge
-    shift[k] <- 100 * expm1(delta * ppy)
+    # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_shift): mittlere Log-Rendite (Renditen: Mittel der Logarithmen;
+    # Kurse seit 1.6.5 aus erstem und letztem vorhandenen Kurs in Zeitfolge ueber ihren Abstand), Verschiebung je
+    # Zeile bzw. als Trend nach Zeitfolge, shift = 100 expm1(delta ppy)
+    r <- .Call(C_sl_ret_shift, as.numeric(data[[k]]), if (type == "returns") 0L else 1L,
+               if (type == "prices") as.integer(o), as.double(target[[k]]), as.double(ppy))
+    data[[k]] <- r$out
+    shift[k] <- r$shift
   }
   attr(data, "shift") <- shift
   data
@@ -121,27 +116,39 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
 #' @keywords internal
 #' @noRd
 .period_gross <- function(df, columns, frequency, fn = NULL, land = NULL) {
+  if (!is.null(fn)) df <- .sl_sort_date(df, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert
   d <- .to_date(df$date, "data$date")
   if (!is.null(fn)) .e3_dates_sorted(d, fn, land)                  # seit 1.6.4: aufsteigend, ohne NA
-  end <- .period_ends(d, frequency)   # withdrawal.R (seit 1.6.4 eine Fassung)
-  V <- vapply(columns, function(k) .fill_na(as.numeric(df[[k]]), "locf", keep_leading = TRUE)[end], numeric(length(end)))
-  if (!is.matrix(V)) V <- matrix(V, ncol = length(columns), dimnames = list(NULL, columns))
-  de <- d[end]
+  X <- matrix(vapply(columns, function(k) as.numeric(df[[k]]), numeric(length(d))), nrow = length(d))
+  # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_period_gross): letzte Zeile je Kalenderperiode, Fortschreiben
+  # (fuehrende Luecken bleiben), Pruefung der Periodenkurse, Quotienten, Perioden ueber eine Luecke, vollstaendige Zeilen
+  # seit 1.6.7 keine Rendite ueber eine Nahtstelle der Episoden von regime_subset() (Hinweis)
+  r <- .Call(C_sl_ret_period_gross, as.vector(as.double(unclass(d))), match(frequency, c("month", "quarter", "year")) + 1L, X,
+             .sl_grenze(.sl_abschnitt(df)))
+  de <- d[r$end]
   # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
   # (bis 1.6.4 still Renditen 0, negativ oder Inf)
-  for (j in seq_along(columns)) .wd_check_level(V[, j], de, columns[j], fn %||% "portfolio_returns")
-  G <- V[-1, , drop = FALSE] / V[-nrow(V), , drop = FALSE]
+  if (r$code == 1L) chk_stop("b1.niveau", fn %||% "portfolio_returns", columns[r$bad_col], format(de[r$bad_row]))
   # seit 1.6.5: Rendite ueber eine fehlende Periode entfaellt, mit Hinweis (bis 1.6.4 still
   # als eine Periode gezaehlt, z. B. Kurs Ende 2016 / Ende 2014 als Jahresrendite)
-  lt <- as.POSIXlt(de)
-  pn <- switch(frequency, year = lt$year, quarter = lt$year * 4L + lt$mon %/% 3L, month = lt$year * 12L + lt$mon)
-  gap <- which(diff(pn) > 1L)
-  if (length(gap)) {
-    message(chk_msg("b1.periode_luecke", fn %||% "portfolio_returns", as.integer(sum(diff(pn)[gap] - 1L)),
-                    if (is.null(land)) "" else sprintf(" im Datensatz '%s'", land), format(de[gap[1L]]), format(de[gap[1L] + 1L])))
-    G <- G[-gap, , drop = FALSE]
+  if (r$gap_first > 0L)
+    message(chk_msg("b1.periode_luecke", fn %||% "portfolio_returns", r$gap_n,
+                    if (is.null(land)) "" else sprintf(" im Datensatz '%s'", land), format(de[r$gap_first]),
+                    format(de[r$gap_first + 1L])))
+  # seit 1.6.7 Lueckenregel: Renditen in und aus Perioden ohne eigenen Kurs entfallen (Hinweis je Spalte); angebrochene
+  # Randperioden wie bisher mit Hinweis (erste Periode nur Basis, wenn sie mindestens eine halbe mittlere Periode lang
+  # ist; letzte Periode angebrochen, wenn sie kuerzer ist als die Haelfte)
+  fnm <- fn %||% "portfolio_returns"; wo <- if (is.null(land)) "" else sprintf(" im Datensatz '%s'", land)
+  for (j in which(r$luecke > 0)) message(chk_msg("kal.luecke_periode", fnm, columns[j], wo, r$luecke[j]))
+  de0 <- as.numeric(de); d0 <- as.numeric(d)
+  if (length(de0) >= 3L && all(is.finite(de0)) && is.finite(d0[1L])) {
+    sp <- diff(de0); h <- sum(sp) / length(sp) / 2
+    if (de0[1L] - d0[1L] >= h) message(chk_msg("kal.rand_erste", fnm, format(de[1L]), wo))
+    if (sp[length(sp)] < h) message(chk_msg("kal.rand_letzte", fnm, format(de[length(de)]), wo))
   }
-  G[stats::complete.cases(G), , drop = FALSE]
+  G <- r$G
+  dimnames(G) <- list(NULL, columns)
+  G
 }
 
 #' Laender-Bootstrap fuer lange Horizonte
@@ -169,7 +176,7 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
 #'   \code{columns} (Total-Return-Niveaus, keine Renditen) und ggf. der
 #'   Preisindex-Spalte aus \code{inflation}. Jedes Land braucht mindestens
 #'   2 vollstaendige Periodenrenditen.
-#'   Die Spalte \code{date} muss aufsteigend sortiert sein und darf kein NA enthalten; Kurs- und Preisindex-Spalten sind Zahlenspalten.
+#'   Die Spalte \code{date} darf kein NA enthalten; unsortierte Zeilen werden (seit 1.7.0) mit Hinweis aufsteigend sortiert. Kurs- und Preisindex-Spalten sind Zahlenspalten.
 #' @param columns Zeichenvektor der Kursspalten (in allen Laendern gleich benannt).
 #' @param weights Vektor der Portfolio-Gewichte (>= 0) mit einem Eintrag je
 #'   Spalte aus \code{columns}: benannt mit genau diesen Spaltennamen oder
@@ -200,10 +207,16 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
 #'   je Land in der Reihenfolge von \code{datasets} (wird auf Summe 1
 #'   normiert). \code{NULL} (Standard) = alle Laender gleich wahrscheinlich.
 #'   Werte >= 0 mit Summe > 0; ein benannter Vektor wird den Laendern nach Namen zugeordnet.
+#'   Gezogen wird je Block zuerst ein Land, dann eine Startzeile darin; ohne Angabe liefert daher ein
+#'   Land mit kurzer Historie so viele Perioden wie eines mit langer. Anarkulova, Cederburg und
+#'   O'Doherty ziehen aus allen Laender-Perioden (lange Historien zaehlen mehr); das bildet
+#'   \code{country_weights} proportional zur Zahl der Perioden je Land nach.
 #' @param target Optional Renditeannahmen in Prozent p. a. (geometrisch):
 #'   Skalar fuer alle \code{columns} oder benannter Vektor je Spalte. Die
-#'   Verschiebung wird ueber die gepoolten Renditen aller Laender bestimmt und
-#'   fuer alle Laender gleich angewendet (wie [series_shift_return()]).
+#'   Verschiebung wird fuer alle Laender gleich angewendet (wie [series_shift_return()]); seit 1.7.0
+#'   so, dass die erwartete Log-Rendite der Ziehung das Ziel trifft (Mittel je Land, gewichtet mit den
+#'   Ziehungswahrscheinlichkeiten der Laender; bis 1.6.6 das Mittel aller Zeilen, das bei ungleich langen
+#'   Historien oder mit \code{country_weights} das Ziel verfehlte).
 #'   \code{NULL} (Standard) = historische Renditen.
 #'   Werte endlich und > -100; Namen nur aus \code{columns} (bzw. \code{inflation}).
 #'   Benannt auch fuer die Spalte aus inflation (seit 1.6.4 dokumentiert).
@@ -301,29 +314,32 @@ bootstrap_pooled <- function(datasets, columns, weights = NULL, inflation = NULL
   G <- lapply(names(datasets), function(k) .period_gross(datasets[[k]], cols, frequency, fn, k))
   names(G) <- names(datasets)
   if (any(vapply(G, nrow, 0L) < 2)) chk_stop("rs.land_kurz", fn)
+  Gall <- do.call(rbind, lapply(G, function(g) as.matrix(g[, cols, drop = FALSE])))   # alle Laender untereinander
   if (!is.null(target)) {
     tg <- if (length(target) == 1 && is.null(names(target))) stats::setNames(rep(target, length(columns)), columns) else target
-    for (k in names(tg)) {
-      all_lr <- unlist(lapply(G, function(g) log(g[, k])))
-      delta <- log1p(tg[[k]] / 100) / ppy - mean(all_lr)
-      G <- lapply(G, function(g) { g[, k] <- g[, k] * exp(delta); g })
-    }
+    # seit 1.6.7 im Kern (sl_ret_target, Regel 1): Verschiebung um log1p(target / 100) / ppy - erwartete Log-Rendite der
+    # Ziehung (Mittel je Land mit den Ziehungsgewichten der Laender; bis 1.6.6 Mittel aller Zeilen, das bei ungleich langen
+    # Historien oder country_weights das Ziel verfehlte)
+    for (k in names(tg)) Gall[, k] <- .Call(C_sl_ret_target, as.double(Gall[, k]), as.double(tg[[k]]), as.double(ppy),
+                                            as.double(vapply(G, nrow, 0L)), if (!is.null(country_weights)) as.double(country_weights))
   }
-  L <- L %||% (10 * ppy)
-  nper <- if (is.null(periods)) as.integer(years * ppy) else as.integer(periods); nc <- length(G)
-  cw <- country_weights %||% rep(1 / nc, nc); cw <- cw / sum(cw)
+  # seit 1.6.7 im Kern (research_vec op 62 Art 4): L (Standard 10 ppy), Pfadlaenge, Laendergewichte / Summe
+  nc <- length(G)
+  lp <- .tsp_rv(4, country_weights, c(nc, years, ppy, periods %||% NaN, L %||% NaN), nc + 2L)
+  L <- lp[1L]; nper <- as.integer(lp[2L]); cw <- lp[-(1:2)]
   S <- .sl_main_stream(seed, "bootstrap_pooled")                                    # Hauptstrom
   # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Laenge
   # 1 + rgeom(1 / L) und Startzeile, dieselben Zuege in derselben Reihenfolge wie bis 1.6.4 die Schleife hier (je Zug
   # ein Aufruf); Land und Zeile je Periode und Pfad als nper x n-Matrizen
   draw <- .sl_draw(C_sl_pooled_draw, S, as.double(vapply(G, nrow, 0L)), as.double(cw), as.double(L), as.double(nper),
                    as.double(n))
-  Gall <- do.call(rbind, lapply(G, function(g) as.matrix(g[, cols, drop = FALSE])))   # alle Laender untereinander
   off <- c(0L, cumsum(vapply(G, nrow, 0L)))[seq_len(nc)]
-  gi <- off[draw$c] + draw$r                                                        # Zeile in Gall je Periode und Pfad
-  A <- lapply(stats::setNames(cols, cols), function(k) matrix(Gall[gi, k], nper, n))
-  w <- if (is.null(weights)) stats::setNames(rep(1 / length(columns), length(columns)), columns) else weights / sum(weights)
-  Rp <- Reduce(`+`, lapply(names(w), function(k) w[[k]] * A[[k]]))
+  # seit 1.6.7 im Kern (sl_ret_pooled): Zeile off[Land] + Zeile je Periode und Pfad, Mischung mit w / sum(w) (ohne
+  # weights gleich) als Summe von links
+  pm <- .Call(C_sl_ret_pooled, Gall, as.double(draw$c), as.double(draw$r), as.double(off),
+              match(if (is.null(weights)) columns else names(weights), cols), if (!is.null(weights)) as.double(weights))
+  A <- lapply(stats::setNames(seq_along(cols), cols), function(j) matrix(pm$A[, j], nper, n))
+  Rp <- matrix(pm$Rp, nper, n)
   Inf_m <- if (!is.null(inflation)) A[[inflation]] else matrix(1, nper, n)
   structure(list(returns = Rp, inflation = Inf_m, cape = NULL, base_rate = NULL, frequency = frequency,
                  historical = FALSE, start_dates = NULL, weights = NULL, source = "pooled_bootstrap",
@@ -344,7 +360,7 @@ bootstrap_pooled <- function(datasets, columns, weights = NULL, inflation = NULL
 #'
 #' @param data data.frame mit Spalte \code{date} und allen in
 #'   \code{candidates} genannten Kursspalten (Niveaus).
-#'   Die Spalte \code{date} muss aufsteigend sortiert sein und darf kein NA enthalten.
+#'   Die Spalte \code{date} darf kein NA enthalten; unsortierte Zeilen werden (seit 1.7.0) mit Hinweis aufsteigend sortiert.
 #' @param candidates Liste von benannten Gewichtsvektoren (Namen =
 #'   Kursspalten; je Kandidat auf Summe 1 normiert), z. B. aus
 #'   \code{lapply(seq(0, 1, 0.1), function(a) c(aktien = a, anleihen = 1 - a))}.
@@ -388,8 +404,10 @@ portfolio_returns <- function(data, candidates, frequency = c("year", "quarter",
   for (k in a) .e3_numcol(data, k, fn)
   .e3_datecol(data, fn)
   G <- .period_gross(data, a, frequency, fn)
-  M <- vapply(candidates, function(w) drop(G[, names(w), drop = FALSE] %m% (w / sum(w))), numeric(nrow(G)))
-  if (!is.matrix(M)) M <- matrix(M, ncol = length(candidates))
+  # seit 1.6.7 im Kern (sl_ret_portfolio): je Kandidat G[, names(w)] %m% (w / sum(w))
+  M <- .Call(C_sl_ret_portfolio, G, unname(vapply(candidates, length, 0L)),
+             match(unlist(lapply(candidates, names), use.names = FALSE), a),
+             as.double(unlist(lapply(candidates, unname), use.names = FALSE)))
   colnames(M) <- names(candidates) %||% paste0("P", seq_along(candidates))
   M
 }
@@ -418,6 +436,16 @@ portfolio_returns <- function(data, candidates, frequency = c("year", "quarter",
 #' Log-Renditen. Die Vorwaertssimulation wendet die Politik auf \code{n_sim}
 #' zufaellige Pfade an (Kandidat des naechstniedrigeren Rasterpunkts des
 #' Vermoegens vor der Zahlung).
+#'
+#' Seit 1.7.0: Folgt einer Einzahlung spaeter eine Entnahme (etwa erst sparen, dann entnehmen),
+#' reicht das Raster bis 20 x max(\code{goal}, \code{start_value}, Summe der Entnahmen), und ueber
+#' dem Raster gilt der Wert am oberen Rand. Bis 1.6.6 galt ein Vermoegen ueber 20 x max(\code{goal},
+#' \code{start_value}) stets als Erfolg, auch wenn die spaeteren Entnahmen es aufzehrten (Proben:
+#' bis 100 % statt 0 bis 43 %). Reine Spar- und reine Entnahmeplaene rechnen wie bisher.
+#' \code{probability_se} ist nur der Simulationsfehler der Vorwaertssimulation (aus \code{n_sim}),
+#' nicht die Unsicherheit aus den Daten: Beruht \code{returns} auf wenigen Jahren, streut die
+#' Zielwahrscheinlichkeit viel staerker (ein Bootstrap von 19 Jahreszeilen um etwa 30
+#' Prozentpunkte). Bei weniger als 100 Szenariozeilen warnt die Funktion.
 #'
 #' Verzerrung: Der DP-Wert (\code{probability_dp}) ist eine Naeherung des
 #' Optimums und liegt typischerweise darueber, weil die interpolierte
@@ -469,7 +497,7 @@ portfolio_returns <- function(data, candidates, frequency = c("year", "quarter",
 #'       Politik als Anteil (0.8 = 80 Prozent): Erfolgsquote der
 #'       Vorwaertssimulation (\code{mean(simulation$success)}, siehe Details,
 #'       Verzerrung).}
-#'     \item{\code{probability_se}}{Standardfehler von \code{probability}
+#'     \item{\code{probability_se}}{Simulationsfehler (Standardfehler der Vorwaertssimulation) von \code{probability}
 #'       (Anteil, aus \code{n_sim}).}
 #'     \item{\code{probability_dp}}{Wert der dynamischen Programmierung
 #'       (Anteil; Naeherung, meist ueber dem Optimum).}
@@ -528,45 +556,37 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
   horizon <- as.integer(horizon)
   if (is.null(colnames(R))) colnames(R) <- paste0("P", seq_len(K))
   cf <- rep_len(contributions, horizon)
-  wmax <- max(goal, start_value) * 20
-  wmin <- max(1e-6, min(c(goal, start_value)[c(goal, start_value) > 0]) / 1000)
-  # Ziel und Startwert als exakte Rasterpunkte (Stufe der Zielfunktion liegt auf dem Raster)
-  # seit 1.6.5: Rasterpunkte relativ naeher als 1e-12 an Ziel oder Startwert entfallen (bis 1.6.4 lagen sie
-  # z. B. 5 ulp daneben und ergaben je Fall hunderte Warnungen "collapsing to unique 'x' values")
-  ex <- c(if (goal > 0) goal, start_value)
-  g0 <- exp(seq(log(wmin), log(wmax), length.out = n_grid))
-  g0 <- g0[!vapply(g0, function(v) any(v != ex & abs(v - ex) <= 1e-12 * ex), NA)]
-  grid <- sort(unique(c(g0, ex)))
-  ng <- length(grid)
+  # Raster und Rangfolge im Kern (core/research_core_impl.h, goal_grid; bis 1.6.6 hier): wmax = 20 max(goal, start),
+  # wmin = max(1e-6, min der positiven von goal, start / 1000), Raster exp(seq(log wmin, log wmax, length.out =
+  # n_grid)) ohne Punkte relativ naeher als 1e-12 an Ziel oder Startwert (seit 1.6.5), dazu diese als exakte
+  # Rasterpunkte; Rangfolge der Streuung der Log-Renditen (ties "first")
+  # seit 1.6.7 mit den Zahlungen: folgt einer Einzahlung spaeter eine Entnahme, reicht das Raster bis 20 max(goal,
+  # start, Summe der Entnahmen) und ueber ihm gilt der Wert am oberen Rand (bis 1.6.6 1: das Ziel galt dort als
+  # erreicht, auch wenn die spaeteren Entnahmen es aufzehrten); letzter Wert: 1 = weniger als 100 Szenariozeilen
+  gg <- .research_vec(46L, c(as.double(R), as.double(cf)), as.double(c(S, K, start_value, goal, n_grid, 0, horizon)),
+                      3L + n_grid + 2L + K + 1L)
+  wmin <- gg[1L]; wmax <- gg[2L]; ng <- as.integer(gg[3L])
+  grid <- gg[3L + seq_len(ng)]; risk_rank <- gg[3L + n_grid + 2L + seq_len(K)]
+  if (gg[length(gg)] == 1) warning(chk_msg("m.goal_zeilen", S))
   # Rueckwaertsrekursion im Kern (core/research_core_impl.h, goal_dp; bis 1.4.3 hier in R): Wertfunktion
   # 1(W >= goal) am Ende; dazwischen Interpolation linear in log(W) auf der Probit-Skala (Wahrscheinlichkeiten der
   # Form Phi((log W - a) / b) werden exakt getroffen), unter wmin 0 (bei goal = 0 Wert bei wmin); E[V(base * R_k)]
   # je Rasterpunkt; Gleichstand (innerhalb 1e-9): Kandidat mit der geringsten Streuung der Log-Renditen
-  risk_rank <- rank(apply(log(pmax(R, 1e-300)), 2, .sl_sd), ties.method = "first")
   dp <- .goal_dp(R, grid, cf, goal, wmin, wmax, start_value, K + 1 - risk_rank)
   for (i in seq_len(dp$collapsed))                          # wie stats::approx bei gleichen log(grid)-Werten
     warning(simpleWarning("collapsing to unique 'x' values", quote(regularize.values(x, y, ties, missing(ties), na.rm = na.rm))))
   static <- stats::setNames(dp$static, colnames(R))
   pol <- dp$policy; Vt <- lapply(seq_len(horizon + 1L), function(t) dp$value[, t]); p_dp <- dp$p_dp
-  sim <- {
-    st <- .sl_main_stream(seed, "planning_goal")                                 # Hauptstrom
-    W <- rep(start_value, n_sim); choice <- matrix(NA_integer_, horizon, n_sim); ruined <- rep(FALSE, n_sim)
-    for (t in seq_len(horizon)) {
-      base <- W + cf[t]; alive <- base > 0 & !ruined; ruined <- ruined | !alive
-      g <- pmax(1L, pmin(ng, findInterval(log(pmax(W, wmin)), log(grid))))   # Politik je Vermoegen vor der Zahlung
-      k <- pol[t, g]; choice[t, ] <- k
-      draw <- .sl_sample(S, n_sim, replace = TRUE, stream = st)
-      W <- ifelse(alive, base * R[cbind(draw, k)], 0)
-    }
-    list(terminal = W, choice = choice, success = !ruined & W >= goal)
-  }
-  # Kontrolle gegen die Vorwaertssimulation: weicht der DP-Wert deutlich ab, gilt der simulierte
-  # gemeldet wird die erreichte Erfolgsquote der Politik (unverzerrt, im Mittel <= Optimum), nicht der
-  # nach oben verzerrte DP-Wert; grosse Abweichung = Raster zu grob
-  p_sim <- mean(sim$success); se <- sqrt(p_sim * (1 - p_sim) / n_sim)
-  tol <- 4 * sqrt(max(p_sim * (1 - p_sim), 1 / n_sim) / n_sim) + 0.01
-  if (abs(p_dp - p_sim) > tol)
-    warning(chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim))
+  # Vorwaertssimulation der Politik im Kern (goal_forward; bis 1.6.6 hier): je Periode Politik zum Vermoegen vor der
+  # Zahlung, eine Ziehung je Pfad aus dem Hauptstrom, Ruin bei base <= 0. Kontrolle: weicht der DP-Wert deutlich ab,
+  # gilt der simulierte; gemeldet wird die erreichte Erfolgsquote der Politik (unverzerrt, im Mittel <= Optimum),
+  # nicht der nach oben verzerrte DP-Wert; grosse Abweichung = Raster zu grob
+  st <- .sl_main_stream(seed, "planning_goal")                                   # Hauptstrom
+  fw <- .sl_draw(C_goal_forward, st, `storage.mode<-`(R, "double"), as.double(grid), as.double(cf), pol,
+                 as.double(c(start_value, goal, wmin, n_sim, p_dp)))
+  sim <- list(terminal = fw$terminal, choice = fw$choice, success = fw$success)
+  p_sim <- fw$kz[1L]; se <- fw$kz[2L]
+  if (fw$warn) warning(chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim))
   structure(list(probability = p_sim, probability_se = se, probability_dp = p_dp, static = static, policy = pol, grid = grid, value = Vt,
                  simulation = sim, goal = goal, start_value = start_value, horizon = horizon,
                  contributions = cf, candidates = colnames(R)), class = "SimLevGoalPlan")
@@ -578,8 +598,11 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
 #' der dynamischen Politik (simuliert mit Standardfehler, dazu der DP-Wert, in Prozent), die
 #' Zielwahrscheinlichkeit jedes festen Kandidaten und die haeufigste Wahl im
 #' ersten Schritt. \code{plot()} zeichnet die optimale Kandidatenwahl je
-#' Periode und Vermoegen (Vermoegen log10, Ausschnitt von \code{goal / 20}
-#' bis \code{3 * goal}; gestrichelte Linie = Ziel).
+#' Periode und Vermoegen (Vermoegen log10, seit 1.7.0 Ausschnitt von
+#' \code{min(goal / 20, start_value / 2)} bis \code{max(3 * goal, 2 * start_value)}, bei
+#' \code{goal = 0} von \code{start_value / 20} bis \code{3 * start_value}; bis 1.6.6 von
+#' \code{goal / 20} bis \code{3 * goal}, bei \code{goal = 0} ein Fehler; gestrichelte Linie = Ziel,
+#' gepunktete Linie = Startwert).
 #'
 #' @param x Objekt der Klasse \code{SimLevGoalPlan} aus [planning_goal()].
 #' @param ... Bei \code{plot()} weitere Argumente fuer
@@ -594,7 +617,7 @@ print.SimLevGoalPlan <- function(x, ...) {
   eur <- function(v) formatC(round(v), format = "f", digits = 0, big.mark = " ")
   cat(sprintf("Zielplanung: Ziel %s in %d Perioden, Start %s%s\n", eur(x$goal), x$horizon, eur(x$start_value),
               if (any(x$contributions != 0)) sprintf(", Zahlungen %s je Periode", paste(eur(unique(x$contributions)), collapse = "/")) else ""))
-  cat(sprintf("Zielwahrscheinlichkeit dynamisch: %.1f %% (Vorw\u00e4rtssimulation, SE %.1f Prozentpunkte; DP-Wert %.1f %%)\n",
+  cat(sprintf("Zielwahrscheinlichkeit dynamisch: %.1f %% (Vorw\u00e4rtssimulation, Simulationsfehler %.1f Prozentpunkte; DP-Wert %.1f %%)\n",
               100 * x$probability, 100 * (x$probability_se %||% NA_real_), 100 * x$probability_dp))
   best <- which.max(x$static)
   cat(sprintf("Bester fester Kandidat: %s mit %.1f %%\n\n", names(x$static)[best], 100 * x$static[best]))
@@ -604,16 +627,23 @@ print.SimLevGoalPlan <- function(x, ...) {
   invisible(x)
 }
 
+# Gezeichnete Gitterwerte von plot.SimLevGoalPlan (seit 1.6.7, im Kern research_vec op 55 Art 13): von
+# min(goal / 20, start_value / 2) bis max(3 goal, 2 start_value), bei goal <= 0 am Startwert (start_value / 20 bis
+# 3 start_value); nur Werte > 0 (log10); liegt kein Wert im Ausschnitt, alle Werte > 0
+.goal_keep <- function(grid, goal, start_value)
+  .research_vec(55L, as.double(grid), c(13, length(grid), goal, start_value), length(grid)) == 1
+
 #' @rdname SimLevGoalPlan-methods
 #' @export
 plot.SimLevGoalPlan <- function(x, ...) {
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   graphics::par(mar = c(4, 4.6, 2.6, 6), mgp = c(2.6, 0.6, 0), las = 1, cex.axis = 0.8)
-  keep <- x$grid >= x$goal / 20 & x$grid <= x$goal * 3
+  keep <- .goal_keep(x$grid, x$goal, x$start_value)
   K <- length(x$candidates); pal <- grDevices::colorRampPalette(c("#2C6E9B", "#F2E9DC", "#B5562B"))(K)
   graphics::image(seq_len(x$horizon), log10(x$grid[keep]), x$policy[, keep, drop = FALSE], col = pal, zlim = c(1, K),
                   xlab = "Periode", ylab = "Verm\u00f6gen (log10)", main = "Optimale Wahl je Zeit und Verm\u00f6gen", ...)
-  graphics::abline(h = log10(x$goal), lty = 2)
+  if (x$goal > 0) graphics::abline(h = log10(x$goal), lty = 2)
+  if (x$start_value > 0) graphics::abline(h = log10(x$start_value), lty = 3, col = "#555555")   # seit 1.6.7
   graphics::par(xpd = TRUE)
   graphics::legend(graphics::par("usr")[2], graphics::par("usr")[4], x$candidates, fill = pal, bty = "n", cex = 0.7, border = NA)
   invisible(x)

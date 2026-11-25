@@ -377,4 +377,86 @@ TB("create_strategy", "Druckausgabe von create_strategy je Zeile", vor = VOR, ze
     r"(summary(SL.create_strategy("A" => SL.asset_config("etf"; share = 0.6), "B" => SL.asset_config("etc", "signal", 0.4; signal_buy = "b", signal_sell = "s", spread = 0.1))); result = nothing)", inp = ein("wrapper/st_summary", c()))))
 ref_done()
 
+# seit 1.6.7: Auslöser mit Referenz 0 und UND-Verknüpfung über drei Auslöser (Erwartung mit dem Stand vor dem Umzug der
+# Rechnung in den gemeinsamen Kern erzeugt)
+VOR <- list(r = r"()", py = r"()", jl = r"()")
+tdf0 <- data.frame(target_leverage = c(NA, 0, 0, 0.05, 0.2, 0.2, 0, 0.3, NA, 0.35), sigma_ewma = c(NA, NA, 0, 0, 0.1, 0.12, 0.3, 0.3, 0.31, 0))
+ref_init("wrapper", gruppe = "gleichlauf")
+SZ("umschicht_ausloeser_raender", "rebalance_trigger mit Referenz 0 (rel_leverage, vol_band) und combined mit and über drei Auslöser", vor = VOR, teile = list(
+  trig_ref0 = teil(
+    r"(list(rebalance_trigger(tdf0, 'rel_leverage', threshold = 10), rebalance_trigger(tdf0, 'vol_band', threshold = 5), rebalance_trigger(tdf0, 'abs_leverage', threshold = 0)))",
+    r"(result = [simlev.rebalance_trigger(tdf0, 'rel_leverage', threshold=10), simlev.rebalance_trigger(tdf0, 'vol_band', threshold=5), simlev.rebalance_trigger(tdf0, 'abs_leverage', threshold=0)])",
+    r"(result = [SL.rebalance_trigger(tdf0, "rel_leverage"; threshold = 10), SL.rebalance_trigger(tdf0, "vol_band"; threshold = 5), SL.rebalance_trigger(tdf0, "abs_leverage"; threshold = 0)])"),
+  trig_and3 = teil(
+    r"(list(rebalance_trigger(tdf0, 'combined', triggers = list(list(type = 'abs_leverage', threshold = 1), list(type = 'rel_leverage', threshold = 10), list(type = 'vol_band', threshold = 5)), combine = 'and', out_col = 't'), rebalance_trigger(tdf0, 'combined', triggers = list(list(type = 'rel_leverage', threshold = 10), list(type = 'vol_band', threshold = 5)), out_col = 't')))",
+    r"(result = [simlev.rebalance_trigger(tdf0, 'combined', triggers=[{'type': 'abs_leverage', 'threshold': 1}, {'type': 'rel_leverage', 'threshold': 10}, {'type': 'vol_band', 'threshold': 5}], combine='and', out_col='t'), simlev.rebalance_trigger(tdf0, 'combined', triggers=[{'type': 'rel_leverage', 'threshold': 10}, {'type': 'vol_band', 'threshold': 5}], out_col='t')])",
+    r"(result = [SL.rebalance_trigger(tdf0, "combined"; triggers = [Dict("type" => "abs_leverage", "threshold" => 1), Dict("type" => "rel_leverage", "threshold" => 10), Dict("type" => "vol_band", "threshold" => 5)], combine = "and", out_col = "t"), SL.rebalance_trigger(tdf0, "combined"; triggers = [Dict("type" => "rel_leverage", "threshold" => 10), Dict("type" => "vol_band", "threshold" => 5)], out_col = "t")])")),
+  inp = list(tdf0 = tdf0))
+ref_done()
+
+# seit 1.6.7: Auslöser als Baum (or mit verschachteltem and und or, Teil mit eigenem df), Abweichung genau auf der
+# Schwelle, NaN, Spalte nur aus NA, Schwelle 0; Meldungen der Teilaufrufe in ihrer Reihenfolge (Erwartung mit dem Stand
+# vor dem Umzug der Rechnung in den gemeinsamen Kern erzeugt)
+set.seed(1571)
+tdfb <- data.frame(target_leverage = round(2 + cumsum(rnorm(60, 0, 0.08)), 2),
+                   sigma_ewma = round(abs(0.15 + cumsum(rnorm(60, 0, 0.01))), 3))
+tdfb$target_leverage[c(5, 17, 33)] <- NA; tdfb$sigma_ewma[c(9, 40)] <- NaN
+tdfb$lev2 <- c(2, 2.1, 2, 2.2, 2.1, 2.1, NaN, 2.31, 2.1, rep_len(c(2.1, 0, 0, 2), 51))
+tdfb$leer <- NA
+tdfe <- data.frame(target_leverage = round(1 + cumsum(rnorm(60, 0, 0.05)), 2))
+tdfk <- data.frame(target_leverage = c(1, 1.1, 1.2))
+tdfi <- data.frame(target_leverage = c(1, Inf, 1.2, 1.3))
+ref_init("wrapper", gruppe = "gleichlauf")
+SZ("umschicht_ausloeser_baum", "rebalance_trigger combined als Baum (or mit and und or, eigenes df), genau auf der Schwelle, NaN, nur NA, Schwelle 0", vor = VOR, teile = list(
+  trig_baum = teil(
+    r"(list(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'abs_leverage', threshold = 10), list(type = 'combined', combine = 'and', triggers = list(list(type = 'vol_band', threshold = 5), list(type = 'rel_leverage', threshold = 3))), list(type = 'combined', triggers = list(list(type = 'rel_leverage', threshold = 8, df = tdfe), list(type = 'abs_leverage', threshold = 15)))), out_col = 't'),
+     rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'combined', triggers = list(list(type = 'vol_band', threshold = 10))), list(type = 'abs_leverage', threshold = 5, lev_col = 'lev2')), out_col = 't')))",
+    r"(result = [simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'abs_leverage', 'threshold': 10}, {'type': 'combined', 'combine': 'and', 'triggers': [{'type': 'vol_band', 'threshold': 5}, {'type': 'rel_leverage', 'threshold': 3}]}, {'type': 'combined', 'triggers': [{'type': 'rel_leverage', 'threshold': 8, 'df': tdfe}, {'type': 'abs_leverage', 'threshold': 15}]}], out_col='t'),
+          simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'combined', 'triggers': [{'type': 'vol_band', 'threshold': 10}]}, {'type': 'abs_leverage', 'threshold': 5, 'lev_col': 'lev2'}], out_col='t')])",
+    r"(result = [SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "abs_leverage", "threshold" => 10), Dict{String,Any}("type" => "combined", "combine" => "and", "triggers" => [Dict{String,Any}("type" => "vol_band", "threshold" => 5), Dict{String,Any}("type" => "rel_leverage", "threshold" => 3)]), Dict{String,Any}("type" => "combined", "triggers" => [Dict{String,Any}("type" => "rel_leverage", "threshold" => 8, "df" => tdfe), Dict{String,Any}("type" => "abs_leverage", "threshold" => 15)])], out_col = "t"),
+          SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "combined", "triggers" => [Dict{String,Any}("type" => "vol_band", "threshold" => 10)]), Dict{String,Any}("type" => "abs_leverage", "threshold" => 5, "lev_col" => "lev2")], out_col = "t")])"),
+  trig_schwelle = teil(
+    r"(list(rebalance_trigger(tdfb, 'abs_leverage', threshold = 10, lev_col = 'lev2'), rebalance_trigger(tdfb, 'rel_leverage', threshold = 5, lev_col = 'lev2'),
+     rebalance_trigger(tdfb, 'abs_leverage', threshold = 0, lev_col = 'lev2'), rebalance_trigger(tdfb, 'vol_band', threshold = 0),
+     rebalance_trigger(tdfb, 'abs_leverage', lev_col = 'leer'), rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'rel_leverage', lev_col = 'lev2'), list(type = 'vol_band', threshold = 1)), combine = 'and')))",
+    r"(result = [simlev.rebalance_trigger(tdfb, 'abs_leverage', threshold=10, lev_col='lev2'), simlev.rebalance_trigger(tdfb, 'rel_leverage', threshold=5, lev_col='lev2'),
+          simlev.rebalance_trigger(tdfb, 'abs_leverage', threshold=0, lev_col='lev2'), simlev.rebalance_trigger(tdfb, 'vol_band', threshold=0),
+          simlev.rebalance_trigger(tdfb, 'abs_leverage', lev_col='leer'), simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'rel_leverage', 'lev_col': 'lev2'}, {'type': 'vol_band', 'threshold': 1}], combine='and')])",
+    r"(result = [SL.rebalance_trigger(tdfb, "abs_leverage"; threshold = 10, lev_col = "lev2"), SL.rebalance_trigger(tdfb, "rel_leverage"; threshold = 5, lev_col = "lev2"),
+          SL.rebalance_trigger(tdfb, "abs_leverage"; threshold = 0, lev_col = "lev2"), SL.rebalance_trigger(tdfb, "vol_band"; threshold = 0),
+          SL.rebalance_trigger(tdfb, "abs_leverage"; lev_col = "leer"), SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "rel_leverage", "lev_col" => "lev2"), Dict{String,Any}("type" => "vol_band", "threshold" => 1)], combine = "and")])")),
+  inp = list(tdfb = tdfb, tdfe = tdfe))
+ref_done()
+ref_init("wrapper", gruppe = "fehler")
+TB("rebalance_trigger_teile", "Meldungen der Teilaufrufe von rebalance_trigger combined in ihrer Reihenfolge (Eingabe -> Meldung)", vor = VOR, zeilen = list(
+  zeile("trig_err_und_baum",
+    r"(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'abs_leverage'), list(type = 'combined', triggers = list(list(type = 'vol_band')))), combine = 'and'))",
+    r"(result = simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'abs_leverage'}, {'type': 'combined', 'triggers': [{'type': 'vol_band'}]}], combine='and'))",
+    r"(result = SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "abs_leverage"), Dict{String,Any}("type" => "combined", "triggers" => [Dict{String,Any}("type" => "vol_band")])], combine = "and"))", inp = list(tdfb = tdfb)),
+  zeile("trig_err_df_zeilen",
+    r"(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'abs_leverage'), list(type = 'abs_leverage', df = tdfk))))",
+    r"(result = simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'abs_leverage'}, {'type': 'abs_leverage', 'df': tdfk}]))",
+    r"(result = SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "abs_leverage"), Dict{String,Any}("type" => "abs_leverage", "df" => tdfk)]))", inp = list(tdfb = tdfb, tdfk = tdfk)),
+  zeile("trig_err_spalte2",
+    r"(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'abs_leverage'), list(type = 'rel_leverage', lev_col = 'fehlt')), combine = 'and'))",
+    r"(result = simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'abs_leverage'}, {'type': 'rel_leverage', 'lev_col': 'fehlt'}], combine='and'))",
+    r"(result = SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "abs_leverage"), Dict{String,Any}("type" => "rel_leverage", "lev_col" => "fehlt")], combine = "and"))", inp = list(tdfb = tdfb)),
+  zeile("trig_err_tief",
+    r"(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'combined', triggers = list(list(type = 'abs_leverage', lev_col = 'fehlt'))), list(type = 'vol_band', threshold = -1))))",
+    r"(result = simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'combined', 'triggers': [{'type': 'abs_leverage', 'lev_col': 'fehlt'}]}, {'type': 'vol_band', 'threshold': -1}]))",
+    r"(result = SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "combined", "triggers" => [Dict{String,Any}("type" => "abs_leverage", "lev_col" => "fehlt")]), Dict{String,Any}("type" => "vol_band", "threshold" => -1)]))", inp = list(tdfb = tdfb)),
+  zeile("trig_err_tief_feld",
+    r"(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'abs_leverage'), list(type = 'combined', triggers = list(list(type = 'abs_leverage', x = 1))))))",
+    r"(result = simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'abs_leverage'}, {'type': 'combined', 'triggers': [{'type': 'abs_leverage', 'x': 1}]}]))",
+    r"(result = SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "abs_leverage"), Dict{String,Any}("type" => "combined", "triggers" => [Dict{String,Any}("type" => "abs_leverage", "x" => 1)])]))", inp = list(tdfb = tdfb)),
+  zeile("trig_err_ohne_type",
+    r"(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'abs_leverage'), list(threshold = 5))))",
+    r"(result = simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'abs_leverage'}, {'threshold': 5}]))",
+    r"(result = SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "abs_leverage"), Dict{String,Any}("threshold" => 5)]))", inp = list(tdfb = tdfb)),
+  zeile("trig_err_inf_teil",
+    r"(rebalance_trigger(tdfb, 'combined', triggers = list(list(type = 'vol_band'), list(type = 'abs_leverage', df = tdfi))))",
+    r"(result = simlev.rebalance_trigger(tdfb, 'combined', triggers=[{'type': 'vol_band'}, {'type': 'abs_leverage', 'df': tdfi}]))",
+    r"(result = SL.rebalance_trigger(tdfb, "combined"; triggers = [Dict{String,Any}("type" => "vol_band"), Dict{String,Any}("type" => "abs_leverage", "df" => tdfi)]))", inp = list(tdfb = tdfb, tdfi = tdfi))))
+ref_done()
+
 ref_schreiben()

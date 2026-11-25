@@ -9,7 +9,7 @@
 # Seit 1.0.0/b rufen die Ports diese Hüllen an denselben Stellen wie R. Eingebunden am Ende von
 # slib.jl (Modul SLib); RList steht im übergeordneten Modul (_P aus slib_opt.jl).
 
-const _GARCH_METHODS = ("konstant", "ml", "momente")
+const _GARCH_METHODS = ("konstant", "ml", "momente", "konstant")   # seit 1.6.7 Code 3: Randlösung
 # SL_MSGARCH_MAXSTART in slc_models.h: 20 (bis 1.0.0 12)
 
 _fv(x) = vec(collect(Float64, x))      # seit 1.6.4 eine Kopie (bis 1.6.3 zwei), neues Feld wie bisher
@@ -80,9 +80,12 @@ function fit_garch11(e; gjr = false, quiet = false)
                 Ref{Float64}, Ref{Float64}), cx, Cint(n), ev, Cint(gjr), p, ll, code, meth, s2, z, s2i, pers)
     _finish(cx, st)
     method = _GARCH_METHODS[meth[] + 1]
+    # seit 1.6.7 Code 3: Randlösung, Rückfall auf konstante Schwankung mit Hinweis
+    meth[] == 3 && SimLev.Bootstrap._message(SimLev.chk_msg("m.garch_rand"))
+    # seit 1.6.7 mit persistence = 0 (bis 1.6.6 fehlte das Feld: Fehler "argument is of length zero" im Bootstrap)
     if method == "konstant"
         return _P.RList("mu" => p[1], "omega" => p[2], "alpha" => 0.0, "beta" => 0.0, "gamma" => 0.0, "s2" => s2, "z" => z,
-                        "method" => "konstant", "s2_init" => s2i[])
+                        "method" => "konstant", "persistence" => 0.0, "s2_init" => s2i[])
     end
     method == "momente" && !quiet && @warn SimLev.chk_msg("m.garch_momente")
     _P.RList("mu" => p[1], "omega" => p[2], "alpha" => p[3], "beta" => p[4], "gamma" => p[5], "s2" => s2, "z" => z,
@@ -166,27 +169,218 @@ function backcast_obj(prob, par, fit; grad = false)
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_obj, LIBSLC), Cint,
                (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Int32}, Ptr{Float64},
-                Cint, Cint, Cint, Float64, Ptr{Float64}, Cint, Ptr{Int32}, Ref{Float64}, Ptr{Float64}),
+                Cint, Cint, Cint, Float64, Cint, Ptr{Float64}, Cint, Ptr{Int32}, Ref{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
                cx, Cint(length(c1)), _bcptr(x), c1, _bcptr(c2), lev, sp, dr, Cint(length(pos)), pos, logp,
-               ob, lo, ho, hw, pv, Cint(length(fv)), fv, f, grad ? pointer(g) : Ptr{Float64}(C_NULL))
+               ob, lo, ho, hw, Cint(0), pv, Cint(length(fv)), fv, f, grad ? pointer(g) : Ptr{Float64}(C_NULL), Ptr{Float64}(C_NULL), Ptr{Float64}(C_NULL))
     _finish(cx, st)
     _P.RList("value" => f[], "gradient" => grad ? g : nothing)
 end
 
-"Fit mehrerer Parameter von backcast_fit ganz in C (`.sl_backcast_fit`); RList(par, value, convergence)."
-function backcast_fit(prob, par0, fit, lower, upper)
+"Fit mehrerer Parameter von backcast_fit ganz in C (`.sl_backcast_fit`); RList(par, value, convergence), mit `rand = true` zusätzlich rand (Bit k: Parameter k am Rand)."
+function backcast_fit(prob, par0, fit, lower, upper; rand::Bool = false)
     x, c1, c2, lev, sp, dr, pos, logp, ob, lo, ho, hw = _bc_args(prob)
     pv = _fv(par0); fv = Int32[Int32(k) for k in fit]; lw = _fv(lower); up = _fv(upper)
-    out = zeros(length(fv)); v = Ref{Float64}(0.0); code = Ref{Cint}(0)
+    out = zeros(length(fv)); v = Ref{Float64}(0.0); code = Ref{Cint}(0); rd = Ref{Cint}(0)
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_fit, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Int32}, Ptr{Float64},
-                Cint, Cint, Cint, Float64, Ptr{Float64}, Cint, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid},
-                Ptr{Float64}, Ref{Float64}, Ref{Cint}),
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Int32},
+                Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Ptr{Float64}, Cint, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Cvoid}, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint}),
                cx, Cint(length(c1)), _bcptr(x), c1, _bcptr(c2), lev, sp, dr, Cint(length(pos)), pos, logp,
-               ob, lo, ho, hw, pv, Cint(length(fv)), fv, lw, up, C_NULL, out, v, code)
+               ob, lo, ho, hw, Cint(0), pv, Cint(length(fv)), fv, lw, up, C_NULL, out, v, code, rd)
     _finish(cx, st)
+    rand && return _P.RList("par" => out, "value" => v[], "convergence" => Int(code[]), "rand" => Int(rd[]))
     _P.RList("par" => out, "value" => v[], "convergence" => Int(code[]))
+end
+
+# seit 1.6.7: Rechenteile von backcast_fit und backcast im Kern (core/slc_backcast.cpp), eine Zielfunktion für alle
+# Suchwege; Positionen 1-basiert
+
+"Zielwert mit Fehlervektoren (`.sl_backcast_err`); (value, level, ret)."
+function backcast_err(prob, par)
+    x, c1, c2, lev, sp, dr, pos, logp, ob, lo, ho, hw = _bc_args(prob)
+    pv = _fv(par); f = Ref{Float64}(0.0); no = length(pos)
+    el = zeros(no); er = zeros(max(no - Int(ho), 0))
+    cx = _ctx()
+    st = GC.@preserve x c2 ccall((:sl_backcast_obj, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Int32},
+                Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Ptr{Float64}, Cint, Ptr{Int32}, Ref{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
+               cx, Cint(length(c1)), _bcptr(x), c1, _bcptr(c2), lev, sp, dr, Cint(no), pos, logp, ob, lo, ho, hw, Cint(0),
+               pv, Cint(0), Ptr{Int32}(C_NULL), f, Ptr{Float64}(C_NULL), el, er)
+    _finish(cx, st)
+    (value = f[], level = el, ret = er)
+end
+
+function backcast_loss(e, loss)
+    ev = _fv(e); v = Ref{Float64}(0.0)
+    cx = _ctx()
+    st = ccall((:sl_backcast_loss, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ref{Float64}), cx, length(ev), ev, Cint(loss), v)
+    _finish(cx, st)
+    v[]
+end
+
+"Gitter (`.sl_backcast_grid`); (vals, best (1-basiert), value, metrics (6 Indizes oder nothing), rand)."
+function backcast_grid(prob, par0, which, grid, metrics::Bool)
+    x, c1, c2, lev, sp, dr, pos, logp, ob, lo, ho, hw = _bc_args(prob)
+    g = _fv(grid); vals = zeros(length(g)); ib = Ref{Int64}(0); vmin = Ref{Float64}(0.0); mb = zeros(Int32, 6); rd = Ref{Cint}(0)
+    cx = _ctx()
+    st = GC.@preserve x c2 ccall((:sl_backcast_grid, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Int32},
+                Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ref{Int64}, Ref{Float64}, Ptr{Int32}, Ref{Cint}),
+               cx, Cint(length(c1)), _bcptr(x), c1, _bcptr(c2), lev, sp, dr, Cint(length(pos)), pos, logp, ob, lo, ho, hw,
+               Cint(0), _fv(par0), Cint(which), length(g), g, Cint(metrics), vals, ib, vmin, mb, rd)
+    _finish(cx, st)
+    (vals = vals, best = Int(ib[]), value = vmin[], metrics = metrics ? Int.(mb) : nothing, rand = rd[] != 0)
+end
+
+"Brent (`.sl_backcast_fit1`); (par, value, nbad, rand)."
+function backcast_fit1(prob, par0, which, lower, upper, tol)
+    x, c1, c2, lev, sp, dr, pos, logp, ob, lo, ho, hw = _bc_args(prob)
+    t = Ref{Float64}(0.0); v = Ref{Float64}(0.0); nb = Ref{Int64}(0); rd = Ref{Cint}(0)
+    cx = _ctx()
+    st = GC.@preserve x c2 ccall((:sl_backcast_fit1, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Int32},
+                Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Ptr{Float64}, Cint, Float64, Float64, Float64, Ref{Float64}, Ref{Float64}, Ref{Int64}, Ref{Cint}),
+               cx, Cint(length(c1)), _bcptr(x), c1, _bcptr(c2), lev, sp, dr, Cint(length(pos)), pos, logp, ob, lo, ho, hw,
+               Cint(0), _fv(par0), Cint(which), Float64(lower), Float64(upper), Float64(tol), t, v, nb, rd)
+    _finish(cx, st)
+    (par = t[], value = v[], nbad = Int(nb[]), rand = rd[] != 0)
+end
+
+"Beste Spalte je Kennzahl (1-basiert) einer Fehlermatrix (Zeilen = Beobachtungen)."
+function backcast_metric_table(err::AbstractMatrix)
+    e = Matrix{Float64}(err); b = zeros(Int32, 6)
+    cx = _ctx()
+    st = ccall((:sl_backcast_metric_table, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}),
+               cx, size(e, 1), size(e, 2), e, b, Ptr{Float64}(C_NULL))
+    _finish(cx, st)
+    Int.(b)
+end
+
+"Diagnosen (`.sl_backcast_diag`); (out (9), rel, flags)."
+function backcast_diag(r, pos, logp, day)
+    rv = _fv(r); ps = Int32[Int32(p) for p in pos]; out = zeros(9); rel = zeros(length(ps)); fl = Ref{Cint}(0)
+    cx = _ctx()
+    st = ccall((:sl_backcast_diag, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
+               cx, Cint(length(rv)), rv, Cint(length(ps)), ps, _fv(logp), _fv(day), out, rel, fl)
+    _finish(cx, st)
+    (out = out, rel = rel, flags = Int(fl[]))
+end
+
+"Rechenteil von `.bc_prepare` (`.sl_backcast_prep`); (x, dd, ter_cost, fin, sp_unit, dr_unit)."
+function backcast_prep(idx, day, ter, rate, leverage, geometric::Bool, ter_basis, rate_basis, lag)
+    iv = _fv(idx); n = length(iv); o = [zeros(n) for _ in 1:6]
+    cx = _ctx()
+    st = ccall((:sl_backcast_prep, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Cint, Float64, Float64, Int64,
+                Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
+               cx, n, iv, _fv(day), _fv(ter), _fv(rate), Float64(leverage), Cint(geometric), Float64(ter_basis),
+               Float64(rate_basis), Int64(lag), o[1], o[2], o[3], o[4], o[5], o[6])
+    _finish(cx, st)
+    (x = o[1], dd = o[2], ter_cost = o[3], fin = o[4], sp_unit = o[5], dr_unit = o[6])
+end
+
+"Modellrenditen (`.sl_backcast_mr`; modell 0 Struktur, 1 linear, 2 Basis c1)."
+function backcast_mr(modell, x, c1, c2, leverage, ab, sp, dr, par)
+    s = _fv(sp); out = zeros(length(s))
+    xv = x === nothing ? nothing : _fv(x); c1v = c1 === nothing ? nothing : _fv(c1); c2v = c2 === nothing ? nothing : _fv(c2)
+    abv = ab === nothing ? nothing : _fv(ab)
+    cx = _ctx()
+    st = GC.@preserve xv c1v c2v abv ccall((:sl_backcast_mr, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
+                Ptr{Float64}, Ptr{Float64}),
+               cx, length(s), Cint(modell), _bcptr(xv), _bcptr(c1v), _bcptr(c2v), Float64(leverage), _bcptr(abv), s, _fv(dr),
+               _fv(par), out)
+    _finish(cx, st)
+    out
+end
+
+"Lag-Suche (`.sl_backcast_lag`); (cors, sd0, lag, code)."
+function backcast_lag(x, prod, leverage)
+    xv = _fv(x); cors = zeros(5); sd0 = zeros(Cint, 5); lag = Ref{Cint}(0); code = Ref{Cint}(0)
+    cx = _ctx()
+    st = ccall((:sl_backcast_lag, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Cint}, Ref{Cint}, Ref{Cint}),
+               cx, length(xv), xv, _fv(prod), Float64(leverage), cors, sd0, lag, code)
+    _finish(cx, st)
+    (cors = cors, sd0 = Int.(sd0), lag = Int(lag[]), code = Int(code[]))
+end
+
+"Fit-Fenster (`.sl_backcast_window`); (w0, w1, pos (relativ, 1-basiert), logp, code)."
+function backcast_window(prod, idx, day, start, end_, lo = 0, hi = 0)
+    p = _fv(prod); n = length(p); ps = zeros(Int32, n); lp = zeros(n)
+    w0 = Ref{Int64}(0); w1 = Ref{Int64}(0); no = Ref{Int64}(0); code = Ref{Cint}(0)
+    cx = _ctx()
+    st = ccall((:sl_backcast_window, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Float64, Ptr{Cint}, Int64, Int64, Ref{Int64},
+                Ref{Int64}, Ptr{Int32}, Ptr{Float64}, Ref{Int64}, Ref{Cint}),
+               cx, n, p, _fv(idx), _fv(day), Float64(start), Float64(end_), Ptr{Cint}(C_NULL), Int64(lo), Int64(hi), w0, w1, ps, lp, no, code)
+    _finish(cx, st)
+    (w0 = Int(w0[]), w1 = Int(w1[]), pos = Int.(ps[1:no[]]), logp = lp[1:no[]], code = Int(code[]))
+end
+
+"Regressionspaare (`.sl_backcast_regpairs`); (y, x)."
+function backcast_regpairs(prod, x, dd, pos, lo)
+    ps = Int32[Int32(p) for p in pos]; y = zeros(length(ps)); xx = zeros(length(ps)); dz = zeros(length(ps))
+    k = Ref{Int64}(0); pv = _fv(prod)
+    cx = _ctx()
+    st = ccall((:sl_backcast_regpairs, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64},
+                Ptr{Float64}, Ptr{Float64}, Ref{Int64}),
+               cx, length(pv), pv, _fv(x), _fv(dd), length(ps), ps, Int64(lo), y, xx, dz, k)
+    _finish(cx, st)
+    (y = y[1:k[]], x = xx[1:k[]], dd = dz[1:k[]])
+end
+
+"Gefittete Parameter (`.sl_backcast_fitset`); (fit, codes)."
+function backcast_fitset(modell, leverage, fit)
+    fv = Int32[Int32(k) for k in fit]; o = zeros(Int32, 3); no = Ref{Cint}(0); codes = zeros(Cint, 3); nc = Ref{Cint}(0)
+    cx = _ctx()
+    st = ccall((:sl_backcast_fitset, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Cint, Float64, Cint, Ptr{Int32}, Ptr{Int32}, Ref{Cint}, Ptr{Cint}, Ref{Cint}),
+               cx, Cint(0), Cint(modell), Float64(leverage), Cint(length(fv)), fv, o, no, codes, nc)
+    _finish(cx, st)
+    (fit = Int.(o[1:no[]]), codes = Int.(codes[1:nc[]]))
+end
+
+"Verkettungszeile (`.sl_backcast_k0`); (k0, last_obs, code)."
+function backcast_k0(prod, day, modus, sday)
+    p = _fv(prod); k0 = Ref{Int64}(0); last = Ref{Int64}(0); code = Ref{Cint}(0)
+    cx = _ctx()
+    st = ccall((:sl_backcast_k0, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Float64, Ref{Int64}, Ref{Int64}, Ref{Cint}),
+               cx, length(p), p, _fv(day), Cint(modus), Float64(sday), k0, last, code)
+    _finish(cx, st)
+    (k0 = Int(k0[]), last_obs = Int(last[]), code = Int(code[]))
+end
+
+"Reststreuung (`.sl_backcast_resid`, seit 1.6.7); (pool_n, back_n, out)."
+function backcast_resid(prod, r_mod, lo, hi, k0, draws = nothing)
+    p = _fv(prod); n = length(p); np_ = Ref{Int64}(0); nb = Ref{Int64}(0)
+    dr = draws === nothing ? nothing : Int32[Int32(d) for d in draws]
+    out = draws === nothing ? Float64[] : zeros(n)
+    cx = _ctx()
+    st = ccall((:sl_backcast_resid, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Int64, Int64, Ptr{Int32}, Ref{Int64}, Ref{Int64},
+                Ptr{Float64}),
+               cx, n, p, _fv(r_mod), Int64(lo), Int64(hi), Int64(k0), dr === nothing ? Ptr{Int32}(C_NULL) : dr, np_, nb,
+               draws === nothing ? Ptr{Float64}(C_NULL) : out)
+    _finish(cx, st)
+    (pool_n = Int(np_[]), back_n = Int(nb[]), out = out)
+end
+
+"Verkettung (`.sl_backcast_chain`); (value, ret, model, source (0/1/2), last_obs, f0); seit 1.6.7 mit handel und resid."
+function backcast_chain(prod, idx, r_mod, k0, fill, rebase; handel = nothing, resid = nothing)
+    p = _fv(prod); hd = handel === nothing ? nothing : Cint[h ? 1 : 0 for h in handel]
+    n = hd === nothing ? length(p) : length(hd); v = zeros(n); rt = zeros(n); md = zeros(n); src = zeros(Cint, n)
+    last = Ref{Int64}(0); f0 = Ref{Int64}(0)
+    cx = _ctx()
+    st = ccall((:sl_backcast_chain, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ptr{Float64}, Int64, Cint, Float64,
+                Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ref{Int64}, Ref{Int64}),
+               cx, n, p, _fv(idx), _fv(r_mod), hd === nothing ? Ptr{Cint}(C_NULL) : hd,
+               resid === nothing ? Ptr{Float64}(C_NULL) : _fv(resid), Int64(k0),
+               Cint(fill), Float64(rebase), v, rt, md, src, last, f0)
+    _finish(cx, st)
+    (value = v, ret = rt, model = md, source = Int.(src), last_obs = Int(last[]), f0 = Int(f0[]))
 end
 
 # ── MS-GARCH und HMM ────────────────────────────────────────────────────────
@@ -396,16 +590,16 @@ function boot_reset(returns, p_break; stream = nothing)
 end
 
 function boot_evt(returns, base, n_out, p_l, thresh_l, scale_l, shape_l, pool_l,
-                  p_r, thresh_r, scale_r, shape_r, pool_r, bulk_idx; stream = nothing)
+                  p_r, thresh_r, scale_r, shape_r, pool_r, bulk_idx; stream = nothing, joint = false)
     x = _fm(returns); n, k = size(x); no = _nout(n_out)
     pl = _iv(pool_l); pr = _iv(pool_r); bk = _iv(bulk_idx)
     out = Matrix{Float64}(undef, no, k); idx = Vector{Int32}(undef, no)
     _draw(stream) do st
         cx = _ctx()
         s = ccall((:sl_boot_evt, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Ptr{Float64}, Cint, Cint, Float64, Float64, Float64, Float64, Cint, Ptr{Int32},
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Ptr{Float64}, Cint, Cint, Cint, Float64, Float64, Float64, Float64, Cint, Ptr{Int32},
                    Float64, Float64, Float64, Float64, Cint, Ptr{Int32}, Cint, Ptr{Int32}, Ptr{Float64}, Ptr{Int32}),
-                  cx, st, Cint(n), Cint(k), x, Cint(base), Cint(no), Float64(p_l), Float64(thresh_l), Float64(scale_l), Float64(shape_l),
+                  cx, st, Cint(n), Cint(k), x, Cint(base), Cint(joint ? 1 : 0), Cint(no), Float64(p_l), Float64(thresh_l), Float64(scale_l), Float64(shape_l),
                   Cint(length(pl)), pl, Float64(p_r), Float64(thresh_r), Float64(scale_r), Float64(shape_r), Cint(length(pr)), pr,
                   Cint(length(bk)), bk, out, idx)
         _finish(cx, s)

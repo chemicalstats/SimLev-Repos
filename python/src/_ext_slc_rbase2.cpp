@@ -1,6 +1,7 @@
 /*
  * python/src/_ext_slc_rbase2.cpp -- Python-Huellen der Grundfunktionen mit R-Regeln, Teil 2 (seit 1.6.0), im Modul
- * simlev._ext: dist, hclust (core/slc_rbase_clust.cpp); .bincode, seq.int(length.out), median (slc_rbase_vec.cpp);
+ * simlev._ext: dist, hclust (core/slc_rbase_clust.cpp); .bincode, seq.int(length.out), median, seit 1.6.7 seq.default
+ * (from:to, length.out, by) und cut mit Intervallzahl (slc_rbase_vec.cpp);
  * cor/cov mit Rangverfahren, cov2cor, scale (slc_rbase_cor.cpp); regularize.values, filter (slc_rbase_smooth.cpp);
  * p.adjust, ecdf (slc_rbase_models.cpp); round/signif, formatReal, encodeReal, as.character, formatC (str_signif),
  * sprintf (slc_rbase_fmt.cpp)
@@ -109,6 +110,105 @@ static PyObject *slc_r_seq_len(PyObject *self, PyObject *args)
     sl_r_seq_len(from, to, NITEMS(vo), (double *) vo.buf);
     rel(&vo);
     Py_RETURN_NONE;
+}
+
+/* from:to: (from, to, out|None) -> (Code, n); ohne out nur die Anzahl (seit 1.6.7) */
+static PyObject *slc_r_seq_colon(PyObject *self, PyObject *args)
+{
+    PyObject *o = Py_None;
+    double from, to;
+    int64_t n = 0;
+    int st;
+    Py_buffer vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "dd|O", &from, &to, &o)) return NULL;
+    if (o == Py_None) {
+        st = sl_r_seq_colon(from, to, &n, NULL);
+        return Py_BuildValue("(iL)", st, (long long) n);
+    }
+    if (DBUF(o, &vo, 1, -1, "Ausgabe") < 0) return NULL;
+    st = sl_r_seq_colon(from, to, &n, NULL);
+    if (st == 0 && n != (int64_t) NITEMS(vo)) {
+        rel(&vo);
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: seq_colon: Länge der Ausgabe");
+        return NULL;
+    }
+    if (st == 0) sl_r_seq_colon(from, to, &n, (double *) vo.buf);
+    rel(&vo);
+    return Py_BuildValue("(iL)", st, (long long) n);
+}
+
+/* seq.default(from, to, length.out = len(out)): (from, to, out) (seit 1.6.7) */
+static PyObject *slc_r_seq_out(PyObject *self, PyObject *args)
+{
+    PyObject *o;
+    double from, to;
+    Py_buffer vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "ddO", &from, &to, &o)) return NULL;
+    if (DBUF(o, &vo, 1, -1, "Ausgabe") < 0) return NULL;
+    sl_r_seq_out(from, to, NITEMS(vo), (double *) vo.buf);
+    rel(&vo);
+    Py_RETURN_NONE;
+}
+
+/* seq.default(from, to, by): (from, to, by, out|None) -> (Code, n) (seit 1.6.7) */
+static PyObject *slc_r_seq_by(PyObject *self, PyObject *args)
+{
+    PyObject *o = Py_None;
+    double from, to, by;
+    int64_t n = 0;
+    int st;
+    Py_buffer vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "ddd|O", &from, &to, &by, &o)) return NULL;
+    st = sl_r_seq_by(from, to, by, &n, NULL);
+    if (o == Py_None || st != 0) return Py_BuildValue("(iL)", st, (long long) n);
+    if (DBUF(o, &vo, 1, n, "Ausgabe") < 0) return NULL;
+    sl_r_seq_by(from, to, by, &n, (double *) vo.buf);
+    rel(&vo);
+    return Py_BuildValue("(iL)", st, (long long) n);
+}
+
+/* cut(x, nb - 1): (x, right, include_lowest, br (nb), code (len(x))|None) -> (Code, leer) (seit 1.6.7) */
+static PyObject *slc_r_cut_n(PyObject *self, PyObject *args)
+{
+    PyObject *x, *b, *o = Py_None;
+    int right, il, st, leer = 0;
+    Py_buffer vx = {}, vb = {}, vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OppO|O", &x, &right, &il, &b, &o)) return NULL;
+    if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
+    if (DBUF(b, &vb, 1, -1, "breaks") < 0) { rel(&vx); return NULL; }
+    if (NITEMS(vb) < 3) {
+        rel(&vx); rel(&vb);
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: cut_n: weniger als drei Grenzen");
+        return NULL;
+    }
+    if (o != Py_None && DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) { rel(&vx); rel(&vb); return NULL; }
+    st = sl_r_cut_n(NITEMS(vx), (const double *) vx.buf, NITEMS(vb), right, il, (double *) vb.buf,
+                    o != Py_None ? (double *) vo.buf : NULL, &leer);
+    rel(&vx); rel(&vb);
+    if (o != Py_None) rel(&vo);
+    return Py_BuildValue("(ii)", st, leer);
+}
+
+/* combn: (n, k[, out int32 k x C]) -> C (-1 = mehr als .Machine$integer.max) (seit 1.6.7) */
+static PyObject *slc_r_combn(PyObject *self, PyObject *args)
+{
+    PyObject *o = Py_None;
+    int n, k;
+    int64_t c;
+    Py_buffer vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "ii|O", &n, &k, &o)) return NULL;
+    c = sl_r_combn(n, k, NULL);
+    if (o != Py_None && c > 0) {
+        if (hull_buf(o, &vo, 1, 4, "il", c * k, "Ausgabe", 0) < 0) return NULL;
+        sl_r_combn(n, k, (int32_t *) vo.buf);
+        rel(&vo);
+    }
+    return PyLong_FromLongLong((long long) c);
 }
 
 /* median: (x, narm, isint) -> float oder None (NA) */
@@ -486,6 +586,11 @@ PyMethodDef simlev_ext_slc_rbase2_methods[] = {
     {"slc_r_bincode", slc_r_bincode, METH_VARARGS, "slc_r_bincode(x, breaks, right, include_lowest, out) (.bincode wie R)"},
     {"slc_r_seq_len", slc_r_seq_len, METH_VARARGS, "slc_r_seq_len(from, to, out): seq.int(from, to, length.out = len(out))"},
     {"slc_r_median", slc_r_median, METH_VARARGS, "slc_r_median(x, narm, isint) -> float | None (NA)"},
+    {"slc_r_seq_colon", slc_r_seq_colon, METH_VARARGS, "slc_r_seq_colon(from, to[, out]) -> (code, n): from:to wie R"},
+    {"slc_r_seq_out", slc_r_seq_out, METH_VARARGS, "slc_r_seq_out(from, to, out): seq.default(from, to, length.out = len(out))"},
+    {"slc_r_combn", slc_r_combn, METH_VARARGS, "slc_r_combn(n, k[, out]) -> C: utils::combn(n, k) als k x C (int32)"},
+    {"slc_r_seq_by", slc_r_seq_by, METH_VARARGS, "slc_r_seq_by(from, to, by[, out]) -> (code, n): seq.default(from, to, by)"},
+    {"slc_r_cut_n", slc_r_cut_n, METH_VARARGS, "slc_r_cut_n(x, right, include_lowest, breaks[, code]) -> (code, leer): cut(x, k)"},
     {"slc_r_cor", slc_r_cor, METH_VARARGS, "slc_r_cor(x, n, ncx, xmat, y, ncy, ymat, use, method, cor, ans) -> sd0"},
     {"slc_r_cov2cor", slc_r_cov2cor, METH_VARARGS, "slc_r_cov2cor(V, p, out) -> warn"},
     {"slc_r_scale", slc_r_scale, METH_VARARGS, "slc_r_scale(x, nr, nc, center, cen, scale, sc)"},

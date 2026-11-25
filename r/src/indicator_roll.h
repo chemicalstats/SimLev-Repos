@@ -2,7 +2,7 @@
 // einem lückenlosen Abschnitt (nur endliche Werte, nur Handelstage; Treiber in indicator_core_impl.h).
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA, eingebunden nur von core/indicator_core_impl.h (Kopien wie alle geteilten
-// Kerne, core/sync.py). Bestand wird gerufen, nicht verlegt (Skizze §3.1, Prüfplan 13): roll_mean_core (Neumaier-Summe
+// Kerne, core/sync.py). Bestand wird gerufen, nicht verlegt (Prüfplan 13): roll_mean_core (Neumaier-Summe
 // mit Neuaufbau alle 4096 Schritte, sl_roll_mean), roll_max_core (monotone Schlange, O(m)) und roll_cov_core (zwei
 // Durchgänge je Fenster mit Korrekturterm) aus core/research_core_impl.h; deren Bits bleiben unverändert.
 //
@@ -13,7 +13,7 @@
 //   ind_roll_var    Varianz der letzten n Werte: Population aus roll_cov_core, Stichprobe = Population * (n / (n - 1));
 //                   ein Rundungsrest unter 0 wird 0 (eine Varianz ist nie negativ)
 //
-// Seit 1.6.6 (Skizze §1 #1, #5; Katalog §5.A, §5.G; Sonderfallliste 3.1, 3.5):
+// Seit 1.6.6 (#5; Sonderfallliste 3.1, 3.5):
 //   ind_roll_sum    Summe der letzten n Werte, Neumaier-Summe mit Neuaufbau alle 4096 Schritte (gleicher Ablauf wie
 //                   sl_roll_mean: mean = sum / n Bit für Bit)
 //   ind_roll_min    Minimum über roll_max_core(-x) (Gleichstand und -0/+0 wie R min(), erstes Auftreten)
@@ -22,11 +22,11 @@
 //   ind_roll_zscore (x - mean) / sd mit mean aus ind_roll_mean und sd aus ind_roll_sd (also gleich der Rechnung aus den
 //                   beiden Statistiken); sd = 0: 0 (Sonderfallliste 1.2)
 //   ind_wilder_sum  Wilder: s = Summe der ersten n Werte (wie ind_roll_sum), danach s_t = (s - s / n) + x_t
-//                   (Summenform, Katalog §5.A, Sonderfallliste 1.5)
+//                   (Summenform, Sonderfallliste 1.5)
 //   ind_cumulative  laufende Summe, Mittel, Minimum, Maximum über alle bisherigen endlichen Werte (cumulative = TRUE,
-//                   Skizze §4 P1, Sonderfallliste 1.6): Zustand über nicht endliche Werte hinweg, Zeile dort NA; NA,
+// P1, Sonderfallliste 1.6): Zustand über nicht endliche Werte hinweg, Zeile dort NA; NA,
 //                   solange weniger als n endliche Werte gesehen sind (wie TTR)
-//   ind_wma         gewichtetes Mittel sum_{j=1..n} j x_{t-n+j} / (n (n + 1) / 2), direkt je Fenster (Katalog §5.A)
+//   ind_wma         gewichtetes Mittel sum_{j=1..n} j x_{t-n+j} / (n (n + 1) / 2), direkt je Fenster
 //   ind_alma        Arnaud Legoux: m = floor(offset (n - 1)), s = n / sigma, g_j = exp(-(j - m)^2 / (2 s^2)),
 //                   sum_j g_j x_{t-n+1+j} / sum_j g_j (Legoux & Kouzis-Loukas 2009; Gewichte im Kern)
 //
@@ -34,6 +34,11 @@
 // (Sonderfallliste A2, A3).
 #ifndef SIMLEV_INDICATOR_ROLL_H
 #define SIMLEV_INDICATOR_ROLL_H
+
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto IND_ROLL_NEUAUFBAU = 4096;
+static constexpr auto IND_ROLL_NEUAUFBAU_REST = 4095;
 
 namespace simlev {
 namespace ind {
@@ -66,11 +71,17 @@ static void ind_roll_var(const double* x, int64_t len, int64_t n, bool sample, d
 // Seit 1.6.6
 // ---------------------------------------------------------------------------
 
-// Neumaier-Schritt (wie RM_ADD in sl_roll_mean, core/slc_msgarch.cpp)
+// Neumaier-Schritt der Summenregel (slc_acc_add, core/slc_la_internal.h) auf getrennter Summe und Korrektur
 static inline void ind_neumaier(double& sum, double& comp, double v) {
-  const double t = sum + v;
-  if (std::fabs(sum) >= std::fabs(v)) comp += (sum - t) + v; else comp += (v - t) + sum;
-  sum = t;
+  slc_acc a{sum, comp};
+  slc_acc_add(&a, v);
+  sum = a.s; comp = a.c;
+}
+
+// Wert der Summe aus Summe und Korrektur nach der Summenregel (slc_acc_val: nicht endlich -> einfache Summe)
+static inline double ind_acc_val(double sum, double comp) {
+  const slc_acc a{sum, comp};
+  return slc_acc_val(&a);
 }
 
 // Seit 1.6.6: gemeinsame Skalierung von Wilder-Mitteln bzw. -Summen, deren Quotient
@@ -97,7 +108,7 @@ struct ind_skala {
   }
 };
 
-// Summe der letzten n Werte: Ablauf wie sl_roll_mean (Neuaufbau, wenn (i - n) % 4096 == 4095), Ausgabe sum + comp.
+// Summe der letzten n Werte: Ablauf wie sl_roll_mean (Neuaufbau, wenn (i - n) % 4096 == 4095), Ausgabe nach der Summenregel.
 // Seit 1.6.6: Fenster ohne Wert ungleich 0 genau 0, Summen dort neu bei 0 (wie der
 // Zähler des Cutler-RSI; bis dahin blieb ein Rundungsrest bis 3e-24); nicht endliche Summe (Überlauf nahe 1e308) wird
 // aus dem Fenster neu aufgebaut (bis dahin NA bis zum nächsten Neuaufbau, bis zu 4095 Zeilen). Sonst bitgleich.
@@ -108,19 +119,19 @@ static void ind_roll_sum(const double* x, int64_t len, int64_t n, double* out) {
   for (int64_t k = 0; k < n; ++k) { ind_neumaier(s, c, x[k]); nz += x[k] != 0; }
   for (int64_t i = 0; i < n - 1; ++i) out[i] = SIMLEV_NA;
   if (nz == 0) { s = 0.0; c = 0.0; }
-  out[n - 1] = s + c;
+  out[n - 1] = ind_acc_val(s, c);
   for (int64_t i = n; i < len; ++i) {
     nz += (x[i] != 0) - (x[i - n] != 0);
     if (nz == 0) {
       s = 0.0; c = 0.0;
-    } else if ((i - n) % 4096 == 4095 || !std::isfinite(s) || !std::isfinite(c)) {
+    } else if ((i - n) % IND_ROLL_NEUAUFBAU == IND_ROLL_NEUAUFBAU_REST || !std::isfinite(s) || !std::isfinite(c)) {
       s = 0.0; c = 0.0;
       for (int64_t k = i - n + 1; k <= i; ++k) ind_neumaier(s, c, x[k]);
     } else {
       ind_neumaier(s, c, x[i]);
       ind_neumaier(s, c, -x[i - n]);
     }
-    out[i] = s + c;
+    out[i] = ind_acc_val(s, c);
   }
 }
 
@@ -171,7 +182,7 @@ static void ind_wilder_sum(const double* x, int64_t len, int64_t n, double* out)
   double s = 0.0, c = 0.0;
   for (int64_t k = 0; k < n; ++k) ind_neumaier(s, c, x[k]);
   for (int64_t i = 0; i < n - 1; ++i) out[i] = SIMLEV_NA;
-  double y = s + c;
+  double y = ind_acc_val(s, c);
   out[n - 1] = y;
   const double dn = (double) n;
   for (int64_t i = n; i < len; ++i) {
@@ -195,7 +206,7 @@ static void ind_cumulative(int stat, const double* x, const int32_t* fin, int64_
     }
     ++z;
     if (z < n) { out[t] = SIMLEV_NA; continue; }
-    out[t] = stat == 1 ? s + c : stat == 2 ? (s + c) / (double) z : h;
+    out[t] = stat == 1 ? ind_acc_val(s, c) : stat == 2 ? ind_acc_val(s, c) / (double) z : h;
   }
 }
 
@@ -205,7 +216,7 @@ static void ind_wma(const double* x, int64_t len, int64_t n, double* out) {
   for (int64_t i = 0; i < n - 1; ++i) out[i] = SIMLEV_NA;
   for (int64_t i = n - 1; i < len; ++i) {
     const double* w = x + (i - n + 1);
-    double s = 0.0;
+    slc_sum s = 0.0;
     for (int64_t j = 0; j < n; ++j) s += (double) (j + 1) * w[j];
     out[i] = s / d;
   }
@@ -217,16 +228,16 @@ static void ind_alma(const double* x, int64_t len, int64_t n, double offset, dou
   const double s = (double) n / sigma;
   const double den = 2.0 * s * s;
   std::vector<double> g((std::size_t) n);
-  double sg = 0.0;
+  slc_sum sg = 0.0;
   for (int64_t j = 0; j < n; ++j) {
     const double d = (double) j - m;
-    g[(std::size_t) j] = std::exp(-(d * d) / den);
+    g[(std::size_t) j] = sl_exp(-(d * d) / den);
     sg += g[(std::size_t) j];
   }
   for (int64_t i = 0; i < n - 1; ++i) out[i] = SIMLEV_NA;
   for (int64_t i = n - 1; i < len; ++i) {
     const double* w = x + (i - n + 1);
-    double a = 0.0;
+    slc_sum a = 0.0;
     for (int64_t j = 0; j < n; ++j) a += g[(std::size_t) j] * w[j];
     out[i] = a / sg;
   }

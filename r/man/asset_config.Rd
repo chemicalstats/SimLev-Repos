@@ -43,7 +43,7 @@ asset_config(
     Assets als Cash auf das Kaufsignal; hält das Asset Stücke (Position offen),
     wird neues Geld (Sparraten, Restcash, Umverteilungen) sofort angelegt wie
     bei Buy-and-Hold (nicht am Tag eines Verkaufssignals), unabhängig von
-    \code{balance_mode}. Standard: \code{"bnh"}.
+    \code{rebalance}. Standard: \code{"bnh"}.
   }
   \item{share}{
     Numerisch (keine Zeichenkette). Zielgewicht des Assets im Portfolio \strong{als Anteil}
@@ -55,6 +55,9 @@ asset_config(
     Numerisch. Voller Bid-Ask-Spread \strong{in Prozent} (z. B. \code{0.1}
     = 0,1 \%), nicht negativ. Pro Seite wird der halbe Spread angewandt.
     Standard: \code{0} (ohne Spread; wer Spreads abbilden will, gibt sie an).
+    Seit 1.7.0 ist \code{spread} ab 200 ein Fehler (der Verkaufskurs waere null oder negativ), ueber 20
+    gibt es eine Warnung. Signalspalten bei \code{trading = "bnh"} und \code{deliverable = TRUE} ohne
+    Wirkung (etf, certificate, eigenes \code{tax_regime}) ergeben eine Warnung.
   }
   \item{partial_exemption}{
     Numerisch. Teilfreistellungssatz nach § 20 Abs. 1 InvStG
@@ -74,9 +77,9 @@ asset_config(
     Zielgewicht \code{share}: Am Starttag wird immer auf die
     Zielgewichte umgeschichtet (Verkauf der übrigen Assets, Erstkauf des neuen
     Assets; mit Steuern, Spreads und Gebühren wie bei jedem Rebalancing), auch
-    ohne \code{balance_mode}; ein zusätzlicher Handelsblock läuft an diesem
-    Tag nicht. Mit \code{balance_mode = TRUE} gilt danach der normale
-    Rhythmus, ohne \code{balance_mode} wird danach nicht mehr umgeschichtet
+    ohne Rebalancing; ein zusätzlicher Handelsblock läuft an diesem
+    Tag nicht. Mit \code{rebalance = rebalance_plan(...)} gilt danach dessen
+    Rhythmus, ohne \code{rebalance} wird danach nicht mehr umgeschichtet
     (Sparraten nach Strategie-Gewichten).
     Standard: \code{NULL} (ab Simulationsbeginn).
   }

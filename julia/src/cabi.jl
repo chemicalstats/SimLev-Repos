@@ -13,6 +13,7 @@ using ..SLib: LIBSLC
 
 const OK = Cint(0)
 const ERROR = Cint(1)
+const INTERRUPT = Cint(2)
 
 "Text des letzten Fehlers der Hülle (dieser Thread)."
 last_error() = unsafe_string(ccall((:simlev_c_last_error, LIBSLC), Cstring, ()))
@@ -21,17 +22,20 @@ last_error() = unsafe_string(ccall((:simlev_c_last_error, LIBSLC), Cstring, ()))
     check(rc[, err])
 
 Rückgabecode der Hülle auswerten: 0 nichts; 1 Fehler des Kerns (`SIMLEV_FAIL`): `err(text)` (Voreinstellung
-`error(text)`, wie die früheren Ports); sonst Fehler der Hülle.
+`error(text)`, wie die früheren Ports); 2 Benutzerabbruch: `InterruptException`; sonst Fehler der Hülle.
 
-Benutzerabbruch: Ein `ccall` lässt sich nicht unterbrechen; Strg-C wirkt erst nach der Rückkehr des Kerns (wie bei
-slc, `slib.jl`). R und Python prüfen den Abbruch auch im Kern (`SIMLEV_CHECK_INTERRUPT`). Bis 1.6.2 gab es dafür
-einen Merker `simlev_c_interrupt` und den Rückgabecode 2, die Julia nie setzte (seit 1.6.3 entfernt).
+Benutzerabbruch (seit 1.6.7): Die Kerne mit Abbruchprüfung (`SIMLEV_CHECK_INTERRUPT`, z. B. `pbo_cscv`, `goal_dp`,
+`goal_forward`, `hmm_em`) fragen den Haken `SLib._intr_cb` (gesetzt in `SLib.__init__` über
+`simlev_c_set_interrupt`); bei Strg-C endet der Kern mit Code 2 und `check` wirft `InterruptException`, wie R und
+Python schon während des Kerns. Bis 1.6.6 wirkte Strg-C erst nach der Rückkehr des Kerns; bis 1.6.2 gab es einen
+Merker `simlev_c_interrupt` und den Rückgabecode 2, die Julia nie setzte.
 """
 @inline function check(rc::Cint, err = error)
     rc == OK && return nothing
     _fail(rc, err)
 end
 @noinline function _fail(rc::Cint, err)
+    rc == INTERRUPT && throw(InterruptException())
     msg = last_error()
     rc == ERROR && throw_err(err, msg)
     error("SimLev: C-Hülle der geteilten Kerne (Code $rc): $msg")

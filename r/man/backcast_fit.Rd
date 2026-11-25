@@ -38,7 +38,12 @@ backcast_fit(
 streng aufsteigend, ohne Duplikate) sowie den Spalten fuer Produkt und
 Basisindex. Typisch ein Kalendertagsraster (wie in den Projekt-Skripten)
 oder Handelstage; Luecken im Produkt (Feiertage, Boersenschluss) sind
-erlaubt.}
+erlaubt.
+Seit 1.7.0 rechnen Fit und Rueckrechnung nur auf den Handelszeilen, an denen der Index oder das Produkt
+handelt (Attribut filled der Spalte, sonst Regel auto der Indikatoren; Zeilen ohne Kurs zaehlen nicht):
+fortgeschriebene Kurse zaehlen nicht als Beobachtung, Kosten, Zins und drag laufen ueber die Kalendertage seit
+der letzten Handelszeile, lag und rate_lag zaehlen Handelszeilen. Handelstagstabelle, Kalendertabelle mit oder
+ohne filled und Rohtabelle geben damit dieselben Ergebnisse.}
 
 \item{product}{Spaltenname der Produkt-Kursreihe (NAV oder Boersenkurs;
 Niveaus, \code{NA} vor der Auflegung; Werte <= 0 gelten als fehlend).}
@@ -52,10 +57,10 @@ data.frame(date, ter) (Stufenfunktion, gueltig ab Datum) oder benannter
 Vektor mit Datumsnamen, z. B.
 \code{c("2010-02-24" = 0.35, "2023-10-10" = 0.50)}.
 Seit 1.6.5 (fuer \code{ter}, \code{rate}, \code{fx} gleich): eine Spalte
-ohne einen Wert ist ein Fehler, fuehrende fehlende Werte erhalten den
-ersten Wert der Spalte (mit Hinweis), eine Tabelle ohne Zeile ist ein
-Fehler, eine Stufentabelle, die nach dem ersten Datentag beginnt, gibt
-eine Warnung (davor gilt ihr erster Wert).}
+ohne einen Wert ist ein Fehler, eine Tabelle ohne Zeile ist ein Fehler.
+Seit 1.7.0 gilt jede dieser Angaben erst ab ihrem ersten Datum bzw. Wert (kein Rueckwaertsfuellen, Hinweis):
+davor rechnet die Rueckrechnung nicht (Index und Ergebnis dort NA, das Fit-Fenster beginnt spaeter); bis 1.6.6
+galt davor der erste Wert.}
 
 \item{leverage}{Hebel L des Produkts relativ zum Index als Zahl ungleich 0
 (Standard 1; z. B. 2, -1, -2). Ist der Index bereits ein Hebelindex
@@ -76,7 +81,11 @@ mit Knoten an allen Stuetzstellen und GCV-Wahl der Glaettung, Ersatz fuer
 das GAM aus '01 Base Indices'; die Kurve weicht leicht von
 \code{smooth.spline()} ab, das bei vielen Punkten Knoten auswaehlt). Die Regressionsmodelle werden auf Renditen direkt
 aufeinanderfolgender Produktbeobachtungen geschaetzt und eignen sich fuer
-Proxy-Rueckrechnungen (z. B. MSCI USA aus S&P 500).}
+Proxy-Rueckrechnungen (z. B. MSCI USA aus S&P 500).
+Seit 1.7.0 gilt der Achsenabschnitt der linearen Regression je Kalendertag (r = a T + b x; bis 1.6.6 je
+Zeile). Beide Regressionsmodelle setzen den bedingten Erwartungswert ein: ihre Schwankung ist um den Faktor
+sqrt(R^2) kleiner als die des Produkts; bei R^2 der Tagesrenditen unter 0,9 gibt es einen Hinweis
+(Reststreuung ueber backcast(residuals = "resample")).}
 
 \item{fit}{Zeichenvektor der zu schaetzenden Parameter (Standard
 \code{"drag"}): Teilmenge von \code{"drag"} (Restabweichung in Prozent
@@ -88,7 +97,8 @@ p. a., nur fuer L != 1, sonst mit Warnung ignoriert) und \code{"beta"}
 bestimmbar: stehen beide in \code{fit}, wird seit 1.6.5 mit Warnung nur
 \code{drag} geschaetzt (\code{spread} bleibt beim festen Wert aus
 \code{fixed}). Liegt ein Schaetzwert an der Grenze von \code{bounds} bzw.
-auf dem ersten oder letzten Gitterpunkt, warnt die Funktion seit 1.6.5.}
+auf dem ersten oder letzten Gitterpunkt, warnt die Funktion seit 1.6.5.
+Seit 1.7.0 wird spread auch fuer 0 < leverage < 1 (m(L) = 0) nicht geschaetzt (Warnung).}
 
 \item{fixed}{Benannte Liste fester Parameterwerte, z. B.
 \code{list(spread = 0.4)}; nicht genannte Parameter: drag = 0,
@@ -112,7 +122,12 @@ ohne Wirkung (immer RMS).}
 Schlusskurse (Xetra vs. US-Index). Seit 1.6.4 kleiner als die Zahl der Produktbeobachtungen im Fit-Fenster.}
 
 \item{hybrid_weight}{Gewicht des Renditeterms bei "hybrid" als Anteil
-(0..1, Standard 0.5); der Niveauterm erhaelt 1 - \code{hybrid_weight}.}
+(0..1, Standard 0.5); der Niveauterm erhaelt 1 - \code{hybrid_weight}.
+Seit 1.7.0 zaehlen beide mittleren Quadrate in Einheiten der Wirkung von drag: der Niveaufehler geteilt durch
+das Mittel von ((t_j - t_1) / 36500)^2, der Renditefehler durch das Mittel von ((t_{j+h} - t_j) / 36500)^2
+ueber die Beobachtungstage t_j. Das Gewicht wirkt damit wie ein Anteil zwischen den beiden reinen Loesungen
+(bis 1.6.6 ueberwog der Niveaufehler, die Loesung lag fast bei "level"); loss_value hat bei "hybrid" die
+Einheit Prozent p. a.}
 
 \item{lag}{Verzoegerung des Index gegenueber dem Produkt in Zeilen
 (ganzzahlig, Standard 0; bei k > 0 wird die Produktrendite in Zeile t mit

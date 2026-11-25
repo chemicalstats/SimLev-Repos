@@ -14,6 +14,80 @@ und diese Form hat:
 Die Überschrift ohne `## ` wird als `stand` in alle drei Dateien geschrieben;
 `run.py --check` meldet einen `stand`, der hier nicht steht.
 
+## 2026-11-22 – 1.6.7: Fenster der rollierenden Renditen im Dashboard
+- Was: neues Argument `rolling_window = 1` (Fenster der rollierenden Renditen in Jahren) in R `plot.SimLevResult`
+  (nach `colors`), Python `plot_dashboard` (nach `file`) und Julia `plot_dashboard` (Schlüsselwort); `export_dashboard`
+  reicht es weiter. Übrige Namen, Reihenfolge und Standardwerte unverändert.
+- Warum: Antwort des Nutzers zum Dashboard (Fenster wählbar, Standard ein Jahr; bisher fest bis zu 30 Zeilen).
+
+## 2026-11-22 – 1.6.7: häufige Argumente nach Stellung, trades in R
+- Was: Python und Julia nehmen dieselben Positionsargumente (Vereinigung der bisherigen beider Sprachen) und
+  `simulation()` dazu `start_value` als drittes: in Python werden bisher nur benannte Argumente nach Stellung zulässig
+  (`asset_config` alle elf, `backcast(fit)`, `bootstrap(method)`, `bootstrap_block_length(transform)`,
+  `bootstrap_data(i)`, `copula_fit(families)`, `dca_plan(days)`, `export_dashboard(filename)`, `funds_costs`,
+  `harvest_rule`, `income_rate(soli_rate)`, `income_tariff(tariff)`, `index_bond(yield_)`, `quantile_regression(X, tau)`,
+  `rebalance_plan(span, days)`, `scenario_crisis(crises)`, `signal_crossover`/`signal_drawdown` (zwei), `signal_ema`,
+  `signal_momentum`, `signal_sma`, `signal_volatility` (je eins), `sim_costs`, `strategy_validate(data)`,
+  `tail_dependence(q)`, `tax_profile(rate)`, `tax_tariff(file)`, `view_cor`/`view_mean`/`view_prob`/`view_vol(op)`,
+  `withdrawal_horizon(type)`, `withdrawal_rule(type)`, `withdrawal_max_rate(rule)`, `withdrawal_simulation(rule)`,
+  `simulation(start_value)`), in Julia Positionsaliasse für `simulation(start_value)`, `bootstrap_study(n,
+  strategies)` und `series_roles(roles)`. R: neue Methode `$.SimLevResult` (Abruf `res$trades`). Namen, Reihenfolge
+  und Standardwerte unverändert.
+- Warum: Antworten des Nutzers (häufige Argumente auch nach Stellung wie in R, inklusive `simulation(daten, strategie,
+  5000)`; Buchungsliste `trades` auch in R); bestehende Aufrufe und Ergebnisse unverändert.
+
+## 2026-11-22 – 1.6.7: gewichtetes Plateau in param_plateau
+- Was: `param_plateau()` bekommt das Argument `weighted` (Standard `FALSE`/`False`/`false` = ungewichtetes Mittel wie
+  bisher) am Ende der Argumente (R, Python, Julia). Übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Antwort des Nutzers zur Parametersuche (zusätzlich gewichtete Plateau-Fassung als Argument, damit Randpunkte
+  fair gewichtet werden können); mit dem Standard gleiche Ergebnisse.
+
+## 2026-11-22 – 1.6.7: Bootstrap-Intervalle in tail_covar
+- Was: `tail_covar()` bekommt die Argumente `B` (Standard 0 = keine Intervalle), `block` (Standard `NULL`/`None`/`nothing`)
+  und `seed` (Standard `NULL`/`None`/`nothing`) am Ende der Argumente (R, Python, Julia). Übrige Funktionen, Argumente
+  und Standardwerte unverändert.
+- Warum: Antwort des Nutzers zur Unsicherheit von CoVaR (Bootstrap-Intervalle für beta und Delta-CoVaR als Option);
+  mit dem Standard gleiche Ergebnisse und Laufzeit.
+
+## 2026-11-22 – 1.6.7: var_sr in sharpe_deflated, scope in tactical_target_volatility
+- Was: `sharpe_deflated()` bekommt das Argument `var_sr` (Standard `NULL`/`None`/`nothing`: aus den Spalten geschätzt,
+  bei einer Spalte und mehreren Versuchen Ersatzwert mit Warnung); `tactical_target_volatility()` bekommt `scope`
+  (Standard `"risky"` wie bisher, `"portfolio"` = Ziel für das Depot). Alle drei Sprachen.
+- Warum: Antworten des Nutzers zu den Sharpe-Tests (eigene Varianz der Sharpe Ratios) und zur Zielvolatilität mit
+  sicherer Anlage (Schalter „Ziel für das Depot“); Standardergebnisse bleiben gleich.
+
+## 2026-11-22 – 1.6.7: Ernte mit Kostenprüfung, Zins im Vergleich Einmalanlage/Sparplan
+- Was: `harvest_rule()`: neues Argument `cost_check` (Standard `TRUE`/`True`/`true`) am Ende der Argumente (Julia auch als drittes Positionsargument); der Baustein enthält das Feld nur bei `FALSE`. `planning_lumpsum_vs_dca()`: neues Argument `cash_rate` (Standard 0) am Ende der Argumente. Übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Version 1.6.7: Ernte nur, wenn die Steuerersparnis Spread und Gebühren übersteigt (abschaltbar); Zins auf den noch nicht gezahlten Betrag des Sparplans im Vergleich (Standard 0 wie bisher).
+
+## 2026-11-22 – 1.6.7: Geldzins in simulation (cash_rate)
+- Was: `simulation()` hat das neue Argument `cash_rate` (Standard 0) am Ende der Argumentliste (R, Python, Julia).
+- Warum: Zins auf Geld im Depot (wartendes Geld einer Signal-Anlage oder einer Anlage bis zu ihrem eigenen Handelstag); mit dem Standard unverändert.
+
+## 2026-11-22 – 1.6.7: Grundlage der Drawdowns im Sparplan (dca_plan drawdown)
+- Was: `dca_plan()`: neues Argument `drawdown` (R Vorgabevektor `c("twr_index", "worth")`, Python `drawdown=("twr_index", "worth")`, Julia Schlüsselwort `drawdown = ("twr_index", "worth")`) am Ende der Argumente. Ohne Angabe gilt der zeitgewichtete Wertindex wie bisher mit Einzahlungen; der Baustein enthält das Feld nur bei `"worth"`. Übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Version 1.6.7: Entscheidung zur Drawdown-Grundlage (wählbar nur mit Sparplan; ohne Sparplan der Depotwert).
+
+## 2026-11-22 – 1.6.7: Reststreuung der Rückrechnung (backcast residuals, seed)
+- Was: `backcast()`: neue Argumente `residuals` (R Vorgabevektor `c("none", "resample")`, Python `residuals=("none", "resample")`, Julia Schlüsselwort `residuals = ("none", "resample")`) und `seed` (Standard `NULL`/`None`/`nothing`), in R vor `...`. Ohne Angabe rechnet `backcast()` wie bisher. Übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Version 1.6.7: Antwort zur Rückrechnung (wählbare Reststreuung, ohne Angabe wie ohne Residuen).
+
+## 2026-11-21 – 1.6.7: Bootstrap-Standards (method stationary, cross joint)
+- Was: `bootstrap()`: Standardwert von `method` ist `"stationary"` (bis 1.6.6 `"raw"`; Python `method="stationary"`, Julia Schlüsselwort `method = "stationary"`). `bootstrap_config()`: Standardwert von `cross` ist `"joint"` (R Vorgabevektor `c("joint", "ratio")`, Python `cross=("joint", "ratio")`, Julia ohne Angabe `"joint"`). Neu ist nur der Eintrag `garch_drift` in `params` von `bootstrap()`/`bootstrap_study()` (keine Signaturänderung). Übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Version 1.6.7: Antworten zu den Bootstrap-Fragen (Blöcke als Standard wie in `bootstrap_study()`; gemeinsames Ziehen eigenständiger Anlagen statt der Kopplung über das Verhältnis).
+
+## 2026-11-18 – 1.6.7: Verzug von Makroreihen (release), lag in Handelstagen einer Anlage (lag_column)
+- Was: `series_align_macro()` bekommt hinten das Argument `release = NULL` (Python `release=None`, Julia Schlüsselwort `release = nothing`; Spalte von `macro` mit dem Veröffentlichungsdatum je Wert); der Standard von `lag` ist jetzt `NULL` (Python `None`, Julia `nothing`; ohne `lag` und `release` ein Kalendermonat Verzug mit Hinweis, bis 1.6.6 `lag = 0`). `signal_sma`, `signal_ema`, `signal_crossover`, `signal_momentum`, `signal_drawdown`, `signal_volatility`, `signal_threshold` und `signal_cross` bekommen hinten das Argument `lag_column = NULL` (Python `lag_column=None`, Julia Schlüsselwort `lag_column = nothing`); ohne Angabe rechnen sie wie bisher. R: Methode `[.SimLevRoles` (Tabellen mit Rollen behalten sie bei Spaltenauswahl). Übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Version 1.6.7: Antworten zu den Kalenderfragen (Veröffentlichungsdatum und Standardverzug für Makroreihen; lag eines Signals wahlweise in den Handelstagen einer Anlage; Rollen in R so haltbar wie in pandas).
+
+## 2026-11-18 – 1.6.7: Rolle je Spalte (series_roles, series_align roles)
+- Was: neu in R, Python und Julia `series_roles(data, roles = NULL)` (Python `roles=None`, Julia `series_roles(data; roles = nothing)`): liest bzw. setzt das Attribut `roles` (Rollen "kurs", "stufe", "ereignis"). `series_align()` bekommt das Argument `roles = NULL` (R nach `end`, Python `roles=None` nach `end` vor den Quellen, Julia Schlüsselwort `roles = nothing` nach `end_`); ohne Angabe rechnet die Funktion wie bisher Bit für Bit. Übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Version 1.6.7: Datenmodell je Spalte als Grundlage der Kalenderfragen (Rolle einer Spalte an der Tabelle statt Argumenten je Funktion); eine Quelle namens `roles` lässt sich in `series_align()` nicht mehr als benanntes Argument übergeben.
+
+## 2026-11-18 – 1.6.7: Warnklasse SimLevWarning (Python)
+- Was: Python neu die Klasse `simlev.SimLevWarning` (Unterklasse von `UserWarning`); alle Warnungen des Pakets gehören zu ihr (`SimLevBoundsPercent` ist jetzt ihre Unterklasse). R und Julia ohne Änderung ihrer Schnittstelle; übrige Funktionen, Argumente und Standardwerte unverändert.
+- Warum: Version 1.6.7: Python warnt wie R und Julia bei jedem Aufruf; Nutzer filtern die Warnungen von SimLev über diese Klasse.
+
 ## 2026-11-12 – 1.6.6: Auswahlwert gerber_a1 für cov
 - Was: Das Argument `cov` von `portfolio_optimize`, `portfolio_frontier` und `portfolio_risk_contributions` (Python/Julia auch die internen Auswahllisten) hat den zusätzlichen Wert `"gerber_a1"` am Ende der Auswahl (R: Vorgabevektor `c("sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1")`); Standard weiter `"sample"`.
 - Warum: `"gerber"` rechnet jetzt die Form der Autoren (Gerber et al. 2022, Gleichung A-3), die bisherige Form bleibt als `"gerber_a1"` wählbar.

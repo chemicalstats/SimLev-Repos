@@ -63,14 +63,23 @@ end
 
 Hilfskerne seit 1.6.5 (`core/research_core_impl.h`, `research_vec`): 1 erwartetes Maximum von N
 Standardnormalen, 2 harmonische Summe wie R, 3 Risikozustand der Zielvolatilität, 4 expandierender Median,
-5 Drawdown-Polster. Gegenstück zu R `.research_vec` und Python `_signals_core.research_vec`.
+5 Drawdown-Polster; seit 1.7.0 die Statistik-Helfer (ops 11–22 und 39, Liste im Kommentar über `research_vec` im
+Kern) mit den Warnungen der Verteilungsbausteine. Gegenstück zu R `.research_vec` und Python `_signals_core.research_vec`.
 """
 function research_vec(op::Integer, x::AbstractVector, par::AbstractVector, nout::Integer)
     xv = Vector{Float64}(x); pv = Vector{Float64}(par)
     out = Vector{Float64}(undef, nout)
-    CAbi.check(ccall((:simlev_c_research_vec, LIBSLC), Cint,
-                     (Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64),
-                     Cint(op), xv, length(xv), pv, length(pv), out, nout))
+    cx = SimLev.SLib._ctx()          # seit 1.6.7: Warnungen der Verteilungsbausteine
+    st = try
+        ccall((:simlev_c_research_vec, LIBSLC), Cint,
+              (Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cvoid}),
+              Cint(op), xv, length(xv), pv, length(pv), out, nout, cx)
+    catch
+        ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx); rethrow()
+    end
+    st == 0 || ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
+    CAbi.check(st)
+    SimLev.SLib._finish(cx, Cint(0))
     return out
 end
 

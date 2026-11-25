@@ -117,12 +117,8 @@ function series_shift_return(data, columns, target; type = ["returns", "prices"]
     end
     n = SimLev.nrow(data)
     dd = "date" in nms ? DA._to_date_days(data["date"], "series_shift_return: data\$date") : nothing
-    o = if dd !== nothing
-        ok = findall(!isnan, dd); nn = findall(isnan, dd)
-        vcat(ok[sortperm(dd[ok]; alg = MergeSort)], nn)
-    else
-        collect(1:n)
-    end
+    # seit 1.6.7 order() im Kern (research_vec op 58 Art 12)
+    o = dd !== nothing ? Int[Int(v) for v in SimLev.Dependence._dep_rv(12, dd, Float64[], n)] : collect(1:n)
     if type == "prices" && dd !== nothing
         keys_ = [isnan(v) ? :NA : v for v in dd]
         length(unique(keys_)) < length(keys_) &&
@@ -143,33 +139,20 @@ function series_shift_return(data, columns, target; type = ["returns", "prices"]
     end
     ppy === nothing && dd !== nothing && !(span > 0) && SimLev.chk_stop("b1.ssr_kurz", fn)
     # seit 1.6.5: n - 1 Abstände auch bei Renditen (bis 1.6.4 n Renditen auf n - 1 Abstände)
+    # seit 1.6.7: ppy im Kern (sl_kal_ppy, (n - 1) / Spanne der vorhandenen Daten in Jahren)
     if ppy === nothing
-        ppy = dd !== nothing ? (n - 1) / (span / 365.25) : 252.0
+        ppy = dd !== nothing ? SimLev.SLib.kal_ppy(Vector{Float64}(dd), nothing, 3) : 252.0
     end
     ppy = Float64(ppy)
     out = copy(data)
     ucol = unique(columns)
     shift = Dict{String,Float64}()
     for k in columns
-        v = DA._as_numeric_col(data[k])
-        g_hist = if type == "returns"
-            SimLev.r_mean(SimLev.RLibm.log.(v); na_rm = true)
-        else
-            # seit 1.6.5: mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs über ihren Zeilenabstand
-            vo = v[o]
-            okp = findall(x -> !isnan(x), vo)
-            a_ = okp[1]; b_ = okp[end]
-            (SimLev.RLibm.log(vo[b_]) - SimLev.RLibm.log(vo[a_])) / (b_ - a_)
-        end
-        g_tgt = SimLev.RLibm.log1p(tg[k] / 100) / ppy
-        delta = g_tgt - g_hist
-        if type == "returns"
-            out[k] = v .* SimLev.RLibm.exp(delta)
-        else
-            pos = zeros(n); pos[o] = 1:n
-            out[k] = Float64[v[i] * SimLev.RLibm.exp(delta * (pos[i] - 1)) for i in 1:n]
-        end
-        shift[k] = 100 * SimLev.RLibm.expm1(delta * ppy)
+        # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_shift): mittlere Log-Rendite (Renditen: Mittel der
+        # Logarithmen; Kurse seit 1.6.5 aus erstem und letztem vorhandenen Kurs in Zeitfolge über ihren Abstand),
+        # Verschiebung je Zeile bzw. als Trend nach Zeitfolge, shift = 100 expm1(delta ppy)
+        v = Vector{Float64}(DA._f64(DA._as_numeric_col(data[k])))
+        out[k], shift[k] = SimLev.SLib.ret_shift(v, type == "returns" ? 0 : 1, type == "prices" ? o : nothing, tg[k], ppy)
     end
     SimLev.attrs(out)["shift"] = SimLev.RVector(Float64[shift[k] for k in ucol]; names = ucol)
     out
@@ -179,48 +162,47 @@ end
 # Periodenrenditen
 # ═══════════════════════════════════════════════════════════════════════════
 
-function _period_keys(d, frequency)
-    frequency == "month" && return DA._key_month(d)
-    if frequency == "quarter"
-        return Int[(k ÷ 100) * 10 + ((k % 100) - 1) ÷ 3 for k in DA._key_month(d)]
-    end
-    DA._key_year(d)
-end
-
 "Periodenrenditen (brutto) aus Kursreihen (`.period_gross`): NamedMat Perioden x Spalten."
 function _period_gross(df, columns, frequency, fn = nothing, land = nothing)
+    fn === nothing || (df = SimLev.DataPrep._sl_sort_date(df, fn))   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert
     df = DA._as_frame(df)
     columns = _cols(columns)
     d = DA._to_date_days(df["date"], "data\$date")
     fn === nothing || W._e3_dates_sorted(d, fn, land)   # seit 1.6.4: aufsteigend, ohne NA
-    key = _period_keys(d, frequency)
-    e = DA._last_of_key(key)
-    V = zeros(length(e), length(columns))
+    X = zeros(length(d), length(columns))
     for (j, k) in enumerate(columns)
-        V[:, j] = DA._f64(SimLev.Backcast._fill_na(DA._as_numeric_col(df[k]), "locf"; keep_leading = true))[e]
+        X[:, j] = DA._f64(DA._as_numeric_col(df[k]))
     end
+    # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_period_gross): letzte Zeile je Kalenderperiode, Fortschreiben
+    # (führende Lücken bleiben), Prüfung der Periodenkurse, Quotienten, Perioden über eine Lücke, vollständige Zeilen
+    # fehlendes Datum als NA wie in R und Python (NA ist mit keinem Tag vergleichbar)
+    # seit 1.6.7 keine Rendite über eine Nahtstelle der Episoden von regime_subset() (Hinweis)
+    grenze = SimLev.Dependence._sl_grenze(SimLev.Dependence._sl_abschnitt(df))
+    e, G, code, bc, br, gn, gf, lk = SimLev.SLib.ret_period_gross(Float64[isnan(x) ? _NA : x for x in d],
+                                                              findfirst(==(frequency), ("month", "quarter", "year")) + 1, X;
+                                                              grenze = grenze)
     de = d[e]
-    # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
     fnm = fn === nothing ? "portfolio_returns" : fn
-    for (j, k) in enumerate(columns)
-        W._wd_check_level(V[:, j], [SimLev.fmt_date(Int(x)) for x in de], k, fnm)
-    end
-    nr = size(V, 1)
-    G = nr >= 1 ? V[2:end, :] ./ V[1:end-1, :] : zeros(0, length(columns))
+    # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
+    code == 1 && SimLev.chk_stop("b1.niveau", fnm, columns[bc], SimLev.fmt_date(Int(de[br])))
     # seit 1.6.5: Rendite über eine fehlende Periode entfällt, mit Hinweis
-    km = DA._key_month(de)
-    yy = Int[k ÷ 100 for k in km]; mm = Int[k % 100 - 1 for k in km]
-    pn = frequency == "year" ? yy : frequency == "quarter" ? yy .* 4 .+ mm .÷ 3 : yy .* 12 .+ mm
-    dpn = diff(pn)
-    gap = findall(>(1), dpn)
-    if !isempty(gap)
-        SimLev.Bootstrap._message(SimLev.chk_msg("b1.periode_luecke", fnm, sum(dpn[gap] .- 1), land === nothing ? "" : " im Datensatz '$land'",
-                                SimLev.fmt_date(Int(de[gap[1]])), SimLev.fmt_date(Int(de[gap[1] + 1]))))
-        keep = trues(size(G, 1)); keep[gap] .= false
-        G = G[keep, :]
+    if gf > 0
+        SimLev.Bootstrap._message(SimLev.chk_msg("b1.periode_luecke", fnm, gn, land === nothing ? "" : " im Datensatz '$land'",
+                                SimLev.fmt_date(Int(de[gf])), SimLev.fmt_date(Int(de[gf + 1]))))
     end
-    ok = [!any(isnan, G[i, :]) for i in 1:size(G, 1)]
-    SimLev.NamedMat(G[ok, :]; colnames = columns)
+    # seit 1.6.7 Lückenregel: Renditen in und aus Perioden ohne eigenen Kurs entfallen (Hinweis je Spalte); angebrochene
+    # Randperioden wie bisher mit Hinweis (R .period_gross)
+    wo = land === nothing ? "" : " im Datensatz '$land'"
+    for j in 1:length(columns)
+        lk[j] > 0 && SimLev.Bootstrap._message(SimLev.chk_msg("kal.luecke_periode", fnm, columns[j], wo, lk[j]))
+    end
+    de0 = Float64.(de)
+    if length(de0) >= 3 && all(isfinite, de0) && isfinite(Float64(d[1]))
+        sp = diff(de0); h = sum(sp) / length(sp) / 2
+        de0[1] - Float64(d[1]) >= h && SimLev.Bootstrap._message(SimLev.chk_msg("kal.rand_erste", fnm, SimLev.fmt_date(Int(de0[1])), wo))
+        sp[end] < h && SimLev.Bootstrap._message(SimLev.chk_msg("kal.rand_letzte", fnm, SimLev.fmt_date(Int(de0[end])), wo))
+    end
+    SimLev.NamedMat(G; colnames = columns)
 end
 
 _wd_ppy(frequency) = SimLev.Withdrawal._wd_ppy(frequency)
@@ -228,7 +210,7 @@ _wd_ppy(frequency) = SimLev.Withdrawal._wd_ppy(frequency)
 """
     bootstrap_pooled(datasets, columns; weights = nothing, inflation = nothing,
                      frequency = ["year", "quarter", "month"], n = 1000, years = 30, L = nothing,
-                     country_weights = nothing, target = nothing, seed = nothing)
+                     country_weights = nothing, target = nothing, seed = nothing, periods = nothing)
 
 Länder-Bootstrap für lange Horizonte.
 
@@ -264,14 +246,20 @@ lange Baissen) in die Planung ein - US-Daten allein überschätzen langfristige 
   höchstens 100 Jahre (100 Jahre, 400 Quartale bzw. 1200 Monate).
 - `country_weights`: Numerischer Vektor der Ziehungswahrscheinlichkeiten je Land in der Reihenfolge von
   `datasets` (wird auf Summe 1 normiert). `nothing` (Standard) = alle Länder gleich wahrscheinlich.
+  Gezogen wird je Block zuerst ein Land, dann eine Startzeile darin; ohne Angabe liefert daher ein Land mit kurzer
+  Historie so viele Perioden wie eines mit langer. Anarkulova, Cederburg und O'Doherty ziehen aus allen
+  Länder-Perioden (lange Historien zählen mehr); das bildet `country_weights` proportional zur Zahl der Perioden je
+  Land nach.
 - `target`: Optional Renditeannahmen in Prozent p. a. (geometrisch): Skalar für alle `columns` oder benannter
-  Vektor je Spalte. Die Verschiebung wird über die gepoolten Renditen aller Länder bestimmt und für alle
-  Länder gleich angewendet (wie `series_shift_return()`). `nothing` (Standard) = historische Renditen.
+  Vektor je Spalte. Die Verschiebung wird für alle Länder gleich angewendet (wie `series_shift_return()`); seit
+  1.7.0 so, dass die erwartete Log-Rendite der Ziehung das Ziel trifft (Mittel je Land, gewichtet mit den
+  Ziehungswahrscheinlichkeiten der Länder; bis 1.6.6 das Mittel aller Zeilen, das bei ungleich langen Historien
+  oder mit `country_weights` das Ziel verfehlte). `nothing` (Standard) = historische Renditen.
   Benannt auch für die Spalte aus inflation (seit 1.6.4 dokumentiert).
 - `seed`: Startwert der Ziehung (Standard `nothing`). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das
   Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit `nothing` wird genau
   einmal ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe `simlev_seed()`), wiederholte Aufrufe
-  liefern dann verschiedene Ergebnisse. `set.seed()` wirkt nicht.
+  liefern dann verschiedene Ergebnisse. `Random.seed!()` wirkt nicht.
 
 # Eingaben
 Seit 1.6.4 geprüft: je Land eine Tabelle mit aufsteigender Spalte `date` ohne NA und den Zahlenspalten aus
@@ -388,46 +376,43 @@ function bootstrap_pooled(datasets, columns; weights = nothing, inflation = noth
     for (i, c) in enumerate(cols)
         haskey(ci, c) || (ci[c] = i)
     end
+    Gall = reduce(vcat, G)                                          # alle Länder untereinander
     if target !== nothing
         tv, tn = _numvals(target)
         tvf = _as_num(tv)
         tg = (length(tvf) == 1 && tn === nothing) ? [(c, tvf[1]) for c in columns] :
              tn === nothing ? Tuple{String,Float64}[] : collect(zip(tn, tvf))
+        # seit 1.6.7 im Kern (sl_ret_target, Regel 1): Verschiebung um log1p(target / 100) / ppy - erwartete
+        # Log-Rendite der Ziehung (Mittel je Land mit den Ziehungsgewichten; bis 1.6.6 Mittel aller Zeilen)
+        lens = Int64[size(g_, 1) for g_ in G]
+        cwv = country_weights === nothing ? nothing : DA._f64(country_weights)
         for (k, t) in tg
-            j = ci[k]
-            all_lr = vcat([SimLev.RLibm.log.(g[:, j]) for g in G]...)
-            delta = SimLev.RLibm.log1p(t / 100) / ppy - SimLev.r_mean(all_lr)
-            ed = SimLev.RLibm.exp(delta)
-            for g in G
-                g[:, j] .= g[:, j] .* ed
-            end
+            Gall[:, ci[k]] = SimLev.SLib.ret_target(Gall[:, ci[k]], t, ppy, lens, cwv)
         end
     end
-    Lf = L === nothing ? Float64(10 * ppy) : Float64(L)
-    nper = periods === nothing ? Int(trunc(years * ppy)) : Int(Float64(SimLev.chk_scalar(periods))); nc = length(G)
-    cw = country_weights === nothing ? fill(1 / nc, nc) : DA._f64(country_weights)
-    cw = cw ./ SimLev.r_sum(cw)
+    # seit 1.6.7 im Kern (research_vec op 62 Art 4): L (Standard 10 ppy), Pfadlänge, Ländergewichte / Summe
+    nc = length(G)
+    lp = SimLev.Signals._tsp_rv(4, country_weights === nothing ? Float64[] : DA._f64(country_weights),
+                                Float64[nc, years, ppy, periods === nothing ? NaN : Float64(SimLev.chk_scalar(periods)),
+                                        L === nothing ? NaN : Float64(L)], nc + 2)
+    Lf = lp[1]
+    nper = Int(lp[2])
+    cw = lp[3:end]
     nrs = [size(g, 1) for g in G]
     nn = Int(n)
     # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Länge
     # 1 + rgeom(1 / L) und Startzeile, dieselben Züge in derselben Reihenfolge wie bis 1.6.4 die Schleife hier
     dc, dr = SimLev.SLib.pooled_draw(nrs, cw, Lf, nper, nn; stream = SimLev.SLib.main_stream(seed, "bootstrap_pooled"))   # Hauptstrom
-    Gall = reduce(vcat, G)
-    off = vcat(0, cumsum(nrs))[1:nc]
-    gi = zeros(Int, nper, nn)
-    for j in 1:nn
-        gi[:, j] = off[dc[:, j]] .+ dr[:, j]
-    end
+    off = Int64.(vcat(0, cumsum(nrs))[1:nc])
+    # seit 1.6.7 im Kern (sl_ret_pooled): Zeile off[Land] + Zeile je Periode und Pfad, Mischung mit w / sum(w) (ohne
+    # weights gleich) als Summe von links
+    wn, wv = wpair === nothing ? (copy(columns), nothing) : wpair
+    Aall, Rv = SimLev.SLib.ret_pooled(Gall, Float64.(vec(dc)), Float64.(vec(dr)), off, Cint[ci[k] for k in wn], wv)
     A = Dict{String,Matrix{Float64}}()
     for c in unique(cols)
-        A[c] = reshape(Gall[vec(gi), ci[c]], nper, nn)
+        A[c] = reshape(Aall[:, ci[c]], nper, nn)
     end
-    wn, wv = wpair === nothing ? (copy(columns), fill(1 / length(columns), length(columns))) : (wpair[1], wpair[2] ./ SimLev.r_sum(wpair[2]))
-    Rp = nothing
-    for (k, wk) in zip(wn, wv)
-        term = wk .* A[k]
-        Rp = Rp === nothing ? term : Rp .+ term
-    end
+    Rp = reshape(Rv, nper, nn)
     Inf_m = inflation !== nothing ? A[String(inflation)] : ones(nper, nn)
     cmat = Matrix{String}(undef, nper, nn)
     for j in 1:nn
@@ -445,12 +430,6 @@ end
 # ═══════════════════════════════════════════════════════════════════════════
 # portfolio_returns
 # ═══════════════════════════════════════════════════════════════════════════
-
-"`A %m% x` (Matrix mal Vektor) wie R (slc-Matrixprodukt)."
-function _matvec(A::AbstractMatrix, x::AbstractVector)
-    r = SimLev.SLib.matmul(Matrix{Float64}(A), reshape(collect(Float64, x), :, 1))
-    DA._vecf(r isa SimLev.NamedMat ? r.data : r)
-end
 
 """
     portfolio_returns(data, candidates; frequency = ["year", "quarter", "month"])
@@ -521,12 +500,10 @@ function portfolio_returns(data, candidates; frequency = ["year", "quarter", "mo
     end
     W._e3_datecol(data, fn)
     G = _period_gross(data, a, frequency, fn)
-    Gm = G.data
-    M = zeros(size(Gm, 1), length(ws))
-    for (j, (wn, wv)) in enumerate(ws)
-        sub = Gm[:, [findfirst(==(k), a) for k in wn]]
-        M[:, j] = _matvec(sub, wv ./ SimLev.r_sum(wv))
-    end
+    # seit 1.6.7 im Kern (sl_ret_portfolio): je Kandidat G[, names(w)] %m% (w / sum(w))
+    M = SimLev.SLib.ret_portfolio(Matrix{Float64}(G.data), Int64[length(wn) for (wn, _) in ws],
+                                  Cint[findfirst(==(k), a) for (wn, _) in ws for k in wn],
+                                  Float64[x for (_, wv) in ws for x in wv])
     SimLev.NamedMat(M; colnames = cn)
 end
 
@@ -591,7 +568,7 @@ ausgewertet.
 - `seed`: Startwert für die Vorwärtssimulation (Standard `nothing`). Mit Startwert (ganze Zahl, |seed| < 2^53)
   ist das Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit `nothing` wird
   genau einmal ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe `simlev_seed()`), wiederholte
-  Aufrufe liefern dann verschiedene Ergebnisse. `set.seed()` wirkt nicht.
+  Aufrufe liefern dann verschiedene Ergebnisse. `Random.seed!()` wirkt nicht.
 
 # Eingaben
 Seit 1.6.4 geprüft: `n_grid` und `n_sim` sind ganze Zahlen.
@@ -601,7 +578,8 @@ Objekt der Klasse `SimLevGoalPlan` (Liste):
 
 - `probability`: Zielwahrscheinlichkeit der gefundenen Politik als Anteil (0.8 = 80 Prozent): Erfolgsquote der
   Vorwärtssimulation (`mean(simulation["success"])`, siehe Details, Verzerrung).
-- `probability_se`: Standardfehler von `probability` (Anteil, aus `n_sim`).
+- `probability_se`: Simulationsfehler (Standardfehler der Vorwärtssimulation) von `probability` (Anteil,
+  aus `n_sim`).
 - `probability_dp`: Wert der dynamischen Programmierung (Anteil; Näherung, meist über dem Optimum).
 - `static`: Benannter Vektor: Zielwahrscheinlichkeit (Anteil), wenn durchgehend derselbe Kandidat gehalten
   wird.
@@ -625,6 +603,14 @@ zusätzlich exakte Rasterpunkte. Fällt das Vermögen nach einer Zahlung auf 0 o
 gescheitert. Bei Gleichstand (Unterschied unter 1e-9) wählt die Politik den Kandidaten mit der geringsten
 Streuung der Log-Renditen. Die Vorwärtssimulation wendet die Politik auf `n_sim` zufällige Pfade an (Kandidat
 des nächstniedrigeren Rasterpunkts des Vermögens vor der Zahlung).
+
+Seit 1.7.0: Folgt einer Einzahlung später eine Entnahme (etwa erst sparen, dann entnehmen), reicht das Raster bis 20 x
+max(`goal`, `start_value`, Summe der Entnahmen), und über dem Raster gilt der Wert am oberen Rand. Bis 1.6.6 galt ein
+Vermögen über 20 x max(`goal`, `start_value`) stets als Erfolg, auch wenn die späteren Entnahmen es aufzehrten
+(Proben: bis 100 % statt 0 bis 43 %). Reine Spar- und reine Entnahmepläne rechnen wie bisher. `probability_se` ist nur
+der Simulationsfehler der Vorwärtssimulation (aus `n_sim`), nicht die Unsicherheit aus den Daten: Beruht `returns` auf
+wenigen Jahren, streut die Zielwahrscheinlichkeit viel stärker (ein Bootstrap von 19 Jahreszeilen um etwa 30
+Prozentpunkte). Bei weniger als 100 Szenariozeilen warnt die Funktion.
 
 Verzerrung: Der DP-Wert (`probability_dp`) ist eine Näherung des Optimums und liegt typischerweise darüber,
 weil die interpolierte Wertfunktion die Zielstufe zwischen den Rasterpunkten glättet und das Maximum über
@@ -678,24 +664,20 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     cn = cn0 !== nothing ? cn0 : ["P$j" for j in 1:K]
     cvf = _as_num(cv)
     cf = Float64[cvf[mod1(i, length(cvf))] for i in 1:horizon]
-    wmax = max(goal, start_value) * 20
-    pos = [v for v in (goal, start_value) if v > 0]
-    wmin = max(1e-6, minimum(pos) / 1000)
-    lg = DA._vecf(SimLev.RStats.seq_len_out(SimLev.RLibm.log(wmin), SimLev.RLibm.log(wmax), Int(ceil(ngrid))))
-    pts = SimLev.RLibm.exp.(lg)
-    # seit 1.6.5: Rasterpunkte relativ näher als 1e-12 an Ziel oder Startwert entfallen
-    ex = goal > 0 ? [Float64(goal), Float64(start_value)] : [Float64(start_value)]
-    pts = Float64[v for v in pts if !any(e -> v != e && abs(v - e) <= 1e-12 * e, ex)]
-    goal > 0 && push!(pts, goal)
-    push!(pts, start_value)
-    grid = sort(unique(pts))
-    ng = length(grid)
-    lgrid = SimLev.RLibm.log.(grid)
+    # Raster und Rangfolge im Kern (core/research_core_impl.h, goal_grid; bis 1.6.6 hier): Ziel und Startwert als
+    # exakte Rasterpunkte, seit 1.6.5 ohne Rasterpunkte relativ näher als 1e-12 daneben
+    ngr = Int(ceil(ngrid))
+    # seit 1.6.7 mit den Zahlungen: folgt einer Einzahlung später eine Entnahme, reicht das Raster bis 20 max(goal,
+    # start, Summe der Entnahmen) und über ihm gilt der Wert am oberen Rand (bis 1.6.6 1); letzter Wert: 1 = weniger
+    # als 100 Szenariozeilen
+    gg = SimLev.SignalsCore.research_vec(46, vcat(vec(Matrix{Float64}(R)), cf), Float64[S, K, start_value, goal, ngr, 0, horizon],
+                                         3 + ngr + 2 + K + 1)
+    wmin = gg[1]; wmax = gg[2]; ng = Int(gg[3])
+    grid = gg[3 .+ (1:ng)]
+    risk_rank = gg[3 + ngr + 2 .+ (1:K)]
+    gg[end] == 1 && @warn SimLev.chk_msg("m.goal_zeilen", S)
     # Rückwärtsrekursion im Kern (core/research_core_impl.h, goal_dp; bis 1.4.3 hier in Julia); Gleichstand
     # (innerhalb 1e-9): Kandidat mit der geringsten Streuung der Log-Renditen
-    lr = SimLev.RLibm.log.(max.(R, 1e-300))
-    sds = Float64[SimLev.r_sd(lr[:, j]) for j in 1:K]
-    risk_rank = zeros(Int, K); risk_rank[sortperm(sds; alg = MergeSort)] = 1:K
     dp = SimLev.DependenceCore.goal_dp(R, grid, cf, goal, wmin, wmax, start_value, Float64.(K + 1 .- risk_rank))
     for _ in 1:dp.collapsed                         # wie stats::approx bei gleichen log(grid)-Werten
         @warn "collapsing to unique 'x' values"
@@ -704,16 +686,12 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     pol = dp.policy
     Vt = Any[dp.value[:, t] for t in 1:horizon+1]
     p_dp = dp.p_dp
-    # seit 1.6.5: Vorwärtssimulation in einer typisierten Funktion mit vorab angelegten Feldern (gleiche
-    # Ziehungen und Rechenschritte; bis 1.6.4 2,8-mal langsamer als Python)
-    sim = _goal_forward(SimLev.SLib.main_stream(seed, "planning_goal"), Float64(start_value), cf, Matrix{Int}(pol),
-                        Matrix{Float64}(R), Vector{Float64}(lgrid), Float64(wmin), ng, S, nsim, horizon, Float64(goal))
-    p_sim = DA._mean_lgl(sim["success"])
-    se = sqrt(p_sim * (1 - p_sim) / nsim)
-    tol = 4 * sqrt(max(p_sim * (1 - p_sim), 1 / nsim) / nsim) + 0.01
-    if abs(p_dp - p_sim) > tol
-        @warn SimLev.chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim)
-    end
+    # Vorwärtssimulation der Politik im Kern (goal_forward; bis 1.6.6 hier) aus dem Hauptstrom
+    fw = SimLev.DependenceCore.goal_forward(R, grid, cf, pol, start_value, goal, wmin, nsim, p_dp,
+                                            SimLev.SLib.main_stream(seed, "planning_goal"))
+    sim = SimLev.RList("terminal" => fw.terminal, "choice" => Matrix{Int}(fw.choice), "success" => BitVector(fw.success .== 1))
+    p_sim = fw.kz[1]; se = fw.kz[2]
+    fw.warn && @warn SimLev.chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim)
     SimLev.RList("probability" => p_sim, "probability_se" => se, "probability_dp" => p_dp,
                  "static" => SimLev.RVector(static; names = cn), "policy" => pol, "grid" => grid, "value" => Vt,
                  "simulation" => sim, "goal" => goal, "start_value" => start_value, "horizon" => horizon,
@@ -722,32 +700,6 @@ end
 
 # seit 1.6.5 über "f" (bis 1.6.4 "d": ab 2^31 "NA")
 _eur(v) = DA._strs(SimLev.RFmt.formatC(DA._rround.(DA._f64(v isa AbstractVector ? v : [v])); format = "f", digits = 0, big_mark = " "))
-
-function _goal_forward(rs, start_value::Float64, cf::Vector{Float64}, pol::Matrix{Int}, R::Matrix{Float64},
-                       lgrid::Vector{Float64}, wmin::Float64, ng::Int, S::Int, nsim::Int, horizon::Int, goal::Float64)
-    W = fill(start_value, nsim)
-    choice = zeros(Int, horizon, nsim)
-    ruined = fill(false, nsim)
-    base = Vector{Float64}(undef, nsim); alive = Vector{Bool}(undef, nsim); k = Vector{Int}(undef, nsim)
-    for t in 1:horizon
-        c = cf[t]
-        @inbounds for i in 1:nsim
-            b = W[i] + c
-            base[i] = b
-            a = (b > 0) & !ruined[i]
-            alive[i] = a
-            ruined[i] = ruined[i] | !a
-            g = max(1, min(ng, searchsortedlast(lgrid, SimLev.RLibm.log(max(W[i], wmin)))))
-            k[i] = pol[t, g]
-            choice[t, i] = k[i]
-        end
-        draw = SimLev.SLib.sample(S, nsim; replace = true, stream = rs)
-        @inbounds for i in 1:nsim
-            W[i] = alive[i] ? base[i] * R[Int(draw[i]), k[i]] : 0.0
-        end
-    end
-    SimLev.RList("terminal" => W, "choice" => choice, "success" => .!ruined .& (W .>= goal))
-end
 
 """Julia `Dict` hat keine feste Reihenfolge: Hinweis, wo die Reihenfolge das Ergebnis bestimmt (seit 1.6.5;
 später ein Fehler)."""
@@ -761,7 +713,7 @@ function _print_goalplan(io::IO, x)
     print(io, DA._sp("Zielplanung: Ziel %s in %d Perioden, Start %s%s\n", _eur(x["goal"])[1], Int(x["horizon"]),
                      _eur(x["start_value"])[1], pay))
     pse = get(x, "probability_se", nothing)
-    print(io, DA._sp("Zielwahrscheinlichkeit dynamisch: %.1f %% (Vorwärtssimulation, SE %.1f Prozentpunkte; DP-Wert %.1f %%)\n",
+    print(io, DA._sp("Zielwahrscheinlichkeit dynamisch: %.1f %% (Vorwärtssimulation, Simulationsfehler %.1f Prozentpunkte; DP-Wert %.1f %%)\n",
                      100 * x["probability"], 100 * (pse === nothing ? _NA : pse), 100 * x["probability_dp"]))
     st = x["static"]; sv = DA._f64(st.values)
     best = something(SimLev._which_max(sv), 0)
@@ -774,10 +726,20 @@ function _print_goalplan(io::IO, x)
     nothing
 end
 
+"""
+Gezeichnete Gitterwerte (seit 1.6.7, im Kern research_vec op 55 Art 13): von min(goal / 20, start_value / 2) bis
+max(3 goal, 2 start_value), bei goal <= 0 am Startwert (start_value / 20 bis 3 start_value); nur Werte > 0; ohne Wert
+im Ausschnitt alle > 0.
+"""
+function _goal_keep(g, goal, start_value)
+    o = SimLev.SignalsCore.research_vec(55, Float64.(g), Float64[13, length(g), goal, start_value], length(g))   # im Kern
+    return findall(==(1), o)
+end
+
 "`plot.SimLevGoalPlan` (SVG): optimale Kandidatenwahl je Periode und Vermögen (log10)."
 function _plot_goalplan(x)
     g = DA._f64(x["grid"]); goal = Float64(x["goal"])
-    keep = findall(v -> v >= goal / 20 && v <= goal * 3, g)
+    keep = _goal_keep(g, goal, Float64(x["start_value"]))
     P = x["policy"][:, keep]
     K = length(DA._strs(x["candidates"])); H = Int(x["horizon"])
     pal = _ana_ramp(["#2C6E9B", "#F2E9DC", "#B5562B"], max(K, 1))
@@ -791,6 +753,8 @@ function _plot_goalplan(x)
         _ana_rect(s, p, t - 0.5, lo, t + 0.5, hi; fill = pal[clamp(P[t, q], 1, length(pal))])
     end
     goal > 0 && _ana_hline(s, p, log10(goal); col = "#000", dash = "5,4")
+    sv = Float64(x["start_value"])
+    sv > 0 && _ana_hline(s, p, log10(sv); col = "#555555", dash = "2,3")   # seit 1.6.7: Startwert als Marke
     _ana_legend(s, p, DA._strs(x["candidates"]), pal; x = 800.0, y = 50.0, box = true)
     # gezeichnete Zellen: Periode, Vermögen (Gitterwert, nicht log10), gewählter Kandidat (Nummer und Name)
     cands = DA._strs(x["candidates"])

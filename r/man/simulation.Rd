@@ -26,20 +26,23 @@ simulation(
   risk_free   = 0,
   fractions   = TRUE,
   liquidate   = FALSE,
-  details     = FALSE
+  details     = FALSE,
+  cash_rate   = 0
 )
 }
 \arguments{
   \item{data}{
     \code{data.frame} mit täglichen Marktdaten (nur Tabellen; eine Liste von
     Spalten vorher mit \code{as.data.frame()} umwandeln). Pflichtfelder: \code{date}
-    (Klasse \code{Date}, aufsteigend) und je eine Kursspalte pro Asset (Niveaus,
+    (Klasse \code{Date}, aufsteigend, ab dem 01.01.0001) und je eine Kursspalte pro Asset (Niveaus,
     keine Renditen; Name muss mit dem Asset-Namen in \code{strategy}
     übereinstimmen; für Fonds-Wrapper die Spalten der inneren Strategie, siehe Abschnitt
     \dQuote{Fonds-Wrapper}). Optionale Spalten: Basiszins in Prozent (Spaltenname in
     \code{tax_profile(base_rate = )}), Signalspalten (für
     \code{trading = "signal"}; \code{TRUE}/\code{FALSE} oder \code{0}/\code{1},
-    \code{NA} erlaubt, andere Zahlen sind ein Fehler), Risk-Free-Reihe in Prozent p.a. (Name in
+    \code{NA} erlaubt, andere Zahlen sind ein Fehler; seit 1.7.0 heißt \code{NA} kein Signal (mit Hinweis
+    auf Spalte, Zahl und erstes Datum) und \code{0}/\code{1} wirkt wie \code{FALSE}/\code{TRUE}: nie
+    fortgeschrieben, nie rückwärts gefüllt, an aufgefüllten Tagen \code{FALSE}), Risk-Free-Reihe in Prozent p.a. (Name in
     \code{risk_free}), logische Trigger- und numerische Gewichtsspalten für
     \code{rebalance_plan(event_col, event_weight)}.
     Fehlende Kalendertage werden automatisch per LOCF aufgefüllt (logische
@@ -53,10 +56,18 @@ simulation(
     Zeilenzahl des Attributs nicht zu \code{data} (z. B. nach einer
     Zeilenauswahl der \code{series_align()}-Ausgabe), wird es mit Warnung
     ignoriert; den Zeitraum daher mit \code{series_align(..., start =, end =)}
-    wählen.
+    wählen. Seit 1.7.0 gilt ohne (passendes) Attribut \code{filled} die Regel der
+    Indikatoren (\code{trading_days = "auto"}, siehe \code{\link{indicator_ma}}): Hat
+    \code{data} Sonntagszeilen (Kalendertagsdaten), ist eine Zeile, an der kein
+    Strategie-Asset einen neuen Kurs hat (Kurs wie in der Vorzeile oder
+    \code{NA}), ein aufgefüllter Tag (Wochenende, Feiertag), mit Hinweis auf
+    \code{series_align()}; bis 1.6.6 handelte die Simulation dort (auch samstags und
+    sonntags). Echte Tage, an denen sich kein Kurs ändert, zählen dann ebenfalls
+    nicht. Ein Ereignis aus \code{rebalance_plan(event_col)} an einem aufgefüllten
+    Tag wird am nächsten Handelstag ausgeführt (bis 1.6.6 am Monatsende am vorigen).
 
-    Eingabeprüfung: \code{date} als Text im Format \code{"JJJJ-MM-TT"} (oder
-    Faktor) wird mit Hinweis in \code{Date} umgewandelt; unsortierte Zeilen
+    Eingabeprüfung: \code{date} als Text im Format \code{"JJJJ-MM-TT"} wird
+    mit Hinweis in \code{Date} umgewandelt; unsortierte Zeilen
     werden mit Hinweis aufsteigend sortiert; doppelte Daten und doppelte
     Spaltennamen führen zu einem Fehler. Kurse müssen positiv sein (\code{<= 0} oder unendlich: Fehler) und seit 1.6.4 zwischen 1e-100 und 1e100 liegen (sonst Fehler; Kurse dann in einer passenden Einheit angeben).
     Einzelne fehlende Kurse (\code{NA}) werden mit Hinweis per LOCF gefüllt;
@@ -96,7 +107,7 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
   }
   \item{dca}{
     Sparplan: \code{\link{dca_plan}(value, span, days, unit, anchor, start, skip,
-    fill_deficits)} oder \code{NULL} (Standard: kein Sparplan).
+    fill_deficits, drawdown)} oder \code{NULL} (Standard: kein Sparplan).
   }
   \item{rebalance}{
     Rebalancing: \code{\link{rebalance_plan}(span, days, unit, anchor, start, skip, thresh,
@@ -154,6 +165,19 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
   \item{details}{
     Logisch. Detaillierte Steuer-/Trade-Ausgaben auf der Konsole?
     Standard: \code{FALSE}.
+  }
+  \item{cash_rate}{
+    Zins auf Geld im Depot in Prozent p. a. (seit 1.7.0; Prozent-Konvention wie
+    \code{risk_free}, Zahlen über 0 und unter 0,05 warnen). Geld jeder Anlage
+    (wartendes Geld, Geld einer Signal-Anlage ohne Position) wächst je
+    Kalendertag mit dem Faktor (1 + \code{cash_rate}/100)^(1/365,25), auch an
+    aufgefüllten Tagen. Mit Steuer (\code{tax_profile()}) sind positive Zinsen Kapitalertrag (§ 20 Abs. 1 Nr.
+    7 EStG, seit 1.7.0): je Jahr zum 31.12. und am Ende des Laufs im Tages-Batch
+    dieses Tages abgerechnet, mit Verlusttopf und Sparer-Pauschbetrag wie
+    Verkaufsgewinne; jede Anlage zahlt die Steuer auf die Zinsen ihres Geldes (aus
+    Geld, sonst wie eine Steuerzahlung). Negative Zinsen mindern den Kapitalertrag
+    nicht.
+    Standard 0: kein Zins wie bis 1.6.6. Größer als -100.
   }
 }
 \value{
@@ -228,15 +252,22 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
     \item{\code{drawdowns}}{
       Numerischer Vektor. Tägliche Drawdowns vom jeweiligen Höchststand
       als positiver Anteil (\code{0.2} = 20 \% unter dem Höchststand;
-      0 = neuer Höchststand). Ohne Einzahlungen auf dem Depotwert, mit
-      Einzahlungen auf \code{twr_index} (zeitgewichtet), damit Einzahlungen
-      keinen Drawdown verdecken; das gilt ebenso für \code{max_drawdown},
+      0 = neuer Höchststand). Ohne Sparplan auf dem Depotwert, mit Sparplan
+      nach \code{dca_plan(drawdown)}: Standard \code{"twr_index"} (zeitgewichtet,
+      damit Einzahlungen keinen Drawdown verdecken) oder \code{"worth"} (Depotwert
+      mit Einzahlungen). Seit 1.7.0 entscheidet die Einstellung, nicht der erste
+      Zufluss in den Daten (bis 1.6.6 galt bis zur ersten Rate der Depotwert, sodass
+      sich die Drawdowns der Tage davor mit späteren Daten änderten); das gilt ebenso für \code{max_drawdown},
       \code{average_drawdown}, \code{ulcer_index}, \code{longest_drawdown}
       und \code{avg_recovery_time}. Fällt der Index durch eine Tagesrendite
       von -100 \% oder weniger auf 0 oder darunter (Kaufkosten einer großen
       Einzahlung auf ein fast leeres Depot), werden die Drawdowns auf 1
       begrenzt (mit Warnung). Ebenso werden Drawdowns allgemein auf
       [0, 1] begrenzt, wenn der Depotwert negativ wird (Steuerschuld; mit Warnung).
+      \code{average_drawdown} und \code{ulcer_index} (damit auch \code{martin_ratio} und
+      \code{serenity}) rechnen wie die übrigen Risikometriken nur über die Tage ohne
+      \code{filled} (aufgefüllte Tage tragen den Wert des Vortags);
+      \code{longest_drawdown} zählt Kalendertage.
     }
     \item{\code{statistics}}{
       Benannte Liste mit Risiko- und Renditekennzahlen. Grundlage sind die
@@ -244,10 +275,11 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
       (DCA) die um Zuflüsse bereinigten Renditen (\code{mean}, \code{sd},
       \code{sharpe}, \code{sortino}, \code{omega}, \code{gain_to_pain} usw.).
       Annualisiert wird mit der tatsächlichen Zahl der Beobachtungen je Jahr.
-      Mit Einzahlungen verwenden \code{calmar}, \code{serenity} und
+      Mit Drawdowns auf \code{twr_index} (Sparplan mit Standard
+      \code{dca_plan(drawdown = "twr_index")}) verwenden \code{calmar}, \code{serenity} und
       \code{martin_ratio} statt \code{cagr} die zeitgewichtete Jahresrendite
       \code{ttwror}, damit Zähler und (zeitgewichteter) Drawdown-Nenner
-      zusammenpassen. Renditen, Drawdowns und Ulcer Index als Anteil:
+      zusammenpassen; mit Drawdowns auf dem Depotwert \code{cagr}. Renditen, Drawdowns und Ulcer Index als Anteil:
       \describe{
         \item{\code{mean}}{Mittlere tägliche Rendite (Handelstage).}
         \item{\code{sd}}{Tägliche Portfoliovolatilität (Handelstage).}
@@ -433,7 +465,7 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
       aus Lot \eqn{i} werden \eqn{s_i \le units_i} Stück verkauft. Die Engine
       rechnet: Gewinn \eqn{G = \sum_i s_i (P - price_i)}; Fonds
       (\code{investment_fund}): steuerpflichtig
-      \eqn{(G - \sum_i vp_i s_i / units_i) (1 - asset\_bonus / 100)}, danach
+      \eqn{(G - \sum_i vp_i s_i / units_i) (1 - partial\_exemption / 100)}, danach
       Verlusttopf, Sparer-Pauschbetrag und Abgeltungsteuer (§ 20 EStG);
       \code{capital_gains}: steuerpflichtig \eqn{G} (ohne Teilfreistellung und
       Vorabpauschale), weiter wie bei Fonds; \code{private_sale} (§ 23 EStG):
@@ -451,6 +483,14 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
       gezahlten Order- und Depotgebühren in EUR.}
     \item{\code{harvest_days}}{Nur mit \code{tax_profile(harvest = harvest_rule())}: Date-Vektor
       der Termine der Gewinnrealisierung.}
+    \item{\code{trades}}{(seit 1.7.0, wie \code{result.trades} in Python und Julia) Abruf
+      \code{res$trades}: je Asset eine Liste mit \code{buys} (je Lot \code{date}, \code{type},
+      \code{count}, \code{price}, \code{remaining}, \code{original}, ab der ersten Festsetzung
+      \code{vp}), \code{sells} (\code{event_date}, \code{event_type}, \code{asset_count},
+      \code{asset_price}, \code{event_gain}, \code{event_taxes}, \code{tax_regime},
+      \code{tax_deferred}, \code{holding_exempt}) und \code{taxes} (Vorabpauschale bzw. Steuer auf
+      private Veräußerungen). Die Buchungen stehen im Attribut \code{trades}; \code{names(res)}
+      enthält kein Feld \code{trades}.}
     \item{\code{wrappers}}{Nur mit \code{details = TRUE} und Fonds-Wrapper-Assets
       (\code{asset_config(wrapper = )}): benannte Liste je Wrapper-Asset mit dem
       \code{SimLevWrapperNav} aus \code{\link{wrapper_nav}} (Anteilswert, Brutto, Gebühren,
@@ -460,9 +500,11 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
 }
 \examples{
 set.seed(42)
-n <- 756  # 3 Jahre Handelstage
+tage <- seq.Date(as.Date("2020-01-01"), as.Date("2022-12-31"), by = "day")
+tage <- tage[!format(tage, "\%u") \%in\% c("6", "7")]   # 3 Jahre Handelstage (Mo bis Fr)
+n <- length(tage)
 data <- data.frame(
-  date = seq.Date(as.Date("2020-01-01"), by = "day", length.out = n),
+  date = tage,
   MSCI = 100 * cumprod(1 + rnorm(n, 4e-4, 0.012)),
   BOND =  50 * cumprod(1 + rnorm(n, 1e-4, 0.004))
 )
@@ -485,6 +527,22 @@ result_tax <- simulation(data, strategy, start_value = 10000,
 summary(result_tax)
 }
 \section{Terminverschiebung an aufgefüllten Tagen}{
+  Termine je Anlage (seit 1.7.0): Handelt eine Anlage an einem Tag nicht, an dem
+  andere handeln (kein Kurs: NA in ihrer Spalte oder aufgefüllt laut Attribut
+  \code{filled} ihrer Spalte), handelt sie dort nicht zum fortgeschriebenen
+  Kurs, sondern an ihrem nächsten eigenen Handelstag; ihr Anteil wartet bis
+  dahin als Geld. Das gilt für die Sparrate (Kauf mit der Sparplangebühr),
+  Signale, das Rebalancing (auch zum Ereignis und beim Start einer Anlage) und
+  die Ernte (\code{harvest_rule()}; nur im selben Jahr vor dem 31.12.). Beim
+  Rebalancing verkauft eine solche Anlage das am Termin geplante Verkaufsziel
+  (Betrag) an ihrem nächsten Handelstag; bis dahin erhalten die Käufer den Erlös
+  der übrigen anteilig, der Rest folgt mit diesem Verkauf; ein neuer
+  Rebalancing-Termin ersetzt den offenen Rest. Ein Hinweis nennt die Zahl
+  solcher Tage. Steuerzahlungen, Depotgebühr, Splits und die Liquidation bleiben
+  am Termin. Ohne verschiedene Handelstage ändert sich nichts; die Regel auto
+  für Tabellen ohne \code{filled} gilt nur für das ganze Depot (eine Anlage mit
+  gleichbleibendem Kurs handelt).
+
   Geplante Ereignisse (DCA, periodisches Rebalancing, Splits, Liquidation,
   Asset-Starts), die auf einen per LOCF aufgefüllten Tag (Wochenende/Feiertag)
   fallen, werden automatisch auf den \strong{nächsten echten Handelstag}
@@ -511,9 +569,9 @@ summary(result_tax)
   Handelstag (alle Tage aufgefüllt), wird am 1.1. des Folgejahres mit dessen
   Töpfen abgerechnet. Zwangsverkäufe schätzen die Steuer wie der Verkauf
   selbst (§ 19-Anrechnung der Lot-Vorabpauschale, Teilfreistellung,
-  Verlusttopf, freier Sparer-Pauschbetrag, effektiver Satz); ebenso
-  Umschichtungen (Rebalancing, Asset-Aktivierung), so dass kein Rückkauf
-  desselben Assets am selben Tag nötig ist. Am selben Tag wird danach die
+  Verlusttopf, freier Sparer-Pauschbetrag, effektiver Satz); müssen mehrere
+  Fonds am selben Tag verkaufen, werden ihre Verkäufe gemeinsam geplant (siehe
+  Abschnitt \dQuote{Verkäufe am selben Tag}). Am selben Tag wird danach die
   § 23-Steuer des Vorjahres gezahlt. Enthält die Simulation keinen weiteren
   Tag, wird so gerechnet, als begänne das Folgejahr (Jahresabschluss,
   Pauschbetrag voll), und die Steuer am letzten Simulationstag belastet; ein
@@ -533,6 +591,45 @@ summary(result_tax)
   § 20-Verlusttopf verrechnet (vor dem Sparer-Pauschbetrag); die
   T-2-Jahresenderstattung erfasst damit auch VP-Steuer bei später im
   Zuflussjahr realisierten Verlusten.
+}
+\section{Verkäufe am selben Tag und Rebalancing mit Steuer}{
+  Seit 1.7.0 werden alle Verkäufe eines Tages im Fonds- und
+  Kapitalertrags-Regime (§ 20 EStG, Investmentfonds nach Teilfreistellung) als
+  \strong{Tages-Batch} besteuert: zuerst je Verkauf Gewinn oder Verlust, dann
+  für die Summe des Tages Verlusttopf, Sparer-Pauschbetrag und Steuer einmal
+  (wie die Verlustverrechnung der Bank nach § 43a Abs. 3 EStG). Die Steuer des
+  Tages tragen die Verkäufe mit Gewinn nach ihrem Anteil an der Summe der
+  Gewinne (aus dem Geld ihres Assets); Steuer und Endwert hängen damit nicht von
+  der Reihenfolge in \code{strategy} ab (bis 1.6.6 gingen Pauschbetrag und
+  Verlusttopf an das zuerst verkaufte Asset). Mit einem Verkauf am Tag ändert
+  sich nichts. Private Veräußerungen (§ 23 EStG) werden wie bisher jährlich
+  saldiert. Müssen mehrere Assets am selben Tag für eine Steuerzahlung
+  verkaufen (Vorabpauschale, § 23-Steuer), zahlen zuerst alle aus ihrem Geld
+  und dem freien Geld der übrigen; die Zwangsverkäufe werden dann gemeinsam so
+  bemessen, dass jeder Erlös nach seinem Anteil an der Steuer des Tages den
+  Rest deckt.
+
+  Das \strong{Rebalancing mit Steuer} trifft die Zielgewichte genau: nach dem
+  Rebalancing hat jedes Asset \eqn{w_i V}, wobei \eqn{V} der Depotwert nach
+  der Steuer dieser Umschichtung ist. \eqn{V} ist ein Fixpunkt
+  \eqn{V = TS - \Delta X(V)} (\eqn{TS} Depotwert vor dem Rebalancing,
+  \eqn{\Delta X} die Steuer der Verkäufe einschließlich der Neuverteilung im
+  Tages-Batch) und wird iterativ bestimmt. Endet die Iteration bei hohem
+  Steuersatz und großem Gewinnanteil nicht nach 100 Runden, wird \eqn{V} mit
+  Bruchteilen direkt gelöst (\eqn{\Delta X} ist dann stückweise linear in
+  \eqn{V}). Verkauft wird der Überschuss über \eqn{w_i V} (Erlös nach Gebühr,
+  vor Steuer); Spread und Gebühren trägt wie bisher der Verkäufer bzw. Käufer.
+  Bis 1.6.6 verkaufte jedes Asset so viel, dass sein Erlös nach Steuer dem
+  Umschichtungsbetrag entsprach; die Steuer
+  trug allein das verkaufte Asset, das Zielgewicht wurde um bis zu rund einen
+  Prozentpunkt verfehlt. Ohne Steuer rechnet das Rebalancing wie bisher.
+  Mit ganzen Stücken (\code{fractions = FALSE}) bleibt die Abweichung der
+  Rundung.
+
+  Erstattungen (Verlustverrechnung am Jahresende, Günstigerprüfung) gehen seit
+  1.7.0 nur an Assets, die schon gestartet sind (nach deren Zielgewichten);
+  noch nicht gestartete erhalten nichts (bis 1.6.6 lag ihr Anteil bis zum
+  Start ungenutzt als Geld).
 }
 \section{Einkommensteuertarif (taxable_income)}{
   Mit \code{tax_profile(income = income_tariff(taxable_income))} (zvE \eqn{z_t} des Jahres \eqn{t} ohne die
@@ -662,6 +759,13 @@ summary(result_tax)
   Umverteilungen, Erstattungen) sofort an wie Buy-and-Hold, außer am Tag
   eines Verkaufssignals; das Signal steuert nur Ein- und Ausstieg. Ohne
   Bestand wartet das Geld als Cash auf das Kaufsignal.
+
+  Sind Kauf- und Verkaufssignal eines Assets am selben Tag beide wahr, gilt
+  seit 1.7.0 wie bei \code{\link{signal_state}} keines: der Zustand bleibt
+  (kein Kauf ohne Bestand, kein Verkauf mit Bestand), auch am
+  Rebalancing-Tag. Ein Hinweis nennt die Zahl solcher Tage und den ersten. Bis
+  1.6.6 kaufte die Simulation an einem solchen Tag ohne Bestand und verkaufte
+  mit Bestand (tägliches Hin und Her mit Spread und Gebühren).
 }
 \section{Fonds-Wrapper}{
   Ein Asset mit \code{asset_config(wrapper = \link{wrapper_config}(...))} ist ein Zertifikat

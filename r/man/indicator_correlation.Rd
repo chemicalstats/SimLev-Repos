@@ -34,7 +34,7 @@ die Kovarianz ist dann 0.
 
 Handelstage: bei einer Tabelle der Schnitt der Handelstage von Kursspalte und \code{y}; das Attribut \code{filled}
 der Ausgabe markiert die Zeilen, die für eines von beiden keine Handelstage sind. Ein nicht endlicher Wert in einer
-der beiden Reihen beendet den Abschnitt für beide.
+der beiden Reihen beendet den Abschnitt für beide. Der Aufwand wächst mit Zeilen mal Fenster (Laufzeit bei \code{\link{indicator_ma}}).
 
 \strong{Standards} (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 % indikatoren.tsv: Beginn indicator_correlation

@@ -40,9 +40,9 @@ Vorwert \code{NA}.
 \tabular{llll}{
   \strong{method} \tab \strong{n} \tab \strong{gamma} \tab \strong{Quelle} \cr
   "wilder" \tab 14 (Erfinder) \tab – \tab Wilder 1978 \cr
-  "cutler" \tab 14 (Erfinder) \tab – \tab Cutler (Katalog §5.C) \cr
+  "cutler" \tab 14 (Erfinder) \tab – \tab Cutler \cr
   "chande" \tab 14 (Erfinder) \tab – \tab Chande & Kroll 1994 (CMO) \cr
-  "ehlers" \tab – \tab 0.5 (Erfinder) \tab Ehlers 2004 (Laguerre-RSI, Formelblatt §1.14) \cr
+  "ehlers" \tab – \tab 0.5 (Erfinder) \tab Ehlers 2004 (Laguerre-RSI) \cr
 }
 Bereiche: n: ganze Zahl ≥ 1; gamma: Zahl ≥ 0 und < 1.
 % indikatoren.tsv: Ende indicator_rsi
@@ -51,6 +51,12 @@ Fehlende Werte, Anlauf und Hinweise wie bei \code{\link{indicator_ma}}.
 }
 \seealso{
 \code{\link{indicator_stochastic}}, \code{\link{indicator_connors_rsi}}, \code{\link{signal_threshold}}
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Ohne Kursänderung (Wilder) übernimmt der RSI den Vortageswert (mathematisch gleich; bis 1.6.6 Rundungsrauschen, das
+die Stochastik auf dem RSI zwischen 0 und 100 springen ließ); auf einem flachen Abschnitt ist die Stochastik auf dem
+RSI damit 50. Nach Ehlers gilt ein Abstand zweier Stufen im Rundungsrauschen (relativ höchstens 1e-13) als 0, also der
+Vorwert; ohne Vorwert (Kurs seit Beginn ohne Bewegung) NA mit Hinweis.
 }
 \examples{
 set.seed(1); x <- 100 * cumprod(1 + rnorm(60, 0, 0.01))

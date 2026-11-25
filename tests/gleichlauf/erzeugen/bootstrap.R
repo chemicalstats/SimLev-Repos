@@ -1184,4 +1184,105 @@ TB("bootstrap_probability", "Meldungen und Warnungen von bootstrap_probability j
     r"(result = bootstrap_probability((;), "cagr > 0"))", inp = ein("bootstrap/prob_err", c()))))
 ref_done()
 
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Grenzfälle der Bootstrap-Hilfen (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den gemeinsamen
+# Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev.bootstrap import *
+from simlev.withdrawal import *
+import simlev.bootstrap as B)",
+            jl = r"(using SimLev.Bootstrap, SimLev.Withdrawal
+const B = SimLev.Bootstrap)")
+set.seed(178)
+K15 <- list(x19 = rnorm(19), x20 = rnorm(20), xar = as.numeric(stats::filter(rnorm(400), 0.9, method = "recursive")),
+            xw = rnorm(300, 0, 0.01) * rep(c(1, 4), 150), rr = 1 + rnorm(500, 3e-4, 0.01) + c(rep(0, 480), -0.08 * (1:20) / 20),
+            bd = data.frame(us = 100 * cumprod(1 + rnorm(300, 3e-4, 0.01))))
+ref_init("bootstrap", gruppe = "gleichlauf")
+SZ("bootstrap_hilfen_raender", ".pw_block mit n = 19 und 20, konstanter Reihe, NaN und starker Abhängigkeit; .fit_tail je Stufe (unter und über 30 Überschreitungen) und Seite; ESS-Auswahl mit kleinem Budget, doppeltem Gitterwert und Nicht-ESS-Parameter", vor = VOR, teile = list(
+  pw_raender = teil(
+    r"(list(SimLev:::.pw_block(x19), SimLev:::.pw_block(x20), SimLev:::.pw_block(rep(0.01, 50)), SimLev:::.pw_block(c(x20, NaN, x20)), SimLev:::.pw_block(xar), SimLev:::.pw_block(xw)))",
+    r"(result = [B._pw_block(x19), B._pw_block(x20), B._pw_block(np.full(50, 0.01)), B._pw_block(np.concatenate([x20, [np.nan], x20])), B._pw_block(xar), B._pw_block(xw)])",
+    r"(result = [B._pw_block(x19), B._pw_block(x20), B._pw_block(fill(0.01, 50)), B._pw_block(vcat(x20, [NaN], x20)), B._pw_block(xar), B._pw_block(xw)])"),
+  tail_raender = teil(
+    r"(list(SimLev:::.fit_tail(rr, 0.05, 'left'), SimLev:::.fit_tail(rr, 0.05, 'right'), SimLev:::.fit_tail(rr, 0.2, 'right'), SimLev:::.fit_tail(rr[1:100], 0.1, 'left')))",
+    r"(result = [B._fit_tail(rr, 0.05, 'left'), B._fit_tail(rr, 0.05, 'right'), B._fit_tail(rr, 0.2, 'right'), B._fit_tail(rr[:100], 0.1, 'left')])",
+    r"(result = [B._fit_tail(rr, 0.05, "left"), B._fit_tail(rr, 0.05, "right"), B._fit_tail(rr, 0.2, "right"), B._fit_tail(rr[1:100], 0.1, "left")])"),
+  ess_raender = teil(
+    r"(b1 <- bootstrap(bd, bootstrap_config(c(us = 'us'), input = 'prices'), 'stationary', n = 2, ess = TRUE, ess_grid = list(L = c(5, 10, 20, 40)), seed = 2, progress = FALSE, path_length = 30); b2 <- bootstrap(bd, bootstrap_config(c(us = 'us'), input = 'prices'), 'regime', n = 4, ess = TRUE, ess_grid = list(n_regimes = c(2, 2, 3), vol_window = c(10, 20)), seed = 3, progress = FALSE, path_length = 30); list(b1$weights, b1$ess_design, b2$weights, b2$ess_design))",
+    r"(b1 = bootstrap(bd, bootstrap_config({'us': 'us'}, input='prices'), method='stationary', n=2, ess=True, ess_grid={'L': [5, 10, 20, 40]}, seed=2, progress=False, path_length=30); b2 = bootstrap(bd, bootstrap_config({'us': 'us'}, input='prices'), method='regime', n=4, ess=True, ess_grid={'n_regimes': [2, 2, 3], 'vol_window': [10, 20]}, seed=3, progress=False, path_length=30)
+result = [b1['weights'], b1['ess_design'], b2['weights'], b2['ess_design']])",
+    r"(b1 = bootstrap(bd, bootstrap_config((us = "us",); input = "prices"), "stationary"; n = 2, ess = true, ess_grid = (L = [5, 10, 20, 40],), seed = 2, progress = false, path_length = 30); b2 = bootstrap(bd, bootstrap_config((us = "us",); input = "prices"), "regime"; n = 4, ess = true, ess_grid = (n_regimes = [2, 2, 3], vol_window = [10, 20]), seed = 3, progress = false, path_length = 30)
+result = [b1["weights"], b1["ess_design"], b2["weights"], b2["ess_design"]])")),
+  inp = K15)
+ref_done()
+
+# ══════════════════════════════════════════════════════════════════
+# Vorbereitung der MS-GARCH-Verfahren, evt auf kurzer Reihe, Blocklänge mit fehlenden Werten, ESS je Verfahren (seit
+# 1.6.7; Erwartung mit dem Stand vor dem Umzug der Hilfsrechnungen des Bootstraps in den Kern erzeugt). Eigene
+# Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ══════════════════════════════════════════════════════════════════
+set.seed(1067)
+K16 <- list(Mms = matrix(1 + rnorm(600, 3e-4, 0.01) * rep(c(1, 3), each = 60, length.out = 600), 600, 1),
+            de = data.frame(us = round(1 + rt(70, 3) * 0.01, 8)),
+            Xbl = cbind(c(rnorm(150), NA, rnorm(49)), as.numeric(stats::filter(rnorm(200), 0.8, method = "recursive"))),
+            xna = c(1 + rnorm(99, 0, 0.01), NA))
+ref_init("bootstrap", gruppe = "gleichlauf")
+SZ("bootstrap_vorbereitung_raender", ".prepare_ms_info direkt (ms_garch GJR K = 2, ms_ar_garch_m K = 2, tvtp_ms_garch K = 3), evt mit beiden Rändern auf kurzer Reihe, bootstrap_block_length mit fehlendem Wert und Betrag, .calculate_ess für die übrigen Verfahren", vor = VOR, teile = list(
+  ms_info = teil(
+    r"(cfg <- bootstrap_config(c(us = 'us')); ks <- c('mu', 'phi', 'lambda', 'unc', 'delta', 'stat', 'pools', 'z', 'regimes'); lapply(list(SimLev:::.prepare_ms_info(Mms, cfg, 1L, 2, 'gjrGARCH', FALSE, FALSE), SimLev:::.prepare_ms_info(Mms, cfg, 1L, 2, 'sGARCH', TRUE, FALSE), SimLev:::.prepare_ms_info(Mms, cfg, 1L, 3, 'sGARCH', TRUE, TRUE)), function(r) unname(r[ks])))",
+    r"(cfg = bootstrap_config({'us': 'us'}); ks = ['mu', 'phi', 'lambda', 'unc', 'delta', 'stat', 'pools', 'z', 'regimes']
+result = [[r[k] for k in ks] for r in [B._prepare_ms_info(Mms, cfg, 1, 2, 'gjrGARCH', False, False), B._prepare_ms_info(Mms, cfg, 1, 2, 'sGARCH', True, False), B._prepare_ms_info(Mms, cfg, 1, 3, 'sGARCH', True, True)]])",
+    r"(cfg = bootstrap_config((us = "us",)); ks = ["mu", "phi", "lambda", "unc", "delta", "stat", "pools", "z", "regimes"]
+result = [Any[r[k] for k in ks] for r in [B._prepare_ms_info(Mms, cfg, 1, 2, "gjrGARCH", false, false), B._prepare_ms_info(Mms, cfg, 1, 2, "sGARCH", true, false), B._prepare_ms_info(Mms, cfg, 1, 3, "sGARCH", true, true)]])"),
+  evt_kurz = teil(
+    r"(b <- bootstrap(de, bootstrap_config(c(us = 'us')), 'evt', n = 2, seed = 5, progress = FALSE, path_length = 40, params = list(tail_prob = 0.05, both_tails = TRUE)); b$paths)",
+    r"(result = bootstrap(de, bootstrap_config({'us': 'us'}), method='evt', n=2, seed=5, progress=False, path_length=40, params={'tail_prob': 0.05, 'both_tails': True})['paths'])",
+    r"(result = bootstrap(de, bootstrap_config((us = "us",)), "evt"; n = 2, seed = 5, progress = false, path_length = 40, params = (tail_prob = 0.05, both_tails = true))["paths"])"),
+  bl_na_abs = teil(
+    r"(list(bootstrap_block_length(Xbl, 'abs'), bootstrap_block_length(Xbl[, 1], 'squared')))",
+    r"(result = [bootstrap_block_length(Xbl, transform='abs'), bootstrap_block_length(Xbl[:, 0], transform='squared')])",
+    r"(result = [bootstrap_block_length(Xbl, "abs"), bootstrap_block_length(Xbl[:, 1], "squared")])"),
+  ess_verfahren = teil(
+    r"(sapply(c('raw', 'stationary', 'block', 'circular', 'wild', 'regime', 'evt', 'tails', 'reset', 'garch', 'gjr_garch', 'ms_garch', 'ms_ar_garch_m', 'tvtp_ms_garch', 'foo'), function(m) SimLev:::.calculate_ess(250, m, list(L = 12, block_length = 7, n_regimes = 3, tail_prob = 0.1, ms_n_regimes = 3, ms_ar_n_regimes = 3, tvtp_n_regimes = 3)), USE.NAMES = FALSE))",
+    r"(result = [B._calculate_ess(250, m, {'L': 12, 'block_length': 7, 'n_regimes': 3, 'tail_prob': 0.1, 'ms_n_regimes': 3, 'ms_ar_n_regimes': 3, 'tvtp_n_regimes': 3}) for m in ['raw', 'stationary', 'block', 'circular', 'wild', 'regime', 'evt', 'tails', 'reset', 'garch', 'gjr_garch', 'ms_garch', 'ms_ar_garch_m', 'tvtp_ms_garch', 'foo']])",
+    r"(result = [B._calculate_ess(250, m, (L = 12, block_length = 7, n_regimes = 3, tail_prob = 0.1, ms_n_regimes = 3, ms_ar_n_regimes = 3, tvtp_n_regimes = 3)) for m in ["raw", "stationary", "block", "circular", "wild", "regime", "evt", "tails", "reset", "garch", "gjr_garch", "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch", "foo"]])")),
+  inp = K16)
+ref_done()
+ref_init("bootstrap", gruppe = "fehler")
+TB(".fit_tail_na", "Meldung von .fit_tail bei fehlendem Wert in der Reihe (Eingabe -> Meldung)", vor = VOR, zeilen = list(
+  zeile("fit_tail_na",
+    r"(SimLev:::.fit_tail(xna, 0.05, 'left'))",
+    r"(result = B._fit_tail(xna, 0.05, 'left'))",
+    r"(result = B._fit_tail(xna, 0.05, "left"))", inp = K16["xna"])))
+ref_done()
+
+# ══════════════════════════════════════════════════════════════════
+# Studie mit Hilfsreihen aller Arten (Rate, Niveau, ohne Angabe) und Periodenrenditen nach einer Einschwingzeit,
+# Prüfung von Pfaden ungleicher Länge (häufigste Länge, bei Gleichstand die kürzere) samt Gewichten und Versuchszahlen
+# (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der übrigen Rechnungen des Bootstraps in den Kern erzeugt). Eigene
+# Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ══════════════════════════════════════════════════════════════════
+set.seed(1311)
+K17 <- list(dq = data.frame(us = 100 * cumprod(c(1, 1 + rnorm(240, 3e-4, 0.01))), cpi = 100 * 1.02^((0:240) / 365),
+                            infl = 2 + (0:240) / 100, zins = 2 + sin((0:240) / 30)))
+ref_init("bootstrap", gruppe = "gleichlauf")
+SZ("bootstrap_restrechnungen", "bootstrap_study mit Hilfsreihen als Rate, Niveau und ohne Angabe (keep_aux), Monatsrenditen nach burn_in; bootstrap_validate auf Pfaden zweier Längen (Gleichstand und Mehrheit) mit ESS-Gewichten; Versuchszahlen", vor = VOR, teile = list(
+  studie_hilfsreihen = teil(
+    r"(cfg <- bootstrap_config(c(us = 'us'), aux = c(cpi = 'cpi', zins = 'zins', infl = 'infl'), input = 'prices', aux_type = c(cpi = 'level', zins = 'rate')); x <- bootstrap_study(dq, cfg, 'stationary', n = 3, strategies = list(bnh = create_strategy(us = asset_config('etf', 'bnh'))), params = list(L = 10), path_length = 150, burn_in = 20, keep_returns = 'month', keep_aux = c('zins', 'cpi', 'infl'), seed = 9, progress = FALSE, cores = 1); list(x$returns, x$aux_returns, x$results))",
+    r"(cfg = bootstrap_config({'us': 'us'}, aux={'cpi': 'cpi', 'zins': 'zins', 'infl': 'infl'}, input='prices', aux_type={'cpi': 'level', 'zins': 'rate'}); x = bootstrap_study(dq, cfg, method='stationary', n=3, strategies={'bnh': simlev.create_strategy(us=simlev.asset_config(asset_class='etf', trading='bnh'))}, params={'L': 10}, path_length=150, burn_in=20, keep_returns='month', keep_aux=['zins', 'cpi', 'infl'], seed=9, progress=False, cores=1)
+result = [x['returns'], x['aux_returns'], x['results']])",
+    r"(cfg = bootstrap_config((us = "us",), aux = (cpi = "cpi", zins = "zins", infl = "infl"), input = "prices", aux_type = (cpi = "level", zins = "rate")); x = bootstrap_study(dq, cfg, "stationary"; n = 3, strategies = (bnh = create_strategy(us = asset_config("etf", "bnh")),), params = (L = 10,), path_length = 150, burn_in = 20, keep_returns = "month", keep_aux = ["zins", "cpi", "infl"], seed = 9, progress = false, cores = 1)
+result = [x["returns"], x["aux_returns"], x["results"]])"),
+  validieren_laengen = teil(
+    r"(cfg <- bootstrap_config(c(us = 'us'), input = 'prices'); b1 <- bootstrap(dq, cfg, 'stationary', n = 2, params = list(L = 10), path_length = 20, seed = 1, progress = FALSE); b2 <- bootstrap(dq, cfg, 'stationary', n = 3, params = list(L = 10), path_length = 30, seed = 2, progress = FALSE, ess = TRUE, ess_grid = list(L = c(5, 10))); b <- b1; b$paths <- c(b1$paths, b2$paths[1:2]); b$weights <- c(b1$weights, b2$weights[1:2]); v1 <- bootstrap_validate(b, verbose = FALSE); b$paths <- c(b1$paths, b2$paths); b$weights <- c(b1$weights, b2$weights); v2 <- bootstrap_validate(b, verbose = FALSE); list(v1$weights, v1$paths, v2$weights, v2$paths, b1$stats, b2$stats, b2$weights, b2$knockout_rate))",
+    r"(cfg = bootstrap_config({'us': 'us'}, input='prices'); b1 = bootstrap(dq, cfg, method='stationary', n=2, params={'L': 10}, path_length=20, seed=1, progress=False); b2 = bootstrap(dq, cfg, method='stationary', n=3, params={'L': 10}, path_length=30, seed=2, progress=False, ess=True, ess_grid={'L': [5, 10]}); p1 = list(b1['paths']); w1 = np.asarray(b1['weights']).copy(); s1 = b1['stats']
+b = b1; b['paths'] = p1 + list(b2['paths'][:2]); b['weights'] = np.concatenate([w1, np.asarray(b2['weights'])[:2]]); v1 = bootstrap_validate(b, verbose=False); b['paths'] = p1 + list(b2['paths']); b['weights'] = np.concatenate([w1, np.asarray(b2['weights'])]); v2 = bootstrap_validate(b, verbose=False)
+result = [v1['weights'], v1['paths'], v2['weights'], v2['paths'], s1, b2['stats'], b2['weights'], b2['knockout_rate']])",
+    r"(cfg = bootstrap_config((us = "us",); input = "prices"); b1 = bootstrap(dq, cfg, "stationary"; n = 2, params = (L = 10,), path_length = 20, seed = 1, progress = false); b2 = bootstrap(dq, cfg, "stationary"; n = 3, params = (L = 10,), path_length = 30, seed = 2, progress = false, ess = true, ess_grid = (L = [5, 10],)); p1 = collect(Any, b1["paths"]); w1 = copy(b1["weights"]); s1 = b1["stats"]
+b = b1; b["paths"] = vcat(p1, b2["paths"][1:2]); b["weights"] = vcat(w1, b2["weights"][1:2]); v1 = bootstrap_validate(b; verbose = false); b["paths"] = vcat(p1, b2["paths"]); b["weights"] = vcat(w1, b2["weights"]); v2 = bootstrap_validate(b; verbose = false)
+result = [v1["weights"], v1["paths"], v2["weights"], v2["paths"], s1, b2["stats"], b2["weights"], b2["knockout_rate"]])")),
+  inp = K17)
+ref_done()
+
 ref_schreiben()

@@ -11,6 +11,8 @@ backcast(
   splice = "inception",
   fill = c("locf", "linear", "stine", "model"),
   rebase = NULL,
+  residuals = c("none", "resample"),
+  seed = NULL,
   ...
 )
 }
@@ -23,7 +25,9 @@ uebergeben und \code{params} direkt verwendet (nur Strukturmodell).}
 \item{data}{Bei \code{fit}: optional anderer Datensatz (z. B. laengere
 Indexhistorie) mit denselben Spaltennamen; \code{NULL} (Standard) =
 Datensatz des Fits. Bei \code{fit = NULL} Pflicht (Format wie in
-\code{\link[=backcast_fit]{backcast_fit()}}).}
+\code{\link[=backcast_fit]{backcast_fit()}}).
+Seit 1.7.0 rechnet die Rueckrechnung nur auf den Handelszeilen (wie in backcast_fit()); Zeilen ohne Handel von
+Index und Produkt tragen den Vorwert (return 0, source "filled" nach dem Verkettungstag).}
 
 \item{params}{Optional Liste mit \code{drag}, \code{spread} (Prozent p. a.)
 und/oder \code{beta} (Faktor). Ueberschreibt einzelne Parameter des Fits;
@@ -42,6 +46,14 @@ echten Kurse an allen Beobachtungstagen).}
 \item{rebase}{\code{NULL} (Standard; Produkteinheiten, echte Kurse bleiben
 erhalten) oder Startwert der Reihe am ersten Indextag, z. B. 100
 (\code{value} und \code{model} werden skaliert, \code{product} nicht). Seit 1.6.4 eine Zahl > 0.}
+
+\item{residuals}{"none" (Standard) oder "resample" (seit 1.7.0, nur mit fit): zu den Modellrenditen der Rueckrechnungszeilen
+wird je Zeile ein Residuum addiert (Produkt- minus Modellrendite aufeinanderfolgender Handelszeilen im
+Fit-Fenster, gleichmaessig mit Zuruecklegen gezogen); die Schwankung der Rueckrechnung entspricht dann der des
+Produkts. model bleibt ohne Residuen.}
+
+\item{seed}{Startwert der Ziehung der Residuen (nur mit residuals = "resample"); NULL = aus dem Zufallszustand der Sitzung
+(simlev_seed()).}
 
 \item{...}{Bei \code{fit = NULL}: Argumente wie in \code{\link[=backcast_fit]{backcast_fit()}}
 (\code{product}, \code{index} als Pflicht; \code{ter} (Standard 0),

@@ -14,7 +14,7 @@
 # _sched_spec in engine.jl; Ausgaben status, Lots, Verkäufe, Steuerbuchungen, Ereignisse, Jahreszeilen,
 # Kennzahlen). Sie stehen hier und werden beim Vorkompilieren mit simlev_c_flat_layout (core/simlev_cabi.cpp,
 # Werte aus den Aufzählungen der Kerne) verglichen; sonst läse oder schriebe der Kern neben die Felder.
-const _CABI_LAYOUT = (AI_N = 8, AD_N = 3, CI_N = 14, CD_N = 12, TT_N = 13, PI_N = 20, PD_N = 6, SI_N = 7, TR_N = 25,
+const _CABI_LAYOUT = (AI_N = 8, AD_N = 3, CI_N = 15, CD_N = 14, TT_N = 13, PI_N = 21, PD_N = 6, SI_N = 7, TR_N = 25,
                       ST_N = 20, status = 8, lot = 7, sell = 8, tax = 8, event_int = 9, event_dbl = 2)
 
 "Feldlagen der flachen Felder mit der C-Hülle vergleichen (beim Vorkompilieren); Abweichung: Fehler mit Namen."
@@ -60,7 +60,8 @@ end
 """Eingabe der Tagesengine (seit 1.6.5 eigene Funktion: der Studienkern sim_prepared.jl merkt sie sich je
 Strategie und tauscht je Pfad nur Kurse und Signale); setzt fl.tax_regimes."""
 function _sim_engine_input(R::Run, sim::Sim, fr::_Frame, liquidate, event_weight, split_thresh, balance_dca,
-                           harvest_loss_pot, stopp_date::Int, harvest_day)
+                           harvest_loss_pot, stopp_date::Int, harvest_day; harvest_cost_check = true,
+                           dca_extra = 0.0)
     @nospecialize
     fl, cfg = R.fl, R.cfg
     n = length(fl.flag_date)
@@ -88,10 +89,12 @@ function _sim_engine_input(R::Run, sim::Sim, fr::_Frame, liquidate, event_weight
     lo = split_on ? Float64(split_thresh[1]) : 0.0
     hi = split_on ? Float64(split_thresh[2]) : 0.0
     pint = Int32[liquidate == true, fl.event_replace, split_on, person, harvest_on,
-                 harvest_on ? _harvest_md(harvest_day) : 0, fl.dca[1]..., fl.balance[1]...]
+                 harvest_on ? _harvest_md(harvest_day) : 0, fl.dca[1]..., fl.balance[1]..., cfg.nohandel !== nothing]
     pdbl = Float64[stopp_date, lo, hi, cfg.start_value, fl.dca[2], fl.balance[2]]
     starts = Float64[sim.assets[a].start for a in 1:na]
-    filled = any(fl.flag_filled) ? Int32.(fl.flag_filled) : Int32[]
+    # seit 1.6.7: hinter den Tagen je Anlage die Tage ohne eigenen Handel (cfg.nohandel, Kalenderraster)
+    filled = cfg.nohandel !== nothing ? vcat(Int32.(fl.flag_filled), Int32.(vec(cfg.nohandel))) :
+             any(fl.flag_filled) ? Int32.(fl.flag_filled) : Int32[]
     event = fl.flag_event === nothing ? Int32[] : Int32.(fl.flag_event)
     T = sim.totals
     tot0 = Float64[T.total_taxes, T.loss_capital_gains, T.loss_private_sales, T.private_sale_gains_ytd,
@@ -113,12 +116,12 @@ function _sim_engine_input(R::Run, sim::Sim, fr::_Frame, liquidate, event_weight
     ci = Int32[cfg.fractions, cfg.fees_on, _truthy_mode(cfg.balance_mode), _is_true(balance_dca),
                cfg.balance_thresh !== nothing, cfg.balance_thresh_type == "relative", person,
                cfg.use_sparer_pauschbetrag, _truthy_mode(harvest_loss_pot), liquidate == true, mtr !== nothing,
-               year_of(stopp_date), env !== nothing && env.zve_all !== nothing, R.details]
+               year_of(stopp_date), env !== nothing && env.zve_all !== nothing, R.details, harvest_cost_check !== false]
     cd = Float64[cfg.balance_thresh === nothing ? 0.0 : cfg.balance_thresh, dv isa Real ? Float64(dv) : 0.0,
                  R.fee_paid, cfg.effective_tax_rate, mtr === nothing ? 0.0 : mtr, cfg.private_sale_threshold,
                  cfg.sparer_pauschbetrag, cfg.soli_factor_income, cfg.church_k,
                  lo, hi,
-                 env !== nothing && env.zve_all !== nothing ? env.zve_all : 0.0]
+                 env !== nothing && env.zve_all !== nothing ? env.zve_all : 0.0, cfg.cash_rate, Float64(dca_extra)]
     fees = Float64[_engine_fee(cfg.fee_order)..., _engine_fee(cfg.fee_dca)..., _engine_fee(cfg.fee_cust)...]   # seit 1.6.5 15 Werte
     L = _CABI_LAYOUT
     _flat_len(ai, L.AI_N * na, "ai"); _flat_len(ad, L.AD_N * na, "ad"); _flat_len(ci, L.CI_N, "ci")
@@ -179,7 +182,7 @@ function _engine_ccall(h::Ptr{Cvoid}, he::Ptr{Cvoid}, E, sim::Sim, fl::Flags, fl
                            length(dd), dd, dc, length(bd), bd, bc, flags_out,
                            ev.day, isempty(ev.filled) ? Ptr{Int32}(C_NULL) : pointer(ev.filled), ev.sc,
                            ev.rf_ok ? pointer(ev.rf) : Ptr{Float64}(C_NULL), ev.rf_ok ? length(ev.rf) : 0,
-                           Int32(ev.rf_ok), ev.cnt)
+                           Int32(ev.rf_ok) + Int32(2) * Int32(ev.sc[4]), ev.cnt)   # seit 1.6.7 Bits 1-2: dd_basis
             end
         end
     end
@@ -192,7 +195,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     fl, n, na, T = R.fl, E.n, E.na, sim.totals
     env = E.person ? R.cfg.tariff_env : nothing   # Tarifzustand dieses Laufs (Studienkern: eigene Kopie)
     rc == 0 || rc == 6 || CAbi.check(rc)
-    fl.flag_harvest = BitVector((flags_out .& Int32(128)) .!= 0)
+    fl.flag_harvest = BitVector((flags_out .& Int32(128 | 32768)) .!= 0)   # seit 1.6.7 mit vorgezogener Ernte
     status = zeros(8na); tv = zeros(13); nlots = zeros(Int64, na); nsells = zeros(Int64, na)
     ntaxes = zeros(Int64, na); pxc = zeros(Int32, na); cnt = zeros(Int64, 5); scal = zeros(2)
     err = zeros(Int32, 1); err_d0 = Ref{Float64}(0.0)
@@ -269,6 +272,7 @@ const _ENGINE_REASONS = Tuple(_MELD_ENGINE_REASON[string(k)] for k in 0:length(_
 
 "Bezeichnung einer Steuerzahlung (.pay_tax label): Vorabpauschale, § 23-Steuer oder Veranlagung der Jahre."
 _engine_label(aux::Int, ints) = aux == 3 ? chk_msg("a.label_depot") :   # 3 (Depotgebühr) seit 1.6.5
+                                aux == 4 ? chk_msg("a.label_zins") :    # 4 (Steuer auf Zinsen) seit 1.6.7
                                 aux < 2 ? _MELD_ENGINE_LABEL[string(aux)] :
                                 r_sprintf(_MELD_ENGINE_LABEL["2"], join(string.(ints), "/"))
 
@@ -292,7 +296,7 @@ function _sim_engine_signal(R::Run, fl::Flags, evi::Vector{Int32}, evd::Vector{F
         elseif code == 3
             @warn r_sprintf(m["3"], nm, d0)
         elseif code == 4
-            @warn m["4"]
+            @warn r_sprintf(m["4"], fmt_date(fl.flag_date[day]))
         elseif code == 5 && aux == 3   # seit 1.6.5: nicht gedeckte Depotgebühr als offene Gebühr
             @warn chk_msg("e.gebuehr_ungedeckt", _engine_label(aux, ints), r_sprintf("%.2f", d0), fmt_date(fl.flag_date[day]),
                           r_sprintf("%.2f", d1), nm)
@@ -302,6 +306,12 @@ function _sim_engine_signal(R::Run, fl::Flags, evi::Vector{Int32}, evd::Vector{F
             @warn r_sprintf(m["6"], d0, d1) * m["6.rest"]
         elseif code == 7   # seit 1.6.5: Hinweis zu unbrauchbaren event_weight an Ereignistagen
             _message(chk_msg("a.event_gewicht", string(Int(d0)), fmt_date(fl.flag_date[day])))
+        elseif code == 8   # seit 1.6.7: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
+            _message(chk_msg("a.signal_beide", string(Int(d0)), fmt_date(fl.flag_date[day])))
+        elseif code == 9   # seit 1.6.7: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
+            _message(chk_msg("a.termin_je_anlage", string(Int(d0)), fmt_date(fl.flag_date[day])))
+        elseif code == 10   # seit 1.6.7: Hinweis zu vorgezogenen Ernten
+            _message(chk_msg("a.ernte_vorgezogen", string(Int(d0)), fmt_date(fl.flag_date[day])))
         else
             error(r_sprintf(m["unbekannt"], Int(code)))
         end

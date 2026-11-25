@@ -19,12 +19,16 @@
  *                                         SIMLEV_C_ERROR zurueck, der Text steht danach in
  *                                         simlev_c_last_error() (je Thread). Kein longjmp ueber
  *                                         Julia-Rahmen.
- *   SIMLEV_CHECK_INTERRUPT()              ohne Wirkung: Julia bricht nur zwischen zwei Aufrufen ab (wie
- *                                         slc, julia/src/slib.jl); Strg-C wirkt erst nach der Rueckkehr
- *                                         des Kerns. Die Kerne hmm_em, goal_dp und pbo_cscv
- *                                         (research_core_impl.h) rufen die Pruefung auf, sie wirkt nur
- *                                         in R und Python. Seit 1.6.3 ohne den frueheren Merker
- *                                         simlev_c_interrupt (kein Aufrufer in Julia).
+ *   SIMLEV_CHECK_INTERRUPT()              seit 1.6.7 Abbruchhaken: ruft den mit simlev_c_set_interrupt
+ *                                         gesetzten Rueckruf des Hosts (Julia: SLib._intr_cb, wie der
+ *                                         Haken der t-Copula); meldet er einen Abbruch, endet der Kern
+ *                                         mit Rueckgabecode 2 (SIMLEV_C_INTERRUPT), die Huelle wirft
+ *                                         InterruptException. Ohne Haken (NULL) ohne Wirkung. Die Kerne
+ *                                         frontier, hmm_em, goal_dp, goal_forward, pbo_cscv, sharpe_boot,
+ *                                         reality_check, tail_reg_boot und wf_windows
+ *                                         (research_core_impl.h) rufen die Pruefung auf. Bis 1.6.6 ohne
+ *                                         Wirkung (Strg-C wirkte erst nach der Rueckkehr des Kerns); bis
+ *                                         1.6.2 gab es einen Merker simlev_c_interrupt ohne Aufrufer.
  *   SIMLEV_NUM, MATRIX, COPY              Speicher je Thread (vor jedem Kern geleert); die Huelle
  *                                         kopiert die Ergebnisse in die Felder des Aufrufers
  *   SIMLEV_LIST, DONE, SET_FLAG           Tupel bzw. Merker wie in Python
@@ -33,12 +37,16 @@
  * Entnahme (withdrawal_core_impl.h): simlev_c_wd_simulate, seit 1.5.0 die Auswertung je Pfad simlev_c_wd_metrics,
  * _pwr, _annual_prod, _tariff_count, _tariff_compact.
  * Forschung (research_core_impl.h), seit 1.5.0: simlev_c_hmm_em, simlev_c_goal_dp, simlev_c_pbo_cscv; seit 1.6.3
- * simlev_c_roll_max_core. (Die kompakte Lot-Ausgabe simlev_c_engine_open_lots_n/_open_lots von 1.6.3 ohne Aufrufer in
+ * simlev_c_roll_max_core; seit 1.6.7 simlev_c_sharpe_delta, simlev_c_sharpe_boot, simlev_c_reality_check,
+ * simlev_c_tail_reg_boot und simlev_c_goal_forward (Zufallszustand sl_rng des Aufrufers), simlev_c_opt_weights und
+ * simlev_c_frontier (Gewichte von .opt_core und portfolio_frontier; simlev_c_qp_max_ratio von 1.6.6 entfaellt),
+ * simlev_c_wf_windows und simlev_c_wf_series (overfit_walk_forward). (Die kompakte Lot-Ausgabe simlev_c_engine_open_lots_n/_open_lots von 1.6.3 ohne Aufrufer in
  * Julia entfaellt seit 1.6.4; Engine::open_lots_* nutzt nur R. Ebenso simlev_c_hmm_forward_backward ohne Aufrufer im
  * Paket.)
  * Fonds-Wrapper (wrapper_core_impl.h), seit 1.5.1: simlev_c_wrapper_nav.
  * Indikatorbibliothek (indicator_core_impl.h), seit 1.6.6: simlev_c_ind_mask (Handelstage einer Spalte, ppy) und
- * simlev_c_indicator (eine Methode auf m x k Spalten).
+ * simlev_c_indicator (eine Methode auf m x k Spalten); seit 1.6.7 simlev_c_ind_mask_gemeinsam (gemeinsame Handelstage),
+ * simlev_c_sig_cond (signal_volatility) und simlev_c_ind_rotvol (Schwankung der Rotation; indicator_signal.h).
  *
  * Tagesengine (engine_core_impl.h): eigener Zustand im Kern, flache Eingabe (struct Input); Julia
  * uebergibt Zeiger, Laengen und Skalare und holt die Ergebnisse ueber simlev_c_engine_* (julia/src/sim_engine.jl).
@@ -47,8 +55,9 @@
  * entfallen. Geblieben sind feste Groessen und Schrittweiten der flachen Felder; simlev_c_flat_layout meldet sie,
  * Julia prueft sie beim Vorkompilieren.
  *
- * Rueckgabecodes: 0 in Ordnung, 1 Fehler des Kerns (Text), 3 kein Speicher, 4 unbekannte Ausnahme,
- * 5 Fehlaufruf der Huelle (Laengen; Text). Code 2 (Benutzerabbruch) entfiel in 1.6.3.
+ * Rueckgabecodes: 0 in Ordnung, 1 Fehler des Kerns (Text), 2 Benutzerabbruch (seit 1.6.7 wieder, ueber den
+ * Abbruchhaken; 1.6.3 bis 1.6.6 entfallen), 3 kein Speicher, 4 unbekannte Ausnahme, 5 Fehlaufruf der Huelle
+ * (Laengen; Text).
  */
 #include <algorithm>
 #include <cmath>
@@ -62,9 +71,15 @@
 #include <vector>
 
 #include "simlev_core.h"
+#include "slc_internal.h"   /* SlcCNum: Zahlen in Meldungen mit Dezimalpunkt (seit 1.6.7) */
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto CABI_LOTS_MAX = 1000000000;
+
 
 #define SIMLEV_C_OK 0
 #define SIMLEV_C_ERROR 1
+#define SIMLEV_C_INTERRUPT 2
 #define SIMLEV_C_NOMEM 3
 #define SIMLEV_C_UNKNOWN 4
 #define SIMLEV_C_BADCALL 5
@@ -110,6 +125,19 @@ struct KernelError {
 struct BadCall {
     char msg[512];
 };
+struct Interrupted {};
+
+/* Abbruchhaken des Hosts (seit 1.6.7): != 0 bei Benutzerabbruch. Ein Zeiger fuer den Prozess, gesetzt beim Laden
+ * (Julia SLib.__init__); der Rueckruf entscheidet selbst, aus welchem Thread er wirkt. */
+typedef int (*intr_fn)(void*);
+inline intr_fn& intr_hook() {
+    static intr_fn f = nullptr;
+    return f;
+}
+inline void check_interrupt() {
+    intr_fn f = intr_hook();
+    if (f != nullptr && f(nullptr) != 0) throw Interrupted();
+}
 
 inline char* last_error() {
     static thread_local char buf[2048] = {0};
@@ -124,12 +152,18 @@ inline void set_error(const char* m) { std::snprintf(last_error(), 2048, "%s", m
 #endif
 template <class... A> [[noreturn]] inline void fail(const char* fmt, A... a) {
     KernelError e;
-    std::snprintf(e.msg, sizeof e.msg, fmt, a...);
+    {
+        SlcCNum cnum_;
+        std::snprintf(e.msg, sizeof e.msg, fmt, a...);
+    }
     throw e;
 }
 template <class... A> [[noreturn]] inline void badcall(const char* fmt, A... a) {
     BadCall e;
-    std::snprintf(e.msg, sizeof e.msg, fmt, a...);
+    {
+        SlcCNum cnum_;
+        std::snprintf(e.msg, sizeof e.msg, fmt, a...);
+    }
     throw e;
 }
 #if defined(__GNUC__)
@@ -193,6 +227,9 @@ template <class F> int run(F f) {
     } catch (const BadCall& e) {
         set_error(e.msg);
         return SIMLEV_C_BADCALL;
+    } catch (const Interrupted&) {
+        set_error("Benutzerabbruch");
+        return SIMLEV_C_INTERRUPT;
     } catch (const std::bad_alloc&) {
         set_error("kein Speicher");
         return SIMLEV_C_NOMEM;
@@ -222,7 +259,7 @@ typedef cabi::Mat NumMat;
 
 #define SIMLEV_NA (simlev_na_real())
 #define SIMLEV_FAIL cabi::fail
-#define SIMLEV_CHECK_INTERRUPT() ((void) 0)   /* Julia: Abbruch nur zwischen Aufrufen (wie slc) */
+#define SIMLEV_CHECK_INTERRUPT() cabi::check_interrupt()   /* seit 1.6.7 Abbruchhaken (bis 1.6.6 ohne Wirkung) */
 #define SIMLEV_NUM(...) cabi::alloc().num(__VA_ARGS__)
 #define SIMLEV_MATRIX(...) cabi::alloc().mat(__VA_ARGS__)
 #define SIMLEV_COPY(...) cabi::alloc().copy(__VA_ARGS__)
@@ -247,6 +284,9 @@ typedef cabi::Mat NumMat;
 
 SIMLEV_C_EXPORT const char* simlev_c_last_error(void) { return cabi::last_error(); }
 
+/* Abbruchhaken setzen (seit 1.6.7; NULL: ohne Abbruch im Kern) */
+SIMLEV_C_EXPORT void simlev_c_set_interrupt(int (*f)(void*)) { cabi::intr_hook() = f; }
+
 /* ---- research_core_impl.h ---- */
 
 SIMLEV_C_EXPORT int simlev_c_proj_box_simplex(const double* v, const double* lo, const double* hi, int64_t n,
@@ -265,13 +305,75 @@ SIMLEV_C_EXPORT int simlev_c_qp_box_simplex(const double* Q, int64_t nr, int64_t
     });
 }
 
-SIMLEV_C_EXPORT int simlev_c_qp_max_ratio(const double* Q, int64_t nr, int64_t nc, const double* m, int64_t nm,
-                                          double rf, const double* lo, int64_t nlo, const double* hi, int64_t nhi,
-                                          double* out) {
+/* Gewichte von .opt_core (seit 1.6.7; research_core_impl.h opt_weights): R T x N, S N x N, mu und budget N oder NULL,
+ * par 7 (ppy, method, risk_free, risk_aversion, alpha, coarse, regel) -> w N, warn 8 (Zaehler), ci 2 (code, info); cx:
+ * Text bei Code 4. Unpassende Argumente: Code 5 (BADCALL). */
+SIMLEV_C_EXPORT int simlev_c_opt_weights(const double* R, int64_t T, int64_t N, const double* S, const double* mu,
+                                         const double* lo, const double* hi, const double* budget, const double* par,
+                                         double* w, double* warn, int32_t* ci, sl_ctx* cx) {
     return cabi::run([&] {
-        cabi::Vec w = simlev::qp_max_ratio(cabi::mat(Q, (int) nr, (int) nc), cabi::vec(m, nm), rf, cabi::vec(lo, nlo),
-                                           cabi::vec(hi, nhi));
-        cabi::put(out, nc, w.ptr, w.len, "qp_max_ratio", "w");
+        int64_t nw[8];
+        int code = 0, info = 0;
+        if (N < 1 || N > INT_MAX ||
+            !simlev::opt_weights(T, (int) N, R, S, par[0], mu, (int) par[1], lo, hi, par[2], par[3], budget, par[4],
+                                 (int) par[5], (int) par[6], w, &code, nw, &info, cx))
+            cabi::badcall("opt_weights: Argumente passen nicht");
+        for (int i = 0; i < 8; ++i) warn[i] = (double) nw[i];
+        ci[0] = code; ci[1] = info;
+    });
+}
+
+/* Walk-Forward, Fenster (seit 1.6.7; research_core_impl.h wf_windows): R n x N, day n, cols N, nb_ptr (nres + 1) und
+ * nb_idx (Nachbarn als CSR) oder NULL, par 10 (train, test, step, anchored, metric, corr, nres, tol, regel, art); rows
+ * NULL: nur zaehlen. info 5 (nw, n_flat, n_val, code, wo), info[0] beim Fuellen = Platz; rows nw x 3, sel nw, val nw x 8,
+ * tl N (0/1). Unpassende Argumente: Code 5 (BADCALL). */
+SIMLEV_C_EXPORT int simlev_c_wf_windows(const double* R, int64_t n, int64_t N, const double* day, const int32_t* cols,
+                                        const int64_t* nb_ptr, const int32_t* nb_idx, const double* par, int32_t* rows,
+                                        int32_t* sel, double* val, int32_t* tl, double* info, sl_ctx* cx) {
+    return cabi::run([&] {
+        if (N < 1) cabi::badcall("wf_windows: Argumente passen nicht");
+        std::vector<unsigned char> t((size_t) N);
+        int64_t nw = rows ? (int64_t) info[0] : 0, nf = 0, nv = 0, wo = 0;
+        int code = 0;
+        if (!simlev::wf_windows(n, N, R, day, par[0], par[1], par[2], (int) par[3], (int) par[4], (int) par[5], (int64_t) par[6],
+                                cols, nb_ptr, nb_idx, par[7], (int) par[8], (int) par[9], &nw, rows, sel, val, &nf, &nv,
+                                t.data(), &code, &wo, cx))
+            cabi::badcall("wf_windows: Argumente passen nicht");
+        if (rows) for (int64_t c = 0; c < N; ++c) tl[c] = t[(size_t) c];
+        info[0] = (double) nw; info[1] = (double) nf; info[2] = (double) nv; info[3] = code; info[4] = (double) wo;
+    });
+}
+
+/* Walk-Forward, Reihen und Zusammenfassung (seit 1.6.7; research_core_impl.h wf_series): R n x N, day n, nw Fenster
+ * (rows nw x 3, sel nw, val nw x 8) -> trow (n Plaetze), series (n x 3 Plaetze, genutzt m x 3), out 11 (m, hind, cagr 3,
+ * yrs, smry 5). */
+SIMLEV_C_EXPORT int simlev_c_wf_series(const double* R, int64_t n, int64_t N, const double* day, int64_t nw,
+                                       const int32_t* rows, const int32_t* sel, const double* val, int32_t* trow,
+                                       double* series, double* out, sl_ctx* cx) {
+    return cabi::run([&] {
+        int64_t m = 0;
+        int32_t h = 0;
+        if (!simlev::wf_series(n, N, R, day, nw, rows, sel, val, &m, trow, series, &h, out + 2, out + 5, out + 6, cx))
+            cabi::badcall("wf_series: Argumente passen nicht");
+        out[0] = (double) m; out[1] = h;
+    });
+}
+
+/* Effizienzgrenze (seit 1.6.7; research_core_impl.h frontier): R T x N, S N x N, lo, hi N, par 3 (ppy, n, risk_free) ->
+ * W n x N, ret, vol, sharpe, keep (0/1) je n, m, avol je N, info 2 (nneg, code); cx: Text bei Code 4. */
+SIMLEV_C_EXPORT int simlev_c_frontier(const double* R, int64_t T, int64_t N, const double* S, const double* lo,
+                                      const double* hi, const double* par, double* W, double* ret, double* vol, double* sh,
+                                      int32_t* keep, double* m, double* avol, double* info, sl_ctx* cx) {
+    return cabi::run([&] {
+        if (N < 1 || N > INT_MAX || !(par[1] >= 0) || par[1] > INT_MAX) cabi::badcall("frontier: Argumente passen nicht");
+        const int64_t n = (int64_t) par[1];
+        std::vector<unsigned char> kp((size_t) n);
+        int64_t nneg = 0;
+        int code = 0;
+        if (!simlev::frontier(T, (int) N, R, S, par[0], lo, hi, n, par[2], W, ret, vol, sh, kp.data(), m, avol, &nneg, &code, cx))
+            cabi::badcall("frontier: Argumente passen nicht");
+        for (int64_t k = 0; k < n; ++k) keep[k] = kp[k];
+        info[0] = (double) nneg; info[1] = code;
     });
 }
 
@@ -327,15 +429,28 @@ SIMLEV_C_EXPORT int simlev_c_roll_cov_core(const double* x, int64_t mx, const do
 }
 
 /* Indikatorbibliothek (seit 1.6.6, indicator_core_impl.h). Handelstage einer Spalte: x (m), filled (m, 0/1) oder NULL,
- * day (m Tagesnummern) oder NULL, mode 0 Vektor / 1 auto / 2 filled / 3 all -> mask (m, 0/1; bei mode 0 auch NULL),
- * counts (5), ppy (1) */
+ * day (m Tagesnummern) oder NULL, mode 0 Vektor / 1 auto / 2 filled / 3 all, seit 1.6.7 regel (0 oder Bits 1 nur mit
+ * Wert, 2 nur mit positivem Wert) -> mask (m, 0/1; bei mode 0 ohne regel auch NULL), counts (seit 1.6.7 6: dazu Zeilen
+ * ohne Wert nach dem ersten Wert, die die Regel 1 ausnimmt), ppy (1) */
 SIMLEV_C_EXPORT int simlev_c_ind_mask(const double* x, int64_t m, const int32_t* filled, const double* day, int mode,
-                                      int32_t* mask, double* counts, double* ppy) {
+                                      int regel, int32_t* mask, double* counts, double* ppy) {
     return cabi::run([&] {
         if (m < 0) cabi::badcall("ind_mask: Laenge negativ");
         int64_t c[simlev::ind::Z_N];
-        simlev::ind::trading_mask(x, m, filled, day, mode, mask, c, ppy);
+        simlev::ind::trading_mask(x, m, filled, day, mode, regel, mask, c, ppy);
         for (int k = 0; k < simlev::ind::Z_N; ++k) counts[k] = (double) c[k];
+    });
+}
+
+/* Seit 1.6.7: gemeinsame Handelstage von k Spalten: X (m x k, spaltenweise) oder NULL, filled (m x k, 0/1) und hat (k,
+ * 0/1: Spalte hat filled) oder NULL, day (m) oder NULL, mode 1 auto / 2 nur filled / 3 all, regel wie simlev_c_ind_mask
+ * -> mask (m, 0/1) */
+SIMLEV_C_EXPORT int simlev_c_ind_mask_gemeinsam(const double* X, int64_t m, int64_t k, const int32_t* filled,
+                                                const int32_t* hat, const double* day, int mode, int regel,
+                                                int32_t* mask) {
+    return cabi::run([&] {
+        if (m < 0 || k < 0) cabi::badcall("ind_mask_gemeinsam: Laenge negativ");
+        simlev::ind::trading_mask_gemeinsam(X, m, k, filled, hat, day, mode, regel, mask);
     });
 }
 
@@ -358,13 +473,100 @@ SIMLEV_C_EXPORT int simlev_c_indicator(int fam, int method, const double* X, int
     });
 }
 
+/* Seit 1.6.7 (indicator_signal.h): Signale von signal_volatility. x (n), handel (n, 0/1) oder NULL (alle Zeilen), nwin,
+ * ppy (NaN: Standard der Vektorform), threshold, band, lag, tol (Gleichstandsregel 1, bis 1.6.6 0) -> buy, sell (n, 0/1),
+ * nfehl (1; Zahl der fehlenden Renditen, oder NULL) */
+SIMLEV_C_EXPORT int simlev_c_sig_cond(const double* x, int64_t n, const int32_t* handel, int nwin, double ppy,
+                                      double threshold, double band, int64_t lag, double tol, int32_t* buy,
+                                      int32_t* sell, int64_t* nfehl) {
+    return cabi::run([&] {
+        if (n < 0) cabi::badcall("sig_cond: Laenge negativ");
+        simlev::ind::sig_volatility(x, n, handel, nwin, ppy, threshold, band, lag, tol, buy, sell, nfehl);
+    });
+}
+
+/* Seit 1.6.7 (indicator_signal.h): Schwankung einer Anlage fuer tactical_rotation(weighting = "inverse_vol"). x (n),
+ * handel (n, 0/1; Maske mit Regel positiv) oder NULL, nwin -> vol (n), neg (1: Zahl der Kurse < 0) */
+SIMLEV_C_EXPORT int simlev_c_ind_rotvol(const double* x, int64_t n, const int32_t* handel, int nwin, double* vol,
+                                        int64_t* neg) {
+    return cabi::run([&] {
+        if (n < 0) cabi::badcall("ind_rotvol: Laenge negativ");
+        simlev::ind::rot_vol(x, n, handel, nwin, vol, neg);
+    });
+}
+
+/* sharpe_test bis vor die Ziehungen (seit 1.6.7; research_core_impl.h, sharpe_delta): ra, rb (T), day (nd), par 8
+ * (ppy oder NaN, method, stud, kern, prew, block oder NaN, regel, ident) -> out 9, aux 4, info 4 (block, fertig, code,
+ * flags); cx: Warnungen der Verteilungsbausteine. Unpassende Argumente: Code 5 (BADCALL). */
+SIMLEV_C_EXPORT int simlev_c_sharpe_delta(const double* ra, const double* rb, int64_t T, const double* day, int64_t nd,
+                                          const double* par, double* out, double* aux, double* info, sl_ctx* cx) {
+    return cabi::run([&] {
+        double blk = 0.0;
+        int fertig = 0, code = 0, flags = 0;
+        if (!simlev::sharpe_delta(T, ra, rb, nd, day, par[0], (int) par[1], (int) par[2], (int) par[3], (int) par[4], par[5],
+                                  (int) par[6], (int) par[7], out, aux, &blk, &fertig, &code, &flags, cx))
+            cabi::badcall("sharpe_delta: Argumente passen nicht");
+        info[0] = blk; info[1] = fertig; info[2] = code; info[3] = flags;
+    });
+}
+
+/* sharpe_test, Wiederholungen (seit 1.6.7; sharpe_boot): Zustand rs (wird fortgeschrieben; Julia rechnet auf einer
+ * Kopie), ra, rb (T), par 8 (stud, block, B, regel, d0, se, z, ppy) -> out 10 (9 Werte, Zahl der Stichproben ohne
+ * Schwankung). */
+SIMLEV_C_EXPORT int simlev_c_sharpe_boot(sl_rng* rs, const double* ra, const double* rb, int64_t T, const double* par,
+                                         double* out, sl_ctx* cx) {
+    return cabi::run([&] {
+        int64_t nbad = 0;
+        if (!(par[2] >= 0) || !simlev::sharpe_boot(T, ra, rb, (int) par[0], par[1], (int64_t) par[2], par + 4, (int) par[3],
+                                                     rs, out, &nbad, cx))
+            cabi::badcall("sharpe_boot: Argumente passen nicht");
+        out[9] = (double) nbad;
+    });
+}
+
+/* overfit_reality_check (seit 1.6.7; reality_check): Zustand rs, R (T x K spaltenweise), b (T), block (NaN = Standard),
+ * B -> fbar (K), out 6 (p_rc, p_spa, p_spa_lower, p_spa_upper, best 1..K, block). */
+SIMLEV_C_EXPORT int simlev_c_reality_check(sl_rng* rs, const double* R, int64_t T, int64_t K, const double* b,
+                                           double block, int64_t B, double* fbar, double* out, sl_ctx* cx) {
+    return cabi::run([&] {
+        int32_t best = 0;
+        double blk = 0.0;
+        if (!simlev::reality_check(T, K, R, b, block, B, rs, fbar, out, &best, &blk, cx))
+            cabi::badcall("reality_check: Argumente passen nicht");
+        out[4] = best; out[5] = blk;
+    });
+}
+
+/* tail_regression, Bootstrap (seit 1.6.7; tail_reg_boot): Zustand rs, y (n), X1 (n x p), tau (nq), est (p x nq), block,
+ * B -> se, lo, hi (je p x nq), *n_failed. */
+SIMLEV_C_EXPORT int simlev_c_tail_reg_boot(sl_rng* rs, const double* y, const double* X1, int64_t n, int64_t p,
+                                           const double* tau, int64_t nq, const double* est, double block, int64_t B,
+                                           double* se, double* lo, double* hi, int64_t* n_failed, sl_ctx* cx) {
+    return cabi::run([&] {
+        if (!simlev::tail_reg_boot(n, p, y, X1, nq, tau, est, block, B, rs, se, lo, hi, n_failed, cx))
+            cabi::badcall("tail_reg_boot: Argumente passen nicht");
+    });
+}
+
+/* tail_covar, Bootstrap (seit 1.6.7; covar_boot): Zustand rs, ys (n), Xa (n x na), M (n x m), q, block, B -> out (7 je
+ * Anlage). */
+SIMLEV_C_EXPORT int simlev_c_tail_covar_boot(sl_rng* rs, const double* ys, const double* Xa, int64_t n, int64_t na,
+                                             const double* M, int64_t m, double q, double block, int64_t B, double* out,
+                                             sl_ctx* cx) {
+    return cabi::run([&] {
+        if (!simlev::covar_boot(n, na, m, ys, Xa, M, q, block, B, rs, out, cx))
+            cabi::badcall("tail_covar_boot: Argumente passen nicht");
+    });
+}
+
 /* Hilfskerne seit 1.6.5 (research_core_impl.h, research_vec): op, x (nx), par (np) -> out (nout, gehoert dem
- * Aufrufer). Unpassende Abmessungen: Code 5 (BADCALL). */
+ * Aufrufer). Unpassende Abmessungen: Code 5 (BADCALL). Seit 1.6.7 cx (sl_ctx, darf NULL sein): Warnungen der
+ * Verteilungsbausteine, die Julia danach wie bei den slc-Kernen ausgibt (SLib._finish). */
 SIMLEV_C_EXPORT int simlev_c_research_vec(int op, const double* x, int64_t nx, const double* par, int64_t np,
-                                          double* out, int64_t nout) {
+                                          double* out, int64_t nout, sl_ctx* cx) {
     return cabi::run([&] {
         if (nx < 0 || np < 0 || nout < 0) cabi::badcall("research_vec: Laenge negativ");
-        if (!simlev::research_vec(op, nx, x, np, par, nout, out))
+        if (!simlev::research_vec(op, nx, x, np, par, nout, out, cx))
             cabi::badcall("research_vec: Abmessungen passen nicht (op %d)", op);
     });
 }
@@ -385,16 +587,35 @@ SIMLEV_C_EXPORT int simlev_c_kendall_tau_core(const double* x, const double* y, 
 }
 
 /* HMM-EM aus einem Startwert (seit 1.5.0; research_core_impl.h, hmm_em): X Tn x d, mu k x d, S d x d x k, A k x k
- * (an Ort und Stelle), p0 (k), filt, smooth, lB (Tn x k) -> *status 0 oder 1 (Fehler: Startwert verwerfen), *ll, *iter */
+ * (an Ort und Stelle), p0 (k), filt, smooth, lB (Tn x k) -> *status 0 oder 1 (Fehler: Startwert verwerfen), *ll, *iter,
+ * seit 1.6.7 *abbruch (1 = die Schleife endete an der Abbruchschranke) */
 SIMLEV_C_EXPORT int simlev_c_hmm_em(const double* X, int64_t Tn, int64_t d, int64_t k, double* mu, double* S, double* A,
                                     double* p0, int64_t n_iter, double tol, const double* ridge, double* filt,
-                                    double* smooth, double* lB, int32_t* status, double* ll, int64_t* iter) {
+                                    double* smooth, double* lB, int32_t* status, double* ll, int64_t* iter,
+                                    int32_t* abbruch) {
     return cabi::run([&] {
         if (Tn < 1 || d < 1 || k < 1) cabi::badcall("hmm_em: Abmessungen passen nicht");
-        int it = 0;
+        int it = 0, ab = 0;
         *status = simlev::hmm_em((int) Tn, (int) d, (int) k, X, mu, S, A, p0, (int) n_iter, tol, ridge, ll, filt, smooth,
-                                 lB, &it);
+                                 lB, &it, &ab);
         *iter = it;
+        *abbruch = ab;
+    });
+}
+
+/* Vorwaertssimulation von planning_goal() (seit 1.6.7; research_core_impl.h, goal_forward): Zustand rs (wird
+ * fortgeschrieben; Julia rechnet auf einer Kopie), R S x K, grid (ng), cf (h), pol (h x ng), start, goal, wmin, n_sim,
+ * p_dp -> terminal (n_sim), choice (h x n_sim), success (n_sim; 0/1, NA = INT_MIN), kz (3), *warn */
+SIMLEV_C_EXPORT int simlev_c_goal_forward(sl_rng* rs, const double* R, int64_t S, int64_t K, const double* grid,
+                                          int64_t ng, const double* cf, int64_t h, const int32_t* pol, double start,
+                                          double goal, double wmin, int64_t n_sim, double p_dp, double* terminal,
+                                          int32_t* choice, int32_t* success, double* kz, int32_t* warn, sl_ctx* cx) {
+    return cabi::run([&] {
+        int w = 0;
+        if (!simlev::goal_forward(S, K, R, ng, grid, h, cf, pol, start, goal, wmin, n_sim, p_dp, rs, terminal, choice,
+                                  success, kz, &w, cx))
+            cabi::badcall("goal_forward: Argumente passen nicht");
+        *warn = w;
     });
 }
 
@@ -522,6 +743,50 @@ SIMLEV_C_EXPORT int simlev_c_wd_tariff_compact(const double* M, int64_t N, int64
         if (ny < 0) cabi::badcall("wd_tariff_compact: Abmessungen passen nicht");   // seit 1.6.5
         if (N < 0 || simlev::wd_tariff_count(N, M) != nkeep) cabi::badcall("wd_tariff_compact: Zahl der Zeilen passt nicht");
         simlev::wd_tariff_compact(N, M, ny, nkeep, out);
+    });
+}
+
+/* ---- seit 1.6.7: Lots fuer den Start der Entnahme und Zugang zum Tarifkern ----
+ * simlev_c_wd_lots: nl (na), units/price/vp hintereinander, wv (na), sv, tol; held (na) immer, n == NULL: nur held,
+ * sonst n, basis, vp_out, group (Platz fuer sum(nl) + 1) und *nout (simlev::wd_lots).
+ * simlev_c_wd_tariff_check: par (npar), x (nx Werte bzw. bei mode 3 nx x 5 spaltenweise), mode 1 ESt, 2 Soli, 3
+ * Jahresabschluss (out nx x 25), 4 x nach § 32a, 5 Grenzsteuersatz (out nx), 6 Beispielwerte (out nx x 4). */
+SIMLEV_C_EXPORT int simlev_c_wd_lots(const int32_t* nl, int64_t na, const double* units, const double* price,
+                                     const double* vp, const double* wv, double sv, double tol, unsigned char* held,
+                                     double* n, double* basis, double* vp_out, int32_t* group, int64_t* nout) {
+    return cabi::run([&] {
+        if (na < 0 || na > CABI_LOTS_MAX ||
+            simlev::wd_lots((int) na, nl, units, price, vp, wv, sv, tol, held, n, basis, vp_out, group, nout) != 0)
+            cabi::badcall("wd_lots: Abmessungen passen nicht");
+    });
+}
+
+SIMLEV_C_EXPORT int simlev_c_wd_tariff_check(const double* par, int64_t npar, const double* x, int64_t nx, int64_t mode,
+                                             double* out) {
+    return cabi::run([&] {
+        simlev::TariffCore TC;
+        std::vector<double> p(par, par + (npar > 0 ? npar : 0));
+        if (!TC.init(p) || !TC.on) cabi::badcall("Tarifparameter: falsche L\u00e4nge");
+        if (nx < 0 || mode < 1 || mode > 6) cabi::badcall("wd_tariff_check: Abmessungen passen nicht");
+        if (mode == 3) {
+            double row[simlev::TR_N];
+            for (int64_t i = 0; i < nx; i++) {
+                double ks = 0.0;
+                const double D = TC.close(x[i], x[i + nx], x[i + 2 * nx], x[i + 3 * nx], x[i + 4 * nx], SIMLEV_NA, row, ks);
+                row[simlev::TR_YEAR] = SIMLEV_NA;
+                for (int c = 0; c < (int) simlev::TR_N; c++) out[i + nx * c] = std::isnan(D) ? SIMLEV_NA : row[c];
+            }
+        } else if (mode == 6) {
+            for (int64_t i = 0; i < nx; i++) {
+                const double e = TC.income_tax(x[i]);
+                out[i] = e; out[i + nx] = TC.soli(e); out[i + 2 * nx] = x[i] > 0 ? e / x[i] * 100 : SIMLEV_NA;
+                out[i + 3 * nx] = TC.marginal(x[i]);
+            }
+        } else {
+            for (int64_t i = 0; i < nx; i++)
+                out[i] = mode == 1 ? TC.income_tax(x[i]) : mode == 2 ? TC.soli(x[i]) : mode == 4 ? TC.x_of(x[i])
+                                                                                            : TC.marginal(x[i]);
+        }
     });
 }
 

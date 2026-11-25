@@ -6,6 +6,10 @@ Investmentbesteuerung. Julia-Fassung von SimLev, gleichwertig zu den Fassungen i
 R und Python: Die Rechenkerne liegen als gemeinsamer C/C++-Code in `core/` (Bibliothek
 `libslc`, `ccall`), Julia bildet die Schnittstelle darum. Alle drei Fassungen rechnen
 bitgleich (geprüft unter Linux x86-64).
+
+Exportiert werden auch allgemeine Namen (`NA`, `named`, `nrow`, `ncol`, `rows`, `attrs`, `r_class`, `inherits`).
+Exportiert ein daneben geladenes Paket denselben Namen, ist er ohne Präfix nicht eindeutig; dann `SimLev.nrow(x)`
+usw. schreiben oder nur die gebrauchten Namen laden (`using SimLev: simulation, asset_config`).
 """
 module SimLev
 

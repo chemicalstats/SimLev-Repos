@@ -6,7 +6,7 @@
 #   pfad      Ergebnispfad wie in den Abweichungsmeldungen (result, result$teil$feld, result[[2]]); * wie oben. Die Regel
 #             gilt für diesen Knoten und alles darunter.
 #   funktion  freigegebene Funktion (nur zur Erklärung; R-Name, in Python und Julia gilt dieselbe Freigabe)
-#   toleranz  relative Toleranz gegen den R-Wert: |x - r| <= toleranz * |r|
+#   toleranz  Toleranz gegen den R-Wert nach Kernvertrag Regel 7: |x - r| <= toleranz * max(1, |r|) (bis 1.6.6 * |r|)
 # In einer Regel: Zahlen mit dieser Toleranz, NA und NaN immer getrennt, +0 = -0 (SIMLEV_LAX_NA und SIMLEV_STRICT_ZERO
 # gelten hier nicht); Text, logische Werte, Datum, Namen und alle Druck-, Konsolen- und Warnungsausgaben bleiben
 # zeichengleich. Alles, was keine Regel trifft, bleibt bitgleich (NA != NaN, +0 != -0, Schalter wie bisher).
@@ -15,3 +15,12 @@ fall	pfad	funktion	toleranz
 engine/*	result$zusammenfassung	summary.SimLevResult	1e-12
 overfitting/sharpe_korrekturen	result$psr_def	sharpe_probabilistic	1e-12
 overfitting/psr_*	result	sharpe_probabilistic	1e-12
+# Sollwerte aus Basis-R (long double in R; der Kern rechnet seit 1.6.7 nach der Summenregel in double): Toleranz 1e-12
+# nach Kernvertrag Regel 7, freigegeben für die Fälle, deren Erwartung R mit Basis-R-Funktionen rechnet.
+r_stats/scale/scale_default	result	scale	1e-12
+r_stats/as.vector/filter_circ	result	filter	1e-12
+rexpr/list2env/pipe_008	result	eval_r	1e-12
+r_stats/ave/ave_mean	result	ave	1e-12
+r_stats/rowMeans/base_rowMeans_df	result	rowMeans	1e-12
+dashboard/dashboard_daten	result$dash_rollierend	plot_dashboard	1e-12
+dashboard/dashboard_daten	result$dash_monate	plot_dashboard	1e-12

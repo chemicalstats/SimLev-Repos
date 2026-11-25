@@ -2,9 +2,9 @@
  * Verfahren:  f(u_j) = sum_i w_i phi((u_j - x_i) / h) / h auf ngrid gleichabständigen Punkten
  *             u_j = from + j (to - from) / (ngrid - 1) (u_{ngrid-1} = to), phi(z) =
  *             e^(-z^2/2) / sqrt(2 pi); w_i = 1/n ohne Gewichte. Direkte Summation in fester
- *             Reihenfolge; bei n ngrid > 10^7 (und allen x in [from, to]) lineares Binning auf das
- *             Gitter (Gewicht w (1 - r) an den linken, w r an den rechten Gitterpunkt) und diskrete
- *             Faltung mit den Kernwerten an den Gitterabständen (Wand/Jones 1995, Anhang D). Keine FFT.
+ *             Reihenfolge; bei n ngrid > 10^8 (seit 1.6.7; bis 1.6.6 10^7) und allen x in [from, to]
+ *             lineares Binning auf das Gitter (Gewicht w (1 - r) an den linken, w r an den rechten
+ *             Gitterpunkt) und diskrete Faltung mit den Kernwerten an den Gitterabständen (Wand/Jones 1995, Anhang D). Keine FFT.
  *             Bandbreite (sl_kde_bw): Silvermans Faustregel h = 0.9 min(sd, IQR/1.34) n^(-1/5)
  *             (Silverman 1986, Gl. 3.31); sd mit kompensierten Summen in zwei Durchgängen, IQR aus
  *             den Quartilen nach Hyndman/Fan (1996), Definition 7 (lineare Interpolation der
@@ -29,15 +29,24 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
 
-static double kern(double z) { return z * z > 1500.0 ? 0.0 : exp(-0.5 * z * z); }
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto KDE_Z2_MAX = 1500.0;
+static constexpr auto KDE_DIREKT_MAX = 1e8;
+static constexpr auto KDE_IQR_TEILER = 1.34;
+
+
+static double kern(double z) { return z * z > KDE_Z2_MAX ? 0.0 : sl_exp(-0.5 * z * z); }
 
 int sl_kde(sl_ctx *cx, int64_t n, const double *x, const double *w, double bw,
            int ngrid, double from, double to, double *xgrid, double *y)
 {
     int64_t i;
     int j, k, li, inside = 1;
-    double step, s, wi, pos, fr, c0, *cnt = NULL, *kv = NULL;
+    double step, wi, pos, fr, c0, *cnt = NULL, *kv = NULL;
+    slc_sum s;
+    slc_acc *ca = NULL;                    /* Gewichte je Gitterpunkt nach der Summenregel */
     if (n < 1) return sl_fail(cx, SL_ESMALL, "density: mindestens ein Wert nötig");
     if (!slc_all_finite(n, x)) return sl_fail(cx, SL_ENONFINITE, "density: NA/NaN/Inf in x");
     if (w) {
@@ -52,7 +61,7 @@ int sl_kde(sl_ctx *cx, int64_t n, const double *x, const double *w, double bw,
     xgrid[ngrid - 1] = to;
     c0 = SLC_M_1_SQRT2PI / bw;
     for (i = 0; i < n; i++) if (x[i] < from || x[i] > to) { inside = 0; break; }
-    if ((double) n * (double) ngrid <= 1e7 || !inside) {
+    if ((double) n * (double) ngrid <= KDE_DIREKT_MAX || !inside) {
         for (j = 0; j < ngrid; j++) {
             s = 0.0;
             for (i = 0; i < n; i++) {
@@ -66,18 +75,21 @@ int sl_kde(sl_ctx *cx, int64_t n, const double *x, const double *w, double bw,
     }
     cnt = (double *) calloc((size_t) ngrid, sizeof(double));
     kv = (double *) malloc(sizeof(double) * (size_t) ngrid);
-    if (!cnt || !kv) { free(cnt); free(kv); return sl_fail(cx, SL_ENOMEM, "density: kein Speicher"); }
+    ca = (slc_acc *) calloc((size_t) ngrid, sizeof(slc_acc));
+    if (!cnt || !kv || !ca) { free(cnt); free(kv); free(ca); return sl_fail(cx, SL_ENOMEM, "density: kein Speicher"); }
     for (i = 0; i < n; i++) {
         wi = w ? w[i] : 1.0;
         pos = (x[i] - from) / step;
         li = (int) floor(pos);
-        if (li >= ngrid - 1) { cnt[ngrid - 1] += wi; continue; }
+        if (li >= ngrid - 1) { slc_acc_add(&ca[ngrid - 1], wi); continue; }
         if (li < 0) li = 0;
         fr = pos - (double) li;
-        cnt[li] += wi * (1.0 - fr);
-        cnt[li + 1] += wi * fr;
-        if ((((i + 1) & 0xFFFF) == 0) && sl_interrupted(cx)) { free(cnt); free(kv); return SL_EINTR; }
+        slc_acc_add(&ca[li], wi * (1.0 - fr));
+        slc_acc_add(&ca[li + 1], wi * fr);
+        if ((((i + 1) & 0xFFFF) == 0) && sl_interrupted(cx)) { free(cnt); free(kv); free(ca); return SL_EINTR; }
     }
+    for (k = 0; k < ngrid; k++) cnt[k] = slc_acc_val(&ca[k]);
+    free(ca);
     for (k = 0; k < ngrid; k++) kv[k] = kern((double) k * step / bw);
     for (j = 0; j < ngrid; j++) {
         s = 0.0;
@@ -102,11 +114,11 @@ int sl_kde_bw(sl_ctx *cx, int64_t n, const double *x, double *bw)
     memcpy(xs, x, sizeof(double) * (size_t) n);
     q75 = slc_quantile7(xs, n, 0.75);
     iqr = q75 - slc_quantile7(xs, n, 0.25);
-    lo = iqr / 1.34 < sd ? iqr / 1.34 : sd;
+    lo = iqr / KDE_IQR_TEILER < sd ? iqr / KDE_IQR_TEILER : sd;
     if (!(lo > 0.0)) lo = sd;
     if (!(lo > 0.0)) lo = fabs(x[0]);
     if (!(lo > 0.0)) lo = 1.0;
-    *bw = 0.9 * lo * pow((double) n, -0.2);
+    *bw = 0.9 * lo * sl_pow((double) n, -0.2);
     free(xs);
     return SL_OK;
 }

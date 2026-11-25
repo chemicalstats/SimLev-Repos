@@ -17,10 +17,15 @@ Funktion in ``python/simlev/indicators.py`` und ``julia/src/indicators.jl`` (sei
 Pakete ``python/simlev/indicators_<teil>.py``, ``julia/src/indicators_<teil>.jl``, ``r/R/indicators_<teil>.R``; je
 Funktion die Datei mit ihren Marken bzw. ihrer Definition).
 
+Seit 1.6.7 schreibt er außerdem die Argumentlisten der Python- und Julia-Hilfe (Abschnitt ``Args:`` bzw.
+``# Argumente``) zwischen den Marken ``indikatoren.tsv: Beginn Argumente <funktion>`` und ``… Ende Argumente
+<funktion>`` aus dem Abschnitt ``\\arguments`` der Rd-Seite (eine Quelle; Rd-Auszeichnung in die Schreibweise der
+Sprache übertragen: ``\\code{}``, ``\\link{}``, ``\\eqn{}``, ``NULL``/``TRUE``/``FALSE``, ``c(...)``).
+
 Außerdem prüft er die Signaturen der umgesetzten Funktionen in ``r/R/indicators*.R``, ``python/simlev/indicators*.py`` und
 ``julia/src/indicators*.jl`` (ohne die erzeugten Spezifikationen) gegen die Tabelle (Argumente und Reihenfolge: ``x``, erstes Argument, Auswahlargument,
 übrige umgesetzte Argumente, ``trading``, ``data``, ``columns``, ``trading_days``; Standards ``NULL``/``None``/``nothing``,
-beim Auswahlargument die umgesetzten Methoden, Skizze §3.3, Review A17); eine Abweichung ist ein Fehler.
+beim Auswahlargument die umgesetzten Methoden, Review A17); eine Abweichung ist ein Fehler.
 
 Aufruf::
 
@@ -207,7 +212,7 @@ def kopfdatei(funs):
          " * Kennzahlen der Indikatorbibliothek (Familie = Funktionsnummer, Methode = Kennzahl in der Funktion),",
          " * Parameterplätze (IND_<FUNKTION>_P_<ARGUMENT>, 0-basiert), n_par und n_out je Methode, Standards, Bereiche",
          " * und Geltung je Argument und Methode. Gelesen nur von core/indicator_core_impl.h (Prüfung des Aufrufs und",
-         " * Standards für nicht gesetzte Plätze, Skizze §3.2 Schritt 1). Werte im Parameterfeld: Zahl; Wahrheitswert",
+         " * Standards für nicht gesetzte Plätze, Schritt 1). Werte im Parameterfeld: Zahl; Wahrheitswert",
          " * 0/1; Auswahl 1-basiert in der Reihenfolge der Tabelle; NaN = nicht gesetzt. */",
          "#ifndef SIMLEV_INDICATOR_IDS_H", "#define SIMLEV_INDICATOR_IDS_H", "", "#include <math.h>", "",
          "#define IND_NAN (NAN)", "#define IND_INF (INFINITY)", "",
@@ -553,6 +558,310 @@ def ersetze_marken(text, name, neu, praefix, pfad):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Argumentlisten der Python- und Julia-Hilfe aus der Rd-Seite (seit 1.6.7)
+
+_EQN = [("\\ge", "≥"), ("\\le", "≤"), ("\\lambda", "λ"), ("\\sigma", "σ"), ("\\varepsilon", "ε"),
+        ("\\eta", "η"), ("\\gamma", "γ"), ("\\delta", "δ"), ("\\dots", "…"), ("\\log", "log"),
+        ("\\bar x", "x̄"), ("\\,", " ")]
+
+
+def _klammer(text, i):
+    """Index der zu text[i] == "{" gehörenden schließenden Klammer (\\{ und \\} zählen nicht)."""
+    d, k = 0, i
+    while k < len(text):
+        c = text[k]
+        if c == "\\" and k + 1 < len(text) and text[k + 1] in "{}%\\":
+            k += 2
+            continue
+        if c == "{":
+            d += 1
+        elif c == "}":
+            d -= 1
+            if d == 0:
+                return k
+        k += 1
+    raise Fehler("gen_indikatoren: Klammer ohne Ende in Rd-Text")
+
+
+def rd_argumente(pfad):
+    """[(namen, text)] der Einträge \\item{namen}{text} im Abschnitt \\arguments der Rd-Seite."""
+    t = open(pfad, encoding="utf-8").read()
+    i = t.find("\\arguments{")
+    if i < 0:
+        return []
+    j = _klammer(t, i + len("\\arguments"))
+    blk, out, k = t[i + len("\\arguments{"):j], [], 0
+    while True:
+        k = blk.find("\\item{", k)
+        if k < 0:
+            return out
+        e = _klammer(blk, k + 5)
+        namen = [n.strip() for n in blk[k + 6:e].split(",")]
+        e2 = _klammer(blk, e + 1)
+        out.append((namen, " ".join(blk[e + 2:e2].split())))
+        k = e2 + 1
+
+
+def _code(c, sprache):
+    """Inhalt von \\code{} in der Schreibweise der Sprache (NULL, TRUE/FALSE, c(...))."""
+    w = {"py": ("None", "True", "False"), "jl": ("nothing", "true", "false")}[sprache]
+    c = re.sub(r"\bNULL\b", w[0], c)
+    c = re.sub(r"\bTRUE\b", w[1], c)
+    c = re.sub(r"\bFALSE\b", w[2], c)
+    c = re.sub(r"\bc\(([^()]*)\)", lambda m: "[" + m.group(1) + "]", c)
+    c = re.sub(r"\b(\w+)\$(\w+)", r'\1["\2"]', c)          # d$spx -> d["spx"]
+    return c
+
+
+def rd_zu_text(s, sprache):
+    q = "``" if sprache == "py" else "`"
+    out, k = [], 0
+    while k < len(s):
+        m = re.match(r"\\(code|eqn|link|dQuote|emph|strong)(\[[^\]]*\])?\{", s[k:])
+        if m:
+            a = k + m.end() - 1
+            e = _klammer(s, a)
+            inner = s[a + 1:e]
+            tag = m.group(1)
+            if tag == "code":
+                lk = re.fullmatch(r"\\link(?:\[[^\]]*\])?\{([^{}]*)\}", inner)
+                inner = lk.group(1) if lk else rd_zu_text(inner, sprache).replace(q, "")
+                out.append(q + _code(inner, sprache) + q)
+            elif tag == "eqn":
+                for x, y in _EQN:
+                    inner = inner.replace(x.replace("\\\\", "\\"), y)
+                out.append(inner.replace("{", "").replace("}", ""))
+            elif tag == "dQuote":
+                out.append("„" + rd_zu_text(inner, sprache) + "“")
+            else:
+                out.append(rd_zu_text(inner, sprache))
+            k = e + 1
+            continue
+        if s.startswith("\\%", k):
+            out.append("%")
+            k += 2
+            continue
+        out.append(s[k])
+        k += 1
+    return "".join(out)
+
+
+def _umbruch(text, breite, erst, folge):
+    import textwrap
+    z = textwrap.wrap(text, breite, break_long_words=False, break_on_hyphens=False)
+    return [erst + z[0]] + [folge + x for x in z[1:]] if z else [erst.rstrip()]
+
+
+def help_args(f, sprache):
+    """Zeilen des Abschnitts Args: (Python) bzw. # Argumente (Julia) aus der Rd-Seite der Funktion."""
+    items = rd_argumente(HELP_R % f["name"])
+
+    if sprache == "py":
+        L = ["Args:"]
+        for namen, t in items:
+            L += _umbruch("%s: %s" % (", ".join(namen), rd_zu_text(t, "py")), 108, "    ", "        ")
+        return L
+    L = ["# Argumente"]
+    for namen, t in items:
+        # $ leitet in Julia-Docstrings eine Einsetzung ein
+        L += _umbruch("%s: %s" % (", ".join("`%s`" % n for n in namen), rd_zu_text(t, "jl").replace("$", "\\$")), 114,
+                      "- ", "  ")
+    return L
+
+
+def marken_einfuegen(text, name, praefix, vor):
+    """Fügt leere Marken "Argumente <name>" vor der Zeile ein, die mit vor beginnt (nur einmal je Funktion)."""
+    a = "%s%s Argumente %s" % (praefix, MARKE_A, name)
+    if a in text:
+        return text
+    d = text.find("%s%s %s" % (praefix, MARKE_A, name))
+    if d < 0:
+        return text
+    st = text.rfind("\n" + vor, 0, d)
+    vorher = text.rfind("%s%s Ende" % (praefix, MARKE_E.split(" Ende")[0]), 0, d)
+    # ohne Absatz "Standards" (oder nur vor einer früheren Funktion): direkt vor der Marke der Tabelle
+    k = st + 1 if st >= 0 and st > vorher and st > text.rfind('"""', 0, d) else text.rfind("\n", 0, d) + 1
+    zl = text[text.rfind("\n", 0, d) + 1:d]
+    einzug = zl[:len(zl) - len(zl.lstrip())]
+    e = "%s%s Argumente %s" % (praefix, MARKE_E, name)
+    ende = " -->" if praefix.startswith("<!--") else ""
+    return text[:k] + einzug + a + ende + "\n" + einzug + e + ende + "\n\n" + text[k:]
+
+
+# Beispiele der Python- und Julia-Hilfe aus dem Abschnitt \\examples der Rd-Seite (seit 1.6.7): einfache Zuweisungen
+# (Zahlenvektoren, Zufallspfade, data.frame mit Datum) und Aufrufe der Indikatoren werden übertragen; Zeilen, die
+# sich nicht übertragen lassen (z. B. identical()), entfallen. Zufallszahlen kommen aus dem Generator der Sprache,
+# die Werte sind daher nicht gleich, das Beispiel läuft aber in jeder Sprache.
+
+def _r_zeilen(ex):
+    """Anweisungen eines R-Beispiels (Fortsetzungszeilen bei offenen Klammern zusammengefügt)."""
+    out, cur, d = [], "", 0
+    for z in ex.split("\n"):
+        if not z.strip() or z.lstrip().startswith("#"):
+            continue
+        cur = (cur + " " + z.strip()) if cur else z.strip()
+        d = cur.count("(") - cur.count(")")
+        if d <= 0:
+            out.extend(t.strip() for t in cur.split("; ") if t.strip())
+            cur = ""
+    return out
+
+
+def _r_ausdruck(e, sprache):
+    """Vektorausdruck aus R (rnorm, cumprod, cumsum, exp, sin, seq_len, c(), as.Date + 0:n) übertragen; None, wenn
+    etwas Unbekanntes vorkommt."""
+    py = sprache == "py"
+    erlaubt = r"^[\w\s.,+\-*/()\"':]*$"
+    if not re.match(erlaubt, e) or re.search(r"\b(?!rnorm|cumprod|cumsum|exp|sin|seq_len|c|as|Date)[A-Za-z_]\w*\(", e):
+        return None
+    m = re.fullmatch(r'as\.Date\("(\d{4})-(\d{2})-(\d{2})"\)\s*\+\s*0:(\d+)', e.strip())
+    if m:
+        n = int(m.group(4)) + 1
+        return ('pd.date_range("%s-%s-%s", periods=%d)' % (m.group(1), m.group(2), m.group(3), n) if py else
+                "Date(%d, %d, %d) .+ Day.(0:%d)" % (int(m.group(1)), int(m.group(2)), int(m.group(3)), n - 1))
+    def rn(mm):
+        n, mu, sd = (t.strip() for t in mm.group(1).split(","))
+        return "rng.normal(%s, %s, %s)" % (mu, sd, n) if py else "(%s .+ %s .* randn(rng, %s))" % (mu, sd, n)
+    e = re.sub(r"rnorm\(([^()]*)\)", rn, e)
+    e = re.sub(r"seq_len\((\d+)\)", (lambda mm: "np.arange(1, %d)" % (int(mm.group(1)) + 1)) if py else r"(1:\1)", e)
+    e = re.sub(r"\bc\(([^()]*)\)", (lambda mm: "np.array([%s])" % re.sub(r"\bNA\b", "np.nan", mm.group(1))) if py else
+               (lambda mm: "Float64[%s]" % re.sub(r"\bNA\b", "NaN", mm.group(1))), e)
+    for f in ("cumprod", "cumsum", "exp", "sin"):
+        e = re.sub(r"\b%s\(" % f, ("np.%s(" % f) if py else ("%s(" % f if f.startswith("cum") else "%s.(" % f), e)
+    if not py:
+        for o in ("*", "+", "/", "-"):
+            e = e.replace(" %s " % o, " .%s " % o)
+    return e
+
+
+def _r_wert(v, sprache):
+    v = v.strip()
+    w = {"py": {"TRUE": "True", "FALSE": "False", "NULL": "None"}, "jl": {"TRUE": "true", "FALSE": "false",
+                                                                         "NULL": "nothing"}}[sprache]
+    if v in w:
+        return w[v]
+    m = re.fullmatch(r"c\((.*)\)", v)
+    if m:
+        return "[" + m.group(1) + "]"
+    if re.fullmatch(r'-?[\d.]+(e-?\d+)?|"[^"]*"|[A-Za-z_]\w*', v):
+        return v
+    return None
+
+
+def _r_aufruf(z, sprache, namen=None):
+    """indicator_*(...) bzw. tail(indicator_*(...)[, k]) / table(indicator_*(...), ...) als Ausgabe."""
+    m = re.fullmatch(r"(?:tail|table)\((indicator_\w+\(.*\))(?:,\s*[^()]*)?\)", z) or re.fullmatch(r"(indicator_\w+\(.*\))", z)
+    if not m:
+        return None
+    c = m.group(1)
+    fn = c[:c.index("(")]
+    inner = c[len(fn) + 1:-1]
+    pos, kw = [], []
+    for t, _ in split_args(inner):
+        t = t.strip()
+        if "=" in t and not t.startswith('"'):
+            k, v = (x.strip() for x in t.split("=", 1))
+            vv = _r_wert(v, sprache)
+            if vv is None:
+                return None
+            kw.append((k, vv))
+        else:
+            vv = _r_wert(t, sprache)
+            if vv is None:
+                return None
+            pos.append(vv)
+    if namen and len(pos) > 1:                      # weitere Positionsargumente als Schlüsselwörter (Python, Julia)
+        kw = [(namen[i], v) for i, v in enumerate(pos) if i >= 1] + kw
+        pos = pos[:1]
+    if sprache == "py":
+        return "print(simlev.%s(%s))" % (fn, ", ".join(pos + ["%s=%s" % kv for kv in kw]))
+    return "println(%s(%s%s))" % (fn, ", ".join(pos), ("; " + ", ".join("%s = %s" % kv for kv in kw)) if kw else "")
+
+
+def split_args(t):
+    out, d, cur, q = [], 0, "", None
+    for ch in t:
+        if q:
+            cur += ch
+            if ch == q:
+                q = None
+            continue
+        if ch in "\"'":
+            q = ch
+        elif ch in "([":
+            d += 1
+        elif ch in ")]":
+            d -= 1
+        if ch == "," and d == 0:
+            out.append((cur, None))
+            cur = ""
+            continue
+        cur += ch
+    if cur.strip():
+        out.append((cur, None))
+    return out
+
+
+def help_beispiel(f, sprache):
+    t = open(HELP_R % f["name"], encoding="utf-8").read()
+    i = t.find("\\examples{")
+    if i < 0:
+        return None
+    ex = t[i + len("\\examples{"):_klammer(t, i + len("\\examples"))]
+    zeilen, rng, aufruf = [], False, False
+    for z in _r_zeilen(ex):
+        if z == "set.seed(1)":
+            rng = True
+            continue
+        m = re.fullmatch(r"([A-Za-z_]\w*)\s*<-\s*data\.frame\((.*)\)", z)
+        if m:
+            teile = []
+            for a, _ in split_args(m.group(2)):
+                k, v = (x.strip() for x in a.split("=", 1))
+                vv = _r_ausdruck(v, sprache)
+                if vv is None:
+                    return None
+                teile.append(('"%s": %s' if sprache == "py" else '"%s" => %s') % (k, vv))
+            zeilen.append(("%s = pd.DataFrame({%s})" if sprache == "py" else "%s = RFrame(%s)") % (m.group(1), ", ".join(teile)))
+            continue
+        m = re.fullmatch(r"([A-Za-z_]\w*)\s*<-\s*(.*)", z)
+        if m:
+            vv = _r_ausdruck(m.group(2), sprache)
+            if vv is None:
+                return None
+            zeilen.append("%s = %s" % (m.group(1), vv))
+            continue
+        c = _r_aufruf(z, sprache, erwartet(f))
+        if c is not None:
+            zeilen.append(c)
+            aufruf = True
+    if not aufruf:
+        return None
+    if sprache == "py":
+        kopf = ["import numpy as np, pandas as pd, simlev"] + (["rng = np.random.default_rng(1)"] if rng else [])
+        return ["Beispiel::", ""] + ["    " + z for z in kopf + zeilen]
+    kopf = ["using SimLev, Random, Dates"] + (["rng = MersenneTwister(1)"] if rng else [])
+    return ["# Beispiel", "```julia"] + kopf + zeilen + ["```"]
+
+
+def beispiel_marken(text, name, praefix):
+    """Leere Marken "Beispiel <name>" hinter der Tabellenmarke der Funktion einfügen (einmal)."""
+    a = "%s%s Beispiel %s" % (praefix, MARKE_A, name)
+    if a in text:
+        return text
+    e0 = "%s%s %s" % (praefix, MARKE_E, name)
+    d = text.find(e0)
+    if d < 0:
+        return text
+    k = text.index("\n", d) + 1
+    zl = text[text.rfind("\n", 0, d) + 1:d]
+    einzug = zl[:len(zl) - len(zl.lstrip())]
+    ende = " -->" if praefix.startswith("<!--") else ""
+    e = "%s%s Beispiel %s" % (praefix, MARKE_E, name)
+    return text[:k] + "\n" + einzug + a + ende + "\n" + einzug + e + ende + "\n" + text[k:]
+
+
+# ---------------------------------------------------------------------------------------------------------------
 
 def dateien(funs):
     out = {OUT_H: kopfdatei(funs), OUT_R: r_spec(funs), OUT_PY: py_spec(funs), OUT_JL: jl_spec(funs)}
@@ -574,12 +883,20 @@ def dateien(funs):
             marke = "%s%s %s" % (praefix, MARKE_A, f["name"])
             pfad = next((pf for pf in pfade if pf in texte and marke in texte[pf]), pfade[0])
             texte[pfad] = ersetze_marken(texte[pfad], f["name"], help_txt(f, sprache), praefix, pfad)
+            # seit 1.6.7: Argumentliste aus der Rd-Seite, Marken vor dem Absatz der Standardtabelle
+            vor = "    Standards" if sprache == "py" else "Standards"
+            texte[pfad] = marken_einfuegen(texte[pfad], f["name"], praefix, vor)
+            texte[pfad] = ersetze_marken(texte[pfad], "Argumente " + f["name"], help_args(f, sprache), praefix, pfad)
+            bsp = help_beispiel(f, sprache)
+            if bsp is not None:
+                texte[pfad] = beispiel_marken(texte[pfad], f["name"], praefix)
+                texte[pfad] = ersetze_marken(texte[pfad], "Beispiel " + f["name"], bsp, praefix, pfad)
         out.update(texte)
     return out
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Signaturen der Sprachen gegen die Tabelle (Skizze §3.3, A17; Prüfplan 10)
+# Signaturen der Sprachen gegen die Tabelle (A17; Prüfplan 10)
 # ---------------------------------------------------------------------------------------------------------------
 
 ALLGEMEIN = ["trading", "data", "columns", "trading_days"]

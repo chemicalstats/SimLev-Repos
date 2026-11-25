@@ -8,6 +8,10 @@
 # Zufallszustand:
 #   - globaler Zustand G: .sl_state$rng (raw(32), Host-Bytereihenfolge von uint64_t[4]);
 #     beim Laden des Pakets und mit simlev_seed(NULL) aus Uhrzeit, Prozessnummer und Zaehler;
+#   - Kindprozess (seit 1.6.7): G merkt sich die Prozessnummer, unter der er gesetzt wurde (.sl_state$pid), und ob er aus
+#     einem festen Startwert stammt (.sl_state$fest, simlev_seed(s)). Wird G in einem anderen Prozess benutzt (Fork,
+#     z. B. parallel::mclapply) und stammt er nicht aus einem festen Startwert, setzt .sl_global_check dort zuerst einen
+#     neuen Zustand wie simlev_seed(NULL); nach simlev_seed(s) bleiben alle Kinder gleich und wiederholbar;
 #   - Strom-Objekt: Umgebung mit Feld state (raw(32)); die Huellen geben den neuen Zustand zurueck,
 #     R ersetzt ihn (kein Aendern an Ort und Stelle);
 #   - innerhalb einer parallelen Einheit (.sl_in_unit) darf G nicht benutzt werden.
@@ -17,15 +21,24 @@
 # seed = s laesst G unberuehrt, der Hauptstrom ist .sl_stream(s); Einheiten mit cores bekommen
 # ihre Stroeme U_i = J^i(S_0) aus .sl_streams() vor der Verteilung.
 
+# Rechnungen von backcast und scenarios und der Bindungshuellen im Kern (seit 1.6.7, research_vec op 63; Arten in
+# core/research_core_impl.h bei research_vec)
+.bcs_rv <- function(art, x, par = numeric(0), nout = length(x)) .research_vec(63L, x, c(art, par), nout)
+
 .sl_state <- new.env(parent = emptyenv())
 .sl_state$rng <- NULL
 .sl_state$counter <- 0
 .sl_state$in_unit <- FALSE
+.sl_state$pid <- NA_integer_
+.sl_state$fest <- FALSE
 
-# neuer Zustand aus Uhrzeit (ns), Prozessnummer und Zaehler (nicht reproduzierbar)
+# neuer Zustand aus Uhrzeit (ns), Prozessnummer und Zaehler (nicht reproduzierbar); merkt Prozessnummer, nicht fest
 .sl_entropy_state <- function() {
   .sl_state$counter <- .sl_state$counter + 1
-  .Call(C_sl_rng_seed_entropy, as.numeric(Sys.time()) * 1e9, as.numeric(Sys.getpid()),
+  pid <- Sys.getpid()
+  .sl_state$pid <- pid
+  .sl_state$fest <- FALSE
+  .Call(C_sl_rng_seed_entropy, as.numeric(Sys.time()) * 1e9, as.numeric(pid),
         as.numeric(.sl_state$counter))
 }
 
@@ -70,6 +83,13 @@
 #'     \eqn{2^{128}} je Pfad); das Ergebnis hängt nicht von `cores` oder `chunk_size` ab.
 #'   \item `set.seed()`, `RNGkind()` und `.Random.seed` wirken auf SimLev nicht; SimLev liest,
 #'     setzt und löscht `.Random.seed` nie.
+#'   \item Kindprozesse (seit 1.7.0): Ein Fork (z. B. `parallel::mclapply()`, `parallel::mcparallel()`)
+#'     kopiert den Zustand. SimLev erkennt das Kind an der Prozessnummer: Stammt der Zustand vom Laden des
+#'     Pakets oder aus `simlev_seed()` ohne Argument, setzt das Kind vor dem ersten Zug einen eigenen neuen
+#'     Zustand; Kinder ohne Startwert ziehen so verschiedene Zahlen. Nach `simlev_seed(s)` im Elternprozess
+#'     bleiben alle Kinder gleich und wiederholbar (jedes zieht wie der Elternprozess). Verschiedene und
+#'     wiederholbare Kinder: im i-ten Kind `seed = Basis + i` übergeben oder zu Beginn `simlev_seed(Basis + i)`
+#'     rufen. Serielle Läufe ändert das nicht.
 #' }
 #'
 #' @param seed ganze Zahl mit \eqn{|seed| < 2^{53}} oder `NULL` (neuer, nicht
@@ -96,7 +116,11 @@
 #' @export
 simlev_seed <- function(seed = NULL) {
   if (is.null(seed)) .sl_state$rng <- .sl_entropy_state()
-  else .sl_state$rng <- .Call(C_sl_rng_seed, .sl_check_seed(seed))
+  else {
+    .sl_state$rng <- .Call(C_sl_rng_seed, .sl_check_seed(seed))
+    .sl_state$pid <- Sys.getpid()
+    .sl_state$fest <- TRUE
+  }
   invisible(seed)
 }
 
@@ -106,7 +130,8 @@ simlev_seed <- function(seed = NULL) {
 .sl_global_check <- function() {
   if (isTRUE(.sl_state$in_unit))
     stop("interner Fehler: globaler Zufallszustand in paralleler Einheit", call. = FALSE)
-  if (is.null(.sl_state$rng)) .sl_state$rng <- .sl_entropy_state()
+  if (is.null(.sl_state$rng) || (!isTRUE(.sl_state$fest) && !identical(.sl_state$pid, Sys.getpid())))
+    .sl_state$rng <- .sl_entropy_state()   # seit 1.6.7 auch im Kindprozess ohne festen Startwert
   invisible(TRUE)
 }
 
@@ -229,8 +254,9 @@ simlev_seed <- function(seed = NULL) {
 .sl_qt <- function(p, df, lower.tail = TRUE)
   .sl_attr(p, .Call(C_sl_qt_mt, as.double(p), as.double(df), as.logical(lower.tail), .sl_nthreads()))
 
-# Hoechstwert fuer Parallelitaet (seit 1.6.4; cores und Kern-Threads): Zahl der Prozessoren,
-# mindestens 1, aus dem Kern (sl_nprocs, core/slc_prep.cpp; eine Quelle fuer R, Python und Julia)
+# Hoechstwert fuer Parallelitaet (seit 1.6.4; cores und Kern-Threads): Zahl der nutzbaren Prozessoren,
+# mindestens 1, aus dem Kern (sl_nprocs, core/slc_prep.cpp; eine Quelle fuer R, Python und Julia; unter Linux seit
+# 1.6.7 hoechstens die dem Prozess erlaubten: Affinitaet und aufgerundetes CPU-Kontingent der cgroup)
 .sl_nprocs <- function() .Call(C_sl_nprocs)
 
 # Threads der elementweisen Kerne (seit 1.6.0): Umgebungsvariable SIMLEV_THREADS (ASCII-Ziffern, >= 1), sonst 0 =

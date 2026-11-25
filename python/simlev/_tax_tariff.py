@@ -13,6 +13,7 @@ import math
 import os
 import re
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from typing import Any
 
 import numpy as np
@@ -139,7 +140,7 @@ class SimLevTaxTariff(_PrintFormat):
     __str__ = __repr__
 
 
-def tax_tariff(*, file: str | None = None, year: Any = None) -> SimLevTaxTariff:
+def tax_tariff(file: str | None = None, *, year: Any = None) -> SimLevTaxTariff:
     """Einkommensteuertarif (§ 32a Abs. 1 EStG) und Soli (§§ 3, 4 SolZG) aus einer CSV-Datei lesen.
 
     Liest den Einkommensteuertarif (§ 32a Abs. 1 EStG) und den Solidaritätszuschlag (§§ 3, 4 SolZG) aus einer
@@ -300,10 +301,15 @@ def _tax_tariff_read(file) -> tuple:
         chk_stop("e1.tarif_utf8", "tax_tariff", file)
     if txt.startswith("\ufeff"):
         txt = txt[1:]
-    raw = txt.splitlines()
-    gl = [ln for ln in raw if re.match(r"^#\s*Geltung\s*:", ln)]
+    # seit 1.6.7 Zeilenende LF, CRLF oder nur CR wie R's readLines und Julia (bis 1.6.6 splitlines(), das auch an
+    # Seitenvorschub, senkrechtem Tabulator, U+001C bis U+001E, U+0085, U+2028 und U+2029 trennte)
+    raw = re.split(r"\r\n|\r|\n", txt)
+    if raw and raw[-1] == "":
+        raw.pop()
+    # seit 1.6.7 nur ASCII-Leerraum (Leerzeichen, Tabulator) zwischen #, Geltung und dem Doppelpunkt wie in R
+    gl = [ln for ln in raw if re.match(r"^#[ \t]*Geltung[ \t]*:", ln)]
     # seit 1.6.4 wie R's trimws nur [ \t\r\n] abschneiden (bis dahin auch Unicode-Leerraum)
-    geltung = re.sub(r"^#\s*Geltung\s*:", "", gl[0]).strip(" \t\r\n") if gl else None
+    geltung = re.sub(r"^#[ \t]*Geltung[ \t]*:", "", gl[0]).strip(" \t\r\n") if gl else None
     body = [re.sub(r"#.*$", "", ln).strip(" \t\r\n") for ln in raw]
     body = [ln for ln in body if ln]
     if body:
@@ -440,7 +446,7 @@ def _tax_tariff_read(file) -> tuple:
         if kurs == 1 and not stepped:
             if abs(jump) > 1:
                 quiet = False
-                warnings.warn(chk_msg("m.f_3", r_format1(ab[k], scientific=False), jump, f(k - 1, ab[k]), f(k, ab[k])),
+                _sw.warn(chk_msg("m.f_3", r_format1(ab[k], scientific=False), jump, f(k - 1, ab[k]), f(k, ab[k])),
                               stacklevel=3)
         else:
             u = (ab[k] - zd["bezug"][k]) / zd["teiler"][k]
@@ -448,7 +454,7 @@ def _tax_tariff_read(file) -> tuple:
             lim = 1 + rund["stufe"] * m if stepped else 1.0
             if abs(jump) > lim:
                 quiet = False
-                warnings.warn(chk_msg("t.sprung", r_format1(ab[k], scientific=False), cur, jump, cur, f(k - 1, ab[k]),
+                _sw.warn(chk_msg("t.sprung", r_format1(ab[k], scientific=False), cur, jump, cur, f(k - 1, ab[k]),
                                       f(k, ab[k]), cur, lim, cur), stacklevel=3)
     return out, quiet
 
@@ -499,6 +505,22 @@ def _tt_amt(v: float) -> str:
     if not _isna(v) and float(v) == math.trunc(float(v)):
         return _tt_de(v, 0)
     return _tt_de(v, 2)
+
+
+def _tt_koef(v: float) -> str:
+    """Koeffizient der Formel (seit 1.6.7; bis 1.6.6 wie ein Betrag mit höchstens zwei Nachkommastellen): ganze Zahl
+    ohne, sonst mindestens zwei und so viele Nachkommastellen, wie die Zahl hat (kürzeste Darstellung, die beim Lesen
+    dieselbe Zahl ergibt; höchstens 15 gültige Stellen); mitgelieferte Tarife drucken daher wie bisher."""
+    if _isna(v):
+        return "-"
+    v = float(v)
+    if v == math.trunc(v):
+        return _tt_de(v, 0)
+    dmax = max(0, 15 - (len(r_sprintf("%.0f", abs(v))) if abs(v) >= 1 else 0))
+    d = min(2, dmax)
+    while d < dmax and float(r_sprintf("%.*f", d, v)) != v:
+        d += 1
+    return _tt_de(v, d)
 
 
 def _tt_amt_cur(v: float, kurs: float) -> str:
@@ -561,7 +583,7 @@ def _tariff_lines(t, income) -> list:
     nv = 0
 
     def term(v):
-        return (" + " + _tt_amt(v)) if v > 0 else ((" - " + _tt_amt(-v)) if v < 0 else "")
+        return (" + " + _tt_koef(v)) if v > 0 else ((" - " + _tt_koef(-v)) if v < 0 else "")
     for k in range(nz):
         lo, bz, te, a, b, c = _zone(t, k)
         hi = _zone(t, k + 1)[0] - 1 if k < nz - 1 else None
@@ -583,9 +605,9 @@ def _tariff_lines(t, income) -> list:
             else:
                 nv += 1
                 vn = vars_[nv - 1] if nv <= len(vars_) else "u" + str(nv)
-                defs.append(vn + " = (x" + term(-bz) + ") / " + _tt_amt(te))
+                defs.append(vn + " = (x" + term(-bz) + ") / " + _tt_koef(te))
             fml.append((_tt_trim(b, 6) + " · " + vn + term(c)) if a == 0 else
-                       ("(" + _tt_amt(a) + " · " + vn + term(b) + ") · " + vn + term(c)))
+                       ("(" + _tt_koef(a) + " · " + vn + term(b) + ") · " + vn + term(c)))
     w = max(len(v) for v in lab)
     out += ["    " + _tt_pad(lab[k], w) + "   " + fml[k] for k in range(nz)]
     if defs:
@@ -630,80 +652,39 @@ def _chk_income(income, fn) -> list:
     return [float(v) for v in vals]
 
 
+def _tariff_kern(t, v, mode):
+    """Tarifkern je Wert (seit 1.6.7; ``core/tariff_core_impl.h``, R ``.tariff_kern``): mode 1 ESt, 2 Soli, 4 x nach
+    § 32a, 5 Grenzsteuersatz; 6 Beispielwerte (Matrix n x 4)."""
+    from ._withdrawal_core import wd_tariff_check
+    from .withdrawal import _wd_tariff_par
+    return wd_tariff_check(_wd_tariff_par(t, 0.0, False), np.atleast_1d(np.asarray(v, dtype=np.float64)), mode)
+
+
 def _tariff_x(t, zve: float) -> float:
-    """x nach § 32a EStG in der Tarifwährung (R ``.tariff_x``)."""
-    kurs = _kurs(t)
-    r = t.rundung
-    zz = zve * kurs if kurs != 1 else zve
-    x = float(math.floor(zz + 1e-9))
-    x = x if x > 0 else 0.0
-    if r is not None:
-        x = float(math.floor(x / r["stufe"])) * r["stufe"] + r["zuschlag"]
-    return x
-
-
-def _zone_of(t, x: float) -> int:
-    ab = [float(v) for v in t.zones["ab"]]
-    k = len(ab) - 1
-    while k > 0 and not ab[k] <= x:
-        k -= 1
-    return k
+    """x nach § 32a EStG in der Tarifwährung (R ``.tariff_x``; seit 1.6.7 im Tarifkern)."""
+    return float(_tariff_kern(t, zve, 4)[0])
 
 
 def _tariff_income_tax(t, zve: float) -> float:
-    """Tarifliche Einkommensteuer in EUR (R ``.tariff_income_tax``; Rechnung wie ``core/tariff_core_impl.h``)."""
-    zve = float(zve)
-    kurs = _kurs(t)
-    r = t.rundung
-    if kurs == 1 and r is None:
-        x = float(math.floor(zve + 1e-9))
-        x = x if x > 0 else 0.0
-    else:
-        x = _tariff_x(t, zve)
-    k = _zone_of(t, x)
-    _, bz, te, a, b, c = _zone(t, k)
-    u = (x - bz) / te
-    if r is not None and not _isna(r["stellen"]):
-        s = 10.0 ** r["stellen"]
-        m1 = float(math.trunc(r_round((a * u) * s, 6))) / s
-        m2 = float(math.trunc(r_round(((m1 + b) * u) * s, 6))) / s
-        v = m2 + c
-    else:
-        v = (a * u + b) * u + c
-    e = float(math.floor(r_round(v, 6)))
-    e = e if e > 0 else 0.0
-    return e / kurs if kurs != 1 else e
+    """Tarifliche Einkommensteuer in EUR (R ``.tariff_income_tax``; seit 1.6.7 im Tarifkern ``core/tariff_core_impl.h``)."""
+    return float(_tariff_kern(t, zve, 1)[0])
 
 
 def _tariff_soli(t, est: float) -> float:
-    """Solidaritätszuschlag in EUR (R ``.tariff_soli``)."""
-    so = t.soli
-    kurs = _kurs(t)
-    fg, satz, mild = float(so["freigrenze"]), float(so["satz"]), float(so["milderung"])
-    e = est * kurs if kurs != 1 else est
-    if not e > fg:
-        return 0.0
-    v1, v2 = satz / 100 * e, mild / 100 * (e - fg)
-    v = v2 if v2 < v1 else v1
-    res = float(math.floor(r_round(v * 100, 6))) / 100
-    return res / kurs if kurs != 1 else res
+    """Solidaritätszuschlag in EUR (R ``.tariff_soli``; seit 1.6.7 im Tarifkern)."""
+    return float(_tariff_kern(t, est, 2)[0])
 
 
 def _tariff_marginal(t, zve: float) -> float:
-    """Grenzsteuersatz in Prozent (R ``.tariff_marginal``)."""
-    x = _tariff_x(t, float(zve))
-    _, bz, te, a, b, _c = _zone(t, _zone_of(t, x))
-    u = (x - bz) / te
-    return (2 * a * u + b) / te * 100
+    """Grenzsteuersatz in Prozent (R ``.tariff_marginal``; seit 1.6.7 im Tarifkern)."""
+    return float(_tariff_kern(t, zve, 5)[0])
 
 
 def _tariff_examples(t, income: list) -> dict:
-    """Beispielwerte je zvE (R ``.tariff_examples``)."""
-    tax = [_tariff_income_tax(t, v) for v in income]
-    so = [_tariff_soli(t, e) for e in tax]
-    avg = [tax[i] / income[i] * 100 if income[i] > 0 else NA_REAL for i in range(len(income))]
-    mr = [_tariff_marginal(t, v) for v in income]
-    return {"income": list(income), "tax": tax, "soli": so, "avg_rate": avg, "marginal_rate": mr}
+    """Beispielwerte je zvE (R ``.tariff_examples``; seit 1.6.7 im Tarifkern)."""
+    m = _tariff_kern(t, income, 6)
+    c = [[float(v) for v in m[:, j]] for j in range(4)]
+    return {"income": list(income), "tax": c[0], "soli": c[1], "avg_rate": c[2], "marginal_rate": c[3]}
 
 
 def _tariff_par_ext(t) -> list:
@@ -798,8 +779,9 @@ def tax_tariff_compare(x, y, *, income=(20000, 50000, 100000)) -> SimLevTaxTarif
     ex = _tariff_examples(tx, inc)
     ey = _tariff_examples(ty, inc)
     f64 = lambda v: np.asarray(v, dtype=np.float64)   # noqa: E731
+    from .signals import _tsp_rv   # seit 1.6.7 Differenz im Kern (research_vec op 62 Art 5)
     tab = pd.DataFrame({"income": f64(ex["income"]), "tax_1": f64(ex["tax"]), "tax_2": f64(ey["tax"]),
-                        "tax_diff": f64([ey["tax"][i] - ex["tax"][i] for i in range(len(inc))]),
+                        "tax_diff": _tsp_rv(5, np.concatenate([f64(ex["tax"]), f64(ey["tax"])]), [len(inc)], len(inc)),
                         "soli_1": f64(ex["soli"]), "soli_2": f64(ey["soli"]), "avg_rate_1": f64(ex["avg_rate"]),
                         "avg_rate_2": f64(ey["avg_rate"]), "marginal_rate_1": f64(ex["marginal_rate"]),
                         "marginal_rate_2": f64(ey["marginal_rate"])})

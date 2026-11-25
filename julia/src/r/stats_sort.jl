@@ -84,6 +84,46 @@ function seq_len_out(frm, to, length_out)
     return SimLev._rb_seq_len(frm, to, n)   # C-Kern sl_r_seq_len (seit 1.6.0)
 end
 
+# Texte der Rückgabecodes von sl_r_seq_* und sl_r_cut_n (seit 1.6.7; Texte von R)
+const _SEQ_TEXT = Dict(1 => "NA/NaN argument", 2 => "result would be too long a vector",
+                       3 => "invalid '(to - from)/by'", 4 => "wrong sign in 'by' argument",
+                       5 => "'by' argument is much too small")
+const _CUT_TEXT = Dict(1 => "missing value where TRUE/FALSE needed", 2 => "'from' must be a finite number",
+                       3 => "'to' must be a finite number", 4 => "'breaks' are not unique")
+
+"Prüfung von `from` und `to` wie `seq.default`."
+function _seq_ends(frm, to)
+    frm = Float64(frm); to = Float64(to)
+    isfinite(frm) || error("'from' must be a finite number")
+    isfinite(to) || error("'to' must be a finite number")
+    frm, to
+end
+
+"`from:to` für Doubles (`seq(from, to)`; seit 1.7.0 C-Kern `sl_r_seq_colon`); immer ein Vektor."
+function seq_colon(frm, to)
+    st, out = SimLev._rb_seq_colon(Float64(frm), Float64(to))
+    st == 0 || error(_SEQ_TEXT[st])
+    out
+end
+
+"""`seq.default(from, to, length.out = n)` (seit 1.7.0 C-Kern `sl_r_seq_out`; gleiche Enden ergeben n-mal `from`,
+bei überlaufender Differenz Viertelung wie R, anders als `seq.int`); immer ein Vektor."""
+function seq_out(frm, to, length_out)
+    frm, to = _seq_ends(frm, to)
+    lo = Float64(length_out)
+    lo = isfinite(lo) ? ceil(lo) : lo
+    (isnan(lo) || lo < 0 || isinf(lo)) && error("'length.out' must be a non-negative number")
+    SimLev._rb_seq_out(frm, to, Int(lo))
+end
+
+"`seq.default(from, to, by = by)` für Doubles (seit 1.7.0 C-Kern `sl_r_seq_by`); immer ein Vektor."
+function seq_by(frm, to, by)
+    frm, to = _seq_ends(frm, to)
+    st, out = SimLev._rb_seq_by(frm, to, Float64(by))
+    st == 0 || error(_SEQ_TEXT[st])
+    out
+end
+
 # ── Sortieren, Ränge ─────────────────────────────────────────────────────
 
 "Werte für die Sortierung: (Werte, NA-Maske, ist_Zeichenkette)."
@@ -366,32 +406,20 @@ function cut(x, breaks; labels = nothing, include_lowest::Bool = false, right::B
             @warn "NAs introduced by coercion to integer range"
             error("'length.out' must be a finite number")
         end
-        nb = trunc(Int, b0 + 1)
-        ok = filter(!isnan, xv)
-        if isempty(ok)   # range(x, na.rm = TRUE) ohne Werte (Warnungen wie R, seit 1.6.0)
+        # Spannweite, Grenzen und doppelte Grenzen seit 1.6.7 im C-Kern sl_r_cut_n (Warnungen und Texte wie R)
+        st, leer, br = SimLev._rb_cut_n(collect(Float64, xv), trunc(Int, b0 + 1), right, include_lowest)
+        if leer   # range(x, na.rm = TRUE) ohne Werte
             @warn "no non-missing arguments to min; returning Inf"
             @warn "no non-missing arguments to max; returning -Inf"
         end
-        rx = isempty(ok) ? (Inf, -Inf) : (minimum(ok), maximum(ok))
-        dx = rx[2] - rx[1]
-        isnan(dx) && error("missing value where TRUE/FALSE needed")   # if (dx == 0) mit NaN (seit 1.6.0 wie R)
-        if dx == 0
-            dx = rx[1] != 0 ? abs(rx[1]) : 1.0
-            br = seq_len_out(rx[1] - dx / 1000, rx[2] + dx / 1000, nb)
-        else
-            # seq.int prüft die Enden (seit 1.6.0 wie R)
-            isfinite(rx[1]) || error("'from' must be a finite number")
-            isfinite(rx[2]) || error("'to' must be a finite number")
-            br = seq_len_out(rx[1], rx[2], nb)
-            br[1] = rx[1] - dx / 1000
-            br[nb] = rx[2] + dx / 1000
-        end
+        st == 0 || error(_CUT_TEXT[st])
+        nb = length(br)
     else
         br = filter(!isnan, br)   # seit 1.6.4 wie R sort.int: NA/NaN entfallen
         br = br[_stable_argsort(br, false, false)]
         nb = length(br)
+        length(unique(_z0.(br))) < length(br) && error("'breaks' are not unique")
     end
-    length(unique(_z0.(br))) < length(br) && error("'breaks' are not unique")
     codes_only = false
     if labels === nothing
         ok = false

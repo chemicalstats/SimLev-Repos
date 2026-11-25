@@ -7,17 +7,17 @@
 //   volatility close: r = log1p((x_t - x_{t-1}) / x_{t-1}) (= log(x_t / x_{t-1}), genau auch für kleine Renditen), sqrt(ppy) * SD(r) über n Renditen (Stichprobe, zwei Durchgänge wie
 //             indicator_rolling "sd"); ewma: v_1 = r_1^2, v_t = (1 - lambda) r_t^2 + lambda v_{t-1} (RiskMetrics 1996
 //             Tab. 5.3 und Gl. 5.3, Mittel 0; Rechnung wie indicator_ma "ema" mit lambda und start = "first"),
-//             sqrt(ppy) * sqrt(v); chaikin (eigene Abwandlung auf Schlusskursen, Formelblatt §1.17): E = EMA_n(|dx|) mit
+//             sqrt(ppy) * sqrt(v); chaikin (eigene Abwandlung auf Schlusskursen): E = EMA_n(|dx|) mit
 //             Start über die ersten n Änderungen, (E_t - E_{t-roc_n}) / E_{t-roc_n} (E_{t-roc_n} = 0: NA, Sonderfallliste 20.7).
 //             output = "percentile": Perzentilrang (ties half, current include, 0 ... 100) der Volatilität über
 //             regime_n Handelstage bzw. ohne regime_n über alle bisherigen Werte des Abschnitts (expandierend)
-//   atr       tr: |dx| (True Range auf Schlusskursen, Katalog §3.1 R1); atr: Wilder-Glättung von |dx| (wie
+//   atr       tr: |dx| (True Range auf Schlusskursen, R1); atr: Wilder-Glättung von |dx| (wie
 //             indicator_ma "wilder", Start Mittel der ersten n), natr: atr / x (Anteil)
 //   bands     bollinger: Mitte MA_n, Band +- k SD_n (Population, Bollinger 2001); keltner: Mitte MA_n, Band +- k ATR
 //             (atr_n, NULL = n); donchian: max_n, min_n, Mitte (oben + unten) / 2; envelope: Mitte MA_n, Band
 //             Mitte (1 +- k). lag: Band aus den Zeilen bis t - lag (Handelstage); pctb = (x - unten) / (oben - unten)
 //             (Breite 0: 0.5, Sonderfallliste 22.1); width = (oben - unten) / Mitte (Mitte <= 0: NA, 22.3)
-//   stop      chandelier: max_n x - k ATR_n (lange Seite, LeBeau, Formelblatt §1.18); supertrend (Seban, Formelblatt
+//   stop      chandelier: max_n x - k ATR_n (lange Seite, LeBeau); supertrend (Seban, Formelblatt
 //             §1.11): BU = x + k ATR, BL = x - k ATR; U = BU, wenn BU < U_{t-1} oder x_{t-1} > U_{t-1}, sonst U_{t-1};
 //             L = BL, wenn BL > L_{t-1} oder x_{t-1} < L_{t-1}, sonst L_{t-1}; aufwärts Stopp L, Umkehr bei x <= L;
 //             abwärts Stopp U, Umkehr bei x >= U (Umkehr bei Gleichheit nur mit ATR_t > 0:
@@ -27,8 +27,8 @@
 //
 // Quellen: J.P. Morgan/Reuters (1996), RiskMetrics – Technical Document, 4. Aufl.; Wilder, J. W. (1978), New Concepts
 // in Technical Trading Systems; Bollinger, J. (2001), Bollinger on Bollinger Bands; Keltner, C. W. (1960), How to Make
-// Money in Commodities (moderne Form nach TTR/TA-Lib); Donchian (Katalog §5.D); LeBeau, C. (Chandelier Exit, nach
-// Elder 2002, sekundär); Seban, O. (Supertrend, sekundär über ta-lib.org); Katalog p165 IND §3, §5.D; Formelblatt
+// Money in Commodities (moderne Form nach TTR/TA-Lib); Donchian; LeBeau, C. (Chandelier Exit, nach
+// Elder 2002, sekundär); Seban, O. (Supertrend, sekundär über ta-lib.org); , §5.D; Formelblatt
 // p166/I0 §1.11, §1.17, §1.18. Eigene Umsetzung.
 #ifndef SIMLEV_INDICATOR_VOL_H
 #define SIMLEV_INDICATOR_VOL_H
@@ -81,7 +81,7 @@ static void ind_volatility(int method, const double* x, int64_t len, int64_t n, 
     s0 = s + roc_n + 1;
   } else {
     std::vector<double> r((std::size_t) L), w((std::size_t) L);
-    for (int64_t i = 0; i < L; ++i) r[(std::size_t) i] = std::log1p((x[i + 1] - x[i]) / x[i]);   // genau nahe 0
+    ind_ret_(L, x + 1, 1, x, 1, SL_RET_LOG1P, r.data());   // log1p((x[i + 1] - x[i]) / x[i]), genau nahe 0
     const double sp = std::sqrt(ppy);
     if (method == IND_VOLATILITY_CLOSE) {
       if (L < n) return;

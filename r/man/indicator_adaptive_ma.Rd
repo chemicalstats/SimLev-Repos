@@ -40,11 +40,10 @@ bei einer Tabelle \code{<spalte>.mama}, \code{<spalte>.fama}.
   \eqn{\alpha = \exp(-4.6 (D - 1))} auf \eqn{[0.01, 1]}, \eqn{FRAMA_t = \alpha C_t + (1 - \alpha) FRAMA_{t-1}}. Ehlers
   nimmt Hoch und Tief; hier Schlusskurse (dann kann \eqn{D < 1} sein, \eqn{\alpha} wird auf 1 begrenzt). Start mit dem
   Kurs der Zeile \eqn{n}, \code{NA} vorn \eqn{n}.
-\item \code{"mama"} (Ehlers 2001): MESA Adaptive Moving Average. Der Hilbert-Kern misst Phase und Zykluslänge
-  (Formelblatt §1.2); \eqn{\alpha = fast\_limit / \Delta Phase} (Phasenänderung in Grad, mindestens 1), mindestens
+\item \code{"mama"} (Ehlers 2001): MESA Adaptive Moving Average. Der Hilbert-Kern misst Phase und Zykluslänge; \eqn{\alpha = fast\_limit / \Delta Phase} (Phasenänderung in Grad, mindestens 1), mindestens
   \code{slow_limit}; \eqn{MAMA_t = \alpha C_t + (1 - \alpha) MAMA_{t-1}},
   \eqn{FAMA_t = 0.5 \alpha MAMA_t + (1 - 0.5 \alpha) FAMA_{t-1}}.
-\item \code{"ehlers"} (Instantaneous Trendline, Ehlers 2001; Fassung mit dem Hilbert-Zyklus, Formelblatt D3): Mittel
+\item \code{"ehlers"} (Instantaneous Trendline, Ehlers 2001; Fassung mit dem Hilbert-Zyklus): Mittel
   der Kurse über die gemessene Zykluslänge (\eqn{\lfloor SmoothPeriod + 0.5 \rfloor} Zeilen), mit den Gewichten 4, 3,
   2, 1 über die letzten vier Werte geglättet.
 }
@@ -59,9 +58,9 @@ Festlegung wie bei KAMA; Ehlers startet mit 0). Ausgegeben wird erst nach dem R�
 \tabular{lllllll}{
   \strong{method} \tab \strong{n} \tab \strong{fast} \tab \strong{slow} \tab \strong{fast_limit} \tab \strong{slow_limit} \tab \strong{Quelle} \cr
   "kama" \tab 10 (Erfinder) \tab 2 (Erfinder) \tab 30 (Erfinder) \tab – \tab – \tab Kaufman 1995 (TT98) \cr
-  "frama" \tab 16 (Erfinder) \tab – \tab – \tab – \tab – \tab Ehlers 2005 (Formelblatt §1.1) \cr
-  "mama" \tab – \tab – \tab – \tab 0.5 (Erfinder) \tab 0.05 (Erfinder) \tab Ehlers 2001 (Formelblatt §1.2) \cr
-  "ehlers" \tab – \tab – \tab – \tab – \tab – \tab Ehlers 2001 (Instantaneous Trendline, Formelblatt §1.7) \cr
+  "frama" \tab 16 (Erfinder) \tab – \tab – \tab – \tab – \tab Ehlers 2005 \cr
+  "mama" \tab – \tab – \tab – \tab 0.5 (Erfinder) \tab 0.05 (Erfinder) \tab Ehlers 2001 \cr
+  "ehlers" \tab – \tab – \tab – \tab – \tab – \tab Ehlers 2001 (Instantaneous Trendline) \cr
 }
 Bereiche: n: ganze Zahl ≥ 1 (kama); ganze Zahl ≥ 2 (frama); fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; fast_limit: Zahl > 0 und ≤ 1; slow_limit: Zahl > 0 und ≤ 1.
 % indikatoren.tsv: Ende indicator_adaptive_ma

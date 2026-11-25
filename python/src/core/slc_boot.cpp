@@ -64,6 +64,23 @@
 #include <float.h>
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto BOOT_L_MIN = 1.0;
+static constexpr auto STATDIST_IT_MAX = 2000;
+static constexpr auto STATDIST_TOL = 1e-12;
+static constexpr auto WILD_P_HALB = 0.5;
+static constexpr auto MSB_ZEILENSUMME_TOL = 1e-6;
+static constexpr auto MSB_TVTP_TOL = 1e-12;
+static constexpr auto MSB_LOG_START = -1e300;
+static constexpr auto MSB_X_MAX = 10.0;
+static constexpr auto MSB_X_MIN = -0.99;
+static constexpr auto MSB_TRANS_MIN = 1e-10;
+static constexpr auto ROLLVOL_TAGE_MAX = 1e9;
+static constexpr auto ROLLVOL_TAGE_MIN = 1.0;
+static constexpr auto RESET_V_MAX = 2.0;
+
 
 #define VFLOOR 1e-14
 
@@ -114,7 +131,7 @@ int sl_boot_idx_stationary(sl_ctx *cx, sl_rng *r, int n_src, int n_out, double L
     int i = 0, len, start, t, st;
     if (n_src < 1) return sl_fail(cx, SL_EARG, "Keine Quellzeilen");
     /* seit 1.6.4: L endlich; bis 1.6.3 ergab L = Inf (int) NaN und einen Ganzzahlueberlauf */
-    if (!(L >= 1.0 && L <= DBL_MAX)) return sl_fail(cx, SL_EARG, "L muss eine endliche Zahl >= 1 sein");
+    if (!(L >= BOOT_L_MIN && L <= DBL_MAX)) return sl_fail(cx, SL_EARG, "L muss eine endliche Zahl >= 1 sein");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
     p = 1.0 / L;
     while (i < n_out) {
@@ -139,18 +156,19 @@ static void stationary_dist(int K, const double *P, double *pi, double *nw)
     int it, i, j;
     if (sl_markov_stat_exact(K, P, pi)) return;
     for (j = 0; j < K; j++) pi[j] = 1.0 / K;
-    for (it = 0; it < 2000; it++) {
-        double s = 0.0, diff = 0.0;
-        for (j = 0; j < K; j++) { nw[j] = 0.0; for (i = 0; i < K; i++) nw[j] += pi[i] * P[i + K * j]; s += nw[j]; }
+    for (it = 0; it < STATDIST_IT_MAX; it++) {
+        slc_sum s = 0.0, diff = 0.0;
+        for (j = 0; j < K; j++) { slc_sum t = 0.0; for (i = 0; i < K; i++) t += pi[i] * P[i + K * j]; nw[j] = t; s += nw[j]; }
         for (j = 0; j < K; j++) { nw[j] /= s; diff += fabs(nw[j] - pi[j]); }
         memcpy(pi, nw, (size_t) K * sizeof(double));
-        if (diff < 1e-12) break;
+        if (diff < STATDIST_TOL) break;
     }
 }
 
 static int draw_from(sl_rng *r, const double *p, int K)
 {
-    double u = sl_unif01(r), c = 0.0;
+    double u = sl_unif01(r);
+    slc_sum c = 0.0;
     int k;
     for (k = 0; k < K; k++) { c += p[k]; if (u <= c) return k; }
     return K - 1;
@@ -160,7 +178,8 @@ int sl_boot_idx_regime(sl_ctx *cx, sl_rng *r, int n, const int32_t *regimes, int
                        const double *trans, int n_out, int32_t *idx)
 {
     int *cnt, *off, *pool, i, k, t, cur;
-    double *pi, *nw, *row, s = 0.0;
+    double *pi, *nw, *row;
+    slc_sum s = 0.0;
     if (K < 1) return sl_fail(cx, SL_EARG, "Übergangsmatrix ist leer");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
     if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");   /* seit 1.6.4 eigene Meldung */
@@ -227,10 +246,10 @@ int sl_boot_wild(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, int typ
     if (n < 1) return sl_fail(cx, SL_ESMALL, "Keine Quellzeilen");
     mu = (double *) malloc(((size_t) k + 1) * sizeof(double));
     if (mu == NULL) return sl_fail(cx, SL_ENOMEM, "Bootstrap: kein Speicher");
-    for (j = 0; j < k; j++) { double s = 0; for (i = 0; i < n; i++) s += ret[i + (size_t) n * j]; mu[j] = s / n; }
+    for (j = 0; j < k; j++) mu[j] = slc_mean_ix(n, ret + (size_t) n * j, NULL);   /* Mittelregel */
     for (i = 0; i < n; i++) {
         double w;
-        if (type == 0) w = (sl_unif01(r) < 0.5) ? -1.0 : 1.0;
+        if (type == 0) w = (sl_unif01(r) < WILD_P_HALB) ? -1.0 : 1.0;
         else if (type == 1) w = (sl_unif01(r) < mp) ? mneg : mpos;
         else {
             st = sl_rnorm(cx, r, 1, 0.0, 1.0, &w);
@@ -242,52 +261,146 @@ int sl_boot_wild(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, int typ
     return SL_OK;
 }
 
+int sl_boot_reset_check(sl_ctx *cx, int n, int k, const double *ret, double *mu, int *code, int *row, int *col)
+{
+    int t, j;
+    *code = 0; *row = 0; *col = 0;
+    if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");
+    if (k < 0) return sl_fail(cx, SL_EARG, "k muss >= 0 sein");
+    for (j = 0; j < k; j++) {
+        const double m = n > 0 ? slc_mean_ix(n, ret + (size_t) n * j, NULL) : 0.0;   /* Mittelregel */
+        if (mu) mu[j] = m;
+        for (t = 0; t < n && *code == 0; t++) {
+            const double v = ret[t + (size_t) n * j];
+            if (v >= RESET_V_MAX) { *code = 1; *row = t + 1; *col = j + 1; }
+            else if (!(2.0 * m - v > 0.0)) { *code = 2; *row = t + 1; *col = j + 1; }
+        }
+    }
+    return SL_OK;
+}
+
 int sl_boot_reset(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, double p_break, double *out)
 {
-    int t, j, flipped = 0;
+    int t, j, flipped = 0, code, row, col, st;
+    double *mu;
     if (!(p_break >= 0.0 && p_break <= 1.0)) return sl_fail(cx, SL_EARG, "p_break muss in [0, 1] liegen");
     /* seit 1.6.4: bis 1.6.3 meldete der Kern bei n < 0 bzw. k < 0 Erfolg, ohne out zu beschreiben */
     if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");
     if (k < 0) return sl_fail(cx, SL_EARG, "k muss >= 0 sein");
+    mu = (double *) malloc(((size_t) k + 1) * sizeof(double));
+    if (mu == NULL) return sl_fail(cx, SL_ENOMEM, "Bootstrap: kein Speicher");
+    /* seit 1.6.7: Spiegelung um das Spaltenmittel mu (2 mu - v) statt um 1 (2 - v; die Pfade verloren die Drift der
+       Daten); eine Bruttorendite >= 2 oder ein Spiegelbild <= 0 ist ein Fehler (bis 1.6.6 still verworfene Pfade) */
+    if ((st = sl_boot_reset_check(cx, n, k, ret, mu, &code, &row, &col)) != SL_OK) { free(mu); return st; }
+    if (code) {
+        free(mu);
+        return sl_fail(cx, SL_EARG, "reset: Bruttorendite in Zeile %d, Spalte %d %s", row, col,
+                       code == 1 ? "ist >= 2 (Tagesrendite ab +100 %)" : "ergibt gespiegelt einen Wert <= 0");
+    }
     for (t = 0; t < n; t++) {
         if (sl_unif01(r) < p_break) flipped = !flipped;
         for (j = 0; j < k; j++) {
             const double v = ret[t + (size_t) n * j];
-            out[t + (size_t) n * j] = flipped ? 2.0 - v : v;
+            out[t + (size_t) n * j] = flipped ? 2.0 * mu[j] - v : v;
         }
     }
+    free(mu);
     return SL_OK;
 }
 
 /* GPD-Ziehung per Inversion */
 static double rgpd(sl_rng *r, double scale, double shape)
 {
-    const double u = sl_unif01(r), lu = log(u), x = -shape * lu;
+    const double u = sl_unif01(r), lu = sl_log(u), x = -shape * lu;
     /* seit 1.6.5: Grenzfall nur bei shape = 0 oder unterlaufendem shape log u (bis 1.6.4 schon
      * bei |shape| < 1e-10, relativer Fehler bis 1.8e-9) */
     if (shape == 0.0 || fabs(x) < DBL_MIN) return -scale * lu;
-    return scale * expm1(x) / shape;
+    return scale * sl_expm1(x) / shape;
 }
 
-int sl_boot_evt(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, int base, int n_out,
+/* Randtage einer Seite aufsteigend nach der Überschreitung (gleiche Werte in der Reihenfolge des Pools) */
+typedef struct { double x; int pos; int32_t id; } evt_rand;
+
+static int evt_cmp(const void *a, const void *b)
+{
+    const evt_rand *p = (const evt_rand *) a, *q = (const evt_rand *) b;
+    if (p->x < q->x) return -1;
+    if (p->x > q->x) return 1;
+    return (p->pos > q->pos) - (p->pos < q->pos);
+}
+
+static int evt_sort(int m, const int32_t *pool, const double *ret, int base, int n, double thresh, int left,
+                    double *ex, int32_t *ord)
+{
+    int i;
+    evt_rand *w;
+    if (m == 0) return SL_OK;
+    w = (evt_rand *) malloc((size_t) m * sizeof(evt_rand));
+    if (w == NULL) return SL_ENOMEM;
+    for (i = 0; i < m; i++) {
+        const double v = ret[(pool[i] - 1) + (size_t) n * base];
+        w[i].x = left ? thresh - v : v - thresh;
+        w[i].pos = i; w[i].id = pool[i];
+    }
+    qsort(w, (size_t) m, sizeof(evt_rand), evt_cmp);
+    for (i = 0; i < m; i++) { ex[i] = w[i].x; ord[i] = w[i].id; }
+    free(w);
+    return SL_OK;
+}
+
+/* Randtag mit der Überschreitung, die der gezogenen am nächsten liegt; bei gleichem Abstand der mit der kleineren
+ * Überschreitung, bei gleichen Überschreitungen der erste im Pool */
+static int evt_naechster(int m, const double *ex, const int32_t *ord, double x)
+{
+    int lo = 0, hi = m, c;
+    while (lo < hi) { const int mid = lo + (hi - lo) / 2; if (ex[mid] < x) lo = mid + 1; else hi = mid; }
+    if (lo >= m) c = m - 1;
+    else if (lo == 0) c = 0;
+    else c = (x - ex[lo - 1] <= ex[lo] - x) ? lo - 1 : lo;
+    while (c > 0 && ex[c - 1] == ex[c]) c--;
+    return ord[c];
+}
+
+int sl_boot_evt(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, int base, int joint, int n_out,
                 double p_l, double thresh_l, double scale_l, double shape_l, int nl, const int32_t *pool_l,
                 double p_r, double thresh_r, double scale_r, double shape_r, int nr, const int32_t *pool_r,
                 int nb, const int32_t *bulk_idx, double *out, int32_t *idx)
 {
     int t, c, st;
+    double *ex = NULL;
+    int32_t *ord = NULL;
     if (nb == 0) return sl_fail(cx, SL_EARG, "Keine Bulk-Beobachtungen");
     if (base < 0 || base >= k) return sl_fail(cx, SL_EARG, "interner Fehler: Basisreihe außerhalb 0 ... %d", k - 1);
+    if (joint != 0 && joint != 1) return sl_fail(cx, SL_EARG, "interner Fehler: joint muss 0 oder 1 sein");
     if ((st = check_idx(cx, nl, pool_l, n, "pool_l")) != SL_OK) return st;
     if ((st = check_idx(cx, nr, pool_r, n, "pool_r")) != SL_OK) return st;
     if ((st = check_idx(cx, nb, bulk_idx, n, "bulk_idx")) != SL_OK) return st;
+    /* seit 1.6.7 mit mehreren Reihen: der Randtag ist der historische Tag mit der Überschreitung, die der gezogenen am
+       nächsten liegt (bis 1.6.6 ein zufälliger Randtag, gleich wie stark die gezogene Krise ist); die übrigen Reihen
+       kommen mit joint unverändert aus diesem Tag, sonst über das Verhältnis zur Basisreihe. Eine Reihe: Randtag
+       zufällig wie bisher (nur für Zusatzreihen und Quellzeilen). */
+    if (k > 1 && nl + nr > 0) {
+        ex = (double *) malloc(((size_t) nl + nr) * sizeof(double));
+        ord = (int32_t *) malloc(((size_t) nl + nr) * sizeof(int32_t));
+        if (ex == NULL || ord == NULL) { free(ex); free(ord); return sl_fail(cx, SL_ENOMEM, "Bootstrap: kein Speicher"); }
+        if (evt_sort(nl, pool_l, ret, base, n, thresh_l, 1, ex, ord) != SL_OK ||
+            evt_sort(nr, pool_r, ret, base, n, thresh_r, 0, ex + nl, ord + nl) != SL_OK) {
+            free(ex); free(ord);
+            return sl_fail(cx, SL_ENOMEM, "Bootstrap: kein Speicher");
+        }
+    }
     for (t = 0; t < n_out; t++) {
         const double u = sl_unif01(r);
         const int left = (u < p_l), right = (!left && p_r > 0 && u < p_l + p_r);
         if ((left && nl > 0) || (right && nr > 0)) {
-            const double rb = left ? thresh_l - rgpd(r, scale_l, shape_l) : thresh_r + rgpd(r, scale_r, shape_r);
-            const int j = left ? pool_l[draw_int(r, nl)] - 1 : pool_r[draw_int(r, nr)] - 1;
+            const double x = left ? rgpd(r, scale_l, shape_l) : rgpd(r, scale_r, shape_r);
+            const double rb = left ? thresh_l - x : thresh_r + x;
+            int j;
+            if (ex == NULL) j = left ? pool_l[draw_int(r, nl)] - 1 : pool_r[draw_int(r, nr)] - 1;
+            else j = (left ? evt_naechster(nl, ex, ord, x) : evt_naechster(nr, ex + nl, ord + nl, x)) - 1;
             for (c = 0; c < k; c++)
-                out[t + (size_t) n_out * c] = (c == base) ? rb : rb * ret[j + (size_t) n * c] / ret[j + (size_t) n * base];
+                out[t + (size_t) n_out * c] = (c == base) ? rb :
+                    (joint ? ret[j + (size_t) n * c] : rb * ret[j + (size_t) n * c] / ret[j + (size_t) n * base]);
             idx[t] = j + 1;
         } else {
             const int j = bulk_idx[draw_int(r, nb)] - 1;
@@ -295,6 +408,7 @@ int sl_boot_evt(sl_ctx *cx, sl_rng *r, int n, int k, const double *ret, int base
             idx[t] = j + 1;
         }
     }
+    free(ex); free(ord);
     return SL_OK;
 }
 
@@ -320,6 +434,12 @@ static int cross_init(sl_ctx *cx, cross_state *cs, int m, int n_src, int k, int 
         if (cols[c] < 0 || cols[c] >= k || cols[c] == base) {
             free(cs->s2);
             return sl_fail(cx, SL_EARG, "interner Fehler: Spalte der Kopplung außerhalb 0 ... %d", k - 1);
+        }
+        /* seit 1.6.7: Varianzparameter und Startvarianz > 0 (bis 1.6.6 lief eine gekoppelte Reihe mit Startvarianz 0
+           nach einer Randlösung der Schätzung ohne eigene Streuung) */
+        if (!(om[c] > 0.0) || !(s2_init[c] > 0.0)) {
+            free(cs->s2);
+            return sl_fail(cx, SL_EARG, "interner Fehler: gekoppelte Reihe %d mit omega oder Startvarianz <= 0", c + 1);
         }
         cs->s2[c] = s2_init[c];
         cs->eps[c] = 0.0;
@@ -390,7 +510,7 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, c
                      int32_t *idx, int32_t *regime)
 {
     cross_state cs;
-    double *pr, s2, eps = 0.0, prev = 0.0;
+    double *pr, *h, *H0, V = 0.0, eps = 0.0, prev = 0.0;
     int i, j, t, st, rg, tvtp = 0;
     if (K < 1) return sl_fail(cx, SL_EARG, "Anzahl Regime muss >= 1 sein");
     if (base < 0 || base >= k) return sl_fail(cx, SL_EARG, "interner Fehler: Basisreihe außerhalb 0 ... %d", k - 1);
@@ -400,51 +520,59 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, c
     if (!slc_all_finite(K, stat_prob)) return sl_fail(cx, SL_ENONFINITE, "stat_prob enthält nicht endliche Werte");
     if (!slc_all_finite(K, omega)) return sl_fail(cx, SL_ENONFINITE, "omega enthält nicht endliche Werte");
     for (i = 0; i < K; i++) {
-        double rs = 0;
+        slc_sum rs = 0.0;
         for (j = 0; j < K; j++) rs += trans[i + K * j];
-        if (fabs(rs - 1.0) > 1e-6) return sl_fail(cx, SL_EARG, "Zeile %d der Uebergangsmatrix summiert nicht auf 1", i + 1);
+        if (fabs(rs - 1.0) > MSB_ZEILENSUMME_TOL) return sl_fail(cx, SL_EARG, "Zeile %d der Uebergangsmatrix summiert nicht auf 1", i + 1);
         if (!(unc_var[i] > 0)) return sl_fail(cx, SL_EARG, "unc_var[%d] <= 0", i + 1);
     }
     if (pool_off[0] != 0) return sl_fail(cx, SL_EARG, "interner Fehler: Grenzen der Regime-Pools");
     for (i = 0; i < K; i++) if (pool_off[i + 1] < pool_off[i]) return sl_fail(cx, SL_EARG, "interner Fehler: Grenzen der Regime-Pools");
     if ((st = check_idx(cx, pool_off[K], pool_idx, n_src, "pools")) != SL_OK) return st;
     if (pool_off[K] == 0) return sl_fail(cx, SL_EARG, "Keine Beobachtungen in den Regime-Pools");
-    for (i = 0; i < K; i++) for (j = 0; j < K; j++) if (fabs(delta[i + K * j]) > 1e-12) tvtp = 1;
-    pr = (double *) malloc((size_t) K * sizeof(double));
+    for (i = 0; i < K; i++) for (j = 0; j < K; j++) if (fabs(delta[i + K * j]) > MSB_TVTP_TOL) tvtp = 1;
+    pr = (double *) malloc(((size_t) K * K + 2 * (size_t) K) * sizeof(double));
     if (pr == NULL) return sl_fail(cx, SL_ENOMEM, "Bootstrap: kein Speicher");
+    h = pr + K; H0 = h + K;
     if ((st = cross_init(cx, &cs, m, n_src, k, base, cross_cols, cmu, com, cal, cbe, cratio, cs2, z_cross)) != SL_OK) {
         free(pr);
         return st;
     }
+    /* seit 1.6.7: das geschätzte Modell (Haas, Mittnik, Paolella 2004) mit K parallelen Varianzpfaden, die alle mit
+       demselben Schock fortgeschrieben werden; der Pfad des aktuellen Regimes bestimmt die Rendite. Start im
+       stationären Zustand: h_k = E[h_k | Start-Regime] (sl_msgarch_uncvar; ohne stationäre Lösung unc_var je Regime).
+       Bis 1.6.6 ein einziger Varianzpfad mit Glättung 0,5/0,5 beim Regimewechsel und der Ein-Regime-Langfristvarianz. */
+    if (!sl_msgarch_uncvar(K, trans, stat_prob, omega, alpha, beta, gamma, H0, &V))
+        for (j = 0; j < K; j++) for (i = 0; i < K; i++) H0[j + (size_t) K * i] = unc_var[i];
     rg = draw_from(r, stat_prob, K);
-    s2 = unc_var[rg];
+    for (i = 0; i < K; i++) h[i] = H0[rg + (size_t) K * i];
     for (t = 0; t < n_out; t++) {
         double ind, sig, mm, ex, rb;
         int g, ts;
         if (t > 0) {
             const int old = rg;
             if (tvtp) {
-                double x = s2 / unc_var[old] - 1.0, mx = -1e300, se = 0.0;
-                if (x > 10.0) x = 10.0;
-                if (x < -0.99) x = -0.99;
+                double x = h[old] / unc_var[old] - 1.0, mx = MSB_LOG_START;
+                slc_sum se = 0.0;
+                if (x > MSB_X_MAX) x = MSB_X_MAX;
+                if (x < MSB_X_MIN) x = MSB_X_MIN;
                 for (j = 0; j < K; j++) {
-                    const double b = trans[old + K * j] > 1e-10 ? trans[old + K * j] : 1e-10;
-                    pr[j] = log(b) + delta[old + K * j] * x;
+                    const double b = trans[old + K * j] > MSB_TRANS_MIN ? trans[old + K * j] : MSB_TRANS_MIN;
+                    pr[j] = sl_log(b) + delta[old + K * j] * x;
                     if (pr[j] > mx) mx = pr[j];
                 }
-                for (j = 0; j < K; j++) { pr[j] = exp(pr[j] - mx); se += pr[j]; }
+                for (j = 0; j < K; j++) { pr[j] = sl_exp(pr[j] - mx); se += pr[j]; }
                 for (j = 0; j < K; j++) pr[j] /= se;
             } else {
                 for (j = 0; j < K; j++) pr[j] = trans[old + K * j];
             }
             rg = draw_from(r, pr, K);
-            if (rg != old) s2 = 0.5 * s2 + 0.5 * unc_var[rg];     /* Varianz-Glättung beim Regimewechsel */
+            ind = (eps < 0.0) ? 1.0 : 0.0;
+            for (i = 0; i < K; i++) {
+                h[i] = omega[i] + (alpha[i] + gamma[i] * ind) * eps * eps + beta[i] * h[i];
+                if (h[i] < VFLOOR) h[i] = VFLOOR;
+            }
         }
-        ind = (eps < 0.0) ? 1.0 : 0.0;
-        /* seit 1.6.5: erster Tag mit der unbedingten Varianz des Start-Regimes (bis 1.6.4 fortgeschrieben) */
-        if (t > 0) s2 = omega[rg] + (alpha[rg] + gamma[rg] * ind) * eps * eps + beta[rg] * s2;
-        if (s2 < VFLOOR) s2 = VFLOOR;
-        sig = sqrt(s2);
+        sig = sqrt(h[rg] < VFLOOR ? VFLOOR : h[rg]);
         g = rg;
         if (pool_off[g + 1] == pool_off[g]) for (i = 0; i < K; i++) if (pool_off[i + 1] > pool_off[i]) { g = i; break; }
         ts = pool_idx[pool_off[g] + draw_int(r, pool_off[g + 1] - pool_off[g])] - 1;
@@ -465,12 +593,15 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, c
 /* ── ohne Zufall ── */
 
 /* Volatilität der Zeilen s ... i (Nettorenditen x - 1) in zwei Durchgängen: Mittel, dann die Summe der
- * Abweichungsquadrate mit Korrekturglied (korrigierter Zweipass, Chan, Golub, LeVeque 1983) */
+ * Abweichungsquadrate mit Korrekturglied (korrigierter Zweipass, Chan, Golub, LeVeque 1983); seit 1.6.7 fehlend,
+ * wenn ein Wert im Fenster nicht endlich ist (bis 1.6.6 still 0) */
 static double roll_vol_span(const double *x, int s, int i)
 {
     const int cnt = i - s + 1;
-    double sum = 0.0, m, sd = 0.0, sq = 0.0, q;
+    slc_sum sum = 0.0, sd = 0.0, sq = 0.0;   /* Mittel ohne Korrekturschritt: das Chan-Glied korrigiert */
+    double m, q;
     int j;
+    for (j = s; j <= i; j++) if (!isfinite(x[j])) return slc_na_real();
     if (cnt <= 1) return 0.0;
     for (j = s; j <= i; j++) sum += x[j] - 1.0;
     m = sum / cnt;
@@ -496,7 +627,7 @@ int sl_rolling_vol(sl_ctx *cx, int n, const double *x, int window, double *vol)
 int sl_rolling_vol_days(sl_ctx *cx, int n, const double *x, const double *day, double days, double *vol)
 {
     int i, s = 0;
-    if (!(days >= 1.0 && days <= 1e9)) return sl_fail(cx, SL_EARG, "days muss eine Zahl >= 1 sein");
+    if (!(days >= ROLLVOL_TAGE_MIN && days <= ROLLVOL_TAGE_MAX)) return sl_fail(cx, SL_EARG, "days muss eine Zahl >= 1 sein");
     for (i = 0; i < n; i++) {
         if (!isfinite(day[i]) || (i > 0 && !(day[i] > day[i - 1])))
             return sl_fail(cx, SL_EARG, "interner Fehler: Datum der Zeilen nicht streng aufsteigend");
@@ -513,6 +644,10 @@ int sl_assign_regimes(sl_ctx *cx, int n, const double *vol, int nth, const doubl
     const int K = nth - 1;
     int i, k;
     if (K < 1) return sl_fail(cx, SL_EARG, "mindestens zwei Schwellen");
+    /* seit 1.6.7: fehlende Volatilität ist ein Fehler (bis 1.6.6 still im höchsten Regime) */
+    for (i = 0; i < n; i++)
+        if (isnan(vol[i]))
+            return sl_fail(cx, SL_ENONFINITE, "Regime: Volatilität in Zeile %d fehlt (Lücke in den Renditen)", i + 1);
     for (i = 0; i < n; i++) {
         reg[i] = K;
         for (k = 0; k < K; k++) if (vol[i] >= thresh[k] && vol[i] < thresh[k + 1]) { reg[i] = k + 1; break; }
@@ -530,7 +665,7 @@ int sl_estimate_trans_mat(sl_ctx *cx, int n, const int32_t *regimes, int K, doub
         if (a >= 0 && a < K && b >= 0 && b < K) P[a + K * b] += 1.0;
     }
     for (i = 0; i < K; i++) {
-        double s = 0.0;
+        slc_sum s = 0.0;
         for (j = 0; j < K; j++) { P[i + K * j] += alpha; s += P[i + K * j]; }
         /* seit 1.6.5: Zeile ohne Übergang (nur mit alpha = 0) gleichverteilt statt NaN */
         for (j = 0; j < K; j++) P[i + K * j] = s > 0.0 ? P[i + K * j] / s : 1.0 / K;

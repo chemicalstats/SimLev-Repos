@@ -1,4 +1,4 @@
-"""Backtest-Engine (R: ``simulation()`` aus SimLev 0.5.0): Einstieg ``simulation()``.
+"""Backtest-Engine (R: ``simulation()``): Einstieg ``simulation()``.
 
 Die Struktur folgt den Phasen des R-Pakets (``simulation.R``, ``sim_base.R``, ``sim_validate.R``,
 ``sim_prepare.R``, ``sim_engine.R``, ``sim_evaluate.R``) und der Julia-Engine (``engine.jl``,
@@ -37,12 +37,14 @@ from ._sim_phases import (
     _sim_build_calendar,
     _sim_build_state,
     _sim_check_inputs,
+    _sim_nohandel_raster,
     _sim_prepare_data,
 )
 from . import _ext
 from ._sim_engine import _REP_KEYS, _engine_reports, _sim_engine_finish, _sim_engine_input
 from . import _sim_blocks as _blocks
-from ._pruefen import chk_scalar
+from ._pruefen import chk_msg, chk_num1, chk_scalar
+from ._r.rformat import r_format1
 from ._sim_evaluate import (
     _sim_compact_trades,
     _sim_evaluate,
@@ -76,21 +78,10 @@ class _CostsDefault:
 _SIM_COSTS = _CostsDefault()
 
 
-def simulation(
-    data: Any,
-    strategy: Mapping[str, Mapping[str, Any]],
-    *,
-    start_value: float = 10000,
-    costs: Any = _SIM_COSTS,
-    dca: Any = None,
-    rebalance: Any = None,
-    splits: Any = None,
-    tax: Any = None,
-    risk_free: float | str | None = 0,
-    fractions: bool = True,
-    liquidate: bool = False,
-    details: bool = False,
-):
+def simulation(data: Any, strategy: Mapping[str, Mapping[str, Any]], start_value: float = 10000, *,
+               costs: Any = _SIM_COSTS, dca: Any = None, rebalance: Any = None, splits: Any = None, tax: Any = None,
+               risk_free: float | str | None = 0, fractions: bool = True, liquidate: bool = False,
+               details: bool = False, cash_rate: float | None = 0):
     """Portfolio-Simulation (Backtest) mit Bausteinen (Anhang C).
 
     Backtestet eine oder mehrere Asset-Strategien auf historischen oder synthetischen Preisreihen. Die Engine
@@ -104,11 +95,13 @@ def simulation(
     Args:
         data: ``data.frame`` (``pandas.DataFrame``; nur Tabellen, ein ``dict`` von Spalten vorher mit
             ``pandas.DataFrame()`` umwandeln) mit täglichen Marktdaten. Pflichtfelder: ``date`` (Klasse ``Date``,
-            aufsteigend) und je eine Kursspalte pro Asset (Niveaus, keine Renditen; Name muss mit dem Asset-Namen in ``strategy``
+            aufsteigend, ab dem 01.01.0001) und je eine Kursspalte pro Asset (Niveaus, keine Renditen; Name muss mit dem Asset-Namen in ``strategy``
             übereinstimmen; für Fonds-Wrapper die Spalten der inneren Strategie, siehe Abschnitt „Fonds-Wrapper“).
             Optionale Spalten: Basiszins in Prozent (Spaltenname in ``tax_profile(base_rate = )``), Signalspalten
             (für ``trading = "signal"``; ``True``/``False`` oder ``0``/``1``, NA erlaubt, andere Zahlen sind ein
-            Fehler), Risk-Free-Reihe in Prozent p.a. (Name in ``risk_free``), logische Trigger- und numerische Gewichtsspalten für ``rebalance_plan(event_col, event_weight)``.
+            Fehler; seit 1.7.0 heißt NA kein Signal (mit Hinweis auf Spalte, Zahl und erstes Datum) und ``0``/``1``
+            wirkt wie ``False``/``True``: nie fortgeschrieben, nie rückwärts gefüllt, an aufgefüllten Tagen
+            ``False``), Risk-Free-Reihe in Prozent p.a. (Name in ``risk_free``), logische Trigger- und numerische Gewichtsspalten für ``rebalance_plan(event_col, event_weight)``.
             Fehlende Kalendertage werden automatisch per LOCF aufgefüllt (logische Spalten mit ``False``;
             seit 1.6.5 mit Hinweis nur, wenn eine Lücke länger als 5 Kalendertage ist);
             aufgefüllte Tage werden in ``filled`` markiert und aus Risikometriken ausgeschlossen. Trägt ``data``
@@ -116,10 +109,16 @@ def simulation(
             echten Kurs hat, ebenso als aufgefüllt (kein Handel, nicht in den Risikometriken). Passt die
             Zeilenzahl des Attributs nicht zu ``data`` (z. B. nach einer Zeilenauswahl der
             ``series_align()``-Ausgabe), wird es mit Warnung ignoriert; den Zeitraum daher mit ``series_align(...,
-            start =, end =)`` wählen.
+            start =, end =)`` wählen. Seit 1.7.0 gilt ohne (passendes) Attribut ``filled`` die Regel der
+            Indikatoren (``trading_days = "auto"``, siehe ``indicator_ma``): Hat ``data`` Sonntagszeilen
+            (Kalendertagsdaten), ist eine Zeile, an der kein Strategie-Asset einen neuen Kurs hat (Kurs wie in der
+            Vorzeile oder NA), ein aufgefüllter Tag (Wochenende, Feiertag), mit Hinweis auf ``series_align()``; bis
+            1.6.6 handelte die Simulation dort (auch samstags und sonntags). Echte Tage, an denen sich kein Kurs
+            ändert, zählen dann ebenfalls nicht. Ein Ereignis aus ``rebalance_plan(event_col)`` an einem
+            aufgefüllten Tag wird am nächsten Handelstag ausgeführt (bis 1.6.6 am Monatsende am vorigen).
             Seit 1.6.4 darf ``date`` keine Kategorie sein (vorher still in Text umgewandelt).
 
-            Eingabeprüfung: ``date`` als Text im Format ``"JJJJ-MM-TT"`` (oder Faktor) wird mit Hinweis in
+            Eingabeprüfung: ``date`` als Text im Format ``"JJJJ-MM-TT"`` wird mit Hinweis in
             ``Date`` umgewandelt; unsortierte Zeilen werden mit Hinweis aufsteigend sortiert; doppelte Daten und
             doppelte Spaltennamen führen zu einem Fehler. Kurse müssen positiv sein (``<= 0`` oder unendlich:
             Fehler) und seit 1.6.4 zwischen 1e-100 und 1e100 liegen (sonst Fehler). Einzelne fehlende Kurse (``NA``) werden mit Hinweis per LOCF gefüllt; sind in einer Zeile
@@ -176,6 +175,16 @@ def simulation(
             finden kein Rebalancing und keine Sparrate statt, auch wenn ein Termin von einem aufgefüllten Tag
             dorthin verschoben wurde. Standard: ``False``.
         details: Logisch. Detaillierte Steuer-/Trade-Ausgaben auf der Konsole? Standard: ``False``.
+        cash_rate:
+            Zins auf Geld im Depot in Prozent p. a. (seit 1.7.0; Prozent-Konvention wie ``risk_free``, Zahlen
+            über 0 und unter 0,05 warnen). Geld jeder Anlage (wartendes Geld, Geld einer Signal-Anlage ohne
+            Position) wächst je Kalendertag mit dem Faktor (1 + cash_rate / 100)^(1/365,25), auch an
+            aufgefüllten Tagen. Mit Steuer (``tax_profile()``) sind positive Zinsen Kapitalertrag (§ 20 Abs. 1 Nr. 7 EStG,
+            seit 1.7.0): je Jahr zum 31.12. und am Ende des Laufs im Tages-Batch dieses
+            Tages abgerechnet, mit Verlusttopf und Sparer-Pauschbetrag wie Verkaufsgewinne;
+            jede Anlage zahlt die Steuer auf die Zinsen ihres Geldes (aus Geld, sonst wie
+            eine Steuerzahlung). Negative Zinsen mindern den Kapitalertrag nicht.
+            Standard 0: kein Zins wie bis 1.6.6. Größer als -100.
 
     Returns:
         Liste der Klasse ``"SimLevResult"`` mit:
@@ -214,19 +223,24 @@ def simulation(
           Anteil; verkettete Tagesrenditen wie ``twr_index`` (Bewertung zum Zahlungszeitpunkt). Ohne Zuflüsse
           unverändert (W_t - W_t-1) / W_t-1.
         - ``drawdowns``: Numerischer Vektor. Tägliche Drawdowns vom jeweiligen Höchststand als positiver Anteil
-          (``0.2`` = 20 % unter dem Höchststand; 0 = neuer Höchststand). Ohne Einzahlungen auf dem Depotwert, mit
-          Einzahlungen auf ``twr_index`` (zeitgewichtet), damit Einzahlungen keinen Drawdown verdecken; das gilt
-          ebenso für ``max_drawdown``, ``average_drawdown``, ``ulcer_index``, ``longest_drawdown`` und
+          (``0.2`` = 20 % unter dem Höchststand; 0 = neuer Höchststand). Ohne Sparplan auf dem Depotwert, mit Sparplan
+          nach ``dca_plan(drawdown)``: Standard ``"twr_index"`` (zeitgewichtet, damit Einzahlungen keinen Drawdown
+          verdecken) oder ``"worth"`` (Depotwert mit Einzahlungen); seit 1.7.0 entscheidet die Einstellung, nicht
+          der erste Zufluss in den Daten (bis 1.6.6 änderten sich so die Drawdowns vor der ersten Rate mit späteren
+          Daten). Das gilt ebenso für ``max_drawdown``, ``average_drawdown``, ``ulcer_index``, ``longest_drawdown`` und
           ``avg_recovery_time``. Fällt der Index durch eine Tagesrendite von -100 % oder weniger auf 0 oder
           darunter (Kaufkosten einer großen Einzahlung auf ein fast leeres Depot), werden die Drawdowns auf 1
           begrenzt (mit Warnung). Ebenso werden Drawdowns allgemein auf [0, 1] begrenzt, wenn der Depotwert
-          negativ wird (Steuerschuld; mit Warnung).
+          negativ wird (Steuerschuld; mit Warnung). ``average_drawdown`` und ``ulcer_index`` (damit auch
+          ``martin_ratio`` und ``serenity``) rechnen wie die übrigen Risikometriken nur über die Tage ohne
+          ``filled`` (aufgefüllte Tage tragen den Wert des Vortags); ``longest_drawdown`` zählt Kalendertage.
         - ``statistics``: Benannte Liste mit Risiko- und Renditekennzahlen. Grundlage sind die Tagesrenditen der
           echten Handelstage (ohne LOCF-Tage); bei Zuflüssen (DCA) die um Zuflüsse bereinigten Renditen (``mean``,
           ``sd``, ``sharpe``, ``sortino``, ``omega``, ``gain_to_pain`` usw.). Annualisiert wird mit der
-          tatsächlichen Zahl der Beobachtungen je Jahr. Mit Einzahlungen verwenden ``calmar``, ``serenity`` und
-          ``martin_ratio`` statt ``cagr`` die zeitgewichtete Jahresrendite ``ttwror``, damit Zähler und
-          (zeitgewichteter) Drawdown-Nenner zusammenpassen. Renditen, Drawdowns und Ulcer Index als Anteil:
+          tatsächlichen Zahl der Beobachtungen je Jahr. Mit Drawdowns auf ``twr_index`` (Sparplan mit Standard
+          ``dca_plan(drawdown = "twr_index")``) verwenden ``calmar``, ``serenity`` und ``martin_ratio`` statt
+          ``cagr`` die zeitgewichtete Jahresrendite ``ttwror``, damit Zähler und (zeitgewichteter) Drawdown-Nenner
+          zusammenpassen; mit Drawdowns auf dem Depotwert ``cagr``. Renditen, Drawdowns und Ulcer Index als Anteil:
 
         - ``mean``: Mittlere tägliche Rendite (Handelstage). - ``sd``: Tägliche Portfoliovolatilität
           (Handelstage). - ``cv``: Variationskoeffizient ``|sd / mean|``. - ``risk_free``: Effektiv genutzte
@@ -336,7 +350,7 @@ def simulation(
           können. Ein Verkauf zum Verkaufskurs P (Kurs mal 1 - halber Spread, abzüglich Ordergebühr je Stück)
           verbraucht die Lots in Zeilenreihenfolge; aus Lot i werden s_i ≤ units_i Stück verkauft. Die Engine
           rechnet: Gewinn G = Σ_i s_i (P - price_i); Fonds (``investment_fund``): steuerpflichtig (G - Σ_i vp_i
-          s_i / units_i) (1 - asset\\_bonus / 100), danach Verlusttopf, Sparer-Pauschbetrag und Abgeltungsteuer (§
+          s_i / units_i) (1 - partial_exemption / 100), danach Verlusttopf, Sparer-Pauschbetrag und Abgeltungsteuer (§
           20 EStG); ``capital_gains``: steuerpflichtig G (ohne Teilfreistellung und Vorabpauschale), weiter wie
           bei Fonds; ``private_sale`` (§ 23 EStG): je Lot s_i (P - price_i), in den Jahressaldo (Freigrenze,
           Verlustvortrag) nur, wenn der Verkaufstag nicht nach demselben Kalendertag des Folgejahres liegt (Kauf
@@ -354,6 +368,18 @@ def simulation(
           nicht.
 
     Terminverschiebung an aufgefüllten Tagen:
+        Termine je Anlage (seit 1.7.0): Handelt eine Anlage an einem Tag nicht, an dem andere handeln (kein
+        Kurs: NA in ihrer Spalte oder aufgefüllt laut Attribut ``filled`` ihrer Spalte), handelt sie dort
+        nicht zum fortgeschriebenen Kurs, sondern an ihrem nächsten eigenen Handelstag; ihr Anteil wartet bis
+        dahin als Geld. Das gilt für die Sparrate (Kauf mit der Sparplangebühr), Signale, das Rebalancing
+        (auch zum Ereignis und beim Start einer Anlage) und die Ernte (``harvest_rule()``; nur im selben Jahr
+        vor dem 31.12.). Beim Rebalancing verkauft eine solche Anlage das am Termin geplante Verkaufsziel
+        (Betrag) an ihrem nächsten Handelstag; bis dahin erhalten die Käufer den Erlös der übrigen anteilig,
+        der Rest folgt mit diesem Verkauf; ein neuer Rebalancing-Termin ersetzt den offenen Rest. Ein Hinweis
+        nennt die Zahl solcher Tage. Steuerzahlungen, Depotgebühr, Splits und die Liquidation bleiben am
+        Termin. Ohne verschiedene Handelstage ändert sich nichts; die Regel auto für Tabellen ohne ``filled``
+        gilt nur für das ganze Depot (eine Anlage mit gleichbleibendem Kurs handelt).
+
         Geplante Ereignisse (DCA, periodisches Rebalancing, Splits, Liquidation, Asset-Starts), die auf einen per
         LOCF aufgefüllten Tag (Wochenende/Feiertag) fallen, werden automatisch auf den **nächsten echten
         Handelstag** verschoben. Würde die Verschiebung den Monat verlassen (Monatsende), wird das Ereignis
@@ -371,8 +397,8 @@ def simulation(
         dieses Jahres. Hat das Folgejahr in den Daten keinen Handelstag (alle Tage aufgefüllt), wird am 1.1. des
         Folgejahres mit dessen Töpfen abgerechnet. Zwangsverkäufe schätzen die Steuer wie der Verkauf selbst (§
         19-Anrechnung der Lot-Vorabpauschale, Teilfreistellung, Verlusttopf, freier Sparer-Pauschbetrag,
-        effektiver Satz); ebenso Umschichtungen (Rebalancing, Asset-Aktivierung), so dass kein Rückkauf desselben
-        Assets am selben Tag nötig ist. Am selben Tag wird danach die § 23-Steuer des Vorjahres gezahlt. Enthält
+        effektiver Satz); müssen mehrere Fonds am selben Tag verkaufen, werden ihre Verkäufe gemeinsam geplant
+        (siehe Abschnitt Verkäufe am selben Tag). Am selben Tag wird danach die § 23-Steuer des Vorjahres gezahlt. Enthält
         die Simulation keinen weiteren Tag, wird so gerechnet, als begänne das Folgejahr (Jahresabschluss,
         Pauschbetrag voll), und die Steuer am letzten Simulationstag belastet; ein Zwangsverkauf dafür findet an
         diesem Tag statt und gehört mit seinem Gewinn (Sparer-Pauschbetrag, Verlusttopf) zum Jahr des letzten
@@ -480,6 +506,38 @@ def simulation(
         Tag eines Verkaufssignals; das Signal steuert nur Ein- und Ausstieg. Ohne Bestand wartet das Geld als Cash
         auf das Kaufsignal.
 
+        Sind Kauf- und Verkaufssignal eines Assets am selben Tag beide wahr, gilt seit 1.7.0 wie bei
+        ``signal_state()`` keines: der Zustand bleibt (kein Kauf ohne Bestand, kein Verkauf mit Bestand), auch am
+        Rebalancing-Tag. Ein Hinweis nennt die Zahl solcher Tage und den ersten. Bis 1.6.6 kaufte die Simulation an
+        einem solchen Tag ohne Bestand und verkaufte mit Bestand (tägliches Hin und Her mit Spread und Gebühren).
+
+    Verkäufe am selben Tag und Rebalancing mit Steuer:
+        Seit 1.7.0 werden alle Verkäufe eines Tages im Fonds- und Kapitalertrags-Regime (§ 20 EStG, Investmentfonds
+        nach Teilfreistellung) als **Tages-Batch** besteuert: zuerst je Verkauf Gewinn oder Verlust, dann für die
+        Summe des Tages Verlusttopf, Sparer-Pauschbetrag und Steuer einmal (wie die Verlustverrechnung der Bank nach §
+        43a Abs. 3 EStG). Die Steuer des Tages tragen die Verkäufe mit Gewinn nach ihrem Anteil an der Summe der
+        Gewinne (aus dem Geld ihres Assets); Steuer und Endwert hängen damit nicht von der Reihenfolge in
+        ``strategy`` ab (bis 1.6.6 gingen Pauschbetrag und Verlusttopf an das zuerst verkaufte Asset). Mit einem
+        Verkauf am Tag ändert sich nichts. Private Veräußerungen (§ 23 EStG) werden wie bisher jährlich saldiert.
+        Müssen mehrere Assets am selben Tag für eine Steuerzahlung verkaufen (Vorabpauschale, § 23-Steuer), zahlen
+        zuerst alle aus ihrem Geld und dem freien Geld der übrigen; die Zwangsverkäufe werden dann gemeinsam so
+        bemessen, dass jeder Erlös nach seinem Anteil an der Steuer des Tages den Rest deckt.
+
+        Das **Rebalancing mit Steuer** trifft die Zielgewichte genau: nach dem Rebalancing hat jedes Asset w_i V,
+        wobei V der Depotwert nach der Steuer dieser Umschichtung ist. V ist ein Fixpunkt V = TS - dX(V) (TS
+        Depotwert vor dem Rebalancing, dX die Steuer der Verkäufe einschließlich der Neuverteilung im Tages-Batch)
+        und wird iterativ bestimmt. Endet die Iteration bei hohem Steuersatz und großem Gewinnanteil nicht nach 100
+        Runden, wird V mit Bruchteilen direkt gelöst (dX ist dann stückweise linear in V). Verkauft wird der
+        Überschuss über w_i V (Erlös nach Gebühr, vor Steuer); Spread und Gebühren trägt wie bisher der Verkäufer
+        bzw. Käufer. Bis 1.6.6 verkaufte jedes Asset so viel, dass sein Erlös nach Steuer dem Umschichtungsbetrag
+        entsprach; die Steuer trug allein das verkaufte Asset, das Zielgewicht wurde um bis zu rund einen
+        Prozentpunkt verfehlt. Ohne Steuer rechnet das Rebalancing wie bisher. Mit ganzen Stücken
+        (``fractions = False``) bleibt die Abweichung der Rundung.
+
+        Erstattungen (Verlustverrechnung am Jahresende, Günstigerprüfung) gehen seit 1.7.0 nur an Assets, die schon
+        gestartet sind (nach deren Zielgewichten); noch nicht gestartete erhalten nichts (bis 1.6.6 lag ihr Anteil
+        bis zum Start ungenutzt als Geld).
+
     Fonds-Wrapper:
         Ein Asset mit ``asset_config(wrapper = wrapper_config(...))`` ist ein Zertifikat bzw. Fonds über eine
         innere Strategie. Vor der Engine rechnet ``simulation()`` je Wrapper-Asset den Anteilswert mit
@@ -519,8 +577,9 @@ def simulation(
 
         import numpy as np, pandas as pd, simlev
         rng = np.random.default_rng(1)
-        n = 756
-        d = pd.DataFrame({"date": pd.date_range("2020-01-01", periods=n)})
+        tage = pd.bdate_range("2020-01-01", "2022-12-31")   # 3 Jahre Handelstage (Mo bis Fr)
+        n = len(tage)
+        d = pd.DataFrame({"date": tage})
         d["MSCI"] = 100 * np.cumprod(1 + rng.normal(4e-4, 0.012, n))
         d["BOND"] = 50 * np.cumprod(1 + rng.normal(1e-4, 0.004, n))
         st = simlev.create_strategy(MSCI=simlev.asset_config(asset_class="etf", share=0.7, spread=0.1, partial_exemption=30),
@@ -536,7 +595,7 @@ def simulation(
         costs = _blocks.sim_costs()
     flat = _blocks._sim_from_blocks(costs, dca, rebalance, splits, tax)
     return _simulation_flat(data, strategy, start_value=start_value, risk_free=risk_free, fractions=fractions,
-                            liquidate=liquidate, details=details, **flat)
+                            liquidate=liquidate, details=details, cash_rate=cash_rate, **flat)
 
 
 def _simulation_flat(
@@ -554,6 +613,8 @@ def _simulation_flat(
     dca_anchor: str | Sequence[str] = ("start", "end"),
     dca_start: Any = None,
     dca_skip: bool = False,
+    dca_drawdown: str = "twr_index",
+    dca_extra: float = 0,
     # Rebalancing
     balance_mode: bool = False,
     balance_span: float | None = None,
@@ -596,9 +657,12 @@ def _simulation_flat(
     harvest_mode: bool = False,
     harvest_day: str = "12-15",
     harvest_loss_pot: bool = True,
+    harvest_cost_check: bool = True,
     # Einkommensteuertarif
     taxable_income: Any = None,
     tax_tariff: Any = None,
+    # seit 1.6.7: Geldzins in Prozent p. a.
+    cash_rate: float | None = 0,
 ):
     """Engine von ``simulation()`` mit den internen (flachen) Argumenten (R: ``.simulation_flat``).
 
@@ -630,6 +694,13 @@ def _simulation_flat(
     from ._sim_prepared import _cap_take, _capture, _probe
 
     def phases():
+        # seit 1.6.7: Geldzins (Prozent p. a., Prozent-Konvention wie risk_free); 0 wie bisher kein Zins (R .simulation_flat)
+        cr = 0 if cash_rate is None else chk_scalar(cash_rate)
+        chk_num1(cr, "simulation", "cash_rate", lo=-100, lo_open=True)
+        cr = float(cr)
+        if 0 < cr < 0.05:
+            _base._warn(chk_msg("e.prozent_anteil", "simulation", "cash_rate", r_format1(cr), r_format1(cr),
+                                r_format1(cr * 100)))
         # 1. Eingabeprüfung, 2. Daten, Zustand, Termine und Flags
         cfg = _sim_check_inputs(
             data=data, strategy=strategy, start_value=start_value, details=details,
@@ -645,8 +716,17 @@ def _simulation_flat(
             taxable_income=taxable_income, tariff=tax_tariff, liquidate=liquidate)
         from ._sim_base import _fee_spec
         cfg["fee_cust"] = _fee_spec(custody_fee, "simulation", "custody_fee")   # seit 1.6.5
+        cfg["cash_rate"] = cr
+        cfg["harvest_cost_check"] = harvest_cost_check is not False   # seit 1.6.7
+        cfg["dca_extra"] = float(dca_extra)                            # seit 1.6.7
+        # seit 1.6.7: Grundlage der Drawdowns (Kern: 1 Depotwert, 2 twr_index); mit Sparplan nach
+        # dca_plan(drawdown), ohne Sparplan der Depotwert (bis 1.6.6 nach dem ersten Zufluss in den Daten)
+        cfg["dd_basis"] = 2 if (cfg["dca_mode"] is True and dca_drawdown != "worth") else 1
         st = _num_vec(split_thresh) if split_thresh is not None else None
         prep = _sim_prepare_data(cfg["data"], cfg["pre_filled"], base_rate_flex, base_rate_data)
+        # seit 1.6.7: Tage ohne eigenen Handel je Anlage auf das Kalenderraster (Tage ohne Datenzeile handeln nicht)
+        if cfg.get("nohandel") is not None and prep["fill_src"] is not None:
+            cfg["nohandel"] = _sim_nohandel_raster(cfg["nohandel"], prep["fill_src"])
         sim = _sim_build_state(prep["data"], cfg["strategy"], prep["start_date"],
                                prep["stopp_date"], cfg["sparer_pauschbetrag"], cfg["use_sparer_pauschbetrag"],
                                cfg["base_rate"], base_rate_flex, base_rate_data)
@@ -675,9 +755,22 @@ def _simulation_flat(
     out = _ext.sim_engine_run(*ei["args"], [r[k] for r in reports for k in _REP_KEYS])
     sim, tax_unpaid = _sim_engine_finish(out, sim, fl, ei, reports, cfg.get("tariff_env") if ei["person"] else None)
     trades = _sim_compact_trades(sim, fl["flag_assets"])
+    _sim_hint_base_rate(cfg, base_rate_flex, fl["tax_regimes"], fl["flag_assets"])
     # 6. Auswertung im C++-Kern (_sim_evaluate.py) und Ergebnisobjekt
     ev = _sim_evaluate(sim, trades, fl, cfg, fr, prep["start_date"], prep["stopp_date"], tax_unpaid, st=es)
     return _sim_result(sim, trades, fl, cfg, ev["r"], ev["rs"], ev["um"])
+
+
+def _sim_hint_base_rate(cfg, base_rate_flex, tax_regimes, nm):
+    """Seit 1.6.7: Hinweis, wenn Investmentfonds ohne Basiszins besteuert werden (ohne Vorabpauschale; R:
+    ``.sim_hint_base_rate``)."""
+    if cfg["tax_mode"] != "person" or cfg["base_rate"] is not None or base_rate_flex is True:
+        return
+    f = [a for a in nm if tax_regimes[a] == "investment_fund"]
+    if f:
+        from ._pruefen import chk_msg
+        from ._sim_base import _message
+        _message(chk_msg("a.basiszins_fehlt", ", ".join(f)))
 
 
 # R rechnet mit NA (signalisierendes NaN) ohne Gleitkomma-Warnungen; numpy meldete sonst

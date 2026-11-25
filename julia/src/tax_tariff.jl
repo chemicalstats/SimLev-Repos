@@ -207,10 +207,11 @@ function _tax_tariff_read(file)
     # seit 1.6.5: Zeilenende LF, CRLF oder nur CR wie R's readLines (bis 1.6.4 nur LF/CRLF)
     raw = String.(split(txt, r"\r\n|\r|\n"))
     !isempty(raw) && isempty(raw[end]) && pop!(raw)
-    gl = [ln for ln in raw if occursin(r"^#\s*Geltung\s*:", ln)]
+    # seit 1.6.7 nur ASCII-Leerraum (Leerzeichen, Tabulator) zwischen #, Geltung und dem Doppelpunkt wie in R
+    gl = [ln for ln in raw if occursin(r"^#[ \t]*Geltung[ \t]*:", ln)]
     # seit 1.6.4 wie R's trimws nur [ \t\r\n] abschneiden (bis dahin auch Unicode-Leerraum)
     ws = (' ', '\t', '\r', '\n')
-    geltung = isempty(gl) ? missing : String(strip(replace(gl[1], r"^#\s*Geltung\s*:" => ""), ws))
+    geltung = isempty(gl) ? missing : String(strip(replace(gl[1], r"^#[ \t]*Geltung[ \t]*:" => ""), ws))
     body = [String(strip(replace(ln, r"#.*$" => ""), ws)) for ln in raw]
     body = [ln for ln in body if !isempty(ln)]
     if !isempty(body)
@@ -371,6 +372,22 @@ function _tt_trim(v, d::Integer)
 end
 "Betrag: ganze Zahl ohne, sonst mit zwei Nachkommastellen."
 _tt_amt(v) = (!_tt_isna(v) && Float64(v) == trunc(Float64(v))) ? _tt_de(v, 0) : _tt_de(v, 2)
+"""
+Koeffizient der Formel (seit 1.6.7; bis 1.6.6 wie ein Betrag mit höchstens zwei Nachkommastellen): ganze Zahl ohne,
+sonst mindestens zwei und so viele Nachkommastellen, wie die Zahl hat (kürzeste Darstellung, die beim Lesen dieselbe
+Zahl ergibt; höchstens 15 gültige Stellen); mitgelieferte Tarife drucken daher wie bisher.
+"""
+function _tt_koef(v)
+    _tt_isna(v) && return "-"
+    x = Float64(v)
+    x == trunc(x) && return _tt_de(x, 0)
+    dmax = max(0, 15 - (abs(x) >= 1 ? length(r_sprintf("%.0f", abs(x))) : 0))
+    d = min(2, dmax)
+    while d < dmax && parse(Float64, r_sprintf("%.*f", d, x)) != x
+        d += 1
+    end
+    return _tt_de(x, d)
+end
 _tt_amt_cur(v, kurs) = _tt_amt(v) * " " * _tt_cur(kurs) * (kurs != 1 ? " (" * _tt_de(v / kurs, 2) * " EUR)" : "")
 _tt_pad(s, w; left = true) = (p = " "^max(0, w - length(s)); left ? s * p : p * s)
 function _tt_table(hdr, cols; indent = "    ")
@@ -411,7 +428,7 @@ function _tariff_lines(t, income)
     push!(out, "  Tarif (§ 32a Abs. 1 EStG), x = zu versteuerndes Einkommen in $cur, $xr:")
     lab = String[]; fml = String[]; defs = String[]
     vars = ["y", "z", "u", "v", "w"]; nv = 0
-    term(v) = v > 0 ? " + " * _tt_amt(v) : v < 0 ? " - " * _tt_amt(-v) : ""
+    term(v) = v > 0 ? " + " * _tt_koef(v) : v < 0 ? " - " * _tt_koef(-v) : ""
     for k in 1:nz
         lo, bz, te, a, b, c = _tt_zone(t, k)
         hi = k < nz ? _tt_zone(t, k + 1)[1] - 1 : NaN
@@ -427,9 +444,9 @@ function _tariff_lines(t, income)
             else
                 nv += 1
                 vn = nv <= length(vars) ? vars[nv] : "u" * string(nv)
-                push!(defs, vn * " = (x" * term(-bz) * ") / " * _tt_amt(te))
+                push!(defs, vn * " = (x" * term(-bz) * ") / " * _tt_koef(te))
             end
-            push!(fml, a == 0 ? _tt_trim(b, 6) * " · " * vn * term(c) : "(" * _tt_amt(a) * " · " * vn * term(b) * ") · " * vn * term(c))
+            push!(fml, a == 0 ? _tt_trim(b, 6) * " · " * vn * term(c) : "(" * _tt_koef(a) * " · " * vn * term(b) * ") · " * vn * term(c))
         end
     end
     w = maximum(length.(lab))
@@ -464,75 +481,27 @@ function _tt_chk_income(income, fn)
     return Float64[Float64(v) for v in vals]
 end
 
-"x nach § 32a EStG in der Tarifwährung (R `.tariff_x`)."
-function _tariff_x(t, zve::Float64)
-    kurs = _tt_kurs(t); r = _tt_rund(t)
-    zz = kurs != 1 ? zve * kurs : zve
-    x = floor(zz + 1e-9)
-    x = x > 0 ? x : 0.0
-    r === nothing || (x = floor(x / r["stufe"]) * r["stufe"] + r["zuschlag"])
-    return x
-end
-function _tt_zone_of(t, x)
-    ab = t["zones"]["ab"]
-    k = length(ab)
-    while k > 1 && !(ab[k] <= x)
-        k -= 1
-    end
-    return k
-end
+"""Tarifkern je Wert (seit 1.6.7; `core/tariff_core_impl.h`, R `.tariff_kern`): mode 1 ESt, 2 Soli, 4 x nach § 32a,
+5 Grenzsteuersatz; 6 Beispielwerte (Matrix n x 4)."""
+_tariff_kern(t, v, mode) = SimLev.WithdrawalCore.wd_tariff_check(SimLev.Withdrawal._wd_tariff_par(t, 0.0, false),
+                                                                v isa Number ? [Float64(v)] : Float64[Float64(z) for z in v], mode)
 
-"Tarifliche Einkommensteuer in EUR (R `.tariff_income_tax`; Rechnung wie `core/tariff_core_impl.h`)."
-function _tariff_income_tax(t, zve)
-    zve = Float64(zve); kurs = _tt_kurs(t); r = _tt_rund(t)
-    if kurs == 1 && r === nothing
-        x = floor(zve + 1e-9)
-        x = x > 0 ? x : 0.0
-    else
-        x = _tariff_x(t, zve)
-    end
-    _, bz, te, a, b, c = _tt_zone(t, _tt_zone_of(t, x))
-    u = (x - bz) / te
-    if r !== nothing && !_tt_isna(r["stellen"])
-        s = 10.0^Int(r["stellen"])
-        m1 = trunc(RFmt.r_round((a * u) * s, 6.0)) / s
-        m2 = trunc(RFmt.r_round(((m1 + b) * u) * s, 6.0)) / s
-        v = m2 + c
-    else
-        v = (a * u + b) * u + c
-    end
-    e = floor(RFmt.r_round(v, 6.0))
-    e = e > 0 ? e : 0.0
-    return kurs != 1 ? e / kurs : e
-end
+"x nach § 32a EStG in der Tarifwährung (R `.tariff_x`; seit 1.6.7 im Tarifkern)."
+_tariff_x(t, zve) = _tariff_kern(t, zve, 4)[1]
 
-"Solidaritätszuschlag in EUR (R `.tariff_soli`)."
-function _tariff_soli(t, est)
-    so = t["soli"]; kurs = _tt_kurs(t)
-    fg = Float64(so["freigrenze"]); satz = Float64(so["satz"]); mild = Float64(so["milderung"])
-    e = kurs != 1 ? Float64(est) * kurs : Float64(est)
-    e > fg || return 0.0
-    v1 = satz / 100 * e; v2 = mild / 100 * (e - fg)
-    v = v2 < v1 ? v2 : v1
-    res = floor(RFmt.r_round(v * 100, 6.0)) / 100
-    return kurs != 1 ? res / kurs : res
-end
+"Tarifliche Einkommensteuer in EUR (R `.tariff_income_tax`; seit 1.6.7 im Tarifkern `core/tariff_core_impl.h`)."
+_tariff_income_tax(t, zve) = _tariff_kern(t, zve, 1)[1]
 
-"Grenzsteuersatz in Prozent (R `.tariff_marginal`)."
-function _tariff_marginal(t, zve)
-    x = _tariff_x(t, Float64(zve))
-    _, bz, te, a, b, _ = _tt_zone(t, _tt_zone_of(t, x))
-    u = (x - bz) / te
-    return (2 * a * u + b) / te * 100
-end
+"Solidaritätszuschlag in EUR (R `.tariff_soli`; seit 1.6.7 im Tarifkern)."
+_tariff_soli(t, est) = _tariff_kern(t, est, 2)[1]
 
-"Beispielwerte je zvE (R `.tariff_examples`)."
+"Grenzsteuersatz in Prozent (R `.tariff_marginal`; seit 1.6.7 im Tarifkern)."
+_tariff_marginal(t, zve) = _tariff_kern(t, zve, 5)[1]
+
+"Beispielwerte je zvE (R `.tariff_examples`; seit 1.6.7 im Tarifkern)."
 function _tariff_examples(t, income::Vector{Float64})
-    tax = Float64[_tariff_income_tax(t, v) for v in income]
-    so = Float64[_tariff_soli(t, e) for e in tax]
-    avg = Float64[income[i] > 0 ? tax[i] / income[i] * 100 : NA for i in eachindex(income)]
-    mr = Float64[_tariff_marginal(t, v) for v in income]
-    return (income = income, tax = tax, soli = so, avg_rate = avg, marginal_rate = mr)
+    m = _tariff_kern(t, income, 6)
+    return (income = income, tax = m[:, 1], soli = m[:, 2], avg_rate = m[:, 3], marginal_rate = m[:, 4])
 end
 
 """Zusatzwerte des Tarifkerns (R `.tariff_par_ext`): Kurs, Stufe (0 = keine), Zuschlag, Stellen (-1 = keine); leer
@@ -593,7 +562,7 @@ function tax_tariff_compare(x, y; income = [20000, 50000, 100000])
     tx = _tariff_arg(x, "x"); ty = _tariff_arg(y, "y")
     inc = _tt_chk_income(income, "tax_tariff_compare")
     ex = _tariff_examples(tx, inc); ey = _tariff_examples(ty, inc)
-    tab = RFrame("income" => ex.income, "tax_1" => ex.tax, "tax_2" => ey.tax, "tax_diff" => ey.tax .- ex.tax,
+    tab = RFrame("income" => ex.income, "tax_1" => ex.tax, "tax_2" => ey.tax, "tax_diff" => SimLev.Signals._tsp_rv(5, vcat(ex.tax, ey.tax), Float64[length(inc)], length(inc)),
                  "soli_1" => ex.soli, "soli_2" => ey.soli, "avg_rate_1" => ex.avg_rate, "avg_rate_2" => ey.avg_rate,
                  "marginal_rate_1" => ex.marginal_rate, "marginal_rate_2" => ey.marginal_rate)
     return RList("x" => tx, "y" => ty, "table" => tab; class = ["SimLevTaxTariffCompare"])

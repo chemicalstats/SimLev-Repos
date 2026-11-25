@@ -35,20 +35,20 @@ r_t = log(x_t / x_(t−1)) (Kurse > 0). \code{"close"}: √ppy · SD der letzten
 Durchgänge wie \code{\link{indicator_rolling}} mit \code{stat = "sd"}), erster Wert in Zeile n + 1. \code{"ewma"}:
 σ²_t = (1 − λ) r²_t + λ σ²_(t−1) mit σ²_1 = r²_1 (RiskMetrics 1996, Tab. 5.3; Mittel 0), Ausgabe √ppy · σ_t ab der
 ersten Rendite; RiskMetrics nennt bei λ = 0,94 etwa 75 wirksame Tage. \code{"chaikin"}: E_t / E_(t−roc_n) − 1 mit E =
-EMA_n(|Δ|) (Start Mittel der ersten n Änderungen; eigene Abwandlung: Chaikin nutzt die Spanne H − L, Formelblatt
-§1.17), Anteil; E_(t−roc_n) = 0 ergibt \code{NA}; Werte ≤ 0 erlaubt.
+EMA_n(|Δ|) (Start Mittel der ersten n Änderungen; eigene Abwandlung: Chaikin nutzt die Spanne H − L,
+ Anteil; E_(t−roc_n) = 0 ergibt \code{NA}; Werte ≤ 0 erlaubt.
 
 \code{output = "percentile"}: Perzentilrang mit halbem Gleichstand und aktuellem Wert wie
 \code{\link{indicator_quantile}} mit \code{stat = "percent_rank"}; konstante Volatilität 50. Ergebnisse als Anteil p.
-a. (0,2 = 20 \%). Abweichung zu TTR: \code{TTR::volatility} nimmt N = 260 und n − 1 Renditen.
+a. (0,2 = 20 \%). Abweichung zu TTR: \code{TTR::volatility} nimmt N = 260 und n − 1 Renditen. Bei \code{"close"} wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei \code{\link{indicator_ma}}).
 
 \strong{Standards} (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle drei Pflicht):
 % indikatoren.tsv: Beginn indicator_volatility
 \tabular{llllllll}{
   \strong{method} \tab \strong{n} \tab \strong{lambda} \tab \strong{roc_n} \tab \strong{output} \tab \strong{regime_n} \tab \strong{ppy} \tab \strong{Quelle} \cr
-  "close" \tab 10 (TTR) \tab – \tab – \tab "vol" (Skizze) \tab NULL \tab NULL \tab Katalog §5.D \cr
-  "ewma" \tab – \tab 0.94 (Erfinder) \tab – \tab "vol" (Skizze) \tab NULL \tab NULL \tab RiskMetrics 1996 \cr
-  "chaikin" \tab 10 (TTR) \tab – \tab 10 (TTR) \tab "vol" (Skizze) \tab NULL \tab – \tab Chaikin (eigene Abwandlung, Formelblatt §1.17) \cr
+  "close" \tab 10 (TTR) \tab – \tab – \tab "vol" (eigene Festlegung) \tab NULL \tab NULL \tab – \cr
+  "ewma" \tab – \tab 0.94 (Erfinder) \tab – \tab "vol" (eigene Festlegung) \tab NULL \tab NULL \tab RiskMetrics 1996 \cr
+  "chaikin" \tab 10 (TTR) \tab – \tab 10 (TTR) \tab "vol" (eigene Festlegung) \tab NULL \tab – \tab Chaikin (eigene Abwandlung) \cr
 }
 Bereiche: n: ganze Zahl ≥ 2 (close); ganze Zahl ≥ 1 (chaikin); lambda: Zahl > 0 und < 1; roc_n: ganze Zahl ≥ 1; output: einer von "vol", "percentile"; regime_n: ganze Zahl ≥ 1; ppy: Zahl > 0.
 % indikatoren.tsv: Ende indicator_volatility

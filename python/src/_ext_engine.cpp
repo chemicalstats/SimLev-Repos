@@ -35,9 +35,11 @@ bool get_prep(PyObject* o, ext::Buf* b, Py_ssize_t n, Py_ssize_t na, simlev_prep
     }
     PyObject* x[9];
     for (int k = 0; k < 9; k++) x[k] = PyTuple_GET_ITEM(o, k);
-    if (!ext::get(x[0], b[0], 'i', false, fn, "pi", simlev_prepare::PI_N) ||
-        !ext::get(x[1], b[1], 'd', false, fn, "pd", simlev_prepare::PD_N) ||
-        !ext::get(x[2], b[2], 'd', false, fn, "start", na) || !get_opt(x[3], b[3], 'i', fn, "filled", n) ||
+    if (!ext::get(x[0], b[0], 'i', false, fn, "pi", simlev_prepare::PI_N)) return false;
+    // seit 1.6.7 mit pi[PI_HANDEL] hinter den n Tagen je Asset n Werte (Tage ohne eigenen Handel)
+    const Py_ssize_t n_fi = b[0].i()[simlev_prepare::PI_HANDEL] ? n * (1 + na) : n;
+    if (!ext::get(x[1], b[1], 'd', false, fn, "pd", simlev_prepare::PD_N) ||
+        !ext::get(x[2], b[2], 'd', false, fn, "start", na) || !get_opt(x[3], b[3], 'i', fn, "filled", n_fi) ||
         !get_opt(x[4], b[4], 'i', fn, "event", n) || !get_opt(x[5], b[5], 'd', fn, "d_days") ||
         !get_opt(x[6], b[6], 'i', fn, "d_dcode", b[5].n) || !get_opt(x[7], b[7], 'd', fn, "b_days") ||
         !get_opt(x[8], b[8], 'i', fn, "b_dcode", b[7].n))
@@ -158,13 +160,13 @@ PyObject* engine_out(simlev_engine::Engine& E, int rc, Py_ssize_t n, Py_ssize_t 
     using namespace simlev_engine;
     double* p;
     PyObject* status = ext::new_doubles(8 * na, &p);
-    if (status) E.status_out(p);
+    if (status) { E.status_out(p); ext::doubles_aus(status); }
     PyObject* totals = ext::new_doubles(TT_N, &p);
-    if (totals) E.totals_out(p);
+    if (totals) { E.totals_out(p); ext::doubles_aus(totals); }
     PyObject* rows = ext::new_doubles(simlev::TR_N * (Py_ssize_t) E.rows.size(), &p);
-    if (rows) E.rows_out(p);
+    if (rows) { E.rows_out(p); ext::doubles_aus(rows); }
     PyObject* ks = ext::new_doubles(2 * (Py_ssize_t) E.ks.size(), &p);
-    if (ks) E.ks_out(p);
+    if (ks) { E.ks_out(p); ext::doubles_aus(ks); }
     PyObject* lots = PyList_New(na);
     PyObject* sells = PyList_New(na);
     PyObject* taxes = PyList_New(na);
@@ -180,14 +182,17 @@ PyObject* engine_out(simlev_engine::Engine& E, int rc, Py_ssize_t n, Py_ssize_t 
         PyObject* bl = ext::new_doubles(7 * (Py_ssize_t) E.buys[(std::size_t) k].size(), &p);
         if (!bl) return drop();
         E.lots_out((int) k, p);
+        ext::doubles_aus(bl);
         PyList_SET_ITEM(lots, k, bl);
         PyObject* sv = ext::new_doubles(8 * (Py_ssize_t) E.sells[(std::size_t) k].size(), &p);
         if (!sv) return drop();
         E.sells_out((int) k, p);
+        ext::doubles_aus(sv);
         PyList_SET_ITEM(sells, k, sv);
         PyObject* tv = ext::new_doubles(8 * (Py_ssize_t) E.taxes[(std::size_t) k].size(), &p);
         if (!tv) return drop();
         E.taxes_out((int) k, p);
+        ext::doubles_aus(tv);
         PyList_SET_ITEM(taxes, k, tv);
         PyObject* pv;
         if (E.px_changed[(std::size_t) k]) {
@@ -195,6 +200,7 @@ PyObject* engine_out(simlev_engine::Engine& E, int rc, Py_ssize_t n, Py_ssize_t 
             if (!pv) return drop();
             const std::vector<double>& x = E.px[(std::size_t) k];
             for (Py_ssize_t i = 0; i < n; i++) p[i] = x[(std::size_t) i];
+            ext::doubles_aus(pv);
         } else {
             Py_INCREF(Py_None);
             pv = Py_None;
@@ -303,6 +309,7 @@ PyObject* doubles_of(const double* x, std::size_t n) {
     double* p;
     PyObject* o = ext::new_doubles((Py_ssize_t) n, &p);
     if (o) for (std::size_t i = 0; i < n; i++) p[i] = x[i];
+    ext::doubles_aus(o);
     return o;
 }
 

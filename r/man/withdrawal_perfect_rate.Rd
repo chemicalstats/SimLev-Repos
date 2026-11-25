@@ -21,7 +21,12 @@ Fehler.}
 }
 \value{
 Numerischer Vektor der PWR je Pfad in Prozent des Startvermoegens
-(4 = 4 \% je Jahr).
+(4 = 4 \% je Jahr). Randfaelle: Die PWR ist negativ, wenn das Zielvermoegen nur mit
+Einzahlungen erreichbar waere (z. B. legacy 0,5 und Totalverlust im 2. von
+5 Jahren; Hinweis); bei legacy = 0 hat die Rendite des letzten Jahres
+keinen Einfluss (das Depot ist zu dessen Beginn aufgebraucht). Ist Produkt
+oder Summe der Renditen nicht als Zahl darstellbar (Ueberlauf), ist die
+PWR NA (Hinweis).
 }
 \description{
 Exakte konstante reale Entnahmerate, die ein Depot bei gegebener Renditefolge

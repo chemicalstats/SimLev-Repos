@@ -61,7 +61,7 @@ wird als \code{risk_free / 100 / ppy} von jeder Tagesrendite abgezogen,
 auch auf \code{series} und die CAGR in \code{summary} (dann
 Ueberrenditen).}
 
-\item{correlation}{Seit 1.6.5 (lit1 W1): Art der
+\item{correlation}{Seit 1.6.5: Art der
 Walk-Forward-Korrelation je Fenster zwischen der In-Sample- und der
 Out-of-Sample-Kennzahl aller Punkte (Tinsley 2026): \code{"spearman"}
 (Standard), \code{"kendall"} oder \code{"pearson"}. NA bei weniger als drei
@@ -115,6 +115,10 @@ jeweils folgenden Testfenster. So entsteht eine Out-of-Sample-Reihe, die
 nur Informationen nutzt, die zum Entscheidungszeitpunkt vorlagen.
 Verglichen wird mit dem nachtraeglich besten Punkt (Rueckschau) und mit dem
 Durchschnitt aller Punkte (zufaellige Wahl).
+Die Renditen je Punkt stammen aus dessen Lauf ueber die ganze Historie.
+Ein Wechsel des gewaehlten Punkts kostet nichts (kein Handel, kein Spread,
+keine Steuer); der Zustand des neuen Punkts (Bestaende, Signale) wird aus
+dessen Lauf uebernommen.
 }
 \details{
 Gerechnet wird auf den taeglichen Renditen der Suche (keine

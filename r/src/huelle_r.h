@@ -8,25 +8,57 @@
  *
  * Rueckmeldungen: der Kern springt nie; finish() gibt die gesammelten Warnungen in Reihenfolge mit
  * Rf_warningcall(R_NilValue, ...) aus (wie warning(call. = FALSE)) und einen Fehler mit
- * Rf_errorcall(R_NilValue, ...) (wie stop(call. = FALSE)). Benutzerabbruch: Rueckruf ueber R_ToplevelExec
- * (kein longjmp im Kern); bei SL_EINTR danach Rf_onintr() (seit 1.6.5; bis 1.6.4 R_CheckUserInterrupt(), das
- * nichts mehr fand, dann der Fehler "Benutzerabbruch").
+ * Rf_errorcall(R_NilValue, ...) (wie stop(call. = FALSE)). Benutzerabbruch: Rueckruf mit R_CheckUserInterrupt()
+ * unter R_UnwindProtect (seit 1.6.7; kein longjmp im Kern): springt R dort (Strg-C oder ein Fehler wie ein abgelaufenes
+ * Zeitlimit von setTimeLimit()), wird der Sprung angehalten und der Kern bricht mit SL_EINTR ab; finish() setzt den
+ * Sprung danach mit R_ContinueUnwind fort, Strg-C bleibt so eine Unterbrechung und ein Zeitlimit wird ein Fehler.
+ * 1.6.5 bis 1.6.6 ueber R_ToplevelExec mit anschliessendem Rf_onintr() (auch ein Zeitlimit wurde eine Unterbrechung);
+ * bis 1.6.4 R_CheckUserInterrupt(), das nichts mehr fand, dann der Fehler "Benutzerabbruch".
  */
 #ifndef SIMLEV_HUELLE_R_H
 #define SIMLEV_HUELLE_R_H
 
+#include <setjmp.h>
+
 /* ── Kontext und Rueckmeldungen ── */
 
-/* Rinterface.h (nur Unix) deklariert Rf_onintr; wie simlev_capi.h hier selbst deklariert */
-void Rf_onintr(void);
+/* Angehaltener Sprung aus dem Rueckruf (seit 1.6.7; gesichert mit R_PreserveObject), NULL ohne. R ruft die Kerne nur
+ * aus einem Thread; ctx_init gibt einen alten Sprung frei, den kein finish() fortgesetzt hat. */
+static SEXP r_abbruch = NULL;
 
-static inline void chk_int(void *d) { (void) d; R_CheckUserInterrupt(); }
-static inline int r_interrupted(void *h) { (void) h; return !R_ToplevelExec(chk_int, NULL); }
+typedef struct { jmp_buf buf; } r_sprungziel;
+static inline void r_zurueck(void *d, Rboolean jump)
+{
+    if (jump) longjmp(((r_sprungziel *) d)->buf, 1);
+}
+static inline SEXP r_pruefe(void *d) { (void) d; R_CheckUserInterrupt(); return R_NilValue; }
+
+static inline int r_interrupted(void *h)
+{
+    r_sprungziel z;
+    SEXP token;
+    (void) h;
+    if (r_abbruch != NULL) return 1;   /* schon abgebrochen: nicht erneut fragen */
+    token = PROTECT(R_MakeUnwindCont());
+    if (setjmp(z.buf)) {
+        R_PreserveObject(token);
+        UNPROTECT(1);
+        r_abbruch = token;
+        return 1;
+    }
+    R_UnwindProtect(r_pruefe, NULL, r_zurueck, &z, token);
+    UNPROTECT(1);
+    return 0;
+}
 
 static inline void ctx_init(sl_ctx *cx)
 {
     sl_ctx_init(cx);
     cx->interrupted = r_interrupted;
+    if (r_abbruch != NULL) {
+        R_ReleaseObject(r_abbruch);
+        r_abbruch = NULL;
+    }
 }
 
 /* Warnungen ausgeben, bei Fehler abbrechen (nprot Schutzstufen vorher freigeben) */
@@ -35,12 +67,18 @@ static inline void finish(sl_ctx *cx, int st, int nprot)
     int i;
     char msg[SL_MSG_LEN];
     for (i = 0; i < cx->n_warn; i++) Rf_warningcall(R_NilValue, "%s", cx->warn[i]);
+    if (r_abbruch != NULL) {
+        /* seit 1.6.7: angehaltenen Sprung fortsetzen (Unterbrechung bzw. Fehler, etwa das Zeitlimit) statt des Fehlers
+         * "Benutzerabbruch", den tryCatch(error = ) verschluckte (1.6.5 bis 1.6.6 Rf_onintr()) */
+        SEXP token = r_abbruch;
+        r_abbruch = NULL;
+        if (nprot) UNPROTECT(nprot);
+        R_ReleaseObject(token);
+        R_ContinueUnwind(token);
+    }
     if (st != SL_OK) {
         memcpy(msg, cx->msg, SL_MSG_LEN);
         if (nprot) UNPROTECT(nprot);
-        /* seit 1.6.5: R_ToplevelExec hat den Abbruch verbraucht; eine echte Unterbrechung
-         * (Bedingung interrupt) statt des Fehlers "Benutzerabbruch", den tryCatch(error = ) verschluckte */
-        if (st == SL_EINTR) Rf_onintr();
         Rf_errorcall(R_NilValue, "%s", msg);
     }
 }

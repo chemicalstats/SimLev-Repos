@@ -66,7 +66,7 @@ Dreiecksmatrix mit Positionen in \code{assets}; Spalte i, Zeile k > i: Paar
 (M[i,i], M[k,i] | M[k+1,i], ..., M[d,i]) im Baum d - k + 1),
 \code{order} (Ziehreihenfolge M[d,d], ..., M[1,1]), \code{pairs}
 (data.frame je Paar: \code{tree}, \code{var1}, \code{var2},
-\code{given}, \code{family}, \code{par1}, \code{par2}, \code{tau},
+\code{given}, \code{family}, \code{par1}, \code{par2}, \code{tau} (empirisches Kendall-Tau der (bedingten) Pseudo-Beobachtungen des Paars, nicht das Tau der angepassten Copula),
 \code{loglik}, \code{aic}, \code{bic}, \code{lambda_lower},
 \code{lambda_upper}; Copula C(u_var1, u_var2)), \code{loglik},
 \code{aic}, \code{bic}, \code{npar}, \code{tau} (Kendalls Tau der Reihen).
@@ -105,7 +105,24 @@ Unabhaengigkeit gesetzt. Gleichstaende werden in fester Reihenfolge entschieden
 (Familien gaussian, t, clayton, gumbel, frank, joe, galambos, tawn1, tawn2,
 Rotationen 0, 180, 90, 270); das Ergebnis haengt nicht von der Zahl der
 Threads ab. Liegt der Parameter der gewaehlten Familie eines Paars am Rand
-des Suchbereichs, gibt die Funktion einen Hinweis.
+des Suchbereichs, gibt die Funktion einen Hinweis, seit 1.7.0 auch fuer den
+zweiten Parameter (\eqn{\nu} der t-Copula an 2, \eqn{\psi} der Tawn-Copula
+an 0.05; Suchbereiche wie \code{\link[=copula_fit]{copula_fit()}}). Seit 1.7.0 gelten
+\code{loglik}, \code{aic} und \code{bic} eines Paars an den gezeigten
+Parametern: eine t-Copula mit gefundenem \eqn{\nu > 500} steht mit
+\eqn{\nu = 500} in der Tabelle und wird dort bewertet (wie in
+\code{\link[=copula_fit]{copula_fit()}}; bis 1.6.6 galten die Guetewerte fuer das gefundene
+\eqn{\nu}, z. B. \eqn{\nu = \infty}, und lagen um 0,006 bis 0,07 hoeher).
+
+Auswahl ohne Test (Standard): Das AIC waehlt bei unabhaengigen Reihen in
+etwa 40 bis 46 \% der Paare eine schwach abhaengige Familie statt der
+Unabhaengigkeit, weil eine Familie mit freiem Parameter auf zufaelligen
+Daten fast immer eine etwas hoehere Likelihood erreicht und die Strafe von 2
+je Parameter das nicht immer ausgleicht. Die Vergleichspakete rvinecopulib
+und VineCopula verhalten sich mit ihrem Standard (AIC, kein Test) ebenso;
+SimLev behaelt diesen Standard. Wer schwache Paare als unabhaengig setzen
+will, waehlt \code{independence = 0.05} (Test vorab) oder
+\code{criterion = "bic"} (hoehere Strafe).
 
 Mindestens 20 vollstaendige Zeilen (Perioden ohne fehlenden Wert); darunter
 bricht die Funktion mit einer Meldung ab. Mit weniger Zeilen sind Kendalls

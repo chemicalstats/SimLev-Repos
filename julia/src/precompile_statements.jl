@@ -251,7 +251,6 @@ function _precompile_statements()
     try; precompile(Tuple{typeof(Base.Broadcast.broadcasted), typeof(Base.:(<=)), Base.Broadcast.Broadcasted{Base.Broadcast.DefaultArrayStyle{1}, Nothing, typeof(Base.abs), Tuple{Base.Broadcast.Broadcasted{Base.Broadcast.DefaultArrayStyle{1}, Nothing, typeof(Base.:(-)), Tuple{Array{Float64, 1}, Float64}}}}, Float64}) || (nfail += 1); catch; nfail += 1; end
     try; precompile(Tuple{typeof(Base.Broadcast.broadcasted), typeof(Base.:(&)), Base.Broadcast.Broadcasted{Base.Broadcast.DefaultArrayStyle{1}, Nothing, typeof(Base.:(>)), Tuple{Array{Float64, 1}, Float64}}, Base.Broadcast.Broadcasted{Base.Broadcast.DefaultArrayStyle{1}, Nothing, typeof(Base.:(<=)), Tuple{Array{Float64, 1}, Float64}}}) || (nfail += 1); catch; nfail += 1; end
     try; precompile(Tuple{typeof(Base.cconvert), Type{Ptr{Float64}}, Array{Float64, 1}}) || (nfail += 1); catch; nfail += 1; end
-    try; precompile(Tuple{typeof(SimLev.Withdrawal._fill_locf), Array{Float64, 1}}) || (nfail += 1); catch; nfail += 1; end
     try; precompile(Tuple{Type{Array{UInt8, 1}}, UndefInitializer, Int64}) || (nfail += 1); catch; nfail += 1; end
     try; precompile(Tuple{typeof(Core.kwcall), NamedTuple{(:start_value,), Tuple{Float64}}, typeof(SimLev.Withdrawal.withdrawal_simulation), Array{Float64, 2}, SimLev.RList}) || (nfail += 1); catch; nfail += 1; end
     try; precompile(Tuple{typeof(Base.Broadcast.broadcasted), typeof(Base.identity), Array{String, 1}}) || (nfail += 1); catch; nfail += 1; end

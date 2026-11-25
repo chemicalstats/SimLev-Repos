@@ -491,6 +491,42 @@ result = [DP.series_align_macro(dts, c29; transform = "yoy"), DP.series_align_ma
     r"(d1 = DP.series_align_macro(d, cpi, name='cpi'); result = DP.series_deflate(d1, ['depot', 'd2'], cpi='cpi', suffix='_r'))",
     r"(d1 = DP.series_align_macro(d, cpi; name = "cpi")
 result = DP.series_deflate(d1, ["depot", "d2"], "cpi"; suffix = "_r"))", inp = ein("data_prep/df_macro", c("d", "cpi")))))
+# Preisindex vor seinem ersten Datum, Bezugszeile und Zeitraum (seit 1.6.7 im Kern, research_vec op 59 Art 5 bis 7)
+ua <- data.frame(date = as.Date("2024-01-01") + 0:9, A = 1:10); ub <- data.frame(date = as.Date("2024-01-04") + 0:9, B = 11:20)
+SZ("deflation_restrechnungen", "series_deflate mit Preisindex als Tabelle (später Beginn), Bezugsdatum, benanntem Vektor und Vektor mit Bezugsdatum nach dem Ende; series_align mit gemeinsamem Zeitraum und start/end", vor = VOR, teile = list(
+  df_dfcpi = teil(
+    r"(series_deflate(d, 'depot', cpi))",
+    r"(result = DP.series_deflate(d, 'depot', cpi))",
+    r"(result = DP.series_deflate(d, "depot", cpi))", inp = list(d = ddf, cpi = cpi24)),
+  df_base = teil(
+    r"(series_deflate(d, 'd2', cpi, base_date = '2020-03-17'))",
+    r"(result = DP.series_deflate(d, 'd2', cpi, base_date='2020-03-17'))",
+    r"(result = DP.series_deflate(d, "d2", cpi; base_date = "2020-03-17"))", inp = list(d = ddf, cpi = cpi24)),
+  df_named = teil(
+    r"(series_deflate(d, 'd2', c('2020-01-01' = 100, '2020-02-15' = 101, '2020-04-01' = 103)))",
+    r"(result = DP.series_deflate(d, 'd2', pd.Series([100.0, 101, 103], index=['2020-01-01', '2020-02-15', '2020-04-01'])))",
+    r"(result = DP.series_deflate(d, "d2", named("2020-01-01" => 100.0, "2020-02-15" => 101.0, "2020-04-01" => 103.0)))", inp = list(d = ddf)),
+  df_vec = teil(
+    r"(series_deflate(d, 'd2', 100 + (1:200) / 10, base_date = as.Date('2020-12-31')))",
+    r"(result = DP.series_deflate(d, 'd2', 100 + np.arange(1, 201) / 10, base_date='2020-12-31'))",
+    r"(result = DP.series_deflate(d, "d2", 100 .+ collect(1:200) ./ 10; base_date = Date(2020, 12, 31)))", inp = list(d = ddf)),
+  al_common_startend = teil(
+    r"(x <- series_align(us = ua, eu = ub, start = '2024-01-05', end = '2024-01-08'); list(df = x, filled = attr(x, 'filled')))",
+    r"(x = DP.series_align(us=ua, eu=ub, start='2024-01-05', end='2024-01-08')
+result = dict(df=x, filled=x.attrs['filled']))",
+    r"(x = DP.series_align(us = ua, eu = ub, start = "2024-01-05", end_ = "2024-01-08")
+result = RList("df" => x, "filled" => attrs(x)["filled"]))", inp = list(ua = ua, ub = ub))))
+qa22 <- data.frame(date = as.Date(c("2003-07-27", "2003-07-28")), value = c(109L, 108L))
+qc22 <- data.frame(date = as.Date(c("2003-07-17", "2003-09-15", "2003-08-16")), value = c(13L, 14L, 14L))
+SZ("ausrichten_linear_ganzzahlig", "series_align fill = linear mit ganzzahligen Werten ohne eigenen Wert im gemeinsamen Zeitraum (Zwischenwerte als Kommazahl, Quelle unsortiert) und mit locf (ganzzahlig)", vor = VOR, teile = list(
+  al_lin_ganz = teil(
+    r"(x <- series_align(qa = qa, qc = qc, calendar = 'day', range = 'common', fill = 'linear'); y <- series_align(qa = qa, qc = qc, fill = 'locf'); list(df = x, filled = attr(x, 'filled'), df_locf = y))",
+    r"(x = DP.series_align(qa=qa, qc=qc, calendar='day', range='common', fill='linear')
+y = DP.series_align(qa=qa, qc=qc, fill='locf')
+result = dict(df=x, filled=x.attrs['filled'], df_locf=y))",
+    r"(x = DP.series_align(qa = qa, qc = qc, calendar = "day", range = "common", fill = "linear")
+y = DP.series_align(qa = qa, qc = qc, fill = "locf")
+result = RList("df" => x, "filled" => attrs(x)["filled"], "df_locf" => y))", inp = list(qa = qa22, qc = qc22))))
 SZ("waehrung_und_indizes", "series_convert_currency, index_total_return (voll und Einzelwert), index_bond, index_money_market, index_currency_hedged", vor = VOR, teile = list(
   cc_df = teil(
     r"(series_convert_currency(d, c('A', 'fx'), fx = data.frame(date = as.Date(c('2024-01-03', '2024-01-02')), value = c(1.05, 1.1)), suffix = '_eur'))",
@@ -547,6 +583,19 @@ SZ("reihen_verketten", "series_splice mit Wochenenden und Vektoren", vor = VOR, 
     r"(series_splice(a = v1, b = v2, dates = format(as.Date('2024-01-01') + 0:7)))",
     r"(result = DP.series_splice(a=v1, b=v2, dates=[str(np.datetime64('2024-01-01') + np.timedelta64(i, 'D')) for i in range(8)]))",
     r"(result = DP.series_splice(a = v1, b = v2, dates = string.(Date(2024, 1, 1) .+ Day.(0:7))))", inp = ein("data_prep/sp_vec2", c("v1", "v2")))))
+# Rolle "ereignis" (seit 1.6.7 im Katalog): Kaufsignal am Samstag 06.01.2024 gilt am Montag 08.01. (Kurse am Wochenende NA)
+kal_ev <- seq.Date(as.Date("2024-01-01"), as.Date("2024-03-31"), by = "day"); we_ev <- format(kal_ev, "%u") %in% c("6", "7")
+k2_ev <- data.frame(date = kal_ev, A = 100 * 1.001^cumsum(!we_ev)); k2_ev$A[we_ev] <- NA
+k2_ev$kauf <- k2_ev$date == as.Date("2024-01-06"); k2_ev$verk <- FALSE
+EIN[["data_prep/rolle_ereignis"]] <- list(k2 = k2_ev)
+SZ("rolle_ereignis", "simulation mit Signalspalte der Rolle ereignis (series_roles): Signal am Samstag am nächsten Handelstag", vor = VOR, teile = list(
+  rolle_ereignis = teil(
+    r"(st <- create_strategy(A = asset_config('etf', 'signal', signal_buy = 'kauf', signal_sell = 'verk'))
+simulation(series_roles(k2, c(kauf = 'ereignis')), st)$worth)",
+    r"(st = simlev.create_strategy(A=simlev.asset_config(asset_class='etf', trading='signal', signal_buy='kauf', signal_sell='verk'))
+result = simlev.simulation(DP.series_roles(k2, {'kauf': 'ereignis'}), st)['worth'])",
+    r"(st = SL.create_strategy("A" => SL.asset_config("etf", "signal"; signal_buy = "kauf", signal_sell = "verk"))
+result = SL.simulation(DP.series_roles(k2, named("kauf" => "ereignis")), st)["worth"])", inp = ein("data_prep/rolle_ereignis", c("k2")))))
 SZ("strategie_aus_gewichten", "strategy_from_weights mit benannten Werten und Wrapper (ein Eintrag, NULL), portfolio_template", vor = VOR, teile = list(
   sw_namedall = teil(
     r"(strategy_from_weights(c(a = 0.5, b = 0.5), spread = c(x = 0.3)))",
@@ -989,6 +1038,7 @@ F2P <- sprintf("f = BC.backcast_fit(s, 'etf', 'idx', ter=%s, leverage=2, rate='r
 ATTR <- "list(bc = bc, params = attr(bc, 'params'), splice = attr(bc, 'splice_date'))"
 ATTRP <- "result = dict(bc=bc, params=bc.attrs['params'], splice=bc.attrs['splice_date'])"
 EIN[["backcast/bc_fit"]] <- list(s = s2)
+EIN[["backcast/bc_resid"]] <- list(s = s2)
 EIN[["backcast/bc_otherdata"]] <- list(s = s2)
 EIN[["backcast/bc_nofit_attr"]] <- list(s = s2)
 EIN[["backcast/bc_noprod"]] <- list(s = sp)
@@ -1085,6 +1135,10 @@ SZ("rueckrechnung", "Kette backcast_fit (einmal gerechnet) -> backcast auf den e
     r"(backcast(f))",
     r"(result = BC.backcast(fit=f))",
     r"(result = BC.backcast(f))", druck = TRUE, inp = ein("backcast/bc_fit", c("s"))),
+  bc_resid = teil(
+    r"(backcast(f, residuals = 'resample', seed = 3))",
+    r"(result = BC.backcast(fit=f, residuals='resample', seed=3))",
+    r"(result = BC.backcast(f; residuals = "resample", seed = 3))", druck = TRUE, inp = ein("backcast/bc_resid", c("s"))),
   bc_otherdata = teil(
     r"(s2 <- s[1:1000, ]; s2$etf[990:1000] <- NA; backcast(f, data = s2, fill = 'model'))",
     r"(s2 = s.iloc[:1000].copy(); v = s2['etf'].to_numpy(dtype=float, copy=True); v[989:1000] = simlev._r.fmt.NA_REAL; s2['etf'] = v; result = BC.backcast(fit=f, data=s2, fill='model'))",
@@ -1322,6 +1376,15 @@ SZ("signale_kombinieren", "signal_combine mit and (SMA, Volatilität, Momentum) 
     r"(signal_combine(signal_sma(x, 200), signal_drawdown(x, 8, 3), op = 'or'))",
     r"(result = SG.signal_combine(SG.signal_sma(x, n=200), SG.signal_drawdown(x, sell_dd=8, buy_dd=3), op='or'))",
     r"(result = SG.signal_combine(SG.signal_sma(x, 200), SG.signal_drawdown(x, 8, 3); op = "or"))", inp = ein("signals/comb_or", c("x")))))
+SZ("ema_unendlich", "signal_ema und signal_crossover (ema) mit unendlichen Kursen, EMA-Kerne mit NA, NaN, Inf und -Inf (Weg wie .ema bzw. bis vor den nächsten fehlenden Wert)", vor = VOR, teile = list(
+  ema_inf = teil(
+    r"(list(signal_ema(x, 5), signal_crossover(x, 3, 10, type = 'ema', band = 0.2, lag = 1)))",
+    r"(result = [SG.signal_ema(x, n=5), SG.signal_crossover(x, fast=3, slow=10, type='ema', band=0.2, lag=1)])",
+    r"(result = [SG.signal_ema(x, 5), SG.signal_crossover(x, 3, 10; type = "ema", band = 0.2, lag = 1)])", inp = list(x = c(100 + sin(1:40), Inf, 100 + cos(1:30), NA, 101:120))),
+  ema_kern_unendlich = teil(
+    r"(list(SimLev:::.ema(c(NA, 2, Inf, 4, NaN, 6), 2), SimLev:::.ema(c(1, -Inf, Inf, 3), 1), SimLev:::.sig_ema(c(1, 2, -Inf, 4, 5), 2), SimLev:::.sig_ema(c(NA, 1, 2, 3, NaN, 5, 6), 2), SimLev:::.sig_ema(c(NA, NaN), 1)))",
+    r"(result = [SG._ema(np.array([simlev._r.fmt.NA_REAL, 2, np.inf, 4, np.nan, 6]), 2), SG._ema(np.array([1, -np.inf, np.inf, 3]), 1), SG._sig_ema(np.array([1, 2, -np.inf, 4, 5]), 2), SG._sig_ema(np.array([simlev._r.fmt.NA_REAL, 1, 2, 3, np.nan, 5, 6]), 2), SG._sig_ema(np.array([simlev._r.fmt.NA_REAL, np.nan]), 1)])",
+    r"(result = [SG._ema([NA, 2, Inf, 4, NaN, 6], 2), SG._ema([1, -Inf, Inf, 3], 1), SG._sig_ema([1, 2, -Inf, 4, 5], 2), SG._sig_ema([NA, 1, 2, 3, NaN, 5, 6], 2), SG._sig_ema([NA, NaN], 1)])", inp = list())))
 ref_done()
 
 ref_init("signals", gruppe = "fehler")
@@ -1344,6 +1407,474 @@ TB("signal_combine", "Meldungen und Warnungen von signal_combine je Zeile (Einga
     r"(signal_combine())",
     r"(result = SG.signal_combine())",
     r"(result = SG.signal_combine())", inp = ein("signals/comb_err0", c()))))
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Grenzfälle der Kalenderhilfen, der Datenaufbereitung und der Indexreihen (seit 1.6.7; Erwartung mit dem Stand vor dem
+# Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Eigene Daten, die Fälle davor bleiben unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import data_prep as DP, bonds as BO)",
+            jl = r"(const DP = SL.DataPrep; const BO = SL.Bonds)")
+K1 <- list(
+  xam = as.Date(c("2024-01-31", "2024-02-29", "2023-03-28", "2000-12-30", NA, "2020-08-31", "2019-04-30")),
+  sa = data.frame(date = as.Date("2020-01-01") + c(0, 1, 2, 6, 7, 8, 9), a = c(1, 2, 3, 4, 5, 6, 7)),
+  sb = data.frame(date = as.Date("2020-01-01") + 0:9, b = c(10, NA, NA, NA, 14, 15, NA, NA, NA, 19)),
+  sn = data.frame(date = as.Date("2020-01-01") + 0:3, n = NA_real_),
+  sc = data.frame(date = as.Date("2021-01-01") + 0:3, c = c(1, 2, 3, 4)),
+  dts = as.Date("2020-01-01") + 0:500,
+  mm = data.frame(date = seq(as.Date("2019-01-31"), by = "month", length.out = 24), v = 100 + (1:24)^1.1)[-c(5, 14), ],
+  mq = data.frame(date = seq(as.Date("2018-03-31"), by = "quarter", length.out = 12), v = 100 + (1:12)^1.3)[-c(3, 8), ],
+  my = data.frame(date = as.Date(c("2010-06-30", "2011-06-30", "2013-06-30", "2014-06-30", "2015-06-30")), v = c(100, 103, 104, 108, 107)),
+  mw = data.frame(date = as.Date("2019-01-04") + 7 * (0:69), v = 100 + sin(1:70) + (1:70) / 10)[-c(20, 21), ],
+  mt = data.frame(date = as.Date("2019-01-01") + 0:299, v = 100 + cos(1:300) + (1:300) / 50)[-c(10:12, 100), ],
+  me = data.frame(date = as.Date(c("2020-01-31", "2020-02-29", "2020-03-31", "2020-04-30")), v = c(1, 2, 3, 4)),
+  mdup = data.frame(date = as.Date(c("2020-01-30", "2020-01-31", "2020-03-31")), v = c(1, 2, 3)),
+  spf = data.frame(date = as.Date("2020-01-01") + c(0:3, 8:11, 17:20), f = c(100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111)),
+  spp = data.frame(date = as.Date("2020-01-01") + 0:22, p = 50 + (0:22) / 2),
+  spa = data.frame(date = as.Date("2020-01-05") + 0:5, a = c(10, 11, NA, 12, 13, 14)),
+  spb = data.frame(date = as.Date("2020-01-01") + 0:8, b = c(20, 21, 22, 23, 24, NA, 26, 27, 28)),
+  spc = data.frame(date = as.Date("2020-01-01") + 0:9, c = 30 + 0:9),
+  dd = data.frame(date = as.Date("2020-01-01") + c(0, 1, 4, 5, 6, 7, 11, 12, 13, 14)),
+  yb = c(2, 0, 0, NA, 1.5, 0, -0.5, 0, 2, 2.5),
+  ydt = as.Date("2020-01-01") + c(0, 3, 4, 10, 40))
+ALV <- function(call) list(r = sprintf("x <- %s; list(df = x, filled = attr(x, 'filled'))", call))
+ref_init("data_prep", gruppe = "gleichlauf")
+SZ("kalender_und_ausrichtung_raender", ".add_months (±1200 Monate, Monatsenden, 29.02., NA nicht an erster Stelle), series_align mit max_gap genau an der Lücke, linear mit max_gap, Quelle nur NA, intersect ohne Überlappung (range all)", vor = VOR, teile = list(
+  addm_grenzen = teil(
+    r"(list(SimLev:::.add_months(xam, c(-1200, 1200, 1, -13, 2, 0, 10)), SimLev:::.add_months(as.Date('2024-02-29'), c(12, -12, 48, NA, -1, 1199)), SimLev:::.add_months(xam[1:4], 1)))",
+    r"(result = [DP._add_months(xam, [-1200, 1200, 1, -13, 2, 0, 10]), DP._add_months(np.datetime64('2024-02-29'), [12, -12, 48, simlev._r.fmt.NA_REAL, -1, 1199]), DP._add_months(xam[:4], 1)])",
+    r"(result = [DP._add_months(xam, [-1200, 1200, 1, -13, 2, 0, 10]), DP._add_months(Date(2024, 2, 29), [12, -12, 48, SL.NA, -1, 1199]), DP._add_months(xam[1:4], 1)])"),
+  al_gap_genau = teil(
+    r"(x <- series_align(a = sa, b = sb, max_gap = 4); list(df = x, filled = attr(x, 'filled')))",
+    r"(x = DP.series_align(a=sa, b=sb, max_gap=4)
+result = dict(df=x, filled=x.attrs['filled']))",
+    r"(x = DP.series_align(a = sa, b = sb, max_gap = 4)
+result = SL.RList("df" => x, "filled" => SL.attrs(x)["filled"]))"),
+  al_gap_knapp = teil(
+    r"(x <- series_align(a = sa, b = sb, max_gap = 3); list(df = x, filled = attr(x, 'filled')))",
+    r"(x = DP.series_align(a=sa, b=sb, max_gap=3)
+result = dict(df=x, filled=x.attrs['filled']))",
+    r"(x = DP.series_align(a = sa, b = sb, max_gap = 3)
+result = SL.RList("df" => x, "filled" => SL.attrs(x)["filled"]))"),
+  al_linear_gap = teil(
+    r"(x <- series_align(a = sa, b = sb, fill = 'linear', max_gap = 4); list(df = x, filled = attr(x, 'filled')))",
+    r"(x = DP.series_align(a=sa, b=sb, fill='linear', max_gap=4)
+result = dict(df=x, filled=x.attrs['filled']))",
+    r"(x = DP.series_align(a = sa, b = sb, fill = "linear", max_gap = 4)
+result = SL.RList("df" => x, "filled" => SL.attrs(x)["filled"]))"),
+  al_nur_na = teil(
+    r"(x <- series_align(a = sa, n = sn); list(df = x, filled = attr(x, 'filled')))",
+    r"(x = DP.series_align(a=sa, n=sn)
+result = dict(df=x, filled=x.attrs['filled']))",
+    r"(x = DP.series_align(a = sa, n = sn)
+result = SL.RList("df" => x, "filled" => SL.attrs(x)["filled"]))"),
+  al_inter_leer = teil(
+    r"(x <- series_align(a = sa, c = sc, calendar = 'intersect', range = 'all'); list(df = x, filled = attr(x, 'filled')))",
+    r"(x = DP.series_align(a=sa, c=sc, calendar='intersect', range='all')
+result = dict(df=x, filled=x.attrs['filled']))",
+    r"(x = DP.series_align(a = sa, c = sc, calendar = "intersect", range = "all")
+result = SL.RList("df" => x, "filled" => SL.attrs(x)["filled"]))")), inp = K1[c("xam", "sa", "sb", "sn", "sc")])
+SZ("makro_ausrichten_raender", "series_align_macro: je Transformation und periods 1, 4, 12, 52, 252 mit fehlendem Schlüssel; lag in Monaten am Monatsende; doppelte Verfügbarkeitstage", vor = VOR, teile = list(
+  am_m12 = teil(
+    r"(lapply(c('level', 'yoy', 'mom', 'diff', 'yoy_diff'), function(tr) series_align_macro(dts, mm, transform = tr, periods = 12)[c(1, 40, 100, 200, 400, 501)]))",
+    r"(result = [DP.series_align_macro(dts, mm, transform=tr, periods=12)[[0, 39, 99, 199, 399, 500]] for tr in ['level', 'yoy', 'mom', 'diff', 'yoy_diff']])",
+    r"(result = [DP.series_align_macro(dts, mm; transform = tr, periods = 12)[[1, 40, 100, 200, 400, 501]] for tr in ["level", "yoy", "mom", "diff", "yoy_diff"]])"),
+  am_q4 = teil(
+    r"(c(lapply(c('yoy', 'mom', 'diff', 'yoy_diff'), function(tr) series_align_macro(dts[c(1, 100, 300, 500)], mq, transform = tr)), list(series_align_macro(dts[c(1, 100, 300, 500)], mq, transform = 'yoy', periods = 1))))",
+    r"(result = [DP.series_align_macro(dts[[0, 99, 299, 499]], mq, transform=tr) for tr in ['yoy', 'mom', 'diff', 'yoy_diff']] + [DP.series_align_macro(dts[[0, 99, 299, 499]], mq, transform='yoy', periods=1)])",
+    r"(result = vcat([DP.series_align_macro(dts[[1, 100, 300, 500]], mq; transform = tr) for tr in ["yoy", "mom", "diff", "yoy_diff"]], [DP.series_align_macro(dts[[1, 100, 300, 500]], mq; transform = "yoy", periods = 1)]))"),
+  am_y1 = teil(
+    r"(lapply(c('yoy', 'mom', 'yoy_diff'), function(tr) series_align_macro(as.Date(c('2011-01-01', '2013-12-31', '2014-12-31', '2016-01-01')), my, transform = tr)))",
+    r"(result = [DP.series_align_macro(np.array(['2011-01-01', '2013-12-31', '2014-12-31', '2016-01-01'], dtype='datetime64[D]'), my, transform=tr) for tr in ['yoy', 'mom', 'yoy_diff']])",
+    r"(result = [DP.series_align_macro(Date.(["2011-01-01", "2013-12-31", "2014-12-31", "2016-01-01"]), my; transform = tr) for tr in ["yoy", "mom", "yoy_diff"]])"),
+  am_w52 = teil(
+    r"(list(series_align_macro(dts[c(10, 150, 400, 480)], mw, transform = 'yoy'), series_align_macro(dts[c(10, 150, 400, 480)], mw, transform = 'mom'), series_align_macro(dts[c(10, 150, 400, 480)], mw, transform = 'yoy', periods = 4)))",
+    r"(result = [DP.series_align_macro(dts[[9, 149, 399, 479]], mw, transform='yoy'), DP.series_align_macro(dts[[9, 149, 399, 479]], mw, transform='mom'), DP.series_align_macro(dts[[9, 149, 399, 479]], mw, transform='yoy', periods=4)])",
+    r"(result = [DP.series_align_macro(dts[[10, 150, 400, 480]], mw; transform = "yoy"), DP.series_align_macro(dts[[10, 150, 400, 480]], mw; transform = "mom"), DP.series_align_macro(dts[[10, 150, 400, 480]], mw; transform = "yoy", periods = 4)])"),
+  am_t252 = teil(
+    r"(list(series_align_macro(dts[c(5, 13, 101, 260, 290)], mt, transform = 'yoy'), series_align_macro(dts[c(5, 13, 101, 260, 290)], mt, transform = 'diff', lag = 3)))",
+    r"(result = [DP.series_align_macro(dts[[4, 12, 100, 259, 289]], mt, transform='yoy'), DP.series_align_macro(dts[[4, 12, 100, 259, 289]], mt, transform='diff', lag=3)])",
+    r"(result = [DP.series_align_macro(dts[[5, 13, 101, 260, 290]], mt; transform = "yoy"), DP.series_align_macro(dts[[5, 13, 101, 260, 290]], mt; transform = "diff", lag = 3)])"),
+  am_monatsende = teil(
+    r"(list(series_align_macro(as.Date('2020-02-25') + 0:70, me, lag = 1, lag_unit = 'month'), series_align_macro(as.Date('2020-02-25') + 0:70, me, lag = 2, lag_unit = 'month', transform = 'diff')))",
+    r"(result = [DP.series_align_macro(np.datetime64('2020-02-25') + np.arange(71), me, lag=1, lag_unit='month'), DP.series_align_macro(np.datetime64('2020-02-25') + np.arange(71), me, lag=2, lag_unit='month', transform='diff')])",
+    r"(result = [DP.series_align_macro(Date(2020, 2, 25) .+ Day.(0:70), me; lag = 1, lag_unit = "month"), DP.series_align_macro(Date(2020, 2, 25) .+ Day.(0:70), me; lag = 2, lag_unit = "month", transform = "diff")])"),
+  am_doppelt = teil(
+    r"(list(series_align_macro(as.Date('2020-02-27') + 0:5, mdup, lag = 1, lag_unit = 'month', periods = 12), series_align_macro(as.Date('2020-02-27') + 0:5, mdup, lag = 1, lag_unit = 'month', periods = 12, transform = 'mom')))",
+    r"(result = [DP.series_align_macro(np.datetime64('2020-02-27') + np.arange(6), mdup, lag=1, lag_unit='month', periods=12), DP.series_align_macro(np.datetime64('2020-02-27') + np.arange(6), mdup, lag=1, lag_unit='month', periods=12, transform='mom')])",
+    r"(result = [DP.series_align_macro(Date(2020, 2, 27) .+ Day.(0:5), mdup; lag = 1, lag_unit = "month", periods = 12), DP.series_align_macro(Date(2020, 2, 27) .+ Day.(0:5), mdup; lag = 1, lag_unit = "month", periods = 12, transform = "mom")])")),
+  inp = K1[c("dts", "mm", "mq", "my", "mw", "mt", "me", "mdup")])
+SZ("verketten_raender", "series_splice: Folgen von 4 und 5 gefüllten Tagen der ersten Reihe, drei Quellen, Rückwärtsverkettung bis Zeile 1 (Tabellen und Vektoren)", vor = VOR, teile = list(
+  sp_lauf45 = teil(
+    r"(series_splice(f = spf, p = spp))",
+    r"(result = DP.series_splice(f=spf, p=spp))",
+    r"(result = DP.series_splice(f = spf, p = spp))"),
+  sp_drei = teil(
+    r"(series_splice(a = spa, b = spb, c = spc))",
+    r"(result = DP.series_splice(a=spa, b=spb, c=spc))",
+    r"(result = DP.series_splice(a = spa, b = spb, c = spc))"),
+  sp_rueck_vek = teil(
+    r"(list(series_splice(a = c(NA, NA, NA, 5, 6), b = c(1, 2, 4, 5, 7), dates = as.Date('2020-01-01') + 0:4), series_splice(a = c(NA, NA, NA, 5, 6), b = c(1, NA, 4, 5, 7), c = c(2, 3, 3, 4, 5), dates = as.Date('2020-01-01') + 0:4)))",
+    r"(dt = np.datetime64('2020-01-01') + np.arange(5); NA = simlev._r.fmt.NA_REAL
+result = [DP.series_splice(a=np.array([NA, NA, NA, 5, 6]), b=np.array([1., 2, 4, 5, 7]), dates=dt), DP.series_splice(a=np.array([NA, NA, NA, 5, 6]), b=np.array([1., NA, 4, 5, 7]), c=np.array([2., 3, 3, 4, 5]), dates=dt)])",
+    r"(dt = Date(2020, 1, 1) .+ Day.(0:4)
+result = [DP.series_splice(a = [SL.NA, SL.NA, SL.NA, 5, 6], b = [1.0, 2, 4, 5, 7], dates = dt), DP.series_splice(a = [SL.NA, SL.NA, SL.NA, 5, 6], b = [1.0, SL.NA, 4, 5, 7], c = [2.0, 3, 3, 4, 5], dates = dt)])")),
+  inp = K1[c("spf", "spp", "spa", "spb", "spc")])
+SZ("indexreihen_raender", "index_bond mit Rendite 0 und NA im Vektor (exact und duration), eine Zeile; index_currency_hedged mit start, NA im Zinsvektor, unregelmäßigen Abständen; index_total_return mit yield-Vektor und dates, withholding mit dividends, nur NA, eine Zeile", vor = VOR, teile = list(
+  bond_null_na = teil(
+    r"(lapply(c('exact', 'duration'), function(m) { b <- index_bond(dd, yb, method = m, maturity = 5); list(b = as.numeric(b), duration = attr(b, 'duration'), convexity = attr(b, 'convexity')) }))",
+    r"(result = []
+for m in ['exact', 'duration']:
+    b = BO.index_bond(dd, yield_=yb, method=m, maturity=5)
+    result.append(dict(b=np.asarray(b), duration=b.attrs['duration'], convexity=b.attrs['convexity'])))",
+    r"(result = [(b = BO.index_bond(dd, yb; method = m, maturity = 5); SL.RList("b" => b.values, "duration" => SL.attrs(b)["duration"], "convexity" => SL.attrs(b)["convexity"])) for m in ["exact", "duration"]])"),
+  bond_null_dur = teil(
+    r"(b <- index_bond(dd, rep(0, 10), method = 'duration'); list(b = as.numeric(b), duration = attr(b, 'duration'), convexity = attr(b, 'convexity')))",
+    r"(b = BO.index_bond(dd, yield_=np.zeros(10), method='duration')
+result = dict(b=np.asarray(b), duration=b.attrs['duration'], convexity=b.attrs['convexity']))",
+    r"(b = BO.index_bond(dd, zeros(10); method = "duration")
+result = SL.RList("b" => b.values, "duration" => SL.attrs(b)["duration"], "convexity" => SL.attrs(b)["convexity"]))"),
+  bond_eins = teil(
+    r"(lapply(c('exact', 'duration'), function(m) { b <- index_bond(dd[1, , drop = FALSE], 2, method = m); list(b = as.numeric(b), duration = attr(b, 'duration'), convexity = attr(b, 'convexity')) }))",
+    r"(result = []
+for m in ['exact', 'duration']:
+    b = BO.index_bond(dd.iloc[:1], yield_=2, method=m)
+    result.append(dict(b=np.asarray(b), duration=b.attrs['duration'], convexity=b.attrs['convexity'])))",
+    r"(result = [(b = BO.index_bond(SL.rows(dd, 1:1), 2; method = m); SL.RList("b" => b.values, "duration" => SL.attrs(b)["duration"], "convexity" => SL.attrs(b)["convexity"])) for m in ["exact", "duration"]])"),
+  ch_start_na = teil(
+    r"(list(index_currency_hedged(dd, 100 + 0:9, c(3, NA, 3, 3.5, 3.5, NA, NA, 4, 4, 4), 1, start = 50), index_currency_hedged(dd, 100 + 0:9, 3, c(1, 1, NA, 2, 2, 2, 2, 2, NA, 1), cost = 0.2, basis = 365, start = 1)))",
+    r"(NA = simlev._r.fmt.NA_REAL
+result = [BO.index_currency_hedged(dd, 100. + np.arange(10), np.array([3, NA, 3, 3.5, 3.5, NA, NA, 4, 4, 4]), 1, start=50), BO.index_currency_hedged(dd, 100. + np.arange(10), 3, np.array([1, 1, NA, 2, 2, 2, 2, 2, NA, 1]), cost=0.2, basis=365, start=1)])",
+    r"(result = [BO.index_currency_hedged(dd, 100.0 .+ collect(0:9), [3, SL.NA, 3, 3.5, 3.5, SL.NA, SL.NA, 4, 4, 4], 1; start = 50), BO.index_currency_hedged(dd, 100.0 .+ collect(0:9), 3, [1, 1, SL.NA, 2, 2, 2, 2, 2, SL.NA, 1]; cost = 0.2, basis = 365, start = 1)])"),
+  tri_raender = teil(
+    r"(list(index_total_return(c(100, 101, 99, 100, 102), dividends = c(0, 1, 0, 0.5, 0), withholding = 25), index_total_return(c(100, 101, 99, 100, 102), yield = c(1, 2, 3, 2, 1), dates = ydt), index_total_return(c(NA_real_, NA, NA)), index_total_return(100, dividends = 2, withholding = 10, start = 7), index_total_return(c(100, NA, 99, 100, 102), dividends = c(0, 1, NA, 0.5, 0), yield = 2, dates = ydt, withholding = 15)))",
+    r"(NA = simlev._r.fmt.NA_REAL
+result = [DP.index_total_return(np.array([100., 101, 99, 100, 102]), dividends=np.array([0, 1, 0, 0.5, 0]), withholding=25), DP.index_total_return(np.array([100., 101, 99, 100, 102]), **{'yield': np.array([1., 2, 3, 2, 1])}, dates=ydt), DP.index_total_return(np.array([NA, NA, NA])), DP.index_total_return(100., dividends=2., withholding=10, start=7), DP.index_total_return(np.array([100., NA, 99, 100, 102]), dividends=np.array([0, 1, NA, 0.5, 0]), **{'yield': 2}, dates=ydt, withholding=15)])",
+    r"(result = [DP.index_total_return([100.0, 101, 99, 100, 102]; dividends = [0, 1, 0, 0.5, 0], withholding = 25), DP.index_total_return([100.0, 101, 99, 100, 102]; yield = [1.0, 2, 3, 2, 1], dates = ydt), DP.index_total_return([SL.NA, SL.NA, SL.NA]), DP.index_total_return(100.0; dividends = 2.0, withholding = 10, start = 7), DP.index_total_return([100.0, SL.NA, 99, 100, 102]; dividends = [0, 1, SL.NA, 0.5, 0], yield = 2, dates = ydt, withholding = 15)])")),
+  inp = K1[c("dd", "yb", "ydt")])
+ref_done()
+ref_init("data_prep", gruppe = "fehler")
+TB("index_money_market_faktor", "index_money_market: Tagesfaktor nicht positiv (Meldung a.mm_faktor), als Zahl und als Vektor", vor = VOR, zeilen = list(
+  zeile("mm_faktor_zahl",
+    r"(index_money_market(dd, -40000))",
+    r"(result = BO.index_money_market(dd, -40000))",
+    r"(result = BO.index_money_market(dd, -40000))"),
+  zeile("mm_faktor_vektor",
+    r"(index_money_market(dd, c(1, 2, 3, -400000, 1, 1, 1, 1, 1, 1)))",
+    r"(result = BO.index_money_market(dd, np.array([1., 2, 3, -400000, 1, 1, 1, 1, 1, 1])))",
+    r"(result = BO.index_money_market(dd, [1.0, 2, 3, -400000, 1, 1, 1, 1, 1, 1]))")), inp = K1["dd"])
+TB("series_align_ueberlappung", "series_align: Kalender intersect ohne gemeinsame Tage (range common)", vor = VOR, zeilen = list(
+  zeile("al_inter_keine",
+    r"(series_align(a = sa, c = sc, calendar = 'intersect'))",
+    r"(result = DP.series_align(a=sa, c=sc, calendar='intersect'))",
+    r"(result = DP.series_align(a = sa, c = sc, calendar = "intersect"))")), inp = K1[c("sa", "sc")])
+ref_done()
+
+VOR <- list(r = r"()",
+            py = r"(from simlev import backcast as BC)",
+            jl = r"(const BC = SL.Backcast)")
+ref_init("backcast", gruppe = "gleichlauf")
+SZ("fuellen_und_stufen_raender", ".fill_na je Verfahren mit führender und abschließender Lücke, einem Wert, nur NA, NaN neben NA (keep_leading beides); .step_series mit Datum vor dem ersten from, NA-Datum, doppeltem from", vor = VOR, teile = list(
+  fill_raender = teil(
+    r"(unlist(lapply(c('locf', 'linear', 'stine', 'none'), function(m) c(list(SimLev:::.fill_na(v7, m), SimLev:::.fill_na(v7, m, keep_leading = TRUE)), if (m != 'linear') list(SimLev:::.fill_na(c(NA, 3, NA), m)), list(SimLev:::.fill_na(c(NA_real_, NA), m), SimLev:::.fill_na(c(NaN, NA, 4, NaN, NA, 6, NA, NaN), m, keep_leading = TRUE)))), recursive = FALSE))",
+    r"(NA = simlev._r.fmt.NA_REAL
+result = [y for m in ['locf', 'linear', 'stine', 'none'] for y in (BC._fill_na(v7, m), BC._fill_na(v7, m, keep_leading=True), *((BC._fill_na(np.array([NA, 3, NA]), m),) if m != 'linear' else ()), BC._fill_na(np.array([NA, NA]), m), BC._fill_na(np.array([np.nan, NA, 4, np.nan, NA, 6, NA, np.nan]), m, keep_leading=True))])",
+    r"(result = [y for m in ["locf", "linear", "stine", "none"] for y in (BC._fill_na(v7, m), BC._fill_na(v7, m; keep_leading = true), (m != "linear" ? (BC._fill_na([SL.NA, 3, SL.NA], m),) : ())..., BC._fill_na([SL.NA, SL.NA], m), BC._fill_na([NaN, SL.NA, 4, NaN, SL.NA, 6, SL.NA, NaN], m; keep_leading = true))])"),
+  step_raender = teil(
+    r"(SimLev:::.step_series(as.Date(c('2020-03-01', '2020-01-01', '2020-01-01')), c(3, 1, 2), sdt))",
+    r"(result = BC._step_series(np.array(['2020-03-01', '2020-01-01', '2020-01-01'], dtype='datetime64[D]'), [3., 1, 2], sdt))",
+    r"(result = BC._step_series(Date.(["2020-03-01", "2020-01-01", "2020-01-01"]), [3.0, 1, 2], sdt))")),
+  inp = list(v7 = c(NA, NaN, 2, NA, 5, NaN, NA), sdt = as.Date(c("2019-12-01", NA, "2020-01-01", "2020-05-05", "2020-02-29"))))
+ref_done()
+ref_init("backcast", gruppe = "fehler")
+TB(".fill_na_ein_wert", ".fill_na linear mit nur einem Wert (Meldung der Interpolation)", vor = VOR, zeilen = list(
+  zeile("fill_linear_ein_wert",
+    r"(SimLev:::.fill_na(c(NA, 3, NA), 'linear'))",
+    r"(result = BC._fill_na(np.array([simlev._r.fmt.NA_REAL, 3, simlev._r.fmt.NA_REAL]), 'linear'))",
+    r"(result = BC._fill_na([SL.NA, 3, SL.NA], "linear"))")))
+ref_done()
+
+VOR <- list(r = r"()",
+            py = r"(from simlev import backcast as BC)",
+            jl = r"(const BC = SL.Backcast)")
+sb7 <- make_bc_data(n = 700, seed = 7)
+K16 <- list(sb7 = sb7, eb = c(0.01, -0.03, NA, 0.02, Inf, -0.005, 0.03, -0.03))
+ref_init("backcast", gruppe = "gleichlauf")
+SZ("anpassung_raender", "backcast_fit im Gitter mit objective return und hybrid, Brent je Verlust mae/median/max, zwei Parameter je Verlust; .bc_loss mit allen fünf Verlusten direkt", vor = VOR, teile = list(
+  bf_gitter_ziele = teil(
+    r"(lapply(c('return', 'hybrid'), function(o) backcast_fit(sb7, 'etf', 'idx', ter = 0.5, leverage = 2, rate = 'rate', objective = o, method = 'grid', grid = seq(-1, 1, by = 0.05))))",
+    r"(result = [BC.backcast_fit(sb7, 'etf', 'idx', ter=0.5, leverage=2, rate='rate', objective=o, method='grid', grid=np.minimum(-1 + np.arange(41) * 0.05, 1)) for o in ['return', 'hybrid']])",
+    r"(result = [BC.backcast_fit(sb7, "etf", "idx"; ter = 0.5, leverage = 2, rate = "rate", objective = o, method = "grid", grid = min.(-1 .+ collect(0:40) .* 0.05, 1.0)) for o in ["return", "hybrid"]])"),
+  bf_brent_verluste = teil(
+    r"(lapply(c('mae', 'median', 'max'), function(l) backcast_fit(sb7, 'etf', 'idx', ter = 0.5, leverage = 2, rate = 'rate', loss = l)))",
+    r"(result = [BC.backcast_fit(sb7, 'etf', 'idx', ter=0.5, leverage=2, rate='rate', loss=l) for l in ['mae', 'median', 'max']])",
+    r"(result = [BC.backcast_fit(sb7, "etf", "idx"; ter = 0.5, leverage = 2, rate = "rate", loss = l) for l in ["mae", "median", "max"]])"),
+  bf_zwei_verluste = teil(
+    r"(lapply(c('mae', 'median', 'max'), function(l) backcast_fit(sb7, 'etf', 'idx', ter = 0.5, leverage = 2, rate = 'rate', fit = c('drag', 'beta'), loss = l)))",
+    r"(result = [BC.backcast_fit(sb7, 'etf', 'idx', ter=0.5, leverage=2, rate='rate', fit=['drag', 'beta'], loss=l) for l in ['mae', 'median', 'max']])",
+    r"(result = [BC.backcast_fit(sb7, "etf", "idx"; ter = 0.5, leverage = 2, rate = "rate", fit = ["drag", "beta"], loss = l) for l in ["mae", "median", "max"]])"),
+  bc_verluste = teil(
+    r"(c(vapply(c('rmse', 'mse', 'mae', 'median', 'max'), function(l) SimLev:::.bc_loss(eb, l), 0), SimLev:::.bc_loss(c(NA, Inf), 'mae')))",
+    r"(result = np.array([BC._bc_loss(eb, l) for l in ['rmse', 'mse', 'mae', 'median', 'max']] + [BC._bc_loss(np.array([simlev._r.fmt.NA_REAL, np.inf]), 'mae')]))",
+    r"(result = vcat([BC._bc_loss(eb, l) for l in ["rmse", "mse", "mae", "median", "max"]], [BC._bc_loss([SL.NA, Inf], "mae")]))")),
+  inp = K16)
+ref_done()
+VOR <- list(r = r"()",
+            py = r"(from simlev import data_prep as DP, bonds as BO)",
+            jl = r"(const DP = SL.DataPrep; const BO = SL.Bonds)")
+set.seed(179); nk17 <- 120
+dk17 <- data.frame(date = seq.Date(as.Date("2021-01-01"), by = "day", length.out = nk17))
+dk17$a <- 100 * cumprod(1 + rnorm(nk17, 0, 0.005)); dk17$a[60:nk17] <- dk17$a[60:nk17] / 3
+dk17$b <- 50 * cumprod(1 + rnorm(nk17, 0, 0.004)); dk17$b[nk17] <- dk17$b[nk17] * 1.6
+dk17$c <- 20 * cumprod(1 + rnorm(nk17, 0, 0.004)); dk17$c[30:45] <- dk17$c[29]
+fl17 <- matrix(FALSE, nk17, 3, dimnames = list(NULL, c("a", "b", "c"))); fl17[30:45, "c"] <- TRUE
+ref_init("data_prep", gruppe = "gleichlauf")
+SZ("reihen_pruefen_raender", "series_check mit Split 1:3, Spike am Reihenende und aufgefüllten Tagen (filled)", vor = VOR, teile = list(
+  sc_raender = teil(
+    r"(dd <- dk17; attr(dd, 'filled') <- fl17; list(series_check(dk17), series_check(dd), series_check(dk17, columns = 'c', stale = 5)))",
+    r"(dd = dk17.copy(); dd.attrs['filled'] = pd.DataFrame(fl17, columns=['a', 'b', 'c'])
+result = [DP.series_check(dk17), DP.series_check(dd), DP.series_check(dk17, columns='c', stale=5)])",
+    r"(dd = deepcopy(dk17); SL.attrs(dd)["filled"] = SL.RFrame("a" => fl17[:, 1], "b" => fl17[:, 2], "c" => fl17[:, 3])
+result = [DP.series_check(dk17), DP.series_check(dd), DP.series_check(dk17; columns = "c", stale = 5)])")),
+  inp = list(dk17 = dk17, fl17 = fl17))
+ref_done()
+
+# Meldungen und Ränder der Indexreihen an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet (Rendite je
+# Kuponperiode bis -100 %, Reihenfolge der Kursprüfung vor Zins- und Datumsprüfung, Hebel 0 und negativ mit führender
+# Lücke); Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt. Eigene Daten, die Fälle davor bleiben unverändert.
+VOR <- list(r = r"()",
+            py = r"(from simlev import data_prep as DP, bonds as BO, sensitivity as SE
+NA = simlev._r.fmt.NA_REAL)",
+            jl = r"(const DP = SL.DataPrep; const BO = SL.Bonds; const SE = SL.Sensitivity)")
+di18 <- data.frame(date = as.Date("2020-01-01") + c(0, 1, 4, 5, 6, 7), y = c(2, NA, -100, 1, 2, 3),
+                   x = c(NA, 100, 0, 101, 102, 103), A = c(NA, NA, 100, 101, 99, 102), z = c(1, 2, 2, 3, 3, 1))
+ref_init("data_prep", gruppe = "fehler")
+TB("indexreihen_meldungen", "index_bond mit -100 % je Kuponperiode (Spalte mit NA davor, Vektor mit coupon_frequency 2); index_currency_hedged und index_total_return: Kursprüfung vor Zinstabelle bzw. dates", vor = VOR, zeilen = list(
+  zeile("bond_grenze_spalte",
+    r"(index_bond(di18, 'y'))",
+    r"(result = BO.index_bond(di18, yield_='y'))",
+    r"(result = BO.index_bond(di18, "y"))"),
+  zeile("bond_grenze_m2",
+    r"(index_bond(di18, c(2, NA, 1, -200, 1, 1), coupon_frequency = 2, method = 'duration'))",
+    r"(result = BO.index_bond(di18, yield_=np.array([2., NA, 1, -200, 1, 1]), coupon_frequency=2, method='duration'))",
+    r"(result = BO.index_bond(di18, [2.0, SL.NA, 1, -200, 1, 1]; coupon_frequency = 2, method = "duration"))"),
+  zeile("hedged_kurs_vor_zins",
+    r"(index_currency_hedged(di18, 'x', data.frame(date = as.Date('2020-01-03'), value = 2), 1))",
+    r"(result = BO.index_currency_hedged(di18, 'x', pd.DataFrame({'date': np.array(['2020-01-03'], dtype='datetime64[D]'), 'value': [2.0]}), 1))",
+    r"(result = BO.index_currency_hedged(di18, "x", SL.RFrame("date" => [Date(2020, 1, 3)], "value" => [2.0]), 1))"),
+  zeile("tr_kurs_vor_datum",
+    r"(index_total_return(c(NA, 100, Inf, 101), dates = as.Date(c('2020-01-05', '2020-01-01', '2020-01-02', '2020-01-03'))))",
+    r"(result = DP.index_total_return(np.array([NA, 100, np.inf, 101]), dates=np.array(['2020-01-05', '2020-01-01', '2020-01-02', '2020-01-03'], dtype='datetime64[D]')))",
+    r"(result = DP.index_total_return([SL.NA, 100, Inf, 101]; dates = Date.(["2020-01-05", "2020-01-01", "2020-01-02", "2020-01-03"])))"),
+  zeile("tr_kurs_null",
+    r"(index_total_return(c(0, 1, 2)))",
+    r"(result = DP.index_total_return(np.array([0., 1, 2])))",
+    r"(result = DP.index_total_return([0.0, 1, 2]))")), inp = list(di18 = di18))
+ref_done()
+ref_init("data_prep", gruppe = "gleichlauf")
+SZ("indexreihen_kern_raender", "index_bond knapp über -100 % je Kuponperiode und nur NA, series_leverage mit führender Lücke bei Hebel 0, -2 und Spread", vor = VOR, teile = list(
+  bond_knapp = teil(
+    r"(lapply(c('exact', 'duration'), function(m) { b <- index_bond(di18, c(2, NA, 1, -150, 1, 1), coupon_frequency = 2, method = m); list(b = as.numeric(b), duration = attr(b, 'duration'), convexity = attr(b, 'convexity')) }))",
+    r"(result = []
+for m in ['exact', 'duration']:
+    b = BO.index_bond(di18, yield_=np.array([2., NA, 1, -150, 1, 1]), coupon_frequency=2, method=m)
+    result.append(dict(b=np.asarray(b), duration=b.attrs['duration'], convexity=b.attrs['convexity'])))",
+    r"(result = [(b = BO.index_bond(di18, [2.0, SL.NA, 1, -150, 1, 1]; coupon_frequency = 2, method = m); SL.RList("b" => b.values, "duration" => SL.attrs(b)["duration"], "convexity" => SL.attrs(b)["convexity"])) for m in ["exact", "duration"]])"),
+  bond_nur_na = teil(
+    r"(b <- index_bond(di18, rep(NA_real_, 6), method = 'duration'); list(b = as.numeric(b), duration = attr(b, 'duration'), convexity = attr(b, 'convexity')))",
+    r"(b = BO.index_bond(di18, yield_=np.full(6, NA), method='duration')
+result = dict(b=np.asarray(b), duration=b.attrs['duration'], convexity=b.attrs['convexity']))",
+    r"(b = BO.index_bond(di18, fill(SL.NA, 6); method = "duration")
+result = SL.RList("b" => b.values, "duration" => SL.attrs(b)["duration"], "convexity" => SL.attrs(b)["convexity"]))"),
+  lev_null_neg = teil(
+    r"(list(series_leverage(di18, 'A', leverage = 0, rate = 'z', spread = 0.5), series_leverage(di18, 'A', leverage = -2, rate = 'z', expense = 0.6, spread = 1)))",
+    r"(result = [SE.series_leverage(di18, 'A', leverage=0, rate='z', spread=0.5), SE.series_leverage(di18, 'A', leverage=-2, rate='z', expense=0.6, spread=1)])",
+    r"(result = [SE.series_leverage(di18, "A"; leverage = 0, rate = "z", spread = 0.5), SE.series_leverage(di18, "A"; leverage = -2, rate = "z", expense = 0.6, spread = 1)])")),
+  inp = list(di18 = di18))
+ref_done()
+
+# Typen und Ränder der Datenaufbereitung an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet (ganzzahlige Spalten
+# in series_align und series_align_macro, Kalender union/intersect mit start/end in Lücken, Umrechnen mit NA und NaN in
+# Kurs und Index zugleich); Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt. Eigene Daten, die Fälle davor
+# bleiben unverändert.
+VOR <- list(r = r"()",
+            py = r"(from simlev import data_prep as DP
+NA = simlev._r.fmt.NA_REAL)",
+            jl = r"(const DP = SL.DataPrep)")
+ia19 <- data.frame(date = as.Date("2020-01-01") + c(0, 2, 3, 6), a = c(1L, 2L, 3L, 4L))
+ib19 <- data.frame(date = as.Date("2020-01-01") + 0:6, b = 11:17)
+ic19 <- data.frame(date = as.Date("2020-01-02") + c(0:3, 6:9), c = 5:12)
+im19 <- data.frame(date = seq(as.Date("2020-01-01"), by = "month", length.out = 14), v = 3L * (1:14))[-5, ]
+dn19 <- data.frame(date = as.Date("2020-01-01") + 0:4, A = c(NaN, NA, 3, 4, NaN), B = c(NA, NaN, 1, 2, NA),
+                   cpi = c(NA, NA, 100, 101, NA), fx = c(NA, 1.25, 1.5, NA, 2))
+ref_init("data_prep", gruppe = "gleichlauf")
+SZ("aufbereitung_typen", "series_align mit ganzzahligen Spalten je fill, range all und max_gap; Kalender union/intersect mit start/end in Lücken; series_align_macro mit ganzzahligen Werten vor und nach der ersten Verfügbarkeit; series_deflate und series_convert_currency mit NA und NaN in Kurs und Index", vor = VOR, teile = list(
+  al_int = teil(
+    r"(lapply(c('locf', 'linear', 'none'), function(f) { x <- series_align(a = ia19, b = ib19, fill = f); list(df = x, filled = attr(x, 'filled')) }))",
+    r"(result = []
+for f in ['locf', 'linear', 'none']:
+    x = DP.series_align(a=ia19, b=ib19, fill=f)
+    result.append(dict(df=x, filled=x.attrs['filled'])))",
+    r"(result = [(x = DP.series_align(a = ia19, b = ib19, fill = f); SL.RList("df" => x, "filled" => SL.attrs(x)["filled"])) for f in ["locf", "linear", "none"]])"),
+  al_int_all = teil(
+    r"(lapply(c('locf', 'linear', 'none'), function(f) { x <- series_align(a = ia19, c = ic19, fill = f, range = 'all', max_gap = 2); list(df = x, filled = attr(x, 'filled')) }))",
+    r"(result = []
+for f in ['locf', 'linear', 'none']:
+    x = DP.series_align(a=ia19, c=ic19, fill=f, range='all', max_gap=2)
+    result.append(dict(df=x, filled=x.attrs['filled'])))",
+    r"(result = [(x = DP.series_align(a = ia19, c = ic19, fill = f, range = "all", max_gap = 2); SL.RList("df" => x, "filled" => SL.attrs(x)["filled"])) for f in ["locf", "linear", "none"]])"),
+  al_kal = teil(
+    r"(lapply(c('union', 'intersect'), function(k) { x <- series_align(a = ia19, c = ic19, calendar = k, range = 'all', start = '2020-01-02', end = '2020-01-09'); list(df = x, filled = attr(x, 'filled')) }))",
+    r"(result = []
+for k in ['union', 'intersect']:
+    x = DP.series_align(a=ia19, c=ic19, calendar=k, range='all', start='2020-01-02', end='2020-01-09')
+    result.append(dict(df=x, filled=x.attrs['filled'])))",
+    r"(result = [(x = DP.series_align(a = ia19, c = ic19, calendar = k, range = "all", start = "2020-01-02", end_ = "2020-01-09"); SL.RList("df" => x, "filled" => SL.attrs(x)["filled"])) for k in ["union", "intersect"]])"),
+  am_int = teil(
+    r"(lapply(c('level', 'diff', 'yoy_diff', 'mom'), function(tr) list(nach = series_align_macro(as.Date('2020-01-01') + 30 * (0:13), im19, transform = tr), vor = series_align_macro(as.Date('2019-12-01') + 30 * (0:14), im19, transform = tr, lag = 1, lag_unit = 'month'))))",
+    r"(result = [dict(nach=DP.series_align_macro(np.datetime64('2020-01-01') + 30 * np.arange(14), im19, transform=tr), vor=DP.series_align_macro(np.datetime64('2019-12-01') + 30 * np.arange(15), im19, transform=tr, lag=1, lag_unit='month')) for tr in ['level', 'diff', 'yoy_diff', 'mom']])",
+    r"(result = [SL.RList("nach" => DP.series_align_macro(Date(2020, 1, 1) .+ Day.(30 .* (0:13)), im19; transform = tr), "vor" => DP.series_align_macro(Date(2019, 12, 1) .+ Day.(30 .* (0:14)), im19; transform = tr, lag = 1, lag_unit = "month")) for tr in ["level", "diff", "yoy_diff", "mom"]])"),
+  um_na = teil(
+    r"(list(series_deflate(dn19, c('A', 'B'), 'cpi'), series_convert_currency(dn19, c('A', 'B'), 'fx', suffix = '_d'), series_convert_currency(dn19, 'A', 'fx', method = 'multiply')))",
+    r"(result = [DP.series_deflate(dn19, ['A', 'B'], 'cpi'), DP.series_convert_currency(dn19, ['A', 'B'], 'fx', suffix='_d'), DP.series_convert_currency(dn19, ['A'], 'fx', method='multiply')])",
+    r"(result = [DP.series_deflate(dn19, ["A", "B"], "cpi"), DP.series_convert_currency(dn19, ["A", "B"], "fx"; suffix = "_d"), DP.series_convert_currency(dn19, ["A"], "fx"; method = "multiply")])")),
+  inp = list(ia19 = ia19, ib19 = ib19, ic19 = ic19, im19 = im19, dn19 = dn19))
+ref_done()
+
+
+# Rückrechnung an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet: Zielfunktion und Fehler direkt (drei Ziele,
+# fünf Verluste, nicht endliche und zu kleine Modellrenditen, horizon über der Zahl der Beobachtungen), Vorbereitung mit
+# geometrischer TER, lag und rate_lag, Kennzahltabelle des Gitters, Diagnosen, backcast_fit mit Validierung ohne
+# Regression der Trainingshälfte, lag = "auto" bei negativem Hebel und Gitterrand, Verkettung mit spät beginnendem Index,
+# früh endenden Kursen, Lücke nach der Verkettung und rebase ohne Verkettung. Erwartung mit dem Stand vor dem Umzug der
+# Rechnungen erzeugt. Eigene Daten, die Fälle davor bleiben unverändert.
+VOR <- list(r = r"()",
+            py = r"(from simlev import backcast as BC
+NA = simlev._r.fmt.NA_REAL)",
+            jl = r"(const BC = SL.Backcast)")
+set.seed(211)
+rbz <- rnorm(60, 2e-4, 0.01); rbz[c(5, 9, 12)] <- c(NA, -3, Inf)
+pbz <- c(1, 3, 4, 7, 10, 11, 15, 20, 21, 30, 33, 40, 41, 50, 58, 60)
+lbz <- log(50) + cumsum(c(0, rnorm(length(pbz) - 1, 3e-4, 0.012)))
+sv8 <- make_bc_data(n = 320, seed = 8)
+sv8$fx <- 1.1 + 0.05 * sin(seq_len(nrow(sv8)) / 30); sv8$idx[c(40, 41)] <- NA; sv8$rate[25] <- NA
+emv <- c(0.01, -0.02, NA, 0.03, 0.01, -0.01,  0.02, Inf, 0.01, -0.01, 0.02, 0.03,
+         0.01, -0.02, NA, 0.03, 0.01, -0.01,  NA, 0.005, -0.004, 0.002, 0.001, NA)
+rdz <- rnorm(40, 3e-4, 0.01); rdz[c(3, 17)] <- c(NA, -2)
+ldz <- log(80) + cumsum(c(0, rnorm(39, 3e-4, 0.011)))
+svk <- make_bc_data(n = 400, seed = 9, weekends = FALSE)
+svk$etf[seq(261, 400, by = 2)] <- NA
+svn <- make_bc_data(n = 500, lev = -1, drag = 0.2, seed = 10)
+svc <- make_bc_data(n = 300, seed = 11, weekends = FALSE)
+svc$idx[1:30] <- NA; svc$etf[1:10] <- NA; svc$etf[12:14] <- NA; svc$etf[281:300] <- NA
+K21 <- list(rbz = rbz, pbz = pbz, lbz = lbz, sv8 = sv8, emv = emv, rdz = rdz, ldz = ldz, svk = svk, svn = svn, svc = svc)
+ref_init("backcast", gruppe = "gleichlauf")
+SZ("kernstellen_raender", "Zielfunktion, Fehler, Vorbereitung, Kennzahltabelle und Diagnosen direkt; backcast_fit mit Validierung ohne Regression der Trainingshälfte, lag auto bei Hebel -1, Gitterrand; backcast mit spätem Index, früh endenden Kursen, Lücke nach der Verkettung, rebase ohne Verkettung", vor = VOR, teile = list(
+  bc_ziel_direkt = teil(
+    r"(local({ ob <- list(pos = as.integer(pbz), logp = lbz); w <- seq_along(rbz)
+  v <- unlist(lapply(c('level', 'return', 'hybrid'), function(o) vapply(c('rmse', 'mse', 'mae', 'median', 'max'), function(l) SimLev:::.bc_objective(rbz, w, ob, o, 3, l, 0.3), 0)))
+  e <- SimLev:::.bc_errors(rbz, w, ob, 'hybrid', 3)
+  list(v = unname(v), lvl = e$level, ret = e$ret, hlang = SimLev:::.bc_objective(rbz, w, ob, 'hybrid', 16, 'rmse', 0.3),
+       rlang = SimLev:::.bc_errors(rbz, w, ob, 'return', 16)) }))",
+    r"(ob = {'pos': np.asarray(pbz, dtype=np.int64) - 1, 'logp': np.asarray(lbz, dtype=np.float64)}
+w = np.arange(len(rbz))
+v = [BC._bc_objective(rbz, w, ob, o, 3, l, 0.3) for o in ['level', 'return', 'hybrid'] for l in ['rmse', 'mse', 'mae', 'median', 'max']]
+e = BC._bc_errors(rbz, w, ob, 'hybrid', 3)
+result = dict(v=np.array(v), lvl=e['level'], ret=e['ret'], hlang=BC._bc_objective(rbz, w, ob, 'hybrid', 16, 'rmse', 0.3),
+              rlang=BC._bc_errors(rbz, w, ob, 'return', 16)))",
+    r"(ob = (pos = Int.(pbz), logp = Float64.(lbz)); w = 1:length(rbz)
+v = Float64[BC._bc_objective(rbz, w, ob, o, 3, l, 0.3) for o in ["level", "return", "hybrid"] for l in ["rmse", "mse", "mae", "median", "max"]]
+e = BC._bc_errors(rbz, w, ob, "hybrid", 3)
+result = SL.RList("v" => v, "lvl" => e.level, "ret" => e.ret, "hlang" => BC._bc_objective(rbz, w, ob, "hybrid", 16, "rmse", 0.3),
+                  "rlang" => BC._bc_errors(rbz, w, ob, "return", 16)))"),
+  bc_vorbereitung = teil(
+    r"(lapply(list(list('geometric', -1L, 2L), list('linear', 2L, 0L)), function(a) { p <- SimLev:::.bc_prepare(sv8, 'etf', 'idx', 0.5, 2, 'rate', 'fx', a[[3]], 365, 360, a[[1]], 'linear', a[[2]])
+  p[c('idx', 'prod', 'x', 'dd', 'ter', 'rate', 'ter_cost', 'fin', 'sp_unit', 'dr_unit')] }))",
+    r"(result = []
+for acc, lg, rl in [('geometric', -1, 2), ('linear', 2, 0)]:
+    p = BC._bc_prepare(sv8, 'etf', 'idx', 0.5, 2, 'rate', 'fx', rl, 365, 360, acc, 'linear', lg)
+    result.append({k: p[k] for k in ('idx', 'prod', 'x', 'dd', 'ter', 'rate', 'ter_cost', 'fin', 'sp_unit', 'dr_unit')}))",
+    r"(result = [(p = BC._bc_prepare(sv8, "etf", "idx", 0.5, 2, "rate", "fx", rl, 365, 360, acc, "linear", lg);
+           SL.RList("idx" => p.idx, "prod" => p.prod, "x" => p.x, "dd" => p.dd, "ter" => p.ter, "rate" => p.rate, "ter_cost" => p.ter_cost,
+                    "fin" => p.fin, "sp_unit" => p.sp_unit, "dr_unit" => p.dr_unit)) for (acc, lg, rl) in [("geometric", -1, 2), ("linear", 2, 0)]])"),
+  bc_kennzahltabelle = teil(
+    r"(SimLev:::.bc_metric_table(matrix(emv, 6), c(-0.1, 0, 0.1, 0.2)))",
+    r"(result = BC._bc_metric_table(np.reshape(np.asarray(emv, dtype=np.float64), (6, 4), order='F'), np.array([-0.1, 0, 0.1, 0.2])))",
+    r"(result = BC._bc_metric_table(reshape(Float64.(emv), 6, 4), [-0.1, 0.0, 0.1, 0.2]))"),
+  bc_diagnose = teil(
+    r"(d <- SimLev:::.bc_diagnostics(rdz, 1:40, list(pos = c(1:20, seq(22, 40, by = 2)), logp = ldz[1:30]), as.Date('2020-01-01') + 0:39); d)",
+    r"(result = BC._bc_diagnostics(rdz, np.arange(40), {'pos': np.concatenate([np.arange(20), np.arange(21, 40, 2)]), 'logp': np.asarray(ldz, dtype=np.float64)[:30]}, np.arange(18262.0, 18302.0)))",
+    r"(result = BC._bc_diagnostics(rdz, 1:40, (pos = vcat(collect(1:20), collect(22:2:40)), logp = Float64.(ldz)[1:30]), Float64.(18262:18301)))"),
+  bc_diagnose_konstant = teil(
+    r"(SimLev:::.bc_diagnostics(rep(0, 40), 1:40, list(pos = 1:40, logp = ldz), as.Date('2020-01-01') + 0:39)[c('tracking_error', 'correlation', 'r_squared')])",
+    r"(d = BC._bc_diagnostics(np.zeros(40), np.arange(40), {'pos': np.arange(40), 'logp': np.asarray(ldz, dtype=np.float64)}, np.arange(18262.0, 18302.0))
+result = {k: d[k] for k in ('tracking_error', 'correlation', 'r_squared')})",
+    r"(d = BC._bc_diagnostics(zeros(40), 1:40, (pos = collect(1:40), logp = Float64.(ldz)), Float64.(18262:18301))
+result = SL.RList("tracking_error" => d["tracking_error"], "correlation" => d["correlation"], "r_squared" => d["r_squared"]))"),
+  bf_validierung_ohne_regression = teil(
+    r"(f <- backcast_fit(svk, 'etf', 'idx', model = 'spline', validate = TRUE); f[c('params', 'loss_value', 'validation', 'diagnostics')])",
+    r"(f = BC.backcast_fit(svk, 'etf', 'idx', model='spline', validate=True)
+result = {k: f[k] for k in ('params', 'loss_value', 'validation', 'diagnostics')})",
+    r"(f = BC.backcast_fit(svk, "etf", "idx"; model = "spline", validate = true)
+result = SL.RList("params" => f["params"], "loss_value" => f["loss_value"], "validation" => f["validation"], "diagnostics" => f["diagnostics"]))"),
+  bf_lag_auto_negativ = teil(
+    r"(f <- backcast_fit(svn, 'etf', 'idx', ter = 0.5, leverage = -1, rate = 'rate', lag = 'auto', validate = FALSE); f[c('lag', 'params', 'loss_value')])",
+    r"(f = BC.backcast_fit(svn, 'etf', 'idx', ter=0.5, leverage=-1, rate='rate', lag='auto', validate=False)
+result = {k: f[k] for k in ('lag', 'params', 'loss_value')})",
+    r"(f = BC.backcast_fit(svn, "etf", "idx"; ter = 0.5, leverage = -1, rate = "rate", lag = "auto", validate = false)
+result = SL.RList("lag" => f["lag"], "params" => f["params"], "loss_value" => f["loss_value"]))"),
+  bf_gitterrand = teil(
+    r"(f <- backcast_fit(svn, 'etf', 'idx', ter = 0.5, leverage = -1, rate = 'rate', method = 'grid', grid = c(0.5, 0.6, 0.7), validate = FALSE); f[c('params', 'loss_value', 'grid', 'grid_metrics')])",
+    r"(f = BC.backcast_fit(svn, 'etf', 'idx', ter=0.5, leverage=-1, rate='rate', method='grid', grid=[0.5, 0.6, 0.7], validate=False)
+result = {k: f[k] for k in ('params', 'loss_value', 'grid', 'grid_metrics')})",
+    r"(f = BC.backcast_fit(svn, "etf", "idx"; ter = 0.5, leverage = -1, rate = "rate", method = "grid", grid = [0.5, 0.6, 0.7], validate = false)
+result = SL.RList("params" => f["params"], "loss_value" => f["loss_value"], "grid" => f["grid"], "grid_metrics" => f["grid_metrics"]))"),
+  bc_kette_raender = teil(
+    r"(list(backcast(data = svc, product = 'etf', index = 'idx', ter = 0.5, leverage = 2, rate = 'rate', fill = 'model'),
+     backcast(data = svc, product = 'etf', index = 'idx', ter = 0.5, leverage = 2, rate = 'rate', fill = 'linear', splice = '2005-01-11'),
+     backcast(data = svc, product = 'etf', index = 'idx', ter = 0.5, leverage = 2, rate = 'rate', fill = 'stine', splice = '2005-01-11'),
+     backcast(data = svc, product = 'etf', index = 'idx', ter = 0.5, leverage = 2, rate = 'rate', splice = 'none', rebase = 100)))",
+    r"(a = dict(data=svc, product='etf', index='idx', ter=0.5, leverage=2, rate='rate')
+result = [BC.backcast(**a, fill='model'), BC.backcast(**a, fill='linear', splice='2005-01-11'),
+          BC.backcast(**a, fill='stine', splice='2005-01-11'), BC.backcast(**a, splice='none', rebase=100)])",
+    r"(a = (data = svc, product = "etf", index = "idx", ter = 0.5, leverage = 2, rate = "rate")
+result = [BC.backcast(; a..., fill = "model"), BC.backcast(; a..., fill = "linear", splice = "2005-01-11"),
+          BC.backcast(; a..., fill = "stine", splice = "2005-01-11"), BC.backcast(; a..., splice = "none", rebase = 100)])")),
+  inp = K21)
+ref_done()
+
+# seit 1.6.7: series_check an den Stellen, die seit 1.6.7 der gemeinsame Kern rechnet: unendliche Werte (mitten, am Ende),
+# Obergrenzen (mehr als 20 NA-Daten, Werte <= 0 und stehende Folgen), stehend mit ±0 und ±Inf, Wochendaten mit Lücken,
+# revert = 0, Tabelle ohne Zeilen, filled ohne Eintrag der Spalte (Erwartung mit dem Stand vor dem Umzug der Rechnung in
+# den gemeinsamen Kern erzeugt)
+VOR <- list(r = r"()", py = r"(from simlev import data_prep as DP)", jl = r"(const DP = SL.DataPrep)")
+set.seed(1572); nkk <- 200
+dkk <- data.frame(date = seq.Date(as.Date("2021-03-01"), by = "day", length.out = nkk))
+dkk$a <- round(100 * cumprod(1 + rnorm(nkk, 0, 0.02)), 2); dkk$a[50] <- Inf; dkk$a[120] <- dkk$a[120] * 1.4
+dkk$b <- round(50 * cumprod(1 + rnorm(nkk, 0, 0.01)), 2); dkk$b[nkk] <- Inf
+dkk$c <- rep_len(c(1, 1, 1, 2, 2, 2, 0, -0, 0, Inf, Inf, Inf, -Inf, -Inf, 3, 3, 3, -1), nkk)
+dkk$d <- rep_len(c(5, 5, 5, NA, 5, 6, 6, 6, 6), nkk)
+fkk <- matrix(FALSE, nkk, 1, dimnames = list(NULL, "x")); fkk[1:5, 1] <- TRUE
+dwk <- data.frame(date = seq.Date(as.Date("2020-01-06"), by = "week", length.out = 60)[-c(20:22, 40)], A = 100 + sin(1:56))
+dna25 <- data.frame(date = c(rep("", 25), format(as.Date("2020-01-01") + 0:9)), A = c(rep(1, 25), 1:10 + 100))
+ref_init("data_prep", gruppe = "gleichlauf")
+SZ("reihen_pruefen_kern", "series_check mit unendlichen Werten, Obergrenzen der Funde, stehend mit ±0/±Inf, Wochendaten mit Lücken, revert = 0, filled ohne Spalte", vor = VOR, teile = list(
+  sc_kern_werte = teil(
+    r"(list(series_check(dkk, columns = c('a', 'b')), series_check(dkk, columns = c('c', 'd'), stale = 3), series_check(dkk, columns = 'b', revert = 0, jump = 1)))",
+    r"(result = [DP.series_check(dkk, columns=['a', 'b']), DP.series_check(dkk, columns=['c', 'd'], stale=3), DP.series_check(dkk, columns='b', revert=0, jump=1)])",
+    r"(result = [DP.series_check(dkk; columns = ["a", "b"]), DP.series_check(dkk; columns = ["c", "d"], stale = 3), DP.series_check(dkk; columns = "b", revert = 0, jump = 1)])"),
+  sc_kern_filled = teil(
+    r"(dd <- dkk; attr(dd, 'filled') <- fkk; series_check(dd, columns = c('c', 'd'), stale = 2))",
+    r"(dd = dkk.copy(); dd.attrs['filled'] = pd.DataFrame(fkk, columns=['x'])
+result = DP.series_check(dd, columns=['c', 'd'], stale=2))",
+    r"(dd = deepcopy(dkk); SL.attrs(dd)["filled"] = SL.RFrame("x" => fkk[:, 1])
+result = DP.series_check(dd; columns = ["c", "d"], stale = 2))"),
+  sc_kern_daten = teil(
+    r"(list(series_check(dwk), series_check(dna25)))",
+    r"(result = [DP.series_check(dwk), DP.series_check(dna25)])",
+    r"(result = [DP.series_check(dwk), DP.series_check(dna25)])")),
+  inp = list(dkk = dkk, fkk = fkk, dwk = dwk, dna25 = dna25))
 ref_done()
 
 ref_schreiben()

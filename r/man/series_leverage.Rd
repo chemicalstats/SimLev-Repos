@@ -20,7 +20,12 @@ Seit 1.6.4 mindestens eine Datenzeile (vorher ergab R bei 0 Zeilen still 100).
 Seit 1.6.5 muss \code{date} aufsteigend und ohne \code{NA} sein.}
 
 \item{index}{Spaltenname des Index (Niveau, nicht Rendite; Luecken werden
-mit dem letzten Wert gefuellt).
+mit dem letzten Wert gefuellt). Seit 1.7.0 rechnet die Reihe nur an den
+Handelstagen des Index (Attribut \code{filled} der Spalte bzw. Regel
+\code{auto} der Indikatoren): an Tagen ohne Handel steht der Vorwert,
+Zins und Kosten laufen ueber die Kalendertage seit dem letzten
+Handelstag. \code{\link[=sensitivity_leverage]{sensitivity_leverage()}} uebergibt diese Handelstage als
+\code{filled} an \code{\link[=simulation]{simulation()}}; ein Knock-out aendert den Kalender nicht.
 Seit 1.6.4 geprueft: Zahlenspalte in data (kein Faktor). Seit 1.6.5 nach dem Auffuellen endlich und
 > 0 (sonst Fehler mit Zeile).}
 
@@ -29,7 +34,9 @@ Seit 1.6.4 geprueft: Zahlenspalte in data (kein Faktor). Seit 1.6.5 nach dem Auf
 \item{rate}{Finanzierungszins in Prozent p. a. (Standard 0): Skalar,
 Spaltenname, Vektor der Laenge \code{nrow(data)},
 \code{data.frame(date, value)} oder benannter Vektor mit Datumsnamen.
-Seit 1.6.5 ohne fehlende Werte (Luecke ist ein Fehler).}
+Seit 1.6.5 ohne fehlende Werte (Luecke ist ein Fehler).
+Seit 1.7.0 gilt der Zins erst ab seinem ersten Datum bzw. Wert (kein Rueckwaertsfuellen, Hinweis): davor ist
+die Reihe NA, der Startwert steht in der ersten Zeile mit Zins; bis 1.6.6 galt davor der erste Wert.}
 
 \item{expense}{TER in Prozent p. a. (Standard 0).}
 

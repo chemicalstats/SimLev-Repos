@@ -66,7 +66,7 @@ EQUIV_TABLE = [
     ("NULL", "NULL", "None", "nothing"),
     ("TRUE", "TRUE", "True", "true"),
     ("FALSE", "FALSE", "False", "false"),
-    ("NA", "NA / NA_real_", "NA (simlev.NA, NaN mit Nutzlast 1954)", "NA (SimLev.NA) / missing (nicht numerisches NA)"),
+    ("NA", "NA / NA_real_", "NA (simlev.NA = nan, ein Zustand)", "NA (SimLev.NA) / missing (nicht numerisches NA)"),
     ("Inf", "Inf", "inf / math.inf / float('inf')", "Inf"),
     ("-Inf", "-Inf", "-inf", "-Inf"),
     ("Zeichenkette", '"a"', "'a' oder \"a\"", '"a"'),

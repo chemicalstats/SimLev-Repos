@@ -5,7 +5,11 @@
  *             Stichprobe ohne Zurücklegen: Fisher-Yates von vorn (für i = 0 ... size-1 ein
  *             j in [i, n) ziehen und tauschen). Mit Gewichten: Inversion über die kumulierten
  *             Gewichte (Neumaier-Summe in gegebener Reihenfolge), Suche durch Halbieren;
- *             ohne Zurücklegen je Ziehung neu über die verbliebenen Gewichte.
+ *             ohne Zurücklegen (size > 1) seit 1.6.7 über einen Fenwick-Baum der Gewichte (Fenwick 1994;
+ *             Knoten als Neumaier-Summen, Entnahme durch Abziehen des Gewichts auf dem Pfad, Suche von der
+ *             größten Zweierpotenz abwärts über die Teilsummen): je Ziehung O(log n) statt O(n) (bis 1.6.6 die
+ *             kumulierten Gewichte je Ziehung neu). Trifft die Suche durch Rundung ein Gewicht 0, gilt das nächste
+ *             positive Gewicht danach, sonst davor (eigene Regel).
  *             Normal: Inversion z = qnorm(u), genau eine Gleichverteilte je Wert.
  *             Exponentiell: -log(u). Geometrisch (Zahl der Fehlschläge): floor(log(u) / log1p(-p)).
  *             Gamma(alpha >= 1): Marsaglia-Tsang mit d = alpha - 1/3, c = 1/sqrt(9 d), je Versuch
@@ -24,14 +28,25 @@
  *               konstante 0.0331, Fall alpha < 1).
  *             Neumaier, A. (1974). Rundungsfehleranalyse einiger Verfahren zur Summation endlicher
  *               Summen. ZAMM 54(1), 39–51.
+ *             Fenwick, P. M. (1994). A new data structure for cumulative frequency tables. Software:
+ *               Practice and Experience 24(3), 327–336.
  * Konstanten: 0.0331 und 1/3 aus Marsaglia/Tsang (2000); sonst keine.
  * Reinraum:   geschrieben nur nach den genannten Quellen; kein Code und keine
  *             Koeffizienten aus R, Netlib, ACM- oder RSS-Algorithmen oder Paketen.
  * Prüforakel: Momente, KS- und Chi-Quadrat-Tests.
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 
 #include <stdlib.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto POOL_L_MIN = 1;
+static constexpr auto GAMMA_MT_DRITTEL = 1.0 / 3.0;
+static constexpr auto GAMMA_MT_QUETSCH = 0.0331;
+static constexpr auto GAMMA_ALPHA_MT_MIN = 1.0;
+
 
 /* ── ganze Zahl in [0, n) (Lemire 2019, Alg. 5) ── */
 
@@ -61,14 +76,12 @@ int64_t sl_rint(sl_rng *r, int64_t n)
 /* kumulierte Summen nach Neumaier; cum[i] = w[0] + ... + w[i] */
 static void cumsum_neumaier(int64_t n, const double *w, double *cum)
 {
-    double s = 0.0, c = 0.0;
+    slc_acc a;
     int64_t i;
+    slc_acc_init(&a, 0.0);
     for (i = 0; i < n; i++) {
-        double t = s + w[i];
-        if (fabs(s) >= fabs(w[i])) c += (s - t) + w[i];
-        else c += (w[i] - t) + s;
-        s = t;
-        cum[i] = s + c;
+        slc_acc_add(&a, w[i]);
+        cum[i] = slc_acc_val(&a);
     }
 }
 
@@ -86,6 +99,60 @@ static int64_t search_cum(int64_t n, const double *cum, const double *w, double 
         while (lo > 0 && !(w[lo] > 0)) lo--;
     }
     return lo;
+}
+
+/* ── Fenwick-Baum (seit 1.6.7) ── */
+
+typedef struct { int64_t n, top; slc_acc *t; } fenwick;
+
+static int fw_init(fenwick *f, int64_t n, const double *w)
+{
+    int64_t i, p;
+    f->n = n;
+    f->t = (slc_acc *) calloc((size_t) n + 1, sizeof(slc_acc));
+    if (f->t == NULL) return 0;
+    for (f->top = 1; f->top * 2 <= n; f->top *= 2) {}
+    for (i = 1; i <= n; i++) {                   /* Knoten i: Gewichte (i - lowbit(i), i] */
+        slc_acc_add(&f->t[i], w[i - 1]);
+        p = i + (i & -i);
+        if (p <= n) slc_acc_add(&f->t[p], slc_acc_val(&f->t[i]));
+    }
+    return 1;
+}
+
+static double fw_total(const fenwick *f)
+{
+    slc_acc a;
+    int64_t i;
+    slc_acc_init(&a, 0.0);
+    for (i = f->n; i > 0; i -= i & -i) slc_acc_add(&a, slc_acc_val(&f->t[i]));
+    return slc_acc_val(&a);
+}
+
+static void fw_remove(fenwick *f, int64_t k, double wk)   /* k 0-basiert */
+{
+    int64_t i;
+    for (i = k + 1; i <= f->n; i += i & -i) slc_acc_add(&f->t[i], -wk);
+}
+
+/* kleinster Index k (0-basiert) mit Teilsumme bis k > target; Gewicht 0 getroffen: nächstes positives danach, sonst
+ * davor (wie search_cum: über das Ende hinaus das letzte positive) */
+static int64_t fw_search(const fenwick *f, const double *w, double target)
+{
+    int64_t pos = 0, step, k;
+    slc_acc pre, c;
+    slc_acc_init(&pre, 0.0);
+    for (step = f->top; step > 0; step /= 2) {
+        if (pos + step > f->n) continue;
+        c = pre;
+        slc_acc_add(&c, slc_acc_val(&f->t[pos + step]));
+        if (slc_acc_val(&c) <= target) { pos += step; pre = c; }
+    }
+    k = pos < f->n ? pos : f->n - 1;
+    if (w[k] > 0) return k;
+    for (int64_t j = k + 1; j < f->n; j++) if (w[j] > 0) return j;
+    for (int64_t j = k - 1; j >= 0; j--) if (w[j] > 0) return j;
+    return k;
 }
 
 int sl_sample(sl_ctx *cx, sl_rng *r, int64_t n, int64_t size, int replace,
@@ -134,6 +201,24 @@ int sl_sample(sl_ctx *cx, sl_rng *r, int64_t n, int64_t size, int replace,
         if (npos == 0) return sl_fail(cx, SL_EARG, "sample: ungültige Gewichte");
         if (!replace && size > npos)
             return sl_fail(cx, SL_EARG, "sample: zu wenige positive Gewichte für eine Stichprobe ohne Zurücklegen");
+        if (!replace && size > 1) {
+            /* seit 1.6.7 Fenwick-Baum: je Ziehung O(log n) */
+            fenwick f;
+            w = (double *) malloc((size_t) n * sizeof(double));
+            if (w == NULL || !fw_init(&f, n, prob)) { free(w); return sl_fail(cx, SL_ENOMEM, "sample: kein Speicher"); }
+            for (i = 0; i < n; i++) w[i] = prob[i];
+            if (!isfinite(fw_total(&f))) { free(w); free(f.t); return sl_fail(cx, SL_EARG, "sample: Summe der Gewichte ist nicht endlich"); }
+            for (i = 0; i < size; i++) {
+                const double total = fw_total(&f);
+                const int64_t k = fw_search(&f, w, sl_unif01(r) * total);
+                out[i] = (int32_t) (k + 1);
+                fw_remove(&f, k, w[k]);
+                w[k] = 0.0;
+                if ((((i) + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) { free(w); free(f.t); return SL_EINTR; }
+            }
+            free(w); free(f.t);
+            return SL_OK;
+        }
         cum = (double *) malloc((size_t) n * sizeof(double));
         w = (double *) malloc((size_t) n * sizeof(double));
         if (cum == NULL || w == NULL) { free(cum); free(w); return sl_fail(cx, SL_ENOMEM, "sample: kein Speicher"); }
@@ -194,7 +279,7 @@ int sl_rexp(sl_ctx *cx, sl_rng *r, int64_t n, double rate, double *out)
     int64_t i;
     if (!(rate > 0)) { fill_nan_warn(cx, n, out, "rexp"); return SL_OK; }
     for (i = 0; i < n; i++) {
-        out[i] = -log(sl_unif01(r)) / rate;
+        out[i] = -sl_log(sl_unif01(r)) / rate;
         SL_POLL(cx, i);
     }
     return SL_OK;
@@ -205,10 +290,10 @@ int sl_rgeom(sl_ctx *cx, sl_rng *r, int64_t n, double p, double *out)
     int64_t i;
     double lq;
     if (!(p > 0 && p <= 1)) { fill_nan_warn(cx, n, out, "rgeom"); return SL_OK; }
-    lq = log1p(-p);                     /* p = 1: -Inf, Ergebnis 0 */
+    lq = sl_log1p(-p);                     /* p = 1: -Inf, Ergebnis 0 */
     for (i = 0; i < n; i++) {
         double u = sl_unif01(r);
-        out[i] = (p == 1) ? 0.0 : floor(log(u) / lq);
+        out[i] = (p == 1) ? 0.0 : floor(sl_log(u) / lq);
         SL_POLL(cx, i);
     }
     return SL_OK;
@@ -223,7 +308,7 @@ int sl_pooled_draw(sl_ctx *cx, sl_rng *r, int64_t nc, const int64_t *nr, const d
 {
     int64_t i, j, t;
     int st;
-    if (nc < 1 || nper < 0 || n < 0 || !(L >= 1)) return sl_fail(cx, SL_EARG, "pooled_draw: ungültige Größe");
+    if (nc < 1 || nper < 0 || n < 0 || !(L >= POOL_L_MIN)) return sl_fail(cx, SL_EARG, "pooled_draw: ungültige Größe");
     for (i = 0; i < nc; i++)
         if (nr[i] < 1 || nr[i] > INT32_MAX) return sl_fail(cx, SL_EARG, "pooled_draw: ungültige Zeilenzahl");
     for (i = 0; i < n; i++) {
@@ -257,7 +342,7 @@ int sl_pooled_draw(sl_ctx *cx, sl_rng *r, int64_t nc, const int64_t *nr, const d
 /* Marsaglia-Tsang für alpha >= 1 (Einheitsskala) */
 static double gamma_mt(sl_rng *r, double alpha)
 {
-    const double d = alpha - 1.0 / 3.0, c = 1.0 / sqrt(9.0 * d);
+    const double d = alpha - GAMMA_MT_DRITTEL, c = 1.0 / sqrt(9.0 * d);
     for (;;) {
         double x, v, u;
         do {
@@ -266,18 +351,18 @@ static double gamma_mt(sl_rng *r, double alpha)
         } while (v <= 0.0);
         v = v * v * v;
         u = sl_unif01(r);
-        if (u < 1.0 - 0.0331 * (x * x) * (x * x)) return d * v;
-        if (log(u) < 0.5 * x * x + d * (1.0 - v + log(v))) return d * v;
+        if (u < 1.0 - GAMMA_MT_QUETSCH * (x * x) * (x * x)) return d * v;
+        if (sl_log(u) < 0.5 * x * x + d * (1.0 - v + sl_log(v))) return d * v;
     }
 }
 
 static double gamma_draw(sl_rng *r, double alpha)
 {
-    if (alpha >= 1.0) return gamma_mt(r, alpha);
+    if (alpha >= GAMMA_ALPHA_MT_MIN) return gamma_mt(r, alpha);
     {
         double g = gamma_mt(r, alpha + 1.0);
         double u = sl_unif01(r);
-        return g * pow(u, 1.0 / alpha);
+        return g * sl_pow(u, 1.0 / alpha);
     }
 }
 

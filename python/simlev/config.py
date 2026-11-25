@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as _dt
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from typing import Any, Iterable, Mapping
 
 import numpy as np
@@ -35,6 +36,10 @@ _ACTION_TYPES = ("bnh", "signal")
 _VALID_REGIMES = ("investment_fund", "capital_gains", "private_sale")
 _FIELDS = ("asset_class", "trading", "share", "spread", "partial_exemption",
            "deliverable", "start", "tax_regime", "signal_buy", "signal_sell", "wrapper")
+
+
+# Schwelle der Gewichtssumme (seit 1.6.7 eine Konstante für simulation() und summary(strategy)): |Summe - 1| <= 1e-6
+_SL_ANTEIL_TOL = 1e-6
 
 
 def _is_num1(x: Any) -> bool:
@@ -131,7 +136,7 @@ class AssetConfig(RList, _PrintFormat):
                  "  Aktion:       %s" % self["trading"],
                  r_sprintf("  Anteil:       %.1f%%", self["share"] * 100),
                  "  Steuerregime: %s" % self["tax_regime"]]
-        if self["asset_class"] == "etf":
+        if self["tax_regime"] == "investment_fund":   # seit 1.6.7 nach dem Steuerregime (bis 1.6.6 "etf")
             lines.append(r_sprintf("  Teilfrei.:    %.0f%%", self["partial_exemption"]))
         if self["asset_class"] in ("etn", "etc"):
             lines.append("  Lieferbar:    %s" % ("TRUE" if self["deliverable"] else "FALSE"))
@@ -147,20 +152,29 @@ class AssetConfig(RList, _PrintFormat):
         return self.print()
 
 
-def asset_config(
-    *,
-    asset_class: str | Iterable[str] = _ASSET_CLASSES,
-    trading: str | Iterable[str] = _ACTION_TYPES,
-    share: float = 1.0,
-    spread: float = 0.0,
-    partial_exemption: float = 0.0,
-    deliverable: bool = False,
-    start: Any = None,
-    tax_regime: str | None = None,
-    signal_buy: str | None = None,
-    signal_sell: str | None = None,
-    wrapper: Any = None,
-) -> AssetConfig:
+
+def _pruef_spread(spread, fn):
+    """Spread (seit 1.6.7; R ``.pruef_spread``): ab 200 (Prozent) wäre der Verkaufskurs null oder negativ (Abbruch),
+    über 20 ungewöhnlich hoch (Warnung); asset_config() und Listen-Assets in simulation()."""
+    if spread >= 200:
+        chk_stop("b9.spread_max", fn)
+    if spread > 20:
+        _sw.warn(chk_msg("b9.spread_hoch", fn), stacklevel=3)
+
+
+def _pruef_ohne_wirkung(trading, signal_buy, signal_sell, deliverable, asset_class, tax_regime):
+    """Angaben ohne Wirkung (seit 1.6.7, Warnung; R ``.pruef_ohne_wirkung``): Signalspalten bei trading = "bnh";
+    deliverable = True, wo es das Steuerregime nicht bestimmt (etf, certificate oder eigenes tax_regime)."""
+    if trading == "bnh" and (signal_buy is not None or signal_sell is not None):
+        _sw.warn(chk_msg("b9.signal_bnh"), stacklevel=3)
+    if deliverable is True and (asset_class in ("etf", "certificate") or tax_regime is not None):
+        _sw.warn(chk_msg("b9.deliverable_ohne", asset_class), stacklevel=3)
+
+
+def asset_config(asset_class: str | Iterable[str] = _ASSET_CLASSES, trading: str | Iterable[str] = _ACTION_TYPES,
+                 share: float = 1.0, spread: float = 0.0, partial_exemption: float = 0.0, deliverable: bool = False,
+                 start: Any = None, tax_regime: str | None = None, signal_buy: str | None = None,
+                 signal_sell: str | None = None, wrapper: Any = None) -> AssetConfig:
     """Asset-Konfiguration erstellen und prüfen.
 
     Erstellt und validiert die Konfiguration eines einzelnen Assets für die Simulation. Pflichtfelder werden
@@ -175,13 +189,14 @@ def asset_config(
             ``"signal"`` steuern die Signalspalten nur Ein- und Ausstieg: Ohne Bestand wartet das Geld des Assets
             als Cash auf das Kaufsignal; hält das Asset Stücke (Position offen), wird neues Geld (Sparraten,
             Restcash, Umverteilungen) sofort angelegt wie bei Buy-and-Hold (nicht am Tag eines Verkaufssignals),
-            unabhängig von ``balance_mode``. Standard: ``"bnh"``.
+            unabhängig von ``rebalance``. Standard: ``"bnh"``.
         share: Numerisch (keine Zeichenkette). Zielgewicht des Assets im Portfolio **als Anteil** (größer 0 und
             höchstens 1, z. B. ``0.6`` = 60 %). Es wird nicht normiert: ``simulation`` verlangt, dass sich die
             Gewichte aller Assets auf 1 summieren. Standard: ``1``.
         spread: Numerisch. Voller Bid-Ask-Spread **in Prozent** (z. B. ``0.1`` = 0,1 %), nicht negativ. Pro Seite
             wird der halbe Spread angewandt. Standard: ``0`` (ohne Spread; wer Spreads abbilden will, gibt sie
-            an).
+            an). Seit 1.7.0 ab 200 ein Fehler (Verkaufskurs null oder negativ), über 20 eine Warnung;
+            Signalspalten bei ``trading="bnh"`` und ``deliverable=True`` ohne Wirkung ergeben eine Warnung.
         partial_exemption: Numerisch. Teilfreistellungssatz nach § 20 Abs. 1 InvStG **in Prozent** (0 bis 100; z.
             B. ``30`` für Aktien-ETFs, ``15`` für Mischfonds; Aktienfonds legen fortlaufend mehr als 50 %, Mischfonds
             mindestens 25 % in Aktien an, § 2 Abs. 6 und 7 InvStG). Wirkt nur im Regime ``"investment_fund"``. Werte
@@ -193,9 +208,9 @@ def asset_config(
             gestaffelte Asset-Starts); wird als ``Date`` gespeichert, ein ungültiges Datum führt zu einem Fehler,
             ebenso jede andere Angabe (z. B. eine Zahl als Tage seit 1970). In ``simulation`` erhält das Asset ab diesem Tag sein volles Zielgewicht ``share``: Am Starttag wird
             immer auf die Zielgewichte umgeschichtet (Verkauf der übrigen Assets, Erstkauf des neuen Assets; mit
-            Steuern, Spreads und Gebühren wie bei jedem Rebalancing), auch ohne ``balance_mode``; ein zusätzlicher
-            Handelsblock läuft an diesem Tag nicht. Mit ``balance_mode = True`` gilt danach der normale Rhythmus,
-            ohne ``balance_mode`` wird danach nicht mehr umgeschichtet (Sparraten nach Strategie-Gewichten).
+            Steuern, Spreads und Gebühren wie bei jedem Rebalancing), auch ohne Rebalancing; ein zusätzlicher
+            Handelsblock läuft an diesem Tag nicht. Mit ``rebalance = rebalance_plan(...)`` gilt danach dessen
+            Rhythmus, ohne ``rebalance`` wird danach nicht mehr umgeschichtet (Sparraten nach Strategie-Gewichten).
             Standard: ``None`` (ab Simulationsbeginn).
         tax_regime: Character oder ``None``. Steuerregime: ``"investment_fund"`` (§§ 18–20 InvStG, ETFs),
             ``"capital_gains"`` (§ 20 EStG, keine VP), ``"private_sale"`` (§ 23 EStG, 1-Jahres-Frist). ``None`` =
@@ -242,18 +257,18 @@ def asset_config(
         gold = simlev.asset_config(asset_class="etc", share=0.2, deliverable=True)
         print(gold["tax_regime"])   # private_sale
     """
-    asset_class = _match_arg(asset_class, _ASSET_CLASSES, "asset_class")
-    trading = _match_arg(trading, _ACTION_TYPES, "trading")
+    asset_class = _match_arg(asset_class, _ASSET_CLASSES, "asset_class", fn="asset_config")
+    trading = _match_arg(trading, _ACTION_TYPES, "trading", fn="asset_config")
     # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (R: c(0.5) ist 0.5)
     share, spread, partial_exemption, deliverable, start, tax_regime, signal_buy, signal_sell = (
         chk_scalar(v) for v in (share, spread, partial_exemption, deliverable, start, tax_regime, signal_buy,
                                 signal_sell))
     if asset_class == "etn_standard":
-        warnings.warn(chk_msg("a.m_asset_config"), stacklevel=2)
+        _sw.warn(chk_msg("a.m_asset_config"), stacklevel=2)
         asset_class = "etn"
         deliverable = False
     elif asset_class == "etn_deliverable":
-        warnings.warn(chk_msg("a.m_asset_config_2"), stacklevel=2)
+        _sw.warn(chk_msg("a.m_asset_config_2"), stacklevel=2)
         asset_class = "etn"
         deliverable = True
     for x, arg in ((share, "share"), (spread, "spread"), (partial_exemption, "partial_exemption")):
@@ -266,10 +281,11 @@ def asset_config(
     # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen); über die Umwandlung geprüft (10**400)
     if not math.isfinite(_to_float(spread)):
         chk_stop("zahl", "asset_config", "spread")
+    _pruef_spread(spread, "asset_config")
     if partial_exemption < 0 or partial_exemption > 100:
         chk_stop("e.teilfreistellung_bereich")
     if 0 < partial_exemption < 1:
-        warnings.warn(chk_msg("e.teilfreistellung_anteil", r_format1(partial_exemption), r_format1(partial_exemption),
+        _sw.warn(chk_msg("e.teilfreistellung_anteil", r_format1(partial_exemption), r_format1(partial_exemption),
                               r_format1(partial_exemption * 100)), stacklevel=2)
     if start is not None:
         # seit 1.6.4 nur Datum, Zeitpunkt oder Text (bis 1.6.3 auch Zahlen als Tage seit 1970)
@@ -289,6 +305,7 @@ def asset_config(
     chk_name1(signal_buy, "asset_config", "signal_buy", null_ok=True)
     chk_name1(signal_sell, "asset_config", "signal_sell", null_ok=True)
     chk_bool1(deliverable, "asset_config", "deliverable")
+    _pruef_ohne_wirkung(trading, signal_buy, signal_sell, deliverable, asset_class, tax_regime)
     if tax_regime is None:
         tax_regime = {"etf": "investment_fund",
                       "etn": "private_sale" if deliverable else "capital_gains",
@@ -340,7 +357,7 @@ class Strategy(RList, _PrintFormat):
         for name, asset in self.items():
             lines.append("%s:" % name)
             w = asset.get("wrapper")
-            lines.append(r_sprintf("  Klasse: %s | Anteil: %.0f%% | Steuer: %s%s", asset["asset_class"],
+            lines.append(r_sprintf("  Klasse: %s | Anteil: %.1f%% | Steuer: %s%s", asset["asset_class"],   # seit 1.6.7
                                    asset["share"] * 100, asset["tax_regime"],
                                    (" | Wrapper: %s" % ", ".join(w["strategy"].keys())) if _is_wrapper(w) else ""))
         return "\n".join(lines)
@@ -350,8 +367,9 @@ class Strategy(RList, _PrintFormat):
         out = ["Strategie-Übersicht: %d %s" % (len(self), "Asset" if len(self) == 1 else "Assets"), ""]
         total_share = r_sum([a["share"] for a in self.values()])
         out.append(r_sprintf("Gesamtgewicht: %.1f%%", total_share * 100))
-        if abs(total_share - 1) > 0.001:
-            out.append("  (Hinweis: Summe ist nicht 100%)")
+        # seit 1.6.7 dieselbe Schwelle wie simulation() (bis 1.6.6 0.001) und die Summe im Hinweis
+        if abs(total_share - 1) > _SL_ANTEIL_TOL:
+            out.append(r_sprintf("  (Hinweis: Summe ist nicht 100%%; die Anteile summieren sich auf %.8g)", total_share))
         out.append("")
         out.append("Nach Steuerregime:")
         regimes = [a["tax_regime"] for a in self.values()]
@@ -455,7 +473,7 @@ def create_strategy(*args: Any, assets: Mapping[str, Any] | None = None, **named
     return out
 
 
-def strategy_validate(strategy: Strategy, *, data: Any = None) -> bool:
+def strategy_validate(strategy: Strategy, data: Any = None) -> bool:
     """Strategie (und optional die Spalten von ``data``) prüfen; ``True`` oder Fehler.
 
     Funktionen zum Erstellen, Validieren und Bearbeiten von ``"strategy"``-Objekten. Eine Strategie ist eine
@@ -748,6 +766,6 @@ def strategy_remove_asset(strategy: Strategy, name: str) -> Strategy:
     out = Strategy(strategy)
     del out[name]
     if not out:
-        warnings.warn(chk_msg("a.m_strategy_remove_asset_3", name), stacklevel=2)
+        _sw.warn(chk_msg("a.m_strategy_remove_asset_3", name), stacklevel=2)
     return out
 

@@ -100,6 +100,11 @@ static double dist1(int64_t nr, int64_t nc, const double *x, int64_t i1, int64_t
 }
 #undef DIST_LOOP
 
+double sl_r_dist1(int64_t nr, int64_t nc, const double *x, int64_t i1, int64_t i2, int method, double p, int *warn)
+{
+    return dist1(nr, nc, x, i1, i2, method, p, warn);
+}
+
 void sl_r_dist(int64_t nr, int64_t nc, const double *x, int method, double p, double *out, int *warn)
 {
     int64_t i, j, ij = 0;

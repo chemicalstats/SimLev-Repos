@@ -17,14 +17,14 @@ from . import _ext
 from ._dates import fmt_date
 from ._meldungen import EVAL_DETAIL as _MV, EVAL_WARN as _MW
 from ._r.rexpr import as_numeric
-from ._r.rnum import NA_REAL as NA  # R's NA_real_ (Nutzlast 1954)
+from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
 from ._sim_base import (
     _FEE,
     _Frame,
     _is_num,
     _is_true,
+    _eng_rv,
     _isna,
-    _rmax,
     _sp,
     _stop,
     _warn,
@@ -61,7 +61,7 @@ def _sim_risk_free(risk_free, fr: _Frame, n_days_sim: int) -> np.ndarray:
 _EVAL_STATS = ("mean", "sd", "cv", "risk_free", "skewness", "kurtosis", "lpm", "hpm", "sharpe", "sortino", "calmar",
                "omega", "gain_to_pain", "serenity", "martin_ratio", "max_drawdown", "average_drawdown", "ulcer_index",
                "longest_drawdown", "avg_recovery_time")
-_EVAL_METRICS = ("cagr", "ttwror") + _EVAL_STATS + ("buys", "sells")
+_EVAL_METRICS = ("cagr", "ttwror", *_EVAL_STATS, "buys", "sells")
 _EVAL_REASONS = ("too_short", "negative_end_value", "no_irr_solution", "zero_start_value", "nonpositive_twr_index",
                  "not_finite", "zero_mean_return", "zero_volatility", "no_negative_returns", "no_drawdown",
                  "no_recovery")
@@ -144,7 +144,8 @@ def _sim_eval_static(fl: dict, cfg: dict, fr: _Frame, start_date: int, stopp_dat
         rf, rf_err = None, e
     filled = fl["flag_filled"]
     ev = (_f64(flag_date), np.ascontiguousarray(filled, dtype=np.int32) if filled.any() else None,
-          _f64([start_date, stopp_date, cfg["start_value"]]), rf, int(rf_err is None))
+          _f64([start_date, stopp_date, cfg["start_value"]]), rf,
+          int(rf_err is None) + 2 * int(cfg.get("dd_basis", 0)))
     return {"rf_err": rf_err, "ev": ev}
 
 
@@ -201,34 +202,51 @@ def _sim_result(sim: dict, trades: dict, fl: dict, cfg: dict, r: dict, rs: dict,
     flag_date, flag_assets = fl["flag_date"], fl["flag_assets"]
     tax_mode, strategy = cfg["tax_mode"], cfg["strategy"]
     tariff_env = cfg["tariff_env"]
+    totals = sim["totals"]
+
+    def g0(k):
+        v = totals.get(k)
+        return 0.0 if v is None else v
+    # Zahlen des Steuerberichts im Kern (seit 1.6.7, research_vec op 64 Art 0): 100 * bonus je Asset (nur tax_mode =
+    # "person"), Ersparnis des Pauschbetrags, im Folgejahr genutzter Pauschbetrag, Saldo der privaten Veräußerungen
+    bon = [sim["assets"][nm]["bonus"] for nm in flag_assets] if tax_mode == "person" else []
+    nb = len(bon)
+    tz = _eng_rv(0, bon + [totals["sparer_pauschbetrag_used_total"], cfg["effective_tax_rate"],
+                           totals["sparer_pauschbetrag_annual"], totals["sparer_pauschbetrag_remaining"],
+                           g0("private_sale_gains_ytd"), g0("private_sale_losses_ytd")], [nb], nb + 3)
+    tk = tz[-3:]
     open_lots = None
     if tax_mode == "person":
         open_lots = {}
-        for nm in flag_assets:
+        for j, nm in enumerate(flag_assets):
+            # offene Lots (remaining > 0; NaN zählt nicht) in FIFO-Reihenfolge im Kern (op 64 Art 2 wie
+            # Engine::open_lots_out; vp 0 ohne festgesetzte Vorabpauschale)
             lv = trades[nm][0]
-            ol = lv[lv[:, 3] > 0]   # offene Lots (remaining > 0; NaN zählt nicht), FIFO-Reihenfolge
+            nl = lv.shape[0]
+            ov = _eng_rv(2, lv[:, (0, 3, 2, 5, 6)].T, [nl, 1], 1 + 4 * nl)
+            k = int(ov[0])
+            ol = ov[1:1 + 4 * k].reshape(4, k)
             sp_ = strategy[nm].get("spread")
             open_lots[nm] = {
                 # seit 1.6.4 direkt aus den Feldern (bis 1.6.3 über je eine pd.Series; gleiche Tabelle)
                 "lots": pd.DataFrame({
-                    "date": ol[:, 0].astype(np.int64).astype("datetime64[D]"),
-                    "units": ol[:, 3].astype(np.float64, copy=True),
-                    "price": ol[:, 2].astype(np.float64, copy=True),
-                    "vp": np.where(ol[:, 6] != 0, ol[:, 5], 0.0).astype(np.float64, copy=False)}),
+                    "date": ol[0].astype(np.int64).astype("datetime64[D]"),
+                    "units": ol[1].astype(np.float64, copy=True),
+                    "price": ol[2].astype(np.float64, copy=True),
+                    "vp": ol[3].astype(np.float64, copy=True)}),
                 "regime": fl["tax_regimes"][nm],
-                "partial_exemption": 100 * sim["assets"][nm]["bonus"],
+                "partial_exemption": float(tz[j]),
                 "cash": sim["status"][nm]["money"],
                 "spread": 0.0 if sp_ is None else float(sp_),
                 "order_fee": cfg["order_fee"],
             }
-    totals = sim["totals"]
     tax_report = {
         "total_taxes_paid": totals["total_taxes"],
         "loss_carryforward_capital": totals["loss_capital_gains"],
         "loss_carryforward_private": totals["loss_private_sales"],
         "sparer_pauschbetrag_annual": totals["sparer_pauschbetrag_annual"],
         "sparer_pauschbetrag_used": totals["sparer_pauschbetrag_used_total"],
-        "sparer_pauschbetrag_tax_saved": totals["sparer_pauschbetrag_used_total"] * cfg["effective_tax_rate"],
+        "sparer_pauschbetrag_tax_saved": float(tk[0]),
         "open_tax_debt": r["open_tax_debt"],
     }
     if tariff_env is not None and tariff_env.rows:
@@ -236,14 +254,9 @@ def _sim_result(sim: dict, trades: dict, fl: dict, cfg: dict, r: dict, rs: dict,
     if tax_mode == "person":
         use_spb = cfg["use_sparer_pauschbetrag"]
         ny = int(totals["current_year"])
-
-        def g0(k):
-            v = totals.get(k)
-            return 0.0 if v is None else v
         nyd = {
             "year": ny,
-            "sparer_pauschbetrag_used": _rmax(0.0, totals["sparer_pauschbetrag_annual"] -
-                                              totals["sparer_pauschbetrag_remaining"]) if use_spb else 0.0,
+            "sparer_pauschbetrag_used": float(tk[1]) if use_spb else 0.0,
             "sparer_pauschbetrag_remaining": totals["sparer_pauschbetrag_remaining"] if use_spb else 0.0,
             "loss_carryforward_capital": totals["loss_capital_gains"],
             "loss_carryforward_private": totals["loss_private_sales"],
@@ -251,7 +264,7 @@ def _sim_result(sim: dict, trades: dict, fl: dict, cfg: dict, r: dict, rs: dict,
             "loss_capital_added": g0("cgt_loss_added_ytd"),
             "loss_capital_used": g0("cgt_loss_used_ytd"),
             "loss_capital_start": g0("cgt_pool_start_ytd"),
-            "private_sale_net": g0("private_sale_gains_ytd") - g0("private_sale_losses_ytd"),
+            "private_sale_net": float(tk[2]),
         }
         if tariff_env is not None:
             ks = tariff_env.ks.get(str(ny))

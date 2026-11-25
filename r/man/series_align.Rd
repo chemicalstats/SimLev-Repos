@@ -11,7 +11,8 @@ series_align(
   fill = c("locf", "linear", "none"),
   max_gap = Inf,
   start = NULL,
-  end = NULL
+  end = NULL,
+  roles = NULL
 )
 }
 \arguments{
@@ -43,11 +44,16 @@ Seit 1.6.4 Zahl >= 0 oder Inf.}
 
 \item{start, end}{Optional Beginn und Ende des Zeitraums (Date oder
 \code{"JJJJ-MM-TT"}); \code{NULL} = durch \code{range} bestimmt.}
+
+\item{roles}{Seit 1.7.0: Rolle je Spalte des Ergebnisses wie bei
+\code{\link[=series_roles]{series_roles()}} (benannter Vektor, z. B. \code{c(zins = "stufe")});
+\code{NULL} (Standard) = keine Angabe.}
 }
 \value{
 data.frame mit Spalte \code{date} (Klasse Date) und je einer
 numerischen Spalte pro Reihe, mit Attribut \code{filled} (logische
-Matrix Zeilen x Reihen, TRUE = gefuellter Wert).
+Matrix Zeilen x Reihen, TRUE = gefuellter Wert) und mit \code{roles}
+dem Attribut \code{roles} (siehe \code{\link[=series_roles]{series_roles()}}).
 }
 \description{
 Einstieg fuer eigene Daten: Fuehrt Kursreihen aus verschiedenen Quellen
@@ -109,5 +115,5 @@ res <- simulation(d, create_strategy(etf = asset_config("etf", "bnh")))
 }
 \seealso{
 \code{\link[=series_check]{series_check()}} zur Pruefung, \code{\link[=series_splice]{series_splice()}},
-\code{\link[=series_convert_currency]{series_convert_currency()}}, \code{\link[=simulation]{simulation()}}
+\code{\link[=series_convert_currency]{series_convert_currency()}}, \code{\link[=series_roles]{series_roles()}}, \code{\link[=simulation]{simulation()}}
 }

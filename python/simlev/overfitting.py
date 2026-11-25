@@ -18,32 +18,44 @@ Alle Verfahren arbeiten auf den täglichen TWR-Renditen, die
 from __future__ import annotations
 
 import importlib
-import itertools
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import numpy as np
 import pandas as pd
 
-from ._r import libm as _libm
 from . import _lib
 from ._r import fmt as _fmt
 from ._r.rlist import RList, _PrintFormat
 from . import _dependence_core as _dcore
-from ._r.rnum import r_colsums, r_rowmeans, r_mean, r_mean_int, r_median, r_pow_vec, r_prod, r_cumprod, r_sum, r_var, r_sd
-from ._r.rnum import r_colmeans, r_rowsums
 # Grafik: Bausteine des Stils Ergebnisgrafiken und Zahlen wie in Julia aus svg.py
 from .svg import (_res_abline, _res_fig, _res_finish, _res_hline, _res_legend, _res_line, _res_panel,
                   _res_points, _res_range, _res_rect, _res_vline)
-from ._util import _geo_ann, _geo_ret
-from ._util import _which_max
 from ._util import _ext
+from ._util import _kal_period_last, _kal_ppy
 from ._util import _fmt_vec
-from ._util import _colmeans
 from collections.abc import Mapping
 from ._pruefen import (chk_bool1, chk_dots, chk_fmt, chk_int1, chk_max, chk_msg, chk_nofactor, chk_num1,
                        chk_scalar, chk_stop)
 from ._signals_core import research_vec as _research_vec
+
+
+def _of_rv(art, x, par, nout):
+    """Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.6.7, ``research_vec`` op 61; Arten in
+    ``core/research_core_impl.h`` bei ``research_vec``)."""
+    return _research_vec(61, x, [float(art)] + [float(v) for v in par], nout)
+
+
+def _of_order(v, decreasing=False, na_last=True):
+    """``order(v, decreasing, na.last)`` im Kern (op 61 Art 6, ``sl_r_order``; stabil, NA/NaN fehlend, -0 == 0);
+    0-basiert. ``na_last``: True = NA ans Ende, False = an den Anfang, None = NA entfernen."""
+    a = np.asarray(v, dtype=np.float64).ravel()
+    o = _research_vec(61, a, [6.0, 1.0 if decreasing else 0.0, -1.0 if na_last is None else (1.0 if na_last else 0.0)],
+                      a.size + 2)
+    idx = o[2:][:int(o[0])].astype(np.int64)
+    return idx - 1
+from ._r.stats_sort import combn as _combn_k
 
 __all__ = ["overfit_pbo", "sharpe_probabilistic", "sharpe_deflated", "overfit_walk_forward", "param_bootstrap",
            "sharpe_haircut", "SimLevPBO", "SimLevDSR", "SimLevWalkForward"]
@@ -69,31 +81,6 @@ def _to_date(x, what):
 def _days(d):
     """Datum → Tage seit 1970 (float64)."""
     return (d.astype("datetime64[D]") - _EPOCH).astype(np.int64).astype(np.float64)
-
-
-# colSums/colMeans/rowSums/rowMeans über den C-Kern core/slc_rbase.cpp (long double wie R; wie Julia)
-def _colsums(M):
-    """``colSums`` (long-double-Akkumulator, sequenziell)."""
-    return r_colsums(M)
-
-
-def _rowmeans(M):
-    return r_rowmeans(M)
-
-
-def _rowsum(M, codes, ng):
-    """``rowsum(x, g, reorder = FALSE)``: double-Akkumulation in Zeilenreihenfolge."""
-    out = np.zeros((ng, M.shape[1]))
-    with np.errstate(invalid="ignore"):     # NA (signalisierendes NaN) wie in R ohne Warnung
-        A = np.asarray(M, dtype=np.float64)
-        if not np.isnan(A).any():
-            # ohne NaN (seit 1.6.3): np.add.at ungepuffert in Zeilenreihenfolge; Addition ist dann vertauschbar,
-            # also dieselben Bits wie die Schleife (bei zwei NaN nimmt add.at die Nutzlast des zweiten Summanden)
-            np.add.at(out, np.asarray(codes, dtype=np.intp), A)
-        else:
-            for i in range(M.shape[0]):
-                out[codes[i]] = out[codes[i]] + M[i]
-    return out
 
 
 def _stats(name):
@@ -169,22 +156,19 @@ def _returns_frame(R, cols, rn=None):
 
 
 def _combn(S, k):
-    """``utils::combn(S, k)`` als Matrix C x k (int32, 1-basiert), ohne Zwischenliste. Wie R wird die Anzahl als
-    Ganzzahl gebildet: jenseits von ``.Machine$integer.max`` (S >= 34) Warnung und Fehler, ohne die Kombinationen
-    aufzubauen (seit 1.5.1)."""
-    nc = math.comb(S, k)
-    if nc > 2147483647:
-        warnings.warn("NAs introduced by coercion to integer range", UserWarning, stacklevel=3)
-        raise ValueError("invalid 'ncol' value (too large or NA)")
-    flat = np.fromiter(itertools.chain.from_iterable(itertools.combinations(range(1, S + 1), k)), dtype=np.int32,
-                       count=nc * k)
-    return flat.reshape(nc, k)
+    """``utils::combn(S, k)`` als Matrix C x k (int32, 1-basiert); seit 1.6.7 über den Kern ``sl_r_combn``
+    (``_r.stats_sort.combn``: jenseits von ``.Machine$integer.max`` Warnung und Fehler wie R)."""
+    return _combn_k(S, k)
 
 
-def _log1p(R):
-    """``log1p(R)`` mit R's Warnung "NaNs produced" (Werte unter -1, -Inf; seit 1.5.1; seit 1.6.4 warnt die libm selbst).
-    """
-    return _libm.log1p(R)
+def _ana_period_returns(R, last):
+    """Periodenrenditen (``sl_ana_period_returns``): Zeilenläufe bis ``last`` (1-basiert), expm1(Summe log1p)."""
+    from . import _ext
+    R = np.asarray(R, dtype=np.float64)
+    last = np.ascontiguousarray(last, dtype=np.int64)
+    out = np.empty((R.shape[1], last.size), dtype=np.float64)
+    _ext.slc_ana_period_returns(np.ascontiguousarray(R.T), R.shape[0], last, out)
+    return out.T
 
 
 def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_check"):
@@ -213,9 +197,11 @@ def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_ch
             dl = 1 if isinstance(dates, (str, _dt_types())) else len(dates)
             if dl != R.shape[0]:
                 chk_stop("laenge", fn, "dates", chk_fmt(R.shape[0]))
-    keep = np.isfinite(R).sum(axis=0) > 0
-    R = R[:, keep]
-    cn = [c for c, k in zip(cn, keep) if k]
+    # seit 1.6.7 im Kern (research_vec op 61 Art 0): Spalten mit mindestens einem endlichen Wert (1-basiert)
+    kc = _of_rv(0, R.ravel(order="F"), [float(R.shape[0]), float(R.shape[1])], R.shape[1] + 1)
+    cols = kc[1:][:int(kc[0])].astype(np.int64)
+    R = R[:, cols - 1]
+    cn = [cn[j - 1] for j in cols]
     # seit 1.6.5: Renditen unter -1 vor der Aggregation ablehnen
     with np.errstate(invalid="ignore"):
         if (R < -1).any():
@@ -226,21 +212,15 @@ def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_ch
         if np.isnan(dd).any() or (dd.size > 1 and (np.diff(dd) < 0).any()):
             chk_stop("e5.datum_vektor", fn, "dates")
     if dates is not None and frequency != "day":
-        # seit 1.6.4 Gruppen über ganzzahlige Schlüssel (Daten aufsteigend: jede Periode ein Lauf, in
-        # Reihenfolge des ersten Auftretens wie bisher), Text nur für die Zeilennamen der Perioden
+        # Daten aufsteigend: jede Periode ein Lauf. Seit 1.6.7 im Kern: Periodenenden sl_kal_period_last, expm1(Summe log1p) je Periode in double in
+        # Zeilenfolge (wie rowsum; sl_ana_period_returns); Zeilennamen = Schlüssel der Periode
         fmt = "%G-%V" if frequency == "week" else "%Y-%m"
-        from .dependence import _period_breaks
-        brk = _period_breaks(dates, frequency)
         if len(dates) != R.shape[0]:
             raise ValueError("incorrect length for 'group'")
-        first = np.r_[True, brk] if len(dates) else np.zeros(0, dtype=bool)
-        lev = [str(k) for k in _fmt.format_date(dates[first], fmt)]
-        codes = (np.cumsum(first) - 1).astype(np.int64)
-        S = _rowsum(_log1p(R), codes, len(lev))
-        R = _libm.expm1(S)                    # seit 1.6.2 expm1 (P2)
-        rn = lev
-        last = np.r_[brk, True].astype(bool)
-        dates = dates[last]
+        e = _kal_period_last(_days(dates), "week" if frequency == "week" else "month") - 1
+        rn = [str(k) for k in _fmt.format_date(dates[e], fmt)]
+        R = _ana_period_returns(R, e + 1)
+        dates = dates[e]
     ok = ~np.isnan(R).any(axis=1)
     R = R[ok]
     if rn is not None:
@@ -254,12 +234,11 @@ def _of_returns_np(x, frequency, dates=None, risk_free=0, fn="overfit_reality_ch
     if dates is not None and _days(dates[-1:])[0] == _days(dates[:1])[0]:
         chk_stop("b2.datum_spanne", fn)   # seit 1.6.5: mindestens zwei verschiedene Tage
     if dates is not None and len(dates) > 1:
-        span = float(_days(dates[-1:])[0] - _days(dates[:1])[0])
-        ppy = (len(dates) - 1) / (span / 365.25)
+        ppy = _kal_ppy(_days(dates))           # seit 1.6.7 im Kern (sl_kal_ppy, Regel 0)
     else:
         ppy = {"day": 252.0, "week": 52.0, "month": 12.0}[frequency]
-    R = R - risk_free / 100 / ppy
-    cols = np.nonzero(keep)[0].astype(np.int64) + 1
+    # R - risk_free / 100 / ppy (seit 1.6.7 im Kern, op 61 Art 1)
+    R = _of_rv(1, R.ravel(order="F"), [float(risk_free), float(ppy)], R.size).reshape(R.shape, order="F")
     return R, cn, rn, dates, ppy, cols
 
 
@@ -295,29 +274,33 @@ def _e5_choice(x, choices, fn, arg):
     return _ext("data_prep", "_e5_choice")(x, choices, fn, arg)
 
 
+def _f64(v):
+    return np.ascontiguousarray(np.atleast_1d(np.asarray(v, dtype=np.float64)).ravel())
+
+
 def _of_metric(n, s1, s2, sdn, sl, metric, c1=None):
     """Kennzahl aus Summen-Statistiken (spaltenweise, auch Matrizen); Argumente
-    ``s2``, ``sdn``, ``sl``, ``c1`` dürfen Funktionen sein (verzögerte Auswertung wie in R)."""
+    ``s2``, ``sdn``, ``sl``, ``c1`` dürfen Funktionen sein (verzögerte Auswertung wie in R). Seit 1.6.7 rechnet der
+    Kern (research_vec op 16, dieselbe Kennzahlfunktion wie overfit_pbo); hier nur die Auswahl der Summen."""
     def ev(v):
         return v() if callable(v) else v
     s1 = ev(s1)
-    m = s1 / n
-
-    def flat_na(v):                       # seit 1.6.5: ohne Schwankung (<= 1e-10) NA
-        v = np.asarray(v, dtype=np.float64)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            s = np.sqrt(np.maximum(v, 0.0))
-            return np.where(np.isnan(v), v, np.where(s > 1e-10, m / np.where(s > 0, s, 1.0), _NA))
     if metric == "sharpe":
-        c1 = s1 if c1 is None else ev(c1)
-        return flat_na((ev(s2) - c1 * c1 / n) / (n - 1))
-    if metric == "sortino":
-        return flat_na(ev(sdn) / n)
-    if metric == "geometric":
-        return _libm.expm1(ev(sl) / n)
-    if metric == "mean":
-        return m
-    chk_stop("b2b.m_flat_na")
+        code, v, c = 0, ev(s2), (s1 if c1 is None else ev(c1))
+    elif metric == "sortino":
+        code, v, c = 1, ev(sdn), None
+    elif metric == "geometric":
+        code, v, c = 2, ev(sl), None
+    elif metric == "mean":
+        code, v, c = 3, None, None
+    else:
+        chk_stop("b2b.m_flat_na")
+    a, b, cc = _f64(s1), (_f64(v) if v is not None else np.empty(0)), (_f64(c) if c is not None else np.empty(0))
+    L = ((max(b.size, cc.size) if b.size and cc.size else 0) if code == 0 else (a.size if code == 3 else b.size))
+    o = _research_vec(16, np.concatenate([a, b, cc]), [1.0, float(n), a.size, b.size, cc.size, code], L + 1)[:L]
+    if all(np.ndim(z) == 0 for z in ((s1,) if code == 3 else (v,) if c is None else (v, c))):
+        return o.reshape(())
+    return o
 
 
 def _of_col_metric(R, metric):
@@ -329,23 +312,26 @@ def _of_col_metric(R, metric):
     R = np.asarray(R, dtype=np.float64)
     if R.ndim == 1:
         R = R.reshape(-1, 1)
-    Rc = R - _colmeans(R)[None, :]
-    return np.asarray(_of_metric(R.shape[0], _colsums(R), lambda: _colsums(Rc * Rc),
-                                 lambda: (lambda P: _colsums(P * P))(np.minimum(R, 0.0)),
-                                 lambda: _colsums(_log1p(R)), metric, c1=lambda: _colsums(Rc)),
-                      dtype=np.float64)
+    code = {"sharpe": 0, "sortino": 1, "geometric": 2, "mean": 3}.get(metric)
+    if code is None:
+        chk_stop("b2b.m_flat_na")
+    n, N = R.shape                                      # seit 1.6.7 im Kern (research_vec op 16)
+    o = _research_vec(16, R.ravel(order="F"), [0.0, float(n), float(N), float(code)], N + 2)
+    if o[N] > 0:
+        _sw.warn("NaNs produced", UserWarning, stacklevel=2)   # wie log1p(R) bis 1.6.6
+    return o[:N].copy()
 
 
 def _of_drop_flat(rr, what):
     """Spalten ohne Schwankung (Sharpe Ratio nicht definiert) ausschließen."""
     R = rr.R
-    sdv = np.array([r_sd(R[:, j]) for j in range(R.shape[1])])
-    flat = np.nonzero(~(sdv > 1e-10) & ~np.isnan(sdv))[0]    # which(!(sdv > 1e-10)): NaN (z. B. bei Inf) zählt nicht
+    N = R.shape[1]                                      # seit 1.6.7 sd und Schwelle im Kern (research_vec op 17)
+    flat = np.nonzero(_research_vec(17, R.ravel(order="F"), [float(R.shape[0]), float(N)], 2 * N)[N:] == 1)[0]
     if not flat.size:
         return rr
     if flat.size == R.shape[1]:
         chk_stop("b2b.m_of_drop_flat", what)
-    warnings.warn(chk_msg("m.of_drop_flat", what, flat.size, ", ".join(str(int(rr.cols[j])) for j in flat)), UserWarning, stacklevel=3)
+    _sw.warn(chk_msg("m.of_drop_flat", what, flat.size, ", ".join(str(int(rr.cols[j])) for j in flat)), UserWarning, stacklevel=3)
     keep = np.ones(R.shape[1], dtype=bool)
     keep[flat] = False
     rr.R = R[:, keep]
@@ -374,35 +360,26 @@ class SimLevPBO(RList, _PrintFormat):
         out = ["Probability of Backtest Overfitting (PBO, CSCV)\n"]
         out.append(_sprintf("  %d Punkte, %d Beobachtungen (%s), S = %d Blöcke, %d Aufteilungen, Kennzahl %s\n",
                             x["n_points"], x["n_obs"], x["frequency"], x["S"], x["n_combos"], x["metric"]))
+        # seit 1.6.7 im Kern (research_vec op 61 Art 3): Standardfehler, Median der Logits, Anteil OOS vor Median
+        lam = np.asarray(x["lambda"], float).ravel()
+        ob = np.asarray(x["oos_best"], float).ravel()
+        om = np.asarray(x["oos_median"], float).ravel()
+        pz = _of_rv(3, np.concatenate([lam, ob, om]), [float(lam.size), float(ob.size), float(x["pbo"]),
+                                                       float(x["n_combos"])], 3)
         if x.get("n_combos_all") is not None:
-            pb = float(x["pbo"])
             out.append(_sprintf("  Zufallsauswahl: %d von %d Aufteilungen (Standardfehler der PBO etwa %.3f)\n",
-                                x["n_combos"], x["n_combos_all"], math.sqrt(pb * (1 - pb) / x["n_combos"])))
+                                x["n_combos"], x["n_combos_all"], pz[0]))
         out.append(_sprintf("  PBO:                              %.1f %%\n", 100 * x["pbo"]))
-        lam = np.asarray(x["lambda"], float)
-        out.append(_sprintf("  Median-Logit lambda:              %.2f\n", r_median(lam[~np.isnan(lam)]) if (~np.isnan(lam)).any() else _NA))
+        out.append(_sprintf("  Median-Logit lambda:              %.2f\n", pz[1]))
         out.append(_sprintf("  Leistungsabfall (Steigung OOS~IS): %.2f\n", x["slope"]))
         out.append(_sprintf("  OOS-Verlustwahrscheinlichkeit:    %.1f %%\n", 100 * x["prob_loss"]))
-        ob = np.asarray(x["oos_best"], float)
-        om = np.asarray(x["oos_median"], float)
-        okm = ~(np.isnan(ob) | np.isnan(om))
-        out.append(_sprintf("  Gewählter Punkt OOS vor Median:   %.1f %%\n", 100 * _mean_lgl(ob[okm] > om[okm])))
+        out.append(_sprintf("  Gewählter Punkt OOS vor Median:   %.1f %%\n", 100 * pz[2]))
         N = int(x["n_points"])
         out.append(_sprintf("  Lesart: PBO nahe 0 = Auswahl trägt, um %.0f %% = Zufall%s, darüber = Auswahl schadet.\n",
                             100 * (N + N % 2) / (2 * N), " (ungerade Punktezahl: (N + 1) / (2N))" if N % 2 else ""))
         return "".join(out)[:-1]
 
     # ``plot`` (SVG, ``SimLevPlot``) wird am Modulende über ``_plot_method`` gesetzt.
-
-
-def _mean_lgl(v, na=None):
-    """``mean()`` eines logischen Vektors (NA, falls ``na`` irgendwo wahr)."""
-    v = np.asarray(v, dtype=bool)
-    if na is not None and np.asarray(na).any():
-        return _NA
-    if v.size == 0:
-        return _NAN
-    return r_mean_int(v.astype(np.int64))
 
 
 def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
@@ -510,40 +487,36 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
     if bl < 4:
         chk_stop("rs.pbo_beob", fn, int(Tn), int(S))
     R = R[Tn - bl * S:Tn]
-    blk = np.repeat(np.arange(S), bl)
-    Rc = R - _colmeans(R)[None, :]
+    # Blocksummen und ihre Spaltensummen (seit 1.6.7 im Kern, research_vec op 54; double in Zeilenfolge wie rowsum);
     # seit 1.6.5: Totalverluste (<= -1) je Block gezählt, log1p ohne sie; bei "geometric" Zähler im 5. Block
-    tl = R <= -1
-    B1 = _rowsum(R, blk, S)
-    B2 = _rowsum(Rc * Rc, blk, S)
-    Pm = np.minimum(R, 0.0)
-    Bd = _rowsum(Pm * Pm, blk, S)
-    Bl = _rowsum(_log1p(np.where(tl, 0.0, R)) if tl.any() else _log1p(R), blk, S)
-    Bc = _rowsum(tl.astype(np.float64), blk, S) if metric == "geometric" else _rowsum(Rc, blk, S)
-    T1, T2, Td, Tl, Tc = (_colsums(B) for B in (B1, B2, Bd, Bl, Bc))
+    mc = float(("sharpe", "sortino", "geometric", "mean").index(metric))
+    BT = _research_vec(54, np.ravel(R, order="F"), [float(bl * S), float(N), float(S), mc], 5 * S * N + 5 * N)
+    Bs = [BT[b * S * N:(b + 1) * S * N].reshape(N, S).T for b in range(5)]
+    Ts = [BT[5 * S * N + b * N:5 * S * N + (b + 1) * N] for b in range(5)]
     combos = _combn(S, S // 2)                                                          # C x S/2, 1-basiert
     C_all = combos.shape[0]
     # seit 1.6.5: Zufallsauswahl von n_splits Aufteilungen ohne Zurücklegen
     if n_splits is not None and n_splits < C_all:
         from ._lib import main_stream, sample
         st = main_stream(seed, fn)
-        pick = np.sort(np.asarray(sample(C_all, int(n_splits), stream=st), dtype=np.int64)) - 1
-        combos = np.ascontiguousarray(combos[pick])
+        idx = _of_rv(5, np.asarray(sample(C_all, int(n_splits), stream=st), dtype=np.float64), [], int(n_splits))
+        idx = idx.astype(np.int64)                                                       # sort() im Kern (op 61 Art 5)
+        combos = np.ascontiguousarray(combos[idx - 1])
     C = combos.shape[0]
     half = bl * S / 2
     # je Aufteilung im Kern (core/research_core_impl.h, pbo_cscv; bis 1.4.3 hier in Python)
-    lam, isb, oosb, oosm = _dcore.pbo_cscv((B1, B2, Bd, Bl, Bc), (T1, T2, Td, Tl, Tc), combos, half, metric, S, N)
-    ok = ~(np.isnan(isb) | np.isnan(oosb))
+    lam, isb, oosb, oosm = _dcore.pbo_cscv(Bs, Ts, combos, half, metric, S, N)
+    # seit 1.6.7 im Kern (research_vec op 61 Art 2): Paare ohne NA, Aufteilungen ohne Kennzahl, PBO und Verlustanteil
+    pz = _of_rv(2, np.concatenate([np.asarray(lam, float), np.asarray(isb, float), np.asarray(oosb, float)]),
+                [float(np.asarray(lam).size)], 4)
     # seit 1.6.5: ohne zwei gültige Paare keine Regression
-    intercept, slope = _lm_coef(isb, oosb) if ok.sum() >= 2 else (_NA, _NA)
+    intercept, slope = _lm_coef(isb, oosb) if pz[0] == 1 else (_NA, _NA)
     # seit 1.6.5: PBO und Verlustanteil über die Aufteilungen mit Kennzahl, Warnung mit deren Zahl
-    bad = np.isnan(lam)
-    if bad.any():
-        warnings.warn(chk_msg("b2.pbo_ohne", fn, int(bad.sum()), int(C)), UserWarning, stacklevel=2)
-    good = ~bad
-    return SimLevPBO(pbo=_mean_lgl(lam[good] <= 0) if good.any() else _NA, **{"lambda": lam}, is_best=isb,
+    if pz[1] > 0:
+        _sw.warn(chk_msg("b2.pbo_ohne", fn, int(pz[1]), int(C)), UserWarning, stacklevel=2)
+    return SimLevPBO(pbo=float(pz[2]), **{"lambda": lam}, is_best=isb,
                      oos_best=oosb, oos_median=oosm, slope=slope, intercept=intercept,
-                     prob_loss=_mean_lgl(oosb[good] < 0) if good.any() else _NA, S=S, n_combos=C, n_points=N,
+                     prob_loss=float(pz[3]), S=S, n_combos=C, n_points=N,
                      n_obs=bl * S,
                      metric=metric, frequency=frequency, ppy=rr.ppy,
                      **({"n_combos_all": C_all} if C < C_all else {}))
@@ -557,16 +530,12 @@ def _plot_pbo(x):
     """
     f = _res_fig(900, 400)
     lam = [float(v) for v in np.asarray(x["lambda"], dtype=np.float64).ravel() if math.isfinite(v)]
-    lo, hi = (-1.0, 1.0) if not lam else (min(lam), max(lam))
-    if lo == hi:
-        lo -= 0.5
-        hi += 0.5
+    # Klassen und Anzahlen im Kern (seit 1.6.7, research_vec op 61 Art 4): 40 gleich breite Klassen über min … max
     nb = 40
-    bw = (hi - lo) / nb
-    cnt = [0] * nb
-    for v in lam:
-        cnt[min(max(math.floor((v - lo) / bw), 0), nb - 1)] += 1
-    p = _res_panel(f, 60, 40, 360, 300, (lo, hi), (0.0, max(1, max(cnt, default=0)) * 1.05),
+    hz = _of_rv(4, np.asarray(lam, dtype=np.float64), [float(nb)], 4 + nb)
+    lo, hi, bw, ymax = float(hz[0]), float(hz[1]), float(hz[2]), int(hz[3])
+    cnt = [int(c) for c in hz[4:]]
+    p = _res_panel(f, 60, 40, 360, 300, (lo, hi), (0.0, ymax * 1.05),
                    title="Logits (PBO " + _sprintf("%.0f", 100 * x["pbo"]) + " %)", xlab="λ", ylab="Häufigkeit")
     for i in range(nb):
         if cnt[i] > 0:
@@ -599,6 +568,10 @@ def sharpe_probabilistic(r, *, benchmark=0, ppy=52):
     den Populationsmomenten ist gering). Eingabe ist ein Renditevektor; für ein Ergebnis von
     ``simulation()`` z. B. ``v <- result_index(res)$value; r <- v[-1] / v[-length(v)] - 1``.
 
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Reihe mit Standardabweichung höchstens 1e-10 je Periode gilt wie bei den übrigen Sharpe-Funktionen als
+        ohne Schwankung (Abbruch; bis 1.6.6 nur bei lauter gleichen Werten).
+
     Args:
         r: Numerischer Vektor einfacher Periodenrenditen als Anteil (0.01 = 1 %); nicht endliche Werte werden
             entfernt. Ein risikoloser Zins wird nicht abgezogen.
@@ -627,29 +600,16 @@ def sharpe_probabilistic(r, *, benchmark=0, ppy=52):
         chk_stop("zahlen", fn, "r")
     benchmark = chk_num1(benchmark, fn, "benchmark")
     ppy = chk_num1(ppy, fn, "ppy", lo=0, lo_open=True)
-    rf = np.asarray(r, dtype=np.float64).ravel()
-    rf = rf[np.isfinite(rf)]
-    if rf.size < 2 or not (r_sd(rf) > 0):
-        chk_stop("e5.renditen_kurz", fn, "r")   # seit 1.6.4
-    return _of_psr(r, benchmark, ppy)
+    # seit 1.6.4 mindestens zwei endliche Werte mit Schwankung; seit 1.6.7 Prüfung und PSR im Kern (op 14)
+    o = _research_vec(14, _f64(r), [float(benchmark), float(ppy), 1.0], 2)   # seit 1.6.7 Schwelle 1e-10 (regel 1)
+    if o[1] == 1:
+        chk_stop("e5.renditen_kurz", fn, "r")
+    return float(o[0])
 
 
 def _of_psr(r, benchmark, ppy):
-    """PSR ohne Prüfung (für ``sharpe_deflated``)."""
-    r = np.asarray(r, dtype=np.float64).ravel()
-    r = r[np.isfinite(r)]
-    n = r.size
-    mu = r_mean(r)
-    sd = r_sd(r)
-    sr = mu / sd
-    sr0 = benchmark / math.sqrt(ppy)
-    z = (r - mu) / sd
-    g3 = r_mean(r_pow_vec(z, 3.0))   # Kern, je Element r_pow1 wie r_pow
-    g4 = r_mean(r_pow_vec(z, 4.0))
-    den = 1 - g3 * sr + (g4 - 1) / 4 * (sr * sr)
-    den = den if (math.isnan(den) or den >= 1e-12) else 1e-12
-    q = (sr - sr0) * math.sqrt(n - 1) / math.sqrt(den)
-    return float(_lib.pnorm(q))
+    """PSR ohne Prüfung (für ``sharpe_deflated``); seit 1.6.7 im Kern (research_vec op 14)."""
+    return float(_research_vec(14, _f64(r), [float(benchmark), float(ppy), 1.0], 2)[0])
 
 
 class SimLevDSR(RList, _PrintFormat):
@@ -673,7 +633,7 @@ class SimLevDSR(RList, _PrintFormat):
 
 def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 - R-Argumentname
                     frequency=("week", "day", "month"), dates=None, risk_free=0, rho_method=("cor", "linear"),
-                    expected_max=("exact", "bailey")):
+                    expected_max=("exact", "bailey"), var_sr=None):
     """Deflated Sharpe Ratio.
 
     Korrigiert die Sharpe Ratio des besten Punkts einer Suche um die Zahl der Versuche: Die Nullhypothese ist
@@ -722,6 +682,12 @@ def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 
         expected_max: Seit 1.6.5: ``"exact"`` (Standard) = exaktes erwartetes Maximum von N
             Standardnormalen (Gauß-Quadratur im Kern, für N = 1 genau 0); ``"bailey"`` = Näherung nach Bailey &
             López de Prado (2014) wie bis 1.6.4. N_eff ist eine Heuristik ohne Literaturquelle.
+        var_sr: Seit 1.7.0: Varianz der Sharpe Ratios der Versuche, annualisiert wie das Feld ``var_sr`` des
+            Ergebnisses (Varianz je Periode mal ``ppy``; eine Zahl >= 0), z. B. aus einer früheren Suche mit allen
+            Versuchen. ``None`` (Standard) = aus den Spalten von ``x`` geschätzt; bei nur einer Spalte und mehr als
+            einem Versuch (``n_trials``) ist sie dort nicht schätzbar, dann gilt mit Warnung der Ersatzwert
+            1/(T − 1) je Periode (T = Zahl der Perioden; Varianz der geschätzten Sharpe Ratio eines Versuchs ohne
+            Können). Bis 1.6.6 war die Varianz dort 0, also ``sr0 = 0`` und DSR = PSR ohne Meldung.
 
     Returns:
         Objekt der Klasse ``SimLevDSR``, eine Liste mit ``id`` (geprüfter Punkt), ``sharpe`` (seine Sharpe Ratio
@@ -749,49 +715,42 @@ def sharpe_deflated(x, *, id=None, n_trials=None, effective=True,  # noqa: A002 
     id = chk_int1(id, fn, "id", lo=1, null_ok=True)   # noqa: A001 - seit 1.6.4
     n_trials = chk_num1(n_trials, fn, "n_trials", lo=0, lo_open=True, null_ok=True)
     effective = chk_bool1(effective, fn, "effective")
+    var_sr = chk_num1(var_sr, fn, "var_sr", lo=0, null_ok=True)   # seit 1.6.7
     risk_free = chk_num1(risk_free, fn, "risk_free")
     rr = _of_drop_flat(_rr(x, frequency, dates, risk_free, fn), "sharpe_deflated")
     R = rr.R
     N = R.shape[1]
-    sr = _of_col_metric(R, "sharpe")
-    if id is None:
-        j = _which_max(sr)
-    else:
+    jj = 0
+    if id is not None:
         hits = np.nonzero(rr.cols == float(id))[0]
         if not hits.size:
             chk_stop("rs.id_punkt", fn)
-        j = int(hits[0])
-    if N > 1 and rho_method == "linear" and np.isfinite(R).all():
-        rho = _of_rho_linear(R)
-    elif N > 1:
-        Cm = _cor(R)
-        iu = np.asarray(Cm, dtype=np.float64).T[np.tril_indices(N, -1)]   # oberes Dreieck spaltenweise wie R
-        rho = r_mean(np.ascontiguousarray(iu), na_rm=True)
-    else:
-        rho = 1.0
-    n_eff = max(1.0, rho + (1 - max(rho, 0.0)) * N)
-    if math.isnan(rho):
+        jj = int(hits[0]) + 1
+    # seit 1.6.7 im Kern (research_vec op 21): Sharpe je Spalte, rho, n_eff, Varianz, erwartetes Maximum (seit 1.6.5
+    # exakt, mit expected_max = "bailey" die Näherung von Bailey & López de Prado 2014), sr0, PSR und DSR
+    o = _research_vec(21, np.asarray(R, dtype=np.float64).ravel(order="F"),
+                      [float(R.shape[0]), float(N), float(jj), math.nan if n_trials is None else float(n_trials),
+                       1.0 if effective else 0.0, 1.0 if rho_method == "linear" else 0.0,
+                       1.0 if expected_max == "bailey" else 0.0, float(rr.ppy),
+                       math.nan if var_sr is None else float(var_sr), 1.0], 11)
+    if o[9] == 1:
+        _cor(R)                                          # Warnung von cor (Standardabweichung null) wie bisher
+    # seit 1.6.7: eine Spalte, aber mehrere Versuche, ohne var_sr -> Ersatzvarianz 1 / (T - 1) im Kern, Warnung
+    if o[10] != 0 and var_sr is None:
+        _sw.warn(chk_msg("k.dsr_ersatz", chk_fmt(o[5]), int(o[10])), UserWarning, stacklevel=2)
+    idx = int(o[0])
+    j = idx - 1
+    rho = float(o[7])
+    n_eff = float(o[6])
+    rz = _of_rv(11, [], [rho], 2)                        # seit 1.6.7 im Kern (op 61 Art 11): rho fehlt, rho < 0
+    if rz[0] == 1:
         raise ValueError("missing value where TRUE/FALSE needed")  # R: if (rho < 0) mit NaN
-    if rho < 0:
+    if rz[1] == 1:
         n_eff = N
     Nt = n_trials if n_trials is not None else (n_eff if effective else N)
-    v = r_var(sr) if N > 1 else 0.0
-    g = 0.5772156649
-    # seit 1.6.5: exaktes erwartetes Maximum (Kern), Näherung nach Bailey & López de
-    # Prado (2014) mit expected_max = "bailey"
-    if Nt > 1 and v > 0:
-        if expected_max == "exact":
-            e_max = float(_research_vec(1, [float(Nt)], [], 1)[0])
-        else:
-            e_max = (1 - g) * _lib.qnorm(1 - 1 / Nt) + g * _lib.qnorm(1 - 1 / (Nt * _libm.exp(1.0)))
-        sr0 = math.sqrt(v) * e_max
-    else:
-        sr0 = 0.0
-    r = R[:, j]
-    sq = math.sqrt(rr.ppy)
-    return SimLevDSR(id=int(rr.cols[j]), sharpe=float(sr[j]) * sq, sr0=sr0 * sq,
-                     psr=_of_psr(r, 0, rr.ppy), dsr=_of_psr(r, sr0 * sq, rr.ppy),
-                     n_trials=Nt, n_points=N, n_eff=n_eff, rho=rho, var_sr=v * rr.ppy, n_obs=R.shape[0],
+    return SimLevDSR(id=int(rr.cols[j]), sharpe=float(o[1]), sr0=float(o[2]),
+                     psr=float(o[3]), dsr=float(o[4]),
+                     n_trials=Nt, n_points=N, n_eff=n_eff, rho=rho, var_sr=float(o[8]), n_obs=R.shape[0],
                      frequency=frequency, expected_max=expected_max)
 
 
@@ -799,12 +758,8 @@ def _of_rho_linear(R):
     """Mittlere paarweise Pearson-Korrelation der Spalten von R (endlich, N >= 2) in O(T N) (seit 1.6.4; R
     ``.of_rho_linear``, dieselben Kerne in derselben Folge): (Σ_t (Σ_j z_tj)^2 - N) / (N (N - 1)), z_j zentriert
     (colMeans) und auf Länge 1 skaliert (√colSums(C * C)); Summen in long double wie colSums/rowSums/sum."""
-    R = np.asarray(R, dtype=np.float64)
-    N = R.shape[1]
-    C = R - r_colmeans(R)[None, :]
-    Z = C / np.sqrt(r_colsums(C * C))[None, :]
-    u = r_rowsums(Z)
-    return (r_sum(u * u) - N) / (float(N) * (N - 1))
+    R = np.asarray(R, dtype=np.float64)                 # seit 1.6.7 im Kern (research_vec op 18)
+    return float(_research_vec(18, R.ravel(order="F"), [float(R.shape[0]), float(R.shape[1])], 1)[0])
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -839,7 +794,7 @@ class SimLevWalkForward(RList, _PrintFormat):
                             100 * s["cagr_walk_forward"], x["hindsight_id"], 100 * s["cagr_hindsight"], 100 * s["cagr_average"]))
         out.append(_sprintf("Mittlerer OOS-Rang %.0f %% (50 %% = Zufall), Effizienz OOS/IS %.2f, %d Wechsel\n",
                             100 * s["mean_oos_rank"], s["efficiency"], s["switches"]))
-        if x.get("correlation") is not None:   # seit 1.6.5 (lit1 W1)
+        if x.get("correlation") is not None:   # seit 1.6.5
             out.append(_sprintf("Walk-Forward-Korrelation IS/OOS (%s) Mittel %.2f, Median %.2f\n", x["correlation"],
                                 s["mean_wfc"], s["median_wfc"]))
         return "".join(out)[:-1]
@@ -890,7 +845,9 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
     Wählt in rollierenden Trainingsfenstern den besten Punkt einer Parametersuche (oder das beste Plateau) und
     verkettet dessen Renditen im jeweils folgenden Testfenster. So entsteht eine Out-of-Sample-Reihe, die nur
     Informationen nutzt, die zum Entscheidungszeitpunkt vorlagen. Verglichen wird mit dem nachträglich besten
-    Punkt (Rückschau) und mit dem Durchschnitt aller Punkte (zufällige Wahl).
+    Punkt (Rückschau) und mit dem Durchschnitt aller Punkte (zufällige Wahl). Die Renditen je Punkt stammen aus
+    dessen Lauf über die ganze Historie. Ein Wechsel des gewählten Punkts kostet nichts (kein Handel, kein Spread,
+    keine Steuer); der Zustand des neuen Punkts (Bestände, Signale) wird aus dessen Lauf übernommen.
 
     Args:
         x: ``SimLevParamSearch`` aus ``param_search()`` mit gespeicherten Renditen (``keep_returns = "day"``).
@@ -917,7 +874,7 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
             jeder Tagesrendite abgezogen, ``ppy`` = (Anzahl Tage - 1) / (Zeitspanne in Tagen / 365.25). Wirkt auch
             auf ``series`` und die CAGR in ``summary`` (dann Ueberrenditen).
 
-        correlation: Seit 1.6.5 (lit1 W1): Walk-Forward-Korrelation je Fenster zwischen IS- und OOS-Kennzahl aller
+        correlation: Seit 1.6.5: Walk-Forward-Korrelation je Fenster zwischen IS- und OOS-Kennzahl aller
             Punkte: ``"spearman"`` (Standard), ``"kendall"`` oder ``"pearson"``; Spalten ``wfc``, ``oos_positive``,
             ``is_pos_oos_neg``, in ``summary`` ``mean_wfc`` und ``median_wfc``. Kennzahlen ohne Schwankung sind NA
             (Warnung); Gleichstände bis 1e-12 relativ zählen als Gleichstand.
@@ -986,119 +943,44 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
     R = rr.R
     d = rr.dates
     dn = _days(d)
-    if select == "plateau":
+    nb_ptr = nb_idx = None
+    if select == "plateau":                # Nachbarn je Zeile von x["results"] als CSR
         from .param_search import _ps_neighbours
         nb = _ps_neighbours(x)
-    add_months = _ext("data_prep", "_add_months")
-
-    def add_m(date, months):
-        out = _as_dates(add_months(np.array([date], dtype="datetime64[D]"), _r_round(months)))
-        return out[0]
-    t0 = d[0]
-    last = d[-1]
-    win = []
-    k = 0
-    n_res = len(x["results"])
-    n_flat = 0
-    n_val = 0
-    tl_pts = set()
-
-    # seit 1.6.5: Überrendite unter -1 bei "geometric" mit eigener Warnung statt "NaNs produced"
-    def cm(rows):
-        Rw = R[rows]
-        if metric == "geometric" and (Rw < -1).any():
-            tl_pts.update(int(c) for c in rr.cols[(Rw < -1).any(axis=0)])
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                return _of_col_metric(Rw, metric)
-        return _of_col_metric(Rw, metric)
-    while True:
-        ts = add_m(t0, 12 * (train + k * step))
-        if ts >= last:
-            break
-        tr = t0 if anchored else add_m(t0, 12 * k * step)
-        te = add_m(t0, 12 * (train + k * step + test))
-        is_rows = np.nonzero((d >= tr) & (d < ts))[0]
-        oos_rows = np.nonzero((d >= ts) & (d < te))[0]
-        if is_rows.size < 20 or oos_rows.size < 5:
-            break
-        m_is = cm(is_rows)
-        score = m_is
-        if select == "plateau":
-            full = np.full(n_res, _NA)
-            full[rr.cols - 1] = m_is
-            score = np.array([r_mean(full[np.asarray(nb[int(cid) - 1]) - 1], na_rm=True) for cid in rr.cols])
-        # seit 1.6.5: Auswahl und Rang mit Toleranz
-        j = _of_which_max_tol(score)
-        if j is None:
-            chk_stop("b2.wf_keine_kennzahl", fn, str(d[is_rows[0]]))
-        m_oos = cm(oos_rows)
-        if metric in ("sharpe", "sortino"):
-            n_flat += int(np.isnan(m_is).sum() + np.isnan(m_oos).sum())
-            n_val += 2 * m_is.size
-        Ro = R[oos_rows]
-        okp = ~(np.isnan(m_is) | np.isnan(m_oos))
-        oo = m_oos[~np.isnan(m_oos)]
-        win.append({"train_start": d[is_rows[0]], "test_start": d[oos_rows[0]], "test_end": d[oos_rows[-1]],
-                    "id": int(rr.cols[j]), "is_metric": float(m_is[j]), "oos_metric": float(m_oos[j]),
-                    "oos_rank": _of_rank_tol(m_oos, j),
-                    "oos_return": _geo_ret(Ro[:, j]),
-                    "oos_average": r_mean(np.array([_geo_ret(Ro[:, c]) for c in range(Ro.shape[1])])),
-                    "wfc": _of_wfc(m_is, m_oos, correlation),
-                    "oos_positive": _mean_lgl(oo > 0),
-                    "is_pos_oos_neg": _mean_lgl((m_is[okp] > 0) & (m_oos[okp] < 0))})
-        k += 1
-    if not win:
+        nb_ptr = np.concatenate([[0.0], np.cumsum([float(len(v)) for v in nb])])
+        nb_idx = np.concatenate([np.asarray(v, dtype=np.int64) for v in nb]) if nb else np.zeros(0)
+    res = x["results"]
+    # seit 1.6.7 im Kern (core/research_core_impl.h, wf_windows): Fenster, Kennzahlen, Plateau, Auswahl und Rang mit
+    # Toleranz, Walk-Forward-Korrelation; Überrendite unter -1 bei "geometric" mit eigener Warnung (seit 1.6.5)
+    par = [float(train), float(test), float(step), float(anchored), float(("sharpe", "sortino", "geometric", "mean").index(metric)),
+           float(("pearson", "kendall", "spearman").index(correlation)), float(len(res)), 1e-12, 1.0, 0.0]   # Regel 1 seit 1.6.7
+    rows, sel, V, n_flat, n_val, tl, code, wo = _dcore.wf_windows(R, dn, rr.cols, nb_ptr, nb_idx, par)
+    # seit 1.6.7 auch ohne eindeutigen Höchstwert (lauter +Inf bzw. -Inf)
+    if code == 1:
+        chk_stop("b2.wf_keine_kennzahl", fn, str(d[wo - 1]))
+    if len(sel) == 0:
         chk_stop("rs.wf_kurz", fn)
     if n_flat > 0:
-        warnings.warn(chk_msg("b2.wf_flach", fn, n_flat, n_val), UserWarning, stacklevel=2)
-    if tl_pts:
-        warnings.warn(chk_msg("b2.wf_totalverlust", fn, sorted(tl_pts)), UserWarning, stacklevel=2)
+        _sw.warn(chk_msg("b2.wf_flach", fn, n_flat, n_val), UserWarning, stacklevel=2)
+    if tl.any():
+        _sw.warn(chk_msg("b2.wf_totalverlust", fn, sorted(int(c) for c in rr.cols[tl == 1])), UserWarning, stacklevel=2)
     params = list(x["params"])
-    res = x["results"]
-    ids = np.array([w["id"] for w in win], dtype=np.int64)
-    Wd = {"train_start": np.array([w["train_start"] for w in win], dtype="datetime64[D]"),
-          "test_start": np.array([w["test_start"] for w in win], dtype="datetime64[D]"),
-          "test_end": np.array([w["test_end"] for w in win], dtype="datetime64[D]"),
-          "id": ids}
+    ids = np.asarray(rr.cols, dtype=np.int64)[sel - 1]
+    Wd = {"train_start": d[rows[:, 0] - 1].astype("datetime64[D]"), "test_start": d[rows[:, 1] - 1].astype("datetime64[D]"),
+          "test_end": d[rows[:, 2] - 1].astype("datetime64[D]"), "id": ids}
     for p in params:
         Wd[p] = res[p].to_numpy()[ids - 1]
-    for nm in ("is_metric", "oos_metric", "oos_rank", "oos_return", "oos_average", "wfc", "oos_positive",
-               "is_pos_oos_neg"):
-        Wd[nm] = np.array([w[nm] for w in win], dtype=np.float64)
+    for k, nm in enumerate(("is_metric", "oos_metric", "oos_rank", "oos_return", "oos_average", "wfc", "oos_positive",
+                            "is_pos_oos_neg")):
+        Wd[nm] = np.ascontiguousarray(V[:, k], dtype=np.float64)
     W = pd.DataFrame(Wd)
-    nW = len(W)
-    seg = []
-    for i in range(nW):
-        r = np.nonzero((d >= Wd["test_start"][i]) & (d <= Wd["test_end"][i]))[0]
-        if i < nW - 1:
-            r = r[d[r] < Wd["test_start"][i + 1]]
-        seg.append(r)
-    rows = np.concatenate(seg).astype(np.int64)
-    colpos = {int(c): i for i, c in enumerate(rr.cols)}
-    chosen = np.repeat(np.array([colpos[int(i)] for i in ids], dtype=np.int64), [len(s) for s in seg])
-    wf = R[rows, chosen]
-    span = R[rows]
-    hind = _which_max(np.array([r_prod(1 + span[:, c]) for c in range(span.shape[1])]))
-    gaps = dn[rows[1:]] - dn[rows[1:] - 1]
-    yrs = r_sum(gaps) / 365.25
-
-    def ann(r):
-        return _geo_ann(r, yrs)
-    avg = _rowmeans(span)
-    series = pd.DataFrame({"date": d[rows], "walk_forward": r_cumprod(1 + wf), "hindsight": r_cumprod(1 + span[:, hind]),
-                           "average": r_cumprod(1 + avg)})
-    def mna(v):                            # mean(v, na.rm = TRUE)
-        v = np.asarray(v, dtype=np.float64)
-        return r_mean(v[~np.isnan(v)])
-    wfc = Wd["wfc"]
-    wv = wfc[~np.isnan(wfc)]
-    smry = pd.Series({"cagr_walk_forward": ann(wf), "cagr_hindsight": ann(span[:, hind]), "cagr_average": ann(avg),
-                      "mean_oos_rank": mna(Wd["oos_rank"]),
-                      "efficiency": mna(Wd["oos_metric"]) / mna(Wd["is_metric"]),
-                      "switches": float(np.sum(ids[1:] != ids[:-1])),
-                      "mean_wfc": r_mean(wv) if wv.size else _NA,
-                      "median_wfc": r_median(wv) if wv.size else _NA}, dtype=np.float64)
+    # Testtage ohne Überlappung, Reihen, Rückschau-Punkt, Jahre über die Testtage und Zusammenfassung im Kern (wf_series)
+    trow, S3, hind, cg, _yrs, sm = _dcore.wf_series(R, dn, rows, sel, V)
+    hind -= 1
+    series = pd.DataFrame({"date": d[trow - 1], "walk_forward": S3[:, 0].copy(), "hindsight": S3[:, 1].copy(),
+                           "average": S3[:, 2].copy()})
+    smry = pd.Series({"cagr_walk_forward": cg[0], "cagr_hindsight": cg[1], "cagr_average": cg[2], "mean_oos_rank": sm[0],
+                      "efficiency": sm[1], "switches": sm[2], "mean_wfc": sm[3], "median_wfc": sm[4]}, dtype=np.float64)
     return SimLevWalkForward(windows=W, series=series, summary=smry, hindsight_id=int(rr.cols[hind]), metric=metric,
                              select=select, train=train, test=test, anchored=anchored, params=params,
                              correlation=correlation)
@@ -1107,38 +989,14 @@ def overfit_walk_forward(x, *, train=5, test=1, step=None, anchored=False,
 def _of_which_max_tol(v):
     """Erster Punkt, dessen Wert dem Höchstwert bis auf 1e-12 relativ gleicht (NA/NaN übergangen); None ohne Wert.
     Vergleich mit Toleranz (seit 1.6.5) über ``_near_eq`` aus sensitivity.py."""
-    from .sensitivity import _near_eq
-    v = np.asarray(v, dtype=np.float64)
-    ok = np.flatnonzero(~np.isnan(v))
-    if not ok.size:
-        return None
-    mx = float(np.max(v[ok]))
-    return int(ok[np.flatnonzero(_near_eq(v[ok], mx))[0]])
+    i = _research_vec(20, _f64(v), [0.0, 1e-12], 2)[1]   # seit 1.6.7 im Kern (op 20); wie R ohne Treffer None
+    idx = int(i)
+    return None if idx <= 0 else idx - 1
 
 
 def _of_rank_tol(v, j):
     """Rang des Punkts j unter den Werten ohne NA als Anteil (Rang - 0.5) / Anzahl, Gleichstand mit Toleranz."""
-    from .sensitivity import _near_eq
-    v = np.asarray(v, dtype=np.float64)
-    if np.isnan(v[j]):
-        return _NA
-    u = v[~np.isnan(v)]
-    e = _near_eq(u, float(v[j]))
-    return (float(np.sum(~e & (u < v[j]))) + (float(np.sum(e)) + 1) / 2 - 0.5) / u.size
-
-
-def _of_wfc(a, b, method):
-    """Walk-Forward-Korrelation der IS- und OOS-Kennzahlen (Tinsley 2026, Gl. 5); NA bei weniger als drei Paaren
-    oder ohne Streuung."""
-    from ._r.stats_cor import cor
-    a = np.asarray(a, dtype=np.float64)
-    b = np.asarray(b, dtype=np.float64)
-    ok = ~(np.isnan(a) | np.isnan(b))
-    a = a[ok]
-    b = b[ok]
-    if a.size < 3 or np.unique(a).size < 2 or np.unique(b).size < 2:
-        return _NA
-    return float(np.asarray(cor(a, b, method=method), dtype=np.float64).ravel()[0])
+    return float(_research_vec(20, _f64(v), [float(j + 1), 1e-12], 2)[0])   # seit 1.6.7 im Kern (op 20)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1153,6 +1011,10 @@ def param_bootstrap(x, data, config, *, ids=None, top=5, by=("objective", "plate
     ``builder`` der Suche und wertet sie gemeinsam mit ``bootstrap_study()`` auf denselben Pfaden aus. Der
     ``builder`` muss mit den Spaltennamen der Pfade arbeiten (Indizes, Hebelprodukte, Zusatzreihen aus
     ``config``); abweichende Namen lassen sich über ``map`` in der Spezifikation abbilden.
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Hat ohne ids kein Suchpunkt eine Zielgröße (alle NA, z. B. auf einer Reihe ohne Schwankung), bricht die
+        Funktion mit dieser Ursache ab (auch mit include).
 
     Args:
         x: ``SimLevParamSearch`` aus ``param_search()`` (verwendet werden ``results``, ``builder``, ``sim_args``
@@ -1199,7 +1061,7 @@ def param_bootstrap(x, data, config, *, ids=None, top=5, by=("objective", "plate
                                     params={"L": 50}, seed=1, progress=False)
         print(bs["results"][["strategy", "path", "cagr"]])
     """
-    from .param_search import _as_spec, param_plateau, _modify_list, _order, _row_params
+    from .param_search import _as_spec, _ps_plateau, _modify_list, _row_params
     fn = "param_bootstrap"
     by = _e5_choice(by, ("objective", "plateau"), fn, "by")
     if not _is_param_search(x):
@@ -1228,9 +1090,15 @@ def param_bootstrap(x, data, config, *, ids=None, top=5, by=("objective", "plate
         chk_stop("e2.benannt", fn, "include")
     chk_dots(list(kwargs), _pb_args(), fn, taken=("data", "config", "strategies"))
     if ids is None:
-        v = param_plateau(x)["plateau_mean"].to_numpy(dtype=float) if by == "plateau" else res[x["objective"]].to_numpy(dtype=float)
-        o = _order(v, decreasing=x.get("maximize") is True, na_last=None)
+        if by == "plateau":
+            # seit 1.6.7 Reihenfolge nach dem Plateau aus dem Kern (wie order(plateau, decreasing, na.last = NA))
+            _, idx, nok = _ps_plateau(x)
+            o = (idx - 1)[:nok]
+        else:
+            o = _of_order(res[x["objective"]].to_numpy(dtype=float), decreasing=x.get("maximize") is True, na_last=None)
         ids = res["id"].to_numpy()[o[:int(top)]]
+        if len(ids) == 0:   # seit 1.6.7: kein Suchpunkt mit Zielgröße -> Abbruch mit Ursache
+            chk_stop("k.pb_ohne", x["objective"], len(res))
     ids = [int(i) for i in np.atleast_1d(ids)]
     # seit 1.6.5: ein Name aus include, der für einen Suchpunkt vergeben ist, ist ein Fehler (bis
     # 1.6.4 ersetzte er den Suchpunkt still)
@@ -1273,10 +1141,6 @@ def _pb_args():
     sig = inspect.signature(_ext("bootstrap", "bootstrap_study"))
     return tuple(k for k, p in sig.parameters.items() if p.kind not in (p.VAR_KEYWORD, p.VAR_POSITIONAL)
                  and k not in ("data", "config", "strategies"))
-
-
-def _sign(v):
-    return np.where(v > 0, 1.0, np.where(v < 0, -1.0, np.where(np.isnan(v), v, 0.0)))
 
 
 def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "month"), dates=None,
@@ -1355,7 +1219,8 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
             chk_stop("fehlt", fn, "n_obs")
         n_obs = chk_int1(n_obs, fn, "n_obs", lo=1)
         ppy = chk_num1(ppy, fn, "ppy", lo=0, lo_open=True)
-        sr = np.atleast_1d(np.asarray(a, dtype=np.float64)) / math.sqrt(ppy)
+        sr = np.atleast_1d(np.asarray(a, dtype=np.float64))
+        ann = 1.0
         Tn = n_obs
         ids = np.arange(1, sr.size + 1, dtype=np.int64)
     else:
@@ -1365,6 +1230,7 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
         Tn = rr.R.shape[0]
         ppy = rr.ppy
         ids = rr.cols
+        ann = 0.0
     # seit 1.6.4 mindestens so viele Tests wie Sharpe Ratios (bis dahin still durch deren Zahl ersetzt, das
     # Attribut n_tests nannte den angegebenen Wert)
     if n_tests is not None and n_tests < sr.size:
@@ -1373,41 +1239,22 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
     # seit 1.6.5: Standard t-Verteilung mit T - 1 Freiheitsgraden in beiden Richtungen
     if distribution == "t" and Tn < 2:
         chk_stop("b2.haircut_t", fn)
-    nu = float(Tn - 1) if distribution == "t" else math.inf
-    tstat = sr * math.sqrt(Tn)
-    if distribution == "t":
-        p = 2 * np.asarray(_lib.pt(-np.abs(tstat), nu), dtype=np.float64)
-    else:
-        p = 2 * np.asarray(_lib.pnorm(-np.abs(tstat)), dtype=np.float64)
-
-    def back(pa):
-        q = np.minimum(pa, 1) / 2
-        q = _lib.qt(q, nu, lower_tail=False) if distribution == "t" else _lib.qnorm(q, lower_tail=False)
-        return _sign(sr) * np.asarray(q, dtype=np.float64) / math.sqrt(Tn) * math.sqrt(ppy)   # oberes Ende
-    # seit 1.6.5: wo p unterläuft (p < 1e-290), im Log-Maßstab über die Kerne tail_logp/tail_logp_inv
-    low = p < 1e-290
-    with np.errstate(divide="ignore"):
-        lp = np.asarray(_libm.log(p), dtype=np.float64)
-    if low.any():
-        lp[low] = _libm.log(2.0) + _research_vec(6, np.abs(tstat[low]), [nu], int(low.sum()))
-    out = pd.DataFrame({"id": ids, "sharpe": sr * math.sqrt(ppy), "t": tstat, "p": p})
+    # seit 1.6.5 t-Verteilung mit T - 1 Freiheitsgraden bzw. normal, wo p unterläuft (p < 1e-290) im Log-Maßstab;
+    # seit 1.6.7 die ganze Rechnung samt Reihenfolge der Zeilen im Kern (research_vec op 22)
+    k = sr.size
+    o = _research_vec(22, np.ascontiguousarray(sr, dtype=np.float64),
+                      [float(Tn), float(ppy), float(M), 1.0 if distribution == "normal" else 0.0, ann], 13 * k).reshape(13, k)
+    out = pd.DataFrame({"id": ids, "sharpe": o[0], "t": o[1], "p": o[2]})
     if names is not None:
         out.index = names
-    for nm, m in (("bonferroni", "bonferroni"), ("holm", "holm"), ("bhy", "BY")):
-        pa = _of_p_adjust(p, m, M)
-        sa = back(pa)
-        if low.any():
-            lpa = _of_p_adjust_log(lp, m, M)
-            sa[low] = _sign(sr[low]) * _research_vec(7, lpa[low] - _libm.log(2.0), [nu], int(low.sum())) / math.sqrt(Tn) * math.sqrt(ppy)
-        out["p_" + nm] = pa
-        out["sharpe_" + nm] = sa
-        sh = out["sharpe"].to_numpy()
-        with np.errstate(divide="ignore", invalid="ignore"):
-            out["haircut_" + nm] = np.where(np.isnan(sh) | (sh == 0), _NA, 1 - sa / sh)   # ifelse: NA-Test → NA
-    o = _order(-out["sharpe"].to_numpy())
-    res = out.iloc[o]
+    for m, nm in enumerate(("bonferroni", "holm", "bhy")):
+        out["p_" + nm] = o[3 * m + 3]
+        out["sharpe_" + nm] = o[3 * m + 4]
+        out["haircut_" + nm] = o[3 * m + 5]
+    idx = o[12].astype(np.int64)                         # Reihenfolge der Zeilen aus dem Kern (1-basiert)
+    res = out.iloc[idx - 1]
     if names is None:
-        res.index = (np.asarray(o) + 1)
+        res.index = idx
     res.attrs["n_tests"] = M
     res.attrs["n_obs"] = Tn
     res.attrs["distribution"] = distribution
@@ -1416,52 +1263,16 @@ def sharpe_haircut(x, *, n_obs=None, n_tests=None, frequency=("week", "day", "mo
 
 def _of_p_adjust(p, method, M):
     """``p.adjust(p, method, n = M)`` ohne die bis 1.6.4 aufgefüllten Tests; BY-Faktor q = sum(1 / (1:M))
-    aus dem Kern (wie R ``.of_p_adjust``, Bit für Bit wie ``stats::p.adjust`` über die aufgefüllten Werte)."""
-    p = np.asarray(p, dtype=np.float64)
-    lp = p.size
-    if M <= 1:
-        return p.copy()
-    if method == "bonferroni":
-        return np.minimum(1.0, M * p)
-    if method == "holm":
-        i = np.arange(1, lp + 1, dtype=np.float64)
-        o = np.asarray(_order(p), dtype=np.int64)
-        v = np.minimum(1.0, np.maximum.accumulate((M - i + 1) * p[o]))
-    else:
-        i = np.arange(lp, 0, -1, dtype=np.float64)
-        o = np.asarray(_order(p, decreasing=True), dtype=np.int64)
-        q = float(_research_vec(2, [float(M)], [], 1)[0])
-        v = np.minimum(1.0, np.minimum.accumulate(q * M / i * p[o]))
-    out = np.empty(lp)
-    out[o] = v
-    return out
+    (wie R ``.of_p_adjust``, Bit für Bit wie ``stats::p.adjust`` über die aufgefüllten Werte); seit 1.6.7 im Kern
+    (research_vec op 19)."""
+    p = _f64(p)
+    return _research_vec(19, p, [float(M), float(("bonferroni", "holm", "BY").index(method) + 1), 0.0], p.size)
 
 
 def _of_p_adjust_log(lp, method, M):
     """Dasselbe im Log-Maßstab (für unterlaufende p): log der angepassten p-Werte, höchstens 0."""
-    lp = np.asarray(lp, dtype=np.float64)
-    n = lp.size
-    if M <= 1:
-        return lp.copy()
-    if method == "bonferroni":
-        return np.minimum(0.0, _libm.log(float(M)) + lp)
-    if method == "holm":
-        i = np.arange(1, n + 1, dtype=np.float64)
-        o = np.asarray(_order(lp), dtype=np.int64)
-        v = np.minimum(0.0, np.maximum.accumulate(np.asarray(_libm.log(M - i + 1), dtype=np.float64) + lp[o]))
-    else:
-        i = np.arange(n, 0, -1, dtype=np.float64)
-        o = np.asarray(_order(lp, decreasing=True), dtype=np.int64)
-        q = float(_research_vec(2, [float(M)], [], 1)[0])
-        v = np.minimum(0.0, np.minimum.accumulate(np.asarray(_libm.log(q * M / i), dtype=np.float64) + lp[o]))
-    out = np.empty(n)
-    out[o] = v
-    return out
-
-
-def _order(v, decreasing=False, na_last=True):
-    from .param_search import _order as o
-    return o(v, decreasing=decreasing, na_last=na_last)
+    lp = _f64(lp)
+    return _research_vec(19, lp, [float(M), float(("bonferroni", "holm", "BY").index(method) + 1), 1.0], lp.size)
 
 
 # plot-Methoden (SVG, ``SimLevPlot``) wie Julias ``_plot_method(_plot_pbo, "SimLevPBO")``

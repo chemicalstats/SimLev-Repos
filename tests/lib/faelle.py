@@ -13,9 +13,9 @@ daneben das Engine-Format:
   (``worth``, ``drawdowns``, ``filled``, ``cagr``, ``ttwror``, ``statistics``, ``tax_report``, ``buys``,
   ``sells``, ``report``, Druckausgabe und ``details``-Ausgabe; Fehlerfälle müssen auch in Python abbrechen).
 
-Strikt: NA und NaN getrennt (``SIMLEV_LAX_NA=1``: NA = NaN), Vorzeichen der Null. Stufenmodell (seit 1.6.4): Teile der
-Modulfälle, die eine Regel in ``tests/lib/toleranz.tsv`` trifft, vergleichen Zahlen mit relativer Toleranz (NA ≠ NaN,
-+0 = -0; ``reftree.compare``); Druck, Text und Engine-Format bleiben exakt.
+Strikt: Vorzeichen der Null; fehlende Werte sind ein Zustand (beide fehlend = gleich, NA = NaN). Stufenmodell (seit
+1.6.4): Teile der Modulfälle, die eine Regel in ``tests/lib/toleranz.tsv`` trifft, vergleichen Zahlen mit relativer
+Toleranz (+0 = -0; ``reftree.compare``); Druck, Text und Engine-Format bleiben exakt.
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ import pandas as pd
 
 import simlev
 from reftree import run_case as _run_ref_case
-# NA und NaN unterscheiden wie R (SIMLEV_LAX_NA=1: NA = NaN); Hex-Zahlen der Fälle (seit 1.6.3 nur in reftree.py)
-from reftree import _STRICT_NA as STRICT_NA, _unhex as unhex
+# Hex-Zahlen der Fälle (seit 1.6.3 nur in reftree.py)
+from reftree import _unhex as unhex
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 GRUPPEN = ("gleichlauf", "fehler", "ausgabe")
@@ -132,11 +132,6 @@ def pruefe(case, store, verbose=False):
     return run_engine(case, verbose=verbose)
 
 
-def _isna_arr(a):
-    a = np.ascontiguousarray(a, dtype=np.float64)
-    return np.isnan(a) & ((a.view(np.uint64) & np.uint64(0xFFFFFFFF)) == np.uint64(1954))
-
-
 def load_case(d):
     """Engine-Fall (Engine-Format, dict) → (Fall, Daten, Strategie, Argumente)."""
     cols = {}
@@ -175,9 +170,7 @@ def cmp_vec(name, ref, got, errs):
         errs.append("%s: Länge %d vs %d" % (name, ref.size, got.size))
         return
     same = (ref == got) & (np.signbit(ref) == np.signbit(got))      # Vorzeichen der Null mitprüfen
-    both_nan = np.isnan(ref) & np.isnan(got)
-    if STRICT_NA:
-        both_nan &= _isna_arr(ref) == _isna_arr(got)
+    both_nan = np.isnan(ref) & np.isnan(got)          # ein Zustand: beide fehlend = gleich
     bad = np.flatnonzero(~(same | both_nan))
     if bad.size:
         i = bad[0]

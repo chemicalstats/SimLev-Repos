@@ -205,7 +205,8 @@ void engine_in(SEXP inp, EngineIn& X) {
     F.pd = real_of(inp, "pd", simlev_prepare::PD_N);
     F.start = real_of(inp, "start", na);
     SEXP fi = el(inp, "filled"), evc = el(inp, "event");
-    if (!Rf_isNull(fi)) F.filled = int_of(inp, "filled", n);
+    // seit 1.6.7 mit pi[PI_HANDEL] hinter den n Tagen je Asset n Werte (Tage ohne eigenen Handel)
+    if (!Rf_isNull(fi)) F.filled = int_of(inp, "filled", F.pi[simlev_prepare::PI_HANDEL] ? n * (1 + na) : n);
     if (!Rf_isNull(evc)) F.event = int_of(inp, "event", n);
     sched_days(inp, "d_days", "d_dcode", F.d_nd, F.d_days, F.d_dcode);
     sched_days(inp, "b_days", "b_dcode", F.b_nd, F.b_days, F.b_dcode);
@@ -291,7 +292,21 @@ SEXP engine_out(simlev_engine::Engine& E, int rc, SEXP inp, EngineIn& X) {
         SET_VECTOR_ELT(open, a, cols);
       }
     }
-    SEXP res = sl::alloc(VECSXP, 16);
+    // seit 1.6.7 je Asset die flachen Felder der Lots (7 Werte je Lot), Verkaeufe (8) und Steuerbuchungen (8) wie in
+    // Python und Julia (Engine::lots_out/sells_out/taxes_out); R baut daraus erst bei res$trades die Listen
+    SEXP lots = sl::alloc(VECSXP, na), sells = sl::alloc(VECSXP, na), taxes = sl::alloc(VECSXP, na);
+    for (int a = 0; a < na; a++) {
+      SEXP lv = sl::alloc(REALSXP, 7 * (R_xlen_t) E.buys[a].size());
+      if (XLENGTH(lv)) E.lots_out(a, REAL(lv));
+      SET_VECTOR_ELT(lots, a, lv);
+      SEXP sv = sl::alloc(REALSXP, 8 * (R_xlen_t) E.sells[a].size());
+      if (XLENGTH(sv)) E.sells_out(a, REAL(sv));
+      SET_VECTOR_ELT(sells, a, sv);
+      SEXP tv = sl::alloc(REALSXP, 8 * (R_xlen_t) E.taxes[a].size());
+      if (XLENGTH(tv)) E.taxes_out(a, REAL(tv));
+      SET_VECTOR_ELT(taxes, a, tv);
+    }
+    SEXP res = sl::alloc(VECSXP, 19);
     SET_VECTOR_ELT(res, 0, status);
     SET_VECTOR_ELT(res, 1, X.report);
     SET_VECTOR_ELT(res, 2, px_out);
@@ -308,9 +323,12 @@ SEXP engine_out(simlev_engine::Engine& E, int rc, SEXP inp, EngineIn& X) {
     SET_VECTOR_ELT(res, 13, nb);
     SET_VECTOR_ELT(res, 14, ns);
     SET_VECTOR_ELT(res, 15, open);
+    SET_VECTOR_ELT(res, 16, lots);
+    SET_VECTOR_ELT(res, 17, sells);
+    SET_VECTOR_ELT(res, 18, taxes);
     sl::set_attr_sym(res, R_NamesSymbol, names_of({"status", "report", "prices", "totals", "fee_paid", "tax_unpaid", "rows",
                                               "ks", "events", "ev_ints", "ev_vals", "error", "flags", "n_buys",
-                                              "n_sells", "open_lots"}));
+                                              "n_sells", "open_lots", "lots", "sells", "taxes"}));
     return res;
 }
 

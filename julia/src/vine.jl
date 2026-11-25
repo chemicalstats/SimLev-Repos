@@ -114,11 +114,16 @@ function _vine_fit_X(X::Matrix{Float64}, assets::Vector{String}, families, struc
                    "aic" => ED[:, 5], "bic" => ED[:, 6], "lambda_lower" => ED[:, 7], "lambda_upper" => ED[:, 8])
     info[1] != 0 && D.message(chk_msg("co2.vine_dpfad", fn, d))
     for i in 1:ne
-        EI[i, 7] != 0 && D.message(chk_msg("co2.vine_rand", fn, fam[i], _vine_label(assets[EI[i, 2]], assets[EI[i, 3]], given[i]),
-                                           SimLev.RFmt.format(ED[i, 1]; digits = 6)))
+        lab = _vine_label(assets[EI[i, 2]], assets[EI[i, 3]], given[i])
+        EI[i, 7] & 1 != 0 && D.message(chk_msg("co2.vine_rand", fn, fam[i], lab, SimLev.RFmt.format(ED[i, 1]; digits = 6)))
+        EI[i, 7] & 2 != 0 &&                                           # seit 1.6.7 zweiter Parameter am Rand
+            D.message(chk_msg("co2.vine_rand2", fn, fam[i], lab, SimLev.RFmt.format(ED[i, 2]; digits = 6),
+                              split(fam[i], "_"; limit = 2)[1] == "t" ? "2" : "0.05"))
     end
     info[2] != 0 && D.message(chk_msg("co2.vine_umkehr", fn))
-    ll = SimLev.r_sum(ED[:, 4]); np = sum(EI[:, 6])
+    # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.6.7, research_vec op 58 Art 8)
+    ks = D._dep_rv(8, vcat(ED[:, 4], Float64.(EI[:, 6])), [ne, n], 4)
+    ll = ks[1]; np = Int(ks[2])
     out = RList(; class = ["SimLevVine"])
     out["assets"] = copy(assets)
     out["n"] = n
@@ -130,8 +135,8 @@ function _vine_fit_X(X::Matrix{Float64}, assets::Vector{String}, families, struc
     out["order"] = [assets[M[i, i]] for i in d:-1:1]
     out["pairs"] = pairs
     out["loglik"] = ll
-    out["aic"] = 2 * np - 2 * ll
-    out["bic"] = D._log(Float64(n)) * np - 2 * ll
+    out["aic"] = ks[3]
+    out["bic"] = ks[4]
     out["npar"] = np
     out["tau"] = NamedMat(TM; rownames = assets, colnames = assets)
     out
@@ -228,6 +233,18 @@ unabhängig (Brechmann, Czado & Aas 2012); mit `independence = alpha` wird je Pa
 Genest & Favre (2007) gerechnet und bei p > alpha ohne Anpassung die Unabhängigkeit gesetzt. Gleichstände werden in
 fester Reihenfolge entschieden (Familien gaussian, t, clayton, gumbel, frank, joe, galambos, tawn1, tawn2, Rotationen
 0, 180, 90, 270); das Ergebnis hängt nicht von der Zahl der Threads ab.
+Liegt der Parameter der gewählten Familie eines Paars am Rand des Suchbereichs, gibt die Funktion einen Hinweis, seit
+1.7.0 auch für den zweiten Parameter (ν der t-Copula an 2, ψ der Tawn-Copula an 0.05; Suchbereiche wie
+copula_fit()). Seit 1.7.0 gelten loglik, aic und bic eines Paars an den gezeigten Parametern: eine t-Copula mit
+gefundenem ν > 500 steht mit ν = 500 in der Tabelle und wird dort bewertet (wie in copula_fit(); bis 1.6.6 galten
+die Gütewerte für das gefundene ν, z. B. ν = ∞, und lagen um 0,006 bis 0,07 höher).
+
+Auswahl ohne Test (Standard): Das AIC wählt bei unabhängigen Reihen in etwa 40 bis 46 % der Paare eine schwach
+abhängige Familie statt der Unabhängigkeit, weil eine Familie mit freiem Parameter auf zufälligen Daten fast immer
+eine etwas höhere Likelihood erreicht und die Strafe von 2 je Parameter das nicht immer ausgleicht. Die
+Vergleichspakete rvinecopulib und VineCopula verhalten sich mit ihrem Standard (AIC, kein Test) ebenso; SimLev
+behält diesen Standard. Wer schwache Paare als unabhängig setzen will, wählt `independence = 0.05` (Test vorab) oder
+`criterion = "bic"` (höhere Strafe).
 
 Mindestens 20 vollständige Zeilen (Perioden ohne fehlenden Wert); darunter bricht die Funktion mit einer Meldung
 ab. Mit weniger Zeilen sind Kendalls Tau und die Familienwahl je Paar nicht belastbar (dieselbe Grenze wie bei
@@ -257,7 +274,8 @@ bzw. 8,6 s; nur Gauß, t, Clayton, Gumbel und Frank (`families`) 12,0 s bzw. 6,6
 Objekt der Klasse `SimLevVine`: `assets`, `n`, `structure`, `truncation`, `criterion`, `independence`, `matrix`
 (R-Vine-Matrix, untere Dreiecksmatrix mit Positionen in `assets`; Spalte i, Zeile k > i: Paar (M[i,i], M[k,i] |
 M[k+1,i], ..., M[d,i]) im Baum d - k + 1), `order` (Ziehreihenfolge M[d,d], ..., M[1,1]), `pairs` (Tabelle je Paar:
-`tree`, `var1`, `var2`, `given`, `family`, `par1`, `par2`, `tau`, `loglik`, `aic`, `bic`, `lambda_lower`,
+`tree`, `var1`, `var2`, `given`, `family`, `par1`, `par2`, `tau` (empirisches Kendall-Tau der (bedingten) Pseudo-Beobachtungen des Paars, nicht das Tau der angepassten Copula),
+`loglik`, `aic`, `bic`, `lambda_lower`,
 `lambda_upper`; Copula C(u_var1, u_var2)), `loglik`, `aic`, `bic`, `npar`, `tau` (Kendalls Tau der Reihen). Methoden
 `print` und `summary`; weiter mit `scenario_copula()` (`copula = `).
 
@@ -278,7 +296,7 @@ function copula_vine_fit(x; assets = nothing, families = nothing, structure = ("
                          truncation = nothing, criterion = ("aic", "bic"), independence = nothing, order = nothing,
                          frequency = ("week", "day", "month"))
     D = _D()
-    frequency = D._match_arg(frequency, ("week", "day", "month"))
+    frequency = D._match_arg(frequency, ("week", "day", "month"); fn = "copula_vine_fit", arg = "frequency")
     fn = "copula_vine_fit"
     if assets === nothing
         cols = D._is_frame(x) ? names(D._as_frame(x)) : x isa NamedMat && x.colnames !== nothing ? x.colnames :

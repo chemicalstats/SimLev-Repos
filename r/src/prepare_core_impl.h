@@ -51,6 +51,10 @@
 #include <utility>
 #include <vector>
 
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto PREP_TAG_MAX = 1e9;
+
+
 namespace simlev_prepare {
 
 // Teil:               civil_from_days, days_from_civil
@@ -89,8 +93,8 @@ static inline int month_len(int y, int m) {
 // oder einem riesigen Wert umgewandelt wird (bis 1.6.3 undefiniert, danach Ganzzahlueberlauf; long hat unter Windows
 // 32 Bit). Fuer Kalendertage (|z| < 1e9) unveraendert.
 static inline long fl_day(double z) {
-  if (!(z > -1e9)) return z != z ? 1000000000L : -1000000000L;
-  if (!(z < 1e9)) return 1000000000L;
+  if (!(z > -PREP_TAG_MAX)) return z != z ? 1000000000L : -1000000000L;
+  if (!(z < PREP_TAG_MAX)) return 1000000000L;
   return (long) std::floor(z);
 }
 
@@ -127,7 +131,7 @@ static inline DayInfo day_info(int64_t n, const double* dates) {
   if (n < 1) return D;
   // seit 1.6.4: nur endliche Tage (bis 1.6.3 lief die Monatsschleife bei einem Datum Inf endlos)
   for (int64_t i = 0; i < n; i++)
-    if (!(std::fabs(dates[i]) < 1e9)) return D;
+    if (!(std::fabs(dates[i]) < PREP_TAG_MAX)) return D;
   D.finite = true;
   double dmin = dates[0], dmax = dates[0];
   for (int64_t i = 1; i < n; i++) {
@@ -150,7 +154,7 @@ static inline DayInfo day_info(int64_t n, const double* dates) {
 static inline void dates_flags(int64_t n, const DayInfo& D, const Sched& S, int liquidate, int32_t* out) {
   for (int64_t i = 0; i < n; i++) out[i] = 0;
   if (!S.on || n < 1) return;
-  if (!(std::fabs(S.start) < 1e9)) return;
+  if (!(std::fabs(S.start) < PREP_TAG_MAX)) return;
   if (!D.finite) return;
   const double dmin = D.dmin, dmax = D.dmax;
   const std::vector<long>& fd = D.fd;
@@ -218,14 +222,46 @@ static inline void dates_flags(int64_t n, const double* dates, const Sched& S, i
 enum PrepFlag : uint32_t {
   P_SLOW = 1u << 0, P_YEAR = 1u << 1, P_ACTIVE = 1u << 2, P_SPLIT = 1u << 3, P_DCA = 1u << 4, P_TRADE = 1u << 5,
   P_REBAL = 1u << 6, P_HARVEST = 1u << 7, P_TAXES = 1u << 8, P_LIQ = 1u << 9, P_EVENT = 1u << 10,
-  P_VPSETTLE = 1u << 11, P_SLOWNA = 1u << 12, P_FILLED = 1u << 13
+  P_VPSETTLE = 1u << 11, P_SLOWNA = 1u << 12, P_FILLED = 1u << 13,
+  P_PEND = 1u << 14,  // seit 1.6.7: Tag, an dem eine Anlage nach Tagen ohne eigenen Handel wieder handelt
+  P_HVPRE = 1u << 15  // seit 1.6.7: Ernte einer Anlage vorgezogen (hv_pre_day)
 };
+
+// seit 1.6.7: Ernte vorziehen. Termin des Jahres ist der erste Tag des Rasters ab harvest_md (Monat * 100 + Tag); eine
+// Anlage erntet an ihrem ersten eigenen Handelstag vom Termin bis zum 30.12. Hat sie dort keinen, obwohl das Raster den
+// 30.12. dieses Jahres enthaelt, erntet sie an ihrem letzten eigenen Handelstag vor dem Termin im selben Jahr (bis 1.6.6
+// entfiel die Ernte des Jahres). own(i): die Anlage handelt am Tag i (Index); year/md je Tag. Rueckgabe: Index des Tages
+// der vorgezogenen Ernte im Jahr des Tages i0 (i0 vor dem Termin) oder -1. Dieselbe Regel nutzt die Engine
+// (Engine::hv_is_pre), damit beide ohne weitere Angaben dieselben Tage finden.
+template <class Own>
+static inline int64_t hv_pre_day(int64_t n, const int* year, const int* md, int harvest_md, int64_t i0, Own own) {
+  if (harvest_md <= 0 || harvest_md > 1230 || i0 < 0 || i0 >= n || md[i0] >= harvest_md) return -1;
+  const int y = year[i0];
+  int64_t tt = i0;
+  while (tt < n && year[tt] == y && md[tt] < harvest_md) tt++;
+  if (tt >= n || year[tt] != y) return -1;   // Termin nicht im Raster
+  int64_t e = tt;
+  bool covered = false;
+  for (; e < n && year[e] == y; e++) {
+    if (md[e] >= 1230) { covered = true; break; }
+    if (own(e)) return -1;                  // Ernte im Fenster (am Termin oder spaeter)
+  }
+  if (!covered) return -1;                  // 30.12. nicht im Raster: das Jahr ist nicht vorbei
+  if (own(e) && md[e] == 1230) return -1;   // Handelstag am 30.12.
+  int64_t d = tt - 1;
+  while (d >= 0 && year[d] == y && !own(d)) d--;
+  if (d < 0 || year[d] != y) return -1;
+  return d;
+}
 
 // Eingabe der Vorbereitung (Zeiger des Hosts)
 struct PrepIn {
   int64_t n = 0, na = 0;
   const double* day = nullptr;             // flag_date (n), lueckenlos (abgerundet aufeinanderfolgend)
   const int32_t* filled = nullptr;         // flag_filled (n) oder nullptr
+  // seit 1.6.7: je Anlage Tage ohne eigenen Handel (na x n spaltenweise, 1 = die Anlage handelt nicht) oder nullptr
+  // (alle Anlagen handeln an jedem nicht aufgefuellten Tag)
+  const int32_t* nohandel = nullptr;
   double stopp = 0.0;                      // stopp_date
   int liquidate = 0;
   Sched dca, bal;                          // Sparplan- und Rebalancing-Termine
@@ -293,7 +329,9 @@ static inline int prepare(const PrepIn& I, const PrepOut& O) {
   for (int64_t i = 0; i < n; i++) reb[i] = (char) tmp[i];
   dates_flags(n, di, I.dca, I.liquidate, tmp.data());
   for (int64_t i = 0; i < n; i++) dca[i] = (char) tmp[i];
+  std::vector<char> kal;   // Kalendertermine ohne Ereignisse (seit 1.6.7 fuer das Verschieben getrennt)
   if (I.event) {   // kein Rebalancing am Einstiegstag und (bei liquidate) am Liquidationstag
+    kal = reb;
     for (int64_t i = 0; i < n; i++) {
       ev[i] = I.event[i] != 0 && day[i] != day[0] && (!I.liquidate || day[i] != I.stopp);
       reb[i] = I.event_replace ? ev[i] : (char) (reb[i] || ev[i]);
@@ -342,7 +380,23 @@ static inline int prepare(const PrepIn& I, const PrepOut& O) {
     }
   };
   if (any_filled) {
-    shift(reb);
+    if (I.event) {
+      // seit 1.6.7: ein Ereignis an einem aufgefuellten Tag gilt am naechsten Handelstag (ohne die Monatsregel der
+      // Kalendertermine, nie an einem frueheren Tag); ohne Handelstag danach entfaellt es
+      shift(kal);
+      std::vector<int64_t> hit;
+      for (int64_t i = 0; i < n; i++)
+        if (ev[i] && filled[i]) hit.push_back(i);
+      for (int64_t i : hit) {
+        int64_t j = i + 1;
+        while (j < n && filled[j]) j++;
+        ev[i] = 0;
+        if (j < n) ev[j] = 1;
+      }
+      for (int64_t i = 0; i < n; i++) reb[i] = I.event_replace ? ev[i] : (char) (kal[i] || ev[i]);
+    } else {
+      shift(reb);
+    }
     std::vector<int64_t> hit;
     for (int64_t i = 0; i < n; i++)
       if (dca_n[i] != 0 && filled[i]) hit.push_back(i);
@@ -436,8 +490,51 @@ static inline int prepare(const PrepIn& I, const PrepOut& O) {
       vp[j] = 1;
     }
   }
+  // seit 1.6.7: Handelstage je Anlage. Ein Tag, an dem eine Anlage nach mindestens einem Handelstag des Depots ohne
+  // eigenen Kurs wieder handelt, ist ein Einzeltag (Nachholtag): dort fuehrt sie Termine und Kaeufe aus, die auf ihre
+  // Tage ohne Handel fielen (Sparplan, Rebalancing, Ernte); ihr Anteil wartet bis dahin als Geld
+  std::vector<char> pend((std::size_t) n, 0);
+  if (I.nohandel) {
+    for (int64_t a = 0; a < na; a++) {
+      const int32_t* nh = I.nohandel + a * n;
+      bool gap = false;
+      for (int64_t i = 0; i < n; i++) {
+        if (filled[i]) continue;
+        if (nh[i]) {
+          gap = true;
+          continue;
+        }
+        if (gap) pend[i] = 1;
+        gap = false;
+      }
+    }
+  }
+  // seit 1.6.7: Ernte vorziehen (hv_pre_day) je Anlage; ohne Handelstage je Anlage gilt der Tag des Depots
+  std::vector<char> hvpre((std::size_t) n, 0);
+  if (I.harvest_on) {
+    const int64_t nk = I.nohandel ? na : 1;
+    for (int64_t a = 0; a < nk; a++) {
+      const int32_t* nh = I.nohandel ? I.nohandel + a * n : nullptr;
+      auto own = [&](int64_t i) { return !filled[i] && !(nh && nh[i]); };
+      int last_y = 0;
+      bool seen = false;
+      for (int64_t i = 0; i < n; i++) {
+        if (seen && year[i] == last_y) continue;
+        if (md[i] >= I.harvest_md) {   // erst ab dem naechsten Jahr wieder
+          last_y = year[i];
+          seen = true;
+          continue;
+        }
+        const int64_t d = hv_pre_day(n, year.data(), md.data(), I.harvest_md, i, own);
+        last_y = year[i];
+        seen = true;
+        if (d >= 0) hvpre[d] = 1;
+      }
+    }
+  }
   for (int64_t i = 0; i < n; i++) {
-    const bool definite = active[i] || split[i] || dca[i] || reb[i] || md[i] == 1231 || liq[i] || harvest[i];
+    const bool definite = active[i] || split[i] || dca[i] || reb[i] || md[i] == 1231 || liq[i] || harvest[i] || pend[i] ||
+                          hvpre[i];
     int s = (definite || (has_bnh && i == 0) || vp[i]) ? 1 : slow[i];
     uint32_t f = 0;
     if (s == 1) f |= P_SLOW;
@@ -454,6 +551,8 @@ static inline int prepare(const PrepIn& I, const PrepOut& O) {
     if (ev[i]) f |= P_EVENT;
     if (vp[i]) f |= P_VPSETTLE;
     if (filled[i]) f |= P_FILLED;
+    if (pend[i]) f |= P_PEND;
+    if (hvpre[i]) f |= P_HVPRE;
     O.flags[i] = (int32_t) f;
     O.dca_n[i] = dca_n[i];
   }
@@ -471,13 +570,14 @@ static inline Sched sched_of(const int32_t* si, double start, int64_t nd, const 
   return S;
 }
 // Laufangaben: pi[PI_N], pd[PD_N]; Termine des Sparplans (D) und des Rebalancings (B) je SI_N Werte ab PI_D bzw. PI_B
+// PI_HANDEL (seit 1.6.7): 1, wenn filled hinter den n Tagen je Anlage n Werte "handelt nicht" traegt (PrepIn.nohandel)
 enum PrepInt { PI_LIQ = 0, PI_EV_REPLACE, PI_SPLIT_ON, PI_PERSON, PI_HARVEST_ON, PI_HARVEST_MD, PI_D,
-               PI_B = PI_D + SI_N, PI_N = PI_B + SI_N };
+               PI_B = PI_D + SI_N, PI_HANDEL = PI_B + SI_N, PI_N };
 enum PrepDbl { PD_STOPP = 0, PD_SPLIT_LO, PD_SPLIT_HI, PD_START_VALUE, PD_D_START, PD_B_START, PD_N };
 struct PrepFlat {
   const int32_t* pi = nullptr;
   const double* pd = nullptr;
-  const int32_t* filled = nullptr;   // n oder nullptr
+  const int32_t* filled = nullptr;   // n oder nullptr; mit pi[PI_HANDEL] n (1 + na): danach je Anlage n Werte 0/1
   const int32_t* event = nullptr;    // n oder nullptr (ohne event_col)
   const double* start = nullptr;     // je Asset
   int64_t d_nd = 0, b_nd = 0;
@@ -486,6 +586,7 @@ struct PrepFlat {
 };
 static inline void prep_from_flat(const PrepFlat& F, PrepIn& P) {
   P.filled = F.filled;
+  P.nohandel = nullptr;   // setzt setup_prepared (braucht n)
   P.event = F.event;
   P.start = F.start;
   P.liquidate = F.pi[PI_LIQ];

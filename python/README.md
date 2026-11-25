@@ -76,6 +76,13 @@ print(round(result.worth[-1], 2))
 
 ## Von R zu Python
 
+Pflichtargumente und die häufigen ersten Argumente gehen wie in R auch nach
+Stellung (seit 1.7.0 in Python und Julia dieselben), etwa
+`simulation(data, s, 5000)`, `asset_config("etf", "bnh", 0.6)`,
+`tax_tariff("tarif.csv")`, `index_bond(d, "y10")`,
+`export_dashboard(res, "dashboard.svg")` oder `signal_sma(df, 200)`; alle
+übrigen werden als Schlüsselwörter übergeben.
+
 | R | Python |
 |---|---|
 | `NULL` | `None` |
@@ -107,15 +114,18 @@ Besonderheiten:
   (`"cagr > 0 & max_drawdown <= 0.3"`, `"x %in% c(1, 2)"`); eine
   Python-Funktion geht ebenfalls.
 - `result.trades` enthält je Asset die Käufe, Verkäufe und Steuerbuchungen
-  (`buys`, `sells`, `taxes`); in R gibt es kein Gegenstück.
+  (`buys`, `sells`, `taxes`); seit 1.7.0 in R ebenso `result$trades`.
 - `simlev.bootstrap`, `simlev.backcast` und `simlev.param_search` sind
   zugleich Modul und aufrufbare Funktion.
 - `cores > 1` rechnet mit Fork-Prozessen, wo es keinen Fork gibt (Windows,
   macOS mit `spawn`) nacheinander, stets mit denselben Ergebnissen.
   `bootstrap_study(chunk_dir=...)` speichert Zwischenergebnisse als Pickle.
 - Hinweise erscheinen wie R's `message()` auf `stderr`, Warnungen sind
-  `UserWarning`, Fehler `ValueError`, mit demselben deutschen Wortlaut wie
-  in R und Julia.
+  `simlev.SimLevWarning` (Unterklasse von `UserWarning`), Fehler `ValueError`,
+  mit demselben deutschen Wortlaut wie in R und Julia. Seit 1.7.0 erscheint
+  jede Warnung wie in R bei jedem Aufruf, auch mit den Standardfiltern von
+  Python; abschalten lässt sie sich über die Klasse, z. B.
+  `warnings.filterwarnings("ignore", category=simlev.SimLevWarning)`.
 - `simlev.NA` trägt R's Bitmuster (NaN mit Nutzlast 1954);
   `simlev.isna_strict(x)` erkennt nur `NA`. Fehlende Werte aus pandas
   zählen wie in R's `is.na()` als fehlend.

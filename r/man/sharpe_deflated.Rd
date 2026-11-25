@@ -14,7 +14,8 @@ sharpe_deflated(
   dates = NULL,
   risk_free = 0,
   rho_method = c("cor", "linear"),
-  expected_max = c("exact", "bailey")
+  expected_max = c("exact", "bailey"),
+  var_sr = NULL
 )
 
 \method{print}{SimLevDSR}(x, ...)
@@ -82,6 +83,13 @@ Maximums von \eqn{N} unabhaengigen Standardnormalverteilten fuer reelles
 Prado (2014) wie bis 1.6.4 (fuer \eqn{N} zwischen 1 und etwa 1,29 negativ). Die
 effektive Versuchsanzahl \eqn{N_{eff} = \bar\rho + (1 - \bar\rho) N} ist eine
 Heuristik ohne Literaturquelle.}
+
+\item{var_sr}{Seit 1.7.0: Varianz der Sharpe Ratios der Versuche, annualisiert wie das Feld \code{var_sr} des Ergebnisses (Varianz
+je Periode mal \code{ppy}; eine Zahl >= 0), z. B. aus einer frueheren Suche mit allen Versuchen. \code{NULL}
+(Standard) = aus den Spalten von \code{x} geschaetzt; bei nur einer Spalte und mehr als einem Versuch
+(\code{n_trials}) ist sie dort nicht schaetzbar, dann gilt mit Warnung der Ersatzwert 1/(T - 1) je Periode (T = Zahl
+der Perioden; Varianz der geschaetzten Sharpe Ratio eines Versuchs ohne Koennen). Bis 1.6.6 war die Varianz dort 0,
+also \code{sr0 = 0} und DSR = PSR ohne Meldung.}
 
 \item{...}{ungenutzt.}
 }

@@ -28,7 +28,23 @@ ifelse, integer, is.finite, is.infinite, is.na, is.nan, isFALSE, isTRUE, length,
 log1p, log2, logical, max, mean, median, min, nchar, numeric, pmax, pmin, quantile, rep, round,
 sd, sign, signif, sin, sqrt, sum, tan, tanh, trunc, var, xor; anderes (z. B. \code{function},
 \code{::}, Paketfunktionen) ist ein Fehler.
-Handelstage: Vergleiche und elementweise Rechnungen (z. B. \code{"spx > 100 & zins < 3"}) gelten Zeile fuer Zeile, auch mit Spalten, die sich selten aendern (Zins, Schwelle). Nur Teilausdruecke, die ueber mehrere Zeilen rechnen (cumsum, cummax, cummin, cumprod, diff, mean, median, sd, var, quantile, min, max, sum, any, all, length, c, rev, which, head, tail, rep, Indizes wie \code{A[-length(A)]} und eigene Funktionen), laufen seit 1.6.6 auf den gemeinsamen Handelstagen der Zahlenspalten, die in ihnen stehen (Attribut \code{filled} von \code{data}, ohne \code{filled} die Regel der Indikatoren; Tage ohne Kurs zaehlen nicht); ihr Ergebnis gilt bis zum naechsten dieser Handelstage fort (vor dem ersten NA). \code{A[-length(A)]} heisst also "voriger Handelstag von A". Bis 1.6.5 auf allen Zeilen.}
+Fehlende Werte sind ein Zustand: Ergebnisse von SimLev enthalten NA, nie NaN; \code{is.nan()} ist dafuer
+FALSE und unterscheidet nicht mehr zwischen NA und NaN (bis 1.6.6 schon), \code{is.na()} erkennt jeden fehlenden Wert.
+Handelstage: Vergleiche und elementweise Rechnungen (z. B. \code{"spx > 100 & zins < 3"}) gelten
+Zeile fuer Zeile, auch mit Spalten, die sich selten aendern (Zins, Schwelle). Nur Teilausdruecke,
+die ueber mehrere Zeilen rechnen (cumsum, cummax, cummin, cumprod, diff, mean, median, sd, var,
+quantile, min, max, sum, any, all, length, c, rev, which, head, tail, rep, Indizes wie
+\code{A[-length(A)]} und eigene Funktionen), laufen seit 1.6.6 auf den gemeinsamen Handelstagen der
+Zahlenspalten, die in ihnen stehen (Attribut \code{filled} von \code{data}, ohne \code{filled} die
+Regel der Indikatoren; Tage ohne Kurs zaehlen nicht); ihr Ergebnis gilt bis zum naechsten dieser
+Handelstage fort (vor dem ersten NA). \code{A[-length(A)]} heisst also "voriger Handelstag von A".
+Bis
+1.6.5 auf allen Zeilen. Eine Sammelfunktion (mean, median, sd, var, quantile, min, max, sum, any,
+all, length) ergibt seit 1.7.0 einen Wert fuer alle Zeilen, auch wenn ihre Spalten genau einen
+Handelstag haben (bis 1.6.6 galt er dann erst ab diesem Tag, davor NA). Seit 1.7.0 zaehlen Spalten
+mit fehlenden Werten auch in Python (Typ object mit None) und Julia (missing) als Zahlenspalten.
+Seit 1.7.0 nennt ein Fehler beim Zerlegen oder Auswerten eines Regeltexts Funktion, Regelnummer und
+Ausdruck (\dQuote{tactical_rules: Regel 2, Ausdruck 'Z > 1': object 'Z' not found}).}
 
 \item{default}{Benannter Gewichtsvektor (Anteile) fuer Zeilen, in denen
 keine Regel zutrifft.}

@@ -3,7 +3,7 @@
  *
  * Auswertung (C_sl_cop_eval: Log-Dichte, h-Funktionen, Umkehrungen, Verteilung), Summe der Log-Dichte
  * (C_sl_cop_loglik), Kendalls tau und zurueck (C_sl_cop_tau, C_sl_cop_tau_par), Tail-Koeffizienten (C_sl_cop_tail),
- * Anpassung einer Familie (C_sl_cop_fit; copula_fit fuer Joe, Galambos, Tawn), Auswahl (C_sl_cop_select) und
+ * Anpassung einer Familie (C_sl_cop_fit; seit 1.6.7 copula_fit fuer alle Familien), Auswahl (C_sl_cop_select) und
  * Unabhaengigkeitstest (C_sl_cop_indep_test). Seit 1.6.6 (core/slc_vine.h): Vine-Anpassung (C_sl_vine_fit),
  * Ziehreihenfolge (C_sl_vine_order) und Simulation (C_sl_vine_sim) fuer R/vine.R und R/scenarios.R. Die R-Seite
  * prueft die Eingaben und baut die Ergebnisobjekte; die Huellen pruefen nur Typen und Laengen (interne Fehler).
@@ -99,8 +99,9 @@ SEXP C_sl_cop_tail(SEXP fam, SEXP rot, SEXP par)
     return out;
 }
 
-/* Anpassung: numeric(SL_COP_R_LEN + 2) = Ergebnisfelder (core/slc_cop.h) und Tail-Koeffizienten unten, oben */
-SEXP C_sl_cop_fit(SEXP fam, SEXP rot, SEXP u, SEXP v, SEXP nthreads)
+/* Anpassung: numeric(SL_COP_R_LEN + 2) = Ergebnisfelder (core/slc_cop.h) und Tail-Koeffizienten unten, oben; opt =
+ * Schalter SL_COP_FIT_* (seit 1.6.7) */
+SEXP C_sl_cop_fit(SEXP fam, SEXP rot, SEXP opt, SEXP u, SEXP v, SEXP nthreads)
 {
     sl_ctx cx;
     SEXP out;
@@ -111,7 +112,7 @@ SEXP C_sl_cop_fit(SEXP fam, SEXP rot, SEXP u, SEXP v, SEXP nthreads)
     out = PROTECT(Rf_allocVector(REALSXP, SL_COP_R_LEN + 2));
     r = REAL(out);
     ctx_init(&cx);
-    st = sl_cop_fit(&cx, f, ro, XLENGTH(u), REAL(u), REAL(v), int1_strict(nthreads, "nthreads"), r);
+    st = sl_cop_fit(&cx, f, ro, int1_strict(opt, "opt"), XLENGTH(u), REAL(u), REAL(v), int1_strict(nthreads, "nthreads"), r);
     if (st == SL_OK) {
         double p[2];
         p[0] = r[SL_COP_R_PAR1]; p[1] = r[SL_COP_R_PAR2];

@@ -10,7 +10,9 @@
  *               gregorianischen Kalender; Renditen x / x[Rückblick] - 1 nach LOCF mit führenden NA;
  *               Mittel über die Rückblicke in long double wie rowMeans (sl_r_rowsums) bzw. gewichtet
  *               (12 r1 + 4 r2 + 2 r3 + r4) / 4.
- * Quellen:    IEEE 754-2008, Abschnitt 6.2 (NaN-Weitergabe); POSIX.1-2008 (pthread_create, pthread_join);
+ * Quellen:    IEEE 754-2008, Abschnitt 6.2 (NaN-Weitergabe); POSIX.1-2008 (pthread_create, pthread_join, sysconf);
+ *             Linux man-pages: sched_getaffinity(2), CPU_SET(3), cgroups(7); Linux-Kernel-Dokumentation: Control
+ *               Group v2 (cpu.max), CFS Bandwidth Control (cpu.cfs_quota_us, cpu.cfs_period_us);
  *             Keller, W. J., Keuning, J. W. (2016). Breadth Momentum and the Canary Universe: Defensive Asset
  *               Allocation (DAA). SSRN 3212862 (Gewichte 12, 4, 2, 1).
  * Konstanten: keine.
@@ -20,13 +22,18 @@
  */
 #include "slc_internal.h"
 #include "slc_prep.h"
+#include "slc_kal.h"
 #include "slc_rbase.h"
 #include "slc_la_internal.h"
 
 #include <limits.h>
 #include <stdio.h>
 #if defined(__linux__)
+#include <atomic>
 #include <dirent.h>
+#include <errno.h>
+#include <math.h>
+#include <sched.h>
 #include <signal.h>
 #include <sys/prctl.h>
 #include <unistd.h>
@@ -41,17 +48,181 @@
 #include <windows.h>
 #endif
 
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto PAR_LAUF_MAX = 1e15;
+static constexpr auto PAR_GROSS_MAX = 1e300;
+static constexpr auto MOM_RUECKBLICK_MAX = 1200000;
+static constexpr auto MOM_DATUM_MAX = 1e15;
+static constexpr auto MOM_TD_RUECKBLICK_MAX = 36600000;
+#if defined(SLC_THREADS) && defined(__linux__)
+static constexpr auto PAR_CPU_MASKE_START = 1024;     /* erste Affinitätsmaske (Größe von cpu_set_t) */
+static constexpr auto PAR_CPU_MASKE_MAX = 1048576;    /* größte versuchte Maske (2^20 Prozessoren) */
+#endif
+
 /* ── Threads ── */
 
-/* Zahl der logischen Prozessoren, die das System meldet (POSIX: sysconf(_SC_NPROCESSORS_ONLN), Windows:
- * GetSystemInfo), mindestens 1; Hoechstwert fuer Parallelitaet (cores der Funktionen, Threads der Kerne), eine Quelle
- * fuer R, Python und Julia (seit 1.6.4; bis 1.6.3 ohne SIMLEV_THREADS hoechstens 8 Threads, sonst bis
- * 64). */
+#if defined(SLC_THREADS) && defined(__linux__)
+/* Prozessoren, auf denen der Prozess laufen darf (Linux sched_getaffinity, Maske wachsend bis PAR_CPU_MASKE_MAX
+ * Prozessoren), 0 unbekannt */
+static long procs_affinity(void)
+{
+    int n;
+    for (n = PAR_CPU_MASKE_START; n <= PAR_CPU_MASKE_MAX; n *= 2) {
+        cpu_set_t *set = CPU_ALLOC(n);
+        size_t sz = CPU_ALLOC_SIZE(n);
+        long c;
+        if (set == NULL) return 0;
+        CPU_ZERO_S(sz, set);
+        if (sched_getaffinity(0, sz, set) == 0) {
+            c = CPU_COUNT_S(sz, set);
+            CPU_FREE(set);
+            return c;
+        }
+        CPU_FREE(set);
+        if (errno != EINVAL) return 0;
+    }
+    return 0;
+}
+
+/* Erste Zeile einer Datei lesen (ohne Zeilenende); 0 bei Erfolg */
+static int read_line(const char *path, char *buf, int len)
+{
+    FILE *f = fopen(path, "r");
+    char *e;
+    if (f == NULL) return -1;
+    if (fgets(buf, len, f) == NULL) { fclose(f); return -1; }
+    fclose(f);
+    e = strchr(buf, '\n');
+    if (e != NULL) *e = '\0';
+    return 0;
+}
+
+/* Kontingent quota / period (Mikrosekunden) als aufgerundete Zahl von Prozessoren, 0 ohne Grenze */
+static long quota_procs(double quota, double period)
+{
+    double q;
+    if (!(quota > 0) || !(period > 0)) return 0;
+    q = ceil(quota / period);
+    if (q < 1) q = 1;
+    return q > (double) INT_MAX ? (long) INT_MAX : (long) q;
+}
+
+/* CPU-Kontingent der cgroup des Prozesses als Zahl von Prozessoren, 0 ohne Grenze oder unbekannt. cgroup v2: cpu.max
+ * ("max" oder "quota period") der eigenen Gruppe und aller übergeordneten unter /sys/fs/cgroup (kleinste Grenze);
+ * cgroup v1: cpu.cfs_quota_us und cpu.cfs_period_us der eigenen Gruppe unter /sys/fs/cgroup/cpu,cpuacct bzw.
+ * /sys/fs/cgroup/cpu, sonst (Container mit eigenem Namensraum) der Wurzel dort. */
+static long procs_cgroup(void)
+{
+    FILE *f = fopen("/proc/self/cgroup", "r");
+    char line[4096], v2[4096] = "", v1[4096] = "", path[4352], buf[256];
+    long best = 0;
+    int has_v2 = 0, has_v1 = 0;
+    if (f == NULL) return 0;
+    while (fgets(line, (int) sizeof(line), f) != NULL) {
+        char *a = strchr(line, ':'), *b, *e;
+        if (a == NULL) continue;
+        b = strchr(a + 1, ':');
+        if (b == NULL) continue;
+        e = strchr(b + 1, '\n');
+        if (e != NULL) *e = '\0';
+        if (strncmp(line, "0::", 3) == 0) {
+            snprintf(v2, sizeof(v2), "%s", b + 1);
+            has_v2 = 1;
+        } else {
+            /* Controllerliste zwischen den beiden Doppelpunkten, z. B. "cpu,cpuacct" */
+            char *c = a + 1;
+            while (c < b) {
+                char *k = c;
+                while (k < b && *k != ',') k++;
+                if (k - c == 3 && strncmp(c, "cpu", 3) == 0) {
+                    snprintf(v1, sizeof(v1), "%s", b + 1);
+                    has_v1 = 1;
+                }
+                c = k + 1;
+            }
+        }
+    }
+    fclose(f);
+    if (has_v2) {
+        char rel[4096];
+        snprintf(rel, sizeof(rel), "%s", v2);
+        for (;;) {
+            char *s;
+            snprintf(path, sizeof(path), "/sys/fs/cgroup%s%scpu.max", rel,
+                     (rel[0] != '\0' && rel[strlen(rel) - 1] == '/') ? "" : "/");
+            if (read_line(path, buf, (int) sizeof(buf)) == 0 && strncmp(buf, "max", 3) != 0) {
+                double q = -1, p = -1;
+                if (sscanf(buf, "%lf %lf", &q, &p) == 2) {
+                    long c = quota_procs(q, p);
+                    if (c > 0 && (best == 0 || c < best)) best = c;
+                }
+            }
+            s = strrchr(rel, '/');
+            if (s == NULL || (s == rel && rel[1] == '\0')) break;
+            if (s == rel) rel[1] = '\0';
+            else *s = '\0';
+        }
+    }
+    if (has_v1) {
+        static const char *const mnt[2] = {"/sys/fs/cgroup/cpu,cpuacct", "/sys/fs/cgroup/cpu"};
+        int m, r;
+        for (m = 0; m < 2; m++)
+            for (r = 0; r < 2; r++) {
+                double q = -1, p = -1;
+                const char *rel = r == 0 ? v1 : "";
+                snprintf(path, sizeof(path), "%s%s/cpu.cfs_quota_us", mnt[m], rel);
+                if (read_line(path, buf, (int) sizeof(buf)) != 0) continue;
+                q = strtod(buf, NULL);
+                snprintf(path, sizeof(path), "%s%s/cpu.cfs_period_us", mnt[m], rel);
+                if (read_line(path, buf, (int) sizeof(buf)) != 0) continue;
+                p = strtod(buf, NULL);
+                {
+                    long c = quota_procs(q, p);
+                    if (c > 0 && (best == 0 || c < best)) best = c;
+                }
+                m = 2;   /* erste lesbare Gruppe gilt */
+                break;
+            }
+    }
+    return best;
+}
+
+/* Kontingent einmal je Prozess lesen (das Lesen kostet einige Dateizugriffe; ein Kind nach dem Fork liest neu): die
+ * Prozessnummer wird nach dem Wert gespeichert (release/acquire), gleichzeitige Erstleser rechnen denselben Wert */
+static std::atomic<long> cg_pid(0), cg_wert(0);
+static long procs_cgroup_einmal(void)
+{
+    const long pid = (long) getpid();
+    long q;
+    if (cg_pid.load(std::memory_order_acquire) == pid) return cg_wert.load(std::memory_order_relaxed);
+    q = procs_cgroup();
+    cg_wert.store(q, std::memory_order_relaxed);
+    cg_pid.store(pid, std::memory_order_release);
+    return q;
+}
+#endif
+
+/* Zahl der nutzbaren logischen Prozessoren, mindestens 1; Hoechstwert fuer Parallelitaet (cores der Funktionen, Threads
+ * der Kerne), eine Quelle fuer R, Python und Julia (seit 1.6.4; bis 1.6.3 ohne SIMLEV_THREADS hoechstens 8 Threads,
+ * sonst bis 64). Eingeschaltete Prozessoren laut System (POSIX: sysconf(_SC_NPROCESSORS_ONLN), Windows:
+ * GetSystemInfo); unter Linux seit 1.6.7 hoechstens die dem Prozess erlaubten (Affinitaet: taskset, Slurm, Docker
+ * --cpuset-cpus; bei jedem Aufruf) und hoechstens das aufgerundete CPU-Kontingent der cgroup (Docker --cpus,
+ * Kubernetes-Grenzen; einmal je Prozess gelesen). */
 int sl_nprocs(void)
 {
     long c = 1;
 #ifdef SLC_THREADS
     c = sysconf(_SC_NPROCESSORS_ONLN);
+#if defined(__linux__)
+    if (c > 1) {
+        long a = procs_affinity();
+        if (a >= 1 && a < c) c = a;
+    }
+    if (c > 1) {
+        long q = procs_cgroup_einmal();
+        if (q >= 1 && q < c) c = q;
+    }
+#endif
 #elif defined(_WIN32)
     SYSTEM_INFO si;
     GetSystemInfo(&si);
@@ -267,7 +438,7 @@ int sl_par_free(int nprocs, double running)
 {
     double fr;
     if (nprocs < 1) nprocs = 1;
-    if (!(running >= 0) || !(running < 1e15)) return nprocs;
+    if (!(running >= 0) || !(running < PAR_LAUF_MAX)) return nprocs;
     fr = (double) nprocs - (running > 1 ? running - 1 : 0);
     if (fr < 1) fr = 1;
     return fr > nprocs ? nprocs : (int) fr;
@@ -300,7 +471,7 @@ static const sl_par_cost SL_PAR_COST[3] = {
 /* Start eines weiteren Laufs in Sekunden bei self_bytes Bytes im eigenen Prozess (< 0: unbekannt, wie 0) */
 static double par_start(const sl_par_cost *k, double self_bytes)
 {
-    if (!(self_bytes > 0) || !(self_bytes < 1e300)) self_bytes = 0;
+    if (!(self_bytes > 0) || !(self_bytes < PAR_GROSS_MAX)) self_bytes = 0;
     return (double) k->packs * (k->fork_s + k->fork_b * self_bytes);
 }
 
@@ -320,9 +491,9 @@ int sl_par_plan(int sys, int nprocs, int max_runs, int env_threads, int64_t n, d
     pfree = sl_par_free(nprocs, running);
     if (env_threads > nprocs) env_threads = nprocs;
     if (threads != NULL) *threads = env_threads >= 1 ? env_threads : nprocs;   /* ein Lauf: alle Prozessoren */
-    if (sys < 0 || sys > 2 || n < 2 || !(unit_s > 0) || !(unit_s < 1e300)) return 1;
-    if (!(unit_bytes >= 0) || !(unit_bytes < 1e300)) unit_bytes = 0;
-    if (!(self_bytes > 0) || !(self_bytes < 1e300)) self_bytes = 0;
+    if (sys < 0 || sys > 2 || n < 2 || !(unit_s > 0) || !(unit_s < PAR_GROSS_MAX)) return 1;
+    if (!(unit_bytes >= 0) || !(unit_bytes < PAR_GROSS_MAX)) unit_bytes = 0;
+    if (!(self_bytes > 0) || !(self_bytes < PAR_GROSS_MAX)) self_bytes = 0;
     k = &SL_PAR_COST[sys];
     start = par_start(k, self_bytes);
     mem_run = k->mem0 + k->mem_b * self_bytes;
@@ -353,17 +524,18 @@ int sl_par_plan(int sys, int nprocs, int max_runs, int env_threads, int64_t n, d
 int sl_par_threads(int nthreads, int64_t n, int64_t min_per)
 {
     int64_t nt = nthreads;
+    if (min_per < 1) min_per = 1;
 #ifdef SLC_THREADS
     /* nthreads <= 0: Hoechstwert; mehr als der Hoechstwert (die Sprachen begrenzen schon, mit Hinweis):
-     * Sicherheitsgrenze (seit 1.6.4) */
-    {
+     * Sicherheitsgrenze (seit 1.6.4). Seit 1.6.7 nur gefragt, wenn mehr als ein Thread moeglich ist (das Lesen der
+     * erlaubten Prozessoren kostet Systemaufrufe; Ergebnis gleich, da der Hoechstwert mindestens 1 ist) */
+    if (nt != 1 && n / min_per > 1) {
         int64_t mx = sl_nprocs();
         if (nt <= 0 || nt > mx) nt = mx;
     }
 #else
     nt = 1;
 #endif
-    if (min_per < 1) min_per = 1;
     if (nt > n / min_per) nt = n / min_per;
     return nt < 1 ? 1 : (int) nt;
 }
@@ -418,8 +590,6 @@ void sl_par_run(int nt, int64_t n, sl_range_fn fn, void *arg)
 #endif
 }
 
-/* ── NaN-Regeln: slc_lnan (slc_internal.h; Ergebnis r von a op b, der linke NaN-Operand gewinnt, still gemacht) ── */
-
 /* ── Kalenderauffüllung ── */
 
 int sl_cal_index(sl_ctx *cx, int64_t n, const double *day, double d0, int64_t nd, int64_t *src)
@@ -471,33 +641,27 @@ void sl_cal_fill_int(int64_t nd, const int64_t *src, const int *x, int mode, int
 
 /* ── Momentum-Scores ── */
 
-/* Kalender: sl_r_civil_from_days, sl_r_days_from_civil, sl_r_fdiv (slc_rbase.h/.cpp; seit 1.6.3 statt Kopie) */
+/* Monatsregel: sl_kal_monat (slc_kal.cpp; seit 1.6.7 eine Stelle mit .add_months, bis 1.6.6 hier eine eigene Fassung) */
 
 int sl_mom_back(sl_ctx *cx, int64_t n, const double *d, int nlb, const int *lb, int64_t *back)
 {
-    int64_t i, y, y2, lo, hi, mid, first, nxt, len;
-    int mon, mday, c, mo, mo2;
+    int64_t i, lo, hi, mid;
+    int c;
     double target;
     if (n < 0 || nlb < 0) return sl_fail(cx, SL_EARG, "mom_back: negative Länge");
     /* seit 1.6.4: Rueckblicke im Bereich +-1200000 Monate (bis 1.6.3 lief mon - lb in int ueber und lieferte
      * still Leerwerte); momentum_score prueft vorher 1 ... 1200 */
     for (c = 0; c < nlb; c++)
-        if (lb[c] < -1200000 || lb[c] > 1200000) return sl_fail(cx, SL_EARG, "mom_back: Rückblick außerhalb des Bereichs");
+        if (lb[c] < -MOM_RUECKBLICK_MAX || lb[c] > MOM_RUECKBLICK_MAX) return sl_fail(cx, SL_EARG, "mom_back: Rückblick außerhalb des Bereichs");
+    /* seit 1.6.7 Tage bis +-1e15 (bis 1.6.6 +-1e9; momentum_score rief den Kern nur in den Jahren 1000 bis 9000) */
     for (i = 0; i < n; i++) {
-        if (!isfinite(d[i]) || fabs(d[i]) > 1e9) return sl_fail(cx, SL_EARG, "mom_back: Datum nicht endlich");
+        if (!isfinite(d[i]) || fabs(d[i]) > MOM_DATUM_MAX) return sl_fail(cx, SL_EARG, "mom_back: Datum nicht endlich");
         if (i > 0 && d[i] < d[i - 1]) return sl_fail(cx, SL_EARG, "mom_back: Daten nicht sortiert");
     }
     for (i = 0; i < n; i++) {
-        sl_r_civil_from_days((int64_t) floor(d[i]), &y, &mon, &mday);
-        mon -= 1;                                          /* 0 ... 11 wie POSIXlt$mon */
         for (c = 0; c < nlb; c++) {
-            mo = mon - lb[c];
-            y2 = y + sl_r_fdiv(mo, 12);
-            mo2 = (int) (mo - 12 * sl_r_fdiv(mo, 12));
-            first = sl_r_days_from_civil(y2, mo2 + 1, 1);
-            nxt = sl_r_days_from_civil(y2 + (mo2 + 1) / 12, (mo2 + 1) % 12 + 1, 1);
-            len = nxt - first;
-            target = (double) (first + (mday < len ? mday : len) - 1);
+            /* gleicher Tag lb Monate zuvor, auf das Monatsende begrenzt */
+            target = (double) sl_kal_monat((int64_t) floor(d[i]), -(int64_t) lb[c]);
             lo = 0; hi = n;                                /* Zahl der d[j] <= target */
             while (lo < hi) {
                 mid = lo + (hi - lo) / 2;
@@ -542,22 +706,22 @@ int sl_mom_score(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, co
                 k = back[(int64_t) c * n + i];
                 if (k > 0) {
                     a = x[i] / x[k - 1];
-                    a = slc_lnan(a, x[i], x[k - 1]);
+                    a = a;
                     b = a - 1.0;
-                    R[(int64_t) c * n + i] = slc_lnan(b, a, 1.0);
+                    R[(int64_t) c * n + i] = b;
                 } else R[(int64_t) c * n + i] = NA;
             }
         if (type == 1) {
             for (i = 0; i < n; i++) {
-                r1 = 12.0 * R[i]; r1 = slc_lnan(r1, R[i], 12.0);
-                r2 = 4.0 * R[n + i]; r2 = slc_lnan(r2, R[n + i], 4.0);
-                r3 = 2.0 * R[2 * n + i]; r3 = slc_lnan(r3, R[2 * n + i], 2.0);
+                r1 = 12.0 * R[i]; r1 = r1;
+                r2 = 4.0 * R[n + i]; r2 = r2;
+                r3 = 2.0 * R[2 * n + i]; r3 = r3;
                 r4 = R[3 * n + i];
-                a = r1 + r2; a = slc_lnan(a, r1, r2);
-                b = a + r3; b = slc_lnan(b, a, r3);
-                a = b + r4; a = slc_lnan(a, b, r4);
+                a = r1 + r2; a = a;
+                b = a + r3; b = b;
+                a = b + r4; a = a;
                 b = a / 4.0;
-                S[j * n + i] = slc_lnan(b, a, 4.0);
+                S[j * n + i] = b;
             }
         } else {
             st = sl_r_rowsums(n, nlb, R, 0, 1, S + j * n);
@@ -590,16 +754,16 @@ int sl_mom_score_w(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, 
                 k = back[(int64_t) c * n + i];
                 if (k > 0) {
                     a = x[i] / x[k - 1];
-                    a = slc_lnan(a, x[i], x[k - 1]);
+                    a = a;
                     b = a - 1.0;
-                    R[(int64_t) c * n + i] = slc_lnan(b, a, 1.0);
+                    R[(int64_t) c * n + i] = b;
                 } else R[(int64_t) c * n + i] = NA;
             }
         for (i = 0; i < n; i++) {
-            a = w[0] * R[i]; a = slc_lnan(a, w[0], R[i]);
+            a = w[0] * R[i]; a = a;
             for (c = 1; c < nlb; c++) {
-                r = w[c] * R[(int64_t) c * n + i]; r = slc_lnan(r, w[c], R[(int64_t) c * n + i]);
-                b = a + r; a = slc_lnan(b, a, r);
+                r = w[c] * R[(int64_t) c * n + i]; r = r;
+                b = a + r; a = b;
             }
             S[j * n + i] = a;
         }
@@ -611,8 +775,9 @@ done:
 }
 
 /* seit 1.6.6 (statt der Kalendertage): Rückblicke in Handelstagen je Anlage. M: n × na
- * Handelstage (0/1, spaltenweise; die Hüllen bestimmen sie wie die Indikatoren: Attribut filled, sonst bei Daten mit
- * Sonntagszeilen ein wiederholter Kurs kein Handelstag); Zeilen ohne Kurs (NA) zählen nicht. Kurs je Zeile = Kurs des letzten Handelstags (davor NA);
+ * Handelstage (0/1, spaltenweise; seit 1.6.7 nur aus trading_mask mit der Regel "nur mit Wert": Attribut filled, sonst bei
+ * Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag, Zeilen ohne Kurs zählen nicht; bis 1.6.6 schied dieser
+ * Kern die Zeilen ohne Kurs selbst aus). Kurs je Zeile = Kurs des letzten Handelstags (davor NA);
  * Rückblick lb: Kurs des Handelstags lb Handelstage vor diesem (zu wenige: NA), also das Ergebnis des letzten
  * Handelstags auf die übrigen Zeilen fortgeschrieben. Renditen und Score wie sl_mom_score (type 0, 1) bzw.
  * sl_mom_score_w (type 2, Gewichte w). */
@@ -626,7 +791,7 @@ int sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const in
     if (n < 0 || na < 0 || nlb < 1) return sl_fail(cx, SL_EARG, "mom_score: ungültige Größen");
     if (type == 2 && w == NULL) return sl_fail(cx, SL_EARG, "mom_score: Gewichte fehlen");
     for (c = 0; c < nlb; c++)
-        if (lb[c] < 1 || lb[c] > 36600000) return sl_fail(cx, SL_EARG, "mom_back: Rückblick außerhalb des Bereichs");
+        if (lb[c] < 1 || lb[c] > MOM_TD_RUECKBLICK_MAX) return sl_fail(cx, SL_EARG, "mom_back: Rückblick außerhalb des Bereichs");
     x = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1));
     pos = (int64_t *) malloc(sizeof(int64_t) * (size_t) (n > 0 ? n : 1));
     back = (int64_t *) malloc(sizeof(int64_t) * (size_t) (n > 0 ? n : 1) * (size_t) nlb);
@@ -635,7 +800,7 @@ int sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const in
         q = 0;
         for (i = 0; i < n; i++) {
             v = X[j * n + i];
-            if (M[j * n + i] && !isnan(v)) { pos[q++] = i; x[i] = v; } else x[i] = NA;
+            if (M[j * n + i]) { pos[q++] = i; x[i] = v; } else x[i] = NA;
             for (c = 0; c < nlb; c++) back[(int64_t) c * n + i] = q > lb[c] ? pos[q - 1 - lb[c]] + 1 : 0;
         }
         st = type == 2 ? sl_mom_score_w(cx, n, 1, x, nlb, back, w, S + j * n)

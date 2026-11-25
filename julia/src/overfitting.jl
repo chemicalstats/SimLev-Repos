@@ -61,54 +61,15 @@ function _print_df(df; row_names = false)
     return sprint(io -> SL.RFmt.print_data_frame(io, df; row_names = row_names))
 end
 
-# Summen, Mittel und Kumulationen wie R in long double über die C-Kerne (core/slc_rbase.cpp)
-"`colSums` (long double, sequenziell)."
-_colsums(M::AbstractMatrix) = SL._ld_colsums(M)
-using ..SimLev: _colmeans   # util.jl (seit 1.6.4; die Aufrufer übergeben Matrix{Float64}; _rowsums ohne Aufrufer entfällt)
-"`rowMeans` (long double je Zeile / p)."
-_rowmeans(M::AbstractMatrix) = SL._ld_rowsums(M; mean = true)
-"`cumprod` (long double)."
-_cumprod(x) = SL._rb_cumprod(Float64[Float64(v) for v in x])
-"`rowsum(M, g, reorder = FALSE)`: double-Akkumulation in Zeilenreihenfolge."
-function _rowsum(M::AbstractMatrix, codes::Vector{Int}, ng::Int)
-    out = zeros(ng, size(M, 2))
-    for i in axes(M, 1), j in axes(M, 2)
-        out[codes[i], j] += M[i, j]
-    end
-    out
-end
-
-_okey(x::Real) = (f = Float64(x); f == 0 ? 0.0 : f)
-_okey(x) = x
-_isna_key(x) = x === missing || x === nothing || (x isa Real && isnan(Float64(x)))
-"`order(v, decreasing, na.last)` (stabil wie R's Radix-Sortierung); `na_last = nothing` entfernt NA."
-function _order(v::AbstractVector; decreasing::Bool = false, na_last = true)
-    idx = collect(eachindex(v))
-    na = [i for i in idx if _isna_key(v[i])]
-    ok = [i for i in idx if !_isna_key(v[i])]
-    keys_ = [_okey(v[i]) for i in ok]
-    p = sortperm(keys_; alg = Base.Sort.DEFAULT_STABLE, rev = decreasing)
-    o = ok[p]
-    na_last === nothing && return o
-    return na_last ? vcat(o, na) : vcat(na, o)
-end
-"`rank(x)` mit `ties.method = \"average\"` (NA zuletzt; `RStats.r_rank`, -0 und 0 gleichrangig)."
-function _rank_avg(x)
-    v = Float64[_f64(e) for e in x]
-    r = SL.RStats.r_rank(v)
-    Float64[Float64(t) for t in (r isa SL.RVector ? r.values : r isa AbstractVector ? r : [r])]
-end
-"`stats::median(x)` (`RStats.median`: R's Teilsortierung, Mittel der beiden mittleren Werte in long double)."
-_median(x; na_rm::Bool = false) = Float64(SL.RStats.median(Float64[_f64(e) for e in x]; na_rm = na_rm))
-"`mean()` eines logischen Vektors (NA, falls ein Element NA ist)."
-function _mean_lgl(v::AbstractVector)
-    isempty(v) && return NaN
-    any(ismissing, v) && return NA
-    return SL.r_mean_int(Int[x ? 1 : 0 for x in v])
+# (colSums, rowMeans, cumprod und rowsum der Walk-Forward- und PBO-Rechnung seit 1.6.7 im Kern, research_core_impl.h)
+"Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.6.7, research_vec op 61; Arten in core/research_core_impl.h)."
+_of_rv(art, x, par, nout) = SL.SignalsCore.research_vec(61, Float64[Float64(v) for v in x], Float64[art; Float64.(par)], nout)
+"`order(v, decreasing, na.last)` im Kern (op 61 Art 6, `sl_r_order`; stabil, NA/NaN fehlend, -0 == 0); 1-basiert; `na_last = nothing` entfernt NA."
+function _of_order(v::AbstractVector; decreasing::Bool = false, na_last = true)
+    o = _of_rv(6, Float64[_f64(e) for e in v], [decreasing ? 1 : 0, na_last === nothing ? -1 : na_last ? 1 : 0], length(v) + 2)
+    return Int[Int(i) for i in o[3:end][1:Int(o[1])]]
 end
 _lgl(f, a::Float64, b::Float64) = (isnan(a) || isnan(b)) ? missing : f(a, b)
-using ..SimLev: _pmin   # util.jl (seit 1.6.3 eine Fassung; hier ist b stets eine endliche Konstante)
-_sign(v::Float64) = isnan(v) ? v : v > 0 ? 1.0 : v < 0 ? -1.0 : 0.0
 
 "Schlüssel/Werte einer benannten Liste (RList, Dict, NamedTuple, Pair-Vektor, RVector)."
 _kv(x::Nothing) = Pair{String,Any}[]
@@ -260,10 +221,11 @@ function _rr(x, frequency, dates = nothing, risk_free = 0, fn = "overfit_reality
     end
     cn === nothing && (cn = ["p$j" for j in 1:size(R, 2)])
     cn = collect(String, cn)
-    keep = [any(isfinite, view(R, :, j)) for j in 1:size(R, 2)]
-    R = R[:, keep]
-    cols = findall(keep)
-    cn = cn[keep]
+    # seit 1.6.7 im Kern (research_vec op 61 Art 0): Spalten mit mindestens einem endlichen Wert
+    kc = _of_rv(0, vec(Matrix{Float64}(R)), [size(R, 1), size(R, 2)], size(R, 2) + 1)
+    cols = Int[Int(j) for j in kc[2:end][1:Int(kc[1])]]
+    R = R[:, cols]
+    cn = cn[cols]
     # seit 1.6.5: Renditen unter -1 vor der Aggregation ablehnen
     any(v -> v < -1, R) && chk_stop("b2.rendite_unter", fn)
     dts = dates === nothing ? nothing : _dates(dates, "dates")
@@ -272,21 +234,14 @@ function _rr(x, frequency, dates = nothing, risk_free = 0, fn = "overfit_reality
         (any(isnan, dd) || any(i -> dd[i] < dd[i-1], 2:length(dd))) && chk_stop("e5.datum_vektor", fn, "dates")
     end
     if dts !== nothing && frequency != "day"
-        # seit 1.6.4 Gruppen über ganzzahlige Schlüssel (Montag der ISO-Woche bzw. Jahr * 12 + Monat; Daten
-        # aufsteigend: jede Periode ein Lauf, in Reihenfolge des ersten Auftretens wie bisher), Text nur für die
-        # Zeilennamen der Perioden
-        ck = frequency == "week" ? Int[Dates.value(d) - (Dates.dayofweek(d) - 1) for d in dts] :
-                                   Int[Dates.year(d) * 12 + Dates.month(d) for d in dts]
-        nk = length(ck)
-        nk == size(R, 1) || error("incorrect length for 'group'")
-        first = Bool[i == 1 || ck[i] != ck[i-1] for i in 1:nk]
-        lev = frequency == "week" ? _isokey.(dts[first]) : _ymkey.(dts[first])
-        codes = cumsum(first)
-        S = _rowsum(_log1p_w(R), codes, length(lev))
-        R = SL.RLibm.expm1.(S)                 # seit 1.6.2 expm1 (P2)
-        rn = lev
-        last = vcat(Bool[ck[i] != ck[i+1] for i in 1:nk-1], true)
-        dts = dts[last]
+        # Daten aufsteigend: jede Periode ein Lauf. Seit 1.6.7 im Kern: Periodenenden sl_kal_period_last,
+        # expm1(Summe log1p) je Periode in double in Zeilenfolge (wie rowsum; sl_ana_period_returns); Zeilennamen =
+        # Schlüssel der Periode
+        length(dts) == size(R, 1) || error("incorrect length for 'group'")
+        e = SL.SLib.kal_period_last(Float64[_days(v) for v in dts], frequency == "week" ? "week" : "month")
+        rn = frequency == "week" ? _isokey.(dts[e]) : _ymkey.(dts[e])
+        R = SL.SLib.ana_period_returns(Matrix{Float64}(R), Vector{Int64}(e))
+        dts = dts[e]
     end
     ok = [!any(isnan, view(R, i, :)) for i in 1:size(R, 1)]
     R = R[ok, :]
@@ -297,11 +252,11 @@ function _rr(x, frequency, dates = nothing, risk_free = 0, fn = "overfit_reality
     # seit 1.6.5: mindestens zwei verschiedene Tage (bis 1.6.4 ppy = Inf)
     dts !== nothing && _days(dts[end]) == _days(dts[1]) && chk_stop("b2.datum_spanne", fn)
     ppy = if dts !== nothing && length(dts) > 1
-        (length(dts) - 1) / (Float64(_days(dts[end]) - _days(dts[1])) / 365.25)
+        SL.SLib.kal_ppy(Float64[_days(v) for v in dts], nothing, 0)   # seit 1.6.7 im Kern (sl_kal_ppy, Regel 0)
     else
         Dict("day" => 252.0, "week" => 52.0, "month" => 12.0)[frequency]
     end
-    R = R .- Float64(risk_free) / 100 / ppy
+    R = reshape(_of_rv(1, vec(R), [Float64(risk_free), ppy], length(R)), size(R))   # R - risk_free / 100 / ppy (op 61 Art 1)
     return _RR(R, cn, rn, dts, ppy, cols)
 end
 
@@ -318,40 +273,32 @@ function _of_returns(x, frequency, dates = nothing, risk_free = 0)
                     "ppy" => rr.ppy, "cols" => SL.RVector(rr.cols; names = rr.cn))
 end
 
+# Hilfskerne (core/research_core_impl.h, research_vec; seit 1.6.7 auch die Statistik-Helfer dieses Moduls)
+_rv(op, x, par, nout) = SL.SignalsCore.research_vec(op, x, Float64.(par), nout)
+_vf(x) = x === nothing ? Float64[] : x isa AbstractArray ? Float64[Float64(e) for e in vec(x)] : Float64[x]
+
 "Kennzahl aus Summen-Statistiken (elementweise, auch Matrizen; `.of_metric`)."
-# seit 1.6.5: Sharpe bzw. Sortino ohne Schwankung (<= 1e-10 je Periode) NA
-function _of_flat_na(m, v)
-    isnan(v) && return v
-    s = sqrt(v > 0 ? v : 0.0)
-    return s > 1e-10 ? m / s : NA
-end
+# seit 1.6.5: Sharpe bzw. Sortino ohne Schwankung (<= 1e-10 je Periode) NA; seit 1.6.7 im Kern (research_vec op 16,
+# dieselbe Kennzahlfunktion wie overfit_pbo), hier nur die Auswahl der Summen
 function _of_metric(n, s1, s2, sdn, sl, metric; c1 = s1)
-    m = s1 ./ n
-    metric == "sharpe" && return _of_flat_na.(m, (s2 .- c1 .* c1 ./ n) ./ (n - 1))
-    metric == "sortino" && return _of_flat_na.(m, sdn ./ n)
-    metric == "geometric" && return SL.RLibm.expm1.(sl ./ n)
-    metric == "mean" && return m
-    SL.chk_stop("b2b.m_flat_na")
+    code, v, c = metric == "sharpe" ? (0, s2, c1) : metric == "sortino" ? (1, sdn, nothing) :
+                 metric == "geometric" ? (2, sl, nothing) : metric == "mean" ? (3, nothing, nothing) :
+                 SL.chk_stop("b2b.m_flat_na")
+    a, b, cc = _vf(s1), _vf(v), _vf(c)
+    L = code == 0 ? (isempty(b) || isempty(cc) ? 0 : max(length(b), length(cc))) : code == 3 ? length(a) : length(b)
+    return _rv(16, vcat(a, b, cc), [1, n, length(a), length(b), length(cc), code], L + 1)[1:L]
 end
 _of_metric(n, s1::Real, s2::Real, sdn::Real, sl::Real, metric; c1 = s1) =
     _of_metric(n, Float64[s1], Float64[s2], Float64[sdn], Float64[sl], metric; c1 = Float64[c1])[1]
 
 "Kennzahl je Spalte einer Renditematrix (`.of_col_metric`)."
 function _of_col_metric(R::AbstractMatrix{Float64}, metric)
-    n = size(R, 1)
-    s1 = _colsums(R)
-    metric == "mean" && return s1 ./ n
-    if metric == "sharpe"
-        cm = _colmeans(R)
-        Rc = R .- cm'
-        return _of_metric(n, s1, _colsums(Rc .* Rc), nothing, nothing, metric; c1 = _colsums(Rc))
-    elseif metric == "sortino"
-        P = _pmin.(R, 0.0)
-        return _of_metric(n, s1, nothing, _colsums(P .* P), nothing, metric)
-    elseif metric == "geometric"
-        return _of_metric(n, s1, nothing, nothing, _colsums(_log1p_w(R)), metric)
-    end
-    SL.chk_stop("b2b.m_flat_na")
+    code = metric == "sharpe" ? 0 : metric == "sortino" ? 1 : metric == "geometric" ? 2 : metric == "mean" ? 3 :
+           SL.chk_stop("b2b.m_flat_na")
+    n, N = size(R)                                       # seit 1.6.7 im Kern (research_vec op 16)
+    o = _rv(16, vec(R), [0, n, N, code], N + 2)
+    o[N + 1] > 0 && @warn "NaNs produced"                # wie log1p(R) bis 1.6.6
+    return o[1:N]
 end
 function _of_col_metric(R::SL.NamedMat, metric)
     v = _of_col_metric(Float64[_f64(e) for e in R.data], metric)
@@ -362,8 +309,8 @@ _of_col_metric(R::AbstractVector, metric) = _of_col_metric(reshape(_tofloat(R), 
 
 "Spalten ohne Schwankung (Sharpe Ratio nicht definiert) ausschließen."
 function _of_drop_flat(rr::_RR, what)
-    sdv = Float64[SL.r_sd(view(rr.R, :, j)) for j in 1:size(rr.R, 2)]
-    flat = findall(s -> !(s > 1e-10) && !isnan(s), sdv)    # which(!(sdv > 1e-10)): NaN (z. B. bei Inf) zählt nicht
+    N = size(rr.R, 2)                                    # seit 1.6.7 sd und Schwelle im Kern (research_vec op 17)
+    flat = findall(==(1.0), _rv(17, vec(Matrix{Float64}(rr.R)), [size(rr.R, 1), N], 2 * N)[N+1:end])
     isempty(flat) && return rr
     length(flat) == size(rr.R, 2) &&
         SL.chk_stop("b2b.m_of_drop_flat", what)
@@ -377,31 +324,13 @@ end
 # PBO
 # ═════════════════════════════════════════════════════════════════════════════
 
-"`log1p(R)` mit R's Warnung \"NaNs produced\" (Werte unter -1, -Inf; seit 1.5.1)."
-function _log1p_w(R)
-    SL.RLibm.log1p.(R)   # seit 1.6.4 warnt die RLibm selbst, einmal je Aufruf
-end
-
-"`combn(S, k)` in lexikographischer Reihenfolge (Matrix k × C, eine Kombination je Spalte)."
+"`combn(S, k)` in lexikographischer Reihenfolge (Matrix k × C, eine Kombination je Spalte); seit 1.6.7 über den Kern
+`sl_r_combn`. Anzahl wie R als Ganzzahl: jenseits von `.Machine\$integer.max` Warnung und Fehler wie R."
 function _combn(S::Int, k::Int)
-    # utils::combn: Anzahl als Ganzzahl (as.integer(round(choose(n, m)))); jenseits von .Machine$integer.max wie R
-    # Warnung und Fehler, ohne die Kombinationen aufzubauen. Ablage k x C (Int32) wie in R (seit 1.5.1)
-    nc = binomial(big(S), big(k))
-    if nc > typemax(Int32)
+    out = SimLev._rb_combn(S, k)
+    if out === nothing
         @warn "NAs introduced by coercion to integer range"
         error("invalid 'ncol' value (too large or NA)")
-    end
-    out = Matrix{Int32}(undef, k, Int(nc))
-    c = collect(1:k)
-    col = 0
-    while true
-        col += 1
-        for q in 1:k; out[q, col] = c[q]; end
-        i = k
-        while i >= 1 && c[i] == S - k + i; i -= 1; end
-        i == 0 && break
-        c[i] += 1
-        for j in i+1:k; c[j] = c[j-1] + 1; end
     end
     out
 end
@@ -419,7 +348,8 @@ function _lm_coef(x::Vector{Float64}, y::Vector{Float64})
 end
 
 """
-    overfit_pbo(x; S = 16, metric = "sharpe", frequency = "week", dates = nothing, risk_free = 0)
+    overfit_pbo(x; S = 16, metric = "sharpe", frequency = "week", dates = nothing, risk_free = 0,
+                n_splits = nothing, seed = nothing)
 
 Probability of Backtest Overfitting (CSCV).
 
@@ -436,6 +366,11 @@ mittlere Ränge und können ebenfalls λ = 0 ergeben.
 # Argumente
 - `x`: Renditequelle:
   Seit 1.6.4 keine logischen Spalten und keine unendlichen Renditen; nach dem Entfernen der Zeilen mit fehlenden Werten mindestens zwei Perioden.
+- `n_splits`: Seit 1.6.5: Anzahl zufällig gewählter Aufteilungen (ganze Zahl ≥ 1). `nothing` (Standard) = alle
+  binom(S, S/2) Aufteilungen wie bisher; ist `n_splits` kleiner, werden so viele ohne Zurücklegen aus dem
+  SimLev-Zufallsstrom gezogen. Näherung ohne Literaturquelle (eigene Herleitung): der Standardfehler der PBO ist
+  etwa sqrt(p (1 - p) / n_splits); der Druck nennt ihn.
+- `seed`: Startwert für die Zufallsauswahl (nur mit `n_splits`); wie bei `sharpe_test()`.
 
   - `SimLevParamSearch` aus `param_search()` mit gespeicherten Renditen (`keep_returns = "day"`); verwendet
     werden `x["returns"]` (tägliche Renditen je Punkt) und `x["dates"]`;
@@ -513,37 +448,32 @@ function overfit_pbo(x; S = 16, metric = nothing, frequency = nothing, dates = n
     bl = Tn ÷ S
     bl < 4 && SimLev.chk_stop("rs.pbo_beob", fn, Tn, Int(S))
     R = R[(Tn - bl * S + 1):Tn, :]
-    blk = repeat(1:S, inner = bl)
-    Rc = R .- _colmeans(R)'
-    B1 = _rowsum(R, blk, S); B2 = _rowsum(Rc .* Rc, blk, S)
-    Pm = _pmin.(R, 0.0)
+    # Blocksummen und ihre Spaltensummen (seit 1.6.7 im Kern, research_vec op 54; double in Zeilenfolge wie rowsum);
     # seit 1.6.5: Totalverluste (<= -1) je Block gezählt, log1p ohne sie; bei "geometric" Zähler im 5. Block
-    tl = R .<= -1
-    Bd = _rowsum(Pm .* Pm, blk, S)
-    Bl = _rowsum(any(tl) ? _log1p_w(ifelse.(tl, 0.0, R)) : _log1p_w(R), blk, S)
-    Bc = metric == "geometric" ? _rowsum(Float64.(tl), blk, S) : _rowsum(Rc, blk, S)
-    T1, T2, Td, Tl, Tc = _colsums(B1), _colsums(B2), _colsums(Bd), _colsums(Bl), _colsums(Bc)
+    mc = findfirst(==(metric), ["sharpe", "sortino", "geometric", "mean"]) - 1
+    BT = _rv(54, vec(R), [bl * S, N, S, mc], 5 * S * N + 5 * N)
+    Bs = [reshape(BT[(b * S * N + 1):((b + 1) * S * N)], S, N) for b in 0:4]
+    Ts = [BT[(5 * S * N + b * N + 1):(5 * S * N + (b + 1) * N)] for b in 0:4]
     combos = _combn(S, S ÷ 2)
     C_all = size(combos, 2)
     # seit 1.6.5: Zufallsauswahl von n_splits Aufteilungen ohne Zurücklegen
     if n_splits !== nothing && n_splits < C_all
         st = SL.SLib.main_stream(seed, fn)
-        pick = sort(Int.(SL.SLib.sample(C_all, Int(n_splits); stream = st)))
-        combos = combos[:, pick]
+        idx = _of_rv(5, Float64.(SL.SLib.sample(C_all, Int(n_splits); stream = st)), Float64[], Int(n_splits))   # sort() im Kern
+        combos = combos[:, Int.(idx)]
     end
     C = size(combos, 2); half = bl * S / 2
     # je Aufteilung im Kern (core/research_core_impl.h, pbo_cscv; bis 1.4.3 hier in Julia)
-    lam, isb, oosb, oosm = SL.DependenceCore.pbo_cscv((B1, B2, Bd, Bl, Bc), (T1, T2, Td, Tl, Tc), combos, half, metric, S, N)
-    nok = count(i -> !isnan(isb[i]) && !isnan(oosb[i]), eachindex(isb))
+    lam, isb, oosb, oosm = SL.DependenceCore.pbo_cscv(Bs, Ts, combos, half, metric, S, N)
+    # seit 1.6.7 im Kern (research_vec op 61 Art 2): Paare ohne NA, Aufteilungen ohne Kennzahl, PBO und Verlustanteil
+    pz = _of_rv(2, vcat(Float64.(lam), Float64.(isb), Float64.(oosb)), [length(lam)], 4)
     # seit 1.6.5: ohne zwei gültige Paare keine Regression
-    intercept, slope = nok >= 2 ? _lm_coef(isb, oosb) : (NA, NA)
+    intercept, slope = pz[1] == 1 ? _lm_coef(isb, oosb) : (NA, NA)
     # seit 1.6.5: PBO und Verlustanteil über die Aufteilungen mit Kennzahl, Warnung mit deren Zahl
-    good = .!isnan.(lam)
-    nbad = count(!, good)
-    nbad > 0 && @warn SimLev.chk_msg("b2.pbo_ohne", fn, nbad, C)
-    out = SL.RList("pbo" => any(good) ? _mean_lgl([v <= 0 for v in lam[good]]) : NA, "lambda" => lam, "is_best" => isb,
+    pz[2] > 0 && @warn SimLev.chk_msg("b2.pbo_ohne", fn, Int(pz[2]), C)
+    out = SL.RList("pbo" => pz[3], "lambda" => lam, "is_best" => isb,
                     "oos_best" => oosb, "oos_median" => oosm, "slope" => slope, "intercept" => intercept,
-                    "prob_loss" => any(good) ? _mean_lgl([v < 0 for v in oosb[good]]) : NA, "S" => S, "n_combos" => C,
+                    "prob_loss" => pz[4], "S" => S, "n_combos" => C,
                     "n_points" => N, "n_obs" => bl * S, "metric" => metric, "frequency" => frequency,
                     "ppy" => rr.ppy; class = "SimLevPBO")
     C < C_all && (out["n_combos_all"] = C_all)
@@ -551,21 +481,22 @@ function overfit_pbo(x; S = 16, metric = nothing, frequency = nothing, dates = n
 end
 
 function _print_pbo(io::IO, x)
+    # seit 1.6.7 im Kern (research_vec op 61 Art 3): Standardfehler, Median der Logits, Anteil OOS vor Median
+    lam = Float64[_f64(e) for e in collect(x["lambda"])]
+    ob = Float64[_f64(e) for e in collect(x["oos_best"])]; om = Float64[_f64(e) for e in collect(x["oos_median"])]
+    pz = _of_rv(3, vcat(lam, ob, om), [length(lam), length(ob), Float64(x["pbo"]), Float64(x["n_combos"])], 3)
     print(io, "Probability of Backtest Overfitting (PBO, CSCV)\n")
     print(io, _spf("  %d Punkte, %d Beobachtungen (%s), S = %d Blöcke, %d Aufteilungen, Kennzahl %s\n",
                    x["n_points"], x["n_obs"], x["frequency"], x["S"], x["n_combos"], x["metric"]))
     if haskey(x, "n_combos_all")
-        pb = Float64(x["pbo"])
         print(io, _spf("  Zufallsauswahl: %d von %d Aufteilungen (Standardfehler der PBO etwa %.3f)\n", x["n_combos"],
-                       x["n_combos_all"], sqrt(pb * (1 - pb) / x["n_combos"])))
+                       x["n_combos_all"], pz[1]))
     end
     print(io, _spf("  PBO:                              %.1f %%\n", 100 * x["pbo"]))
-    print(io, _spf("  Median-Logit lambda:              %.2f\n", _median(x["lambda"]; na_rm = true)))
+    print(io, _spf("  Median-Logit lambda:              %.2f\n", pz[2]))
     print(io, _spf("  Leistungsabfall (Steigung OOS~IS): %.2f\n", x["slope"]))
     print(io, _spf("  OOS-Verlustwahrscheinlichkeit:    %.1f %%\n", 100 * x["prob_loss"]))
-    ob = Float64.(collect(x["oos_best"])); om = Float64.(collect(x["oos_median"]))
-    print(io, _spf("  Gewählter Punkt OOS vor Median:   %.1f %%\n",
-                   100 * _mean_lgl(Bool[a > b for (a, b) in zip(ob, om) if !(isnan(a) || isnan(b))])))
+    print(io, _spf("  Gewählter Punkt OOS vor Median:   %.1f %%\n", 100 * pz[3]))
     N = Int(x["n_points"])
     print(io, _spf("  Lesart: PBO nahe 0 = Auswahl trägt, um %.0f %% = Zufall%s, darüber = Auswahl schadet.\n",
                    100 * (N + N % 2) / (2 * N), isodd(N) ? " (ungerade Punktezahl: (N + 1) / (2N))" : ""))
@@ -575,12 +506,12 @@ end
 function _plot_pbo(x; kw...)
     f = _res_fig(900, 400)
     lam = filter(isfinite, Float64.(collect(x["lambda"])))
-    lo, hi = isempty(lam) ? (-1.0, 1.0) : extrema(lam)
-    lo == hi && (lo -= 0.5; hi += 0.5)
-    nb = 40; bw = (hi - lo) / nb
-    cnt = zeros(Int, nb)
-    for v in lam; cnt[clamp(floor(Int, (v - lo) / bw) + 1, 1, nb)] += 1; end
-    p = _res_panel(f, 60, 40, 360, 300, (lo, hi), (0.0, max(1, maximum(cnt; init = 0)) * 1.05);
+    # Klassen und Anzahlen im Kern (seit 1.6.7, research_vec op 61 Art 4): 40 gleich breite Klassen über min … max
+    nb = 40
+    hz = _of_rv(4, lam, [nb], 4 + nb)
+    lo, hi, bw, ymax = hz[1], hz[2], hz[3], Int(hz[4])
+    cnt = Int[Int(c) for c in hz[5:end]]
+    p = _res_panel(f, 60, 40, 360, 300, (lo, hi), (0.0, ymax * 1.05);
                    title = "Logits (PBO " * _spf("%.0f", 100 * x["pbo"]) * " %)", xlab = "λ", ylab = "Häufigkeit")
     for i in 1:nb
         cnt[i] > 0 && _res_rect!(f, p, lo + (i - 1) * bw, 0.0, lo + i * bw, cnt[i]; fill = "#2C6E9B", stroke = "white")
@@ -635,6 +566,10 @@ using SimLev, Random
 r = 0.002 .+ 0.02 .* randn(MersenneTwister(1), 520)   # 10 Jahre Wochenrenditen
 println(sharpe_probabilistic(r; benchmark = 0, ppy = 52))
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Eine Reihe mit Standardabweichung höchstens 1e-10 je Periode gilt wie bei den übrigen Sharpe-Funktionen als ohne
+Schwankung (Abbruch; bis 1.6.6 nur bei lauter gleichen Werten).
 """
 function sharpe_probabilistic(r; benchmark = 0, ppy = 52)
     fn = "sharpe_probabilistic"
@@ -642,30 +577,18 @@ function sharpe_probabilistic(r; benchmark = 0, ppy = 52)
     r = SL.DataPrep._e5_numvec(r, fn, "r")
     benchmark = chk_num1(benchmark, fn, "benchmark")
     ppy = chk_num1(ppy, fn, "ppy"; lo = 0, lo_open = true)
-    rf = filter(isfinite, _tofloat(r isa AbstractVector ? r : [r]))
-    (length(rf) < 2 || !(SL.r_sd(rf) > 0)) && chk_stop("e5.renditen_kurz", fn, "r")   # seit 1.6.4
-    return _of_psr(r, benchmark, ppy)
+    # seit 1.6.4 mindestens zwei endliche Werte mit Schwankung; seit 1.6.7 Prüfung und PSR im Kern (research_vec op 14)
+    o = _rv(14, _tofloat(r isa AbstractVector ? r : [r]), [benchmark, ppy, 1], 2)   # seit 1.6.7 Schwelle 1e-10
+    o[2] == 1 && chk_stop("e5.renditen_kurz", fn, "r")
+    return o[1]
 end
 
-"PSR ohne Prüfung (für `sharpe_deflated`)."
-function _of_psr(r, benchmark, ppy)
-    v = _tofloat(r isa AbstractVector ? r : [r])
-    v = filter(isfinite, v)
-    n = length(v)
-    mu = SL.r_mean(v); sd = SL.r_sd(v)
-    sr = mu / sd
-    sr0 = Float64(benchmark) / sqrt(Float64(ppy))
-    z = (v .- mu) ./ sd
-    g3 = SL.r_mean(Float64[SL.r_pow(e, 3.0) for e in z])
-    g4 = SL.r_mean(Float64[SL.r_pow(e, 4.0) for e in z])
-    den = 1 - g3 * sr + (g4 - 1) / 4 * (sr * sr)
-    den = isnan(den) ? den : max(den, 1e-12)
-    return Float64(SL.SLib.pnorm((sr - sr0) * sqrt(Float64(n - 1)) / sqrt(den)))
-end
+"PSR ohne Prüfung (für `sharpe_deflated`; seit 1.6.7 im Kern, research_vec op 14)."
+_of_psr(r, benchmark, ppy) = _rv(14, _tofloat(r isa AbstractVector ? r : [r]), [benchmark, ppy, 1], 2)[1]
 
 """
-    sharpe_deflated(x; id = nothing, n_trials = nothing, effective = true,
-                    frequency = "week", dates = nothing, risk_free = 0)
+    sharpe_deflated(x; id = nothing, n_trials = nothing, effective = true, frequency = "week", dates = nothing,
+                    risk_free = 0, rho_method = nothing, expected_max = nothing, var_sr = nothing)
 
 Deflated Sharpe Ratio.
 
@@ -709,6 +632,16 @@ mit festem Zins hält) haben keine definierte Sharpe Ratio und werden mit Warnun
   Mathematisch gleich; `rho`, `n_eff`, `n_trials`, `sr0` und `dsr` weichen in den letzten Stellen ab (in R,
   Python und Julia gleich). Mit nicht endlichen Renditen rechnet auch `"linear"` über die Korrelationsmatrix.
   Seit 1.6.4.
+- `var_sr`: Seit 1.7.0: Varianz der Sharpe Ratios der Versuche, annualisiert wie das Feld `var_sr` des Ergebnisses
+  (Varianz je Periode mal `ppy`; eine Zahl >= 0), z. B. aus einer früheren Suche mit allen Versuchen. `nothing`
+  (Standard) = aus den Spalten von `x` geschätzt; bei nur einer Spalte und mehr als einem Versuch (`n_trials`) ist sie
+  dort nicht schätzbar, dann gilt mit Warnung der Ersatzwert 1/(T − 1) je Periode (T = Zahl der Perioden; Varianz der
+  geschätzten Sharpe Ratio eines Versuchs ohne Können). Bis 1.6.6 war die Varianz dort 0, also `sr0 = 0` und DSR =
+  PSR ohne Meldung.
+- `expected_max`: Seit 1.6.5: erwartetes Maximum von N wertlosen Versuchen. `"exact"` (Standard): exakter
+  Erwartungswert des Maximums von N unabhängigen Standardnormalverteilten für reelles N ≥ 1 (Gauß-Legendre-Quadratur
+  im Kern; für N = 1 genau 0, nie negativ); `"bailey"`: Näherung nach Bailey & López de Prado (2014) wie bis 1.6.4
+  (für N zwischen 1 und etwa 1,29 negativ).
 
 # Rückgabe
 Objekt der Klasse `SimLevDSR`, eine Liste mit `id` (geprüfter Punkt), `sharpe` (seine Sharpe Ratio p. a.),
@@ -730,7 +663,8 @@ println(sharpe_deflated(R; frequency = "day"))
 ```
 """
 function sharpe_deflated(x; id = nothing, n_trials = nothing, effective = true, frequency = nothing,
-                         dates = nothing, risk_free = 0, rho_method = nothing, expected_max = nothing)
+                         dates = nothing, risk_free = 0, rho_method = nothing, expected_max = nothing,
+                         var_sr = nothing)
     x = SimLev.as_rframe(x)
     fn = "sharpe_deflated"
     expected_max = _e5_match_arg(expected_max, ("exact", "bailey"), fn, "expected_max")   # seit 1.6.5
@@ -739,57 +673,41 @@ function sharpe_deflated(x; id = nothing, n_trials = nothing, effective = true, 
     id = chk_int1(id, fn, "id"; lo = 1, null_ok = true)   # seit 1.6.4
     n_trials = chk_num1(n_trials, fn, "n_trials"; lo = 0, lo_open = true, null_ok = true)
     effective = chk_bool1(effective, fn, "effective")
+    var_sr = chk_num1(var_sr, fn, "var_sr"; lo = 0, null_ok = true)   # seit 1.6.7
     risk_free = chk_num1(risk_free, fn, "risk_free")
     rr = _of_drop_flat(_rr(x, frequency, dates, risk_free, fn), "sharpe_deflated")
     R = rr.R
     N = size(R, 2)
-    sr = _of_col_metric(R, "sharpe")
-    j = if id === nothing
-        _which_max(sr)
-    else
+    jj = 0
+    if id !== nothing
         jj = findfirst(==(Float64(id)), Float64.(rr.cols))
         jj === nothing && SimLev.chk_stop("rs.id_punkt", fn)
-        jj
     end
-    rho = if N > 1 && rho_method == "linear" && all(isfinite, R)
-        _of_rho_linear(Matrix{Float64}(R))
-    elseif N > 1
-        Cm = SL.RStats.cor(R)
-        Cm = Cm isa SL.NamedMat ? Cm.data : Cm
-        SL.r_mean(Float64[Cm[i, k] for k in 1:N for i in 1:k-1]; na_rm = true)
-    else
-        1.0
-    end
-    n_eff = max(1.0, rho + (1 - max(rho, 0.0)) * N)
-    isnan(rho) && error("missing value where TRUE/FALSE needed")      # R: if (rho < 0) mit NaN
-    rho < 0 && (n_eff = N)
+    # seit 1.6.7 im Kern (research_vec op 21): Sharpe je Spalte, rho, n_eff, Varianz, erwartetes Maximum (seit 1.6.5
+    # exakt, mit expected_max = "bailey" die Näherung von Bailey & López de Prado 2014), sr0, PSR und DSR
+    o = _rv(21, vec(Matrix{Float64}(R)), [size(R, 1), N, jj, n_trials === nothing ? NaN : n_trials, effective ? 1 : 0,
+                                          rho_method == "linear" ? 1 : 0, expected_max == "bailey" ? 1 : 0, rr.ppy,
+                                          var_sr === nothing ? NaN : Float64(var_sr), 1], 11)
+    o[10] == 1 && SL.RStats.cor(R)                         # Warnung von cor (Standardabweichung null) wie bisher
+    # seit 1.6.7: eine Spalte, aber mehrere Versuche, ohne var_sr -> Ersatzvarianz 1 / (T - 1) im Kern, Warnung
+    o[11] != 0 && var_sr === nothing && @warn SL.chk_msg("k.dsr_ersatz", chk_fmt(o[6]), Int(o[11]))
+    j = Int(o[1]); rho = o[8]; n_eff = o[7]
+    rz = _of_rv(11, Float64[], [rho], 2)                 # seit 1.6.7 im Kern (op 61 Art 11): rho fehlt, rho < 0
+    rz[1] == 1 && error("missing value where TRUE/FALSE needed")      # R: if (rho < 0) mit NaN
+    rz[2] == 1 && (n_eff = N)
     Nt = n_trials !== nothing ? n_trials : (effective ? n_eff : N)
-    v = N > 1 ? SL.r_var(sr) : 0.0
-    g = 0.5772156649
-    # seit 1.6.5: exaktes erwartetes Maximum (Kern), Näherung nach Bailey & López de
-    # Prado (2014) mit expected_max = "bailey"
-    e_max() = expected_max == "exact" ? SL.SignalsCore.research_vec(1, [Float64(Nt)], Float64[], 1)[1] :
-              ((1 - g) * SL.SLib.qnorm(1 - 1 / Nt) + g * SL.SLib.qnorm(1 - 1 / (Nt * SL.RLibm.exp(1.0))))
-    sr0 = (Nt > 1 && v > 0) ? sqrt(v) * e_max() : 0.0
-    r = R[:, j]
-    sq = sqrt(rr.ppy)
-    return SL.RList("id" => rr.cols[j], "sharpe" => sr[j] * sq, "sr0" => sr0 * sq,
-                    "psr" => _of_psr(r, 0, rr.ppy),
-                    "dsr" => _of_psr(r, sr0 * sq, rr.ppy),
-                    "n_trials" => Nt, "n_points" => N, "n_eff" => n_eff, "rho" => rho, "var_sr" => v * rr.ppy,
+    return SL.RList("id" => rr.cols[j], "sharpe" => o[2], "sr0" => o[3],
+                    "psr" => o[4],
+                    "dsr" => o[5],
+                    "n_trials" => Nt, "n_points" => N, "n_eff" => n_eff, "rho" => rho, "var_sr" => o[9],
                     "n_obs" => size(R, 1), "frequency" => frequency, "expected_max" => expected_max; class = "SimLevDSR")
 end
 
 # Mittlere paarweise Pearson-Korrelation der Spalten von R (endlich, N >= 2) in O(T N) (seit 1.6.4; R
 # `.of_rho_linear`, dieselben Kerne in derselben Folge): (Σ_t (Σ_j z_tj)^2 - N) / (N (N - 1)), z_j zentriert (colMeans)
 # und auf Länge 1 skaliert (√colSums(C .* C)); Summen in long double wie colSums/rowSums/sum
-function _of_rho_linear(R::Matrix{Float64})
-    N = size(R, 2)
-    C = R .- reshape(SL._ld_colsums(R; mean = true), 1, :)
-    Z = C ./ reshape(sqrt.(SL._ld_colsums(C .* C)), 1, :)
-    u = SL._ld_rowsums(Z)
-    return (SL.r_sum(u .* u) - N) / (Float64(N) * (N - 1))
-end
+# (seit 1.6.7 im Kern, research_vec op 18)
+_of_rho_linear(R::Matrix{Float64}) = _rv(18, vec(R), [size(R, 1), size(R, 2)], 1)[1]
 
 function _print_dsr(io::IO, x)
     print(io, "Deflated Sharpe Ratio\n")
@@ -810,21 +728,19 @@ end
 
 _strs(x) = x === nothing ? String[] : x isa AbstractString ? [String(x)] : String[String(v) for v in x]
 _r_round(x) = Float64(SL.RFmt.r_round(Float64(x)))
-function _add_m(date::Date, months)
-    d = SL.DataPrep._add_months([date], _r_round(months))
-    return d isa Date ? d : first(d)
-end
 
 """
-    overfit_walk_forward(x; train = 5, test = 1, step = test, anchored = false,
-                 metric = "sharpe", select = "best", risk_free = 0)
+    overfit_walk_forward(x; train = 5, test = 1, step = test, anchored = false, metric = "sharpe", select = "best",
+                         risk_free = 0, correlation = nothing)
 
 Walk-Forward-Auswahl.
 
 Wählt in rollierenden Trainingsfenstern den besten Punkt einer Parametersuche (oder das beste Plateau) und
 verkettet dessen Renditen im jeweils folgenden Testfenster. So entsteht eine Out-of-Sample-Reihe, die nur
 Informationen nutzt, die zum Entscheidungszeitpunkt vorlagen. Verglichen wird mit dem nachträglich besten
-Punkt (Rückschau) und mit dem Durchschnitt aller Punkte (zufällige Wahl).
+Punkt (Rückschau) und mit dem Durchschnitt aller Punkte (zufällige Wahl). Die Renditen je Punkt stammen aus dessen
+Lauf über die ganze Historie. Ein Wechsel des gewählten Punkts kostet nichts (kein Handel, kein Spread, keine
+Steuer); der Zustand des neuen Punkts (Bestände, Signale) wird aus dessen Lauf übernommen.
 
 # Argumente
 - `x`: `SimLevParamSearch` aus `param_search()` mit gespeicherten Renditen (`keep_returns = "day"`).
@@ -849,6 +765,9 @@ Punkt (Rückschau) und mit dem Durchschnitt aller Punkte (zufällige Wahl).
 - `risk_free`: Risikoloser Zins in Prozent p. a. (2 = 2 %, Standard 0); wird als `risk_free / 100 / ppy` von
   jeder Tagesrendite abgezogen, `ppy` = (Anzahl Tage - 1) / (Zeitspanne in Tagen / 365.25). Wirkt auch auf
   `series` und die CAGR in `summary` (dann Ueberrenditen).
+- `correlation`: Seit 1.6.5: Art der Walk-Forward-Korrelation je Fenster zwischen der In-Sample- und der
+  Out-of-Sample-Kennzahl aller Punkte (Tinsley 2026): `"spearman"` (Standard), `"kendall"` oder `"pearson"`. NA bei
+  weniger als drei Punkten mit Kennzahl oder ohne Streuung.
 
 # Rückgabe
 Objekt der Klasse `SimLevWalkForward`, eine Liste mit
@@ -914,96 +833,39 @@ function overfit_walk_forward(x; train = 5, test = 1, step = nothing, anchored =
     rr = _rr(x, "day", nothing, risk_free, fn)
     R = rr.R; d = rr.dates
     dn = Float64[_days(v) for v in d]
-    nb = select == "plateau" ? SL.ParamSearch._ps_neighbours(x) : nothing
-    t0 = d[1]; last = d[end]
-    win = Vector{Any}()
-    k = 0
     res = x["results"]
-    n_res = SL.nrow(res)
-    n_flat = 0; n_val = 0
-    tl_pts = Set{Int}()
-    # seit 1.6.5: Überrendite unter -1 bei "geometric" mit eigener Warnung statt "NaNs produced"
-    function cm(rows)
-        Rw = R[rows, :]
-        if metric == "geometric" && any(v -> v < -1, Rw)
-            for c in 1:size(Rw, 2)
-                any(v -> v < -1, view(Rw, :, c)) && push!(tl_pts, rr.cols[c])
-            end
-            return _quiet(() -> _of_col_metric(Rw, metric))
-        end
-        return _of_col_metric(Rw, metric)
+    nb_ptr = nb_idx = nothing
+    if select == "plateau"                 # Nachbarn je Zeile von x["results"] als CSR
+        nb = SL.ParamSearch._ps_neighbours(x)
+        nb_ptr = Int64[0; cumsum(Int64[length(v) for v in nb])]
+        nb_idx = Int32[i for v in nb for i in v]
     end
-    while true
-        ts = _add_m(t0, 12 * (train + k * step))
-        ts >= last && break
-        tr = anchored ? t0 : _add_m(t0, 12 * k * step)
-        te = _add_m(t0, 12 * (train + k * step + test))
-        is_rows = findall(v -> v >= tr && v < ts, d)
-        oos_rows = findall(v -> v >= ts && v < te, d)
-        (length(is_rows) < 20 || length(oos_rows) < 5) && break
-        m_is = cm(is_rows)
-        score = m_is
-        if select == "plateau"
-            full = fill(NA, n_res)
-            full[rr.cols] = m_is
-            score = Float64[SL.r_mean(full[nb[cid]]; na_rm = true) for cid in rr.cols]
-        end
-        # seit 1.6.5: Auswahl und Rang mit Toleranz
-        j = _of_which_max_tol(score)
-        j === nothing && chk_stop("b2.wf_keine_kennzahl", fn, string(d[is_rows[1]]))
-        m_oos = cm(oos_rows)
-        if metric in ("sharpe", "sortino")
-            n_flat += count(isnan, m_is) + count(isnan, m_oos); n_val += 2 * length(m_is)
-        end
-        Ro = R[oos_rows, :]
-        okp = .!(isnan.(m_is) .| isnan.(m_oos))
-        push!(win, (train_start = d[is_rows[1]], test_start = d[oos_rows[1]], test_end = d[oos_rows[end]],
-                    id = rr.cols[j], is_metric = m_is[j], oos_metric = m_oos[j],
-                    oos_rank = _of_rank_tol(m_oos, j),
-                    oos_return = SL._geo_ret(Ro[:, j]),
-                    oos_average = SL.r_mean(Float64[SL._geo_ret(Ro[:, c]) for c in 1:size(Ro, 2)]),
-                    wfc = _of_wfc(m_is, m_oos, correlation),
-                    oos_positive = _mean_lgl(Bool[v > 0 for v in m_oos if !isnan(v)]),
-                    is_pos_oos_neg = _mean_lgl(Bool[m_is[i] > 0 && m_oos[i] < 0 for i in eachindex(m_is) if okp[i]])))
-        k += 1
-    end
-    isempty(win) && SimLev.chk_stop("rs.wf_kurz", fn)
+    # seit 1.6.7 im Kern (core/research_core_impl.h, wf_windows): Fenster, Kennzahlen, Plateau, Auswahl und Rang mit
+    # Toleranz, Walk-Forward-Korrelation; Überrendite unter -1 bei "geometric" mit eigener Warnung (seit 1.6.5)
+    par = Float64[train, test, step, anchored, findfirst(==(metric), ["sharpe", "sortino", "geometric", "mean"]) - 1,
+                  findfirst(==(correlation), ["pearson", "kendall", "spearman"]) - 1, SL.nrow(res), 1e-12, 1, 0]   # Regel 1 seit 1.6.7
+    Rm = R
+    rows, sel, V, n_flat, n_val, tl, code, wo = SL.DependenceCore.wf_windows(Rm, dn, Int32.(rr.cols), nb_ptr, nb_idx, par)
+    # seit 1.6.7 auch ohne eindeutigen Höchstwert (lauter +Inf bzw. -Inf)
+    code == 1 && chk_stop("b2.wf_keine_kennzahl", fn, string(d[wo]))
+    isempty(sel) && SimLev.chk_stop("rs.wf_kurz", fn)
     n_flat > 0 && @warn SimLev.chk_msg("b2.wf_flach", fn, n_flat, n_val)
-    isempty(tl_pts) || @warn SimLev.chk_msg("b2.wf_totalverlust", fn, sort!(collect(tl_pts)))
+    any(==(1), tl) && @warn SimLev.chk_msg("b2.wf_totalverlust", fn, sort!(Int[rr.cols[c] for c in eachindex(tl) if tl[c] == 1]))
     params = _strs(x["params"])
-    ids = Int[w.id for w in win]
-    W = SL.RFrame("train_start" => Date[w.train_start for w in win], "test_start" => Date[w.test_start for w in win],
-                  "test_end" => Date[w.test_end for w in win], "id" => ids)
+    ids = Int[rr.cols[j] for j in sel]
+    W = SL.RFrame("train_start" => Date[d[r] for r in rows[:, 1]], "test_start" => Date[d[r] for r in rows[:, 2]],
+                  "test_end" => Date[d[r] for r in rows[:, 3]], "id" => ids)
     for p in params
         W[p] = res[p][ids]
     end
-    for nm in (:is_metric, :oos_metric, :oos_rank, :oos_return, :oos_average, :wfc, :oos_positive, :is_pos_oos_neg)
-        W[String(nm)] = Float64[getfield(w, nm) for w in win]
+    for (k, nm) in enumerate(("is_metric", "oos_metric", "oos_rank", "oos_return", "oos_average", "wfc", "oos_positive",
+                              "is_pos_oos_neg"))
+        W[nm] = V[:, k]
     end
-    nW = length(win)
-    seg = Vector{Vector{Int}}()
-    for i in 1:nW
-        a, b = win[i].test_start, win[i].test_end   # vorab binden: win ist Vector{Any} (seit 1.5.2)
-        r = findall(v -> v >= a && v <= b, d)
-        i < nW && (r = r[d[r] .< win[i+1].test_start])
-        push!(seg, r)
-    end
-    rows = reduce(vcat, seg; init = Int[])
-    colpos = Dict(c => i for (i, c) in enumerate(rr.cols))
-    chosen = reduce(vcat, [fill(colpos[ids[i]], length(seg[i])) for i in 1:nW]; init = Int[])
-    wf = Float64[R[rows[i], chosen[i]] for i in eachindex(rows)]
-    span = R[rows, :]
-    hind = _which_max(Float64[SL.r_prod(1 .+ span[:, c]) for c in 1:size(span, 2)])
-    yrs = SL.r_sum(dn[rows[2:end]] .- dn[rows[2:end] .- 1]) / 365.25
-    ann(r) = SL._geo_ann(r, yrs)
-    avg = _rowmeans(span)
-    series = SL.RFrame("date" => d[rows], "walk_forward" => _cumprod(1 .+ wf), "hindsight" => _cumprod(1 .+ span[:, hind]),
-                       "average" => _cumprod(1 .+ avg))
-    mna(v) = SL.r_mean(Float64[z for z in v if !isnan(z)])          # mean(v, na.rm = TRUE)
-    wv = Float64[z for z in W["wfc"] if !isnan(z)]
-    smry = SL.RVector([ann(wf), ann(span[:, hind]), ann(avg), mna(W["oos_rank"]),
-                       mna(W["oos_metric"]) / mna(W["is_metric"]), Float64(count(ids[2:end] .!= ids[1:end-1])),
-                       isempty(wv) ? NA : SL.r_mean(wv), isempty(wv) ? NA : _median(wv)];
+    # Testtage ohne Überlappung, Reihen, Rückschau-Punkt, Jahre über die Testtage und Zusammenfassung im Kern (wf_series)
+    trow, S3, hind, cg, _, sm = SL.DependenceCore.wf_series(Rm, dn, rows, sel, V)
+    series = SL.RFrame("date" => d[trow], "walk_forward" => S3[:, 1], "hindsight" => S3[:, 2], "average" => S3[:, 3])
+    smry = SL.RVector([cg[1], cg[2], cg[3], sm[1], sm[2], sm[3], sm[4], sm[5]];
                       names = ["cagr_walk_forward", "cagr_hindsight", "cagr_average", "mean_oos_rank", "efficiency", "switches",
                                "mean_wfc", "median_wfc"])
     return SL.RList("windows" => W, "series" => series, "summary" => smry, "hindsight_id" => rr.cols[hind],
@@ -1011,30 +873,16 @@ function overfit_walk_forward(x; train = 5, test = 1, step = nothing, anchored =
                     "params" => params, "correlation" => correlation; class = "SimLevWalkForward")
 end
 
-# Hilfen seit 1.6.5 (lit1 W1): Vergleich mit Toleranz (_near_eq aus sensitivity.jl:
+# Hilfen seit 1.6.5: Vergleich mit Toleranz (_near_eq aus sensitivity.jl:
 # |a - b| <= 1e-12 * max(1, |a|, |b|); dieselbe Funktion wie in R und Python, das Modul Sensitivity wird erst nach
 # Overfitting geladen, der Zugriff geschieht beim Aufruf), Auswahl des ersten Punkts am Höchstwert, Rang mit
-# Toleranz, WFC
+# Toleranz (die WFC rechnet seit 1.6.7 der Kern, wf_windows)
+# (seit 1.6.7 beide im Kern, research_vec op 20; ohne Treffer nothing wie ohne Wert)
 function _of_which_max_tol(v)
-    ok = findall(z -> !isnan(z), v)
-    isempty(ok) && return nothing
-    mx = maximum(v[ok])
-    return ok[findfirst(z -> SimLev.Sensitivity._near_eq(z, mx), v[ok])]
+    i = _rv(20, _vf(v), [0, 1e-12], 2)[2]
+    return i <= 0 ? nothing : Int(i)
 end
-function _of_rank_tol(v, j)
-    isnan(v[j]) && return NA
-    u = Float64[z for z in v if !isnan(z)]
-    e = Bool[SimLev.Sensitivity._near_eq(z, v[j]) for z in u]
-    return (count(i -> !e[i] && u[i] < v[j], eachindex(u)) + (count(e) + 1) / 2 - 0.5) / length(u)
-end
-function _of_wfc(a, b, method)
-    ok = .!(isnan.(a) .| isnan.(b))
-    a = Float64.(a[ok]); b = Float64.(b[ok])
-    (length(a) < 3 || length(unique(a .+ 0.0)) < 2 || length(unique(b .+ 0.0)) < 2) && return NA
-    c = SL.RStats.cor(a, b; method = method)
-    return Float64(c isa AbstractArray ? first(c) : c)
-end
-
+_of_rank_tol(v, j) = _rv(20, _vf(v), [j, 1e-12], 2)[1]
 function _print_wf(io::IO, x)
     print(io, _spf("Walk-Forward (%s, Training %g J., Test %g J., Auswahl %s nach %s)\n",
                    x["anchored"] ? "verankert" : "rollierend", Float64(x["train"]), Float64(x["test"]), x["select"], x["metric"]))
@@ -1055,7 +903,7 @@ function _print_wf(io::IO, x)
                    100 * s["cagr_walk_forward"], x["hindsight_id"], 100 * s["cagr_hindsight"], 100 * s["cagr_average"]))
     print(io, _spf("Mittlerer OOS-Rang %.0f %% (50 %% = Zufall), Effizienz OOS/IS %.2f, %d Wechsel\n",
                    100 * s["mean_oos_rank"], s["efficiency"], Int(s["switches"])))
-    if haskey(x, "correlation")   # seit 1.6.5 (lit1 W1)
+    if haskey(x, "correlation")   # seit 1.6.5
         print(io, _spf("Walk-Forward-Korrelation IS/OOS (%s) Mittel %.2f, Median %.2f\n", x["correlation"],
                        s["mean_wfc"], s["median_wfc"]))
     end
@@ -1142,6 +990,10 @@ bs = param_bootstrap(ps, h, bootstrap_config((us = "us",)); top = 2, method = "s
                      params = (L = 50,), seed = 1, progress = false)
 println(bs["results"])
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Hat ohne ids kein Suchpunkt eine Zielgröße (alle NA, z. B. auf einer Reihe ohne Schwankung), bricht die Funktion mit
+dieser Ursache ab (auch mit include).
 """
 function param_bootstrap(x, data, config; ids = nothing, top = 5, by = nothing, map = nothing,
                          include = nothing, kwargs...)
@@ -1170,9 +1022,16 @@ function param_bootstrap(x, data, config; ids = nothing, top = 5, by = nothing, 
         chk_stop("e2.benannt", fn, "include")
     chk_dots(collect(keys(kwargs)), _pb_args(), fn; taken = ["data", "config", "strategies"])
     if ids === nothing
-        v = by == "plateau" ? SL.ParamSearch.param_plateau(x)["plateau_mean"] : res[String(x["objective"])]
-        o = _order(_tofloat(v); decreasing = get(x, "maximize", nothing) === true, na_last = nothing)
+        # seit 1.6.7 nach dem Plateau in der Reihenfolge aus dem Kern (wie order(plateau, decreasing, na.last = NA))
+        o = if by == "plateau"
+            _, op, nok = SL.ParamSearch._ps_plateau(x)
+            op[1:nok]
+        else
+            _of_order(_tofloat(res[String(x["objective"])]); decreasing = get(x, "maximize", nothing) === true, na_last = nothing)
+        end
         ids = res["id"][o[1:min(Int(top), length(o))]]
+        # seit 1.6.7: kein Suchpunkt mit Zielgröße (alle NA, z. B. Reihe ohne Schwankung) -> Abbruch mit Ursache
+        isempty(ids) && chk_stop("k.pb_ohne", String(x["objective"]), SL.nrow(res))
     end
     ids = Int[Int(i) for i in (ids isa AbstractVector ? ids : [ids])]
     params = _strs(x["params"])
@@ -1240,8 +1099,8 @@ param_ids(st) = _has_attrs(st) ? get(SL.attrs(st), "param_ids", nothing) : lock(
 # ═════════════════════════════════════════════════════════════════════════════
 
 """
-    sharpe_haircut(x; n_obs = nothing, n_tests = nothing, frequency = "week",
-                   dates = nothing, risk_free = 0, ppy = 52)
+    sharpe_haircut(x; n_obs = nothing, n_tests = nothing, frequency = "week", dates = nothing, risk_free = 0,
+                   ppy = 52, distribution = nothing)
 
 Sharpe-Ratio-Abschlag für Mehrfachtests (Harvey & Liu 2015).
 
@@ -1266,6 +1125,10 @@ Abschlag 1 - SR^adj/SR zeigt, wie viel der gemessenen Sharpe Ratio die Suche sel
   `overfit_pbo()`; nur bei Suche oder Matrix.
 - `ppy`: Perioden je Jahr, nur bei Vektor-Eingabe (Standard 52 = Wochen). Bei Suche oder Matrix wird es wie
   bei `overfit_pbo()` bestimmt (aus dem Datum geschätzt, sonst 252/52/12 je `frequency`).
+- `distribution`: Seit 1.6.5: Verteilung des t-Werts in beiden Richtungen (p-Wert und Rückrechnung der
+  abgeschlagenen Sharpe Ratio): `"t"` (Standard) = t-Verteilung mit T - 1 Freiheitsgraden nach Harvey & Liu (2015,
+  Gl. 3; braucht `n_obs >= 2`); `"normal"` = Normalverteilung wie bis 1.6.4. Wo der p-Wert unterläuft (unter
+  1e-290), rechnet SimLev im Log-Maßstab; die Spalten `p` und `p_*` zeigen dort 0.
 
 # Rückgabe
 Tabelle (RFrame) je Punkt, absteigend nach `sharpe` sortiert, mit `id` (Punkt bzw. Spaltennummer; bei Vektoren
@@ -1309,7 +1172,8 @@ function sharpe_haircut(x; n_obs = nothing, n_tests = nothing, frequency = nothi
         n_obs === nothing && SimLev.chk_stop("fehlt", fn, "n_obs")
         n_obs = chk_int1(n_obs, fn, "n_obs"; lo = 1)
         ppy = chk_num1(ppy, fn, "ppy"; lo = 0, lo_open = true)
-        sr = _tofloat(x isa AbstractVector ? x : [x]) ./ sqrt(Float64(ppy))
+        sr = _tofloat(x isa AbstractVector ? x : [x])
+        ann = 1
         Tn = n_obs
         ids = collect(1:length(sr))
         ppy = Float64(ppy)
@@ -1319,6 +1183,7 @@ function sharpe_haircut(x; n_obs = nothing, n_tests = nothing, frequency = nothi
         Tn = size(rr.R, 1)
         ppy = rr.ppy
         ids = rr.cols
+        ann = 0
     end
     # seit 1.6.4 mindestens so viele Tests wie Sharpe Ratios (bis dahin still durch deren Zahl ersetzt, das
     # Attribut n_tests nannte den angegebenen Wert)
@@ -1326,34 +1191,17 @@ function sharpe_haircut(x; n_obs = nothing, n_tests = nothing, frequency = nothi
     M = n_tests !== nothing ? n_tests : length(sr)
     # seit 1.6.5: Standard t-Verteilung mit T - 1 Freiheitsgraden in beiden Richtungen
     distribution == "t" && Tn < 2 && chk_stop("b2.haircut_t", fn)
-    nu = distribution == "t" ? Float64(Tn - 1) : Inf
-    tstat = sr .* sqrt(Float64(Tn))
-    p = distribution == "t" ? 2 .* SL.SLib.pt(Float64[-abs(t) for t in tstat], nu) :
-                              2 .* SL.SLib.pnorm(Float64[-abs(t) for t in tstat])
-    function back(pa)                                   # oberes Ende
-        q = Float64[min(a, 1) / 2 for a in pa]
-        q = distribution == "t" ? SL.SLib.qt(q, nu; lower_tail = false) : SL.SLib.qnorm(q; lower_tail = false)
-        return _sign.(sr) .* q ./ sqrt(Float64(Tn)) .* sqrt(ppy)
+    # seit 1.6.5 t-Verteilung mit T - 1 Freiheitsgraden bzw. normal, wo p unterläuft (p < 1e-290) im Log-Maßstab;
+    # seit 1.6.7 die ganze Rechnung samt Reihenfolge der Zeilen im Kern (research_vec op 22)
+    k = length(sr)
+    o = reshape(_rv(22, sr, [Tn, ppy, M, distribution == "normal" ? 1 : 0, ann], 13 * k), k, 13)
+    out = SL.RFrame("id" => ids, "sharpe" => o[:, 1], "t" => o[:, 2], "p" => o[:, 3])
+    for (m, nm) in enumerate(("bonferroni", "holm", "bhy"))
+        out["p_" * nm] = o[:, 3m + 1]
+        out["sharpe_" * nm] = o[:, 3m + 2]
+        out["haircut_" * nm] = o[:, 3m + 3]
     end
-    # seit 1.6.5: wo p unterläuft (p < 1e-290), im Log-Maßstab über die Kerne tail_logp/tail_logp_inv
-    low = p .< 1e-290
-    lp = SL.RLibm.log.(p)
-    any(low) && (lp[low] = SL.RLibm.log(2.0) .+ SL.SignalsCore.research_vec(6, abs.(tstat[low]), [nu], count(low)))
-    sh = sr .* sqrt(ppy)
-    out = SL.RFrame("id" => ids, "sharpe" => sh, "t" => tstat, "p" => p)
-    for (nm, m) in (("bonferroni", "bonferroni"), ("holm", "holm"), ("bhy", "BY"))
-        pa = _of_p_adjust(p, m, M); sa = back(pa)
-        if any(low)
-            lpa = _of_p_adjust_log(lp, m, M)
-            sa[low] = _sign.(sr[low]) .* SL.SignalsCore.research_vec(7, lpa[low] .- SL.RLibm.log(2.0), [nu], count(low)) ./
-                      sqrt(Float64(Tn)) .* sqrt(ppy)
-        end
-        out["p_" * nm] = pa
-        out["sharpe_" * nm] = sa
-        out["haircut_" * nm] = Float64[isnan(s) ? NA : s != 0 ? 1 - a / s : NA for (a, s) in zip(sa, sh)]
-    end
-    o = _order(-sh)
-    res = SL.rows(out, o)
+    res = SL.rows(out, Int.(o[:, 13]))
     SL.attrs(res)["n_tests"] = M
     SL.attrs(res)["n_obs"] = Tn
     SL.attrs(res)["distribution"] = distribution
@@ -1362,39 +1210,11 @@ end
 
 # p.adjust(p, method, n = M) ohne die bis 1.6.4 aufgefüllten Tests (R .of_p_adjust): BY-Faktor
 # q = sum(1 / (1:M)) aus dem Kern; Bit für Bit wie stats::p.adjust über die aufgefüllten Werte
-function _of_p_adjust(p::Vector{Float64}, method, M)
-    lp = length(p)
-    M <= 1 && return copy(p)
-    method == "bonferroni" && return Float64[min(1.0, M * v) for v in p]
-    out = Vector{Float64}(undef, lp)
-    if method == "holm"
-        o = _order(p)
-        v = accumulate(max, Float64[(M - i + 1) * p[o[i]] for i in 1:lp])
-    else
-        o = _order(p; decreasing = true)
-        q = SL.SignalsCore.research_vec(2, [Float64(M)], Float64[], 1)[1]
-        v = accumulate(min, Float64[q * M / (lp - k + 1) * p[o[k]] for k in 1:lp])
-    end
-    out[o] = min.(1.0, v)
-    return out
-end
-# dasselbe im Log-Maßstab (für unterlaufende p): log der angepassten p-Werte, höchstens 0
-function _of_p_adjust_log(lp::Vector{Float64}, method, M)
-    n = length(lp)
-    M <= 1 && return copy(lp)
-    method == "bonferroni" && return Float64[min(0.0, SL.RLibm.log(Float64(M)) + v) for v in lp]
-    out = Vector{Float64}(undef, n)
-    if method == "holm"
-        o = _order(lp)
-        v = accumulate(max, Float64[SL.RLibm.log(Float64(M - i + 1)) + lp[o[i]] for i in 1:n])
-    else
-        o = _order(lp; decreasing = true)
-        q = SL.SignalsCore.research_vec(2, [Float64(M)], Float64[], 1)[1]
-        v = accumulate(min, Float64[SL.RLibm.log(q * M / (n - k + 1)) + lp[o[k]] for k in 1:n])
-    end
-    out[o] = min.(0.0, v)
-    return out
-end
+# (seit 1.6.7 im Kern, research_vec op 19)
+_of_p_adjust(p::Vector{Float64}, method, M) =
+    _rv(19, p, [M, findfirst(==(method), ("bonferroni", "holm", "BY")), 0], length(p))
+_of_p_adjust_log(lp::Vector{Float64}, method, M) =
+    _rv(19, lp, [M, findfirst(==(method), ("bonferroni", "holm", "BY")), 1], length(lp))
 
 function __init__()
     SL.register_print!("SimLevPBO", _print_pbo)

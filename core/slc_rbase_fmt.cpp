@@ -3,14 +3,16 @@
  *             - formatReal: gemeinsame Breite w, Nachkommastellen d und Exponentenbreite e eines Vektors für digits
  *               signifikante Stellen (scientific(): Mantisse in long double, sl_r_scientific; ab 16 Stellen über
  *               "%#.*e"), Festkomma, wenn es höchstens scipen Zeichen breiter ist als die wissenschaftliche Form, nsmall.
- *             - encodeReal: "%*.*f", "%*.*e" bzw. "%#*.*e" über snprintf der C-Bibliothek, NA/NaN/Inf rechtsbündig,
+ *             - encodeReal: "%*.*f", "%*.*e" bzw. "%#*.*e" über snprintf der C-Bibliothek, NA/Inf rechtsbündig,
  *               −0 als 0, Dezimalzeichen; as.character für Zahlen = formatReal mit 15 Stellen je Wert ohne Endnullen.
  *             - str_signif (formatC): je Wert snprintf mit "%<flag>*.*<format>", "fg" als Festkomma mit digits
  *               signifikanten Stellen (Exponent über log10, Runden über fround, "%.*f" bei kleinem Exponenten).
  *             - sprintf: Vektorsemantik von ?sprintf (Recycling, %%, %n$, * und *n$ für Breite/Genauigkeit, einmalige
  *               Umwandlung je Argument: ganzzahlige Doubles für %d, Zahlen für %f…, as.character für %s), jede
- *               Umwandlung über snprintf der C-Bibliothek wie R (Breiten bei %s in Bytes), NA/NaN/Inf als Text mit
+ *               Umwandlung über snprintf der C-Bibliothek wie R (Breiten bei %s in Bytes), NA/Inf als Text mit
  *               Breite, höchstens 8192 Bytes je Umwandlung.
+ *             Jeder fehlende Wert erscheint als NA (ein Zustand; bis 1.6.6 NaN getrennt).
+ *             log10 und pow mit der libm des Systems wie R (sl_libm_*, slc_elem.h; nur Python und Julia).
  * Quellen:    R-Hilfeseiten (R 4.3.3) ?round, ?signif, ?format, ?formatC, ?sprintf, ?as.character, ?options (digits,
  *             scipen, OutDec); ISO/IEC 9899:2011, 7.21.6.1 (fprintf).
  * Konstanten: log10(2) = 0.301029995663981195213738894724; DBL_DIG 15; größter Zehnerexponent 308.
@@ -36,6 +38,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
 
 #define DBL_DIG_ 15
 #define MAX10E_ 308
@@ -69,8 +72,9 @@ static void scientific1(double r, int digits, int *kpower, int *nsig, int *rw)
 void sl_r_format_real(int64_t n, const double *x, const unsigned char *na, int digits, int nsmall, int scipen,
                       int *w, int *d, int *e)
 {
+    SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.6.7) */
     int64_t i;
-    int naflag = 0, nanflag = 0, posinf = 0, neginf = 0, neg = 0, have = 0;
+    int naflag = 0, posinf = 0, neginf = 0, neg = 0, have = 0;
     int rgt = 0, mxl = 0, mnl = 0, mxsl = 0, mxns = 0;
     /* seit 1.6.4: digits auf 0 ... 22 und nsmall auf 0 ... 20 geklemmt (die Huellen lehnen andere Werte
      * mit den Meldungen von R ab; bis 1.6.3 lasen die Tabellen ausserhalb bzw. lief nsmall = INT_MAX ueber; digits = 0
@@ -82,10 +86,8 @@ void sl_r_format_real(int64_t n, const double *x, const unsigned char *na, int d
     for (i = 0; i < n; i++) {
         double xi = x[i];
         if (!isfinite(xi)) {
-            int isna_ = na ? na[i] != 0 : slr_is_na(xi);
             if (isnan(xi)) {
-                if (isna_) naflag = 1;
-                else nanflag = 1;
+                naflag = 1;   /* ein Zustand: jeder fehlende Wert als NA (bis 1.6.6 NaN getrennt) */
             } else if (xi > 0) {
                 posinf = 1;
             } else {
@@ -137,7 +139,6 @@ void sl_r_format_real(int64_t n, const double *x, const unsigned char *na, int d
         *w = *d = *e = 0;
     }
     if (naflag && *w < 2) *w = 2;
-    if (nanflag && *w < 3) *w = 3;
     if (posinf && *w < 3) *w = 3;
     if (neginf && *w < 4) *w = 4;
 }
@@ -184,7 +185,7 @@ static void encode1(sbuf *b, double x, int isna_, int w, int d, int e, const cha
      * teilweise, NA/NaN/Inf ohne Grenze) */
     if (w > 999) w = 999;
     if (!isfinite(x)) {
-        const char *s = isnan(x) ? (isna_ ? nastr : "NaN") : (x > 0 ? "Inf" : "-Inf");
+        const char *s = isnan(x) ? nastr : (x > 0 ? "Inf" : "-Inf");
         int64_t ls = (int64_t) strlen(s);
         sb_pad(b, w - ls);
         sb_put(b, s, ls);
@@ -232,12 +233,13 @@ static int finish_strs(sbuf *b, int64_t *offs, char **out, int64_t **off)
 int sl_r_encode_real(int64_t n, const double *x, const unsigned char *na, int w, int d, int e, const char *dec,
                      const char *nastr, int drop0, char **out, int64_t **off)
 {
+    SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.6.7) */
     int64_t i, *offs = (int64_t *) malloc((size_t) (n + 1) * sizeof(int64_t));
     sbuf b = {NULL, 0, 0, 0, 0};
     if (!offs) return SL_ENOMEM;
     offs[0] = 0;
     for (i = 0; i < n; i++) {
-        encode1(&b, x[i], na ? na[i] != 0 : slr_is_na(x[i]), w, d, e, dec, nastr, drop0);
+        encode1(&b, x[i], na ? na[i] != 0 : isnan(x[i]), w, d, e, dec, nastr, drop0);
         offs[i + 1] = b.n;
     }
     return finish_strs(&b, offs, out, off);
@@ -248,11 +250,12 @@ static void real_to_str(sbuf *b, double x, int scipen, const char *dec)
 {
     int w, d, e;
     sl_r_format_real(1, &x, NULL, 15, 0, scipen, &w, &d, &e);
-    encode1(b, x, slr_is_na(x), w, d, e, dec, "NA", 1);
+    encode1(b, x, isnan(x), w, d, e, dec, "NA", 1);
 }
 
 int sl_r_as_character_real(int64_t n, const double *x, int scipen, const char *dec, char **out, int64_t **off)
 {
+    SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.6.7) */
     int64_t i, *offs = (int64_t *) malloc((size_t) (n + 1) * sizeof(int64_t));
     sbuf b = {NULL, 0, 0, 0, 0};
     if (!offs) return SL_ENOMEM;
@@ -298,6 +301,7 @@ static const char *fmt_any(char *tmp, size_t cap, char **dyn, int *len, const ch
 int sl_r_str_signif(sl_ctx *cx, int64_t n, const double *x, int isint, int width, int digits, const char *format,
                     const char *flag, const int64_t *istrlen, char **out, int64_t **off)
 {
+    SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.6.7) */
     int dig, rm0 = digits >= 0, dofg = strcmp(format, "fg") == 0, aw;
     int64_t i, *offs;
     char form[64], f0[64], tmp[MAXLINE_ + 512], *dyn;
@@ -349,10 +353,10 @@ int sl_r_str_signif(sl_ctx *cx, int64_t n, const double *x, int isint, int width
                 free(dyn);
             } else {
                 double xxx = fabs(xx), X;
-                int iex = (int) floor(log10(xxx) + 1e-12);
-                X = sl_r_fround(xxx / pow(10.0, (double) iex) + 1e-12, (double) (dig - 1));
+                int iex = (int) floor(sl_libm_log10(xxx) + 1e-12);
+                X = sl_r_fround(xxx / sl_libm_pow(10.0, (double) iex) + 1e-12, (double) (dig - 1));
                 if (iex > 0 && X >= 10) {
-                    xx = X * pow(10.0, (double) iex);
+                    xx = X * sl_libm_pow(10.0, (double) iex);
                     iex++;
                 }
                 if (iex == -4 && fabs(xx) < 1e-4) iex = -5;
@@ -494,13 +498,13 @@ static int coerce_once(sarg *a, char sc, int scipen, const char *dec)
             int exact = 1;
             for (i = 0; i < a->n && exact; i++) {
                 double r = a->dv[i];
-                if (slr_is_na(r)) continue;
+                if (isnan(r)) continue;
                 if (!isfinite(r) || !(fabs(r) < 2147483648.0) || trunc(r) != r) exact = 0;
             }
             if (exact) {
                 int32_t *ni = (int32_t *) malloc((size_t) (a->n > 0 ? a->n : 1) * sizeof(int32_t));
                 if (!ni) return SL_ENOMEM;
-                for (i = 0; i < a->n; i++) ni[i] = slr_is_na(a->dv[i]) ? NA_INT_ : (int32_t) a->dv[i];
+                for (i = 0; i < a->n; i++) ni[i] = isnan(a->dv[i]) ? NA_INT_ : (int32_t) a->dv[i];
                 free(a->own_i);
                 a->own_i = ni;
                 a->iv = a->own_i;
@@ -513,10 +517,7 @@ static int coerce_once(sarg *a, char sc, int scipen, const char *dec)
             double *nd = (double *) malloc((size_t) (a->n > 0 ? a->n : 1) * sizeof(double));
             if (!nd) return SL_ENOMEM;
             for (i = 0; i < a->n; i++) {
-                double na = 0;
-                uint64_t u = UINT64_C(0x7FF00000000007A2);
-                memcpy(&na, &u, sizeof na);
-                nd[i] = a->iv[i] == NA_INT_ ? na : (double) a->iv[i];
+                nd[i] = a->iv[i] == NA_INT_ ? SLR_NA : (double) a->iv[i];
             }
             free(a->own_d);
             a->own_d = nd;
@@ -533,7 +534,7 @@ static int coerce_once(sarg *a, char sc, int scipen, const char *dec)
                     char t[64];
                     if (a->type == SL_RS_DBL) {
                         sbuf b = {NULL, 0, 0, 0, 0};
-                        if (slr_is_na(a->dv[i])) continue;
+                        if (isnan(a->dv[i])) continue;
                         real_to_str(&b, a->dv[i], scipen, dec);
                         if (b.bad) return SL_ENOMEM;
                         a->own_s[i] = b.p;
@@ -738,7 +739,7 @@ static int sprintf_impl(sl_ctx *cx, int64_t nfmt, const char *const *fmt, int na
                         with_conv(f2, sizeof f2, fmtp, dot ? (size_t) (dot - fmtp) : strlen(fmtp) - 1, 's');
                         spc = strchr(f2, ' ') != NULL;
                         if (isnan(x)) {
-                            const char *word = slr_is_na(x) ? (spc ? " NA" : "NA") : (spc ? " NaN" : "NaN");
+                            const char *word = spc ? " NA" : "NA";
                             st = cvt(cx, &b, f2, 2, 0, 0, word);
                         } else if (x > 0) {
                             st = cvt(cx, &b, f2, 2, 0, 0, strchr(f2, '+') ? "+Inf" : (spc ? " Inf" : "Inf"));
@@ -799,6 +800,7 @@ int sl_r_sprintf(sl_ctx *cx, int64_t nfmt, const char *const *fmt, int nargs, co
                  const void *const *data, const char *const *const *str, int scipen, const char *dec, char **out,
                  int64_t **off, int64_t *nout, int *nunused)
 {
+    SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.6.7) */
     sbuf b = {NULL, 0, 0, 0, 0};
     int64_t *offs = NULL;
     int st;
@@ -820,6 +822,7 @@ int64_t sl_r_sprintf1(const char *fmt, int nargs, const int *type, const double 
                       const char *const *sv, int scipen, const char *dec, char *out, int64_t cap, char *err,
                       int64_t errcap, int *nunused)
 {
+    SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.6.7) */
     enum { NMAX = 16 };
     const void *data[NMAX];
     const char *const *str[NMAX];

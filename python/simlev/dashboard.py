@@ -13,15 +13,17 @@ from __future__ import annotations
 import math
 import sys
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from typing import Any
 
 import numpy as np
 
 from ._pruefen import chk_msg   # seit 1.6.5
-from ._r.rformat import r_round, r_sprintf
+from ._r.rformat import r_sprintf
 from . import _ext
-from ._r.rnum import NA_REAL, r_cumprod, r_cumsum, r_mean, r_median, r_pow, r_prod, r_sd
-from ._util import _na as _isnan, _pow_rec
+from ._r.rnum import NA_REAL
+from ._util import _na as _isnan
+from ._signals_core import research_vec as _rvec
 from .svg import (SimLevPlot, _MONATE_KURZ, _Canvas, _Panel, _alpha, _area, _check_svg_file, _col, _col2rgba,
                   _date_ticks, _decimate, _empty_panel, _frame, _line, _polyline, _px, _py, _r_ramp_rgb, _r_range, _rect,
                   _c, _svg, _svg_close, _svg_open, _svgcol, _svgop, _text, _title, _to_days,
@@ -44,6 +46,17 @@ _DEFAULT_PANELS = ("performance", "drawdown", "distribution", "rolling", "monthl
 
 
 # ── Hilfen ───────────────────────────────────────────────────────────────────
+
+def _pruef_compare_tage(compare, x):
+    """compare über dieselben Tage (seit 1.6.7; R ``.pruef_compare_tage``): erster Tag mit anderem Datum als Fehler."""
+    a = np.asarray(_get(compare, "dates")).astype("datetime64[D]")
+    b = np.asarray(_get(x, "dates")).astype("datetime64[D]")
+    k = np.flatnonzero(a != b)
+    if k.size:
+        from ._dates import fmt_date
+        _stop(chk_msg("b9.compare_tage", int(k[0]) + 1, fmt_date(int(a[k[0]].astype(np.int64))),
+                      fmt_date(int(b[k[0]].astype(np.int64)))))
+
 def _stop(msg: str):
     raise ValueError(msg)
 
@@ -133,80 +146,65 @@ def _dashboard_returns(x: Any) -> dict:
     w = np.asarray(_get(x, "worth"), dtype=float).ravel()
     n = w.size
     report = _get(x, "report") or {}
-    if len(report):
-        flows = None
-        for a in report.values():
-            f = np.asarray(_get(a, "flows"), dtype=float).ravel()
-            flows = f.copy() if flows is None else flows + f
-    else:
-        flows = np.zeros(n)
-    if flows is None or flows.size != n:
-        flows = np.zeros(n)
+    # Zahlungen je Tag als Summe über die Anlagen (andere Länge als n: keine) und Sparplan-Kennung älterer Ergebnisse
+    # seit 1.6.7 im Kern (research_vec op 55 Art 0); unpassende Längen (ungleich und nicht 1, nur in von Hand
+    # veränderten Ergebnissen) seit 1.6.7 mit der Meldung c.dash_flows in allen Sprachen (bis 1.6.6 Fehler von numpy)
+    fl = [np.asarray(_get(a, "flows"), dtype=float).ravel() for a in report.values()]
+    _chk_flows([f.size for f in fl])
+    oz = _rvec(55, np.concatenate(fl) if fl else np.zeros(0), [0, n, len(fl)] + [f.size for f in fl], n + 2)
+    flows = oz[:n]
     twr_x = _get(x, "twr_index")
     has_twr = _len(twr_x) == n
-    with np.errstate(divide="ignore", invalid="ignore"):
-        if n < 2:
-            all_r = np.zeros(0)
-        elif has_twr:
-            t = np.asarray(twr_x, dtype=float)
-            all_r = t[1:] / t[:-1] - 1
-        else:
-            all_r = (w[1:] - w[:-1] - flows[1:]) / w[:-1]
-    all_r = np.where(np.isfinite(all_r), all_r, 0.0)
+    # seit 1.6.7 im Kern (research_vec op 37): Tagesrenditen aus twr_index bzw. alter Form, Einzahlungssumme, Index
+    tw = np.asarray(twr_x, dtype=float).ravel() if has_twr else np.zeros(0)
+    nr = max(n - 1, 0)
+    o = _rvec(37, np.concatenate([w, flows, tw]), [n, 1, tw.size, 1, 1], nr + 2 * n)
+    all_r = o[:nr]
     fx = _get(x, "filled")
     filled = np.asarray(fx, dtype=bool).ravel() if _len(fx) == n else np.zeros(n, dtype=bool)
     r = all_r[~filled[1:]] if n >= 1 else all_r
     dates = _get(x, "dates")
-    if dates is not None and n >= 2:
-        dd = np.asarray(dates).astype("datetime64[D]").astype(np.int64)
-        years = float(dd[n - 1] - dd[0]) / 365.25
-    else:
-        years = 0.0
+    # Perioden je Jahr (seit 1.6.7 sl_kal_ppy, Regel 1: Renditen ohne aufgefüllte Tage je Jahr der Spanne)
+    ppy = 365.25
+    if dates is not None and n >= 2 and r.size:
+        from ._util import _kal_ppy
+        dd = np.asarray(dates).astype("datetime64[D]").astype(np.int64).astype(np.float64)
+        p = float(_kal_ppy(dd, np.concatenate([[0], (~filled[1:]).astype(np.int32)]).astype(np.int32), 1))
+        if p > 0 and p != math.inf:
+            ppy = p
     ef = _get(x, "external_flows")
     if ef is not None:
         ext = _is_true(ef)
     else:
-        ext = n >= 2 and bool(np.any(flows[1:][~np.isnan(flows[1:])] != 0))
+        ext = bool(oz[n] == 1)
     inv = _get(x, "invested")
-    if _len(inv) == n:
-        invested = np.asarray(inv, dtype=float)
-    elif n:
-        invested = w[0] + r_cumsum(np.concatenate(([0.0], flows[1:])))
-    else:
-        invested = np.zeros(0)
-    if has_twr:
-        twr = np.asarray(twr_x, dtype=float)
-    elif n:
-        twr = r_cumprod(np.concatenate(([1.0], 1 + all_r)))
-    else:
-        twr = np.zeros(0)
-    ppy = r.size / years if years > 0 and r.size else 365.25
+    invested = np.asarray(inv, dtype=float) if _len(inv) == n else o[nr:nr + n]
+    twr = np.asarray(twr_x, dtype=float) if has_twr else o[nr + n:]
     return {"all_returns": all_r, "returns": r, "ppy": ppy, "external_flows": bool(ext),
             "invested": invested, "twr_index": twr}
 
 
+def _chk_flows(sizes: list[int]) -> None:
+    """Längen der Zahlungen je Anlage: zusammenfassbar wie bisher (der Reihe nach gleich oder 1; Prüfung im Kern,
+    research_vec op 65 Art 3), sonst seit 1.6.7 die Meldung c.dash_flows wie R und Julia (bis 1.6.6 Fehler von numpy)."""
+    if not _rvec(65, np.zeros(0), [3] + list(sizes), 1)[0]:
+        _stop(chk_msg("c.dash_flows", ", ".join(str(k) for k in sizes)))
+
+
 def _format_amount(x: Any, signif3: bool = False) -> list[str]:
-    """``format_amount``: Beträge in Tsd. bzw. Mio. (Achsenwerte exakt, Endwert mit 3 Stellen)."""
+    """``format_amount``: Beträge in Tsd. bzw. Mio. (Achsenwerte exakt, Endwert mit 3 Stellen; seit 1.6.5 erreicht der
+    gerundete Betrag 1000, die nächste Einheit). Einheit und Stellen seit 1.6.7 aus dem Kern (research_vec op 55 Art 10);
+    seit 1.6.7 erscheint ein fehlender Betrag als „NA“, ein unendlicher als „Inf Mio.“ (bis 1.6.6 Abbruch)."""
+    z = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
+    n = z.size
+    o = _rvec(55, z, [10, 1 if signif3 else 0], 4 * n)
     out = []
-    for z in np.atleast_1d(np.asarray(x, dtype=float)):
-        def pick(u):
-            v = z / u
-            if signif3:
-                d = max(0.0, 2 - math.floor(math.log10(max(abs(v), 1))))
-            else:
-                d = 3
-                for k in range(3):
-                    if abs(v - r_round(v, k)) < 1e-8 * max(1, abs(v)):
-                        d = k
-                        break
-            return v, int(d), u
-        v, d, u = pick(1e6 if abs(z) >= 1e6 else (1e3 if abs(z) >= 1e3 else 1.0))
-        # seit 1.6.5: Rundung auf 1000 -> nächste Einheit; Endwert höchstens 3 gültige Stellen (R)
-        if u < 1e6 and abs(float(r_sprintf("%.*f", d, v))) >= 1000:
-            v, d, u = pick(u * 1000)
-        if signif3 and d > 0 and abs(float(r_sprintf("%.*f", d, v))) >= 10.0 ** (3 - d):
-            d -= 1
-        out.append(r_sprintf("%.*f", d, v) + (" Mio." if u == 1e6 else (" Tsd." if u == 1e3 else "")))
+    for i in range(n):
+        if o[3 * n + i] == 1:
+            out.append("NA")
+            continue
+        u = o[2 * n + i]
+        out.append(r_sprintf("%.*f", int(o[n + i]), o[i]) + (" Mio." if u == 2 else (" Tsd." if u == 1 else "")))
     return out
 
 
@@ -228,18 +226,24 @@ def _dates_of(x: Any, n: int) -> np.ndarray:
 
 
 def _tot_ret(r: Any) -> float:
+    """Gesamtrendite (mit Sparplan aus dem zeitgewichteten Index); seit 1.6.7 im Kern (research_vec op 55 Art 1)."""
     f = _dashboard_returns(r)
-    if f["external_flows"]:
-        return float(f["twr_index"][-1]) - 1
     w = np.asarray(_get(r, "worth"), dtype=float)
-    return float(w[-1] / w[0] - 1)
+    return float(_rvec(55, np.zeros(0), [1, 1 if f["external_flows"] else 0, float(f["twr_index"][-1]), float(w[0]),
+                                         float(w[-1])], 1)[0])
 
 
 def _ann_vol(r: Any) -> float:
+    """Volatilität p. a. (sd mal Wurzel der Perioden je Jahr); seit 1.6.7 im Kern (research_vec op 55 Art 2)."""
     sd = _get(r, "statistics")["sd"]
     if _isnan(sd):
         return NA_REAL                     # seit 1.6.4 NA wie R und Julia („NA%“; bis 1.6.3 NaN)
-    return sd * math.sqrt(_dashboard_returns(r)["ppy"])
+    return float(_rvec(55, np.zeros(0), [2, sd, _dashboard_returns(r)["ppy"]], 1)[0])
+
+
+def _max_r(v: Any) -> float:
+    """``max(v)`` wie R (Kern, research_vec op 55 Art 3)."""
+    return float(_rvec(55, np.asarray(v, dtype=float).ravel(), [3], 2)[0])
 
 
 def _stats_sections(x: Any, compare: Any = None) -> dict[str, list[str]]:
@@ -252,11 +256,11 @@ def _stats_sections(x: Any, compare: Any = None) -> dict[str, list[str]]:
     dd = np.asarray(_get(x, "drawdowns"), dtype=float)
     inv = _get(x, "invested")
     if _len(inv) == n_days:
-        s0 = 0.0
-        for a in (_get(x, "report") or {}).values():
-            f = _get(a, "flows")
-            s0 += float(np.asarray(f, dtype=float)[0]) if _len(f) == n_days else 0.0
-        start = r_sprintf("Startkapital: %.2f EUR", float(np.asarray(inv, dtype=float)[0]) - s0)
+        # Startkapital: invested[1] ohne die Zahlungen des Starttags (seit 1.6.7 im Kern, research_vec op 55 Art 4)
+        f0 = [float(np.asarray(_get(a, "flows"), dtype=float)[0]) if _len(_get(a, "flows")) == n_days else 0.0
+              for a in (_get(x, "report") or {}).values()]
+        start = r_sprintf("Startkapital: %.2f EUR", float(_rvec(55, np.asarray(f0, dtype=float),
+                                                                 [4, float(np.asarray(inv, dtype=float)[0])], 1)[0]))
     else:
         start = r_sprintf("Depotwert Starttag: %.2f EUR", float(worth[0]))
     depot = [start, r_sprintf("Endwert: %.2f EUR", float(worth[-1]))]
@@ -270,7 +274,7 @@ def _stats_sections(x: Any, compare: Any = None) -> dict[str, list[str]]:
             r_sprintf("Gesamtrendite (TWR): %+.2f%%" if ext else "Gesamtrendite: %+.2f%%", _tot_ret(x) * 100),
         ],
         "Risiko": [
-            r_sprintf("Max. Drawdown (TWR): %.2f%%" if ext else "Max. Drawdown: %.2f%%", float(np.max(dd)) * 100),
+            r_sprintf("Max. Drawdown (TWR): %.2f%%" if ext else "Max. Drawdown: %.2f%%", _max_r(dd) * 100),
             r_sprintf("Volatilität je Tag: %.2f%%", st["sd"] * 100),
             r_sprintf("Volatilität p. a.: %.2f%%", _ann_vol(x) * 100),
         ],
@@ -295,63 +299,68 @@ def _comparison_rows(x: Any, compare: Any, colors: dict | None = None) -> list[d
     col = colors or DEFAULT_COLORS
     ext_any = _dashboard_returns(x)["external_flows"] or _dashboard_returns(compare)["external_flows"]
     metrics = ["CAGR (MWR)" if ext_any else "CAGR", "Max. DD (TWR)" if ext_any else "Max. DD", "Volatilität", "Sharpe"]
-    lower_better = (False, True, True, False)
 
+    # Werte (Prozent außer Sharpe), Differenz und Wertung seit 1.6.7 im Kern (research_vec op 55 Art 11): Max. DD und
+    # Volatilität kleiner ist besser; 0 neutral (Differenz 0 auf zwei Stellen oder nicht endlich), 1 besser, 2 schlechter
     def vals(r):
-        return [_get(r, "cagr") * 100, float(np.max(np.asarray(_get(r, "drawdowns"), dtype=float))) * 100,
-                _ann_vol(r) * 100, _get(r, "statistics")["sharpe"]]
-    a, b = vals(x), vals(compare)
+        return [_get(r, "cagr"), _max_r(_get(r, "drawdowns")), _ann_vol(r), _get(r, "statistics")["sharpe"]]
+    cv = _rvec(55, np.asarray(vals(x) + vals(compare), dtype=float), [11], 16)
     rows = []
     for i, m in enumerate(metrics):
-        d = a[i] - b[i]
-        better = d < 0 if lower_better[i] else d > 0
-        if not math.isfinite(d) or r_round(d, 2) == 0:
-            dc = col["neutral"]
-        else:
-            dc = col["positive"] if better else col["negative"]
-        rows.append({"metric": m, "v1": r_sprintf("%.2f", a[i]), "v2": r_sprintf("%.2f", b[i]),
-                     "diff": r_sprintf("%+.2f", d), "diff_col": dc})
+        code = cv[12 + i]
+        dc = col["neutral"] if code == 0 else (col["positive"] if code == 1 else col["negative"])
+        rows.append({"metric": m, "v1": r_sprintf("%.2f", cv[i]), "v2": r_sprintf("%.2f", cv[4 + i]),
+                     "diff": r_sprintf("%+.2f", cv[8 + i]), "diff_col": dc})
     return rows
 
 
-def _rolling_returns(x: Any) -> dict | None:
-    """Rollierende Renditen (bis 30 Tage, kalendergenau annualisiert): ``dict`` mit ``window``, ``values`` und ``idx``;
-    bei zu wenigen Daten ist ``values`` ``None`` (ohne ``idx``)."""
+def _rolling_returns(x: Any, rolling_window: float = 1) -> dict | None:
+    """Rollierende Renditen über ``rolling_window`` Jahre (kalendergenau annualisiert): ``dict`` mit ``window``
+    (Kalendertage), ``values`` und ``idx``; bei zu wenigen Daten ist ``values`` ``None`` (ohne ``idx``)."""
     worth = np.asarray(_get(x, "worth"), dtype=float)
     n_days = worth.size
     dates = _dates_of(x, n_days).astype(np.int64)
-    window = max(2, min(30, n_days // 10))
-    if n_days <= window:
-        return {"window": window, "values": None}
-    growth = r_cumprod(1 + np.concatenate(([0.0], _dashboard_returns(x)["all_returns"])))
-    days = (dates[window - 1:] - dates[:n_days - window + 1]).astype(np.float64)
-    den = growth[:n_days - window + 1]
-    if np.isfinite(growth).all() and (den != 0).all() and (days != 0).all():
-        # ohne Schleife (seit 1.6.3): dieselben Ausdrücke je Fenster, Potenz über den Kern (r_pow je Element)
-        vals = (_pow_rec(growth[window - 1:] / den, 365.25 / days) - 1) * 100
-    else:   # Nullen, NA/NaN/Inf: Schleife wie bis 1.6.2 (gleiche Fehler und Warnungen)
-        vals = np.empty(n_days - window + 1)
-        for j, i in enumerate(range(window, n_days + 1)):
-            days = float(dates[i - 1] - dates[i - window])
-            vals[j] = (r_pow(growth[i - 1] / growth[i - window], 365.25 / days) - 1) * 100
-    return {"window": window, "values": vals, "idx": np.arange(window - 1, n_days)}
+    # seit 1.6.7 im Kern (research_vec op 55 Art 5): Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte
+    # (bis 1.6.6 fest bis zu 30 Zeilen)
+    ro = _rvec(55, np.concatenate([_dashboard_returns(x)["all_returns"], dates.astype(np.float64)]),
+               [5, n_days, float(rolling_window)], n_days + 5)
+    window = int(ro[0])
+    cnt = int(ro[2])
+    titel = _roll_title(ro[3], ro[4])
+    if cnt == 0:
+        return {"window": window, "values": None, "title": titel}
+    i0 = int(ro[1])
+    return {"window": window, "values": ro[5:5 + cnt], "idx": np.arange(i0 - 1, i0 - 1 + cnt), "title": titel}
+
+
+def _roll_title(zahl, einheit) -> str:
+    """Titel des Felds rollierende Renditen (seit 1.6.7): Zahl und Einheit aus dem Kern (research_vec op 55 Art 5:
+    0 Kalendertage, 1 ganze Monate, 2 ganze Jahre)."""
+    return r_sprintf("Rollierende %.0f-%s-Renditen (annualisiert)", float(zahl), ("Tage", "Monats", "Jahres")[int(einheit)])
+
+
+def _sign_lines(xs, vals) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Linien je Vorzeichen (seit 1.6.7, research_vec op 55 Art 12): x, Werte >= 0, Werte < 0 mit NaN-Lücken, am
+    Vorzeichenwechsel ein Punkt auf der Nulllinie in beiden."""
+    xs = np.asarray(xs, dtype=float)
+    vals = np.asarray(vals, dtype=float)
+    n = vals.size
+    n_platz = 2 * n - 1 if n else 0
+    o = _rvec(55, np.concatenate([xs, vals]), [12, n], 1 + 3 * n_platz)
+    k = int(o[0])
+    return o[1:1 + k], o[1 + n_platz:1 + n_platz + k], o[1 + 2 * n_platz:1 + 2 * n_platz + k]
 
 
 def _monthly_matrix(x: Any) -> tuple[list[str], np.ndarray]:
     """Monatsrenditen in Prozent (Jahre × 12), verkettete einzahlungsbereinigte Tagesrenditen."""
     worth = np.asarray(_get(x, "worth"), dtype=float)
-    dts = _dates_of(x, worth.size)
-    ym = [str(d)[:7] for d in dts]
-    month_ret = np.concatenate(([0.0], _dashboard_returns(x)["all_returns"]))
-    groups: dict[str, list[float]] = {}
-    for k, v in zip(ym, month_ret):
-        groups.setdefault(k, []).append(float(v))
-    keys = sorted(groups)
-    years = list(dict.fromkeys(k[:4] for k in keys))
-    mat = np.full((len(years), 12), np.nan)
-    for k in keys:
-        mat[years.index(k[:4]), int(k[5:7]) - 1] = (r_prod(1 + np.asarray(groups[k])) - 1) * 100
-    return years, mat
+    ds = [str(d) for d in _dates_of(x, worth.size)]
+    yy = [int(d[:4]) for d in ds]
+    ny = len(set(yy))
+    # seit 1.6.7 im Kern (research_vec op 55 Art 6): Jahre und Matrix (fehlende Monate NA)
+    mo = _rvec(55, np.concatenate([[0.0], _dashboard_returns(x)["all_returns"], yy, [int(d[5:7]) for d in ds]]),
+               [6, worth.size, ny], 13 * ny)
+    return [str(int(y)) for y in mo[:ny]], mo[ny:].reshape(ny, 12)
 
 
 def _correlation(x: Any, compare: Any) -> dict | None:
@@ -366,24 +375,13 @@ def _correlation(x: Any, compare: Any) -> dict | None:
     ok = ~(fill_of(x) | fill_of(compare))
     rx, ry = rc_x[ok], rc_c[ok]
     m = rx.size
-    k = min(252, m // 4)
-    if not (m >= 40 and k >= 10):
+    # seit 1.6.7 im Kern (research_vec op 55 Art 7): Fenster, zeichenbar, Gesamtkorrelation und Werte
+    co = _rvec(55, np.concatenate([rx, ry]), [7, m], m + 3)
+    k = int(co[0])
+    if co[1] != 1:
         return None
-
-    def win(v):
-        cs = np.concatenate(([0.0], r_cumsum(v)))
-        return cs[k:m + 1] - cs[0:m - k + 1]
-    sx, sy, sxx, syy, sxy = win(rx), win(ry), win(rx * rx), win(ry * ry), win(rx * ry)
-    vx = k * sxx - sx * sx
-    vy = k * syy - sy * sy
-    with np.errstate(divide="ignore", invalid="ignore"):
-        rho = np.where((vx > 0) & (vy > 0), (k * sxy - sx * sy) / np.sqrt(np.maximum(vx, 0) * np.maximum(vy, 0)),
-                       NA_REAL)                                    # R: NA_real_
-    rho = np.minimum(np.maximum(rho, -1), 1)
     dts = _dates_of(x, n_days)
-    rho_dates = dts[1:][ok][k - 1:m]
-    rho_all = _r_cor(rx, ry) if r_sd(rx) > 0 and r_sd(ry) > 0 else NA_REAL
-    return {"k": k, "rho": rho, "dates": rho_dates, "rho_all": rho_all}
+    return {"k": k, "rho": co[3:3 + m - k + 1], "dates": dts[1:][ok][k - 1:m], "rho_all": float(co[2])}
 
 
 # ── Panels (wie julia/src/dashboard.jl) ─────────────────────────────────────
@@ -458,7 +456,7 @@ def _panel_drawdown(c, cell, x, dash):
     dx, dy = _decimate(xs, -dd)
     _area(c, p, dx, dy, 0.0, _alpha(col["negative"], 0x40))
     _polyline(c, p, dx, dy, color=_col(col["negative"]), width=2)
-    max_dd = float(np.max(dd))
+    max_dd = _max_r(dd)
     _line(c, p.x0, _py(p, -max_dd), p.x0 + p.w, _py(p, -max_dd), color=_col(col["negative"]), width=1.5, dash="6,4")
     _text(c, p.x0 + 4, _py(p, -max_dd) - 9, r_sprintf("Max.: %.1f%%", max_dd), color=_col(col["negative"]),
           weight="bold", bg=_alpha(col["background"], 0xD9))
@@ -467,24 +465,21 @@ def _panel_drawdown(c, cell, x, dash):
 
 def _panel_distribution(c, cell, x, dash):
     col = c.col
-    if dash["returns"].size < 3:
+    if len(dash["returns"]) < 3:
         _empty_panel(c, _Panel(*cell, 0, 1, 0, 1), "Verteilung der Tagesrenditen")
         return _frame_of(**{"return": np.zeros(0)})
-    rets = dash["returns"] * 100
-    lo, hi = float(rets.min()), float(rets.max())
-    br = [float(v) for v in r_pretty(lo, hi, 50, min_n=1)]
-    if len(br) < 2:
-        br = [lo, lo + 1 if hi == lo else hi]
-    counts = [0] * (len(br) - 1)
-    bra = np.asarray(br)
-    # seit 1.6.4 mit der Toleranz von hist.default: fuzz = 1e-7 median(diff(br)), erste
-    # Grenze - fuzz, übrige + fuzz (bis 1.6.3 ohne; Werte auf einer Grenze fielen in die Nachbarklasse)
-    fz = 1e-7 * r_median(np.diff(bra))
-    fba = bra + fz
-    fba[0] = bra[0] - fz
-    # rechts geschlossene Klassen (wie hist()); seit 1.6.4 für alle Werte in einem Aufruf (gleiche Klassen)
-    jj = np.clip(np.searchsorted(fba, np.asarray(rets, dtype=np.float64), side="left") - 1, 0, len(counts) - 1)
-    counts = np.bincount(jj, minlength=len(counts)).tolist()
+    # seit 1.6.7 im Kern (research_vec op 55 Arten 8 und 9): Renditen in Prozent, Klassen wie hist() (rechts
+    # geschlossen, seit 1.6.4 mit der Toleranz von hist.default), Mittel, Standardabweichung, Normaldichte über
+    # 100 Stützstellen wie seq() mit der Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
+    n = len(dash["returns"])
+    o8 = _rvec(55, dash["returns"], [8, n], n + 2)
+    rets = o8[:n]
+    br = [float(v) for v in r_pretty(float(o8[n]), float(o8[n + 1]), 50, min_n=1)]
+    nb = len(br)
+    nbe = max(nb, 2)
+    o9 = _rvec(55, np.concatenate([rets, br]), [9, n, nb], 2 * nbe + 203)
+    br = o9[4:4 + nbe].tolist()
+    counts = [int(v) for v in o9[4 + nbe:3 + 2 * nbe]]
     ymax = max(counts) * 1.04
     p = _Panel(*cell, br[0], br[-1], 0.0, ymax)
     yt, yl = _yaxis(0.0, max(counts))
@@ -501,15 +496,10 @@ def _panel_distribution(c, cell, x, dash):
         _svg(c, "<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" fill=\"%s\" fill-opacity=\"%s\" stroke=\"%s\" "
                 "stroke-width=\"0.6\"/>" % (_c(x0), _c(_py(p, cnt)), _c(x1 - x0), _c(_py(p, 0) - _py(p, cnt)),
                                             _svgcol(f), _svgop(f), _col(col["primary"])))
-    mu, sd = r_mean(rets), r_sd(rets)
-    if sd > 0:
-        n = rets.size
-        xsq = [lo + (hi - lo) * i / 99 for i in range(100)]
-        from . import _lib
-        dn = _lib.dnorm(np.array(xsq, dtype=np.float64), mu, sd)   # Normaldichte der C-Bibliothek slc (wie R)
-        bw = br[1] - br[0]                 # seit 1.6.4 Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
-        yn = [float(d) * n * bw for d in dn]
-        _polyline(c, p, xsq, yn, color=_col(col["secondary"]), width=2, dash="6,4")
+    mu, sd = float(o9[0]), float(o9[1])
+    if o9[2]:
+        _polyline(c, p, o9[2 * nbe + 3:2 * nbe + 103].tolist(), o9[2 * nbe + 103:2 * nbe + 203].tolist(),
+                  color=_col(col["secondary"]), width=2, dash="6,4")
     _line(c, _px(p, mu), p.y0, _px(p, mu), p.y0 + p.h, color=_col(col["positive"]), width=2, dash="6,4")
     st = _get(x, "statistics")
     lines_ = [r_sprintf("Mittel: %.2f%%", mu), r_sprintf("Std.-Abw.: %.2f%%", sd),
@@ -520,9 +510,9 @@ def _panel_distribution(c, cell, x, dash):
     return _frame_of(**{"return": np.asarray(dash["returns"], dtype=float)})
 
 
-def _panel_rolling(c, cell, x, dash):
+def _panel_rolling(c, cell, x, dash, rolling_window=1):
     col = c.col
-    rr = _rolling_returns(x)
+    rr = _rolling_returns(x, rolling_window)
     if rr["values"] is None:
         _empty_panel(c, _Panel(*cell, 0, 1, 0, 1), "Rollierende Renditen (annualisiert)")
         return _frame_of(date=_no_dates(), return_pct=np.zeros(0))
@@ -539,14 +529,12 @@ def _panel_rolling(c, cell, x, dash):
     lo, hi = _r_range(float(fv.min()), float(fv.max()))
     p = _Panel(*cell, xs[0], xs[-1], lo, hi)
     yt, yl = _yaxis(lo, hi)
-    _frame(c, p, title="Rollierende %d-Tage-Renditen (annualisiert)" % rr["window"], ylabel="Rendite p. a. (%)",
+    _frame(c, p, title=rr["title"], ylabel="Rendite p. a. (%)",
            yticks=yt, ylabels=yl, xticks=_date_ticks(xs[0], xs[-1]))
     _line(c, p.x0, _py(p, 0), p.x0 + p.w, _py(p, 0), color=_col(col["neutral"]), dash="6,4")
-    with np.errstate(invalid="ignore"):
-        pos = np.where(vals >= 0, vals, np.nan)
-        neg = np.where(vals < 0, vals, np.nan)
-    _polyline(c, p, *_decimate(rd, pos), color=_col(col["positive"]), width=1.5)
-    _polyline(c, p, *_decimate(rd, neg), color=_col(col["negative"]), width=1.5)
+    lx, pos, neg = _sign_lines(rd, vals)
+    _polyline(c, p, *_decimate(lx, pos), color=_col(col["positive"]), width=1.5)
+    _polyline(c, p, *_decimate(lx, neg), color=_col(col["negative"]), width=1.5)
     if fin:
         _line(c, p.x0, _py(p, cagr_pct), p.x0 + p.w, _py(p, cagr_pct), color=_col(col["primary"]), width=1.5,
               dash="6,4")
@@ -684,7 +672,7 @@ def _panel_comparison(c, cell, x, compare):
 # ── Zeichnen ────────────────────────────────────────────────────────────────
 def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = None, compare=None,
                    colors: Any = None, width: float = 1400, height: float | None = None, file: Any = None,
-                   **kwargs) -> SimLevPlot:
+                   rolling_window: float = 1, **kwargs) -> SimLevPlot:
     """``plot.SimLevResult``: mehrteiliges Dashboard als SVG (:class:`simlev.svg.SimLevPlot`).
 
     ``style``: ``"full"`` (alle Panels), ``"compact"`` (4 Kern-Panels) oder ``"custom"``
@@ -693,7 +681,10 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
     aus ASCII-Ziffern, z. B. ``"3"``, seit 1.6.4 nicht ``"3.0"``/``"0x1"``),
     nicht genannte aus dem Standard. ``width``, ``height``: Größe in Pixeln, je 300 bis 10000 (3 bis 100 Zoll; Standard 1400 und
     10/14 bzw. 8/12 der Breite). ``file``: zusätzlich als SVG-Datei speichern (nur Endung
-    ``.svg``); ohne ``file`` wird nichts geschrieben. Unbekannte Schlüsselwörter sind seit 1.6.4 ein
+    ``.svg``); ohne ``file`` wird nichts geschrieben. ``rolling_window``: Fenster der rollierenden Renditen in
+    Jahren (Zahl > 0, Standard 1; seit 1.7.0, bis 1.6.6 fest bis zu 30 Zeilen): ``round(365.25 * rolling_window)``
+    Kalendertage, der Wert einer Zeile ist die Rendite seit der letzten Zeile, die so viele Tage oder mehr
+    zurückliegt; ist der Zeitraum kürzer, zeigt das Feld „Zu wenige Daten“. Unbekannte Schlüsselwörter sind seit 1.6.4 ein
     Fehler (wie in R; bis 1.6.3 eine Warnung). Auch über ``res.plot(...)`` bzw. ``simlev.plot(res, ...)``.
 
     ``data`` des Ergebnisses enthält je gezeichnetem Panel (Zeichenreihenfolge) eine Tabelle:
@@ -712,6 +703,7 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
         _chk_stop("klasse", "plot_dashboard", "x", "simulation()")
     width = chk_num1(width, "plot_dashboard", "width", lo=300, hi=10000)
     height = chk_num1(height, "plot_dashboard", "height", lo=300, hi=10000, null_ok=True)
+    rolling_window = chk_num1(rolling_window, "plot.SimLevResult", "rolling_window", lo=0, lo_open=True)   # seit 1.6.7
     if file is not None:
         _check_svg_file(file, "plot_dashboard")
     from ._util import _match_arg, _pmatch
@@ -731,7 +723,7 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
         _stop(chk_msg("c.m_plot_simlevresult_2", ", ".join('"%s"' % p for p, i in zip(pv, pm) if i is None), ", ".join('"%s"' % p for p in _ALL_PANELS)))
     panels = list(dict.fromkeys(_ALL_PANELS[i] for i in pm))
     if panels_given and style != "custom":
-        warnings.warn(chk_msg("c.m_plot_simlevresult_3", style), stacklevel=2)
+        _sw.warn(chk_msg("c.m_plot_simlevresult_3", style), stacklevel=2)
     col = _check_colors(colors)
 
     from .result import SimLevResult
@@ -740,10 +732,12 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
         if not isinstance(compare, SimLevResult):   # seit 1.6.4 ohne Klasse der Eingabe
             _stop(chk_msg("c.m_plot_dashboard"))
         _stop(chk_msg("m.plot_dashboard", _len(_get(compare, "worth")), _len(xw)))
+    if compare is not None:   # seit 1.6.7: auch dieselben Daten (bis 1.6.6 nur die Zahl der Tage)
+        _pruef_compare_tage(compare, x)
     skipped: list[str] = []
     if style == "custom" and compare is None and any(p in ("correlation", "comparison") for p in panels):
         skipped = [p for p in panels if p in ("correlation", "comparison")]
-        warnings.warn(chk_msg("c.m_alpha_col", ", ".join('"%s"' % p for p in skipped), "benötigen" if len(skipped) > 1 else "benötigt"), stacklevel=2)
+        _sw.warn(chk_msg("c.m_alpha_col", ", ".join('"%s"' % p for p in skipped), "benötigen" if len(skipped) > 1 else "benötigt"), stacklevel=2)
         panels = [p for p in panels if p not in skipped]
 
     if style == "full":
@@ -791,7 +785,7 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
                 elif pn == "distribution":
                     data[pn] = _panel_distribution(c, cell, x, dash)
                 elif pn == "rolling":
-                    data[pn] = _panel_rolling(c, cell, x, dash)
+                    data[pn] = _panel_rolling(c, cell, x, dash, rolling_window)
                 elif pn == "monthly":
                     data[pn] = _panel_monthly(c, cell, x)
                 elif pn == "stats":
@@ -822,7 +816,7 @@ def export_dashboard(x, filename: str = "dashboard.svg", width: float = 14, heig
     filename = chk_name1(filename, fn, "filename")
     width = chk_num1(width, fn, "width", lo=3, hi=100)
     height = chk_num1(height, fn, "height", lo=3, hi=100)
-    chk_dots(list(kwargs), ("style", "panels", "compare", "colors"), fn)
+    chk_dots(list(kwargs), ("style", "panels", "compare", "colors", "rolling_window"), fn)
     import os as _os                                           # seit 1.6.5: Ordner vorab prüfen
     dn = _os.path.dirname(filename)
     if not _os.path.isdir(dn if dn else "."):

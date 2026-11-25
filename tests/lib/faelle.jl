@@ -7,11 +7,12 @@
 # Aufruf in einem frischen Modul, Abweichungen nennen die Zeile). Formate:
 # - Modulformat (Feld module): Eingaben, R-, Python- und Julia-Code (jl), R-Ergebnis als Baum. Die Eingaben
 #   werden in Julia-Objekte übersetzt (siehe src/r/types.jl), der Julia-Code läuft in einem frischen Modul (mit
-#   SimLev und Dates) und setzt result. Verglichen werden Ergebnis (bitgenau, NA ≠ NaN, Vorzeichen der Null),
+#   SimLev und Dates) und setzt result. Verglichen werden Ergebnis (bitgenau, fehlend = fehlend, Vorzeichen der Null),
 #   Konsolenausgabe, Druckausgabe (show mit MIME text/plain), Warnungen (@warn-Meldungen) und Fehlermeldungen.
-#   Lockerungen: SIMLEV_LAX_NA=1 (NA = NaN), SIMLEV_STRICT_ZERO=0 (-0 = +0). Stufenmodell (seit 1.6.4): Teilbäume, die
+#   Lockerung: SIMLEV_STRICT_ZERO=0 (-0 = +0); fehlende Werte sind ein Zustand (isna_strict = isnan).
+#   Stufenmodell (seit 1.6.4): Teilbäume, die
 #   eine Regel in tests/lib/toleranz.tsv trifft (Format dort), vergleichen Zahlen relativ mit der Toleranz der Regel
-#   (NA ≠ NaN immer, -0 = +0); Text, Druck, Konsolenausgabe und Warnungen bleiben zeichengleich.
+#   (fehlend = fehlend, -0 = +0); Text, Druck, Konsolenausgabe und Warnungen bleiben zeichengleich.
 # - Engine-Format (ohne module; Bereich engine): Daten, Strategie, Bausteine von simulation() und die exakten
 #   R-Ergebnisse (run_engine; inklusive NA ≠ NaN und Textausgabe).
 #
@@ -213,7 +214,7 @@ end
 
 # ── Vergleich ───────────────────────────────────────────────────────────────
 _tok(x::Float64) = isnan(x) ? (SimLev.isna_strict(x) ? "NA" : "NaN") : string(reinterpret(UInt64, x); base = 16)
-# gleich wie `_tok(a) == _tok(b)` (bzw. ohne strict_na: NA und NaN gleich), ohne Text je Wert (seit 1.6.3)
+# gleich wie `_tok(a) == _tok(b)` (fehlend = fehlend; strict_na ohne Wirkung), ohne Text je Wert (seit 1.6.3)
 _tokgleich(a::Float64, b::Float64, strict_na::Bool) =
     isnan(a) ? isnan(b) && (!strict_na || SimLev.isna_strict(a) == SimLev.isna_strict(b)) :
                !isnan(b) && reinterpret(UInt64, a) == reinterpret(UInt64, b)
@@ -304,7 +305,6 @@ using Logging
 # Die Referenzen entstanden mit R unter LC_ALL=C.UTF-8 (ICU-Kollation "root"); für den
 # Vergleich dieselbe Kollation erzwingen, unabhängig vom Locale des Rechners.
 SimLev.REnv.set_collate_default!("icu:root") && SimLev.RStats.collate_reset()
-const _LAX_NA = SimLev.REnv.lax_na()
 const _STRICT_ZERO = SimLev.REnv.strict_zero()
 
 _aslist(v) = v === nothing ? Any[] : v isa AbstractVector ? v : Any[v]
@@ -565,9 +565,7 @@ _num(x) = x === missing || x === nothing ? SimLev.NA : x isa Bool ? Float64(x) :
 function _numeq(r::Float64, p)
     p === nothing && return false
     if isnan(r)
-        isnan(p) || return false
-        _LAX_NA && return true
-        return SimLev.isna_strict(r) == SimLev.isna_strict(p)
+        return isnan(p)   # ein Zustand: beide fehlend = gleich
     end
     isnan(p) && return false
     if r == 0 && p == 0
@@ -603,18 +601,25 @@ end
 const TOLERANZ_DATEI = joinpath(@__DIR__, "toleranz.tsv")
 const _TOLERANZ = _lies_toleranz(TOLERANZ_DATEI)
 
+# Zusatzregeln (Fall-Muster, Pfad-Muster, Toleranz) für erwartete Abweichungen im Gleichlauf (seit 1.6.7; nur
+# tests/werkzeuge/gleichlauf/vergleich.jl setzt sie, Liste tests/werkzeuge/gleichlauf/erwartet.tsv). Toleranz wie oben;
+# FEHLWERT: Texte gleich bis auf NaN/NA und Leerzeichen (ein fehlender Wert), Zahlen bitgleich; Inf: Knoten ohne Vergleich.
+const ZUSATZ = Tuple{Regex,Regex,Float64}[]
+const FEHLWERT = -1.0
+
 "Pfadregeln `[(Pfad-Muster, Toleranz), …]` für den Fall `<modul>/<id>` (leer = ganz bitgleich)."
 toleranz_regeln(kennung::AbstractString) =
-    Tuple{Regex,Float64}[(p, tol) for (f, p, _, tol) in _TOLERANZ if occursin(f, kennung)]
+    Tuple{Regex,Float64}[[(p, tol) for (f, p, _, tol) in _TOLERANZ if occursin(f, kennung)];
+                         [(p, tol) for (f, p, tol) in ZUSATZ if occursin(f, kennung)]]
 const _KEINE_REGELN = Tuple{Regex,Float64}[]
 
-"Toleranzstufe: endliche Zahlen gleich bei |p - r| <= tol * |r|, NA und NaN immer getrennt, +0 = -0, ±Inf nur gleich sich selbst."
+"Toleranzstufe: endliche Zahlen gleich bei |p - r| <= tol * max(1, |r|) (Kernvertrag Regel 7; seit 1.6.7), fehlend = fehlend, +0 = -0, ±Inf nur gleich sich selbst."
 function _numeq_tol(r::Float64, p, tol::Float64)
     p === nothing && return false
-    isnan(r) && return isnan(p) && SimLev.isna_strict(r) == SimLev.isna_strict(p)
+    isnan(r) && return isnan(p)
     isnan(p) && return false
     r == p && return true
-    return isfinite(r) && isfinite(p) && abs(p - r) <= tol * abs(r)
+    return isfinite(r) && isfinite(p) && abs(p - r) <= tol * max(1.0, abs(r))
 end
 
 # compare! und seine Helfer übersetzen `py` nicht je Typ (@nospecialize): Jedes Szenario liefert einen eigenen Typ
@@ -631,7 +636,7 @@ function compare!(errs, ref, @nospecialize(py), path = "result"; maxerr = 40, re
         end
     end
     t = ref["t"]
-    t == "skip" && return errs
+    (t == "skip" || tol == Inf) && return errs
     if py === MISSING_EL
         t == "null" && return errs
         push!(errs, "$path: fehlt in Julia"); return errs
@@ -651,7 +656,8 @@ function compare!(errs, ref, @nospecialize(py), path = "result"; maxerr = 40, re
         if length(rv) != length(pv)
             push!(errs, "$path: Länge R $(length(rv)), Julia $(length(pv))"); return errs
         end
-        bad = t in ("num", "int", "date") ? _abweichend_num(t == "date", rv, pv, t == "date" ? NaN : tol) : _abweichend_sonst(rv, pv)
+        bad = t in ("num", "int", "date") ? _abweichend_num(t == "date", rv, pv, t == "date" ? NaN : tol) :
+              t == "chr" && tol == FEHLWERT ? _abweichend_fw(rv, pv) : _abweichend_sonst(rv, pv)
         if !isempty(bad)
             i = bad[1]
             _rp(x) = x isa Float64 ? _hx(x) : repr(x)
@@ -726,6 +732,17 @@ function _abweichend_num(datum::Bool, rv, pv, tol::Float64 = NaN)
     for i in eachindex(rv)
         r = rv[i] === missing ? SimLev.NA : datum ? Float64(Dates.value(rv[i] - _EPOCH)) : Float64(rv[i])
         (isnan(tol) ? _numeq(r, _num(pv[i])) : _numeq_tol(r, _num(pv[i]), tol)) || push!(bad, i)
+    end
+    bad
+end
+
+"Text für den Vergleich der Klasse FEHLWERT: NA (missing, NaN) und „NaN“ gleich, ohne Leerzeichen."
+_fw_text(x) = (x === missing || x === nothing || (x isa AbstractFloat && isnan(x))) ? "NA" :
+              replace(replace(string(x), r"\s+" => ""), "NaN" => "NA")
+function _abweichend_fw(rv, pv)
+    bad = Int[]
+    for i in eachindex(rv)
+        _fw_text(rv[i]) == _fw_text(pv[i]) || push!(bad, i)
     end
     bad
 end

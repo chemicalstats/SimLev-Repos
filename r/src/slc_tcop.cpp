@@ -14,7 +14,7 @@
  *             Mehrdimensional (scenario_copula): nu = argmin -ll(nu) mit Brent auf [lower, upper],
  *             ll(nu) = sum_t [lgamma((nu + k)/2) + (k - 1) lgamma(nu/2) - k lgamma((nu + 1)/2) - 1/2 log det R
  *             - (nu + k)/2 log1p(z_t' R^-1 z_t / nu) + (nu + 1)/2 sum_j log1p(z_tj^2 / nu)], z = qt(U, nu).
- *             Rechenfolge wie SimLev 1.5.2 in R (r/R/dependence.R .cop_fit_t, r/R/scenarios.R ll_t): Summen in
+ *             Rechenfolge wie SimLev 1.5.2 in R (.cop_fit_t bis 1.6.6, r/R/scenarios.R ll_t): Summen in
  *             long double (sl_r_sum, sl_r_rowsums), Matrixprodukt sl_matmul, Brent wie stats::optimize
  *             (sl_fmin, danach der Wert am Ergebnis; seit 1.6.3 gemerkt statt neu ausgewertet, bitgleich).
  *             qt über alle Elemente auf mehreren Threads
@@ -24,11 +24,12 @@
  *             Genest, C., Ghoudi, K., Rivest, L.-P. (1995). A semiparametric estimation procedure of dependence
  *               parameters in multivariate families of distributions. Biometrika 82(3), 543–552.
  *             Olver, F. W. J. u. a. (Hrsg.). NIST Digital Library of Mathematical Functions, 5.11.8 (Reihe für c0).
- * Konstanten: Koeffizienten der Reihe für c0 (aus den Bernoulli-Polynomen, siehe r/R/dependence.R .cop_t_c0).
+ * Konstanten: Koeffizienten der Reihe für c0 (aus den Bernoulli-Polynomen, DLMF 5.11.8; bis 1.6.6 auch .cop_t_c0).
  * Reinraum:   eigener SimLev-Code; kein Code aus R oder Paketen.
  * Prüforakel: R 1.5.2 (/home/claude/rlib152; Gleichlauf: copula_fuzz.R).
  */
 #include "slc_internal.h"
+#include "slc_num.h"
 #include "slc_opt.h"
 #include "slc_prep.h"
 #include "slc_rbase.h"
@@ -36,6 +37,11 @@
 #include <float.h>
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto TCOP_NU_DIREKT = 64;
+
 
 /* stats::optimize ruft f über fcn1: nicht endlich -> DBL_MAX (in R mit Warnung; hier Merker für den Host).
  * Seit 1.6.3 merkt fcn1_ die rohen Werte f(x) (höchstens FCN1_MEMO Auswertungen). */
@@ -96,16 +102,11 @@ typedef struct {
 static double cop_c0_(sl_ctx *cx, double nu)
 {
     double a, ia2;
-    if (nu <= 64) return lgamma1_(cx, (nu + 2) / 2) + lgamma1_(cx, nu / 2) - 2 * lgamma1_(cx, (nu + 1) / 2);
+    if (nu <= TCOP_NU_DIREKT) return lgamma1_(cx, (nu + 2) / 2) + lgamma1_(cx, nu / 2) - 2 * lgamma1_(cx, (nu + 1) / 2);
     a = nu / 2; ia2 = 1 / (a * a);
     return ((((31.0 / 9216 * ia2 - 17.0 / 7168) * ia2 + 1.0 / 320) * ia2 - 1.0 / 96) * ia2 + 1.0 / 4) / a;
 }
 
-/* log(1 - r^2) seit 1.6.2: log1p(-r^2) für r^2 < 1/2, sonst log((1 - r)(1 + r)); höchstens 1,4 ulp (wie .log1mr2) */
-static double log1mr2_(double r)
-{
-    return (r * r < 0.5) ? log1p(-(r * r)) : log((1 - r) * (1 + r));
-}
 
 /* g(th) = -sum(ll(tanh th)), nicht endlich -> 1e10 */
 static double cop_g_(double th, void *p)
@@ -113,18 +114,18 @@ static double cop_g_(double th, void *p)
     cop_t *C = (cop_t *) p;
     const int64_t n = C->n;
     const double *x = C->xy, *y = C->xy + n, *x2 = C->x2, *y2 = C->y2;
-    double r = tanh(th), s, A, D, tr = 2 * r;
+    double r = sl_tanh(th), s, A, D, tr = 2 * r;
     int64_t i;
     if (C->gauss) {
         const double r2 = r * r;
-        A = -0.5 * log1mr2_(r);
+        A = -0.5 * sl_log1mr2(r);
         D = 2 * ((1 - r) * (1 + r));
         for (i = 0; i < n; i++) C->terms[i] = A - (r2 * (x2[i] + y2[i]) - tr * x[i] * y[i]) / D;
     } else {
         const double E = (C->nu + 2) / 2;
-        A = C->c0 - 0.5 * log1mr2_(r);
+        A = C->c0 - 0.5 * sl_log1mr2(r);
         D = C->nu * ((1 - r) * (1 + r));
-        for (i = 0; i < n; i++) C->terms[i] = A - E * log1p((x2[i] - tr * x[i] * y[i] + y2[i]) / D) + C->B[i];
+        for (i = 0; i < n; i++) C->terms[i] = A - E * sl_log1p((x2[i] - tr * x[i] * y[i] + y2[i]) / D) + C->B[i];
     }
     s = sl_r_sum(n, C->terms, 0);
     return isfinite(s) ? -s : 1e10;
@@ -149,7 +150,7 @@ static double cop_prof_(double nu, void *p)
     for (i = 0; i < n; i++) { C->x2[i] = C->xy[i] * C->xy[i]; C->y2[i] = C->xy[n + i] * C->xy[n + i]; }
     if (!C->gauss) {
         const double h = (nu + 1) / 2;
-        for (i = 0; i < n; i++) C->B[i] = h * (log1p(C->x2[i] / nu) + log1p(C->y2[i] / nu));
+        for (i = 0; i < n; i++) C->B[i] = h * (sl_log1p(C->x2[i] / nu) + sl_log1p(C->y2[i] / nu));
         C->c0 = cop_c0_(C->cx, nu);
     }
     mn = optimize_(cop_g_, C, -20, 20, 1e-10, C->flag, &ob);
@@ -158,7 +159,7 @@ static double cop_prof_(double nu, void *p)
 }
 
 static double cop_inv_(double s, void *p) { return cop_prof_(s == 0 ? INFINITY : 1 / s, p); }
-static double cop_exp_(double t2, void *p) { return cop_prof_(2 + exp(t2), p); }
+static double cop_exp_(double t2, void *p) { return cop_prof_(2 + sl_exp(t2), p); }
 
 int sl_tcop_fit(sl_ctx *cx, int64_t n, const double *u, const double *v, int nthreads, double *best, int *flag)
 {
@@ -185,8 +186,8 @@ int sl_tcop_fit(sl_ctx *cx, int64_t n, const double *u, const double *v, int nth
     if (k + 1 >= K - 1) {
         optimize_(cop_inv_, &C, 0, 1 / nus[K - 3], 1e-9, flag, &ob);
     } else {
-        lo = k == 0 ? log(nus[0] - 2) - 30 : log(nus[k - 1] - 2);
-        optimize_(cop_exp_, &C, lo, log(nus[k + 1] - 2), 1e-6, flag, &ob);
+        lo = k == 0 ? sl_log(nus[0] - 2) - 30 : sl_log(nus[k - 1] - 2);
+        optimize_(cop_exp_, &C, lo, sl_log(nus[k + 1] - 2), 1e-6, flag, &ob);
     }
     free(C.uv); free(C.terms);
     if (C.st != SL_OK) return C.st;
@@ -221,11 +222,11 @@ static double nu_f_(double nu, void *p)
     sl_matmul((int) Tn, k, k, N->Z, N->Ri, N->M);
     for (i = 0; i < m; i++) N->M[i] = N->M[i] * N->Z[i];
     if (sl_r_rowsums(Tn, k, N->M, 0, 0, N->q) != SL_OK) { N->st = sl_fail(N->cx, SL_ENOMEM, "tcop_nu: kein Speicher"); return 0.0; }
-    for (i = 0; i < m; i++) N->M[i] = log1p(N->Z[i] * N->Z[i] / nu);
+    for (i = 0; i < m; i++) N->M[i] = sl_log1p(N->Z[i] * N->Z[i] / nu);
     if (sl_r_rowsums(Tn, k, N->M, 0, 0, N->rs) != SL_OK) { N->st = sl_fail(N->cx, SL_ENOMEM, "tcop_nu: kein Speicher"); return 0.0; }
     c0 = lgamma1_(N->cx, (nu + k) / 2) + (k - 1) * lgamma1_(N->cx, nu / 2) - k * lgamma1_(N->cx, (nu + 1) / 2) - 0.5 * N->ldR;
     E = (nu + k) / 2; F = (nu + 1) / 2;
-    for (i = 0; i < Tn; i++) N->terms[i] = c0 - E * log1p(N->q[i] / nu) + F * N->rs[i];
+    for (i = 0; i < Tn; i++) N->terms[i] = c0 - E * sl_log1p(N->q[i] / nu) + F * N->rs[i];
     s = sl_r_sum(Tn, N->terms, 0);
     return -s;
 }

@@ -9,18 +9,20 @@ from __future__ import annotations
 
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import numpy as np
 import pandas as pd
 
 from ._pruefen import chk_msg, chk_stop   # seit 1.6.5
+from ._pruefen import flach_stop   # seit 1.6.7
 from . import _dependence_core as _core
 from . import dependence as _dep
 from ._r import fmt as _fmt
-from ._r import libm as _libm
 from ._r.rlist import RList
-from ._r.rnum import r_mean, r_rowsums, r_sd, r_var
+from ._signals_core import research_vec as _rvec
 from ._util import _cov2cor
+from ._util import _kal_ppy
 from ._util import _which_max
 
 __all__ = ["regime_hmm", "regime_states", "SimLevHMM"]
@@ -32,35 +34,12 @@ def _hmm_viterbi(lB, lA, lp0):
     """Viterbi-Pfad (1-basiert) aus Log-Emissionen, Log-Übergangsmatrix, Log-Start."""
     lB = np.asarray(lB, dtype=np.float64)
     lA = np.asarray(lA, dtype=np.float64)
-    # seit 1.6.5 ohne NA/NaN über den Kern (sl_hmm_viterbi, erstes Maximum; gleicher Pfad)
-    if not (np.isnan(lB).any() or np.isnan(lA).any() or np.isnan(np.asarray(lp0, dtype=np.float64)).any()):
-        from ._lib_models import hmm_viterbi
-        return np.asarray(hmm_viterbi(lB, lA, np.asarray(lp0, dtype=np.float64)), dtype=np.int64)
-    Tn, k = lB.shape
-    dl = np.asarray(lp0, dtype=np.float64) + lB[0, :]
-    bp = np.zeros((Tn, k), dtype=np.int64)
-    jj = np.arange(k)
-    for t in range(1, Tn):
-        cand = dl.reshape(-1, 1) + lA
-        if np.isnan(cand).any():
-            wm = [_which_max(cand[:, j]) for j in range(k)]
-            if any(w is None for w in wm):      # apply(..., which.max) liefert integer(0) -> Liste
-                raise ValueError("replacement has length zero")
-            im = np.array(wm, dtype=np.int64)
-            mx = np.array([_dep._rmax(cand[:, j]) for j in range(k)])
-        else:
-            im = np.argmax(cand, axis=0)
-            mx = cand[im, jj]
-        bp[t, :] = im + 1
-        dl = mx + lB[t, :]
-    path = np.zeros(Tn, dtype=np.int64)
-    w = _which_max(dl)
-    if w is None:                               # seit 1.6.4 wie R: which.max über lauter NA ist leer
-        raise ValueError("replacement has length zero")
-    path[Tn - 1] = w + 1
-    for t in range(Tn - 1, 0, -1):
-        path[t - 1] = bp[t, path[t] - 1]
-    return path
+    # seit 1.6.5 über den Kern (sl_hmm_viterbi, erstes Maximum); seit 1.6.7 mit NA/NaN in allen Sprachen die Meldung
+    # rs.viterbi_na (bis 1.6.6 je Sprache ein anderer Weg)
+    if np.isnan(lB).any() or np.isnan(lA).any() or np.isnan(np.asarray(lp0, dtype=np.float64)).any():
+        chk_stop("rs.viterbi_na", "regime_hmm")
+    from ._lib_models import hmm_viterbi
+    return np.asarray(hmm_viterbi(lB, lA, np.asarray(lp0, dtype=np.float64)), dtype=np.int64)
 
 
 def _e4_dates(dv, fn):
@@ -122,14 +101,26 @@ def _hmm_init_cl(X, cl, k, ridge):
     Mittelwert und Kovarianz (plus ``ridge``) je Gruppe, Übergangsmatrix 0.9
     auf der Diagonale, Rest gleich verteilt.
     """
+    return _hmm_init_kern(X, np.asarray(cl, dtype=np.float64).ravel(), k, 0, ridge)
+
+
+def _hmm_init_kern(X, cl, k, win, ridge):
+    """Startwert im Kern (``core/research_core_impl.h``, ``hmm_init``, research_vec op 47; bis 1.6.6 hier): Mittelwert
+    (leere Klasse NaN) und Kovarianz (unter zwei Zeilen NA) plus ``ridge`` je Klasse, Übergangsmatrix; ``cl = None``:
+    Klassen aus der Rangeinteilung von :func:`_hmm_init_rank`. ``None``, wenn die Einteilung scheitert."""
     X = np.asarray(X, dtype=np.float64)
-    cl = np.asarray(cl).ravel()
+    if X.ndim == 1:
+        X = X.reshape(-1, 1)
+    Tn, d = X.shape
     k = int(k)
-    with np.errstate(all="ignore"):
-        mu = np.vstack([_dep._colmeans(X[cl == j + 1, :]) for j in range(k)])
-        S = [np.asarray(_dep._stats().cov(X[cl == j + 1, :]), dtype=np.float64) + ridge for j in range(k)]
-    off = 0.1 / max(1, k - 1)
-    A = np.full((k, k), off) + np.eye(k) * (0.9 - off)
+    rid = np.broadcast_to(np.asarray(ridge, dtype=np.float64), (d, d))   # wie cov + ridge (Zahl oder Matrix)
+    parts = [np.ravel(X, order="F")] + ([cl] if cl is not None else []) + [np.ravel(rid, order="F")]
+    o = _rvec(47, np.concatenate(parts), [Tn, d, k, win, 1 if cl is None else 0], k * d + d * d * k + k * k + 1)
+    if o[k * d + d * d * k + k * k] != 0:
+        return None
+    mu = o[:k * d].reshape((k, d), order="F")
+    S = [o[k * d + j * d * d:k * d + (j + 1) * d * d].reshape((d, d), order="F") for j in range(k)]
+    A = o[k * d + d * d * k:k * d + d * d * k + k * k].reshape((k, k), order="F")
     return {"mu": mu, "S": S, "A": A}
 
 
@@ -141,13 +132,16 @@ def _hmm_init_rank(X, k, win, ridge):
     Anfangswerte = Median) in k gleich große Gruppen (``cut(rank(vol), k)``),
     daraus :func:`_hmm_init_cl`.
     """
-    X = np.asarray(X, dtype=np.float64)
-    with np.errstate(invalid="ignore"):   # NA am Rand (signalisierendes NaN) ohne Warnung wie in R
-        vol = np.sqrt(_dep._roll_mean(r_rowsums(X * X), win))
-    na = np.isnan(vol)
-    if na.any():
-        vol[na] = _dep._median(vol, na_rm=True)
-    return _hmm_init_cl(X, _dep._cut_n(_dep._rank_avg(vol), k), k, ridge)
+    r = _hmm_init_kern(X, None, k, win, ridge)
+    if r is not None:
+        return r
+    # ohne endliche Volatilität ranken alle Perioden in ihrer Reihenfolge (R rank mit na.last); Klassen cut(1:n, k) seit
+    # 1.6.7 im Kern (research_vec op 58 Art 11); scheitert cut (k < 2), kommt die Meldung von cut wie bisher
+    n = np.asarray(X).shape[0]
+    cl = _dep._dep_rv(11, (), [n, k], n + 1)
+    if cl[n] != 0:
+        _dep._cut_n(np.arange(1.0, n + 1), k)
+    return _hmm_init_cl(X, cl[:n].astype(np.int64), k, ridge)
 
 
 class SimLevHMM(RList):
@@ -173,6 +167,9 @@ class SimLevHMM(RList):
                                       "" if x.get("converged") else " (Grenze erreicht)",
                                       _fmt.sprintf(", %d Startwert(e) verworfen", int(x["n_failed"]))
                                       if int(x.get("n_failed") or 0) > 0 else ""))
+        if x.get("bic_1") is not None:         # seit 1.6.7: Vergleich mit dem Modell ohne Regime
+            lines.append(_fmt.sprintf("  Ohne Regime (ein Zustand): logL %.1f, BIC %.1f%s", float(x["loglik_1"]),
+                                      float(x["bic_1"]), " - nach BIC besser" if x["bic_1"] < x["bic"] else ""))
         lines.append("\nÜbergangsmatrix")
         T = x["transition"]
         lines.append(_fmt.print_matrix(pd.DataFrame(_fmt.r_round(np.asarray(T, dtype=np.float64), 3),
@@ -211,18 +208,24 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
 
     Gauß'sches HMM mit ``k`` Zuständen (eigener Mittelwert und eigene Kovarianzmatrix je Zustand) auf den
     Periodenrenditen der Spalten, geschätzt mit dem Baum-Welch-Algorithmus aus mehreren Startwerten. Die Zustände
-    werden nach Volatilität sortiert (Zustand 1 = ruhigster). Für Handelsregeln und bedingte Analysen sind die
+    werden nach Volatilität sortiert (Zustand 1 = ruhigster; bei mehreren Spalten nach der Wurzel der mittleren
+    Varianz über die Spalten, bei Gleichstand in der Reihenfolge der Schätzung). Für Handelsregeln und bedingte Analysen sind die
     **gefilterten** Wahrscheinlichkeiten maßgeblich - sie nutzen nur Daten bis zum jeweiligen Zeitpunkt;
     geglättete Wahrscheinlichkeiten und der Viterbi-Pfad verwenden die ganze Historie und dienen nur der
     Beschreibung.
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Spalte ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs
+        oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 
     Args:
         data: DataFrame mit Spalte ``date`` (Date oder umwandelbar) und den Kursspalten (Niveaus, keine Renditen);
             fehlende Kurse werden fortgeschrieben. Das Argument ``data`` von ``plot()`` wird nicht verwendet.
         columns: Zeichenvektor der Kursspalten (eine oder mehrere; bei mehreren ein multivariates Modell mit
             Kovarianzmatrix je Zustand).
-        k: Anzahl Zustände (ganze Zahl >= 2, Standard 2); es werden mindestens ``50 * k`` Perioden benötigt.
-            Spalten ohne Schwankung (z. B. konstante Kurse) sind ein Fehler.
+        k: Anzahl Zustände (ganze Zahl >= 2, Standard 2); es werden mindestens ``k * max(50, 5 * d)`` Perioden
+            benötigt (d = Zahl der Spalten; seit 1.7.0, bis 1.6.6 ``50 * k``), sonst Abbruch. Kommen weniger als 10
+            Datenwerte (Perioden mal Spalten) auf einen Parameter, erscheint eine Warnung. Spalten ohne Schwankung (z. B. konstante Kurse) sind ein Fehler.
             Seit 1.6.4 höchstens 10^8.
         frequency: Periodenlänge der Renditen: ``"week"`` (Standard, ISO-Wochen), ``"day"`` oder ``"month"``. Bei
             ``"day"`` entfallen Tage, an denen alle Renditen 0 sind (z. B. fortgeschriebene Wochenenden).
@@ -239,8 +242,8 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
         seed: Startwert (Standard 1) für die zufälligen Startzuordnungen (nur bei ``n_start > 1``). Mit Startwert
             (ganze Zahl, |seed| < 2^53) ist das Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt
             unverändert; mit ``None`` wird genau einmal ein Startwert aus dem Zufallszustand von SimLev gezogen
-            (siehe ``simlev_seed()``), wiederholte Aufrufe liefern dann verschiedene Ergebnisse. ``set.seed()``
-            wirkt nicht.
+            (siehe ``simlev_seed()``), wiederholte Aufrufe liefern dann verschiedene Ergebnisse.
+            ``numpy.random.seed()`` wirkt nicht.
 
     Returns:
         Objekt der Klasse ``SimLevHMM``, eine Liste mit
@@ -256,6 +259,13 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
         - ``columns``, ``k``, ``frequency``: Einstellungen.
         - ``loglik``, ``bic``: Log-Likelihood und BIC zu den gelieferten Parametern (nach dem letzten M-Schritt
           neu berechnet, ebenso ``filtered`` und ``smoothed``).
+        - ``loglik_1``, ``bic_1``: Log-Likelihood und BIC des Modells mit einem Zustand (seit 1.7.0): eine
+          Normalverteilung mit Mittelwert und Kovarianz der Daten (plus Ridge-Zuschlag), d + d(d + 1)/2 Parameter.
+          Ist ``bic_1`` kleiner als ``bic``, erscheint ein Hinweis: nach BIC zeigen die Daten dann keine Regime, die
+          Zustände können Scheinphasen sein.
+        - ``iterations``, ``converged``, ``n_failed``: Baum-Welch-Schritte des gewählten Starts, ob die
+          Abbruchschranke erreicht wurde (seit 1.7.0 auch, wenn sie genau im letzten erlaubten Schritt erfüllt war;
+          sonst Warnung) und Zahl der verworfenen Startwerte.
         - ``initial``: Startverteilung der Zustände (Anteile).
         - ``duration``: erwartete Dauer je Zustand in Perioden, 1 / (1 - p_jj).
         - ``ppy``: Perioden je Jahr, geschätzt als (Anzahl Perioden - 1) / (Zeitspanne in Tagen / 365.25).
@@ -303,7 +313,7 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
         hmm = simlev.regime_hmm(d, "aktien", k=2)
         print(hmm["volatility"])
     """
-    frequency = _dep._match_arg(frequency, ("week", "day", "month"))
+    frequency = _dep._match_arg(frequency, ("week", "day", "month"), "frequency", fn="regime_hmm")
     kv = np.atleast_1d(np.asarray(k, dtype=object))
     ok = (kv.size == 1 and isinstance(kv[0], (int, float, np.integer, np.floating)) and not isinstance(kv[0], (bool, np.bool_))
           and math.isfinite(float(kv[0])) and float(kv[0]) == float(_fmt.r_round(float(kv[0]))) and float(kv[0]) >= 2)
@@ -320,15 +330,21 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
     rd = _dep._dep_returns(data, columns, None, frequency)
     X = rd[columns].to_numpy(dtype=np.float64)
     Tn, d = X.shape
-    if Tn < 50 * k:
-        raise ValueError(chk_msg("m.regime_hmm", Tn, 50 * k))
-    flat = [columns[j] for j in range(d) if r_sd(X[:, j]) == 0]
-    if flat:
-        raise ValueError(chk_msg("c.m_regime_hmm_2", ", ".join("'%s'" % f for f in flat)))
+    # seit 1.6.7 Mindestzahl k * max(50, 5 * Spalten) Perioden (bis 1.6.6 50 * k), Zahl der Parameter und Merker
+    # "weniger als 10 Datenwerte je Parameter" im Kern (hmm_mindest, research_vec op 44 Art 1)
+    mz = _rvec(44, np.zeros(0), [1, Tn, d, k], 3)
+    if Tn < mz[0]:
+        raise ValueError(chk_msg("m.regime_hmm", Tn, int(mz[0])))
+    flach_stop(fn, X, list(columns))              # seit 1.6.7 die eine Prüfung (Standardabweichung <= 1e-10)
+    if mz[2] == 1:
+        _sw.warn(_dep.chk_msg("c.hmm_parameter", fn, int(mz[1]), Tn, d))
     dd = _dep._days(rd["date"].to_numpy())
-    ppy = (Tn - 1) / ((dd[Tn - 1] - dd[0]) / 365.25)
-    ridge = np.eye(d) * (1e-10 + 1e-6 * r_mean([r_var(X[:, j]) for j in range(d)]))
-    win = int(max(4, float(_fmt.r_round(ppy / 12))))
+    ppy = float(_kal_ppy(dd, None, 0))   # seit 1.6.7 im Kern: (Tn - 1) / Spanne in Jahren
+    # ridge diag(1e-10 + 1e-6 mittlere Varianz) und Fenster max(4, round(ppy / 12)) im Kern (hmm_prep, research_vec
+    # op 44; bis 1.6.6 hier); seit 1.6.7 dazu loglik und BIC des Modells mit einem Zustand (Vergleich ohne Regime)
+    pr = _rvec(44, np.ravel(X, order="F"), [Tn, d, ppy], d * d + 3)
+    ridge = pr[:d * d].reshape((d, d), order="F")
+    win = int(pr[d * d])
 
     sl = _dep._sl()
     rs = sl.main_stream(seed, "regime_hmm") if n_start >= 2 else None   # Hauptstrom, nur bei Zufallsstarts
@@ -348,24 +364,34 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
             continue
     if not fits:
         chk_stop("c.m_regime_hmm_3")
-    f = fits[_which_max([fi["ll"] for fi in fits])]
-    converged = bool(int(f["iter"]) < int(max_iter))
+    j = int(_dep._dep_rv(10, [fi["ll"] for fi in fits], (), 1)[0])   # bester Start (which.max) im Kern seit 1.6.7
+    f = fits[j - 1 if j > 0 else None]
+    converged = bool(int(f["abbruch"]) == 1)   # seit 1.6.7 aus dem Abbruchmerker (bis 1.6.6 iter < max_iter)
     if not converged:
-        warnings.warn(_dep.chk_msg("c.hmm_grenze", fn, int(max_iter)))
-    vol = np.array([math.sqrt(r_mean(np.diag(s))) for s in f["S"]])
-    o = np.argsort(vol, kind="stable")
-    A = f["A"][np.ix_(o, o)]
-    mu = f["mu"][o, :]
+        _sw.warn(_dep.chk_msg("c.hmm_grenze", fn, int(max_iter)))
+    # Ordnung nach Volatilität (stabil) und Kennzahlen im Kern (hmm_order, research_vec op 45; bis 1.6.6 hier)
+    xs = [np.ravel(f["mu"], order="F")] + [np.ravel(s, order="F") for s in f["S"]] + \
+        [np.ravel(f["A"], order="F"), np.ravel(f["p0"]), np.ravel(f["smoothed"], order="F")]
+    ho = _rvec(45, np.concatenate(xs), [Tn, d, k, ppy, f["ll"]], k + k * k + 2 * k * d + 3 * k + 1)
+    o = ho[:k].astype(np.int64) - 1
+    h = k + k * k
+    A = ho[k:h].reshape((k, k), order="F")
     S = [f["S"][i] for i in o]
-    lB = f["lB"][:, o]
-    path = _hmm_viterbi(lB, _libm.log(A), _libm.log(f["p0"][o]))
-    npar = k - 1 + k * (k - 1) + k * d + k * d * (d + 1) / 2
+    # Viterbi-Pfad aus lB, log(A) und log(p0) im Kern (seit 1.6.7, op 58 Art 9; NA/NaN: rs.viterbi_na)
+    vo = _dep._dep_rv(9, np.concatenate([np.ravel(f["lB"][:, o], order="F"), np.ravel(A, order="F"),
+                                         np.ravel(f["p0"][o])]), [Tn, k], Tn + 1)
+    if vo[Tn] != 0:
+        chk_stop("rs.viterbi_na", fn)
+    path = vo[:Tn].astype(np.int64)
     zn = ["Z%d" % (j + 1) for j in range(k)]
-    vols = np.vstack([np.sqrt(np.diag(s) * ppy) * 100 for s in S])
+    bic = float(ho[h + 2 * k * d + 2 * k])
+    # seit 1.6.7: Hinweis, wenn das Modell mit einem Zustand nach BIC besser ist
+    if pr[d * d + 2] < bic:
+        _dep.message(chk_msg("c.hmm_ein_zustand", fn, float(pr[d * d + 2]), bic, k))
     out = SimLevHMM()
     out["transition"] = pd.DataFrame(A, index=zn, columns=zn)
-    out["means"] = pd.DataFrame(mu * ppy * 100, index=zn, columns=columns)
-    out["volatility"] = pd.DataFrame(vols, index=zn, columns=columns)
+    out["means"] = pd.DataFrame(ho[h:h + k * d].reshape((k, d), order="F"), index=zn, columns=columns)
+    out["volatility"] = pd.DataFrame(ho[h + k * d:h + 2 * k * d].reshape((k, d), order="F"), index=zn, columns=columns)
     out["correlation"] = [_cov2cor(s) for s in S]
     out["filtered"] = f["filtered"][:, o]
     out["smoothed"] = f["smoothed"][:, o]
@@ -374,13 +400,14 @@ def regime_hmm(data, columns, *, k=2, frequency=("week", "day", "month"), n_star
     out["columns"] = columns
     out["k"] = k
     out["loglik"] = f["ll"]
-    out["bic"] = -2 * f["ll"] + npar * math.log(Tn)
-    out["initial"] = pd.Series(f["p0"][o], index=zn)
-    with np.errstate(divide="ignore"):            # p_jj = 1: Inf ohne Warnung wie R
-        out["duration"] = pd.Series(1 / (1 - np.diag(A)), index=zn)
+    out["bic"] = bic
+    out["loglik_1"] = float(pr[d * d + 1])     # seit 1.6.7
+    out["bic_1"] = float(pr[d * d + 2])
+    out["initial"] = pd.Series(ho[h + 2 * k * d + k:h + 2 * k * d + 2 * k], index=zn)
+    out["duration"] = pd.Series(ho[h + 2 * k * d:h + 2 * k * d + k], index=zn)
     out["frequency"] = frequency
     out["ppy"] = ppy
-    out["share"] = _dep._colmeans(f["smoothed"][:, o])
+    out["share"] = ho[h + 2 * k * d + 2 * k + 1:]
     out["iterations"] = int(f["iter"])          # seit 1.6.5
     out["converged"] = converged
     out["n_failed"] = int(n_failed)
@@ -392,8 +419,10 @@ def regime_states(x, dates, *, type=("filtered", "smoothed", "viterbi"), output=
     """Regime auf einen Tageskalender legen.
 
     Ordnet jedem Tag den Zustand bzw. die Wahrscheinlichkeit zu, die zum Ende der letzten abgeschlossenen Periode
-    (plus ``lag`` Tage) bekannt war. Mit ``type = "filtered"`` (Standard) enthält das Ergebnis keine
-    Zukunftsinformation und kann als Signal oder Bedingung dienen.
+    (plus ``lag`` Tage) bekannt war. Mit ``type = "filtered"`` (Standard) nutzt jeder Wert nur Renditen bis zum jeweiligen Periodenende. Die
+    Parameter des Modells (Mittelwerte, Kovarianzen, Übergangsmatrix) schätzt ``regime_hmm()`` aber aus der ganzen
+    Historie: frei von Zukunftsinformation ist das Ergebnis nur für Tage nach dem Ende der Schätzdaten (für einen
+    Backtest das Modell auf einem früheren Abschnitt schätzen). Bis 1.6.6 versprach die Hilfe das ohne Einschränkung.
 
     Args:
         x: Objekt der Klasse ``SimLevHMM`` aus ``regime_hmm()``.
@@ -411,8 +440,8 @@ def regime_states(x, dates, *, type=("filtered", "smoothed", "viterbi"), output=
             Seit 1.6.4 eine ganze Zahl ≥ 0.
 
     Returns:
-        Vektor mit einem Wert je Datum in ``dates``: ganze Zahlen (Zustand) bzw. Wahrscheinlichkeiten als Anteil;
-        ``NA`` vor dem ersten Periodenende + ``lag``.
+        numpy-Vektor (float) mit einem Wert je Datum in ``dates``: Zahlen 1.0 bis k (Zustand) bzw.
+        Wahrscheinlichkeiten als Anteil; ``NaN`` vor dem ersten Periodenende + ``lag``.
 
     Beispiel::
 
@@ -425,8 +454,8 @@ def regime_states(x, dates, *, type=("filtered", "smoothed", "viterbi"), output=
         hmm = simlev.regime_hmm(d, "aktien", k=2)
         print(pd.Series(simlev.regime_states(hmm, d)).value_counts())
     """
-    type = _dep._match_arg(type, ("filtered", "smoothed", "viterbi"), "type")
-    output = _dep._match_arg(output, ("state", "probability"), "output")
+    type = _dep._match_arg(type, ("filtered", "smoothed", "viterbi"), "type", fn="regime_states")
+    output = _dep._match_arg(output, ("state", "probability"), "output", fn="regime_states")
     fn = "regime_states"                                       # seit 1.6.4 vor der Rechnung
     if not isinstance(x, SimLevHMM):
         _dep.chk_stop("klasse", fn, "x", "regime_hmm()")
@@ -438,28 +467,22 @@ def regime_states(x, dates, *, type=("filtered", "smoothed", "viterbi"), output=
     state_prob = _dep.chk_int1(state_prob, fn, "state_prob", lo=1, hi=x["k"])
     lag = _dep.chk_int1(lag, fn, "lag", lo=0)
     if type != "filtered":
-        warnings.warn(chk_msg("c.m_regime_states"))
+        _sw.warn(chk_msg("c.m_regime_states"))
     src = dates["date"] if isinstance(dates, pd.DataFrame) else dates
     d = _dep._to_date(src, "regime_states: dates")
     P = {"filtered": x["filtered"], "smoothed": x["smoothed"], "viterbi": None}[type]
-    if output == "probability":
-        if P is None:
-            chk_stop("c.m_regime_states_2")
-        v = np.asarray(P, dtype=np.float64)[:, int(state_prob) - 1]
-    elif P is None:
-        v = np.asarray(x["viterbi"], dtype=np.float64)
-    else:
-        # Zustand mit der größten Wahrscheinlichkeit (erster bei Gleichstand wie which.max), NA bei Zeilen mit NaN;
-        # seit 1.6.4 auf der ganzen Matrix (bis 1.6.3 _which_max je Zeile, gleiche Werte)
-        Pm = np.asarray(P, dtype=np.float64)
-        bad = np.isnan(Pm).any(axis=1)
-        v = np.where(bad, _NA, np.argmax(np.where(bad[:, None], 0.0, Pm), axis=1) + 1.0)
-    dv = _dep._days(d)
-    ref = _dep._days(x["dates"]) + lag
-    kk = np.searchsorted(ref, dv, side="right")
-    out = np.where(kk > 0, v[np.maximum(kk, 1) - 1], _NA)
-    out[np.isnan(dv)] = _NA
-    return out
+    if output == "probability" and P is None:
+        chk_stop("c.m_regime_states_2")
+    # Auswahl im Kern (regime_pick, research_vec op 43; bis 1.6.6 hier): Wert der letzten Periode mit Ende + lag <= Tag,
+    # Zustand als erstes Maximum der Zeile (max.col "first"); NA davor und bei fehlendem Datum
+    M = np.asarray(x["viterbi"], dtype=np.float64).reshape(-1, 1) if P is None else np.asarray(P, dtype=np.float64)
+    dv = np.atleast_1d(np.asarray(_dep._days(d), dtype=np.float64))
+    ref = np.asarray(_dep._days(x["dates"]), dtype=np.float64)
+    nd = dv.size
+    art = 1 if (output == "state" and P is not None) else 0
+    r = _rvec(43, np.concatenate([np.ravel(M, order="F"), ref, dv]),
+              [ref.size, M.shape[1], nd, art, int(state_prob) if output == "probability" else 1, lag], nd + 1)
+    return r[:nd].copy()
 
 
 # plot.SimLevHMM (SVG, ``SimLevPlot``) wie Julias ``_plot_method(_plot_hmm, "SimLevHMM")``

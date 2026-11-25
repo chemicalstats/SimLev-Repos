@@ -47,22 +47,12 @@
  * Fuer R stehen hinter allen Namen genau die Aufrufe, die vor der Teilung im Kern
  * standen (geprueft per Disassemblierung).
  *
- * NA vor NaN: Treffen in einer Operation zwei NaN zusammen, haengt die Nutzlast des
- * Ergebnisses in der Hardware davon ab, welcher Operand im Register liegt; das waehlt der
- * Compiler (Operandenreihenfolge, Registerwahl), R, Python und Julia konnten daher
- * verschiedene NaN liefern. Die Engine-Kerne rechnen jede Operation, deren beide
- * Operanden aus Eingaben stammen (also beide NaN sein koennen), ueber simlev_add,
- * simlev_sub, simlev_mul und simlev_div mit der festen Regel:
- *   1. Ist das Ergebnis keine NaN, bleibt es unveraendert (normale Zahlen bitgleich).
- *   2. Sonst hat NA Vorrang: ist ein Operand NA (Nutzlast 1954), ist das Ergebnis dieses
- *      NA, still gemacht (0x7FF80000000007A2; Vorzeichen des Operanden); bei zwei NA das
- *      linke.
- *   3. Sonst das NaN des linken, dann des rechten Operanden (still gemacht), wie die
- *      Hardware bei einem NaN-Operanden.
- *   4. Entsteht die NaN erst in der Operation (Inf - Inf, 0 * Inf, 0 / 0), bleibt die
- *      der Hardware (x86-64: 0xFFF8000000000000).
- * Operationen mit einer Konstanten oder einem stets endlichen Wert brauchen die Regel
- * nicht (bei nur einem NaN-Operanden ist das Ergebnis eindeutig).
+ * Fehlwerte (Kernvertrag Regel 6): ein Gleitkommawert ist eine Zahl (endlich oder +-Inf) oder fehlend
+ * (x != x). Der Kern unterscheidet nicht zwischen NA und NaN und sagt im Inneren kein Bitmuster zu;
+ * Rechenoperationen nach IEEE (ein fehlender Operand ergibt fehlend, ohne Hilfsfunktion je Operation). An der
+ * Grenze zur Sprache setzt sl_na_auslass (slc.h) jedes fehlende double der Ausgabefelder in einem Durchgang auf
+ * genau ein Bitmuster, das stille NaN mit unterem Wort 1954 (0x7FF80000000007A2), das R als NA zeigt (bis 1.6.6
+ * zwei Zustaende mit der Regel "NA vor NaN" ueber simlev_add, simlev_sub, simlev_mul, simlev_div).
  *
  * Gleitkomma: jede Kerndatei bricht bei -ffast-math ab und schaltet das
  * Zusammenziehen von a * b + c zu fma ab (Pragma; unter GCC nur, wo fma ueberhaupt
@@ -80,63 +70,21 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "slc.h"   /* sl_na, sl_na_auslass: Fehlwert und Auslass */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* R's NA_real_ (signalisierendes NaN mit Nutzlast 1954, 0x7FF00000000007A2) */
-static inline double simlev_na_real(void)
-{
-    const uint64_t bits = UINT64_C(0x7FF00000000007A2);
-    double x;
-    memcpy(&x, &bits, sizeof x);
-    return x;
-}
+/* fehlender Wert (sl_na, slc.h: das Bitmuster des Auslasses); im Inneren zaehlt nur x != x (bis 1.6.6 R's
+ * NA_real_ 0x7FF00000000007A2) */
+static inline double simlev_na_real(void) { return sl_na(); }
 #define SIMLEV_NA_REAL (simlev_na_real())
 
-/* NA vor NaN (Regel oben): Hilfen der Engine-Kerne */
-static inline uint64_t simlev_bits_(double x)
-{
-    uint64_t b;
-    memcpy(&b, &x, sizeof b);
-    return b;
-}
-static inline double simlev_quiet_(double x)              /* NaN still machen (Bit 51) */
-{
-    const uint64_t b = simlev_bits_(x) | UINT64_C(0x0008000000000000);
-    double y;
-    memcpy(&y, &b, sizeof y);
-    return y;
-}
-static inline int simlev_is_na(double x)                  /* wie R_IsNA: NaN mit Nutzlast 1954 */
-{
-    return x != x && (uint32_t) simlev_bits_(x) == 1954u;
-}
-static inline double simlev_nan2_(double r, double a, double b)
-{
-    if (r == r) return r;
-    if (simlev_is_na(a)) return simlev_quiet_(a);
-    if (simlev_is_na(b)) return simlev_quiet_(b);
-    if (a != a) return simlev_quiet_(a);
-    if (b != b) return simlev_quiet_(b);
-    return r;
-}
-static inline double simlev_add(double a, double b) { return simlev_nan2_(a + b, a, b); }
-static inline double simlev_sub(double a, double b) { return simlev_nan2_(a - b, a, b); }
-static inline double simlev_mul(double a, double b) { return simlev_nan2_(a * b, a, b); }
-static inline double simlev_div(double a, double b) { return simlev_nan2_(a / b, a, b); }
-
-/* R's min(a, b) bzw. max(a, b) fuer zwei Zahlen (NA vor NaN, sonst das NaN von b, dann a; nicht die Regel von
- * simlev_nan2_) und R's & dreiwertig (0 FALSE, 1 TRUE, 2 NA); seit 1.6.3 hier gemeinsam fuer Tagesengine und
- * Auswertung (vorher je eine Kopie in engine_core_impl.h und evaluate_core_impl.h) */
-static inline double simlev_r_nan2_(double a, double b)
-{
-    if (a != a && simlev_is_na(a)) return a;
-    if (b != b) return b;
-    return a;
-}
-static inline double simlev_r_min2(double a, double b) { return (a != a || b != b) ? simlev_r_nan2_(a, b) : (b < a ? b : a); }
-static inline double simlev_r_max2(double a, double b) { return (a != a || b != b) ? simlev_r_nan2_(a, b) : (b > a ? b : a); }
+/* min(a, b) bzw. max(a, b) zweier Zahlen: fehlend, sobald ein Operand fehlt (sonst wie R's min/max), und R's &
+ * dreiwertig (0 FALSE, 1 TRUE, 2 NA); gemeinsam fuer Tagesengine und Auswertung */
+static inline double simlev_min2(double a, double b) { return (a != a || b != b) ? a + b : (b < a ? b : a); }
+static inline double simlev_max2(double a, double b) { return (a != a || b != b) ? a + b : (b > a ? b : a); }
 static inline int simlev_r_and(int a, int b) { return (a == 0 || b == 0) ? 0 : ((a == 2 || b == 2) ? 2 : 1); }
 
 #ifdef __cplusplus

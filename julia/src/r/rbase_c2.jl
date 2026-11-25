@@ -41,6 +41,54 @@ function _rb_seq_len(from::Float64, to::Float64, n::Int)
     out
 end
 
+"`from:to` wie R (seit 1.6.7): (Code, Werte); Code ≠ 0 wie `SL_SEQ_*` (Werte leer)."
+function _rb_seq_colon(from::Float64, to::Float64)
+    n = Ref{Int64}(0)
+    st = ccall((:sl_r_seq_colon, LIBSLC), Cint, (Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, n, C_NULL)
+    st != 0 && return Int(st), Float64[]
+    out = Vector{Float64}(undef, n[])
+    ccall((:sl_r_seq_colon, LIBSLC), Cint, (Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, n, out)
+    0, out
+end
+
+"`seq.default(from, to, length.out = n)` wie R (seit 1.6.7; from, to endlich)."
+function _rb_seq_out(from::Float64, to::Float64, n::Int)
+    out = Vector{Float64}(undef, max(n, 0))
+    ccall((:sl_r_seq_out, LIBSLC), Cvoid, (Float64, Float64, Int64, Ptr{Float64}), from, to, n, out)
+    out
+end
+
+"`seq.default(from, to, by)` für Float64 wie R (seit 1.6.7): (Code, Werte)."
+function _rb_seq_by(from::Float64, to::Float64, by::Float64)
+    n = Ref{Int64}(0)
+    st = ccall((:sl_r_seq_by, LIBSLC), Cint, (Float64, Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, by, n, C_NULL)
+    st != 0 && return Int(st), Float64[]
+    out = Vector{Float64}(undef, n[])
+    ccall((:sl_r_seq_by, LIBSLC), Cint, (Float64, Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, by, n, out)
+    0, out
+end
+
+"`cut(x, nb - 1)` (Grenzen; seit 1.6.7): (Code wie `SL_CUT_*`, leer, Grenzen)."
+function _rb_cut_n(x::Vector{Float64}, nb::Int, right::Bool, include_lowest::Bool)
+    nb >= 3 || error("interner Fehler: cut_n: weniger als drei Grenzen")
+    br = Vector{Float64}(undef, nb)
+    leer = Ref{Cint}(0)
+    st = ccall((:sl_r_cut_n, LIBSLC), Cint,
+               (Int64, Ptr{Float64}, Int64, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
+               length(x), x, nb, right, include_lowest, br, C_NULL, leer)
+    Int(st), leer[] != 0, br
+end
+
+"`utils::combn(n, k)` als Matrix k × C (Int32, eine Kombination je Spalte; seit 1.6.7): `nothing` jenseits von
+`.Machine\$integer.max` (R: Warnung und Fehler)."
+function _rb_combn(n::Integer, k::Integer)
+    c = ccall((:sl_r_combn, LIBSLC), Int64, (Cint, Cint, Ptr{Int32}), n, k, C_NULL)
+    c < 0 && return nothing
+    out = Matrix{Int32}(undef, k, c)
+    (c > 0 && k > 0) && ccall((:sl_r_combn, LIBSLC), Int64, (Cint, Cint, Ptr{Int32}), n, k, out)
+    out
+end
+
 "`median(x, na.rm)` für Float64 (isint: ganzzahlige Eingabe) → Wert oder nothing (NA)."
 function _rb_median(x::Vector{Float64}, narm::Bool, isint::Bool)
     r = Ref{Float64}(0.0)

@@ -41,6 +41,21 @@ chk_msg <- function(key, ...) {
 # Abbruch mit einem Text der Tabelle eingabe (ohne Aufruf: der Text beginnt mit dem Funktionsnamen)
 chk_stop <- function(key, ...) stop(chk_msg(key, ...), call. = FALSE)
 
+# Reihen ohne Schwankung (seit 1.6.7 eine Pruefung fuer alle Funktionen im Kern, research_vec op 66: Standardabweichung
+# der endlichen Renditen <= 1e-10 je Periode, mindestens zwei Werte): Namen der Spalten von X (Renditen; kurse = TRUE:
+# Kurse, gerechnet auf den einfachen Renditen aufeinanderfolgender endlicher Werte)
+.flach_spalten <- function(X, namen = colnames(X), kurse = FALSE) {
+  X <- as.matrix(X)
+  if (!length(X)) return(character(0))
+  namen[.research_vec(66L, X, c(nrow(X), ncol(X), if (isTRUE(kurse)) 1 else 0), ncol(X)) != 0]
+}
+# Abbruch mit Funktions- und Spaltennamen (Meldung k.flach), wenn eine Spalte ohne Schwankung ist
+.flach_stop <- function(fn, X, namen = colnames(X), kurse = FALSE) {
+  f <- .flach_spalten(X, namen, kurse)
+  if (length(f)) chk_stop("k.flach", fn, paste0("'", f, "'", collapse = ", "))
+  invisible(NULL)
+}
+
 # Zahl in einer Meldung (Bereichsgrenzen, Mindestwerte): format(x, digits = 15)
 chk_fmt <- function(x) format(x, digits = 15)
 
@@ -172,11 +187,21 @@ chk_choice <- function(x, fn, arg, choices, null_ok = FALSE) {
 # einzelnes Datum: Date (endlich) oder Text, den as.Date liest; Ergebnis als Date
 chk_date1 <- function(x, fn, arg, null_ok = FALSE) {
   if (is.null(x) && null_ok) return(invisible(x))
-  d <- if (inherits(x, "Date") && length(x) == 1L) x
-       else if (is.character(x) && length(x) == 1L && !is.na(x)) tryCatch(as.Date(x), error = function(e) NA)
-       else NA
+  # seit 1.6.7 Text nach der Regel von .to_date() (JJJJ-MM-TT oder JJJJ/MM/TT, danach nur das Ende oder eine Uhrzeit; bis
+  # 1.6.6 as.Date: "2020-12-311" galt als 31.12.2020, "05-01-2024" als Jahr 5) und Datum-Uhrzeit als Kalendertag der
+  # eigenen Zeitzone (wie Python und Julia; bis 1.6.6 in R ein Fehler)
+  d <- if (length(x) == 1L && (inherits(x, c("Date", "POSIXt")) || (is.character(x) && !is.na(x))))
+         tryCatch(.to_date(x, arg, strict = FALSE), error = function(e) NA) else NA
   # seit 1.6.5: Tage vor dem 01.01.0001 (-719162) abgelehnt wie in Python (kein Jahr 0)
   if (length(d) != 1L || !is.finite(unclass(d)) || unclass(d) < -719162) chk_stop("datum", fn, arg)
+  invisible(d)
+}
+
+# Datenreihe (Date oder Tage): seit 1.6.7 Tage vor dem 01.01.0001 (-719162) abgelehnt mit der Meldung der Einzeldaten,
+# genannt wird die erste solche Zeile (bis 1.6.6 angenommen); NA prueft der Aufrufer
+chk_tage_ab1 <- function(d, what) {
+  vor <- unclass(d) < -719162
+  if (any(vor, na.rm = TRUE)) chk_stop("datum", what, sprintf("Zeile %d", which(vor)[1L]))
   invisible(d)
 }
 

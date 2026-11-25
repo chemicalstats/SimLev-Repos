@@ -21,7 +21,11 @@ Einheit ab.}
 }
 \value{
 Liste mit \code{a}, \code{b} (DCC-Parameter), \code{loglik}
-(Korrelationsteil der Quasi-Log-Likelihood), \code{correlation} (Matrix
+(Korrelationsteil der Quasi-Log-Likelihood), seit 1.7.0
+\code{loglik_const} (derselbe Teil bei konstanter Korrelation, a = b = 0),
+\code{lr_stat} (\eqn{2 (loglik - loglik_const)}, mindestens 0) und
+\code{p_value} (Naeherung \eqn{e^{-lr\_stat/2}}; klein: die Korrelation
+schwankt), \code{correlation} (Matrix
 Zeit x Paare der bedingten Korrelationen \eqn{R_t}; Spaltennamen wie
 \code{pairs}), \code{pairs} (Paarnamen \code{"A ~ B"}), \code{garch}
 (data.frame je Reihe: \code{series}, \code{alpha}, \code{beta},
@@ -46,6 +50,19 @@ Die Schaetzung ist deterministisch: Den frueheren zufaelligen Rueckfall der
 GARCH-Stufe (gosolnp mit Startwert aus der Uhrzeit) gibt es nicht mehr; die
 GARCH-Stufe meldet \code{method = "ml"} statt \code{"rugarch"}/\code{"optim"}
 (seit 1.0.0).
+}
+\details{
+Seit 1.7.0 mit Startraster: Die Likelihood hat oft mehrere lokale Maxima.
+Nach der Schaetzung vom bisherigen Start (a = 0.03, a + b = 0.98) wird sie
+auf einem Raster (a in 0.01, 0.03, 0.05, 0.1, 0.2, 0.3; b in 0.5, 0.7,
+0.8, 0.9, 0.95, 0.97; a + b < 0.999) ausgewertet; ist ein Rasterpunkt
+besser, folgt eine zweite Schaetzung von dort und das bessere Ergebnis
+zaehlt (sonst bleibt die Schaetzung unveraendert). Dazu der Vergleich mit
+konstanter Korrelation (a = b = 0, \eqn{R_t = \bar Q}): Likelihood-Quotient
+\eqn{LR = 2 (\ell - \ell_0)} und p-Wert \eqn{P(\chi^2_2 > LR) = e^{-LR/2}}.
+Der p-Wert ist eine Naeherung: Unter a = 0 ist b nicht bestimmt. Bei a nahe
+0 (Korrelation praktisch konstant) haengt die Likelihood kaum von b ab; b
+streut dann stark und ist nicht zu deuten.
 }
 \examples{
 set.seed(1); n <- 500

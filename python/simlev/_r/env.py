@@ -9,18 +9,18 @@ Funktion liest die Umgebung bei jedem Aufruf neu; wann gelesen wird, bestimmt de
 |---|---|---|
 | ``SIMLEV_COLLATE`` | Sortierung: ``icu:<Locale>`` (``icu:root`` wie R unter C.UTF-8) oder ``C`` (Bytes) | Nutzer |
 | ``SIMLEV_ICU`` | Pfad zur ICU-Bibliothek (``libicui18n``) | Nutzer |
-| ``SIMLEV_LAX_NA`` | ``1``: NA = NaN im Vergleich mit den Referenzfällen | Prüfung |
 | ``SIMLEV_STRICT_ZERO`` | ``0``: −0 = +0 im Vergleich mit den Referenzfällen | Prüfung |
 
 Seit 1.0.0 entfallen ``SIMLEV_NO_EXT`` (die C-Erweiterung ist
 Pflicht, es gibt keine reinen Python-Kerne mehr), ``SIMLEV_LAPACK`` (keine System-LAPACK) und
 ``SIMLEV_R_SYS_TIME`` (feste Uhr für gosolnp), ``SIMLEV_LEGACY_TESTS`` (Tests neu aufgebaut, wirkte nicht mehr),
 seit 1.4.2 ``SIMLEV_GOLDEN_DIR`` und ``SIMLEV_MODULE_DIR`` (Ordner der Fälle bis 1.4.0; die Tests lesen ``SIMLEV_FAELLE_DIR``).
-Seit 1.6.3 ohne die Tabelle ``SWITCHES`` (ohne Leser; die Tabelle oben ist die Übersicht).
+Seit 1.6.3 ohne die Tabelle ``SWITCHES`` (ohne Leser; die Tabelle oben ist die Übersicht). Seit 1.6.7 entfällt
+``SIMLEV_LAX_NA`` (fehlende Werte sind ein Zustand, die Vergleiche setzen NA = NaN immer).
 """
 import os
 
-__all__ = ["collate", "icu_path", "lax_na", "strict_zero", "set_collate_default"]
+__all__ = ["collate", "icu_path", "strict_zero", "set_collate_default"]
 
 # ── Nutzer ──────────────────────────────────────────────────────────────────
 
@@ -35,11 +35,6 @@ def icu_path():
 
 
 # ── Prüfung ─────────────────────────────────────────────────────────────────
-
-def lax_na():
-    """``SIMLEV_LAX_NA=1``: NA und NaN im Vergleich gleich (Voreinstellung: unterschieden)."""
-    return os.environ.get("SIMLEV_LAX_NA", "0") == "1"
-
 
 def strict_zero():
     """``SIMLEV_STRICT_ZERO`` ungleich ``0``: Vorzeichen der Null wird verglichen (Voreinstellung)."""

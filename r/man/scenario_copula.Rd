@@ -117,7 +117,10 @@ dann von der Gauss-Copula kaum zu unterscheiden). Bei einer Anlage in
 werden deren Werte gemeinsam aus der Copula gezogen und nur Ziehungen
 behalten, die in allen Baendern liegen (Verwerfungsverfahren, exakt
 bedingt; bei einer gemeinsamen Trefferquote, die nach 5e7 Ziehungen keine
-\code{n} Treffer liefert, bricht die Funktion ab).
+\code{n} Treffer liefert, bricht die Funktion ab; seit 1.7.0 schon frueher,
+sobald die bisherige Trefferquote auch mit einem Zuschlag von rund fuenf
+Standardabweichungen keine \code{n} Treffer bis 5e7 Ziehungen erwarten
+laesst).
 
 Seit 1.6.6 (neuer Weg mit \code{families}, \code{structure} oder
 \code{copula}): Paar- bzw. Vine-Copula aus \code{\link[=copula_vine_fit]{copula_vine_fit()}}, Simulation
@@ -131,6 +134,10 @@ Ziehung wird verworfen, sobald eine ihr Band verfehlt (exakt bedingt;
 Obergrenze 5e7 Ziehungen wie oben, Hinweis bei mehr als 100 Ziehungen je
 Szenario). Ohne die neuen Angaben rechnet die Funktion Bit fuer Bit wie bis
 1.6.5.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Anlage ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs oder
+Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 }
 \examples{
 set.seed(1); n <- 3 * 365

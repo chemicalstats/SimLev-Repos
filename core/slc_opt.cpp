@@ -66,11 +66,16 @@
  * Prüforakel: R 4.3.3 optim (Nelder-Mead, BFGS, L-BFGS-B) als Black Box.
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 #include "slc_opt.h"
 
 #include <float.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto OPT_GTOL_STD = 1e-8;
+
 
 /* ── Verfahrensparameter ───────────────────────────────────────────────── */
 
@@ -207,7 +212,7 @@ void sl_opt_ctrl_default(sl_opt_ctrl *c, int method)
     c->maxit = (method == SL_OPT_NM) ? 0 : 100;
     c->maxfev = (method == SL_OPT_NM) ? 500 : 0;
     c->reltol = OPT_SQRTEPS;
-    c->gtol = 1e-8;
+    c->gtol = OPT_GTOL_STD;
     c->xtol = OPT_EPS;
     c->fnscale = 1.0;
     c->parscale = NULL;
@@ -851,7 +856,7 @@ static void nm_accept(W *w, const double *v, double fv)
 static int run_nm(sl_ctx *cx, W *w)
 {
     int n = w->n, i, k;
-    double *x1, *xw, rt, span, dia, t;
+    double *x1, *xw, rt, span, dia;
     PT_BEGIN
     ASK_F(1, w->x);
     if (!isfinite(w->h[H_LASTF])) return fail(cx, w, SL_ENONFINITE, "Zielfunktion am Startwert nicht endlich");
@@ -879,9 +884,9 @@ iter_top:
     if (HI_(H_MAXIT) > 0 && HI_(H_ITER) >= HI_(H_MAXIT)) return finish(w, SL_OPT_MAXIT, SL_WHY_MAXIT);
     /* Schwerpunkt der besten n Ecken, Spiegelpunkt */
     for (i = 0; i < n; i++) {
-        t = 0.0;
-        for (k = 0; k < n; k++) t += VTX(w, k)[i];
-        w->xc[i] = t / n;
+        slc_sum ts = 0.0;
+        for (k = 0; k < n; k++) ts += VTX(w, k)[i];
+        w->xc[i] = ts / n;
     }
     xw = VTX(w, n);
     for (i = 0; i < n; i++) w->xr[i] = w->xc[i] + NM_RHO * (w->xc[i] - xw[i]);

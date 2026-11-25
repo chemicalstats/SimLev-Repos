@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from collections.abc import Mapping
 
 import numpy as np
@@ -21,20 +22,20 @@ import pandas as pd
 
 from ._r import fmt as _fmt
 from ._r.fmt import NA_REAL
-from ._r import libm as _libm
 from . import _lib as _sl
 from ._r.rlist import RList
 from ._r.stats_sort import _warn as _rwarn
 from . import _dependence_core as _dcore
-from ._r.rnum import r_mean, r_sd, r_sum
-from .deep_analysis import (
-    _ext, _fill_na, _is_num_scalar, _key_month, _key_year, _last_of_key, _mean_lgl,
-    _sp, _stats, _to_date_days,
-)
+from ._signals_core import research_vec as _rvec
+from ._r.rnum import r_sum
+from .deep_analysis import _ext, _is_num_scalar, _sp, _to_date_days
+from . import _ext as _cx
+from ._util import _kal_ppy
 from .svg import _AnaSvg, _ana_hline, _ana_legend, _ana_panel, _ana_ramp, _ana_rect, _ana_svg_done
 from ._util import _num_col
 from ._util import _dates as _u_dates, _message
 from ._r.rnum import r_median
+from .signals import _tsp_rv   # seit 1.6.7: übrige Rechnungen im Kern (research_vec op 62)
 from ._pruefen import (chk_cols, chk_df, chk_int1, chk_max, chk_name1, chk_nofactor, chk_num1, chk_range_text,
                        chk_stop, chk_msg)
 from ._pruefen import SL_MAX_GITTER, SL_MAX_JAHRE, SL_MAX_N, SL_MAX_TAGE, chk_jahre  # seit 1.6.4
@@ -139,11 +140,9 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
             tg.setdefault(k, float(v))
     n = len(data)
     dd = _to_date_days(data["date"], "series_shift_return: data$date") if "date" in names else None
-    if dd is not None:
-        o = np.argsort(np.where(np.isnan(dd), np.inf, dd), kind="stable")
-        o = np.concatenate([o[~np.isnan(dd[o])], o[np.isnan(dd[o])]])
-    else:
-        o = np.arange(n)
+    # seit 1.6.7 order() im Kern (research_vec op 58 Art 12; 1-basiert)
+    from .dependence import _dep_rv
+    o = _dep_rv(12, dd, [], n) if dd is not None else np.arange(1, n + 1)
     if type == "prices" and dd is not None:
         vals = ["NA" if math.isnan(v) else v for v in dd.tolist()]
         if len(set(vals)) < len(vals):
@@ -165,30 +164,21 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
     if ppy is None and dd is not None and not span > 0:
         chk_stop("b1.ssr_kurz", fn)
     # seit 1.6.5: n - 1 Abstände auch bei Renditen (bis 1.6.4 n Renditen auf n - 1 Abstände)
+    # seit 1.6.7: ppy im Kern (sl_kal_ppy, (n - 1) / Spanne der vorhandenen Daten in Jahren)
     if ppy is None:
-        ppy = float(np.float64(n - 1) / np.float64(span / 365.25)) if dd is not None else 252.0
+        ppy = float(_kal_ppy(dd, None, 3)) if dd is not None else 252.0
     ppy = float(ppy)
     out = data.copy()
     shift = {}
+    oo = np.ascontiguousarray(np.asarray(o, dtype=np.int64)) if type == "prices" else None
     for k in columns:
-        v = _num_col(data[k])
-        if type == "returns":
-            g_hist = r_mean(_libm.log(v), na_rm=True)
-        else:
-            # seit 1.6.5: mittlere Log-Rendite aus erstem und letztem vorhandenen Kurs über ihren Zeilenabstand
-            vo = v[o]
-            okp = np.flatnonzero(~np.isnan(vo))
-            a_, b_ = int(okp[0]), int(okp[-1])
-            g_hist = (float(_libm.log(vo[b_])) - float(_libm.log(vo[a_]))) / (b_ - a_)
-        g_tgt = float(_libm.log1p(tg[k] / 100)) / ppy
-        delta = g_tgt - g_hist
-        if type == "returns":
-            out[k] = v * float(_libm.exp(delta))
-        else:
-            pos = np.zeros(n, dtype=np.float64)
-            pos[o] = np.arange(1, n + 1, dtype=np.float64)
-            out[k] = v * _libm.exp(delta * (pos - 1))
-        shift[k] = 100 * float(_libm.expm1(delta * ppy))
+        # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_shift): mittlere Log-Rendite (Renditen: Mittel der
+        # Logarithmen; Kurse seit 1.6.5 aus erstem und letztem vorhandenen Kurs in Zeitfolge über ihren Abstand),
+        # Verschiebung je Zeile bzw. als Trend nach Zeitfolge, shift = 100 expm1(delta ppy)
+        v = np.ascontiguousarray(_num_col(data[k]), dtype=np.float64)
+        res = np.empty(n)
+        shift[k] = _cx.slc_ret_shift(v, 0 if type == "returns" else 1, oo, float(tg[k]), ppy, res)
+        out[k] = res
     out.attrs["shift"] = pd.Series([shift[k] for k in dict.fromkeys(columns)], index=list(dict.fromkeys(columns)),
                                    dtype=np.float64)
     return out
@@ -198,47 +188,57 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
 # Periodenrenditen
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _period_keys(d, frequency):
-    if frequency == "month":
-        return _key_month(d)
-    if frequency == "quarter":
-        ym = _key_month(d)
-        return ["%s %d" % (k[:4], (int(k[5:7]) - 1) // 3) for k in ym]
-    return _key_year(d)
-
-
 def _period_gross(df, columns, frequency, fn=None, land=None):
     """Periodenrenditen (brutto) aus Kursreihen, ``.period_gross``; ``DataFrame`` Perioden x Spalten. Mit ``fn``
     (seit 1.6.4): Spalte ``date`` aufsteigend und ohne NA, sonst Meldung."""
     columns = [columns] if isinstance(columns, str) else list(columns)
+    if fn is not None:   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert
+        from .data_prep import _sl_sort_date
+        df = _sl_sort_date(df, fn)
     d = _to_date_days(df["date"], "data$date")
     if fn is not None:
         _wd()._e3_dates_sorted(d, fn, land)
-    key = _period_keys(d, frequency)
-    end = _last_of_key(key)
-    V = np.column_stack([_fill_na(_num_col(df[k]),
-                                  "locf", keep_leading=True)[end] for k in columns]) if columns else np.zeros((len(end), 0))
-    de = np.asarray(d)[end]
-    # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
+    n, nc = len(d), len(columns)
+    X = np.empty((n, nc), order="F")
     for j, k in enumerate(columns):
-        _wd()._wd_check_level(V[:, j], _fmt_days(de), k, fn if fn is not None else "portfolio_returns")
-    G = V[1:, :] / V[:-1, :]
+        X[:, j] = _num_col(df[k])
+    # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_period_gross): letzte Zeile je Kalenderperiode, Fortschreiben
+    # (führende Lücken bleiben), Prüfung der Periodenkurse, Quotienten, Perioden über eine Lücke, vollständige Zeilen
+    cap = max(n, 1)
+    end = np.empty(cap, dtype=np.int64)
+    G = np.empty(cap * max(nc, 1))
+    lk = np.zeros(max(nc, 1), dtype=np.int64)
+    # seit 1.6.7 keine Rendite über eine Nahtstelle der Episoden von regime_subset() (Hinweis)
+    from .dependence import _sl_abschnitt, _sl_grenze
+    grenze = _sl_grenze(_sl_abschnitt(df))
+    ne, nr, code, bc, br, gn, gf = _cx.slc_ret_period_gross(
+        np.ascontiguousarray(d, dtype=np.float64), ("month", "quarter", "year").index(frequency) + 2,
+        np.ascontiguousarray(X.ravel(order="F")), nc, end, G, lk[:nc], grenze)
+    de = np.asarray(d, dtype=np.float64)[end[:ne] - 1]
+    fnm = fn if fn is not None else "portfolio_returns"
+    # seit 1.6.5: verwendete Periodenkurse endlich und > 0, sonst Fehler mit Spalte und Datum
+    if code == 1:
+        chk_stop("b1.niveau", fnm, columns[bc - 1], _fmt_days(de[[br - 1]])[0])
     # seit 1.6.5: Rendite über eine fehlende Periode entfällt, mit Hinweis
-    ym = [str(s) for s in _key_month(de)]
-    yy = np.array([int(s[:4]) for s in ym], dtype=np.int64)
-    mm = np.array([int(s[5:7]) - 1 for s in ym], dtype=np.int64)
-    pn = yy if frequency == "year" else (yy * 4 + mm // 3 if frequency == "quarter" else yy * 12 + mm)
-    gap = np.flatnonzero(np.diff(pn) > 1)
-    if len(gap):
-        ds = _fmt_days(de)
-        _message(chk_msg("b1.periode_luecke", fn if fn is not None else "portfolio_returns",
-                         int((np.diff(pn)[gap] - 1).sum()), "" if land is None else " im Datensatz '%s'" % land,
-                         ds[gap[0]], ds[gap[0] + 1]))
-        keep = np.ones(G.shape[0], dtype=bool)
-        keep[gap] = False
-        G = G[keep, :]
-    ok = ~np.isnan(G).any(axis=1)
-    return pd.DataFrame(G[ok, :], columns=columns)
+    if gf > 0:
+        ds = _fmt_days(de[[gf - 1, gf]])
+        _message(chk_msg("b1.periode_luecke", fnm, int(gn), "" if land is None else " im Datensatz '%s'" % land,
+                         ds[0], ds[1]))
+    # seit 1.6.7 Lückenregel: Renditen in und aus Perioden ohne eigenen Kurs entfallen (Hinweis je Spalte); angebrochene
+    # Randperioden wie bisher mit Hinweis (R .period_gross)
+    wo = "" if land is None else " im Datensatz '%s'" % land
+    for j in range(nc):
+        if lk[j] > 0:
+            _message(chk_msg("kal.luecke_periode", fnm, columns[j], wo, int(lk[j])))
+    d0 = np.asarray(d, dtype=np.float64)
+    if de.size >= 3 and np.isfinite(de).all() and np.isfinite(d0[0]):
+        sp = np.diff(de)
+        h = float(np.sum(sp)) / sp.size / 2
+        if de[0] - d0[0] >= h:
+            _message(chk_msg("kal.rand_erste", fnm, _fmt_days(de[[0]])[0], wo))
+        if sp[-1] < h:
+            _message(chk_msg("kal.rand_letzte", fnm, _fmt_days(de[[-1]])[0], wo))
+    return pd.DataFrame(G[:nr * nc].reshape((nr, nc), order="F").copy(), columns=columns)
 
 
 def _fmt_days(days):
@@ -299,15 +299,21 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
             Monate. Seit 1.6.4 höchstens 100 Jahre (100 Jahre, 400 Quartale bzw. 1200 Monate).
         country_weights: Numerischer Vektor der Ziehungswahrscheinlichkeiten je Land in der Reihenfolge von
             ``datasets`` (wird auf Summe 1 normiert). ``None`` (Standard) = alle Länder gleich wahrscheinlich.
+            Gezogen wird je Block zuerst ein Land, dann eine Startzeile darin; ohne Angabe liefert daher ein Land
+            mit kurzer Historie so viele Perioden wie eines mit langer. Anarkulova, Cederburg und O'Doherty ziehen
+            aus allen Länder-Perioden (lange Historien zählen mehr); das bildet ``country_weights`` proportional zur
+            Zahl der Perioden je Land nach.
         target: Optional Renditeannahmen in Prozent p. a. (geometrisch): Skalar für alle ``columns`` oder
-            benannter Vektor je Spalte. Die Verschiebung wird über die gepoolten Renditen aller Länder bestimmt
-            und für alle Länder gleich angewendet (wie ``series_shift_return()``). ``None`` (Standard) =
-            historische Renditen.
+            benannter Vektor je Spalte. Die Verschiebung wird für alle Länder gleich angewendet (wie
+            ``series_shift_return()``); seit 1.7.0 so, dass die erwartete Log-Rendite der Ziehung das Ziel trifft
+            (Mittel je Land, gewichtet mit den Ziehungswahrscheinlichkeiten der Länder; bis 1.6.6 das Mittel aller
+            Zeilen, das bei ungleich langen Historien oder mit ``country_weights`` das Ziel verfehlte). ``None``
+            (Standard) = historische Renditen.
             Benannt auch für die Spalte aus inflation (seit 1.6.4 dokumentiert).
         seed: Startwert der Ziehung (Standard ``None``). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das
             Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau
             einmal ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte
-            Aufrufe liefern dann verschiedene Ergebnisse. ``set.seed()`` wirkt nicht.
+            Aufrufe liefern dann verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
 
     Eingaben (seit 1.6.4): je Land eine Tabelle mit aufsteigender Spalte ``date`` ohne NA und den Zahlenspalten
     aus ``columns`` (und ``inflation``); ``n`` ganze Zahl >= 1; ``years`` ganze Zahl von 1 bis 100; ``L``
@@ -417,6 +423,7 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
     if any(g.shape[0] < 2 for g in G):
         chk_stop("rs.land_kurz", fn)
     ci = {c: i for i, c in reversed(list(enumerate(cols)))}
+    Gall = np.asfortranarray(np.vstack(G))                        # alle Länder untereinander
     if target is not None:
         tv, tn = _numvals(target)
         tv = _as_num(tv)
@@ -424,38 +431,41 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
             tg = [(c, float(tv[0])) for c in columns]
         else:
             tg = list(zip(tn, tv.tolist())) if tn is not None else []
+        # seit 1.6.7 im Kern (sl_ret_target, Regel 1): Verschiebung um log1p(target / 100) / ppy - erwartete
+        # Log-Rendite der Ziehung (Mittel je Land mit den Ziehungsgewichten; bis 1.6.6 Mittel aller Zeilen)
+        lens = np.array([len(g_) for g_ in G], dtype=np.int64)
+        cwv = None if country_weights is None else np.ascontiguousarray(np.asarray(country_weights, dtype=np.float64).ravel())
         for k, t in tg:
-            j = ci[k]
-            all_lr = np.concatenate([_libm.log(g[:, j]) for g in G])
-            delta = float(_libm.log1p(t / 100)) / ppy - r_mean(all_lr)
-            ed = float(_libm.exp(delta))
-            for g in G:
-                g[:, j] = g[:, j] * ed
-    if L is None:
-        L = 10 * ppy
-    L = float(L)
-    nper = int(years * ppy) if periods is None else int(periods)
+            g = np.ascontiguousarray(Gall[:, ci[k]])
+            _cx.slc_ret_target(g, float(t), float(ppy), lens, cwv)
+            Gall[:, ci[k]] = g
+    # seit 1.6.7 im Kern (research_vec op 62 Art 4): L (Standard 10 ppy), Pfadlänge, Ländergewichte / Summe
     nc = len(G)
-    cw = np.repeat(1 / nc, nc) if country_weights is None else np.asarray(country_weights, dtype=np.float64).ravel()
-    cw = cw / r_sum(cw)
+    lp = _tsp_rv(4, [] if country_weights is None else np.asarray(country_weights, dtype=np.float64).ravel(),
+                 [nc, years, ppy, math.nan if periods is None else periods, math.nan if L is None else L], nc + 2)
+    L = float(lp[0])
+    nper = int(lp[1])
+    cw = np.array(lp[2:])
     nrs = [g.shape[0] for g in G]
 
     # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Länge
     # 1 + rgeom(1 / L) und Startzeile, dieselben Züge in derselben Reihenfolge wie bis 1.6.4 die Schleife hier
     ctry, row = _sl.pooled_draw(nrs, cw, L, nper, int(n), stream=_sl.main_stream(seed, "bootstrap_pooled"))  # Hauptstrom
-    Gall = np.vstack(G)
-    off = np.concatenate([[0], np.cumsum(nrs)])[:nc]
-    gi = off[ctry - 1] + row
-    A = {k: Gall[gi - 1, j].reshape(nper, int(n)) for k, j in ((c, ci[c]) for c in dict.fromkeys(cols))}
-    if weights is None:
-        wn, wv = list(columns), np.repeat(1 / len(columns), len(columns))
-    else:
-        wn, wv = weights
-        wv = wv / r_sum(wv)
-    Rp = None
-    for k, wk in zip(wn, wv):
-        term = wk * A[k]
-        Rp = term if Rp is None else Rp + term
+    off = np.concatenate([[0], np.cumsum(nrs)])[:nc].astype(np.int64)
+    # seit 1.6.7 im Kern (sl_ret_pooled): Zeile off[Land] + Zeile je Periode und Pfad, Mischung mit w / sum(w) (ohne
+    # weights gleich) als Summe von links
+    shp = np.shape(ctry)
+    land = np.ascontiguousarray(np.asarray(ctry, dtype=np.float64).ravel())
+    N, ntot, ncol = land.size, Gall.shape[0], Gall.shape[1]
+    wn, wv = (list(columns), None) if weights is None else weights
+    Aall = np.empty(N * ncol)
+    Rp = np.empty(N)
+    _cx.slc_ret_pooled(np.ascontiguousarray(Gall.ravel(order="F")), ntot, land,
+                       np.ascontiguousarray(np.asarray(row, dtype=np.float64).ravel()), off,
+                       np.asarray([ci[k] + 1 for k in wn], dtype=np.int32),
+                       None if wv is None else np.ascontiguousarray(wv, dtype=np.float64), Aall, Rp)
+    A = {k: Aall[N * j:N * (j + 1)].reshape(shp).reshape(nper, int(n)) for k, j in ((c, ci[c]) for c in dict.fromkeys(cols))}
+    Rp = Rp.reshape(shp).reshape(nper, int(n))
     Inf_m = A[inflation] if inflation is not None else np.ones((nper, int(n)))
     # Länder je Periode und Pfad als Namen (seit 1.6.3 über die Codes, dieselben Textobjekte, ohne Schleife je Zelle)
     cmat = np.array(ctry_names, dtype=object)[ctry - 1]
@@ -468,12 +478,6 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
 # ═══════════════════════════════════════════════════════════════════════════
 # portfolio_returns
 # ═══════════════════════════════════════════════════════════════════════════
-
-def _dgemv_n(A, x):
-    """``A %m% x`` (Matrix mal Vektor) wie R (slc-Matrixprodukt)."""
-    r = _sl.matmul(A, x.reshape(-1, 1))
-    return np.asarray(r.to_numpy() if isinstance(r, pd.DataFrame) else r, dtype=np.float64).ravel()
-
 
 def portfolio_returns(data, candidates, *, frequency=("year", "quarter", "month")):
     """Periodenrenditen von Kandidaten-Portfolios (feste Gewichte, Rebalancing je Periode).
@@ -542,13 +546,15 @@ def portfolio_returns(data, candidates, *, frequency=("year", "quarter", "month"
         W._e3_numcol(data, k, fn)
     W._e3_datecol(data, fn)
     G = _period_gross(data, a, frequency, fn)
-    Gm = G.to_numpy(dtype=np.float64)
-    cols = []
-    for wn, wv in ws:
-        sub = np.column_stack([Gm[:, a.index(k)] for k in wn]) if wn else np.zeros((Gm.shape[0], 0))
-        cols.append(_dgemv_n(sub, wv / r_sum(wv)))
-    M = np.column_stack(cols) if cols else np.zeros((Gm.shape[0], 0))
-    return pd.DataFrame(M, columns=cnames)
+    Gm = np.asfortranarray(G.to_numpy(dtype=np.float64))
+    # seit 1.6.7 im Kern (sl_ret_portfolio): je Kandidat G[, names(w)] %m% (w / sum(w))
+    nr = Gm.shape[0]
+    M = np.empty(nr * len(ws))
+    _cx.slc_ret_portfolio(np.ascontiguousarray(Gm.ravel(order="F")), nr, len(a),
+                          np.asarray([len(wn) for wn, _ in ws], dtype=np.int64),
+                          np.asarray([a.index(k) + 1 for wn, _ in ws for k in wn], dtype=np.int32),
+                          np.ascontiguousarray(np.concatenate([np.asarray(wv, dtype=np.float64) for _, wv in ws])), M)
+    return pd.DataFrame(M.reshape((nr, len(ws)), order="F"), columns=cnames)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -590,7 +596,7 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
         seed: Startwert für die Vorwärtssimulation (Standard ``None``). Mit Startwert (ganze Zahl, |seed| < 2^53)
             ist das Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit ``None``
             wird genau einmal ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``),
-            wiederholte Aufrufe liefern dann verschiedene Ergebnisse. ``set.seed()`` wirkt nicht.
+            wiederholte Aufrufe liefern dann verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
 
     Eingaben (seit 1.6.4): ``n_grid`` und ``n_sim`` sind ganze Zahlen.
 
@@ -599,7 +605,8 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
 
         - ``probability``: Zielwahrscheinlichkeit der gefundenen Politik als Anteil (0.8 = 80 Prozent):
           Erfolgsquote der Vorwärtssimulation (``mean(simulation["success"])``, siehe Details, Verzerrung).
-        - ``probability_se``: Standardfehler von ``probability`` (Anteil, aus ``n_sim``).
+        - ``probability_se``: Simulationsfehler (Standardfehler der Vorwärtssimulation) von ``probability``
+          (Anteil, aus ``n_sim``).
         - ``probability_dp``: Wert der dynamischen Programmierung (Anteil; Näherung, meist über dem Optimum).
         - ``static``: Benannter Vektor: Zielwahrscheinlichkeit (Anteil), wenn durchgehend derselbe Kandidat
           gehalten wird.
@@ -623,6 +630,15 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
         darunter, gilt der Pfad als gescheitert. Bei Gleichstand (Unterschied unter 1e-9) wählt die Politik den
         Kandidaten mit der geringsten Streuung der Log-Renditen. Die Vorwärtssimulation wendet die Politik auf
         ``n_sim`` zufällige Pfade an (Kandidat des nächstniedrigeren Rasterpunkts des Vermögens vor der Zahlung).
+
+        Seit 1.7.0: Folgt einer Einzahlung später eine Entnahme (etwa erst sparen, dann entnehmen), reicht das Raster
+        bis 20 x max(``goal``, ``start_value``, Summe der Entnahmen), und über dem Raster gilt der Wert am oberen
+        Rand. Bis 1.6.6 galt ein Vermögen über 20 x max(``goal``, ``start_value``) stets als Erfolg, auch wenn die
+        späteren Entnahmen es aufzehrten (Proben: bis 100 % statt 0 bis 43 %). Reine Spar- und reine Entnahmepläne
+        rechnen wie bisher. ``probability_se`` ist nur der Simulationsfehler der Vorwärtssimulation (aus ``n_sim``),
+        nicht die Unsicherheit aus den Daten: Beruht ``returns`` auf wenigen Jahren, streut die Zielwahrscheinlichkeit
+        viel stärker (ein Bootstrap von 19 Jahreszeilen um etwa 30 Prozentpunkte). Bei weniger als 100 Szenariozeilen
+        warnt die Funktion.
 
         Verzerrung: Der DP-Wert (``probability_dp``) ist eine Näherung des Optimums und liegt typischerweise
         darüber, weil die interpolierte Wertfunktion die Zielstufe zwischen den Rasterpunkten glättet und das
@@ -699,27 +715,22 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
     cn = cn0 if cn0 is not None else ["P%d" % (j + 1) for j in range(K)]
     cvf = _as_num(cv)
     cf = np.array([cvf[i % len(cvf)] for i in range(horizon)], dtype=np.float64)
-    wmax = max(goal, start_value) * 20
-    pos = [v for v in (goal, start_value) if v > 0]
-    wmin = max(1e-6, min(pos) / 1000)
-    lg = _stats("seq_len_out")(float(_libm.log(wmin)), float(_libm.log(wmax)), int(math.ceil(n_grid)))
-    pts = list(_libm.exp(np.asarray(lg, dtype=np.float64)))
-    # seit 1.6.5: Rasterpunkte relativ näher als 1e-12 an Ziel oder Startwert entfallen
-    ex = ([goal] if goal > 0 else []) + [start_value]
-    pts = [v for v in pts if not any(v != e and abs(v - e) <= 1e-12 * e for e in ex)]
-    if goal > 0:
-        pts.append(goal)
-    pts.append(start_value)
-    grid = np.array(sorted(set(float(p) for p in pts)), dtype=np.float64)
-    ng = len(grid)
-    lgrid = _libm.log(grid)
+    # Raster und Rangfolge im Kern (core/research_core_impl.h, goal_grid; bis 1.6.6 hier): Ziel und Startwert als
+    # exakte Rasterpunkte, seit 1.6.5 ohne Rasterpunkte relativ näher als 1e-12 daneben
+    ngr = int(math.ceil(n_grid))
+    # seit 1.6.7 mit den Zahlungen: folgt einer Einzahlung später eine Entnahme, reicht das Raster bis 20 max(goal,
+    # start, Summe der Entnahmen) und über ihm gilt der Wert am oberen Rand (bis 1.6.6 1); letzter Wert: 1 = weniger
+    # als 100 Szenariozeilen
+    gg = _rvec(46, np.concatenate((np.ravel(R, order="F"), cf)), [S, K, start_value, goal, ngr, 0, horizon],
+               3 + ngr + 2 + K + 1)
+    wmin, wmax, ng = float(gg[0]), float(gg[1]), int(gg[2])
+    grid = np.array(gg[3:3 + ng], dtype=np.float64)
+    risk_rank = gg[3 + ngr + 2:3 + ngr + 2 + K]
+    if gg[-1] == 1:
+        _sw.warn(chk_msg("m.goal_zeilen", S))
 
     # Rückwärtsrekursion im Kern (core/research_core_impl.h, goal_dp; bis 1.4.3 hier in Python); Gleichstand
     # (innerhalb 1e-9): Kandidat mit der geringsten Streuung der Log-Renditen
-    lr = _libm.log(np.maximum(R, 1e-300))
-    sds = np.array([r_sd(lr[:, j]) for j in range(K)])
-    risk_rank = np.empty(K, dtype=np.int64)
-    risk_rank[np.argsort(sds, kind="stable")] = np.arange(1, K + 1)
     dp = _dcore.goal_dp(R, grid, cf, goal, wmin, wmax, start_value, (K + 1 - risk_rank).astype(np.float64))
     for _ in range(dp["collapsed"]):                     # wie stats::approx bei gleichen log(grid)-Werten
         _rwarn("collapsing to unique 'x' values")
@@ -728,27 +739,13 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
     Vt = [dp["value"][:, t].copy() for t in range(horizon + 1)]
     p_dp = float(dp["p_dp"])
 
-    def run(st):
-        W = np.repeat(start_value, n_sim)
-        choice = np.zeros((horizon, n_sim), dtype=np.int64)
-        ruined = np.zeros(n_sim, dtype=bool)
-        for t in range(horizon):
-            base = W + cf[t]
-            alive = (base > 0) & ~ruined
-            ruined = ruined | ~alive
-            g = np.maximum(1, np.minimum(ng, np.searchsorted(lgrid, _libm.log(np.maximum(W, wmin)), side="right")))
-            k = pol[t, g - 1]
-            choice[t, :] = k
-            draw = _sl.sample(S, n_sim, replace=True, stream=st)
-            W = np.where(alive, base * R[draw - 1, k - 1], 0.0)
-        return {"terminal": W, "choice": choice, "success": ~ruined & (W >= goal)}
-
-    sim = run(_sl.main_stream(seed, "planning_goal"))                # Hauptstrom
-    p_sim = _mean_lgl(sim["success"])
-    se = math.sqrt(p_sim * (1 - p_sim) / n_sim)
-    tol = 4 * math.sqrt(max(p_sim * (1 - p_sim), 1 / n_sim) / n_sim) + 0.01
-    if abs(p_dp - p_sim) > tol:
-        warnings.warn(chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim))
+    # Vorwärtssimulation der Politik im Kern (goal_forward; bis 1.6.6 hier) aus dem Hauptstrom
+    term, choice, succ, kz, warn = _dcore.goal_forward(R, grid, cf, pol, start_value, goal, wmin, n_sim, p_dp,
+                                                       _sl.main_stream(seed, "planning_goal"))
+    sim = {"terminal": term, "choice": choice.astype(np.int64), "success": succ == 1}
+    p_sim, se = float(kz[0]), float(kz[1])
+    if warn:
+        _sw.warn(chk_msg("m.num1_2", 100 * p_dp, 100 * p_sim))
     return SimLevGoalPlan([
         ("probability", p_sim), ("probability_se", se), ("probability_dp", p_dp),
         ("static", pd.Series(static, index=cn)), ("policy", pol), ("grid", grid), ("value", Vt),
@@ -775,7 +772,7 @@ class SimLevGoalPlan(RList):
         out = [_sp("Zielplanung: Ziel %s in %d Perioden, Start %s%s\n", _eur(self["goal"])[0], int(self["horizon"]),
                    _eur(self["start_value"])[0], pay)]
         pse = self.get("probability_se")
-        out.append(_sp("Zielwahrscheinlichkeit dynamisch: %.1f %% (Vorwärtssimulation, SE %.1f Prozentpunkte; "
+        out.append(_sp("Zielwahrscheinlichkeit dynamisch: %.1f %% (Vorwärtssimulation, Simulationsfehler %.1f Prozentpunkte; "
                        "DP-Wert %.1f %%)\n", 100 * self["probability"], 100 * (_NAN if pse is None else pse),
                        100 * self["probability_dp"]))
         st = self["static"]
@@ -802,7 +799,7 @@ def _plot_goalplan(x):
     """
     g = np.asarray(_goal_grid(x), dtype=np.float64)
     goal = float(x["goal"])
-    keep = [i for i, v in enumerate(g.tolist()) if v >= goal / 20 and v <= goal * 3]
+    keep = _goal_keep(g, goal, float(x["start_value"]))
     P = np.asarray(x["policy"])[:, keep]
     cands = [str(c) for c in np.atleast_1d(x["candidates"])]
     K = len(cands)
@@ -822,6 +819,9 @@ def _plot_goalplan(x):
             _ana_rect(s, p, t - 0.5, lo, t + 0.5, hi, fill=pal[min(max(int(P[t - 1, q]), 1), len(pal)) - 1])
     if goal > 0:
         _ana_hline(s, p, math.log10(goal), col="#000", dash="5,4")
+    sv = float(x["start_value"])
+    if sv > 0:   # seit 1.6.7: Startwert als Marke
+        _ana_hline(s, p, math.log10(sv), col="#555555", dash="2,3")
     _ana_legend(s, p, cands, pal, x=800.0, y=50.0, box=True)
     ch = [int(P[t, q]) for t in range(H) for q in range(nq)]
     data = {"policy": pd.DataFrame({"period": np.array([t + 1 for t in range(H) for _ in range(nq)], dtype=np.int64),
@@ -829,6 +829,16 @@ def _plot_goalplan(x):
                                     "choice": np.array(ch, dtype=np.int64),
                                     "candidate": [cands[min(max(c, 1), K) - 1] for c in ch]})}
     return _ana_svg_done(s), data
+
+
+def _goal_keep(g, goal, start_value):
+    """Gezeichnete Gitterwerte (seit 1.6.7, im Kern research_vec op 55 Art 13): von min(goal / 20, start_value / 2)
+    bis max(3 goal, 2 start_value), bei goal <= 0 am Startwert (start_value / 20 bis 3 start_value); nur Werte > 0;
+    ohne Wert im Ausschnitt alle > 0."""
+    gv = np.ascontiguousarray(np.asarray(g, dtype=np.float64))
+    o = np.empty(gv.size)
+    _cx.research_vec(55, gv, np.array([13.0, float(gv.size), float(goal), float(start_value)]), o)
+    return [i for i, v in enumerate(o.tolist()) if v == 1]
 
 
 def _goal_grid(x):

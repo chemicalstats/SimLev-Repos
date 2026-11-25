@@ -3,7 +3,7 @@
  * Kennzahlen der Indikatorbibliothek (Familie = Funktionsnummer, Methode = Kennzahl in der Funktion),
  * Parameterplätze (IND_<FUNKTION>_P_<ARGUMENT>, 0-basiert), n_par und n_out je Methode, Standards, Bereiche
  * und Geltung je Argument und Methode. Gelesen nur von core/indicator_core_impl.h (Prüfung des Aufrufs und
- * Standards für nicht gesetzte Plätze, Skizze §3.2 Schritt 1). Werte im Parameterfeld: Zahl; Wahrheitswert
+ * Standards für nicht gesetzte Plätze, Schritt 1). Werte im Parameterfeld: Zahl; Wahrheitswert
  * 0/1; Auswahl 1-basiert in der Reihenfolge der Tabelle; NaN = nicht gesetzt. */
 #ifndef SIMLEV_INDICATOR_IDS_H
 #define SIMLEV_INDICATOR_IDS_H

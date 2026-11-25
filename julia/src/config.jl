@@ -10,6 +10,8 @@
 const ASSET_CLASSES = ("etf", "etn", "etc", "certificate", "etn_standard", "etn_deliverable")
 const ACTION_TYPES = ("bnh", "signal")
 const VALID_REGIMES = ("investment_fund", "capital_gains", "private_sale")
+# Schwelle der Gewichtssumme (seit 1.6.7 eine Konstante für simulation() und summary(strategy)): |Summe - 1| <= 1e-6
+const SL_ANTEIL_TOL = 1e-6
 const _FIELDS = ("asset_class", "trading", "share", "spread", "partial_exemption",
                  "deliverable", "start", "tax_regime", "signal_buy", "signal_sell", "wrapper")
 
@@ -136,9 +138,9 @@ end
 _strategy_wrappers(@nospecialize(strategy)) = String[nm for (nm, a) in _strategy_pairs(strategy)
                                                      if _is_mapping(a) && _aget(a, "wrapper") !== nothing]
 
-"`.wrapper_assets_text`: `\"A 60 %, B 40 %\"`."
+"`.wrapper_assets_text`: `\"A 60 %, B 40 %\"` (seit 1.6.7 über `_blk_fmt` wie R und Python, ohne Exponentenschreibweise)."
 _wrapper_assets_text(@nospecialize(strategy)) =
-    join(("$nm $(r_format1(Float64(100 * a["share"]); digits = 15)) %" for (nm, a) in _strategy_pairs(strategy)), ", ")
+    join(("$nm $(_blk_fmt(Float64(100 * a["share"]))) %" for (nm, a) in _strategy_pairs(strategy)), ", ")
 
 "Klasse wie `paste(class(x), collapse = \"/\")` (für Meldungen)."
 # Meldung von asset_config() für wrapper mit trading = "signal" (strategy_from_weights() erkennt sie und nennt das Asset)
@@ -164,12 +166,14 @@ eingesetzt.
   `"signal"` steuern die Signalspalten nur Ein- und Ausstieg: Ohne Bestand wartet das Geld des Assets als Cash
   auf das Kaufsignal; hält das Asset Stücke (Position offen), wird neues Geld (Sparraten, Restcash,
   Umverteilungen) sofort angelegt wie bei Buy-and-Hold (nicht am Tag eines Verkaufssignals), unabhängig von
-  `balance_mode`. Standard: `"bnh"`.
+  `rebalance`. Standard: `"bnh"`.
 - `share`: Numerisch (keine Zeichenkette). Zielgewicht des Assets im Portfolio **als Anteil** (größer 0 und
   höchstens 1, z. B. `0.6` = 60 %). Es wird nicht normiert: `simulation` verlangt, dass sich die Gewichte
   aller Assets auf 1 summieren. Standard: `1`.
 - `spread`: Numerisch. Voller Bid-Ask-Spread **in Prozent** (z. B. `0.1` = 0,1 %), nicht negativ. Pro Seite
-  wird der halbe Spread angewandt. Standard: `0` (ohne Spread; wer Spreads abbilden will, gibt sie an).
+  wird der halbe Spread angewandt. Standard: `0` (ohne Spread; wer Spreads abbilden will, gibt sie an). Seit 1.7.0
+  ab 200 ein Fehler (Verkaufskurs null oder negativ), über 20 eine Warnung; Signalspalten bei `trading = "bnh"`
+  und `deliverable = true` ohne Wirkung ergeben eine Warnung.
 - `partial_exemption`: Numerisch. Teilfreistellungssatz nach § 20 Abs. 1 InvStG **in Prozent** (0 bis 100; z.
   B. `30` für Aktien-ETFs, `15` für Mischfonds; Aktienfonds legen fortlaufend mehr als 50 %, Mischfonds
   mindestens 25 % in Aktien an, § 2 Abs. 6 und 7 InvStG). Wirkt nur im Regime `"investment_fund"`. Werte zwischen 0 und
@@ -180,8 +184,8 @@ eingesetzt.
   gestaffelte Asset-Starts); wird als `Date` gespeichert, ein ungültiges Datum führt zu einem Fehler, ebenso
   jede andere Angabe (z. B. eine Zahl als Tage seit 1970). In `simulation` erhält das Asset ab diesem Tag sein volles Zielgewicht `share`: Am Starttag wird immer auf die
   Zielgewichte umgeschichtet (Verkauf der übrigen Assets, Erstkauf des neuen Assets; mit Steuern, Spreads und
-  Gebühren wie bei jedem Rebalancing), auch ohne `balance_mode`; ein zusätzlicher Handelsblock läuft an diesem
-  Tag nicht. Mit `balance_mode = true` gilt danach der normale Rhythmus, ohne `balance_mode` wird danach nicht
+  Gebühren wie bei jedem Rebalancing), auch ohne Rebalancing; ein zusätzlicher Handelsblock läuft an diesem
+  Tag nicht. Mit `rebalance = rebalance_plan(...)` gilt danach dessen Rhythmus, ohne `rebalance` wird danach nicht
   mehr umgeschichtet (Sparraten nach Strategie-Gewichten). Standard: `nothing` (ab Simulationsbeginn).
 - `tax_regime`: Character oder `nothing`. Steuerregime: `"investment_fund"` (§§ 18–20 InvStG, ETFs),
   `"capital_gains"` (§ 20 EStG, keine VP), `"private_sale"` (§ 23 EStG, 1-Jahres-Frist). `nothing` = wird
@@ -241,8 +245,8 @@ function asset_config(args...; kw...)
 end
 
 function _asset_config(vals::Dict{String,Any})
-    asset_class = _match_arg(get(vals, "asset_class", ASSET_CLASSES), ASSET_CLASSES)
-    trading = _match_arg(get(vals, "trading", ACTION_TYPES), ACTION_TYPES)
+    asset_class = _match_arg(get(vals, "asset_class", ASSET_CLASSES), ASSET_CLASSES; fn = "asset_config", arg = "asset_class")
+    trading = _match_arg(get(vals, "trading", ACTION_TYPES), ACTION_TYPES; fn = "asset_config", arg = "trading")
     # seit 1.6.4 Vektoren der Länge 1 wie Einzelwerte (R: c(0.5) ist 0.5)
     share = chk_scalar(get(vals, "share", 1.0))
     spread = chk_scalar(get(vals, "spread", 0.0))
@@ -268,6 +272,7 @@ function _asset_config(vals::Dict{String,Any})
     spread < 0 && chk_stop("e.spread_negativ")   # seit 1.6.5 aus der Tabelle
     # seit 1.6.4: Spread endlich (bis 1.6.3 still angenommen); über die Umwandlung geprüft (big(10)^400)
     isfinite(Float64(spread)) || chk_stop("zahl", "asset_config", "spread")
+    _pruef_spread(spread, "asset_config")
     (partial_exemption < 0 || partial_exemption > 100) &&
         chk_stop("e.teilfreistellung_bereich")
     if partial_exemption > 0 && partial_exemption < 1
@@ -291,6 +296,7 @@ function _asset_config(vals::Dict{String,Any})
     chk_name1(signal_buy, "asset_config", "signal_buy"; null_ok = true)
     chk_name1(signal_sell, "asset_config", "signal_sell"; null_ok = true)
     chk_bool1(deliverable, "asset_config", "deliverable")
+    _pruef_ohne_wirkung(trading, signal_buy, signal_sell, deliverable, asset_class, tax_regime)
     if tax_regime === nothing
         tax_regime = asset_class == "etf" ? "investment_fund" :
                      asset_class in ("etn", "etc") ? (_isTRUE(deliverable) ? "private_sale" : "capital_gains") :
@@ -308,6 +314,24 @@ function _asset_config(vals::Dict{String,Any})
 end
 
 _isTRUE(x) = x isa Bool && x
+
+"""Spread (seit 1.6.7; R `.pruef_spread`): ab 200 (Prozent) wäre der Verkaufskurs null oder negativ (Abbruch), über
+20 ungewöhnlich hoch (Warnung); asset_config() und Listen-Assets in simulation()."""
+function _pruef_spread(spread, fn)
+    spread >= 200 && chk_stop("b9.spread_max", fn)
+    spread > 20 && @warn chk_msg("b9.spread_hoch", fn)
+    return spread
+end
+
+"""Angaben ohne Wirkung (seit 1.6.7, Warnung; R `.pruef_ohne_wirkung`): Signalspalten bei trading = "bnh";
+deliverable = true, wo es das Steuerregime nicht bestimmt (etf, certificate oder eigenes tax_regime)."""
+function _pruef_ohne_wirkung(trading, signal_buy, signal_sell, deliverable, asset_class, tax_regime)
+    @nospecialize
+    trading == "bnh" && (signal_buy !== nothing || signal_sell !== nothing) && @warn chk_msg("b9.signal_bnh")
+    (_isTRUE(deliverable) && (asset_class in ("etf", "certificate") || tax_regime !== nothing)) &&
+        @warn chk_msg("b9.deliverable_ohne", asset_class)
+    return nothing
+end
 
 """Feldnamen eines Listen-Assets prüfen (seit 1.6.4; R `.asset_list_fields`):
 unbenannte, unbekannte und doppelte Felder (Pair-Vektor) sind ein Fehler. Bis dahin gab `create_strategy()` R's
@@ -344,12 +368,14 @@ function _print_asset_config(io::IO, x)
     println(io, r_sprintf("  Aktion:       %s", x["trading"]))
     println(io, r_sprintf("  Anteil:       %.1f%%", x["share"] * 100))
     print(io, r_sprintf("  Steuerregime: %s\n", x["tax_regime"]))
-    x["asset_class"] == "etf" && print(io, r_sprintf("  Teilfrei.:    %.0f%%\n", x["partial_exemption"]))
+    # seit 1.6.7 nach dem Steuerregime (bis 1.6.6 asset_class "etf")
+    x["tax_regime"] == "investment_fund" && print(io, r_sprintf("  Teilfrei.:    %.0f%%\n", x["partial_exemption"]))
     x["asset_class"] in ("etn", "etc") && print(io, r_sprintf("  Lieferbar:    %s\n", x["deliverable"]))
     w = get(x, "wrapper", nothing)
     if _is_wrapper(w)
-        println(io, "  Wrapper:      $(_wrapper_assets_text(w["strategy"])); Fondskosten $(r_format1(Float64(w["costs"]["fee"]); digits = 15)) % p. a., " *
-                    "Performancegebühr $(r_format1(Float64(w["costs"]["performance_fee"]); digits = 15)) %")
+        # seit 1.6.7 über _blk_fmt wie R und Python (bis 1.6.6 kleine Zahlen in Exponentenschreibweise, z. B. 5e-04)
+        println(io, "  Wrapper:      $(_wrapper_assets_text(w["strategy"])); Fondskosten $(_blk_fmt(w["costs"]["fee"])) % p. a., " *
+                    "Performancegebühr $(_blk_fmt(w["costs"]["performance_fee"])) %")
     end
 end
 
@@ -772,7 +798,7 @@ function _print_strategy(io::IO, x)
     for (name, a) in x
         println(io, name, ":")
         w = get(a, "wrapper", nothing)
-        print(io, r_sprintf("  Klasse: %s | Anteil: %.0f%% | Steuer: %s%s\n", a["asset_class"], a["share"] * 100, a["tax_regime"],
+        print(io, r_sprintf("  Klasse: %s | Anteil: %.1f%% | Steuer: %s%s\n", a["asset_class"], a["share"] * 100, a["tax_regime"],
                             _is_wrapper(w) ? " | Wrapper: " * join(keys(w["strategy"]), ", ") : ""))
     end
 end
@@ -783,7 +809,9 @@ function _summary_strategy_text(x)
     println(io, r_sprintf("Strategie-Übersicht: %d %s\n", n, n == 1 ? "Asset" : "Assets"))
     total_share = r_sum([a["share"] for (_, a) in x])
     println(io, r_sprintf("Gesamtgewicht: %.1f%%", total_share * 100))
-    abs(total_share - 1) > 0.001 && println(io, "  (Hinweis: Summe ist nicht 100%)")
+    # seit 1.6.7 dieselbe Schwelle wie simulation() (bis 1.6.6 0.001) und die Summe im Hinweis
+    abs(total_share - 1) > SL_ANTEIL_TOL &&
+        println(io, r_sprintf("  (Hinweis: Summe ist nicht 100%%; die Anteile summieren sich auf %.8g)", total_share))
     println(io, "\nNach Steuerregime:")
     regimes = [a["tax_regime"] for (_, a) in x]
     for r in unique(regimes)

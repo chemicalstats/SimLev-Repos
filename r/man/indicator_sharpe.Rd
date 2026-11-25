@@ -25,7 +25,7 @@ Wie \code{\link{indicator_ma}}: Vektor bzw. Tabelle mit \code{date}, einer Spalt
 }
 \details{
 Renditen \eqn{r_t = C_t / C_{t-1} - 1} von Handelstag zu Handelstag, Überschuss \eqn{e = r - r_f} mit
-\eqn{r_f = (1 + rf)^{1/ppy} - 1} (geometrisch). Formeln wie \code{result_analysis()} (Katalog §5.F):
+\eqn{r_f = (1 + rf)^{1/ppy} - 1} (geometrisch). Formeln wie \code{result_analysis()}:
 \code{"sharpe"} = \eqn{mean(e) \cdot ppy / (sd(e) \sqrt{ppy})} mit der Stichproben-Standardabweichung,
 \code{"sortino"} = \eqn{mean(e) \cdot ppy / (\sqrt{mean(\min(e, 0)^2)} \sqrt{ppy})}. Ein Fenster ohne Schwankung
 (Standardabweichung im Rundungsrauschen, \eqn{sd \le 16 \sqrt{n}\,\epsilon (1 + \max|e|)})
@@ -37,7 +37,7 @@ bzw. ohne negative Überschussrendite hat keine Quote: \code{NA}, mit einem Hinw
 \tabular{lllll}{
   \strong{method} \tab \strong{n} \tab \strong{rf} \tab \strong{ppy} \tab \strong{Quelle} \cr
   "sharpe" \tab Pflicht \tab Pflicht \tab NULL \tab Sharpe 1966 \cr
-  "sortino" \tab Pflicht \tab Pflicht \tab NULL \tab Sortino (Katalog §5.F) \cr
+  "sortino" \tab Pflicht \tab Pflicht \tab NULL \tab Sortino \cr
 }
 Bereiche: n: ganze Zahl ≥ 2; rf: Zahl > -1; ppy: Zahl > 0.
 % indikatoren.tsv: Ende indicator_sharpe

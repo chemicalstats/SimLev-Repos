@@ -74,25 +74,25 @@ n\rfloor)} (Hull 2005; \eqn{n \ge 2}). \code{"zlema"} mit \code{"integer_lag"}: 
 Tulip, pandas-ta); mit \code{"fractional_lag"}: Verzögerung \eqn{\ell = (n+1)/2} genau, \eqn{x_{t-\ell}} linear
 zwischen den Nachbarzeilen, Start mit dem Mittel der ersten \code{n} Kurse (Form von TTR \code{ZLEMA}, das
 \eqn{\ell} als \eqn{1/a} in Gleitkomma rechnet). Für keine der beiden Formen ist eine Erstquelle belegt
-(Ehlers und Way 2010 beschreiben ein anderes Filter; Formelblatt §1.26). \code{"median"}: Median der letzten
+(Ehlers und Way 2010 beschreiben ein anderes Filter). \code{"median"}: Median der letzten
 \code{n} Werte wie R \code{median()}.
 \strong{Standards je Methode} (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle drei
 Pflicht):
 % indikatoren.tsv: Beginn indicator_ma
 \tabular{lllllllll}{
   \strong{method} \tab \strong{n} \tab \strong{lambda} \tab \strong{start} \tab \strong{v} \tab \strong{offset} \tab \strong{sigma} \tab \strong{zlema_form} \tab \strong{Quelle} \cr
-  "sma" \tab 10 (TTR) \tab – \tab – \tab – \tab – \tab – \tab – \tab Katalog §5.A; Bestand roll_mean_core \cr
-  "wma" \tab 10 (TTR) \tab – \tab – \tab – \tab – \tab – \tab – \tab Katalog §5.A \cr
+  "sma" \tab 10 (TTR) \tab – \tab – \tab – \tab – \tab – \tab – \tab Bestand roll_mean_core \cr
+  "wma" \tab 10 (TTR) \tab – \tab – \tab – \tab – \tab – \tab – \tab – \cr
   "alma" \tab 9 (Erfinder) \tab – \tab – \tab – \tab 0.85 (Erfinder) \tab 6 (Erfinder) \tab – \tab Legoux & Kouzis-Loukas 2009 \cr
-  "ema" \tab 10 (TTR) \tab NULL \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab – \tab Katalog §5.A (Rechenfolge wie signal_ema) \cr
-  "wilder" \tab 10 (TTR) \tab – \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab – \tab Wilder 1978 (Katalog §5.A); = ema mit lambda = 1 − 1/n \cr
+  "ema" \tab 10 (TTR) \tab NULL \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab – \tab Rechenfolge wie signal_ema \cr
+  "wilder" \tab 10 (TTR) \tab – \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab – \tab Wilder 1978; = ema mit lambda = 1 − 1/n \cr
   "dema" \tab 10 (TTR) \tab – \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab – \tab Mulloy 1994 \cr
   "tema" \tab 30 (TA-Lib) \tab – \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab – \tab Mulloy 1994 \cr
   "tillson_gd" \tab 10 (TTR) \tab – \tab "sma" (eigene Festlegung) \tab 1 (TTR) \tab – \tab – \tab – \tab Tillson 1998 \cr
-  "tillson" \tab 5 (Erfinder) \tab – \tab "sma" (eigene Festlegung) \tab 0.7 (Erfinder) \tab – \tab – \tab – \tab Tillson 1998 (Koeffizientenform, Formelblatt §1.25) \cr
+  "tillson" \tab 5 (Erfinder) \tab – \tab "sma" (eigene Festlegung) \tab 0.7 (Erfinder) \tab – \tab – \tab – \tab Tillson 1998 (Koeffizientenform) \cr
   "hma" \tab 20 (TTR) \tab – \tab – \tab – \tab – \tab – \tab – \tab Hull 2005 \cr
-  "zlema" \tab 10 (eigene Festlegung) \tab – \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab "integer_lag" (eigene Festlegung) \tab Formelblatt §1.26 \cr
-  "median" \tab 10 (TTR) \tab – \tab – \tab – \tab – \tab – \tab – \tab Skizze §1 #5 (Kernweg von indicator_quantile) \cr
+  "zlema" \tab 10 (eigene Festlegung) \tab – \tab "sma" (eigene Festlegung) \tab – \tab – \tab – \tab "integer_lag" (eigene Festlegung) \tab – \cr
+  "median" \tab 10 (TTR) \tab – \tab – \tab – \tab – \tab – \tab – \tab Kernweg von indicator_quantile \cr
 }
 Bereiche: n: ganze Zahl ≥ 1 (sma, wma, alma, ema, wilder, dema, tema, tillson_gd, tillson, zlema, median); ganze Zahl ≥ 2 (hma); lambda: Zahl > 0 und < 1; start: einer von "sma", "first"; v: Zahl; offset: Zahl ≥ 0 und ≤ 1; sigma: Zahl > 0; zlema_form: einer von "integer_lag", "fractional_lag".
 % indikatoren.tsv: Ende indicator_ma
@@ -105,13 +105,22 @@ Für abgeleitete Reihen (Indikator eines Indikators) dieselbe Maske übergeben. 
 \code{trading_days = "auto"}: (1) Attribut \code{filled} der Tabelle (aus \code{\link{series_align}}), sonst
 (2) bei Kalendertagsdaten (mindestens eine Zeile auf einem Sonntag) Wochenendtage mit unverändertem Kurs und
 (3) Werktage mit unverändertem Kurs (vermutlich Feiertage); je Stufe ein Hinweis mit der Zahl der Zeilen, bei mehr als
-5 \% der Werktage ein eigener Hinweis auf eine ruhige Reihe (Zins, Geldmarkt, gerundeter Kurs). Daten
+5 \% der Werktage ein eigener Hinweis auf eine ruhige Reihe (Zins, Geldmarkt, gerundeter Kurs; seit 1.7.0 mit Verweis
+auf \code{\link{series_roles}}, nur für eine Spalte ohne Rolle). Daten
 ohne Sonntagszeilen gelten ganz als Handelstage, auch mit Samstagen (Handelstagskalender mit Samstagshandel, etwa
 historische Börsen). \code{"filled"} verlangt das Attribut, \code{"all"} nimmt alle
-Zeilen.
+Zeilen. Seit 1.7.0 ist bei einer Tabelle in allen drei Fällen eine Zeile ohne Kurs (\code{NA}, \code{NaN}) kein
+Handelstag (etwa der eigene Feiertag einer Börse in einer Tabelle über mehrere Börsenkalender); dort steht der
+Vorwert, mit Hinweis auf Spalte und Zahl dieser Zeilen nach dem ersten Kurs.
+Seit 1.7.0 zählt eine Spalte mit der Rolle \code{"stufe"} (\code{\link{series_roles}}, z. B. ein Zins) unabhängig
+von \code{trading_days} alle Kalendertage: der Wert gilt bis zum nächsten (auch zwischen den Zeilen einer
+Handelstagstabelle und in Zeilen ohne Wert), Fenster zählen Kalendertage (gerechnet auf allen Kalendertagen von der
+ersten bis zur letzten Zeile, Ergebnis an den Zeilen; ebenso, wenn eine zweite Reihe \code{y} dieselbe Rolle hat),
+ohne Hinweise zu Handelstagen. Zusammen mit einer Kursspalte ohne diese Rolle (\code{y}) zählen deren Handelstage.
 
-\strong{Fehlende Werte.} Jeder nicht endliche Wert (\code{NA}, \code{NaN}, \code{Inf}) beendet einen Abschnitt;
-dort steht \code{NA}, danach läuft die Rechnung neu an (Start wieder nach \code{start}). Kein Abschnitt lang
+\strong{Fehlende Werte.} Bei einem Vektor beendet jeder nicht endliche Wert (\code{NA}, \code{NaN}, \code{Inf})
+einen Abschnitt, bei einer Tabelle \code{Inf} und \code{-Inf} (Zeilen ohne Kurs sind dort keine Handelstage, siehe
+oben); dort steht \code{NA}, danach läuft die Rechnung neu an (Start wieder nach \code{start}). Kein Abschnitt lang
 genug: nur \code{NA} mit Hinweis. \code{n} größer als die Reihe ist kein Fehler.
 
 \strong{Laufzeit.} Die meisten Kerne rechnen je Zeile in fester Zeit (gleitende Summe und Mittel, EMA-Arten,
@@ -119,7 +128,9 @@ Minimum und Maximum über eine monotone Schlange, Quantile in O(log n)). Einige 
 ihr Aufwand wächst mit Zeilen mal Fenster: \code{indicator_ma} mit \code{"wma"}, \code{"hma"} und \code{"alma"},
 \code{\link{indicator_rolling}} mit \code{"var"}, \code{"sd"} und \code{"zscore"}, \code{\link{indicator_sharpe}},
 \code{\link{indicator_variance_ratio}}, \code{\link{indicator_drawdown}} mit \code{"max"} und \code{"ulcer"},
-\code{\link{indicator_regression}}, \code{\link{indicator_cci}} und \code{\link{indicator_cog}}. Das ist gewollt:
+\code{\link{indicator_regression}}, \code{\link{indicator_correlation}}, \code{\link{indicator_volatility}} mit
+\code{"close"}, \code{\link{indicator_bands}} mit \code{"bollinger"}, \code{\link{indicator_cci}} und
+\code{\link{indicator_cog}}. Das ist gewollt:
 So summieren sich keine Rundungsfehler über die Reihe auf, und ein konstantes Fenster ergibt z. B. genau die
 Streuung 0 (zwei Durchgänge je Fenster). Zehn Jahre Tagesdaten (2 520 Zeilen) mit \code{n = 252} kosten 1 bis 5 ms
 je Reihe; bei 100 000 Zeilen und \code{n = 2500} sind es bis rund 2 s (z. B. \code{indicator_sharpe} 1,9 s,

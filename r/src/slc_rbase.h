@@ -1,5 +1,5 @@
 /* core/slc_rbase.h – Grundfunktionen mit R-Regeln für Python und Julia (SimLev core)
- * Verfahren:  siehe slc_rbase.cpp (Summen, Mittel, Varianz, Kumulationen, Potenz in long double bzw.
+ * Verfahren:  siehe slc_rbase.cpp (Summen, Mittel, Varianz, Kumulationen nach der Summenregel, Potenz in
  *             double wie R), slc_rbase_sort.cpp (Ordnung, Rang, partielle Sortierung, Quantile Typ 1–9,
  *             tabulate, findInterval) und slc_rbase_cov.cpp (cov/cor: pearson, kendall; spearman über
  *             die Ränge im Host), slc_rbase_date.cpp (Datumsformat und -lesen),
@@ -9,15 +9,11 @@
  *             Kernen. R selbst behält seine Grundfunktionen; nur slc_rbase.cpp und
  *             diese Datei gehen auch nach r/src/ (Summen der Tagesengine, die
  *             Auswertung evaluate_core_impl.h mit sl_r_zeroin2); nicht von slc.h eingebunden.
- * long double: Anders als die SimLev-eigenen Kerne (ohne long double) akkumulieren diese
- *             Kerne dort in long double, wo R es tut (sum, prod, mean, var, cumsum, cumprod,
- *             rowSums/colSums, cov/cor). Bitgleich zu R sind sie damit nur auf derselben Plattform mit
- *             demselben Compiler (hier x86-64 Linux, gcc: long double = x87 80 Bit; R und slc mit
- *             -O2 -ffp-contract=off). Auf Plattformen, deren long double 64 oder 128 Bit breit ist,
- *             rechnet R dort ebenso mit diesem Typ; die Kerne bleiben korrekt, die Bitgleichheit
- *             folgt dann aus demselben Typ.
- * NA:         R's NA_real_ ist das NaN mit Nutzlast 1954 (0x7FF00000000007A2), R's NaN das ruhige
- *             0x7FF8000000000000. Die Kerne unterscheiden beide wie R.
+ * Summen:     seit 1.6.7 nach der Summen- und Mittelregel des Kerns (slc_la_internal.h: Neumaier in double,
+ *             Indexreihenfolge; Mittel mit Korrekturschritt), Produkte in double in fester Reihenfolge; bis 1.6.6
+ *             wie R in long double (sum, prod, mean, var, cumsum, cumprod, rowSums/colSums, cov/cor). long double
+ *             bleibt nur beim Lesen und Formatieren von Zahlen (slc_rbase_num.cpp, register/ausnahmen.tsv).
+ * NA:         ein Zustand "fehlend" (x != x); die Kerne unterscheiden nicht zwischen NA und NaN (bis 1.6.6 wie R).
  * Herkunft:           übersetzt aus R 4.3.3 über die Port-Funktionen
  *                     python/simlev/_r/{rnum,base,stats_sort,stats_cor,stats_smooth}.py und
  *                     julia/src/r/{rnum,base,stats_sort,stats_cor,stats_smooth}.jl (diese nach
@@ -41,6 +37,7 @@
 #include <string.h>
 
 #include "slc.h"
+#include "slc_elem.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -67,32 +64,39 @@ int    sl_r_colsums_idx(int64_t nr, int64_t nc, const double *x, int64_t rs, int
                         int64_t base, int narm, int mean, double *out) SL_NOTHROW;
 /* wie sl_r_rowsums, Spalte j bei cols[j] (je nr Werte; seit 1.6.3, ohne Kopie in eine Matrix) */
 int    sl_r_rowsums_cols(int64_t nr, int64_t nc, const double *const *cols, int narm, int mean, double *out) SL_NOTHROW;
-/* x ^ y elementweise (R's Operator ^ für Doubles); y mit Länge 1 */
+/* x ^ y elementweise (R's Operator ^ für Doubles); y mit Länge 1. Mit sl_pow des Kerns; die Fassungen *_libm mit pow
+ * der libm des Systems wie R (seit 1.6.7, nur für die Nachbauten von R's ^ in den Sprachschichten: R-Ausdrücke,
+ * Grafik, rnum.r_pow in Python und Julia) */
 void   sl_r_pow(int64_t n, const double *x, double y, double *out) SL_NOTHROW;
+void   sl_r_pow_libm(int64_t n, const double *x, double y, double *out) SL_NOTHROW;
 double sl_r_pow1(double x, double y) SL_NOTHROW;
+double sl_r_pow1_libm(double x, double y) SL_NOTHROW;
+/* fma(a, b, c) der libm des Systems (ISO/IEC 9899:2011, 7.12.13.1: a * b + c, einmal gerundet; ungültige Operation
+ * NaN, Überlauf ±Inf), seit 1.6.7 für die Grafik in Python (Achsenmarken wie Julia; math.fma erst ab Python 3.13) */
+double sl_fma_libm(double a, double b, double c) SL_NOTHROW;
 int64_t sl_r_pow_rec(int64_t nx, const double *x, int64_t ny, const double *y, double *out) SL_NOTHROW;   /* mit Recycling; Rückgabe: Zahl der Warnungen (-Inf)^y, y > 2^64 */
-/* R's log für ein Double (arithmetic.c R_log über math1): x > 0 log(x), 0 -> -Inf, NaN bleibt x (Nutzlast),
- * sonst R_NaN (0x7FF8000000000000). Seit 1.6.3 eine Fassung für sl_r_math1, hmm_em (research_core_impl.h) und
- * die Entnahme (withdrawal_core_impl.h); vorher je eine Kopie (dort quiet_NaN(), unter GCC/Clang dieselben Bits). */
+int64_t sl_r_pow_rec_libm(int64_t nx, const double *x, int64_t ny, const double *y, double *out) SL_NOTHROW;
+/* R's log für ein Double (arithmetic.c R_log über math1): x > 0 log(x), 0 -> -Inf, fehlendes x bleibt x, sonst
+ * fehlend. Seit 1.6.3 eine Fassung für sl_r_math1, hmm_em (research_core_impl.h) und die Entnahme
+ * (withdrawal_core_impl.h). */
 static inline double sl_r_log1(double x)
 {
-    const uint64_t nan_bits = UINT64_C(0x7FF8000000000000);
-    double r_nan;
-    if (x > 0) return log(x);
+    if (x > 0) return sl_log(x);
     if (x == 0) return -INFINITY;
     if (isnan(x)) return x;
-    memcpy(&r_nan, &nan_bits, sizeof r_nan);
-    return r_nan;
+    return NAN;
 }
 /* round(x, digits) bzw. signif(x, digits) eines Werts; sl_r_round_vec: kind 0 round, 1 signif mit Recycling
  * (Länge max(nx, nd)). Seit 1.6.3 in slc_rbase.cpp (vorher slc_rbase_fmt.cpp), auch für den Tarif. */
 double sl_r_fround(double x, double digits) SL_NOTHROW;
 double sl_r_fprec(double x, double digits) SL_NOTHROW;
 void   sl_r_round_vec(int kind, int64_t nx, const double *x, int64_t nd, const double *digits, double *out) SL_NOTHROW;
-/* libm elementweise wie R's math1, log2/log10 wie math2/logbase (seit 1.5.2; Python-Hülle simlev._r.libm; NaN-Regeln
- * seit 1.6.4 wie R, siehe slc_rbase.cpp) */
+/* elementweise wie R's math1, log2/log10 wie math2/logbase (seit 1.5.2; fehlende Werte siehe slc_rbase.cpp);
+ * sl_r_math1 mit den Elementarfunktionen des Kerns, sl_r_math1_libm mit der libm des Systems (Python-Hülle
+ * simlev._r.libm) */
 enum { SL_R_EXP = 0, SL_R_LOG = 1, SL_R_LOG1P = 2, SL_R_EXPM1 = 3, SL_R_LOG2 = 4, SL_R_LOG10 = 5 };
 void   sl_r_math1(int kind, int64_t n, const double *x, double *out) SL_NOTHROW;
+void   sl_r_math1_libm(int kind, int64_t n, const double *x, double *out) SL_NOTHROW;   /* libm des Systems wie R */
 /* Nullstelle nach Brent wie R_zeroin2 (stats::uniroot): f im Intervall [ax, bx] mit den
  * Funktionswerten fa, fb (Vorzeichenwechsel vom Aufrufer geprüft), Toleranz tol, höchstens maxit Schritte.
  * Rückgabe die Näherung; *iter die Zahl der Schritte, -1 ohne Konvergenz. f rechnet der Aufrufer (bei

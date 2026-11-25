@@ -16,6 +16,11 @@
 
 # Modi der Handelstage im Kern (core/indicator_core_impl.h, trading_mask)
 .IND_MASK <- c(vektor = 0L, auto = 1L, filled = 2L, all = 3L)
+# Kernrechnungen von indicators, svg und regime_hmm (seit 1.6.7, research_vec op 65; Arten in
+# core/research_core_impl.h bei research_vec)
+.svx_rv <- function(art, x, par, nout) .research_vec(65L, as.double(x), c(art, par), nout)
+# Zusatzregeln der Handelstage (seit 1.6.7, Bits; trading_mask): Handelstag nur mit Wert bzw. nur mit positivem Wert
+.HANDEL <- c(keine = 0L, wert = 1L, positiv = 2L)
 
 # Attribut filled der Tabelle fuer eine Spalte (logisch, eine Zeile je Zeile von data) oder NULL. Mit day (Tagesnummern
 # der Zeilen; nur fuer den Modus "auto") seit 1.6.6 auch fuer eine Spalte ohne Eintrag in einem vorhandenen filled (z. B.
@@ -26,8 +31,8 @@
   if (is.null(f) || !is.matrix(f) || !is.logical(f) || nrow(f) != nrow(data)) return(NULL)
   if (!(col %in% colnames(f))) {
     if (is.null(day) || length(day) != nrow(data) || !nrow(data)) return(NULL)
-    w <- (floor(day) + 4) %% 7                               # 0 Sonntag ... 6 Samstag
-    v <- if (any(w == 0, na.rm = TRUE)) !is.na(w) & (w == 0 | w == 6) else logical(length(day))
+    # Wochentag (floor(day) + 4) %% 7 (0 Sonntag ... 6 Samstag) seit 1.6.7 im Kern (research_vec op 65 Art 1)
+    v <- as.logical(.svx_rv(1, day, NULL, length(day)))
     return(structure(v, ergaenzt = TRUE))
   }
   v <- f[, col]
@@ -37,23 +42,38 @@
 
 # Handelstage einer Spalte einer Tabelle mit den Hinweisen der Stufen (Indikatoren, series_trading_days): aufgefuellte
 # Tage, Wochenendtage und Werktage mit unveraendertem Kurs. Seit 1.6.6 bei auffaellig vielen solchen Werktagen (mehr als
-# 5 % der Werktage; Feiertage sind rund 3 %) ein eigener Hinweis auf eine ruhige Reihe statt "vermutlich Feiertage"
+# 5 % der Werktage; Feiertage sind rund 3 %) ein eigener Hinweis auf eine ruhige Reihe statt "vermutlich Feiertage".
+# Seit 1.6.7 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert", in allen Modi), mit Hinweis
+# (Zeilen nach dem ersten Wert)
 .ind_spalte_maske <- function(fn, col, xv, data, day, trading_days) {
+  # seit 1.6.7 Rolle "stufe" (series_roles): der Wert gilt an jedem Tag bis zum naechsten (fehlende Werte mit dem
+  # Vorwert, davor NA; Kern sl_kal_spalte); alle Zeilen mit Wert zaehlen, unabhaengig von trading_days, ohne Hinweise.
+  # Ergebnis mit x (gefuellte Werte) und stufe = TRUE (Kalenderraster in .ind_call)
+  if (identical(.sl_rolle(data, col), "stufe")) {
+    xs <- .Call(C_sl_kal_spalte, as.numeric(xv), .ROLLEN[["stufe"]], 2L)
+    mk <- .Call(C_ind_mask, xs, NULL, day, .IND_MASK[["all"]], .HANDEL[["wert"]])
+    mk$x <- xs
+    mk$stufe <- TRUE
+    return(mk)
+  }
   f <- .ind_filled(data, col, if (trading_days == "auto") day)
   if (trading_days == "filled" && is.null(f)) chk_stop("i1a.filled_fehlt", fn, col)
-  mk <- .Call(C_ind_mask, xv, if (trading_days == "all") NULL else f, day, .IND_MASK[[trading_days]])
+  mk <- .Call(C_ind_mask, xv, if (trading_days == "all") NULL else f, day, .IND_MASK[[trading_days]],
+              .HANDEL[["wert"]])
   cn <- mk$counts
   if (cn[1L] > 0) message(if (is.null(attr(f, "ergaenzt"))) chk_msg("i1a.hinweis_filled", fn, col, cn[1L])
                           else chk_msg("bs.hinweis_filled_spalte", fn, col, cn[1L]))
   if (cn[2L] > 0) message(chk_msg("i1a.hinweis_wochenende", fn, col, cn[2L]))
-  if (cn[3L] > 0) .ind_hinweis_werktage(fn, col, cn[3L], day)
+  if (cn[3L] > 0) .ind_hinweis_werktage(fn, col, cn[3L], day, is.na(.sl_rolle(data, col)))
+  if (cn[6L] > 0) message(chk_msg("i1a.hinweis_ohne_kurs", fn, col, cn[6L]))
   mk
 }
-# Hinweis zu Werktagen mit unveraendertem Kurs (Stufe 3); k Zahl dieser Werktage
-.ind_hinweis_werktage <- function(fn, col, k, day) {
-  w <- (floor(day) + 4) %% 7
-  nw <- sum(w >= 1 & w <= 5)
-  if (20 * k > nw) message(chk_msg("bs.hinweis_ruhig", fn, col, k, nw))
+# Hinweis zu Werktagen mit unveraendertem Kurs (Stufe 3); k Zahl dieser Werktage. Den Hinweis auf eine ruhige Reihe
+# (seit 1.6.7 mit series_roles()) gibt es nur fuer eine Spalte ohne Rolle (ruhig = TRUE)
+.ind_hinweis_werktage <- function(fn, col, k, day, ruhig = TRUE) {
+  # seit 1.6.7 Werktage und Bedingung im Kern (research_vec op 62 Art 1 wie in signals)
+  h <- .tsp_rv(1, day, c(0, k, 0, 0), 3L)
+  if (ruhig && h[1L] == 1) message(chk_msg("bs.hinweis_ruhig", fn, col, k, as.integer(h[2L])))
   else message(chk_msg("i1a.hinweis_wiederholt", fn, col, k))
 }
 
@@ -238,7 +258,8 @@
   # seit 1.6.6: Werte als Vektor mit c(n_out, k) (keine matrix()-Kopie), eine Ausgabe als Vektor
   lauf <- function(v, mask, day) .Call(C_ind_run, fam, mid, v, mask, day, par, c(length(aus), ncol1))
   if (!tab) {
-    if (mit_ppy) chk_stop("i1a.ppy_fehlt", fn)
+    # seit 1.6.7 ohne ppy der gemeinsame Standard der Vektorform 252 mit Hinweis (bis 1.6.6 Fehler)
+    if (mit_ppy) { par[sp$args$ppy$platz] <- 252; message(chk_msg("kal.ppy_vektor", fn)) }
     if (mit_log) {
       .ind_positiv(xv, fn, "x")
       for (a in names(reihen)) .ind_positiv(reihen[[a]], fn, a)
@@ -247,9 +268,10 @@
     if (mit_pos) .ind_positiv_i2(xv, fn, "x")
     mask <- trading
     if (is.null(trading) && trading_days == "auto") {
-      mk <- .Call(C_ind_mask, xv, NULL, NULL, .IND_MASK[["vektor"]])
-      w <- mk$counts[5L]
-      if (w >= 4 && 5 * mk$counts[4L] >= 4 * w) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], w))
+      mk <- .Call(C_ind_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
+      # Bedingung des Hinweises seit 1.6.7 im Kern (research_vec op 62 Art 1 wie in signals)
+      h <- .tsp_rv(1, NULL, c(1, 0, mk$counts[4L], mk$counts[5L]), 3L)
+      if (h[1L] == 1) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], mk$counts[5L]))
     }
     if (!is.null(mask) && ncol1 > 1L) mask <- rep(mask, ncol1)
     r <- lauf(if (ncol1 > 1L) c(xv, unlist(reihen, use.names = FALSE)) else xv, mask, NULL)
@@ -259,7 +281,9 @@
     return(if (length(aus) == 1L) r$out else stats::setNames(as.data.frame(r$out), aus))
   }
   # Tabelle: je Spalte Maske (Stufen mit Hinweisen), Rechnung, Ausgabe mit Attribut filled
-  if (identical(sp$eingabe, "multi")) return(.ind_multi(fn, sp, j, par, data, columns, trading_days))   # seit 1.6.6
+  # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+  s <- .sl_sort_rows(data, fn); data <- s$data
+  if (identical(sp$eingabe, "multi")) return(.sl_zurueck(.ind_multi(fn, sp, j, par, data, columns, trading_days), s$o))   # seit 1.6.6
   nr <- nrow(data)
   day <- if (nr) as.numeric(.e5_data_dates(data, fn, paste0(fn, ": data$date"))) else numeric(0)
   out <- data.frame(date = data$date)
@@ -267,7 +291,7 @@
   maske <- function(col) {
     xv <- as.numeric(data[[col]])
     mk <- .ind_spalte_maske(fn, col, xv, data, day, trading_days)
-    list(x = xv, mask = mk$mask, ppy = mk$ppy)
+    list(x = if (is.null(mk$x)) xv else mk$x, mask = mk$mask, ppy = mk$ppy, stufe = isTRUE(mk$stufe), roh = xv)
   }
   # zweite Reihe (y): Spalte von data, Maske und Hinweise einmal vor den Kursspalten; Handelstage = Schnitt (A4)
   ry <- lapply(reihen, function(cy) {
@@ -289,7 +313,21 @@
     }
     hd <- mc$mask
     for (m in ry) hd <- hd & m$mask
-    r <- lauf(xv, mask, day)
+    # seit 1.6.7: Spalte (und zweite Reihen) mit Rolle "stufe": Fenster in Kalendertagen ueber das Kalenderraster des
+    # Kerns (sl_kal_raster; Wert gilt bis zum naechsten), Ergebnis an den Rastertagen der Zeilen
+    R <- if (mc$stufe && all(vapply(ry, `[[`, NA, "stufe")) && nr)
+      .Call(C_sl_kal_raster, day, c(mc$roh, unlist(lapply(ry, `[[`, "roh"), use.names = FALSE)), as.double(ncol1))
+    if (!is.null(R)) {
+      zl <- R[[1L]]; dg <- R[[3L]]
+      mg <- lapply(R[[2L]], function(v) .Call(C_ind_mask, v, NULL, dg, .IND_MASK[["all"]], .HANDEL[["wert"]])$mask)
+      r <- lauf(unlist(R[[2L]], use.names = FALSE), unlist(mg, use.names = FALSE), dg)
+      r$out <- if (is.matrix(r$out)) r$out[zl, , drop = FALSE] else r$out[zl]
+      hd <- mg[[1L]]
+      for (m in mg[-1L]) hd <- hd & m
+      hd <- hd[zl]
+    } else {
+      r <- lauf(xv, mask, day)
+    }
     if (nr && r$info[2L] < r$info[1L] && all(is.na(r$out))) message(chk_msg("i1a.hinweis_na_spalte", fn, col, r$info[1L], r$info[2L]))
     if (r$info[4L] > 0) message(chk_msg(.ind_flach_msg(fn, wahl, TRUE), fn, col, r$info[4L]))
     nm <- if (length(aus) == 1L) col else paste0(col, ".", aus)
@@ -297,7 +335,7 @@
     else for (i in seq_along(nm)) { out[[nm[i]]] <- r$out[, i]; fl[[nm[i]]] <- !hd }
   }
   attr(out, "filled") <- do.call(cbind, fl)
-  out
+  .sl_zurueck(out, s$o)
 }
 
 #' Gleitende Mittel
@@ -517,16 +555,30 @@ series_trading_days <- function(data, column, trading_days = c("auto", "filled",
   chk_choice(trading_days, fn, "trading_days", c("auto", "filled", "all"))
   nr <- nrow(data)
   if (!nr) return(logical(0))
+  # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+  s <- .sl_sort_rows(data, fn)
+  if (!is.null(s$o)) return(.sl_zurueck(series_trading_days(s$data, column, trading_days), s$o))
   day <- as.numeric(.e5_data_dates(data, fn, paste0(fn, ": data$date")))
   xv <- as.numeric(data[[column]])
   .ind_spalte_maske(fn, column, xv, data, day, trading_days)$mask
 }
 
 # Nur fuer Proben und Gleichlauf (keine Paketfunktion): Handelstage und ppy einer Spalte direkt aus dem Kern
-# (mode: "vektor", "auto", "filled", "all"; day Tagesnummern oder NULL). Die laufende Probe des Treibers (.ind_probe,
-# Familie 0) ist seit 1.6.6 entfernt; kein Test nutzte sie
-.ind_mask <- function(x, filled = NULL, day = NULL, mode = "auto")
-  .Call(C_ind_mask, as.numeric(x), filled, if (is.null(day)) NULL else as.numeric(day), .IND_MASK[[mode]])
+# (mode: "vektor", "auto", "filled", "all"; day Tagesnummern oder NULL; seit 1.6.7 regel: "keine", "wert", "positiv").
+# Zaehler wie bis 1.6.6 die ersten fuenf (ohne die Zeilen ohne Wert)
+# Die laufende Probe des Treibers (.ind_probe, Familie 0) ist seit 1.6.6 entfernt; kein Test nutzte sie
+.ind_mask <- function(x, filled = NULL, day = NULL, mode = "auto", regel = "keine") {
+  r <- .Call(C_ind_mask, as.numeric(x), filled, if (is.null(day)) NULL else as.numeric(day), .IND_MASK[[mode]],
+             .HANDEL[[regel]])
+  r$counts <- r$counts[1:5]
+  r
+}
+
+# Gemeinsame Handelstage mehrerer Spalten (seit 1.6.7; Kern trading_mask_gemeinsam): X Liste der Werte je Spalte oder
+# NULL (nur Modus "filled"/"all" ohne Regel), filled Liste je Spalte (NULL = ohne filled); Modus "filled": eine Spalte
+# ohne filled zaehlt ueberall. Logischer Vektor der Laenge n
+.ind_mask_gemeinsam <- function(n, X, filled, day, mode, regel = "keine")
+  .Call(C_ind_mask_gemeinsam, as.integer(n), X, filled, day, .IND_MASK[[mode]], .HANDEL[[regel]])
 
 # =============================================================================
 #  Trend, Regime, Drawdown (indicator_sar, indicator_ichimoku, indicator_aroon, indicator_adx,
@@ -548,9 +600,11 @@ series_trading_days <- function(data, column, trading_days = c("auto", "filled",
 }
 
 # Hinweis zu Zeilen ohne Schwankung (indicator_sharpe; Sonderfallliste 33.1, 33.2; Text je
-# Funktion: indicator_persistence je Methode, indicator_variance_ratio, indicator_turbulence; Zahl aus dem Kern, info[4])
+# Funktion: indicator_persistence je Methode, indicator_variance_ratio, indicator_turbulence, seit 1.6.7 indicator_rsi
+# nach Ehlers; Zahl aus dem Kern, info[4])
 .ind_flach_msg <- function(fn, wahl, spalte) {
   key <- switch(fn,
+                indicator_rsi = "k.hinweis_rsi",
                 indicator_persistence = if (wahl == "peng") "i3c.hinweis_peng" else "i3c.hinweis_hurst",
                 indicator_variance_ratio = "i3c.hinweis_vr",
                 indicator_turbulence = "i3c.hinweis_turbulenz",

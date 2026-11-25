@@ -37,6 +37,8 @@ function _multi(fn, sp, j, par, data, columns, trading_days)
     for col in columns
         xv = DP._as_numeric(data[col])
         mask, _, _ = _spalte_maske(fn, col, xv, data, day, trading_days)
+        xs_ = _stufe_x(data, col, xv)      # seit 1.6.7 Rolle "stufe": Vorwert in Lücken, alle Zeilen mit Wert
+        xs_ === nothing || (xv = xs_)
         _kurs(xv, fn, "positiv", col)
         push!(xs, xv)
         push!(ms, mask)
@@ -63,8 +65,8 @@ Persistenz: Hurst-Exponent (R/S) und DFA (Indikatorbibliothek; R `indicator_pers
 letzten `n` Log-Renditen `r = log(C_t / C_{t-1})` (`n + 1` Kurse > 0, Handelstage): um 0.5 zufällig, darüber
 anhaltend (Trends setzen sich fort), darunter umkehrend.
 
-`"hurst"` (Standard; R/S nach Hurst mit der Korrektur von Anis & Lloyd und dem Faktor von Peters in Werons Form,
-Formelblatt §1.19, D8): von den `n` Renditen zählen die letzten `L*`; `L*` ist die kleinste Länge in
+`"hurst"` (Standard; R/S nach Hurst mit der Korrektur von Anis & Lloyd und dem Faktor von Peters in Werons Form):
+von den `n` Renditen zählen die letzten `L*`; `L*` ist die kleinste Länge in
 `[min(floor(0.99 n), n - 1), n]` mit den meisten Teilern `d`, `scales <= d <= L* / 2`. Je `d`: `L*/d` Blöcke, je
 Block `R/S` = Spanne der kumulierten Abweichungen vom Blockmittel durch die Stichproben-SD, `(R/S)_d` = Mittel der
 Blöcke; `E(R/S)_d = ((d - 1/2)/d) Gamma((d - 1)/2) / (sqrt(pi) Gamma(d/2)) sum_{i=1}^{d-1} sqrt((d - i)/i)`; `H` =
@@ -72,7 +74,14 @@ Steigung (kleinste Quadrate) von `log10((R/S)_d - E(R/S)_d + sqrt(pi d / 2))` ge
 `pracma::hurstexp(...)\$Hal`, aber auf den letzten statt den ersten Renditen und mit `E(R/S)` für alle `d` über
 `lgamma` (pracma nähert ab `d > 340`, Sprung um 0.22 %).
 
-`"peng"` (DFA nach Pengs Programm `dfa.c`, Formelblatt §1.20, D9): Profil `y_k = sum_{i<=k} (r_i - mean(r))`;
+Streuung: Mit den Standards (`n = 504`, `scales = 50`) gehen nur sieben Skalen in die Steigung ein; bei unabhängigen
+Renditen streut H mit einer Standardabweichung von etwa 0.09 (5 bis 95 %: etwa 0.34 bis 0.65, rund 60 % der Werte
+außerhalb 0.45 bis 0.55), ein AR(1) mit phi = 0.2 ist davon nicht zu unterscheiden (etwa 0.53 gegen 0.49). Mit n = 1008
+sinkt die Standardabweichung auf etwa 0.06, mit n = 2520 auf etwa 0.04; die ersten 4 bzw. 10 Jahre bleiben dann leer.
+Werte nahe 0.5 sind mit den Standards keine Aussage über Trend oder Umkehr; Weron (2002) gibt empirische
+Konfidenzbereiche des R/S-Schätzers je Fensterlänge an.
+
+`"peng"` (DFA nach Pengs Programm `dfa.c`): Profil `y_k = sum_{i<=k} (r_i - mean(r))`;
 Boxgrößen `s_1 = scales` (ohne Angabe `2 order + 2`), `s_j = floor(s_1 2^((j-1)/8) + 1/2)`, nur wenn größer als die
 vorige, bis `floor(n / 4)`; je `s` Boxen vom Fensteranfang (der Rest am Ende entfällt), je Box ein Polynom der Ordnung
 `order` nach kleinsten Quadraten, `F(s) = sqrt(Summe der Restquadrate / (floor(n/s) s))`; `alpha` = Steigung von
@@ -85,16 +94,38 @@ Skalen ergeben (29.4). NA vorn `n`. Je Zeile rechnet der Kern nur die Blöcke bz
 für alle Fenster, die ihn enthalten); gemessen etwa 4 s (`"hurst"`) bzw. 9 s (`"peng"`) für 10^6 Zeilen mit `n = 504`.
 Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_persistence -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`); Kurse > 0.
+- `n`: Zahl der Log-Renditen im Fenster (ganze Zahl ≥ 8; n + 1 Kurse, Handelstage); Standard 504.
+- `method`: `"hurst"` (Standard) oder `"peng"`.
+- `scales`: Kleinste Skala: bei `"hurst"` die kleinste Teilfensterlänge d (Standard 50, Weron), bei `"peng"` die
+  kleinste Box (ohne Angabe 2 order + 2 wie `dfa.c`; mindestens order + 2).
+- `order`: Nur `"peng"`: Ordnung des Trendpolynoms je Box (ganze Zahl ≥ 1, Standard 1).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_persistence -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib; Fenster: eigene Festlegung):
 
 <!-- indikatoren.tsv: Beginn indicator_persistence -->
 | method | n | scales | order | Quelle |
 |---|---|---|---|---|
-| "hurst" | 504 (eigene Festlegung) | 50 (eigene Festlegung) | – | Hurst 1951 (R/S mit Korrektur nach Anis-Lloyd-Peters in Werons Code, D8) |
-| "peng" | 504 (eigene Festlegung) | nothing | 1 (Erfinder) | Peng 1994 (DFA nach dfa.c, D9) |
+| "hurst" | 504 (eigene Festlegung) | 50 (eigene Festlegung) | – | Hurst 1951 (R/S mit Korrektur nach Anis-Lloyd-Peters in Werons Code) |
+| "peng" | 504 (eigene Festlegung) | nothing | 1 (Erfinder) | Peng 1994 (DFA nach dfa.c) |
 
 Bereiche: n: ganze Zahl ≥ 8; scales: ganze Zahl ≥ 2 (hurst); ganze Zahl ≥ 3 (peng); order: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_persistence -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_persistence -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* exp.(cumsum((0 .+ 0.01 .* randn(rng, 300))))
+println(indicator_persistence(x; n = 200, scales = 10))
+println(indicator_persistence(x; n = 200, method = "peng"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_persistence -->
 """
 function indicator_persistence(x = nothing; n = nothing, method = ("hurst", "peng"), scales = nothing, order = nothing,
                                trading = nothing, data = nothing, columns = nothing,
@@ -110,31 +141,52 @@ end
                              trading_days = ("auto", "filled", "all"))
 
 Varianzquotient nach Lo und MacKinlay (Indikatorbibliothek; R `indicator_variance_ratio`). Über die letzten `n`
-Log-Renditen `e_k` (`n + 1` Kurse > 0, `X = log C`, `N = n`), überlappend und bias-korrigiert (Formelblatt §1.21,
-D10): `mu = mean(e)`, `s_a = sum (e - mu)^2 / (N - 1)`, `s_c = sum_{k=q}^{N} (X_k - X_{k-q} - q mu)^2 / m` mit
+Log-Renditen `e_k` (`n + 1` Kurse > 0, `X = log C`, `N = n`), überlappend und bias-korrigiert):
+`mu = mean(e)`, `s_a = sum (e - mu)^2 / (N - 1)`, `s_c = sum_{k=q}^{N} (X_k - X_{k-q} - q mu)^2 / m` mit
 `m = q (N - q + 1)(1 - q/N)`. `output`: `"ratio"` (Standard) `s_c / s_a` (um 1 zufällig; `ratio(2) - 1` etwa die
 Autokorrelation erster Ordnung), `"z"` robuster Testwert `z* = sqrt(N) (ratio - 1) / sqrt(theta)` mit
 `theta = sum_{j=1}^{q-1} 4 (1 - j/q)^2 delta(j)`, `delta(j) = N sum_{k>j} d_k d_{k-j} / (sum_k d_k)^2`,
 `d_k = (e_k - mu)^2` (Heteroskedastie), `"z_homo"` `sqrt(N) (ratio - 1) / sqrt(2 (2q - 1)(q - 1) / (3q))`. Formeln
 wie Python `arch` `VarianceRatio(log C, lags = q, debiased = True, overlap = True)`; R `vrtest::Lo.Mac` rechnet ohne
-Bias-Korrektur. Bedingung `q < n`.
+Bias-Korrektur. Bedingung `q < n`. Die Testwerte `"z"` und `"z_homo"` sind nur für q klein gegen n annähernd standardnormal (Lo & MacKinlay 1988, asymptotisch für festes q und wachsendes n); bei großem q / n ist die Normalnäherung schlecht, dann den Wert nicht als p-Wert lesen.
 
 Ohne Schwankung (`sqrt(s_a)` im Rundungsrauschen, auch 0) NA mit einem Hinweis und der Zahl dieser Zeilen
 (Sonderfallliste 30.1; wie `indicator_sharpe`), `theta = 0`: `"z"` NA. NA vorn
 `n`. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`. Der Aufwand wächst mit Zeilen mal
 Fenster (Laufzeit bei `indicator_ma`).
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_variance_ratio -->
+# Argumente
+- `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`); Kurse > 0.
+- `n`: Zahl der Renditen im Fenster (ganze Zahl ≥ 3; n + 1 Kurse, Handelstage); Standard 252.
+- `output`: `"ratio"` (Standard), `"z"` (heteroskedastie-robuster Testwert z^*) oder `"z_homo"` (Testwert unter
+  Homoskedastie).
+- `q`: Länge der Mehrperiodenrenditen (ganze Zahl ≥ 2, kleiner als `n`); Standard 2.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_variance_ratio -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib; Fenster: eigene Festlegung):
 
 <!-- indikatoren.tsv: Beginn indicator_variance_ratio -->
 | output | n | q | Quelle |
 |---|---|---|---|
-| "ratio" | 252 (eigene Festlegung) | 2 (eigene Festlegung) | Lo & MacKinlay 1988 (überlappend, bias-korrigiert, D10) |
-| "z" | 252 (eigene Festlegung) | 2 (eigene Festlegung) | Lo & MacKinlay 1988 (z*, heteroskedastie-robust, D10) |
-| "z_homo" | 252 (eigene Festlegung) | 2 (eigene Festlegung) | Lo & MacKinlay 1988 (z, homoskedastisch, D10) |
+| "ratio" | 252 (eigene Festlegung) | 2 (eigene Festlegung) | Lo & MacKinlay 1988 (überlappend, bias-korrigiert) |
+| "z" | 252 (eigene Festlegung) | 2 (eigene Festlegung) | Lo & MacKinlay 1988 (z*, heteroskedastie-robust) |
+| "z_homo" | 252 (eigene Festlegung) | 2 (eigene Festlegung) | Lo & MacKinlay 1988 (z, homoskedastisch) |
 
 Bereiche: n: ganze Zahl ≥ 3; q: ganze Zahl ≥ 2.
 <!-- indikatoren.tsv: Ende indicator_variance_ratio -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_variance_ratio -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+x = 100 .* exp.(cumsum((0 .+ 0.01 .* randn(rng, 300))))
+println(indicator_variance_ratio(x; n = 100))
+println(indicator_variance_ratio(x; n = 100, q = 4, output = "z"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_variance_ratio -->
 """
 function indicator_variance_ratio(x = nothing; n = nothing, output = ("ratio", "z", "z_homo"), q = nothing,
                                   trading = nothing, data = nothing, columns = nothing,
@@ -148,7 +200,7 @@ end
                          columns = nothing, trading_days = ("auto", "filled", "all"))
 
 Finanzielle Turbulenz nach Kritzman und Li (Indikatorbibliothek; R `indicator_turbulence`).
-`d_t = (r_t - mu)' Sigma^-1 (r_t - mu)` (Kritzman & Li 2010, Gl. 2; Formelblatt §1.22, D11): `r_t` die Log-Renditen
+`d_t = (r_t - mu)' Sigma^-1 (r_t - mu)` (Kritzman & Li 2010, Gl. 2): `r_t` die Log-Renditen
 der `k` Kursspalten am Tag `t`, `mu` und `Sigma` (Stichprobe, Divisor `n - 1`) aus den `n` Renditen davor, ohne den
 Tag selbst. `per_asset = true`: `d_t / k` (Kinlaw & Turkington 2014). Die Mahalanobis-Distanz
 ist `sqrt(d_t)`; bei normalverteilten Renditen liegt `d_t` im Mittel etwa bei `k`. Rechnung über die
@@ -169,6 +221,16 @@ Standardabweichungen, praktisch nur bei fast konstanter Rendite), rechnet die Ze
 höchstens 3e-13 relativ (fast gleichlaufende Spalten), sonst unter 1e-14. Handelstage, fehlende Werte und Hinweise wie
 bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_turbulence -->
+# Argumente
+- `x`: Tabelle (dann wie `data`) oder numerischer Vektor (eine Anlage); Kurse > 0.
+- `n`: Zahl der Renditen vor dem Tag, aus denen Mittel und Kovarianz kommen (ganze Zahl ≥ 2, größer als die Zahl der
+  Spalten; Handelstage); Standard 2520.
+- `per_asset`: `true`: geteilt durch die Zahl der Anlagen (Kinlaw und Turkington 2014); Standard `false`.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`; bei einer
+  Tabelle zählen alle Spalten in `columns` zusammen.
+<!-- indikatoren.tsv: Ende Argumente indicator_turbulence -->
+
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib; Fenster: eigene Festlegung):
 
 <!-- indikatoren.tsv: Beginn indicator_turbulence -->
@@ -178,6 +240,16 @@ Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib; Fenster: eigene Festlegu
 
 Bereiche: n: ganze Zahl ≥ 2; per_asset: true oder false.
 <!-- indikatoren.tsv: Ende indicator_turbulence -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_turbulence -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+rng = MersenneTwister(1)
+d = RFrame("date" => Date(2020, 1, 1) .+ Day.(0:299), "a" => 100 .* exp.(cumsum((0 .+ 0.01 .* randn(rng, 300)))), "b" => 50 .* exp.(cumsum((0 .+ 0.02 .* randn(rng, 300)))))
+println(indicator_turbulence(d; n = 100, columns = ["a", "b"]))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_turbulence -->
 """
 function indicator_turbulence(x = nothing; n = nothing, per_asset = nothing, trading = nothing, data = nothing,
                               columns = nothing, trading_days = ("auto", "filled", "all"))

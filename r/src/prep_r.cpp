@@ -3,8 +3,8 @@
  *
  * Kalenderauffuellung von simulation() (C_sl_cal_fill, R/sim_prepare.R), Momentum-Scores (C_sl_mom_score,
  * R/tactical.R), Pfadaufbau im Bootstrap (C_sl_boot_path, R/bootstrap.R), qt/pt auf mehreren Threads
- * (C_sl_qt_mt, C_sl_pt_mt, R/slc.R) und die Profil-Likelihood der t-Copula (C_sl_tcop_fit, C_sl_tcop_nu,
- * R/dependence.R, R/scenarios.R). Die R-Seite prueft die Eingaben und baut die Ergebnisobjekte; die Huellen
+ * (C_sl_qt_mt, C_sl_pt_mt, R/slc.R). Die t-Copula rechnen seit 1.6.7 sl_cop_fit (C_sl_cop_fit in cop_r.cpp) und
+ * sl_scen_cop_fit (C_sl_scen_cop_fit in dep_r.cpp). Die R-Seite prueft die Eingaben und baut die Ergebnisobjekte; die Huellen
  * pruefen nur Typen und Laengen (interne Fehler). Registrierung in init.cpp.
  */
 #include <R.h>
@@ -118,15 +118,18 @@ SEXP C_sl_mom_score(SEXP d, SEXP lb, SEXP X, SEXP type, SEXP unit, SEXP w, SEXP 
 
 /* ── Bootstrap-Pfad: ret (n_out x k), idx (ganze Zahlen, 1-basiert), aux/aux_ratio (n_aux x na oder NULL),
  * aux_start (na oder NULL), level (na, logisch), letf (Matrix nL x 10: base, L, rate_col, rate, days_col, days,
- * rate_basis, ter_basis, expense, spread; Spalten 0-basiert, -1 = Wert), start -> list(P, lv) oder NULL ── */
-SEXP C_sl_boot_path(SEXP ret, SEXP idx, SEXP aux, SEXP aux_ratio, SEXP aux_start, SEXP level, SEXP letf, SEXP start)
+ * rate_basis, ter_basis, expense, spread; Spalten 0-basiert, -1 = Wert, -2 = tage), tage (Kalendertage je Quellzeile
+ * oder NULL; seit 1.6.7), start -> list(P, lv) oder NULL ── */
+SEXP C_sl_boot_path(SEXP ret, SEXP idx, SEXP aux, SEXP aux_ratio, SEXP aux_start, SEXP level, SEXP letf, SEXP tage,
+                    SEXP start)
 {
     sl_ctx cx;
     SEXP dim, P, lv = R_NilValue, out;
     int64_t n_out, n_aux = 0, i, *ix;
     int k, na = 0, nL, l, st, *lev = NULL;
     sl_letf *L = NULL;
-    if (TYPEOF(ret) != REALSXP || TYPEOF(idx) != INTSXP || TYPEOF(letf) != REALSXP) bad("boot_path: Typen");
+    if (TYPEOF(ret) != REALSXP || TYPEOF(idx) != INTSXP || TYPEOF(letf) != REALSXP ||
+        (tage != R_NilValue && TYPEOF(tage) != REALSXP)) bad("boot_path: Typen");
     dim = Rf_getAttrib(ret, R_DimSymbol);
     if (TYPEOF(dim) != INTSXP || XLENGTH(dim) != 2) bad("boot_path: ret ist keine Matrix");
     n_out = INTEGER(dim)[0]; k = INTEGER(dim)[1];
@@ -161,7 +164,9 @@ SEXP C_sl_boot_path(SEXP ret, SEXP idx, SEXP aux, SEXP aux_ratio, SEXP aux_start
     ctx_init(&cx);
     st = sl_boot_path(&cx, n_out, k, REAL(ret), ix, n_aux, na, na > 0 ? REAL(aux) : NULL,
                       lv != R_NilValue ? REAL(aux_ratio) : NULL, aux_start != R_NilValue ? REAL(aux_start) : NULL,
-                      lev, nL, L, num1_bad(start, "boot_path: start"), REAL(P), lv != R_NilValue ? REAL(lv) : NULL);
+                      lev, nL, L, tage != R_NilValue ? (int64_t) XLENGTH(tage) : 0,
+                      tage != R_NilValue ? REAL(tage) : NULL, num1_bad(start, "boot_path: start"), REAL(P),
+                      lv != R_NilValue ? REAL(lv) : NULL);
     if (st < 0) finish(&cx, -st, 2);
     if (st == 0) { UNPROTECT(2); return R_NilValue; }
     out = PROTECT(Rf_allocVector(VECSXP, 2));
@@ -223,38 +228,6 @@ SEXP C_sl_par_plan(SEXP sys, SEXP nprocs, SEXP max_runs, SEXP env, SEXP n, SEXP 
     INTEGER(out)[1] = th;
     UNPROTECT(1);
     return out;
-}
-
-/* ── t-Copula: Ergebnis oder NULL (Merker: der Host rechnet wie bisher) ── */
-SEXP C_sl_tcop_fit(SEXP u, SEXP v, SEXP nthreads)
-{
-    sl_ctx cx;
-    SEXP out;
-    int st, flag;
-    if (TYPEOF(u) != REALSXP || TYPEOF(v) != REALSXP || XLENGTH(u) != XLENGTH(v)) bad("tcop_fit: u, v");
-    out = PROTECT(Rf_allocVector(REALSXP, 3));
-    ctx_init(&cx);
-    st = sl_tcop_fit(&cx, XLENGTH(u), REAL(u), REAL(v), int1(nthreads, "nthreads"), REAL(out), &flag);
-    UNPROTECT(1);
-    if (st == SL_EINTR) Rf_onintr();   /* seit 1.6.5: echte Unterbrechung statt Rueckfallweg */
-    return (st != SL_OK || flag) ? R_NilValue : out;
-}
-
-SEXP C_sl_tcop_nu(SEXP U, SEXP Ri, SEXP ldR, SEXP lower, SEXP upper, SEXP tol, SEXP nthreads)
-{
-    sl_ctx cx;
-    SEXP dim;
-    double nu;
-    int st, flag, k;
-    dim = Rf_getAttrib(U, R_DimSymbol);
-    if (TYPEOF(U) != REALSXP || TYPEOF(dim) != INTSXP || XLENGTH(dim) != 2 || TYPEOF(Ri) != REALSXP) bad("tcop_nu: Typen");
-    k = INTEGER(dim)[1];
-    if (XLENGTH(Ri) != (R_xlen_t) k * k) bad("tcop_nu: Ri");
-    ctx_init(&cx);
-    st = sl_tcop_nu(&cx, INTEGER(dim)[0], k, REAL(U), REAL(Ri), num1_bad(ldR, "ldR"), num1_bad(lower, "lower"),
-                    num1_bad(upper, "upper"), num1_bad(tol, "tol"), int1(nthreads, "nthreads"), &nu, &flag);
-    if (st == SL_EINTR) Rf_onintr();   /* seit 1.6.5: echte Unterbrechung statt Rueckfallweg */
-    return (st != SL_OK || flag) ? R_NilValue : Rf_ScalarReal(nu);
 }
 
 }  /* extern "C" */

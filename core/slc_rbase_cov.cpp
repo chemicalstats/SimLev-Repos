@@ -1,10 +1,9 @@
 /* core/slc_rbase_cov.cpp – cov/cor mit R-Regeln (SimLev core)
  * Verfahren:  Kovarianz bzw. Korrelation je Spaltenpaar wie ?cor beschreibt:
- *             - pearson: Mittel je Spalte in long double (Summe/n, Korrekturdurchlauf bei endlichem
- *               Zwischenwert), als double gespeichert; Kreuzsumme Σ(x_i − m_x)(y_i − m_y) in long
- *               double, durch n − 1. Bei use = "pairwise.complete.obs" je Paar über die gemeinsamen
- *               Beobachtungen, Mittel dort in long double ohne Korrektur und ohne Rundung auf double,
- *               Korrelation in long double.
+ *             - pearson: Mittel je Spalte nach der Mittelregel (slc_mean_ix: Summe/n, Korrekturschritt;
+ *               seit 1.6.7, bis 1.6.6 in long double); Kreuzsumme Σ(x_i − m_x)(y_i − m_y) nach der
+ *               Summenregel (slc_acc, Neumaier in double), durch n − 1. Bei use = "pairwise.complete.obs"
+ *               je Paar über die gemeinsamen Beobachtungen, Mittel dort ebenso nach der Mittelregel.
  *             - kendall: Σ sign(x_k − x_j) sign(y_k − y_j) über alle geordneten Paare (bei
  *               pairwise über k > j), Standardisierung mit der Anzahl verschiedener Paare; seit 1.6.3
  *               für endliche Werte in O(m log m) nach Knight (gleiche ganze Zahl, siehe kendall_sum).
@@ -20,7 +19,7 @@
  *             gesetztes Hilfsfeld; das Ergebnis ist NA, aber ob still oder signalisierend, hängt dort
  *             vom Speicherinhalt ab. Der Kern teilt wie bei pearson (stilles NA, Logik der Ports).
  * Konstanten: keine.
- * long double: absichtlich (siehe slc_rbase.h): nur so gleich zu R auf derselben Plattform.
+ * Summen:     Summen- und Mittelregel des Kerns (slc_la_internal.h), kein long double (seit 1.6.7).
  * Herkunft:           übersetzt aus R 4.3.3, src/library/stats/src/cov.c, über die Port-Funktionen
  *                     python/simlev/_r/stats_cor.py und julia/src/r/stats_cor.jl
  * Rechte:             The R Core Team, teils Robert Gentleman und Ross Ihaka, The R Foundation
@@ -32,12 +31,11 @@
  * Prüforakel: R 4.3.3 (Gleichlauf: rbase_fuzz.R).
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 #include "slc_rbase2.h"
 
 #include <stdlib.h>
 #include <string.h>
-
-typedef long double ldouble;
 
 
 
@@ -56,36 +54,23 @@ static double clamp1(double v) { return v >= 1.0 ? 1.0 : (v <= -1.0 ? -1.0 : v);
 /* Zeilen rows[0..m-1] (NULL: alle n) */
 #define ROW(r, t) ((r) ? (r)[t] : (t))
 
+/* Mittel der Spalte über die Zeilen rows (NULL: alle m) nach der Mittelregel (slc_mean_ix) */
 static double mean_rows(const double *c, const int64_t *rows, int64_t m)
 {
-    ldouble s = 0.0L, t, lm = (ldouble) m;
-    int64_t k;
-    for (k = 0; k < m; k++) s += c[ROW(rows, k)];
-    t = s / lm;
-    if (isfinite((double) t)) {
-        s = 0.0L;
-        for (k = 0; k < m; k++) s += (c[ROW(rows, k)] - t);
-        t = t + s / lm;
-    }
-    return (double) t;
+    return slc_mean_ix(m, c, rows);
 }
 
-static ldouble cross(const double *a, double am, const double *b, double bm, const int64_t *rows, int64_t m)
+/* Kreuzsumme Σ(a_r − am)(b_r − bm) nach der Summenregel (slc_cross_ix, mit Skalierung gegen Über- und Unterlauf) */
+static double cross(const double *a, double am, const double *b, double bm, const int64_t *rows, int64_t m)
 {
-    ldouble s = 0.0L;
-    int64_t k;
-    for (k = 0; k < m; k++) {
-        int64_t r = ROW(rows, k);
-        s += ((ldouble) a[r] - (ldouble) am) * ((ldouble) b[r] - (ldouble) bm);
-    }
-    return s;
+    return slc_cross_ix(m, a, am, b, bm, rows);
 }
 
 /* ── Schnellweg Kendall (seit 1.6.3) für endliche Werte, m <= KT_MMAX: sign(x_k − x_j) ist dann der Vergleich
  * von x_k und x_j (die Differenz endlicher Zahlen ist genau dann 0, wenn sie gleich sind; ein Überlauf nach ±Inf
  * behält das Vorzeichen), die Summe über die Paare also die ganze Zahl 2 (K − D) mit K konkordanten und D
- * diskordanten Paaren. Die bisherige Summe von ±1 und 0 in long double ist exakt (|Summe| <= m^2 < 2^53, auch wo
- * long double nur double ist); Ergebnis und Bits sind daher gleich. K − D nach Knight (1966): Paare (x, y) nach x,
+ * diskordanten Paaren. Die Summe von ±1 und 0 ist exakt (|Summe| <= m^2 < 2^53);
+ * Ergebnis und Bits sind daher gleich. K − D nach Knight (1966): Paare (x, y) nach x,
  * dann y sortieren, D = Zahl der Vertauschungen beim Mischsortieren der y (streng größer), Bindungen über Läufe
  * gleicher Werte (−0 = 0 wie bei ==). Mit NaN oder ±Inf (NaN-Differenzen, Vorzeichen und Nutzlast aus der
  * Reihenfolge der Summe) oder größerem m gilt der Doppelweg. ── */
@@ -186,8 +171,9 @@ static int64_t kt_untied(const double *a, const int64_t *rows, int64_t m)
 
 static double kendall_sum(const double *a, const double *b, const int64_t *rows, int64_t m)
 {
-    ldouble s = 0.0L;
+    slc_acc s;
     int64_t k, j;
+    slc_acc_init(&s, 0.0);
     if (m <= KT_MMAX && kt_finite(a, rows, m) && kt_finite(b, rows, m)) {
         int64_t cmd, nta, ntb;
         if (kt_knight(a, b, rows, m, &cmd, &nta, &ntb)) return (double) (2 * cmd);
@@ -196,10 +182,10 @@ static double kendall_sum(const double *a, const double *b, const int64_t *rows,
         int64_t rk = ROW(rows, k);
         for (j = 0; j < m; j++) {
             int64_t rj = ROW(rows, j);
-            s += sgnprod(a[rk] - a[rj], b[rk] - b[rj]);
+            slc_acc_add(&s, sgnprod(a[rk] - a[rj], b[rk] - b[rj]));
         }
     }
-    return (double) s;
+    return slc_acc_val(&s);
 }
 
 static double kendall_ne(const double *a, const int64_t *rows, int64_t m)
@@ -214,13 +200,13 @@ static double kendall_ne(const double *a, const int64_t *rows, int64_t m)
     return (double) c;
 }
 
-/* Standardabweichung (cov_complete2/cov_na_2): (double) sqrtl(Σ/(n−1)) bzw. sqrtl(Anzahl) */
+/* Standardabweichung (cov_complete2/cov_na_2): sqrt(Σ/(n−1)) bzw. sqrt(Anzahl) */
 static double sdev2(const double *c, double m, int64_t n1, int kendall, const int64_t *rows, int64_t mm)
 {
-    ldouble s;
-    if (!kendall) s = cross(c, m, c, m, rows, mm) / (ldouble) n1;
-    else s = (ldouble) kendall_ne(c, rows, mm);
-    return (double) sqrtl(s);
+    double s;
+    if (!kendall) s = cross(c, m, c, m, rows, mm) / (double) n1;
+    else s = kendall_ne(c, rows, mm);
+    return sqrt(s);
 }
 
 /* ein Satz x (symmetrisch) über die Zeilen rows (vollständige) */
@@ -238,7 +224,7 @@ static void cov_complete1(int64_t n, int64_t ncx, const double *x, const int64_t
     for (i = 0; i < ncx; i++)
         for (j = 0; j <= i; j++) {
             double v;
-            if (!kendall) v = (double) (cross(x + i * n, xm[i], x + j * n, xm[j], rows, nobs) / (ldouble) n1);
+            if (!kendall) v = cross(x + i * n, xm[i], x + j * n, xm[j], rows, nobs) / (double) n1;
             else v = kendall_sum(x + i * n, x + j * n, rows, nobs);
             ans[i + j * ncx] = ans[j + i * ncx] = v;
         }
@@ -277,7 +263,7 @@ static void cov_na_1(int64_t n, int64_t ncx, const double *x, const int *has_na,
         for (j = 0; j <= i; j++) {
             double v;
             if (has_na[j]) v = SLR_NA;
-            else if (!kendall) v = (double) (cross(x + i * n, xm[i], x + j * n, xm[j], NULL, n) / (ldouble) n1);
+            else if (!kendall) v = cross(x + i * n, xm[i], x + j * n, xm[j], NULL, n) / (double) n1;
             else v = kendall_sum(x + i * n, x + j * n, NULL, n);
             ans[i + j * ncx] = ans[j + i * ncx] = v;
         }
@@ -317,7 +303,7 @@ static void cov_complete2(int64_t n, int64_t ncx, const double *x, int64_t ncy, 
     }
     for (i = 0; i < ncx; i++)
         for (j = 0; j < ncy; j++) {
-            if (!kendall) ans[i + j * ncx] = (double) (cross(x + i * n, xm[i], y + j * n, ym[j], rows, nobs) / (ldouble) n1);
+            if (!kendall) ans[i + j * ncx] = cross(x + i * n, xm[i], y + j * n, ym[j], rows, nobs) / (double) n1;
             else ans[i + j * ncx] = kendall_sum(x + i * n, y + j * n, rows, nobs);
         }
     if (cor) {
@@ -351,7 +337,7 @@ static void cov_na_2(int64_t n, int64_t ncx, const double *x, int64_t ncy, const
         if (hx[i]) { for (j = 0; j < ncy; j++) ans[i + j * ncx] = SLR_NA; continue; }
         for (j = 0; j < ncy; j++) {
             if (hy[j]) ans[i + j * ncx] = SLR_NA;
-            else if (!kendall) ans[i + j * ncx] = (double) (cross(x + i * n, xm[i], y + j * n, ym[j], NULL, n) / (ldouble) n1);
+            else if (!kendall) ans[i + j * ncx] = cross(x + i * n, xm[i], y + j * n, ym[j], NULL, n) / (double) n1;
             else ans[i + j * ncx] = kendall_sum(x + i * n, y + j * n, NULL, n);
         }
     }
@@ -382,34 +368,29 @@ static void cov_pairwise(int64_t n, int64_t ncx, const double *x, int64_t ncy, c
             nobs = 0;
             for (k = 0; k < n; k++) if (!isnan(xx[k]) && !isnan(yy[k])) rows[nobs++] = k;
             if (nobs >= 2) {
-                ldouble s = 0.0L, xsd = 0.0L, ysd = 0.0L;
+                slc_acc as, ax, ay;           /* Summenregel; Mittel nach der Mittelregel (slc_mean_ix) */
+                double s, xsd, ysd;
                 int64_t n1 = nobs - 1, kcmd, knta, kntb;
+                slc_acc_init(&as, 0.0); slc_acc_init(&ax, 0.0); slc_acc_init(&ay, 0.0);
                 if (!kendall) {
-                    ldouble xmean = 0.0L, ymean = 0.0L, xd, yd;
-                    for (k = 0; k < nobs; k++) xmean += xx[rows[k]];
-                    xmean /= (ldouble) nobs;
-                    for (k = 0; k < nobs; k++) ymean += yy[rows[k]];
-                    ymean /= (ldouble) nobs;
-                    for (k = 0; k < nobs; k++) {
-                        xd = xx[rows[k]] - xmean;
-                        yd = yy[rows[k]] - ymean;
-                        s += xd * yd;
-                        xsd += xd * xd;
-                        ysd += yd * yd;
-                    }
+                    const double xmean = slc_mean_ix(nobs, xx, rows), ymean = slc_mean_ix(nobs, yy, rows);
+                    s = cross(xx, xmean, yy, ymean, rows, nobs);
+                    xsd = cross(xx, xmean, xx, xmean, rows, nobs);
+                    ysd = cross(yy, ymean, yy, ymean, rows, nobs);
                 } else if (nobs <= KT_MMAX && kt_finite(xx, rows, nobs) && kt_finite(yy, rows, nobs) &&
                            kt_knight(xx, yy, rows, nobs, &kcmd, &knta, &kntb)) {
-                    s = (ldouble) kcmd;   /* Schnellweg wie kendall_sum (seit 1.6.3): Summen über k > t exakt */
-                    xsd = (ldouble) knta;
-                    ysd = (ldouble) kntb;
+                    s = (double) kcmd;   /* Schnellweg wie kendall_sum (seit 1.6.3): Summen über k > t exakt */
+                    xsd = (double) knta;
+                    ysd = (double) kntb;
                 } else {
                     for (k = 0; k < nobs; k++)
                         for (t = 0; t < k; t++) {
                             double dx = xx[rows[k]] - xx[rows[t]], dy = yy[rows[k]] - yy[rows[t]];
-                            s += sgnprod(dx, dy);
-                            xsd += sgnprod(dx, dx);
-                            ysd += sgnprod(dy, dy);
+                            slc_acc_add(&as, sgnprod(dx, dy));
+                            slc_acc_add(&ax, sgnprod(dx, dx));
+                            slc_acc_add(&ay, sgnprod(dy, dy));
                         }
+                    s = slc_acc_val(&as); xsd = slc_acc_val(&ax); ysd = slc_acc_val(&ay);
                 }
                 if (cor) {
                     if (xsd == 0 || ysd == 0) {
@@ -417,18 +398,17 @@ static void cov_pairwise(int64_t n, int64_t ncx, const double *x, int64_t ncy, c
                         val = SLR_NA;
                     } else {
                         if (!kendall) {
-                            xsd /= (ldouble) n1;
-                            ysd /= (ldouble) n1;
-                            s /= (ldouble) n1;
+                            xsd /= (double) n1;
+                            ysd /= (double) n1;
+                            s /= (double) n1;
                         }
-                        s /= (sqrtl(xsd) * sqrtl(ysd));
-                        s = s >= 1 ? 1.0L : (s <= -1 ? -1.0L : s);
-                        val = (double) s;
+                        s /= (sqrt(xsd) * sqrt(ysd));
+                        val = s >= 1 ? 1.0 : (s <= -1 ? -1.0 : s);
                     }
                 } else if (!kendall) {
-                    val = (double) (s / (ldouble) n1);
+                    val = s / (double) n1;
                 } else {
-                    val = (double) s;
+                    val = s;
                 }
             } else {
                 val = SLR_NA;

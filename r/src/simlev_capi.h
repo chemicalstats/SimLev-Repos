@@ -18,9 +18,12 @@
 //     von sl::stop() und conditionCall() NULL wie bei Rcpp::stop(); nur die
 //     Klasse ist simpleError statt Rcpp::exception/C++Error.
 //     Kein longjmp ueber C++-Objekte mit Destruktoren.
-//   * Benutzerabbruch: sl::check_interrupt() prueft wie
-//     Rcpp::checkUserInterrupt() ueber R_ToplevelExec und bricht nach dem
-//     Aufraeumen mit Rf_onintr() ab.
+//   * Benutzerabbruch: sl::check_interrupt() ruft R_CheckUserInterrupt() unter
+//     R_UnwindProtect (sl::rcall, seit 1.6.7; bis 1.6.6 wie Rcpp::checkUserInterrupt()
+//     ueber R_ToplevelExec mit anschliessendem Rf_onintr()). Ein Sprung (Benutzerabbruch
+//     oder Fehler wie ein abgelaufenes Zeitlimit von setTimeLimit()) wird nach dem
+//     Aufraeumen mit R_ContinueUnwind fortgesetzt: Strg-C bleibt eine Unterbrechung, ein
+//     Zeitlimit wird ein Fehler (bis 1.6.6 ebenfalls eine Unterbrechung).
 //   * R-Aufrufe, die mit einem R-Fehler abbrechen koennen (Umwandlungen,
 //     Vektoren mit vom Aufrufer bestimmter Laenge, Attribute), laufen unter
 //     R_UnwindProtect (sl::rcall); der R-Fehler wird nach dem Aufraeumen mit
@@ -54,6 +57,7 @@
 #include <Rinternals.h>
 #include <R_ext/Utils.h>
 
+#include <chrono>
 #include <csetjmp>
 #include <cstdarg>
 #include <cstdio>
@@ -61,12 +65,6 @@
 #include <exception>
 #include <string>
 #include <vector>
-
-// Aus R's Unterbrechungsbehandlung; bewusst ohne Rmath.h, dessen Makros (beta, sign,
-// dt ...) Bezeichner in den Kernen umbenennen wuerden.
-extern "C" {
-void Rf_onintr(void);
-}
 
 namespace sl {
 
@@ -83,8 +81,7 @@ class error : public std::exception {
   std::string msg_;
 };
 
-struct interrupted {};                 // Benutzerabbruch
-struct unwind_jump {                  // R-Fehler waehrend eines geschuetzten R-Aufrufs
+struct unwind_jump {                  // R-Fehler oder Abbruch waehrend eines geschuetzten R-Aufrufs
   SEXP token;
 };
 
@@ -177,7 +174,8 @@ inline void set_message(const char* msg) {
   buf[8191] = '\0';
 }
 
-// 0 = Erfolg, 1 = Abbruch, 2 = Fehler (Text im Puffer), 3 = R-Fehler fortsetzen
+// 0 = Erfolg, 2 = Fehler (Text im Puffer), 3 = Sprung von R fortsetzen (R-Fehler, Abbruch, Zeitlimit; seit 1.6.7
+// auch der Abbruch, bis 1.6.6 Code 1 mit Rf_onintr())
 template <class F> int run(F& body, SEXP& res) {
   try {
     res = body();
@@ -185,8 +183,6 @@ template <class F> int run(F& body, SEXP& res) {
   } catch (const unwind_jump& u) {
     pending_token() = u.token;
     return 3;
-  } catch (const interrupted&) {
-    return 1;
   } catch (const std::exception& e) {
     set_message(e.what());
     return 2;
@@ -198,10 +194,6 @@ template <class F> int run(F& body, SEXP& res) {
 
 // Nach dem Aufraeumen: keine C++-Objekte mit Destruktoren mehr im Spiel
 inline void raise(int status) {
-  if (status == 1) {
-    Rf_onintr();
-    return;
-  }
   if (status == 3) {
     SEXP token = pending_token();
     pending_token() = nullptr;
@@ -248,12 +240,18 @@ template <class F> SEXP call_impl(F& body) {
 }
 template <class F> SEXP call(F&& body) { return call_impl(body); }
 
-// Rcpp::checkUserInterrupt()
-namespace detail {
-inline void check_interrupt_fn(void*) { R_CheckUserInterrupt(); }
-}
+// Benutzerabbruch und Zeitlimit pruefen (seit 1.6.7 unter R_UnwindProtect, siehe Kopf). Hoechstens alle 5 ms
+// (steady_clock): die Kerne pruefen je Schritt (z. B. je Aufteilung in pbo_cscv), der geschuetzte Aufruf kostet
+// etwa 1,5 us; R ruft die Kerne nur aus einem Thread
 inline void check_interrupt() {
-  if (R_ToplevelExec(&detail::check_interrupt_fn, nullptr) == FALSE) throw interrupted();
+  static std::chrono::steady_clock::time_point zuletzt{};
+  const auto jetzt = std::chrono::steady_clock::now();
+  if (zuletzt != std::chrono::steady_clock::time_point{} && jetzt - zuletzt < std::chrono::milliseconds(5)) return;
+  zuletzt = jetzt;
+  rcall([]() -> SEXP {
+    R_CheckUserInterrupt();
+    return R_NilValue;
+  });
 }
 
 

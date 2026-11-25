@@ -28,6 +28,8 @@ Pfade, deren Zeilenzahl von der haeufigsten Zeilenzahl abweicht, und
 normiert die Gewichte neu auf Mittel 1 (wie im Original). Nuetzlich vor der
 Weiterverarbeitung von \code{\link[=bootstrap]{bootstrap()}}-Ergebnissen, die z. B. von Hand
 veraendert oder aus mehreren Laeufen zusammengesetzt wurden.
+Die Funktion prueft nur Form und Gueltigkeit der Pfade, nicht ihre Verteilung (Mittel, Schwankung, Woelbung) gegen
+die Daten; dafuer \code{\link[=dependence_validate]{dependence_validate()}} oder ein eigener Vergleich.
 }
 \examples{
 set.seed(1)

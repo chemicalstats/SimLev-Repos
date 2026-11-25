@@ -7,6 +7,14 @@
 ```r
 library(SimLev)
 
+# Beispieldaten für alle Abschnitte (Kurse je Asset, Spalte date)
+set.seed(1)
+data <- data.frame(
+  date = seq.Date(as.Date("2020-01-01"), as.Date("2023-12-31"), by = "day"),
+  SPY = 300 * cumprod(1 + rnorm(1461, 0.0004, 0.012)),
+  BND = 80 * cumprod(1 + rnorm(1461, 0.0001, 0.004))
+)
+
 # Methode 1: Direkt mit create_strategy()
 strategy <- create_strategy(
   SPY = asset_config(
@@ -81,7 +89,7 @@ strategy <- create_strategy(
 strategy <- create_strategy(
   SPY = asset_config(
     asset_class = "etf",
-    trading = "FALSCH",  # ❌ Error: 'arg' should be one of "bnh", "signal"
+    trading = "FALSCH",  # ❌ Fehler: asset_config: trading muss einer von "bnh", "signal" sein.
     share = 0.6
   )
 )
@@ -91,7 +99,7 @@ strategy <- create_strategy(
   SPY = asset_config(
     asset_class = "etf"
     # kein Fehler: trading = "bnh", share = 1,
-    # spread = 0.1, partial_exemption = 0
+    # spread = 0, partial_exemption = 0
   )
 )
 
@@ -100,9 +108,9 @@ strategy <- create_strategy(
   SPY = asset_config(
     asset_class = "etf",
     trading = "bnh",
-    share = -0.5,      # ❌ Fehler: asset_config: share muss ein Anteil groesser 0 und hoechstens 1 sein (z. B. 0.6 fuer 60 %), nicht -0.5.
+    share = -0.5,      # ❌ Fehler: asset_config: share muss ein Anteil größer 0 und höchstens 1 sein (z. B. 0.6 für 60 %).
     spread = 0.1,
-    partial_exemption = 150        # ❌ Fehler: asset_config: partial_exemption muss zwischen 0 und 100 liegen (Teilfreistellung in Prozent, z. B. 30 fuer 30 %), nicht 150.
+    partial_exemption = 150        # ❌ Fehler: asset_config: partial_exemption muss zwischen 0 und 100 liegen (Teilfreistellung in Prozent, z. B. 30 für 30 %).
   )
 )
 ```
@@ -122,8 +130,8 @@ strategy <- create_strategy(
     signal_sell = "sell"
   )
 )
-# Keine Warnung: signal_buy/signal_sell werden gespeichert, aber nur bei
-# trading = "signal" ausgewertet (simulation() und strategy_validate()).
+# Warnung: asset_config: signal_buy und signal_sell haben bei trading = "bnh" keine Wirkung
+# (Signale nur mit trading = "signal"). Gespeichert werden sie trotzdem.
 ```
 
 ### ✅ Validierung gegen Daten
@@ -300,7 +308,7 @@ strategy <- list(
   SPY = list(
     asset_class = "etf",
     trading = "bnh",
-    share = 0.6,
+    share = 1,
     spread = 0.1,
     partial_exemption = 30,
     signal_buy = NULL,
@@ -315,12 +323,12 @@ strategy <- create_strategy(
   SPY = asset_config(
     asset_class = "etf",
     trading = "bnh",
-    share = 0.6,
+    share = 1,
     spread = 0.1,
     partial_exemption = 30
   )
 )
-# signal_buy/sell nicht nötig bei bnh!
+# signal_buy/sell nicht nötig bei bnh (die Anteile müssen sich zu 1 summieren)
 ```
 
 ## Automatische Migration

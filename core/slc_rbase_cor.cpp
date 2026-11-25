@@ -190,8 +190,7 @@ void sl_r_cov2cor(int64_t p, const double *v, double *out, int *warn)
     for (j = 0; j < p; j++)
         for (i = 0; i < p; i++) {
             double a = v[i + j * p], r = is ? (is[i] * a) * is[j] : (c2c_is(v, p, i) * a) * c2c_is(v, p, j);
-            if (slr_is_na(a)) r = SLR_NA;
-            else if (isnan(r)) r = SLR_NAN;
+            if (isnan(a) || isnan(r)) r = SLR_NA;
             out[i + j * p] = r;
         }
     for (i = 0; i < p; i++) out[i + i * p] = 1.0;

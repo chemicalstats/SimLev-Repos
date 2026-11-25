@@ -10,7 +10,10 @@ tail_covar(
   assets,
   state = NULL,
   q = 0.05,
-  frequency = c("week", "day", "month")
+  frequency = c("week", "day", "month"),
+  B = 0L,
+  block = NULL,
+  seed = NULL
 )
 }
 \arguments{
@@ -33,6 +36,22 @@ eine Warnung, wenn im Rand erwartet weniger als 5 Beobachtungen liegen
 \item{frequency}{Renditefrequenz: \code{"week"} (Standard, ISO-Woche),
 \code{"day"} oder \code{"month"}.
 Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
+
+\item{B}{Seit 1.7.0: Anzahl Bootstrap-Wiederholungen fuer die
+Unsicherheit von \code{beta} und \code{delta_covar} (ganze Zahl,
+Standard 0 = keine Intervalle, Laufzeit wie bisher). Die Werte streuen
+stark (bei 200 Perioden kann \code{beta} einer Anlage zwischen Stichproben
+um mehr als den Faktor 2 schwanken); Intervalle zeigen das.}
+
+\item{block}{Mittlere Blocklaenge des stationaeren Bootstraps in Perioden
+(nur mit \code{B > 0}). \code{NULL} (Standard) = Politis-White-Schaetzung
+auf den absoluten Abweichungen der Systemrendite vom Mittel (begrenzt auf
+2 bis n / 10), wie in \code{\link[=tail_regression]{tail_regression()}}.}
+
+\item{seed}{Startwert fuer den Bootstrap (nur mit \code{B > 0}). Mit Startwert (ganze Zahl, \eqn{|seed| < 2^{53}}) ist das Ergebnis reproduzierbar und der
+Zufallszustand von SimLev bleibt unveraendert; mit \code{NULL} wird genau einmal ein
+Startwert aus dem Zufallszustand von SimLev gezogen (siehe \code{\link[=simlev_seed]{simlev_seed()}}), wiederholte
+Aufrufe liefern dann verschiedene Ergebnisse. \code{set.seed()} wirkt nicht.}
 }
 \value{
 Objekt der Klasse \code{SimLevCoVaR} mit
@@ -42,13 +61,19 @@ Objekt der Klasse \code{SimLevCoVaR} mit
 ohne Einheit), \code{var}, \code{covar}, \code{delta_covar} (Mittel
 ueber die Zeit) und \code{delta_covar_min} (kleinster Wert), alle
 ausser \code{beta} in Prozent je Periode (Renditen mit Vorzeichen,
-Verluste negativ).}
+Verluste negativ). Mit \code{B > 0} zusaetzlich \code{beta_se},
+\code{beta_lower}, \code{beta_upper}, \code{delta_covar_se},
+\code{delta_covar_lower}, \code{delta_covar_upper} (Standardfehler
+und 90-\%-Intervall aus dem 5- und 95-\%-Quantil der Wiederholungen)
+und \code{B_failed} (Wiederholungen, in denen eine Regression nicht
+schaetzbar war; sie fehlen, mit Warnung).}
 \item{series}{data.frame mit \code{date}, \code{asset}, \code{var},
 \code{covar}, \code{delta_covar} je Periode und Anlage (Prozent je
 Periode).}
 }
 sowie \code{system}, \code{state}, \code{q}, \code{frequency} und
-\code{n} (Anzahl Perioden). Methoden \code{print} und \code{plot}.
+\code{n} (Anzahl Perioden), mit \code{B > 0} auch \code{B} und
+\code{block}. Methoden \code{print} und \code{plot}.
 }
 \description{
 Nach Adrian & Brunnermeier (2016): Wie weit verschiebt sich das
@@ -67,6 +92,10 @@ Renditen sind Log-Renditen der Periode in Prozent,
 \code{\link[=dependence_analysis]{dependence_analysis()}} (Fortschreiben fehlender Kurse, letzte Zeile je
 ISO-Woche bzw. Monat); Zustandsvariablen gehen mit dem Wert am Ende der
 Vorperiode ein. Perioden mit fehlenden Werten entfallen.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Reihe ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs oder
+Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 }
 \examples{
 set.seed(1); n <- 3 * 365

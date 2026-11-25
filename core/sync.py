@@ -18,7 +18,9 @@ Teilbaum und bekommen daher Byte-für-Byte-Kopien:
   ``julia/deps/core/`` (R rechnet sie selbst); auch nach ``r/src/`` nur ``slc_rbase.cpp`` und ``slc_rbase.h``
   (``sl_r_sum`` und ``sl_r_zeroin2`` für Tagesengine und Auswertung von ``simulation()``, seit 1.6.4 ``sl_r_approx``)
   und seit 1.6.4 ``slc_rbase2.h``, ``slc_rbase_cov.cpp``, ``slc_rbase_smooth.cpp`` und
-  ``slc_rbase_clust.cpp`` (cov/cor/var/sd, filter, dist, hclust in R über die Kerne, ``r/R/slc_stats.R``).
+  ``slc_rbase_clust.cpp`` (cov/cor/var/sd, filter, dist, hclust in R über die Kerne, ``r/R/slc_stats.R``), seit 1.6.7
+  ``slc_rbase_sort.cpp`` und ``slc_rbase_vec.cpp`` (order, rank, quantile, findInterval, .bincode, seq_len, median
+  für die Kerne, die R, Python und Julia gemeinsam rufen).
 
 Aufruf::
 
@@ -64,9 +66,11 @@ def is_old_c(f: str) -> bool:
 
 
 # rbase-Dateien, die auch nach r/src/ gehen: slc_rbase.cpp/.h (sl_r_sum für die Summen der Tagesengine,
-# core/engine_core_impl.h) und seit 1.6.4 die Kerne der Statistikwege von R (r/R/slc_stats.R)
+# core/engine_core_impl.h), seit 1.6.4 die Kerne der Statistikwege von R (r/R/slc_stats.R) und seit 1.6.7
+# slc_rbase_sort.cpp, slc_rbase_vec.cpp und slc_rbase_cor.cpp (Bausteine der gemeinsamen Kerne, cov2cor für
+# core/slc_pf.cpp)
 R_RBASE = ("slc_rbase.cpp", "slc_rbase.h", "slc_rbase2.h", "slc_rbase_cov.cpp", "slc_rbase_smooth.cpp",
-           "slc_rbase_clust.cpp")
+           "slc_rbase_clust.cpp", "slc_rbase_sort.cpp", "slc_rbase_vec.cpp", "slc_rbase_cor.cpp")
 
 
 def is_rbase(f: str) -> bool:

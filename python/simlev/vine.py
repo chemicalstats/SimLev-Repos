@@ -14,7 +14,6 @@ from . import _ext
 from . import dependence as _dep
 from ._r import fmt as _fmt
 from ._r.rlist import RList
-from ._r.rnum import r_sum
 from ._util import _is_num_scalar, _match_arg, _message
 from ._pruefen import chk_choice, chk_msg, chk_stop
 
@@ -146,13 +145,18 @@ def _vine_fit_X(X, assets, families, structure, truncation, criterion, independe
     if INF[0] != 0:
         _message(chk_msg("co2.vine_dpfad", fn, d))
     for i in range(ne):
-        if EI[i, 6] != 0:
+        if int(EI[i, 6]) & 1:
             _message(chk_msg("co2.vine_rand", fn, fam[i], _vine_label(pairs["var1"][i], pairs["var2"][i], given[i]),
                              _fmt.format(float(ED[i, 0]), digits=6)))
+        if int(EI[i, 6]) & 2:                                         # seit 1.6.7 zweiter Parameter am Rand
+            _message(chk_msg("co2.vine_rand2", fn, fam[i], _vine_label(pairs["var1"][i], pairs["var2"][i], given[i]),
+                             _fmt.format(float(ED[i, 1]), digits=6), "2" if fam[i].split("_", 1)[0] == "t" else "0.05"))
     if INF[1] != 0:
         _message(chk_msg("co2.vine_umkehr", fn))
-    ll = float(r_sum(ED[:, 3]))
-    npar = int(EI[:, 5].sum())
+    # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.6.7, research_vec op 58 Art 8)
+    ks = _dep._dep_rv(8, np.concatenate([ED[:, 3], EI[:, 5].astype(np.float64)]), [ne, n], 4)
+    ll = float(ks[0])
+    npar = int(ks[1])
     out = SimLevVine()
     out["assets"] = list(assets)
     out["n"] = int(n)
@@ -164,8 +168,8 @@ def _vine_fit_X(X, assets, families, structure, truncation, criterion, independe
     out["order"] = [assets[Mm[i, i] - 1] for i in range(d - 1, -1, -1)]
     out["pairs"] = pairs
     out["loglik"] = ll
-    out["aic"] = 2 * npar - 2 * ll
-    out["bic"] = math.log(n) * npar - 2 * ll
+    out["aic"] = float(ks[2])
+    out["bic"] = float(ks[3])
     out["npar"] = npar
     out["tau"] = pd.DataFrame(TM.reshape(d, d, order="F"), index=list(assets), columns=list(assets))
     return out
@@ -265,6 +269,18 @@ def copula_vine_fit(x, *, assets=None, families=None, structure=("rvine", "cvine
     Unabhängigkeitstest nach Genest & Favre (2007) gerechnet und bei p > alpha ohne Anpassung die Unabhängigkeit
     gesetzt. Gleichstände werden in fester Reihenfolge entschieden (Familien gaussian, t, clayton, gumbel, frank,
     joe, galambos, tawn1, tawn2, Rotationen 0, 180, 90, 270); das Ergebnis hängt nicht von der Zahl der Threads ab.
+    Liegt der Parameter der gewählten Familie eines Paars am Rand des Suchbereichs, gibt die Funktion einen Hinweis,
+    seit 1.7.0 auch für den zweiten Parameter (ν der t-Copula an 2, ψ der Tawn-Copula an 0.05; Suchbereiche wie
+    copula_fit()). Seit 1.7.0 gelten loglik, aic und bic eines Paars an den gezeigten Parametern: eine t-Copula mit
+    gefundenem ν > 500 steht mit ν = 500 in der Tabelle und wird dort bewertet (wie in copula_fit(); bis 1.6.6 galten
+    die Gütewerte für das gefundene ν, z. B. ν = ∞, und lagen um 0,006 bis 0,07 höher).
+
+    Auswahl ohne Test (Standard): Das AIC wählt bei unabhängigen Reihen in etwa 40 bis 46 % der Paare eine schwach
+    abhängige Familie statt der Unabhängigkeit, weil eine Familie mit freiem Parameter auf zufälligen Daten fast immer
+    eine etwas höhere Likelihood erreicht und die Strafe von 2 je Parameter das nicht immer ausgleicht. Die
+    Vergleichspakete rvinecopulib und VineCopula verhalten sich mit ihrem Standard (AIC, kein Test) ebenso; SimLev
+    behält diesen Standard. Wer schwache Paare als unabhängig setzen will, wählt ``independence = 0.05`` (Test vorab)
+    oder ``criterion = "bic"`` (höhere Strafe).
 
     Mindestens 20 vollständige Zeilen (Perioden ohne fehlenden Wert); darunter bricht die Funktion mit einer Meldung
     ab. Mit weniger Zeilen sind Kendalls Tau und die Familienwahl je Paar nicht belastbar (dieselbe Grenze wie bei
@@ -296,7 +312,8 @@ def copula_vine_fit(x, *, assets=None, families=None, structure=("rvine", "cvine
         ``independence``, ``matrix`` (R-Vine-Matrix, untere Dreiecksmatrix mit Positionen in ``assets`` ab 1;
         Spalte i, Zeile k > i: Paar (M[i,i], M[k,i] | M[k+1,i], ..., M[d,i]) im Baum d - k + 1), ``order``
         (Ziehreihenfolge M[d,d], ..., M[1,1]), ``pairs`` (DataFrame je Paar: ``tree``, ``var1``, ``var2``,
-        ``given``, ``family``, ``par1``, ``par2``, ``tau``, ``loglik``, ``aic``, ``bic``, ``lambda_lower``,
+        ``given``, ``family``, ``par1``, ``par2``, ``tau`` (empirisches Kendall-Tau der (bedingten) Pseudo-Beobachtungen des Paars, nicht das Tau der angepassten Copula),
+        ``loglik``, ``aic``, ``bic``, ``lambda_lower``,
         ``lambda_upper``; Copula C(u_var1, u_var2)), ``loglik``, ``aic``, ``bic``, ``npar``, ``tau`` (Kendalls Tau
         der Reihen). Methoden ``print`` und ``summary``; weiter mit ``scenario_copula()`` (``copula=``).
 
@@ -316,7 +333,7 @@ def copula_vine_fit(x, *, assets=None, families=None, structure=("rvine", "cvine
         simlev.summary(v)
     """
     from .scenarios import _scen_frame
-    frequency = _match_arg(frequency, ("week", "day", "month"))
+    frequency = _match_arg(frequency, ("week", "day", "month"), "frequency", fn="copula_vine_fit")
     fn = "copula_vine_fit"
     if assets is None:
         cols = list(x.columns) if isinstance(x, pd.DataFrame) else (

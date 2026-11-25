@@ -115,14 +115,23 @@ def _sim_engine_input(sim: dict, fl: dict, cfg: dict, fr, event_weight, split_th
     lo = float(split_thresh[0]) if split_on else 0.0
     hi = float(split_thresh[1]) if split_on else 0.0
     dca, bal = fl["dca"], fl["balance"]
+    # seit 1.6.7: Tage ohne eigenen Handel je Anlage (_sim_check_inputs) auf die Tage der Engine (Kalenderraster: Tage
+    # ohne Datenzeile handeln nicht; R .sim_engine_input); ohne verschiedene Handelstage None
+    nh = cfg.get("nohandel")   # je Anlage auf dem Kalenderraster (engine.py nach _sim_prepare_data)
+    nh_full = None
+    if nh is not None:
+        nh_full = np.ones((len(nm), n), dtype=np.int32)
+        for k, a in enumerate(nm):
+            nh_full[k, :] = np.asarray(nh[a], dtype=bool)
     pi = np.concatenate([np.array([bool(liquidate), bool(fl["event_replace"]), split_on, person, harvest_on,
                                    _harvest_md(harvest_day) if harvest_on else 0], dtype=np.int32),
-                         dca[0], bal[0]]).astype(np.int32)
+                         dca[0], bal[0], np.array([nh_full is not None], dtype=np.int32)]).astype(np.int32)
     pd_ = np.array([float(stopp_date), lo, hi, float(cfg["start_value"]), dca[1], bal[1]], dtype=np.float64)
     filled = np.asarray(fl["flag_filled"], dtype=bool)
     ev = fl["flag_event"]
     prep = (pi, pd_, np.array([float(sim["assets"][a]["start"]) for a in nm], dtype=np.float64),
-            filled.astype(np.int32) if filled.any() else None, None if ev is None else np.asarray(ev, dtype=np.int32),
+            np.concatenate([filled.astype(np.int32), nh_full.ravel()]) if nh_full is not None
+            else (filled.astype(np.int32) if filled.any() else None), None if ev is None else np.asarray(ev, dtype=np.int32),
             dca[2], dca[3], bal[2], bal[3])
     tt = sim["totals"]
     tot0 = [_num(tt.get(f)) for f in _TOT_FIELDS]
@@ -140,15 +149,18 @@ def _sim_engine_input(sim: dict, fl: dict, cfg: dict, fr, event_weight, split_th
           int(bool(balance_dca)), int(bt is not None), int(cfg.get("balance_thresh_type") == "relative"), int(person),
           int(bool(cfg.get("use_sparer_pauschbetrag"))), int(bool(harvest_loss_pot)), int(bool(liquidate)),
           int(cfg.get("marginal_tax_rate") is not None), year_of(int(stopp_date)),
-          int(env is not None and env.zve_all is not None), int(bool(details))]
+          int(env is not None and env.zve_all is not None), int(bool(details)),
+          int(cfg.get("harvest_cost_check") is not False)]
     cd = [_num(bt), _num(cfg.get("dca_value")), float(_FEE.paid), _num(cfg.get("effective_tax_rate")),
           _num(cfg.get("marginal_tax_rate")), _num(cfg.get("private_sale_threshold")),
           _num(cfg.get("sparer_pauschbetrag")), _num(cfg.get("soli_factor_income"), 1.0), _num(cfg.get("church_k")),
           lo, hi,
-          float(env.zve_all) if env is not None and env.zve_all is not None else 0.0]
+          float(env.zve_all) if env is not None and env.zve_all is not None else 0.0,
+          _num(cfg.get("cash_rate")), _num(cfg.get("dca_extra"))]
     args = [prep, flag_date.astype(np.float64), prices, sb, ss, ew, br, np.array(ai, dtype=np.int32),
             np.array(ad, dtype=np.float64), np.array(ci, dtype=np.int32), np.array(cd, dtype=np.float64),
-            np.array(_fee(cfg.get("fee_order")) + _fee(cfg.get("fee_dca")) + _fee(cfg.get("fee_cust")), dtype=np.float64),
+            np.array([*_fee(cfg.get("fee_order")), *_fee(cfg.get("fee_dca")), *_fee(cfg.get("fee_cust"))],
+                     dtype=np.float64),
             np.array(tot0, dtype=np.float64), np.asarray(tariff_par, dtype=np.float64), np.array(zve, dtype=np.float64)]
     return {"args": args, "nm": nm, "n": n, "person": person, "tax_regimes": tax_regimes, "flag_date": flag_date,
             "sig_logical": sig_logical}
@@ -163,7 +175,7 @@ def _sim_engine_finish(out, sim: dict, fl: dict, ei: dict, reports: list, env) -
     for a, r in zip(nm, reports):
         sim["report"][a] = r
     stv = np.frombuffer(status, dtype=np.float64)
-    fl["flag_harvest"] = (np.frombuffer(flags, dtype=np.int32) & 128) != 0
+    fl["flag_harvest"] = (np.frombuffer(flags, dtype=np.int32) & (128 | 32768)) != 0   # seit 1.6.7 mit vorgezogener Ernte
     fl["tax_regimes"] = tax_regimes
     for k, a in enumerate(nm):
         sim["status"][a] = {"money": float(stv[8 * k + 3])}   # Status je Asset: gelesen wird nur money (wie R seit 1.6.3)
@@ -227,10 +239,14 @@ _REASONS = tuple(_MR[str(k)] for k in range(len(_MR)))
 
 
 def _label(aux: int, ints) -> str:
-    """Bezeichnung einer Steuerzahlung (.pay_tax label); 3 (Depotgebühr) seit 1.6.5."""
+    """Bezeichnung einer Steuerzahlung (.pay_tax label); 3 (Depotgebühr) seit 1.6.5, 4 (Steuer auf Zinsen) seit
+    1.6.7."""
     if aux == 3:
         from ._pruefen import chk_msg
         return chk_msg("a.label_depot")
+    if aux == 4:
+        from ._pruefen import chk_msg
+        return chk_msg("a.label_zins")
     return _ML[str(aux)] if aux < 2 else _ML["2"] % "/".join(str(y) for y in ints)
 
 
@@ -248,7 +264,7 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
         elif code == 3:
             _warn(r_sprintf(_MS["3"], a, d0))
         elif code == 4:
-            _warn(_MS["4"])
+            _warn(r_sprintf(_MS["4"], fmt_date(int(flag_date[day - 1]))))
         elif code == 5 and aux == 3:   # seit 1.6.5: nicht gedeckte Depotgebühr als offene Gebühr
             from ._pruefen import chk_msg
             _warn(chk_msg("e.gebuehr_ungedeckt", _label(aux, ints), r_sprintf("%.2f", d0),
@@ -261,6 +277,18 @@ def _sim_engine_signal(events, err, nm, flag_date) -> None:
             from ._pruefen import chk_msg
             from ._sim_base import _message
             _message(chk_msg("a.event_gewicht", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
+        elif code == 8:   # seit 1.6.7: Hinweis zu Tagen mit Kauf- und Verkaufssignal zugleich
+            from ._pruefen import chk_msg
+            from ._sim_base import _message
+            _message(chk_msg("a.signal_beide", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
+        elif code == 9:   # seit 1.6.7: Hinweis zu Terminen an Tagen, an denen eine Anlage nicht handelt
+            from ._pruefen import chk_msg
+            from ._sim_base import _message
+            _message(chk_msg("a.termin_je_anlage", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
+        elif code == 10:   # seit 1.6.7: Hinweis zu vorgezogenen Ernten
+            from ._pruefen import chk_msg
+            from ._sim_base import _message
+            _message(chk_msg("a.ernte_vorgezogen", str(int(d0)), fmt_date(int(flag_date[day - 1]))))
         else:
             _stop(_MS["unbekannt"] % code)
     if err is not None:

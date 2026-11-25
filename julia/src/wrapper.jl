@@ -54,6 +54,9 @@ eigenem Spread und eigenen Order- und Sparplangebühren und zahlt Steuern wie au
   Wrappers.
 - `costs`: Objekt aus `funds_costs`: Verwaltungsgebühr `fee` in Prozent p. a. und Performancegebühr
   `performance_fee` in Prozent (Rechnung siehe `wrapper_nav`). Standard: `funds_costs()` (0,95 % p. a., 5 %).
+  Die Standardwerte entsprechen den Gebühren eines wikifolio-Zertifikats: Zertifikategebühr 0,95 % p. a. und eine
+  Performancegebühr auf neue Höchststände (dort 5 bis 30 %, hier das untere Ende). Für Fonds ohne Performancegebühr
+  `funds_costs(performance_fee = 0)` angeben.
 - `order_fee`: Ordergebühr der inneren Käufe und Verkäufe (beim Start und beim Umschichten), im Format von
   `sim_costs`: Zahl (EUR je Order) oder `RList("fixed" => …, "percent" => …, "min" => …, "max" => …)`.
   `nothing` = keine.
@@ -90,12 +93,12 @@ using SimLev, Dates, Random
 rng = MersenneTwister(1)
 n = 730
 d = RFrame("date" => Date(2020, 1, 1) .+ Day.(0:n-1))
-d["Welt"] = 100 .* cumprod(1 .+ 3e-4 .+ 0.01 .* randn(rng, n))
+d["Welt"] = 100 .* cumprod(1 .+ 1e-3 .+ 0.01 .* randn(rng, n))   # Gewinn über dem Sparer-Pauschbetrag
 d["Gold"] = 50 .* cumprod(1 .+ 1e-4 .+ 0.008 .* randn(rng, n))
 w = wrapper_config(create_strategy(Welt = asset_config("etf"; share = 0.7), Gold = asset_config("etc"; share = 0.3));
                    rebalance = rebalance_plan(; unit = "quarter"), costs = funds_costs(0.95, 10))
 s = create_strategy(Zertifikat = asset_config("certificate"; spread = 0.5, wrapper = w))
-r = simulation(d, s; tax = tax_profile(; church_tax = 8), liquidate = true)
+r = simulation(d, s; start_value = 100000, tax = tax_profile(; church_tax = 8), liquidate = true)
 println(r["tax_report"]["total_taxes_paid"])
 ```
 """

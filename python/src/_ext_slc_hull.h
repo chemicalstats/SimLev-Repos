@@ -27,12 +27,31 @@ static inline void ctx_init(sl_ctx *cx)
     cx->interrupted = py_interrupted;
 }
 
+/* Warnung an Python (seit 1.6.7) ueber simlev._warnung.warn: Klasse SimLevWarning, bei jedem Aufruf wie in R; Ort wie
+ * PyErr_WarnEx(..., 1) die Python-Funktion, die den Kern aufrief. 0 = ok, -1 = Ausnahme gesetzt */
+static inline int py_warn(const char *msg)
+{
+    static PyObject *fn = NULL;
+    PyObject *r;
+    if (!fn) {
+        PyObject *m = PyImport_ImportModule("simlev._warnung");
+        if (!m) return -1;
+        fn = PyObject_GetAttrString(m, "warn");
+        Py_DECREF(m);
+        if (!fn) return -1;
+    }
+    r = PyObject_CallFunction(fn, "sOi", msg, Py_None, 1);
+    if (!r) return -1;
+    Py_DECREF(r);
+    return 0;
+}
+
 /* Warnungen ausgeben, Fehler setzen; 0 = ok, -1 = Ausnahme gesetzt */
 static inline int finish(sl_ctx *cx, int st)
 {
     int i;
     for (i = 0; i < cx->n_warn; i++)
-        if (PyErr_WarnEx(PyExc_UserWarning, cx->warn[i], 1) < 0) return -1;
+        if (py_warn(cx->warn[i]) < 0) return -1;
     if (st == SL_OK) return 0;
     if (st == SL_EINTR && PyErr_Occurred()) return -1;
     PyErr_SetString(PyExc_ValueError, cx->msg);

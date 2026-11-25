@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/tariff_fuzz.R – Zufallsvergleich des Tarifkerns core/tariff_core_impl.h (seit 1.3.0) mit den
 # R-Funktionen des Tarifwegs .tariff_income_tax, .tariff_soli und .tariff_close (simulation() rechnet seit der
-# Tagesengine im Kern; die R-Funktionen dienen hier als Orakel).
+# Tagesengine im Kern; seit 1.6.7 auch die R-Namen; Orakel ist die R-Fassung von 1.6.6 in tariff_ref.R).
 # Bitgleich (identical, NA an denselben Stellen). Der Kern rechnet in R, Python und Julia aus derselben Quelle;
 # geprueft wird er hier ueber den R-Zugang .wd_tariff_check.
 #
@@ -14,7 +14,8 @@ args <- commandArgs(trailingOnly = TRUE)
 n <- if (length(args) >= 1) as.integer(args[1]) else 10000L
 seed <- if (length(args) >= 2) as.integer(args[2]) else 20261101L
 ns <- asNamespace("SimLev")
-it <- get(".tariff_income_tax", ns); so <- get(".tariff_soli", ns); tc <- get(".tariff_close", ns)
+source("tests/werkzeuge/gleichlauf/tariff_ref.R")   # TARIFF_REF: R-Fassung von 1.6.6 (seit 1.6.7)
+it <- TARIFF_REF$.tariff_income_tax; so <- TARIFF_REF$.tariff_soli; tc <- TARIFF_REF$.tariff_close
 chk <- get(".wd_tariff_check", ns); par_of <- get(".wd_tariff_par", ns)
 set.seed(seed)
 

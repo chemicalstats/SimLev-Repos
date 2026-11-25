@@ -1,28 +1,30 @@
 {
  "language": "Python",
- "stand": "2026-11-12 – 1.6.6: Auswahlwert gerber_a1 für cov",
+ "stand": "2026-11-22 – 1.6.7: Fenster der rollierenden Renditen im Dashboard",
  "hinweis": "Erzeugt von tests/schnittstelle/run.py --freeze (mit Eintrag in CHANGES.md); nicht von Hand ändern.",
  "functions": {
   "asset_config": [
-   {"name": "asset_class", "kind": "keyword_only", "default": "('etf', 'etn', 'etc', 'certificate', 'etn_standard', 'etn_deliverable')"},
-   {"name": "trading", "kind": "keyword_only", "default": "('bnh', 'signal')"},
-   {"name": "share", "kind": "keyword_only", "default": "1.0"},
-   {"name": "spread", "kind": "keyword_only", "default": "0.0"},
-   {"name": "partial_exemption", "kind": "keyword_only", "default": "0.0"},
-   {"name": "deliverable", "kind": "keyword_only", "default": "False"},
-   {"name": "start", "kind": "keyword_only", "default": "None"},
-   {"name": "tax_regime", "kind": "keyword_only", "default": "None"},
-   {"name": "signal_buy", "kind": "keyword_only", "default": "None"},
-   {"name": "signal_sell", "kind": "keyword_only", "default": "None"},
-   {"name": "wrapper", "kind": "keyword_only", "default": "None"}
+   {"name": "asset_class", "kind": "positional_or_keyword", "default": "('etf', 'etn', 'etc', 'certificate', 'etn_standard', 'etn_deliverable')"},
+   {"name": "trading", "kind": "positional_or_keyword", "default": "('bnh', 'signal')"},
+   {"name": "share", "kind": "positional_or_keyword", "default": "1.0"},
+   {"name": "spread", "kind": "positional_or_keyword", "default": "0.0"},
+   {"name": "partial_exemption", "kind": "positional_or_keyword", "default": "0.0"},
+   {"name": "deliverable", "kind": "positional_or_keyword", "default": "False"},
+   {"name": "start", "kind": "positional_or_keyword", "default": "None"},
+   {"name": "tax_regime", "kind": "positional_or_keyword", "default": "None"},
+   {"name": "signal_buy", "kind": "positional_or_keyword", "default": "None"},
+   {"name": "signal_sell", "kind": "positional_or_keyword", "default": "None"},
+   {"name": "wrapper", "kind": "positional_or_keyword", "default": "None"}
   ],
   "backcast": [
-   {"name": "fit", "kind": "keyword_only", "default": "None"},
+   {"name": "fit", "kind": "positional_or_keyword", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
    {"name": "params", "kind": "keyword_only", "default": "None"},
    {"name": "splice", "kind": "keyword_only", "default": "'inception'"},
    {"name": "fill", "kind": "keyword_only", "default": "('locf', 'linear', 'stine', 'model')"},
    {"name": "rebase", "kind": "keyword_only", "default": "None"},
+   {"name": "residuals", "kind": "keyword_only", "default": "('none', 'resample')"},
+   {"name": "seed", "kind": "keyword_only", "default": "None"},
    {"name": "kwargs", "kind": "var_keyword", "default": null}
   ],
   "backcast_fit": [
@@ -56,7 +58,7 @@
   "bootstrap": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
    {"name": "config", "kind": "positional_or_keyword", "default": null},
-   {"name": "method", "kind": "keyword_only", "default": "'raw'"},
+   {"name": "method", "kind": "positional_or_keyword", "default": "'stationary'"},
    {"name": "n", "kind": "keyword_only", "default": "1000"},
    {"name": "params", "kind": "keyword_only", "default": "None"},
    {"name": "ess", "kind": "keyword_only", "default": "False"},
@@ -69,7 +71,7 @@
   ],
   "bootstrap_block_length": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
-   {"name": "transform", "kind": "keyword_only", "default": "('none', 'abs', 'squared')"}
+   {"name": "transform", "kind": "positional_or_keyword", "default": "('none', 'abs', 'squared')"}
   ],
   "bootstrap_config": [
    {"name": "indices", "kind": "positional_or_keyword", "default": null},
@@ -77,12 +79,12 @@
    {"name": "regime_index", "kind": "keyword_only", "default": "None"},
    {"name": "aux", "kind": "keyword_only", "default": "None"},
    {"name": "aux_type", "kind": "keyword_only", "default": "None"},
-   {"name": "cross", "kind": "keyword_only", "default": "('ratio', 'joint')"},
+   {"name": "cross", "kind": "keyword_only", "default": "('joint', 'ratio')"},
    {"name": "input", "kind": "keyword_only", "default": "('returns', 'prices')"}
   ],
   "bootstrap_data": [
    {"name": "result", "kind": "positional_or_keyword", "default": null},
-   {"name": "i", "kind": "keyword_only", "default": "1"},
+   {"name": "i", "kind": "positional_or_keyword", "default": "1"},
    {"name": "dates", "kind": "keyword_only", "default": "None"},
    {"name": "start", "kind": "keyword_only", "default": "'2000-01-01'"}
   ],
@@ -144,7 +146,7 @@
   "copula_fit": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
    {"name": "y", "kind": "positional_or_keyword", "default": null},
-   {"name": "families", "kind": "keyword_only", "default": "None"},
+   {"name": "families", "kind": "positional_or_keyword", "default": "None"},
    {"name": "criterion", "kind": "keyword_only", "default": "('aic', 'bic')"}
   ],
   "copula_vine_fit": [
@@ -166,12 +168,13 @@
   "dca_plan": [
    {"name": "value", "kind": "positional_or_keyword", "default": "_MISSING", "default_known": false},
    {"name": "span", "kind": "positional_or_keyword", "default": "_MISSING", "default_known": false},
-   {"name": "days", "kind": "keyword_only", "default": "None"},
+   {"name": "days", "kind": "positional_or_keyword", "default": "None"},
    {"name": "unit", "kind": "keyword_only", "default": "('month', 'quarter', 'year')"},
    {"name": "anchor", "kind": "keyword_only", "default": "('start', 'end')"},
    {"name": "start", "kind": "keyword_only", "default": "None"},
    {"name": "skip", "kind": "keyword_only", "default": "False"},
-   {"name": "fill_deficits", "kind": "keyword_only", "default": "False"}
+   {"name": "fill_deficits", "kind": "keyword_only", "default": "False"},
+   {"name": "drawdown", "kind": "keyword_only", "default": "('twr_index', 'worth')"}
   ],
   "dependence_analysis": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
@@ -201,30 +204,31 @@
   ],
   "export_dashboard": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
-   {"name": "filename", "kind": "keyword_only", "default": "'dashboard.svg'"},
+   {"name": "filename", "kind": "positional_or_keyword", "default": "'dashboard.svg'"},
    {"name": "width", "kind": "keyword_only", "default": "14"},
    {"name": "height", "kind": "keyword_only", "default": "10"},
    {"name": "kwargs", "kind": "var_keyword", "default": null}
   ],
   "funds_costs": [
-   {"name": "fee", "kind": "keyword_only", "default": "0.95"},
-   {"name": "performance_fee", "kind": "keyword_only", "default": "5"}
+   {"name": "fee", "kind": "positional_or_keyword", "default": "0.95"},
+   {"name": "performance_fee", "kind": "positional_or_keyword", "default": "5"}
   ],
   "harvest_rule": [
-   {"name": "day", "kind": "keyword_only", "default": "'12-15'"},
-   {"name": "loss_pot", "kind": "keyword_only", "default": "True"}
+   {"name": "day", "kind": "positional_or_keyword", "default": "'12-15'"},
+   {"name": "loss_pot", "kind": "positional_or_keyword", "default": "True"},
+   {"name": "cost_check", "kind": "positional_or_keyword", "default": "True"}
   ],
   "income_rate": [
    {"name": "marginal_rate", "kind": "positional_or_keyword", "default": "_MISSING", "default_known": false},
-   {"name": "soli_rate", "kind": "keyword_only", "default": "0"}
+   {"name": "soli_rate", "kind": "positional_or_keyword", "default": "0"}
   ],
   "income_tariff": [
    {"name": "taxable_income", "kind": "positional_or_keyword", "default": "_MISSING", "default_known": false},
-   {"name": "tariff", "kind": "keyword_only", "default": "None"}
+   {"name": "tariff", "kind": "positional_or_keyword", "default": "None"}
   ],
   "index_bond": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
-   {"name": "yield_", "kind": "keyword_only", "default": "None"},
+   {"name": "yield_", "kind": "positional_or_keyword", "default": "None"},
    {"name": "maturity", "kind": "keyword_only", "default": "10"},
    {"name": "coupon_frequency", "kind": "keyword_only", "default": "1"},
    {"name": "method", "kind": "keyword_only", "default": "('exact', 'duration')"},
@@ -666,7 +670,8 @@
    {"name": "x", "kind": "positional_or_keyword", "default": null},
    {"name": "metric", "kind": "keyword_only", "default": "None"},
    {"name": "radius", "kind": "keyword_only", "default": "1"},
-   {"name": "k", "kind": "keyword_only", "default": "5"}
+   {"name": "k", "kind": "keyword_only", "default": "5"},
+   {"name": "weighted", "kind": "keyword_only", "default": "False"}
   ],
   "param_range": [
    {"name": "lower", "kind": "positional_or_keyword", "default": null},
@@ -715,7 +720,8 @@
    {"name": "horizon", "kind": "keyword_only", "default": "10"},
    {"name": "step", "kind": "keyword_only", "default": "1"},
    {"name": "sim_args", "kind": "keyword_only", "default": "None"},
-   {"name": "cores", "kind": "keyword_only", "default": "'auto'"}
+   {"name": "cores", "kind": "keyword_only", "default": "'auto'"},
+   {"name": "cash_rate", "kind": "keyword_only", "default": "0"}
   ],
   "plot": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
@@ -790,15 +796,15 @@
   ],
   "quantile_regression": [
    {"name": "y", "kind": "positional_or_keyword", "default": null},
-   {"name": "X", "kind": "keyword_only", "default": "None"},
-   {"name": "tau", "kind": "keyword_only", "default": "0.5"},
+   {"name": "X", "kind": "positional_or_keyword", "default": "None"},
+   {"name": "tau", "kind": "positional_or_keyword", "default": "0.5"},
    {"name": "intercept", "kind": "keyword_only", "default": "True"},
    {"name": "tol", "kind": "keyword_only", "default": "1e-10"},
    {"name": "maxit", "kind": "keyword_only", "default": "2000"}
   ],
   "rebalance_plan": [
-   {"name": "span", "kind": "keyword_only", "default": "None"},
-   {"name": "days", "kind": "keyword_only", "default": "None"},
+   {"name": "span", "kind": "positional_or_keyword", "default": "None"},
+   {"name": "days", "kind": "positional_or_keyword", "default": "None"},
    {"name": "unit", "kind": "keyword_only", "default": "('month', 'quarter', 'year')"},
    {"name": "anchor", "kind": "keyword_only", "default": "('start', 'end')"},
    {"name": "start", "kind": "keyword_only", "default": "None"},
@@ -879,7 +885,7 @@
   "scenario_crisis": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
    {"name": "weights", "kind": "positional_or_keyword", "default": null},
-   {"name": "crises", "kind": "keyword_only", "default": "None"},
+   {"name": "crises", "kind": "positional_or_keyword", "default": "None"},
    {"name": "rebalance", "kind": "keyword_only", "default": "False"}
   ],
   "scenario_entropy_pooling": [
@@ -937,16 +943,18 @@
    {"name": "max_gap", "kind": "keyword_only", "default": "inf"},
    {"name": "start", "kind": "keyword_only", "default": "None"},
    {"name": "end", "kind": "keyword_only", "default": "None"},
+   {"name": "roles", "kind": "keyword_only", "default": "None"},
    {"name": "sources", "kind": "var_keyword", "default": null}
   ],
   "series_align_macro": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
    {"name": "macro", "kind": "positional_or_keyword", "default": null},
    {"name": "name", "kind": "keyword_only", "default": "'macro'"},
-   {"name": "lag", "kind": "keyword_only", "default": "0"},
+   {"name": "lag", "kind": "keyword_only", "default": "None"},
    {"name": "lag_unit", "kind": "keyword_only", "default": "('day', 'month')"},
    {"name": "transform", "kind": "keyword_only", "default": "('level', 'yoy', 'mom', 'diff', 'yoy_diff')"},
-   {"name": "periods", "kind": "keyword_only", "default": "None"}
+   {"name": "periods", "kind": "keyword_only", "default": "None"},
+   {"name": "release", "kind": "keyword_only", "default": "None"}
   ],
   "series_check": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
@@ -978,6 +986,10 @@
    {"name": "spread", "kind": "keyword_only", "default": "0"},
    {"name": "start", "kind": "keyword_only", "default": "100"}
   ],
+  "series_roles": [
+   {"name": "data", "kind": "positional_or_keyword", "default": null},
+   {"name": "roles", "kind": "positional_or_keyword", "default": "None"}
+  ],
   "series_shift_return": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
    {"name": "columns", "kind": "positional_or_keyword", "default": null},
@@ -1004,7 +1016,8 @@
    {"name": "dates", "kind": "keyword_only", "default": "None"},
    {"name": "risk_free", "kind": "keyword_only", "default": "0"},
    {"name": "rho_method", "kind": "keyword_only", "default": "('cor', 'linear')"},
-   {"name": "expected_max", "kind": "keyword_only", "default": "('exact', 'bailey')"}
+   {"name": "expected_max", "kind": "keyword_only", "default": "('exact', 'bailey')"},
+   {"name": "var_sr", "kind": "keyword_only", "default": "None"}
   ],
   "sharpe_haircut": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
@@ -1065,56 +1078,62 @@
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "signal_crossover": [
    {"name": "x", "kind": "positional_or_keyword", "default": "None"},
-   {"name": "fast", "kind": "keyword_only", "default": "50"},
-   {"name": "slow", "kind": "keyword_only", "default": "200"},
+   {"name": "fast", "kind": "positional_or_keyword", "default": "50"},
+   {"name": "slow", "kind": "positional_or_keyword", "default": "200"},
    {"name": "type", "kind": "keyword_only", "default": "('sma', 'ema')"},
    {"name": "band", "kind": "keyword_only", "default": "0"},
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "signal_drawdown": [
    {"name": "x", "kind": "positional_or_keyword", "default": "None"},
-   {"name": "sell_dd", "kind": "keyword_only", "default": "20"},
-   {"name": "buy_dd", "kind": "keyword_only", "default": "10"},
+   {"name": "sell_dd", "kind": "positional_or_keyword", "default": "20"},
+   {"name": "buy_dd", "kind": "positional_or_keyword", "default": "10"},
    {"name": "window", "kind": "keyword_only", "default": "None"},
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "signal_ema": [
    {"name": "x", "kind": "positional_or_keyword", "default": "None"},
-   {"name": "n", "kind": "keyword_only", "default": "200"},
+   {"name": "n", "kind": "positional_or_keyword", "default": "200"},
    {"name": "band", "kind": "keyword_only", "default": "0"},
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "signal_momentum": [
    {"name": "x", "kind": "positional_or_keyword", "default": "None"},
-   {"name": "n", "kind": "keyword_only", "default": "250"},
+   {"name": "n", "kind": "positional_or_keyword", "default": "250"},
    {"name": "threshold", "kind": "keyword_only", "default": "0"},
    {"name": "band", "kind": "keyword_only", "default": "0"},
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "signal_sma": [
    {"name": "x", "kind": "positional_or_keyword", "default": "None"},
-   {"name": "n", "kind": "keyword_only", "default": "200"},
+   {"name": "n", "kind": "positional_or_keyword", "default": "200"},
    {"name": "band", "kind": "keyword_only", "default": "0"},
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "signal_state": [
    {"name": "signal", "kind": "positional_or_keyword", "default": null},
@@ -1128,22 +1147,24 @@
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "signal_volatility": [
    {"name": "x", "kind": "positional_or_keyword", "default": "None"},
-   {"name": "n", "kind": "keyword_only", "default": "20"},
+   {"name": "n", "kind": "positional_or_keyword", "default": "20"},
    {"name": "threshold", "kind": "keyword_only", "default": "25"},
    {"name": "band", "kind": "keyword_only", "default": "0"},
    {"name": "ppy", "kind": "keyword_only", "default": "None"},
    {"name": "lag", "kind": "keyword_only", "default": "0"},
    {"name": "trading", "kind": "keyword_only", "default": "None"},
    {"name": "data", "kind": "keyword_only", "default": "None"},
-   {"name": "column", "kind": "keyword_only", "default": "None"}
+   {"name": "column", "kind": "keyword_only", "default": "None"},
+   {"name": "lag_column", "kind": "keyword_only", "default": "None"}
   ],
   "sim_costs": [
-   {"name": "order_fee", "kind": "keyword_only", "default": "None"},
-   {"name": "dca_fee", "kind": "keyword_only", "default": "None"},
+   {"name": "order_fee", "kind": "positional_or_keyword", "default": "None"},
+   {"name": "dca_fee", "kind": "positional_or_keyword", "default": "None"},
    {"name": "custody_fee", "kind": "keyword_only", "default": "None"}
   ],
   "simlev_seed": [
@@ -1152,7 +1173,7 @@
   "simulation": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
    {"name": "strategy", "kind": "positional_or_keyword", "default": null},
-   {"name": "start_value", "kind": "keyword_only", "default": "10000"},
+   {"name": "start_value", "kind": "positional_or_keyword", "default": "10000"},
    {"name": "costs", "kind": "keyword_only", "default": "sim_costs()"},
    {"name": "dca", "kind": "keyword_only", "default": "None"},
    {"name": "rebalance", "kind": "keyword_only", "default": "None"},
@@ -1161,7 +1182,8 @@
    {"name": "risk_free", "kind": "keyword_only", "default": "0"},
    {"name": "fractions", "kind": "keyword_only", "default": "True"},
    {"name": "liquidate", "kind": "keyword_only", "default": "False"},
-   {"name": "details", "kind": "keyword_only", "default": "False"}
+   {"name": "details", "kind": "keyword_only", "default": "False"},
+   {"name": "cash_rate", "kind": "keyword_only", "default": "0"}
   ],
   "split_rule": [
    {"name": "thresh", "kind": "positional_or_keyword", "default": "_MISSING", "default_known": false}
@@ -1186,7 +1208,7 @@
   ],
   "strategy_validate": [
    {"name": "strategy", "kind": "positional_or_keyword", "default": null},
-   {"name": "data", "kind": "keyword_only", "default": "None"}
+   {"name": "data", "kind": "positional_or_keyword", "default": "None"}
   ],
   "summary": [
    {"name": "object", "kind": "positional_or_keyword", "default": null},
@@ -1275,6 +1297,7 @@
    {"name": "reference", "kind": "keyword_only", "default": "('fixed', 'median')"},
    {"name": "cushion", "kind": "keyword_only", "default": "None"},
    {"name": "cushion_window", "kind": "keyword_only", "default": "252"},
+   {"name": "scope", "kind": "keyword_only", "default": "('risky', 'portfolio')"},
    {"name": "kwargs", "kind": "var_keyword", "default": null}
   ],
   "tail_covar": [
@@ -1283,12 +1306,15 @@
    {"name": "assets", "kind": "positional_or_keyword", "default": null},
    {"name": "state", "kind": "keyword_only", "default": "None"},
    {"name": "q", "kind": "keyword_only", "default": "0.05"},
-   {"name": "frequency", "kind": "keyword_only", "default": "('week', 'day', 'month')"}
+   {"name": "frequency", "kind": "keyword_only", "default": "('week', 'day', 'month')"},
+   {"name": "B", "kind": "keyword_only", "default": "0"},
+   {"name": "block", "kind": "keyword_only", "default": "None"},
+   {"name": "seed", "kind": "keyword_only", "default": "None"}
   ],
   "tail_dependence": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
    {"name": "y", "kind": "positional_or_keyword", "default": null},
-   {"name": "q", "kind": "keyword_only", "default": "(0.01, 0.025, 0.05, 0.1, 0.2)"}
+   {"name": "q", "kind": "positional_or_keyword", "default": "(0.01, 0.025, 0.05, 0.1, 0.2)"}
   ],
   "tail_regression": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
@@ -1301,7 +1327,7 @@
    {"name": "seed", "kind": "keyword_only", "default": "None"}
   ],
   "tax_profile": [
-   {"name": "rate", "kind": "keyword_only", "default": "26.375"},
+   {"name": "rate", "kind": "positional_or_keyword", "default": "26.375"},
    {"name": "church_tax", "kind": "keyword_only", "default": "0"},
    {"name": "sparer_pauschbetrag", "kind": "keyword_only", "default": "1000"},
    {"name": "private_sale_threshold", "kind": "keyword_only", "default": "1000"},
@@ -1311,7 +1337,7 @@
    {"name": "harvest", "kind": "keyword_only", "default": "None"}
   ],
   "tax_tariff": [
-   {"name": "file", "kind": "keyword_only", "default": "None"},
+   {"name": "file", "kind": "positional_or_keyword", "default": "None"},
    {"name": "year", "kind": "keyword_only", "default": "None"}
   ],
   "tax_tariff_compare": [
@@ -1323,17 +1349,17 @@
    {"name": "var1", "kind": "positional_or_keyword", "default": null},
    {"name": "var2", "kind": "positional_or_keyword", "default": null},
    {"name": "value", "kind": "positional_or_keyword", "default": null},
-   {"name": "op", "kind": "keyword_only", "default": "('=', '<=', '>=')"}
+   {"name": "op", "kind": "positional_or_keyword", "default": "('=', '<=', '>=')"}
   ],
   "view_mean": [
    {"name": "var", "kind": "positional_or_keyword", "default": null},
    {"name": "value", "kind": "positional_or_keyword", "default": null},
-   {"name": "op", "kind": "keyword_only", "default": "('=', '<=', '>=')"}
+   {"name": "op", "kind": "positional_or_keyword", "default": "('=', '<=', '>=')"}
   ],
   "view_prob": [
    {"name": "expr", "kind": "positional_or_keyword", "default": null},
    {"name": "value", "kind": "positional_or_keyword", "default": null},
-   {"name": "op", "kind": "keyword_only", "default": "('=', '<=', '>=')"}
+   {"name": "op", "kind": "positional_or_keyword", "default": "('=', '<=', '>=')"}
   ],
   "view_rank": [
    {"name": "vars", "kind": "positional_or_keyword", "default": null}
@@ -1341,7 +1367,7 @@
   "view_vol": [
    {"name": "var", "kind": "positional_or_keyword", "default": null},
    {"name": "value", "kind": "positional_or_keyword", "default": null},
-   {"name": "op", "kind": "keyword_only", "default": "('=', '<=', '>=')"}
+   {"name": "op", "kind": "positional_or_keyword", "default": "('=', '<=', '>=')"}
   ],
   "withdrawal_cohorts": [
    {"name": "data", "kind": "positional_or_keyword", "default": null},
@@ -1357,7 +1383,7 @@
    {"name": "periods", "kind": "keyword_only", "default": "None"}
   ],
   "withdrawal_horizon": [
-   {"name": "type", "kind": "keyword_only", "default": "('fixed', 'uniform', 'discrete', 'normal', 'triangular', 'sample')"},
+   {"name": "type", "kind": "positional_or_keyword", "default": "('fixed', 'uniform', 'discrete', 'normal', 'triangular', 'sample')"},
    {"name": "years", "kind": "keyword_only", "default": "None"},
    {"name": "prob", "kind": "keyword_only", "default": "None"},
    {"name": "min", "kind": "keyword_only", "default": "None"},
@@ -1369,7 +1395,7 @@
   ],
   "withdrawal_max_rate": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
-   {"name": "rule", "kind": "keyword_only", "default": "None"},
+   {"name": "rule", "kind": "positional_or_keyword", "default": "None"},
    {"name": "success", "kind": "keyword_only", "default": "0.95"},
    {"name": "lower", "kind": "keyword_only", "default": "0.5"},
    {"name": "upper", "kind": "keyword_only", "default": "20"},
@@ -1392,7 +1418,7 @@
    {"name": "legacy", "kind": "keyword_only", "default": "0"}
   ],
   "withdrawal_rule": [
-   {"name": "type", "kind": "keyword_only", "default": "('constant', 'percent', 'vanguard', 'guyton_klinger', 'floor_ceiling', 'clyatt', 'ratchet', 'endowment', 'one_over_n', 'vpw', 'abw', 'cape', 'sensible', 'hebeler')"},
+   {"name": "type", "kind": "positional_or_keyword", "default": "('constant', 'percent', 'vanguard', 'guyton_klinger', 'floor_ceiling', 'clyatt', 'ratchet', 'endowment', 'one_over_n', 'vpw', 'abw', 'cape', 'sensible', 'hebeler')"},
    {"name": "rate", "kind": "keyword_only", "default": "4"},
    {"name": "ceiling", "kind": "keyword_only", "default": "None"},
    {"name": "floor", "kind": "keyword_only", "default": "None"},
@@ -1420,7 +1446,7 @@
   ],
   "withdrawal_simulation": [
    {"name": "x", "kind": "positional_or_keyword", "default": null},
-   {"name": "rule", "kind": "keyword_only", "default": "None"},
+   {"name": "rule", "kind": "positional_or_keyword", "default": "None"},
    {"name": "start_value", "kind": "keyword_only", "default": "1000000.0"},
    {"name": "inflation", "kind": "keyword_only", "default": "0"},
    {"name": "frequency", "kind": "keyword_only", "default": "('year', 'quarter', 'month')"},
@@ -1542,6 +1568,7 @@
    {"name": "colors", "kind": "keyword_only", "default": "None"},
    {"name": "width", "kind": "keyword_only", "default": "1400"},
    {"name": "height", "kind": "keyword_only", "default": "None"},
+   {"name": "rolling_window", "kind": "keyword_only", "default": "1"},
    {"name": "file", "kind": "keyword_only", "default": "None"}
   ],
   "plot.SimLevSensitivity": [
@@ -1818,6 +1845,7 @@
   "SimLevTaxTariffCompare",
   "SimLevVine",
   "SimLevWalkForward",
+  "SimLevWarning",
   "SimLevWeights",
   "SimLevWithdrawal",
   "SimLevWrapperConfig",

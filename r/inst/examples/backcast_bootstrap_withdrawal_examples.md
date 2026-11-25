@@ -37,6 +37,10 @@ bc <- backcast(fit, rebase = 100)   # Rueckrechnung vor 2010 + echte Kurse danac
 plot(bc)
 ```
 
+Die TER-Tabelle beginnt erst am 24.02.2010, nach dem ersten Datentag; `backcast_fit()`
+warnt deshalb (davor gilt der erste Wert). Ohne Warnung: den ersten Eintrag auf den
+ersten Datentag legen.
+
 `fit$params$drag` ist die gefittete Restabweichung in Prozent p. a.,
 `fit$drag_per_day` dieselbe Zahl in der Einheit des Skripts (Prozent je
 Kalendertag; das Skript fand 0,0002).
@@ -54,7 +58,8 @@ fit2 <- backcast_fit(
   index    = "eu_ndtr_l1",
   leverage = 2,
   rate     = "eu_rate",           # ESTR/EONIA/FIBOR in Prozent p. a.
-  fit      = c("drag", "spread"), # Restabweichung und Finanzierungsspread
+  fit      = "drag",              # Restabweichung (drag und spread sind bei festem Hebel
+                                  # gemeinsam nicht bestimmbar; spread dann fest vorgeben)
   objective = "hybrid"            # taeglicher Tracking Error + kumulierte Abweichung
 )
 ```
@@ -104,7 +109,7 @@ sma_usd <- function(df, n = 430) {
 letf_bnh <- create_strategy(letf = asset_config("etf", "bnh", partial_exemption = 30))
 letf_sma <- create_strategy(letf = asset_config("etf", "signal", partial_exemption = 30,
                                                 signal_buy = "buy", signal_sell = "sell"))
-dca <- list(dca_mode = TRUE, dca_value = 1000, dca_span = 1, dca_unit = "month")
+dca <- list(dca = dca_plan(value = 1000, span = 1, unit = "month"))
 
 strategies <- list(
   bh_ls      = list(strategy = letf_bnh, map = c(letf = "eu_l2")),
@@ -138,7 +143,8 @@ eignet sich `ttwror`. Das ursprüngliche Projektskript übergab zusätzlich
 `funds_fee = 1, bonus_fee = 5`. Diese Kosten gehörten zum früheren Fondsmodus
 und blieben dort ohne ihn ohne Wirkung. Sie sind deshalb oben weggelassen; das
 Ergebnis ist dasselbe. Den Fondsmodus gibt es nicht mehr; Fondskosten bildet
-künftig der Fonds-Wrapper `wrapper_config()` mit `funds_costs()` ab (folgt).
+der Fonds-Wrapper `wrapper_config()` mit `funds_costs()` ab (siehe
+`?wrapper_config`).
 
 Die Pfade werden nach der Auswertung verworfen. Der Speicherbedarf hängt daher
 nicht von `n` ab, anders als bei der Zwischenspeicherung von 100.000 Pfaden im
@@ -221,7 +227,7 @@ Startvermögen (ein Endwert ≤ 0 ist ein Fehler). Ohne Angabe von
   Warnung. Sie behandelt bereits versteuerte Gewinne wie stille Reserven.
 
 Kirchensteuer und Einkommensteuertarif der Ansparphase übernimmt die
-Entnahmephase nicht (fester Satz `tax_rate`; weitere Grenzen in
+Entnahmephase nicht (fester Satz aus `tax_profile(rate = )`; weitere Grenzen in
 `?withdrawal_simulation`). Im Beispiel unten ist die Ansparphase ohne
 `tax = tax_profile()` gerechnet, es gilt also die Näherung (mit Warnung).
 

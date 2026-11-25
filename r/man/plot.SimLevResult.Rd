@@ -18,10 +18,19 @@
 
   \code{export_dashboard} speichert das Dashboard als PDF.
 
-  \code{print} gibt die wichtigsten Kennzahlen und ggf. die
-  Steuerzusammenfassung auf der Konsole aus. \code{summary} liefert eine
-  Liste der Klasse \code{"summary.SimLevResult"} und druckt nicht selbst;
-  ihre Methode \code{print} zeigt die kompakte Kennzahlentabelle (in der
+  \code{print} gibt die wichtigsten Kennzahlen und, wenn mit
+  \code{\link{tax_profile}} gerechnet wurde, die Steuerzusammenfassung auf der
+  Konsole aus (seit 1.7.0 auch bei 0 EUR Steuern; bis 1.6.6 nur bei gezahlten
+  Steuern). Der mittlere Drawdown ist das Mittel der Tageswerte („je Tag“), der
+  längste Drawdown zählt die Tage unter dem Hoch; \code{\link{result_analysis}}
+  zeigt dagegen den mittleren Drawdown je Phase und die längste Phase vom Hoch
+  bis zum neuen Hoch (ein Tag mehr bei abgeschlossenen Phasen).
+  \code{summary} liefert eine
+  Liste der Klasse \code{"summary.SimLevResult"} (seit 1.7.0 mit
+  \code{tax_profile}: \code{TRUE}, wenn mit \code{tax_profile()} gerechnet wurde)
+  und druckt nicht selbst;
+  ihre Methode \code{print} zeigt die kompakte Kennzahlentabelle, dann auch die
+  gezahlten Steuern (in der
   Konsole erscheint sie bei \code{summary(x)} wie bisher, bei
   \code{s <- summary(x)} erst mit \code{print(s)} bzw. \code{s}).
 }
@@ -33,6 +42,7 @@
              "rolling", "monthly", "stats"),
   compare = NULL,
   colors  = NULL,
+  rolling_window = 1,
   ...
 )
 
@@ -106,6 +116,16 @@ export_dashboard(
     \code{list(primary = "#003366")}); unbekannte Namen sind ein Fehler.
     \code{NULL} = Standard-Farbschema.
   }
+  \item{rolling_window}{
+    Zahl größer 0. Fenster der rollierenden Renditen in Jahren (Standard
+    \code{1}, ein Jahr; z. B. \code{0.5} für ein halbes Jahr, \code{3}
+    für drei Jahre; seit 1.7.0, bis 1.6.6 fest bis zu 30 Zeilen). Das
+    Fenster umfasst \code{round(365.25 * rolling_window)} Kalendertage: Der
+    Wert einer Zeile ist die Rendite seit der letzten Zeile, die so viele
+    Tage oder mehr zurückliegt; die erste Rendite steht also rund ein
+    Fenster nach dem Start. Ist der Zeitraum kürzer als das Fenster, zeigt
+    das Feld den Hinweis „Zu wenige Daten".
+  }
   \item{filename}{Character. Pfad der Ausgabedatei. Standard:
     \code{"dashboard.pdf"}.}
   \item{width}{Numerisch. Breite in Zoll, seit 1.6.4 von 3 bis 100. Standard: \code{14}.}
@@ -142,8 +162,8 @@ export_dashboard(
     \code{martin_ratio}, \code{max_drawdown}, \code{average_drawdown},
     \code{ulcer_index}, \code{longest_drawdown}, \code{avg_recovery_time})
     sowie \code{statistics}, \code{tax_report} (einschließlich
-    \code{open_tax_debt}, bei \code{tax_mode = "person"} \code{next_year},
-    mit \code{taxable_income} \code{tariff_years}), \code{undefined_metrics}
+    \code{open_tax_debt}, mit \code{tax = tax_profile()} \code{next_year},
+    mit \code{income_tariff(taxable_income)} \code{tariff_years}), \code{undefined_metrics}
     (Ursachen nicht definierter Kennzahlen, siehe \code{\link{simulation}})
     und \code{external_flows}.}
   \item{\code{print.summary.SimLevResult}}{Unsichtbar \code{x}; gibt die
@@ -161,7 +181,8 @@ export_dashboard(
   Kalenderdaten). Alle Renditen sind um Einzahlungen (Sparplan) bereinigt:
   Die Verteilungsgrafik zeigt einfache Tagesrenditen in Prozent ohne
   aufgefüllte (LOCF-)Tage, die rollierenden Renditen werden kalendergenau
-  annualisiert (Exponent 365,25 / Kalendertage des Fensters), die
+  annualisiert (Exponent 365,25 / Kalendertage des Fensters; grün ab 0,
+  rot darunter, am Vorzeichenwechsel bis zur Nulllinie), die
   Monats-Heatmap zeigt Monatsrenditen von Monatsende zu Monatsende (erster
   Monat ab dem Starttag) in Prozent; die Farbskala reicht von -10 bis +10
   Prozent, stärkere Monate erhalten die Randfarbe (der Wert steht im Feld).
@@ -173,7 +194,8 @@ export_dashboard(
   Strategievergleich ist die Differenz Strategie 1 minus Strategie 2 grün,
   wenn Strategie 1 besser ist (bei Max. DD und Volatilität also kleiner),
   rot, wenn sie schlechter ist, und grau bei Gleichstand (auf zwei
-  Nachkommastellen). Bei
+  Nachkommastellen). Ein fehlender Endwert erscheint als „NA“, ein
+  unendlicher als „Inf Mio.“ (seit 1.7.0; bis 1.6.6 brach die Grafik ab). Bei
   sehr kurzen Ergebnissen zeigen Panels ohne ausreichende Daten den Hinweis
   „Zu wenige Daten".
 

@@ -10,9 +10,10 @@ Signal-Bausteine (\code{\link{signals}}), seit 1.6.6.
 }
 \usage{
 signal_threshold(x = NULL, buy = NULL, sell = NULL, band = 0, lag = 0, trading = NULL, data = NULL,
-                 column = NULL)
+                 column = NULL, lag_column = NULL)
 
-signal_cross(x = NULL, y = NULL, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL)
+signal_cross(x = NULL, y = NULL, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL,
+             lag_column = NULL)
 }
 \arguments{
 \item{x}{Numerischer Vektor, z. B. ein Indikator (\code{indicator_rsi(p)}) oder Kurse; \code{NA} erlaubt. Seit 1.6.6
@@ -24,14 +25,26 @@ signal_cross(x = NULL, y = NULL, band = 0, lag = 0, trading = NULL, data = NULL,
   Länge, bei einer Tabelle der Name einer Kursspalte von \code{data}.}
 \item{band}{Hysterese (Standard 0, \eqn{\ge 0}): bei \code{signal_threshold} in Einheiten von \code{x} um die
   Schwellen, bei \code{signal_cross} in Prozent von \eqn{|y|}.}
-\item{lag}{Verzögerung der Signale in Handelstagen (Standard 0).}
+\item{lag}{Verzögerung der Signale in Handelstagen (Standard 0); seit 1.7.0 bei einer Spalte \code{column} mit der
+  Rolle \code{"stufe"} (\code{\link{series_roles}}, z. B. ein Zins) in Kalendertagen.
+  Mit \code{lag = 0} handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+  kennt man erst nach Börsenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+  trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit \code{lag = 0} im Median
+  5,5 Prozentpunkte über \code{lag = 1}. Empfohlen ist \code{lag = 1} (Handel am Folgetag wie in
+  \code{\link{tactical_simulation}}); seit 1.7.0 gibt \code{lag = 0} einen Hinweis, die Zahlen bleiben gleich.}
+\item{lag_column}{Seit 1.7.0, nur mit \code{data}: Spalte (Anlage), in deren Handelstagen \code{lag} zählt
+  (Handelstage wie bei den Indikatoren); an den übrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage.
+  Standard \code{NULL} = Handelstage von \code{column}.}
 \item{trading, data, column}{Eingabeform und Handelstage wie bei \code{\link{signal_sma}}; \code{signal_cross}
   vergleicht Zeile für Zeile (auch gegen eine Spalte \code{y}, die sich selten ändert, z. B. eine feste Schwelle oder
   einen Zins); nur \code{lag} zählt die Handelstage von \code{x} bzw. \code{column} (an den übrigen Zeilen gilt dann
   das Signal des vorigen Handelstags).}
 }
 \value{
-\code{list(buy, sell)} mit logischen Vektoren der Länge von \code{x} (\code{NA} ergibt \code{FALSE}).
+\code{list(buy, sell)} mit logischen Vektoren der Länge von \code{x} (\code{NA} ergibt \code{FALSE}). Seit 1.7.0
+ergibt bei \code{signal_cross} ein Gleichstand von \code{x} und \code{y} (relativ höchstens 1e-12 auseinander) weder
+ein Kauf- noch ein Verkaufssignal wie bei \code{\link{signal_sma}}; Gleichheit mit den Schwellen von
+\code{signal_threshold} gilt wie beschrieben.
 }
 \details{
 Beide Funktionen sind Pegel wie die übrigen \code{signal_*} (kein Zustandsautomat): das Kaufsignal gilt, solange der

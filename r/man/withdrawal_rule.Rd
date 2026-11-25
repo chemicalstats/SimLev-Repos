@@ -47,7 +47,7 @@ withdrawal_rule(
 \item{"abw"}{Amortisation: reale vorschuessige Annuitaet \eqn{(P_{real} - fv / (1+r)^n) \cdot PMT(r, n)} ueber n = Restjahre mit r = \code{exp_return}/100 und Zielvermoegen \code{fv}; nicht negativ.}
 \item{"cape"}{\eqn{(cape_a/100 + cape_b / CAPE) \cdot P} mit dem CAPE zu Beginn des Planjahres (CAPE <= 0: nur \code{cape_a}). Standard \code{cape_a} = 1,75, \code{cape_b} = 0,5 (ERN); CAPE-Reihe noetig (Argument \code{cape} in \code{\link[=withdrawal_cohorts]{withdrawal_cohorts()}} bzw. \code{\link[=withdrawal_paths]{withdrawal_paths()}}).}
 \item{"sensible"}{Erstes Jahr \eqn{rate \cdot P_1}; danach diese Erstentnahme real (inflationiert) plus \code{extra} Prozent (10) des realen Depotzuwachses seit der Vorjahresentnahme (nur Zuwaechse).}
-\item{"hebeler"}{Autopilot II: \eqn{\lambda W_{t-1}(1+\pi) + (1-\lambda) PMT(r, n) \cdot P} mit \eqn{\lambda} = \code{smoothing}/100 (Standard 75), r = \code{exp_return}/100, n = Restjahre; im ersten Jahr nur die Annuitaet.}
+\item{"hebeler"}{Autopilot II: \eqn{\lambda W_{t-1}(1+\pi) + (1-\lambda) PMT(r, n) \cdot P} mit \eqn{\lambda} = \code{smoothing}/100 (Standard 75), r = \code{exp_return}/100, n = Restjahre; im ersten Jahr nur die Annuitaet, im letzten Planjahr hoechstens das Depot (seit 1.7.0).}
 }}
 
 \item{rate}{Entnahmerate in Prozent (4 = 4 \% des Depots; Standard 4;
@@ -56,8 +56,10 @@ zulaessig 0 bis 100): Anfangsrate (\code{constant}, \code{guyton_klinger},
 (\code{percent}, \code{vanguard}, \code{floor_ceiling}, \code{clyatt},
 \code{endowment}). Von \code{one_over_n}, \code{vpw}, \code{abw},
 \code{cape} und \code{hebeler} nicht genutzt. Werte zwischen 0 und 0,2
-loesen bei \code{constant}, \code{percent}, \code{vanguard} und
-\code{guyton_klinger} eine Warnung aus (vermutlich Anteil statt Prozent).}
+loesen bei allen neun Regeln, die \code{rate} nutzen (\code{constant}, \code{percent}, \code{vanguard},
+\code{guyton_klinger}, \code{floor_ceiling}, \code{clyatt}, \code{ratchet},
+\code{endowment} und \code{sensible}),
+eine Warnung aus (vermutlich Anteil statt Prozent).}
 
 \item{ceiling, floor}{Obere bzw. untere Schranke in Prozent (>= 0), Bedeutung
 je Regel: \code{vanguard} = maximale reale Erhoehung / Senkung gegenueber
@@ -103,7 +105,8 @@ Kaufkraft des Startzeitpunkts (Standard 0 = Depot aufbrauchen).}
 also 0.5 / 25 = 0.02 = 2 \%).}
 
 \item{ratchet_threshold}{\code{ratchet}: Faktor auf das reale Startdepot
-(Standard 1.5 = 150 \%), ab dem erhoeht wird.}
+(Standard 1.5 = 150 \%), ab dem erhoeht wird; eine Zahl > 0 (seit 1.7.0 ist 0
+ein Fehler).}
 
 \item{ratchet_gap}{\code{ratchet}: Mindestabstand zwischen Erhoehungen in
 Jahren (Standard 3). Seit 1.6.4 hoechstens 100.}
@@ -186,6 +189,13 @@ Pfadlaenge.
 \section{Quellen und Abweichungen}{
 
 \describe{
+\item{\code{constant}}{Nach Bengen (1994) und der Trinity-Studie (Cooley, Hubbard & Walz 1998): Erstentnahme \eqn{rate \cdot P_1}, danach real konstant. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+\item{\code{percent}}{Fester Anteil des aktuellen Depots (ohne eigene Literaturquelle); Umsetzung wie unter \code{type}.}
+\item{\code{vanguard}}{Nach Vanguard Dynamic Spending (Daga u. a. 2021): Rate auf das aktuelle Depot, die reale Veraenderung gegenueber der Vorjahresentnahme begrenzt. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+\item{\code{guyton_klinger}}{Nach Guyton & Klinger (2006): Withdrawal-, Capital-Preservation- und Prosperity-Rule wie unter \code{type}. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+\item{\code{floor_ceiling}}{Nach Bengen (2001): Rate auf das aktuelle Depot zwischen Unter- und Obergrenze der realen Erstentnahme. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+\item{\code{ratchet}}{Nach Kitces (2015): real konstant, Erhoehung um \code{raise} Prozent, wenn das reale Depot \code{ratchet_threshold} mal das Startdepot uebersteigt. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
+\item{\code{vpw}}{Nach Bogleheads Wiki, Variable percentage withdrawal: Annuitaet des Depots ueber die Jahre bis \code{max_age}. Umsetzung wie unter \code{type}; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.}
 \item{\code{clyatt}}{Nach Clyatt (2005): jedes Jahr \code{rate} des
 aktuellen Depots, mindestens \code{floor95} Prozent der
 Vorjahresentnahme, nominal; Kuerzungen in Folgejahren verketten sich

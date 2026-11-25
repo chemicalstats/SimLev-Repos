@@ -60,8 +60,11 @@ Bildet einen Total-Return-Index einer Staatsanleihe mit konstanter
 Restlaufzeit aus einer Renditereihe. An jedem Tag wird eine neue
 Par-Anleihe (Kupon = Rendite des Vortags) gekauft und am Folgetag zur neuen
 Rendite bewertet:
-\deqn{r_t = P(y_t; c = y_{t-1}, M) - 1 + y_{t-1}\,\Delta t}
-mit \eqn{\Delta t} = Kalendertage seit der Vorzeile / 365.25.
+\deqn{r_t = P(y_t; c = y_{t-1}, M) - 1 + (1 + y_{t-1}/m)^{m\,\Delta t} - 1}
+mit \eqn{m} = \code{coupon_frequency} und \eqn{\Delta t} = Kalendertage seit der Vorzeile / 365.25
+(seit 1.7.0 Kupon geometrisch: bei unveraenderter Rendite waechst der Index mit der
+effektiven Rendite der Anleihe, unabhaengig von der Zeilendichte; bis 1.6.6 linear
+\eqn{y_{t-1}\,\Delta t}).
 Mit \code{method = "duration"} wird die Kursaenderung ueber modifizierte
 Duration und Konvexitaet angenaehert,
 \eqn{-D\,\Delta y + \tfrac12 C\,\Delta y^2} (wie bei Swinkels 2019); \eqn{D} und

@@ -25,7 +25,7 @@ Spalte \code{date} (Klasse Date oder umwandelbar), den Kursspalten aus
 \code{columns} (Total-Return-Niveaus, keine Renditen) und ggf. der
 Preisindex-Spalte aus \code{inflation}. Jedes Land braucht mindestens
 2 vollstaendige Periodenrenditen.
-Die Spalte \code{date} muss aufsteigend sortiert sein und darf kein NA enthalten; Kurs- und Preisindex-Spalten sind Zahlenspalten.}
+Die Spalte \code{date} darf kein NA enthalten; unsortierte Zeilen werden (seit 1.7.0) mit Hinweis aufsteigend sortiert. Kurs- und Preisindex-Spalten sind Zahlenspalten.}
 
 \item{columns}{Zeichenvektor der Kursspalten (in allen Laendern gleich benannt).}
 
@@ -61,12 +61,18 @@ Angegeben eine Zahl >= 1, seit 1.6.4 hoechstens 100 Jahre (100 Jahre, 400 Quarta
 \item{country_weights}{Numerischer Vektor der Ziehungswahrscheinlichkeiten
 je Land in der Reihenfolge von \code{datasets} (wird auf Summe 1
 normiert). \code{NULL} (Standard) = alle Laender gleich wahrscheinlich.
-Werte >= 0 mit Summe > 0; ein benannter Vektor wird den Laendern nach Namen zugeordnet.}
+Werte >= 0 mit Summe > 0; ein benannter Vektor wird den Laendern nach Namen zugeordnet.
+Gezogen wird je Block zuerst ein Land, dann eine Startzeile darin; ohne Angabe liefert daher ein
+Land mit kurzer Historie so viele Perioden wie eines mit langer. Anarkulova, Cederburg und
+O'Doherty ziehen aus allen Laender-Perioden (lange Historien zaehlen mehr); das bildet
+\code{country_weights} proportional zur Zahl der Perioden je Land nach.}
 
 \item{target}{Optional Renditeannahmen in Prozent p. a. (geometrisch):
 Skalar fuer alle \code{columns} oder benannter Vektor je Spalte. Die
-Verschiebung wird ueber die gepoolten Renditen aller Laender bestimmt und
-fuer alle Laender gleich angewendet (wie \code{\link[=series_shift_return]{series_shift_return()}}).
+Verschiebung wird fuer alle Laender gleich angewendet (wie \code{\link[=series_shift_return]{series_shift_return()}}); seit 1.7.0
+so, dass die erwartete Log-Rendite der Ziehung das Ziel trifft (Mittel je Land, gewichtet mit den
+Ziehungswahrscheinlichkeiten der Laender; bis 1.6.6 das Mittel aller Zeilen, das bei ungleich langen
+Historien oder mit \code{country_weights} das Ziel verfehlte).
 \code{NULL} (Standard) = historische Renditen.
 Werte endlich und > -100; Namen nur aus \code{columns} (bzw. \code{inflation}).
 Benannt auch fuer die Spalte aus inflation (seit 1.6.4 dokumentiert).}

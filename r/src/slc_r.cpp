@@ -9,7 +9,8 @@
  * gesammelten Warnungen in Reihenfolge mit Rf_warningcall(R_NilValue, ...) aus (wie
  * warning(call. = FALSE)) und einen Fehler mit Rf_errorcall(R_NilValue, ...) (wie
  * stop(call. = FALSE)); das longjmp entsteht also nur hier. Benutzerabbruch: Rueckruf ueber
- * R_ToplevelExec (kein longjmp im Kern); bei SL_EINTR danach Rf_onintr() (seit 1.6.5, huelle_r.h).
+ * R_UnwindProtect (kein longjmp im Kern); der angehaltene Sprung wird nach dem Kern fortgesetzt (seit 1.6.7,
+ * huelle_r.h; 1.6.5 bis 1.6.6 R_ToplevelExec und Rf_onintr()).
  *
  * Zufallszustand: raw(32) (Host-Bytereihenfolge von uint64_t[4]). Ziehende Huellen geben
  * list(Ergebnis, neuer Zustand) zurueck; R ersetzt den Zustand (kein Aendern an Ort und Stelle).

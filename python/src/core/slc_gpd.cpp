@@ -48,6 +48,24 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto GPD_T_KLEIN = 1e-4;
+static constexpr auto GPD_XI_NULL = 1e-8;
+static constexpr auto GPD_NLL_N_MIN = 1;
+static constexpr auto GPD_PWM_VERSATZ = 0.35;
+static constexpr auto GPD_PWM_N_MIN = 2;
+static constexpr auto GPD_FG_T_REIHE = 1e-3;
+static constexpr auto GPD_FIT_N_MIN = 10;
+static constexpr auto GPD_XS_MAX = 1.0;
+static constexpr auto GPD_XS_MIN = -0.5;
+static constexpr auto GPD_SG_MIN = 1e-3;
+static constexpr auto GPD_XS_START = 0.1;
+static constexpr auto GPD_MAXIT = 500;
+static constexpr auto GPD_RELTOL = 1e-12;
+static constexpr auto GPD_XI_RAND = 1e-6;
+
 
 #define GPD_XI_LO (-0.999)
 #define GPD_XI_HI 10.0
@@ -63,14 +81,14 @@ static double gpd_nll_raw(int n, const double *x, double sigma, double xi)
         const double y = x[i] / sigma, t = xi * y;
         double l1, q;
         if (!(1.0 + t > 0.0)) return INFINITY;
-        l1 = log1p(t);
-        if (xi == 0.0 || (fabs(xi) < 1e-8 && fabs(t) < 1e-4))
+        l1 = sl_log1p(t);
+        if (xi == 0.0 || (fabs(xi) < GPD_XI_NULL && fabs(t) < GPD_T_KLEIN))
             q = y * (1.0 - t * (1.0 / 2.0 - t * (1.0 / 3.0 - t / 4.0)));
         else
             q = l1 / xi;
         slc_acc_add(&a, l1 + q);
     }
-    tot = (double) n * log(sigma) + slc_acc_val(&a);
+    tot = (double) n * sl_log(sigma) + slc_acc_val(&a);
     return isfinite(tot) ? tot : INFINITY;
 }
 
@@ -88,7 +106,7 @@ static int check_exc(sl_ctx *cx, int n, const double *x, int nmin)
 
 int sl_gpd_nll(sl_ctx *cx, int n, const double *x, double scale, double shape, double *nll)
 {
-    int st = check_exc(cx, n, x, 1);
+    int st = check_exc(cx, n, x, GPD_NLL_N_MIN);
     if (st != SL_OK) return st;
     *nll = gpd_nll_raw(n, x, scale, shape);
     return SL_OK;
@@ -109,7 +127,7 @@ static int pwm_raw(int n, const double *x, double *sigma, double *xi)
     for (i = 0; i < n; i++) {
         const double xi_ = x[idx[i]];
         slc_acc_add(&s0, xi_);
-        slc_acc_add(&s1, (1.0 - ((double) (i + 1) - 0.35) / n) * xi_);
+        slc_acc_add(&s1, (1.0 - ((double) (i + 1) - GPD_PWM_VERSATZ) / n) * xi_);
     }
     free(idx);
     a0 = slc_acc_val(&s0) / n;
@@ -124,7 +142,7 @@ static int pwm_raw(int n, const double *x, double *sigma, double *xi)
 
 int sl_gpd_pwm(sl_ctx *cx, int n, const double *x, double *scale, double *shape)
 {
-    int st = check_exc(cx, n, x, 2), r;
+    int st = check_exc(cx, n, x, GPD_PWM_N_MIN), r;
     if (st != SL_OK) return st;
     r = pwm_raw(n, x, scale, shape);
     if (r == -2) return sl_fail(cx, SL_ENOMEM, "GPD: kein Speicher");
@@ -143,7 +161,7 @@ int sl_gpd_pwm(sl_ctx *cx, int n, const double *x, double *scale, double *shape)
  * <= 5e-13). Ausserhalb des Trägers (1 + t <= 0) oder bei nicht endlichem Wert: f = +Inf, g = NaN. */
 static double gpd_fg(int n, const double *x, const double *th, double *g)
 {
-    const double sigma = exp(th[0]), xi = th[1];
+    const double sigma = sl_exp(th[0]), xi = th[1];
     slc_acc a, su, sh;
     int i;
     double tot;
@@ -153,21 +171,21 @@ static double gpd_fg(int n, const double *x, const double *th, double *g)
         const double y = x[i] / sigma, t = xi * y;
         double l1, q, u, hh;
         if (!(1.0 + t > 0.0)) goto bad;
-        l1 = log1p(t);
-        if (xi == 0.0 || (fabs(xi) < 1e-8 && fabs(t) < 1e-4))
+        l1 = sl_log1p(t);
+        if (xi == 0.0 || (fabs(xi) < GPD_XI_NULL && fabs(t) < GPD_T_KLEIN))
             q = y * (1.0 - t * (1.0 / 2.0 - t * (1.0 / 3.0 - t / 4.0)));
         else
             q = l1 / xi;
         slc_acc_add(&a, l1 + q);
         u = y / (1.0 + t);
-        if (fabs(t) < 1e-3)
+        if (fabs(t) < GPD_FG_T_REIHE)
             hh = y * y * (-1.0 / 2.0 + t * (2.0 / 3.0 - t * (3.0 / 4.0 - t * (4.0 / 5.0 - t * (5.0 / 6.0)))));
         else
             hh = (xi * u - l1) / (xi * xi);
         slc_acc_add(&su, u);
         slc_acc_add(&sh, u + hh);
     }
-    tot = (double) n * log(sigma) + slc_acc_val(&a);
+    tot = (double) n * sl_log(sigma) + slc_acc_val(&a);
     if (!isfinite(tot)) goto bad;
     g[0] = (double) n - (1.0 + xi) * slc_acc_val(&su);
     g[1] = slc_acc_val(&sh);
@@ -209,7 +227,7 @@ int sl_gpd_fit(sl_ctx *cx, int n, const double *x, const sl_opt_ctrl *ctrl, doub
     sl_opt_ctrl c;
     double sg, xs, m, v, th[2], lo[2], hi[2], fmin;
     int st, iter, nfev, r, found = 0;
-    st = check_exc(cx, n, x, 10);
+    st = check_exc(cx, n, x, GPD_FIT_N_MIN);
     if (st != SL_OK) return st;
     m = slc_mean(n, x);                     /* n >= 10 (check_exc) */
     v = slc_var_m(n, x, m);
@@ -222,34 +240,34 @@ int sl_gpd_fit(sl_ctx *cx, int n, const double *x, const sl_opt_ctrl *ctrl, doub
     if (!found && v > 0.0) {
         double ratio = m * m / v;
         xs = 0.5 * (1.0 - ratio);
-        if (xs > 1.0) xs = 1.0;
-        if (xs < -0.5) xs = -0.5;
+        if (xs > GPD_XS_MAX) xs = GPD_XS_MAX;
+        if (xs < GPD_XS_MIN) xs = GPD_XS_MIN;
         sg = 0.5 * m * (1.0 + ratio);
-        if (sg < 1e-3) sg = 1e-3;
+        if (sg < GPD_SG_MIN) sg = GPD_SG_MIN;
         if (start_ok(n, x, sg, xs)) found = 1;
     }
     /* 3. (sd, 0.1) */
     if (!found) {
         sg = v > 0.0 ? sqrt(v) : m;
-        xs = 0.1;
+        xs = GPD_XS_START;
         if (start_ok(n, x, sg, xs)) found = 1;
     }
     if (!found) return sl_fail(cx, SL_ENONFINITE, "GPD: Log-Likelihood an allen Startwerten nicht endlich");
     d.n = n; d.x = x; d.have = 0;
-    th[0] = log(sg); th[1] = xs;
+    th[0] = sl_log(sg); th[1] = xs;
     lo[0] = -INFINITY; lo[1] = GPD_XI_LO;
     hi[0] = INFINITY; hi[1] = GPD_XI_HI;
     if (ctrl) c = *ctrl;
-    else { sl_opt_ctrl_default(&c, SL_OPT_PBFGS); c.maxit = 500; c.reltol = 1e-12; }
+    else { sl_opt_ctrl_default(&c, SL_OPT_PBFGS); c.maxit = GPD_MAXIT; c.reltol = GPD_RELTOL; }
     st = sl_minimize(cx, SL_OPT_PBFGS, 2, th, lo, hi, &c, gpd_obj, gpd_gr, &d, &fmin, code, &iter, &nfev);
     if (st != SL_OK) return st;
     if (!isfinite(fmin)) return sl_fail(cx, SL_ECONV, "GPD: Log-Likelihood nicht endlich (Code %d)", *code);
-    *scale = exp(th[0]);
+    *scale = sl_exp(th[0]);
     *shape = th[1];
     *loglik = -fmin;
-    if (th[1] <= GPD_XI_LO + 1e-6)
+    if (th[1] <= GPD_XI_LO + GPD_XI_RAND)
         return sl_fail(cx, SL_ECONV, "GPD: Formparameter an der Untergrenze -0.999 (Likelihood unbeschränkt)");
-    if (th[1] >= GPD_XI_HI - 1e-6)
+    if (th[1] >= GPD_XI_HI - GPD_XI_RAND)
         return sl_fail(cx, SL_ECONV, "GPD: Formparameter an der Obergrenze 10");
     return SL_OK;
 }

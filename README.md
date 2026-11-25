@@ -1566,6 +1566,15 @@ Durchschnitt von `n` Tagen gehalten und darunter verkauft wird
 die Zahl der Versuche, `overfit_pbo()` schätzt die Wahrscheinlichkeit, dass
 die Auswahl des besten Punkts überangepasst ist.
 
+> **Verzögerung der Signale:** Die Signalbausteine handeln standardmäßig
+> (`lag = 0`) zum Schlusskurs des Tages, aus dem das Signal berechnet wird.
+> Diesen Kurs kennt man erst nach Börsenschluss; im Backtest ist das ein
+> Blick in die Zukunft (in einer Probe mit leicht trendenden Renditen lag die
+> CAGR eines 20-Tage-Filters dadurch im Median 5,5 Prozentpunkte zu hoch).
+> Das Beispiel zeigt den Standard; für Ergebnisse ohne Vorgriff `lag = 1`
+> angeben (Handel am Folgetag, wie `tactical_simulation()`). Seit 1.7.0 gibt
+> `lag = 0` einen Hinweis; die Zahlen bleiben gleich.
+
 <details>
 <summary><b>R</b></summary>
 
@@ -2129,7 +2138,8 @@ und stehen in den Tutorials
   Ehlers-Filter, Persistenz, Turbulenz), `momentum_score()` und die Signale
   `signal_threshold()`, `signal_cross()` und `signal_*`. Fenster zählen
   Handelstage (`series_trading_days()`), auch in den Regeltexten von
-  `tactical_rules()`.
+  `tactical_rules()`. Der Standard `lag = 0` handelt zum Schlusskurs des
+  Signaltags (Blick in die Zukunft, mit Hinweis); empfohlen ist `lag = 1`.
 - **Steuertarife 2000 bis 2026**: `tax_tariff(year = …)` wählt den
   Einkommensteuertarif eines Veranlagungsjahres (2000 und 2001 in DM wie im
   Gesetz), `tax_tariff_compare()` vergleicht zwei Jahre.

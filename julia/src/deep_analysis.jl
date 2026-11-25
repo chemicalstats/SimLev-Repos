@@ -11,7 +11,7 @@
 module DeepAnalysis
 
 import ..SimLev
-using ..SimLev: _match_arg, _which_min   # util.jl (seit 1.6.1 eine Fassung)
+using ..SimLev: _match_arg, _which_min, _da_rv   # util.jl (seit 1.6.1 eine Fassung; _da_rv seit 1.6.7)
 using ..SimLev: _AnaSvg, _MONATE_KURZ, _ana_hline, _ana_legend, _ana_lines, _ana_panel, _ana_ramp, _ana_rect,
                 _ana_svg_done, _ana_text, _ana_year_ticks
 using Dates
@@ -34,7 +34,7 @@ _stop(text::AbstractString) = error(text)
 
 # ── Vektoren ────────────────────────────────────────────────────────────────
 
-using ..SimLev: _isnum, _cummax   # util.jl (seit 1.6.4 eine Fassung)
+using ..SimLev: _isnum   # util.jl (seit 1.6.4 eine Fassung)
 using ..SimLev: chk_fmt, chk_msg, chk_num1, chk_scalar, chk_stop   # pruefen.jl (seit 1.6.4)
 const _isnum_el = _isnum
 "Werte eines Vektors/Skalars als `Vector{Float64}` (missing/nothing → NA)."
@@ -99,16 +99,6 @@ end
 "`mean(<logical>)` (Ganzzahlsumme / n in long double)."
 _mean_lgl(b) = isempty(b) ? NaN : SimLev.r_mean_int(Int[x ? 1 : 0 for x in b])
 
-"`colMeans(M, na.rm)`: long-double-Summe je Spalte / Anzahl."
-function _col_means(M::AbstractMatrix; na_rm::Bool = false)
-    A = SimLev._mat64(M)
-    out = SimLev._ld_colsums(A; mean = true, na_rm = na_rm)   # C-Kern (long double wie R)
-    # keine Werte: NaN wie bisher (der Kern liefert 0/0 in long double)
-    @inbounds for j in 1:size(A, 2)
-        (size(A, 1) == 0 || (na_rm && all(isnan, view(A, :, j)))) && (out[j] = NaN)
-    end
-    out
-end
 
 # ── Datum ───────────────────────────────────────────────────────────────────
 
@@ -141,17 +131,6 @@ end
 _key_month(days) = Int[(d = _date1(v); Dates.year(d) * 100 + Dates.month(d)) for v in days]
 "Schlüssel `format(date, \"%Y\")`."
 _key_year(days) = Int[Dates.year(_date1(v)) for v in days]
-"Schlüssel `format(date, \"%G-%V\")` (ISO-Jahr*100 + ISO-Woche)."
-function _key_isoweek(days)
-    out = Vector{Int}(undef, length(days))
-    for (i, v) in enumerate(days)
-        d = _date1(v)
-        th = d + Day(4 - Dates.dayofweek(d))      # Donnerstag derselben ISO-Woche
-        out[i] = Dates.year(th) * 100 + Dates.week(d)
-    end
-    out
-end
-
 # ── Argumente ───────────────────────────────────────────────────────────────
 
 "Element eines Ergebnisobjekts (Feld oder Schlüssel; fehlt → nothing)."
@@ -216,13 +195,6 @@ _vecf(x) = x isa AbstractArray ? Float64[Float64(e) for e in vec(collect(x isa S
 
 "`stats::quantile(x, probs, names = FALSE)` (Typ 7)."
 _quantile(x, probs) = _vecf(SimLev.RStats.quantile(collect(Float64, x), collect(Float64, probs); names = false))
-_q1(x, p) = _quantile(x, [Float64(p)])[1]
-"`stats::cor(x, y)` (Pearson) zweier Vektoren."
-_cor(x, y) = _vecf(SimLev.RStats.cor(collect(Float64, x), collect(Float64, y)))[1]
-"`stats::cor(M)` einer Matrix → Matrix."
-_cor_mat(M::AbstractMatrix) = (r = SimLev.RStats.cor(Matrix{Float64}(M)); Matrix{Float64}(r isa SimLev.NamedMat ? r.data : r))
-"`stats::cov(x, y)`."
-_cov(x, y) = _vecf(SimLev.RStats.cov(collect(Float64, x), collect(Float64, y)))[1]
 
 "`sprintf(fmt, ...)` mit skalaren Argumenten (R-Regeln)."
 _sp(fmt::AbstractString, args...) = _str1(SimLev.RFmt.r_sprintf(fmt, args...))
@@ -326,36 +298,19 @@ function _da_series(x, name::AbstractString)
             j = cn !== nothing && vc in cn ? findfirst(==(vc), cn) : size(fm, 2) == 1 ? 1 : nothing
             j === nothing || (fl = Bool[fm[i, j] === true for i in 1:size(fm, 1)])
         end
-        idx = findall(!isnan, d)
-        idx = idx[sortperm(d[idx]; alg = MergeSort)]
-        # seit 1.6.5: Hinweis auf Zeilen ohne Datum
-        length(idx) < length(d) && _message(chk_msg("c.da_ohne_datum", name, length(d) - length(idx)))
-        d = d[idx]; v = v[idx]; fl = fl[idx]
-        dup = SimLev.DataPrep._duplicated(d; from_last = true)   # duplicated(d, fromLast = TRUE) (seit 1.6.4 eine Fassung)
-        if any(dup)
-            _message(_sp("Hinweis: '%s' hat %d doppelte Daten; der letzte Wert je Datum wird verwendet.", name, count(dup)))
-            # seit 1.6.5: je Datum der letzte vorhandene Wert (R .da_series)
-            sel = Int[]
-            i = 1
-            while i <= length(d)
-                j = i
-                while j < length(d) && d[j+1] == d[i]
-                    j += 1
-                end
-                okj = [k for k in i:j if !isnan(v[k])]
-                push!(sel, isempty(okj) ? j : okj[end])
-                i = j + 1
-            end
-            d = d[sel]; v = v[sel]; fl = fl[sel]
-        end
-        has = findall(!isnan, v)
-        isempty(has) && _stop(chk_msg("c.m_da_series_4", name, vc))
-        r = has[1]:has[end]
-        d = d[r]; v = v[r]; fl = fl[r]
-        if any(isnan, v)
-            fl = fl .| isnan.(v)
-            v = _f64(SimLev.Backcast._fill_na(v, "locf"))
-        end
+        # seit 1.6.7 Zeilenauswahl im Kern (sl_da_reihe): Zeilen ohne Datum weg, stabil nach Datum sortiert, je Datum der
+        # letzte vorhandene Wert (seit 1.6.5), führende und nachlaufende NA weg
+        rows, n_ohne, n_dopp, code = SimLev.SLib.da_reihe(Vector{Float64}(d), Vector{Float64}(v))
+        n_ohne > 0 && _message(chk_msg("c.da_ohne_datum", name, n_ohne))   # seit 1.6.5: Hinweis auf Zeilen ohne Datum
+        n_dopp > 0 && _message(_sp("Hinweis: '%s' hat %d doppelte Daten; der letzte Wert je Datum wird verwendet.", name, n_dopp))
+        code == 1 && _stop(chk_msg("c.m_da_series_4", name, vc))
+        d = d[rows]; v = v[rows]; fl = fl[rows]
+        # innere Lücken: als aufgefüllt markiert (seit 1.6.7 über die Kernstelle der Handelstage: Zeilen mit Wert, ohne
+        # aufgefüllte Tage), LOCF
+        IN = SimLev.Indicators
+        hm, _, _ = IN._mask(Vector{Float64}(v), fl, nothing, IN._MASK["filled"], IN._HANDEL["wert"])
+        fl = Bool[e == 0 for e in hm]
+        any(isnan, v) && (v = _f64(SimLev.Backcast._fill_na(v, "locf")))
         bad = findall(e -> !isfinite(e) || e <= 0, v)
         if !isempty(bad)
             _stop(chk_msg("m.da_series", name, vc, length(bad), _fmt_date1(d[bad[1]])))   # seit 1.6.4 ohne den Wert
@@ -366,29 +321,22 @@ function _da_series(x, name::AbstractString)
     _stop(chk_msg("c.m_da_series_6", name))
 end
 
+"Warnungen „NaNs produced“ von log1p(rate / 100) und log(defl) aus den Zählern des Kerns (seit 1.6.7)."
+function _da_nan_warn(nn)
+    nn[1] > 0 && @warn "NaNs produced"
+    nn[2] > 0 && @warn "NaNs produced"
+    nothing
+end
+
 """
-Risikoloser Zins je ausgewerteter Rendite (`.da_rf`); `kk` 1-basiert.
+Risikoloser Zins je ausgewerteter Rendite (`.da_rf`); `kk` 1-basiert. Seit 1.6.7 im Kern (`sl_da_rf`).
 Liefert `RList(r, ann, cum)`.
 """
 function _da_rf(date, rate, kk, defl = nothing)
-    date = date isa AbstractVector{Float64} ? date : _days(date)
-    rate = _f64(rate); kk = Int[Int(k) for k in (kk isa AbstractVector ? kk : [kk])]
-    n = length(date)
-    g = zeros(n)
-    for i in 2:n
-        g[i] = SimLev.RLibm.log1p(rate[i] / 100) * (date[i] - date[i-1]) / 365.25
-    end
-    if defl !== nothing
-        df = _f64(defl)
-        for i in 2:n
-            g[i] = g[i] - (SimLev.RLibm.log(df[i]) - SimLev.RLibm.log(df[i-1]))
-        end
-    end
-    L = SimLev.r_cumsum(g)
-    Lk = L[kk]
-    r = Float64[SimLev.RLibm.expm1(Lk[i+1] - Lk[i]) for i in 1:length(Lk)-1]
-    span = (date[end] - date[1]) / 365.25
-    ann = SimLev.RLibm.expm1((L[end] - L[1]) / SimLev.r_max2(span, 1e-9))
+    date = date isa AbstractVector{Float64} ? Vector{Float64}(date) : _days(date)
+    kk = Int32[Int32(k) for k in (kk isa AbstractVector ? kk : [kk])]
+    r, ann, L, nn = SimLev.SLib.da_rf(date, _f64(rate), kk, defl === nothing ? nothing : _f64(defl))
+    _da_nan_warn(nn)
     SimLev.RList("r" => r, "ann" => ann, "cum" => L)
 end
 
@@ -399,178 +347,104 @@ function _da_deflate(s::DASeries, inflation)
             (inflation isa AbstractVector && !(inflation isa SimLev.RVector && inflation.names !== nothing) &&
              length(inflation) == 1 && _isnum_el(inflation[1])) ? Float64(inflation[1]) : nothing
     cpi = if infl1 !== nothing
-        b = 1 + infl1 / 100
-        Float64[SimLev.r_pow(b, (v - d[1]) / 365.25) for v in d]
+        Float64[]
     else
         dd = _dates(d)
         _f64(SimLev.DataPrep._cpi_level(inflation, SimLev.RFrame("date" => dd), dd, "inflation"))
     end
-    if any(isnan, cpi)
-        ok = findall(!isnan, cpi)
-        _stop(chk_msg("m.da_deflate", isempty(ok) ? "NA" : _fmt_date1(d[ok[1]]), s.name, _fmt_date1(d[1])))
+    # seit 1.6.7 im Kern (research_vec op 59 Art 0): Faktor (1 + inflation / 100)^(Tage / 365.25) bzw. Preisindex /
+    # erster Stand, Wert, Depotwert und Zahlungen in Kaufkraft des Startdatums; NA im Preisindex mit erster Zeile mit Wert
+    w = s.worth === nothing ? Float64[] : _f64(s.worth)
+    fl = s.flows === nothing ? Float64[] : _f64(s.flows)
+    n, nw, nf = length(d), length(w), length(fl)
+    z = _da_rv(0, vcat(Vector{Float64}(d), cpi, _f64(s.value), w, fl), [n, length(cpi), nw, nf, infl1 === nothing ? 0.0 : infl1],
+               2 + 2 * n + nw + nf)
+    if z[1] == 1
+        k = Int(z[2])
+        _stop(chk_msg("m.da_deflate", k == 0 ? "NA" : _fmt_date1(d[k]), s.name, _fmt_date1(d[1])))
     end
-    f = cpi ./ cpi[1]
-    t = DASeries(s.name, s.date, s.value ./ f, s.filled, s.worth === nothing ? nothing : s.worth ./ f,
-                 s.flows === nothing ? nothing : s.flows ./ f, s.result, s.start_gross, f)
-    t
+    z = z[3:end]
+    DASeries(s.name, s.date, z[n+1:2n], s.filled, s.worth === nothing ? nothing : z[2n+1:2n+nw],
+             s.flows === nothing ? nothing : z[2n+nw+1:end], s.result, s.start_gross, z[1:n])
 end
 
-"Wertreihe auf Perioden-Endwerte reduzieren (letzter verfügbarer Tag)."
+"Wertreihe auf Perioden-Endwerte reduzieren (letzter verfügbarer Tag); seit 1.6.7 Periodenenden im Kern (`sl_da_periods`)."
 function _da_period_values(date::AbstractVector{Float64}, value::AbstractVector, unit::AbstractString)
-    key = unit == "month" ? _key_month(date) : _key_year(date)
-    last = _last_of_key(key)
-    (key = key[last], date = date[last], value = Float64.(value[last]), start_value = Float64(value[1]),
+    last, _ = SimLev.SLib.da_periods(Vector{Float64}(date), _f64(value), unit)
+    dl = date[last]
+    key = unit == "month" ? _key_month(dl) : _key_year(dl)
+    (key = key, date = dl, value = Float64.(value[last]), start_value = Float64(value[1]),
      start_date = date[1])
 end
-"Periodenrenditen `c(v[1] / start, v[-1] / v[-n]) - 1`."
-function _period_returns(m)
-    v = m.value
-    out = Vector{Float64}(undef, length(v))
-    isempty(v) && return out
-    out[1] = v[1] / m.start_value - 1
-    for i in 2:length(v)
-        out[i] = v[i] / v[i-1] - 1
-    end
-    out
-end
-_ratio_m1(v) = Float64[v[i] / v[i-1] - 1 for i in 2:length(v)]
+"Quotient - 1 aufeinanderfolgender Werte (auch analysis_tests.jl; seit 1.6.7 im Kern, op 59 Art 9)."
+_ratio_m1(v) = _da_rv(9, v, Float64[], max(length(v) - 1, 0))
 
 "Interne-Zinsfuß-Rendite (MWRR, p. a.) eines Ergebnisses (`.da_mwrr`)."
 function _da_mwrr(s::DASeries)
     s.worth === nothing && return _NA
     w = s.worth; n = length(w)
     n < 2 && return _NA
-    t = (s.date .- s.date[1]) ./ 365.25; horizon = t[n]
-    fl = s.flows === nothing ? zeros(n) : copy(s.flows)
-    length(fl) != n && (fl = zeros(n))
-    fl[isnan.(fl)] .= 0.0
-    fi = [i for i in 2:n if fl[i] != 0]
+    fl = s.flows === nothing ? Float64[] : _f64(s.flows)
     start = s.start_gross !== nothing ? s.start_gross : w[1]   # Start brutto wie cagr der Engine
-    if isempty(fi)
-        # seit 1.6.5: Startbetrag brutto (Kaufkosten am Starttag zählen), bis dahin w[1]
-        return (start > 0 && horizon > 0 && w[n] >= 0) ? SimLev._cagr_q(w[n] / start, horizon) : _NA
-    end
-    Float64(_xirr_rate(vcat(0.0, t[fi]), vcat(start, fl[fi]), w[n], horizon))
+    # seit 1.6.7 im Kern (research_vec op 59 Art 1): Jahre seit Beginn (Kalendertage / 365,25), Zahlungen nach dem
+    # Starttag (NA wie 0); ohne sie _cagr_q(Endwert / start, horizon), wenn start > 0, horizon > 0 und Endwert >= 0 (seit
+    # 1.6.5 Startbetrag brutto; eine fehlende Angabe: seit 1.6.7 Paketmeldung mwrr_na), sonst die Eingaben von _xirr_rate
+    z = _da_rv(1, vcat(Vector{Float64}(s.date), _f64(w), fl), [n, length(fl), Float64(start)], 5 + 2 * n)
+    z[1] == 3 && chk_stop("mwrr_na")
+    z[1] < 2 && return z[2]
+    m = Int(z[5])
+    Float64(_xirr_rate(z[6:5+m], z[6+n:5+n+m], z[4], z[3]))
 end
 "`.xirr_rate()` der Engine (J-ENG: `SimLev.xirr_rate`, früher `_xirr_rate`)."
 _xirr_rate(t, amount, end_value, horizon) =
     SimLev.xirr_rate(t, amount, end_value, horizon)
 
-"Drawdown-Episoden (`.da_drawdowns`), nach Tiefe sortiert."
+"Drawdown-Episoden (`.da_drawdowns`), nach Tiefe sortiert; seit 1.6.7 im Kern (`sl_da_drawdowns`, Tiefe (Hoch - Wert) / Hoch)."
 function _da_drawdowns(date, value, top = 10)
-    date = date isa AbstractVector{Float64} ? date : _days(date)
-    value = _f64(value)
-    peak = _cummax(value)
-    dd = value ./ peak .- 1
-    n = length(value)
-    neg = dd .< 0
-    prev = vcat(false, neg[1:end-1]); nxt = vcat(neg[2:end], false)
-    st = findall(neg .& .!prev)
-    if isempty(st)
+    date = date isa AbstractVector{Float64} ? Vector{Float64}(date) : _days(date)
+    ro, depth, dy = SimLev.SLib.da_drawdowns(date, _f64(value))
+    if isempty(depth)
         return SimLev.RFrame("start" => Date[], "trough" => Date[], "end" => Date[], "depth" => Float64[],
                              "days_to_trough" => Float64[], "days_to_recover" => Float64[], "days_total" => Float64[])
     end
-    en = findall(neg .& .!nxt)
-    seg = cumsum(neg .& .!prev)[neg]
-    # Tiefpunkt je Episode (erstes Minimum); seit 1.6.4 je Episode nur ihre Zeilen st..en (bis 1.6.3 je
-    # Episode ein Vergleich über alle Zeilen, gleiche Indizes)
-    tr = Int[st[k] - 1 + something(_which_min(view(dd, st[k]:en[k])), 0) for k in eachindex(st)]
-    s0 = max.(1, st .- 1); rec = en .+ 1; opn = rec .> n
-    recc = min.(rec, n)
-    endv = date[recc]; endv[opn] .= NaN
-    depth = dd[tr]
-    dtt = date[tr] .- date[s0]
-    dtr = Float64[opn[i] ? _NA : date[recc[i]] - date[tr[i]] for i in eachindex(tr)]
-    dtot = Float64[opn[i] ? date[n] - date[s0[i]] : date[recc[i]] - date[s0[i]] for i in eachindex(tr)]
-    o = sortperm(depth; alg = MergeSort)
-    m = Int(min(top, length(o)))
-    o = o[1:max(0, m)]
-    SimLev.RFrame("start" => _dates(date[s0][o]), "trough" => _dates(date[tr][o]), "end" => _dates(endv[o]),
-                  "depth" => depth[o], "days_to_trough" => dtt[o], "days_to_recover" => dtr[o], "days_total" => dtot[o])
+    m = Int(min(top, length(depth))); o = 1:max(0, m)
+    endv = Float64[ro[i, 3] > 0 ? date[ro[i, 3]] : NaN for i in o]
+    SimLev.RFrame("start" => _dates(date[ro[o, 1]]), "trough" => _dates(date[ro[o, 2]]), "end" => _dates(endv),
+                  "depth" => depth[o], "days_to_trough" => dy[o, 1], "days_to_recover" => dy[o, 2], "days_total" => dy[o, 3])
 end
 
-# Kopf einer Tabelle aus _da_drawdowns(…, 1e6) wie _da_drawdowns(…, top) (seit 1.6.4): dieselben Spalten
-# mit den ersten min(top, n) Zeilen
-function _da_dd_head(ddt, top)
-    n = SimLev.nrow(ddt)
-    n == 0 && return ddt
-    m = max(0, Int(min(top, n)))
-    SimLev.RFrame([c => ddt[c][1:m] for c in ("start", "trough", "end", "depth", "days_to_trough", "days_to_recover",
-                                                "days_total")]...)
+"Alle Zahlen eines Werts aus dem Ergebnis (Vektor, benannte Liste, Skalar; `nothing` leer) als ein Vektor."
+function _vals_any(v)
+    v === nothing && return Float64[]
+    v isa Real && return Float64[v]
+    v isa AbstractDict && return reduce(vcat, [_vals_any(e) for e in values(v)]; init = Float64[])
+    _f64(collect(v))
 end
 
-_calc_skew(r) = (v = SimLev.calculate_skewness(r); v === nothing || v === missing ? _NA : Float64(v))
-_calc_kurt(r) = (v = SimLev.calculate_kurtosis(r); v === nothing || v === missing ? _NA : Float64(v))
+const _DA_KZ = String["start_value", "end_value", "years", "total_return", "cagr", "volatility", "sharpe", "sortino",
+                      "calmar", "max_drawdown", "avg_drawdown", "ulcer_index", "upi", "longest_drawdown_days",
+                      "recovery_factor", "required_to_recover", "skewness", "excess_kurtosis", "best_day", "worst_day",
+                      "best_month", "worst_month", "best_year", "worst_year", "positive_months", "avg_gain", "avg_loss",
+                      "gain_loss_ratio"]
 
-"`sum()` eines Werts aus dem Ergebnis (Vektor, benannte Liste, Skalar)."
-function _sum_any(v)
-    v === nothing && return 0.0
-    v isa Real && return Float64(v)
-    v isa AbstractDict && return SimLev.r_sum(Float64[_sum_any(e) for e in values(v)])
-    SimLev.r_sum(_f64(collect(v)))
-end
-
-"Kennzahlen einer Reihe (`.da_metrics`): (Namen, Werte)."
+"""Kennzahlen einer Reihe (`.da_metrics`): (Namen, Werte). Seit 1.6.7 im Kern (`sl_da_metrics` mit den Kennzahlformeln
+von simulation(), core/slc_num.h); `dd_memo` (bis 1.6.6 Merker der Drawdown-Tabelle) wird nicht mehr gefüllt."""
 function _da_metrics(s::DASeries, rate, ppy, var_levels, dd_memo = nothing)
-    val = s.value; fl = s.filled
-    kk = vcat(1, findall(.!fl[2:end]) .+ 1)
-    vk = val[kk]
-    r = Float64[vk[i] / vk[i-1] - 1 for i in 2:length(vk)]
-    rfl = _da_rf(s.date, rate, kk, s.defl); rf = rfl["r"]
-    yrs = (s.date[end] - s.date[1]) / 365.25
+    hd = Cint[f ? 0 : 1 for f in s.filled]; hd[1] = 1
     # seit 1.6.5: bei einem Ergebnis von simulation() Bezug auf den Indexstand vor den
     # Kaufkosten des Starttags (Basis 100 von result_index(), wie ttwror bzw. cagr der Engine); bis dahin val[1]
-    b0 = s.result !== nothing ? 100.0 : val[1]
-    tot = val[end] / b0 - 1
-    cagr = SimLev._cagr_q(val[end] / b0, yrs)
-    vol = SimLev.r_sd(r) * sqrt(ppy)
-    ex = r .- rf
-    down = ex[ex .< 0]
-    peak = _cummax(val); dd = 1 .- val ./ peak
-    mdd = _rmax(dd)
-    ddk = dd[kk]   # seit 1.6.6 nur Zeilen mit echten Werten (R .da_metrics)
-    ulcer = sqrt(SimLev.r_mean(ddk .* ddk))
-    mr = _period_returns(_da_period_values(s.date, val, "month"))
-    yr = _period_returns(_da_period_values(s.date, val, "year"))
-    # seit 1.6.4 je Stufe ein Quantil für VaR und CVaR (bis 1.6.3 zweimal, gleiche Werte)
-    qd = Float64[_q1(r, a) for a in var_levels]
-    var_d = Float64[-q for q in qd]
-    cvar_d = Float64[-SimLev.r_mean(r[r .<= q]) for q in qd]
-    qm = Float64[_q1(mr, a) for a in var_levels]
-    var_m = Float64[-q for q in qm]
-    cvar_m = Float64[-SimLev.r_mean(mr[mr .<= q]) for q in qm]
-    ddt = _da_drawdowns(s.date, val, 1e6)
-    # seit 1.6.4 für die Tabelle drawdowns gemerkt (dort deren Kopf, gleiche stabile Sortierung)
-    dd_memo === nothing || SimLev.nrow(ddt) >= 1e6 || push!(dd_memo, (s, ddt))
-    rf_ann = rfl["ann"]
-    sdex = SimLev.r_sd(ex)
-    mex = SimLev.r_mean(ex)
-    # seit 1.6.5: Streuung im Rundungsrauschen gilt als 0 (R .da_metrics, Kern sd_eff)
-    zero_vol = !(sdex > 16 * sqrt(length(ex)) * eps(Float64) * (1 + (isempty(ex) ? 0.0 : maximum(abs.(ex)))))
-    nd = SimLev.nrow(ddt)
-    neg = r[r .< 0]; pos = r[r .> 0]
-    nm = String["start_value", "end_value", "years", "total_return", "cagr", "mwrr", "volatility", "sharpe", "sortino",
-                "calmar", "max_drawdown", "avg_drawdown", "ulcer_index", "upi", "longest_drawdown_days", "recovery_factor",
-                "required_to_recover", "skewness", "excess_kurtosis", "best_day", "worst_day", "best_month", "worst_month",
-                "best_year", "worst_year", "positive_months", "avg_gain", "avg_loss", "gain_loss_ratio"]
-    vals = Float64[
-        val[1], val[end], yrs, tot, cagr, _da_mwrr(s), vol,
-        !zero_vol ? mex * ppy / (sdex * sqrt(ppy)) : _NA,
-        !isempty(down) ? mex * ppy / (sqrt(SimLev.r_mean([(e = min(v, 0.0); e * e) for v in ex])) * sqrt(ppy)) : _NA,
-        mdd > 0 ? cagr / mdd : _NA,
-        mdd, nd > 0 ? SimLev.r_mean(-ddt["depth"]) : 0.0,
-        ulcer, ulcer > 0 ? (cagr - rf_ann) / ulcer : _NA,
-        nd > 0 ? _rmax(ddt["days_total"]) : 0.0,
-        mdd > 0 ? tot / mdd : _NA,
-        dd[end] > 0 ? 1 / (1 - dd[end]) - 1 : 0.0,
-        _calc_skew(r), _calc_kurt(r),
-        _rmax(r), _rmin(r), _rmax(mr), _rmin(mr), _rmax(yr), _rmin(yr), _mean_lgl(mr .> 0),
-        SimLev.r_mean(pos), SimLev.r_mean(neg),
-        !isempty(neg) ? SimLev.r_mean(pos) / abs(SimLev.r_mean(neg)) : _NA]
+    b0 = s.result !== nothing ? 100.0 : Float64(s.value[1])
+    lev = Float64[Float64(a) for a in var_levels]
+    o, _, rw = SimLev.SLib.da_metrics(Vector{Float64}(s.date), Vector{Float64}(s.value), hd, _f64(rate),
+                                      s.defl === nothing ? nothing : Vector{Float64}(s.defl), b0, Float64(ppy), lev)
+    _da_nan_warn(rw[4:5])
+    nm = vcat(_DA_KZ[1:5], "mwrr", _DA_KZ[6:end])
+    vals = vcat(o[1:5], _da_mwrr(s), o[6:28])
+    nl = length(lev)
     lab = String[_sp("%g", 100 * a) for a in var_levels]
-    for (pre, vv) in (("var_daily_", var_d), ("cvar_daily_", cvar_d), ("var_monthly_", var_m), ("cvar_monthly_", cvar_m))
-        for (lb, v) in zip(lab, vv)
-            push!(nm, pre * lb); push!(vals, v)
+    for (j, pre) in enumerate(("var_daily_", "cvar_daily_", "var_monthly_", "cvar_monthly_"))
+        for (l, lb) in enumerate(lab)
+            push!(nm, pre * lb); push!(vals, o[28 + (j - 1) * nl + l])
         end
     end
     res = s.result
@@ -579,7 +453,8 @@ function _da_metrics(s::DASeries, rate, ppy, var_levels, dd_memo = nothing)
         tr = _rget(res, "tax_report")
         tx = tr === nothing ? nothing : _rget(tr, "total_taxes_paid")
         push!(vals, tx === nothing ? 0.0 : Float64(_first(tx)))
-        push!(vals, _sum_any(_rget(res, "buys")) + _sum_any(_rget(res, "sells")))
+        b = _vals_any(_rget(res, "buys"))
+        push!(vals, _da_rv(2, vcat(b, _vals_any(_rget(res, "sells"))), [length(b)], 1)[1])   # seit 1.6.7 im Kern
     else
         push!(vals, _NA, _NA)
     end
@@ -590,45 +465,34 @@ const _BM_ROWS = ["alpha", "beta", "correlation", "r_squared", "correlation_up",
                   "up_capture", "down_capture", "capture_spread", "active_return", "tracking_error",
                   "information_ratio", "m2", "treynor"]
 
-"Benchmark-Kennzahlen auf gemeinsamen Tagen (`.da_benchmark`)."
-function _da_benchmark(s::DASeries, b::DASeries, rate, ppy, cagr_s, cagr_b)
-    common = sort(collect(intersect(Set(s.date), Set(b.date))))
-    is = _match(common, s.date); ib = _match(common, b.date)
-    vs = s.value[is]; vb = b.value[ib]
-    keep = .!(s.filled[is][2:end] .| b.filled[ib][2:end])
-    if count(keep) < 3
-        _stop(chk_msg("m.da_benchmark", b.name, s.name, count(keep)))
+"Warnungen „the standard deviation is zero“ der Korrelationen aus den Merkern des Kerns (seit 1.6.7; wie cor())."
+function _da_cor_warn(n)
+    for _ in 1:Int(n)
+        @warn "the standard deviation is zero"
     end
-    kk = vcat(1, findall(keep) .+ 1)
-    vsk = vs[kk]; vbk = vb[kk]
-    rs = _ratio_m1(vsk); rb = _ratio_m1(vbk)
-    rfl = _da_rf(common, _f64(rate)[is], kk, s.defl !== nothing ? s.defl[is] : nothing); rf = rfl["r"]
-    es = rs .- rf; eb = rb .- rf
-    beta = _cov(es, eb) / SimLev.r_var(eb)
-    alpha = (SimLev.r_mean(es) - beta * SimLev.r_mean(eb)) * ppy
-    te = SimLev.r_sd(rs .- rb) * sqrt(ppy)
-    mrs = _period_returns(_da_period_values(common, vs, "month"))
-    mrb = _period_returns(_da_period_values(common, vb, "month"))
-    gm(x) = SimLev._geo_ann(x, length(x))
-    up = mrb .> 0; dn = mrb .< 0
-    upc = any(up) ? gm(mrs[up]) / gm(mrb[up]) : _NA
-    dnc = any(dn) ? gm(mrs[dn]) / gm(mrb[dn]) : _NA
-    sharpe_s = SimLev.r_mean(es) * ppy / (SimLev.r_sd(es) * sqrt(ppy))
-    rf_ann = rfl["ann"]
-    c = _cor(rs, rb)
-    Float64[alpha, beta, c, c * c,
-            count(rb .> 0) > 2 ? _cor(rs[rb .> 0], rb[rb .> 0]) : _NA,
-            count(rb .< 0) > 2 ? _cor(rs[rb .< 0], rb[rb .< 0]) : _NA,
-            upc, dnc, upc - dnc, cagr_s - cagr_b, te,
-            te > 0 ? SimLev.r_mean(rs .- rb) * ppy / te : _NA,
-            sharpe_s * SimLev.r_sd(rb) * sqrt(ppy) + rf_ann,
-            !isnan(beta) && beta != 0 ? (SimLev.r_mean(es) * ppy) / beta : _NA]   # seit 1.6.4 NA wie R
+    nothing
+end
+
+"""
+Benchmark-Kennzahlen auf gemeinsamen Tagen (`.da_benchmark`). Seit 1.6.7 im Kern (`sl_da_benchmark`): Renditen von echtem
+zu echtem gemeinsamen Tag, Zins je Rendite, Beta, Alpha, Tracking Error, Capture auf Monatsbasis, Korrelationen,
+Information Ratio, M², Treynor (seit 1.6.4 NA bei Beta NaN wie R).
+"""
+function _da_benchmark(s::DASeries, b::DASeries, rate, ppy, cagr_s, cagr_b)
+    out, nk, code, sd0, nn = SimLev.SLib.da_benchmark(Vector{Float64}(s.date), _f64(s.value), Cint[f ? 0 : 1 for f in s.filled],
+                                                      _f64(rate), s.defl === nothing ? nothing : _f64(s.defl),
+                                                      Vector{Float64}(b.date), _f64(b.value), Cint[f ? 0 : 1 for f in b.filled],
+                                                      Float64(ppy), Float64(cagr_s), Float64(cagr_b))
+    code == 1 && _stop(chk_msg("m.da_benchmark", b.name, s.name, nk))
+    _da_nan_warn(nn)
+    _da_cor_warn(sum(sd0))
+    out
 end
 
 "Monatsrenditen-Tabelle (Jahr x Monat, plus Jahr) als NamedMat."
 function _da_monthly_table(s::DASeries)
     m = _da_period_values(s.date, s.value, "month")
-    mr = _period_returns(m)
+    _, mr = SimLev.SLib.da_periods(Vector{Float64}(s.date), _f64(s.value), "month")   # seit 1.6.7 im Kern
     yy = [fld(k, 100) for k in m.key]; mm = [mod(k, 100) for k in m.key]   # seit 1.6.4 (RP) auch für Jahre < 0
     years = sort(unique(yy))
     pos = Dict(y => i for (i, y) in enumerate(years))
@@ -637,7 +501,7 @@ function _da_monthly_table(s::DASeries)
         M[pos[y], mo] = v
     end
     yv = _da_period_values(s.date, s.value, "year")
-    yr = _period_returns(yv)
+    _, yr = SimLev.SLib.da_periods(Vector{Float64}(s.date), _f64(s.value), "year")
     yi = _match(years, yv.key)
     for (i, j) in enumerate(yi)
         M[i, 13] = j == 0 ? _NA : yr[j]
@@ -647,40 +511,17 @@ end
 
 const _ROLL_COLS = ["cagr", "volatility", "sharpe", "max_drawdown", "beta", "excess_cagr"]
 
-"Rollierende Kennzahlen auf Monatsbasis (`.da_rolling`); `nothing` bei zu kurzer Reihe."
+"""Rollierende Kennzahlen auf Monatsbasis (`.da_rolling`); `nothing` bei zu kurzer Reihe. Seit 1.6.7 im Kern
+(`sl_da_rolling`: as-of des Benchmarks, Drawdown wie simulation())."""
 function _da_rolling(s::DASeries, b, window_m, rf_cum)
-    m = _da_period_values(s.date, s.value, "month")
-    v = vcat(m.start_value, m.value); d = vcat(m.start_date, m.date)
-    Lk = rf_cum[_match(d, s.date)]
-    n = length(v); w = Int(window_m)
-    n <= w && return nothing
-    vb = nothing
-    if b !== nothing
-        vb = Vector{Float64}(undef, n)
-        for i in 1:n
-            kb = searchsortedlast(b.date, d[i])
-            x = kb > 0 ? b.value[kb] : _NA
-            vb[i] = (!isfinite(x) || x <= 0) ? _NA : x
-        end
-    end
-    out = zeros(n - w, 6)
-    for (row, k) in enumerate(w+1:n)
-        seg = v[k-w:k]
-        r = _ratio_m1(seg)
-        yrs = (d[k] - d[k-w]) / 365.25
-        cg = SimLev._cagr_q(seg[end] / seg[1], yrs)
-        vo = SimLev.r_sd(r) * sqrt(12)
-        mdd = _rmax(1 .- seg ./ _cummax(seg))
-        bt = _NA; exr = _NA
-        if vb !== nothing && !any(isnan, vb[k-w:k])
-            sb = vb[k-w:k]; rb = _ratio_m1(sb)
-            bt = _cov(r, rb) / SimLev.r_var(rb)
-            exr = cg - SimLev._cagr_q(sb[end] / sb[1], yrs)
-        end
-        rf_w = SimLev.RLibm.expm1((Lk[k] - Lk[k-w]) / yrs)
-        out[row, :] = [cg, vo, vo > 0 ? (cg - rf_w) / vo : _NA, mdd, bt, exr]
-    end
-    SimLev.RFrame("date" => _dates(d[w+1:n]), (c => out[:, j] for (j, c) in enumerate(_ROLL_COLS))...)
+    z = SimLev.SLib.da_rolling(Vector{Float64}(s.date), Vector{Float64}(s.value), _f64(rf_cum),
+                               b === nothing ? nothing : Vector{Float64}(b.date), b === nothing ? nothing : Vector{Float64}(b.value),
+                               Int(window_m))
+    z === nothing && return nothing
+    row, out, ne = z
+    # seit 1.6.7: nach dem letzten Benchmarktag kein Benchmarkwert (bis 1.6.6 fortgeschrieben), mit Hinweis
+    (b !== nothing && ne > 0) && _message(chk_msg("kal.bm_ende", s.name, b.name, SimLev.fmt_date(Int(b.date[end])), ne))
+    SimLev.RFrame("date" => _dates(s.date[row]), (c => out[:, j] for (j, c) in enumerate(_ROLL_COLS))...)
 end
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -730,6 +571,9 @@ LOCF aufgefüllt hat, werden aus den Tagesrenditen für Volatilität, Sharpe, Va
   1 (Handels- und Kalendertagsdaten ergeben so dieselbe Überschussrendite; in 0.5.0 (Vorfassung vor den Korrekturen)
   je Zeile Zins / 100 / 365.25, bei Handelstagen also nur rund 69 % des Zinses). Mit `inflation` wird auch der
   Zins deflationiert (real). `upi`, rollierende Sharpe und M² verwenden den daraus aufgezinsten Zins p. a.
+  Seit 1.7.0 gilt eine Tabelle bzw. ein benannter Vektor erst ab dem ersten Datum (kein Rückwärtsfüllen,
+  Hinweis); für eine Reihe, die vorher beginnt, sind die Kennzahlen mit Zins NA (bis 1.6.6 galt davor der
+  erste Wert).
 - `rolling_years`: Fensterlänge der rollierenden Kennzahlen in Jahren (auf ganze Monate gerundet, mindestens 2
   Monate; Standard 3).
 - `var_levels`: Wahrscheinlichkeiten für VaR und CVaR als Anteile (Standard `[0.01, 0.05, 0.10]`); historisch
@@ -926,15 +770,22 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
         end
         bname === nothing || (bser = ser[bname])
     end
-    rf_of(s) = _f64(SimLev.Backcast._resolve_series(risk_free, SimLev.RFrame("date" => _dates(s.date)), "risk_free"))
-    ppy_of(s) = count(.!s.filled[2:end]) / ((s.date[end] - s.date[1]) / 365.25)
+    # seit 1.6.7 ohne Rückwärtsfüllen: risk_free gilt erst ab seinem ersten Datum (davor kein Wert, Kennzahlen mit Zins
+    # dann NA; Hinweis einmal gegen das erste Datum aller Reihen; bis 1.6.6 galt davor still der erste Wert)
+    SimLev.Bonds._step_start_warn(SimLev.Backcast._pairs_as_named(risk_free),
+                                  SimLev.RFrame("date" => _dates([minimum(Float64(ser[k].date[1]) for k in order)])), fn,
+                                  "risk_free"; vorher = false)
+    rf_of(s) = _f64(SimLev.Backcast._resolve_series(risk_free, SimLev.RFrame("date" => _dates(s.date)), "risk_free";
+                                                     vorher = false))
+    # Perioden je Jahr: echte Renditen je Jahr der Spanne (seit 1.6.7 sl_kal_ppy, Regel 1)
+    ppy_of(s) = SimLev.SLib.kal_ppy(Vector{Float64}(s.date), Cint[i == 1 || s.filled[i] ? 0 : 1 for i in eachindex(s.filled)], 1)
     rfs = Dict(k => rf_of(ser[k]) for k in order)
-    dd_memo = Any[]
-    mets = [_da_metrics(ser[k], rfs[k], ppy_of(ser[k]), vlf, dd_memo) for k in order]
+    mets = [_da_metrics(ser[k], rfs[k], ppy_of(ser[k]), vlf) for k in order]
     mnames = mets[1][1]
     let ish = findfirst(==("sharpe"), mnames), iv = findfirst(==("volatility"), mnames)
         for (q, k) in enumerate(order)          # seit 1.6.5: Hinweis bei Sharpe ohne Schwankung
-            (isnan(mets[q][2][ish]) && !isnan(mets[q][2][iv])) && _message(chk_msg("c.da_sharpe", k))
+            # seit 1.6.7 nicht, wenn risk_free für die Reihe fehlt (dann ist die Überrendite unbestimmt)
+            (isnan(mets[q][2][ish]) && !isnan(mets[q][2][iv]) && !any(isnan, rfs[k])) && _message(chk_msg("c.da_sharpe", k))
         end
     end
     met = SimLev.NamedMat(reduce(hcat, [m[2] for m in mets]); rownames = mnames, colnames = order)
@@ -960,13 +811,12 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
         end
     end
     annual = SimLev.NamedMat(A; rownames = yrs_all, colnames = order)
-    seas = reduce(hcat, [_col_means(monthly[k].data[:, 1:12]; na_rm = true) for k in order])
+    # colMeans(M[, 1:12], na.rm = TRUE) seit 1.6.7 im Kern (research_vec op 59 Art 3)
+    seas = reduce(hcat, [_da_rv(3, vec(monthly[k].data[:, 1:12]), [size(monthly[k].data, 1)], 12) for k in order])
     seasonality = SimLev.NamedMat(seas; rownames = _MONTH_ABB, colnames = order)
     dds = SimLev.RList()
     for k in order
-        e = findfirst(t -> t[1] === ser[k], dd_memo)
-        dds[k] = e === nothing ? _da_drawdowns(ser[k].date, ser[k].value, top_drawdowns) :
-                 _da_dd_head(dd_memo[e][2], top_drawdowns)
+        dds[k] = _da_drawdowns(ser[k].date, ser[k].value, top_drawdowns)
     end
     w = Int(_rround(12 * Float64(ryv[1])))
     rolling = SimLev.RList()
@@ -975,20 +825,21 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
         rolling[k] = _da_rolling(s, (bser !== nothing && s !== bser) ? bser : nothing, w,
                                  _da_rf(s.date, rfs[k], 1, s.defl)["cum"])
     end
-    common = copy(ser[order[1]].date)
-    for k in order[2:end]
-        st = Set(ser[k].date)
-        common = [c for c in common if c in st]
-    end
-    common = unique(common)
+    # Korrelationen der Tages- und Monatsrenditen auf den gemeinsamen Tagen aller Reihen (bei mehr als einer Reihe und
+    # mehr als 30 gemeinsamen Tagen; seit 1.6.7 im Kern, sl_da_cor); Warnungen und Fehler wie cor() in R
+    code, cd, cmx, sd0 = SimLev.SLib.da_cor(Int64[length(ser[k].date) for k in order],
+                                            reduce(vcat, [Vector{Float64}(ser[k].date) for k in order]),
+                                            reduce(vcat, [_f64(ser[k].value) for k in order]);
+                                            # seit 1.6.7: Tagesrenditen nur von echtem zu echtem gemeinsamen Tag
+                                            handel = reduce(vcat, [Cint[f ? 0 : 1 for f in ser[k].filled] for k in order]))
     cor_d = nothing; cor_m = nothing
-    if length(order) > 1 && length(common) > 30
-        Rd = reduce(hcat, [_ratio_m1(ser[k].value[_match(common, ser[k].date)]) for k in order])
-        cor_d = SimLev.NamedMat(_cor_mat(Rd); rownames = order, colnames = order)
-        Rm = reduce(hcat, [_ratio_m1(_da_period_values(common, ser[k].value[_match(common, ser[k].date)], "month").value) for k in order])
+    if code != 1
+        _da_cor_warn(sd0[1])
+        cor_d = SimLev.NamedMat(cd; rownames = order, colnames = order)
         # vapply() liefert bei einer Monatsrendite einen Vektor: cor() wie R mit Fehler (seit 1.5.1)
-        size(Rm, 1) == 1 && error("supply both 'x' and 'y' or a matrix-like 'x'")
-        cor_m = SimLev.NamedMat(_cor_mat(Rm); rownames = order, colnames = order)
+        code == 2 && error("supply both 'x' and 'y' or a matrix-like 'x'")
+        _da_cor_warn(sd0[2])
+        cor_m = SimLev.NamedMat(cmx; rownames = order, colnames = order)
     end
     series = SimLev.RList()
     for k in order
@@ -1013,14 +864,14 @@ const _PCT = Set(["total_return", "cagr", "mwrr", "volatility", "max_drawdown", 
 const _LABELS = Dict(
     "total_return" => "Gesamtrendite", "cagr" => "CAGR (TWR)", "mwrr" => "MWRR (geldgewichtet)",
     "volatility" => "Volatilität p. a.", "sharpe" => "Sharpe", "sortino" => "Sortino", "calmar" => "Calmar",
-    "max_drawdown" => "Max. Drawdown", "avg_drawdown" => "Mittlerer Drawdown", "ulcer_index" => "Ulcer Index",
-    "upi" => "Ulcer Performance Index", "longest_drawdown_days" => "Längster Drawdown",
+    "max_drawdown" => "Max. Drawdown", "avg_drawdown" => "Mittl. Drawdown je Phase", "ulcer_index" => "Ulcer Index",
+    "upi" => "Ulcer Performance Index", "longest_drawdown_days" => "Längster DD, Hoch bis Hoch",
     "recovery_factor" => "Recovery Factor", "best_year" => "Bestes Jahr", "worst_year" => "Schlechtestes Jahr",
     "worst_month" => "Schlechtester Monat", "positive_months" => "Positive Monate", "var_daily_5" => "VaR 5 % (Tag)",
     "cvar_daily_5" => "CVaR 5 % (Tag)", "var_monthly_5" => "VaR 5 % (Monat)", "cvar_monthly_5" => "CVaR 5 % (Monat)",
     "taxes" => "Steuern", "alpha" => "Alpha p. a.", "beta" => "Beta", "correlation" => "Korrelation",
     "r_squared" => "R²", "up_capture" => "Up-Capture", "down_capture" => "Down-Capture",
-    "capture_spread" => "Capture Spread", "active_return" => "Aktive Rendite p. a.",
+    "capture_spread" => "Capture Spread", "active_return" => "CAGR-Differenz p. a.",
     "tracking_error" => "Tracking Error", "information_ratio" => "Information Ratio",
     "m2" => "M² (Modigliani)", "treynor" => "Treynor")
 
@@ -1059,11 +910,21 @@ function _print_analysis(io::IO, x)
     print(io, "\n", _BAR, "\n")
     print(io, "                    SimLev Detailanalyse                       \n")
     print(io, _BAR, "\n")
-    s1 = first(values(x["series"]))
-    dd = _days(s1["date"])
-    print(io, _sp("  Zeitraum: %s bis %s (%.1f Jahre)%s\n\n", _fmt_date1(_rmin(dd)), _fmt_date1(_rmax(dd)),
-                  M.data[findfirst(==("years"), M.rownames), 1],
-                  get(x, "real", false) === true ? ", real (Kaufkraft zu Beginn)" : ""))
+    # seit 1.6.7: bei verschiedenen Zeiträumen eine Zeile je Reihe (bis 1.6.6 nur der Zeitraum der ersten Reihe)
+    real = get(x, "real", false) === true ? ", real (Kaufkraft zu Beginn)" : ""
+    ser = collect(values(x["series"]))
+    spannen = [(_rmin(_days(s["date"])), _rmax(_days(s["date"]))) for s in ser]
+    iy = findfirst(==("years"), M.rownames)
+    if length(unique(spannen)) <= 1
+        print(io, _sp("  Zeitraum: %s bis %s (%.1f Jahre)%s\n\n", _fmt_date1(spannen[1][1]), _fmt_date1(spannen[1][2]),
+                      M.data[iy, 1], real))
+    else
+        print(io, "  Zeiträume je Reihe", real, ":\n")
+        for (j, (a, b)) in enumerate(spannen)
+            print(io, _sp("    %s: %s bis %s (%.1f Jahre)\n", cn[j], _fmt_date1(a), _fmt_date1(b), M.data[iy, j]))
+        end
+        print(io, "\n")
+    end
     print(io, _sp("  %-26s%s\n", "", _fmtc_w(cn, w)))
     _rows_text(io, M, show_, w)
     B = get(x, "benchmark_metrics", nothing)
@@ -1111,7 +972,7 @@ Startwert), `drawdown` (`series`, `date`, `drawdown` als Anteil), `rolling` (`se
 """
 function _plot_analysis(x; type = ["overview", "growth", "drawdown", "rolling", "annual", "monthly"], series = 1,
                         metric = "cagr")
-    type = _match_arg(type, ["overview", "growth", "drawdown", "rolling", "annual", "monthly"])
+    type = _match_arg(type, ["overview", "growth", "drawdown", "rolling", "annual", "monthly"]; fn = "plot.SimLevAnalysis", arg = "type")
     nms = collect(keys(x["monthly"]))
     if type == "monthly"
         # seit 1.6.5: genau ein Name oder eine ganze Zahl 1..k (R plot.SimLevAnalysis)
@@ -1150,7 +1011,7 @@ function _plot_analysis(x; type = ["overview", "growth", "drawdown", "rolling", 
                                        "growth" => vcat(ys...))
     end
     function p_dd(s, x0, y0, w, h)
-        dd = [(v = x["series"][k]["value"]; v ./ _cummax(v) .- 1) for k in snames]
+        dd = [(v = x["series"][k]["value"]; _da_rv(4, v, Float64[], length(v))) for k in snames]   # v / cummax(v) - 1 im Kern
         ys = [100 .* d for d in dd]
         ds = [_days(x["series"][k]["date"]) for k in snames]
         alld = vcat(ds...)

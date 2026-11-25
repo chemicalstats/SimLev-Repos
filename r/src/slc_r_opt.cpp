@@ -10,7 +10,7 @@
  * Fehler dort laufen als gewoehnliche R-Fehler durch.
  *
  * Rueckmeldungen wie slc_r.cpp: Warnungen nach dem Aufruf, Fehler mit Rf_errorcall(R_NilValue,
- * ...) (wie stop(call. = FALSE)), Benutzerabbruch ueber R_ToplevelExec.
+ * ...) (wie stop(call. = FALSE)), Benutzerabbruch ueber R_UnwindProtect (huelle_r.h).
  */
 #include <R.h>
 #include <Rinternals.h>

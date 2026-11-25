@@ -5,29 +5,29 @@
 //
 //   ind_ema_pass   y_t = (a * x_t) + (b * y_{t-1}); Start "sma": y_{n-1} = Mittel der ersten n Werte (sl_r_mean, wie R
 //                  mean, long double mit Korrektur), NA davor; Start "first": y_0 = x_0. Rechenfolge wie signal_ema
-//                  (stats::filter rekursiv auf a * x mit Koeffizient b = 1 - a; Katalog §5.A).
+//                  (stats::filter rekursiv auf a * x mit Koeffizient b = 1 - a).
 //
-// Gewichte (a, b) je Methode, im Kern gerechnet (Skizze §2.8):
+// Gewichte (a, b) je Methode, im Kern gerechnet:
 //   ema mit n        a = 2 / (n + 1), b = 1 - a                       (wie signal_ema)
 //   ema mit lambda   b = lambda, a = 1 - lambda                       (RiskMetrics 1996, λ als Gewicht des Vorwerts)
 //   wilder           b = 1 - 1 / n, a = 1 - b                          (Wilder 1978: a = 1/n; über λ = 1 - 1/n gerechnet,
 //                                                                     damit ma(wilder, n) = ma(ema, lambda = 1 - 1/n)
-//                                                                     Bit für Bit gilt, Skizze §1.2; a weicht von 1/n
+//                                                                     Bit für Bit gilt; a weicht von 1/n
 //                                                                     höchstens um die Rundung von 1 - 1/n ab)
 //
-// Seit 1.6.6 (Skizze §1 #5; Katalog §5.A; Formelblatt §1.25, §1.26; Sonderfallliste 3.5):
+// Seit 1.6.6 (Sonderfallliste 3.5):
 //   ind_ema_kette  k verkettete EMAs mit a = 2 / (n + 1); jede Stufe startet über die ersten n gültigen Werte ihrer
 //                  Eingabe (start "sma", NA vorn k (n - 1)) bzw. mit ihrem ersten gültigen Wert (start "first")
 //   dema           2 E1 - E2 (Mulloy 1994), gerechnet als tillson_gd mit v = 1: (1 + 1) E1 - 1 E2 (Bit für Bit gleich)
 //   tema           (3 E1 - 3 E2) + E3 (Mulloy 1994)
 //   tillson_gd     (1 + v) E1 - v E2 (Tillson 1998)
-//   tillson        Koeffizientenform mit sechs EMAs (Tillson 1998, Anhang I; Formelblatt §1.25): v2 = v v, v3 = v2 v,
+//   tillson        Koeffizientenform mit sechs EMAs (Tillson 1998, Anhang I): v2 = v v, v3 = v2 v,
 //                  c1 = -v3, c2 = 3 v2 + 3 v3, c3 = -6 v2 - 3 v - 3 v3, c4 = 1 + 3 v + v3 + 3 v2,
 //                  T3 = ((c1 e6 + c2 e5) + c3 e4) + c4 e3
 //                  n = 1: tillson_gd und tillson liefern x unverändert (Sonderfallliste 5.6; wie TA-Lib T3)
 //   hma            WMA(2 WMA(x, floor(n / 2)) - WMA(x, n), floor(sqrt(n))) (Hull 2005; Abschneiden wie Hull)
 //   zlema          integer_lag (Standard): L = floor((n - 1) / 2), d_t = 2 x_t - x_{t-L}, EMA_n(d) mit Start über d
-//                  (Formelblatt §1.26 Form a); fractional_lag: Verzögerung l = (n + 1) / 2 (genau), x_{t-l} linear
+//                  ( Form a); fractional_lag: Verzögerung l = (n + 1) / 2 (genau), x_{t-l} linear
 //                  zwischen den Nachbarzeilen (w1 x[loc] + wt x[loc + 1], loc = floor(t - l), wt = l mod 1,
 //                  w1 = 1 - wt), Start y_{n-1} = Mittel der ersten n Kurse, danach EMA wie oben (Form b, TTR ZLEMA;
 //                  TTR rechnet l = 1 / ratio in Gleitkomma)
@@ -35,7 +35,7 @@
 // Quellen: Wilder, J. W. (1978), New Concepts in Technical Trading Systems; J.P. Morgan/Reuters (1996), RiskMetrics –
 // Technical Document, 4. Aufl., Tab. 5.1 und Gl. 5.3; Mulloy, P. G. (1994), Smoothing Data with Faster Moving
 // Averages, TASC 12(1); Tillson, T. (1998), Better Moving Averages (Smoothing Techniques for More Accurate Signals, TASC
-// 16(1)); Hull, A. (2005), Hull Moving Average; Katalog p165 IND §5.A; Formelblatt p166/I0 §1.25, §1.26. Eigene
+// 16(1)); Hull, A. (2005), Hull Moving Average; ; Formelblatt p166/I0 §1.25, §1.26. Eigene
 // Umsetzung.
 #ifndef SIMLEV_INDICATOR_REC_H
 #define SIMLEV_INDICATOR_REC_H

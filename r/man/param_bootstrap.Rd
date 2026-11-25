@@ -75,6 +75,10 @@ Die Signalfunktion der Spezifikation wird je Pfad neu berechnet; ein
 und \code{burn_in} werden aus der Suche uebernommen, lassen sich aber
 ueber \code{...} ueberschreiben.
 }
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Hat ohne ids kein Suchpunkt eine Zielgroesse (alle NA, z. B. auf einer Reihe ohne Schwankung), bricht die Funktion mit
+dieser Ursache ab (auch mit include).
+}
 \examples{
 set.seed(2); n <- 1500
 h <- data.frame(us = 1 + rnorm(n, 3e-4, 0.01))     # Historie: Brutto-Tagesrenditen

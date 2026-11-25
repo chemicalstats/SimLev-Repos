@@ -23,7 +23,8 @@ tactical_target_volatility(
   risk_floor = NULL,
   reference = c("fixed", "median"),
   cushion = NULL,
-  cushion_window = 252L
+  cushion_window = 252L,
+  scope = c("risky", "portfolio")
 )
 }
 \arguments{
@@ -53,7 +54,7 @@ kennt).}
 
 \item{ppy}{Tage mit Kursbewegung je Jahr fuer die Annualisierung (seit 1.6.5 auch
 \code{"rolling"}: Tage mit Bewegung der letzten 365.25 Kalendertage je Zeile,
-im ersten Jahr der Daten deren Dichte; lit1 L9).
+im ersten Jahr der Daten deren Dichte).
 Standard \code{NULL} = aus den Daten ermittelt (Zahl der Tage mit
 Bewegung geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
 252 bei Boersentagen, 365 bei
@@ -72,7 +73,7 @@ EWMA-Schwankung). \code{target} gilt dann fuer dieses Mass.}
 \item{estimator}{\code{"window"} (Standard): die letzten \code{window} Tage mit
 Kursbewegung; \code{"ewma"}: exponentiell gewichtet mit \code{lambda}, Start mit
 dem Mittel der ersten 21 Bewegungstage, Mittelwert 0 (RiskMetrics); bei
-\code{risk = "var"} dann ebenfalls gefiltert wie \code{"es"} (lit1 S2).}
+\code{risk = "var"} dann ebenfalls gefiltert wie \code{"es"}.}
 
 \item{alpha}{Wahrscheinlichkeit fuer VaR und ES (Standard 0.05).}
 
@@ -81,28 +82,35 @@ dem Mittel der ersten 21 Bewegungstage, Mittelwert 0 (RiskMetrics); bei
 \item{lambda}{Abklingfaktor der EWMA-Schaetzung (zwischen 0 und 1, Standard 0.94).}
 
 \item{exponent}{Exponent \eqn{p} der Potenzregel
-\eqn{k = \min(k_{max}, \max(k_{min}, (\rho_0 / \rho)^p))} (lit1 S1; Standard 1 wie bisher).}
+\eqn{k = \min(k_{max}, \max(k_{min}, (\rho_0 / \rho)^p))} (Standard 1 wie bisher). \code{exponent = 2} entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / \eqn{\sigma^2}); der Standard 1 (inverse Volatilitaet, uebliches Volatilitaetsziel) ist deren Variante.}
 
 \item{min_exposure}{Kleinster Risikoanteil (Standard 0; hoechstens
-\code{max_exposure}; lit1 S5).}
+\code{max_exposure}). Die Untergrenze gilt vor dem Polster
+\code{cushion} (das Polster kann den Anteil bis 0 senken) und erst ab dem
+ersten Termin.}
 
 \item{risk_floor}{Boden der Risikoschaetzung als Anteil der Referenz
 \eqn{\rho_0} (z. B. 0.75: \eqn{\rho} zaehlt hoechstens bis \eqn{0.75 \rho_0} nach
-unten); \code{NULL} (Standard) = ohne (lit1 S5).}
+unten); \code{NULL} (Standard) = ohne.}
 
 \item{reference}{Referenz \eqn{\rho_0}: \code{"fixed"} (Standard) =
 \code{target / 100}; \code{"median"} = Median der eigenen bisherigen Risikowerte
-je Zeile (expandierend, ab 63 Werten; \code{target} wird dann nicht verwendet;
-lit1 S4).}
+je Zeile (expandierend, ab 63 Werten; \code{target} wird dann nicht
+verwendet).}
 
 \item{cushion}{Drawdown-Polster: Tiefe \eqn{D} in Prozent (z. B. 30); der
 Risikoanteil wird mit \eqn{m = \min(1, \max(0, (D - DD)/(D (1 - DD))))}
 multipliziert, \eqn{DD} = Drawdown des Index des Risikoportfolios gegen sein Hoch
-der letzten \code{cushion_window} Bewegungstage (lit1 S7). \code{NULL}
+der letzten \code{cushion_window} Bewegungstage. Das Polster wirkt nach
+\code{min_exposure} und kann den Anteil bis 0 senken. \code{NULL}
 (Standard) = ohne.}
 
 \item{cushion_window}{Fenster des Hochs fuer \code{cushion} in Tagen mit
 Kursbewegung (Standard 252).}
+
+\item{scope}{Seit 1.7.0: wofuer \code{target} gilt. \code{"risky"} (Standard, wie bisher) = fuer den Risikoteil (ein Anteil der
+sicheren Anlage in \code{weights} bleibt zusaetzlich in ihr); \code{"portfolio"} = fuer das Depot (Risikoteil je Zeile
+auf Summe 1, Risikoanteil \code{exposure}, Rest in \code{safe}).}
 }
 \value{
 \code{SimLevWeights} (data.frame mit \code{date} und
@@ -122,12 +130,26 @@ nicht).
 \details{
 Der Risikoanteil (Exposure) ist \code{min(max_exposure, (target / 100) /
 vol)} mit der geschaetzten Volatilitaet \code{vol} als Anteil p. a.; er
-wird an den Terminen von \code{every} (letzte vorhandene Zeile je
-Periode) neu gesetzt und bis zum naechsten Termin gehalten. Vor dem
+wird an den Terminen von \code{every} (seit 1.7.0 der letzte Handelstag der Periode, an dem eine
+der Risikoanlagen oder \code{safe} handelt; bis 1.6.6 die letzte Zeile) neu gesetzt und bis zum naechsten
+Termin gehalten. Vor dem
 ersten Termin mit vollem Fenster ist der Risikoanteil 0 (alles in
 \code{safe}); anders als bei \code{\link[=tactical_conditional_volatility]{tactical_conditional_volatility()}}, wo vorher der
 Grundanteil \code{base} gilt (hier gibt es keinen Grundanteil). \code{every} legt nur den Anpassungsrhythmus der
 Zielgewichte fest; gehandelt wird in \code{\link[=tactical_simulation]{tactical_simulation()}}.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Risikoanlage ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs
+oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab; die sichere Anlage darf ohne Schwankung sein.
+}
+\section{Ziel fuer den Risikoteil oder das Depot (seit 1.7.0)}{
+Das Ziel gilt standardmaessig (\code{scope = "risky"}) fuer den Risikoteil: Enthaelt \code{weights} einen Anteil der
+sicheren Anlage (z. B. 40 Prozent Geld), bleibt dieser Anteil dort, und die Volatilitaet des Depots liegt um ihn unter
+dem Ziel (mit 40 Prozent Geld etwa 6 statt 10 Prozent); bei einem festen Gewichtsvektor mit sicherer Anlage gibt es
+dazu einen Hinweis. Ebenso bei Gewichten aus \code{tactical_rotation()}, deren Plaetze teils in der sicheren Anlage
+liegen. Mit \code{scope = "portfolio"} gilt das Ziel fuer das Depot: der Risikoteil wird je Zeile auf die Summe 1
+gebracht und mit dem Risikoanteil skaliert, die sichere Anlage erhaelt den Rest; \code{exposure} ist dann der
+Risikoanteil des Depots.
 }
 \examples{
 set.seed(1); n <- 4 * 365

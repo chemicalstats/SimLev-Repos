@@ -63,14 +63,15 @@ function cop_tail(fam::Integer, rot::Integer, par)
     return lam
 end
 
-"Anpassung einer Familie (`sl_cop_fit`): `COP_R_LEN` Ergebnisfelder und die Tail-Koeffizienten unten, oben."
-function cop_fit(fam::Integer, rot::Integer, u::Vector{Float64}, v::Vector{Float64})
+"Anpassung einer Familie (`sl_cop_fit`): `COP_R_LEN` Ergebnisfelder und die Tail-Koeffizienten unten, oben; `opt` =
+Schalter `SL_COP_FIT_*` (seit 1.6.7; 1 = Güte an den gezeigten Parametern)."
+function cop_fit(fam::Integer, rot::Integer, u::Vector{Float64}, v::Vector{Float64}; opt::Integer = 0)
     length(u) == length(v) || error("interner Fehler: cop_fit Längen")
     r = zeros(Float64, COP_R_LEN + 2)
     cx = _ctx_intr()
     s = ccall((:sl_cop_fit, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64}),
-              cx, Cint(fam), Cint(rot), length(u), u, v, Cint(nthreads()), r)
+              (Ptr{Cvoid}, Cint, Cint, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64}),
+              cx, Cint(fam), Cint(rot), Cint(opt), length(u), u, v, Cint(nthreads()), r)
     if s == 0
         lam = zeros(Float64, 2)
         if ccall((:sl_cop_npar, LIBSLC), Cint, (Cint,), Cint(fam)) > 0
@@ -79,7 +80,7 @@ function cop_fit(fam::Integer, rot::Integer, u::Vector{Float64}, v::Vector{Float
         end
         r[COP_R_LEN + 1] = lam[1]; r[COP_R_LEN + 2] = lam[2]
     end
-    if s == _SL_EINTR   # Strg-C während der Schätzung (wie tcop_fit)
+    if s == _SL_EINTR   # Strg-C während der Schätzung
         ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
         throw(InterruptException())
     end
@@ -96,7 +97,7 @@ function cop_select(fam::Vector{<:Integer}, rot::Vector{<:Integer}, crit::Intege
     s = ccall((:sl_cop_select, LIBSLC), Cint,
               (Ptr{Cvoid}, Cint, Ptr{Cint}, Ptr{Cint}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Cint}),
               cx, Cint(nc), Cint.(fam), Cint.(rot), Cint(crit), length(u), u, v, Cint(nthreads()), r, best)
-    if s == _SL_EINTR   # Strg-C während der Schätzung (wie tcop_fit)
+    if s == _SL_EINTR   # Strg-C während der Schätzung
         ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
         throw(InterruptException())
     end
@@ -131,7 +132,7 @@ function vine_fit(U::Matrix{Float64}, cfam::Vector{<:Integer}, crot::Vector{<:In
                Ptr{Cint}, Ptr{Cint}, Ptr{Cint}, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}),
               cx, Int64(n), Cint(d), U, Cint(length(cfam)), Cint.(cfam), Cint.(crot), Cint(structure), Cint(trunc),
               Cint(crit), Float64(level), ord, Cint(nthreads()), M, EI, EG, ED, TM, INF)
-    if s == _SL_EINTR   # Strg-C während der Schätzung (wie tcop_fit)
+    if s == _SL_EINTR   # Strg-C während der Schätzung
         ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
         throw(InterruptException())
     end

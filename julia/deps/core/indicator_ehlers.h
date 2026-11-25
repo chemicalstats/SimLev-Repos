@@ -11,30 +11,30 @@
 //            (S = 0) ER = 1; SC = (ER (2 / (fast + 1) - 2 / (slow + 1)) + 2 / (slow + 1))^2;
 //            KAMA_t = KAMA_{t-1} + SC (C_t - KAMA_{t-1}); Start KAMA = Kurs der Zeile n (212, Sonderfallliste 6.1),
 //            erste Ausgabe Zeile n + 1
-//   frama    Ehlers (2005; Formelblatt §1.1): N = n gerade, T = N / 2; N1 = Spanne der letzten T Kurse / T, N2 = Spanne
+//   frama    Ehlers (2005): N = n gerade, T = N / 2; N1 = Spanne der letzten T Kurse / T, N2 = Spanne
 //            der T Kurse davor / T, N3 = Spanne der letzten N Kurse / N (Schlusskurse statt Hoch und Tief); wenn alle
 //            > 0: D = log((N1 + N2) / N3) / log 2 (eine Rundung weniger als die Differenz der Logarithmen), sonst
 //            Vorwert (Start 0); alpha = exp(-4.6 (D - 1)) auf [0.01, 1]; FRAMA = alpha C + (1 - alpha) FRAMA_{t-1};
 //            Start FRAMA = Kurs der Zeile N (Code: "CurrentBar < N + 1 ⇒ Filt = Price"), erste Ausgabe Zeile N + 1
 //            (wie kama)
-//   mama     Ehlers (2001, MESA-Papier "MAMA"; Formelblatt §1.2) über den Hilbert-Kern ind_hilbert (unten):
+//   mama     Ehlers (2001, MESA-Papier "MAMA") über den Hilbert-Kern ind_hilbert (unten):
 //            Phase = atan°(Q1 / I1) (I1 = 0: Vorwert), dPhase = Phase_{t-1} - Phase, mindestens 1; alpha =
 //            fast_limit / dPhase, mindestens slow_limit; MAMA = alpha C + (1 - alpha) MAMA_{t-1}, FAMA = 0.5 alpha MAMA
 //            + (1 - 0.5 alpha) FAMA_{t-1} (beide in Differenzform MAMA_{t-1} + alpha (C - MAMA_{t-1}) wie kama; ein
 //            konstanter Kurs bleibt Bit für Bit konstant); MAMA und FAMA starten mit dem Kurs der Zeile 5 (eigene
 //            Festlegung; Ehlers startet mit 0)
-//   ehlers   Instantaneous Trendline (Ehlers 2001, Fassung nach D3; Formelblatt §1.7): DCPeriod = floor(SmoothPeriod +
+//   ehlers   Instantaneous Trendline (Ehlers 2001, Fassung nach D3): DCPeriod = floor(SmoothPeriod +
 //            0.5), IT = Mittel der Rohkurse über die letzten DCPeriod Zeilen (DCPeriod = 0: IT = 0 wie Ehlers),
 //            Trendline = (4 IT + 3 IT_{t-1} + 2 IT_{t-2} + IT_{t-3}) / 10; beide als Wert plus Mittel der Abstände
 //            gerechnet (dieselbe Zahl, ein konstanter Kurs bleibt Bit für Bit konstant)
-// indicator_trend_mode (#8, Formelblatt §1.13, Einzelheiten nach TA-Lib ta_HT_TRENDMODE.c): Phase der Dominanten
+// indicator_trend_mode (#8, Einzelheiten nach TA-Lib ta_HT_TRENDMODE.c): Phase der Dominanten
 //            Schwingung aus der Fourier-Summe über DCPeriod Werte von Smooth (Re = Σ sin(2 pi i / D) Smooth_{t-i}, Im =
 //            Σ cos(...)): DCPhase = atan°(Re / Im) bei Im != 0, sonst Vorwert ± 90° nach dem Vorzeichen von Re; + 90°,
 //            + 360° / SmoothPeriod, + 180° bei Im < 0, - 360° über 315°; Sine = sin(DCPhase), LeadSine = sin(DCPhase +
 //            45°). Trend = 1; Kreuzen von Sine und LeadSine: Trend = 0 und Tageszähler 0; Zähler + 1; Zähler < 0.5
 //            SmoothPeriod: 0; 0.67 · 360 / SP < dDCPhase < 1.5 · 360 / SP: 0; |(Smooth - Trendline) / Trendline| >=
 //            0.015 (Trendline != 0): 1
-// Hilbert-Kern (Ehlers 2001, Formelblatt §1.2; Code "MAMA"): gerechnet ab der sechsten Zeile eines Abschnitts
+// Hilbert-Kern (Ehlers 2001; Code "MAMA"): gerechnet ab der sechsten Zeile eines Abschnitts
 //            ("CurrentBar > 5"), alle Größen davor 0; Smooth = (4 C + 3 C_1 + 2 C_2 + C_3) / 10; HT(v) = (0.0962 v +
 //            0.5769 v_2 - 0.5769 v_4 - 0.0962 v_6) (0.075 Period_{t-1} + 0.54); Detrender = HT(Smooth), Q1 =
 //            HT(Detrender), I1 = Detrender_3, jI = HT(I1), jQ = HT(Q1); I2 = I1 - jQ, Q2 = Q1 + jI, je 0.2 neu + 0.8 alt;
@@ -43,7 +43,7 @@
 //            SmoothPeriod = 0.33 Period + 0.67 SmoothPeriod_{t-1}. Winkel im Kern im Bogenmaß mit exaktem pi (D6).
 //            Erste Ausgabe: mama, fama nach 32 Zeilen, ehlers und indicator_trend_mode nach 63 Zeilen
 //            (Rückblick von TA-Lib: ohne Erfinderwert TTR, sonst TA-Lib); davor NA.
-// indicator_filter (#7, Formelblatt §1.3-§1.9): Koeffizienten im Kern in numerisch stabiler Form (Formelblatt §1.4
+// indicator_filter (#7,-§1.9): Koeffizienten im Kern in numerisch stabiler Form (
 //            Numerik, §3 Nr. 3): 1 - cos(w) = 2 sin²(w / 2), 1 - exp(-u) = -expm1(-u); Tiefpässe in Differenzform
 //            y_t = y_{t-1} + c1 (u_t - y_{t-1}) + Σ_{k>=2} a_k (y_{t-k} - y_{t-1}) (dieselbe Rekursion; konstante
 //            Eingabe bleibt Bit für Bit konstant). Konstanten 1.414 und 3.14159 wie im Code des Erfinders, Kosinus in
@@ -61,7 +61,7 @@
 //                  f = alpha^N x + Σ_k (-1)^(k+1) C(N, k) (1 - alpha)^k f_k
 //   highpass       Ehlers 2024 (Listing 3, D5): c1 = (1 + c2 - c3) / 4; HP = c1 (x - 2 x_1 + x_2) + c2 HP_1 + c3 HP_2
 //   ultimate       Ehlers 2024: US = x - HP (gleich der Formel mit (1 - c1) x + (2 c1 - c2) x_1 - (c1 + c3) x_2 +
-//                  c2 US_1 + c3 US_2, Formelblatt §1.8; Fehler bleiben relativ zu |x| klein)
+//                  c2 US_1 + c3 US_2; Fehler bleiben relativ zu |x| klein)
 //   bandpass       Ehlers (Swiss Army Knife 2006): beta = cos(2 pi / P), phi = 4 pi delta / P, alpha = (1 - sin phi) /
 //                  cos phi (= gamma - sqrt(gamma² - 1) mit gamma = 1 / cos phi); BP = (1 - alpha) / 2 (x - x_2) +
 //                  beta (1 + alpha) BP_1 - alpha BP_2; delta < P / 8 (sonst cos phi <= 0, instabil)
@@ -71,7 +71,7 @@
 //                  cos t), t = 0.707 · 2 pi / P: HP = (1 - alpha1 / 2)² (x - 2 x_1 + x_2) + 2 (1 - alpha1) HP_1 -
 //                  (1 - alpha1)² HP_2; Roofing = Super Smoother(period2) von (HP + HP_1) / 2
 //   decycler       Ehlers 2015: x - HP (Hochpass wie roofing mit period)
-//   kalman         lokales Niveau (Kalman 1960; Formelblatt §1.9), nur q = sigma²_eta / sigma²_eps: diffuser Start
+//   kalman         lokales Niveau (Kalman 1960), nur q = sigma²_eta / sigma²_eps: diffuser Start
 //                  a_{1|1} = x_1, p_2 = 1 + q; k = p / (p + 1), a_{t|t} = a + k (x - a), p_{t+1} = k + q (= p (1 - k) + q)
 // indicator_cog (#9, Ehlers 2002 "The CG Oscillator", D2): CG = -Σ_{i<n} (i + 1) C_{t-i} / Σ_{i<n} C_{t-i}; Nenner 0:
 //            Vorwert, ohne Vorwert NA (Sonderfallliste 9.1); NA vorn n - 1
@@ -85,6 +85,21 @@
 // Eigene Umsetzung.
 #ifndef SIMLEV_INDICATOR_EHLERS_H
 #define SIMLEV_INDICATOR_EHLERS_H
+
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto FRAMA_ALPHA_MIN = 0.01;
+static constexpr auto EHL_PERIODE_ANSTIEG_MAX = 1.5;
+static constexpr auto EHL_PERIODE_ABFALL_MIN = 0.67;
+static constexpr auto EHL_PERIODE_MIN = 6.0;
+static constexpr auto EHL_PERIODE_MAX = 50.0;
+static constexpr auto EHL_DCP_MAX = 50;
+static constexpr auto EHL_PHASE_WRAP = 315.0;
+static constexpr auto EHL_TREND_TAGE_ANTEIL = 0.5;
+static constexpr auto EHL_TREND_PHASE_OBEN = 1.5;
+static constexpr auto EHL_TREND_PHASE_UNTEN = 0.67;
+static constexpr auto EHL_TREND_ABSTAND = 0.015;
+static constexpr auto EHL_BANDBREITE_FAKTOR = 8.0;
 
 namespace simlev {
 namespace ind {
@@ -135,15 +150,15 @@ static void ind_frama(const double* x, int64_t len, int64_t N, double* out) {
   ind_roll_min(x, len, T, lT.data());
   ind_roll_max(x, len, N, hN.data());
   ind_roll_min(x, len, N, lN.data());
-  const double dT = (double) T, dN = (double) N, ln2 = std::log(2.0);
+  const double dT = (double) T, dN = (double) N, ln2 = sl_log(2.0);
   double f = x[N - 1], D = 0.0;                     // Start: Kurs der Zeile N; Dimension 0 (Code)
   for (int64_t t = N; t < len; ++t) {
     const double n1 = (hT[(std::size_t) t] - lT[(std::size_t) t]) / dT;
     const double n2 = (hT[(std::size_t) (t - T)] - lT[(std::size_t) (t - T)]) / dT;
     const double n3 = (hN[(std::size_t) t] - lN[(std::size_t) t]) / dN;
-    if (n1 > 0 && n2 > 0 && n3 > 0) D = std::log((n1 + n2) / n3) / ln2;   // sonst Vorwert (Sonderfallliste 6.5)
-    double a = std::exp(-4.6 * (D - 1.0));
-    if (a < 0.01) a = 0.01;
+    if (n1 > 0 && n2 > 0 && n3 > 0) D = sl_log((n1 + n2) / n3) / ln2;   // sonst Vorwert (Sonderfallliste 6.5)
+    double a = sl_exp(-4.6 * (D - 1.0));
+    if (a < FRAMA_ALPHA_MIN) a = FRAMA_ALPHA_MIN;
     if (a > 1.0) a = 1.0;
     const double ax = a * x[t], bf = (1.0 - a) * f;
     f = ax + bf;
@@ -188,11 +203,11 @@ struct ind_hilbert {
     im = 0.2 * nim + 0.8 * im;
     const double alt = per;
     double p = alt;
-    if (im != 0 && re != 0) p = 360.0 / (std::atan(im / re) * IND_EHL_R2D);
-    if (p > 1.5 * alt) p = 1.5 * alt;
-    if (p < 0.67 * alt) p = 0.67 * alt;
-    if (p < 6.0) p = 6.0;
-    if (p > 50.0) p = 50.0;
+    if (im != 0 && re != 0) p = 360.0 / (sl_atan(im / re) * IND_EHL_R2D);
+    if (p > EHL_PERIODE_ANSTIEG_MAX * alt) p = EHL_PERIODE_ANSTIEG_MAX * alt;
+    if (p < EHL_PERIODE_ABFALL_MIN * alt) p = EHL_PERIODE_ABFALL_MIN * alt;
+    if (p < EHL_PERIODE_MIN) p = EHL_PERIODE_MIN;
+    if (p > EHL_PERIODE_MAX) p = EHL_PERIODE_MAX;
     per = 0.2 * p + 0.8 * alt;
     sp = 0.33 * per + 0.67 * sp;
   }
@@ -205,7 +220,7 @@ struct ind_hilbert {
 static double ind_itrend(const double* x, int64_t t, int64_t dcp) {
   if (dcp <= 0) return 0.0;
   const int64_t k = dcp < t + 1 ? dcp : t + 1;
-  double s = 0.0;
+  slc_sum s = 0.0;
   for (int64_t c = 1; c < k; ++c) s += x[t - c] - x[t];
   return x[t] + s / (double) k;
 }
@@ -227,18 +242,18 @@ static void ind_hilbert_familie(int was, const double* x, int64_t len, double fa
   std::vector<double> ts, tc;
   if (was == 3) {
     ts.assign(51 * 51, 0.0); tc.assign(51 * 51, 0.0);
-    for (int64_t D = 1; D <= 50; ++D)
+    for (int64_t D = 1; D <= EHL_DCP_MAX; ++D)
       for (int64_t i = 0; i < D; ++i) {
         const double w = ((double) i * (2.0 * IND_EHL_PI)) / (double) D;
-        ts[(std::size_t) (D * 51 + i)] = std::sin(w);
-        tc[(std::size_t) (D * 51 + i)] = std::cos(w);
+        ts[(std::size_t) (D * 51 + i)] = sl_sin(w);
+        tc[(std::size_t) (D * 51 + i)] = sl_cos(w);
       }
   }
   for (int64_t t = 5; t < len; ++t) {
     H.schritt(x, t);
     if (was == 1) {
       const double alt = phase;
-      if (H.i1 != 0) phase = std::atan(H.q1t / H.i1) * IND_EHL_R2D;   // sonst Vorwert (Sonderfallliste 6.7)
+      if (H.i1 != 0) phase = sl_atan(H.q1t / H.i1) * IND_EHL_R2D;   // sonst Vorwert (Sonderfallliste 6.7)
       double dp = alt - phase;
       if (dp < 1.0) dp = 1.0;
       double a = fast_limit / dp;
@@ -259,31 +274,31 @@ static void ind_hilbert_familie(int was, const double* x, int64_t len, double fa
     }
     // Trendmodus: Phase der Dominanten Schwingung (Smooth vor der sechsten Zeile 0)
     const double alt = dcphase;
-    double rp = 0.0, ip = 0.0;
-    if (dcp > 50) SIMLEV_FAIL("interner Fehler: indicator_trend_mode: DCPeriod %d", (int) dcp);
+    slc_sum rp = 0.0, ip = 0.0;
+    if (dcp > EHL_DCP_MAX) SIMLEV_FAIL("interner Fehler: indicator_trend_mode: DCPeriod %d", (int) dcp);
     const double* sd = ts.data() + dcp * 51;
     const double* cd = tc.data() + dcp * 51;
     for (int64_t i = 0; i < dcp; ++i) {
       rp += sd[i] * H.sm[t - i];
       ip += cd[i] * H.sm[t - i];
     }
-    if (std::fabs(ip) > 0) dcphase = std::atan(rp / ip) * IND_EHL_R2D;
+    if (std::fabs(ip) > 0) dcphase = sl_atan(rp / ip) * IND_EHL_R2D;
     else if (rp < 0) dcphase -= 90.0;
     else if (rp > 0) dcphase += 90.0;
     dcphase += 90.0;
     dcphase += 360.0 / H.sp;                          // Ausgleich der Verzögerung des gewichteten Mittels
     if (ip < 0) dcphase += 180.0;
-    if (dcphase > 315.0) dcphase -= 360.0;
+    if (dcphase > EHL_PHASE_WRAP) dcphase -= 360.0;
     const double sine_a = sine, lead_a = lead;
-    sine = std::sin(dcphase * IND_EHL_D2R);
-    lead = std::sin((dcphase + 45.0) * IND_EHL_D2R);
+    sine = sl_sin(dcphase * IND_EHL_D2R);
+    lead = sl_sin((dcphase + 45.0) * IND_EHL_D2R);
     double trend = 1.0;
     if ((sine > lead && sine_a <= lead_a) || (sine < lead && sine_a >= lead_a)) { days = 0; trend = 0.0; }
     days += 1;
-    if ((double) days < 0.5 * H.sp) trend = 0.0;
+    if ((double) days < EHL_TREND_TAGE_ANTEIL * H.sp) trend = 0.0;
     const double dd = dcphase - alt;
-    if (dd > 0.67 * 360.0 / H.sp && dd < 1.5 * 360.0 / H.sp) trend = 0.0;
-    if (tl != 0 && std::fabs((H.sm[t] - tl) / tl) >= 0.015) trend = 1.0;
+    if (dd > EHL_TREND_PHASE_UNTEN * 360.0 / H.sp && dd < EHL_TREND_PHASE_OBEN * 360.0 / H.sp) trend = 0.0;
+    if (tl != 0 && std::fabs((H.sm[t] - tl) / tl) >= EHL_TREND_ABSTAND) trend = 1.0;
     if (t >= na) out[t] = trend;
   }
 }
@@ -296,10 +311,10 @@ static void ind_hilbert_familie(int was, const double* x, int64_t len, double fa
 struct ind_zweipol { double a, b, aa, c1; };
 static ind_zweipol ind_zweipol_mk(double u, double th) {
   ind_zweipol z;
-  z.a = std::exp(-u);
-  z.b = 2.0 * z.a * std::cos(th);
+  z.a = sl_exp(-u);
+  z.b = 2.0 * z.a * sl_cos(th);
   z.aa = z.a * z.a;
-  const double e = -std::expm1(-u), s = std::sin(th / 2.0);
+  const double e = -sl_expm1(-u), s = sl_sin(th / 2.0);
   z.c1 = e * e + 4.0 * z.a * (s * s);
   return z;
 }
@@ -330,8 +345,8 @@ static void ind_highpass(const double* x, int64_t len, double P, double* out) {
 
 // Hochpass mit alpha1 (Roofing 2014, Decycler 2015): t = 0.707 · 2 pi / P, alpha1 = (sin t - 2 sin²(t / 2)) / cos t
 static void ind_hp_alpha1(const double* x, int64_t len, double P, double* out) {
-  const double th = 0.707 * (2.0 * IND_EHL_PI) / P, s = std::sin(th / 2.0);
-  const double a1 = (std::sin(th) - 2.0 * (s * s)) / std::cos(th);
+  const double th = 0.707 * (2.0 * IND_EHL_PI) / P, s = sl_sin(th / 2.0);
+  const double a1 = (sl_sin(th) - 2.0 * (s * s)) / sl_cos(th);
   const double h = 1.0 - a1 / 2.0, k0 = h * h, g = 1.0 - a1, k1 = 2.0 * g, k2 = g * g;
   for (int64_t t = 0; t < len; ++t) {
     if (t < IND_EHL_START) { out[t] = 0.0; continue; }
@@ -358,7 +373,7 @@ static void ind_butterworth(const double* x, int64_t len, double P, int poles, d
   // a = exp(-3.14159 / P), b = 2 a cos(1.738 pi / P), c = a²
   const double u0 = 3.14159 / P;
   const ind_zweipol z = ind_zweipol_mk(u0, 1.738 * IND_EHL_PI / P);
-  const double c = z.aa, g1 = -std::expm1(-2.0 * u0);    // 1 - c
+  const double c = z.aa, g1 = -sl_expm1(-2.0 * u0);    // 1 - c
   std::vector<double> v((std::size_t) (len > 0 ? len : 1));
   for (int64_t t = 0; t < len; ++t) {
     if (t < IND_EHL_START) { v[(std::size_t) t] = x[t]; out[t] = x[t]; continue; }
@@ -375,8 +390,8 @@ static void ind_butterworth(const double* x, int64_t len, double P, int poles, d
 // alpha^N / (1 - (1 - alpha) z)^N wie Ehlers' Rekursion; die Rekursion N-ter Ordnung verliert bei großen P durch die
 // Rundung ihrer Koeffizienten bis 1e-9 relativ, die Kette nicht). Start: alle Stufen = Kurs für t < 3
 static void ind_gauss(const double* x, int64_t len, double P, int N, double* out) {
-  const double w = 2.0 * IND_EHL_PI / P, s = std::sin(w / 2.0);
-  const double beta = (2.0 * (s * s)) / std::expm1(std::log(2.0) / (double) N);
+  const double w = 2.0 * IND_EHL_PI / P, s = sl_sin(w / 2.0);
+  const double beta = (2.0 * (s * s)) / sl_expm1(sl_log(2.0) / (double) N);
   const double alpha = (2.0 * beta) / (beta + std::sqrt(beta * beta + 2.0 * beta));
   double st[4] = {0, 0, 0, 0};
   for (int64_t t = 0; t < len; ++t) {
@@ -395,10 +410,10 @@ static void ind_gauss(const double* x, int64_t len, double P, int N, double* out
 }
 
 static void ind_bandpass(const double* x, int64_t len, double P, double delta, double* out) {
-  const double beta = std::cos(2.0 * IND_EHL_PI / P), phi = 4.0 * IND_EHL_PI * delta / P;
-  const double cp = std::cos(phi), sh = std::sin(phi / 2.0);
-  const double alpha = (1.0 - std::sin(phi)) / cp;
-  const double k0 = ((std::sin(phi) - 2.0 * (sh * sh)) / cp) / 2.0;   // (1 - alpha) / 2 stabil
+  const double beta = sl_cos(2.0 * IND_EHL_PI / P), phi = 4.0 * IND_EHL_PI * delta / P;
+  const double cp = sl_cos(phi), sh = sl_sin(phi / 2.0);
+  const double alpha = (1.0 - sl_sin(phi)) / cp;
+  const double k0 = ((sl_sin(phi) - 2.0 * (sh * sh)) / cp) / 2.0;   // (1 - alpha) / 2 stabil
   const double k1 = beta * (1.0 + alpha);
   for (int64_t t = 0; t < len; ++t) {
     if (t < IND_EHL_START) { out[t] = 0.0; continue; }
@@ -441,7 +456,7 @@ static void ind_cog(const double* x, int64_t len, int64_t n, double* out) {
   ind_fill_na(out, len);
   double vor = SIMLEV_NA;
   for (int64_t t = n - 1; t < len; ++t) {
-    double num = 0.0, den = 0.0;
+    slc_sum num = 0.0, den = 0.0;
     for (int64_t i = 0; i < n; ++i) {
       num += (double) (i + 1) * x[t - i];
       den += x[t - i];
@@ -513,7 +528,7 @@ static void ind_ehl_regeln(const ind_meth* M, const double* p) {
       SIMLEV_FAIL("interner Fehler: indicator_adaptive_ma: slow_limit groesser als fast_limit");
   }
   if (M->fam == IND_FAM_FILTER && M->method == IND_FILTER_BANDPASS &&
-      !(8.0 * p[IND_FILTER_P_BANDWIDTH] < p[IND_FILTER_P_PERIOD]))
+      !(EHL_BANDBREITE_FAKTOR * p[IND_FILTER_P_BANDWIDTH] < p[IND_FILTER_P_PERIOD]))
     SIMLEV_FAIL("interner Fehler: indicator_filter: bandwidth nicht kleiner als period / 8");
 }
 

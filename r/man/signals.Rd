@@ -11,9 +11,11 @@
 \alias{signal_combine}
 \title{Signal-Bausteine}
 \usage{
-signal_sma(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL)
+signal_sma(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL,
+  lag_column = NULL)
 
-signal_ema(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL)
+signal_ema(x = NULL, n = 200, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL,
+  lag_column = NULL)
 
 signal_crossover(
   x = NULL,
@@ -24,16 +26,18 @@ signal_crossover(
   lag = 0,
   trading = NULL,
   data = NULL,
-  column = NULL
+  column = NULL,
+  lag_column = NULL
 )
 
-signal_momentum(x = NULL, n = 250, threshold = 0, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL)
+signal_momentum(x = NULL, n = 250, threshold = 0, band = 0, lag = 0, trading = NULL, data = NULL, column = NULL,
+  lag_column = NULL)
 
 signal_drawdown(x = NULL, sell_dd = 20, buy_dd = 10, window = NULL, lag = 0, trading = NULL, data = NULL,
-  column = NULL)
+  column = NULL, lag_column = NULL)
 
 signal_volatility(x = NULL, n = 20, threshold = 25, band = 0, ppy = NULL, lag = 0, trading = NULL, data = NULL,
-  column = NULL)
+  column = NULL, lag_column = NULL)
 
 signal_combine(..., op = c("and", "or"))
 }
@@ -55,8 +59,16 @@ uebrigen Zeilen gilt das Signal des vorigen Handelstags (davor
 \code{date} und der Kursspalte \code{column} statt \code{x}. Handelstage wie
 bei den Indikatoren: Attribut \code{filled} aus \code{series_align}, ohne
 \code{filled} bei Kalendertagsdaten mit Sonntagszeilen Tage mit
-unveraendertem Kurs keine Handelstage; Rechnung wie bei \code{trading}.
-Ergebnis eine Zeile je Zeile von \code{data}.}
+unveraendertem Kurs keine Handelstage, seit 1.7.0 auch Zeilen ohne Kurs
+(\code{NA}, \code{NaN}; Hinweis mit Spalte und Zahl); Rechnung wie bei \code{trading}.
+Ergebnis eine Zeile je Zeile von \code{data}. Seit 1.7.0 zaehlen Fenster und
+\code{lag} bei einer Spalte mit der Rolle \code{"stufe"} (\code{\link{series_roles}},
+z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag bis zum
+naechsten (auch zwischen den Zeilen einer Handelstagstabelle und in
+Zeilen ohne Wert), gerechnet wird auf allen Kalendertagen von der ersten
+bis zur letzten Zeile, das Ergebnis gilt an den Zeilen von \code{data}
+(gleich fuer eine Kalender- und eine Handelstagstabelle mit denselben
+Werten).}
 
 \item{n}{Fensterlaenge in Zeilen bzw. Handelstagen (Standard: 200 bei \code{signal_sma}
 und \code{signal_ema}, 250 bei \code{signal_momentum}, 20 bei
@@ -68,7 +80,19 @@ Prozent des Durchschnitts (1 = 1 \%), bei \code{signal_momentum} und
 
 \item{lag}{Verzoegerung der Signale in Zeilen (Standard 0; z. B. 1, um
 erst in der Folgezeile zu handeln). Die ersten \code{lag} Zeilen sind
-\code{FALSE}.}
+\code{FALSE}.
+Mit \code{lag = 0} handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+kennt man erst nach Boersenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht trendenden
+Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit \code{lag = 0} im Median 5,5
+Prozentpunkte ueber \code{lag = 1}. Empfohlen ist \code{lag = 1} (Handel am Folgetag wie in
+\code{\link{tactical_simulation}}); seit 1.7.0 gibt \code{lag = 0} einen Hinweis, die Zahlen bleiben gleich.}
+
+\item{lag_column}{Seit 1.7.0, nur mit \code{data}: Spalte (Anlage), in
+deren Handelstagen \code{lag} zaehlt (Handelstage wie bei den
+Indikatoren); Standard \code{NULL} = Handelstage von \code{column}.
+Damit wirkt ein Signal aus einer Hilfsreihe (z. B. einem Zins mit der
+Rolle \code{"stufe"}) erst am \code{lag}-ten Handelstag der Anlage; an
+den uebrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage.}
 
 \item{fast, slow}{Fensterlaengen in Zeilen fuer den schnellen und den
 langsamen Durchschnitt (Standard 50 und 200; \code{fast < slow}).}
@@ -89,12 +113,11 @@ sein (Standard 20 und 10).}
 \code{NULL} = laufendes Hoch seit Beginn).}
 
 \item{ppy}{Zeilen je Jahr fuer die Annualisierung der Volatilitaet. Standard
-\code{NULL}: bei einem Vektor ohne \code{trading} 365.25 (wie bis 1.6.5, fuer
-Kalendertagsdaten; bei Handelstagsdaten z. B. 252 angeben), mit \code{data}
-seit 1.6.6 die Handelstage je Jahr aus den Daten, bei
-einem Vektor mit \code{trading} Pflicht. Zeigt ein Vektor ohne
-\code{trading} und \code{ppy} ab 4 Wochen kein Wochenendmuster (eher Handelstagsdaten), kommt ein
-Hinweis; das Ergebnis bleibt gleich.}
+\code{NULL}: mit \code{data} die Handelstage je Jahr aus den ganzen Daten
+(fruehe Werte aendern sich also, wenn Daten angehaengt werden; fuer
+Werte ohne Vorgriff \code{ppy} fest angeben); bei einem Vektor seit
+1.7.0 der gemeinsame Standard der Vektorform 252 mit Hinweis (bis 1.6.6
+365.25, mit \code{trading} Pflicht).}
 
 \item{...}{Bei \code{signal_combine}: Signal-Listen \code{list(buy, sell)}
 gleicher Laenge (sonst Fehler).}
@@ -104,7 +127,12 @@ oder \code{"or"}.}
 }
 \value{
 \code{list(buy, sell)} mit logischen Vektoren der Laenge von
-\code{x} (NA als \code{FALSE}).
+\code{x} (NA als \code{FALSE}). Seit 1.7.0 ergibt bei \code{signal_sma}, \code{signal_ema} und
+\code{signal_crossover} ein Gleichstand von Kurs und Mittel (relativ hoechstens 1e-12 auseinander, z. B. auf
+einem konstanten Kurs) weder ein Kauf- noch ein Verkaufssignal: der Zustand bleibt, auf einer von Beginn an
+konstanten Reihe also der Startzustand des verwendenden Bausteins (\code{\link{simulation}}: ohne Bestand, das
+Geld wartet auf das Kaufsignal; \code{\link{signal_state}}: \code{initial}). Gleichheit mit einer festen
+Schwelle (\code{signal_momentum}, \code{signal_drawdown}, \code{signal_volatility}) gilt wie bisher.
 }
 \description{
 Erzeugen Kauf- und Verkaufssignale aus einer Kursreihe, im Format, das
@@ -165,7 +193,9 @@ langsamen erreicht, Verkauf unter dem \code{(1 - band/100)}-fachen.}
 \code{buy_dd} Prozent liegt; dazwischen bleibt der Zustand.}
 \item{signal_volatility}{Realisierte Volatilitaet der Log-Renditen ueber
 \code{n} Zeilen, annualisiert mit \code{ppy}, in Prozent p. a.: Kauf bis
-\code{threshold - band}, Verkauf ueber \code{threshold + band}.}
+\code{threshold - band}, Verkauf ueber \code{threshold + band}. Seit 1.7.0 ergibt
+ein Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal,
+mit Warnung (bis 1.6.6 still Rendite 0).}
 \item{signal_combine}{Verknuepft Signale: \code{"and"} kauft nur, wenn alle
 kaufen, und verkauft, sobald eines verkauft; \code{"or"} kauft, sobald
 eines kauft, und verkauft nur, wenn alle verkaufen.}

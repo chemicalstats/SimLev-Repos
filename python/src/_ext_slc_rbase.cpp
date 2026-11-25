@@ -1,8 +1,8 @@
 /*
  * python/src/_ext_slc_rbase.cpp -- Python-Huellen der Grundfunktionen mit R-Regeln im Modul
- * simlev._ext: Summen, Mittel, Varianz, Kumulationen, Potenz, libm elementweise, Ordnung, Rang,
- * partielle Sortierung, Quantile, tabulate, findInterval, approx, cov/cor; Datumsformat und -lesen (slc_rbase_date.cpp),
- * R_strtod, %% und %/% in long double (slc_rbase_num.cpp)
+ * simlev._ext: Summen, Mittel, Varianz, Kumulationen, Potenz, libm elementweise, Elementarfunktionen des Kerns,
+ * Ordnung, Rang, partielle Sortierung, Quantile, tabulate, findInterval, approx, cov/cor; Datumsformat und -lesen (slc_rbase_date.cpp),
+ * R_strtod, %% und %/% in long double (slc_rbase_num.cpp); seit 1.6.7 Kalender Tag <-> (Jahr, Monat, Tag) (slc_rbase.cpp)
  *
  * Die Kerne src/core/slc_rbase*.cpp sind Byte-fuer-Byte-Kopien der kanonischen Quellen in core/
  * (core/sync.py); nur diese Huelle gibt es nur hier. Die Python-Seite (simlev/_r/rnum.py,
@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "core/slc_rbase.h"
+#include "core/slc_elem.h"
 
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {
@@ -143,7 +144,7 @@ static PyObject *slc_r_pow(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OdO", &x, &y, &o)) return NULL;
     if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
     if (DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) { rel(&vx); return NULL; }
-    sl_r_pow(NITEMS(vx), (const double *) vx.buf, y, (double *) vo.buf);
+    sl_r_pow_libm(NITEMS(vx), (const double *) vx.buf, y, (double *) vo.buf);   /* libm des Systems wie R */
     rel(&vx); rel(&vo);
     Py_RETURN_NONE;
 }
@@ -153,7 +154,16 @@ static PyObject *slc_r_pow1(PyObject *self, PyObject *args)
     double x, y;
     (void) self;
     if (!PyArg_ParseTuple(args, "dd", &x, &y)) return NULL;
-    return PyFloat_FromDouble(sl_r_pow1(x, y));
+    return PyFloat_FromDouble(sl_r_pow1_libm(x, y));   /* libm des Systems wie R */
+}
+
+/* fma(a, b, c) der libm (seit 1.6.7): Ersatz fuer math.fma, das es erst ab Python 3.13 gibt */
+static PyObject *slc_fma(PyObject *self, PyObject *args)
+{
+    double a, b, c;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "ddd", &a, &b, &c)) return NULL;
+    return PyFloat_FromDouble(sl_fma_libm(a, b, c));
 }
 
 /* x ^ y mit Recycling: (x, y, out), Laengen >= 1, out max(nx, ny) */
@@ -170,10 +180,94 @@ static PyObject *slc_r_pow_rec(PyObject *self, PyObject *args)
     if (nx < 1 || ny < 1) { rel(&vx); rel(&vy); PyErr_SetString(PyExc_ValueError, "interner Fehler: Laenge 0"); return NULL; }
     if (DBUF(o, &vo, 1, nx > ny ? nx : ny, "Ausgabe") < 0) { rel(&vx); rel(&vy); return NULL; }
     {
-        int64_t nw = sl_r_pow_rec(nx, (const double *) vx.buf, ny, (const double *) vy.buf, (double *) vo.buf);
+        int64_t nw = sl_r_pow_rec_libm(nx, (const double *) vx.buf, ny, (const double *) vy.buf, (double *) vo.buf);
         rel(&vx); rel(&vy); rel(&vo);
         return PyLong_FromLongLong((long long) nw);   /* seit 1.6.4: Zahl der Warnungen (-Inf)^y, y > 2^64 */
     }
+}
+
+/* Elementarfunktionen des Kerns (core/slc_elem.h) elementweise, für die Prüfsumme und die Abnahme
+ * (tests/werkzeuge/numerik/): (kind, x, out) mit kind 0 exp, 1 log, 2 log1p, 3 expm1, 4 sin, 5 cos, 6 tan, 7 atan,
+ * 8 asin, 9 tanh, 10 log10, 11 log2; zweistellig (kind, x, y, out) mit kind 0 pow, 1 hypot */
+static PyObject *slc_elem1(PyObject *self, PyObject *args)
+{
+    static double (*const F[])(double) = {sl_exp, sl_log, sl_log1p, sl_expm1, sl_sin, sl_cos, sl_tan, sl_atan,
+                                          sl_asin, sl_tanh, sl_log10, sl_log2};
+    PyObject *x, *o;
+    int kind;
+    Py_buffer vx = {}, vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "iOO", &kind, &x, &o)) return NULL;
+    if (kind < 0 || kind >= (int) (sizeof F / sizeof F[0])) {
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: kind"); return NULL;
+    }
+    if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
+    if (DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) { rel(&vx); return NULL; }
+    const double *xp = (const double *) vx.buf;
+    double *op = (double *) vo.buf;
+    for (Py_ssize_t i = 0; i < NITEMS(vx); i++) op[i] = F[kind](xp[i]);
+    rel(&vx); rel(&vo);
+    Py_RETURN_NONE;
+}
+
+static PyObject *slc_elem2(PyObject *self, PyObject *args)
+{
+    PyObject *x, *y, *o;
+    int kind;
+    Py_buffer vx = {}, vy = {}, vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "iOOO", &kind, &x, &y, &o)) return NULL;
+    if (kind < 0 || kind > 1) { PyErr_SetString(PyExc_ValueError, "interner Fehler: kind"); return NULL; }
+    if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
+    if (DBUF(y, &vy, 0, NITEMS(vx), "y") < 0) { rel(&vx); return NULL; }
+    if (DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) { rel(&vx); rel(&vy); return NULL; }
+    const double *xp = (const double *) vx.buf, *yp = (const double *) vy.buf;
+    double *op = (double *) vo.buf;
+    for (Py_ssize_t i = 0; i < NITEMS(vx); i++) op[i] = kind == 0 ? sl_pow(xp[i], yp[i]) : sl_hypot(xp[i], yp[i]);
+    rel(&vx); rel(&vy); rel(&vo);
+    Py_RETURN_NONE;
+}
+
+/* eigene Umsetzungen slc_elem_* (core/slc_elem.cpp) unmittelbar, für die Abnahme vor dem Einschalten
+ * (tests/werkzeuge/numerik/elem_abnahme.py): Arten wie slc_elem1 und slc_elem2 */
+static PyObject *slc_elem_eigen1(PyObject *self, PyObject *args)
+{
+    static double (*const F[])(double) = {slc_elem_exp, slc_elem_log, slc_elem_log1p, slc_elem_expm1, slc_elem_sin,
+                                          slc_elem_cos, slc_elem_tan, slc_elem_atan, slc_elem_asin, slc_elem_tanh,
+                                          slc_elem_log10, slc_elem_log2};
+    PyObject *x, *o;
+    int kind;
+    Py_buffer vx = {}, vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "iOO", &kind, &x, &o)) return NULL;
+    if (kind < 0 || kind >= (int) (sizeof F / sizeof F[0])) {
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: kind"); return NULL;
+    }
+    if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
+    if (DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) { rel(&vx); return NULL; }
+    const double *xp = (const double *) vx.buf;
+    double *op = (double *) vo.buf;
+    for (Py_ssize_t i = 0; i < NITEMS(vx); i++) op[i] = F[kind](xp[i]);
+    rel(&vx); rel(&vo);
+    Py_RETURN_NONE;
+}
+
+static PyObject *slc_elem_eigen2(PyObject *self, PyObject *args)
+{
+    PyObject *x, *y, *o;
+    int kind;
+    Py_buffer vx = {}, vy = {}, vo = {};
+    (void) self;
+    if (!PyArg_ParseTuple(args, "iOOO", &kind, &x, &y, &o)) return NULL;
+    if (kind < 0 || kind > 1) { PyErr_SetString(PyExc_ValueError, "interner Fehler: kind"); return NULL; }
+    if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
+    if (DBUF(y, &vy, 0, NITEMS(vx), "y") < 0) { rel(&vx); return NULL; }
+    if (DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) { rel(&vx); rel(&vy); return NULL; }
+    const double *xp = (const double *) vx.buf, *yp = (const double *) vy.buf;
+    double *op = (double *) vo.buf;
+    for (Py_ssize_t i = 0; i < NITEMS(vx); i++) op[i] = kind == 0 ? slc_elem_pow(xp[i], yp[i]) : slc_elem_hypot(xp[i], yp[i]);
+    rel(&vx); rel(&vy); rel(&vo);
+    Py_RETURN_NONE;
 }
 
 /* libm elementweise wie R's math1: (kind, x, out) */
@@ -187,7 +281,7 @@ static PyObject *slc_r_math1(PyObject *self, PyObject *args)
     if (kind < SL_R_EXP || kind > SL_R_LOG10) { PyErr_SetString(PyExc_ValueError, "interner Fehler: kind"); return NULL; }
     if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
     if (DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) { rel(&vx); return NULL; }
-    sl_r_math1(kind, NITEMS(vx), (const double *) vx.buf, (double *) vo.buf);
+    sl_r_math1_libm(kind, NITEMS(vx), (const double *) vx.buf, (double *) vo.buf);   /* libm des Systems wie R */
     rel(&vx); rel(&vo);
     Py_RETURN_NONE;
 }
@@ -431,6 +525,69 @@ static PyObject *slc_r_idiv_ld(PyObject *self, PyObject *args)
     return PyFloat_FromDouble(sl_r_idiv_ld(x1, x2));
 }
 
+/* Kalender (seit 1.6.7; sl_r_civil_from_days, sl_r_days_from_civil, Hinnant): je Wert ein Kernaufruf.
+ * slc_r_civil(z, y, m, d): int64-Felder gleicher Länge; slc_r_days(y, m, d, out); Einzelwerte über *1. */
+static PyObject *slc_r_civil(PyObject *self, PyObject *args)
+{
+    PyObject *z, *y, *m, *d;
+    Py_buffer vz = {}, vy = {}, vm = {}, vd = {};
+    Py_ssize_t i, n;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOOO", &z, &y, &m, &d)) return NULL;
+    if (LBUF(z, &vz, 0, -1, "z") < 0) return NULL;
+    n = NITEMS(vz);
+    if (LBUF(y, &vy, 1, n, "y") < 0) { rel(&vz); return NULL; }
+    if (LBUF(m, &vm, 1, n, "m") < 0) { rel(&vz); rel(&vy); return NULL; }
+    if (LBUF(d, &vd, 1, n, "d") < 0) { rel(&vz); rel(&vy); rel(&vm); return NULL; }
+    for (i = 0; i < n; i++) {
+        int mm, dd;
+        sl_r_civil_from_days(((const int64_t *) vz.buf)[i], (int64_t *) vy.buf + i, &mm, &dd);
+        ((int64_t *) vm.buf)[i] = mm;
+        ((int64_t *) vd.buf)[i] = dd;
+    }
+    rel(&vz); rel(&vy); rel(&vm); rel(&vd);
+    Py_RETURN_NONE;
+}
+
+static PyObject *slc_r_days(PyObject *self, PyObject *args)
+{
+    PyObject *y, *m, *d, *o;
+    Py_buffer vy = {}, vm = {}, vd = {}, vo = {};
+    Py_ssize_t i, n;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "OOOO", &y, &m, &d, &o)) return NULL;
+    if (LBUF(y, &vy, 0, -1, "y") < 0) return NULL;
+    n = NITEMS(vy);
+    if (LBUF(m, &vm, 0, n, "m") < 0) { rel(&vy); return NULL; }
+    if (LBUF(d, &vd, 0, n, "d") < 0) { rel(&vy); rel(&vm); return NULL; }
+    if (LBUF(o, &vo, 1, n, "Ausgabe") < 0) { rel(&vy); rel(&vm); rel(&vd); return NULL; }
+    for (i = 0; i < n; i++)
+        ((int64_t *) vo.buf)[i] = sl_r_days_from_civil(((const int64_t *) vy.buf)[i], (int) ((const int64_t *) vm.buf)[i],
+                                                       (int) ((const int64_t *) vd.buf)[i]);
+    rel(&vy); rel(&vm); rel(&vd); rel(&vo);
+    Py_RETURN_NONE;
+}
+
+static PyObject *slc_r_civil1(PyObject *self, PyObject *args)
+{
+    long long z;
+    int64_t y;
+    int m, d;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "L", &z)) return NULL;
+    sl_r_civil_from_days((int64_t) z, &y, &m, &d);
+    return Py_BuildValue("(Lii)", (long long) y, m, d);
+}
+
+static PyObject *slc_r_days1(PyObject *self, PyObject *args)
+{
+    long long y;
+    int m, d;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "Lii", &y, &m, &d)) return NULL;
+    return PyLong_FromLongLong((long long) sl_r_days_from_civil((int64_t) y, m, d));
+}
+
 PyMethodDef simlev_ext_slc_rbase_methods[] = {
     {"slc_r_sum", slc_r_sum, METH_VARARGS, "slc_r_sum(x, kind, narm) -> float (kind 0 sum, 1 prod, 2 mean, 3 var)"},
     {"slc_r_mean_int", slc_r_mean_int, METH_VARARGS, "slc_r_mean_int(x int64) -> float"},
@@ -440,8 +597,13 @@ PyMethodDef simlev_ext_slc_rbase_methods[] = {
      "slc_r_colsums_idx(x, nr, nc, rs, cs, idx, base, narm, mean, out): colSums/colMeans(x[idx, ]) ohne Kopie"},
     {"slc_r_pow", slc_r_pow, METH_VARARGS, "slc_r_pow(x, y, out): x ^ y wie R"},
     {"slc_r_pow1", slc_r_pow1, METH_VARARGS, "slc_r_pow1(x, y) -> x ^ y wie R"},
+    {"slc_fma", slc_fma, METH_VARARGS, "slc_fma(a, b, c) -> fma der libm (a * b + c, einmal gerundet)"},
     {"slc_r_pow_rec", slc_r_pow_rec, METH_VARARGS, "slc_r_pow_rec(x, y, out) -> Zahl der Warnungen: x ^ y wie R mit Recycling"},
     {"slc_r_math1", slc_r_math1, METH_VARARGS, "slc_r_math1(kind, x, out): exp, log, log1p, expm1, log2, log10 wie R"},
+    {"slc_elem1", slc_elem1, METH_VARARGS, "slc_elem1(kind, x, out): Elementarfunktionen des Kerns elementweise"},
+    {"slc_elem2", slc_elem2, METH_VARARGS, "slc_elem2(kind, x, y, out): pow (0), hypot (1) des Kerns elementweise"},
+    {"slc_elem_eigen1", slc_elem_eigen1, METH_VARARGS, "slc_elem_eigen1(kind, x, out): eigene Umsetzungen slc_elem_* (Arten wie slc_elem1)"},
+    {"slc_elem_eigen2", slc_elem_eigen2, METH_VARARGS, "slc_elem_eigen2(kind, x, y, out): eigene Umsetzungen pow (0), hypot (1)"},
     {"slc_r_order", slc_r_order, METH_VARARGS, "slc_r_order(keys, n, nkey, dec, nalast, out) -> nout"},
     {"slc_r_rank", slc_r_rank, METH_VARARGS, "slc_r_rank(x, ties, out)"},
     {"slc_r_psort", slc_r_psort, METH_VARARGS, "slc_r_psort(x, k): sort(x, partial = k) an Ort und Stelle"},
@@ -455,6 +617,10 @@ PyMethodDef simlev_ext_slc_rbase_methods[] = {
     {"slc_r_strtod_num", slc_r_strtod_num, METH_VARARGS, "slc_r_strtod_num(s bytes) -> (Wert, Bytes, > DBL_MAX) (R_strtod)"},
     {"slc_r_fmod_ld", slc_r_fmod_ld, METH_VARARGS, "slc_r_fmod_ld(x1, x2) -> long-double-Teil von %%"},
     {"slc_r_idiv_ld", slc_r_idiv_ld, METH_VARARGS, "slc_r_idiv_ld(x1, x2) -> long-double-Teil von %/%"},
+    {"slc_r_civil", slc_r_civil, METH_VARARGS, "slc_r_civil(z, y, m, d): Tage -> (Jahr, Monat, Tag), int64"},
+    {"slc_r_days", slc_r_days, METH_VARARGS, "slc_r_days(y, m, d, out): (Jahr, Monat, Tag) -> Tage, int64"},
+    {"slc_r_civil1", slc_r_civil1, METH_VARARGS, "slc_r_civil1(z) -> (Jahr, Monat, Tag)"},
+    {"slc_r_days1", slc_r_days1, METH_VARARGS, "slc_r_days1(y, m, d) -> Tage"},
     {NULL, NULL, 0, NULL}
 };
 

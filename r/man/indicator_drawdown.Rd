@@ -33,8 +33,8 @@ Mit dem Hoch \eqn{M} (siehe \code{window}):
 \item \code{"duration"}: Handelstage seit dem letzten Hoch; ein Kurs gleich dem Hoch gilt als neues Hoch, im Fenster
   zählt die jüngste Zeile des Höchstwerts.
 \item \code{"max"}: größter Drawdown der letzten \code{n} Handelstage, negativ wie \code{"depth"}. Ohne
-  \code{window} \eqn{\min_j (C_j / \max(C_{t-n+1}, \dots, C_j) - 1)}, das Hoch also nur aus dem Fenster (Formelblatt
-  §1.23); mit \code{window} der kleinste \code{"depth"}-Wert der letzten \code{n} Tage.
+  \code{window} \eqn{\min_j (C_j / \max(C_{t-n+1}, \dots, C_j) - 1)}, das Hoch also nur aus dem Fenster;
+  mit \code{window} der kleinste \code{"depth"}-Wert der letzten \code{n} Tage.
 \item \code{"ulcer"}: \eqn{\sqrt{mean(R_j^2)}} über die letzten \code{n} Tage (Martin und McCann 1989), als Anteil wie
   \code{result_analysis()} (Martin rechnet in Prozent). Ohne \code{window} \eqn{R_j = C_j / M_j - 1} mit dem Hoch ab
   Fensterbeginn (Martins Original), mit \code{window = n} das Hoch der letzten \code{n} Tage je Punkt (StockCharts).
@@ -55,9 +55,9 @@ gleich ist nur die Formel \eqn{1 - C/M}.
 % indikatoren.tsv: Beginn indicator_drawdown
 \tabular{llll}{
   \strong{output} \tab \strong{window} \tab \strong{n} \tab \strong{Quelle} \cr
-  "depth" \tab NULL \tab – \tab Katalog §5.F \cr
-  "duration" \tab NULL \tab – \tab Katalog §5.F \cr
-  "max" \tab NULL \tab 756 (eigene Festlegung) \tab Formelblatt §1.23 \cr
+  "depth" \tab NULL \tab – \tab – \cr
+  "duration" \tab NULL \tab – \tab – \cr
+  "max" \tab NULL \tab 756 (eigene Festlegung) \tab – \cr
   "ulcer" \tab NULL \tab Pflicht \tab Martin & McCann 1989 \cr
   "vix_fix" \tab 22 (Erfinder) \tab – \tab Larry Williams 2007 \cr
 }

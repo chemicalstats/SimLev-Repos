@@ -130,14 +130,41 @@
 
 # Gemeinsame Handelstage mehrerer Kursspalten (seit 1.6.6): eine Zeile zaehlt, wenn sie fuer jede
 # Anlage ein Handelstag ist (Kern der Indikatoren, trading_mask Modus "auto": Attribut filled der Tabelle, sonst Regel
-# 216/217) und jede Anlage dort einen Kurs hat. .dep_sort_dates sortiert filled mit den Zeilen (seit 1.6.6).
-.dep_trading <- function(data, assets, day) {
-  K <- rep(TRUE, length(day))
-  for (a in assets) {
-    x <- as.numeric(data[[a]])
-    K <- K & .Call(C_ind_mask, x, .ind_filled(data, a, day), day, .IND_MASK[["auto"]])$mask & !is.na(x)
-  }
-  K
+# 216/217) und jede Anlage dort einen Kurs hat (seit 1.6.7 beides im Kern, Mehrspaltenmaske mit Regel "wert").
+# .dep_sort_dates sortiert filled mit den Zeilen (seit 1.6.6).
+.dep_trading <- function(data, assets, day)
+  .ind_mask_gemeinsam(length(day), lapply(assets, function(a) as.numeric(data[[a]])),
+                      lapply(assets, function(a) .ind_filled(data, a, day)), day, "auto", "wert")
+
+# Nach Datum sortieren mit den Nahtstellen der Episoden von regime_subset() (seit 1.6.7; die Episode je Zeile wird mit
+# den Zeilen sortiert): list(data, grenze = Nahtstellen nach dem Sortieren oder NULL)
+.dep_sort_naht <- function(data, what = "data") {
+  ab <- .sl_abschnitt(data)
+  if (!is.null(ab)) data$.sl_episode <- ab
+  data <- .dep_sort_dates(data, what)
+  g <- NULL
+  if (!is.null(ab)) { g <- .sl_grenze(data$.sl_episode); data$.sl_episode <- NULL }
+  list(data = data, grenze = g)
+}
+
+# Eingaben der Periodenrenditen (seit 1.6.7 eine Stelle fuer .dep_returns und .opt_returns): Tabelle nach Datum
+# sortiert, bei "day" die gemeinsamen Handelstage, Kurse je Anlage geprueft (Meldung), Zustandsspalten, Nahtstellen der
+# Episoden (seit 1.6.7: keine Rendite ueber eine Nahtstelle)
+.dep_inputs <- function(data, assets, conditions, frequency) {
+  sn <- .dep_sort_naht(data); data <- sn$data
+  d <- data$date
+  # seit 1.6.6: bei "day" nur gemeinsame Handelstage (bis 1.6.5 jede Zeile, nur ganz unbewegte
+  # Tage fielen weg; bei verschiedenen Kalendern blieben Nullrenditen an den Feiertagen einer Anlage)
+  hd <- if (frequency == "day") .dep_trading(data, assets, as.numeric(d))
+  V <- vapply(assets, function(a) .dep_check_prices(as.numeric(data[[a]]), a, d), numeric(nrow(data)))
+  if (!is.matrix(V)) V <- matrix(V, ncol = length(assets))
+  # seit 1.6.7 (Lueckenregel): aufgefuellte Tage (Attribut filled) zaehlen nicht als eigener Kurs
+  fm <- attr(data, "filled")
+  if (is.matrix(fm) && nrow(fm) == nrow(V))
+    for (j in seq_along(assets)) if (assets[j] %in% colnames(fm)) V[fm[, assets[j]] %in% TRUE, j] <- NA_real_
+  Z <- if (length(conditions)) matrix(vapply(conditions, function(cn) as.numeric(data[[cn]]), numeric(nrow(data))),
+                                      ncol = length(conditions))
+  list(d = d, hd = hd, V = V, Z = Z, grenze = sn$grenze)
 }
 
 #' Periodenrenditen und verzoegerte Zustandsvariablen
@@ -147,29 +174,18 @@
   if (!is.data.frame(data) || !"date" %in% names(data)) stop(chk_msg("c.m_dep_returns"))
   miss <- setdiff(c(assets, conditions), names(data))
   if (length(miss)) stop(chk_msg("m.dep_returns", paste(miss, collapse = ", ")))
-  data <- .dep_sort_dates(data)
-  d <- data$date
-  # seit 1.6.6: bei "day" nur gemeinsame Handelstage (bis 1.6.5 jede Zeile, nur ganz unbewegte
-  # Tage fielen weg; bei verschiedenen Kalendern blieben Nullrenditen an den Feiertagen einer Anlage)
-  end <- if (frequency == "day") which(.dep_trading(data, assets, as.numeric(d))) else {
-    key <- .date_key(d, frequency)                    # seit 1.5.1 ganzzahlig statt format() je Tag
-    if (is.null(key)) key <- if (frequency == "week") format(d, "%G-%V") else format(d, "%Y-%m")
-    which(c(key[-1] != key[-length(key)], TRUE))
-  }
-  V <- vapply(assets, function(a) .fill_na(.dep_check_prices(as.numeric(data[[a]]), a, d), "locf", keep_leading = TRUE),
-              numeric(nrow(data)))
-  if (!is.matrix(V)) V <- matrix(V, ncol = length(assets))
-  V <- V[end, , drop = FALSE]
-  R <- if (nrow(V) > 1L) diff(log(V)) else log(V)[0L, , drop = FALSE]   # seit 1.6.4: eine Periode = 0 Renditen
-  out <- data.frame(date = d[end][-1], R, check.names = FALSE)
+  e <- .dep_inputs(data, assets, conditions, frequency)
+  d <- e$d
+  # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_dep): Periodenenden, Fortschreiben (fuehrende Luecken bleiben),
+  # Log-Renditen, Zustand am Ende der Vorperiode, Zeilen ohne fehlende Rendite (bei "day" mit Bewegung)
+  # seit 1.6.7 Lueckenregel (Regel 1): keine Rendite ueber eine Periode ohne eigenen Kurs, mit Hinweis je Spalte
+  r <- .Call(C_sl_ret_dep, as.double(d), match(frequency, c("day", "week", "month")) - 1L, e$hd, e$V, e$Z,
+             isTRUE(drop_flat), 1L, e$grenze)
+  if (r$code == 1L) stop(simpleError("subscript out of bounds", quote(V[end, , drop = FALSE])))   # Tabelle ohne Zeilen
+  for (j in which(r$gap > 0)) message(chk_msg("kal.luecke_rendite", assets[j], r$gap[j]))
+  out <- data.frame(date = d[r$rows], r$R, check.names = FALSE)
   names(out)[-1] <- assets
-  for (cn in conditions) {
-    cv <- .fill_na(as.numeric(data[[cn]]), "locf", keep_leading = TRUE)[end]
-    out[[cn]] <- cv[-length(cv)]                     # Zustand am Ende der Vorperiode
-  }
-  ok <- stats::complete.cases(out[, assets, drop = FALSE])
-  if (drop_flat && frequency == "day") ok <- ok & rowSums(abs(as.matrix(out[, assets, drop = FALSE])) > 0) > 0
-  out <- out[ok, , drop = FALSE]
+  for (k in seq_along(conditions)) out[[conditions[k]]] <- r$Z[, k]
   rownames(out) <- NULL
   out
 }
@@ -196,143 +212,37 @@
 #' Pseudo-Beobachtungen (Raenge / (n + 1))
 #' @keywords internal
 #' @noRd
-.pobs <- function(x) rank(x, ties.method = "average") / (length(x) + 1)
+# seit 1.6.7 im Kern (research_vec op 58 Art 0: rank(x, "average") / (n + 1), NA zuletzt wie rank)
+.pobs <- function(x) { r <- .dep_rv(0, x, numeric(0), length(x)); names(r) <- names(x); r }
+
+# Rechnungen von dependence, regimes und vine im Kern (seit 1.6.7; research_vec op 58, Arten in
+# core/research_core_impl.h)
+.dep_rv <- function(art, x, par, nout) .research_vec(58L, as.double(x), c(art, par), nout)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Copulas
 # ─────────────────────────────────────────────────────────────────────────────
 
-#' Log-Dichte einer Copula (Summe), Familien inkl. Rotationen
+#' Log-Dichte einer Copula (Summe) der fünf alten Familien (Gauß, t, Clayton, Gumbel, Frank) inkl. Rotationen; seit
+#' 1.6.7 im Kern (sl_cop_loglik, core/slc_cop.cpp): nicht endlich oder Parameter außerhalb des Bereichs -1e10
 #' @keywords internal
 #' @noRd
 .cop_ll <- function(family, par, u, v) {
-  rot <- sub("^[a-z]+_?", "", family); base <- sub("_.*$", "", family)
-  if (rot == "180") { u <- 1 - u; v <- 1 - v } else if (rot == "90") u <- 1 - u else if (rot == "270") v <- 1 - v
-  ll <- switch(base,
-    gaussian = {
-      r <- par[1]; x <- .sl_qnorm(u); y <- .sl_qnorm(v)
-      .cop_g_ll(r, x, y, x^2, y^2)
-    },
-    t = {                                                         # Hilfen .cop_t_c0, .cop_t_ll
-      r <- par[1]; nu <- par[2]; x <- .sl_qt(u, nu); y <- .sl_qt(v, nu)
-      .cop_t_ll(r, nu, .cop_t_c0(nu), x, y, x^2, y^2, (nu + 1) / 2 * (log1p(x^2 / nu) + log1p(y^2 / nu)))
-    },
-    clayton = {
-      th <- par[1]
-      .cop_ll_log(log1p(th) - (1 + th) * (log(u) + log(v)) - (2 + 1 / th) * log(u^(-th) + v^(-th) - 1), "clayton", th, u, v)
-    },
-    gumbel = {
-      th <- par[1]; a <- -log(u); b <- -log(v); A <- a^th + b^th; A1 <- A^(1 / th)
-      .cop_ll_log(-A1 + a + b + (th - 1) * (log(a) + log(b)) + (2 / th - 2) * log(A) + log1p((th - 1) / A1), "gumbel", th, u, v)
-    },
-    frank = {
-      th <- par[1]
-      if (abs(th) < 1e-8) return(0)
-      e1 <- -expm1(-th)
-      # seit 1.6.5 Nenner ohne Ausloeschung: (1 - e^-th) - (1 - e^-th u)(1 - e^-th v) =
-      # e^-th u (1 - e^-th v) + e^-th v (1 - e^-th (1 - v)), beide Summanden mit gleichem Vorzeichen (bis 1.6.4 ab
-      # th u, th v > 36,7 genau 0 und die Strafe -1e10)
-      D <- exp(-th * u) * (-expm1(-th * v)) + exp(-th * v) * (-expm1(-th * (1 - v)))
-      log(th * e1) - th * (u + v) - 2 * log(abs(D))
-    },
-    stop(chk_msg("m.cop_ll", family)))
-  s <- sum(ll)
-  if (!is.finite(s)) -1e10 else s
+  if (!(sub("_.*$", "", family) %in% c("gaussian", "t", "clayton", "gumbel", "frank")) || !.cop_name_ok(family))
+    stop(chk_msg("m.cop_ll", family))
+  cd <- .cop_code(family)
+  .Call(C_sl_cop_loglik, cd[1], cd[2], .cop_par2(par), as.numeric(u), as.numeric(v), .sl_nthreads())
 }
 
-# Seit 1.6.6: nicht endliche Terme der Log-Dichte von Clayton und Gumbel (u^-th
-# bzw. a^th laufen ueber oder unter, erst bei th > 30 und u nahe 0 bzw. 1) ganz im Logarithmus aus dem Kern
-# (core/slc_cop.cpp, gleiche Ersatzrechnung wie die Vine); bitgleich, wo die Formel endlich ist; bis 1.6.5 wurde die
-# Summe dann -1e10. u, v schon gedreht, daher die ungedrehte Familie
-.cop_ll_log <- function(ll, base, th, u, v) {
-  b <- !is.finite(ll)
-  if (any(b)) ll[b] <- .cop_eval(base, th, u[b], v[b], 0L)
-  ll
-}
-
-# Teile der Log-Dichten der Gauss- und t-Copula (je Beobachtung), auch für die Profil-Likelihood in
-# .cop_fit_t; x2 = x^2, y2 = y^2, B = (nu + 1)/2 (log1p(x^2/nu) + log1p(y^2/nu)) vorab. Seit 1.6.2 log(1 - r^2) als
-# .log1mr2(r) und 1 - r^2 als (1 - r)(1 + r) (genau auch fuer r -> 1), sonst gleiche Rechenfolge wie bisher in .cop_ll.
+#' Tail-Koeffizienten einer Copula (unten, oben); seit 1.6.7 im Kern (sl_cop_tail)
 #' @keywords internal
 #' @noRd
-.cop_g_ll <- function(r, x, y, x2, y2) -0.5 * .log1mr2(r) - (r^2 * (x2 + y2) - 2 * r * x * y) / (2 * ((1 - r) * (1 + r)))
-
-#' @keywords internal
-#' @noRd
-.cop_t_ll <- function(r, nu, c0, x, y, x2, y2, B)
-  c0 - 0.5 * .log1mr2(r) - (nu + 2) / 2 * log1p((x2 - 2 * r * x * y + y2) / (nu * ((1 - r) * (1 + r)))) + B
-
-# c0(nu) = lgamma((nu + 2)/2) + lgamma(nu/2) - 2 lgamma((nu + 1)/2) der t-Copula. Für nu > 64 löschen sich die
-# lgamma-Werte aus (bei nu = 1e8 ist die Differenz reines Rundungsrauschen), daher dort die Stirling-Reihe mit
-# Bernoulli-Polynomen (DLMF 5.11.8, h = 0 und 1/2): c0 = -2 sum_{k ungerade} (2^-k - 2) B_{k+1} / (k (k+1) a^k),
-# a = nu/2, also 1/(4a) - 1/(96 a^3) + 1/(320 a^5) - 17/(7168 a^7) + 31/(9216 a^9) (Rest < 1e-16 relativ).
-#' @keywords internal
-#' @noRd
-.cop_t_c0 <- function(nu) {
-  if (nu <= 64) return(.sl_lgamma((nu + 2) / 2) + .sl_lgamma(nu / 2) - 2 * .sl_lgamma((nu + 1) / 2))
-  a <- nu / 2; ia2 <- 1 / (a * a)
-  ((((31 / 9216 * ia2 - 17 / 7168) * ia2 + 1 / 320) * ia2 - 1 / 96) * ia2 + 1 / 4) / a
-}
-
-# t-Copula per Profil-Likelihood in nu (statt Nelder-Mead in beiden Parametern; die Likelihood ist in nu sehr
-# flach). Für festes nu hängt die Log-Likelihood nur über x = qt(u, nu), y = qt(v, nu) von nu ab; das Maximum in
-# rho (Variable atanh rho in [-20, 20], Brent mit tol 1e-10) braucht daher nur eine qt-Auswertung je nu.
-# Raster nu = 2 + 2^k, k = -4 ... 12, und nu = Inf (Grenzfall Gauss-Copula, Dichte .cop_g_ll); um den besten
-# Rasterpunkt Brent in log(nu - 2) zwischen den Nachbarn (unten bis 2^-4 e^-30), am oberen Ende in s = 1/nu auf
-# [0, 1/(2 + 2^11)]. Ergebnis: bester ausgewerteter Punkt c(atanh rho, nu, -loglik).
-#' @keywords internal
-#' @noRd
-.cop_fit_t <- function(u, v) {
-  # seit 1.6.0 ganz im Kern (sl_tcop_fit, qt auf mehreren Threads); NULL nur bei einer nicht endlichen Auswertung
-  # oder einer Warnung von qt: dann wie bisher in R (gleiche Meldungen)
-  if (is.double(u) && is.double(v) && length(u) == length(v) && length(u) >= 1L &&
-      !is.null(r <- .Call(C_sl_tcop_fit, u, v, .sl_nthreads()))) return(r)
-  best <- c(0, Inf, Inf)
-  prof <- function(nu) {
-    if (is.infinite(nu)) {
-      x <- .sl_qnorm(u); y <- .sl_qnorm(v); x2 <- x^2; y2 <- y^2
-      g <- function(th) { s <- sum(.cop_g_ll(tanh(th), x, y, x2, y2)); if (!is.finite(s)) 1e10 else -s }
-    } else {
-      x <- .sl_qt(u, nu); y <- .sl_qt(v, nu); x2 <- x^2; y2 <- y^2
-      B <- (nu + 1) / 2 * (log1p(x2 / nu) + log1p(y2 / nu)); c0 <- .cop_t_c0(nu)
-      g <- function(th) { s <- sum(.cop_t_ll(tanh(th), nu, c0, x, y, x2, y2, B)); if (!is.finite(s)) 1e10 else -s }
-    }
-    o <- .sl_optimize(g, c(-20, 20), tol = 1e-10)
-    if (o$objective < best[3]) best <<- c(o$minimum, nu, o$objective)
-    o$objective
-  }
-  nus <- c(2 + 2^(-4:12), Inf); K <- length(nus)
-  f <- vapply(nus, prof, 0)
-  k <- which.min(f)
-  if (k >= K - 1L) {
-    .sl_optimize(function(s) prof(if (s == 0) Inf else 1 / s), c(0, 1 / nus[K - 2L]), tol = 1e-9)
-  } else {
-    lo <- if (k == 1L) log(nus[1] - 2) - 30 else log(nus[k - 1L] - 2)
-    .sl_optimize(function(t2) prof(2 + exp(t2)), c(lo, log(nus[k + 1L] - 2)), tol = 1e-6)
-  }
-  best
-}
-
-#' Tail-Koeffizienten einer Copula (unten, oben)
-#' @keywords internal
-#' @noRd
-.cop_lambda <- function(family, par) {
-  rot <- sub("^[a-z]+_?", "", family); base <- sub("_.*$", "", family)
-  lam <- switch(base,
-    gaussian = c(0, 0), frank = c(0, 0),
-    t = rep(2 * .sl_pt(-sqrt((par[2] + 1) * (1 - par[1]) / (1 + par[1])), par[2] + 1), 2),
-    clayton = c(2^(-1 / par[1]), 0),
-    gumbel = c(0, 2 - 2^(1 / par[1])))
-  if (rot == "180") lam <- rev(lam)
-  if (rot %in% c("90", "270")) lam <- c(0, 0)
-  stats::setNames(lam, c("lower", "upper"))
-}
+.cop_lambda <- function(family, par) stats::setNames(.cop_tail(family, par), c("lower", "upper"))
 
 # ── Familien im Kern (seit 1.6.6; core/slc_cop.h) ──
 # Nummern der Familien im Kern (eigene Nummern, nicht die von VineCopula); neue Familien nur über den Kern
 .COP_FAM <- c(independence = 0L, gaussian = 1L, t = 2L, clayton = 3L, gumbel = 4L, frank = 5L, joe = 6L,
               galambos = 7L, tawn1 = 8L, tawn2 = 9L)
-.COP_NEU <- c("joe", "galambos", "tawn1", "tawn2")
 
 # Name "<familie>[_<rotation>]" -> c(Nummer, Rotation) als integer (Name vorher geprüft)
 .cop_code <- function(fam) {
@@ -351,7 +261,7 @@
 # Standardliste nach dem Vorzeichen von tau (seit 1.6.6 mit Joe, Galambos, tawn1, tawn2); die
 # bisherigen sieben Namen stehen vorn in der Reihenfolge bis 1.6.5
 .cop_default <- function(tau) {
-  if (tau >= 0) c("gaussian", "t", "clayton", "gumbel", "frank", "joe", "galambos", "tawn1", "tawn2",
+  if (.dep_rv(1, tau, c(0, 0), length(tau)) == 1) c("gaussian", "t", "clayton", "gumbel", "frank", "joe", "galambos", "tawn1", "tawn2",
                   "clayton_180", "gumbel_180", "joe_180", "galambos_180", "tawn1_180", "tawn2_180")
   else c("gaussian", "t", "frank", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "joe_90", "joe_270",
          "galambos_90", "galambos_270", "tawn1_90", "tawn1_270", "tawn2_90", "tawn2_270")
@@ -376,8 +286,10 @@
   cd <- .cop_code(family); .Call(C_sl_cop_tau_par, cd[1], cd[2], as.numeric(tau), .cop_par2(c(0, par2)))
 }
 .cop_tail <- function(family, par) { cd <- .cop_code(family); .Call(C_sl_cop_tail, cd[1], cd[2], .cop_par2(par)) }
-.cop_fit_core <- function(family, u, v) {
-  cd <- .cop_code(family); .Call(C_sl_cop_fit, cd[1], cd[2], as.numeric(u), as.numeric(v), .sl_nthreads())
+# opt: Schalter SL_COP_FIT_* (core/slc_cop.h; 1 = Güte an den gezeigten Parametern, wie copula_fit)
+.cop_fit_core <- function(family, u, v, opt = 0L) {
+  cd <- .cop_code(family)
+  .Call(C_sl_cop_fit, cd[1], cd[2], as.integer(opt), as.numeric(u), as.numeric(v), .sl_nthreads())
 }
 .cop_indep_test <- function(n, tau) .Call(C_sl_cop_indep_test, as.numeric(n), as.numeric(tau))
 # Auswahl im Kern (sl_cop_select): list(Matrix je Kandidat par1, par2, nll, k, aic, bic, edge, flag; best 1-basiert)
@@ -462,8 +374,26 @@
 #' besser ist). Galambos und Gumbel liegen im AIC oft dicht beieinander (beide
 #' Extremwert-Copulas). Der Randhinweis gilt auch fuer diese Familien.
 #' \code{tawn1}/\code{tawn2} entsprechen den Tawn-Typen 1/2 des R-Pakets
-#' VineCopula (Zuordnung nicht am Paket geprueft); rvinecopulib und
+#' VineCopula (am Paket geprueft, Familien 104/204); rvinecopulib und
 #' pyvinecopulib schaetzen eine Tawn-Copula mit drei Parametern.
+#'
+#' Suchbereiche aller Parameter (seit 1.7.0 vollstaendig genannt): Gauss und t
+#' \eqn{\mathrm{atanh}\,\rho \in [-20, 20]}; t \eqn{\nu \ge 2} (Raster und
+#' Suche wie oben, gezeigt hoechstens 500); Clayton \eqn{\theta \in [10^{-4},
+#' 60]}; Gumbel und Joe \eqn{\theta - 1 \in [10^{-5}, 60]}; Frank
+#' \eqn{\theta \in [-60, 60]}; Galambos \eqn{\delta \in [0.01, 60]}; Tawn
+#' \eqn{\theta - 1 \in [10^{-5}, 60]} und \eqn{\psi \in [0.05, 1]}. Seit
+#' 1.7.0 gibt es den Randhinweis auch fuer den zweiten Parameter: \eqn{\nu}
+#' der t-Copula an der Untergrenze 2 (das Maximum der Likelihood liegt dann
+#' bei noch schwereren Raendern; Schaetzung und AIC der t-Zeile sind dort
+#' unzuverlaessig) und \eqn{\psi} der Tawn-Copula an 0.05 (die wahre
+#' Abhaengigkeit ist dann schwaecher, als die Untergrenze zulaesst).
+#'
+#' Die Tabelle vergleicht nur Familien; eine Unabhaengigkeits-Zeile gibt es
+#' nicht, auch bei unabhaengigen Reihen steht oben eine (schwach abhaengige)
+#' Familie. Ob ueberhaupt Abhaengigkeit vorliegt, zeigt Kendalls Tau
+#' (Attribut \code{tau}) bzw. der Unabhaengigkeitstest in
+#' [copula_vine_fit()] (\code{independence}).
 #'
 #' @param x,y Numerische Vektoren gleicher Laenge (z. B. Renditen; nur die
 #'   Raenge zaehlen). Paare mit nicht endlichen Werten werden entfernt;
@@ -534,47 +464,21 @@ copula_fit <- function(x, y, families = NULL, criterion = c("aic", "bic")) {
   tau <- .kendall(x, y)
   if (!is.finite(tau)) stop(chk_msg("c.m_copula_fit_3"))
   if (is.null(families) || alle) families <- .cop_default(tau)
-  # Startwert rho0 = sin(pi tau / 2) entfällt (t-Copula per Profil-Likelihood, .cop_fit_t)
+  # seit 1.6.7 alle Familien im Kern (core/slc_cop.cpp, sl_cop_fit); Güte an den gezeigten Parametern (t mit nu > 500:
+  # Zeile an (rho, 500), seit 1.6.6); Randhinweis aus Bit 0 von edge, seit 1.6.7 aus Bit 1 fuer den zweiten Parameter
+  # (t: nu an 2, Tawn: psi an 0,05)
   fit1 <- function(fam) {
     base <- sub("_.*$", "", fam)
-    if (base %in% .COP_NEU) {                                   # seit 1.6.6 im Kern (core/slc_cop.cpp)
-      cd <- .cop_code(fam)
-      r <- .Call(C_sl_cop_fit, cd[1], cd[2], u, v, .sl_nthreads())
-      res <- list(par = c(r[1], if (base %in% c("tawn1", "tawn2")) r[2] else NA), nll = r[3], k = r[4],
-                  edge = r[7] != 0)
-      if (isTRUE(res$edge)) message(chk_msg("c.cop_rand", "copula_fit", fam, format(res$par[1], digits = 6)))
-      return(data.frame(family = fam, par1 = res$par[1], par2 = res$par[2], loglik = -res$nll,
-                        aic = 2 * res$k + 2 * res$nll, bic = log(n) * res$k + 2 * res$nll,
-                        lambda_lower = r[9], lambda_upper = r[10], stringsAsFactors = FALSE))
-    }
-    f <- function(p) -.cop_ll(fam, p, u, v)
-    res <- switch(base,
-      # seit 1.6.5 ueber atanh rho in [-20, 20] wie die t-Copula (Brent, tol 1e-10), ohne die Schranke 0,995
-      gaussian = { o <- .sl_optimize(function(th) f(tanh(th)), c(-20, 20), tol = 1e-10)
-                   # seit 1.6.5: Hinweis bei |rho| bis auf 1e-12 an 1 (Log-Likelihood dort Rundungsergebnis)
-                   list(par = c(tanh(o$minimum), NA), nll = o$objective, k = 1, edge = 1 - abs(tanh(o$minimum)) <= 1e-12) },
-      t = {                                                     # Profil-Likelihood in nu
-        o <- .cop_fit_t(u, v)
-        # seit 1.6.6: nu > 500 (auch Inf) -> Zeile an den gezeigten Parametern
-        # (rho, 500) neu bewertet; bis 1.6.5 galten loglik, AIC und BIC fuer das gefundene nu
-        nll <- if (isTRUE(o[2] > 500)) -.cop_ll(fam, c(tanh(o[1]), 500), u, v) else o[3]
-        list(par = c(tanh(o[1]), min(o[2], 500)), nll = nll, k = 2, edge = 1 - abs(tanh(o[1])) <= 1e-12)
-      },
-      clayton = { o <- .sl_optimize(function(lt) f(exp(lt)), c(log(1e-4), log(60))); list(par = c(exp(o$minimum), NA), nll = o$objective, k = 1,
-                                                                                            edge = o$minimum > log(60) - 1e-3 * (log(60) - log(1e-4))) },
-      gumbel = { o <- .sl_optimize(function(lt) f(1 + exp(lt)), c(log(1e-5), log(60))); list(par = c(1 + exp(o$minimum), NA), nll = o$objective, k = 1,
-                                                                                             edge = o$minimum > log(60) - 1e-3 * (log(60) - log(1e-5))) },
-      frank = { o <- .sl_optimize(function(th) f(th), c(-60, 60)); list(par = c(o$minimum, NA), nll = o$objective, k = 1,
-                                                                         edge = abs(o$minimum) > 60 - 1e-3 * 120) })
-    # seit 1.6.5: Hinweis, wenn der Parameter am Rand starker Abhaengigkeit des Suchbereichs liegt
-    if (isTRUE(res$edge)) message(chk_msg("c.cop_rand", "copula_fit", fam, format(res$par[1], digits = 6)))
-    lam <- .cop_lambda(fam, res$par)
-    data.frame(family = fam, par1 = res$par[1], par2 = res$par[2], loglik = -res$nll,
-               aic = 2 * res$k + 2 * res$nll, bic = log(n) * res$k + 2 * res$nll,
-               lambda_lower = lam[1], lambda_upper = lam[2], stringsAsFactors = FALSE)
+    r <- .cop_fit_core(fam, u, v, 1L)
+    p2 <- if (base %in% c("t", "tawn1", "tawn2")) r[2] else NA_real_
+    if (bitwAnd(as.integer(r[7]), 1L) != 0L) message(chk_msg("c.cop_rand", "copula_fit", fam, format(r[1], digits = 6)))
+    if (bitwAnd(as.integer(r[7]), 2L) != 0L)
+      message(chk_msg("c.cop_rand2", "copula_fit", fam, format(r[2], digits = 6), if (base == "t") "2" else "0.05"))
+    data.frame(family = fam, par1 = r[1], par2 = p2, loglik = -r[3], aic = r[5], bic = r[6],
+               lambda_lower = r[9], lambda_upper = r[10], stringsAsFactors = FALSE)
   }
   out <- do.call(rbind, lapply(families, fit1))
-  out <- out[order(out[[crit]]), , drop = FALSE]; rownames(out) <- NULL
+  out <- out[.dep_rv(12, out[[crit]], numeric(0), nrow(out)), , drop = FALSE]; rownames(out) <- NULL   # order() im Kern
   attr(out, "tau") <- tau; attr(out, "n") <- n
   out
 }
@@ -583,9 +487,14 @@ copula_fit <- function(x, y, families = NULL, criterion = c("aic", "bic")) {
 #'
 #' Misst fuer zwei Reihen (z. B. Periodenrenditen), wie oft extreme Werte
 #' gemeinsam auftreten, ohne ein Copula-Modell anzunehmen:
-#' \deqn{\hat\lambda_L(q) = \frac{\#\{R_i \le q (n + 1), S_i \le q (n + 1)\}}{n q}, \quad
-#'       \hat\lambda_U(q) = \frac{\#\{n + 1 - R_i \le q (n + 1), n + 1 - S_i \le q (n + 1)\}}{n q}}
-#' mit den Raengen \eqn{R_i, S_i} (Mittel bei Bindungen). Seit 1.6.5 sind
+#' \deqn{\hat\lambda_L(q) = \frac{\#\{R_i \le q (n + 1), S_i \le q (n + 1)\}}{k}, \quad
+#'       \hat\lambda_U(q) = \frac{\#\{n + 1 - R_i \le q (n + 1), n + 1 - S_i \le q (n + 1)\}}{k}}
+#' mit den Raengen \eqn{R_i, S_i} (Mittel bei Bindungen) und der Zahl der
+#' Raenge im Rand \eqn{k = \lfloor q (n + 1) \rfloor}. Seit 1.7.0 ist der
+#' Teiler k (bis 1.6.6 \eqn{n q}): Bei vollstaendiger Abhaengigkeit (y = x)
+#' ergibt sich genau 1, und Werte verschieden langer Reihen oder Regime sind
+#' vergleichbar; bei \eqn{q (n + 1) < 1} (kein Rang im Rand) sind beide
+#' \code{NA} (bis 1.6.6 0). Seit 1.6.5 sind
 #' beide Raender spiegelbildlich (bis 1.6.4 oben \eqn{u_i > 1 - q} mit
 #' \eqn{u_i = R_i / (n + 1)}, eine Grenzbeobachtung weniger als unten). Unter
 #' Unabhaengigkeit ist \eqn{\hat\lambda(q) \approx q}, bei
@@ -621,14 +530,19 @@ tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
   chk_nofactor(q, "tail_dependence", "q")
   if (!is.numeric(q) || !is.null(dim(q)) || !length(q) || any(!is.finite(q) | q <= 0 | q >= 1))   # seit 1.6.4 ohne Wert
     stop(chk_msg("c.m_tail_dependence"))
-  ok <- is.finite(x) & is.finite(y); x <- x[ok]; y <- y[ok]; n <- length(x)
-  if (n < 2) stop(chk_msg("c.m_tail_dependence_2"))
-  u <- rank(x, ties.method = "average"); v <- rank(y, ties.method = "average")   # seit 1.6.5 Raenge
-  do.call(rbind, lapply(q, function(p) {
-    r <- .tail_dep_core(x, y, u, v, n, p)
-    data.frame(q = p, lower = r[[1L]], upper = r[[2L]], exceed_lower = r[[3L]], exceed_upper = r[[4L]],
-               n_lower = r[[5L]], n_upper = r[[6L]])
-  }))
+  # seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_tail: endliche Paare, Raenge, alle q in einem Aufruf)
+  r <- .Call(C_sl_dep_tail, as.double(x), as.double(y), NULL, NULL, 0, as.double(q), 1L)   # seit 1.6.7 Teiler k
+  if (r$code == 1L) stop(chk_msg("c.m_tail_dependence_2"))
+  .tail_frame(r$tab, q)
+}
+
+# Tabelle von tail_dependence aus den Kernwerten tb (Zeile je q: lower, upper, exceed_lower, exceed_upper, n_lower,
+# n_upper; auch fuer dependence_analysis)
+.tail_frame <- function(tb, q) {
+  if (!is.matrix(tb)) tb <- matrix(tb, nrow = length(q))
+  do.call(rbind, lapply(seq_along(q), function(k)
+    data.frame(q = q[[k]], lower = tb[k, 1L], upper = tb[k, 2L], exceed_lower = tb[k, 3L], exceed_upper = tb[k, 4L],
+               n_lower = as.integer(tb[k, 5L]), n_upper = as.integer(tb[k, 6L]))))
 }
 
 # Kern von tail_dependence fuer ein p auf endlichen Paaren (seit 1.6.4): je Reihe ein quantile() fuer p und
@@ -636,14 +550,12 @@ tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
 # data.frame. Liste lower, upper, exceed_lower, exceed_upper, n_lower, n_upper.
 # Seit 1.6.5 u, v Raenge (Mittel bei Bindungen) und beide Raender spiegelbildlich: unten
 # Rang <= q (n + 1), oben n + 1 - Rang <= q (n + 1) (Toleranz 1e-7 gegen Rundung; Raenge sind Vielfache von 0,5);
-# bis 1.6.4 oben u > 1 - q, eine Grenzbeobachtung weniger als unten. Teiler n q wie bisher.
+# bis 1.6.4 oben u > 1 - q, eine Grenzbeobachtung weniger als unten. Seit 1.6.7 Teiler k = floor(q (n + 1)) (bis
+# 1.6.6 n q), NA bei k = 0.
+# Seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_tail mit gegebenen Raengen); hier nur die Huelle.
 .tail_dep_core <- function(x, y, u, v, n, p) {
-  ec <- function(s) if (sum(s) >= 8 && .sl_sd(x[s]) > 0 && .sl_sd(y[s]) > 0) .sl_cor(x[s], y[s]) else NA_real_
-  cq <- p * (n + 1) + 1e-7
-  lo <- u <= cq & v <= cq; hi <- (n + 1 - u) <= cq & (n + 1 - v) <= cq
-  qx <- stats::quantile(x, c(p, 1 - p), names = FALSE); qy <- stats::quantile(y, c(p, 1 - p), names = FALSE)
-  el <- x <= qx[1L] & y <= qy[1L]; eh <- x >= qx[2L] & y >= qy[2L]
-  list(sum(lo) / (n * p), sum(hi) / (n * p), ec(el), ec(eh), sum(lo), sum(hi))
+  r <- .Call(C_sl_dep_tail, as.double(x), as.double(y), as.double(u), as.double(v), as.double(n), as.double(p), 1L)$tab
+  list(r[1L], r[2L], r[3L], r[4L], as.integer(r[5L]), as.integer(r[6L]))
 }
 
 # tail_dependence(x, y, p)[, c("lower", "upper", "exceed_lower")] als Liste fuer ein mit chk_num1 geprueftes p in
@@ -651,11 +563,11 @@ tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
 # data.frame. Ein p mit dim (1 x 1-Matrix) laeuft wie bisher ueber tail_dependence (dortige Meldung).
 .tail_dep_fun <- function(p) {
   if (!is.null(dim(p))) return(function(x, y) { td <- tail_dependence(x, y, p); list(td$lower, td$upper, td$exceed_lower) })
-  p <- p[[1L]]                                                   # wie lapply(q, ...) in tail_dependence
+  p <- as.double(p[[1L]])                                        # wie lapply(q, ...) in tail_dependence
   function(x, y) {
-    ok <- is.finite(x) & is.finite(y); x <- x[ok]; y <- y[ok]; n <- length(x)
-    if (n < 2) stop(chk_msg("c.m_tail_dependence_2"))
-    .tail_dep_core(x, y, rank(x, ties.method = "average"), rank(y, ties.method = "average"), n, p)
+    r <- .Call(C_sl_dep_tail, as.double(x), as.double(y), NULL, NULL, 0, p, 1L)
+    if (r$code == 1L) stop(chk_msg("c.m_tail_dependence_2"))
+    list(r$tab[1L], r$tab[2L], r$tab[3L])
   }
 }
 
@@ -682,6 +594,18 @@ tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
 #' GARCH-Stufe meldet \code{method = "ml"} statt \code{"rugarch"}/\code{"optim"}
 #' (seit 1.0.0).
 #'
+#' Seit 1.7.0 mit Startraster: Die Likelihood hat oft mehrere lokale Maxima.
+#' Nach der Schaetzung vom bisherigen Start (a = 0.03, a + b = 0.98) wird sie
+#' auf einem Raster (a in 0.01, 0.03, 0.05, 0.1, 0.2, 0.3; b in 0.5, 0.7,
+#' 0.8, 0.9, 0.95, 0.97; a + b < 0.999) ausgewertet; ist ein Rasterpunkt
+#' besser, folgt eine zweite Schaetzung von dort und das bessere Ergebnis
+#' zaehlt (sonst bleibt die Schaetzung unveraendert). Dazu der Vergleich mit
+#' konstanter Korrelation (a = b = 0, \eqn{R_t = \bar Q}): Likelihood-Quotient
+#' \eqn{LR = 2 (\ell - \ell_0)} und p-Wert \eqn{P(\chi^2_2 > LR) = e^{-LR/2}}.
+#' Der p-Wert ist eine Naeherung: Unter a = 0 ist b nicht bestimmt. Bei a nahe
+#' 0 (Korrelation praktisch konstant) haengt die Likelihood kaum von b ab; b
+#' streut dann stark und ist nicht zu deuten.
+#'
 #' @param R Numerische Renditematrix oder data.frame (Zeilen = Zeit, Spalten
 #'   = Reihen; mindestens zwei Spalten und 100 Zeilen, keine fehlenden
 #'   Werte). Die Einheit ist frei (z. B. Log-Renditen als Anteil); die
@@ -695,7 +619,11 @@ tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
 #'   DCC-Parameter haengen in den letzten Stellen (etwa ab der 7.) von der
 #'   Einheit ab.
 #' @return Liste mit \code{a}, \code{b} (DCC-Parameter), \code{loglik}
-#'   (Korrelationsteil der Quasi-Log-Likelihood), \code{correlation} (Matrix
+#'   (Korrelationsteil der Quasi-Log-Likelihood), seit 1.7.0
+#'   \code{loglik_const} (derselbe Teil bei konstanter Korrelation, a = b = 0),
+#'   \code{lr_stat} (\eqn{2 (loglik - loglik_const)}, mindestens 0) und
+#'   \code{p_value} (Naeherung \eqn{e^{-lr\_stat/2}}; klein: die Korrelation
+#'   schwankt), \code{correlation} (Matrix
 #'   Zeit x Paare der bedingten Korrelationen \eqn{R_t}; Spaltennamen wie
 #'   \code{pairs}), \code{pairs} (Paarnamen \code{"A ~ B"}), \code{garch}
 #'   (data.frame je Reihe: \code{series}, \code{alpha}, \code{beta},
@@ -725,25 +653,22 @@ dependence_dcc <- function(R) {
   g <- lapply(seq_len(ncol(R)), function(j) .fit_garch11(R[, j], quiet = TRUE))
   Z <- vapply(g, `[[`, numeric(nrow(R)), "z")
   if (!is.matrix(Z)) Z <- matrix(Z, ncol = ncol(R))
-  flat <- which(apply(Z, 2, .sl_sd) == 0)
-  if (length(flat)) stop(chk_msg("c.m_dependence_dcc_2", paste0("'", nm[flat], "'", collapse = ", ")))
-  Qb <- .sl_cor(Z)
-  # (nahezu) perfekt korrelierte Reihen: Qbar und damit R_t sind singulaer
-  ev <- .sl_eigen_sym(Qb, only.values = TRUE)$values
-  if (min(ev) < 1e-8) {
-    C0 <- Qb; diag(C0) <- 0; ij <- which(abs(C0) == max(abs(C0)), arr.ind = TRUE)[1, ]
-    stop(chk_msg("c.m_dependence_dcc_4", nm[ij[1]], nm[ij[2]], sprintf("%.6f", Qb[ij[1], ij[2]])))
-  }
-  # Stufe 2 ganz in C: s = 0.999 plogis(th1), a = s plogis(th2), b = s - a; Start
-  # (qlogis(0.98/0.999), qlogis(0.03/0.98)); BFGS mit analytischem
-  # Gradienten (bis 1.1.0 Nelder-Mead, maxit 2000, reltol 1e-10); deterministisch
-  o <- .sl_dcc_fit(Z, Qb)
-  p <- c(o$a, o$b)
-  fl <- .sl_dcc_filter(Z, p[1], p[2], Qb, TRUE)
-  if (!isTRUE(fl$ok)) stop(chk_msg("c.m_dependence_dcc_3"))
+  # seit 1.6.7 ab den Residuen im Kern (core/slc_dep.cpp, sl_dep_dcc): Streuung 0, Qbar = cor(Z), kleinster
+  # Eigenwert ((nahezu) perfekt korrelierte Reihen: Qbar und R_t singulaer), Stufe 2 mit s = 0.999 plogis(th1),
+  # a = s plogis(th2), b = s - a, Start (qlogis(0.98/0.999), qlogis(0.03/0.98)), BFGS mit analytischem Gradienten (bis
+  # 1.1.0 Nelder-Mead), Filter; deterministisch
+  # seit 1.6.7 mit Startraster und Vergleich mit konstanter Korrelation (Regeln 1 und 2 von sl_dep_dcc)
+  storage.mode(Z) <- "double"
+  dz <- .Call(C_sl_dep_dcc, Z, 3L)
+  if (dz$code == 1L) stop(chk_msg("c.m_dependence_dcc_2", paste0("'", nm[which(dz$flat)], "'", collapse = ", ")))
+  Qb <- dz$Qbar; ij <- dz$ij
+  if (dz$code == 2L) stop(chk_msg("c.m_dependence_dcc_4", nm[ij[1]], nm[ij[2]], sprintf("%.6f", Qb[ij[1], ij[2]])))
+  if (dz$code == 3L) stop(chk_msg("c.m_dependence_dcc_3"))
+  p <- c(dz$a, dz$b)
   pn <- utils::combn(nm, 2, paste, collapse = " ~ ")
-  C <- fl$R; colnames(C) <- pn
-  list(a = p[1], b = p[2], loglik = -o$nll, correlation = C, pairs = pn,
+  C <- dz$R; colnames(C) <- pn
+  list(a = p[1], b = p[2], loglik = -dz$nll, loglik_const = dz$test[1L], lr_stat = dz$test[2L], p_value = dz$test[3L],
+       correlation = C, pairs = pn,
        garch = data.frame(series = nm, alpha = vapply(g, `[[`, 0, "alpha"), beta = vapply(g, `[[`, 0, "beta"),
                           method = vapply(g, `[[`, "", "method")), z = Z, Qbar = Qb)
 }
@@ -757,17 +682,12 @@ dependence_dcc <- function(R) {
 #' @noRd
 .dep_regimes <- function(cv, breaks = NULL, n_regimes = 3L) {
   if (is.null(breaks)) {
-    qs <- stats::quantile(cv, seq(0, 1, length.out = n_regimes + 1L), na.rm = TRUE, names = FALSE)
-    inner <- qs[-c(1, length(qs))]; u <- sort(unique(cv[is.finite(cv)]))
     # Jede innere Grenze q trennt wie der naechste Datenwert >= q oberhalb des
     # Minimums; Grenzen mit gleicher Trennung entfallen, und eine Grenze auf dem
     # Minimum (diskrete Zustaende wie 1/2) wird auf diesen Datenwert gelegt.
     # So bleibt kein Regime leer; bei stetigen Daten aendert sich nichts.
-    br <- if (length(u) < 2 || !length(inner)) numeric(0) else {
-      b <- vapply(inner, function(q) u[-1][which(u[-1] >= q)[1]], 0)
-      ifelse(inner > u[1], inner, b)[!duplicated(b)]
-    }
-    breaks <- c(-Inf, br, Inf)
+    # Seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_regime_breaks).
+    breaks <- c(-Inf, .Call(C_sl_dep_regime_breaks, as.double(cv), as.integer(n_regimes)), Inf)
   }
   # seit 1.6.5: alle Grenzen mit so vielen gueltigen Stellen (3 bis 15), dass sie verschieden lauten (bis
   # 1.6.4 immer 3: gleiche Namen fuer verschiedene Regime, R legte sie zusammen)
@@ -779,8 +699,11 @@ dependence_dcc <- function(R) {
     if (!is.finite(a)) sprintf("< %s", sf(b, dg)) else if (!is.finite(b)) sprintf(">= %s", sf(a, dg))
     else sprintf("%s bis %s", sf(a, dg), sf(b, dg))
   }, "")
-  f <- cut(cv, breaks, labels = lab, right = FALSE)
-  list(regime = f, breaks = breaks)
+  # Einteilung wie cut(cv, breaks, labels = lab, right = FALSE) im Kern (seit 1.6.7, op 58 Art 2: sortierte Grenzen,
+  # .bincode; Code 0 = NA)
+  if (anyDuplicated(breaks)) stop("'breaks' are not unique")
+  code <- .dep_rv(2, c(cv, breaks), c(length(cv), length(breaks), 0, 0), length(cv))
+  list(regime = factor(code, seq_along(lab), lab), breaks = breaks)
 }
 
 # breaks: NULL oder nach Spalten aus conditions benannte Liste streng steigender Zahlengrenzen ohne NA (Laenge >= 2;
@@ -811,14 +734,14 @@ dependence_dcc <- function(R) {
 #' Korrelationen je Regime fuer alle Paare (Pearson, Spearman) als Matrix
 #' @keywords internal
 #' @noRd
+# Seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_regime_cor); hier nur die Huelle mit der Ergebnisform von vapply.
 .dep_reg_cor <- function(X, reg, levels, pairs, rank = FALSE) {
-  vapply(levels, function(l) {
-    s <- which(reg == l)
-    if (length(s) < 10) return(rep(NA_real_, nrow(pairs)))
-    Y <- X[s, , drop = FALSE]; if (rank) Y <- apply(Y, 2, rank)
-    C <- suppressWarnings(.sl_cor(Y))
-    C[pairs]
-  }, numeric(nrow(pairs)))
+  X <- as.matrix(X); storage.mode(X) <- "double"
+  cd <- match(as.character(reg), as.character(levels), nomatch = 0L)
+  out <- .Call(C_sl_dep_regime_cor, X, as.integer(cd), length(levels), as.integer(pairs[, 1L]), as.integer(pairs[, 2L]),
+               isTRUE(rank))
+  if (is.character(levels)) colnames(out) <- levels
+  if (nrow(pairs) == 1L) out[1L, ] else out
 }
 
 #' Abhaengigkeitsanalyse mit Tail-Risiko und Drittvariablen
@@ -880,7 +803,10 @@ dependence_dcc <- function(R) {
 #' @param dcc Logisch: DCC(1,1) mit [dependence_dcc()] schaetzen (nur bei
 #'   mindestens 100 Perioden; Fehler werden als Meldung ausgegeben).
 #' @param copulas Logisch: Copula-Fits mit [copula_fit()] je Paar (und je
-#'   Regime ab 40 Perioden).
+#'   Regime ab 40 Perioden). Die Anpassungen bestimmen die
+#'   Laufzeit: sie wachsen mit Paaren mal Regimen (20 Anlagen = 190 Paare; in
+#'   einer Messung mit 1043 Wochen rund 93 \% der Rechenzeit); \code{copulas =
+#'   FALSE} spart sie.
 #' @param B Anzahl Bootstrap-Wiederholungen fuer die Regime-Vergleiche
 #'   (ganze Zahl, Standard 499; 0 = aus).
 #'   Seit 1.6.4 hoechstens 10^8.
@@ -930,7 +856,17 @@ dependence_dcc <- function(R) {
 #'     \item{differences}{data.frame (oder \code{NULL}): oberstes minus
 #'       unterstes Regime je Paar und Zustandsvariable, \code{diff_pearson},
 #'       \code{diff_spearman} mit 95-%-Bootstrap-Intervall
-#'       (\code{lo_}, \code{hi_}) und zweiseitigem p-Wert (\code{p_}).}
+#'       (\code{lo_}, \code{hi_}; Perzentil-Intervall, eine Naeherung, die
+#'       die wahre Differenz etwas haeufiger als in 5 % der Faelle verfehlt),
+#'       zweiseitigem p-Wert (\code{p_}) und seit 1.7.0 \code{n_boot} (Zahl der
+#'       gueltigen Wiederholungen: in einer Ziehung kann ein Regime weniger als
+#'       10 Perioden haben, dann zaehlt sie nicht). Seit 1.7.0 ist
+#'       \eqn{p = \min(1, 2 (m + 1) / (n_{boot} + 1))} mit m der kleineren der
+#'       Zahlen der Wiederholungen mit Differenz \eqn{\le 0} bzw. \eqn{\ge 0}
+#'       (nie 0; kleinster Wert \eqn{2 / (n_{boot} + 1)}); bis 1.6.6 ohne den
+#'       Zuschlag 1. Sind weniger als die Haelfte der B Wiederholungen gueltig
+#'       oder fehlt der Schaetzwert, sind Intervall und p-Wert \code{NA}
+#'       (ersteres mit Warnung).}
 #'   }
 #'   sowie \code{assets}, \code{conditions}, \code{frequency}, \code{ppy}
 #'   (Perioden je Jahr, aus den Daten), \code{window}, \code{block},
@@ -950,11 +886,15 @@ dependence_dcc <- function(R) {
 #' da <- dependence_analysis(d, c("stocks", "bonds"), conditions = "inflation", B = 99, seed = 1)
 #' da
 #' }
+#' @section Reihen ohne Schwankung (seit 1.7.0):
+#'   Eine Reihe ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs
+#'   oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab. Fenster der rollierenden Korrelation, in denen
+#'   eine der beiden Reihen ohne Schwankung ist, ergeben NA mit einem Hinweis (bis 1.6.6 0).
 #' @export
 dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("week", "day", "month"),
                                 quantiles = c(0.05, 0.10), breaks = NULL, n_regimes = 3L, window = NULL,
                                 dcc = TRUE, copulas = TRUE, B = 499L, block = NULL, tail_q = 0.10, seed = NULL) {
-  frequency <- match.arg(frequency)
+  frequency <- .sl_arg(frequency, "dependence_analysis")
   fn <- "dependence_analysis"                                     # seit 1.6.4 vor der Rechnung
   .e4_names(assets, fn, "assets")
   if (length(assets) < 2) stop(chk_msg("m.dependence_analysis"))
@@ -973,19 +913,27 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
   rd <- .dep_returns(data, assets, conditions, frequency)
   X <- as.matrix(rd[, assets, drop = FALSE]); n <- nrow(X)
   if (n < 30) stop(chk_msg("m.dependence_analysis_3", n))
-  ppy <- (n - 1) / (as.numeric(rd$date[n] - rd$date[1]) / 365.25)
-  window <- window %||% max(10L, round(ppy))
-  cors <- list(pearson = .sl_cor(X), spearman = .sl_cor(X, method = "spearman"),
-               kendall = .kendall(X))
+  .flach_stop(fn, X, assets)                     # seit 1.6.7: Reihe ohne Schwankung -> Abbruch mit Spaltennamen
+  # seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_basis): ppy (sl_kal_ppy, (n - 1) / Spanne in Jahren), Fenster
+  # max(10, round(ppy)), Korrelationsmatrizen und Tail-Kennzahlen je Paar und Quantil
+  bs <- .Call(C_sl_dep_basis, X, as.double(rd$date), if (is.null(window)) NA_real_ else as.double(window),
+              as.double(quantiles), 1L)
+  ppy <- bs$ppy
+  window <- window %||% bs$window
+  sdw <- function(k, cl) if (bs$sd0[k]) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"), cl)
+  sdw(1L, quote(stats::cor(X))); sdw(2L, quote(stats::cor(X, method = "spearman"))); sdw(3L, quote(stats::cor(x, method = "kendall")))
+  dn <- list(assets, assets)
+  cors <- list(pearson = matrix(bs$C[, , 1L], ncol(X), dimnames = dn), spearman = matrix(bs$C[, , 2L], ncol(X), dimnames = dn),
+               kendall = matrix(bs$C[, , 3L], ncol(X), dimnames = dn))
   pidx <- t(utils::combn(length(assets), 2)); pn <- apply(pidx, 1, function(p) paste(assets[p], collapse = " ~ "))
-  tails <- lapply(seq_len(nrow(pidx)), function(i) cbind(pair = pn[i], tail_dependence(X[, pidx[i, 1]], X[, pidx[i, 2]], quantiles)))
+  tails <- lapply(seq_len(nrow(pidx)), function(i) cbind(pair = pn[i], .tail_frame(bs$tail[i, , , drop = TRUE], quantiles)))
   cops <- if (copulas) lapply(seq_len(nrow(pidx)), function(i) copula_fit(X[, pidx[i, 1]], X[, pidx[i, 2]])) else NULL
   if (!is.null(cops)) names(cops) <- pn
-  ptab <- data.frame(pair = pn, pearson = cors$pearson[pidx], spearman = cors$spearman[pidx], kendall = cors$kendall[pidx],
+  ptab <- data.frame(pair = pn, pearson = bs$ptab[, 1L], spearman = bs$ptab[, 2L], kendall = bs$ptab[, 3L],
                      stringsAsFactors = FALSE)
-  for (q in quantiles) {
-    ptab[[sprintf("lambda_lower_%g", q)]] <- vapply(tails, function(t) t$lower[t$q == q], 0)
-    ptab[[sprintf("lambda_upper_%g", q)]] <- vapply(tails, function(t) t$upper[t$q == q], 0)
+  for (k in seq_along(quantiles)) {
+    ptab[[sprintf("lambda_lower_%g", quantiles[[k]])]] <- bs$ptab[, 2L + 2L * k]
+    ptab[[sprintf("lambda_upper_%g", quantiles[[k]])]] <- bs$ptab[, 3L + 2L * k]
   }
   if (!is.null(cops)) {
     ptab$copula <- vapply(cops, function(c) c$family[1], "")
@@ -997,24 +945,26 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
   # rollierende Korrelation
   roll <- NULL
   if (n > window) {
+    # seit 1.6.7 im Kern (research_vec op 48: cv / sqrt(pmax(vx vy, 1e-300)) je Paar aus der rollierenden Kovarianz);
+    # Fenster ohne Schwankung (eine Reihe mit Standardabweichung <= 1e-10) NA mit Hinweis (regel 1, bis 1.6.6 0)
     roll <- data.frame(date = rd$date)
-    for (i in seq_len(nrow(pidx))) {
-      x <- X[, pidx[i, 1]]; y <- X[, pidx[i, 2]]
-      cv <- .roll_cov(x, y, window); vx <- .roll_var(x, window); vy <- .roll_var(y, window)
-      roll[[pn[i]]] <- cv / sqrt(pmax(vx * vy, 1e-300))
-    }
+    rc <- .research_vec(48L, X, c(n, ncol(X), as.integer(window), 1), n * nrow(pidx) + 1)
+    for (i in seq_len(nrow(pidx))) roll[[pn[i]]] <- rc[(i - 1L) * n + seq_len(n)]
+    nfl <- rc[[n * nrow(pidx) + 1L]]
+    if (nfl > 0) message(chk_msg("k.flach_fenster", fn, as.integer(nfl), as.integer(nrow(pidx) * (n - window + 1L)),
+                                 chk_msg("k.name_rollkor")))
   }
   dc <- if (dcc && n >= 100) tryCatch(dependence_dcc(X), error = function(e) { message("DCC nicht gesch\u00e4tzt: ", conditionMessage(e)); NULL }) else NULL
   # bedingte Analyse
   cond <- diffs <- regimes <- NULL
   if (length(conditions)) {
     if (is.null(block)) {
-      # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (bis 1.6.4 je Sprache anders)
-      flat <- assets[vapply(seq_along(assets), function(j) !isTRUE(.sl_sd(X[, j]) > 0), TRUE)]
+      # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (bis 1.6.4 je Sprache anders); seit 1.6.7 Pruefung und
+      # Blocklaenge (Politis-White auf scale(x) * scale(y), Maximum ueber die Paare) im Kern (research_vec op 49)
+      bk <- .research_vec(49L, X, c(n, ncol(X), 0), ncol(X) + 1)
+      flat <- assets[bk[seq_along(assets)] != 0]
       if (length(flat)) chk_stop("c.dep_konstant", fn, paste0("'", flat, "'", collapse = ", "))
-      bl <- vapply(seq_len(nrow(pidx)), function(i) {
-        x <- scale(X[, pidx[i, 1]])[, 1]; y <- scale(X[, pidx[i, 2]])[, 1]; .pw_block(x * y)[["stationary"]] }, 0)
-      block <- min(max(2, max(bl)), n / 10)
+      block <- bk[[length(assets) + 1L]]
     }
     cond <- list(); diffs <- list(); regimes <- list(); td_fun <- .tail_dep_fun(tail_q)
     for (cn in conditions) {
@@ -1022,58 +972,59 @@ dependence_analysis <- function(data, assets, conditions = NULL, frequency = c("
       if (length(keep) < 30) { warning(chk_msg("c.m_dependence_analysis", cn)); next }
       rg <- .dep_regimes(cv[keep], breaks[[cn]], n_regimes)
       lv <- levels(rg$regime); Xk <- X[keep, , drop = FALSE]; rk <- rg$regime
-      regimes[[cn]] <- data.frame(regime = lv, n = as.integer(table(rk)[lv]),
-                                  mean_state = vapply(lv, function(l) mean(cv[keep][rk == l]), 0))
+      cd <- as.integer(rk); cd[is.na(cd)] <- 0L; nl <- length(lv)
+      pi1 <- as.integer(pidx[, 1]); pi2 <- as.integer(pidx[, 2])
+      # seit 1.6.7 Kennzahlen je Paar und Regime im Kern (core/slc_dep.cpp, sl_dep_cond_stats); die Copulas bleiben hier
+      cs <- .Call(C_sl_dep_cond_stats, Xk, as.double(cv[keep]), cd, nl, pi1, pi2, as.double(ppy), as.double(tail_q), 1L)
+      tb <- cs$tab
+      # tail_q als 1 x 1-Matrix: Meldung von tail_dependence wie bisher beim ersten Regime mit mindestens 20 Zeilen
+      if (!is.null(dim(tail_q)) && any(tb[, 1L] >= 20)) td_fun(0, 0)
+      # Zeilen je Regime und Vorzeichen (tau unter 0) fuer die Familienwahl im Kern (seit 1.6.7, op 58 Art 3 und 1)
+      regimes[[cn]] <- data.frame(regime = lv, n = as.integer(.dep_rv(3, cd, nl, nl)), mean_state = stats::setNames(cs$mean_state, lv))
+      neg <- .dep_rv(1, tb[, 10L], c(0, 1), nrow(tb))
       rows <- list()
-      for (i in seq_len(nrow(pidx))) for (l in lv) {
-        s <- which(rk == l); x <- Xk[s, pidx[i, 1]]; y <- Xk[s, pidx[i, 2]]
-        td <- if (length(s) >= 20) td_fun(x, y) else NULL     # seit 1.6.4 ohne data.frame
-        fams <- if (length(s) >= 2 && isTRUE(.kendall(x, y) < 0)) c("t", "gaussian", "clayton_90", "clayton_270")
+      for (i in seq_len(nrow(pidx))) for (jl in seq_len(nl)) {
+        r <- (i - 1L) * nl + jl; l <- lv[jl]; ns <- tb[r, 1L]
+        fams <- if (isTRUE(neg[r] == 1)) c("t", "gaussian", "clayton_90", "clayton_270")
                 else c("t", "gaussian", "clayton", "gumbel")
-        tc <- if (copulas && length(s) >= 40) tryCatch(copula_fit(x, y, fams), error = function(e) NULL) else NULL
+        tc <- if (copulas && ns >= 40) {
+          s <- which(rk == l)
+          tryCatch(copula_fit(Xk[s, pidx[i, 1]], Xk[s, pidx[i, 2]], fams), error = function(e) NULL)
+        } else NULL
         tt <- if (!is.null(tc)) tc[tc$family == "t", ] else NULL
+        # Warnungen von cor (Streuung 0) an der Stelle der bisherigen Aufrufe
+        if (bitwAnd(cs$warn[r], 1L)) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"), quote(stats::cor(x, y)))
+        if (bitwAnd(cs$warn[r], 2L)) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"),
+                                                quote(stats::cor(x, y, method = "spearman")))
         rows[[length(rows) + 1L]] <- data.frame(
-          pair = pn[i], regime = l, n = length(s),
-          vol_1 = .sl_sd(x) * sqrt(ppy), vol_2 = .sl_sd(y) * sqrt(ppy),
-          pearson = if (length(s) >= 10) .sl_cor(x, y) else NA_real_,
-          spearman = if (length(s) >= 10) .sl_cor(x, y, method = "spearman") else NA_real_,
-          kendall = if (length(s) >= 10) .kendall(x, y) else NA_real_,
-          lambda_lower = if (!is.null(td)) td[[1L]] else NA_real_, lambda_upper = if (!is.null(td)) td[[2L]] else NA_real_,
-          exceed_lower = if (!is.null(td)) td[[3L]] else NA_real_,
+          pair = pn[i], regime = l, n = as.integer(ns),
+          vol_1 = tb[r, 2L], vol_2 = tb[r, 3L], pearson = tb[r, 4L], spearman = tb[r, 5L], kendall = tb[r, 6L],
+          lambda_lower = tb[r, 7L], lambda_upper = tb[r, 8L], exceed_lower = tb[r, 9L],
           t_rho = if (!is.null(tt) && nrow(tt)) tt$par1 else NA_real_, t_nu = if (!is.null(tt) && nrow(tt)) tt$par2 else NA_real_,
           copula = if (!is.null(tc)) tc$family[1] else NA_character_,
           copula_lambda_lower = if (!is.null(tc)) tc$lambda_lower[1] else NA_real_,
           stringsAsFactors = FALSE)
       }
       ct <- do.call(rbind, rows)
-      if (B > 0 && length(lv) >= 2) {
-        nk <- nrow(Xk)
+      if (B > 0 && nl >= 2) {
         # seed = NULL -> einmal k aus G (beim ersten Bootstrap), dann je Zustand wie seed = k
         if (is.null(seed)) seed <- .sl_next_seed()
         S <- .sl_main_stream(seed, "dependence_analysis")
-        boot <- lapply(seq_len(B), function(b) {
-          idx <- .sl_boot_idx_stationary(nk, nk, block, stream = S)
-          list(p = .dep_reg_cor(Xk[idx, , drop = FALSE], rk[idx], lv, pidx),
-               s = .dep_reg_cor(Xk[idx, , drop = FALSE], rk[idx], lv, pidx, rank = TRUE))
-        })
-        bp <- simplify2array(lapply(boot, `[[`, "p")); bs <- simplify2array(lapply(boot, `[[`, "s"))
-        if (length(dim(bp)) == 2) { bp <- array(bp, c(1, dim(bp))); bs <- array(bs, c(1, dim(bs))) }
-        ci <- function(A, i, j) stats::quantile(A[i, j, ], c(0.05, 0.95), na.rm = TRUE, names = FALSE)
+        # seit 1.6.7 die Schleife ueber die Wiederholungen im Kern (core/slc_dep.cpp, sl_dep_boot: je Wiederholung eine
+        # Ziehung wie .sl_boot_idx_stationary, Korrelationen je Regime, danach Intervalle und p-Werte); seit 1.6.7
+        # p = min(1, 2 (Anzahl + 1) / (gueltige + 1)) und NA bei weniger als B / 2 gueltigen Wiederholungen (Regeln 1, 2)
+        bo <- .sl_draw(C_sl_dep_boot, S, Xk, cd, nl, pi1, pi2, as.double(B), as.double(block), tb, 3L)
+        nb <- bo$nfin[, 1L]                                       # gueltige Wiederholungen (Pearson)
         ct$pearson_lo <- ct$pearson_hi <- NA_real_
         for (r in seq_len(nrow(ct))) { i <- match(ct$pair[r], pn); j <- match(ct$regime[r], lv)
-          q <- ci(bp, i, j); ct$pearson_lo[r] <- q[1]; ct$pearson_hi[r] <- q[2] }
-        dl <- lapply(seq_along(pn), function(i) {
-          est_p <- ct$pearson[ct$pair == pn[i] & ct$regime == lv[length(lv)]] - ct$pearson[ct$pair == pn[i] & ct$regime == lv[1]]
-          est_s <- ct$spearman[ct$pair == pn[i] & ct$regime == lv[length(lv)]] - ct$spearman[ct$pair == pn[i] & ct$regime == lv[1]]
-          dp <- bp[i, length(lv), ] - bp[i, 1, ]; ds <- bs[i, length(lv), ] - bs[i, 1, ]
-          pv <- function(dd) { dd <- dd[is.finite(dd)]; min(1, 2 * min(mean(dd <= 0), mean(dd >= 0))) }
-          data.frame(pair = pn[i], condition = cn, from = lv[1], to = lv[length(lv)],
-                     diff_pearson = est_p, lo_pearson = stats::quantile(dp, 0.025, na.rm = TRUE, names = FALSE),
-                     hi_pearson = stats::quantile(dp, 0.975, na.rm = TRUE, names = FALSE), p_pearson = pv(dp),
-                     diff_spearman = est_s, lo_spearman = stats::quantile(ds, 0.025, na.rm = TRUE, names = FALSE),
-                     hi_spearman = stats::quantile(ds, 0.975, na.rm = TRUE, names = FALSE), p_spearman = pv(ds),
-                     stringsAsFactors = FALSE)
-        })
+          ct$pearson_lo[r] <- bo$ci[i, j, 1L]; ct$pearson_hi[r] <- bo$ci[i, j, 2L] }
+        dl <- lapply(seq_along(pn), function(i)
+          data.frame(pair = pn[i], condition = cn, from = lv[1], to = lv[nl],
+                     diff_pearson = bo$dif[i, 7L], lo_pearson = bo$dif[i, 1L], hi_pearson = bo$dif[i, 2L], p_pearson = bo$dif[i, 3L],
+                     diff_spearman = bo$dif[i, 8L], lo_spearman = bo$dif[i, 4L], hi_spearman = bo$dif[i, 5L], p_spearman = bo$dif[i, 6L],
+                     n_boot = as.integer(nb[i]), stringsAsFactors = FALSE))
+        for (i in seq_along(pn)) if (nb[i] < B / 2)
+          warning(chk_msg("c.dep_boot_wenige", fn, cn, pn[i], as.integer(nb[i]), as.integer(B)), call. = FALSE)
         diffs[[cn]] <- do.call(rbind, dl)
       }
       cond[[cn]] <- ct
@@ -1109,6 +1060,8 @@ print.SimLevDependence <- function(x, ...) {
   if (!is.null(x$dcc)) cat(sprintf("\nDCC(1,1): a = %.4f, b = %.4f (Persistenz %.4f); Korrelation zuletzt: %s\n",
                                    x$dcc$a, x$dcc$b, x$dcc$a + x$dcc$b,
                                    paste(sprintf("%s %.2f", x$dcc$pairs, x$dcc$correlation[nrow(x$dcc$correlation), ]), collapse = ", ")))
+  if (!is.null(x$dcc$p_value))                                    # seit 1.6.7
+    cat(sprintf("  gegen konstante Korrelation: LR = %.2f, p = %.4f (N\u00e4herung)\n", x$dcc$lr_stat, x$dcc$p_value))
   for (cn in names(x$conditional)) {
     ct <- x$conditional[[cn]]
     cat(sprintf("\nBedingt auf '%s' (Zustand am Ende der Vorperiode)\n", cn))
@@ -1145,7 +1098,7 @@ print.SimLevDependence <- function(x, ...) {
 #' @export
 plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "conditional", "scatter"),
                                   pair = 1, condition = 1, ...) {
-  type <- match.arg(type)
+  type <- .sl_arg(type, "plot.SimLevDependence")
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   pn <- x$pairs$pair
   .e4_pick(pair, pn, "plot.SimLevDependence", "pair")             # seit 1.6.4
@@ -1210,25 +1163,15 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
 
 # Zentrieren/Skalieren der Regressoren fuer quantile_regression (seit 1.6.5): Z = (X - m) / s je Spalte ausser der
 # Konstanten (erste Spalte bei intercept); m = Mittel (nur mit Konstante, sonst 0), s = Standardabweichung (0: max |x|)
+# (seit 1.6.7 im Kern, research_vec op 23; bis 1.6.6 hier)
 .qr_scale <- function(X, intercept) {
-  p <- ncol(X); m <- numeric(p); s <- rep(1, p)
-  for (j in seq_len(p)) {
-    if (intercept && j == 1L) next
-    v <- X[, j]
-    if (intercept) m[j] <- mean(v)
-    sj <- .sl_sd(v)
-    s[j] <- if (is.finite(sj) && sj > 0) sj else max(abs(v))
-  }
-  Z <- X
-  for (j in seq_len(p)) if (!(intercept && j == 1L)) Z[, j] <- (X[, j] - m[j]) / s[j]
-  list(Z = Z, m = m, s = s)
+  n <- nrow(X); p <- ncol(X)
+  o <- .research_vec(23L, X, c(n, p, intercept), n * p + 2 * p)
+  Z <- X; Z[] <- o[seq_len(n * p)]
+  list(Z = Z, m = o[n * p + seq_len(p)], s = o[n * p + p + seq_len(p)])
 }
-# Rueckrechnung: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j)
-.qr_unscale <- function(g, sx, intercept) {
-  b <- g / sx$s
-  if (intercept && length(g) > 1L) b[1L] <- g[1L] - sum(b[-1L] * sx$m[-1L])
-  b
-}
+# Rueckrechnung: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.6.7 im Kern, research_vec op 24)
+.qr_unscale <- function(g, sx, intercept) .research_vec(24L, c(g, sx$m, sx$s), c(length(g), intercept), length(g))
 
 #' Lineare Quantilsregression
 #'
@@ -1348,7 +1291,7 @@ quantile_regression <- function(y, X = NULL, tau = 0.5, intercept = TRUE, tol = 
   sx <- .qr_scale(X, intercept)
   Z <- sx$Z
   beta <- .sl_lsfit(Z, y)$coefficients
-  sc <- max(.sl_sd(y), 1e-12)
+  sc <- .dep_rv(4, y, numeric(0), 1L)                         # max(sd(y), 1e-12) im Kern (seit 1.6.7, op 58 Art 4)
   storage.mode(Z) <- "double"
   g <- .quantile_reg_core(y, Z, tau, as.numeric(beta), sc, tol, as.integer(maxit))
   if (!isTRUE(attr(g, "optimal")))
@@ -1417,7 +1360,7 @@ quantile_regression <- function(y, X = NULL, tau = 0.5, intercept = TRUE, tol = 
 #' @export
 tail_regression <- function(data, asset, drivers, quantiles = c(0.05, 0.25, 0.5, 0.75, 0.95),
                             frequency = c("week", "day", "month"), B = 199L, block = NULL, seed = NULL) {
-  frequency <- match.arg(frequency)
+  frequency <- .sl_arg(frequency, "tail_regression")
   fn <- "tail_regression"                                         # seit 1.6.4 vor der Rechnung
   chk_name1(asset, fn, "asset")
   if (asset == "date") chk_stop("e4.date", fn, "asset")
@@ -1434,30 +1377,22 @@ tail_regression <- function(data, asset, drivers, quantiles = c(0.05, 0.25, 0.5,
   est <- vapply(quantiles, function(q) quantile_regression(y, X, q), numeric(ncol(X) + 1))
   if (!is.matrix(est)) est <- matrix(est, nrow = 1)
   X1 <- cbind(1, X); storage.mode(X1) <- "double"
-  # seit 1.6.5: Bootstrap auf denselben zentrierten/skalierten Treibern wie die Punktschaetzung (Mittel und
-  # Standardabweichung der ganzen Stichprobe), Start bei der umgerechneten Punktschaetzung, Ergebnis zurueckgerechnet
-  sx <- .qr_scale(X1, TRUE); Z1 <- sx$Z; storage.mode(Z1) <- "double"
-  g0 <- est; if (nrow(est) > 1L) for (k in seq_len(ncol(est))) {
-    g0[-1L, k] <- est[-1L, k] * sx$s[-1L]; g0[1L, k] <- est[1L, k] + sum(est[-1L, k] * sx$m[-1L]) }
-  qfit <- function(yb, Xb, k)                                   # Bootstrap: Start bei der Punktschaetzung
-    .qr_unscale(as.numeric(.quantile_reg_core(yb, Xb, quantiles[k], g0[, k], max(.sl_sd(yb), 1e-12), 1e-10, 2000L)), sx, TRUE)
   terms <- c("(Intercept)", drivers)
   se <- lo <- hi <- matrix(NA_real_, nrow(est), ncol(est))
   n_failed <- 0L
   if (B > 0) {
-    block <- block %||% min(max(2, .pw_block(abs(y - mean(y)))[["stationary"]]), n / 10)
+    block <- block %||% .dep_rv(5, y, numeric(0), 1L)       # seit 1.6.7 im Kern (op 58 Art 5, Blocklaenge wie op 31)
     S <- .sl_main_stream(seed, "tail_regression")                                  # Hauptstrom
-    bs <- lapply(seq_len(B), function(b) { idx <- .sl_boot_idx_stationary(n, n, block, stream = S)
-      yb <- y[idx]; Xb <- Z1[idx, , drop = FALSE]
-      # z. B. Treiber in der Stichprobe konstant -> singulaer: Wiederholung als NA
-      tryCatch(vapply(seq_along(quantiles), function(k) qfit(yb, Xb, k), numeric(ncol(X) + 1)),
-               error = function(e) matrix(NA_real_, ncol(X) + 1, length(quantiles))) })
-    n_failed <- sum(vapply(bs, anyNA, TRUE))
+    # seit 1.6.7 im Kern (tail_reg_boot in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil und
+    # Wiederholung): Treiber zentriert/skaliert wie die Punktschaetzung (.qr_scale(X1, TRUE)), Start bei der umgerechneten
+    # Punktschaetzung, je Wiederholung eine stationaere Bootstrap-Stichprobe; ist ein Quantil nicht schaetzbar (z. B.
+    # Treiber in der Stichprobe konstant -> singulaer), zaehlt die ganze Wiederholung als NA; sd und 5-/95-%-Quantile
+    # je Koeffizient ohne NA
+    o <- .sl_draw(C_tail_reg_boot, S, as.double(y), X1, as.double(quantiles), as.double(est), c(as.double(block), B))
+    n_failed <- as.integer(o$n_failed)
     if (n_failed == B) warning(chk_msg("m.qfit", B))
     else if (n_failed > 0) warning(chk_msg("m.qfit_2", n_failed, B, B - n_failed))
-    A <- simplify2array(bs); if (length(dim(A)) == 2) A <- array(A, c(1, dim(A)))
-    se <- apply(A, c(1, 2), .sl_sd, na.rm = TRUE)
-    lo <- apply(A, c(1, 2), stats::quantile, 0.05, na.rm = TRUE); hi <- apply(A, c(1, 2), stats::quantile, 0.95, na.rm = TRUE)
+    se <- matrix(o$se, nrow(est)); lo <- matrix(o$lo, nrow(est)); hi <- matrix(o$hi, nrow(est))
   }
   coefs <- data.frame(quantile = rep(quantiles, each = length(terms)), term = rep(terms, length(quantiles)),
                       estimate = as.vector(est), se = as.vector(se), lower = as.vector(lo), upper = as.vector(hi),
@@ -1530,6 +1465,19 @@ plot.SimLevTailRegression <- function(x, ...) {
 #'   (Perioden mal min(q, 1 - q) < 5; eigene Schwelle).
 #' @param frequency Renditefrequenz: \code{"week"} (Standard, ISO-Woche),
 #'   \code{"day"} oder \code{"month"}.
+#' @param B Seit 1.7.0: Anzahl Bootstrap-Wiederholungen fuer die
+#'   Unsicherheit von \code{beta} und \code{delta_covar} (ganze Zahl,
+#'   Standard 0 = keine Intervalle, Laufzeit wie bisher). Die Werte streuen
+#'   stark (bei 200 Perioden kann \code{beta} einer Anlage zwischen Stichproben
+#'   um mehr als den Faktor 2 schwanken); Intervalle zeigen das.
+#' @param block Mittlere Blocklaenge des stationaeren Bootstraps in Perioden
+#'   (nur mit \code{B > 0}). \code{NULL} (Standard) = Politis-White-Schaetzung
+#'   auf den absoluten Abweichungen der Systemrendite vom Mittel (begrenzt auf
+#'   2 bis n / 10), wie in [tail_regression()].
+#' @param seed Startwert fuer den Bootstrap (nur mit \code{B > 0}). Mit Startwert (ganze Zahl, \eqn{|seed| < 2^{53}}) ist das Ergebnis reproduzierbar und der
+#'   Zufallszustand von SimLev bleibt unveraendert; mit \code{NULL} wird genau einmal ein
+#'   Startwert aus dem Zufallszustand von SimLev gezogen (siehe [simlev_seed()]), wiederholte
+#'   Aufrufe liefern dann verschiedene Ergebnisse. \code{set.seed()} wirkt nicht.
 #' @return Objekt der Klasse \code{SimLevCoVaR} mit
 #'   \describe{
 #'     \item{summary}{data.frame je Anlage: \code{asset}, \code{beta}
@@ -1537,13 +1485,19 @@ plot.SimLevTailRegression <- function(x, ...) {
 #'       ohne Einheit), \code{var}, \code{covar}, \code{delta_covar} (Mittel
 #'       ueber die Zeit) und \code{delta_covar_min} (kleinster Wert), alle
 #'       ausser \code{beta} in Prozent je Periode (Renditen mit Vorzeichen,
-#'       Verluste negativ).}
+#'       Verluste negativ). Mit \code{B > 0} zusaetzlich \code{beta_se},
+#'       \code{beta_lower}, \code{beta_upper}, \code{delta_covar_se},
+#'       \code{delta_covar_lower}, \code{delta_covar_upper} (Standardfehler
+#'       und 90-%-Intervall aus dem 5- und 95-%-Quantil der Wiederholungen)
+#'       und \code{B_failed} (Wiederholungen, in denen eine Regression nicht
+#'       schaetzbar war; sie fehlen, mit Warnung).}
 #'     \item{series}{data.frame mit \code{date}, \code{asset}, \code{var},
 #'       \code{covar}, \code{delta_covar} je Periode und Anlage (Prozent je
 #'       Periode).}
 #'   }
 #'   sowie \code{system}, \code{state}, \code{q}, \code{frequency} und
-#'   \code{n} (Anzahl Perioden). Methoden \code{print} und \code{plot}.
+#'   \code{n} (Anzahl Perioden), mit \code{B > 0} auch \code{B} und
+#'   \code{block}. Methoden \code{print} und \code{plot}.
 #' @seealso [quantile_regression()], [tail_regression()], [dependence_analysis()],
 #'   [portfolio_risk_contributions()].
 #' @examples
@@ -1556,9 +1510,13 @@ plot.SimLevTailRegression <- function(x, ...) {
 #' tail_covar(d, "portfolio", c("aktien", "anleihen"), q = 0.05)
 #' @references Adrian, T. & Brunnermeier, M. K. (2016), American Economic
 #'   Review 106(7), 1705-1741.
+#' @section Reihen ohne Schwankung (seit 1.7.0):
+#'   Eine Reihe ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs
+#'   oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 #' @export
-tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency = c("week", "day", "month")) {
-  frequency <- match.arg(frequency)
+tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency = c("week", "day", "month"), B = 0L,
+                       block = NULL, seed = NULL) {
+  frequency <- .sl_arg(frequency, "tail_covar")
   fn <- "tail_covar"                                              # seit 1.6.4 vor der Rechnung
   chk_name1(system, fn, "system")
   if (system == "date") chk_stop("e4.date", fn, "system")
@@ -1567,8 +1525,11 @@ tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency =
   .e4_disjoint(c(system, assets), state, fn, "system/assets", "state")
   .e4_data(data, unique(c(system, assets, state)), fn)
   chk_num1(q, fn, "q", lo = 0, hi = 1, lo_open = TRUE, hi_open = TRUE)
+  .e4_count(B, fn, "B", lo = 0)                                   # seit 1.6.7
+  if (!is.null(block)) chk_num1(block, fn, "block", lo = 1)
   rd <- .dep_returns(data, unique(c(system, assets)), state, frequency)
   rd <- rd[stats::complete.cases(rd), , drop = FALSE]
+  .flach_stop(fn, as.matrix(rd[, unique(c(system, assets)), drop = FALSE]))   # seit 1.6.7: Abbruch mit Spaltennamen
   M <- if (length(state)) as.matrix(rd[, state, drop = FALSE]) else NULL
   if (!is.null(M)) storage.mode(M) <- "double"                   # Zustand nur NA wie Python/Julia
   ys <- 100 * rd[[system]]
@@ -1577,20 +1538,44 @@ tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency =
   n <- nrow(rd); kc <- 2L + if (is.null(M)) 0L else ncol(M)
   if (n > 0L && n < kc + 1L) chk_stop("c.covar_perioden", fn, n, kc, kc + 1L)
   if (n > 0L && n * min(q, 1 - q) < 5) warning(chk_msg("c.covar_rand", fn, n, chk_fmt(q)), call. = FALSE)
-  res <- lapply(assets, function(a) {
+  # seit 1.6.7 im Kern (research_vec op 50): je Anlage die drei Quantilsregressionen (xi ~ M bei q und 0,5, ys ~ (xi, M)
+  # bei q), CoVaR und Delta-CoVaR je Periode und die Zusammenfassung. Meldet der Kern eine Regression (Warnung oder
+  # Abbruch), ruft die Huelle quantile_regression mit denselben Argumenten fuer die Meldung an der bisherigen Stelle.
+  XA <- vapply(assets, function(a) 100 * rd[[a]], numeric(n))
+  m <- if (is.null(M)) 0L else ncol(M)
+  L <- 8L + 3L * n
+  kc_out <- .research_vec(50L, c(ys, XA, if (m) M), c(n, length(assets), m, q, 0), length(assets) * L)
+  res <- lapply(seq_along(assets), function(k) {
+    a <- assets[k]; o <- kc_out[(k - 1L) * L + seq_len(L)]
     xi <- 100 * rd[[a]]
-    bq <- quantile_regression(xi, M, q); bm <- quantile_regression(xi, M, 0.5)
-    Mi <- if (is.null(M)) matrix(1, length(xi), 1) else cbind(1, M)
-    var_q <- drop(Mi %m% bq); var_m <- drop(Mi %m% bm)
-    bs <- quantile_regression(ys, cbind(xi, M), q)
-    covar <- bs[1] + bs[2] * var_q + (if (!is.null(M)) drop(M %m% bs[-(1:2)]) else 0)
-    dcv <- bs[2] * (var_q - var_m)
-    list(summary = data.frame(asset = a, beta = unname(bs[2]), var = mean(var_q), covar = mean(covar),
-                              delta_covar = mean(dcv), delta_covar_min = min(dcv), stringsAsFactors = FALSE),
+    if (o[6L] != 0) quantile_regression(xi, M, q)
+    if (o[7L] != 0) quantile_regression(xi, M, 0.5)
+    if (o[8L] != 0) quantile_regression(ys, cbind(xi, M), q)
+    if (any(o[6:8] == 2)) stop("interner Fehler: tail_covar")
+    var_q <- o[8L + seq_len(n)]; covar <- o[8L + n + seq_len(n)]; dcv <- o[8L + 2L * n + seq_len(n)]
+    if (!is.null(M)) names(var_q) <- names(covar) <- names(dcv) <- rownames(M)   # Zeilennamen wie Mi %m% bq bis 1.6.6
+    list(summary = data.frame(asset = a, beta = o[1L], var = o[2L], covar = o[3L],
+                              delta_covar = o[4L], delta_covar_min = o[5L], stringsAsFactors = FALSE),
          series = data.frame(date = rd$date, asset = a, var = var_q, covar = covar, delta_covar = dcv))
   })
-  structure(list(summary = do.call(rbind, lapply(res, `[[`, "summary")), series = do.call(rbind, lapply(res, `[[`, "series")),
-                 system = system, state = state, q = q, frequency = frequency, n = nrow(rd)), class = "SimLevCoVaR")
+  out <- list(summary = do.call(rbind, lapply(res, `[[`, "summary")), series = do.call(rbind, lapply(res, `[[`, "series")),
+              system = system, state = state, q = q, frequency = frequency, n = nrow(rd))
+  if (B > 0) {
+    # seit 1.6.7 Bootstrap der Unsicherheit im Kern (covar_boot in core/research_core_impl.h): je Wiederholung eine
+    # stationaere Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
+    block <- block %||% .dep_rv(5, ys, numeric(0), 1L)          # Blocklaenge wie tail_regression (op 58 Art 5)
+    S <- .sl_main_stream(seed, fn)                               # Hauptstrom
+    Mb <- if (is.null(M)) matrix(0, n, 0L) else M
+    bo <- matrix(.sl_draw(C_tail_covar_boot, S, as.double(ys), XA, Mb, c(as.double(q), as.double(block), B))$out, 7L)
+    sm <- out$summary
+    sm$beta_se <- bo[1L, ]; sm$beta_lower <- bo[2L, ]; sm$beta_upper <- bo[3L, ]
+    sm$delta_covar_se <- bo[4L, ]; sm$delta_covar_lower <- bo[5L, ]; sm$delta_covar_upper <- bo[6L, ]
+    sm$B_failed <- as.integer(bo[7L, ])
+    for (k in seq_along(assets)) if (sm$B_failed[k] > 0)
+      warning(chk_msg("c.covar_boot", fn, sm$B_failed[k], as.integer(B), assets[k], as.integer(B - sm$B_failed[k])), call. = FALSE)
+    out$summary <- sm; out$B <- as.integer(B); out$block <- block
+  }
+  structure(out, class = "SimLevCoVaR")
 }
 
 #' @export
@@ -1598,9 +1583,15 @@ print.SimLevCoVaR <- function(x, ...) {
   cat(sprintf("CoVaR (q = %g) f\u00fcr System '%s'%s; %d Perioden (%s), Werte in %% je Periode\n\n", x$q, x$system,
               if (length(x$state)) sprintf(", Zustand: %s", paste(x$state, collapse = ", ")) else "", x$n, x$frequency))
   s <- x$summary
-  print(data.frame(Anlage = s$asset, beta = sprintf("%.3f", s$beta), `VaR Anlage` = sprintf("%.2f", s$var),
-                   CoVaR = sprintf("%.2f", s$covar), `Delta-CoVaR` = sprintf("%.2f", s$delta_covar),
-                   `Delta-CoVaR min` = sprintf("%.2f", s$delta_covar_min), check.names = FALSE), row.names = FALSE)
+  y <- data.frame(Anlage = s$asset, beta = sprintf("%.3f", s$beta), `VaR Anlage` = sprintf("%.2f", s$var),
+                  CoVaR = sprintf("%.2f", s$covar), `Delta-CoVaR` = sprintf("%.2f", s$delta_covar),
+                  `Delta-CoVaR min` = sprintf("%.2f", s$delta_covar_min), check.names = FALSE)
+  if (!is.null(s$beta_se)) {                                     # seit 1.6.7 mit Bootstrap
+    y$`beta 90%-KI` <- sprintf("[%.3f, %.3f]", s$beta_lower, s$beta_upper)
+    y$`Delta-CoVaR 90%-KI` <- sprintf("[%.2f, %.2f]", s$delta_covar_lower, s$delta_covar_upper)
+  }
+  print(y, row.names = FALSE)
+  if (!is.null(x$B)) cat(sprintf("  (station\u00e4rer Block-Bootstrap, B = %d, mittlere Blockl\u00e4nge %.1f Perioden)\n", x$B, x$block))
   invisible(x)
 }
 
@@ -1647,8 +1638,9 @@ plot.SimLevCoVaR <- function(x, ...) {
 #'   Seit 1.6.4 eine ganze Zahl >= 1, hoechstens 10^8.
 #' @param q Tail-Wahrscheinlichkeit als Anteil fuer die Tail-Kennzahlen
 #'   (Standard 0.10, siehe [tail_dependence()]).
-#' @param max_paths Hoechstens so viele Pfade auswerten (die ersten
-#'   \code{max_paths} Pfade; Standard 200).
+#' @param max_paths Hoechstens so viele Pfade auswerten (Standard 200): seit 1.7.0 gleichmaessig ueber alle
+#'   N Pfade verteilt, mit m = min(max_paths, N) die Pfade floor(i N / m) + 1 fuer i = 0, ..., m - 1; bis 1.6.6
+#'   die ersten \code{max_paths} (bei \code{ess = TRUE} nach Kombination geordnet, also nur kurze Bloecke).
 #'   Seit 1.6.4 eine ganze Zahl >= 1 oder Inf (alle Pfade).
 #' @return data.frame mit einer Zeile je Indexpaar und Kennzahl:
 #'   \code{pair}, \code{metric} (\code{"kendall"}, \code{"pearson"},
@@ -1656,8 +1648,12 @@ plot.SimLevCoVaR <- function(x, ...) {
 #'   \code{historical} (Wert der Historie), \code{median}, \code{p05},
 #'   \code{p95} (Median und 5-/95-%-Quantil ueber die Pfade) und
 #'   \code{percentile} (Anteil der Pfade mit Wert <= Historie, 0 bis 1;
-#'   Werte nahe 0 oder 1 zeigen, dass die Pfade die Kennzahl nicht
-#'   wiedergeben).
+#'   Lesart: geben die Pfade die Kennzahl wieder, ist \code{percentile} etwa
+#'   gleichverteilt; Werte unter 0,025 oder ueber 0,975 sind dann zweiseitig
+#'   auf dem 5-\%-Niveau auffaellig. Bei fuenf Kennzahlen je Paar ist ein
+#'   auffaelliger Wert auch zufaellig haeufig (bei unabhaengigen Kennzahlen
+#'   1 - 0,95^5, rund 23 \%); erst mehrere auffaellige Werte je Paar oder
+#'   Werte nahe 0 oder 1 deuten auf eine Abweichung).
 #' @seealso [bootstrap()], [bootstrap_validate()], [tail_dependence()],
 #'   [dependence_analysis()].
 #' @examples
@@ -1681,27 +1677,39 @@ dependence_validate <- function(boot, data, agg = 5L, q = 0.10, max_paths = 200L
   if (length(cfg$index_names) < 2) stop(chk_msg("m.dependence_validate"))
   # seit 1.6.5: nur Zahlenspalten wie bootstrap(), Meldungen mit diesem Funktionsnamen
   .boot_numcols(data, cfg, fn)
-  hist <- log(.extract_returns(data, cfg, who = fn)$ret)
-  aggr <- function(L) { k <- nrow(L) %/% agg; if (k < 20) stop(chk_msg("c.m_aggr"))
-    rowsum(L[seq_len(k * agg), , drop = FALSE], rep(seq_len(k), each = agg)) }
-  td_fun <- .tail_dep_fun(q)                                     # seit 1.6.4 ohne data.frame je Paar
+  hist <- .extract_returns(data, cfg, who = fn)$ret         # log() und diff(log()) seit 1.6.7 im Kern (op 58 Art 6)
+  hist[] <- .dep_rv(6, hist, c(NROW(hist), NCOL(hist), 0), length(hist))
+  # seit 1.6.7 im Kern (core/slc_dep.cpp): je Matrix Blocksummen und die Kennzahlen je Paar (sl_dep_pair_stats), die
+  # Auswahl der Pfade (sl_dep_path_pick) und die Auswertung ueber die Pfade (sl_dep_paths_sum); Meldungen hier
+  mn <- c("kendall", "pearson", "lambda_lower", "lambda_upper", "exceed_lower")
+  aggr <- function(L) stop(chk_msg("c.m_aggr"))                  # Meldungen mit den bisherigen Aufrufen
+  td_fun <- function(x, y) stop(chk_msg("c.m_tail_dependence_2"))
   stats_of <- function(L) {
-    A <- aggr(L); pr <- utils::combn(ncol(A), 2)
-    unlist(lapply(seq_len(ncol(pr)), function(j) {
-      x <- A[, pr[1, j]]; y <- A[, pr[2, j]]; td <- td_fun(x, y)
-      c(kendall = .kendall(x, y), pearson = .sl_cor(x, y),
-        lambda_lower = td[[1L]], lambda_upper = td[[2L]], exceed_lower = td[[3L]])
-    }))
+    storage.mode(L) <- "double"
+    r <- .Call(C_sl_dep_pair_stats, L, as.double(agg), as.double(q), 1L)
+    if (r$code == 1L) aggr(L)
+    if (!is.null(dim(q))) (.tail_dep_fun(q))(0, 0)              # q als 1 x 1-Matrix: Meldung wie bisher
+    np <- if (r$code == 2L) r$wo - 1L else length(r$warn)
+    for (j in seq_len(np)) {
+      if (bitwAnd(r$warn[j], 1L)) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"),
+                                              quote(stats::cor(x, y, method = "kendall")))
+      if (bitwAnd(r$warn[j], 2L)) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"), quote(stats::cor(x, y)))
+    }
+    if (r$code == 2L) td_fun(x, y)
+    stats::setNames(r$out, rep(mn, length(r$out) / 5))
   }
   h <- stats_of(hist)
-  paths <- utils::head(boot$paths, max_paths)
-  P <- vapply(paths, function(p) { L <- diff(log(p[, cfg$index_names, drop = FALSE])); stats_of(L) }, numeric(length(h)))
+  # seit 1.6.7 gleichmaessig ueber alle Pfade (Regel 1; bis 1.6.6 die ersten max_paths, bei ESS nur kurze Bloecke)
+  paths <- boot$paths[.Call(C_sl_dep_path_pick, as.double(length(boot$paths)), as.double(max_paths), 1L)]
+  P <- vapply(paths, function(p) {
+    L <- as.matrix(p[, cfg$index_names, drop = FALSE]); nl <- max(nrow(L) - 1L, 0L)
+    stats_of(matrix(.dep_rv(6, L, c(nrow(L), ncol(L), 1), nl * ncol(L)), nl, ncol(L)))
+  }, numeric(length(h)))
   if (!is.matrix(P)) P <- matrix(P, nrow = length(h))
+  sm <- .Call(C_sl_dep_paths_sum, P, as.double(h))
   pr <- utils::combn(cfg$index_names, 2, paste, collapse = " ~ ")
-  data.frame(pair = rep(pr, each = 5), metric = rep(c("kendall", "pearson", "lambda_lower", "lambda_upper", "exceed_lower"), length(pr)),
-             historical = h, median = apply(P, 1, stats::median, na.rm = TRUE),
-             p05 = apply(P, 1, stats::quantile, 0.05, na.rm = TRUE), p95 = apply(P, 1, stats::quantile, 0.95, na.rm = TRUE),
-             percentile = vapply(seq_along(h), function(i) mean(P[i, ] <= h[i], na.rm = TRUE), 0),
+  data.frame(pair = rep(pr, each = 5), metric = rep(mn, length(pr)),
+             historical = h, median = sm[, 1L], p05 = sm[, 2L], p95 = sm[, 3L], percentile = sm[, 4L],
              row.names = NULL, stringsAsFactors = FALSE)
 }
 
@@ -1727,7 +1735,13 @@ dependence_validate <- function(boot, data, agg = 5L, q = 0.10, max_paths = 200L
 #' dann nur aus Bloecken dieses Regimes (inklusive der mitgezogenen
 #' Zusatzreihen wie Zinsen). Die Episoden werden ohne Trennung
 #' aneinandergehaengt; Bootstrap-Bloecke koennen daher ueber
-#' Episodengrenzen hinwegreichen.
+#' Episodengrenzen hinwegreichen. Seit 1.7.0 werten Funktionen mit Kurs-Eingabe das Attribut
+#' \code{episodes} aus: Renditen ueber eine Nahtstelle zwischen zwei Episoden (aus zwei weit
+#' auseinanderliegenden Kursen) entfallen, mit Hinweis ([bootstrap()] und [bootstrap_study()] mit
+#' \code{bootstrap_config(input = "prices")}, [dependence_analysis()], [tail_regression()],
+#' [tail_covar()], [regime_hmm()], die Szenario- und Optimierungsfunktionen auf Kursen,
+#' [portfolio_returns()], [bootstrap_pooled()]). Das Attribut gilt nur, solange es zur Tabelle passt
+#' (Summe der Laengen = Zeilen).
 #'
 #' @param data data.frame, eine Zeile je Beobachtung (fuer [bootstrap()]
 #'   typischerweise Tage mit Brutto-Renditen wie 1.002 und Zusatzreihen).
@@ -1765,19 +1779,40 @@ regime_subset <- function(data, condition, min_run = 1L) {
   # seit 1.6.4 Text nur im gemeinsamen RExpr-Umfang wie tactical_rules und view_prob (59, 72;
   # bis 1.6.3 eval(parse()) im vollen Umfang von R); eine Funktion von data ist auch in R erlaubt
   cond <- if (is.character(condition)) { chk_text1(condition, fn, "condition"); rx <- .e5_rexpr_env(parent.frame())
-                                         eval(.e5_rexpr_parse(condition), .sp_rexpr_data(data, rx), rx) }
+                                         .regel_fang(eval(.e5_rexpr_parse(condition), .sp_rexpr_data(data, rx), rx), fn, condition) }
           else if (is.function(condition)) condition(data)
           else condition
   cond <- .e4_cond(cond, fn)
   if (length(cond) != nrow(data)) stop(chk_msg("c.m_regime_subset"))
-  r <- rle(cond); ends <- cumsum(r$lengths); starts <- ends - r$lengths + 1L
-  keep <- r$values & r$lengths >= min_run
-  if (!any(keep)) stop(chk_msg("c.m_regime_subset_2"))
-  rows <- unlist(Map(seq.int, starts[keep], ends[keep]))
+  # Laeufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.6.7, op 58 Art 7; bis 1.6.6 rle)
+  nc <- length(cond)
+  ro <- .dep_rv(7, cond, min_run, 1L + 3L * nc)
+  m <- ro[1L]
+  if (m == 0) stop(chk_msg("c.m_regime_subset_2"))
+  ep <- data.frame(start = as.integer(ro[1L + seq_len(m)]), end = as.integer(ro[1L + nc + seq_len(m)]),
+                   length = as.integer(ro[1L + 2L * nc + seq_len(m)]))
+  rows <- unlist(Map(seq.int, ep$start, ep$end))
   out <- data[rows, , drop = FALSE]
-  ep <- data.frame(start = starts[keep], end = ends[keep], length = r$lengths[keep])
   if ("date" %in% names(data)) { d <- .to_date(data$date, "regime_subset: data$date")
                                  ep$start_date <- d[ep$start]; ep$end_date <- d[ep$end] }
   attr(out, "episodes") <- ep
   out
+}
+
+# Episode je Zeile aus dem Attribut episodes von regime_subset() (seit 1.6.7; Funktionen mit Kurs-Eingabe lassen
+# Renditen ueber die Nahtstellen weg): Nummer der Episode je Zeile, wenn das Attribut zur Tabelle passt (mindestens zwei
+# Episoden, Laengen ganze Zahlen >= 1 mit Summe nrow(data)), sonst NULL
+.sl_abschnitt <- function(data) {
+  ep <- attr(data, "episodes")
+  if (!is.data.frame(ep) || !"length" %in% names(ep) || nrow(ep) < 2L) return(NULL)
+  l <- ep$length
+  if (!is.numeric(l) || anyNA(l) || any(l < 1) || any(l != trunc(l)) || sum(l) != NROW(data)) return(NULL)
+  rep.int(seq_along(l), l)
+}
+# Nahtstellen der Episoden (TRUE: hier beginnt eine andere Episode als in der Vorzeile) mit Hinweis; NULL ohne Episoden
+.sl_grenze <- function(ab) {
+  if (is.null(ab) || length(ab) < 2L) return(NULL)
+  g <- c(FALSE, ab[-1L] != ab[-length(ab)])
+  message(chk_msg("kal.episoden", length(unique(ab)), sum(g)))
+  g
 }

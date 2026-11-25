@@ -25,7 +25,8 @@ from ._pruefen import (chk_bool1, chk_choice, chk_cols, chk_df, chk_fmt, chk_int
                        chk_scalar, chk_stop)
 from ._util import _message
 from .data_prep import _as_numeric, _days, _e5_data_dates, _e5_names, _e5_numcols
-from .signals import _isna1, _sig_win, _sig_x
+from .signals import _isna1, _sig_win, _sig_x, _tsp_rv
+from ._signals_core import research_vec as _rvec   # seit 1.6.7 (op 65)
 
 __all__ = ["indicator_adx", "indicator_aroon", "indicator_atr", "indicator_bands", "indicator_cci",
            "indicator_connors_rsi", "indicator_correlation", "indicator_distance", "indicator_drawdown",
@@ -35,6 +36,8 @@ __all__ = ["indicator_adx", "indicator_aroon", "indicator_atr", "indicator_bands
            "indicator_tsi", "indicator_volatility", "series_trading_days"]
 
 _MASK = {"vektor": 0, "auto": 1, "filled": 2, "all": 3}
+# Zusatzregeln der Handelstage (seit 1.6.7, Bits; trading_mask): Handelstag nur mit Wert bzw. nur mit positivem Wert
+_HANDEL = {"keine": 0, "wert": 1, "positiv": 2}
 _TD = ("auto", "filled", "all")
 
 
@@ -53,56 +56,95 @@ def _filled(data, col, day=None):
     if col not in [str(c) for c in f.columns]:
         if day is None or len(day) != len(data) or not len(data):
             return None
-        dv = np.asarray(day, dtype=np.float64)
-        with np.errstate(invalid="ignore"):
-            w = np.mod(np.floor(dv) + 4, 7)                  # 0 Sonntag … 6 Samstag
-        ok = ~np.isnan(w)
-        v = (ok & ((w == 0) | (w == 6))) if bool(np.any(w[ok] == 0)) else np.zeros(len(dv), dtype=bool)
-        return v.view(_Ergaenzt)
+        # Wochentag (floor(day) + 4) %% 7 (0 Sonntag … 6 Samstag) seit 1.6.7 im Kern (research_vec op 65 Art 1)
+        dv = np.asarray(day, dtype=np.float64).ravel()
+        return _rvec(65, dv, [1.0], dv.size).astype(bool).view(_Ergaenzt)
     v = f[col]
     if v.dtype != bool:
         return None
     return v.to_numpy(dtype=bool)
 
 
+def _stufe_x(data, col, xv):
+    """Seit 1.6.7 Rolle "stufe" (``series_roles``): Werte mit dem Vorwert in Lücken (davor NA; Kern sl_kal_spalte),
+    sonst None (R ``.ind_spalte_maske``)."""
+    from .data_prep import _rolle
+    if _rolle(data, col) != "stufe":
+        return None
+    from ._util import _kal_spalte
+    return _kal_spalte(xv, 2, 1)
+
+
 def _spalte_maske(fn, col, xv, data, day, trading_days):
     """Handelstage einer Spalte einer Tabelle mit den Hinweisen der Stufen (R ``.ind_spalte_maske``): Rückgabe
-    (Maske, Zähler, ppy)."""
+    (Maske, Zähler, ppy). Seit 1.6.7 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert", in
+    allen Modi), mit Hinweis (Zeilen nach dem ersten Wert); eine Spalte mit der Rolle "stufe" zählt an allen Zeilen
+    mit Wert (Vorwert in Lücken, ``_stufe_x``), unabhängig von ``trading_days``, ohne Hinweise."""
+    from .data_prep import _rolle
+    xs = _stufe_x(data, col, xv)
+    if xs is not None:
+        return _mask(xs, None, day, _MASK["all"], _HANDEL["wert"])
     f = _filled(data, col, day if trading_days == "auto" else None)
     if trading_days == "filled" and f is None:
         chk_stop("i1a.filled_fehlt", fn, col)
-    mask, cn, ppy = _mask(xv, None if trading_days == "all" else f, day, _MASK[trading_days])
+    mask, cn, ppy = _mask(xv, None if trading_days == "all" else f, day, _MASK[trading_days], _HANDEL["wert"])
     if cn[0] > 0:
         _message(chk_msg("bs.hinweis_filled_spalte" if isinstance(f, _Ergaenzt) else "i1a.hinweis_filled", fn, col,
                          cn[0]))
     if cn[1] > 0:
         _message(chk_msg("i1a.hinweis_wochenende", fn, col, cn[1]))
     if cn[2] > 0:
-        _hinweis_werktage(fn, col, cn[2], day)
+        _hinweis_werktage(fn, col, cn[2], day, _rolle(data, col) is None)
+    if cn[5] > 0:
+        _message(chk_msg("i1a.hinweis_ohne_kurs", fn, col, cn[5]))
     return mask, cn, ppy
 
 
-def _hinweis_werktage(fn, col, k, day):
+def _hinweis_werktage(fn, col, k, day, ruhig=True):
     """Hinweis zu Werktagen mit unverändertem Kurs (Stufe 3; R ``.ind_hinweis_werktage``): seit 1.6.6 bei mehr als 5 %
-    der Werktage ein eigener Hinweis auf eine ruhige Reihe."""
-    w = np.mod(np.floor(np.asarray(day, dtype=np.float64)) + 4, 7)
-    nw = int(np.count_nonzero((w >= 1) & (w <= 5)))
-    if 20 * k > nw:
-        _message(chk_msg("bs.hinweis_ruhig", fn, col, k, nw))
+    der Werktage ein eigener Hinweis auf eine ruhige Reihe (seit 1.6.7 mit ``series_roles()``, nur für eine Spalte
+    ohne Rolle: ``ruhig``)."""
+    h = _tsp_rv(1, day, [0, k, 0, 0], 3)   # seit 1.6.7 Werktage und Bedingung im Kern (op 62 Art 1 wie in signals)
+    if ruhig and h[0] == 1:
+        _message(chk_msg("bs.hinweis_ruhig", fn, col, k, int(h[1])))
     else:
         _message(chk_msg("i1a.hinweis_wiederholt", fn, col, k))
 
 
-def _mask(x, filled, day, mode):
-    """Handelstage aus dem Kern: (Maske int32 bzw. ``None`` bei mode 0 = Vektor, Zähler, ppy)."""
+def _mask(x, filled, day, mode, regel=0):
+    """Handelstage aus dem Kern: (Maske int32 bzw. ``None`` bei mode 0 = Vektor ohne Regel, Zähler, ppy); seit 1.6.7
+    ``regel`` (Bits aus ``_HANDEL``)."""
     m = x.size
-    mask = None if mode == _MASK["vektor"] else np.empty(m, dtype=np.int32)
-    cnt = np.empty(5)
+    mask = None if mode == _MASK["vektor"] and not regel else np.empty(m, dtype=np.int32)
+    cnt = np.empty(6)   # seit 1.6.7 sechs Zähler (dazu Zeilen ohne Wert, Regel "nur mit Wert")
     ppy = np.empty(1)
     _ext.ind_mask(np.ascontiguousarray(x, dtype=np.float64),
                   None if filled is None else np.ascontiguousarray(filled, dtype=np.int32),
-                  None if day is None else np.ascontiguousarray(day, dtype=np.float64), mode, mask, cnt, ppy)
+                  None if day is None else np.ascontiguousarray(day, dtype=np.float64), mode, int(regel), mask, cnt,
+                  ppy)
     return mask, [int(c) for c in cnt], float(ppy[0])
+
+
+def _mask_gemeinsam(n, X, filled, day, mode, regel=0):
+    """Gemeinsame Handelstage mehrerer Spalten aus dem Kern (seit 1.6.7; R ``.ind_mask_gemeinsam``): ``X`` Liste der
+    Werte je Spalte oder ``None`` (nur Modus "filled"/"all" ohne Regel), ``filled`` Liste je Spalte (``None`` = ohne
+    filled; Werte wie ``bool``); Modus "filled": eine Spalte ohne filled zählt überall. Ergebnis bool (n)."""
+    n, k = int(n), len(filled)
+    Xa = None
+    if X is not None:
+        Xa = np.empty((k, n))
+        for j, x in enumerate(X):
+            Xa[j] = x
+    F = np.zeros((k, n), dtype=np.int32)
+    hat = np.zeros(k, dtype=np.int32)
+    for j, f in enumerate(filled):
+        if f is not None:
+            hat[j] = 1
+            F[j] = np.asarray(f, dtype=bool)
+    mask = np.empty(n, dtype=np.int32)
+    _ext.ind_mask_gemeinsam(Xa, k, F, hat, None if day is None else np.ascontiguousarray(day, dtype=np.float64),
+                            int(mode), int(regel), mask)
+    return mask != 0
 
 
 def _run(fam, mid, x, mask, day, par, nout, k=1):
@@ -117,6 +159,27 @@ def _run(fam, mid, x, mask, day, par, nout, k=1):
                      None if day is None else np.ascontiguousarray(day, dtype=np.float64),
                      np.asarray(par, dtype=np.float64), nout, out, info)
     return out.reshape((nout, m)).T, info
+
+
+def _sig_cond(x, mask, n, ppy, threshold, band, lag):
+    """Signale von ``signal_volatility`` aus dem Kern (seit 1.6.7, ``core/indicator_signal.h``; R ``C_sig_cond``):
+    ``x`` Kurse, ``mask`` Handelstage oder ``None`` (alle Zeilen), ``ppy`` NaN = Standard der Vektorform."""
+    x = np.ascontiguousarray(x, dtype=np.float64)
+    buy = np.empty(x.size, dtype=np.int32)
+    sell = np.empty(x.size, dtype=np.int32)
+    nf = _ext.sig_cond(x, None if mask is None else np.ascontiguousarray(mask, dtype=np.int32), int(n), float(ppy),
+                       float(threshold), float(band), int(lag), 1.0, buy, sell)   # Gleichstandsregel (seit 1.6.7)
+    # seit 1.6.7 dritter Wert: Zahl der fehlenden Renditen (ihre Fenster ergeben kein Signal)
+    return {"buy": buy != 0, "sell": sell != 0}, int(nf)
+
+
+def _rotvol(x, mask, n):
+    """Schwankung einer Anlage für die Rotation aus dem Kern (seit 1.6.7; R ``C_ind_rotvol``): (vol, Zahl der Kurse < 0)."""
+    x = np.ascontiguousarray(x, dtype=np.float64)
+    vol = np.empty(x.size)
+    neg = np.empty(1)
+    _ext.ind_rotvol(x, None if mask is None else np.ascontiguousarray(mask, dtype=np.int32), int(n), vol, neg)
+    return vol, int(neg[0])
 
 
 def _arg(v, A, j, fn, a):
@@ -357,8 +420,10 @@ def _ind_call(fn, x, wahl, vals, trading=None, data=None, columns=None, trading_
             mask = _logical(trading, xv.size)
             if mask is None:
                 chk_stop("i1a.trading", fn)
+        # seit 1.6.7 ohne ppy der gemeinsame Standard der Vektorform 252 mit Hinweis (bis 1.6.6 Fehler)
         if mit_ppy:
-            chk_stop("i1a.ppy_fehlt", fn)
+            par[sp["args"]["ppy"]["platz"] - 1] = 252.0
+            _message(chk_msg("kal.ppy_vektor", fn))
         if mit_log:
             _positiv(xv, fn, "x")
             for a, yv in reihen.items():
@@ -369,9 +434,9 @@ def _ind_call(fn, x, wahl, vals, trading=None, data=None, columns=None, trading_
             _positiv_i2(xv, fn, "x")
         if trading is None and trading_days == "auto":
             _, cn, _ = _mask(xv, None, None, _MASK["vektor"])
-            w = cn[4]
-            if w >= 4 and 5 * cn[3] >= 4 * w:
-                _message(chk_msg("i1a.hinweis_muster", fn, cn[3], w))
+            h = _tsp_rv(1, [], [1, 0, cn[3], cn[4]], 3)   # Bedingung seit 1.6.7 im Kern (op 62 Art 1 wie in signals)
+            if h[0] == 1:
+                _message(chk_msg("i1a.hinweis_muster", fn, cn[3], cn[4]))
         if mask is not None and k > 1:
             mask = np.tile(mask, k)
         out, info = _run(fam, mid, np.concatenate([xv] + list(reihen.values())) if reihen else xv, mask, None, par,
@@ -384,27 +449,33 @@ def _ind_call(fn, x, wahl, vals, trading=None, data=None, columns=None, trading_
             return out[:, 0]
         return pd.DataFrame({k: out[:, i] for i, k in enumerate(aus)})
     # Tabelle: je Spalte Maske (Stufen mit Hinweisen), Rechnung, Ausgabe mit attrs["filled"]
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    from .data_prep import _sl_sort_rows, _sl_zurueck
+    data, _o = _sl_sort_rows(data, fn)
     if sp["eingabe"] == "multi":                         # seit 1.6.6
-        return _i3c._multi(fn, sp, j, par, data, columns, trading_days)
+        return _sl_zurueck(_i3c._multi(fn, sp, j, par, data, columns, trading_days), _o)
     nr = len(data)
     day = _days(_e5_data_dates(data, fn, fn + ": data$date")) if nr else np.empty(0)
     res = {"date": data["date"].to_numpy()}
     fl = {}
 
     def maske(col):
-        xv = _as_numeric(data[col])
-        mask, _, ppy = _spalte_maske(fn, col, xv, data, day, trading_days)
-        return xv, mask, ppy
+        roh = _as_numeric(data[col])
+        mask, _, ppy = _spalte_maske(fn, col, roh, data, day, trading_days)
+        xs = _stufe_x(data, col, roh)
+        return (roh if xs is None else xs), mask, ppy, xs is not None, roh
 
     # zweite Reihe (y): Spalte von data, Maske und Hinweise einmal vor den Kursspalten; Handelstage = Schnitt (A4)
     ry = []
+    rst = []
     for cy in reihen.values():
-        yv, ym, _ = maske(cy)
+        yv, ym, _, ys, yroh = maske(cy)
         if mit_log:
             _positiv(yv, fn, cy, spalte=True)
         ry.append((yv, ym))
+        rst.append((ys, yroh))
     for col in columns:
-        xv, mask, ppy = maske(col)
+        xv, mask, ppy, stufe, roh = maske(col)
         if mit_log:
             _positiv(xv, fn, col, spalte=True)
         if kurs is not None:
@@ -416,7 +487,22 @@ def _ind_call(fn, x, wahl, vals, trading=None, data=None, columns=None, trading_
         hd = mask != 0
         for _, ym in ry:
             hd = hd & (ym != 0)
-        if ry:
+        # seit 1.6.7: Spalte (und zweite Reihen) mit Rolle "stufe": Fenster in Kalendertagen über das Kalenderraster
+        # des Kerns (sl_kal_raster; Wert gilt bis zum nächsten), Ergebnis an den Rastertagen der Zeilen (R .ind_call)
+        rr = None
+        if stufe and all(ys for ys, _ in rst) and nr:
+            from ._util import _kal_raster
+            rr = _kal_raster(day, [roh] + [yr for _, yr in rst])
+        if rr is not None:
+            zl, XG, dg = rr
+            mg = [_mask(v, None, dg, _MASK["all"], _HANDEL["wert"])[0] for v in XG]
+            out, info = _run(fam, mid, np.concatenate(XG), np.concatenate(mg), dg, par, len(aus), k)
+            out = out[zl, :]
+            hd = mg[0] != 0
+            for m_ in mg[1:]:
+                hd = hd & (m_ != 0)
+            hd = hd[zl]
+        elif ry:
             out, info = _run(fam, mid, np.concatenate([xv] + [yv for yv, _ in ry]),
                              np.concatenate([mask] + [ym for _, ym in ry]), day, par, len(aus), k)
         else:
@@ -431,7 +517,7 @@ def _ind_call(fn, x, wahl, vals, trading=None, data=None, columns=None, trading_
             fl[kk] = ~hd
     df = pd.DataFrame(res)
     df.attrs["filled"] = pd.DataFrame(fl)
-    return df
+    return _sl_zurueck(df, _o)
 
 
 def indicator_ma(x=None, *, n=None,
@@ -462,44 +548,95 @@ def indicator_ma(x=None, *, n=None,
     ``True`` = Handelstag, z. B. aus :func:`series_trading_days`), oder eine Tabelle (``x`` oder ``data``,
     ``DataFrame`` mit ``date``) mit ``columns`` (Pflicht) und ``trading_days`` (``"auto"``: Attribut ``filled``,
     sonst bei Kalendertagsdaten, d. h. mit Sonntagszeilen, Wochenend- und Werktage mit unverändertem Kurs; ohne
-    Sonntagszeilen, auch mit Samstagen, alle Zeilen; ``"filled"``; ``"all"``).
-    Rechnung nur auf Handelstagen, an den übrigen Zeilen der Vorwert; jeder nicht endliche Wert beendet einen
-    Abschnitt (NA), danach läuft die Rechnung neu an. Ergebnis: ``numpy``-Vektor bzw. ``DataFrame`` mit ``date``
+    Sonntagszeilen, auch mit Samstagen, alle Zeilen; ``"filled"``; ``"all"``). Seit 1.7.0 ist bei einer Tabelle in
+    allen drei Fällen eine Zeile ohne Kurs (NA, NaN) kein Handelstag (etwa der eigene Feiertag einer Börse in einer
+    Tabelle über mehrere Börsenkalender), mit Hinweis auf Spalte und Zahl dieser Zeilen nach dem ersten Kurs.
+    Seit 1.7.0 zählt eine Spalte mit der Rolle ``"stufe"`` (``series_roles``, z. B. ein Zins) unabhängig von
+    ``trading_days`` alle Kalendertage: der Wert gilt bis zum nächsten (auch zwischen den Zeilen einer
+    Handelstagstabelle und in Zeilen ohne Wert), Fenster zählen Kalendertage (gerechnet auf allen Kalendertagen von
+    der ersten bis zur letzten Zeile, Ergebnis an den Zeilen; ebenso, wenn eine zweite Reihe ``y`` dieselbe Rolle
+    hat), ohne Hinweise zu Handelstagen. Zusammen mit einer Kursspalte ohne diese Rolle (``y``) zählen deren
+    Handelstage.
+    Rechnung nur auf Handelstagen, an den übrigen Zeilen der Vorwert; bei einem Vektor beendet jeder nicht endliche
+    Wert einen Abschnitt (NA), bei einer Tabelle ``inf`` und ``-inf``; danach läuft die Rechnung neu an. Ergebnis:
+    ``numpy``-Vektor bzw. ``DataFrame`` mit ``date``
     und einer Spalte je Kursspalte, ``attrs["filled"]`` = keine Handelstage. Hinweise kommen bei einem Vektor ohne
     ``trading``, der nach Kalendertagsdaten aussieht (mindestens 4 Wochen, in
     mindestens 80 % davon zwei unveränderte Kurse im Wochenrhythmus); bei einer Tabelle je Stufe mit der Zahl der
     Zeilen,
     bei Werktagen mit unverändertem Kurs über 5 % der Werktage als Hinweis auf eine ruhige Reihe (Zins, Geldmarkt,
-    gerundeter Kurs).
+    gerundeter Kurs; seit 1.7.0 mit Verweis auf :func:`series_roles`, nur für eine Spalte ohne Rolle).
+
+    .. indikatoren.tsv: Beginn Argumente indicator_ma
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse ``d["spx"]``) oder eine Tabelle (dann wie ``data``).
+        n: Fenster in Handelstagen (ganze Zahl ≥ 1); Standard je Methode siehe Tabelle unten. Bei ``"ema"`` bestimmt
+            ``n`` das Gewicht a = 2/(n+1); mit ``lambda`` nur noch den Start (Mittel der ersten ``n`` Werte).
+        method: ``"sma"`` (einfaches Mittel, Standard), ``"wma"`` (linear gewichtet), ``"alma"`` (Arnaud Legoux),
+            ``"ema"`` (exponentiell), ``"wilder"`` (Glättung nach Wilder, Gewicht 1/n), ``"dema"``, ``"tema"`` (Mulloy),
+            ``"tillson_gd"`` (Tillsons Generalized DEMA), ``"tillson"`` (Tillsons T3), ``"hma"`` (Hull), ``"zlema"``
+            (Zero-Lag-EMA) oder ``"median"`` (gleitender Median, wie ``indicator_quantile`` mit ``stat = "median"``).
+        lambda: Nur ``"ema"``: Gewicht des Vorwerts 0 < λ < 1 (RiskMetrics: y_t = (1-λ) x_t + λ y_t-1); ``None``
+            (Standard): Gewicht aus ``n``.
+        start: Methoden mit EMA (``"ema"``, ``"wilder"``, ``"dema"``, ``"tema"``, ``"tillson_gd"``, ``"tillson"``,
+            ``"zlema"``): ``"sma"`` (Standard; jede EMA startet mit dem Mittel der ersten ``n`` gültigen Werte ihrer
+            Eingabe, davor ``NA``) oder ``"first"`` (mit ihrem ersten Wert). Mit ``lambda`` und ``start = "first"``
+            entfällt ``n`` (auch sein Standard). ``zlema_form = "fractional_lag"`` startet nur mit ``"sma"``.
+        v: Nur ``"tillson_gd"`` (Standard 1, TTR; dann gleich ``"dema"``) und ``"tillson"`` (Standard 0,7, Tillson):
+            Volumenfaktor, jede endliche Zahl (üblich 0 bis 1).
+        offset, sigma: Nur ``"alma"``: Lage des Gewichtsgipfels 0 ≤ ``offset`` ≤ 1 (Standard 0,85) und Schärfe
+            ``sigma`` > 0 (Standard 6), beide nach Legoux und Kouzis-Loukas.
+        zlema_form: Nur ``"zlema"``: ``"integer_lag"`` (Standard) oder ``"fractional_lag"`` (Form von TTR), siehe
+            Details.
+        trading: Nur Vektor: logischer Vektor gleicher Länge (ohne ``NA``), ``True`` = Handelstag; z. B. aus
+            ``series_trading_days``. ``None`` (Standard): alle Zeilen sind Handelstage.
+        data: Tabelle (``data.frame``) mit Datumsspalte ``date`` und Kursspalten; statt ``x``.
+        columns: Nur mit Tabelle (Pflicht): Namen der Kursspalten.
+        trading_days: Nur mit Tabelle: ``"auto"`` (Standard), ``"filled"`` oder ``"all"`` (siehe Abschnitt
+            Handelstage).
+    .. indikatoren.tsv: Ende Argumente indicator_ma
 
     Standards je Methode (Wert des Erfinders, sonst TTR, sonst TA-Lib;
     ohne alle drei Pflicht):
 
     .. indikatoren.tsv: Beginn indicator_ma
     method        n                       lambda  start                      v               offset           sigma         zlema_form                         Quelle
-    ------------  ----------------------  ------  -------------------------  --------------  ---------------  ------------  ---------------------------------  ------------------------------------------------------
-    "sma"         10 (TTR)                –       –                          –               –                –             –                                  Katalog §5.A; Bestand roll_mean_core
-    "wma"         10 (TTR)                –       –                          –               –                –             –                                  Katalog §5.A
+    ------------  ----------------------  ------  -------------------------  --------------  ---------------  ------------  ---------------------------------  ---------------------------------------
+    "sma"         10 (TTR)                –       –                          –               –                –             –                                  Bestand roll_mean_core
+    "wma"         10 (TTR)                –       –                          –               –                –             –                                  –
     "alma"        9 (Erfinder)            –       –                          –               0.85 (Erfinder)  6 (Erfinder)  –                                  Legoux & Kouzis-Loukas 2009
-    "ema"         10 (TTR)                None    "sma" (eigene Festlegung)  –               –                –             –                                  Katalog §5.A (Rechenfolge wie signal_ema)
-    "wilder"      10 (TTR)                –       "sma" (eigene Festlegung)  –               –                –             –                                  Wilder 1978 (Katalog §5.A); = ema mit lambda = 1 − 1/n
+    "ema"         10 (TTR)                None    "sma" (eigene Festlegung)  –               –                –             –                                  Rechenfolge wie signal_ema
+    "wilder"      10 (TTR)                –       "sma" (eigene Festlegung)  –               –                –             –                                  Wilder 1978; = ema mit lambda = 1 − 1/n
     "dema"        10 (TTR)                –       "sma" (eigene Festlegung)  –               –                –             –                                  Mulloy 1994
     "tema"        30 (TA-Lib)             –       "sma" (eigene Festlegung)  –               –                –             –                                  Mulloy 1994
     "tillson_gd"  10 (TTR)                –       "sma" (eigene Festlegung)  1 (TTR)         –                –             –                                  Tillson 1998
-    "tillson"     5 (Erfinder)            –       "sma" (eigene Festlegung)  0.7 (Erfinder)  –                –             –                                  Tillson 1998 (Koeffizientenform, Formelblatt §1.25)
+    "tillson"     5 (Erfinder)            –       "sma" (eigene Festlegung)  0.7 (Erfinder)  –                –             –                                  Tillson 1998 (Koeffizientenform)
     "hma"         20 (TTR)                –       –                          –               –                –             –                                  Hull 2005
-    "zlema"       10 (eigene Festlegung)  –       "sma" (eigene Festlegung)  –               –                –             "integer_lag" (eigene Festlegung)  Formelblatt §1.26
-    "median"      10 (TTR)                –       –                          –               –                –             –                                  Skizze §1 #5 (Kernweg von indicator_quantile)
+    "zlema"       10 (eigene Festlegung)  –       "sma" (eigene Festlegung)  –               –                –             "integer_lag" (eigene Festlegung)  –
+    "median"      10 (TTR)                –       –                          –               –                –             –                                  Kernweg von indicator_quantile
 
     Bereiche: n: ganze Zahl ≥ 1 (sma, wma, alma, ema, wilder, dema, tema, tillson_gd, tillson, zlema, median); ganze Zahl ≥ 2 (hma); lambda: Zahl > 0 und < 1; start: einer von "sma", "first"; v: Zahl; offset: Zahl ≥ 0 und ≤ 1; sigma: Zahl > 0; zlema_form: einer von "integer_lag", "fractional_lag".
     .. indikatoren.tsv: Ende indicator_ma
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_ma
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = 100 * np.cumprod(1 + np.array([0, 0.01, -0.02, 0.015, 0.005, -0.01, 0.02, 0.01]))
+        print(simlev.indicator_ma(x, n=3))
+        print(simlev.indicator_ma(x, n=3, method="wilder"))
+        print(simlev.indicator_ma(x, n=4, method="hma"))
+        d = pd.DataFrame({"date": pd.date_range("2024-01-01", periods=8), "spx": x})
+        print(simlev.indicator_ma(d, columns="spx", n=3, method="ema"))
+    .. indikatoren.tsv: Ende Beispiel indicator_ma
 
     Laufzeit: Die meisten Kerne rechnen je Zeile in fester Zeit (gleitende Summe und Mittel, EMA-Arten, Minimum
     und Maximum über eine monotone Schlange, Quantile in O(log n)). Einige Kennzahlen rechnen jedes Fenster neu, ihr
     Aufwand wächst mit Zeilen mal Fenster: ``indicator_ma`` mit ``"wma"``, ``"hma"`` und ``"alma"``,
     ``indicator_rolling`` mit
     ``"var"``, ``"sd"`` und ``"zscore"``, ``indicator_sharpe``, ``indicator_variance_ratio``, ``indicator_drawdown`` mit
-    ``"max"`` und ``"ulcer"``, ``indicator_regression``, ``indicator_cci`` und ``indicator_cog``. Das ist gewollt: So
+    ``"max"`` und ``"ulcer"``, ``indicator_regression``, ``indicator_correlation``, ``indicator_volatility`` mit
+    ``"close"``, ``indicator_bands`` mit ``"bollinger"``, ``indicator_cci`` und ``indicator_cog``. Das ist gewollt: So
     summieren sich keine Rundungsfehler über die Reihe auf, und ein konstantes Fenster ergibt z. B. genau die Streuung 0
     (zwei Durchgänge je Fenster). Zehn Jahre Tagesdaten (2 520 Zeilen) mit ``n = 252`` kosten 1 bis 5 ms je Reihe; bei
     100 000 Zeilen und ``n = 2500`` sind es bis rund 2 s (z. B. ``indicator_sharpe`` 1,9 s,
@@ -534,6 +671,21 @@ def indicator_rolling(x=None, *, n=None, stat=None, sample=None, cumulative=None
     Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei :func:`indicator_ma`. Bei ``"var"``, ``"sd"`` und
     ``"zscore"`` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei :func:`indicator_ma`).
 
+    .. indikatoren.tsv: Beginn Argumente indicator_rolling
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``); beliebige Reihen, auch negative Werte.
+        n: Fenster in Handelstagen (ganze Zahl ≥ 1, bei ``"var"``, ``"sd"``, ``"zscore"`` ≥ 2); Standard 10 (TTR),
+            bei ``"zscore"`` Pflicht. Mit ``cumulative = True`` die Zahl der Werte, ab der ein Ergebnis steht.
+        stat: Pflicht: ``"sum"``, ``"mean"``, ``"min"``, ``"max"``, ``"range"`` (Maximum minus Minimum), ``"var"``,
+            ``"sd"``, ``"zscore"`` ((x_t - x̄)/s) oder ``"wilder_sum"``.
+        sample: Nur ``"var"``, ``"sd"`` (Standard ``True``, TTR) und ``"zscore"`` (Pflicht): ``True`` = Stichprobe
+            (Teiler n-1), ``False`` = Population (Teiler n).
+        cumulative: Nur ``"sum"``, ``"mean"``, ``"min"``, ``"max"``: ``True`` = laufend über alle bisherigen
+            Handelstage mit endlichem Wert (wachsendes Fenster); ``None`` (Standard) bzw. ``False`` = gleitendes
+            Fenster.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_rolling
+
     Standards je Statistik (Wert des Erfinders, sonst TTR, sonst TA-Lib;
     ohne alle drei Pflicht):
 
@@ -552,6 +704,18 @@ def indicator_rolling(x=None, *, n=None, stat=None, sample=None, cumulative=None
 
     Bereiche: n: ganze Zahl ≥ 1 (sum, mean, min, max, range, wilder_sum); ganze Zahl ≥ 2 (var, sd, zscore); sample: True oder False; cumulative: True oder False.
     .. indikatoren.tsv: Ende indicator_rolling
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_rolling
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([1, 3, 2, 5, 4, np.nan, 6, 8, 7])
+        print(simlev.indicator_rolling(x, n=3, stat="mean"))
+        print(simlev.indicator_rolling(x, n=3, stat="max"))
+        print(simlev.indicator_rolling(x, n=3, stat="var", sample=True))
+        print(simlev.indicator_rolling(x, n=3, stat="zscore", sample=True))
+        print(simlev.indicator_rolling(x, n=2, stat="max", cumulative=True))
+    .. indikatoren.tsv: Ende Beispiel indicator_rolling
     """
     return _ind_call("indicator_rolling", x, stat, {"n": n, "sample": sample, "cumulative": cumulative},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -570,6 +734,20 @@ def indicator_quantile(x=None, *, n=None, stat=None, prob=None, constant=None, t
     ``n`` Werte davor, wie Connors). Ordnungsstruktur (Fenwick-Baum über die Ränge), je Schritt O(log m); ``-0`` und
     ``+0`` gelten als gleich. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_quantile
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``); beliebige Reihen, auch negative Werte.
+        n: Fenster in Handelstagen (ganze Zahl ≥ 1); Standard je Statistik siehe Tabelle.
+        stat: Pflicht: ``"median"``, ``"quantile"``, ``"mad"`` oder ``"percent_rank"``.
+        prob: Nur ``"quantile"``: Wahrscheinlichkeit 0 ≤ p ≤ 1 (Standard 0,5, TA-Lib).
+        constant: Nur ``"mad"``: Faktor > 0 (Standard 1,4826 wie R ``mad()`` und TTR).
+        ties: Nur ``"percent_rank"``: ``"half"`` (Standard; gleiche Werte zählen halb) oder ``"below"`` (nur echt
+            kleinere zählen, wie Connors).
+        current: Nur ``"percent_rank"``: ``"include"`` (Standard; Fenster der letzten ``n`` Werte mit dem aktuellen)
+            oder ``"exclude"`` (die ``n`` Werte davor, wie Connors).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_quantile
+
     Standards je Statistik (Wert des Erfinders, sonst TTR, sonst TA-Lib;
     ohne alle drei Pflicht):
 
@@ -583,6 +761,18 @@ def indicator_quantile(x=None, *, n=None, stat=None, prob=None, constant=None, t
 
     Bereiche: n: ganze Zahl ≥ 1; prob: Zahl ≥ 0 und ≤ 1; constant: Zahl > 0; ties: einer von "half", "below"; current: einer von "include", "exclude".
     .. indikatoren.tsv: Ende indicator_quantile
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_quantile
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([1, 5, 3, 5, 2, 1, 1, 1, 1, 1])
+        print(simlev.indicator_quantile(x, n=4, stat="median"))
+        print(simlev.indicator_quantile(x, n=4, stat="quantile", prob=0.25))
+        print(simlev.indicator_quantile(x, n=4, stat="mad"))
+        print(simlev.indicator_quantile(x, n=4, stat="percent_rank"))
+        print(simlev.indicator_quantile(x, n=3, stat="percent_rank", ties="below", current="exclude"))
+    .. indikatoren.tsv: Ende Beispiel indicator_quantile
     """
     return _ind_call("indicator_quantile", x, stat, {"n": n, "prob": prob, "constant": constant, "ties": ties,
                                                      "current": current},
@@ -597,7 +787,19 @@ def indicator_correlation(x=None, *, y=None, output=("cor", "cov"), n=None, trad
     Kursspalte von ``data``. ``output``: ``"cor"`` (Pearson, Standard; auf ``[-1, 1]`` begrenzt; eine im Fenster
     konstante Reihe ergibt NA) oder ``"cov"`` (Stichprobe, Teiler ``n - 1``, wie R ``cov``). Zwei Durchgänge je
     Fenster wie die Varianz von :func:`indicator_rolling`. Handelstage: Schnitt der Handelstage beider Reihen; ein
-    ``trading`` gilt für beide. Eingabeform, fehlende Werte und Hinweise wie bei :func:`indicator_ma`.
+    ``trading`` gilt für beide. Eingabeform, fehlende Werte und Hinweise wie bei :func:`indicator_ma`. Der Aufwand wächst mit Zeilen mal Fenster (Laufzeit bei :func:`indicator_ma`).
+
+    .. indikatoren.tsv: Beginn Argumente indicator_correlation
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``).
+        y: Pflicht: Vergleichsreihe. Bei einem Vektor ``x`` ein Zahlenvektor gleicher Länge, bei einer Tabelle der
+            Name einer Kursspalte von ``data``.
+        output: ``"cor"`` (Korrelation, Standard) oder ``"cov"`` (Kovarianz als Stichprobe, Teiler n - 1, wie R
+            ``cov()`` und TTR ``runCov``).
+        n: Fenster in Handelstagen (ganze Zahl ≥ 2); Standard 10 (TTR).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``; ein ``trading``
+            gilt für beide Reihen.
+    .. indikatoren.tsv: Ende Argumente indicator_correlation
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
@@ -609,6 +811,16 @@ def indicator_correlation(x=None, *, y=None, output=("cor", "cov"), n=None, trad
 
     Bereiche: y: Zahlenreihe; n: ganze Zahl ≥ 2.
     .. indikatoren.tsv: Ende indicator_correlation
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_correlation
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([1, 2, 4, 3, 5, 7, 6, 8])
+        y = np.array([2, 1, 3, 5, 4, 6, 8, 7])
+        print(simlev.indicator_correlation(x, y=y, n=4))
+        print(simlev.indicator_correlation(x, y=y, output="cov", n=4))
+    .. indikatoren.tsv: Ende Beispiel indicator_correlation
     """
     return _ind_call("indicator_correlation", x, output, {"y": y, "n": n}, trading=trading, data=data,
                      columns=columns, trading_days=trading_days)
@@ -629,24 +841,55 @@ def indicator_regression(x=None, *, n=None, output=None, y=None, log=None, ppy=N
     fehlende Werte und Hinweise wie bei :func:`indicator_ma`. Der Aufwand wächst mit Zeilen mal Fenster (Laufzeit bei
     :func:`indicator_ma`).
 
+    .. indikatoren.tsv: Beginn Argumente indicator_regression
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``).
+        n: Fenster in Handelstagen (ganze Zahl ≥ 2, bei ``"t"`` ≥ 3); Standard je Ausgabe siehe Tabelle.
+        output: Pflicht: ``"value"`` (Regressionswert am letzten Tag des Fensters), ``"forecast"`` (Prognose für den
+            nächsten Tag), ``"angle"`` (Winkel der Steigung in Grad), ``"t"`` (t-Wert der Steigung), ``"slope"``,
+            ``"intercept"``, ``"r2"``, ``"cor"`` oder ``"clenow"``.
+        y: ``None`` (Standard): Regression gegen die Zeit j = 0, …, n-1 (älteste Zeile 0). Sonst Vergleichsreihe
+            (Vektor gleicher Länge bzw. Name einer Kursspalte von ``data``); dann nur ``"t"``, ``"slope"`` (Beta),
+            ``"intercept"`` (Alpha), ``"r2"`` und ``"cor"``.
+        log: ``True``: Regression der Logarithmen (``x`` und ``y`` müssen Kurse > 0 sein); ``None`` (Standard) bzw.
+            ``False``: der Werte selbst. Nicht bei ``"clenow"`` (rechnet immer mit log x).
+        ppy: Nur ``"clenow"``: Handelstage je Jahr; ``None`` (Standard) = aus den Daten (Zahl der Handelstage
+            weniger eins durch die Jahre der Datumsspanne). Bei einem Vektor Pflicht.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``; mit ``y`` wie
+            bei ``indicator_correlation``.
+    .. indikatoren.tsv: Ende Argumente indicator_regression
+
     Standards je Ausgabe (Wert des Erfinders, sonst TTR, sonst TA-Lib, 213 und 216;
     ohne alle drei Pflicht):
 
     .. indikatoren.tsv: Beginn indicator_regression
     output       n                       y     log   ppy   Quelle
     -----------  ----------------------  ----  ----  ----  ---------------------------------------------------
-    "value"      14 (TA-Lib)             –     None  –     Katalog §5.G (LINEARREG)
-    "forecast"   14 (TA-Lib)             –     None  –     Katalog §5.G (TSF)
-    "angle"      14 (TA-Lib)             –     None  –     Katalog §5.G (Grad)
-    "t"          Pflicht                 None  None  –     Skizze §1.1
-    "slope"      14 (TA-Lib)             None  None  –     Skizze §1.1
-    "intercept"  14 (TA-Lib)             None  None  –     Skizze §1.1
-    "r2"         Pflicht                 None  None  –     Skizze §1.1 (Quadrat der Korrelation)
+    "value"      14 (TA-Lib)             –     None  –     LINEARREG
+    "forecast"   14 (TA-Lib)             –     None  –     TSF
+    "angle"      14 (TA-Lib)             –     None  –     Grad
+    "t"          Pflicht                 None  None  –     eigene Festlegung
+    "slope"      14 (TA-Lib)             None  None  –     eigene Festlegung
+    "intercept"  14 (TA-Lib)             None  None  –     eigene Festlegung
+    "r2"         Pflicht                 None  None  –     Quadrat der Korrelation
     "cor"        20 (TTR)                None  None  –     Ehlers 2020 (CTI, Vorwert bei flachem Fenster, 212)
-    "clenow"     90 (eigene Festlegung)  –     –     None  Formelblatt §1.24
+    "clenow"     90 (eigene Festlegung)  –     –     None  –
 
     Bereiche: n: ganze Zahl ≥ 2 (value, forecast, angle, slope, intercept, r2, cor, clenow); ganze Zahl ≥ 3 (t); y: Zahlenreihe; log: True oder False; ppy: Zahl > 0.
     .. indikatoren.tsv: Ende indicator_regression
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_regression
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([10, 11, 13, 12, 14, 16, 15, 17, 18, 18])
+        print(simlev.indicator_regression(x, n=5, output="value"))
+        print(simlev.indicator_regression(x, n=5, output="slope"))
+        print(simlev.indicator_regression(x, n=5, output="cor"))
+        print(simlev.indicator_regression(x, n=5, output="clenow", ppy=252))
+        y = np.array([5, 6, 6, 7, 8, 9, 9, 10, 11, 12])
+        print(simlev.indicator_regression(x, y=y, n=5, output="slope"))
+    .. indikatoren.tsv: Ende Beispiel indicator_regression
     """
     return _ind_call("indicator_regression", x, output, {"n": n, "y": y, "log": log, "ppy": ppy}, trading=trading,
                      data=data, columns=columns, trading_days=trading_days)
@@ -667,22 +910,42 @@ def indicator_distance(x=None, *, n=None, unit=None, ma=None, vol_n=None, v=None
     :func:`indicator_ma`. ``"return"``: D_t = x_t / MA_t − 1; ``"ratio"``: x_t / MA_t (Kurse > 0, sonst Fehler; ein
     Mittel ≤ 0, möglich bei überschießenden Mitteln wie HMA oder DEMA, ergibt ``NA``). ``"vol"``: (x_t − MA_t) / σ_t
     mit σ_t = EMA der absoluten Kursänderungen |x_t − x_{t−1}| über ``vol_n`` Handelstage (Gewicht 2 / (vol_n + 1),
-    Start mit dem Mittel der ersten ``vol_n`` Änderungen; Trendsignal nach Lempérière u. a. 2014, die den Wert von t
-    − 1 handeln: dafür im Signal ``lag = 1``); σ = 0 (keine Bewegung) ergibt 0. Werte ≤ 0 sind bei ``"vol"`` erlaubt.
+    Start mit dem Mittel der ersten ``vol_n`` Änderungen; Trendsignal angelehnt an Lempérière u. a. 2014 mit drei Unterschieden: das Mittel enthält den aktuellen Kurs, σ ist ein EMA mit Gewicht 2 / (n + 1), und vol_n ist vom Fenster des Mittels getrennt; genau entspricht es der Quelle mit ``ma = "wilder"``, ``vol_n`` = 2n − 1, dem Ergebnis mal n / (n − 1) und ``lag = 1`` (die Quelle handelt den Wert von t − 1); σ = 0 (keine Bewegung) ergibt 0. Werte ≤ 0 sind bei ``"vol"`` erlaubt.
     Ohne Erfinderwert sind ``n``, ``unit`` und ``ma`` Pflicht. Fehlende Werte, Anlauf und Hinweise
     wie bei :func:`indicator_ma`.
+
+    .. indikatoren.tsv: Beginn Argumente indicator_distance
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Pflicht: Fenster des Mittels in Handelstagen (ganze Zahl ≥ 1; bei ``ma = "hma"`` ≥ 2).
+        unit: Pflicht: ``"return"`` (x / MA − 1, Anteil), ``"ratio"`` (x / MA) oder ``"vol"`` ((x − MA) / σ).
+        ma: Pflicht: Art des Mittels, ein Wert von ``method`` in ``indicator_ma``; die übrigen Argumente von
+            ``indicator_ma`` gelten mit ihren Standards.
+        vol_n: Nur ``"vol"``: Fenster der Schwankung σ; ``None`` (Standard) = ``n``.
+        v: Nur mit ``ma = "tillson_gd"`` oder ``"tillson"``: Volumenfaktor wie in ``indicator_ma``.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_distance
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_distance
     unit      n        ma       vol_n  v     Quelle
-    --------  -------  -------  -----  ----  ------------------------------------
-    "return"  Pflicht  Pflicht  –      None  Katalog §5.B (Abstand als Anteil)
-    "ratio"   Pflicht  Pflicht  –      None  Katalog §5.B
-    "vol"     Pflicht  Pflicht  None   None  Lempérière u. a. 2014 (Katalog §5.B)
+    --------  -------  -------  -----  ----  ----------------------------------
+    "return"  Pflicht  Pflicht  –      None  Abstand als Anteil
+    "ratio"   Pflicht  Pflicht  –      None  –
+    "vol"     Pflicht  Pflicht  None   None  angelehnt an Lempérière u. a. 2014
 
     Bereiche: n: ganze Zahl ≥ 1; ma: einer von "sma", "wma", "alma", "ema", "wilder", "dema", "tema", "tillson_gd", "tillson", "hma", "zlema", "median"; vol_n: ganze Zahl ≥ 1; v: Zahl.
     .. indikatoren.tsv: Ende indicator_distance
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_distance
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = 100 * np.cumprod(1 + np.array([0, 0.01, -0.02, 0.015, 0.005, -0.01, 0.02, 0.01, 0.004, -0.006]))
+        print(simlev.indicator_distance(x, n=4, unit="return", ma="sma"))
+        print(simlev.indicator_distance(x, n=3, unit="vol", ma="ema"))
+    .. indikatoren.tsv: Ende Beispiel indicator_distance
     """
     return _ind_call("indicator_distance", x, unit, {"n": n, "ma": ma, "vol_n": vol_n, "v": v},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -704,16 +967,37 @@ def indicator_macd(x=None, *, fast=None, scale=("price", "percent"), slow=None, 
     Zeile ``slow + signal − 1``. Abweichung zu TTR: ``TTR::MACD`` liefert standardmäßig den PPO (``percent = TRUE``);
     hier ist ``scale = "price"`` der Standard. Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_macd
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        fast, slow: Fenster des schnellen und des langsamen Mittels (Standard 12 und 26, TTR); ``fast < slow``.
+        scale: ``"price"`` (Standard; M = MA_fast − MA_slow in Kurseinheiten, APO) oder ``"percent"`` (PPO: M = 100
+            (MA_fast / MA_slow − 1), Kurse > 0).
+        signal: Fenster der Signallinie (Standard 9, TTR).
+        ma: Art der Mittel: ``"ema"`` (Standard, Appel), ``"sma"`` oder ``"wilder"``; gilt für alle drei Mittel.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_macd
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_macd
     scale      fast      slow      signal   ma                Quelle
-    ---------  --------  --------  -------  ----------------  -------------------------
-    "price"    12 (TTR)  26 (TTR)  9 (TTR)  "ema" (Erfinder)  Appel 1979 (Katalog §5.B)
-    "percent"  12 (TTR)  26 (TTR)  9 (TTR)  "ema" (Erfinder)  Katalog §5.B (PPO)
+    ---------  --------  --------  -------  ----------------  ----------
+    "price"    12 (TTR)  26 (TTR)  9 (TTR)  "ema" (Erfinder)  Appel 1979
+    "percent"  12 (TTR)  26 (TTR)  9 (TTR)  "ema" (Erfinder)  PPO
 
     Bereiche: fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1; ma: einer von "ema", "sma", "wilder".
     .. indikatoren.tsv: Ende indicator_macd
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_macd
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 80))
+        print(simlev.indicator_macd(x))
+        print(simlev.indicator_macd(x, scale="percent"))
+    .. indikatoren.tsv: Ende Beispiel indicator_macd
     """
     return _ind_call("indicator_macd", x, scale, {"fast": fast, "slow": slow, "signal": signal, "ma": ma},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -731,15 +1015,32 @@ def indicator_trix(x=None, *, n=None, signal=None, trading=None, data=None, colu
     in Prozent, also mal 100). Kurse > 0. Erster Wert in Zeile 3 (n − 1) + 2 eines Abschnitts. Fehlende Werte, Anlauf
     und Hinweise wie bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_trix
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Fenster der drei exponentiellen Mittel (Standard 20, TTR).
+        signal: Fenster der Signallinie (exponentielles Mittel der TRIX-Werte; Standard 9, TTR).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_trix
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_trix
     Methode  n         signal   Quelle
-    -------  --------  -------  --------------------------
-    "trix"   20 (TTR)  9 (TTR)  Hutson 1983 (Katalog §5.B)
+    -------  --------  -------  -----------
+    "trix"   20 (TTR)  9 (TTR)  Hutson 1983
 
     Bereiche: n: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_trix
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_trix
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 80))
+        print(simlev.indicator_trix(x, n=5, signal=3))
+    .. indikatoren.tsv: Ende Beispiel indicator_trix
     """
     return _ind_call("indicator_trix", x, None, {"n": n, "signal": signal},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -752,7 +1053,7 @@ def indicator_roc(x=None, *, n=None, type=("return", "log", "diff", "sign"), ski
 
     Änderungsrate über einen Rückblick in Handelstagen oder Kalendermonaten: Rendite, Log-Rendite, Differenz oder ihr
     Vorzeichen (Zeitreihen-Momentum). ``n``: Rückblick (Standard 1, TTR), in der Einheit ``unit``. ``type``:
-    ``"return"`` (Standard; a / b − 1 als Anteil), ``"log"`` (log(a / b)), ``"diff"`` (a − b) oder ``"sign"``
+    ``"return"`` (Standard; (a − b) / b als Anteil), ``"log"`` (log(a / b)), ``"diff"`` (a − b) oder ``"sign"``
     (Vorzeichen der Rendite: 1, 0, −1; Moskowitz, Ooi und Pedersen 2012). ``skip``: Ausgelassene jüngste Zeit (0 ≤
     ``skip`` < ``n``; ``NULL`` = 0): a ist der Kurs ``skip`` Einheiten zurück (z. B. 12-1-Momentum nach Jegadeesh und
     Titman: ``n = 12, skip = 1, unit = "months"``). ``unit``: ``"rows"`` (Standard; Handelstage), ``"days"`` (ebenfalls
@@ -762,23 +1063,46 @@ def indicator_roc(x=None, *, n=None, type=("return", "log", "diff", "sign"), ski
     rechnen gleich. Mit ``"months"`` ist b der Kurs des letzten Handelstags mit Datum am oder vor dem
     Tag n Monate zuvor (wie :func:`momentum_score`: gleicher Tag, auf das Monatsende begrenzt, 31.03. minus 1 Monat =
     29.02.), ebenso a mit ``skip``. Liegt dieser Tag vor dem Beginn der Daten oder vor einer Lücke aus fehlenden Werten,
-    steht ``NA``. ``indicator_roc(data = d, columns = "a", n = 1, unit = "months")`` ist auf Handelstagsdaten Bit für
-    Bit gleich ``momentum_score(d, "a", lookbacks = 1)``. ``"return"``, ``"log"`` und ``"sign"`` brauchen Kurse > 0;
+    steht ``NA``. ``indicator_roc(data = d, columns = "a", n = 1, unit = "months")`` ist auf Handelstagsdaten gleich
+    ``momentum_score(d, "a", lookbacks = 1)`` bis auf die letzte Stelle (Rundung: ``indicator_roc`` rechnet
+    (a − b) / b, ``momentum_score`` a / b − 1). ``"return"``, ``"log"`` und ``"sign"`` brauchen Kurse > 0;
     ``"diff"`` gilt für jede Reihe. Abweichung zu TTR: ``TTR::ROC`` rechnet standardmäßig stetig (``type =
     "continuous"``, hier ``"log"``). Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`.
+
+    .. indikatoren.tsv: Beginn Argumente indicator_roc
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Rückblick (Standard 1, TTR), in der Einheit ``unit``.
+        type: ``"return"`` (Standard; (a − b) / b als Anteil), ``"log"`` (log(a / b)), ``"diff"`` (a − b) oder
+            ``"sign"`` (Vorzeichen der Rendite: 1, 0, −1; Moskowitz, Ooi und Pedersen 2012).
+        skip: Ausgelassene jüngste Zeit (0 ≤ ``skip`` < ``n``; ``None`` = 0): a ist der Kurs ``skip`` Einheiten
+            zurück (z. B. 12-1-Momentum nach Jegadeesh und Titman: ``n = 12, skip = 1, unit = "months"``).
+        unit: ``"rows"`` (Standard; Handelstage), ``"days"`` (ebenfalls Handelstage, wie ``momentum_score``) oder
+            ``"months"`` (Kalendermonate; nur mit Tabelle, Datum).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_roc
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_roc
-    type      n        skip  unit             Quelle
-    --------  -------  ----  ---------------  -----------------------------
-    "return"  1 (TTR)  None  "rows" (Skizze)  Katalog §5.C
-    "log"     1 (TTR)  None  "rows" (Skizze)  Katalog §5.C
-    "diff"    1 (TTR)  None  "rows" (Skizze)  Katalog §5.C
-    "sign"    1 (TTR)  None  "rows" (Skizze)  Moskowitz, Ooi, Pedersen 2012
+    type      n        skip  unit                        Quelle
+    --------  -------  ----  --------------------------  -----------------------------
+    "return"  1 (TTR)  None  "rows" (eigene Festlegung)  –
+    "log"     1 (TTR)  None  "rows" (eigene Festlegung)  –
+    "diff"    1 (TTR)  None  "rows" (eigene Festlegung)  –
+    "sign"    1 (TTR)  None  "rows" (eigene Festlegung)  Moskowitz, Ooi, Pedersen 2012
 
     Bereiche: n: ganze Zahl ≥ 1; skip: ganze Zahl ≥ 0; unit: einer von "rows", "days", "months".
     .. indikatoren.tsv: Ende indicator_roc
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_roc
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([100, 101, 99, 102, 104, 103, 105])
+        print(simlev.indicator_roc(x, n=2))
+        print(simlev.indicator_roc(x, n=3, skip=1, type="sign"))
+    .. indikatoren.tsv: Ende Beispiel indicator_roc
     """
     return _ind_call("indicator_roc", x, type, {"n": n, "skip": skip, "unit": unit},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -803,18 +1127,46 @@ def indicator_rsi(x=None, *, n=None, method=("wilder", "cutler", "chande", "ehle
     Ehlers startet mit 0). Bei CU + CD = 0 bleibt der Vorwert stehen (Ehlers), ohne Vorwert ``NA``.
     Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_rsi
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Fenster in Änderungen (Standard 14, Wilder und Chande); nicht für ``"ehlers"``.
+        method: ``"wilder"`` (Standard), ``"cutler"`` (einfache Summen), ``"chande"`` (Chande Momentum Oscillator,
+            −100 bis 100) oder ``"ehlers"`` (Laguerre-RSI).
+        gamma: Nur ``"ehlers"``: Dämpfung 0 ≤ γ < 1 (Standard 0,5, Ehlers 2004).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_rsi
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_rsi
     method    n              gamma           Quelle
-    --------  -------------  --------------  ---------------------------------------------
+    --------  -------------  --------------  --------------------------
     "wilder"  14 (Erfinder)  –               Wilder 1978
-    "cutler"  14 (Erfinder)  –               Cutler (Katalog §5.C)
+    "cutler"  14 (Erfinder)  –               Cutler
     "chande"  14 (Erfinder)  –               Chande & Kroll 1994 (CMO)
-    "ehlers"  –              0.5 (Erfinder)  Ehlers 2004 (Laguerre-RSI, Formelblatt §1.14)
+    "ehlers"  –              0.5 (Erfinder)  Ehlers 2004 (Laguerre-RSI)
 
     Bereiche: n: ganze Zahl ≥ 1; gamma: Zahl ≥ 0 und < 1.
     .. indikatoren.tsv: Ende indicator_rsi
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_rsi
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 60))
+        print(simlev.indicator_rsi(x))
+        print(simlev.indicator_rsi(x, method="chande"))
+        print(simlev.indicator_rsi(x, method="ehlers"))
+    .. indikatoren.tsv: Ende Beispiel indicator_rsi
+    Reihen ohne Schwankung (seit 1.7.0):
+        Ohne Kursänderung (Wilder) übernimmt der RSI den Vortageswert (mathematisch gleich; bis 1.6.6
+        Rundungsrauschen, das die Stochastik auf dem RSI zwischen 0 und 100 springen ließ); auf einem flachen
+        Abschnitt ist die Stochastik auf dem RSI damit 50. Nach Ehlers gilt ein Abstand zweier Stufen im
+        Rundungsrauschen (relativ höchstens 1e-13) als 0, also der Vorwert; ohne Vorwert (Kurs seit Beginn ohne
+        Bewegung) NA mit Hinweis.
+
     """
     return _ind_call("indicator_rsi", x, method, {"n": n, "gamma": gamma},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -839,16 +1191,40 @@ def indicator_stochastic(x=None, *, n=None, scale=("percent", "williams"), smoot
     Verkettung ``indicator_stochastic(indicator_rsi(x, n = rsi_n), …)``. Fehlende Werte, Anlauf und Hinweise wie bei
     :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_stochastic
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Fenster für Hoch und Tief in Handelstagen (ganze Zahl ≥ 2; Standard 14, TTR).
+        scale: ``"percent"`` (Standard; Ausgabe ``k``, ``d`` von 0 bis 100) oder ``"williams"`` (%R von −100 bis 0,
+            ungeglättet, Vektor).
+        smooth_k: Glättung von %K (einfaches Mittel; Standard 3, TTR); bei ``"williams"`` nur 1.
+        smooth_d: Nur ``"percent"``: Glättung von %D (Standard 3, TTR).
+        source: ``"price"`` (Standard) oder ``"rsi"`` (Stochastik des Wilder-RSI, Chande und Kroll).
+        rsi_n: Nur mit ``source = "rsi"``: Fenster des RSI; ``None`` (Standard) = ``n``.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_stochastic
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_stochastic
-    scale       n         smooth_k  smooth_d  source            rsi_n  Quelle
-    ----------  --------  --------  --------  ----------------  -----  -----------------------
-    "percent"   14 (TTR)  3 (TTR)   3 (TTR)   "price" (Skizze)  None   Lane (Katalog §5.C)
-    "williams"  14 (TTR)  1 (TTR)   –         "price" (Skizze)  None   Williams (Katalog §5.C)
+    scale       n         smooth_k  smooth_d  source                       rsi_n  Quelle
+    ----------  --------  --------  --------  ---------------------------  -----  --------
+    "percent"   14 (TTR)  3 (TTR)   3 (TTR)   "price" (eigene Festlegung)  None   Lane
+    "williams"  14 (TTR)  1 (TTR)   –         "price" (eigene Festlegung)  None   Williams
 
     Bereiche: n: ganze Zahl ≥ 2; smooth_k: ganze Zahl ≥ 1; smooth_d: ganze Zahl ≥ 1; source: einer von "price", "rsi"; rsi_n: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_stochastic
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_stochastic
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 60))
+        print(simlev.indicator_stochastic(x))
+        print(simlev.indicator_stochastic(x, scale="williams"))
+        print(simlev.indicator_stochastic(x, source="rsi"))
+    .. indikatoren.tsv: Ende Beispiel indicator_stochastic
     """
     return _ind_call("indicator_stochastic", x, scale, {"n": n, "smooth_k": smooth_k, "smooth_d": smooth_d, "source": source, "rsi_n": rsi_n},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -869,6 +1245,15 @@ def indicator_connors_rsi(x=None, *, n_rsi=None, n_streak=None, n_rank=None, tra
     Erster Wert in Zeile ``n_rank`` + 2; konstanter Kurs: (50 + 50 + 0) / 3. Fehlende Werte, Anlauf und Hinweise wie
     bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_connors_rsi
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n_rsi: Fenster des RSI der Kurse (Standard 3, Connors).
+        n_streak: Fenster des RSI der Serienlänge (Standard 2, Connors).
+        n_rank: Zahl der vorherigen Renditen für den Perzentilrang (Standard 100, Connors).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_connors_rsi
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_connors_rsi
@@ -878,6 +1263,15 @@ def indicator_connors_rsi(x=None, *, n_rsi=None, n_streak=None, n_rank=None, tra
 
     Bereiche: n_rsi: ganze Zahl ≥ 1; n_streak: ganze Zahl ≥ 1; n_rank: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_connors_rsi
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_connors_rsi
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 150))
+        print(simlev.indicator_connors_rsi(x))
+    .. indikatoren.tsv: Ende Beispiel indicator_connors_rsi
     """
     return _ind_call("indicator_connors_rsi", x, None, {"n_rsi": n_rsi, "n_streak": n_streak, "n_rank": n_rank},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -896,6 +1290,15 @@ def indicator_tsi(x=None, *, long=None, short=None, signal=None, trading=None, d
     Wert in Zeile ``long + short`` eines Abschnitts (38 bei 25/13). Fehlende Werte, Anlauf und Hinweise wie bei
     :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_tsi
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        long: Fenster der ersten Glättung (Standard 25, Blau).
+        short: Fenster der zweiten Glättung (Standard 13, Blau).
+        signal: Pflicht: Fenster der Signallinie (exponentielles Mittel der TSI-Werte; ohne Erfinderwert).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_tsi
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_tsi
@@ -905,6 +1308,15 @@ def indicator_tsi(x=None, *, long=None, short=None, signal=None, trading=None, d
 
     Bereiche: long: ganze Zahl ≥ 1; short: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_tsi
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_tsi
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 80))
+        print(simlev.indicator_tsi(x, signal=7))
+    .. indikatoren.tsv: Ende Beispiel indicator_tsi
     """
     return _ind_call("indicator_tsi", x, None, {"long": long, "short": short, "signal": signal},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -922,6 +1334,14 @@ def indicator_cci(x=None, *, n=None, c=None, trading=None, data=None, columns=No
     Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`. Der Aufwand wächst mit Zeilen mal Fenster
     (Laufzeit bei :func:`indicator_ma`).
 
+    .. indikatoren.tsv: Beginn Argumente indicator_cci
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Fenster in Handelstagen (ganze Zahl ≥ 2; Standard 20, TTR).
+        c: Skalenfaktor > 0 (Standard 0,015, Lambert).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_cci
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_cci
@@ -931,6 +1351,15 @@ def indicator_cci(x=None, *, n=None, c=None, trading=None, data=None, columns=No
 
     Bereiche: n: ganze Zahl ≥ 2; c: Zahl > 0.
     .. indikatoren.tsv: Ende indicator_cci
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_cci
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 40))
+        print(simlev.indicator_cci(x))
+    .. indikatoren.tsv: Ende Beispiel indicator_cci
     """
     return _ind_call("indicator_cci", x, None, {"n": n, "c": c},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -945,21 +1374,38 @@ def indicator_schaff(x=None, *, fast=None, slow=None, cycle=None, factor=None, t
     der exponentiellen Mittel des MACD (Standard 23 und 50, Schaff); ``fast < slow``. ``cycle``: Fenster der beiden
     Stochastik-Stufen (Standard 10, Schaff). ``factor``: Glättungsfaktor 0 < f ≤ 1 (Standard 0,5, Schaff). MACD =
     EMA_fast − EMA_slow; Frac1 = 100 (MACD − min) / (max − min) über ``cycle`` Werte, bei Spanne 0 der Vorwert (Start
-    0; Schaff); PF = PF + f (Frac1 − PF), Start mit dem ersten Frac1; dieselbe Stufe auf PF ergibt den STC
-    (Formelblatt §1.15). Die exponentiellen Mittel starten wie alle der Bibliothek mit dem Mittel der ersten Werte
+    0; Schaff); PF = PF + f (Frac1 − PF), Start mit dem ersten Frac1; dieselbe Stufe auf PF ergibt den STC. Die exponentiellen Mittel starten wie alle der Bibliothek mit dem Mittel der ersten Werte
     (wie TA-Lib; Schaffs EasyLanguage-Code startet mit dem ersten Kurs); der Unterschied klingt ab. Erster Wert in
     Zeile ``slow + 2 (cycle − 1)`` eines Abschnitts. Fehlende Werte, Anlauf und Hinweise wie bei
     :func:`indicator_ma`.
+
+    .. indikatoren.tsv: Beginn Argumente indicator_schaff
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        fast, slow: Fenster der exponentiellen Mittel des MACD (Standard 23 und 50, Schaff); ``fast < slow``.
+        cycle: Fenster der beiden Stochastik-Stufen (Standard 10, Schaff).
+        factor: Glättungsfaktor 0 < f ≤ 1 (Standard 0,5, Schaff).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_schaff
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_schaff
     Methode   fast           slow           cycle          factor          Quelle
-    --------  -------------  -------------  -------------  --------------  -------------------------------
-    "schaff"  23 (Erfinder)  50 (Erfinder)  10 (Erfinder)  0.5 (Erfinder)  Schaff 2008 (Formelblatt §1.15)
+    --------  -------------  -------------  -------------  --------------  -----------
+    "schaff"  23 (Erfinder)  50 (Erfinder)  10 (Erfinder)  0.5 (Erfinder)  Schaff 2008
 
     Bereiche: fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; cycle: ganze Zahl ≥ 1; factor: Zahl > 0 und ≤ 1.
     .. indikatoren.tsv: Ende indicator_schaff
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_schaff
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 120))
+        print(simlev.indicator_schaff(x))
+    .. indikatoren.tsv: Ende Beispiel indicator_schaff
     """
     return _ind_call("indicator_schaff", x, None, {"fast": fast, "slow": slow, "cycle": cycle, "factor": factor},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -983,23 +1429,50 @@ def indicator_volatility(x=None, *, n=None, method=("close", "ewma", "chaikin"),
     Durchgänge wie :func:`indicator_rolling` mit ``stat = "sd"``), erster Wert in Zeile n + 1. ``"ewma"``: σ²_t = (1
     − λ) r²_t + λ σ²_{t−1} mit σ²_1 = r²_1 (RiskMetrics 1996, Tab. 5.3; Mittel 0), Ausgabe √ppy · σ_t ab der ersten
     Rendite; RiskMetrics nennt bei λ = 0,94 etwa 75 wirksame Tage. ``"chaikin"``: E_t / E_{t−roc_n} − 1 mit E =
-    EMA_n(|Δ|) (Start Mittel der ersten n Änderungen; eigene Abwandlung: Chaikin nutzt die Spanne H − L, Formelblatt
-    §1.17), Anteil; E_{t−roc_n} = 0 ergibt ``NA``; Werte ≤ 0 erlaubt. ``output = "percentile"``: Perzentilrang mit
+    EMA_n(|Δ|) (Start Mittel der ersten n Änderungen; eigene Abwandlung: Chaikin nutzt die Spanne H − L,
+    Anteil; E_{t−roc_n} = 0 ergibt ``NA``; Werte ≤ 0 erlaubt. ``output = "percentile"``: Perzentilrang mit
     halbem Gleichstand und aktuellem Wert wie :func:`indicator_quantile` mit ``stat = "percent_rank"``; konstante
     Volatilität 50. Ergebnisse als Anteil p. a. (0,2 = 20 %). Abweichung zu TTR: ``TTR::volatility`` nimmt N = 260
-    und n − 1 Renditen. Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`.
+    und n − 1 Renditen. Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`. Bei ``"close"`` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei :func:`indicator_ma`).
+
+    .. indikatoren.tsv: Beginn Argumente indicator_volatility
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: ``"close"``: Zahl der Renditen im Fenster (ganze Zahl ≥ 2; Standard 10, TTR); ``"chaikin"``: Fenster der
+            Glättung (Standard 10, TTR).
+        method: ``"close"`` (Standard), ``"ewma"`` oder ``"chaikin"``.
+        lambda: Nur ``"ewma"``: Gewicht des Vorwerts 0 < λ < 1 (Standard 0,94, RiskMetrics Tagesdaten).
+        roc_n: Nur ``"chaikin"``: Rückblick der Änderungsrate (Standard 10, TTR).
+        output: ``"vol"`` (Standard) oder ``"percentile"`` (Perzentilrang 0 bis 100 der Volatilität).
+        regime_n: Nur mit ``"percentile"``: Fenster des Rangs in Handelstagen; ``None`` (Standard) = alle bisherigen
+            Werte (expandierend, wie ``tactical_conditional_volatility``).
+        ppy: Nur ``"close"`` und ``"ewma"``: Handelstage je Jahr zur Annualisierung; ``None`` (Standard) = aus den
+            Daten (Tabelle), bei einem Vektor Pflicht.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_volatility
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_volatility
-    method     n         lambda           roc_n     output          regime_n  ppy   Quelle
-    ---------  --------  ---------------  --------  --------------  --------  ----  ----------------------------------------------
-    "close"    10 (TTR)  –                –         "vol" (Skizze)  None      None  Katalog §5.D
-    "ewma"     –         0.94 (Erfinder)  –         "vol" (Skizze)  None      None  RiskMetrics 1996
-    "chaikin"  10 (TTR)  –                10 (TTR)  "vol" (Skizze)  None      –     Chaikin (eigene Abwandlung, Formelblatt §1.17)
+    method     n         lambda           roc_n     output                     regime_n  ppy   Quelle
+    ---------  --------  ---------------  --------  -------------------------  --------  ----  ---------------------------
+    "close"    10 (TTR)  –                –         "vol" (eigene Festlegung)  None      None  –
+    "ewma"     –         0.94 (Erfinder)  –         "vol" (eigene Festlegung)  None      None  RiskMetrics 1996
+    "chaikin"  10 (TTR)  –                10 (TTR)  "vol" (eigene Festlegung)  None      –     Chaikin (eigene Abwandlung)
 
     Bereiche: n: ganze Zahl ≥ 2 (close); ganze Zahl ≥ 1 (chaikin); lambda: Zahl > 0 und < 1; roc_n: ganze Zahl ≥ 1; output: einer von "vol", "percentile"; regime_n: ganze Zahl ≥ 1; ppy: Zahl > 0.
     .. indikatoren.tsv: Ende indicator_volatility
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_volatility
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 300))
+        print(simlev.indicator_volatility(x, n=20, ppy=252))
+        print(simlev.indicator_volatility(x, method="ewma", ppy=252))
+        print(simlev.indicator_volatility(x, n=20, ppy=252, output="percentile", regime_n=100))
+    .. indikatoren.tsv: Ende Beispiel indicator_volatility
     """
     if "lambda" in kwargs:
         lambda_ = kwargs.pop("lambda")
@@ -1017,22 +1490,39 @@ def indicator_atr(x=None, *, n=None, output=("atr", "tr", "natr"), trading=None,
     True Range und Average True Range nach Wilder auf Schlusskursen. ``n``: Nur ``"atr"`` und ``"natr"``: Fenster der
     Wilder-Glättung (Standard 14, Wilder). ``output``: ``"atr"`` (Standard), ``"tr"`` (True Range) oder ``"natr"``
     (ATR relativ zum Kurs, Anteil). Auf Schlusskursen ist die True Range TR_t = |x_t − x_{t−1}| (eine untere Schranke
-    der echten True Range; die ATR ist etwa halb so groß wie mit Hoch und Tief, Katalog §3.1). ATR = Wilder-Glättung
+    der echten True Range; die ATR ist etwa halb so groß wie mit Hoch und Tief). ATR = Wilder-Glättung
     der TR (wie :func:`indicator_ma` mit ``method = "wilder"``, Start mit dem Mittel der ersten ``n`` Werte), erster
     Wert in Zeile n + 1. ``"natr"`` = ATR / x als Anteil (TA-Lib ``NATR`` in Prozent), Kurse > 0. Konstanter Kurs: 0.
     Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`.
+
+    .. indikatoren.tsv: Beginn Argumente indicator_atr
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Nur ``"atr"`` und ``"natr"``: Fenster der Wilder-Glättung (Standard 14, Wilder).
+        output: ``"atr"`` (Standard), ``"tr"`` (True Range) oder ``"natr"`` (ATR relativ zum Kurs, Anteil).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_atr
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_atr
     output  n              Quelle
-    ------  -------------  ---------------------
+    ------  -------------  -----------
     "atr"   14 (Erfinder)  Wilder 1978
     "tr"    –              Wilder 1978
-    "natr"  14 (Erfinder)  Katalog §5.D (TA-Lib)
+    "natr"  14 (Erfinder)  TA-Lib
 
     Bereiche: n: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_atr
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_atr
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([100, 101, 99, 102, 104, 103, 105, 104])
+        print(simlev.indicator_atr(x, n=3))
+        print(simlev.indicator_atr(x, output="tr"))
+    .. indikatoren.tsv: Ende Beispiel indicator_atr
     """
     return _ind_call("indicator_atr", x, output, {"n": n},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -1056,20 +1546,45 @@ def indicator_bands(x=None, *, n=None, type=None, k=None, atr_n=None, ma=None, l
     Donchian: oben max_n x, unten min_n x, Mitte (oben + unten) / 2. Hüllkurve: Mitte (1 ± k), Kurse > 0. ``pctb`` =
     (x_t − unten) / (oben − unten) (Breite 0: 0,5), ``width`` = (oben − unten) / Mitte (Mitte ≤ 0: ``NA``), beide mit
     dem Kurs der Zeile t und dem Band aus Zeile t − ``lag``. Die Mitte nutzt die Standards von :func:`indicator_ma`
-    für die übrigen Argumente. Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`.
+    für die übrigen Argumente. Fehlende Werte, Anlauf und Hinweise wie bei :func:`indicator_ma`. Bei ``"bollinger"`` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei :func:`indicator_ma`).
+
+    .. indikatoren.tsv: Beginn Argumente indicator_bands
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Fenster in Handelstagen; Standard je Typ siehe Tabelle (Bollinger ≥ 2).
+        type: Pflicht: ``"bollinger"``, ``"keltner"``, ``"donchian"`` oder ``"envelope"``.
+        k: Breite: Bollinger in Standardabweichungen (Standard 2), Keltner in ATR (Standard 2, TTR), Hüllkurve als
+            Anteil der Mitte (Pflicht, z. B. 0,05); k ≥ 0; nicht für Donchian.
+        atr_n: Nur Keltner: Fenster der ATR; ``None`` (Standard) = ``n``.
+        ma: Art der Mitte wie ``method`` in ``indicator_ma``: Bollinger ``"sma"`` (Standard), Keltner ``"ema"``
+            (Standard), Hüllkurve Pflicht; nicht für Donchian.
+        lag: Band aus den Zeilen bis t − ``lag`` (Handelstage, Standard 0); mit ``lag = 1`` kann der Kurs das Band
+            (z. B. das Donchian-Hoch) überschreiten.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_bands
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_bands
-    type         n              k             atr_n  ma                lag         Quelle
-    -----------  -------------  ------------  -----  ----------------  ----------  ---------------------------
-    "bollinger"  20 (Erfinder)  2 (Erfinder)  –      "sma" (Erfinder)  0 (Skizze)  Bollinger 2001
-    "keltner"    20 (TTR)       2 (TTR)       None   "ema" (TTR)       0 (Skizze)  Keltner 1960 (moderne Form)
-    "donchian"   10 (TTR)       –             –      –                 0 (Skizze)  Katalog §5.D
-    "envelope"   Pflicht        Pflicht       –      Pflicht           0 (Skizze)  Katalog §5.B
+    type         n              k             atr_n  ma                lag                    Quelle
+    -----------  -------------  ------------  -----  ----------------  ---------------------  ---------------------------
+    "bollinger"  20 (Erfinder)  2 (Erfinder)  –      "sma" (Erfinder)  0 (eigene Festlegung)  Bollinger 2001
+    "keltner"    20 (TTR)       2 (TTR)       None   "ema" (TTR)       0 (eigene Festlegung)  Keltner 1960 (moderne Form)
+    "donchian"   10 (TTR)       –             –      –                 0 (eigene Festlegung)  –
+    "envelope"   Pflicht        Pflicht       –      Pflicht           0 (eigene Festlegung)  –
 
     Bereiche: n: ganze Zahl ≥ 2 (bollinger); ganze Zahl ≥ 1 (keltner, donchian, envelope); k: Zahl ≥ 0; atr_n: ganze Zahl ≥ 1; ma: einer von "sma", "wma", "alma", "ema", "wilder", "dema", "tema", "tillson_gd", "tillson", "hma", "zlema", "median"; lag: ganze Zahl ≥ 0.
     .. indikatoren.tsv: Ende indicator_bands
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_bands
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 60))
+        print(simlev.indicator_bands(x, type="bollinger"))
+        print(simlev.indicator_bands(x, type="donchian", lag=1))
+    .. indikatoren.tsv: Ende Beispiel indicator_bands
     """
     return _ind_call("indicator_bands", x, type, {"n": n, "k": k, "atr_n": atr_n, "ma": ma, "lag": lag},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -1094,16 +1609,35 @@ def indicator_stop(x=None, *, n=None, type=None, k=None, trading=None, data=None
     der Stopp auf dem Kurs, und die Richtung bleibt (wie TA-Lib). Fehlende Werte, Anlauf und Hinweise wie bei
     :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_stop
+    Args:
+        x: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie ``data``).
+        n: Fenster der ATR (und des Hochs beim Chandelier); Standard 22 (Chandelier) bzw. 10 (Supertrend).
+        type: Pflicht: ``"chandelier"`` oder ``"supertrend"``.
+        k: Vielfaches der ATR, k > 0 (Standard 3).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_stop
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_stop
     type          n                       k                      Quelle
-    ------------  ----------------------  ---------------------  --------------------------
-    "chandelier"  22 (eigene Festlegung)  3 (eigene Festlegung)  LeBeau (Formelblatt §1.18)
-    "supertrend"  10 (eigene Festlegung)  3 (eigene Festlegung)  Seban (Formelblatt §1.11)
+    ------------  ----------------------  ---------------------  ------
+    "chandelier"  22 (eigene Festlegung)  3 (eigene Festlegung)  LeBeau
+    "supertrend"  10 (eigene Festlegung)  3 (eigene Festlegung)  Seban
 
     Bereiche: n: ganze Zahl ≥ 1; k: Zahl > 0.
     .. indikatoren.tsv: Ende indicator_stop
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_stop
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        x = 100 * np.cumprod(1 + rng.normal(0, 0.01, 60))
+        print(simlev.indicator_stop(x, type="chandelier"))
+        print(simlev.indicator_stop(x, type="supertrend"))
+    .. indikatoren.tsv: Ende Beispiel indicator_stop
     """
     return _ind_call("indicator_stop", x, type, {"n": n, "k": k},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -1113,7 +1647,21 @@ def indicator_stop(x=None, *, n=None, type=None, k=None, trading=None, data=None
 def series_trading_days(data, column, *, trading_days=("auto", "filled", "all")):
     """Handelstage einer Kursspalte (R ``series_trading_days``): Wahrheitswerte je Zeile (``True`` = Handelstag),
     dieselbe Maske wie die Indikatoren für diese Spalte (Stufen und Hinweise wie bei :func:`indicator_ma`), zum
-    Weitergeben an Indikatoren auf Vektoren (``trading=``). Für abgeleitete Reihen dieselbe Maske übergeben."""
+
+    Args:
+        data: Tabelle (DataFrame) mit Datumsspalte ``date``.
+        column: Name einer Kursspalte.
+        trading_days: ``"auto"`` (Standard), ``"filled"`` oder ``"all"`` wie bei ``indicator_ma``.
+
+    Weitergeben an Indikatoren auf Vektoren (``trading=``). Für abgeleitete Reihen dieselbe Maske übergeben.
+
+    Beispiel::
+
+        import pandas as pd, simlev
+        d = pd.DataFrame({"date": pd.date_range("2024-01-05", periods=10),
+                          "spx": [100.0, 100, 100, 101, 102, 103, 104, 105, 105, 105]})
+        print(simlev.series_trading_days(d, "spx"))
+    """
     fn = "series_trading_days"
     chk_df(data, fn, "data")
     column = chk_name1(column, fn, "column")
@@ -1123,17 +1671,24 @@ def series_trading_days(data, column, *, trading_days=("auto", "filled", "all"))
     nr = len(data)
     if not nr:
         return np.zeros(0, dtype=bool)
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    from .data_prep import _sl_sort_rows, _sl_zurueck
+    data, _o = _sl_sort_rows(data, fn)
+    if _o is not None:
+        return _sl_zurueck(series_trading_days(data, column, trading_days=trading_days), _o)
     day = _days(_e5_data_dates(data, fn, fn + ": data$date"))
     xv = _as_numeric(data[column])
     mask, _, _ = _spalte_maske(fn, column, xv, data, day, trading_days)
     return mask != 0
 
 
-def _ind_mask(x, filled=None, day=None, mode="auto"):
-    """Nur für Proben und Gleichlauf: Handelstage, Zähler und ppy einer Spalte direkt aus dem Kern (R ``.ind_mask``)."""
+def _ind_mask(x, filled=None, day=None, mode="auto", regel="keine"):
+    """Nur für Proben und Gleichlauf: Handelstage, Zähler und ppy einer Spalte direkt aus dem Kern (R ``.ind_mask``;
+    seit 1.6.7 mit ``regel`` "keine", "wert", "positiv"). Zähler wie bis 1.6.6 die ersten fünf (ohne die Zeilen ohne
+    Wert)."""
     mask, cn, ppy = _mask(_as_numeric(x), None if filled is None else np.asarray(filled, dtype=bool),
-                          None if day is None else np.asarray(day, dtype=np.float64), _MASK[mode])
-    return {"mask": None if mask is None else mask != 0, "counts": np.array(cn, dtype=np.float64), "ppy": ppy}
+                          None if day is None else np.asarray(day, dtype=np.float64), _MASK[mode], _HANDEL[regel])
+    return {"mask": None if mask is None else mask != 0, "counts": np.array(cn[:5], dtype=np.float64), "ppy": ppy}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1163,8 +1718,11 @@ _FLACH_I3C = {"indicator_variance_ratio": "i3c.hinweis_vr", "indicator_turbulenc
 
 def _flach_msg(fn, wahl, spalte):
     """Hinweis zu Zeilen ohne Schwankung (indicator_sharpe; Sonderfallliste 33.1, 33.2; Text je
-    Funktion: indicator_persistence je Methode, indicator_variance_ratio, indicator_turbulence; Zahl aus dem Kern)."""
-    if fn == "indicator_persistence":
+    Funktion: indicator_persistence je Methode, indicator_variance_ratio, indicator_turbulence, seit 1.6.7
+    indicator_rsi nach Ehlers; Zahl aus dem Kern)."""
+    if fn == "indicator_rsi":
+        key = "k.hinweis_rsi"
+    elif fn == "indicator_persistence":
         key = "i3c.hinweis_peng" if wahl == "peng" else "i3c.hinweis_hurst"
     elif fn in _FLACH_I3C:
         key = _FLACH_I3C[fn]
@@ -1177,7 +1735,7 @@ def indicator_sar(x=None, *, af_start=None, af_step=None, af_max=None, trading=N
                   trading_days=("auto", "filled", "all")):
     """Parabolic SAR auf Schlusskursen (Indikatorbibliothek; R ``indicator_sar``).
 
-    Wilder (1978) mit Hoch = Tief = Schluss. Start nach TA-Lib/MetaStock (Formelblatt §1.10): Richtung aus der ersten
+    Wilder (1978) mit Hoch = Tief = Schluss. Start nach TA-Lib/MetaStock: Richtung aus der ersten
     Änderung (Rückgang: kurz, sonst lang), SAR der zweiten Zeile = erster Kurs, Extrem = zweiter Kurs; die erste Zeile
     eines Abschnitts ist NA. Danach ``SAR + AF (EP - SAR)``, im Langhandel höchstens der kleinere Kurs von ``t - 1``
     und ``t``, im Kurzhandel mindestens der größere; erreicht der Kurs den SAR (auch bei Gleichheit, wie TTR und
@@ -1188,21 +1746,40 @@ def indicator_sar(x=None, *, af_start=None, af_step=None, af_max=None, trading=N
     Nicht-Handelstage aus (``filled`` bzw. ``trading``); dort gilt der Wert des letzten Handelstags. Faktor
     ``min(af_start + k af_step, af_max)``
     nach ``k`` neuen Extremen, korrekt gerundet (mit den Standards nach neun Stufen genau 0.2). Bedingung
-    ``af_start <= af_max``. TA-Lib ``SAR`` rechnet mit ``fma``; TTR ``SAR`` startet immer lang.
+    ``af_start <= af_max``. TA-Lib ``SAR`` rechnet mit ``fma``; TTR ``SAR`` startet immer lang und weicht
+    auch nach der ersten Umkehr ab (mit H = L = C gemessen bis rund 4 %); ein Vergleich Zeile für Zeile ist daher nicht
+    möglich.
 
     Ergebnis: ``DataFrame`` mit ``sar`` und ``direction`` (1 lang, -1 kurz) bzw. bei einer Tabelle Spalten
     ``<spalte>.sar``, ``<spalte>.direction``. Eingabeform, Handelstage, fehlende Werte (SAR startet neu) und
     Hinweise wie bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_sar
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``).
+        af_start: Beschleunigungsfaktor zu Beginn eines Handels (0 <  ``af_start`` ≤ 1); Standard 0.02 (Wilder).
+        af_step: Zuwachs des Faktors je neuem Extrem (0 ≤ ``af_step`` ≤ 1); Standard 0.02.
+        af_max: Höchstwert des Faktors (0 < ``af_max`` ≤ 1, mindestens ``af_start``); Standard 0.2.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_sar
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_sar
     Methode   af_start         af_step          af_max          Quelle
-    --------  ---------------  ---------------  --------------  ---------------------------
-    "wilder"  0.02 (Erfinder)  0.02 (Erfinder)  0.2 (Erfinder)  Wilder 1978 (Start nach D7)
+    --------  ---------------  ---------------  --------------  -----------------------------------------
+    "wilder"  0.02 (Erfinder)  0.02 (Erfinder)  0.2 (Erfinder)  Wilder 1978 (Start nach TA-Lib/MetaStock)
 
     Bereiche: af_start: Zahl > 0 und ≤ 1; af_step: Zahl ≥ 0 und ≤ 1; af_max: Zahl > 0 und ≤ 1.
     .. indikatoren.tsv: Ende indicator_sar
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_sar
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([10, 10.5, 11, 11.2, 10.8, 10.1, 9.8, 10.4, 11.1, 11.5])
+        print(simlev.indicator_sar(x))
+    .. indikatoren.tsv: Ende Beispiel indicator_sar
     """
     return _ind_call("indicator_sar", x, None, {"af_start": af_start, "af_step": af_step, "af_max": af_max},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -1213,21 +1790,38 @@ def indicator_ichimoku(x=None, *, tenkan=None, kijun=None, senkou=None, trading=
     """Ichimoku auf Schlusskursen, kausal (Indikatorbibliothek; R ``indicator_ichimoku``).
 
     Mittelpunkt ``MID_k = (max_k C + min_k C) / 2`` über die letzten ``k`` Handelstage: ``tenkan``, ``kijun``,
-    ``senkou_a = (tenkan + kijun) / 2``, ``senkou_b`` (Hosoda; Formelblatt §1.12), ohne Vorverschiebung und ohne
+    ``senkou_a = (tenkan + kijun) / 2``, ``senkou_b`` (Hosoda), ohne Vorverschiebung und ohne
     Chikou (die übliche Verschiebung um 26 Tage ist Anzeige; für die verschobene Wolke ``senkou_a``/``senkou_b`` der
     Zeile ``t - 26`` mit dem Kurs der Zeile ``t`` vergleichen). NA vorn ``k - 1`` je Linie. Ergebnis: ``DataFrame``
     mit ``tenkan``, ``kijun``, ``senkou_a``, ``senkou_b`` bzw. ``<spalte>.<linie>``. Eingabeform, Handelstage,
     fehlende Werte und Hinweise wie bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_ichimoku
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``).
+        tenkan, kijun, senkou: Fenster der drei Mittelpunktlinien in Handelstagen (ganze Zahlen ≥ 1); Standard 9, 26
+            und 52 (verbreitete Werte, Hosoda zugeschrieben; nicht an der Quelle geprüft, daher in der Tabelle „eigene
+            Festlegung“).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_ichimoku
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_ichimoku
     Methode   tenkan                 kijun                   senkou                  Quelle
-    --------  ---------------------  ----------------------  ----------------------  --------------------------
-    "hosoda"  9 (eigene Festlegung)  26 (eigene Festlegung)  52 (eigene Festlegung)  Hosoda (Formelblatt §1.12)
+    --------  ---------------------  ----------------------  ----------------------  ------
+    "hosoda"  9 (eigene Festlegung)  26 (eigene Festlegung)  52 (eigene Festlegung)  Hosoda
 
     Bereiche: tenkan: ganze Zahl ≥ 1; kijun: ganze Zahl ≥ 1; senkou: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_ichimoku
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_ichimoku
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([10, 11, 12, 11, 10, 9, 10, 12, 13, 12])
+        print(simlev.indicator_ichimoku(x, tenkan=3, kijun=5, senkou=8))
+    .. indikatoren.tsv: Ende Beispiel indicator_ichimoku
     """
     return _ind_call("indicator_ichimoku", x, None, {"tenkan": tenkan, "kijun": kijun, "senkou": senkou},
                      trading=trading, data=data, columns=columns, trading_days=trading_days)
@@ -1237,11 +1831,19 @@ def indicator_aroon(x=None, *, n=None, trading=None, data=None, columns=None, tr
     """Aroon auf Schlusskursen (Indikatorbibliothek; R ``indicator_aroon``).
 
     ``up = 100 (n - d_H) / n``, ``down = 100 (n - d_L) / n`` mit ``d`` = Handelstage seit dem höchsten bzw. tiefsten
-    Kurs der letzten ``n + 1`` Zeilen (Chande 1995, Katalog §5.B), ``oscillator = up - down``; bei Gleichstand zählt
+    Kurs der letzten ``n + 1`` Zeilen (Chande 1995), ``oscillator = up - down``; bei Gleichstand zählt
     die jüngste Zeile (wie TTR und TA-Lib). NA vorn ``n``. Ergebnis: ``DataFrame`` mit ``up``, ``down``,
     ``oscillator`` bzw. ``<spalte>.<ausgabe>``. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei
     :func:`indicator_ma`. Standard ``n = 20`` wie TTR. Als Wert von Chande wird verbreitet 25 genannt (etwa bei
     StockCharts; der Originalartikel war nicht einzusehen), TA-Lib nimmt 14; wer dem folgen will, gibt ``n`` an.
+
+    .. indikatoren.tsv: Beginn Argumente indicator_aroon
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``).
+        n: Rückblick in Handelstagen (ganze Zahl ≥ 1); das Fenster umfasst n + 1 Zeilen. Standard 20 (TTR; TA-Lib
+            14).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_aroon
 
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
@@ -1252,6 +1854,14 @@ def indicator_aroon(x=None, *, n=None, trading=None, data=None, columns=None, tr
 
     Bereiche: n: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_aroon
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_aroon
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([10, 11, 12, 11, 10, 9, 10, 12, 13, 12])
+        print(simlev.indicator_aroon(x, n=5))
+    .. indikatoren.tsv: Ende Beispiel indicator_aroon
     """
     return _ind_call("indicator_aroon", x, None, {"n": n}, trading=trading, data=data, columns=columns,
                      trading_days=trading_days)
@@ -1269,6 +1879,13 @@ def indicator_adx(x=None, *, n=None, trading=None, data=None, columns=None, trad
     ``dx``, ``adx`` bzw. ``<spalte>.<ausgabe>``. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei
     :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_adx
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``).
+        n: Glättung in Handelstagen (ganze Zahl ≥ 1); Standard 14 (Wilder).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_adx
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_adx
@@ -1278,6 +1895,14 @@ def indicator_adx(x=None, *, n=None, trading=None, data=None, columns=None, trad
 
     Bereiche: n: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_adx
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_adx
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([10, 10.4, 10.2, 10.9, 11.3, 11.1, 11.8, 12.0, 11.6, 12.4, 12.9, 12.5])
+        print(simlev.indicator_adx(x, n=3))
+    .. indikatoren.tsv: Ende Beispiel indicator_adx
     """
     return _ind_call("indicator_adx", x, None, {"n": n}, trading=trading, data=data, columns=columns,
                      trading_days=trading_days)
@@ -1295,6 +1920,15 @@ def indicator_efficiency(x=None, *, n=None, type=None, trading=None, data=None, 
     begrenzt); flaches Fenster NA. NA vorn ``n``. Eingabeform, Handelstage, fehlende Werte und
     Hinweise wie bei :func:`indicator_ma`.
 
+    .. indikatoren.tsv: Beginn Argumente indicator_efficiency
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``).
+        n: Zahl der Änderungen im Fenster (n + 1 Kurse, Handelstage); Standards je ``type`` in der Tabelle unten.
+        type: Pflicht: ``"dreiss"`` (Choppiness Index), ``"kaufman"`` (Efficiency Ratio) oder ``"white"`` (Vertical
+            Horizontal Filter).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_efficiency
+
     Standards je Typ (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_efficiency
@@ -1306,6 +1940,16 @@ def indicator_efficiency(x=None, *, n=None, type=None, trading=None, data=None, 
 
     Bereiche: n: ganze Zahl ≥ 2 (dreiss); ganze Zahl ≥ 1 (kaufman, white).
     .. indikatoren.tsv: Ende indicator_efficiency
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_efficiency
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([10, 10.4, 10.2, 10.9, 11.3, 11.1, 11.8, 12.0, 11.6, 12.4, 12.9, 12.5])
+        print(simlev.indicator_efficiency(x, n=5, type="kaufman"))
+        print(simlev.indicator_efficiency(x, n=5, type="white"))
+        print(simlev.indicator_efficiency(x, n=5, type="dreiss"))
+    .. indikatoren.tsv: Ende Beispiel indicator_efficiency
     """
     return _ind_call("indicator_efficiency", x, type, {"n": n}, trading=trading, data=data, columns=columns,
                      trading_days=trading_days)
@@ -1320,7 +1964,7 @@ def indicator_drawdown(x=None, *, window=None, output=("depth", "duration", "max
     ``window`` Handelstage je Punkt. ``output``: ``"depth"`` (Standard) ``C / M - 1`` (negativ als Anteil);
     ``"duration"`` Handelstage seit dem letzten Hoch (Gleichstand = neues Hoch, im Fenster die jüngste Zeile);
     ``"max"`` größter Drawdown der letzten ``n`` Tage (negativ, ``n`` Standard 756; ohne ``window``
-    ``min_j (C_j / max(C_{t-n+1} … C_j) - 1)``, Formelblatt §1.23); ``"ulcer"`` ``sqrt(mean(R_j^2))`` über ``n`` Tage
+    ``min_j (C_j / max(C_{t-n+1} … C_j) - 1)``); ``"ulcer"`` ``sqrt(mean(R_j^2))`` über ``n`` Tage
     (Pflicht; Anteil wie :func:`result_analysis`, Martin ab Fensterbeginn bzw. mit ``window`` je Punkt);
     ``"vix_fix"`` ``100 (1 - C / M)`` positiv in Prozent (= ``-100 depth`` Bit für Bit, am Hoch +0). Ohne ``window`` sind
     ``"depth"`` und ``"duration"`` laufend (ein fehlender Wert macht nur seine Zeile NA, das Hoch läuft weiter, die
@@ -1329,19 +1973,42 @@ def indicator_drawdown(x=None, *, window=None, output=("depth", "duration", "max
     bei :func:`indicator_ma`. Bei ``"max"`` und ``"ulcer"`` wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei
     :func:`indicator_ma`).
 
+    .. indikatoren.tsv: Beginn Argumente indicator_drawdown
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``); Kurse ≥ 0.
+        window: Herkunft des Hochs: ``None`` oder ein Fenster in Handelstagen (ganze Zahl ≥ 1, Hoch der letzten
+            ``window`` Tage je Punkt). Ohne Angabe bei ``"depth"`` und ``"duration"`` das laufende Hoch, bei ``"max"``
+            und ``"ulcer"`` das Hoch ab Beginn des Kennzahlfensters, bei ``"vix_fix"`` 22 (Williams).
+        output: ``"depth"`` (Standard), ``"duration"``, ``"max"``, ``"ulcer"`` oder ``"vix_fix"``.
+        n: Kennzahlfenster in Handelstagen für ``"max"`` (Standard 756, rund drei Jahre) und ``"ulcer"`` (Pflicht).
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_drawdown
+
     Standards je Ausgabe (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_drawdown
     output      window         n                        Quelle
     ----------  -------------  -----------------------  --------------------
-    "depth"     None           –                        Katalog §5.F
-    "duration"  None           –                        Katalog §5.F
-    "max"       None           756 (eigene Festlegung)  Formelblatt §1.23
+    "depth"     None           –                        –
+    "duration"  None           –                        –
+    "max"       None           756 (eigene Festlegung)  –
     "ulcer"     None           Pflicht                  Martin & McCann 1989
     "vix_fix"   22 (Erfinder)  –                        Larry Williams 2007
 
     Bereiche: window: ganze Zahl ≥ 1; n: ganze Zahl ≥ 1.
     .. indikatoren.tsv: Ende indicator_drawdown
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_drawdown
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([100, 104, 101, 98, 102, 106, 103, 99, 97, 105])
+        print(simlev.indicator_drawdown(x))
+        print(simlev.indicator_drawdown(x, output="duration"))
+        print(simlev.indicator_drawdown(x, output="max", n=5))
+        print(simlev.indicator_drawdown(x, output="ulcer", n=5))
+        print(simlev.indicator_drawdown(x, output="vix_fix", window=4))
+    .. indikatoren.tsv: Ende Beispiel indicator_drawdown
     """
     return _ind_call("indicator_drawdown", x, output, {"window": window, "n": n}, trading=trading, data=data,
                      columns=columns, trading_days=trading_days)
@@ -1360,16 +2027,36 @@ def indicator_sharpe(x=None, *, n=None, method=("sharpe", "sortino"), rf=None, p
     Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei :func:`indicator_ma`. Der Aufwand wächst mit Zeilen
     mal Fenster (Laufzeit bei :func:`indicator_ma`).
 
+    .. indikatoren.tsv: Beginn Argumente indicator_sharpe
+    Args:
+        x: Numerischer Vektor oder eine Tabelle (dann wie ``data``); Kurse > 0.
+        n: Pflicht: Zahl der Renditen im Fenster (ganze Zahl ≥ 2; n + 1 Kurse, Handelstage).
+        method: ``"sharpe"`` (Standard) oder ``"sortino"``.
+        rf: Pflicht: risikoloser Zins p. a. als Anteil (0.02 = 2 %), größer als -1.
+        ppy: Perioden je Jahr; ohne Angabe bei einer Tabelle die Handelstage je Jahr aus den Daten, bei einem Vektor
+            Pflicht.
+        trading, data, columns, trading_days: Eingabeform und Handelstage wie bei ``indicator_ma``.
+    .. indikatoren.tsv: Ende Argumente indicator_sharpe
+
     Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
     .. indikatoren.tsv: Beginn indicator_sharpe
     method     n        rf       ppy   Quelle
-    ---------  -------  -------  ----  ----------------------
+    ---------  -------  -------  ----  -----------
     "sharpe"   Pflicht  Pflicht  None  Sharpe 1966
-    "sortino"  Pflicht  Pflicht  None  Sortino (Katalog §5.F)
+    "sortino"  Pflicht  Pflicht  None  Sortino
 
     Bereiche: n: ganze Zahl ≥ 2; rf: Zahl > -1; ppy: Zahl > 0.
     .. indikatoren.tsv: Ende indicator_sharpe
+
+    .. indikatoren.tsv: Beginn Beispiel indicator_sharpe
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        x = np.array([100, 101, 100.5, 102, 103, 102.2, 104, 105.5, 104.8, 106])
+        print(simlev.indicator_sharpe(x, n=5, rf=0.02, ppy=252))
+        print(simlev.indicator_sharpe(x, n=5, method="sortino", rf=0, ppy=252))
+    .. indikatoren.tsv: Ende Beispiel indicator_sharpe
     """
     return _ind_call("indicator_sharpe", x, method, {"n": n, "rf": rf, "ppy": ppy}, trading=trading, data=data,
                      columns=columns, trading_days=trading_days)

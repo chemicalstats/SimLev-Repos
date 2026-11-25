@@ -39,7 +39,8 @@
 
   \strong{3. Simulieren.} \code{\link{simulation}} mit einer Strategie aus
   \code{\link{asset_config}} und \code{\link{create_strategy}} (oder
-  \code{\link{strategy_from_weights}}); mit \code{taxable_income} rechnet
+  \code{\link{strategy_from_weights}}); mit \code{tax = tax_profile(income =
+  income_tariff(taxable_income))} rechnet
   \code{\link{simulation}} § 23-Steuer und Günstigerprüfung nach dem
   Einkommensteuertarif, den \code{\link{tax_tariff}} aus einer
   austauschbaren Datei liest (mitgeliefert: Rechtslage ab VZ 2026,
@@ -56,7 +57,7 @@
   \code{data.frame}) und \code{\link{withdrawal_paths}} bzw.
   \code{\link{withdrawal_simulation}} (Entnahmephase auf gerechneten
   Pfaden; mit \code{start_value} = Ergebnis einer Ansparphase mit
-  \code{tax_mode = "person"} übernimmt sie die offenen Lots per FIFO sowie
+  \code{tax = tax_profile()} übernimmt sie die offenen Lots per FIFO sowie
   Teilfreistellung, Verlusttopf, halben Spread und den Stand des
   Sparer-Pauschbetrags aus \code{tax_report$next_year}). Studien und Parametersuchen werten
   \code{\link{bootstrap_probability}}, \code{\link{overfit_pbo}},
@@ -72,8 +73,8 @@
     \item{Prozent-Konvention}{Steuersätze, Spreads, Gebühren, TER, Zinsen,
       Inflation, Entnahmeraten, Zielvolatilitäten und Toleranzbänder werden
       in \strong{Prozent} angegeben (\code{5} = 5 \%), z. B.
-      \code{tax_rate = 26.375}, \code{spread = 0.1},
-      \code{risk_free = 2}, \code{balance_thresh = 5}, \code{rate = 4}.}
+      \code{tax_profile(rate = 26.375)}, \code{spread = 0.1},
+      \code{risk_free = 2}, \code{rebalance_plan(thresh = 5)}, \code{rate = 4}.}
     \item{Anteile (0 bis 1)}{Gewichte (\code{share},
       \code{weights}, \code{lower}/\code{upper} in
       \code{\link{portfolio_optimize}}, \code{base},
@@ -112,10 +113,10 @@
       Gewichts-Erzeugern. \code{rebalance} ist in
       \code{\link{tactical_simulation}} der Handelsrhythmus (Text), in
       \code{\link{scenario_crisis}} ein Schalter (\code{TRUE}/\code{FALSE}).
-      In \code{\link{simulation}} heißen die Rebalancing-Argumente
-      \code{balance_*}.}
-    \item{Toleranzband}{Dieselbe Idee heißt \code{balance_thresh}
-      (\code{\link{simulation}}), \code{tolerance}
+      In \code{\link{simulation}} beschreibt der Baustein
+      \code{\link{rebalance_plan}} das Rebalancing (Argument \code{rebalance}).}
+    \item{Toleranzband}{Dieselbe Idee heißt \code{thresh} in
+      \code{\link{rebalance_plan}} (\code{\link{simulation}}), \code{tolerance}
       (\code{\link{tactical_simulation}}) und \code{bands}
       (\code{\link{sensitivity_rebalancing}}), jeweils in Prozent. Das
       Argument \code{band} der Signal-Bausteine ist dagegen eine Hysterese
@@ -139,7 +140,7 @@
       \code{\link{withdrawal_paths}} und \code{\link{withdrawal_cohorts}}.}
     \item{\code{taxable_income}}{Zu versteuerndes Einkommen ohne die
       Erträge der Simulation in \strong{EUR je Kalenderjahr}
-      (\code{\link{simulation}}). In der Tarifdatei von
+      (\code{\link{income_tariff}} in \code{\link{tax_profile}}). In der Tarifdatei von
       \code{\link{tax_tariff}} sind \code{ab}, \code{bezug},
       \code{teiler} und \code{c} in EUR; bei linearen Zonen ist \code{b}
       der Grenzsteuersatz als Anteil (\code{0.42}), die Soli-Sätze stehen

@@ -50,7 +50,20 @@ WRAPPERS = ["_ext.cpp", "_ext_research.cpp", "_ext_withdrawal.cpp", "_ext_engine
             "_ext_slc_rbase.cpp", "_ext_slc_rbase2.cpp",
             "_ext_slc_prep.cpp",   # seit 1.6.0: Kerne fuer Wirtsfunktionen (core/slc_prep.h), Brent fmin
             "_ext_indicator.cpp",  # seit 1.6.6: Indikatorbibliothek (core/indicator_core_impl.h)
-            "_ext_slc_cop.cpp"]    # seit 1.6.6: Copula-Familien (core/slc_cop.h)
+            "_ext_slc_cop.cpp",    # seit 1.6.6: Copula-Familien (core/slc_cop.h)
+            "_ext_slc_kal.cpp",    # seit 1.6.7: Kalender-, Füll- und Haltebausteine (core/slc_kal.h)
+            "_ext_slc_sig.cpp",    # seit 1.6.7: Signal-Bausteine (core/slc_sig.h)
+            "_ext_slc_idx.cpp",    # seit 1.6.7: Indexreihen (core/slc_idx.h)
+            "_ext_slc_pf.cpp",     # seit 1.6.7: Portfolio-Schätzer (core/slc_pf.h)
+            "_ext_slc_bst.cpp",    # seit 1.6.7: Hilfsrechnungen des Bootstraps (core/slc_bst.h)
+            "_ext_slc_ps.cpp",     # seit 1.6.7: Parametersuche (core/slc_ps.h)
+            "_ext_slc_da.cpp",     # seit 1.6.7: Auswertung result_analysis (core/slc_da.h)
+            "_ext_slc_tac.cpp",    # seit 1.6.7: Taktik (core/slc_tac.h)
+            "_ext_slc_chk.cpp",    # seit 1.6.7: Auslöser und Prüfung von Kursreihen (core/slc_chk.h)
+            "_ext_slc_wd.cpp",     # seit 1.6.7: Laufzeiten der Entnahme (core/slc_wd.h)
+            "_ext_slc_ana.cpp",    # seit 1.6.7: Signal-Analyse und Periodenrenditen (core/slc_ana.h)
+            "_ext_slc_dep.cpp",    # seit 1.6.7: Kennzahlen von Abhängigkeit und Szenarien (core/slc_dep.h, slc_scen.h)
+            "_ext_slc_ret.cpp"]    # seit 1.6.7: Renditen aus Kursreihen (core/slc_ret.h)
 # Bibliothek slc: Kopien aus core/
 SLC = sorted(os.path.relpath(f, os.path.join(_HERE, "src")).replace(os.sep, "/")
              for f in glob.glob(os.path.join(_HERE, "src", "core", "slc*.cpp")))

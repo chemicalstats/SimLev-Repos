@@ -10,15 +10,21 @@
 # R-kompatible Numerik
 #
 # Summen, Mittel, Varianz, Kumulationen und Potenz rechnen die C-Kerne
-# core/slc_rbase*.cpp (r/rbase_c.jl), auch %% und R_strtod (slc_rbase_num.cpp). NA wird wie in R als NaN mit der
-# Nutzlast 1954 dargestellt, sodass NA und NaN unterscheidbar bleiben.
+# core/slc_rbase*.cpp (r/rbase_c.jl), auch %% und R_strtod (slc_rbase_num.cpp). Fehlende Werte sind ein Zustand
+# (Kernvertrag Regel 6): `NA` ist ein Name für `NaN`, NA und NaN werden nicht unterschieden (bis 1.6.6 eine eigene
+# Konstante mit dem Bitmuster 0x7FF00000000007A2 von R).
 # ─────────────────────────────────────────────────────────────────────────────
 
-"R's `NA_real_`: NaN mit Nutzlast 1954 (signalisierend gespeichert, wie in R)."
-const NA = reinterpret(Float64, 0x7FF00000000007A2)
+"Fehlender Wert: ein Name für `NaN` (ein Zustand „fehlend“; bis 1.6.6 R's `NA_real_` mit Nutzlast 1954)."
+const NA = NaN
 
-"TRUE nur für R's NA (nicht für NaN) – entspricht `R_IsNA`."
-isna_strict(x::Float64) = isnan(x) && (reinterpret(UInt64, x) & 0x00000000FFFFFFFF) == 0x00000000000007A2
+"""
+TRUE für jeden fehlenden Wert (`isnan`; NA und NaN sind ein Zustand, bis 1.6.6 nur R's NA mit Nutzlast 1954).
+
+# Argumente
+- `x`: Zahl oder Zahlenfeld.
+"""
+isna_strict(x::Float64) = isnan(x)
 # seit 1.6.4 wie Python: andere Zahlen sind nie NA, Felder elementweise, sonst Meldung statt MethodError
 isna_strict(x::Real) = false
 isna_strict(x::AbstractArray{<:Real}) = Bool[isna_strict(Float64(v)) for v in x]
@@ -125,12 +131,12 @@ const _LIBM = Sys.islinux() ? "libm.so.6" :
 
 @inline _libm_pow(x::Float64, y::Float64) = ccall((:pow, _LIBM), Float64, (Float64, Float64), x, y)
 
-"Skalares `x ^ y` wie in R (`x^2` als `x*x`, sonst `pow()` der C-Bibliothek; C-Kern `sl_r_pow1`)."
+"Skalares `x ^ y` wie in R (`x^2` als `x*x`, sonst `pow()` der C-Bibliothek; C-Kern `sl_r_pow1_libm`)."
 r_pow(x::Real, y::Real) = _rb_pow1(Float64(x), Float64(y))
 
 
 @inline function _r_nan2(a::Float64, b::Float64)
-    isnan(a) && isna_strict(a) && return a      # NA schlägt NaN
+    isnan(a) && return a                        # fehlend bleibt fehlend
     isnan(b) && return b
     return a
 end

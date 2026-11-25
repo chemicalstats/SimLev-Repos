@@ -14,13 +14,14 @@ from ._dates import fmt_date, year_of
 from ._r.rformat import r_as_character, r_format1, r_round
 from ._r.rnum import r_median, r_sum
 from .config import _match_arg
+from .config import _SL_ANTEIL_TOL as _ANTEIL_TOL   # seit 1.6.7: eine Schwelle mit summary(strategy)
 from ._tax_tariff import SimLevTaxTariff, tax_tariff
 from .config import AssetConfig, _asset_list_fields, _is_wrapper, _strategy_columns, _strategy_wrappers
 from ._sim_blocks import SimLevSplitRule
 from ._pruefen import (_finite_num, _to_float, chk_bool1, chk_col_nona, chk_col_signal, chk_col_type, chk_msg, chk_name1,
-                       chk_num1, chk_range_text, chk_scalar, chk_stop)
+                       chk_num1, chk_range_text, chk_scalar, chk_stop, chk_tage_ab1)
 from .wrapper import _nav_raw, _wrapper_nav_calc
-from ._r.rnum import NA_REAL as NA  # R's NA_real_ (Nutzlast 1954)
+from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
 from ._sim_base import (
     _FEE,
     _memo_arr,
@@ -65,6 +66,9 @@ def _sim_check_asset_fields(a: dict, nm: str) -> None:
         chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, lo_open=True))
     chk_num1(a.get("share"), w, "share", lo=0, hi=1, lo_open=True)
     chk_num1(a.get("spread"), w, "spread", lo=0, null_ok=True)
+    if a.get("spread") is not None:   # seit 1.6.7 Grenze 200, Warnung über 20
+        from .config import _pruef_spread
+        _pruef_spread(float(chk_scalar(a.get("spread"))), w)
     chk_num1(a.get("partial_exemption"), w, "partial_exemption", lo=0, hi=100, null_ok=True)
     if a.get("deliverable") is not None:   # Feld fehlt: Standard FALSE
         chk_bool1(a.get("deliverable"), w, "deliverable")
@@ -97,43 +101,70 @@ def _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli
     Druck wie in R; Meldungen beginnen mit ``who``. Ergebnis: dict ``tax_rate``, ``marginal_tax_rate``,
     ``soli_rate_income_tax`` (Anteile), ``effective_tax_rate``, ``church_k``, ``soli_factor_income``.
     """
-    tax_rate = float(rate)
-    marginal_tax_rate = marginal_rate
-    soli_rate_income_tax = soli_rate
-    use_guenstigerpruefung = bool(guenstigerpruefung)
-    include_soli_on_income_tax = bool(include_soli)
-    if church_tax is not None:
-        church_tax = float(church_tax)
-    if church_tax is not None and church_tax > 0:
-        k = church_tax / 100
-        tax_rate = 100 * 0.25 / (1 + 0.25 * k) * (1 + 0.055 + k)
-    church_k = church_tax / 100 if (church_tax is not None and church_tax > 0) else 0.0
-    tax_rate = tax_rate / 100
-    if marginal_tax_rate is not None:
-        marginal_tax_rate = float(marginal_tax_rate) / 100
-    soli_rate_income_tax = float(soli_rate_income_tax) / 100
-    effective_tax_rate = tax_rate
-    if use_guenstigerpruefung and not tariff_on:
-        if marginal_tax_rate is None:
-            _warn(chk_msg("m.tax_rates_2", who, r_as_character(r_round(tax_rate * 100, 2))))
-        else:
-            personal_rate = marginal_tax_rate * (((1 + soli_rate_income_tax) if include_soli_on_income_tax else 1.0)
-                                                 + church_k)
-            if personal_rate < tax_rate:
-                effective_tax_rate = personal_rate
-                if details:
-                    _cat(_sp("\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung aktiv \u2550\u2550\u2550\n  Pers\u00f6nlicher Steuersatz: "
-                             "%.2f%%\n  Effektiver Steuersatz: %.2f%% (statt %.2f%% Abgeltungsteuer)\n  Ersparnis: %.2f "
-                             "Prozentpunkte\n\n", marginal_tax_rate * 100, effective_tax_rate * 100, tax_rate * 100,
-                             (tax_rate - effective_tax_rate) * 100))
-            else:
-                if details:
-                    _cat(_sp("\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung gepr\u00fcft \u2550\u2550\u2550\n  Pers\u00f6nlicher "
-                             "Steuersatz: %.2f%%\n  Abgeltungsteuer: %.2f%% \u2192 bleibt g\u00fcnstiger\n\n",
-                             personal_rate * 100, tax_rate * 100))
-    soli_factor_income = (1 + soli_rate_income_tax) if include_soli_on_income_tax else 1.0
+    # seit 1.6.7 im Kern (research_vec op 36); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
+    # günstiger, 3 Abgeltungsteuer bleibt
+    from ._signals_core import research_vec as _rvec
+    nan = float("nan")
+    o = _rvec(36, [], [float(rate), nan if church_tax is None else float(church_tax), 1.0 if bool(guenstigerpruefung) else 0.0,
+                       nan if marginal_rate is None else float(marginal_rate), 1.0 if bool(include_soli) else 0.0,
+                       float(soli_rate), 1.0 if tariff_on else 0.0], 8)
+    tax_rate, effective_tax_rate = float(o[0]), float(o[3])
+    marginal_tax_rate = None if marginal_rate is None else float(o[1])
+    soli_rate_income_tax, church_k, soli_factor_income = float(o[2]), float(o[4]), float(o[5])
+    if o[7] == 1:
+        _warn(chk_msg("m.tax_rates_2", who, r_as_character(r_round(tax_rate * 100, 2))))
+    elif o[7] == 2 and details:
+        _cat(_sp("\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung aktiv \u2550\u2550\u2550\n  Pers\u00f6nlicher Steuersatz: "
+                 "%.2f%%\n  Effektiver Steuersatz: %.2f%% (statt %.2f%% Abgeltungsteuer)\n  Ersparnis: %.2f "
+                 "Prozentpunkte\n\n", marginal_tax_rate * 100, effective_tax_rate * 100, tax_rate * 100,
+                 (tax_rate - effective_tax_rate) * 100))
+    elif o[7] == 3 and details:
+        _cat(_sp("\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung gepr\u00fcft \u2550\u2550\u2550\n  Pers\u00f6nlicher "
+                 "Steuersatz: %.2f%%\n  Abgeltungsteuer: %.2f%% \u2192 bleibt g\u00fcnstiger\n\n",
+                 float(o[6]) * 100, tax_rate * 100))
     return {"tax_rate": tax_rate, "marginal_tax_rate": marginal_tax_rate, "soli_rate_income_tax": soli_rate_income_tax,
             "effective_tax_rate": effective_tax_rate, "church_k": church_k, "soli_factor_income": soli_factor_income}
+
+
+def _sim_handel_auto(cols, day) -> np.ndarray:
+    """Handelstage nach der Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel "nur mit Wert"): eine
+    Zeile zählt, wenn mindestens eine der Kursspalten ``cols`` dort handelt (seit 1.6.7; R .sim_check_inputs)."""
+    from .indicators import _HANDEL, _MASK, _mask
+    d = np.asarray(day, dtype=np.float64)
+    handel = np.zeros(d.size, dtype=bool)
+    for v in cols:
+        mk, _, _ = _mask(np.asarray(v, dtype=np.float64), None, d, _MASK["auto"], _HANDEL["wert"])
+        handel |= mk != 0
+    return handel
+
+
+def _sim_nohandel(nms, isna_of, pre_filled, fc, fa_m, fa_cols):
+    """Tage ohne eigenen Handel je Anlage (seit 1.6.7; dict Anlage -> bool je Zeile, True = handelt nicht): Tage
+    ohne Handel des Depots, NA im Kurs und das Attribut filled der Spalte; None, wenn alle Anlagen an jedem Handelstag
+    des Depots handeln (Kern wie bisher) oder nur eine Anlage (R .sim_nohandel)."""
+    if len(nms) < 2:
+        return None
+    out = {}
+    need = False
+    for nm in nms:
+        v = pre_filled | isna_of[nm]
+        if nm in fc:
+            v = v | (fa_m[:, fa_cols.index(nm)] == True)  # noqa: E712 (NA zählt nicht)
+        out[nm] = v
+        need = need or bool(np.any(v & ~pre_filled))
+    return out if need else None
+
+
+def _sim_nohandel_raster(nh: dict, src: np.ndarray) -> dict:
+    """Tage ohne eigenen Handel je Anlage (_sim_nohandel, Datenzeilen) auf das Kalenderraster: src Quellzeile je Tag
+    (-1 ohne Datenzeile: handelt nicht; R .sim_nohandel_raster)."""
+    have = src >= 0
+    out = {}
+    for a, v in nh.items():
+        g = np.ones(src.size, dtype=bool)
+        g[have] = np.asarray(v, dtype=bool)[src[have]]
+        out[a] = g
+    return out
 
 
 def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value, dca_days,
@@ -154,6 +185,8 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         _stop(chk_msg("a.m_sim_check_inputs_2"))
     if not isinstance(strategy, Mapping) or any(k is None or str(k) == "" for k in strategy.keys()):   # 1.6.4: None
         _stop(chk_msg("a.m_sim_check_inputs_3"))
+    from .data_prep import _rollen
+    rollen = _rollen(data)   # seit 1.6.7: Rollen vor der Umwandlung (Signalspalten mit Rolle "ereignis")
     fr = _to_frame(data)   # meldet doppelte Spaltennamen
     # seit 1.6.4: .filled ist der interne Name der aufgefüllten Tage (bis 1.6.3 schaltete eine solche Spalte den
     # Handel still ab)
@@ -218,6 +251,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     dvals = fr.get("date")
     if np.isnan(dvals).any():
         _stop(chk_msg("m.sim_check_inputs_2", int(np.flatnonzero(np.isnan(dvals))[0]) + 1))
+    chk_tage_ab1(dvals, "simulation: date")   # seit 1.6.7 kein Tag vor dem 01.01.0001
     fa_m, fa_cols, fa_n = _filled_matrix(filled_attr)
     resorted = False
     if np.any(np.diff(dvals) < 0):
@@ -274,6 +308,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         col = fr.get(nm)
         isna_of[nm] = np.isnan(col) if fr.is_numeric(nm) else np.array([_isna(v) for v in col], dtype=bool)
     pre_filled = np.zeros(nrow, dtype=bool)
+    fc = []
     if fa_m is not None and fa_m.shape[0] == nrow and fa_cols is not None:
         fc = [nm for nm in strat if nm in fa_cols]
         if fc:
@@ -287,6 +322,18 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
     if all_na[0]:
         _stop(chk_msg("a.m_sim_check_inputs_16"))
     pre_filled = pre_filled | all_na
+    # seit 1.6.7 ohne passendes Attribut filled die Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel
+    # "nur mit Wert") je Anlage: eine Zeile, an der keine Anlage handelt, gilt als aufgefüllter Tag (R .sim_check_inputs)
+    if not (fa_m is not None and fa_m.shape[0] == nrow and fa_cols is not None and fc) and nrow > 1 and \
+            all(fr.is_numeric(nm) for nm in strat):
+        neu = ~_sim_handel_auto([fr.get(nm) for nm in strat], dvals) & ~pre_filled
+        if neu.any():
+            pre_filled = pre_filled | neu
+            _message(chk_msg("kal.sim_auto", "simulation", int(neu.sum())))
+    # seit 1.6.7: Tage ohne eigenen Handel je Anlage (Attribut filled der Spalte, NA im Kurs, Tage ohne Handel des
+    # Depots); nur wenn eine Anlage ab ihrem ersten Kurs an einem Handelstag des Depots nicht handelt (sonst None wie
+    # bisher; R .sim_check_inputs). Die Regel auto der Indikatoren gilt nur für das Depot.
+    nohandel = _sim_nohandel(list(strat), isna_of, pre_filled, fc, fa_m, fa_cols)
     for nm in strat:
         if not fr.is_numeric(nm):
             _stop(chk_msg("a.m_sim_check_inputs_17", nm))
@@ -316,6 +363,58 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
             idx = np.maximum.accumulate(idx)
             idx[idx == 0] = ok[0] + 1
             fr.cols[nm] = v[idx - 1]
+    # seit 1.6.7 Signal- und Ereignisspalten wie logische: NA heißt kein Signal (Hinweis), 0/1 als True/False (an
+    # aufgefüllten Tagen False, nie fortgeschrieben); andere Spalten prüft später chk_col_signal (R .sim_check_inputs)
+    sig_cols = []
+    for a in strat.values():
+        if a.get("trading") == "signal":
+            for c in (a.get("signal_buy"), a.get("signal_sell")):
+                if c is not None and c not in sig_cols:
+                    sig_cols.append(c)
+    if event_col is not None and event_col not in sig_cols:
+        sig_cols.append(event_col)
+    for cc in sig_cols:
+        if not (isinstance(cc, str) and cc in fr):
+            continue
+        kind = fr.kinds.get(cc)
+        v = fr.get(cc)
+        if kind == "numeric":
+            vv = np.asarray(v, dtype=np.float64)
+            na = np.isnan(vv)
+            if not bool(np.all(na | (vv == 0) | (vv == 1))):
+                continue
+            wahr = ~na & (vv == 1)
+        elif kind == "logical":
+            na = np.array([_isna(x) for x in v], dtype=bool)
+            wahr = np.array([(not n) and bool(x) for x, n in zip(v, na)], dtype=bool)
+        else:
+            continue
+        if na.any():
+            _message(chk_msg("kal.signal_na", "simulation", cc, int(na.sum()),
+                             fmt_date(int(dvals[int(np.flatnonzero(na)[0])]))))
+        if kind == "numeric" or na.any():
+            out = np.empty(v.size if hasattr(v, "size") else len(v), dtype=object)
+            out[:] = [bool(w) for w in wahr]
+            fr.set(cc, out, "logical")
+    # seit 1.6.7: Kauf-/Verkaufsspalten mit der Rolle "ereignis" (Einzeltag-Signale, series_roles()): ein Signal an einem
+    # Tag ohne Handel gilt am nächsten Handelstag (Kern sl_kal_termin, lag 0; ohne Handelstag danach entfällt es)
+    from ._util import _kal_termin
+    for cc in [c for c in dict.fromkeys(sig_cols) if c != event_col and rollen.get(c) == "ereignis"]:
+        if not (isinstance(cc, str) and cc in fr) or fr.kinds.get(cc) != "logical":
+            continue
+        v = fr.get(cc)
+        wahr = np.array([(not _isna(x)) and bool(x) for x in v], dtype=bool)
+        w = np.flatnonzero(wahr & pre_filled)
+        if not w.size:
+            continue
+        nr_ = wahr.size
+        eff = _kal_termin(~pre_filled, nr_, 1, w + 1, 0)
+        wahr[w] = False
+        e = eff[eff <= nr_]
+        wahr[e - 1] = True
+        out = np.empty(nr_, dtype=object)
+        out[:] = [bool(x) for x in wahr]
+        fr.set(cc, out, "logical")
 
     if start_value is None or (_is_num(start_value) and math.isnan(float(start_value))):
         start_value = 10000.0
@@ -401,7 +500,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
         dca_value = float(dca_value)
     shares = [a.get("share") for a in strat.values()]
     total_weight = r_sum([NA if s is None else float(s) for s in shares], na_rm=True)
-    if abs(total_weight - 1.0) > 1e-6:
+    if abs(total_weight - 1.0) > _ANTEIL_TOL:
         # seit 1.6.4 ohne die Eingabewerte (bis 1.6.3 "Aktuelle Gewichte: A=0.300, ..."); die Summe bleibt
         _stop(chk_msg("m.frac_warn_2", total_weight))
     # Steuersätze (Kirchensteuer, Prozent -> Anteil, Günstigerprüfung) im gemeinsamen Helfer (seit 1.1.0 auch für
@@ -422,7 +521,7 @@ def _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value,
             "balance_mode": balance_mode, "balance_days": balance_days,
             "balance_thresh": balance_thresh, "balance_thresh_type": balance_thresh_type,
             "base_rate": base_rate, "risk_free": risk_free, "harvest_mode": harvest_mode,
-            "split_mode": split_mode, "event_col": event_col, "pre_filled": pre_filled,
+            "split_mode": split_mode, "event_col": event_col, "pre_filled": pre_filled, "nohandel": nohandel,
             "no_split": list(wraps), "wrappers": wrapper_navs if _is_true(details) else None}
 
 

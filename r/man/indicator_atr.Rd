@@ -22,7 +22,7 @@ Wie \code{\link{indicator_ma}}: Vektor gleicher Länge (\code{NA} im Anlauf und 
 }
 \details{
 Auf Schlusskursen ist die True Range TR_t = |x_t − x_(t−1)| (eine untere Schranke der echten True Range; die ATR ist
-etwa halb so groß wie mit Hoch und Tief, Katalog §3.1). ATR = Wilder-Glättung der TR (wie \code{\link{indicator_ma}}
+etwa halb so groß wie mit Hoch und Tief). ATR = Wilder-Glättung der TR (wie \code{\link{indicator_ma}}
 mit \code{method = "wilder"}, Start mit dem Mittel der ersten \code{n} Werte), erster Wert in Zeile n + 1.
 \code{"natr"} = ATR / x als Anteil (TA-Lib \code{NATR} in Prozent), Kurse > 0. Konstanter Kurs: 0.
 
@@ -32,7 +32,7 @@ mit \code{method = "wilder"}, Start mit dem Mittel der ersten \code{n} Werte), e
   \strong{output} \tab \strong{n} \tab \strong{Quelle} \cr
   "atr" \tab 14 (Erfinder) \tab Wilder 1978 \cr
   "tr" \tab – \tab Wilder 1978 \cr
-  "natr" \tab 14 (Erfinder) \tab Katalog §5.D (TA-Lib) \cr
+  "natr" \tab 14 (Erfinder) \tab TA-Lib \cr
 }
 Bereiche: n: ganze Zahl ≥ 1.
 % indikatoren.tsv: Ende indicator_atr

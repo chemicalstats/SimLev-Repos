@@ -17,9 +17,8 @@
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: reine Rechnung ohne Host-Objekte. R bindet sie ueber
 // r/src/engine_core.cpp ein (C_sim_evaluate, C_sim_xirr), Python ueber python/src/_ext_engine.cpp (sim_evaluate,
 // sim_xirr), Julia ueber core/simlev_cabi.cpp (simlev_c_eval_*, simlev_c_xirr).
-// Regeln wie engine_core_impl.h: kein globaler Zustand, Rechenfolge wie R, Operationen mit zwei Operanden aus
-// Eingaben ueber simlev_add/_sub/_mul/_div (NA vor NaN); sum, prod, mean, var, cumsum, cumprod, cummax,
-// rowSums wie R in long double bzw. mit R's Regeln ueber core/slc_rbase.cpp (bewusste Ausnahme "kein long double").
+// Regeln wie engine_core_impl.h: kein globaler Zustand, Rechenfolge wie R, fehlende Werte nach IEEE (ein Zustand);
+// sum, prod, mean, var, cumsum, cumprod, cummax, rowSums ueber core/slc_rbase.cpp (Summenregel).
 //
 // R-Semantik, die der Kern nachbildet:
 //   - ifelse() mit NA im Test liefert NA_real_ (v_pre, Drawdowns bei NaN im laufenden Maximum).
@@ -49,7 +48,8 @@
 
 #include "simlev_core.h"
 #include "slc_rbase.h"
-#include "slc_internal.h"   // slc_quantile7 (seit 1.6.5, Serenity)
+#include "slc_internal.h"
+#include "slc_num.h"        // sl_cagr_q, Kennzahlformeln der Auswertung (seit 1.6.7, gemeinsam mit core/slc_da.cpp)
 #include "engine_core_impl.h"   // simlev_engine::r_gt (seit 1.6.4)
 
 #include <cfloat>
@@ -57,6 +57,11 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto XIRR_GITTER_N = 80;
+
 
 namespace simlev_eval {
 
@@ -136,8 +141,11 @@ struct In {
   const double* n_sells = nullptr;
   const double* rf = nullptr;               // rf_series_full (as.numeric der Spalte bzw. rep(risk_free, n))
   int64_t n_rf = 0;
-  int rf_ok = 1;                            // 0: risk_free ergab einen Fehler (nur .sim_returns rechnen)
+  // Bit 0: risk_free ohne Fehler (0: nur .sim_returns rechnen); seit 1.6.7 Bits 1-2 die Grundlage der Drawdowns
+  // (DD_*: 0 aus den Daten wie bis 1.6.6, 1 Depotwert, 2 zeitgewichteter Wertindex twr_index)
+  int rf_ok = 1;
 };
+enum DdBasis { DD_DATEN = 0, DD_DEPOT = 1, DD_TWR = 2 };
 
 struct Result {
   // .sim_returns
@@ -158,18 +166,14 @@ struct Result {
   int err_site = 0, err_phase = 0;          // Abbruch: Stelle, Phase (1 .sim_returns, 2 .sim_risk_stats)
 };
 
-static inline bool is_nan_strict(double x) { return x != x && !simlev_is_na(x); }   // is.nan()
 // R-Wahrheitswerte (0 FALSE, 1 TRUE, 2 NA): x > 0 ueber simlev_engine::r_gt (engine_core_impl.h; seit 1.6.4 statt
 // eigener Kopie gt0), NA ueber SIMLEV_NA_REAL (statt na_real)
 using simlev_engine::r_gt;
-// R's &, min(a, b), max(a, b): simlev_r_and, simlev_r_min2, simlev_r_max2 (simlev_core.h, seit 1.6.3)
+// R's &, min(a, b), max(a, b): simlev_r_and, simlev_min2, simlev_max2 (simlev_core.h, seit 1.6.3)
 // difftime(a, b, units = "days") fuer Datumswerte (as.POSIXct.Date: Tage * 86400)
 static inline double days_between(double a, double b) { return (a * 86400.0 - b * 86400.0) / 86400.0; }
-// q^(1/yrs) - 1 (seit 1.6.2): expm1(log(q) / yrs) für q >= 0 und endliche Jahre != 0, sonst wie bisher R's `^`
-// (gleich .cagr_q in R, _util._cagr_q in Python, cagr_q in Julia)
-static inline double cagr_q(double q, double yrs) {
-  return (q >= 0 && std::isfinite(yrs) && yrs != 0) ? std::expm1(std::log(q) / yrs) : sl_r_pow1(q, 1 / yrs) - 1;
-}
+// q^(1/yrs) - 1 (seit 1.6.2): expm1(log(q) / yrs) für q >= 0 und endliche Jahre != 0, sonst wie bisher R's `^`;
+// seit 1.6.7 die eine Fassung sl_cagr_q (core/slc_num.h), dieselbe wie .cagr_q der Sprachen
 // mean() und sd() mit na.rm = TRUE in einem Schritt (seit 1.6.3; vorher je eine gefilterte Kopie): y = x ohne
 // NA/NaN, *mean = sl_r_mean(y), *sd = sqrt(sl_r_var(y))
 static inline void mean_sd_narm(const std::vector<double>& x, std::vector<double>& y, double* mean, double* sd) {
@@ -184,14 +188,9 @@ static inline void mean_sd_narm(const std::vector<double>& x, std::vector<double
 // sd <= 16 sqrt(N) eps (1 + max|x|) (bis 1.6.4 nur sd == 0). Massstab 1 + max|x|: eine Tagesrendite x = W_t / W_{t-1} - 1
 // traegt den Rundungsfehler des Quotienten (rund eps, nicht eps |x|); mit max|x| allein bliebe der
 // Beleg des Befunds (Kurs 100 * 1.0001^t, sd 8.8e-17 bei max|x| 1e-4) ueber der Schwelle
+// (seit 1.6.7 die eine Fassung sl_num_sd_eff in core/slc_num.h, auch fuer result_analysis())
 static inline double sd_eff(double sd, const std::vector<double>& x) {
-  if (!(sd > 0)) return sd;
-  double mx = 0.0;
-  for (double v : x) {
-    const double a = std::fabs(v);
-    if (a > mx) mx = a;
-  }
-  return sd <= 16.0 * std::sqrt((double) x.size()) * 2.220446049250313e-16 * (1.0 + mx) ? 0.0 : sd;
+  return sl_num_sd_eff((int64_t) x.size(), x.data(), sd);
 }
 static inline void msg(std::vector<Msg>* m, int code, double a = 0.0, double b = 0.0, double c = 0.0, double d = 0.0) {
   if (m) m->push_back(Msg{code, {a, b, c, d}});
@@ -203,7 +202,7 @@ struct XirrFn {
   double end_value;
   std::vector<Msg>* msgs;
   double g(double u) {   // sum(amount * exp(u * e)) - end_value
-    for (std::size_t i = 0; i < e.size(); i++) buf[i] = a[i] * std::exp(u * e[i]);
+    for (std::size_t i = 0; i < e.size(); i++) buf[i] = a[i] * sl_exp(u * e[i]);
     return sl_r_sum((int64_t) buf.size(), buf.data(), 0) - end_value;
   }
 };
@@ -241,15 +240,15 @@ inline double xirr(int64_t n, const double* t_in, const double* amount_in, doubl
   }
   F.e.resize(t.size());
   F.buf.resize(t.size());
-  for (std::size_t i = 0; i < t.size(); i++) F.e[i] = simlev_div(simlev_sub(horizon, t[i]), horizon);
+  for (std::size_t i = 0; i < t.size(); i++) F.e[i] = (horizon - t[i]) / horizon;
   // Startgitter u = -200, -195, ..., 200; gesucht ist das erste Intervall mit Vorzeichenwechsel. Seit 1.6.4
   // wird g nur bis zu diesem Intervall ausgewertet (bis 1.6.3 an allen 81 Punkten): g hat keine Seiteneffekte, die
   // uebrigen Werte las niemand (ohne Treffer nur gv[0]); gleiche Werte
   double grid[81], gv[81];
-  for (int i = 0; i <= 80; i++) grid[i] = -200.0 + (double) i * 5.0;
+  for (int i = 0; i <= XIRR_GITTER_N; i++) grid[i] = -200.0 + (double) i * 5.0;
   gv[0] = F.g(grid[0]);
   int k = -1;
-  for (int i = 0; i < 80; i++) {
+  for (int i = 0; i < XIRR_GITTER_N; i++) {
     gv[i + 1] = F.g(grid[i + 1]);
     if (gv[i + 1] * gv[i] <= 0) {
       k = i;
@@ -274,7 +273,7 @@ inline double xirr(int64_t n, const double* t_in, const double* amount_in, doubl
     double hi = grid[0], ghi = gv[0], lo = hi, glo = ghi;
     while (glo > 0 && lo > lo_lim) {
       hi = lo; ghi = glo;
-      lo = simlev_r_max2(2 * lo, lo_lim);
+      lo = simlev_max2(2 * lo, lo_lim);
       glo = F.g(lo);
     }
     if (glo > 0) return SIMLEV_NA_REAL;
@@ -287,7 +286,7 @@ inline double xirr(int64_t n, const double* t_in, const double* amount_in, doubl
   int iter = 0;
   const double u = sl_r_zeroin2(xirr_fcn2, &F, br0, br1, fl, fu, 1e-14, 1000, &iter);
   if (iter < 0) msg(msgs, W_ZEROIN_NOCONV);
-  return std::expm1(u / horizon);
+  return sl_expm1(u / horizon);
 }
 
 // ── calculate_skewness/_kurtosis/_partials fuer die Tagesrenditen ─────────────────────────────────────────
@@ -297,27 +296,11 @@ inline double xirr(int64_t n, const double* t_in, const double* amount_in, doubl
 // Schleife ueber d = x - mean, q = d * d, Summanden q * d und q * q statt (x - mean)^3 und ^4 ueber pow (je
 // Auswertung von 30 Jahren rund 0,5 auf 0,07 ms); wie calculate_skewness/_kurtosis in R, Python und Julia
 // (gleiche Rechenfolge, untereinander bitgleich). Gegen den exakten Wert so genau wie pow.
+// Seit 1.6.7 die eine Fassung sl_num_moments (core/slc_num.h; auch research_vec op 38 und result_analysis()).
 inline void moments(const std::vector<double>& x, double mean_x, double sd_x, double* skew, int* skew_lgl,
                     double* kurt, int* kurt_lgl) {
-  const int64_t n = (int64_t) x.size();
-  *skew_lgl = n < 3 || sd_x == 0;
-  *kurt_lgl = n < 4 || sd_x == 0;
-  *skew = *kurt = SIMLEV_NA_REAL;
-  if (*skew_lgl && *kurt_lgl) return;
-  std::vector<double> d3((std::size_t) n), d4((std::size_t) n);
-  for (int64_t i = 0; i < n; i++) {
-    const double d = x[i] - mean_x, q = d * d;
-    d3[i] = q * d;
-    d4[i] = q * q;
-  }
-  const double nf = (double) n;
-  if (!*skew_lgl) *skew = (nf / ((nf - 1) * (nf - 2))) * sl_r_sum(n, d3.data(), 0) / sl_r_pow1(sd_x, 3.0);
-  if (!*kurt_lgl) {
-    double k = (nf * (nf + 1)) / ((nf - 1) * (nf - 2) * (nf - 3)) * sl_r_sum(n, d4.data(), 0) / sl_r_pow1(sd_x, 4.0);
-    const double nm1 = nf - 1;
-    k = k - (3 * (nm1 * nm1)) / ((nf - 2) * (nf - 3));
-    *kurt = k;
-  }
+  std::vector<double> w(2 * x.size() + 1);
+  sl_num_moments((int64_t) x.size(), x.data(), mean_x, sd_x, 1, skew, skew_lgl, kurt, kurt_lgl, w.data());
 }
 // mean(pmax(0, -r)^1, na.rm = TRUE) bzw. mean(pmax(0, r)^1, na.rm = TRUE). Seit 1.6.4 ohne sl_r_pow1(p, 1):
 // p ist hier nie NaN (NaN faellt vorher heraus) und nie -0 (y > 0 ? y : +0), und R's x^1 ist fuer solche p exakt p
@@ -341,6 +324,8 @@ inline int evaluate(const In& I, Result& R) {
     return 2;
   const int64_t n = I.n, na = I.na;
   const double NA = SIMLEV_NA_REAL;
+  const bool rf_ok = (I.rf_ok & 1) != 0;
+  const int dd_basis = (I.rf_ok >> 1) & 3;
   auto abort = [&](int site, int phase) {
     R.err_site = site;
     R.err_phase = phase;
@@ -360,23 +345,23 @@ inline int evaluate(const In& I, Result& R) {
   // plus Sparrate des ersten Tags), nicht der Depotwert nach dem Startkauf; Spread und Gebuehren des Startkaufs
   // mindern damit CAGR, TTWROR, Wertindex, Drawdowns und die Tagesrenditen (bis 1.6.4 nur mit spaeteren Einzahlungen)
   const double f0 = tf[0] == tf[0] ? tf[0] : 0.0;
-  const double start_worth = simlev_add(I.start_value, f0);
+  const double start_worth = I.start_value + f0;
   // CAGR
   {
     const int c = simlev_r_and(r_gt(start_worth, 0), r_gt(ann, 0));
     if (c == 2) return abort(S_CAGR, 1);
-    R.cagr = c ? cagr_q(simlev_div(stopp_worth, start_worth), ann) : NA;   // seit 1.6.2 expm1(log(q) / Jahre)
+    R.cagr = c ? sl_cagr_q(stopp_worth / start_worth, ann) : NA;   // seit 1.6.2 expm1(log(q) / Jahre)
   }
   // Rendite des ersten Tags: Kosten des Startkaufs (seit 1.6.5, M4)
-  const double r0 = (start_worth == start_worth && start_worth > 0) ? simlev_div(tw[0], start_worth) - 1 : 0.0;
+  const double r0 = (start_worth == start_worth && start_worth > 0) ? (tw[0] / start_worth) - 1 : 0.0;
   // TTWROR: Periodenrenditen, an Zuflusstagen zum Zeitpunkt der Zahlung bewertet
   std::vector<double> pr;
   if (n >= 2) {
     pr.assign((std::size_t) n, 0.0);
     for (int64_t i = 1; i < n; i++) {
-      const double pc = simlev_sub(simlev_sub(tw[i], tw[i - 1]), tf[i]);
+      const double pc = (tw[i] - tw[i - 1]) - tf[i];
       const double pt = tw[i - 1];
-      pr[i] = (pt == pt && pt > 0) ? simlev_div(pc, pt) : 0.0;
+      pr[i] = (pt == pt && pt > 0) ? (pc / pt) : 0.0;
     }
     std::vector<int64_t> fday;
     for (int64_t i = 1; i < n; i++) if (tf[i] == tf[i] && tf[i] != 0) fday.push_back(i);
@@ -386,30 +371,32 @@ inline int evaluate(const In& I, Result& R) {
         for (std::size_t k = 0; k < fday.size(); k++) {
           const int64_t i = fday[k];
           const double w_prev = I.worth[a][i - 1];
-          const double gr = simlev_div(I.price[a][i], I.price[a][i - 1]);
+          const double gr = I.price[a][i] / I.price[a][i - 1];
           double val;
           if (w_prev != w_prev) val = std::isfinite(gr) ? NA : 0.0;     // (NA != 0) & is.finite(gr)
-          else val = (w_prev != 0 && std::isfinite(gr)) ? simlev_mul(w_prev, gr) : 0.0;
-          v_pre[k] = simlev_add(simlev_add(v_pre[k], val), I.money[a][i - 1]);
+          else val = (w_prev != 0 && std::isfinite(gr)) ? (w_prev * gr) : 0.0;
+          v_pre[k] = (v_pre[k] + val) + I.money[a][i - 1];
         }
       }
       for (std::size_t k = 0; k < fday.size(); k++) {
         const int64_t i = fday[k];
         const double pt = tw[i - 1];
-        const double g1 = (pt == pt && pt > 0) ? simlev_div(v_pre[k], pt) : 1.0;
-        const double den = simlev_add(v_pre[k], tf[i]);
-        const double g2 = (std::isfinite(den) && den > 0) ? simlev_div(tw[i], den) : 1.0;
-        pr[i] = simlev_mul(g1, g2) - 1;
+        const double g1 = (pt == pt && pt > 0) ? (v_pre[k] / pt) : 1.0;
+        const double den = v_pre[k] + tf[i];
+        const double g2 = (std::isfinite(den) && den > 0) ? (tw[i] / den) : 1.0;
+        pr[i] = (g1 * g2) - 1;
       }
     }
     pr[0] = r0;   // seit 1.6.5 (M4; bis 1.6.4 NA)
   } else {
     pr.assign(1, r0);
   }
+  double ttwror_q = NA;   // Produkt der Wachstumsfaktoren (fehlend, wenn ein Faktor fehlt)
   if (ann > 0) {
     std::vector<double> g1p(pr.size());
     for (std::size_t i = 0; i < pr.size(); i++) g1p[i] = 1 + pr[i];
-    R.ttwror = cagr_q(sl_r_prod((int64_t) g1p.size(), g1p.data(), 1), ann);   // seit 1.6.2 wie cagr
+    ttwror_q = sl_r_prod((int64_t) g1p.size(), g1p.data(), 1);
+    R.ttwror = sl_cagr_q(ttwror_q, ann);   // seit 1.6.2 wie cagr
   } else {
     R.ttwror = NA;
   }
@@ -421,7 +408,7 @@ inline int evaluate(const In& I, Result& R) {
   for (double& x : fl0) if (x != x) x = 0.0;
   R.invested.assign((std::size_t) n, 0.0);
   sl_r_cumsum(n, fl0.data(), R.invested.data());
-  for (double& x : R.invested) x = simlev_add(I.start_value, x);
+  for (double& x : R.invested) x = I.start_value + x;
   {
     std::vector<double> g(1, std::isfinite(1 + r0) ? 1 + r0 : 1.0);   // seit 1.6.5 (M4): erste Stufe W_0 / (S + F_0)
     for (int64_t i = 1; i < n; i++) {
@@ -441,7 +428,7 @@ inline int evaluate(const In& I, Result& R) {
         t.push_back(days_between(I.day[i], I.start_date) / 365.25);
         ffi.push_back(tf[i]);
       }
-    start_gross = simlev_add(I.start_value, fl0[0]);
+    start_gross = I.start_value + fl0[0];
     amt.push_back(start_gross);
     amt.insert(amt.end(), ffi.begin(), ffi.end());
     sum_fi = sl_r_sum((int64_t) ffi.size(), ffi.data(), 0);
@@ -455,7 +442,7 @@ inline int evaluate(const In& I, Result& R) {
     if (c == 2) return abort(S_TAX_DEBT, 1);
     if (c) {
       std::vector<double> d((std::size_t) na);
-      for (int64_t a = 0; a < na; a++) d[a] = simlev_r_max2(0.0, -I.status_money[a]);
+      for (int64_t a = 0; a < na; a++) d[a] = simlev_max2(0.0, -I.status_money[a]);
       R.open_tax_debt = sl_r_sum(na, d.data(), 0);
     } else {
       R.open_tax_debt = 0.0;
@@ -476,9 +463,10 @@ inline int evaluate(const In& I, Result& R) {
   }
   if (neg_end) {
     if (!has_ext) R.cagr = NA;
-    if (is_nan_strict(R.ttwror)) R.ttwror = NA;
     msg(&R.msgs, W_END_NEG, stopp_worth, debt);
-  } else if (is_nan_strict(R.ttwror)) {
+  } else if (R.ttwror != R.ttwror && ttwror_q == ttwror_q) {
+    // ttwror fehlt, obwohl das Produkt der Wachstumsfaktoren vorliegt (negativer Wertindex; bis 1.6.6 is.nan(ttwror),
+    // ein fehlender Faktor gab NA ohne Meldung)
     R.ttwror = NA;
     const int c = simlev_r_and(has_ext ? 1 : 0, any_twr_le0);
     if (c == 2) return abort(S_TTWROR, 1);
@@ -514,30 +502,31 @@ inline int evaluate(const In& I, Result& R) {
   if (ann <= 0) msg(&R.msgs, W_ZERO_YEARS, (double) n_days);
   else if (!has_ext && R.cagr != R.cagr && R.why_set[0] && R.why[0].reason == RS_ZERO_START)
     msg(&R.msgs, W_ZERO_START, start_worth);
-  const double ret_dd = has_ext ? R.ttwror : R.cagr;
-  const std::vector<double>& dd_series = has_ext ? R.twr_index : R.total_worth;
+  // seit 1.6.7: Grundlage der Drawdowns nach der Einstellung (simulation(): mit Sparplan dca_plan(drawdown), sonst
+  // der Depotwert), nicht mehr nach dem ersten Zufluss in den Daten; die Rendite zu den Drawdowns (Calmar, Martin,
+  // Serenity) folgt ihr (twr_index: ttwror, Depotwert: cagr)
+  const bool dd_twr = dd_basis == DD_DATEN ? has_ext : dd_basis == DD_TWR;
+  const double ret_dd = dd_twr ? R.ttwror : R.cagr;
+  const std::vector<double>& dd_series = dd_twr ? R.twr_index : R.total_worth;
   // Drawdowns (mit NaN-Schutz)
   std::vector<double> running_max(dd_series.size());
   sl_r_cummax((int64_t) dd_series.size(), dd_series.data(), running_max.data());
   // seit 1.6.5 (M4): Hoechststand ab dem eingesetzten Kapital (Wertindex 1 bzw. Startwert plus erste Sparrate)
   {
-    const double top0 = has_ext ? 1.0 : start_worth;
+    const double top0 = dd_twr ? 1.0 : start_worth;
     if (top0 == top0 && top0 > 0)
       for (double& x : running_max) if (x == x && x < top0) x = top0;
   }
   std::vector<double>& dd = R.drawdowns;
   dd.assign(dd_series.size(), 0.0);
-  for (std::size_t i = 0; i < dd.size(); i++) {
-    const double rm = running_max[i];
-    dd[i] = rm != rm ? NA : (rm > 0 ? simlev_div(simlev_sub(rm, dd_series[i]), rm) : 0.0);
-  }
+  for (std::size_t i = 0; i < dd.size(); i++) dd[i] = sl_num_dd1(running_max[i], dd_series[i]);   // seit 1.6.7 slc_num.h
   {
     const int c = simlev_r_and(has_ext ? 1 : 0, any_twr_le0);
     if (c == 2) return abort(S_TWR, 1);
     if (c == 1) {
       const int64_t i0 = i0_twr;
       msg(&R.msgs, W_TWR_NONPOS, I.day[i0], 100 * pr[(std::size_t) i0], tw[(std::size_t) (i0 - 1)], tf[(std::size_t) i0]);
-      for (double& d : dd) if (d == d) d = simlev_r_min2(d, 1.0);
+      for (double& d : dd) if (d == d) d = simlev_min2(d, 1.0);
     }
   }
   {
@@ -546,7 +535,7 @@ inline int evaluate(const In& I, Result& R) {
       if (dd[i] == dd[i] && dd[i] > 1) { i0 = (int64_t) i; break; }
     if (i0 >= 0) {
       if (!neg_end) msg(&R.msgs, W_NEG_WORTH, I.day[i0], tw[(std::size_t) i0]);
-      for (double& d : dd) if (d == d) d = simlev_r_min2(d, 1.0);
+      for (double& d : dd) if (d == d) d = simlev_min2(d, 1.0);
     }
   }
   double max_dd = -INFINITY;
@@ -565,11 +554,11 @@ inline int evaluate(const In& I, Result& R) {
   for (int64_t i = 1; i < n; i++) {
     double r;
     if (has_flows) r = pr[i];
-    else r = simlev_div(simlev_sub(tw[i], tw[i - 1]), tw[i - 1]);
+    else r = (tw[i] - tw[i - 1]) / tw[i - 1];
     if (!std::isfinite(r)) r = 0.0;
     const bool masked = I.filled && I.filled[i] != 0;
     // seit 1.6.5 (M4): die Kosten des Startkaufs gehen in die erste Tagesrendite ein ((1 + r0)(1 + r) - 1)
-    if (!masked && rr.empty() && r0 != 0 && std::isfinite(r0)) r = simlev_mul(1 + r0, 1 + r) - 1;
+    if (!masked && rr.empty() && r0 != 0 && std::isfinite(r0)) r = ((1 + r0) * (1 + r)) - 1;
     if (!masked) rr.push_back(r);
   }
   bool any_mask = false;
@@ -584,7 +573,7 @@ inline int evaluate(const In& I, Result& R) {
       R.buys[a] = I.n_buys[a] / ann;
       R.sells[a] = I.n_sells[a] / ann;
     }
-  if (!I.rf_ok) return 0;
+  if (!rf_ok) return 0;
   // ── .sim_risk_stats ──
   double* S = R.stats;
   std::vector<double> rr_ok, ex_ok;   // rr bzw. excess ohne NA/NaN
@@ -632,30 +621,19 @@ inline int evaluate(const In& I, Result& R) {
       }
     }
   }
-  for (std::size_t i = 0; i < rf_ret.size(); i++) excess[i] = simlev_sub(rr[i], rf_daily[i] - 1);
+  for (std::size_t i = 0; i < rf_ret.size(); i++) excess[i] = rr[i] - (rf_daily[i] - 1);
   S[ST_RF] = rf_ret.empty() ? 0.0 : sl_r_mean((int64_t) rf_ret.size(), rf_ret.data()) * 100;
   double mean_excess, sd_excess;
   mean_sd_narm(excess, ex_ok, &mean_excess, &sd_excess);
   sd_excess = sd_eff(sd_excess, ex_ok);   // seit 1.6.5 (M7): Sharpe ohne Schwankung nicht definiert
   if (!std::isfinite(mean_excess)) mean_excess = 0.0;
   if (!std::isfinite(sd_excess)) sd_excess = 0.0;
-  double down_sd = 0.0;
-  {
-    std::size_t nd = 0;   // length(excess[excess < 0]) zaehlt NA mit
-    for (double x : excess) if (x != x || x < 0) nd++;
-    if (nd > 0) {
-      std::vector<double> sq;
-      for (double x : excess) {
-        const double p = x != x ? x : (0.0 < x ? 0.0 : x);
-        const double q = p * p;
-        if (q == q) sq.push_back(q);
-      }
-      down_sd = std::sqrt(sl_r_mean((int64_t) sq.size(), sq.data()));
-    }
-  }
-  S[ST_SHARPE] = sd_excess > 0 ? (mean_excess * dpy) / (sd_excess * std::sqrt(dpy)) : NA;
+  // Downside-Abweichung und Sharpe-/Sortino-Quotient seit 1.6.7 aus core/slc_num.h (wie result_analysis())
+  std::vector<double> wk(excess.size() + 1);
+  const double down_sd = sl_num_downside((int64_t) excess.size(), excess.data(), wk.data());
+  S[ST_SHARPE] = sd_excess > 0 ? sl_num_sharpe(mean_excess, sd_excess, dpy) : NA;
   if (down_sd != down_sd) return abort(S_SORTINO, 2);
-  S[ST_SORTINO] = down_sd > 0 ? (mean_excess * dpy) / (down_sd * std::sqrt(dpy)) : NA;
+  S[ST_SORTINO] = down_sd > 0 ? sl_num_sharpe(mean_excess, down_sd, dpy) : NA;
   const bool rd_na = ret_dd != ret_dd;
   S[ST_CALMAR] = (max_dd > 0 && !rd_na) ? ret_dd / max_dd : NA;
   // seit 1.6.6 Ulcer Index, CDaR (Serenity) und mittlerer Drawdown nur ueber Tage ohne aufgefuellten Wert (wie die
@@ -666,12 +644,8 @@ inline int evaluate(const In& I, Result& R) {
     if (!(I.filled && (int64_t) i < n && I.filled[i] != 0)) ddh.push_back(dd[i]);
   double ulcer;
   {
-    std::vector<double> sq;
-    for (double d : ddh) {
-      const double q = d * d;
-      if (q == q) sq.push_back(q);
-    }
-    ulcer = std::sqrt(sl_r_mean((int64_t) sq.size(), sq.data()));
+    std::vector<double> wu(ddh.size() + 1);
+    ulcer = sl_num_ulcer((int64_t) ddh.size(), ddh.data(), nullptr, wu.data());   // seit 1.6.7 slc_num.h
     if (!std::isfinite(ulcer)) ulcer = 0.0;
   }
   // seit 1.6.5: Zaehler mit Abzug des mittleren risikolosen Zinses (wie statistics$risk_free;
@@ -683,16 +657,15 @@ inline int evaluate(const In& I, Result& R) {
   // Eigene Festlegungen (die Quelle nennt sie nicht): CDaR zum Niveau 95 % = Mittel der Tages-Drawdowns ab ihrem
   // 95-%-Quantil (Typ 7), Volatilitaet jaehrlich wie bei Sharpe (sd der Ueberschussrenditen * sqrt(dpy)), Rendite und
   // Zins jaehrlich wie bei martin_ratio. Bis 1.6.4: Rendite / (Ulcer Index * Max Drawdown).
+  // Seit 1.6.7 das Mittel ab dem Quantil ueber sl_num_tail_mean (core/slc_num.h; wie .cvar_hist/.cdar_hist).
   double cdar = 0.0;
   {
     std::vector<double> q;
     for (double d : ddh) if (d == d) q.push_back(d);
     if (!q.empty()) {
-      std::vector<double> qs(q);
-      const double v = slc_quantile7(qs.data(), (int64_t) qs.size(), 0.95);
-      std::vector<double> tail;
-      for (double d : q) if (d >= v) tail.push_back(d);
-      cdar = tail.empty() ? 0.0 : sl_r_mean((int64_t) tail.size(), tail.data());
+      std::vector<double> wq(q.size() + 1);
+      int code = 0;
+      cdar = sl_num_tail_mean((int64_t) q.size(), q.data(), 0.95, wq.data(), &code);
     }
   }
   const double vol_ann = sd_excess * std::sqrt(dpy);
@@ -717,25 +690,20 @@ inline int evaluate(const In& I, Result& R) {
     }
     S[ST_AVGDD] = act.empty() ? 0.0 : sl_r_mean((int64_t) act.size(), act.data());
   }
-  // laengster Drawdown und mittlere Erholungszeit (Tage)
-  int longest = 0, current = 0, dd_start = 0;
-  bool in_dd = false;
+  // laengster Drawdown und mittlere Erholungszeit (Tage); seit 1.6.7 die Laeufe unter dem Hoch aus sl_num_dd_laeufe
+  // (core/slc_num.h, dieselbe Funktion wie die Drawdown-Tabelle von result_analysis())
+  int longest = 0;
   std::vector<int64_t> rec;
-  for (std::size_t i = 0; i < dd_series.size(); i++) {
+  for (std::size_t i = 0; i < dd_series.size(); i++)
     if (dd_series[i] != dd_series[i] || running_max[i] != running_max[i]) return abort(S_DD_LOOP, 2);
-    if (dd_series[i] < running_max[i]) {
-      current++;
-      if (current > longest) longest = current;
-    } else {
-      current = 0;
-    }
-  }
-  for (std::size_t i = 0; i < dd_series.size(); i++) {
-    if (dd_series[i] < running_max[i]) {
-      if (!in_dd) { dd_start = (int) i + 1; in_dd = true; }
-    } else if (in_dd) {
-      rec.push_back((int64_t) i + 1 - dd_start);
-      in_dd = false;
+  {
+    const int64_t nn = (int64_t) dd_series.size();
+    std::vector<int64_t> st((std::size_t) nn + 1), en((std::size_t) nn + 1);
+    const int64_t nl = sl_num_dd_laeufe(nn, dd_series.data(), running_max.data(), st.data(), en.data());
+    for (int64_t k = 0; k < nl; k++) {
+      const int64_t len = en[k] - st[k] + 1;
+      if (len > longest) longest = (int) len;
+      if (en[k] < nn - 1) rec.push_back(len);
     }
   }
   R.longest_dd = longest;
@@ -754,7 +722,7 @@ inline int evaluate(const In& I, Result& R) {
     if (n_r == 0) row(metric, RS_TOO_SHORT, D_FEW0);
     else row(metric, RS_TOO_SHORT, D_FEW, (double) n_r, (double) k);
   };
-  const int ret_metric = has_ext ? M_TTWROR : M_CAGR;
+  const int ret_metric = dd_twr ? M_TTWROR : M_CAGR;
   auto inherit = [&](int metric) {
     R.um.push_back(Row{metric, R.why[ret_metric].reason, D_INHERIT, {(double) ret_metric, 0.0, 0.0}});
   };

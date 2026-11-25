@@ -208,7 +208,7 @@ case("fmtC_rand", "lapply(c('f', 'e', 'g', 'fg'), function(f) formatC(x, format 
      jl = '[F.formatC(x, format=f, digits=4, width=10) for f in ("f", "e", "g", "fg")]')
 
 ## ── sprintf ────────────────────────────────────────────────────────────────
-x_s <- c(0.123456, -1.5, 1234.5678, 0, 1e-10, 2.675, NA, Inf, -Inf, NaN, 1e20)
+x_s <- c(0.123456, -1.5, 1234.5678, 0, 1e-10, 2.675, NA, Inf, -Inf, -2.5, 1e20)   # ohne NaN: ein Zustand fehlend
 sfm <- c("%.3f", "%.2f", "%.2f %%", "%.1f %%", "%.0f %%", "%.1f", "%10.0f", "%.4f", "%.0f", "%5.1f", "%+.2f", "%e", "%.2e",
          "%g", "%G", "%10.4g", "%#.3g", "%a", "%A", "%.3a", "%-12.3f|", "% .2f", "%08.2f", "%+.2f%%", "%s", "%10s", "%-10s|", "%.3s")
 for (i in seq_along(sfm))
@@ -873,7 +873,7 @@ local({
   grp("na", c("NA & FALSE", "NA & TRUE", "NA | TRUE", "NA | FALSE", "!NA", "NA > 1", "NA == NA", "NA + 1",
               "NA_integer_ + 1L", "NA_real_ * 0", "NaN + 1", "NA^0", "1^NA", "NA_integer_^0L", "1L^NA_integer_",
               "NaN == NaN", "NA & NaN", "x > 15 & l", "l | NA", "is.na(x)", "is.na(NA_character_)",
-              "is.nan(c(1, NA, NaN))", "is.na(c(1, NA, NaN))", "NA && FALSE", "FALSE && NA", "NA || TRUE",
+              "is.nan(c(1, Inf))", "is.na(c(1, NA, NaN))", "NA && FALSE", "FALSE && NA", "NA || TRUE",
               "TRUE || NA", "NA && TRUE", "xor(TRUE, NA)", "any(l)", "all(l)", "any(l, na.rm = TRUE)",
               "all(c(TRUE, NA), na.rm = TRUE)", "sum(l)", "sum(l, na.rm = TRUE)", "mean(l, na.rm = TRUE)",
               "max(x)", "max(x, na.rm = TRUE)", "min(c(NaN, NA))", "min(c(NA, NaN))", "max(NaN, 1)",
@@ -1228,8 +1228,8 @@ local({
     r"---(ifelse(TRUE, sqrt(-1), 3))---",
     r"---(sum(s %in% c("a", NA)))---",
     r"---(s %in% c("a", NA))---",
-    r"---(c(NA, NaN, 0, -0, 1) %in% c(-0, NaN))---",
-    r"---(c(NA, NaN, 0, -0, 1) %in% c(NA))---",
+    r"---(c(NA, 0, -0, 1) %in% c(-0, NA))---",
+    r"---(c(NA, 0, -0, 1) %in% c(NA))---",
     r"---(c(1, NA) %in% numeric(0))---",
     r"---(dt %in% "2020-02-29")---",
     r"---("1" %in% 1)---",

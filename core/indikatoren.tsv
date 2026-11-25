@@ -6,13 +6,13 @@
 #
 # Spalten (Tabulator; "-" = leer): art, funktion, name, nr, stand, typ, bereich, methoden, standard, herkunft, ausgaben,
 # grenzfall, quelle
-#   art funktion  name = Auswahlargument (method, stat, type, output; "-" ohne Auswahl), nr = Funktionsnummer (Skizze §1),
+#   art funktion  name = Auswahlargument (method, stat, type, output; "-" ohne Auswahl), nr = Funktionsnummer,
 #                 stand = "umgesetzt", typ = Eingabe (x: eine Reihe; xy: Reihe und Vergleichsreihe y; multi: mehrere
 #                 Spalten), standard = Standard des Auswahlarguments (leer = Pflicht), grenzfall = Abschnitt der Sonderfallliste
 #                 (p166/I0/sonderfaelle.md), quelle = Skizze/Katalog/Formelblatt.
 #   art methode   name = Optionswert, nr = Kennzahl der Methode in der Funktion (fest, nie neu vergeben),
 #                 stand = "umgesetzt" (im Kern und in den Hüllen) oder "geplant" (dann nicht wählbar),
-#                 typ = Merkmale ("laufend": laufende Größe, läuft über nicht endliche Werte weiter, Skizze §2.4; sonst "-"),
+#                 typ = Merkmale ("laufend": laufende Größe, läuft über nicht endliche Werte weiter; sonst "-"),
 #                 ausgaben = Ausgabespalten (Komma; eine Ausgabe = Vektor), grenzfall = Fälle der Sonderfallliste.
 #   art argument  name = Argument, typ = ganz | zahl | wahr | auswahl | reihe, bereich = Intervall "[lo,hi]" mit ( ) für offene
 #                 Grenzen und Inf, bei auswahl die Werte "a|b|c", methoden = Methoden, für die die Zeile gilt (Komma; "*" alle),
@@ -27,7 +27,7 @@
 # (Herkunft in der Spalte herkunft und in der Hilfe); ohne alle drei Pflicht (leer). Eigene Festlegungen der
 # Sonderfallliste und des Formelblatts gehen vor (Herkunft "eigene Festlegung").
 art	funktion	name	nr	stand	typ	bereich	methoden	standard	herkunft	ausgaben	grenzfall	quelle
-funktion	indicator_rolling	stat	1	umgesetzt	x	-	-		-	-	§3.1	Skizze §1 #1; Katalog §5.G
+funktion	indicator_rolling	stat	1	umgesetzt	x	-	-		-	-	§3.1	–
 methode	indicator_rolling	sum	1	umgesetzt	-	-	-	-	-	value	1.10	Katalog G1.1
 methode	indicator_rolling	mean	2	umgesetzt	-	-	-	-	-	value	1.9,1.10	Katalog G1.1; Bestand roll_mean_core (Neumaier, Neuaufbau alle 4096)
 methode	indicator_rolling	min	3	umgesetzt	-	-	-	-	-	value	1.10	Katalog G1.1
@@ -42,8 +42,8 @@ argument	indicator_rolling	n	-	-	ganz	[2,Inf)	var,sd	10	TTR	-	A5,1.3	TTR runVar,
 argument	indicator_rolling	n	-	-	ganz	[2,Inf)	zscore		-	-	A5,1.3	kein Erfinder, kein TTR/TA-Lib
 argument	indicator_rolling	sample	-	-	wahr	-	var,sd	TRUE	TTR	-	1.4	TTR runVar, runSD (sample = TRUE)
 argument	indicator_rolling	sample	-	-	wahr	-	zscore		-	-	1.4	kein Erfinder, kein TTR/TA-Lib
-argument	indicator_rolling	cumulative	-	-	wahr	-	sum,mean,min,max	NULL	-	-	1.6,1.7	Skizze §4 (P1)
-funktion	indicator_quantile	stat	2	umgesetzt	x	-	-		-	-	§3.2	Skizze §1 #2
+argument	indicator_rolling	cumulative	-	-	wahr	-	sum,mean,min,max	NULL	-	-	1.6,1.7	P1
+funktion	indicator_quantile	stat	2	umgesetzt	x	-	-		-	-	§3.2	eigene Festlegung
 methode	indicator_quantile	median	1	umgesetzt	-	-	-	-	-	value	2.1,2.10	Katalog G1.4
 methode	indicator_quantile	quantile	2	umgesetzt	-	-	-	-	-	value	2.2,2.9,2.10	Katalog G5; Art 7
 methode	indicator_quantile	mad	3	umgesetzt	-	-	-	-	-	value	2.3,2.9,2.10	Katalog G1.4
@@ -52,178 +52,178 @@ argument	indicator_quantile	n	-	-	ganz	[1,Inf)	median,mad	10	TTR	-	A3	TTR runMed
 argument	indicator_quantile	n	-	-	ganz	[1,Inf)	quantile	100	TA-Lib	-	A3	TA-Lib PERCENTILE (timeperiod = 100)
 argument	indicator_quantile	n	-	-	ganz	[1,Inf)	percent_rank	260	TTR	-	A3	TTR runPercentRank (n = 260)
 argument	indicator_quantile	prob	-	-	zahl	[0,1]	quantile	0.5	TA-Lib	-	2.9	TA-Lib PERCENTILE (percentile = 50)
-argument	indicator_quantile	constant	-	-	zahl	(0,Inf)	mad	1.4826	TTR	-	2.9	R mad (Skizze §1 #2)
+argument	indicator_quantile	constant	-	-	zahl	(0,Inf)	mad	1.4826	TTR	-	2.9	R mad
 argument	indicator_quantile	ties	-	-	auswahl	half|below	percent_rank	half	Lehrbuch	-	2.4,2.5	Roscoe 1975 (PR = (CF − 0,5 F)/N, sek.)
 argument	indicator_quantile	current	-	-	auswahl	include|exclude	percent_rank	include	Lehrbuch	-	2.4,2.5,2.8	Roscoe 1975 (sek.)
-funktion	indicator_correlation	output	3	umgesetzt	xy	-	-	cor	Skizze	-	§3.3	Skizze §1 #3
+funktion	indicator_correlation	output	3	umgesetzt	xy	-	-	cor	eigene Festlegung	-	§3.3	eigene Festlegung
 methode	indicator_correlation	cor	1	umgesetzt	-	-	-	-	-	value	3.1,3.3-3.6	Katalog G1.3
 methode	indicator_correlation	cov	2	umgesetzt	-	-	-	-	-	value	3.2,3.4-3.6	Katalog G1.3
-argument	indicator_correlation	y	-	-	reihe	-	*		-	-	3.4	Skizze §2.2 (A4)
+argument	indicator_correlation	y	-	-	reihe	-	*		-	-	3.4	A4
 argument	indicator_correlation	n	-	-	ganz	[2,Inf)	*	10	TTR	-	3.5	TTR runCor, runCov (n = 10)
-funktion	indicator_regression	output	4	umgesetzt	x	-	-		-	-	§3.4	Skizze §1 #4, §1.1
-methode	indicator_regression	value	1	umgesetzt	-	-	-	-	-	value	4.1,4.10	Katalog §5.G (LINEARREG)
-methode	indicator_regression	forecast	2	umgesetzt	-	-	-	-	-	value	4.1,4.10	Katalog §5.G (TSF)
-methode	indicator_regression	angle	3	umgesetzt	-	-	-	-	-	value	4.1,4.10	Katalog §5.G (Grad)
-methode	indicator_regression	t	4	umgesetzt	-	-	-	-	-	value	4.3,4.5,4.9	Skizze §1.1
-methode	indicator_regression	slope	5	umgesetzt	-	-	-	-	-	value	4.1,4.6,4.7	Skizze §1.1
-methode	indicator_regression	intercept	6	umgesetzt	-	-	-	-	-	value	4.1,4.6,4.7	Skizze §1.1
-methode	indicator_regression	r2	7	umgesetzt	-	-	-	-	-	value	4.3,4.6,4.7	Skizze §1.1 (Quadrat der Korrelation)
+funktion	indicator_regression	output	4	umgesetzt	x	-	-		-	-	§3.4	§1.1
+methode	indicator_regression	value	1	umgesetzt	-	-	-	-	-	value	4.1,4.10	LINEARREG
+methode	indicator_regression	forecast	2	umgesetzt	-	-	-	-	-	value	4.1,4.10	TSF
+methode	indicator_regression	angle	3	umgesetzt	-	-	-	-	-	value	4.1,4.10	Grad
+methode	indicator_regression	t	4	umgesetzt	-	-	-	-	-	value	4.3,4.5,4.9	eigene Festlegung
+methode	indicator_regression	slope	5	umgesetzt	-	-	-	-	-	value	4.1,4.6,4.7	eigene Festlegung
+methode	indicator_regression	intercept	6	umgesetzt	-	-	-	-	-	value	4.1,4.6,4.7	eigene Festlegung
+methode	indicator_regression	r2	7	umgesetzt	-	-	-	-	-	value	4.3,4.6,4.7	Quadrat der Korrelation
 methode	indicator_regression	cor	8	umgesetzt	-	-	-	-	-	value	4.2	Ehlers 2020 (CTI, Vorwert bei flachem Fenster, 212)
-methode	indicator_regression	clenow	9	umgesetzt	-	-	-	-	-	value	4.4,4.8	Formelblatt §1.24
+methode	indicator_regression	clenow	9	umgesetzt	-	-	-	-	-	value	4.4,4.8	–
 argument	indicator_regression	n	-	-	ganz	[2,Inf)	value,forecast,angle,slope,intercept	14	TA-Lib	-	4.9	TA-Lib LINEARREG, TSF, LINEARREG_ANGLE, _SLOPE, _INTERCEPT (timeperiod = 14)
 argument	indicator_regression	n	-	-	ganz	[2,Inf)	r2		-	-	4.9	kein Erfinder, kein TTR/TA-Lib gegen die Zeit
 argument	indicator_regression	n	-	-	ganz	[2,Inf)	cor	20	TTR	-	4.9	TTR CTI (n = 20)
 argument	indicator_regression	n	-	-	ganz	[3,Inf)	t		-	-	4.9	Sonderfallliste 4.9
 argument	indicator_regression	n	-	-	ganz	[2,Inf)	clenow	90	eigene Festlegung	-	4.9	Clenow 2015 (sek.)
-argument	indicator_regression	y	-	-	reihe	-	t,slope,intercept,r2,cor	NULL	-	-	4.6,4.7	Skizze §1.1 (NULL = gegen die Zeit; gegen y nur t, slope = Beta, intercept = Alpha, r2, cor)
-argument	indicator_regression	log	-	-	wahr	-	value,forecast,angle,t,slope,intercept,r2,cor	NULL	-	-	4.8	Skizze §1 #4
-argument	indicator_regression	ppy	-	-	zahl	(0,Inf)	clenow	NULL	-	-	-	Skizze §2.3 (NULL = aus den Daten)
-funktion	indicator_ma	method	5	umgesetzt	x	-	-	sma	Skizze	-	§3.5	Skizze §1 #5; Katalog §5.A
-methode	indicator_ma	sma	1	umgesetzt	-	-	-	-	-	value	5.1,5.6,5.10	Katalog §5.A; Bestand roll_mean_core
-methode	indicator_ma	wma	2	umgesetzt	-	-	-	-	-	value	5.1,5.6,5.10	Katalog §5.A
+argument	indicator_regression	y	-	-	reihe	-	t,slope,intercept,r2,cor	NULL	-	-	4.6,4.7	NULL = gegen die Zeit; gegen y nur t, slope = Beta, intercept = Alpha, r2, cor
+argument	indicator_regression	log	-	-	wahr	-	value,forecast,angle,t,slope,intercept,r2,cor	NULL	-	-	4.8	eigene Festlegung
+argument	indicator_regression	ppy	-	-	zahl	(0,Inf)	clenow	NULL	-	-	-	NULL = aus den Daten
+funktion	indicator_ma	method	5	umgesetzt	x	-	-	sma	eigene Festlegung	-	§3.5	–
+methode	indicator_ma	sma	1	umgesetzt	-	-	-	-	-	value	5.1,5.6,5.10	Bestand roll_mean_core
+methode	indicator_ma	wma	2	umgesetzt	-	-	-	-	-	value	5.1,5.6,5.10	–
 methode	indicator_ma	alma	3	umgesetzt	-	-	-	-	-	value	5.1,5.7,5.10	Legoux & Kouzis-Loukas 2009
-methode	indicator_ma	ema	4	umgesetzt	-	-	-	-	-	value	5.1,5.2,5.4,5.6,5.10	Katalog §5.A (Rechenfolge wie signal_ema)
-methode	indicator_ma	wilder	5	umgesetzt	-	-	-	-	-	value	5.1,5.3,5.6,5.10	Wilder 1978 (Katalog §5.A); = ema mit lambda = 1 − 1/n
+methode	indicator_ma	ema	4	umgesetzt	-	-	-	-	-	value	5.1,5.2,5.4,5.6,5.10	Rechenfolge wie signal_ema
+methode	indicator_ma	wilder	5	umgesetzt	-	-	-	-	-	value	5.1,5.3,5.6,5.10	Wilder 1978; = ema mit lambda = 1 − 1/n
 methode	indicator_ma	dema	6	umgesetzt	-	-	-	-	-	value	5.1,5.2,5.9	Mulloy 1994
 methode	indicator_ma	tema	7	umgesetzt	-	-	-	-	-	value	5.1,5.2,5.9	Mulloy 1994
 methode	indicator_ma	tillson_gd	8	umgesetzt	-	-	-	-	-	value	5.2,5.8,5.9	Tillson 1998
-methode	indicator_ma	tillson	9	umgesetzt	-	-	-	-	-	value	5.2,5.8,5.9	Tillson 1998 (Koeffizientenform, Formelblatt §1.25)
+methode	indicator_ma	tillson	9	umgesetzt	-	-	-	-	-	value	5.2,5.8,5.9	Tillson 1998 (Koeffizientenform)
 methode	indicator_ma	hma	10	umgesetzt	-	-	-	-	-	value	5.5,5.9	Hull 2005
-methode	indicator_ma	zlema	11	umgesetzt	-	-	-	-	-	value	5.2,5.9	Formelblatt §1.26
-methode	indicator_ma	median	12	umgesetzt	-	-	-	-	-	value	2.1	Skizze §1 #5 (Kernweg von indicator_quantile)
+methode	indicator_ma	zlema	11	umgesetzt	-	-	-	-	-	value	5.2,5.9	–
+methode	indicator_ma	median	12	umgesetzt	-	-	-	-	-	value	2.1	Kernweg von indicator_quantile
 argument	indicator_ma	n	-	-	ganz	[1,Inf)	sma,wma,ema,wilder,dema,tillson_gd,median	10	TTR	-	A3,5.6	TTR SMA, WMA, EMA (auch wilder = TRUE), DEMA, runMedian (n = 10; kein Erfinder)
 argument	indicator_ma	n	-	-	ganz	[1,Inf)	tema	30	TA-Lib	-	A3,5.6	TA-Lib TEMA (timeperiod = 30)
 argument	indicator_ma	n	-	-	ganz	[1,Inf)	alma	9	Erfinder	-	5.7	Legoux & Kouzis-Loukas 2009
-argument	indicator_ma	n	-	-	ganz	[1,Inf)	tillson	5	Erfinder	-	5.9	Tillson 1998 (MetaStock-Code, Formelblatt §1.25)
+argument	indicator_ma	n	-	-	ganz	[1,Inf)	tillson	5	Erfinder	-	5.9	Tillson 1998 (MetaStock-Code)
 argument	indicator_ma	n	-	-	ganz	[2,Inf)	hma	20	TTR	-	5.5	TTR HMA (n = 20)
-argument	indicator_ma	n	-	-	ganz	[1,Inf)	zlema	10	eigene Festlegung	-	5.9	Formelblatt §1.26
+argument	indicator_ma	n	-	-	ganz	[1,Inf)	zlema	10	eigene Festlegung	-	5.9	–
 argument	indicator_ma	lambda	-	-	zahl	(0,1)	ema	NULL	-	-	5.4	RiskMetrics 1996 Tab. 5.1 (0 < λ < 1)
 argument	indicator_ma	start	-	-	auswahl	sma|first	ema,wilder,dema,tema,tillson_gd,tillson,zlema	sma	eigene Festlegung	-	5.2,5.3	Sonderfallliste 5.2, 5.3
 argument	indicator_ma	v	-	-	zahl	(-Inf,Inf)	tillson_gd	1	TTR	-	5.8	TTR DEMA (v = 1)
-argument	indicator_ma	v	-	-	zahl	(-Inf,Inf)	tillson	0.7	Erfinder	-	5.8	Tillson 1998 (Formelblatt §1.25)
+argument	indicator_ma	v	-	-	zahl	(-Inf,Inf)	tillson	0.7	Erfinder	-	5.8	Tillson 1998
 argument	indicator_ma	offset	-	-	zahl	[0,1]	alma	0.85	Erfinder	-	5.7	Legoux & Kouzis-Loukas 2009
 argument	indicator_ma	sigma	-	-	zahl	(0,Inf)	alma	6	Erfinder	-	5.7	Legoux & Kouzis-Loukas 2009
-argument	indicator_ma	zlema_form	-	-	auswahl	integer_lag|fractional_lag	zlema	integer_lag	eigene Festlegung	-	-	Formelblatt §1.26
-funktion	indicator_adaptive_ma	method	6	umgesetzt	x	-	-	kama	Skizze	-	§3.6	Skizze §1 #6; Formelblatt §1.1, §1.2, §1.7
+argument	indicator_ma	zlema_form	-	-	auswahl	integer_lag|fractional_lag	zlema	integer_lag	eigene Festlegung	-	-	–
+funktion	indicator_adaptive_ma	method	6	umgesetzt	x	-	-	kama	eigene Festlegung	-	§3.6	§1.7
 methode	indicator_adaptive_ma	kama	1	umgesetzt	-	-	-	-	-	value	6.1-6.4,6.9	Kaufman 1995 (TT98)
-methode	indicator_adaptive_ma	frama	2	umgesetzt	-	-	-	-	-	value	6.5,6.6,6.9	Ehlers 2005 (Formelblatt §1.1)
-methode	indicator_adaptive_ma	mama	3	umgesetzt	-	-	-	-	-	mama,fama	6.7-6.9	Ehlers 2001 (Formelblatt §1.2)
-methode	indicator_adaptive_ma	ehlers	4	umgesetzt	-	-	-	-	-	value	6.7,6.9	Ehlers 2001 (Instantaneous Trendline, Formelblatt §1.7)
+methode	indicator_adaptive_ma	frama	2	umgesetzt	-	-	-	-	-	value	6.5,6.6,6.9	Ehlers 2005
+methode	indicator_adaptive_ma	mama	3	umgesetzt	-	-	-	-	-	mama,fama	6.7-6.9	Ehlers 2001
+methode	indicator_adaptive_ma	ehlers	4	umgesetzt	-	-	-	-	-	value	6.7,6.9	Ehlers 2001 (Instantaneous Trendline)
 argument	indicator_adaptive_ma	n	-	-	ganz	[1,Inf)	kama	10	Erfinder	-	6.9	Kaufman 1995 (TT98)
-argument	indicator_adaptive_ma	n	-	-	ganz	[2,Inf)	frama	16	Erfinder	-	6.6	Ehlers 2005 (Formelblatt §1.1)
+argument	indicator_adaptive_ma	n	-	-	ganz	[2,Inf)	frama	16	Erfinder	-	6.6	Ehlers 2005
 argument	indicator_adaptive_ma	fast	-	-	ganz	[1,Inf)	kama	2	Erfinder	-	6.3	Kaufman 1995 (TT98)
 argument	indicator_adaptive_ma	slow	-	-	ganz	[1,Inf)	kama	30	Erfinder	-	6.3	Kaufman 1995 (TT98)
-argument	indicator_adaptive_ma	fast_limit	-	-	zahl	(0,1]	mama	0.5	Erfinder	-	-	Ehlers 2001 (Formelblatt §1.2)
-argument	indicator_adaptive_ma	slow_limit	-	-	zahl	(0,1]	mama	0.05	Erfinder	-	-	Ehlers 2001 (Formelblatt §1.2)
-funktion	indicator_filter	type	7	umgesetzt	x	-	-		-	-	§3.7	Skizze §1 #7, §9; Formelblatt §1.3-§1.9
-methode	indicator_filter	supersmoother	1	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2013 (Formelblatt §1.3)
-methode	indicator_filter	butterworth	2	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers (Formelblatt §1.4, D4)
-methode	indicator_filter	gauss	3	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers (Formelblatt §1.4)
-methode	indicator_filter	highpass	4	umgesetzt	-	-	-	-	-	value	7.2,7.3,7.6	Ehlers 2024 (Formelblatt §1.4, D5)
-methode	indicator_filter	bandpass	5	umgesetzt	-	-	-	-	-	value	7.2,7.3,7.6	Ehlers 2006 (Formelblatt §1.4)
-methode	indicator_filter	laguerre	6	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2004 (Formelblatt §1.5)
-methode	indicator_filter	roofing	7	umgesetzt	-	-	-	-	-	value	7.2,7.3,7.6	Ehlers 2014 (Formelblatt §1.6)
-methode	indicator_filter	decycler	8	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2015 (Formelblatt §1.6)
-methode	indicator_filter	ultimate	9	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2024 (Formelblatt §1.8)
-methode	indicator_filter	kalman	10	umgesetzt	-	-	-	-	-	value	7.1,7.6	Formelblatt §1.9
-argument	indicator_filter	period	-	-	ganz	[2,Inf)	supersmoother,butterworth,gauss,highpass,bandpass,ultimate	20	eigene Festlegung	-	7.4	Formelblatt §3 Nr. 2
-argument	indicator_filter	period	-	-	ganz	[2,Inf)	roofing	48	eigene Festlegung	-	7.4	Ehlers 2014 (Formelblatt §1.6)
-argument	indicator_filter	period	-	-	ganz	[2,Inf)	decycler	125	eigene Festlegung	-	7.4	Ehlers 2015 (Formelblatt §1.6)
-argument	indicator_filter	period2	-	-	ganz	[2,Inf)	roofing	10	eigene Festlegung	-	7.4	Ehlers 2014 (Formelblatt §1.6)
-argument	indicator_filter	poles	-	-	ganz	[1,4]	gauss	2	eigene Festlegung	-	7.4	Formelblatt §3 Nr. 2
-argument	indicator_filter	poles	-	-	ganz	[2,3]	butterworth	2	eigene Festlegung	-	7.4	Formelblatt §3 Nr. 2
-argument	indicator_filter	bandwidth	-	-	zahl	(0,1)	bandpass	0.1	eigene Festlegung	-	7.4	Ehlers 2006 (Formelblatt §1.4)
-argument	indicator_filter	gamma	-	-	zahl	[0,1)	laguerre	0.8	eigene Festlegung	-	7.4	Ehlers 2004 (Formelblatt §1.5)
-argument	indicator_filter	q	-	-	zahl	(0,Inf)	kalman		-	-	7.4	Formelblatt §1.9 (Pflicht)
-funktion	indicator_trend_mode	-	8	umgesetzt	x	-	-	-	-	-	§3.8	Skizze §1 #8; Formelblatt §1.13
-methode	indicator_trend_mode	hilbert	1	umgesetzt	-	-	-	-	-	value	8.1-8.3	Ehlers 2001 (Formelblatt §1.13)
-funktion	indicator_cog	-	9	umgesetzt	x	-	-	-	-	-	§3.9	Skizze §1 #9; Formelblatt §1.16
-methode	indicator_cog	cog	1	umgesetzt	-	-	-	-	-	value	9.1-9.3	Ehlers 2002 (Formelblatt §1.16, D2)
-argument	indicator_cog	n	-	-	ganz	[1,Inf)	*	10	Erfinder	-	9.2	Ehlers 2002 (Formelblatt §1.16)
-funktion	indicator_distance	unit	10	umgesetzt	x	-	-		-	-	§3.10	Skizze §1 #10; Katalog §5.B
-methode	indicator_distance	return	1	umgesetzt	-	-	-	-	-	value	-	Katalog §5.B (Abstand als Anteil)
-methode	indicator_distance	ratio	2	umgesetzt	-	-	-	-	-	value	-	Katalog §5.B
-methode	indicator_distance	vol	3	umgesetzt	-	-	-	-	-	value	-	Lempérière u. a. 2014 (Katalog §5.B)
-argument	indicator_distance	n	-	-	ganz	[1,Inf)	*		-	-	-	Katalog §5.B
-argument	indicator_distance	ma	-	-	auswahl	sma|wma|alma|ema|wilder|dema|tema|tillson_gd|tillson|hma|zlema|median	*		-	-	-	Skizze §1 #10 (V3)
-argument	indicator_distance	vol_n	-	-	ganz	[1,Inf)	vol	NULL	-	-	-	Skizze §1 #10 (NULL = n)
-argument	indicator_distance	v	-	-	zahl	(-Inf,Inf)	*	NULL	-	-	-	Skizze §1 #10 (für tillson_gd, tillson)
-funktion	indicator_macd	scale	11	umgesetzt	x	-	-	price	Skizze	macd,signal,hist	§3.11	Skizze §1 #11; Katalog §5.B
-methode	indicator_macd	price	1	umgesetzt	-	-	-	-	-	macd,signal,hist	-	Appel 1979 (Katalog §5.B)
-methode	indicator_macd	percent	2	umgesetzt	-	-	-	-	-	macd,signal,hist	-	Katalog §5.B (PPO)
+argument	indicator_adaptive_ma	fast_limit	-	-	zahl	(0,1]	mama	0.5	Erfinder	-	-	Ehlers 2001
+argument	indicator_adaptive_ma	slow_limit	-	-	zahl	(0,1]	mama	0.05	Erfinder	-	-	Ehlers 2001
+funktion	indicator_filter	type	7	umgesetzt	x	-	-		-	-	§3.7	–-§1.9
+methode	indicator_filter	supersmoother	1	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2013
+methode	indicator_filter	butterworth	2	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers
+methode	indicator_filter	gauss	3	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers
+methode	indicator_filter	highpass	4	umgesetzt	-	-	-	-	-	value	7.2,7.3,7.6	Ehlers 2024
+methode	indicator_filter	bandpass	5	umgesetzt	-	-	-	-	-	value	7.2,7.3,7.6	Ehlers 2006
+methode	indicator_filter	laguerre	6	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2004
+methode	indicator_filter	roofing	7	umgesetzt	-	-	-	-	-	value	7.2,7.3,7.6	Ehlers 2014
+methode	indicator_filter	decycler	8	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2015
+methode	indicator_filter	ultimate	9	umgesetzt	-	-	-	-	-	value	7.1,7.3,7.6	Ehlers 2024
+methode	indicator_filter	kalman	10	umgesetzt	-	-	-	-	-	value	7.1,7.6	–
+argument	indicator_filter	period	-	-	ganz	[2,Inf)	supersmoother,butterworth,gauss,highpass,bandpass,ultimate	20	eigene Festlegung	-	7.4	–
+argument	indicator_filter	period	-	-	ganz	[2,Inf)	roofing	48	eigene Festlegung	-	7.4	Ehlers 2014
+argument	indicator_filter	period	-	-	ganz	[2,Inf)	decycler	125	eigene Festlegung	-	7.4	Ehlers 2015
+argument	indicator_filter	period2	-	-	ganz	[2,Inf)	roofing	10	eigene Festlegung	-	7.4	Ehlers 2014
+argument	indicator_filter	poles	-	-	ganz	[1,4]	gauss	2	eigene Festlegung	-	7.4	–
+argument	indicator_filter	poles	-	-	ganz	[2,3]	butterworth	2	eigene Festlegung	-	7.4	–
+argument	indicator_filter	bandwidth	-	-	zahl	(0,1)	bandpass	0.1	eigene Festlegung	-	7.4	Ehlers 2006
+argument	indicator_filter	gamma	-	-	zahl	[0,1)	laguerre	0.8	eigene Festlegung	-	7.4	Ehlers 2004
+argument	indicator_filter	q	-	-	zahl	(0,Inf)	kalman		-	-	7.4	Pflicht
+funktion	indicator_trend_mode	-	8	umgesetzt	x	-	-	-	-	-	§3.8	–
+methode	indicator_trend_mode	hilbert	1	umgesetzt	-	-	-	-	-	value	8.1-8.3	Ehlers 2001
+funktion	indicator_cog	-	9	umgesetzt	x	-	-	-	-	-	§3.9	–
+methode	indicator_cog	cog	1	umgesetzt	-	-	-	-	-	value	9.1-9.3	Ehlers 2002
+argument	indicator_cog	n	-	-	ganz	[1,Inf)	*	10	Erfinder	-	9.2	Ehlers 2002
+funktion	indicator_distance	unit	10	umgesetzt	x	-	-		-	-	§3.10	–
+methode	indicator_distance	return	1	umgesetzt	-	-	-	-	-	value	-	Abstand als Anteil
+methode	indicator_distance	ratio	2	umgesetzt	-	-	-	-	-	value	-	–
+methode	indicator_distance	vol	3	umgesetzt	-	-	-	-	-	value	-	angelehnt an Lempérière u. a. 2014
+argument	indicator_distance	n	-	-	ganz	[1,Inf)	*		-	-	-	–
+argument	indicator_distance	ma	-	-	auswahl	sma|wma|alma|ema|wilder|dema|tema|tillson_gd|tillson|hma|zlema|median	*		-	-	-	V3
+argument	indicator_distance	vol_n	-	-	ganz	[1,Inf)	vol	NULL	-	-	-	NULL = n
+argument	indicator_distance	v	-	-	zahl	(-Inf,Inf)	*	NULL	-	-	-	für tillson_gd, tillson
+funktion	indicator_macd	scale	11	umgesetzt	x	-	-	price	eigene Festlegung	macd,signal,hist	§3.11	–
+methode	indicator_macd	price	1	umgesetzt	-	-	-	-	-	macd,signal,hist	-	Appel 1979
+methode	indicator_macd	percent	2	umgesetzt	-	-	-	-	-	macd,signal,hist	-	PPO
 argument	indicator_macd	fast	-	-	ganz	[1,Inf)	*	12	TTR	-	-	TTR MACD (nFast = 12; Appel 0,15/0,075 sek.)
 argument	indicator_macd	slow	-	-	ganz	[1,Inf)	*	26	TTR	-	-	TTR MACD (nSlow = 26)
 argument	indicator_macd	signal	-	-	ganz	[1,Inf)	*	9	TTR	-	-	TTR MACD (nSig = 9)
-argument	indicator_macd	ma	-	-	auswahl	ema|sma|wilder	*	ema	Erfinder	-	-	Katalog §5.B
-funktion	indicator_trix	-	12	umgesetzt	x	-	-	-	-	trix,signal	§3.12	Skizze §1 #12; Katalog §5.B
-methode	indicator_trix	trix	1	umgesetzt	-	-	-	-	-	trix,signal	-	Hutson 1983 (Katalog §5.B)
+argument	indicator_macd	ma	-	-	auswahl	ema|sma|wilder	*	ema	Erfinder	-	-	–
+funktion	indicator_trix	-	12	umgesetzt	x	-	-	-	-	trix,signal	§3.12	–
+methode	indicator_trix	trix	1	umgesetzt	-	-	-	-	-	trix,signal	-	Hutson 1983
 argument	indicator_trix	n	-	-	ganz	[1,Inf)	*	20	TTR	-	-	TTR TRIX (n = 20)
 argument	indicator_trix	signal	-	-	ganz	[1,Inf)	*	9	TTR	-	-	TTR TRIX (nSig = 9)
-funktion	indicator_roc	type	13	umgesetzt	x	-	-	return	Skizze	-	§3.13	Skizze §1 #13; Katalog §5.C
-methode	indicator_roc	return	1	umgesetzt	-	-	-	-	-	value	-	Katalog §5.C
-methode	indicator_roc	log	2	umgesetzt	-	-	-	-	-	value	-	Katalog §5.C
-methode	indicator_roc	diff	3	umgesetzt	-	-	-	-	-	value	-	Katalog §5.C
+funktion	indicator_roc	type	13	umgesetzt	x	-	-	return	eigene Festlegung	-	§3.13	–
+methode	indicator_roc	return	1	umgesetzt	-	-	-	-	-	value	-	–
+methode	indicator_roc	log	2	umgesetzt	-	-	-	-	-	value	-	–
+methode	indicator_roc	diff	3	umgesetzt	-	-	-	-	-	value	-	–
 methode	indicator_roc	sign	4	umgesetzt	-	-	-	-	-	value	-	Moskowitz, Ooi, Pedersen 2012
 argument	indicator_roc	n	-	-	ganz	[1,Inf)	*	1	TTR	-	-	TTR ROC (n = 1)
-argument	indicator_roc	skip	-	-	ganz	[0,Inf)	*	NULL	-	-	-	Katalog §5.C (Jegadeesh & Titman)
-argument	indicator_roc	unit	-	-	auswahl	rows|days|months	*	rows	Skizze	-	-	Skizze §1 #13 (A7)
-funktion	indicator_rsi	method	14	umgesetzt	x	-	-	wilder	Skizze	-	§3.14	Skizze §1 #14; Katalog §5.C
+argument	indicator_roc	skip	-	-	ganz	[0,Inf)	*	NULL	-	-	-	Jegadeesh & Titman
+argument	indicator_roc	unit	-	-	auswahl	rows|days|months	*	rows	eigene Festlegung	-	-	A7
+funktion	indicator_rsi	method	14	umgesetzt	x	-	-	wilder	eigene Festlegung	-	§3.14	–
 methode	indicator_rsi	wilder	1	umgesetzt	-	-	-	-	-	value	-	Wilder 1978
-methode	indicator_rsi	cutler	2	umgesetzt	-	-	-	-	-	value	-	Cutler (Katalog §5.C)
+methode	indicator_rsi	cutler	2	umgesetzt	-	-	-	-	-	value	-	Cutler
 methode	indicator_rsi	chande	3	umgesetzt	-	-	-	-	-	value	-	Chande & Kroll 1994 (CMO)
-methode	indicator_rsi	ehlers	4	umgesetzt	-	-	-	-	-	value	-	Ehlers 2004 (Laguerre-RSI, Formelblatt §1.14)
+methode	indicator_rsi	ehlers	4	umgesetzt	-	-	-	-	-	value	-	Ehlers 2004 (Laguerre-RSI)
 argument	indicator_rsi	n	-	-	ganz	[1,Inf)	wilder,cutler,chande	14	Erfinder	-	-	Wilder 1978; Chande & Kroll 1994
-argument	indicator_rsi	gamma	-	-	zahl	[0,1)	ehlers	0.5	Erfinder	-	-	Ehlers 2004 (Formelblatt §1.14)
-funktion	indicator_stochastic	scale	15	umgesetzt	x	-	-	percent	Skizze	k,d	§3.15	Skizze §1 #15; Katalog §5.C
-methode	indicator_stochastic	percent	1	umgesetzt	-	-	-	-	-	k,d	-	Lane (Katalog §5.C)
-methode	indicator_stochastic	williams	2	umgesetzt	-	-	-	-	-	value	-	Williams (Katalog §5.C)
+argument	indicator_rsi	gamma	-	-	zahl	[0,1)	ehlers	0.5	Erfinder	-	-	Ehlers 2004
+funktion	indicator_stochastic	scale	15	umgesetzt	x	-	-	percent	eigene Festlegung	k,d	§3.15	–
+methode	indicator_stochastic	percent	1	umgesetzt	-	-	-	-	-	k,d	-	Lane
+methode	indicator_stochastic	williams	2	umgesetzt	-	-	-	-	-	value	-	Williams
 argument	indicator_stochastic	n	-	-	ganz	[2,Inf)	*	14	TTR	-	-	TTR stoch (nFastK = 14), WPR (n = 14)
 argument	indicator_stochastic	smooth_k	-	-	ganz	[1,Inf)	percent	3	TTR	-	-	TTR stoch (nFastD = 3)
 argument	indicator_stochastic	smooth_k	-	-	ganz	[1,Inf)	williams	1	TTR	-	-	TTR WPR (ungeglättet)
 argument	indicator_stochastic	smooth_d	-	-	ganz	[1,Inf)	percent	3	TTR	-	-	TTR stoch (nSlowD = 3)
-argument	indicator_stochastic	source	-	-	auswahl	price|rsi	*	price	Skizze	-	-	Skizze §1 #15
-argument	indicator_stochastic	rsi_n	-	-	ganz	[1,Inf)	*	NULL	-	-	-	Skizze §1 #15
-funktion	indicator_connors_rsi	-	16	umgesetzt	x	-	-	-	-	-	§3.16	Skizze §1 #16; Katalog §5.C
+argument	indicator_stochastic	source	-	-	auswahl	price|rsi	*	price	eigene Festlegung	-	-	eigene Festlegung
+argument	indicator_stochastic	rsi_n	-	-	ganz	[1,Inf)	*	NULL	-	-	-	eigene Festlegung
+funktion	indicator_connors_rsi	-	16	umgesetzt	x	-	-	-	-	-	§3.16	–
 methode	indicator_connors_rsi	connors	1	umgesetzt	-	-	-	-	-	value	-	Connors Research 2012
 argument	indicator_connors_rsi	n_rsi	-	-	ganz	[1,Inf)	*	3	Erfinder	-	-	Connors Research 2012
 argument	indicator_connors_rsi	n_streak	-	-	ganz	[1,Inf)	*	2	Erfinder	-	-	Connors Research 2012
 argument	indicator_connors_rsi	n_rank	-	-	ganz	[1,Inf)	*	100	Erfinder	-	-	Connors Research 2012
-funktion	indicator_tsi	-	17	umgesetzt	x	-	-	-	-	tsi,signal	§3.17	Skizze §1 #17; Katalog §5.C
+funktion	indicator_tsi	-	17	umgesetzt	x	-	-	-	-	tsi,signal	§3.17	–
 methode	indicator_tsi	blau	1	umgesetzt	-	-	-	-	-	tsi,signal	-	Blau 1991
-argument	indicator_tsi	long	-	-	ganz	[1,Inf)	*	25	Erfinder	-	-	Blau 1991 (Katalog §5.C)
-argument	indicator_tsi	short	-	-	ganz	[1,Inf)	*	13	Erfinder	-	-	Blau 1991 (Katalog §5.C)
-argument	indicator_tsi	signal	-	-	ganz	[1,Inf)	*		-	-	-	Skizze §1 #17
-funktion	indicator_cci	-	18	umgesetzt	x	-	-	-	-	-	§3.18	Skizze §1 #18; Katalog §5.C
+argument	indicator_tsi	long	-	-	ganz	[1,Inf)	*	25	Erfinder	-	-	Blau 1991
+argument	indicator_tsi	short	-	-	ganz	[1,Inf)	*	13	Erfinder	-	-	Blau 1991
+argument	indicator_tsi	signal	-	-	ganz	[1,Inf)	*		-	-	-	eigene Festlegung
+funktion	indicator_cci	-	18	umgesetzt	x	-	-	-	-	-	§3.18	–
 methode	indicator_cci	lambert	1	umgesetzt	-	-	-	-	-	value	-	Lambert 1980
 argument	indicator_cci	n	-	-	ganz	[2,Inf)	*	20	TTR	-	-	TTR CCI (n = 20)
-argument	indicator_cci	c	-	-	zahl	(0,Inf)	*	0.015	Erfinder	-	-	Lambert 1980 (Katalog §5.C)
-funktion	indicator_schaff	-	19	umgesetzt	x	-	-	-	-	-	§3.19	Skizze §1 #19; Formelblatt §1.15
-methode	indicator_schaff	schaff	1	umgesetzt	-	-	-	-	-	value	-	Schaff 2008 (Formelblatt §1.15)
+argument	indicator_cci	c	-	-	zahl	(0,Inf)	*	0.015	Erfinder	-	-	Lambert 1980
+funktion	indicator_schaff	-	19	umgesetzt	x	-	-	-	-	-	§3.19	–
+methode	indicator_schaff	schaff	1	umgesetzt	-	-	-	-	-	value	-	Schaff 2008
 argument	indicator_schaff	fast	-	-	ganz	[1,Inf)	*	23	Erfinder	-	-	Schaff 2008
 argument	indicator_schaff	slow	-	-	ganz	[1,Inf)	*	50	Erfinder	-	-	Schaff 2008
 argument	indicator_schaff	cycle	-	-	ganz	[1,Inf)	*	10	Erfinder	-	-	Schaff 2008
 argument	indicator_schaff	factor	-	-	zahl	(0,1]	*	0.5	Erfinder	-	-	Schaff 2008
-funktion	indicator_volatility	method	20	umgesetzt	x	-	-	close	Skizze	-	§3.20	Skizze §1 #20; Katalog §5.D
-methode	indicator_volatility	close	1	umgesetzt	-	-	-	-	-	value	-	Katalog §5.D
+funktion	indicator_volatility	method	20	umgesetzt	x	-	-	close	eigene Festlegung	-	§3.20	–
+methode	indicator_volatility	close	1	umgesetzt	-	-	-	-	-	value	-	–
 methode	indicator_volatility	ewma	2	umgesetzt	-	-	-	-	-	value	-	RiskMetrics 1996
-methode	indicator_volatility	chaikin	3	umgesetzt	-	-	-	-	-	value	-	Chaikin (eigene Abwandlung, Formelblatt §1.17)
+methode	indicator_volatility	chaikin	3	umgesetzt	-	-	-	-	-	value	-	Chaikin (eigene Abwandlung)
 argument	indicator_volatility	n	-	-	ganz	[2,Inf)	close	10	TTR	-	-	TTR volatility (n = 10)
-argument	indicator_volatility	n	-	-	ganz	[1,Inf)	chaikin	10	TTR	-	-	Formelblatt §1.17 (TTR)
+argument	indicator_volatility	n	-	-	ganz	[1,Inf)	chaikin	10	TTR	-	-	TTR
 argument	indicator_volatility	lambda	-	-	zahl	(0,1)	ewma	0.94	Erfinder	-	-	RiskMetrics 1996 Tab. 5.9
-argument	indicator_volatility	roc_n	-	-	ganz	[1,Inf)	chaikin	10	TTR	-	-	Formelblatt §1.17 (TTR)
-argument	indicator_volatility	output	-	-	auswahl	vol|percentile	*	vol	Skizze	-	-	Skizze §1 #20 (E9)
-argument	indicator_volatility	regime_n	-	-	ganz	[1,Inf)	*	NULL	-	-	-	Skizze §1 #20 (E9)
-argument	indicator_volatility	ppy	-	-	zahl	(0,Inf)	close,ewma	NULL	-	-	-	Skizze §2.3 (NULL = aus den Daten)
-funktion	indicator_atr	output	21	umgesetzt	x	-	-	atr	Skizze	-	§3.21	Skizze §1 #21; Katalog §5.D
+argument	indicator_volatility	roc_n	-	-	ganz	[1,Inf)	chaikin	10	TTR	-	-	TTR
+argument	indicator_volatility	output	-	-	auswahl	vol|percentile	*	vol	eigene Festlegung	-	-	E9
+argument	indicator_volatility	regime_n	-	-	ganz	[1,Inf)	*	NULL	-	-	-	E9
+argument	indicator_volatility	ppy	-	-	zahl	(0,Inf)	close,ewma	NULL	-	-	-	NULL = aus den Daten
+funktion	indicator_atr	output	21	umgesetzt	x	-	-	atr	eigene Festlegung	-	§3.21	–
 methode	indicator_atr	atr	2	umgesetzt	-	-	-	-	-	value	-	Wilder 1978
 methode	indicator_atr	tr	1	umgesetzt	-	-	-	-	-	value	-	Wilder 1978
-methode	indicator_atr	natr	3	umgesetzt	-	-	-	-	-	value	-	Katalog §5.D (TA-Lib)
-argument	indicator_atr	n	-	-	ganz	[1,Inf)	atr,natr	14	Erfinder	-	-	Wilder 1978 (Katalog §5.D)
-funktion	indicator_bands	type	22	umgesetzt	x	-	-		-	lower,middle,upper,pctb,width	§3.22	Skizze §1 #22; Katalog §5.D
+methode	indicator_atr	natr	3	umgesetzt	-	-	-	-	-	value	-	TA-Lib
+argument	indicator_atr	n	-	-	ganz	[1,Inf)	atr,natr	14	Erfinder	-	-	Wilder 1978
+funktion	indicator_bands	type	22	umgesetzt	x	-	-		-	lower,middle,upper,pctb,width	§3.22	–
 methode	indicator_bands	bollinger	1	umgesetzt	-	-	-	-	-	lower,middle,upper,pctb,width	-	Bollinger 2001
 methode	indicator_bands	keltner	2	umgesetzt	-	-	-	-	-	lower,middle,upper,pctb,width	-	Keltner 1960 (moderne Form)
-methode	indicator_bands	donchian	3	umgesetzt	-	-	-	-	-	lower,middle,upper,pctb,width	-	Katalog §5.D
-methode	indicator_bands	envelope	4	umgesetzt	-	-	-	-	-	lower,middle,upper,pctb,width	-	Katalog §5.B
+methode	indicator_bands	donchian	3	umgesetzt	-	-	-	-	-	lower,middle,upper,pctb,width	-	–
+methode	indicator_bands	envelope	4	umgesetzt	-	-	-	-	-	lower,middle,upper,pctb,width	-	–
 argument	indicator_bands	n	-	-	ganz	[2,Inf)	bollinger	20	Erfinder	-	-	Bollinger 2001
 argument	indicator_bands	n	-	-	ganz	[1,Inf)	keltner	20	TTR	-	-	TTR keltnerChannels (n = 20)
 argument	indicator_bands	n	-	-	ganz	[1,Inf)	donchian	10	TTR	-	-	TTR DonchianChannel (n = 10)
@@ -231,72 +231,72 @@ argument	indicator_bands	n	-	-	ganz	[1,Inf)	envelope		-	-	-	kein Erfinder, kein 
 argument	indicator_bands	k	-	-	zahl	[0,Inf)	bollinger	2	Erfinder	-	-	Bollinger 2001
 argument	indicator_bands	k	-	-	zahl	[0,Inf)	keltner	2	TTR	-	-	TTR keltnerChannels (atr = 2)
 argument	indicator_bands	k	-	-	zahl	[0,Inf)	envelope		-	-	-	kein Erfinder, kein TTR/TA-Lib
-argument	indicator_bands	atr_n	-	-	ganz	[1,Inf)	keltner	NULL	-	-	-	Skizze §1 #22
+argument	indicator_bands	atr_n	-	-	ganz	[1,Inf)	keltner	NULL	-	-	-	eigene Festlegung
 argument	indicator_bands	ma	-	-	auswahl	sma|wma|alma|ema|wilder|dema|tema|tillson_gd|tillson|hma|zlema|median	bollinger	sma	Erfinder	-	-	Bollinger 2001 (Mitte = einfaches Mittel)
 argument	indicator_bands	ma	-	-	auswahl	sma|wma|alma|ema|wilder|dema|tema|tillson_gd|tillson|hma|zlema|median	keltner	ema	TTR	-	-	TTR keltnerChannels (maType = EMA)
 argument	indicator_bands	ma	-	-	auswahl	sma|wma|alma|ema|wilder|dema|tema|tillson_gd|tillson|hma|zlema|median	envelope		-	-	-	kein Erfinder, kein TTR/TA-Lib
-argument	indicator_bands	lag	-	-	ganz	[0,Inf)	*	0	Skizze	-	-	Skizze §1 #22 (V9)
-funktion	indicator_stop	type	23	umgesetzt	x	-	-		-	stop,direction	§3.23	Skizze §1 #23; Formelblatt §1.11, §1.18
-methode	indicator_stop	chandelier	1	umgesetzt	-	-	-	-	-	stop	-	LeBeau (Formelblatt §1.18)
-methode	indicator_stop	supertrend	2	umgesetzt	-	-	-	-	-	stop,direction	-	Seban (Formelblatt §1.11)
-argument	indicator_stop	n	-	-	ganz	[1,Inf)	chandelier	22	eigene Festlegung	-	-	Formelblatt §1.18
-argument	indicator_stop	n	-	-	ganz	[1,Inf)	supertrend	10	eigene Festlegung	-	-	Formelblatt §1.11
-argument	indicator_stop	k	-	-	zahl	(0,Inf)	chandelier	3	eigene Festlegung	-	-	Formelblatt §1.18
-argument	indicator_stop	k	-	-	zahl	(0,Inf)	supertrend	3	eigene Festlegung	-	-	Formelblatt §1.11
-funktion	indicator_sar	-	24	umgesetzt	x	-	-	-	-	sar,direction	§3.24	Skizze §1 #24; Formelblatt §1.10
-methode	indicator_sar	wilder	1	umgesetzt	-	-	-	-	-	sar,direction	-	Wilder 1978 (Start nach D7)
-argument	indicator_sar	af_start	-	-	zahl	(0,1]	*	0.02	Erfinder	-	-	Wilder 1978 (Formelblatt §1.10); af_start <= af_max (Sonderfallliste 24.4)
-argument	indicator_sar	af_step	-	-	zahl	[0,1]	*	0.02	Erfinder	-	-	Wilder 1978 (Formelblatt §1.10); 0 erlaubt (Sonderfallliste 24.4)
-argument	indicator_sar	af_max	-	-	zahl	(0,1]	*	0.2	Erfinder	-	-	Wilder 1978 (Formelblatt §1.10)
-funktion	indicator_ichimoku	-	25	umgesetzt	x	-	-	-	-	tenkan,kijun,senkou_a,senkou_b	§3.25	Skizze §1 #25; Formelblatt §1.12
-methode	indicator_ichimoku	hosoda	1	umgesetzt	-	-	-	-	-	tenkan,kijun,senkou_a,senkou_b	-	Hosoda (Formelblatt §1.12)
-argument	indicator_ichimoku	tenkan	-	-	ganz	[1,Inf)	*	9	eigene Festlegung	-	-	Formelblatt §1.12
-argument	indicator_ichimoku	kijun	-	-	ganz	[1,Inf)	*	26	eigene Festlegung	-	-	Formelblatt §1.12
-argument	indicator_ichimoku	senkou	-	-	ganz	[1,Inf)	*	52	eigene Festlegung	-	-	Formelblatt §1.12
-funktion	indicator_aroon	-	26	umgesetzt	x	-	-	-	-	up,down,oscillator	§3.26	Skizze §1 #26; Katalog §5.B
+argument	indicator_bands	lag	-	-	ganz	[0,Inf)	*	0	eigene Festlegung	-	-	V9
+funktion	indicator_stop	type	23	umgesetzt	x	-	-		-	stop,direction	§3.23	§1.18
+methode	indicator_stop	chandelier	1	umgesetzt	-	-	-	-	-	stop	-	LeBeau
+methode	indicator_stop	supertrend	2	umgesetzt	-	-	-	-	-	stop,direction	-	Seban
+argument	indicator_stop	n	-	-	ganz	[1,Inf)	chandelier	22	eigene Festlegung	-	-	–
+argument	indicator_stop	n	-	-	ganz	[1,Inf)	supertrend	10	eigene Festlegung	-	-	–
+argument	indicator_stop	k	-	-	zahl	(0,Inf)	chandelier	3	eigene Festlegung	-	-	–
+argument	indicator_stop	k	-	-	zahl	(0,Inf)	supertrend	3	eigene Festlegung	-	-	–
+funktion	indicator_sar	-	24	umgesetzt	x	-	-	-	-	sar,direction	§3.24	–
+methode	indicator_sar	wilder	1	umgesetzt	-	-	-	-	-	sar,direction	-	Wilder 1978 (Start nach TA-Lib/MetaStock)
+argument	indicator_sar	af_start	-	-	zahl	(0,1]	*	0.02	Erfinder	-	-	Wilder 1978; af_start <= af_max (Sonderfallliste 24.4)
+argument	indicator_sar	af_step	-	-	zahl	[0,1]	*	0.02	Erfinder	-	-	Wilder 1978; 0 erlaubt (Sonderfallliste 24.4)
+argument	indicator_sar	af_max	-	-	zahl	(0,1]	*	0.2	Erfinder	-	-	Wilder 1978
+funktion	indicator_ichimoku	-	25	umgesetzt	x	-	-	-	-	tenkan,kijun,senkou_a,senkou_b	§3.25	–
+methode	indicator_ichimoku	hosoda	1	umgesetzt	-	-	-	-	-	tenkan,kijun,senkou_a,senkou_b	-	Hosoda
+argument	indicator_ichimoku	tenkan	-	-	ganz	[1,Inf)	*	9	eigene Festlegung	-	-	–
+argument	indicator_ichimoku	kijun	-	-	ganz	[1,Inf)	*	26	eigene Festlegung	-	-	–
+argument	indicator_ichimoku	senkou	-	-	ganz	[1,Inf)	*	52	eigene Festlegung	-	-	–
+funktion	indicator_aroon	-	26	umgesetzt	x	-	-	-	-	up,down,oscillator	§3.26	–
 methode	indicator_aroon	chande	1	umgesetzt	-	-	-	-	-	up,down,oscillator	A10	Chande 1995
 argument	indicator_aroon	n	-	-	ganz	[1,Inf)	*	20	TTR	-	-	TTR aroon (n = 20)
-funktion	indicator_adx	-	27	umgesetzt	x	-	-	-	-	plus_di,minus_di,dx,adx	§3.27	Skizze §1 #27; Katalog §5.B
+funktion	indicator_adx	-	27	umgesetzt	x	-	-	-	-	plus_di,minus_di,dx,adx	§3.27	–
 methode	indicator_adx	wilder	1	umgesetzt	-	-	-	-	-	plus_di,minus_di,dx,adx	-	Wilder 1978
-argument	indicator_adx	n	-	-	ganz	[1,Inf)	*	14	Erfinder	-	-	Wilder 1978 (Katalog §5.B)
-funktion	indicator_efficiency	type	28	umgesetzt	x	-	-		-	-	§3.28	Skizze §1 #28; Katalog §5.E
+argument	indicator_adx	n	-	-	ganz	[1,Inf)	*	14	Erfinder	-	-	Wilder 1978
+funktion	indicator_efficiency	type	28	umgesetzt	x	-	-		-	-	§3.28	–
 methode	indicator_efficiency	dreiss	1	umgesetzt	-	-	-	-	-	value	-	Dreiss (Burke 1993, sek.)
 methode	indicator_efficiency	kaufman	2	umgesetzt	-	-	-	-	-	value	-	Kaufman 1995
 methode	indicator_efficiency	white	3	umgesetzt	-	-	-	-	-	value	-	White 1991 (n + 1 Kurse)
-argument	indicator_efficiency	n	-	-	ganz	[2,Inf)	dreiss	14	TA-Lib	-	-	Katalog §5.E (TA-Lib)
-argument	indicator_efficiency	n	-	-	ganz	[1,Inf)	kaufman	10	Erfinder	-	-	Kaufman 1995 (Katalog §5.E)
-argument	indicator_efficiency	n	-	-	ganz	[1,Inf)	white	28	TTR	-	-	Katalog §5.E (TTR/TA-Lib; Skizze §9)
-funktion	indicator_persistence	method	29	umgesetzt	x	-	-	hurst	eigene Festlegung	-	§3.29	Skizze §1 #29; Formelblatt §1.19, §1.20
-methode	indicator_persistence	hurst	1	umgesetzt	-	-	-	-	-	value	29.1,29.3-29.6	Hurst 1951 (R/S mit Korrektur nach Anis-Lloyd-Peters in Werons Code, D8)
-methode	indicator_persistence	peng	2	umgesetzt	-	-	-	-	-	value	29.2-29.6	Peng 1994 (DFA nach dfa.c, D9)
+argument	indicator_efficiency	n	-	-	ganz	[2,Inf)	dreiss	14	TA-Lib	-	-	TA-Lib
+argument	indicator_efficiency	n	-	-	ganz	[1,Inf)	kaufman	10	Erfinder	-	-	Kaufman 1995
+argument	indicator_efficiency	n	-	-	ganz	[1,Inf)	white	28	TTR	-	-	TTR/TA-Lib
+funktion	indicator_persistence	method	29	umgesetzt	x	-	-	hurst	eigene Festlegung	-	§3.29	§1.20
+methode	indicator_persistence	hurst	1	umgesetzt	-	-	-	-	-	value	29.1,29.3-29.6	Hurst 1951 (R/S mit Korrektur nach Anis-Lloyd-Peters in Werons Code)
+methode	indicator_persistence	peng	2	umgesetzt	-	-	-	-	-	value	29.2-29.6	Peng 1994 (DFA nach dfa.c)
 argument	indicator_persistence	n	-	-	ganz	[8,Inf)	*	504	eigene Festlegung	-	29.4,29.6	eigene Festlegung (n Log-Renditen, n + 1 Kurse)
-argument	indicator_persistence	scales	-	-	ganz	[2,Inf)	hurst	50	eigene Festlegung	-	29.4	Weron 2002 (kleinste Teilfensterlänge d_min, Formelblatt §1.19)
-argument	indicator_persistence	scales	-	-	ganz	[3,Inf)	peng	NULL	-	-	29.4	dfa.c (kleinste Box; NULL = 2 order + 2, Formelblatt §1.20)
-argument	indicator_persistence	order	-	-	ganz	[1,Inf)	peng	1	Erfinder	-	-	dfa.c (Ordnung des Trendpolynoms, Formelblatt §1.20)
-funktion	indicator_variance_ratio	output	30	umgesetzt	x	-	-	ratio	eigene Festlegung	-	§3.30	Skizze §1 #30; Formelblatt §1.21
-methode	indicator_variance_ratio	ratio	1	umgesetzt	-	-	-	-	-	value	30.1-30.4	Lo & MacKinlay 1988 (überlappend, bias-korrigiert, D10)
-methode	indicator_variance_ratio	z	2	umgesetzt	-	-	-	-	-	value	30.1-30.4	Lo & MacKinlay 1988 (z*, heteroskedastie-robust, D10)
-methode	indicator_variance_ratio	z_homo	3	umgesetzt	-	-	-	-	-	value	30.1-30.4	Lo & MacKinlay 1988 (z, homoskedastisch, D10)
+argument	indicator_persistence	scales	-	-	ganz	[2,Inf)	hurst	50	eigene Festlegung	-	29.4	Weron 2002 (kleinste Teilfensterlänge d_min)
+argument	indicator_persistence	scales	-	-	ganz	[3,Inf)	peng	NULL	-	-	29.4	dfa.c (kleinste Box; NULL = 2 order + 2)
+argument	indicator_persistence	order	-	-	ganz	[1,Inf)	peng	1	Erfinder	-	-	dfa.c (Ordnung des Trendpolynoms)
+funktion	indicator_variance_ratio	output	30	umgesetzt	x	-	-	ratio	eigene Festlegung	-	§3.30	–
+methode	indicator_variance_ratio	ratio	1	umgesetzt	-	-	-	-	-	value	30.1-30.4	Lo & MacKinlay 1988 (überlappend, bias-korrigiert)
+methode	indicator_variance_ratio	z	2	umgesetzt	-	-	-	-	-	value	30.1-30.4	Lo & MacKinlay 1988 (z*, heteroskedastie-robust)
+methode	indicator_variance_ratio	z_homo	3	umgesetzt	-	-	-	-	-	value	30.1-30.4	Lo & MacKinlay 1988 (z, homoskedastisch)
 argument	indicator_variance_ratio	n	-	-	ganz	[3,Inf)	*	252	eigene Festlegung	-	30.2,30.4	eigene Festlegung (n Renditen, n + 1 Kurse; q < n)
 argument	indicator_variance_ratio	q	-	-	ganz	[2,Inf)	*	2	eigene Festlegung	-	30.2	eigene Festlegung
-funktion	indicator_turbulence	-	31	umgesetzt	multi	-	-	-	-	-	§3.31	Skizze §1 #31; Formelblatt §1.22
+funktion	indicator_turbulence	-	31	umgesetzt	multi	-	-	-	-	-	§3.31	–
 methode	indicator_turbulence	kritzman	1	umgesetzt	-	-	-	-	-	value	31.1-31.6	Kritzman & Li 2010
 argument	indicator_turbulence	n	-	-	ganz	[2,Inf)	*	2520	eigene Festlegung	-	31.2,31.6	eigene Festlegung (n Renditen vor dem Tag, n > Zahl der Spalten)
 argument	indicator_turbulence	per_asset	-	-	wahr	-	*	FALSE	eigene Festlegung	-	-	Kinlaw & Turkington 2014 (Teilung durch die Zahl der Anlagen als Option)
-funktion	indicator_drawdown	output	32	umgesetzt	x	-	-	depth	Skizze	-	§3.32	Skizze §1 #32; Formelblatt §1.23
-methode	indicator_drawdown	depth	1	umgesetzt	laufend	-	-	-	-	value	-	Katalog §5.F
-methode	indicator_drawdown	duration	2	umgesetzt	laufend	-	-	-	-	value	-	Katalog §5.F
-methode	indicator_drawdown	max	3	umgesetzt	-	-	-	-	-	value	-	Formelblatt §1.23
+funktion	indicator_drawdown	output	32	umgesetzt	x	-	-	depth	eigene Festlegung	-	§3.32	–
+methode	indicator_drawdown	depth	1	umgesetzt	laufend	-	-	-	-	value	-	–
+methode	indicator_drawdown	duration	2	umgesetzt	laufend	-	-	-	-	value	-	–
+methode	indicator_drawdown	max	3	umgesetzt	-	-	-	-	-	value	-	–
 methode	indicator_drawdown	ulcer	4	umgesetzt	-	-	-	-	-	value	-	Martin & McCann 1989
 methode	indicator_drawdown	vix_fix	5	umgesetzt	-	-	-	-	-	value	-	Larry Williams 2007
-argument	indicator_drawdown	window	-	-	ganz	[1,Inf)	depth,duration	NULL	-	-	-	Skizze §1 #32 (NULL = laufendes Hoch)
-argument	indicator_drawdown	window	-	-	ganz	[1,Inf)	max,ulcer	NULL	-	-	-	Formelblatt §1.23 (NULL = Hoch aus dem Kennzahlfenster)
+argument	indicator_drawdown	window	-	-	ganz	[1,Inf)	depth,duration	NULL	-	-	-	NULL = laufendes Hoch
+argument	indicator_drawdown	window	-	-	ganz	[1,Inf)	max,ulcer	NULL	-	-	-	NULL = Hoch aus dem Kennzahlfenster
 argument	indicator_drawdown	window	-	-	ganz	[1,Inf)	vix_fix	22	Erfinder	-	-	Larry Williams 2007
 argument	indicator_drawdown	n	-	-	ganz	[1,Inf)	max	756	eigene Festlegung	-	-	eigene Festlegung
 argument	indicator_drawdown	n	-	-	ganz	[1,Inf)	ulcer		-	-	-	Martin & McCann 1989
-funktion	indicator_sharpe	method	33	umgesetzt	x	-	-	sharpe	Skizze	-	§3.33	Skizze §1 #33; Katalog §5.F
+funktion	indicator_sharpe	method	33	umgesetzt	x	-	-	sharpe	eigene Festlegung	-	§3.33	–
 methode	indicator_sharpe	sharpe	1	umgesetzt	-	-	-	-	-	value	-	Sharpe 1966
-methode	indicator_sharpe	sortino	2	umgesetzt	-	-	-	-	-	value	-	Sortino (Katalog §5.F)
-argument	indicator_sharpe	n	-	-	ganz	[2,Inf)	*		-	-	-	Katalog §5.F
-argument	indicator_sharpe	rf	-	-	zahl	(-1,Inf)	*		-	-	33.5	Skizze §1 #33 (S16, p. a. als Anteil); rf <= -1 Fehler (Sonderfallliste 33.5)
-argument	indicator_sharpe	ppy	-	-	zahl	(0,Inf)	*	NULL	-	-	-	Skizze §2.3 (NULL = aus den Daten)
+methode	indicator_sharpe	sortino	2	umgesetzt	-	-	-	-	-	value	-	Sortino
+argument	indicator_sharpe	n	-	-	ganz	[2,Inf)	*		-	-	-	–
+argument	indicator_sharpe	rf	-	-	zahl	(-1,Inf)	*		-	-	33.5	S16, p. a. als Anteil; rf <= -1 Fehler (Sonderfallliste 33.5)
+argument	indicator_sharpe	ppy	-	-	zahl	(0,Inf)	*	NULL	-	-	-	NULL = aus den Daten

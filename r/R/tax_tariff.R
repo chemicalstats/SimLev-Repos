@@ -179,8 +179,9 @@ tax_tariff <- function(file = NULL, year = NULL) {
   raw <- readLines(file, warn = FALSE, encoding = "UTF-8")
   if (!all(validUTF8(raw))) chk_stop("e1.tarif_utf8", "tax_tariff", file)
   if (bom && length(raw) && startsWith(raw[1], "\ufeff")) raw[1] <- substring(raw[1], 2L)
-  gl <- grep("^#\\s*Geltung\\s*:", raw, value = TRUE)
-  geltung <- if (length(gl)) trimws(sub("^#\\s*Geltung\\s*:", "", gl[1])) else NA_character_
+  # seit 1.6.7 nur ASCII-Leerraum (Leerzeichen, Tabulator) zwischen #, Geltung und dem Doppelpunkt wie beim Abschneiden
+  gl <- grep("^#[ \t]*Geltung[ \t]*:", raw, value = TRUE)
+  geltung <- if (length(gl)) trimws(sub("^#[ \t]*Geltung[ \t]*:", "", gl[1])) else NA_character_
   # Trennzeichen pruefen: Semikolon-CSV (deutsches Excel) bzw. Dezimalkomma verschieben die Spalten
   body <- trimws(sub("#.*$", "", raw)); body <- body[nzchar(body)]
   if (length(body)) {
@@ -338,6 +339,17 @@ tax_tariff <- function(file = NULL, year = NULL) {
 }
 # Betrag: ganze Zahl ohne, sonst mit zwei Nachkommastellen
 .tt_amt <- function(v) if (!is.na(v) && v == trunc(v)) .tt_de(v, 0L) else .tt_de(v, 2L)
+# Koeffizient der Formel (seit 1.6.7; bis 1.6.6 wie ein Betrag mit hoechstens zwei Nachkommastellen): ganze Zahl
+# ohne, sonst mindestens zwei und so viele Nachkommastellen, wie die Zahl hat (kuerzeste Darstellung, die beim Lesen
+# dieselbe Zahl ergibt; hoechstens 15 gueltige Stellen); mitgelieferte Tarife drucken daher wie bisher
+.tt_koef <- function(v) {
+  if (is.na(v)) return("-")
+  if (v == trunc(v)) return(.tt_de(v, 0L))
+  dmax <- max(0L, 15L - (if (abs(v) >= 1) nchar(sprintf("%.0f", abs(v))) else 0L))
+  d <- min(2L, dmax)
+  while (d < dmax && as.numeric(sprintf("%.*f", d, v)) != v) d <- d + 1L
+  .tt_de(v, d)
+}
 # Betrag in der Tarifwaehrung, bei DM mit dem Betrag in EUR in Klammern
 .tt_amt_cur <- function(v, kurs) {
   cur <- .tt_cur(kurs)
@@ -384,7 +396,7 @@ tax_tariff <- function(file = NULL, year = NULL) {
   out <- c(out, sprintf("  Tarif (\u00a7 32a Abs. 1 EStG), x = zu versteuerndes Einkommen in %s, %s:", cur, xr))
   lab <- character(nz); fml <- character(nz); defs <- character(0)
   vars <- c("y", "z", "u", "v", "w"); nv <- 0L
-  term <- function(v) if (v > 0) paste0(" + ", .tt_amt(v)) else if (v < 0) paste0(" - ", .tt_amt(-v)) else ""
+  term <- function(v) if (v > 0) paste0(" + ", .tt_koef(v)) else if (v < 0) paste0(" - ", .tt_koef(-v)) else ""
   for (k in seq_len(nz)) {
     lo <- z$ab[k]; hi <- if (k < nz) z$ab[k + 1L] - 1 else NA_real_
     lab[k] <- if (nz == 1L) "alle" else if (k == 1L) paste("bis", .tt_amt(hi), cur)
@@ -398,11 +410,11 @@ tax_tariff <- function(file = NULL, year = NULL) {
       if (z$bezug[k] == 0 && z$teiler[k] == 1) vn <- "x" else {
         nv <- nv + 1L
         vn <- if (nv <= length(vars)) vars[nv] else paste0("u", nv)
-        defs <- c(defs, paste0(vn, " = (x", term(-z$bezug[k]), ") / ", .tt_amt(z$teiler[k])))
+        defs <- c(defs, paste0(vn, " = (x", term(-z$bezug[k]), ") / ", .tt_koef(z$teiler[k])))
       }
       # ohne quadratischen Teil (a = 0) als b · y + c
       fml[k] <- if (a == 0) paste0(.tt_trim(b, 6L), " \u00b7 ", vn, term(cc))
-                else paste0("(", .tt_amt(a), " \u00b7 ", vn, term(b), ") \u00b7 ", vn, term(cc))
+                else paste0("(", .tt_koef(a), " \u00b7 ", vn, term(b), ") \u00b7 ", vn, term(cc))
     }
   }
   w <- max(nchar(lab))
@@ -443,11 +455,8 @@ tax_tariff <- function(file = NULL, year = NULL) {
 #' @noRd
 .tariff_examples <- function(x, income) {
   income <- as.numeric(income)
-  tax <- vapply(income, function(v) .tariff_income_tax(x, v), 0)
-  so <- vapply(tax, function(e) .tariff_soli(x, e), 0)
-  avg <- vapply(seq_along(income), function(i) if (income[i] > 0) tax[i] / income[i] * 100 else NA_real_, 0)
-  mr <- vapply(income, function(v) .tariff_marginal(x, v), 0)
-  data.frame(income = income, tax = tax, soli = so, avg_rate = avg, marginal_rate = mr)
+  m <- .tariff_kern(x, income, 6L)                     # seit 1.6.7 im Tarifkern (Beispielwerte je zvE)
+  data.frame(income = income, tax = m[, 1], soli = m[, 2], avg_rate = m[, 3], marginal_rate = m[, 4])
 }
 
 #' @export
@@ -477,7 +486,7 @@ tax_tariff_compare <- function(x, y, income = c(20000, 50000, 100000)) {
   .tariff_chk_income(income, "tax_tariff_compare")
   ex <- .tariff_examples(tx, if (is.null(income)) numeric(0) else income)
   ey <- .tariff_examples(ty, if (is.null(income)) numeric(0) else income)
-  tab <- data.frame(income = ex$income, tax_1 = ex$tax, tax_2 = ey$tax, tax_diff = ey$tax - ex$tax,
+  tab <- data.frame(income = ex$income, tax_1 = ex$tax, tax_2 = ey$tax, tax_diff = .tsp_rv(5, c(ex$tax, ey$tax), length(ex$tax), length(ex$tax)),
                     soli_1 = ex$soli, soli_2 = ey$soli, avg_rate_1 = ex$avg_rate, avg_rate_2 = ey$avg_rate,
                     marginal_rate_1 = ex$marginal_rate, marginal_rate_2 = ey$marginal_rate)
   structure(list(x = tx, y = ty, table = tab), class = "SimLevTaxTariffCompare")
@@ -520,19 +529,19 @@ print.SimLevTaxTariffCompare <- function(x, ...) {
   invisible(x)
 }
 
-# ── Rechnung (R-Referenz des Tarifkerns core/tariff_core_impl.h) ─────────────────────────────────────────────────
+# ── Rechnung (seit 1.6.7 im Tarifkern core/tariff_core_impl.h; die R-Fassung bis 1.6.6 liegt als Orakel in
+#    tests/werkzeuge/gleichlauf/tariff_ref.R) ───────────────────────────────────────────────────────────────────────
+
+#' Tarifkern je Wert: mode 1 ESt, 2 Soli, 4 x nach § 32a, 5 Grenzsteuersatz, 6 Beispielwerte (Matrix n x 4)
+#' @keywords internal
+#' @noRd
+.tariff_kern <- function(tariff, v, mode) .wd_tariff_check(.wd_tariff_par(tariff, 0, FALSE), as.double(v), mode)
 
 #' x nach § 32a EStG in der Tarifwaehrung: zvE * Kurs auf volle Einheiten abgerundet (negativ: 0), mit Tabellenstufe
 #' auf ein Vielfaches der Stufe abgerundet plus Zuschlag (seit 1.6.6)
 #' @keywords internal
 #' @noRd
-.tariff_x <- function(tariff, zve) {
-  kurs <- tariff$waehrung %||% 1; r <- tariff$rundung
-  zz <- if (kurs != 1) zve * kurs else zve
-  x <- max(0, floor(zz + 1e-9))
-  if (!is.null(r)) x <- floor(x / r$stufe) * r$stufe + r$zuschlag
-  x
-}
+.tariff_x <- function(tariff, zve) .tariff_kern(tariff, zve, 4L)
 
 #' Tarifliche Einkommensteuer T(x) (§ 32a Abs. 1 EStG)
 #'
@@ -544,29 +553,7 @@ print.SimLevTaxTariffCompare <- function(x, ...) {
 #' @return ESt in EUR (volle EUR; bei Tarifwaehrung DM volle DM in EUR umgerechnet)
 #' @keywords internal
 #' @noRd
-.tariff_income_tax <- function(tariff, zve) {
-  z <- tariff$zones
-  if (is.null(tariff$waehrung) && is.null(tariff$rundung)) {   # Datei ohne waehrung und rundung: wie bis 1.6.5
-    x <- max(0, floor(zve + 1e-9))                       # auf volle Euro abrunden
-    k <- max(which(z$ab <= x))
-    u <- (x - z$bezug[k]) / z$teiler[k]
-    return(max(0, floor(round((z$a[k] * u + z$b[k]) * u + z$c[k], 6))))   # Steuerbetrag auf volle Euro abrunden
-  }
-  kurs <- tariff$waehrung %||% 1; r <- tariff$rundung
-  x <- .tariff_x(tariff, zve)
-  k <- max(which(z$ab <= x))
-  u <- (x - z$bezug[k]) / z$teiler[k]
-  if (!is.null(r) && !is.na(r$stellen)) {
-    s <- 10^r$stellen
-    m1 <- trunc(round((z$a[k] * u) * s, 6)) / s
-    m2 <- trunc(round(((m1 + z$b[k]) * u) * s, 6)) / s
-    v <- m2 + z$c[k]
-  } else {
-    v <- (z$a[k] * u + z$b[k]) * u + z$c[k]
-  }
-  e <- max(0, floor(round(v, 6)))
-  if (kurs != 1) e / kurs else e
-}
+.tariff_income_tax <- function(tariff, zve) .tariff_kern(tariff, zve, 1L)
 
 #' Solidaritaetszuschlag S(E) auf die Einkommensteuer (§§ 3 Abs. 3, 4 SolZG)
 #' @param tariff Objekt aus tax_tariff()
@@ -574,30 +561,12 @@ print.SimLevTaxTariffCompare <- function(x, ...) {
 #' @return Soli in EUR (Bruchteile eines Cents bzw. bei DM eines Pfennigs bleiben ausser Ansatz; DM in EUR ungerundet)
 #' @keywords internal
 #' @noRd
-.tariff_soli <- function(tariff, est) {
-  s <- tariff$soli
-  if (!is.null(tariff$waehrung) && tariff$waehrung != 1) {
-    kurs <- tariff$waehrung
-    e <- est * kurs
-    if (!(e > s$freigrenze)) return(0)
-    v <- min(s$satz / 100 * e, s$milderung / 100 * (e - s$freigrenze))
-    return((floor(round(v * 100, 6)) / 100) / kurs)
-  }
-  if (!(est > s$freigrenze)) return(0)
-  v <- min(s$satz / 100 * est, s$milderung / 100 * (est - s$freigrenze))
-  floor(round(v * 100, 6)) / 100
-}
+.tariff_soli <- function(tariff, est) .tariff_kern(tariff, est, 2L)
 
 #' Grenzsteuersatz in Prozent: Ableitung der Zonenformel (2 a u + b) / teiler am x nach .tariff_x()
 #' @keywords internal
 #' @noRd
-.tariff_marginal <- function(tariff, zve) {
-  z <- tariff$zones
-  x <- .tariff_x(tariff, zve)
-  k <- max(which(z$ab <= x))
-  u <- (x - z$bezug[k]) / z$teiler[k]
-  (2 * z$a[k] * u + z$b[k]) / z$teiler[k] * 100
-}
+.tariff_marginal <- function(tariff, zve) .tariff_kern(tariff, zve, 5L)
 
 #' Zusatzwerte des Tarifkerns (seit 1.6.6): Kurs, Stufe (0 = keine), Zuschlag, Stellen (-1 = keine); leer ohne die
 #' Zeilen waehrung und rundung (Parameter wie bisher, Laenge 7 + 6 nz). Angehaengt von .wd_tariff_par().

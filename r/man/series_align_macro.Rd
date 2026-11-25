@@ -8,10 +8,11 @@ series_align_macro(
   data,
   macro,
   name = "macro",
-  lag = 0,
+  lag = NULL,
   lag_unit = c("day", "month"),
   transform = c("level", "yoy", "mom", "diff", "yoy_diff"),
-  periods = NULL
+  periods = NULL,
+  release = NULL
 )
 }
 \arguments{
@@ -27,7 +28,9 @@ Referenzzeitpunkt (z. B. Monatsanfang des Referenzmonats).}
 (Standard \code{"macro"}); seit 1.6.4 darf es keine Spalte von \code{data} sein.}
 
 \item{lag}{Veroeffentlichungsverzug als Zahl in Einheiten von
-\code{lag_unit} (Standard 0 = ab dem Referenzdatum bekannt).
+\code{lag_unit} (0 = ab dem Referenzdatum bekannt). Standard
+\code{NULL}: seit 1.7.0 ein Kalendermonat mit Hinweis (bis 1.6.6 0);
+nicht zusammen mit \code{release}.
 Seit 1.6.4 ganze Zahl >= 0 (kein Blick in die Zukunft), hoechstens 36600 Tage bzw. 1200 Monate.}
 
 \item{lag_unit}{Einheit von \code{lag}: \code{"day"} (Standard;
@@ -48,6 +51,11 @@ Monatsdaten). Bei 1, 4 und 12 wird der Bezugswert per Datum gesucht
 einem fehlenden Monat, ist das Ergebnis NA), sonst per Zeile
 (\code{periods} bzw. eine Zeile zurueck).
 Seit 1.6.4 ganze Zahl >= 1; ohne Angabe braucht macro mindestens zwei Werte.}
+
+\item{release}{Seit 1.7.0: Name einer Spalte von \code{macro} mit dem
+Veroeffentlichungsdatum je Wert (Datum oder \code{"JJJJ-MM-TT"}, ohne
+NA). Dann gilt an jedem Tag der zuletzt veroeffentlichte Wert (as-of auf
+dieses Datum), genau statt mit festem Verzug. Standard \code{NULL}.}
 }
 \value{
 Bei Datumsvektor ein numerischer Vektor gleicher Laenge, sonst
@@ -63,8 +71,11 @@ Verzug enthalten bedingte Analysen und Signale Informationen aus der
 Zukunft.
 }
 \details{
-Ein Wert gilt ab \code{Referenzdatum + lag} bis zum naechsten verfuegbaren
-Wert (Stufenfunktion); davor ist das Ergebnis NA. Die Umrechnung
+Ein Wert gilt ab \code{Referenzdatum + lag} (bzw. ab seinem
+Veroeffentlichungsdatum \code{release}) bis zum naechsten verfuegbaren
+Wert (Stufenfunktion); davor ist das Ergebnis NA. Seit 1.7.0 gilt ohne
+\code{lag} und \code{release} ein Kalendermonat Verzug (mit Hinweis; bis
+1.6.6 \code{lag = 0}, also ab dem Referenzdatum, ein Blick in die Zukunft). Die Umrechnung
 (\code{transform}) erfolgt auf der Makroreihe selbst, vor der Zuordnung.
 Das Ergebnis eignet sich z. B. fuer Bedingungen in \code{\link[=tactical_rules]{tactical_rules()}}
 (\code{"inflation > 3"}) oder als Preisindex fuer \code{\link[=series_deflate]{series_deflate()}}.
@@ -75,6 +86,9 @@ cpi <- data.frame(date = seq.Date(as.Date("2020-01-01"), by = "month", length.ou
 d <- data.frame(date = seq.Date(as.Date("2021-01-01"), by = "day", length.out = 400))
 d <- series_align_macro(d, cpi, "inflation", lag = 45, transform = "yoy")
 head(d[!is.na(d$inflation), ], 3)
+# Veroeffentlichungsdatum je Wert (hier jeweils der 14. des Folgemonats)
+cpi$release <- seq.Date(as.Date("2020-02-14"), by = "month", length.out = 36)
+d <- series_align_macro(d, cpi, "cpi", release = "release")
 }
 \seealso{
 \code{\link[=series_align]{series_align()}}, \code{\link[=series_deflate]{series_deflate()}}, \code{\link[=tactical_rules]{tactical_rules()}}

@@ -66,7 +66,7 @@ void sl_tcrossprod(int m, int k, int n, const double *X, const double *Y, double
 /* ── Kleinste Quadrate und Logit-IRLS (slc_lsq.cpp) ─────────────────────── */
 
 /* y ~ X (m x n) mit Gewichten w (NULL: 1); pivot = 1 begrenzte, 2 volle Spaltenpivotisierung.
- * coef (n): ausgefallene Koeffizienten NA (NaN mit Nutzlast 1954); fitted (m, NULL erlaubt) = X b;
+ * coef (n): ausgefallene Koeffizienten fehlend; fitted (m, NULL erlaubt) = X b;
  * rank; perm (n): Spaltenreihenfolge der Zerlegung, 1-basiert (die ersten rank Spalten zählen) */
 int sl_lsfit(sl_ctx *cx, int m, int n, const double *X, const double *y, const double *w,
              double tol, int pivot, double *coef, double *fitted, int *rank, int32_t *perm) SL_NOTHROW;

@@ -13,6 +13,20 @@ _la_ismat(x) = x isa AbstractMatrix
 _la_vec(x) = x isa Number ? Float64[x] : Vector{Float64}(vec(collect(x)))
 _la_mat(x) = x isa AbstractMatrix ? Matrix{Float64}(x) : reshape(_la_vec(x), :, 1)
 
+"""Rechnungen von backcast und scenarios und der Bindungshüllen im Kern (seit 1.6.7, `research_vec` op 63; Arten in
+`core/research_core_impl.h` bei `research_vec`)."""
+function bcs_rv(art, x, par = Float64[], nout = length(x))
+    pv = Float64[Float64(art)]
+    for p in par
+        push!(pv, Float64(p))
+    end
+    xv = Float64[]
+    for v in x
+        push!(xv, Float64(v))
+    end
+    return parentmodule(@__MODULE__).SignalsCore.research_vec(63, xv, pv, nout)
+end
+
 # ── lineare Algebra ────────────────────────────────────────────────────────
 
 "chol(x): obere Dreiecksmatrix R mit R'R = x (gelesen wird das obere Dreieck)."
@@ -155,8 +169,9 @@ function lsfit(x, y; w = nothing, tol = 1e-7, pivot = 1)
               cx, m, n, X, yv, wv === nothing ? Ptr{Float64}(C_NULL) : wv, Float64(tol), Int(pivot),
               coef, fit, rank, perm)
     _finish(cx, s)
+    # Residuen seit 1.6.7 im Kern (research_vec op 63 Art 12)
     Dict{String,Any}("coefficients" => coef, "fitted.values" => fit, "rank" => Int(rank[]), "pivot" => perm,
-                     "residuals" => yv .- fit)
+                     "residuals" => bcs_rv(12, vcat(yv, fit), Float64[], length(fit)))
 end
 
 "glm(y ~ x, family = binomial()): Koeffizienten per IRLS (x mit Achsenabschnittsspalte)."
@@ -261,9 +276,11 @@ end
 function kde(x; bw = nothing, n = 512, from = nothing, to = nothing, cut = 3, weights = nothing)
     xv = _la_vec(x)
     h = bw === nothing ? bw_silverman(xv) : Float64(bw)
-    ok = !isempty(xv) && all(isfinite, xv)       # sonst meldet der Kern den Fehler
-    f = from === nothing ? (ok ? minimum(xv) - cut * h : 0.0) : Float64(from)
-    t = to === nothing ? (ok ? maximum(xv) + cut * h : 1.0) : Float64(to)
+    # Bereich min(x) - cut bw bis max(x) + cut bw, ohne Werte oder mit nicht endlichem Wert 0 bis 1 (dann meldet der
+    # Kern den Fehler); seit 1.6.7 im Kern (research_vec op 63 Art 13)
+    ft = (from === nothing || to === nothing) ? bcs_rv(13, xv, Float64[cut, h], 2) : Float64[]
+    f = from === nothing ? ft[1] : Float64(from)
+    t = to === nothing ? ft[2] : Float64(to)
     ng = Int(n)
     ng >= 2 || error("density: mindestens 2 Gitterpunkte")
     wv = weights === nothing ? nothing : _la_vec(weights)

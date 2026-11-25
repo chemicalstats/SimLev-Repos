@@ -233,7 +233,9 @@ function match_arg_names(def)
             f = e.args[1]
             fname = f isa Symbol ? string(f) : (f isa Expr && f.head === :. ? string(f.args[end] isa QuoteNode ? f.args[end].value : f.args[end]) : "")
             if endswith(fname, "match_arg")
-                for s in _syms(e.args[2]); push!(found, string(s)); end
+                # erstes Positionsargument (seit 1.6.7 mit Schlüsselwörtern fn/arg: dann steht :parameters an Stelle 2)
+                pos = [a for a in e.args[2:end] if !(a isa Expr && a.head === :parameters)]
+                isempty(pos) || for s in _syms(pos[1]); push!(found, string(s)); end
             end
         end
         foreach(walk, e.args)

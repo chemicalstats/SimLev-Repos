@@ -50,6 +50,7 @@ const char *sl_version(void) { return SLC_VERSION; }
 
 int sl_fail(sl_ctx *cx, int code, const char *fmt, ...)
 {
+    SlcCNum cnum_;   /* Zahlen im Meldungstext mit Dezimalpunkt (seit 1.6.7) */
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(cx->msg, SL_MSG_LEN, fmt, ap);
@@ -60,6 +61,7 @@ int sl_fail(sl_ctx *cx, int code, const char *fmt, ...)
 
 void sl_warn(sl_ctx *cx, const char *fmt, ...)
 {
+    SlcCNum cnum_;   /* Zahlen im Meldungstext mit Dezimalpunkt (seit 1.6.7) */
     char buf[SL_WARN_LEN];
     int i;
     va_list ap;
@@ -80,6 +82,37 @@ int sl_interrupted(sl_ctx *cx)
     if (cx->interrupted(cx->host)) {
         sl_fail(cx, SL_EINTR, "Benutzerabbruch");
         return 1;
+    }
+    return 0;
+}
+
+/* Auslass (Kernvertrag Regel 6): ein Durchgang, Vergleich der Bitmuster über memcpy (kein Lesen als double nötig) */
+int64_t sl_na_auslass(double *x, int64_t n)
+{
+    int64_t i, k = 0;
+    const uint64_t na = SL_NA_BITS;
+    for (i = 0; i < n; i++) {
+        if (x[i] != x[i]) {
+            uint64_t u;
+            memcpy(&u, x + i, sizeof u);
+            if (u != na) {
+                memcpy(x + i, &na, sizeof na);
+                k++;
+            }
+        }
+    }
+    return k;
+}
+
+int sl_na_auslass_noetig(const double *x, int64_t n)
+{
+    int64_t i;
+    for (i = 0; i < n; i++) {
+        if (x[i] != x[i]) {
+            uint64_t u;
+            memcpy(&u, x + i, sizeof u);
+            if (u != SL_NA_BITS) return 1;
+        }
     }
     return 0;
 }

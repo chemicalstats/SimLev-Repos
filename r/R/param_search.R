@@ -42,7 +42,12 @@
 #'   \code{log} (\code{log} gilt dann nur fuer Zufallsziehungen).
 #'   \code{NULL} (Standard) = \code{n} Punkte.
 #' @param integer Logisch (Standard \code{FALSE}): Raster- und Zufallswerte
-#'   auf ganze Zahlen runden; doppelte Rasterwerte entfallen.
+#'   auf ganze Zahlen runden; doppelte Rasterwerte entfallen. Bei Zufallssuche
+#'   und LHS kommt seit 1.7.0 jede ganze Zahl von \code{round(lower)} bis
+#'   \code{round(upper)} gleich oft vor (mit \code{log = TRUE} log-gleichverteilt
+#'   ueber die vollen Zellen \eqn{[v - 0.5, v + 0.5]}); bis 1.6.6 kamen die
+#'   Randwerte nur halb so oft vor, und ein LHS mit n Punkten ueber n Werte traf
+#'   nicht jeden Wert.
 #' @param log Logisch (Standard \code{FALSE}): Raster gleichabstaendig auf
 #'   der Log-Skala und Ziehung log-gleichverteilt, z. B. fuer
 #'   Fensterlaengen.
@@ -135,21 +140,23 @@ print.SimLevParamSpace <- function(x, ...) {
 #' @noRd
 .ps_levels <- function(d) {
   if (!inherits(d, "SimLevParamRange")) return(d)
-  v <- if (!is.null(d$step)) seq(d$lower, d$upper, by = d$step)
-       else if (d$log) exp(seq(log(d$lower), log(d$upper), length.out = d$n))
-       else seq(d$lower, d$upper, length.out = d$n)
-  if (d$integer) v <- round(v)
-  unique(v)
+  # seit 1.6.7 im gemeinsamen Kern (core/slc_ps.cpp): seq, exp/log, round und unique wie bis 1.6.6; der Kern meldet,
+  # ob seq() bei ganzzahlig getypten Grenzen integer liefert
+  kind <- if (!is.null(d$step)) 1 else if (d$log) 2 else 3
+  typ <- is.integer(d$lower) + 2 * is.integer(d$upper) + 4 * (!is.null(d$step) && is.integer(d$step))
+  r <- .Call(C_sl_ps_levels, as.double(d$lower), as.double(d$upper), if (kind == 1) as.double(d$step) else 0,
+             if (kind == 1) 0 else as.double(d$n), kind, as.double(d$integer), as.double(typ))
+  if (r[[2L]]) storage.mode(r[[1L]]) <- "integer"
+  r[[1L]]
 }
 
 #' Werte einer Dimension aus gleichverteilten u in (0, 1) abbilden
 #' @keywords internal
 #' @noRd
 .ps_map <- function(d, u) {
-  if (!inherits(d, "SimLevParamRange")) return(d[pmin(length(d), floor(u * length(d)) + 1L)])
-  v <- if (d$log) exp(log(d$lower) + u * (log(d$upper) - log(d$lower))) else d$lower + u * (d$upper - d$lower)
-  if (d$integer) v <- round(v)
-  v
+  # seit 1.6.7 im gemeinsamen Kern (core/slc_ps.cpp; diskret: Stelle min(L, floor(u L) + 1))
+  if (!inherits(d, "SimLevParamRange")) return(d[.Call(C_sl_ps_map, as.double(u), 0, as.double(length(d)), 0, 0, 0)])
+  .Call(C_sl_ps_map, as.double(u), if (d$log) 2 else 1, 1, as.double(d$lower), as.double(d$upper), as.double(d$integer))
 }
 
 #' Versuchsplan erzeugen
@@ -167,10 +174,8 @@ print.SimLevParamSpace <- function(x, ...) {
     D <- NULL; tries <- 0L
     while ((is.null(D) || nrow(D) < n) && tries < 20L) {
       m <- if (is.null(D)) n else max(n, 2L * (n - nrow(D)))
-      U <- vapply(seq_along(space), function(j)
-        if (method == "lhs") (.sl_sample(m, stream = stream) - .sl_runif(m, stream = stream)) / m
-        else .sl_runif(m, stream = stream), numeric(m))
-      if (!is.matrix(U)) U <- matrix(U, nrow = m)
+      # seit 1.6.7 im gemeinsamen Kern (core/slc_ps.cpp): je Spalte sample(m) und runif(m) (lhs) bzw. runif(m)
+      U <- .sl_draw(C_sl_ps_lhs, stream, as.double(m), as.double(length(space)), method == "lhs")
       Dn <- as.data.frame(lapply(seq_along(space), function(j) .ps_map(space[[j]], U[, j])),
                           stringsAsFactors = FALSE, col.names = names(space))
       Dn <- Dn[ok_rows(Dn), , drop = FALSE]
@@ -198,7 +203,7 @@ print.SimLevParamSpace <- function(x, ...) {
   if (!is.null(sp$map)) for (a in names(sp$map)) df[[a]] <- df[[sp$map[[a]]]]
   if (burn_in > 0) df <- df[(burn_in + 1L):nrow(df), , drop = FALSE]
   args <- .sim_args_set(sim_args, sp$args, "param_search")
-  suppressWarnings(suppressMessages(.sim_call(df, sp$strategy, args)))
+  .sim_call(df, sp$strategy, args)   # seit 1.6.7 Hinweise und Warnungen gesammelt (run in param_search)
 }
 
 #' Builder-Ergebnis in eine Spezifikation umwandeln
@@ -284,7 +289,7 @@ print.SimLevParamSpace <- function(x, ...) {
 #'   nur, wenn die Startkosten der Prozesse kleiner sind als der Gewinn (kleine Rechnungen bleiben bei
 #'   einem Prozess; unter Windows immer einer). Ausgaben, Meldungen, Warnungen und Fehler der Einheiten
 #'   erscheinen dabei wie mit \code{cores = 1}, in Einheitenreihenfolge.
-#'   Eine feste Zahl rechnet wie bis 1.6.3; hoechstens Zahl der Prozessoren: mehr wird mit einem Hinweis
+#'   Eine feste Zahl rechnet wie bis 1.6.3; hoechstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis
 #'   begrenzt.
 #'   Das Ergebnis haengt nicht von cores ab.
 #'   Je paralleler Einheit rechnen die Kerne mit hoechstens Zahl der Prozessoren / Prozesse Threads (mindestens 1).
@@ -319,6 +324,11 @@ print.SimLevParamSpace <- function(x, ...) {
 #'   Methoden \code{print}, \code{summary}, \code{plot}; Weiterverarbeitung
 #'   mit [param_plateau()], [overfit_pbo()], [sharpe_deflated()], [overfit_walk_forward()],
 #'   [param_bootstrap()].
+#'
+#' Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der
+#'   Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen
+#'   zusaetzlich im Attribut \code{warnings} des Objekts (data.frame mit \code{warning} und \code{count};
+#'   fehlt ohne Warnung).
 #' @examples
 #' \donttest{
 #' set.seed(1)
@@ -333,6 +343,9 @@ print.SimLevParamSpace <- function(x, ...) {
 #' plot(ps)           # Heatmap der Zielgroesse ueber n und band
 #' }
 #' @seealso [param_plateau()], [overfit_pbo()], [sharpe_deflated()], [overfit_walk_forward()], [sensitivity_grid()]
+#' @section Reihen ohne Schwankung (seit 1.7.0):
+#'   Haben Punkte ohne Fehler keine Zielgroesse (NA, z. B. die Sharpe Ratio auf einer Reihe ohne Schwankung), nennt
+#'   ein Sammelhinweis ihre Zahl.
 #' @export
 param_search <- function(data, builder = NULL, space, strategy = NULL,
                          method = c("grid", "random", "lhs"), n = 50L, constraint = NULL,
@@ -387,19 +400,21 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
     if (is.null(m)) return(list(m = NULL, err = "metrics() fehlgeschlagen"))
     ix <- if (keep_ret) result_index(res) else NULL
     list(m = m, err = NA_character_, date = if (keep_ret) ix$date else NULL,
-         ret = if (keep_ret) ix$value[-1] / ix$value[-nrow(ix)] - 1 else NULL)
+         ret = if (keep_ret) .da_rv(9, ix$value, NULL, max(nrow(ix) - 1L, 0L)) else NULL)   # v[-1] / v[-n] - 1 im Kern
   }
-  # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
-  run <- function(i) .hinweise_sammeln(run0(i))
+  # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben; seit 1.6.7
+  # ebenso die Warnungen der Punkte (bis 1.6.6 verworfen), dazu das Attribut warnings
+  run <- function(i) .hinweise_sammeln(run0(i), warnungen = TRUE)
   # seit 1.6.5: der erste Punkt vorab, damit Namen der Kennzahlen und objective vor der ganzen Rechnung
   # geprueft werden (bis 1.6.4 erst nach allen Punkten); Ergebnis und Reihenfolge der Meldungen unveraendert
   first <- run(1L)
   if (!is.null(first$m)) withCallingHandlers({
     chk_kennzahlen(names(first$m), length(first$m), c("id", names(design), "error"), fn)
     if (!objective %in% names(first$m)) chk_stop("rs.objective", fn, objective, paste(names(first$m), collapse = ", "))
-  }, error = function(e) .hinweise_ausgeben(list(first$hinweise)))
+  }, error = function(e) { .hinweise_ausgeben(list(first$hinweise)); .warnungen_ausgeben(list(first$warnungen)) })
   out <- c(list(first), if (nrow(design) > 1L) .par_lapply(seq_len(nrow(design))[-1L], run, cores))
   .hinweise_ausgeben(lapply(out, `[[`, "hinweise"))
+  ww <- .warnungen_ausgeben(lapply(out, `[[`, "warnungen"))
   okm <- Filter(function(o) !is.null(o$m), out)
   if (!length(okm)) stop(chk_msg("m.run", out[[1]]$err))
   # seit 1.6.4 (wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
@@ -423,11 +438,14 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
     }
     colnames(R) <- paste0("p", seq_len(nrow(design)))
   }
+  # seit 1.6.7: Punkte ohne Zielgroesse (ohne Fehler, Kennzahl NA, z. B. Reihe ohne Schwankung) -> ein Sammelhinweis
+  nna <- sum(is.na(tab[[objective]]) & is.na(tab$error))
+  if (nna > 0) message(chk_msg("k.studie_ohne", fn, nna, nrow(tab), objective))
   structure(list(results = tab, returns = R, dates = dates, space = space, params = names(space),
                  method = method, objective = objective, maximize = maximize, builder = builder,
                  sim_args = sim_args, burn_in = burn_in, metrics = mnames,
                  elapsed = as.numeric(difftime(Sys.time(), t0, units = "secs"))),
-            class = "SimLevParamSearch")
+            class = "SimLevParamSearch", warnings = ww)
 }
 
 #' Nachbarschaften im Parameterraum
@@ -438,43 +456,17 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
   if (x$method == "grid") {
     lev <- lapply(x$params, function(p) .ps_levels(x$space[[p]]))
     L <- do.call(cbind, lapply(seq_along(lev), function(j) match(P[[x$params[j]]], lev[[j]])))
-    n <- nrow(L); d <- ncol(L); nl <- lengths(lev)
-    # seit 1.6.4 ueber die Zellen der (2 radius + 1)^d Nachbarversaetze statt paarweise, wenn es weniger
-    # Versaetze als Punkte gibt: dieselben Zeilen (alle Stufen vorhanden, Abstand <= radius je Dimension) in
-    # aufsteigender Folge; Zeilen mit fehlender Stufe bleiben ohne Nachbarn wie bisher
-    if (n > 0L && (2 * radius + 1)^d <= n && prod(as.numeric(nl)) <= 2^52) {
-      mult <- cumprod(c(1, as.numeric(nl)[-d]))
-      lin <- rep(1, n); for (j in seq_len(d)) lin <- lin + (L[, j] - 1) * mult[j]   # Zellnummer, NA bei fehlender Stufe
-      oi <- which(!is.na(lin)); ukey <- unique(lin[oi])
-      cells <- split(oi, match(lin[oi], ukey)); names(cells) <- NULL
-      Lk <- L[oi, , drop = FALSE]; nk <- length(oi)
-      offs <- as.matrix(expand.grid(rep(list(-radius:radius), d)))
-      I <- J <- vector("list", nrow(offs))
-      for (o in seq_len(nrow(offs))) {
-        Lo <- Lk + rep(unname(offs[o, ]), each = nk)
-        inb <- rowSums(Lo >= 1 & Lo <= rep(nl, each = nk)) == d
-        cl <- rep(1, sum(inb)); for (j in seq_len(d)) cl <- cl + (Lo[inb, j] - 1) * mult[j]
-        hit <- cells[match(cl, ukey)]
-        I[[o]] <- rep(oi[inb], lengths(hit)); J[[o]] <- unlist(hit, use.names = FALSE)
-      }
-      I <- as.integer(unlist(I)); J <- as.integer(unlist(J)); o <- order(I, J)
-      out <- split(J[o], factor(I[o], levels = seq_len(n))); names(out) <- NULL
-      return(out)
-    }
-    # je Punkt die Zeilen mit Abstand <= radius in jeder Dimension; seit 1.6.3 spaltenweise mit & statt apply(, 1, all)
-    # je Zeile (gleiche Treffer: NA verknuepft sich wie in all(), which() laesst NA weg)
-    return(lapply(seq_len(nrow(L)), function(i) {
-      ok <- rep(TRUE, nrow(L))
-      for (j in seq_len(ncol(L))) ok <- ok & abs(L[, j] - L[i, j]) <= radius
-      which(ok)
-    }))
+    # seit 1.6.7 im gemeinsamen Kern (core/slc_ps.cpp): Zeilen mit Abstand <= radius in jeder Dimension, aufsteigend,
+    # ueber die Zellen der (2 radius + 1)^d Versaetze oder paarweise wie bis 1.6.6; Zeilen mit fehlender Stufe (0)
+    # bleiben ohne Nachbarn
+    L[is.na(L)] <- 0L
+    return(.Call(C_sl_ps_nb_grid, L, as.double(lengths(lev)), as.double(radius)))
   }
-  Z <- vapply(P, function(col) { r <- rank(if (is.numeric(col)) col else as.numeric(factor(col)))
-                                  if (max(r) > min(r)) (r - min(r)) / (max(r) - min(r)) else r * 0 }, numeric(nrow(P)))
-  # seit 1.6.5: eine Zeile je Punkt auch bei genau einem Punkt (bis 1.6.4 matrix(Z, ncol = 1): p Zeilen)
-  if (!is.matrix(Z)) Z <- matrix(Z, nrow = nrow(P))
-  D <- as.matrix(.sl_dist(Z))
-  lapply(seq_len(nrow(Z)), function(i) order(D[i, ])[seq_len(min(k, nrow(Z)))])
+  # Raenge je Dimension auf [0, 1], euklidischer Abstand und die k naechsten im Kern (seit 1.6.7); nicht numerische
+  # Parameter ueber ihre Faktorcodes
+  X <- vapply(P, function(col) as.double(if (is.numeric(col)) col else as.numeric(factor(col))), numeric(nrow(P)))
+  if (!is.matrix(X)) X <- matrix(X, nrow = nrow(P))
+  .Call(C_sl_ps_nb_knn, X, as.double(k))
 }
 
 #' Plateau-Wert: Zielgroesse ueber die Nachbarschaft eines Punkts
@@ -491,6 +483,21 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
 #' Faktorcodes) und der euklidische Abstand verwendet. Der Punkt selbst
 #' gehoert immer zu seiner Nachbarschaft.
 #'
+#' Randverhalten: Am Rand des Rasters hat ein Punkt weniger Nachbarn (bei
+#' \code{radius = 1} in d Dimensionen an einer Ecke \eqn{2^d} statt
+#' \eqn{3^d}). Das Mittel ueber weniger Punkte streut staerker; bei reinem
+#' Rauschen wird das beste Plateau daher oefter ein Randpunkt (Probe: 70 \% der
+#' Laeufe bei 36 \% Randpunkten). \code{weighted = TRUE} gleicht das aus.
+#' Gleichstand: Bei gleichem Plateauwert (sicher z. B. mit zwei Stufen je
+#' Dimension) ordnet SimLev seit 1.7.0 nach dem eigenen Wert des Punkts, auch
+#' mit unendlichen Werten (bis 1.6.6 nach der Nummer); das gilt fuer das
+#' beste Plateau in \code{summary()}, fuer [param_bootstrap()]
+#' (\code{by = "plateau"}) und [overfit_walk_forward()]
+#' (\code{select = "plateau"}). Bei Zufallssuche und LHS rechnet SimLev seit
+#' 1.7.0 die Abstaende je Punkt ohne die volle Abstandsmatrix (Speicher
+#' proportional zur Zahl der Punkte statt zu ihrem Quadrat; dieselben
+#' Nachbarn).
+#'
 #' @param x \code{SimLevParamSearch} aus [param_search()] (gespeicherte
 #'   Renditen sind nicht noetig).
 #' @param metric Name einer Kennzahlspalte von \code{x$results} (Standard:
@@ -499,14 +506,24 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
 #'   Standard 1); nur \code{method = "grid"}.
 #' @param k Anzahl Nachbarn inklusive Punkt selbst (ganze Zahl, Standard 5);
 #'   nur \code{method = "random"} und \code{"lhs"}.
+#' @param weighted Logisch (Standard \code{FALSE}; seit 1.7.0): gewichtetes
+#'   Plateau. Punkte mit weniger gueltigen Nachbarn (am Rand des Rasters, neben
+#'   fehlgeschlagenen Punkten) werden zum Mittel aller Punkte gezogen:
+#'   \eqn{m + \sqrt{valid / M}\,(\bar v - m)} mit \eqn{\bar v} = Mittel der
+#'   Nachbarschaft, \eqn{m} = Mittel der Kennzahl ueber alle Punkte und
+#'   \eqn{M} = groesste Zahl gueltiger Nachbarn. Unter reinem Rauschen hat das
+#'   Plateau dann fuer alle Punkte dieselbe Streuung, und Randpunkte werden
+#'   nicht oefter bestes Plateau als innere. Ist \eqn{m} nicht endlich, gilt das
+#'   ungewichtete Mittel.
 #' @return data.frame je Punkt mit \code{id}, \code{value} (Kennzahl des
 #'   Punkts), \code{plateau_mean} (Mittel der Kennzahl ueber die
 #'   Nachbarschaft, fehlende Werte ignoriert), \code{plateau_min}
 #'   (unguenstigster Wert der Nachbarschaft: bei der Zielgroesse je nach
 #'   \code{x$maximize} das Minimum bzw. Maximum; bei anderen Kennzahlen das
 #'   Maximum fuer \code{max_drawdown}, \code{avg_drawdown}, \code{dd_q50},
-#'   \code{dd_q90}, \code{ulcer_index} und \code{longest_drawdown}
-#'   (kleiner = besser), sonst das Minimum) und \code{neighbours} (Anzahl Punkte der Nachbarschaft). Die
+#'   \code{dd_q90}, \code{ulcer_index}, \code{longest_drawdown} und seit 1.7.0
+#'   \code{sd}, \code{lpm} und \code{taxes} (kleiner = besser), sonst das Minimum; mit
+#'   \code{weighted = TRUE} ist \code{plateau_mean} das gewichtete Plateau) und \code{neighbours} (Anzahl Punkte der Nachbarschaft). Die
 #'   Einheit entspricht der Kennzahl.
 #' @seealso [param_search()], [overfit_walk_forward()] (\code{select = "plateau"}),
 #'   [param_bootstrap()] (\code{by = "plateau"})
@@ -521,25 +538,44 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
 #' cbind(ps$results[, c("n", "band")], pl[, -1])
 #' param_plateau(ps, metric = "cagr")
 #' @export
-param_plateau <- function(x, metric = x$objective, radius = 1L, k = 5L) {
+param_plateau <- function(x, metric = x$objective, radius = 1L, k = 5L, weighted = FALSE)
+  .ps_plateau(x, metric, radius, k, weighted)$tab
+
+# Plateau mit der Reihenfolge der Punkte nach plateau_mean (ord, nok = Zahl der Plateaus mit Wert) fuer summary() und
+# param_bootstrap(by = "plateau"); seit 1.6.7 im gemeinsamen Kern (research_vec op 35)
+.ps_plateau <- function(x, metric = x$objective, radius = 1L, k = 5L, weighted = FALSE) {
   if (!inherits(x, "SimLevParamSearch")) chk_stop("klasse", "param_plateau", "x", "param_search()")
   # seit 1.6.4: metric als Spalte der Ergebnisse (vorher still NULL), radius und k als ganze Zahlen
   chk_name1(metric, "param_plateau", "metric")
   if (!metric %in% names(x$results)) chk_stop("e2.spalte_von", "param_plateau", "metric", "x$results")
   chk_int1(radius, "param_plateau", "radius", lo = 0)
   chk_int1(k, "param_plateau", "k")
+  chk_bool1(weighted, "param_plateau", "weighted")                 # seit 1.6.7
   tab <- x$results; v <- tab[[metric]]
   nb <- .ps_neighbours(x, radius, k)
-  # unguenstigster Wert: Zielgroesse nach x$maximize, sonst kleiner = besser bei Drawdown-Kennzahlen
-  lower_better <- if (metric == x$objective) !isTRUE(x$maximize) else metric %in% .lower_better
-  worst <- if (lower_better) max else min
+  # unguenstigster Wert: Zielgroesse nach x$maximize, sonst kleiner = besser nach der Richtung der Kennzahl im Kern
+  # (sl_bst_richtung, seit 1.6.7 Regel 1 wie summary() einer Studie: auch sd, lpm und taxes kleiner = besser)
+  lower_better <- if (metric == x$objective) !isTRUE(x$maximize) else .Call(C_sl_bst_richtung, metric, 1L) == 1L
   # seit 1.6.5: Punkte ohne eigenen Wert haben kein Plateau (NA; bis 1.6.4 Mittel der
   # Nachbarn, ein fehlgeschlagener Punkt konnte "Bestes Plateau" sein); Spalte valid = Nachbarn mit Wert
-  own <- !is.na(v)
-  data.frame(id = tab$id, value = v,
-             plateau_mean = ifelse(own, vapply(nb, function(j) mean(v[j], na.rm = TRUE), 0), NA_real_),
-             plateau_min = ifelse(own, vapply(nb, function(j) suppressWarnings(worst(v[j], na.rm = TRUE)), 0), NA_real_),
-             neighbours = lengths(nb), valid = vapply(nb, function(j) sum(!is.na(v[j])), 0L))
+  own <- !is.na(v); n <- length(v)
+  if (!n || (!is.numeric(v) && !is.logical(v))) {
+    # Spalte ohne Zahlen (Text, Faktor): Rechnung und Meldungen von mean() und vapply() wie bis 1.6.6
+    worst <- if (lower_better) max else min
+    tb <- data.frame(id = tab$id, value = v,
+                     plateau_mean = ifelse(own, vapply(nb, function(j) mean(v[j], na.rm = TRUE), 0), NA_real_),
+                     plateau_min = ifelse(own, vapply(nb, function(j) suppressWarnings(worst(v[j], na.rm = TRUE)), 0), NA_real_),
+                     neighbours = lengths(nb), valid = vapply(nb, function(j) sum(!is.na(v[j])), 0L))
+    return(list(tab = tb, ord = .of_order(tb$plateau_mean, !lower_better, TRUE),
+                nok = sum(!is.na(tb$plateau_mean))))
+  }
+  ptr <- c(0, cumsum(as.double(lengths(nb))))
+  # seit 1.6.7 Regel 1 (Gleichstand des Plateaus nach dem eigenen Wert) und Art 1 (gewichtetes Plateau)
+  r <- .research_vec(35, c(as.double(v), ptr, as.double(unlist(nb))),
+                     c(n, ptr[n + 1L], lower_better, is.integer(v) || is.logical(v), as.integer(weighted), 1), 4 * n + 1)
+  list(tab = data.frame(id = tab$id, value = v, plateau_mean = r[seq_len(n)], plateau_min = r[n + seq_len(n)],
+                        neighbours = lengths(nb), valid = as.integer(r[2L * n + seq_len(n)])),
+       ord = as.integer(r[3L * n + seq_len(n)]), nok = r[4L * n + 1L])
 }
 
 #' @rdname param_search
@@ -558,10 +594,10 @@ param_plateau <- function(x, metric = x$objective, radius = 1L, k = 5L) {
 #' @export
 summary.SimLevParamSearch <- function(object, top = 10L, ...) {
   tab <- object$results; obj <- object$objective
-  pl <- param_plateau(object)
-  tab$plateau <- pl$plateau_mean
-  ord <- order(tab[[obj]], decreasing = isTRUE(object$maximize), na.last = TRUE)
-  ordp <- order(tab$plateau, decreasing = isTRUE(object$maximize), na.last = TRUE)
+  pp <- .ps_plateau(object)
+  tab$plateau <- pp$tab$plateau_mean
+  ord <- .of_order(tab[[obj]], isTRUE(object$maximize), TRUE)   # seit 1.6.7 im Kern (op 61 Art 6)
+  ordp <- pp$ord   # seit 1.6.7 Reihenfolge nach dem Plateau aus dem Kern (wie order(plateau, decreasing, na.last = TRUE))
   structure(list(top = tab[utils::head(ord, top), c("id", object$params, intersect(c("cagr", "max_drawdown", "sharpe", "ulcer_index", "trades"), names(tab)), if (!obj %in% c("cagr", "max_drawdown", "sharpe", "ulcer_index", "trades")) obj, "plateau"), drop = FALSE],
                  best = tab[ord[1], , drop = FALSE], best_plateau = tab[ordp[1], , drop = FALSE],
                  n = nrow(tab), n_failed = sum(!is.na(tab$error)), objective = obj, method = object$method,

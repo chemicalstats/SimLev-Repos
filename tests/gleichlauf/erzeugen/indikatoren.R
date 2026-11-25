@@ -455,4 +455,51 @@ leer2 <- C3("structure(d0, filled = matrix(logical(0), ncol = 2, dimnames = list
             "(t -> (SL.attrs(t)[\"filled\"] = SL.RFrame(\"spx\" => Bool[], \"dax\" => Bool[]); t))(deepcopy(d0))")
 kase("bi_leer_filled", "indicator_ma", leer1, list(n = 3, columns = C3("'spx'", "'spx'", "\"spx\""), trading_days = "filled"), tabelle = TRUE)
 kase("bi_leer_filled_turb", "indicator_turbulence", leer2, list(n = 3, columns = C3("c('spx', 'dax')", "['spx', 'dax']", "[\"spx\", \"dax\"]"), trading_days = "filled"), tabelle = TRUE)
+# ── seit 1.6.7: Grenzfälle der Signale (Erwartung mit dem Stand vor dem Umzug der Signalrechnung in den gemeinsamen
+# Kern erzeugt): Division durch null, Fenster ab der Länge, Handelstage mit lag, Schwellen genau getroffen, negative und
+# vorzeichenbehaftete Vergleichsreihe, konstante Kurse, NA mitten in der Reihe, Verknüpfung mit NA ───────────────────
+xm0 <- c(0, 1, 0, 0, 3, 0, 5, 6, 0, 2)
+xv <- c(100, 101, NA, 103, 102, NA, NA, 104, 105, 103, 104, 106, 105, 107)
+I <- c(I, list(xm0 = xm0, xv = xv))
+DS <- C3("d$spx", "d['spx']", "d[\"spx\"]")
+kase("sig_mom_null", "signal_momentum", "xm0", list(n = 2))
+kase("sig_mom_null_band", "signal_momentum", "xm0", list(n = 1, threshold = 5, band = 2))
+kase("sig_mom_n_laenge", "signal_momentum", "xk", list(n = 15))
+kase("sig_mom_n_ueber", "signal_momentum", "xk", list(n = 20, lag = 3))
+kase("sig_mom_trading_lag", "signal_momentum", DS, list(n = 5, lag = 2, trading = C3("mk")))
+kase("sig_mom_tab_filled", "signal_momentum", "d", list(n = 4, lag = 1, column = "spx"), filled = TRUE)
+kase("sig_thr_band_unten", "signal_threshold", "xt", list(buy = 2, sell = 5, band = 0.5))
+kase("sig_thr_band_oben", "signal_threshold", "xt", list(buy = 5, sell = 2, band = 1))
+kase("sig_thr_genau_unten", "signal_threshold", "xt", list(buy = 4, sell = 5))
+kase("sig_thr_genau_oben", "signal_threshold", "xt", list(buy = 5, sell = 4))
+kase("sig_thr_trading_lag", "signal_threshold", DS, list(buy = 50, sell = 51, lag = 1, trading = C3("mk")))
+kase("sig_cross_neg_band", "signal_cross", C3("-x"), list(y = C3("-x2"), band = 2))
+kase("sig_cross_null", "signal_cross", "xz", list(y = C3("rev(xz)", "xz[::-1].copy()", "reverse(xz)"), band = 1))
+kase("sig_cross_null_lag", "signal_cross", "xz", list(y = C3("-xz"), lag = 2))
+kase("sig_cross_trading_lag", "signal_cross", DS, list(y = C3("d$dax", "d['dax']", "d[\"dax\"]"), lag = 1, trading = C3("mk")))
+kase("sig_vol_tab_filled", "signal_volatility", "d", list(n = 5, column = "spx"), filled = TRUE)
+kase("sig_vol_tab_filled_lag", "signal_volatility", "d", list(n = 3, threshold = 5, band = 1, lag = 2, column = "spx"), filled = TRUE)
+kase("sig_vol_n_laenge", "signal_volatility", "xk", list(n = 15, ppy = 252))
+kase("sig_vol_n_ueber", "signal_volatility", "xk", list(n = 20, ppy = 252))
+kase("sig_vol_konstant", "signal_volatility", "xk", list(n = 3, threshold = 0, ppy = 252))
+kase("sig_vol_na_mitte", "signal_volatility", "xv", list(n = 3, threshold = 10, ppy = 252))
+kase("sig_comb_na_and", "signal_combine", C3("list(buy = c(TRUE, NA, NA, FALSE, TRUE), sell = c(NA, FALSE, TRUE, NA, FALSE)), list(buy = c(NA, TRUE, NA, TRUE, TRUE), sell = c(FALSE, NA, NA, TRUE, FALSE))",
+     "{'buy': np.array([True, None, None, False, True], dtype=object), 'sell': np.array([None, False, True, None, False], dtype=object)}, {'buy': np.array([None, True, None, True, True], dtype=object), 'sell': np.array([False, None, None, True, False], dtype=object)}",
+     "SL.RList(\"buy\" => Union{Missing,Bool}[true, missing, missing, false, true], \"sell\" => Union{Missing,Bool}[missing, false, true, missing, false]), SL.RList(\"buy\" => Union{Missing,Bool}[missing, true, missing, true, true], \"sell\" => Union{Missing,Bool}[false, missing, missing, true, false])"))
+kase("sig_comb_na_or", "signal_combine", C3("list(buy = c(TRUE, NA, NA, FALSE, FALSE), sell = c(NA, FALSE, TRUE, NA, FALSE)), list(buy = c(NA, FALSE, NA, TRUE, FALSE), sell = c(TRUE, NA, NA, FALSE, FALSE))",
+     "{'buy': np.array([True, None, None, False, False], dtype=object), 'sell': np.array([None, False, True, None, False], dtype=object)}, {'buy': np.array([None, False, None, True, False], dtype=object), 'sell': np.array([True, None, None, False, False], dtype=object)}",
+     "SL.RList(\"buy\" => Union{Missing,Bool}[true, missing, missing, false, false], \"sell\" => Union{Missing,Bool}[missing, false, true, missing, false]), SL.RList(\"buy\" => Union{Missing,Bool}[missing, false, missing, true, false], \"sell\" => Union{Missing,Bool}[true, missing, missing, false, false])"),
+     list(op = "or"))
+kase("sig_comb_drei", "signal_combine", C3("signal_threshold(xt, buy = 2, sell = 5), signal_threshold(xt, buy = 5, sell = 2), signal_cross(xt, y = rev(xt))",
+     "simlev.signal_threshold(xt, buy=2, sell=5), simlev.signal_threshold(xt, buy=5, sell=2), simlev.signal_cross(xt, y=xt[::-1].copy())",
+     "SL.signal_threshold(xt; buy = 2, sell = 5), SL.signal_threshold(xt; buy = 5, sell = 2), SL.signal_cross(xt; y = reverse(xt))"))
+kase("sig_comb_drei_or", "signal_combine", C3("signal_threshold(xt, buy = 2, sell = 5), signal_threshold(xt, buy = 5, sell = 2), signal_cross(xt, y = rev(xt))",
+     "simlev.signal_threshold(xt, buy=2, sell=5), simlev.signal_threshold(xt, buy=5, sell=2), simlev.signal_cross(xt, y=xt[::-1].copy())",
+     "SL.signal_threshold(xt; buy = 2, sell = 5), SL.signal_threshold(xt; buy = 5, sell = 2), SL.signal_cross(xt; y = reverse(xt))"), list(op = "or"))
+kase("sig_comb_zahlen", "signal_combine", C3("list(buy = c(1, 0, NA, 1), sell = c(0, 1, 0, NA)), list(buy = c(TRUE, TRUE, FALSE, NA), sell = c(FALSE, NA, FALSE, FALSE))",
+     "{'buy': np.array([1., 0, simlev._r.fmt.NA_REAL, 1]), 'sell': np.array([0., 1, 0, simlev._r.fmt.NA_REAL])}, {'buy': np.array([True, True, False, None], dtype=object), 'sell': np.array([False, None, False, False], dtype=object)}",
+     "SL.RList(\"buy\" => [1.0, 0, SL.NA, 1], \"sell\" => [0.0, 1, 0, SL.NA]), SL.RList(\"buy\" => Union{Missing,Bool}[true, true, false, missing], \"sell\" => Union{Missing,Bool}[false, missing, false, false])"))
+kase("sig_comb_namen", "signal_combine", C3("list(buy = c(a = TRUE, b = FALSE, c = NA), sell = c(a = FALSE, b = TRUE, c = FALSE)), list(buy = c(TRUE, TRUE, TRUE), sell = c(FALSE, FALSE, TRUE))",
+     "{'buy': pd.Series([True, False, None], index=['a', 'b', 'c'], dtype=object), 'sell': pd.Series([False, True, False], index=['a', 'b', 'c'])}, {'buy': np.array([True, True, True]), 'sell': np.array([False, False, True])}",
+     "SL.RList(\"buy\" => SL.named(\"a\" => true, \"b\" => false, \"c\" => missing), \"sell\" => SL.named(\"a\" => false, \"b\" => true, \"c\" => false)), SL.RList(\"buy\" => [true, true, true], \"sell\" => [false, false, true])"))
 ref_done(); ref_schreiben()

@@ -8,7 +8,8 @@
 #
 # Konventionen
 # * Namen wie in R bzw. der Python-Fassung, `.` → `_` (p.adjust →
-#   p_adjust, seq_len(length.out) → seq_len_out, …). Kollisionen mit Base: r_sort,
+#   p_adjust, seq_len(length.out) → seq_len_out, from:to → seq_colon, seq.default → seq_out/seq_by, …).
+#   Kollisionen mit Base: r_sort,
 #   r_rank, r_filter.
 # * Seit 1.0.0 entfallen optim, optimhess, nlminb, lm/lm_fit, poly, summary_lm,
 #   glm/r_binomial, t_test, predict, fft, density, bw_nrd0 und smooth_spline (eigene
@@ -32,7 +33,7 @@ export quantile, median, var, sd, cov, cor, cov2cor, scale, approx, approxfun,
        r_filter, optimize, hclust, dist,
        as_dist, p_adjust, r_rank, order, r_sort, sort_partial, rle, cut,
        findInterval, tabulate, ave, aggregate, ecdf, fitted, coef, residuals,
-       seq_len_out, ApproxFun, str_collate, r_isless
+       seq_len_out, seq_colon, seq_out, seq_by, ApproxFun, str_collate, r_isless
 
 const _DBL_EPS = 2.220446049250313e-16
 const _DBL_MAX = 1.7976931348623157e308

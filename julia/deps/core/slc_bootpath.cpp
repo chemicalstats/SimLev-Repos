@@ -22,11 +22,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* linker NaN-Operand gewinnt (wie R auf x86-64): slc_lnan (slc_internal.h, seit 1.6.4) */
-static inline double add_(double a, double b) { return slc_lnan(a + b, a, b); }
-static inline double sub_(double a, double b) { return slc_lnan(a - b, a, b); }
-static inline double mul_(double a, double b) { return slc_lnan(a * b, a, b); }
-static inline double div_(double a, double b) { return slc_lnan(a / b, a, b); }
 
 /* out (n + 1) = start * cumprod(c(1, x)) */
 static void cp_(int64_t n, const double *x, double start, double *buf, double *out)
@@ -35,12 +30,12 @@ static void cp_(int64_t n, const double *x, double start, double *buf, double *o
     buf[0] = 1.0;
     memcpy(buf + 1, x, sizeof(double) * (size_t) n);
     sl_r_cumprod(n + 1, buf, out);
-    for (i = 0; i <= n; i++) out[i] = mul_(start, out[i]);
+    for (i = 0; i <= n; i++) out[i] = start * out[i];
 }
 
 int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int64_t *idx, int64_t n_aux, int na,
                  const double *aux, const double *aux_ratio, const double *aux_start, const int *level, int nL,
-                 const sl_letf *letf, double start, double *P, double *lv)
+                 const sl_letf *letf, int64_t n_tage, const double *tage, double start, double *P, double *lv)
 {
     const int64_t N = n_out + 1;
     double *buf = NULL, *r = NULL, *col = NULL;
@@ -50,9 +45,15 @@ int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int6
         return -sl_fail(cx, SL_EARG, "boot_path: ungültige Größen");
     for (i = 0; i < n_out; i++)
         if (na > 0 && (idx[i] < 1 || idx[i] > n_aux)) return -sl_fail(cx, SL_EARG, "boot_path: Quellzeile außerhalb");
-    for (l = 0; l < nL; l++)
+    for (l = 0; l < nL; l++) {
         if (letf[l].base < 0 || letf[l].base >= k || letf[l].rate_col >= na || letf[l].days_col >= na)
             return -sl_fail(cx, SL_EARG, "boot_path: Spalte des Hebelprodukts außerhalb");
+        if (letf[l].days_col == SL_LETF_TAGE) {   /* Kalendertage der gezogenen Zeile (seit 1.6.7) */
+            if (!tage || n_tage < 1) return -sl_fail(cx, SL_EARG, "boot_path: Tage je Zeile fehlen");
+            for (i = 0; i < n_out; i++)
+                if (idx[i] < 1 || idx[i] > n_tage) return -sl_fail(cx, SL_EARG, "boot_path: Quellzeile außerhalb");
+        }
+    }
     for (i = 0; i < n_out * (int64_t) k; i++)
         if (!isfinite(ret[i]) || ret[i] <= 0) return 0;
     buf = (double *) malloc(sizeof(double) * (size_t) (N + 1));
@@ -67,13 +68,14 @@ int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int6
         for (i = 0; i < n_out; i++) {
             const int64_t a = idx[i] - 1;
             const double rate = q->rate_col >= 0 ? aux[(int64_t) q->rate_col * n_aux + a] : q->rate;
-            const double d = q->days_col >= 0 ? aux[(int64_t) q->days_col * n_aux + a] : q->days;
+            const double d = q->days_col >= 0 ? aux[(int64_t) q->days_col * n_aux + a]
+                             : (q->days_col == SL_LETF_TAGE ? tage[a] : q->days);
             /* 1 + L * (rb - 1) + (1 - L) * rate / 100 * d / rb_ - expense / 100 * d / tb - spread / 100 * m * d / rb_ */
-            double t1 = add_(1.0, mul_(L, sub_(rb[i], 1.0)));
-            double t2 = div_(mul_(div_(mul_(1.0 - L, rate), 100.0), d), q->rate_basis);
-            double t3 = div_(mul_(q->expense / 100.0, d), q->ter_basis);
-            double t4 = div_(mul_(mul_(q->spread / 100.0, m), d), q->rate_basis);
-            r[i] = sub_(sub_(add_(t1, t2), t3), t4);
+            double t1 = 1.0 + (L * (rb[i] - 1.0));
+            double t2 = ((((1.0 - L) * rate) / 100.0) * d) / q->rate_basis;
+            double t3 = ((q->expense / 100.0) * d) / q->ter_basis;
+            double t4 = (((q->spread / 100.0) * m) * d) / q->rate_basis;
+            r[i] = ((t1 + t2) - t3) - t4;
             if (!isfinite(r[i])) { valid = 0; break; }
         }
         if (!valid) break;
@@ -91,12 +93,12 @@ int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int6
         if (aux_ratio && lv) {
             for (j = 0; j < na; j++) {
                 const double *s = aux_ratio + (int64_t) j * n_aux;
-                const double s0 = aux_start ? aux_start[j] : div_(aux[(int64_t) j * n_aux], s[0]);
+                const double s0 = aux_start ? aux_start[j] : (aux[(int64_t) j * n_aux] / s[0]);
                 for (i = 0; i < n_out; i++) col[i] = s[idx[i] - 1];
                 buf[0] = 1.0;
                 memcpy(buf + 1, col, sizeof(double) * (size_t) n_out);
                 sl_r_cumprod(N, buf, lv + (int64_t) j * N);
-                for (i = 0; i < N; i++) lv[(int64_t) j * N + i] = mul_(lv[(int64_t) j * N + i], s0);
+                for (i = 0; i < N; i++) lv[(int64_t) j * N + i] = lv[(int64_t) j * N + i] * s0;
                 if (level && level[j]) memcpy(A + (int64_t) j * N, lv + (int64_t) j * N, sizeof(double) * (size_t) N);
             }
         }
@@ -112,8 +114,8 @@ int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int6
  * (Bit für Bit gleich). Fehler: Größen, Zeile außerhalb 1..n_src (-SL_EARG), kein Speicher (-SL_ENOMEM). */
 int sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, const double *src, int64_t n_src, int64_t rs, int64_t cs,
                      const int64_t *idx, int64_t n_aux, int na, const double *aux, const double *aux_ratio,
-                     const double *aux_start, const int *level, int nL, const sl_letf *letf, double start, double *P,
-                     double *lv)
+                     const double *aux_start, const int *level, int nL, const sl_letf *letf, int64_t n_tage,
+                     const double *tage, double start, double *P, double *lv)
 {
     double *ret;
     int64_t i;
@@ -128,7 +130,8 @@ int sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, const double *src, int64_
         double *o = ret + (int64_t) j * n_out;
         for (i = 0; i < n_out; i++) o[i] = c[(idx[i] - 1) * rs];
     }
-    st = sl_boot_path(cx, n_out, k, ret, idx, n_aux, na, aux, aux_ratio, aux_start, level, nL, letf, start, P, lv);
+    st = sl_boot_path(cx, n_out, k, ret, idx, n_aux, na, aux, aux_ratio, aux_start, level, nL, letf, n_tage, tage, start,
+                      P, lv);
     free(ret);
     return st;
 }

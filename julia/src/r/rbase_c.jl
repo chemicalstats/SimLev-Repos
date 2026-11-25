@@ -41,10 +41,10 @@ function _rb_margsums(x::Vector{Float64}, nr::Int, nc::Int, narm::Bool, mean::Bo
     out
 end
 
-_rb_pow1(x::Float64, y::Float64) = ccall((:sl_r_pow1, LIBSLC), Float64, (Float64, Float64), x, y)
+_rb_pow1(x::Float64, y::Float64) = ccall((:sl_r_pow1_libm, LIBSLC), Float64, (Float64, Float64), x, y)   # libm wie R
 function _rb_pow(x::Vector{Float64}, y::Float64)
     out = Vector{Float64}(undef, length(x))
-    ccall((:sl_r_pow, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Float64, Ptr{Float64}), length(x), x, y, out)
+    ccall((:sl_r_pow_libm, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Float64, Ptr{Float64}), length(x), x, y, out)   # libm wie R
     out
 end
 
@@ -177,6 +177,16 @@ function _rb_strtod_num(s::String, i::Int)
                              pointer(s) + (i - 1), sizeof(s) - i + 1, used, gt)
     return v, Int(used[]), gt[] != 0
 end
+"Tage seit 1970-01-01 → (Jahr, Monat, Tag) (seit 1.6.7; Hinnant, sl_r_civil_from_days)."
+function _rb_civil(z::Integer)
+    y = Ref{Int64}(0); m = Ref{Cint}(0); d = Ref{Cint}(0)
+    ccall((:sl_r_civil_from_days, LIBSLC), Cvoid, (Int64, Ref{Int64}, Ref{Cint}, Ref{Cint}), Int64(z), y, m, d)
+    (y[], Int64(m[]), Int64(d[]))
+end
+"(Jahr, Monat, Tag) → Tage seit 1970-01-01 (seit 1.6.7; sl_r_days_from_civil)."
+_rb_days(y::Integer, m::Integer, d::Integer) =
+    ccall((:sl_r_days_from_civil, LIBSLC), Int64, (Int64, Cint, Cint), Int64(y), Cint(m), Cint(d))
+
 "Long-double-Teil von R's `x1 %% x2` (myfmod) für endliche Operanden."
 _rb_fmod_ld(x1::Float64, x2::Float64) = ccall((:sl_r_fmod_ld, LIBSLC), Float64, (Float64, Float64), x1, x2)
 "Long-double-Teil von R's `x1 %/% x2` (myfloor)."

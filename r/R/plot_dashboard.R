@@ -10,6 +10,18 @@
   matrix(c(seq_len(n), rep(0L, nr * nc - n)), nrow = nr, byrow = TRUE)
 }
 
+# Titel des Felds rollierende Renditen (seit 1.6.7): Zahl und Einheit aus dem Kern (research_vec op 55 Art 5: ganze
+# Jahre, ganze Monate, sonst Kalendertage)
+.dash_roll_titel <- function(zahl, einheit)
+  sprintf("Rollierende %.0f-%s-Renditen (annualisiert)", zahl, c("Tage", "Monats", "Jahres")[einheit + 1])
+
+# compare ueber dieselben Tage (seit 1.6.7): erster Tag mit anderem Datum als Fehler mit beiden Daten
+.pruef_compare_tage <- function(compare, x) {
+  k <- which(as.numeric(compare$dates) != as.numeric(x$dates))
+  if (length(k)) chk_stop("b9.compare_tage", k[1L], format(compare$dates[k[1L]]), format(x$dates[k[1L]]))
+  invisible(NULL)
+}
+
 #' Dashboard-Grafik fuer Simulationsergebnisse erstellen
 #'
 #' Zeichnet ein mehrteiliges Dashboard (Basisgrafik) fuer ein SimLevResult.
@@ -27,6 +39,8 @@
 #'   Text seit 1.6.4 nur aus ASCII-Ziffern, z. B. "3", nicht "3.0" oder "0x1");
 #'   nicht genannte Elemente aus dem Standard, unbekannte Namen sind ein Fehler;
 #'   NULL = Standard-Farbschema
+#' @param rolling_window Fenster der rollierenden Renditen in Jahren (Zahl > 0, Standard 1; seit 1.6.7, bis 1.6.6
+#'   fest 30 Zeilen)
 #' @param ... nicht verwendet; seit 1.6.4 sind benannte Argumente, die plot.SimLevResult nicht kennt, ein Fehler
 #'
 #' @return NULL, unsichtbar (die Grafik entsteht als Nebeneffekt)
@@ -54,10 +68,12 @@ plot.SimLevResult <- function(
     panels = c("performance", "drawdown", "distribution", "rolling", "monthly", "stats"),
     compare = NULL,
     colors = NULL,
+    rolling_window = 1,
     ...
 ) {
   # seit 1.6.4: benannte unbekannte Argumente sind ein Fehler (bis 1.6.3 still ignoriert)
   chk_dots(names(match.call(expand.dots = FALSE)$...) %||% character(0), character(0), "plot.SimLevResult")
+  chk_num1(rolling_window, "plot.SimLevResult", "rolling_window", lo = 0, lo_open = TRUE)   # seit 1.6.7
   # seit 1.6.5: unbekannter style als Paketmeldung (Abkuerzungen wie bei match.arg bleiben erlaubt)
   style <- tryCatch(match.arg(style), error = function(e)
     chk_stop("auswahl", "plot.SimLevResult", "style", paste0("\"", c("full", "compact", "custom"), "\"", collapse = ", ")))
@@ -108,6 +124,7 @@ plot.SimLevResult <- function(
     stop(if (!inherits(compare, "SimLevResult"))   # seit 1.6.4 ohne Klasse der Eingabe
            chk_msg("c.m_plot_dashboard")
          else chk_msg("m.plot_dashboard", length(compare$worth), length(x$worth)))
+  if (!is.null(compare)) .pruef_compare_tage(compare, x)   # seit 1.6.7: auch dieselben Daten (bis 1.6.6 nur die Zahl)
   # style = "custom": Panels, die einen Vergleich brauchen, ohne compare nicht zeichnen (mit Warnung statt Leerfeld)
   if (style == "custom" && is.null(compare) && any(need <- panels %in% c("correlation", "comparison"))) {
     skipped <- panels[need]
@@ -155,16 +172,16 @@ plot.SimLevResult <- function(
   # vielen Nachkommastellen, dass sie exakt sind (12.5 Tsd. statt 12 Tsd.), Endwert mit 3 gueltigen Stellen
   # seit 1.6.5: erreicht der gerundete Betrag 1000, die naechste Einheit; beim Endwert nach dem Runden
   # hoechstens 3 gueltige Stellen (bis 1.6.4 "1000 Tsd." bzw. "100.0")
-  format_amount <- function(x, signif3 = FALSE) vapply(x, function(z) {
-    pick <- function(u) { v <- z / u
-      d <- if (signif3) max(0, 2 - floor(log10(max(abs(v), 1)))) else {
-        k0 <- 3L; for (k in 0:2) if (abs(v - round(v, k)) < 1e-8 * max(1, abs(v))) { k0 <- k; break }; k0 }
-      list(v = v, d = as.integer(d), u = u) }
-    p <- pick(if (abs(z) >= 1e6) 1e6 else if (abs(z) >= 1e3) 1e3 else 1)
-    if (p$u < 1e6 && abs(as.numeric(sprintf("%.*f", p$d, p$v))) >= 1000) p <- pick(p$u * 1000)
-    if (signif3 && p$d > 0 && abs(as.numeric(sprintf("%.*f", p$d, p$v))) >= 10^(3 - p$d)) p$d <- p$d - 1L
-    paste0(sprintf("%.*f", p$d, p$v), if (p$u == 1e6) " Mio." else if (p$u == 1e3) " Tsd." else "")
-  }, "", USE.NAMES = FALSE)
+  # seit 1.6.7 rechnet der Kern Einheit und Stellen (research_vec op 55 Art 10); ein fehlender Betrag (bei Achsenwerten
+  # auch ein unendlicher) bricht wie bisher ab
+  format_amount <- function(x, signif3 = FALSE) {
+    z <- as.numeric(x); n <- length(z)
+    o <- .research_vec(55L, z, c(10, signif3), 4 * n)
+    st <- o[3 * n + seq_len(n)]; u <- o[2 * n + seq_len(n)]
+    # seit 1.6.7: fehlender Betrag als "NA", unendlicher als "Inf Mio." (bis 1.6.6 Abbruch, in den Sprachen verschieden)
+    ifelse(st == 1, "NA", paste0(sprintf("%.*f", as.integer(o[n + seq_len(n)]), o[seq_len(n)]),
+                                 ifelse(u == 2, " Mio.", ifelse(u == 1, " Tsd.", ""))))
+  }
   
   # Beschriftung mit hinterlegtem Hintergrund (bleibt lesbar, wenn eine Kurve darunter verlaeuft)
   label_bg <- function(x, y, lab, adj, col, cex = 1, font = 2, xpd = FALSE) {
@@ -184,9 +201,13 @@ plot.SimLevResult <- function(
   .dash <- .dashboard_returns(x)
   # Mit Sparplan: CAGR geldgewichtet (XIRR), Drawdowns und Gesamtrendite zeitgewichtet (twr_index)
   ext <- .dash$external_flows
+  # Kennzahlen seit 1.6.7 im Kern (research_vec op 55 Arten 1 bis 4)
   tot_ret <- function(r) { f <- .dashboard_returns(r)
-    if (f$external_flows) tail(f$twr_index, 1) - 1 else tail(r$worth, 1) / head(r$worth, 1) - 1 }
-  ann_vol <- function(r) r$statistics$sd * sqrt(.dashboard_returns(r)$ppy)
+    .research_vec(55L, numeric(0), c(1, f$external_flows, tail(f$twr_index, 1), head(r$worth, 1), tail(r$worth, 1)), 1) }
+  ann_vol <- function(r) .research_vec(55L, numeric(0), c(2, r$statistics$sd, .dashboard_returns(r)$ppy), 1)
+  max_r <- function(v) { o <- .research_vec(55L, v, 3, 2)
+    if (o[2] == 1) warning(gettext("no non-missing arguments to max; returning -Inf", domain = "R"), call. = FALSE)
+    o[1] }
   empty_panel <- function(title) {
     plot.new(); plot.window(xlim = c(0, 1), ylim = c(0, 1))
     title(title, col.main = colors$primary, cex.main = 1.3, font.main = 2)
@@ -294,7 +315,7 @@ plot.SimLevResult <- function(
     lines(dates, -drawdowns_pct, col = colors$negative, lwd = 2)
     
     # Linie fuer den maximalen Drawdown
-    max_dd <- max(drawdowns_pct)
+    max_dd <- max_r(drawdowns_pct)
     abline(h = -max_dd, col = colors$negative, lty = 2, lwd = 1.5)
     label_bg(dates[1], -max_dd, sprintf("Max.: %.1f%%", max_dd), adj = c(0, -0.5), col = colors$negative)
   }
@@ -305,8 +326,10 @@ plot.SimLevResult <- function(
   if ("distribution" %in% selected_panels && length(.dash$returns) < 3) {
     empty_panel("Verteilung der Tagesrenditen")
   } else if ("distribution" %in% selected_panels) {
-    # Taegliche Renditen in Prozent (einzahlungsbereinigt, ohne aufgefuellte Tage)
-    returns <- .dash$returns * 100
+    # Taegliche Renditen in Prozent (einzahlungsbereinigt, ohne aufgefuellte Tage); seit 1.6.7 rechnet der Kern
+    # (research_vec op 55 Arten 8 und 9) Prozent, Mittel, Standardabweichung und die Normalverteilung
+    nr <- length(.dash$returns)
+    returns <- .research_vec(55L, .dash$returns, c(8, nr), nr + 2)[seq_len(nr)]
     
     h <- hist(returns,
          breaks = 50,
@@ -320,21 +343,20 @@ plot.SimLevResult <- function(
          font.main = 2,
          las = 1)
     
-    # Normalverteilung ueberlagern
-    x_seq <- seq(min(returns), max(returns), length.out = 100)
-    y_norm <- .sl_dnorm(x_seq, mean = mean(returns), sd = .sl_sd(returns))
-    # seit 1.6.4 mit der Klassenbreite der Balken (bis 1.6.3 diff(range) / 50)
-    y_norm_scaled <- y_norm * length(returns) * (h$breaks[2L] - h$breaks[1L])
-    lines(x_seq, y_norm_scaled, col = colors$secondary, lwd = 2, lty = 2)
+    # Normalverteilung ueberlagern: 100 Stuetzstellen von min bis max, seit 1.6.4 mit der Klassenbreite der Balken
+    # (bis 1.6.3 diff(range) / 50)
+    nb <- length(h$breaks)
+    dv <- .research_vec(55L, c(returns, h$breaks), c(9, nr, nb), 2 * nb + 203)
+    lines(dv[2 * nb + 3 + seq_len(100)], dv[2 * nb + 103 + seq_len(100)], col = colors$secondary, lwd = 2, lty = 2)
     
     # Senkrechte Linie beim Mittelwert
-    abline(v = mean(returns), col = colors$positive, lwd = 2, lty = 2)
+    abline(v = dv[1], col = colors$positive, lwd = 2, lty = 2)
     
     # Kennzahlen einblenden
     legend("topright",
            legend = c(
-             sprintf("Mittel: %.2f%%", mean(returns)),
-             sprintf("Std.-Abw.: %.2f%%", .sl_sd(returns)),
+             sprintf("Mittel: %.2f%%", dv[1]),
+             sprintf("Std.-Abw.: %.2f%%", dv[2]),
              sprintf("Schiefe: %.2f", x$statistics$skewness),
              sprintf("W\u00f6lbung: %.2f", x$statistics$kurtosis)
            ),
@@ -347,22 +369,21 @@ plot.SimLevResult <- function(
   # PANEL 4: ROLLIERENDE RENDITEN
   # ===========================================================================
   if ("rolling" %in% selected_panels) {
-    # Rollierende Renditen ueber bis zu 30 Tage (einzahlungsbereinigt), kalendergenau
-    # annualisiert: Exponent 365.25 / Kalendertage des Fensters
-    window <- max(2, min(30, floor(n_days / 10)))
-    if (n_days > window) {
-      growth <- cumprod(1 + c(0, .dash$all_returns))
-      # seit 1.6.4 vektorisiert (bis 1.6.3 sapply mit dates[i] je Fenster), elementweise dieselbe Rechnung
-      ii <- window:n_days; jj <- ii - window + 1
-      rolling_returns <- ((growth[ii] / growth[jj])^(365.25 / (as.numeric(dates[ii]) - as.numeric(dates[jj]))) - 1) * 100
+    # Rollierende Renditen (einzahlungsbereinigt) ueber rolling_window Jahre (seit 1.6.7; bis 1.6.6 fest bis zu 30
+    # Zeilen), kalendergenau annualisiert: Exponent 365.25 / Kalendertage des Fensters (im Kern, research_vec op 55
+    # Art 5: Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte)
+    ro <- .research_vec(55L, c(.dash$all_returns, as.numeric(dates)), c(5, n_days, rolling_window), n_days + 5)
+    i0 <- ro[2]; cnt <- ro[3]
+    if (cnt > 0) {
+      rolling_returns <- ro[5 + seq_len(cnt)]
       
-      rolling_dates <- dates[window:n_days]
+      rolling_dates <- dates[i0 - 1 + seq_len(cnt)]
       
       plot(rolling_dates, rolling_returns,
            type = "n",
            xlab = "",
            ylab = "Rendite p. a. (%)",
-           main = sprintf("Rollierende %d-Tage-Renditen (annualisiert)", window),
+           main = .dash_roll_titel(ro[4], ro[5]),
            col.main = colors$primary,
            cex.main = 1.3,
            font.main = 2,
@@ -374,20 +395,15 @@ plot.SimLevResult <- function(
       # Nulllinie zeichnen
       abline(h = 0, col = colors$neutral, lty = 2)
       
-      # Positive/negative Werte farblich unterscheiden
-      positive_idx <- rolling_returns >= 0
-      
-      # Positive Renditen zeichnen
-      if (any(positive_idx)) {
-        lines(rolling_dates[positive_idx], rolling_returns[positive_idx],
-              col = colors$positive, lwd = 1.5)
-      }
-      
-      # Negative Renditen zeichnen
-      if (any(!positive_idx)) {
-        lines(rolling_dates[!positive_idx], rolling_returns[!positive_idx],
-              col = colors$negative, lwd = 1.5)
-      }
+      # Positive/negative Werte farblich unterscheiden; seit 1.6.7 je Vorzeichen eine Linie mit Luecken (NaN) statt
+      # der Auswahl (bis 1.6.6 liefen gerade Sehnen ueber die Abschnitte des anderen Vorzeichens), am
+      # Vorzeichenwechsel bis zur Nulllinie (research_vec op 55 Art 12)
+      n_platz <- 2 * cnt - 1
+      lz <- .research_vec(55L, c(as.numeric(rolling_dates), rolling_returns), c(12, cnt), 1 + 3 * n_platz)
+      k <- lz[1]
+      lx <- lz[1 + seq_len(k)]
+      lines(lx, lz[1 + n_platz + seq_len(k)], col = colors$positive, lwd = 1.5)       # ohne Wert zeichnet lines() nichts
+      lines(lx, lz[1 + 2 * n_platz + seq_len(k)], col = colors$negative, lwd = 1.5)
       
       # CAGR-Linie zeichnen (mit Sparplan TTWROR, passend zu den zeitgewichteten Renditen)
       cagr_pct <- (if (ext) x$ttwror else x$cagr) * 100
@@ -403,31 +419,13 @@ plot.SimLevResult <- function(
   # PANEL 5: HEATMAP DER MONATSRENDITEN
   # ===========================================================================
   if ("monthly" %in% selected_panels) {                          # dates ist nie NULL (oben)
-    # Monatsrenditen berechnen
+    # Monatsrenditen: Monatsende zu Monatsende (erster Monat ab Starttag), einzahlungsbereinigt, verkettete
+    # Tagesrenditen des Monats; Matrix Jahre x Monate (seit 1.6.7 im Kern, research_vec op 55 Art 6)
     dates_date <- as.Date(dates)
-    year_month <- format(dates_date, "%Y-%m")
-    
-    # Monatsende zu Monatsende (erster Monat ab Starttag), einzahlungsbereinigt:
-    # verkettete Tagesrenditen des Monats
-    month_ret <- c(0, .dash$all_returns)
-    monthly_data <- tapply(month_ret, year_month, function(r) (prod(1 + r) - 1) * 100)
-    
-    # Jahr und Monat zerlegen
-    ym_split <- strsplit(names(monthly_data), "-")
-    years <- sapply(ym_split, `[`, 1)
-    months <- as.integer(sapply(ym_split, `[`, 2))
-    
-    # Matrix anlegen
-    unique_years <- unique(years)
-    monthly_matrix <- matrix(NA, nrow = length(unique_years), ncol = 12)
-    rownames(monthly_matrix) <- unique_years
-    colnames(monthly_matrix) <- month.abb
-    
-    for (i in seq_along(monthly_data)) {
-      year_idx <- which(unique_years == years[i])
-      month_idx <- months[i]
-      monthly_matrix[year_idx, month_idx] <- monthly_data[i]
-    }
+    yy <- as.integer(format(dates_date, "%Y")); mm <- as.integer(format(dates_date, "%m")); ny <- length(unique(yy))
+    mo <- .research_vec(55L, c(0, .dash$all_returns, yy, mm), c(6, n_days, ny), 13 * ny)
+    monthly_matrix <- matrix(mo[ny + seq_len(12 * ny)], nrow = ny, ncol = 12, byrow = TRUE,
+                             dimnames = list(as.character(mo[seq_len(ny)]), month.abb))
     
     # Heatmap zeichnen
     w_year <- max(strwidth(rownames(monthly_matrix), units = "inches", cex = par("cex.axis"))) / par("csi")
@@ -486,7 +484,7 @@ plot.SimLevResult <- function(
         sprintf(if (ext) "Gesamtrendite (TWR): %+.2f%%" else "Gesamtrendite: %+.2f%%", tot_ret(x) * 100)
       ),
       "Risiko" = c(
-        sprintf(if (ext) "Max. Drawdown (TWR): %.2f%%" else "Max. Drawdown: %.2f%%", max(x$drawdowns) * 100),
+        sprintf(if (ext) "Max. Drawdown (TWR): %.2f%%" else "Max. Drawdown: %.2f%%", max_r(x$drawdowns) * 100),
         sprintf("Volatilit\u00e4t je Tag: %.2f%%", x$statistics$sd * 100),
         sprintf("Volatilit\u00e4t p. a.: %.2f%%", ann_vol(x) * 100)
       ),
@@ -499,8 +497,8 @@ plot.SimLevResult <- function(
         # Startkapital brutto (vor Kaufkosten) = invested[1] ohne die Einzahlung des Starttags (Sparrate am
         # ersten Tag, Summe report$<asset>$flows[1]), also start_value; aeltere Ergebnisse ohne invested:
         # Depotwert am Starttag (volle Betraege wie in print())
-        if (length(x$invested) == n_days) sprintf("Startkapital: %.2f EUR", x$invested[1] -
-          sum(vapply(x$report, function(a) if (length(a$flows) == n_days) as.numeric(a$flows[1]) else 0, 0)))
+        if (length(x$invested) == n_days) sprintf("Startkapital: %.2f EUR", .research_vec(55L,
+          vapply(x$report, function(a) if (length(a$flows) == n_days) as.numeric(a$flows[1]) else 0, 0), c(4, x$invested[1]), 1))
         else sprintf("Depotwert Starttag: %.2f EUR", head(x$worth, 1)),
         sprintf("Endwert: %.2f EUR", tail(x$worth, 1)),
         if (ext) sprintf("Eingezahlt: %.2f EUR", tail(.dash$invested, 1)),
@@ -562,16 +560,14 @@ plot.SimLevResult <- function(
     rc_x <- .dash$all_returns; rc_c <- .dashboard_returns(compare)$all_returns
     fill_of <- function(r) if (length(r$filled) == n_days) as.logical(r$filled)[-1] else logical(max(0, n_days - 1))
     ok <- !(fill_of(x) | fill_of(compare))
+    # seit 1.6.7 im Kern (research_vec op 55 Art 7): Fenster, Korrelationen und Gesamtkorrelation
     rx <- rc_x[ok]; ry <- rc_c[ok]; m <- length(rx)
-    k <- min(252L, as.integer(floor(m / 4)))
-    if (m >= 40 && k >= 10) {
-      csum <- function(v) c(0, cumsum(v)); win <- function(cs) cs[(k + 1):(m + 1)] - cs[1:(m - k + 1)]
-      sx <- win(csum(rx)); sy <- win(csum(ry)); sxx <- win(csum(rx^2)); syy <- win(csum(ry^2)); sxy <- win(csum(rx * ry))
-      vx <- k * sxx - sx^2; vy <- k * syy - sy^2
-      rho <- ifelse(vx > 0 & vy > 0, (k * sxy - sx * sy) / sqrt(pmax(vx, 0) * pmax(vy, 0)), NA_real_)
-      rho <- pmin(pmax(rho, -1), 1)
+    co <- .research_vec(55L, c(rx, ry), c(7, m), m + 3)
+    k <- co[1]
+    if (co[2] == 1) {
+      rho <- co[3 + seq_len(m - k + 1)]
       rho_dates <- dates[-1][ok][k:m]
-      rho_all <- if (.sl_sd(rx) > 0 && .sl_sd(ry) > 0) .sl_cor(rx, ry) else NA_real_
+      rho_all <- co[3]
       plot(rho_dates, rho, type = "n", xlim = range(dates), ylim = c(-1, 1), xlab = "", ylab = "Korrelation",
            main = sprintf("Rollierende Korrelation (%d Tage)", k),
            col.main = colors$primary, cex.main = 1.3, font.main = 2, las = 1)
@@ -604,19 +600,14 @@ plot.SimLevResult <- function(
     # Mit Sparplan (in einem der Ergebnisse) ist CAGR geldgewichtet und Max DD zeitgewichtet
     ext_any <- ext || .dashboard_returns(compare)$external_flows
     metrics <- c(if (ext_any) "CAGR (MWR)" else "CAGR", if (ext_any) "Max. DD (TWR)" else "Max. DD", "Volatilit\u00e4t", "Sharpe")
-    lower_better <- c(FALSE, TRUE, TRUE, FALSE)        # Max. DD und Volatilitaet: kleiner ist besser
-    strat1_vals <- c(
-      x$cagr * 100,
-      max(x$drawdowns) * 100,
-      ann_vol(x) * 100,
-      x$statistics$sharpe
-    )
-    strat2_vals <- c(
-      compare$cagr * 100,
-      max(compare$drawdowns) * 100,
-      ann_vol(compare) * 100,
-      compare$statistics$sharpe
-    )
+    # Werte (Prozent ausser Sharpe), Differenz und Wertung seit 1.6.7 im Kern (research_vec op 55 Art 11): Max. DD und
+    # Volatilitaet kleiner ist besser; Wertung 0 neutral (Differenz 0 auf zwei Stellen oder nicht endlich), 1 besser
+    # seit 1.6.7: fehlt compare$cagr, steht NA in der Zeile CAGR (bis 1.6.6 rutschten die Werte eine Zeile nach oben)
+    cv <- .research_vec(55L, c(x$cagr, max_r(x$drawdowns), ann_vol(x), x$statistics$sharpe,
+                               compare$cagr %||% NA_real_, max_r(compare$drawdowns), ann_vol(compare),
+                               compare$statistics$sharpe), 11, 16)
+    strat1_vals <- cv[1:4]
+    strat2_vals <- cv[5:8]
     
     # Zeilen und Kopfzeile innerhalb des Rahmens; Schrift bei wenig Platz verkleinert
     # (Zeilenhoehe und Spaltenbreite aus strheight/strwidth), damit sich nichts ueberlappt
@@ -639,12 +630,9 @@ plot.SimLevResult <- function(
       text(0.65, y_positions[i], v2[i],
            col = colors$secondary, cex = 0.9 * sc, adj = 1)
       
-      # Differenz
-      diff <- strat1_vals[i] - strat2_vals[i]
-      # Gruen = Strategie 1 besser (bei "kleiner ist besser" also negative Differenz), 0/NA neutral
-      better <- if (lower_better[i]) diff < 0 else diff > 0
-      diff_col <- if (!is.finite(diff) || round(diff, 2) == 0) colors$neutral else if (better) colors$positive else colors$negative
-      text(0.95, y_positions[i], sprintf("%+.2f", diff),
+      # Differenz; Gruen = Strategie 1 besser (bei "kleiner ist besser" also negative Differenz), 0/NA neutral
+      diff_col <- if (cv[12 + i] == 0) colors$neutral else if (cv[12 + i] == 1) colors$positive else colors$negative
+      text(0.95, y_positions[i], sprintf("%+.2f", cv[8 + i]),
            col = diff_col, font = 2, cex = 0.9 * sc, adj = 1)
     }
     
@@ -667,20 +655,31 @@ plot.SimLevResult <- function(
 # Einzahlungssumme und zeitgewichteter Index (aeltere Ergebnisse: aus report$flows)
 .dashboard_returns <- function(x) {
   w <- as.numeric(x$worth); n <- length(w)
-  flows <- if (length(x$report)) Reduce(`+`, lapply(x$report, function(a) as.numeric(a$flows))) else numeric(n)
-  if (length(flows) != n) flows <- numeric(n)
-  # Tagesrenditen wie in simulation() aus twr_index; aeltere Ergebnisse: Zahlung zum Tagesende
-  all_r <- if (n < 2) numeric(0) else if (length(x$twr_index) == n) x$twr_index[-1] / x$twr_index[-n] - 1
-           else (w[-1] - w[-n] - flows[-1]) / w[-n]
-  all_r[!is.finite(all_r)] <- 0
+  # Zahlungen je Tag: Summe ueber die Anlagen (eine Reihe der Laenge 1 gilt fuer alle Tage), andere Laenge als n: keine;
+  # seit 1.6.7 im Kern (research_vec op 55 Art 0), dort auch die Sparplan-Kennung aelterer Ergebnisse. Unpassende
+  # Laengen (ungleich und nicht 1, nur in von Hand veraenderten Ergebnissen) seit 1.6.7 mit der Meldung c.dash_flows in
+  # allen Sprachen (Pruefung im Kern, op 65 Art 3; bis 1.6.6 in R Wiederverwendung der kuerzeren Reihe, in Python und
+  # Julia je ein anderer Fehler)
+  fl <- lapply(x$report, function(a) as.numeric(a$flows))
+  if (!as.logical(.research_vec(65L, numeric(0), c(3, lengths(fl)), 1)))
+    chk_stop("c.dash_flows", paste(lengths(fl), collapse = ", "))
+  oz <- .research_vec(55L, unlist(fl, use.names = FALSE), c(0, n, length(fl), lengths(fl)), n + 2)
+  flows <- oz[seq_len(n)]
+  # seit 1.6.7 im Kern (research_vec op 37): Tagesrenditen wie in simulation() aus twr_index, aeltere Ergebnisse Zahlung
+  # zum Tagesende; Einzahlungssumme und Index alter Form
+  tw <- if (length(x$twr_index) == n) as.numeric(x$twr_index) else numeric(0)
+  nr <- max(n - 1L, 0L)
+  o <- .research_vec(37L, c(w, flows, tw), c(n, 1, length(tw), 1, 1), nr + 2 * n)
+  all_r <- o[seq_len(nr)]
   filled <- if (length(x$filled) == n) as.logical(x$filled) else logical(n)
   r <- all_r[!filled[-1]]
-  years <- if (!is.null(x$dates) && n >= 2) as.numeric(x$dates[n] - x$dates[1]) / 365.25 else 0
-  ext <- if (!is.null(x$external_flows)) isTRUE(x$external_flows) else n >= 2 && any(flows[-1] != 0, na.rm = TRUE)
-  invested <- if (length(x$invested) == n) x$invested else if (n) w[1] + cumsum(c(0, flows[-1])) else numeric(0)
-  twr <- if (length(x$twr_index) == n) x$twr_index else if (n) cumprod(c(1, 1 + all_r)) else numeric(0)
-  list(all_returns = all_r, returns = r, ppy = if (years > 0 && length(r)) length(r) / years else 365.25,
-       external_flows = ext, invested = invested, twr_index = twr)
+  # Perioden je Jahr (seit 1.6.7 sl_kal_ppy, Regel 1: Renditen ohne aufgefuellte Tage je Jahr der Spanne)
+  ppy <- if (!is.null(x$dates) && n >= 2 && length(r)) .Call(C_sl_kal_ppy, as.numeric(x$dates), c(0L, as.integer(!filled[-1])), 1L) else 365.25
+  if (!(ppy > 0) || ppy == Inf) ppy <- 365.25
+  ext <- if (!is.null(x$external_flows)) isTRUE(x$external_flows) else oz[n + 1L] == 1
+  invested <- if (length(x$invested) == n) x$invested else o[nr + seq_len(n)]
+  twr <- if (length(x$twr_index) == n) x$twr_index else o[nr + n + seq_len(n)]
+  list(all_returns = all_r, returns = r, ppy = ppy, external_flows = ext, invested = invested, twr_index = twr)
 }
 
 
@@ -706,7 +705,7 @@ export_dashboard <- function(x, filename = "dashboard.pdf",
   chk_name1(filename, fn, "filename")
   chk_num1(width, fn, "width", lo = 3, hi = 100)
   chk_num1(height, fn, "height", lo = 3, hi = 100)
-  chk_dots(names(list(...)) %||% character(0), c("style", "panels", "compare", "colors"), fn)
+  chk_dots(names(list(...)) %||% character(0), c("style", "panels", "compare", "colors", "rolling_window"), fn)
   # seit 1.6.5: Ordner vorab pruefen (eine Meldung fuer alle Sprachen); in eine Zwischendatei zeichnen und
   # erst nach Erfolg nach filename kopieren (bis 1.6.4 blieb bei einem Fehler eine leere oder halbe Datei liegen und
   # ueberschrieb eine vorhandene); ein Grafikfehler (z. B. 3 x 3 Zoll) als Paketmeldung

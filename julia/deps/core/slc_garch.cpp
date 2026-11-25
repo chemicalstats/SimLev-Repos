@@ -40,7 +40,10 @@
  *             (r/R/bootstrap.R) ohne die Übernahme: Varianz < 1e-16 "konstant", sonst ML,
  *             Rückfall Momente (ohne Nelder-Mead-Stufe), Filter, standardisierte Residuen.
  *             Filterstart seit 1.6.5 nach ML die Stichprobenvarianz wie in der Likelihood, nach
- *             Momenten omega / (1 - Persistenz).
+ *             Momenten omega / (1 - Persistenz). Seit 1.6.7 fällt eine Randlösung der ML-Schätzung (omega nicht
+ *             > 0 oder keine Reaktion auf Schocks) auf konstante Schwankung zurück (Stichprobenmittel und
+ *             -varianz), und die GJR-Persistenz nutzt den Anteil kappa = mean(z^2 1{z < 0}) der standardisierten
+ *             Residuen statt 1/2 (Startvarianz der Pfade, Warnschwelle).
  *             Nur Punktschätzer: keine Standardfehler, keine Hesse-Matrix.
  * Quellen:    Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity.
  *               Journal of Econometrics 31(3), 307–327.
@@ -82,6 +85,50 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto GARCH_V_LOG_AB = 0x1p400;
+static constexpr auto GARCH_P_MAX = 0x1p600;
+static constexpr auto GARCH_P_MIN = 0x1p-600;
+static constexpr auto GARCH_BLOCK_MASKE = 31;
+static constexpr auto SYMEIG_SWEEP_MAX = 60;
+static constexpr auto SYMEIG_OFF_REL = 1e-30;
+static constexpr auto TR_HART_REL = 1e-12;
+static constexpr auto TR_NEWTON_IT_MAX = 100;
+static constexpr auto TR_RADIUS_REL = 1e-10;
+static constexpr auto TR_EINSCHLUSS_REL = 1e-15;
+static constexpr auto SG_NULL_TOL1 = 1e-12;
+static constexpr auto SG_NULL_TOL2 = 1e-8;
+static constexpr auto SG_DEL_START = 1.0;
+static constexpr auto SG_AKTIV_TOL = 4e-16;
+static constexpr auto SG_REP_MAX = 5;
+static constexpr auto SG_SCHRITT_AKTIV_TOL = 1e-8;
+static constexpr auto SG_SCHRITT_AKTIV_TOL2 = 1e-12;
+static constexpr auto SG_PRED_REL = 1e-15;
+static constexpr auto SG_RHO_GROSS = 0.75;
+static constexpr auto SG_RHO_KLEIN = 0.25;
+static constexpr auto SG_SN_RAND = 0.99;
+static constexpr auto SG_RHO_ANNAHME = 1e-4;
+static constexpr auto SG_DEL_MIN = 1e-14;
+static constexpr auto SG_C_MIN = 1e-290;
+static constexpr auto SG_LS_DET_REL = 1e-12;
+static constexpr auto SG_MAXIT_STD = 200;
+static constexpr auto SG_BESSER_REL = 1e-10;
+static constexpr auto GJR_MAXIT = 500;
+static constexpr auto GJR_RELTOL = 1e-10;
+static constexpr auto GJR_BESSER_REL = 1e-10;
+static constexpr auto GARCH_FIT_N_MIN = 10;
+static constexpr auto GARCH_EST_N_MIN = 2;
+static constexpr auto GARCH_SV_MIN = 1e-16;
+static constexpr auto GARCH_OMEGA_KONST = 1e-20;
+static constexpr auto GARCH_START_ALPHA = 0.08;
+static constexpr auto GARCH_START_BETA = 0.88;
+static constexpr auto GARCH_START_GAMMA = 0.04;
+static constexpr auto GARCH_V0_MIN = 1e-6;
+static constexpr auto GARCH_PERS_MAX = 0.9999;
+static constexpr auto GARCH_RAND_MIN = 1e-6;
+
 
 #define GARCH_FLOOR 1e-14
 
@@ -137,15 +184,15 @@ int sl_garch11_npar(int gjr) { return gjr ? 5 : 4; }
 void sl_garch11_unpack(int gjr, const double *th, double *par)
 {
     par[0] = th[0];
-    par[1] = exp(th[1]);
+    par[1] = sl_exp(th[1]);
     if (gjr) {
         /* (alpha/2, (alpha + gamma)/2, beta) = exp(a, g, b) / (1 + Summe); gamma < 0 zulässig,
          * solange alpha + gamma > 0 (bis 1.0.0: (alpha, gamma/2, beta), also gamma >= 0) */
-        double e1 = exp(th[2]), e2 = exp(th[3]), e3 = exp(th[4]);
+        double e1 = sl_exp(th[2]), e2 = sl_exp(th[3]), e3 = sl_exp(th[4]);
         double d = 1.0 + ((e1 + e2) + e3);
         par[2] = 2.0 * e1 / d; par[4] = 2.0 * (e2 - e1) / d; par[3] = e3 / d;
     } else {
-        double e1 = exp(th[2]), e2 = exp(th[3]);
+        double e1 = sl_exp(th[2]), e2 = sl_exp(th[3]);
         double d = 1.0 + (e1 + e2);
         par[2] = e1 / d; par[3] = e2 / d; par[4] = 0.0;
     }
@@ -159,9 +206,9 @@ int sl_garch11_pack(sl_ctx *cx, int gjr, const double *par, double *th)
         !isfinite(om))
         return sl_fail(cx, SL_EARG, "garch11_pack: Parameter außerhalb des Bereichs (omega, alpha, beta > 0, alpha + gamma > 0, Persistenz < 1)");
     th[0] = par[0];
-    th[1] = log(om);
-    if (gjr) { th[2] = log((al / 2.0) / r); th[3] = log(((al + ga) / 2.0) / r); th[4] = log(be / r); }
-    else { th[2] = log(al / r); th[3] = log(be / r); }
+    th[1] = sl_log(om);
+    if (gjr) { th[2] = sl_log((al / 2.0) / r); th[3] = sl_log(((al + ga) / 2.0) / r); th[4] = sl_log(be / r); }
+    else { th[2] = sl_log(al / r); th[3] = sl_log(be / r); }
     return SL_OK;
 }
 
@@ -178,7 +225,7 @@ static double nll_par(int n, const double *e, const double *par, double s2_init)
     slc_acc_init(&a, 0.0);
     for (t = 0; t < n; t++) {
         const double ep = e[t] - mu;
-        slc_acc_add(&a, log(v) + (ep * ep) / v);
+        slc_acc_add(&a, sl_log(v) + (ep * ep) / v);
         v = om + (al + ga * (ep < 0.0 ? 1.0 : 0.0)) * (ep * ep) + be * v;
         if (v < GARCH_FLOOR) v = GARCH_FLOOR;
     }
@@ -239,12 +286,13 @@ static double garch_obj(const double *th, void *data)
 static GARCH_FG_INLINE double garch_fg(int n, const double *e, const double *th, double s2_init, double *g, const int gjr)
 {
     const int np = gjr ? 5 : 4;
-    const double e1 = exp(th[2]), e2 = exp(th[3]), e3 = gjr ? exp(th[4]) : 0.0;
+    const double e1 = sl_exp(th[2]), e2 = sl_exp(th[3]), e3 = gjr ? sl_exp(th[4]) : 0.0;
     const double d = gjr ? 1.0 + ((e1 + e2) + e3) : 1.0 + (e1 + e2);
-    const double mu = th[0], om = exp(th[1]), al = gjr ? 2.0 * e1 / d : e1 / d, ga = gjr ? 2.0 * (e2 - e1) / d : 0.0,
+    const double mu = th[0], om = sl_exp(th[1]), al = gjr ? 2.0 * e1 / d : e1 / d, ga = gjr ? 2.0 * (e2 - e1) / d : 0.0,
                  be = gjr ? e3 / d : e2 / d;
     const double cp = al + ga * 0.0, cn = al + ga * 1.0;   /* wie (alpha + gamma 1{eps < 0}) in nll_par */
-    double v = s2_init, P = 1.0, tot, bs = 0.0;
+    double v = s2_init, P = 1.0, tot;
+    slc_sum bs = 0.0;                     /* Blocksumme nach der Summenregel */
     double Dm = 0.0, Do = 0.0, Dp = 0.0, Dn = 0.0, Db = 0.0, Gm = 0.0, Go = 0.0, Gp = 0.0, Gn = 0.0, Gb = 0.0;
     slc_acc a;
     int t;
@@ -255,10 +303,10 @@ static GARCH_FG_INLINE double garch_fg(int n, const double *e, const double *th,
         const int neg = gjr && ep < 0.0;
         const double c = neg ? cn : cp, pn = neg ? ep2 : 0.0;
         double vn;
-        if (v > 0x1p400) slc_acc_add(&a, log(v)); else P *= v;
-        if (P < 0x1p-600 || P > 0x1p600) { slc_acc_add(&a, log(P)); P = 1.0; }
+        if (v > GARCH_V_LOG_AB) slc_acc_add(&a, sl_log(v)); else P *= v;
+        if (P < GARCH_P_MIN || P > GARCH_P_MAX) { slc_acc_add(&a, sl_log(P)); P = 1.0; }
         bs += r;
-        if ((t & 31) == 31) { slc_acc_add(&a, bs); bs = 0.0; }
+        if ((t & GARCH_BLOCK_MASKE) == GARCH_BLOCK_MASKE) { slc_acc_add(&a, bs); bs = 0.0; }
         Gm += q * Dm + m2ep * iv; Go += q * Do; Gp += q * Dp; Gb += q * Db;
         if (gjr) Gn += q * Dn;
         vn = om + c * ep2 + be * v;
@@ -271,7 +319,7 @@ static GARCH_FG_INLINE double garch_fg(int n, const double *e, const double *th,
         v = vn;
     }
     slc_acc_add(&a, bs);
-    slc_acc_add(&a, log(P));
+    slc_acc_add(&a, sl_log(P));
     tot = 0.5 * ((double) n * SLC_LN_2PI + slc_acc_val(&a));
     if (!isfinite(tot)) goto bad;
     g[0] = 0.5 * Gm; g[1] = 0.5 * Go * om;
@@ -312,7 +360,8 @@ static double sg_fg(int n, const double *e, const double *th, double s2_init, do
 static GARCH_FG_INLINE void nll_screen(int n, const double *e, double mu, const double (*q)[3], double s2_init,
                                        double *f, const int K)
 {
-    double v[SCR_MAX], P[SCR_MAX], bs[SCR_MAX];
+    double v[SCR_MAX], P[SCR_MAX];
+    slc_sum bs[SCR_MAX];
     slc_acc a[SCR_MAX];
     int t, j;
     for (j = 0; j < K; j++) { v[j] = s2_init; P[j] = 1.0; bs[j] = 0.0; slc_acc_init(&a[j], 0.0); }
@@ -321,18 +370,18 @@ static GARCH_FG_INLINE void nll_screen(int n, const double *e, double mu, const 
         for (j = 0; j < K; j++) {
             const double vj = v[j];
             double vn;
-            if (vj > 0x1p400) slc_acc_add(&a[j], log(vj)); else P[j] *= vj;
-            if (P[j] < 0x1p-600 || P[j] > 0x1p600) { slc_acc_add(&a[j], log(P[j])); P[j] = 1.0; }
+            if (vj > GARCH_V_LOG_AB) slc_acc_add(&a[j], sl_log(vj)); else P[j] *= vj;
+            if (P[j] < GARCH_P_MIN || P[j] > GARCH_P_MAX) { slc_acc_add(&a[j], sl_log(P[j])); P[j] = 1.0; }
             bs[j] += ep2 / vj;
             vn = q[j][0] + q[j][1] * ep2 + q[j][2] * vj;
             v[j] = vn < GARCH_FLOOR ? GARCH_FLOOR : vn;
         }
-        if ((t & 31) == 31) for (j = 0; j < K; j++) { slc_acc_add(&a[j], bs[j]); bs[j] = 0.0; }
+        if ((t & GARCH_BLOCK_MASKE) == GARCH_BLOCK_MASKE) for (j = 0; j < K; j++) { slc_acc_add(&a[j], bs[j]); bs[j] = 0.0; }
     }
     for (j = 0; j < K; j++) {
         double tot;
         slc_acc_add(&a[j], bs[j]);
-        slc_acc_add(&a[j], log(P[j]));
+        slc_acc_add(&a[j], sl_log(P[j]));
         tot = 0.5 * ((double) n * SLC_LN_2PI + slc_acc_val(&a[j]));
         f[j] = isfinite(tot) ? tot : INFINITY;
     }
@@ -365,7 +414,8 @@ static GARCH_FG_INLINE double sg_fgh(int n, const double *e, const double *u, do
                                       const int want)
 {
     const double mu = u[0], om = u[1], al = u[2], be = u[3];
-    double v = s2_init, P = 1.0, tot, bs = 0.0;
+    double v = s2_init, P = 1.0, tot;
+    slc_sum bs = 0.0;
     double D0 = 0.0, D1 = 0.0, D2 = 0.0, D3 = 0.0, G0 = 0.0, G1 = 0.0, G2 = 0.0, G3 = 0.0;
     double Hmm = 0.0, Hma = 0.0, Hmb = 0.0, Hob = 0.0, Hab = 0.0, Hbb = 0.0;
     double A00 = 0.0, A01 = 0.0, A02 = 0.0, A03 = 0.0, A11 = 0.0, A12 = 0.0, A13 = 0.0, A22 = 0.0, A23 = 0.0, A33 = 0.0;
@@ -377,10 +427,10 @@ static GARCH_FG_INLINE double sg_fgh(int n, const double *e, const double *u, do
     for (t = 0; t < n; t++) {
         const double ep = e[t] - mu, ep2 = ep * ep, iv = 1.0 / v, r = ep2 * iv;
         double vn;
-        if (v > 0x1p400) slc_acc_add(&a, log(v)); else P *= v;
-        if (P < 0x1p-600 || P > 0x1p600) { slc_acc_add(&a, log(P)); P = 1.0; }
+        if (v > GARCH_V_LOG_AB) slc_acc_add(&a, sl_log(v)); else P *= v;
+        if (P < GARCH_P_MIN || P > GARCH_P_MAX) { slc_acc_add(&a, sl_log(P)); P = 1.0; }
         bs += r;
-        if ((t & 31) == 31) { slc_acc_add(&a, bs); bs = 0.0; }
+        if ((t & GARCH_BLOCK_MASKE) == GARCH_BLOCK_MASKE) { slc_acc_add(&a, bs); bs = 0.0; }
         if (want) {
             const double iv2 = iv * iv, q = (1.0 - r) * iv, c = (2.0 * r - 1.0) * iv2, w = 2.0 * ep * iv2;
             const double c0 = c * D0, c1 = c * D1, c2 = c * D2, c3 = c * D3;
@@ -402,7 +452,7 @@ static GARCH_FG_INLINE double sg_fgh(int n, const double *e, const double *u, do
         v = vn;
     }
     slc_acc_add(&a, bs);
-    slc_acc_add(&a, log(P));
+    slc_acc_add(&a, sl_log(P));
     tot = 0.5 * ((double) n * SLC_LN_2PI + slc_acc_val(&a));
     if (!isfinite(tot)) return INFINITY;
     if (want) {
@@ -445,11 +495,11 @@ static void sym_eig(int k, double *A, double *lam, double *V)
     int i, j, p, q, sw;
     for (i = 0; i < k * k; i++) V[i] = 0.0;
     for (i = 0; i < k; i++) V[i * k + i] = 1.0;
-    for (sw = 0; sw < 60; sw++) {
+    for (sw = 0; sw < SYMEIG_SWEEP_MAX; sw++) {
         double off = 0.0, nrm = 0.0;
         for (i = 0; i < k; i++)
             for (j = 0; j < k; j++) { nrm += A[i * k + j] * A[i * k + j]; if (i != j) off += A[i * k + j] * A[i * k + j]; }
-        if (!(off > 1e-30 * nrm)) break;
+        if (!(off > SYMEIG_OFF_REL * nrm)) break;
         for (p = 0; p < k; p++)
             for (q = p + 1; q < k; q++) {
                 const double apq = A[p * k + q];
@@ -493,7 +543,7 @@ static int tr_sub(int k, const double *H, const double *g, double del, double *d
         }
     }
     lo = lmin > 0.0 ? 0.0 : -lmin;
-    if (lmin <= 0.0 && fabs(gt[imin]) <= 1e-12 * gn) {   /* harter Fall */
+    if (lmin <= 0.0 && fabs(gt[imin]) <= TR_HART_REL * gn) {   /* harter Fall */
         double s = 0.0;
         for (i = 0; i < k; i++) if (i != imin && lam[i] > lmin) s += (gt[i] / (lam[i] - lmin)) * (gt[i] / (lam[i] - lmin));
         if (sqrt(s) <= del) {
@@ -507,15 +557,15 @@ static int tr_sub(int k, const double *H, const double *g, double del, double *d
     }
     hi = lo + gn / del;
     l = lo + 0.5 * (hi - lo);
-    for (it = 0; it < 100; it++) {   /* Newton für 1/|d(lambda)| = 1/del, mit Einschluss [lo, hi] */
+    for (it = 0; it < TR_NEWTON_IT_MAX; it++) {   /* Newton für 1/|d(lambda)| = 1/del, mit Einschluss [lo, hi] */
         double s = 0.0, s3 = 0.0, nd, ln;
         for (i = 0; i < k; i++) { const double den = lam[i] + l, a2 = gt[i] * gt[i]; s += a2 / (den * den); s3 += a2 / (den * den * den); }
         nd = sqrt(s);
-        if (fabs(nd - del) <= 1e-10 * del) break;
+        if (fabs(nd - del) <= TR_RADIUS_REL * del) break;
         if (nd > del) lo = l; else hi = l;
         ln = l - (1.0 / nd - 1.0 / del) / (s3 / (s * nd));
         if (!(ln > lo && ln < hi)) ln = 0.5 * (lo + hi);
-        if (hi - lo <= 1e-15 * hi) break;
+        if (hi - lo <= TR_EINSCHLUSS_REL * hi) break;
         l = ln;
     }
     for (j = 0; j < k; j++) { d[j] = 0.0; for (i = 0; i < k; i++) d[j] -= V[j * k + i] * gt[i] / (lam[i] + l); }
@@ -541,7 +591,7 @@ static int sg_null(const int *act, double *Z)
         for (l = 0; l < m; l++) { double dp = 0.0; for (i = 0; i < 4; i++) dp += N[l][i] * N[m][i]; for (i = 0; i < 4; i++) N[m][i] -= dp * N[l][i]; }
         for (i = 0; i < 4; i++) nr += N[m][i] * N[m][i];
         nr = sqrt(nr);
-        if (nr < 1e-12) continue;
+        if (nr < SG_NULL_TOL1) continue;
         for (i = 0; i < 4; i++) N[m][i] /= nr;
         m++;
     }
@@ -552,7 +602,7 @@ static int sg_null(const int *act, double *Z)
         for (l = 0; l < k; l++) { double dp = 0.0; for (i = 0; i < 4; i++) dp += C[l][i] * w[i]; for (i = 0; i < 4; i++) w[i] -= dp * C[l][i]; }
         for (i = 0; i < 4; i++) nr += w[i] * w[i];
         nr = sqrt(nr);
-        if (nr < 1e-8) continue;
+        if (nr < SG_NULL_TOL2) continue;
         for (i = 0; i < 4; i++) C[k][i] = w[i] / nr;
         k++;
     }
@@ -569,7 +619,7 @@ static int sg_null(const int *act, double *Z)
  * quadratisch klein; an diesem Punkt nur f); Radius < 1e-14; code 1 bei maxit. */
 static int sg_newton(sl_ctx *cx, const sg_prob *p, double *x, int maxit, double *fmin, int *code, int *nit)
 {
-    double g[4], H[16], f, del = 1.0;
+    double g[4], H[16], f, del = SG_DEL_START;
     int it;
     f = sg_eval(p, x, g, H, 1);
     *code = 1;
@@ -578,7 +628,7 @@ static int sg_newton(sl_ctx *cx, const sg_prob *p, double *x, int maxit, double 
         int act[4], at[4], i, j, l, k = 0, inter = 0, rep, hit = -1, last;
         double Z[16], gz[4], Hz[16], dz[4], dd[4], xt[4], gt[4], Ht[16], ft, pred, rho, sn = 0.0, t = 1.0, gd = 0.0, dHd = 0.0;
         if (sl_interrupted(cx)) return SL_EINTR;
-        for (j = 0; j < 4; j++) at[j] = act[j] = sg_slack(j, x) <= (j == 3 ? 4e-16 : 0.0);
+        for (j = 0; j < 4; j++) at[j] = act[j] = sg_slack(j, x) <= (j == 3 ? SG_AKTIV_TOL : 0.0);
         {   /* Multiplikatoren der Nebenbedingungen auf der Grenze */
             int idx[4], m = 0, r, c;
             double M[9], rhs[3], lam[3];
@@ -598,7 +648,7 @@ static int sg_newton(sl_ctx *cx, const sg_prob *p, double *x, int maxit, double 
             for (r = m - 1; r >= 0; r--) { double s = rhs[r]; for (l = r + 1; l < m; l++) s -= M[r * m + l] * lam[l]; lam[r] = s / M[r * m + r]; }
             for (r = 0; r < m; r++) if (lam[r] < 0.0) act[idx[r]] = 0;
         }
-        for (rep = 0; rep < 5; rep++) {
+        for (rep = 0; rep < SG_REP_MAX; rep++) {
             k = sg_null(act, Z);
             for (i = 0; i < k; i++) { gz[i] = 0.0; for (l = 0; l < 4; l++) gz[i] += Z[l * 4 + i] * g[l]; }
             for (i = 0; i < k; i++)
@@ -619,7 +669,7 @@ static int sg_newton(sl_ctx *cx, const sg_prob *p, double *x, int maxit, double 
                 for (i = 0; i < 4; i++) ad += sg_a[j][i] * dd[i];
                 if (ad < 0.0 && sl + ad < 0.0) { const double tj = sl / (-ad); if (tj < t) { t = tj; hit = j; } }
             }
-            if (hit >= 0 && t < 1e-8 && (at[hit] || t < 1e-12)) { act[hit] = 1; continue; }
+            if (hit >= 0 && t < SG_SCHRITT_AKTIV_TOL && (at[hit] || t < SG_SCHRITT_AKTIV_TOL2)) { act[hit] = 1; continue; }
             break;
         }
         if (t < 0.0) t = 0.0;
@@ -629,19 +679,19 @@ static int sg_newton(sl_ctx *cx, const sg_prob *p, double *x, int maxit, double 
         if (xt[2] + xt[3] > SG_PMAX) xt[3] = SG_PMAX - xt[2];
         for (i = 0; i < 4; i++) { gd += g[i] * dd[i]; for (j = 0; j < 4; j++) dHd += dd[i] * H[4 * i + j] * dd[j]; }
         pred = -(t * gd + 0.5 * t * t * dHd);
-        if (!(pred > 1e-15 * fabs(f))) { *code = 0; break; }
+        if (!(pred > SG_PRED_REL * fabs(f))) { *code = 0; break; }
         for (i = 0; i < 4; i++) sn += (xt[i] - x[i]) * (xt[i] - x[i]);
         sn = sqrt(sn);
         last = inter && t == 1.0 && pred <= SG_TOL1 * fabs(f);
         ft = sg_eval(p, xt, gt, Ht, !last);
         rho = isfinite(ft) ? (f - ft) / pred : -1.0;
-        if (rho < 0.25) del = 0.25 * sn; else if (rho > 0.75 && sn > 0.99 * del) del *= 2.0;
-        if (rho > 1e-4) {
+        if (rho < SG_RHO_KLEIN) del = 0.25 * sn; else if (rho > SG_RHO_GROSS && sn > SG_SN_RAND * del) del *= 2.0;
+        if (rho > SG_RHO_ANNAHME) {
             memcpy(x, xt, sizeof xt); f = ft;
             if (last) { *code = 0; it++; break; }
             memcpy(g, gt, sizeof g); memcpy(H, Ht, sizeof H);
         }
-        if (del < 1e-14) { *code = 0; break; }
+        if (del < SG_DEL_MIN) { *code = 0; break; }
     }
     *fmin = f; *nit = it;
     return SL_OK;
@@ -654,7 +704,8 @@ static int sg_newton(sl_ctx *cx, const sg_prob *p, double *x, int maxit, double 
  * einem Durchlauf (unabhängige Ketten). Ergebnis q[j] = (omega, alpha, beta). */
 static void sg_ls(int n, const double *e, double mu, double s1, const double *be, int K, double (*q)[3])
 {
-    double A[SCR_MAX], B[SCR_MAX], C[SCR_MAX], saa[SCR_MAX], sab[SCR_MAX], sbb[SCR_MAX], say[SCR_MAX], sby[SCR_MAX];
+    double A[SCR_MAX], B[SCR_MAX], C[SCR_MAX];
+    slc_sum saa[SCR_MAX], sab[SCR_MAX], sbb[SCR_MAX], say[SCR_MAX], sby[SCR_MAX];
     int t, j;
     for (j = 0; j < K; j++) { A[j] = B[j] = 0.0; C[j] = s1; saa[j] = sab[j] = sbb[j] = say[j] = sby[j] = 0.0; }
     for (t = 0; t < n; t++) {
@@ -665,13 +716,13 @@ static void sg_ls(int n, const double *e, double mu, double s1, const double *be
                 saa[j] += A[j] * A[j]; sab[j] += A[j] * B[j]; sbb[j] += B[j] * B[j]; say[j] += A[j] * yy; sby[j] += B[j] * yy;
             }
             A[j] = 1.0 + be[j] * A[j]; B[j] = y + be[j] * B[j]; C[j] *= be[j];
-            if (C[j] < 1e-290) C[j] = 0.0;   /* keine subnormalen Zahlen */
+            if (C[j] < SG_C_MIN) C[j] = 0.0;   /* keine subnormalen Zahlen */
         }
     }
     for (j = 0; j < K; j++) {
         const double det = saa[j] * sbb[j] - sab[j] * sab[j], amax = SG_PMAX - be[j] > 0.0 ? SG_PMAX - be[j] : 0.0;
         double om = -1.0, al = -1.0;
-        if (det > 1e-12 * (saa[j] * sbb[j])) { om = (sbb[j] * say[j] - sab[j] * sby[j]) / det; al = (saa[j] * sby[j] - sab[j] * say[j]) / det; }
+        if (det > SG_LS_DET_REL * (saa[j] * sbb[j])) { om = (sbb[j] * say[j] - sab[j] * sby[j]) / det; al = (saa[j] * sby[j] - sab[j] * say[j]) / det; }
         if (!(om >= 0.0) || !(al >= 0.0)) {
             double o1 = saa[j] > 0.0 ? say[j] / saa[j] : 0.0, a1 = sbb[j] > 0.0 ? sby[j] / sbb[j] : 0.0;
             if (!(o1 > 0.0)) o1 = 0.0;
@@ -704,7 +755,7 @@ static int fit_sgarch(sl_ctx *cx, int n, const double *e, double m, double v, co
 {
     sg_prob p;
     double q[SG_NV + SG_NB][3], fs[SG_NV + SG_NB], x[4], f, best;
-    int i, ib = 0, nit, st, maxit = (ctrl != NULL && ctrl->maxit > 0) ? ctrl->maxit : 200;
+    int i, ib = 0, nit, st, maxit = (ctrl != NULL && ctrl->maxit > 0) ? ctrl->maxit : SG_MAXIT_STD;
     for (i = 0; i < SG_NV; i++) { q[i][0] = v * (1.0 - sg_vt[i][0] - sg_vt[i][1]); q[i][1] = sg_vt[i][0]; q[i][2] = sg_vt[i][1]; }
     for (i = 0; i < SG_NB; i += SCR_MAX) sg_ls(n, e, m, v, sg_beta + i, SG_NB - i < SCR_MAX ? SG_NB - i : SCR_MAX, q + SG_NV + i);
     for (i = 0; i < SG_NV + SG_NB; i += SCR_MAX)
@@ -732,7 +783,7 @@ static int fit_sgarch(sl_ctx *cx, int n, const double *e, double m, double v, co
             x2[0] = 0.0; x2[1] = q[jb][0] / v; x2[2] = q[jb][1]; x2[3] = q[jb][2];
             st = sg_newton(cx, &p, x2, maxit, &f2, &code2, &nit2);
             if (st != SL_OK) return st;
-            if (isfinite(f2) && (!isfinite(f) || f2 < f - 1e-10 * fabs(f))) { memcpy(x, x2, sizeof x); f = f2; *code = code2; }
+            if (isfinite(f2) && (!isfinite(f) || f2 < f - SG_BESSER_REL * fabs(f))) { memcpy(x, x2, sizeof x); f = f2; *code = code2; }
         }
     }
     if (!isfinite(f)) return sl_fail(cx, SL_ECONV, "GARCH: Log-Likelihood nicht endlich (Code %d)", *code);
@@ -790,7 +841,7 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_c
     }
     if (!any) return sl_fail(cx, SL_ENONFINITE, "GARCH: Log-Likelihood an allen Startwerten nicht endlich");
     if (ctrl) c = *ctrl;
-    else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = 500; c.reltol = 1e-10; }
+    else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = GJR_MAXIT; c.reltol = GJR_RELTOL; }
     if (c.parscale == NULL) {
         ps[0] = sqrt(v);
         for (i = 1; i < 5; i++) ps[i] = 1.0;
@@ -820,7 +871,7 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_c
         k.have = 0;
         st = sl_minimize(cx, SL_OPT_BFGS, 5, th, NULL, NULL, &c, fg_obj, fg_gr, &k, &fmin, &cd, &iter, &nfev);
         if (st != SL_OK) return st;
-        if (isfinite(fmin) && (!have || !isfinite(best) || fmin < best - 1e-10 * fabs(best))) { memcpy(best_th, th, sizeof th); best = fmin; *code = cd; have = 1; }
+        if (isfinite(fmin) && (!have || !isfinite(best) || fmin < best - GJR_BESSER_REL * fabs(best))) { memcpy(best_th, th, sizeof th); best = fmin; *code = cd; have = 1; }
     }
     if (!isfinite(best)) return sl_fail(cx, SL_ECONV, "GARCH: Log-Likelihood nicht endlich (Code %d)", *code);
     sl_garch11_unpack(1, best_th, par);
@@ -833,7 +884,7 @@ int sl_garch11_fit(sl_ctx *cx, int n, const double *e, int gjr, const sl_opt_ctr
 {
     garch_data d;
     double m, v;
-    int st = check_series(cx, n, e, 10, "GARCH");
+    int st = check_series(cx, n, e, GARCH_FIT_N_MIN, "GARCH");
     if (st != SL_OK) return st;
     m = mean_c(n, e);
     v = var_c(n, e, m);
@@ -852,13 +903,13 @@ int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, double *par
     double mu, sv, om, al, be, ga, v0, mz, sz, pers;
     double *eps;
     int t, st;
-    st = check_series(cx, n, e, 2, "GARCH");
+    st = check_series(cx, n, e, GARCH_EST_N_MIN, "GARCH");
     if (st != SL_OK) return st;
     mu = mean_c(n, e);
     sv = var_c(n, e, mu);
     *loglik = NAN; *code = -1;
-    if (sv < 1e-16) {
-        par[0] = mu; par[1] = 1e-20; par[2] = 0.0; par[3] = 0.0; par[4] = 0.0;
+    if (sv < GARCH_SV_MIN) {
+        par[0] = mu; par[1] = GARCH_OMEGA_KONST; par[2] = 0.0; par[3] = 0.0; par[4] = 0.0;
         for (t = 0; t < n; t++) { s2[t] = 1e-20; z[t] = 0.0; }
         *method = SL_GARCH_KONSTANT; *s2_init = 1e-20; *persistence = 0.0;
         return SL_OK;
@@ -875,9 +926,21 @@ int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, double *par
             memcpy(par, p, 5 * sizeof(double));
             *loglik = ll; *code = cd; *method = SL_GARCH_ML;
         } else {
-            par[0] = mu; par[2] = 0.08; par[3] = 0.88; par[4] = gjr ? 0.04 : 0.0;
+            par[0] = mu; par[2] = GARCH_START_ALPHA; par[3] = GARCH_START_BETA; par[4] = gjr ? GARCH_START_GAMMA : 0.0;
             par[1] = sv * (1.0 - par[2] - par[3] - par[4] / 2.0);
             *method = SL_GARCH_MOMENTE;
+        }
+    }
+    /* seit 1.6.7: Randlösung der ML-Schätzung (omega nicht > 0 oder keine Reaktion auf Schocks, max(alpha,
+       alpha + gamma) <= GARCH_RAND_MIN; auf Reihen ohne Schwankungscluster häufig, dort mit alpha = 0, beta nahe 1,
+       teils omega = 0): Rückfall auf konstante Schwankung, omega = Stichprobenvarianz, alpha = beta = gamma = 0,
+       mu = Stichprobenmittel; bis 1.6.6 lief die Randlösung weiter (Abbruch "omega muss > 0 sein", gekoppelte Reihen
+       ohne Streuung) */
+    if (*method == SL_GARCH_ML) {
+        const double sa = par[2] + par[4], rk = par[2] > sa ? par[2] : sa;
+        if (!(par[1] > 0.0) || !(rk > GARCH_RAND_MIN)) {
+            par[0] = mu; par[1] = sv; par[2] = 0.0; par[3] = 0.0; par[4] = 0.0;
+            *method = SL_GARCH_RAND; *loglik = NAN; *code = -1;
         }
     }
     mu = par[0]; om = par[1]; al = par[2]; be = par[3]; ga = par[4];
@@ -887,11 +950,11 @@ int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, double *par
     /* seit 1.6.5: nach der ML-Schaetzung startet der Filter mit derselben Varianz wie die
        Likelihood (Stichprobenvarianz der Reihe, sl_garch11_fit), damit Varianzen und Residuen der ersten Tage zu den
        geschaetzten Parametern gehoeren; bis 1.6.4 omega / (1 - Persistenz). Moment-Schaetzer wie bisher. */
-    if (*method == SL_GARCH_ML) {
+    if (*method == SL_GARCH_ML || *method == SL_GARCH_RAND) {
         v0 = sv;
     } else {
         v0 = 1.0 - al - be - ga / 2.0;
-        if (!(v0 > 1e-6)) v0 = 1e-6;
+        if (!(v0 > GARCH_V0_MIN)) v0 = GARCH_V0_MIN;
         v0 = om / v0;
     }
     st = sl_garch11_filter(cx, n, eps, om, al, be, ga, v0, s2);
@@ -900,12 +963,21 @@ int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, double *par
         z[t] = eps[t] / sqrt(s2[t]);
         if (!isfinite(z[t])) z[t] = 0.0;
     }
-    free(eps);
     mz = mean_c(n, z);
     sz = sqrt(var_c(n, z, mz));
     if (sz > 0.0) for (t = 0; t < n; t++) z[t] = (z[t] - mz) / sz;
-    pers = al + be + ga / 2.0;
+    /* seit 1.6.7 (GJR): Anteil kappa = mean(z^2 1{z < 0}) der gezogenen Residuen statt 1/2 in Persistenz und
+       Startvarianz (bis 1.6.6 alpha + gamma/2 + beta; bei schiefen Residuen begannen die Pfade zu ruhig) */
+    {
+        double kappa = 0.5;
+        if (gjr && ga != 0.0) {
+            for (t = 0; t < n; t++) eps[t] = z[t] < 0.0 ? z[t] * z[t] : 0.0;
+            kappa = slc_mean(n, eps);
+        }
+        pers = al + be + (ga == 0.0 ? 0.0 : kappa * ga);
+    }
+    free(eps);
     *persistence = pers;
-    *s2_init = pers < 0.9999 ? om / (1.0 - pers) : sv;
+    *s2_init = *method == SL_GARCH_RAND ? sv : (pers < GARCH_PERS_MAX ? om / (1.0 - pers) : sv);
     return SL_OK;
 }

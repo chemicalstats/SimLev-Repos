@@ -41,9 +41,15 @@ enum { SL_COP_LOGC = 0, SL_COP_H1 = 1, SL_COP_H2 = 2, SL_COP_HINV1 = 3, SL_COP_H
 /* Kriterium der Auswahl */
 enum { SL_COP_AIC = 0, SL_COP_BIC = 1 };
 
-/* Felder eines Anpassungsergebnisses (sl_cop_fit, sl_cop_select je Kandidat) */
+/* Felder eines Anpassungsergebnisses (sl_cop_fit, sl_cop_select je Kandidat). SL_COP_R_EDGE ist ein Bitfeld (als
+ * double): Bit 0 = erster Parameter im letzten Promille des Suchbereichs zur starken Abhängigkeit (Randhinweis); Bit 1
+ * (seit 1.6.7) = zweiter Parameter am unteren Rand (t: nu an 2; Tawn: psi an 0,05) */
 enum { SL_COP_R_PAR1 = 0, SL_COP_R_PAR2 = 1, SL_COP_R_NLL = 2, SL_COP_R_K = 3, SL_COP_R_AIC = 4, SL_COP_R_BIC = 5,
        SL_COP_R_EDGE = 6, SL_COP_R_FLAG = 7, SL_COP_R_LEN = 8 };
+
+/* Schalter der Anpassung (opt, Bitfeld). SL_COP_FIT_ZEIGEN: Güte an den gezeigten Parametern – bei t mit gefundenem
+ * nu > 500 (auch Inf) gelten nll, AIC und BIC für (rho, 500) (Summe wie sl_cop_loglik), sonst für das gefundene nu */
+enum { SL_COP_FIT_ZEIGEN = 1 };
 
 #define SL_COP_UMIN 1e-10
 
@@ -56,8 +62,8 @@ int sl_cop_valid(int fam, int rot, const double *par) SL_NOTHROW;
  * (Familie, Rotation, Parameter, what), SL_ENOMEM. */
 int sl_cop_eval(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v, int what,
                 int nthreads, double *out, int *flag) SL_NOTHROW;
-/* Summe der Log-Dichte (sl_r_sum); nicht endlich: -1e10 (wie copula_fit). Frank mit |theta| < 1e-8 und
- * Unabhängigkeit: 0. */
+/* Summe der Log-Dichte (sl_r_sum); nicht endlich und Parameter außerhalb des gültigen Bereichs: -1e10 (wie .cop_ll bis
+ * 1.6.6). Frank mit |theta| < 1e-8 und Unabhängigkeit: 0. Fehler SL_EARG nur bei ungültiger Familie oder Rotation. */
 int sl_cop_loglik(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v,
                   int nthreads, double *ll) SL_NOTHROW;
 
@@ -71,9 +77,11 @@ int sl_cop_tau_par(sl_ctx *cx, int fam, int rot, double tau, const double *par, 
 int sl_cop_tail(sl_ctx *cx, int fam, int rot, const double *par, double *lam) SL_NOTHROW;
 
 /* Pseudo-ML einer Familie auf (u, v) (n >= 1): res mit SL_COP_R_LEN Werten (par2 = NaN bei einem Parameter; AIC und BIC
- * mit n); Gauß, t, Clayton, Gumbel, Frank wie copula_fit bis 1.6.5 (gleiche Bits), Joe und Galambos mit Brent fmin,
- * Tawn mit projiziertem BFGS (zwei Starts aus der Gumbel-Anpassung derselben Rotation) */
-int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const double *v, int nthreads,
+ * mit n); Gauß, t, Clayton, Gumbel, Frank mit Brent bzw. der Profil-Likelihood (seit 1.6.7 der Rechenweg von
+ * copula_fit für alle Familien; Bit für Bit wie die Sprachfassungen bis 1.6.6), Joe und Galambos mit Brent fmin, Tawn
+ * mit projiziertem BFGS (zwei Starts aus der Gumbel-Anpassung derselben Rotation); opt: Schalter SL_COP_FIT_* (0 =
+ * Güte am gefundenen Punkt) */
+int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u, const double *v, int nthreads,
                double *res) SL_NOTHROW;
 /* Auswahl unter nc Kandidaten (fam, rot): res nc x SL_COP_R_LEN zeilenweise (Kandidat i ab res + i * SL_COP_R_LEN),
  * best = Index (0-basiert) des kleinsten Kriteriums; Gleichstand: der frühere Kandidat. Unabhängigkeit (fam 0) hat

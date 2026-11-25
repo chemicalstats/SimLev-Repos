@@ -30,8 +30,7 @@ Abbildung der Python-Eingaben auf R-Typen
 ==============================  ======================================
 Python                          R
 ==============================  ======================================
-``float``, float-Array          double (:data:`NA_REAL` = ``NA``,
-                                jedes andere ``nan`` = ``NaN``)
+``float``, float-Array          double (jedes ``nan`` = ``NA``)
 ``int``, Ganzzahl-Array         integer
 ``bool``, bool-Array,           logical (``None`` = ``NA``)
 object-Array aus bool/None
@@ -57,6 +56,7 @@ Alle ``print_*``-Funktionen liefern den Text, den R mit
 abschließenden Zeilenumbruch).
 """
 from __future__ import annotations
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import bisect
 import datetime as _dt
@@ -115,7 +115,7 @@ def _r_as_int1(v):
             return None
         f, end = r_strtod(v, 0)
         if end == 0 or v[end:].strip(ws):
-            warnings.warn("NAs introduced by coercion")
+            _sw.warn("NAs introduced by coercion")
             return None
         v = f
     try:
@@ -125,7 +125,7 @@ def _r_as_int1(v):
     if math.isnan(f):
         return None
     if not abs(f) < 2147483648.0 or math.trunc(f) == -2147483648:
-        warnings.warn("NAs introduced by coercion to integer range")
+        _sw.warn("NAs introduced by coercion to integer range")
         return None
     return int(math.trunc(f))
 
@@ -239,24 +239,20 @@ def _digits_secs():
 
 # ── NA / NaN ────────────────────────────────────────────────────────────────
 
-# R's ``NA_real_`` (NaN mit der Nutzlast 1954) ist zentral in ``rnum`` definiert.
-# R's ``NaN`` ist ein gewöhnliches ``nan``: wie in R gilt jedes NaN ohne die
-# NA-Nutzlast als NaN.
+# Ein Zustand „fehlend“: jedes ``nan`` gilt als NA und wird als ``NA`` geschrieben (bis 1.6.6 R's NaN ohne die
+# NA-Nutzlast getrennt).
 from .rnum import NA_REAL, r_string_to_real  # noqa: E402
 from .. import _ext  # noqa: E402
 
 
 def _is_rnan(x):
-    """True für R's ``NaN`` (NaN ohne die NA-Nutzlast 1954), wie ``ISNAN(x) && !R_IsNA(x)``."""
-    if x == x:
-        return False
-    return (struct.unpack("<Q", struct.pack("<d", x))[0] & 0xFFFFFFFF) != 1954
+    """R's ``NaN`` getrennt von NA: seit dem einen Zustand „fehlend“ nie (jedes nan ist NA)."""
+    return False
 
 
 def _nan_mask(a):
-    """Maske der NaN-Werte, die nicht NA sind (R's ``NaN``)."""
-    a = np.ascontiguousarray(a, dtype=np.float64)
-    return np.isnan(a) & ((a.view(np.uint64) & np.uint64(0xFFFFFFFF)) != np.uint64(1954))
+    """Maske der NaN-Werte, die nicht NA sind: seit dem einen Zustand „fehlend“ leer."""
+    return np.zeros(np.shape(np.ravel(a)), dtype=bool)
 
 
 # ── R-Vektoren ──────────────────────────────────────────────────────────────
@@ -523,7 +519,7 @@ def _coerce0(v, type):
                 warn = warn or bad
             if warn:
                 import warnings
-                warnings.warn("NAs introduced by coercion")
+                _sw.warn("NAs introduced by coercion")
             return _V("double", np.array(f, np.float64), np.array(na, bool), np.array(nan, bool), names=v.names)
     if type == "integer":
         if v.type == "double":
@@ -531,7 +527,7 @@ def _coerce0(v, type):
             big = np.isfinite(v.v) & (np.abs(v.v) >= 2147483648.0)
             if (big | np.isinf(v.v)).any():
                 import warnings
-                warnings.warn("NAs introduced by coercion to integer range")
+                _sw.warn("NAs introduced by coercion to integer range")
             na = na | big
             iv = np.zeros(len(v), np.int64)
             ok = ~na
@@ -1251,7 +1247,7 @@ def _format_zeros(x, zero_print, replace=False):
     nz = len(zero_print)
     if not replace and any(len(x[i]) < nz for i in i0):
         import warnings
-        warnings.warn("'zero.print' is truncated to fit into formatted zeros; consider 'replace=TRUE'")
+        _sw.warn("'zero.print' is truncated to fit into formatted zeros; consider 'replace=TRUE'")
     for i in i0:
         s = x[i]
         if replace:
@@ -1299,7 +1295,7 @@ def _pretty_num_chr(x, big_mark="", big_interval=3, small_mark="", small_interva
     n_mark = big_mark == "" and small_mark == "" and (not_char or decimal_mark == input_d_mark)
     if big_mark == decimal_mark and big_mark != "":
         import warnings
-        warnings.warn("'big.mark' and 'decimal.mark' are both '%s', which could be confusing" % big_mark)
+        _sw.warn("'big.mark' and 'decimal.mark' are both '%s', which could be confusing" % big_mark)
     n_zero = zero_print is None and not drop0trailing
     if n_mark and n_zero:
         return x
@@ -1429,7 +1425,7 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
     if mode == "character" or format == "s":
         if mode != "character":
             import warnings
-            warnings.warn('coercing argument to "character" for format="s"')
+            _sw.warn('coercing argument to "character" for format="s"')
         strs = _as_character_list(v)
         return _out(format_char(strs, width, flag), v)
     if format is None:
@@ -1469,7 +1465,7 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
         max_digits = 50 if format != "f" else 324
         if digits > max_digits:
             import warnings
-            warnings.warn("'digits' reduced to %d" % max_digits)
+            _sw.warn("'digits' reduced to %d" % max_digits)
             digits = max_digits
     if width is None:
         width = digits + 1
@@ -1482,7 +1478,7 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
     # Absturz bzw. leerer Text
     if _r_as_int1(width) is None:
         import warnings
-        warnings.warn("NAs introduced by coercion to integer range")
+        _sw.warn("NAs introduced by coercion to integer range")
         raise ValueError("cannot allocate memory block of size 16777216 Tb")
     # i.strlen
     istrlen = []
@@ -1559,11 +1555,11 @@ def _sprintf_warn(nunused, nfmt, f0):
     if nfmt == 1:
         f0 = "NA" if f0 is None else f0
         if nunused == 1:
-            warnings.warn("one argument not used by format '%s'" % f0)
+            _sw.warn("one argument not used by format '%s'" % f0)
         else:
-            warnings.warn("%d arguments not used by format '%s'" % (nunused, f0))
+            _sw.warn("%d arguments not used by format '%s'" % (nunused, f0))
     else:
-        warnings.warn("one argument not used by format" if nunused == 1 else "%d arguments not used by format" % nunused)
+        _sw.warn("one argument not used by format" if nunused == 1 else "%d arguments not used by format" % nunused)
 
 
 def sprintf(fmt, *args):

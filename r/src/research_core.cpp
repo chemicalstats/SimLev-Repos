@@ -11,7 +11,6 @@
 //
 //   .proj_box_simplex   exakte Projektion auf {w : sum w = 1, lo <= w <= hi}
 //   .qp_box_simplex     min 0.5 w'Qw + c'w auf dem beschraenkten Simplex
-//   .qp_max_ratio       groesster Quotient (m'w - rf) / sqrt(w'Qw) (seit 1.6.6)
 //   .min_cvar_core      minimaler CVaR
 //   .min_cdar_core      minimaler Conditional Drawdown at Risk
 //   .quantile_reg_core  lineare Quantilsregression
@@ -25,14 +24,21 @@
 //   .roll_cov_core      rollierende Kovarianz
 //   C_roll_max_core     rollierendes Maximum (seit 1.6.3; ohne R-Huelle, .Call direkt)
 //   .research_vec       Hilfskerne seit 1.6.5 (simlev::research_vec: erwartetes Maximum, harmonische Summe,
-//                       Risikozustand, expandierender Median, Drawdown-Polster)
+//                       Risikozustand, expandierender Median, Drawdown-Polster; seit 1.6.7 die Statistik-Helfer)
+//   C_sharpe_delta, C_sharpe_boot, C_reality_check, C_tail_reg_boot  (seit 1.6.7; ohne R-Huelle, .Call direkt bzw. ueber
+//                       .sl_draw) sharpe_test, overfit_reality_check und der Bootstrap von tail_regression
+//   C_opt_weights, C_frontier  (seit 1.6.7; .Call direkt) Gewichte von .opt_core und die Effizienzgrenze von
+//                       portfolio_frontier (bis 1.6.6 .qp_max_ratio und je Programm ein Aufruf von .qp_box_simplex)
+//   C_wf_windows, C_wf_series  (seit 1.6.7; .Call direkt) Fenster, Reihen und Zusammenfassung von overfit_walk_forward
 //
-// Alle Kerne ziehen keine Zufallszahlen.
+// Zufallszahlen ziehen nur C_sharpe_boot, C_reality_check und C_tail_reg_boot (seit 1.6.7), aus dem uebergebenen
+// Zustand raw(32).
 
 #include "simlev_capi.h"
 #include "research_core_impl.h"
 #include "wrapper_core_impl.h"
 #include <vector>
+#include <cstring>
 
 // seit 1.6.4: Laengen wie die Python-Huelle pruefen (bis 1.6.3 las der Kern bei zu kurzen Feldern dahinter)
 static void need_len(R_xlen_t got, R_xlen_t want, const char* fn, const char* what) {
@@ -77,22 +83,6 @@ extern "C" SEXP C_qp_box_simplex(SEXP s_Q, SEXP s_cvec, SEXP s_lo, SEXP s_hi, SE
     need_len(cvec.size(), Q.ncol(), fn, "cvec"); need_len(lo.size(), Q.ncol(), fn, "lo");
     need_len(hi.size(), Q.ncol(), fn, "hi"); need_len(w0.size(), Q.ncol(), fn, "w0");
     return simlev::qp_box_simplex(Q, cvec, lo, hi, w0, L, maxit, tol);
-  });
-}
-
-// seit 1.6.6: max_sharpe/max_diversification als ein quadratisches Programm (NA, wenn nicht loesbar)
-extern "C" SEXP C_qp_max_ratio(SEXP s_Q, SEXP s_m, SEXP s_rf, SEXP s_lo, SEXP s_hi) {
-  return sl::call([&]() {
-    sl::NumMat Q = sl::num_mat(s_Q);
-    sl::NumVec m = sl::num_vec(s_m);
-    double rf = sl::as_double(s_rf);
-    sl::NumVec lo = sl::num_vec(s_lo);
-    sl::NumVec hi = sl::num_vec(s_hi);
-    const char* fn = "qp_max_ratio";
-    if (Q.nrow() < Q.ncol()) sl::stop("%s: 'Q' braucht mindestens so viele Zeilen wie Spalten.", fn);
-    need_len(m.size(), Q.ncol(), fn, "m"); need_len(lo.size(), Q.ncol(), fn, "lo");
-    need_len(hi.size(), Q.ncol(), fn, "hi");
-    return simlev::qp_max_ratio(Q, m, rf, lo, hi);
   });
 }
 
@@ -156,12 +146,12 @@ extern "C" SEXP C_hmm_em_core(SEXP s_X, SEXP s_k, SEXP s_mu, SEXP s_S, SEXP s_A,
     sl::NumVec S = sl::new_num(S0.size()), p0 = sl::new_num(k);
     std::copy(mu0.begin(), mu0.end(), mu.ptr); std::copy(S0.begin(), S0.end(), S.ptr); std::copy(A0.begin(), A0.end(), A.ptr);
     double ll = 0.0;
-    int iter = 0;
+    int iter = 0, abbruch = 0;
     if (simlev::hmm_em(Tn, d, k, X.ptr, mu.ptr, S.ptr, A.ptr, p0.ptr, sl::as_int(s_n), sl::as_double(s_tol), ridge.ptr,
-                       &ll, filt.ptr, smooth.ptr, lB.ptr, &iter))
+                       &ll, filt.ptr, smooth.ptr, lB.ptr, &iter, &abbruch))
       return R_NilValue;
     return sl::named_list("mu", mu, "S", S, "A", A, "p0", p0, "ll", ll, "filtered", filt, "smoothed", smooth, "lB", lB,
-                          "iter", iter);
+                          "iter", iter, "abbruch", abbruch);
   });
 }
 
@@ -277,17 +267,320 @@ extern "C" SEXP C_roll_cov_core(SEXP s_x, SEXP s_y, SEXP s_n) {
   });
 }
 
-// Hilfskerne seit 1.6.5 (simlev::research_vec): op, x, par (double), nout -> double-Vektor der Laenge nout
+// Hilfskerne seit 1.6.5 (simlev::research_vec): op, x, par (double), nout -> double-Vektor der Laenge nout; seit 1.6.7
+// gibt der Kern Warnungen der Verteilungsbausteine im Kontext zurueck (Ausgabe danach wie finish in huelle_r.h)
 extern "C" SEXP C_research_vec(SEXP s_op, SEXP s_x, SEXP s_par, SEXP s_nout) {
-  return sl::call([&]() -> SEXP {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
     sl::NumVec x = sl::num_vec(s_x), par = sl::num_vec(s_par);
     const int op = sl::as_int(s_op);
     const double nd = sl::as_double(s_nout);
     if (!(nd >= 0) || nd > 4.5e15) sl::stop("research_vec: nout ungueltig");
     const R_xlen_t nout = (R_xlen_t) nd;
     sl::NumVec out = sl::new_num(nout);
-    if (!simlev::research_vec(op, (int64_t) x.size(), x.ptr, (int64_t) par.size(), par.ptr, (int64_t) nout, out.ptr))
+    if (!simlev::research_vec(op, (int64_t) x.size(), x.ptr, (int64_t) par.size(), par.ptr, (int64_t) nout, out.ptr, &cx))
       sl::stop("research_vec: Abmessungen passen nicht (op %d)", op);
     return out.sexp;
   });
+  if (cx.n_warn) {
+    PROTECT(res);
+    for (int i = 0; i < cx.n_warn; i++) Rf_warningcall(R_NilValue, "%s", cx.warn[i]);
+    UNPROTECT(1);
+  }
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// Seit 1.6.7: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression (research_core_impl.h).
+// Zufallszustand raw(32) wie die slc-Huellen (huelle_r.h): Rechnung auf einer Kopie, Rueckgabe list(Ergebnis, Zustand)
+// nur bei Erfolg (R-Seite .sl_draw). Warnungen des Kontexts nach der Rechnung wie C_research_vec.
+// ---------------------------------------------------------------------------
+
+static void rng_get(SEXP s, sl_rng* r) {
+  if (TYPEOF(s) != RAWSXP || XLENGTH(s) != 32) sl::stop("interner Fehler: Zufallszustand muss raw(32) sein");
+  std::memcpy(r->s, RAW(s), 32);
+}
+static SEXP rng_pair(SEXP a, const sl_rng* r) {
+  SEXP st = sl::alloc(RAWSXP, 32);
+  std::memcpy(RAW(st), r->s, 32);
+  SEXP out = sl::alloc(VECSXP, 2);
+  SET_VECTOR_ELT(out, 0, a);
+  SET_VECTOR_ELT(out, 1, st);
+  return out;
+}
+static SEXP warn_ctx(SEXP res, const sl_ctx& cx) {
+  if (cx.n_warn) {
+    PROTECT(res);
+    for (int i = 0; i < cx.n_warn; i++) Rf_warningcall(R_NilValue, "%s", cx.warn[i]);
+    UNPROTECT(1);
+  }
+  return res;
+}
+
+// sharpe_test bis vor die Ziehungen: ra, rb (T), day (gemeinsame Perioden-Enddaten, sonst numeric(0)), par = (ppy oder NA,
+// method 0/1, stud, kern 1/2, prew, block oder NA, regel, ident) -> list(out 9, aux 4, block, fertig, code, flags)
+extern "C" SEXP C_sharpe_delta(SEXP s_ra, SEXP s_rb, SEXP s_day, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl::NumVec ra = sl::num_vec(s_ra), rb = sl::num_vec(s_rb), day = sl::num_vec(s_day), par = sl::num_vec(s_par);
+    if (rb.size() != ra.size() || par.size() != 8) sl::stop("sharpe_delta: Abmessungen passen nicht");
+    sl::NumVec out = sl::new_num(9), aux = sl::new_num(4);
+    double blk = 0.0;
+    int fertig = 0, code = 0, flags = 0;
+    if (!simlev::sharpe_delta((int64_t) ra.size(), ra.ptr, rb.ptr, (int64_t) day.size(), day.ptr, par[0], (int) par[1],
+                              (int) par[2], (int) par[3], (int) par[4], par[5], (int) par[6], (int) par[7], out.ptr, aux.ptr,
+                              &blk, &fertig, &code, &flags, &cx))
+      sl::stop("interner Fehler: sharpe_delta");
+    return sl::named_list("out", out, "aux", aux, "block", blk, "fertig", fertig, "code", code, "flags", flags);
+  });
+  return warn_ctx(res, cx);
+}
+
+// planning_goal, Vorwaertssimulation (seit 1.6.7, simlev::goal_forward): state, R (S x K), grid (ng), cf (horizon), policy
+// (horizon x ng, ganzzahlig), par = (start, goal, wmin, n_sim, p_dp) -> list(list(terminal, choice (horizon x n_sim,
+// ganzzahlig), success (logisch), kz (p_sim, se, tol), warn), Zustand)
+extern "C" SEXP C_goal_forward(SEXP state, SEXP s_R, SEXP s_grid, SEXP s_cf, SEXP s_pol, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl_rng r;
+    rng_get(state, &r);
+    sl::NumMat R = sl::num_mat(s_R);
+    sl::NumVec grid = sl::num_vec(s_grid), cf = sl::num_vec(s_cf), par = sl::num_vec(s_par);
+    sl::IntVec pol = sl::int_vec(s_pol);
+    const int64_t S = R.nrow(), K = R.ncol(), ng = grid.size(), h = cf.size();
+    if (par.size() != 5 || !(par[3] >= 1) || pol.size() != (R_xlen_t) (h * ng)) sl::stop("goal_forward: Abmessungen passen nicht");
+    const int64_t n_sim = (int64_t) par[3];
+    sl::NumVec term = sl::new_num((R_xlen_t) n_sim), kz = sl::new_num(3);
+    SEXP ch = sl::alloc(INTSXP, (R_xlen_t) (h * n_sim));
+    SEXP su = sl::alloc(LGLSXP, (R_xlen_t) n_sim);
+    sl::rcall([&]() {
+      SEXP dim = PROTECT(Rf_allocVector(INTSXP, 2));
+      INTEGER(dim)[0] = (int) h;
+      INTEGER(dim)[1] = (int) n_sim;
+      Rf_setAttrib(ch, R_DimSymbol, dim);
+      UNPROTECT(1);
+      return R_NilValue;
+    });
+    int warn = 0;
+    if (!simlev::goal_forward(S, K, R.ptr, ng, grid.ptr, h, cf.ptr, pol.ptr, par[0], par[1], par[2], n_sim, par[4], &r,
+                              term.ptr, INTEGER(ch), LOGICAL(su), kz.ptr, &warn, &cx))
+      sl::stop("interner Fehler: goal_forward%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    return rng_pair(sl::named_list("terminal", term, "choice", ch, "success", su, "kz", kz, "warn", warn), &r);
+  });
+  return warn_ctx(res, cx);
+}
+
+// sharpe_test, Wiederholungen: state, ra, rb, par = (stud, block, B, regel, d0, se, z, ppy) -> list(list(out 9, n_bad), Zustand)
+extern "C" SEXP C_sharpe_boot(SEXP state, SEXP s_ra, SEXP s_rb, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl_rng r;
+    rng_get(state, &r);
+    sl::NumVec ra = sl::num_vec(s_ra), rb = sl::num_vec(s_rb), par = sl::num_vec(s_par);
+    if (rb.size() != ra.size() || par.size() != 8 || !(par[2] >= 0)) sl::stop("sharpe_boot: Abmessungen passen nicht");
+    sl::NumVec out = sl::new_num(9);
+    int64_t nbad = 0;
+    if (!simlev::sharpe_boot((int64_t) ra.size(), ra.ptr, rb.ptr, (int) par[0], par[1], (int64_t) par[2], par.ptr + 4,
+                             (int) par[3], &r, out.ptr, &nbad, &cx))
+      sl::stop("interner Fehler: sharpe_boot%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    return rng_pair(sl::named_list("out", out, "n_bad", (double) nbad), &r);
+  });
+  return warn_ctx(res, cx);
+}
+
+// overfit_reality_check: state, R (T x K), b (T), par = (block oder NA, B) -> list(list(fbar, p 4, best, block), Zustand)
+extern "C" SEXP C_reality_check(SEXP state, SEXP s_R, SEXP s_b, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl_rng r;
+    rng_get(state, &r);
+    sl::NumMat R = sl::num_mat(s_R);
+    sl::NumVec b = sl::num_vec(s_b), par = sl::num_vec(s_par);
+    if (b.size() != R.nrow() || par.size() != 2 || !(par[1] >= 0)) sl::stop("reality_check: Abmessungen passen nicht");
+    sl::NumVec fbar = sl::new_num(R.ncol()), p = sl::new_num(4);
+    int32_t best = 0;
+    double blk = 0.0;
+    if (!simlev::reality_check(R.nrow(), R.ncol(), R.begin(), b.ptr, par[0], (int64_t) par[1], &r, fbar.ptr, p.ptr, &best,
+                               &blk, &cx))
+      sl::stop("interner Fehler: reality_check%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    return rng_pair(sl::named_list("fbar", fbar, "p", p, "best", (int) best, "block", blk), &r);
+  });
+  return warn_ctx(res, cx);
+}
+
+// tail_regression, Bootstrap: state, y (n), X1 (n x p, erste Spalte 1), tau (nq), est (p x nq), par = (block, B)
+// -> list(list(se, lo, hi (je p * nq), n_failed), Zustand)
+extern "C" SEXP C_tail_reg_boot(SEXP state, SEXP s_y, SEXP s_X1, SEXP s_tau, SEXP s_est, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl_rng r;
+    rng_get(state, &r);
+    sl::NumMat X1 = sl::num_mat(s_X1);
+    sl::NumVec y = sl::num_vec(s_y), tau = sl::num_vec(s_tau), est = sl::num_vec(s_est), par = sl::num_vec(s_par);
+    const int64_t n = X1.nrow(), p = X1.ncol(), nq = (int64_t) tau.size();
+    if ((int64_t) y.size() != n || (int64_t) est.size() != p * nq || par.size() != 2 || !(par[1] >= 0))
+      sl::stop("tail_reg_boot: Abmessungen passen nicht");
+    sl::NumVec se = sl::new_num(p * nq), lo = sl::new_num(p * nq), hi = sl::new_num(p * nq);
+    int64_t nf = 0;
+    if (!simlev::tail_reg_boot(n, p, y.ptr, X1.begin(), nq, tau.ptr, est.ptr, par[0], (int64_t) par[1], &r, se.ptr, lo.ptr,
+                               hi.ptr, &nf, &cx))
+      sl::stop("interner Fehler: tail_reg_boot%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    return rng_pair(sl::named_list("se", se, "lo", lo, "hi", hi, "n_failed", (double) nf), &r);
+  });
+  return warn_ctx(res, cx);
+}
+
+// tail_covar, Bootstrap (seit 1.6.7): state, ys (n), Xa (n x na), M (n x m oder 0 Spalten), par = (q, block, B)
+// -> list(list(out (7 je Anlage)), Zustand)
+extern "C" SEXP C_tail_covar_boot(SEXP state, SEXP s_ys, SEXP s_Xa, SEXP s_M, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl_rng r;
+    rng_get(state, &r);
+    sl::NumMat Xa = sl::num_mat(s_Xa), M = sl::num_mat(s_M);
+    sl::NumVec ys = sl::num_vec(s_ys), par = sl::num_vec(s_par);
+    const int64_t n = Xa.nrow(), na = Xa.ncol(), m = M.ncol();
+    if ((int64_t) ys.size() != n || M.nrow() != n || par.size() != 3 || !(par[2] >= 1))
+      sl::stop("tail_covar_boot: Abmessungen passen nicht");
+    sl::NumVec out = sl::new_num(7 * na);
+    if (!simlev::covar_boot(n, na, m, ys.ptr, Xa.begin(), M.begin(), par[0], par[1], (int64_t) par[2], &r, out.ptr, &cx))
+      sl::stop("interner Fehler: tail_covar_boot%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    return rng_pair(sl::named_list("out", out), &r);
+  });
+  return warn_ctx(res, cx);
+}
+
+// .opt_core ab fertiger Kovarianz (seit 1.6.7): R (T x N), S (N x N), mu (N in Prozent oder NULL), lo, hi (N), budget (N
+// oder NULL), par = (ppy, method 1..10, risk_free, risk_aversion, alpha, coarse, regel)
+// -> list(w, code, warn (8 Zaehler), info, msg)
+extern "C" SEXP C_opt_weights(SEXP s_R, SEXP s_S, SEXP s_mu, SEXP s_lo, SEXP s_hi, SEXP s_budget, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  return sl::call([&]() -> SEXP {
+    sl::NumMat R = sl::num_mat(s_R), S = sl::num_mat(s_S);
+    sl::NumVec lo = sl::num_vec(s_lo), hi = sl::num_vec(s_hi), par = sl::num_vec(s_par);
+    const int N = S.ncol();
+    if (S.nrow() != N || R.ncol() != N || lo.size() != N || hi.size() != N || par.size() != 7)
+      sl::stop("opt_weights: Abmessungen passen nicht");
+    const double* mu = nullptr;
+    const double* bu = nullptr;
+    sl::NumVec muv, buv;
+    if (!Rf_isNull(s_mu)) { muv = sl::num_vec(s_mu); if (muv.size() != N) sl::stop("opt_weights: Abmessungen passen nicht"); mu = muv.ptr; }
+    if (!Rf_isNull(s_budget)) { buv = sl::num_vec(s_budget); if (buv.size() != N) sl::stop("opt_weights: Abmessungen passen nicht"); bu = buv.ptr; }
+    sl::NumVec w = sl::new_num(N), warn = sl::new_num(8);
+    int64_t nw[8];
+    int code = 0, info = 0;
+    if (!simlev::opt_weights(R.nrow(), N, R.begin(), S.begin(), par[0], mu, (int) par[1], lo.ptr, hi.ptr, par[2], par[3], bu,
+                             par[4], (int) par[5], (int) par[6], w.ptr, &code, nw, &info, &cx))
+      sl::stop("interner Fehler: opt_weights%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    for (int i = 0; i < 8; ++i) warn.ptr[i] = (double) nw[i];
+    return sl::named_list("w", w, "code", code, "warn", warn, "info", info, "msg", code == 4 ? cx.msg : "");
+  });
+}
+
+// portfolio_frontier ab S (seit 1.6.7): R (T x N), S (N x N), lo, hi (N), par = (ppy, n, risk_free)
+// -> list(W (n x N), ret, vol, sharpe, keep (0/1), m, avol, nneg, code, msg)
+extern "C" SEXP C_frontier(SEXP s_R, SEXP s_S, SEXP s_lo, SEXP s_hi, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  return sl::call([&]() -> SEXP {
+    sl::NumMat R = sl::num_mat(s_R), S = sl::num_mat(s_S);
+    sl::NumVec lo = sl::num_vec(s_lo), hi = sl::num_vec(s_hi), par = sl::num_vec(s_par);
+    const int N = S.ncol();
+    if (S.nrow() != N || R.ncol() != N || lo.size() != N || hi.size() != N || par.size() != 3 || !(par[1] >= 0) ||
+        par[1] > INT_MAX)
+      sl::stop("frontier: Abmessungen passen nicht");
+    const int n = (int) par[1];
+    sl::NumMat W = sl::new_mat(n, N);
+    sl::NumVec ret = sl::new_num(n), vol = sl::new_num(n), sh = sl::new_num(n), m = sl::new_num(N), av = sl::new_num(N);
+    std::vector<unsigned char> keep((size_t) n);
+    int64_t nneg = 0;
+    int code = 0;
+    if (!simlev::frontier(R.nrow(), N, R.begin(), S.begin(), par[0], lo.ptr, hi.ptr, n, par[2], W.begin(), ret.ptr, vol.ptr,
+                          sh.ptr, keep.data(), m.ptr, av.ptr, &nneg, &code, &cx))
+      sl::stop("interner Fehler: frontier%s%s", cx.msg[0] ? ": " : "", cx.msg);
+    std::vector<int> kv(keep.begin(), keep.end());
+    return sl::named_list("W", W, "ret", ret, "vol", vol, "sharpe", sh, "keep", kv, "m", m, "avol", av, "nneg", (double) nneg,
+                          "code", code, "msg", code == 4 ? cx.msg : "");
+  });
+}
+
+// overfit_walk_forward, Fenster (seit 1.6.7, simlev::wf_windows; zaehlen und fuellen in einem Aufruf): R (n x N), day (n),
+// cols (N, ganzzahlig), nb_ptr (nres + 1) und nb_idx oder NULL, par = (train, test, step, anchored, metric, corr, nres,
+// tol, regel, art) -> list(rows (nw x 3), sel, val (nw x 8), n_flat, n_val, tl (N, 0/1), code, wo)
+extern "C" SEXP C_wf_windows(SEXP s_R, SEXP s_day, SEXP s_cols, SEXP s_ptr, SEXP s_idx, SEXP s_par) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl::NumMat R = sl::num_mat(s_R);
+    sl::NumVec day = sl::num_vec(s_day), par = sl::num_vec(s_par);
+    sl::IntVec cols = sl::int_vec(s_cols);
+    const int64_t n = R.nrow(), N = R.ncol();
+    if (day.size() != n || cols.size() != N || par.size() != 10) sl::stop("wf_windows: Abmessungen passen nicht");
+    std::vector<int64_t> ptr;
+    const int32_t* idx = nullptr;
+    sl::IntVec iv;
+    if (!Rf_isNull(s_ptr)) {
+      sl::NumVec pv = sl::num_vec(s_ptr);
+      iv = sl::int_vec(s_idx);
+      if (pv.size() != (R_xlen_t) par[6] + 1) sl::stop("wf_windows: Abmessungen passen nicht");
+      ptr.assign(pv.begin(), pv.end());
+      if (ptr.back() > (int64_t) iv.size()) sl::stop("wf_windows: Abmessungen passen nicht");
+      idx = iv.ptr;
+    }
+    const int64_t* pp = ptr.empty() ? nullptr : ptr.data();
+    int64_t nw = 0, nf = 0, nv = 0, wo = 0;
+    int code = 0;
+    std::vector<unsigned char> tl((size_t) N);
+    auto kern = [&](int32_t* rows, int32_t* sel, double* val) {
+      return simlev::wf_windows(n, N, R.begin(), day.ptr, par[0], par[1], par[2], (int) par[3], (int) par[4], (int) par[5],
+                                (int64_t) par[6], cols.ptr, pp, idx, par[7], (int) par[8], (int) par[9], &nw, rows, sel, val,
+                                &nf, &nv, tl.data(), &code, &wo, &cx);
+    };
+    if (!kern(nullptr, nullptr, nullptr)) sl::stop("interner Fehler: wf_windows");
+    const int64_t cap = nw;
+    std::vector<int> rows((size_t) (3 * cap)), sel((size_t) cap);
+    sl::NumVec val = sl::new_num((R_xlen_t) (8 * cap));
+    if (cap > 0 && !kern(rows.data(), sel.data(), val.ptr)) sl::stop("interner Fehler: wf_windows");
+    if (cap == 0) nw = 0;
+    std::vector<int> tv(tl.begin(), tl.end());
+    return sl::named_list("rows", rows, "sel", sel, "val", val, "nw", (double) nw, "cap", (double) cap, "n_flat", (double) nf,
+                          "n_val", (double) nv, "tl", tv, "code", code, "wo", (double) wo);
+  });
+  return warn_ctx(res, cx);
+}
+
+// overfit_walk_forward, Reihen und Zusammenfassung (seit 1.6.7, simlev::wf_series): R (n x N), day (n), rows (nw x 3),
+// sel (nw), val (nw x 8) -> list(trow, series (m x 3 spaltenweise), hind, cagr (3), yrs, smry (5))
+extern "C" SEXP C_wf_series(SEXP s_R, SEXP s_day, SEXP s_rows, SEXP s_sel, SEXP s_val) {
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  SEXP res = sl::call([&]() -> SEXP {
+    sl::NumMat R = sl::num_mat(s_R);
+    sl::NumVec day = sl::num_vec(s_day), val = sl::num_vec(s_val);
+    sl::IntVec rows = sl::int_vec(s_rows), sel = sl::int_vec(s_sel);
+    const int64_t n = R.nrow(), N = R.ncol(), nw = sel.size();
+    if (day.size() != n || rows.size() != 3 * nw || val.size() != 8 * nw) sl::stop("wf_series: Abmessungen passen nicht");
+    std::vector<int32_t> trow((size_t) n);
+    std::vector<double> ser((size_t) (3 * n));
+    sl::NumVec cagr = sl::new_num(3), smry = sl::new_num(5);
+    int64_t m = 0;
+    int32_t h = 0;
+    double yrs = 0.0;
+    if (!simlev::wf_series(n, N, R.begin(), day.ptr, nw, rows.ptr, sel.ptr, val.ptr, &m, trow.data(), ser.data(), &h,
+                           cagr.ptr, &yrs, smry.ptr, &cx))
+      sl::stop("interner Fehler: wf_series");
+    std::vector<int> tr(trow.begin(), trow.begin() + m);
+    sl::NumVec se = sl::new_num((R_xlen_t) (3 * m));
+    for (int64_t i = 0; i < 3 * m; ++i) se.ptr[i] = ser[(size_t) i];
+    return sl::named_list("trow", tr, "series", se, "hind", (int) h, "cagr", cagr, "yrs", yrs, "smry", smry);
+  });
+  return warn_ctx(res, cx);
 }

@@ -67,12 +67,29 @@ function _lev_check(fn, data, index, rate, expense, spread)
         idx = OF._tofloat(SL.Backcast._fill_na(OF._tofloat(_col(data, String(index))), "locf"))
         bad = findfirst(z -> !(isfinite(z) && z > 0), idx)
         bad === nothing || SL.chk_stop("b2b.index_positiv", fn, String(index), bad)
-        rt = OF._tofloat(PS._vec(SL.Backcast._resolve_series(SL.chk_scalar(rate), data, "rate")))
-        miss = findfirst(isnan, rt)
+        # seit 1.6.7 ohne Rückwärtsfüllen: vor dem ersten Datum bzw. Wert des Zinses kein Wert (Reihe dort NA, Hinweis);
+        # danach keine Lücke (bis 1.6.6 galt davor der erste Wert)
+        rt = _lev_rate(data, rate)
+        k0 = findfirst(!isnan, rt)
+        k0 === nothing && SL.chk_stop("a.mm_luecke", fn, "rate", SimLev.fmt_date(Int(OF._days(dt[1]))))
+        miss = findnext(isnan, rt, k0)
         miss === nothing || SL.chk_stop("a.mm_luecke", fn, "rate", SimLev.fmt_date(Int(OF._days(dt[miss]))))
+        k0 > 1 && SL.Dependence.message(SL.chk_msg("kal.stufe_vor", fn, "rate", SimLev.fmt_date(Int(OF._days(dt[k0]))),
+                                                   SimLev.fmt_date(Int(OF._days(dt[1])))))
     end
     return index
 end
+
+# Zins als Einzelwert wie R `c(rate)`: ein benannter Vektor der Länge 1 (Datum => Zins) bleibt benannt und gilt erst
+# ab diesem Datum (davor NA, wie in R und Python)
+_lev_scalar(rate) = rate isa SL.RVector && rate.names !== nothing ? rate : SL.chk_scalar(rate)
+
+# Zins je Zeile ohne Rückwärtsfüllen (seit 1.6.7) und erste Zeile mit Zins (davor rechnet die Hebelreihe nicht)
+function _lev_rate(data, rate)
+    rt = OF._tofloat(PS._vec(SL.Backcast._resolve_series(_lev_scalar(rate), data, "rate"; vorher = false)))
+    return length(rt) == 1 && SL.nrow(data) != 1 ? fill(rt[1], SL.nrow(data)) : rt
+end
+_lev_k0(data, rate) = something(findfirst(!isnan, _lev_rate(data, rate)), 1)
 
 # Fehlgeschlagene Läufe der Studien (seit 1.6.5; R `.sens_failed`): alle fehlgeschlagen = Fehler,
 # sonst Warnung mit Anzahl und Meldungen
@@ -83,7 +100,8 @@ function _sens_failed(fn, err, n)
     nothing
 end
 # simulation() mit aufgelösten sim_args (Bausteine, Pfade; R: .sim_call)
-_sim(data, strategy, args) = OF._quiet(() -> SL._sim_call(data, strategy, args))
+# seit 1.6.7 ohne _quiet: Hinweise und Warnungen der Läufe sammelt DataPrep._lauf_sammeln (bis 1.6.6 verworfen)
+_sim(data, strategy, args) = SL._sim_call(data, strategy, args)
 
 "`table(errs)` als Text `<msg> (<n> x); ...` (Namen sortiert wie R, Kollation `RStats.str_collate`)."
 function _table_msg(errs)
@@ -160,7 +178,7 @@ diesem Abschnitt (`sensitivity_rebalancing()`, `sensitivity_leverage()`).
   Einheitenreihenfolge.
   Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
   `"auto"`, nimmt aber höchstens so viele Aufgaben (bis 1.6.4 immer so viele ohne Messung; höchstens Zahl der
-  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
   Ausgaben, die eigene Funktionen
   (etwa `metrics`) direkt mit `println` oder `print` schreiben, erscheinen bei mehreren Aufgaben in der Reihenfolge,
   in der die Einheiten fertig werden; Warnungen (`@warn`) und SimLevs eigene Meldungen erscheinen in
@@ -172,6 +190,10 @@ Tabelle (RFrame): Rasterspalten (Listen-Spalten als Text "a/b"), die Kennzahlen 
 `bootstrap_study_metrics()` z. B. `cagr` als Anteil; mit Sparplan geldgewichtet, XIRR) und, falls ein Lauf
 fehlschlug, eine Spalte `error` (Fehlermeldung, Kennzahlen dann `NA`); schlagen alle Läufe fehl, ein Fehler
 mit den Meldungen der Läufe. Bei `keep_results = true` Attribut `results` (Liste der `SimLevResult`).
+
+Warnungen und Hinweise der einzelnen Läufe (z. B. von `simulation()`) erscheinen seit 1.7.0 nach der Studie je Text
+einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“); die Warnungen stehen zusätzlich im Attribut `warnings`
+(Tabelle mit `warning` und `count`, `SimLev.attrs(x)["warnings"]`; fehlt ohne Warnung).
 
 # Beispiel
 ```julia
@@ -229,7 +251,9 @@ SimLev.@study function sensitivity_grid(data, strategy, grid; sim_args = nothing
         end
         return (m = PS._e2_pairs(metrics(res)), err = missing, res = keep_results ? res : nothing)
     end
-    out = SL.RParallel.par_lapply(1:SL.nrow(design), run, cores)
+    out = SL.RParallel.par_lapply(1:SL.nrow(design), i -> SL.DataPrep._lauf_sammeln(() -> run(i)), cores)
+    ww = SL.DataPrep._laeufe_ausgeben(out)
+    out = Any[o.v for o in out]
     okm = [o.m for o in out if o.m !== nothing]
     isempty(okm) && _sens_failed("sensitivity_grid", Any[o.err for o in out], length(out))   # Fehler (Tabelle seit 1.6.5)
     # seit 1.6.4 (wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
@@ -253,6 +277,7 @@ SimLev.@study function sensitivity_grid(data, strategy, grid; sim_args = nothing
     errs = Union{Missing,String}[o.err for o in out]
     all(ismissing, errs) || (tab["error"] = errs)
     keep_results && (SL.attrs(tab)["results"] = Any[o.res for o in out])
+    ww === nothing || (SL.attrs(tab)["warnings"] = ww)
     return tab
 end
 _addcol(tab::SL.RFrame, k, col, n) = SL.ncol(tab) == 0 ? SL.RFrame(k => col; nrow = n) : (tab[k] = col; tab)
@@ -277,8 +302,9 @@ Rebalancing-Sensitivität.
 Vergleicht Rebalancing-Frequenzen, Versatz vor dem Periodenende und Toleranzbänder (absolut oder relativ) für
 eine Strategie, wie die Rebalancing-Sensitivity von testfol.io. Jede Kombination aus `frequencies`, `offsets`
 und `bands` wird mit `simulation()` (`rebalance = rebalance_plan(...)`) gerechnet. Bänder werden an den
-Kalenderterminen der jeweiligen Frequenz geprüft. Termine, die nicht als Zeile in `data` vorkommen (bei
-Handelstagsdaten z. B. Wochenenden), entfallen.
+Kalenderterminen der jeweiligen Frequenz geprüft. Termine an Tagen ohne Handel (bei
+Handelstagsdaten z. B. Wochenenden) gelten wie in `simulation()` am nächsten Handelstag (am Monatsende am vorigen);
+handelt eine Anlage am Termin nicht, handelt sie an ihrem nächsten eigenen Handelstag.
 
 # Argumente
 - `data`, `strategy`: Wie in `simulation()`: Tabelle (RFrame) mit Spalte `date` und Kursspalten (Niveaus) bzw.
@@ -324,7 +350,7 @@ Handelstagsdaten z. B. Wochenenden), entfallen.
   Einheitenreihenfolge.
   Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
   `"auto"`, nimmt aber höchstens so viele Aufgaben (bis 1.6.4 immer so viele ohne Messung; höchstens Zahl der
-  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
   Ausgaben, die eigene Funktionen
   (etwa `metrics`) direkt mit `println` oder `print` schreiben, erscheinen bei mehreren Aufgaben in der Reihenfolge,
   in der die Einheiten fertig werden; Warnungen (`@warn`) und SimLevs eigene Meldungen erscheinen in
@@ -337,6 +363,10 @@ den Kennzahlen aus `metrics`; fehlgeschlagene Läufe fehlen (seit 1.6.5 mit eine
 Meldungen; schlagen alle fehl, ein Fehler). Attribut `kind = "rebalancing"`. Ausgabe und
 Grafik über `print()` und `plot()`. Mit Sparplan (`sim_args`) ist `cagr` geldgewichtet (XIRR); `print()` weist
 darauf hin.
+
+Warnungen und Hinweise der einzelnen Läufe (z. B. von `simulation()`) erscheinen seit 1.7.0 nach der Studie je Text
+einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“); die Warnungen stehen zusätzlich im Attribut `warnings`
+(Tabelle mit `warning` und `count`, `SimLev.attrs(x)["warnings"]`; fehlt ohne Warnung).
 
 # Beispiel
 ```julia
@@ -418,7 +448,9 @@ SimLev.@study function sensitivity_rebalancing(data, strategy; frequencies = not
         end
         return PS._e2_pairs(metrics(res))
     end
-    out = SL.RParallel.par_lapply(1:length(rows), run, cores)
+    out = SL.RParallel.par_lapply(1:length(rows), i -> SL.DataPrep._lauf_sammeln(() -> run(i)), cores)   # seit 1.6.7
+    ww = SL.DataPrep._laeufe_ausgeben(out)
+    out = Any[o.v for o in out]
     ok = [!(o isa AbstractString) for o in out]
     # seit 1.6.5 (b): einzelne fehlgeschlagene Läufe mit Warnung (bis 1.6.4 fehlten sie still)
     _sens_failed("sensitivity_rebalancing", Any[o for o in out if o isa AbstractString], length(out))
@@ -436,6 +468,7 @@ SimLev.@study function sensitivity_rebalancing(data, strategy; frequencies = not
         tab[k] = Float64[g[2][j] for g in good]
     end
     SL.attrs(tab)["kind"] = "rebalancing"
+    ww === nothing || (SL.attrs(tab)["warnings"] = ww)
     return tab
 end
 "Beschriftungsspalte: nur logische NA → logisch, sonst numerisch mit NA."
@@ -447,19 +480,13 @@ _lblcol(v) = all(_isna_lgl, v) ? Union{Missing,Bool}[missing for _ in v] : Float
 
 _num_str(x) = OF._as_chr(Float64(x))
 
-"`seq.Date(s, by = \"<k> <einheit>\", length.out = 2)[2]` (POSIXlt-Normalisierung)."
+"`seq.Date(s, by = \"<k> <einheit>\", length.out = 2)[2]` (POSIXlt-Normalisierung; seit 1.6.7 C-Kern `sl_kal_seq_month`)."
 function _seq_date_2nd(s::Date, by::AbstractString)
     parts = split(by, " ")
     unit = parts[end]
     k = length(parts) > 1 ? trunc(Int, parse(Float64, parts[1])) : 1
-    y, m, d = Dates.yearmonthday(s)
-    if startswith(unit, "year")
-        y2, m2 = y + k, m
-    else
-        tot = (m - 1) + k
-        y2, m2 = y + fld(tot, 12), mod(tot, 12) + 1
-    end
-    return Date(y2, m2, 1) + Day(d - 1)
+    z = SimLev.SLib.kal_seq_month([SimLev.DataPrep._day_of(s)], k, startswith(unit, "year") ? "year" : "month")[1]
+    return SimLev.DataPrep._date_of(z)
 end
 
 # seit 1.6.5: eine Spalte vom Typ Vector{Float64} ohne Kopie (bis 1.6.4 elementweise umgewandelt, rund 40 %
@@ -472,7 +499,7 @@ end
 
 """
     planning_lumpsum_vs_dca(data, strategy; amount = 10000, months = 12, horizon = 10, step = 1,
-                   sim_args = nothing, cores = "auto")
+                   sim_args = nothing, cores = "auto", cash_rate = 0)
 
 Einmalanlage gegen gestreckten Einstieg (Lump Sum vs. DCA).
 
@@ -511,12 +538,17 @@ Einstieg in `months` gleichen Monatsraten. Verglichen wird das Vermögen nach `h
   Einheitenreihenfolge.
   Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
   `"auto"`, nimmt aber höchstens so viele Aufgaben (bis 1.6.4 immer so viele ohne Messung; höchstens Zahl der
-  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
   Ausgaben, die eigene Funktionen
   (etwa `metrics`) direkt mit `println` oder `print` schreiben, erscheinen bei mehreren Aufgaben in der Reihenfolge,
   in der die Einheiten fertig werden; Warnungen (`@warn`) und SimLevs eigene Meldungen erscheinen in
   Einheitenreihenfolge (R und Python: alle Ausgaben in Einheitenreihenfolge). Das Ergebnis hängt nicht von cores ab.
   Je paralleler Einheit rechnen die Kerne mit höchstens Zahl der Prozessoren / Läufe Threads (mindestens 1).
+- `cash_rate`: Zins auf den noch nicht gezahlten Betrag des Sparplans in Prozent p. a. (seit 1.7.0; Prozent-
+  Konvention wie in `simulation()`, Standard 0 = kein Zins). Der noch nicht angelegte Betrag wächst je Kalendertag
+  mit (1 + cash_rate/100)^(1/365,25); die Zinsen werden mit der letzten Rate angelegt (danach ist alles angelegt
+  wie bei der Einmalanlage), ohne Steuer. Zins auf Geld im Depot beider Läufe: `sim_args = RList("cash_rate" =>
+  …)`.
 
 # Rückgabe
 Tabelle (RFrame) der Klasse `SimLevLumpSum` mit einer Zeile je Start: `start` (Datum), `lump_sum` und `dca`
@@ -525,6 +557,10 @@ Tabelle (RFrame) der Klasse `SimLevLumpSum` mit einer Zeile je Start: `start` (D
 `win_rate` (Anteil der Starttermine mit Vorsprung der Einmalanlage), `mean_advantage`, `median_advantage`,
 `mlsa` (mittlerer Vorsprung bei Gewinn) und `mlsd` (mittlerer Rückstand bei Verlust), alle als Anteil;
 Attribut `settings`.
+
+Warnungen und Hinweise der einzelnen Läufe (z. B. von `simulation()`) erscheinen seit 1.7.0 nach der Studie je Text
+einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“); die Warnungen stehen zusätzlich im Attribut `warnings`
+(Tabelle mit `warning` und `count`, `SimLev.attrs(x)["warnings"]`; fehlt ohne Warnung).
 
 # Details
 Die Einmalanlage wird über den ganzen Horizont mit `simulation()` gerechnet, der gestreckte Einstieg über die
@@ -542,8 +578,18 @@ Welche Variante verwendet wurde, steht je Start in der Spalte `exact`. Für Fond
 (`asset_config(wrapper = )`) ist der Kurs der Anteilswert aus `wrapper_nav()` im Fenster der Einmalanlage, wie
 ihn `simulation()` rechnet.
 
-Als Starttermine dienen nur Monatserste, die als Zeile in `data` vorkommen (bei Handelstagsdaten entfallen
-Monate, deren Erster kein Handelstag ist), und nur solche, nach denen noch `horizon` Jahre Daten folgen.
+Mit `sim_args = RList("liquidate" => true)` ohne Steuern, Ordergebühr und Spread kostet die Liquidation nichts;
+ihr Tag zählt dann nicht zur Prüfung der Stückzahlen, und das DCA-Depot wird exakt fortgeschrieben (seit 1.7.0;
+bis 1.6.6 stets die Näherung).
+
+Mit `liquidate = TRUE` und Kosten (Näherung) liquidiert seit 1.7.0 nur die Einmalanlage am Horizont; der Sparplan-Lauf
+liquidiert nicht schon am Ende der Einstiegsphase (bis 1.6.6 zählten die Kosten der Liquidation für das DCA-Depot
+doppelt, einmal dort und einmal im Index der Einmalanlage).
+
+Als Starttermine dienen alle Monatserste des Kalenders ab dem ersten Datentag, nach denen noch `horizon` Jahre
+Daten folgen (seit 1.7.0; bis 1.6.6 nur Monatserste, die als Zeile in `data` vorkommen, auf Handelstagsdaten also
+nie im Januar oder Mai). Beide Läufe beginnen am ersten Handelstag ab dem Ersten (Zeile mit einem Kurs der
+Strategie, im selben Monat); die Spalte `start` nennt den Monatsersten.
 
 # Beispiel
 ```julia
@@ -558,7 +604,7 @@ println(ld)
 ```
 """
 SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, months = 12, horizon = 10, step = 1, sim_args = nothing,
-                        cores = "auto")
+                        cores = "auto", cash_rate = 0)
     fn = "planning_lumpsum_vs_dca"
     _sens_check_sim(data, strategy)
     amount = SL.chk_num1(amount, fn, "amount"; lo = 0, lo_open = true)   # seit 1.6.4
@@ -570,6 +616,13 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
     # seit 1.6.5: Einstiegsphase höchstens so lang wie der Horizont (bis 1.6.4 Rohfehler MethodError)
     months > 12 * horizon && SL.chk_stop("b2b.months_horizont", fn, Int(months), Int(horizon))
     step = SL.chk_int1(step, fn, "step")
+    # seit 1.6.7: Zins auf den noch nicht gezahlten Betrag des Sparplans (Prozent p. a., Konvention wie simulation())
+    cash_rate = cash_rate === nothing ? 0 : SL.chk_scalar(cash_rate)
+    cash_rate = SL.chk_num1(cash_rate, fn, "cash_rate"; lo = -100, lo_open = true)
+    cr = Float64(cash_rate)
+    if 0 < cr < 0.05
+        @warn(SL.chk_msg("e.prozent_anteil", fn, "cash_rate", SL.r_format1(cr), SL.r_format1(cr), SL.r_format1(cr * 100)))
+    end
     cores = _sens_check_common(fn, sim_args, cores; check_metrics = false)
     sim_args = SL.Bootstrap._e2_sim_args(sim_args)
     sim_args = SL.RList(SL._sim_kv(sim_args)...)
@@ -580,24 +633,41 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
     data = PS._as_frame(data)
     data["date"] isa SL.RFmt.RFactor && SL.chk_stop("spalte_faktor", "planning_lumpsum_vs_dca", "date")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
     data["date"] = OF._dates(data["date"], "planning_lumpsum_vs_dca: data\$date")
-    data = SL.rows(data, OF._order(Float64[OF._days(v) for v in data["date"]]))
+    data = SL.rows(data, OF._of_order(Float64[OF._days(v) for v in data["date"]]))
     d = collect(Date, data["date"])
     dn = Float64[OF._days(v) for v in d]
     get(sim_args, "tax", nothing) !== nothing &&
         @warn SL.chk_msg("b2b.m_planning_lumpsum_vs_dca")
-    firsts = d[Dates.day.(d) .== 1]
+    wraps = SL._strategy_wrappers(strategy)   # Fonds-Wrapper: Asset-Name ist keine Kursspalte (_strategy_columns)
+    # seit 1.6.7: jeder Monatserste des Kalenders ist ein Starttermin; der Lauf beginnt am ersten Handelstag ab diesem
+    # Tag im selben Monat (Zeile mit mindestens einem Kurs der Strategie). Bis 1.6.6 nur Monatserste, die eine
+    # Datenzeile sind (auf Handelstagsdaten nie im Januar oder Mai; mit Zeilen ohne Kurs am Ersten ein Abbruch)
     # seit 1.6.5: ein Start zählt, wenn sein Fenster am letzten Datentag endet (ab max(d) + 1 gerechnet)
     last_ok = _seq_date_2nd(maximum(d) + Day(1), "-" * _num_str(horizon) * " years")
-    starts = firsts[firsts .<= last_ok]
+    kcols = [c for c in SL._strategy_columns(strategy) if c in names(data)]
+    o = OF._of_rv(13, vcat(dn, (OF._tofloat(data[c]) for c in kcols)...),
+                  [length(d), length(kcols), OF._days(last_ok)], 2 * length(d) + 1)
+    m = Int(o[1])
+    starts = Date[SL.from_days(Int(v)) for v in o[2:1 + m]]
+    s0 = Date[SL.from_days(Int(v)) for v in o[2 + length(d):1 + length(d) + m]]
     isempty(starts) && SL.chk_stop("rs.horizont_kurz", fn)   # seit 1.6.4 vor seq (vorher "wrong sign in 'by' argument")
     sel = PS._seq_by(1, length(starts), step)
-    starts = starts[Int.(sel)]
+    starts = starts[Int.(sel)]; s0 = s0[Int.(sel)]
+    # seit 1.6.7: mit liquidate = true exakt, wenn die Liquidation nichts kostet (ohne Steuer, Ordergebühr und
+    # Spread): der Tag der Liquidation zählt dann nicht zur Prüfung der Stückzahlen (bis 1.6.6 stets die Näherung)
+    costs = get(sim_args, "costs", nothing)
+    liq_frei = get(sim_args, "liquidate", nothing) === true && get(sim_args, "tax", nothing) === nothing &&
+               (costs === nothing || get(costs, "order_fee", nothing) === nothing) &&
+               all(p -> (sp = SL._aget(p.second, "spread"); sp === nothing || sp == 0), SL._strategy_pairs(strategy))
+    # seit 1.6.7: das DCA-Depot liquidiert nie schon am Ende der Einstiegsphase (es wird bis zum Horizont
+    # fortgeschrieben; in der Näherung enthält der Index der Einmalanlage deren Liquidation am Horizont, die Kosten
+    # zählten sonst doppelt)
+    dargs = get(sim_args, "liquidate", nothing) === true ? SL.RList(SL._sim_kv(sim_args)..., "liquidate" => false) : sim_args
     hz = _num_str(horizon) * " years"; mo = _num_str(months) * " months"
     # Kurse je Spalte, gefüllt beim ersten Zugriff; seit 1.6.4 nur unter der Sperre (die Einheiten laufen
     # mit cores >= 2 in mehreren Aufgaben, Dict ist nicht threadsicher)
     cache = Dict{String,Vector{Float64}}()
     cache_lock = ReentrantLock()
-    wraps = SL._strategy_wrappers(strategy)   # Fonds-Wrapper: Asset-Name ist keine Kursspalte (_strategy_columns)
     function px(a, dates, navs = nothing)
         if a in wraps                          # Kurs = Anteilswert im Fenster der Einmalanlage (findInterval, mindestens 1)
             nd, nv = navs[a]
@@ -608,14 +678,23 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
         end
         return Float64[pa[searchsortedlast(dn, Float64(OF._days(t)))] for t in dates]
     end
-    function run(s)
+    rate_m = OF._of_rv(10, [amount, months], [0], 1)[1]   # amount / months im Kern (op 61 Art 10)
+    function run(s, s1)
         e = _seq_date_2nd(s, hz) - Day(1)
         e_dca = _seq_date_2nd(s, mo) - Day(1)
-        w = SL.rows(data, (d .>= s) .& (d .<= e))
+        w = SL.rows(data, (d .>= s1) .& (d .<= e))
         ls = _sim(w, strategy, SL.RList("start_value" => amount, SL._sim_kv(sim_args)...))
-        wd = SL.rows(data, (d .>= s) .& (d .<= e_dca))
-        dp = SL.dca_plan(; value = amount / months, span = 1, unit = "month", skip = true)
-        dca = _sim(wd, strategy, SL.RList("start_value" => amount / months, "dca" => dp, SL._sim_kv(sim_args)...))
+        wd = SL.rows(data, (d .>= s1) .& (d .<= e_dca))
+        dp = SL.dca_plan(; value = rate_m, span = 1, unit = "month", skip = true)
+        # seit 1.6.7: kostet die Liquidation nichts, liquidiert das DCA-Depot nicht schon am Ende der Einstiegsphase
+        dca = _sim(wd, strategy, SL.RList("start_value" => rate_m, "dca" => dp, SL._sim_kv(dargs)...))
+        if cash_rate != 0
+            # seit 1.6.7: Zinsen des noch nicht gezahlten Betrags (Kern op 61 Art 12), mit der letzten Rate angelegt
+            dd = Float64[OF._days(v) for v in dca.dates]
+            dp["extra"] = OF._of_rv(12, vcat(Float64[amount, rate_m], Float64.(dca.invested), dd),
+                                    [length(dd), cash_rate, months], 1)[1]
+            dca = _sim(wd, strategy, SL.RList("start_value" => rate_m, "dca" => dp, SL._sim_kv(dargs)...))
+        end
         ix = SL.Withdrawal.result_index(ls)
         # Fonds-Wrapper: Anteilswert aus den inneren Spalten des Fensters (wie in simulation())
         navs = Dict{String,Tuple{Vector{Float64},Vector{Float64}}}()
@@ -623,54 +702,73 @@ SimLev.@study function planning_lumpsum_vs_dca(data, strategy; amount = 10000, m
             wf = SL._to_frame(w); wf.filled_attr = nothing
             sa = Dict(SL._strategy_pairs(strategy))
             for a in wraps
-                nv = OF._quiet(() -> SL._wrapper_nav_calc(wf, SL._aget(sa[a], "wrapper"), get(sim_args, "splits", nothing),
-                                                          "Wrapper '$a'", "planning_lumpsum_vs_dca: Wrapper '$a'"))
+                nv = SL._wrapper_nav_calc(wf, SL._aget(sa[a], "wrapper"), get(sim_args, "splits", nothing),
+                                          "Wrapper '$a'", "planning_lumpsum_vs_dca: Wrapper '$a'")
                 navs[a] = (Float64[OF._days(v) for v in nv["date"]], Float64.(nv["nav"]))
             end
         end
         ixd = collect(Date, ix["date"]); ixv = OF._tofloat(ix["value"])
         k = findfirst(==(maximum(wd["date"])), ixd)
         assets = collect(keys(dca.report))
-        rws = k:length(ixd)
-        const_ = all(map(assets) do a
-            p = px(a, ixd[rws], navs); u = _rep_get(ls.report, a, "worth")[rws] ./ p
-            all(isfinite, u) && all(abs.(u .- u[1]) .<= 1e-9 * max(1, abs(u[1])))
-        end)
-        dca_end = if const_
-            nd = length(dca.worth)
-            SL.r_sum(Float64[_rep_get(dca.report, a, "worth")[nd] / px(a, [dca.dates[nd]], navs)[1] * px(a, [ixd[end]], navs)[1] +
-                             _rep_get(dca.report, a, "money")[nd] for a in assets])
-        else
-            dca.worth[end] * ixv[end] / ixv[k]
+        rws = liq_frei && length(ixd) > k ? (k:length(ixd) - 1) : (k:length(ixd)); nd = length(dca.worth)
+        # seit 1.6.7 im Kern (research_vec op 61 Art 9): Stückzahlen der Einmalanlage ab Zeile k konstant, dann hält das
+        # DCA-Depot seine Stückzahlen (Summe über die Anlagen), sonst letzter DCA-Wert mal Indexentwicklung
+        xs = Float64[]
+        for a in assets
+            append!(xs, Float64.(_rep_get(ls.report, a, "worth")[rws])); append!(xs, px(a, ixd[rws], navs))
         end
-        return (Float64(ls.worth[end]), Float64(dca_end), const_)
+        for a in assets
+            append!(xs, Float64[_rep_get(dca.report, a, "worth")[nd], px(a, [dca.dates[nd]], navs)[1], px(a, [ixd[end]], navs)[1],
+                                _rep_get(dca.report, a, "money")[nd]])
+        end
+        append!(xs, Float64[dca.worth[end], ixv[end], ixv[k]])
+        # seit 1.6.7: Liquidation mit Kosten (nicht frei) stets über die Näherung (die Stückzahlen der Einmalanlage
+        # zeigen die Kosten am Horizont nicht; der Sparplan-Lauf liquidiert nicht)
+        o = OF._of_rv(9, xs, [length(assets), length(rws), (get(sim_args, "liquidate", nothing) === true && !liq_frei) ? 1 : 0], 2)
+        return (Float64(ls.worth[end]), o[2], o[1] == 1)
     end
-    res = SL.RParallel.par_lapply(starts, run, cores)
+    # seit 1.6.7: Hinweise und Warnungen der Läufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
+    res = SL.RParallel.par_lapply(collect(zip(starts, s0)), s -> SL.DataPrep._lauf_sammeln(() -> run(s[1], s[2])), cores)
+    ww = SL.DataPrep._laeufe_ausgeben(res)
+    res = Any[o.v for o in res]
     lump = Float64[r[1] for r in res]; dcav = Float64[r[2] for r in res]
-    adv = lump ./ dcav .- 1
+    adv = OF._of_rv(10, vcat(lump, dcav), [1], length(lump))   # lump / dcav - 1 im Kern (op 61 Art 10)
     tab = SL.RFrame("start" => starts, "lump_sum" => lump, "dca" => dcav, "advantage" => adv,
                     "exact" => Bool[r[3] for r in res]; class = ["SimLevLumpSum", "data.frame"])
     # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel _near_eq) weder vorn noch
     # hinten
     SL.attrs(tab)["summary"] = _ls_summary(adv)
     SL.attrs(tab)["settings"] = SL.RList("amount" => amount, "months" => months, "horizon" => horizon)
+    ww === nothing || (SL.attrs(tab)["warnings"] = ww)
     return tab
 end
 
 "Vergleich mit Toleranz (seit 1.6.5; R `.near_eq`): gleich, wenn |a - b| <= tol max(1, |a|, |b|)."
-_near_eq(a::Real, b::Real, tol = 1e-12) = abs(a - b) <= tol * max(1.0, abs(a), abs(b))
+# seit 1.6.7 im Kern (core/slc_num.h über research_vec op 39); NA zählt als ungleich
+_near_eq(a::Real, b::Real, tol = 1e-12) =
+    SimLev.SignalsCore.research_vec(39, Float64[a, b], Float64[6, 1, 1, tol], 1)[1] == 1.0
+function _near_eq(a::AbstractVector, b::Real, tol = 1e-12)
+    n = length(a)
+    n == 0 && return falses(0)
+    SimLev.SignalsCore.research_vec(39, vcat(Float64.(a), fill(Float64(b), n)), Float64[6, n, n, tol], n) .== 1.0
+end
 
 "Kennzahlen von planning_lumpsum_vs_dca aus den Vorsprüngen (R `.ls_summary`; seit 1.6.5 eigene Funktion)."
 function _ls_summary(adv)
+    # seit 1.6.7 im Kern (research_vec op 40; Gleichstand wie _near_eq mit 1e-12)
     adv = Float64[Float64(z) for z in adv]
-    tie = _near_eq.(adv, 0.0)
-    win = (adv .> 0) .& .!tie
-    lose = (adv .< 0) .& .!tie
-    return SL.RVector([OF._mean_lgl(collect(win)), SL.r_mean(adv), OF._median(adv),
-                       any(win) ? SL.r_mean(adv[win]) : NA, any(lose) ? SL.r_mean(adv[lose]) : NA];
-                      names = ["win_rate", "mean_advantage", "median_advantage", "mlsa", "mlsd"])
+    o = SL.SignalsCore.research_vec(40, adv, Float64[length(adv), 1e-12], 6)
+    o[6] != 0 && error("missing value where TRUE/FALSE needed")
+    return SL.RVector(o[1:5]; names = ["win_rate", "mean_advantage", "median_advantage", "mlsa", "mlsd"])
 end
 
+"""
+    print(x)                    # x::SimLevLumpSum
+
+Ausgabe einer Tabelle aus `planning_lumpsum_vs_dca()`: Zahl der Starttermine, Betrag, Monatsraten und Horizont, der
+Anteil der Starttermine, an denen die Einmalanlage vorn liegt, Mittel und Median des Vorsprungs sowie MLSA und MLSD
+in Prozent; die Kennzahlen kommen aus den vorhandenen Zeilen.
+"""
 function _print_lumpsum(io::IO, x)
     # seit 1.6.5: Kennzahlen aus den vorhandenen Zeilen (bis 1.6.4 aus dem Attribut der ganzen Tabelle, auch
     # für rows(x, 1:3)); für das ungeteilte Ergebnis dieselben Werte
@@ -710,12 +808,18 @@ Indexrendite x, Kalendertagen T seit der Vorzeile, m(L) = max(L-1, 0) + max(-L, 
   Seit 1.6.4 mindestens eine Datenzeile (vorher ergab R bei 0 Zeilen still 100).
   Seit 1.6.5 muss `date` aufsteigend und ohne NA sein.
 - `index`: Spaltenname des Index (Niveau, nicht Rendite; Lücken werden mit dem letzten Wert gefüllt).
+  Seit 1.7.0 rechnet die Reihe nur an den Handelstagen des Index (Attribut filled der Spalte bzw. Regel auto der
+  Indikatoren): an Tagen ohne Handel steht der Vorwert, Zins und Kosten laufen über die Kalendertage seit dem letzten
+  Handelstag. `sensitivity_leverage()` übergibt diese Handelstage als filled an `simulation()`; ein Knock-out ändert
+  den Kalender nicht.
   Seit 1.6.4 geprüft: Zahlenspalte in data (kein Faktor). Seit 1.6.5 nach dem Auffüllen endlich und > 0 (sonst
   Fehler mit Zeile).
 - `leverage`: Hebel L als Zahl (Standard 2; negativ für Short).
 - `rate`: Finanzierungszins in Prozent p. a. (Standard 0): Skalar, Spaltenname, Vektor der Länge `nrow(data)`,
   `data.frame(date, value)` oder benannter Vektor mit Datumsnamen.
   Seit 1.6.5 ohne fehlende Werte (Lücke ist ein Fehler).
+  Seit 1.7.0 gilt der Zins erst ab seinem ersten Datum bzw. Wert (kein Rückwärtsfüllen, Hinweis): davor ist
+  die Reihe NA, der Startwert steht in der ersten Zeile mit Zins; bis 1.6.6 galt davor der erste Wert.
 - `expense`: TER in Prozent p. a. (Standard 0).
 - `spread`: Spread auf den finanzierten bzw. leerverkauften Anteil m(L) in Prozent p. a. (Standard 0).
 - `start`: Startwert der Reihe in der ersten Zeile (Standard 100).
@@ -738,25 +842,41 @@ println(d["l2"][end])
 ```
 """
 function series_leverage(data, index; leverage = 2, rate = 0, expense = 0, spread = 0, start = 100)
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    data, _o = SimLev.DataPrep._sl_sort_rows(data, "series_leverage")
+    _o === nothing || return SimLev.DataPrep._sl_zurueck(series_leverage(data, index; leverage = leverage, rate = rate, expense = expense, spread = spread, start = start), _o)
     index = _lev_check("series_leverage", data, index, rate, expense, spread)   # seit 1.6.4
     SL.nrow(data) == 0 && SL.chk_stop("zeilen_keine", "series_leverage", "data")   # seit 1.6.4 (bis 1.6.3 R 100)
     leverage = SL.chk_num1(leverage, "series_leverage", "leverage")
     start = SL.chk_num1(start, "series_leverage", "start"; lo = 0, lo_open = true)
-    rate, expense, spread = SL.chk_scalar(rate), SL.chk_scalar(expense), SL.chk_scalar(spread)
-    idx = OF._tofloat(SL.Backcast._fill_na(OF._tofloat(_col(data, String(index))), "locf"))
+    rate, expense, spread = _lev_scalar(rate), SL.chk_scalar(expense), SL.chk_scalar(spread)
     dts = Float64[OF._days(v) for v in OF._dates(_col(data, "date"), "data\$date")]
-    dd = vcat(1.0, dts[2:end] .- dts[1:end-1])
-    x = vcat(0.0, idx[2:end] ./ idx[1:end-1] .- 1)
-    rt = OF._tofloat(PS._vec(SL.Backcast._resolve_series(rate, data, "rate")))
-    L = Float64(leverage)
-    m = max(L - 1, 0.0) + max(-L, 0.0)
-    ex = Float64(expense); sp = Float64(spread)
-    r = L .* x .+ (1 - L) .* rt ./ 100 .* dd ./ 360 .- ex / 100 .* dd ./ 365 .- sp / 100 * m .* dd ./ 360
-    r[1] = 0.0
-    ko = findfirst(<=(-1), r)
-    ko === nothing || (r[ko:end] .= -1.0)
-    v = Float64(start) .* OF._cumprod(1 .+ r)
-    v[v .< 0] .= 0.0
+    return _lev_reihe(data, index, leverage, rate, expense, spread, start, _lev_handel("series_leverage", data, index))
+end
+
+"Handelstage des Index (seit 1.6.7): Attribut filled der Spalte bzw. Regel auto der Indikatoren (Hinweise wie dort); R `.lev_handel`."
+function _lev_handel(fn, data, index)
+    dts = Float64[OF._days(v) for v in OF._dates(_col(data, "date"), "data\$date")]
+    mask, _, _ = SL.Indicators._spalte_maske(fn, String(index), OF._tofloat(_col(data, String(index))), data, dts, "auto")
+    return Bool[v != 0 for v in mask]
+end
+
+"""
+Hebelreihe im Kern (sl_idx_leverage, core/slc_idx.cpp): Lücken des Index per LOCF, Tagesrendite, Knock-out; seit 1.6.7
+nur an den Handelstagen `hd` des Index (dazwischen der Vorwert, Kosten über die Kalendertage seit dem letzten); R
+`.lev_reihe`.
+"""
+function _lev_reihe(data, index, leverage, rate, expense, spread, start, hd)
+    dts = Float64[OF._days(v) for v in OF._dates(_col(data, "date"), "data\$date")]
+    # seit 1.6.7 ohne Rückwärtsfüllen: Reihe erst ab der ersten Zeile mit Zins (davor NA, Startwert dort)
+    rt = _lev_rate(data, rate)
+    v = fill(NaN, length(dts))
+    k0 = findfirst(!isnan, rt)
+    k0 === nothing && return v
+    z = k0:length(dts)
+    x = OF._tofloat(_col(data, String(index)))
+    v[z] = SL.SLib.idx_leverage(x[z], dts[z], rt[z], Int32[h ? 1 : 0 for h in hd[z]], Float64(leverage), Float64(expense),
+                                Float64(spread), Float64(start))
     return v
 end
 
@@ -779,6 +899,8 @@ die LETF-Analyse von testfol.io. An `simulation()` wird ein Tabelle (RFrame) mit
   Seit 1.6.4 endliche Zahlen.
 - `rate`: Finanzierungszins in Prozent p. a. (Standard 0): Skalar, Spaltenname, Vektor der Länge `nrow(data)`,
   `data.frame(date, value)` oder benannter Vektor mit Datumsnamen.
+  Seit 1.7.0 gilt der Zins erst ab seinem ersten Datum bzw. Wert (kein Rückwärtsfüllen, Hinweis); die Läufe
+  beginnen in der ersten Zeile mit Zins.
 - `expense`: TER in Prozent p. a. (Standard 0).
 - `spread`: Spread auf den finanzierten bzw. leerverkauften Anteil m(L) in Prozent p. a. (Standard 0).
 - `strategy`: Optional Strategie mit dem Asset `"LEV"`; `nothing` (Standard) = Buy-and-Hold-ETF mit 30 Prozent
@@ -804,7 +926,7 @@ die LETF-Analyse von testfol.io. An `simulation()` wird ein Tabelle (RFrame) mit
   Einheitenreihenfolge.
   Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
   `"auto"`, nimmt aber höchstens so viele Aufgaben (bis 1.6.4 immer so viele ohne Messung; höchstens Zahl der
-  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
   Ausgaben, die eigene Funktionen
   (etwa `metrics`) direkt mit `println` oder `print` schreiben, erscheinen bei mehreren Aufgaben in der Reihenfolge,
   in der die Einheiten fertig werden; Warnungen (`@warn`) und SimLevs eigene Meldungen erscheinen in
@@ -820,6 +942,18 @@ wenn mehrere Hebel mit dem besten Wert gleichauf liegen, Abstand höchstens rela
 ohne Finanzierungskosten und ohne risikolosen Zins) und `kind = "leverage"`. Mit Sparplan (`sim_args`) ist `cagr` geldgewichtet (XIRR).
 Ausgabe und Grafik über `print()` und `plot()`.
 
+Seit 1.7.0: Fällt eine Tagesrendite der Hebelreihe auf -100 % oder darunter (Knock-out), bleibt die Reihe danach bei
+0. Die Spalte `knockout` ist dann wahr, `cagr` ist -1 (statt einer Rechnung mit dem Rest 1e-8), es erscheint eine
+Warnung, und der Hebel kann nicht optimal sein. Der Sharpe-optimale Hebel liegt bei täglich zurückgesetztem Hebel
+rechnerisch am Rand des Rasters: Mittel und Schwankung der Tagesrendite wachsen etwa linear mit dem Hebel L, die
+Sharpe Ratio ist näherungsweise a + b / L mit b proportional zu Zins minus TER minus risikolosem Zins und damit
+monoton in L (b > 0: kleinster Hebel, etwa mit `rate = 3` und ohne risikolosen Zins; b < 0: größter Hebel, etwa mit
+`expense = 0.5`; b = 0: alle gleichauf, `NA`). Liegt er am Rand, erscheint ein Hinweis.
+
+Warnungen und Hinweise der einzelnen Läufe (z. B. von `simulation()`) erscheinen seit 1.7.0 nach der Studie je Text
+einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“); die Warnungen stehen zusätzlich im Attribut `warnings`
+(Tabelle mit `warning` und `count`, `SimLev.attrs(x)["warnings"]`; fehlt ohne Warnung).
+
 # Beispiel
 ```julia
 using SimLev, Dates, Random
@@ -834,6 +968,7 @@ println(lv)
 SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, rate = 0, expense = 0, spread = 0, strategy = nothing,
                               sim_args = nothing, metrics = nothing, cores = "auto")
     fn = "sensitivity_leverage"
+    data = SimLev.DataPrep._sl_sort_date(data, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
     index = _lev_check(fn, data, index, rate, expense, spread)   # seit 1.6.4
     if leverages !== nothing
         lv = PS._vec(leverages)
@@ -848,27 +983,50 @@ SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, ra
     "LEV" in names(data) && SL.chk_stop("b2b.lev_spalte", fn)
     cores = _sens_check_common(fn, sim_args, cores; metrics = metrics)
     sim_args = SL.Bootstrap._e2_sim_args(sim_args)
-    rate, expense, spread = SL.chk_scalar(rate), SL.chk_scalar(expense), SL.chk_scalar(spread)
+    rate, expense, spread = _lev_scalar(rate), SL.chk_scalar(expense), SL.chk_scalar(spread)
     leverages = leverages === nothing ? PS._seq_by(0.5, 4, 0.25) : OF._tofloat(PS._vec(leverages))
     sim_args = SL._sim_args_set(SL.RList(), sim_args, "sensitivity_leverage")
     metrics = _metrics(metrics)
     strategy === nothing && (strategy = SL.create_strategy("LEV" => SL.asset_config("etf", "bnh"; partial_exemption = 30)))
     dts = OF._dates(_col(data, "date"), "data\$date")
     extra = [k for k in names(data) if k != "date"]
+    # seit 1.6.7: die Hebelreihe trägt die Handelstage des Index (Attribut filled an simulation(); ein Knock-out
+    # ändert den Kalender nicht), Einträge von filled für die übrigen Spalten bleiben
+    hd = SL.nrow(data) > 0 ? _lev_handel(fn, data, index) : Bool[]
+    fnm = String["LEV"]; fcl = Any[Bool[!h for h in hd]]
+    fm = data isa SL.RFrame ? get(SL.attrs(data), "filled", nothing) : nothing
+    if fm isa SL.RFrame && SL.nrow(fm) == SL.nrow(data)
+        for k in extra
+            if k in names(fm)
+                push!(fnm, k); push!(fcl, Bool[x === true for x in fm[k]])
+            end
+        end
+    end
+    # seit 1.6.7: Läufe ab der ersten Zeile mit Zins (davor hat die Hebelreihe keinen Wert)
+    zr = SL.nrow(data) > 0 ? (_lev_k0(data, rate):SL.nrow(data)) : (1:0)
+    fcl = Any[c[zr] for c in fcl]
     function run(L)
-        lev = series_leverage(data, index; leverage = L, rate = rate, expense = expense, spread = spread)
-        lev[lev .<= 0] .= 1e-8
-        df = SL.RFrame("date" => dts, "LEV" => lev)
-        for k in extra; df[k] = data[k]; end
+        lev = _lev_reihe(data, index, L, rate, expense, spread, 100, hd)[zr]
+        # seit 1.6.7 im Kern (op 61 Art 8): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
+        lo = OF._of_rv(8, lev, Float64[], length(lev) + 2)
+        ko = lo[end] == 1
+        lev = lo[1:end-2]
+        df = SL.RFrame("date" => dts[zr], "LEV" => lev)
+        for k in extra; df[k] = data[k][zr]; end
+        SL.attrs(df)["filled"] = SL.RFrame(fnm, fcl; nrow = length(zr))
         res = try
             _sim(df, strategy, sim_args)
         catch e
             e isa InterruptException && rethrow()
             return OF._cond_msg(e)
         end
-        return PS._e2_pairs(metrics(res))
+        # seit 1.6.7: Knock-out als drittes Element (unten Spalte knockout, cagr -1 statt der Rechnung mit dem Rest 1e-8)
+        nm, vals = PS._e2_pairs(metrics(res))
+        return (nm, vals, ko)
     end
-    out = SL.RParallel.par_lapply(leverages, run, cores)
+    out = SL.RParallel.par_lapply(leverages, L -> SL.DataPrep._lauf_sammeln(() -> run(L)), cores)   # seit 1.6.7
+    ww = SL.DataPrep._laeufe_ausgeben(out)
+    out = Any[o.v for o in out]
     ok = [!(o isa AbstractString) for o in out]
     # seit 1.6.5: alle fehlgeschlagen = Fehler, einzelne = Warnung und Attribut failed (bis 1.6.4 still)
     _sens_failed(fn, Any[o for o in out if o isa AbstractString], length(out))
@@ -883,42 +1041,114 @@ SimLev.@study function sensitivity_leverage(data, index; leverages = nothing, ra
             tab[k] = Float64[g[2][j] for g in good]
         end
     end
+    kov = Bool[g[3] for g in good]
+    haskey(tab, "cagr") && (tab["cagr"] = Float64[kov[i] ? -1.0 : Float64(tab["cagr"][i]) for i in eachindex(kov)])
+    tab["knockout"] = kov
     SL.attrs(tab)["kind"] = "leverage"
     lv = tab["leverage"]
+    kom = kov
+    # seit 1.6.7: Hebel mit Knock-out mit Warnung, von der Wahl des optimalen Hebels ausgenommen
+    any(kom) && @warn SL.chk_msg("k.lev_knockout", fn, join(_fmt_r(Float64.(lv[kom])), ", "))
     # seit 1.6.4 immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
     # oder bei lauter NA, der Druck las dann den Sharpe-Hebel als CAGR); seit 1.6.5 NA
     # mit Hinweis, wenn mehrere Hebel mit dem besten Wert gleichauf liegen (_near_eq)
     function best(k)
         haskey(tab, k) || return NA
-        v = OF._tofloat(tab[k]); j = SimLev._which_max(v)
-        j === nothing && return NA
-        if _lev_tie(v, j)
+        v = copy(OF._tofloat(tab[k]))
+        v[kom] .= NA
+        b = _lev_best(v)
+        b[1] == 0 && return NA
+        if b[2] == 1
             SL.DeepAnalysis._message(SL.chk_msg("b2b.lev_gleichauf", fn, k))
             return NA
         end
-        return Float64(lv[j])
+        return Float64(lv[Int(b[1])])
     end
     on = ["cagr", "sharpe"]
     ov = Float64[best("cagr"), best("sharpe")]
     SL.attrs(tab)["optimal"] = SL.RVector(ov; names = on)
+    # seit 1.6.7: Hinweis, wenn der Sharpe-optimale Hebel am Rand des Rasters liegt (bei täglich zurückgesetztem
+    # Hebel rechnerisch der Regelfall, siehe Hilfe)
+    so = ov[2]
+    lvf = Float64.(lv)
+    if !isnan(so) && length(unique(lvf)) > 1 && (so == minimum(lvf) || so == maximum(lvf))
+        SL.DeepAnalysis._message(SL.chk_msg("k.lev_rand", fn, _fmt_r([so])[1]))
+    end
     if !all(ok)
         SL.attrs(tab)["failed"] = SL.RFrame("leverage" => Float64[Float64(z) for z in leverages[.!ok]],
                                             "error" => String[o for o in out if o isa AbstractString])
     end
+    ww === nothing || (SL.attrs(tab)["warnings"] = ww)
     return tab
 end
 
-"Mehrere Werte gleichauf mit dem besten `v[j]` (Regel `_near_eq`; NA zählt nicht)."
-_lev_tie(v, j) = count(z -> !isnan(z) && _near_eq(z, v[j]), v) > 1
+"Bester Hebel (seit 1.6.7 im Kern, research_vec op 61 Art 7): which.max (0 = kein Wert) und 1 = mehrere Werte gleichauf mit dem besten (Regel `_near_eq`; NA zählt nicht)."
+_lev_best(v) = OF._of_rv(7, Float64.(v), [1e-12], 2)
+
+"Zahlen wie R `format()` (gemeinsame Breite), als Vektor von Texten."
+_fmt_r(v) = (r = SL.RFmt.format(v); r isa AbstractString ? [String(r)] : String[String(z) for z in r])
 
 # ═════════════════════════════════════════════════════════════════════════════
 # print / plot
 # ═════════════════════════════════════════════════════════════════════════════
 
+# Spalten einer Sensitivitätstabelle (seit 1.6.7): Varianten bzw. Hebel und Knock-out; Kennzahlen von
+# bootstrap_study_metrics(); alle übrigen sind eigene Kennzahlen aus metrics
+const _SENS_STRUKTUR = ("frequency", "offset", "band", "band_type", "leverage", "knockout")
+const _SENS_STANDARD = ("cagr", "ttwror", "final_value", "max_drawdown", "avg_drawdown", "dd_q50", "dd_q90", "ulcer_index",
+                        "longest_drawdown", "sharpe", "sortino", "calmar", "omega", "mean", "sd", "skewness", "kurtosis",
+                        "lpm", "hpm", "taxes", "trades")
+_sens_num(v) = v isa AbstractVector && all(e -> e === missing || e isa Real, v)
+
+"`metric` muss eine Kennzahl-Spalte sein (seit 1.6.7; Paketmeldung mit den möglichen Namen)."
+function _sens_metric_check(x, metric, fn)
+    mc = [c for c in names(x) if !(c in _SENS_STRUKTUR) && _sens_num(x[c])]
+    (metric isa AbstractString && metric in mc) || SL.chk_stop("b9.sens_metric", fn, string(metric), join(mc, ", "))
+    return metric
+end
+
+"""
+Linie beim besten Wert (seit 1.6.7): Richtung aus dem Kern (Regel 1); (Zeile, 0 Maximum / 1 Minimum), Zeile 0 ohne
+Linie (Kennzahl ohne Richtung oder ohne Wert).
+"""
+function _sens_best_line(v, metric)
+    r = Int(SL.SLib.bst_richtung(metric; regel = 1))
+    w = OF._tofloat(v)
+    j = Int(SL.SignalsCore.research_vec(55, Float64.(w), Float64[14, length(w), r], 1)[1])   # im Kern (op 55 Art 14)
+    return (j, j == 0 ? 0 : r)
+end
+
+"Optimaler Hebel einer Kennzahl aus den vorhandenen Zeilen (seit 1.6.7 auch im Druck); Gleichstand ergibt NA."
+function _lev_opt1(x, k)
+    haskey(x, k) || return NA
+    v = copy(OF._tofloat(x[k]))
+    haskey(x, "knockout") && (v[Bool.(x["knockout"])] .= NA)
+    b = _lev_best(v)
+    (b[1] == 0 || b[2] == 1) && return NA
+    return Float64(x["leverage"][Int(b[1])])
+end
+
+"""
+    print(x)                    # x::SimLevSensitivity
+    plot(x; metric = "cagr")
+
+Ausgabe und Grafik der Tabellen von `sensitivity_rebalancing()` und `sensitivity_leverage()` (Klasse
+`SimLevSensitivity`). `print` zeigt die wichtigsten Kennzahlen und seit 1.6.7 auch eigene Kennzahlen aus `metrics`
+(vier gültige Stellen); den optimalen Hebel rechnet es aus den vorhandenen Zeilen. `plot` zeichnet die Spalte
+`metric` (eine Kennzahl-Spalte der Tabelle; ein anderer Name ist ein Fehler, der die möglichen Namen nennt): bei
+Hebeltabellen als Linie mit Punkten über dem Hebel, bei Rebalancing-Tabellen als waagrechte Balken je Variante.
+`cagr`, `ttwror`, `max_drawdown` und `avg_drawdown` stehen in Prozent (mal 100), alle anderen Spalten in ihrer
+eigenen Einheit. Bei Hebeltabellen markiert eine gepunktete Linie den besten Wert, nur bei Kennzahlen mit Richtung
+(größer besser: Maximum, z. B. `cagr`, `sharpe`; kleiner besser: Minimum, z. B. `max_drawdown`, `ulcer_index`;
+beschriftet), ohne feste Richtung keine Linie.
+"""
 function _print_sens(io::IO, x)
-    keep = [c for c in ("frequency", "offset", "band", "band_type", "leverage", "cagr", "ttwror", "max_drawdown",
-                        "sharpe", "ulcer_index", "taxes", "trades") if haskey(x, c)]
+    # seit 1.6.7 auch eigene Kennzahlen aus metrics (allgemeines Format, 4 gültige Stellen)
+    eigen = [c for c in names(x) if !(c in _SENS_STRUKTUR) && !(c in _SENS_STANDARD)]
+    keep = [[c for c in ("frequency", "offset", "band", "band_type", "leverage", "cagr", "ttwror", "max_drawdown",
+                         "sharpe", "ulcer_index", "taxes", "trades") if haskey(x, c)]; eigen]
     y = SL.RFrame((c => x[c] for c in keep)...; nrow = SL.nrow(x))
+    for k in eigen; _sens_num(y[k]) && (y[k] = OF._spfv("%.4g", OF._tofloat(y[k]))); end
     if haskey(y, "cagr") && haskey(y, "ttwror") && SL.RLinalg.all_equal_numeric(OF._tofloat(y["cagr"]), OF._tofloat(y["ttwror"])) === true
         y = PS._select(y, [c for c in names(y) if c != "ttwror"])
     end
@@ -942,22 +1172,25 @@ function _print_sens(io::IO, x)
     for k in ("taxes", "trades"); haskey(y, k) && (y[k] = OF._spfv("%.1f", OF._tofloat(y[k]))); end
     print(io, OF._print_df(y), "\n")
     haskey(y, "cagr") && print(io, "cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts\n")
-    opt = get(SL.attrs(x), "optimal", nothing)
-    if opt !== nothing
-        ov = opt isa SL.RVector ? opt.values : opt isa AbstractVector ? opt : [opt]
-        o(i) = i <= length(ov) ? OF._f64(ov[i]) : NA          # R: x[i] jenseits der Länge = NA
-        print(io, OF._spf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", o(1), o(2)))
+    # seit 1.6.7: Hebel mit Knock-out (Totalverlust, cagr -1)
+    if haskey(x, "knockout") && any(Bool.(x["knockout"]))
+        kx = Bool.(x["knockout"])
+        print(io, OF._spf("Knock-out (Totalverlust, cagr -100 %%): Hebel %s\n", join(_fmt_r(Float64.(x["leverage"][kx])), ", ")))
+    end
+    if haskey(x, "leverage")
+        # seit 1.6.7 aus den vorhandenen Zeilen (bis 1.6.6 der Wert beim Erzeugen, auch für eine Auswahl)
+        print(io, OF._spf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", _lev_opt1(x, "cagr"), _lev_opt1(x, "sharpe")))
         # seit 1.6.5: Gleichstand benennen
         for k in ("cagr", "sharpe")
             haskey(x, k) || continue
-            v = OF._tofloat(x[k]); j = SimLev._which_max(v)
-            j !== nothing && _lev_tie(v, j) && print(io, SL.chk_msg("b2b.lev_gleichauf_druck", k), "\n")
+            _lev_best(OF._tofloat(x[k]))[2] == 1 && print(io, SL.chk_msg("b2b.lev_gleichauf_druck", k), "\n")
         end
     end
     nothing
 end
 
 function _plot_sens(x; metric = "cagr", kw...)
+    _sens_metric_check(x, metric, "plot.SimLevSensitivity")   # seit 1.6.7
     kind = get(SL.attrs(x), "kind", "grid")
     sc = metric in ("cagr", "ttwror", "max_drawdown", "avg_drawdown") ? 100 : 1
     y = sc .* OF._tofloat(x[metric])
@@ -966,8 +1199,12 @@ function _plot_sens(x; metric = "cagr", kw...)
         lv = OF._tofloat(x["leverage"])
         p = _res_panel(f, 70, 40, 620, 360, _res_range(lv), _res_range(y); title = "$metric nach Hebel", xlab = "Hebel", ylab = metric)
         _res_line!(f, p, lv, y); _res_points!(f, p, lv, y)
-        j = SimLev._which_max(x[metric])
-        j === nothing || _res_vline!(f, p, lv[j]; width = 1, dash = "2,3")
+        # seit 1.6.7 nur bei Kennzahlen mit Richtung: Maximum bzw. Minimum, beschriftet (bis 1.6.6 immer Maximum)
+        j, r = _sens_best_line(x[metric], metric)
+        if j > 0
+            _res_vline!(f, p, lv[j]; width = 1, dash = "2,3")
+            SimLev._res_text!(f, SimLev._res_tx(p, lv[j]), p.y0 - 3, r == 0 ? "Maximum" : "Minimum"; size = 10, color = "#B5562B")
+        end
         data = SL.RList("leverage" => SL.RFrame("leverage" => lv, "value" => OF._tofloat(x[metric])))
     else
         n = length(y)

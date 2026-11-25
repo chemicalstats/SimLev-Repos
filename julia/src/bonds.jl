@@ -35,7 +35,7 @@ end
 """Stufentabelle (RFrame(date, Wert) oder benannter Vektor mit Datumsnamen), die erst nach dem ersten Datentag
 beginnt: Warnung (seit 1.6.5; R `.step_start_warn`); ungültige Tabellen meldet
 danach `_resolve_series` wie bisher."""
-function _step_start_warn(x, data, fn, arg)
+function _step_start_warn(x, data, fn, arg; vorher::Bool = true)
     @nospecialize
     first_ = try
         xf = DP._as_frame(x)
@@ -64,8 +64,25 @@ function _step_start_warn(x, data, fn, arg)
     end
     (isempty(d) || all(isnan, d)) && return nothing
     d0 = minimum(v for v in d if !isnan(v))
-    first_ > d0 && @warn chk_msg("a.stufe_spaet", fn, arg, SimLev.fmt_date(Int(first_)), SimLev.fmt_date(Int(d0)))
+    if first_ > d0
+        # seit 1.6.7 mit vorher = false Hinweis (kein Rückwärtsfüllen, Ergebnis davor NA) statt Warnung
+        if vorher
+            @warn chk_msg("a.stufe_spaet", fn, arg, SimLev.fmt_date(Int(first_)), SimLev.fmt_date(Int(d0)))
+        else
+            DP.message(chk_msg("kal.stufe_vor", fn, arg, SimLev.fmt_date(Int(first_)), SimLev.fmt_date(Int(d0))))
+        end
+    end
     return nothing
+end
+
+"""
+Seit 1.6.7 (Lückenregel): Indexreihe erst ab der ersten Zeile `k0` (`nothing` = keine) mit allen Angaben (davor NaN,
+Startwert in k0); `rechne(z)` rechnet auf den Zeilen z (R `.idx_ab`).
+"""
+function _idx_ab(n, k0, rechne)
+    k0 === nothing && return fill(NaN, n)
+    k0 == 1 && return rechne(1:n)
+    return vcat(fill(NaN, k0 - 1), rechne(k0:n))
 end
 
 "Spalte numerisch (eine Spalte nur aus NA zählt als Zahlenspalte)."
@@ -96,75 +113,6 @@ function _idx_rate(x, data, fn, arg)
     return nothing
 end
 
-const RL = SimLev.RLibm   # libm wie R (glibc), Skalarkerne ohne Warnung
-
-"""Modifizierte Duration der Par-Anleihe geschlossen (seit 1.6.4; R `.bond_dur`):
-`-expm1(-n log1p(i)) / (i m)`, bei `i == 0` die Laufzeit, NA und NaN ergeben NA."""
-function _bond_dur(i::AbstractVector{Float64}, n, maturity, m)
-    out = Vector{Float64}(undef, length(i))
-    for k in eachindex(i)
-        x = i[k]
-        out[k] = isnan(x) ? SimLev.NA : x == 0 ? Float64(maturity) : -RL._expm1(-n * RL._log1p(x)) / (x * m)
-    end
-    return out
-end
-
-"""Konvexität der Par-Anleihe geschlossen bzw. als Reihe für `|i| (n + 1) < 0.05` (seit 1.6.4; R
-`.bond_cvx`, gleiche Rechenfolge)."""
-function _bond_cvx(i::AbstractVector{Float64}, n, m)
-    out = Vector{Float64}(undef, length(i))
-    for k in eachindex(i)
-        x = i[k]
-        if isnan(x)
-            out[k] = SimLev.NA
-        elseif abs(x) * (n + 1) < 0.05
-            t = n * (n + 1) / 2
-            s = t
-            for j in 1:15
-                t = t * (-x) * (n + j + 1) * (j + 1) / (j * (j + 2))
-                s = s + t
-            end
-            out[k] = 2 * s / (m * m)
-        else
-            lx = RL._log1p(x)
-            out[k] = 2 * (-RL._expm1(-n * lx) / x - n * RL._exp(-(n + 1) * lx)) / (x * (m * m))
-        end
-    end
-    return out
-end
-
-"""Kurs einer Anleihe je 1 Nominal (R: `.bond_price`), elementweise; seit 1.6.5 über `L = log1p(i)`:
-Abzinsung `exp(-n L)`, Rentenbarwert `-expm1(-n L) / i` (bei `i == 0`: `n`), ohne Auslöschung bei sehr kleinen
-Renditen (bis 1.6.4 `(1 + i)^(-n)` und `(1 - dis) / i` mit Schwelle 1e-10)."""
-function _bond_price(y::Vector{Float64}, coupon::Vector{Float64}, maturity::Float64, m::Float64)
-    n = maturity * m
-    out = Vector{Float64}(undef, length(y))
-    for k in eachindex(y)
-        i = y[k] / m
-        L = RL._log1p(i)
-        dis = RL._exp(-n * L)
-        ann = i == 0 ? n : -RL._expm1(-n * L) / i
-        out[k] = coupon[k] / m * ann + dis
-    end
-    return out
-end
-_bond_price(y, coupon, maturity, m) = _bond_price(Vector{Float64}(y), Vector{Float64}(coupon), Float64(maturity), Float64(m))
-
-# seit 1.6.5: Schleifen hinter einer Funktionsgrenze mit festen Typen (bis 1.6.4 über untypisierte Werte
-# aus _resolve_series, 9-mal langsamer); gleiche Rechenfolge
-function _mm_returns(i::Vector{Float64}, d::Vector{Float64}, spread::Float64, basis::Float64)
-    n = length(i)
-    days = vcat(0.0, Float64[d[k+1] - d[k] for k in 1:length(d)-1])
-    return vcat(0.0, Float64[(i[k] - spread) / 100 * days[k+1] / basis for k in 1:n-1])
-end
-function _hedged_returns(x::Vector{Float64}, id::Vector{Float64}, ifr::Vector{Float64}, d::Vector{Float64},
-                         cost::Float64, basis::Float64)
-    n = length(x)
-    days = vcat(0.0, Float64[d[k+1] - d[k] for k in 1:length(d)-1])
-    return vcat(0.0, Float64[x[k+1] / x[k] - 1 + (id[k] - ifr[k]) / 100 * days[k+1] / basis - cost / 100 * days[k+1] / 365
-                             for k in 1:n-1])
-end
-
 """
     index_bond(data, yield; maturity = 10, coupon_frequency = 1,
                            method = "exact", start = 100)
@@ -173,7 +121,9 @@ Anleihe-Index aus Renditen (konstante Laufzeit).
 
 Bildet einen Total-Return-Index einer Staatsanleihe mit konstanter Restlaufzeit aus einer Renditereihe. An
 jedem Tag wird eine neue Par-Anleihe (Kupon = Rendite des Vortags) gekauft und am Folgetag zur neuen Rendite
-bewertet: r_t = P(y_t; c = y_{t-1}, M) - 1 + y_{t-1} Δt mit Δt = Kalendertage seit der Vorzeile / 365.25. Mit
+bewertet: r_t = P(y_t; c = y_{t-1}, M) - 1 + (1 + y_{t-1}/m)^(m Δt) - 1 mit m = coupon_frequency und Δt =
+Kalendertage seit der Vorzeile / 365.25 (seit 1.7.0 Kupon geometrisch: bei unveränderter Rendite wächst der Index
+mit der effektiven Rendite der Anleihe, unabhängig von der Zeilendichte; bis 1.6.6 linear y_{t-1} Δt). Mit
 `method = "duration"` wird die Kursänderung über modifizierte Duration und Konvexität angenähert, -D Δy +
 (1/2) C Δy^2 (wie bei Swinkels 2019). Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht
 enthalten. Das Ergebnis kann als Kursspalte (Niveau) in `simulation()` oder `bootstrap_config()` verwendet
@@ -220,40 +170,32 @@ println(b[end])
 function index_bond(data, yield; maturity = 10, coupon_frequency = 1,
                                 method = ("exact", "duration"), start = 100)
     fn = "index_bond"
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    data, _o = SimLev.DataPrep._sl_sort_rows(data, fn)
+    _o === nothing || return SimLev.DataPrep._sl_zurueck(index_bond(data, yield; maturity = maturity, coupon_frequency = coupon_frequency, method = method, start = start), _o)
     _idx_data(data, fn)
     _idx_rate(yield, data, fn, "yield")
     maturity = chk_num1(maturity, fn, "maturity"; lo = 0, lo_open = true)
     coupon_frequency = chk_num1(coupon_frequency, fn, "coupon_frequency"; lo = 0, lo_open = true)
     start = chk_num1(start, fn, "start"; lo = 0, lo_open = true)
-    method = DP._match_arg(chk_scalar(method), ("exact", "duration"))
+    method = DP._match_arg(chk_scalar(method), ("exact", "duration"); fn = "index_bond", arg = "method")
     data = DP._as_frame(data)
-    _step_start_warn(yield, data, fn, "yield")
-    y = Vector{Float64}(BC._resolve_series(yield, data, "yield")) ./ 100
-    m = coupon_frequency
-    # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ablehnen (wie R und Python)
-    iy = y ./ Float64(m)   # i = y / m je Tag (Float64(m): gleiche Werte, typstabil)
-    any(<=(-1), iy) && chk_stop("ut1.rendite", fn)
-    d = DP._days(DP._to_date(DP._col(data, "date"), "data\$date"))
+    # seit 1.6.7 Lückenregel: Rendite vor ihrem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung), in
+    # Lücken der Vorwert (Spalte und Tabelle gleich); Index ab der ersten Zeile mit Rendite
+    _step_start_warn(yield, data, fn, "yield"; vorher = false)
+    y = Vector{Float64}(BC._resolve_series(yield, data, "yield"; vorher = false))
+    d = Vector{Float64}(DP._days(DP._to_date(DP._col(data, "date"), "data\$date")))
     n = length(y)
-    dt = vcat(0.0, Float64[d[i+1] - d[i] for i in 1:n-1]) ./ 365.25
-    y0 = n == 0 ? Float64[] : vcat(y[1], y[1:n-1])
-    c0 = y0
-    nm = maturity * m
-    if method == "exact"
-        price = _bond_price(y, c0, maturity, m)
-    else
-        # seit 1.6.4 Duration und Konvexität geschlossen
-        i0 = n == 0 ? Float64[] : vcat(iy[1], iy[1:n-1])   # y0 / m
-        dur = _bond_dur(i0, nm, maturity, m)
-        cvx = _bond_cvx(i0, nm, m)
-        dy = y .- y0
-        price = Float64[1 - dur[i] * dy[i] + 0.5 * cvx[i] * (dy[i] * dy[i]) for i in 1:n]
-    end
-    r = Float64[price[i] - 1 + c0[i] * dt[i] for i in 1:n]
-    n > 0 && (r[1] = 0.0)
-    out = start .* SimLev.RBase.r_cumprod(1 .+ r)
-    dur = _bond_dur(iy, nm, maturity, m)   # seit 1.6.4 geschlossen
-    cvx = _bond_cvx(iy, nm, m)             # seit 1.6.5: Konvexität je Tag
+    dur = fill(NaN, n); cvx = fill(NaN, n)
+    # seit 1.6.7 im Kern (sl_idx_bond, core/slc_idx.cpp): Kurs, Kupon, Index, Duration und Konvexität je Tag
+    out = _idx_ab(n, findfirst(!isnan, y), z -> begin
+        o, du, cv, bad = SimLev.SLib.idx_bond(y[z], d[z], Float64(maturity), Float64(coupon_frequency), method == "exact",
+                                              Float64(start))
+        # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ablehnen (wie R und Python)
+        bad > 0 && chk_stop("ut1.rendite", fn)
+        dur[z] = du; cvx[z] = cv
+        o
+    end)
     return RVector(out; attrs = Dict{String,Any}("duration" => dur, "convexity" => cvx))
 end
 
@@ -295,24 +237,32 @@ println(mm[end])
 """
 function index_money_market(data, rate; spread = 0, basis = 360, start = 100)
     fn = "index_money_market"
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    data, _o = SimLev.DataPrep._sl_sort_rows(data, fn)
+    _o === nothing || return SimLev.DataPrep._sl_zurueck(index_money_market(data, rate; spread = spread, basis = basis, start = start), _o)
     _idx_data(data, fn)
     _idx_rate(rate, data, fn, "rate")
     spread = chk_num1(spread, fn, "spread")
     basis = chk_num1(basis, fn, "basis"; lo = 0, lo_open = true)
     start = chk_num1(start, fn, "start"; lo = 0, lo_open = true)
     data = DP._as_frame(data)
-    _step_start_warn(rate, data, fn, "rate")
-    i = Vector{Float64}(BC._resolve_series(rate, data, "rate"))
+    # seit 1.6.7 Lückenregel: Zins vor seinem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung); Index
+    # ab der ersten Zeile mit Zins (davor NA)
+    _step_start_warn(rate, data, fn, "rate"; vorher = false)
+    i = Vector{Float64}(BC._resolve_series(rate, data, "rate"; vorher = false))
     d = Vector{Float64}(DP._days(DP._to_date(DP._col(data, "date"), "data\$date")))
     # seit 1.6.5: Zinsreihe ohne Lücken, Tagesfaktor > 0
     raw = (rate isa AbstractString && rate in SimLev.names(data)) ?
           [SimLev._isna(v) ? NaN : Float64(v) for v in DP._col(data, rate)] : i
-    k = findfirst(isnan, raw)
+    k0 = findfirst(!isnan, i)
+    k = findfirst(t -> isnan(raw[t]) && t >= (k0 === nothing ? 1 : k0), 1:length(raw))
     k === nothing || chk_stop("a.mm_luecke", fn, "rate", SimLev.fmt_date(Int(d[k])))
-    r = _mm_returns(i, d, Float64(spread), Float64(basis))
-    k = findfirst(x -> !(1 + x > 0), r)
-    k === nothing || chk_stop("a.mm_faktor", fn, SimLev.fmt_date(Int(d[k])))
-    return start .* SimLev.RBase.r_cumprod(1 .+ r)
+    # seit 1.6.7 im Kern (sl_idx_money_market, core/slc_idx.cpp)
+    return _idx_ab(length(i), k0, z -> begin
+        o, bad = SimLev.SLib.idx_money_market(i[z], d[z], Float64(spread), Float64(basis), Float64(start))
+        bad > 0 && chk_stop("a.mm_faktor", fn, SimLev.fmt_date(Int(d[z][bad])))
+        o
+    end)
 end
 
 """
@@ -358,6 +308,9 @@ println(d["sp500"][end], " ", h[end])
 """
 function index_currency_hedged(data, local_, domestic_rate, foreign_rate; cost = 0, basis = 360, start = nothing)
     fn = "index_currency_hedged"
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    data, _o = SimLev.DataPrep._sl_sort_rows(data, fn)
+    _o === nothing || return SimLev.DataPrep._sl_zurueck(index_currency_hedged(data, local_, domestic_rate, foreign_rate; cost = cost, basis = basis, start = start), _o)
     _idx_data(data, fn)
     local_ === nothing && chk_stop("fehlt", fn, "local")
     # local: Spaltenname einer numerischen Spalte oder numerischer Vektor der Länge nrow(data)
@@ -378,18 +331,21 @@ function index_currency_hedged(data, local_, domestic_rate, foreign_rate; cost =
     start = chk_num1(start, fn, "start"; lo = 0, lo_open = true, null_ok = true)
     data = DP._as_frame(data)
     x = local_ isa AbstractString ? DP._as_numeric(DP._col(data, local_)) : DP._as_numeric(local_)
-    x = Vector{Float64}(BC._fill_na(x, "locf"))
+    x = Vector{Float64}(BC._fill_na(x, "locf"; keep_leading = true))   # seit 1.6.7 ohne Rückwärtsfüllen
     # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
     ib = findfirst(v -> !isnan(v) && (isinf(v) || v <= 0), x)
     ib === nothing || chk_stop("a.werte_positiv", fn, "local", ib)
-    _step_start_warn(domestic_rate, data, fn, "domestic_rate")
-    _step_start_warn(foreign_rate, data, fn, "foreign_rate")
-    id = Vector{Float64}(BC._resolve_series(domestic_rate, data, "domestic_rate"))
-    ifr = Vector{Float64}(BC._resolve_series(foreign_rate, data, "foreign_rate"))
+    # seit 1.6.7 Lückenregel: Zinsen vor ihrem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung); Reihe
+    # ab der ersten Zeile mit Kurs und beiden Zinsen (davor NA)
+    _step_start_warn(domestic_rate, data, fn, "domestic_rate"; vorher = false)
+    _step_start_warn(foreign_rate, data, fn, "foreign_rate"; vorher = false)
+    id = Vector{Float64}(BC._resolve_series(domestic_rate, data, "domestic_rate"; vorher = false))
+    ifr = Vector{Float64}(BC._resolve_series(foreign_rate, data, "foreign_rate"; vorher = false))
     d = Vector{Float64}(DP._days(DP._to_date(DP._col(data, "date"), "data\$date")))
-    r = _hedged_returns(x, id, ifr, d, Float64(cost), Float64(basis))
-    s = start === nothing ? x[1] : Float64(start)
-    return s .* SimLev.RBase.r_cumprod(1 .+ r)
+    # seit 1.6.7 im Kern (sl_idx_hedged, core/slc_idx.cpp); start nothing = erster Kurs
+    k0 = findfirst(t -> !isnan(x[t]) && !isnan(id[t]) && !isnan(ifr[t]), 1:length(x))
+    return _idx_ab(length(x), k0, z -> SimLev.SLib.idx_hedged(x[z], id[z], ifr[z], d[z], Float64(cost), Float64(basis),
+                                                               start === nothing ? nothing : Float64(start)))
 end
 
 end # module

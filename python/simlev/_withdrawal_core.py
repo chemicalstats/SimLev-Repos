@@ -110,3 +110,33 @@ def wd_tariff_compact(M, ny):
     _ext.wd_tariff_compact(flat, N, int(ny), nk, out)
     return out.reshape(M.shape[0] + 1, nk).T
 
+
+def wd_lots(nl, units, price, vp, wv, sv, tol, only_held=False):
+    """Lots für den Start der Entnahme (seit 1.6.7; ``core/withdrawal_core_impl.h``, ``wd_lots``; R ``C_wd_lots``):
+    ``(held, n, basis, vp, group)``; mit ``only_held`` nur ``held`` (die übrigen None)."""
+    nl = np.ascontiguousarray(nl, dtype=np.int32)
+    nt = int(np.maximum(nl, 0).sum())
+    held = np.zeros(len(nl), dtype=np.uint8)
+    if only_held:
+        _ext.wd_lots(nl, _f64(units), _f64(price), _f64(vp), _f64(wv), float(sv), float(tol), held, None, None, None, None)
+        return held.astype(bool), None, None, None, None
+    n = np.empty(nt + 1); b = np.empty(nt + 1); v = np.empty(nt + 1); g = np.empty(nt + 1, dtype=np.int32)
+    m = _ext.wd_lots(nl, _f64(units), _f64(price), _f64(vp), _f64(wv), float(sv), float(tol), held, n, b, v, g)
+    return held.astype(bool), n[:m].copy(), b[:m].copy(), v[:m].copy(), g[:m].copy()
+
+
+def wd_tariff_check(par, x, mode):
+    """Zugang zum Tarifkern (seit 1.6.7; R ``.wd_tariff_check``): mode 1 ESt, 2 Soli, 4 x nach § 32a, 5 Grenzsteuersatz
+    je Wert; 6 Beispielwerte (Matrix n x 4: ESt, Soli, Durchschnitt, Grenzsatz); 3 Jahresabschluss (x n x 5, Ergebnis
+    n x 25)."""
+    x = np.asarray(x, dtype=np.float64)
+    mode = int(mode)
+    if mode == 3:
+        n = x.shape[0]
+        out = np.empty(n * 25)
+        _ext.wd_tariff_check(_f64(par), np.ascontiguousarray(x.ravel(order="F")), 3, out)
+        return out.reshape((n, 25), order="F")
+    xv = _f64(np.atleast_1d(x).ravel())
+    out = np.empty(xv.size * (4 if mode == 6 else 1))
+    _ext.wd_tariff_check(_f64(par), xv, mode, out)
+    return out.reshape((xv.size, 4), order="F") if mode == 6 else out

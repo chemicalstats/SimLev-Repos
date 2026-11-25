@@ -30,7 +30,7 @@ TRIX_t = E3_t / E3_(t−1) − 1 als Anteil (TTR und TA-Lib rechnen in Prozent, 
 % indikatoren.tsv: Beginn indicator_trix
 \tabular{llll}{
   \strong{Methode} \tab \strong{n} \tab \strong{signal} \tab \strong{Quelle} \cr
-  "trix" \tab 20 (TTR) \tab 9 (TTR) \tab Hutson 1983 (Katalog §5.B) \cr
+  "trix" \tab 20 (TTR) \tab 9 (TTR) \tab Hutson 1983 \cr
 }
 Bereiche: n: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1.
 % indikatoren.tsv: Ende indicator_trix

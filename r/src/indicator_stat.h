@@ -5,7 +5,7 @@
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA, eingebunden nur von core/indicator_core_impl.h (Kopien wie alle geteilten
 // Kerne, core/sync.py).
 //
-// Ordnung (indicator_quantile #2, indicator_ma method = "median"; Skizze §1 #2, §4 P2/P3; Sonderfallliste 3.2):
+// Ordnung (indicator_quantile #2, indicator_ma method = "median"; §4 P2/P3; Sonderfallliste 3.2):
 //   ind_ordnung     Fenwick-Baum (Fenwick 1994) über die Ränge der verschiedenen Werte des Abschnitts (einmal sortiert,
 //                   O(m log m)); Einfügen, Entfernen, Zahl der Werte bis Rang r und k-kleinster Wert je O(log m). Null
 //                   zählt als +0 (-0 und +0 sind derselbe Rang, Sonderfallliste A11).
@@ -20,8 +20,8 @@
 //                   Fenster der letzten n Werte mit dem aktuellen (NA vorn n - 1), "exclude": die n Werte davor (NA vorn
 //                   n); gerechnet als (100 · s) / n (eine Rundung)
 //
-// Momente (indicator_correlation #3, indicator_regression #4; Skizze §1 #3, #4, §1.1, §4; Sonderfallliste 3.3, 3.4;
-// Formelblatt §1.24):
+// Momente (indicator_correlation #3, indicator_regression #4; #4, §1.1, §4; Sonderfallliste 3.3, 3.4;
+//):
 //   ind_momente     zwei Durchgänge je Fenster wie roll_cov_core (Mittel mx = (sum x) / n, Abweichungen dx = x - mx,
 //                   Korrektur mit cx = sum dx): Sxy = sum dx dy - cx cy / n; Kovarianz (Population) = Sxy / n Bit für
 //                   Bit wie roll_cov_core
@@ -33,7 +33,7 @@
 //                   value = a + b (n - 1), forecast = a + b n, angle = atan(b) in Grad, r2 = cor², t = b / sqrt(SSR /
 //                   ((n - 2) Srr)) mit SSR = sum ((dx - cx / n) - b (dr - cr / n))² (dritter Durchgang),
 //                   cor = Korrelation; gegen die Zeit im flachen Fenster der Vorwert, im ersten Fenster eines Abschnitts 0
-//                   (Ehlers 2020, CTI; Sonderfallliste 4.2); clenow = expm1(ppy b) r2 auf log x (Formelblatt §1.24),
+//                   (Ehlers 2020, CTI; Sonderfallliste 4.2); clenow = expm1(ppy b) r2 auf log x,
 //                   flach 0 (4.4). Sxx <= 0 (x flach): slope 0, intercept = Mittel, r2 und t NA (4.3, 4.7); Srr <= 0 (y
 //                   flach): slope, intercept, r2, t, cor NA (4.6). Seit 1.6.6 t NA auch bei Reststreuung
 //                   sqrt(SSR / (n - 2)) <= 16 sqrt(n) eps (1 + max|x|) (exakte Gerade, 4.5; Schwelle wie 186/187).
@@ -41,11 +41,19 @@
 // Quellen: Fenwick, P. M. (1994), A New Data Structure for Cumulative Frequency Tables, Software – Practice and
 // Experience 24(3), 327-336; Hyndman, R. J. & Fan, Y. (1996), Sample Quantiles in Statistical Packages, The American
 // Statistician 50(4), 361-365; Ehlers, J. F. (2020), Correlation As A Trend Indicator, TASC Mai 2020 (Traders' Tips);
-// Clenow, A. F. (2015), Stocks on the Move (sekundär, Formelblatt §1.24); Katalog p165 IND §5.G. Eigene Umsetzung.
+// Clenow, A. F. (2015), Stocks on the Move (sekundär);  Eigene Umsetzung.
 #ifndef SIMLEV_INDICATOR_STAT_H
 #define SIMLEV_INDICATOR_STAT_H
 
 #include <algorithm>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto IND_SORT_GRENZE_3 = 2048;
+static constexpr auto IND_SORT_GRENZE_4 = 64;
+static constexpr auto IND_SORT_GRENZE_SONST = 512;
+static constexpr auto IND_REG_EPS_FAKTOR = 16.0;
+
 
 namespace simlev {
 namespace ind {
@@ -111,7 +119,7 @@ struct ind_ordnung {
 // Werte und Zahlen wie ind_ordnung, die Ergebnisse sind daher Bit für Bit gleich. Schwelle je Statistik (gemessen auf
 // 200000 Zeilen): Median und Quantil bis n = 512 (dort 1,4- bis 1,5-mal schneller, Gleichstand
 // bei n = 1500 bis 2000), MAD bis 2048 (bei 2000 noch 3,8-mal), Perzentilrang bis 64 (1,4-mal; Gleichstand bei 128)
-static inline int64_t ind_sort_grenze(int stat) { return stat == 3 ? 2048 : stat == 4 ? 64 : 512; }
+static inline int64_t ind_sort_grenze(int stat) { return stat == 3 ? IND_SORT_GRENZE_3 : stat == 4 ? IND_SORT_GRENZE_4 : IND_SORT_GRENZE_SONST; }
 
 struct ind_sortfenster {
   const double* x = nullptr;
@@ -266,7 +274,7 @@ struct ind_mom { double mx, my, cx, cy, sxx, syy, sxy; bool xkonst, ykonst; };
 
 // Fenster x[0 .. n - 1], y[0 .. n - 1]; Rechnung wie roll_cov_core (Bestand), dazu Sxx und Syy
 static ind_mom ind_momente(const double* x, const double* y, int64_t n) {
-  double sx = 0.0, sy = 0.0;
+  slc_sum sx = 0.0, sy = 0.0;
   ind_mom M;
   M.xkonst = M.ykonst = true;
   for (int64_t k = 0; k < n; ++k) {
@@ -275,7 +283,7 @@ static ind_mom ind_momente(const double* x, const double* y, int64_t n) {
     if (y[k] != y[0]) M.ykonst = false;
   }
   M.mx = sx / (double) n; M.my = sy / (double) n;
-  double c = 0.0, cxx = 0.0, cyy = 0.0, cx = 0.0, cy = 0.0;
+  slc_sum c = 0.0, cxx = 0.0, cyy = 0.0, cx = 0.0, cy = 0.0;
   for (int64_t k = 0; k < n; ++k) {
     const double dx = x[k] - M.mx, dy = y[k] - M.my;
     c += dx * dy; cxx += dx * dx; cyy += dy * dy; cx += dx; cy += dy;
@@ -336,7 +344,7 @@ static void ind_regression(int method, const double* x, const double* y, int64_t
     switch (method) {
     case IND_REGRESSION_VALUE: v = a + b * (dn - 1.0); break;
     case IND_REGRESSION_FORECAST: v = a + b * dn; break;
-    case IND_REGRESSION_ANGLE: v = std::atan(b) * grad; break;
+    case IND_REGRESSION_ANGLE: v = sl_atan(b) * grad; break;
     case IND_REGRESSION_SLOPE: v = b; break;
     case IND_REGRESSION_INTERCEPT: v = a; break;
     case IND_REGRESSION_R2:
@@ -345,7 +353,7 @@ static void ind_regression(int method, const double* x, const double* y, int64_t
     case IND_REGRESSION_T:
       if (!xflach) {
         const double kx = M.cx / dn, kr = M.cy / dn;
-        double ssr = 0.0;
+        slc_sum ssr = 0.0;
         for (int64_t k = 0; k < n; ++k) {
           const double e = ((xw[k] - M.mx) - kx) - b * ((rw[k] - M.my) - kr);
           ssr += e * e;
@@ -355,13 +363,13 @@ static void ind_regression(int method, const double* x, const double* y, int64_t
         // 4.5); bis 1.6.5 hing t bei einer exakten Gerade von der Rundung ab (NA oder bis 3e15)
         double mxa = 0.0;
         for (int64_t k = 0; k < n; ++k) { const double a2 = std::fabs(xw[k]); if (a2 > mxa) mxa = a2; }
-        if (std::sqrt(ssr / (dn - 2.0)) <= 16.0 * std::sqrt(dn) * 2.220446049250313e-16 * (1.0 + mxa)) break;
+        if (std::sqrt(ssr / (dn - 2.0)) <= IND_REG_EPS_FAKTOR * std::sqrt(dn) * 2.220446049250313e-16 * (1.0 + mxa)) break;
         v = b / std::sqrt(ssr / ((dn - 2.0) * M.syy));
       }
       break;
     case IND_REGRESSION_CLENOW:
       if (xflach) v = 0.0;                           // Sonderfallliste 4.4
-      else { const double r = ind_cor(M); v = std::expm1(ppy * b) * (r * r); }
+      else { const double r = ind_cor(M); v = sl_expm1(ppy * b) * (r * r); }
       break;
     default: SIMLEV_FAIL("interner Fehler: indicator_regression: Methode %d", method);
     }

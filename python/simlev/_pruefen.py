@@ -62,6 +62,28 @@ def chk_stop(key: str, *args: Any):
     raise ValueError(chk_msg(key, *args))
 
 
+def flach_spalten(X, namen, kurse=False):
+    """Reihen ohne Schwankung (seit 1.6.7 eine Prüfung für alle Funktionen im Kern, research_vec op 66:
+    Standardabweichung der endlichen Renditen <= 1e-10 je Periode, mindestens zwei Werte): Namen der Spalten von X
+    (Renditen; ``kurse=True``: Kurse, gerechnet auf den einfachen Renditen aufeinanderfolgender endlicher Werte)."""
+    from ._signals_core import research_vec
+    A = np.asarray(X, dtype=np.float64)
+    if A.ndim == 1:
+        A = A.reshape(-1, 1)
+    n, d = A.shape
+    if n * d == 0:
+        return []
+    o = research_vec(66, np.ravel(A, order="F"), [float(n), float(d), 1.0 if kurse else 0.0], d)
+    return [namen[j] for j in range(d) if o[j] != 0]
+
+
+def flach_stop(fn, X, namen, kurse=False):
+    """Abbruch mit Funktions- und Spaltennamen (Meldung ``k.flach``), wenn eine Spalte ohne Schwankung ist."""
+    f = flach_spalten(X, namen, kurse)
+    if f:
+        chk_stop("k.flach", fn, ", ".join("'%s'" % a for a in f))
+
+
 def chk_fmt(x: Any) -> str:
     """Zahl in einer Meldung wie ``format(x, digits = 15)``; ganze Zahlen wie R-integer."""
     if isinstance(x, (int, np.integer)) and not isinstance(x, (bool, np.bool_)):
@@ -287,11 +309,35 @@ def chk_date1(x, fn, arg, null_ok=False):
     z = None
     # seit 1.6.5: pd.NaT wie None (bis 1.6.4 Rohfehler aus toordinal); Tage vor dem 01.01.0001 (-719162)
     # überall abgelehnt (Python kennt kein Jahr 0; bis 1.6.4 dort OverflowError, in R und Julia angenommen)
-    if x is not pd.NaT and isinstance(x, (str, _dt.date, np.datetime64)):
+    if isinstance(x, str):
+        # seit 1.6.7 Text nach der Regel von .to_date() (JJJJ-MM-TT oder JJJJ/MM/TT, danach nur das Ende oder eine
+        # Uhrzeit; bis 1.6.6 wie as.Date: "2020-12-311" galt als 31.12.2020, "05-01-2024" als Jahr 5)
+        from .data_prep import _days, _to_date
+        try:
+            dd = float(_days(_to_date(x, arg, strict=False))[0])
+        except (ValueError, TypeError, OverflowError):
+            dd = math.nan
+        z = None if math.isnan(dd) else int(dd)
+    elif x is not pd.NaT and isinstance(x, (_dt.date, np.datetime64)):
         z = _as_date(x)
     if z is None or z < -719162:
         chk_stop("datum", fn, arg)
     return _dt.date(1970, 1, 1) + _dt.timedelta(days=int(z))
+
+
+def chk_tage_ab1(d, what):
+    """Datenreihe (``datetime64`` oder Tage als Zahlen): seit 1.6.7 Tage vor dem 01.01.0001 (-719162) abgelehnt mit der
+    Meldung der Einzeldaten, genannt wird die erste solche Zeile (bis 1.6.6 angenommen); NA prüft der Aufrufer."""
+    a = np.asarray(d)
+    if a.dtype.kind == "M":
+        a = a.astype("datetime64[D]")
+        bad = ~np.isnat(a) & (a.astype(np.int64) < -719162)
+    else:
+        bad = a.astype(np.float64) < -719162
+    i = np.flatnonzero(bad.ravel())
+    if i.size:
+        chk_stop("datum", what, "Zeile %d" % (int(i[0]) + 1))
+    return d
 
 
 def chk_numvec(x, fn, arg, null_ok=False):

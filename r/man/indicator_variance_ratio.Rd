@@ -26,7 +26,7 @@ Wie \code{\link{indicator_ma}}: Vektor bzw. Tabelle mit \code{date}, einer Spalt
 }
 \details{
 Auf \eqn{X = \log C} mit \eqn{N = n} Renditen \eqn{e_k = X_k - X_{k-1}} des Fensters (Lo und MacKinlay 1988,
-überlappend und bias-korrigiert; Formelblatt §1.21): \eqn{\mu = \bar e},
+überlappend und bias-korrigiert): \eqn{\mu = \bar e},
 \eqn{\hat\sigma^2_a = \sum (e_k - \mu)^2 / (N - 1)},
 \eqn{\hat\sigma^2_c = \sum_{k=q}^{N} (X_k - X_{k-q} - q\mu)^2 / m} mit \eqn{m = q (N - q + 1)(1 - q/N)},
 \code{"ratio"} \eqn{= \hat\sigma^2_c / \hat\sigma^2_a}. Testwerte (Campbell, Lo und MacKinlay 1997, Gl. 2.4.39 und
@@ -41,15 +41,15 @@ Gleich Python \code{arch.unitroot.VarianceRatio(log(x), lags = q, debiased = TRU
 für \code{"z"}); R \code{vrtest::Lo.Mac} rechnet ohne Bias-Korrektur und stimmt nur näherungsweise. Ohne Schwankung
 (\eqn{\hat\sigma_a} im Rundungsrauschen, \eqn{\le 16 \sqrt{N}\,\epsilon (1 + \max|e|)}, auch 0) gibt es keinen Quotienten:
 \code{NA}, mit einem Hinweis und der Zahl dieser Zeilen (Sonderfallliste 30.1; wie
-\code{\link{indicator_sharpe}}); \eqn{\hat\theta = 0} macht \code{"z"} zu \code{NA}. Bedingung \eqn{q < n} (30.2).
+\code{\link{indicator_sharpe}}); \eqn{\hat\theta = 0} macht \code{"z"} zu \code{NA}. Bedingung \eqn{q < n} (30.2). Die Testwerte \code{"z"} und \code{"z_homo"} sind nur für q klein gegen n annähernd standardnormal (Lo & MacKinlay 1988, asymptotisch für festes q und wachsendes n); bei großem q / n ist die Normalnäherung schlecht, dann den Wert nicht als p-Wert lesen.
 
 \strong{Standards} (Wert des Erfinders, sonst TTR, sonst TA-Lib; Fenster: eigene Festlegung):
 % indikatoren.tsv: Beginn indicator_variance_ratio
 \tabular{llll}{
   \strong{output} \tab \strong{n} \tab \strong{q} \tab \strong{Quelle} \cr
-  "ratio" \tab 252 (eigene Festlegung) \tab 2 (eigene Festlegung) \tab Lo & MacKinlay 1988 (überlappend, bias-korrigiert, D10) \cr
-  "z" \tab 252 (eigene Festlegung) \tab 2 (eigene Festlegung) \tab Lo & MacKinlay 1988 (z*, heteroskedastie-robust, D10) \cr
-  "z_homo" \tab 252 (eigene Festlegung) \tab 2 (eigene Festlegung) \tab Lo & MacKinlay 1988 (z, homoskedastisch, D10) \cr
+  "ratio" \tab 252 (eigene Festlegung) \tab 2 (eigene Festlegung) \tab Lo & MacKinlay 1988 (überlappend, bias-korrigiert) \cr
+  "z" \tab 252 (eigene Festlegung) \tab 2 (eigene Festlegung) \tab Lo & MacKinlay 1988 (z*, heteroskedastie-robust) \cr
+  "z_homo" \tab 252 (eigene Festlegung) \tab 2 (eigene Festlegung) \tab Lo & MacKinlay 1988 (z, homoskedastisch) \cr
 }
 Bereiche: n: ganze Zahl ≥ 3; q: ganze Zahl ≥ 2.
 % indikatoren.tsv: Ende indicator_variance_ratio

@@ -128,7 +128,7 @@ einem Prozess; unter Windows immer einer). Ausgaben, Meldungen, Warnungen und Fe
 erscheinen dabei wie mit \code{cores = 1}, in Einheitenreihenfolge.
 Eine feste Zahl ist seit 1.6.5 der Hoechstwert der automatischen Wahl: SimLev misst und plant wie mit
 \code{"auto"}, nimmt aber hoechstens so viele Prozesse (bis 1.6.4 immer so viele Prozesse ohne Messung);
-unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der Prozessoren:
+unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten):
 mehr wird mit einem Hinweis begrenzt.
 In Julia erscheinen Ausgaben, die eigene Funktionen (etwa
 \code{metrics}) direkt mit \code{println} schreiben, bei mehreren Aufgaben in der Reihenfolge, in
@@ -188,6 +188,8 @@ ersten erfolgreichen Punkts).}
 Methoden \code{print}, \code{summary}, \code{plot}; Weiterverarbeitung
 mit \code{\link[=param_plateau]{param_plateau()}}, \code{\link[=overfit_pbo]{overfit_pbo()}}, \code{\link[=sharpe_deflated]{sharpe_deflated()}}, \code{\link[=overfit_walk_forward]{overfit_walk_forward()}},
 \code{\link[=param_bootstrap]{param_bootstrap()}}.
+
+Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen zusaetzlich im Attribut \code{warnings} des Objekts (data.frame mit \code{warning} und \code{count}; fehlt ohne Warnung).
 }
 \description{
 Wertet eine Strategie fuer jeden Punkt eines Parameterraums mit
@@ -204,6 +206,10 @@ schliesslich \code{\link[=simulation]{simulation()}} mit \code{sim_args}, uebers
 \code{args}. Fehler einzelner Punkte brechen die Suche nicht ab, sondern
 stehen in \code{results$error}. Das Ergebnis laesst sich auch mit
 \code{\link[=overfit_reality_check]{overfit_reality_check()}} und \code{\link[=sharpe_haircut]{sharpe_haircut()}} weiterverarbeiten.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Haben Punkte ohne Fehler keine Zielgroesse (NA, z. B. die Sharpe Ratio auf einer Reihe ohne Schwankung), nennt ein
+Sammelhinweis ihre Zahl.
 }
 \examples{
 \donttest{

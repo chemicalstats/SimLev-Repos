@@ -1,18 +1,18 @@
 // core/indicator_trend.h -- Familien Trend und Regime der Indikatorbibliothek (seit 1.6.6): Ichimoku, Aroon,
 // ADX, Effizienzmaße und rollierende Sharpe/Sortino-Quote auf einem lückenlosen Abschnitt (nur endliche Werte, nur
-// Handelstage; Treiber in indicator_core_impl.h). Alles auf Schlusskursen (Katalog §3.2: H = L = C).
+// Handelstage; Treiber in indicator_core_impl.h). Alles auf Schlusskursen (H = L = C).
 //
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA, eingebunden nur von core/indicator_core_impl.h (Kopien wie alle geteilten
 // Kerne, core/sync.py).
 //
-//   ind_ichimoku    (Hosoda; Formelblatt §1.12) Mittelpunkt MID_k = (max_k C + min_k C) / 2 über k Zeilen einschließlich
+//   ind_ichimoku    (Hosoda) Mittelpunkt MID_k = (max_k C + min_k C) / 2 über k Zeilen einschließlich
 //                   t: tenkan = MID_tenkan, kijun = MID_kijun, senkou_a = (tenkan + kijun) / 2, senkou_b = MID_senkou;
 //                   kausal ohne Vorverschiebung und ohne Chikou (Skizze #25); NA vorn k - 1 je Linie, senkou_a ab der
 //                   späteren der beiden Linien. Läuft die Summe über (nur bei Beträgen nahe DBL_MAX), max/2 + min/2.
-//   ind_aroon       (Chande 1995; Katalog §5.B) Fenster der letzten n + 1 Zeilen; up = 100 (n - d_hoch) / n, down =
+//   ind_aroon       (Chande 1995) Fenster der letzten n + 1 Zeilen; up = 100 (n - d_hoch) / n, down =
 //                   100 (n - d_tief) / n mit d = Zeilen seit dem Hoch bzw. Tief, Gleichstand: jüngste Zeile
 //                   (Sonderfallliste A10, 26.1; monotone Schlange, O(m)); oscillator = up - down; NA vorn n.
-//   ind_adx         (Wilder 1978; Katalog §5.B, §3.3 Nr. 4) mit H = L = C: Delta = C_t - C_{t-1}, +DM = max(Delta, 0),
+//   ind_adx         (Wilder 1978) mit H = L = C: Delta = C_t - C_{t-1}, +DM = max(Delta, 0),
 //                   -DM = max(-Delta, 0), TR = |Delta|; Wilder-Summen (erster Wert = Summe der ersten n Werte, danach
 //                   (s - s / n) + x, ind_wilder_sum); +DI = 100 W(+DM) / W(TR), -DI = 100 W(-DM) / W(TR),
 //                   DX = 100 |W(+DM) - W(-DM)| / (W(+DM) + W(-DM)) (= 100 |+DI - -DI| / (+DI + -DI), ohne die
@@ -25,9 +25,9 @@
 //                     white   (Vertical Horizontal Filter, White 1991) VHF = R / S
 //                     dreiss  (Choppiness Index, Dreiss) CHOP = 100 log10(S / R) / log10(n)
 //                   Flaches Fenster (R = 0): NA. Die Ungleichungen ER <= VHF <= 1 und
-//                   0 <= CHOP <= 100 gelten mathematisch (Katalog §3.3 Nr. 2, 3); gegen Rundungsreste der Summe S
+//                   0 <= CHOP <= 100 gelten mathematisch (3); gegen Rundungsreste der Summe S
 //                   werden ER und VHF auf höchstens 1 und S / R auf [1, n] begrenzt. NA vorn n.
-//   ind_sharpe      (Sharpe 1966; Sortino & Price 1994; Katalog §5.F, Formeln wie result_analysis) über die n
+//   ind_sharpe      (Sharpe 1966; Sortino & Price 1994; Formeln wie result_analysis) über die n
 //                   letzten Renditen r = C_t / C_{t-1} - 1 (n + 1 Kurse), Überschuss e = r - rf_p mit
 //                   rf_p = expm1(log1p(rf) / ppy) (rf p. a. als Anteil, geometrisch); sharpe = (mean(e) ppy) /
 //                   (sd(e) sqrt(ppy)) mit sd als Stichprobe (sl_r_var); eine Streuung im Rundungsrauschen
@@ -41,7 +41,7 @@
 // Systems; Kaufman, P. J. (1995), Smarter Trading; White, A. (1991), Vertical Horizontal Filter, Futures, August 1991;
 // Dreiss, E. W., Choppiness Index, in Burke, G. (1993), Futures, Oktober 1993; Sharpe, W. F. (1966), The Journal of
 // Business 39(S1); Sortino, F. A., Price, L. N. (1994), The Journal of Investing 3(3) (Formeln wie result_analysis);
-// Katalog p165 IND §3.2, §3.3, §5.B, §5.E, §5.F; Formelblatt p166/I0 §1.12; Sonderfallliste p166/I0 §3.25–§3.28,
+// , §3.3, §5.B, §5.E, §5.F; Formelblatt p166/I0 §1.12; Sonderfallliste p166/I0 §3.25–§3.28,
 // §3.33. Eigene Umsetzung.
 #ifndef SIMLEV_INDICATOR_TREND_H
 #define SIMLEV_INDICATOR_TREND_H
@@ -50,7 +50,7 @@ namespace simlev {
 namespace ind {
 
 // Mittelpunkt zweier Werte: (a + b) / 2; bei Überlauf der Summe a / 2 + b / 2 (gleiche Bits ohne Über- oder
-// Unterlauf, Formelblatt §1.12 Numerik)
+// Unterlauf, Numerik)
 static inline double ind_mitte(double a, double b) {
   const double s = a + b;
   return std::isfinite(s) ? s / 2.0 : a / 2.0 + b / 2.0;
@@ -178,7 +178,7 @@ static void ind_efficiency(int method, const double* x, int64_t len, int64_t n, 
   ind_roll_sum(a.data(), L, n, S.data());        // S[i]: Änderungen bis Zeile i + 1
   ind_roll_max(x, len, n + 1, hi.data());
   ind_roll_min(x, len, n + 1, lo.data());
-  const double ln = std::log10((double) n);
+  const double ln = sl_log10((double) n);
   const double dn_ = (double) n;
   for (int64_t t = n; t < len; ++t) {
     const double R = hi[(std::size_t) t] - lo[(std::size_t) t];
@@ -189,7 +189,7 @@ static void ind_efficiency(int method, const double* x, int64_t len, int64_t n, 
       double q = s / R;
       if (q < 1.0) q = 1.0;
       if (q > dn_) q = dn_;
-      v = 100.0 * std::log10(q) / ln;
+      v = 100.0 * sl_log10(q) / ln;
     } else if (method == 2) {
       v = std::fabs(x[t] - x[t - n]) / s;
       if (v > 1.0) v = 1.0;
@@ -207,10 +207,11 @@ static void ind_sharpe(int method, const double* x, int64_t len, int64_t n, doub
                        int64_t* flach) {
   ind_fill_na(out, len);
   if (n + 1 > len) return;
-  const double rfp = std::expm1(std::log1p(rf) / ppy);
+  const double rfp = sl_expm1(sl_log1p(rf) / ppy);
   const double sp = std::sqrt(ppy);
   std::vector<double> e((std::size_t) (len - 1)), w((std::size_t) n);
-  for (int64_t i = 1; i < len; ++i) e[(std::size_t) (i - 1)] = (x[i] / x[i - 1] - 1.0) - rfp;
+  ind_ret_(len - 1, x + 1, 1, x, 1, SL_RET_EINFACH, e.data());   // x[i] / x[i - 1] - 1
+  for (int64_t i = 1; i < len; ++i) e[(std::size_t) (i - 1)] = e[(std::size_t) (i - 1)] - rfp;
   const double schwelle = 16.0 * std::sqrt((double) n) * 2.220446049250313e-16;
   for (int64_t t = n; t < len; ++t) {
     const double* f = e.data() + (t - n);         // Renditen der Zeilen t - n + 1 … t

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from collections.abc import Mapping
 
 import numpy as np
@@ -30,15 +31,14 @@ from . import _dependence_core as _core
 from . import _ext
 from ._r import fmt as _fmt
 from ._r.base import env_from_caller
-from ._r import libm as _libm
 from ._r.rlist import RList
 from ._r.stats_sort import _bincode as _st_bincode   # C-Kern sl_r_bincode (seit 1.6.0)
-from ._r.rnum import r_mean, r_pow, r_pow_vec, r_sd, r_sum
+from ._r.stats_sort import _warn as _st_warn
 from ._util import _match_arg
-from ._util import _log1mr2
 from .data_prep import _to_date
 from ._util import _stats
 from ._util import _fmt1, _message as message
+from ._pruefen import flach_stop  # seit 1.6.7
 from ._util import _colmeans
 from .backcast import _fill_na
 from .signals import _roll_cov, _roll_mean, _roll_var  # noqa: F401 (_roll_mean für regimes über _dep)
@@ -269,15 +269,12 @@ def _e4_cond(cond, fn):
 # Kleine R-Hilfen (base-Semantik)
 # ═════════════════════════════════════════════════════════════════════════════
 
-def _rnan_of(vals):
-    """NaN-Ergebnis von R's ``min()``/``max()``: ein NA hat Vorrang, sonst das letzte NaN; ``None`` ohne NaN.
-
-    ``vals``: float64-Feld (seit 1.5.2 ohne Python-Schleife; vorher Liste von Zahlen)."""
-    nan = vals != vals
-    if not nan.any():
-        return None
-    na = nan & ((vals.view(np.uint64) & 0xFFFFFFFF) == 1954)
-    return float(vals[int(np.argmax(na))] if na.any() else vals[np.flatnonzero(nan)[-1]])
+def _dep_rv(art, x, par, nout):
+    """Rechnungen von dependence, regimes und vine im Kern (seit 1.6.7; ``research_vec`` op 58, Arten in
+    ``core/research_core_impl.h``)."""
+    from ._signals_core import research_vec
+    return research_vec(58, np.asarray(x, dtype=np.float64).ravel(),
+                        np.concatenate(([float(art)], np.asarray(par, dtype=np.float64).ravel())), nout)
 
 
 def _rvals(xs):
@@ -286,21 +283,15 @@ def _rvals(xs):
 
 
 def _rmin(*xs):
-    """R ``min()``: NA/NaN pflanzt sich fort (NA vor NaN); sonst das erste kleinste Element."""
-    vals = _rvals(xs)
-    r = _rnan_of(vals)
-    if r is not None:
-        return r
-    return float(vals[int(np.argmin(vals))]) if vals.size else math.inf
+    """R ``min()``: NA/NaN pflanzt sich fort (NA vor NaN); sonst das erste kleinste Element (seit 1.6.7 im Kern,
+    op 58 Art 13)."""
+    return float(_dep_rv(13, _rvals(xs), [0], 1)[0])
 
 
 def _rmax(*xs):
-    """R ``max()``: NA/NaN pflanzt sich fort (NA vor NaN); sonst das erste größte Element."""
-    vals = _rvals(xs)
-    r = _rnan_of(vals)
-    if r is not None:
-        return r
-    return float(vals[int(np.argmax(vals))]) if vals.size else -math.inf
+    """R ``max()``: NA/NaN pflanzt sich fort (NA vor NaN); sonst das erste größte Element (seit 1.6.7 im Kern,
+    op 58 Art 13)."""
+    return float(_dep_rv(13, _rvals(xs), [1], 1)[0])
 
 
 def _num(x):
@@ -328,23 +319,18 @@ def _rank_avg(x):
 
 
 def _pobs(x):
-    """Pseudo-Beobachtungen (Ränge / (n + 1))."""
+    """Pseudo-Beobachtungen (Ränge / (n + 1); seit 1.6.7 im Kern, op 58 Art 0)."""
     x = np.asarray(x, dtype=np.float64).ravel()
-    return _rank_avg(x) / (x.size + 1)
+    return _dep_rv(0, x, (), x.size)
 
 
 def _combn2(k):
-    """``combn(k, 2)`` als Liste von (i, j) (0-basiert) in R-Reihenfolge."""
-    return [(i, j) for i in range(k) for j in range(i + 1, k)]
-
-
-def _scale1(x):
-    """``scale(x)[, 1]`` für einen Vektor."""
-    x = np.asarray(x, dtype=np.float64)
-    xc = x - _colmeans(x.reshape(-1, 1))[0]
-    v = xc[~np.isnan(xc)]
-    s = math.sqrt(r_sum(v * v) / max(1, v.size - 1))
-    return xc / s
+    """``combn(k, 2)`` als Liste von (i, j) (0-basiert) in R-Reihenfolge (seit 1.6.7 über ``sl_r_combn``)."""
+    if k < 2:
+        return []
+    from ._r.stats_sort import combn
+    c = np.asarray(combn(int(k), 2), dtype=np.int64)
+    return [(int(c[t, 0]) - 1, int(c[t, 1]) - 1) for t in range(c.shape[0])]
 
 
 def _complete_rows(*cols):
@@ -392,17 +378,8 @@ def _days(d):
 
 
 def _seq_len_out(a, b, n):
-    """``seq(a, b, length.out = n)`` (seq.default)."""
-    if n == 1:
-        return np.array([a], dtype=np.float64)
-    if n == 2:
-        return np.array([a, b], dtype=np.float64)
-    if a == b:
-        return np.full(n, a, dtype=np.float64)
-    n1 = n - 1
-    by = (b - a) / n1
-    mid = [a + i * by for i in range(1, n1)]
-    return np.array([a] + mid + [b], dtype=np.float64)
+    """``seq(a, b, length.out = n)`` (seq.default; seit 1.6.7 C-Kern ``sl_r_seq_out`` über ``stats.seq_out``)."""
+    return _stats().seq_out(a, b, n)
 
 
 def _bincode(x, breaks, right=True, include_lowest=False):
@@ -411,27 +388,11 @@ def _bincode(x, breaks, right=True, include_lowest=False):
     return np.where(np.isnan(code), 0, code).astype(np.int64)
 
 
-def _seq_len_core(a, b, n):
-    """``seq.int(a, b, length.out = n)`` wie R (seit 1.6.5 Kern ``sl_r_seq_len`` über ``stats.seq_len_out``; bis
-    1.6.4 eigene Fassung mit ``b - (n - 1 - i) by`` ab der Mitte, 1 ulp anders)."""
-    return np.array(np.atleast_1d(_stats().seq_len_out(float(a), float(b), int(n))), dtype=np.float64)
-
-
 def _cut_n(x, k):
-    """``cut(x, k, labels = FALSE)`` mit einer Intervallanzahl ``k``."""
-    x = np.asarray(x, dtype=np.float64)
-    nb = int(k + 1)
-    fin = x[~np.isnan(x)]
-    rx = (float(np.min(fin)), float(np.max(fin)))
-    dx = rx[1] - rx[0]
-    if dx == 0:
-        dx = abs(rx[0]) if rx[0] != 0 else 1.0
-        br = _seq_len_core(rx[0] - dx / 1000, rx[1] + dx / 1000, nb)
-    else:
-        br = _seq_len_core(rx[0], rx[1], nb)
-        br[0] = rx[0] - dx / 1000
-        br[nb - 1] = rx[1] + dx / 1000
-    return _bincode(x, br, right=True)
+    """``cut(x, k, labels = FALSE)`` mit einer Intervallanzahl ``k`` (Codes 1..k, 0 = NA; seit 1.6.7 C-Kern
+    ``sl_r_cut_n`` über ``stats.cut``)."""
+    code = np.atleast_1d(np.asarray(_stats().cut(np.asarray(x, dtype=np.float64), k, labels=False), dtype=np.float64))
+    return np.where(np.isnan(code), 0, code).astype(np.int64)
 
 
 def _as_matrix(X):
@@ -475,28 +436,6 @@ def _cormat(X, method="pearson"):
 
 def _median(x, na_rm=False):
     return float(_stats().median(np.asarray(x, dtype=np.float64), na_rm=na_rm))
-
-
-def _optimize(f, lower, upper):
-    o = _stats().optimize(f, (lower, upper))
-    return float(o["minimum"]), float(o["objective"])
-
-
-# Verteilungen der C-Bibliothek slc, wie .sl_qnorm usw. in R
-def _qnorm(p):
-    return _sl().qnorm(p)
-
-
-def _qt(p, df):
-    return _sl().qt(p, df)
-
-
-def _pt(q, df):
-    return _sl().pt(q, df)
-
-
-def _lgamma(x):
-    return float(_sl().lgamma(x))
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -553,46 +492,45 @@ def _dep_check_prices(v, a, d):
     return v
 
 
-def _period_keys(d, frequency):
-    """``format(d, "%G-%V")`` bzw. ``"%Y-%m"`` als vergleichbare Schlüssel."""
-    s = _fmt.format_date(_dates_arr(d), "%G-%V" if frequency == "week" else "%Y-%m")
-    return [str(v) for v in np.asarray(s, dtype=object).ravel()]
-
-
-def _period_codes(d, frequency):
-    """Ganzzahlige Periodenschlüssel mit derselben Gleichheit wie :func:`_period_keys` (seit 1.6.4; wie R
-    ``.date_key``): Tag des Montags der ISO-Woche bzw. Monatsindex (``datetime64[M]``); ``None`` bei fehlenden Daten
-    (dann Text wie bisher)."""
-    da = _dates_arr(d)
-    if np.isnat(da).any():
-        return None
-    if frequency == "week":
-        z = (da - np.datetime64("1970-01-01", "D")).astype(np.int64)
-        return z - (z + 3) % 7
-    return da.astype("datetime64[M]").astype(np.int64)
-
-
-def _period_breaks(d, frequency):
-    """``key[i + 1] != key[i]`` für i = 0..n-2 (Periodenwechsel nach Zeile i) als bool-Feld."""
-    c = _period_codes(d, frequency)
-    if c is None:
-        key = _period_keys(d, frequency)
-        return np.array([key[i + 1] != key[i] for i in range(len(key) - 1)], dtype=bool)
-    return c[1:] != c[:-1]
-
-
 def _dep_trading(data, assets, day):
     """Gemeinsame Handelstage mehrerer Kursspalten (R ``.dep_trading``; seit 1.6.6): Zeile zählt, wenn sie für jede
-    Anlage ein Handelstag ist (Kern ``trading_mask``, Modus "auto") und jede Anlage einen Kurs hat.
-    ``_dep_sort_dates`` sortiert ``filled`` mit den Zeilen."""
+    Anlage ein Handelstag ist (Kern ``trading_mask``, Modus "auto") und jede Anlage einen Kurs hat (seit 1.6.7 beides
+    im Kern, Mehrspaltenmaske mit Regel "wert"). ``_dep_sort_dates`` sortiert ``filled`` mit den Zeilen."""
     from . import indicators as _ind
-    K = np.ones(len(day), dtype=bool)
     dd = np.asarray(day, dtype=np.float64)
-    for a in assets:
-        x = np.ascontiguousarray(_num(data[a]), dtype=np.float64)
-        mask, _, _ = _ind._mask(x, _ind._filled(data, a, dd), dd, _ind._MASK["auto"])
-        K &= (mask != 0) & ~np.isnan(x)
-    return K
+    return _ind._mask_gemeinsam(len(dd), [_num(data[a]) for a in assets], [_ind._filled(data, a, dd) for a in assets],
+                                dd, _ind._MASK["auto"], _ind._HANDEL["wert"])
+
+
+def _dep_inputs(data, assets, conditions, frequency):
+    """Eingaben der Periodenrenditen (R ``.dep_inputs``; seit 1.6.7 eine Stelle für ``_dep_returns`` und
+    ``optimize._opt_returns``): Tabelle nach Datum sortiert, Daten (datetime64 und Tage), bei ``"day"`` die gemeinsamen
+    Handelstage, Kurse je Anlage geprüft (Meldung) als Matrix (n, Anlagen), Zustandsspalten oder ``None``, Nahtstellen
+    der Episoden von ``regime_subset()`` oder ``None`` (seit 1.6.7: keine Rendite über eine Nahtstelle)."""
+    data, grenze = _dep_sort_naht(data)
+    d = _dates_arr(data["date"].to_numpy())
+    nr = d.size
+    dd = np.ascontiguousarray(_days(d), dtype=np.float64)
+    hd = None
+    if frequency == "day":
+        # seit 1.6.6: nur gemeinsame Handelstage (bis 1.6.5 jede Zeile)
+        hd = np.ascontiguousarray(_dep_trading(data, assets, dd), dtype=bool)
+    X = np.empty((nr, len(assets)), order="F")
+    for j, a in enumerate(assets):
+        X[:, j] = _dep_check_prices(_num(data[a]), a, d)
+    # seit 1.6.7 (Lückenregel): aufgefüllte Tage (Attribut filled) zählen nicht als eigener Kurs
+    fm = data.attrs.get("filled")
+    if isinstance(fm, pd.DataFrame) and len(fm) == nr:
+        fc = [str(c) for c in fm.columns]
+        for j, a in enumerate(assets):
+            if str(a) in fc:
+                X[np.asarray(fm.iloc[:, fc.index(str(a))].to_numpy() == True, dtype=bool), j] = np.nan  # noqa: E712
+    Z = None
+    if conditions:
+        Z = np.empty((nr, len(conditions)), order="F")
+        for j, cn in enumerate(conditions):
+            Z[:, j] = _num(data[cn])
+    return d, dd, hd, X, Z, grenze
 
 
 def _dep_returns(data, assets, conditions=None, frequency="week", drop_flat=True):
@@ -604,34 +542,33 @@ def _dep_returns(data, assets, conditions=None, frequency="week", drop_flat=True
     miss = [c for c in dict.fromkeys(assets + conditions) if c not in data.columns]
     if miss:
         raise ValueError(chk_msg("m.dep_returns", ", ".join(miss)))
-    data = _dep_sort_dates(data)
-    d = _dates_arr(data["date"].to_numpy())
+    d, dd, hd, X, Z, grenze = _dep_inputs(data, assets, conditions, frequency)
     nr = d.size
-    if frequency == "day":
-        # seit 1.6.6: nur gemeinsame Handelstage (bis 1.6.5 jede Zeile)
-        end = np.flatnonzero(_dep_trading(data, assets, _days(d)))
-    else:
-        # letzte Zeile je Periode; seit 1.6.4 über ganzzahlige Schlüssel, gleiche Enden
-        end = np.flatnonzero(np.r_[_period_breaks(d, frequency), True]) if nr else np.zeros(0, dtype=np.int64)
-    V = np.empty((nr, len(assets)))
+    na, nz = len(assets), len(conditions)
+    # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_dep): Periodenenden, Fortschreiben (führende Lücken bleiben),
+    # Log-Renditen, Zustand am Ende der Vorperiode, Zeilen ohne fehlende Rendite (bei "day" mit Bewegung)
+    cap = max(nr, 1)
+    rows = np.empty(cap, dtype=np.int64)
+    R = np.empty(cap * max(na, 1))
+    Zo = np.empty(cap * max(nz, 1))
+    # seit 1.6.7 Lückenregel (Regel 1): keine Rendite über eine Periode ohne eigenen Kurs, mit Hinweis je Spalte
+    gap = np.zeros(max(na, 1), dtype=np.int64)
+    k, code = _ext.slc_ret_dep(dd, ("day", "week", "month").index(frequency), hd,
+                               np.ascontiguousarray(X.ravel(order="F")), na,
+                               None if Z is None else np.ascontiguousarray(Z.ravel(order="F")), nz, bool(drop_flat), 1,
+                               rows, R, Zo, gap[:na] if na else gap[:0], grenze)
+    if code == 1:
+        raise ValueError("subscript out of bounds")       # Tabelle ohne Zeilen bei "week"/"month" (wie R)
     for j, a in enumerate(assets):
-        V[:, j] = _fill_na(_dep_check_prices(_num(data[a]), a, d), "locf", keep_leading=True)
-    V = V[end, :]
-    if V.shape[0] >= 1:
-        lv = _libm.log(V) if V.size else V
-        R = lv[1:, :] - lv[:-1, :]
-    else:
-        R = np.zeros((0, len(assets)))
-    out = pd.DataFrame({"date": d[end][1:]})
+        if gap[j] > 0:
+            message(chk_msg("kal.luecke_rendite", a, int(gap[j])))
+    R = R[:k * na].reshape((k, na), order="F")
+    Zo = Zo[:k * nz].reshape((k, nz), order="F")
+    out = pd.DataFrame({"date": d[rows[:k] - 1]})
     for j, a in enumerate(assets):
-        out[a] = R[:, j]
-    for cn in conditions:
-        cv = _fill_na(_num(data[cn]), "locf", keep_leading=True)[end]
-        out[cn] = cv[:-1] if cv.size else cv
-    ok = ~np.isnan(R).any(axis=1) if R.size else np.ones(R.shape[0], dtype=bool)
-    if drop_flat and frequency == "day":
-        ok &= (np.abs(R) > 0).sum(axis=1) > 0
-    out = out.loc[ok].reset_index(drop=True)
+        out[a] = R[:, j].copy()
+    for j, cn in enumerate(conditions):
+        out[cn] = Zo[:, j].copy()
     return out
 
 
@@ -677,177 +614,25 @@ def _kendall(x, y=None):
 # Copulas
 # ═════════════════════════════════════════════════════════════════════════════
 
-def _fam_parts(family):
-    import re
-    rot = re.sub(r"^[a-z]+_?", "", family, count=1)
-    base = re.sub(r"_.*$", "", family, count=1)
-    return base, rot
-
-
 def _cop_ll(family, par, u, v):
-    """Log-Dichte einer Copula (Summe), Familien inkl. Rotationen (``.cop_ll``)."""
-    base, rot = _fam_parts(family)
-    u = np.asarray(u, dtype=np.float64)
-    v = np.asarray(v, dtype=np.float64)
-    par = [float(p) for p in np.atleast_1d(np.asarray(par, dtype=np.float64))]
-    if rot == "180":
-        u = 1 - u
-        v = 1 - v
-    elif rot == "90":
-        u = 1 - u
-    elif rot == "270":
-        v = 1 - v
-    lg = _libm.log
-    l1p = _libm.log1p
-    with np.errstate(all="ignore"):
-        if base == "gaussian":
-            r = par[0]
-            x = np.asarray(_qnorm(u), dtype=np.float64)
-            y = np.asarray(_qnorm(v), dtype=np.float64)
-            ll = _cop_g_ll(r, x, y, x * x, y * y)
-        elif base == "t":                     # Hilfen _cop_t_c0, _cop_t_ll
-            r, nu = par[0], par[1]
-            x = np.asarray(_qt(u, nu), dtype=np.float64)
-            y = np.asarray(_qt(v, nu), dtype=np.float64)
-            ll = _cop_t_ll(r, nu, _cop_t_c0(nu), x, y, x * x, y * y,
-                           (nu + 1) / 2 * (l1p(x * x / nu) + l1p(y * y / nu)))
-        elif base == "clayton":
-            th = par[0]
-            ll = _cop_ll_log((_libm.log1p(th) - (1 + th) * (lg(u) + lg(v))
-                              - (2 + 1 / th) * lg(r_pow_vec(u, -th) + r_pow_vec(v, -th) - 1)), "clayton", th, u, v)
-        elif base == "gumbel":
-            th = par[0]
-            a = -lg(u)
-            b = -lg(v)
-            A = r_pow_vec(a, th) + r_pow_vec(b, th)
-            A1 = r_pow_vec(A, 1 / th)
-            ll = _cop_ll_log((-A1 + a + b + (th - 1) * (lg(a) + lg(b)) + (2 / th - 2) * lg(A)
-                              + l1p((th - 1) / A1)), "gumbel", th, u, v)
-        elif base == "frank":
-            th = par[0]
-            if abs(th) < 1e-8:
-                return 0.0
-            e1 = -_libm.expm1(-th)
-            # seit 1.6.5: Nenner ohne Auslöschung (R .cop_ll)
-            D = (_libm.exp(-th * u) * (-_libm.expm1(-th * v))
-                 + _libm.exp(-th * v) * (-_libm.expm1(-th * (1 - v))))
-            ll = lg(th * e1) - th * (u + v) - 2 * lg(np.abs(D))
-        else:
-            raise ValueError(chk_msg("m.cop_ll", family))
-    s = r_sum(ll)
-    return -1e10 if not math.isfinite(s) else s
-
-
-def _cop_ll_log(ll, base, th, u, v):
-    """Seit 1.6.6: nicht endliche Terme der Log-Dichte von Clayton/Gumbel ganz im Logarithmus aus
-    dem Kern (wie R ``.cop_ll_log``); bitgleich, wo die Formel endlich ist."""
-    if np.isfinite(ll).all():
-        return ll
-    ll = np.array(ll, dtype=np.float64, ndmin=1)
-    b = ~np.isfinite(ll)
-    ll[b] = _cop_eval(base, [th], np.atleast_1d(u)[b], np.atleast_1d(v)[b], 0)
-    return ll
-
-
-# Teile der Log-Dichten der Gauss- und t-Copula je Beobachtung (wie .cop_g_ll, .cop_t_ll in R), auch für die
-# Profil-Likelihood in _cop_fit_t; x2 = x^2, y2 = y^2, B = (nu + 1)/2 (log1p(x^2/nu) + log1p(y^2/nu)).
-def _cop_g_ll(r, x, y, x2, y2):
-    r2 = r * r
-    with np.errstate(all="ignore"):
-        return -0.5 * _log1mr2(r) - (r2 * (x2 + y2) - 2 * r * x * y) / (2 * ((1 - r) * (1 + r)))
-
-
-def _cop_t_ll(r, nu, c0, x, y, x2, y2, B):
-    with np.errstate(all="ignore"):
-        c = c0 - 0.5 * _log1mr2(r)
-        return c - (nu + 2) / 2 * _libm.log1p((x2 - 2 * r * x * y + y2) / (nu * ((1 - r) * (1 + r)))) + B
-
-
-def _cop_t_c0(nu):
-    """c0(nu) = lgamma((nu+2)/2) + lgamma(nu/2) - 2 lgamma((nu+1)/2); für nu > 64 asymptotisch (``.cop_t_c0``)."""
-    if nu <= 64:
-        return _lgamma((nu + 2) / 2) + _lgamma(nu / 2) - 2 * _lgamma((nu + 1) / 2)
-    a = nu / 2
-    ia2 = 1 / (a * a)
-    return ((((31 / 9216 * ia2 - 17 / 7168) * ia2 + 1 / 320) * ia2 - 1 / 96) * ia2 + 1 / 4) / a
-
-
-def _cop_fit_t(u, v):
-    """t-Copula per Profil-Likelihood in nu (``.cop_fit_t``); Ergebnis [atanh rho, nu, -loglik].
-
-    Seit 1.6.0 ganz im Kern (``sl_tcop_fit``, qt auf mehreren Threads); nur bei einer nicht endlichen Auswertung oder
-    einer Warnung von qt wie bisher hier (gleiche Meldungen)."""
-    uu = np.ascontiguousarray(u, dtype=np.float64)
-    vv = np.ascontiguousarray(v, dtype=np.float64)
-    r = _ext.slc_tcop_fit(uu, vv, _sl().nthreads()) if uu.ndim == 1 and uu.shape == vv.shape else None
-    if r is not None:
-        return [r[0], r[1], r[2]]
-    best = [0.0, math.inf, math.inf]
-
-    def prof(nu):
-        if math.isinf(nu):
-            x = np.asarray(_qnorm(u), dtype=np.float64)
-            y = np.asarray(_qnorm(v), dtype=np.float64)
-            x2, y2 = x * x, y * y
-
-            def g(th):
-                s = r_sum(_cop_g_ll(math.tanh(th), x, y, x2, y2))
-                return 1e10 if not math.isfinite(s) else -s
-        else:
-            x = np.asarray(_qt(u, nu), dtype=np.float64)
-            y = np.asarray(_qt(v, nu), dtype=np.float64)
-            x2, y2 = x * x, y * y
-            B = (nu + 1) / 2 * (_libm.log1p(x2 / nu) + _libm.log1p(y2 / nu))
-            c0 = _cop_t_c0(nu)
-
-            def g(th):
-                s = r_sum(_cop_t_ll(math.tanh(th), nu, c0, x, y, x2, y2, B))
-                return 1e10 if not math.isfinite(s) else -s
-        o = _stats().optimize(g, (-20.0, 20.0), tol=1e-10)
-        mn, ob = float(o["minimum"]), float(o["objective"])
-        if ob < best[2]:
-            best[0], best[1], best[2] = mn, nu, ob
-        return ob
-
-    nus = [2 + 2.0 ** k for k in range(-4, 13)] + [math.inf]
-    K = len(nus)
-    f = [prof(nu) for nu in nus]
-    k = int(np.argmin(f)) + 1                       # 1-basiert wie which.min
-    if k >= K - 1:
-        _stats().optimize(lambda s: prof(math.inf if s == 0 else 1 / s), (0.0, 1 / nus[K - 3]), tol=1e-9)
-    else:
-        lo = _libm.log(nus[0] - 2) - 30 if k == 1 else _libm.log(nus[k - 2] - 2)
-        _stats().optimize(lambda t2: prof(2 + _libm.exp(t2)), (lo, _libm.log(nus[k] - 2)), tol=1e-6)
-    return best
+    """Log-Dichte einer Copula (Summe) der fünf alten Familien inkl. Rotationen (``.cop_ll``); seit 1.6.7 im Kern
+    (``sl_cop_loglik``): nicht endlich oder Parameter außerhalb des Bereichs -1e10."""
+    if family.split("_", 1)[0] not in ("gaussian", "t", "clayton", "gumbel", "frank") or not _cop_name_ok(family):
+        raise ValueError(chk_msg("m.cop_ll", family))
+    f, r = _cop_code(family)
+    uu = np.ascontiguousarray(np.atleast_1d(np.asarray(u, dtype=np.float64)))
+    vv = np.ascontiguousarray(np.atleast_1d(np.asarray(v, dtype=np.float64)))
+    return float(_ext.slc_cop_loglik(f, r, _cop_par2(par), uu, vv, _sl().nthreads()))
 
 
 def _cop_lambda(family, par):
-    """Tail-Koeffizienten einer Copula (unten, oben) als Series."""
-    base, rot = _fam_parts(family)
-    par = [float(p) for p in np.atleast_1d(np.asarray(par, dtype=np.float64))]
-    if base in ("gaussian", "frank"):
-        lam = [0.0, 0.0]
-    elif base == "t":
-        rho, nu = par[0], par[1]
-        v = 2 * float(_pt(-math.sqrt((nu + 1) * (1 - rho) / (1 + rho)), nu + 1))
-        lam = [v, v]
-    elif base == "clayton":
-        lam = [r_pow(2.0, -1 / par[0]), 0.0]
-    elif base == "gumbel":
-        lam = [0.0, 2 - r_pow(2.0, 1 / par[0])]
-    else:
-        lam = []
-    if rot == "180":
-        lam = lam[::-1]
-    if rot in ("90", "270"):
-        lam = [0.0, 0.0]
-    return pd.Series(lam, index=["lower", "upper"], dtype=np.float64)
+    """Tail-Koeffizienten einer Copula (unten, oben) als Series (``.cop_lambda``); seit 1.6.7 im Kern (``sl_cop_tail``)."""
+    return pd.Series(_cop_tail(family, par), index=["lower", "upper"], dtype=np.float64)
 
 
 # ── Familien im Kern (seit 1.6.6; core/slc_cop.h), wie in R/dependence.R ──
 _COP_FAM = {"independence": 0, "gaussian": 1, "t": 2, "clayton": 3, "gumbel": 4, "frank": 5, "joe": 6,
             "galambos": 7, "tawn1": 8, "tawn2": 9}
-_COP_NEU = ("joe", "galambos", "tawn1", "tawn2")
 _COP_R_LEN = 8
 
 
@@ -866,8 +651,9 @@ def _cop_name_ok(f):
 
 
 def _cop_default(tau):
-    """Standardliste nach dem Vorzeichen von tau (seit 1.6.6 mit Joe, Galambos, tawn1, tawn2)."""
-    if tau >= 0:
+    """Standardliste nach dem Vorzeichen von tau (seit 1.6.6 mit Joe, Galambos, tawn1, tawn2; Vorzeichen seit 1.6.7 im
+    Kern, op 58 Art 1)."""
+    if _dep_rv(1, [tau], [0, 0], 1)[0] == 1:
         return ["gaussian", "t", "clayton", "gumbel", "frank", "joe", "galambos", "tawn1", "tawn2",
                 "clayton_180", "gumbel_180", "joe_180", "galambos_180", "tawn1_180", "tawn2_180"]
     return ["gaussian", "t", "frank", "clayton_90", "clayton_270", "gumbel_90", "gumbel_270", "joe_90", "joe_270",
@@ -911,12 +697,13 @@ def _cop_tail(family, par):
     return list(_ext.slc_cop_tail(f, r, _cop_par2(par)))
 
 
-def _cop_fit_core(family, u, v):
-    """Anpassung im Kern: SL_COP_R_LEN Felder (par1, par2, nll, k, aic, bic, edge, flag) und Tail unten, oben."""
+def _cop_fit_core(family, u, v, opt=0):
+    """Anpassung im Kern: SL_COP_R_LEN Felder (par1, par2, nll, k, aic, bic, edge, flag) und Tail unten, oben; opt =
+    Schalter SL_COP_FIT_* (core/slc_cop.h; 1 = Güte an den gezeigten Parametern, wie copula_fit)."""
     f, r = _cop_code(family)
     res = np.zeros(_COP_R_LEN + 2, dtype=np.float64)
     _ext.slc_cop_fit(f, r, np.ascontiguousarray(u, dtype=np.float64), np.ascontiguousarray(v, dtype=np.float64),
-                     _sl().nthreads(), res)
+                     _sl().nthreads(), res, int(opt))
     return res
 
 
@@ -942,7 +729,7 @@ def _finite_pairs(x, y):
     return x[ok], y[ok]
 
 
-def copula_fit(x, y, *, families=None, criterion=("aic", "bic")):
+def copula_fit(x, y, families=None, *, criterion=("aic", "bic")):
     """Copulas an zwei Reihen anpassen (Pseudo-ML auf Rängen, Auswahl per AIC oder BIC).
 
     Passt mehrere bivariate Copula-Familien an zwei Reihen (z. B. Periodenrenditen zweier Anlagen) an und
@@ -1014,8 +801,17 @@ def copula_fit(x, y, *, families=None, criterion=("aic", "bic")):
         einzelne Randbeobachtungen an) mit zwei Starts aus der Gumbel-Copula derselben Rotation (der bessere
         Endpunkt zählt; die Gumbel-Lösung mit ψ = 1, wenn sie besser ist). Galambos und Gumbel liegen im AIC oft
         dicht beieinander (beide Extremwert-Copulas). Der Randhinweis gilt auch für diese Familien.
-        ``tawn1``/``tawn2`` entsprechen den Tawn-Typen 1/2 des R-Pakets VineCopula (Zuordnung nicht am Paket
-        geprüft); rvinecopulib und pyvinecopulib schätzen eine Tawn-Copula mit drei Parametern.
+        ``tawn1``/``tawn2`` entsprechen den Tawn-Typen 1/2 des R-Pakets VineCopula (am Paket
+        geprüft, Familien 104/204); rvinecopulib und pyvinecopulib schätzen eine Tawn-Copula mit drei Parametern.
+        Suchbereiche aller Parameter (seit 1.7.0 vollständig genannt): Gauß und t atanh ρ ∈ [-20, 20]; t ν ≥ 2 (Raster
+        und Suche wie oben, gezeigt höchstens 500); Clayton θ ∈ [1e-4, 60]; Gumbel und Joe θ - 1 ∈ [1e-5, 60]; Frank
+        θ ∈ [-60, 60]; Galambos δ ∈ [0.01, 60]; Tawn θ - 1 ∈ [1e-5, 60] und ψ ∈ [0.05, 1]. Seit 1.7.0 gibt es den
+        Randhinweis auch für den zweiten Parameter: ν der t-Copula an der Untergrenze 2 (das Maximum der Likelihood liegt
+        dann bei noch schwereren Rändern; Schätzung und AIC der t-Zeile sind dort unzuverlässig) und ψ der Tawn-Copula an
+        0.05 (die wahre Abhängigkeit ist dann schwächer, als die Untergrenze zulässt).
+        Die Tabelle vergleicht nur Familien; eine Unabhängigkeits-Zeile gibt es nicht, auch bei unabhängigen Reihen steht
+        oben eine (schwach abhängige) Familie. Ob überhaupt Abhängigkeit vorliegt, zeigt Kendalls Tau (Attribut ``tau``) bzw.
+        der Unabhängigkeitstest in ``copula_vine_fit()`` (``independence``).
 
     Literatur:
         Genest, C., Ghoudi, K. & Rivest, L.-P. (1995), Biometrika 82(3); Joe, H. (2014), Dependence Modeling with
@@ -1060,68 +856,39 @@ def copula_fit(x, y, *, families=None, criterion=("aic", "bic")):
         chk_stop("c.m_copula_fit_3")
     if families is None or alle:
         families = _cop_default(tau)
-    # Startwert rho0 entfällt (t-Copula per Profil-Likelihood, _cop_fit_t)
+    # seit 1.6.7 alle Familien im Kern (core/slc_cop.cpp, sl_cop_fit); Güte an den gezeigten Parametern (t mit nu > 500:
+    # Zeile an (rho, 500), seit 1.6.6); Randhinweis aus Bit 0 von edge
     rows = []
     for fam in families:
         base = fam.split("_", 1)[0]
-        if base in _COP_NEU:                  # seit 1.6.6 im Kern (core/slc_cop.cpp)
-            r = _cop_fit_core(fam, u, v)
-            par = [float(r[0]), float(r[1]) if base in ("tawn1", "tawn2") else _NAN]
-            nll, k = float(r[2]), float(r[3])
-            if r[6] != 0:
-                message(chk_msg("c.cop_rand", "copula_fit", fam, _fmt.format(par[0], digits=6)))
-            rows.append({"family": fam, "par1": par[0], "par2": par[1], "loglik": -nll,
-                         "aic": 2 * k + 2 * nll, "bic": math.log(n) * k + 2 * nll,
-                         "lambda_lower": float(r[8]), "lambda_upper": float(r[9])})
-            continue
-
-        def f(p, fam=fam):
-            return -_cop_ll(fam, p, u, v)
-        edge = False
-        if base == "gaussian":                # seit 1.6.5 über atanh rho in [-20, 20]
-            o = _stats().optimize(lambda th: f([math.tanh(th)]), (-20, 20), tol=1e-10)
-            mn, ob = float(o["minimum"]), float(o["objective"])
-            par, nll, k = [math.tanh(mn), _NAN], ob, 1
-            edge = 1 - abs(par[0]) <= 1e-12     # seit 1.6.5: |rho| bis auf 1e-12 an 1
-        elif base == "t":                     # Profil-Likelihood in nu
-            o = _cop_fit_t(u, v)
-            par, nll, k = [math.tanh(o[0]), min(o[1], 500)], o[2], 2
-            if o[1] > 500:                    # seit 1.6.6: Zeile an (rho, 500) neu bewertet
-                nll = f([par[0], 500.0])
-            edge = 1 - abs(par[0]) <= 1e-12
-        elif base == "clayton":
-            mn, ob = _optimize(lambda lt: f([_libm.exp(lt)]), math.log(1e-4), math.log(60))
-            par, nll, k = [_libm.exp(mn), _NAN], ob, 1
-            edge = mn > math.log(60) - 1e-3 * (math.log(60) - math.log(1e-4))
-        elif base == "gumbel":
-            mn, ob = _optimize(lambda lt: f([1 + _libm.exp(lt)]), math.log(1e-5), math.log(60))
-            par, nll, k = [1 + _libm.exp(mn), _NAN], ob, 1
-            edge = mn > math.log(60) - 1e-3 * (math.log(60) - math.log(1e-5))
-        else:
-            mn, ob = _optimize(lambda th: f([th]), -60, 60)
-            par, nll, k = [mn, _NAN], ob, 1
-            edge = abs(mn) > 60 - 1e-3 * 120
-        if edge:                              # seit 1.6.5: Parameter am Suchrand
-            message(chk_msg("c.cop_rand", "copula_fit", fam, _fmt.format(par[0], digits=6)))
-        lam = _cop_lambda(fam, par)
-        rows.append({"family": fam, "par1": par[0], "par2": par[1], "loglik": -nll,
-                     "aic": 2 * k + 2 * nll, "bic": math.log(n) * k + 2 * nll,
-                     "lambda_lower": float(lam.iloc[0]), "lambda_upper": float(lam.iloc[1])})
+        r = _cop_fit_core(fam, u, v, 1)
+        p1 = float(r[0])
+        if int(r[6]) & 1:
+            message(chk_msg("c.cop_rand", "copula_fit", fam, _fmt.format(p1, digits=6)))
+        if int(r[6]) & 2:                                             # seit 1.6.7 zweiter Parameter am Rand
+            message(chk_msg("c.cop_rand2", "copula_fit", fam, _fmt.format(float(r[1]), digits=6),
+                            "2" if base == "t" else "0.05"))
+        rows.append({"family": fam, "par1": p1, "par2": float(r[1]) if base in ("t", "tawn1", "tawn2") else _NAN,
+                     "loglik": -float(r[2]), "aic": float(r[4]), "bic": float(r[5]),
+                     "lambda_lower": float(r[8]), "lambda_upper": float(r[9])})
     out = pd.DataFrame(rows, columns=["family", "par1", "par2", "loglik", "aic", "bic", "lambda_lower", "lambda_upper"])
-    o = np.argsort(out[crit].to_numpy(), kind="stable")
+    o = _dep_rv(12, out[crit].to_numpy(dtype=np.float64), (), len(out)).astype(np.int64) - 1   # order() im Kern
     out = out.iloc[o].reset_index(drop=True)
     out.attrs["tau"] = tau
     out.attrs["n"] = n
     return out
 
 
-def tail_dependence(x, y, *, q=(0.01, 0.025, 0.05, 0.10, 0.20)):
+def tail_dependence(x, y, q=(0.01, 0.025, 0.05, 0.10, 0.20)):
     """Empirische Tail-Abhängigkeit und Exceedance-Korrelationen.
 
     Misst für zwei Reihen (z. B. Periodenrenditen), wie oft extreme Werte gemeinsam auftreten, ohne ein
-    Copula-Modell anzunehmen: λ_L(q) = #{R_i ≤ q (n + 1), S_i ≤ q (n + 1)} / (n q) und λ_U(q) = #{n + 1 - R_i ≤
-    q (n + 1), n + 1 - S_i ≤ q (n + 1)} / (n q) mit den Rängen R_i, S_i (Mittel bei Bindungen; seit 1.6.5 beide
-    Ränder spiegelbildlich, bis 1.6.4 oben u_i > 1 - q mit u_i = R_i / (n + 1)). Unter Unabhängigkeit ist λ(q) ≈ q, bei
+    Copula-Modell anzunehmen: λ_L(q) = #{R_i ≤ q (n + 1), S_i ≤ q (n + 1)} / k und λ_U(q) = #{n + 1 - R_i ≤
+    q (n + 1), n + 1 - S_i ≤ q (n + 1)} / k mit den Rängen R_i, S_i (Mittel bei Bindungen; seit 1.6.5 beide
+    Ränder spiegelbildlich, bis 1.6.4 oben u_i > 1 - q mit u_i = R_i / (n + 1)) und der Zahl der Ränge im Rand
+    k = floor(q (n + 1)). Seit 1.7.0 ist der Teiler k (bis 1.6.6 n q): Bei vollständiger Abhängigkeit (y = x) ergibt
+    sich genau 1, und Werte verschieden langer Reihen oder Regime sind vergleichbar; bei q (n + 1) < 1 (kein Rang im
+    Rand) sind beide NA (bis 1.6.6 0). Unter Unabhängigkeit ist λ(q) ≈ q, bei
     Gauß-Abhängigkeit fällt es für q → 0 gegen 0, bei echter Tail-Abhängigkeit bleibt es positiv. Die
     Exceedance-Korrelation (Longin & Solnik 2001) ist die Pearson-Korrelation der Beobachtungen, in denen beide
     Reihen höchstens auf ihrem empirischen q-Quantil (bzw. mindestens auf ihrem (1 - q)-Quantil) liegen.
@@ -1159,40 +926,36 @@ def tail_dependence(x, y, *, q=(0.01, 0.025, 0.05, 0.10, 0.20)):
     if (qa.ndim != 1 or qa.dtype.kind not in "fiu" or not qa.size
             or (~np.isfinite(qa.astype(float)) | (qa <= 0) | (qa >= 1)).any()):   # seit 1.6.4 ohne Wert
         chk_stop("c.m_tail_dependence")
-    qa = qa.astype(np.float64)
-    x, y = _finite_pairs(x, y)
-    n = x.size
-    if n < 2:
+    qa = np.ascontiguousarray(qa.astype(np.float64))
+    # seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_tail: endliche Paare, Ränge, alle q in einem Aufruf)
+    tb = np.empty(6 * qa.size)
+    _m, code = _ext.slc_dep_tail(_f64(x), _f64(y), None, None, 0.0, qa, 1, tb)   # seit 1.6.7 Teiler k
+    if code == 1:
         chk_stop("c.m_tail_dependence_2")
-    u = _rank_avg(x)                                          # seit 1.6.5 Ränge
-    v = _rank_avg(y)
+    return _tail_frame(tb.reshape((qa.size, 6), order="F"), qa)
+
+
+def _tail_frame(tb, q):
+    """Tabelle von :func:`tail_dependence` aus den Kernwerten ``tb`` (Zeile je q: lower, upper, exceed_lower,
+    exceed_upper, n_lower, n_upper; auch für ``dependence_analysis``)."""
     rows = []
-    for p in qa.tolist():
-        r = _tail_dep_core(x, y, u, v, n, p)
-        rows.append({"q": p, "lower": r[0], "upper": r[1], "exceed_lower": r[2], "exceed_upper": r[3],
-                     "n_lower": r[4], "n_upper": r[5]})
+    for k, p in enumerate(np.asarray(q, dtype=np.float64).tolist()):
+        rows.append({"q": p, "lower": float(tb[k, 0]), "upper": float(tb[k, 1]), "exceed_lower": float(tb[k, 2]),
+                     "exceed_upper": float(tb[k, 3]), "n_lower": int(tb[k, 4]), "n_upper": int(tb[k, 5])})
     return pd.DataFrame(rows, columns=["q", "lower", "upper", "exceed_lower", "exceed_upper", "n_lower", "n_upper"])
 
 
+def _f64(x):
+    """Zahlenvektor als zusammenhängendes float64-Feld (``as.numeric``)."""
+    return np.ascontiguousarray(_num(x))
+
+
 def _tail_dep_core(x, y, u, v, n, p):
-    """Kern von ``tail_dependence`` für ein p auf endlichen Paaren (seit 1.6.4; R ``.tail_dep_core``): je Reihe
-    ein Quantilaufruf für p und 1 - p (dieselben Ordnungsstatistiken; die Quantile gehen nur in Vergleiche ein).
-    Ergebnis (lower, upper, exceed_lower, exceed_upper, n_lower, n_upper)."""
-    def ec(s):
-        if s.sum() >= 8 and r_sd(x[s]) > 0 and r_sd(y[s]) > 0:
-            return _cor1(x[s], y[s])
-        return _NAN
-    # seit 1.6.5: u, v Ränge, beide Ränder spiegelbildlich (R .tail_dep_core)
-    cq = p * (n + 1) + 1e-7
-    lo = (u <= cq) & (v <= cq)
-    hi = ((n + 1 - u) <= cq) & ((n + 1 - v) <= cq)
-    qx = np.atleast_1d(np.asarray(_quantile(x, [p, 1 - p]), dtype=np.float64))
-    qy = np.atleast_1d(np.asarray(_quantile(y, [p, 1 - p]), dtype=np.float64))
-    el = (x <= float(qx[0])) & (y <= float(qy[0]))
-    eh = (x >= float(qx[1])) & (y >= float(qy[1]))
-    nl = int(lo.sum())
-    nh = int(hi.sum())
-    return nl / (n * p), nh / (n * p), ec(el), ec(eh), nl, nh
+    """Kern von ``tail_dependence`` für ein p auf endlichen Paaren (seit 1.6.4; R ``.tail_dep_core``; seit 1.6.7 Hülle
+    auf ``sl_dep_tail`` mit gegebenen Rängen). Ergebnis (lower, upper, exceed_lower, exceed_upper, n_lower, n_upper)."""
+    out = np.empty(6)
+    _ext.slc_dep_tail(_f64(x), _f64(y), _f64(u), _f64(v), float(n), np.array([float(p)]), 1, out)
+    return float(out[0]), float(out[1]), float(out[2]), float(out[3]), int(out[4]), int(out[5])
 
 
 def _tail_dep_fun(q):
@@ -1210,13 +973,14 @@ def _tail_dep_fun(q):
     if not (math.isfinite(p) and 0 < p < 1):
         return lambda x, y: tail_dependence(x, y, q=q)       # Meldung von tail_dependence
 
+    pa = np.array([p])
+
     def fast(x, y):
-        x, y = _finite_pairs(x, y)
-        n = x.size
-        if n < 2:
+        out = np.empty(6)
+        _m, code = _ext.slc_dep_tail(_f64(x), _f64(y), None, None, 0.0, pa, 1, out)
+        if code == 1:
             chk_stop("c.m_tail_dependence_2")
-        r = _tail_dep_core(x, y, _rank_avg(x), _rank_avg(y), n, p)
-        return float(r[0]), float(r[1]), float(r[2])
+        return float(out[0]), float(out[1]), float(out[2])
     return fast
 
 
@@ -1236,6 +1000,14 @@ def dependence_dcc(R):
     ist deterministisch: Den früheren zufälligen Rückfall der GARCH-Stufe (gosolnp mit Startwert aus der Uhrzeit)
     gibt es nicht mehr; die GARCH-Stufe meldet ``method = "ml"`` statt ``"rugarch"``/``"optim"`` (seit 1.0.0).
 
+    Seit 1.7.0 mit Startraster: Die Likelihood hat oft mehrere lokale Maxima. Nach der Schätzung vom bisherigen Start
+    (a = 0.03, a + b = 0.98) wird sie auf einem Raster (a in 0.01, 0.03, 0.05, 0.1, 0.2, 0.3; b in 0.5, 0.7, 0.8, 0.9,
+    0.95, 0.97; a + b < 0.999) ausgewertet; ist ein Rasterpunkt besser, folgt eine zweite Schätzung von dort und das
+    bessere Ergebnis zählt (sonst bleibt die Schätzung unverändert). Dazu der Vergleich mit konstanter Korrelation
+    (a = b = 0, R_t = Q̄): Likelihood-Quotient LR = 2 (l - l_0) und p-Wert P(chi²_2 > LR) = exp(-LR/2). Der p-Wert ist
+    eine Näherung: Unter a = 0 ist b nicht bestimmt. Bei a nahe 0 (Korrelation praktisch konstant) hängt die
+    Likelihood kaum von b ab; b streut dann stark und ist nicht zu deuten.
+
     Args:
         R: Numerische Renditematrix oder DataFrame (Zeilen = Zeit, Spalten = Reihen; mindestens zwei Spalten und
             100 Zeilen, keine fehlenden Werte). Die Einheit ist frei (z. B. Log-Renditen als Anteil); die
@@ -1247,7 +1019,9 @@ def dependence_dcc(R):
             Seit 1.6.4 geprüft: nur Zahlen, alle endlich.
 
     Returns:
-        Liste mit ``a``, ``b`` (DCC-Parameter), ``loglik`` (Korrelationsteil der Quasi-Log-Likelihood),
+        Liste mit ``a``, ``b`` (DCC-Parameter), ``loglik`` (Korrelationsteil der Quasi-Log-Likelihood), seit 1.7.0
+        ``loglik_const`` (derselbe Teil bei konstanter Korrelation, a = b = 0), ``lr_stat`` (2 (loglik -
+        loglik_const), mindestens 0) und ``p_value`` (Näherung exp(-lr_stat/2); klein: die Korrelation schwankt),
         ``correlation`` (Matrix Zeit x Paare der bedingten Korrelationen R_t; Spaltennamen wie ``pairs``),
         ``pairs`` (Paarnamen ``"A ~ B"``), ``garch`` (DataFrame je Reihe: ``series``, ``alpha``, ``beta``,
         ``method`` = Schätzweg der GARCH-Stufe: ``"ml"``, ``"momente"`` oder ``"konstant"``), ``z`` (Matrix der
@@ -1280,31 +1054,30 @@ def dependence_dcc(R):
     fg = _boot()._fit_garch11
     g = [fg(Rm[:, j], quiet=True) for j in range(Rm.shape[1])]
     Z = np.column_stack([np.asarray(gi["z"], dtype=np.float64) for gi in g])
-    flat = [nm[j] for j in range(Z.shape[1]) if r_sd(Z[:, j]) == 0]
-    if flat:
-        raise ValueError(chk_msg("c.m_dependence_dcc_2", ", ".join("'%s'" % f for f in flat)))
-    Qb = _cormat(Z)
-    ev = np.asarray(_sl().eigen_sym(Qb, only_values=True)["values"], dtype=np.float64)
-    if _rmin(ev) < 1e-8:
-        C0 = Qb.copy()
-        np.fill_diagonal(C0, 0.0)
-        ab = np.abs(C0)
-        mx = np.max(ab)
-        hits = np.argwhere((ab == mx).T)        # spaltenweise wie which(arr.ind = TRUE)
-        j0, i0 = int(hits[0][0]), int(hits[0][1])
+    # seit 1.6.7 ab den Residuen im Kern (core/slc_dep.cpp, sl_dep_dcc): Streuung 0, Qbar, kleinster Eigenwert,
+    # Schätzung (deterministisch) und Filter; seit 1.6.7 mit Startraster und Vergleich mit konstanter Korrelation
+    # (Regeln 1 und 2 von sl_dep_dcc)
+    n_, k_ = Z.shape
+    Qb = np.empty(k_ * k_)
+    Rt = np.empty(n_ * (k_ * (k_ - 1) // 2))
+    fz = np.zeros(k_, dtype=np.uint8)
+    ij = np.zeros(2, dtype=np.int32)
+    code, a, b, oval, ll0, lr, pv = _ext.slc_dep_dcc(np.ascontiguousarray(Z.ravel(order="F")), n_, k_, 3, Qb, Rt, fz, ij)
+    if code == 1:
+        raise ValueError(chk_msg("c.m_dependence_dcc_2", ", ".join("'%s'" % nm[j] for j in range(k_) if fz[j])))
+    Qb = Qb.reshape((k_, k_), order="F")
+    if code == 2:
+        i0, j0 = int(ij[0]) - 1, int(ij[1]) - 1
         chk_stop("c.m_dependence_dcc_4", nm[i0], nm[j0], _sprintf("%.6f", float(Qb[i0, j0])))
-
-    # Stufe 2 ganz in C (wie .sl_dcc_fit in R): deterministisch
-    o = _sl().dcc_fit(Z, Qb)
-    a, b, oval = float(o["a"]), float(o["b"]), float(o["nll"])
-    fl = _sl().dcc_filter(Z, a, b, Qb, True)
-    if not fl["ok"]:
+    if code == 3:
         chk_stop("c.m_dependence_dcc_3")
+    fl = {"R": Rt.reshape((n_, k_ * (k_ - 1) // 2), order="F")}
     pn = ["%s ~ %s" % (nm[i], nm[j]) for i, j in _combn2(len(nm))]
     C = pd.DataFrame(fl["R"], columns=pn)
     garch = pd.DataFrame({"series": nm, "alpha": [float(gi["alpha"]) for gi in g],
                           "beta": [float(gi["beta"]) for gi in g], "method": [str(gi["method"]) for gi in g]})
-    return {"a": a, "b": b, "loglik": -oval, "correlation": C, "pairs": pn, "garch": garch, "z": Z, "Qbar": Qb}
+    return {"a": a, "b": b, "loglik": -oval, "loglik_const": float(ll0), "lr_stat": float(lr),
+            "p_value": float(pv), "correlation": C, "pairs": pn, "garch": garch, "z": Z, "Qbar": Qb}
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1320,27 +1093,11 @@ def _dep_regimes(cv, breaks=None, n_regimes=3):
     """Regime aus einer Zustandsvariable; liefert (Kategorien-Codes, Labels, Grenzen)."""
     cv = np.asarray(cv, dtype=np.float64)
     if breaks is None:
-        qs = np.asarray(_quantile(cv, _seq_len_out(0.0, 1.0, int(n_regimes) + 1), na_rm=True), dtype=np.float64)
-        inner = qs[1:-1]
-        u = np.unique(cv[np.isfinite(cv)])
-        if u.size < 2 or not inner.size:
-            br = []
-        else:
-            u1 = u[1:]
-            b = []
-            for q in inner.tolist():
-                w = np.nonzero(u1 >= q)[0]
-                b.append(float(u1[w[0]]) if w.size else _NAN)
-            vals = [inner[i] if inner[i] > u[0] else b[i] for i in range(inner.size)]
-            seen = []
-            br = []
-            for i, bi in enumerate(b):
-                key = "NA" if math.isnan(bi) else bi
-                if key in seen:
-                    continue
-                seen.append(key)
-                br.append(float(vals[i]))
-        breaks = np.array([-math.inf] + list(br) + [math.inf], dtype=np.float64)
+        # seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_regime_breaks)
+        k = int(n_regimes)
+        br = np.empty(k)
+        nb = _ext.slc_dep_regime_breaks(np.ascontiguousarray(cv), k, br)
+        breaks = np.concatenate([[-math.inf], br[:nb], [math.inf]])
     else:
         breaks = np.asarray(breaks, dtype=np.float64).ravel()
     # seit 1.6.5: so viele gültige Stellen (3 bis 15), dass die Grenzen verschieden lauten (R .dep_regimes)
@@ -1359,26 +1116,28 @@ def _dep_regimes(cv, breaks=None, n_regimes=3):
             lab.append("%s bis %s" % (_signif_str(a, dg), _signif_str(b, dg)))
     if np.unique(breaks).size < breaks.size:
         raise ValueError("'breaks' are not unique")
-    br_s = np.sort(breaks)
-    code = _bincode(cv, br_s, right=False)
+    # Einteilung wie cut(cv, breaks, right = FALSE) im Kern (seit 1.6.7, op 58 Art 2; Code 0 = NA)
+    code = _dep_rv(2, np.concatenate([cv.ravel(), breaks]), [cv.size, breaks.size, 0, 0], cv.size).astype(np.int64)
     return code, lab, breaks
 
 
 def _dep_reg_cor(X, reg, nlev, pairs, rank=False):
-    """Korrelationen je Regime für alle Paare -> Matrix Paare x Regime."""
-    out = np.full((len(pairs), nlev), _NAN)
-    for li in range(nlev):
-        s = np.nonzero(reg == li + 1)[0]
-        if s.size < 10:
-            continue
-        Y = X[s, :]
-        if rank:
-            Y = np.column_stack([_rank_avg(Y[:, j]) for j in range(Y.shape[1])])
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            C = _cormat(Y)
-        out[:, li] = [C[i, j] for i, j in pairs]
-    return out
+    """Korrelationen je Regime für alle Paare -> Matrix Paare x Regime (seit 1.6.7 Hülle auf ``sl_dep_regime_cor``)."""
+    X = np.asarray(X, dtype=np.float64)
+    n, d = X.shape
+    out = np.empty(len(pairs) * int(nlev))
+    _ext.slc_dep_regime_cor(np.ascontiguousarray(X.ravel(order="F")), n, d, _i32(reg), int(nlev),
+                            _i32([i + 1 for i, _ in pairs]), _i32([j + 1 for _, j in pairs]), bool(rank), out)
+    return out.reshape((len(pairs), int(nlev)), order="F")
+
+
+def _i32(v):
+    return np.ascontiguousarray(np.asarray(v, dtype=np.int64).ravel(), dtype=np.int32)
+
+
+def _pairs_cols(pidx):
+    """Paare (0-basiert) als 1-basierte Spalten pi, pj (int32)."""
+    return _i32([i + 1 for i, _ in pidx]), _i32([j + 1 for _, j in pidx])
 
 
 def _rbind_named(dfs, names):
@@ -1418,6 +1177,11 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
     stationären Block-Bootstrap abgesichert (Standardtests unterschätzen bei autokorrelierten Reihen die
     Unsicherheit).
 
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Reihe ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs
+        oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab. Fenster der rollierenden Korrelation, in denen
+        eine der beiden Reihen ohne Schwankung ist, ergeben NA mit einem Hinweis (bis 1.6.6 0).
+
     Args:
         data: DataFrame mit Spalte ``date`` (Klasse Date oder in Date umwandelbar), Kursspalten (Kursniveaus,
             keine Renditen) und Zustandsspalten (z. B. mit ``series_align()`` und ``series_align_macro()``
@@ -1449,7 +1213,9 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
             Seit 1.6.4 eine ganze Zahl ≥ 1.
         dcc: Logisch: DCC(1,1) mit ``dependence_dcc()`` schätzen (nur bei mindestens 100 Perioden; Fehler werden
             als Meldung ausgegeben).
-        copulas: Logisch: Copula-Fits mit ``copula_fit()`` je Paar (und je Regime ab 40 Perioden).
+        copulas: Logisch: Copula-Fits mit ``copula_fit()`` je Paar (und je Regime ab 40 Perioden). Die Anpassungen
+            bestimmen die Laufzeit: sie wachsen mit Paaren mal Regimen (20 Anlagen = 190 Paare; in einer Messung mit
+            1043 Wochen rund 93 % der Rechenzeit); ``copulas=False`` spart sie.
         B: Anzahl Bootstrap-Wiederholungen für die Regime-Vergleiche (ganze Zahl, Standard 499; 0 = aus).
             Seit 1.6.4 höchstens 10^8.
         block: Mittlere Blocklänge des stationären Bootstraps in Perioden. ``None`` (Standard) =
@@ -1460,7 +1226,7 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
         seed: Startwert für den Bootstrap. Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis
             reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau einmal
             ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte Aufrufe
-            liefern dann verschiedene Ergebnisse. ``set.seed()`` wirkt nicht.
+            liefern dann verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
 
     Returns:
         Objekt der Klasse ``SimLevDependence``, eine Liste mit
@@ -1483,8 +1249,13 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
           ``copula_lambda_lower`` und mit Bootstrap ``pearson_lo``, ``pearson_hi`` (90-%-Intervall).
         - regimes: Liste je Zustandsvariable: ``regime``, ``n``, ``mean_state`` (mittlerer Zustand im Regime).
         - differences: DataFrame (oder ``None``): oberstes minus unterstes Regime je Paar und Zustandsvariable,
-          ``diff_pearson``, ``diff_spearman`` mit 95-%-Bootstrap-Intervall (``lo_``, ``hi_``) und zweiseitigem
-          p-Wert (``p_``).
+          ``diff_pearson``, ``diff_spearman`` mit 95-%-Bootstrap-Intervall (``lo_``, ``hi_``; Perzentil-Intervall,
+          eine Näherung, die die wahre Differenz etwas häufiger als in 5 % der Fälle verfehlt), zweiseitigem p-Wert
+          (``p_``) und seit 1.7.0 ``n_boot`` (Zahl der gültigen Wiederholungen: in einer Ziehung kann ein Regime
+          weniger als 10 Perioden haben, dann zählt sie nicht). Seit 1.7.0 ist p = min(1, 2 (m + 1) / (n_boot + 1))
+          mit m der kleineren der Zahlen der Wiederholungen mit Differenz ≤ 0 bzw. ≥ 0 (nie 0; kleinster Wert
+          2 / (n_boot + 1)); bis 1.6.6 ohne den Zuschlag 1. Sind weniger als die Hälfte der B Wiederholungen gültig
+          oder fehlt der Schätzwert, sind Intervall und p-Wert NA (ersteres mit Warnung).
 
         sowie ``assets``, ``conditions``, ``frequency``, ``ppy`` (Perioden je Jahr, aus den Daten), ``window``,
         ``block``, ``B``, ``tail_q``. Methoden ``print`` und ``plot``.
@@ -1513,7 +1284,7 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
         da = simlev.dependence_analysis(d, ["stocks", "bonds"], conditions="inflation", B=19, seed=1)
         print(da["correlation"])
     """
-    frequency = _match_arg(frequency, ("week", "day", "month"))
+    frequency = _match_arg(frequency, ("week", "day", "month"), "frequency", fn="dependence_analysis")
     fn = "dependence_analysis"                                 # seit 1.6.4 vor der Rechnung
     assets = _e4_names(assets, fn, "assets")
     if len(assets) < 2:
@@ -1531,38 +1302,55 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
     block = chk_num1(block, fn, "block", lo=1, null_ok=True)
     tail_q = chk_num1(tail_q, fn, "tail_q", lo=0, hi=1, lo_open=True, hi_open=True)
     td_fun = _tail_dep_fun(tail_q)                             # seit 1.6.4 ohne DataFrame je Paar und Regime
+    td_slow = getattr(td_fun, "__name__", "") != "fast"        # tail_q nicht als eine Zahl: Weg über tail_dependence
+    if len(data) < 2:
+        raise ValueError(chk_msg("m.dependence_analysis_2"))   # wie R (0 oder 1 Zeile)
     rd = _dep_returns(data, assets, conditions, frequency)
     X = rd[assets].to_numpy(dtype=np.float64)
     n = X.shape[0]
     if n < 30:
         raise ValueError(chk_msg("m.dependence_analysis_3", n))
-    dd = _days(rd["date"].to_numpy())
-    ppy = (n - 1) / ((dd[n - 1] - dd[0]) / 365.25)
-    if window is None:
-        window = max(10, float(_fmt.r_round(ppy)))
+    flach_stop(fn, X, list(assets))              # seit 1.6.7: Reihe ohne Schwankung -> Abbruch mit Spaltennamen
     quantiles = np.atleast_1d(np.asarray(quantiles, dtype=np.float64))
-    pear = _cormat(X)
-    spear = _cormat(X, "spearman")
-    kend = np.asarray(_kendall(X), dtype=np.float64)
-    cors = {"pearson": pd.DataFrame(pear, index=assets, columns=assets),
-            "spearman": pd.DataFrame(spear, index=assets, columns=assets),
-            "kendall": pd.DataFrame(kend, index=assets, columns=assets)}
+    # seit 1.6.7 im Kern (core/slc_dep.cpp, sl_dep_basis): ppy (sl_kal_ppy, (n - 1) / Spanne in Jahren), Fenster
+    # max(10, round(ppy)), Korrelationsmatrizen und Tail-Kennzahlen je Paar und Quantil
+    d_ = X.shape[1]
+    nq = quantiles.size
     pidx = _combn2(len(assets))
+    np_ = len(pidx)
+    Cm = np.empty(3 * d_ * d_)
+    sd0 = np.zeros(3, dtype=np.int32)
+    tl = np.empty(6 * np_ * nq)
+    pt = np.empty((3 + 2 * nq) * np_)
+    ppy, wk = _ext.slc_dep_basis(np.ascontiguousarray(X.ravel(order="F")), n, d_,
+                                 np.ascontiguousarray(_days(rd["date"].to_numpy()), dtype=np.float64),
+                                 _RNAN if window is None else float(window), np.ascontiguousarray(quantiles), 1, Cm, sd0,
+                                 tl, pt)
+    if window is None:
+        window = wk
+    for k in range(3):
+        if sd0[k]:
+            _st_warn("the standard deviation is zero")
+    Cm = Cm.reshape((d_, d_, 3), order="F")
+    tl = tl.reshape((np_, nq, 6), order="F")
+    pt = pt.reshape((np_, 3 + 2 * nq), order="F")
+    cors = {"pearson": pd.DataFrame(Cm[:, :, 0].copy(), index=assets, columns=assets),
+            "spearman": pd.DataFrame(Cm[:, :, 1].copy(), index=assets, columns=assets),
+            "kendall": pd.DataFrame(Cm[:, :, 2].copy(), index=assets, columns=assets)}
     pn = ["%s ~ %s" % (assets[i], assets[j]) for i, j in pidx]
     tails = []
-    for k, (i, j) in enumerate(pidx):
-        td = tail_dependence(X[:, i], X[:, j], q=quantiles)
+    for k in range(np_):
+        td = _tail_frame(tl[k, :, :], quantiles)
         td.insert(0, "pair", pn[k])
         tails.append(td)
     cops = None
     if copulas:
         cops = {pn[k]: copula_fit(X[:, i], X[:, j]) for k, (i, j) in enumerate(pidx)}
-    ptab = pd.DataFrame({"pair": pn, "pearson": [pear[i, j] for i, j in pidx],
-                         "spearman": [spear[i, j] for i, j in pidx], "kendall": [kend[i, j] for i, j in pidx]})
-    for q in quantiles.tolist():
+    ptab = pd.DataFrame({"pair": pn, "pearson": pt[:, 0].copy(), "spearman": pt[:, 1].copy(), "kendall": pt[:, 2].copy()})
+    for k, q in enumerate(quantiles.tolist()):
         qn = _sprintf("%g", q)
-        ptab["lambda_lower_" + qn] = [float(t["lower"].to_numpy()[t["q"].to_numpy() == q][0]) for t in tails]
-        ptab["lambda_upper_" + qn] = [float(t["upper"].to_numpy()[t["q"].to_numpy() == q][0]) for t in tails]
+        ptab["lambda_lower_" + qn] = pt[:, 3 + 2 * k].copy()
+        ptab["lambda_upper_" + qn] = pt[:, 4 + 2 * k].copy()
     if cops is not None:
         cl = list(cops.values())
         ptab["copula"] = [c["family"].iloc[0] for c in cl]
@@ -1572,17 +1360,18 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
         ptab["t_rho"] = [float(t["par1"].iloc[0]) for t in tf]
         ptab["t_nu"] = [float(t["par2"].iloc[0]) for t in tf]
     roll = None
+    from ._signals_core import research_vec
+    Xf = np.ascontiguousarray(X.ravel(order="F"))
     if n > window:
+        # seit 1.6.7 im Kern (research_vec op 48: cv / sqrt(pmax(vx vy, 1e-300)) je Paar); Fenster ohne Schwankung NA
+        # mit Hinweis (regel 1)
         roll = pd.DataFrame({"date": rd["date"].to_numpy()})
-        w = int(window)
-        for k, (i, j) in enumerate(pidx):
-            x = X[:, i]
-            y = X[:, j]
-            cv = _roll_cov(x, y, w)
-            vx = _roll_var(x, w)
-            vy = _roll_var(y, w)
-            with np.errstate(invalid="ignore"):
-                roll[pn[k]] = cv / np.sqrt(np.maximum(vx * vy, 1e-300))
+        rc = research_vec(48, Xf, [float(n), float(X.shape[1]), float(int(window)), 1.0], n * len(pidx) + 1)
+        for k in range(len(pidx)):
+            roll[pn[k]] = rc[k * n:(k + 1) * n].copy()
+        nfl = int(rc[n * len(pidx)])
+        if nfl > 0:
+            message(chk_msg("k.flach_fenster", fn, nfl, len(pidx) * (n - int(window) + 1), chk_msg("k.name_rollkor")))
     dc = None
     if dcc and n >= 100:
         try:
@@ -1594,22 +1383,19 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
     diff_names = []
     if conditions:
         if block is None:
-            # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (R dependence_analysis)
-            flat = [assets[j] for j in range(len(assets)) if not (r_sd(X[:, j]) > 0)]
+            # seit 1.6.5: Anlage ohne Schwankung -> klare Meldung (R dependence_analysis); seit 1.6.7 Prüfung und
+            # Blocklänge im Kern (research_vec op 49)
+            bk = research_vec(49, Xf, [float(n), float(X.shape[1]), 0.0], X.shape[1] + 1)
+            flat = [assets[j] for j in range(len(assets)) if bk[j] != 0]
             if flat:
                 chk_stop("c.dep_konstant", fn, ", ".join("'%s'" % a for a in flat))
-            bl = []
-            for i, j in pidx:
-                x = _scale1(X[:, i])
-                y = _scale1(X[:, j])
-                bl.append(float(_boot()._pw_block(x * y)["stationary"]))
-            block = _rmin(_rmax(2, _rmax(bl)), n / 10)
+            block = float(bk[len(assets)])
         cond, diffs, regimes = {}, [], {}
         for cn in conditions:
             cv = rd[cn].to_numpy(dtype=np.float64)
             keep = np.nonzero(np.isfinite(cv))[0]
             if keep.size < 30:
-                warnings.warn(chk_msg("c.m_dependence_analysis", cn))
+                _sw.warn(chk_msg("c.m_dependence_analysis", cn))
                 continue
             bcn = None
             if breaks is not None:
@@ -1618,86 +1404,91 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
             Xk = X[keep, :]
             cvk = cv[keep]
             nlv = len(lv)
-            ms = []
-            for li in range(nlv):
-                sel = code == li + 1
-                vals = cvk[sel]
-                if (code == 0).any():
-                    vals = np.concatenate([vals, np.full(int((code == 0).sum()), _NAN)])
-                ms.append(r_mean(vals))
-            regimes[cn] = pd.DataFrame({"regime": lv, "n": [int((code == li + 1).sum()) for li in range(nlv)],
-                                        "mean_state": ms}, index=lv)
+            nk = Xk.shape[0]
+            Xkf = np.ascontiguousarray(Xk.ravel(order="F"))
+            pi1, pi2 = _pairs_cols(pidx)
+            cd = _i32(code)
+            # seit 1.6.7 Kennzahlen je Paar und Regime im Kern (core/slc_dep.cpp); die Copulas bleiben hier
+            npl = len(pidx) * nlv
+            tb = np.empty(10 * npl)
+            ms = np.empty(nlv)
+            wr = np.empty(npl, dtype=np.int32)
+            _ext.slc_dep_cond_stats(Xkf, nk, Xk.shape[1], np.ascontiguousarray(cvk), cd, nlv, pi1, pi2, float(ppy),
+                                    float(tail_q), 1, tb, ms, wr)
+            tb = tb.reshape((npl, 10), order="F")
+            if td_slow and (tb[:, 0] >= 20).any():
+                td_fun(np.zeros(1), np.zeros(1))                # tail_q nicht als Zahl: Meldung wie bisher
+            # Zeilen je Regime und Vorzeichen für die Familienwahl im Kern (seit 1.6.7, op 58 Art 3 und 1)
+            regimes[cn] = pd.DataFrame({"regime": lv, "n": [int(v) for v in _dep_rv(3, code, [nlv], nlv)],
+                                        "mean_state": [float(v) for v in ms]}, index=lv)
+            neg = _dep_rv(1, tb[:, 9], [0, 1], npl)
             rows = []
-            for k, (i, j) in enumerate(pidx):
+            for k in range(len(pidx)):
+                i, j = pidx[k]
                 for li, l in enumerate(lv):
-                    s = np.nonzero(code == li + 1)[0]
-                    x = Xk[s, i]
-                    y = Xk[s, j]
-                    td = td_fun(x, y) if s.size >= 20 else None   # seit 1.6.4 ohne DataFrame
-                    kt = _kendall(x, y) if s.size >= 2 else _NAN
-                    fams = (["t", "gaussian", "clayton_90", "clayton_270"] if s.size >= 2 and kt < 0
+                    r = k * nlv + li
+                    ns = int(tb[r, 0])
+                    fams = (["t", "gaussian", "clayton_90", "clayton_270"] if neg[r] == 1
                             else ["t", "gaussian", "clayton", "gumbel"])
                     tc = None
-                    if copulas and s.size >= 40:
+                    if copulas and ns >= 40:
+                        s_ = np.nonzero(code == li + 1)[0]
                         try:
-                            tc = copula_fit(x, y, families=fams)
+                            tc = copula_fit(Xk[s_, i], Xk[s_, j], families=fams)
                         except Exception:  # noqa: BLE001 - tryCatch(error = NULL)
                             tc = None
                     tt = tc[tc["family"] == "t"] if tc is not None else None
+                    if wr[r] & 1:
+                        _st_warn("the standard deviation is zero")
+                    if wr[r] & 2:
+                        _st_warn("the standard deviation is zero")
                     rows.append({
-                        "pair": pn[k], "regime": l, "n": int(s.size),
-                        "vol_1": r_sd(x) * math.sqrt(ppy), "vol_2": r_sd(y) * math.sqrt(ppy),
-                        "pearson": _cor1(x, y) if s.size >= 10 else _NAN,
-                        "spearman": _cor1(x, y, "spearman") if s.size >= 10 else _NAN,
-                        "kendall": _kendall(x, y) if s.size >= 10 else _NAN,
-                        "lambda_lower": td[0] if td is not None else _NAN,
-                        "lambda_upper": td[1] if td is not None else _NAN,
-                        "exceed_lower": td[2] if td is not None else _NAN,
+                        "pair": pn[k], "regime": l, "n": ns,
+                        "vol_1": float(tb[r, 1]), "vol_2": float(tb[r, 2]), "pearson": float(tb[r, 3]),
+                        "spearman": float(tb[r, 4]), "kendall": float(tb[r, 5]), "lambda_lower": float(tb[r, 6]),
+                        "lambda_upper": float(tb[r, 7]), "exceed_lower": float(tb[r, 8]),
                         "t_rho": float(tt["par1"].iloc[0]) if tt is not None and len(tt) else _NAN,
                         "t_nu": float(tt["par2"].iloc[0]) if tt is not None and len(tt) else _NAN,
                         "copula": tc["family"].iloc[0] if tc is not None else None,
                         "copula_lambda_lower": float(tc["lambda_lower"].iloc[0]) if tc is not None else _NAN})
             ct = pd.DataFrame(rows)
             if B > 0 and nlv >= 2:
-                nk = Xk.shape[0]
                 # seed=None -> einmal k aus G (beim ersten Bootstrap), dann je Zustand wie seed=k
                 if seed is None:
                     seed = _sl().next_seed()
                 S = _sl().main_stream(seed, "dependence_analysis")
-                boot = []
-                for _b in range(int(B)):
-                    idx = np.asarray(_boot_idx_stationary(nk, nk, block, S), dtype=np.int64) - 1
-                    Xb = Xk[idx, :]
-                    rb = code[idx]
-                    boot.append((_dep_reg_cor(Xb, rb, nlv, pidx), _dep_reg_cor(Xb, rb, nlv, pidx, rank=True)))
-                bp = np.stack([b[0] for b in boot], axis=2)
-                bs = np.stack([b[1] for b in boot], axis=2)
+                # seit 1.6.7 die Schleife über die Wiederholungen im Kern (core/slc_dep.cpp, sl_dep_boot); seit 1.6.7
+                # p = min(1, 2 (Anzahl + 1) / (gültige + 1)) und NA bei weniger als B / 2 gültigen Wiederholungen
+                np_ = len(pidx)
+                ci = np.empty(2 * np_ * nlv)
+                dif = np.empty(8 * np_)
+                nfin = np.empty(2 * np_, dtype=np.int64)
+                _ext.slc_dep_boot(S.state, Xkf, nk, Xk.shape[1], cd, nlv, pi1, pi2, int(B), float(block),
+                                  np.ascontiguousarray(tb.ravel(order="F")), 3, ci, dif, nfin)
+                ci = ci.reshape((np_, nlv, 2), order="F")
+                dif = dif.reshape((np_, 8), order="F")
+                nfin = nfin.reshape((np_, 2), order="F")
+                nb = nfin[:, 0]                                         # gültige Wiederholungen (Pearson)
                 hi_ = np.full(len(ct), _NAN)
                 lo_ = np.full(len(ct), _NAN)
                 for r in range(len(ct)):
                     i = pn.index(ct["pair"].iloc[r])
                     j = lv.index(ct["regime"].iloc[r])
-                    qv = np.asarray(_quantile(bp[i, j, :], [0.05, 0.95], na_rm=True), dtype=np.float64)
-                    lo_[r] = qv[0]
-                    hi_[r] = qv[1]
+                    lo_[r] = ci[i, j, 0]
+                    hi_[r] = ci[i, j, 1]
                 ct["pearson_hi"] = hi_
                 ct["pearson_lo"] = lo_
                 dl = []
                 last = lv[-1]
                 first = lv[0]
                 for i in range(len(pn)):
-                    m_p = ct["pair"].to_numpy() == pn[i]
-                    est_p = _sub1(ct["pearson"].to_numpy()[m_p & (ct["regime"].to_numpy() == last)]) - \
-                        _sub1(ct["pearson"].to_numpy()[m_p & (ct["regime"].to_numpy() == first)])
-                    est_s = _sub1(ct["spearman"].to_numpy()[m_p & (ct["regime"].to_numpy() == last)]) - \
-                        _sub1(ct["spearman"].to_numpy()[m_p & (ct["regime"].to_numpy() == first)])
-                    dp = bp[i, nlv - 1, :] - bp[i, 0, :]
-                    ds = bs[i, nlv - 1, :] - bs[i, 0, :]
                     dl.append({"pair": pn[i], "condition": cn, "from": first, "to": last,
-                               "diff_pearson": est_p, "lo_pearson": _q1(dp, 0.025, na_rm=True),
-                               "hi_pearson": _q1(dp, 0.975, na_rm=True), "p_pearson": _pval(dp),
-                               "diff_spearman": est_s, "lo_spearman": _q1(ds, 0.025, na_rm=True),
-                               "hi_spearman": _q1(ds, 0.975, na_rm=True), "p_spearman": _pval(ds)})
+                               "diff_pearson": float(dif[i, 6]), "lo_pearson": float(dif[i, 0]), "hi_pearson": float(dif[i, 1]),
+                               "p_pearson": float(dif[i, 2]), "diff_spearman": float(dif[i, 7]), "lo_spearman": float(dif[i, 3]),
+                               "hi_spearman": float(dif[i, 4]), "p_spearman": float(dif[i, 5]), "n_boot": int(nb[i])})
+                for i in range(len(pn)):
+                    if nb[i] < B / 2:
+                        _sw.warn(chk_msg("c.dep_boot_wenige", fn, cn, pn[i], int(nb[i]), int(B)))
                 diffs.append(pd.DataFrame(dl))
                 diff_names.append(cn)
             cond[cn] = ct
@@ -1721,22 +1512,6 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
     out["B"] = B
     out["tail_q"] = tail_q
     return out
-
-
-def _sub1(a):
-    """R-Arithmetik mit möglicherweise leerem Vektor: leer -> NaN-Marker."""
-    a = np.asarray(a, dtype=np.float64)
-    return float(a[0]) if a.size else _NAN
-
-
-def _pval(dd):
-    dd = np.asarray(dd, dtype=np.float64)
-    dd = dd[np.isfinite(dd)]
-    if dd.size == 0:
-        return _RNAN
-    a = r_mean((dd <= 0).astype(np.float64))
-    b = r_mean((dd >= 0).astype(np.float64))
-    return min(1.0, 2 * min(a, b))
 
 
 def _print_dependence(x):
@@ -1775,6 +1550,9 @@ def _print_dependence(x):
         txt = ", ".join(_sprintf_vec("%s %.2f", list(dc["pairs"]), last))
         lines.append("\n" + _sprintf("DCC(1,1): a = %.4f, b = %.4f (Persistenz %.4f); Korrelation zuletzt: %s",
                                      dc["a"], dc["b"], dc["a"] + dc["b"], txt))
+        if dc.get("p_value") is not None:                              # seit 1.6.7
+            lines.append(_sprintf("  gegen konstante Korrelation: LR = %.2f, p = %.4f (Näherung)", float(dc["lr_stat"]),
+                                  float(dc["p_value"])))
     diffs = x["differences"]
     for cn in (x["conditional"] or {}):
         ct = x["conditional"][cn]
@@ -1831,7 +1609,7 @@ def _plot_dependence(x, type=("overview", "rolling", "tail", "conditional", "sca
         Ohne rollierende Korrelation bzw. Drittvariable sind ``rolling`` bzw. ``conditional`` leer.
     """
     from .svg import _jl_log10
-    type = _match_arg(type, ("overview", "rolling", "tail", "conditional", "scatter"), "type")  # noqa: A001
+    type = _match_arg(type, ("overview", "rolling", "tail", "conditional", "scatter"), "type", fn="plot.SimLevDependence")  # noqa: A001
     pn = [str(v) for v in x["pairs"]["pair"]]
     pair = _e4_pick(pair, pn, "plot.SimLevDependence", "pair")   # seit 1.6.4
     if x["conditional"]:
@@ -1988,7 +1766,7 @@ def _qr_decomp(X, y):
     return _sl().lsfit(X, y)
 
 
-def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=2000):
+def quantile_regression(y, X=None, tau=0.5, *, intercept=True, tol=1e-10, maxit=2000):
     """Lineare Quantilsregression (exakte Lösung mit Optimalitätsnachweis).
 
     Schätzt die Koeffizienten des bedingten τ-Quantils von ``y`` (Koenker & Bassett 1978), d. h. minimiert Σ_i
@@ -2116,38 +1894,29 @@ def quantile_regression(y, *, X=None, tau=0.5, intercept=True, tol=1e-10, maxit=
     sx = _qr_scale(Xm, intercept)
     Z = sx[0]
     beta = np.asarray(_qr_decomp(Z, y)["coefficients"], dtype=np.float64).ravel()
-    sc = _rmax(r_sd(y), 1e-12)
+    sc = float(_dep_rv(4, y, (), 1)[0])                    # max(sd(y), 1e-12) im Kern (seit 1.6.7, op 58 Art 4)
     g, opt = _core.quantile_reg_core(y, Z, tau, beta, sc, tol, int(maxit))
     if not opt:
-        warnings.warn(chk_msg("c.m_quantile_regression_7"))
+        _sw.warn(chk_msg("c.m_quantile_regression_7"))
     return pd.Series(_qr_unscale(np.asarray(g, dtype=np.float64), sx, intercept), index=nm)
 
 
 def _qr_scale(X, intercept):
-    """``.qr_scale`` (seit 1.6.5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten."""
+    """``.qr_scale`` (seit 1.6.5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten (seit 1.6.7 im Kern,
+    research_vec op 23)."""
+    from ._signals_core import research_vec
     X = np.asarray(X, dtype=np.float64)
-    p = X.shape[1]
-    m = np.zeros(p)
-    s = np.ones(p)
-    Z = X.copy()
-    for j in range(p):
-        if intercept and j == 0:
-            continue
-        v = X[:, j]
-        if intercept:
-            m[j] = r_mean(v)
-        sj = r_sd(v)
-        s[j] = sj if (math.isfinite(sj) and sj > 0) else float(np.max(np.abs(v)))
-        Z[:, j] = (v - m[j]) / s[j]
-    return Z, m, s
+    n, p = X.shape
+    o = research_vec(23, X.ravel(order="F"), [float(n), float(p), 1.0 if intercept else 0.0], n * p + 2 * p)
+    return o[:n * p].reshape((n, p), order="F"), o[n * p:n * p + p].copy(), o[n * p + p:].copy()
 
 
 def _qr_unscale(g, sx, intercept):
-    """``.qr_unscale``: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j)."""
-    b = np.asarray(g, dtype=np.float64) / sx[2]
-    if intercept and b.size > 1:
-        b[0] = g[0] - r_sum(b[1:] * sx[1][1:])
-    return b
+    """``.qr_unscale``: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.6.7 im Kern, research_vec op 24)."""
+    from ._signals_core import research_vec
+    g = np.asarray(g, dtype=np.float64).ravel()
+    x = np.concatenate([g, np.asarray(sx[1], dtype=np.float64).ravel(), np.asarray(sx[2], dtype=np.float64).ravel()])
+    return research_vec(24, x, [float(g.size), 1.0 if intercept else 0.0], g.size)
 
 
 class SimLevTailRegression(RList):
@@ -2211,7 +1980,7 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
         seed: Startwert für den Bootstrap. Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis
             reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau einmal
             ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte Aufrufe
-            liefern dann verschiedene Ergebnisse. ``set.seed()`` wirkt nicht.
+            liefern dann verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
 
     Returns:
         Objekt der Klasse ``SimLevTailRegression`` mit ``coefficients`` (DataFrame: ``quantile``, ``term``,
@@ -2239,7 +2008,7 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
         tr = simlev.tail_regression(d, "aktien", "inflation", quantiles=[0.05, 0.5, 0.95], B=49, seed=1)
         print(tr["coefficients"])
     """
-    frequency = _match_arg(frequency, ("week", "day", "month"))
+    frequency = _match_arg(frequency, ("week", "day", "month"), "frequency", fn="tail_regression")
     fn = "tail_regression"                                     # seit 1.6.4 vor der Rechnung
     asset = chk_name1(asset, fn, "asset")
     if asset == "date":
@@ -2262,14 +2031,6 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
     Xdf = pd.DataFrame(X, columns=drivers)
     est = np.column_stack([quantile_regression(y, X=Xdf, tau=q).to_numpy() for q in quantiles.tolist()])
     X1 = np.column_stack([np.ones(n), X])
-    # seit 1.6.5: Bootstrap auf denselben zentrierten/skalierten Treibern (R tail_regression)
-    sx = _qr_scale(X1, True)
-    Z1 = sx[0]
-    g0 = est.copy()
-    if est.shape[0] > 1:
-        for k in range(est.shape[1]):
-            g0[1:, k] = est[1:, k] * sx[2][1:]
-            g0[0, k] = est[0, k] + r_sum(est[1:, k] * sx[1][1:])
     terms = ["(Intercept)"] + drivers
     nq = quantiles.size
     se = np.full((p, nq), _NAN)
@@ -2278,34 +2039,16 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
     n_failed = 0
     if B > 0:
         if block is None:
-            block = _rmin(_rmax(2, float(_boot()._pw_block(np.abs(y - r_mean(y)))["stationary"])), n / 10)
+            block = float(_dep_rv(5, y, (), 1)[0])                      # seit 1.6.7 im Kern (op 58 Art 5)
 
         S = _sl().main_stream(seed, "tail_regression")                     # Hauptstrom
-        bs = []
-        for _b in range(int(B)):
-            idx = np.asarray(_boot_idx_stationary(n, n, block, S), dtype=np.int64) - 1
-            yb = y[idx]
-            Xb = Z1[idx, :]
-            try:
-                cols = []
-                for k in range(nq):
-                    bk, _o = _core.quantile_reg_core(yb, Xb, quantiles[k], g0[:, k], _rmax(r_sd(yb), 1e-12), 1e-10, 2000)
-                    cols.append(_qr_unscale(np.asarray(bk, dtype=np.float64), sx, True))
-                bs.append(np.column_stack(cols))
-            except _core.QuantileRegError:
-                bs.append(np.full((p, nq), _NAN))
-        n_failed = int(sum(bool(np.isnan(a).any()) for a in bs))
+        # seit 1.6.7 im Kern (tail_reg_boot in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil
+        # und Wiederholung), wie R
+        se, lo, hi, n_failed = _core.tail_reg_boot(y, X1, quantiles, est, float(block), int(B), S)
         if n_failed == B:
-            warnings.warn(chk_msg("m.qfit", B))
+            _sw.warn(chk_msg("m.qfit", B))
         elif n_failed > 0:
-            warnings.warn(chk_msg("m.qfit_2", n_failed, B, B - n_failed))
-        A = np.stack(bs, axis=2)
-        for i in range(p):
-            for j in range(nq):
-                v = A[i, j, :]
-                se[i, j] = r_sd(v, na_rm=True)
-                lo[i, j] = _q1(v, 0.05, na_rm=True)
-                hi[i, j] = _q1(v, 0.95, na_rm=True)
+            _sw.warn(chk_msg("m.qfit_2", n_failed, B, B - n_failed))
     coefs = pd.DataFrame({"quantile": np.repeat(quantiles, len(terms)), "term": terms * nq,
                           "estimate": est.ravel(order="F"), "se": se.ravel(order="F"),
                           "lower": lo.ravel(order="F"), "upper": hi.ravel(order="F")})
@@ -2342,7 +2085,15 @@ class SimLevCoVaR(RList):
                           "CoVaR": _sprintf_vec("%.2f", s["covar"].to_numpy(dtype=np.float64)),
                           "Delta-CoVaR": _sprintf_vec("%.2f", s["delta_covar"].to_numpy(dtype=np.float64)),
                           "Delta-CoVaR min": _sprintf_vec("%.2f", s["delta_covar_min"].to_numpy(dtype=np.float64))})
+        if "beta_se" in s.columns:                                    # seit 1.6.7 mit Bootstrap
+            y["beta 90%-KI"] = [_sprintf("[%.3f, %.3f]", float(a), float(b))
+                                for a, b in zip(s["beta_lower"], s["beta_upper"])]
+            y["Delta-CoVaR 90%-KI"] = [_sprintf("[%.2f, %.2f]", float(a), float(b))
+                                       for a, b in zip(s["delta_covar_lower"], s["delta_covar_upper"])]
         lines.append(_fmt.print_data_frame(y, row_names=False))
+        if x.get("B") is not None:
+            lines.append(_sprintf("  (stationärer Block-Bootstrap, B = %d, mittlere Blocklänge %.1f Perioden)", int(x["B"]),
+                                  float(x["block"])))
         return "\n".join(lines)
 
 
@@ -2352,7 +2103,8 @@ def _matvec(M, b):
                       dtype=np.float64).ravel()
 
 
-def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "day", "month")):
+def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "day", "month"), B=0, block=None,
+               seed=None):
     """CoVaR und Delta-CoVaR (Adrian & Brunnermeier 2016).
 
     Nach Adrian & Brunnermeier (2016): Wie weit verschiebt sich das ``q``-Quantil der Rendite von ``system`` (z.
@@ -2364,6 +2116,10 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
     log(P_t / P_t-1), aufbereitet wie in ``dependence_analysis()`` (Fortschreiben fehlender Kurse, letzte Zeile je
     ISO-Woche bzw. Monat); Zustandsvariablen gehen mit dem Wert am Ende der Vorperiode ein. Perioden mit fehlenden
     Werten entfallen.
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Reihe ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs
+        oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 
     Args:
         data: DataFrame mit Spalte ``date`` (Date), Kursspalten (Kursniveaus, keine Renditen) und gegebenenfalls
@@ -2381,6 +2137,16 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
             aus ``series_align()``, ohne ``filled`` die Regel der Indikatoren; fehlende Kurse zählen nicht); die
             Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie ``calendar="intersect"``). Bis 1.6.5 jede Zeile
             mit Nullrenditen an den Feiertagen einzelner Anlagen.
+        B: Seit 1.7.0: Anzahl Bootstrap-Wiederholungen für die Unsicherheit von ``beta`` und ``delta_covar`` (ganze
+            Zahl, Standard 0 = keine Intervalle, Laufzeit wie bisher). Die Werte streuen stark (bei 200 Perioden kann
+            ``beta`` einer Anlage zwischen Stichproben um mehr als den Faktor 2 schwanken); Intervalle zeigen das.
+        block: Mittlere Blocklänge des stationären Bootstraps in Perioden (nur mit ``B > 0``). ``None`` (Standard) =
+            Politis-White-Schätzung auf den absoluten Abweichungen der Systemrendite vom Mittel (begrenzt auf 2 bis
+            n / 10), wie in ``tail_regression()``.
+        seed: Startwert für den Bootstrap (nur mit ``B > 0``). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das
+            Ergebnis reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau
+            einmal ein Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte
+            Aufrufe liefern dann verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
 
     Returns:
         Objekt der Klasse ``SimLevCoVaR`` mit
@@ -2388,7 +2154,10 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
         - summary: DataFrame je Anlage: ``asset``, ``beta`` (Steigung der Systemrendite auf die Anlagerendite im
           q-Quantil, ohne Einheit), ``var``, ``covar``, ``delta_covar`` (Mittel über die Zeit) und
           ``delta_covar_min`` (kleinster Wert), alle außer ``beta`` in Prozent je Periode (Renditen mit
-          Vorzeichen, Verluste negativ).
+          Vorzeichen, Verluste negativ). Mit ``B > 0`` zusätzlich ``beta_se``, ``beta_lower``, ``beta_upper``,
+          ``delta_covar_se``, ``delta_covar_lower``, ``delta_covar_upper`` (Standardfehler und 90-%-Intervall aus
+          dem 5- und 95-%-Quantil der Wiederholungen) und ``B_failed`` (Wiederholungen, in denen eine Regression
+          nicht schätzbar war; sie fehlen, mit Warnung).
         - series: DataFrame mit ``date``, ``asset``, ``var``, ``covar``, ``delta_covar`` je Periode und Anlage
           (Prozent je Periode).
 
@@ -2410,7 +2179,7 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
         d["portfolio"] = 0.6 * d["aktien"] + 0.4 * d["anleihen"]
         print(simlev.tail_covar(d, "portfolio", ["aktien", "anleihen"], q=0.05))
     """
-    frequency = _match_arg(frequency, ("week", "day", "month"))
+    frequency = _match_arg(frequency, ("week", "day", "month"), "frequency", fn="tail_covar")
     fn = "tail_covar"                                          # seit 1.6.4 vor der Rechnung
     system = chk_name1(system, fn, "system")
     if system == "date":
@@ -2420,10 +2189,13 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
     _e4_disjoint([system] + assets, state, fn, "system/assets", "state")
     _e4_data(data, list(dict.fromkeys([system] + assets + (state or []))), fn)
     q = chk_num1(q, fn, "q", lo=0, hi=1, lo_open=True, hi_open=True)
+    B = _e4_count(B, fn, "B", lo=0)                             # seit 1.6.7
+    block = chk_num1(block, fn, "block", lo=1, null_ok=True)
     cols = list(dict.fromkeys([system] + assets))
     rd = _dep_returns(data, cols, state, frequency)
     ok = _complete_rows(*[rd[c].to_numpy() for c in rd.columns])
     rd = rd.loc[ok].reset_index(drop=True)
+    flach_stop(fn, rd[cols].to_numpy(dtype=np.float64), cols)   # seit 1.6.7: Abbruch mit Spaltennamen
     M = rd[state].to_numpy(dtype=np.float64) if state else None
     Mdf = pd.DataFrame(M, columns=state) if state else None
     ys = 100 * rd[system].to_numpy(dtype=np.float64)
@@ -2435,20 +2207,32 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
     if 0 < nr < kc + 1:
         chk_stop("c.covar_perioden", fn, nr, kc, kc + 1)
     if nr > 0 and nr * min(q, 1 - q) < 5:
-        warnings.warn(chk_msg("c.covar_rand", fn, nr, chk_fmt(q)), UserWarning, stacklevel=2)
-    for a in assets:
-        xi = 100 * rd[a].to_numpy(dtype=np.float64)
-        bq = quantile_regression(xi, X=Mdf, tau=q).to_numpy()
-        bm = quantile_regression(xi, X=Mdf, tau=0.5).to_numpy()
-        Mi = np.ones((nr, 1)) if M is None else np.column_stack([np.ones(nr), M])
-        var_q = _matvec(Mi, bq)
-        var_m = _matvec(Mi, bm)
-        Xs = pd.DataFrame({"xi": xi}) if M is None else pd.concat([pd.DataFrame({"xi": xi}), Mdf], axis=1)
-        bs = quantile_regression(ys, X=Xs, tau=q).to_numpy()
-        covar = bs[0] + bs[1] * var_q + (_matvec(M, bs[2:]) if M is not None else 0)
-        dcv = bs[1] * (var_q - var_m)
-        summ.append({"asset": a, "beta": float(bs[1]), "var": r_mean(var_q), "covar": r_mean(covar),
-                     "delta_covar": r_mean(dcv), "delta_covar_min": _rmin(dcv)})
+        _sw.warn(chk_msg("c.covar_rand", fn, nr, chk_fmt(q)), UserWarning, stacklevel=2)
+    # seit 1.6.7 im Kern (research_vec op 50): je Anlage die drei Quantilsregressionen, CoVaR und Delta-CoVaR je
+    # Periode und die Zusammenfassung; meldet der Kern eine Regression, liefert quantile_regression die Meldung
+    from ._signals_core import research_vec
+    m = 0 if M is None else M.shape[1]
+    L = 8 + 3 * nr
+    XA = [100 * rd[a].to_numpy(dtype=np.float64) for a in assets]
+    xin = np.concatenate([ys] + XA + ([np.asarray(M, dtype=np.float64).ravel(order="F")] if m else []))
+    ko = research_vec(50, xin, [float(nr), float(len(assets)), float(m), float(q), 0.0], len(assets) * L)
+    for k, a in enumerate(assets):
+        o = ko[k * L:(k + 1) * L]
+        xi = XA[k]
+        if o[5] != 0:
+            quantile_regression(xi, X=Mdf, tau=q)
+        if o[6] != 0:
+            quantile_regression(xi, X=Mdf, tau=0.5)
+        if o[7] != 0:
+            Xs = pd.DataFrame({"xi": xi}) if M is None else pd.concat([pd.DataFrame({"xi": xi}), Mdf], axis=1)
+            quantile_regression(ys, X=Xs, tau=q)
+        if (o[5:8] == 2).any():
+            raise ValueError("interner Fehler: tail_covar")
+        var_q = o[8:8 + nr].copy()
+        covar = o[8 + nr:8 + 2 * nr].copy()
+        dcv = o[8 + 2 * nr:8 + 3 * nr].copy()
+        summ.append({"asset": a, "beta": float(o[0]), "var": float(o[1]), "covar": float(o[2]),
+                     "delta_covar": float(o[3]), "delta_covar_min": float(o[4])})
         series.append(pd.DataFrame({"date": rd["date"].to_numpy(), "asset": a, "var": var_q, "covar": covar,
                                     "delta_covar": dcv}))
     out = SimLevCoVaR()
@@ -2459,21 +2243,31 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
     out["q"] = q
     out["frequency"] = frequency
     out["n"] = nr
+    if B > 0:
+        # seit 1.6.7 Bootstrap der Unsicherheit im Kern (covar_boot in core/research_core_impl.h): je Wiederholung eine
+        # stationäre Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
+        if block is None:
+            block = float(_dep_rv(5, ys, (), 1)[0])                    # Blocklänge wie tail_regression (op 58 Art 5)
+        S = _sl().main_stream(seed, fn)                                # Hauptstrom
+        bo = _core.tail_covar_boot(ys, np.column_stack(XA), M, float(q), float(block), int(B), S)
+        sm = out["summary"]
+        for c, nm_ in enumerate(("beta_se", "beta_lower", "beta_upper", "delta_covar_se", "delta_covar_lower",
+                                 "delta_covar_upper")):
+            sm[nm_] = bo[c, :].astype(np.float64)
+        sm["B_failed"] = bo[6, :].astype(np.int64)
+        for k_, a in enumerate(assets):
+            nf_ = int(sm["B_failed"].iloc[k_])
+            if nf_ > 0:
+                _sw.warn(chk_msg("c.covar_boot", fn, nf_, int(B), a, int(B) - nf_))
+        out["summary"] = sm
+        out["B"] = int(B)
+        out["block"] = block
     return out
 
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Bootstrap-Validierung und Stress-Regime
 # ═════════════════════════════════════════════════════════════════════════════
-
-def _rowsum_blocks(L, agg, k):
-    """``rowsum(L[1:(k*agg), ], rep(1:k, each = agg))`` (double-Akkumulation)."""
-    L = np.asarray(L, dtype=np.float64)[: k * agg, :]
-    out = np.zeros((k, L.shape[1]))
-    for r in range(agg):
-        out = out + L[r::agg, :][:k, :]
-    return out
-
 
 def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
     """Abhängigkeitsstruktur von Bootstrap-Pfaden prüfen.
@@ -2493,15 +2287,20 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
             Hinweis: ``agg`` zählt Zeilen der Daten, bei Kalendertagsdaten also Kalendertage.
         q: Tail-Wahrscheinlichkeit als Anteil für die Tail-Kennzahlen (Standard 0.10, siehe
             ``tail_dependence()``).
-        max_paths: Höchstens so viele Pfade auswerten (die ersten ``max_paths`` Pfade; Standard 200).
+        max_paths: Höchstens so viele Pfade auswerten (Standard 200): seit 1.7.0 gleichmäßig über alle N Pfade
+            verteilt, mit m = min(max_paths, N) die Pfade floor(i N / m) + 1 für i = 0, ..., m - 1; bis 1.6.6 die
+            ersten ``max_paths`` (bei ``ess = True`` nach Kombination geordnet, also nur kurze Blöcke).
             Seit 1.6.4 eine ganze Zahl ≥ 1 oder Inf (alle Pfade).
 
     Returns:
         DataFrame mit einer Zeile je Indexpaar und Kennzahl: ``pair``, ``metric`` (``"kendall"``, ``"pearson"``,
         ``"lambda_lower"``, ``"lambda_upper"``, ``"exceed_lower"``), ``historical`` (Wert der Historie),
         ``median``, ``p05``, ``p95`` (Median und 5-/95-%-Quantil über die Pfade) und ``percentile`` (Anteil der
-        Pfade mit Wert <= Historie, 0 bis 1; Werte nahe 0 oder 1 zeigen, dass die Pfade die Kennzahl nicht
-        wiedergeben).
+        Pfade mit Wert <= Historie, 0 bis 1). Lesart: geben die Pfade die Kennzahl wieder, ist ``percentile`` etwa
+        gleichverteilt; Werte unter 0,025 oder über 0,975 sind dann zweiseitig auf dem 5-%-Niveau auffällig. Bei
+        fünf Kennzahlen je Paar ist ein auffälliger Wert auch zufällig häufig (bei unabhängigen Kennzahlen
+        1 - 0,95^5, rund 23 %); erst mehrere auffällige Werte je Paar oder Werte nahe 0 oder 1 deuten auf eine
+        Abweichung.
 
     Details:
         Alle Kennzahlen werden auf Log-Renditen berechnet, die über nicht überlappende Blöcke von ``agg`` Zeilen
@@ -2536,66 +2335,79 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
         raise ValueError(chk_msg("m.dependence_validate"))
     _boot()._boot_numcols(data, cfg, fn)                      # seit 1.6.5 wie bootstrap()
     ret = _boot()._extract_returns(data, cfg, who=fn)["ret"]
-    hist = _libm.log(np.asarray(ret, dtype=np.float64))
+    ret = np.asarray(ret, dtype=np.float64)                  # log() und diff(log()) seit 1.6.7 im Kern (op 58 Art 6)
+    hist = _dep_rv(6, ret.ravel(order="F"), [ret.shape[0], ret.shape[1], 0], ret.size).reshape(ret.shape, order="F")
     agg = int(agg)
-
-    def aggr(L):
-        k = L.shape[0] // agg
-        if k < 20:
-            chk_stop("c.m_aggr")
-        return _rowsum_blocks(L, agg, k)
-
-    td_fun = _tail_dep_fun(q)
+    # seit 1.6.7 im Kern (core/slc_dep.cpp): je Matrix Blocksummen und Kennzahlen je Paar, Auswahl der Pfade,
+    # Auswertung über die Pfade; Meldungen hier
+    td_slow = getattr(_tail_dep_fun(q), "__name__", "") != "fast"
+    qf = float(q) if not td_slow else 0.5
 
     def stats_of(L):
-        A = aggr(L)
-        out = []
-        for i, j in _combn2(A.shape[1]):
-            x = A[:, i]
-            y = A[:, j]
-            td = td_fun(x, y)                                  # seit 1.6.4 ohne DataFrame
-            out += [_kendall(x, y), _cor1(x, y), td[0], td[1], td[2]]
-        return np.array(out, dtype=np.float64)
+        L = np.asarray(L, dtype=np.float64)
+        n, d = L.shape
+        npr = d * (d - 1) // 2
+        out = np.empty(5 * npr)
+        wr = np.empty(npr, dtype=np.int32)
+        code, wo = _ext.slc_dep_pair_stats(np.ascontiguousarray(L.ravel(order="F")), n, d, agg, qf, 1, out, wr)
+        if code == 1:
+            chk_stop("c.m_aggr")
+        if td_slow:
+            _tail_dep_fun(q)(np.zeros(1), np.zeros(1))         # q nicht als eine Zahl: Meldung wie bisher
+        for j in range(wo - 1 if code == 2 else npr):
+            if wr[j] & 1:
+                _st_warn("the standard deviation is zero")
+            if wr[j] & 2:
+                _st_warn("the standard deviation is zero")
+        if code == 2:
+            chk_stop("c.m_tail_dependence_2")
+        return out
     h = stats_of(hist)
     paths = list(boot["paths"])
-    if float(max_paths) != math.inf:                           # Inf = alle Pfade
-        paths = paths[: int(max_paths)]
+    mp = math.inf if float(max_paths) == math.inf else float(max_paths)
+    # seit 1.6.7 gleichmäßig über alle Pfade (Regel 1; bis 1.6.6 die ersten max_paths)
+    m = _ext.slc_dep_path_pick(len(paths), mp, 1, None)
+    ix = np.empty(m, dtype=np.int32)
+    _ext.slc_dep_path_pick(len(paths), mp, 1, ix)
+    paths = [paths[int(i) - 1] for i in ix]
     cols = []
     for pth in paths:
         if isinstance(pth, pd.DataFrame):
             Pm = pth[idx_names].to_numpy(dtype=np.float64)
         else:
             Pm = np.asarray(pth, dtype=np.float64)
-        lg = _libm.log(Pm)
-        cols.append(stats_of(lg[1:, :] - lg[:-1, :]))
+        nl = max(Pm.shape[0] - 1, 0)
+        cols.append(stats_of(_dep_rv(6, Pm.ravel(order="F"), [Pm.shape[0], Pm.shape[1], 1], nl * Pm.shape[1])
+                             .reshape((nl, Pm.shape[1]), order="F")))
     P = np.column_stack(cols) if cols else np.zeros((h.size, 0))
+    sm = np.empty(4 * h.size)
+    _ext.slc_dep_paths_sum(np.ascontiguousarray(P.ravel(order="F")), h.size, P.shape[1], np.ascontiguousarray(h), sm)
+    sm = sm.reshape((h.size, 4), order="F")
     pr = ["%s ~ %s" % (idx_names[i], idx_names[j]) for i, j in _combn2(len(idx_names))]
     metrics = ["kendall", "pearson", "lambda_lower", "lambda_upper", "exceed_lower"]
-    pct = []
-    for i in range(h.size):
-        cmp_ = P[i, :] <= h[i]
-        valid = ~(np.isnan(P[i, :]) | np.isnan(h[i]))
-        pct.append(r_mean(cmp_[valid].astype(np.float64)))
     return pd.DataFrame({"pair": [p for p in pr for _ in range(5)], "metric": metrics * len(pr), "historical": h,
-                         "median": [_median(P[i, :], na_rm=True) for i in range(h.size)],
-                         "p05": [_q1(P[i, :], 0.05, na_rm=True) for i in range(h.size)],
-                         "p95": [_q1(P[i, :], 0.95, na_rm=True) for i in range(h.size)],
-                         "percentile": pct})
+                         "median": sm[:, 0], "p05": sm[:, 1], "p95": sm[:, 2], "percentile": sm[:, 3]})
 
 
-def _eval_condition(expr, data, env=None):
+def _eval_condition(expr, data, env=None, fn=None):
     """Bedingung als Text über den Spalten von ``data`` auswerten.
 
     Wie ``eval(parse(text = expr), data, env)`` in R mit dem gemeinsamen
     Auswerter :mod:`simlev._r.rexpr` (R-Syntax, Vorrang und NA-Logik wie in R);
     freie Variablen aus ``env``. Eine Python-Funktion ``f`` wird als ``f(data)``
-    aufgerufen.
+    aufgerufen. Mit ``fn`` (seit 1.6.7) wird ein Fehler beim Zerlegen oder Auswerten des Texts zur Paketmeldung
+    ``ausdruck_text`` mit Funktion, Ausdruck und Ursache (R ``.regel_fang``).
     """
     if callable(expr):
         return expr(data)
     from ._r import rexpr as _rexpr
     df = data if isinstance(data, pd.DataFrame) else pd.DataFrame(data)
-    return _rexpr.eval_r(expr, df, env={} if env is None else env, kurz=True)
+    if fn is None:
+        return _rexpr.eval_r(expr, df, env={} if env is None else env, kurz=True)
+    try:
+        return _rexpr.eval_r(expr, df, env={} if env is None else env, kurz=True)
+    except Exception as e:  # noqa: BLE001 - jede Ursache mit Paketmeldung
+        chk_stop("ausdruck_text", fn, expr, str(e))
 
 
 @env_from_caller
@@ -2606,7 +2418,12 @@ def regime_subset(data, condition, *, min_run=1, env=None):
     Rendite-Eingabe (``bootstrap_config(input = "returns")``) lässt sich das Ergebnis direkt an ``bootstrap()``
     oder ``bootstrap_study()`` übergeben: Die Pfade bestehen dann nur aus Blöcken dieses Regimes (inklusive der
     mitgezogenen Zusatzreihen wie Zinsen). Die Episoden werden ohne Trennung aneinandergehängt; Bootstrap-Blöcke
-    können daher über Episodengrenzen hinwegreichen.
+    können daher über Episodengrenzen hinwegreichen. Seit 1.7.0 werten Funktionen mit Kurs-Eingabe das Attribut
+    ``episodes`` aus: Renditen über eine Nahtstelle zwischen zwei Episoden (aus zwei weit auseinanderliegenden Kursen)
+    entfallen, mit Hinweis (``bootstrap()`` und ``bootstrap_study()`` mit ``bootstrap_config(input = "prices")``,
+    ``dependence_analysis()``, ``tail_regression()``, ``tail_covar()``, ``regime_hmm()``, die Szenario- und
+    Optimierungsfunktionen auf Kursen, ``portfolio_returns()``, ``bootstrap_pooled()``). Das Attribut gilt nur,
+    solange es zur Tabelle passt (Summe der Längen = Zeilen).
 
     Args:
         data: DataFrame, eine Zeile je Beobachtung (für ``bootstrap()`` typischerweise Tage mit Brutto-Renditen
@@ -2650,7 +2467,7 @@ def regime_subset(data, condition, *, min_run=1, env=None):
     if isinstance(condition, str) and not condition.strip():
         chk_stop("e4.bedingung", fn)                           # leerer Ausdruck: in R Ergebnis NULL
     if isinstance(condition, str) or callable(condition):
-        cond = _eval_condition(condition, data, env)
+        cond = _eval_condition(condition, data, env, fn=fn)
     else:
         cond = condition
     if hasattr(cond, "values") and not isinstance(cond, (pd.Series, pd.Index, np.ndarray, dict)):
@@ -2658,28 +2475,68 @@ def regime_subset(data, condition, *, min_run=1, env=None):
     c = _e4_cond(cond, fn)
     if c.size != len(data):
         chk_stop("c.m_regime_subset")
-    # rle (seit 1.6.4 vektorisiert; bis 1.6.3 Listenschleife je Element, gleiche Läufe)
-    if c.size:
-        st = np.flatnonzero(np.r_[True, c[1:] != c[:-1]])
-        lens = np.diff(np.r_[st, c.size]).astype(np.int64)
-        vals = c[st]
-    else:
-        lens = np.zeros(0, dtype=np.int64)
-        vals = np.zeros(0, dtype=bool)
-    ends = np.cumsum(lens)
-    starts = ends - lens + 1
-    keep = np.array(vals, dtype=bool) & (lens >= min_run)
-    if not keep.any():
+    # Läufe von TRUE mit mindestens min_run Zeilen im Kern (seit 1.6.7, op 58 Art 7; bis 1.6.6 rle hier)
+    nc = c.size
+    ro = _dep_rv(7, c.astype(np.float64), [min_run], 1 + 3 * nc)
+    m = int(ro[0])
+    if m == 0:
         chk_stop("c.m_regime_subset_2")
-    rows = np.concatenate([np.arange(s - 1, e) for s, e in zip(starts[keep], ends[keep])])
+    starts = ro[1:1 + m].astype(np.int64)
+    ends = ro[1 + nc:1 + nc + m].astype(np.int64)
+    lens = ro[1 + 2 * nc:1 + 2 * nc + m].astype(np.int64)
+    rows = np.concatenate([np.arange(s - 1, e) for s, e in zip(starts, ends)])
     out = data.iloc[rows].copy()
-    ep = pd.DataFrame({"start": starts[keep], "end": ends[keep], "length": lens[keep]})
+    ep = pd.DataFrame({"start": starts, "end": ends, "length": lens})
     if "date" in data.columns:
         d = _to_date(data["date"], "regime_subset: data$date")
         ep["start_date"] = d[ep["start"].to_numpy() - 1]
         ep["end_date"] = d[ep["end"].to_numpy() - 1]
     out.attrs["episodes"] = ep
     return out
+
+
+def _sl_abschnitt(data):
+    """Episode je Zeile aus dem Attribut ``episodes`` von ``regime_subset()`` (R ``.sl_abschnitt``; seit 1.6.7:
+    Funktionen mit Kurs-Eingabe lassen Renditen über die Nahtstellen weg): Nummer der Episode je Zeile, wenn das
+    Attribut zur Tabelle passt (mindestens zwei Episoden, Längen ganze Zahlen >= 1 mit Summe ``len(data)``), sonst
+    ``None``."""
+    if not isinstance(data, pd.DataFrame):
+        return None
+    ep = data.attrs.get("episodes")
+    if not isinstance(ep, pd.DataFrame) or "length" not in [str(c) for c in ep.columns] or len(ep) < 2:
+        return None
+    lc = ep["length"]
+    if not (pd.api.types.is_numeric_dtype(lc.dtype) and not pd.api.types.is_bool_dtype(lc.dtype)):
+        return None
+    l = np.asarray(lc.to_numpy(), dtype=np.float64)
+    if np.isnan(l).any() or (l < 1).any() or (l != np.trunc(l)).any() or float(l.sum()) != len(data):
+        return None
+    return np.repeat(np.arange(1, l.size + 1, dtype=np.int64), l.astype(np.int64))
+
+
+def _sl_grenze(ab):
+    """Nahtstellen der Episoden (True: hier beginnt eine andere Episode als in der Vorzeile) mit Hinweis (R
+    ``.sl_grenze``); ``None`` ohne Episoden."""
+    if ab is None or len(ab) < 2:
+        return None
+    ab = np.asarray(ab)
+    g = np.concatenate([[False], ab[1:] != ab[:-1]])
+    message(chk_msg("kal.episoden", int(np.unique(ab).size), int(g.sum())))
+    return np.ascontiguousarray(g, dtype=bool)
+
+
+def _dep_sort_naht(data, what="data"):
+    """Nach Datum sortieren mit den Nahtstellen der Episoden (R ``.dep_sort_naht``; seit 1.6.7): (data, grenze)."""
+    ab = _sl_abschnitt(data)
+    if ab is not None:
+        data = data.copy()
+        data[".sl_episode"] = ab
+    data = _dep_sort_dates(data, what)
+    g = None
+    if ab is not None:
+        g = _sl_grenze(data[".sl_episode"].to_numpy())
+        del data[".sl_episode"]
+    return data, g
 
 
 # Rechnen mit NA (signalisierendes NaN) ohne numpy-Warnung "invalid value" wie in R (gemeinsamer Helfer)

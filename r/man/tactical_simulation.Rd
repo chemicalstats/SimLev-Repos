@@ -25,7 +25,8 @@ Kursspalten (Niveaus) aller Anlagen der Gewichte (z. B. mit
 \code{\link[=tactical_rotation]{tactical_rotation()}}, \code{\link[=tactical_target_volatility]{tactical_target_volatility()}}, \code{\link[=tactical_conditional_volatility]{tactical_conditional_volatility()}}, \code{\link[=tactical_glidepath]{tactical_glidepath()}},
 \code{\link[=tactical_blend]{tactical_blend()}} oder \code{\link[=portfolio_rolling]{portfolio_rolling()}}). Daten von
 \code{data}, die in \code{weights} fehlen, uebernehmen das letzte
-bekannte Zielgewicht.}
+bekannte Zielgewicht; Zeilen vor dem ersten Datum der Gewichte erhalten das erste Zielgewicht (seit
+1.7.0 mit Warnung).}
 
 \item{rebalance}{Pflegerhythmus: \code{"switch"} (Standard; nur bei
 Wechseln), \code{"month"}, \code{"quarter"} oder \code{"year"}.}
@@ -81,31 +82,35 @@ Gewichts-Erzeuger (\code{\link[=tactical_rotation]{tactical_rotation()}}, \code{
 \code{rebalance} hier bestimmt, wann zusaetzlich ohne Zielwechsel auf
 die aktuellen Zielgewichte zurueckgefuehrt wird. Gehandelt wird an
 jedem Wechsel (nach \code{lag}) und an den Pflegeterminen.
-\item \code{lag}: Ein Zielgewicht, das nach Schluss von Tag t bekannt
-ist, wird nach \code{lag} Zeilen von \code{data} gehandelt (Standard
-1 = naechste Zeile, bei Kalendertagsdaten also der naechste
-Kalendertag; 0 = am selben Schlusskurs, wie bei vielen
-Online-Backtestern). Traegt \code{data} das Attribut \code{filled}
-aus \code{\link[=series_align]{series_align()}}, zaehlen nur Zeilen, in denen alle Anlagen der
-Gewichte echte (nicht gefuellte) Kurse haben: Ein Signal vom Freitag
-wird mit \code{lag = 1} am Montag gehandelt, nicht am Samstag zum
-Freitagskurs. Das Attribut wird an \code{\link[=simulation]{simulation()}} weitergereicht.
+\item \code{lag}: Ein Zielgewicht, das nach Schluss von Tag t bekannt ist, wird am \code{lag}-ten
+Handelstag danach gehandelt (Standard 1 = naechster Handelstag; 0 = am selben Schlusskurs, wie bei
+vielen Online-Backtestern). Seit 1.7.0 gilt das in jeder Tabellenform (Handelstagstabelle,
+Kalendertabelle mit oder ohne Attribut \code{filled}, Tabelle mit NA an Tagen ohne Kurs):
+Handelstage sind wie in \code{\link[=simulation]{simulation()}} die Zeilen, in denen mindestens eine
+Anlage der Gewichte handelt (Attribut \code{filled} aus \code{\link[=series_align]{series_align()}},
+sonst die Regel der Indikatoren; Zeilen ohne Kurs zaehlen nicht). Ein Signal vom Freitag wird mit
+\code{lag = 1} am Montag gehandelt, nicht am Samstag zum Freitagskurs, und ein Zielgewicht gilt erst
+ab einem Handelstag (an einem Tag ohne Handel gilt das des letzten Handelstags). Bis 1.6.6 zaehlte
+\code{lag} ohne Attribut \code{filled} Zeilen und mit \code{filled} nur Zeilen, in denen alle
+Anlagen der Gewichte echte Kurse hatten. Das Attribut wird an
+\code{\link[=simulation]{simulation()}} weitergereicht.
 \item \code{rebalance}: \code{"switch"} (Standard; nur bei Wechseln)
 oder ein Rhythmus (\code{"month"}, \code{"quarter"}, \code{"year"};
-jeweils letzte vorhandene Zeile der Periode), zu dem zusaetzlich auf
+jeweils letzter Handelstag der Periode, seit 1.7.0 auch in Kalendertabellen; Sparplantage gelten am
+naechsten Handelstag), zu dem zusaetzlich auf
 die aktuellen Zielgewichte zurueckgefuehrt wird.
 \item \code{tolerance}: Toleranzband in Prozent (wird als
 \code{rebalance_plan(thresh = tolerance)} an \code{\link[=simulation]{simulation()}} uebergeben); an Terminen, an
 denen keine Anlage staerker als das Band vom Ziel abweicht, wird nicht
 gehandelt. Gilt auch fuer Wechseltermine.
-\item Umschichtungen nutzen die Rebalancing-Logik der Engine, die mit den
-Ist-Gewichten des letzten Bewertungsstands (Vortag) rechnet; nach einem
-Wechsel koennen daher Reste in der Groessenordnung der Tagesbewegung
-(meist unter einem Prozent) in der verlassenen Anlage bleiben. Ein Pflegerhythmus (\code{rebalance =
-    "month"}) gleicht sie aus.
+\item Umschichtungen rechnen wie \code{\link{rebalance_plan}} mit den Gewichten
+zum Tageskurs vor dem Handel und handeln zum selben Kurs.
 \item Sparplaene (\code{dca = dca_plan(...)}) zahlen nach den Startgewichten ein; der
 Sparplantag wird zum Rebalancing-Termin, so dass die Rate sofort auf die
 aktuellen Zielgewichte verteilt wird.
+\item Startgewichte unter 1e-9 (auch 0) hebt SimLev fuer den Start der Simulation auf 1e-9 an und normiert danach (die
+Engine legt jede Anlage mit einem Anteil > 0 an); eine Anlage mit Startgewicht 0 beginnt daher mit einem
+vernachlaessigbaren Bestand (rund 1e-9 des Depots) und erhaelt ihr Zielgewicht am ersten Wechseltermin.
 }
 }
 \examples{

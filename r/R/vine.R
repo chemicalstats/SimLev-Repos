@@ -94,16 +94,24 @@
                       par1 = ED[, 1], par2 = ED[, 2], tau = ED[, 3], loglik = ED[, 4], aic = ED[, 5], bic = ED[, 6],
                       lambda_lower = ED[, 7], lambda_upper = ED[, 8], stringsAsFactors = FALSE)
   if (info[1] != 0L) message(chk_msg("co2.vine_dpfad", fn, d))
-  for (i in which(EI[, 7] != 0L))
-    message(chk_msg("co2.vine_rand", fn, fam[i], .vine_label(pairs$var1[i], pairs$var2[i], given[i]),
-                    format(pairs$par1[i], digits = 6)))
+  # Randhinweise aus dem Bitfeld edge: Bit 0 erster Parameter, seit 1.6.7 Bit 1 zweiter Parameter (t: nu an 2, Tawn: psi
+  # an 0,05)
+  for (i in which(EI[, 7] != 0L)) {
+    if (bitwAnd(EI[i, 7], 1L))
+      message(chk_msg("co2.vine_rand", fn, fam[i], .vine_label(pairs$var1[i], pairs$var2[i], given[i]),
+                      format(pairs$par1[i], digits = 6)))
+    if (bitwAnd(EI[i, 7], 2L))
+      message(chk_msg("co2.vine_rand2", fn, fam[i], .vine_label(pairs$var1[i], pairs$var2[i], given[i]),
+                      format(pairs$par2[i], digits = 6), if (sub("_.*$", "", fam[i]) == "t") "2" else "0.05"))
+  }
   if (info[2] != 0L) message(chk_msg("co2.vine_umkehr", fn))
   dimnames(TM) <- list(assets, assets)
-  ll <- sum(pairs$loglik); np <- sum(EI[, 6])
+  # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.6.7, research_vec op 58 Art 8)
+  ks <- .dep_rv(8, c(pairs$loglik, EI[, 6]), c(nrow(EI), n), 4L)
   structure(list(assets = assets, n = n, structure = structure, truncation = if (trunc > 0L) trunc else NULL,
                  criterion = crit, independence = if (level > 0) level else NULL, matrix = M,
-                 order = assets[rev(diag(M))], pairs = pairs, loglik = ll, aic = 2 * np - 2 * ll,
-                 bic = log(n) * np - 2 * ll, npar = np, tau = TM),
+                 order = assets[rev(diag(M))], pairs = pairs, loglik = ks[1L], aic = ks[3L],
+                 bic = ks[4L], npar = as.integer(ks[2L]), tau = TM),
             class = "SimLevVine")
 }
 
@@ -147,7 +155,24 @@
 #' (Familien gaussian, t, clayton, gumbel, frank, joe, galambos, tawn1, tawn2,
 #' Rotationen 0, 180, 90, 270); das Ergebnis haengt nicht von der Zahl der
 #' Threads ab. Liegt der Parameter der gewaehlten Familie eines Paars am Rand
-#' des Suchbereichs, gibt die Funktion einen Hinweis.
+#' des Suchbereichs, gibt die Funktion einen Hinweis, seit 1.7.0 auch fuer den
+#' zweiten Parameter (\eqn{\nu} der t-Copula an 2, \eqn{\psi} der Tawn-Copula
+#' an 0.05; Suchbereiche wie [copula_fit()]). Seit 1.7.0 gelten
+#' \code{loglik}, \code{aic} und \code{bic} eines Paars an den gezeigten
+#' Parametern: eine t-Copula mit gefundenem \eqn{\nu > 500} steht mit
+#' \eqn{\nu = 500} in der Tabelle und wird dort bewertet (wie in
+#' [copula_fit()]; bis 1.6.6 galten die Guetewerte fuer das gefundene
+#' \eqn{\nu}, z. B. \eqn{\nu = \infty}, und lagen um 0,006 bis 0,07 hoeher).
+#'
+#' Auswahl ohne Test (Standard): Das AIC waehlt bei unabhaengigen Reihen in
+#' etwa 40 bis 46 % der Paare eine schwach abhaengige Familie statt der
+#' Unabhaengigkeit, weil eine Familie mit freiem Parameter auf zufaelligen
+#' Daten fast immer eine etwas hoehere Likelihood erreicht und die Strafe von 2
+#' je Parameter das nicht immer ausgleicht. Die Vergleichspakete rvinecopulib
+#' und VineCopula verhalten sich mit ihrem Standard (AIC, kein Test) ebenso;
+#' SimLev behaelt diesen Standard. Wer schwache Paare als unabhaengig setzen
+#' will, waehlt \code{independence = 0.05} (Test vorab) oder
+#' \code{criterion = "bic"} (hoehere Strafe).
 #'
 #' Mindestens 20 vollstaendige Zeilen (Perioden ohne fehlenden Wert); darunter
 #' bricht die Funktion mit einer Meldung ab. Mit weniger Zeilen sind Kendalls
@@ -189,7 +214,8 @@
 #'   (M[i,i], M[k,i] | M[k+1,i], ..., M[d,i]) im Baum d - k + 1),
 #'   \code{order} (Ziehreihenfolge M[d,d], ..., M[1,1]), \code{pairs}
 #'   (data.frame je Paar: \code{tree}, \code{var1}, \code{var2},
-#'   \code{given}, \code{family}, \code{par1}, \code{par2}, \code{tau},
+#'   \code{given}, \code{family}, \code{par1}, \code{par2}, \code{tau}
+#'   (empirisches Kendall-Tau der (bedingten) Pseudo-Beobachtungen des Paars, nicht das Tau der angepassten Copula),
 #'   \code{loglik}, \code{aic}, \code{bic}, \code{lambda_lower},
 #'   \code{lambda_upper}; Copula C(u_var1, u_var2)), \code{loglik},
 #'   \code{aic}, \code{bic}, \code{npar}, \code{tau} (Kendalls Tau der Reihen).
@@ -211,7 +237,7 @@
 copula_vine_fit <- function(x, assets = NULL, families = NULL, structure = c("rvine", "cvine", "dvine"),
                             truncation = NULL, criterion = c("aic", "bic"), independence = NULL, order = NULL,
                             frequency = c("week", "day", "month")) {
-  frequency <- match.arg(frequency)
+  frequency <- .sl_arg(frequency, "copula_vine_fit")
   fn <- "copula_vine_fit"
   if (is.null(assets)) assets <- if (is.data.frame(x) || is.matrix(x)) setdiff(colnames(as.data.frame(x)), "date") else character(0)
   S <- .scen_frame(x, assets, NULL, frequency, fn)

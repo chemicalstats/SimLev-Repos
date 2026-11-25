@@ -37,7 +37,8 @@ Zusammenspiel mit den Daten (z. B. ob die Spalte \code{event_col} in \code{data}
 sim_costs(order_fee = NULL, dca_fee = NULL, custody_fee = NULL)
 
 dca_plan(value, span, days = NULL, unit = c("month", "quarter", "year"),
-         anchor = c("start", "end"), start = NULL, skip = FALSE, fill_deficits = FALSE)
+         anchor = c("start", "end"), start = NULL, skip = FALSE, fill_deficits = FALSE,
+         drawdown = c("twr_index", "worth"))
 
 rebalance_plan(span = NULL, days = NULL, unit = c("month", "quarter", "year"),
                anchor = c("start", "end"), start = NULL, skip = FALSE, thresh = NULL,
@@ -54,7 +55,7 @@ income_rate(marginal_rate, soli_rate = 0)
 
 income_tariff(taxable_income, tariff = NULL)
 
-harvest_rule(day = "12-15", loss_pot = TRUE)
+harvest_rule(day = "12-15", loss_pot = TRUE, cost_check = TRUE)
 
 funds_costs(fee = 0.95, performance_fee = 5)
 
@@ -73,7 +74,7 @@ funds_costs(fee = 0.95, performance_fee = 5)
     \code{sim_costs}: Ordergebühr: \code{NULL} (keine, Standard), eine Zahl (feste Gebühr in
     EUR je Order) oder \code{list(fixed, percent, min, max)} mit \code{fixed}, \code{min},
     \code{max} in EUR und \code{percent} in Prozent des Ordervolumens, z. B.
-    \code{list(fixed = 4.9, percent = 0.25, max = 59)}. Die Gebühr erhöht beim Kauf den
+    \code{list(fixed = 4.9, percent = 0.25, max = 59)}. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): \code{min} und \code{max} begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Die Gebühr erhöht beim Kauf den
     Einstandskurs (Anschaffungsnebenkosten) und mindert beim Verkauf den Erlös
     (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum Spread je
     Asset (\code{spread} in \code{\link{asset_config}}; einen Spread für die ganze Simulation
@@ -97,7 +98,7 @@ funds_costs(fee = 0.95, performance_fee = 5)
     \code{percent} in Prozent p. a. des Depotwerts (Geld und Bestände zum Kurs) am 31.12.
     Abgerechnet wird an jedem 31.12. im Zeitraum, im ersten (angebrochenen) Jahr anteilig nach
     Kalendertagen; ein angebrochenes letztes Jahr (Ende vor dem 31.12.) wird am letzten Tag anteilig nach
-    Kalendertagen abgerechnet. Gezahlt wird
+    Kalendertagen abgerechnet. Der Jahresbetrag wird wie bei \code{order_fee} begrenzt (min(max(fixed + percent / 100 · Depotwert, min), max)) und erst danach in angebrochenen Jahren nach Kalendertagen gekürzt. Gezahlt wird
     zuerst aus den Geldbeständen der Assets (absteigend nach Wert), dann durch Verkauf wie eine
     Steuerzahlung (mit Ordergebühr und Steuer auf den Veräußerungsgewinn; die Depotgebühr
     selbst mindert keine Steuer, § 20 Abs. 9 EStG). Sie zählt in \code{fees_paid} und mindert
@@ -160,6 +161,14 @@ funds_costs(fee = 0.95, performance_fee = 5)
     Mini-Rebalancing — sie füllt zuerst die Wert-Defizite zu den Strategie-Zielen; ein Rest
     wird nach Strategie-Gewichten verteilt.
   }
+  \item{drawdown}{
+    \code{dca_plan}: Grundlage der Drawdowns (und von \code{max_drawdown}, Ulcer, Calmar,
+    Martin, Serenity) mit Sparplan: \code{"twr_index"} (Standard) = zeitgewichteter
+    Wertindex (Einzahlungen heben keinen Verlust auf, die Rendite dazu ist \code{ttwror})
+    oder \code{"worth"} = Depotwert mit Einzahlungen (die Rendite dazu ist \code{cagr}).
+    Ohne Sparplan gilt immer der Depotwert. Seit 1.7.0; bis 1.6.6 hing die Grundlage vom
+    ersten Zufluss in den Daten ab.
+  }
   \item{thresh}{
     \code{rebalance_plan}: Minimale Gewichtsabweichung \strong{in Prozent} (z. B. \code{5}
     = 5 Prozentpunkte, siehe \code{thresh_type}) für einen Rebalancing-Trade; geprüft wird die
@@ -186,7 +195,7 @@ funds_costs(fee = 0.95, performance_fee = 5)
     Character oder \code{NULL}. Name einer logischen Spalte in \code{data}, die
     ereignisbasiertes Rebalancing auslöst (siehe \code{\link{rebalance_trigger}}); fehlt die
     Spalte, bricht \code{simulation()} mit Fehler ab. Kein Rebalancing am ersten Tag und (mit
-    \code{liquidate}) am Liquidationstag. Standard: \code{NULL}.
+    \code{liquidate}) am Liquidationstag. Auslöser und Gewichte am Tag t wirken zum Kurs von t; Spalten, die den Schlusskurs von t enthalten, vorher um einen Tag verschieben. Standard: \code{NULL}.
   }
   \item{event_mode}{
     \code{"additional"} (Standard: zusätzlich zu den Terminen) oder \code{"replace"} (nur an
@@ -208,8 +217,10 @@ funds_costs(fee = 0.95, performance_fee = 5)
     \code{tax_profile}: Kapitalertragsteuersatz inkl. Solidaritätszuschlag \strong{in
     Prozent} (z. B. \code{26.375} = 25 \% KapESt + 5,5 \% Soli), zulässig 0 bis 100. Werte
     zwischen 0 und 1 (vermutlich ein Anteil) werden mit Warnung als Prozent gelesen. Gilt nur
-    ohne Kirchensteuer: \code{rate} zusammen mit \code{church_tax > 0} ergibt einen Fehler.
-    Standard: \code{26.375}.
+    ohne Kirchensteuer: \code{rate} zusammen mit \code{church_tax > 0} ergibt einen Fehler,
+    seit 1.7.0 auch, wenn eine Studie \code{church_tax} über den Pfad \code{"tax.church_tax"}
+    zu einem Profil mit eigenem Satz setzt (bis 1.6.6 wurde der eigene Satz dann still durch den
+    Satz nach § 32d Abs. 1 EStG ersetzt). Standard: \code{26.375}.
   }
   \item{church_tax}{
     \code{tax_profile}: Kirchensteuersatz in Prozent (\code{8} oder \code{9}; Standard
@@ -243,6 +254,9 @@ funds_costs(fee = 0.95, performance_fee = 5)
     der Wert vom ersten Handelstag, § 18 Abs. 4 InvStG). Zahlen zwischen 0 und 0,05
     (vermutlich Anteil) werden mit Warnung als Prozent gelesen, für eine Spalte gilt dieselbe
     Schwelle für den Median; fehlt die Spalte, bricht \code{simulation()} mit Fehler ab.
+    Seit 1.7.0 gibt \code{simulation()} mit \code{NULL} und mindestens einem Investmentfonds
+    einen Hinweis aus: ohne Basiszins fehlt die Vorabpauschale, bis zum Verkauf erscheinen
+    Depotwert zu hoch und Steuern zu niedrig (ein Basiszins gilt nicht für alle Jahre).
   }
   \item{guenstigerpruefung}{
     \code{tax_profile}: Günstigerprüfung nach § 32d Abs. 6 EStG anwenden? Mit
@@ -264,6 +278,12 @@ funds_costs(fee = 0.95, performance_fee = 5)
     werden bei Fonds und § 20-Produkten Gewinne bis zum noch freien Sparer-Pauschbetrag (und
     mit \code{loss_pot} bis zur Höhe des Verlusttopfs) realisiert und sofort wieder angelegt
     („Freibetrag ausschöpfen“); Spread und Gebühren fallen für Verkauf und Kauf an.
+    Seit 1.7.0 zählen die übrigen Verkäufe des Tages mit (Tages-Batch): reicht der freie
+    Betrag nicht für alle Anlagen, erhält jede den Anteil ihres erntbaren Gewinns (bis 1.6.6
+    die zuerst genannte alles); geerntet wird nur, wenn dabei Sparer-Pauschbetrag genutzt
+    wird, mit \code{cost_check} nur, wenn die Steuerersparnis Spread und Gebühren
+    übersteigt, und nicht am Tag der Liquidation (alle Gewinne werden dort ohnehin
+    realisiert).
   }
   \item{marginal_rate}{
     \code{income_rate}: Persönlicher Grenzsteuersatz \strong{in Prozent} (z. B. \code{42}),
@@ -301,10 +321,21 @@ funds_costs(fee = 0.95, performance_fee = 5)
   \item{day}{
     \code{harvest_rule}: Termin als \code{"MM-TT"} (Standard \code{"12-15"}); genutzt wird
     der erste Handelstag ab diesem Datum, vor dem 31.12. (sonst Fehler). Nur Ziffern 0--9; seit 1.6.4 Monat 01 bis 12 und Tag 01 bis 31.
+    Seit 1.7.0 je Anlage ihr erster eigener Handelstag ab dem Termin; handelt sie bis zum
+    30.12. nicht mehr, erntet sie an ihrem letzten Handelstag vor dem Termin (Hinweis; bis
+    1.6.6 entfiel die Ernte des Jahres).
   }
   \item{loss_pot}{
-    \code{harvest_rule}: Auch den Verlusttopf durch realisierte Gewinne nutzen? Standard
-    \code{TRUE}.
+    \code{harvest_rule}: Auch den Verlusttopf durch realisierte Gewinne nutzen? Standard TRUE: realisierte Gewinne gehen zuerst gegen den Verlusttopf (§ 20 Abs. 6 EStG),
+    die Ernte reicht bis Verlusttopf plus freier Pauschbetrag; seit 1.7.0 nur, wenn sie
+    dabei Pauschbetrag nutzt (den Topf allein zu verbrauchen spart keine Steuer, er verfällt
+    nicht). FALSE: mit Verlusttopf keine Ernte (der Pauschbetrag bliebe ungenutzt).
+  }
+  \item{cost_check}{
+    \code{harvest_rule}: Nur ernten, wenn die Steuerersparnis (Steuersatz mal genutzter
+    Sparer-Pauschbetrag) den Wertverlust durch Verkauf und Rückkauf (Spread und
+    Ordergebühren beider Seiten, zum Kurs des Tages) übersteigt? Standard TRUE (seit 1.7.0);
+    FALSE erntet wie bis 1.6.6 auch, wenn die Kosten höher sind.
   }
   \item{fee}{
     \code{funds_costs}: Jährliche Verwaltungsgebühr (Fondskostenquote) \strong{in Prozent}

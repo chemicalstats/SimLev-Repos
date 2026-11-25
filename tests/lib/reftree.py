@@ -6,7 +6,7 @@ den passenden Python-Code und das R-Ergebnis als Baum (siehe dort). Dieses
 Modul dekodiert die Eingaben in Python-Objekte, führt den Python-Code aus
 und vergleicht das Ergebnis Bit für Bit mit dem Baum. Ausnahme (Stufenmodell,
 seit 1.6.4): Teilbäume, die eine Regel in ``tests/lib/toleranz.tsv`` trifft,
-vergleichen Zahlen relativ mit der Toleranz der Regel (NA und NaN getrennt,
+vergleichen Zahlen relativ mit der Toleranz der Regel (fehlend = fehlend,
 +0 = -0); Text und Druck bleiben zeichengleich.
 
 Lesen der Bereichsdateien und Auflösen der Eingaben: ``faelle.py`` (hier nur
@@ -61,9 +61,8 @@ _STRICT_ZERO = _env.strict_zero()
 
 # ── Dekodieren ─────────────────────────────────────────────────────────────
 
-_NA_BITS_LO = 1954
-_NA_REAL = __import__("struct").unpack("<d", __import__("struct").pack("<Q", 0x7FF00000000007A2))[0]
-_STRICT_NA = not _env.lax_na()
+# Fehlende Werte: ein Zustand (Kernvertrag Regel 6); zwei Ergebnisse sind an einer Stelle gleich, wenn beide fehlen
+_NA_REAL = math.nan
 
 
 # ── Toleranzstufe (Stufenmodell, seit 1.6.4) ──────────────────────────────
@@ -101,14 +100,27 @@ TOLERANZ_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "toler
 _TOLERANZ = _lies_toleranz(TOLERANZ_DATEI)
 
 
+# Zusatzregeln (Fall-Muster, Pfad-Muster, Toleranz) für erwartete Abweichungen im Gleichlauf (seit 1.6.7; nur
+# tests/werkzeuge/gleichlauf/vergleich.py setzt sie, Liste tests/werkzeuge/gleichlauf/erwartet.tsv). Toleranz wie oben;
+# FEHLWERT: Texte gleich bis auf NaN/NA und Leerzeichen (ein fehlender Wert), Zahlen bitgleich; inf: Knoten ohne Vergleich.
+ZUSATZ = []
+FEHLWERT = -1.0
+
+
 def toleranz_regeln(kennung):
     """Pfadregeln ``[(Pfad-Muster, Toleranz), …]`` für den Fall ``<modul>/<id>`` (leer = ganz bitgleich)."""
-    return [(p, tol) for f, p, _fn, tol in _TOLERANZ if f.match(kennung)]
+    r = [(p, tol) for f, p, _fn, tol in _TOLERANZ if f.match(kennung)]
+    return r + [(p, tol) for f, p, tol in ZUSATZ if f.match(kennung)] if ZUSATZ else r
+
+
+def _fw_text(x):
+    """Text für den Vergleich der Klasse FEHLWERT: NA (None) und „NaN“ gleich, ohne Leerzeichen."""
+    return "NA" if x is None else re.sub(r"\s+", "", str(x)).replace("NaN", "NA")
 
 
 def _isna(x):
-    """R_IsNA: NaN mit der Nutzlast 1954 im unteren Wort (R's NA_real_)."""
-    return x != x and (__import__("struct").unpack("<Q", __import__("struct").pack("<d", x))[0] & 0xFFFFFFFF) == _NA_BITS_LO
+    """Fehlt x? (ein Zustand: NA und NaN gleich)"""
+    return x != x
 
 
 def _unhex(v):
@@ -371,14 +383,13 @@ def _flat(obj, kind):
 _BAD = object()
 
 
-_LO32 = np.uint64(0xFFFFFFFF)
 
 
 def _num_bad(rr, pv, tol=None):
     """Stellen i mit ``not _num_eq(rr[i], pv[i])``, über ganze Felder (seit 1.6.3; bis 1.6.2 je Element).
 
-    ``tol`` (Toleranzstufe, seit 1.6.4): endliche Zahlen gleich bei ``|p - r| <= tol * |r|``, NA und NaN immer
-    getrennt, +0 = -0, ±Inf nur gleich sich selbst."""
+    ``tol`` (Toleranzstufe, seit 1.6.4): endliche Zahlen gleich bei ``|p - r| <= tol * max(1, |r|)`` (Kernvertrag Regel 7; seit 1.6.7, bis 1.6.6 ``tol * |r|``), fehlende Werte
+    gleich (NA = NaN), +0 = -0, ±Inf nur gleich sich selbst."""
     r = np.asarray(rr, dtype=np.float64)
     if isinstance(pv, np.ndarray) and pv.dtype == np.float64:
         p, schlecht = pv, None
@@ -387,20 +398,14 @@ def _num_bad(rr, pv, tol=None):
         p = np.array([math.nan if x is _BAD else x for x in pv], dtype=np.float64)
     rn, pn = np.isnan(r), np.isnan(p)
     if tol is not None:
-        na_r = rn & ((r.view(np.uint64) & _LO32) == _NA_BITS_LO)
-        na_p = pn & ((p.view(np.uint64) & _LO32) == _NA_BITS_LO)
-        gleich = rn & pn & (na_r == na_p)
+        gleich = rn & pn
         with np.errstate(invalid="ignore", over="ignore"):
-            nah = np.isfinite(r) & np.isfinite(p) & (np.abs(p - r) <= tol * np.abs(r))
+            nah = np.isfinite(r) & np.isfinite(p) & (np.abs(p - r) <= tol * np.maximum(1.0, np.abs(r)))
         gleich |= ~rn & ~pn & ((r == p) | nah)
         if schlecht is not None:
             gleich &= ~schlecht
         return np.flatnonzero(~gleich).tolist()
     gleich = rn & pn
-    if _STRICT_NA:
-        na_r = rn & ((r.view(np.uint64) & _LO32) == _NA_BITS_LO)
-        na_p = pn & ((p.view(np.uint64) & _LO32) == _NA_BITS_LO)
-        gleich &= na_r == na_p
     null = (r == 0.0) & (p == 0.0)
     gleich |= null & ((np.signbit(r) == np.signbit(p)) if _STRICT_ZERO else True)
     gleich |= ~rn & ~pn & ~null & (r == p)
@@ -415,7 +420,7 @@ def _num_eq(r, p):
     if math.isnan(r):
         if not math.isnan(p):
             return False
-        return not _STRICT_NA or _isna(r) == _isna(p)
+        return True
     if math.isnan(p):
         return False
     if r == 0.0 and p == 0.0:
@@ -441,7 +446,7 @@ def compare(ref, py, path="result", errs=None, max_errs=40, regeln=(), tol=None)
                 tol = t_
                 break
     t = ref["t"]
-    if t == "skip":
+    if t == "skip" or tol == math.inf:
         return errs
     if py is _MISSING:
         if t == "null":
@@ -477,6 +482,8 @@ def compare(ref, py, path="result", errs=None, max_errs=40, regeln=(), tol=None)
             bad = _num_bad(rr, pv, tol if kind == "num" else None)
         elif kind == "lgl":
             bad = [i for i in range(len(rr)) if (None if rr[i] is None else bool(rr[i])) != pv[i]]
+        elif tol == FEHLWERT:
+            bad = [i for i in range(len(rr)) if _fw_text(rr[i]) != _fw_text(pv[i])]
         else:
             bad = [i for i in range(len(rr)) if rr[i] != pv[i]]
         if bad:

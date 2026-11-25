@@ -28,37 +28,23 @@ beginnen mit `who`. Ergebnis: NamedTuple `tax_rate`, `marginal_tax_rate`, `soli_
 """
 function _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli, soli_rate, who::AbstractString;
                     details::Bool = false, tariff_on::Bool = false, io::IO = stdout)
-    tax_rate = Float64(rate)
-    church_tax = church_tax === nothing ? nothing : Float64(church_tax)
-    marginal_tax_rate = marginal_rate
-    use_guenstigerpruefung = guenstigerpruefung === true
-    include_soli_on_income_tax = include_soli === true
-    soli_rate_income_tax = soli_rate
-    if church_tax !== nothing && church_tax > 0
-        k = church_tax / 100
-        tax_rate = 100 * 0.25 / (1 + 0.25 * k) * (1 + 0.055 + k)
+    # seit 1.6.7 im Kern (research_vec op 36); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
+    # günstiger, 3 Abgeltungsteuer bleibt
+    o = SimLev.SignalsCore.research_vec(36, Float64[], Float64[Float64(rate), church_tax === nothing ? NaN : Float64(church_tax),
+            guenstigerpruefung === true ? 1.0 : 0.0, marginal_rate === nothing ? NaN : Float64(marginal_rate),
+            include_soli === true ? 1.0 : 0.0, Float64(soli_rate), tariff_on ? 1.0 : 0.0], 8)
+    tax_rate = o[1]; effective_tax_rate = o[4]
+    mtr = marginal_rate === nothing ? nothing : o[2]
+    soli_rate = o[3]; church_k = o[5]; soli_factor_income = o[6]
+    if o[8] == 1
+        @warn chk_msg("m.tax_rates_2", who, r_as_character(r_round(tax_rate * 100, 2)))
+    elseif o[8] == 2
+        details && print(io, r_sprintf("═══ Günstigerprüfung aktiv ═══\n  Persönlicher Steuersatz: %.2f%%\n  Effektiver Steuersatz: %.2f%% (statt %.2f%% Abgeltungsteuer)\n  Ersparnis: %.2f Prozentpunkte\n\n",
+                                       mtr * 100, effective_tax_rate * 100, tax_rate * 100, (tax_rate - effective_tax_rate) * 100))
+    elseif o[8] == 3
+        details && print(io, r_sprintf("═══ Günstigerprüfung geprüft ═══\n  Persönlicher Steuersatz: %.2f%%\n  Abgeltungsteuer: %.2f%% → bleibt günstiger\n\n",
+                                       o[7] * 100, tax_rate * 100))
     end
-    church_k = (church_tax !== nothing && church_tax > 0) ? church_tax / 100 : 0.0
-    tax_rate = tax_rate / 100
-    mtr = marginal_tax_rate === nothing ? nothing : Float64(marginal_tax_rate) / 100
-    soli_rate = Float64(soli_rate_income_tax) / 100
-    effective_tax_rate = tax_rate
-    if use_guenstigerpruefung && !tariff_on
-        if mtr === nothing
-            @warn chk_msg("m.tax_rates_2", who, r_as_character(r_round(tax_rate * 100, 2)))
-        else
-            personal_rate = mtr * ((include_soli_on_income_tax ? (1 + soli_rate) : 1.0) + church_k)
-            if personal_rate < tax_rate
-                effective_tax_rate = personal_rate
-                details && print(io, r_sprintf("═══ Günstigerprüfung aktiv ═══\n  Persönlicher Steuersatz: %.2f%%\n  Effektiver Steuersatz: %.2f%% (statt %.2f%% Abgeltungsteuer)\n  Ersparnis: %.2f Prozentpunkte\n\n",
-                                                       mtr * 100, effective_tax_rate * 100, tax_rate * 100, (tax_rate - effective_tax_rate) * 100))
-            else
-                details && print(io, r_sprintf("═══ Günstigerprüfung geprüft ═══\n  Persönlicher Steuersatz: %.2f%%\n  Abgeltungsteuer: %.2f%% → bleibt günstiger\n\n",
-                                                       personal_rate * 100, tax_rate * 100))
-            end
-        end
-    end
-    soli_factor_income = include_soli_on_income_tax ? (1 + soli_rate) : 1.0
     return (tax_rate = tax_rate, marginal_tax_rate = mtr, soli_rate_income_tax = soli_rate,
             effective_tax_rate = effective_tax_rate, church_k = church_k, soli_factor_income = soli_factor_income)
 end
@@ -228,16 +214,61 @@ function _sim_check_asset_fields(a::AbstractDict, nm::AbstractString)
     _chk_finite(s) && 1 < Float64(s) <= 100 && chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, true, false))
     chk_num1(a["share"], w, "share"; lo = 0, hi = 1, lo_open = true)
     chk_num1(get(a, "spread", nothing), w, "spread"; lo = 0, null_ok = true)
+    get(a, "spread", nothing) === nothing || _pruef_spread(Float64(chk_scalar(a["spread"])), w)   # seit 1.6.7 Grenze 200, Warnung über 20
     chk_num1(get(a, "partial_exemption", nothing), w, "partial_exemption"; lo = 0, hi = 100, null_ok = true)
     get(a, "deliverable", nothing) === nothing || chk_bool1(a["deliverable"], w, "deliverable")   # Feld fehlt: Standard FALSE
     st = get(a, "start", nothing)
     if st !== nothing
-        ok = _is_date_like(st) && _to_date_or_nothing(st isa Union{AbstractVector,Tuple} ? first(st) : st) !== nothing
+        # seit 1.6.7 nach der Regel von .to_date() wie asset_config(start) (bis 1.6.6 wie as.Date: Text mit Anhang hinter
+        # dem Tag still angenommen)
+        ok = _is_date_like(st) && _start_date(st, "$w: start") !== nothing
         ok || chk_stop("datum", w, "start")
     end
     chk_name1(get(a, "signal_buy", nothing), w, "signal_buy"; null_ok = true)
     chk_name1(get(a, "signal_sell", nothing), w, "signal_sell"; null_ok = true)
     return nothing
+end
+
+"""Handelstage nach der Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel "nur mit Wert"): eine Zeile
+zählt, wenn mindestens eine der Kursspalten `cols` dort handelt (seit 1.6.7; R .sim_check_inputs)."""
+function _sim_handel_auto(cols, day)
+    IN = SimLev.Indicators
+    d = Vector{Float64}(day)
+    handel = falses(length(d))
+    for v in cols
+        mk, _, _ = IN._mask(Vector{Float64}(v), nothing, d, IN._MASK["auto"], IN._HANDEL["wert"])
+        handel .|= mk .!= 0
+    end
+    return handel
+end
+
+"""Tage ohne eigenen Handel je Anlage (seit 1.6.7; Zeilen x Anlagen, true = handelt nicht): Tage ohne Handel des
+Depots, NA im Kurs und das Attribut filled der Spalte; `nothing`, wenn alle Anlagen an jedem Handelstag des Depots
+handeln (Kern wie bisher) oder nur eine Anlage (R `.sim_nohandel`)."""
+function _sim_nohandel(fr::_Frame, nms::Vector{String}, pre_filled, fc, fa_m, fa_cols)
+    length(nms) < 2 && return nothing
+    n = length(pre_filled)
+    nhm = Matrix{Bool}(undef, n, length(nms))
+    need = false
+    for (k, nm) in enumerate(nms)
+        isna = _isna_vec(fr.cols[nm])
+        jf = nm in fc ? findfirst(==(nm), fa_cols) : nothing
+        for i in 1:n
+            nhm[i, k] = pre_filled[i] || isna[i] || (jf !== nothing && fa_m[i, jf] === true)
+            need |= nhm[i, k] && !pre_filled[i]
+        end
+    end
+    return need ? nhm : nothing
+end
+
+"""Tage ohne eigenen Handel je Anlage (`_sim_nohandel`, Datenzeilen) auf das Kalenderraster: fill_src Quellzeile je
+Tag (0-basiert, -1 ohne Datenzeile: handelt nicht; R `.sim_nohandel_raster`)."""
+function _sim_nohandel_raster(nh0::Matrix{Bool}, fill_src)
+    nhg = trues(length(fill_src), size(nh0, 2))
+    for (j, s) in enumerate(fill_src)
+        s >= 0 && (nhg[j, :] .= @view nh0[s + 1, :])
+    end
+    return Matrix{Bool}(nhg)
 end
 
 function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_value, dca_days,
@@ -264,6 +295,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     sdup = findfirst(i -> snames[i] in snames[1:i-1], eachindex(snames))
     sdup === nothing || chk_stop("a.m_sim_check_inputs_4", snames[sdup])
     isempty(dup) || chk_stop("a.m_sim_check_inputs_5", dup[1])
+    rollen = SimLev.DataPrep._rollen(data)   # seit 1.6.7: Rollen vor der Umwandlung (Signalspalten mit Rolle "ereignis")
     fr = _to_frame(data)
     # seit 1.6.4: .filled ist der interne Name der aufgefüllten Tage (bis 1.6.3 schaltete eine solche Spalte den
     # Handel still ab bzw. brach mit MethodError ab)
@@ -325,6 +357,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     dvals = fr.cols["date"]::Vector{Float64}
     i_na = findfirst(isnan, dvals)
     i_na === nothing || chk_stop("m.sim_check_inputs_2", i_na)
+    chk_tage_ab1(dvals, "simulation: date")   # seit 1.6.7 kein Tag vor dem 01.01.0001
     fa_m, fa_cols, fa_n = _filled_matrix(filled_attr)
     resorted = false
     if _is_unsorted(dvals)
@@ -376,6 +409,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
         fa_m = nothing
     end
     pre_filled = falses(nrow_)
+    fc = String[]
     if fa_m !== nothing && size(fa_m, 1) == nrow_ && fa_cols !== nothing
         fc = [nm for (nm, _) in strat if nm in fa_cols]
         if !isempty(fc)
@@ -396,6 +430,20 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     end
     all_na[1] && chk_stop("a.m_sim_check_inputs_16")
     pre_filled = pre_filled .| all_na
+    # seit 1.6.7 ohne passendes Attribut filled die Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel
+    # "nur mit Wert") je Anlage: eine Zeile, an der keine Anlage handelt, gilt als aufgefüllter Tag (R .sim_check_inputs)
+    if !(fa_m !== nothing && size(fa_m, 1) == nrow_ && fa_cols !== nothing && !isempty(fc)) && nrow_ > 1 &&
+       all(nm -> _fis_numeric(fr, nm), (nm for (nm, _) in strat))
+        neu = .!_sim_handel_auto([fr.cols[nm]::Vector{Float64} for (nm, _) in strat], dvals) .& .!pre_filled
+        if any(neu)
+            pre_filled = pre_filled .| neu
+            _message(chk_msg("kal.sim_auto", "simulation", count(neu)))
+        end
+    end
+    # seit 1.6.7: Tage ohne eigenen Handel je Anlage (Attribut filled der Spalte, NA im Kurs, Tage ohne Handel des
+    # Depots); nur wenn eine Anlage ab ihrem ersten Kurs an einem Handelstag des Depots nicht handelt (sonst nothing
+    # wie bisher; R .sim_check_inputs). Die Regel auto der Indikatoren gilt nur für das Depot.
+    nohandel = _sim_nohandel(fr, String[nm for (nm, _) in strat], pre_filled, fc, fa_m, fa_cols)
     for (nm, a) in strat
         _fis_numeric(fr, nm) || chk_stop("a.m_sim_check_inputs_17", nm)
         v = fr.cols[nm]::Vector{Float64}
@@ -417,8 +465,55 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
             end
             n_gap = count(isnan, v) - (ok[1] - 1)
             n_gap > 0 && _message("Hinweis: '$nm': $n_gap fehlende Kurse (NA) per LOCF gefüllt.")
-            fr.cols[nm] = _locf_fill(v)
+            fr.cols[nm] = SimLev.SLib.kal_spalte(v, 1)   # LOCF im Kern (sl_kal_spalte wie R .fill_na(v, "locf"))
         end
+    end
+    # seit 1.6.7 Signal- und Ereignisspalten wie logische: NA heißt kein Signal (Hinweis), 0/1 als true/false (an
+    # aufgefüllten Tagen false, nie fortgeschrieben); andere Spalten prüft später chk_col_signal (R .sim_check_inputs)
+    sig_cols = Any[]
+    for (_, a) in strat
+        get(a, "trading", nothing) == "signal" || continue
+        for c in (get(a, "signal_buy", nothing), get(a, "signal_sell", nothing))
+            c !== nothing && !(c in sig_cols) && push!(sig_cols, c)
+        end
+    end
+    event_col !== nothing && !(event_col in sig_cols) && push!(sig_cols, event_col)
+    for cc in sig_cols
+        (cc isa AbstractString && haskey(fr, cc)) || continue
+        k = get(fr.kinds, cc, :none)
+        v = fr.cols[cc]
+        if k == :numeric
+            vv = Float64[x === missing ? NaN : Float64(x) for x in v]
+            na = isnan.(vv)
+            all(i -> na[i] || vv[i] == 0 || vv[i] == 1, eachindex(vv)) || continue
+            wahr = [!na[i] && vv[i] == 1 for i in eachindex(vv)]
+        elseif k == :logical
+            na = [x === missing for x in v]
+            wahr = [x === true for x in v]
+        else
+            continue
+        end
+        any(na) && _message(chk_msg("kal.signal_na", "simulation", cc, count(na), fmt_date(Int(dvals[findfirst(na)]))))
+        if k == :numeric || any(na)
+            _fset!(fr, cc, Vector{Union{Missing,Bool}}(wahr), :logical)
+        end
+    end
+    # seit 1.6.7: Kauf-/Verkaufsspalten mit der Rolle "ereignis" (Einzeltag-Signale, series_roles()): ein Signal an einem
+    # Tag ohne Handel gilt am nächsten Handelstag (Kern sl_kal_termin, lag 0; ohne Handelstag danach entfällt es)
+    for cc in unique(sig_cols)
+        (cc isa AbstractString && cc != something(event_col, "") && haskey(fr, cc)) || continue
+        i = findfirst(==(String(cc)), rollen.names)
+        (i !== nothing && rollen.values[i] == "ereignis" && get(fr.kinds, cc, :none) == :logical) || continue
+        wahr = Bool[x === true for x in fr.cols[cc]]
+        w = findall(i2 -> wahr[i2] && pre_filled[i2], eachindex(wahr))
+        isempty(w) && continue
+        nr_ = length(wahr)
+        eff = SimLev.SLib.kal_termin(Int[p ? 0 : 1 for p in pre_filled], nr_, 1, w, 0)
+        wahr[w] .= false
+        for e in eff
+            e <= nr_ && (wahr[e] = true)
+        end
+        _fset!(fr, cc, Vector{Union{Missing,Bool}}(wahr), :logical)
     end
     if start_value === nothing || start_value === missing || (_is_num(start_value) && isnan(Float64(start_value)))
         start_value = 10000.0
@@ -496,7 +591,7 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
     end
     shares = Float64[(s = get(a, "share", nothing); s === nothing ? NA : Float64(s)) for (_, a) in strat]
     total_weight = r_sum(shares; na_rm = true)
-    if abs(total_weight - 1.0) > 1e-6
+    if abs(total_weight - 1.0) > SL_ANTEIL_TOL
         # seit 1.6.4 ohne die Eingabewerte (bis 1.6.3 "Aktuelle Gewichte: A=0.300, ..."); die Summe bleibt
         error(chk_msg("m.frac_warn_2", total_weight))
     end
@@ -510,20 +605,8 @@ function _sim_check_inputs(data, strategy, start_value, details, dca_mode, dca_v
               private_sale_threshold, sparer_pauschbetrag, use_sparer_pauschbetrag, fractions, fee_order, fee_dca, fees_on,
               order_fee, dca_mode, dca_value, dca_days, balance_mode, balance_days, bth, balance_thresh_type, base_rate,
               risk_free, harvest_mode, split_mode, event_col, BitVector(pre_filled), strat,
-              String[w for w in wraps], details == true ? wrapper_navs : nothing, nothing)
+              String[w for w in wraps], details == true ? wrapper_navs : nothing, nothing, 0, nohandel, 0.0)
     return cfg, fr
-end
-
-function _locf_fill(v::Vector{Float64})
-    nonna = findall(!isnan, v)
-    isempty(nonna) && return v
-    out = similar(v)
-    last = nonna[1]
-    @inbounds for i in eachindex(v)
-        isnan(v[i]) || (last = i)
-        out[i] = v[last]
-    end
-    return out
 end
 
 function _sim_prepare_data(fr::_Frame, pre_filled::BitVector, base_rate_flex, base_rate_data)
@@ -779,7 +862,7 @@ struct _Phases12
     soli_rate_income_tax; base_rate; fractions; risk_free; split_mode; split_thresh; event_col; church_tax
     order_fee; dca_fee; harvest_mode; taxable_income; tax_tariff; liquidate; custody_fee; base_rate_flex
     base_rate_data; dca_span; dca_unit; dca_anchor; dca_start; dca_skip; balance_span; balance_unit
-    balance_anchor; balance_start; balance_skip; event_mode; event_weight
+    balance_anchor; balance_start; balance_skip; event_mode; event_weight; cash_rate
 end
 
 """Phasen 1 und 2 von `simulation()`: Eingabeprüfung, Datenvorbereitung, Zentralstruktur, Termine und Ablaufplan;
@@ -788,6 +871,13 @@ Meldungen der Prüfung an `pio`. Rückgabe `(cfg, fr, split_thresh, start_date, 
 # +2 bis +3 ms je Aufruf, 1.6.6 gemessen; zur Laufzeit neu übersetzt nicht), als eigener Aufruf wie bis 1.6.5
 @noinline function _sim_phases12(pio::IO, a::_Phases12)
     @nospecialize pio
+    # seit 1.6.7: Geldzins (Prozent p. a., Prozent-Konvention wie risk_free); 0 wie bisher kein Zins (R .simulation_flat)
+    cr = a.cash_rate === nothing ? 0 : chk_scalar(a.cash_rate)
+    chk_num1(cr, "simulation", "cash_rate"; lo = -100, lo_open = true)
+    cr = Float64(cr)
+    if 0 < cr < 0.05
+        @warn(chk_msg("e.prozent_anteil", "simulation", "cash_rate", r_format1(cr), r_format1(cr), r_format1(cr * 100)))
+    end
     # seit 1.6.4 prüft _sim_check_inputs details wie fractions (bis 1.6.3: details == true)
     cfg, fr = _sim_check_inputs(a.data, a.strategy, a.start_value, a.details, a.dca_mode, a.dca_value, a.dca_days,
                                 a.balance_mode, a.balance_days, a.balance_thresh, a.balance_thresh_type, a.tax_mode,
@@ -798,7 +888,10 @@ Meldungen der Prüfung an `pio`. Rückgabe `(cfg, fr, split_thresh, start_date, 
                                 a.taxable_income, a.tax_tariff, pio; liquidate = a.liquidate)
     cfg.fee_cust = _fee_spec(a.custody_fee, "simulation", "custody_fee")   # seit 1.6.5
     st = a.split_thresh === nothing ? nothing : _num_vec(a.split_thresh)
+    cfg.cash_rate = cr
     start_date, stopp_date, fill_src = _sim_prepare_data(fr, cfg.pre_filled, a.base_rate_flex, a.base_rate_data)
+    # seit 1.6.7: Tage ohne eigenen Handel je Anlage auf das Kalenderraster (Tage ohne Datenzeile handeln nicht)
+    cfg.nohandel !== nothing && fill_src !== nothing && (cfg.nohandel = _sim_nohandel_raster(cfg.nohandel, fill_src))
     sim = _sim_build_state(fr, cfg.strategy, start_date, stopp_date, cfg.sparer_pauschbetrag,
                            cfg.use_sparer_pauschbetrag, cfg.base_rate, a.base_rate_flex, a.base_rate_data)
     fl, ew = _sim_build_calendar(fr, sim, cfg.strategy, start_date, stopp_date, cfg.dca_mode, a.dca_span,

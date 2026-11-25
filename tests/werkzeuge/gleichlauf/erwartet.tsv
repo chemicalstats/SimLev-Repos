@@ -1,0 +1,50 @@
+# Erwartete Abweichungen von Python und Julia gegen R im Gleichlauf (seit 1.6.7), je Familie mit Begründung.
+# Gelesen von tests/werkzeuge/gleichlauf/vergleich.py und vergleich.jl mit --erwartet (tests/werkzeuge/gleichlauf/run.py).
+# Gilt nur für den Gleichlauf, nicht für die Tests des Katalogs (dort tests/lib/toleranz.tsv).
+#
+# Je Zeile eine Regel (durch Tabulator getrennt; Zeilen mit # und Leerzeilen zählen nicht):
+#   fall         Kennung <modul>/<id> des Falls (Zufallsfamilie: <name>_fuzz/<id>); * steht für beliebige Zeichen
+#   pfad         Ergebnispfad wie in den Abweichungsmeldungen (result, result$y, result[[2]]); * wie oben; die Regel gilt
+#                für diesen Knoten und alles darunter. Klasse diskret mit Pfad *: der ganze Fall (auch Fehler gegen Ergebnis)
+#   sprachen     py, jl oder py,jl
+#   klasse       stellen   Zahlen |x - r| <= max_rel * max(1, |r|), fehlend = fehlend; Texte und Muster zeichengleich
+#                fehlwert  Texte gleich bis auf NaN gegen NA und Leerzeichen (ein Fehlwert-Zustand); Zahlen bitgleich
+#                diskret   Knoten ohne Vergleich (nur für einzelne Fälle mit Begründung)
+#   max_rel      nur für stellen (leer = 1e-12, Kernvertrag Regel 7)
+#   regel        Regel, auf die die Abweichung zurückgeht (Kernvertrag Regel 3 Summenregel, Regel 5 Produkte, Regel 6 ein
+#                Fehlwert, Elementarfunktionen an einer Stelle)
+#   begruendung  was R anders rechnet
+# Ein abweichender Fall gilt als erwartet, wenn er mit den Regeln der Zeilen, die ihn treffen, gleich ist; die erste
+# Zeile, deren Pfad passt, gilt (einzelne Fälle vor den Familien). Neue Zeilen nur mit Herleitung der Ursache.
+fall	pfad	sprachen	klasse	max_rel	regel	begruendung
+# ── Katalogbereich r_grundfunktionen (alle Fälle, --full): R rechnet mit den Basisfunktionen ──
+r_fmt/fmt_num31	result*	py,jl	fehlwert		Regel 6	format/formatC: R druckt NaN als NaN, die Sprachen als NA (ein Fehlwert)
+r_fmt/fmtC_special	result*	py,jl	fehlwert		Regel 6	formatC: R druckt NaN als NaN, die Sprachen als NA (ein Fehlwert)
+r_fmt/pv_num19	result*	py,jl	fehlwert		Regel 6	print eines Vektors: R druckt NaN als NaN, die Sprachen als NA (ein Fehlwert)
+r_stats/cov2cor_isnan	result	py,jl	diskret		Regel 6	Ergebnis enthält is.nan(r): R unterscheidet NaN von NA, mit einem Fehlwert ist is.nan stets FALSE
+r_stats/cov2cor_na	result	py,jl	diskret		Regel 6	Ergebnis enthält is.nan(r): R unterscheidet NaN von NA, mit einem Fehlwert ist is.nan stets FALSE
+rexpr/na_049	result	py,jl	diskret		Regel 6	NA %in% NaN: R FALSE (NA und NaN verschieden), mit einem Fehlwert TRUE
+r_stats/base_cumprod	result*	py,jl	stellen		Regel 5	cumprod: R multipliziert in long double, der Kern in double in fester Reihenfolge
+r_stats/filter_*	result*	py,jl	stellen		Regel 3	filter (Faltung, rekursiv): R summiert in long double, der Kern nach der Summenregel
+r_stats/var_mat	result*	py,jl	stellen		Regel 3	var: R summiert in long double, der Kern nach der Summenregel
+r_stats/sd_big	result*	py,jl	stellen		Regel 3	sd: R summiert in long double, der Kern nach der Summenregel
+r_stats/cor_*	result*	py,jl	stellen		Regel 3	cor: Mittel und Kreuzprodukte in R in long double, im Kern nach der Summenregel
+r_stats/cov*	result*	py,jl	stellen		Regel 3	cov und cov2cor: Summen in R in long double, im Kern nach der Summenregel
+r_stats/scale_default	result*	py,jl	stellen		Regel 3	scale: Mittel und Streuung in R in long double, im Kern nach der Summenregel
+rexpr/mean_*	result*	py,jl	stellen		Regel 3	mean in R in long double, im Kern nach der Summenregel mit Korrekturschritt
+rexpr/pipe_008	result*	py,jl	stellen		Regel 3	mean in R in long double, im Kern nach der Summenregel mit Korrekturschritt
+r_stats/ave_mean	result*	jl	stellen		Regel 3	ave mit mean je Gruppe: R in long double, der Kern (wie Python) nach der Summenregel
+r_stats/aggregate_2	result*	jl	stellen		Regel 3	aggregate mit median: Mittel der beiden mittleren Werte in R in long double, im Kern nach der Summenregel
+r_stats/base_colMeans_na	result*	jl	stellen		Regel 3	colMeans: R in long double, der Kern (wie Python) nach der Summenregel
+r_stats/base_rowMeans*	result*	jl	stellen		Regel 3	rowMeans: R in long double, der Kern (wie Python) nach der Summenregel
+# ── Zufallsfamilien mit R-Nachbildungen (R neu als Orakel, Basisfunktionen von R) ──
+approx_fuzz/*	result*	py,jl	stellen		Regel 3	approx/approxfun: Mittel gleicher x (ties = mean) und filter in R in long double, im Kern nach der Summenregel
+cor_fuzz/*	result*	py,jl	stellen		Regel 3	cor, cov, scale: Summen in R in long double, im Kern nach der Summenregel
+vec_fuzz/*	result*	py,jl	stellen		Regel 3	median: Mittel der beiden mittleren Werte in R in long double, im Kern nach der Summenregel
+clust_fuzz/*	result*	py,jl	stellen		Elementarfunktionen	dist (minkowski): R mit pow der libm, der Kern mit der eigenen Potenz (Elementarfunktionen an einer Stelle)
+fmt_fuzz/s00569	*	py,jl	diskret		Regel 6	sprintf('%d', NaN): R bricht ab (NaN ist keine ganze Zahl), mit einem Fehlwert gilt NaN als NA und ergibt NA
+fmt_fuzz/*	result*	py,jl	fehlwert		Regel 6	format, sprintf, as.character: R druckt NaN als NaN, die Sprachen als NA (ein Fehlwert)
+rexpr_fuzz/bx_0700	result	py,jl	diskret		Regel 6	nchar(NaN): R zählt den Text NaN (3), mit einem Fehlwert ist NaN = NA und nchar NA
+rexpr_fuzz/bx_1034	result	py,jl	diskret		Regel 6	nchar(NaN + z): R zählt den Text NaN (3), mit einem Fehlwert ist NaN = NA und nchar NA
+rexpr_fuzz/bx_1710	result*	py,jl	fehlwert		Regel 6	as.character eines NaN: R NaN, mit einem Fehlwert NA
+rexpr_fuzz/*	result*	py,jl	stellen		Regel 3	mean, sd, var in R in long double, im Kern nach der Summenregel

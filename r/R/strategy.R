@@ -266,7 +266,7 @@ print.strategy <- function(x, ...) {
   for (name in names(x)) {
     asset <- x[[name]]
     cat(sprintf("%s:\n", name))
-    cat(sprintf("  Klasse: %s | Anteil: %.0f%% | Steuer: %s%s\n",
+    cat(sprintf("  Klasse: %s | Anteil: %.1f%% | Steuer: %s%s\n",   # seit 1.6.7 eine Nachkommastelle wie asset_config
                 asset$asset_class, asset$share * 100, asset$tax_regime,
                 if (inherits(asset$wrapper, "SimLevWrapperConfig"))
                   sprintf(" | Wrapper: %s", paste(names(asset$wrapper$strategy), collapse = ", ")) else ""))
@@ -290,8 +290,9 @@ summary.strategy <- function(object, ...) {
   total_share <- sum(unlist(lapply(object, function(a) a$share)))
   cat(sprintf("Gesamtgewicht: %.1f%%\n", total_share * 100))
   
-  if (abs(total_share - 1) > 0.001) {
-    cat("  (Hinweis: Summe ist nicht 100%)\n")
+  # seit 1.6.7 dieselbe Schwelle wie simulation() (.SL_ANTEIL_TOL; bis 1.6.6 0.001) und die Summe im Hinweis
+  if (abs(total_share - 1) > .SL_ANTEIL_TOL) {
+    cat(sprintf("  (Hinweis: Summe ist nicht 100%%; die Anteile summieren sich auf %.8g)\n", total_share))
   }
   
   cat("\nNach Steuerregime:\n")

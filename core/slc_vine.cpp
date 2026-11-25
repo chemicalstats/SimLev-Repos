@@ -20,7 +20,9 @@
  *     (sl_cop_select; Unabhängigkeit immer Kandidat mit Kriterium 0, feste Reihenfolge Familie 0 ... 9, Rotation 0,
  *     180, 90, 270, nur ein echt kleineres Kriterium ersetzt); Rotation SL_VINE_ROT_AUTO: 0/180 bei tau >= 0, sonst
  *     90/270; optional Unabhängigkeitstest (Genest & Favre 2007), bei p > Niveau Unabhängigkeit
- *     ohne Anpassung. Kante mit nicht bestimmbarem tau (konstante Knotendaten): Unabhängigkeit.
+ *     ohne Anpassung. Kante mit nicht bestimmbarem tau (konstante Knotendaten): Unabhängigkeit. Seit 1.6.7 gelten
+ *     Log-Likelihood, AIC und BIC einer Kante an den gezeigten Parametern (SL_COP_FIT_ZEIGEN: t mit nu > 500 an
+ *     (rho, 500), wie copula_fit); edge der Kante ist das Bitfeld von sl_cop_fit.
  *   Kendalls tau-b: ganzzahlige Zählung in O(n log n) (Knight 1966), Quotient in doppelter double-Genauigkeit
  *     (Dekker 1971); seit 1.6.6 die eine Fassung (slc_kendall_tau_b), auch für kendall_tau_core
  *     (core/research_core_impl.h) und damit .kendall der Sprachen.
@@ -61,6 +63,7 @@
  * Prüforakel: VineCopula, rvinecopulib, pyvinecopulib (Baumwahl, Log-Likelihood, Simulation; nur Tests).
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 #include "slc_cop.h"
 #include "slc_vine.h"
 #include "slc_prep.h"
@@ -68,6 +71,13 @@
 #include <float.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto VINE_DPATH_TOL = 1e-12;
+static constexpr auto VINE_BLOCK_MIN = 256;
+static constexpr auto VINE_BLOCK_SPEICHER = 4e6;
+static constexpr auto VINE_DR_MAX = 5e7;
+
 
 static const double UMAX_ = 1 - SL_COP_UMIN;
 static inline double clamp_(double u) { return u < SL_COP_UMIN ? SL_COP_UMIN : (u > UMAX_ ? UMAX_ : u); }
@@ -363,7 +373,7 @@ static int dpath_exact_(int d, const double *w, int *path)
 
 static double path_sum_(int d, const double *w, const int *p)
 {
-    double s = 0.0;
+    slc_sum s = 0.0;
     int i;
     for (i = 0; i + 1 < d; i++) s += w[p[i] * d + p[i + 1]];
     return s;
@@ -390,10 +400,10 @@ static int dpath_approx_(int d, const double *w, int *path)
         do {
             imp = 0;
             for (i = 0; i < d - 1 && !imp; i++) for (j = i + 1; j < d && !imp; j++) {
-                double old = 0, neu = 0;
+                slc_sum old = 0.0, neu = 0.0;
                 if (i > 0) { old += w[p[i - 1] * d + p[i]]; neu += w[p[i - 1] * d + p[j]]; }
                 if (j < d - 1) { old += w[p[j] * d + p[j + 1]]; neu += w[p[i] * d + p[j + 1]]; }
-                if (neu - old > 1e-12) {
+                if (neu - old > VINE_DPATH_TOL) {
                     int a = i, b = j;
                     while (a < b) { int t = p[a]; p[a] = p[b]; p[b] = t; a++; b--; }
                     imp = 1;
@@ -472,7 +482,7 @@ static void ftask_run_(void *arg, int64_t lo, int64_t hi, int part)
 #endif
         q = next_task_(&T->next);
         if (q >= T->ntask) return;
-        T->st[q] = sl_cop_fit(&T->cx[q], T->fam[q], T->rot[q], T->n, T->dx[q], T->dy[q], 1,
+        T->st[q] = sl_cop_fit(&T->cx[q], T->fam[q], T->rot[q], SL_COP_FIT_ZEIGEN, T->n, T->dx[q], T->dy[q], 1,
                               T->res + (int64_t) q * SL_COP_R_LEN);
     }
 }
@@ -606,7 +616,7 @@ int sl_vine_fit(sl_ctx *cx, int64_t n, int d, const double *U, int nc, const int
             } else {
                 double bs = -1.0;
                 for (i = 0; i < m; i++) {
-                    double s = 0.0;
+                    slc_sum s = 0.0;
                     for (k = 0; k < nk; k++) if (cp[k] == i || cq[k] == i) s += cw[k];
                     if (s > bs) { bs = s; root = i; }
                 }
@@ -687,7 +697,7 @@ int sl_vine_fit(sl_ctx *cx, int64_t n, int d, const double *U, int nc, const int
                     e->fam = tfam[eoff[k] + best]; e->rot = trot[eoff[k] + best];
                     e->par[0] = r[SL_COP_R_PAR1]; e->par[1] = r[SL_COP_R_PAR2];
                     e->npar = (int) r[SL_COP_R_K]; e->ll = -r[SL_COP_R_NLL]; e->aic = r[SL_COP_R_AIC]; e->bic = r[SL_COP_R_BIC];
-                    e->edge = r[SL_COP_R_EDGE] != 0; if (r[SL_COP_R_FLAG] != 0) flag = 1;
+                    e->edge = (int) r[SL_COP_R_EDGE]; if (r[SL_COP_R_FLAG] != 0) flag = 1;
                     e->lam[0] = e->lam[1] = 0.0;
                     if (e->npar > 0) { st = sl_cop_tail(cx, e->fam, e->rot, e->par, e->lam); if (st != SL_OK) goto ende; }
                     if (e->fam == SL_COP_INDEP) set_indep_(e);   /* +0 statt -0 in der Log-Likelihood */
@@ -1034,7 +1044,7 @@ int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const i
     for (i = 0; i < nsteps; i++) if (P[i].kind == VS_INIT || P[i].kind == VS_COPYW || P[i].kind == VS_INV || P[i].kind == VS_FWD)
         if (keyslot[P[i].out] < 0) keyslot[P[i].out] = nslot++;
     B = 4096;
-    while (B > 256 && (double) B * nslot > 4e6) B /= 2;
+    while (B > VINE_BLOCK_MIN && (double) B * nslot > VINE_BLOCK_SPEICHER) B /= 2;
     slots = (double *) malloc(sizeof(double) * (size_t) B * (size_t) nslot);
     Wb = (double *) malloc(sizeof(double) * (size_t) B * (size_t) d);
     act = (int *) malloc(sizeof(int) * (size_t) B);
@@ -1082,7 +1092,8 @@ int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const i
         }
         for (q = 0; q < mrow && nh < N; q++, nh++)
             for (j = 0; j < d; j++) Uout[(int64_t) j * N + nh] = slots[(size_t) keyslot[j] * B + q];
-        if (nh < N && dr >= 5e7) break;
+        if (nh < N && dr >= VINE_DR_MAX) break;
+        if (ns > 1 && slc_verwerfung_aussichtslos((double) nh, (double) N, dr, VINE_DR_MAX)) break;   /* seit 1.6.7 */
     }
     *hits = nh; *drawn = dr;
 ende:

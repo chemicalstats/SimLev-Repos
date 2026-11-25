@@ -20,13 +20,16 @@
  * Prüforakel: –
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 #include "slc_opt.h"
+#include "slc_elem.h"
 
 static double sq(double v) { return v * v; }
 
 double sl_opt_testfn(int id, int n, const double *x, double *g)
 {
-    double f = 0.0, t, t1, t2, t3, a, b, c, d;
+    double t, t1, t2, t3, a, b, c, d;
+    slc_sum f = 0.0;
     int i;
     if (n < 1 || x == NULL) return NAN;
     switch (id) {
@@ -76,7 +79,7 @@ double sl_opt_testfn(int id, int n, const double *x, double *g)
         if (n < 2) return NAN;
         if (g) for (i = 0; i < n; i++) g[i] = 0.0;
         for (i = 0; i < n; i++) {
-            a = pow(10.0, 6.0 * i / (n - 1));
+            a = sl_pow(10.0, 6.0 * i / (n - 1));
             t = x[i] - 1.0;
             f += a * t * t;
             if (g) g[i] += 2.0 * a * t;
@@ -96,7 +99,7 @@ double sl_opt_testfn(int id, int n, const double *x, double *g)
         return f;
     case 7:                                   /* log-Schranke */
         for (i = 0; i < n; i++) {
-            f += (i + 1) * x[i] - log(x[i]);
+            f += (i + 1) * x[i] - sl_log(x[i]);
             if (g) g[i] = (i + 1) - 1.0 / x[i];
         }
         return f;

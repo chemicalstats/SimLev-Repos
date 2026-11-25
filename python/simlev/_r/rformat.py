@@ -182,15 +182,8 @@ def _r_date_text(z: int) -> str:
     """Datumstext wie R as.character/format für Tage seit 1970-01-01: ``"%d-%02d-%02d"`` mit dem Jahr ohne Auffüllen
     (``"53-06-19"``, ``"-1-01-01"``, ``"12345-01-01"``). Seit 1.6.4; bis 1.6.3 ISO-Text mit
     vierstelligem Jahr bzw. Fehler außerhalb 1–9999."""
-    z += 719468
-    era = z // 146097
-    doe = z - era * 146097
-    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
-    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
-    mp = (5 * doy + 2) // 153
-    d = doy - (153 * mp + 2) // 5 + 1
-    m = mp + 3 if mp < 10 else mp - 9
-    return "%d-%02d-%02d" % (yoe + era * 400 + (m <= 2), m, d)
+    from .. import _ext   # seit 1.6.7 C-Kern sl_r_civil_from_days
+    return "%d-%02d-%02d" % _ext.slc_r_civil1(int(z))
 
 
 def _date_days(v: Any) -> int:

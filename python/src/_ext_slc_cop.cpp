@@ -132,16 +132,17 @@ static PyObject *slc_cop_tail(PyObject *self, PyObject *args)
     return Py_BuildValue("(dd)", lam[0], lam[1]);
 }
 
-/* slc_cop_fit(fam, rot, u, v, nthreads, res (SL_COP_R_LEN + 2)): Ergebnisfelder und Tail-Koeffizienten */
+/* slc_cop_fit(fam, rot, u, v, nthreads, res (SL_COP_R_LEN + 2)[, opt]): Ergebnisfelder und Tail-Koeffizienten; opt =
+ * Schalter SL_COP_FIT_* (seit 1.6.7, Standard 0) */
 static PyObject *slc_cop_fit(PyObject *self, PyObject *args)
 {
     PyObject *u, *v, *res;
-    int fam, rot, nt, st;
+    int fam, rot, nt, st, opt = 0;
     Py_buffer bu, bv, br;
     sl_ctx cx;
     double *r;
     (void) self;
-    if (!PyArg_ParseTuple(args, "iiOOiO", &fam, &rot, &u, &v, &nt, &res)) return NULL;
+    if (!PyArg_ParseTuple(args, "iiOOiO|i", &fam, &rot, &u, &v, &nt, &res, &opt)) return NULL;
     if (fbuf(u, &bu, 0, "u (float64)") < 0) return NULL;
     if (fbuf(v, &bv, 0, "v (float64)") < 0) { rel(&bu); return NULL; }
     if (hull_buf(res, &br, 1, 8, "d", SL_COP_R_LEN + 2, "res (float64)", 0) < 0) { rel(&bu); rel(&bv); return NULL; }
@@ -154,7 +155,7 @@ static PyObject *slc_cop_fit(PyObject *self, PyObject *args)
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;   /* Strg-C schon während der Schätzung */
     Py_BEGIN_ALLOW_THREADS
-    st = sl_cop_fit(&cx, fam, rot, N(bu), (const double *) bu.buf, (const double *) bv.buf, nt, r);
+    st = sl_cop_fit(&cx, fam, rot, opt, N(bu), (const double *) bu.buf, (const double *) bv.buf, nt, r);
     if (st == SL_OK) {
         double p[2];
         p[0] = r[SL_COP_R_PAR1]; p[1] = r[SL_COP_R_PAR2];
@@ -340,7 +341,7 @@ PyMethodDef simlev_ext_slc_cop_methods[] = {
     {"slc_cop_tau", slc_cop_tau, METH_VARARGS, "slc_cop_tau(fam, rot, par) -> Kendalls tau"},
     {"slc_cop_tau_par", slc_cop_tau_par, METH_VARARGS, "slc_cop_tau_par(fam, rot, tau, par) -> erster Parameter"},
     {"slc_cop_tail", slc_cop_tail, METH_VARARGS, "slc_cop_tail(fam, rot, par) -> (unten, oben)"},
-    {"slc_cop_fit", slc_cop_fit, METH_VARARGS, "slc_cop_fit(fam, rot, u, v, nthreads, res)"},
+    {"slc_cop_fit", slc_cop_fit, METH_VARARGS, "slc_cop_fit(fam, rot, u, v, nthreads, res[, opt])"},
     {"slc_cop_select", slc_cop_select, METH_VARARGS, "slc_cop_select(fam, rot, crit, u, v, nthreads, res) -> best"},
     {"slc_cop_indep_test", slc_cop_indep_test, METH_VARARGS, "slc_cop_indep_test(n, tau) -> (stat, p)"},
     {"slc_vine_fit", slc_vine_fit, METH_VARARGS, "slc_vine_fit(U, n, d, cfam, crot, structure, trunc, crit, level, order, nthreads, M, EI, EG, ED, TM, INFO)"},

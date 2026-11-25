@@ -175,4 +175,38 @@ TAB("tax_tariff_druck", "print(tax_tariff(year = ), income = ): Formeln, Grundfr
   ZD("vz_2026_ohne", 2026, "NULL", "None", "nothing"),
   ZD("vz_2026_leer", 2026, "numeric(0)", "[]", "Float64[]")))
 ref_done()
+# seit 1.6.7: Einkommensteuer und Grenzsteuersatz direkt an Zonengrenzen, mit Tarifwährung (DM) und Rundungsstufe
+# (Erwartung mit dem Stand vor dem Umzug der Tarifrechnung in den gemeinsamen Kern erzeugt)
+ref_init("tarif", gruppe = "gleichlauf")
+ZK <- function(z, y, zve)
+  list(z = z, r = sprintf("t <- tax_tariff(year = %s); zz <- %s; list(vapply(zz, function(v) SimLev:::.tariff_income_tax(t, v), 0), vapply(zz, function(v) SimLev:::.tariff_marginal(t, v), 0))", y, zve[1]),
+       py = sprintf("result = None\nfrom simlev import _tax_tariff as TT\nt = simlev.tax_tariff(year=%s); zz = %s\nresult = [np.array([TT._tariff_income_tax(t, v) for v in zz]), np.array([TT._tariff_marginal(t, v) for v in zz])]", y, zve[2]),
+       jl = sprintf("result = nothing\nt = SL.tax_tariff(; year = %s); zz = %s\nresult = Any[[SL._tariff_income_tax(t, v) for v in zz], [SL._tariff_marginal(t, v) for v in zz]]", y, zve[3]))
+GR00 <- "c(0, 13499 / 1.95583, 13500 / 1.95583, 13553.9 / 1.95583, 13554 / 1.95583, 17495 / 1.95583, 17496 / 1.95583, 114695 / 1.95583, 114696 / 1.95583, 1e6 + 0.5)"
+GR26 <- "c(0, 12347, 12348, 12349.99, 17799, 17800, 69878, 69879, 277825, 277826, 5e5 + 0.25)"
+pyv <- function(x) sub("^c\\(", "[", sub("\\)$", "]", x))
+TAB("tarif_kern_raender", ".tariff_income_tax und .tariff_marginal an den Zonengrenzen: DM-Tarif mit Rundungsstufe (2000, 2001) und EUR-Tarif ohne (2026)", list(
+  ZK("zonen_2000", 2000, c(GR00, pyv(GR00), pyv(GR00))),
+  ZK("zonen_2001", 2001, c(GR00, pyv(GR00), pyv(GR00))),
+  ZK("zonen_2026", 2026, c(GR26, pyv(GR26), pyv(GR26)))))
+ref_done()
+# seit 1.6.7: x nach § 32a, Soli und Beispielwerte direkt mit Tarifwährung (DM), Tabellenstufen und EUR; Tarifvergleich
+# DM gegen EUR (Erwartung mit dem Stand vor dem Umzug der Tarifrechnung in den gemeinsamen Kern erzeugt)
+ref_init("tarif", gruppe = "gleichlauf")
+ZX <- function(z, y, zve)
+  list(z = z, r = sprintf("t <- tax_tariff(year = %s); zz <- %s; list(vapply(zz, function(v) SimLev:::.tariff_x(t, v), 0), vapply(zz, function(v) SimLev:::.tariff_soli(t, SimLev:::.tariff_income_tax(t, v)), 0), vapply(zz / 3, function(v) SimLev:::.tariff_soli(t, v), 0))", y, zve[1]),
+       py = sprintf("result = None\nfrom simlev import _tax_tariff as TT\nt = simlev.tax_tariff(year=%s); zz = %s\nresult = [np.array([TT._tariff_x(t, v) for v in zz]), np.array([TT._tariff_soli(t, TT._tariff_income_tax(t, v)) for v in zz]), np.array([TT._tariff_soli(t, v / 3) for v in zz])]", y, zve[2]),
+       jl = sprintf("result = nothing\nt = SL.tax_tariff(; year = %s); zz = %s\nresult = Any[[SL._tariff_x(t, Float64(v)) for v in zz], [SL._tariff_soli(t, SL._tariff_income_tax(t, v)) for v in zz], [SL._tariff_soli(t, v / 3) for v in zz]]", y, zve[3]))
+GX <- "c(0, 7235.5, 13499 / 1.95583, 13554 / 1.95583, 40000.4, 61131, 61132, 96409, 1e5 + 0.75, 3e6)"
+TAB("tarif_x_soli_raender", ".tariff_x, .tariff_soli (auf die ESt und auf gebrochene Beträge) mit DM-Tarif (2000, 2001), Tabellenstufen in EUR (2002) und EUR ohne (2013, 2026)", list(
+  ZX("x_soli_2000", 2000, c(GX, pyv(GX), pyv(GX))),
+  ZX("x_soli_2001", 2001, c(GX, pyv(GX), pyv(GX))),
+  ZX("x_soli_2002", 2002, c(GX, pyv(GX), pyv(GX))),
+  ZX("x_soli_2013", 2013, c(GX, pyv(GX), pyv(GX))),
+  ZX("x_soli_2026", 2026, c(GX, pyv(GX), pyv(GX))),
+  list(z = "vergleich_2000_2026", r = "tax_tariff_compare(tax_tariff(year = 2000), tax_tariff(year = 2026), income = c(0, 8000, 30000.5, 2e5))$table",
+       py = "result = None\nresult = simlev.tax_tariff_compare(simlev.tax_tariff(year=2000), simlev.tax_tariff(year=2026), income=[0, 8000, 30000.5, 2e5])['table']",
+       jl = "result = nothing\nresult = SL.tax_tariff_compare(SL.tax_tariff(; year = 2000), SL.tax_tariff(; year = 2026); income = [0, 8000, 30000.5, 2e5])[\"table\"]")))
+ref_done()
+
 ref_schreiben()

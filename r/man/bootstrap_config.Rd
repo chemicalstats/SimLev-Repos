@@ -10,7 +10,7 @@ bootstrap_config(
   regime_index = NULL,
   aux = NULL,
   aux_type = NULL,
-  cross = c("ratio", "joint"),
+  cross = c("joint", "ratio"),
   input = c("returns", "prices")
 )
 }
@@ -32,9 +32,11 @@ ebenfalls in Prozent p. a. vorliegen (Standard 3.5).}
 \item{expense}{TER in Prozent p. a. (Standard 0.5; muss >= 0 sein).}
 \item{spread}{Spread auf den finanzierten bzw. leerverkauften Anteil
 \eqn{m(L)} in Prozent p. a. (Standard 0).}
-\item{days}{Kalendertage je Zeile: Skalar (Standard 1, passend fuer
-Kalendertagsdaten) oder Name einer Zusatzreihe (z. B. Datumsabstand
-bei Handelstagsdaten).}
+\item{days}{Kalendertage je Zeile: Skalar oder Name einer Zusatzreihe.
+Seit 1.7.0 ohne Angabe die Kalendertage der gezogenen Zeile in den
+Daten (Abstand zur Vorzeile in \code{data$date}; bis 1.6.6 Standard 1),
+ohne Datumsspalte 7/5 (eine Pfadzeile = ein Handelstag Montag bis
+Freitag).}
 \item{rate_basis, ter_basis}{Tagesbasis fuer Zins und Spread bzw. TER
 (Standard 360 bzw. 365).}
 \item{name}{Spaltenname im Pfad (Standard \code{<base>_l<L>}, z. B.
@@ -113,12 +115,15 @@ Prozent p. a. (einfache Verzinsung je Zeile ueber \code{rate_basis}) und
 darf nicht \code{"level"} sein; ebenso die Tage je Zeile (\code{days},
 Werte unveraendert verwendet, am besten ohne Angabe).}
 
-\item{cross}{Kopplung der Nicht-Referenzindizes bei den Verfahren
-"garch", "gjr_garch", "ms_garch", "ms_ar_garch_m" und "tvtp_ms_garch":
-\code{"ratio"} (Standard, wie Original: GARCH(1,1) auf das Verhaeltnis zur
-Referenz, z. B. EUR-Index = USD-Index x Wechselkurs) oder \code{"joint"}
-(eigene GARCH(1,1)-Dynamik je Reihe, Kopplung nur ueber das gemeinsame
-Residuendatum). Bei den uebrigen Verfahren ohne Wirkung.}
+\item{cross}{Kopplung der Nicht-Referenzindizes bei den Verfahren "garch", "gjr_garch", "ms_garch",
+"ms_ar_garch_m", "tvtp_ms_garch" und (seit 1.7.0) "evt": \code{"joint"} (Standard seit 1.7.0; eigene
+GARCH(1,1)-Dynamik je Reihe, Kopplung nur ueber das gemeinsame Residuendatum; bei "evt" die uebrigen
+Reihen unveraendert aus dem historischen Randtag) oder \code{"ratio"} (bis 1.6.6 der Standard, bei
+"evt" immer: GARCH(1,1) auf das Verhaeltnis zur Referenz bzw. bei "evt" die gezogene Referenzrendite
+mal dem historischen Verhaeltnis). "ratio" passt fuer abgeleitete Reihen (derselbe Index in anderer
+Waehrung, z. B. EUR-Index = USD-Index x Wechselkurs); bei eigenstaendigen Anlagen verzerrt es
+Schwankung und Zusammenhang (in Proben Volatilitaet +18 bis 20 \%, eine gegenlaeufige Anleihe fiel
+bei evt in Krisentagen mit den Aktien). Bei den uebrigen Verfahren ohne Wirkung.}
 
 \item{input}{\code{"returns"} (Standard; Brutto-Renditen > 0 je Zeile, wie
 im Original) oder \code{"prices"} (Kursniveaus; Renditen werden intern als

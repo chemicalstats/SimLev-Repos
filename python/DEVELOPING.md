@@ -103,9 +103,11 @@ strategies, *, …)`, `param_search(data, builder, space, *, …)`,
   `env = parent.frame()` in R tragen den Dekorator `env_from_caller`
   (`simlev/_r/base.py`); `quiet_fp` setzt dann bei fehlendem `env` den
   Namensraum des Aufrufers ein, die Funktion selbst liest keinen Frame.
-- Meldungen: `stop()` → `ValueError`, `warning()` → `warnings.warn`
-  (`UserWarning`), `message()` → `sys.stderr`; `cat()` und `print()` gehen
-  nach `stdout`.
+- Meldungen: `stop()` → `ValueError`, `warning()` → `simlev._warnung.warn`
+  (`SimLevWarning`, Unterklasse von `UserWarning`; seit 1.6.7 ohne Register der
+  Wiederholungen, also bei jedem Aufruf wie in R; die C-Erweiterung warnt über
+  dieselbe Funktion), `message()` → `sys.stderr`; `cat()` und `print()` gehen
+  nach `stdout`. Neue Warnungen nie über `warnings.warn` direkt.
 
 ## Regeln für Bitgleichheit
 
@@ -123,7 +125,7 @@ strategies, *, …)`, `param_search(data, builder, space, *, …)`,
    Stattdessen `simlev._r.libm` (`exp`, `log`, `log1p`, `expm1`, `pow`,
    `tanh`, … elementweise über `math`). `+ - * / sqrt abs floor` von numpy
    sind exakt gerundet. `x^2` ist in R `x*x`, `x^y` sonst libm-`pow` (siehe
-   `_r.rnum.r_pow`, vektoriell `r_pow_vec`, `r_exp_vec`).
+   `_r.rnum.r_pow`, vektoriell `r_pow_vec`).
 4. Zufallszahlen ausschließlich über `simlev._lib` (Zustand von SimLev bzw. ein `Stream`, siehe
    [Zufall](#zufall)); die Reihenfolge der Ziehungen muss exakt der in R entsprechen.
 5. R-Grundfunktionen (`quantile`, `median`, `cor`, `optimize`, `hclust`, `approx`,
@@ -570,7 +572,6 @@ Wann gelesen wird, bestimmt die aufrufende Stelle: `tests/lib/reftree.py` und
 |---|---|---|
 | `SIMLEV_COLLATE` | Sortierung: `icu:<Locale>` (`icu:root` wie R unter C.UTF-8) oder `C` (Bytes); ohne Angabe nach `LC_ALL`/`LC_COLLATE`/`LANG` | Nutzer |
 | `SIMLEV_ICU` | Pfad zur ICU-Bibliothek (`libicui18n`) | Nutzer |
-| `SIMLEV_LAX_NA` | `1`: NA = NaN im Vergleich (`tests/lib/reftree.py`, `tests/lib/faelle.py`) | Prüfung |
 | `SIMLEV_STRICT_ZERO` | `0`: −0 = +0 im Vergleich (`tests/lib/reftree.py`) | Prüfung |
 | `SIMLEV_FAELLE_DIR` | anderer Ordner der Bereichsdateien für `tests/` (pytest) (seit 1.4.1; `SIMLEV_GOLDEN_DIR` und `SIMLEV_MODULE_DIR` entfallen seit 1.4.2) | Prüfung |
 
@@ -586,7 +587,7 @@ lesen eigene Schalter (u. a. `SIMLEV_FAELLE_DIR`, `SIMLEV_GEN_ALLE`, `SIMLEV_GEN
 
 **Pflicht seit 1.0.0.** `simlev._ext` enthält die C-Bibliothek slc (Zufall, Verteilungen,
 lineare Algebra, Optimierer, Modelle, Bootstrap-Kerne) und die mit R geteilten Kerne der Engine,
-FIFO, Steuer, Research und Entnahme. `setup.py` baut sie mit `optional=False`: Ohne C/C++-Compiler
+FIFO, Steuer, Research und Entnahme. `setup.py` baut sie mit `optional=False`: Ohne C++-Compiler
 scheitert die Installation mit der Meldung von setuptools. Reine Python-Kerne als Rückfall gibt es
 nicht mehr (`SIMLEV_NO_EXT` entfällt); `_dependence_core.py`, `_optimize_core.py`,
 `_signals_core.py` und `_withdrawal_core.py` sind dünne Hüllen, die die Argumente wie R umwandeln
@@ -672,7 +673,7 @@ Funktionen.
 Die Module gehören zu fünf Schichten:
 0 R-Interna (`simlev/_r/`), 1 Daten und Strategie (`config`, `data_prep`,
 `backcast`, `bonds`, `signals`, `trigger`, `_tax_tariff`, `_dates`),
-2 Engine (`engine`, `_sim_*` einschließlich `_sim_blocks`, `_core`, `result`), 3 Analysen (je ein Modul
+2 Engine (`engine`, `_sim_*` einschließlich `_sim_blocks`, `result`), 3 Analysen (je ein Modul
 mit seinem Kern), 4 Ausgabe (`svg`, `dashboard`). Kein Modul importiert eine höhere Schicht;
 Ausnahmen sind vor allem die plot-Methoden der Analysen, die die
 Grafikbausteine aus `svg` holen.
@@ -690,5 +691,5 @@ selbst aufrufbar (`simlev._callable_module`, wie `backcast`).
 - Deutsch in Docstrings und Meldungen wie im R-Paket; Docstrings mit
   kurzer Beschreibung und Argumentliste (aus `r/man/*.Rd` übernommen).
 - Keine Abhängigkeiten außer numpy und pandas (auch nicht für Grafiken). Die C-Erweiterung ist
-  Pflicht und braucht zum Bau nur einen C/C++-Compiler (C99, C++17) und die Python-Header (keine
+  Pflicht und braucht zum Bau nur einen C++-Compiler (C++17) und die Python-Header (keine
   numpy-Header).

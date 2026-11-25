@@ -7,13 +7,17 @@
 # Fehlertexte kommen aus dem Kern und sind in allen drei Sprachen gleich (Warnung: @warn ohne
 # Quellangabe; Fehler: error(msg)). Der Kontext sl_ctx ist für Julia undurchsichtig
 # (sl_ctx_alloc/sl_ctx_free und Zugriffsfunktionen); ein Benutzerabbruch ist nur zwischen zwei
-# Aufrufen möglich (interrupted = NULL), seit 1.6.5 in der t-Copula auch während des Kerns (_ctx_intr).
+# Aufrufen möglich (interrupted = NULL), seit 1.6.5 in der t-Copula auch während des Kerns (_ctx_intr), seit 1.6.7
+# in den geteilten Kernen der C-ABI mit Abbruchprüfung (Haken simlev_c_set_interrupt, gesetzt in __init__).
 #
 # Zufallszustand: globaler Zustand G prozessweit mit ReentrantLock (nicht je
 # Task), gesetzt beim Laden (__init__) und mit simlev_seed(nothing) aus Uhrzeit, Prozessnummer
 # und Zähler; Strom-Objekt Stream (32 Byte). Die Hüllen rechnen auf einer Kopie des Zustands und
 # schreiben ihn nur bei Erfolg zurück. Innerhalb einer parallelen Einheit (in_unit) darf G nicht
-# benutzt werden (Merker je Task).
+# benutzt werden (Merker je Task). Kindprozess (seit 1.6.7): G merkt sich die Prozessnummer, unter der er gesetzt
+# wurde, und ob er aus einem festen Startwert stammt (simlev_seed(s)); wird G in einem anderen Prozess benutzt und
+# stammt er nicht aus einem festen Startwert, setzt _global_check dort zuerst einen neuen Zustand wie
+# simlev_seed(nothing) (wie R und Python; Julia selbst forkt nicht, Distributed startet neue Prozesse).
 #
 # Seit 1.0.0 ziehen alle zufälligen Exporte hierüber: seed = nothing zieht genau
 # einmal k = next_seed() aus G und verfährt dann wie mit seed = k; seed = s lässt G unberührt, der
@@ -38,11 +42,18 @@ end
 const _G = Stream((0x0, 0x0, 0x0, 0x0))
 const _LOCK = ReentrantLock()
 const _COUNTER = Ref{UInt64}(0)
+const _PID = Ref{Int}(-1)        # Prozessnummer, unter der G gesetzt wurde (seit 1.6.7)
+const _FEST = Ref{Bool}(false)   # G aus einem festen Startwert (simlev_seed(s))
 
 function _entropy!(st::Stream)
     _COUNTER[] += 1
+    pid = getpid()
+    if st === _G
+        _PID[] = Int(pid)
+        _FEST[] = false
+    end
     ccall((:sl_rng_seed_entropy, LIBSLC), Cvoid, (Ref{Stream}, UInt64, UInt64, UInt64),
-          st, time_ns(), UInt64(getpid()), _COUNTER[])
+          st, time_ns(), UInt64(pid), _COUNTER[])
     st
 end
 
@@ -72,6 +83,8 @@ _throw_intr(s::Cint) = s == _SL_EINTR && throw(InterruptException())
 
 function __init__()
     _INTR_CB[] = @cfunction(_intr_cb, Cint, (Ptr{Cvoid},))
+    # seit 1.6.7: derselbe Haken für die geteilten Kerne der C-ABI (SIMLEV_CHECK_INTERRUPT; Code 2, CAbi.check)
+    ccall((:simlev_c_set_interrupt, LIBSLC), Cvoid, (Ptr{Cvoid},), _INTR_CB[])
     lock(() -> _entropy!(_G), _LOCK)
     nothing
 end
@@ -147,6 +160,13 @@ Die zufälligen Funktionen von SimLev (Argument `seed`, z. B. `bootstrap()`, `bo
   nicht von `cores` oder `chunk_size` ab.
 - `set.seed()`, `RNGkind()` und `.Random.seed` wirken auf SimLev nicht; SimLev liest, setzt und löscht
   `.Random.seed` nie.
+- Kindprozesse (seit 1.7.0): Wird der Prozess nach dem Setzen des Zustands geteilt (Fork), erkennt SimLev das Kind
+  an der Prozessnummer: Stammt der Zustand vom Laden des Pakets oder aus `simlev_seed()` ohne Argument, setzt das Kind
+  vor dem ersten Zug einen eigenen neuen Zustand; nach `simlev_seed(s)` bleiben alle Kinder gleich und wiederholbar
+  (wie R und Python). Prozesse von `Distributed` (`addprocs`) laden SimLev neu und haben einen eigenen Zustand aus
+  Uhrzeit, Prozessnummer und Zähler, auch nach `simlev_seed(s)` im Hauptprozess. Verschiedene und wiederholbare
+  Läufe: im i-ten Prozess `seed = Basis + i` übergeben oder zu Beginn `simlev_seed(Basis + i)` rufen. Serielle Läufe
+  ändert das nicht.
 
 # Literatur
 Blackman, D., Vigna, S. (2021). Scrambled linear pseudorandom number generators. *ACM Transactions on
@@ -172,6 +192,8 @@ function simlev_seed(seed = nothing)
         s = check_seed(seed)
         lock(_LOCK) do
             ccall((:sl_rng_seed, LIBSLC), Cvoid, (Ref{Stream}, Int64), _G, s)
+            _PID[] = Int(getpid())
+            _FEST[] = true
         end
     end
     seed
@@ -189,7 +211,16 @@ _in_unit() = get(task_local_storage(), :simlev_in_unit, false)::Bool
 "`f()` als parallele Einheit ausführen: G ist darin gesperrt."
 in_unit(f) = task_local_storage(f, :simlev_in_unit, true)
 
-_global_check() = _in_unit() && error("interner Fehler: globaler Zufallszustand in paralleler Einheit")
+function _global_check()
+    _in_unit() && error("interner Fehler: globaler Zufallszustand in paralleler Einheit")
+    # seit 1.6.7: Kindprozess ohne festen Startwert
+    if !_FEST[] && _PID[] != Int(getpid())
+        lock(_LOCK) do
+            (!_FEST[] && _PID[] != Int(getpid())) && _entropy!(_G)
+        end
+    end
+    nothing
+end
 
 "Nächster Startwert aus G (0 … 2^31 - 1); G rückt um eine Ausgabe vor."
 function next_seed()
@@ -358,8 +389,9 @@ for (jl, c) in ((:_pt, :sl_pt_mt), (:_qt, :sl_qt_mt))
     end
 end
 
-"""Höchstwert für Parallelität (seit 1.6.4; `cores` und Kern-Threads): Zahl der Prozessoren,
-mindestens 1, aus dem Kern (`sl_nprocs`; eine Quelle für R, Python und Julia)."""
+"""Höchstwert für Parallelität (seit 1.6.4; `cores` und Kern-Threads): Zahl der nutzbaren Prozessoren,
+mindestens 1, aus dem Kern (`sl_nprocs`; eine Quelle für R, Python und Julia; unter Linux seit 1.6.7 höchstens die dem
+Prozess erlaubten: Affinität und aufgerundetes CPU-Kontingent der cgroup)."""
 nprocs() = Int(ccall((:sl_nprocs, LIBSLC), Cint, ()))
 
 const _THREADS_HINT = Ref(false)
@@ -435,5 +467,18 @@ include("slib_opt.jl")   # Optimierer der C-Bibliothek slc (optim, Prüfhilfen)
 include("slib_models.jl")   # Modelle (GARCH/GJR, GPD, DCC, MS-GARCH und HMM, Bootstrap-Kerne)
 include("slib_prep.jl")     # seit 1.6.0: Kerne für Wirtsfunktionen (core/slc_prep.h), Brent fmin
 include("slib_cop.jl")      # seit 1.6.6: bivariate Copula-Familien (core/slc_cop.h)
+include("slib_kal.jl")      # seit 1.6.7: Kalender-, Füll- und Haltebausteine (core/slc_kal.h)
+include("slib_sig.jl")      # seit 1.6.7: Signal-Bausteine (core/slc_sig.h)
+include("slib_idx.jl")      # seit 1.6.7: Indexreihen (core/slc_idx.h)
+include("slib_pf.jl")       # seit 1.6.7: Portfolio-Schätzer (core/slc_pf.h)
+include("slib_bst.jl")      # seit 1.6.7: Hilfsrechnungen des Bootstraps (core/slc_bst.h)
+include("slib_ps.jl")       # seit 1.6.7: Parametersuche (core/slc_ps.h)
+include("slib_da.jl")       # seit 1.6.7: Auswertung result_analysis (core/slc_da.h)
+include("slib_chk.jl")      # seit 1.6.7: Auslöser und Prüfung von Kursreihen (core/slc_chk.h)
+include("slib_wd.jl")       # seit 1.6.7: Laufzeiten der Entnahme (core/slc_wd.h)
+include("slib_ana.jl")      # seit 1.6.7: Signal-Analyse und Periodenrenditen (core/slc_ana.h)
+include("slib_dep.jl")      # seit 1.6.7: Kennzahlen von Abhängigkeit und Szenarien (core/slc_dep.h, slc_scen.h)
+include("slib_ret.jl")      # seit 1.6.7: Renditen aus Kursreihen (core/slc_ret.h)
+include("slib_tac.jl")      # seit 1.6.7: Taktik (core/slc_tac.h)
 
 end # module SLib

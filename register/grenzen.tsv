@@ -1,0 +1,452 @@
+id	datei	funktion	zeile	ausdruck	wert	bereich	name	benannt	fundstellen	quelle	begruendung
+M001	core/slc_boot.cpp	cross_step,sl_boot_garch,sl_boot_ms_garch	85	#define VFLOOR 1e-14	1e-14	Modell	VFLOOR	ja	8		offen
+M002	core/slc_boot.cpp	sl_boot_idx_stationary	70	static constexpr auto BOOT_L_MIN = 1.0;	1.0	Modell	BOOT_L_MIN	ja	1		offen
+M003	core/slc_boot.cpp	stationary_dist	71	static constexpr auto STATDIST_IT_MAX = 2000;	2000	Modell	STATDIST_IT_MAX	ja	1		offen
+M004	core/slc_boot.cpp	stationary_dist	72	static constexpr auto STATDIST_TOL = 1e-12;	1e-12	Modell	STATDIST_TOL	ja	1		offen
+M005	core/slc_boot.cpp	sl_boot_wild	73	static constexpr auto WILD_P_HALB = 0.5;	0.5	Modell	WILD_P_HALB	ja	1		offen
+M006	core/slc_boot.cpp	sl_boot_ms_garch	74	static constexpr auto MSB_ZEILENSUMME_TOL = 1e-6;	1e-6	Modell	MSB_ZEILENSUMME_TOL	ja	1		offen
+M007	core/slc_boot.cpp	sl_boot_ms_garch	75	static constexpr auto MSB_TVTP_TOL = 1e-12;	1e-12	Modell	MSB_TVTP_TOL	ja	1		offen
+M008	core/slc_boot.cpp	sl_boot_ms_garch	76	static constexpr auto MSB_LOG_START = -1e300;	-1e300	Modell	MSB_LOG_START	ja	1		offen
+M009	core/slc_boot.cpp	sl_boot_ms_garch	77	static constexpr auto MSB_X_MAX = 10.0;	10.0	Modell	MSB_X_MAX	ja	2		offen
+M010	core/slc_boot.cpp	sl_boot_ms_garch	78	static constexpr auto MSB_X_MIN = -0.99;	-0.99	Modell	MSB_X_MIN	ja	2		offen
+M011	core/slc_boot.cpp	sl_boot_ms_garch	79	static constexpr auto MSB_TRANS_MIN = 1e-10;	1e-10	Modell	MSB_TRANS_MIN	ja	2		offen
+M013	core/slc_boot.cpp	sl_rolling_vol_days	80	static constexpr auto ROLLVOL_TAGE_MAX = 1e9;	1e9	Modell	ROLLVOL_TAGE_MAX	ja	1		offen
+M014	core/slc_boot.cpp	sl_rolling_vol_days	81	static constexpr auto ROLLVOL_TAGE_MIN = 1.0;	1.0	Modell	ROLLVOL_TAGE_MIN	ja	1		offen
+M015	core/slc_sample.cpp	sl_pooled_draw	45	static constexpr auto POOL_L_MIN = 1;	1	Modell	POOL_L_MIN	ja	1		offen
+M016	core/slc_sample.cpp	gamma_mt	46	static constexpr auto GAMMA_MT_DRITTEL = 1.0 / 3.0;	1.0 / 3.0	Modell	GAMMA_MT_DRITTEL	ja	1		offen
+M017	core/slc_sample.cpp	gamma_mt	47	static constexpr auto GAMMA_MT_QUETSCH = 0.0331;	0.0331	Modell	GAMMA_MT_QUETSCH	ja	1		offen
+M018	core/slc_sample.cpp	gamma_draw	48	static constexpr auto GAMMA_ALPHA_MT_MIN = 1.0;	1.0	Modell	GAMMA_ALPHA_MT_MIN	ja	1		offen
+M019	core/slc_garch.cpp	garch_fg,nll_par,nll_screen,sg_fgh,sl_garch11_filter	133	#define GARCH_FLOOR 1e-14	1e-14	Modell	GARCH_FLOOR	ja	10		offen
+M020	core/slc_garch.cpp	fit_gjr	138	#define GRID_NG 7	7	Modell	GRID_NG	ja	5		offen
+M021	core/slc_garch.cpp	fit_gjr	139	static const double grid_g[GRID_NG][3] = {{0.03, 0.06, 0.90}, {0.05, 0.10, 0.82}, {0.02, 0.04, 0.94},	{…}	Modell	grid_g	ja	6		offen
+M022	core/slc_garch.cpp	fit_gjr	144	#define GRID_NX 2	2	Modell	GRID_NX	ja	2		offen
+M023	core/slc_garch.cpp	fit_gjr	145	static const double grid_x[GRID_NX][3] = {{0.02, 1.60, 0.10}, {0.50, 0.20, 0.30}};	{…}	Modell	grid_x	ja	6		offen
+M024	core/slc_garch.cpp	sl_garch11_pack	205	if (!isfinite(par[0]) || !(om > 0.0) || !(al > 0.0) || !(be > 0.0) || (gjr && !(al + ga > 0.0)) || !(r > 0.0) ||	Persistenz al + ga/2 + be < 1 (r > 0)	Modell		nein			offen
+M025	core/slc_garch.cpp	garch_fg,nll_screen,sg_fgh	91	static constexpr auto GARCH_V_LOG_AB = 0x1p400;	0x1p400	Modell	GARCH_V_LOG_AB	ja	3		offen
+M026a	core/slc_garch.cpp	garch_fg,nll_screen,sg_fgh	93	static constexpr auto GARCH_P_MIN = 0x1p-600;	0x1p-600	Modell	GARCH_P_MIN	ja	3		offen
+M026b	core/slc_garch.cpp	garch_fg,nll_screen,sg_fgh	92	static constexpr auto GARCH_P_MAX = 0x1p600;	0x1p600	Modell	GARCH_P_MAX	ja	3		offen
+M027	core/slc_garch.cpp	garch_fg,nll_screen,sg_fgh	94	static constexpr auto GARCH_BLOCK_MASKE = 31;	31	Modell	GARCH_BLOCK_MASKE	ja	6		offen
+M028	core/slc_garch.cpp	fit_sgarch,nll_screen,sg_ls	359	#define SCR_MAX 6	6	Modell	SCR_MAX	ja	18		offen
+M029	core/slc_garch.cpp	sym_eig	95	static constexpr auto SYMEIG_SWEEP_MAX = 60;	60	Modell	SYMEIG_SWEEP_MAX	ja	1		offen
+M030	core/slc_garch.cpp	sym_eig	96	static constexpr auto SYMEIG_OFF_REL = 1e-30;	1e-30	Modell	SYMEIG_OFF_REL	ja	1		offen
+M031	core/slc_garch.cpp	tr_sub	97	static constexpr auto TR_HART_REL = 1e-12;	1e-12	Modell	TR_HART_REL	ja	1	Code-Kommentar	harter Fall
+M032	core/slc_garch.cpp	tr_sub	98	static constexpr auto TR_NEWTON_IT_MAX = 100;	100	Modell	TR_NEWTON_IT_MAX	ja	1	Code-Kommentar	Newton für 1/|d(lambda)| = 1/del, mit Einschluss [lo, hi]
+M033	core/slc_garch.cpp	tr_sub	99	static constexpr auto TR_RADIUS_REL = 1e-10;	1e-10	Modell	TR_RADIUS_REL	ja	1		offen
+M034	core/slc_garch.cpp	tr_sub	100	static constexpr auto TR_EINSCHLUSS_REL = 1e-15;	1e-15	Modell	TR_EINSCHLUSS_REL	ja	1		offen
+M035	core/slc_garch.cpp	sg_ls,sg_newton,sg_slack	577	#define SG_PMAX (1.0 - 0x1p-50)	(1.0 - 0x1p-50)	Modell	SG_PMAX	ja	6	Antwort des Nutzers (GARCH mit sehr hoher Persistenz)	Grenze der Persistenz alpha + beta bleibt (Antwort: deutlichere Warnung und Hilfe zur Folge für lange Pfade statt eines Deckels; ein Deckel wie 0,999 ändert laut Prüfung wenig)
+M036	core/slc_garch.cpp	sg_newton	578	#define SG_TOL1 1e-8	1e-8	Modell	SG_TOL1	ja	1	Code-Kommentar	Ende nach innerem Newton-Schritt mit pred <= SG_TOL1 |f| (gemessen: LL wie mit 1e-10 bis 3e-12 relativ)
+M037	core/slc_garch.cpp	sg_newton,sg_null	579	static const double sg_a[4][4] = {{0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}, {0, 0, -1, -1}};	{…}	Modell	sg_a	ja	5		offen
+M038	core/slc_garch.cpp	sg_null	101	static constexpr auto SG_NULL_TOL1 = 1e-12;	1e-12	Modell	SG_NULL_TOL1	ja	1		offen
+M039	core/slc_garch.cpp	sg_null	102	static constexpr auto SG_NULL_TOL2 = 1e-8;	1e-8	Modell	SG_NULL_TOL2	ja	1		offen
+M040	core/slc_garch.cpp	sg_newton	103	static constexpr auto SG_DEL_START = 1.0;	1.0	Modell	SG_DEL_START	ja	1		offen
+M041	core/slc_garch.cpp	sg_newton	104	static constexpr auto SG_AKTIV_TOL = 4e-16;	4e-16	Modell	SG_AKTIV_TOL	ja	1		offen
+M042	core/slc_garch.cpp	sg_newton	105	static constexpr auto SG_REP_MAX = 5;	5	Modell	SG_REP_MAX	ja	1		offen
+M043a	core/slc_garch.cpp	sg_newton	106	static constexpr auto SG_SCHRITT_AKTIV_TOL = 1e-8;	1e-8	Modell	SG_SCHRITT_AKTIV_TOL	ja	1		offen
+M043b	core/slc_garch.cpp	sg_newton	107	static constexpr auto SG_SCHRITT_AKTIV_TOL2 = 1e-12;	1e-12	Modell	SG_SCHRITT_AKTIV_TOL2	ja	1		offen
+M044	core/slc_garch.cpp	sg_newton	108	static constexpr auto SG_PRED_REL = 1e-15;	1e-15	Modell	SG_PRED_REL	ja	1		offen
+M045a	core/slc_garch.cpp	sg_newton	110	static constexpr auto SG_RHO_KLEIN = 0.25;	0.25	Modell	SG_RHO_KLEIN	ja	1		offen
+M045b	core/slc_garch.cpp	sg_newton	109	static constexpr auto SG_RHO_GROSS = 0.75;	0.75	Modell	SG_RHO_GROSS	ja	1		offen
+M045c	core/slc_garch.cpp	sg_newton	111	static constexpr auto SG_SN_RAND = 0.99;	0.99	Modell	SG_SN_RAND	ja	1		offen
+M046	core/slc_garch.cpp	sg_newton	112	static constexpr auto SG_RHO_ANNAHME = 1e-4;	1e-4	Modell	SG_RHO_ANNAHME	ja	1		offen
+M047	core/slc_garch.cpp	sg_newton	113	static constexpr auto SG_DEL_MIN = 1e-14;	1e-14	Modell	SG_DEL_MIN	ja	1		offen
+M048	core/slc_garch.cpp	sg_ls	114	static constexpr auto SG_C_MIN = 1e-290;	1e-290	Modell	SG_C_MIN	ja	1	Code-Kommentar	keine subnormalen Zahlen
+M049	core/slc_garch.cpp	sg_ls	115	static constexpr auto SG_LS_DET_REL = 1e-12;	1e-12	Modell	SG_LS_DET_REL	ja	1		offen
+M050	core/slc_garch.cpp	fit_sgarch,sg_family	740	#define SG_NV 12	12	Modell	SG_NV	ja	11		offen
+M051	core/slc_garch.cpp	fit_sgarch	741	static const double sg_vt[SG_NV][2] = {{0.05, 0.90}, {0.10, 0.85}, {0.03, 0.95}, {0.30, 0.0}, {0.60, 0.0}, {0.90, 0.0},	{…}	Modell	sg_vt	ja	4		offen
+M052	core/slc_garch.cpp	fit_sgarch	743	#define SG_NB 8	8	Modell	SG_NB	ja	11		offen
+M053	core/slc_garch.cpp	fit_sgarch	744	static const double sg_beta[SG_NB] = {0.0, 0.4, 0.7, 0.85, 0.92, 0.97, 0.995, 0.9999};	{…}	Modell	sg_beta	ja	1		offen
+M054	core/slc_garch.cpp	fit_sgarch	116	static constexpr auto SG_MAXIT_STD = 200;	200	Modell	SG_MAXIT_STD	ja	1		offen
+M055	core/slc_garch.cpp	fit_sgarch	117	static constexpr auto SG_BESSER_REL = 1e-10;	1e-10	Modell	SG_BESSER_REL	ja	1		offen
+M056	core/slc_garch.cpp	fit_gjr	118	static constexpr auto GJR_MAXIT = 500;	500	Modell	GJR_MAXIT	ja	1		offen
+M057	core/slc_garch.cpp	fit_gjr	119	static constexpr auto GJR_RELTOL = 1e-10;	1e-10	Modell	GJR_RELTOL	ja	1		offen
+M058	core/slc_garch.cpp	fit_gjr	120	static constexpr auto GJR_BESSER_REL = 1e-10;	1e-10	Modell	GJR_BESSER_REL	ja	1		offen
+M059	core/slc_garch.cpp	sl_garch11_fit	121	static constexpr auto GARCH_FIT_N_MIN = 10;	10	Modell	GARCH_FIT_N_MIN	ja	1		offen
+M060	core/slc_garch.cpp	sl_garch11_estimate	122	static constexpr auto GARCH_EST_N_MIN = 2;	2	Modell	GARCH_EST_N_MIN	ja	1		offen
+M061	core/slc_garch.cpp	sl_garch11_estimate	123	static constexpr auto GARCH_SV_MIN = 1e-16;	1e-16	Modell	GARCH_SV_MIN	ja	1		offen
+M062	core/slc_garch.cpp	sl_garch11_estimate	124	static constexpr auto GARCH_OMEGA_KONST = 1e-20;	1e-20	Modell	GARCH_OMEGA_KONST	ja	1		offen
+M063a	core/slc_garch.cpp	sl_garch11_estimate	125	static constexpr auto GARCH_START_ALPHA = 0.08;	0.08	Modell	GARCH_START_ALPHA	ja	1		offen
+M063b	core/slc_garch.cpp	sl_garch11_estimate	126	static constexpr auto GARCH_START_BETA = 0.88;	0.88	Modell	GARCH_START_BETA	ja	1		offen
+M063c	core/slc_garch.cpp	sl_garch11_estimate	127	static constexpr auto GARCH_START_GAMMA = 0.04;	0.04	Modell	GARCH_START_GAMMA	ja	1		offen
+M064	core/slc_garch.cpp	sl_garch11_estimate	128	static constexpr auto GARCH_V0_MIN = 1e-6;	1e-6	Modell	GARCH_V0_MIN	ja	2		offen
+M065	core/slc_garch.cpp	sl_garch11_estimate	129	static constexpr auto GARCH_PERS_MAX = 0.9999;	0.9999	Modell	GARCH_PERS_MAX	ja	1		offen
+M066	core/slc_gpd.cpp	sl_gpd_fit,start_ok	70	#define GPD_XI_LO (-0.999)	(-0.999)	Modell	GPD_XI_LO	ja	3		offen
+M067	core/slc_gpd.cpp	sl_gpd_fit,start_ok	71	#define GPD_XI_HI 10.0	10.0	Modell	GPD_XI_HI	ja	3		offen
+M068	core/slc_gpd.cpp	gpd_fg,gpd_nll_raw	55	static constexpr auto GPD_XI_NULL = 1e-8;	1e-8	Modell	GPD_XI_NULL	ja	2		offen
+M069	core/slc_gpd.cpp	gpd_fg,gpd_nll_raw	54	static constexpr auto GPD_T_KLEIN = 1e-4;	1e-4	Modell	GPD_T_KLEIN	ja	2		offen
+M070	core/slc_gpd.cpp	sl_gpd_nll	56	static constexpr auto GPD_NLL_N_MIN = 1;	1	Modell	GPD_NLL_N_MIN	ja	1		offen
+M071	core/slc_gpd.cpp	pwm_raw	57	static constexpr auto GPD_PWM_VERSATZ = 0.35;	0.35	Modell	GPD_PWM_VERSATZ	ja	1		offen
+M072	core/slc_gpd.cpp	sl_gpd_pwm	58	static constexpr auto GPD_PWM_N_MIN = 2;	2	Modell	GPD_PWM_N_MIN	ja	1		offen
+M073	core/slc_gpd.cpp	gpd_fg	59	static constexpr auto GPD_FG_T_REIHE = 1e-3;	1e-3	Modell	GPD_FG_T_REIHE	ja	1		offen
+M074	core/slc_gpd.cpp	sl_gpd_fit	60	static constexpr auto GPD_FIT_N_MIN = 10;	10	Modell	GPD_FIT_N_MIN	ja	1		offen
+M075	core/slc_gpd.cpp	sl_gpd_fit	61	static constexpr auto GPD_XS_MAX = 1.0;	1.0	Modell	GPD_XS_MAX	ja	2		offen
+M076	core/slc_gpd.cpp	sl_gpd_fit	62	static constexpr auto GPD_XS_MIN = -0.5;	-0.5	Modell	GPD_XS_MIN	ja	2		offen
+M077	core/slc_gpd.cpp	sl_gpd_fit	63	static constexpr auto GPD_SG_MIN = 1e-3;	1e-3	Modell	GPD_SG_MIN	ja	2		offen
+M078	core/slc_gpd.cpp	sl_gpd_fit	64	static constexpr auto GPD_XS_START = 0.1;	0.1	Modell	GPD_XS_START	ja	1		offen
+M079	core/slc_gpd.cpp	sl_gpd_fit	258	lo[0] = -INFINITY; lo[1] = GPD_XI_LO;	-INFINITY	Modell		nein			offen
+M080	core/slc_gpd.cpp	sl_gpd_fit	65	static constexpr auto GPD_MAXIT = 500;	500	Modell	GPD_MAXIT	ja	1		offen
+M081	core/slc_gpd.cpp	sl_gpd_fit	66	static constexpr auto GPD_RELTOL = 1e-12;	1e-12	Modell	GPD_RELTOL	ja	1		offen
+M082	core/slc_gpd.cpp	sl_gpd_fit	67	static constexpr auto GPD_XI_RAND = 1e-6;	1e-6	Modell	GPD_XI_RAND	ja	2		offen
+M084	core/slc_dcc.cpp	chol_small	50	static constexpr auto DCC_CHOL_MIN = 1e-14;	1e-14	Modell	DCC_CHOL_MIN	ja	1		offen
+M085	core/slc_dcc.cpp	dcc_run	51	static constexpr auto DCC_NLL_STRAFE = 1e10;	1e10	Modell	DCC_NLL_STRAFE	ja	1		offen
+M086	core/slc_dcc.cpp	dcc_fg_impl	52	static constexpr auto DCC_LP_MIN = 1e-280;	1e-280	Modell	DCC_LP_MIN	ja	1		offen
+M087	core/slc_dcc.cpp	dcc_fit_impl,dcc_par	53	static constexpr auto DCC_SUMME_MAX = 0.999;	0.999	Modell	DCC_SUMME_MAX	ja	4		offen
+M088	core/slc_dcc.cpp	dcc_fit_impl	54	static constexpr auto DCC_K_MIN = 2;	2	Modell	DCC_K_MIN	ja	1		offen
+M089	core/slc_dcc.cpp	dcc_fit_impl	56	static constexpr auto DCC_START_SUMME = 0.98;	0.98	Modell	DCC_START_SUMME	ja	2		offen
+M090	core/slc_dcc.cpp	dcc_fit_impl	55	static constexpr auto DCC_START_A = 0.03;	0.03	Modell	DCC_START_A	ja	1		offen
+M091	core/slc_dcc.cpp	dcc_fit_from	57	static constexpr auto DCC_MAXIT = 500;	500	Modell	DCC_MAXIT	ja	1		offen
+M092	core/slc_dcc.cpp	dcc_fit_from	58	static constexpr auto DCC_RELTOL = 1e-12;	1e-12	Modell	DCC_RELTOL	ja	1		offen
+M093	core/slc_dcc.cpp	dcc_fit_from	59	static constexpr auto DCC_NM_MAXFEV = 2000;	2000	Modell	DCC_NM_MAXFEV	ja	1		offen
+M094	core/slc_dcc.cpp	dcc_fit_from	60	static constexpr auto DCC_NM_RELTOL = 1e-10;	1e-10	Modell	DCC_NM_RELTOL	ja	1		offen
+M095	core/slc_msgarch.cpp	estep,filter_run,ms_grad_core,ms_loglik	129	#define TWO_PI (2.0 * SLC_PI)	(2.0 * SLC_PI)	Modell	TWO_PI	ja	4		offen
+M096	core/slc_msgarch.cpp	check_ms,sl_msgarch_filter	93	static constexpr auto MS_K_MAX = 1000;	1000	Modell	MS_K_MAX	ja	2		offen
+M097	core/slc_msgarch.cpp	lu_solve_k,sl_markov_stat_exact	94	static constexpr auto MARKOV_PIVOT_MIN = 1e-13;	1e-13	Modell	MARKOV_PIVOT_MIN	ja	2		offen
+M098	core/slc_msgarch.cpp	sl_markov_stat_exact	95	static constexpr auto MARKOV_NEG_TOL = 1e-12;	1e-12	Modell	MARKOV_NEG_TOL	ja	1		offen
+M099	core/slc_msgarch.cpp	sl_msgarch_stat	96	static constexpr auto MS_STAT_IT_MAX = 1000;	1000	Modell	MS_STAT_IT_MAX	ja	1		offen
+M100	core/slc_msgarch.cpp	sl_msgarch_stat	97	static constexpr auto MS_STAT_TOL = 1e-12;	1e-12	Modell	MS_STAT_TOL	ja	1		offen
+M101	core/slc_msgarch.cpp	ms_grad_core	98	static constexpr auto MS_GRAD_IT_MAX = 1000;	1000	Modell	MS_GRAD_IT_MAX	ja	3		offen
+M102	core/slc_msgarch.cpp	ms_phi_inv	100	static constexpr auto MS_PTII_MIN = 0.05;	0.05	Modell	MS_PTII_MIN	ja	2		offen
+M104	core/slc_msgarch.cpp	check_ms	101	static constexpr auto MS_N_MIN = 10;	10	Modell	MS_N_MIN	ja	1		offen
+M105	core/slc_msgarch.cpp	ms_fit_b,sl_msgarch_estimate_mt,sl_msgarch_grad,sl_msgarch_starts	102	static constexpr auto MS_K_MAX_GRAD = 64;	64	Modell	MS_K_MAX_GRAD	ja	4	Code-Kommentar	Gradient
+M106	core/slc_msgarch.cpp	ms_fit_b	103	static constexpr auto MS_MAXIT = 500;	500	Modell	MS_MAXIT	ja	1		offen
+M107	core/slc_msgarch.cpp	ms_fit_b	104	static constexpr auto MS_RELTOL = 1e-10;	1e-10	Modell	MS_RELTOL	ja	1		offen
+M108a	core/slc_msgarch.cpp	fix_P	105	static constexpr auto MS_FIXP_DIAG = 0.9;	0.9	Modell	MS_FIXP_DIAG	ja	1		offen
+M108b	core/slc_msgarch.cpp	fix_P	106	static constexpr auto MS_FIXP_REST = 0.1;	0.1	Modell	MS_FIXP_REST	ja	1		offen
+M109	core/slc_msgarch.cpp	best_start	1114	#define MS_NG_S 3	3	Modell	MS_NG_S	ja	1		offen
+M110	core/slc_msgarch.cpp	best_start	1115	#define MS_NG_G 5	5	Modell	MS_NG_G	ja	1		offen
+M111	core/slc_msgarch.cpp	best_start	1121	static const double gs[MS_NG_S][3] = {{0.05, 0.0, 0.90}, {0.10, 0.0, 0.85}, {0.03, 0.0, 0.95}};	{…}	Modell	gs	ja	1		offen
+M112	core/slc_msgarch.cpp	best_start	1122	static const double gg[MS_NG_G][3] = {{0.03, 0.06, 0.90}, {0.05, 0.10, 0.82}, {0.02, 0.04, 0.94},	{…}	Modell	gg	ja	1		offen
+M113a	core/slc_msgarch.cpp	best_start	107	static constexpr auto MS_P99_DIAG = 0.99;	0.99	Modell	MS_P99_DIAG	ja	1		offen
+M113b	core/slc_msgarch.cpp	best_start	108	static constexpr auto MS_P99_REST = 0.01;	0.01	Modell	MS_P99_REST	ja	1		offen
+M114	core/slc_msgarch.cpp	sl_roll_mean	109	static constexpr auto ROLLMEAN_NEUAUFBAU = 4096;	4096	Modell	ROLLMEAN_NEUAUFBAU	ja	1		offen
+M115	core/slc_msgarch.cpp	hmm_em_core	111	static constexpr auto HMM_A_DIAG = 0.9;	0.9	Modell	HMM_A_DIAG	ja	1		offen
+M116	core/slc_msgarch.cpp	sl_hmm_em_univ	112	static constexpr auto HMM_K_MAX = 64;	64	Modell	HMM_K_MAX	ja	1		offen
+M117	core/slc_msgarch.cpp	sl_msgarch_starts	113	static constexpr auto MS_RANG_FENSTER = 21;	21	Modell	MS_RANG_FENSTER	ja	1		offen
+M118a	core/slc_msgarch.cpp	sl_msgarch_starts	114	static constexpr auto MS_RIDGE_ABS = 1e-10;	1e-10	Modell	MS_RIDGE_ABS	ja	1		offen
+M118b	core/slc_msgarch.cpp	sl_msgarch_starts	115	static constexpr auto MS_RIDGE_REL = 1e-6;	1e-6	Modell	MS_RIDGE_REL	ja	1		offen
+M119	core/slc_msgarch.cpp	sl_msgarch_starts	116	static constexpr auto MS_EM_MAXIT = 300;	300	Modell	MS_EM_MAXIT	ja	1		offen
+M120	core/slc_msgarch.cpp	sl_msgarch_starts	117	static constexpr auto MS_EM_TOL = 1e-7;	1e-7	Modell	MS_EM_TOL	ja	1		offen
+M121	core/slc_msgarch.cpp	sl_msgarch_starts	118	static constexpr auto MS_VOL_FENSTER = 21;	21	Modell	MS_VOL_FENSTER	ja	1		offen
+M122	core/slc_msgarch.cpp	sl_msgarch_starts	119	static constexpr auto MS_TH_VERSATZ = 1e-10;	1e-10	Modell	MS_TH_VERSATZ	ja	1		offen
+M123	core/slc_msgarch.cpp	sl_msgarch_starts	120	static constexpr auto MS_TRANS_GLAETT = 0.1;	0.1	Modell	MS_TRANS_GLAETT	ja	1		offen
+M124	core/slc_msgarch.cpp	sl_msgarch_starts	121	static constexpr auto MS_S2_N_MIN = 30;	30	Modell	MS_S2_N_MIN	ja	1		offen
+M125	core/slc_msgarch.cpp	ms_fit_rule,sl_msgarch_estimate_mt	122	static constexpr auto MS_PERSISTENZ_MIN = 0.5;	0.5	Modell	MS_PERSISTENZ_MIN	ja	5		offen
+M127a	core/slc_msgarch.cpp	sl_msgarch_estimate_mt	123	static constexpr auto MS_O3_FAKTOR_2 = 0.7;	0.7	Modell	MS_O3_FAKTOR_2	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
+M127b	core/slc_msgarch.cpp	sl_msgarch_estimate_mt	124	static constexpr auto MS_O3_FAKTOR_3 = 1.4;	1.4	Modell	MS_O3_FAKTOR_3	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
+M127c	core/slc_msgarch.cpp	sl_msgarch_estimate_mt	125	static constexpr auto MS_ZWILLING_BLEIBEN = 0.9;	0.9	Modell	MS_ZWILLING_BLEIBEN	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
+M127d	core/slc_msgarch.cpp	sl_msgarch_estimate_mt	126	static constexpr auto MS_ZWILLING_WECHSEL = 0.1;	0.1	Modell	MS_ZWILLING_WECHSEL	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
+M128	core/slc_msgarch.cpp	sl_msgarch_estimate_mt	127	static constexpr auto MS_BESSER_REL = 1e-10;	1e-10	Modell	MS_BESSER_REL	ja	1		offen
+M129	core/slc_models.h		260	#define SL_MSGARCH_MAXSTART 20	20	Modell	SL_MSGARCH_MAXSTART	ja	0	Code-Kommentar	bis 1.0.0 12
+E001	core/engine_core_impl.h	rest_floor,sell_count	921	static constexpr double REST_REL = 1e-12;	1e-12	Engine	REST_REL	ja	2		offen
+E003	core/engine_core_impl.h	sig_true	82	static constexpr auto ENG_SIGNAL_WAHR = 1.0;	1.0	Engine	ENG_SIGNAL_WAHR	ja	1		offen
+E005	core/engine_core_impl.h	sell_count	83	static constexpr auto ENG_STUECK_MIN = 1;	1	Engine	ENG_STUECK_MIN	ja	2		offen
+E006	core/engine_core_impl.h	pay_group,sell_count_net	84	static constexpr auto ENG_STUECK_TOL = 1e-9;	1e-9	Engine	ENG_STUECK_TOL	ja	2		offen
+E007	core/engine_core_impl.h	day_custody,day_pending,day_rebalance,pay_cash_others,pay_group,pay_group_needed,pay_one,pay_tax_cash,settle_p23	85	static constexpr auto ZAHL_MIN = 0.005;	0.005	Engine	ZAHL_MIN	ja	14	Code-Kommentar; Entscheidung (Mindestgebühr)	seit 1.6.5: kein "0.00 EUR"; 0,005 EUR bleibt, als benannte Konstante
+E008	core/engine_core_impl.h	pay_one	86	static constexpr auto ENG_ZAHLUNG_RUNDEN_MAX = 10;	10	Engine	ENG_ZAHLUNG_RUNDEN_MAX	ja	1		offen
+E010	core/engine_core_impl.h	pay_one	87	static constexpr auto ENG_BRUCH_MIN = 1e-6;	1e-6	Engine	ENG_BRUCH_MIN	ja	1		offen
+E011	core/engine_core_impl.h	pay_one	88	static constexpr auto ENG_STUECK_MIN_GANZ = 1.0;	1.0	Engine	ENG_STUECK_MIN_GANZ	ja	1		offen
+E015	core/engine_core_impl.h	pay_tax_tail	89	static constexpr auto ENG_STEUER_REST_TOL = 1e-6;	1e-6	Engine	ENG_STEUER_REST_TOL	ja	3		offen
+E018	core/engine_core_impl.h	pay_vp,settle_vp	90	static constexpr auto ENG_VP_TOL = 1e-9;	1e-9	Engine	ENG_VP_TOL	ja	4		offen
+E021	core/engine_core_impl.h	tariff_book,year_change	91	static constexpr auto ENG_STEUER_NULL = 1e-9;	1e-9	Engine	ENG_STEUER_NULL	ja	2		offen
+E023	core/engine_core_impl.h	day_split	92	static constexpr auto ENG_SPLIT_TOL = 1e-9;	1e-9	Engine	ENG_SPLIT_TOL	ja	2		offen
+E027	core/engine_core_impl.h	harvest_group	93	static constexpr auto ENG_HV_RAUM_MIN = 0.01;	0.01	Engine	ENG_HV_RAUM_MIN	ja	1		offen
+E028	core/engine_core_impl.h	harvest_group	94	static constexpr auto ENG_HV_LOT_MIN = 1e-9;	1e-9	Engine	ENG_HV_LOT_MIN	ja	1		offen
+E029	core/engine_core_impl.h	harvest_group	95	static constexpr auto ENG_HV_LOT_REL = 1e-6;	1e-6	Engine	ENG_HV_LOT_REL	ja	1		offen
+E030	core/engine_core_impl.h	harvest_count	96	static constexpr auto ENG_HV_IT_MAX = 60;	60	Engine	ENG_HV_IT_MAX	ja	1		offen
+E031	core/engine_core_impl.h	harvest_count	97	static constexpr auto ENG_HV_TOL_REL = 1e-10;	1e-10	Engine	ENG_HV_TOL_REL	ja	1		offen
+E033	core/engine_core_impl.h	day_custody	98	static constexpr auto ENG_DEPOT_REST_TOL = 1e-6;	1e-6	Engine	ENG_DEPOT_REST_TOL	ja	2		offen
+E035	core/prepare_core_impl.h	dates_flags,day_info,fl_day	55	static constexpr auto PREP_TAG_MAX = 1e9;	1e9	Engine	PREP_TAG_MAX	ja	4		offen
+R001	core/engine_core_impl.h	perform_buy	1447	double tc = fractions ? q0 : std::floor(q0);	std::floor	Rundung		nein			offen
+R002	core/engine_core_impl.h	perform_buy	1454	tc = fractions ? q1 : std::floor(q1);	std::floor	Rundung		nein			offen
+R003	core/engine_core_impl.h	sell_count	1795	double tl = std::floor(sell), tu = std::ceil(sell);	std::floor	Rundung		nein		Code-Kommentar	ganze Stuecke: die naehere ganze Zahl (wie bis 1.6.5, jetzt um die genaue Loesung)
+R004	core/engine_core_impl.h	sell_count	1795	double tl = std::floor(sell), tu = std::ceil(sell);	std::ceil	Rundung		nein		Code-Kommentar	ganze Stuecke: die naehere ganze Zahl (wie bis 1.6.5, jetzt um die genaue Loesung)
+R005	core/engine_core_impl.h	sell_count_net	1827	cnt = simlev_min2(st[a].count, std::ceil(cnt - ENG_STUECK_TOL));	std::ceil	Rundung		nein			offen
+R006	core/engine_core_impl.h	day_split	2527	const double frac = cnt - std::floor(cnt + ENG_SPLIT_TOL);	std::floor	Rundung		nein			offen
+R007	core/engine_core_impl.h	harvest_count	2997	if (!fractions) n_ = std::floor(n_);	std::floor	Rundung		nein			offen
+X001	core/engine_core_impl.h	setup	81	static constexpr auto ENG_JAHR_MAX = 1000000;	1000000	Kern	ENG_JAHR_MAX	ja	2	Code-Kommentar	seit 1.6.4 (stopp_year + 1 lief ueber)
+X002	core/evaluate_core_impl.h	xirr	63	static constexpr auto XIRR_GITTER_N = 80;	80	Kern	XIRR_GITTER_N	ja	2		offen
+X003	core/indicator_core_impl.h	tage_pruefen	63	static constexpr auto IND_TAG_MAX = 1e8;	1e8	Kern	IND_TAG_MAX	ja	1		offen
+X004	core/indicator_ehlers.h	ind_frama	91	static constexpr auto FRAMA_ALPHA_MIN = 0.01;	0.01	Kern	FRAMA_ALPHA_MIN	ja	2		offen
+X005	core/indicator_ehlers.h	schritt	92	static constexpr auto EHL_PERIODE_ANSTIEG_MAX = 1.5;	1.5	Kern	EHL_PERIODE_ANSTIEG_MAX	ja	2		offen
+X006	core/indicator_ehlers.h	schritt	93	static constexpr auto EHL_PERIODE_ABFALL_MIN = 0.67;	0.67	Kern	EHL_PERIODE_ABFALL_MIN	ja	2		offen
+X007	core/indicator_ehlers.h	schritt	94	static constexpr auto EHL_PERIODE_MIN = 6.0;	6.0	Kern	EHL_PERIODE_MIN	ja	2		offen
+X008	core/indicator_ehlers.h	schritt	95	static constexpr auto EHL_PERIODE_MAX = 50.0;	50.0	Kern	EHL_PERIODE_MAX	ja	2		offen
+X009	core/indicator_ehlers.h	ind_hilbert_familie	96	static constexpr auto EHL_DCP_MAX = 50;	50	Kern	EHL_DCP_MAX	ja	2		offen
+X010	core/indicator_ehlers.h	ind_hilbert_familie	97	static constexpr auto EHL_PHASE_WRAP = 315.0;	315.0	Kern	EHL_PHASE_WRAP	ja	1		offen
+X011	core/indicator_ehlers.h	ind_hilbert_familie	98	static constexpr auto EHL_TREND_TAGE_ANTEIL = 0.5;	0.5	Kern	EHL_TREND_TAGE_ANTEIL	ja	1		offen
+X012	core/indicator_ehlers.h	ind_hilbert_familie	99	static constexpr auto EHL_TREND_PHASE_OBEN = 1.5;	1.5	Kern	EHL_TREND_PHASE_OBEN	ja	1		offen
+X013	core/indicator_ehlers.h	ind_hilbert_familie	100	static constexpr auto EHL_TREND_PHASE_UNTEN = 0.67;	0.67	Kern	EHL_TREND_PHASE_UNTEN	ja	1		offen
+X014	core/indicator_ehlers.h	ind_hilbert_familie	101	static constexpr auto EHL_TREND_ABSTAND = 0.015;	0.015	Kern	EHL_TREND_ABSTAND	ja	1		offen
+X015	core/indicator_ehlers.h	ind_ehl_regeln	102	static constexpr auto EHL_BANDBREITE_FAKTOR = 8.0;	8.0	Kern	EHL_BANDBREITE_FAKTOR	ja	1		offen
+X016	core/indicator_persist.h	ind_persistence	66	static constexpr auto IND_PERS_EPS_FAKTOR = 16.0;	16.0	Kern	IND_PERS_EPS_FAKTOR	ja	1		offen
+X017	core/indicator_persist.h	ind_turbulence	67	static constexpr auto IND_TURB_NEUAUFBAU = 4096;	4096	Kern	IND_TURB_NEUAUFBAU	ja	1		offen
+X018	core/indicator_persist.h	ind_turbulence	68	static constexpr auto IND_TURB_PIVOT_MIN = 1e-6;	1e-6	Kern	IND_TURB_PIVOT_MIN	ja	1	Code-Kommentar	fast kollinear: QR (seit 1.6.6)
+X019	core/indicator_roll.h	ind_roll_sum	40	static constexpr auto IND_ROLL_NEUAUFBAU = 4096;	4096	Kern	IND_ROLL_NEUAUFBAU	ja	1		offen
+X020	core/indicator_roll.h	ind_roll_sum	41	static constexpr auto IND_ROLL_NEUAUFBAU_REST = 4095;	4095	Kern	IND_ROLL_NEUAUFBAU_REST	ja	1		offen
+X021	core/indicator_signal.h	rot_vol	34	static constexpr auto ROT_VOL_MIN = 1e-12;	1e-12	Kern	ROT_VOL_MIN	ja	2	Code-Kommentar	R sqrt(pmax(m, 1e-12)): NA bleibt
+X022	core/indicator_stat.h	ind_sort_grenze	52	static constexpr auto IND_SORT_GRENZE_3 = 2048;	2048	Kern	IND_SORT_GRENZE_3	ja	1		offen
+X023	core/indicator_stat.h	ind_sort_grenze	53	static constexpr auto IND_SORT_GRENZE_4 = 64;	64	Kern	IND_SORT_GRENZE_4	ja	1		offen
+X024	core/indicator_stat.h	ind_sort_grenze	54	static constexpr auto IND_SORT_GRENZE_SONST = 512;	512	Kern	IND_SORT_GRENZE_SONST	ja	1		offen
+X025	core/indicator_stat.h	ind_regression	55	static constexpr auto IND_REG_EPS_FAKTOR = 16.0;	16.0	Kern	IND_REG_EPS_FAKTOR	ja	1		offen
+X026	core/research_core_impl.h	qp_gi_core	114	#define QPGI_S_MIN_REL (1e-13)	(1e-13)	Kern	QPGI_S_MIN_REL	ja	1		offen
+X027	core/research_core_impl.h	qp_gi_core	117	#define QPGI_ZN_MIN_REL (1e-12)	(1e-12)	Kern	QPGI_ZN_MIN_REL	ja	1		offen
+X028	core/research_core_impl.h	qp_box_simplex_p	118	#define QPBS_L_MIN (1e-12)	(1e-12)	Kern	QPBS_L_MIN	ja	2	Code-Kommentar	wie max(values, 1e-12) (NaN bleibt)
+X029	core/research_core_impl.h	softplus	120	#define SOFTPLUS_LINEAR_AB 30.0	30.0	Kern	SOFTPLUS_LINEAR_AB	ja	1		offen
+X030	core/research_core_impl.h	refactor	121	#define LP_PIVOT_MIN (1e-13)	(1e-13)	Kern	LP_PIVOT_MIN	ja	1		offen
+X031	core/research_core_impl.h	solve	122	#define LP_REFAKTOR_TAKT 50	50	Kern	LP_REFAKTOR_TAKT	ja	1		offen
+X032	core/research_core_impl.h	solve	123	#define LP_DJ_TOL (1e-12)	(1e-12)	Kern	LP_DJ_TOL	ja	3		offen
+X033	core/research_core_impl.h	solve	124	#define LP_STALL_TOL (1e-14)	(1e-14)	Kern	LP_STALL_TOL	ja	1		offen
+X034	core/research_core_impl.h	cvar_cdar_lp	125	#define CVAR_LP_RUNDEN_MAX 1000	1000	Kern	CVAR_LP_RUNDEN_MAX	ja	1		offen
+X035	core/research_core_impl.h	cvar_cdar_lp	126	#define CVAR_LP_SCHNITT_TOL (1e-12)	(1e-12)	Kern	CVAR_LP_SCHNITT_TOL	ja	1		offen
+X036	core/research_core_impl.h	cvar_cdar_lp	127	#define CVAR_K_RUNDUNG_TOL (1e-12)	(1e-12)	Kern	CVAR_K_RUNDUNG_TOL	ja	1		offen
+X037	core/research_core_impl.h	cvar_cdar_lp	128	#define CVAR_LP_ZIEL_TOL (1e-9)	(1e-9)	Kern	CVAR_LP_ZIEL_TOL	ja	1		offen
+X038	core/research_core_impl.h	min_cvar_p	129	#define MINCVAR_LS_MAX 60	60	Kern	MINCVAR_LS_MAX	ja	1		offen
+X039	core/research_core_impl.h	min_cvar_p	130	#define MINCVAR_LS_TOL (1e-15)	(1e-15)	Kern	MINCVAR_LS_TOL	ja	1		offen
+X040	core/research_core_impl.h	min_cvar_p	131	#define MINCVAR_DMAX_TOL (1e-9)	(1e-9)	Kern	MINCVAR_DMAX_TOL	ja	1		offen
+X041	core/research_core_impl.h	min_cdar_p	132	#define MINCDAR_GN_MIN (1e-12)	(1e-12)	Kern	MINCDAR_GN_MIN	ja	1		offen
+X042	core/research_core_impl.h	frontier,opt_qp	133	#define QP_IT_MAX 20000	20000	Kern	QP_IT_MAX	ja	2		offen
+X043	core/research_core_impl.h	opt_best_sharpe	134	#define SHARPE_GITTER_N 30	30	Kern	SHARPE_GITTER_N	ja	2		offen
+X044	core/research_core_impl.h	opt_best_sharpe	135	#define SHARPE_QP_TOL (1e-10)	(1e-10)	Kern	SHARPE_QP_TOL	ja	2		offen
+X045	core/research_core_impl.h	opt_best_sharpe	136	#define SHARPE_SKALA_MAX 1e12	1e12	Kern	SHARPE_SKALA_MAX	ja	1		offen
+X046	core/research_core_impl.h	opt_best_sharpe	137	#define SHARPE_SKALA_MIN (1e-12)	(1e-12)	Kern	SHARPE_SKALA_MIN	ja	1		offen
+X047	core/research_core_impl.h	opt_best_sharpe	138	#define SHARPE_QP_TOL_FEIN (1e-11)	(1e-11)	Kern	SHARPE_QP_TOL_FEIN	ja	4		offen
+X048	core/research_core_impl.h	opt_best_sharpe	139	#define SHARPE_GOLD_IT_MAX 25	25	Kern	SHARPE_GOLD_IT_MAX	ja	1		offen
+X049	core/research_core_impl.h	opt_weights	140	#define OPTW_QP_TOL (1e-12)	(1e-12)	Kern	OPTW_QP_TOL	ja	2		offen
+X050	core/research_core_impl.h	opt_weights	141	#define OPTW_CVAR_IT_MAX 2000	2000	Kern	OPTW_CVAR_IT_MAX	ja	1		offen
+X051	core/research_core_impl.h	opt_weights	142	#define OPTW_NULL_TOL (1e-12)	(1e-12)	Kern	OPTW_NULL_TOL	ja	1		offen
+X052	core/research_core_impl.h	frontier	143	#define FRONTIER_QP_TOL (1e-12)	(1e-12)	Kern	FRONTIER_QP_TOL	ja	1		offen
+X053	core/research_core_impl.h	invert_small,solve_general,solve_spd	144	#define PIVOT_MIN_ABS (1e-300)	(1e-300)	Kern	PIVOT_MIN_ABS	ja	3		offen
+X054	core/research_core_impl.h	qr_pick	145	#define QRPICK_N0_MIN (1e-300)	(1e-300)	Kern	QRPICK_N0_MIN	ja	1		offen
+X055	core/research_core_impl.h	qr_pick	146	#define QRPICK_REST_REL (1e-10)	(1e-10)	Kern	QRPICK_REST_REL	ja	1		offen
+X056	core/research_core_impl.h	qr_subgrad_lp	147	#define QRLP_FTOL_REL (1e-9)	(1e-9)	Kern	QRLP_FTOL_REL	ja	1		offen
+X057	core/research_core_impl.h	qr_subgrad_lp	148	#define QRLP_S_MIN (1e-300)	(1e-300)	Kern	QRLP_S_MIN	ja	1		offen
+X058	core/research_core_impl.h	qr_subgrad_lp	149	#define QRLP_STALL_REL (1e-12)	(1e-12)	Kern	QRLP_STALL_REL	ja	1		offen
+X059	core/research_core_impl.h	qr_subgrad_lp	150	#define QRLP_GEWINN_MIN (1e-11)	(1e-11)	Kern	QRLP_GEWINN_MIN	ja	1		offen
+X060	core/research_core_impl.h	qr_polish	151	#define QRPOL_NULLRES_REL (1e-12)	(1e-12)	Kern	QRPOL_NULLRES_REL	ja	1	Code-Kommentar	weiteres Nullresiduum
+X061	core/research_core_impl.h	qr_polish	152	#define QRPOL_LAMBDA_TOL (1e-9)	(1e-9)	Kern	QRPOL_LAMBDA_TOL	ja	2		offen
+X062	core/research_core_impl.h	qr_exchange	153	#define QREX_FORTSCHRITT_REL (1e-12)	(1e-12)	Kern	QREX_FORTSCHRITT_REL	ja	1	Code-Kommentar	kein Fortschritt (Rundung)
+X063	core/research_core_impl.h	quantile_reg_p	154	#define QREG_TOL_MIN_ANFANG (1e-7)	(1e-7)	Kern	QREG_TOL_MIN_ANFANG	ja	1		offen
+X064	core/research_core_impl.h	quantile_reg_p	155	#define QREG_PRUEF_REST 24	24	Kern	QREG_PRUEF_REST	ja	1	Code-Kommentar	unterwegs: Ecke schon nachweislich optimal?
+X065	core/research_core_impl.h	quantile_reg_p	156	#define QREG_PRUEF_TAKT 25	25	Kern	QREG_PRUEF_TAKT	ja	1	Code-Kommentar	unterwegs: Ecke schon nachweislich optimal?
+X066	core/research_core_impl.h	goal_dp	157	#define GOAL_GLEICH_TOL (1e-9)	(1e-9)	Kern	GOAL_GLEICH_TOL	ja	1		offen
+X067	core/research_core_impl.h	near_eq	158	#define NEAR_EQ_TOL (1e-12)	(1e-12)	Kern	NEAR_EQ_TOL	ja	1		offen
+X068	core/research_core_impl.h	pbo_cscv	159	#define PBO_BLOCK_N 2000	2000	Kern	PBO_BLOCK_N	ja	1		offen
+X069	core/research_core_impl.h	tail_logp	160	#define TAIL_INT_SCHRITTE_MAX 200000	200000	Kern	TAIL_INT_SCHRITTE_MAX	ja	1		offen
+X070	core/research_core_impl.h	tail_logp	161	#define TAIL_INT_ABBRUCH_LOG (-60)	(-60)	Kern	TAIL_INT_ABBRUCH_LOG	ja	1		offen
+X071	core/research_core_impl.h	tail_logp_inv	162	#define TAIL_INV_IT_MAX 200	200	Kern	TAIL_INV_IT_MAX	ja	1		offen
+X072	core/research_core_impl.h	tail_logp_inv	163	#define TAIL_INV_TOL (1e-15)	(1e-15)	Kern	TAIL_INV_TOL	ja	1		offen
+X073	core/research_core_impl.h	spa_kernel_var	164	#define SPA_GEWICHT_MIN (1e-17)	(1e-17)	Kern	SPA_GEWICHT_MIN	ja	1		offen
+X074	core/research_core_impl.h	rv_psr	165	#define PSR_NENNER_MIN (1e-12)	(1e-12)	Kern	PSR_NENNER_MIN	ja	2		offen
+X075	core/research_core_impl.h	rv_haircut	166	#define HAIRCUT_P_MIN (1e-290)	(1e-290)	Kern	HAIRCUT_P_MIN	ja	2		offen
+X076	core/research_core_impl.h	boot_block_std	167	#define BOOT_BLOCK_MIN 2.0	2.0	Kern	BOOT_BLOCK_MIN	ja	2		offen
+X077	core/research_core_impl.h	reality_check	168	#define RC_OMEGA_MIN (1e-12)	(1e-12)	Kern	RC_OMEGA_MIN	ja	2		offen
+X078	core/research_core_impl.h	covar_qreg,tail_reg_boot	169	#define QREG_SD_MIN (1e-12)	(1e-12)	Kern	QREG_SD_MIN	ja	4		offen
+X079	core/research_core_impl.h	covar_qreg,tail_reg_boot	170	#define QREG_FIT_IT_MAX 2000	2000	Kern	QREG_FIT_IT_MAX	ja	2		offen
+X080	core/research_core_impl.h	covar_qreg,tail_reg_boot	171	#define QREG_FIT_TOL (1e-10)	(1e-10)	Kern	QREG_FIT_TOL	ja	2		offen
+X081	core/research_core_impl.h	rv_pw_block	172	#define PW_N_MIN 20	20	Kern	PW_N_MIN	ja	1		offen
+X082	core/research_core_impl.h	rv_pw_block	173	#define PW_KN_MIN 5.0	5.0	Kern	PW_KN_MIN	ja	1		offen
+X083	core/research_core_impl.h	rv_pw_block	174	#define PW_M_FAKTOR 2.0	2.0	Kern	PW_M_FAKTOR	ja	1		offen
+X084	core/research_core_impl.h	rv_pw_block	175	#define PW_KERN_FLACH 0.5	0.5	Kern	PW_KERN_FLACH	ja	1		offen
+X085	core/research_core_impl.h	goal_grid	176	#define GOAL_WMIN_MIN (1e-6)	(1e-6)	Kern	GOAL_WMIN_MIN	ja	2		offen
+X086	core/research_core_impl.h	goal_grid	177	#define GOAL_WMIN_TEILER 1000	1000	Kern	GOAL_WMIN_TEILER	ja	2		offen
+X087	core/research_core_impl.h	goal_grid	178	#define GOAL_DOPPEL_REL (1e-12)	(1e-12)	Kern	GOAL_DOPPEL_REL	ja	1		offen
+X088	core/research_core_impl.h	goal_grid	179	#define GOAL_R_MIN (1e-300)	(1e-300)	Kern	GOAL_R_MIN	ja	2		offen
+X089	core/research_core_impl.h	covar_qreg	181	#define RC_LSFIT_TOL (1e-7)	(1e-7)	Kern	RC_LSFIT_TOL	ja	2		offen
+X090	core/research_core_impl.h	rv_dep_rollcor	182	#define ROLLCOR_P_MIN (1e-300)	(1e-300)	Kern	ROLLCOR_P_MIN	ja	3		offen
+X091	core/research_core_impl.h	wf_windows	183	#define WF_IS_N_MIN 20	20	Kern	WF_IS_N_MIN	ja	1		offen
+X092	core/research_core_impl.h	rv_dash_betrag	184	#define DASH_EINHEIT_MIO 1e6	1e6	Kern	DASH_EINHEIT_MIO	ja	4		offen
+X093	core/research_core_impl.h	rv_dash_betrag	185	#define DASH_EINHEIT_TSD 1e3	1e3	Kern	DASH_EINHEIT_TSD	ja	3		offen
+X094	core/research_core_impl.h	rv_dash_betrag	186	#define DASH_RUND_TOL (1e-8)	(1e-8)	Kern	DASH_RUND_TOL	ja	1		offen
+X095	core/research_core_impl.h	rv_dash_betrag	187	#define DASH_TSD_GANZ 1000	1000	Kern	DASH_TSD_GANZ	ja	2		offen
+X096	core/research_core_impl.h	rv_dep	191	#define DEP_S_MIN (1e-12)	(1e-12)	Kern	DEP_S_MIN	ja	2		offen
+X097	core/research_core_impl.h	rv_tsp	192	#define TSP_FENSTER_FAKTOR 20	20	Kern	TSP_FENSTER_FAKTOR	ja	1		offen
+X098	core/research_core_impl.h	rv_svix_pretty	193	#define SVIX_PRETTY_HOCH 1.5	1.5	Kern	SVIX_PRETTY_HOCH	ja	2		offen
+X099	core/research_core_impl.h	rv_svix_pretty	194	#define SVIX_PRETTY_U5 0.5	0.5	Kern	SVIX_PRETTY_U5	ja	1		offen
+X100	core/research_core_impl.h	rv_svix_pretty	195	#define SVIX_PRETTY_ZELLE_MAX 10	10	Kern	SVIX_PRETTY_ZELLE_MAX	ja	2		offen
+X101	core/simlev_cabi.cpp	simlev_c_wd_lots	77	static constexpr auto CABI_LOTS_MAX = 1000000000;	1000000000	Kern	CABI_LOTS_MAX	ja	1		offen
+X102	core/slc_ana.cpp	sl_ana_polyfit	17	static constexpr auto ANA_LSFIT_TOL = 1e-7;	1e-7	Kern	ANA_LSFIT_TOL	ja	1		offen
+X103	core/slc_backcast.cpp	sl_backcast_fit	76	static constexpr auto BC_OPT_MAXIT = 100;	100	Kern	BC_OPT_MAXIT	ja	1		offen
+X104	core/slc_backcast.cpp	sl_backcast_fit	77	static constexpr auto BC_RAND_REL = 1e-6;	1e-6	Kern	BC_RAND_REL	ja	2		offen
+X105	core/slc_backcast.cpp	sl_backcast_lag	78	static constexpr auto BC_LAG_N_MIN = 30;	30	Kern	BC_LAG_N_MIN	ja	1		offen
+X106	core/slc_bst.cpp	fit_tail_	30	static constexpr auto BST_TAIL_N = 30;	30	Kern	BST_TAIL_N	ja	1	Antwort des Nutzers (evt bei kurzen Reihen); McNeil, Frey (2000)	Stufe GPD-ML ab 30 Überschreitungen (Hilfe nennt die Stufen 30/20/5)
+X107	core/slc_bst.cpp	fit_tail_	31	static constexpr auto BST_TAIL_N_MIN = 20;	20	Kern	BST_TAIL_N_MIN	ja	1	Antwort des Nutzers (evt bei kurzen Reihen)	Stufe Momente ab 20 Überschreitungen (Hilfe nennt die Stufen 30/20/5)
+X108	core/slc_bst.cpp	lsfit_coef	33	static constexpr auto BST_LSFIT_TOL = 1e-7;	1e-7	Kern	BST_LSFIT_TOL	ja	1		offen
+X109	core/slc_bst.cpp	logit_coef	34	static constexpr auto BST_LOGIT_MAXIT = 25;	25	Kern	BST_LOGIT_MAXIT	ja	1		offen
+X110	core/slc_bst.cpp	logit_coef	35	static constexpr auto BST_LOGIT_TOL = 1e-8;	1e-8	Kern	BST_LOGIT_TOL	ja	1		offen
+X111	core/slc_bst.cpp	sl_bst_ms_info	36	static constexpr auto BST_POOL_N_MIN = 10;	10	Kern	BST_POOL_N_MIN	ja	5		offen
+X112	core/slc_bst.cpp	sl_bst_ms_info	37	static constexpr auto BST_AR_N_MIN = 30;	30	Kern	BST_AR_N_MIN	ja	1		offen
+X113	core/slc_bst.cpp	sl_bst_ms_info	38	static constexpr auto BST_UEBERGANG_N_MIN = 50;	50	Kern	BST_UEBERGANG_N_MIN	ja	1		offen
+X114	core/slc_chk.cpp	sl_series_scan	23	static constexpr auto CHK_SPRUNG_NAEHE = 0.02;	0.02	Kern	CHK_SPRUNG_NAEHE	ja	1		offen
+X115	core/slc_cop.cpp	log_omg_	77	static constexpr auto COP_OMG_LOG_GRENZE = 40;	40	Kern	COP_OMG_LOG_GRENZE	ja	1		offen
+X116	core/slc_cop.cpp	hinv_frank_,nll_,pt_frank_,sl_cop_loglik	78	static constexpr auto COP_FRANK_NULL = 1e-8;	1e-8	Kern	COP_FRANK_NULL	ja	4		offen
+X117	core/slc_cop.cpp	t_c0_	79	static constexpr auto COP_NU_DIREKT = 64;	64	Kern	COP_NU_DIREKT	ja	1		offen
+X118	core/slc_cop.cpp	gl_nodes_	80	static constexpr auto GL_IT_MAX = 100;	100	Kern	GL_IT_MAX	ja	1		offen
+X119	core/slc_cop.cpp	gl_nodes_	81	static constexpr auto GL_TOL = 1e-16;	1e-16	Kern	GL_TOL	ja	1		offen
+X120	core/slc_cop.cpp	quad_rec_	82	static constexpr auto QUAD_NEV_MAX = 200000;	200000	Kern	QUAD_NEV_MAX	ja	1		offen
+X121	core/slc_cop.cpp	quad_rec_	83	static constexpr auto QUAD_TIEFE_MAX = 30;	30	Kern	QUAD_TIEFE_MAX	ja	1		offen
+X122	core/slc_cop.cpp	q_joe_	84	static constexpr auto COP_JOE_REIHE = 1e-8;	1e-8	Kern	COP_JOE_REIHE	ja	1		offen
+X123	core/slc_cop.cpp	tau0_	85	static constexpr auto COP_TAU_NULL = 1e-8;	1e-8	Kern	COP_TAU_NULL	ja	1		offen
+X124	core/slc_cop.cpp	tau0_	86	static constexpr auto COP_TAU_REIHE = 0.05;	0.05	Kern	COP_TAU_REIHE	ja	1		offen
+X125	core/slc_cop.cpp	sl_cop_fit	87	static constexpr auto COP_T_NU_ZEIGEN = 500;	500	Kern	COP_T_NU_ZEIGEN	ja	2	Code-Kommentar	Güte an den gezeigten Parametern (rho, 500)
+X126	core/slc_cop.cpp	sl_cop_fit	88	static constexpr auto COP_FIT1_TOL = 1e-10;	1e-10	Kern	COP_FIT1_TOL	ja	1		offen
+X127	core/slc_da.cpp	sl_da_rf	22	static constexpr auto DA_RF_MIN = 1e-9;	1e-9	Kern	DA_RF_MIN	ja	2		offen
+X128	core/slc_da.cpp	sl_da_cor	23	static constexpr auto DA_COR_N_MIN = 30;	30	Kern	DA_COR_N_MIN	ja	1		offen
+X129	core/slc_dep.cpp	regime_cor	20	static constexpr auto DEP_REGIME_N_MIN = 10;	10	Kern	DEP_REGIME_N_MIN	ja	1		offen
+X130	core/slc_dep.cpp	sl_dep_cond_stats	21	static constexpr auto DEP_COND_N_MIN = 10;	10	Kern	DEP_COND_N_MIN	ja	2		offen
+X131	core/slc_dep.cpp	sl_dep_cond_stats	22	static constexpr auto DEP_COND_N_MIN2 = 20;	20	Kern	DEP_COND_N_MIN2	ja	1		offen
+X132	core/slc_dep.cpp	sl_dep_basis	23	static constexpr auto DEP_FENSTER_MIN = 10;	10	Kern	DEP_FENSTER_MIN	ja	1		offen
+X133	core/slc_dep.cpp	sl_dep_pair_stats	24	static constexpr auto DEP_PAAR_N_MIN = 20;	20	Kern	DEP_PAAR_N_MIN	ja	1		offen
+X134	core/slc_dep.cpp	sl_dep_dcc	25	static constexpr auto DEP_DCC_EIG_MIN = 1e-8;	1e-8	Kern	DEP_DCC_EIG_MIN	ja	1		offen
+X135	core/slc_idx.cpp	bond_tag_	26	static constexpr auto IDX_BOND_REIHE = 0.05;	0.05	Kern	IDX_BOND_REIHE	ja	1		offen
+X136	core/slc_idx.cpp	bond_tag_	27	static constexpr auto IDX_BOND_REIHE_N = 15;	15	Kern	IDX_BOND_REIHE_N	ja	1		offen
+X137	core/slc_kal.cpp	sl_kal_add_months,sl_kal_period_last,sl_kal_pfadtage,sl_kal_raster	24	static constexpr auto KAL_TAG_MAX = 1e15;	1e15	Kern	KAL_TAG_MAX	ja	9		offen
+X138	core/slc_kal.cpp	sl_kal_seq_month	25	static constexpr auto KAL_SCHRITT_MAX = 1000000000000LL;	1000000000000LL	Kern	KAL_SCHRITT_MAX	ja	2		offen
+X139	core/slc_kal.cpp	sl_kal_add_months	26	static constexpr auto KAL_MONATE_MAX = 1e13;	1e13	Kern	KAL_MONATE_MAX	ja	1		offen
+X140	core/slc_kal.cpp	sl_kal_ppy	27	static constexpr auto KAL_ABSTAND_MIN = 1e-9;	1e-9	Kern	KAL_ABSTAND_MIN	ja	2		offen
+X141	core/slc_kal.cpp	sl_kal_kalender	28	static constexpr auto KAL_TAGE_MAX = 4e9;	4e9	Kern	KAL_TAGE_MAX	ja	1		offen
+X142	core/slc_kal.cpp	sl_kal_macro	29	static constexpr auto KAL_ABSTAND_JAHR = 300;	300	Kern	KAL_ABSTAND_JAHR	ja	1		offen
+X143	core/slc_kal.cpp	sl_kal_macro	30	static constexpr auto KAL_ABSTAND_MONAT = 25;	25	Kern	KAL_ABSTAND_MONAT	ja	1		offen
+X144	core/slc_kal.cpp	sl_kal_macro	31	static constexpr auto KAL_ABSTAND_QUARTAL = 80;	80	Kern	KAL_ABSTAND_QUARTAL	ja	1		offen
+X145	core/slc_kde.cpp	kern	35	static constexpr auto KDE_Z2_MAX = 1500.0;	1500.0	Kern	KDE_Z2_MAX	ja	1		offen
+X146	core/slc_kde.cpp	sl_kde	36	static constexpr auto KDE_DIREKT_MAX = 1e8;	1e8	Kern	KDE_DIREKT_MAX	ja	1	Antwort des Nutzers (Rechenbausteine an Rändern absichern)	direkte Summe bis n ngrid = 1e8 (bisher 1e7; Binning mit Fehlern bis 7,5 % am Rand), darüber Binning wegen Laufzeit
+X147	core/slc_kde.cpp	sl_kde_bw	37	static constexpr auto KDE_IQR_TEILER = 1.34;	1.34	Kern	KDE_IQR_TEILER	ja	2		offen
+X148	core/slc_linalg.cpp	sl_eigen_sym	70	static constexpr auto EIG_SKAL_MAX = 0x1p400;	0x1p400	Kern	EIG_SKAL_MAX	ja	1		offen
+X149	core/slc_linalg.cpp	sl_eigen_sym	71	static constexpr auto EIG_SKAL_MIN = 0x1p-400;	0x1p-400	Kern	EIG_SKAL_MIN	ja	1		offen
+X150	core/slc_lsq.cpp	plogis_clamped	54	static constexpr auto LSQ_MU_RAND_FAKTOR = 10.0;	10.0	Kern	LSQ_MU_RAND_FAKTOR	ja	2		offen
+X151	core/slc_lsq.cpp	sl_logit_irls	55	static constexpr auto LSQ_IRLS_LSFIT_TOL = 1e-7;	1e-7	Kern	LSQ_IRLS_LSFIT_TOL	ja	1		offen
+X152	core/slc_lsq.cpp	sl_logit_irls	56	static constexpr auto LSQ_IRLS_DEV_VERSATZ = 0.1;	0.1	Kern	LSQ_IRLS_DEV_VERSATZ	ja	1		offen
+X153	core/slc_msgarch.cpp	ms_grad_core	99	static constexpr auto MS_GRAD_TOL = 1e-12;	1e-12	Kern	MS_GRAD_TOL	ja	2		offen
+X154	core/slc_msgarch.cpp	sl_roll_mean	110	static constexpr auto ROLLMEAN_NEUAUFBAU_REST = 4095;	4095	Kern	ROLLMEAN_NEUAUFBAU_REST	ja	1		offen
+X155	core/slc_normal.cpp	k_exp_negsq	85	static constexpr auto NORM_EXP_GRENZE = 700.0;	700.0	Kern	NORM_EXP_GRENZE	ja	1		offen
+X156	core/slc_normal.cpp	cf_erfcx	86	static constexpr auto ERFCX_N_MAX = 40;	40	Kern	ERFCX_N_MAX	ja	2		offen
+X157	core/slc_normal.cpp	sl_dnorm1	87	static constexpr auto NORM_UEBERLAUF_FAKTOR = 2.0;	2.0	Kern	NORM_UEBERLAUF_FAKTOR	ja	1		offen
+X158	core/slc_normal.cpp	qnorm_low	88	static constexpr auto QN_NEWTON_IT_MAX = 12;	12	Kern	QN_NEWTON_IT_MAX	ja	1		offen
+X159	core/slc_normal.cpp	qnorm_low	89	static constexpr auto QN_TOL_FEIN = 0x1p-30;	0x1p-30	Kern	QN_TOL_FEIN	ja	1		offen
+X160	core/slc_normal.cpp	qnorm_low	90	static constexpr auto QN_TOL_GROB = 0x1p-20;	0x1p-20	Kern	QN_TOL_GROB	ja	1		offen
+X161	core/slc_num.h	sl_num_sd_eff	66	static constexpr auto NUM_SD_EPS_FAKTOR = 16.0;	16.0	Kern	NUM_SD_EPS_FAKTOR	ja	1		offen
+X162	core/slc_opt.cpp	sl_opt_ctrl_default	77	static constexpr auto OPT_GTOL_STD = 1e-8;	1e-8	Kern	OPT_GTOL_STD	ja	1		offen
+X163	core/slc_pf.cpp	eig_untergrenze	29	static constexpr auto PSD_EIG_REL = 1e-12;	1e-12	Kern	PSD_EIG_REL	ja	1	Entscheidung (Eigenwerte relativ); Hilfe portfolio_optimize	Eigenwerte relativ (Untergrenze 1e-12 · größter Eigenwert)
+X164	core/slc_pf.cpp	eig_untergrenze	30	static constexpr auto PSD_EIG_MIN = 1e-12;	1e-12	Kern	PSD_EIG_MIN	ja	1	Hilfe portfolio_optimize	ist der größte Eigenwert nicht positiv, gilt 1e-12
+X165	core/slc_pf.cpp	cov_rec	31	static constexpr auto PF_HALBWERT_MAX = 52;	52	Kern	PF_HALBWERT_MAX	ja	2		offen
+X166	core/slc_pf.cpp	sl_pf_risk_parity	32	static constexpr auto RP_IT_MAX = 200;	200	Kern	RP_IT_MAX	ja	1		offen
+X167	core/slc_pf.cpp	sl_pf_risk_parity	33	static constexpr auto RP_ARMIJO = 1e-4;	1e-4	Kern	RP_ARMIJO	ja	1		offen
+X168	core/slc_pf.cpp	sl_pf_risk_parity	34	static constexpr auto RP_SCHRITT_MIN = 1e-12;	1e-12	Kern	RP_SCHRITT_MIN	ja	1		offen
+X169	core/slc_pf.cpp	sl_pf_risk_parity	35	static constexpr auto RP_KONV_TOL = 1e-14;	1e-14	Kern	RP_KONV_TOL	ja	1		offen
+X170	core/slc_pf.cpp	sl_pf_hrp	36	static constexpr auto PF_HRP_N_MAX = 65536;	65536	Kern	PF_HRP_N_MAX	ja	1		offen
+X171	core/slc_prep.cpp	sl_par_free	52	static constexpr auto PAR_LAUF_MAX = 1e15;	1e15	Kern	PAR_LAUF_MAX	ja	1		offen
+X172	core/slc_prep.cpp	par_start,sl_par_plan	53	static constexpr auto PAR_GROSS_MAX = 1e300;	1e300	Kern	PAR_GROSS_MAX	ja	4		offen
+X173	core/slc_prep.cpp	sl_mom_back	54	static constexpr auto MOM_RUECKBLICK_MAX = 1200000;	1200000	Kern	MOM_RUECKBLICK_MAX	ja	2		offen
+X174	core/slc_prep.cpp	sl_mom_back	55	static constexpr auto MOM_DATUM_MAX = 1e15;	1e15	Kern	MOM_DATUM_MAX	ja	1		offen
+X175	core/slc_prep.cpp	sl_mom_score_td	56	static constexpr auto MOM_TD_RUECKBLICK_MAX = 36600000;	36600000	Kern	MOM_TD_RUECKBLICK_MAX	ja	1		offen
+X176	core/slc_ps.cpp	seq_rint	27	static constexpr auto PS_SEQ_EPS_FAKTOR = 100;	100	Kern	PS_SEQ_EPS_FAKTOR	ja	1		offen
+X177	core/slc_ps.cpp	sl_ps_neighbours_grid	28	static constexpr auto PS_GITTER_MIN_LOG2 = 20;	20	Kern	PS_GITTER_MIN_LOG2	ja	2		offen
+X178	core/slc_rbase.cpp	sl_r_fprec	60	static constexpr auto RB_FPREC_STELLEN_MAX = 1e9;	1e9	Kern	RB_FPREC_STELLEN_MAX	ja	1		offen
+X179	core/slc_rbase_sort.cpp	sl_r_psort	53	static constexpr auto RB_PSORT_VOLL_AB = 10;	10	Kern	RB_PSORT_VOLL_AB	ja	1		offen
+X180	core/slc_rbase_vec.cpp	sl_r_seq_by	45	static constexpr auto RB_SEQ_EPS_FAKTOR = 100;	100	Kern	RB_SEQ_EPS_FAKTOR	ja	1		offen
+X181	core/slc_ret.cpp	sl_ret_opt	19	static constexpr auto RET_OPT_ABFALL = 0.5;	0.5	Kern	RET_OPT_ABFALL	ja	1		offen
+X182	core/slc_scen.cpp	sl_scen_cop_fit	22	static constexpr auto SCEN_EIG_MIN = 1e-6;	1e-6	Kern	SCEN_EIG_MIN	ja	3		offen
+X183	core/slc_scen.cpp	sl_scen_cop_fit	23	static constexpr auto SCEN_NU_MAX = 100.0;	100.0	Kern	SCEN_NU_MAX	ja	1		offen
+X184	core/slc_scen.cpp	sl_scen_cop_fit	24	static constexpr auto SCEN_NU_MIN = 2.1;	2.1	Kern	SCEN_NU_MIN	ja	2		offen
+X185	core/slc_scen.cpp	sl_scen_cop_fit	25	static constexpr auto SCEN_NU_TOL = 0.0001220703125;	0.0001220703125	Kern	SCEN_NU_TOL	ja	1		offen
+X186	core/slc_scen.cpp	sl_scen_cop_fit	26	static constexpr auto SCEN_NU_MAX_G = 100;	100	Kern	SCEN_NU_MAX_G	ja	2		offen
+X187	core/slc_scen.cpp	sl_scen_cop_fit	27	static constexpr auto SCEN_NU_RAND_REL = 1e-3;	1e-3	Kern	SCEN_NU_RAND_REL	ja	1		offen
+X188	core/slc_scen.cpp	sl_scen_cop_draw	28	static constexpr auto SCEN_DRAW_ANTEIL_MIN = 1e-7;	1e-7	Kern	SCEN_DRAW_ANTEIL_MIN	ja	1		offen
+X189	core/slc_scen.cpp	sl_scen_cop_draw	29	static constexpr auto SCEN_DRAW_M_MAX = 1e6;	1e6	Kern	SCEN_DRAW_M_MAX	ja	1		offen
+X190	core/slc_scen.cpp	sl_scen_cop_draw	30	static constexpr auto SCEN_DRAW_M_MIN = 1e5;	1e5	Kern	SCEN_DRAW_M_MIN	ja	1		offen
+X191	core/slc_scen.cpp	sl_scen_ep_solve	31	static constexpr auto EP_GTOL = 1e-12;	1e-12	Kern	EP_GTOL	ja	1		offen
+X192	core/slc_scen.cpp	sl_scen_ep_solve	32	static constexpr auto EP_MAXIT = 5000;	5000	Kern	EP_MAXIT	ja	1		offen
+X193	core/slc_scen.cpp	sl_scen_ep_solve	33	static constexpr auto EP_VMAX_REL = 1e-4;	1e-4	Kern	EP_VMAX_REL	ja	2		offen
+X194	core/slc_special.cpp	ibeta_cf	68	static constexpr auto IBETA_CF_IT_MAX = 100000;	100000	Kern	IBETA_CF_IT_MAX	ja	1		offen
+X195	core/slc_special.cpp	ibeta_cf	69	static constexpr auto IBETA_CF_M_DIREKT = 40;	40	Kern	IBETA_CF_M_DIREKT	ja	1		offen
+X196	core/slc_special.cpp	ibeta_small	70	static constexpr auto IBETA_REIHE_IT_MAX = 100000;	100000	Kern	IBETA_REIHE_IT_MAX	ja	1		offen
+X197	core/slc_special.cpp	ibeta_small	71	static constexpr auto IBETA_REIHE_TOL = 1e-17;	1e-17	Kern	IBETA_REIHE_TOL	ja	1		offen
+X198	core/slc_special.cpp	sl_pbeta	72	static constexpr auto PBETA_NOCONV_GRENZE = 0x1p-60;	0x1p-60	Kern	PBETA_NOCONV_GRENZE	ja	1		offen
+X199	core/slc_special.cpp	t_xy	73	static constexpr auto TXY_UNTERLAUF = 1e-290;	1e-290	Kern	TXY_UNTERLAUF	ja	2		offen
+X200	core/slc_special.cpp	pt1	74	static constexpr auto PT_NOCONV_GRENZE = 0x1p-60;	0x1p-60	Kern	PT_NOCONV_GRENZE	ja	1		offen
+X201	core/slc_special.cpp	qt_low	75	static constexpr auto QT_START_FAKTOR = 2.0;	2.0	Kern	QT_START_FAKTOR	ja	1		offen
+X202	core/slc_special.cpp	qt_low	76	static constexpr auto QT_IT_MAX = 50;	50	Kern	QT_IT_MAX	ja	1		offen
+X203	core/slc_special.cpp	qt_low	77	static constexpr auto QT_TOL = 1e-14;	1e-14	Kern	QT_TOL	ja	2	Code-Kommentar	konvergiert
+X204	core/slc_special.cpp	qt_low	78	static constexpr auto QT_EINSCHLUSS_REL = 1e-15;	1e-15	Kern	QT_EINSCHLUSS_REL	ja	1		offen
+X205	core/slc_spline.cpp	golden	66	static constexpr auto SPLINE_GOLD_IT_MAX = 200;	200	Kern	SPLINE_GOLD_IT_MAX	ja	1		offen
+X206	core/slc_spline.cpp	golden	67	static constexpr auto SPLINE_GOLD_TOL = 1e-6;	1e-6	Kern	SPLINE_GOLD_TOL	ja	1		offen
+X207	core/slc_spline.cpp	sl_smspline_fit	68	static constexpr auto SPLINE_GITTER_N = 25;	25	Kern	SPLINE_GITTER_N	ja	2		offen
+X208	core/slc_spline.cpp	sl_smspline_fit	69	static constexpr auto SPLINE_GITTER_LETZT = 24;	24	Kern	SPLINE_GITTER_LETZT	ja	3		offen
+X209	core/slc_tac.cpp	sl_tac_lag	29	static constexpr auto TAC_W_MIN = 1e-9;	1e-9	Kern	TAC_W_MIN	ja	2		offen
+X210	core/slc_tcop.cpp	cop_c0_	43	static constexpr auto TCOP_NU_DIREKT = 64;	64	Kern	TCOP_NU_DIREKT	ja	1		offen
+X211	core/slc_vine.cpp	dpath_approx_	76	static constexpr auto VINE_DPATH_TOL = 1e-12;	1e-12	Kern	VINE_DPATH_TOL	ja	1		offen
+X212	core/slc_vine.cpp	sl_vine_sim	77	static constexpr auto VINE_BLOCK_MIN = 256;	256	Kern	VINE_BLOCK_MIN	ja	1		offen
+X213	core/slc_vine.cpp	sl_vine_sim	78	static constexpr auto VINE_BLOCK_SPEICHER = 4e6;	4e6	Kern	VINE_BLOCK_SPEICHER	ja	1		offen
+X214	core/slc_vine.cpp	sl_vine_sim	79	static constexpr auto VINE_DR_MAX = 5e7;	5e7	Kern	VINE_DR_MAX	ja	2		offen
+X215	core/slc_wd.cpp	sl_wd_draw_horizon	23	static constexpr auto WD_HORIZONT_SPANNE_MAX = 1e6;	1e6	Kern	WD_HORIZONT_SPANNE_MAX	ja	1		offen
+X216	core/withdrawal_core_impl.h	pmt_due	106	static constexpr auto WD_PMT_REIHE = 1e-4;	1e-4	Kern	WD_PMT_REIHE	ja	1		offen
+X217	core/withdrawal_core_impl.h	sell	107	static constexpr auto WD_SELL_TOL = 1e-12;	1e-12	Kern	WD_SELL_TOL	ja	3	Code-Kommentar	Lot ganz verkauft
+X218	core/withdrawal_core_impl.h	wd_simulate	108	static constexpr auto WD_ZAHLUNG_REL = 1e-8;	1e-8	Kern	WD_ZAHLUNG_REL	ja	2		offen
+X219	core/withdrawal_core_impl.h	wd_simulate	109	static constexpr auto WD_VP_ANTEIL = 0.7;	0.7	Kern	WD_VP_ANTEIL	ja	1		offen
+X220	core/withdrawal_core_impl.h	wd_pwr_check	110	static constexpr auto WD_PWR_MED_MIN = 0.5;	0.5	Kern	WD_PWR_MED_MIN	ja	1		offen
+X221	core/research_core_impl.h	lw_inverse	115	#define LW_PIVOT_REL (1e-12)	(1e-12)	Kern	LW_PIVOT_REL	ja	1	Kernvertrag Regel 7	relative Nullschwelle für den Pivot der Gauß-Jordan-Inversion (Toleranz 1e-12 relativ zum größten Betrag); singuläre Momentmatrizen ergeben mit der Summenregel Rundungsreste statt genau 0
+X222	core/research_core_impl.h	pf_quad0,rv_risk_contrib	116	#define PF_RISIKO0_REL (1e-12)	(1e-12)	Kern	PF_RISIKO0_REL	ja	2	Kernvertrag Regel 7	relative Nullschwelle für das Gesamtrisiko (Toleranz 1e-12 relativ zur Summe der Beträge der Summanden); kollineare Spalten ergeben mit der Summenregel Rundungsreste um 1e-19 statt genau 0
+X223	core/slc_la_internal.h	slc_cross_ix	27	#define SLC_KREUZ_SKAL_MIN 0x1p-500	0x1p-500	Kern	SLC_KREUZ_SKAL_MIN	ja	2	Kernvertrag Regel 3	Kreuzsumme: unterhalb 2^-500 würden die Produkte der Abweichungen unterlaufen; Skalierung mit Zweierpotenzen ist genau (wie bis 1.6.6 der Exponentenbereich von long double)
+X224	core/slc_la_internal.h	slc_cross_ix	28	#define SLC_KREUZ_SKAL_MAX 0x1p500	0x1p500	Kern	SLC_KREUZ_SKAL_MAX	ja	2	Kernvertrag Regel 3	Kreuzsumme: oberhalb 2^500 würden die Produkte der Abweichungen überlaufen; Skalierung mit Zweierpotenzen ist genau
+X225	core/slc_prep.cpp	procs_affinity	58	static constexpr auto PAR_CPU_MASKE_START = 1024;	1024	Kern	PAR_CPU_MASKE_START	ja	1		offen
+X226	core/slc_prep.cpp	procs_affinity	59	static constexpr auto PAR_CPU_MASKE_MAX = 1048576;	1048576	Kern	PAR_CPU_MASKE_MAX	ja	1		offen
+X227	core/slc_kal.cpp	sl_kal_raster	32	static constexpr auto KAL_RASTER_MAX = 1000000;	1000000	Kern	KAL_RASTER_MAX	ja	1		offen
+X228	core/research_core_impl.h	rv_wilson	119	#define WILSON_P_OBEN (0.975)	(0.975)	Kern	WILSON_P_OBEN	ja	1	Antwort des Nutzers (Studien); Wilson (1927)	Wilson-Intervall 95 %: z = qnorm(0,975)
+X229	core/slc_boot.cpp	sl_boot_reset_check	82	static constexpr auto RESET_V_MAX = 2.0;	2.0	Kern	RESET_V_MAX	ja	1	Antwort des Nutzers (reset)	Bruttorendite ab 2 (Tagesrendite ab +100 %) bricht ab; das Spiegelbild 2 mu - v wäre dort nicht sinnvoll
+X230	core/slc_bst.cpp	fit_tail_	32	static constexpr auto BST_TAIL_N_EMP = 5;	5	Kern	BST_TAIL_N_EMP	ja	1	Antwort des Nutzers (evt bei kurzen Reihen)	Stufe empirisch ab 5 Überschreitungen; darunter Abbruch mit Rat (größeres tail_prob oder raw)
+X231	core/slc_garch.cpp	sl_garch11_estimate	130	static constexpr auto GARCH_RAND_MIN = 1e-6;	1e-6	Kern	GARCH_RAND_MIN	ja	1	Antwort des Nutzers (entartete GARCH-Schätzung); Messung	Randlösung der GARCH-Schätzung (keine Reaktion auf Schocks) -> konstante Schwankung; Grenze nach Messung: auf Reihen ohne Schwankungscluster sGARCH alpha genau 0, GJR bis 1e-6, auf GARCH-Daten kein Fit unter 1e-3
+X232	core/slc_elem.cpp	exp_dd_,slc_elem_exp	97	static constexpr int ELEM_M_SUBNORMAL = -1022;	-1022	Kern	ELEM_M_SUBNORMAL	ja	2	Kernvertrag 3.3	exp: ab hier kann 2^m t subnormal sein; eine einzige Rundung über 1 + V (IEEE 754, Tang 1989)
+X233	core/slc_elem.cpp	exp_dd_,expm1_dd_,slc_elem_exp	98	static constexpr int ELEM_M_GROSS = 1022;	1022	Kern	ELEM_M_GROSS	ja	5	Kernvertrag 3.3	exp: 2^m für m > 1022 nicht in einem Faktor darstellbar (t < 2.01), daher zwei Schritte; Überlauf zu +Inf
+X234	core/slc_elem.cpp	expm1_dd_,slc_elem_exp,slc_elem_expm1,slc_elem_log1p	99	static constexpr uint64_t ELEM_BITS_VZ = 0x8000000000000000;	0x8000000000000000	Kern	ELEM_BITS_VZ	ja	4	Kernvertrag 3.3	Vorzeichenbit von double (IEEE 754): Betrag über die Bits
+X235	core/slc_elem.cpp	slc_elem_exp	100	static constexpr uint64_t ELEM_BITS_EXP_RAND = 0x4086200000000000;	0x4086200000000000	Kern	ELEM_BITS_EXP_RAND	ja	1	Kernvertrag 3.3	exp: Bits von 708; darunter weder Überlauf noch Ergebnis 0, die Grenzprüfung entfällt (schneller Weg)
+X236	core/slc_elem.cpp	log_dd_,logb_,slc_elem_log	101	static constexpr uint64_t ELEM_BITS_NORMAL_MIN = 0x0010000000000000;	0x0010000000000000	Kern	ELEM_BITS_NORMAL_MIN	ja	5	Kernvertrag 3.3	log: Bits der kleinsten normalen Zahl 2^-1022; darunter 0, subnormal, negativ, NaN (IEEE 754)
+X237	core/slc_elem.cpp	logb_,slc_elem_log	102	static constexpr uint64_t ELEM_BITS_INF = 0x7ff0000000000000;	0x7ff0000000000000	Kern	ELEM_BITS_INF	ja	2	Kernvertrag 3.3	log: Bits von +Inf (IEEE 754)
+X238	core/slc_elem.cpp	logb_,slc_elem_log	103	static constexpr uint64_t ELEM_BITS_NAH_UNTEN = 0x3fee000000000001;	0x3fee000000000001	Kern	ELEM_BITS_NAH_UNTEN	ja	4	Kernvertrag 3.3	log: Weg ohne Tabelle für 15/16 < x < 17/16 (Tang 1990: kleiner Wert, Auslöschung vermeiden)
+X239	core/slc_elem.cpp	logb_,slc_elem_log	104	static constexpr uint64_t ELEM_BITS_NAH_OBEN = 0x3ff1000000000000;	0x3ff1000000000000	Kern	ELEM_BITS_NAH_OBEN	ja	2	Kernvertrag 3.3	log: obere Grenze 17/16 des Wegs ohne Tabelle (Tang 1990)
+X240	core/slc_elem.cpp	split_	105	static constexpr double ELEM_SPLIT = 134217729.0;	134217729.0	Kern	ELEM_SPLIT	ja	1	Kernvertrag 3.3	Teilung nach Veltkamp in 26 + 27 Bit für exakte Produkte ohne fma (Dekker 1971)
+X241	core/slc_elem.cpp	exp_dd_,trig_red_	106	static constexpr double ELEM_RUND = 0x1.8p52;	0x1.8p52	Kern	ELEM_RUND	ja	4	Kernvertrag 3.3	(a + 1,5 · 2^52) - 1,5 · 2^52 rundet |a| < 2^51 auf die nächste ganze Zahl (wie nearbyint, ohne Bibliotheksaufruf)
+X242	core/slc_elem.cpp	log_dd_,trig_ph_	107	static constexpr uint64_t ELEM_BITS_MANT = 0x000fffffffffffff;	0x000fffffffffffff	Kern	ELEM_BITS_MANT	ja	2	Kernvertrag 3.3	Bits der Mantisse von double (IEEE 754)
+X243	core/slc_elem.cpp	expm1_dd_,slc_elem_log1p	108	static constexpr uint64_t ELEM_BITS_1_16 = 0x3fb0000000000000;	0x3fb0000000000000	Kern	ELEM_BITS_1_16	ja	2	Kernvertrag 3.3	log1p für |x| < 1/16 ohne Tabelle mit f = x exakt (wie log nahe 1, Tang 1990); expm1 für |x| < 1/16 als Taylor-Reihe bis x^10/10! (Tang 1992)
+X244	core/slc_elem.cpp	slc_elem_log1p	109	static constexpr uint64_t ELEM_BITS_2_M53 = 0x3ca0000000000000;	0x3ca0000000000000	Kern	ELEM_BITS_2_M53	ja	1	Kernvertrag 3.3	log1p(x) = x - x^2/2 rundet für |x| < 2^-53 auf x
+X245	core/slc_elem.cpp	slc_elem_expm1	110	static constexpr uint64_t ELEM_BITS_2_M54 = 0x3c90000000000000;	0x3c90000000000000	Kern	ELEM_BITS_2_M54	ja	1	Kernvertrag 3.3	expm1(x) = x + x^2/2 rundet für |x| < 2^-54 auf x (auch ±0, subnormal)
+X246	core/slc_elem.cpp	slc_elem_expm1	111	static constexpr double ELEM_EXPM1_MINUS = -40.0;	-40.0	Kern	ELEM_EXPM1_MINUS	ja	1	Kernvertrag 3.3	expm1(x) = -1 + e^x mit e^x < 2^-57 rundet auf -1
+X247	core/slc_elem.cpp	expm1_dd_	112	static constexpr int ELEM_EXPM1_M_EINS = 52;	52	Kern	ELEM_EXPM1_M_EINS	ja	1	Kernvertrag 3.3	expm1 = 2^m ((S - 2^-m) + T) mit S - 2^-m exakt bis m = 52; darüber 2^m (S + (T - 2^-m)) (Tang 1992)
+X248	core/slc_elem.cpp	slc_elem_asin,slc_elem_atan,slc_elem_tanh	113	static constexpr double ELEM_KLEIN = 0x1p-28;	0x1p-28	Kern	ELEM_KLEIN	ja	3	Kernvertrag 3.3	tanh x = x - x^3/3, atan x = x - x^3/3, asin x = x + x^3/6 runden für |x| < 2^-28 auf x
+X249	core/slc_elem.cpp	slc_elem_tanh	114	static constexpr double ELEM_TANH_EINS = 22.0;	22.0	Kern	ELEM_TANH_EINS	ja	1	Kernvertrag 3.3	1 - tanh x = 2/(e^(2x) + 1) < 2^-54 für x > 19,07: tanh rundet auf 1
+X250	core/slc_elem.cpp	asin_halb_	115	static constexpr double ELEM_ASIN_TAB = 0.0625;	0.0625	Kern	ELEM_ASIN_TAB	ja	1	Kernvertrag 3.3	asin: Reihe bis x^15 für |x| < 1/16 (Rest unter 2^-64), darüber Taylor-Tabelle um j/64
+X251	core/slc_elem.cpp	slc_elem_asin	116	static constexpr double ELEM_ASIN_WURZEL = 0.7578125;	0.7578125	Kern	ELEM_ASIN_WURZEL	ja	1	Kernvertrag 3.3	asin: Tabelle bis j = 48 (48,5/64); darüber pi/2 - 2 asin(sqrt((1 - x)/2)) mit sqrt((1 - x)/2) <= 0,35
+X252	core/slc_elem.cpp	slc_elem_atan	117	static constexpr double ELEM_ATAN_TAB = 0.125;	0.125	Kern	ELEM_ATAN_TAB	ja	1	Kernvertrag 3.3	atan: Reihe bis x^19 für |x| < 1/8 (Rest unter 2^-64), darüber atan c + atan t mit c auf 6 Bit
+X253	core/slc_elem.cpp	slc_elem_atan	118	static constexpr double ELEM_ATAN_INV = 256.0;	256.0	Kern	ELEM_ATAN_INV	ja	1	Kernvertrag 3.3	atan: für |x| >= 256 pi/2 - atan(1/x) mit 1/x <= 2^-8 (Tabelle bis 256)
+X254	core/slc_elem.cpp	slc_elem_atan	119	static constexpr uint64_t ELEM_BITS_6_HALB = 0x0000400000000000;	0x0000400000000000	Kern	ELEM_BITS_6_HALB	ja	1	Kernvertrag 3.3	atan: x auf 6 gültige Bits runden (halbe Einheit der 6. Stelle, 2^46 in den Bits)
+X255	core/slc_elem.cpp	slc_elem_atan	120	static constexpr uint64_t ELEM_BITS_6_REST = 0x00007fffffffffff;	0x00007fffffffffff	Kern	ELEM_BITS_6_REST	ja	1	Kernvertrag 3.3	atan: die übrigen 47 Bit der Mantisse nach dem Runden auf 6 Bit löschen
+X256	core/slc_elem.cpp	slc_elem_atan	121	static constexpr uint64_t ELEM_ATAN6_B0 = 0x7f80;	0x7f80	Kern	ELEM_ATAN6_B0	ja	1	Kernvertrag 3.3	atan: Index der Tabelle = (Bits von c >> 47) - (Bits von 1/8 >> 47)
+X257	core/slc_elem.cpp	exp_dd_	122	static constexpr double ELEM_POW_ZMAX = 710.0;	710.0	Kern	ELEM_POW_ZMAX	ja	1	Kernvertrag 3.3	pow: exp(z) läuft für z > 709,79 über (sicher +Inf über 710); dazwischen der allgemeine Weg
+X258	core/slc_elem.cpp	exp_dd_	123	static constexpr double ELEM_POW_ZMIN = -746.0;	-746.0	Kern	ELEM_POW_ZMIN	ja	1	Kernvertrag 3.3	pow: exp(z) < 2^-1075 für z < -745,14 (sicher 0 unter -746); dazwischen der subnormale Weg
+X259	core/slc_elem.cpp	pow_ganz_	124	static constexpr double ELEM_POW_YGANZ = 0x1p53;	0x1p53	Kern	ELEM_POW_YGANZ	ja	1	Kernvertrag 3.3	jede double mit |y| >= 2^53 ist eine gerade ganze Zahl (IEEE 754)
+X260	core/slc_elem.cpp	slc_elem_pow	125	static constexpr double ELEM_POW_YGROSS = 0x1p64;	0x1p64	Kern	ELEM_POW_YGROSS	ja	1	Kernvertrag 3.3	pow: |ln x| >= 2^-53 für x != 1, mit |y| > 2^64 also |y ln x| > 2^11: Über- oder Unterlauf
+X261	core/slc_elem.cpp	slc_elem_hypot	126	static constexpr double ELEM_HYPOT_GROSS = 0x1p500;	0x1p500	Kern	ELEM_HYPOT_GROSS	ja	1	Kernvertrag 3.3	hypot: x^2 + y^2 ohne Überlauf nach Skalierung mit 2^-600 (Dekker-Produkt bis 2^996)
+X262	core/slc_elem.cpp	slc_elem_hypot	127	static constexpr double ELEM_HYPOT_KLEIN = 0x1p-500;	0x1p-500	Kern	ELEM_HYPOT_KLEIN	ja	1	Kernvertrag 3.3	hypot: x^2 + y^2 ohne Unterlauf nach Skalierung mit 2^600
+X263	core/slc_elem.cpp	slc_elem_hypot	128	static constexpr double ELEM_HYPOT_VERH = 0x1p-30;	0x1p-30	Kern	ELEM_HYPOT_VERH	ja	1	Kernvertrag 3.3	hypot = |x| sqrt(1 + r^2) rundet für r < 2^-30 auf |x|
+X264	core/slc_elem.cpp	slc_elem_hypot	129	static constexpr double ELEM_HYPOT_SUB = 0x1p-422;	0x1p-422	Kern	ELEM_HYPOT_SUB	ja	3	Kernvertrag 3.3	hypot: skaliertes Ergebnis unter 2^-422 ist nach dem Faktor 2^-600 subnormal; eine Rundung im Raster 2^-474
+X265	core/slc_elem.cpp	slc_elem_cos,slc_elem_sin,slc_elem_tan	130	static constexpr double ELEM_TRIG_DIREKT = 0x1.9p-6;	0x1.9p-6	Kern	ELEM_TRIG_DIREKT	ja	3	Kernvertrag 3.3	sin, cos, tan: |x| < 0,0244 < pi/128 ohne Bereichsreduktion (Reihen für |d| <= pi/128)
+X266	core/slc_elem.cpp	slc_elem_cos,slc_elem_sin,slc_elem_tan	131	static constexpr double ELEM_TRIG_KLEIN = 0x1p-27;	0x1p-27	Kern	ELEM_TRIG_KLEIN	ja	3	Kernvertrag 3.3	sin x = tan x = x und cos x = 1 nach Rundung für |x| < 2^-27
+X267	core/slc_elem.cpp	trig_red_	132	static constexpr double ELEM_TRIG_CW = 0x1p15;	0x1p15	Kern	ELEM_TRIG_CW	ja	1	Kernvertrag 3.3	Cody, Waite: k = |x| 64/pi < 2^20, k P1 und k P2 (33 Bit) exakt; darüber Payne, Hanek
+X268	core/slc_elem.cpp	trig_red_	133	static constexpr double ELEM_TRIG_CW_MIN = 0x1p-40;	0x1p-40	Kern	ELEM_TRIG_CW_MIN	ja	1	Kernvertrag 3.3	Cody, Waite: Fehler des Rests um 2^-103; für |d| < 2^-40 Payne, Hanek (relativer Fehler sonst über 2^-63)
+X269	core/slc_backcast.cpp	sl_backcast_diag	79	static constexpr auto BC_R2_HINWEIS = 0.9;	0.9	Kern	BC_R2_HINWEIS	ja	1	eigene Festlegung	Hinweis, wenn die Schwankung der Regressions-Rückrechnung um mehr als 5 % zu klein ist (sqrt(0,9) = 0,949)
+X270	core/slc_linalg.cpp	sl_solve_spd	72	static constexpr auto SPD_RCOND_MIN = SLC_TWO_M52;	SLC_TWO_M52	Kern	SPD_RCOND_MIN	ja	1	R Core Team: ?solve (tol = .Machine$double.eps)	Ablehnung bei geschätzter reziproker Kondition (1-Norm) unter 2^-52 wie solve() in R; nur zusätzliche Ablehnungen
+X271	core/slc_linalg.cpp	inv_norm1_est	73	static constexpr auto KOND_SCHRITTE_MAX = 5;	5	Kern	KOND_SCHRITTE_MAX	ja	1	Higham (2002), Alg. 15.4	höchstens 5 Schritte der Schätzung von ||A^-1||_1 nach Hager/Higham
+X272	core/slc_lsq.cpp	sl_lsfit	57	static constexpr auto LSQ_BETA_NORMAL_MIN = 0x1p-1022;	0x1p-1022	Kern	LSQ_BETA_NORMAL_MIN	ja	1	Gleitkomma-Grenze; LAPACK dlarfg	Produkt sigma (sigma + |x1|) unter der kleinsten normalen Zahl: Spiegel normiert (Spaltennormen unter etwa 1e-154)
+X273	core/engine_core_impl.h	reb_fixpoint	99	static constexpr auto ENG_REB_IT_MAX = 100;	100	Engine	ENG_REB_IT_MAX	ja	2	eigene Festlegung	Grenze der Iteration des Rebalancings mit Steuer (V = TS - dX(V)) und danach, mit Bruchteilen, der direkten Lösung (Gerade durch die letzten zwei Pläne, Schranken): Kontraktion mit Faktor Steuersatz mal Gewinnanteil mal Anteil der Verkäufer, bei Sätzen bis rund 60 % bitgleicher Fixpunkt weit vor der Grenze; darüber (rate bis 100 %) trifft die direkte Lösung den Fixpunkt in wenigen Schritten; mit ganzen Stücken gilt nach der Grenze der letzte Plan, den Rest trägt der letzte Käufer
+X274	core/engine_core_impl.h	pay_group	100	static constexpr auto ENG_ZAHL_IT_MAX = 100;	100	Engine	ENG_ZAHL_IT_MAX	ja	1	eigene Festlegung	Schutzgrenze der gemeinsamen Planung mehrerer Zwangsverkäufe am selben Tag (Fixpunkt der Steueranteile, Kontraktion wie beim Rebalancing); danach gilt der letzte Plan, ein ungedeckter Rest geht an die übrigen Assets
+X275	core/indicator_mom.h	ind_rsi_laguerre	55	static constexpr auto IND_RSI_RAUSCH_REL = 1e-13;	1e-13	Kern	IND_RSI_RAUSCH_REL	ja	3	eigene Festlegung (Rauschschwelle, Code-Kommentar)	Laguerre-RSI: Stufenabstand relativ höchstens 1e-13 gilt als 0 (Rundungsrauschen im flachen Abschnitt; Vorwert statt Sprung zwischen 0 und 100); Antwort zu KON-5
+X276	core/slc_sig.cpp	vgl_	19	static constexpr auto SIG_GLEICH_REL = 1e-12;	1e-12	Kern	SIG_GLEICH_REL	ja	1	Antwort des Nutzers zu KON-2 (Toleranz, Gleichstand = halten)	Signale: Operanden relativ höchstens 1e-12 auseinander gelten als gleich (Gleichstand ohne Kauf und Verkauf); rein relativ, damit Kurse mal 2^k dieselben Signale geben
+X277	core/research_core_impl.h	sharpe_prop	3044	static constexpr auto SHARPE_PROP_REL = 1e-12;	1e-12	Kern	SHARPE_PROP_REL	ja	1	Antwort des Nutzers zu E-SHARPE (proportionale Reihen wie identische, p = 1)	sharpe_test: Renditen gelten als proportional (y = c x, c = sd(y)/sd(x) > 0), wenn jeder Wert relativ höchstens 1e-12 von c x abweicht; rein relativ wie SIG_GLEICH_REL, weit über der Rundung von c x (einige eps)
+X278	core/research_core_impl.h	goal_grid	180	#define GOAL_ZEILEN_MIN 100	100	Kern	GOAL_ZEILEN_MIN	ja	1		offen
+X279	core/withdrawal_core_impl.h	wd_simulate	111	static constexpr auto WD_REST_REL = 1e-12;	1e-12	Kern	WD_REST_REL	ja	1		offen
+X280	core/slc_cop.cpp	sl_cop_fit	89	static constexpr auto COP_TAWN_PSI_MIN = 0.05;	0.05	Kern	COP_TAWN_PSI_MIN	ja	3	Antwort des Nutzers (Tawn-Untergrenze)	Untergrenze von psi gegen unechte Randtreffer; seit 1.6.7 auch Randhinweis
+X281	core/slc_cop.cpp	sl_cop_fit	90	static constexpr auto COP_RAND_ANTEIL = 1e-3;	1e-3	Kern	COP_RAND_ANTEIL	ja	2	Code-Kommentar	letztes Promille des Suchbereichs (Randhinweis, wie Bit 0)
+X282	core/slc_cop.cpp	sl_cop_fit	91	static constexpr auto COP_T_NU_MASCHE = 0.0625;	0.0625	Kern	COP_T_NU_MASCHE	ja	1	Code-Kommentar	unterste Rastermasche [2, 2 + 2^-4] der t-Freiheitsgrade (Randhinweis nu an 2)
+X283	core/slc_dep.cpp	sl_dep_boot	26	static constexpr auto DEP_BOOT_GUELTIG_ANTEIL = 0.5;	0.5	Kern	DEP_BOOT_GUELTIG_ANTEIL	ja	1	eigene Festlegung	Intervall und p NA bei weniger als der Hälfte gültiger Wiederholungen
+X284	core/slc_scen.cpp	sl_scen_ep_solve	34	static constexpr auto EP_EFFN_MIN = 2.0;	2.0	Kern	EP_EFFN_MIN	ja	1	Antwort des Nutzers (Warnung bei effective_n < 2)	Warnung, wenn die Lösung mit Annahmen fast alles Gewicht auf ein Szenario legt
+X285	core/slc_ps.cpp	sl_ps_map	29	static constexpr auto PS_ZELLE_HALB = 0.5;	0.5	Kern	PS_ZELLE_HALB	ja	3	Code-Kommentar	halbe Rundungszelle [v - 0.5, v + 0.5] der ganzzahligen log-Ziehung
+X286	core/research_core_impl.h	rv_dash	188	#define DASH_TAGE_JAHR 365.25	365.25	Kern	DASH_TAGE_JAHR	ja	2		offen
+X287	core/research_core_impl.h	rv_dash	189	#define DASH_MONATE_JAHR 12	12	Kern	DASH_MONATE_JAHR	ja	3		offen
+X288	core/research_core_impl.h	rv_dash	190	#define GOAL_PLOT_TEIL 20	20	Kern	GOAL_PLOT_TEIL	ja	2		offen

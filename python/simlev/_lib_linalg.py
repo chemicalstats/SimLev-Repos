@@ -14,6 +14,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import _ext
+from ._signals_core import research_vec as _research_vec
 
 __all__ = ["chol", "chol_band", "backsolve", "solve_spd", "logdet_spd", "eigen_sym",
            "matmul", "crossprod", "tcrossprod", "lsfit", "logit_irls", "stineman", "stineman_slopes",
@@ -192,6 +193,14 @@ def tcrossprod(x, y=None):
     return _mat(out, m, n)
 
 
+def bcs_rv(art, x, par=(), nout=None):
+    """Rechnungen von backcast und scenarios und der Bindungshüllen im Kern (seit 1.6.7, ``research_vec`` op 63; Arten
+    in ``core/research_core_impl.h`` bei ``research_vec``)."""
+    xv = np.asarray(x, dtype=np.float64).ravel()
+    pv = np.concatenate([[float(art)], np.asarray(par, dtype=np.float64).ravel()])
+    return _research_vec(63, xv, pv, xv.size if nout is None else nout)
+
+
 # ── kleinste Quadrate, Logit-IRLS ──────────────────────────────────────────
 
 def lsfit(x, y, w=None, tol=1e-7, pivot=1):
@@ -206,7 +215,9 @@ def lsfit(x, y, w=None, tol=1e-7, pivot=1):
         raise ValueError("lm: Längen von x und w passen nicht")
     coef, fit, perm = np.empty(n), np.empty(m), np.empty(n, dtype=np.int32)
     rank = _ext.slc_lsfit(a, yv, wv, m, n, float(tol), int(pivot), coef, fit, perm)
-    return {"coefficients": coef, "fitted.values": fit, "rank": rank, "pivot": perm, "residuals": yv - fit}
+    # Residuen seit 1.6.7 im Kern (research_vec op 63 Art 12)
+    return {"coefficients": coef, "fitted.values": fit, "rank": rank, "pivot": perm,
+            "residuals": bcs_rv(12, np.concatenate([yv, fit]), nout=fit.size)}
 
 
 def logit_irls(x, y, maxit=25, tol=1e-8):
@@ -286,11 +297,14 @@ def kde(x, bw=None, n=512, from_=None, to=None, cut=3, weights=None):
     xv = _vec(x)
     if bw is None:
         bw = bw_silverman(xv)
-    ok = xv.size > 0 and bool(np.all(np.isfinite(xv)))     # sonst meldet der Kern den Fehler
-    if from_ is None:
-        from_ = float(xv.min()) - cut * bw if ok else 0.0
-    if to is None:
-        to = float(xv.max()) + cut * bw if ok else 1.0
+    # Bereich min(x) - cut bw bis max(x) + cut bw, ohne Werte oder mit nicht endlichem Wert 0 bis 1 (dann meldet der
+    # Kern den Fehler); seit 1.6.7 im Kern (research_vec op 63 Art 13)
+    if from_ is None or to is None:
+        ft = bcs_rv(13, xv, [cut, bw], 2)
+        if from_ is None:
+            from_ = float(ft[0])
+        if to is None:
+            to = float(ft[1])
     n = int(n)
     if n < 2:
         raise ValueError("density: mindestens 2 Gitterpunkte")

@@ -82,7 +82,7 @@ stationaere Block-Bootstrap bis 1.6.4 (bitgleich).}
 \item{kernel}{Kern der HAC-Kovarianz (seit 1.6.5): \code{"bartlett"} (Lag
 \eqn{\lfloor 4 (T/100)^{2/9} \rfloor}) oder \code{"qs"} (Quadratic Spectral mit automatischer Bandbreite
 \eqn{S_T = 1.3221 (\hat\alpha(2) T)^{1/5}} nach Andrews 1991 aus AR(1)-Naeherungen je Moment).
-\code{NULL} (Standard) = \code{"bartlett"} bei \code{method = "hac"} (bitgleich zu 1.6.4 ausser 142),
+\code{NULL} (Standard) = \code{"bartlett"} bei \code{method = "hac"} (wie bis 1.6.4),
 \code{"qs"} beim studentisierten Bootstrap (Standardfehler der Ausgangsstichprobe wie bei Ledoit & Wolf 2008).}
 
 \item{prewhiten}{Logisch (seit 1.6.5): Prewhitening mit einem VAR(1) nach Andrews & Monahan (1992).
@@ -129,6 +129,20 @@ p-Wert \eqn{(\#\{d^*_m \ge d\} + 1)/(B + 1)} (Gl. 9), Intervall
 \eqn{\hat\Delta \pm z^*_{0.95}\, s(\hat\Delta)} mit dem 95-\%-Quantil der \eqn{d^*_m} (Gl. 7); \code{se} ist
 \eqn{s(\hat\Delta)}, \code{z} = \code{difference / se}. Die Blocklaenge waehlt SimLev nicht
 datenabhaengig (die Kalibrierung von Ledoit & Wolf, Algorithmus 3.1, ist nicht umgesetzt).
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Reihe mit Standardabweichung hoechstens 1e-10 je Periode gilt wie bei den uebrigen Sharpe-Funktionen als ohne
+Schwankung; die Sharpe Ratio ist dann nicht definiert (Abbruch; bis 1.6.6 nur bei Varianz genau 0).
+}
+\section{Wahl des Verfahrens und entartete Faelle (seit 1.7.0)}{
+Der Standard \code{method = "hac"} (Delta-Methode mit Newey-West) lehnt bei unruhigen Renditen (Volatilitaetscluster,
+schwere Raender) die Nullhypothese gleicher Sharpe Ratios zu oft ab: in Proben mit GARCH-t-Renditen und 120 bis 260
+Perioden in 10 bis 11,5 Prozent der Laeufe bei nominal 5 Prozent. Der studentisierte Bootstrap (\code{method =
+"bootstrap"}, Ledoit & Wolf 2008) lag dort bei 5,7 bis 8 Prozent; er ist etwa zehnmal langsamer und nur mit
+\code{seed} wiederholbar. Fuer solche Daten empfiehlt sich der Bootstrap. Identische Reihen und proportionale Reihen
+(\code{y = c * x} mit \code{c > 0}, bis auf die Rundung; relativ hoechstens 1e-12 je Wert) haben dieselbe Sharpe
+Ratio; der Test ist dann entartet und liefert Differenz 0, \code{se = 0}, \code{z = 0} und \code{p_value = 1}
+(proportionale Reihen mit Hinweis; bis 1.6.6 NaN, in Python ein Abbruch).
 }
 \examples{
 set.seed(1); n <- 3 * 365

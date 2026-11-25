@@ -1,11 +1,11 @@
 """Vorberechnung der Event-Trigger-Spalte (Gegenstück zu ``compute_rebal_trigger.R``)."""
 from __future__ import annotations
 
-import math
 from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from . import _ext
 from ._pruefen import chk_choice, chk_df, chk_msg, chk_name1, chk_num1, chk_stop
 
 __all__ = ["rebalance_trigger"]
@@ -21,14 +21,8 @@ _TYPES = ("abs_leverage", "rel_leverage", "vol_band", "combined")
 _SUB_FIELDS = ("type", "threshold", "lev_col", "vol_col", "triggers", "df", "combine")
 
 
-def _first_obs(v: np.ndarray) -> int:
-    """Index des ersten nicht fehlenden Werts (sonst der letzte Index)."""
-    ok = np.flatnonzero(~np.isnan(v))
-    return int(ok[0]) if ok.size else v.size - 1
-
-
 def _trig_series(df, name, arg):
-    """Spalte als Liste (numerisch, ohne ±Inf; eine Spalte nur aus NA zählt als Zahlenspalte) und erster Wert."""
+    """Spalte als float64-Feld (numerisch, ohne ±Inf; eine Spalte nur aus NA zählt als Zahlenspalte)."""
     from ._sim_base import _column
     col = _col(df, name)
     if col is None:   # mit Funktions- und Argumentnamen (bis dahin "Spalte '<name>' fehlt.")
@@ -43,7 +37,7 @@ def _trig_series(df, name, arg):
     v = np.asarray(arr, dtype=np.float64)
     if np.isinf(v).any():
         chk_stop("e1.spalte_endlich", _FN, name)
-    return v.tolist(), _first_obs(v)
+    return v
 
 
 def rebalance_trigger(
@@ -63,6 +57,11 @@ def rebalance_trigger(
     Schwellenwert-/Bandlogik liegt hier, außerhalb der Engine — der Nutzer kann sie nach Bedarf anpassen oder
     ersetzen.
 
+    Zeitpunkt: Ein Auslöser am Tag t entsteht aus den Werten desselben Tages, und ``simulation`` schichtet am Tag t
+    zum Kurs dieses Tages um (ebenso wirken Gewichte aus ``event_weight`` am Tag t zum Kurs von t). Spalten, die den
+    Schlusskurs von t enthalten (z. B. ein aus Kursen berechneter Hebel oder eine Schwankung), vorher um einen Tag
+    verschieben, sonst handelt die Simulation mit Wissen vom Tagesende.
+
     Vier Trigger-Typen sind implementiert:
 
     - ``"abs_leverage"``: Trigger, wenn die absolute Abweichung des Ziel-Hebels vom zuletzt gehaltenen Hebel
@@ -80,9 +79,11 @@ def rebalance_trigger(
     kalendarischen Rebalancing-Tagen in ``simulation``). Ausgelöst wird bei einer Abweichung *größer* als die
     Schwelle; ``NA``-Werte lösen nicht aus. Seit 1.6.5 mit einer kleinen Toleranz, damit eine Abweichung genau auf
     der Schwelle nicht je nach Rundung auslöst (absolut: Abweichung größer als ``threshold + 1e-12 * max(1,
-    |Referenz|)``, relativ: größer als ``threshold + 1e-12``). Bei ``"rel_leverage"`` und ``"vol_band"`` ersetzt
-    seit 1.6.5 der erste Wert ungleich 0 einen Referenzwert 0, ohne auszulösen (bis 1.6.4 wurde dann nie mehr
-    ausgelöst).
+    |Referenz|)``, relativ: größer als ``threshold + 1e-12``). Bei ``"rel_leverage"`` und ``"vol_band"`` löst seit
+    1.7.0 nach einem Referenzwert 0 (etwa nach einem Ausstieg auf Hebel 0 oder bei einer Reihe, die mit 0 beginnt)
+    der erste Wert ungleich 0 aus und wird neue Referenz: der Wiedereinstieg löst aus wie der Ausstieg (bis 1.6.6
+    ersetzte er seit 1.6.5 die Referenz, ohne auszulösen; bis 1.6.4 wurde dann nie mehr ausgelöst). Beispiel: Hebel
+    1, 1, 0, 0, 0, 1,5 mit ``threshold = 10`` löst an Tag 3 und Tag 6 aus.
 
     Args:
         df: ``data.frame`` mit täglichen Feldern (mindestens eine Zeile). Muss die relevanten numerischen Spalten
@@ -98,13 +99,17 @@ def rebalance_trigger(
         vol_col: Character. Name der Volatilitätsspalte in ``df``. Wird von ``"vol_band"`` verwendet. Standard:
             ``"sigma_ewma"``.
         triggers: Liste von Sub-Trigger-Specs (nur bei ``type = "combined"``). Jeder Eintrag ist eine Liste mit
-            ``type`` und ggf. ``threshold`` (in Prozent, fehlt er: ``10``), ``lev_col``, ``vol_col``. Jeder
-            Sub-Trigger führt seinen eigenen Referenzwert; die Ergebnisse werden OR-verknüpft (zu ``combine =
-            "and"`` siehe dort). ``combine`` ist seit 1.6.5 als Feld erlaubt. Standard: ``None``.
+            ``type`` und ggf. ``threshold`` (in Prozent, fehlt er: ``10``), ``lev_col``, ``vol_col``. Die
+            Ergebnisse werden OR-verknüpft (zu ``combine = "and"`` siehe dort); seit 1.7.0 schreiben nach jedem
+            Auslöser alle Sub-Trigger ihren Referenzwert fort (der gemeinsam gehaltene Stand; bis 1.6.6 führte jeder
+            Sub-Trigger seinen eigenen und löste nach einer Umschichtung zu oft aus). Ohne eigenes ``lev_col`` bzw.
+            ``vol_col`` gelten seit 1.7.0 die Angaben des äußeren Aufrufs (bis 1.6.6 der Standard). ``combine`` ist
+            seit 1.6.5 als Feld erlaubt. Standard: ``None``.
         out_col: Character. Name der zu erzeugenden logischen Spalte in ``df``. Standard: ``"rebal_trigger"``.
             Seit 1.6.4 darf die Spalte in ``df`` noch nicht vorhanden sein (vorher still überschrieben).
         combine: Character, nur bei ``type = "combined"`` (seit 1.6.5). ``"or"`` (Standard): ausgelöst, wenn ein
-            Sub-Trigger auslöst; jeder führt seinen eigenen Referenzwert. ``"and"``: ausgelöst, wenn alle
+            Sub-Trigger auslöst; seit 1.7.0 mit gemeinsamen Referenzwerten, die an jedem Auslösetag für alle
+            Sub-Trigger fortgeschrieben werden (bis 1.6.6 führte jeder seinen eigenen). ``"and"``: ausgelöst, wenn alle
             Sub-Trigger am selben Tag ihre Schwelle überschreiten, gemessen gegen gemeinsame Referenzwerte, die an
             jedem Auslösetag für alle Sub-Trigger fortgeschrieben werden; ein ``NA`` in einem Sub-Trigger verhindert
             die Auslösung. Mit ``"and"`` sind nur die Typen ``"abs_leverage"``, ``"rel_leverage"`` und
@@ -138,6 +143,26 @@ def rebalance_trigger(
         d = simlev.rebalance_trigger(d, "abs_leverage", threshold=10)
         print(d["rebal_trigger"].sum())     # Anzahl der Rebalancing-Tage
     """
+    # seit 1.6.7: Prüfen und Zerlegen in _trig_spec, die Rechnung im gemeinsamen Kern (core/slc_chk.cpp, sl_trig_run;
+    # bis 1.6.6 je Sprache eine Schleife)
+    sp = _trig_spec(df, type, threshold=threshold, lev_col=lev_col, vol_col=vol_col, triggers=triggers,
+                    out_col=out_col, combine=combine)
+    n = sp["n"]
+    V = np.ascontiguousarray(np.concatenate(sp["v"]) if sp["v"] else np.zeros(0), dtype=np.float64)
+    trig = np.zeros(n, dtype=np.uint8)
+    _ext.slc_trig_run(V, np.asarray(sp["abs"], dtype=np.uint8), np.asarray(sp["thr"], dtype=np.float64),
+                      np.asarray(sp["grp"], dtype=np.int32), 0, 1, None, trig)   # seit 1.6.7 Regel 1
+    out = df.copy()
+    out[out_col] = trig.astype(bool)
+    return out
+
+
+def _trig_spec(df, type, *, threshold=10, lev_col="target_leverage", vol_col="sigma_ewma", triggers=None,
+               out_col="rebal_trigger", combine="or"):
+    """Prüfungen von ``rebalance_trigger`` in der bisherigen Reihenfolge (auch für die Teil-Trigger von "combined", die
+    hierüber statt über den öffentlichen Aufruf gehen) und Zerlegung in Teile: v (Werte je Teil), abs, thr (Prozent),
+    grp (0 = eigener Auslöser, g >= 1 = UND-Gruppe). Ein verschachteltes "or" wird eingeebnet, ein "and" bleibt eine
+    Gruppe."""
     # seit 1.6.4 Eingabeprüfung vor der Rechnung: df nur als pandas.DataFrame, type
     # aus der Liste, threshold eine einzelne endliche Zahl >= 0, Spaltennamen einzeln und nicht leer, die genutzte
     # Spalte numerisch und ohne ±Inf, Teil-Trigger von "combined" mit den Feldern type, threshold, lev_col, vol_col,
@@ -155,93 +180,42 @@ def rebalance_trigger(
     combine = chk_choice(combine, _FN, "combine", ("or", "and"))   # seit 1.6.5
     if out_col in df.columns:   # seit 1.6.4: vorhandene Spalte nicht still überschreiben
         chk_stop("spalte_vorhanden", _FN, out_col, "df", "out_col")
-    threshold = threshold / 100
-    trig = np.zeros(n, dtype=bool)
-    # Seit 1.6.5 Vergleich mit kleiner Toleranz (absolut threshold + 1e-12 *
-    # max(1, |Referenz|), relativ threshold + 1e-12); seit 1.6.5 ersetzt bei rel_leverage/vol_band der
-    # erste Wert != 0 eine Referenz 0 (ohne auszulösen)
-    if type == "abs_leverage":
-        lv, t0 = _trig_series(df, lev_col, "lev_col")
-        held = lv[t0]
-        for t in range(t0 + 1, n):
-            v = lv[t]
-            if v != v:
-                continue
-            if abs(v - held) > threshold + 1e-12 * max(1.0, abs(held)):
-                trig[t] = True
-                held = v
-    elif type in ("rel_leverage", "vol_band"):
-        lv, t0 = (_trig_series(df, vol_col, "vol_col") if type == "vol_band"
-                  else _trig_series(df, lev_col, "lev_col"))
-        held = lv[t0]
-        for t in range(t0 + 1, n):
-            v = lv[t]
-            if v != v:
-                continue
-            if held == 0:
-                if v != 0:
-                    held = v
-            elif abs(v / held - 1) > threshold + 1e-12:
-                trig[t] = True
-                held = v
-    else:
-        # aus der Tabelle (bis dahin "type='combined' benötigt eine nicht-leere Liste 'triggers'.")
-        if triggers is None:
-            chk_stop("fehlt", _FN, "triggers")
-        if isinstance(triggers, (list, tuple, Mapping, np.ndarray)) and len(triggers) == 0:
-            chk_stop("ut1.liste_leer", _FN, "triggers")
-        if isinstance(triggers, (str, Mapping)) or not isinstance(triggers, (list, tuple)):
-            chk_stop("liste", _FN, "triggers")
-        subs = []
-        for i, sub in enumerate(triggers, start=1):
-            if not isinstance(sub, Mapping):
-                chk_stop("liste", _FN, "triggers[[%d]]" % i)
-            bad = [str(k) for k in sub.keys() if k not in _SUB_FIELDS]
-            if bad:
-                chk_stop("e1.trigger_feld", _FN, bad[0], i)
-            if sub.get("type") is None:
-                chk_stop("fehlt", _FN, "triggers[[%d]]$type" % i)
-            subs.append({k: v for k, v in sub.items() if v is not None})   # R modifyList: NULL entfernt das Feld
-        leaves = []
-        for i, sub in enumerate(subs, start=1):
-            args = {"df": df, "out_col": "..__sub__.."}
-            args.update(sub)
-            sub_df = rebalance_trigger(**args)
-            if len(sub_df) != n:   # eigenes df eines Teil-Triggers: gleiche Zeilenzahl
-                chk_stop("e1.trigger_df", _FN, n)
-            if combine == "or":
-                trig = trig | np.asarray(_col(sub_df, "..__sub__.."), dtype=bool)
-                continue
-            # "and" (seit 1.6.5): nur einfache Teil-Trigger; Spalte und Schwelle im Teilaufruf geprüft
-            if args["type"] == "combined":
-                chk_stop("a.trigger_und", _FN, i)
-            col = args.get("vol_col", "sigma_ewma") if args["type"] == "vol_band" else args.get("lev_col", "target_leverage")
-            v, _ = _trig_series(args["df"], col, "vol_col" if args["type"] == "vol_band" else "lev_col")
-            leaves.append((args["type"] == "abs_leverage", float(args.get("threshold", 10)) / 100, v))
-        if combine == "and":
-            L = len(leaves)
-            ref = [math.nan] * L
-            for t in range(n):
-                ok = True
-                for j in range(L):
-                    is_abs, thr, vv = leaves[j]
-                    v = vv[t]
-                    if v != v:
-                        ok = False
-                        continue
-                    if ref[j] != ref[j] or (not is_abs and ref[j] == 0):   # Referenz setzen
-                        if ref[j] != ref[j] or v != 0:
-                            ref[j] = v
-                        ok = False
-                        continue
-                    hit = (abs(v - ref[j]) > thr + 1e-12 * max(1.0, abs(ref[j])) if is_abs
-                           else abs(v / ref[j] - 1) > thr + 1e-12)
-                    if not hit:
-                        ok = False
-                if ok:
-                    trig[t] = True
-                    for j in range(L):
-                        ref[j] = leaves[j][2][t]
-    out = df.copy()
-    out[out_col] = trig
+    # Referenz = erster nicht fehlender Wert, NA löst nicht aus; seit 1.6.5 Vergleich mit kleiner Toleranz und Ersatz
+    # einer Referenz 0 bei rel_leverage/vol_band durch den ersten Wert != 0 – im Kern
+    if type != "combined":
+        v = (_trig_series(df, vol_col, "vol_col") if type == "vol_band" else _trig_series(df, lev_col, "lev_col"))
+        return {"n": n, "v": [v], "abs": [type == "abs_leverage"], "thr": [float(threshold)], "grp": [0]}
+    # aus der Tabelle (bis dahin "type='combined' benötigt eine nicht-leere Liste 'triggers'.")
+    if triggers is None:
+        chk_stop("fehlt", _FN, "triggers")
+    if isinstance(triggers, (list, tuple, Mapping, np.ndarray)) and len(triggers) == 0:
+        chk_stop("ut1.liste_leer", _FN, "triggers")
+    if isinstance(triggers, (str, Mapping)) or not isinstance(triggers, (list, tuple)):
+        chk_stop("liste", _FN, "triggers")
+    subs = []
+    for i, sub in enumerate(triggers, start=1):
+        if not isinstance(sub, Mapping):
+            chk_stop("liste", _FN, "triggers[[%d]]" % i)
+        bad = [str(k) for k in sub.keys() if k not in _SUB_FIELDS]
+        if bad:
+            chk_stop("e1.trigger_feld", _FN, bad[0], i)
+        if sub.get("type") is None:
+            chk_stop("fehlt", _FN, "triggers[[%d]]$type" % i)
+        subs.append({k: v for k, v in sub.items() if v is not None})   # R modifyList: NULL entfernt das Feld
+    out = {"n": n, "v": [], "abs": [], "thr": [], "grp": []}
+    g = 0
+    for i, sub in enumerate(subs, start=1):
+        # seit 1.6.7: lev_col und vol_col des äußeren Aufrufs gelten für Teil-Trigger ohne eigene Angabe
+        args = {"df": df, "out_col": "..__sub__..", "lev_col": lev_col, "vol_col": vol_col}
+        args.update(sub)
+        s = _trig_spec(**args)
+        if s["n"] != n:   # eigenes df eines Teil-Triggers: gleiche Zeilenzahl
+            chk_stop("e1.trigger_df", _FN, n)
+        # "and" (seit 1.6.5): nur einfache Teil-Trigger; Spalte und Schwelle im Teilaufruf geprüft
+        if combine == "and" and args["type"] == "combined":
+            chk_stop("a.trigger_und", _FN, i)
+        gs = [1] * len(s["grp"]) if combine == "and" else [x + g if x > 0 else 0 for x in s["grp"]]
+        out["v"] += s["v"]; out["abs"] += s["abs"]; out["thr"] += s["thr"]; out["grp"] += gs
+        if combine == "or" and gs:
+            g = max(g, max(gs))
     return out

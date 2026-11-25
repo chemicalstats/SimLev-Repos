@@ -31,7 +31,9 @@ verwendet.}
 mehreren ein multivariates Modell mit Kovarianzmatrix je Zustand).}
 
 \item{k}{Anzahl Zustaende (ganze Zahl >= 2, Standard 2); es werden
-mindestens \code{50 * k} Perioden benoetigt. Spalten ohne Schwankung
+mindestens \code{k * max(50, 5 * d)} Perioden benoetigt (d = Zahl der Spalten; seit 1.7.0, bis 1.6.6
+\code{50 * k}), sonst Abbruch. Kommen weniger als 10 Datenwerte (Perioden mal Spalten) auf einen
+Parameter, erscheint eine Warnung. Spalten ohne Schwankung
 (z. B. konstante Kurse) sind ein Fehler. Seit 1.6.4 hoechstens 10^8.}
 
 \item{frequency}{Periodenlaenge der Renditen: \code{"week"} (Standard,
@@ -80,6 +82,13 @@ bis k).}
 \item{\code{loglik}, \code{bic}}{Log-Likelihood und BIC zu den
 gelieferten Parametern (nach dem letzten M-Schritt neu berechnet,
 ebenso \code{filtered} und \code{smoothed}).}
+\item{\code{loglik_1}, \code{bic_1}}{Log-Likelihood und BIC des Modells mit einem Zustand (seit 1.7.0):
+eine Normalverteilung mit Mittelwert und Kovarianz der Daten (plus Ridge-Zuschlag), \eqn{d + d(d + 1)/2}
+Parameter. Ist \code{bic_1} kleiner als \code{bic}, erscheint ein Hinweis: nach BIC zeigen die Daten dann
+keine Regime, die Zustaende koennen Scheinphasen sein.}
+\item{\code{iterations}, \code{converged}, \code{n_failed}}{Baum-Welch-Schritte des gewaehlten Starts, ob
+die Abbruchschranke erreicht wurde (seit 1.7.0 auch, wenn sie genau im letzten erlaubten Schritt erfuellt
+war; sonst Warnung) und Zahl der verworfenen Startwerte.}
 \item{\code{initial}}{Startverteilung der Zustaende (Anteile).}
 \item{\code{duration}}{erwartete Dauer je Zustand in Perioden,
 \eqn{1 / (1 - p_{jj})}.}
@@ -95,7 +104,9 @@ gefilterte Wahrscheinlichkeit des unruhigsten Zustands.
 Gauss'sches HMM mit \code{k} Zustaenden (eigener Mittelwert und eigene
 Kovarianzmatrix je Zustand) auf den Periodenrenditen der Spalten,
 geschaetzt mit dem Baum-Welch-Algorithmus aus mehreren Startwerten. Die
-Zustaende werden nach Volatilitaet sortiert (Zustand 1 = ruhigster).
+Zustaende werden nach Volatilitaet sortiert (Zustand 1 = ruhigster); bei
+mehreren Spalten nach der Wurzel der mittleren Varianz ueber die Spalten,
+bei Gleichstand in der Reihenfolge der Schaetzung.
 Fuer Handelsregeln und bedingte Analysen sind die \strong{gefilterten}
 Wahrscheinlichkeiten massgeblich - sie nutzen nur Daten bis zum jeweiligen
 Zeitpunkt; geglaettete Wahrscheinlichkeiten und der Viterbi-Pfad
@@ -127,6 +138,10 @@ gefilterten Wahrscheinlichkeiten sind also nur bei gegebenen Parametern
 frei von Zukunftsinformation.
 }
 
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Spalte ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs oder
+Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
+}
 \examples{
 set.seed(1); n <- 8 * 365
 d <- data.frame(date = seq.Date(as.Date("2010-01-01"), by = "day", length.out = n))

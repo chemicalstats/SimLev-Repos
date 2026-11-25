@@ -86,6 +86,10 @@ Optimierung in einer Aufteilung fehlschlaegt, fehlen dort (mit Warnung,
 Einzelheiten in \code{failed}); schlagen alle fehl, bricht die Funktion
 mit der ersten Fehlermeldung ab.
 }
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Anlage ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs oder
+Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
+}
 \examples{
 set.seed(1); R <- matrix(rnorm(520 * 3, c(0.002, 0.001, 0.0005), c(0.03, 0.02, 0.01)), 520, byrow = TRUE)
 colnames(R) <- c("aktien", "reits", "anleihen")

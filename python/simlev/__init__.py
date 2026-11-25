@@ -45,12 +45,15 @@ from ._tax_tariff import SimLevTaxTariff, SimLevTaxTariffCompare, tax_tariff, ta
 from .trigger import rebalance_trigger
 # Zufallszustand der C-Bibliothek slc (simlev/_lib.py)
 from ._lib import simlev_seed
+# Warnklasse aller Warnungen des Pakets (seit 1.6.7; bei jedem Aufruf wie in R, filterbar über die Klasse)
+from ._warnung import SimLevWarning
 
 
 # Erweiterungsmodule (R-Dateien gleichen Namens)
 from .data_prep import (  # noqa: E402
     series_align,
     series_check,
+    series_roles,
     SimLevDataCheck,
     series_align_macro,
     series_convert_currency,
@@ -83,7 +86,7 @@ from .signals import (  # noqa: E402
     signal_cross,
     signal_threshold,
 )
-from ._r.rnum import NA_REAL as NA  # noqa: E402,F401  R's NA_real_ (NaN mit Nutzlast 1954)
+from ._r.rnum import NA_REAL as NA  # noqa: E402,F401  fehlender Wert (nan)
 
 # Analysemodule (Schicht 3) werden erst beim ersten Zugriff auf einen ihrer Namen geladen
 # (PEP 562: __getattr__ und __dir__ unten); `from simlev import X`, `simlev.X`, `dir(simlev)`
@@ -135,7 +138,19 @@ _LAZY = {
 
 
 def isna_strict(x):
-    """True nur für R's ``NA`` (nicht für ``NaN``); Skalar oder elementweise für Arrays."""
+    """True für jeden fehlenden Wert (``nan``); Skalar oder elementweise für Arrays.
+
+    Seit dem einen Zustand „fehlend“ unterscheidet SimLev nicht zwischen NA und NaN; ``isna_strict`` ist daher
+    gleichbedeutend mit ``numpy.isnan`` (bis 1.6.6 nur für das NaN mit R's NA-Nutzlast 1954).
+
+    Args:
+        x: Zahl oder Zahlenfeld (Text und ``None`` sind ein Fehler).
+
+    Beispiel::
+
+        import numpy as np, simlev
+        print(simlev.isna_strict(np.array([1.0, np.nan])))
+    """
     import numpy as _np
     from ._r.rnum import r_isna, r_isna_arr
     from ._pruefen import chk_stop
@@ -197,7 +212,7 @@ _LAZY_HIDDEN = frozenset({"_importlib", "_LAZY", "_LAZY_NAMES", "_LAZY_SUBMODULE
 def __dir__():
     return sorted((set(globals()) - _LAZY_HIDDEN) | set(_LAZY_NAMES) | set(_LAZY_SUBMODULES))
 
-__version__ = "1.6.6"
+__version__ = "1.7.0"
 
 __all__ = [
     "AssetConfig",
@@ -244,6 +259,7 @@ __all__ = [
     "isna_strict",
     "series_align",
     "series_check",
+    "series_roles",
     "SimLevDataCheck",
     "series_align_macro",
     "series_convert_currency",
@@ -361,6 +377,7 @@ __all__ = [
     "SimLevFrontier",
     "SimLevCPCV",
     "SimLevBoundsPercent",
+    "SimLevWarning",
     "SimLevWeights",
     "signal_state",
     "momentum_score",
@@ -416,7 +433,7 @@ __all__ = [
 ]
 
 
-def export_dashboard(x, *, filename: str = "dashboard.svg", width: float = 14, height: float = 10, **kwargs):
+def export_dashboard(x, filename: str = "dashboard.svg", *, width: float = 14, height: float = 10, **kwargs):
     """Speichert das Dashboard als SVG-Datei (Größe in Zoll, 100 px je Zoll; nur Endung ``.svg``).
 
     Methoden und Export-Funktionen für ``"SimLevResult"``-Objekte, die von ``simulation`` zurückgegeben werden.
@@ -457,8 +474,8 @@ def export_dashboard(x, *, filename: str = "dashboard.svg", width: float = 14, h
           (Anteile; mit Sparplan ist ``cagr`` geldgewichtet), den Kennzahlen aus ``statistics`` (``sharpe``,
           ``sortino``, ``calmar``, ``omega``, ``gain_to_pain``, ``serenity``, ``martin_ratio``, ``max_drawdown``,
           ``average_drawdown``, ``ulcer_index``, ``longest_drawdown``, ``avg_recovery_time``) sowie
-          ``statistics``, ``tax_report`` (einschließlich ``open_tax_debt``, bei ``tax_mode = "person"``
-          ``next_year``, mit ``taxable_income`` ``tariff_years``), ``undefined_metrics`` (Ursachen nicht
+          ``statistics``, ``tax_report`` (einschließlich ``open_tax_debt``, mit ``tax = tax_profile()``
+          ``next_year``, mit ``income_tariff(taxable_income)`` ``tariff_years``), ``undefined_metrics`` (Ursachen nicht
           definierter Kennzahlen, siehe ``simulation``) und ``external_flows``.
 
         - ``print.summary.SimLevResult``: Unsichtbar ``x``; gibt die kompakte Zusammenfassung aus (nicht
@@ -514,7 +531,12 @@ def export_dashboard(x, *, filename: str = "dashboard.svg", width: float = 14, h
 
 
 def summary(object, *args, **kwargs):  # noqa: A002 - R-Name
-    """Generisches ``summary()`` wie in R: ruft die Methode ``object.summary()`` auf."""
+    """Generisches ``summary()`` wie in R: ruft die Methode ``object.summary()`` auf.
+
+    Args:
+        object: Ergebnisobjekt mit einer Methode ``summary()`` (z. B. aus ``simulation()``).
+        args, kwargs: an die Methode weitergereicht; Schlüsselwörter, die sie nicht kennt, werden wie in R übergangen.
+    """
     meth = getattr(type(object), "summary", None)
     if callable(meth):
         # seit 1.6.5: Schlüsselwörter, die die Methode nicht kennt, werden wie in R (...) übergangen, wie
@@ -536,7 +558,12 @@ def plot(x, *args, **kwargs):
     """Generisches ``plot()`` wie in R: ruft die Methode ``x.plot()`` auf.
 
     Ergebnis ist ein :class:`simlev.SimLevPlot` (SVG in ``svg``, dargestellte Werte je Panel in
-    ``data``); geschrieben wird nur mit ``file="….svg"``."""
+    ``data``); geschrieben wird nur mit ``file="….svg"``.
+
+    Args:
+        x: Ergebnisobjekt mit einer Methode ``plot()`` (z. B. aus ``simulation()``).
+        args, kwargs: an die Methode weitergereicht (z. B. ``style``, ``file`` beim Dashboard).
+    """
     meth = getattr(type(x), "plot", None)
     if callable(meth):
         return meth(x, *args, **kwargs)

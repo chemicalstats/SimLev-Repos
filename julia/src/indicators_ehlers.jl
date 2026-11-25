@@ -41,10 +41,10 @@ Gleitende Mittel, deren Tempo sich nach dem Kursverlauf richtet, auf Schlusskurs
   Hoch und Tief; hier Schlusskurse (dann kann `D < 1` sein, `alpha` wird auf 1 begrenzt). Start mit dem Kurs
   der Zeile `n`, NA vorn `n`.
 - `"mama"` (Ehlers 2001): MESA Adaptive Moving Average; Ergebnis mit `mama` und `fama` (Following Adaptive
-  Moving Average). Der Hilbert-Kern misst Phase und Zykluslänge (Formelblatt §1.2); `alpha = fast_limit /
+  Moving Average). Der Hilbert-Kern misst Phase und Zykluslänge; `alpha = fast_limit /
   dPhase` (Phasenänderung in Grad, mindestens 1), mindestens `slow_limit`; `MAMA = alpha C + (1 - alpha)
   MAMA_{t-1}`, `FAMA = 0.5 alpha MAMA + (1 - 0.5 alpha) FAMA_{t-1}`. Bedingung `slow_limit <= fast_limit`.
-- `"ehlers"` (Instantaneous Trendline, Ehlers 2001; Fassung mit dem Hilbert-Zyklus nach Formelblatt D3):
+- `"ehlers"` (Instantaneous Trendline, Ehlers 2001; Fassung mit dem Hilbert-Zyklus nach):
   Mittel der Kurse über die gemessene Zykluslänge (`floor(SmoothPeriod + 0.5)` Zeilen), mit den Gewichten
   4, 3, 2, 1 über die letzten vier Werte geglättet.
 
@@ -55,18 +55,42 @@ bei KAMA; Ehlers startet mit 0). Ausgegeben wird erst nach dem Rückblick von TA
 stimmen erst nach dem Abklingen überein. Eingabeform, Handelstage, fehlende Werte (jeder Abschnitt läuft neu an)
 und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_adaptive_ma -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster in Handelstagen (`"kama"`: Änderungen der Effizienz, `"frama"`: Kurse, gerade); nicht für `"mama"`
+  und `"ehlers"`. Standards in der Tabelle unten.
+- `method`: `"kama"` (Standard), `"frama"`, `"mama"` oder `"ehlers"` (Instantaneous Trendline).
+- `fast`, `slow`: Nur `"kama"`: Fenster der schnellsten und der langsamsten Glättung (EMA-Fenster, Gewicht 2 / (n +
+  1)); `fast <= slow`.
+- `fast_limit`, `slow_limit`: Nur `"mama"`: größtes und kleinstes Gewicht, `slow_limit <= fast_limit`.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_adaptive_ma -->
+
 Standards je Methode (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_adaptive_ma -->
 | method | n | fast | slow | fast_limit | slow_limit | Quelle |
 |---|---|---|---|---|---|---|
 | "kama" | 10 (Erfinder) | 2 (Erfinder) | 30 (Erfinder) | – | – | Kaufman 1995 (TT98) |
-| "frama" | 16 (Erfinder) | – | – | – | – | Ehlers 2005 (Formelblatt §1.1) |
-| "mama" | – | – | – | 0.5 (Erfinder) | 0.05 (Erfinder) | Ehlers 2001 (Formelblatt §1.2) |
-| "ehlers" | – | – | – | – | – | Ehlers 2001 (Instantaneous Trendline, Formelblatt §1.7) |
+| "frama" | 16 (Erfinder) | – | – | – | – | Ehlers 2005 |
+| "mama" | – | – | – | 0.5 (Erfinder) | 0.05 (Erfinder) | Ehlers 2001 |
+| "ehlers" | – | – | – | – | – | Ehlers 2001 (Instantaneous Trendline) |
 
 Bereiche: n: ganze Zahl ≥ 1 (kama); ganze Zahl ≥ 2 (frama); fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; fast_limit: Zahl > 0 und ≤ 1; slow_limit: Zahl > 0 und ≤ 1.
 <!-- indikatoren.tsv: Ende indicator_adaptive_ma -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_adaptive_ma -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = 100 .+ cumsum(Float64[0, 0.4, -0.2, 0.7, 0.4, -0.2, 0.7, 0.2, -0.4, 0.8, 0.5, -0.4, 0.3, 0.6, -0.1, 0.2])
+println(indicator_adaptive_ma(x; n = 5))
+println(indicator_adaptive_ma(x; n = 4, method = "frama"))
+y = 100 .+ 5 .* sin.((1:120) ./ 4)
+println(indicator_adaptive_ma(y; method = "mama"))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_adaptive_ma -->
 """
 function indicator_adaptive_ma(x = nothing; n = nothing, method = ("kama", "frama", "mama", "ehlers"), fast = nothing,
                                slow = nothing, fast_limit = nothing, slow_limit = nothing, trading = nothing,
@@ -88,14 +112,14 @@ Rekursive Filter auf Schlusskursen und Handelstagen. `type` (Pflicht):
 
 - `"supersmoother"` (Ehlers 2013/2014): `a = exp(-1.414 · 3.14159 / P)`, `b = 2 a cos(1.414 · 180° / P)`,
   `SS = (1 - b + a^2) (x + x_1) / 2 + b SS_1 - a^2 SS_2`.
-- `"butterworth"` (Ehlers, „Poles, Zeros, and Higher Order Filters“; Formelblatt D4): `poles` 2 oder 3.
+- `"butterworth"` (Ehlers, „Poles, Zeros, and Higher Order Filters“): `poles` 2 oder 3.
 - `"gauss"` (Ehlers, „Gaussian and Other Low Lag Filters“): `poles` 1 bis 4, `beta = (1 - cos(2 pi / P)) /
   (2^(1/poles) - 1)`, `alpha = -beta + sqrt(beta^2 + 2 beta)`.
-- `"highpass"` (Ehlers 2024, Formelblatt D5): zweipoliger Hochpass mit den Koeffizienten des Super Smoothers.
+- `"highpass"` (Ehlers 2024): zweipoliger Hochpass mit den Koeffizienten des Super Smoothers.
 - `"ultimate"` (Ehlers 2024): Ultimate Smoother `x - highpass`.
 - `"bandpass"` (Ehlers 2006, Swiss Army Knife): Mitte `period`, Breite `bandwidth` (`delta`), Bedingung
   `bandwidth < period / 8`.
-- `"laguerre"` (Ehlers 2004, Fassung D1): vier Laguerre-Stufen mit Dämpfung `gamma`,
+- `"laguerre"` (Ehlers 2004): vier Laguerre-Stufen mit Dämpfung `gamma`,
   `(L0 + 2 L1 + 2 L2 + L3) / 6`; Start im Gleichgewicht (alle Stufen = erster Kurs; Ehlers
   startet mit 0). Die spätere Fassung (TASC 07/2025, erste Stufe Ultimate Smoother) ist nicht umgesetzt.
 - `"roofing"` (Ehlers 2014): Hochpass `period` (`alpha1`-Form mit 0.707), danach Super Smoother `period2`.
@@ -106,31 +130,55 @@ Rekursive Filter auf Schlusskursen und Handelstagen. `type` (Pflicht):
   `(-q + sqrt(q^2 + 4 q)) / 2`; dann ist der Filter eine EMA mit diesem Gewicht. Eine EMA mit Fenster `n`
   (`alpha = 2 / (n + 1)`) entspricht `q = alpha^2 / (1 - alpha)`.
 
-Konstanten (1.414, 3.14159) wie im Code des Erfinders; Winkel in Grad werden im Bogenmaß mit exaktem pi gerechnet
-(Formelblatt D6). Die Koeffizienten rechnet der Kern in numerisch stabiler Form, die Tiefpässe in Differenzform
+Konstanten (1.414, 3.14159) wie im Code des Erfinders; Winkel in Grad werden im Bogenmaß mit exaktem pi gerechnet. Die Koeffizienten rechnet der Kern in numerisch stabiler Form, die Tiefpässe in Differenzform
 (dieselbe Rekursion; ein konstanter Kurs bleibt Bit für Bit konstant). Start in jedem Abschnitt wie Ehlers 2024
-(„CurrentBar < 4“): die ersten drei Zeilen (bei `gauss` mit 4 Polen vier) sind bei Tiefpässen der Kurs, bei
-Hoch- und Bandpass 0; die Ausgabe beginnt in der ersten Zeile. Werte ≤ 0 sind erlaubt. Eingabeform, Handelstage,
+(„CurrentBar < 4“): die ersten drei Zeilen sind bei Tiefpässen der Kurs, bei
+Hoch- und Bandpass 0; die Ausgabe beginnt in der ersten Zeile. `gauss` (Pole 2 bis 4) und `butterworth` mit 3 Polen rechnen als Kette von Stufen; jede Stufe ist in den ersten drei Zeilen eines Abschnitts gleich ihrer Eingabe (beim ersten Glied der Kurs). Die Ausgabe weicht deshalb in den ersten Zeilen (bei period 20 rund 50 bis 100) von der geschlossenen Rekursion über alle Pole ab. Werte ≤ 0 sind erlaubt. Eingabeform, Handelstage,
 fehlende Werte (jeder Abschnitt läuft neu an) und Hinweise wie bei `indicator_ma`.
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_filter -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `period`: Periode in Handelstagen (Grenzperiode bzw. Mitte des Bandpasses); nicht für `"laguerre"` und `"kalman"`.
+- `type`: Pflicht: `"supersmoother"`, `"butterworth"`, `"gauss"`, `"highpass"`, `"bandpass"`, `"laguerre"`,
+  `"roofing"`, `"decycler"`, `"ultimate"` oder `"kalman"`.
+- `period2`: Nur `"roofing"`: Periode des Super Smoothers nach dem Hochpass.
+- `poles`: Zahl der Pole: `"gauss"` 1 bis 4, `"butterworth"` 2 oder 3.
+- `bandwidth`: Nur `"bandpass"`: relative Breite δ, `bandwidth < period / 8`.
+- `gamma`: Nur `"laguerre"`: Dämpfung 0 ≤ γ < 1.
+- `q`: Nur `"kalman"` (Pflicht): Verhältnis q = σ^2_η / σ^2_ε > 0.
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_filter -->
 
 Standards je Typ (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_filter -->
 | type | period | period2 | poles | bandwidth | gamma | q | Quelle |
 |---|---|---|---|---|---|---|---|
-| "supersmoother" | 20 (eigene Festlegung) | – | – | – | – | – | Ehlers 2013 (Formelblatt §1.3) |
-| "butterworth" | 20 (eigene Festlegung) | – | 2 (eigene Festlegung) | – | – | – | Ehlers (Formelblatt §1.4, D4) |
-| "gauss" | 20 (eigene Festlegung) | – | 2 (eigene Festlegung) | – | – | – | Ehlers (Formelblatt §1.4) |
-| "highpass" | 20 (eigene Festlegung) | – | – | – | – | – | Ehlers 2024 (Formelblatt §1.4, D5) |
-| "bandpass" | 20 (eigene Festlegung) | – | – | 0.1 (eigene Festlegung) | – | – | Ehlers 2006 (Formelblatt §1.4) |
-| "laguerre" | – | – | – | – | 0.8 (eigene Festlegung) | – | Ehlers 2004 (Formelblatt §1.5) |
-| "roofing" | 48 (eigene Festlegung) | 10 (eigene Festlegung) | – | – | – | – | Ehlers 2014 (Formelblatt §1.6) |
-| "decycler" | 125 (eigene Festlegung) | – | – | – | – | – | Ehlers 2015 (Formelblatt §1.6) |
-| "ultimate" | 20 (eigene Festlegung) | – | – | – | – | – | Ehlers 2024 (Formelblatt §1.8) |
-| "kalman" | – | – | – | – | – | Pflicht | Formelblatt §1.9 |
+| "supersmoother" | 20 (eigene Festlegung) | – | – | – | – | – | Ehlers 2013 |
+| "butterworth" | 20 (eigene Festlegung) | – | 2 (eigene Festlegung) | – | – | – | Ehlers |
+| "gauss" | 20 (eigene Festlegung) | – | 2 (eigene Festlegung) | – | – | – | Ehlers |
+| "highpass" | 20 (eigene Festlegung) | – | – | – | – | – | Ehlers 2024 |
+| "bandpass" | 20 (eigene Festlegung) | – | – | 0.1 (eigene Festlegung) | – | – | Ehlers 2006 |
+| "laguerre" | – | – | – | – | 0.8 (eigene Festlegung) | – | Ehlers 2004 |
+| "roofing" | 48 (eigene Festlegung) | 10 (eigene Festlegung) | – | – | – | – | Ehlers 2014 |
+| "decycler" | 125 (eigene Festlegung) | – | – | – | – | – | Ehlers 2015 |
+| "ultimate" | 20 (eigene Festlegung) | – | – | – | – | – | Ehlers 2024 |
+| "kalman" | – | – | – | – | – | Pflicht | – |
 
 Bereiche: period: ganze Zahl ≥ 2; period2: ganze Zahl ≥ 2; poles: ganze Zahl ≥ 2 und ≤ 3 (butterworth); ganze Zahl ≥ 1 und ≤ 4 (gauss); bandwidth: Zahl > 0 und < 1; gamma: Zahl ≥ 0 und < 1; q: Zahl > 0.
 <!-- indikatoren.tsv: Ende indicator_filter -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_filter -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = 100 .+ cumsum(Float64[0, 0.4, -0.2, 0.7, 0.4, -0.2, 0.7, 0.2, -0.4, 0.8, 0.5, -0.4, 0.3, 0.6, -0.1, 0.2])
+println(indicator_filter(x; period = 10, type = "supersmoother"))
+println(indicator_filter(x; type = "laguerre"))
+println(indicator_filter(x; type = "kalman", q = 0.1))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_filter -->
 """
 function indicator_filter(x = nothing; period = nothing, type = nothing, period2 = nothing, poles = nothing,
                           bandwidth = nothing, gamma = nothing, q = nothing, trading = nothing, data = nothing,
@@ -147,8 +195,8 @@ end
 
 Hilbert-Trendmodus (Indikatorbibliothek; R `indicator_trend_mode`).
 
-Ehlers' Trendmodus (Rocket Science for Traders, 2001; Einzelheiten nach TA-Lib `HT_TRENDMODE`, Formelblatt
-§1.13): 1 im Trend, 0 im Zyklus. Der Hilbert-Kern (wie `indicator_adaptive_ma` mit `method = "mama"`)
+Ehlers' Trendmodus (Rocket Science for Traders, 2001; Einzelheiten nach TA-Lib `HT_TRENDMODE`):
+1 im Trend, 0 im Zyklus. Der Hilbert-Kern (wie `indicator_adaptive_ma` mit `method = "mama"`)
 misst die Zykluslänge; die Phase der dominanten Schwingung kommt aus der Fourier-Summe über eine Zykluslänge des
 geglätteten Kurses, daraus `Sine` und `LeadSine` (45° voraus). Trend ist 0 nach einem Kreuzen der beiden
 Linien für eine halbe Zykluslänge und während die Phase im Zyklustempo läuft (0.67 bis 1.5 · 360° / Zykluslänge
@@ -156,11 +204,26 @@ je Zeile); weicht der geglättete Kurs um mindestens 1.5 % von der Instantaneous
 Parameter. NA vorn 63 (Rückblick von TA-Lib). TA-Lib rechnet mit `fma` und anderem Vorlauf; die Werte stimmen
 nach dem Abklingen überein. Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`.
 
+<!-- indikatoren.tsv: Beginn Argumente indicator_trend_mode -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_trend_mode -->
+
 <!-- indikatoren.tsv: Beginn indicator_trend_mode -->
 | Methode | Quelle |
 |---|---|
-| "hilbert" | Ehlers 2001 (Formelblatt §1.13) |
+| "hilbert" | Ehlers 2001 |
 <!-- indikatoren.tsv: Ende indicator_trend_mode -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_trend_mode -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = 100 .+ 0.05 .* (1:200) .+ 2 .* sin.((1:200) ./ 3)
+println(indicator_trend_mode(x))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_trend_mode -->
 """
 function indicator_trend_mode(x = nothing; trading = nothing, data = nothing, columns = nothing,
                               trading_days = ("auto", "filled", "all"))
@@ -175,21 +238,37 @@ end
 
 Center of Gravity (Indikatorbibliothek; R `indicator_cog`).
 
-Ehlers' Schwerpunkt-Oszillator (The CG Oscillator, TASC 05/2002; Fassung 2002 nach Formelblatt D2):
+Ehlers' Schwerpunkt-Oszillator (The CG Oscillator, TASC 05/2002; Fassung 2002 nach):
 `CG_t = -sum_{i=0}^{n-1} (i + 1) C_{t-i} / sum_{i=0}^{n-1} C_{t-i}` (bei konstantem Kurs `-(n + 1) / 2`). Ist
 der Nenner 0, bleibt der Vorwert stehen (Ehlers), ohne Vorwert NA. Die Fassung von 2004 (Cybernetic Analysis)
 addiert `(n + 1) / 2`; die Signallinie ist `CG_{t-1}`. NA vorn `n - 1`. Eingabeform, Handelstage, fehlende
 Werte und Hinweise wie bei `indicator_ma`. Der Aufwand wächst mit Zeilen mal Fenster (Laufzeit bei `indicator_ma`).
+
+<!-- indikatoren.tsv: Beginn Argumente indicator_cog -->
+# Argumente
+- `x`: Numerischer Vektor (z. B. Schlusskurse) oder eine Tabelle (dann wie `data`).
+- `n`: Fenster in Handelstagen (Standard 10, Ehlers).
+- `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
+<!-- indikatoren.tsv: Ende Argumente indicator_cog -->
 
 Standards (Wert des Erfinders, sonst TTR, sonst TA-Lib):
 
 <!-- indikatoren.tsv: Beginn indicator_cog -->
 | Methode | n | Quelle |
 |---|---|---|
-| "cog" | 10 (Erfinder) | Ehlers 2002 (Formelblatt §1.16, D2) |
+| "cog" | 10 (Erfinder) | Ehlers 2002 |
 
 Bereiche: n: ganze Zahl ≥ 1.
 <!-- indikatoren.tsv: Ende indicator_cog -->
+
+<!-- indikatoren.tsv: Beginn Beispiel indicator_cog -->
+# Beispiel
+```julia
+using SimLev, Random, Dates
+x = 100 .+ 5 .* sin.((1:40) ./ 3)
+println(indicator_cog(x))
+```
+<!-- indikatoren.tsv: Ende Beispiel indicator_cog -->
 """
 function indicator_cog(x = nothing; n = nothing, trading = nothing, data = nothing, columns = nothing,
                        trading_days = ("auto", "filled", "all"))

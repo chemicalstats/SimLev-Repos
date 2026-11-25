@@ -3,7 +3,7 @@
 
 const _MODULE_EXPORTS = (
     (:DataPrep, (:series_align, :series_check, :series_align_macro, :series_convert_currency, :index_total_return, :series_deflate,
-                 :series_splice, :strategy_from_weights, :portfolio_template)),
+                 :series_splice, :strategy_from_weights, :portfolio_template, :series_roles)),
     (:Backcast, (:backcast_fit, :backcast)),
     (:Bonds, (:index_bond, :index_money_market, :index_currency_hedged)),
     (:Signals, (:signal_sma, :signal_ema, :signal_crossover, :signal_momentum, :signal_drawdown,

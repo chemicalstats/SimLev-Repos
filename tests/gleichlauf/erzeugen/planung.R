@@ -72,6 +72,10 @@ pd0$gold <- 100 * cumprod(1 + rnorm(n, 2e-4, 0.01)); pd0$gold[1:200] <- NA; pd0$
 cand <- lapply(c(a20 = 0.2, a60 = 0.6, a100 = 1), function(a) c(aktien = a, anleihen = 1 - a))
 I <- list(pd0 = pd0, cand = cand)
 PC <- "cand = {k: pd.Series(v) for k, v in cand.items()}\n"
+# Episoden aus regime_subset (seit 1.6.7 im Katalog): Monatsrenditen nur innerhalb der Episoden Jan-Feb und Mai-Jun
+EIN[["planning/pr_episoden"]] <- list(pm = data.frame(date = as.Date(c("2020-01-31", "2020-02-29", "2020-03-31", "2020-04-30",
+                                                                      "2020-05-31", "2020-06-30")),
+                                                    A = c(100, 110, 120, 130, 140, 154), k = c(1, 1, 0, 0, 1, 1)))
 EIN[["planning/pr_quarter"]] <- I
 EIN[["planning/pr_month_gold"]] <- I
 # ── planning_goal ───────────────────────────────────────────────────────────
@@ -143,7 +147,12 @@ result = PL.portfolio_returns(pd0, cand, frequency='quarter'))",
   pr_month_gold = teil(
     r"(portfolio_returns(pd0, list(c(gold = 1, aktien = 1), c(anleihen = 2)), frequency = 'month'))",
     r"(result = PL.portfolio_returns(pd0, [pd.Series({'gold': 1, 'aktien': 1}), pd.Series({'anleihen': 2})], frequency='month'))",
-    r"(result = PL.portfolio_returns(pd0, Any[SL.named("gold" => 1.0, "aktien" => 1.0), SL.named("anleihen" => 2.0)]; frequency = "month"))", inp = ein("planning/pr_month_gold", c("pd0")))))
+    r"(result = PL.portfolio_returns(pd0, Any[SL.named("gold" => 1.0, "aktien" => 1.0), SL.named("anleihen" => 2.0)]; frequency = "month"))", inp = ein("planning/pr_month_gold", c("pd0"))),
+  pr_episoden = teil(
+    r"(portfolio_returns(regime_subset(pm, 'k == 1'), list(c(A = 1)), frequency = 'month'))",
+    r"(from simlev import dependence as D
+result = PL.portfolio_returns(D.regime_subset(pm, 'k == 1'), [pd.Series({'A': 1})], frequency='month'))",
+    r"(result = PL.portfolio_returns(SL.Dependence.regime_subset(pm, "k == 1"), Any[SL.named("A" => 1.0)]; frequency = "month"))", inp = ein("planning/pr_episoden", c("pm")))))
 SZ("zielplanung", "planning_goal mit Beispiel (Grafikdaten), Matrix ohne Namen und Tabelle", vor = VOR, teile = list(
   go_ex = teil(
     r"(planning_goal(R, start_value = 100000, goal = 150000, horizon = 6, contributions = 2000, n_grid = 41, n_sim = 400, seed = 1))",
@@ -634,6 +643,18 @@ result = {'tactical': res.tactical, 'worth': res.worth, 'dates': res.dates})",
 w = T.tactical_rules(a2, [SL.RList("when" => a2.date .>= Date(2021, 2, 5), "weights" => SL.named("aktien" => 1))], SL.named("geld" => 1))
 res = T.tactical_simulation(a2, w; lag = 1, asset_args = (spread = 0,))
 result = SL.RList("tactical" => res.tactical, "worth" => res.worth, "dates" => res.dates))", inp = ein("tactical/ts_filled", c("al", "fl")))))
+SZ("mischung_gleiche_anteile", "tactical_blend ohne shares (gleiche Anteile) mit zwei und drei Reihen, Druck", vor = VOR, teile = list(
+  bl_gleich = teil(
+    r"(gp <- tactical_glidepath(d, from = c(A = 0.9, C = 0.1), to = c(A = 0.3, C = 0.7)); ro <- tactical_rotation(d, c('A', 'B'), top = 1, safe = c('C', 'CASH'))
+   list(tactical_blend(gp, ro), tactical_blend(gp, ro, tactical_glidepath(d, from = c(B = 1), to = c(CASH = 1), every = 'quarter'))))",
+    r"(gp = T.tactical_glidepath(d, from_={'A': 0.9, 'C': 0.1}, to={'A': 0.3, 'C': 0.7}); ro = T.tactical_rotation(d, ['A', 'B'], top=1, safe=['C', 'CASH'])
+result = [T.tactical_blend(gp, ro), T.tactical_blend(gp, ro, T.tactical_glidepath(d, from_={'B': 1}, to={'CASH': 1}, every='quarter'))])",
+    r"(gp = T.tactical_glidepath(d, SL.named("A" => 0.9, "C" => 0.1), SL.named("A" => 0.3, "C" => 0.7)); ro = T.tactical_rotation(d, ["A", "B"]; top = 1, safe = ["C", "CASH"])
+result = [T.tactical_blend(gp, ro), T.tactical_blend(gp, ro, T.tactical_glidepath(d, SL.named("B" => 1), SL.named("CASH" => 1); every = "quarter"))])", inp = ein("tactical/bl_basic", c("d"))),
+  bl_gleich_druck = teil(
+    r"(tactical_blend(tactical_glidepath(d, from = c(A = 1), to = c(C = 1)), tactical_glidepath(d, from = c(C = 1), to = c(A = 1))))",
+    r"(result = T.tactical_blend(T.tactical_glidepath(d, from_={'A': 1}, to={'C': 1}), T.tactical_glidepath(d, from_={'C': 1}, to={'A': 1})))",
+    r"(result = T.tactical_blend(T.tactical_glidepath(d, SL.named("A" => 1), SL.named("C" => 1)), T.tactical_glidepath(d, SL.named("C" => 1), SL.named("A" => 1))))", druck = TRUE, inp = ein("tactical/bl_basic", c("d")))))
 ref_done()
 
 SZ("text_logik", "signal_state mit NA (pd.NA bzw. missing) und Zahlen, tactical_rules mit Textvektor als Bedingung (jedes Element ein Ausdruck in R-Syntax, Ergebnis des letzten; seit 1.6.3 in Python und Julia wie R)", vor = VOR, teile = list(
@@ -920,6 +941,429 @@ TB("tactical_simulation", "Meldungen und Warnungen von tactical_simulation je Ze
     r"(tactical_simulation(ds, tactical_rules(ds, list(), default = c(A = 1)), lag = 'x'))",
     r"(result = T.tactical_simulation(ds, T.tactical_rules(ds, [], default={'A': 1}), lag='x'))",
     r"(result = T.tactical_simulation(ds, T.tactical_rules(ds, [], SL.named("A" => 1)); lag = "x"))", inp = ein("tactical/ts_err_lag2", c("ds")))))
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Grenzfälle der Kalender-, Signal- und Taktikhelfer (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der
+# Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+ref_init("tactical", gruppe = "gleichlauf")
+SZ("kalenderhilfen_raender", ".period_last (ISO-Woche 53/1, doppelte Tage, Länge 1), .hold_rows (doppelte und leere Entscheidungszeilen, erste Zeile > 1)", vor = VOR, teile = list(
+  pl_iso = teil(
+    r"(dw <- as.Date('2015-12-24') + 0:20; dz <- as.Date('2020-12-24') + 0:20; list(SimLev:::.period_last(dw, 'week'), SimLev:::.period_last(dz, 'week'), SimLev:::.period_last(dw, 'year')))",
+    r"(dw = np.datetime64('2015-12-24') + np.arange(21); dz = np.datetime64('2020-12-24') + np.arange(21); result = [T._period_last(dw, 'week'), T._period_last(dz, 'week'), T._period_last(dw, 'year')])",
+    r"(dw = Date(2015, 12, 24) .+ Day.(0:20); dz = Date(2020, 12, 24) .+ Day.(0:20); result = [T._period_last(dw, "week"), T._period_last(dz, "week"), T._period_last(dw, "year")])"),
+  pl_dup = teil(
+    r"(dd <- as.Date(c('2020-01-30', '2020-01-31', '2020-01-31', '2020-02-01', '2020-02-01')); list(SimLev:::.period_last(dd, 'month'), SimLev:::.period_last(dd, 'quarter'), SimLev:::.period_last(dd, 'day'), SimLev:::.period_last(dd, 'week')))",
+    r"(dd = np.array(['2020-01-30', '2020-01-31', '2020-01-31', '2020-02-01', '2020-02-01'], dtype='datetime64[D]'); result = [T._period_last(dd, 'month'), T._period_last(dd, 'quarter'), T._period_last(dd, 'day'), T._period_last(dd, 'week')])",
+    r"(dd = Date.(["2020-01-30", "2020-01-31", "2020-01-31", "2020-02-01", "2020-02-01"]); result = [T._period_last(dd, "month"), T._period_last(dd, "quarter"), T._period_last(dd, "day"), T._period_last(dd, "week")])"),
+  pl_one = teil(
+    r"(d1 <- as.Date('2020-01-05'); list(SimLev:::.period_last(d1, 'week'), SimLev:::.period_last(d1, 'month'), SimLev:::.period_last(d1, 'day')))",
+    r"(d1 = np.array(['2020-01-05'], dtype='datetime64[D]'); result = [T._period_last(d1, 'week'), T._period_last(d1, 'month'), T._period_last(d1, 'day')])",
+    r"(d1 = [Date(2020, 1, 5)]; result = [T._period_last(d1, "week"), T._period_last(d1, "month"), T._period_last(d1, "day")])"),
+  hr_dup = teil(
+    r"(SimLev:::.hold_rows(6L, c(2L, 2L, 4L), matrix(c(1, 2, 3, 4, 5, 6), 3, dimnames = list(NULL, c('x', 'y')))))",
+    r"(result = T._hold_rows(6, [2, 2, 4], pd.DataFrame([[1., 4], [2, 5], [3, 6]], columns=['x', 'y'])))",
+    r"(result = T._hold_rows(6, [2, 2, 4], SL.NamedMat([1.0 4; 2 5; 3 6]; colnames = ["x", "y"])))"),
+  hr_leer = teil(
+    r"(SimLev:::.hold_rows(4L, integer(0), matrix(numeric(0), 0, 2, dimnames = list(NULL, c('x', 'y')))))",
+    r"(result = T._hold_rows(4, [], pd.DataFrame(np.zeros((0, 2)), columns=['x', 'y'])))",
+    r"(result = T._hold_rows(4, Int[], SL.NamedMat(zeros(0, 2); colnames = ["x", "y"])))"),
+  hr_spaet = teil(
+    r"(SimLev:::.hold_rows(4L, 3L, matrix(c(1, 4), 1, dimnames = list(NULL, c('x', 'y')))))",
+    r"(result = T._hold_rows(4, [3], pd.DataFrame([[1., 4]], columns=['x', 'y'])))",
+    r"(result = T._hold_rows(4, [3], SL.NamedMat([1.0 4]; colnames = ["x", "y"])))")))
+SZ("signal_state_raender", "signal_state mit NA-Kombinationen in buy/sell, Länge 0 und initial = TRUE", vor = VOR, teile = list(
+  ss_na = teil(
+    r"(signal_state(list(buy = c(NA, TRUE, NA, FALSE, NA, TRUE, FALSE), sell = c(NA, NA, TRUE, NA, FALSE, TRUE, TRUE))))",
+    r"(result = T.signal_state({'buy': np.array([None, True, None, False, None, True, False], dtype=object), 'sell': np.array([None, None, True, None, False, True, True], dtype=object)}))",
+    r"(result = T.signal_state(SL.RList("buy" => Union{Missing,Bool}[missing, true, missing, false, missing, true, false], "sell" => Union{Missing,Bool}[missing, missing, true, missing, false, true, true])))"),
+  ss_na_init = teil(
+    r"(signal_state(list(buy = c(NA, FALSE, NA, TRUE), sell = c(FALSE, NA, NA, NA)), initial = TRUE))",
+    r"(result = T.signal_state({'buy': np.array([None, False, None, True], dtype=object), 'sell': np.array([False, None, None, None], dtype=object)}, initial=True))",
+    r"(result = T.signal_state(SL.RList("buy" => Union{Missing,Bool}[missing, false, missing, true], "sell" => Union{Missing,Bool}[false, missing, missing, missing]); initial = true))"),
+  ss_leer = teil(
+    r"(list(signal_state(list(buy = logical(0), sell = logical(0))), signal_state(list(buy = logical(0), sell = logical(0)), initial = TRUE)))",
+    r"(result = [T.signal_state({'buy': np.zeros(0, dtype=bool), 'sell': np.zeros(0, dtype=bool)}), T.signal_state({'buy': np.zeros(0, dtype=bool), 'sell': np.zeros(0, dtype=bool)}, initial=True)])",
+    r"(result = [T.signal_state(SL.RList("buy" => Bool[], "sell" => Bool[])), T.signal_state(SL.RList("buy" => Bool[], "sell" => Bool[]); initial = true)])")))
+ref_done()
+
+ref_init("tactical", gruppe = "gleichlauf")
+dt7 <- make_mkt(760, seed = 167); dt7$A2 <- dt7$A
+dt7l <- dt7[!(format(dt7$date, "%Y-%m") %in% c("2012-05", "2012-06")), ]
+dt7w <- dt7[as.integer(format(dt7$date, "%u")) <= 5L, ]
+dt7n <- dt7; dt7n$B[1:40] <- NA
+dt7z <- dt7; dt7z$C <- dt7z$C - 120
+K10 <- list(dt7 = dt7, dt7l = dt7l, dt7w = dt7w, dt7n = dt7n, dt7z = dt7z)
+TVE <- function(call, py, jl) list(r = sprintf("w <- %s; list(w = w, exposure = attr(w, 'exposure'))", call),
+                                   py = sprintf("w = %s\nresult = {'w': w, 'exposure': w.attrs['exposure']}", py),
+                                   jl = sprintf("w = %s\nresult = SL.RList(\"w\" => w, \"exposure\" => SL.attrs(w)[\"exposure\"])", jl))
+tv <- function(args_r, args_py, args_jl, data = "dt7") TVE(
+  sprintf("tactical_target_volatility(%s, c(A = 0.7, B = 0.3), safe = 'CASH'%s)", data, args_r),
+  sprintf("T.tactical_target_volatility(%s, {'A': 0.7, 'B': 0.3}, 'CASH'%s)", data, args_py),
+  sprintf("T.tactical_target_volatility(%s, SL.named(\"A\" => 0.7, \"B\" => 0.3), \"CASH\"%s)", sub("^dt7n$", "dt7n", data), args_jl))
+tt <- function(x) teil(x$r, x$py, x$jl)
+SZ("zielvolatilitaet_optionen", "tactical_target_volatility mit exponent, min_exposure, risk_floor, reference median, cushion, estimator ewma, risk var/es/lpm/downside und ppy rolling (Attribut exposure)", vor = VOR, teile = list(
+  tv_exponent_floor = tt(tv(", exponent = 0.5, min_exposure = 0.2, risk_floor = 0.75", ", exponent=0.5, min_exposure=0.2, risk_floor=0.75", "; exponent = 0.5, min_exposure = 0.2, risk_floor = 0.75")),
+  tv_exponent2 = tt(tv(", exponent = 2, target = 8, every = 'day'", ", exponent=2, target=8, every='day'", "; exponent = 2, target = 8, every = \"day\"")),
+  tv_median = tt(tv(", reference = 'median', every = 'week'", ", reference='median', every='week'", "; reference = \"median\", every = \"week\"")),
+  tv_cushion = tt(tv(", cushion = 20, cushion_window = 60", ", cushion=20, cushion_window=60", "; cushion = 20, cushion_window = 60")),
+  tv_ewma_var = tt(tv(", estimator = 'ewma', lambda = 0.9, risk = 'var', alpha = 0.1", ", estimator='ewma', lambda_=0.9, risk='var', alpha=0.1", "; estimator = \"ewma\", lambda = 0.9, risk = \"var\", alpha = 0.1")),
+  tv_lpm = tt(tv(", risk = 'lpm', lpm_order = 3, window = 40", ", risk='lpm', lpm_order=3, window=40", "; risk = \"lpm\", lpm_order = 3, window = 40")),
+  tv_rolling_es = tt(tv(", ppy = 'rolling', risk = 'es', every = 'quarter'", ", ppy='rolling', risk='es', every='quarter'", "; ppy = \"rolling\", risk = \"es\", every = \"quarter\"")),
+  tv_downside_ewma = tt(tv(", risk = 'downside', estimator = 'ewma'", ", risk='downside', estimator='ewma'", "; risk = \"downside\", estimator = \"ewma\"")),
+  tv_alles = tt(tv(", exponent = 1.5, risk_floor = 0.5, reference = 'median', cushion = 30, estimator = 'ewma', risk = 'lpm', lpm_order = 2, ppy = 'rolling'",
+                   ", exponent=1.5, risk_floor=0.5, reference='median', cushion=30, estimator='ewma', risk='lpm', lpm_order=2, ppy='rolling'",
+                   "; exponent = 1.5, risk_floor = 0.5, reference = \"median\", cushion = 30, estimator = \"ewma\", risk = \"lpm\", lpm_order = 2, ppy = \"rolling\"")),
+  tv_fuehrend_na = tt(tv(", window = 20", ", window=20", "; window = 20", data = "dt7n")),
+  tv_wochentage = tt(tv(", ppy = 'rolling'", ", ppy='rolling'", "; ppy = \"rolling\"", data = "dt7w"))),
+  inp = K10[c("dt7", "dt7n", "dt7w")])
+SZ("rotation_und_bedingte_vol_raender", "tactical_rotation mit vol_window, ausgelassenem Termin, Gleichstand der Scores und safe unter den Anlagen; tactical_conditional_volatility mit target, min_history 0, every day/quarter und ohne Schwellen", vor = VOR, teile = list(
+  rot_volwin = teil(
+    r"(tactical_rotation(dt7, c('A', 'B', 'C'), top = 2, safe = 'CASH', weighting = 'inverse_vol', vol_window = 20))",
+    r"(result = T.tactical_rotation(dt7, ['A', 'B', 'C'], top=2, safe='CASH', weighting='inverse_vol', vol_window=20))",
+    r"(result = T.tactical_rotation(dt7, ["A", "B", "C"]; top = 2, safe = "CASH", weighting = "inverse_vol", vol_window = 20))"),
+  rot_luecke = teil(
+    r"(tactical_rotation(dt7l, c('A', 'B', 'C'), top = 1, safe = 'CASH', lookbacks = c(1, 3)))",
+    r"(result = T.tactical_rotation(dt7l, ['A', 'B', 'C'], top=1, safe='CASH', lookbacks=[1, 3]))",
+    r"(result = T.tactical_rotation(dt7l, ["A", "B", "C"]; top = 1, safe = "CASH", lookbacks = [1, 3]))"),
+  rot_gleichstand = teil(
+    r"(list(tactical_rotation(dt7, c('A2', 'A', 'B'), top = 1, safe = 'CASH'), tactical_rotation(dt7, c('A', 'A2', 'C'), top = 2, absolute = FALSE, weighting = 'inverse_vol', every = 'week')))",
+    r"(result = [T.tactical_rotation(dt7, ['A2', 'A', 'B'], top=1, safe='CASH'), T.tactical_rotation(dt7, ['A', 'A2', 'C'], top=2, absolute=False, weighting='inverse_vol', every='week')])",
+    r"(result = [T.tactical_rotation(dt7, ["A2", "A", "B"]; top = 1, safe = "CASH"), T.tactical_rotation(dt7, ["A", "A2", "C"]; top = 2, absolute = false, weighting = "inverse_vol", every = "week")])"),
+  rot_safe_in = teil(
+    r"(tactical_rotation(dt7, c('A', 'B', 'CASH'), top = 2, safe = 'CASH'))",
+    r"(result = T.tactical_rotation(dt7, ['A', 'B', 'CASH'], top=2, safe='CASH'))",
+    r"(result = T.tactical_rotation(dt7, ["A", "B", "CASH"]; top = 2, safe = "CASH"))"),
+  cv_target = teil(
+    r"(list(tactical_conditional_volatility(dt7, c(A = 1), safe = 'CASH', target = 12, every = 'day'), tactical_conditional_volatility(dt7, c(A = 0.5, B = 0.5), safe = 'CASH', min_history = 0, every = 'quarter'), tactical_conditional_volatility(dt7, c(A = 1), safe = 'CASH', base = 0.5, min_history = 50, scaling = 'fixed', high_exposure = 0.2, low_exposure = 0.8)))",
+    r"(result = [T.tactical_conditional_volatility(dt7, {'A': 1}, 'CASH', target=12, every='day'), T.tactical_conditional_volatility(dt7, {'A': 0.5, 'B': 0.5}, 'CASH', min_history=0, every='quarter'), T.tactical_conditional_volatility(dt7, {'A': 1}, 'CASH', base=0.5, min_history=50, scaling='fixed', high_exposure=0.2, low_exposure=0.8)])",
+    r"(result = [T.tactical_conditional_volatility(dt7, SL.named("A" => 1), "CASH"; target = 12, every = "day"), T.tactical_conditional_volatility(dt7, SL.named("A" => 0.5, "B" => 0.5), "CASH"; min_history = 0, every = "quarter"), T.tactical_conditional_volatility(dt7, SL.named("A" => 1), "CASH"; base = 0.5, min_history = 50, scaling = "fixed", high_exposure = 0.2, low_exposure = 0.8)])")),
+  inp = K10[c("dt7", "dt7l")])
+SZ("gewichte_mischen_gleitpfad_raender", "tactical_blend mit drei Tabellen verschiedener Spalten; tactical_glidepath mit start = end, Ende vor dem ersten Tag und einer Anlage; .as_weights mit NA/Inf/negativen Werten und einer Spalte", vor = VOR, teile = list(
+  blend_drei = teil(
+    r"(tactical_blend(tactical_glidepath(dt7, c(A = 1), c(B = 1)), tactical_glidepath(dt7, c(C = 0.5, CASH = 0.5), c(CASH = 1)), tactical_glidepath(dt7, c(B = 1), c(A2 = 1), every = 'month'), shares = c(0.5, 0.3, 0.2)))",
+    r"(result = T.tactical_blend(T.tactical_glidepath(dt7, {'A': 1}, {'B': 1}), T.tactical_glidepath(dt7, {'C': 0.5, 'CASH': 0.5}, {'CASH': 1}), T.tactical_glidepath(dt7, {'B': 1}, {'A2': 1}, every='month'), shares=[0.5, 0.3, 0.2]))",
+    r"(result = T.tactical_blend(T.tactical_glidepath(dt7, SL.named("A" => 1), SL.named("B" => 1)), T.tactical_glidepath(dt7, SL.named("C" => 0.5, "CASH" => 0.5), SL.named("CASH" => 1)), T.tactical_glidepath(dt7, SL.named("B" => 1), SL.named("A2" => 1); every = "month"); shares = [0.5, 0.3, 0.2]))"),
+  gp_raender = teil(
+    r"(list(tactical_glidepath(dt7, c(A = 0.8, B = 0.2), c(B = 1), start = '2012-06-30', end = '2012-06-30', every = 'month'), tactical_glidepath(dt7, c(A = 1), c(B = 1), start = '2010-01-01', end = '2011-01-01', every = 'quarter'), tactical_glidepath(dt7$date, c(A = 1), c(A = 1))))",
+    r"(result = [T.tactical_glidepath(dt7, {'A': 0.8, 'B': 0.2}, {'B': 1}, start='2012-06-30', end='2012-06-30', every='month'), T.tactical_glidepath(dt7, {'A': 1}, {'B': 1}, start='2010-01-01', end='2011-01-01', every='quarter'), T.tactical_glidepath(dt7['date'], {'A': 1}, {'A': 1})])",
+    r"(result = [T.tactical_glidepath(dt7, SL.named("A" => 0.8, "B" => 0.2), SL.named("B" => 1); start = "2012-06-30", end_ = "2012-06-30", every = "month"), T.tactical_glidepath(dt7, SL.named("A" => 1), SL.named("B" => 1); start = "2010-01-01", end_ = "2011-01-01", every = "quarter"), T.tactical_glidepath(dt7.date, SL.named("A" => 1), SL.named("A" => 1))])"),
+  asw_raender = teil(
+    r"(list(SimLev:::.as_weights(dt7$date[1:4], matrix(c(1, NA, Inf, -2, 1, 1, 2, 3), 4, dimnames = list(NULL, c('a', 'b')))), SimLev:::.as_weights(dt7$date[1:3], matrix(c(2, 0.5, 7), 3, dimnames = list(NULL, 'x')))))",
+    r"(result = [T._as_weights(dt7['date'][:4], pd.DataFrame(np.array([[1, 1], [simlev._r.fmt.NA_REAL, 1], [np.inf, 2], [-2, 3]]), columns=['a', 'b'])), T._as_weights(dt7['date'][:3], pd.DataFrame({'x': [2, 0.5, 7]}))])",
+    r"(result = [T._as_weights(dt7.date[1:4], SL.NamedMat([1 1; SL.NA 1; Inf 2; -2 3]; colnames = ["a", "b"])), T._as_weights(dt7.date[1:3], SL.NamedMat(reshape([2, 0.5, 7], 3, 1); colnames = ["x"]))])")),
+  inp = K10["dt7"])
+SZ("taktik_simulation_raender", "tactical_simulation mit lag = 0, lag über dem Rest, aufgefüllten Tagen nur für einen Teil und Gewichten mit weniger Tagen", vor = VOR, teile = list(
+  ts_lag0 = teil(
+    r"(w <- tactical_rotation(dt7, c('A', 'B'), top = 1, safe = 'CASH'); x <- tactical_simulation(dt7, w, lag = 0); list(x$worth[c(1, 100, 400, 760)], x$cagr, x$ttwror))",
+    r"(w = T.tactical_rotation(dt7, ['A', 'B'], top=1, safe='CASH'); x = T.tactical_simulation(dt7, w, lag=0); result = [np.asarray(x['worth'])[[0, 99, 399, 759]], x['cagr'], x['ttwror']])",
+    r"(w = T.tactical_rotation(dt7, ["A", "B"]; top = 1, safe = "CASH"); x = T.tactical_simulation(dt7, w; lag = 0); result = Any[x["worth"][[1, 100, 400, 760]], x["cagr"], x["ttwror"]])"),
+  ts_lag_gross = teil(
+    r"(w <- tactical_rotation(dt7, c('A', 'B'), top = 1, safe = 'CASH'); x <- tactical_simulation(dt7, w, lag = 900); list(x$worth[c(1, 100, 400, 760)], x$cagr, x$ttwror))",
+    r"(w = T.tactical_rotation(dt7, ['A', 'B'], top=1, safe='CASH'); x = T.tactical_simulation(dt7, w, lag=900); result = [np.asarray(x['worth'])[[0, 99, 399, 759]], x['cagr'], x['ttwror']])",
+    r"(w = T.tactical_rotation(dt7, ["A", "B"]; top = 1, safe = "CASH"); x = T.tactical_simulation(dt7, w; lag = 900); result = Any[x["worth"][[1, 100, 400, 760]], x["cagr"], x["ttwror"]])"),
+  ts_filled_teil = teil(
+    r"(dk <- series_align(x = dt7w[, c('date', 'A', 'CASH')]); attr(dk, 'filled')[1:200, ] <- FALSE; w <- tactical_glidepath(dk, c(A = 1), c(CASH = 1), every = 'month'); x <- tactical_simulation(dk, w); list(x$worth[c(1, 100, 400, nrow(dk))], x$cagr, x$ttwror))",
+    r"(dk = simlev.series_align(x=dt7w[['date', 'A', 'CASH']]); f = dk.attrs['filled'].copy(); f.iloc[:200, :] = False; dk.attrs['filled'] = f; w = T.tactical_glidepath(dk, {'A': 1}, {'CASH': 1}, every='month'); x = T.tactical_simulation(dk, w); result = [np.asarray(x['worth'])[[0, 99, 399, len(dk) - 1]], x['cagr'], x['ttwror']])",
+    r"(dk = SL.series_align(; x = SL.RFrame("date" => dt7w.date, "A" => dt7w.A, "CASH" => dt7w.CASH)); f = SL.attrs(dk)["filled"]; for c in SL.names(f); f[c][1:200] .= false; end; w = T.tactical_glidepath(dk, SL.named("A" => 1), SL.named("CASH" => 1); every = "month"); x = T.tactical_simulation(dk, w); result = Any[x["worth"][[1, 100, 400, SL.nrow(dk)]], x["cagr"], x["ttwror"]])"),
+  ts_kurz = teil(
+    r"(w <- tactical_glidepath(dt7[1:500, ], c(A = 1), c(B = 1)); x <- tactical_simulation(dt7, w); list(x$worth[c(1, 100, 400, 760)], x$cagr, x$ttwror))",
+    r"(w = T.tactical_glidepath(dt7.iloc[:500], {'A': 1}, {'B': 1}); x = T.tactical_simulation(dt7, w); result = [np.asarray(x['worth'])[[0, 99, 399, 759]], x['cagr'], x['ttwror']])",
+    r"(w = T.tactical_glidepath(SL.rows(dt7, 1:500), SL.named("A" => 1), SL.named("B" => 1)); x = T.tactical_simulation(dt7, w); result = Any[x["worth"][[1, 100, 400, 760]], x["cagr"], x["ttwror"]])")),
+  inp = K10[c("dt7", "dt7w")])
+ref_done()
+ref_init("tactical", gruppe = "fehler")
+TB("tactical_taktik_raender", "Meldungen und Warnungen der Taktik an den Rändern: .as_weights mit Zeilensumme 0, Rotation mit negativem Kurs (inverse Volatilität), Zielvolatilität mit Gewichtszeile 0", vor = VOR, zeilen = list(
+  zeile("asw_summe0",
+    r"(SimLev:::.as_weights(dt7$date[1:3], matrix(c(1, 0, 2, 1, 0, 0), 3)))",
+    r"(result = T._as_weights(dt7['date'][:3], np.array([[1., 1], [0, 0], [2, 0]])))",
+    r"(result = T._as_weights(dt7.date[1:3], [1.0 1; 0 0; 2 0]))"),
+  zeile("rot_negativ",
+    r"(tactical_rotation(dt7z, c('A', 'C'), top = 1, safe = 'CASH', weighting = 'inverse_vol'))",
+    r"(result = T.tactical_rotation(dt7z, ['A', 'C'], top=1, safe='CASH', weighting='inverse_vol'))",
+    r"(result = T.tactical_rotation(dt7z, ["A", "C"]; top = 1, safe = "CASH", weighting = "inverse_vol"))"),
+  zeile("gp_ende_vor_start",
+    r"(tactical_glidepath(dt7, c(A = 1), c(B = 1), start = '2013-01-01', end = '2012-01-01'))",
+    r"(result = T.tactical_glidepath(dt7, {'A': 1}, {'B': 1}, start='2013-01-01', end='2012-01-01'))",
+    r"(result = T.tactical_glidepath(dt7, SL.named("A" => 1), SL.named("B" => 1); start = "2013-01-01", end_ = "2012-01-01"))")),
+  inp = K10[c("dt7", "dt7z")])
+ref_done()
+
+VOR <- list(r = r"()",
+            py = r"(from simlev import planning as PL)",
+            jl = r"(PL = SL.Planning)")
+set.seed(171); n11 <- 900
+pr11 <- data.frame(date = seq.Date(as.Date("2001-01-01"), by = "day", length.out = n11))
+pr11$a <- 100 * cumprod(1 + rnorm(n11, 3e-4, 0.01)); pr11$b <- 50 * cumprod(1 + rnorm(n11, 1e-4, 0.005))
+pr11$a[1:45] <- NA
+pg11 <- pr11[!(format(pr11$date, "%Y-%m") %in% c("2001-07", "2002-02")), ]
+prs11 <- pr11[c(900:1, 3), c("date", "a", "b")][-901, ]; prs11$a[c(1, 2, 899)] <- NA
+rt11 <- data.frame(date = pr11$date, a = c(NA, pr11$b[-1] / pr11$b[-n11]), b = 1.0001); rt11$a[c(10, 11)] <- NA
+land11 <- function(mu, n, seed) {
+  set.seed(seed)
+  d <- data.frame(date = seq.Date(as.Date("1960-12-31"), by = "year", length.out = n))
+  d$aktien <- 100 * cumprod(exp(rnorm(n, mu, 0.18))); d$cpi <- 100 * cumprod(exp(rnorm(n, 0.02, 0.02))); d
+}
+ds11 <- list(de = land11(0.05, 50, 1), us = land11(0.07, 60, 2), ch = land11(0.04, 45, 3))
+set.seed(172); R11 <- sapply(c(a20 = 0.2, a100 = 1), function(a) exp(rnorm(80, 0.005 + 0.03 * a, 0.02 + 0.2 * a)))
+K11 <- list(pr11 = pr11, pg11 = pg11, prs11 = prs11, rt11 = rt11, ds11 = ds11, R11 = R11)
+ref_init("planning", gruppe = "gleichlauf")
+SZ("planung_raender", ".period_gross mit fehlender Periode je frequency, führenden NA und einer Periode; portfolio_returns mit negativem Gewicht und einer Spalte; bootstrap_pooled mit benanntem target für die Inflation, ungleichen country_weights und periods; series_shift_return mit NA am Rand, unsortiertem Datum und Renditen mit NA; planning_goal mit Ruin, goal 0 und Beitragsvektor", vor = VOR, teile = list(
+  pg_raender = teil(
+    r"(c(lapply(c('year', 'quarter', 'month'), function(f) SimLev:::.period_gross(pg11, c('a', 'b'), f)), list(SimLev:::.period_gross(pr11[1:40, ], c('a', 'b'), 'quarter'))))",
+    r"(result = [PL._period_gross(pg11, ['a', 'b'], f) for f in ['year', 'quarter', 'month']] + [PL._period_gross(pr11.iloc[:40], ['a', 'b'], 'quarter')])",
+    r"(result = vcat([PL._period_gross(pg11, ["a", "b"], f) for f in ["year", "quarter", "month"]], [PL._period_gross(SL.rows(pr11, 1:40), ["a", "b"], "quarter")]))"),
+  pr_raender = teil(
+    r"(list(portfolio_returns(pr11, list(lev = c(a = 1.5, b = -0.5), nur = c(b = 1)), 'month'), portfolio_returns(pr11[, c('date', 'b')], list(x = c(b = 1)), 'quarter')))",
+    r"(result = [PL.portfolio_returns(pr11, {'lev': pd.Series({'a': 1.5, 'b': -0.5}), 'nur': pd.Series({'b': 1.0})}, frequency='month'), PL.portfolio_returns(pr11[['date', 'b']], {'x': pd.Series({'b': 1.0})}, frequency='quarter')])",
+    r"(result = [PL.portfolio_returns(pr11, SL.RList("lev" => SL.named("a" => 1.5, "b" => -0.5), "nur" => SL.named("b" => 1.0)); frequency = "month"), PL.portfolio_returns(SL.RFrame("date" => pr11.date, "b" => pr11.b), SL.RList("x" => SL.named("b" => 1.0)); frequency = "quarter")])"),
+  bp_raender = teil(
+    r"(list(bootstrap_pooled(ds11, 'aktien', inflation = 'cpi', target = c(aktien = 5, cpi = 2), n = 15, years = 12, seed = 3), bootstrap_pooled(ds11, 'aktien', country_weights = c(de = 0.6, us = 0.3, ch = 0.1), n = 10, years = 8, seed = 4), bootstrap_pooled(ds11, 'aktien', n = 8, periods = 7, seed = 5)))",
+    r"(result = [PL.bootstrap_pooled(ds11, 'aktien', inflation='cpi', target={'aktien': 5, 'cpi': 2}, n=15, years=12, seed=3), PL.bootstrap_pooled(ds11, 'aktien', country_weights={'de': 0.6, 'us': 0.3, 'ch': 0.1}, n=10, years=8, seed=4), PL.bootstrap_pooled(ds11, 'aktien', n=8, periods=7, seed=5)])",
+    r"(result = [PL.bootstrap_pooled(ds11, "aktien"; inflation = "cpi", target = SL.named("aktien" => 5, "cpi" => 2), n = 15, years = 12, seed = 3), PL.bootstrap_pooled(ds11, "aktien"; country_weights = SL.named("de" => 0.6, "us" => 0.3, "ch" => 0.1), n = 10, years = 8, seed = 4), PL.bootstrap_pooled(ds11, "aktien"; n = 8, periods = 7, seed = 5)])"),
+  ssr_raender = teil(
+    r"(x1 <- series_shift_return(prs11, c('a', 'b'), c(a = 2, b = 1), type = 'prices'); x2 <- series_shift_return(rt11, 'a', 3); list(x1, attr(x1, 'shift'), x2, attr(x2, 'shift')))",
+    r"(x1 = PL.series_shift_return(prs11, ['a', 'b'], {'a': 2, 'b': 1}, type='prices'); x2 = PL.series_shift_return(rt11, 'a', 3)
+result = [x1, x1.attrs['shift'], x2, x2.attrs['shift']])",
+    r"(x1 = PL.series_shift_return(prs11, ["a", "b"], SL.named("a" => 2, "b" => 1); type = "prices"); x2 = PL.series_shift_return(rt11, "a", 3)
+result = Any[x1, SL.attrs(x1)["shift"], x2, SL.attrs(x2)["shift"]])"),
+  goal_raender = teil(
+    r"(list(planning_goal(R11, start_value = 1000, goal = 5000, horizon = 5, contributions = c(-400, -400, -400, 0, 0), n_grid = 21, n_sim = 200, seed = 2), planning_goal(R11, start_value = 100, goal = 0, horizon = 3, n_grid = 11, n_sim = 100, seed = 3), planning_goal(R11, start_value = 1000, goal = 2000, horizon = 4, contributions = c(100, 200, 0, 300), n_grid = 31, n_sim = 150, seed = 4)))",
+    r"(result = [PL.planning_goal(R11, start_value=1000, goal=5000, horizon=5, contributions=[-400, -400, -400, 0, 0], n_grid=21, n_sim=200, seed=2), PL.planning_goal(R11, start_value=100, goal=0, horizon=3, n_grid=11, n_sim=100, seed=3), PL.planning_goal(R11, start_value=1000, goal=2000, horizon=4, contributions=[100, 200, 0, 300], n_grid=31, n_sim=150, seed=4)])",
+    r"(result = [PL.planning_goal(R11, 1000, 5000, 5; contributions = [-400, -400, -400, 0, 0], n_grid = 21, n_sim = 200, seed = 2), PL.planning_goal(R11, 100, 0, 3; n_grid = 11, n_sim = 100, seed = 3), PL.planning_goal(R11, 1000, 2000, 4; contributions = [100, 200, 0, 300], n_grid = 31, n_sim = 150, seed = 4)])")),
+  inp = K11)
+ref_done()
+
+VOR <- list(r = r"()",
+            py = r"(from simlev import scenarios as SC)",
+            jl = r"(SC = SL.Scenarios)")
+set.seed(173); n12 <- 260
+f12 <- rnorm(n12)
+dsc <- data.frame(date = as.Date("2015-01-02") + 7 * (0:(n12 - 1)))
+dsc$a <- 100 * cumprod(1 + 0.02 * (0.7 * f12 + 0.7 * rnorm(n12))); dsc$b <- 100 * cumprod(1 + 0.015 * (0.6 * f12 + 0.8 * rnorm(n12)))
+dsc$c <- 100 * cumprod(1 + 0.01 * rnorm(n12))
+dsc$z <- dsc$a * (1 + 1e-9 * rnorm(n12))
+X12 <- data.frame(a = rnorm(300, 0.2, 2), b = rnorm(300, 0.05, 0.5), k = 0.3); X12$b <- X12$b - 0.2 * X12$a
+set.seed(174); nd <- 900
+dc12 <- data.frame(date = seq.Date(as.Date("2006-06-01"), by = "day", length.out = nd))
+dc12$aktien <- 100 * cumprod(1 + rnorm(nd, -4e-4, 0.012)); dc12$anleihen <- 100 * cumprod(1 + rnorm(nd, 1e-4, 0.003))
+dc12$aktien[1:40] <- NA
+kr12 <- data.frame(crisis = c("Anfang", "Ende", "Lang"), start = as.Date(c("2006-06-10", "2008-09-01", "2007-01-01")),
+                   end = as.Date(c("2006-08-01", "2008-11-16", "2007-06-30")))
+K12 <- list(dsc = dsc, X12 = X12, dc12 = dc12, kr12 = kr12)
+ref_init("scenarios", gruppe = "gleichlauf")
+SZ("szenarien_raender", "scenario_entropy_pooling mit view_cor, view_rank, view_prob als Funktion und konstanter Spalte; scenario_risk mit ungleichen Wahrscheinlichkeiten, alpha auf einer Stufe und Gewicht 0; scenario_crisis mit rebalance am Datenende, Gewicht 0 mit NA am Start, ohne Erholung; scenario_copula mit mehreren Bändern (t), einem Band (Gauß) und Eigenwertkorrektur", vor = VOR, teile = list(
+  ep_cor_rank = teil(
+    r"(list(scenario_entropy_pooling(X12, c('a', 'b'), list(view_cor('a', 'b', 0.3))), scenario_entropy_pooling(X12, c('a', 'b'), list(view_rank(c('b', 'a')))), scenario_entropy_pooling(X12, c('a', 'b', 'k'), list(view_mean('a', 0.5), view_cor('a', 'b', -0.5, '>=')))))",
+    r"(result = [SC.scenario_entropy_pooling(X12, ['a', 'b'], [SC.view_cor('a', 'b', 0.3)]), SC.scenario_entropy_pooling(X12, ['a', 'b'], [SC.view_rank(['b', 'a'])]), SC.scenario_entropy_pooling(X12, ['a', 'b', 'k'], [SC.view_mean('a', 0.5), SC.view_cor('a', 'b', -0.5, op='>=')])])",
+    r"(result = [SC.scenario_entropy_pooling(X12, ["a", "b"], [SC.view_cor("a", "b", 0.3)]), SC.scenario_entropy_pooling(X12, ["a", "b"], [SC.view_rank(["b", "a"])]), SC.scenario_entropy_pooling(X12, ["a", "b", "k"], [SC.view_mean("a", 0.5), SC.view_cor("a", "b", -0.5, ">=")])])"),
+  ep_prob_fun = teil(
+    r"(scenario_entropy_pooling(X12, c('a', 'b'), list(view_prob(function(x) x$a > 1 & x$b < 0, 0.3))))",
+    r"(result = SC.scenario_entropy_pooling(X12, ['a', 'b'], [SC.view_prob(lambda x: (x['a'] > 1) & (x['b'] < 0), 0.3)]))",
+    r"(result = SC.scenario_entropy_pooling(X12, ["a", "b"], [SC.view_prob(x -> (x["a"] .> 1) .& (x["b"] .< 0), 0.3)]))"),
+  risk_raender = teil(
+    r"(ep <- scenario_entropy_pooling(X12, c('a', 'b'), list(view_mean('a', -0.4))); eq <- scenario_entropy_pooling(X12[1:200, ], c('a', 'b'), list()); list(scenario_risk(ep, c(a = 0.7, b = 0.3), alpha = 0.1), scenario_risk(eq, c(a = 1), alpha = 0.05), scenario_risk(eq, c(a = 0, b = 1), alpha = 0.25), scenario_risk(eq, c(a = 0, b = 0), alpha = 0.1)))",
+    r"(ep = SC.scenario_entropy_pooling(X12, ['a', 'b'], [SC.view_mean('a', -0.4)]); eq = SC.scenario_entropy_pooling(X12.iloc[:200], ['a', 'b'], [])
+result = [SC.scenario_risk(ep, {'a': 0.7, 'b': 0.3}, alpha=0.1), SC.scenario_risk(eq, {'a': 1}, alpha=0.05), SC.scenario_risk(eq, {'a': 0, 'b': 1}, alpha=0.25), SC.scenario_risk(eq, {'a': 0, 'b': 0}, alpha=0.1)])",
+    r"(ep = SC.scenario_entropy_pooling(X12, ["a", "b"], [SC.view_mean("a", -0.4)]); eq = SC.scenario_entropy_pooling(SL.rows(X12, 1:200), ["a", "b"], [])
+result = [SC.scenario_risk(ep, SL.named("a" => 0.7, "b" => 0.3); alpha = 0.1), SC.scenario_risk(eq, SL.named("a" => 1); alpha = 0.05), SC.scenario_risk(eq, SL.named("a" => 0, "b" => 1); alpha = 0.25), SC.scenario_risk(eq, SL.named("a" => 0, "b" => 0); alpha = 0.1)])"),
+  crisis_raender = teil(
+    r"(list(scenario_crisis(dc12, c(aktien = 0.6, anleihen = 0.4), kr12, rebalance = TRUE), scenario_crisis(dc12, c(aktien = 0, anleihen = 1), kr12), scenario_crisis(dc12, c(aktien = 1), kr12[3, ])))",
+    r"(result = [SC.scenario_crisis(dc12, {'aktien': 0.6, 'anleihen': 0.4}, crises=kr12, rebalance=True), SC.scenario_crisis(dc12, {'aktien': 0, 'anleihen': 1}, crises=kr12), SC.scenario_crisis(dc12, {'aktien': 1}, crises=kr12.iloc[2:3])])",
+    r"(result = [SC.scenario_crisis(dc12, (aktien = 0.6, anleihen = 0.4), kr12; rebalance = true), SC.scenario_crisis(dc12, (aktien = 0, anleihen = 1), kr12), SC.scenario_crisis(dc12, (aktien = 1,), SL.rows(kr12, 3:3))])"),
+  cs_baender = teil(
+    r"(list(scenario_copula(dsc, c('a', 'b', 'c'), n = 150, stress = list(a = c(0, 0.2), b = c(0, 0.3)), seed = 5), scenario_copula(dsc, c('a', 'b', 'c'), n = 120, family = 'gaussian', stress = list(c = c(0.4, 0.6)), seed = 6), scenario_copula(dsc, c('a', 'z', 'b'), n = 80, seed = 7)))",
+    r"(result = [SC.scenario_copula(dsc, ['a', 'b', 'c'], n=150, stress={'a': [0, 0.2], 'b': [0, 0.3]}, seed=5), SC.scenario_copula(dsc, ['a', 'b', 'c'], n=120, family='gaussian', stress={'c': [0.4, 0.6]}, seed=6), SC.scenario_copula(dsc, ['a', 'z', 'b'], n=80, seed=7)])",
+    r"(result = [SC.scenario_copula(dsc, ["a", "b", "c"]; n = 150, stress = (a = [0, 0.2], b = [0, 0.3]), seed = 5), SC.scenario_copula(dsc, ["a", "b", "c"]; n = 120, family = "gaussian", stress = (c = [0.4, 0.6],), seed = 6), SC.scenario_copula(dsc, ["a", "z", "b"]; n = 80, seed = 7)])")),
+  inp = K12)
+ref_done()
+ref_init("scenarios", gruppe = "fehler")
+TB("szenarien_raender_meldungen", "scenario_entropy_pooling mit unerfüllbarer Sicht und Varianz 0", vor = VOR, zeilen = list(
+  zeile("ep_unerfuellbar",
+    r"(scenario_entropy_pooling(X12, c('a', 'b'), list(view_mean('a', 50))))",
+    r"(result = SC.scenario_entropy_pooling(X12, ['a', 'b'], [SC.view_mean('a', 50)]))",
+    r"(result = SC.scenario_entropy_pooling(X12, ["a", "b"], [SC.view_mean("a", 50)]))"),
+  zeile("ep_varianz0",
+    r"(scenario_entropy_pooling(X12, c('a', 'k'), list(view_vol('k', 1))))",
+    r"(result = SC.scenario_entropy_pooling(X12, ['a', 'k'], [SC.view_vol('k', 1)]))",
+    r"(result = SC.scenario_entropy_pooling(X12, ["a", "k"], [SC.view_vol("k", 1)]))")),
+  inp = K12["X12"])
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# planning_goal an den Rändern von Raster und Simulation (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von Raster
+# und Vorwärtssimulation in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import planning as PL)",
+            jl = r"(PL = SL.Planning)")
+set.seed(197); G16 <- matrix(exp(rnorm(40, 0.05, 0.15)), 20, 2)
+ref_init("planning", gruppe = "gleichlauf")
+SZ("zielplanung_raender_kern", "planning_goal mit einem Kandidaten, n_grid = 2 und n_sim = 1; Ruin in der ersten Periode; Ziel unter dem Start", vor = VOR, teile = list(
+  go_raender = teil(
+    r"(list(planning_goal(G16[, 1, drop = FALSE], 1000, 1500, 3, n_grid = 2, n_sim = 1, seed = 1), planning_goal(G16, 1000, 1500, 2, contributions = c(-2000, 0), n_grid = 5, n_sim = 7, seed = 2), planning_goal(G16, 1000, 400, 4, contributions = -100, n_grid = 9, n_sim = 50, seed = 3)))",
+    r"(result = [PL.planning_goal(G16[:, :1], 1000, 1500, 3, n_grid=2, n_sim=1, seed=1), PL.planning_goal(G16, 1000, 1500, 2, contributions=[-2000, 0], n_grid=5, n_sim=7, seed=2), PL.planning_goal(G16, 1000, 400, 4, contributions=-100, n_grid=9, n_sim=50, seed=3)])",
+    r"(result = [PL.planning_goal(G16[:, 1:1], 1000, 1500, 3; n_grid = 2, n_sim = 1, seed = 1), PL.planning_goal(G16, 1000, 1500, 2; contributions = [-2000, 0], n_grid = 5, n_sim = 7, seed = 2), PL.planning_goal(G16, 1000, 400, 4; contributions = -100, n_grid = 9, n_sim = 50, seed = 3)])")),
+  inp = list(G16 = G16))
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Szenario-Kennzahlen an den Rändern: scenario_risk mit alpha nahe 1, scenario_crisis mit Fenster aus
+# zwei Zeilen und Krise vor Datenbeginn (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
+# gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import scenarios as SC)",
+            jl = r"(SC = SL.Scenarios)")
+set.seed(197)
+X19 <- data.frame(a = rnorm(120, 0.1, 2), b = rnorm(120, 0, 1))
+kr19 <- data.frame(crisis = c("Vorher", "Kurz", "Mitte"), start = as.Date(c("1990-01-01", "2007-03-01", "2007-05-10")),
+                   end = as.Date(c("1991-01-01", "2007-03-02", "2007-11-20")))
+K19 <- list(X19 = X19, dc12 = dc12, kr19 = kr19)
+ref_init("scenarios", gruppe = "gleichlauf")
+SZ("szenario_kennzahlen_raender", "scenario_risk mit alpha nahe 1 und 0,5; scenario_crisis mit Fenster aus zwei Zeilen, Krise vor Datenbeginn, mit und ohne rebalance", vor = VOR, teile = list(
+  risk_alpha = teil(
+    r"(eq <- scenario_entropy_pooling(X19, c('a', 'b'), list()); list(scenario_risk(eq, c(a = 0.5, b = 0.5), alpha = 0.99), scenario_risk(eq, c(b = 1), alpha = 0.5)))",
+    r"(eq = SC.scenario_entropy_pooling(X19, ['a', 'b'], [])
+result = [SC.scenario_risk(eq, {'a': 0.5, 'b': 0.5}, alpha=0.99), SC.scenario_risk(eq, {'b': 1.0}, alpha=0.5)])",
+    r"(eq = SC.scenario_entropy_pooling(X19, ["a", "b"], [])
+result = [SC.scenario_risk(eq, SL.named("a" => 0.5, "b" => 0.5); alpha = 0.99), SC.scenario_risk(eq, SL.named("b" => 1.0); alpha = 0.5)])"),
+  crisis_kurz = teil(
+    r"(list(scenario_crisis(dc12, c(aktien = 0.5, anleihen = 0.5), kr19, rebalance = TRUE), scenario_crisis(dc12, c(aktien = 2, anleihen = -1), kr19)))",
+    r"(result = [SC.scenario_crisis(dc12, {'aktien': 0.5, 'anleihen': 0.5}, crises=kr19, rebalance=True), SC.scenario_crisis(dc12, {'aktien': 2, 'anleihen': -1}, crises=kr19)])",
+    r"(result = [SC.scenario_crisis(dc12, (aktien = 0.5, anleihen = 0.5), kr19; rebalance = true), SC.scenario_crisis(dc12, (aktien = 2, anleihen = -1), kr19)])")),
+  inp = K19)
+ref_done()
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+# scenario_copula (elliptischer Weg) an den Rändern: mehrere Bänder ohne Rest (t und Gauß), eine Anlage, Band am
+# äußersten Rand (unendliches Quantil), Anlage ohne Schwankung, ungültiger Startwert nach Hinweis (seit 1.6.7;
+# Erwartung mit dem Stand vor dem Umzug von Anpassung, Ziehung und Rändern in den gemeinsamen Kern erzeugt). Eigene
+# Zufallsfolge (set.seed).
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import scenarios as SC)",
+            jl = r"(SC = SL.Scenarios)")
+set.seed(198)
+X20 <- data.frame(a = rnorm(60), b = rnorm(60), c = rnorm(60)); X20$b <- X20$b + 0.5 * X20$a
+X20k <- X20[, c("a", "b")]; X20k$b <- 2
+K20 <- list(dsc = dsc, X20 = X20, X20k = X20k)
+ref_init("scenarios", gruppe = "gleichlauf")
+SZ("copula_kern_raender", "scenario_copula mit mehreren Bändern ohne Rest (t, Gauß), einer Anlage mit und ohne Band und einem Band am äußersten Rand", vor = VOR, teile = list(
+  cs_ohne_rest = teil(
+    r"(list(scenario_copula(dsc, c('a', 'b'), n = 120, stress = list(a = c(0, 0.5), b = c(0.2, 0.9)), seed = 11), scenario_copula(dsc, c('a', 'b', 'c'), n = 100, family = 'gaussian', stress = list(c = c(0.3, 0.8), a = c(0.1, 0.7), b = c(0, 0.6)), seed = 12)))",
+    r"(result = [SC.scenario_copula(dsc, ['a', 'b'], n=120, stress={'a': [0, 0.5], 'b': [0.2, 0.9]}, seed=11), SC.scenario_copula(dsc, ['a', 'b', 'c'], n=100, family='gaussian', stress={'c': [0.3, 0.8], 'a': [0.1, 0.7], 'b': [0, 0.6]}, seed=12)])",
+    r"(result = [SC.scenario_copula(dsc, ["a", "b"]; n = 120, stress = (a = [0, 0.5], b = [0.2, 0.9]), seed = 11), SC.scenario_copula(dsc, ["a", "b", "c"]; n = 100, family = "gaussian", stress = (c = [0.3, 0.8], a = [0.1, 0.7], b = [0, 0.6]), seed = 12)])"),
+  cs_eine_anlage = teil(
+    r"(list(scenario_copula(dsc, c('a'), n = 50, seed = 13), scenario_copula(dsc, c('c'), n = 40, family = 'gaussian', stress = list(c = c(0, 0.2)), seed = 14)))",
+    r"(result = [SC.scenario_copula(dsc, ['a'], n=50, seed=13), SC.scenario_copula(dsc, ['c'], n=40, family='gaussian', stress={'c': [0, 0.2]}, seed=14)])",
+    r"(result = [SC.scenario_copula(dsc, ["a"]; n = 50, seed = 13), SC.scenario_copula(dsc, ["c"]; n = 40, family = "gaussian", stress = (c = [0, 0.2],), seed = 14)])"),
+  cs_randband = teil(
+    r"(scenario_copula(X20, c('a', 'b'), n = 60, stress = list(a = c(1 - 1e-15, 1)), seed = 1))",
+    r"(result = SC.scenario_copula(X20, ['a', 'b'], n=60, stress={'a': [1 - 1e-15, 1]}, seed=1))",
+    r"(result = SC.scenario_copula(X20, ["a", "b"]; n = 60, stress = (a = [1 - 1e-15, 1],), seed = 1))")),
+  inp = K20)
+ref_done()
+ref_init("scenarios", gruppe = "fehler")
+TB("copula_kern_meldungen", "scenario_copula mit einer Anlage ohne Schwankung und mit ungültigem Startwert nach dem Randhinweis", vor = VOR, zeilen = list(
+  zeile("cs_konstant",
+    r"(scenario_copula(X20k, c('a', 'b'), n = 20, seed = 1))",
+    r"(result = SC.scenario_copula(X20k, ['a', 'b'], n=20, seed=1))",
+    r"(result = SC.scenario_copula(X20k, ["a", "b"]; n = 20, seed = 1))"),
+  zeile("cs_seed_nach_hinweis",
+    r"(scenario_copula(X20, c('a', 'b'), n = 20, stress = list(a = c(0, 0.01)), seed = 1.5))",
+    r"(result = SC.scenario_copula(X20, ['a', 'b'], n=20, stress={'a': [0, 0.01]}, seed=1.5))",
+    r"(result = SC.scenario_copula(X20, ["a", "b"]; n = 20, stress = (a = [0, 0.01],), seed = 1.5))")),
+  inp = K20[c("X20", "X20k")])
+ref_done()
+
+# ══════════════════════════════════════════════════════════════════════════════════
+# scenario_entropy_pooling an den Rändern des Rechenteils: Prior mit Nullen und ganzzahlig, eine Anlage, view_cor mit
+# eigener Streuung, Rangfolge über drei Spalten, Annahme auf einer Zusatzspalte und auf einem Zustand, Anlage ohne
+# Schwankung allein, Varianz unter dem kleinsten Normalwert (Warnung von cov2cor), nicht endliche Zeilen (Abbruch des
+# Optimierers) (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug des Rechenteils in den gemeinsamen Kern erzeugt).
+# Eigene Zufallsfolge (set.seed).
+# ══════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import scenarios as SC)",
+            jl = r"(SC = SL.Scenarios)")
+set.seed(199)
+X21 <- data.frame(a = rnorm(80, 0.2, 2), b = rnorm(80, 0.05, 0.5), c = rnorm(80, 0.1, 1), s = 2 + cumsum(rnorm(80, 0, 0.1)),
+                  x = rnorm(80))
+X21$b <- X21$b + 0.1 * X21$a
+pr0 <- runif(80); pr0[seq(2, 80, 2)] <- 0
+pri <- seq_len(80)
+X21k <- data.frame(a = rep(1.5, 30))
+X21t <- data.frame(a = rnorm(50) * 1e-160, b = rnorm(50))
+X21n <- X21; X21n$x[7] <- NA
+K21 <- list(X21 = X21, pr0 = pr0, pri = pri, X21k = X21k, X21t = X21t, X21n = X21n)
+ref_init("scenarios", gruppe = "gleichlauf")
+SZ("ep_kern_raender", "scenario_entropy_pooling mit Prior mit Nullen und ganzzahlig, einer Anlage, view_cor mit eigener Streuung, Rangfolge über drei Spalten, Annahmen auf Zusatzspalte und Zustand, Anlage ohne Schwankung allein", vor = VOR, teile = list(
+  ep_prior = teil(
+    r"(list(scenario_entropy_pooling(X21, c('a', 'b'), list(view_mean('a', 0.3)), prior = pr0), scenario_entropy_pooling(X21, c('a', 'b'), list(view_mean('b', 0.1)), prior = pri)))",
+    r"(result = [SC.scenario_entropy_pooling(X21, ['a', 'b'], [SC.view_mean('a', 0.3)], prior=pr0), SC.scenario_entropy_pooling(X21, ['a', 'b'], [SC.view_mean('b', 0.1)], prior=pri)])",
+    r"(result = [SC.scenario_entropy_pooling(X21, ["a", "b"], [SC.view_mean("a", 0.3)]; prior = pr0), SC.scenario_entropy_pooling(X21, ["a", "b"], [SC.view_mean("b", 0.1)]; prior = pri)])"),
+  ep_annahmen = teil(
+    r"(list(scenario_entropy_pooling(X21, 'a', list(view_vol('a', 0.8, '<='), view_prob('a > 0', 0.6))), scenario_entropy_pooling(X21, c('a', 'b', 'c'), list(view_vol('a', 1.2), view_cor('a', 'b', 0.5), view_mean('b', 0, '>='))), scenario_entropy_pooling(X21, c('a', 'b', 'c'), list(view_rank(c('c', 'a', 'b')), view_prob('a < 0', 0.3, '<=')))))",
+    r"(result = [SC.scenario_entropy_pooling(X21, ['a'], [SC.view_vol('a', 0.8, op='<='), SC.view_prob('a > 0', 0.6)]), SC.scenario_entropy_pooling(X21, ['a', 'b', 'c'], [SC.view_vol('a', 1.2), SC.view_cor('a', 'b', 0.5), SC.view_mean('b', 0, op='>=')]), SC.scenario_entropy_pooling(X21, ['a', 'b', 'c'], [SC.view_rank(['c', 'a', 'b']), SC.view_prob('a < 0', 0.3, op='<=')])])",
+    r"(result = [SC.scenario_entropy_pooling(X21, ["a"], [SC.view_vol("a", 0.8, "<="), SC.view_prob("a > 0", 0.6)]), SC.scenario_entropy_pooling(X21, ["a", "b", "c"], [SC.view_vol("a", 1.2), SC.view_cor("a", "b", 0.5), SC.view_mean("b", 0, ">=")]), SC.scenario_entropy_pooling(X21, ["a", "b", "c"], [SC.view_rank(["c", "a", "b"]), SC.view_prob("a < 0", 0.3, "<=")])])"),
+  ep_spalten = teil(
+    r"(list(scenario_entropy_pooling(X21, c('a', 'b'), list(view_mean('x', 0.2))), scenario_entropy_pooling(X21, c('a', 'b'), list(view_mean('s', 1), view_cor('a', 's', -0.2)), states = 's'), scenario_entropy_pooling(X21k, 'a', list())))",
+    r"(result = [SC.scenario_entropy_pooling(X21, ['a', 'b'], [SC.view_mean('x', 0.2)]), SC.scenario_entropy_pooling(X21, ['a', 'b'], [SC.view_mean('s', 1), SC.view_cor('a', 's', -0.2)], states=['s']), SC.scenario_entropy_pooling(X21k, ['a'], [])])",
+    r"(result = [SC.scenario_entropy_pooling(X21, ["a", "b"], [SC.view_mean("x", 0.2)]), SC.scenario_entropy_pooling(X21, ["a", "b"], [SC.view_mean("s", 1), SC.view_cor("a", "s", -0.2)]; states = ["s"]), SC.scenario_entropy_pooling(X21k, ["a"], [])])")),
+  inp = K21[c("X21", "pr0", "pri", "X21k")])
+ref_done()
+ref_init("scenarios", gruppe = "fehler")
+TB("ep_kern_meldungen", "scenario_entropy_pooling mit Varianz unter dem kleinsten Normalwert und mit nicht endlichen Zeilen", vor = VOR, zeilen = list(
+  zeile("ep_winzig",
+    r"(scenario_entropy_pooling(X21t, c('a', 'b'), list(view_mean('b', 0.1))))",
+    r"(result = SC.scenario_entropy_pooling(X21t, ['a', 'b'], [SC.view_mean('b', 0.1)]))",
+    r"(result = SC.scenario_entropy_pooling(X21t, ["a", "b"], [SC.view_mean("b", 0.1)]))"),
+  zeile("ep_zusatz_na",
+    r"(scenario_entropy_pooling(X21n, c('a', 'b'), list(view_mean('x', 0.2))))",
+    r"(result = SC.scenario_entropy_pooling(X21n, ['a', 'b'], [SC.view_mean('x', 0.2)]))",
+    r"(result = SC.scenario_entropy_pooling(X21n, ["a", "b"], [SC.view_mean("x", 0.2)]))"),
+  zeile("ep_prob_na",
+    r"(scenario_entropy_pooling(X21, c('a', 'b'), list(view_prob(function(x) ifelse(x$a > 0, NA, 1), 0.5))))",
+    r"(import numpy as np
+result = SC.scenario_entropy_pooling(X21, ['a', 'b'], [SC.view_prob(lambda x: np.where(x['a'] > 0, np.nan, 1.0), 0.5)]))",
+    r"(result = SC.scenario_entropy_pooling(X21, ["a", "b"], [SC.view_prob(x -> [v > 0 ? NaN : 1.0 for v in x["a"]], 0.5)]))")),
+  inp = K21[c("X21", "X21t", "X21n")])
+ref_done()
+
+# ══════════════════════════════════════════════════════════════════════════════════════
+# Taktik an den Rändern des Rechenteils: Gewichtszeilen mit Summe 0 im Risikoteil (.risk_vol, beide
+# Volatilitätssteuerungen), eine Gewichtszelle NaN, Rotation ohne Termin (seit 1.6.7; Erwartung mit dem Stand vor dem
+# Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Keine Zufallszahlen (Daten dt7).
+# ══════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import tactical as T
+import numpy as np, pandas as pd, math)",
+            jl = r"(T = SL.Tactical)")
+ref_init("tactical", gruppe = "gleichlauf")
+SZ("taktik_kern_raender", ".risk_vol und Volatilitätssteuerung mit Gewichtszeilen der Summe 0 im Risikoteil und mit einer NaN-Gewichtszelle", vor = VOR, teile = list(
+  rv_summe0 = teil(
+    r"(w <- tactical_glidepath(dt7, c(CASH = 1), c(A = 0.6, B = 0.4), every = 'quarter'); rv <- SimLev:::.risk_vol(dt7, w, 'CASH', 63L, NULL); list(rv$vol, rv$vol_move, rv$ppy, rv$rs, rv$pr, attr(tactical_target_volatility(dt7, w, safe = 'CASH'), 'exposure'), attr(tactical_conditional_volatility(dt7, w, safe = 'CASH', min_history = 0.5), 'exposure')))",
+    r"(w = T.tactical_glidepath(dt7, {'CASH': 1}, {'A': 0.6, 'B': 0.4}, every='quarter'); rv = T._risk_vol(dt7, w, 'CASH', 63, None); result = [rv['vol'], rv['vol_move'], rv['ppy'], rv['rs'], rv['pr'], T.tactical_target_volatility(dt7, w, 'CASH').attrs['exposure'], T.tactical_conditional_volatility(dt7, w, 'CASH', min_history=0.5).attrs['exposure']])",
+    r"(w = T.tactical_glidepath(dt7, SL.named("CASH" => 1), SL.named("A" => 0.6, "B" => 0.4); every = "quarter"); rv = T._risk_vol(dt7, w, "CASH", 63, nothing); result = Any[rv.vol, rv.vol_move, rv.ppy, rv.rs, rv.pr, SL.attrs(T.tactical_target_volatility(dt7, w, "CASH"))["exposure"], SL.attrs(T.tactical_conditional_volatility(dt7, w, "CASH"; min_history = 0.5))["exposure"]])"),
+  rv_nan = teil(
+    r"(w <- tactical_glidepath(dt7, c(A = 0.5, B = 0.5), c(A = 0.5, B = 0.5)); w$A[300] <- NaN; rv <- SimLev:::.risk_vol(dt7, w, 'CASH', 63L, NULL); list(rv$vol, rv$vol_move, rv$ppy, sum(rv$move, na.rm = TRUE)))",
+    r"(w = T.tactical_glidepath(dt7, {'A': 0.5, 'B': 0.5}, {'A': 0.5, 'B': 0.5}); w.loc[299, 'A'] = np.nan; rv = T._risk_vol(dt7, w, 'CASH', 63, None); result = [rv['vol'], rv['vol_move'], rv['ppy'], int(np.sum(rv['move']))])",
+    r"(w = T.tactical_glidepath(dt7, SL.named("A" => 0.5, "B" => 0.5), SL.named("A" => 0.5, "B" => 0.5)); w["A"][300] = NaN; rv = T._risk_vol(dt7, w, "CASH", 63, nothing); result = Any[rv.vol, rv.vol_move, rv.ppy, count(isequal(true), rv.move)])")),
+  inp = K10[c("dt7")])
+ref_done()
+ref_init("tactical", gruppe = "fehler")
+TB("taktik_kern_meldungen", "Meldungen der Taktik an den Rändern des Rechenteils: Rotation ohne Termin, NaN-Gewichtszelle in der Zielvolatilität", vor = VOR, zeilen = list(
+  zeile("rot_keine_termine",
+    r"(tactical_rotation(dt7[1:20, ], c('A', 'B'), safe = 'CASH', lookbacks = 12))",
+    r"(result = T.tactical_rotation(dt7.iloc[:20], ['A', 'B'], safe='CASH', lookbacks=[12]))",
+    r"(result = T.tactical_rotation(SL.rows(dt7, 1:20), ["A", "B"]; safe = "CASH", lookbacks = [12]))"),
+  zeile("tv_nan_gewicht",
+    r"(w <- tactical_glidepath(dt7, c(A = 0.5, B = 0.5), c(A = 0.5, B = 0.5)); w$A[300] <- NaN; attr(tactical_target_volatility(dt7, w, safe = 'CASH'), 'exposure'))",
+    r"(w = T.tactical_glidepath(dt7, {'A': 0.5, 'B': 0.5}, {'A': 0.5, 'B': 0.5}); w.loc[299, 'A'] = np.nan; result = T.tactical_target_volatility(dt7, w, 'CASH').attrs['exposure'])",
+    r"(w = T.tactical_glidepath(dt7, SL.named("A" => 0.5, "B" => 0.5), SL.named("A" => 0.5, "B" => 0.5)); w["A"][300] = NaN; result = SL.attrs(T.tactical_target_volatility(dt7, w, "CASH"))["exposure"])")),
+  inp = K10[c("dt7")])
 ref_done()
 
 ref_schreiben()

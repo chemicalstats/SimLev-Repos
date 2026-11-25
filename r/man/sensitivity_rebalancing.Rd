@@ -80,7 +80,7 @@ einem Prozess; unter Windows immer einer). Ausgaben, Meldungen, Warnungen und Fe
 erscheinen dabei wie mit \code{cores = 1}, in Einheitenreihenfolge.
 Eine feste Zahl ist seit 1.6.5 der Hoechstwert der automatischen Wahl: SimLev misst und plant wie mit
 \code{"auto"}, nimmt aber hoechstens so viele Prozesse (bis 1.6.4 immer so viele Prozesse ohne Messung);
-unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der Prozessoren:
+unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten):
 mehr wird mit einem Hinweis begrenzt.
 In Julia erscheinen Ausgaben, die eigene Funktionen (etwa
 \code{metrics}) direkt mit \code{println} schreiben, bei mehreren Aufgaben in der Reihenfolge, in
@@ -96,6 +96,8 @@ und Meldungen; schlagen alle fehl, ein Fehler). Attribut
 \code{kind = "rebalancing"}. Ausgabe und Grafik ueber \code{print()} und
 \code{plot()}. Mit Sparplan (\code{sim_args}) ist \code{cagr}
 geldgewichtet (XIRR); \code{print()} weist darauf hin.
+
+Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne Warnung).
 }
 \description{
 Vergleicht Rebalancing-Frequenzen, Versatz vor dem Periodenende und
@@ -103,9 +105,10 @@ Toleranzbaender (absolut oder relativ) fuer eine Strategie, wie die
 Rebalancing-Sensitivity von testfol.io. Jede Kombination aus
 \code{frequencies}, \code{offsets} und \code{bands} wird mit \code{\link[=simulation]{simulation()}}
 (\code{rebalance = rebalance_plan(...)}) gerechnet. Baender werden an den
-Kalenderterminen der jeweiligen Frequenz geprueft. Termine, die nicht als
-Zeile in \code{data} vorkommen (bei Handelstagsdaten z. B. Wochenenden),
-entfallen.
+Kalenderterminen der jeweiligen Frequenz geprueft. Termine an Tagen ohne
+Handel (bei Handelstagsdaten z. B. Wochenenden) gelten wie in \code{\link[=simulation]{simulation()}}
+am naechsten Handelstag (am Monatsende am vorigen); handelt eine Anlage am
+Termin nicht, handelt sie an ihrem naechsten eigenen Handelstag.
 }
 \examples{
 set.seed(1)

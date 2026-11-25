@@ -42,7 +42,9 @@
 #' @return numerischer Vektor der Laenge nrow(data).
 #' @keywords internal
 #' @noRd
-.resolve_series <- function(x, data, what, default = 0) {
+# seit 1.6.7 vorher = FALSE (Lueckenregel, nie rueckwaerts fuellen): vor dem ersten Datum einer Tabelle bzw. dem ersten
+# Wert einer Spalte NA (bis 1.6.6 und mit vorher = TRUE der erste Wert)
+.resolve_series <- function(x, data, what, default = 0, vorher = TRUE) {
   n <- nrow(data)
   if (is.null(x)) return(rep(default, n))
   # seit 1.6.5: Stufentabelle bzw. Vektor mit Datumsnamen braucht die Spalte date in data (bis 1.6.4 je
@@ -56,17 +58,18 @@
     # seit 1.6.4 in allen drei Sprachen abgelehnt (bis 1.6.3 in R Abbruch in findInterval,
     # in Python und Julia wurde die Zeile still uebergangen)
     if (anyNA(fd)) chk_stop("ut3.datum_fehlt", what, which(is.na(fd))[1L])
-    return(.step_series(fd, as.numeric(x[[vcol]]), .to_date(data$date, what)))
+    return(.step_series(fd, as.numeric(x[[vcol]]), .to_date(data$date, what), vorher))
   }
   if (is.character(x) && length(x) == 1L) {
     if (!x %in% names(data)) stop(chk_msg("a.m_cpi_level", what, x))
     v <- as.numeric(data[[x]])
-    if (anyNA(v)) v <- .fill_na(v, "locf")
+    # seit 1.6.7 Rolle stufe (sl_kal_spalte), LOCF; mit vorher = FALSE ohne Rueckwaertsfuellen
+    if (anyNA(v)) v <- .Call(C_sl_kal_spalte, v, 1L, if (vorher) 1L else 2L)
     return(v)
   }
   if (is.numeric(x) && !is.null(names(x)) && length(x) >= 1L &&
       all(!is.na(suppressWarnings(as.Date(names(x), optional = TRUE))))) {
-    return(.step_series(as.Date(names(x)), as.numeric(x), .to_date(data$date, what)))
+    return(.step_series(as.Date(names(x)), as.numeric(x), .to_date(data$date, what), vorher))
   }
   if (is.numeric(x) && length(x) == 1L) return(rep(as.numeric(x), n))
   if (is.numeric(x) && length(x) == n) return(as.numeric(x))
@@ -96,11 +99,14 @@
     if (x %in% names(data)) {
       .e4_numcol(data, x, fn)
       v <- data[[x]]; if (any(is.infinite(v))) chk_stop("e1.spalte_endlich", fn, x)
-      # seit 1.6.5: Spalte ohne Wert Fehler, spaeterer Beginn Hinweis (davor gilt der
-      # erste Wert)
+      # seit 1.6.5: Spalte ohne Wert Fehler, spaeterer Beginn Hinweis; seit 1.6.7 gilt davor kein Wert (bis 1.6.6 der
+      # erste Wert; Hinweis mit Datum statt Zeilenzahl)
       ok <- which(!is.na(v))
       if (length(v) && !length(ok)) chk_stop("c.bc_spalte_leer", fn, x, arg)
-      if (length(ok) && ok[1L] > 1L) message(chk_msg("c.bc_spalte_spaet", fn, x, arg, ok[1L] - 1L))
+      if (length(ok) && ok[1L] > 1L) {
+        d <- tryCatch(.to_date(data$date, "x"), error = function(e) NULL)
+        if (!is.null(d)) message(chk_msg("c.bc_spalte_spaet", fn, x, arg, format(d[ok[1L]]), format(d[1L])))
+      }
     }
     return(invisible(x))
   }
@@ -118,9 +124,12 @@
   for (col in c(product, index)) if (col %in% names(data)) .e4_numcol(data, col, fn)
   if (is.factor(leverage) || !is.numeric(leverage) || length(leverage) != 1L || !is.finite(leverage) || leverage == 0)
     stop(chk_msg("c.m_bc_check_args"))            # seit 1.6.4 auch NA und Inf
+  # seit 1.6.7 ohne Rueckwaertsfuellen: ter, rate und fx gelten erst ab ihrem ersten Datum bzw. Wert, davor rechnet die
+  # Rueckrechnung nicht (Hinweis statt Warnung bzw. "davor gilt ihr erster Wert")
   .bc_check_series(ter, data, fn, "ter"); .bc_check_series(rate, data, fn, "rate"); .bc_check_series(fx, data, fn, "fx")
-  # seit 1.6.5: Stufentabelle beginnt nach dem ersten Datentag -> Warnung
-  .step_start_warn(ter, data, fn, "ter"); .step_start_warn(rate, data, fn, "rate"); .step_start_warn(fx, data, fn, "fx")
+  # seit 1.6.5: Stufentabelle beginnt nach dem ersten Datentag -> Warnung; seit 1.6.7 Hinweis (davor kein Wert)
+  .step_start_warn(ter, data, fn, "ter", vorher = FALSE); .step_start_warn(rate, data, fn, "rate", vorher = FALSE)
+  .step_start_warn(fx, data, fn, "fx", vorher = FALSE)
   chk_int1(rate_lag, fn, "rate_lag", lo = 0, hi = max(0, nrow(data) - 1))
   chk_num1(ter_basis, fn, "ter_basis", lo = 0, lo_open = TRUE); chk_num1(rate_basis, fn, "rate_basis", lo = 0, lo_open = TRUE)
   invisible(TRUE)
@@ -148,63 +157,44 @@
 #' Stufenfunktion: Wert gilt ab Datum (vor dem ersten Datum: erster Wert)
 #' @keywords internal
 #' @noRd
-.step_series <- function(from, value, dates) {
+.step_series <- function(from, value, dates, vorher = TRUE) {
   o <- order(from); from <- from[o]; value <- value[o]
-  k <- findInterval(as.numeric(dates), as.numeric(from))
-  k[k == 0L] <- 1L
-  value[k]
+  p <- .Call(C_sl_kal_asof, as.vector(as.numeric(from)), as.vector(as.numeric(dates)), vorher)   # seit 1.6.7 im Kern
+  if (vorher) return(value[p])
+  v <- rep(NA_real_, length(p)); v[p > 0] <- value[p[p > 0]]   # seit 1.6.7: vor dem ersten Datum NA
+  v
 }
 
 #' Fehlende Werte fuellen
 #'
 #' @param v numerischer Vektor.
 #' @param method "none", "locf", "linear" oder "stine" (Stineman-Interpolation
-#'   der inneren Luecken mit der C-Bibliothek slc, .sl_stineman, seit 1.0.0;
-#'   Stuetzstellen sind die Positionen der vorhandenen Werte). "locf" rechnet
-#'   SimLev selbst (ohne die C-Huelle .imputets_locf).
+#'   der inneren Luecken, seit 1.0.0; Stuetzstellen sind die Positionen der
+#'   vorhandenen Werte). Seit 1.6.7 alle im Kern (sl_kal_spalte).
 #' @param keep_leading Fuehrende NAs beibehalten (TRUE) oder rueckwaerts fuellen.
 #' @keywords internal
 #' @noRd
 .fill_na <- function(v, method = c("locf", "linear", "stine", "none"), keep_leading = FALSE) {
   method <- match.arg(method)
-  ok <- which(!is.na(v))
-  if (method == "none" || length(ok) == 0L || length(ok) == length(v)) return(v)
-  first <- ok[1]; last <- ok[length(ok)]
-  if (method == "locf") {
-    idx <- integer(length(v)); idx[ok] <- ok; idx <- cummax(idx)
-    idx[idx == 0L] <- first
-    out <- v[idx]
-  } else if (method == "linear") {
-    out <- v
-    inner <- first:last
-    out[inner] <- .sl_approx(ok, v[ok], xout = inner)$y
-    if (last < length(v)) out[(last + 1L):length(v)] <- v[last]
-    if (first > 1L) out[1:(first - 1L)] <- v[first]
-  } else {
-    out <- v
-    gap <- setdiff(first:last, ok)                       # innere Luecken; Stuetzstellen = Positionen der Werte
-    out[gap] <- .sl_stineman(ok, v[ok], gap)             # Stineman (1980), skaliert (slc)
-    if (last < length(v)) out[(last + 1L):length(v)] <- v[last]
-    if (first > 1L) out[1:(first - 1L)] <- v[first]
-  }
-  if (keep_leading && first > 1L) out[1:(first - 1L)] <- NA_real_
-  out
+  if (method == "none") return(v)
+  # seit 1.6.7 im Kern (sl_kal_spalte, core/slc_kal.cpp; Rolle kurs, Fuellung je Verfahren)
+  .Call(C_sl_kal_spalte, v, 0L, switch(method, locf = 1L, linear = 3L, stine = 5L) + if (keep_leading) 1L else 0L)
 }
 
 #' Verlustfunktionen fuer den Fit
 #' @keywords internal
 #' @noRd
 .bc_loss <- function(e, loss) {
-  e <- e[is.finite(e)]
-  if (!length(e)) return(Inf)
-  switch(loss,
-         rmse   = sqrt(mean(e^2)),
-         mse    = mean(e^2),
-         mae    = mean(abs(e)),
-         median = stats::median(abs(e)),
-         max    = max(abs(e)),
-         stop(chk_msg("m.bc_loss", loss)))
+  # seit 1.6.7 im Kern (sl_backcast_loss, kompensierte Summen wie die Zielfunktion)
+  if (!any(is.finite(e))) return(Inf)
+  k <- match(loss, .BC_LOSS)
+  if (is.na(k)) stop(chk_msg("m.bc_loss", loss))
+  .sl_backcast_loss(e, k)
 }
+.BC_LOSS <- c("rmse", "mse", "mae", "median", "max")
+.BC_ZIEL <- c("level", "return", "hybrid")
+.BC_METRIK <- c("median_absolute_error", "mean_absolute_error", "mean_squared_error", "root_mean_squared_error",
+                "max_absolute_error", "final_absolute_error")
 
 #' Grid-Search-Metriken (korrigierte Fassung von search_metrics aus '02 Funds Data')
 #'
@@ -214,16 +204,10 @@
 #' @keywords internal
 #' @noRd
 .bc_metric_table <- function(err_mat, grid) {
-  # seit 1.6.4 je Spalte einmal NA-Filter und abs (bis 1.6.3 je Metrik eine eigene Spaltenkopie); gleiche
-  # Werte: abs vor bzw. nach dem NA-Filter, x^2 = abs(x) * abs(x), dieselben Summenfunktionen
-  nm <- c("median_absolute_error", "mean_absolute_error", "mean_squared_error", "root_mean_squared_error",
-          "max_absolute_error", "final_absolute_error")
-  M <- vapply(seq_len(ncol(err_mat)), function(j) {
-    x <- err_mat[, j]; a <- abs(x[!is.na(x)]); q <- a * a; mq <- mean(q)
-    c(stats::median(a), mean(a), mq, sqrt(mq), max(a), abs(x[max(which(is.finite(x)))]))
-  }, numeric(6))
-  M <- matrix(M, nrow = 6L)
-  stats::setNames(vapply(1:6, function(k) grid[which.min(M[k, ])], numeric(1)), nm)
+  # seit 1.6.7 im Kern (sl_backcast_metric_table; je Spalte a = |x ohne NA|: median, mean, mean(a^2), Wurzel, max,
+  # |letzter endlicher Wert|; je Kennzahl erstes Minimum)
+  b <- .sl_backcast_metric_table(matrix(as.double(err_mat), nrow(err_mat)))
+  stats::setNames(as.double(grid[b]), .BC_METRIK)
 }
 
 #' Ueberlappung, Komponenten und Hilfsgroessen vorbereiten
@@ -242,29 +226,37 @@
   if (!is.numeric(leverage) || length(leverage) != 1L || leverage == 0)
     stop(chk_msg("c.m_bc_check_args"))
 
+  nv <- nrow(data)
+  day <- as.numeric(data$date)
+  # seit 1.6.7: Rechnung nur auf den Handelszeilen (Index oder Produkt handelt; Kern trading_mask: Attribut filled der
+  # Spalte, sonst Regel auto, Zeilen ohne Kurs zaehlen nicht); Kurse an Tagen ohne Handel gelten als fehlend, Kosten
+  # und Zins laufen ueber die Kalendertage seit der letzten Handelszeile. Bis 1.6.6 zaehlte jede Zeile (Kalenderraster:
+  # Achsenabschnitt und Zinsanrechnung je Kalenderzeile, fortgeschriebene Kurse als Beobachtungen).
+  hI <- .tac_handel(data, index, day); hP <- .tac_handel(data, product, day)
+  hd <- hI | hP
+  z <- which(hd)
   idx <- as.numeric(data[[index]])
-  if (!is.null(fx)) idx <- idx * .resolve_series(fx, data, "fx")
+  # seit 1.6.7 ohne Rueckwaertsfuellen (vorher = FALSE): vor dem ersten Datum bzw. Wert von fx, ter, rate kein Wert
+  if (!is.null(fx)) idx <- .bcs_rv(0, c(idx, .resolve_series(fx, data, "fx", vorher = FALSE)), nv, nv)   # Index mal Wechselkurs
+  prod_voll <- .bcs_rv(1, as.numeric(data[[product]]))            # Kurse <= 0 als NA (seit 1.6.7 im Kern)
+  ter_v  <- .resolve_series(ter, data, "ter", vorher = FALSE)[z]
+  rate_v <- .resolve_series(rate, data, "rate", vorher = FALSE)[z]
+  idx <- idx[z]; idx[!hI[z]] <- NA
+  prod <- prod_voll[z]; prod[!hP[z]] <- NA
   if (anyNA(idx)) idx <- .fill_na(idx, index_fill, keep_leading = TRUE)
   if (any(idx <= 0, na.rm = TRUE)) stop(chk_msg("c.m_bc_prepare_6"))
-  prod <- as.numeric(data[[product]])
-  prod[!is.na(prod) & prod <= 0] <- NA_real_
 
-  n  <- nrow(data)
-  dd <- c(1, as.numeric(diff(data$date)))                 # Kalendertage T_t
-  x  <- c(NA_real_, idx[-1] / idx[-n] - 1)                # Indexrendite
-  if (lag != 0L) x <- .shift(x, lag)
-
-  ter_v  <- .resolve_series(ter, data, "ter")
-  rate_v <- .resolve_series(rate, data, "rate")
-  if (rate_lag != 0L) rate_v <- .fill_na(.shift(rate_v, rate_lag), "locf")
-
-  ter_cost <- if (accrual == "geometric") .pow1m_v(ter_v / 100, dd / ter_basis) else ter_v / 100 * dd / ter_basis
-  fin      <- (1 - leverage) * rate_v / 100 * dd / rate_basis
-  m_lev    <- max(leverage - 1, 0) + max(-leverage, 0)
-
-  list(data = data, n = n, dates = data$date, idx = idx, prod = prod, x = x, dd = dd,
-       leverage = leverage, ter = ter_v, rate = rate_v, ter_cost = ter_cost, fin = fin,
-       sp_unit = m_lev / 100 * dd / rate_basis, dr_unit = dd / 100 / 365)
+  n  <- length(z)
+  if (rate_lag != 0L) rate_v <- .fill_na(.shift(rate_v, rate_lag), "locf", keep_leading = TRUE)
+  # Index erst ab der ersten Zeile mit allen Angaben (ter, rate; davor NA, Startwert dort)
+  k0 <- which(!is.na(idx) & !is.na(ter_v) & !is.na(rate_v))[1L]
+  if (is.na(k0)) idx[] <- NA_real_ else if (k0 > 1L) idx[seq_len(k0 - 1L)] <- NA_real_
+  # seit 1.6.7 im Kern (sl_backcast_prep): Kalendertage T_t, Indexrendite (um lag verschoben), TER linear bzw.
+  # geometrisch, Finanzierung, Einheiten fuer spread und drag
+  k <- .sl_backcast_prep(idx, day[z], ter_v, rate_v, leverage, accrual == "geometric", ter_basis, rate_basis, lag)
+  list(data = data, n = n, dates = data$date[z], idx = idx, prod = prod, x = k$x, dd = k$dd,
+       leverage = leverage, ter = ter_v, rate = rate_v, ter_cost = k$ter_cost, fin = k$fin,
+       sp_unit = k$sp_unit, dr_unit = k$dr_unit, handel = hd, n_voll = nv, dates_voll = data$date, prod_voll = prod_voll)
 }
 
 #' Vektor um k Zeilen verschieben (k > 0: Verzoegerung)
@@ -281,37 +273,33 @@
 #' @keywords internal
 #' @noRd
 .bc_model_returns <- function(prep, par, model, reg = NULL) {
-  .bc_base(prep, par, model, reg) - par[["spread"]] * prep$sp_unit - par[["drag"]] * prep$dr_unit
-}
-
-# Basis der Modellrenditen (ohne spread und drag); haengt nur im Strukturmodell von par (beta) ab
-.bc_base <- function(prep, par, model, reg) {
-  if (model == "structural") {
-    par[["beta"]] * prep$leverage * prep$x + prep$fin - prep$ter_cost
-  } else if (model == "linear") {
-    reg$coef[1] + reg$coef[2] * prep$x
-  } else {
-    out <- rep(NA_real_, prep$n); ok <- is.finite(prep$x)
-    out[ok] <- .sl_smspline_predict(reg$fit, prep$x[ok])   # ausserhalb der Knoten linear fortgesetzt
-    out
-  }
+  # seit 1.6.7 im Kern (sl_backcast_mr, dieselbe Formel wie die Zielfunktion); der Spline liefert die Basis
+  p <- c(par[["drag"]], par[["spread"]], par[["beta"]])
+  if (model == "structural")
+    return(.sl_backcast_mr(0L, prep$x, prep$fin, prep$ter_cost, prep$leverage, NULL, prep$sp_unit, prep$dr_unit, p))
+  if (model == "linear")
+    return(.sl_backcast_mr(1L, prep$x, prep$dd, NULL, prep$leverage, reg$coef[1:2], prep$sp_unit, prep$dr_unit, p))
+  base <- rep(NA_real_, prep$n); ok <- is.finite(prep$x)
+  base[ok] <- .sl_smspline_predict(reg$fit, prep$x[ok])   # ausserhalb der Knoten linear fortgesetzt
+  .sl_backcast_mr(2L, NULL, base, NULL, prep$leverage, NULL, prep$sp_unit, prep$dr_unit, p)
 }
 
 #' Abweichungsvektor(en) im Fit-Fenster
 #' @keywords internal
 #' @noRd
 .bc_errors <- function(r, win, obs, objective, horizon) {
-  rr <- r[win]; rr[1] <- 0
-  if (any(!is.finite(rr))) rr[!is.finite(rr)] <- 0
-  ls <- cumsum(log1p(pmax(rr, -0.999999)))               # log-Level der Simulation
-  so <- ls[obs$pos]; po <- obs$logp
-  e_lvl <- (so - so[1]) - (po - po[1])
-  if (objective == "level") return(e_lvl)
-  m <- length(so)
-  h <- max(1L, as.integer(horizon))
-  e_ret <- if (m > h) (so[(1 + h):m] - so[1:(m - h)]) - (po[(1 + h):m] - po[1:(m - h)]) else numeric(0)
-  if (objective == "return") return(e_ret)
-  list(level = e_lvl, ret = e_ret)
+  # seit 1.6.7 im Kern (sl_backcast_obj, die eine Zielfunktion)
+  e <- .sl_backcast_err(.bc_rprob(r, win, obs, objective, horizon, 1L, 0.5), c(0, 0, 1))
+  if (objective == "level") return(e$level)
+  if (objective == "return") return(e$ret)
+  list(level = e$level, ret = e$ret)
+}
+# Problem der Zielfunktion aus gegebenen Modellrenditen r[win] (Basis c1 = r, ohne spread und drag)
+.bc_rprob <- function(r, win, obs, objective, horizon, loss, hybrid_weight) {
+  rr <- as.double(r[win]); z <- rep(0, length(rr))
+  o <- if (identical(objective, "level")) 1L else if (identical(objective, "return")) 2L else 3L
+  list(NULL, rr, NULL, 1, z, z, as.integer(obs$pos), as.double(obs$logp), c(o, loss, max(1L, as.integer(horizon))),
+       as.double(hybrid_weight))
 }
 
 #' Daten der Zielfunktion fuer die C-Bibliothek (.sl_backcast_fit, slc_backcast.cpp)
@@ -338,45 +326,34 @@
 #' @keywords internal
 #' @noRd
 .bc_objective <- function(r, win, obs, objective, horizon, loss, hybrid_weight) {
-  e <- .bc_errors(r, win, obs, objective, horizon)
-  if (objective != "hybrid") return(.bc_loss(e, loss))
-  # Hybrid: gewichtete Summe der quadrierten RMS-Fehler (Tracking Error + Tracking Difference)
-  sqrt(hybrid_weight * mean(e$ret^2) + (1 - hybrid_weight) * mean(e$level^2))
+  # seit 1.6.7 im Kern (sl_backcast_obj, kompensierte Summen); hybrid: gewichtete Summe der quadrierten RMS-Fehler
+  l <- if (identical(objective, "hybrid")) 1L else match(loss, .BC_LOSS)
+  if (is.na(l)) return(.bc_loss(.bc_errors(r, win, obs, objective, horizon), loss))
+  .sl_backcast_obj(.bc_rprob(r, win, obs, objective, horizon, l, hybrid_weight), c(0, 0, 1), integer(0))$value
 }
 
 #' Kennzahlen Simulation vs. Produkt
 #' @keywords internal
 #' @noRd
-.bc_diagnostics <- function(r, win, obs, dates) {
-  rr <- r[win]; rr[1] <- 0; rr[!is.finite(rr)] <- 0
-  ls <- cumsum(log1p(pmax(rr, -0.999999)))
-  so <- ls[obs$pos] - ls[obs$pos[1]]
-  po <- obs$logp - obs$logp[1]
-  m  <- length(so)
-  d_obs <- dates[win][obs$pos]
-  yrs <- as.numeric(d_obs[m] - d_obs[1]) / 365.25
-  ret_s <- expm1(diff(so)); ret_p <- expm1(diff(po))     # seit 1.6.2 expm1 (P1)
-  diffs <- ret_s - ret_p
-  per_year <- if (yrs > 0) (m - 1) / yrs else 252
-  rel <- 0 - expm1(so - po)                                # 1 - sim/real (seit 1.6.2 genauer, 0 - : +0 wie bisher)
-  cw <- FALSE
-  list(
-    n_obs = m, years = yrs, start = d_obs[1], end = d_obs[m],
-    tracking_error = .sl_sd(diffs) * sqrt(per_year) * 100,       # % p. a.
-    tracking_difference = if (yrs > 0) (expm1(so[m] / yrs) - expm1(po[m] / yrs)) * 100 else NA_real_,
-    cagr_sim = if (yrs > 0) expm1(so[m] / yrs) * 100 else NA_real_,
-    cagr_product = if (yrs > 0) expm1(po[m] / yrs) * 100 else NA_real_,
-    final_deviation = expm1(so[m] - po[m]) * 100,
-    max_abs_deviation = max(abs(rel)) * 100,
-    rmse_level = sqrt(mean((so - po)^2)) * 100,
-    # seit 1.6.4 cor einmal; warnt cor, ein zweiter Aufruf wie bisher (gleiche Warnungen in gleicher Folge)
-    correlation = (cr <- if (length(diffs) > 2) withCallingHandlers(.sl_cor(ret_s, ret_p),
-                                                                    warning = function(w) cw <<- TRUE) else NA_real_),
-    r_squared = if (length(diffs) > 2) (if (cw) .sl_cor(ret_s, ret_p) else cr)^2 else NA_real_,
-    deviation = data.frame(date = d_obs, deviation = rel)
-  )
+.bc_diagnostics <- function(r, win, obs, dates) .bc_diag_kern(r, win, obs, dates)$d
+# Diagnosen und Merker des Kerns (seit 1.6.7: Bit 1 = R^2 der Renditen unter der Hinweisschwelle)
+.bc_diag_kern <- function(r, win, obs, dates) {
+  # seit 1.6.7 im Kern (sl_backcast_diag; Summenregeln von R); die Warnung von cor bei Standardabweichung 0 wie bisher
+  # zweimal (erster Aufruf und Wiederholung)
+  pos <- obs$pos; m <- length(pos)
+  d_obs <- dates[win][pos]
+  k <- .sl_backcast_diag(r[win], pos, obs$logp, as.numeric(d_obs))
+  o <- k$out
+  if (bitwAnd(k$flags, 1L)) for (i in 1:2) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"),
+                                                         quote(stats::cor(ret_s, ret_p)))
+  list(d = list(
+    n_obs = m, years = o[1], start = d_obs[1], end = d_obs[m],
+    tracking_error = o[2], tracking_difference = o[3], cagr_sim = o[4], cagr_product = o[5],
+    final_deviation = o[6], max_abs_deviation = o[7], rmse_level = o[8], correlation = o[9],
+    r_squared = .bcs_rv(2, o[9], m),
+    deviation = data.frame(date = d_obs, deviation = k$rel)
+  ), flags = k$flags)
 }
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Oeffentliche Funktionen
@@ -408,6 +385,11 @@
 #'   Basisindex. Typisch ein Kalendertagsraster (wie in den Projekt-Skripten)
 #'   oder Handelstage; Luecken im Produkt (Feiertage, Boersenschluss) sind
 #'   erlaubt.
+#'   Seit 1.7.0 rechnen Fit und Rueckrechnung nur auf den Handelszeilen, an denen der Index oder das Produkt
+#'   handelt (Attribut filled der Spalte, sonst Regel auto der Indikatoren; Zeilen ohne Kurs zaehlen nicht):
+#'   fortgeschriebene Kurse zaehlen nicht als Beobachtung, Kosten, Zins und drag laufen ueber die Kalendertage
+#'   seit der letzten Handelszeile, lag und rate_lag zaehlen Handelszeilen. Handelstagstabelle,
+#'   Kalendertabelle mit oder ohne filled und Rohtabelle geben damit dieselben Ergebnisse.
 #' @param product Spaltenname der Produkt-Kursreihe (NAV oder Boersenkurs;
 #'   Niveaus, \code{NA} vor der Auflegung; Werte <= 0 gelten als fehlend).
 #' @param index Spaltenname der Basisindex-Reihe (Niveau > 0, nicht Rendite;
@@ -417,6 +399,9 @@
 #'   data.frame(date, ter) (Stufenfunktion, gueltig ab Datum) oder benannter
 #'   Vektor mit Datumsnamen, z. B.
 #'   \code{c("2010-02-24" = 0.35, "2023-10-10" = 0.50)}.
+#'   Seit 1.7.0 gilt jede dieser Angaben erst ab ihrem ersten Datum bzw. Wert (kein Rueckwaertsfuellen,
+#'   Hinweis): davor rechnet die Rueckrechnung nicht (Index und Ergebnis dort NA, das Fit-Fenster beginnt
+#'   spaeter); bis 1.6.6 galt davor der erste Wert.
 #' @param leverage Hebel L des Produkts relativ zum Index als Zahl ungleich 0
 #'   (Standard 1; z. B. 2, -1, -2). Ist der Index bereits ein Hebelindex
 #'   (z. B. MSCI USA Leveraged 2x Daily), ist \code{leverage = 1} zu setzen.
@@ -434,12 +419,17 @@
 #'   \code{smooth.spline()} ab, das bei vielen Punkten Knoten auswaehlt). Die Regressionsmodelle werden auf Renditen direkt
 #'   aufeinanderfolgender Produktbeobachtungen geschaetzt und eignen sich fuer
 #'   Proxy-Rueckrechnungen (z. B. MSCI USA aus S&P 500).
+#'   Seit 1.7.0 gilt der Achsenabschnitt der linearen Regression je Kalendertag (r = a T + b x; bis 1.6.6 je
+#'   Zeile). Beide Regressionsmodelle setzen den bedingten Erwartungswert ein: ihre Schwankung ist um den
+#'   Faktor sqrt(R^2) kleiner als die des Produkts; bei R^2 der Tagesrenditen unter 0,9 gibt es einen Hinweis
+#'   (Reststreuung ueber backcast(residuals = "resample")).
 #' @param fit Zeichenvektor der zu schaetzenden Parameter (Standard
 #'   \code{"drag"}): Teilmenge von \code{"drag"} (Restabweichung in Prozent
 #'   p. a.), \code{"spread"} (Spread auf den finanzierten Anteil in Prozent
 #'   p. a., nur fuer L != 1, sonst mit Warnung ignoriert) und \code{"beta"}
 #'   (effektiver Hebel-Multiplikator, Faktor; nur Strukturmodell).
 #'   \code{character(0)} schaetzt nichts (reine Kostenrechnung).
+#'   Seit 1.7.0 wird spread auch fuer 0 < leverage < 1 (m(L) = 0) nicht geschaetzt (Warnung).
 #' @param fixed Benannte Liste fester Parameterwerte, z. B.
 #'   \code{list(spread = 0.4)}; nicht genannte Parameter: drag = 0,
 #'   spread = 0 (Prozent p. a.), beta = 1. Die Werte dienen auch als
@@ -458,6 +448,11 @@
 #'   Seit 1.6.4 kleiner als die Zahl der Produktbeobachtungen im Fit-Fenster.
 #' @param hybrid_weight Gewicht des Renditeterms bei "hybrid" als Anteil
 #'   (0..1, Standard 0.5); der Niveauterm erhaelt 1 - \code{hybrid_weight}.
+#'   Seit 1.7.0 zaehlen beide mittleren Quadrate in Einheiten der Wirkung von drag: der Niveaufehler geteilt
+#'   durch das Mittel von ((t_j - t_1) / 36500)^2, der Renditefehler durch das Mittel von ((t_{j+h} - t_j) /
+#'   36500)^2 ueber die Beobachtungstage t_j. Das Gewicht wirkt damit wie ein Anteil zwischen den beiden
+#'   reinen Loesungen (bis 1.6.6 ueberwog der Niveaufehler, die Loesung lag fast bei "level"); loss_value hat
+#'   bei "hybrid" die Einheit Prozent p. a.
 #' @param lag Verzoegerung des Index gegenueber dem Produkt in Zeilen
 #'   (ganzzahlig, Standard 0; bei k > 0 wird die Produktrendite in Zeile t mit
 #'   der Indexrendite aus Zeile t - k modelliert) oder \code{"auto"} (Lag aus
@@ -561,12 +556,12 @@ backcast_fit <- function(data, product, index,
                          accrual = c("linear", "geometric"),
                          index_fill = c("locf", "linear", "stine"),
                          validate = TRUE) {
-  model     <- match.arg(model)
-  objective <- match.arg(objective)
-  loss      <- match.arg(loss)
-  method    <- match.arg(method)
-  accrual   <- match.arg(accrual)
-  index_fill <- match.arg(index_fill)
+  model     <- .sl_arg(model, "backcast_fit")
+  objective <- .sl_arg(objective, "backcast_fit")
+  loss      <- .sl_arg(loss, "backcast_fit")
+  method    <- .sl_arg(method, "backcast_fit")
+  accrual   <- .sl_arg(accrual, "backcast_fit")
+  index_fill <- .sl_arg(index_fill, "backcast_fit")
   fn <- "backcast_fit"                                            # seit 1.6.4 vor der Rechnung
   .bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, ter_basis, rate_basis)
   if (is.factor(fit)) chk_stop("faktor", fn, "fit")
@@ -590,155 +585,103 @@ backcast_fit <- function(data, product, index,
     if (is.factor(b) || !is.numeric(b) || length(b) != 2L || !all(is.finite(b)) || b[1] >= b[2] ||
         !is.finite(b[2] - b[1]))   # seit 1.6.4 ohne Wert, endlich; Breite endlich (sonst endlose Brent-Suche)
       stop(chk_msg("c.m_backcast_fit_3", k)) }
-  if (model != "structural" && "beta" %in% fit) {
-    warning(chk_msg("c.m_backcast_fit_4"))
-    fit <- setdiff(fit, "beta")
+  # seit 1.6.7: Parametersatz im Kern (sl_backcast_fitset), Warnungen in derselben Reihenfolge
+  fs <- .sl_backcast_fitset(if (model == "structural") 0L else 1L, leverage, match(fit, c("drag", "spread", "beta")))
+  for (cd in fs$codes) {
+    if (cd == 4L) warning(chk_msg("c.m_backcast_fit_4"))
+    else if (cd == 5L) warning(chk_msg("c.m_backcast_fit_5", format(leverage)))
+    else warning(chk_msg("c.bc_kollinear", fn), call. = FALSE)   # seit 1.6.5: drag und spread gemeinsam nicht bestimmbar
   }
-  if (leverage == 1 && "spread" %in% fit) {
-    warning(chk_msg("c.m_backcast_fit_5"))
-    fit <- setdiff(fit, "spread")
-  } else if (all(c("drag", "spread") %in% fit)) {
-    # seit 1.6.5: drag und spread wirken beide je Kalendertag und sind gemeinsam nicht bestimmbar
-    warning(chk_msg("c.bc_kollinear", fn), call. = FALSE)
-    fit <- setdiff(fit, "spread")
-  }
+  fit <- c("drag", "spread", "beta")[fs$fit]
 
-  # Lag automatisch bestimmen
+  # Lag automatisch bestimmen (seit 1.6.7 im Kern, sl_backcast_lag)
   lag_auto <- identical(lag, "auto")
   prep <- .bc_prepare(data, product, index, ter, leverage, rate, fx, as.integer(rate_lag),
                       ter_basis, rate_basis, accrual, index_fill, if (lag_auto) 0L else as.integer(lag))
   if (lag_auto) {
-    pr <- c(NA_real_, prep$prod[-1] / prep$prod[-prep$n] - 1)
-    cand <- -2:2
-    cors <- vapply(cand, function(k) {
-      xs <- .shift(prep$x, k); ok <- is.finite(xs) & is.finite(pr)
-      if (sum(ok) < 30) NA_real_ else .sl_cor(xs[ok], pr[ok])
-    }, numeric(1))
+    lg <- .sl_backcast_lag(prep$x, prep$prod, leverage)
+    for (k in which(lg$sd0 != 0L)) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"),
+                                               quote(stats::cor(xs[ok], pr[ok])))
     # keine der fuenf Korrelationen bestimmbar (<= 30 gemeinsame Renditen, Luecken, konstante Reihe): seit 1.6.4 eine
     # Meldung in allen drei Sprachen (bis 1.6.3 "argument is of length zero")
-    if (all(is.na(cors))) chk_stop("ut3.lag_auto", "backcast_fit")
-    lag <- cand[which.max(sign(leverage) * cors)]
+    if (lg$code) chk_stop("ut3.lag_auto", "backcast_fit")
+    lag <- lg$lag
     prep <- .bc_prepare(data, product, index, ter, leverage, rate, fx, as.integer(rate_lag),
                         ter_basis, rate_basis, accrual, index_fill, as.integer(lag))
   }
 
-  # Fit-Fenster: Ueberlappung Produkt & Index
-  has <- !is.na(prep$prod) & !is.na(prep$idx)
-  if (!is.null(start)) has <- has & prep$dates >= as.Date(start)
-  if (!is.null(end))   has <- has & prep$dates <= as.Date(end)
-  if (sum(has) < 20) stop(chk_msg("c.m_backcast_fit_6"))
-  w0 <- min(which(has)); w1 <- max(which(has))
+  # Fit-Fenster: Ueberlappung Produkt & Index (seit 1.6.7 im Kern, sl_backcast_window)
+  day <- as.numeric(prep$dates)
+  t0 <- if (is.null(start)) NaN else as.numeric(as.Date(start)); t1 <- if (is.null(end)) NaN else as.numeric(as.Date(end))
+  wd <- .sl_backcast_window(prep$prod, prep$idx, day, t0, t1)
+  if (wd$code) stop(chk_msg("c.m_backcast_fit_6"))
+  w0 <- wd$w0; w1 <- wd$w1
   win <- w0:w1
-  inception <- prep$dates[min(which(!is.na(prep$prod)))]
+  inception <- prep$dates[.bcs_rv(4, prep$prod, nout = 1L)]
 
   make_obs <- function(rows) {
-    pos <- which(has[rows])
-    list(pos = pos, logp = log(prep$prod[rows][pos]))
+    k <- .sl_backcast_window(prep$prod, prep$idx, day, t0, t1, rows[1], rows[length(rows)])
+    list(pos = k$pos, logp = k$logp)
   }
-  obs <- make_obs(win)
+  obs <- list(pos = wd$pos, logp = wd$logp)
   # seit 1.6.4: ohne Renditepaare waere die Zielfunktion leer (bis 1.6.3 Ergebnis an der Suchgrenze)
   if (objective != "level" && horizon >= length(obs$pos)) chk_stop("e4.horizont", fn, length(obs$pos))
 
-  # Regression (nur Regressionsmodelle), auf 1-Schritt-Renditen der Beobachtungen
+  # Regression (nur Regressionsmodelle), auf 1-Schritt-Renditen der Beobachtungen (Paare im Kern, sl_backcast_regpairs)
   fit_reg <- function(rows) {
     if (model == "structural") return(NULL)
-    o <- which(has[rows]) + rows[1] - 1L
-    o <- o[o > 1]
-    y <- prep$prod[o] / prep$prod[o - 1L] - 1            # nur direkt aufeinanderfolgende Zeilen
-    xx <- prep$x[o]
-    ok <- is.finite(y) & is.finite(xx) & !is.na(prep$prod[o - 1L])
-    if (sum(ok) < 20) stop(chk_msg("c.m_fit_reg"))
-    if (model == "linear") list(coef = stats::setNames(.sl_lsfit(cbind(1, xx[ok]), y[ok])$coefficients, c("x1", "x2")))
-    else list(fit = .sl_smspline_fit(xx[ok], y[ok]))   # Glaettungsspline (Reinsch 1967, GCV)
+    rp <- .sl_backcast_regpairs(prep$prod, prep$x, prep$dd, make_obs(rows)$pos, rows[1])   # direkt aufeinanderfolgende Zeilen
+    if (length(rp$y) < 20) stop(chk_msg("c.m_fit_reg"))
+    # seit 1.6.7 Achsenabschnitt je Kalendertag: y = a dd + b x (bis 1.6.6 a je Zeile)
+    if (model == "linear") list(coef = stats::setNames(.sl_lsfit(cbind(rp$dd, rp$x), rp$y)$coefficients, c("x1", "x2")))
+    else list(fit = .sl_smspline_fit(rp$x, rp$y))   # Glaettungsspline (Reinsch 1967, GCV)
   }
   reg <- fit_reg(win)
 
   par0 <- utils::modifyList(list(drag = 0, spread = 0, beta = 1), fixed)
-  # Zielfunktion im Fenster rows (seit 1.6.4): Basis und Einheiten einmal je Fit auf rows (elementweise wie
-  # .bc_model_returns(prep, p, model, rg)[rows]); haengt die Basis vom gesuchten beta ab (Strukturmodell), je
-  # Auswertung nur auf rows. .bc_objective erwartet win als Index in r; wir uebergeben r[rows] und 1..length
-  make_obj <- function(rows, ob, rg) {
-    sp_r <- prep$sp_unit[rows]; dr_r <- prep$dr_unit[rows]
-    base_r <- if (model != "structural" || !("beta" %in% fit)) .bc_base(prep, par0, model, rg)[rows]
-    x_r <- prep$x[rows]; fin_r <- prep$fin[rows]; ter_r <- prep$ter_cost[rows]
-    ix <- seq_along(rows)
-    function(theta) {
-      p <- par0; p[fit] <- as.list(theta)
-      b <- if (is.null(base_r)) p[["beta"]] * prep$leverage * x_r + fin_r - ter_r else base_r
-      .bc_objective(b - p[["spread"]] * sp_r - p[["drag"]] * dr_r, ix, ob, objective, horizon, loss, hybrid_weight)
-    }
-  }
-  # metrics = FALSE (Validierung, seit 1.6.4): im Gitter nur die Zielwerte, ohne Fehlermatrix, Metrik- und
-  # Gittertabelle (genutzt wird dort nur par)
+  # seit 1.6.7 alle Suchwege im Kern mit der einen Zielfunktion (kompensierte Summen): ohne Parameter ein Zielwert,
+  # Gitter (sl_backcast_grid; metrics = FALSE in der Validierung nur die Zielwerte), ein Parameter Brent
+  # (sl_backcast_fit1, tol 1e-8, danach ein weiterer Zielwert wie optimize), mehrere projizierter BFGS (sl_backcast_fit;
+  # rmse, mse, hybrid mit analytischem Gradienten, mae, median, max mit zentralen Differenzen wie bisher .sl_optim)
   run_fit <- function(rows, ob, rg, metrics = TRUE) {
-    if (!length(fit)) return(list(par = par0, value = make_obj(rows, ob, rg)(numeric(0)), grid = NULL))
+    pb <- .bc_cprob(prep, model, rg, rows, ob, objective, loss, horizon, hybrid_weight)
+    p0 <- as.double(c(par0[["drag"]], par0[["spread"]], par0[["beta"]]))
+    if (!length(fit)) return(list(par = par0, value = .sl_backcast_obj(pb, p0, integer(0))$value, grid = NULL))
+    fi <- match(fit, c("drag", "spread", "beta"))
     if (method == "grid") {
       if (length(fit) != 1L) stop(chk_msg("c.m_run_fit"))
-      # seit 1.6.3 je Gitterpunkt einmal und nur im Fenster rows (elementweise wie .bc_model_returns(...)[rows]);
-      # die Basis einmal vorab, wenn sie nicht vom gesuchten Parameter abhaengt (sonst nur beta im Strukturmodell)
-      sp_r <- prep$sp_unit[rows]; dr_r <- prep$dr_unit[rows]
-      base_r <- if (model != "structural" || fit != "beta") .bc_base(prep, par0, model, rg)[rows]
-      x_r <- prep$x[rows]; fin_r <- prep$fin[rows]; ter_r <- prep$ter_cost[rows]
-      m_obs <- length(ob$pos); ix <- seq_along(rows)
-      # seit 1.6.4 je Punkt ein .bc_errors: "level" bei objective = "level" (horizon bleibt dort
-      # unausgewertet), sonst "hybrid"; Zielwert wie .bc_objective, Fehlerspalte aus dem Niveaufehler
-      eo <- if (objective == "level") "level" else "hybrid"
-      pt <- function(g) {
-        p <- par0; p[[fit]] <- g
-        b <- if (is.null(base_r)) p[["beta"]] * prep$leverage * x_r + fin_r - ter_r else base_r
-        e <- .bc_errors(b - p[["spread"]] * sp_r - p[["drag"]] * dr_r, ix, ob, eo, horizon)
-        if (objective == "level") list(.bc_loss(e, loss), e)
-        else if (objective == "return") list(.bc_loss(e$ret, loss), e$level)
-        else list(sqrt(hybrid_weight * mean(e$ret^2) + (1 - hybrid_weight) * mean(e$level^2)), e$level)
-      }
-      if (!metrics) {
-        vals <- vapply(grid, function(g) pt(g)[[1L]], 0)
-        p <- par0; p[[fit]] <- grid[which.min(vals)]
-        return(list(par = p, value = min(vals), grid = NULL))
-      }
-      ve <- vapply(grid, function(g) {
-        z <- pt(g)
-        # Fehlermatrix fuer die Metriktabelle (relative Abweichung 1 - sim/real)
-        c(z[[1L]], 0 - expm1(z[[2L]]))
-      }, numeric(1L + m_obs))
-      ve <- matrix(ve, nrow = 1L + m_obs)
-      vals <- ve[1L, ]
-      err_mat <- ve[-1L, , drop = FALSE]
-      best <- grid[which.min(vals)]
-      p <- par0; p[[fit]] <- best
-      return(list(par = p, value = min(vals), grid = data.frame(value = grid, loss = vals),
-                  metrics = .bc_metric_table(err_mat, grid)))
+      g <- .sl_backcast_grid(pb, p0, fi, grid, metrics)
+      p <- par0; p[[fit]] <- grid[g$best]
+      if (!metrics) return(list(par = p, value = g$value, grid = NULL))
+      return(list(par = p, value = g$value, grid = data.frame(value = grid, loss = g$vals),
+                  metrics = stats::setNames(as.double(grid[g$metrics]), .BC_METRIK), rand = g$rand))
     }
-    obj <- make_obj(rows, ob, rg)
     if (length(fit) == 1L) {
       b <- bounds[[fit]]
-      o <- .sl_optimize(function(t) obj(t), lower = b[1], upper = b[2], tol = 1e-8)
-      p <- par0; p[[fit]] <- o$minimum
-      return(list(par = p, value = o$objective, grid = NULL))
+      o <- .sl_backcast_fit1(pb, p0, fi, b[1], b[2], 1e-8)
+      for (i in seq_len(o$nbad)) .sl_st_warn(.sl_fmin_msg(2L), quote(stats::optimize(function(t) obj(t), lower = b[1],
+                                                                                     upper = b[2], tol = 1e-8)))
+      p <- par0; p[[fit]] <- o$par
+      return(list(par = p, value = o$value, grid = NULL, rand = o$rand))
     }
     lo <- vapply(fit, function(k) bounds[[k]][1], 0); hi <- vapply(fit, function(k) bounds[[k]][2], 0)
-    # glatte Zielfunktion (rmse, mse, hybrid): Wert und analytischer Gradient ganz in C (projizierter
-    # BFGS mit den Steuerwerten von .sl_optim "L-BFGS-B"). mae, median und max sind nicht differenzierbar;
-    # dort bleibt .sl_optim mit Rueckfragen an obj und numerischem Gradienten (wie bis 1.1.0).
-    o <- if (objective == "hybrid" || loss %in% c("rmse", "mse"))
-      .sl_backcast_fit(.bc_cprob(prep, model, rg, rows, ob, objective, loss, horizon, hybrid_weight),
-                       unlist(par0[c("drag", "spread", "beta")]), match(fit, c("drag", "spread", "beta")), lo, hi)
-    else .sl_optim(unlist(par0[fit]), function(t) obj(t), method = "L-BFGS-B", lower = lo, upper = hi)
+    o <- .sl_backcast_fit(pb, p0, fi, lo, hi, rand = TRUE)
     p <- par0; p[fit] <- as.list(o$par)
-    list(par = p, value = o$value, grid = NULL, convergence = o$convergence)
+    list(par = p, value = o$value, grid = NULL, convergence = o$convergence, rand = o$rand)
   }
 
   res <- run_fit(win, obs, reg)
-  # seit 1.6.5: Schaetzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden
-  for (k in fit) {
-    v <- res$par[[k]]
-    edge <- if (method == "grid") v == min(grid) || v == max(grid) else {
-      b <- bounds[[k]]; v <= b[1] + 1e-6 * (b[2] - b[1]) || v >= b[2] - 1e-6 * (b[2] - b[1]) }
-    if (isTRUE(edge)) warning(chk_msg("c.bc_rand", fn, k, format(v, digits = 6)), call. = FALSE)
-  }
+  # seit 1.6.5: Schaetzwert an der Suchgrenze bzw. am Gitterrand und fehlende Konvergenz melden (Rand seit 1.6.7 aus
+  # dem Kern: Gitterrand bzw. 1e-6 der Intervallbreite)
+  rb <- as.integer(if (is.null(res$rand)) 0L else res$rand)
+  for (i in seq_along(fit)) if (bitwAnd(rb, bitwShiftL(1L, i - 1L)) != 0L)
+    warning(chk_msg("c.bc_rand", fn, fit[i], format(res$par[[fit[i]]], digits = 6)), call. = FALSE)
   if (!is.null(res$convergence) && res$convergence != 0) warning(chk_msg("c.bc_konvergenz", fn, res$convergence), call. = FALSE)
   r_all <- .bc_model_returns(prep, res$par, model, reg)
-  diag <- .bc_diagnostics(r_all[win], seq_along(win), obs, prep$dates[win])
+  dk <- .bc_diag_kern(r_all[win], seq_along(win), obs, prep$dates[win]); diag <- dk$d
+  # seit 1.6.7: Regressionsmodelle setzen den bedingten Erwartungswert ein; bei niedrigem R^2 ein Hinweis (Merker des Kerns)
+  if (model != "structural" && bitwAnd(dk$flags, 2L) != 0L)
+    message(chk_msg("c.bc_r2", fn, model, format(diag$r_squared, digits = 3), format(sqrt(diag$r_squared), digits = 3)))
   diag_naive <- .bc_diagnostics(.bc_model_returns(prep, par0, model, reg)[win], seq_along(win), obs, prep$dates[win])
 
   # Out-of-Sample: Fit auf juengerer Haelfte, Test auf aelterer Haelfte
@@ -770,7 +713,7 @@ backcast_fit <- function(data, product, index,
     grid = res$grid, grid_metrics = res$metrics, validation = oos,
     convergence = if (is.null(res$convergence)) 0L else as.integer(res$convergence),   # seit 1.6.5
     regression = reg, inception = inception, window = c(prep$dates[w0], prep$dates[w1]),
-    drag_per_day = res$par$drag / 100 / 365 * 100,   # Prozent je Kalendertag (Skript-Einheit)
+    drag_per_day = .bcs_rv(3, res$par$drag),   # Prozent je Kalendertag (Skript-Einheit; seit 1.6.7 im Kern)
     call_args = list(data = data, product = product, index = index, ter = ter,
                      leverage = leverage, rate = rate, fx = fx, rate_lag = as.integer(rate_lag),
                      ter_basis = ter_basis, rate_basis = rate_basis, accrual = accrual,
@@ -800,6 +743,8 @@ backcast_fit <- function(data, product, index,
 #'   Indexhistorie) mit denselben Spaltennamen; \code{NULL} (Standard) =
 #'   Datensatz des Fits. Bei \code{fit = NULL} Pflicht (Format wie in
 #'   [backcast_fit()]).
+#'   Seit 1.7.0 rechnet die Rueckrechnung nur auf den Handelszeilen (wie in backcast_fit()); Zeilen ohne
+#'   Handel von Index und Produkt tragen den Vorwert (return 0, source "filled" nach dem Verkettungstag).
 #' @param params Optional Liste mit \code{drag}, \code{spread} (Prozent p. a.)
 #'   und/oder \code{beta} (Faktor). Ueberschreibt einzelne Parameter des Fits;
 #'   ohne Fit gelten fuer fehlende Eintraege drag = 0, spread = 0, beta = 1.
@@ -815,6 +760,12 @@ backcast_fit <- function(data, product, index,
 #'   erhalten) oder Startwert der Reihe am ersten Indextag, z. B. 100
 #'   (\code{value} und \code{model} werden skaliert, \code{product} nicht).
 #'   Seit 1.6.4 eine Zahl > 0.
+#' @param residuals "none" (Standard) oder "resample" (seit 1.7.0, nur mit fit): zu den Modellrenditen der
+#'   Rueckrechnungszeilen wird je Zeile ein Residuum addiert (Produkt- minus Modellrendite
+#'   aufeinanderfolgender Handelszeilen im Fit-Fenster, gleichmaessig mit Zuruecklegen gezogen); die
+#'   Schwankung der Rueckrechnung entspricht dann der des Produkts. model bleibt ohne Residuen.
+#' @param seed Startwert der Ziehung der Residuen (nur mit residuals = "resample"); NULL = aus dem Zufallszustand der
+#'   Sitzung (simlev_seed()).
 #' @param ... Bei \code{fit = NULL}: Argumente wie in [backcast_fit()]
 #'   (\code{product}, \code{index} als Pflicht; \code{ter} (Standard 0),
 #'   \code{leverage} (1), \code{rate} (\code{NULL} = 0), \code{fx},
@@ -847,8 +798,9 @@ backcast_fit <- function(data, product, index,
 backcast <- function(fit = NULL, data = NULL, params = NULL,
                      splice = "inception",
                      fill = c("locf", "linear", "stine", "model"),
-                     rebase = NULL, ...) {
-  fill <- match.arg(fill)
+                     rebase = NULL, residuals = c("none", "resample"), seed = NULL, ...) {
+  fill <- .sl_arg(fill, "backcast")
+  residuals <- .sl_arg(residuals, "backcast")
   fn <- "backcast"                                                # seit 1.6.4 vor der Rechnung
   dots <- list(...)
   if (length(dots) && (is.null(names(dots)) || any(!nzchar(names(dots))))) chk_stop("argument_unbekannt", fn, "")
@@ -897,87 +849,53 @@ backcast <- function(fit = NULL, data = NULL, params = NULL,
   n <- prep$n
   prod <- prep$prod
   first_idx <- min(which(!is.na(prep$idx)))
+  seq_len(first_idx)                                              # ohne Indexwert wie bisher (seq_len(Inf))
   obs <- which(!is.na(prod))
 
-  # Verkettungszeitpunkt
+  # Verkettungszeitpunkt (seit 1.6.7 im Kern, sl_backcast_k0)
+  sd0 <- NaN
   if (identical(splice, "none") || !length(obs)) {
-    k0 <- NA_integer_
+    md <- 0L
   } else if (identical(splice, "inception")) {
-    k0 <- obs[1]
+    md <- 1L
   } else {
     sd0 <- .to_date(splice, "splice")
     if (length(sd0) != 1L || is.na(sd0)) stop(chk_msg("c.m_backcast_5"))
-    k0 <- obs[prep$dates[obs] >= sd0][1]
-    if (is.na(k0)) stop(chk_msg("m.backcast", # seit 1.6.4 ohne Eingabewert
-                                format(prep$dates[max(obs)])))
+    md <- 2L
   }
+  kk <- .sl_backcast_k0(prod, as.numeric(prep$dates), md, as.numeric(sd0))
+  if (kk[3]) stop(chk_msg("m.backcast", # seit 1.6.4 ohne Eingabewert
+                          format(prep$dates[kk[2]])))
+  k0 <- kk[1]
 
-  # Produktrenditen ab Verkettung (mit Lueckenbehandlung)
-  r_out <- r_mod
-  source <- rep("backcast", n)
-  if (!is.na(k0)) {
-    seg <- k0:n
-    last_obs <- max(obs)
-    pv <- prod[seg]
-    if (fill == "model") {
-      # Lueckentage per Modellrendite, auf echte Endpunkte skaliert (Brownian-Bridge-artig)
-      po <- which(!is.na(pv))
-      lv <- rep(NA_real_, length(seg)); lv[po] <- log(pv[po])
-      lr <- log1p(pmax(ifelse(is.finite(r_mod[seg]), r_mod[seg], 0), -0.999999))
-      for (j in seq_len(length(po) - 1L)[diff(po) > 1L]) {     # seit 1.6.4 nur die Luecken
-        a0 <- po[j]; a1 <- po[j + 1L]
-        if (a1 - a0 > 1L) {
-          step <- lr[(a0 + 1L):a1]
-          adj <- ((lv[a1] - lv[a0]) - sum(step)) / length(step)
-          lv[(a0 + 1L):(a1 - 1L)] <- lv[a0] + cumsum(step + adj)[seq_len(a1 - a0 - 1L)]
-        }
-      }
-      if (max(po) < length(seg)) lv[(max(po) + 1L):length(seg)] <- lv[max(po)]
-      pf <- exp(lv)
-    } else {
-      pf <- .fill_na(pv, fill)
-    }
-    source[seg] <- ifelse(is.na(pv), "filled", "product")
-    if (last_obs < n) {
-      source[(last_obs + 1L):n] <- "filled"
-      # seit 1.6.5: Produktkurse enden vor dem Datenende -> Warnung
-      warning(chk_msg("c.bc_ende", fn, format(prep$dates[last_obs]), n - last_obs), call. = FALSE)
-    }
-    r_seg <- c(NA_real_, pf[-1] / pf[-length(pf)] - 1)
-    r_out[seg[-1]] <- r_seg[-1]
-    r_out[k0] <- r_mod[k0]
+  # Verkettung im Kern (seit 1.6.7, sl_backcast_chain): echte Renditen ab k0 mit Lueckenbehandlung (fill, "model":
+  # Modellrenditen auf echte Endpunkte skaliert), Niveau mit Anker am ersten echten Produktkurs (oder 100 am
+  # Indexbeginn), an Produkttagen genau der Produktkurs, rebase
+  # seit 1.6.7 Reststreuung auf Wunsch: Residuen (Produkt- minus Modellrendite) des Fit-Fensters, gleichmaessig mit
+  # Zuruecklegen gezogen (Hauptstrom von seed) und zur Modellrendite der Rueckrechnungszeilen addiert (Kern)
+  resid <- NULL
+  if (residuals == "resample") {
+    if (is.null(fit)) chk_stop("c.bc_resid_fit", fn)
+    wd <- .sl_backcast_window(prod, prep$idx, as.numeric(prep$dates), as.numeric(fit$window[1L]), as.numeric(fit$window[2L]))
+    rz <- .sl_backcast_resid(prod, r_mod, max(wd$w0, 1L), max(wd$w1, 1L), k0)
+    if (wd$w0 < 1L || rz$pool_n < 1L) chk_stop("c.bc_resid_leer", fn)
+    dr <- .sl_sample(rz$pool_n, rz$back_n, replace = TRUE, stream = .sl_main_stream(seed, fn))
+    resid <- .sl_backcast_resid(prod, r_mod, wd$w0, wd$w1, k0, dr)$out
   }
-
-  # Niveau: Anker = erster echter Produktkurs (oder 100 am Indexbeginn)
-  lr_all <- log1p(pmax(ifelse(is.finite(r_out), r_out, 0), -0.999999))
-  lr_mod <- log1p(pmax(ifelse(is.finite(r_mod), r_mod, 0), -0.999999))
-  # seit 1.6.5: beginnt der Index nach der Verkettung, gelten die echten Produktrenditen ab k0 (Renditen nur
-  # bis min(first_idx, k0) genullt, value ab k0 nicht NA); model wird am ersten Tag mit Index und Produkt verankert
-  f0 <- if (is.na(k0)) first_idx else min(first_idx, k0)
-  lr_all[seq_len(f0)] <- 0; lr_mod[seq_len(first_idx)] <- 0
-  cl <- cumsum(lr_all); cm <- cumsum(lr_mod)
-  if (!is.na(k0)) {
-    km <- if (k0 >= first_idx) k0 else obs[obs >= first_idx][1]
-    value <- prod[k0] * exp(cl - cl[k0])
-    model_v <- if (is.na(km)) rep(NA_real_, n) else prod[km] * exp(cm - cm[km])
-  } else {
-    value <- 100 * exp(cl); model_v <- 100 * exp(cm)
-  }
-  if (f0 > 1L) value[seq_len(f0 - 1L)] <- NA_real_
-  if (first_idx > 1L) model_v[seq_len(first_idx - 1L)] <- NA_real_
-  # seit 1.6.5: an Produkttagen genau der Produktkurs (bis 1.6.4 aus der Kette, bis 5e-15 daneben)
-  pt <- source == "product"; value[pt] <- prod[pt]
-  if (!is.null(rebase)) {
-    s <- rebase / value[f0]
-    value <- value * s; model_v <- model_v * s
-  }
-  out <- data.frame(date = prep$dates, value = value,
-                    return = c(NA_real_, value[-1] / value[-n] - 1),
-                    model = model_v, product = prod, source = source,
+  # seit 1.6.7 auf den Handelszeilen; Zeilen ohne Handel tragen den Vorwert (Kern, handel)
+  ch <- .sl_backcast_chain(prod, prep$idx, r_mod, k0, switch(fill, locf = 1L, linear = 3L, stine = 5L, model = 8L),
+                           if (is.null(rebase)) NaN else rebase, handel = prep$handel, resid = resid)
+  nv <- prep$n_voll
+  # seit 1.6.5: Produktkurse enden vor dem Datenende -> Warnung
+  if (k0 > 0L && ch$last_obs < nv)
+    warning(chk_msg("c.bc_ende", fn, format(prep$dates_voll[ch$last_obs]), nv - ch$last_obs), call. = FALSE)
+  out <- data.frame(date = prep$dates_voll, value = ch$value,
+                    return = ch$ret,
+                    model = ch$model, product = prep$prod_voll, source = c("backcast", "product", "filled")[ch$source + 1L],
                     stringsAsFactors = FALSE)
   attr(out, "fit") <- fit
   attr(out, "params") <- par
-  attr(out, "splice_date") <- if (!is.na(k0)) prep$dates[k0] else NA
+  attr(out, "splice_date") <- if (k0 > 0L) prep$dates[k0] else NA
   class(out) <- c("SimLevBackcast", "data.frame")
   out
 }
@@ -1032,7 +950,7 @@ print.SimLevBackcastFit <- function(x, ...) {
   if (x$call_args$leverage != 1) cat(sprintf("  Spread:           %+.4f %% p. a. %s\n", p$spread, mark("spread")))
   cat(sprintf("  Drag:             %+.4f %% p. a. %s  (= %+.6f %% je Tag)\n", p$drag, mark("drag"), x$drag_per_day))
   if (!is.null(x$regression$coef))
-    cat(sprintf("  Regression:       a = %.3e, b = %.5f\n", x$regression$coef[1], x$regression$coef[2]))
+    cat(sprintf("  Regression:       a = %.3e je Kalendertag, b = %.5f\n", x$regression$coef[1], x$regression$coef[2]))
   cat("\n  Abweichung Simulation vs. Produkt     ohne Fit     mit Fit\n  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n")
   row <- function(lbl, a, b, unit = "%") cat(sprintf("  %-34s %9.4f%s %9.4f%s\n", lbl, a, unit, b, unit))
   row("Tracking Error p. a.", d0$tracking_error, d$tracking_error)

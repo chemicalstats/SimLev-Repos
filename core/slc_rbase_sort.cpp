@@ -49,6 +49,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto RB_PSORT_VOLL_AB = 10;
+
+
 
 
 /* ── order ─────────────────────────────────────────────────────────────── */
@@ -277,7 +281,7 @@ static int cmp_i64(const void *a, const void *b)
 int sl_r_psort(int64_t n, double *x, int64_t nk, const int64_t *k)
 {
     int64_t *s, i;
-    if (nk > 10) { qsort_singleton(x, n); return SL_OK; }
+    if (nk > RB_PSORT_VOLL_AB) { qsort_singleton(x, n); return SL_OK; }
     /* seit 1.6.4: Stellen 1 ... n wie R's do_psort (bis 1.6.3 lief psort2 ueber das Feld oder hing);
      * die Huellen melden vorher wie R "index %d outside bounds" */
     for (i = 0; i < nk; i++)

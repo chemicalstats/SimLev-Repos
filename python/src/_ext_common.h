@@ -45,6 +45,7 @@
 #include <vector>
 
 #include "core/simlev_core.h"
+#include "core/slc_internal.h"   /* SlcCNum: Zahlen in Meldungen mit Dezimalpunkt (seit 1.6.7) */
 
 namespace ext {
 
@@ -147,7 +148,10 @@ struct Interrupted {};
 #endif
 template <class... A> [[noreturn]] inline void fail(const char* fmt, A... a) {
     KernelError e;
-    std::snprintf(e.msg, sizeof e.msg, fmt, a...);
+    {
+        SlcCNum cnum_;
+        std::snprintf(e.msg, sizeof e.msg, fmt, a...);
+    }
     throw e;
 }
 #if defined(__GNUC__)
@@ -237,6 +241,13 @@ template <class F> bool run(F f, bool release_gil = true) {
     }
 }
 
+/* Auslass (Kernvertrag Regel 6) fuer ein bytearray mit float64-Werten: jedes fehlende double bekommt das eine
+ * Bitmuster (sl_na_auslass); bytearray ist untypisiert, die Huelle des Moduls laesst es daher aus */
+inline void doubles_aus(PyObject* ba) {
+    if (ba && PyByteArray_Check(ba))
+        sl_na_auslass(reinterpret_cast<double*>(PyByteArray_AS_STRING(ba)), (int64_t) (PyByteArray_GET_SIZE(ba) / 8));
+}
+
 /* Neues float64-Feld als bytearray (mit 0 gefuellt); Python macht daraus np.frombuffer(...) */
 inline PyObject* new_doubles(Py_ssize_t n, double** ptr) {
     PyObject* ba = PyByteArray_FromStringAndSize(nullptr, n * (Py_ssize_t) sizeof(double));
@@ -283,6 +294,19 @@ extern "C" PyMethodDef simlev_ext_slc_opt_methods[];
 extern "C" PyMethodDef simlev_ext_slc_models_methods[];
 extern "C" PyMethodDef simlev_ext_slc_rbase_methods[];   /* _ext_slc_rbase.cpp */
 extern "C" PyMethodDef simlev_ext_slc_prep_methods[];    /* _ext_slc_prep.cpp (seit 1.6.0) */
+extern "C" PyMethodDef simlev_ext_slc_kal_methods[];     /* _ext_slc_kal.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_sig_methods[];     /* _ext_slc_sig.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_idx_methods[];     /* _ext_slc_idx.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_pf_methods[];      /* _ext_slc_pf.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_bst_methods[];     /* _ext_slc_bst.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_ps_methods[];      /* _ext_slc_ps.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_da_methods[];      /* _ext_slc_da.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_tac_methods[];     /* _ext_slc_tac.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_chk_methods[];     /* _ext_slc_chk.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_wd_methods[];      /* _ext_slc_wd.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_ana_methods[];     /* _ext_slc_ana.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_dep_methods[];     /* _ext_slc_dep.cpp (seit 1.6.7) */
+extern "C" PyMethodDef simlev_ext_slc_ret_methods[];     /* _ext_slc_ret.cpp (seit 1.6.7) */
 extern "C" PyMethodDef simlev_ext_slc_rbase2_methods[];  /* _ext_slc_rbase2.cpp (seit 1.6.0) */
 extern "C" PyMethodDef simlev_ext_slc_cop_methods[];     /* _ext_slc_cop.cpp (seit 1.6.6) */
 

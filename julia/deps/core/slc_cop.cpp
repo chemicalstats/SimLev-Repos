@@ -3,7 +3,7 @@
  * Verfahren:
  *   Schreibweise: x = -log u, y = -log v; h1(u | v) = dC/dv, h2(v | u) = dC/du.
  *   Unabhängigkeit: c = 1, h1 = u, h2 = v, C = u v.
- *   Gauß, t: Dichte in derselben Rechenfolge wie .cop_ll/.cop_g_ll/.cop_t_ll (r/R/dependence.R); h1 =
+ *   Gauß, t: Dichte in derselben Rechenfolge wie .cop_ll/.cop_g_ll/.cop_t_ll bis 1.6.6 (R, Python, Julia); h1 =
  *     Phi((x - rho y) / sqrt(1 - rho^2)) mit x = Phi^-1(u), y = Phi^-1(v) bzw. t_{nu+1}((x - rho y) / s),
  *     s = sqrt((nu + y^2)(1 - rho^2) / (nu + 1)), x = t_nu^-1(u); Umkehrungen geschlossen.
  *   Clayton, Gumbel, Frank: Dichte wie .cop_ll (gleiche Bits wie copula_fit bis 1.6.5); h, C und Umkehrungen im
@@ -38,7 +38,10 @@
  *     eps^(1/4), Wert am Ergebnis); Tawn projizierter BFGS (sl_minimize) in (log(th - 1), psi) auf [log 1e-5, log 60] x
  *     [0,05, 1] mit zwei Starts (th der Gumbel-Anpassung derselben Rotation mit psi = 0,95; 1 + 2 (th - 1) mit psi =
  *     0,5); der bessere Endpunkt zählt (Gleichstand: der erste), der Gumbel-Punkt (psi = 1) nur, wenn er echt besser ist.
- *     Randhinweis wie copula_fit: Optimum im letzten Promille des Suchbereichs zur starken Abhängigkeit.
+ *     Randhinweis wie copula_fit: Optimum im letzten Promille des Suchbereichs zur starken Abhängigkeit (Bit 0 von edge);
+ *     seit 1.6.7 Bit 1 für den zweiten Parameter am unteren Rand (t: nu an 2, im letzten Promille der untersten
+ *     Rastermasche [2, 2 + 2^-4]; Tawn: psi an 0,05, im letzten Promille von [0,05, 1]).
+ *     Mit dem Schalter SL_COP_FIT_ZEIGEN (copula_fit) gilt die Güte einer t-Anpassung mit nu > 500 für (rho, 500).
  *   Auswahl: AIC = 2 k + 2 nll, BIC = log(n) k + 2 nll; Unabhängigkeit 0; nur ein echt kleineres Kriterium ersetzt.
  *   Unabhängigkeitstest (Genest & Favre 2007): T = sqrt(9 n (n - 1) / (2 (2 n + 5))) |tau|, p = 2 (1 - Phi(T)).
  * Quellen:    Brent, R. P. (1973). Algorithms for Minimization without Derivatives. Prentice-Hall, Kap. 4 und 5.
@@ -53,10 +56,13 @@
  * Konstanten: pi; Suchbereiche und Toleranzen oben.
  * Reinraum:   eigener SimLev-Code nach den Formeln der Quellen und der Skizze p166/vor/cop/skizze.md; kein Code aus
  *             VineCopula, vinecopulib, evd oder copula.
- * Prüforakel: pyvinecopulib 1.0.1 (Joe, Tawn, alte Familien), evd 2.3-7.1 (Galambos, Tawn); Sprachfassung .cop_ll
- *             (alte Familien, Bit für Bit).
+ * Prüforakel: pyvinecopulib 1.0.1 (Joe, Tawn, alte Familien), evd 2.3-7.1 (Galambos, Tawn); für die alten Familien die
+ *             Sprachfassungen von copula_fit, .cop_ll und .cop_lambda bis 1.6.6 (Bit für Bit; Zufallsfamilie copalt_fuzz.R
+ *             gegen R 1.6.6).
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
+#include "slc_num.h"
 #include "slc_cop.h"
 #include "slc_opt.h"
 #include "slc_prep.h"
@@ -65,28 +71,45 @@
 #include <float.h>
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto COP_OMG_LOG_GRENZE = 40;
+static constexpr auto COP_FRANK_NULL = 1e-8;
+static constexpr auto COP_NU_DIREKT = 64;
+static constexpr auto GL_IT_MAX = 100;
+static constexpr auto GL_TOL = 1e-16;
+static constexpr auto QUAD_NEV_MAX = 200000;
+static constexpr auto QUAD_TIEFE_MAX = 30;
+static constexpr auto COP_JOE_REIHE = 1e-8;
+static constexpr auto COP_TAU_NULL = 1e-8;
+static constexpr auto COP_TAU_REIHE = 0.05;
+static constexpr auto COP_T_NU_ZEIGEN = 500;
+static constexpr auto COP_FIT1_TOL = 1e-10;
+static constexpr auto COP_TAWN_PSI_MIN = 0.05;
+static constexpr auto COP_RAND_ANTEIL = 1e-3;
+static constexpr auto COP_T_NU_MASCHE = 0.0625;
+
 
 static const double PI_ = 3.141592653589793238462643383279502884;
 static const double UMAX_ = 1 - SL_COP_UMIN;
 
 static inline double clamp_(double u) { return u < SL_COP_UMIN ? SL_COP_UMIN : (u > UMAX_ ? UMAX_ : u); }
-static inline double log1pexp_(double z) { return z > 0 ? z + log1p(exp(-z)) : log1p(exp(z)); }
+static inline double log1pexp_(double z) { return z > 0 ? z + sl_log1p(sl_exp(-z)) : sl_log1p(sl_exp(z)); }
 /* log(1 - e^-q) für q >= 0 (Mächler 2012) und log(e^a + e^b) */
-static inline double log1mexp_(double q) { return q > 0.6931471805599453 ? log1p(-exp(-q)) : log(-expm1(-q)); }
+static inline double log1mexp_(double q) { return q > 0.6931471805599453 ? sl_log1p(-sl_exp(-q)) : sl_log(-sl_expm1(-q)); }
 static inline double logaddexp_(double a, double b)
 {
     double M = a > b ? a : b, m = a > b ? b : a;
     if (M == -INFINITY) return M;
-    return M + log1p(exp(m - M));
+    return M + sl_log1p(sl_exp(m - M));
 }
 /* Galambos: log(1 - g_y) = log(1 - (1 + e^z)^(-e)) mit z = d (log y - log x); für z < -40 log(e) + z (sonst löscht
  * log1p(e^z) aus, Fehler unter 1e-17) */
-static inline double log_omg_(double e, double z) { return z < -40 ? log(e) + z : log1mexp_(e * log1pexp_(z)); }
+static inline double log_omg_(double e, double z) { return z < -COP_OMG_LOG_GRENZE ? sl_log(e) + z : log1mexp_(e * log1pexp_(z)); }
 static inline double max_(double a, double b) { return a > b ? a : b; }
 static inline double min_(double a, double b) { return a > b ? b : a; }
 
-/* log(1 - r^2) wie .log1mr2 (r/R/utils.R) und slc_tcop.cpp */
-static double log1mr2_(double r) { return (r * r < 0.5) ? log1p(-(r * r)) : log((1 - r) * (1 + r)); }
 
 int sl_cop_npar(int fam)
 {
@@ -128,81 +151,81 @@ int sl_cop_valid(int fam, int rot, const double *par)
  * Sonst unverändert (bitgleich) */
 static double clayton_L_(double A, double B)
 {
-    const double M = max_(A, B), m = min_(A, B), e = expm1(m);
-    if (e == INFINITY) return M + log1p(exp(m - M));
-    return M + log1p(exp(-M) * e);
+    const double M = max_(A, B), m = min_(A, B), e = sl_expm1(m);
+    if (e == INFINITY) return M + sl_log1p(sl_exp(m - M));
+    return M + sl_log1p(sl_exp(-M) * e);
 }
 
 static double pt_clayton_(double th, double u, double v, int what)
 {
     double lu, lv, A, B, L;
     if (what == SL_COP_LOGC) {   /* Rechenfolge wie .cop_ll */
-        double r = log1p(th) - (1 + th) * (log(u) + log(v)) - (2 + 1 / th) * log(sl_r_pow1(u, -th) + sl_r_pow1(v, -th) - 1);
+        double r = sl_log1p(th) - (1 + th) * (sl_log(u) + sl_log(v)) - (2 + 1 / th) * sl_log(sl_r_pow1(u, -th) + sl_r_pow1(v, -th) - 1);
         if (isfinite(r)) return r;
         /* seit 1.6.6: nicht endlich (u^-th läuft über) – ganz im Logarithmus mit L wie oben;
          * bitgleich, wo die Formel von .cop_ll endlich ist */
-        lu = log(u); lv = log(v);
-        return log1p(th) - (1 + th) * (lu + lv) - (2 + 1 / th) * clayton_L_(-th * lu, -th * lv);
+        lu = sl_log(u); lv = sl_log(v);
+        return sl_log1p(th) - (1 + th) * (lu + lv) - (2 + 1 / th) * clayton_L_(-th * lu, -th * lv);
     }
-    lu = log(u); lv = log(v); A = -th * lu; B = -th * lv;
+    lu = sl_log(u); lv = sl_log(v); A = -th * lu; B = -th * lv;
     L = clayton_L_(A, B);
-    if (what == SL_COP_H1) return exp((-th - 1) * lv - (1 + 1 / th) * L);
-    if (what == SL_COP_H2) return exp((-th - 1) * lu - (1 + 1 / th) * L);
-    return exp(-L / th);
+    if (what == SL_COP_H1) return sl_exp((-th - 1) * lv - (1 + 1 / th) * L);
+    if (what == SL_COP_H2) return sl_exp((-th - 1) * lu - (1 + 1 / th) * L);
+    return sl_exp(-L / th);
 }
 
 /* u mit h1(u | v) = p */
 static double hinv_clayton_(double th, double p, double v)
 {
-    double B = -th * log(v), c = -(th / (th + 1)) * log(p);
-    return exp(-log1pexp_(B + log(expm1(c))) / th);
+    double B = -th * sl_log(v), c = -(th / (th + 1)) * sl_log(p);
+    return sl_exp(-log1pexp_(B + sl_log(sl_expm1(c))) / th);
 }
 
 static double pt_frank_(double th, double u, double v, int what)
 {
     double D;
-    if (fabs(th) < 1e-8)
+    if (fabs(th) < COP_FRANK_NULL)
         return what == SL_COP_LOGC ? 0.0 : what == SL_COP_H1 ? u : what == SL_COP_H2 ? v : u * v;
     if (what == SL_COP_LOGC) {   /* wie .cop_ll seit 1.6.5 */
-        double e1 = -expm1(-th);
-        D = exp(-th * u) * (-expm1(-th * v)) + exp(-th * v) * (-expm1(-th * (1 - v)));
-        return log(th * e1) - th * (u + v) - 2 * log(fabs(D));
+        double e1 = -sl_expm1(-th);
+        D = sl_exp(-th * u) * (-sl_expm1(-th * v)) + sl_exp(-th * v) * (-sl_expm1(-th * (1 - v)));
+        return sl_log(th * e1) - th * (u + v) - 2 * sl_log(fabs(D));
     }
     if (what == SL_COP_H1) {
-        D = exp(-th * u) * (-expm1(-th * v)) + exp(-th * v) * (-expm1(-th * (1 - v)));
-        return exp(-th * v) * (-expm1(-th * u)) / D;
+        D = sl_exp(-th * u) * (-sl_expm1(-th * v)) + sl_exp(-th * v) * (-sl_expm1(-th * (1 - v)));
+        return sl_exp(-th * v) * (-sl_expm1(-th * u)) / D;
     }
     if (what == SL_COP_H2) {
-        D = exp(-th * v) * (-expm1(-th * u)) + exp(-th * u) * (-expm1(-th * (1 - u)));
-        return exp(-th * u) * (-expm1(-th * v)) / D;
+        D = sl_exp(-th * v) * (-sl_expm1(-th * u)) + sl_exp(-th * u) * (-sl_expm1(-th * (1 - u)));
+        return sl_exp(-th * u) * (-sl_expm1(-th * v)) / D;
     }
     {
         /* seit 1.6.6: ist 1 + w nahe 0 (w <= -1/2, nur th > 0), C = -(log D - log(1 - e^-th)) / th mit
          * dem Nenner D = (1 - e^-th) - (1 - e^-th u)(1 - e^-th v) ohne Auslöschung (wie die Dichte); bis dahin löschte
          * 1 + w aus (th = 60: C(0,7; 0,7) = Inf) */
-        const double w = expm1(-th * u) * expm1(-th * v) / expm1(-th);
-        if (w > -0.5) return -log1p(w) / th;
-        D = exp(-th * u) * (-expm1(-th * v)) + exp(-th * v) * (-expm1(-th * (1 - v)));
-        return -(log(D) - log(-expm1(-th))) / th;
+        const double w = sl_expm1(-th * u) * sl_expm1(-th * v) / sl_expm1(-th);
+        if (w > -0.5) return -sl_log1p(w) / th;
+        D = sl_exp(-th * u) * (-sl_expm1(-th * v)) + sl_exp(-th * v) * (-sl_expm1(-th * (1 - v)));
+        return -(sl_log(D) - sl_log(-sl_expm1(-th))) / th;
     }
 }
 
 static double hinv_frank_(double th, double p, double v)
 {
-    if (fabs(th) < 1e-8) return p;
-    return -log1p(p * expm1(-th) / (exp(-th * v) * (1 - p) + p)) / th;
+    if (fabs(th) < COP_FRANK_NULL) return p;
+    return -sl_log1p(p * sl_expm1(-th) / (sl_exp(-th * v) * (1 - p) + p)) / th;
 }
 
 static double tawn_lc_(double th, double p1, double p2, double lp1, double lp2, double x, double y, double lx, double ly);
 
 static double pt_gumbel_logc_(double th, double u, double v)   /* wie .cop_ll */
 {
-    double a = -log(u), b = -log(v), A = sl_r_pow1(a, th) + sl_r_pow1(b, th), A1 = sl_r_pow1(A, 1 / th), r;
-    r = -A1 + a + b + (th - 1) * (log(a) + log(b)) + (2 / th - 2) * log(A) + log1p((th - 1) / A1);
+    double a = -sl_log(u), b = -sl_log(v), A = sl_r_pow1(a, th) + sl_r_pow1(b, th), A1 = sl_r_pow1(A, 1 / th), r;
+    r = -A1 + a + b + (th - 1) * (sl_log(a) + sl_log(b)) + (2 / th - 2) * sl_log(A) + sl_log1p((th - 1) / A1);
     if (isfinite(r)) return r;
     /* seit 1.6.6: nicht endlich (a^th unter- oder überläuft) – ganz im Logarithmus als Tawn mit
      * psi1 = psi2 = 1; bitgleich, wo die Formel von .cop_ll endlich ist */
-    return tawn_lc_(th, 1.0, 1.0, 0.0, 0.0, a, b, log(a), log(b));
+    return tawn_lc_(th, 1.0, 1.0, 0.0, 0.0, a, b, sl_log(a), sl_log(b));
 }
 
 /* Log-Dichten von Joe, Galambos und Tawn aus den von den Parametern unabhängigen Größen (l1u = log1p(-u), l1v; bzw.
@@ -211,56 +234,56 @@ static double pt_gumbel_logc_(double th, double u, double v)   /* wie .cop_ll */
 static double joe_lc_(double th, double l1u, double l1v)
 {
     double la = th * l1u, lb = th * l1v, hi = max_(la, lb), lo = min_(la, lb), ls;
-    ls = hi + log1p(exp(lo - hi) * (-expm1(hi)));
-    return (1 / th - 2) * ls + (th - 1) * (l1u + l1v) + log(th - 1 + exp(ls));
+    ls = hi + sl_log1p(sl_exp(lo - hi) * (-sl_expm1(hi)));
+    return (1 / th - 2) * ls + (th - 1) * (l1u + l1v) + sl_log(th - 1 + sl_exp(ls));
 }
 
 static double gal_lc_(double d, double lx, double ly)   /* ganz im Logarithmus (sonst bei d = 60 an den Ecken log 0) */
 {
-    double lm = min_(lx, ly), lM = max_(lx, ly), lg = lm - log1p(exp(d * (lm - lM))) / d, e = (d + 1) / d;
-    return exp(lg) + logaddexp_(log_omg_(e, d * (lx - ly)) + log_omg_(e, d * (ly - lx)),
-                                log(d + 1) + (2 * d + 1) * lg - (d + 1) * (lx + ly));
+    double lm = min_(lx, ly), lM = max_(lx, ly), lg = lm - sl_log1p(sl_exp(d * (lm - lM))) / d, e = (d + 1) / d;
+    return sl_exp(lg) + logaddexp_(log_omg_(e, d * (lx - ly)) + log_omg_(e, d * (ly - lx)),
+                                sl_log(d + 1) + (2 * d + 1) * lg - (d + 1) * (lx + ly));
 }
 
 /* lp1 = log p1, lp2 = log p2; th > 1, p1, p2 > 0 */
 static double tawn_lc_(double th, double p1, double p2, double lp1, double lp2, double x, double y, double lx, double ly)
 {
     double la = lp1 + lx, lb = lp2 + ly, M = max_(la, lb), lG, lgx, lgy;
-    lG = M + log1p(exp(th * (min_(la, lb) - M))) / th;
+    lG = M + sl_log1p(sl_exp(th * (min_(la, lb) - M))) / th;
     lgx = lp1 + (th - 1) * (la - lG); lgy = lp2 + (th - 1) * (lb - lG);
     /* ganz im Logarithmus: l_x l_y + (th - 1) G_x G_y / G */
-    return p1 * x + p2 * y - exp(lG) +
-           logaddexp_((p1 == 1 ? lgx : log(1 - p1 + exp(lgx))) + (p2 == 1 ? lgy : log(1 - p2 + exp(lgy))),
-                      log(th - 1) + lgx + lgy - lG);
+    return p1 * x + p2 * y - sl_exp(lG) +
+           logaddexp_((p1 == 1 ? lgx : sl_log(1 - p1 + sl_exp(lgx))) + (p2 == 1 ? lgy : sl_log(1 - p2 + sl_exp(lgy))),
+                      sl_log(th - 1) + lgx + lgy - lG);
 }
 
 static double pt_joe_(double th, double u, double v, int what)
 {
-    double l1u = log1p(-u), l1v = log1p(-v), la, lb, hi, lo, ls;
+    double l1u = sl_log1p(-u), l1v = sl_log1p(-v), la, lb, hi, lo, ls;
     if (what == SL_COP_LOGC) return joe_lc_(th, l1u, l1v);
     la = th * l1u; lb = th * l1v; hi = max_(la, lb); lo = min_(la, lb);
-    ls = hi + log1p(exp(lo - hi) * (-expm1(hi)));
+    ls = hi + sl_log1p(sl_exp(lo - hi) * (-sl_expm1(hi)));
     switch (what) {
-    case SL_COP_H1: return exp((1 / th - 1) * ls + (th - 1) * l1v) * (-expm1(la));
-    case SL_COP_H2: return exp((1 / th - 1) * ls + (th - 1) * l1u) * (-expm1(lb));
+    case SL_COP_H1: return sl_exp((1 / th - 1) * ls + (th - 1) * l1v) * (-sl_expm1(la));
+    case SL_COP_H2: return sl_exp((1 / th - 1) * ls + (th - 1) * l1u) * (-sl_expm1(lb));
     default:
         /* seit 1.6.6: für kleine u, v ist s = 1 - (1 - a)(1 - b) nahe 1; log s = log1p(-expm1(l_a)
          * expm1(l_b)) ohne Auslöschung (bis dahin relativ bis 6e-7 bei u = v = 1e-10) */
-        if (expm1(la) * expm1(lb) < 0.5) ls = log1p(-(expm1(la) * expm1(lb)));
-        return -expm1(ls / th);
+        if (sl_expm1(la) * sl_expm1(lb) < 0.5) ls = sl_log1p(-(sl_expm1(la) * sl_expm1(lb)));
+        return -sl_expm1(ls / th);
     }
 }
 
 static double pt_galambos_(double d, double u, double v, int what)
 {
-    double x = -log(u), y = -log(v), lx = log(x), ly = log(y), lm = min_(lx, ly), lM = max_(lx, ly), g, e;
+    double x = -sl_log(u), y = -sl_log(v), lx = sl_log(x), ly = sl_log(y), lm = min_(lx, ly), lM = max_(lx, ly), g, e;
     if (what == SL_COP_LOGC) return gal_lc_(d, lx, ly);
-    g = exp(lm - log1p(exp(d * (lm - lM))) / d);
+    g = sl_exp(lm - sl_log1p(sl_exp(d * (lm - lM))) / d);
     e = (d + 1) / d;
     switch (what) {
-    case SL_COP_H1: return exp(-x + g) * (-expm1(-e * log1pexp_(d * (ly - lx))));
-    case SL_COP_H2: return exp(-y + g) * (-expm1(-e * log1pexp_(d * (lx - ly))));
-    default: return exp(-x - y + g);
+    case SL_COP_H1: return sl_exp(-x + g) * (-sl_expm1(-e * log1pexp_(d * (ly - lx))));
+    case SL_COP_H2: return sl_exp(-y + g) * (-sl_expm1(-e * log1pexp_(d * (lx - ly))));
+    default: return sl_exp(-x - y + g);
     }
 }
 
@@ -269,18 +292,18 @@ static double pt_tawn_(double th, double p1, double p2, double u, double v, int 
     double x, y, la, lb, M, lG, G, Gx, Gy, E;
     if (th == 1 || p1 == 0 || p2 == 0)
         return what == SL_COP_LOGC ? 0.0 : what == SL_COP_H1 ? u : what == SL_COP_H2 ? v : u * v;
-    x = -log(u); y = -log(v);
-    if (what == SL_COP_LOGC) return tawn_lc_(th, p1, p2, log(p1), log(p2), x, y, log(x), log(y));
-    la = log(p1) + log(x); lb = log(p2) + log(y);
+    x = -sl_log(u); y = -sl_log(v);
+    if (what == SL_COP_LOGC) return tawn_lc_(th, p1, p2, sl_log(p1), sl_log(p2), x, y, sl_log(x), sl_log(y));
+    la = sl_log(p1) + sl_log(x); lb = sl_log(p2) + sl_log(y);
     M = max_(la, lb);
-    lG = M + log1p(exp(th * (min_(la, lb) - M))) / th;
-    G = exp(lG);
-    Gx = exp(log(p1) + (th - 1) * (la - lG)); Gy = exp(log(p2) + (th - 1) * (lb - lG));
+    lG = M + sl_log1p(sl_exp(th * (min_(la, lb) - M))) / th;
+    G = sl_exp(lG);
+    Gx = sl_exp(sl_log(p1) + (th - 1) * (la - lG)); Gy = sl_exp(sl_log(p2) + (th - 1) * (lb - lG));
     E = p1 * x + p2 * y - G;
     switch (what) {
-    case SL_COP_H1: return exp(-x + E) * (1 - p2 + Gy);
-    case SL_COP_H2: return exp(-y + E) * (1 - p1 + Gx);
-    default: return exp(-x - y + E);
+    case SL_COP_H1: return sl_exp(-x + E) * (1 - p2 + Gy);
+    case SL_COP_H2: return sl_exp(-y + E) * (1 - p1 + Gx);
+    default: return sl_exp(-x - y + E);
     }
 }
 
@@ -398,10 +421,10 @@ static int pe_run_(int fam, int rot, const double *par, int64_t n, const double 
 
 /* ── Gauß und t (vektoriell über sl_qnorm/sl_qt) ── */
 
-static double t_c0_(sl_ctx *cx, double nu)   /* wie .cop_t_c0 und slc_tcop.cpp */
+static double t_c0_(sl_ctx *cx, double nu)   /* wie .cop_t_c0 bis 1.6.6 und slc_tcop.cpp */
 {
     double a, ia2, x[3], y[3];
-    if (nu <= 64) {
+    if (nu <= COP_NU_DIREKT) {
         x[0] = (nu + 2) / 2; x[1] = nu / 2; x[2] = (nu + 1) / 2;
         sl_lgamma(cx, 3, x, y);
         return y[0] + y[1] - 2 * y[2];
@@ -454,14 +477,14 @@ static int ell_eval_(sl_ctx *cx, int fam, const double *par, int64_t n, const do
         if (st == SL_OK && what == SL_COP_LOGC) {
             const double *x = q, *y = q + n, tr = 2 * r;
             if (!t) {
-                const double r2 = r * r, A = -0.5 * log1mr2_(r), D = 2 * ((1 - r) * (1 + r));
+                const double r2 = r * r, A = -0.5 * sl_log1mr2(r), D = 2 * ((1 - r) * (1 + r));
                 for (i = 0; i < n; i++) out[i] = A - (r2 * (x[i] * x[i] + y[i] * y[i]) - tr * x[i] * y[i]) / D;
             } else {
-                const double A = t_c0_(cx, nu) - 0.5 * log1mr2_(r), E = (nu + 2) / 2, D = nu * ((1 - r) * (1 + r)),
+                const double A = t_c0_(cx, nu) - 0.5 * sl_log1mr2(r), E = (nu + 2) / 2, D = nu * ((1 - r) * (1 + r)),
                              h = (nu + 1) / 2;
                 for (i = 0; i < n; i++) {
                     double x2 = x[i] * x[i], y2 = y[i] * y[i];
-                    out[i] = A - E * log1p((x2 - tr * x[i] * y[i] + y2) / D) + h * (log1p(x2 / nu) + log1p(y2 / nu));
+                    out[i] = A - E * sl_log1p((x2 - tr * x[i] * y[i] + y2) / D) + h * (sl_log1p(x2 / nu) + sl_log1p(y2 / nu));
                 }
             }
         } else if (st == SL_OK) {
@@ -497,8 +520,11 @@ int sl_cop_loglik(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, co
     double *t, s;
     int st, flag;
     *ll = 0.0;
-    if (!sl_cop_valid(fam, rot, par)) return sl_fail(cx, SL_EARG, "cop_loglik: Familie, Rotation oder Parameter ungueltig");
-    if (fam == SL_COP_INDEP || (fam == SL_COP_FRANK && fabs(par[0]) < 1e-8) || n < 1) return SL_OK;
+    if (sl_cop_npar(fam) < 0 || !(rot == 0 || rot == 90 || rot == 180 || rot == 270) || (rot != 0 && radial_(fam)))
+        return sl_fail(cx, SL_EARG, "cop_loglik: Familie oder Rotation ungueltig");
+    /* seit 1.6.7: Parameter außerhalb des Bereichs wie eine nicht endliche Summe (.cop_ll bis 1.6.6: z. B. rho = 1) */
+    if (!sl_cop_valid(fam, rot, par)) { *ll = -1e10; return SL_OK; }
+    if (fam == SL_COP_INDEP || (fam == SL_COP_FRANK && fabs(par[0]) < COP_FRANK_NULL) || n < 1) return SL_OK;
     t = (double *) malloc(sizeof(double) * (size_t) n);
     if (!t) return sl_fail(cx, SL_ENOMEM, "cop_loglik: kein Speicher");
     st = sl_cop_eval(cx, fam, rot, par, n, u, v, SL_COP_LOGC, nthreads, t, &flag);
@@ -516,14 +542,14 @@ static void gl_nodes_(double *x, double *w)
 {
     int i, k, j;
     for (i = 0; i < GL_M / 2; i++) {
-        double z = cos(PI_ * (i + 0.75) / (GL_M + 0.5)), p0, p1, p2, dp = 1;
-        for (k = 0; k < 100; k++) {
+        double z = sl_cos(PI_ * (i + 0.75) / (GL_M + 0.5)), p0, p1, p2, dp = 1;
+        for (k = 0; k < GL_IT_MAX; k++) {
             double z0 = z;
             p0 = 1; p1 = z;
             for (j = 2; j <= GL_M; j++) { p2 = ((2 * j - 1) * z * p1 - (j - 1) * p0) / j; p0 = p1; p1 = p2; }
             dp = GL_M * (z * p1 - p0) / (z * z - 1);
             z = z0 - p1 / dp;
-            if (fabs(z - z0) <= 1e-16) break;
+            if (fabs(z - z0) <= GL_TOL) break;
         }
         /* Gewicht mit dem letzten Newton-Punkt */
         p0 = 1; p1 = z;
@@ -538,7 +564,7 @@ typedef struct { qfn_ f; void *d; const double *x, *w; double tol; int nev; } cq
 
 static double gl_(cquad_t *Q, double a, double b)
 {
-    double c = 0.5 * (a + b), h = 0.5 * (b - a), s = 0;
+    double c = 0.5 * (a + b), h = 0.5 * (b - a); slc_sum s = 0.0;
     int i;
     for (i = 0; i < GL_M; i++) s += Q->w[i] * Q->f(c + h * Q->x[i], Q->d);
     Q->nev += GL_M;
@@ -548,14 +574,14 @@ static double gl_(cquad_t *Q, double a, double b)
 static double quad_rec_(cquad_t *Q, double a, double b, double I, int depth)
 {
     double c = 0.5 * (a + b), L = gl_(Q, a, c), R = gl_(Q, c, b);
-    if (depth >= 30 || fabs(L + R - I) <= Q->tol || Q->nev > 200000) return L + R;
+    if (depth >= QUAD_TIEFE_MAX || fabs(L + R - I) <= Q->tol || Q->nev > QUAD_NEV_MAX) return L + R;
     return quad_rec_(Q, a, c, L, depth + 1) + quad_rec_(Q, c, b, R, depth + 1);
 }
 
 /* Integral von f über [a, b]: grobe Schätzung aus 8 Teilen, danach adaptive Halbierung mit tol = 1e-15 |Schätzung| */
 static double quad_(qfn_ f, void *d, double a, double b)
 {
-    double x[GL_M], w[GL_M], I[8], s = 0, h = (b - a) / 8;
+    double x[GL_M], w[GL_M], I[8], h = (b - a) / 8; slc_sum s = 0.0;
     cquad_t Q;
     int i;
     gl_nodes_(x, w);
@@ -569,19 +595,19 @@ static double quad_(qfn_ f, void *d, double a, double b)
 
 static double q_joe_(double t, void *d)   /* phi(t)/phi'(t), phi = -log(1 - (1 - t)^th) */
 {
-    double th = *(const double *) d, lw = th * log1p(-t), w = exp(lw), omw = -expm1(lw);
-    double r = w < 1e-8 ? -1 - 0.5 * w : log1p(-w) / w;
+    double th = *(const double *) d, lw = th * sl_log1p(-t), w = sl_exp(lw), omw = -sl_expm1(lw);
+    double r = w < COP_JOE_REIHE ? -1 - 0.5 * w : sl_log1p(-w) / w;
     return r * omw * (1 - t) / th;
 }
 
-static double q_debye_(double t, void *d) { (void) d; return t == 0 ? 1.0 : t / expm1(t); }
+static double q_debye_(double t, void *d) { (void) d; return t == 0 ? 1.0 : t / sl_expm1(t); }
 
 /* t(1 - t) A''(t) / A(t) der Galambos-Copula */
 static double q_galambos_(double t, void *dp)
 {
-    double d = *(const double *) dp, lt = log(t), ls = log1p(-t), lm = min_(lt, ls), lM = max_(lt, ls), lg;
-    lg = lm - log1p(exp(d * (lm - lM))) / d;
-    return exp(log(d + 1) + (2 * d + 1) * lg - (d + 1) * (lt + ls)) / (1 - exp(lg));
+    double d = *(const double *) dp, lt = sl_log(t), ls = sl_log1p(-t), lm = min_(lt, ls), lM = max_(lt, ls), lg;
+    lg = lm - sl_log1p(sl_exp(d * (lm - lM))) / d;
+    return sl_exp(sl_log(d + 1) + (2 * d + 1) * lg - (d + 1) * (lt + ls)) / (1 - sl_exp(lg));
 }
 
 typedef struct { double th, p1, p2; } tawn_q;
@@ -589,10 +615,10 @@ typedef struct { double th, p1, p2; } tawn_q;
 static double q_tawn_(double t, void *dp)
 {
     const tawn_q *T = (const tawn_q *) dp;
-    double lt = log(t), ls = log1p(-t), la = log(T->p1) + ls, lb = log(T->p2) + lt, M = max_(la, lb), lB, A;
-    lB = M + log1p(exp(T->th * (min_(la, lb) - M))) / T->th;
-    A = (1 - T->p1) * (1 - t) + (1 - T->p2) * t + exp(lB);
-    return exp(log(T->th - 1) + T->th * (log(T->p1) + log(T->p2)) + (T->th - 1) * (lt + ls) + (1 - 2 * T->th) * lB) / A;
+    double lt = sl_log(t), ls = sl_log1p(-t), la = sl_log(T->p1) + ls, lb = sl_log(T->p2) + lt, M = max_(la, lb), lB, A;
+    lB = M + sl_log1p(sl_exp(T->th * (min_(la, lb) - M))) / T->th;
+    A = (1 - T->p1) * (1 - t) + (1 - T->p2) * t + sl_exp(lB);
+    return sl_exp(sl_log(T->th - 1) + T->th * (sl_log(T->p1) + sl_log(T->p2)) + (T->th - 1) * (lt + ls) + (1 - 2 * T->th) * lB) / A;
 }
 
 static double tau0_(int fam, const double *par)   /* ungedreht */
@@ -600,14 +626,14 @@ static double tau0_(int fam, const double *par)   /* ungedreht */
     double th;
     switch (fam) {
     case SL_COP_INDEP: return 0.0;
-    case SL_COP_GAUSS: case SL_COP_T: return 2 / PI_ * asin(par[0]);
+    case SL_COP_GAUSS: case SL_COP_T: return 2 / PI_ * sl_asin(par[0]);
     case SL_COP_CLAYTON: return par[0] / (par[0] + 2);
     case SL_COP_GUMBEL: return 1 - 1 / par[0];
     case SL_COP_FRANK: {
         double a;
         th = par[0]; a = fabs(th);
-        if (a < 1e-8) return 0.0;
-        if (a < 0.05) { double t2 = th * th; return th * (1.0 / 9 - t2 * (1.0 / 900 - t2 / 52920)); }
+        if (a < COP_TAU_NULL) return 0.0;
+        if (a < COP_TAU_REIHE) { double t2 = th * th; return th * (1.0 / 9 - t2 * (1.0 / 900 - t2 / 52920)); }
         {
             double D1 = quad_(q_debye_, NULL, 0.0, a) / a, tp = 1 - 4 / a + 4 * D1 / a;
             return th < 0 ? -tp : tp;
@@ -662,7 +688,7 @@ int sl_cop_tau_par(sl_ctx *cx, int fam, int rot, double tau, const double *par, 
         return sl_fail(cx, SL_EARG, "cop_tau_par: Familie oder Rotation ungueltig");
     if (!(t > -1 && t < 1)) return sl_fail(cx, SL_EARG, "cop_tau_par: tau ausserhalb (-1, 1)");
     switch (fam) {
-    case SL_COP_GAUSS: case SL_COP_T: *par1 = sin(PI_ * t / 2); return SL_OK;
+    case SL_COP_GAUSS: case SL_COP_T: *par1 = sl_sin(PI_ * t / 2); return SL_OK;
     case SL_COP_CLAYTON:
         if (!(t > 0)) return sl_fail(cx, SL_EARG, "cop_tau_par: tau ausserhalb des Bereichs der Familie");
         *par1 = 2 * t / (1 - t); return SL_OK;
@@ -778,7 +804,7 @@ static void pc_range_(void *arg, int64_t lo, int64_t hi, int part)
         const double p1 = F->fam == SL_COP_TAWN1 ? P->p[1] : 1.0, p2 = F->fam == SL_COP_TAWN1 ? 1.0 : P->p[1];
         if (th == 1 || p1 == 0 || p2 == 0) { for (i = lo; i < hi; i++) F->terms[i] = 0.0; return; }
         {
-            const double lp1 = log(p1), lp2 = log(p2);
+            const double lp1 = sl_log(p1), lp2 = sl_log(p2);
             for (i = lo; i < hi; i++) F->terms[i] = tawn_lc_(th, p1, p2, lp1, lp2, F->x[i], F->y[i], F->x2[i], F->y2[i]);
         }
     }
@@ -792,9 +818,9 @@ static double nll_(fit_t *F, const double *p)
     if (F->st != SL_OK) return 1e10;
     if (sl_interrupted(F->cx)) { F->st = SL_EINTR; return 1e10; }
     if (F->fam == SL_COP_GAUSS) {
-        const double r = p[0], r2 = r * r, A = -0.5 * log1mr2_(r), D = 2 * ((1 - r) * (1 + r)), tr = 2 * r;
+        const double r = p[0], r2 = r * r, A = -0.5 * sl_log1mr2(r), D = 2 * ((1 - r) * (1 + r)), tr = 2 * r;
         for (i = 0; i < F->n; i++) F->terms[i] = A - (r2 * (F->x2[i] + F->y2[i]) - tr * F->x[i] * F->y[i]) / D;
-    } else if (F->fam == SL_COP_FRANK && fabs(p[0]) < 1e-8) {
+    } else if (F->fam == SL_COP_FRANK && fabs(p[0]) < COP_FRANK_NULL) {
         return -0.0;   /* .cop_ll gibt 0 zurück, f = -0 */
     } else if (F->fam == SL_COP_JOE || F->fam == SL_COP_GALAMBOS || F->fam == SL_COP_TAWN1 || F->fam == SL_COP_TAWN2) {
         pc_t P;
@@ -820,7 +846,7 @@ static double f1_(double z, void *d)
 {
     fit_t *F = (fit_t *) d;
     double p[2];
-    p[0] = F->tr == 1 ? tanh(z) : F->tr == 2 ? exp(z) : F->tr == 3 ? 1 + exp(z) : z;
+    p[0] = F->tr == 1 ? sl_tanh(z) : F->tr == 2 ? sl_exp(z) : F->tr == 3 ? 1 + sl_exp(z) : z;
     p[1] = F->psi;
     return nll_(F, p);
 }
@@ -829,7 +855,7 @@ static double f2_(const double *z, void *d)   /* Tawn: z = (log(th - 1), psi) */
 {
     fit_t *F = (fit_t *) d;
     double p[2];
-    p[0] = 1 + exp(z[0]); p[1] = z[1];
+    p[0] = 1 + sl_exp(z[0]); p[1] = z[1];
     return nll_(F, p);
 }
 
@@ -847,11 +873,12 @@ static double fit1_(fit_t *F, int tr, double lo, double hi, double tol, double *
     return optimize_(f1_, F, lo, hi, tol, nll);
 }
 
-int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const double *v, int nthreads, double *res)
+int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u, const double *v, int nthreads,
+               double *res)
 {
     fit_t F;
     double *buf = NULL, z, nll = 0, k = 1, edge = 0, p1 = NAN, p2 = NAN;
-    const double tol4 = pow(DBL_EPSILON, 0.25), l60 = log(60.0);
+    const double tol4 = sl_pow(DBL_EPSILON, 0.25), l60 = sl_log(60.0);
     int64_t i;
     int st = SL_OK, flag = 0;
     res_init_(res);
@@ -866,8 +893,18 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const d
         double best[3];
         st = sl_tcop_fit(cx, n, u, v, nthreads, best, &flag);
         if (st != SL_OK) return st;
-        p1 = tanh(best[0]); p2 = best[1] < 500 ? best[1] : 500.0; nll = best[2]; k = 2;
+        p1 = sl_tanh(best[0]); p2 = best[1] < COP_T_NU_ZEIGEN ? best[1] : 500.0; nll = best[2]; k = 2;
         edge = 1 - fabs(p1) <= 1e-12;
+        /* Bit 1: nu an 2, im letzten Promille der untersten Rastermasche [2, 2 + 2^-4] (die Suche in log(nu - 2) ist
+         * dort flach, weil nu - 2 unter etwa 1e-14 in double nicht mehr aufgelöst wird) */
+        if (best[1] - 2 <= COP_RAND_ANTEIL * COP_T_NU_MASCHE) edge += 2;
+        if ((opt & SL_COP_FIT_ZEIGEN) && best[1] > COP_T_NU_ZEIGEN) {   /* Güte an den gezeigten Parametern (rho, 500) */
+            double pz[2], ll;
+            pz[0] = p1; pz[1] = 500.0;
+            st = sl_cop_loglik(cx, SL_COP_T, 0, pz, n, u, v, nthreads, &ll);
+            if (st != SL_OK) return st;
+            nll = -ll;
+        }
         goto fertig;
     }
     memset(&F, 0, sizeof F);
@@ -885,10 +922,10 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const d
         F.terms = buf + 6 * n;
     }
     if (fam == SL_COP_JOE) {
-        for (i = 0; i < n; i++) { F.x[i] = log1p(-F.u[i]); F.y[i] = log1p(-F.v[i]); }
+        for (i = 0; i < n; i++) { F.x[i] = sl_log1p(-F.u[i]); F.y[i] = sl_log1p(-F.v[i]); }
     } else if (fam == SL_COP_GALAMBOS || fam == SL_COP_TAWN1 || fam == SL_COP_TAWN2) {
         for (i = 0; i < n; i++) {
-            F.x[i] = -log(F.u[i]); F.y[i] = -log(F.v[i]); F.x2[i] = log(F.x[i]); F.y2[i] = log(F.y[i]);
+            F.x[i] = -sl_log(F.u[i]); F.y[i] = -sl_log(F.v[i]); F.x2[i] = sl_log(F.x[i]); F.y2[i] = sl_log(F.y[i]);
         }
     }
     switch (fam) {
@@ -897,25 +934,25 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const d
         if (s1 == SL_OK) s1 = sl_qnorm(cx, n, F.v, 0.0, 1.0, 1, F.y);
         if (s1 != SL_OK) { st = s1; break; }
         for (i = 0; i < n; i++) { F.x2[i] = F.x[i] * F.x[i]; F.y2[i] = F.y[i] * F.y[i]; }
-        z = fit1_(&F, 1, -20, 20, 1e-10, &nll);
-        p1 = tanh(z); edge = 1 - fabs(p1) <= 1e-12;
+        z = fit1_(&F, 1, -20, 20, COP_FIT1_TOL, &nll);
+        p1 = sl_tanh(z); edge = 1 - fabs(p1) <= 1e-12;
         break;
     }
     case SL_COP_CLAYTON:
-        z = fit1_(&F, 2, log(1e-4), l60, tol4, &nll);
-        p1 = exp(z); edge = z > l60 - 1e-3 * (l60 - log(1e-4));
+        z = fit1_(&F, 2, sl_log(1e-4), l60, tol4, &nll);
+        p1 = sl_exp(z); edge = z > l60 - 1e-3 * (l60 - sl_log(1e-4));
         break;
     case SL_COP_GUMBEL: case SL_COP_JOE:
-        z = fit1_(&F, 3, log(1e-5), l60, tol4, &nll);
-        p1 = 1 + exp(z); edge = z > l60 - 1e-3 * (l60 - log(1e-5));
+        z = fit1_(&F, 3, sl_log(1e-5), l60, tol4, &nll);
+        p1 = 1 + sl_exp(z); edge = z > l60 - 1e-3 * (l60 - sl_log(1e-5));
         break;
     case SL_COP_FRANK:
         z = fit1_(&F, 0, -60, 60, tol4, &nll);
         p1 = z; edge = fabs(z) > 60 - 1e-3 * 120;
         break;
     case SL_COP_GALAMBOS:
-        z = fit1_(&F, 2, log(1e-2), l60, tol4, &nll);
-        p1 = exp(z); edge = z > l60 - 1e-3 * (l60 - log(1e-2));
+        z = fit1_(&F, 2, sl_log(1e-2), l60, tol4, &nll);
+        p1 = sl_exp(z); edge = z > l60 - 1e-3 * (l60 - sl_log(1e-2));
         break;
     default: {   /* Tawn */
         double zg, ng, x0[2], xa[2], xb[2], fa, fb, lo[2], hi[2], pg[2];
@@ -923,16 +960,16 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const d
         int code, iter, nfev, s1;
         /* Gumbel derselben Rotation (Startwert) */
         F.fam = SL_COP_GUMBEL;
-        zg = fit1_(&F, 3, log(1e-5), l60, tol4, &ng);
+        zg = fit1_(&F, 3, sl_log(1e-5), l60, tol4, &ng);
         F.fam = fam;
         if (F.st != SL_OK) { st = F.st; break; }
         /* psi ab 0,05: darunter fängt der Grat am Rand einzelne Beobachtungen (unechte Treffer) */
-        lo[0] = log(1e-5); hi[0] = l60; lo[1] = 0.05; hi[1] = 1;
+        lo[0] = sl_log(1e-5); hi[0] = l60; lo[1] = COP_TAWN_PSI_MIN; hi[1] = 1;
         sl_opt_ctrl_default(&ctrl, SL_OPT_PBFGS);
         xa[0] = zg; xa[1] = 0.95;
         s1 = sl_minimize(cx, SL_OPT_PBFGS, 2, xa, lo, hi, &ctrl, f2_, NULL, &F, &fa, &code, &iter, &nfev);
         if (s1 == SL_OK && F.st == SL_OK) {
-            xb[0] = zg + log(2.0); if (xb[0] > hi[0]) xb[0] = hi[0];
+            xb[0] = zg + sl_log(2.0); if (xb[0] > hi[0]) xb[0] = hi[0];
             xb[1] = 0.5;
             s1 = sl_minimize(cx, SL_OPT_PBFGS, 2, xb, lo, hi, &ctrl, f2_, NULL, &F, &fb, &code, &iter, &nfev);
         }
@@ -943,8 +980,9 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const d
         pg[0] = zg; pg[1] = 1.0;
         fb = f2_(pg, &F);
         if (fb < nll) { x0[0] = zg; x0[1] = 1.0; nll = fb; }
-        p1 = 1 + exp(x0[0]); p2 = x0[1]; k = 2;
-        edge = x0[0] > l60 - 1e-3 * (l60 - log(1e-5));
+        p1 = 1 + sl_exp(x0[0]); p2 = x0[1]; k = 2;
+        edge = x0[0] > l60 - 1e-3 * (l60 - sl_log(1e-5));
+        if (x0[1] <= COP_TAWN_PSI_MIN + COP_RAND_ANTEIL * (1 - COP_TAWN_PSI_MIN)) edge += 2;   /* Bit 1: psi an 0,05 */
         break;
     }
     }
@@ -953,7 +991,7 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int64_t n, const double *u, const d
     if (st != SL_OK) return st;
 fertig:
     res[SL_COP_R_PAR1] = p1; res[SL_COP_R_PAR2] = p2; res[SL_COP_R_NLL] = nll; res[SL_COP_R_K] = k;
-    res[SL_COP_R_AIC] = 2 * k + 2 * nll; res[SL_COP_R_BIC] = log((double) n) * k + 2 * nll;
+    res[SL_COP_R_AIC] = 2 * k + 2 * nll; res[SL_COP_R_BIC] = sl_log((double) n) * k + 2 * nll;
     res[SL_COP_R_EDGE] = edge; res[SL_COP_R_FLAG] = flag;
     return SL_OK;
 }
@@ -967,7 +1005,7 @@ int sl_cop_select(sl_ctx *cx, int nc, const int *fam, const int *rot, int crit, 
     if (nc < 1 || (crit != SL_COP_AIC && crit != SL_COP_BIC)) return sl_fail(cx, SL_EARG, "cop_select: Kandidaten oder Kriterium ungueltig");
     for (i = 0; i < nc; i++) {
         double *r = res + (int64_t) i * SL_COP_R_LEN, c;
-        st = sl_cop_fit(cx, fam[i], rot[i], n, u, v, nthreads, r);
+        st = sl_cop_fit(cx, fam[i], rot[i], 0, n, u, v, nthreads, r);
         if (st != SL_OK) return st;
         c = r[crit == SL_COP_AIC ? SL_COP_R_AIC : SL_COP_R_BIC];
         if (*best < 0 || c < bc) { *best = i; bc = c; }

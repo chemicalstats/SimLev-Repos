@@ -13,7 +13,7 @@
 //             sigma = EMA_{vol_n}(|dx|) (a = 2 / (vol_n + 1), Start Mittel der ersten vol_n Änderungen; Lempérière u. a.
 //             2014; sigma = 0: 0, 10.3); vol_n = NULL: n
 //   macd      price: M = MA_fast - MA_slow; percent: M = 100 (MA_fast - MA_slow) / MA_slow (PPO); Signal = MA_signal(M) (gleiche
-//             Art ma, Start über die ersten gültigen M); hist = M - Signal (Appel 1979; Katalog §5.B)
+//             Art ma, Start über die ersten gültigen M); hist = M - Signal (Appel 1979)
 //   trix      E3 = EMA(EMA(EMA(x))) mit Start über die ersten n Werte je Stufe; TRIX = (E3_t - E3_{t-1}) / E3_{t-1} (Anteil);
 //             Signal = EMA_signal(TRIX) (Hutson 1983)
 //   roc       Zeilen (Handelstage): a = x_{t-skip}, b = x_{t-n}; return (a - b) / b, log log1p((a - b) / b), diff a - b,
@@ -23,11 +23,13 @@
 //             Monatsende begrenzt)
 //   rsi       wilder: U = max(dx, 0), D = max(-dx, 0), Wilder-Glättung (b = 1 - 1/n wie indicator_ma "wilder") mit Start
 //             Mittel der ersten n Änderungen, RSI = 100 U / (U + D); cutler: Summen über n Änderungen; chande (CMO):
-//             100 (SU - SD) / (SU + SD); ehlers: Laguerre-RSI (Ehlers 2004, Formelblatt §1.14), Stufen im
-//             Gleichgewicht gestartet, CU + CD = 0: Vorwert, ohne Vorwert NA.
-//             U + D = 0: 50, CMO 0 (Sonderfallliste 14.1, 14.3)
+//             100 (SU - SD) / (SU + SD); ehlers: Laguerre-RSI (Ehlers 2004), Stufen im
+//             Gleichgewicht gestartet, CU + CD = 0: Vorwert, ohne Vorwert NA (Zeilen ab der zweiten gezählt: Hinweis).
+//             U + D = 0: 50, CMO 0 (Sonderfallliste 14.1, 14.3); seit 1.6.7 wilder ohne Kursänderung (u = d = 0):
+//             Vortageswert (damit Spanne 0 der Stochastik auf dem RSI, K = 50); ehlers: Stufenabstand im
+//             Rundungsrauschen (relativ IND_RSI_RAUSCH_REL) als 0
 //   stochastic K = 100 ((s - min_n s) / (max_n s - min_n s)), Spanne 0: 50 (15.1); percent: k = SMA_{smooth_k}(K),
-//             d = SMA_{smooth_d}(k); williams: K - 100 (Definition, Skizze §1.2 F2); s = x oder RSI_wilder(x, rsi_n)
+//             d = SMA_{smooth_d}(k); williams: K - 100 (Definition, F2); s = x oder RSI_wilder(x, rsi_n)
 //   connors   (RSI(x, n_rsi) + RSI(Serie, n_streak) + Perzentilrang(Rendite, n_rank)) / 3 (Connors Research 2012):
 //             Serie +1, +2, ... bzw. -1, -2, ..., unverändert 0, Start 0; Rang über die n_rank vorherigen Renditen,
 //             echt kleiner (ties "below", current "exclude")
@@ -36,7 +38,7 @@
 //             gerechnet (keine Ausloeschung auf hohem Kursniveau); Fenster konstant: 0 (18.1)
 //   schaff    MACD = EMA_fast - EMA_slow (Start über die ersten Werte, wie alle EMAs der Bibliothek); zwei Stochastik-
 //             Stufen über cycle mit Glättung PF = PF + factor (Frac - PF), Start PF = erster Frac; Spanne 0: Vorwert,
-//             ohne Vorwert 0 (Schaff 2008, Formelblatt §1.15, Sonderfallliste 19.1)
+//             ohne Vorwert 0 (Schaff 2008, Sonderfallliste 19.1)
 //
 // Quellen: Appel, G. (1979), The Moving Average Convergence-Divergence Trading Method; Hutson, J. (1983), Good TRIX,
 // TASC 1(5); Wilder, J. W. (1978), New Concepts in Technical Trading Systems; Chande, T. S. & Kroll, S. (1994), The New
@@ -44,9 +46,13 @@
 // Connors Research (2012), An Introduction to ConnorsRSI; Blau, W. (1991), True Strength Index, TASC; Lambert, D. R.
 // (1980), Commodity Channel Index, Commodities; Schaff, D. (2008), Releasing the Code to the Schaff Trend Cycle;
 // Lempérière, Y. u. a. (2014), Two Centuries of Trend Following, J. Investment Strategies 3(3); Moskowitz, T. J., Ooi,
-// Y. H. & Pedersen, L. H. (2012), Time Series Momentum, JFE 104(2); Katalog p165 IND §5.B, §5.C. Eigene Umsetzung.
+// Y. H. & Pedersen, L. H. (2012), Time Series Momentum, JFE 104(2); , §5.C. Eigene Umsetzung.
 #ifndef SIMLEV_INDICATOR_MOM_H
 #define SIMLEV_INDICATOR_MOM_H
+
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto IND_RSI_RAUSCH_REL = 1e-13;   // Laguerre-RSI: Stufenabstand im Rundungsrauschen gilt als 0
 
 namespace simlev {
 namespace ind {
@@ -169,19 +175,24 @@ static void ind_trix(const double* x, int64_t len, int64_t n, int64_t sig, doubl
 
 // Rendite als (a - b) / b und Log-Rendite als log1p((a - b) / b): genauer als a / b - 1 bzw. log(a / b), wenn a und b
 // nahe beieinander liegen (a - b ist dann exakt); Vorzeichen von a - b (b > 0)
+// (beide über die gemeinsame Renditefunktion, core/slc_ret.cpp)
 static inline double ind_roc_wert(int method, double a, double b) {
   switch (method) {
-  case IND_ROC_LOG: return std::log1p((a - b) / b);
+  case IND_ROC_LOG: return ind_ret1_(SL_RET_LOG1P, a, b);
   case IND_ROC_DIFF: return a - b;
   case IND_ROC_SIGN: return (double) ((a > b) - (a < b));
-  default: return (a - b) / b;
+  default: return ind_ret1_(SL_RET_DIFF, a, b);
   }
 }
 
 // Zeilen (Handelstage): n, skip
 static void ind_roc(int method, const double* x, int64_t len, int64_t n, int64_t skip, double* out) {
   ind_fill_na(out, len);
-  for (int64_t t = n; t < len; ++t) out[t] = ind_roc_wert(method, x[t - skip], x[t - n]);
+  if (len <= n) return;
+  if (method == IND_ROC_LOG || (method != IND_ROC_DIFF && method != IND_ROC_SIGN))   // Renditen als Vektor
+    ind_ret_(len - n, x + n - skip, 1, x, 1, method == IND_ROC_LOG ? SL_RET_LOG1P : SL_RET_DIFF, out + n);
+  else
+    for (int64_t t = n; t < len; ++t) out[t] = ind_roc_wert(method, x[t - skip], x[t - n]);
 }
 
 // Zahl der Handelstage j (j < T) mit day[j] <= Ziel (day aufsteigend); Ziel aus day[i]: k Monate zuvor (gleicher Tag,
@@ -280,6 +291,12 @@ static int64_t ind_rsi_seg(int method, const double* x, int64_t s0, int64_t len,
     }
   }
   for (int64_t i = n - 1; i < L; ++i) {
+    // seit 1.6.7: Wilder ohne Kursänderung (u = d = 0) übernimmt den Vortageswert; die
+    // Glättung skaliert U und D nur gemeinsam, der Quotient bliebe mathematisch gleich (sonst Rundungsrauschen)
+    if (method == IND_RSI_WILDER && i > n - 1 && u[(std::size_t) i] == 0 && d[(std::size_t) i] == 0) {
+      out[s0 + i + 1] = out[s0 + i];
+      continue;
+    }
     const double a = U[(std::size_t) i], b = D[(std::size_t) i], s = a + b;
     double r;
     // Quotient zuerst: Ergebnis sicher in [0, 100] bzw. [-100, 100] (a <= s)
@@ -290,8 +307,12 @@ static int64_t ind_rsi_seg(int method, const double* x, int64_t s0, int64_t len,
   return s0 + n;
 }
 
-// Laguerre-RSI (Ehlers 2004), Stufen im Gleichgewicht gestartet (L0 = L1 = L2 = L3 = x_0)
-static void ind_rsi_laguerre(const double* x, int64_t len, double g, double* out) {
+// Laguerre-RSI (Ehlers 2004), Stufen im Gleichgewicht gestartet (L0 = L1 = L2 = L3 = x_0); seit 1.6.7 zählt ein
+// Abstand zweier Stufen, der relativ höchstens IND_RSI_RAUSCH_REL beträgt, als 0 (im flachen Abschnitt laufen die
+// Stufen auf den Kurs zu, ihre Abstände enden im Rundungsrauschen; ohne Abstand gilt der Vorwert, statt dass das
+// Vorzeichen des Rauschens den RSI zwischen 0 und 100 springen lässt). flach (oder nullptr): Zahl der Zeilen ab der
+// zweiten ohne Wert (Kurs seit Beginn des Abschnitts ohne Bewegung; Hinweis der Hüllen)
+static void ind_rsi_laguerre(const double* x, int64_t len, double g, double* out, int64_t* flach) {
   ind_fill_na(out, len);
   if (len <= 0) return;
   double l0 = x[0], l1 = x[0], l2 = x[0], l3 = x[0];
@@ -305,14 +326,18 @@ static void ind_rsi_laguerre(const double* x, int64_t len, double g, double* out
       l2 = (-g * l1 + p1) + g * l2;
       l3 = (-g * l2 + p2) + g * l3;
     }
-    double cu = 0.0, cd = 0.0;
-    const double d1 = l0 - l1, d2 = l1 - l2, d3 = l2 - l3;
+    slc_sum cu = 0.0, cd = 0.0;
+    double d1 = l0 - l1, d2 = l1 - l2, d3 = l2 - l3;
+    if (std::fabs(d1) <= IND_RSI_RAUSCH_REL * std::fmax(std::fabs(l0), std::fabs(l1))) d1 = 0.0;
+    if (std::fabs(d2) <= IND_RSI_RAUSCH_REL * std::fmax(std::fabs(l1), std::fabs(l2))) d2 = 0.0;
+    if (std::fabs(d3) <= IND_RSI_RAUSCH_REL * std::fmax(std::fabs(l2), std::fabs(l3))) d3 = 0.0;
     if (d1 >= 0) cu += d1; else cd -= d1;
     if (d2 >= 0) cu += d2; else cd -= d2;
     if (d3 >= 0) cu += d3; else cd -= d3;
     const double s = cu + cd;
     if (s != 0) vor = 100.0 * (cu / s);               // sonst Vorwert (ohne Vorwert NA)
     out[t] = vor;
+    if (t > 0 && vor != vor && flach != nullptr) ++*flach;
   }
 }
 
@@ -383,8 +408,8 @@ static void ind_connors(const double* x, int64_t len, int64_t n_rsi, int64_t n_s
   for (int64_t t = 1; t < len; ++t) {
     const double dx = x[t] - x[t - 1], p = st[(std::size_t) (t - 1)];
     st[(std::size_t) t] = dx > 0 ? (p > 0 ? p + 1.0 : 1.0) : dx < 0 ? (p < 0 ? p - 1.0 : -1.0) : 0.0;   // 16.1
-    ret[(std::size_t) (t - 1)] = (x[t] - x[t - 1]) / x[t - 1];
   }
+  ind_ret_(len - 1, x + 1, 1, x, 1, SL_RET_DIFF, ret.data());   // (x[t] - x[t - 1]) / x[t - 1]
   const int64_t sb = ind_rsi_seg(IND_RSI_WILDER, st.data(), 0, len, n_streak, b.data());
   ind_ordnung_fenster(4, ret.data(), len - 1, n_rank, NAN, NAN, false, false, pr.data());   // 16.2
   int64_t s0 = sa > sb ? sa : sb;
@@ -432,7 +457,7 @@ static void ind_cci(const double* x, int64_t len, int64_t n, double c, double* o
     double sd = 0.0, cd = 0.0;
     for (int64_t j = t - n + 1; j <= t; ++j) ind_neumaier(sd, cd, x[j] - x[t]);
     const double md0 = (sd + cd) / dn;
-    double s = 0.0;
+    slc_sum s = 0.0;
     for (int64_t j = t - n + 1; j <= t; ++j) s += std::fabs((x[j] - x[t]) - md0);
     const double md = s / dn;
     out[t] = -md0 / (c * md);
@@ -477,7 +502,8 @@ static void ind_schaff(const double* x, int64_t len, int64_t fast, int64_t slow,
 // Verteilstelle und Anlauf der Familien #10 - #19
 // ---------------------------------------------------------------------------
 
-static bool ind_mom_abschnitt(const ind_meth* M, const double* p, const double* x, int64_t len, double* out) {
+static bool ind_mom_abschnitt(const ind_meth* M, const double* p, const double* x, int64_t len, double* out,
+                              int64_t* flach) {
   switch (M->fam) {
   case IND_FAM_DISTANCE:
     ind_distance(M->method, x, len, (int64_t) p[IND_DISTANCE_P_N], (int) p[IND_DISTANCE_P_MA], p[IND_DISTANCE_P_VOL_N],
@@ -495,7 +521,7 @@ static bool ind_mom_abschnitt(const ind_meth* M, const double* p, const double* 
             out);
     return true;
   case IND_FAM_RSI:
-    if (M->method == IND_RSI_EHLERS) ind_rsi_laguerre(x, len, p[IND_RSI_P_GAMMA], out);
+    if (M->method == IND_RSI_EHLERS) ind_rsi_laguerre(x, len, p[IND_RSI_P_GAMMA], out, flach);
     else ind_rsi_seg(M->method, x, 0, len, (int64_t) p[IND_RSI_P_N], out);
     return true;
   case IND_FAM_STOCHASTIC: {

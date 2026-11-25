@@ -21,6 +21,7 @@ Funktionen von R's base mit R-Namen für Vektoren, Matrizen und DataFrames
 öffentlichen Funktionen der Module.
 """
 from __future__ import annotations
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 from .rnum import (  # noqa: F401
     r_cumsum,
@@ -97,7 +98,7 @@ def mean(x, na_rm=False):
     1.6.4 wie R ``NA`` mit Warnung."""
     if _not_numeric_mean(x):
         import warnings
-        warnings.warn("argument is not numeric or logical: returning NA")
+        _sw.warn("argument is not numeric or logical: returning NA")
         return NA_REAL
     if isinstance(x, _pd.DataFrame):
         a = x.to_numpy(dtype=_np.float64).ravel(order="F")
@@ -148,7 +149,7 @@ def _pext(args, na_rm, greater):
         return _np.zeros(0)
     if any(n % v.size for v, _ in vals):   # seit 1.6.4 wie R do_pmin, eine Warnung je Aufruf
         import warnings
-        warnings.warn("an argument will be fractionally recycled", UserWarning, stacklevel=3)
+        _sw.warn("an argument will be fractionally recycled", UserWarning, stacklevel=3)
     first, nm = vals[0]
     # seit 1.6.5: Einzelwerte über Broadcast statt np.resize (bei 1e5 Werten 10-mal schneller), Länge n ohne
     # Kopie; sonst np.resize wie bisher (Werte und Bits unverändert)
@@ -203,8 +204,8 @@ def range(*args, na_rm=False, finite=False):  # noqa: A001 - Name wie in R
         x = NA_REAL if r_isna_arr(v).any() else _np.nan    # NA schlägt NaN (rmin/rmax)
         return _np.array([x, x])
     if v.size == 0:
-        warnings.warn("no non-missing arguments to min; returning Inf")
-        warnings.warn("no non-missing arguments to max; returning -Inf")
+        _sw.warn("no non-missing arguments to min; returning Inf")
+        _sw.warn("no non-missing arguments to max; returning -Inf")
         return _np.array([_math.inf, -_math.inf])
     return _np.array([float(v.min()), float(v.max())])
 

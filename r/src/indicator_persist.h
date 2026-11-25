@@ -17,7 +17,7 @@
 //           hurstexp). Je d: L*/d Bloecke, je Block R/S = (max - min der kumulierten Abweichungen vom Blockmittel) /
 //           Stichproben-SD; (R/S)_d = Mittel ueber die Bloecke. E(R/S)_d = ((d - 1/2) / d) Gamma((d - 1)/2) /
 //           (sqrt(pi) Gamma(d/2)) sum_{i=1}^{d-1} sqrt((d - i) / i) fuer alle d ueber lgamma (keine Naeherung ab
-//           d > 340, Formelblatt §1.19). H = OLS-Steigung von log10((R/S)_d - E(R/S)_d + sqrt(pi d / 2)) gegen log10 d.
+//           d > 340). H = OLS-Steigung von log10((R/S)_d - E(R/S)_d + sqrt(pi d / 2)) gegen log10 d.
 //           Block ohne Schwankung (SD im Rundungsrauschen) oder Argument des Logarithmus <= 0: NA (29.1).
 //   peng    DFA nach Pengs Programm dfa.c (D9): Profil y_k = sum_{i<=k} (r_i - mean(r)) ueber die n Renditen des
 //           Fensters; Boxen s_1 = scales (Standard 2 order + 2), s_j = floor(s_1 2^((j-1)/8) + 1/2), nur wenn groesser
@@ -49,7 +49,7 @@
 // nicht positiv definit bzw. numerisch singulaer (31.1, 31.3). Nicht gezaehlt: Argument des Logarithmus <= 0 bei
 // hurst und theta = 0 bei z (dort ist Schwankung vorhanden).
 //
-// Tempo (Skizze §4, gemessen): hurst und peng rechnen je Rendite und Skala nur den Block bzw. die
+// Tempo (gemessen): hurst und peng rechnen je Rendite und Skala nur den Block bzw. die
 // Box, die dort endet (die Statistik haengt nur von der Lage ab und gilt fuer alle Fenster, die sie enthalten; Ring der
 // Laenge n), statt je Fenster alle Bloecke: hurst Bit fuer Bit gleich der direkten Rechnung, peng bis auf Rundung (Profil
 // je Box statt je Fenster, 1e-15). Turbulenz mit gleitenden Neumaier-Summen und Ersatzweg (ind_turbulence).
@@ -60,6 +60,13 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto IND_PERS_EPS_FAKTOR = 16.0;
+static constexpr auto IND_TURB_NEUAUFBAU = 4096;
+static constexpr auto IND_TURB_PIVOT_MIN = 1e-6;
+
 
 namespace simlev {
 namespace ind {
@@ -69,15 +76,15 @@ static const double IND_P_PI = 3.141592653589793;
 
 // Log-Renditen eines Abschnitts von len Kursen: r[i - 1] = log1p((x_i - x_{i-1}) / x_{i-1}), i = 1 .. len - 1
 static void ind_logrend(const double* x, int64_t len, double* r) {
-  for (int64_t i = 1; i < len; ++i) r[i - 1] = std::log1p((x[i] - x[i - 1]) / x[i - 1]);
+  ind_ret_(len - 1, x + 1, 1, x, 1, SL_RET_LOG1P, r);   // gemeinsame Renditefunktion (core/slc_ret.cpp)
 }
 
 // Mittel und Summe der Abweichungsquadrate von v[0 .. c - 1]: zwei Durchgaenge mit Korrekturterm (wie roll_cov_core)
 static inline void ind_mittel_qs(const double* v, int64_t c, double* mu, double* qs) {
-  double s = 0.0;
+  slc_sum s = 0.0;
   for (int64_t i = 0; i < c; ++i) s += v[i];
   const double m = s / (double) c;
-  double k = 0.0, q = 0.0;
+  slc_sum k = 0.0, q = 0.0;
   for (int64_t i = 0; i < c; ++i) { const double d = v[i] - m; k += d; q += d * d; }
   *mu = m + k / (double) c;
   *qs = q - k * k / (double) c;
@@ -95,10 +102,10 @@ static double ind_steigung(const std::vector<double>& x, const std::vector<doubl
   const int64_t c = (int64_t) x.size();
   double mx, my, qx;
   ind_mittel_qs(x.data(), c, &mx, &qx);
-  double sy = 0.0;
+  slc_sum sy = 0.0;
   for (int64_t i = 0; i < c; ++i) sy += y[(std::size_t) i];
   my = sy / (double) c;
-  double sxy = 0.0, kx = 0.0, ky = 0.0;
+  slc_sum sxy = 0.0, kx = 0.0, ky = 0.0;
   for (int64_t i = 0; i < c; ++i) {
     const double dx = x[(std::size_t) i] - mx, dy = y[(std::size_t) i] - my;
     sxy += dx * dy; kx += dx; ky += dy;
@@ -147,13 +154,13 @@ static bool ind_hurst_plan_bauen(int64_t n, int64_t dmin, ind_hurst_plan& P) {
   if (P.d.size() < 2) return false;
   for (int64_t d : P.d) {
     const double dd = (double) d;
-    double s = 0.0;
+    slc_sum s = 0.0;
     for (int64_t i = 1; i < d; ++i) s += std::sqrt((double) (d - i) / (double) i);
     const double ratio = (dd - 0.5) / dd * s;
-    const double g = std::exp(std::lgamma(0.5 * (dd - 1.0)) - std::lgamma(0.5 * dd));
+    const double g = sl_exp(slc_lgamma_pos(0.5 * (dd - 1.0)) - slc_lgamma_pos(0.5 * dd));
     P.ers.push_back(g * ratio / std::sqrt(IND_P_PI));
     P.al.push_back(std::sqrt(0.5 * IND_P_PI * dd));
-    P.lx.push_back(std::log10(dd));
+    P.lx.push_back(sl_log10(dd));
   }
   return true;
 }
@@ -166,7 +173,8 @@ static double ind_hurst_block(const double* v, int64_t d) {
   ind_mittel_qs(v, d, &mu, &qs);
   const double S = std::sqrt((qs > 0 ? qs : 0.0) / (double) (d - 1));
   if (!(S > ind_flach_schwelle(v, d))) return NAN;
-  double y = 0.0, hi = 0.0, lo = 0.0;
+  slc_sum y = 0.0;
+  double hi = 0.0, lo = 0.0;
   for (int64_t i = 0; i < d; ++i) {
     y += v[i] - mu;
     if (i == 0 || y > hi) hi = y;
@@ -199,11 +207,11 @@ static void ind_dfa_basis(int64_t s, int K, std::vector<double>& Q) {
     for (int rep = 0; rep < 2; ++rep)
       for (int i = 0; i < j; ++i) {
         const double* qi = Q.data() + (std::size_t) (i * s);
-        double h = 0.0;
+        slc_sum h = 0.0;
         for (int64_t t = 0; t < s; ++t) h += v[(std::size_t) t] * qi[t];
         for (int64_t t = 0; t < s; ++t) v[(std::size_t) t] -= h * qi[t];
       }
-    double nn = 0.0;
+    slc_sum nn = 0.0;
     for (int64_t t = 0; t < s; ++t) nn += v[(std::size_t) t] * v[(std::size_t) t];
     const double nr = std::sqrt(nn);
     double* qj = Q.data() + (std::size_t) (j * s);
@@ -219,14 +227,14 @@ static bool ind_dfa_plan_bauen(int64_t n, int64_t smin, int K, ind_dfa_plan& P, 
   if (smin <= smax) {
     P.s.push_back(smin);
     for (int j = 1;; ++j) {
-      const double w = std::floor((double) smin * std::pow(2.0, (double) j / 8.0) + 0.5);
+      const double w = std::floor((double) smin * sl_pow(2.0, (double) j / 8.0) + 0.5);
       if (w > (double) smax) break;
       const int64_t v = (int64_t) w;
       if (v > P.s.back()) P.s.push_back(v);
     }
   }
   if (P.s.size() < 2) return false;
-  for (int64_t s : P.s) P.lx.push_back(std::log10((double) s));
+  for (int64_t s : P.s) P.lx.push_back(sl_log10((double) s));
   if (basis) {
     P.q.resize(P.s.size());
     for (std::size_t a = 0; a < P.s.size(); ++a) ind_dfa_basis(P.s[a], K, P.q[a]);
@@ -240,12 +248,12 @@ static bool ind_dfa_plan_bauen(int64_t n, int64_t smin, int K, ind_dfa_plan& P, 
 // (Anfangswert und Mittelabzug), die die Anpassung mit entfernt (K >= 1). Haengt nur von der Box ab und gilt fuer alle
 // Fenster, deren Boxen dort beginnen
 static double ind_dfa_box(const double* v, int64_t s, int K, const double* Q, double* w) {
-  double z = 0.0;
+  slc_sum z = 0.0;
   for (int64_t t = 0; t < s; ++t) { z += v[t]; w[t] = z; }
-  double rss = 0.0;
+  slc_sum rss = 0.0;
   for (int j = 0; j <= K; ++j) {
     const double* qj = Q + (std::size_t) (j * s);
-    double h = 0.0;
+    slc_sum h = 0.0;
     for (int64_t t = 0; t < s; ++t) h += w[t] * qj[t];
     if (j < K) {
       for (int64_t t = 0; t < s; ++t) w[t] -= h * qj[t];
@@ -347,23 +355,23 @@ static void ind_persistence(const ind_meth* M, const double* p, const double* x,
     if (hurst) {
       for (std::size_t a = 0; a < A && gut; ++a) {
         const int64_t d = sk[a], nb = L / d;
-        double acc = 0.0;
+        slc_sum acc = 0.0;
         for (int64_t b = 0; b < nb; ++b) acc += ring[a * (std::size_t) L + (std::size_t) ((a0 + b * d) % L)];
         const double wv = acc / (double) nb - H.ers[a] + H.al[a];    // NaN aus einem Block ohne Schwankung
         if (!(wv > 0)) { gut = false; ohne = std::isnan(wv); break; }
-        ly[a] = std::log10(wv);
+        ly[a] = sl_log10(wv);
       }
       if (gut) v = ind_steigung(H.lx, ly);
     } else {
       const double m = mx.max(r.data(), a0);
       for (std::size_t a = 0; a < A && gut; ++a) {
         const int64_t s = sk[a], nb = n / s;
-        double rss = 0.0;
+        slc_sum rss = 0.0;
         for (int64_t b = 0; b < nb; ++b) rss += ring[a * (std::size_t) L + (std::size_t) ((a0 + b * s) % L)];
         const double F = std::sqrt(rss / (double) (nb * s));
         // F(s) = 0 bzw. im Rundungsrauschen der Boxprofile (Werte bis s max|r|; 29.2)
-        if (!(F > 16.0 * std::sqrt((double) n) * IND_P_EPS * (1.0 + (double) s * m))) { gut = false; ohne = true; break; }
-        ly[a] = std::log10(F);
+        if (!(F > IND_PERS_EPS_FAKTOR * std::sqrt((double) n) * IND_P_EPS * (1.0 + (double) s * m))) { gut = false; ohne = true; break; }
+        ly[a] = sl_log10(F);
       }
       if (gut) v = ind_steigung(D.lx, ly);
     }
@@ -381,7 +389,7 @@ static void ind_variance_ratio(int method, const double* x, int64_t len, int64_t
   std::vector<double> r((std::size_t) R), Q((std::size_t) R), dd((std::size_t) n);
   ind_logrend(x, len, r.data());
   for (int64_t k = q - 1; k < R; ++k) {               // X_k - X_{k-q} als Summe der q Log-Renditen bis k
-    double s = 0.0;
+    slc_sum s = 0.0;
     for (int64_t j = k - q + 1; j <= k; ++j) s += r[(std::size_t) j];
     Q[(std::size_t) k] = s;
   }
@@ -399,17 +407,17 @@ static void ind_variance_ratio(int method, const double* x, int64_t len, int64_t
       if (flach != nullptr) ++*flach;
       continue;
     }
-    double sc = 0.0;
+    slc_sum sc = 0.0;
     for (int64_t k = a + q - 1; k < t; ++k) { const double e = Q[(std::size_t) k] - dq * mu; sc += e * e; }
     const double vr = (sc / m) / sa2;
     if (method == IND_VARIANCE_RATIO_RATIO) { out[t] = vr; continue; }
     if (method == IND_VARIANCE_RATIO_Z_HOMO) { out[t] = std::sqrt(N) * (vr - 1.0) / std::sqrt(v_homo); continue; }
-    double s2 = 0.0;
+    slc_sum s2 = 0.0;
     for (int64_t k = 0; k < n; ++k) { const double e = f[k] - mu; dd[(std::size_t) k] = e * e; s2 += e * e; }
     const double scale = s2 * s2;
-    double theta = 0.0;
+    slc_sum theta = 0.0;
     for (int64_t j = 1; j < q; ++j) {
-      double h = 0.0;
+      slc_sum h = 0.0;
       for (int64_t k = j; k < n; ++k) h += dd[(std::size_t) k] * dd[(std::size_t) (k - j)];
       const double delta = N * h / scale;
       const double g = 1.0 - (double) j / dq;
@@ -441,7 +449,7 @@ static double ind_turb_qr(const double* f, int64_t ld, int k, int64_t n, const d
   // Householder: H = I - beta v v', v = x - alpha e_1, alpha = -sign(x_1) |x|, beta = 1 / (|x| (|x| + |x_1|))
   for (int j = 0; j < k; ++j) {
     double* a = E.data() + (std::size_t) j * N;
-    double q = 0.0;
+    slc_sum q = 0.0;
     for (int64_t i = j; i < n; ++i) q += a[i] * a[i];
     const double sigma = std::sqrt(q), x1 = a[j];
     if (!(sigma > 0)) return NAN;
@@ -449,19 +457,19 @@ static double ind_turb_qr(const double* f, int64_t ld, int k, int64_t n, const d
     a[j] = x1 - alpha;                                // v (a[j .. n - 1])
     for (int l = j + 1; l < k; ++l) {
       double* c = E.data() + (std::size_t) l * N;
-      double g = 0.0;
-      for (int64_t i = j; i < n; ++i) g += a[i] * c[i];
-      g *= beta;
+      slc_sum gs = 0.0;
+      for (int64_t i = j; i < n; ++i) gs += a[i] * c[i];
+      const double g = gs * beta;
       for (int64_t i = j; i < n; ++i) c[i] -= g * a[i];
     }
     a[j] = alpha;                                     // R_jj; R_jl = E[j, l] (l > j)
   }
   // R' w = r_t - mu (vorwaerts), d = (n - 1) w'w
-  double d = 0.0;
+  slc_sum d = 0.0;
   for (int j = 0; j < k; ++j) {
-    double v = w[(std::size_t) j];
-    for (int l = 0; l < j; ++l) v -= E[(std::size_t) l + (std::size_t) j * N] * w[(std::size_t) l];
-    v /= E[(std::size_t) j + (std::size_t) j * N];
+    slc_sum vs = w[(std::size_t) j];
+    for (int l = 0; l < j; ++l) vs -= E[(std::size_t) l + (std::size_t) j * N] * w[(std::size_t) l];
+    const double v = vs / E[(std::size_t) j + (std::size_t) j * N];
     w[(std::size_t) j] = v;
     d += v * v;
   }
@@ -525,11 +533,11 @@ static void ind_turbulence(const double* x, int64_t len, int k, int64_t n, bool 
     }
     for (int j = 0; j < k; ++j) {
       const double* ej = dv.data() + (std::size_t) j * (std::size_t) n;
-      double cj = 0.0;
+      slc_sum cj = 0.0;
       for (int64_t i = 0; i < n; ++i) cj += ej[i];
       for (int l = 0; l <= j; ++l) {
         const double* el = dv.data() + (std::size_t) l * (std::size_t) n;
-        double q = 0.0, cl = 0.0;
+        slc_sum q = 0.0, cl = 0.0;
         for (int64_t i = 0; i < n; ++i) { q += el[i] * ej[i]; cl += el[i]; }
         S[(std::size_t) l + K * (std::size_t) j] = q - cl * cj / dn;
       }
@@ -540,7 +548,7 @@ static void ind_turbulence(const double* x, int64_t len, int k, int64_t n, bool 
   for (int64_t t = n; t < R; ++t) {                   // Rendite t (Zeile t + 1), Schaetzung aus t - n .. t - 1
     const int64_t a = t - n;
     for (int j = 0; j < k; ++j) mx[(std::size_t) j].rein(r.data() + (std::size_t) j * NR, t - 1);
-    if ((t - n) % 4096 == 0) neu_aufbauen(a);
+    if ((t - n) % IND_TURB_NEUAUFBAU == 0) neu_aufbauen(a);
     else schritt(t - 1, a - 1);
     bool roll = true;
     for (int j = 0; j < k && roll; ++j) {
@@ -594,14 +602,14 @@ static void ind_turbulence(const double* x, int64_t len, int k, int64_t n, bool 
       continue;
     }
     double d;
-    if (pmin < 1e-6) {                                               // fast kollinear: QR (seit 1.6.6)
+    if (pmin < IND_TURB_PIVOT_MIN) {                                               // fast kollinear: QR (seit 1.6.6)
       for (int j = 0; j < k; ++j) rt[(std::size_t) j] = rv(j, t);
       d = ind_turb_qr(r.data() + (std::size_t) a, R, k, n, rt.data(), qE, qw);
       if (!std::isfinite(d)) continue;
     } else {
       for (int j = 0; j < k; ++j) z[(std::size_t) j] = (rv(j, t) - mu[(std::size_t) j]) / D[(std::size_t) j];
       if (sl_trisolve(&cx, k, 1, U.data(), 1, 1, z.data()) != SL_OK) continue;
-      double q = 0.0;
+      slc_sum q = 0.0;
       for (int j = 0; j < k; ++j) q += z[(std::size_t) j] * z[(std::size_t) j];
       d = (dn - 1.0) * q;
     }

@@ -32,7 +32,9 @@ Seit 1.6.4 endlich, Laenge 1 oder wie price.}
 
 \item{dates}{Datumsvektor gleicher Laenge fuer \eqn{\Delta t},
 aufsteigend sortiert wie \code{price} (sonst Fehler); Standard
-\code{NULL} = 1 Tag je Zeile (nur fuer \code{yield} von Bedeutung).}
+\code{NULL} = seit 1.7.0 eine Zeile je Handelstag Montag bis Freitag,
+7/5 Kalendertage je Zeile, mit Hinweis (bis 1.6.6 1 Tag; nur fuer
+\code{yield} von Bedeutung).}
 
 \item{start}{Startwert des Index (Standard \code{NULL} = erster Kurs).}
 }

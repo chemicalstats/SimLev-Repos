@@ -6,7 +6,7 @@
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA: R ruft den Kern ueber die .Call-Huellen in r/src/indicator_core.cpp,
 // Python ueber python/src/_ext_indicator.cpp (Modul simlev._ext), Julia ueber die C-ABI-Huelle core/simlev_cabi.cpp
 // (simlev_c_indicator, simlev_c_ind_mask). Kanonisch in core/, Kopien ueber core/sync.py. Die Familien stehen in eigenen
-// Kopfteilen (Skizze §3.1): indicator_roll.h (Fenster), indicator_rec.h (Rekursion), seit 1.6.6 indicator_stat.h
+// Kopfteilen: indicator_roll.h (Fenster), indicator_rec.h (Rekursion), seit 1.6.6 indicator_stat.h
 // (Ordnungsstatistiken, Korrelation, Regression), seit 1.6.6 indicator_mom.h (Momentum, #10-#19) und indicator_vol.h
 // (Volatilität, ATR, Bänder, Stopps, #20-#23), seit 1.6.6 indicator_trend.h (Ichimoku, Aroon, ADX, Effizienz,
 // Sharpe) und indicator_state.h (SAR, Drawdown), seit 1.6.6 indicator_ehlers.h (#6-#9), seit 1.6.6
@@ -19,15 +19,20 @@
 //   SIMLEV_IND_PTR(r)       Zeiger auf die Werte eines Ergebnisses SIMLEV_DONE(...) eines Kerns
 //
 // Einstiege:
-//   trading_mask   Handelstage einer Spalte (Skizze §2.2; Stufen mit Zaehlern fuer die Hinweise der Huellen) und ppy aus
-//                  den Tagesnummern (§2.3)
+//   trading_mask   Handelstage einer Spalte (Stufen mit Zaehlern fuer die Hinweise der Huellen) und ppy aus
+//                  den Tagesnummern (§2.3); seit 1.6.7 mit Zusatzregel (Handelstag nur mit Wert bzw. positivem Wert).
+//                  Einzige Stelle fuer "was ist ein Handelstag": kein anderer Kern und keine Sprache leitet Handelstage
+//                  selbst aus NA, Kurs oder filled ab, sie bekommen die Maske als Argument
+//   trading_mask_gemeinsam  (seit 1.6.7) gemeinsame Handelstage von k Spalten (Mehrspaltenmaske)
+//   sig_volatility, rot_vol  (seit 1.6.7, indicator_signal.h, am Ende eingebunden) Volatilitaet von signal_volatility und
+//                  der Rotation auf Handelstagen
 //   run            Aufruf einer Methode: Pruefung von fam/method/n_par/n_out/k gegen indicator_ids.h, Standards fuer
 //                  nicht gesetzte Plaetze (NaN), Bereiche; Handelstage als Schnitt der k Masken; Abschnitte aus endlichen
 //                  Werten aller k Spalten (nicht endliche Werte beenden einen Abschnitt, Ausgabe dort NA, danach neu
 //                  anlaufen); laufende Groessen (Methoden mit "laufend") ueber alle Handelstage mit Zustand ueber die
 //                  Luecken; Nicht-Handelstage mit dem Vorwert (LOCF, vor dem ersten Handelstag NA)
 //
-// Regeln (Skizze §2): alle Rechnungen im Kern, auch abgeleitete Groessen (Gewichte der Rekursion, ppy); "nicht gesetzt"
+// Regeln: alle Rechnungen im Kern, auch abgeleitete Groessen (Gewichte der Rekursion, ppy); "nicht gesetzt"
 // im Parameterfeld = jedes NaN; Ausgaben endlich oder NA (ein Bitmuster, simlev_na_real); Fehler sind interne Fehler
 // (die Huellen pruefen vorher mit den Meldungen aus core/meldungen.tsv, Schluessel i1a.*).
 #ifndef SIMLEV_INDICATOR_CORE_IMPL_H
@@ -46,10 +51,33 @@
 
 #include "research_core_impl.h"
 #include "indicator_ids.h"
+#include "slc_kal.h"   // seit 1.6.7: ppy ueber sl_kal_ppy
+#include "slc_ret.h"   // seit 1.6.7: Renditen aus Kursen ueber sl_ret_quot
 #include <climits>
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto IND_TAG_MAX = 1e8;
+
+
+namespace simlev {
+namespace ind {
+// Renditen aus Kursen nur ueber die gemeinsame Renditefunktion (core/slc_ret.cpp): out[k] = Rendite(b[k sb], a[k sa])
+// der Art art (SL_RET_*), k < m; ind_ret1_ fuer ein Paar
+static inline void ind_ret_(int64_t m, const double* b, int64_t sb, const double* a, int64_t sa, int art, double* out) {
+  if (m > 0 && sl_ret_quot(nullptr, m, b, sb, a, sa, art, nullptr, 0, out, nullptr) != SL_OK)
+    SIMLEV_FAIL("interner Fehler: ret_quot");
+}
+static inline double ind_ret1_(int art, double b, double a) {
+  double r = SIMLEV_NA;
+  ind_ret_(1, &b, 0, &a, 0, art, &r);
+  return r;
+}
+}  // namespace ind
+}  // namespace simlev
 
 #if !defined(SIMLEV_IND_VIEW) || !defined(SIMLEV_IND_PTR)
 #error "Vor indicator_core_impl.h SIMLEV_IND_VIEW und SIMLEV_IND_PTR des Hosts festlegen (siehe Kopf)."
@@ -68,18 +96,23 @@
 namespace simlev {
 namespace ind {
 
-// Modi von trading_mask (Skizze §2.2)
+// Modi von trading_mask
 enum { MASK_VEKTOR = 0, MASK_AUTO = 1, MASK_FILLED = 2, MASK_ALL = 3 };
 // Zaehler von trading_mask: aufgefuellt (Attribut filled), Wochenende mit unveraendertem Kurs, Werktag mit unveraendertem
-// Kurs (Stufe 3), Wochen mit Wochenendmuster und Zahl der Wochen (nur Vektor)
-enum { Z_FILLED = 0, Z_WOCHENENDE = 1, Z_WIEDERHOLT = 2, Z_MUSTER = 3, Z_WOCHEN = 4, Z_N = 5 };
+// Kurs (Stufe 3), Wochen mit Wochenendmuster und Zahl der Wochen (nur Vektor), seit 1.6.7 Zeilen ohne Wert (NA/NaN)
+// nach dem ersten Wert, die nach den Stufen Handelstage waeren und die Regel HANDEL_WERT ausnimmt (Luecken und Ende)
+enum { Z_FILLED = 0, Z_WOCHENENDE = 1, Z_WIEDERHOLT = 2, Z_MUSTER = 3, Z_WOCHEN = 4, Z_OHNE_WERT = 5, Z_N = 6 };
+// Zusatzregeln von trading_mask (seit 1.6.7, Bits): HANDEL_WERT Handelstag nur mit Wert (x nicht NA/NaN), HANDEL_POSITIV
+// nur mit endlichem positivem Wert (endlicher Log-Kurs). Sie wirken nach den Stufen und aendern deren Zaehler nicht;
+// HANDEL_WERT zaehlt die ausgenommenen Zeilen nach dem ersten Wert in Z_OHNE_WERT.
+enum { HANDEL_WERT = 1, HANDEL_POSITIV = 2 };
 
 // Seit 1.6.6: Tagesnummern endlich und betragsmaessig unter 1e8 (rund 270000 Jahre;
 // die Huellen pruefen die Datumsangaben vorher), sonst interner Fehler statt undefinierter Wandlung nach int64_t
 static void tage_pruefen(const double* day, int64_t m) {
   if (day == nullptr) return;
   for (int64_t i = 0; i < m; ++i)
-    if (!(std::fabs(day[i]) < 1e8)) SIMLEV_FAIL("interner Fehler: indicator: Tagesnummer ausserhalb des Bereichs");
+    if (!(std::fabs(day[i]) < IND_TAG_MAX)) SIMLEV_FAIL("interner Fehler: indicator: Tagesnummer ausserhalb des Bereichs");
 }
 
 // Wochentag einer Tagesnummer (Tage seit 1970-01-01): 0 Sonntag … 6 Samstag
@@ -90,20 +123,23 @@ static inline int wochentag(double day) {
   return (int) w;
 }
 
-// ppy aus den Tagesnummern der Zeilen mit ok[i] != 0 (Skizze §2.3, Sonderfallliste 4.7): (N - 1) / (Spanne in Jahren,
-// 365.25 Tage); NaN bei weniger als zwei Zeilen oder Spanne 0
+// ppy aus den Tagesnummern der Zeilen mit ok[i] != 0 (Sonderfallliste 4.7): (N - 1) / (Spanne in Jahren,
+// 365.25 Tage); NaN bei weniger als zwei Zeilen oder Spanne 0. Seit 1.6.7 rechnet die Division die eine ppy-Funktion
+// sl_kal_ppy (core/slc_kal.cpp, Regel 0) auf den Zeilen von der ersten bis zur letzten gezaehlten (dieselben Bits)
 static double ppy_aus_tagen(const double* day, const int32_t* ok, int64_t m) {
-  int64_t N = 0;
-  double d0 = 0, d1 = 0;
+  int64_t N = 0, f = 0, l = 0;
   for (int64_t i = 0; i < m; ++i) {
     if (!ok[i]) continue;
-    if (N == 0) d0 = day[i];
-    d1 = day[i];
+    if (N == 0) f = i;
+    l = i;
     ++N;
   }
-  if (N < 2 || !(d1 > d0)) return NAN;
-  const double jahre = (d1 - d0) / 365.25;
-  return (double) (N - 1) / jahre;
+  if (N < 2 || !(day[l] > day[f])) return NAN;
+  sl_ctx cx;
+  sl_ctx_init(&cx);
+  double ppy = NAN;
+  if (sl_kal_ppy(&cx, l - f + 1, day + f, ok + f, 0, &ppy) != SL_OK) SIMLEV_FAIL("%s", cx.msg);
+  return ppy;
 }
 
 // Handelstage einer Spalte x (m Zeilen). filled: Attribut filled der Spalte (0/1) oder nullptr; day: Tagesnummern oder
@@ -118,14 +154,17 @@ static double ppy_aus_tagen(const double* day, const int32_t* ok, int64_t m) {
 //                mit Samstagshandel): alle Zeilen
 //   MASK_FILLED  nur Stufe 1 (filled muss vorliegen)
 //   MASK_ALL     alle Zeilen
-// mask: m Werte 0/1 (bei MASK_VEKTOR auch nullptr: dann nur die Zaehler, die Maske waere 1 in allen Zeilen); counts: Z_N
-// Zaehler; ppy: aus den Tagesnummern der Handelstage mit endlichem x (NaN ohne day).
-static void trading_mask(const double* x, int64_t m, const int32_t* filled, const double* day, int mode, int32_t* mask,
-                         int64_t* counts, double* ppy) {
+// regel: 0 oder Bits HANDEL_* (seit 1.6.7; danach ist eine Zeile ohne Wert bzw. ohne positiven Wert kein Handelstag).
+// mask: m Werte 0/1 (bei MASK_VEKTOR ohne regel auch nullptr: dann nur die Zaehler, die Maske waere 1 in allen Zeilen);
+// counts: Z_N Zaehler; ppy: aus den Tagesnummern der Handelstage mit endlichem x (NaN ohne day).
+static void trading_mask(const double* x, int64_t m, const int32_t* filled, const double* day, int mode, int regel,
+                         int32_t* mask, int64_t* counts, double* ppy) {
   for (int k = 0; k < Z_N; ++k) counts[k] = 0;
   if (mode < MASK_VEKTOR || mode > MASK_ALL) SIMLEV_FAIL("interner Fehler: indicator: Modus der Handelstage %d", mode);
+  if (regel < 0 || regel > (HANDEL_WERT | HANDEL_POSITIV))
+    SIMLEV_FAIL("interner Fehler: indicator: Regel der Handelstage %d", regel);
   // m = 0: ein leerer Puffer darf nullptr sein (std::vector::data())
-  if (mask == nullptr && mode != MASK_VEKTOR && m > 0) SIMLEV_FAIL("interner Fehler: indicator: Maske fehlt");
+  if (mask == nullptr && (mode != MASK_VEKTOR || regel != 0) && m > 0) SIMLEV_FAIL("interner Fehler: indicator: Maske fehlt");
   if (mask != nullptr)
     for (int64_t i = 0; i < m; ++i) mask[i] = 1;
   if (mode == MASK_FILLED && filled == nullptr) SIMLEV_FAIL("interner Fehler: indicator: filled fehlt");
@@ -162,6 +201,17 @@ static void trading_mask(const double* x, int64_t m, const int32_t* filled, cons
     for (int p = 0; p < 7; ++p) if (h[p] > best) best = h[p];
     if (2 * rep <= m) { counts[Z_MUSTER] = best; counts[Z_WOCHEN] = W; }
   }
+  if (regel != 0) {
+    bool wert = false;                                 // eine Zeile davor hat einen Wert
+    for (int64_t i = 0; i < m; ++i) {
+      if ((regel & HANDEL_WERT) && std::isnan(x[i])) {
+        if (wert && mask[i]) ++counts[Z_OHNE_WERT];
+        mask[i] = 0;
+      }
+      if (!std::isnan(x[i])) wert = true;
+      if ((regel & HANDEL_POSITIV) && !(std::isfinite(x[i]) && x[i] > 0)) mask[i] = 0;
+    }
+  }
   if (ppy != nullptr) {
     *ppy = NAN;
     if (day != nullptr) {
@@ -172,13 +222,40 @@ static void trading_mask(const double* x, int64_t m, const int32_t* filled, cons
   }
 }
 
+// Gemeinsame Handelstage von k Spalten (seit 1.6.7): eine Zeile zaehlt, wenn sie fuer jede Spalte ein Handelstag nach
+// trading_mask(mode, regel) ist; ohne Spalte (k = 0) alle Zeilen. X: m x k Werte spaltenweise (nullptr nur bei
+// MASK_FILLED/MASK_ALL ohne regel); filled: m x k (0/1) spaltenweise, Spalte j nur gelesen, wenn hat[j] != 0 (hat
+// nullptr: keine Spalte hat filled); day: m Tagesnummern oder nullptr. MASK_FILLED: eine Spalte ohne filled zaehlt in
+// allen Zeilen (Modus "nur filled"); MASK_VEKTOR ist nicht erlaubt. mask: m Werte 0/1.
+static void trading_mask_gemeinsam(const double* X, int64_t m, int64_t k, const int32_t* filled, const int32_t* hat,
+                                   const double* day, int mode, int regel, int32_t* mask) {
+  if (mode <= MASK_VEKTOR || mode > MASK_ALL) SIMLEV_FAIL("interner Fehler: indicator: Modus der Handelstage %d", mode);
+  if (m < 0 || k < 0 || (mask == nullptr && m > 0)) SIMLEV_FAIL("interner Fehler: indicator: Mehrspaltenmaske");
+  if (X == nullptr && m > 0 && k > 0 && (regel != 0 || (mode != MASK_FILLED && mode != MASK_ALL)))
+    SIMLEV_FAIL("interner Fehler: indicator: Werte fehlen");
+  if (hat != nullptr && filled == nullptr && m > 0)
+    for (int64_t j = 0; j < k; ++j)
+      if (hat[j]) SIMLEV_FAIL("interner Fehler: indicator: filled fehlt");
+  for (int64_t i = 0; i < m; ++i) mask[i] = 1;
+  std::vector<int32_t> mj((std::size_t) m);
+  int64_t cnt[Z_N];
+  for (int64_t j = 0; j < k; ++j) {
+    const int32_t* fj = (hat != nullptr && hat[j]) ? filled + j * m : nullptr;
+    const int mo = (mode == MASK_FILLED && fj == nullptr) ? MASK_ALL : mode;
+    if (mo == MASK_ALL && regel == 0) continue;           // alle Zeilen
+    trading_mask(X == nullptr ? nullptr : X + j * m, m, fj, day, mo, regel, mj.data(), cnt, nullptr);
+    for (int64_t i = 0; i < m; ++i)
+      if (!mj[(std::size_t) i]) mask[i] = 0;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Aufruf einer Methode
 // ---------------------------------------------------------------------------
 
 struct Call {
   int fam, method;
-  const double* X; int64_t m; int k;        // m x k Eingabespalten, spaltenweise (Skizze §3.2, A5)
+  const double* X; int64_t m; int k;        // m x k Eingabespalten, spaltenweise (A5)
   const int32_t* trading;                   // m x k Masken 0/1 (je Spalte) oder nullptr (alle Zeilen)
   const double* day;                        // m Tagesnummern oder nullptr (fuer ppy)
   const double* par; int n_par;             // Parameterfeld, NaN = nicht gesetzt
@@ -194,7 +271,7 @@ static const ind_meth* finde(int fam, int method) {
   return nullptr;
 }
 
-// Parameter pruefen und Standards einsetzen (Skizze §3.2 Schritt 1); p hat n_par Plaetze
+// Parameter pruefen und Standards einsetzen ( Schritt 1); p hat n_par Plaetze
 static void parameter(const ind_meth* M, const double* par, double* p) {
   for (int i = 0; i < M->n_par; ++i) {
     const ind_arg& a = M->args[i];
@@ -307,7 +384,7 @@ static int64_t anlauf(const ind_meth* M, const double* p) {
   }
 }
 
-// laufende Groesse (Skizze §2.4 Ausnahme): Merkmal der Methode oder cumulative = TRUE (seit 1.6.6)
+// laufende Groesse ( Ausnahme): Merkmal der Methode oder cumulative = TRUE (seit 1.6.6)
 static bool ist_laufend(const ind_meth* M, const double* p) {
   // seit 1.6.6: indicator_drawdown nur ohne window (laufendes Hoch; max und ulcer nie laufend,
   // seit 1.6.6 ohne den Schalter DD_HOCH_LAUFEND)
@@ -355,7 +432,7 @@ static void abschnitt(const ind_meth* M, const double* p, const double* x, int64
     const int64_t n = (int64_t) p[IND_REGRESSION_P_N];
     if (mit_log(M, p)) {
       std::vector<double> lx((std::size_t) (len * k));
-      for (int64_t i = 0; i < len * k; ++i) lx[(std::size_t) i] = std::log(x[i]);
+      for (int64_t i = 0; i < len * k; ++i) lx[(std::size_t) i] = sl_log(x[i]);
       ind_regression(M->method, lx.data(), k > 1 ? lx.data() + len : nullptr, len, n, p[IND_REGRESSION_P_PPY], out);
     } else {
       ind_regression(M->method, x, k > 1 ? x + len : nullptr, len, n, p[IND_REGRESSION_P_PPY], out);
@@ -412,7 +489,7 @@ static void abschnitt(const ind_meth* M, const double* p, const double* x, int64
   // seit 1.6.6: Momentum (indicator_mom.h), Volatilitaet, Baender, Stopps (indicator_vol.h)
   case IND_FAM_DISTANCE: case IND_FAM_MACD: case IND_FAM_TRIX: case IND_FAM_ROC: case IND_FAM_RSI:
   case IND_FAM_STOCHASTIC: case IND_FAM_CONNORS_RSI: case IND_FAM_TSI: case IND_FAM_CCI: case IND_FAM_SCHAFF:
-    if (ind_mom_abschnitt(M, p, x, len, out)) return;
+    if (ind_mom_abschnitt(M, p, x, len, out, flach)) return;
     break;
   case IND_FAM_VOLATILITY: case IND_FAM_ATR: case IND_FAM_BANDS: case IND_FAM_STOP:
     if (ind_vol_abschnitt(M, p, x, len, out)) return;
@@ -429,7 +506,7 @@ static void abschnitt(const ind_meth* M, const double* p, const double* x, int64
 }
 
 // Laufende Groesse ueber alle T Handelstage: fin[t] = 1, wenn alle k Werte endlich sind; Zeilen ohne endliche Werte NA,
-// der Zustand laeuft weiter (Skizze §2.4 Ausnahme)
+// der Zustand laeuft weiter ( Ausnahme)
 static void laufend(const ind_meth* M, const double* p, const double* x, const int32_t* fin, int64_t T, double* out) {
   if (M->fam == IND_FAM_ROLLING) {             // cumulative = TRUE (sum, mean, min, max; seit 1.6.6)
     const int st = M->method == IND_ROLLING_SUM ? 1 : M->method == IND_ROLLING_MEAN ? 2 :
@@ -499,7 +576,7 @@ static void run(const Call& c) {
     for (int j = 0; j < k && f; ++j) f = std::isfinite(xt[t + (int64_t) j * T]);
     fin[(std::size_t) t] = f;
   }
-  // ppy (Skizze §2.3): nur fuer Methoden mit Argument ppy, wenn nicht gesetzt
+  // ppy: nur fuer Methoden mit Argument ppy, wenn nicht gesetzt
   double ppy = NAN;
   if (M->ppy_platz >= 0) {
     ppy = p[(std::size_t) M->ppy_platz];
@@ -585,5 +662,8 @@ static void run(const Call& c) {
 
 }  // namespace ind
 }  // namespace simlev
+
+// seit 1.6.7: Volatilitaet von signal_volatility und der Rotation (nutzt run und roll_cov_core)
+#include "indicator_signal.h"
 
 #endif

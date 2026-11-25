@@ -60,6 +60,10 @@ Exzess) der Renditen, geschaetzt als Mittel von \eqn{z^3} bzw. \eqn{z^4} mit
 den Populationsmomenten ist gering). Eingabe ist ein Renditevektor oder eine fertige
 Simulation bzw. Kursreihe.
 }
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Reihe mit Standardabweichung hoechstens 1e-10 je Periode gilt wie bei den uebrigen Sharpe-Funktionen als ohne
+Schwankung (Abbruch; bis 1.6.6 nur bei lauter gleichen Werten).
+}
 \examples{
 set.seed(1)
 r <- rnorm(520, 0.002, 0.02)          # 10 Jahre Wochenrenditen

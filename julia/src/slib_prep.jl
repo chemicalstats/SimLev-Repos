@@ -1,9 +1,9 @@
 # julia/src/slib_prep.jl – Kerne für Wirtsfunktionen (seit 1.6.0; core/slc_prep.h) und Brent fmin (core/slc_opt_fmin.cpp)
 #
 # Teil des Moduls SLib (eingebunden in slib.jl): Kalenderauffüllung (cal_index, cal_fill_real; sim_phases.jl),
-# Momentum-Scores (mom_score; tactical.jl), Pfadaufbau im Bootstrap (boot_path; bootstrap.jl), t-Copula (tcop_fit,
-# tcop_nu; dependence.jl, scenarios.jl) und Brent fmin als Frage/Antwort (fmin_init!, fmin_ask!, fmin_tell!;
-# r/stats_optim.jl). Gegenstücke: r/src/prep_r.cpp, python/src/_ext_slc_prep.cpp. Die Aufrufer prüfen die Eingaben
+# Momentum-Scores (mom_score; tactical.jl), Pfadaufbau im Bootstrap (boot_path; bootstrap.jl) und Brent fmin als
+# Frage/Antwort (fmin_init!, fmin_ask!, fmin_tell!; r/stats_optim.jl). Die t-Copula rechnen seit 1.6.7 cop_fit
+# (slib_cop.jl) und scen_cop_fit (slib_dep.jl). Gegenstücke: r/src/prep_r.cpp, python/src/_ext_slc_prep.cpp. Die Aufrufer prüfen die Eingaben
 # und bauen die Ergebnisobjekte.
 
 "Zeile (0-basiert, -1 = keine) je Kalendertag d0, d0 + 1, …, d0 + nd - 1 (`sl_cal_index`)."
@@ -79,7 +79,7 @@ function mom_score2(d::Vector{Float64}, lb::Vector{Cint}, X::Matrix{Float64}, w1
     return S
 end
 
-"Hebelprodukt für `sl_boot_path` (Aufbau wie `sl_letf` in core/slc_prep.h)."
+"Hebelprodukt für `sl_boot_path` (Aufbau wie `sl_letf` in core/slc_prep.h; `days_col` -2: Kalendertage der gezogenen Zeile aus `tage`, seit 1.6.7)."
 struct Letf
     base::Cint
     L::Float64
@@ -105,7 +105,8 @@ end
 """Bootstrap-Pfad (`sl_boot_path`): ret n_out × k, idx 1-basiert, aux/aux_ratio n_aux × na oder `nothing`;
 Ergebnis `(P, lv)` (lv `nothing` ohne aux_ratio) oder `nothing` (ungültiger Pfad)."""
 function boot_path(ret::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio, aux_start, level::Vector{Cint},
-                   letf::Vector{Letf}, start::Float64)
+                   letf::Vector{Letf}, start::Float64,
+                   tage::Union{Nothing,Vector{Float64}} = nothing)
     n_out, k = size(ret)
     na = aux === nothing ? 0 : size(aux, 2)
     n_aux = aux === nothing ? 0 : size(aux, 1)
@@ -117,10 +118,11 @@ function boot_path(ret::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio, aux
     cx = _ctx()
     s = ccall((:sl_boot_path, LIBSLC), Cint,
               (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Ptr{Int64}, Int64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-               Ptr{Cint}, Cint, Ptr{Letf}, Float64, Ptr{Float64}, Ptr{Float64}),
+               Ptr{Cint}, Cint, Ptr{Letf}, Int64, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}),
               cx, n_out, Cint(k), ret, idx, n_aux, Cint(na), aux === nothing ? C_NULL : aux,
               lv === nothing ? C_NULL : aux_ratio, aux_start === nothing || na == 0 ? C_NULL : aux_start,
-              na == 0 ? C_NULL : level, Cint(nL), nL == 0 ? C_NULL : letf, start, P, lv === nothing ? C_NULL : lv)
+              na == 0 ? C_NULL : level, Cint(nL), nL == 0 ? C_NULL : letf,
+              tage === nothing ? 0 : length(tage), tage === nothing ? C_NULL : tage, start, P, lv === nothing ? C_NULL : lv)
     _finish(cx, s < 0 ? -s : Cint(0))
     return s == 1 ? (P, lv) : nothing
 end
@@ -128,7 +130,8 @@ end
 """Bootstrap-Pfad aus Zeilen der Quelle (`sl_boot_path_src`, seit 1.6.3): wie `boot_path(src[idx, :], idx, …)`,
 ohne die Zeilenkopie; `src` n_src × k spaltenweise, `idx` 1-basiert (1 … n_src)."""
 function boot_path_src(src::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio, aux_start, level::Vector{Cint},
-                       letf::Vector{Letf}, start::Float64)
+                       letf::Vector{Letf}, start::Float64,
+                   tage::Union{Nothing,Vector{Float64}} = nothing)
     n_src, k = size(src); n_out = length(idx)
     na = aux === nothing ? 0 : size(aux, 2)
     n_aux = aux === nothing ? 0 : size(aux, 1)
@@ -139,38 +142,13 @@ function boot_path_src(src::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio,
     cx = _ctx()
     s = ccall((:sl_boot_path_src, LIBSLC), Cint,
               (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Int64, Int64, Int64, Ptr{Int64}, Int64, Cint, Ptr{Float64},
-               Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Cint, Ptr{Letf}, Float64, Ptr{Float64}, Ptr{Float64}),
+               Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Cint, Ptr{Letf}, Int64, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}),
               cx, n_out, Cint(k), src, n_src, 1, n_src, idx, n_aux, Cint(na), aux === nothing ? C_NULL : aux,
               lv === nothing ? C_NULL : aux_ratio, aux_start === nothing || na == 0 ? C_NULL : aux_start,
-              na == 0 ? C_NULL : level, Cint(nL), nL == 0 ? C_NULL : letf, start, P, lv === nothing ? C_NULL : lv)
+              na == 0 ? C_NULL : level, Cint(nL), nL == 0 ? C_NULL : letf,
+              tage === nothing ? 0 : length(tage), tage === nothing ? C_NULL : tage, start, P, lv === nothing ? C_NULL : lv)
     _finish(cx, s < 0 ? -s : Cint(0))
     return s == 1 ? (P, lv) : nothing
-end
-
-"t-Copula per Profil-Likelihood (`sl_tcop_fit`): `[atanh rho, nu, -loglik]` oder `nothing` (dann wie bisher)."
-function tcop_fit(u::Vector{Float64}, v::Vector{Float64})
-    length(u) == length(v) && !isempty(u) || return nothing
-    best = Vector{Float64}(undef, 3); flag = Ref{Cint}(0)
-    cx = _ctx_intr()   # seit 1.6.5: Strg-C schon während der Schätzung
-    s = ccall((:sl_tcop_fit, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Cint}),
-              cx, length(u), u, v, Cint(nthreads()), best, flag)
-    ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
-    _throw_intr(s)
-    return s == 0 && flag[] == 0 ? best : nothing
-end
-
-"nu der t-Copula von scenario_copula (`sl_tcop_nu`) oder `nothing` (dann wie bisher)."
-function tcop_nu(U::Matrix{Float64}, Ri::Matrix{Float64}, ldR::Float64, lower::Float64, upper::Float64, tol::Float64)
-    k = size(U, 2)
-    size(Ri) == (k, k) && k >= 1 || return nothing
-    nu = Ref{Float64}(0.0); flag = Ref{Cint}(0)
-    cx = _ctx_intr()   # seit 1.6.5: Strg-C schon während der Schätzung
-    s = ccall((:sl_tcop_nu, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Ptr{Float64}, Float64, Float64, Float64, Float64, Cint, Ptr{Float64}, Ptr{Cint}),
-              cx, size(U, 1), Cint(k), U, Ri, ldR, lower, upper, tol, Cint(nthreads()), nu, flag)
-    ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
-    _throw_intr(s)
-    return s == 0 && flag[] == 0 ? nu[] : nothing
 end
 
 # Brent fmin als Frage/Antwort (Arbeitsfeld mit SL_FMIN_WS = 24 Werten; seit 1.6.4 geprüft)

@@ -165,11 +165,21 @@ function _prep_run(P, data)
         (isfinite(lo) && isfinite(hi) && lo >= 1e-100 && hi <= 1e100) || return nothing
         cols[a] = (k, v)
     end
+    # seit 1.6.7: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als true/false wie dort
     for (c, kind) in P.sig
         k, v = _prep_col(shp, c)
+        if k == :numeric
+            all(x -> x == 0 || x == 1, v) || return nothing
+            k, v = :logical, Vector{Union{Missing,Bool}}([x == 1 for x in v])
+        elseif k == :logical
+            any(x -> x === missing, v) && return nothing
+        end
         k == kind || return nothing
-        k == :numeric && !all(x -> isnan(x) || x == 0 || x == 1, v) && return nothing
         cols[c] = (k, v)
+    end
+    # seit 1.6.7: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
+    if length(dd) > 1 && !all(_sim_handel_auto([cols[a][2] for a in P.price], dd))
+        return nothing
     end
     if P.src !== nothing   # wie _sim_prepare_data: Spalten auf das Kalenderraster
         src = Int[s + 1 for s in P.src]

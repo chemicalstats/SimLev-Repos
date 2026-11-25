@@ -96,6 +96,10 @@ v <- list(view_mean("aktien", -0.2), view_prob("aktien < -2", 0.15, ">="),
           view_vol("anleihen", 0.8))
 ep <- scenario_entropy_pooling(X, c("aktien", "anleihen"), v)
 ep$summary
+# Korrelation und Rangfolge (seit 1.6.5)
+ep2 <- scenario_entropy_pooling(X, c("aktien", "anleihen"),
+  list(view_cor("aktien", "anleihen", -0.3), view_rank(c("anleihen", "aktien"))))
+ep2$summary
 }
 \seealso{
 \code{\link[=scenario_entropy_pooling]{scenario_entropy_pooling()}}, \code{\link[=scenario_risk]{scenario_risk()}}.

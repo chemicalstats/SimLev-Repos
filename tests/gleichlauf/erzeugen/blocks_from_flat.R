@@ -17,7 +17,7 @@
               "base_rate_flex", "base_rate_data", "funds_fee", "bonus_fee", "split_mode", "split_thresh", "event_col",
               "event_mode", "event_weight", "church_tax", "order_fee", "dca_fee", "harvest_mode", "harvest_day",
               "harvest_loss_pot", "taxable_income", "tax_tariff")
-.FB_KEEP <- c("data", "strategy", "start_value", "risk_free", "fractions", "liquidate", "details")
+.FB_KEEP <- c("data", "strategy", "start_value", "risk_free", "fractions", "liquidate", "details", "cash_rate")
 
 flatblock <- function(ctor, args = list()) structure(list(ctor = ctor, args = args), class = "flatblock")
 

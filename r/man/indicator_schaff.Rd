@@ -23,8 +23,7 @@ Wie \code{\link{indicator_ma}}: Vektor gleicher Länge (\code{NA} im Anlauf und 
 }
 \details{
 MACD = EMA_fast − EMA_slow; Frac1 = 100 (MACD − min) / (max − min) über \code{cycle} Werte, bei Spanne 0 der Vorwert
-(Start 0; Schaff); PF = PF + f (Frac1 − PF), Start mit dem ersten Frac1; dieselbe Stufe auf PF ergibt den STC
-(Formelblatt §1.15). Die exponentiellen Mittel starten wie alle der Bibliothek mit dem Mittel der ersten Werte (wie
+(Start 0; Schaff); PF = PF + f (Frac1 − PF), Start mit dem ersten Frac1; dieselbe Stufe auf PF ergibt den STC. Die exponentiellen Mittel starten wie alle der Bibliothek mit dem Mittel der ersten Werte (wie
 TA-Lib; Schaffs EasyLanguage-Code startet mit dem ersten Kurs); der Unterschied klingt ab. Erster Wert in Zeile
 \code{slow + 2 (cycle − 1)} eines Abschnitts.
 
@@ -32,7 +31,7 @@ TA-Lib; Schaffs EasyLanguage-Code startet mit dem ersten Kurs); der Unterschied 
 % indikatoren.tsv: Beginn indicator_schaff
 \tabular{llllll}{
   \strong{Methode} \tab \strong{fast} \tab \strong{slow} \tab \strong{cycle} \tab \strong{factor} \tab \strong{Quelle} \cr
-  "schaff" \tab 23 (Erfinder) \tab 50 (Erfinder) \tab 10 (Erfinder) \tab 0.5 (Erfinder) \tab Schaff 2008 (Formelblatt §1.15) \cr
+  "schaff" \tab 23 (Erfinder) \tab 50 (Erfinder) \tab 10 (Erfinder) \tab 0.5 (Erfinder) \tab Schaff 2008 \cr
 }
 Bereiche: fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; cycle: ganze Zahl ≥ 1; factor: Zahl > 0 und ≤ 1.
 % indikatoren.tsv: Ende indicator_schaff

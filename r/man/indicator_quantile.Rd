@@ -3,7 +3,7 @@
 \encoding{UTF-8}
 \title{Rollierende Ordnungsstatistik (Indikatorbibliothek)}
 \description{
-Gleitender Median, gleitendes Quantil, MAD (mittlere absolute Abweichung vom Median) und Perzentilrang über ein
+Gleitender Median, gleitendes Quantil, MAD (Median der absoluten Abweichungen vom Median) und Perzentilrang über ein
 Fenster aus Handelstagen, für Vektoren und Tabellen mit Datumsspalte. Teil der Indikatorbibliothek (Familie
 \code{indicator_*}, seit 1.6.6).
 }

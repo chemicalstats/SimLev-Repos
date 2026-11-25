@@ -43,8 +43,13 @@ Periodenende + \code{lag}.
 \description{
 Ordnet jedem Tag den Zustand bzw. die Wahrscheinlichkeit zu, die zum Ende
 der letzten abgeschlossenen Periode (plus \code{lag} Tage) bekannt war.
-Mit \code{type = "filtered"} (Standard) enthaelt das Ergebnis keine
-Zukunftsinformation und kann als Signal oder Bedingung dienen.
+Mit \code{type = "filtered"} (Standard) nutzt jeder Wert nur Renditen bis
+zum jeweiligen Periodenende. Die Parameter des Modells (Mittelwerte,
+Kovarianzen, Uebergangsmatrix) schaetzt \code{\link[=regime_hmm]{regime_hmm()}} aber aus der ganzen
+Historie: frei von Zukunftsinformation ist das Ergebnis nur fuer Tage nach
+dem Ende der Schaetzdaten (fuer einen Backtest das Modell auf einem
+frueheren Abschnitt schaetzen). Bis 1.6.6 versprach die Hilfe das ohne
+Einschraenkung.
 }
 \examples{
 set.seed(1); n <- 8 * 365

@@ -8,8 +8,8 @@
  *             (Argumente, NA-Kennung, Rückgabe). R selbst behält seine Grundfunktionen; nach r/src/ gehen seit 1.6.4
  *             nur diese Datei, slc_rbase_cov.cpp, slc_rbase_smooth.cpp und slc_rbase_clust.cpp (Statistikwege
  *             von R, r/R/slc_stats.R; core/sync.py); keine geht in slc.h.
- * NA:         R's NA_real_ ist das NaN mit Nutzlast 1954 (0x7FF00000000007A2), R's NaN das ruhige
- *             0x7FF8000000000000. Die Kerne unterscheiden beide wie R.
+ * NA:         ein Zustand "fehlend" (x != x): die Kerne unterscheiden nicht zwischen NA und NaN (bis 1.6.6 wie R
+ *             über die Nutzlast 1954).
  * Herkunft:           übersetzt aus R 4.3.3 über die Port-Funktionen python/simlev/_r/ und julia/src/r/ bis 1.5.2;
  *                     Einzelheiten in den Köpfen der .cpp-Dateien
  * Rechte:             The R Core Team, teils Robert Gentleman und Ross Ihaka, The R Foundation (laut Kopf der
@@ -33,23 +33,10 @@
 extern "C" {
 #endif
 
-/* ── NA-Hilfen der rbase-Dateien (seit 1.6.3 hier; vorher je Datei eine Kopie; slc_rbase.cpp, das auch nach
- * r/src/ geht, behält seine eigenen): Bits als double, R's ISNA (NaN mit Nutzlast 1954), NA_real_, R_NaN ── */
-static inline double slr_bits_d(uint64_t u)
-{
-    double d;
-    memcpy(&d, &u, sizeof d);
-    return d;
-}
-static inline int slr_is_na(double x)
-{
-    uint64_t u;
-    if (!isnan(x)) return 0;
-    memcpy(&u, &x, sizeof u);
-    return (u & UINT64_C(0xFFFFFFFF)) == 1954;
-}
-#define SLR_NA  slr_bits_d(UINT64_C(0x7FF00000000007A2))
-#define SLR_NAN slr_bits_d(UINT64_C(0x7FF8000000000000))
+/* ── fehlender Wert der rbase-Dateien (sl_na, slc.h; im Inneren zählt nur x != x; bis 1.6.6 hier R's ISNA, NA_real_
+ * und R_NaN als eigene Bitmuster) ── */
+#define SLR_NA  sl_na()
+#define SLR_NAN sl_na()
 
 /* ── slc_rbase_clust.cpp: dist, hclust ──────────────────────────────────────
  * sl_r_dist: Zeilenabstände der nr × nc-Matrix x (spaltenweise); method 1 euclidean, 2 maximum, 3 manhattan,
@@ -58,10 +45,14 @@ static inline int slr_is_na(double x)
  * 7 centroid, 8 ward.D2; membr n Gewichte, diss n(n-1)/2 Abstände (nicht verändert); merge (n-1) × 2
  * spaltenweise, height n-1, order n. Rückgabe 0, SL_EARG oder SL_ENOMEM. */
 void sl_r_dist(int64_t nr, int64_t nc, const double *x, int method, double p, double *out, int *warn) SL_NOTHROW;
+/* Ein Abstand wie sl_r_dist zwischen den Zeilen i1 und i2 (0-basiert; sl_r_dist rechnet je Paar mit i1 > i2), seit
+ * 1.6.7 für Rechnungen ohne die volle Abstandsmatrix (param_plateau, Nachbarn der Zufallssuche) */
+double sl_r_dist1(int64_t nr, int64_t nc, const double *x, int64_t i1, int64_t i2, int method, double p,
+                  int *warn) SL_NOTHROW;
 int  sl_r_hclust(int64_t n, int iopt, const double *membr, const double *diss, int64_t *merge, double *height,
                  int64_t *order) SL_NOTHROW;
 
-/* ── slc_rbase_vec.cpp: .bincode, seq.int(length.out), median ─────────────────
+/* ── slc_rbase_vec.cpp: .bincode, seq.int(length.out), median; seit 1.6.7 seq.default, cut mit Intervallzahl ──
  * sl_r_bincode: Intervallnummer (1-basiert, double) der x in nb aufsteigenden Grenzen b, sonst NA.
  * sl_r_seq_len: seq.int(from, to, length.out = n) nach out (n Werte).
  * sl_r_median: median(x, na.rm); isint: ganzzahlige Eingabe (Mittel wie mean für ganze Zahlen). Rückgabe 0 (*res),
@@ -70,6 +61,25 @@ void sl_r_bincode(int64_t n, const double *x, int64_t nb, const double *b, int r
                   double *out) SL_NOTHROW;
 void sl_r_seq_len(double from, double to, int64_t n, double *out) SL_NOTHROW;
 int  sl_r_median(int64_t n, const double *x, int narm, int isint, double *res) SL_NOTHROW;
+/* seit 1.6.7: seq.default und cut mit Intervallzahl. Rückgabecodes SL_SEQ_* bzw. SL_CUT_* (Texte von R in den
+ * Sprachen: NA/NaN argument; result would be too long a vector; invalid '(to - from)/by'; wrong sign in 'by' argument;
+ * 'by' argument is much too small; missing value where TRUE/FALSE needed; 'from' bzw. 'to' must be a finite number;
+ * 'breaks' are not unique).
+ * sl_r_seq_colon: from:to; out NULL: nur *n.
+ * sl_r_seq_out: seq.default(from, to, length.out = n), from und to endlich (prüft der Aufrufer).
+ * sl_r_seq_by: seq.default(from, to, by) für Doubles; out NULL: nur *n.
+ * sl_r_cut_n: cut(x, nb - 1) mit nb = as.integer(breaks + 1) >= 3: Grenzen br (nb), code (n; NULL = keine) wie
+ * .bincode(right, include_lowest); *leer = 1: kein Wert ohne NA (R warnt dann zweimal vor dem Fehler). */
+enum { SL_SEQ_OK = 0, SL_SEQ_NA = 1, SL_SEQ_LANG = 2, SL_SEQ_UNGUELTIG = 3, SL_SEQ_VORZEICHEN = 4, SL_SEQ_KLEIN = 5 };
+enum { SL_CUT_OK = 0, SL_CUT_BEDINGUNG = 1, SL_CUT_FROM = 2, SL_CUT_TO = 3, SL_CUT_DOPPELT = 4 };
+int  sl_r_seq_colon(double from, double to, int64_t *n, double *out) SL_NOTHROW;
+void sl_r_seq_out(double from, double to, int64_t n, double *out) SL_NOTHROW;
+int  sl_r_seq_by(double from, double to, double by, int64_t *n, double *out) SL_NOTHROW;
+int  sl_r_cut_n(int64_t n, const double *x, int64_t nb, int right, int include_lowest, double *br, double *code,
+                int *leer) SL_NOTHROW;
+/* sl_r_combn (seit 1.6.7): utils::combn(n, k) als k x C (spaltenweise, 1-basiert, lexikographisch) nach out; out
+ * NULL: nur zählen. Rückgabe C, -1 über .Machine$integer.max (R: Warnung und Fehler), 0 bei k > n. */
+int64_t sl_r_combn(int n, int k, int32_t *out) SL_NOTHROW;
 
 /* ── slc_rbase_cor.cpp: cor/cov mit Rängen, cov2cor, scale ───────────────────
  * sl_r_cor: x n × ncx, y n × ncy oder NULL (spaltenweise); xmat/ymat: Eingabe ist eine Matrix (Rang einer Zeile = 1);
@@ -106,7 +116,8 @@ int sl_r_ecdf(int64_t n, const double *x, double *vals, double *y, int64_t *nv) 
 /* ── slc_rbase_fmt.cpp: round/signif, formatReal, encodeReal, as.character, str_signif, sprintf ─────────────
  * Texte als ein Puffer *out (UTF-8, Bytes) mit n + 1 Grenzen *off (malloc, freigeben mit sl_r_free).
  * sl_r_fround, sl_r_fprec, sl_r_round_vec: seit 1.6.3 in slc_rbase.cpp (Deklaration in slc_rbase.h).
- * sl_r_format_real: (w, d, e) wie formatReal für digits, nsmall, scipen; na: Maske der NA (NULL: Nutzlast 1954).
+ * sl_r_format_real: (w, d, e) wie formatReal für digits, nsmall, scipen; na: ohne Wirkung (jeder fehlende Wert gilt
+ * als NA; bis 1.6.6 Maske der NA, NULL: Nutzlast 1954).
  * sl_r_encode_real: encodeReal0 je Wert (NA als nastr, rechtsbündig in w), drop0: Endnullen entfernen, dec: Dezimalzeichen.
  * sl_r_as_character_real: as.character je Wert (15 Stellen, ohne Endnullen; NA als "NA").
  * sl_r_str_signif: formatC (str_signif) mit width, digits, format ("d", "f", "e", "E", "g", "G", "fg"), flag; istrlen je

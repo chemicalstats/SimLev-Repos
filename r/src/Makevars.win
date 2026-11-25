@@ -14,6 +14,32 @@ indicator_core.o: indicator_core.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c indicator_core.cpp -o indicator_core.o
 cop_r.o: cop_r.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c cop_r.cpp -o cop_r.o
+kal_r.o: kal_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c kal_r.cpp -o kal_r.o
+sig_r.o: sig_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c sig_r.cpp -o sig_r.o
+idx_r.o: idx_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c idx_r.cpp -o idx_r.o
+pf_r.o: pf_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c pf_r.cpp -o pf_r.o
+bst_r.o: bst_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c bst_r.cpp -o bst_r.o
+chk_r.o: chk_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c chk_r.cpp -o chk_r.o
+wd_r.o: wd_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c wd_r.cpp -o wd_r.o
+ana_r.o: ana_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c ana_r.cpp -o ana_r.o
+dep_r.o: dep_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c dep_r.cpp -o dep_r.o
+ret_r.o: ret_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c ret_r.cpp -o ret_r.o
+ps_r.o: ps_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c ps_r.cpp -o ps_r.o
+da_r.o: da_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c da_r.cpp -o da_r.o
+tac_r.o: tac_r.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c tac_r.cpp -o tac_r.o
 init.o: init.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c init.cpp -o init.o
 prep_r.o: prep_r.cpp
@@ -38,6 +64,34 @@ slc_garch.o: slc_garch.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_garch.cpp -o slc_garch.o
 slc_gpd.o: slc_gpd.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_gpd.cpp -o slc_gpd.o
+slc_kal.o: slc_kal.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kal.cpp -o slc_kal.o
+slc_sig.o: slc_sig.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_sig.cpp -o slc_sig.o
+slc_idx.o: slc_idx.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_idx.cpp -o slc_idx.o
+slc_pf.o: slc_pf.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_pf.cpp -o slc_pf.o
+slc_bst.o: slc_bst.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_bst.cpp -o slc_bst.o
+slc_chk.o: slc_chk.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_chk.cpp -o slc_chk.o
+slc_wd.o: slc_wd.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_wd.cpp -o slc_wd.o
+slc_ana.o: slc_ana.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ana.cpp -o slc_ana.o
+slc_dep.o: slc_dep.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_dep.cpp -o slc_dep.o
+slc_scen.o: slc_scen.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_scen.cpp -o slc_scen.o
+slc_ret.o: slc_ret.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ret.cpp -o slc_ret.o
+slc_ps.o: slc_ps.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_ps.cpp -o slc_ps.o
+slc_da.o: slc_da.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_da.cpp -o slc_da.o
+slc_tac.o: slc_tac.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_tac.cpp -o slc_tac.o
 slc_kde.o: slc_kde.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_kde.cpp -o slc_kde.o
 slc_linalg.o: slc_linalg.cpp
@@ -76,10 +130,18 @@ slc_rbase_cov.o: slc_rbase_cov.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_cov.cpp -o slc_rbase_cov.o
 slc_rbase_smooth.o: slc_rbase_smooth.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_smooth.cpp -o slc_rbase_smooth.o
+slc_rbase_sort.o: slc_rbase_sort.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_sort.cpp -o slc_rbase_sort.o
+slc_rbase_vec.o: slc_rbase_vec.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_vec.cpp -o slc_rbase_vec.o
+slc_rbase_cor.o: slc_rbase_cor.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rbase_cor.cpp -o slc_rbase_cor.o
 slc_rng.o: slc_rng.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_rng.cpp -o slc_rng.o
 slc_sample.o: slc_sample.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_sample.cpp -o slc_sample.o
+slc_elem.o: slc_elem.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_elem.cpp -o slc_elem.o
 slc_special.o: slc_special.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_special.cpp -o slc_special.o
 slc_spline.o: slc_spline.cpp

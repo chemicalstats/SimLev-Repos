@@ -70,7 +70,9 @@ gewaehlten Frequenz. \code{NULL} (Standard) = Anzahl Perioden je Jahr
 mindestens 100 Perioden; Fehler werden als Meldung ausgegeben).}
 
 \item{copulas}{Logisch: Copula-Fits mit \code{\link[=copula_fit]{copula_fit()}} je Paar (und je
-Regime ab 40 Perioden).}
+Regime ab 40 Perioden). Die Anpassungen bestimmen die Laufzeit: sie wachsen
+mit Paaren mal Regimen (20 Anlagen = 190 Paare; in einer Messung mit 1043
+Wochen rund 93 \% der Rechenzeit); \code{copulas = FALSE} spart sie.}
 
 \item{B}{Anzahl Bootstrap-Wiederholungen fuer die Regime-Vergleiche
 (ganze Zahl, Standard 499; 0 = aus). Seit 1.6.4 hoechstens 10^8.}
@@ -140,7 +142,17 @@ Volatilitaet der Log-Renditen als Anteil), \code{pearson},
 \item{differences}{data.frame (oder \code{NULL}): oberstes minus
 unterstes Regime je Paar und Zustandsvariable, \code{diff_pearson},
 \code{diff_spearman} mit 95-\%-Bootstrap-Intervall
-(\code{lo_}, \code{hi_}) und zweiseitigem p-Wert (\code{p_}).}
+(\code{lo_}, \code{hi_}; Perzentil-Intervall, eine Naeherung, die
+die wahre Differenz etwas haeufiger als in 5 \% der Faelle verfehlt),
+zweiseitigem p-Wert (\code{p_}) und seit 1.7.0 \code{n_boot} (Zahl der
+gueltigen Wiederholungen: in einer Ziehung kann ein Regime weniger als
+10 Perioden haben, dann zaehlt sie nicht). Seit 1.7.0 ist
+\eqn{p = \min(1, 2 (m + 1) / (n_{boot} + 1))} mit m der kleineren der
+Zahlen der Wiederholungen mit Differenz \eqn{\le 0} bzw. \eqn{\ge 0}
+(nie 0; kleinster Wert \eqn{2 / (n_{boot} + 1)}); bis 1.6.6 ohne den
+Zuschlag 1. Sind weniger als die Haelfte der B Wiederholungen gueltig
+oder fehlt der Schaetzwert, sind Intervall und p-Wert \code{NA}
+(ersteres mit Warnung).}
 }
 sowie \code{assets}, \code{conditions}, \code{frequency}, \code{ppy}
 (Perioden je Jahr, aus den Daten), \code{window}, \code{block},
@@ -170,6 +182,11 @@ fehlenden Renditen entfallen; bei \code{"day"} auch Zeilen, in denen alle
 Anlagen die Rendite 0 haben (z. B. Feiertage). Zustandsvariablen werden
 ebenfalls fortgeschrieben und gehen mit ihrem Wert am Ende der Vorperiode
 ein.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Reihe ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs oder
+Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab. Fenster der rollierenden Korrelation, in denen eine der
+beiden Reihen ohne Schwankung ist, ergeben NA mit einem Hinweis (bis 1.6.6 0).
 }
 \examples{
 \donttest{

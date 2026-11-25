@@ -117,8 +117,14 @@ Einheiten: \code{base}, \code{min_exposure}, \code{max_exposure},
 (0.8 = 80 \%), \code{upper} und \code{lower} Quantil-Wahrscheinlichkeiten
 (0 bis 1), \code{target} Prozent p. a. (10 = 10 \%). Die geschaetzte
 Volatilitaet und die Schwellen in \code{thresholds} sind Anteile p. a.
-(0.15 = 15 \%). Vor dem ersten Termin von \code{every} gilt der
+(0.15 = 15 \%). Termine und die Monatsenden der Schwellen sind seit 1.7.0 der letzte Handelstag der
+Periode bzw. des Monats, an dem eine der Risikoanlagen oder \code{safe} handelt (bis 1.6.6 die letzte
+Zeile). Vor dem ersten Termin von \code{every} gilt der
 Grundanteil \code{base}.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Risikoanlage ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs
+oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab; die sichere Anlage darf ohne Schwankung sein.
 }
 \examples{
 set.seed(1); n <- 365 * 12

@@ -21,15 +21,8 @@
 (`"53-06-19"`, `"-1-01-01"`, `"12345-01-01"`). Seit 1.6.4; bis 1.6.3 `Dates.format` mit
 vierstelligem, abgeschnittenem Jahr."""
 function _r_date_text(z::Integer)
-    z += 719468
-    era = fld(z, 146097)
-    doe = z - era * 146097
-    yoe = div(doe - div(doe, 1460) + div(doe, 36524) - div(doe, 146096), 365)
-    doy = doe - (365 * yoe + div(yoe, 4) - div(yoe, 100))
-    mp = div(5 * doy + 2, 153)
-    d = doy - div(153 * mp + 2, 5) + 1
-    m = mp < 10 ? mp + 3 : mp - 9
-    return string(yoe + era * 400 + (m <= 2)) * "-" * lpad(m, 2, '0') * "-" * lpad(d, 2, '0')
+    y, m, d = SimLev._rb_civil(z)   # seit 1.6.7 C-Kern sl_r_civil_from_days
+    return string(y) * "-" * lpad(m, 2, '0') * "-" * lpad(d, 2, '0')
 end
 
 "Wert als Text wie R's `as.character()` in `%s` (Zahlen 15 Stellen, Datum wie R ohne aufgefülltes Jahr)."

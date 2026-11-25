@@ -51,13 +51,19 @@ Dichtegrafik (Standard "cagr").}
 \code{print()} und \code{plot()}: das Objekt (unsichtbar).
 \code{summary()}: Objekt der Klasse \code{summary.SimLevBootstrapStudy}
 mit \code{distribution} (data.frame: strategy, metric, mean und
-Quantilspalten), \code{paired} (data.frame: strategy, metric,
-\code{p_better} = gewichteter Anteil der Pfade, auf denen die Strategie
-besser als der Benchmark ist (groesserer Wert; bei \code{max_drawdown},
-\code{avg_drawdown}, \code{dd_q50}, \code{dd_q90},
-\code{longest_drawdown} und \code{ulcer_index} kleinerer Wert), \code{se}, \code{diff_q05}, \code{diff_median}, \code{diff_q95}
-der Differenz Strategie minus Benchmark; \code{NULL} ohne Benchmark),
-\code{n_paths}, \code{method}, \code{benchmark} und \code{path_length}.
+Quantilspalten), \code{paired} (data.frame: strategy, metric, seit 1.7.0 \code{direction} ("higher",
+"lower" oder "neutral"), \code{p_better} = gewichteter Anteil der Pfade, auf denen die Strategie
+besser als der Benchmark ist: groesserer Wert bei "higher" (cagr, ttwror, final_value, sharpe,
+sortino, calmar, omega, mean), kleinerer Wert bei "lower" (max_drawdown, avg_drawdown, dd_q50,
+dd_q90, longest_drawdown, ulcer_index und seit 1.7.0 sd, lpm und taxes; bis 1.6.6 galt dort der
+groessere Wert als besser); bei "neutral" (Kennzahlen ohne feste Richtung wie skewness, kurtosis,
+hpm, trades und eigene Kennzahlen) der Anteil mit groesserem Wert, im Druck mit Stern. Dazu
+\code{se}, \code{diff_q05}, \code{diff_median}, \code{diff_q95} der Differenz Strategie minus
+Benchmark und seit 1.7.0 \code{p_lower}, \code{p_upper} (Wilson-Intervall 95 \% zu \code{p_better},
+wie bei \code{\link[=bootstrap_probability]{bootstrap_probability()}}); \code{NULL} ohne Benchmark),
+\code{n_paths}, \code{method}, \code{benchmark}, \code{path_length} und seit 1.7.0 \code{burn_in}
+(der Druck nennt die Pfadlaenge in Zeilen mit dem Vorlauf und zeigt mean, sd, lpm und hpm mit vier gueltigen
+Stellen).
 Kennzahlen behalten die Einheit aus \code{metrics} (bei
 \code{\link[=bootstrap_study_metrics]{bootstrap_study_metrics()}} z. B. CAGR als Anteil; die Ausgabe zeigt Prozent).
 Mit Sparplan ist \code{cagr} geldgewichtet (XIRR); die Ausgabe

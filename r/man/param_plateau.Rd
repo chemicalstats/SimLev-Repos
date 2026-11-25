@@ -4,7 +4,7 @@
 \alias{param_plateau}
 \title{Plateau-Wert: Zielgroesse ueber die Nachbarschaft eines Punkts}
 \usage{
-param_plateau(x, metric = x$objective, radius = 1L, k = 5L)
+param_plateau(x, metric = x$objective, radius = 1L, k = 5L, weighted = FALSE)
 }
 \arguments{
 \item{x}{\code{SimLevParamSearch} aus \code{\link[=param_search]{param_search()}} (gespeicherte
@@ -21,6 +21,16 @@ Seit 1.6.4 eine ganze Zahl >= 0.}
 \item{k}{Anzahl Nachbarn inklusive Punkt selbst (ganze Zahl, Standard 5);
 nur \code{method = "random"} und \code{"lhs"}.
 Seit 1.6.4 eine ganze Zahl >= 1.}
+
+\item{weighted}{Logisch (Standard \code{FALSE}; seit 1.7.0): gewichtetes
+  Plateau. Punkte mit weniger gueltigen Nachbarn (am Rand des Rasters, neben
+  fehlgeschlagenen Punkten) werden zum Mittel aller Punkte gezogen:
+  \eqn{m + \sqrt{valid / M}\,(\bar v - m)} mit \eqn{\bar v} = Mittel der
+  Nachbarschaft, \eqn{m} = Mittel der Kennzahl ueber alle Punkte und
+  \eqn{M} = groesste Zahl gueltiger Nachbarn. Unter reinem Rauschen hat das
+  Plateau dann fuer alle Punkte dieselbe Streuung, und Randpunkte werden
+  nicht oefter bestes Plateau als innere. Ist \eqn{m} nicht endlich, gilt das
+  ungewichtete Mittel.}
 }
 \value{
 data.frame je Punkt mit \code{id}, \code{value} (Kennzahl des
@@ -29,8 +39,9 @@ Nachbarschaft, fehlende Werte ignoriert), \code{plateau_min}
 (unguenstigster Wert der Nachbarschaft: bei der Zielgroesse je nach
 \code{x$maximize} das Minimum bzw. Maximum; bei anderen Kennzahlen das
 Maximum fuer \code{max_drawdown}, \code{avg_drawdown}, \code{dd_q50},
-\code{dd_q90}, \code{ulcer_index} und \code{longest_drawdown}
-(kleiner = besser), sonst das Minimum), \code{neighbours} (Anzahl Punkte der Nachbarschaft) und
+\code{dd_q90}, \code{ulcer_index}, \code{longest_drawdown} und seit 1.7.0
+\code{sd}, \code{lpm} und \code{taxes} (kleiner = besser), sonst das Minimum; mit
+\code{weighted = TRUE} ist \code{plateau_mean} das gewichtete Plateau), \code{neighbours} (Anzahl Punkte der Nachbarschaft) und
 \code{valid} (seit 1.6.5: Anzahl Punkte der Nachbarschaft mit Wert). Die
 Einheit entspricht der Kennzahl. Seit 1.6.5 haben Punkte ohne eigenen Wert (fehlgeschlagen oder \code{NA})
 kein Plateau: \code{plateau_mean} und \code{plateau_min} sind dort \code{NA}.
@@ -48,6 +59,21 @@ Suchraums. Im rangskalierten Raum wird jede Dimension ueber ihre Raenge
 auf 0 bis 1 abgebildet (nicht numerische Parameter ueber ihre
 Faktorcodes) und der euklidische Abstand verwendet. Der Punkt selbst
 gehoert immer zu seiner Nachbarschaft.
+
+Randverhalten: Am Rand des Rasters hat ein Punkt weniger Nachbarn (bei
+\code{radius = 1} in d Dimensionen an einer Ecke \eqn{2^d} statt
+\eqn{3^d}). Das Mittel ueber weniger Punkte streut staerker; bei reinem
+Rauschen wird das beste Plateau daher oefter ein Randpunkt (Probe: 70 \% der
+Laeufe bei 36 \% Randpunkten). \code{weighted = TRUE} gleicht das aus.
+Gleichstand: Bei gleichem Plateauwert (sicher z. B. mit zwei Stufen je
+Dimension) ordnet SimLev seit 1.7.0 nach dem eigenen Wert des Punkts, auch
+mit unendlichen Werten (bis 1.6.6 nach der Nummer); das gilt fuer das
+beste Plateau in \code{summary()}, fuer \code{\link[=param_bootstrap]{param_bootstrap()}}
+(\code{by = "plateau"}) und \code{\link[=overfit_walk_forward]{overfit_walk_forward()}}
+(\code{select = "plateau"}). Bei Zufallssuche und LHS rechnet SimLev seit
+1.7.0 die Abstaende je Punkt ohne die volle Abstandsmatrix (Speicher
+proportional zur Zahl der Punkte statt zu ihrem Quadrat; dieselben
+Nachbarn).
 }
 \examples{
 set.seed(1)

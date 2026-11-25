@@ -7,7 +7,15 @@
  *             Dreieckslöser durch Vorwärts- bzw. Rückwärtseinsetzen mit mehreren rechten Seiten
  *             (Golub/Van Loan 2013, §3.1.1–3.1.4). SPD-Löser = Cholesky und zwei Dreieckslöser;
  *             log det A = 2 sum log r_ii; Konditionsprüfung min r_ii^2 / max r_ii^2 < 2^-52 als grobe,
- *             dokumentierte Abschätzung (Higham 2002, Kap. 10). Alle Summen in fester, aufsteigender
+ *             dokumentierte Abschätzung (Higham 2002, Kap. 10); seit 1.6.7 zusätzlich die reziproke
+ *             Kondition in der 1-Norm, rcond = 1 / (||A||_1 est(||A^-1||_1)) < 2^-52 -> "numerisch singulär"
+ *             (Schwelle wie die Prüfung rcond < eps von solve() in R; nur zusätzliche Ablehnungen).
+ *             est(||A^-1||_1) nach Hager (1984) mit den Ergänzungen von Higham (2002, Alg. 15.4 und §15.3):
+ *             x = e/n; je Schritt y = A^-1 x, xi = sign(y) (sign 0 = 1), z = A^-1 xi (A symmetrisch);
+ *             Ende, wenn xi sich wiederholt oder max |z_i| <= z'x (ab Schritt 2), sonst x = e_j mit dem
+ *             ersten j von max |z_j|; höchstens 5 Schritte; Schätzung ||y||_1, danach mindestens
+ *             2 ||A^-1 b||_1 / (3 n) mit b_i = (-1)^i (1 + i / (n - 1)) (i = 0 ... n - 1, n > 1). A^-1 v
+ *             über die zwei Dreieckslöser mit dem Cholesky-Faktor. Alle Summen in fester, aufsteigender
  *             Indexreihenfolge und kompensiert nach Neumaier (slc_la_internal.h).
  *             Symmetrische Eigenwerte (seit 1.6.2; bis 1.6.1 zyklisches Jacobi): Householder-
  *             Tridiagonalisierung A = Q T Q' (Golub/Van Loan 2013, Alg. 8.3.1; Spiegelung mit Vorzeichen-
@@ -36,10 +44,15 @@
  *             Demmel, J., Veselić, K. (1992). Jacobi's method is more accurate than QR. SIAM Journal
  *             on Matrix Analysis and Applications 13(4), 1204–1245 (Grenzen der Wahl).
  *             Higham, N. J. (2002). Accuracy and Stability of Numerical Algorithms, 2. Aufl., SIAM,
- *             Kap. 4 (kompensierte Summen), Kap. 8 (Dreieckssysteme), Kap. 10 (Cholesky).
+ *             Kap. 4 (kompensierte Summen), Kap. 8 (Dreieckssysteme), Kap. 10 (Cholesky), Kap. 15
+ *             (Schätzung der Kondition, Alg. 15.4).
+ *             Hager, W. W. (1984). Condition estimates. SIAM Journal on Scientific and Statistical
+ *             Computing 5(2), 311–316.
+ *             R Core Team: Hilfeseite ?solve (nur dokumentiertes Verhalten: tol = .Machine$double.eps für
+ *             die reziproke Kondition).
  *             Neumaier, A. (1974). ZAMM 54(1), 39–51 (kompensierte Summe).
  * Konstanten: 2^-52, 2^-53, 2^-1022 (Gleitkomma-Grenzen, slc_constants.h); 30 n Schritte, Skalierungsgrenzen
- *             2^+-400 eigene Festlegung.
+ *             2^+-400 eigene Festlegung; 5 Schritte und der Vektor b der Konditionsschätzung aus Higham (2002).
  * Reinraum:   geschrieben nur nach den genannten Quellen; kein Code und keine
  *             Koeffizienten aus R, Netlib, ACM- oder RSS-Algorithmen oder Paketen.
  * Prüforakel: R 4.3.3 chol, backsolve, solve, determinant, eigen(symmetric = TRUE) (nur
@@ -50,6 +63,15 @@
 #include "slc_constants.h"
 
 #include <stdlib.h>
+#include <string.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto EIG_SKAL_MAX = 0x1p400;
+static constexpr auto EIG_SKAL_MIN = 0x1p-400;
+static constexpr auto SPD_RCOND_MIN = SLC_TWO_M52;
+static constexpr auto KOND_SCHRITTE_MAX = 5;
+
 
 #define IX(i, j, ld) ((size_t) (i) + (size_t) (j) * (size_t) (ld))
 
@@ -168,19 +190,91 @@ static double logdet_of(int n, const double *R)
     slc_acc a;
     int i;
     slc_acc_init(&a, 0.0);
-    for (i = 0; i < n; i++) slc_acc_add(&a, log(R[IX(i, i, n)]));
+    for (i = 0; i < n; i++) slc_acc_add(&a, sl_log(R[IX(i, i, n)]));
     return 2.0 * slc_acc_val(&a);
+}
+
+/* ||A||_1 der symmetrischen Matrix aus dem oberen Dreieck (größte Spaltensumme der Beträge) */
+static double norm1_sym(int n, const double *A)
+{
+    double m = 0.0, v;
+    int i, j;
+    slc_acc a;
+    for (j = 0; j < n; j++) {
+        slc_acc_init(&a, 0.0);
+        for (i = 0; i < n; i++) slc_acc_add(&a, fabs(i <= j ? A[IX(i, j, n)] : A[IX(j, i, n)]));
+        v = slc_acc_val(&a);
+        if (v > m) m = v;
+    }
+    return m;
+}
+
+static double norm1_vec(int n, const double *v)
+{
+    slc_acc a;
+    int i;
+    slc_acc_init(&a, 0.0);
+    for (i = 0; i < n; i++) slc_acc_add(&a, fabs(v[i]));
+    return slc_acc_val(&a);
+}
+
+/* v <- A^-1 v mit A = R'R */
+static void spd_apply_inv(sl_ctx *cx, int n, const double *R, double *v)
+{
+    trisolve(cx, n, 1, R, 1, 1, v, "solve", 0);
+    trisolve(cx, n, 1, R, 1, 0, v, "solve", 0);
+}
+
+/* Schätzung von ||A^-1||_1 (Hager 1984; Higham 2002, Alg. 15.4); w: 3 n Werte */
+static double inv_norm1_est(sl_ctx *cx, int n, const double *R, double *w)
+{
+    double *x = w, *y = w + n, *xi = w + 2 * (size_t) n, est = 0.0, zm, zx, alt;
+    int i, j, k, gleich;
+    slc_acc a;
+    for (i = 0; i < n; i++) x[i] = 1.0 / (double) n;
+    for (k = 0; k < KOND_SCHRITTE_MAX; k++) {
+        memcpy(y, x, sizeof(double) * (size_t) n);
+        spd_apply_inv(cx, n, R, y);
+        est = norm1_vec(n, y);
+        gleich = k > 0;
+        for (i = 0; i < n; i++) {
+            const double sg = y[i] >= 0.0 ? 1.0 : -1.0;
+            if (k > 0 && sg != xi[i]) gleich = 0;
+            xi[i] = sg;
+        }
+        if (gleich || !isfinite(est)) break;
+        memcpy(y, xi, sizeof(double) * (size_t) n);
+        spd_apply_inv(cx, n, R, y);                     /* z = A^-T xi = A^-1 xi */
+        j = 0; zm = -1.0;
+        slc_acc_init(&a, 0.0);
+        for (i = 0; i < n; i++) {
+            if (fabs(y[i]) > zm) { zm = fabs(y[i]); j = i; }
+            slc_acc_add(&a, y[i] * x[i]);
+        }
+        zx = slc_acc_val(&a);
+        if (k > 0 && zm <= zx) break;
+        for (i = 0; i < n; i++) x[i] = 0.0;
+        x[j] = 1.0;
+    }
+    if (n > 1) {
+        for (i = 0; i < n; i++) y[i] = (i % 2 ? -1.0 : 1.0) * (1.0 + (double) i / (double) (n - 1));
+        spd_apply_inv(cx, n, R, y);
+        alt = 2.0 * norm1_vec(n, y) / (3.0 * (double) n);
+        if (alt > est || !isfinite(alt)) est = alt;
+    }
+    return est;
 }
 
 int sl_solve_spd(sl_ctx *cx, int n, int nrhs, const double *A, double *B, double *logdet)
 {
-    double *R, d, dmin, dmax;
+    double *R, *w, d, dmin, dmax, an, ai;
     int i, st;
     if (n < 0 || nrhs < 0) return sl_fail(cx, SL_EARG, "solve: negative Dimension");
     if (n == 0) { if (logdet) *logdet = 0.0; return SL_OK; }
     if (!slc_all_finite((int64_t) n * nrhs, B)) return sl_fail(cx, SL_ENONFINITE, "solve: NA/NaN/Inf in der rechten Seite");
-    R = (double *) malloc(sizeof(double) * (size_t) n * (size_t) n);
+    R = (double *) malloc(sizeof(double) * ((size_t) n * (size_t) n + 3 * (size_t) n));
     if (!R) return sl_fail(cx, SL_ENOMEM, "solve: kein Speicher");
+    w = R + (size_t) n * (size_t) n;
     st = chol_upper(cx, n, A, R, "solve");
     if (st == SL_OK) {
         dmin = dmax = R[0] * R[0];
@@ -190,6 +284,13 @@ int sl_solve_spd(sl_ctx *cx, int n, int nrhs, const double *A, double *B, double
             if (d > dmax) dmax = d;
         }
         if (dmin / dmax < SLC_TWO_M52) st = sl_fail(cx, SL_ESINGULAR, "solve: Matrix numerisch singulär");
+    }
+    if (st == SL_OK) {
+        /* seit 1.6.7: reziproke Kondition in der 1-Norm (geschätzt) wie solve() in R; bis 1.6.6 nur die grobe
+         * Prüfung oben (Matrizen mit Kondition 3e15 bis 1e16 wurden angenommen) */
+        an = norm1_sym(n, A);
+        ai = inv_norm1_est(cx, n, R, w);
+        if (!(an * ai * SPD_RCOND_MIN <= 1.0)) st = sl_fail(cx, SL_ESINGULAR, "solve: Matrix numerisch singulär");
     }
     if (st == SL_OK) {
         if (logdet) *logdet = logdet_of(n, R);
@@ -273,7 +374,7 @@ static void rank2_col_(double *__restrict b, const double *__restrict v, const d
 /* Skalarprodukt in fester, aufsteigender Reihenfolge */
 static double dot_(const double *x, const double *y, int m)
 {
-    double s = 0.0;
+    slc_sum s = 0.0;
     int r;
     for (r = 0; r < m; r++) s += x[r] * y[r];
     return s;
@@ -293,7 +394,7 @@ static void tridiag_(double *a, int n, double *d, double *e, double *tau, double
         d[k] = a[IX(k, k, n)];
         xnorm = slc_nrm2((int64_t) (m - 1), x + 1, 1);
         if (xnorm == 0.0) { tau[k] = 0.0; e[k] = alpha; continue; }
-        beta = -copysign(hypot(alpha, xnorm), alpha);
+        beta = -copysign(sl_hypot(alpha, xnorm), alpha);
         t = (beta - alpha) / beta;
         scal = alpha - beta;
         for (j = 1; j < m; j++) x[j] /= scal;
@@ -360,13 +461,13 @@ static int tql_(double *d, double *e, double *z, int n, int nz)
                 if (m == l) break;
                 if (++it > maxit) return 1;
                 g = (DJ(l + 1) - DJ(l)) / (2.0 * EJ(l));
-                r = hypot(g, 1.0);
+                r = sl_hypot(g, 1.0);
                 g = DJ(m) - DJ(l) + EJ(l) / (g + copysign(r, g));
                 s = c = 1.0; p = 0.0;
                 for (i = m - 1; i >= l; i--) {
                     f = s * EJ(i);
                     b = c * EJ(i);
-                    r = hypot(f, g);
+                    r = sl_hypot(f, g);
                     if (i + 1 < m) EJ(i + 1) = r;           /* EJ(m) bleibt 0 (Abspaltung bzw. Blockende) */
                     if (r == 0.0) {                         /* Unterlauf: Schritt abbrechen, neu abspalten */
                         DJ(i + 1) -= p;
@@ -413,7 +514,7 @@ int sl_eigen_sym(sl_ctx *cx, int n, const double *A, int want_vectors, double *v
     /* unteres Dreieck in beide Dreiecke; sehr große bzw. kleine Einträge mit einer Zweierpotenz skalieren (exakt) */
     for (j = 0; j < n; j++)
         for (i = j; i < n; i++) { a[IX(i, j, n)] = a[IX(j, i, n)] = A[IX(i, j, n)]; if (fabs(A[IX(i, j, n)]) > mx) mx = fabs(A[IX(i, j, n)]); }
-    if (mx > 0x1p400 || (mx > 0.0 && mx < 0x1p-400)) {
+    if (mx > EIG_SKAL_MAX || (mx > 0.0 && mx < EIG_SKAL_MIN)) {
         (void) frexp(mx, &ex);
         sc = ldexp(1.0, -ex);
         for (j = 0; j < n; j++) for (i = 0; i < n; i++) a[IX(i, j, n)] *= sc;

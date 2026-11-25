@@ -144,6 +144,10 @@ function _pc_signale(step, zeig, x::Vector{Float64}, y::Vector{Float64}, dw::Vec
         zeig(signal_combine(a, b)); zeig(signal_combine(a, b; op = "or"))
         zeig(signal_combine(signal_sma(; data = tab, column = "x", n = 50), signal_ema(; data = tab, column = "x", n = 50)))
         zeig(signal_state(a)); zeig(signal_state(RList("buy" => x .> 101, "sell" => x .< 98)))
+        # seit 1.6.7: Rolle "stufe" (Kalenderraster) und lag in Handelstagen einer Anlage
+        ts = series_roles(tab; roles = Dict("y" => "stufe"))
+        zeig(signal_threshold(; data = ts, column = "y", buy = 110, sell = 90, lag = 2, lag_column = "x"))
+        zeig(signal_cross(; data = ts, column = "y", y = "x", lag = 1)); zeig(indicator_ma(ts; columns = "y", n = 5))
     end
     return nothing
 end
@@ -233,10 +237,13 @@ function _pc_daten(step, zeig, d, dates, ra)
     step("daten") do
         zeig(series_align(us = RFrame("date" => dates[1:2:end], "value" => d["A"][1:2:end]), eu = RFrame("date" => dates, "value" => d["B"])))
         zeig(series_align(a = RFrame("date" => dates, "A" => d["A"]), b = RFrame("date" => dates[1:3:end], "B" => d["B"][1:3:end]);
-                          calendar = "union"))
+                          calendar = "union", roles = Dict("b" => "stufe")))
+        zeig(series_roles(series_roles(d; roles = Dict("A" => "kurs", "B" => nothing))))   # seit 1.6.7
         zeig(series_check(d)); zeig(series_check(d; columns = ["A"]))
         zeig(series_align_macro(d, cpi; name = "inflation", lag = 45, transform = "yoy"))
         dm = zeig(series_align_macro(d, cpi; name = "cpi", lag = 1, lag_unit = "month"))
+        cpi_r = copy(cpi); cpi_r["release"] = [Date(2014, 2, 14) + Month(k) for k in 0:47]   # seit 1.6.7
+        zeig(series_align_macro(d, cpi_r; name = "cpi_r", release = "release")); zeig(series_align_macro(d, cpi))
         zeig(series_deflate(dm, "A", "cpi"))
         fx = RFrame("date" => dates, "usd" => d["A"], "fx" => 1 .+ 0.1 .* sin.((1:n) ./ 90))
         zeig(series_convert_currency(fx, "usd", "fx"; suffix = "_eur"))

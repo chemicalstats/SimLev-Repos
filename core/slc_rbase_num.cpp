@@ -8,15 +8,12 @@
  *             Inf wie R); Vorzeichen, Leerraum, NA, NaN, Inf prüft der Host.
  *             sl_r_fmod_ld/sl_r_idiv_ld: der long-double-Teil von R's %% und %/% (myfmod, myfloor) für
  *             endliche Operanden nach den Sonderfällen im Host.
- *             NaN bei %% (R 4.3.3 als Orakel, x86-64): x2 == ±0 ergibt im Host R_NaN (0x7FF8000000000000,
- *             positiv, auch bei NA in x1); sonst bei NaN-Operanden (NA eingeschlossen) liefert sl_r_fmod_ld: beide
- *             beruhigt, ist nur einer NaN dieser (Vorzeichen und Nutzlast bleiben), sonst der mit der größeren
- *             Mantisse, bei gleicher Mantisse der positive (z. B. NA %% 1 = NA beruhigt 0x7FF80000000007A2,
- *             NaN %% NA = NA, -NaN %% NaN = NaN, -NaN %% 1 = -NaN). Aus Inf entstehende NaN (Inf %% 1, 1e300 %%
- *             1e-300) sind die der Hardware (x87: negativ). %/% folgt der Division in double (erster NaN-Operand).
+ *             Fehlende Operanden ergeben einen fehlenden Wert (ein Zustand, Bitmuster ohne Zusage; bis 1.6.6 die
+ *             NaN-Regeln von R 4.3.3 auf x86-64).
  *             sl_r_scientific: scientific() aus formatReal (signifikante Stellen, Zehnerexponent,
  *             "Rundung verbreitert") mit long double und nearbyintl wie R; Zehnerpotenzen 1e0..1e27 als
- *             double-Werte (wie R), sonst powl(10, kp).
+ *             double-Werte (wie R), sonst powl(10, kp); log10 und powl mit der libm des Systems wie R
+ *             (sl_libm_*, slc_elem.h).
  * Zweck:      Julia rechnete diese Stellen mit der Nachbildung von long double (julia/src/r/ld80.jl,
  *             F80); seit 1.2.0 mit diesen Kernen (ld80.jl entfällt). Python rechnete mit numpy.longdouble;
  *             seit 1.3.0 ebenfalls mit diesen Kernen (python/src/_ext_slc_rbase.cpp).
@@ -36,6 +33,7 @@
 #include <stdint.h>
 
 #include "slc_rbase.h"
+#include "slc_elem.h"
 
 typedef long double ldouble;
 
@@ -174,26 +172,9 @@ double sl_r_strtod_num(const char *s, int64_t len, int64_t *used, int *gt_max)
     return (double) ans;
 }
 
-/* NaN-Operanden von %%: beide beruhigt (Bit 51 gesetzt); ist nur einer NaN, dieser; sonst der mit der
- * größeren Mantisse (Bits 0..51), bei gleicher Mantisse positiv, wenn einer positiv ist (x87-Regel wie in R) */
-static double nan_pick_(double x1, double x2)
-{
-    union { double d; uint64_t u; } a, b;
-    a.d = x1;
-    b.d = x2;
-    const uint64_t Q = UINT64_C(0x0008000000000000), M = UINT64_C(0x000FFFFFFFFFFFFF), SG = UINT64_C(0x8000000000000000);
-    a.u |= Q;
-    b.u |= Q;
-    if (x2 == x2) return a.d;
-    if (x1 == x1) return b.d;
-    if ((a.u & M) != (b.u & M)) return (a.u & M) > (b.u & M) ? a.d : b.d;
-    if (!(a.u & SG)) return a.d;
-    return b.d;
-}
-
 double sl_r_fmod_ld(double x1, double x2)
 {
-    if (x1 != x1 || x2 != x2) return nan_pick_(x1, x2);
+    if (x1 != x1 || x2 != x2) return x1 + x2;
     const double q = x1 / x2;
     const ldouble tmp = (ldouble) x1 - (ldouble) floor(q) * (ldouble) x2;
     return (double) (tmp - floorl(tmp / (ldouble) x2) * (ldouble) x2);
@@ -219,13 +200,13 @@ int sl_r_scientific(double r, int digits, int *kpower, int *nsig)
      * digits 0, < 0 oder > 28 ausserhalb. Die Huellen lehnen digits ausserhalb 1 ... 22 wie R ab. */
     if (digits < 1) digits = 1;
     if (digits > 28) digits = 28;
-    int kp = (int) floor(log10(r)) - digits + 1;
+    int kp = (int) floor(sl_libm_log10(r)) - digits + 1;
     ldouble rp = (ldouble) r;
     if (kp >= -27 && kp <= 27) {
         if (kp > 0) rp /= TBL_[kp];
         else if (kp < 0) rp *= TBL_[-kp];
     } else {
-        rp /= powl(10.0L, (ldouble) kp);
+        rp /= sl_libm_powl(10.0L, (ldouble) kp);
     }
     if (rp < TBL_[digits - 1]) {
         rp *= 10.0L;

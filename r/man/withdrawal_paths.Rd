@@ -68,10 +68,12 @@ Frequenz.}
 \item{dates, start}{Nur bei \code{bootstrap_result}: Kalender der
 Pfadzeilen. \code{dates} = Date-Vektor (oder in Date umwandelbar) mit
 genau einem Datum je Pfadzeile, streng aufsteigend;
-\code{NULL} (Standard) = taegliche Kalenderdaten ab \code{start}
-(Standard \code{"2000-01-01"}), d. h. jede Pfadzeile zaehlt als ein
-Kalendertag. Fuer Pfade aus Handelstagen passende \code{dates} angeben
-(siehe \code{\link[=bootstrap_data]{bootstrap_data()}}).
+\code{NULL} (Standard) = seit 1.7.0 eine Pfadzeile je Handelstag im
+Kalender der Daten ab \code{start} (Standard \code{"2000-01-01"}; ohne
+Datum der Daten Montag bis Freitag; bis 1.6.6 Kalendertage), mit
+Hinweis; siehe \code{\link[=bootstrap_data]{bootstrap_data()}}. Liegen
+die Zeilen weiter auseinander als \code{frequency}, bricht die Funktion
+seit 1.7.0 ab (bis 1.6.6 still zusammengelegt).
 \code{start} ist ein einzelnes Datum (Date oder Text \code{"JJJJ-MM-TT"}, keine Zahl).}
 
 \item{cape}{Nur bei \code{bootstrap_result}: optional Name einer im Pfad vorhandenen

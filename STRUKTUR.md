@@ -3,8 +3,8 @@
 Diese Datei ist erzeugt; nicht von Hand ändern.
 
 - **Erzeugt** mit `tests/schnittstelle/run.py` (Auszüge `api_r.R`, `api_py.py`, `api_jl.jl`, Vergleich `compare_api.py`, diese Datei `make_struktur.py`) aus `tests/schnittstelle/api.json`.
-- **Stand:** 2026-11-13.
-- **Umfang:** R 156 Exporte und 82 S3-Methoden, Python 159 Funktionen und 81 Methoden, Julia 169 Funktionen und 81 Methoden.
+- **Stand:** 2026-11-24.
+- **Umfang:** R 157 Exporte und 84 S3-Methoden, Python 160 Funktionen und 81 Methoden, Julia 170 Funktionen und 81 Methoden.
 - **Zuordnung:** R `a.b` → `a_b`; S3-Methode `<generic>.<Klasse>` → Python `<Klasse>.<generic>` (print über `.print` bzw. `.format`), Julia registrierte Methode (`show`, `r_summary`, `r_plot`). Regeln: `python/DEVELOPING.md`, `julia/DEVELOPING.md`.
 - **Abweichungen** der Argumente und Standardwerte meldet `compare_api.py`; bekannte stehen in `tests/schnittstelle/known_differences.tsv`.
 - Dateien relativ zu `r/R/`, `python/simlev/` bzw. `julia/src/`.
@@ -19,7 +19,7 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | 3 | Analysen | je eine `.R` | je ein Modul | je eine Datei |
 | 4 | Ausgabe | `print`-Methoden, `plot_dashboard.R` | `svg.py`, `dashboard.py` | `svg.jl`, `dashboard.jl` |
 
-## Öffentliche Funktionen (R-Exporte) (156)
+## Öffentliche Funktionen (R-Exporte) (157)
 
 | Name R | Datei R | Name Python | Datei Python | Name Julia | Datei Julia |
 |---|---|---|---|---|---|
@@ -50,6 +50,7 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `series_check` | `data_prep.R` | `series_check` | `data_prep.py` | `series_check` | `data_prep.jl` |
 | `series_convert_currency` | `data_prep.R` | `series_convert_currency` | `data_prep.py` | `series_convert_currency` | `data_prep.jl` |
 | `series_deflate` | `data_prep.R` | `series_deflate` | `data_prep.py` | `series_deflate` | `data_prep.jl` |
+| `series_roles` | `data_prep.R` | `series_roles` | `data_prep.py` | `series_roles` | `data_prep.jl` |
 | `series_splice` | `data_prep.R` | `series_splice` | `data_prep.py` | `series_splice` | `data_prep.jl` |
 | `strategy_from_weights` | `data_prep.R` | `strategy_from_weights` | `data_prep.py` | `strategy_from_weights` | `data_prep.jl` |
 | `result_analysis` | `deep_analysis.R` | `result_analysis` | `deep_analysis.py` | `result_analysis` | `deep_analysis.jl` |
@@ -180,7 +181,7 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `wrapper_config` | `wrapper.R` | `wrapper_config` | `wrapper.py` | `wrapper_config` | `wrapper.jl` |
 | `wrapper_nav` | `wrapper.R` | `wrapper_nav` | `wrapper.py` | `wrapper_nav` | `wrapper.jl` |
 
-## S3-Methoden (82)
+## S3-Methoden (84)
 
 | Name R | Datei R | Name Python | Datei Python | Name Julia | Datei Julia |
 |---|---|---|---|---|---|
@@ -202,6 +203,7 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `print.bootstrap_result` | `bootstrap.R` | `BootstrapResult.format` | `bootstrap.py` | `show(bootstrap_result)` | `bootstrap.jl` |
 | `print.summary.SimLevBootstrapStudy` | `bootstrap.R` | `SummarySimLevBootstrapStudy.format` | `bootstrap.py` | `show(summary.SimLevBootstrapStudy)` | `bootstrap.jl` |
 | `summary.SimLevBootstrapStudy` | `bootstrap.R` | `SimLevBootstrapStudy.summary` | `bootstrap.py` | `r_summary(SimLevBootstrapStudy)` | `bootstrap.jl` |
+| `[.SimLevRoles` | `data_prep.R` | – | – | – | – |
 | `print.SimLevDataCheck` | `data_prep.R` | `SimLevDataCheck.print` | `data_prep.py` | `show(SimLevDataCheck)` | `data_prep.jl` |
 | `plot.SimLevAnalysis` | `deep_analysis.R` | `SimLevAnalysis.plot` | `deep_analysis.py` | `r_plot(SimLevAnalysis)` | `deep_analysis.jl` |
 | `print.SimLevAnalysis` | `deep_analysis.R` | `SimLevAnalysis.format` | `deep_analysis.py` | `show(SimLevAnalysis)` | `deep_analysis.jl` |
@@ -246,6 +248,7 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 | `print.SimLevSimCosts` | `sim_blocks.R` | `SimLevSimCosts.format` | `_sim_blocks.py` | `show(SimLevSimCosts)` | `sim_blocks.jl` |
 | `print.SimLevSplitRule` | `sim_blocks.R` | `SimLevSplitRule.format` | `_sim_blocks.py` | `show(SimLevSplitRule)` | `sim_blocks.jl` |
 | `print.SimLevTaxProfile` | `sim_blocks.R` | `SimLevTaxProfile.format` | `_sim_blocks.py` | `show(SimLevTaxProfile)` | `sim_blocks.jl` |
+| `$.SimLevResult` | `sim_evaluate.R` | – | – | – | – |
 | `print.SimLevResult` | `simulation.R` | `SimLevResult.print` | `_r/rlist.py` | `show(SimLevResult)` | `result.jl` |
 | `print.summary.SimLevResult` | `simulation.R` | `SimLevSummary.print` | `_r/rlist.py` | `show(summary.SimLevResult)` | `result.jl` |
 | `summary.SimLevResult` | `simulation.R` | `SimLevResult.summary` | `result.py` | `r_summary(SimLevResult)` | `result.jl` |

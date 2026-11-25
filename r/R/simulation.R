@@ -3,7 +3,6 @@
 # =============================================================================
 #
 # @author ChemicalStats von der Mauerstrasse
-# @version 2.3.0
 # @license GPL-3
 #
 # @description
@@ -56,14 +55,14 @@
 # @section Tarifweg (taxable_income, tax_tariff):
 # Mit \code{taxable_income} (zvE je Kalenderjahr ohne die Ertraege der Simulation) rechnet die Engine
 # mit dem Einkommensteuertarif aus einer Datei (tax_tariff(), § 32a Abs. 1 EStG, Soli §§ 3, 4
-# SolZG; mitgeliefert ab VZ 2026, Einzelveranlagung). § 23: ESt-Zuwachs T(zvE + G23) - T(zvE),
+# SolZG; mitgeliefert VZ 2000 bis 2026, Einzelveranlagung). § 23: ESt-Zuwachs T(zvE + G23) - T(zvE),
 # Soli-Zuwachs exakt, KiSt church_tax Prozent des ESt-Zuwachses. Guenstigerpruefung: unterjaehrig
 # Abgeltungsteuer, im Jahresabschluss Vergleich der Gesamtbelastung mit und ohne Tarif fuer K,
 # Abrechnung (Nachzahlung/Erstattung) am Abrechnungstag. Kirchensteuer als Sonderausgabe im
 # Zahlungsjahr (§ 10 Abs. 1 Nr. 4, Abs. 4b Satz 2/3, § 11 EStG): Saldo des KiSt-Bescheids des Vorjahres
 # (Zahlung abziehbar, Erstattung verrechnet bzw. hinzugerechnet), bei guenstigerer Tarifbesteuerung
-# auch die im Jahr auf K einbehaltene KiSt. Hilfsfunktionen: .tariff_base(), .tariff_full(),
-# .tariff_diff(), .tariff_close().
+# auch die im Jahr auf K einbehaltene KiSt. Die Rechnung steht im Tarifkern (core/tariff_core_impl.h, close); die
+# R-Fassung .tariff_close() bis 1.6.6 liegt als Orakel in tests/werkzeuge/gleichlauf/tariff_ref.R.
 #
 # @section Berechnung der Vorabpauschale (T-1):
 # Die Vorabpauschale wird je am 31.12. gehaltenem Lot berechnet als (§ 18 Abs. 1-2 InvStG):
@@ -121,372 +120,21 @@
 #   - Erste Version mit ETF-Unterstuetzung
 # =============================================================================
 
-#' @title Portfolio-Simulation
-#'
-#' @description
-#' Fuehrt eine Portfolio-Simulation (Backtest) mit mehreren Handelsstrategien,
-#' Sparplaenen (DCA), Rebalancing und deutscher Steuerberechnung einschliesslich
-#' Guenstigerpruefung durch. Massgebliche Beschreibung aller Argumente:
-#' Hilfeseite \code{?simulation} (man/simulation.Rd).
-#'
-#' @param data data.frame mit taeglichen Marktdaten und den Spalten:
-#'   \describe{
-#'     \item{date}{Datum (Klasse Date); fehlende Kalendertage werden per LOCF aufgefuellt}
-#'     \item{[Asset-Namen]}{Kursspalte (Niveaus, keine Renditen) je Asset der Strategie}
-#'     \item{[Signalspalten]}{Optional: logische Kauf-/Verkaufssignale}
-#'     \item{[Basiszins-Spalte]}{Optional: Basiszins in Prozent, wenn base_rate_flex = TRUE}
-#'   }
-#'
-#' @param strategy Benannte Liste von Asset-Konfigurationen (idealerweise aus
-#'   create_strategy()/asset_config()). Je Asset:
-#'   \describe{
-#'     \item{asset_class}{Zeichenkette: "etf", "etn", "etc", "certificate" (veraltet: "etn_standard", "etn_deliverable")}
-#'     \item{trading}{Zeichenkette: "bnh" (Buy-and-Hold) oder "signal" (signalgesteuert)}
-#'     \item{share}{Zahl: Zielgewicht als Anteil (0-1); die Summe ueber alle Assets muss 1 ergeben (keine Normierung, sonst Fehler)}
-#'     \item{spread}{Zahl: voller Bid-Ask-Spread in Prozent (z. B. 0.1 = 0,1 \%); je Seite wird der halbe Spread angewandt}
-#'     \item{partial_exemption}{Zahl: Teilfreistellung in Prozent (30 bei Aktien-ETFs, 15 bei Mischfonds, 0 sonst)}
-#'     \item{start}{Date: Ab wann das Asset handelbar ist (optional); am Starttag wird
-#'       immer auf die Zielgewichte umgeschichtet, auch ohne balance_mode}
-#'     \item{tax_regime}{Zeichenkette: "investment_fund", "capital_gains" oder "private_sale" (optional, sonst aus asset_class und deliverable abgeleitet)}
-#'     \item{signal_buy}{Zeichenkette: Spaltenname der Kaufsignale (Pflicht bei trading = "signal")}
-#'     \item{signal_sell}{Zeichenkette: Spaltenname der Verkaufssignale (Pflicht bei trading = "signal")}
-#'   }
-#'
-#' @param start_value Zahl. Anfangskapital in EUR. Standard: 10000.
-#'
-#' @param tax_mode Zeichenkette. Besteuerungsmodus:
-#'   \describe{
-#'     \item{"none"}{Keine Steuerberechnung (Standard)}
-#'     \item{"person"}{Persoenliche Besteuerung (Abgeltungsteuer/§ 23) mit FIFO-Buchfuehrung}
-#'   }
-#'
-#' @param tax_rate Zahl. Kapitalertragsteuersatz einschliesslich Soli in Prozent.
-#'   Standard: 26.375 (25 \% + 5,5 \% Solidaritaetszuschlag = 26,375 \%).
-#'   Zulaessig 0 bis 100. Wird bei \code{church_tax > 0} ueberschrieben; bei
-#'   \code{use_guenstigerpruefung = TRUE} ggf. durch den persoenlichen Satz ersetzt.
-#'
-#' @param marginal_tax_rate Zahl oder NULL. Persoenlicher Grenzsteuersatz in Prozent
-#'   (z. B. 42 = 42 \%; zulaessig 0 bis 50). Benoetigt fuer:
-#'   \itemize{
-#'     \item Besteuerung nach § 23 EStG (private_sale)
-#'     \item Guenstigerpruefung (bei use_guenstigerpruefung = TRUE)
-#'   }
-#'   Beispielwerte: 14 (Eingangssatz), 24 (haeufig), 42 (Spitzensatz), 45 (Reichensteuer).
-#'   NULL: bei steuerpflichtigen § 23-Gewinnen werden 42 \% mit Warnung angesetzt.
-#'
-#' @param use_guenstigerpruefung Logisch. Guenstigerpruefung (§ 32d Abs. 6 EStG) anwenden?
-#'   Bei TRUE wird statt der Abgeltungsteuer der persoenliche Steuersatz verwendet, wenn die
-#'   Belastung einschliesslich Zuschlagsteuern niedriger ist: marginal_tax_rate x (1 + Soli-Satz
-#'   + Kirchensteuersatz) < effektiver Abgeltungsteuersatz (§ 32d Abs. 6 Satz 1 EStG; keine
-#'   starre 25-\%-Schwelle). Standard: FALSE.
-#'
-#' @param sparer_pauschbetrag Zahl. Jaehrlicher Sparer-Pauschbetrag in EUR.
-#'   Standard: 1000 (Einzelperson seit 2023). Bei Zusammenveranlagung 2000.
-#'
-#' @param use_sparer_pauschbetrag Logisch. Sparer-Pauschbetrag anwenden? Standard: TRUE.
-#'
-#' @param private_sale_threshold Zahl. Jaehrliche Freigrenze nach § 23 EStG in EUR
-#'   (fuer alle Jahre gleich). Standard: 1000 (seit 2024). Ein Jahressaldo unter dieser
-#'   Grenze ist steuerfrei (Verlustvortrag unveraendert).
-#'   HINWEIS: Freigrenze (kein Freibetrag) - ab Erreichen (genau 1000 eingeschlossen) ist
-#'   der GESAMTE Saldo abzueglich Verlustvortrag steuerpflichtig.
-#'
-#' @param include_soli_on_income_tax Logisch. Solidaritaetszuschlag auf die
-#'   Einkommensteuer (§ 23 EStG, Guenstigerpruefung) erheben?
-#'   Standard: FALSE. Seit 2021 zahlen wegen der Soli-Freigrenze die meisten
-#'   Steuerpflichtigen keinen Soli auf die Einkommensteuer. TRUE fuer hohe Einkommen.
-#'
-#' @param soli_rate_income_tax Zahl. Soli-Satz in Prozent
-#'   (Standard: 5.5 = 5,5 \%). Nur wirksam bei include_soli_on_income_tax = TRUE.
-#'   Hinweis: Der Abgeltungsteuersatz (tax_rate = 26.375) enthaelt den Soli bereits.
-#'
-#' @param base_rate Zahl oder NULL. Fester jaehrlicher Basiszins fuer die
-#'   Vorabpauschale in Prozent, z. B. 2.29 fuer 2,29 \% (Wert 2024).
-#'   NULL = 0 (keine Vorabpauschale), sofern nicht base_rate_flex = TRUE.
-#'
-#' @param base_rate_flex Logisch. Zeitvariablen Basiszins aus einer Datenspalte verwenden? Standard: FALSE.
-#'
-#' @param base_rate_data Zeichenkette. Name der Spalte in data mit dem Basiszins (in Prozent;
-#'   NA wird zu 0). Massgeblich ist je Jahr der Wert vom ersten Handelstag (§ 18 Abs. 4 InvStG).
-#'   Pflicht bei base_rate_flex = TRUE. Standard: NULL.
-#'
-#' @return Objekt der Klasse "SimLevResult" (Liste), u. a. mit:
-#'   \describe{
-#'     \item{worth}{Zahlenvektor der taeglichen Portfoliowerte in EUR}
-#'     \item{cagr}{Jaehrliche Wachstumsrate (CAGR) als Anteil (0.05 = 5 \%)}
-#'     \item{ttwror}{Annualisierte zeitgewichtete Rendite (TTWROR) als Anteil}
-#'     \item{drawdowns}{Vektor der taeglichen Drawdowns als positiver Anteil (0.2 = 20 \% unter Hoechststand)}
-#'     \item{statistics}{Liste von Kennzahlen (mean, sd, Sharpe, Sortino, Schiefe, Kurtosis usw.)}
-#'     \item{buys}{Benannter Vektor: mittlere Anzahl Kaeufe je Jahr und Asset}
-#'     \item{sells}{Benannter Vektor: mittlere Anzahl Verkaeufe je Jahr und Asset}
-#'     \item{report}{Taeglicher Bericht je Asset}
-#'     \item{tax_report}{Steuerzusammenfassung (Betraege in EUR) mit:
-#'       \itemize{
-#'         \item total_taxes_paid: insgesamt gezahlte Steuern
-#'         \item loss_carryforward_capital: verbleibender Verlustvortrag nach § 20 EStG
-#'         \item loss_carryforward_private: verbleibender Verlustvortrag nach § 23 EStG
-#'         \item sparer_pauschbetrag_annual: jaehrlicher Sparer-Pauschbetrag
-#'         \item sparer_pauschbetrag_used: insgesamt genutzter Sparer-Pauschbetrag
-#'         \item sparer_pauschbetrag_tax_saved: geschaetzte Steuerersparnis durch den Sparer-Pauschbetrag
-#'       }
-#'     }
-#'   }
-#'   Vollstaendige Liste der Komponenten: siehe den zweiten roxygen-Block vor
-#'   \code{simulation()} und man/simulation.Rd.
-#'
-#' @examples
-#' \dontrun{
-#' # Einfache ETF-Simulation mit deutschen Steuerregeln
-#' result <- simulation(
-#'   data = market_data,
-#'   strategy = list(
-#'     MSCI_World = list(
-#'       asset_class = "etf",
-#'       trading = "bnh",
-#'       share = 0.7,
-#'       spread = 0.1,
-#'       partial_exemption = 30   # 30 Prozent Teilfreistellung fuer Aktien-ETF
-#'     ),
-#'     Bonds = list(
-#'       asset_class = "etf",
-#'       trading = "bnh",
-#'       share = 0.3,
-#'       spread = 0.1,
-#'       partial_exemption = 0    # Keine Teilfreistellung fuer Renten-ETF
-#'     )
-#'   ),
-#'   start_value = 50000,
-#'   tax = tax_profile(sparer_pauschbetrag = 2000,  # Zusammenveranlagung
-#'                     base_rate = 2.29)            # Basiszins 2024 in Prozent
-#' )
-#'
-#' # Mit Guenstigerpruefung fuer Anleger mit niedrigem Einkommen
-#' result <- simulation(
-#'   data = market_data,
-#'   strategy = my_strategy,
-#'   tax = tax_profile(income = income_rate(20),     # persoenlicher Satz 20 Prozent
-#'                     guenstigerpruefung = TRUE)    # persoenlicher Satz, wenn die Belastung niedriger ist
-#' )
-#'
-#' # Mit lieferbarem ETN (§ 23 EStG)
-#' result <- simulation(
-#'   data = market_data,
-#'   strategy = list(
-#'     Gold_ETC = list(
-#'       asset_class = "etn_deliverable",
-#'       trading = "bnh",
-#'       share = 1.0,
-#'       spread = 0.2,
-#'       partial_exemption = 0
-#'     )
-#'   ),
-#'   tax = tax_profile(income = income_rate(35),     # fuer § 23 benoetigt (Prozent)
-#'                     private_sale_threshold = 1000)
-#' )
-#' }
-#'
-#' @seealso
-#' \itemize{
-#'   \item \code{\link{asset_config}}, \code{\link{create_strategy}} zum Aufbau der Strategie
-#'   \item \code{\link{rebalance_trigger}} fuer ereignisbasiertes Rebalancing
-#'   \item \code{\link{result_analysis}}, \code{\link{withdrawal_paths}} zur Weiterverarbeitung des Ergebnisses
-#'   \item Steuerrechnung der Tagesschleife: gemeinsamer C++-Kern core/engine_core_impl.h (C_sim_engine_run)
-#' }
-#'
-
-#' @param start_value Zahl. Anfangskapital in EUR.
-#'   Standard: 10000.
-#'
-#' @param spread Zahl oder NULL. Wird nicht ausgewertet (Warnung, wenn nicht NULL);
-#'   massgeblich ist der Spread je Asset (spread). Standard: NULL.
-#'
-#' @param details Logisch. Ausfuehrliches Transaktions- und Steuerprotokoll auf der
-#'   Konsole ausgeben. Standard: FALSE.
-#'
-#' @param liquidate Logisch. Alle Positionen am letzten Tag verkaufen (inkl. Steuer).
-#'   Standard: FALSE.
-#'
-#' @section DCA-Parameter:
-#' @param dca_mode Logisch. Sparplan (Dollar-Cost Averaging) aktivieren. Standard: FALSE.
-#' @param dca_value Zahl. Betrag je Sparplan-Termin in EUR; Pflicht bei dca_mode = TRUE (einzelne endliche Zahl > 0).
-#' @param dca_span Ganzzahl. Anzahl Perioden (dca_unit) zwischen zwei Terminen; Pflicht bei dca_mode = TRUE (einzelne ganze Zahl >= 1).
-#' @param dca_days Ganzzahl(en) oder NULL. Tag(e) innerhalb der Periode: bei "month" Tag des Monats,
-#'   bei "quarter" Tag im ersten Monat des Quartals, bei "year" Tag im Januar (jeweils 1-31);
-#'   mit dca_anchor = "end" vom Periodenende rueckwaerts gezaehlt (1 = letzter Tag).
-#'   NULL = erster Tag der Periode. Doppelte Tage ergeben nur einen Termin (Warnung).
-#' @param dca_unit Zeichenkette. Periodeneinheit: "month" (Standard), "quarter" oder "year".
-#' @param dca_anchor Zeichenkette. dca_days ab "start" (Standard) oder "end" der Periode zaehlen.
-#' @param dca_start Date oder NULL. Bezugsdatum: der Terminplan beginnt am Monatsersten
-#'   (bei "year": am 1. Januar) dieses Datums. NULL = erster Tag der Daten.
-#' @param dca_skip Logisch. Sparplan-Termin am ersten Simulationstag auslassen. Standard: FALSE.
-#' @param balance_dca Logisch. FALSE (Standard): Rate fix nach Strategie-Gewichten verteilen.
-#'   TRUE: Rate fuellt zuerst die Wert-Defizite untergewichteter Assets, ein Rest geht nach Strategie-Gewichten.
-#'
-#' @section Rebalancing-Parameter:
-#' @param balance_mode Logisch. Periodisches Rebalancing aktivieren. Standard: FALSE.
-#' @param balance_span Ganzzahl oder NULL. Anzahl Perioden zwischen zwei Rebalancing-Terminen (NULL = 1).
-#' @param balance_days Ganzzahl(en) oder NULL. Tag(e) innerhalb der Periode, wie dca_days.
-#' @param balance_unit Zeichenkette. Periodeneinheit: "month" (Standard), "quarter" oder "year".
-#' @param balance_anchor Zeichenkette. balance_days ab "start" (Standard) oder "end" der Periode zaehlen.
-#' @param balance_start Date oder NULL. Bezugsdatum des Terminplans, wie dca_start.
-#' @param balance_skip Logisch. Rebalancing am ersten Simulationstag auslassen. Standard: FALSE.
-#' @param balance_thresh Zahl oder NULL. Toleranzband in Prozent: Rebalanciert wird nur, wenn
-#'   ein Asset um mehr als diesen Wert vom Ziel abweicht (z. B. 5 = 5 Prozentpunkte bei
-#'   balance_thresh_type = "absolute"). NULL = an jedem Termin rebalancieren.
-#' @param balance_thresh_type Zeichenkette. "absolute" (Standard): balance_thresh in
-#'   Prozentpunkten des Gewichts; "relative": in Prozent des Zielgewichts.
-#'
-#' @section Steuer-Parameter:
-#' @param tax_mode Zeichenkette. Besteuerungsmodus:
-#'   \describe{
-#'     \item{"none"}{Keine Steuerberechnung (Standard)}
-#'     \item{"person"}{Persoenliche Besteuerung (Abgeltungsteuer, § 23 EStG) mit FIFO-Buchfuehrung}
-#'   }
-#' @param tax_rate Zahl. Steuersatz in Prozent (Standard: 26.375 = 25 % + 5,5 % Soli).
-#' @param base_rate Zahl oder NULL. Basiszins fuer die Vorabpauschale in Prozent (2.29 = 2,29 %).
-#' @param base_rate_flex Logisch. Zeitvariablen Basiszins aus den Daten verwenden.
-#' @param base_rate_data Zeichenkette. Spaltenname des Basiszinses (in Prozent).
-#'
-#' @section Weitere Parameter:
-#' @param risk_free Zahl oder Zeichenkette. Annualisierte risikolose Rendite in
-#'   Prozent (z. B. 3 = 3 % p. a.), wie im uebrigen Paket. Entweder eine einzelne
-#'   Zahl ODER der Name einer Spalte in \code{data} mit einer taeglichen
-#'   annualisierten Rate in Prozent (z. B. SOFR). Jede Tagesrate wird in ihr
-#'   Tagesaequivalent umgerechnet und von der Tagesrendite abgezogen; Sharpe und
-#'   Sortino werden auf den Ueberschussrenditen berechnet. Per LOCF aufgefuellte
-#'   Tage werden durchgaengig ausgeschlossen. Standard: 0 (NULL wie 0).
-#' @param fractions Logisch. Bruchteile von Anteilen erlauben. Standard: TRUE.
-#' @param split_mode Logisch. Automatische Splits aktivieren. Standard: FALSE
-#' @param split_thresh Zahlenvektor der Laenge 2: c(untere, obere) Kursschwelle in
-#'   Preiseinheiten der Kursreihe. Ueber der oberen Schwelle folgt ein Split, unter der
-#'   unteren eine Zusammenlegung, jeweils auf einen Kurs von 100. Erwartet wird
-#'   untere < 100 < obere; sonst Warnung (taegliche Splits).
-#'
-#' @param marginal_tax_rate Zahl oder NULL. Persoenlicher Grenzsteuersatz in Prozent fuer
-#'   die Besteuerung nach § 23 EStG und die Guenstigerpruefung (zulaessig 0 bis 50).
-#'   Benoetigt bei lieferbaren ETN/ETC. Uebliche Werte: 14 (Eingangssatz), 42 (Spitzensatz),
-#'   45 (Reichensteuer). Standard: NULL (bei Bedarf werden 42 % mit Warnung angesetzt).
-#'   Hinweis: Der Soli wird ueber include_soli_on_income_tax / soli_rate_income_tax gesteuert.
-#'
-#' @param private_sale_threshold Zahl. Jaehrliche Freigrenze nach § 23 EStG in EUR
-#'   (aktuelle Rechtslage fuer alle Jahre). ERREICHT der Jahressaldo der privaten
-#'   Veraeusserungen diesen Betrag, ist der GESAMTE Saldo abzueglich Verlustvortrag
-#'   steuerpflichtig; darunter steuerfrei, der Vortrag bleibt dann unveraendert.
-#'   Standard: 1000 (seit 2024, vorher 600).
-#'
-#' @param sparer_pauschbetrag Zahl. Jaehrlicher Freibetrag (Sparer-Pauschbetrag) in EUR
-#'   fuer Kapitalertraege nach § 20 EStG. Anders als bei der Freigrenze wird nur der
-#'   Betrag DARUEBER besteuert. Standard: 1000 (Einzelperson), 2000 bei Zusammenveranlagung.
-#'
-#' @param use_sparer_pauschbetrag Logisch. Sparer-Pauschbetrag anwenden?
-#'   FALSE simuliert ohne Freibetrag (z. B. zum Vergleich).
-#'   Standard: TRUE.
-#'
-#' @param taxable_income NULL, Zahl, nach Jahr benannter Zahlenvektor oder data.frame (year,
-#'   taxable_income). Zu versteuerndes Einkommen in EUR je Kalenderjahr OHNE die Kapitalertraege und
-#'   § 23-Gewinne dieser Simulation (eine Zahl gilt fuer alle Jahre; fehlt ein Simulationsjahr: Fehler).
-#'   Mit Angabe (nur tax_mode = "person") gilt der Einkommensteuertarif aus tax_tariff: § 23-Steuer =
-#'   T(zvE + G23) - T(zvE) plus Soli-Zuwachs S(T(zvE + G23)) - S(T(zvE)) plus KiSt (church_tax Prozent
-#'   des ESt-Zuwachses); Guenstigerpruefung (use_guenstigerpruefung = TRUE) im Jahresabschluss mit
-#'   Abrechnung; Kirchensteuer der Simulation als Sonderausgabe im Zahlungsjahr (Erstattungen verrechnet bzw.
-#'   hinzugerechnet; bei guenstigerer Tarifbesteuerung auch die auf K einbehaltene KiSt).
-#'   marginal_tax_rate, include_soli_on_income_tax und soli_rate_income_tax wirken dann nicht (Warnung,
-#'   wenn angegeben). NULL (Standard): bisheriger Weg mit marginal_tax_rate.
-#' @param tax_tariff NULL (neueste mitgelieferte Datei extdata/steuertarif_<VZ>.csv, derzeit VZ 2026), Dateipfad oder
-#'   Objekt aus \code{\link{tax_tariff}()}. Nur mit taxable_income wirksam (sonst Warnung).
-#' @return Objekt der Klasse "SimLevResult" (Liste) mit:
-#'   \describe{
-#'     \item{dates}{Date-Vektor der Simulationstage (Kalendertage)}
-#'     \item{filled}{Logischer Vektor: TRUE = per LOCF aufgefuellter Tag}
-#'     \item{worth}{Zahlenvektor der taeglichen Portfoliowerte (Depotwert inkl. Einzahlungen) in EUR}
-#'     \item{twr_index}{Zeitgewichteter Wertindex (Start = 1) aus den um Einzahlungen bereinigten
-#'       Tagesrenditen, wie fuer ttwror. An Tagen ohne Zahlung r = (W_t - W_{t-1}) / W_{t-1}.
-#'       An Tagen mit Zahlung F (zum Schlusskurs angelegt) wird zum Zeitpunkt der Zahlung bewertet:
-#'       V_pre = Vortagesbestand zum heutigen Schlusskurs plus Vortages-Cash,
-#'       1 + r = (V_pre / W_{t-1}) * W_t / (V_pre + F). Ohne Kosten ist r die Kursrendite;
-#'       Kaufkosten der Einzahlung belasten das Kapital nach der Zahlung}
-#'     \item{invested}{start_value plus kumulierte Einzahlungen (Sparplan, auch am Starttag) je Tag
-#'       in EUR, brutto vor Kaufkosten}
-#'     \item{external_flows}{Logisch. TRUE, wenn nach dem Starttag Einzahlungen (Sparplan) erfolgten}
-#'     \item{cagr}{Jaehrliche Wachstumsrate (CAGR) als Anteil; mit Einzahlungen die geldgewichtete
-#'       Jahresrendite (interner Zinsfuss/XIRR aus Startbetrag start_value plus Rate am Starttag
-#'       (brutto), datierten Einzahlungen und Endwert, Kalendertage / 365.25; NA mit Warnung, wenn
-#'       es keine Loesung gibt). Ohne Einzahlungen nach dem Starttag:
-#'       (Endwert / (start_value plus Rate am Starttag))^(1 / Jahre) - 1; seit 1.6.5 zaehlen die
-#'       Kaufkosten am Starttag mit (bis 1.6.4 Bezug Depotwert am Starttag).}
-#'     \item{ttwror}{Zeitgewichtete Rendite (TTWROR, annualisiert) als Anteil}
-#'     \item{drawdowns}{Zahlenvektor der taeglichen Drawdowns als positiver Anteil; mit Einzahlungen
-#'       auf twr_index statt auf dem Depotwert (ebenso max_drawdown, average_drawdown, ulcer_index,
-#'       longest_drawdown, avg_recovery_time)}
-#'     \item{statistics}{Liste mit mean, sd, cv, risk_free (Prozent), skewness, kurtosis, lpm, hpm,
-#'       sharpe, sortino, calmar, omega, gain_to_pain, serenity, martin_ratio, max_drawdown,
-#'       average_drawdown, ulcer_index, longest_drawdown, avg_recovery_time. Mit Einzahlungen
-#'       beruhen die Renditekennzahlen auf den bereinigten Tagesrenditen, und calmar, serenity und
-#'       martin_ratio verwenden ttwror statt cagr, damit Zaehler und Nenner zeitgewichtet sind.}
-#'     \item{buys}{Benannter Vektor: mittlere Anzahl Kaeufe je Jahr und Asset}
-#'     \item{sells}{Benannter Vektor: mittlere Anzahl Verkaeufe je Jahr und Asset}
-#'     \item{report}{Liste je Asset mit den Tagesvektoren worth, money, flows, total, share}
-#'     \item{tax_report}{Steuerzusammenfassung (siehe man/simulation.Rd)}
-#'     \item{fees_paid}{Nur mit order_fee/dca_fee: Summe der Ordergebuehren in EUR}
-#'     \item{harvest_days}{Nur mit harvest_mode = TRUE: Termine der Gewinnrealisierung}
-#'     \item{undefined_metrics}{data.frame(metric, reason, detail): je NA-Kennzahl (cagr, ttwror,
-#'       statistics) Ursache als Code (negative_end_value, no_irr_solution, too_short,
-#'       zero_start_value, nonpositive_twr_index, zero_volatility, zero_mean_return,
-#'       no_negative_returns, no_drawdown, no_recovery, not_finite) und deutscher Klartext; 0 Zeilen,
-#'       wenn alles definiert ist}
-#'     \item{open_lots}{Nur tax_mode = "person": je Asset list(lots = data.frame(date, units, price, vp),
-#'       regime, partial_exemption, cash, spread (Prozent), order_fee (wie uebergeben oder NULL)) der am
-#'       letzten Tag gehaltenen Lots (siehe man/simulation.Rd)}
-#'   }
-#'
-#' @examples
-#' # Einfache Buy-and-Hold-Simulation
-#' data <- data.frame(
-#'   date = seq.Date(as.Date("2020-01-01"), as.Date("2022-12-31"), by = "day"),
-#'   ETF = 100 * exp(cumsum(rnorm(1096, 0.0003, 0.015)))
-#' )
-#'
-#' strategy <- list(
-#'   ETF = list(
-#'     asset_class = "etf",
-#'     trading = "bnh",
-#'     share = 1.0,
-#'     spread = 0.1,
-#'     partial_exemption = 0
-#'   )
-#' )
-#'
-#' result <- simulation(
-#'   data = data,
-#'   strategy = strategy,
-#'   start_value = 10000
-#' )
-#'
-#' print(result$cagr)
-#'
-#' @seealso
-#' \code{\link{create_strategy}} und \code{\link{asset_config}} zum Aufbau der Strategie,
-#' \code{\link{print.SimLevResult}} zur Ausgabe der Ergebnisse,
-#' \code{\link{plot.SimLevResult}} zur grafischen Darstellung,
-#' \code{\link{result_analysis}} zur weiteren Auswertung
-#'
-#' @export
-#' @useDynLib SimLev, .registration = TRUE, .fixes = "C_"
-#' @import stats graphics grDevices
-#' @importFrom utils head tail modifyList
-#' @noRd
+# Hilfe zu simulation(): man/simulation.Rd (von Hand gepflegt, massgeblich fuer Argumente, Rueckgabe und
+# Beispiele). Die flachen Argumente der frueheren Schnittstelle (dca_mode, tax_mode, spread als Argument, ...)
+# gibt es nicht mehr; ihre Uebersetzung in die Bausteine steht in .simulation_flat und in sim_blocks.Rd.
 
 simulation <- function(data, strategy, start_value = 10000,
                        costs = sim_costs(), dca = NULL, rebalance = NULL, splits = NULL,
                        tax = NULL,
-                       risk_free = 0, fractions = TRUE, liquidate = FALSE, details = FALSE) {
+                       risk_free = 0, fractions = TRUE, liquidate = FALSE, details = FALSE, cash_rate = 0) {
   # Bausteine pruefen und in die Argumente der Engine uebersetzen (.sim_from_blocks); die Engine
   # (.simulation_flat) rechnet unveraendert. Bedingungen tragen den Aufruf von simulation().
   sim_call <- sys.call()
   flat <- .sim_from_blocks(costs, dca, rebalance, splits, tax)
   args <- c(if (!missing(data)) list(data = data), if (!missing(strategy)) list(strategy = strategy),
             list(start_value = start_value, risk_free = risk_free, fractions = fractions, liquidate = liquidate,
-                 details = details),
+                 details = details, cash_rate = cash_rate),
             flat, list(.call = sim_call))
   do.call(.simulation_flat, args, quote = TRUE)   # quote: .call ist ein Aufruf und darf nicht ausgewertet werden
 }
@@ -515,6 +163,8 @@ simulation <- function(data, strategy, start_value = 10000,
     dca_anchor = c("start", "end"),
     dca_start = NULL,
     dca_skip = FALSE,
+    dca_drawdown = "twr_index",             # seit 1.6.7: Grundlage der Drawdowns mit Sparplan ("twr_index" oder "worth")
+    dca_extra = 0,                          # seit 1.6.7: Betrag zusaetzlich zur letzten Rate (planning_lumpsum_vs_dca)
     # Rebalancing
     balance_mode = FALSE,
     balance_span = NULL,
@@ -545,6 +195,7 @@ simulation <- function(data, strategy, start_value = 10000,
     # Sonstiges
     fractions = TRUE,
     risk_free = 0,                # Risk-Free-Jahresrate in Prozent (3 = 3 %) ODER Spaltenname in data
+    cash_rate = 0,                # seit 1.6.7: Zins auf Geld im Depot in Prozent p. a. (0 = kein Zins)
     split_mode = FALSE,
     split_thresh = NULL,
     # === Ereignisbasiertes Rebalancing (vorberechnete Trigger-Spalte) ===
@@ -559,6 +210,7 @@ simulation <- function(data, strategy, start_value = 10000,
     harvest_mode = FALSE,                   # jaehrlich Gewinne bis zum Freibetrag realisieren und wieder kaufen
     harvest_day = "12-15",                  # Termin (MM-TT, naechster Handelstag)
     harvest_loss_pot = TRUE,                # Verlusttopf zusaetzlich zum Freibetrag nutzen
+    harvest_cost_check = TRUE,              # seit 1.6.7: nur ernten, wenn die Ersparnis Spread und Gebuehren uebersteigt
     # === Einkommensteuertarif (Datei) statt marginal_tax_rate ===
     taxable_income = NULL,                  # zvE je Kalenderjahr OHNE die Ertraege dieser Simulation (EUR)
     tax_tariff = NULL,                      # NULL = mitgelieferte Tarifdatei, Dateipfad oder tax_tariff()-Objekt
@@ -574,6 +226,12 @@ simulation <- function(data, strategy, start_value = 10000,
   seen <- function(cond) if (cap) quiet <<- FALSE
   withCallingHandlers({
    withCallingHandlers({
+    # seit 1.6.7: Geldzins (Prozent p. a., Prozent-Konvention wie risk_free); 0 wie bisher kein Zins
+    if (is.null(cash_rate)) cash_rate <- 0
+    chk_num1(cash_rate, "simulation", "cash_rate", lo = -100, lo_open = TRUE)
+    if (cash_rate > 0 && cash_rate < 0.05)
+      warning(chk_msg("e.prozent_anteil", "simulation", "cash_rate", format(cash_rate), format(cash_rate),
+                      format(cash_rate * 100)), call. = FALSE)
     # 1. Eingabepruefung, Steuer- und Gebuehreneinstellungen
     cfg <- .sim_check_inputs(
       data = data, strategy = strategy, start_value = start_value, details = details,
@@ -589,8 +247,14 @@ simulation <- function(data, strategy, start_value = 10000,
       dca_fee = dca_fee, harvest_mode = harvest_mode,
       taxable_income = taxable_income, tariff = tax_tariff, liquidate = liquidate)
     cfg$fee_cust <- .fee_spec(custody_fee, "simulation", "custody_fee")   # seit 1.6.5
+    # seit 1.6.7: Grundlage der Drawdowns (Kern: 1 Depotwert, 2 twr_index); mit Sparplan nach dca_plan(drawdown),
+    # ohne Sparplan der Depotwert (bis 1.6.6 nach dem ersten Zufluss in den Daten)
+    cfg$dd_basis <- if (isTRUE(cfg$dca_mode) && !identical(dca_drawdown, "worth")) 2L else 1L
 
     # 2. Daten, Zentralstruktur sim_mem, Termine und Flags
+    cfg$cash_rate <- as.numeric(cash_rate)
+    cfg$harvest_cost_check <- !isFALSE(harvest_cost_check)   # seit 1.6.7
+    cfg$dca_extra <- as.numeric(dca_extra)                    # seit 1.6.7
     prep <- .sim_prepare_data(cfg$data, cfg$pre_filled, base_rate_flex, base_rate_data)
     sim_mem <- .sim_build_state(prep$data, cfg$strategy, prep$start_date, prep$stopp_date,
                                 cfg$sparer_pauschbetrag, cfg$use_sparer_pauschbetrag, cfg$base_rate,
@@ -619,6 +283,7 @@ simulation <- function(data, strategy, start_value = 10000,
     tax_unpaid <- eng$tax_unpaid
     fl$flag_harvest <- eng$flag_harvest
     fl$tax_regimes <- eng$tax_regimes
+    .sim_hint_base_rate(cfg, base_rate_flex, fl$tax_regimes, fl$flag_assets)
 
     # 6. Auswertung im C++-Kern (sim_evaluate.R) und Ergebnisobjekt
     ev <- .sim_evaluate(sim_mem, fl, cfg, data, prep, tax_unpaid, st = es)
@@ -649,8 +314,8 @@ simulation <- function(data, strategy, start_value = 10000,
 
 #' SimLev-Ergebnisse ausgeben
 #'
-#' Gibt Performance-, Risiko-, Kennzahlen- und Verteilungswerte sowie (falls
-#' Steuern gezahlt wurden) eine Steuerzusammenfassung auf der Konsole aus.
+#' Gibt Performance-, Risiko-, Kennzahlen- und Verteilungswerte sowie (wenn mit
+#' tax_profile() gerechnet wurde, seit 1.6.7 auch bei 0 EUR) eine Steuerzusammenfassung auf der Konsole aus.
 #'
 #' @param x Ein Objekt der Klasse SimLevResult
 #' @param ... Weitere Argumente (ignoriert)
@@ -684,9 +349,11 @@ print.SimLevResult <- function(x, ...) {
   cat(if (ext) "  Risiko (zeitgewichtet, ohne Einzahlungseffekte)\n" else "  Risiko\n")
   cat("  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n")
   cat(sprintf("  Max. Drawdown:    %.2f%%\n", s$max_drawdown * 100))
-  cat(sprintf("  Mittl. Drawdown:  %.2f%%\n", s$average_drawdown * 100))
+  # seit 1.6.7 "je Tag" und "unter dem Hoch" (result_analysis zeigt den mittleren Drawdown je Phase und den
+  # laengsten vom Hoch bis zum neuen Hoch)
+  cat(sprintf("  Mittl. DD je Tag: %.2f%%\n", s$average_drawdown * 100))
   cat(sprintf("  Ulcer Index:      %.4f\n", s$ulcer_index))
-  cat(sprintf("  L\u00e4ngster DD:      %s\n", .n_tage(s$longest_drawdown)))
+  cat(sprintf("  L\u00e4ngster DD:      %s unter dem Hoch\n", .n_tage(s$longest_drawdown)))
   cat(sprintf("  Mittl. Erholung:  %s\n",   # ohne Wert nur "\u2013"
               if (is.na(s$avg_recovery_time)) "\u2013" else .n_tage(sprintf("%.0f", s$avg_recovery_time))))
   cat("\n")
@@ -715,7 +382,9 @@ print.SimLevResult <- function(x, ...) {
   cat(sprintf("  W\u00f6lbung:          %s\n", num3(s$kurtosis, "kurtosis")))
   cat("\n")
   
-  if (!is.null(x$tax_report) && x$tax_report$total_taxes_paid > 0) {
+  # seit 1.6.7 sobald mit tax_profile() gerechnet wurde (open_lots vorhanden), auch bei 0 EUR (bis 1.6.6 nur bei
+  # gezahlten Steuern)
+  if (!is.null(x$tax_report) && (!is.null(x$open_lots) || isTRUE(x$tax_report$total_taxes_paid > 0))) {
     cat("  Steuern\n")
     cat("  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n")
     cat(sprintf("  Gezahlte Steuern: %.2f EUR\n", x$tax_report$total_taxes_paid))
@@ -765,21 +434,27 @@ summary.SimLevResult <- function(object, ...) {
   n_days <- length(object$worth)
   s <- object$statistics
   ext <- isTRUE(object$external_flows)   # Sparplan: Gesamtrendite zeitgewichtet, CAGR geldgewichtet
-  
+  # Kennzahlen im Kern (seit 1.6.7, research_vec op 64 Art 1): Jahre, Startkapital (eingezahlt am Starttag ohne die
+  # Sparraten des Starttags), Gesamtrendite (seit 1.6.5 (M4) Bezug start_value plus Rate des Starttags: Kaufkosten am
+  # Starttag zaehlen) und Rendite auf das Eingezahlte; ohne Endwert wie bisher leer
+  inv <- !is.null(object$invested)
+  fl1 <- if (inv) vapply(object$report, function(r) r[["flows"]][1], numeric(1)) else numeric(0)
+  we <- tail(object$worth, 1); tw <- tail(object$twr_index, 1)
+  iv <- if (inv) tail(object$invested, 1) else object$worth[1]
+  v1 <- function(v) if (length(v)) v[1L] else NA_real_   # erster Wert, leer bzw. NULL als NA (wie v[1])
+  z <- .eng_rv(1, c(fl1, v1(object$worth), v1(we), v1(tw), if (inv) v1(object$invested) else NA_real_, v1(iv)),
+               c(length(fl1), n_days, ext, inv), 4L)
+
   summary_list <- list(
     n_days = n_days,
-    n_years = round(n_days / 365.25, 2),
+    n_years = z[1L],
     start_value = object$worth[1],         # Depotwert am Starttag (nach Kaufkosten, mit Rate des Starttags)
-    # Startkapital (Argument start_value) = eingezahlt am Starttag ohne die Sparrate des Starttags
-    start_capital = if (!is.null(object$invested))
-      object$invested[1] - sum(vapply(object$report, function(r) r[["flows"]][1], numeric(1)), na.rm = TRUE) else NA_real_,
-    end_value = tail(object$worth, 1),
-    # seit 1.6.5 (M4): Bezug start_value plus Rate des Starttags (Kaufkosten am Starttag zaehlen)
-    total_return_twr = if (ext) tail(object$twr_index, 1) - 1 else
-      (tail(object$worth, 1) / (if (!is.null(object$invested)) object$invested[1] else object$worth[1])) - 1,
+    start_capital = z[2L],
+    end_value = we,
+    total_return_twr = if (length(if (ext) tw else we)) z[3L] else numeric(0),
     return_on_invested = NA_real_,
     total_return = NA_real_,             # Alias fuer total_return_twr (unten gesetzt)
-    invested = if (!is.null(object$invested)) tail(object$invested, 1) else object$worth[1],
+    invested = iv,
     cagr = object$cagr,
     ttwror = object$ttwror,
     # Alle Metriken direkt aus statistics übernehmen (nicht neu berechnen)
@@ -797,11 +472,12 @@ summary.SimLevResult <- function(object, ...) {
     avg_recovery_time = s$avg_recovery_time,
     statistics = s,
     tax_report = object$tax_report,
+    tax_profile = !is.null(object$open_lots),   # seit 1.6.7: mit tax_profile() gerechnet
     undefined_metrics = object$undefined_metrics,
     external_flows = ext
   )
   summary_list$total_return <- summary_list$total_return_twr
-  summary_list$return_on_invested <- (summary_list$end_value - summary_list$invested) / summary_list$invested
+  summary_list$return_on_invested <- if (length(we) && length(iv)) z[4L] else numeric(0)
   
   class(summary_list) <- "summary.SimLevResult"
   # summary() druckt nicht mehr selbst; die Ausgabe uebernimmt print.summary.SimLevResult
@@ -853,7 +529,7 @@ print.summary.SimLevResult <- function(x, ...) {
   
   metrics <- data.frame(
     Metrik = c("Sharpe", "Sortino", "Calmar", "Omega", "Gain/Pain", 
-               "Serenity", "Martin", "Max. DD", "Mittl. DD", "Ulcer", 
+               "Serenity", "Martin", "Max. DD", "Mittl. DD/Tag", "Ulcer", 
                "L\u00e4ngster DD", "Mittl. Erholung"),
     Wert = c(
       fmt(s$sharpe), fmt(s$sortino), fmt(s$calmar), fmt(s$omega),
@@ -870,6 +546,9 @@ print.summary.SimLevResult <- function(x, ...) {
   }
   if (ext) cat("  (Drawdowns zeitgewichtet; Calmar, Serenity, Martin mit TTWROR)\n")
   if (n_days < 365) cat("  ", chk_msg("e.kurz_jahr", .n_tage(n_days)), "\n", sep = "")   # seit 1.6.5
+  # seit 1.6.7: gezahlte Steuern, sobald mit tax_profile() gerechnet wurde (auch 0 EUR)
+  if (isTRUE(x$tax_profile) || isTRUE(x$tax_report$total_taxes_paid > 0))
+    cat(sprintf("  %s %.2f EUR\n", format("Gezahlte Steuern", width = 16), x$tax_report$total_taxes_paid))
 
   cat("\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n")
   

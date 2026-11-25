@@ -27,7 +27,7 @@ Echte Parallelität gibt es nur mit ``fork`` (Linux und andere Unix-Systeme auß
 Kern ein Kindprozess über ``multiprocessing`` (Kontext ``"fork"``), dynamische Zuteilung wie
 ``mc.preschedule = FALSE``. Die Arbeitsfunktion (meist eine Closure) liegt vor dem Fork in
 ``_JOB``; an die Kinder gehen nur Indizes, zurück kommen gepickelte Ergebnisse (bitgleich, auch
-NA mit Nutzlast 1954 und -0). Lässt sich ein Ergebnis nicht pickeln (z. B. weil es eine Closure
+fehlende Werte und -0). Lässt sich ein Ergebnis nicht pickeln (z. B. weil es eine Closure
 enthält), rechnet der Elternprozess dieses Element selbst. Auf Plattformen ohne Fork (Windows,
 macOS mit Standard ``spawn``) rechnet ``par_lapply`` nacheinander wie mit ``cores = 1``.
 """
@@ -186,8 +186,8 @@ class _Stream(io.TextIOBase):
 
 
 def _warn_again(w) -> None:
-    """Warnung eines Kinds im Elternprozess auslösen wie am Ort im Kind: Modul und Register aus der Datei
-    (seit 1.6.4)."""
+    """Warnung eines Kinds im Elternprozess auslösen wie am Ort im Kind: Modul aus der Datei (seit 1.6.4); seit 1.6.7
+    ohne Register der Wiederholungen (jede Warnung wie nacheinander, ``simlev._warnung``)."""
     message, category, filename, lineno = w
     mod = None
     for m in list(sys.modules.values()):
@@ -195,10 +195,9 @@ def _warn_again(w) -> None:
             mod = m
             break
     if mod is None:
-        warnings.warn_explicit(message, category, filename, lineno)
+        warnings.warn_explicit(message, category, filename, lineno, registry=None)
     else:
-        reg = mod.__dict__.setdefault("__warningregistry__", {})
-        warnings.warn_explicit(message, category, filename, lineno, module=mod.__name__, registry=reg)
+        warnings.warn_explicit(message, category, filename, lineno, module=mod.__name__, registry=None)
 
 
 def _replay(chunks) -> None:

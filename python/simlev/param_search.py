@@ -27,18 +27,18 @@ import pandas as pd
 from ._sim_base import _study_scope  # Prüf-Cache je Studie (seit 1.5.1)
 from .data_prep import _e5_choice  # seit 1.6.4
 from ._r import fmt as _fmt
-from ._r import libm as _libm
 from ._r.rlist import RList, _PrintFormat
-from ._r.rnum import r_mean
 from ._r.parallel import par_lapply as _par_lapply
 from .svg import (_res_fig, _res_finish, _res_line, _res_panel, _res_points, _res_pal, _res_range, _res_rect,
                   _res_text, _res_tx, _res_ty, _rint)
 from ._util import _match_arg
 from ._util import _ext
+from ._util import _da_rv
+from . import _ext as _cx   # seit 1.6.7: Parametersuche im Kern (core/slc_ps.cpp)
+from ._signals_core import research_vec as _rv   # seit 1.6.7: Plateau im Kern (op 35)
 from ._util import _fmt_vec
 from ._util import _MISSING, _is_strategy
 from ._util import _cond_msg
-from ._util import _rank_avg
 from ._pruefen import chk_bool1, chk_cores, chk_int1, chk_max, chk_msg, chk_name1, chk_num1, chk_scalar, chk_stop  # seit 1.6.4
 from ._pruefen import SL_MAX_GITTER, SL_MAX_N, chk_kennzahlen  # seit 1.6.4 (43 und 46)
 
@@ -46,7 +46,6 @@ __all__ = ["param_space", "param_range", "param_search", "param_plateau",
            "SimLevParamSpace", "SimLevParamRange", "SimLevParamSearch", "SummarySimLevParamSearch"]
 
 _NAN = _fmt.NA_REAL   # R's NA_real_ (alle Verwendungen hier sind NA)
-_DBL_EPS = 2.220446049250313e-16
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -74,17 +73,6 @@ def _is_numeric_scalar(v):
     return isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_))
 
 
-def _order(v, decreasing=False, na_last=True):
-    """``order(v, decreasing, na.last)`` (stabil wie R's Radix-Sortierung); 0-basiert.
-
-    ``na_last``: True = NA ans Ende, False = an den Anfang, None = NA entfernen."""
-    from ._r.stats import order
-    a = np.asarray(v)
-    if a.dtype == object and all(isinstance(x, (int, float, np.integer, np.floating)) or x is None for x in a.tolist()):
-        a = np.array([_NAN if x is None else float(x) for x in a.tolist()], dtype=np.float64)
-    return np.asarray(order(a, na_last=na_last, decreasing=decreasing), dtype=np.int64) - 1
-
-
 def _modify_list(x, val):
     """``utils::modifyList(x, val)``: rekursiv für dicts, ``None`` entfernt."""
     out = dict(x)
@@ -102,55 +90,21 @@ def _modify_list(x, val):
 
 
 def _seq_by(frm, to, by):
-    """``seq(from, to, by = by)`` für Doubles (seq.default)."""
-    frm = float(frm)
-    to = float(to)
-    by = float(by)
-    dl = to - frm
-    if dl == 0 and to == 0:
-        return np.array([to])
-    finite = math.isfinite(dl)
-    n = dl / by if finite else to / by - frm / by
-    if not math.isfinite(n):
-        if not math.isnan(by) and by == 0 and dl == 0:
-            return np.array([frm])
-        raise ValueError("invalid '(to - from)/by'")
-    if n < 0:
-        raise ValueError("wrong sign in 'by' argument")
-    if n > 2147483647:
-        raise ValueError("'by' argument is much too small")
-    if finite and abs(dl) / max(abs(to), abs(frm)) < 100 * _DBL_EPS:
-        return np.array([frm])
-    n = int(n + 1e-10)
-    k = np.arange(n + 1, dtype=np.float64)
-    x = frm + k * by if finite else (frm / 4 + k * (by / 4)) * 4
-    return np.minimum(x, to) if by > 0 else np.maximum(x, to)
+    """``seq(from, to, by = by)`` für Doubles (seq.default; seit 1.6.7 C-Kern ``sl_r_seq_by`` über ``stats.seq_by``)."""
+    from ._r.stats import seq_by
+    return seq_by(frm, to, by)
 
 
 def _seq_len_out(frm, to, length_out):
-    """``seq(from, to, length.out = n)`` für Doubles (seq.default)."""
-    from ._r.stats import seq_len_out
-    return np.asarray(seq_len_out(frm, to, int(math.ceil(length_out))), dtype=np.float64)
+    """``seq(from, to, length.out = n)`` für Doubles (seq.default; seit 1.6.7 C-Kern ``sl_r_seq_out`` über
+    ``stats.seq_out``; bis 1.6.6 über ``seq.int``, bei überlaufender Spanne in den letzten Bits anders als R)."""
+    from ._r.stats import seq_out
+    return seq_out(frm, to, length_out)
 
 
 def _r_round_vec(v):
     from ._r.fmt import r_round
     return np.array([float(r_round(float(x))) for x in np.asarray(v, dtype=np.float64)], dtype=np.float64)
-
-
-def _unique(v):
-    """``unique(v)`` mit Reihenfolge des ersten Auftretens. Seit 1.6.5 über eine Menge (bis 1.6.4 Suche in
-    einer Liste, quadratisch); gleiche Schlüssel, gleiche Auswahl."""
-    a = np.asarray(v)
-    seen = set()
-    keep = []
-    for i, x in enumerate(a.tolist()):
-        key = ("NaN",) if isinstance(x, float) and math.isnan(x) else (x,)
-        if key in seen:
-            continue
-        seen.add(key)
-        keep.append(i)
-    return a[keep]
 
 
 def _as_atomic(v):
@@ -352,13 +306,15 @@ def param_range(lower, upper, *, n=5, step=None, integer=False, log=False):
             Seit 1.6.4 je eine endliche Zahl.
         n: Anzahl Rasterpunkte des Bereichs bei ``method = "grid"`` (ganze Zahl von 1 bis 1e6, Standard 5); wird
             ignoriert, wenn ``step`` angegeben ist; mit ``step`` wird ``n`` seit 1.6.5 nicht geprüft (ungültige Werte
-            als ``None`` abgelegt).
+            seit 1.7.0 als NA, ``pd.NA``, abgelegt wie in R und Julia; bis 1.6.6 ``None``).
         step: Schrittweite des Rasters in der Einheit des Parameters (``seq(lower, upper, by = step)``, > 0); hat
             Vorrang vor ``n`` und ``log`` (``log`` gilt dann nur für Zufallsziehungen). ``None`` (Standard) =
             ``n`` Punkte.
             Seit 1.6.5 höchstens 1e6 Rasterpunkte (⌊(upper - lower)/step⌋ + 1).
         integer: Logisch (Standard ``False``): Raster- und Zufallswerte auf ganze Zahlen runden; doppelte
-            Rasterwerte entfallen.
+            Rasterwerte entfallen. Bei Zufallssuche und LHS kommt seit 1.7.0 jede ganze Zahl von ``round(lower)`` bis ``round(upper)`` gleich oft
+            vor (mit ``log = True`` log-gleichverteilt über die vollen Zellen [v - 0.5, v + 0.5]); bis 1.6.6 kamen die
+            Randwerte nur halb so oft vor, und ein LHS mit n Punkten über n Werte traf nicht jeden Wert.
             Seit 1.6.4 nur TRUE oder FALSE.
         log: Logisch (Standard ``False``): Raster gleichabständig auf der Log-Skala und Ziehung
             log-gleichverteilt, z. B. für Fensterlängen.
@@ -400,7 +356,7 @@ def param_range(lower, upper, *, n=5, step=None, integer=False, log=False):
         if ns > SL_MAX_GITTER:
             chk_stop("b2b.step_punkte", "param_range", "%.0f" % ns, "%.0f" % SL_MAX_GITTER)
         ok = (_is_numeric_scalar(n) and math.isfinite(n) and n >= 1 and n == _r_round_vec([n])[0] and n <= SL_MAX_GITTER)
-        n = int(n) if ok else None
+        n = int(n) if ok else pd.NA          # seit 1.6.7 NA wie R und Julia (bis 1.6.6 None)
     else:
         n = int(n)
     return SimLevParamRange(lower=_py(lower), upper=_py(upper), n=n, step=None if step is None else _py(step),
@@ -416,38 +372,27 @@ def _is_numeric_vec(x) -> bool:
 
 
 def _ps_levels(d):
-    """Rasterwerte einer Dimension."""
+    """Rasterwerte einer Dimension (seit 1.6.7 im gemeinsamen Kern, ``sl_ps_levels``: seq, exp/log, round, unique)."""
     if not isinstance(d, SimLevParamRange):
         return d
-    if d["step"] is not None:
-        v = _seq_by(d["lower"], d["upper"], d["step"])
-    elif d["log"]:
-        v = _libm.exp(_seq_len_out(_libm.log(float(d["lower"])), _libm.log(float(d["upper"])), d["n"]))
-        v = np.atleast_1d(np.asarray(v, dtype=np.float64))
-    else:
-        v = _seq_len_out(d["lower"], d["upper"], d["n"])
-    if d["integer"]:
-        v = _r_round_vec(v)
-    return _unique(v)
+    kind = 1 if d["step"] is not None else (2 if d["log"] else 3)
+    a = (float(d["lower"]), float(d["upper"]), float(d["step"]) if kind == 1 else 0.0, int(d["n"]) if kind != 1 else 0,
+         kind, 1 if d["integer"] else 0, 0)
+    cnt, _ = _cx.slc_ps_levels(*a, None)
+    out = np.empty(cnt, dtype=np.float64)
+    cnt, _ = _cx.slc_ps_levels(*a, out)
+    return out[:cnt]
 
 
 def _ps_map(d, u):
-    """Werte einer Dimension aus gleichverteilten u in (0, 1) abbilden."""
-    u = np.asarray(u, dtype=np.float64)
+    """Werte einer Dimension aus gleichverteilten u in (0, 1) abbilden (seit 1.6.7 im gemeinsamen Kern, ``sl_ps_map``)."""
+    u = np.ascontiguousarray(u, dtype=np.float64).ravel()
+    out = np.empty(u.size, dtype=np.float64)
     if not isinstance(d, SimLevParamRange):
-        L = len(d)
-        k = np.minimum(L, np.floor(u * L) + 1).astype(np.int64) - 1
-        return np.asarray(d)[k]
-    lo = float(d["lower"])
-    hi = float(d["upper"])
-    if d["log"]:
-        ll = _libm.log(lo)
-        v = np.asarray(_libm.exp(ll + u * (_libm.log(hi) - ll)), dtype=np.float64)
-    else:
-        v = lo + u * (hi - lo)
-    if d["integer"]:
-        v = _r_round_vec(v)
-    return v
+        _cx.slc_ps_map(u, 0, len(d), 0.0, 0.0, 0, out)
+        return np.asarray(d)[out.astype(np.int64) - 1]
+    _cx.slc_ps_map(u, 2 if d["log"] else 1, 1, float(d["lower"]), float(d["upper"]), 1 if d["integer"] else 0, out)
+    return out
 
 
 def _ok_rows(D, constraint):
@@ -487,13 +432,10 @@ def _ps_design(space, method, n, constraint, stream=None):
         while (D is None or len(D) < n) and tries < 20:
             m = n if D is None else max(n, 2 * (n - len(D)))
             m = int(m)
-            U = np.empty((m, len(names)))
-            for j in range(len(names)):
-                if method == "lhs":
-                    s = np.asarray(rng.sample(m, stream=stream), dtype=np.float64)
-                    U[:, j] = (s - np.asarray(rng.runif(m, stream=stream), dtype=np.float64)) / m
-                else:
-                    U[:, j] = np.asarray(rng.runif(m, stream=stream), dtype=np.float64)
+            # seit 1.6.7 im gemeinsamen Kern (sl_ps_lhs): je Spalte sample(m) und runif(m) (lhs) bzw. runif(m)
+            Ut = np.empty((len(names), m), dtype=np.float64)
+            rng._with_state(stream, _cx.slc_ps_lhs, m, len(names), method == "lhs", Ut)
+            U = Ut.T
             Dn = pd.DataFrame({k: _ps_map(space[k], U[:, j]) for j, k in enumerate(names)}, columns=names)
             Dn = Dn[_ok_rows(Dn, constraint)]
             Dc = Dn if D is None else pd.concat([D, Dn], ignore_index=True)
@@ -560,7 +502,7 @@ def _run_spec(df, sp, sim_args, burn_in):
         df = df.iloc[int(burn_in):].reset_index(drop=True)
     from ._sim_blocks import _sim_args_set, _sim_call
     args = _sim_args_set(sim_args, sp.get("args"), "param_search")
-    return _quiet(lambda: _sim_call(df, sp["strategy"], args))
+    return _sim_call(df, sp["strategy"], args)   # seit 1.6.7 Hinweise und Warnungen gesammelt (run in param_search)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -594,6 +536,10 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
     Wertet eine Strategie für jeden Punkt eines Parameterraums mit ``simulation()`` aus. Neben den Kennzahlen
     werden die täglichen zeitgewichteten Renditen jedes Punkts gespeichert; darauf bauen die
     Überanpassungs-Prüfungen ``overfit_pbo()``, ``sharpe_deflated()`` und ``overfit_walk_forward()`` auf.
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Haben Punkte ohne Fehler keine Zielgröße (NA, z. B. die Sharpe Ratio auf einer Reihe ohne Schwankung), nennt
+        ein Sammelhinweis ihre Zahl.
 
     Args:
         data: DataFrame wie in ``simulation()`` (Spalte ``date`` und Kursspalten als Niveaus), inklusive Vorlauf
@@ -643,7 +589,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
             Bedeutung). Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis reproduzierbar und der
             Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau einmal ein Startwert aus dem
             Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte Aufrufe liefern dann
-            verschiedene Ergebnisse. ``set.seed()`` wirkt nicht. Die Auswertung der Punkte ist deterministisch,
+            verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht. Die Auswertung der Punkte ist deterministisch,
             das Ergebnis hängt nicht von ``cores`` ab.
         cores: Anzahl paralleler Prozesse (unter Unix per Fork):
             ``"auto"`` (Standard seit 1.6.4; bis 1.6.3 1) oder eine ganze Zahl ≥ 1.
@@ -657,7 +603,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
             Einheitenreihenfolge.
             Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
             ``"auto"``, nimmt aber höchstens so viele Prozesse (bis 1.6.4 immer so viele ohne Messung; ohne ``fork``
-            nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+            nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
             In Julia erscheinen Ausgaben, die
             eigene Funktionen (etwa ``metrics``) direkt mit ``println`` schreiben, bei mehreren Aufgaben in der
             Reihenfolge, in der die Einheiten fertig werden (in R und Python in Einheitenreihenfolge). Das Ergebnis
@@ -680,6 +626,11 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
 
         Methoden ``print``, ``summary``, ``plot``; Weiterverarbeitung mit ``param_plateau()``, ``overfit_pbo()``,
         ``sharpe_deflated()``, ``overfit_walk_forward()``, ``param_bootstrap()``.
+
+        Warnungen und Hinweise der einzelnen Läufe (z. B. von ``simulation()``) erscheinen seit 1.7.0 nach der
+        Studie je Text einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“; Warnungen als
+        :class:`SimLevWarning`); die Warnungen stehen zusätzlich im Attribut ``warnings`` des Objekts
+        (``x.attrs``) (DataFrame mit ``warning`` und ``count``; fehlt ohne Warnung).
 
     Details:
         Je Punkt wird die Spezifikation in dieser Reihenfolge angewandt: ``signal(df)`` auf dem vollen Datensatz,
@@ -783,14 +734,15 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
             ix = _ext("withdrawal", "result_index")(res)
             v = ix["value"].to_numpy(dtype=np.float64)
             out["date"] = np.asarray(ix["date"]).astype("datetime64[D]")
-            out["ret"] = v[1:] / v[:-1] - 1
+            out["ret"] = _da_rv(9, v, [], max(v.size - 1, 0))   # v[-1] / v[-n] - 1 im Kern (op 59 Art 9)
         return out
 
-    # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
-    from ._util import _hinweise_ausgeben, _hinweise_sammeln
+    # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben; seit 1.6.7
+    # ebenso die Warnungen der Punkte (bis 1.6.6 verworfen), dazu das Attribut warnings
+    from ._util import _hinweise_ausgeben, _hinweise_sammeln, _warnungen_ausgeben
 
     def run(i):
-        return _hinweise_sammeln(run0, i)
+        return _hinweise_sammeln(run0, i, warnungen=True)
     # seit 1.6.5: der erste Punkt vorab, damit Namen der Kennzahlen und objective vor der ganzen Rechnung
     # geprüft werden (bis 1.6.4 erst nach allen Punkten)
     first = run(0)
@@ -802,9 +754,11 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
                 chk_stop("rs.objective", fn, objective, ", ".join(str(k) for k in first["m"].index))
         except Exception:
             _hinweise_ausgeben([first["hinweise"]])
+            _warnungen_ausgeben([first["warnungen"]])
             raise
     out = [first] + (list(_par_lapply(list(range(1, len(design))), run, cores)) if len(design) > 1 else [])
     _hinweise_ausgeben([o["hinweise"] for o in out])
+    ww = _warnungen_ausgeben([o["warnungen"] for o in out])
     okm = [o for o in out if o["m"] is not None]
     if not okm:
         raise ValueError(chk_msg("m.run", out[0]["err"]))
@@ -848,10 +802,18 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
                     if kk is not None:
                         Rm[kk, i] = o["ret"][r]
         R = pd.DataFrame(Rm, columns=["p%d" % (j + 1) for j in range(len(design))])
-    return SimLevParamSearch(results=tab, returns=R, dates=dates, space=space, params=list(space.keys()),
-                             method=method, objective=objective, maximize=maximize, builder=builder,
-                             sim_args=sim_args, burn_in=burn_in, metrics=mnames,
-                             elapsed=time.perf_counter() - t0)
+    # seit 1.6.7: Punkte ohne Zielgröße (ohne Fehler, Kennzahl NA, z. B. Reihe ohne Schwankung) -> ein Sammelhinweis
+    nna = int(sum(1 for v, e in zip(tab[objective].to_numpy(dtype=np.float64), cols["error"]) if np.isnan(v) and e is None))
+    if nna > 0:
+        from ._util import _message
+        _message(chk_msg("k.studie_ohne", fn, nna, len(tab), objective))
+    res = SimLevParamSearch(results=tab, returns=R, dates=dates, space=space, params=list(space.keys()),
+                            method=method, objective=objective, maximize=maximize, builder=builder,
+                            sim_args=sim_args, burn_in=burn_in, metrics=mnames,
+                            elapsed=time.perf_counter() - t0)
+    if ww is not None:
+        object.__setattr__(res, "attrs", {"warnings": ww})   # R: Attribut warnings der Liste (seit 1.6.7)
+    return res
 
 
 def _metric_values(m, mnames):
@@ -902,88 +864,38 @@ def _factor_codes(col):
     return np.array([_NAN if _isna(v) else float(pos[v]) for v in vals], dtype=np.float64)
 
 
-def _dist_matrix(Z):
-    """``as.matrix(stats::dist(Z))`` (euklidisch)."""
-    from ._r.stats import dist, dist_as_matrix
-    return dist_as_matrix(dist(np.asarray(Z, dtype=np.float64))).to_numpy(dtype=np.float64)
-
-
 def _ps_neighbours(x, radius=1, k=5):
-    """Nachbarschaften im Parameterraum (``.ps_neighbours``): Liste 1-basierter Zeilennummern."""
+    """Nachbarschaften im Parameterraum (``.ps_neighbours``): Liste 1-basierter Zeilennummern (seit 1.6.7 im gemeinsamen
+    Kern, ``sl_ps_neighbours_grid`` bzw. ``sl_ps_neighbours_knn``)."""
     P = x["results"][list(x["params"])]
+    n = len(P)
     if x["method"] == "grid":
         lev = [_ps_levels(x["space"][p]) for p in x["params"]]
         L = np.column_stack([_match(P[p].to_numpy(), lv) for p, lv in zip(x["params"], lev)])
-        nb = _ps_nb_box(L, radius, [len(np.asarray(lv)) for lv in lev])
-        if nb is not None:
-            return nb
-        out = []
-        for i in range(L.shape[0]):
-            with np.errstate(invalid="ignore"):
-                ok = np.abs(L - L[i][None, :]) <= radius
-            ok = ok & ~np.isnan(L - L[i][None, :])
-            out.append(np.nonzero(ok.all(axis=1))[0].astype(np.int64) + 1)
-        return out
+        L = np.where(np.isnan(L), 0, L).astype(np.int32)
+        d = L.shape[1]
+        Lc = np.ascontiguousarray(L.T)
+        nl = np.array([len(np.asarray(lv)) for lv in lev], dtype=np.int64)
+        ptr = np.zeros(n + 1, dtype=np.int64)
+        _cx.slc_ps_nb_grid(Lc, n, d, nl, float(radius), ptr, None)
+        idx = np.empty(int(ptr[n]), dtype=np.int32)
+        _cx.slc_ps_nb_grid(Lc, n, d, nl, float(radius), ptr, idx)
+        idx = idx.astype(np.int64)
+        return [idx[ptr[i]:ptr[i + 1]] for i in range(n)]
     zs = []
     for c in P.columns:
         col = P[c].to_numpy()
-        num = col.dtype.kind in "iuf"
-        r = _rank_avg(col.astype(np.float64) if num else _factor_codes(col))
-        if r.max() > r.min():
-            zs.append((r - r.min()) / (r.max() - r.min()))
-        else:
-            zs.append(r * 0)
+        zs.append(col.astype(np.float64) if col.dtype.kind in "iuf" else _factor_codes(col))
     # seit 1.6.5: immer eine Zeile je Punkt (bis 1.6.4 bei genau einem Punkt p Zeilen wie R)
-    Z = np.column_stack(zs)
-    D = _dist_matrix(Z)
-    m = min(k, Z.shape[0])
-    return [np.argsort(D[i], kind="stable")[:m].astype(np.int64) + 1 for i in range(Z.shape[0])]
+    X = np.ascontiguousarray(np.vstack(zs), dtype=np.float64)
+    kk = min(int(k), n)
+    idx = np.empty(n * kk, dtype=np.int32)
+    _cx.slc_ps_nb_knn(X, n, X.shape[0], float(k), idx)
+    idx = idx.astype(np.int64)
+    return [idx[i * kk:(i + 1) * kk] for i in range(n)]
 
 
-def _ps_nb_box(L, radius, nl):
-    """Rasternachbarn über die Zellen der (2 radius + 1)^d Versätze (seit 1.6.4; R ``.ps_neighbours``):
-    dieselben Zeilen wie paarweise (alle Stufen vorhanden, Abstand <= radius je Dimension), aufsteigend, 1-basiert;
-    Zeilen mit fehlender Stufe ohne Nachbarn. ``None``, wenn es mindestens so viele Versätze wie Punkte gibt (dann
-    paarweise wie bisher)."""
-    n, d = L.shape
-    r = int(radius)
-    if n == 0 or d == 0 or float(2 * r + 1) ** d > n or float(np.prod(np.asarray(nl, dtype=np.float64))) > 2.0 ** 52:
-        return None
-    nl = np.asarray(nl, dtype=np.int64)
-    mult = np.cumprod(np.r_[1, nl[:-1]]).astype(np.int64)
-    oi = np.flatnonzero(~np.isnan(L).any(axis=1))
-    Li = L[oi].astype(np.int64)
-    lin = (Li - 1) @ mult
-    od = np.argsort(lin, kind="stable")
-    ls = lin[od]
-    rs = oi[od]                                   # Zeilen je Zelle aufsteigend (stabil)
-    grids = np.meshgrid(*([np.arange(-r, r + 1)] * d), indexing="ij")
-    offs = np.stack([g.ravel() for g in grids], axis=1)
-    Is, Js = [], []
-    for off in offs:
-        Lo = Li + off[None, :]
-        inb = ((Lo >= 1) & (Lo <= nl[None, :])).all(axis=1)
-        cl = (Lo[inb] - 1) @ mult
-        a = np.searchsorted(ls, cl, side="left")
-        cnt = np.searchsorted(ls, cl, side="right") - a
-        tot = int(cnt.sum())
-        Is.append(np.repeat(oi[inb], cnt))
-        Js.append(rs[np.repeat(a, cnt) + (np.arange(tot) - np.repeat(np.cumsum(cnt) - cnt, cnt))])
-    Ia = np.concatenate(Is)
-    Ja = np.concatenate(Js)
-    o = np.lexsort((Ja, Ia))
-    Ia = Ia[o]
-    Ja = Ja[o].astype(np.int64) + 1
-    cut = np.searchsorted(Ia, np.arange(n + 1), side="left")
-    return [Ja[cut[i]:cut[i + 1]] for i in range(n)]
-
-
-def _lower_better():
-    """R ``.lower_better`` (``r/R/bootstrap.R``): Kennzahlen, bei denen kleiner besser ist."""
-    return list(_ext("bootstrap", "_LOWER_BETTER"))
-
-
-def param_plateau(x, *, metric=None, radius=1, k=5):
+def param_plateau(x, *, metric=None, radius=1, k=5, weighted=False):
     """Plateau-Wert: Zielgröße über die Nachbarschaft eines Punkts.
 
     Eine einzelne Spitze im Parameterraum ist oft Zufall. Robuster ist ein Punkt, dessen Nachbarn ebenfalls gut
@@ -1000,13 +912,20 @@ def param_plateau(x, *, metric=None, radius=1, k=5):
         k: Anzahl Nachbarn inklusive Punkt selbst (ganze Zahl, Standard 5); nur ``method = "random"`` und
             ``"lhs"``.
             Seit 1.6.4 eine ganze Zahl ≥ 1.
+        weighted: Logisch (Standard ``False``; seit 1.7.0): gewichtetes Plateau. Punkte mit weniger gültigen Nachbarn
+            (am Rand des Rasters, neben fehlgeschlagenen Punkten) werden zum Mittel aller Punkte gezogen:
+            m + sqrt(valid / M) (Mittel der Nachbarschaft - m) mit m = Mittel der Kennzahl über alle Punkte und M =
+            größte Zahl gültiger Nachbarn. Unter reinem Rauschen hat das Plateau dann für alle Punkte dieselbe
+            Streuung, und Randpunkte werden nicht öfter bestes Plateau als innere. Ist m nicht endlich, gilt das
+            ungewichtete Mittel.
 
     Returns:
         DataFrame je Punkt mit ``id``, ``value`` (Kennzahl des Punkts), ``plateau_mean`` (Mittel der Kennzahl über
         die Nachbarschaft, fehlende Werte ignoriert), ``plateau_min`` (ungünstigster Wert der Nachbarschaft: bei
         der Zielgröße je nach ``x["maximize"]`` das Minimum bzw. Maximum; bei anderen Kennzahlen das Maximum für
-        ``max_drawdown``, ``avg_drawdown``, ``dd_q50``, ``dd_q90``, ``ulcer_index`` und ``longest_drawdown``
-        (kleiner = besser), sonst das Minimum), ``neighbours`` (Anzahl Punkte der Nachbarschaft) und ``valid``
+        ``max_drawdown``, ``avg_drawdown``, ``dd_q50``, ``dd_q90``, ``ulcer_index``, ``longest_drawdown`` und seit
+        1.7.0 ``sd``, ``lpm`` und ``taxes`` (kleiner = besser), sonst das Minimum; mit ``weighted = True`` ist
+        ``plateau_mean`` das gewichtete Plateau), ``neighbours`` (Anzahl Punkte der Nachbarschaft) und ``valid``
         (seit 1.6.5: Anzahl Punkte der Nachbarschaft mit Wert). Die Einheit entspricht der Kennzahl. Seit 1.6.5 haben
         Punkte ohne eigenen Wert (fehlgeschlagen oder NA) kein Plateau: ``plateau_mean`` und ``plateau_min`` sind dort
         NA.
@@ -1015,6 +934,15 @@ def param_plateau(x, *, metric=None, radius=1, k=5):
         Rasterstufen sind die Positionen in den Rasterwerten jeder Dimension des Suchraums. Im rangskalierten Raum
         wird jede Dimension über ihre Ränge auf 0 bis 1 abgebildet (nicht numerische Parameter über ihre
         Faktorcodes) und der euklidische Abstand verwendet. Der Punkt selbst gehört immer zu seiner Nachbarschaft.
+
+        Randverhalten: Am Rand des Rasters hat ein Punkt weniger Nachbarn (bei ``radius = 1`` in d Dimensionen an einer
+        Ecke 2^d statt 3^d). Das Mittel über weniger Punkte streut stärker; bei reinem Rauschen wird das beste Plateau
+        daher öfter ein Randpunkt (Probe: 70 % der Läufe bei 36 % Randpunkten). ``weighted = True`` gleicht das aus.
+        Gleichstand: Bei gleichem Plateauwert (sicher z. B. mit zwei Stufen je Dimension) ordnet SimLev seit 1.7.0 nach
+        dem eigenen Wert des Punkts, auch mit unendlichen Werten (bis 1.6.6 nach der Nummer); das gilt für das beste
+        Plateau in ``summary()``, für ``param_bootstrap(by = "plateau")`` und ``overfit_walk_forward(select = "plateau")``.
+        Bei Zufallssuche und LHS rechnet SimLev seit 1.7.0 die Abstände je Punkt ohne die volle Abstandsmatrix (Speicher
+        proportional zur Zahl der Punkte statt zu ihrem Quadrat; dieselben Nachbarn).
 
     Beispiel::
 
@@ -1029,6 +957,12 @@ def param_plateau(x, *, metric=None, radius=1, k=5):
                                  simlev.param_space(n=[50, 100, 200], band=[0, 2]), burn_in=250)
         print(simlev.param_plateau(ps))
     """
+    return _ps_plateau(x, metric, radius, k, weighted)[0]
+
+
+def _ps_plateau(x, metric=None, radius=1, k=5, weighted=False):
+    """Plateau mit der Reihenfolge der Punkte nach ``plateau_mean`` (``ord``, 1-basiert) und der Zahl ``nok`` der
+    Plateaus mit Wert für ``summary()`` und ``param_bootstrap(by="plateau")`` (seit 1.6.7 im gemeinsamen Kern, op 35)."""
     if not isinstance(x, SimLevParamSearch):
         chk_stop("klasse", "param_plateau", "x", "param_search()")
     if metric is None:
@@ -1039,24 +973,27 @@ def param_plateau(x, *, metric=None, radius=1, k=5):
         chk_stop("e2.spalte_von", "param_plateau", "metric", "x$results")
     radius = chk_int1(radius, "param_plateau", "radius", lo=0)
     k = chk_int1(k, "param_plateau", "k")
+    weighted = chk_bool1(weighted, "param_plateau", "weighted")      # seit 1.6.7
     tab = x["results"]
+    # ganzzahlige bzw. logische Spalte: Mittel nach der Regel für ganze Zahlen (R is.integer(v) || is.logical(v))
+    isint = pd.api.types.is_integer_dtype(tab[metric]) or pd.api.types.is_bool_dtype(tab[metric])
     v = tab[metric].to_numpy(dtype=np.float64)
     nb = _ps_neighbours(x, radius, k)
-    lower_better = (x.get("maximize") is not True) if metric == x["objective"] else metric in _lower_better()
-
-    def worst(a):
-        a = a[~np.isnan(a)]
-        if not a.size:
-            return math.inf if lower_better is False else -math.inf
-        return float(a.max()) if lower_better else float(a.min())
+    # Richtung: Zielgröße nach x["maximize"], sonst nach der Kennzahl im Kern (sl_bst_richtung, seit 1.6.7 Regel 1 wie
+    # summary() einer Studie: auch sd, lpm und taxes kleiner = besser)
+    lower_better = (x.get("maximize") is not True) if metric == x["objective"] else _cx.slc_bst_richtung(metric, 1) == 1
     # seit 1.6.5: Punkte ohne eigenen Wert ohne Plateau (NA); Spalte valid
-    own = ~np.isnan(v)
-    return pd.DataFrame({"id": tab["id"].to_numpy(), "value": v,
-                         "plateau_mean": np.array([r_mean(v[j - 1], na_rm=True) if o else _NAN for j, o in zip(nb, own)],
-                                                  dtype=np.float64),
-                         "plateau_min": np.array([worst(v[j - 1]) if o else _NAN for j, o in zip(nb, own)], dtype=np.float64),
+    n = v.size
+    ptr = np.r_[0.0, np.cumsum([len(j) for j in nb], dtype=np.float64)]
+    ix = np.concatenate(nb).astype(np.float64) if n else np.empty(0)
+    # seit 1.6.7 Regel 1 (Gleichstand des Plateaus nach dem eigenen Wert) und Art 1 (gewichtetes Plateau)
+    r = np.asarray(_rv(35, np.concatenate([v, ptr, ix]), [n, float(ptr[n]), 1.0 if lower_better else 0.0,
+                                                          1.0 if isint else 0.0, 1.0 if weighted else 0.0, 1.0], 4 * n + 1),
+                   dtype=np.float64)
+    tab_ = pd.DataFrame({"id": tab["id"].to_numpy(), "value": v, "plateau_mean": r[:n], "plateau_min": r[n:2 * n],
                          "neighbours": np.array([len(j) for j in nb], dtype=np.int64),
-                         "valid": np.array([int((~np.isnan(v[j - 1])).sum()) for j in nb], dtype=np.int64)})
+                         "valid": r[2 * n:3 * n].astype(np.int64)})
+    return tab_, r[3 * n:4 * n].astype(np.int64), int(r[4 * n])
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1111,11 +1048,12 @@ def _fmt_scalar(v):
 def _summary_param_search(obj_, top=10):
     tab = obj_["results"].copy()
     obj = obj_["objective"]
-    pl = param_plateau(obj_)
+    pl, idx, _ = _ps_plateau(obj_)
     tab["plateau"] = pl["plateau_mean"].to_numpy()
     mx = obj_.get("maximize") is True
-    ordv = _order(tab[obj].to_numpy(dtype=np.float64), decreasing=mx, na_last=True)
-    ordp = _order(tab["plateau"].to_numpy(dtype=np.float64), decreasing=mx, na_last=True)
+    from .overfitting import _of_order
+    ordv = _of_order(tab[obj].to_numpy(dtype=np.float64), decreasing=mx, na_last=True)   # seit 1.6.7 im Kern (op 61 Art 6)
+    ordp = idx - 1   # seit 1.6.7 Reihenfolge nach dem Plateau aus dem Kern (wie order(plateau, decreasing, na.last = TRUE))
     std = ["cagr", "max_drawdown", "sharpe", "ulcer_index", "trades"]
     cols = ["id"] + list(obj_["params"]) + [c for c in std if c in tab.columns] + ([obj] if obj not in std else []) + ["plateau"]
     topt = tab.iloc[ordv[:int(top)]][cols]

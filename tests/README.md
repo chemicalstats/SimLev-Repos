@@ -12,6 +12,7 @@ tests/
   fehler/         Richtige Meldung bei falscher Eingabe, NA und Grenzfällen (faelle/; dazu R-eigene Prüfungen)
   ausgabe/        print, summary, Grafik (faelle/; R-Basisgrafik, SVG in Python und Julia)
   schnittstelle/  Bleibt die öffentliche API stabil? (eingefrorener Stand frozen/, Abgleich der drei Sprachen)
+  eigenschaften/  Gesetze ohne Sollwert über Python (Abschneiden, Skalierung, Vertauschung, Bilanz, Störung): run.py [--kurz|--voll], Katalog KATALOG.md
   werkzeuge/      keine Tests: Gleichlauf-Lauf mit Zufalls- und Breitenprüfungen (gleichlauf/, zufall/, breite/), Laufzeit (bench/),
                   Doku-Prüfungen (doku/), Kernproben in C++ (kern/, seit 1.6.4), Neuerzeugen (erzeugen.py)
   lib/            gemeinsame Hilfen der Python- und Julia-Tests (Lesen und Vergleich der Referenzfälle; Python: faelle.py, reftree.py;
@@ -38,7 +39,8 @@ Voraussetzungen: R mit `testthat` und `jsonlite`; Python 3.10 oder neuer mit `py
 `run.py`, `schnittstelle/run.py`, `werkzeuge/erzeugen.py`, `werkzeuge/{gleichlauf,bench}/run.py` nur die Standardbibliothek); Julia 1.10 oder neuer
 (`Test`, `Logging`, `Zlib_jll` sind Standardbibliotheken). Die Bitgleichheit setzt Linux auf x86-64 voraus.
 Umgebung: `SIMLEV_FAELLE_DIR` (anderer Ordner der Referenzfälle, darin `<gruppe>/<bereich>.jsonl.gz`),
-`SIMLEV_LAX_NA=1` (NA = NaN), `SIMLEV_STRICT_ZERO=0` (−0 = +0).
+`SIMLEV_STRICT_ZERO=0` (−0 = +0). Fehlende Werte sind ein Zustand: an einer Stelle gleich, wenn beide fehlen
+(NA = NaN; seit 1.6.7, der Schalter `SIMLEV_LAX_NA` entfällt).
 
 Je Sprache läuft jede Gruppe, wo das sinnvoll ist: `methodik` nur in R (Handrechnungen und Gesetzesbeispiele gegen die
 R-Fassung; Python und Julia sind über die Szenarien von `gleichlauf` an R gebunden, die dieselben Steuer-, Tarif- und
@@ -88,8 +90,7 @@ eines Szenarios teilen sich den Lauf, die Tests lesen die Objekte nur).
 **Stufenmodell (seit 1.6.4):** `lib/toleranz.tsv` listet die Teile mit Toleranz (Spalten `fall`, `pfad`, `funktion`,
 `toleranz`; `*` als Platzhalter; Regel gilt für den Pfad und alles darunter). Freigegeben sind nur `summary()` von
 `simulation()` (`engine/*`, `result$zusammenfassung`) und `sharpe_probabilistic`. Dort gelten Zahlen
-als gleich bei relativ ≤ 1e-12 gegen R, NA und NaN bleiben getrennt, +0 = −0 (unabhängig von `SIMLEV_LAX_NA` und
-`SIMLEV_STRICT_ZERO`). Text, Druck-, Konsolen- und Warnungsausgaben bleiben zeichengleich, alles andere bitgleich wie
+als gleich bei relativ ≤ 1e-12 gegen R, fehlend = fehlend, +0 = −0 (unabhängig von `SIMLEV_STRICT_ZERO`). Text, Druck-, Konsolen- und Warnungsausgaben bleiben zeichengleich, alles andere bitgleich wie
 oben. Es gilt für die Modulfälle in Python (`lib/reftree.py`) und Julia (`lib/faelle.jl`), damit auch für
 `werkzeuge/gleichlauf/vergleich.{py,jl}` (deren Zeilen heißen weiter „bitgleich“); nicht für das Engine-Format.
 Abweichungen in diesen Teilen nennen die Toleranz (`… abweichend (Toleranz 1e-12) …`). Neue Zeilen nur nach Freigabe.
@@ -282,7 +283,8 @@ Szenarien der übrigen Bereiche (seit 1.4.2; Teil = Aufruf bzw. Aufrufkette):
 | `fehler/faelle/engine` | je Funktion eine Tabelle: simulation, asset_config, sim_costs, dca_plan, rebalance_plan, split_rule, tax_profile, income_rate, income_tariff, harvest_rule, funds_costs, tax_tariff | Meldungstext bzw. Wert mit Warnung je Zeile | 12, 93 | R |
 | `fehler/faelle/<bereich>` (11 weitere Bereiche) | Eingabeprüfungen, Warnungen und Grenzfälle je Modul und Funktion (Zeilenname = bisherige Kennung) | Meldungstext bzw. Wert mit Warnung je Zeile | 139, 635 | R |
 | `fehler/test-pruefungen.R` | Prüfungen und Wege, die die Tabellen nicht erreichen (u. a. `conditionCall`, R-eigen) | R-Bedingungen | 22 Tests (R) | R-Verhalten |
-| **zusammen** | | | **151 Tabellen mit 728 Zeilen + 22 R-Tests** | |
+| `fehler/test_schutz.py` | Schutzcode des Kerns direkt über die Python-Erweiterung, über ctypes an ihren C-Funktionen und über die C++-Probe `fehler/schutz_kern.cpp` (Eingabeprüfungen und Fehlerrückgaben, die keine Hülle auslöst; Schicht s0 des Mutationslaufs) | Fehlerrückgabe, Fehlercode bzw. Grenzwert | 54 Tests (Python) | Kern |
+| **zusammen** | | | **151 Tabellen mit 728 Zeilen + 22 R-Tests + 14 Python-Tests** | |
 
 ### ausgabe (print, summary, Grafik)
 
@@ -326,6 +328,8 @@ Test)". Die erwarteten Werte sind dieselben wie vor der Umstellung auf Tabellen 
 | `werkzeuge/breite/<bereich>.R` | Breitenprüfung: die bisherigen Einzelfälle der neun Bereiche mit Szenarien (bis 1.4.1 Generatoren des Katalogs, gleiche Zufallsfolge), nur im Gleichlauf-Lauf (`breite_<bereich>`), nichts abgelegt |
 | `werkzeuge/gleichlauf/*_fuzz.R` | Zufallsprüfungen (Datumskern, slc_rbase, Tarifkern mit dem aktuellen R als Orakel; die Familien aus `FUZZ_REF` in `run.py` gegen die abgelegte Referenz der Vorversion, seit 1.6.4 R 1.6.4, seit 1.6.6 R 1.6.6; `prec_fuzz.R` und `eigen_fuzz.R` zusätzlich Genauigkeit gegen Rmpfr) |
 | `werkzeuge/bench/` | Laufzeitmessung (siehe `README.md` dort) |
+| `werkzeuge/bilanz/bilanz.py` | Änderungsbilanz: Ergebnisse des Python-Pakets für Katalog und Zufallsfamilien gegen eine eingefrorene Referenz des zuletzt abgenommenen Stands, Blatt für Blatt nach Klassen (gleich, stellen, sichtbar, diskret), geprüft gegen eine vorher geschriebene Erwartung (`einfrieren`, `liste`, `pruefen`; siehe `README.md` dort) |
+| `werkzeuge/numerik/numerik.py`, `tor.py` | Liste der Numerikstellen `register/numerik.tsv` (Vergleiche an Summen aus der Review, Summen-, Produkt- und Fehlwertstellen, erreichte Exporte und interne Funktionen von R und Python aus der Kernkarte; `--check`) und Tor von Phase 2: ordnet jede sichtbare bzw. diskrete Abweichung eines `bilanz.py pruefen`-Laufs den Stellen zu, sonst Befund |
 | `werkzeuge/doku/beispiele.py` | führt alle Codeblöcke der READMEs (Wurzel, `r/`, `python/`, `julia/`), der R-Vignette und der Tutorials in R, Python und Julia aus und vergleicht die Ausgabeblöcke (`--write` schreibt sie neu) |
 | `werkzeuge/doku/verweise.py` | prüft relative Verweise, Bildpfade und Anker in Markdown-Dateien |
 | `werkzeuge/doku/bilder.py` | erzeugt die Abbildungen des Haupt-README in `assets/` aus echten R-Läufen |
@@ -343,8 +347,8 @@ sie nur:
   Fälle der Generatoren nach (der Katalog ist nur eine Auswahl, daher gegen die frisch erzeugten Fälle).
 - **Referenzausgaben der Zufallsprüfungen** (`FUZZ_REF`): `tests/werkzeuge/gleichlauf/run.py --ref-erzeugen K [name …]`
   rechnet sie mit der eingefrorenen R-Bibliothek der Vorversion (`REFLIBS`, seit 1.6.2 nur eine Fassung, seit 1.6.6 `166` =
-  R 1.6.6 in `/home/claude/rlib166`, Umgebung `SIMLEV_FUZZ_REFLIB166`) für `--quick` und `--full` und legt sie unter
-  `/home/claude/gleichlauf_ref/K` ab (Umgebung `SIMLEV_GLEICHLAUF_REF`): `quick/`, `full/` und `manifest.json` mit
+  R 1.6.6 in der Bibliothek aus der Umgebung `SIMLEV_FUZZ_REFLIB166`) für `--quick` und `--full` und legt sie unter
+  `K` im Ordner aus der Umgebung `SIMLEV_GLEICHLAUF_REF` ab: `quick/`, `full/` und `manifest.json` mit
   Fassung, R-Version, je Familie Startwert, Fallzahl und SHA-256 der Datei und des Skripts (seit 1.6.3 auch der mit `source()` geladenen Hilfsdateien). Vorhandene Einträge bleiben
   (`--ersetzen` überschreibt). Der übliche Lauf vergleicht R neu, Python und Julia mit dieser Ablage; fehlt sie oder
   passen Fallzahl, Startwert oder Prüfsumme nicht, scheitert der Schritt mit Meldung und Befehl zum Erzeugen.
@@ -370,5 +374,5 @@ Außerhalb von `tests/` verweisen nur das Haupt-README und `r/DEVELOPING.md`, `p
 die Pakete über die Repo-Wurzel (`tests/` muss dafür neben `r/`, `python/`, `julia/` liegen) bzw. über `R_LIBS` und das
 installierte `simlev`. Der Vergleich mit den Referenzfällen liegt ganz in `tests/lib` (Python `reftree.py` und
 `faelle.py`, Julia `faelle.jl`, Toleranzliste `toleranz.tsv`; seit 1.4.2 ist kein Lade- oder Vergleichscode für Testfälle mehr im Paket). Aus dem
-Paket nutzen die Tests nur die Umgebungsschalter `SIMLEV_LAX_NA`, `SIMLEV_STRICT_ZERO` und die Kollation
+Paket nutzen die Tests nur den Umgebungsschalter `SIMLEV_STRICT_ZERO` und die Kollation
 (`simlev._r.env` bzw. `SimLev.REnv`).

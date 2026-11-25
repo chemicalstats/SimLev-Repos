@@ -19,9 +19,10 @@ Logischer Vektor mit einem Wert je Zeile von \code{data}: \code{TRUE} = Handelst
 }
 \details{
 Liefert die Maske, die die Indikatoren für diese Spalte nutzen (Stufen und Hinweise wie bei
-\code{\link{indicator_ma}}), zum Weitergeben an Indikatoren auf Vektoren (\code{trading =}). Für abgeleitete Reihen
+\code{\link{indicator_ma}}; seit 1.7.0 ist eine Zeile ohne Kurs, \code{NA} oder \code{NaN}, kein Handelstag), zum Weitergeben an Indikatoren auf Vektoren (\code{trading =}). Für abgeleitete Reihen
 (z. B. ein Mittel eines Indikators) dieselbe Maske übergeben: Auf einer abgeleiteten Reihe wiederholen sich Werte
-oft, ohne dass ein Tag fehlt.
+oft, ohne dass ein Tag fehlt. Seit 1.7.0 zählen bei einer Spalte mit der Rolle \code{"stufe"} (\code{\link{series_roles}}) alle
+Zeilen ab dem ersten Wert (der Wert gilt bis zum nächsten).
 }
 \seealso{
 \code{\link{indicator_ma}}, \code{\link{series_align}}

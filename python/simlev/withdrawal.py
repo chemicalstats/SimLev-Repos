@@ -29,20 +29,21 @@ import numpy as np
 import pandas as pd
 
 from . import _withdrawal_core as _wcore
+from . import _ext
+from ._signals_core import research_vec as _rvec
 from ._r import fmt as _fmt
 from . import _lib as _sl
 from ._r.rlist import RList
-from ._r.rnum import r_rowsums, r_cumprod, r_mean_int, r_median, r_pow, r_pow_vec, r_prod, r_sum
+from ._r.rnum import r_rowsums, r_median, r_sum
 from .bootstrap import (_quiet, _get, _is_boot_result, _is_num, _is_study, _keep_count, _message, _names, _num1, _num_vec,
-                        _quantile7, _r_round0, _sp, _stop, _strip1, _values, _warn, _weighted_mean,
+                        _r_round0, _sp, _stop, _strip1, _values, _warn, _weighted_mean,
                         _wquantile, summary, plot)
-from ._util import _match_arg, _pmatch
+from ._util import _kal_anniv_ends, _kal_period_last, _kal_pfadtage, _match_arg, _pmatch
 from ._pruefen import (chk_bool1, chk_col_nona, chk_cols, chk_date1, chk_df, chk_dots, chk_int1, chk_intvec, chk_is_factor,
                        chk_max, chk_msg, chk_name1, chk_nofactor, chk_nona, chk_num1, chk_scalar, chk_stop, chk_fmt)
 from ._pruefen import SL_MAX_JAHRE, chk_jahre  # seit 1.6.4
 from .data_prep import _to_date
-from ._util import _fmt1, _pow_rec
-from .backcast import _fill_locf
+from ._util import _fmt1
 
 __all__ = [
     "withdrawal_rule", "WithdrawalRule", "withdrawal_cohorts", "WithdrawalPaths", "result_index",
@@ -204,32 +205,6 @@ def _dates_days(d):
     return np.asarray(d).astype("datetime64[D]").astype(np.int64)
 
 
-def _ymd(d):
-    a = np.asarray(d).astype("datetime64[D]")
-    y = a.astype("datetime64[Y]").astype(np.int64) + 1970
-    m = a.astype("datetime64[M]").astype(np.int64) % 12 + 1
-    return y, m
-
-
-def _pow_vec(x, y):
-    """``x ^ y`` elementweise (Recycling), R-Semantik."""
-    x = np.atleast_1d(np.asarray(x, dtype=np.float64)).ravel()
-    y = np.atleast_1d(np.asarray(y, dtype=np.float64)).ravel()
-    if len(x) and len(y) == 1:
-        return r_pow_vec(x, float(y[0]))      # gleiche Bits, schneller Weg
-    return _pow_rec(x, y)                     # Kern sl_r_pow_rec (seit 1.6.3; bis 1.6.2 r_pow je Element)
-
-
-def _apply_cols(M, f):
-    """``apply(M, 2, f)``: Vektor bei Länge 1 je Spalte, sonst Matrix (Ergebnis x Spalten)."""
-    res = [np.atleast_1d(np.asarray(f(M[:, j]), dtype=np.float64)) for j in range(M.shape[1])]
-    if not res:
-        return np.zeros(0)
-    if all(len(r) == 1 for r in res):
-        return np.array([r[0] for r in res])
-    return np.column_stack(res)
-
-
 def _vapply_mat(vecs, L):
     """``vapply(X, f, numeric(L))`` als Matrix L x len(X) (R: ``vmat`` in ``withdrawal_paths``); seit 1.6.4 auch bei
     L = 1 eine Zeile (bis 1.6.3 wie ``as.matrix`` eine Spalte, Pfade und Perioden vertauscht)."""
@@ -318,10 +293,10 @@ def _as_integer(x):
     return _fmt.NA_REAL if v is None else v
 
 
-def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, cut=10, raise_=10,  # noqa: A002
-                    cpr_years=15, inflation_cap=math.inf, skip_inflation=True, smoothing=None, exp_return=None,
-                    stock_share=60, age=65, max_age=100, fv=0, cape_a=1.75, cape_b=0.5, ratchet_threshold=1.5,
-                    ratchet_gap=3, extra=10, floor95=95, min_real=0, max_real=math.inf, max_rate=100, **kwargs):
+def withdrawal_rule(type=tuple(_WD_RULES), *, rate=4, ceiling=None, floor=None, cut=10, raise_=10, cpr_years=15,
+                    inflation_cap=math.inf, skip_inflation=True, smoothing=None, exp_return=None, stock_share=60,
+                    age=65, max_age=100, fv=0, cape_a=1.75, cape_b=0.5, ratchet_threshold=1.5, ratchet_gap=3,
+                    extra=10, floor95=95, min_real=0, max_real=math.inf, max_rate=100, **kwargs):
     """Entnahmeregel definieren.
 
     Erzeugt eine validierte Entnahmeregel für ``withdrawal_simulation()`` und ``withdrawal_max_rate()``. Die
@@ -368,13 +343,15 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
             - "sensible": Erstes Jahr rate · P_1; danach diese Erstentnahme real (inflationiert) plus ``extra``
               Prozent (10) des realen Depotzuwachses seit der Vorjahresentnahme (nur Zuwächse).
             - "hebeler": Autopilot II: λ W_t-1(1+π) + (1-λ) PMT(r, n) · P mit λ = ``smoothing``/100 (Standard 75),
-              r = ``exp_return``/100, n = Restjahre; im ersten Jahr nur die Annuität.
+              r = ``exp_return``/100, n = Restjahre; im ersten Jahr nur die Annuität, im letzten Planjahr höchstens das
+              Depot (seit 1.7.0).
         rate: Entnahmerate in Prozent (4 = 4 % des Depots; Standard 4; zulässig 0 bis 100): Anfangsrate
             (``constant``, ``guyton_klinger``, ``ratchet``, ``sensible``) bzw. laufende Rate auf das aktuelle
             Depot (``percent``, ``vanguard``, ``floor_ceiling``, ``clyatt``, ``endowment``). Von ``one_over_n``,
             ``vpw``, ``abw``, ``cape`` und ``hebeler`` nicht genutzt. Werte zwischen 0 und 0,2 lösen bei
-            ``constant``, ``percent``, ``vanguard`` und ``guyton_klinger`` eine Warnung aus (vermutlich Anteil
-            statt Prozent).
+            allen neun Regeln, die ``rate`` nutzen (``constant``, ``percent``, ``vanguard``, ``guyton_klinger``,
+            ``floor_ceiling``, ``clyatt``, ``ratchet``, ``endowment`` und ``sensible``), eine Warnung aus
+            (vermutlich Anteil statt Prozent).
         ceiling, floor: Obere bzw. untere Schranke in Prozent (>= 0), Bedeutung je Regel: ``vanguard`` = maximale
             reale Erhöhung / Senkung gegenüber dem Vorjahr (Standard 5 / 2,5); ``guyton_klinger`` = Abstand der
             Leitplanken von der Anfangsrate (20 / 20); ``floor_ceiling`` = Korridor um die reale Erstentnahme (20
@@ -398,7 +375,7 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
         cape_a, cape_b: CAPE-Regel: Konstante in Prozent (Standard 1.75 = 1,75 %) und Faktor auf 1 / CAPE als
             Anteil (Standard 0.5; bei CAPE 25 also 0.5 / 25 = 0.02 = 2 %).
         ratchet_threshold: ``ratchet``: Faktor auf das reale Startdepot (Standard 1.5 = 150 %), ab dem erhöht
-            wird.
+            wird; eine Zahl > 0 (seit 1.7.0 ist 0 ein Fehler).
         ratchet_gap: ``ratchet``: Mindestabstand zwischen Erhöhungen in Jahren (Standard 3). Seit 1.6.4 höchstens 100.
         extra: ``sensible``: Anteil des realen Depotzuwachses in Prozent (Standard 10).
         floor95: ``clyatt``: Mindestanteil der Vorjahresentnahme in Prozent (Standard 95).
@@ -447,6 +424,23 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
         Pfadlänge.
 
     Quellen und Abweichungen:
+        - ``constant``: Nach Bengen (1994) und der Trinity-Studie (Cooley, Hubbard & Walz 1998): Erstentnahme rate ·
+          P_1, danach real konstant. Umsetzung wie unter ``type``; ein Abgleich mit der Quelle im Einzelnen ist nicht
+          dokumentiert.
+        - ``percent``: Fester Anteil des aktuellen Depots (ohne eigene Literaturquelle); Umsetzung wie unter
+          ``type``.
+        - ``vanguard``: Nach Vanguard Dynamic Spending (Daga u. a. 2021): Rate auf das aktuelle Depot, die reale
+          Veränderung gegenüber der Vorjahresentnahme begrenzt. Umsetzung wie unter ``type``; ein Abgleich mit der Quelle
+          im Einzelnen ist nicht dokumentiert.
+        - ``guyton_klinger``: Nach Guyton & Klinger (2006): Withdrawal-, Capital-Preservation- und Prosperity-Rule wie
+          unter ``type``. Umsetzung wie unter ``type``; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.
+        - ``floor_ceiling``: Nach Bengen (2001): Rate auf das aktuelle Depot zwischen Unter- und Obergrenze der realen
+          Erstentnahme. Umsetzung wie unter ``type``; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.
+        - ``ratchet``: Nach Kitces (2015): real konstant, Erhöhung um ``raise`` Prozent, wenn das reale Depot
+          ``ratchet_threshold`` mal das Startdepot übersteigt. Umsetzung wie unter ``type``; ein Abgleich mit der Quelle
+          im Einzelnen ist nicht dokumentiert.
+        - ``vpw``: Nach Bogleheads Wiki, Variable percentage withdrawal: Annuität des Depots über die Jahre bis
+          ``max_age``. Umsetzung wie unter ``type``; ein Abgleich mit der Quelle im Einzelnen ist nicht dokumentiert.
         - ``clyatt``: Nach Clyatt (2005): jedes Jahr ``rate`` des aktuellen Depots, mindestens ``floor95`` Prozent
           der Vorjahresentnahme, nominal; Kürzungen in Folgejahren verketten sich (95 % von 95 %). Keine
           Abweichung.
@@ -512,12 +506,12 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
         rate, ceiling, floor, cut, raise_, cpr_years, inflation_cap, skip_inflation, smoothing, exp_return, stock_share,
         age, max_age, fv, cape_a, cape_b, ratchet_threshold, ratchet_gap, extra, floor95, min_real, max_real, max_rate))
 
-    def chk(x, arg, lo=-math.inf, hi=math.inf, what="", inf_ok=False, null_ok=False):
+    def chk(x, arg, lo=-math.inf, hi=math.inf, what="", inf_ok=False, null_ok=False, lo_open=False):
         if x is None and null_ok:
             return
         v = _num_vec(x)
         if v is None or v.size != 1 or math.isnan(v[0]) or (not inf_ok and not math.isfinite(v[0])) or \
-                v[0] < lo or v[0] > hi:
+                v[0] < lo or v[0] > hi or (lo_open and v[0] == lo):
             _stop(chk_msg("b1.m_chk", arg, what))
 
     v = _num_vec(rate)
@@ -547,7 +541,7 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
     chk(fv, "fv", 0, what="ein Geldbetrag >= 0 (reales Zielvermögen)")
     chk(cape_a, "cape_a", 0, 100, what="eine Zahl von 0 bis 100 in Prozent (z. B. 1.75)")
     chk(cape_b, "cape_b", 0, what="eine Zahl >= 0 (Faktor auf 1 / CAPE, z. B. 0.5)")
-    chk(ratchet_threshold, "ratchet_threshold", 0, what="ein Faktor > 0 (z. B. 1.5 = 150 %)")
+    chk(ratchet_threshold, "ratchet_threshold", 0, what="ein Faktor > 0 (z. B. 1.5 = 150 %)", lo_open=True)   # seit 1.6.7: 0 abgelehnt
     chk(ratchet_gap, "ratchet_gap", 0, what="eine Zahl von Jahren >= 0 (z. B. 3)")
     chk_max(ratchet_gap, SL_MAX_JAHRE, "withdrawal_rule", "ratchet_gap")   # seit 1.6.4
     chk(extra, "extra", 0, 100, what="eine Zahl von 0 bis 100 in Prozent (z. B. 10)")
@@ -574,7 +568,8 @@ def withdrawal_rule(*, type=tuple(_WD_RULES), rate=4, ceiling=None, floor=None, 
     ceiling = dflt[0] if ceiling is None else ceiling
     floor = dflt[1] if floor is None else floor
     smoothing = (75 if type == "hebeler" else 70) if smoothing is None else smoothing
-    exp_return = (5.0 * stock_share / 100 + 1.9 * (1 - stock_share / 100)) if exp_return is None else exp_return
+    # seit 1.6.7 im Kern (research_vec op 57 Art 0)
+    exp_return = float(_wd_rv(0, (), [float(stock_share)], 1)[0]) if exp_return is None else exp_return
     return WithdrawalRule([
         ("type", type), ("rate", rate), ("ceiling", ceiling), ("floor", floor), ("cut", cut), ("raise", raise_),
         ("cpr_years", cpr_years), ("inflation_cap", inflation_cap), ("skip_inflation", bool(skip_inflation)),
@@ -591,6 +586,12 @@ def _deparse(v) -> str:
 
 def _is_rule(x) -> bool:
     return isinstance(x, WithdrawalRule) or "withdrawal_rule" in getattr(x, "r_class", ())
+
+
+def _wd_rv(art, x, par, nout):
+    """Rechnungen der Entnahme im Kern (seit 1.6.7; ``research_vec`` op 57, Arten in ``core/research_core_impl.h``)."""
+    return _rvec(57, np.asarray(x, dtype=np.float64), np.concatenate(([float(art)], np.asarray(par, dtype=np.float64))),
+                 nout)
 
 
 def _wd_param_vector(rule):
@@ -615,18 +616,10 @@ def _wd_ppy(frequency):
 
 
 def _period_ends(dates, frequency):
-    """Letzte Zeile je Kalenderperiode (1-basiert), R: ``.period_ends``."""
-    y, m = _ymd(dates)
-    if frequency == "year":
-        key = y
-    elif frequency == "quarter":
-        key = y * 10 + (m - 1) // 3
-    else:
-        key = y * 100 + m
-    if not len(key):
-        return np.zeros(0, dtype=np.int64)
-    chg = np.concatenate([key[1:] != key[:-1], [True]])
-    return np.flatnonzero(chg) + 1
+    """Letzte Zeile je Kalenderperiode (1-basiert), R: ``.period_ends`` (seit 1.6.7 im Kern ``sl_kal_period_last``)."""
+    return _kal_period_last(_dates_days(dates).astype(np.float64),
+                            frequency if frequency in ("year", "quarter") else "month")
+
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -637,16 +630,6 @@ class WithdrawalPaths(RList):
     """Periodenmatrizen für die Entnahme (R-Klasse ``withdrawal_paths``)."""
 
     r_class = ("withdrawal_paths",)
-
-
-def _wd_check_level(v, dates, col, fn):
-    """Kurs- bzw. Indexniveaus: vorhandene Werte endlich und > 0, sonst Fehler mit Spalte und erstem Datum (seit 1.6.5;
-    R ``.wd_check_level``)."""
-    v = np.asarray(v, dtype=np.float64)
-    b = np.flatnonzero(~np.isnan(v) & (~np.isfinite(v) | (v <= 0)))
-    if len(b):
-        chk_stop("b1.niveau", fn, col, str(np.asarray(dates)[b[0]]))
-    return True
 
 
 def _chk_periods(years, periods, fn, null_years=False, default_years=30, ppy=12):
@@ -704,7 +687,8 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
             ``"year"`` (alle 12 Monate).
         wrap: Logisch (Standard ``False``). ``True``: Kohorten über das Datenende hinaus durch Fortsetzung am
             Datenanfang verlängern (wie FI Calc, Option "loop"), so dass jeder Startzeitpunkt gemäß ``step`` eine
-            Kohorte ergibt; ``False``: nur Kohorten, die vollständig in den Daten liegen.
+            Kohorte ergibt; ``False``: nur Kohorten, die vollständig in den Daten liegen. Seit 1.7.0 ist eine
+            Kohorte, die länger als die Daten ist, mit ``wrap=True`` ein Fehler.
         cape: Optional Name einer Spalte mit CAPE-Werten (für die Regel ``"cape"`` in ``withdrawal_rule()``);
             verwendet wird der Wert zu Beginn jeder Periode.
             Seit 1.6.4 ohne NA: CAPE für jeden Tag angeben (vorher fortgeschrieben bzw. als fehlend gerechnet).
@@ -807,91 +791,76 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
             v[np.isnan(v) & ~keep] = _NA
         return v[o]
 
-    px = _fill_locf(col(price))
-    ends = _period_ends(dates, "month")
+    # seit 1.6.7 Lückenregel: Zeilen vor dem ersten Kurs (und dem ersten Wert einer Inflationsspalte) entfallen mit
+    # Hinweis (bis 1.6.6 rückwärts gefüllt; R withdrawal_cohorts)
+    ok0 = ~np.isnan(col(price))
+    if isinstance(inflation, str):
+        ok0 &= ~np.isnan(col(inflation))
+    f0 = np.flatnonzero(ok0)
+    if f0.size and f0[0] > 0:
+        f0 = int(f0[0])
+        from ._dates import fmt_date
+        _message(chk_msg("kal.wd_vor", fn, f0, fmt_date(int(_dates_days(dates[f0:f0 + 1])[0]))))
+        o = o[f0:]
+        dates = dates[f0:]
+
+    # seit 1.6.7 im Kern (sl_wd_monthly, core/slc_wd.cpp): Monatsenden (letzter Wert je Kalendermonat, fehlende Werte
+    # fortgeschrieben), Prüfungen als Codes (Monatslücke, seit 1.6.5 Kurs- und Indexniveau endlich und > 0, Monatsfaktor
+    # der Rate), Preisindex und Monatsquotienten; die Meldungen stehen hier
+    n = len(dates)
+    n1 = max(n, 1)
+    im = 0 if inflation is None else 2 if infl_rate else 1 if isinstance(inflation, str) else 3
+    ends = np.empty(n1, dtype=np.int64)
+    mret, minf = np.empty(n1), np.empty(n1)
+    mcape = np.empty(n1) if cape is not None else None
+    mbrate = np.empty(n1) if base_rate is not None else None
+    ne, code, bad, jd = _ext.slc_wd_monthly(
+        _dates_days(dates).astype(np.float64), np.ascontiguousarray(col(price)), im,
+        np.ascontiguousarray(col(inflation)) if isinstance(inflation, str) else None,
+        float(inflation) if im == 3 else 0.0,
+        np.ascontiguousarray(col(cape)) if cape is not None else None,
+        np.ascontiguousarray(col(base_rate)) if base_rate is not None else None, ends, mret, minf, mcape, mbrate)
+    ends = ends[:ne]
     mdates = dates[ends - 1]
-    mpx = px[ends - 1]
-    y, m = _ymd(mdates)
-    mi = y * 12 + m
-    gap = np.flatnonzero(np.diff(mi) != 1)
-    if len(gap):
-        _stop(chk_msg("m.withdrawal_cohorts_2", str(mdates[gap[0]]), str(mdates[gap[0] + 1]), (" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten an withdrawal_simulation() \u00fcbergeben)"
-             if r_median(np.diff(mi).astype(np.float64)) >= 12 else "")))
-    # seit 1.6.5: verwendete Monatsendkurse und Preisindexwerte endlich und > 0
-    _wd_check_level(mpx, mdates, price, fn)
-    if isinstance(inflation, str) and not infl_rate:
-        _wd_check_level(_fill_locf(col(inflation))[ends - 1], mdates, inflation, fn)
-    if inflation is None:
-        cpi = np.ones(len(ends))
-    elif infl_rate:
-        v = _fill_locf(col(inflation))
-        dt = np.diff(_dates_days(dates)).astype(np.float64) / 365.25
-        lvf = r_cumprod(np.concatenate([[1.0], _pow_vec(1 + v[1:] / 100, dt)]))
-        lv = lvf[ends - 1]
-        f = lv[1:] / lv[:-1]
-        bad = ~np.isfinite(f) | (f <= 0)
-        if bad.any():
-            chk_stop("rs.rate_monat", fn, inflation)
-        cpi = lv
-    elif isinstance(inflation, str):
-        cpi = _fill_locf(col(inflation))[ends - 1]
-    else:
-        cpi = _pow_vec(1 + float(inflation) / 100,
-                       (_dates_days(mdates) - _dates_days(mdates[:1])[0]).astype(np.float64) / 365.25)
-    capev = _fill_locf(col(cape))[ends - 1] if cape is not None else None
-    brv = _fill_locf(col(base_rate))[ends - 1] if base_rate is not None else None
-    mret = mpx[1:] / mpx[:-1]
-    minf = cpi[1:] / cpi[:-1]
-    nm = len(mret)
+    if code == 1:
+        _stop(chk_msg("m.withdrawal_cohorts_2", str(mdates[bad - 1]), str(mdates[bad]), (" (Jahresdaten? Dann Jahresrenditen als Matrix Jahre x Kohorten an withdrawal_simulation() \u00fcbergeben)"
+             if jd else "")))
+    if code in (2, 3):
+        chk_stop("b1.niveau", fn, price if code == 2 else inflation, str(mdates[bad - 1]))
+    if code == 4:
+        chk_stop("rs.rate_monat", fn, inflation)
+    nm = max(ne - 1, 0)
+    mret, minf = mret[:nm], minf[:nm]
     ppy = _wd_ppy(frequency)
-    mpp = 12 / ppy
+    mpp = 12 // ppy
     # seit 1.6.4 ganze Jahre von 1 bis 100, auch bei frequency "quarter"/"month" (bis 1.6.3
     # jede Zahl > 0, die ganze Perioden ergab, z. B. 2.5 bei Monaten)
     years = chk_jahre(years, fn, "years")
     # seit 1.6.5: Kohortenlänge wahlweise in Perioden von frequency (periods; years dann nur 30)
     periods = _chk_periods(years, periods, fn, ppy=ppy)
-    mpp = int(mpp)
     len_m = int(_r_round0(float(years) * 12)) if periods is None else int(periods) * mpp
-    if step == "month":
-        starts = np.arange(1, nm + 1)
-    else:
-        # seit 1.6.4 ohne volle Monatsrendite die Meldung unten (bis dahin "wrong sign in 'by' argument")
-        starts = np.arange(1, nm + 1, 12)
-    if not wrap:
-        starts = starts[starts + len_m - 1 <= nm]
-    if not len(starts):
+    # seit 1.6.7: mit wrap keine Kohorte, die länger als die Daten ist (sie liefe mehrfach durch dieselben Renditen)
+    if wrap and len_m > nm:
+        chk_stop("b9.wrap_lang", fn, len_m, nm)
+    # seit 1.6.7 im Kern (sl_wd_cohorts): Starts je Monat bzw. alle 12 Monate (ohne wrap nur vollständige), Monate je
+    # Kohorte modulo nm, Produkt je Periode, CAPE und Basiszins zu Periodenbeginn
+    mc = mcape[:ne] if mcape is not None else None
+    mb = mbrate[:ne] if mbrate is not None else None
+    starts = np.empty(max(nm, 1), dtype=np.int64)
+    ns = _ext.slc_wd_cohorts(mret, minf, mc, mb, len_m, mpp, step == "year", bool(wrap), starts, None, None, None, None)
+    # seit 1.6.4 ohne volle Monatsrendite die Meldung (bis dahin "wrong sign in 'by' argument")
+    if not ns:
         chk_stop("rs.kohorte_kurz", fn)
-
-    def take(v, s):
-        return v[((s - 1 + np.arange(1, len_m + 1) - 1) % nm)]
-
-    def agg(M):
-        if mpp == 1:
-            return M
-        # seit 1.6.4 Produkt je Periode im Kern wd_annual_prod (sl_r_prod wie r_prod, gleiche Werte; Form
-        # Perioden x Kohorten wie über to_mat); ein Rest kürzer als mpp (heute nicht erreichbar, years ganz) wie bisher
-        if M.ndim == 2 and M.shape[1] and M.shape[0] >= mpp and M.shape[0] % mpp == 0:
-            return _wcore.wd_annual_prod(M, mpp)
-        res = _apply_cols(M, lambda c: [r_prod(c[i:i + mpp]) for i in range(0, len(c), mpp)])
-        return res
-
-    Rm = agg(np.column_stack([take(mret, s) for s in starts]))
-    Im = agg(np.column_stack([take(minf, s) for s in starts]))
-    ns = len(starts)
-
-    def to_mat(A):
-        A = np.asarray(A, dtype=np.float64)
-        return A.reshape(-1, ns, order="F") if A.ndim == 1 else A
-
-    def pick_start(v):
-        if v is None:
-            return None
-        Mx = np.column_stack([take(v[:-1], s) for s in starts])
-        return Mx[np.arange(0, len_m, mpp), :]
-
+    npr = len_m // mpp
+    Rm, Im = np.empty((ns, npr)), np.empty((ns, npr))
+    Cm = np.empty((ns, npr)) if mc is not None else None
+    Bm = np.empty((ns, npr)) if mb is not None else None
+    _ext.slc_wd_cohorts(mret, minf, mc, mb, len_m, mpp, step == "year", bool(wrap), starts, Rm, Im, Cm, Bm)
+    starts = starts[:ns]
     return WithdrawalPaths([
-        ("returns", to_mat(Rm)), ("inflation", to_mat(Im)), ("cape", pick_start(capev)),
-        ("base_rate", pick_start(brv)), ("frequency", frequency), ("start_dates", mdates[starts - 1]),
+        ("returns", np.ascontiguousarray(Rm.T)), ("inflation", np.ascontiguousarray(Im.T)),
+        ("cape", np.ascontiguousarray(Cm.T) if Cm is not None else None),
+        ("base_rate", np.ascontiguousarray(Bm.T) if Bm is not None else None), ("frequency", frequency), ("start_dates", mdates[starts - 1]),
         ("historical", True), ("wrap", bool(wrap)), ("source", price)])
 
 
@@ -933,53 +902,46 @@ def result_index(x, *, base=100):
         chk_stop("klasse", "result_index", "x", "simulation()")
     base = chk_num1(base, "result_index", "base", lo=0, lo_open=True)   # Startwert des Index (seit 1.6.4 geprüft)
     w = np.asarray(_rget(x, "worth"), dtype=np.float64).ravel()
+    n = len(w)
     rep = _rget(x, "report", {})
+    # seit 1.6.5: ein Tag mit mehreren Assets ergibt die Summe der Zahlungen (bis 1.6.4 ein Wert je Asset, Rohfehler)
     fls = [np.asarray(_get(a, "flows"), dtype=np.float64).ravel() for a in (rep.values() if isinstance(rep, Mapping)
                                                                           else rep)]
-    if fls and len(w) > 1:
-        M = np.column_stack(fls)
-        fl = r_rowsums(M)   # C-Kern core/slc_rbase.cpp (long double wie R)
-    elif fls:
-        # seit 1.6.5: ein Tag mit mehreren Assets: Summe der Zahlungen (bis 1.6.4 ein Wert je Asset, Rohfehler)
-        fl = np.array([r_sum(np.array([float(f[0]) for f in fls]))])
-    else:
-        fl = np.zeros(0)
     twr = _rget(x, "twr_index")
-    if twr is not None and len(np.asarray(twr).ravel()) == len(w):
-        idx = np.asarray(twr, dtype=np.float64).ravel()
-    else:
-        with np.errstate(divide="ignore", invalid="ignore"):
-            g = np.concatenate([[1.0], (w[1:] - fl[1:]) / w[:-1]])
-        g[~np.isfinite(g)] = 1.0
-        idx = r_cumprod(g)
+    tw = np.asarray(twr, dtype=np.float64).ravel() if twr is not None and len(np.asarray(twr).ravel()) == n else np.zeros(0)
+    # seit 1.6.7 im Kern (research_vec op 37): Summe der Zahlungen je Tag (long double wie R), Index der Engine bzw. bei
+    # älteren Ergebnissen ohne twr_index Zahlung zum Tagesende, base * Index
+    F = np.concatenate(fls) if fls else np.zeros(0)
+    o = _rvec(37, np.concatenate([w, F, tw]), [n, len(fls), len(tw), 0, float(base)], 2 * n)
+    idx, fl = o[:n], o[n:]
     dates = np.asarray(_rget(x, "dates"))
     if dates.dtype.kind in "iuf":
         dates = (np.datetime64("1970-01-01", "D") + dates.astype(np.int64).astype("timedelta64[D]"))
     else:
         dates = dates.astype("datetime64[D]")
-    return pd.DataFrame({"date": dates, "value": base * idx, "worth": w, "flows": fl})
+    return pd.DataFrame({"date": dates, "value": idx, "worth": w, "flows": fl})
 
 
 @_quiet
-def _anniv_ends(dates, frequency):
-    """Periodenenden als Jahrestage ab Startdatum (1-basierte Zeilen), R: ``.anniv_ends``."""
-    from .data_prep import _add_months
-    step = {"year": 12, "quarter": 3, "month": 1}.get(frequency)
-    d = np.asarray(dates).astype("datetime64[D]")
-    d0, d1 = d[0], d[-1]
-    y0, m0 = _ymd(d[:1])
-    y1, m1 = _ymd(d[-1:])
-    nm = int((y1[0] - y0[0]) * 12 + m1[0] - m0[0])
-    last = (nm // step) * step
-    ks = np.arange(0, last + 1, step) if last >= 0 else np.zeros(0, dtype=np.int64)
-    tg = np.asarray(_add_months(d0, ks)).astype("datetime64[D]")
-    tg = tg[tg <= d1]
-    fi = np.searchsorted(_dates_days(d), _dates_days(tg), side="right")
-    out = []
-    for v in fi.tolist():
-        if v not in out:
-            out.append(v)
-    return np.array(out, dtype=np.int64)
+def _anniv_ends(dates, frequency, who=None):
+    """Periodenenden als Jahrestage ab Startdatum (1-basierte Zeilen), R: ``.anniv_ends`` (seit 1.6.7 im Kern
+    ``sl_kal_anniv_ends``). Seit 1.6.7 mit ``who``: Abbruch, wenn Zeilen gröber als frequency sind (Ziele fallen auf
+    dieselbe Zeile; bis 1.6.6 still zusammengelegt)."""
+    e, nz = _kal_anniv_ends(_dates_days(dates).astype(np.float64), {"year": 12, "quarter": 3, "month": 1}[frequency],
+                            zus=True)
+    if who is not None and nz > 0:
+        chk_stop("kal.pfad_grob", who, frequency, nz)
+    return e
+
+
+def _wd_per(day, ends, mode, v):
+    """Periodenwerte eines Pfads an den Enden ``ends`` (1-basiert; Kern ``sl_wd_path_periods``, seit 1.6.7): mode 0
+    Quotient, 1 Rate p. a. als Niveau über die Tage ``day``, 2 Wert zu Periodenbeginn -> (Werte, bad)."""
+    out = np.empty(max(len(ends) - 1, 0))
+    bad = _ext.slc_wd_path_periods(None if day is None else np.ascontiguousarray(day, dtype=np.float64),
+                                   np.ascontiguousarray(ends, dtype=np.int64), int(mode),
+                                   np.ascontiguousarray(v, dtype=np.float64), out)
+    return out, bad
 
 
 def _aux_kind(cfg, inflation, it_given, inflation_type):
@@ -1046,9 +1008,11 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
         frequency: Periodenlänge: ``"year"`` (Standard), ``"quarter"`` oder ``"month"``. Bei Studien gilt
             stattdessen die gespeicherte Frequenz.
         dates, start: Nur bei ``bootstrap_result``: Kalender der Pfadzeilen. ``dates`` = Date-Vektor (oder in Date
-            umwandelbar) mit genau einem Datum je Pfadzeile, streng aufsteigend; ``None`` (Standard) = tägliche
-            Kalenderdaten ab ``start`` (Standard ``"2000-01-01"``), d. h. jede Pfadzeile zählt als ein
-            Kalendertag. Für Pfade aus Handelstagen passende ``dates`` angeben (siehe ``bootstrap_data()``).
+            umwandelbar) mit genau einem Datum je Pfadzeile, streng aufsteigend; ``None`` (Standard) = seit 1.7.0
+            eine Pfadzeile je Handelstag im Kalender der Daten ab ``start`` (Standard ``"2000-01-01"``; ohne Datum der
+            Daten Montag bis Freitag; bis 1.6.6 Kalendertage), mit Hinweis; siehe ``bootstrap_data()``. Liegen die
+            Zeilen weiter auseinander als ``frequency``, bricht die Funktion seit 1.7.0 ab (bis 1.6.6 still
+            zusammengelegt).
         cape: Nur bei ``bootstrap_result``: optional Name einer Pfadspalte mit CAPE-Werten (Wert zu
             Periodenbeginn) für die Regel ``"cape"``.
 
@@ -1117,7 +1081,10 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
             return np.ones((n_per, n_paths))
         if isinstance(inflation, str):
             return None
-        f = _pow_vec(1 + float(inflation) / 100, np.diff(_dates_days(ends_dates)).astype(np.float64) / 365.25)
+        # seit 1.6.7 im Kern (sl_wd_infl_const): (1 + inflation / 100)^(Tage der Periode / 365.25)
+        de = _dates_days(ends_dates).astype(np.float64)
+        f = np.empty(max(len(de) - 1, 0))
+        _ext.slc_wd_infl_const(de, float(inflation), f)
         return np.resize(f, n_per * n_paths).reshape((n_per, n_paths), order="F")
 
     def mk(R, I, C, w, src, freq):
@@ -1161,15 +1128,14 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
             chk_stop("rs.liste_infl", fn)
         lst = list(x.values()) if isinstance(x, Mapping) else list(x)
         idx = [result_index(r) for r in lst]
-        ends = _anniv_ends(idx[0]["date"].to_numpy(), frequency)
+        ends = _anniv_ends(idx[0]["date"].to_numpy(), frequency, fn)
         if len(ends) < 2:
             chk_stop("rs.ergebnisse_kurz", fn)
         vecs = []
         for d in idx:
             if len(d) != len(idx[0]):
                 chk_stop("rs.ergebnisse_laenge", fn)
-            v = d["value"].to_numpy()[ends - 1]
-            vecs.append(v[1:] / v[:-1])
+            vecs.append(_wd_per(None, ends, 0, d["value"].to_numpy())[0])
         R = _vapply_mat(vecs, len(ends) - 1)
         return mk(R, infl_from(R.shape[0], R.shape[1], idx[0]["date"].to_numpy()[ends - 1]), None, None, "results",
                   frequency)
@@ -1186,41 +1152,42 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
         chk_stop("e3.pfadspalte", fn, cape, "cape", ", ".join(cn))
     nr = P1.shape[0]
     if dates is None:
-        d0 = np.datetime64(start, "D")
-        dates = d0 + np.arange(nr).astype("timedelta64[D]")
+        # seit 1.6.7 Tage der Pfadzeilen aus dem Kern (sl_kal_pfadtage: eine Pfadzeile = ein Handelstag im Kalender der
+        # Daten, sonst Montag bis Freitag; bis 1.6.6 Kalendertage ab start)
+        from .bootstrap import _seq_dates
+        day = _dates_days(_seq_dates(np.datetime64(start, "D"), nr, x.get("calendar"), fn)).astype(np.float64)
     else:
         dates = np.asarray(_to_date(dates, "dates")).astype("datetime64[D]")
         if len(dates) != nr:
             chk_stop("rs.dates_pfade", fn, len(dates), int(nr))
         if np.isnat(dates).any() or (np.diff(_dates_days(dates)) <= 0).any():
             chk_stop("ut2.dates_streng", "withdrawal_paths")
-    ends = _anniv_ends(dates, frequency)
+        day = _dates_days(dates).astype(np.float64)
+    ends, nz = _kal_anniv_ends(day, {"year": 12, "quarter": 3, "month": 1}[frequency], zus=True)
+    if nz > 0:
+        chk_stop("kal.pfad_grob", fn, frequency, nz)
     if len(ends) < 2:
         chk_stop("rs.pfade_kurz", fn)
-    e1 = ends[1:] - 1
-    e0 = ends[:-1] - 1
 
-    def per(v):
-        v = np.asarray(v, dtype=np.float64)
-        return v[e1] / v[e0]
+    def per(v, mode=0):
+        # seit 1.6.7 im Kern (sl_wd_path_periods): Quotient an den Periodenenden (0), Rate p. a. als Niveau über die
+        # Kalendertage (1), Wert zu Periodenbeginn (2); bad = ein Wert nicht endlich oder <= 0
+        return _wd_per(day, ends, mode, v)
 
     n_per = len(ends) - 1
-    R = _vapply_mat([per(P[column].to_numpy()) for P in x["paths"]], n_per)
-    I = infl_from(R.shape[0], R.shape[1], dates[ends - 1])
+    R = _vapply_mat([per(P[column].to_numpy())[0] for P in x["paths"]], n_per)
+    I = infl_from(R.shape[0], R.shape[1], (day[ends - 1]).astype(np.int64).astype("datetime64[D]"))
     if I is None:
         if inflation not in cn:
             chk_stop("rs.aux_pfad", fn, inflation, ", ".join(cn))
         kind = _aux_kind(_get(x, "config", {}), inflation, it_given, inflation_type)
         if kind is not None:
             inflation_type = "level" if kind == "level" else "rate_pa"
-        dt = np.diff(_dates_days(dates)).astype(np.float64) / 365.25
         vecs = []
         for P in x["paths"]:
             if inflation_type == "rate_pa":
-                v = P[inflation].to_numpy(dtype=np.float64)
-                r = per(r_cumprod(np.concatenate([[1.0], _pow_vec(1 + v[1:] / 100, dt)])))
-                bad = ~np.isfinite(r) | (r <= 0)
-                if bad.any():
+                r, bad = per(P[inflation].to_numpy(dtype=np.float64), 1)
+                if bad:
                     chk_stop("rs.rate_periode", fn, inflation)
                 vecs.append(r)
                 continue
@@ -1233,14 +1200,14 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
                 v = P[inflation].to_numpy(dtype=np.float64)
             else:
                 _stop(chk_msg("m.per", inflation, _get(x, "method")))
-            r = per(v)
-            if (~np.isfinite(r) | (r <= 0)).any():
+            r, bad = per(v)
+            if bad:
                 chk_stop("rs.niveau", fn, inflation)
             vecs.append(r)
         I = _vapply_mat(vecs, n_per)
     C = None
     if cape is not None:
-        cv = [P[cape].to_numpy(dtype=np.float64)[e0] for P in x["paths"]]
+        cv = [per(P[cape].to_numpy(dtype=np.float64), 2)[0] for P in x["paths"]]
         C = _vapply_mat(cv, n_per)   # seit 1.6.4 auch bei einer Periode Perioden x Pfade
     w = _get(x, "weights")
     return mk(R, I, C, w, column, frequency)
@@ -1250,21 +1217,34 @@ def withdrawal_paths(x, *, column=None, strategy=None, inflation=None, inflation
 # Perfect Withdrawal Rate
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _nrow_ncol(a):
+    """Zeilen und Spalten wie R ``NROW``/``NCOL`` (Vektor: eine Spalte)."""
+    return (1, 1) if a.ndim == 0 else (a.shape[0], 1) if a.ndim == 1 else (a.shape[0], a.shape[1])
+
+
 @_quiet
 def _annual_real(wp):
     """Reale Jahresrenditen aus Perioden-Matrizen (R: ``.annual_real``)."""
     ppy = _wd_ppy(wp["frequency"])
-    real = np.asarray(wp["returns"], dtype=np.float64) / np.asarray(wp["inflation"], dtype=np.float64)
-    if ppy == 1:
-        return real
-    npr = real.shape[0]
-    ny = npr // ppy
-    if real.ndim != 2 or ny < 1 or not real.shape[1]:
-        sub = real[:ny * ppy, :]
-        return _apply_cols(sub, lambda c: [r_prod(c[i:i + ppy]) for i in range(0, len(c), ppy)])
-    # Produkt je Jahr im Kern; immer Jahre x Pfade (seit 1.6.4: bis 1.6.3 bei einem Jahr ein Vektor wie apply,
-    # den withdrawal_perfect_rate als einen Pfad las)
-    return _wcore.wd_annual_prod(real, ppy)
+    R = np.asarray(wp["returns"], dtype=np.float64)
+    I = np.asarray(wp["inflation"], dtype=np.float64)
+    # seit 1.6.7 im Kern (op 57 Art 14): Quotienten je Periode und Produkt je Jahr (wie wd_annual_prod). Renditen und
+    # Inflation gleicher Form, Zeilen und Spalten wie R NROW/NCOL (bis 1.6.6 rechnete Python mit Ausdehnung der Achsen,
+    # R mit Wiederverwendung). Randformen seit 1.6.7 in allen Sprachen gleich: ein Vektor ist ein Pfad (bis 1.6.6 mit
+    # Perioden ein Fehler der Indizierung), Felder mit mehr als zwei Dimensionen mit der Meldung von
+    # withdrawal_perfect_rate()
+    nr, nc = _nrow_ncol(R)
+    if (nr, nc) != _nrow_ncol(I):
+        nri, nci = _nrow_ncol(I)
+        chk_stop("rs.infl_passt", "withdrawal_perfect_rate", nri, nci, nr, nc)
+    if R.ndim > 2 or I.ndim > 2:
+        _stop(chk_msg("m.wpr_matrix"))
+    ny = nr if ppy == 1 else nr // ppy
+    out = _wd_rv(14, np.concatenate((R.ravel(order="F"), I.ravel(order="F"))), [nr, nc, ppy], ny * nc)
+    out = out.reshape((ny, nc), order="F")
+    # immer Jahre x Pfade (seit 1.6.4: bis 1.6.3 bei einem Jahr ein Vektor wie apply, den withdrawal_perfect_rate als
+    # einen Pfad las); Jahre: Form der Eingabe
+    return out.reshape(R.shape) if ppy == 1 and R.shape == I.shape else out
 
 
 @_quiet
@@ -1285,6 +1265,10 @@ def withdrawal_perfect_rate(real_returns, *, legacy=0):
 
     Returns:
         Numerischer Vektor der PWR je Pfad in Prozent des Startvermögens (4 = 4 % je Jahr).
+        Randfälle: Die PWR ist negativ, wenn das Zielvermögen nur mit Einzahlungen erreichbar wäre (z. B. legacy 0,5
+        und Totalverlust im 2. von 5 Jahren; Hinweis); bei legacy = 0 hat die Rendite des letzten Jahres keinen
+        Einfluss (das Depot ist zu dessen Beginn aufgebraucht). Ist Produkt oder Summe der Renditen nicht als Zahl
+        darstellbar (Überlauf), ist die PWR NA (Hinweis).
 
     Details:
         Die PWR hängt nur von der realen Renditefolge ab (keine Steuern, Verkaufskosten oder weiteren Einkommen).
@@ -1319,10 +1303,19 @@ def withdrawal_perfect_rate(real_returns, *, legacy=0):
     if not lg_ok:
         chk_stop("e.legacy_anteil")   # seit 1.6.5 aus der Tabelle
     # seit 1.6.5: Totalverlust im letzten Jahr mit legacy > 0: PWR NA mit Hinweis
+    na_ = 0
     if float(lv[0]) > 0:
         na_ = int((R[R.shape[0] - 1, :] == 0).sum())
         if na_:
             _message(chk_msg("b1.pwr_legacy", "withdrawal_perfect_rate", na_))
+    # seit 1.6.7: negative PWR (Ziel nur mit Einzahlungen erreichbar) und Überlauf (NA) mit Hinweis
+    pv = np.asarray(out, dtype=float)
+    neg_ = int((~np.isnan(pv) & (pv < 0)).sum())
+    if neg_:
+        _message(chk_msg("b9.pwr_negativ", "withdrawal_perfect_rate", neg_))
+    ov_ = int(np.isnan(pv).sum()) - na_
+    if ov_ > 0:
+        _message(chk_msg("b9.pwr_ueberlauf", "withdrawal_perfect_rate", ov_))
     return out
 
 
@@ -1341,76 +1334,35 @@ def _last_worth(report, nm):
     return wv[-1:] if len(wv) else wv
 
 
+def _wd_lots_in(ol, report):
+    """Lots je Asset für den Kern (R: ``.wd_lots_in``): Namen, Zahl der Lots, Stück, Preis, Vorabpauschale
+    hintereinander, letzter Wert je Asset (NA ohne Wert)."""
+    nms = list(ol.keys()) if isinstance(ol, Mapping) else []
+    Ls = [_lots_df(ol[nm]) for nm in nms]
+    nl = np.array([0 if L is None else len(L) for L in Ls], dtype=np.int32)
+
+    def col(k):
+        v = [np.asarray(L[k], dtype=np.float64).ravel() for L in Ls if L is not None and len(L)]
+        return np.ascontiguousarray(np.concatenate(v)) if v else np.zeros(0)
+    wv = np.array([(lambda w: float(w[0]) if len(w) == 1 else _fmt.NA_REAL)(_last_worth(report, nm)) for nm in nms],
+                  dtype=np.float64)
+    return nms, nl, col("units"), col("price"), col("vp"), wv
+
+
 def _wd_held(ol, report, sv, tol=1e-12):
-    """Am Ende der Ansparphase gehaltene Assets (R: ``.wd_held``)."""
-    out = []
-    for nm in (ol.keys() if isinstance(ol, Mapping) else []):
-        L = _lots_df(ol[nm])
-        wv = _last_worth(report, nm)
-        units = np.asarray(L["units"], dtype=np.float64) if L is not None and len(L) else np.zeros(0)
-        if L is not None and len(L) > 0 and r_sum(units) > 0 and len(wv) == 1 and math.isfinite(wv[0]) and \
-                wv[0] > tol * sv:
-            out.append(nm)
-    return out
+    """Am Ende der Ansparphase gehaltene Assets (R: ``.wd_held``; seit 1.6.7 im Kern, ``wd_lots`` nur die Auswahl)."""
+    nms, nl, u, p, v, wv = _wd_lots_in(ol, report)
+    held = _wcore.wd_lots(nl, u, p, v, wv, sv, tol, only_held=True)[0]
+    return [nm for nm, h in zip(nms, held) if h]
 
 
 @_quiet
 def _wd_lots(ol, report, sv, tol=1e-12):
-    """Offene Lots als FIFO-Bestand für den Kern (R: ``.wd_lots``)."""
-    n, basis, vp, group, wvs = [], [], [], [], []
-    g = 0
-    assets = 0.0
-    for nm in _wd_held(ol, report, sv, tol):
-        L = _lots_df(ol[nm])
-        units = np.asarray(L["units"], dtype=np.float64)
-        U = r_sum(units)
-        keep = units > 0
-        u = units[keep]
-        pr = np.asarray(L["price"], dtype=np.float64)[keep]
-        v = np.asarray(L["vp"], dtype=np.float64)[keep]
-        wv = float(_last_worth(report, nm)[0])
-        n.extend((u / U * wv).tolist())
-        basis.extend((u * pr).tolist())
-        vp.extend(v.tolist())
-        group.extend([g] * len(u))
-        g += 1
-        assets = assets + wv
-        wvs.append(wv)
-    cash = sv - assets
-    if cash > tol * sv:
-        n.append(cash)
-        basis.append(cash)
-        vp.append(0.0)
-        group.append(g)
-    elif -cash > tol * sv:
-        # negativer Geldbestand: seit 1.6.4 kein negativer Cash-Lot, sondern vom
-        # ersten Verkauf abgezogen: der älteste Lot des wertgrößten Assets wird um den Fehlbetrag gemindert (reicht er
-        # nicht, die nächsten Lots dieses Assets), Basis und Vorabpauschale anteilig; keine Steuer auf diesen Rest
-        # seit 1.6.5: reicht das wertgrößte Asset nicht, die nächstgrößeren; Gruppen danach lückenlos
-        keep = [True] * len(n)
-        rest = -cash
-        wa = np.asarray(wvs, dtype=np.float64)
-        for kmax in sorted(range(len(wa)), key=lambda j: (-wa[j], j)):   # wie order(-wvs) (bei Gleichstand das erste)
-            for j in [i for i, gi in enumerate(group) if gi == kmax]:
-                if not rest > 0:
-                    break
-                take = min(n[j], rest)
-                f = (n[j] - take) / n[j]
-                n[j] = n[j] - take
-                basis[j] = basis[j] * f
-                vp[j] = vp[j] * f
-                rest = rest - take
-                if not n[j] > 0:
-                    keep[j] = False
-            if not rest > 0:
-                break
-        n = [v for v, kp in zip(n, keep) if kp]
-        basis = [v for v, kp in zip(basis, keep) if kp]
-        vp = [v for v, kp in zip(vp, keep) if kp]
-        group = [v for v, kp in zip(group, keep) if kp]
-        ug = list(dict.fromkeys(group))
-        group = [ug.index(v) for v in group]
-    return {"n": np.array(n), "basis": np.array(basis), "vp": np.array(vp), "group": np.array(group, dtype=np.int64)}
+    """Offene Lots als FIFO-Bestand für den Kern (R: ``.wd_lots``; seit 1.6.7 im Kern ``wd_lots``: negativer
+    Geldbestand vom ältesten Lot des wertgrößten Assets abgezogen, dann die nächsten Lots und Assets; Gruppen lückenlos)."""
+    nms, nl, u, p, v, wv = _wd_lots_in(ol, report)
+    _, n, basis, vp, group = _wcore.wd_lots(nl, u, p, v, wv, sv, tol)
+    return {"n": n, "basis": basis, "vp": vp, "group": group.astype(np.int64)}
 
 
 def _wd_fee_set(f) -> bool:
@@ -1507,7 +1459,7 @@ def _wd_tariff_par(tt, church_k, use_gp):
     """Tarifparameter für den Kern (R: ``.wd_tariff_par``, ``core/tariff_core_impl.h``)."""
     z = tt.zones
     so = tt.soli
-    out = [1.0 if use_gp is True else 0.0, church_k, 0.25 / (1 + 0.25 * church_k), float(so["freigrenze"]),
+    out = [1.0 if use_gp is True else 0.0, church_k, float(_wd_rv(13, (), [church_k], 1)[0]), float(so["freigrenze"]),
            float(so["satz"]), float(so["milderung"]), float(len(z))]
     for c in ("ab", "bezug", "teiler", "a", "b", "c"):
         out += [float(v) for v in z[c]]
@@ -1556,11 +1508,10 @@ def _wd_tariff_years(M, ny):
     return pd.DataFrame(d)
 
 
-def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequency=_DEF_FREQ, strategy=None, years=None,
-                          timing=("start", "end"), income=None, tax=None,
-                          partial_exemption=_D30, base_rate=3.20, vorabpauschale=_D_TRUE,
-                          sale_cost=_D0, cost_basis=_D100, loss_carryforward=_D0LC, gamma=2, keep_paths=True,
-                          horizon=None, periods=None):
+def withdrawal_simulation(x, rule=None, *, start_value=1e6, inflation=0, frequency=_DEF_FREQ, strategy=None,
+                          years=None, timing=("start", "end"), income=None, tax=None, partial_exemption=_D30,
+                          base_rate=3.20, vorabpauschale=_D_TRUE, sale_cost=_D0, cost_basis=_D100,
+                          loss_carryforward=_D0LC, gamma=2, keep_paths=True, horizon=None, periods=None):
     """Entnahme-Simulation über viele Pfade.
 
     Simuliert eine Entnahmeregel auf historischen Kohorten (``withdrawal_cohorts()``), Bootstrap-Pfaden
@@ -1662,9 +1613,11 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
             zählen nicht).
         base_rate: Basiszins für die Vorabpauschale in Prozent (Standard 3.20 für 2026; negative Werte zählen als
             0): Skalar oder Matrix (Perioden x Pfade, gleiche Dimension wie die Renditen vor einer Kürzung mit
-            ``years``), maßgeblich ist der Wert der letzten Periode jedes Planjahres. Enthält ``x`` eine
+            ``years``), maßgeblich ist der Wert der ersten Periode jedes Planjahres. Enthält ``x`` eine
             Basiszins-Reihe (Argument ``base_rate`` in ``withdrawal_cohorts()``), wird diese verwendet.
             Seit 1.6.4 ohne NA (auch in einer Reihe aus withdrawal_cohorts()); Jahre ohne Basiszins als 0 angeben.
+            Seit 1.7.0 wie simulation() und § 18 Abs. 4 InvStG der Wert vom Jahresanfang (bis 1.6.6 der letzten
+            Periode).
         vorabpauschale: Logisch: Vorabpauschale berücksichtigen (Standard ``True``; nur mit ``tax =
             tax_profile()`` wirksam). Nicht angegeben und ``start_value`` ein ``SimLevResult`` mit ``open_lots``,
             in dem kein gehaltenes Asset das Regime ``"investment_fund"`` hat (nur ETN/Zertifikate,
@@ -1737,7 +1690,9 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
           Anteil 0 bis 1), ``ce_spending`` (Sicherheitsäquivalent nach ``gamma``); Mittel, Minimum, Rückgang und
           Sicherheitsäquivalent nur über volle Planjahre (ein unvollständiges letztes Planjahr zählt nur in
           ``total_spending``; ohne volles Jahr ``NA``), ``taxes`` (Summe der Steuern, real) und ``pwr`` (Perfect
-          Withdrawal Rate in Prozent); bei Kohorten zusätzlich ``start`` (Startdatum), mit ``horizon`` zusätzlich
+          Withdrawal Rate in Prozent; wie die Zeile SWR der Ausgabe für jährliche Entnahme zu Jahresbeginn,
+          unabhängig von ``timing`` und ``frequency``; die Ausgabe nennt das dann mit dem Zusatz "(jährlich,
+          Jahresbeginn)"); bei Kohorten zusätzlich ``start`` (Startdatum), mit ``horizon`` zusätzlich
           ``horizon`` (Jahre) und ``success_full``.
         - ``spending``: Matrix Planjahre x Pfade: realer Konsum (Netto-Entnahme plus ``income``).
         - ``planned``: Matrix Planjahre x Pfade: von der Regel geplante Jahresentnahme (real, vor Abzug von
@@ -1776,10 +1731,22 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         Depotwert zu Jahresbeginn, z. B. ``vpw`` bei Erreichen von ``max_age``). Wird das Depot in einem solchen
         Jahr vollständig verkauft und fällt die Entnahme dabei kleiner aus (Steuern und Kosten aus dem Erlös
         bezahlt, bei unterjährigen Perioden auch Kursverluste im Jahr), ist das kein Fehlschlag, sofern der
-        Jahresbetrag das Depot zu Jahresbeginn nicht übersteigt (sonst, z. B. bei ``hebeler`` durch die Glättung,
+        Jahresbetrag das Depot zu Jahresbeginn nicht übersteigt (sonst, z. B. bei ``hebeler`` mit einer Untergrenze ``min_real``,
         bleibt es ein Fehlschlag). Bei allen anderen Regeln zählt jede nicht voll bezahlte Entnahme als
         Fehlschlag. Alle "realen" Größen sind durch die aufgelaufene Inflation geteilt, also in Kaufkraft des
         Startzeitpunkts.
+
+        Seit 1.7.0: Die Regel ``hebeler`` entnimmt im letzten Planjahr höchstens das Depot zu Jahresbeginn (die
+        Annuität verzehrt es dort ganz; die geglättete Vorjahresentnahme lag bis 1.6.6 oft darüber, und der Pfad galt
+        als gescheitert). Das Sicherheitsäquivalent ``ce_spending`` rechnet Jahre ohne Konsum mit der Untergrenze 1e-9
+        x ``start_value``; für gescheiterte Pfade hinge es nur an dieser Untergrenze und ist darum ``NA`` (mit
+        Hinweis; bis 1.6.6 eine bedeutungslose Kleinstzahl). Mit Steuern ist ``terminal_real`` das Depot vor der
+        Steuer auf stille Reserven. Mit ``timing = "end"`` wird der zu Periodenbeginn festgelegte Betrag am
+        Periodenende gezahlt; real (in Startkaufkraft) ist er um die Inflation der Periode kleiner (Jahresperioden, 2
+        % Inflation: 39 216 statt 40 000). ``sale_cost`` wirkt auch ohne Steuer. Ohne Inflation (``inflation = 0``,
+        der Standard, oder eine Reihe mit lauter Faktoren 1) sind alle Beträge nominal: Ausgabe und Grafik nennen sie
+        dann nominal ("nominal (inflation = 0)"), es erscheint ein Hinweis, und das Ergebnis trägt ``nominal = TRUE``.
+        Rundungsreste eines verzehrten Depots (höchstens 1e-12 x ``start_value``) stehen als 0 im Endvermögen.
 
         Besteuerung (``tax = tax_profile()``): vereinfachtes Modell eines einzelnen thesaurierenden Fondsbestands
         nach heutiger Rechtslage (Modellphilosophie des Pakets): Verkaufsgewinne mit Teilfreistellung,
@@ -2004,12 +1971,13 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
             if held_v and all(math.isfinite(h) for h in held_v) and all(h == 0 for h in held_v):
                 cost_basis = 100.0
             elif has_lots:
-                bs = [r_sum(np.asarray(_get(a, "lots")["units"], dtype=np.float64) *
-                            np.asarray(_get(a, "lots")["price"], dtype=np.float64)) +
-                      r_sum(np.asarray(_get(a, "lots")["vp"], dtype=np.float64)) + float(_get(a, "cash"))
-                      for a in ol.values()]
-                basis = r_sum(np.array(bs))
-                cost_basis = 100 * basis / sv
+                # seit 1.6.7 im Kern (op 57 Art 1): je Anlage sum(units * price) + sum(vp) + cash, Summe, 100 Basis / sv
+                lv = list(ol.values())
+                col = [np.concatenate([np.asarray(_get(a, "lots")[k], dtype=np.float64) for a in lv])
+                       for k in ("units", "price", "vp")]
+                cash = [float(_get(a, "cash")) for a in lv]
+                cost_basis = float(_wd_rv(1, np.concatenate(col + [cash]),
+                                          [len(lv), sv] + [len(_get(a, "lots")) for a in lv], 2)[1])
                 if tax_mode == "person":
                     lots = _wd_lots(ol, report, sv)
             else:
@@ -2018,8 +1986,8 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
                 inv = _rget(sres, "invested")
                 inv = np.asarray(inv, dtype=np.float64).ravel() if inv is not None else np.zeros(0)
                 start_gross = float(inv[0]) if len(inv) else float(acc["worth"].to_numpy()[0])
-                invested = start_gross + r_sum(np.maximum(acc["flows"].to_numpy()[1:], 0))
-                cost_basis = 100 * invested / sv
+                # seit 1.6.7 im Kern (op 57 Art 2)
+                cost_basis = float(_wd_rv(2, acc["flows"].to_numpy()[1:], [start_gross, sv], 2)[1])
         if tax_mode == "person" and has_lots:
             hold_n = _wd_held(ol, report, sv)
             hold = [ol[nm] for nm in hold_n]
@@ -2037,7 +2005,8 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
             tfs_all = [float(_get(a, "partial_exemption", 0)) if r == "investment_fund" else 0.0 for a, r in zip(hold, reg)]
             tfs = [t for t, f in zip(tfs_all, fs) if f]
             fs_names = [n for n, f in zip(hold_n, fs) if f]
-            if ab_missing and not mixed and tfs and all(fs) and all(abs(t - tfs[0]) < 1e-9 for t in tfs):
+            # gleiche Teilfreistellung aller gehaltenen Fonds (seit 1.6.7 im Kern, op 57 Art 3)
+            if ab_missing and not mixed and tfs and all(fs) and _wd_rv(3, tfs, [1e-9], 2)[0] == 1:
                 partial_exemption = tfs[0]
                 adopted["partial_exemption"] = partial_exemption
             elif not mixed and tfs and any(abs(t - float(partial_exemption)) > 1e-9 for t in tfs):
@@ -2060,15 +2029,16 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
                 s = _get(a, "spread")
                 spr.append(float(s) if _is_num(s) else _NA)
             if sc_missing and spr and not any(math.isnan(s) for s in spr):
-                if all(abs(s - spr[0]) < 1e-12 for s in spr):
-                    sale_cost = spr[0] / 2
+                eq = _wd_rv(3, spr, [1e-12], 2)   # seit 1.6.7 im Kern (op 57 Art 3): gleich, halber Spread
+                if eq[0] == 1:
+                    sale_cost = float(eq[1])
                     adopted["sale_cost"] = sale_cost
                 else:
                     _warn(chk_msg("m.num1_3", ", ".join(_sp("%s %g %%", n, s) for n, s in zip(hold_n, spr))))
             fee_set = [_wd_fee_set(_get(a, "order_fee")) for a in hold]
             if any(fee_set):
                 _warn(chk_msg("m.num1_4", ", ".join(n for n, f in zip(hold_n, fee_set) if f)))
-        if spb_used1 > 0:
+        if _wd_rv(4, (), [0.0, spb_used1], 2)[1] == 1:
             adopted["sparer_pauschbetrag_used_year1"] = spb_used1
         if lots is not None:
             adopted["lots"] = len(lots["n"])
@@ -2133,7 +2103,8 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         if infl_is_mat:
             I = _as_matrix(inflation)
         else:
-            I = np.full(R.shape, r_pow(1 + float(inflation) / 100, 1 / _wd_ppy(frequency)))
+            # Inflation p. a. als Faktor je Periode (seit 1.6.7 im Kern, op 57 Art 5)
+            I = np.full(R.shape, float(_wd_rv(5, (), [float(inflation), _wd_ppy(frequency)], 1)[0]))
         x = WithdrawalPaths([("returns", R), ("inflation", I), ("cape", None), ("base_rate", None),
                              ("frequency", frequency), ("historical", False), ("start_dates", None), ("weights", None),
                              ("source", "matrix")])
@@ -2155,7 +2126,11 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         if xbase is None and base_rate.shape != R.shape:
             chk_stop("rs.base_dim", "withdrawal_simulation", R.shape[0], R.shape[1], base_rate.shape[0], base_rate.shape[1])
     if years is not None or periods is not None:          # ganze Jahre (oben geprüft): ganze Zahl von Perioden
-        kr = min(R.shape[0], int(_r_round0(float(years) * ppy)) if periods is None else int(periods))
+        lz = int(_r_round0(float(years) * ppy)) if periods is None else int(periods)
+        # seit 1.6.7 Warnung, wenn die Laufzeit länger als die Pfade ist (bis 1.6.6 still gekürzt)
+        if lz > R.shape[0]:
+            _warn(chk_msg("b9.laufzeit_lang", "withdrawal_simulation", lz, R.shape[0]))
+        kr = min(R.shape[0], lz)
         R = R[:kr, :]
         I = I[:kr, :]
         if xcape is not None:
@@ -2185,7 +2160,10 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         chk_stop("e3.werte", fn, "x (Renditen)")
     if not (np.isfinite(I) & (I > 0)).all():
         chk_stop("e3.werte_bereich", fn, "inflation (Brutto-Faktoren je Periode)", chk_msg("bereich.gt", "0"))
-    inc = np.zeros(ny)
+    # seit 1.6.7: ohne Inflation (alle Faktoren 1, z. B. inflation = 0 als Standard) sind die Beträge nominal; Hinweis
+    # und Beschriftung "nominal (inflation = 0)" statt "real, in Startkaufkraft"
+    nominal = bool(np.all(I == 1))
+    i_s, i_e, i_a = [], [], []
     for e in (income or []):
         s0 = e.get("start")
         s0 = 1 if s0 is None else s0
@@ -2202,10 +2180,11 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         if ev0 is None or ev0.size != 1 or math.isnan(ev0[0]) or ev0[0] < sv0[0] \
                 or (math.isfinite(ev0[0]) and ev0[0] != math.trunc(ev0[0])):
             _stop(chk_msg("b1.m_num1_2"))
-        s1 = max(1, math.ceil(sv0[0]))
-        e1 = min(ny, math.floor(ev0[0]) if math.isfinite(ev0[0]) else ny)
-        if s1 <= e1:
-            inc[s1 - 1:e1] = inc[s1 - 1:e1] + float(e["amount"])
+        i_s.append(float(sv0[0]))
+        i_e.append(float(ev0[0]))
+        i_a.append(float(e["amount"]))
+    # Einkommen je Planjahr (seit 1.6.7 im Kern, op 57 Art 6): von start bis end, nach dem Pfadende wirkt es nicht
+    inc = _wd_rv(6, np.concatenate((i_s, i_e, i_a)), [ny, len(i_s)], ny)
     rp = _wd_param_vector(rule)
     kp = min(kp, R.shape[1])
     # Tarifweg: zvE je Planjahr (nominal wie angegeben; income zählt nicht dazu) und Tarif wie in simulation()
@@ -2216,7 +2195,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         from ._tax_tariff import tax_tariff as _tax_tariff
         tt = tax["income"]["tariff"] if tax["income"]["tariff"] is not None else _tax_tariff()
         ct = tax["church_tax"]
-        ck = float(ct) / 100 if ct is not None and float(ct) > 0 else 0.0
+        ck = float(_wd_rv(12, (), [_NAN if ct is None else float(ct)], 1)[0])   # Kirchensteuer als Anteil (Kern)
         tariff_par = _wd_tariff_par(tt, ck, tax["guenstigerpruefung"])
     t0 = time.time()
     core = _wcore.wd_simulate(
@@ -2227,16 +2206,15 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         lots["n"] if lots is not None else np.zeros(0), lots["basis"] if lots is not None else np.zeros(0),
         lots["vp"] if lots is not None else np.zeros(0),
         lots["group"] if lots is not None else np.zeros(0, dtype=np.int64),
-        max(0.0, float(sparer_pauschbetrag) - spb_used1) if spb_used1 > 0 else -1.0, horizon is not None,
+        float(_wd_rv(4, (), [float(sparer_pauschbetrag), spb_used1], 2)[0]), horizon is not None,
         tariff_par, zve)
     # seit 1.6.5: withdrawal_max_rate braucht ab dem zweiten Suchschritt nur die Erfolge je Pfad und die Gewichte
     if _WD_FAST[0]:
         succ = core["failed"] == 0
         if horizon is not None:
             H = np.minimum(_draw_horizon(horizon, R.shape[1]), ny)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                dy = np.ceil(core["depletion_period"] / ppy)
-            succ = np.isnan(dy) | (dy > H)
+            m = len(H)
+            succ = _wd_rv(7, np.concatenate((core["depletion_period"], H)), [ppy, m, 1], 4 * m)[m:2 * m] == 1
         w = x.get("weights")
         return {"paths": pd.DataFrame({"success": succ}),
                 "weights": np.ones(R.shape[1]) if w is None else np.asarray(w, dtype=np.float64)}
@@ -2257,8 +2235,8 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
     else:
         pwr = np.array([_NA])
     pwr = np.resize(np.asarray(pwr, dtype=np.float64), ncol)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        dep = np.ceil(core["depletion_period"] / ppy)
+    # Erschöpfungsjahr je Pfad (seit 1.6.7 im Kern, op 57 Art 7)
+    dep = _wd_rv(7, core["depletion_period"], [ppy, len(core["depletion_period"]), 0], len(core["depletion_period"]))
     paths = pd.DataFrame({
         "success": core["failed"] == 0,
         "depletion_year": dep,
@@ -2280,11 +2258,12 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         if H.max() > ny:
             _warn(chk_msg("m.num1_6", int(H.max()), ny, ny))
             H = np.minimum(H, ny)
-        dy = dep
+        m = len(H)
+        dh = _wd_rv(7, np.concatenate((core["depletion_period"], H)), [ppy, m, 1], 4 * m)   # op 57 Art 7
         paths["success_full"] = paths["success"].to_numpy()
         paths["horizon"] = H.astype(np.int64)
-        paths["success"] = np.isnan(dy) | (dy > H)
-        paths["depletion_year"] = np.where(~np.isnan(dy) & (dy <= H), dy, _NA)
+        paths["success"] = dh[m:2 * m] == 1
+        paths["depletion_year"] = dh[3 * m:]
         cols = np.arange(len(H))
         paths["terminal_real"] = core["wealth_end"][H, cols]
         paths["taxes"] = core["taxes_end"][H, cols]
@@ -2305,6 +2284,16 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
             paths["pwr"] = _NA
         if kp == 0:
             wealth = None
+    # seit 1.6.7: Sicherheitsäquivalent gescheiterter Pfade NA mit Hinweis (bis 1.6.6 ein Wert, der nur an der
+    # Untergrenze 1e-9 x start_value für Jahre ohne Konsum hing)
+    ok_ = paths["success"].to_numpy(dtype=bool)
+    if not ok_.all():
+        ce_ = paths["ce_spending"].to_numpy(dtype=np.float64).copy()
+        ce_[~ok_] = _NA
+        paths["ce_spending"] = ce_
+        _message(chk_msg("wd.ce_na", fn))
+    if nominal:
+        _message(chk_msg("wd.nominal", fn))
     w = x.get("weights")
     w = np.ones(R.shape[1]) if w is None else np.asarray(w, dtype=np.float64)
     out = SimLevWithdrawal([
@@ -2313,7 +2302,7 @@ def withdrawal_simulation(x, *, rule=None, start_value=1e6, inflation=0, frequen
         ("frequency", x["frequency"]), ("years", ny), ("full_years", nfy), ("horizon", horizon),
         ("historical", x.get("historical") is True), ("weights", w), ("tax_mode", tax_mode), ("gamma", gamma),
         ("timing", timing), ("source", x.get("source")), ("adopted", adopted if adopted else None),
-        ("elapsed", time.time() - t0)])
+        ("nominal", nominal), ("elapsed", time.time() - t0)])
     if tariff_on:
         out["tariff_years"] = _wd_tariff_years(core["tariff_years"], ny)
     return out
@@ -2327,7 +2316,7 @@ _WD_FAST = [False]
 
 
 @_quiet
-def withdrawal_max_rate(x, *, rule=None, success=0.95, lower=0.5, upper=20, tol=0.005, **kwargs):
+def withdrawal_max_rate(x, rule=None, *, success=0.95, lower=0.5, upper=20, tol=0.005, **kwargs):
     """Maximale Anfangsrate für eine Ziel-Erfolgsquote (Bisektion).
 
     Bestimmt per Bisektion die höchste Entnahmerate (``rate`` der Regel), bei der der (mit den Pfadgewichten
@@ -2344,6 +2333,8 @@ def withdrawal_max_rate(x, *, rule=None, success=0.95, lower=0.5, upper=20, tol=
             ``abw``, ``cape`` und ``hebeler`` bricht die Funktion ab.
         success: Ziel-Erfolgsquote als Anteil (0.95 = 95 % der Pfade, Standard); 1 = historische SWR. Zulässig 0 <
             success <= 1 (95 statt 0.95 ist ein Fehler).
+            Seit 1.7.0 gilt eine Erfolgsquote, die ``success`` bis auf die Rundung trifft (relativ 1e-12), als
+            erreicht; gleiche Pfadgewichte wirken damit wie keine (bis 1.6.6 verfehlten sie eine Quote k / n knapp).
         lower, upper: Suchintervall für ``rate`` in Prozent (Standard 0.5 und 20).
         tol: Genauigkeit in Prozentpunkten (Standard 0.005; > 0). Es muss 0 <= lower < upper <= 100 gelten.
         **kwargs: weitere Argumente für ``withdrawal_simulation()`` (z. B. ``inflation``, ``tax``,
@@ -2410,24 +2401,34 @@ def withdrawal_max_rate(x, *, rule=None, success=0.95, lower=0.5, upper=20, tol=
         state["first"] = False
         return _weighted_mean(s["paths"]["success"].to_numpy(dtype=np.float64), s["weights"])
 
+    # seit 1.6.7: Erfolgsquote, die die Zielquote bis auf die Rundung (relativ 1e-12, Regel _near_eq) trifft, gilt als
+    # erreicht (bis 1.6.6 verfehlten gleiche Gewichte eine Quote k / n knapp; Ergebnis anders als ohne Gewichte)
+    from .sensitivity import _near_eq
+
+    def reicht(v):
+        return v >= success or bool(_near_eq(v, success))
+
     s_lo = f(lower)
-    if s_lo < success:
+    if not reicht(s_lo):
         return _Rate(_NA, s_lo)
     s_up = f(upper)
-    if s_up >= success:
+    if reicht(s_up):
         # seit 1.6.5: Hinweis, dass das Ergebnis die Suchgrenze ist
         nie = rule["type"] == "percent" or (rule["type"] == "endowment" and float(rule["min_real"]) == 0)
         _warn(chk_msg("b1.wmr_grenze", "withdrawal_max_rate", chk_fmt(upper),
                       chk_msg("b1.wmr_nie", rule["type"]) if nie else ""))
         return _Rate(upper, s_up)
-    while upper - lower > tol:
-        mid = (lower + upper) / 2
+    while True:
+        b = _wd_rv(8, [lower, upper], [tol], 2)   # seit 1.6.7 im Kern (op 57 Art 8): weiter, Mitte
+        if b[0] == 0:
+            break
+        mid = float(b[1])
         # seit 1.6.4: Ende, wenn die Mitte keine neue Zahl mehr ist (tol unter dem Abstand benachbarter
         # Zahlen, z. B. 1e-15); bis 1.6.3 lief die Suche dann endlos
         if mid <= lower or mid >= upper:
             break
         s_mid = f(mid)
-        if s_mid >= success:
+        if reicht(s_mid):
             lower = mid
             s_lo = s_mid
         else:
@@ -2473,9 +2474,10 @@ class _Rate(float):
 
 @_quiet
 def _summary_wd(obj, probs=(0.05, 0.25, 0.5, 0.75, 0.95)):
+    from .bootstrap import _check_probs
+    probs = np.atleast_1d(np.asarray(_check_probs(probs, "summary"), dtype=np.float64))   # seit 1.6.7 (R .check_probs)
     p = obj["paths"]
     w = np.asarray(obj["weights"], dtype=np.float64)
-    probs = np.atleast_1d(np.asarray(probs, dtype=np.float64))
 
     def wq(v):
         return _wquantile(np.asarray(v, dtype=np.float64), w, probs)
@@ -2490,26 +2492,34 @@ def _summary_wd(obj, probs=(0.05, 0.25, 0.5, 0.75, 0.95)):
     spm = np.asarray(obj["spending"], dtype=np.float64)
 
     def pick(y):
-        j = np.arange(spm.shape[1]) if H is None else np.flatnonzero(H >= y)
+        j = np.arange(spm.shape[1]) if H is None else np.flatnonzero(_wd_rv(9, H, [y], len(H)) == 1)   # op 57 Art 9
         if y > nfy or not len(j):
             return np.full(len(probs), _NA)
         return _wquantile(spm[y - 1, j], w[j], probs)
 
     succ = p["success"].to_numpy(dtype=bool)
-    sby = pd.DataFrame(np.vstack([pick(1), pick(10), pick(20), pick(30)]),
-                       index=["Jahr 1", "Jahr 10", "Jahr 20", "Jahr 30"])
+    # seit 1.6.7: Laufzeiten je Pfad (kleinste, größte; op 57 Art 11) und Konsumzeilen Jahr 1, 10, 20, ... bis zum
+    # letzten Jahr (bis 1.6.6 stets Jahr 1, 10, 20, 30)
+    hr = None if H is None else _wd_rv(11, H, [], 5)[3:5]
+    last = yrs if hr is None else hr[1]
+    jz = _wd_rv(15, [], [last], 13)                        # op 57 Art 15: Zahl, Jahre 1, 10, 20, ..., letztes
+    jahre = [int(v) for v in jz[1:][:int(jz[0])]]
+    sby = pd.DataFrame(np.vstack([pick(y) for y in jahre]), index=["Jahr %d" % y for y in jahre])
     pwr = p["pwr"].to_numpy(dtype=np.float64)
-    if obj["historical"]:
-        fin = pwr[~np.isnan(pwr)]
-        if len(fin):
-            swr = float(np.min(fin))
-        else:
+    # seit 1.6.7: ohne PWR (horizon mit Quartals- oder Monatsperioden, weniger als ein volles Jahr) swr NA ohne Warnung
+    if np.isnan(pwr).all():
+        swr = _NA
+    elif obj["historical"]:
+        o = _wd_rv(10, pwr, (), 2)   # seit 1.6.7 im Kern (op 57 Art 10): min(na.rm = TRUE)
+        if o[1] == 1:
             _warn("no non-missing arguments to min; returning Inf")
-            swr = math.inf
+        swr = float(o[0])
     else:
         swr = float(_wquantile(pwr, w, 0.05)[0])
     return SummarySimLevWithdrawal([
         ("rule", obj["rule"]), ("n_paths", len(p)), ("years", yrs), ("historical", obj["historical"]),
+        ("horizon_range", None if hr is None else np.asarray(hr, dtype=np.float64)),
+        ("nominal", obj.get("nominal") is True),
         ("success_rate", wm(succ)),
         ("depletion", _wquantile(p["depletion_year"].to_numpy(dtype=np.float64)[~succ], w[~succ], probs)
          if (~succ).any() else None),
@@ -2522,7 +2532,8 @@ def _summary_wd(obj, probs=(0.05, 0.25, 0.5, 0.75, 0.95)):
         ("probs", probs), ("start_value", obj["start_value"]), ("tax_mode", obj["tax_mode"]), ("gamma", obj["gamma"]),
         # Median der Erschöpfungsjahre als 0,5-Quantil (seit 1.6.4; bis 1.6.3 das mittlere Element von probs)
         ("depletion_median", float(_wquantile(p["depletion_year"].to_numpy(dtype=np.float64)[~succ], w[~succ], [0.5])[0])
-         if (~succ).any() else None)])
+         if (~succ).any() else None),
+        ("timing", obj.get("timing")), ("frequency", obj.get("frequency"))])   # seit 1.6.7 (Zusatz der SWR-Zeile)
 
 
 def _cat_summary_wd(x) -> str:
@@ -2542,25 +2553,40 @@ def _cat_summary_wd(x) -> str:
     def fw(s):
         return _fmt.format(s, width=28)
 
+    from .bootstrap import _q_names
     probs = np.asarray(x["probs"], dtype=np.float64)
-    hdr = "".join(_sp("%10s", _sp("q%02d", _r_round0(100 * p))) for p in probs)
+    hdr = "".join(_sp("%10s", q_) for q_ in _q_names(probs))   # seit 1.6.7 Namensregel von R (.q_names, ohne Rundung)
     L = "═" * 62
     out = ["\n%s\n" % L, "                 SimLev Entnahme-Simulation                    \n", "%s\n\n" % L]
     out.append("  Regel:            %s\n" % _WD_LABELS[x["rule"]["type"]])
     out.append(_sp("  Pfade:            %d %s über %d Jahre, Startvermögen %.0f\n", int(x["n_paths"]),
                    "historische Kohorten" if x["historical"] else "Pfade", int(x["years"]), float(x["start_value"])))
+    # seit 1.6.7: mit horizon die Laufzeit je Pfad (Erfolgsquote, Endvermögen und SWR gelten bis dorthin)
+    hr = x.get("horizon_range")
+    if hr is not None:
+        out.append(_sp("  Laufzeit:         je Pfad %d Jahre\n", int(hr[0])) if hr[0] == hr[1] else
+                   _sp("  Laufzeit:         je Pfad %d bis %d Jahre\n", int(hr[0]), int(hr[1])))
     out.append("  Steuern:          %s\n\n" % ("deutsche Privatperson (vereinfacht)" if x["tax_mode"] == "person"
                                               else "keine"))
     out.append(_sp("  Erfolgsquote:     %.1f %% (Depot reicht für alle geplanten Entnahmen)\n",
                    100 * x["success_rate"]))
-    out.append(_sp("  Kapitalerhalt:    %.1f %% (reales Endvermögen >= Start)\n", 100 * x["preserve_rate"]))
+    out.append(_sp("  Kapitalerhalt:    %.1f %% (%s >= Start)\n", 100 * x["preserve_rate"],
+                   "nominales Endvermögen" if x.get("nominal") is True else "reales Endvermögen"))
     if x.get("depletion") is not None:
         out.append(_sp("  Erschöpfung:      Median im Jahr %.0f (bei gescheiterten Pfaden)\n", float(x["depletion_median"])))
-    out.append(_sp("  %s: %.2f %% der Startsumme\n",
-                   "SWR historisch (min. PWR)" if x["historical"] else "SWR (5-%-Quantil PWR)", float(x["swr"])))
-    out.append("\n  %s%s\n" % (fw("real, in Startkaufkraft"), hdr))
+    # seit 1.6.7: ohne PWR "nicht verfügbar" statt "NA %"
+    swr_l = "SWR historisch (min. PWR)" if x["historical"] else "SWR (5-%-Quantil PWR)"
+    # seit 1.6.7: PWR und SWR gelten für jährliche Entnahme zu Jahresbeginn, auch bei timing = "end" oder
+    # unterjährigen Perioden
+    if (x.get("timing") or "start") != "start" or (x.get("frequency") or "year") != "year":
+        swr_l += " (jährlich, Jahresbeginn)"
+    if math.isnan(float(x["swr"])):
+        out.append(_sp("  %s: nicht verfügbar (ohne volles Planjahr bzw. mit horizon nur bei Jahresperioden)\n", swr_l))
+    else:
+        out.append(_sp("  %s: %.2f %% der Startsumme\n", swr_l, float(x["swr"])))
+    # seit 1.6.7: ohne Inflation "nominal (inflation = 0)"; die Zeile "Entnahme Jahr 1" (gleich "Konsum Jahr 1") entfällt
+    out.append("\n  %s%s\n" % (fw("nominal (inflation = 0)" if x.get("nominal") is True else "real, in Startkaufkraft"), hdr))
     out.append("  %s%s\n" % (fw("Endvermögen"), q(x["terminal_real"])))
-    out.append("  %s%s\n" % (fw("Entnahme Jahr 1"), q(x["first_withdrawal"])))
     sby = x["spending_by_year"]
     for r in sby.index:
         out.append("  %s%s\n" % (fw("Konsum " + str(r)), q(sby.loc[r].to_numpy())))
@@ -2592,18 +2618,19 @@ def _plot_wd(x, probs=(0.05, 0.25, 0.5, 0.75, 0.95), width=900, height=380):
     # Titel mit Zusatz, ebenso als Attribut ``title`` der Tabelle ``wealth`` in ``data``
     sp_m = np.asarray(x["spending"], dtype=np.float64)
     title = None
+    # seit 1.6.7: ohne Inflation Titel und y-Achse "nominal"
+    nom = x.get("nominal") is True
+    vt = "Vermögen (nominal)" if nom else "Reales Vermögen"
     if x.get("wealth") is not None:
         wm = np.asarray(x["wealth"], dtype=np.float64)
         kk, nn = wm.shape[1], sp_m.shape[1]
-        title = _sp("Reales Vermögen (erste %d von %d Pfaden)", kk, nn) if kk < nn else None
-        panels.append((wm, "Reales Vermögen" if title is None else title, 0, w[:kk]))
-    panels.append((sp_m, "Realer Konsum je Jahr", 1, w))
+        title = _sp("%s (erste %d von %d Pfaden)", vt, kk, nn) if kk < nn else None
+        panels.append((wm, vt if title is None else title, 0, w[:kk]))
+    panels.append((sp_m, "Konsum je Jahr (nominal)" if nom else "Realer Konsum je Jahr", 1, w))
     npn = len(panels)
     pw = width / npn
-    qn = []
-    for pr in probs:
-        t = r_sprintf("%g", 100 * float(pr))
-        qn.append("q0" + t if len(t) == 1 else "q" + t)
+    from .bootstrap import _q_names
+    qn = list(_q_names(probs))   # seit 1.6.7 Namensregel von R (.q_names; bis 1.6.6 "%g" mit führender Null)
     data = {}
     out = ["<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%s\" height=\"%s\" viewBox=\"0 0 %s %s\" "
            "font-family=\"sans-serif\" font-size=\"12\">\n" % (_jl_str(width), _jl_str(height), _jl_str(width), _jl_str(height)),
@@ -2649,7 +2676,7 @@ def _plot_wd(x, probs=(0.05, 0.25, 0.5, 0.75, 0.95), width=900, height=380):
                            "text-anchor=\"end\" dominant-baseline=\"middle\">%s</text>\n"
                            % (ox + ml - 5, sy(tv), ox + ml, sy(tv), ox + ml - 8, sy(tv), r_sprintf("%g", float(tv))))
         out.append("<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"middle\" transform=\"rotate(-90 %.2f %.2f)\">Tsd. "
-                   "(Startkaufkraft)</text>\n" % (ox + 14, mt + ah / 2, ox + 14, mt + ah / 2))
+                   "(%s)</text>\n" % (ox + 14, mt + ah / 2, ox + 14, mt + ah / 2, "nominal" if nom else "Startkaufkraft"))
         for i in range(k // 2):
             up = ["%.2f,%.2f" % (sx(xs[j]), sy(Q[i, j])) for j in range(len(xs)) if math.isfinite(Q[i, j])]
             dn = ["%.2f,%.2f" % (sx(xs[j]), sy(Q[k - 1 - i, j])) for j in reversed(range(len(xs))) if math.isfinite(Q[k - 1 - i, j])]
@@ -2683,17 +2710,17 @@ class SimLevHorizon(RList):
                 _lib._G[:] = old
         else:
             d = _draw_horizon(self, 20000)
+        k = _wd_rv(11, d, (), 5)   # seit 1.6.7 im Kern (op 57 Art 11): Mittel, Median, 0,9-Quantil, Bereich
         return _sp("Laufzeit der Entnahmephase (%s): Mittel %.1f Jahre, Median %g, 90 %%-Quantil %g, Bereich %g bis %g",
-                   self["type"], r_mean_int(d), r_median(d.astype(np.float64)), float(_quantile7(d, 0.9)[0]),
-                   float(d.min()), float(d.max()))
+                   self["type"], float(k[0]), float(k[1]), float(k[2]), float(k[3]), float(k[4]))
 
 
 def _is_horizon(x) -> bool:
     return isinstance(x, SimLevHorizon) or "SimLevHorizon" in getattr(x, "r_class", ())
 
 
-def withdrawal_horizon(*, type=("fixed", "uniform", "discrete", "normal", "triangular", "sample"),  # noqa: A002
-                  years=None, prob=None, min=None, max=None, mean=None, sd=None, mode=None, seed=1):  # noqa: A002
+def withdrawal_horizon(type=("fixed", "uniform", "discrete", "normal", "triangular", "sample"), *, years=None,
+                       prob=None, min=None, max=None, mean=None, sd=None, mode=None, seed=1):  # noqa: A002
     """Laufzeit der Entnahmephase nach eigenen Annahmen.
 
     Beschreibt, wie lange die Entnahmephase dauern soll - fest oder als Verteilung nach eigenen Vorgaben. Jeder
@@ -2718,7 +2745,7 @@ def withdrawal_horizon(*, type=("fixed", "uniform", "discrete", "normal", "trian
             Zufallszustand von SimLev bleibt dann unverändert. ``None`` = bei jeder Ziehung wird genau einmal ein
             Startwert aus dem Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), jede Ziehung ist
             anders; ``withdrawal_max_rate()`` löst ``None`` einmal auf und nutzt in allen Suchschritten dieselben
-            Laufzeiten. ``set.seed()`` wirkt nicht.
+            Laufzeiten. ``numpy.random.seed()`` wirkt nicht.
 
     Returns:
         Objekt der Klasse ``SimLevHorizon`` (Liste mit ``type``, ``seed`` und den benötigten Parametern) zur
@@ -2796,54 +2823,33 @@ def withdrawal_horizon(*, type=("fixed", "uniform", "discrete", "normal", "trian
 
 
 def _seq_from_to(a, b):
-    """``seq(a, b)`` (Schritt 1)."""
-    a = float(a)
-    b = float(b)
-    # Anzahl wie R's `:` (seq_colon): (R_xlen_t)(|b - a| + 1 + FLT_EPSILON), seit 1.6.4 (bis 1.6.3
-    # floor(b - a + 1e-10) + 1, im Band knapp unter einer ganzen Zahl ein Wert weniger als R)
-    n = int(abs(b - a) + 1 + 1.1920928955078125e-07)
-    return a + np.arange(0, n, dtype=np.float64) if a <= b else a - np.arange(0, n, dtype=np.float64)
+    """``seq(a, b)`` (Schritt 1; seit 1.6.7 C-Kern ``sl_r_seq_colon`` über ``stats.seq_colon``)."""
+    from ._r.stats import seq_colon
+    return seq_colon(a, b)
 
 
 @_quiet
 def _draw_horizon(h, n):
     """Laufzeiten ziehen (R: ``.draw_horizon``); ganzzahlig, mindestens 1."""
     n = int(n)
-    # Hauptstrom aus h["seed"]; "fixed" zieht nicht
-    rs = None if h["type"] == "fixed" else _sl.main_stream(h.get("seed") if isinstance(h, Mapping) else None,
-                                                           "withdrawal_horizon")
+    # seit 1.6.7 im Kern (core/slc_wd.cpp, sl_wd_draw_horizon); Hauptstrom aus h["seed"], "fixed" zieht nicht
+    t = h["type"]
+    ty = ("fixed", "uniform", "discrete", "normal", "triangular", "sample").index(t)
 
-    def pick(x, prob=None):
-        x = np.atleast_1d(np.asarray(x, dtype=np.float64))
-        ix = np.asarray(_sl.sample(len(x), n, replace=True, prob=prob, stream=rs)).astype(np.int64)
-        return x[ix - 1]
-
-    def body():
-        t = h["type"]
-        if t == "fixed":
-            return np.repeat(np.atleast_1d(np.asarray(h["years"], dtype=np.float64)), n) if n else np.zeros(0)
-        if t == "uniform":
-            return pick(_seq_from_to(h["min"], h["max"]))
-        if t == "discrete":
-            return pick(h["years"], np.atleast_1d(np.asarray(h["prob"], dtype=np.float64)))
-        if t == "normal":
-            z = np.asarray(_sl.rnorm(n, float(h["mean"]), float(h["sd"]), stream=rs), dtype=np.float64)
-            r = _fmt.r_round(z, 0)   # seit 1.6.4 auf dem Vektor (C-Kern, gleiche Werte wie je Element)
-            return np.minimum(float(h["max"]), np.maximum(float(h["min"]), r))
-        if t == "triangular":
-            u = np.atleast_1d(np.asarray(_sl.runif(n, stream=rs), dtype=np.float64))
-            a, b, c = float(h["min"]), float(h["max"]), float(h["mode"])
-            if b == a:
-                return np.full(n, a)
-            f = (c - a) / (b - a)
-            v1 = a + np.sqrt(u * (b - a) * (c - a))
-            v2 = b - np.sqrt((1 - u) * (b - a) * (b - c))
-            return _fmt.r_round(np.where(u < f, v1, v2), 0)   # seit 1.6.4 auf dem Vektor
-        return pick(h["years"])
-
-    out = body()
-    out = np.maximum(1.0, np.asarray(out, dtype=np.float64))
-    return np.trunc(out).astype(np.int64)
+    def g(k):
+        v = h.get(k) if isinstance(h, Mapping) else None
+        return 0.0 if v is None else float(np.ravel(v)[0])
+    par = np.array([g("min"), g("max"), g("mean") if t == "normal" else g("mode"), g("sd")], dtype=np.float64)
+    yv = h.get("years") if isinstance(h, Mapping) else None
+    vals = np.ascontiguousarray(np.atleast_1d(np.asarray([] if yv is None else yv, dtype=np.float64)))
+    prob = np.ascontiguousarray(np.atleast_1d(np.asarray(h["prob"], dtype=np.float64))) if t == "discrete" else None
+    out = np.empty(n, dtype=np.int32)
+    if t == "fixed":
+        _ext.slc_wd_draw_horizon(None, ty, par, vals, None, out)
+    else:
+        rs = _sl.main_stream(h.get("seed") if isinstance(h, Mapping) else None, "withdrawal_horizon")
+        _ext.slc_wd_draw_horizon(rs.state, ty, par, vals, prob, out)
+    return out.astype(np.int64)
 
 
 # plot.SimLevWithdrawal (SVG, ``SimLevPlot``) wie Julias ``_plot_method(_plot_wd, "SimLevWithdrawal")``

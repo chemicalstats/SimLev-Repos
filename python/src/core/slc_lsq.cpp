@@ -15,7 +15,9 @@
  *             Rückwärtseinsetzen; ausgefallene Koeffizienten NA. fitted = y - r mit dem
  *             Residuum r = W^-1/2 Q (0, (Q'y)_{rank+1..m}) (genauer als X b bei kleinem Residuum;
  *             Zeilen mit Gewicht 0: X b, NA als 0). Skalarprodukte und Normen kompensiert (Neumaier 1974),
- *             Normen mit Skalierung.
+ *             Normen mit Skalierung. Läge sigma (sigma + |x_1|) über- oder unterhalb des normalen Bereichs
+ *             (endlich und >= 2^-1022, also Spaltennormen etwa zwischen 1e-154 und 1e154), wird der Spiegel
+ *             wie LAPACK dlarfg auf die erste Komponente 1 normiert (Golub/Van Loan 2013, §5.1.3).
  *             sl_logit_irls: iterativ neu gewichtete kleinste Quadrate für das Logit-Modell
  *             (McCullagh/Nelder 1989, §2.5 und §4.4): Arbeitsgröße z = eta + (y - mu) / (mu (1 - mu)),
  *             Gewichte mu (1 - mu), Schritt über sl_lsfit (Toleranz 1e-7). Start
@@ -46,6 +48,14 @@
 #include "slc_constants.h"
 
 #include <stdlib.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto LSQ_MU_RAND_FAKTOR = 10.0;
+static constexpr auto LSQ_IRLS_LSFIT_TOL = 1e-7;
+static constexpr auto LSQ_IRLS_DEV_VERSATZ = 0.1;
+static constexpr auto LSQ_BETA_NORMAL_MIN = 0x1p-1022;
+
 
 #define IX(i, j, ld) ((size_t) (i) + (size_t) (j) * (size_t) (ld))
 
@@ -148,11 +158,12 @@ int sl_lsfit(sl_ctx *cx, int m, int n, const double *X, const double *y, const d
         alpha = x1 >= 0.0 ? -sigma : sigma;          /* R_kk */
         vk = x1 - alpha;                             /* = x1 + sign(x1) sigma */
         beta = sigma * (sigma + fabs(x1));
-        if (isfinite(beta)) beta = 1.0 / beta;
+        if (isfinite(beta) && beta >= LSQ_BETA_NORMAL_MIN) beta = 1.0 / beta;
         else {
-            /* seit 1.6.4: ab |x| ~ 1.3e154 liefe sigma (sigma + |x1|) über (beta = 0, Spiegel ohne Wirkung).
-             * Dann normiert wie LAPACK dlarfg: v / vk (erste Komponente 1) und tau = beta vk^2 = (sigma + |x1|) / sigma;
-             * sonst unverändert (bitgleich) */
+            /* seit 1.6.4: ab |x| ~ 1.3e154 liefe sigma (sigma + |x1|) über (beta = 0, Spiegel ohne Wirkung);
+             * seit 1.6.7 ebenso unter |x| ~ 1e-154, wo das Produkt unter 2^-1022 fällt (bis 1.6.6 beta = 1/0 = Inf,
+             * alle Koeffizienten NaN bei vollem Rang). Dann normiert wie LAPACK dlarfg: v / vk (erste Komponente 1)
+             * und tau = beta vk^2 = (sigma + |x1|) / sigma; sonst unverändert (bitgleich) */
             for (i = k + 1; i < m; i++) A[IX(i, k, m)] /= vk;
             beta = (sigma + fabs(x1)) / sigma;
             vk = 1.0;
@@ -199,9 +210,9 @@ done:
 static double plogis_clamped(double eta, int *edge)
 {
     double e, mu;
-    if (eta >= 0.0) { e = exp(-eta); mu = 1.0 / (1.0 + e); }
-    else { e = exp(eta); mu = e / (1.0 + e); }
-    if (mu < 10.0 * MU_EPS || mu > 1.0 - 10.0 * MU_EPS) *edge = 1;
+    if (eta >= 0.0) { e = sl_exp(-eta); mu = 1.0 / (1.0 + e); }
+    else { e = sl_exp(eta); mu = e / (1.0 + e); }
+    if (mu < LSQ_MU_RAND_FAKTOR * MU_EPS || mu > 1.0 - LSQ_MU_RAND_FAKTOR * MU_EPS) *edge = 1;
     if (mu < MU_EPS) mu = MU_EPS;
     if (mu > 1.0 - MU_EPS) mu = 1.0 - MU_EPS;
     return mu;
@@ -213,8 +224,8 @@ static double deviance(int m, const double *y, const double *mu)
     int i;
     slc_acc_init(&a, 0.0);
     for (i = 0; i < m; i++) {
-        if (y[i] > 0.0) slc_acc_add(&a, y[i] * log(y[i] / mu[i]));
-        if (y[i] < 1.0) slc_acc_add(&a, (1.0 - y[i]) * log((1.0 - y[i]) / (1.0 - mu[i])));
+        if (y[i] > 0.0) slc_acc_add(&a, y[i] * sl_log(y[i] / mu[i]));
+        if (y[i] < 1.0) slc_acc_add(&a, (1.0 - y[i]) * sl_log((1.0 - y[i]) / (1.0 - mu[i])));
     }
     return 2.0 * slc_acc_val(&a);
 }
@@ -240,7 +251,7 @@ int sl_logit_irls(sl_ctx *cx, int m, int n, const double *X, const double *y,
     if (!mu || !eta || !z || !wt || !fit) { st = sl_fail(cx, SL_ENOMEM, "glm: kein Speicher"); goto done; }
     for (i = 0; i < m; i++) {
         mu[i] = (y[i] + 0.5) / 2.0;
-        eta[i] = log(mu[i] / (1.0 - mu[i]));
+        eta[i] = sl_log(mu[i] / (1.0 - mu[i]));
     }
     dold = deviance(m, y, mu);
     for (it = 0; it < maxit; it++) {
@@ -249,7 +260,7 @@ int sl_logit_irls(sl_ctx *cx, int m, int n, const double *X, const double *y,
             wt[i] = v;
             z[i] = eta[i] + (y[i] - mu[i]) / v;
         }
-        st = sl_lsfit(cx, m, n, X, z, wt, 1e-7, 1, coef, fit, &rk, NULL);
+        st = sl_lsfit(cx, m, n, X, z, wt, LSQ_IRLS_LSFIT_TOL, 1, coef, fit, &rk, NULL);
         if (st != SL_OK) {
             if (st == SL_ENONFINITE) sl_fail(cx, st, "glm: nicht endliche Arbeitsgröße im IRLS-Schritt %d", it + 1);
             goto done;
@@ -257,7 +268,7 @@ int sl_logit_irls(sl_ctx *cx, int m, int n, const double *X, const double *y,
         edge = 0;
         for (i = 0; i < m; i++) { eta[i] = fit[i]; mu[i] = plogis_clamped(eta[i], &edge); }
         dnew = deviance(m, y, mu);
-        if (fabs(dnew - dold) / (fabs(dnew) + 0.1) < tol) { conv = 1; break; }
+        if (fabs(dnew - dold) / (fabs(dnew) + LSQ_IRLS_DEV_VERSATZ) < tol) { conv = 1; break; }
         dold = dnew;
     }
     if (!conv) sl_warn(cx, "glm: Algorithmus konvergiert nicht");

@@ -9,7 +9,6 @@
 # |------------------------------|----------------------------------------------------------------|-------------|
 # | SIMLEV_COLLATE               | Sortierung: icu:<Locale> (icu:root wie R unter C.UTF-8) oder C | Nutzer      |
 # | SIMLEV_ICU                   | Pfad zur ICU-Bibliothek (libicui18n)                           | Nutzer      |
-# | SIMLEV_LAX_NA                | 1: NA = NaN im Vergleich mit den Referenzfällen                | Prüfung     |
 # | SIMLEV_STRICT_ZERO           | 0: -0 = +0 im Vergleich mit den Referenzfällen                 | Prüfung     |
 # | SIMLEV_SKIP_PRECOMPILE       | 1: keine Arbeitslast beim Vorkompilieren                       | Entwicklung |
 # | SIMLEV_SKIP_PRECOMPILE_EXT   | 1: Arbeitslast ohne die Erweiterungsmodule                     | Entwicklung |
@@ -19,7 +18,8 @@
 # Seit 1.0.0 entfallen SIMLEV_LAPACK (keine System-LAPACK) und
 # SIMLEV_R_SYS_TIME (feste Uhr für gosolnp), SIMLEV_LEGACY_TESTS (Tests neu aufgebaut), seit 1.4.2
 # SIMLEV_FULL_TESTS, SIMLEV_GOLDEN_DIR und SIMLEV_MODULE_DIR (Fälle bis 1.4.0; die Tests lesen SIMLEV_FAELLE_DIR).
-# Seit 1.6.3 ohne die Konstante `SWITCHES` (ohne Leser; die Tabelle oben ist die Übersicht, wie in Python).
+# Seit 1.6.3 ohne die Konstante `SWITCHES` (ohne Leser; die Tabelle oben ist die Übersicht, wie in Python). Seit 1.6.7
+# entfällt SIMLEV_LAX_NA (fehlende Werte sind ein Zustand, die Vergleiche setzen NA = NaN immer).
 module REnv
 
 # ── Nutzer ──────────────────────────────────────────────────────────────────
@@ -29,8 +29,6 @@ collate() = get(ENV, "SIMLEV_COLLATE", "")
 icu_path() = get(ENV, "SIMLEV_ICU", "")
 
 # ── Prüfung ─────────────────────────────────────────────────────────────────
-"`SIMLEV_LAX_NA=1`: NA und NaN im Vergleich gleich (Voreinstellung: unterschieden)."
-lax_na() = get(ENV, "SIMLEV_LAX_NA", "0") == "1"
 "`SIMLEV_STRICT_ZERO` ungleich `0`: Vorzeichen der Null wird verglichen (Voreinstellung)."
 strict_zero() = get(ENV, "SIMLEV_STRICT_ZERO", "1") != "0"
 "Setzt `SIMLEV_COLLATE = value`, falls nicht gesetzt; `true`, wenn gesetzt wurde."

@@ -26,9 +26,6 @@ struct _Unset end
 const _UNSET = _Unset()
 _val(x, d) = x isa _Unset ? d : x
 
-_rmin(a::Real, b::Real) = r_min2(Float64(a), Float64(b))
-_rmax(a::Real, b::Real) = r_max2(Float64(a), Float64(b))
-
 "R `isTRUE()`."
 _is_true(x) = x isa Bool && x
 _is_num(x) = x isa Real && !(x isa Bool)
@@ -219,6 +216,11 @@ mutable struct Cfg
     no_split::Vector{String}       # Fonds-Wrapper: Assets ohne Splits (Anteilswert)
     wrappers::Any                  # Fonds-Wrapper: RList der Anteilswerte (nur mit details = true), sonst nothing
     fee_cust::Union{Nothing,FeeSpec}   # seit 1.6.5: Depotgebühr (setzt _simulation_flat)
+    dd_basis::Int                  # seit 1.6.7: Grundlage der Drawdowns (1 Depotwert, 2 twr_index; setzt _simulation_flat)
+    # seit 1.6.7: Tage ohne eigenen Handel je Anlage (Zeilen x Anlagen; nach _sim_prepare_data auf dem Kalenderraster)
+    # oder nothing (alle Anlagen handeln an jedem Handelstag des Depots)
+    nohandel::Union{Nothing,Matrix{Bool}}
+    cash_rate::Float64             # seit 1.6.7: Geldzins in Prozent p. a. (setzt _sim_phases12)
 end
 
 mutable struct Flags
@@ -270,34 +272,27 @@ function xirr_rate(t::Union{Real,AbstractVector}, amount::Union{Real,AbstractVec
     return v[]
 end
 
+"""Schiefe und Kurtosis im Kern (seit 1.6.7: research_vec op 38, `sl_num_moments` in core/slc_num.h, dieselbe Rechnung
+wie die Auswertung von simulation() und result_analysis(), seit 1.6.7 auch deren Rauschschwelle: eine Streuung im
+Rundungsrauschen gilt als 0) -> (Schiefe, Kurtosis, NA-Merker je)."""
+_skew_kurt(x::AbstractVector, na_rm::Bool, excess::Bool) =
+    SimLev.SignalsCore.research_vec(38, collect(Float64, x), Float64[na_rm ? 1 : 0, excess ? 1 : 0, 1], 4)
+
+"""Übrige Rechnungen der Engine-Schicht im Kern (seit 1.6.7, research_vec op 64; Arten in `core/research_core_impl.h`):
+0 Zahlen des Steuerberichts, 1 `summary`, 2 offene Lots."""
+_eng_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(64, Float64[Float64(v) for v in x],
+                                                             Float64[art; Float64[Float64(p) for p in par]], nout)
+
 "Stichproben-Schiefe wie `calculate_skewness(x, na.rm = TRUE)`."
 function calculate_skewness(x::AbstractVector; na_rm::Bool = true)
-    a = collect(Float64, x)
-    na_rm && (a = _dropnan(a))
-    n = length(a)
-    n < 3 && return NA
-    mean_x = r_mean(a)
-    sd_x = r_sd(a)
-    (!isfinite(sd_x) || sd_x == 0) && return NA   # seit 1.6.5 wie R und Python
-    # seit 1.6.4 (d * d) * d statt pow, wie der Kern (simlev_eval::moments)
-    return (n / ((n - 1.0) * (n - 2.0))) * r_sum((let d = v - mean_x; (d * d) * d end) for v in a) / r_pow(sd_x, 3.0)
+    o = _skew_kurt(x, na_rm, true)
+    return o[3] != 0 ? NA : o[1]
 end
 
 "Stichproben-Kurtosis wie `calculate_kurtosis(x, na.rm = TRUE, excess = TRUE)`."
 function calculate_kurtosis(x::AbstractVector; na_rm::Bool = true, excess::Bool = true)
-    a = collect(Float64, x)
-    na_rm && (a = _dropnan(a))
-    n = length(a)
-    n < 4 && return NA
-    mean_x = r_mean(a)
-    sd_x = r_sd(a)
-    (!isfinite(sd_x) || sd_x == 0) && return NA   # seit 1.6.5 wie R und Python
-    nf = Float64(n)
-    # seit 1.6.4 (d * d) * (d * d) statt pow, wie der Kern
-    kurt = (nf * (nf + 1)) / ((nf - 1) * (nf - 2) * (nf - 3)) *
-           r_sum((let d = v - mean_x, q = d * d; q * q end) for v in a) / r_pow(sd_x, 4.0)
-    excess && (kurt = kurt - (3 * r_pow(nf - 1, 2.0)) / ((nf - 2) * (nf - 3)))
-    return kurt
+    o = _skew_kurt(x, na_rm, excess)
+    return o[4] != 0 ? NA : o[2]
 end
 
 "`calculate_dates_flags()`: logischer Vektor der Termine (Sparplan, Rebalancing) zu `dates`."

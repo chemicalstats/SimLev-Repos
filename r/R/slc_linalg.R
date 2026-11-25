@@ -114,7 +114,7 @@
   res <- .Call(C_sl_lsfit, X, .sl_dvec(y), if (is.null(w)) NULL else .sl_dvec(w), as.double(tol),
                as.double(pivot))
   if (!is.null(colnames(X))) names(res$coefficients) <- colnames(X)
-  res$residuals <- .sl_dvec(y) - res$fitted.values
+  res$residuals <- .bcs_rv(12, c(.sl_dvec(y), res$fitted.values), nout = length(res$fitted.values))   # seit 1.6.7 im Kern
   res
 }
 
@@ -157,9 +157,11 @@
 .sl_kde <- function(x, bw = NULL, n = 512L, from = NULL, to = NULL, cut = 3, weights = NULL) {
   x <- .sl_dvec(x)
   if (is.null(bw)) bw <- .sl_bw_silverman(x)
-  ok <- length(x) > 0L && all(is.finite(x))       # sonst meldet der Kern den Fehler
-  if (is.null(from)) from <- if (ok) min(x) - cut * bw else 0
-  if (is.null(to)) to <- if (ok) max(x) + cut * bw else 1
+  # Bereich min(x) - cut bw bis max(x) + cut bw, ohne Werte oder mit nicht endlichem Wert 0 bis 1 (dann meldet der
+  # Kern den Fehler); seit 1.6.7 im Kern (research_vec op 63 Art 13)
+  if (is.null(from) || is.null(to)) ft <- .bcs_rv(13, x, c(cut, bw), 2L)
+  if (is.null(from)) from <- ft[1L]
+  if (is.null(to)) to <- ft[2L]
   if (!is.null(weights)) {
     weights <- .sl_dvec(weights)
     # seit 1.6.4 eine Meldung fuer alle drei Sprachen (bis dahin "density: x und weights ungleich lang" aus C)
@@ -171,36 +173,17 @@
   res
 }
 
-# ── Rechnungen im Host (kein eigener Kern in slc) ──
-
-# Welch-Test (Welch 1947; Satterthwaite 1946): t = (mean(x) - mean(y)) / se mit
-# se^2 = var(x)/n_x + var(y)/n_y, Freiheitsgrade nu = se^4 / ((var(x)/n_x)^2/(n_x - 1) + (var(y)/n_y)^2/(n_y - 1)),
-# p = 2 pt(-|t|, nu) ueber .sl_pt. Ersetzt stats::t.test(x, y) in signal_analysis; bei se = 0 (beide
-# Stichproben konstant) sind Statistik und p-Wert NA (t.test bricht dort ab).
-.sl_welch_test <- function(x, y) {
-  nx <- length(x); ny <- length(y)
-  ax <- .sl_var(x) / nx; ay <- .sl_var(y) / ny
-  se2 <- ax + ay
-  if (!is.finite(se2) || !(se2 > 0)) return(list(statistic = c(t = NA_real_), parameter = c(df = NA_real_), p.value = NA_real_))
-  tt <- (mean(x) - mean(y)) / sqrt(se2)
-  nu <- se2^2 / (ax^2 / (nx - 1) + ay^2 / (ny - 1))
-  list(statistic = c(t = tt), parameter = c(df = nu), p.value = 2 * .sl_pt(-abs(tt), nu))
-}
+# ── Polynom (seit 1.6.7 im Kern) ──
 
 # Polynom-Kleinstquadrate vom Grad d (ersetzt lm(y ~ poly(x, d))): Basis 1, z, z^2, ..., z^d mit
-# z = (x - mean(x)) / sd(x) (Potenzen durch fortgesetztes Multiplizieren), Loesung ueber .sl_lsfit;
-# angepasste Werte und r^2 = 1 - RSS/TSS haengen nicht von der Basis ab.
+# z = (x - mean(x)) / sd(x); angepasste Werte und r^2 = 1 - RSS/TSS haengen nicht von der Basis ab. Seit 1.6.7 im Kern
+# (sl_ana_polyfit, core/slc_ana.cpp; Loesung ueber sl_lsfit wie .sl_lsfit); der Welch-Test von signal_analysis liegt
+# seither in sl_ana_bins.
 .sl_poly_fit <- function(x, y, degree) {
   x <- as.double(x); y <- as.double(y); degree <- as.integer(degree)
-  cx <- mean(x); sx <- .sl_sd(x)
-  z <- (x - cx) / sx
-  X <- matrix(1, length(z), degree + 1L)
-  for (j in seq_len(degree)) X[, j + 1L] <- X[, j] * z
-  colnames(X) <- c("(Intercept)", if (degree >= 1L) c("z", if (degree >= 2L) paste0("z^", 2:degree)))
-  f <- .sl_lsfit(X, y)
-  list(coefficients = f$coefficients, fitted = f$fitted.values, degree = degree,
-       basis = c(center = cx, scale = sx), r_squared = .sl_rsq(y, f$residuals))
+  f <- .Call(C_sl_ana_polyfit, x, y, degree)
+  names(f$coefficients) <- c("(Intercept)", if (degree >= 1L) c("z", if (degree >= 2L) paste0("z^", 2:degree)))
+  # seit 1.6.7 degree = tatsaechlicher Grad (hoechste Potenz mit geschaetztem Koeffizienten; bis 1.6.6 der verlangte)
+  list(coefficients = f$coefficients, fitted = f$fitted, degree = f$grad,
+       basis = c(center = f$basis[1], scale = f$basis[2]), r_squared = f$r_squared)
 }
-
-# Bestimmtheitsmass r^2 = 1 - RSS/TSS aus den Residuen (Modell mit Achsenabschnitt)
-.sl_rsq <- function(y, res) 1 - sum(res^2) / sum((y - mean(y))^2)

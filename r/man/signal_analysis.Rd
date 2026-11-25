@@ -44,7 +44,15 @@ Kalendertage.
 Seit 1.6.6: \code{horizon} und \code{step} zaehlen Handelstage der Zielreihe (Attribut \code{filled} von \code{data}, ohne \code{filled} die Regel der Indikatoren; Tage ohne Kurs zaehlen nicht), die Annualisierung kommt aus diesen Tagen; bis 1.6.5 Zeilen.}
 
 \item{step}{Abstand der Stichtage in Zeilen. \code{NULL} (Standard) =
-\code{horizon}, die Vorwaertsrenditen ueberlappen dann nicht.}
+\code{horizon}, die Vorwaertsrenditen ueberlappen dann nicht. Bei
+\code{step < horizon} ueberlappen sie: t-Werte, Standardfehler
+(\code{se}) und der Spread-Test rechnen dann seit 1.7.0 mit
+Hansen-Hodrick-Gewichten (alle Kreuzprodukte von Stichtagen im Abstand
+bis \code{ceiling(horizon / step) - 1} mit Gewicht 1; ist eine Varianz
+nicht positiv, mit Bartlett-Gewichten nach Newey-West) und p aus der
+Normalverteilung. Bis 1.6.6 immer Bartlett-Gewichte, die die Streuung
+ueberlappender Renditen unterschaetzen (Fehlalarm in 12 bis 16 statt
+5 \% der Laeufe).}
 
 \item{bins}{Anzahl Bereiche nach Quantilen des Signals (ganze Zahl >= 2,
 Standard 5). Gleiche Quantilsgrenzen werden zusammengefasst (dann
@@ -83,18 +91,26 @@ Objekt der Klasse \code{SimLevSignalAnalysis}, eine Liste mit
 (Intervall als Text), \code{from}, \code{to} (kleinster und groesster
 Signalwert im Bereich), \code{n}, \code{mean}, \code{median}
 (Vorwaertsrendite als Anteil), \code{win_rate} (Anteil positiver
-Renditen), \code{sd}, \code{t} (\code{mean / (sd / sqrt(n))}) und
+Renditen), \code{sd}, \code{t} (\code{mean / (sd / sqrt(n))}, bei
+\code{step < horizon} \code{mean / se}),
 \code{annualized} (\eqn{(1 + mean)^{ppy / horizon} - 1}, Anteil p. a.;
 \code{ppy} = Zeilen je Jahr, geschaetzt als
-\code{(nrow(data) - 1)} / Zeitspanne in Jahren zu 365.25 Tagen).}
+\code{(nrow(data) - 1)} / Zeitspanne in Jahren zu 365.25 Tagen) und
+seit 1.7.0 \code{se} (Standardfehler des Mittels zum Verfahren von
+\code{t}; Fehlerbalken von \code{plot()}).}
 \item{\code{overall}}{benannter Vektor \code{n}, \code{mean},
 \code{median}, \code{win_rate}, \code{sd}, \code{t} ueber alle
 Stichtage.}
 \item{\code{spread}}{benannter Vektor \code{difference} (Mittel
 oberster minus unterster Bereich, Anteil), \code{t} und \code{p}
-(Welch-t-Test mit Freiheitsgraden nach Welch-Satterthwaite; \code{NA},
-wenn einer der beiden Bereiche hoechstens 2 Werte hat oder beide konstant
-sind).}
+(bei \code{step >= horizon} Welch-t-Test mit Freiheitsgraden nach
+Welch-Satterthwaite, bei \code{step < horizon} t mit
+Hansen-Hodrick-Varianz der Differenz und p aus der Normalverteilung,
+siehe \code{step}; \code{NA}, wenn einer der beiden Bereiche
+hoechstens 2 Werte hat oder beide konstant sind).}
+\item{\code{test}}{gerechnetes Verfahren des Spread-Tests (seit 1.7.0):
+\code{"welch"}, \code{"hansen_hodrick"}, \code{"newey_west"}
+(Rueckfall) oder \code{"keiner"}; \code{print()} nennt es.}
 \item{\code{splits}}{Matrix Bereiche x Zeitabschnitte mit der
 mittleren Vorwaertsrendite (Anteil), Spaltennamen "Jahr-Jahr";
 \code{NULL} bei \code{splits = 1}.}
@@ -106,7 +122,10 @@ als Anteil) und \code{n} (Haeufigkeiten); \code{NULL} ohne
 (\eqn{R^2 = 1 - RSS/TSS}); \code{NULL} ohne Polynom-Glaettung.
 \code{model} ist eine Liste mit \code{coefficients} (Basis 1, z, z^2, ...
 mit z = (signal - Mittel) / Standardabweichung), \code{fitted}
-(angepasste Werte), \code{degree} und \code{basis} (\code{center},
+(angepasste Werte), \code{degree} (seit 1.7.0 der tatsaechliche Grad:
+fallen Terme wegen linearer Abhaengigkeit aus, kommt eine Warnung, und
+\code{degree} und \code{r_squared} gehoeren zum kleineren Modell) und
+\code{basis} (\code{center},
 \code{scale}); bis 0.10.0 war es ein \code{lm}-Objekt mit
 orthogonalen Polynomen (angepasste Werte und \eqn{R^2} sind gleich).}
 \item{\code{data}}{data.frame der Stichtage mit \code{date},
@@ -135,6 +154,10 @@ Eingabe ist ein data.frame mit Datum, Kursspalte und Signal (Spalte oder
 Vektor). Stichtage mit fehlendem Signal (bzw. fehlendem zweiten Signal)
 oder fehlender Vorwaertsrendite entfallen; es muessen mindestens 20
 Stichtage bleiben.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+Eine Zielreihe ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs
+oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 }
 \examples{
 set.seed(1); n <- 3 * 365

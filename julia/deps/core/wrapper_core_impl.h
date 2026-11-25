@@ -34,14 +34,8 @@
 
 namespace simlev {
 
-// R's max(a, b) fuer zwei Zahlen (NA vor NaN wie rmax in summary.c)
-static inline double wn_max2(double a, double b) {
-  if (a != a || b != b) {
-    if (a != a && simlev_is_na(a)) return a;
-    return b != b ? b : a;
-  }
-  return b > a ? b : a;
-}
+// R's max(a, b) fuer zwei Zahlen (fehlend, sobald ein Operand fehlt)
+static inline double wn_max2(double a, double b) { return simlev_max2(a, b); }
 
 // Schaltjahr wie .wrapper_is_leap (ganzzahliges Jahr)
 static inline bool wn_is_leap(int64_t y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; }

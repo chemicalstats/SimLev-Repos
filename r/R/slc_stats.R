@@ -50,12 +50,30 @@
   r[[1L]]
 }
 
-# Rangtransformation wie in cor/cov
+# Rangtransformation wie in cor/cov: je Spalte rank(na.last = "keep") (seit 1.6.7 im Kern, research_vec op 63 Art 9;
+# Namen wie apply bzw. rank)
 .sl_st_rank <- function(u) {
   if (length(u) == 0L) u
   else if (is.matrix(u)) {
-    if (nrow(u) > 1L) apply(u, 2L, rank, na.last = "keep") else row(u)
-  } else rank(u, na.last = "keep")
+    if (nrow(u) > 1L) {
+      r <- matrix(.bcs_rv(9, u, dim(u)), nrow(u))
+      dimnames(r) <- dimnames(u)
+      r
+    } else row(u)
+  } else {
+    r <- .bcs_rv(9, u, c(length(u), 1L))
+    names(r) <- names(u)
+    r
+  }
+}
+
+# untere Haelfte der paarweisen Rangkorrelation spiegeln wie r + t(r) - diag(diag(r)) (seit 1.6.7 im Kern, research_vec
+# op 63 Art 10); bei einer Spalte ohne passenden Wert der alte Ausdruck nur fuer den Fehler von diag()
+.sl_cor_sym <- function(r) {
+  s <- .bcs_rv(10, r, nrow(r), length(r) + 1L)
+  if (s[1L] != 0) return(r + t(r) - diag(diag(r)))
+  r[] <- s[-1L]
+  r
 }
 
 .sl_st_use <- c("all.obs", "complete.obs", "pairwise.complete.obs", "everything", "na.or.complete")
@@ -110,12 +128,12 @@
           x2 <- x[, i]
           y2 <- x[, j]
           ok <- complete.cases(x2, y2)
-          x2 <- rank(x2[ok])
-          y2 <- rank(y2[ok])
+          x2 <- .sl_st_rank(x2[ok])
+          y2 <- .sl_st_rank(y2[ok])
           r[i, j] <- if (any(ok)) .sl_corcov(x2, y2, 1L, kendall, TRUE, cl()) else NA
         }
       }
-      r <- r + t(r) - diag(diag(r))
+      r <- .sl_cor_sym(r)
       rownames(r) <- colnames(x)
       colnames(r) <- colnames(x)
       r
@@ -133,8 +151,8 @@
           x2 <- x[, i]
           y2 <- y[, j]
           ok <- complete.cases(x2, y2)
-          x2 <- rank(x2[ok])
-          y2 <- rank(y2[ok])
+          x2 <- .sl_st_rank(x2[ok])
+          y2 <- .sl_st_rank(y2[ok])
           r[i, j] <- if (any(ok)) .sl_corcov(x2, y2, 1L, kendall, TRUE, cl()) else NA
         }
       }
@@ -206,9 +224,12 @@
 #' sd wie stats::sd (Kern sl_r_cov); Meldungen wie R mit dem inneren Aufruf von var
 #' @keywords internal
 #' @noRd
-.sl_sd <- function(x, na.rm = FALSE)
-  sqrt(.sl_var_in(if (is.vector(x) || is.factor(x)) x else as.double(x), NULL, na.rm = na.rm,
-                  call = quote(var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm))))
+.sl_sd <- function(x, na.rm = FALSE) {
+  v <- .sl_var_in(if (is.vector(x) || is.factor(x)) x else as.double(x), NULL, na.rm = na.rm,
+                  call = quote(var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm)))
+  v[] <- .bcs_rv(11, v)                                           # Wurzel (seit 1.6.7 im Kern)
+  v
+}
 
 # ── optimize (stats/R/optimize.R, do_fmin; Kern sl_fmin_*) ─────────────────────
 

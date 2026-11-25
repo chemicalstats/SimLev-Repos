@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._sim_base import _FEE, _Frame, _StudyCache, _column
+from ._sim_base import _FEE, _Frame, _StudyCache, _column, _isna
 
 _MAX = 16          # gemerkte Vorlagen bzw. Schlüssel je Studie (älteste fällt heraus)
 _UNSTABLE = object()
@@ -154,7 +154,7 @@ def _capture(data, cfg, prep, sim, fl, fr, ei, details, base_rate_flex, base_rat
                 return es
             lst.append(c)
     sig = []
-    for c in sb + ss:
+    for c in (*sb, *ss):
         if c is not None and c not in sig:
             sig.append(c)
     swap = nm + [c for c in sig if c not in nm]
@@ -186,7 +186,7 @@ def _prep_run(P: dict, data):
     (Spalten, Datum oder übrige Spalten anders), dann rechnet ``simulation()``."""
     from ._sim_engine import _REP_KEYS, _engine_reports, _signal, _sim_engine_finish
     from ._sim_evaluate import _sim_compact_trades, _sim_eval_finish, _sim_result
-    from ._sim_phases import _fill_column
+    from ._sim_phases import _fill_column, _sim_handel_auto
     shp = _shape(data)
     if shp is None or shp[0] != P["shape"] or shp[1] != P["cols"]:
         return _UNSTABLE
@@ -206,13 +206,23 @@ def _prep_run(P: dict, data):
         if not (math.isfinite(lo) and math.isfinite(hi) and lo >= 1e-100 and hi <= 1e100):
             return None
         cols[a] = (k, v)
+    # seit 1.6.7: Signale mit NA (Hinweis in simulation()) rechnet simulation(), 0/1 als True/False wie dort
     for c, kind in P["sig"]:
         k, v = _colof(data, c)
+        if k == "numeric":
+            if np.isnan(v).any() or not bool(np.all((v == 0) | (v == 1))):
+                return None
+            w = np.empty(v.size, dtype=object)
+            w[:] = [bool(x == 1) for x in v]
+            k, v = "logical", w
+        elif k == "logical" and any(_isna(x) for x in v):
+            return None
         if k != kind:
             return None
-        if k == "numeric" and not bool(np.all(np.isnan(v) | (v == 0) | (v == 1))):
-            return None
         cols[c] = (k, v)
+    # seit 1.6.7: Zeilen ohne Handel nach der Regel auto (Hinweis in simulation()) rechnet simulation()
+    if raw.size > 1 and not bool(np.all(_sim_handel_auto([cols[a][1] for a in P["price"]], _colof(data, "date")[1]))):
+        return None
     src = P["src"]
     if src is not None:   # wie _sim_prepare_data: Spalten auf das Kalenderraster
         have = src >= 0

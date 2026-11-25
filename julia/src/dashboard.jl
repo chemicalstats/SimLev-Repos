@@ -19,6 +19,15 @@ const _ALL_PANELS = ("performance", "drawdown", "distribution", "rolling", "mont
 const _DEFAULT_PANELS = ("performance", "drawdown", "distribution", "rolling", "monthly", "stats")
 
 _xget(x, name::AbstractString) = (x isa AbstractDict || x isa RList) ? get(x, name, nothing) : nothing
+
+"compare über dieselben Tage (seit 1.6.7; R `.pruef_compare_tage`): erster Tag mit anderem Datum als Fehler."
+function _pruef_compare_tage(compare, x)
+    a = Int[to_days(d) for d in _xget(compare, "dates")]
+    b = Int[to_days(d) for d in _xget(x, "dates")]
+    k = findfirst(i -> a[i] != b[i], eachindex(a, b))
+    k === nothing || chk_stop("b9.compare_tage", k, SimLev.fmt_date(a[k]), SimLev.fmt_date(b[k]))
+    return nothing
+end
 _xlen(v) = v === nothing ? 0 : v isa AbstractVector ? length(v) : 1
 
 """
@@ -31,38 +40,57 @@ function _dashboard_returns(x)
     w = collect(Float64, _xget(x, "worth"))
     n = length(w)
     report = _xget(x, "report")
-    flows = zeros(n)
+    # Zahlungen je Tag als Summe über die Anlagen (andere Länge als n: keine) und Sparplan-Kennung älterer Ergebnisse
+    # seit 1.6.7 im Kern (research_vec op 55 Art 0); unpassende Längen: Meldung c.dash_flows (_chk_flows)
+    fl = Vector{Float64}[]
     if report !== nothing && length(report) > 0
-        first_ = true
         for (_, a) in report
-            f = collect(Float64, a["flows"])
-            if first_
-                flows = f; first_ = false
-            else
-                flows = flows .+ f
-            end
+            push!(fl, collect(Float64, a["flows"]))
         end
     end
-    length(flows) != n && (flows = zeros(n))
+    _chk_flows(Int[length(f) for f in fl])
+    oz = _dash_rv(0, reduce(vcat, fl; init = Float64[]), Float64[n; length(fl); [length(f) for f in fl]], n + 2)
+    flows = oz[1:n]
     twr_x = _xget(x, "twr_index")
     has_twr = _xlen(twr_x) == n
-    all_r = n < 2 ? Float64[] :
-            has_twr ? Float64[twr_x[i+1] / twr_x[i] - 1 for i in 1:n-1] :
-            Float64[(w[i+1] - w[i] - flows[i+1]) / w[i] for i in 1:n-1]
-    all_r = Float64[isfinite(v) ? v : 0.0 for v in all_r]
+    # seit 1.6.7 im Kern (research_vec op 37): Tagesrenditen aus twr_index bzw. alter Form, Einzahlungssumme, Index
+    tw = has_twr ? collect(Float64, twr_x) : Float64[]
+    nr = max(n - 1, 0)
+    o = SimLev.SignalsCore.research_vec(37, vcat(w, flows, tw), Float64[n, 1, length(tw), 1, 1], nr + 2n)
+    all_r = o[1:nr]
     fx = _xget(x, "filled")
     filled = _xlen(fx) == n ? Vector{Bool}(fx) : falses(n)
     r = n >= 1 ? all_r[.!filled[2:end]] : all_r
     dates = _xget(x, "dates")
-    years = (dates !== nothing && n >= 2) ? Dates.value(dates[n] - dates[1]) / 365.25 : 0.0
+    # Perioden je Jahr (seit 1.6.7 sl_kal_ppy, Regel 1: Renditen ohne aufgefüllte Tage je Jahr der Spanne)
+    ppy = 365.25
+    if dates !== nothing && n >= 2 && !isempty(r)
+        p = SimLev.SLib.kal_ppy(Float64[Dates.value(d) for d in dates], Cint[0; Cint.(.!filled[2:end])], 1)
+        (p > 0 && p != Inf) && (ppy = p)
+    end
     ef = _xget(x, "external_flows")
-    ext = ef !== nothing ? _is_true(ef) : (n >= 2 && any(v -> !isnan(v) && v != 0, flows[2:end]))
+    ext = ef !== nothing ? _is_true(ef) : oz[n+1] == 1
     inv = _xget(x, "invested")
-    invested = _xlen(inv) == n ? collect(Float64, inv) : n > 0 ? w[1] .+ r_cumsum([0.0; flows[2:end]]) : Float64[]
-    twr = has_twr ? collect(Float64, twr_x) : n > 0 ? r_cumprod([1.0; 1 .+ all_r]) : Float64[]
-    ppy = (years > 0 && !isempty(r)) ? length(r) / years : 365.25
+    invested = _xlen(inv) == n ? collect(Float64, inv) : o[nr+1:nr+n]
+    twr = has_twr ? collect(Float64, twr_x) : o[nr+n+1:nr+2n]
     return (all_returns = all_r, returns = r, ppy = ppy, external_flows = ext, invested = invested, twr_index = twr)
 end
+
+"Rechnungen des Dashboards im Kern (research_vec op 55, Art `art` als erster Parameter; seit 1.6.7)."
+_dash_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(55, collect(Float64, x), Float64[art; par], nout)
+
+"""
+Längen der Zahlungen je Anlage: zusammenfassbar wie bisher (der Reihe nach gleich oder 1; Prüfung im Kern, research_vec
+op 65 Art 3), sonst seit 1.6.7 die Meldung c.dash_flows wie R und Python (bis 1.6.6 Fehler des Broadcasting).
+"""
+function _chk_flows(sizes::Vector{Int})
+    ok = SimLev.SignalsCore.research_vec(65, Float64[], Float64[3; sizes], 1)[1]
+    ok == 1 || chk_stop("c.dash_flows", join(string.(sizes), ", "))
+    return nothing
+end
+
+"`max(v)` wie R (Kern, research_vec op 55 Art 3)."
+_dash_max(v) = _dash_rv(3, v, Float64[], 2)[1]
 
 "`.dash_custom_layout`: 1–2 Panels in einer Zeile, sonst 2 Spalten mit bis zu 4 Zeilen."
 function _dash_custom_layout(n::Int)
@@ -110,31 +138,23 @@ end
 
 # ── Berechnete Daten (wie in R) ─────────────────────────────────────────────
 
-"`format_amount`: Beträge in Tsd. bzw. Mio. (Achsenwerte exakt, Endwert mit 3 Stellen)."
+"""
+`format_amount`: Beträge in Tsd. bzw. Mio. (Achsenwerte exakt, Endwert mit 3 Stellen; seit 1.6.5 erreicht der
+gerundete Betrag 1000, die nächste Einheit). Einheit und Stellen seit 1.6.7 aus dem Kern (research_vec op 55 Art 10);
+seit 1.6.7 erscheint ein fehlender Betrag als „NA“, ein unendlicher als „Inf Mio.“ (bis 1.6.6 Abbruch).
+"""
 function _format_amount(x; signif3::Bool = false)
+    z = Float64[Float64(v) for v in (x isa AbstractVector ? x : [x])]
+    n = length(z)
+    o = _dash_rv(10, z, Float64[signif3 ? 1 : 0], 4n)
     out = String[]
-    for z in (x isa AbstractVector ? x : [x])
-        z = Float64(z)
-        function pick(u)
-            v = z / u
-            local d::Int
-            if signif3
-                d = Int(r_max2(0.0, 2 - floor(_libm_log10(r_max2(abs(v), 1.0)))))
-            else
-                d = 3
-                for k in 0:2
-                    if abs(v - r_round(v, k)) < 1e-8 * max(1, abs(v))
-                        d = k; break
-                    end
-                end
-            end
-            (v, d, u)
+    for i in 1:n
+        if o[3n+i] == 1
+            push!(out, "NA")
+            continue
         end
-        v, d, u = pick(abs(z) >= 1e6 ? 1e6 : abs(z) >= 1e3 ? 1e3 : 1.0)
-        # seit 1.6.5: Rundung auf 1000 -> nächste Einheit; Endwert höchstens 3 gültige Stellen (R)
-        (u < 1e6 && abs(parse(Float64, r_sprintf("%.*f", d, v))) >= 1000) && ((v, d, u) = pick(u * 1000))
-        (signif3 && d > 0 && abs(parse(Float64, r_sprintf("%.*f", d, v))) >= 10.0^(3 - d)) && (d -= 1)
-        push!(out, r_sprintf("%.*f", d, v) * (u == 1e6 ? " Mio." : u == 1e3 ? " Tsd." : ""))
+        u = o[2n+i]
+        push!(out, r_sprintf("%.*f", Int(o[n+i]), o[i]) * (u == 2 ? " Mio." : u == 1 ? " Tsd." : ""))
     end
     return out
 end
@@ -145,13 +165,14 @@ function _r_cor(x::Vector{Float64}, y::Vector{Float64})
     return ans[1]
 end
 
+"Gesamtrendite (mit Sparplan aus dem zeitgewichteten Index); seit 1.6.7 im Kern (research_vec op 55 Art 1)."
 function _tot_ret(r)
     f = _dashboard_returns(r)
-    f.external_flows && return f.twr_index[end] - 1
     w = r["worth"]
-    return w[end] / w[1] - 1
+    return _dash_rv(1, Float64[], Float64[f.external_flows ? 1 : 0, f.twr_index[end], w[1], w[end]], 1)[1]
 end
-_ann_vol(r) = (sd = r["statistics"]["sd"]; _isna(sd) ? NA : sd * sqrt(_dashboard_returns(r).ppy))
+"Volatilität p. a. (sd mal Wurzel der Perioden je Jahr); seit 1.6.7 im Kern (research_vec op 55 Art 2)."
+_ann_vol(r) = (sd = r["statistics"]["sd"]; _isna(sd) ? NA : _dash_rv(2, Float64[], Float64[sd, _dashboard_returns(r).ppy], 1)[1])
 
 "Texte des Kennzahlen-Panels (Abschnitt → Zeilen) wie in R."
 function _stats_sections(x, compare = nothing)
@@ -163,12 +184,9 @@ function _stats_sections(x, compare = nothing)
     dd = x["drawdowns"]
     inv = _xget(x, "invested")
     start = if _xlen(inv) == n_days
-        s0 = 0.0
-        for (_, a) in x["report"]
-            f = a["flows"]
-            s0 += length(f) == n_days ? f[1] : 0.0
-        end
-        r_sprintf("Startkapital: %.2f EUR", inv[1] - s0)
+        # Startkapital: invested[1] ohne die Zahlungen des Starttags (seit 1.6.7 im Kern, research_vec op 55 Art 4)
+        f0 = Float64[length(a["flows"]) == n_days ? a["flows"][1] : 0.0 for (_, a) in x["report"]]
+        r_sprintf("Startkapital: %.2f EUR", _dash_rv(4, f0, Float64[inv[1]], 1)[1])
     else
         r_sprintf("Depotwert Starttag: %.2f EUR", worth[1])
     end
@@ -179,7 +197,7 @@ function _stats_sections(x, compare = nothing)
         "Rendite" => [r_sprintf(ext ? "CAGR (geldgew.): %+.2f%%" : "CAGR: %+.2f%%", x["cagr"] * 100),
                       r_sprintf("TTWROR: %+.2f%%", x["ttwror"] * 100),
                       r_sprintf(ext ? "Gesamtrendite (TWR): %+.2f%%" : "Gesamtrendite: %+.2f%%", _tot_ret(x) * 100)],
-        "Risiko" => [r_sprintf(ext ? "Max. Drawdown (TWR): %.2f%%" : "Max. Drawdown: %.2f%%", maximum(dd) * 100),
+        "Risiko" => [r_sprintf(ext ? "Max. Drawdown (TWR): %.2f%%" : "Max. Drawdown: %.2f%%", _dash_max(dd) * 100),
                      r_sprintf("Volatilität je Tag: %.2f%%", st["sd"] * 100),
                      r_sprintf("Volatilität p. a.: %.2f%%", _ann_vol(x) * 100)],
         "Renditeprofil" => [r_sprintf("Sharpe Ratio: %.2f", st["sharpe"]), r_sprintf("Schiefe: %.2f", st["skewness"]),
@@ -197,51 +215,63 @@ end
 function _comparison_rows(x, compare, col = Dict{String,Any}(DEFAULT_COLORS))
     ext_any = _dashboard_returns(x).external_flows || _dashboard_returns(compare).external_flows
     metrics = [ext_any ? "CAGR (MWR)" : "CAGR", ext_any ? "Max. DD (TWR)" : "Max. DD", "Volatilität", "Sharpe"]
-    lower_better = (false, true, true, false)
-    vals(r) = [r["cagr"] * 100, maximum(r["drawdowns"]) * 100, _ann_vol(r) * 100, r["statistics"]["sharpe"]]
-    a, b = vals(x), vals(compare)
+    # Werte (Prozent außer Sharpe), Differenz und Wertung seit 1.6.7 im Kern (research_vec op 55 Art 11): Max. DD und
+    # Volatilität kleiner ist besser; 0 neutral (Differenz 0 auf zwei Stellen oder nicht endlich), 1 besser, 2 schlechter
+    vals(r) = Float64[r["cagr"], _dash_max(r["drawdowns"]), _ann_vol(r), r["statistics"]["sharpe"]]
+    cv = _dash_rv(11, [vals(x); vals(compare)], Float64[], 16)
     rows = []
     for (i, m) in enumerate(metrics)
-        d = a[i] - b[i]
-        better = lower_better[i] ? d < 0 : d > 0
-        dc = (!isfinite(d) || r_round(d, 2) == 0) ? col["neutral"] : (better ? col["positive"] : col["negative"])
-        push!(rows, (metric = m, v1 = r_sprintf("%.2f", a[i]), v2 = r_sprintf("%.2f", b[i]), diff = r_sprintf("%+.2f", d), diff_col = dc))
+        code = cv[12+i]
+        dc = code == 0 ? col["neutral"] : (code == 1 ? col["positive"] : col["negative"])
+        push!(rows, (metric = m, v1 = r_sprintf("%.2f", cv[i]), v2 = r_sprintf("%.2f", cv[4+i]), diff = r_sprintf("%+.2f", cv[8+i]), diff_col = dc))
     end
     return rows
 end
 
-"Rollierende Renditen (bis 30 Tage, kalendergenau annualisiert); `values = nothing` bei zu wenigen Daten."
-function _rolling_returns(x)
+"""
+Rollierende Renditen über `rolling_window` Jahre (kalendergenau annualisiert): `window` in Kalendertagen, `values`,
+`idx`; `values = nothing` bei zu wenigen Daten.
+"""
+function _rolling_returns(x, rolling_window = 1)
     worth = x["worth"]
     n_days = length(worth)
     dates = Int[to_days(d) for d in _xget(x, "dates")]
-    window = max(2, min(30, n_days ÷ 10))
-    n_days <= window && return (window = window, values = nothing, idx = Int[])
-    growth = r_cumprod(1 .+ [0.0; _dashboard_returns(x).all_returns])
-    vals = Float64[]
-    for i in window:n_days
-        days = Float64(dates[i] - dates[i-window+1])
-        push!(vals, (r_pow(growth[i] / growth[i-window+1], 365.25 / days) - 1) * 100)
-    end
-    return (window = window, values = vals, idx = collect(window:n_days))
+    # seit 1.6.7 im Kern (research_vec op 55 Art 5): Fenster in Kalendertagen, erste Zeile, Zahl der Werte, Werte
+    # (bis 1.6.6 fest bis zu 30 Zeilen)
+    ro = _dash_rv(5, [_dashboard_returns(x).all_returns; Float64.(dates)], Float64[n_days, Float64(rolling_window)],
+                  n_days + 5)
+    window = Int(ro[1]); cnt = Int(ro[3]); titel = _roll_title(ro[4], ro[5])
+    cnt == 0 && return (window = window, values = nothing, idx = Int[], title = titel)
+    i0 = Int(ro[2])
+    return (window = window, values = ro[6:5+cnt], idx = collect(i0:i0+cnt-1), title = titel)
+end
+
+"""
+Titel des Felds rollierende Renditen (seit 1.6.7): Zahl und Einheit aus dem Kern (research_vec op 55 Art 5:
+0 Kalendertage, 1 ganze Monate, 2 ganze Jahre).
+"""
+_roll_title(zahl, einheit) =
+    r_sprintf("Rollierende %.0f-%s-Renditen (annualisiert)", Float64(zahl), ("Tage", "Monats", "Jahres")[Int(einheit)+1])
+
+"""
+Linien je Vorzeichen (seit 1.6.7, research_vec op 55 Art 12): x, Werte >= 0, Werte < 0 mit NaN-Lücken, am
+Vorzeichenwechsel ein Punkt auf der Nulllinie in beiden.
+"""
+function _sign_lines(xs, vals)
+    n = length(vals); n_platz = n > 0 ? 2n - 1 : 0
+    o = _dash_rv(12, [Float64.(xs); Float64.(vals)], Float64[n], 1 + 3n_platz)
+    k = Int(o[1])
+    return o[2:1+k], o[2+n_platz:1+n_platz+k], o[2+2n_platz:1+2n_platz+k]
 end
 
 "Monatsrenditen in Prozent (Jahre × 12), verkettete einzahlungsbereinigte Tagesrenditen."
 function _monthly_matrix(x)
     dts = _xget(x, "dates")
-    ym = [Dates.format(d, dateformat"yyyy-mm") for d in dts]
-    month_ret = [0.0; _dashboard_returns(x).all_returns]
-    groups = Dict{String,Vector{Float64}}()
-    for (k, v) in zip(ym, month_ret)
-        push!(get!(groups, k, Float64[]), v)
-    end
-    ks = sort(collect(keys(groups)))
-    years = unique([k[1:4] for k in ks])
-    mat = fill(NA, length(years), 12)
-    for k in ks
-        mat[findfirst(==(k[1:4]), years), parse(Int, k[6:7])] = (r_prod(1 .+ groups[k]) - 1) * 100
-    end
-    return years, mat
+    yy = Float64[Dates.year(d) for d in dts]
+    ny = length(unique(yy))
+    # seit 1.6.7 im Kern (research_vec op 55 Art 6): Jahre und Matrix (fehlende Monate NA)
+    mo = _dash_rv(6, [0.0; _dashboard_returns(x).all_returns; yy; Float64[Dates.month(d) for d in dts]], Float64[length(dts), ny], 13ny)
+    return String[string(Int(y)) for y in mo[1:ny]], permutedims(reshape(mo[ny+1:end], 12, ny))
 end
 
 "Rollierende Korrelation der bereinigten Tagesrenditen; `nothing` bei zu wenigen Daten."
@@ -253,18 +283,12 @@ function _correlation(x, compare)
     ok = .!(fill_of(x) .| fill_of(compare))
     rx, ry = rc_x[ok], rc_c[ok]
     m = length(rx)
-    k = min(252, m ÷ 4)
-    (m >= 40 && k >= 10) || return nothing
-    win(v) = (cs = [0.0; r_cumsum(v)]; cs[k+1:m+1] .- cs[1:m-k+1])
-    sx, sy, sxx, syy, sxy = win(rx), win(ry), win(rx .* rx), win(ry .* ry), win(rx .* ry)
-    vx = k .* sxx .- sx .* sx
-    vy = k .* syy .- sy .* sy
-    rho = [(vx[i] > 0 && vy[i] > 0) ? (k * sxy[i] - sx[i] * sy[i]) / sqrt(max(vx[i], 0) * max(vy[i], 0)) : NA for i in eachindex(vx)]
-    rho = [isnan(v) ? v : min(max(v, -1.0), 1.0) for v in rho]
+    # seit 1.6.7 im Kern (research_vec op 55 Art 7): Fenster, zeichenbar, Gesamtkorrelation und Werte
+    co = _dash_rv(7, [rx; ry], Float64[m], m + 3)
+    k = Int(co[1])
+    co[2] == 1 || return nothing
     dts = _xget(x, "dates")
-    rho_dates = dts[2:end][ok][k:m]
-    rho_all = (r_sd(rx) > 0 && r_sd(ry) > 0) ? _r_cor(rx, ry) : NA
-    return (k = k, rho = rho, dates = rho_dates, rho_all = rho_all)
+    return (k = k, rho = co[4:3+m-k+1], dates = dts[2:end][ok][k:m], rho_all = co[3])
 end
 
 # ── Panels ──────────────────────────────────────────────────────────────────
@@ -321,7 +345,7 @@ function _panel_drawdown(c, cell, x, dash)
     dx, dy = _decimate(xs, -dd)
     _area!(c, p, dx, dy, 0.0, _alpha(col["negative"], 0x40))
     _polyline!(c, p, dx, dy; color = _col(col["negative"]), width = 2)
-    max_dd = maximum(dd)
+    max_dd = _dash_max(dd)
     _line!(c, p.x0, _py(p, -max_dd), p.x0 + p.w, _py(p, -max_dd); color = _col(col["negative"]), width = 1.5, dash = "6,4")
     _text!(c, p.x0 + 4, _py(p, -max_dd) - 9, r_sprintf("Max.: %.1f%%", max_dd); color = _col(col["negative"]), weight = "bold",
            bg = _alpha(col["background"], 0xD9))
@@ -335,20 +359,18 @@ function _panel_distribution(c, cell, x, dash)
         _empty_panel!(c, p, "Verteilung der Tagesrenditen")
         return RFrame("return" => Float64[])
     end
-    rets = dash.returns .* 100
-    lo, hi = minimum(rets), maximum(rets)
-    br = r_pretty(lo, hi, 50; min_n = 1)
-    length(br) < 2 && (br = [lo, hi == lo ? lo + 1 : hi])
-    counts = zeros(Int, length(br) - 1)
-    # seit 1.6.4 mit der Toleranz von hist.default: fuzz = 1e-7 median(diff(br)), erste
-    # Grenze - fuzz, übrige + fuzz (bis 1.6.3 ohne; Werte auf einer Grenze fielen in die Nachbarklasse)
-    fz = 1e-7 * r_median(diff(br))
-    fbr = br .+ fz; fbr[1] = br[1] - fz
-    for v in rets
-        j = searchsortedfirst(fbr, v) - 1      # rechts geschlossene Klassen (wie hist())
-        j = clamp(j, 1, length(counts))
-        counts[j] += 1
-    end
+    # seit 1.6.7 im Kern (research_vec op 55 Arten 8 und 9): Renditen in Prozent, Klassen wie hist() (rechts
+    # geschlossen, seit 1.6.4 mit der Toleranz von hist.default), Mittel, Standardabweichung, Normaldichte über
+    # 100 Stützstellen wie seq() mit der Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
+    n = length(dash.returns)
+    o8 = _dash_rv(8, dash.returns, Float64[n], n + 2)
+    rets = o8[1:n]
+    br = collect(Float64, r_pretty(o8[n+1], o8[n+2], 50; min_n = 1))
+    nb = length(br)
+    nbe = max(nb, 2)
+    o9 = _dash_rv(9, [rets; br], Float64[n, nb], 2nbe + 203)
+    br = o9[5:4+nbe]
+    counts = Int[Int(v) for v in o9[5+nbe:3+2nbe]]
     ymax = maximum(counts) * 1.04
     p = _Panel(cell..., br[1], br[end], 0.0, ymax)
     yt, yl = _yaxis(0.0, maximum(counts))
@@ -362,14 +384,8 @@ function _panel_distribution(c, cell, x, dash)
         _svg!(c, "<rect x=\"$(_c(x0))\" y=\"$(_c(_py(p, counts[j])))\" width=\"$(_c(x1 - x0))\" height=\"$(_c(_py(p, 0) - _py(p, counts[j])))\" " *
                  "fill=\"$(_svgcol(f))\" fill-opacity=\"$(_svgop(f))\" stroke=\"$(_col(col["primary"]))\" stroke-width=\"0.6\"/>")
     end
-    mu, sd = r_mean(rets), r_sd(rets)
-    if sd > 0
-        xsq = [lo + (hi - lo) * i / 99 for i in 0:99]
-        dn = SLib.dnorm(xsq, mu, sd)   # Normaldichte der C-Bibliothek slc (wie R)
-        bw = br[2] - br[1]                 # seit 1.6.4 Klassenbreite der Balken (bis 1.6.3 (hi - lo) / 50)
-        yn = [d * length(rets) * bw for d in dn]
-        _polyline!(c, p, xsq, yn; color = _col(col["secondary"]), width = 2, dash = "6,4")
-    end
+    mu, sd = o9[1], o9[2]
+    o9[3] == 1 && _polyline!(c, p, o9[2nbe+4:2nbe+103], o9[2nbe+104:2nbe+203]; color = _col(col["secondary"]), width = 2, dash = "6,4")
     _line!(c, _px(p, mu), p.y0, _px(p, mu), p.y0 + p.h; color = _col(col["positive"]), width = 2, dash = "6,4")
     st = x["statistics"]
     lines_ = [r_sprintf("Mittel: %.2f%%", mu), r_sprintf("Std.-Abw.: %.2f%%", sd), r_sprintf("Schiefe: %.2f", st["skewness"]),
@@ -381,9 +397,9 @@ function _panel_distribution(c, cell, x, dash)
     return RFrame("return" => collect(Float64, dash.returns))
 end
 
-function _panel_rolling(c, cell, x, dash)
+function _panel_rolling(c, cell, x, dash, rolling_window = 1)
     col = c.col
-    rr = _rolling_returns(x)
+    rr = _rolling_returns(x, rolling_window)
     if rr.values === nothing
         _empty_panel!(c, _Panel(cell..., 0, 1, 0, 1), "Rollierende Renditen (annualisiert)")
         return RFrame("date" => Date[], "return_pct" => Float64[])
@@ -396,12 +412,12 @@ function _panel_rolling(c, cell, x, dash)
     lo, hi = _r_range(minimum(fv), maximum(fv))
     p = _Panel(cell..., xs[1], xs[end], lo, hi)
     yt, yl = _yaxis(lo, hi)
-    _frame!(c, p; title = "Rollierende $(rr.window)-Tage-Renditen (annualisiert)", ylabel = "Rendite p. a. (%)",
+    _frame!(c, p; title = rr.title, ylabel = "Rendite p. a. (%)",
             yticks = yt, ylabels = yl, xticks = _date_ticks(xs[1], xs[end]))
     _line!(c, p.x0, _py(p, 0), p.x0 + p.w, _py(p, 0); color = _col(col["neutral"]), dash = "6,4")
-    pos = [v >= 0 ? v : NaN for v in vals]; neg = [v < 0 ? v : NaN for v in vals]
-    _polyline!(c, p, _decimate(rd, pos)...; color = _col(col["positive"]), width = 1.5)
-    _polyline!(c, p, _decimate(rd, neg)...; color = _col(col["negative"]), width = 1.5)
+    lx, pos, neg = _sign_lines(rd, vals)
+    _polyline!(c, p, _decimate(lx, pos)...; color = _col(col["positive"]), width = 1.5)
+    _polyline!(c, p, _decimate(lx, neg)...; color = _col(col["negative"]), width = 1.5)
     if isfinite(cagr_pct)
         _line!(c, p.x0, _py(p, cagr_pct), p.x0 + p.w, _py(p, cagr_pct); color = _col(col["primary"]), width = 1.5, dash = "6,4")
         _text!(c, p.x0 + 4, _py(p, cagr_pct) - 9, r_sprintf(ext ? "TTWROR: %.1f%%" : "CAGR: %.1f%%", cagr_pct); size = 10,
@@ -525,30 +541,48 @@ end
 
 """
     plot_dashboard(x; style = ("full", "compact", "custom"), panels = nothing, compare = nothing,
-                   colors = nothing, width = 1400, height = nothing, file = nothing)
+                   colors = nothing, width = 1400, height = nothing, file = nothing, rolling_window = 1)
 
-Mehrteiliges Dashboard wie R's `plot.SimLevResult` als SVG ([`SimLevPlot`](@ref)).
-`style`: `"full"` (alle Panels), `"compact"` (4 Kern-Panels) oder `"custom"`
-(Panels aus `panels`, eindeutige Abkürzungen erlaubt). `compare`: zweites
-Ergebnis über dieselben Tage. `colors`: benannte Liste eigener Farben
-(R-Farbname oder Hex-Code; Farbnummer als Text nur aus ASCII-Ziffern, z. B. `"3"`, seit 1.6.4
-nicht `"3.0"`/`"0x1"`). `file`: zusätzlich als SVG-Datei speichern (nur
-Endung `.svg`); ohne `file` wird nichts geschrieben. Unbekannte Schlüsselwörter
+Mehrteiliges Dashboard wie R's `plot.SimLevResult` als SVG ([`SimLevPlot`](@ref)). Unbekannte Schlüsselwörter
 sind seit 1.6.4 ein Fehler (wie in R; bis 1.6.3 eine Warnung). Auch über `r_plot(x; ...)`.
+
+# Argumente
+- `x`: Ergebnis von `simulation()`.
+- `style`: `"full"` (alle Panels), `"compact"` (4 Kern-Panels) oder `"custom"` (Panels aus `panels`).
+- `panels`: Namen der Panels (eindeutige Abkürzungen erlaubt); nur mit `style = "custom"`.
+- `compare`: zweites Ergebnis von `simulation()` über dieselben Tage (`nothing` = kein Vergleich).
+- `colors`: benannte Liste eigener Farben (R-Farbname oder Hex-Code; Farbnummer als Text nur aus ASCII-Ziffern,
+  z. B. `"3"`, seit 1.6.4 nicht `"3.0"`/`"0x1"`); nicht genannte aus dem Standard.
+- `width`, `height`: Größe in Pixeln, je 300 bis 10000 (Standard 1400 und 10/14 bzw. 8/12 der Breite).
+- `file`: zusätzlich als SVG-Datei speichern (nur Endung `.svg`); ohne `file` wird nichts geschrieben.
+- `rolling_window`: Fenster der rollierenden Renditen in Jahren (Zahl > 0, Standard 1; seit 1.7.0, bis 1.6.6 fest
+  bis zu 30 Zeilen): `round(365.25 * rolling_window)` Kalendertage, der Wert einer Zeile ist die Rendite seit der
+  letzten Zeile, die so viele Tage oder mehr zurückliegt; ist der Zeitraum kürzer, zeigt das Feld „Zu wenige Daten“.
 
 `data` des Ergebnisses enthält je gezeichnetem Panel (Zeichenreihenfolge) ein `RFrame`:
 `performance` (`date`, `strategy`, ggf. `compare`, `invested`), `drawdown` (`date`,
 `drawdown`), `distribution` (`return`), `rolling` (`date`, `return_pct`), `monthly`
 (`year`, `month`, `return_pct`), `stats` (`section`, `label`, `value`), `correlation`
 (`date`, `correlation`), `comparison` (`label`, `value`, `compare`, `diff`).
+
+# Beispiel
+```julia
+using SimLev, Dates, Random
+rng = MersenneTwister(1)
+d = RFrame("date" => Date(2020, 1, 1) .+ Day.(0:729), "etf" => 100 .* cumprod(1 .+ 3e-4 .+ 0.01 .* randn(rng, 730)))
+r = simulation(d, create_strategy(etf = asset_config("etf")))
+p = plot_dashboard(r; style = "compact")
+println(p)                       # SimLevPlot mit SVG; mit file = "….svg" speichern
+```
 """
 function plot_dashboard(x; style = ("full", "compact", "custom"), panels = nothing, compare = nothing,
-                        colors = nothing, width = 1400, height = nothing, file = nothing, kwargs...)
+                        colors = nothing, width = 1400, height = nothing, file = nothing, rolling_window = 1, kwargs...)
     SimLev.chk_dots(collect(keys(kwargs)), String[], "plot.SimLevResult")   # seit 1.6.4 (bis 1.6.3 Warnung)
     # seit 1.6.4: x Ergebnis von simulation(), Größe 300 bis 10000 Pixel = 3 bis 100 Zoll
     x isa SimLevResult || SimLev.chk_stop("klasse", "plot_dashboard", "x", "simulation()")
     width = SimLev.chk_num1(width, "plot_dashboard", "width"; lo = 300, hi = 10000)
     height = SimLev.chk_num1(height, "plot_dashboard", "height"; lo = 300, hi = 10000, null_ok = true)
+    rolling_window = SimLev.chk_num1(rolling_window, "plot.SimLevResult", "rolling_window"; lo = 0, lo_open = true)   # seit 1.6.7
     file === nothing || _check_svg_file(file, "plot_dashboard")
     style = try                                                # seit 1.6.5: Paketmeldung
         _match_arg(style, ("full", "compact", "custom"))
@@ -573,6 +607,7 @@ function plot_dashboard(x; style = ("full", "compact", "custom"), panels = nothi
         inherits(compare, "SimLevResult") || chk_stop("c.m_plot_dashboard")
         chk_stop("m.plot_dashboard", length(compare["worth"]), length(x["worth"]))
     end
+    compare === nothing || _pruef_compare_tage(compare, x)   # seit 1.6.7: auch dieselben Daten (bis 1.6.6 nur die Zahl)
     skipped = String[]
     if style == "custom" && compare === nothing && any(p -> p in ("correlation", "comparison"), panels)
         skipped = [p for p in panels if p in ("correlation", "comparison")]
@@ -620,7 +655,7 @@ function plot_dashboard(x; style = ("full", "compact", "custom"), panels = nothi
             pn == "performance" && (data[pn] = _panel_performance(c, cell, x, compare, dash))
             pn == "drawdown" && (data[pn] = _panel_drawdown(c, cell, x, dash))
             pn == "distribution" && (data[pn] = _panel_distribution(c, cell, x, dash))
-            pn == "rolling" && (data[pn] = _panel_rolling(c, cell, x, dash))
+            pn == "rolling" && (data[pn] = _panel_rolling(c, cell, x, dash, rolling_window))
             pn == "monthly" && (data[pn] = _panel_monthly(c, cell, x))
             pn == "stats" && (data[pn] = _panel_stats(c, cell, x, compare))
             pn == "correlation" && (data[pn] = _panel_correlation(c, cell, x, compare))   # nur mit compare ausgewählt
@@ -675,8 +710,8 @@ erst mit `print(s)` bzw. `s`).
   `ttwror` (Anteile; mit Sparplan ist `cagr` geldgewichtet), den Kennzahlen aus `statistics` (`sharpe`,
   `sortino`, `calmar`, `omega`, `gain_to_pain`, `serenity`, `martin_ratio`, `max_drawdown`,
   `average_drawdown`, `ulcer_index`, `longest_drawdown`, `avg_recovery_time`) sowie `statistics`, `tax_report`
-  (einschließlich `open_tax_debt`, bei `tax_mode = "person"` `next_year`, mit `taxable_income`
-  `tariff_years`), `undefined_metrics` (Ursachen nicht definierter Kennzahlen, siehe `simulation`) und
+  (einschließlich `open_tax_debt`, mit `tax = tax_profile()` `next_year`, mit
+  `income_tariff(taxable_income)` `tariff_years`), `undefined_metrics` (Ursachen nicht definierter Kennzahlen, siehe `simulation`) und
   `external_flows`.
 
 - `print.summary.SimLevResult`: Unsichtbar `x`; gibt die kompakte Zusammenfassung aus (nicht definierte
@@ -730,7 +765,7 @@ function export_dashboard(x, filename_pos = "dashboard.svg"; filename = filename
     filename = SimLev.chk_name1(filename, fn, "filename")
     width = SimLev.chk_num1(width, fn, "width"; lo = 3, hi = 100)
     height = SimLev.chk_num1(height, fn, "height"; lo = 3, hi = 100)
-    SimLev.chk_dots(collect(keys(kwargs)), ["style", "panels", "compare", "colors"], fn)
+    SimLev.chk_dots(collect(keys(kwargs)), ["style", "panels", "compare", "colors", "rolling_window"], fn)
     dn = dirname(filename)                                     # seit 1.6.5: Ordner vorab prüfen
     isdir(isempty(dn) ? "." : dn) || SimLev.chk_stop("c.dash_ordner", fn, isempty(dn) ? "." : dn)
     _check_svg_file(filename, "export_dashboard")

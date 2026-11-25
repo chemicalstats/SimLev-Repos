@@ -4,7 +4,7 @@
 #   R                      Julia
 #   ─────────────────────  ───────────────────────────────────────────────────
 #   NULL                   nothing
-#   NA (numerisch)         SimLev.NA (NaN mit Nutzlast 1954, ≠ NaN)
+#   NA (numerisch)         SimLev.NA (= NaN, ein Zustand „fehlend“)
 #   NA (sonst)             missing
 #   Vektor Länge 1         Skalar (Float64, Int, Bool, String, Date)
 #   Vektor                 Vector{T}
@@ -238,7 +238,24 @@ _as_col(v::AbstractVector) = v isa RVector ? v.values : v
 _as_col(v) = [v]
 
 _rf(df::RFrame, s::Symbol) = getfield(df, s)
+"""
+    nrow(df)
+
+Zahl der Zeilen einer Tabelle (`RFrame`), wie R `nrow()`; seit 1.6.4 andere Typen mit Meldung. Bei einem
+Namenskonflikt mit einem anderen Paket `SimLev.nrow` schreiben.
+
+# Argumente
+- `df`: Tabelle (`RFrame`).
+"""
 nrow(df::RFrame) = _rf(df, :nrow)
+"""
+    ncol(df)
+
+Zahl der Spalten einer Tabelle (`RFrame`), wie R `ncol()`; siehe `nrow`.
+
+# Argumente
+- `df`: Tabelle (`RFrame`).
+"""
 ncol(df::RFrame) = length(_rf(df, :names))
 # seit 1.6.4: andere Typen mit der Meldung tabelle statt MethodError
 nrow(@nospecialize(df)) = chk_stop("tabelle", "nrow", "df", chk_msg("tabelle.formen"))
@@ -286,6 +303,10 @@ register_plain_rows!(cls::AbstractString) = (push!(_PLAIN_ROWS, String(cls)); no
 """
 Zeilen auswählen (Vektor von Indizes oder Bool-Maske), wie `df[rows, , drop = FALSE]`. Klasse und Attribute
 bleiben, außer für Klassen aus `register_plain_rows!` (dann gewöhnliche Tabelle, wie R mit eigener `[`-Methode).
+
+# Argumente
+- `df`: Tabelle (`RFrame`).
+- `idx`: Vektor von Zeilennummern oder logische Maske (eine je Zeile).
 """
 function rows(df::RFrame, idx)
     # seit 1.6.4: Zeilennummern 1 bis nrow (ganze Zahlen) oder logische Auswahl der Länge nrow
@@ -360,13 +381,23 @@ end
 
 # ── gemeinsame Zugriffe ──────────────────────────────────────────────────────
 
-"R-Klassenvektor eines Objekts (leer, wenn keine S3-Klasse)."
+"""
+R-Klassenvektor eines Objekts (leer, wenn keine S3-Klasse).
+
+# Argumente
+- `x`: beliebiges Objekt.
+"""
 r_class(x) = String[]
 r_class(x::RList) = getfield(x, :class)
 r_class(x::RFrame) = getfield(x, :class)
 r_class(x::RVector) = collect(String, get(x.attrs, "class", String[]))
 
-"Attribute eines Objekts (`attributes(x)` ohne names/dim/class)."
+"""
+Attribute eines Objekts (`attributes(x)` ohne names/dim/class).
+
+# Argumente
+- `x`: beliebiges Objekt.
+"""
 attrs(x::RVector) = x.attrs
 attrs(x::RList) = getfield(x, :attrs)
 attrs(x::NamedMat) = x.attrs
@@ -374,10 +405,18 @@ attrs(x::RFrame) = getfield(x, :attrs)
 # seit 1.6.4: andere Typen mit Meldung statt MethodError
 attrs(@nospecialize(x)) = chk_stop("klasse", "attrs", "x", "RList, RFrame, RVector, NamedMat oder approxfun()")   # seit 1.6.5 "x" statt "F"
 
-"`inherits(x, cls)`; seit 1.6.4 wie R auch ein Vektor von Klassennamen (wahr, wenn einer passt); seit 1.6.5 erbt jede
-`RFrame` wie in R von \"data.frame\"."
 _inh_class(x) = r_class(x)
 _inh_class(x::RFrame) = (c = r_class(x); "data.frame" in c ? c : vcat(c, "data.frame"))
+"""
+    inherits(x, cls)
+
+Wie R `inherits(x, cls)`; seit 1.6.4 auch ein Vektor von Klassennamen (wahr, wenn einer passt); seit 1.6.5 erbt jede
+`RFrame` wie in R von "data.frame".
+
+# Argumente
+- `x`: beliebiges Objekt.
+- `cls`: Klassenname oder Vektor von Klassennamen.
+"""
 inherits(x, cls::AbstractString) = cls in _inh_class(x)
 inherits(x, cls::Union{AbstractVector,Tuple}) =
     all(c -> c isa AbstractString, cls) ? any(c -> c in _inh_class(x), cls) : chk_stop("e3.namen", "inherits", "cls")
@@ -413,13 +452,23 @@ Base.display(d::TextDisplay, M::MIME"text/plain", x::Union{RList,RFrame}) = _dis
 const _DEFAULT_PRINT = Ref{Function}((io, x) -> print(io, x))
 _default_print(io, x) = _DEFAULT_PRINT[](io, x)
 
-"Generisches `summary(object, ...)` wie in R (Methode nach S3-Klasse; Argumentname `object` wie R)."
+"""
+Generisches `summary(object, ...)` wie in R (Methode nach S3-Klasse; Argumentname `object` wie R).
+
+# Argumente
+- `object`: Objekt mit einer `summary`-Methode (nach S3-Klasse); weitere Argumente gehen an die Methode.
+"""
 function r_summary(object, args...; kw...)
     f = _dispatch(_SUMMARIES, object)
     f === nothing && chk_stop("e5.methode", "summary")   # seit 1.6.4 ohne Typ
     f(object, args...; kw...)
 end
-"Generisches `plot()` wie in R (Methode nach S3-Klasse; erzeugt SVG)."
+"""
+Generisches `plot()` wie in R (Methode nach S3-Klasse; erzeugt SVG).
+
+# Argumente
+- `x`: Objekt mit einer `plot`-Methode (nach S3-Klasse), z. B. aus `simulation()`; weitere Argumente gehen an die Methode.
+"""
 function r_plot(x, args...; kw...)
     f = _dispatch(_PLOTS, x)
     f === nothing && chk_stop("e5.methode", "plot")   # seit 1.6.4 ohne Typ

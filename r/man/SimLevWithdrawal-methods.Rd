@@ -26,7 +26,7 @@
 \item{x}{Ein \code{withdrawal_rule}-, \code{SimLevHorizon}-,
 \code{SimLevWithdrawal}- oder \code{summary.SimLevWithdrawal}-Objekt.}
 
-\item{...}{Bei \code{plot()} weitere Argumente fuer \code{\link[graphics:plot.default]{graphics::plot()}};
+\item{...}{Bei \code{plot()} weitere Argumente fuer \code{\link[graphics:plot.default]{graphics::plot()}} (Seit 1.7.0 ersetzen main, xlab und ylab die Standardtitel);
 bei \code{print.SimLevWithdrawal()} an \code{summary()} weitergereicht;
 sonst ohne Wirkung.}
 
@@ -48,11 +48,19 @@ seit 1.6.4 mindestens ein Wert, sonst Fehler).}
 \code{pwr} (Prozent), \code{depletion} (Jahre, nur gescheiterte Pfade)),
 \code{depletion_median} (seit 1.6.4: gewichteter Median der
 Erschoepfungsjahre als 0,5-Quantil, unabhaengig von \code{probs})
-und \code{spending_by_year} (Konsumquantile in Jahr 1, 10, 20, 30; je
+und \code{spending_by_year} (Konsumquantile in Jahr 1, 10, 20, ... und im letzten Jahr; je
 Jahr nur ueber Pfade, deren Horizont dieses Jahr einschliesst, und nur
 fuer volle Planjahre, sonst \code{NA}).
 }
 \description{
+Seit 1.7.0: \code{spending_by_year} hat die Zeilen Jahr 1, 10, 20, ... und das letzte Jahr (mit
+\code{horizon} die laengste Laufzeit; bis 1.6.6 stets Jahr 1, 10, 20, 30); mit \code{horizon} nennt
+die Ausgabe die Laufzeit je Pfad (Feld \code{horizon_range}: kuerzeste und laengste). Ohne PWR (mit
+\code{horizon} bei Quartals- oder Monatsperioden, ohne volles Planjahr) ist \code{swr} \code{NA}
+ohne Warnung, die Ausgabe sagt "nicht verfuegbar". Die Zeile "Entnahme Jahr 1" (gleich "Konsum Jahr
+1") entfaellt; \code{first_withdrawal} ist der Konsum im ersten Planjahr. Die Quantilnamen folgen in
+allen Sprachen derselben Regel (\code{q05}, \code{q02.5}), auch in den Grafikdaten.
+
 Ausgabe-, Zusammenfassungs- und Grafikmethoden fuer Entnahmeregeln
 (\code{\link[=withdrawal_rule]{withdrawal_rule()}}), Laufzeitmodelle (\code{\link[=withdrawal_horizon]{withdrawal_horizon()}}) und Ergebnisse
 von \code{\link[=withdrawal_simulation]{withdrawal_simulation()}}.

@@ -42,7 +42,8 @@
 #' Tabellen meldet danach .resolve_series wie bisher.
 #' @keywords internal
 #' @noRd
-.step_start_warn <- function(x, data, fn, arg) {
+# seit 1.6.7 vorher = FALSE: Hinweis (kein Rueckwaertsfuellen, Ergebnis davor NA) statt Warnung
+.step_start_warn <- function(x, data, fn, arg, vorher = TRUE) {
   first <- tryCatch({
     if (is.data.frame(x) && ncol(x) >= 2L) {
       dcol <- if ("date" %in% names(x)) "date" else names(x)[1]
@@ -57,8 +58,19 @@
   d <- tryCatch(.to_date(data$date, "x"), error = function(e) NULL)
   if (is.null(d) || all(is.na(d))) return(invisible(NULL))
   d0 <- min(d, na.rm = TRUE)
-  if (first > d0) warning(chk_msg("a.stufe_spaet", fn, arg, format(first), format(d0)), call. = FALSE)
+  if (first > d0) {
+    if (vorher) warning(chk_msg("a.stufe_spaet", fn, arg, format(first), format(d0)), call. = FALSE)
+    else message(chk_msg("kal.stufe_vor", fn, arg, format(first), format(d0)))
+  }
   invisible(NULL)
+}
+
+# seit 1.6.7 (Lueckenregel): Indexreihe erst ab der ersten Zeile k0 mit allen Angaben (davor NA, Startwert in k0);
+# rechne(z) rechnet auf den Zeilen z
+.idx_ab <- function(n, k0, rechne) {
+  if (is.na(k0)) return(rep(NA_real_, n))
+  if (k0 == 1L) return(rechne(seq_len(n)))
+  c(rep(NA_real_, k0 - 1L), rechne(k0:n))
 }
 .idx_rate <- function(x, data, fn, arg) {
   if (is.null(x)) chk_stop("fehlt", fn, arg)   # bis 1.6.3: NULL still als 0
@@ -78,61 +90,17 @@
   invisible(x)
 }
 
-#' Kurs einer Anleihe je 1 Nominal
-#' @keywords internal
-#' @noRd
-.bond_price <- function(y, coupon, maturity, m) {
-  i <- y / m; n <- maturity * m
-  # seit 1.6.5 ueber L = log1p(i) wie .bond_dur: Abzinsung exp(-n L), Rentenbarwert -expm1(-n L) / i
-  # (bei i = 0: n), ohne Ausloeschung bei sehr kleinen Renditen (bis 1.6.4 (1 + i)^(-n) und (1 - dis) / i mit
-  # Schwelle 1e-10; relativer Fehler bis 3e-8 bei Renditen um 1e-7 %)
-  L <- log1p(i)
-  dis <- exp(-n * L)
-  ann <- -expm1(-n * L) / i
-  ann[!is.na(i) & i == 0] <- n
-  coupon / m * ann + dis
-}
-
-#' Modifizierte Duration und Konvexitaet der Par-Anleihe (Kupon = Rendite), geschlossen
-#'
-#' Seit 1.6.4 statt zentraler Differenzen der Kurse (h = 1e-4; relativer Fehler bis 2e-6
-#' bei 30 Jahren). Mit i = y / m, n = maturity * m, L = log1p(i): Duration D = -expm1(-n L) / (i m) (bei i = 0 die
-#' Laufzeit); Konvexitaet C = 2 (a - n v^(n + 1)) / (i m^2) mit a = -expm1(-n L) / i, v^(n + 1) = exp(-(n + 1) L), fuer
-#' |i| (n + 1) < 0.05 (Ausloeschung) ueber die Reihe 2 / m^2 * sum_k (-1)^(k + 1) n choose(n + k, k) k / (k + 1) i^(k - 1)
-#' (16 Glieder). NA und NaN ergeben NA. Gleiche Rechenfolge in Python und Julia.
-#' @keywords internal
-#' @noRd
-.bond_dur <- function(i, n, maturity, m) {
-  du <- -expm1(-n * log1p(i)) / (i * m)
-  du[!is.na(i) & i == 0] <- maturity
-  du[is.na(i)] <- NA_real_   # NA und NaN: NA (immer double, auch wenn alle Renditen fehlen)
-  du
-}
-.bond_cvx <- function(i, n, m) {
-  L <- log1p(i)
-  cv <- 2 * (-expm1(-n * L) / i - n * exp(-(n + 1) * L)) / (i * (m * m))
-  sm <- !is.na(i) & abs(i) * (n + 1) < 0.05
-  if (any(sm)) {
-    is <- i[sm]
-    t <- rep(n * (n + 1) / 2, length(is)); s <- t
-    for (k in 1:15) {
-      t <- t * (-is) * (n + k + 1) * (k + 1) / (k * (k + 2))
-      s <- s + t
-    }
-    cv[sm] <- 2 * s / (m * m)
-  }
-  cv[is.na(i)] <- NA
-  cv
-}
-
 #' Anleihe-Index aus Renditen (konstante Laufzeit)
 #'
 #' Bildet einen Total-Return-Index einer Staatsanleihe mit konstanter
 #' Restlaufzeit aus einer Renditereihe. An jedem Tag wird eine neue
 #' Par-Anleihe (Kupon = Rendite des Vortags) gekauft und am Folgetag zur neuen
 #' Rendite bewertet:
-#' \deqn{r_t = P(y_t; c = y_{t-1}, M) - 1 + y_{t-1}\,\Delta t}
-#' mit \eqn{\Delta t} = Kalendertage seit der Vorzeile / 365.25.
+#' \deqn{r_t = P(y_t; c = y_{t-1}, M) - 1 + (1 + y_{t-1}/m)^{m\,\Delta t} - 1}
+#' mit \eqn{m} = \code{coupon_frequency} und \eqn{\Delta t} = Kalendertage seit der Vorzeile / 365.25
+#' (seit 1.7.0 Kupon geometrisch: bei unveraenderter Rendite waechst der Index mit der
+#' effektiven Rendite der Anleihe, unabhaengig von der Zeilendichte; bis 1.6.6 linear
+#' \eqn{y_{t-1}\,\Delta t}).
 #' Mit \code{method = "duration"} wird die Kursaenderung ueber modifizierte
 #' Duration und Konvexitaet angenaehert,
 #' \eqn{-D\,\Delta y + \tfrac12 C\,\Delta y^2} (wie bei Swinkels 2019).
@@ -181,39 +149,36 @@
 index_bond <- function(data, yield, maturity = 10, coupon_frequency = 1, method = c("exact", "duration"),
                                    start = 100) {
   fn <- "index_bond"
+  # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+  s <- .sl_sort_rows(data, fn)
+  if (!is.null(s$o)) return(.sl_zurueck(index_bond(s$data, yield, maturity, coupon_frequency, method, start), s$o))
   .idx_data(data, fn)
   if (missing(yield)) chk_stop("fehlt", fn, "yield")
   .idx_rate(yield, data, fn, "yield")
   chk_num1(maturity, fn, "maturity", lo = 0, lo_open = TRUE)
   chk_num1(coupon_frequency, fn, "coupon_frequency", lo = 0, lo_open = TRUE)
   chk_num1(start, fn, "start", lo = 0, lo_open = TRUE)
-  method <- match.arg(method)
-  .step_start_warn(yield, data, fn, "yield")
-  y <- .resolve_series(yield, data, "yield") / 100
-  m <- coupon_frequency
-  # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ergaben Inf/NaN bzw. Indexwerte mit
-  # wechselndem Vorzeichen; Werte zwischen -100 % * coupon_frequency und 0 bleiben erlaubt
-  if (any(y / m <= -1, na.rm = TRUE)) chk_stop("ut1.rendite", fn)
-  d <- .to_date(data$date, "data$date"); n <- length(y)
-  dt <- c(0, diff(as.numeric(d))) / 365.25
-  y0 <- c(y[1], y[-n]); c0 <- y0
-  nm <- maturity * m
-  if (method == "exact") {
-    price <- .bond_price(y, c0, maturity, m)
-  } else {
-    # seit 1.6.4 Duration und Konvexitaet der Par-Anleihe geschlossen (bis dahin
-    # zentrale Differenzen mit h = 1e-4, geteilt durch den Kurs)
-    i0 <- y0 / m
-    dur <- .bond_dur(i0, nm, maturity, m)
-    cvx <- .bond_cvx(i0, nm, m)
-    dy <- y - y0
-    price <- 1 - dur * dy + 0.5 * cvx * dy^2
-  }
-  r <- price - 1 + c0 * dt
-  r[1] <- 0
-  out <- start * cumprod(1 + r)
-  attr(out, "duration") <- .bond_dur(y / m, nm, maturity, m)   # seit 1.6.4 geschlossen
-  attr(out, "convexity") <- .bond_cvx(y / m, nm, m)              # seit 1.6.5: Konvexitaet je Tag
+  method <- .sl_arg(method, "index_bond")
+  # seit 1.6.7 Lueckenregel: Rendite vor ihrem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung), in
+  # Luecken der Vorwert (Spalte und Tabelle gleich); Index ab der ersten Zeile mit Rendite
+  .step_start_warn(yield, data, fn, "yield", vorher = FALSE)
+  y <- .resolve_series(yield, data, "yield", vorher = FALSE)
+  d <- .to_date(data$date, "data$date")
+  k0 <- which(!is.na(y))[1L]; n <- length(y)
+  dur <- cvx <- rep(NA_real_, n)
+  # seit 1.6.7 im Kern (sl_idx_bond, core/slc_idx.cpp): Kurs exakt bzw. ueber Duration und Konvexitaet (seit 1.6.4
+  # geschlossen), Kupon, Index, Duration und Konvexitaet je Tag
+  out <- .idx_ab(n, k0, function(z0) {
+    z <- .Call(C_sl_idx_bond, as.double(y[z0]), as.numeric(d[z0]), as.double(maturity), as.double(coupon_frequency),
+               method == "exact", as.double(start))
+    # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ergaben Inf/NaN bzw. Indexwerte mit
+    # wechselndem Vorzeichen; Werte zwischen -100 % * coupon_frequency und 0 bleiben erlaubt
+    if (z$bad > 0) chk_stop("ut1.rendite", fn)
+    dur[z0] <<- z$duration; cvx[z0] <<- z$convexity
+    z$index
+  })
+  attr(out, "duration") <- dur
+  attr(out, "convexity") <- cvx   # seit 1.6.5: Konvexitaet je Tag
   out
 }
 
@@ -251,25 +216,33 @@ index_bond <- function(data, yield, maturity = 10, coupon_frequency = 1, method 
 #' @export
 index_money_market <- function(data, rate, spread = 0, basis = 360, start = 100) {
   fn <- "index_money_market"
+  # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+  s <- .sl_sort_rows(data, fn)
+  if (!is.null(s$o)) return(.sl_zurueck(index_money_market(s$data, rate, spread, basis, start), s$o))
   .idx_data(data, fn)
   if (missing(rate)) chk_stop("fehlt", fn, "rate")
   .idx_rate(rate, data, fn, "rate")
   chk_num1(spread, fn, "spread")
   chk_num1(basis, fn, "basis", lo = 0, lo_open = TRUE)
   chk_num1(start, fn, "start", lo = 0, lo_open = TRUE)
-  .step_start_warn(rate, data, fn, "rate")
-  i <- .resolve_series(rate, data, "rate")
-  d <- .to_date(data$date, "data$date"); n <- length(i)
+  # seit 1.6.7 Lueckenregel: Zins vor seinem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung); Index ab
+  # der ersten Zeile mit Zins (davor NA)
+  .step_start_warn(rate, data, fn, "rate", vorher = FALSE)
+  i <- .resolve_series(rate, data, "rate", vorher = FALSE)
+  d <- .to_date(data$date, "data$date")
   # seit 1.6.5: Zinsreihe ohne Luecken (als Spalte bis 1.6.4 still mit dem
   # Vorwert gefuellt, als Vektor NA bis zum Ende), Tagesfaktor > 0 (bis 1.6.4 negativer Index)
   raw <- if (is.character(rate) && length(rate) == 1L && rate %in% names(data)) data[[rate]] else i
-  k <- which(is.na(raw))
+  k0 <- which(!is.na(i))[1L]
+  k <- which(is.na(raw) & seq_along(raw) >= (if (is.na(k0)) 1L else k0))
   if (length(k)) chk_stop("a.mm_luecke", fn, "rate", format(d[k[1L]]))
-  days <- c(0, diff(as.numeric(d)))
-  r <- c(0, (i[-n] - spread) / 100 * days[-1] / basis)
-  k <- which(!(1 + r > 0))
-  if (length(k)) chk_stop("a.mm_faktor", fn, format(d[k[1L]]))
-  start * cumprod(1 + r)
+  # seit 1.6.7 im Kern (sl_idx_money_market, core/slc_idx.cpp)
+  .idx_ab(length(i), k0, function(z0) {
+    z <- .Call(C_sl_idx_money_market, as.double(i[z0]), as.numeric(d[z0]), as.double(spread), as.double(basis),
+               as.double(start))
+    if (z$bad > 0) chk_stop("a.mm_faktor", fn, format(d[z0][z$bad]))
+    z$index
+  })
 }
 
 #' Waehrungsgesicherte Reihe
@@ -306,6 +279,9 @@ index_money_market <- function(data, rate, spread = 0, basis = 360, start = 100)
 #' @export
 index_currency_hedged <- function(data, local, domestic_rate, foreign_rate, cost = 0, basis = 360, start = NULL) {
   fn <- "index_currency_hedged"
+  # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+  s <- .sl_sort_rows(data, fn)
+  if (!is.null(s$o)) return(.sl_zurueck(index_currency_hedged(s$data, local, domestic_rate, foreign_rate, cost, basis, start), s$o))
   .idx_data(data, fn)
   if (missing(local)) chk_stop("fehlt", fn, "local")
   if (missing(domestic_rate)) chk_stop("fehlt", fn, "domestic_rate")
@@ -327,13 +303,20 @@ index_currency_hedged <- function(data, local, domestic_rate, foreign_rate, cost
   chk_num1(basis, fn, "basis", lo = 0, lo_open = TRUE)
   chk_num1(start, fn, "start", lo = 0, lo_open = TRUE, null_ok = TRUE)
   x <- if (is.character(local)) as.numeric(data[[local]]) else as.numeric(local)
-  x <- .fill_na(x, "locf")
+  x <- .fill_na(x, "locf", keep_leading = TRUE)   # seit 1.6.7 ohne Rueckwaertsfuellen
   # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
   bad <- which(!is.na(x) & (is.infinite(x) | x <= 0))
   if (length(bad)) chk_stop("a.werte_positiv", fn, "local", bad[1])
-  .step_start_warn(domestic_rate, data, fn, "domestic_rate"); .step_start_warn(foreign_rate, data, fn, "foreign_rate")
-  id <- .resolve_series(domestic_rate, data, "domestic_rate"); ifr <- .resolve_series(foreign_rate, data, "foreign_rate")
-  d <- .to_date(data$date, "data$date"); n <- length(x); days <- c(0, diff(as.numeric(d)))
-  r <- c(0, x[-1] / x[-n] - 1 + (id[-n] - ifr[-n]) / 100 * days[-1] / basis - cost / 100 * days[-1] / 365)
-  (start %||% x[1]) * cumprod(1 + r)
+  # seit 1.6.7 Lueckenregel: Zinsen vor ihrem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung); Reihe
+  # ab der ersten Zeile mit Kurs und beiden Zinsen (davor NA)
+  .step_start_warn(domestic_rate, data, fn, "domestic_rate", vorher = FALSE)
+  .step_start_warn(foreign_rate, data, fn, "foreign_rate", vorher = FALSE)
+  id <- .resolve_series(domestic_rate, data, "domestic_rate", vorher = FALSE)
+  ifr <- .resolve_series(foreign_rate, data, "foreign_rate", vorher = FALSE)
+  d <- .to_date(data$date, "data$date")
+  k0 <- which(!is.na(x) & !is.na(id) & !is.na(ifr))[1L]
+  # seit 1.6.7 im Kern (sl_idx_hedged, core/slc_idx.cpp); start NULL = erster Kurs
+  .idx_ab(length(x), k0, function(z0)
+    .Call(C_sl_idx_hedged, as.double(x[z0]), as.double(id[z0]), as.double(ifr[z0]), as.numeric(d[z0]), as.double(cost),
+          as.double(basis), if (is.null(start)) NULL else as.double(start)))
 }

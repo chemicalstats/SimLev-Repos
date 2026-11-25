@@ -19,7 +19,7 @@ Wie \code{\link{indicator_ma}}: Vektor mit 0 und 1 (\code{NA} im Anlauf und in L
 einer Spalte je Kursspalte und Attribut \code{filled}.
 }
 \details{
-Ehlers (2001), Einzelheiten nach TA-Lib \code{HT_TRENDMODE} (Formelblatt §1.13). Der Hilbert-Kern (wie
+Ehlers (2001), Einzelheiten nach TA-Lib \code{HT_TRENDMODE}. Der Hilbert-Kern (wie
 \code{\link{indicator_adaptive_ma}} mit \code{method = "mama"}) misst die Zykluslänge; die Phase der dominanten
 Schwingung kommt aus der Fourier-Summe über eine Zykluslänge des geglätteten Kurses, daraus \eqn{Sine} und
 \eqn{LeadSine} (45° voraus). Trend ist 0 nach einem Kreuzen der beiden Linien für eine halbe Zykluslänge und während
@@ -31,7 +31,7 @@ Vorlauf; die Werte stimmen nach dem Abklingen überein.
 % indikatoren.tsv: Beginn indicator_trend_mode
 \tabular{ll}{
   \strong{Methode} \tab \strong{Quelle} \cr
-  "hilbert" \tab Ehlers 2001 (Formelblatt §1.13) \cr
+  "hilbert" \tab Ehlers 2001 \cr
 }
 % indikatoren.tsv: Ende indicator_trend_mode
 

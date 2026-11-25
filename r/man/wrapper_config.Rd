@@ -37,6 +37,9 @@ wrapper_config(strategy, rebalance = NULL, costs = funds_costs(),
     Objekt aus \code{\link{funds_costs}}: Verwaltungsgebühr \code{fee} in Prozent p. a.
     und Performancegebühr \code{performance_fee} in Prozent (Rechnung siehe
     \code{\link{wrapper_nav}}). Standard: \code{funds_costs()} (0,95 \% p. a., 5 \%).
+    Die Standardwerte entsprechen den Gebühren eines wikifolio-Zertifikats: Zertifikategebühr 0,95 \% p.
+    a. und eine Performancegebühr auf neue Höchststände (dort 5 bis 30 \%, hier das untere Ende). Für
+    Fonds ohne Performancegebühr \code{funds_costs(performance_fee = 0)} angeben.
   }
   \item{order_fee}{
     Ordergebühr der inneren Käufe und Verkäufe (beim Start und beim Umschichten), im
@@ -91,7 +94,7 @@ w <- wrapper_config(create_strategy(Welt = asset_config("etf", share = 0.7),
                     costs = funds_costs(fee = 0.95, performance_fee = 10))
 w
 s <- create_strategy(Zertifikat = asset_config("certificate", spread = 0.5, wrapper = w))
-r <- simulation(d, s, tax = tax_profile(church_tax = 8), liquidate = TRUE)
+r <- simulation(d, s, start_value = 100000, tax = tax_profile(church_tax = 8), liquidate = TRUE)
 r$tax_report$total_taxes_paid
 }
 \seealso{

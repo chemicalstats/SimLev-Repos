@@ -7,7 +7,7 @@ module WithdrawalCore
 import ..SimLev
 using ..SimLev: CAbi, LIBSLC
 
-export wd_simulate, wd_metrics, wd_pwr, wd_annual_prod, wd_tariff_compact
+export wd_simulate, wd_metrics, wd_pwr, wd_annual_prod, wd_tariff_compact, wd_lots, wd_tariff_check
 
 # Eingaben der Kerne: alle nur gelesen (const in core/simlev_cabi.cpp); seit 1.6.3 eine Matrix{Float64} ohne Kopie
 # (bis 1.6.2 je Aufruf kopiert, bei 10 000 x 480 Pfaden rund 150 MB je withdrawal_simulation)
@@ -150,6 +150,40 @@ function wd_tariff_compact(M::Matrix{Float64}, ny)
     out = Matrix{Float64}(undef, nk, size(M, 1) + 1)
     CAbi.check(ccall((:simlev_c_wd_tariff_compact, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Ptr{Float64}),
                      M, N, Int(ny), nk, out))
+    return out
+end
+
+"""Lots für den Start der Entnahme (seit 1.7.0; `core/withdrawal_core_impl.h`, `wd_lots`; R `C_wd_lots`):
+`(held, n, basis, vp, group)`; mit `only_held` nur `held` (die übrigen `nothing`)."""
+function wd_lots(nl::Vector{Int32}, units::Vector{Float64}, price::Vector{Float64}, vp::Vector{Float64},
+                 wv::Vector{Float64}, sv, tol; only_held::Bool = false)
+    na = length(nl)
+    nt = sum(Int64[max(Int64(k), 0) for k in nl]; init = 0)
+    held = zeros(UInt8, na)
+    m = Ref{Int64}(0)
+    if only_held
+        CAbi.check(ccall((:simlev_c_wd_lots, LIBSLC), Cint, (Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
+                         Ptr{Float64}, Float64, Float64, Ptr{UInt8}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32},
+                         Ref{Int64}), nl, na, units, price, vp, wv, Float64(sv), Float64(tol), held, C_NULL, C_NULL, C_NULL,
+                         C_NULL, m))
+        return held .!= 0, nothing, nothing, nothing, nothing
+    end
+    n = Vector{Float64}(undef, nt + 1); b = similar(n); v = similar(n); g = Vector{Int32}(undef, nt + 1)
+    CAbi.check(ccall((:simlev_c_wd_lots, LIBSLC), Cint, (Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
+                     Ptr{Float64}, Float64, Float64, Ptr{UInt8}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32},
+                     Ref{Int64}), nl, na, units, price, vp, wv, Float64(sv), Float64(tol), held, n, b, v, g, m))
+    k = Int(m[])
+    return held .!= 0, n[1:k], b[1:k], v[1:k], Int.(g[1:k])
+end
+
+"""Zugang zum Tarifkern (seit 1.7.0; R `.wd_tariff_check`): mode 1 ESt, 2 Soli, 4 x nach § 32a, 5 Grenzsteuersatz je
+Wert; 6 Beispielwerte (Matrix n x 4: ESt, Soli, Durchschnitt, Grenzsatz); 3 Jahresabschluss (x n x 5, Ergebnis n x 25)."""
+function wd_tariff_check(par::Vector{Float64}, x, mode::Integer)
+    xm = x isa AbstractMatrix ? Matrix{Float64}(x) : Float64[Float64(z) for z in (x isa Number ? [x] : x)]
+    n = mode == 3 ? size(xm, 1) : length(xm)
+    out = mode == 3 ? Matrix{Float64}(undef, n, 25) : mode == 6 ? Matrix{Float64}(undef, n, 4) : Vector{Float64}(undef, n)
+    CAbi.check(ccall((:simlev_c_wd_tariff_check, LIBSLC), Cint, (Ptr{Float64}, Int64, Ptr{Float64}, Int64, Int64,
+                     Ptr{Float64}), par, length(par), xm, n, Int64(mode), out))
     return out
 end
 

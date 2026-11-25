@@ -6,8 +6,9 @@ from typing import Any
 import numpy as np
 
 from ._r.rlist import RList, _PrintFormat
-from ._r.rformat import r_round, r_sprintf
-from ._r.rnum import NA_REAL, r_sum
+from ._r.rformat import r_sprintf
+from ._r.rnum import NA_REAL
+from ._sim_base import _eng_rv
 from ._util import _n_tage, _na
 from ._pruefen import chk_msg   # seit 1.6.5
 
@@ -77,9 +78,10 @@ class SimLevResult(RList, _PrintFormat):
         out.append("  Risiko (zeitgewichtet, ohne Einzahlungseffekte)" if ext else "  Risiko")
         out.append(_RULE)
         out.append(r_sprintf("  Max. Drawdown:    %.2f%%", s["max_drawdown"] * 100))
-        out.append(r_sprintf("  Mittl. Drawdown:  %.2f%%", s["average_drawdown"] * 100))
+        # seit 1.6.7 "je Tag" und "unter dem Hoch" (result_analysis: Mittel je Phase, längste Phase Hoch bis Hoch)
+        out.append(r_sprintf("  Mittl. DD je Tag: %.2f%%", s["average_drawdown"] * 100))
         out.append(r_sprintf("  Ulcer Index:      %.4f", s["ulcer_index"]))
-        out.append("  Längster DD:      %s" % _n_tage(s["longest_drawdown"]))
+        out.append("  Längster DD:      %s unter dem Hoch" % _n_tage(s["longest_drawdown"]))
         out.append("  Mittl. Erholung:  %s" % ("–" if _na(s["avg_recovery_time"]) else
                                               _n_tage(r_sprintf("%.0f", s["avg_recovery_time"]))))
         out.append("")
@@ -109,7 +111,8 @@ class SimLevResult(RList, _PrintFormat):
         out.append("  Wölbung:          %s" % num3(s["kurtosis"], "kurtosis"))
         out.append("")
         tr = self.get("tax_report")
-        if tr is not None and tr["total_taxes_paid"] > 0:
+        # seit 1.6.7 sobald mit tax_profile() gerechnet wurde (open_lots vorhanden), auch bei 0 EUR
+        if tr is not None and (self.get("open_lots") is not None or tr["total_taxes_paid"] > 0):
             out += ["  Steuern", _RULE]
             out.append(r_sprintf("  Gezahlte Steuern: %.2f EUR", tr["total_taxes_paid"]))
             out.append(r_sprintf("  Verlustvortrag:   %.2f EUR (§ 20) / %.2f EUR (§ 23)",
@@ -175,7 +178,7 @@ class SimLevSummary(RList, _PrintFormat):
         rows = [("Sharpe", fmt(s["sharpe"])), ("Sortino", fmt(s["sortino"])), ("Calmar", fmt(s["calmar"])),
                 ("Omega", fmt(s["omega"])), ("Gain/Pain", fmt(s["gain_to_pain"])), ("Serenity", fmt(s["serenity"])),
                 ("Martin", fmt(s["martin_ratio"])), ("Max. DD", fmt(s["max_drawdown"], True)),
-                ("Mittl. DD", fmt(s["average_drawdown"], True)), ("Ulcer", fmt(s["ulcer_index"])),
+                ("Mittl. DD/Tag", fmt(s["average_drawdown"], True)), ("Ulcer", fmt(s["ulcer_index"])),
                 ("Längster DD", "%d d" % s["longest_drawdown"]),
                 ("Mittl. Erholung", "–" if _na(s["avg_recovery_time"]) else
                  r_sprintf("%.0f d", s["avg_recovery_time"]))]
@@ -185,6 +188,9 @@ class SimLevSummary(RList, _PrintFormat):
             out.append("  (Drawdowns zeitgewichtet; Calmar, Serenity, Martin mit TTWROR)")
         if n_days < 365:   # seit 1.6.5
             out.append("  " + chk_msg("e.kurz_jahr", _n_tage(n_days)))
+        tr = x.get("tax_report")   # seit 1.6.7: gezahlte Steuern, sobald mit tax_profile() gerechnet wurde
+        if tr is not None and (x.get("tax_profile") is True or tr["total_taxes_paid"] > 0):
+            out.append(r_sprintf("  %s %.2f EUR", "Gezahlte Steuern".ljust(16), tr["total_taxes_paid"]))
         out.append("")
         out.append(_LINE)
         return "\n".join(out)
@@ -199,21 +205,25 @@ def summary(object: SimLevResult) -> SimLevSummary:
     invested = object.get("invested")
     twr = object.get("twr_index")
     res = SimLevSummary()
+    # Kennzahlen im Kern (seit 1.6.7, research_vec op 64 Art 1): Jahre, Startkapital (eingezahlt am Starttag ohne die
+    # Sparraten des Starttags), Gesamtrendite (seit 1.6.5 (M4) Bezug start_value plus Rate des Starttags: Kaufkosten
+    # am Starttag zählen) und Rendite auf das Eingezahlte
+    inv = invested is not None
+    flows1 = [float(r["flows"][0]) for r in object["report"].values()] if inv else []
+    w0, we = float(worth[0]), float(worth[-1])
+    tw = float(twr[-1]) if ext else NA_REAL
+    iv = float(invested[-1]) if inv else w0
+    z = _eng_rv(1, flows1 + [w0, we, tw, float(invested[0]) if inv else NA_REAL, iv],
+                [len(flows1), n_days, 1.0 if ext else 0.0, 1.0 if inv else 0.0], 4)
     res["n_days"] = n_days
-    res["n_years"] = r_round(n_days / 365.25, 2)
-    res["start_value"] = float(worth[0])
-    if invested is not None:
-        flows1 = [float(r["flows"][0]) for r in object["report"].values()]
-        res["start_capital"] = float(invested[0]) - r_sum(flows1, na_rm=True)
-    else:
-        res["start_capital"] = NA_REAL
-    res["end_value"] = float(worth[-1])
-    # seit 1.6.5 (M4): Bezug start_value plus Rate des Starttags (Kaufkosten am Starttag zählen)
-    res["total_return_twr"] = (float(twr[-1]) - 1) if ext else \
-        (float(worth[-1]) / (float(invested[0]) if invested is not None else float(worth[0]))) - 1
+    res["n_years"] = float(z[0])
+    res["start_value"] = w0
+    res["start_capital"] = float(z[1])
+    res["end_value"] = we
+    res["total_return_twr"] = float(z[2])
     res["return_on_invested"] = NA_REAL
     res["total_return"] = NA_REAL
-    res["invested"] = float(invested[-1]) if invested is not None else float(worth[0])
+    res["invested"] = iv
     res["cagr"] = object["cagr"]
     res["ttwror"] = object["ttwror"]
     for k in ("sharpe", "sortino", "calmar", "omega", "gain_to_pain", "serenity", "martin_ratio", "max_drawdown",
@@ -221,10 +231,11 @@ def summary(object: SimLevResult) -> SimLevSummary:
         res[k] = s[k]
     res["statistics"] = s
     res["tax_report"] = object.get("tax_report")
+    res["tax_profile"] = object.get("open_lots") is not None   # seit 1.6.7: mit tax_profile() gerechnet
     res["undefined_metrics"] = object.get("undefined_metrics")
     res["external_flows"] = ext
     res["total_return"] = res["total_return_twr"]
-    res["return_on_invested"] = (res["end_value"] - res["invested"]) / res["invested"]
+    res["return_on_invested"] = float(z[3])
     return res
 
 

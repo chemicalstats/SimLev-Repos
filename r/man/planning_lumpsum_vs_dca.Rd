@@ -12,7 +12,8 @@ planning_lumpsum_vs_dca(
   horizon = 10,
   step = 1,
   sim_args = list(),
-  cores = "auto"
+  cores = "auto",
+  cash_rate = 0
 )
 }
 \arguments{
@@ -56,13 +57,20 @@ einem Prozess; unter Windows immer einer). Ausgaben, Meldungen, Warnungen und Fe
 erscheinen dabei wie mit \code{cores = 1}, in Einheitenreihenfolge.
 Eine feste Zahl ist seit 1.6.5 der Hoechstwert der automatischen Wahl: SimLev misst und plant wie mit
 \code{"auto"}, nimmt aber hoechstens so viele Prozesse (bis 1.6.4 immer so viele Prozesse ohne Messung);
-unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der Prozessoren:
+unter Windows rechnet eine feste Zahl wie bis 1.6.3 ueber einen PSOCK-Cluster; hoechstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten):
 mehr wird mit einem Hinweis begrenzt.
 In Julia erscheinen Ausgaben, die eigene Funktionen (etwa
 \code{metrics}) direkt mit \code{println} schreiben, bei mehreren Aufgaben in der Reihenfolge, in
 der die Einheiten fertig werden (in R und Python in Einheitenreihenfolge).
 Das Ergebnis haengt nicht von cores ab.
 Je paralleler Einheit rechnen die Kerne mit hoechstens Zahl der Prozessoren / Prozesse Threads (mindestens 1).}
+
+\item{cash_rate}{Zins auf den noch nicht gezahlten Betrag des Sparplans in Prozent p. a. (seit
+1.7.0; Prozent-Konvention wie in \code{simulation()}, Standard 0 = kein Zins).
+Der noch nicht angelegte Betrag waechst je Kalendertag mit (1 +
+cash_rate/100)^(1/365,25); die Zinsen werden mit der letzten Rate angelegt
+(danach ist alles angelegt wie bei der Einmalanlage), ohne Steuer. Zins auf
+Geld im Depot beider Laeufe: \code{sim_args = list(cash_rate = ...)}.}
 }
 \value{
 data.frame der Klasse \code{SimLevLumpSum} mit einer Zeile je
@@ -75,6 +83,8 @@ oben). Attribut
 der Einmalanlage), \code{mean_advantage}, \code{median_advantage},
 \code{mlsa} (mittlerer Vorsprung bei Gewinn) und \code{mlsd} (mittlerer
 Rueckstand bei Verlust), alle als Anteil; Attribut \code{settings}.
+
+Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne Warnung).
 }
 \description{
 Vergleicht fuer rollierende Starttermine (jeweils am Monatsersten) die
@@ -103,10 +113,22 @@ Welche Variante verwendet wurde, steht je Start in der Spalte
 Anteilswert aus \code{\link[=wrapper_nav]{wrapper_nav()}} im Fenster der Einmalanlage,
 wie ihn \code{simulation()} rechnet.
 
-Als Starttermine dienen nur Monatserste, die als Zeile in \code{data}
-vorkommen (bei Handelstagsdaten entfallen Monate, deren Erster kein
-Handelstag ist), und nur solche, nach denen noch \code{horizon} Jahre
-Daten folgen.
+Mit \code{sim_args = list(liquidate = TRUE)} ohne Steuern, Ordergebuehr und
+Spread kostet die Liquidation nichts; ihr Tag zaehlt dann nicht zur Pruefung der
+Stueckzahlen, und das DCA-Depot wird exakt fortgeschrieben (seit 1.7.0; bis
+1.6.6 stets die Naeherung).
+
+Mit \code{liquidate = TRUE} und Kosten (Naeherung) liquidiert seit 1.7.0 nur die Einmalanlage am
+Horizont; der Sparplan-Lauf liquidiert nicht schon am Ende der Einstiegsphase (bis 1.6.6 zaehlten
+die Kosten der Liquidation fuer das DCA-Depot doppelt, einmal dort und einmal im Index der
+Einmalanlage).
+
+Als Starttermine dienen alle Monatserste des Kalenders ab dem ersten Datentag,
+nach denen noch \code{horizon} Jahre Daten folgen (seit 1.7.0; bis 1.6.6 nur
+Monatserste, die als Zeile in \code{data} vorkommen, auf Handelstagsdaten also
+nie im Januar oder Mai). Beide Laeufe beginnen am ersten Handelstag ab dem
+Ersten (Zeile mit einem Kurs der Strategie, im selben Monat); die Spalte
+\code{start} nennt den Monatsersten.
 }
 \examples{
 set.seed(1); n <- 6 * 365

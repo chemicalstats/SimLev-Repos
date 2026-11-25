@@ -24,6 +24,9 @@
                  ".sim_engine_signal", ".sim_evaluate", ".sim_risk_free", ".sim_result",
                  ".tax_rates")
 
+# Schwelle der Gewichtssumme (seit 1.6.7 eine Konstante fuer simulation() und summary(strategy)): |Summe - 1| <= 1e-6
+.SL_ANTEIL_TOL <- 1e-6
+
 #' Aufruf von simulation() in Bedingungen aus den Phasen wiederherstellen
 #'
 #' Zweck: Fehler und Warnungen, deren Aufruf eine Phasenfunktion ist, mit dem Aufruf von simulation()
@@ -136,75 +139,28 @@
 #' @noRd
 .tax_rates <- function(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli, soli_rate, who,
                        details = FALSE, tariff_on = FALSE) {
-  tax_rate <- rate; marginal_tax_rate <- marginal_rate; soli_rate_income_tax <- soli_rate
-  use_guenstigerpruefung <- guenstigerpruefung; include_soli_on_income_tax <- include_soli
-  # Kirchensteuer (§ 32d Abs. 1 EStG): ESt = 25 % / (1 + 0,25 k), dazu Soli 5,5 % und KiSt k
-  if (!is.null(church_tax) && church_tax > 0) {
-    k <- church_tax / 100
-    tax_rate <- 100 * 0.25 / (1 + 0.25 * k) * (1 + 0.055 + k)
+  # seit 1.6.7 im Kern (research_vec op 36): Kirchensteuer (§ 32d Abs. 1 EStG: ESt = 25 % / (1 + 0,25 k), dazu Soli
+  # 5,5 % und KiSt k; die KiSt auf die ESt mit church_tax Prozent, ihr Sonderausgabenabzug wird bei der ESt nicht
+  # abgebildet), Prozent-Konvention (Prozent -> Anteil) und Guenstigerpruefung (§ 32d Abs. 6 EStG: persoenlicher Satz
+  # einschliesslich Soli und KiSt gegen den Abgeltungsteuersatz; im Tarifweg erst im Jahresabschluss). Fall: 0 keine
+  # Pruefung, 1 ohne Grenzsteuersatz, 2 persoenlicher Satz guenstiger, 3 Abgeltungsteuer bleibt.
+  o <- .research_vec(36L, numeric(0), c(rate, if (is.null(church_tax)) NaN else church_tax, isTRUE(guenstigerpruefung),
+                                        if (is.null(marginal_rate)) NaN else marginal_rate, isTRUE(include_soli), soli_rate,
+                                        isTRUE(tariff_on)), 8L)
+  tax_rate <- o[1]; effective_tax_rate <- o[4]
+  if (o[8] == 1) {
+    warning(chk_msg("m.tax_rates_2", who, round(tax_rate * 100, 2)), call. = FALSE)
+  } else if (o[8] == 2 && details) {
+    cat(sprintf(
+      "\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung aktiv \u2550\u2550\u2550\n  Pers\u00f6nlicher Steuersatz: %.2f%%\n  Effektiver Steuersatz: %.2f%% (statt %.2f%% Abgeltungsteuer)\n  Ersparnis: %.2f Prozentpunkte\n\n",
+      o[2] * 100, effective_tax_rate * 100, tax_rate * 100, (tax_rate - effective_tax_rate) * 100))
+  } else if (o[8] == 3 && details) {
+    cat(sprintf(
+      "\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung gepr\u00fcft \u2550\u2550\u2550\n  Pers\u00f6nlicher Steuersatz: %.2f%%\n  Abgeltungsteuer: %.2f%% \u2192 bleibt g\u00fcnstiger\n\n",
+      o[7] * 100, tax_rate * 100))
   }
-  # Kirchensteuer auf die Einkommensteuer (§ 23 mit marginal_tax_rate, persoenlicher Satz der
-  # Guenstigerpruefung): church_tax Prozent der ESt; der Sonderausgabenabzug der KiSt (§ 10 Abs. 1
-  # Nr. 4 EStG) wird bei der ESt nicht abgebildet. Die Abgeltungsteuer-Formel oben bleibt unveraendert.
-  church_k <- if (!is.null(church_tax) && church_tax > 0) church_tax / 100 else 0
-  # PROZENT-KONVENTION: prozentuale Nutzerangaben -> intern dezimal (/100)
-  tax_rate <- tax_rate / 100
-  if (!is.null(marginal_tax_rate)) marginal_tax_rate <- marginal_tax_rate / 100
-  soli_rate_income_tax <- soli_rate_income_tax / 100
-  # ══════════════════════════════════════════════════════════════════════════
-  # I3: GÜNSTIGERPRÜFUNG - Effektiven Steuersatz berechnen
-  # ══════════════════════════════════════════════════════════════════════════
-  # 
-  # Die Günstigerprüfung (§ 32d Abs. 6 EStG) erlaubt es Steuerpflichtigen mit
-  # niedrigem Einkommen, ihre Kapitalerträge zum persönlichen Steuersatz zu
-  # versteuern statt zur Abgeltungsteuer (25%).
-  #
-  # Voraussetzung: Die Belastung mit dem persoenlichen Satz einschliesslich Soli und KiSt
-  # muss niedriger sein als die Abgeltungsteuer einschliesslich Zuschlagsteuern.
-  # 
-  # Berechnung des effektiven Steuersatzes:
-  # - Bei Günstigerprüfung: marginal_tax_rate * (1 + Soli-Satz + KiSt-Satz), wenn kleiner als tax_rate
-  # - Ohne Günstigerprüfung: tax_rate / 100, Standard 0.26375 (25% + 5.5% Soli)
-  # ══════════════════════════════════════════════════════════════════════════
-
-  effective_tax_rate <- tax_rate  # Default: 26.375%
-
-  # Tarifweg: unterjaehrig Abgeltungsteuer wie bei einer Bank (auch in der Verkaufsschaetzung),
-  # Guenstigerpruefung im Jahresabschluss (Tagesengine, Tarifkern core/tariff_core_impl.h)
-  if (use_guenstigerpruefung && !tariff_on) {
-    if (is.null(marginal_tax_rate)) {
-      warning(chk_msg("m.tax_rates_2", who, round(tax_rate * 100, 2)), call. = FALSE)
-    } else if ((personal_rate <- marginal_tax_rate *
-                ((if (include_soli_on_income_tax) (1 + soli_rate_income_tax) else 1.0) + church_k)) < tax_rate) {
-      # § 32d Abs. 6 Satz 1 EStG: Tarif nur, wenn die Einkommensteuer EINSCHLIESSLICH
-      # Zuschlagsteuern niedriger ist -> Gesamtbelastung persoenlicher Satz x (1 + Soli + KiSt)
-      # gegen den effektiven Abgeltungsteuersatz (tax_rate, bei church_tax nach § 32d Abs. 1)
-      effective_tax_rate <- personal_rate   # ESt + Soli + KiSt
-      
-      if (details) {
-        cat(sprintf(
-          "\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung aktiv \u2550\u2550\u2550\n  Pers\u00f6nlicher Steuersatz: %.2f%%\n  Effektiver Steuersatz: %.2f%% (statt %.2f%% Abgeltungsteuer)\n  Ersparnis: %.2f Prozentpunkte\n\n",
-          marginal_tax_rate * 100, effective_tax_rate * 100, tax_rate * 100,
-          (tax_rate - effective_tax_rate) * 100
-        ))
-      }
-    } else {
-      # Belastung mit persoenlichem Satz nicht niedriger: Abgeltungsteuer bleibt
-      if (details) {
-        cat(sprintf(
-          "\u2550\u2550\u2550 G\u00fcnstigerpr\u00fcfung gepr\u00fcft \u2550\u2550\u2550\n  Pers\u00f6nlicher Steuersatz: %.2f%%\n  Abgeltungsteuer: %.2f%% \u2192 bleibt g\u00fcnstiger\n\n",
-          personal_rate * 100, tax_rate * 100
-        ))
-      }
-    }
-  }
-  # ══════════════════════════════════════════════════════════════════════════
-
-  # Soli-Faktor für ESt-Berechnungen (§ 23, Günstigerprüfung)
-  soli_factor_income <- if (include_soli_on_income_tax) (1 + soli_rate_income_tax) else 1.0
-
-  list(tax_rate = tax_rate, marginal_tax_rate = marginal_tax_rate, soli_rate_income_tax = soli_rate_income_tax,
-       effective_tax_rate = effective_tax_rate, church_k = church_k, soli_factor_income = soli_factor_income)
+  list(tax_rate = tax_rate, marginal_tax_rate = if (is.null(marginal_rate)) NULL else o[2], soli_rate_income_tax = o[3],
+       effective_tax_rate = effective_tax_rate, church_k = o[5], soli_factor_income = o[6])
 }
 
 #' Felder eines Assets der Strategie pruefen (seit 1.6.4)
@@ -223,12 +179,15 @@
     chk_stop("ke.zahl_bereich_prozent", w, "share", chk_range_text(0, 1, lo_open = TRUE))
   chk_num1(a[["share"]], w, "share", lo = 0, hi = 1, lo_open = TRUE)
   chk_num1(a[["spread"]], w, "spread", lo = 0, null_ok = TRUE)
+  if (!is.null(a[["spread"]])) .pruef_spread(a[["spread"]], w)   # seit 1.6.7 Grenze 200, Warnung ueber 20
   chk_num1(a[["partial_exemption"]], w, "partial_exemption", lo = 0, hi = 100, null_ok = TRUE)
   if (!is.null(a[["deliverable"]])) chk_bool1(a[["deliverable"]], w, "deliverable")   # Feld fehlt: Standard FALSE
   st <- a[["start"]]
   if (!is.null(st)) {
+    # seit 1.6.7 nach der Regel von .to_date() wie asset_config(start) (bis 1.6.6 as.Date: Text mit Anhang hinter dem
+    # Tag still angenommen, Datum-Uhrzeit als Tag in UTC)
     d <- if (length(st) == 1L && (inherits(st, c("Date", "POSIXt")) || is.character(st)))
-           tryCatch(as.Date(st), error = function(e) NA) else NA
+           tryCatch(.to_date(st, paste0(w, ": start"), strict = FALSE), error = function(e) NA) else NA
     if (length(d) != 1L || !is.finite(unclass(d))) chk_stop("datum", w, "start")
   }
   chk_name1(a[["signal_buy"]], w, "signal_buy", null_ok = TRUE)
@@ -274,6 +233,7 @@
 
   # --- Eingabepruefung der Daten ---
   filled_attr <- attr(data, "filled")                 # series_align(): gefuellte Werte (Matrix)
+  rollen <- .sl_rollen(data)   # seit 1.6.7: Rollen vor der Umwandlung (Signalspalten mit Rolle "ereignis")
   if (!identical(class(data), "data.frame")) data <- as.data.frame(data, stringsAsFactors = FALSE)  # z. B. tibble
   if (is.null(names(strategy)) || any(is.na(names(strategy)) | names(strategy) == ""))   # seit 1.6.4 auch NA
     stop(chk_msg("a.m_sim_check_inputs_3"))
@@ -338,6 +298,7 @@
   # eindeutig); sonst je Lauf wie bisher mit Meldung bzw. Fehler
   dates_ok <- !is.null(.sim_memo_get("dates", data$date))
   if (!dates_ok && anyNA(data$date)) stop(chk_msg("m.sim_check_inputs_2", which(is.na(data$date))[1]))
+  if (!dates_ok) chk_tage_ab1(data$date, "simulation: date")   # seit 1.6.7 kein Tag vor dem 01.01.0001
   if (!dates_ok && is.unsorted(data$date)) {
     o <- order(data$date)
     data <- data[o, , drop = FALSE]; rownames(data) <- NULL
@@ -375,6 +336,7 @@
     filled_attr <- NULL
   }
   pre_filled <- rep(FALSE, nrow(data))
+  fc <- character(0)
   if (is.matrix(filled_attr) && nrow(filled_attr) == nrow(data) && length(fc <- intersect(names(strategy), colnames(filled_attr)))) {
     real <- !filled_attr[, fc, drop = FALSE] & !is.na(as.matrix(data[fc]))
     pre_filled <- rowSums(real) == 0
@@ -382,6 +344,25 @@
   all_na <- Reduce(`&`, lapply(names(strategy), function(nm) is.na(data[[nm]])))
   if (all_na[1]) stop(chk_msg("a.m_sim_check_inputs_16"))
   pre_filled <- pre_filled | all_na
+  # seit 1.6.7 ohne passendes Attribut filled die Regel auto der Indikatoren (Kern trading_mask, Modus auto, Regel "nur
+  # mit Wert") je Anlage: eine Zeile, an der keine Anlage handelt (bei Daten mit Sonntagszeilen Kurs wie die Vorzeile
+  # oder NA), gilt als aufgefuellter Tag; Hinweis mit der Zahl dieser Tage
+  if (!(is.matrix(filled_attr) && nrow(filled_attr) == nrow(data) && length(fc)) && nrow(data) > 1L &&
+      all(vapply(names(strategy), function(nm) is.numeric(data[[nm]]), NA))) {
+    day <- as.numeric(data$date)
+    handel <- rep(FALSE, nrow(data))
+    for (nm in names(strategy))
+      handel <- handel | .Call(C_ind_mask, as.numeric(data[[nm]]), NULL, day, .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
+    neu <- !handel & !pre_filled
+    if (any(neu)) {
+      pre_filled <- pre_filled | neu
+      message(chk_msg("kal.sim_auto", "simulation", sum(neu)))
+    }
+  }
+  # seit 1.6.7: Tage ohne eigenen Handel je Anlage (Attribut filled der Spalte, NA im Kurs, Tage ohne Handel des
+  # Depots); nur wenn eine Anlage ab ihrem ersten Kurs an einem Handelstag des Depots nicht handelt (sonst NULL wie
+  # bisher). Die Regel auto der Indikatoren gilt nur fuer das Depot (eine Anlage mit konstantem Kurs handelt).
+  nohandel <- .sim_nohandel(data, names(strategy), pre_filled, fc, filled_attr)
   for (nm in names(strategy)) {
     v <- data[[nm]]
     if (!is.numeric(v)) stop(chk_msg("a.m_sim_check_inputs_17", nm))
@@ -401,7 +382,7 @@
     if (length(ok) < length(v)) {
       if (ok[1] > 1L) {                               # spaeter startendes Asset: wie start
         st0 <- strategy[[nm]][["start"]]
-        st_new <- max(data$date[ok[1]], if (is.null(st0)) data$date[1] else as.Date(st0))
+        st_new <- max(data$date[ok[1]], if (is.null(st0)) data$date[1] else .to_date(st0, "start"))
         strategy[[nm]][["start"]] <- st_new
         message(sprintf("Hinweis: '%s' hat erst ab %s Kurse; das Asset wird wie mit start = %s behandelt.",
                         nm, format(data$date[ok[1]]), format(st_new)))
@@ -410,6 +391,36 @@
       if (n_gap > 0) message(sprintf("Hinweis: '%s': %d fehlende Kurse (NA) per LOCF gef\u00fcllt.", nm, n_gap))
       data[[nm]] <- .fill_na(v, "locf")
     }
+  }
+  # seit 1.6.7 Signal- und Ereignisspalten (signal_buy, signal_sell, event_col) wie logische: NA heisst kein Signal
+  # (Hinweis mit Spalte, Zahl und erstem Datum; bis 1.6.6 in Kalendertabellen ein roher Abbruch), 0/1 als TRUE/FALSE
+  # (an aufgefuellten Tagen FALSE, nie fortgeschrieben oder rueckwaerts gefuellt); andere Spalten prueft spaeter
+  # chk_col_signal
+  sig_cols <- unique(c(unlist(lapply(strategy, function(a)
+    if (identical(a[["trading"]], "signal")) c(a[["signal_buy"]], a[["signal_sell"]]))), event_col))
+  for (cc in sig_cols) {
+    if (!(is.character(cc) && length(cc) == 1L && !is.na(cc) && cc %in% names(data))) next
+    v <- data[[cc]]
+    if (!(is.logical(v) || (is.numeric(v) && !is.factor(v) && all(is.na(v) | v == 0 | v == 1)))) next
+    na <- is.na(v)
+    if (any(na)) message(chk_msg("kal.signal_na", "simulation", cc, sum(na), format(data$date[which(na)[1L]])))
+    if (is.numeric(v) || any(na)) {
+      v <- as.logical(v)
+      v[na] <- FALSE
+      data[[cc]] <- v
+    }
+  }
+  # seit 1.6.7: Kauf-/Verkaufsspalten mit der Rolle "ereignis" (Einzeltag-Signale, series_roles()): ein Signal an einem
+  # Tag ohne Handel gilt am naechsten Handelstag (Kern sl_kal_termin, lag 0; ohne Handelstag danach entfaellt es); ohne
+  # Rolle bleibt eine Signalspalte ein Pegel (der Wert eines Tags ohne Handel wirkt nicht)
+  for (cc in intersect(setdiff(sig_cols, event_col), names(rollen)[rollen == "ereignis"])) {
+    v <- data[[cc]]
+    if (!is.logical(v) || !any(w <- v %in% TRUE & pre_filled)) next
+    w <- which(w)
+    eff <- .Call(C_sl_kal_termin, !pre_filled, as.double(nrow(data)), 1, as.double(w), 0)
+    v[w] <- FALSE
+    v[eff[eff <= nrow(data)]] <- TRUE
+    data[[cc]] <- v
   }
 
   # start_value (seit 1.6.4 Laenge 1 und endlich; bis 1.6.3 Rohfehler bei Laenge 0/2, Inf ergab still ein Depot von 0)
@@ -503,7 +514,7 @@
 
   # Gewichtssumme validieren
   total_weight <- .sim_memo_val("share", strategy, function() sum(sapply(strategy, function(a) a$share), na.rm = TRUE))
-  if (abs(total_weight - 1.0) > 1e-6) {
+  if (abs(total_weight - 1.0) > .SL_ANTEIL_TOL) {
     # seit 1.6.4 ohne die Eingabewerte (bis 1.6.3 "Aktuelle Gewichte: A=0.300, ..."); die Summe bleibt
     stop(chk_msg("m.frac_warn_2", total_weight))
   }
@@ -525,6 +536,29 @@
        balance_mode = balance_mode, balance_days = balance_days,
        balance_thresh = balance_thresh, balance_thresh_type = balance_thresh_type,
        base_rate = base_rate, risk_free = risk_free, harvest_mode = harvest_mode,
-       split_mode = split_mode, event_col = event_col, pre_filled = pre_filled,
+       split_mode = split_mode, event_col = event_col, pre_filled = pre_filled, nohandel = nohandel,
        no_split = wraps, wrappers = if (isTRUE(details)) wrapper_navs)
+}
+
+# seit 1.6.7: Tage ohne eigenen Handel je Anlage (Zeilen x Anlagen, TRUE = handelt nicht): Tage ohne Handel des Depots,
+# NA im Kurs und das Attribut filled der Spalte; NULL, wenn alle Anlagen an jedem Handelstag des Depots handeln (Kern:
+# wie bisher) oder nur eine Anlage
+.sim_nohandel <- function(data, nms, pre_filled, fc, filled_attr) {
+  if (length(nms) < 2L) return(NULL)
+  nhm <- vapply(nms, function(nm) {
+    v <- pre_filled | is.na(data[[nm]])
+    if (nm %in% fc) v <- v | (filled_attr[, nm] %in% TRUE)
+    v
+  }, logical(nrow(data)))
+  if (!is.matrix(nhm)) nhm <- matrix(nhm, nrow = nrow(data), dimnames = list(NULL, nms))
+  if (any(nhm & !pre_filled)) nhm else NULL
+}
+
+# seit 1.6.7: Tage ohne eigenen Handel je Anlage (.sim_nohandel, Datenzeilen) auf die Tage der Engine (Kalenderraster:
+# Tage ohne Datenzeile handeln nicht); Spalten in der Reihenfolge nm
+.sim_nohandel_raster <- function(nh, flag_date, dates, nm) {
+  j <- .date_match(flag_date, dates)
+  out <- vapply(nm, function(a) { v <- nh[j, a]; v[is.na(j)] <- TRUE; v }, logical(length(flag_date)))
+  if (!is.matrix(out)) out <- matrix(out, nrow = length(flag_date))
+  out
 }

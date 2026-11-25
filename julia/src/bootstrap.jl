@@ -43,6 +43,8 @@ struct _Missing end
 const _MISSING = _Missing()
 
 _stop(msg) = error(msg)
+# Hilfsrechnungen im Kern (core/research_core_impl.h, research_vec ops 31–34, 42; seit 1.6.7)
+_rv(op, x, par, nout) = SimLev.SignalsCore.research_vec(op, x, Float64.(par), nout)
 _warn(msg) = (@warn String(msg); nothing)
 function _message(msg)
     println(SimLev.RParallel.r_stderr(), msg)
@@ -228,25 +230,61 @@ function _todate(x, what)
     d isa Date && return [d]
     return d isa AbstractVector ? collect(d) : [d]
 end
-_seq_dates(start::Date, n::Integer) = Date[start + Day(i) for i in 0:n-1]
+"""
+Tage der Pfadzeilen ohne dates (seit 1.6.7 eine Pfadzeile = ein Handelstag; Kern sl_kal_pfadtage): Abstände der
+Handelstage der Daten `cal` ab start (erster Tag mit dem Wochentag des ersten Datentags), ohne Kalender Montag bis
+Freitag; Hinweis mit dem ersten Pfadtag (bis 1.6.6 still Kalendertage ab start; R `.pfad_tage`).
+"""
+function _seq_dates(start::Date, n::Integer, cal, who)
+    out = Date[Date(1970, 1, 1) + Day(Int(d)) for d in SimLev.SLib.kal_pfadtage(n, _days(start), cal)]
+    _message(SimLev.chk_msg(cal === nothing ? "kal.pfad_mofr" : "kal.pfad_daten", who, string(out[1])))
+    return out
+end
+
+"""
+Kalender der Daten (seit 1.6.7): Spalte date ohne NA und streng steigend (sonst, auch bei einer nicht lesbaren
+Datumsspalte, `nothing`: Pfadtage dann Montag bis Freitag, Hebelprodukte 7/5 Tage je Zeile). cal = Tage der
+Renditezeilen (Pfadtage ohne dates), tage = Kalendertage je Renditezeile seit der Vorzeile der Daten (Hebelprodukte ohne
+days; die erste Zeile ohne Vorzeile mit dem Abstand zur zweiten); R `.boot_kalender`.
+"""
+function _boot_kalender(data, ex)
+    (data isa RFrame && "date" in names(data) && SimLev.nrow(data) >= 2) || return nothing
+    d = try
+        Float64[x === missing ? NaN : Float64(x) for x in SimLev.DeepAnalysis._to_date_days(data["date"], "data\$date")]
+    catch e
+        e isa InterruptException && rethrow()
+        return nothing
+    end
+    length(d) == SimLev.nrow(data) || return nothing
+    d = floor.(d)
+    (any(isnan, d) || any(<=(0), diff(d))) && return nothing
+    r = Int[Int(x) for x in ex["src_rows"]]
+    tage = Float64[d[x] - d[max(x - 1, 1)] + (x == 1 ? d[2] - d[1] : 0.0) for x in r]
+    return (cal = length(r) >= 2 ? d[r] : nothing, tage = tage)
+end
+
+"""
+Pfadtabelle für simulation(): jede Pfadzeile ist ein Handelstag (seit 1.6.7 Attribut filled, alle false; ein Knock-out
+eines Hebelprodukts ändert den Kalender nicht; R `.pfad_filled`).
+"""
+function _pfad_filled(df)
+    cn = String[c for c in names(df) if c != "date"]
+    n = SimLev.nrow(df)
+    SimLev.attrs(df)["filled"] = RFrame(cn, Any[fill(false, n) for _ in cn]; nrow = n)
+    return df
+end
 _days(d::Date) = Dates.value(d - Date(1970, 1, 1))
 
 # ── numerische R-Bausteine ────────────────────────────────────────────────
 
 _rsum(x) = SimLev.r_sum(x)
-_rmean(x) = SimLev.r_mean(x)
-_rvar(x) = SimLev.r_var(x)
-_rsd(x) = SimLev.r_sd(x)
 _rprod(x) = SimLev.r_prod(x)
 _rpow(x, y) = SimLev.r_pow(Float64(x), Float64(y))
-_rlog(x::Real) = SimLev.RLibm.log(Float64(x))
 
 "`cumprod(x)` wie in R (long double)."
 function _cumprod(x)
     return SimLev._rb_cumprod(Float64[Float64(v) for v in x])   # C-Kern
 end
-"`cumsum(x)` wie in R (long double)."
-_cumsum(x) = SimLev.r_cumsum(x)
 
 "`stats::median(x)` (Doubles, NA → NA; R's Teilsortierung über `RStats.median`)."
 _median(x) = Float64(SimLev.RStats.median(_dvec(x)))
@@ -259,19 +297,12 @@ end
 
 using ..SimLev: _pmax, _pmin   # util.jl (seit 1.6.3 eine Fassung)
 
-"R's `order(x)` für Doubles ohne NA (stabil, -0 == 0)."
-_order(x) = sortperm(collect(Float64, x); alg = MergeSort, lt = (a, b) -> a < b)
 
 "`stats::weighted.mean(x, w, na.rm)` (Standardmethode)."
 function _weighted_mean(x, w; na_rm = false)
     x = _dvec(x); w = _dvec(w)
     length(w) != length(x) && _stop("'x' and 'w' must have the same length")
-    if na_rm
-        i = .!isnan.(x)
-        w = w[i]; x = x[i]
-    end
-    xw = x .* w
-    return _rsum(xw[w .!= 0]) / _rsum(w)
+    return _rv(34, vcat(x, w), [length(x), na_rm ? 1 : 0], 1)[1]   # seit 1.6.7 im Kern (research_vec op 34)
 end
 
 # ── Warnungen sammeln / unterdrücken ──────────────────────────────────────
@@ -325,9 +356,11 @@ end
 # Dict ohne feste Reihenfolge mit mehr als einem Eintrag (seit 1.6.5; RList ist geordnet)
 _ungeordnet(x) = x isa AbstractDict && !(x isa SimLev.RList) && length(x) > 1
 
+const _LETF_FELDER = ("base", "leverage", "finance", "expense", "spread", "days", "rate_basis", "ter_basis", "name")
+
 """
     bootstrap_config(indices; letfs = [], regime_index = nothing, aux = nothing,
-                     aux_type = nothing, cross = "ratio", input = "returns")
+                     aux_type = nothing, cross = "joint", input = "returns")
 
 Bootstrap-Konfiguration erstellen.
 
@@ -347,8 +380,9 @@ historischen Zeile mitgezogen werden. Das Ergebnis ist die Eingabe `config` von 
     `aux`, deren Werte ebenfalls in Prozent p. a. vorliegen (Standard 3.5).
   - expense: TER in Prozent p. a. (Standard 0.5; muss >= 0 sein).
   - spread: Spread auf den finanzierten bzw. leerverkauften Anteil m(L) in Prozent p. a. (Standard 0).
-  - days: Kalendertage je Zeile: Skalar (Standard 1, passend für Kalendertagsdaten) oder Name einer
-    Zusatzreihe (z. B. Datumsabstand bei Handelstagsdaten).
+  - days: Kalendertage je Zeile: Skalar oder Name einer Zusatzreihe. Seit 1.7.0 ohne Angabe die Kalendertage der
+    gezogenen Zeile in den Daten (Abstand zur Vorzeile in `data\$date`; bis 1.6.6 Standard 1), ohne Datumsspalte 7/5
+    (eine Pfadzeile = ein Handelstag Montag bis Freitag).
   - rate_basis, ter_basis: Tagesbasis für Zins und Spread bzw. TER (Standard 360 bzw. 365).
   - name: Spaltenname im Pfad (Standard `<base>_l<L>`, z. B. "eu_l2", bei negativem Hebel `<base>_inv<|L|>`,
     z. B. "us_inv1").
@@ -397,10 +431,14 @@ historischen Zeile mitgezogen werden. Das Ergebnis ist die Eingabe `config` von 
   `withdrawal_paths()` angegeben werden. Der Finanzierungszins von Hebelprodukten (`finance`) ist ebenfalls in
   Prozent p. a. (einfache Verzinsung je Zeile über `rate_basis`) und darf nicht `"level"` sein; ebenso die
   Tage je Zeile (`days`, Werte unverändert verwendet, am besten ohne Angabe).
-- `cross`: Kopplung der Nicht-Referenzindizes bei den Verfahren "garch", "gjr_garch", "ms_garch",
-  "ms_ar_garch_m" und "tvtp_ms_garch": `"ratio"` (Standard, wie Original: GARCH(1,1) auf das Verhältnis zur
-  Referenz, z. B. EUR-Index = USD-Index x Wechselkurs) oder `"joint"` (eigene GARCH(1,1)-Dynamik je Reihe,
-  Kopplung nur über das gemeinsame Residuendatum). Bei den übrigen Verfahren ohne Wirkung.
+- `cross`: Kopplung der Nicht-Referenzindizes bei den Verfahren "garch", "gjr_garch", "ms_garch", "ms_ar_garch_m",
+  "tvtp_ms_garch" und (seit 1.7.0) "evt": `"joint"` (Standard seit 1.7.0; eigene GARCH(1,1)-Dynamik je Reihe, Kopplung
+  nur über das gemeinsame Residuendatum; bei "evt" die übrigen Reihen unverändert aus dem historischen Randtag) oder
+  `"ratio"` (bis 1.6.6 der Standard, bei "evt" immer: GARCH(1,1) auf das Verhältnis zur Referenz bzw. bei "evt" die
+  gezogene Referenzrendite mal dem historischen Verhältnis). "ratio" passt für abgeleitete Reihen (derselbe Index in
+  anderer Währung, z. B. EUR-Index = USD-Index x Wechselkurs); bei eigenständigen Anlagen verzerrt es Schwankung und
+  Zusammenhang (in Proben Volatilität +18 bis 20 %, eine gegenläufige Anleihe fiel bei evt in Krisentagen mit den
+  Aktien). Bei den übrigen Verfahren ohne Wirkung.
 - `input`: `"returns"` (Standard; Brutto-Renditen > 0 je Zeile, wie im Original) oder `"prices"` (Kursniveaus;
   Renditen werden intern als Verhältnis aufeinanderfolgender Zeilen gebildet, die erste Zeile entfällt).
 
@@ -425,14 +463,13 @@ cfg = bootstrap_config((us = "us_ret", eu = "eu_ret"); regime_index = "us",
 println(cfg["letf_names"])
 ```
 """
-const _LETF_FELDER = ("base", "leverage", "finance", "expense", "spread", "days", "rate_basis", "ter_basis", "name")
-
 function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = nothing, aux_type = nothing,
                           cross = nothing, input = nothing)
     @nospecialize   # seit 1.6.3: ein Rumpf für alle Typen der Schlüsselwörter (Übersetzung je Aufrufform entfällt)
-    SimLev.DataPrep._e5_match_arg(cross, ("ratio", "joint"), "bootstrap_config", "cross")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
+    # seit 1.6.7 Standard "joint" (bis 1.6.6 "ratio")
+    SimLev.DataPrep._e5_match_arg(cross, ("joint", "ratio"), "bootstrap_config", "cross")   # seit 1.6.4 Prüfung vor match.arg (Meldung auswahl)
     SimLev.DataPrep._e5_match_arg(input, ("returns", "prices"), "bootstrap_config", "input")
-    cross = _match_arg(cross, ("ratio", "joint"))
+    cross = _match_arg(cross, ("joint", "ratio"))
     input = _match_arg(input, ("returns", "prices"))
     # seit 1.6.5: Dict hat keine feste Reihenfolge (Spaltenreihenfolge der Pfade)
     _ungeordnet(indices) && @warn SimLev.chk_msg("b1.dict_reihenfolge", "bootstrap_config", "indices")
@@ -526,10 +563,14 @@ function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = 
         exp_ = _rval(chk_scalar(_get(lt, "expense", 0.5)))
         chk_num(i, exp_, "expense")
         exp_ < 0 && chk_stop("ut2.expense", "bootstrap_config", "letfs[[$i]]\$expense")
-        days = _rval(chk_scalar(_get(lt, "days", 1.0)))
-        chk_col(i, days, "days")
-        days isa AbstractString && !(days in aux_names) && chk_stop("rs.letf_aux", "bootstrap_config", "letfs[[$i]]\$days", days)
-        is_level(days) && chk_stop("rs.letf_days_level", "bootstrap_config", "letfs[[$i]]\$days", days)
+        # seit 1.6.7 ohne Angabe nothing: Kalendertage der gezogenen Zeile aus data$date, ohne Datum 7/5 je Zeile
+        # (Montag bis Freitag; bis 1.6.6 Standard 1)
+        days = _get(lt, "days") === nothing ? nothing : _rval(chk_scalar(_get(lt, "days")))
+        if days !== nothing
+            chk_col(i, days, "days")
+            days isa AbstractString && !(days in aux_names) && chk_stop("rs.letf_aux", "bootstrap_config", "letfs[[$i]]\$days", days)
+            is_level(days) && chk_stop("rs.letf_days_level", "bootstrap_config", "letfs[[$i]]\$days", days)
+        end
         sp = _rval(chk_scalar(_get(lt, "spread", 0.0))); rb = _rval(chk_scalar(_get(lt, "rate_basis", 360.0)))
         tb = _rval(chk_scalar(_get(lt, "ter_basis", 365.0)))
         chk_num(i, sp, "spread"); chk_num(i, rb, "rate_basis"); chk_num(i, tb, "ter_basis")
@@ -634,14 +675,20 @@ function _extract_returns(data, config, who = "bootstrap")   # who seit 1.6.4 wi
         aux0 = aux
     end
     prices = config["input"] == "prices"
+    naht = Bool[]
     if prices
-        ret = ret[2:end, :] ./ ret[1:end-1, :]
+        # Bruttorenditen aus Kursen (seit 1.6.7 im Kern); seit 1.6.7 keine Rendite über eine Nahtstelle der Episoden von
+        # regime_subset() (Zeile entfällt, eigener Hinweis)
+        gr = SimLev.Dependence._sl_grenze(SimLev.Dependence._sl_abschnitt(data))
+        gr !== nothing && (naht = gr[2:end])
+        ret = SimLev.SLib.ret_paar(ret[2:end, :], ret[1:end-1, :], 1; bruch = gr === nothing ? nothing : naht)
         aux !== nothing && (aux = aux[2:end, :])
     end
     ok = _complete_rows(ret)
     aux !== nothing && (ok = ok .& _complete_rows(aux))
     if !all(ok)
-        _message(@sprintf("Hinweis: %d unvollständige Zeilen entfernt.", count(!, ok)))
+        nn = length(naht) == length(ok) ? count(i -> !ok[i] && !naht[i], eachindex(ok)) : count(!, ok)
+        nn > 0 && _message(@sprintf("Hinweis: %d unvollständige Zeilen entfernt.", nn))
         ret = ret[ok, :]
         aux !== nothing && (aux = aux[ok, :])
     end
@@ -675,7 +722,7 @@ function _extract_returns(data, config, who = "bootstrap")   # who seit 1.6.4 wi
             isfinite(prev1[j]) || (prev1[j] = aux[1, j])
         end
         den = vcat(reshape(prev1, 1, :), aux[1:end-1, :])
-        aux_ratio = NamedMat(aux ./ den; colnames = anames)
+        aux_ratio = NamedMat(SimLev.SLib.ret_paar(aux, den, 1); colnames = anames)   # seit 1.6.7 im Kern
         aux_start = RVector(prev1; names = anames)
         aux = NamedMat(aux; colnames = anames)
     end
@@ -691,14 +738,15 @@ end
 # seit 1.6.5: L und block_length Standard "auto" (bis 1.6.4 fest 20), vol_unit neu
 const _PARAM_DEFAULTS = (
     "L" => "auto", "block_length" => "auto", "wild_type" => 0.0, "n_regimes" => 2.0, "vol_window" => 20.0,
-    "vol_unit" => "rows", "tail_prob" => 0.05, "both_tails" => true, "p_break" => 0.02, "garch_order" => [1.0, 1.0],
+    "vol_unit" => "rows", "tail_prob" => 0.05, "both_tails" => true, "p_break" => 0.02, "garch_order" => [1.0, 1.0], "garch_drift" => "model",
     "ms_n_regimes" => 2.0, "ms_garch_model" => "gjrGARCH", "ms_ar_n_regimes" => 2.0,
     "ms_ar_garch_model" => "gjrGARCH", "tvtp_n_regimes" => 2.0, "tvtp_garch_model" => "gjrGARCH")
 
 const _METHOD_PARAMS = Dict{String,Vector{String}}(
     "block" => ["block_length"], "circular" => ["block_length"], "stationary" => ["L"], "wild" => ["wild_type"],
     "regime" => ["n_regimes", "vol_window", "vol_unit"], "evt" => ["tail_prob", "both_tails"], "tails" => ["tail_prob"],
-    "reset" => ["p_break"], "ms_garch" => ["ms_n_regimes", "ms_garch_model"],
+    "reset" => ["p_break"], "garch" => ["garch_drift"], "gjr_garch" => ["garch_drift"],
+    "ms_garch" => ["ms_n_regimes", "ms_garch_model"],
     "ms_ar_garch_m" => ["ms_ar_n_regimes", "ms_ar_garch_model"], "tvtp_ms_garch" => ["tvtp_n_regimes", "tvtp_garch_model"])
 
 """Seit 1.6.5 (R `.check_param_names`): unbekannte Namen in `params` und `ess_grid` sind ein
@@ -759,37 +807,29 @@ end
 
 _pget(params, nm, default) = (v = _get(params, nm); v === nothing ? default : Float64(_f1(v)))
 
-"Effektive Stichprobengröße je Konfiguration (R: `.calculate_ess`)."
+const _ESS_METHODS = ("raw", "wild", "reset", "garch", "gjr_garch", "stationary", "block", "circular", "regime", "evt",
+                       "tails", "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch")
+const _ESS_PAR = Dict("stationary" => ("L", 20.0), "block" => ("block_length", 20.0), "circular" => ("block_length", 20.0),
+                      "regime" => ("n_regimes", 2.0), "evt" => ("tail_prob", 0.05), "tails" => ("tail_prob", 0.05),
+                      "ms_garch" => ("ms_n_regimes", 2.0), "ms_ar_garch_m" => ("ms_ar_n_regimes", 2.0),
+                      "tvtp_ms_garch" => ("tvtp_n_regimes", 2.0))
+
+"Effektive Stichprobengröße je Konfiguration (R: `.calculate_ess`; seit 1.6.7 im Kern, research_vec op 42)."
 function _calculate_ess(n, method, params, info = nothing)
-    n = Float64(n)
-    ess = if method in ("raw", "wild", "reset", "garch", "gjr_garch")
-        n
-    elseif method == "stationary"
-        n / _pget(params, "L", 20.0)
-    elseif method in ("block", "circular")
-        n / _pget(params, "block_length", 20.0)
-    elseif method == "regime"
-        K = _pget(params, "n_regimes", 2.0)
-        ms = 1.0
-        tr = _get(info, "trans")
-        if tr !== nothing
-            T = _mat(tr)
-            d = Float64[T[i, i] for i in 1:min(size(T)...)]
-            ms = _rmean(Float64[1.0 / _pmax(1e-6, 1.0 - v) for v in d])
-        end
-        n / (K * ms)
-    elseif method in ("evt", "tails")
-        n * (1 - 2 * _pget(params, "tail_prob", 0.05))
-    elseif method == "ms_garch"
-        n / (_pget(params, "ms_n_regimes", 2.0) * 2)
-    elseif method == "ms_ar_garch_m"
-        n / (_pget(params, "ms_ar_n_regimes", 2.0) * 2)
-    elseif method == "tvtp_ms_garch"
-        n / (_pget(params, "tvtp_n_regimes", 2.0) * 2)
-    else
-        n
+    q = Float64[]
+    if haskey(_ESS_PAR, method)
+        nm, dflt = _ESS_PAR[method]
+        v = _get(params, nm)
+        q = v === nothing ? [dflt] : _dvec(v)
     end
-    return max(1.0, ess)
+    tr = method == "regime" ? _get(info, "trans") : nothing
+    d = Float64[]
+    if tr !== nothing
+        T = _mat(tr)
+        d = Float64[T[i, i] for i in 1:min(size(T)...)]
+    end
+    code = something(findfirst(==(method), _ESS_METHODS), 0)
+    return _rv(42, vcat(q, d), [code, Float64(n), length(q), length(d), tr === nothing ? 0 : 1], 1)[1]
 end
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -798,49 +838,11 @@ end
 
 _pw_one() = RVector([1.0, 1.0]; names = ["stationary", "circular"])
 
-"Optimale Blocklänge nach Politis & White (2004), R: `.pw_block`."
+"Optimale Blocklänge nach Politis & White (2004), R: `.pw_block` (seit 1.6.7 im Kern, research_vec op 31)."
 function _pw_block(x)
     x = _dvec(x)
-    n = length(x)
-    n < 20 && return _pw_one()
-    l10 = SimLev.RLibm.log10(Float64(n))
-    KN = max(5.0, sqrt(l10))
-    mmax = ceil(sqrt(n)) + KN
-    bmax = ceil(min(3 * sqrt(n), n / 3))
-    crit = 2 * sqrt(l10 / n)
-    m = _rmean(x)
-    xc = x .- m
-    acov(k) = _rsum(Float64[xc[i] * xc[i+k] for i in 1:n-k]) / n
-    r0 = acov(0)
-    (!isfinite(r0) || r0 <= 0) && return _pw_one()   # seit 1.6.5: NaN-Eingabe wie Varianz 0 (R .pw_block)
-    nlag = Int(floor(mmax))
-    A = Float64[acov(k) for k in 1:nlag]   # seit 1.6.4 einmal für rho und Rk (M <= nlag)
-    rho = A ./ r0
-    insig = abs.(rho) .< crit
-    KNi = Int(ceil(KN))
-    mhat = nothing
-    for k in 1:max(0, length(insig) - KNi + 1)
-        if all(insig[k:k+KNi-1])
-            mhat = k
-            break
-        end
-    end
-    if mhat === nothing
-        sig = findall(!, insig)
-        mhat = isempty(sig) ? 1 : maximum(sig)
-    end
-    M = min(2 * mhat, nlag)
-    kk = Float64.(1:M)
-    t = abs.(kk ./ M)
-    lam = Float64[v <= 0.5 ? 1.0 : (v <= 1 ? 2 * (1 - v) : 0.0) for v in t]
-    Rk = A[1:M]
-    G = 2 * _rsum(lam .* kk .* Rk)
-    g0 = r0 + 2 * _rsum(lam .* Rk)
-    g0 <= 0 && return _pw_one()
-    n13 = _rpow(Float64(n), 1 / 3)
-    b_sb = _rpow(2 * (G * G) / (2 * (g0 * g0)), 1 / 3) * n13
-    b_cb = _rpow(2 * (G * G) / ((4 / 3) * (g0 * g0)), 1 / 3) * n13
-    return RVector([min(max(1.0, b_sb), bmax), min(max(1.0, b_cb), bmax)]; names = ["stationary", "circular"])
+    r = _rv(31, x, [length(x), 1, 0, 0], 2)
+    return RVector([r[1], r[2]]; names = ["stationary", "circular"])
 end
 
 """
@@ -878,7 +880,7 @@ diese Schätzung (Maximum über alle Indizes, jeweils für Log-Renditen und dere
 Wahl des Lagfensters (Regel von Patton, Politis & White): m-Dach ist der kleinste Lag k, ab dem ⌈K_N⌉
 aufeinanderfolgende Autokorrelationen (Lags k bis k + ⌈K_N⌉ - 1) dem Betrag nach unter c √(log_10 n / n) liegen;
 gibt es keinen solchen Lauf, gilt der größte auffällige Lag (ohne auffälligen Lag 1). Das Fenster ist
-M = min(2 m-Dach, ⌊⌈√n⌉ + K_N⌋). So rechnen Pattons eigener Code und die Pakete np (`b.star`) und arch
+M = min(2 m-Dach, ⌊⌈√n⌉ + K_N⌋). So rechnen Pattons eigener Code und die Pakete np (`b.star` mit `c = 2`; Standard dort 1,96) und arch
 (`optimal_block_length`). Liest man den Aufsatztext als den Lag vor diesem Lauf (so das R-Paket blocklength),
 wird die Blocklänge in Beispielen bis etwa 1 % kleiner, oft ist sie gleich.
 
@@ -914,17 +916,10 @@ function bootstrap_block_length(x, transform_ = nothing; transform = nothing)
         cols = x isa NamedMat ? x.colnames : nothing
         M = _mat(x)
     end
-    res = zeros(size(M, 2), 2)
-    for j in 1:size(M, 2)
-        v = M[:, j]
-        v = v[isfinite.(v)]
-        if transform == "abs"
-            mv = _rmean(v); v = abs.(v .- mv)
-        elseif transform == "squared"
-            mv = _rmean(v); d = v .- mv; v = d .* d
-        end
-        res[j, :] = _pw_block(v).values
-    end
+    # seit 1.6.7 im Kern (research_vec op 31: je Spalte endliche Werte, Umformung, Politis-White)
+    tr = findfirst(==(transform), ("none", "abs", "squared")) - 1
+    M = Matrix{Float64}(M)
+    res = permutedims(reshape(_rv(31, vec(M), [size(M, 1), size(M, 2), tr, 1], 2 * size(M, 2)), 2, size(M, 2)))
     rn = cols !== nothing ? cols : ["V$j" for j in 1:size(M, 2)]
     return NamedMat(res; rownames = rn, colnames = ["stationary", "circular"])
 end
@@ -942,12 +937,10 @@ function _resolve_auto(params, returns, method = nothing, skip = String[])
         nm in skip && continue
         v = _get(params, nm)
         if v isa AbstractString && v == "auto"
-            R = _mat(returns)
-            lr = NamedMat(map(z -> _rlog(z), R); colnames = _colnames(returns))
-            b1 = bootstrap_block_length(lr); b2 = bootstrap_block_length(lr, "abs")
-            col = nm == "L" ? 1 : 2
-            mx = max(maximum(b1.data[:, col]), maximum(b2.data[:, col]))
-            params[nm] = max(1.0, _round0(mx))
+            # seit 1.6.7 im Kern (research_vec op 56 Art 5): log, Politis-White ohne Umformung und mit Betrag, Maximum
+            # über Reihen und beide Formen der Spalte stationary bzw. circular, gerundet, mindestens 1
+            R = Matrix{Float64}(_mat(returns))
+            params[nm] = _rv(56, vec(R), [5, size(R, 1), size(R, 2), nm == "L" ? 0 : 1], 1)[1]
             _message(@sprintf("Automatische Blocklänge (%s, Politis-White, max. über Reihen und |r|): %d", nm, Int(params[nm])))
         end
     end
@@ -968,8 +961,9 @@ rugarch-Nachbildung (mit gosolnp und Uhrzeit-Seed) und Nelder-Mead entfällt.
 """
 _fit_garch11(e; gjr = false, quiet = false) = _SL().fit_garch11(_dvec(e); gjr = gjr, quiet = quiet)
 
-"Nicht-Referenzreihen als GARCH(1,1) modellieren (R: `.fit_cross`); `base` 1-basiert."
-function _fit_cross(returns, config, base)
+"""Nicht-Referenzreihen als GARCH(1,1) modellieren (R: `.fit_cross`); `base` 1-basiert. Seit 1.6.7 `drift = "sample"`:
+mu je Reihe = Stichprobenmittel (Kern, research_vec op 56 Art 6) statt ML-mu."""
+function _fit_cross(returns, config, base, drift = "model")
     R = _mat(returns)
     n, k = size(R)
     others = [j for j in 1:k if j != base]
@@ -981,8 +975,9 @@ function _fit_cross(returns, config, base)
     inames = _cfg_list(config, "index_names")
     fits = RList[]
     for j in others
-        e = ratio ? R[:, j] ./ R[:, base] .- 1 : R[:, j] .- 1
+        e = ratio ? SimLev.SLib.ret_paar(R[:, j], R[:, base], 0) : R[:, j] .- 1   # Verhältnis im Kern
         f = _fit_garch11(e; gjr = false, quiet = true)
+        drift == "sample" && (f["mu"] = _rv(56, Float64.(e), [6], 1)[1])
         _message(_sp("  Kopplung %s (%s): mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f [%s]",
                      inames[j], config["cross"], f["mu"], f["omega"], f["alpha"], f["beta"], f["method"]))
         push!(fits, f)
@@ -1001,57 +996,44 @@ Den GPD-Fit (`SLib.gpd_fit`, C-Bibliothek slc) nimmt R bei mindestens
 30 Überschreitungen; Fehler darin (z. B. Suche an der Grenze ξ = -0,999) führen wie
 das `tryCatch` in R zum Momenten-Schätzer.
 """
+const _R_QUANT_NA = "missing values and NaN's not allowed if 'na.rm' is FALSE"
+const _R_NA_BED = "missing value where TRUE/FALSE needed"
+const _TAIL_METH = ("MLE", "Momente", "empirisch", "Default")
+
+function _tail_fehler(code, ne = 0, side = "left", prob = NaN)
+    code == 1 && _stop(_R_QUANT_NA)
+    code == 2 && _stop(_R_NA_BED)
+    # seit 1.6.7 Code 3 (weniger als 5 Überschreitungen) und 4 (alle gleich): Abbruch mit Rat
+    seite = SimLev.chk_msg(side == "left" ? "b2.rand_links" : "b2.rand_rechts")
+    code == 3 && _stop(SimLev.chk_msg("b2.evt_kurz", seite, Int(ne), SimLev.chk_fmt(prob)))
+    code == 4 && _stop(SimLev.chk_msg("b2.evt_gleich", Int(ne), seite))
+    return nothing
+end
+
+"Ergebnis einer Seite von `_fit_tail` mit den Meldungen aus den Codes (seit 1.6.7)."
+function _tail_fit_list(code, out, meth, ne, mask, prob, side)
+    _tail_fehler(code, ne, side, prob)
+    out[3] >= 0.5 && _warn(SimLev.chk_msg("m.fit_tail_2", out[3], side))
+    return RList("prob" => prob, "thresh" => out[1], "scale" => out[2], "shape" => out[3],
+                 "pool" => findall(mask), "method" => _TAIL_METH[meth])
+end
+
 function _fit_tail(base_ret, prob, side)
-    base_ret = _dvec(base_ret)
+    # seit 1.6.7 im Kern (sl_bst_fit_tail)
     prob = Float64(prob)
-    thr = _quantile7(base_ret, side == "left" ? prob : 1 - prob)[1]
-    mask = side == "left" ? base_ret .< thr : base_ret .> thr
-    exc = side == "left" ? thr .- base_ret[mask] : base_ret[mask] .- thr
-    ne = length(exc)
-    scale = shape = nothing
-    method = "none"
-    if ne >= 30
-        try
-            f = _SL().gpd_fit(exc)
-            sc = Float64(f["scale"]); sh = Float64(f["shape"])
-            if isfinite(sc) && sc > 0 && isfinite(sh)
-                scale = sc; shape = sh; method = "MLE"
-            end
-        catch e
-            e isa InterruptException && rethrow()      # tryCatch(..., error = function(e) NULL)
-        end
-    end
-    if scale === nothing && ne >= 20
-        m = _rmean(exc); v = _rvar(exc)
-        if v > 0 && m > 0
-            ratio = m * m / v
-            shape = max(-0.5, min(1.0, 0.5 * (1 - ratio)))
-            # seit 1.6.5: scale aus dem begrenzten shape (GPD-Mittel scale / (1 - shape) = m)
-            scale = max(1e-3, m * (1 - shape))
-            method = "Momente"
-        end
-    end
-    if scale === nothing && ne >= 5
-        scale = max(1e-3, _rsd(exc)); shape = 0.1; method = "empirisch"
-    end
-    if scale === nothing
-        scale = max(0.005, 2 * _rsd(base_ret .- 1)); shape = 0.1; method = "Default"
-        _warn(SimLev.chk_msg("m.fit_tail", ne))
-    end
-    shape >= 0.5 && _warn(SimLev.chk_msg("m.fit_tail_2", shape, side))
-    return RList("prob" => prob, "thresh" => thr, "scale" => scale, "shape" => shape,
-                 "pool" => findall(mask), "method" => method)
+    out, meth, ne, mask, code = _SL().bst_fit_tail(_dvec(base_ret), prob, side == "left")
+    return _tail_fit_list(code, out, meth, ne, mask, prob, side)
 end
 
 """Regime aus rollierender Volatilität (R: `.prepare_regime_info`); seit 1.6.5 Fenster wahlweise in
 Kalendertagen (`vol_unit = "days"`, Tage der Renditezeilen in `day`)."""
 function _prepare_regime_info(base_ret, vol_window, n_regimes, vol_unit = "rows", day = nothing)
-    vol = vol_unit == "days" ? _SL().rolling_vol_days(base_ret, day, Float64(vol_window)) :
-          _SL().rolling_vol(base_ret, Int(trunc(Float64(vol_window))))
-    th = _quantile7(vol, SimLev.RStats.seq_len_out(0.0, 1.0, Int(Float64(n_regimes) + 1)))   # seq(0, 1, length.out =) im Kern (seit 1.6.4)
-    th[end] = th[end] + 1e-10
-    reg = _SL().assign_regimes(vol, th)
-    return RList("regimes" => reg, "trans" => _SL().estimate_trans_mat(reg, Int(trunc(Float64(n_regimes)))), "vol" => vol)
+    # seit 1.6.7 im Kern (sl_bst_regime_info): Volatilität, Schwellen, Regime, Übergänge
+    dd = vol_unit == "days"
+    vol, reg, P = _SL().bst_regime_info(_dvec(base_ret), dd ? _dvec(day) : nothing,
+                                        dd ? Float64(vol_window) : Float64(trunc(Float64(vol_window))),
+                                        Int(trunc(Float64(n_regimes))))
+    return RList("regimes" => reg, "trans" => P, "vol" => vol)
 end
 
 """
@@ -1075,88 +1057,16 @@ function _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, co
     om = fit["omega"]; al = fit["alpha"]; be = fit["beta"]; ga = fit["gamma"]
     P = fit["P"]
     reg = Int.(fit["regimes"])
-    idx = [findall(==(r), reg) for r in 1:K]
-    mu = Float64[length(i) >= 10 ? SimLev.r_mean(ex[i]) : SimLev.r_mean(ex) for i in idx]
-    s2 = fit["s2"]
-    sig = Float64[sqrt(isnan(v) ? v : max(v, 1e-14)) for v in s2]
-    phi = zeros(K); lam = zeros(K)
-    lag_ex = vcat(0.0, ex[1:n-1])
-    if ar_gm
-        for r in 1:K
-            i = idx[r]
-            length(i) < 30 && continue
-            b = try
-                Float64(_SL().lsfit(hcat(ones(length(i)), lag_ex[i]), ex[i])["coefficients"][2])
-            catch e
-                e isa InterruptException && rethrow()
-                NA
-            end
-            isfinite(b) && (phi[r] = max(-0.5, min(0.5, b)))
-            l = try
-                Float64(_SL().lsfit(reshape(sig[i], :, 1), ex[i] .- mu[r] .- phi[r] .* lag_ex[i])["coefficients"][1])
-            catch e
-                e isa InterruptException && rethrow()
-                NA
-            end
-            isfinite(l) && (lam[r] = max(-5.0, min(5.0, l)))
-            # seit 1.6.5: Achsenabschnitt nach phi und lambda neu (Mittel des bedingten Mittelwerts im
-            # Regime = Datenmittel)
-            mu[r] = SimLev.r_mean(ex[i] .- phi[r] .* lag_ex[i] .- lam[r] .* sig[i])
-        end
-    end
-    unc = zeros(K)
-    for r in 1:K
-        p = al[r] + be[r] + ga[r] / 2
-        if p < 0.9999 && om[r] > 0
-            unc[r] = om[r] / (1 - p)
-        else
-            i = idx[r]
-            unc[r] = length(i) >= 10 ? SimLev.r_var(ex[i]) : SimLev.r_var(ex)
-        end
-    end
-    delta = zeros(K, K)
-    if tvtp
-        for i in 1:K
-            from = findall(==(i), reg[1:n-1])
-            length(from) < 50 && continue
-            x = s2[from] ./ unc[i] .- 1; to = reg[from .+ 1]
-            for j in 1:K
-                if j != i && count(==(j), to) >= 5
-                    d = try
-                        g = _SL().logit_irls(hcat(ones(length(x)), x), Float64.(to .== j))   # Logit-IRLS
-                        Float64(g["coefficients"][2])
-                    catch e
-                        e isa InterruptException && rethrow()
-                        NA
-                    end
-                    isfinite(d) && (delta[i, j] = max(-3.0, min(3.0, d)))
-                end
-            end
-        end
-    end
-    cm = Float64[mu[reg[t]] + phi[reg[t]] * lag_ex[t] + lam[reg[t]] * sig[t] for t in 1:n]
-    z = Float64[(ex[t] - cm[t]) / sig[t] for t in 1:n]
-    for t in 1:n
-        isfinite(z[t]) || (z[t] = 0.0)
-    end
-    pools = [length(i) < 10 ? collect(1:n) : i for i in idx]
-    # seit 1.6.5 : nur Regime ab 10 Tagen normieren; ein kleineres Regime
-    # zieht aus allen Tagen, ohne alle Residuen erneut zu normieren (R .prepare_ms_info)
-    for r in 1:K
-        length(idx[r]) < 10 && continue
-        i = pools[r]
-        sv = SimLev.r_sd(z[i])
-        if isfinite(sv) && sv > 0
-            mz = SimLev.r_mean(z[i])
-            z[i] = (z[i] .- mz) ./ sv
-        end
-    end
-    pi_ = MG._ms_garch_stat(P)
+    # seit 1.6.7 im Kern (sl_bst_ms_info): Regimemittel, AR-M, Langfrist-Varianz, TVTP, Residuen, Pools, stationäre
+    # Verteilung
+    mu, phi, lam, unc, delta, z, stat, pn = _SL().bst_ms_info(_dvec(ex), Int32.(reg), _dvec(fit["s2"]), _dvec(om), _dvec(al),
+                                                             _dvec(be), _dvec(ga), Matrix{Float64}(_mat(P)), ar_gm === true,
+                                                             tvtp === true)
+    pools = [pn[r] == 0 ? collect(1:n) : findall(==(r), reg) for r in 1:K]
     _message(_sp("MS-GARCH(%d, %s%s%s): P(stay) = %s", K, gm, ar_gm ? ", AR-M" : "", tvtp ? ", TVTP" : "",
                  join([_sp("%.3f", P[r, r]) for r in 1:K], "/")))
-    sp = SimLev.r_sum(pi_)
     return RList("K" => K, "mu" => mu, "omega" => om, "alpha" => al, "beta" => be, "gamma" => ga, "phi" => phi,
-                 "lambda" => lam, "trans" => P, "delta" => delta, "unc" => unc, "stat" => pi_ ./ sp,
+                 "lambda" => lam, "trans" => P, "delta" => delta, "unc" => unc, "stat" => stat,
                  "pools" => [Int.(p) for p in pools], "z" => z, "regimes" => reg, "cross" => _fit_cross(R, config, base))
 end
 
@@ -1175,33 +1085,36 @@ function _prepare_method_info(returns, config, method, params, cores = 1, day = 
             info[k] = v
         end
     end
+    # seit 1.6.7 im Kern (sl_bst_tail_info): Ränder und Kern von evt bzw. tails
     if method == "evt"
-        info["left"] = _fit_tail(br, _f1(p["tail_prob"]), "left")
-        right = _istrue(p["both_tails"]) ? _fit_tail(br, _f1(p["tail_prob"]), "right") : nothing
-        right === nothing || (info["right"] = right)
-        bulk = br .>= info["left"]["thresh"]
-        right === nothing || (bulk = bulk .& (br .<= right["thresh"]))
-        info["bulk"] = findall(bulk)
-        isempty(info["bulk"]) && (info["bulk"] = collect(1:length(br)))
+        tp = Float64(_f1(p["tail_prob"]))
+        both = _istrue(p["both_tails"])
+        ol, orr, meth, ne, ml, mr, bk, code, seite = _SL().bst_tail_info(_dvec(br), tp, 1, both)
+        code != 0 && seite == 0 && _tail_fehler(code, ne[1], "left", tp)
+        info["left"] = _tail_fit_list(0, ol, meth[1], ne[1], ml, tp, "left")
+        both && (info["right"] = _tail_fit_list(code, orr, meth[2], ne[2], mr, tp, "right"))
+        info["bulk"] = findall(bk)
+        info["joint"] = config["cross"] == "joint"   # seit 1.6.7: Kopplung auch bei evt
     end
     if method == "tails"
         tp = _f1(p["tail_prob"])
-        lt = _quantile7(br, tp)[1]
-        rt = _quantile7(br, 1 - tp)[1]
-        info["left"] = findall(br .< lt)
-        info["right"] = findall(br .> rt)
-        info["bulk"] = findall((br .>= lt) .& (br .<= rt))
-        isempty(info["bulk"]) && (info["bulk"] = collect(1:length(br)))
+        ol, orr, meth, ne, ml, mr, bk, code, seite = _SL().bst_tail_info(_dvec(br), Float64(tp), 2, false)
+        code != 0 && _stop(_R_QUANT_NA)
+        info["left"] = findall(ml)
+        info["right"] = findall(mr)
+        info["bulk"] = findall(bk)
         info["p"] = tp
     end
     if method in ("garch", "gjr_garch")
         f = _fit_garch11(br .- 1; gjr = method == "gjr_garch")
-        haskey(f, "persistence") || _stop("argument is of length zero")
+        # seit 1.6.7: Drift wahlweise das Stichprobenmittel (params garch_drift = "sample"; Standard "model" = ML-mu)
+        gd = p["garch_drift"]; gd = gd isa AbstractVector ? first(gd) : gd
+        gd == "sample" && (f["mu"] = _rv(56, Float64.(br .- 1), [6], 1)[1])
         _message(_sp("%s(1,1) [%s]: mu=%.2e, omega=%.2e, alpha=%.4f, beta=%.4f, gamma=%.4f, Persistenz=%.4f",
                      uppercase(method), f["method"], f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"], f["persistence"]))
         f["persistence"] >= 0.999 && _warn(SimLev.chk_msg("m.prepare_method_info", f["persistence"]))
         info["garch"] = f
-        info["cross"] = _fit_cross(R, config, base)
+        info["cross"] = _fit_cross(R, config, base, gd)
     end
     method == "ms_garch" && (info["ms"] = _prepare_ms_info(R, config, base, p["ms_n_regimes"], p["ms_garch_model"], false, false, cores))
     method == "ms_ar_garch_m" && (info["ms"] = _prepare_ms_info(R, config, base, p["ms_ar_n_regimes"], p["ms_ar_garch_model"], true, false, cores))
@@ -1247,7 +1160,7 @@ function _generate_returns(returns, method, p, info, n_out, stream; src_ok::Bool
         C.boot_evt(R, info["base"] - 1, n_out, lt["prob"], lt["thresh"], lt["scale"], lt["shape"], lt["pool"],
                    rt === nothing ? 0.0 : rt["prob"], rt === nothing ? Inf : rt["thresh"],
                    rt === nothing ? 0.0 : rt["scale"], rt === nothing ? 0.0 : rt["shape"],
-                   rt === nothing ? Int[] : rt["pool"], info["bulk"]; stream = stream)
+                   rt === nothing ? Int[] : rt["pool"], info["bulk"]; stream = stream, joint = _get(info, "joint") === true)
     elseif method in ("garch", "gjr_garch")
         f = info["garch"]; cr = info["cross"]
         C.boot_garch(n_out, info["base"] - 1, k, f["mu"], f["omega"], f["alpha"], f["beta"], f["gamma"],
@@ -1266,7 +1179,7 @@ end
 
 """Angaben für den Kern `sl_boot_path` (seit 1.6.0; wie `.boot_path_spec` in R) oder `nothing` (seit 1.6.3 ein
 interner Fehler in `_build_path`): Zusatzreihen als Matrix, Merker der Niveau-Reihen, Hebelprodukte (`SLib.Letf`)."""
-function _boot_path_spec(aux, config, aux_ratio, aux_start)
+function _boot_path_spec(aux, config, aux_ratio, aux_start, tage = nothing)
     try
         inames = _cfg_list(config, "index_names")
         anames = aux === nothing ? String[] : _cfg_list(config, "aux_names")
@@ -1287,12 +1200,17 @@ function _boot_path_spec(aux, config, aux_ratio, aux_start)
         for lt in (isempty(lnames) ? Any[] : config["letfs"])
             b = findfirst(==(lt["base"]), inames)
             b === nothing && return nothing
-            rc, rv = cv(_get(lt, "finance")); dc, dv = cv(_get(lt, "days"))
+            # Tage je Zeile: Zusatzreihe, Zahl oder (seit 1.6.7 ohne Angabe) Kalendertage der gezogenen Zeile (-2),
+            # ohne Kalender der Daten 7/5 (Montag bis Freitag)
+            rc, rv = cv(_get(lt, "finance"))
+            dc, dv = _get(lt, "days") !== nothing ? cv(_get(lt, "days")) : (tage !== nothing ? (Cint(-2), 0.0) : (Cint(-1), 7 / 5))
             push!(letf, SimLev.SLib.Letf(Cint(b - 1), Float64(_f1(_get(lt, "leverage"))), rc, rv, dc, dv,
                                          Float64(_f1(_get(lt, "rate_basis"))), Float64(_f1(_get(lt, "ter_basis"))),
                                          Float64(_f1(_get(lt, "expense"))), Float64(_f1(_get(lt, "spread")))))
         end
-        return (aux = A, ratio = AR, start = s0, level = level, letf = letf, inames = inames, cols = allnames, anames = anames)
+        tg = tage !== nothing && any(l -> l.days_col == -2, letf) ? Vector{Float64}(tage) : nothing
+        return (aux = A, ratio = AR, start = s0, level = level, letf = letf, inames = inames, cols = allnames, anames = anames,
+                tage = tg)
     catch e
         (e isa UndefVarError || e isa MethodError) && rethrow()
         return nothing
@@ -1308,7 +1226,8 @@ function _build_path(g, aux, config; start = 100.0, aux_ratio = nothing, aux_sta
         (spec !== nothing && length(idx) >= 1 && size(src, 2) == length(spec.inames) &&
          (spec.aux === nothing || all(i -> 1 <= i <= size(spec.aux, 1), idx))) ||
             _stop("bootstrap: interner Fehler: Angaben für den Pfadkern unvollständig (.boot_path_spec)")
-        r = SimLev.SLib.boot_path_src(src, idx, spec.aux, spec.ratio, spec.start, spec.level, spec.letf, Float64(start))
+        r = SimLev.SLib.boot_path_src(src, idx, spec.aux, spec.ratio, spec.start, spec.level, spec.letf, Float64(start),
+                                      spec.tage)
         r === nothing && return nothing
         out = NamedMat(r[1]; colnames = copy(spec.cols))
         r[2] === nothing || (out.attrs["aux_level"] = NamedMat(r[2]; colnames = copy(spec.anames)))
@@ -1324,7 +1243,8 @@ function _build_path(g, aux, config; start = 100.0, aux_ratio = nothing, aux_sta
     (spec !== nothing && size(ret, 1) >= 1 && length(idx) == size(ret, 1) && size(ret, 2) == length(spec.inames) &&
      (spec.aux === nothing || all(i -> 1 <= i <= size(spec.aux, 1), idx))) ||
         _stop("bootstrap: interner Fehler: Angaben für den Pfadkern unvollständig (.boot_path_spec)")
-    r = SimLev.SLib.boot_path(ret, Int64.(idx), spec.aux, spec.ratio, spec.start, spec.level, spec.letf, Float64(start))
+    r = SimLev.SLib.boot_path(ret, Int64.(idx), spec.aux, spec.ratio, spec.start, spec.level, spec.letf, Float64(start),
+                              spec.tage)
     r === nothing && return nothing
     out = NamedMat(r[1]; colnames = copy(spec.cols))
     r[2] === nothing || (out.attrs["aux_level"] = NamedMat(r[2]; colnames = copy(spec.anames)))
@@ -1380,42 +1300,22 @@ function _ess_design(method, grid, budget, n_obs, params = nothing, base_ret = n
     end
     ess = Float64[_calculate_ess(n_obs, method, RList((k => rows[i][j] for (j, k) in enumerate(nm))...), infos[i]) for i in 1:nr]
     push!(cols, "ess_per_boot" => ess)
+    group = nothing
     if any(k -> k in non_ess, nm)
         ec = [k for k in nm if k in ess_params]
         grp = isempty(ec) ? fill("all", nr) :
               String[join([_as_char(rows[i][findfirst(==(k), nm)]) for k in ec], "_") for i in 1:nr]
-        cnt = Dict{String,Int}()
-        for gname in grp
-            cnt[gname] = get(cnt, gname, 0) + 1
-        end
-        nv = Float64[cnt[gname] for gname in grp]
+        ids = Dict{String,Int32}()
+        group = Int32[get!(ids, gname, Int32(length(ids) + 1)) for gname in grp]
         push!(cols, "ess_group" => grp)
-        push!(cols, "n_variants" => nv)
-        wa = (1 ./ ess) ./ nv
-        push!(cols, "weight_alloc" => wa)
-    else
-        push!(cols, "n_variants" => fill(1.0, nr))
-        wa = 1 ./ ess
-        push!(cols, "weight_alloc" => wa)
     end
-    sw = _rsum(wa)
-    q = Float64[budget * w / sw for w in wa]
-    ns = Float64[max(1.0, _round0(v)) for v in q]
-    while _rsum(ns) > budget
-        i = argmax(ns)
-        ns[i] -= 1
-    end
-    # seit 1.6.5: immer genau budget Pfade; fehlende nach größtem Bruchteil q - n_sims
-    miss = Int(budget - _rsum(ns))
-    if miss > 0
-        o = sort(collect(1:nr); by = j -> (-(q[j] - ns[j]), j))[1:miss]
-        ns[o] .+= 1
-    end
+    # seit 1.6.7 im Kern (sl_bst_ess_alloc): Anteile, Runden, genau budget Pfade, Gewichte
+    nv, wa, ns, tot, wt, _ = _SL().bst_ess_alloc(ess, group, Float64(budget))
+    push!(cols, "n_variants" => nv)
+    push!(cols, "weight_alloc" => wa)
     push!(cols, "n_sims" => ns)
-    tot = ess .* ns
     push!(cols, "total_ESS" => tot)
-    target = _median(tot[tot .> 0])
-    push!(cols, "weight" => Float64[t > 0 ? target / t : 0.0 for t in tot])
+    push!(cols, "weight" => wt)
     # Kombinationen ohne Pfad entfallen vor der Vorberechnung (seit 1.6.5 mit Hinweis)
     if any(==(0.0), ns)
         _message(SimLev.chk_msg("b1.ess_ohne_pfad", who, count(==(0.0), ns), nr, _as_char(Float64(budget))))
@@ -1473,6 +1373,20 @@ function _check_boot_params(method, p, n_obs, who = "bootstrap", n_days = nothin
          method == "tvtp_ms_garch" ? "tvtp_n_regimes" : nothing
     # K < 2, nicht ganz usw. meldet _ms_garch_check (Vorberechnung); hier nur die Obergrenze des Kerns
     kn !== nothing && _num1(_get(p, kn)) && _f1(_get(p, kn)) > 64 && chk_stop("ganz_bis", who, "params\$" * kn, "2", "64")
+    method in ("garch", "gjr_garch") && SimLev.chk_choice(_get(p, "garch_drift"), who, "params\$garch_drift", ["model", "sample"])
+    return true
+end
+
+"""Seit 1.6.7 (R: `.reset_pruefen`): reset spiegelt um das Spaltenmittel; eine Bruttorendite >= 2 oder ein Spiegelbild
+<= 0 ist ein Fehler (Prüfung im Kern, research_vec op 56 Art 7)."""
+function _reset_pruefen(ex, config, who)
+    R = _mat(ex["ret"])
+    r = _rv(56, vec(R), [7, size(R, 1), size(R, 2)], 3)
+    if r[1] != 0
+        i = Int(r[2]); j = Int(r[3])
+        chk_stop("b2.reset_wert", who, SimLev.chk_fmt(R[i, j]), Int(ex["src_rows"][i]), _cfg_list(config, "index_names")[j],
+                 SimLev.chk_msg(r[1] == 1 ? "b2.reset_ab2" : "b2.reset_spiegel"))
+    end
     return true
 end
 
@@ -1605,7 +1519,9 @@ function _boot_setup(data, config, method, n, params, ess, ess_grid, path_length
     chk_bool1(progress, who, "progress")
     _boot_numcols(data, config, who)   # seit 1.6.4 nur Zahlenspalten
     ex = _extract_returns(data, config, who)
-    ex["_path_spec"] = _boot_path_spec(ex["aux"], config, ex["aux_ratio"], ex["aux_start"])   # Kern sl_boot_path (seit 1.6.0)
+    kal = _boot_kalender(data, ex)   # seit 1.6.7: Kalender der Daten (Pfadtage, Tage je Zeile der Hebelprodukte)
+    ex["_path_spec"] = _boot_path_spec(ex["aux"], config, ex["aux_ratio"], ex["aux_start"],
+                                       kal === nothing ? nothing : kal.tage)   # Kern sl_boot_path (seit 1.6.0)
     # seit 1.6.3: Renditematrix einmal je Lauf (bis 1.6.2 je Pfad und Versuch kopiert) und ob alle Zeilen gültig sind
     ex["_ret_m"] = _mat(ex["ret"])
     ex["_src_ok"] = all(v -> isfinite(v) && v > 0, ex["_ret_m"])
@@ -1643,6 +1559,9 @@ function _boot_setup(data, config, method, n, params, ess, ess_grid, path_length
     for bp in base_p
         _check_boot_params(method, bp, n_obs, who, _span_days(day))   # seit 1.6.4 vor der Vorberechnung
     end
+    if method == "reset"
+        _reset_pruefen(ex, config, who)   # seit 1.6.7
+    end
     infos = RList[]
     for cp in combos
         info = try
@@ -1654,8 +1573,9 @@ function _boot_setup(data, config, method, n, params, ess, ess_grid, path_length
         push!(infos, info)
     end
     weights = design === nothing ? ones(n_paths) : design["weight"][combo_of_path]
-    weights = weights ./ _rsum(weights) .* length(weights)
+    weights = _rv(56, Float64.(weights), [0], length(weights))   # seit 1.6.7 im Kern (op 56 Art 0)
     return RList("ex" => ex, "n_obs" => n_obs, "n_out" => n_out, "design" => design, "combos" => combos, "base_p" => base_p,
+                 "cal" => kal === nothing ? nothing : kal.cal,
                  "infos" => infos, "combo_of_path" => combo_of_path, "n_paths" => n_paths, "weights" => weights,
                  "cores" => cores)
 end
@@ -1692,7 +1612,7 @@ end
 _seed_or_draw(seed, fn) = seed === nothing ? _SL().next_seed() : (_SL().check_seed(seed, fn); seed)
 
 """
-    bootstrap(data, config; method = "raw", n = 1000, params = RList(), ess = false,
+    bootstrap(data, config; method = "stationary", n = 1000, params = RList(), ess = false,
               ess_grid = nothing, path_length = nothing, max_tries = 10, seed = nothing,
               cores = "auto", progress = true)
 
@@ -1712,10 +1632,11 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   Seit 1.6.4 keine Faktorspalten (Kategorien).
   Seit 1.6.4 müssen die Spalten aus config Zahlen enthalten (Text, auch Zahlen als Text, ist ein Fehler).
 - `config`: Objekt aus `bootstrap_config()`.
-- `method`: Verfahren (Standard in `bootstrap()`: `"raw"`, in `bootstrap_study()`: `"stationary"`). In
+- `method`: Verfahren (Standard `"stationary"`, seit 1.7.0 auch in `bootstrap()`, bis 1.6.6 dort `"raw"`). In
   Klammern die Einträge von `params`, die das Verfahren verwendet:
 
-  - "raw": IID-Zeilen-Bootstrap (Efron 1979); zerstört Zeitabhängigkeit (Nullmodell). Keine Parameter.
+  - "raw": IID-Zeilen-Bootstrap (Efron 1979); zerstört Zeitabhängigkeit (Nullmodell): ruhige und unruhige Phasen gehen
+  verloren. Keine Parameter. Bis 1.6.6 der Standard von `bootstrap()`.
   - "block": Moving Block Bootstrap (Künsch 1989) (`block_length`)
   - "circular": Circular Block Bootstrap (Politis & Romano 1992) (`block_length`)
   - "stationary": Stationärer Bootstrap (Politis & Romano 1994), geometrisch verteilte Blöcke (`L`)
@@ -1723,21 +1644,61 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
     Chronologie
   - "regime": Volatilitätsregime-Markov-Bootstrap: Regime aus Quantilen der rollierenden Volatilität des
     Referenzindex (`n_regimes`, `vol_window`)
-  - "evt": GPD-Tails des Referenzindex plus empirischer Bulk (`tail_prob`, `both_tails`); übrige Indizes über
-    das historische Verhältnis zum Referenzindex gekoppelt
-  - "tails": Empirische Tail-Schichtung des Referenzindex (`tail_prob`)
-  - "reset": Chronologie mit zufällig gespiegelten Segmenten (`p_break`); erhält die Chronologie
+  - "evt": GPD-Tails des Referenzindex plus empirischer Bulk (`tail_prob`, `both_tails`). Rand nach McNeil und Frey
+    (2000) in Stufen: GPD-ML ab 30, Momente ab 20, empirisch ab 5 Werten jenseits der Schwelle. Mit weniger als 5
+    Werten (z. B. 60 Monatsrenditen bei `tail_prob = 0.05`) oder lauter gleichen Werten bricht SimLev seit 1.7.0 mit
+    einem Rat ab (größeres `tail_prob` oder `method = "raw"`; bis 1.6.6 sehr breite Ersatzwerte bzw. eine Grenzlösung
+    mit Warnung). Übrige Indizes nach `cross` in `bootstrap_config()` (seit 1.7.0; Standard "joint": unverändert aus
+    dem historischen Randtag, "ratio": über das Verhältnis zum Referenzindex, bis 1.6.6 immer so); mit mehreren
+    Indizes ist der Randtag seit 1.7.0 der Tag, dessen Überschreitung der gezogenen am nächsten liegt (bis 1.6.6 ein
+    zufälliger Tag des Rands)
+  - "tails": Empirische Tail-Schichtung des Referenzindex (`tail_prob`): zieht mit Wahrscheinlichkeit `tail_prob` eine
+  Zeile aus dem linken Rand, ebenso aus dem rechten Rand, sonst aus der Mitte, also mit denselben Anteilen wie die
+  Daten. In der Verteilung ist das dasselbe wie "raw"; `tail_prob` ändert daran nichts (keine Übergewichtung der
+  Ränder).
+  - "reset": Chronologie mit zufällig gespiegelten Segmenten (`p_break`); erhält die Chronologie. Gespiegelt wird je
+  Spalte um das Spaltenmittel mu: aus der Bruttorendite v wird 2 mu - v (seit 1.7.0; bis 1.6.6 um 1, 2 - v, Pfade ohne
+  Drift). Bekannte Einschränkung: Die Pfade treffen die mittlere Rendite der Daten nicht ohne Verzerrung; die
+  Abweichung der Drift hängt am Anfang der Daten (in Messungen je Datensatz bis etwa 8 Standardfehler der Pfadmittel).
+  Eine Bruttorendite ab 2 (Tagesrendite ab +100 %)
+  oder ein Spiegelbild <= 0 ist seit 1.7.0 ein Fehler (bis 1.6.6 still verworfene Pfade).
   - "garch", "gjr_garch": (GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung über
     `cross` in `bootstrap_config()`). Geschätzt per Maximum Likelihood unter Normalverteilung mit der
     C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; BFGS von sieben
     Rasterpunkten), notfalls mit Momentschätzern; seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
-    "rugarch"/"optim")
+    "rugarch"/"optim"). Seit 1.7.0: Landet die Schätzung am Rand (omega = 0 oder keine Reaktion auf Schocks,
+    max(alpha, alpha + gamma) <= 1e-6; auf Reihen ohne Schwankungscluster häufig), rechnet SimLev mit konstanter
+    Schwankung (omega = Stichprobenvarianz, alpha = beta = gamma = 0, mu = Stichprobenmittel; Weg "konstant" mit
+    Hinweis); bis 1.6.6 lief die Randlösung weiter (Abbruch "omega muss > 0 sein" oder gekoppelte Reihen ohne
+    Streuung). Bei "gjr_garch" rechnen Persistenz, Startvarianz omega / (1 - Persistenz) und Warnschwelle mit dem
+    Anteil kappa = mean(z^2 1(z < 0)) der standardisierten Residuen statt 1/2 (Persistenz alpha + beta + kappa gamma;
+    bis 1.6.6 alpha + gamma/2 + beta, bei schiefen Residuen begannen die Pfade zu ruhig). Ab einer Persistenz von
+    0.999 warnt SimLev: Schocks klingen dann kaum ab, und lange Pfade aus kurzen Historien werden deutlich unruhiger
+    als die Historie (in einer Probe mit 500 Tagen Historie und 30 Jahren Pfadlänge im Median rund 74 % mehr
+    Volatilität, im 95-%-Quantil rund das Vierfache); die Schranke alpha + beta <= 1 - 2^-50 bleibt. Die Drift der
+    Pfade ist der ML-Schätzwert mu (`garch_drift = "model"`, Standard) oder das Stichprobenmittel (`garch_drift =
+    "sample"`); beide liegen meist innerhalb der Schätzunsicherheit, über lange Pfade aber deutlich auseinander (in
+    einer Probe 4,2 % statt 8,3 % geometrische Rendite p. a.).
   - "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch": Markov-Switching-GARCH-Familie: eigene ML-Schätzung des
     MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder
     "gjrGARCH" je Regime (GJR mit α + γ ≥ 0, also auch γ < 0; BFGS mit analytischem Gradienten von 12 bzw. bei
     "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden hält), wird mit dieser Untergrenze neu geschätzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusätzlich zwei Starts aus der Lösung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zählen); "ms_ar_garch_m" zusätzlich mit AR- und GARCH-in-Mean-Termen je Regime,
     "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (`ms_n_regimes`/`ms_garch_model`,
-    `ms_ar_n_regimes`/`ms_ar_garch_model` bzw. `tvtp_n_regimes`/`tvtp_garch_model`)
+    `ms_ar_n_regimes`/`ms_ar_garch_model` bzw. `tvtp_n_regimes`/`tvtp_garch_model`). Vorgehen in zwei Stufen: zuerst
+    die ML-Schätzung des MS-GARCH (omega, alpha, beta, gamma je Regime und die Übergangsmatrix P), dann je Regime auf
+    dem Viterbi-Pfad das Mittel mu_s, bei "ms_ar_garch_m" und "tvtp_ms_garch" die AR- und GARCH-in-Mean-Terme phi_s in
+    [-0.5, 0.5] und lambda_s in [-5, 5] (kleinste Quadrate) und bei "tvtp_ms_garch" die zeitvariablen Übergänge (Logit
+    je Übergang auf die vorhergesagte Varianz relativ zur Langfrist-Varianz des Regimes minus 1, delta in [-3, 3]).
+    Simuliert wird seit 1.7.0 das geschätzte Modell: alle K Varianzpfade laufen parallel, h_k,t = omega_k + (alpha_k +
+    gamma_k 1(eps_t-1 < 0)) eps_t-1^2 + beta_k h_k,t-1 für jedes Regime k mit demselben Schock; im aktuellen Regime s
+    = s_t ist eps_t = sqrt(h_s,t) z_t mit z_t aus den standardisierten Residuen des Regimes und die Rendite r_t = mu_s
+    + phi_s r_t-1 + lambda_s sqrt(h_s,t) + eps_t (phi = lambda = 0 bei "ms_garch"). Die Pfade starten im stationären
+    Zustand: Start-Regime aus der stationären Verteilung pi von P, h_k = E[h_k | s]. Diese Erwartungen und die
+    Langfrist-Varianz je Regime E[h_s | s] folgen aus pi: mit q_jk = E[h_k 1(s = j)] und a_k = alpha_k + gamma_k / 2
+    gilt q_.k = (I - beta_k P')^-1 (omega_k pi + a_k P' d) mit d_j = q_jj, ein lineares Gleichungssystem in d;
+    E[eps^2] = Summe d_j. Ohne stationäre Lösung gilt je Regime die Stichprobenvarianz. Bis 1.6.6 lief ein einziger
+    Varianzpfad mit Glättung 0,5/0,5 beim Regimewechsel und der Ein-Regime-Langfristvarianz omega / (1 - alpha - beta
+    - gamma/2) (Pfade in Proben bis 271 % zu unruhig).
 
   Bei "wild" und "reset" muss `path_length` der Länge der Historie entsprechen.
 - `n`: Anzahl Pfade (Standard 1000); bei `ess = true` das Gesamtbudget, das auf die Parameterkombinationen
@@ -1767,6 +1728,9 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   - both_tails: Logisch, nur "evt": auch den rechten Tail mit einer GPD modellieren (Standard `true`).
   - p_break: Wahrscheinlichkeit je Zeile als Anteil (0 bis 1), dass bei "reset" ein neues Segment beginnt
     (Standard 0.02).
+  - garch_drift: Seit 1.7.0, nur "garch" und "gjr_garch": Drift der Pfade, `"model"` (Standard, der
+    ML-Schätzwert mu wie bis 1.6.6) oder `"sample"` (Stichprobenmittel der Renditen; ebenso für die
+    gekoppelten Reihen).
   - ms_n_regimes, ms_ar_n_regimes, tvtp_n_regimes: Anzahl Regime für "ms_garch", "ms_ar_garch_m" bzw.
     "tvtp_ms_garch" (Standard je 2). Hat die Reihe weniger deutlich getrennte Regime als angefordert (z. B.
     drei Regime auf einer Reihe mit nur einem oder zwei Volatilitätszuständen), kann ein Regime entarten:
@@ -1781,7 +1745,11 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
 - `ess`: Logisch (Standard `false`): ESS-gewichtete Gittersuche über Hyperparameter (wie im Original). Das
   Budget `n` wird invers zur effektiven Stichprobengröße (ESS) je Kombination verteilt; die Pfade erhalten
   Gewichte (Mittel 1), mit denen `bootstrap_probability()` und `summary()` rechnen. Für "raw", "garch" und
-  "gjr_garch" gibt es kein Standardgitter (dann normaler Bootstrap).
+  "gjr_garch" gibt es kein Standardgitter (dann normaler Bootstrap). Die Gewichte gleichen die ESS aus, nicht den
+  Anteil der Pfade: Kombinationen mit langen Blöcken (kleine ESS) erhalten mehr Pfade, beim Standardgitter von
+  "stationary" mit L = 100 rund ein Drittel der Pfade und des Gewichts (in einer Probe 34,5 %). Die Pfade liegen nach
+  Kombination geordnet; wer nur einen Teil auswertet, sollte gleichmäßig über alle Pfade wählen (wie seit 1.7.0
+  `dependence_validate()`).
   Seit 1.6.4 nur TRUE oder FALSE.
   Seit 1.6.4 braucht ess = True mit dem Standardgitter bei stationary, block und circular mindestens 4 Renditen
   (sonst Fehler).
@@ -1803,7 +1771,7 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   Pfad), so dass Pfad i unabhängig von `cores` (und bei `bootstrap_study()` von `chunk_size`) ist und
   `bootstrap()` und `bootstrap_study()` mit gleichem Seed (und gleichen Daten, Verfahren, `params`, `ess` und
   `path_length`) dieselben Pfade erzeugen. Mit angegebenem Seed bleibt der Zufallszustand von SimLev
-  unverändert; mit `seed = nothing` liefern wiederholte Aufrufe verschiedene Pfade. `set.seed()` wirkt nicht.
+  unverändert; mit `seed = nothing` liefern wiederholte Aufrufe verschiedene Pfade. `Random.seed!()` wirkt nicht.
 - `cores`: Anzahl Läufe:
   `"auto"` (Standard seit 1.6.4; bis 1.6.3 1) oder eine ganze Zahl ≥ 1.
   Mit `"auto"` rechnet SimLev die ersten Einheiten nacheinander, misst ihre Rechenzeit und wählt dann
@@ -1816,7 +1784,7 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   Einheitenreihenfolge.
   Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
   `"auto"`, nimmt aber höchstens so viele Aufgaben (bis 1.6.4 immer so viele ohne Messung; höchstens Zahl der
-  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
   Das Ergebnis hängt nicht von
   cores ab.
   Je paralleler Einheit rechnen die Kerne mit höchstens Zahl der Prozessoren / Läufe Threads (mindestens 1).
@@ -1873,7 +1841,7 @@ b = bootstrap(d, cfg; method = "stationary", n = 5, params = (L = 50,), seed = 1
 println(size(b["paths"][1]))
 ```
 """
-function bootstrap(data, config, method_pos = nothing; method = "raw", n = 1000, params = RList(), ess = false,
+function bootstrap(data, config, method_pos = nothing; method = "stationary", n = 1000, params = RList(), ess = false,
                    ess_grid = nothing, path_length = nothing, max_tries = 10, seed = nothing, cores = "auto", progress = true)
     method_pos === nothing || (method = method_pos)   # seit 1.6.4 data nur als RFrame oder Matrix
     method, max_tries, cores, progress = chk_scalar(method), chk_scalar(max_tries), chk_scalar(cores), chk_scalar(progress)
@@ -1887,23 +1855,24 @@ function bootstrap(data, config, method_pos = nothing; method = "raw", n = 1000,
         i -> _draw_path(setup, i, streams[i], config, method, max_tries), cores)
     ok = Bool[r.path !== nothing for r in res]
     tries = Float64[r.tries for r in res]
+    # seit 1.6.7 im Kern (research_vec op 56 Art 1): Versuche, Erfolge, ungültige, Anteil ungültiger Versuche, Prozent
+    ks = _rv(56, vcat(tries, Float64.(ok)), [1, length(ok)], 5)
+    st = ks[1]; nok = Int(ks[2])
     if !any(ok)
         last = isempty(res) ? nothing : res[end].err
-        _stop(SimLev.chk_msg("m.bootstrap", Int(_rsum(tries)), last === nothing ? "unbekannt" : last))
+        _stop(SimLev.chk_msg("m.bootstrap", Int(st), last === nothing ? "unbekannt" : last))
     end
-    st = _rsum(tries)
-    nok = count(ok)
-    ko = (st - nok) / st
-    w = setup["weights"][ok]
-    w = w ./ _rsum(w) .* length(w)
+    w = Float64.(setup["weights"][ok])
+    w = _rv(56, w, [0], length(w))   # Gewichte (op 56 Art 0)
     progress && _message(_sp("Bootstrap '%s': %d Pfade x %d Tage in %.1f s (Knockout-Rate %.2f %%).",
-                             method, nok, setup["n_out"], time() - t0, 100 * ko))
+                             method, nok, setup["n_out"], time() - t0, ks[5]))
     design = setup["design"]
     return RList("paths" => Any[r.path for (r, o) in zip(res, ok) if o], "weights" => w, "method" => method,
                  "config" => config, "params" => setup["base_p"][1], "ess" => design !== nothing, "ess_design" => design,
                  "param_values" => design === nothing ? nothing : Any[setup["combos"][c] for (c, o) in zip(setup["combo_of_path"], ok) if o],
-                 "seed" => seed, "knockout_rate" => 100 * ko,
-                 "stats" => RList("attempts" => st, "success" => nok, "null" => st - nok, "knockout_rate" => ko);
+                 "seed" => seed, "knockout_rate" => ks[5],
+                 "stats" => RList("attempts" => st, "success" => nok, "null" => ks[3], "knockout_rate" => ks[4]),
+                 "calendar" => setup["cal"];   # seit 1.6.7: Tage der Renditezeilen der Daten (Pfadtage ohne dates)
                  class = "bootstrap_result")
 end
 
@@ -1927,7 +1896,8 @@ Bootstrap-Ergebnis validieren und bereinigen.
 Entfernt leere, unvollständige (`NA`) oder nicht endliche Pfade sowie Pfade, deren Zeilenzahl von der
 häufigsten Zeilenzahl abweicht, und normiert die Gewichte neu auf Mittel 1 (wie im Original). Nützlich vor der
 Weiterverarbeitung von `bootstrap()`-Ergebnissen, die z. B. von Hand verändert oder aus mehreren Läufen
-zusammengesetzt wurden.
+zusammengesetzt wurden. Die Funktion prüft nur Form und Gültigkeit der Pfade, nicht ihre Verteilung (Mittel, Schwankung, Wölbung)
+gegen die Daten; dafür `dependence_validate()` oder ein eigener Vergleich.
 
 # Argumente
 - `result`: Objekt der Klasse `bootstrap_result` aus `bootstrap()`.
@@ -1965,16 +1935,9 @@ function bootstrap_validate(result; min_rows = nothing, verbose = true)
     ok = Bool[valid(p) for p in P]
     if any(ok)
         ln = [p === nothing ? nothing : _nrow(p) for p in P]
-        cnt = Dict{Int,Int}()
-        for (v, o) in zip(ln, ok)
-            o && (cnt[v] = get(cnt, v, 0) + 1)
-        end
-        ks = sort(collect(keys(cnt)))
-        best = ks[1]
-        for k in ks
-            cnt[k] > cnt[best] && (best = k)
-        end
-        ok = ok .& Bool[v == best for v in ln]
+        # seit 1.6.7 im Kern (research_vec op 56 Art 2): häufigste Länge, bei Gleichstand die kleinste
+        best = _rv(56, Float64[v for (v, o) in zip(ln, ok) if o], [2], 1)[1]
+        ok = ok .& Bool[v !== nothing && v == best for v in ln]
         min_rows === nothing || (ok = ok .& Bool[v !== nothing && v >= min_rows for v in ln])
     end
     any(ok) || _stop(SimLev.chk_msg("b1.m_bootstrap_validate"))
@@ -1983,7 +1946,7 @@ function bootstrap_validate(result; min_rows = nothing, verbose = true)
     out["paths"] = P[ok]
     if _get(result, "weights") !== nothing
         w = _dvec(result["weights"])[ok]
-        out["weights"] = w ./ _rsum(w) .* length(w)
+        out["weights"] = _rv(56, w, [0], length(w))   # seit 1.6.7 im Kern (op 56 Art 0)
     end
     pv = _get(result, "param_values")
     pv === nothing || (out["param_values"] = collect(Any, pv)[ok])
@@ -2025,7 +1988,10 @@ Hebelprodukte, Zusatzreihen); die Strategie muss Assets mit diesen Namen verwend
 - `i`: Pfadnummer (Standard 1); nur bei `bootstrap_result` verwendet.
   Seit 1.6.4 eine ganze Zahl von 1 bis zur Pfadzahl.
 - `dates`: Datumsvektor mit genau so vielen Elementen wie der Pfad Zeilen hat (`path_length + 1`), z. B. ein
-  Handelstagskalender; `nothing` (Standard) = aufeinanderfolgende Kalendertage ab `start`.
+  Handelstagskalender; `nothing` (Standard) = seit 1.7.0 eine Pfadzeile je Handelstag: ab `start` der erste Tag mit
+  dem Wochentag des ersten Datentags, dann die Abstände der Tage in `data\$date` von `bootstrap()` der Reihe nach
+  (bei längeren Pfaden wieder von vorn); ohne Datumsspalte Montag bis Freitag; mit Hinweis (bis 1.6.6 Kalendertage).
+  Die Tabelle trägt das Attribut `filled` (jede Zeile ein Handelstag).
 - `start`: Startdatum für `dates = nothing` (Zeichenkette oder Date, Standard "2000-01-01").
   Seit 1.6.4 ein einzelnes Datum (Date oder "JJJJ-MM-TT"), keine Zahl.
 
@@ -2075,10 +2041,12 @@ function bootstrap_data(result, i_pos = 1; i = i_pos, dates = nothing, start = "
     "date" in pc && chk_stop("b1.pfad_date", "bootstrap_data")
     nr = _nrow(P)
     SimLev.chk_nofactor(dates, "bootstrap_data", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
-    dates === nothing && (dates = _seq_dates(_todate(start, "start")[1], nr))
+    # seit 1.6.7 eine Pfadzeile = ein Handelstag im Kalender der Daten, sonst Montag bis Freitag (bis 1.6.6 Kalendertage)
+    dates === nothing && (dates = _seq_dates(_todate(start, "start")[1], nr, is_res ? _get(result, "calendar") : nothing,
+                                             "bootstrap_data"))
     _len(dates) != nr && chk_stop("rs.dates_pfad", "bootstrap_data", _len(dates), nr)
     d = _todate(dates, "dates")
-    out = _path_frame(d, P)
+    out = _pfad_filled(_path_frame(d, P))
     if is_res
         cfg = result["config"]
         sets = _cfg_list(cfg, "aux_type_set")
@@ -2089,22 +2057,19 @@ function bootstrap_data(result, i_pos = 1; i = i_pos, dates = nothing, start = "
     return out
 end
 
-# Kennzahlen, bei denen ein kleinerer Wert günstiger ist (Drawdowns)
-const _LOWER_BETTER = ("max_drawdown", "avg_drawdown", "dd_q50", "dd_q90", "ulcer_index", "longest_drawdown")
-
 _is_result(x) = x isa SimLev.SimLevResult || (x isa RList && SimLev.inherits(x, "SimLevResult"))
 
 "Summe aller Werte eines benannten Vektors/einer Liste (NULL → 0)."
-function _tot(v)
-    v === nothing && return 0.0
+function _flach(v)
+    v === nothing && return Float64[]
     if v isa AbstractDict || v isa NamedTuple
         vals = Float64[]
         for x in values(v)
             x === nothing || append!(vals, _dvec(x))
         end
-        return _rsum(vals)
+        return vals
     end
-    return _rsum(_dvec(v))
+    return _dvec(v)
 end
 
 """
@@ -2152,7 +2117,10 @@ println(bootstrap_study_metrics(res))
 function bootstrap_study_metrics(res)
     _is_result(res) || chk_stop("klasse", "bootstrap_study_metrics", "res", "simulation()")   # seit 1.6.4
     s = _get(res, "statistics", RList())
-    dq = _quantile7(_dvec(_get(res, "drawdowns")), [0.5, 0.9])
+    # seit 1.6.7 im Kern (research_vec op 56 Art 3): Quantile der Drawdowns, Käufe plus Verkäufe
+    dd = _dvec(_get(res, "drawdowns")); b = _flach(_get(res, "buys")); sl = _flach(_get(res, "sells"))
+    dq = _rv(56, vcat(dd, b, sl), [3, length(dd), length(b), length(sl)], 4)
+    dq[4] != 0 && _quantile7(dd, [0.5, 0.9])   # NA/NaN: Fehler von quantile wie bisher
     worth = _dvec(_get(res, "worth"))
     tr = _get(res, "tax_report")
     taxes = _get(tr, "total_taxes_paid")
@@ -2164,7 +2132,7 @@ function bootstrap_study_metrics(res)
              "mean" => _get(s, "mean"), "sd" => _get(s, "sd"), "skewness" => _get(s, "skewness"),
              "kurtosis" => _get(s, "kurtosis"), "lpm" => _get(s, "lpm"), "hpm" => _get(s, "hpm"),
              "taxes" => taxes === nothing ? 0.0 : taxes,
-             "trades" => _tot(_get(res, "buys")) + _tot(_get(res, "sells"))]
+             "trades" => dq[3]]
     nm = String[]; vals = Float64[]
     for (k, v) in items
         v === nothing && continue
@@ -2389,6 +2357,24 @@ function _chunk_read(io::IO)
     chk_stop("b1.m_chunk_read", t)
 end
 
+"""Seit 1.6.7 (R: `.chunk_kenndaten`): Kenndaten des Laufs für eine Zwischendatei als ein Text (Verfahren, Zahl der
+Pfade, chunk_size, Pfadlänge, Daten, Parameter je Kombination, Pfade des Chunks mit Kombination und Gewicht, Daten der
+Pfadzeilen, burn_in, keep_*, Strategien); Zahlen mit 17 signifikanten Stellen."""
+function _chunk_kenndaten(setup, method, ids, snames, dates, burn_in, keep_returns, keep_paths, keep_aux, chunk_size)
+    g1(z) = z isa Union{Real,Bool} ? @sprintf("%.17g", Float64(z)) : string(z)
+    g(v) = v isa Union{AbstractVector,Tuple} ? join([g1(z) for z in v], ",") : g1(v)
+    R = _mat(setup["ex"]["ret"])
+    par = [join([string(k) * "=" * g(v) for (k, v) in p], ";") for p in setup["base_p"]]
+    cop = setup["combo_of_path"]; w = setup["weights"]
+    teile = String["simlev-chunk-1", string(method), string(Int(setup["n_paths"])), g(chunk_size), string(Int(setup["n_out"])),
+                   string(size(R, 1), "x", size(R, 2)), g(R[1, :]), g(R[end, :]), par...,
+                   join(string.(Int.(ids)), ","), join([string(Int(cop[i])) for i in ids], ","),
+                   g(Float64[w[i] for i in ids]), string(first(dates)), string(last(dates)), string(Int(burn_in)),
+                   string(keep_returns), string(keep_paths), keep_aux === nothing ? "" : join(string.(keep_aux), ","),
+                   join(snames, ",")]
+    return join(teile, "|")
+end
+
 function _save_chunk(f, x)
     io = IOBuffer()
     write(io, _CHUNK_KOPF, htol(_CHUNK_FASSUNG))
@@ -2439,10 +2425,11 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
   Brutto-Renditen je Zeile oder, bei `input = "prices"`, als Kursniveaus; Zusatzreihen beliebig). Jede Zeile
   ist ein Simulationsschritt ("Tag"); eine Datumsspalte wird nicht ausgewertet.
 - `config`: Objekt aus `bootstrap_config()`.
-- `method`: Verfahren (Standard in `bootstrap()`: `"raw"`, in `bootstrap_study()`: `"stationary"`). In
+- `method`: Verfahren (Standard `"stationary"`, seit 1.7.0 auch in `bootstrap()`, bis 1.6.6 dort `"raw"`). In
   Klammern die Einträge von `params`, die das Verfahren verwendet:
 
-  - "raw": IID-Zeilen-Bootstrap (Efron 1979); zerstört Zeitabhängigkeit (Nullmodell). Keine Parameter.
+  - "raw": IID-Zeilen-Bootstrap (Efron 1979); zerstört Zeitabhängigkeit (Nullmodell): ruhige und unruhige Phasen gehen
+  verloren. Keine Parameter. Bis 1.6.6 der Standard von `bootstrap()`.
   - "block": Moving Block Bootstrap (Künsch 1989) (`block_length`)
   - "circular": Circular Block Bootstrap (Politis & Romano 1992) (`block_length`)
   - "stationary": Stationärer Bootstrap (Politis & Romano 1994), geometrisch verteilte Blöcke (`L`)
@@ -2450,21 +2437,61 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
     Chronologie
   - "regime": Volatilitätsregime-Markov-Bootstrap: Regime aus Quantilen der rollierenden Volatilität des
     Referenzindex (`n_regimes`, `vol_window`)
-  - "evt": GPD-Tails des Referenzindex plus empirischer Bulk (`tail_prob`, `both_tails`); übrige Indizes über
-    das historische Verhältnis zum Referenzindex gekoppelt
-  - "tails": Empirische Tail-Schichtung des Referenzindex (`tail_prob`)
-  - "reset": Chronologie mit zufällig gespiegelten Segmenten (`p_break`); erhält die Chronologie
+  - "evt": GPD-Tails des Referenzindex plus empirischer Bulk (`tail_prob`, `both_tails`). Rand nach McNeil und Frey
+    (2000) in Stufen: GPD-ML ab 30, Momente ab 20, empirisch ab 5 Werten jenseits der Schwelle. Mit weniger als 5
+    Werten (z. B. 60 Monatsrenditen bei `tail_prob = 0.05`) oder lauter gleichen Werten bricht SimLev seit 1.7.0 mit
+    einem Rat ab (größeres `tail_prob` oder `method = "raw"`; bis 1.6.6 sehr breite Ersatzwerte bzw. eine Grenzlösung
+    mit Warnung). Übrige Indizes nach `cross` in `bootstrap_config()` (seit 1.7.0; Standard "joint": unverändert aus
+    dem historischen Randtag, "ratio": über das Verhältnis zum Referenzindex, bis 1.6.6 immer so); mit mehreren
+    Indizes ist der Randtag seit 1.7.0 der Tag, dessen Überschreitung der gezogenen am nächsten liegt (bis 1.6.6 ein
+    zufälliger Tag des Rands)
+  - "tails": Empirische Tail-Schichtung des Referenzindex (`tail_prob`): zieht mit Wahrscheinlichkeit `tail_prob` eine
+  Zeile aus dem linken Rand, ebenso aus dem rechten Rand, sonst aus der Mitte, also mit denselben Anteilen wie die
+  Daten. In der Verteilung ist das dasselbe wie "raw"; `tail_prob` ändert daran nichts (keine Übergewichtung der
+  Ränder).
+  - "reset": Chronologie mit zufällig gespiegelten Segmenten (`p_break`); erhält die Chronologie. Gespiegelt wird je
+  Spalte um das Spaltenmittel mu: aus der Bruttorendite v wird 2 mu - v (seit 1.7.0; bis 1.6.6 um 1, 2 - v, Pfade ohne
+  Drift). Bekannte Einschränkung: Die Pfade treffen die mittlere Rendite der Daten nicht ohne Verzerrung; die
+  Abweichung der Drift hängt am Anfang der Daten (in Messungen je Datensatz bis etwa 8 Standardfehler der Pfadmittel).
+  Eine Bruttorendite ab 2 (Tagesrendite ab +100 %)
+  oder ein Spiegelbild <= 0 ist seit 1.7.0 ein Fehler (bis 1.6.6 still verworfene Pfade).
   - "garch", "gjr_garch": (GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung über
     `cross` in `bootstrap_config()`). Geschätzt per Maximum Likelihood unter Normalverteilung mit der
     C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; BFGS von sieben
     Rasterpunkten), notfalls mit Momentschätzern; seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
-    "rugarch"/"optim")
+    "rugarch"/"optim"). Seit 1.7.0: Landet die Schätzung am Rand (omega = 0 oder keine Reaktion auf Schocks,
+    max(alpha, alpha + gamma) <= 1e-6; auf Reihen ohne Schwankungscluster häufig), rechnet SimLev mit konstanter
+    Schwankung (omega = Stichprobenvarianz, alpha = beta = gamma = 0, mu = Stichprobenmittel; Weg "konstant" mit
+    Hinweis); bis 1.6.6 lief die Randlösung weiter (Abbruch "omega muss > 0 sein" oder gekoppelte Reihen ohne
+    Streuung). Bei "gjr_garch" rechnen Persistenz, Startvarianz omega / (1 - Persistenz) und Warnschwelle mit dem
+    Anteil kappa = mean(z^2 1(z < 0)) der standardisierten Residuen statt 1/2 (Persistenz alpha + beta + kappa gamma;
+    bis 1.6.6 alpha + gamma/2 + beta, bei schiefen Residuen begannen die Pfade zu ruhig). Ab einer Persistenz von
+    0.999 warnt SimLev: Schocks klingen dann kaum ab, und lange Pfade aus kurzen Historien werden deutlich unruhiger
+    als die Historie (in einer Probe mit 500 Tagen Historie und 30 Jahren Pfadlänge im Median rund 74 % mehr
+    Volatilität, im 95-%-Quantil rund das Vierfache); die Schranke alpha + beta <= 1 - 2^-50 bleibt. Die Drift der
+    Pfade ist der ML-Schätzwert mu (`garch_drift = "model"`, Standard) oder das Stichprobenmittel (`garch_drift =
+    "sample"`); beide liegen meist innerhalb der Schätzunsicherheit, über lange Pfade aber deutlich auseinander (in
+    einer Probe 4,2 % statt 8,3 % geometrische Rendite p. a.).
   - "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch": Markov-Switching-GARCH-Familie: eigene ML-Schätzung des
     MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder
     "gjrGARCH" je Regime (GJR mit α + γ ≥ 0, also auch γ < 0; BFGS mit analytischem Gradienten von 12 bzw. bei
     "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden hält), wird mit dieser Untergrenze neu geschätzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusätzlich zwei Starts aus der Lösung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zählen); "ms_ar_garch_m" zusätzlich mit AR- und GARCH-in-Mean-Termen je Regime,
     "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (`ms_n_regimes`/`ms_garch_model`,
-    `ms_ar_n_regimes`/`ms_ar_garch_model` bzw. `tvtp_n_regimes`/`tvtp_garch_model`)
+    `ms_ar_n_regimes`/`ms_ar_garch_model` bzw. `tvtp_n_regimes`/`tvtp_garch_model`). Vorgehen in zwei Stufen: zuerst
+    die ML-Schätzung des MS-GARCH (omega, alpha, beta, gamma je Regime und die Übergangsmatrix P), dann je Regime auf
+    dem Viterbi-Pfad das Mittel mu_s, bei "ms_ar_garch_m" und "tvtp_ms_garch" die AR- und GARCH-in-Mean-Terme phi_s in
+    [-0.5, 0.5] und lambda_s in [-5, 5] (kleinste Quadrate) und bei "tvtp_ms_garch" die zeitvariablen Übergänge (Logit
+    je Übergang auf die vorhergesagte Varianz relativ zur Langfrist-Varianz des Regimes minus 1, delta in [-3, 3]).
+    Simuliert wird seit 1.7.0 das geschätzte Modell: alle K Varianzpfade laufen parallel, h_k,t = omega_k + (alpha_k +
+    gamma_k 1(eps_t-1 < 0)) eps_t-1^2 + beta_k h_k,t-1 für jedes Regime k mit demselben Schock; im aktuellen Regime s
+    = s_t ist eps_t = sqrt(h_s,t) z_t mit z_t aus den standardisierten Residuen des Regimes und die Rendite r_t = mu_s
+    + phi_s r_t-1 + lambda_s sqrt(h_s,t) + eps_t (phi = lambda = 0 bei "ms_garch"). Die Pfade starten im stationären
+    Zustand: Start-Regime aus der stationären Verteilung pi von P, h_k = E[h_k | s]. Diese Erwartungen und die
+    Langfrist-Varianz je Regime E[h_s | s] folgen aus pi: mit q_jk = E[h_k 1(s = j)] und a_k = alpha_k + gamma_k / 2
+    gilt q_.k = (I - beta_k P')^-1 (omega_k pi + a_k P' d) mit d_j = q_jj, ein lineares Gleichungssystem in d;
+    E[eps^2] = Summe d_j. Ohne stationäre Lösung gilt je Regime die Stichprobenvarianz. Bis 1.6.6 lief ein einziger
+    Varianzpfad mit Glättung 0,5/0,5 beim Regimewechsel und der Ein-Regime-Langfristvarianz omega / (1 - alpha - beta
+    - gamma/2) (Pfade in Proben bis 271 % zu unruhig).
 
   Bei "wild" und "reset" muss `path_length` der Länge der Historie entsprechen.
 - `n`: Anzahl Pfade (Standard 1000); bei `ess = true` das Gesamtbudget, das auf die Parameterkombinationen
@@ -2506,6 +2533,9 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
   - both_tails: Logisch, nur "evt": auch den rechten Tail mit einer GPD modellieren (Standard `true`).
   - p_break: Wahrscheinlichkeit je Zeile als Anteil (0 bis 1), dass bei "reset" ein neues Segment beginnt
     (Standard 0.02).
+  - garch_drift: Seit 1.7.0, nur "garch" und "gjr_garch": Drift der Pfade, `"model"` (Standard, der
+    ML-Schätzwert mu wie bis 1.6.6) oder `"sample"` (Stichprobenmittel der Renditen; ebenso für die
+    gekoppelten Reihen).
   - ms_n_regimes, ms_ar_n_regimes, tvtp_n_regimes: Anzahl Regime für "ms_garch", "ms_ar_garch_m" bzw.
     "tvtp_ms_garch" (Standard je 2). Hat die Reihe weniger deutlich getrennte Regime als angefordert (z. B.
     drei Regime auf einer Reihe mit nur einem oder zwei Volatilitätszuständen), kann ein Regime entarten:
@@ -2520,7 +2550,11 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
 - `ess`: Logisch (Standard `false`): ESS-gewichtete Gittersuche über Hyperparameter (wie im Original). Das
   Budget `n` wird invers zur effektiven Stichprobengröße (ESS) je Kombination verteilt; die Pfade erhalten
   Gewichte (Mittel 1), mit denen `bootstrap_probability()` und `summary()` rechnen. Für "raw", "garch" und
-  "gjr_garch" gibt es kein Standardgitter (dann normaler Bootstrap).
+  "gjr_garch" gibt es kein Standardgitter (dann normaler Bootstrap). Die Gewichte gleichen die ESS aus, nicht den
+  Anteil der Pfade: Kombinationen mit langen Blöcken (kleine ESS) erhalten mehr Pfade, beim Standardgitter von
+  "stationary" mit L = 100 rund ein Drittel der Pfade und des Gewichts (in einer Probe 34,5 %). Die Pfade liegen nach
+  Kombination geordnet; wer nur einen Teil auswertet, sollte gleichmäßig über alle Pfade wählen (wie seit 1.7.0
+  `dependence_validate()`).
 - `ess_grid`: Benannte Liste von Wertevektoren je Hyperparameter (z. B. `(L = [20, 50, 100],)`); `nothing`
   (Standard) = Standardgitter des Verfahrens (z. B. `L` bzw. `block_length` 5, 10, 20, 30, 50, 75, 100 Zeilen,
   begrenzt auf die halbe Historienlänge). Nur bei `ess = true` verwendet.
@@ -2528,7 +2562,9 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
   Anzahl verwendbarer Zeilen der Historie. Damit lassen sich z. B. 50-jährige Pfade aus 30 Jahren Historie
   erzeugen. Jeder Pfad hat `path_length + 1` Zeilen (Startzeile plus Schritte).
 - `dates`, `start`: Kalender der Pfade: `dates` ist ein Datumsvektor der Länge `path_length + 1`; `nothing`
-  (Standard) = aufeinanderfolgende Kalendertage ab `start` (Standard "2000-01-01"), siehe `bootstrap_data()`.
+  (Standard) = seit 1.7.0 eine Pfadzeile je Handelstag im Kalender der Daten ab `start` (Standard "2000-01-01"; bis
+  1.6.6 Kalendertage), siehe `bootstrap_data()`. Mit `keep_returns` bricht die Studie ab, wenn die Pfadzeilen weiter
+  auseinander liegen als die Periode.
 - `burn_in`: Anzahl Anfangszeilen des Pfads, die nach der Signalberechnung verworfen werden (Signal-Vorlauf,
   z. B. 730 Tage für eine 430-Tage-SMA; Standard 0). Muss kleiner als `path_length` sein.
   Seit 1.6.4 eine ganze Zahl ≥ 0.
@@ -2543,14 +2579,20 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
   Seit 1.6.4 müssen die Namen der Kennzahlen eindeutig und nicht leer sein und dürfen nicht path, weight, combo,
   tries oder strategy heißen (sonst Fehler nach dem Rechnen).
 - `benchmark`: Name einer Strategie aus `strategies` als Vergleich für die gepaarte Auswertung in `summary()`;
-  `nothing` (Standard) = keine.
+  `nothing` (Standard) = keine. Seit 1.7.0 gelten dort sd, lpm und taxes als „kleiner ist besser“, Kennzahlen ohne
+  feste Richtung (skewness, kurtosis, hpm, trades, eigene) als neutral (Anteil mit größerem Wert; Spalte
+  `direction`), dazu das Wilson-Intervall `p_lower`, `p_upper`.
 - `chunk_dir`: Optional (Standard `nothing`) Verzeichnis für Zwischenergebnisse je Chunk (Dateien
   `chunk_<Nr>_seed<Seed>_jl.bin` im Binärformat von SimLev, bei `keep_returns` mit Frequenz-Suffix, bei
   `keep_paths` > 0 mit Suffix `_keep<k>`, jeweils vor `_jl.bin`; R schreibt `_r.rds`, Python `_py.pkl`). Liegt zu
   einem Chunk nur eine Datei einer anderen Sprache oder der Form bis 1.6.2 (`chunk_<Nr>_seed<Seed>.rds`, in Julia
   Quelltext), bricht die Studie mit einer Meldung ab. Vorhandene Dateien werden gelesen statt neu gerechnet; so wird ein abgebrochener Lauf mit
-  gleichem Seed fortgesetzt. Die Dateien werden nur über Chunk-Nummer, Seed, `keep_returns` und `keep_paths`
-  zugeordnet: bei geänderten Strategien, Daten oder Parametern ein neues Verzeichnis verwenden.
+  gleichem Seed fortgesetzt. Die Dateinamen tragen Chunk-Nummer, Seed, `keep_returns` und `keep_paths`; seit 1.7.0
+  enthält jede Datei zusätzlich die Kenndaten des Laufs (Verfahren, Parameter je Kombination, Zahl der Pfade,
+  `chunk_size`, Pfadlänge, Daten, Pfade des Chunks mit Kombination und Gewicht, Daten der Pfadzeilen, `burn_in`,
+  `keep_aux` und Strategien). Eine Datei eines Laufs mit anderen Einstellungen oder ohne Kenndaten (geschrieben bis
+  1.6.6) bricht mit einer Meldung ab (bis 1.6.6 still gelesen: z. B. mit `ess = true` und größerem `n` falsche
+  Parameter je Pfad); dann ein eigenes Verzeichnis verwenden oder die Dateien löschen.
   Seit 1.6.4 ein einzelner, nicht leerer Text.
   Seit 1.6.4 werden die Dateien atomar geschrieben (temporärer Name, dann umbenannt); eine unvollständige oder
   beschädigte Datei bricht bei jedem cores mit derselben Meldung ab.
@@ -2587,7 +2629,7 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
   Pfad), so dass Pfad i unabhängig von `cores` (und bei `bootstrap_study()` von `chunk_size`) ist und
   `bootstrap()` und `bootstrap_study()` mit gleichem Seed (und gleichen Daten, Verfahren, `params`, `ess` und
   `path_length`) dieselben Pfade erzeugen. Mit angegebenem Seed bleibt der Zufallszustand von SimLev
-  unverändert; mit `seed = nothing` liefern wiederholte Aufrufe verschiedene Pfade. `set.seed()` wirkt nicht.
+  unverändert; mit `seed = nothing` liefern wiederholte Aufrufe verschiedene Pfade. `Random.seed!()` wirkt nicht.
 - `cores`: Anzahl Läufe; parallelisiert wird über Chunks:
   `"auto"` (Standard seit 1.6.4; bis 1.6.3 1) oder eine ganze Zahl ≥ 1.
   Mit `"auto"` rechnet SimLev die ersten Einheiten nacheinander, misst ihre Rechenzeit und wählt dann
@@ -2600,7 +2642,7 @@ Pipeline aus '06 Bootstraps' (Chunks, Parallelisierung), ohne die Pfade zwischen
   Einheitenreihenfolge.
   Eine feste Zahl ist seit 1.6.5 der Höchstwert der automatischen Wahl: SimLev misst und plant wie mit
   `"auto"`, nimmt aber höchstens so viele Aufgaben (bis 1.6.4 immer so viele ohne Messung; höchstens Zahl der
-  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der Prozessoren: mehr wird mit einem Hinweis begrenzt.
+  Julia-Threads, mit einem Thread nacheinander); höchstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis begrenzt.
   Ausgaben, die eigene Funktionen
   (etwa `metrics`) direkt mit `println` oder `print` schreiben, erscheinen bei mehreren Aufgaben in der Reihenfolge,
   in der die Einheiten fertig werden; Warnungen (`@warn`) und SimLevs eigene Meldungen erscheinen in
@@ -2657,8 +2699,12 @@ st = bootstrap_study(d, cfg; method = "stationary", n = 5, params = (L = 30,), p
                                    letf = create_strategy(akt_l2 = asset_config("etf"))))
 println(st["results"])
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Läufe (Strategie und Pfad) ohne Sharpe Ratio (Pfad ohne Schwankung) nennt ein Sammelhinweis mit ihrer Zahl.
 """
-SimLev.@study function bootstrap_study(data, config, method_pos = nothing; method = "stationary", n = 1000, strategies = nothing,
+SimLev.@study function bootstrap_study(data, config, method_pos = nothing, n_pos = 1000, strategies_pos = nothing;
+                         method = "stationary", n = n_pos, strategies = strategies_pos,
                          params = RList(), ess = false, ess_grid = nothing, path_length = nothing, dates = nothing,
                          start = "2000-01-01", burn_in = 0, sim_args = RList(), metrics = bootstrap_study_metrics,
                          benchmark = nothing, chunk_dir = nothing, keep_paths = 0, keep_returns = nothing,
@@ -2717,7 +2763,8 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
     keep_paths = _keep_count(keep_paths, setup["n_paths"], "bootstrap_study")   # true = alle Pfade
     n_out = setup["n_out"]
     SimLev.chk_nofactor(dates, "bootstrap_study", "dates")   # seit 1.6.4 (bis 1.6.3 still in Text umgewandelt)
-    dates === nothing && (dates = _seq_dates(_todate(start, "start")[1], n_out + 1))
+    # seit 1.6.7 eine Pfadzeile = ein Handelstag im Kalender der Daten, sonst Montag bis Freitag (bis 1.6.6 Kalendertage)
+    dates === nothing && (dates = _seq_dates(_todate(start, "start")[1], n_out + 1, setup["cal"], fn))
     _len(dates) != n_out + 1 && chk_stop("rs.dates_studie", fn, n_out + 1)
     dates = _todate(dates, "dates")
     burn_in >= n_out && chk_stop("rs.burn_in", fn)
@@ -2730,6 +2777,7 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
     # gleiche Chunks in gleicher Reihenfolge
     chunks = _chunk_runs(keyv)
     cached = Vector{Any}(nothing, length(chunks))
+    kenn(ci) = _chunk_kenndaten(setup, method, chunks[ci], snames, dates, burn_in, keep_returns, keep_paths, keep_aux, cs)
     if chunk_dir !== nothing
         mkpath(chunk_dir)
         _chunk_pruefen(chunk_dir, length(chunks), seed, keep_returns, keep_paths, "_jl.bin")
@@ -2745,25 +2793,30 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
                 e isa InterruptException && rethrow()
                 nothing
             end
-            (x isa AbstractVector && length(x) == length(chunks[ci])) || chk_stop("chunk_kaputt", fn, ci)
-            cached[ci] = x
+            # seit 1.6.7 mit Kenndaten des Laufs (RList kenndaten, ergebnis); Dateien eines anderen Laufs oder ohne
+            # Kenndaten (bis 1.6.6) brechen ab
+            (x isa AbstractVector && length(x) == length(chunks[ci])) && chk_stop("b2.chunk_alt", fn, ci)
+            (x isa RList && _names(x) == ["kenndaten", "ergebnis"] && x["ergebnis"] isa AbstractVector &&
+             length(x["ergebnis"]) == length(chunks[ci])) || chk_stop("chunk_kaputt", fn, ci)
+            x["kenndaten"] == kenn(ci) || chk_stop("b2.chunk_kenndaten", fn, ci)
+            cached[ci] = x["ergebnis"]
         end
     end
     bi = Int(burn_in)
     sim_rows = collect(bi+1:n_out+1)
     dsim = dates[sim_rows]
-    ret_ends = keep_returns != "none" ? SimLev.Withdrawal._anniv_ends(dsim, keep_returns) : nothing
+    ret_ends = keep_returns != "none" ? SimLev.Withdrawal._anniv_ends(dsim, keep_returns, fn) : nothing
     ret_ends !== nothing && length(ret_ends) < 2 && chk_stop("rs.burn_in_kurz", fn)
-    per_ret(v) = (w = _dvec(v)[ret_ends]; w[2:end] ./ w[1:end-1])
+    per_ret(v) = (w = _dvec(v)[ret_ends]; SimLev.SLib.ret_paar(w[2:end], w[1:end-1], 1))   # Quotienten im Kern
     at = _get(config, "aux_type")
     sets = _cfg_list(config, "aux_type_set")
     rate_set = [s for s in sets if _aux_type_of(at, s) == "rate"]
     rate_aux = _uniq(String[a for a in something(keep_aux, String[]) if a in rate_set])
-    dt_sim = Float64[_days(dsim[i+1]) - _days(dsim[i]) for i in 1:length(dsim)-1] ./ 365.25
+    day_sim = Float64[_days(d) for d in dsim]
     function aux_level_of(P, a)
-        if a in rate_aux
-            v = P[:, a][sim_rows[2:end]]
-            return _cumprod(vcat(1.0, Float64[_rpow(1 + v[i] / 100, dt_sim[i]) for i in eachindex(v)]))
+        if a in rate_aux   # seit 1.6.7 im Kern (research_vec op 56 Art 4)
+            v = Float64.(P[:, a][sim_rows[2:end]])
+            return _rv(56, vcat(v, day_sim), [4, length(v)], length(v) + 1)
         end
         _aux_type_of(at, a) == "level" && return P[:, a][sim_rows]
         return P.attrs["aux_level"][:, a][sim_rows]
@@ -2828,7 +2881,7 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
             # gemeinsame Variable aller Aufgaben); mit cores >= 2 bekamen Pfade Kennzahlen und Renditen anderer Pfade
             local res
             res = try
-                _no_messages(() -> run(() -> _sim_call(df, _get(sp, "strategy"), args)))
+                _no_messages(() -> run(() -> _sim_call(_pfad_filled(df), _get(sp, "strategy"), args)))
             catch e
                 e isa UndefVarError && rethrow()
                 rows[nm] = fail("Simulation", _errmsg(e)); continue
@@ -2864,7 +2917,7 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
         out = Any[eval_path(i) for i in chunks[ci]]
         if f !== nothing   # seit 1.6.4 atomar: erst unter einem temporären Namen, dann umbenennen
             tmp = f * ".tmp" * string(getpid())
-            _save_chunk(tmp, out)
+            _save_chunk(tmp, RList("kenndaten" => kenn(ci), "ergebnis" => out))
             mv(tmp, f; force = true)
         end
         # seit 1.6.4 bei jedem cores (bis dahin nur bei cores = 1 und "auto")
@@ -2972,6 +3025,11 @@ SimLev.@study function bootstrap_study(data, config, method_pos = nothing; metho
         txt = join([@sprintf("[Strategie '%s', %d von %d Pfaden] %s", warns["strategy"][j], warns["n"][j], n_paths, warns["message"][j]) for j in 1:k], "; ")
         _warn(SimLev.chk_msg("m.cond_tab_2", SimLev.nrow(warns), txt, SimLev.nrow(warns) > k ? @sprintf("; ... und %d weitere", SimLev.nrow(warns) - k) : ""))
     end
+    # seit 1.6.7: Läufe ohne Sharpe Ratio (Pfad ohne Schwankung) -> ein Sammelhinweis je Studie
+    if "sharpe" in names(tab)
+        nna = count(v -> v === missing || (v isa AbstractFloat && isnan(v)), tab["sharpe"])
+        nna > 0 && _message(SimLev.chk_msg("k.studie_pfade", "bootstrap_study", nna, SimLev.nrow(tab)))
+    end
     returns = aux_returns = nothing
     if ret_ends !== nothing
         n_per = length(ret_ends) - 1
@@ -3013,30 +3071,24 @@ end
 # Gewichtete Quantile, Wahrscheinlichkeiten, Zusammenfassung
 # ═══════════════════════════════════════════════════════════════════════════
 
-"Gewichtete Quantile (gewichteter Typ 7, Akinshin 2023), R: `.wquantile`."
+const _R_LAENGE = "longer object length is not a multiple of shorter object length"
+
+"Rohwarnung und Rohfehler von R's `.wquantile` aus den Merkern des Kerns (seit 1.6.7)."
+function _wq_meldung(code, laenge = 0)
+    laenge != 0 && _warn(_R_LAENGE)
+    code == 1 && _stop(_R_NA_BED)
+    code == 2 && _stop(_R_QUANT_NA)
+    return nothing
+end
+
+"Gewichtete Quantile (gewichteter Typ 7, Akinshin 2023), R: `.wquantile`; seit 1.6.7 im Kern (research_vec op 32, mit
+R's Regeln für Gewichte anderer Länge)."
 function _wquantile(x, w, probs)
     x = _dvec(x); w = _dvec(w); probs = _dvec(probs)
-    length(w) == 1 && length(x) != 1 && (w = fill(w[1], length(x)))
-    ok = isfinite.(x) .& isfinite.(w)
-    x = x[ok]; w = w[ok]
-    isempty(x) && return fill(NA, length(probs))
-    length(unique(w .+ 0.0)) == 1 && return _quantile7(x, probs)
-    sw = _rsum(w)
-    sw > 0 || return fill(NA, length(probs))
-    o = _order(x)
-    x = x[o]
-    w = w[o] ./ sw
-    r = _cumsum(w)
-    r[end] = 1.0
-    l = vcat(0.0, r[1:end-1])
-    ne = 1 / _rsum(w .* w)
-    out = Vector{Float64}(undef, length(probs))
-    for (i, p) in enumerate(probs)
-        a = (ne - 1) * p / ne
-        Fu(u) = _pmin(_pmax((u - a) * ne, 0.0), 1.0)
-        out[i] = _rsum(Float64[(Fu(r[j]) - Fu(l[j])) * x[j] for j in eachindex(x)])
-    end
-    return out
+    np_ = length(probs)
+    r = _rv(32, vcat(x, w, probs), [length(x), length(w), np_], np_ + 2)
+    _wq_meldung(r[np_ + 1], r[np_ + 2])
+    return r[1:np_]
 end
 
 # ── Bedingungen in R-Syntax (gemeinsamer Auswerter SimLev.RExpr) ─────────
@@ -3091,7 +3143,10 @@ und einen maximalen Drawdown nicht zu überschreiten (wie `calc_metrics` in '06 
 # Rückgabe
 Tabelle (RFrame) mit einer Zeile je Strategie und Bedingung: `strategy`, `condition` (Name), `probability`
 (gewichtete Wahrscheinlichkeit als Anteil), `se` (Monte-Carlo-Standardfehler √p(1-p)/n_eff mit effektiver
-Pfadzahl n_eff = (Σ w)^2 / Σ w^2) und `n` (Anzahl ausgewerteter Pfade).
+Pfadzahl n_eff = (Σ w)^2 / Σ w^2) und `n` (Anzahl ausgewerteter Pfade), seit 1.7.0 dazu `lower` und `upper`:
+Wilson-Intervall 95 % (Wilson 1927) mit der effektiven Pfadzahl, (p + z^2/(2 n) -+ z sqrt(p (1 - p)/n + z^2/(4 n^2)))
+/ (1 + z^2/n) mit z = qnorm(0.975). Es bleibt auch bei p = 0 oder 1 sinnvoll (bei 1000 Pfaden ohne Treffer obere
+Grenze 0,38 %), wo `se` 0 ist.
 
 # Details
 Die Bedingungen werden zeilenweise in `study["results"]` ausgewertet; verwendbar sind dort alle Spalten, also
@@ -3135,6 +3190,7 @@ function bootstrap_probability(study, conds...; thresholds = nothing, env = Main
     isempty(cl0) && thresholds === nothing && chk_stop("e2.bedingung", "bootstrap_probability")   # seit 1.6.4 (vorher leer; R NULL)
     tab = study["results"]
     s_out = String[]; c_out = String[]; p_out = Float64[]; se_out = Float64[]; n_out = Int[]
+    lo_out = Float64[]; hi_out = Float64[]
     for s in _uniq(collect(String, tab["strategy"]))
         d = SimLev.rows(tab, tab["strategy"] .== s)
         th = thresholds === nothing ? nothing : _get(thresholds, s)
@@ -3142,26 +3198,18 @@ function bootstrap_probability(study, conds...; thresholds = nothing, env = Main
         for (cn, ce) in cl
             v = _eval_condition(ce, d, env)
             w = _dvec(d["weight"])
-            if length(v) != length(w)
-                # andere Länge als nrow(d): R's Recycling in w[ok] * v[ok]
-                r = SimLev.RExpr.eval_r("ok <- !is.na(v); sw <- sum(w[ok]); c(sum(w[ok] * v[ok]) / sw, sw^2 / sum(w[ok]^2), sum(ok))",
-                                        (v = v, w = w))
-                p = r[1]; q = p * (1 - p) / r[2]
-                push!(s_out, s); push!(c_out, string(cn)); push!(p_out, p)
-                push!(se_out, q < 0 ? NaN : sqrt(q)); push!(n_out, Int(r[3]))
-                continue
-            end
-            ok = Bool[z !== missing for z in v]
-            vv = Float64[z === true ? 1.0 : 0.0 for z in v]
-            p = _rsum(w[ok] .* vv[ok]) / _rsum(w[ok])
-            swk = _rsum(w[ok])
-            neff = swk * swk / _rsum(w[ok] .* w[ok])
-            q = p * (1 - p) / neff
-            push!(s_out, s); push!(c_out, string(cn)); push!(p_out, p)
-            push!(se_out, q < 0 ? NaN : sqrt(q)); push!(n_out, count(ok))
+            # seit 1.6.7 im Kern (research_vec op 33): R's Index- und Recycling-Regeln von w[ok] * v[ok]
+            vd = Float64[z === missing ? NaN : (z === true ? 1.0 : 0.0) for z in v]
+            # seit 1.6.7 mit Wilson-Intervall 95 % (intervall 1): lower, upper
+            r = _rv(33, vcat(vd, w), [0, length(vd), length(w), 0, 1], 8)
+            r[6] != 0 && _warn(_R_LAENGE)
+            r[5] != 0 && _warn("NaNs produced")
+            push!(s_out, s); push!(c_out, string(cn)); push!(p_out, r[1])
+            push!(se_out, r[3]); push!(n_out, Int(r[4])); push!(lo_out, r[7]); push!(hi_out, r[8])
         end
     end
-    return RFrame("strategy" => s_out, "condition" => c_out, "probability" => p_out, "se" => se_out, "n" => n_out)
+    return RFrame("strategy" => s_out, "condition" => c_out, "probability" => p_out, "se" => se_out, "n" => n_out,
+                  "lower" => lo_out, "upper" => hi_out)
 end
 
 function _rbind_frames(fs::Vector{RFrame})
@@ -3273,24 +3321,28 @@ function _summary_study(obj; metrics = ["cagr", "ttwror", "max_drawdown", "sharp
             # merge(d, b, by = "path"): innerer Join, nach path sortiert
             pairs_ = _study_pairs(dpath, bpath, dsel, bsel)
             for m in metrics
+                # seit 1.6.7 im Kern (research_vec op 33, art 1; Richtung je Kennzahl aus dem Kern)
                 col = mc(m)
-                dif = Float64[col[i] - col[j] for (i, j) in pairs_]
-                better = m in _LOWER_BETTER ? dif .< 0 : dif .> 0
+                a = Float64[col[i] for (i, _) in pairs_]
+                ab = Float64[col[j] for (_, j) in pairs_]
                 wc = wcol()
                 w = Float64[wc[i] for (i, _) in pairs_]
-                ok = isfinite.(dif)
-                p = _rsum(w[ok] .* better[ok]) / _rsum(w[ok])
-                q = _wquantile(dif, w, [0.05, 0.5, 0.95])
-                swk = _rsum(w[ok])
-                v = p * (1 - p) / (swk * swk / _rsum(w[ok] .* w[ok]))
-                push!(prow, RFrame("strategy" => [s], "metric" => [m], "p_better" => [p], "se" => [v < 0 ? NaN : sqrt(v)],
-                                   "diff_q05" => [q[1]], "diff_median" => [q[2]], "diff_q95" => [q[3]]))
+                # seit 1.6.7 mit Wilson-Intervall (intervall 1) und Richtung 2 (neutral: Anteil größer)
+                ri = _SL().bst_richtung(m; regel = 1)
+                r = _rv(33, vcat(a, ab, w), [1, length(a), length(a), ri, 1], 12)
+                _wq_meldung(r[10])
+                r[5] != 0 && _warn("NaNs produced")
+                push!(prow, RFrame("strategy" => [s], "metric" => [m], "direction" => [("higher", "lower", "neutral")[ri + 1]],
+                                   "p_better" => [r[1]], "se" => [r[3]],
+                                   "diff_q05" => [r[7]], "diff_median" => [r[8]], "diff_q95" => [r[9]],
+                                   "p_lower" => [r[11]], "p_upper" => [r[12]]))
             end
         end
         paired = _rbind_frames(prow)
     end
     return RList("distribution" => dist, "paired" => paired, "n_paths" => obj["n_paths"], "method" => obj["method"],
-                 "benchmark" => bm, "path_length" => obj["path_length"]; class = "summary.SimLevBootstrapStudy")
+                 "benchmark" => bm, "path_length" => obj["path_length"], "burn_in" => something(_get(obj, "burn_in"), 0);
+                 class = "summary.SimLevBootstrapStudy")
 end
 
 const _LINE = repeat("═", 62)
@@ -3299,12 +3351,15 @@ function _print_summary_study(io::IO, x)
     function fv(v, m)
         m in ("cagr", "ttwror", "max_drawdown", "avg_drawdown", "dd_q50", "dd_q90", "p_better") && return _sp("%8.2f%%", 100 * v)
         m in ("final_value", "taxes") && return _sp("%10.0f", v)
+        m in ("mean", "sd", "lpm", "hpm") && return _sp("%9.4g", v)   # seit 1.6.7 mit 4 gültigen Stellen
         return _sp("%9.3f", v)
     end
     print(io, "\n", _LINE, "\n")
     print(io, "                 SimLev Bootstrap-Studie                       \n")
     print(io, _LINE, "\n")
-    print(io, _sp("  Verfahren: %s | Pfade: %d | Pfadlänge: %d Tage\n", x["method"], x["n_paths"], x["path_length"]))
+    bi = _get(x, "burn_in")   # seit 1.6.7 Zeilen mit Vorlauf (bis 1.6.6 "Tage")
+    vl = bi !== nothing && bi > 0 ? _sp(" (davon %d Vorlauf)", Int(bi)) : ""
+    print(io, _sp("  Verfahren: %s | Pfade: %d | Pfadlänge: %d Zeilen%s\n", x["method"], x["n_paths"], Int(x["path_length"]), vl))
     d = x["distribution"]
     if d !== nothing
         qc = [c for c in names(d) if length(c) > 1 && c[1] == 'q' && isdigit(c[2])]
@@ -3321,14 +3376,20 @@ function _print_summary_study(io::IO, x)
     p = _get(x, "paired")
     if p !== nothing
         print(io, _sp("\n  Gepaarter Vergleich gegen '%s' (gleiche Pfade)\n", x["benchmark"]))
-        print(io, _sp("  %-14s %-14s %10s %8s %11s %11s %11s\n", "Strategie", "Kennzahl", "P(besser)", "SE",
-                      "Diff q05", "Diff Median", "Diff q95"))
+        hatr = "direction" in names(p)
+        labs = [hatr && p["direction"][i] == "neutral" ? p["metric"][i] * "*" : p["metric"][i] for i in 1:SimLev.nrow(p)]
+        wk = maximum([14; [length(t) for t in labs]])   # seit 1.6.7: Spalte Kennzahl so breit wie der längste Name
+        print(io, _sp("  %-14s %-*s %10s %8s %17s %11s %11s %11s\n", "Strategie", wk, "Kennzahl", "P(besser)", "SE",
+                      "95%-Intervall", "Diff q05", "Diff Median", "Diff q95"))
         for i in 1:SimLev.nrow(p)
             m = p["metric"][i]
-            print(io, _sp("  %-14s %-14s %9.1f%% %7.1f%% %11s %11s %11s\n", p["strategy"][i], m,
-                          100 * p["p_better"][i], 100 * p["se"][i],
+            lab = labs[i]
+            print(io, _sp("  %-14s %-*s %9.1f%% %7.1f%%  [%5.1f%%, %5.1f%%] %11s %11s %11s\n", p["strategy"][i], wk, lab,
+                          100 * p["p_better"][i], 100 * p["se"][i], 100 * p["p_lower"][i], 100 * p["p_upper"][i],
                           fv(p["diff_q05"][i], m), fv(p["diff_median"][i], m), fv(p["diff_q95"][i], m)))
         end
+        hatr && any(==("neutral"), p["direction"]) &&
+            print(io, "  * ohne feste Richtung: Anteil der Pfade mit größerem Wert als der Benchmark\n")
     end
     print(io, _LINE)   # ohne abschließenden Zeilenumbruch (wie capture.output)
 end

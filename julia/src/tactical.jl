@@ -41,10 +41,6 @@ export signal_state, momentum_score, tactical_rules, tactical_rotation, tactical
 # ═══════════════════════════════════════════════════════════════════════════
 
 _to_date(x, what = "date") = SimLev.DataPrep._to_date(x, what)
-_fill_na(v, method = "locf"; keep_leading = false) =
-    _f64copy(SimLev.Backcast._fill_na(_f64copy(v), method; keep_leading = keep_leading))
-"Float64-Kopie (Funktionsgrenze: die Schleife wird für den Typ von `v` übersetzt; seit 1.6.1)."
-_f64copy(v) = Float64[Float64(z) for z in v]
 _message(msg) = SimLev.DataPrep.message(msg)
 _warn(msg) = (@warn msg; nothing)
 
@@ -52,14 +48,12 @@ _dnum(d::Date) = Float64(Dates.value(d))
 _dnum(::Missing) = NA
 
 
-"`findInterval(x, vec)` für aufsteigendes `vec`: Anzahl der Elemente von vec <= x."
-_find_interval(x::AbstractVector, v::AbstractVector) = Int[searchsortedlast(v, xi) for xi in x]
-
 # Zeilen- und Spaltensummen/-mittel wie R in long double über die C-Kerne (core/slc_rbase.cpp)
 _rowmeans(A::AbstractMatrix{Float64}) = SimLev._ld_rowsums(A; mean = true)
 
 "Spalten-/Elementzugriff auf data.frame-artige Eingaben."
 const _df_names = SimLev.DataPrep._names   # gleiche vier Methoden (seit 1.6.4 eine Fassung)
+const _tsp_rv = SimLev.Signals._tsp_rv      # seit 1.6.7: übrige Rechnungen im Kern (research_vec op 62)
 _col(x::RFrame, k) = x[String(k)]
 _col(x::NamedTuple, k) = getfield(x, Symbol(k))
 _col(x::AbstractDict, k) = haskey(x, k) ? x[k] : x[Symbol(k)]
@@ -137,13 +131,9 @@ function _as_weights(dates, W, source = "")
 end
 
 function _as_weights_m(dates, M::AbstractMatrix, cols, source = "")
-    M = Matrix{Float64}(M)
-    M[.!isfinite.(M)] .= 0.0
-    M[M .< 0] .= 0.0
-    s = _rowsums(M)
-    bad = count(<=(0), s)
+    # seit 1.6.7 im Kern (sl_tac_weights, core/slc_tac.cpp): nicht endlich und negativ -> 0, Zeilensumme, Teilen
+    M, bad = SimLev.SLib.tac_weights(Matrix{Float64}(M))
     bad > 0 && chk_stop("m.as_weights", bad)
-    M = M ./ s
     cols === nothing && (cols = size(M, 2) > 1 ? ["X$j" for j in 1:size(M, 2)] : ["W"])
     d = _to_date(dates, "date")
     out = RFrame(vcat("date", String[String(c) for c in cols]), AbstractVector[d, (M[:, j] for j in 1:size(M, 2))...];
@@ -161,35 +151,13 @@ end
 function _period_last(dates, every)
     every in ("day", "week", "month", "quarter", "year") || chk_stop("b2b.m_period_last")
     d = dates isa AbstractVector{Date} ? dates : _to_date(dates, "date")
-    n = length(d)
-    every == "day" && return collect(1:n)
-    n == 0 && return Int[]
-    key = Vector{Int}(undef, n)
-    for i in 1:n
-        z = d[i]
-        if every == "week"
-            th = z + Day(4 - Dates.dayofweek(z))
-            key[i] = Dates.year(th) * 100 + Dates.week(z)
-        elseif every == "month"
-            key[i] = Dates.year(z) * 12 + Dates.month(z)
-        elseif every == "quarter"
-            key[i] = Dates.year(z) * 4 + div(Dates.month(z) - 1, 3)
-        else
-            key[i] = Dates.year(z)
-        end
-    end
-    Int[i for i in 1:n if i == n || key[i+1] != key[i]]
+    # seit 1.6.7 im Kern (sl_kal_period_last, core/slc_kal.cpp)
+    SimLev.SLib.kal_period_last(Float64[Dates.value(z) - 719163 for z in d], every)
 end
 
-"`.hold_rows` auf einer Matrix: Werte an Entscheidungszeilen bis zur nächsten halten (davor NA)."
-function _hold_rows_m(n::Integer, rows, M::AbstractMatrix)
-    idx = _find_interval(collect(1:n), collect(rows))
-    out = fill(NA, n, size(M, 2))
-    for i in 1:n
-        idx[i] > 0 && (out[i, :] = M[idx[i], :])
-    end
-    out
-end
+"`.hold_rows` auf einer Matrix: Werte an Entscheidungszeilen bis zur nächsten halten (davor NA; seit 1.6.7 im Kern)."
+_hold_rows_m(n::Integer, rows, M::AbstractMatrix) =
+    SimLev.SLib.kal_hold(Int(n), Float64[Float64(r) for r in rows], Matrix{Float64}(M))
 
 """
     _hold_rows(n, rows, M)
@@ -298,41 +266,23 @@ function signal_state(signal; initial = false)
     # Textvektoren mit nothing im Elementtyp nur aus missing erreichbar)
     b, bna = _lgl(bv)
     s, sna = _lgl(sv)
-    return _signal_state(b, bna, s, sna, initial)
+    # buy und sell gleich lang (_e5_signal; seit 1.6.4 ohne Recyceln); seit 1.6.7 im Kern (sl_sig_state)
+    return SimLev.SLib.sig_state(_sig_ereignis(b, bna), _sig_ereignis(s, sna), Bool(initial))
 end
-# Funktionsgrenze (seit 1.6.1): `_sig_part` liefert `Any`, die Schleifen laufen hier mit festen Typen
-function _signal_state(b::Vector{Bool}, bna::Vector{Bool}, s::Vector{Bool}, sna::Vector{Bool}, initial)
-    n = length(b)               # buy und sell gleich lang (_e5_signal; seit 1.6.4 ohne Recyceln)
-    ev = Int[(bna[i] || sna[i]) ? 0 : (b[i] && !s[i]) ? 1 : (s[i] && !b[i]) ? -1 : 0 for i in 1:n]
-    idx = findall(!=(0), ev)
-    st = fill(Bool(initial), n)
-    if !isempty(idx)
-        k = _find_interval(collect(1:n), idx)
-        for i in 1:n
-            k[i] > 0 && (st[i] = ev[idx[k[i]]] == 1)
-        end
-    end
-    st
-end
+# Funktionsgrenze (seit 1.6.1): `_sig_part` liefert `Any`; Ereignisspalte als Float64 (fehlend NaN) mit festen Typen
+_sig_ereignis(v::Vector{Bool}, na::Vector{Bool}) = Float64[na[i] ? NaN : (v[i] ? 1.0 : 0.0) for i in eachindex(v)]
 
-"Rückblickzeilen (1-basiert, 0 = keine) je Rückblick in Monaten."
-function _momentum_back(d::Vector{Date}, lookbacks)
-    dv = Float64[_dnum(z) for z in d]
-    back = Vector{Vector{Int}}()
-    for m in lookbacks
-        mi = _as_int(m)[1]
-        tg = Vector{Float64}(undef, length(d))
-        for i in eachindex(d)
-            y = Dates.year(d[i]); mon = Dates.month(d[i]) - 1; mday = Dates.day(d[i])
-            mo = mon - mi
-            y2 = y + fld(mo, 12); mo2 = mod(mo, 12)
-            first_ = Date(y2, mo2 + 1, 1)
-            nxt = Date(y2 + div(mo2 + 1, 12), mod(mo2 + 1, 12) + 1, 1)
-            tg[i] = _dnum(first_) + min(mday, Dates.value(nxt - first_)) - 1
-        end
-        push!(back, _find_interval(tg, dv))
-    end
-    back
+# Gewichte je Rückblick (seit 1.6.6): Zahlen (kein Wahrheitswert), eindimensional, Länge m, endlich (R is.numeric,
+# is.finite); sonst nothing
+function _weights_ok(@nospecialize(w), m)
+    w isa RVector && (w = w.values)
+    w isa Bool && return nothing
+    w isa Real && (w = [w])
+    w isa AbstractVector || return nothing
+    all(e -> e isa Real && !(e isa Bool), w) || return nothing
+    v = Float64[Float64(e) for e in w]
+    (length(v) == m && all(isfinite, v)) || return nothing
+    return v
 end
 
 """
@@ -386,23 +336,13 @@ ms = momentum_score(d, ["aktien", "anleihen"])
 println(size(ms))
 ```
 """
-# Gewichte je Rückblick (seit 1.6.6): Zahlen (kein Wahrheitswert), eindimensional, Länge m, endlich (R is.numeric,
-# is.finite); sonst nothing
-function _weights_ok(@nospecialize(w), m)
-    w isa RVector && (w = w.values)
-    w isa Bool && return nothing
-    w isa Real && (w = [w])
-    w isa AbstractVector || return nothing
-    all(e -> e isa Real && !(e isa Bool), w) || return nothing
-    v = Float64[Float64(e) for e in w]
-    (length(v) == m && all(isfinite, v)) || return nothing
-    return v
-end
-
 function momentum_score(data, assets; lookbacks = [1, 3, 6, 12], type = nothing, weights = nothing, unit = nothing)
     fn = "momentum_score"
     type = _dp()._e5_match_arg(type, ["average", "13612w"], fn, "type")
     unit = _dp()._e5_match_arg(unit, ["months", "days"], fn, "unit")   # seit 1.6.6
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    data, _o = SimLev.DataPrep._sl_sort_rows(data, fn)
+    _o === nothing || return SimLev.DataPrep._sl_zurueck(momentum_score(data, assets; lookbacks = lookbacks, type = type, weights = weights, unit = unit), _o)
     _dp()._e5_data_dates(data, fn, "momentum_score: data\$date")   # seit 1.6.4
     data = SimLev.as_rframe(data)
     d = _to_date(_has(data, "date") ? _col(data, "date") : nothing, "momentum_score: data\$date")
@@ -428,72 +368,35 @@ function momentum_score(data, assets; lookbacks = [1, 3, 6, 12], type = nothing,
     end
     type == "13612w" && (lookbacks = [1, 3, 6, 12])
     lb = lookbacks isa Union{AbstractVector,Tuple} ? collect(lookbacks) : [lookbacks]
-    # seit 1.6.0 im Kern (sl_mom_score: Rückblickzeilen ganzzahlig, LOCF, Renditen, Scores) bei sortierten Daten
-    # (Jahre 1000-9000); unsortiert wie findInterval in R ein Fehler
+    # seit 1.6.0 im Kern (sl_mom_score: Rückblickzeilen ganzzahlig, LOCF, Renditen, Scores); seit 1.6.7 immer (bis
+    # 1.6.6 außerhalb der Jahre 1000 bis 9000 ein eigener Rückfallzweig); unsortiert wie findInterval in R ein Fehler
     dd = collect(Date, d)
     dv = Float64[Dates.value(z) - 719163 for z in dd]      # Tage seit 1970-01-01
     lbi = Any[_as_int(m)[1] for m in lb]
     if !isempty(lbi) && any(i -> dv[i+1] < dv[i], 1:length(dv)-1)
         error("'vec' must be sorted non-decreasingly and not contain NAs")
     end
-    grenze = unit == "days" ? 36525 : 12000
     # seit 1.6.6: unit = "days" zählt Handelstage je Anlage wie die Indikatoren (Kern
-    # trading_mask, Modus "auto": Attribut filled, sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag; Zeilen ohne Kurs zählen nicht)
+    # trading_mask, Modus "auto": Attribut filled, sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag; Zeilen ohne Kurs zählen nicht,
+    # seit 1.6.7 Regel "wert" der Maske statt im Kern der Scores)
     IN = SimLev.Indicators
-    hmask(a) = IN._mask(Vector{Float64}(_num(_col(data, a))), IN._filled(data, a, dv), dv, IN._MASK["auto"])[1]
-    if n > 0 && !isempty(assets) && !isempty(lbi) && all(v -> v isa Integer && abs(v) <= grenze, lbi) &&
-       minimum(dv) >= -354285 && maximum(dv) <= 2568019
-        X = Matrix{Float64}(undef, n, length(assets))
-        for (j, a) in enumerate(assets)
-            X[:, j] = _num(_col(data, a))
-        end
-        M = nothing
-        if unit == "days"
-            M = Matrix{Cint}(undef, n, length(assets))
-            for (j, a) in enumerate(assets)
-                M[:, j] = hmask(a)
-            end
-        end
-        S = (wv === nothing && unit == "months") ?
-            SimLev.SLib.mom_score(dv, Cint[Cint(v) for v in lbi], X, type == "13612w") :
-            SimLev.SLib.mom_score2(dv, Cint[Cint(v) for v in lbi], X, type == "13612w", M, wv)
-        return NamedMat(S; colnames = assets)
-    end
-    back = unit == "days" ? nothing : _momentum_back(dd, lb)
-    S = Matrix{Float64}(undef, n, length(assets))
+    hmask(a) = IN._mask(Vector{Float64}(_num(_col(data, a))), IN._filled(data, a, dv), dv, IN._MASK["auto"],
+                        IN._HANDEL["wert"])[1]
+    X = Matrix{Float64}(undef, n, length(assets))
     for (j, a) in enumerate(assets)
-        x = Vector{Float64}(_num(_col(data, a)))
-        if unit == "days"                                  # seit 1.6.6: Handelstage wie sl_mom_score_td
-            tr = Bool[mk != 0 && !isnan(v) for (mk, v) in zip(hmask(a), x)]
-            pos = findall(tr)
-            q = cumsum(tr)
-            x[.!tr] .= NA
-            back = [Int[q[i] > k ? pos[q[i] - k] : 0 for i in 1:n] for k in lbi]
-        end
-        x = _fill_na(x, "locf"; keep_leading = true)
-        R = Matrix{Float64}(undef, n, length(back))
-        for (c, k) in enumerate(back)
-            for i in 1:n
-                R[i, c] = k[i] > 0 ? x[i] / x[k[i]] - 1 : NA
-            end
-        end
-        if wv !== nothing                                  # seit 1.6.6: Summe von links wie sl_mom_score_w
-            for i in 1:n
-                sc = wv[1] * R[i, 1]
-                for c in 2:length(wv)
-                    sc = sc + wv[c] * R[i, c]
-                end
-                S[i, j] = sc
-            end
-        elseif type == "13612w"
-            for i in 1:n
-                S[i, j] = (12 * R[i, 1] + 4 * R[i, 2] + 2 * R[i, 3] + R[i, 4]) / 4
-            end
-        else
-            S[:, j] = _rowmeans(R)
+        X[:, j] = _num(_col(data, a))
+    end
+    M = nothing
+    if unit == "days"
+        M = Matrix{Cint}(undef, n, length(assets))
+        for (j, a) in enumerate(assets)
+            M[:, j] = hmask(a)
         end
     end
-    NamedMat(S; colnames = assets)
+    S = (wv === nothing && unit == "months") ?
+        SimLev.SLib.mom_score(dv, Cint[Cint(v) for v in lbi], X, type == "13612w") :
+        SimLev.SLib.mom_score2(dv, Cint[Cint(v) for v in lbi], X, type == "13612w", M, wv)
+    return NamedMat(S; colnames = assets)
 end
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -557,7 +460,8 @@ function _rule_prep(data, ex)
     (data isa RFrame && SimLev.nrow(data) > 0) || return ex, nothing
     n = SimLev.nrow(data)
     cols = names(data)
-    num = Set(String[v for v in cols if v != "date" && (T = eltype(data[v]); T <: Real && !(T <: Bool))])
+    # seit 1.6.7 auch Spalten mit missing (Union{Missing,Float64}) wie R eine Zahlenspalte mit NA
+    num = Set(String[v for v in cols if v != "date" && SimLev.DataPrep._is_numeric_col(data[v])])
     isempty(num) && return ex, nothing
     cache = Dict{Vector{String},BitVector}()
     day = Ref{Union{Nothing,Vector{Float64}}}(nothing)
@@ -652,7 +556,13 @@ Hysterese).
   head, tail, rep, Indizes wie `A[-length(A)]` und eigene Funktionen), laufen seit 1.6.6 auf den gemeinsamen
   Handelstagen der Zahlenspalten, die in ihnen stehen (Attribut `filled` von `data`, ohne `filled` die Regel der
   Indikatoren; Tage ohne Kurs zählen nicht); ihr Ergebnis gilt bis zum nächsten dieser Handelstage fort (vor dem
-  ersten NA). `A[-length(A)]` heißt also „voriger Handelstag von A“. Bis 1.6.5 auf allen Zeilen.
+  ersten NA). `A[-length(A)]` heißt also „voriger Handelstag von A“. Bis 1.6.5 auf allen Zeilen. Eine Sammelfunktion
+  (mean, median, sd, var, quantile, min, max, sum, any, all, length) ergibt seit 1.7.0 einen Wert für alle Zeilen,
+  auch wenn ihre Spalten genau einen Handelstag haben (bis 1.6.6 galt er dann erst ab diesem Tag, davor NA). Seit
+  1.7.0 zählen Spalten mit fehlenden Werten auch in Python (Typ object mit None) und Julia (missing) als
+  Zahlenspalten. Seit 1.7.0 nennt
+  ein Fehler beim Zerlegen oder Auswerten eines Regeltexts Funktion, Regelnummer und Ausdruck („tactical_rules: Regel
+  2, Ausdruck 'Z > 1': object 'Z' not found“).
 - `default`: Benannter Gewichtsvektor (Anteile) für Zeilen, in denen keine Regel zutrifft.
 - `env`: Modul, in dem freie Variablen und Funktionen der Bedingungen gesucht werden (Standard `Main`; seit 1.6.4
   ohne die Namen aus `Base`/`Core`).
@@ -669,6 +579,9 @@ Gehandelt wird erst in `tactical_simulation()`, dort mit Verzögerung `lag` und 
 `rebalance`. Gewichte werden je Zeile auf die Summe 1 normiert (negative Werte als 0); Anlagen, die nur in
 anderen Regeln vorkommen, erhalten 0.
 
+Fehlende Werte sind ein Zustand (`NaN`, `SimLev.NA` ist ein Name dafür): `is.na` erkennt jeden fehlenden Wert,
+`is.nan` ist dafür `false` und unterscheidet nicht mehr zwischen NA und NaN (bis 1.6.6 schon).
+
 # Beispiel
 ```julia
 using SimLev, Dates, Random
@@ -683,6 +596,7 @@ println(w)
 """
 function tactical_rules(data, rules, default; env = Main)
     fn = "tactical_rules"
+    data = SimLev.DataPrep._sl_sort_date(data, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
     _dp()._e5_data_dates(data, fn, "date")                 # seit 1.6.4
     data = SimLev.as_rframe(data)
     n = _nrow(data)
@@ -719,12 +633,13 @@ function tactical_rules(data, rules, default; env = Main)
         K = nothing
         v = if w isa AbstractString || (!_has_buy(w) && !(w isa Function) && _is_chr(w))
             txt = w isa AbstractString ? String(w) : join([z isa AbstractString ? String(z) : "NA" for z in w], "\n")
-            ex = SimLev.RExpr.parse_r(txt; kurz = true)
+            # seit 1.6.7: Fehler beim Zerlegen und Auswerten mit Funktion, Regel und Ausdruck (Meldung regel_text)
+            ex = SimLev._regel_fang(() -> SimLev.RExpr.parse_r(txt; kurz = true), fn, txt, j)
             length(ex) == 1 || chk_stop("b2.when_mehrere", fn, j)
             checked = true
             # seit 1.6.6: Teilausdrücke über mehrere Zeilen auf Handelstagen (_rule_prep), Vergleiche zeilenweise
-            ex, K = _rule_prep(data, ex)
-            _eval_when(ex, data, env)
+            ex, K = SimLev._regel_fang(() -> _rule_prep(data, ex), fn, txt, j)
+            SimLev._regel_fang(() -> _eval_when(ex, data, env), fn, txt, j)
         elseif _has_buy(w)
             signal_state(w)
         elseif w isa Function
@@ -740,7 +655,6 @@ function tactical_rules(data, rules, default; env = Main)
                                    K === nothing ? n : count(K))
         cond[:, j] = v
     end
-    regime = Int[(k = findfirst(@view cond[i, :]); k === nothing ? 0 : k) for i in 1:n]
     function vec_(w)
         nm, vals = _named(w)
         v = zeros(length(assets))
@@ -751,8 +665,9 @@ function tactical_rules(data, rules, default; env = Main)
         v
     end
     P = vcat(reshape(vec_(default), 1, :), (reshape(vec_(_rget(r, "weights")), 1, :) for r in rules)...)
-    W = P[regime .+ 1, :]
-    W = reshape(W, n, length(assets))
+    # erste Regel mit true je Zeile, sonst 0; seit 1.6.7 im Kern (sl_tac_regime, core/slc_tac.cpp)
+    regime, W = n > 0 ? SimLev.SLib.tac_regime(Matrix{Float64}(cond), Matrix{Float64}(P)) :
+                        (Int[], zeros(0, length(assets)))
     out = _as_weights_m(_col(data, "date"), W, assets, "rules")
     SimLev.attrs(out)["regime"] = regime
     out
@@ -766,26 +681,16 @@ end
 Schwankung einer Anlage für `tactical_rotation(weighting = "inverse_vol")` (R `.rot_vol`; seit 1.6.6):
 Wurzel des Mittels der quadrierten Log-Renditen der letzten `n` Handelstage, je Zeile (Nicht-Handelstage mit dem
 Vorwert, vor dem ersten vollen Fenster NA); mindestens sqrt(1e-12). Handelstage wie die Indikatoren (Kern
-`trading_mask`, Modus "auto") mit endlichem Log-Kurs; Fenster im Kern der Indikatoren.
+`trading_mask`, Modus "auto") mit endlichem Log-Kurs (seit 1.6.7 Regel "positiv" der Maske); seit 1.6.7 die Rechnung im
+Kern (`rot_vol`, `core/indicator_signal.h`), die Warnung von `log` bei negativem Kurs aus dem Zähler des Kerns.
 """
 function _rot_vol(data, a, day::Vector{Float64}, n::Integer)
     IN = SimLev.Indicators
     x = Vector{Float64}(_num(_col(data, a)))
-    mask, _, _ = IN._mask(x, IN._filled(data, a, day), day, IN._MASK["auto"])
-    lx = Vector{Float64}(SimLev.RLibm.log(x))
-    ok = Int[i for i in eachindex(x) if mask[i] != 0 && isfinite(lx[i])]
-    r2 = fill(NA, length(x))
-    tr = zeros(Cint, length(x))
-    for k in 2:length(ok)
-        r = lx[ok[k]] - lx[ok[k-1]]
-        r2[ok[k]] = r * r
-        tr[ok[k]] = 1
-    end
-    sp = IN.IND_SPEC["indicator_rolling"]
-    par = fill(NaN, length(sp.argnamen))
-    par[sp.args["n"].platz] = Float64(n)
-    out, _ = IN._run(sp.fam, sp.ids[findfirst(==("mean"), sp.methoden)], r2, tr, nothing, par, 1)
-    return Float64[isnan(v) ? v : sqrt(max(v, 1e-12)) for v in out[:, 1]]
+    mask, _, _ = IN._mask(x, IN._filled(data, a, day), day, IN._MASK["auto"], IN._HANDEL["positiv"])
+    vol, neg = IN._rotvol(x, mask, n)
+    neg > 0 && @warn "NaNs produced"
+    return vol
 end
 
 """
@@ -798,8 +703,9 @@ Momentum-Rotation, Dual Momentum und Canary-Schutz.
 An jedem Entscheidungstermin (Periodenende) werden die Anlagen nach ihrem Momentum-Score sortiert und die
 besten `top` gehalten.
 
-- **Absolutes Momentum** (`absolute = true`, Dual Momentum nach Antonacci): Ein gewählter Platz mit negativem
-  Score geht an die beste sichere Anlage aus `safe`.
+- **Absolutes Momentum** (`absolute = true`, Dual Momentum angelehnt an Antonacci): Ein gewählter Platz mit
+  negativem Score geht an die beste sichere Anlage aus `safe`. Der Filter prüft Score < 0, also die Rendite gegen
+  null; bei Antonacci ist es die Überrendite über Treasury Bills.
 - **Canary/Breite** (`canary`, Keller & Keuning): Bei b Canary-Anlagen mit negativem Score geht der Anteil
   min(1, b / B) an die sichere Anlage (B = `breadth`).
 
@@ -841,10 +747,14 @@ Attributen `scores` (Matrix der Momentum-Scores aller Anlagen je Zeile) und `dec
 Entscheidungstermine).
 
 # Details
-Entscheidungstermine sind die letzten vorhandenen Zeilen jeder Periode von `every`, ab dem ersten Termin, an
+Entscheidungstermine sind (seit 1.7.0) die letzten Handelstage, an denen mindestens eine Anlage aus `assets`, `safe` und
+`canary` handelt (bis 1.6.6 die letzten Zeilen, in Kalendertabellen oft ein Wochenende), jeder Periode von `every`, ab
+dem ersten Termin, an
 dem mindestens `top` Anlagen einen Score haben. Das Zielgewicht gilt ab dem Termin bis zum nächsten; davor
 liegt alles in `safe[1]` (ohne `safe` in `assets[1]`). `every` legt nur den Entscheidungsrhythmus fest;
-gehandelt wird in `tactical_simulation()` (Verzögerung `lag`, Pflegerhythmus `rebalance`).
+gehandelt wird in `tactical_simulation()` (Verzögerung `lag`, Pflegerhythmus `rebalance`). Die Rückblicke der Scores
+zählen Kalendermonate vom Entscheidungstag zum selben Monatstag (wie `momentum_score()`), nicht von Monatsende zu
+Monatsende: ein Termin am Freitag, dem 29., blickt auf den 29. des Vormonats.
 
 # Literatur
 Antonacci, G. (2014), Dual Momentum Investing; Keller, W. J. & Keuning, J. W. (2018), Breadth Momentum and the
@@ -861,6 +771,11 @@ d["anleihen"] = 100 .* cumprod(1 .+ 1e-4 .+ 0.003 .* randn(rng, n))
 d["geld"] = 100 .* cumprod(fill(1 + 0.01 / 365, n))
 println(tactical_rotation(d, ["aktien", "anleihen"]; safe = "geld"))
 ```
+
+# Canary-Anlagen ohne Score (seit 1.7.0)
+Eine Canary-Anlage ohne Score an einem Termin (etwa vor ihrem Kursbeginn oder vor dem längsten Rückblick) zählt dort
+als nicht negativ, also nicht als Warnsignal; eine Warnung nennt die Zahl solcher Termine und den ersten. Eine
+Canary-Spalte ganz ohne Kurs (kein endlicher Wert) ist ein Fehler.
 """
 function tactical_rotation(data, assets; top = 1, safe = nothing, absolute = true, canary = nothing, breadth = nothing,
                            lookbacks = [1, 3, 6, 12], type = nothing, every = nothing, weighting = nothing,
@@ -870,6 +785,7 @@ function tactical_rotation(data, assets; top = 1, safe = nothing, absolute = tru
     every = _dp()._e5_match_arg(every, ["month", "week", "quarter"], fn, "every")
     weighting = _dp()._e5_match_arg(weighting, ["equal", "inverse_vol"], fn, "weighting")
     # seit 1.6.4: Datum, Namen, Wahrheitswert, ganze Zahlen; Meldungen ohne Eingabewert
+    data = SimLev.DataPrep._sl_sort_date(data, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
     _dp()._e5_data_dates(data, fn, "momentum_score: data\$date")
     data = SimLev.as_rframe(data)
     assets = _dp()._e5_names(assets, fn, "assets")
@@ -883,21 +799,14 @@ function tactical_rotation(data, assets; top = 1, safe = nothing, absolute = tru
     breadth === nothing || (breadth = chk_int1(breadth, fn, "breadth"; lo = 1))
     vol_window = Int(chk_int1(vol_window, fn, "vol_window"; lo = 2, hi = 2147483647))   # seit 1.6.5
     allc = _unique(vcat(assets, safe, canary))
+    # seit 1.6.7: eine Canary-Spalte ganz ohne Kurs ist ein Fehler (bis 1.6.6 zählte sie still als nicht negativ)
+    leer = String[a for a in canary if a in _df_names(data) && !any(isfinite, _dp()._as_numeric(_col(data, a)))]
+    isempty(leer) || chk_stop("k.canary_leer", join(["'" * a * "'" for a in leer], ", "))
     Sm = momentum_score(data, allc; lookbacks = lookbacks, type = type)
     S = Sm.data
     ci = Dict(a => j for (j, a) in enumerate(allc))
     d = _to_date(_col(data, "date"), "data\$date")
     n = length(d)
-    rows = _period_last(d, every)
-    ja = [ci[a] for a in assets]
-    rows = Int[i for i in rows if count(isfinite, S[i, ja]) >= top]
-    pick_of = function (i)
-        sc = S[i, ja]
-        ok = [k for k in eachindex(assets) if isfinite(sc[k])]
-        ordk = sort(ok; alg = Base.Sort.MergeSort, lt = (p, q) -> sc[p] > sc[q])
-        return [assets[k] for k in ordk][1:min(top, length(ok))]
-    end
-    vi = Dict(a => j for (j, a) in enumerate(assets))
     # inverse_vol: Schwankung je Anlage über die letzten vol_window Handelstagsrenditen (seit 1.6.6;
     # bis 1.6.5 vol_window Zeilen mit Nullrenditen an aufgefüllten Tagen); Termine erst, wenn jede gewählte Anlage ein
     # volles Fenster hat (bis 1.6.5 ab Zeile vol_window; bis 1.6.3 Abbruch bei jedem früheren Termin)
@@ -909,70 +818,20 @@ function tactical_rotation(data, assets; top = 1, safe = nothing, absolute = tru
             vol[:, j] = _rot_vol(data, a, day, vol_window)
         end
     end
-    picks = [pick_of(i) for i in rows]
-    if weighting == "inverse_vol" && !isempty(rows)
-        ok = Bool[all(a -> isfinite(vol[i, vi[a]]), pk) for (i, pk) in zip(rows, picks)]
-        # seit 1.6.6: eigene Meldung, wenn kein Termin bleibt, und Hinweis auf Termine, die nach dem ersten entfallen
-        # (dort gelten die Gewichte des vorigen Termins); Ergebnisse unverändert (R tactical_rotation)
-        los(k) = first(a for a in picks[k] if !isfinite(vol[rows[k], vi[a]]))
-        any(ok) || chk_stop("bs.rot_kein_termin", fn, vol_window, los(length(rows)))
-        k0 = findfirst(ok)
-        aus = Int[k for k in eachindex(ok) if !ok[k] && k > k0]
-        isempty(aus) || _message(SimLev.chk_msg("bs.rot_ausgelassen", fn, length(aus), vol_window,
-                                                string(d[rows[aus[1]]]), los(aus[1])))
-        rows = rows[ok]
-        picks = picks[ok]
-    end
-    isempty(rows) && chk_stop("b2b.m_tactical_rotation_2")
+    # seit 1.6.7 im Kern (sl_tac_rotation, core/slc_tac.cpp): Termine, Auswahl stabil absteigend, Gewichte je Termin,
+    # Halten; eigene Meldung, wenn kein Termin bleibt, und Hinweis auf Termine, die nach dem ersten entfallen (seit 1.6.6)
     out_assets = _unique(vcat(assets, safe))
     oi = Dict(a => j for (j, a) in enumerate(out_assets))
-    M = zeros(length(rows), length(out_assets))
-    for (ri, i) in enumerate(rows)
-        w = zeros(length(out_assets))
-        pick = picks[ri]
-        best_safe = nothing
-        if !isempty(safe)
-            ss = S[i, [ci[a] for a in safe]]
-            if !any(isfinite, ss)
-                best_safe = safe[1]
-            else
-                kk = 0
-                for k in eachindex(ss)
-                    isnan(ss[k]) && continue
-                    (kk == 0 || ss[k] > ss[kk]) && (kk = k)
-                end
-                best_safe = safe[kk]
-            end
-        end
-        pw = if weighting == "equal"
-            fill(1 / length(pick), length(pick))
-        else
-            iv = 1 ./ vol[i, [vi[a] for a in pick]]
-            iv ./ _ldsum(iv)
-        end
-        cash = 0.0
-        if !isempty(canary)
-            cv = S[i, [ci[a] for a in canary]]
-            b = count(v -> !isnan(v) && v < 0, cv)
-            B = breadth === nothing ? Float64(length(canary)) : Float64(breadth isa AbstractVector ? breadth[1] : breadth)
-            cash = min(1.0, b / B)
-        end
-        for (k, p) in enumerate(pick)
-            share = pw[k] * (1 - cash)
-            spk = S[i, ci[p]]
-            if Bool(absolute) && isfinite(spk) && spk < 0
-                w[oi[best_safe]] += share
-            else
-                w[oi[p]] += share
-            end
-        end
-        cash > 0 && (w[oi[best_safe]] += cash)
-        M[ri, :] = w
-    end
-    H = _hold_rows_m(n, rows, M)
-    first_ = rows[1]
-    H[1:(first_-1), :] .= 0.0
-    first_ > 1 && (H[1:(first_-1), oi[isempty(safe) ? assets[1] : safe[1]]] .= 1.0)
+    BB = breadth === nothing ? NaN : Float64(breadth isa AbstractVector ? breadth[1] : breadth)
+    H, rows, code, aus_n, aus_row, aus_a, los_a, can_n, can_row = SimLev.SLib.tac_rotation(
+        SimLev.Indicators._tage(d), every, Matrix{Float64}(S), [ci[a] for a in assets], [ci[a] for a in safe],
+        [ci[a] for a in canary], top, Bool(absolute), BB, vol, [oi[a] for a in assets], [oi[a] for a in safe],
+        length(out_assets); handel = _tac_tage(data, allc, SimLev.Indicators._tage(d)))   # seit 1.6.7
+    code == 1 && chk_stop("bs.rot_kein_termin", fn, vol_window, assets[los_a])
+    aus_n > 0 && _message(SimLev.chk_msg("bs.rot_ausgelassen", fn, aus_n, vol_window, string(d[aus_row]), assets[aus_a]))
+    code == 2 && chk_stop("b2b.m_tactical_rotation_2")
+    # seit 1.6.7: Termine, an denen eine Canary-Anlage keinen Score hat (zählt dort als nicht negativ), mit Warnung
+    can_n > 0 && _warn(SimLev.chk_msg("k.canary_ohne", can_n, length(rows), string(d[can_row])))
     out = _as_weights_m(d, H, out_assets, "rotation")
     SimLev.attrs(out)["scores"] = Sm
     SimLev.attrs(out)["decision_rows"] = rows
@@ -996,6 +855,9 @@ function _e5_risk_check(fn, data, weights, safe, window, ppy)
     wn = _isweights(weights) ? names(weights)[2:end] : (nm = _named(weights)[1]; nm === nothing ? String[] : nm)
     nms = _df_names(data)
     _dp()._e5_numcols(data, [c for c in _unique(vcat(wn, [String(safe)])) if c in nms], fn)
+    # seit 1.6.7: eine Risikoanlage ohne Schwankung bricht mit dem Spaltennamen ab (die sichere Anlage darf es sein)
+    rk = String[c for c in _unique(String.(wn)) if c != String(safe) && c in nms]
+    isempty(rk) || SimLev.flach_stop(fn, hcat([Float64.(_num(_col(data, a))) for a in rk]...), rk; kurse = true)
     return safe, window, ppy
 end
 
@@ -1016,43 +878,66 @@ function _risk_vol(data, weights, safe, window, ppy; measure = 0, q = 2.0, alpha
     (SimLev.nrow(weights) != n || !isequal(Float64[_dnum(z) for z in wd], Float64[_dnum(z) for z in d])) &&
         chk_stop("b2b.m_risk_vol_2")
     Wr = _wmat(weights, risky)
-    R = zeros(n, length(risky))
-    for (j, a) in enumerate(risky)
-        x = _fill_na(_num(_col(data, a)), "locf"; keep_leading = true)
-        for i in 2:n
-            R[i, j] = x[i] / x[i-1] - 1
-        end
-    end
-    R[.!isfinite.(R)] .= 0.0
-    rs = _rowsums(Wr)
-    Wn = Wr ./ Float64[v > 0 ? v : 1.0 for v in rs]
-    pr = n > 0 ? vcat(0.0, _rowsums(Wn[1:end-1, :] .* R[2:end, :])) : Float64[]
-    move = abs.(pr) .> 0
     rolling = ppy == "rolling"
-    if ppy === nothing || rolling
-        span = n > 0 ? Float64(Dates.value(d[n] - d[1])) / 365.25 : NaN
-        ppy = count(move) / max(span, 1e-9)
-    end
-    ppy = Float64(ppy)
-    x = vcat(vec(R), vec(Matrix{Float64}(Wn)), Float64[_dnum(z) for z in d])
-    vol = SimLev.SignalsCore.research_vec(3, x, Float64[n, length(risky), Int(window), measure, q, alpha, est, lam,
-                                                        rolling ? 0.0 : ppy], n)
-    vm = copy(vol); vm[.!move] .= NA
+    # seit 1.6.7 im Kern (sl_tac_risk_vol, core/slc_tac.cpp): Kurse fortgeschrieben (führende NA bleiben), Renditen,
+    # Gewichte je Zeile normiert, Portfoliorendite mit den Gewichten des Vortags, Bewegungstage, ppy, Risikomaß je Zeile
+    mode = rolling ? 2 : (ppy === nothing ? 1 : 0)
+    # seit 1.6.7 ppy aus den Handelstagen der Risikoanlagen (bis 1.6.6 aus den Bewegungstagen des gehaltenen Portfolios)
+    tg = SimLev.Indicators._tage(d)
+    hd = _tac_handel(data, risky, tg)
+    rs, pr, mv, ppy_k, vol, vm, code = SimLev.SLib.tac_risk_vol(Vector{Float64}[Vector{Float64}(_num(_col(data, a))) for a in risky],
+        Matrix{Float64}(Wr), tg, Int(window), mode, mode == 0 ? Float64(ppy) : NaN, Int(measure),
+        Float64(q), Float64(alpha), Int(est), Float64(lam); handel = Cint[h ? 1 : 0 for h in hd])
+    code == 1 && error("SimLev: C-Hülle der geteilten Kerne (Code 5): research_vec: Abmessungen passen nicht (op 3)")   # wie bis 1.6.6
+    ppy = mode == 0 ? Float64(ppy) : ppy_k
+    move = mv .== 1
     (d = d, n = n, risky = risky, Wr = Wr, rs = rs, move = move, ppy = ppy, pr = pr, vol_move = vm, vol = vol)
 end
 
+"""
+Handelstage der Risikoanlagen (seit 1.6.7; Kern trading_mask: Attribut filled der Spalte, sonst Regel auto, Zeilen ohne
+Kurs zählen nicht): eine Zeile zählt, wenn mindestens eine Risikoanlage handelt (R `.tac_handel`).
+"""
+function _tac_handel(data, risky, day)
+    IN = SimLev.Indicators
+    fm = data isa SimLev.RFrame ? get(SimLev.attrs(data), "filled", nothing) : nothing
+    fc = fm isa SimLev.RFrame && SimLev.nrow(fm) == length(day) ? names(fm) : String[]
+    hd = falses(length(day))
+    for a in risky
+        x = Vector{Float64}(_num(_col(data, a)))
+        f = a in fc ? Bool[v === true for v in fm[a]] : nothing
+        mk, _, _ = IN._mask(x, f, f === nothing ? Vector{Float64}(day) : nothing, IN._MASK[f === nothing ? "auto" : "filled"],
+                            IN._HANDEL["wert"])
+        hd .|= (mk .!= 0)
+    end
+    return hd
+end
+
+"""Handelstage der Taktik (R `.tac_tage`; seit 1.6.7: Termine, Entscheidungen und lag): eine Zeile zählt, wenn
+mindestens eine der Anlagen handelt (wie die Tage, an denen `simulation()` handelt; `_tac_handel`). Ohne Anlage in data
+`nothing` (alle Zeilen)."""
+function _tac_tage(data, assets, day)
+    data isa SimLev.RFrame || return nothing
+    nms = _df_names(data)
+    as = String[a for a in _unique(String[string(x) for x in assets]) if a in nms]
+    isempty(as) && return nothing
+    return Vector{Bool}(_tac_handel(data, as, Vector{Float64}(day)))
+end
+
 "`.risk_weights`: Risikoteil mit Exposure skalieren, Rest in die sichere Anlage."
-function _risk_weights(rv, expo, safe, source)
-    W = hcat(rv.Wr .* expo, 1 .- expo .* rv.rs)
-    W[W .< 0] .= 0.0
+function _risk_weights(rv, expo, safe, source, regel::Integer = 0)
+    # seit 1.6.7 im Kern; regel 1 (scope = "portfolio"): Risikoteil je Zeile auf Summe 1, expo = Risikoanteil des Depots
+    W = SimLev.SLib.tac_risk_weights(Matrix{Float64}(rv.Wr), Vector{Float64}(rv.rs), Vector{Float64}(expo); regel = regel)
     _as_weights_m(rv.d, W, vcat(rv.risky, safe), source)
 end
 
 _g(x) = _sprintf("%g", Float64(x))
 
 """
-    tactical_target_volatility(data, weights, safe; target = 10, window = 63, max_exposure = 1,
-                      every = "month", ppy = nothing)
+    tactical_target_volatility(data, weights, safe; target = 10, window = 63, max_exposure = 1, every = "month",
+                               ppy = nothing, risk = nothing, estimator = nothing, alpha = 0.05, lpm_order = 1,
+                               lambda = 0.94, exponent = 1, min_exposure = 0, risk_floor = nothing,
+                               reference = nothing, cushion = nothing, cushion_window = 252, scope = nothing)
 
 Zielvolatilität: Risikoanteil `min(max_exposure, (target / 100) / vol)`.
 
@@ -1074,9 +959,38 @@ Wochenenden, zählen nicht).
 - `max_exposure`: Höchster Risikoanteil als Anteil (Standard 1 = ohne Hebel; Werte > 1 sind nicht erlaubt, da
   die Engine keinen Kredit kennt).
 - `every`: Anpassungsrhythmus des Risikoanteils: `"month"` (Standard), `"week"`, `"day"` oder `"quarter"`.
-- `ppy`: Tage mit Kursbewegung je Jahr für die Annualisierung. Standard `nothing` = aus den Daten ermittelt
-  (Zahl der Tage mit Bewegung geteilt durch die Länge des Zeitraums in Jahren, z. B. rund 252 bei Börsentagen,
-  365 bei einem Index, der auch am Wochenende notiert).
+- `ppy`: Tage mit Kursbewegung je Jahr für die Annualisierung (seit 1.6.5 auch `"rolling"`: Tage mit Bewegung der
+  letzten 365.25 Kalendertage je Zeile, im ersten Jahr der Daten deren Dichte). Standard `nothing` = aus den Daten
+  ermittelt (Zahl der Tage mit Bewegung geteilt durch die Länge des Zeitraums in Jahren, z. B. rund 252 bei
+  Börsentagen, 365 bei einem Index, der auch am Wochenende notiert).
+- `risk`: Seit 1.6.5: Risikomaß je Zeile, annualisiert mit √ppy: `"sd"` (Standard, Standardabweichung mit Teiler
+  n - 1), `"downside"` (Abwärtsschwankung, Wurzel des mittleren quadrierten negativen Teils), `"lpm"` (unteres
+  partielles Moment der Ordnung `lpm_order`, (E[max(-r, 0)^q])^(1/q)), `"var"` (Value at Risk: -r_(k),
+  k = max(1, floor(alpha · w))) oder `"es"` (Expected Shortfall, EWMA-gefiltert: Residuen z_s = r_s / σ_(s|s-1) der
+  letzten `window` Bewegungstage, Mittel der k kleinsten mal der aktuellen EWMA-Schwankung). `target` gilt dann für
+  dieses Maß. Die Schätzung nutzt die Gewichte der jeweiligen Zeile.
+- `estimator`: `"window"` (Standard): die letzten `window` Tage mit Kursbewegung; `"ewma"`: exponentiell gewichtet
+  mit `lambda`, Start mit dem Mittel der ersten 21 Bewegungstage, Mittelwert 0 (RiskMetrics); bei `risk = "var"`
+  dann ebenfalls gefiltert wie `"es"`.
+- `alpha`: Wahrscheinlichkeit für VaR und ES (Standard 0.05).
+- `lpm_order`: Ordnung des unteren partiellen Moments (1 bis 4, Standard 1).
+- `lambda`: Abklingfaktor der EWMA-Schätzung (zwischen 0 und 1, Standard 0.94).
+- `exponent`: Exponent p der Potenzregel k = min(k_max, max(k_min, (ρ_0 / ρ)^p)) (Standard 1 wie bisher).
+  `exponent = 2` entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / σ²); der Standard 1 (inverse Volatilität, übliches Volatilitätsziel) ist deren Variante.
+- `min_exposure`: Kleinster Risikoanteil (Standard 0; höchstens `max_exposure`). Die Untergrenze gilt vor dem
+  Polster `cushion` (das Polster kann den Anteil bis 0 senken) und erst ab dem ersten Termin.
+- `risk_floor`: Boden der Risikoschätzung als Anteil der Referenz ρ_0 (z. B. 0.75: ρ zählt höchstens bis 0.75 ρ_0
+  nach unten); `nothing` (Standard) = ohne.
+- `reference`: Referenz ρ_0: `"fixed"` (Standard) = `target / 100`; `"median"` = Median der eigenen bisherigen
+  Risikowerte je Zeile (expandierend, ab 63 Werten; `target` wird dann nicht verwendet).
+- `cushion`: Drawdown-Polster: Tiefe D in Prozent (z. B. 30); der Risikoanteil wird mit
+  m = min(1, max(0, (D - DD) / (D (1 - DD)))) multipliziert, DD = Drawdown des Index des Risikoportfolios gegen
+  sein Hoch der letzten `cushion_window` Bewegungstage. Das Polster wirkt nach `min_exposure` und kann den Anteil
+  bis 0 senken. `nothing` (Standard) = ohne.
+- `cushion_window`: Fenster des Hochs für `cushion` in Tagen mit Kursbewegung (Standard 252).
+- `scope`: Seit 1.7.0: wofür `target` gilt. `"risky"` (Standard, wie bisher) = für den Risikoteil (ein Anteil der sicheren
+  Anlage in `weights` bleibt zusätzlich in ihr); `"portfolio"` = für das Depot (Risikoteil je Zeile auf Summe 1,
+  Risikoanteil `exposure`, Rest in `safe`).
 
 # Rückgabe
 `SimLevWeights` (Tabelle (RFrame) mit `date` und Zielgewichten der Risikoanlagen und von `safe`, Anteile) mit
@@ -1085,7 +999,8 @@ Risikoportfolios je Zeile, Anteil p. a., 0.15 = 15 %).
 
 # Details
 Der Risikoanteil (Exposure) ist `min(max_exposure, (target / 100) / vol)` mit der geschätzten Volatilität
-`vol` als Anteil p. a.; er wird an den Terminen von `every` (letzte vorhandene Zeile je Periode) neu gesetzt
+`vol` als Anteil p. a.; er wird an den Terminen von `every` (seit 1.7.0 der letzte Handelstag der Periode, an dem eine
+der Risikoanlagen oder `safe` handelt; bis 1.6.6 die letzte Zeile) neu gesetzt
 und bis zum nächsten Termin gehalten. Vor dem ersten Termin mit vollem Fenster ist der Risikoanteil 0 (alles
 in `safe`); anders als bei `tactical_conditional_volatility()`, wo vorher der Grundanteil `base` gilt (hier
 gibt es keinen Grundanteil). `every` legt nur den Anpassungsrhythmus der Zielgewichte fest; gehandelt wird in
@@ -1106,18 +1021,32 @@ d["geld"] = 100 .* cumprod(fill(1 + 0.01 / 365, n))
 tv = tactical_target_volatility(d, (aktien = 0.8, anleihen = 0.2), "geld"; target = 8)
 println(tv)
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Eine Risikoanlage ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs
+oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab; die sichere Anlage darf ohne Schwankung sein.
+
+# Ziel für den Risikoteil oder das Depot (seit 1.7.0)
+Das Ziel gilt standardmäßig (`scope = "risky"`) für den Risikoteil: Enthält `weights` einen Anteil der sicheren Anlage
+(z. B. 40 Prozent Geld), bleibt dieser Anteil dort, und die Volatilität des Depots liegt um ihn unter dem Ziel (mit 40
+Prozent Geld etwa 6 statt 10 Prozent); bei einem festen Gewichtsvektor mit sicherer Anlage gibt es dazu einen Hinweis.
+Ebenso bei Gewichten aus `tactical_rotation()`, deren Plätze teils in der sicheren Anlage liegen. Mit `scope =
+"portfolio"` gilt das Ziel für das Depot: der Risikoteil wird je Zeile auf die Summe 1 gebracht und mit dem
+Risikoanteil skaliert, die sichere Anlage erhält den Rest; `exposure` ist dann der Risikoanteil des Depots.
 """
 function tactical_target_volatility(data, weights, safe; target = 10, window = 63, max_exposure = 1, every = nothing,
                                     ppy = nothing, risk = nothing, estimator = nothing, alpha = 0.05, lpm_order = 1,
                                     lambda = 0.94, exponent = 1, min_exposure = 0, risk_floor = nothing,
-                                    reference = nothing, cushion = nothing, cushion_window = 252)
+                                    reference = nothing, cushion = nothing, cushion_window = 252, scope = nothing)
     fn = "tactical_target_volatility"
     every = _dp()._e5_match_arg(every, ["month", "week", "day", "quarter"], fn, "every")
-    # seit 1.6.5 (lit1 S1-S5)
+    scope = _dp()._e5_match_arg(scope, ["risky", "portfolio"], fn, "scope")   # seit 1.6.7
+    # seit 1.6.5
     risk = _dp()._e5_match_arg(risk, ["sd", "downside", "es", "var", "lpm"], fn, "risk")
     estimator = _dp()._e5_match_arg(estimator, ["window", "ewma"], fn, "estimator")
     reference = _dp()._e5_match_arg(reference, ["fixed", "median"], fn, "reference")
     rolling = ppy == "rolling"
+    data = SimLev.DataPrep._sl_sort_date(data, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
     safe, window, ppy = _e5_risk_check(fn, data, weights, safe, window, rolling ? nothing : ppy)   # seit 1.6.4
     data = SimLev.as_rframe(data)
     target = chk_num1(target, fn, "target"; lo = 0, lo_open = true)
@@ -1134,38 +1063,32 @@ function tactical_target_volatility(data, weights, safe; target = 10, window = 6
     chk_max(cushion_window, 2147483647, fn, "cushion_window")
     reference == "fixed" && target < 1 &&
         _warn(SimLev.chk_msg("m.target_klein", _g(target)))
+    # seit 1.6.7: fester Gewichtsvektor mit Anteil der sicheren Anlage -> Hinweis, dass das Ziel für den Risikoteil gilt
+    if scope == "risky" && !_isweights(weights) && _is_numeric_named(weights)
+        wn, wv = _named(weights)
+        k = wn === nothing ? nothing : findfirst(==(safe), wn)
+        k !== nothing && wv[k] > 0 && _message(SimLev.chk_msg("k.tv_safe", safe, SimLev.chk_fmt(wv[k])))
+    end
     meas = Dict("sd" => 0, "downside" => 2, "lpm" => 2, "var" => 3, "es" => 4)[risk]
     q = risk == "downside" ? 2.0 : Float64(lpm_order)
     rv = _risk_vol(data, weights, safe, window, rolling ? "rolling" : ppy; measure = meas, q = q, alpha = Float64(alpha),
                    est = estimator == "ewma" ? 1 : 0, lam = Float64(lambda))
-    n = rv.n; vol = rv.vol
-    ref = reference == "fixed" ? fill(Float64(target) / 100, n) : SimLev.SignalsCore.research_vec(4, vol, [63.0], n)
-    rows = _period_last(rv.d, every)
-    rows = rows[isfinite.(vol[rows]) .& isfinite.(ref[rows])]
-    isempty(rows) && chk_stop("b2b.m_tactical_target_volatili_2")
-    den = Float64[max(v, 1e-6) for v in vol[rows]]
-    risk_floor === nothing || (den = Float64[max(den[i], Float64(risk_floor) * ref[rows[i]]) for i in eachindex(den)])
-    kr = ref[rows] ./ den
-    exponent != 1 && (kr = Float64[SimLev.r_pow(z, Float64(exponent)) for z in kr])
-    expo_r = Float64[min(Float64(max_exposure), z) for z in kr]
-    min_exposure > 0 && (expo_r = Float64[max(Float64(min_exposure), z) for z in expo_r])
-    cm = nothing
-    if cushion !== nothing                      # Drawdown-Polster am Index des Risikoportfolios (lit1 S7)
-        cm = SimLev.SignalsCore.research_vec(5, rv.pr, Float64[cushion_window, Float64(cushion) / 100], n)
-        expo_r = expo_r .* cm[rows]
-    end
-    k = _find_interval(collect(1:n), rows)
-    expo = Float64[k[i] > 0 ? expo_r[k[i]] : 0.0 for i in 1:n]
-    out = _risk_weights(rv, expo, safe, "target_volatility")
+    vol = rv.vol
+    # seit 1.6.7 im Kern (sl_tac_exposure_tv, core/slc_tac.cpp): Referenz, Termine, Potenzregel, Grenzen, Polster,
+    # Halten (vor dem ersten Termin 0)
+    expo, ref, cm, code = SimLev.SLib.tac_exposure_tv(SimLev.Indicators._tage(rv.d), every, Vector{Float64}(vol),
+        reference == "fixed" ? 0 : 1, Float64(target), Vector{Float64}(rv.pr), cushion === nothing ? NaN : Float64(cushion),
+        Int(cushion_window), Float64(max_exposure), Float64(min_exposure), Float64(exponent),
+        risk_floor === nothing ? NaN : Float64(risk_floor);
+        handel = _tac_tage(data, vcat(rv.risky, safe), SimLev.Indicators._tage(rv.d)))   # seit 1.6.7
+    code == 1 && chk_stop("b2b.m_tactical_target_volatili_2")
+    out = _risk_weights(rv, expo, safe, "target_volatility", scope == "portfolio" ? 1 : 0)
     SimLev.attrs(out)["exposure"] = expo
     SimLev.attrs(out)["volatility"] = vol
     reference == "median" && (SimLev.attrs(out)["reference"] = ref)
     cm === nothing || (SimLev.attrs(out)["cushion"] = cm)
     out
 end
-
-_quantile7(x, p) = (q = SimLev.RStats.quantile(Float64.(x), Float64(p); names = false, type = 7);
-                    q isa Real ? Float64(q) : Float64(first(q isa RVector ? q.values : q)))
 
 """
     tactical_conditional_volatility(data, weights, safe; base = 1, upper = 0.8, lower = 0.2,
@@ -1227,8 +1150,10 @@ höchstens 1; Hochskalieren setzt daher `base < max_exposure` voraus.
 
 Einheiten: `base`, `min_exposure`, `max_exposure`, `high_exposure` und `low_exposure` sind Anteile des Depots
 (0.8 = 80 %), `upper` und `lower` Quantil-Wahrscheinlichkeiten (0 bis 1), `target` Prozent p. a. (10 = 10 %).
-Die geschätzte Volatilität und die Schwellen in `thresholds` sind Anteile p. a. (0.15 = 15 %). Vor dem ersten
-Termin von `every` gilt der Grundanteil `base`.
+Die geschätzte Volatilität und die Schwellen in `thresholds` sind Anteile p. a. (0.15 = 15 %). Termine und die
+Monatsenden der Schwellen sind seit 1.7.0 der letzte Handelstag der Periode bzw. des Monats, an dem eine der
+Risikoanlagen oder `safe` handelt (bis 1.6.6 die letzte Zeile). Vor dem ersten Termin von `every` gilt der Grundanteil
+`base`.
 
 # Literatur
 Bongaerts, D., Kang, X. & van Dijk, M. (2020), Conditional Volatility Targeting, Financial Analysts Journal
@@ -1245,6 +1170,10 @@ d["geld"] = 100 .* cumprod(fill(1 + 0.01 / 365, n))
 cv = tactical_conditional_volatility(d, (aktien = 1,), "geld"; base = 0.8)
 println(cv)
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Eine Risikoanlage ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs
+oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab; die sichere Anlage darf ohne Schwankung sein.
 """
 function tactical_conditional_volatility(data, weights, safe; base = 1, upper = 0.8, lower = 0.2, target = nothing, window = 63,
                                 min_exposure = 0, max_exposure = 1, min_history = 3, scaling = nothing,
@@ -1253,6 +1182,7 @@ function tactical_conditional_volatility(data, weights, safe; base = 1, upper = 
     every = _dp()._e5_match_arg(every, ["month", "week", "day", "quarter"], fn, "every")
     scaling = _dp()._e5_match_arg(scaling, ["inverse", "fixed"], fn, "scaling")
     # seit 1.6.4: einzelne endliche Zahlen vor den Bereichsprüfungen (NaN lief in Julia still)
+    data = SimLev.DataPrep._sl_sort_date(data, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
     safe, window, ppy = _e5_risk_check(fn, data, weights, safe, window, ppy)
     data = SimLev.as_rframe(data)
     base = chk_num1(base, fn, "base"); upper = chk_num1(upper, fn, "upper")
@@ -1280,62 +1210,25 @@ function tactical_conditional_volatility(data, weights, safe; base = 1, upper = 
     lower !== nothing && base >= max_exposure &&
         _message("Hinweis: base = max_exposure; in ruhigen Phasen kann nicht hochskaliert werden (ohne Kredit). base < max_exposure wählen oder lower = NULL setzen.")
     rv = _risk_vol(data, weights, safe, window, ppy)
-    d = rv.d; n = rv.n; vol = rv.vol; vm = rv.vol_move
-    dv = Float64[_dnum(z) for z in d]
-    grid = _period_last(d, "month")
-    fin = isfinite.(vm)
-    ok = findall(fin)
-    first_ok = isempty(ok) ? dv[n] + 1 : dv[ok[1]]
-    cs = SimLev.r_cumsum(Float64[fin[i] ? vm[i] : 0.0 for i in 1:n])
-    cn = cumsum(Int.(fin))
-    th = fill(NA, length(grid), 3)
-    for (gi, g) in enumerate(grid)
-        (isempty(ok) || (dv[g] - first_ok) / 365.25 < min_history) && continue
-        v = vm[ok[1:searchsortedlast(ok, g)]]   # ok aufsteigend: dieselben Zeilen wie ok[ok .<= g]
-        if lower === nothing
-            th[gi, 2] = _quantile7(v, upper)
-        else   # seit 1.6.3 beide Schwellen in einem Aufruf (eine Teilsortierung; Ordnungsstatistiken und Formel je p gleich)
-            q2 = SimLev.RStats.quantile(Float64.(v), Float64[lower, upper]; names = false, type = 7)
-            th[gi, 1] = Float64(q2[1]); th[gi, 2] = Float64(q2[2])
-        end
-        th[gi, 3] = target === nothing ? cs[g] / cn[g] : Float64(target) / 100
-    end
+    d = rv.d; vol = rv.vol; vm = rv.vol_move
+    # seit 1.6.7 im Kern (sl_tac_exposure_cv, core/slc_tac.cpp): Schwellen und Vergleichswert je Monatsende nur aus
+    # bisherigen Werten (beide Quantile in einem Aufruf), Zustand je Zeile, Termine, Risikoanteil, Halten
+    nanv(x) = x === nothing ? NaN : Float64(x)
+    par = Float64[base, upper, nanv(lower), nanv(target), min_history, min_exposure, max_exposure, nanv(high_exposure),
+                  nanv(low_exposure), 0.0]
+    grid, th, st_, expo, code, yrs = SimLev.SLib.tac_exposure_cv(SimLev.Indicators._tage(d), every,
+                                                                 Vector{Float64}(vol), Vector{Float64}(vm), par,
+                                                                 scaling == "fixed";
+                                                                 handel = _tac_tage(data, vcat(rv.risky, safe),
+                                                                                    SimLev.Indicators._tage(d)))
     thresholds = RFrame("date" => d[grid], "lower" => th[:, 1], "upper" => th[:, 2], "target" => th[:, 3])
-    if all(isnan, th[:, 2])
-        yrs = isempty(ok) ? 0.0 : (dv[n] - first_ok) / 365.25
-        _warn(SimLev.chk_msg("m.tactical_conditional_volatil", Float64(min_history), yrs))
-    end
-    kg = _find_interval(collect(1:n), grid)
-    cur(j) = Float64[kg[i] > 0 ? th[kg[i], j] : NA for i in 1:n]
-    lo_t = cur(1); up_t = cur(2); tg = cur(3)
-    state = zeros(Int, n)
-    for i in 1:n
-        (isfinite(up_t[i]) && isfinite(vol[i]) && vol[i] > up_t[i]) && (state[i] = 1)
-        lower !== nothing && isfinite(lo_t[i]) && isfinite(vol[i]) && vol[i] < lo_t[i] && (state[i] = -1)
-    end
-    rows = _period_last(d, every)
-    rows = rows[isfinite.(vol[rows])]
-    isempty(rows) && chk_stop("b2b.m_tactical_target_volatili_2")
-    e_r = fill(Float64(base), length(rows))
-    s_r = state[rows]
-    if scaling == "inverse"
-        ratio = Float64[tg[i] / _pmax(1e-6, vol[i]) for i in rows]
-        for q in eachindex(rows)
-            s_r[q] == 1 && (e_r[q] = base * _pmin(1.0, ratio[q]))
-            s_r[q] == -1 && (e_r[q] = base * _pmax(1.0, ratio[q]))
-        end
-    else
-        e_r[s_r .== 1] .= high_exposure
-        lower !== nothing && (e_r[s_r .== -1] .= low_exposure)
-    end
-    e_r = Float64[_pmin(Float64(max_exposure), _pmax(Float64(min_exposure), v)) for v in e_r]
-    k = _find_interval(collect(1:n), rows)
-    expo = Float64[k[i] > 0 ? e_r[k[i]] : Float64(base) for i in 1:n]
+    code & 1 != 0 && _warn(SimLev.chk_msg("m.tactical_conditional_volatil", Float64(min_history), yrs))
+    code & 2 != 0 && chk_stop("b2b.m_tactical_target_volatili_2")
     out = _risk_weights(rv, expo, safe, "conditional_volatility")
     at = SimLev.attrs(out)
     at["exposure"] = expo
     at["volatility"] = vol
-    at["state"] = Int[k[i] > 0 ? s_r[k[i]] : 0 for i in 1:n]
+    at["state"] = st_
     at["thresholds"] = thresholds
     out
 end
@@ -1358,12 +1251,14 @@ Fehler. Das Ergebnis geht in `tactical_simulation()` oder als Kern in `tactical_
 
 # Argumente
 - `data`: Tabelle (RFrame) mit Spalte `date` (z. B. der Datensatz für `simulation()`) oder Datumsvektor.
-- `to`: Benannte Gewichtsvektoren (Anteile) am Anfang und Ende; Anlagen, die nur in einem vorkommen, erhalten
+- `from_`, `to`: Benannte Gewichtsvektoren (Anteile) am Anfang und Ende (`from_` wie in Python, in R `from`); Anlagen, die nur in einem vorkommen, erhalten
   im anderen 0. Je Zeile auf Summe 1 normiert.
 - `start`, `end_`: Beginn und Ende des Uebergangs (Date oder `"JJJJ-MM-TT"`; `end_`, weil `end` in Julia ein
   Schlüsselwort ist; Standard `nothing` = erstes bzw. letztes Datum).
   Seit 1.6.4 keine Zahl.
-- `every`: Rhythmus der Stufen: `"year"` (Standard), `"quarter"` oder `"month"`.
+- `every`: Rhythmus der Stufen: `"year"` (Standard), `"quarter"` oder `"month"`. Seit 1.7.0 liegt eine Stufe am
+letzten Handelstag der Periode, wenn `data` Kursspalten der Anlagen hat (wie die Termine von `tactical_rotation()`);
+sonst an der letzten Zeile.
 
 # Rückgabe
 `SimLevWeights` (Tabelle (RFrame) mit `date` und Zielgewichten je Anlage, Anteile).
@@ -1381,6 +1276,7 @@ function tactical_glidepath(data, from_, to; start = nothing, end_ = nothing, ev
     every = _dp()._e5_match_arg(every, ["year", "quarter", "month"], fnm, "every")
     # seit 1.6.4: Datum ohne NA und aufsteigend, Gewichte benannt endlich >= 0, start/end Datum
     if data isa RFrame
+        data = SimLev.DataPrep._sl_sort_date(data, fnm)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert
         d = _dp()._e5_data_dates(data, fnm, "tactical_glidepath: Datum")
     else
         (data isa Union{NamedTuple,AbstractDict}) && chk_df(data, fnm, "data")
@@ -1401,18 +1297,12 @@ function tactical_glidepath(data, from_, to; start = nothing, end_ = nothing, ev
     s = _to_date(start === nothing ? d[1] : start, "start")[1]
     e = _to_date(end_ === nothing ? d[end] : end_, "end")[1]
     e < s && chk_stop("b2b.m_tactical_glidepath")   # seit 1.6.4 ohne Daten
-    rows = _unique(vcat(1, _period_last(d, every)))
-    sd = _dnum(s); ed = _dnum(e)
-    frac = if e > s
-        Float64[min(1.0, max(0.0, (_dnum(d[r]) - sd) / (ed - sd))) for r in rows]
-    else
-        Float64[_dnum(d[r]) >= sd ? 1.0 : 0.0 for r in rows]
-    end
-    M = zeros(length(frac), length(a))
-    for (i, p) in enumerate(frac)
-        M[i, :] = (1 - p) .* f .+ p .* t
-    end
-    H = _hold_rows_m(length(d), rows, M)
+    # seit 1.6.7 im Kern (sl_tac_glide, core/slc_tac.cpp): Stufen an Zeile 1 und den Periodenenden, Anteil der Zeit
+    # zwischen start und end (start = end: Sprung von from auf to), Halten
+    # seit 1.6.7 Stufen am letzten Handelstag der Periode, wenn data Kursspalten der Anlagen hat (sonst letzte Zeile)
+    tg = SimLev.Indicators._tage
+    H = SimLev.SLib.tac_glide(tg(d), every, f, t, tg([s])[1], tg([e])[1];
+                              handel = data isa RFrame ? _tac_tage(data, a, tg(d)) : nothing)
     _as_weights_m(d, H, a, "glidepath")
 end
 
@@ -1453,7 +1343,7 @@ println(tactical_blend(kern, satellit; shares = [0.7, 0.3]))
 function tactical_blend(ws...; shares = nothing)
     ws = collect(ws)
     (isempty(ws) || !all(_isweights, ws)) && chk_stop("b2b.m_tactical_blend")
-    shares === nothing && (shares = fill(1 / length(ws), length(ws)))
+    shares === nothing && (shares = _tsp_rv(3, Float64[], Float64[length(ws)], length(ws)))   # seit 1.6.7 im Kern: gleiche Anteile
     sv = shares isa Union{AbstractVector,Tuple} ? collect(Any, shares) : Any[shares]
     num = !(shares isa SimLev.RFmt.RFactor) && all(v -> v isa Real && !(v isa Bool), sv)
     sh = num ? Float64[Float64(v) for v in sv] : Float64[]
@@ -1468,13 +1358,14 @@ function tactical_blend(ws...; shares = nothing)
         isequal(dw, dn) || error(SimLev.chk_msg("m.tactical_blend_2"))
     end
     a = _unique(reduce(vcat, [names(w)[2:end] for w in ws]))
-    W = zeros(length(d), length(a))
+    # seit 1.6.7 im Kern (sl_tac_blend, core/slc_tac.cpp): Summanden in dieser Reihenfolge (Reihen außen, Spalten innen)
+    col = Int[]; shv = Float64[]; wv = Vector{Float64}[]
     for (k, w) in enumerate(ws)
         for nm in names(w)[2:end]
-            j = findfirst(==(nm), a)
-            W[:, j] = W[:, j] .+ sh[k] .* _num(w[nm])
+            push!(col, findfirst(==(nm), a)); push!(shv, Float64(sh[k])); push!(wv, Vector{Float64}(_num(w[nm])))
         end
     end
+    W = SimLev.SLib.tac_blend(length(d), length(a), col, shv, wv)
     _as_weights_m(d, W, a, "blend")
 end
 
@@ -1591,7 +1482,8 @@ und allen weiteren Einstellungen der Engine. Die Engine selbst bleibt unverände
   Gewichte (z. B. mit `series_align()` vorbereitet). Fehlende Kalendertage füllt `simulation()` selbst.
 - `weights`: `SimLevWeights` (aus `tactical_rules()`, `tactical_rotation()`, `tactical_target_volatility()`,
   `tactical_conditional_volatility()`, `tactical_glidepath()`, `tactical_blend()` oder `portfolio_rolling()`).
-  Daten von `data`, die in `weights` fehlen, übernehmen das letzte bekannte Zielgewicht.
+  Daten von `data`, die in `weights` fehlen, übernehmen das letzte bekannte Zielgewicht; Zeilen vor dem ersten Datum
+  der Gewichte erhalten das erste Zielgewicht (seit 1.7.0 mit Warnung).
 - `rebalance`: Pflegerhythmus: `"switch"` (Standard; nur bei Wechseln), `"month"`, `"quarter"` oder `"year"`.
 - `tolerance`: Toleranzband in Prozent (5 = 5 %; Standard `nothing` = an jedem Termin handeln).
 - `tolerance_type`: Messung der Abweichung für `tolerance`: `"absolute"` (Standard; Prozentpunkte des
@@ -1620,24 +1512,29 @@ und `rebalance`. Das Ergebnis lässt sich mit `result_analysis()` oder `result_i
   `tactical_target_volatility()`, `tactical_glidepath()` usw.) bestimmt, wann sich das Zielgewicht ändern
   kann. `rebalance` hier bestimmt, wann zusätzlich ohne Zielwechsel auf die aktuellen Zielgewichte
   zurückgeführt wird. Gehandelt wird an jedem Wechsel (nach `lag`) und an den Pflegeterminen.
-- `lag`: Ein Zielgewicht, das nach Schluss von Tag t bekannt ist, wird nach `lag` Zeilen von `data` gehandelt
-  (Standard 1 = nächste Zeile, bei Kalendertagsdaten also der nächste Kalendertag; 0 = am selben Schlusskurs,
-  wie bei vielen Online-Backtestern). Trägt `data` das Attribut `filled` aus `series_align()`, zählen nur
-  Zeilen, in denen alle Anlagen der Gewichte echte (nicht gefüllte) Kurse haben: Ein Signal vom Freitag wird
-  mit `lag = 1` am Montag gehandelt, nicht am Samstag zum Freitagskurs. Das Attribut wird an `simulation()`
-  weitergereicht.
+- `lag`: Ein Zielgewicht, das nach Schluss von Tag t bekannt ist, wird am `lag`-ten Handelstag danach gehandelt
+  (Standard 1 = nächster Handelstag; 0 = am selben Schlusskurs, wie bei vielen Online-Backtestern). Seit 1.7.0 gilt
+  das in jeder Tabellenform (Handelstagstabelle, Kalendertabelle mit oder ohne Attribut `filled`, Tabelle mit NA an
+  Tagen ohne Kurs): Handelstage sind wie in `simulation()` die Zeilen, in denen mindestens eine Anlage der Gewichte
+  handelt (Attribut `filled` aus `series_align()`, sonst die Regel der Indikatoren; Zeilen ohne Kurs zählen nicht).
+  Ein Signal vom Freitag wird mit `lag = 1` am Montag gehandelt, nicht am Samstag zum Freitagskurs, und ein
+  Zielgewicht gilt erst ab einem Handelstag (an einem Tag ohne Handel gilt das des letzten Handelstags). Bis 1.6.6
+  zählte `lag` ohne Attribut `filled` Zeilen und mit `filled` nur Zeilen, in denen alle Anlagen der Gewichte echte
+  Kurse hatten. Das Attribut wird an `simulation()` weitergereicht.
 - `rebalance`: `"switch"` (Standard; nur bei Wechseln) oder ein Rhythmus (`"month"`, `"quarter"`, `"year"`;
-  jeweils letzte vorhandene Zeile der Periode), zu dem zusätzlich auf die aktuellen Zielgewichte zurückgeführt
+  jeweils letzter Handelstag der Periode, seit 1.7.0 auch in Kalendertabellen; Sparplantage gelten am nächsten
+  Handelstag), zu dem zusätzlich auf die aktuellen Zielgewichte zurückgeführt
   wird.
 - `tolerance`: Toleranzband in Prozent (wird als `rebalance_plan(thresh = tolerance)` an `simulation()`
   übergeben); an Terminen, an denen keine Anlage stärker als das Band vom Ziel abweicht, wird nicht gehandelt.
   Gilt auch für Wechseltermine.
-- Umschichtungen nutzen die Rebalancing-Logik der Engine, die mit den Ist-Gewichten des letzten
-  Bewertungsstands (Vortag) rechnet; nach einem Wechsel können daher Reste in der Größenordnung der
-  Tagesbewegung (meist unter einem Prozent) in der verlassenen Anlage bleiben. Ein Pflegerhythmus (`rebalance
-  = "month"`) gleicht sie aus.
+- Umschichtungen rechnen wie `rebalance_plan()` mit den Gewichten zum Tageskurs vor dem Handel und handeln zum
+  selben Kurs.
 - Sparpläne (`dca = dca_plan(...)`) zahlen nach den Startgewichten ein; der Sparplantag wird zum
   Rebalancing-Termin, so dass die Rate sofort auf die aktuellen Zielgewichte verteilt wird.
+- Startgewichte unter 1e-9 (auch 0) hebt SimLev für den Start der Simulation auf 1e-9 an und normiert danach (die
+  Engine legt jede Anlage mit einem Anteil > 0 an); eine Anlage mit Startgewicht 0 beginnt daher mit einem
+  vernachlässigbaren Bestand (rund 1e-9 des Depots) und erhält ihr Zielgewicht am ersten Wechseltermin.
 
 # Beispiel
 ```julia
@@ -1659,6 +1556,7 @@ function tactical_simulation(data, weights; rebalance = nothing, tolerance = not
     fn = "tactical_simulation"
     rebalance = _dp()._e5_match_arg(rebalance, ["switch", "month", "quarter", "year"], fn, "rebalance")
     tolerance_type = _dp()._e5_match_arg(tolerance_type, ["absolute", "relative"], fn, "tolerance_type")
+    data = SimLev.DataPrep._sl_sort_date(data, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
     _dp()._e5_data_dates(data, fn, "data\$date")           # seit 1.6.4
     data = SimLev.as_rframe(data)
     _isweights(weights) || chk_stop("b2b.m_tactical_simulation")
@@ -1672,45 +1570,24 @@ function tactical_simulation(data, weights; rebalance = nothing, tolerance = not
     miss = _setdiff(assets, _df_names(data))
     isempty(miss) || error(SimLev.chk_msg("m.tactical_simulation_2", join(miss, ", ")))
     d = _to_date(_col(data, "date"), "data\$date")
-    wd = Float64[_dnum(z) for z in _to_date(weights["date"], "date")]
-    pos = Dict{Float64,Int}()
-    for (i, v) in enumerate(wd)
-        isnan(v) || haskey(pos, v) || (pos[v] = i)
-    end
-    k = Int[get(pos, _dnum(z), 0) for z in d]
+    tg = SimLev.Indicators._tage
+    wd = tg(_to_date(weights["date"], "date"))
     Wall = _wmat(weights, assets)
     n = length(d)
-    W = Matrix{Float64}(undef, n, length(assets))
-    for i in 1:n, j in eachindex(assets)
-        W[i, j] = k[i] > 0 ? Wall[k[i], j] : NA
-    end
-    for j in eachindex(assets)
-        W[:, j] = _fill_na(W[:, j], "locf"; keep_leading = false)
-    end
     lag = Int(lag)
     fl = data isa RFrame ? get(SimLev.attrs(data), "filled", nothing) : nothing
-    if lag > 0
-        real = trues(n)
-        # seit 1.6.4 auch als RFrame, wie series_align es ablegt (bis 1.6.3 nur Matrix: gefüllte Tage nie
-        # erkannt, Wechsel auch auf LOCF-Tagen); wie R nur mit Spaltennamen
-        Fm, fcols, fnr = fl isa Union{AbstractMatrix,RFrame} ? SimLev._filled_matrix(fl) : (nothing, nothing, 0)
-        if Fm !== nothing && fnr == n && fcols !== nothing
-            fa = [a for a in assets if a in fcols]
-            if !isempty(fa)
-                F = Float64[Fm[i, findfirst(==(a), fcols)] ? 1.0 : 0.0 for i in 1:n, a in fa]
-                real = _rowsums(F) .== 0
-            end
-        end
-        tr = findall(real)
-        isempty(tr) && (tr = collect(1:n))
-        p2 = _find_interval(collect(1:n), tr) .+ lag
-        eff = Int[p <= length(tr) ? tr[p] : n + 1 for p in p2]
-        W = W[max.(_find_interval(collect(1:n), eff), 1), :]
+    # seit 1.6.7 in jeder Tabellenform über die Handelstage der Anlagen (_tac_tage; bis 1.6.6 nur mit Attribut filled,
+    # sonst Zeilen): lag in Handelstagen, ein Zielgewicht gilt erst ab einem Handelstag, Pflegetermine am letzten
+    # Handelstag der Periode, Sparplantage am nächsten Handelstag; alles Weitere in sl_tac_lag (core/slc_tac.cpp)
+    hd = _tac_tage(data, assets, tg(d))
+    # Zeilen vor dem ersten Datum der Gewichte erhalten das erste Zielgewicht (seit 1.6.7 mit Warnung)
+    if n > 0 && !isempty(wd)
+        wmin = minimum(wd)
+        vor = count(<(wmin), tg(d))
+        vor > 0 && _warn(SimLev.chk_msg("kal.tac_vor_gewichten", fn, vor, SimLev.fmt_date(Int(wmin))))
     end
-    change = n > 0 ? vcat(false, _rowsums(abs.(W[2:end, :] .- W[1:end-1, :])) .> 1e-10) : Bool[]
-    ev = copy(change)
-    rebalance != "switch" && (ev[_period_last(d, rebalance)] .= true)
     dp = get(sim_args, "dca", nothing)
+    dca_day = nothing
     if dp !== nothing
         cal = collect(d[1]:Day(1):d[n])
         liq = get(sim_args, "liquidate", nothing)
@@ -1718,11 +1595,12 @@ function tactical_simulation(data, weights; rebalance = nothing, tolerance = not
                                            anchor = dp["anchor"], start_date = dp["start"], skip_start = dp["skip"],
                                            liquidate = liq === nothing ? false : liq)
         flg = Bool[f != 0 for f in flg]
-        dd = Float64[_dnum(z) for z in d]
-        j = _find_interval(Float64[_dnum(z) for z in cal[flg]] .- 1e-9, dd) .+ 1
-        ev[j[j .<= n]] .= true
+        dca_day = tg(cal[flg])
     end
-    n > 0 && (ev[1] = false)
+    W, chv, evv, sw, w0 = SimLev.SLib.tac_lag(tg(d), wd, Matrix{Float64}(Wall), hd, lag,
+                                             rebalance == "switch" ? nothing : rebalance, dca_day; regel = 1)
+    change = chv .== 1
+    ev = evv .== 1
     df = copy(data)
     fl === nothing || (SimLev.attrs(df)["filled"] = fl)
     wcols = [".tw_" * a for a in assets]
@@ -1730,8 +1608,6 @@ function tactical_simulation(data, weights; rebalance = nothing, tolerance = not
         df[c] = W[:, j]
     end
     df[".tev"] = ev
-    w0 = Float64[max(v, 1e-9) for v in W[1, :]]
-    w0 = w0 ./ _ldsum(w0)
     aa = asset_args isa NamedTuple ? pairs(asset_args) : asset_args isa AbstractDict ? (Symbol(k) => v for (k, v) in asset_args) :
          (Symbol(p.first) => p.second for p in asset_args)
     st = SimLev.DataPrep.strategy_from_weights(RVector(w0; names = assets); aa...)
@@ -1741,7 +1617,7 @@ function tactical_simulation(data, weights; rebalance = nothing, tolerance = not
                                thresh_type = tolerance_type)
     res = SimLev._sim_call(df, st, RList("rebalance" => rb, SimLev._sim_kv(sim_args)...))
     tw = _as_weights_m(d, W, assets, get(SimLev.attrs(weights), "source", nothing))
-    tac = RList("weights" => tw, "events" => d[ev], "switches" => count(change), "lag" => lag, "rebalance" => rebalance)
+    tac = RList("weights" => tw, "events" => d[ev], "switches" => sw, "lag" => lag, "rebalance" => rebalance)
     res["tactical"] = tac
     res
 end

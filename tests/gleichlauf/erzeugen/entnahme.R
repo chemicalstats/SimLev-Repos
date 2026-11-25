@@ -119,6 +119,7 @@ PE <- list(med = c("withdrawal_perfect_rate(c(0.05, 0.02, -0.1))", "withdrawal_p
            inf = c("withdrawal_perfect_rate(c(1.05, Inf))", "withdrawal_perfect_rate([1.05, np.inf])",
     'withdrawal_perfect_rate([1.05, Inf])'))
 for (k in names(PE)) EIN[[paste0("withdrawal/", paste0("pwr_err_", k))]] <- list()
+for (k in c("vektor", "tabelle", "feld")) EIN[[paste0("withdrawal/pwr_rand_", k)]] <- list()   # seit 1.6.7
 for (t in setdiff(types, "cape")) EIN[[paste0("withdrawal/", paste0("ws_", t))]] <- I
 EIN[["withdrawal/ws_income1"]] <- list()
 # seit 1.1.0: Kirchensteuer und Günstigerprüfung in der Entnahme (Satz wie simulation(), .tax_rates)
@@ -752,6 +753,25 @@ r = simulation(dfi, create_strategy(C = asset_config("etf", "bnh", spread = 0, p
 r = simlev.simulation(dfi, simlev.create_strategy(C=simlev.asset_config(asset_class='etf', trading='bnh', spread=0, partial_exemption=30)), start_value=1e5, tax=simlev.tax_profile(base_rate=3.2), liquidate=True); ws = withdrawal_simulation(np.full((3, 1), 1.05), start_value=r, tax=simlev.tax_profile()); ws['elapsed'] = 0; result = ws)",
     r"(ws = nothing
 r = simulation(dfi, create_strategy(C = asset_config("etf", "bnh", spread = 0, partial_exemption = 30)), start_value = 1e5, tax = tax_profile(base_rate = 3.2), liquidate = true); ws = withdrawal_simulation(fill(1.05, 3, 1); start_value = r, tax = SL.tax_profile()); ws["elapsed"] = 0; result = ws)", druck = TRUE, inp = ein("withdrawal/fifo_liquidate", c("dfi")))))
+SZ("entnahme_restrechnungen", "Einkommen mit mehreren Einträgen (überlappend, ohne Ende, nach dem Pfadende, Planjahre ab 2^63), exp_return aus stock_share, sichere Rate einer historischen Rechnung ohne PWR (Warnung von min)", vor = VOR, teile = list(
+  einkommen_mehrere = teil(
+    r"(ws <- withdrawal_simulation(R, withdrawal_rule('constant', rate = 5), income = list(list(start = 3, end = 10, amount = 5000), list(start = 5, amount = 1200.5), list(start = 40, amount = 1e6), list(start = 1e19, amount = 100), list(start = 2, end = 1e19, amount = 50))); ws$elapsed <- 0; ws)",
+    r"(ws = withdrawal_simulation(R, rule=withdrawal_rule(type='constant', rate=5), income=[{'start': 3, 'end': 10, 'amount': 5000}, {'start': 5, 'amount': 1200.5}, {'start': 40, 'amount': 1e6}, {'start': 1e19, 'amount': 100}, {'start': 2, 'end': 1e19, 'amount': 50}]); ws['elapsed'] = 0; result = ws)",
+    r"(ws = withdrawal_simulation(R, withdrawal_rule("constant"; rate = 5); income = [Dict("start" => 3, "end" => 10, "amount" => 5000), Dict("start" => 5, "amount" => 1200.5), Dict("start" => 40, "amount" => 1e6), Dict("start" => 1e19, "amount" => 100), Dict("start" => 2, "end" => 1e19, "amount" => 50)]); ws["elapsed"] = 0; result = ws)", inp = ein("withdrawal/einkommen_mehrere", c("R"))),
+  regel_aktienquote = teil(
+    r"(list(withdrawal_rule('hebeler', stock_share = 37.5), withdrawal_rule('vpw', stock_share = 33)))",
+    r"(result = [withdrawal_rule(type='hebeler', stock_share=37.5), withdrawal_rule(type='vpw', stock_share=33)])",
+    r"(result = [withdrawal_rule("hebeler"; stock_share = 37.5), withdrawal_rule("vpw"; stock_share = 33)])", inp = ein("withdrawal/regel_aktienquote", c())),
+  swr_ohne_pwr = teil(
+    r"(s <- suppressWarnings(withdrawal_simulation(Rm[1:6, ], withdrawal_rule('constant', rate = 4), frequency = 'month')); s$historical <- TRUE; summary(s))",
+    r"(import warnings as _w
+with _w.catch_warnings():
+    _w.simplefilter('ignore')
+    s = withdrawal_simulation(Rm[:6], rule=withdrawal_rule(type='constant', rate=4), frequency='month')
+s['historical'] = True
+result = W._summary_wd(s))",
+    r"(s = B._quiet(() -> withdrawal_simulation(Rm[1:6, :], withdrawal_rule("constant"; rate = 4); frequency = "month")); s["historical"] = true
+result = W._summary_wd(s))", inp = ein("withdrawal/swr_ohne_pwr", c("Rm")))))
 ref_done()
 
 ref_init("withdrawal", gruppe = "fehler")
@@ -855,7 +875,23 @@ TB("withdrawal_perfect_rate", "Meldungen und Warnungen von withdrawal_perfect_ra
   zeile("pwr_err_inf",
     r"(withdrawal_perfect_rate(c(1.05, Inf)))",
     r"(result = withdrawal_perfect_rate([1.05, np.inf]))",
-    r"(result = withdrawal_perfect_rate([1.05, Inf]))", inp = ein("withdrawal/pwr_err_inf", c()))))
+    r"(result = withdrawal_perfect_rate([1.05, Inf]))", inp = ein("withdrawal/pwr_err_inf", c())),
+  # seit 1.6.7 Randformen eines withdrawal_paths-Objekts in allen Sprachen gleich: zwei Vektoren mit Perioden als ein
+  # Pfad, Tabellen wie Matrizen (ein Jahr: ein Wert je Spalte), Feld mit drei Dimensionen mit der Meldung m.wpr_matrix
+  zeile("pwr_rand_vektor",
+    r"(withdrawal_perfect_rate(structure(list(returns = c(1.02, 0.99, 1.03, 1.01, 1.02, 0.98, 1.04, 1.01), inflation = rep(1.005, 8), frequency = 'quarter'), class = 'withdrawal_paths')))",
+    r"(result = withdrawal_perfect_rate(W.WithdrawalPaths([('returns', [1.02, 0.99, 1.03, 1.01, 1.02, 0.98, 1.04, 1.01]), ('inflation', [1.005] * 8), ('frequency', 'quarter')])))",
+    r"(result = withdrawal_perfect_rate(SL.RList("returns" => [1.02, 0.99, 1.03, 1.01, 1.02, 0.98, 1.04, 1.01], "inflation" => fill(1.005, 8), "frequency" => "quarter"; class = "withdrawal_paths")))", inp = ein("withdrawal/pwr_rand_vektor", c())),
+  zeile("pwr_rand_tabelle",
+    r"(withdrawal_perfect_rate(structure(list(returns = data.frame(a = c(1.02, 0.99, 1.03, 1.01), b = c(1.01, 1, 1.02, 0.97)), inflation = data.frame(a = rep(1.005, 4), b = rep(1.005, 4)), frequency = 'quarter'), class = 'withdrawal_paths')))",
+    r"(import pandas as _pd
+result = withdrawal_perfect_rate(W.WithdrawalPaths([('returns', _pd.DataFrame({'a': [1.02, 0.99, 1.03, 1.01], 'b': [1.01, 1.0, 1.02, 0.97]})), ('inflation', _pd.DataFrame({'a': [1.005] * 4, 'b': [1.005] * 4})), ('frequency', 'quarter')])))",
+    r"(result = withdrawal_perfect_rate(SL.RList("returns" => SL.RFrame("a" => [1.02, 0.99, 1.03, 1.01], "b" => [1.01, 1.0, 1.02, 0.97]), "inflation" => SL.RFrame("a" => fill(1.005, 4), "b" => fill(1.005, 4)), "frequency" => "quarter"; class = "withdrawal_paths")))", inp = ein("withdrawal/pwr_rand_tabelle", c())),
+  zeile("pwr_rand_feld",
+    r"(withdrawal_perfect_rate(structure(list(returns = array(1.01, c(12, 1, 1)), inflation = array(1, c(12, 1, 1)), frequency = 'month'), class = 'withdrawal_paths')))",
+    r"(import numpy as _np
+result = withdrawal_perfect_rate(W.WithdrawalPaths([('returns', _np.full((12, 1, 1), 1.01)), ('inflation', _np.full((12, 1, 1), 1.0)), ('frequency', 'month')])))",
+    r"(result = withdrawal_perfect_rate(SL.RList("returns" => fill(1.01, 12, 1, 1), "inflation" => fill(1.0, 12, 1, 1), "frequency" => "month"; class = "withdrawal_paths")))", inp = ein("withdrawal/pwr_rand_feld", c()))))
 TB("withdrawal_simulation", "Meldungen und Warnungen von withdrawal_simulation je Zeile (Eingabe -> Meldung bzw. Wert mit Warnung)", vor = VOR, zeilen = list(
   zeile("ws_err_wrapper_infl",   # seit 1.6.4 (Meldung mit Funktionsnamen)
     r"(dw <- data.frame(date = seq.Date(as.Date('2019-11-04'), by = 'day', length.out = 400), A = 100 * cumprod(1 + sin(1:400) / 100), B = 50 * cumprod(1 + cos(1:400) / 200))
@@ -1489,6 +1525,320 @@ with _w.catch_warnings():
     st = bootstrap_study(d2, bootstrap_config({'us': 'us'}, aux={'zins': 'zins'}, input='prices'), 'stationary', n=2, params={'L': 50}, seed=1, progress=False, keep_returns='year', keep_aux='zins', strategies={'a': simlev.create_strategy(us=simlev.asset_config(asset_class='etf', trading='bnh', spread=0.1))})
 result = withdrawal_paths(st, inflation='zins'))",
     r"(d2 = copy(db); d2["zins"] = d2.zins .- 2.5; st = B._quiet(() -> bootstrap_study(d2, bootstrap_config((us = "us",), aux = (zins = "zins",), input = "prices"), "stationary"; n = 2, params = (L = 50,), seed = 1, progress = false, keep_returns = "year", keep_aux = "zins", strategies = (a = create_strategy(us = asset_config("etf", "bnh", spread = 0.1)),))); result = withdrawal_paths(st; inflation = "zins"))", inp = ein("withdrawal/wps_neg_level", c("db")))))
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Grenzfälle der Kalenderhilfen der Entnahme (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den
+# gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+ref_init("withdrawal", gruppe = "gleichlauf")
+SZ("periodenenden_raender", ".period_ends mit doppelten Tagen und einem Tag; .anniv_ends mit Start 29.02., 31.01. und 31.08. je year/quarter/month", vor = VOR, teile = list(
+  pe_dup = teil(
+    r"(x <- as.Date(c('2020-01-30', '2020-01-31', '2020-01-31', '2020-03-31', '2020-03-31', '2020-04-01')); list(SimLev:::.period_ends(x, 'month'), SimLev:::.period_ends(x, 'quarter'), SimLev:::.period_ends(x, 'year'), SimLev:::.period_ends(as.Date('2020-02-29'), 'month')))",
+    r"(x = np.array(['2020-01-30', '2020-01-31', '2020-01-31', '2020-03-31', '2020-03-31', '2020-04-01'], dtype='datetime64[D]'); result = [W._period_ends(x, 'month'), W._period_ends(x, 'quarter'), W._period_ends(x, 'year'), W._period_ends(np.array(['2020-02-29'], dtype='datetime64[D]'), 'month')])",
+    r"(x = Date.(["2020-01-30", "2020-01-31", "2020-01-31", "2020-03-31", "2020-03-31", "2020-04-01"]); result = [W._period_ends(x, "month"), W._period_ends(x, "quarter"), W._period_ends(x, "year"), W._period_ends([Date(2020, 2, 29)], "month")])"),
+  ae_feb29 = teil(
+    r"(x <- seq.Date(as.Date('2020-02-29'), by = 'day', length.out = 800); list(SimLev:::.anniv_ends(x, 'year'), SimLev:::.anniv_ends(x, 'quarter'), SimLev:::.anniv_ends(x, 'month')))",
+    r"(x = np.datetime64('2020-02-29') + np.arange(800); result = [W._anniv_ends(x, 'year'), W._anniv_ends(x, 'quarter'), W._anniv_ends(x, 'month')])",
+    r"(x = Date(2020, 2, 29) .+ Day.(0:799); result = [W._anniv_ends(x, "year"), W._anniv_ends(x, "quarter"), W._anniv_ends(x, "month")])"),
+  ae_jan31 = teil(
+    r"(x <- seq.Date(as.Date('2021-01-31'), by = 'day', length.out = 800); list(SimLev:::.anniv_ends(x, 'year'), SimLev:::.anniv_ends(x, 'quarter'), SimLev:::.anniv_ends(x, 'month')))",
+    r"(x = np.datetime64('2021-01-31') + np.arange(800); result = [W._anniv_ends(x, 'year'), W._anniv_ends(x, 'quarter'), W._anniv_ends(x, 'month')])",
+    r"(x = Date(2021, 1, 31) .+ Day.(0:799); result = [W._anniv_ends(x, "year"), W._anniv_ends(x, "quarter"), W._anniv_ends(x, "month")])"),
+  ae_aug31_luecke = teil(
+    r"(x <- seq.Date(as.Date('2019-08-31'), by = 'day', length.out = 900); x <- x[as.integer(format(x, '%u')) < 6]; list(SimLev:::.anniv_ends(x, 'year'), SimLev:::.anniv_ends(x, 'quarter'), SimLev:::.anniv_ends(x, 'month')))",
+    r"(x = np.datetime64('2019-08-31') + np.arange(900); x = x[((x.astype(np.int64) + 3) % 7) < 5]; result = [W._anniv_ends(x, 'year'), W._anniv_ends(x, 'quarter'), W._anniv_ends(x, 'month')])",
+    r"(x = Date(2019, 8, 31) .+ Day.(0:899); x = filter(t -> dayofweek(t) < 6, x); result = [W._anniv_ends(x, "year"), W._anniv_ends(x, "quarter"), W._anniv_ends(x, "month")])")))
+ref_done()
+
+set.seed(175); n13 <- 180
+m13 <- data.frame(date = seq.Date(as.Date("2000-01-31"), by = "month", length.out = n13))
+m13$date <- as.Date(format(m13$date + 1, "%Y-%m-01")) - 1
+m13$depot <- 100 * cumprod(exp(rnorm(n13, 0.005, 0.04))); m13$cpi <- 100 * 1.02^((0:(n13 - 1)) / 12); m13$rate <- 2 + sin((1:n13) / 9)
+m13$depot[1:5] <- NA
+y13 <- m13[format(m13$date, "%m") == "12", ]; y13 <- y13[-4, ]
+r13 <- m13; r13$rate[30] <- -1300
+K13 <- list(m13 = m13, y13 = y13, r13 = r13, db = db)
+ref_init("withdrawal", gruppe = "gleichlauf")
+SZ("pfade_kohorten_horizonte_raender", "withdrawal_paths mit Start 29.02. und 31.01. bei month und einer Periode; withdrawal_cohorts mit wrap und quarter, periods, führenden NA, Inflation als Zahl mit month, Monatslücke bei Jahresdaten; .draw_horizon je Typ mit seed und b == a; .wquantile mit ungleichen Gewichten und Bindungen, Gewicht 0 und einem Wert", vor = VOR,
+  gemein = teil(
+    r"(cfg <- bootstrap_config(c(us = 'us'), aux = c(cpi = 'cpi'), input = 'prices', aux_type = c(cpi = 'level'))
+b <- bootstrap(db, cfg, 'stationary', n = 3, params = list(L = 60), seed = 9, progress = FALSE))",
+    r"(cfg = bootstrap_config({'us': 'us'}, aux={'cpi': 'cpi'}, input='prices', aux_type={'cpi': 'level'})
+b = bootstrap(db, cfg, method='stationary', n=3, params={'L': 60}, seed=9, progress=False))",
+    r"(cfg = bootstrap_config((us = "us",), aux = (cpi = "cpi",), input = "prices", aux_type = (cpi = "level",))
+b = bootstrap(db, cfg, "stationary"; n = 3, params = (L = 60,), seed = 9, progress = false))"),
+  teile = list(
+  wp_start_monatsende = teil(
+    r"(list(withdrawal_paths(b, column = 'us', frequency = 'month', start = '2000-02-29'), withdrawal_paths(b, column = 'us', inflation = 'cpi', frequency = 'month', start = '2001-01-31'), withdrawal_paths(b, column = 'us', frequency = 'year', start = '2000-02-29')))",
+    r"(result = [withdrawal_paths(b, column='us', frequency='month', start='2000-02-29'), withdrawal_paths(b, column='us', inflation='cpi', frequency='month', start='2001-01-31'), withdrawal_paths(b, column='us', frequency='year', start='2000-02-29')])",
+    r"(result = [withdrawal_paths(b; column = "us", frequency = "month", start = "2000-02-29"), withdrawal_paths(b; column = "us", inflation = "cpi", frequency = "month", start = "2001-01-31"), withdrawal_paths(b; column = "us", frequency = "year", start = "2000-02-29")])"),
+  wp_eine_periode = teil(
+    r"(b1 <- bootstrap(db, cfg, 'raw', n = 2, seed = 1, progress = FALSE, path_length = 400); list(withdrawal_paths(b1, column = 'us', frequency = 'year'), withdrawal_paths(b1, column = 'us', frequency = 'quarter', inflation = 2)))",
+    r"(b1 = bootstrap(db, cfg, method='raw', n=2, seed=1, progress=False, path_length=400); result = [withdrawal_paths(b1, column='us', frequency='year'), withdrawal_paths(b1, column='us', frequency='quarter', inflation=2)])",
+    r"(b1 = bootstrap(db, cfg, "raw"; n = 2, seed = 1, progress = false, path_length = 400); result = [withdrawal_paths(b1; column = "us", frequency = "year"), withdrawal_paths(b1; column = "us", frequency = "quarter", inflation = 2)])"),
+  wc_raender = teil(
+    r"(list(withdrawal_cohorts(m13, price = 'depot', years = 3, frequency = 'quarter', wrap = TRUE), withdrawal_cohorts(m13, price = 'depot', periods = 7, frequency = 'quarter', step = 'year'), withdrawal_cohorts(m13, price = 'depot', inflation = 2.5, years = 2, frequency = 'month', step = 'year')))",
+    r"(result = [withdrawal_cohorts(m13, price='depot', years=3, frequency='quarter', wrap=True), withdrawal_cohorts(m13, price='depot', periods=7, frequency='quarter', step='year'), withdrawal_cohorts(m13, price='depot', inflation=2.5, years=2, frequency='month', step='year')])",
+    r"(result = [withdrawal_cohorts(m13; price = "depot", years = 3, frequency = "quarter", wrap = true), withdrawal_cohorts(m13; price = "depot", periods = 7, frequency = "quarter", step = "year"), withdrawal_cohorts(m13; price = "depot", inflation = 2.5, years = 2, frequency = "month", step = "year")])"),
+  hz_typen = teil(
+    r"(list(SimLev:::.draw_horizon(withdrawal_horizon('uniform', min = 3, max = 6, seed = 3), 20), SimLev:::.draw_horizon(withdrawal_horizon('uniform', min = 6, max = 6, seed = 3), 4), SimLev:::.draw_horizon(withdrawal_horizon('triangular', min = 7, mode = 7, max = 7, seed = 4), 5), SimLev:::.draw_horizon(withdrawal_horizon('normal', mean = 20, sd = 6, min = 10, max = 25, seed = 5), 12), SimLev:::.draw_horizon(withdrawal_horizon('discrete', years = c(5, 10, 15), prob = c(0.2, 0.5, 0.3), seed = 6), 12), SimLev:::.draw_horizon(withdrawal_horizon('sample', years = c(3, 9, 9, 4), seed = 7), 10), SimLev:::.draw_horizon(withdrawal_horizon('fixed', years = 8), 3)))",
+    r"(result = [W._draw_horizon(withdrawal_horizon(type='uniform', min=3, max=6, seed=3), 20), W._draw_horizon(withdrawal_horizon(type='uniform', min=6, max=6, seed=3), 4), W._draw_horizon(withdrawal_horizon(type='triangular', min=7, mode=7, max=7, seed=4), 5), W._draw_horizon(withdrawal_horizon(type='normal', mean=20, sd=6, min=10, max=25, seed=5), 12), W._draw_horizon(withdrawal_horizon(type='discrete', years=[5, 10, 15], prob=[0.2, 0.5, 0.3], seed=6), 12), W._draw_horizon(withdrawal_horizon(type='sample', years=[3, 9, 9, 4], seed=7), 10), W._draw_horizon(withdrawal_horizon(type='fixed', years=8), 3)])",
+    r"(result = [W._draw_horizon(withdrawal_horizon("uniform"; min = 3, max = 6, seed = 3), 20), W._draw_horizon(withdrawal_horizon("uniform"; min = 6, max = 6, seed = 3), 4), W._draw_horizon(withdrawal_horizon("triangular"; min = 7, mode = 7, max = 7, seed = 4), 5), W._draw_horizon(withdrawal_horizon("normal"; mean = 20, sd = 6, min = 10, max = 25, seed = 5), 12), W._draw_horizon(withdrawal_horizon("discrete"; years = [5, 10, 15], prob = [0.2, 0.5, 0.3], seed = 6), 12), W._draw_horizon(withdrawal_horizon("sample"; years = [3, 9, 9, 4], seed = 7), 10), W._draw_horizon(withdrawal_horizon("fixed"; years = 8), 3)])"),
+  wq_raender = teil(
+    r"(pr <- c(0, 0.1, 0.5, 0.9, 1); list(SimLev:::.wquantile(c(3, 1, 3, 2, 3, 5), c(0.5, 2, 1, 1, 0.25, 3), pr), SimLev:::.wquantile(c(3, 1, 4, 2), c(1, 0, 2, 1), pr), SimLev:::.wquantile(7, 2, pr), SimLev:::.wquantile(c(1, NA, 3), c(1, 1, 1), pr), SimLev:::.wquantile(c(2, 4), c(0, 0), pr)))",
+    r"(import simlev.bootstrap as BB
+pr = [0, 0.1, 0.5, 0.9, 1]
+result = [BB._wquantile(np.array([3., 1, 3, 2, 3, 5]), np.array([0.5, 2, 1, 1, 0.25, 3]), pr), BB._wquantile(np.array([3., 1, 4, 2]), np.array([1., 0, 2, 1]), pr), BB._wquantile(np.array([7.]), np.array([2.]), pr), BB._wquantile(np.array([1., simlev._r.fmt.NA_REAL, 3]), np.array([1., 1, 1]), pr), BB._wquantile(np.array([2., 4]), np.array([0., 0]), pr)])",
+    r"(pr = [0, 0.1, 0.5, 0.9, 1]
+result = [B._wquantile([3.0, 1, 3, 2, 3, 5], [0.5, 2, 1, 1, 0.25, 3], pr), B._wquantile([3.0, 1, 4, 2], [1.0, 0, 2, 1], pr), B._wquantile([7.0], [2.0], pr), B._wquantile([1.0, SL.NA, 3], [1.0, 1, 1], pr), B._wquantile([2.0, 4], [0.0, 0], pr)])")),
+  inp = K13[c("m13", "y13", "db")])
+ref_done()
+ref_init("withdrawal", gruppe = "fehler")
+TB("withdrawal_cohorts_rate", "withdrawal_cohorts mit Inflationsrate, deren Faktor nicht positiv ist", vor = VOR, zeilen = list(
+  zeile("wc_faktor",
+    r"(withdrawal_cohorts(r13, price = 'depot', inflation = 'rate', inflation_type = 'rate_pa', years = 2, step = 'year'))",
+    r"(result = withdrawal_cohorts(r13, price='depot', inflation='rate', inflation_type='rate_pa', years=2, step='year'))",
+    r"(result = withdrawal_cohorts(r13; price = "depot", inflation = "rate", inflation_type = "rate_pa", years = 2, step = "year"))"),
+  zeile("wc_jahresdaten",
+    r"(withdrawal_cohorts(y13, price = 'depot', inflation = 'cpi', years = 4, frequency = 'year', step = 'year'))",
+    r"(result = withdrawal_cohorts(y13, price='depot', inflation='cpi', years=4, frequency='year', step='year'))",
+    r"(result = withdrawal_cohorts(y13; price = "depot", inflation = "cpi", years = 4, frequency = "year", step = "year"))")),
+  inp = K13[c("r13", "y13")])
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Lots für die Entnahme, Steuersätze, Index alter Form und Dashboard-Renditen direkt (seit 1.6.7; Erwartung mit dem
+# Stand vor dem Umzug in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(import simlev.withdrawal as W
+import simlev._sim_phases as SP
+import simlev.dashboard as DB)",
+            jl = r"(W = SL.Withdrawal)")
+set.seed(191); n14 <- 400
+d14 <- data.frame(date = seq.Date(as.Date("2019-01-01"), by = "day", length.out = n14))
+d14$A <- 100 * cumprod(1 + rnorm(n14, 4e-4, 0.01)); d14$B <- 50 * cumprod(1 + rnorm(n14, 2e-4, 0.006))
+ref_init("withdrawal", gruppe = "gleichlauf")
+SZ("lots_steuersaetze_index_raender", ".wd_lots und .wd_held mit positivem, negativem (über mehrere Lots und Anlagen), vernachlässigbarem Geldrest und eigener Toleranz; .tax_rates je Zweig mit Druck und Warnung; .dashboard_returns mit twr_index und alter Form, result_index alter Form mit zwei Anlagen", vor = VOR,
+  gemein = teil(
+    r"(r <- simulation(d14, create_strategy(A = asset_config('etf', 'bnh', 0.6), B = asset_config('etf', 'bnh', 0.4)), dca = dca_plan(value = 500, span = 1), tax = tax_profile())
+wv <- vapply(r$report, function(a) utils::tail(as.numeric(a$worth), 1), 0); W0 <- wv[[1]] + wv[[2]])",
+    r"(r = simlev.simulation(d14, simlev.create_strategy(A=simlev.asset_config(asset_class='etf', trading='bnh', share=0.6), B=simlev.asset_config(asset_class='etf', trading='bnh', share=0.4)), dca=simlev.dca_plan(value=500, span=1), tax=simlev.tax_profile())
+rep = r['report']; wv = [float(np.asarray(rep[a]['worth'])[-1]) for a in ('A', 'B')]; W0 = wv[0] + wv[1])",
+    r"(r = SL.simulation(d14, SL.create_strategy("A" => SL.asset_config("etf", "bnh", 0.6), "B" => SL.asset_config("etf", "bnh", 0.4)); dca = SL.dca_plan(; value = 500, span = 1), tax = SL.tax_profile())
+rep = r["report"]; wv = [Float64(collect(rep[a]["worth"])[end]) for a in ("A", "B")]; W0 = wv[1] + wv[2])"),
+  teile = list(
+  lots_geldrest = teil(
+    r"(ol <- r$open_lots; lapply(c(0, 500, -30, -(max(wv) + 10), -1e-4, -1), function(dl) SimLev:::.wd_lots(ol, r$report, W0 + dl, tol = if (dl == -1e-4) 1e-6 else 1e-12)))",
+    r"(ol = r.open_lots
+result = [W._wd_lots(ol, rep, W0 + dl, tol=1e-6 if dl == -1e-4 else 1e-12) for dl in (0, 500, -30, -(max(wv) + 10), -1e-4, -1)])",
+    r"(ol = r.open_lots
+result = [W._wd_lots(ol, rep, W0 + dl; tol = dl == -1e-4 ? 1e-6 : 1e-12) for dl in (0, 500, -30, -(maximum(wv) + 10), -1e-4, -1)])"),
+  lots_gehalten = teil(
+    r"(ol <- r$open_lots; list(SimLev:::.wd_held(ol, r$report, W0), SimLev:::.wd_held(ol, r$report, W0 * 1e13), SimLev:::.wd_held(ol, r$report, W0, tol = 0)))",
+    r"(ol = r.open_lots
+result = [W._wd_held(ol, rep, W0), W._wd_held(ol, rep, W0 * 1e13), W._wd_held(ol, rep, W0, tol=0)])",
+    r"(ol = r.open_lots
+result = [W._wd_held(ol, rep, W0), W._wd_held(ol, rep, W0 * 1e13), W._wd_held(ol, rep, W0; tol = 0)])"),
+  index_dashboard = teil(
+    r"(a <- SimLev:::.dashboard_returns(r); r$twr_index <- NULL; list(a, SimLev:::.dashboard_returns(r), result_index(r, base = 50)))",
+    r"(a = DB._dashboard_returns(r); r.twr_index = None
+result = [a, DB._dashboard_returns(r), W.result_index(r, base=50)])",
+    r"(a = SL._dashboard_returns(r); delete!(r.data, "twr_index")
+result = Any[a, SL._dashboard_returns(r), result_index(r; base = 50)])")),
+  inp = list(d14 = d14))
+SZ("steuersaetze_zweige", ".tax_rates: Günstigerprüfung geprüft (bleibt), aktiv, ohne Grenzsteuersatz (Warnung), im Tarifweg, ohne Kirchensteuer; mit Druck", vor = VOR, teile = list(
+  tr_zweige = teil(
+    r"(list(SimLev:::.tax_rates(26.375, 9, TRUE, 30, TRUE, 5.5, 'simulation', details = TRUE), SimLev:::.tax_rates(26.375, 8, TRUE, 14, TRUE, 5.5, 'simulation', details = TRUE), SimLev:::.tax_rates(26.375, NULL, TRUE, NULL, FALSE, 5.5, 'withdrawal_simulation'), SimLev:::.tax_rates(25, 0, TRUE, 20, FALSE, 5.5, 'simulation', tariff_on = TRUE), SimLev:::.tax_rates(26.375, NULL, FALSE, 42, TRUE, 0, 'simulation')))",
+    r"(result = [SP._tax_rates(26.375, 9, True, 30, True, 5.5, 'simulation', details=True), SP._tax_rates(26.375, 8, True, 14, True, 5.5, 'simulation', details=True), SP._tax_rates(26.375, None, True, None, False, 5.5, 'withdrawal_simulation'), SP._tax_rates(25, 0, True, 20, False, 5.5, 'simulation', tariff_on=True), SP._tax_rates(26.375, None, False, 42, True, 0, 'simulation')])",
+    r"(result = Any[SL._tax_rates(26.375, 9, true, 30, true, 5.5, "simulation"; details = true), SL._tax_rates(26.375, 8, true, 14, true, 5.5, "simulation"; details = true), SL._tax_rates(26.375, nothing, true, nothing, false, 5.5, "withdrawal_simulation"), SL._tax_rates(25, 0, true, 20, false, 5.5, "simulation"; tariff_on = true), SL._tax_rates(26.375, nothing, false, 42, true, 0, "simulation")])")))
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Entnahmepfade aus Ergebnislisten mit Inflation als Zahl; dates mit fehlendem Datum und falscher Länge (seit 1.6.7;
+# Erwartung mit dem Stand vor dem Umzug der Rechnungen von withdrawal_paths in den gemeinsamen Kern erzeugt). Ohne
+# Zufallszahlen (Daten dsim, db von oben).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+ref_init("withdrawal", gruppe = "gleichlauf")
+SZ("pfade_ergebnisliste_inflation", "withdrawal_paths aus einer Liste von simulation()-Ergebnissen mit Inflation als Zahl je quarter und month", vor = VOR,
+  gemein = teil(
+    r"(st <- create_strategy(ETF = asset_config('etf', 'bnh', spread = 0))
+r1 <- simulation(dsim, st, start_value = 1000); r2 <- simulation(dsim, st, start_value = 1000, dca = dca_plan(value = 500, span = 1)))",
+    r"(st = simlev.create_strategy(ETF=simlev.asset_config(asset_class='etf', trading='bnh', spread=0))
+r1 = simlev.simulation(dsim, st, start_value=1000); r2 = simlev.simulation(dsim, st, start_value=1000, dca=simlev.dca_plan(value=500, span=1)))",
+    r"(st = SL.create_strategy(ETF = SL.asset_config("etf", "bnh", spread = 0))
+r1 = SL.simulation(dsim, st; start_value = 1000); r2 = SL.simulation(dsim, st, start_value = 1000, dca = SL.dca_plan(value = 500, span = 1)))"),
+  teile = list(
+  wp_liste_zahl = teil(
+    r"(list(withdrawal_paths(list(r1, r2), inflation = 2, frequency = 'quarter'), withdrawal_paths(list(a = r1, b = r2), inflation = -1.5, frequency = 'month')))",
+    r"(result = [W.withdrawal_paths([r1, r2], inflation=2, frequency='quarter'), W.withdrawal_paths({'a': r1, 'b': r2}, inflation=-1.5, frequency='month')])",
+    r"(result = Any[W.withdrawal_paths([r1, r2]; inflation = 2, frequency = "quarter"), W.withdrawal_paths((a = r1, b = r2); inflation = -1.5, frequency = "month")])")),
+  inp = list(dsim = dsim))
+ref_done()
+# Kohorten von einem Monat mit CAPE und Basiszins (seit 1.6.7 eine Matrix 1 x Kohorten in allen drei Sprachen; bis
+# 1.6.6 brach R mit "incorrect number of dimensions" ab, Python und Julia rechneten). Mit dem neuen Stand erzeugt.
+ref_init("withdrawal", gruppe = "gleichlauf")
+SZ("kohorten_ein_monat_cape", "withdrawal_cohorts mit periods = 1 und frequency month, CAPE und Basiszins, step month und year", vor = VOR,
+  teile = list(
+  wc_ein_monat = teil(
+    r"(list(withdrawal_cohorts(m13, price = 'depot', cape = 'cpi', base_rate = 'rate', periods = 1, frequency = 'month'), withdrawal_cohorts(m13, price = 'depot', cape = 'cpi', inflation = 'cpi', periods = 1, frequency = 'month', step = 'year')))",
+    r"(result = [W.withdrawal_cohorts(m13, price='depot', cape='cpi', base_rate='rate', periods=1, frequency='month'), W.withdrawal_cohorts(m13, price='depot', cape='cpi', inflation='cpi', periods=1, frequency='month', step='year')])",
+    r"(result = Any[W.withdrawal_cohorts(m13; price = "depot", cape = "cpi", base_rate = "rate", periods = 1, frequency = "month"), W.withdrawal_cohorts(m13; price = "depot", cape = "cpi", inflation = "cpi", periods = 1, frequency = "month", step = "year")])")),
+  inp = list(m13 = m13))
+ref_done()
+ref_init("withdrawal", gruppe = "fehler")
+TB("withdrawal_paths_dates", "withdrawal_paths mit dates, die ein fehlendes Datum enthalten und nicht zur Zahl der Pfadzeilen passen (Länge zuerst)", vor = VOR, zeilen = list(
+  zeile("wp_dates_na_laenge",
+    r"(b <- bootstrap(db, bootstrap_config(c(us = 'us'), input = 'prices'), 'stationary', n = 2, params = list(L = 60), seed = 4, progress = FALSE)
+withdrawal_paths(b, column = 'us', dates = c(as.Date(NA), as.Date('2001-01-01') + 0:98)))",
+    r"(b = simlev.bootstrap(db, simlev.bootstrap_config({'us': 'us'}, input='prices'), method='stationary', n=2, params={'L': 60}, seed=4, progress=False)
+result = W.withdrawal_paths(b, column='us', dates=np.concatenate([np.array(['NaT'], dtype='datetime64[D]'), np.datetime64('2001-01-01') + np.arange(99)])))",
+    r"(b = SL.bootstrap(db, SL.bootstrap_config((us = "us",), input = "prices"), "stationary"; n = 2, params = (L = 60,), seed = 4, progress = false)
+result = W.withdrawal_paths(b; column = "us", dates = vcat(Union{Missing, Date}[missing], Date(2001, 1, 1) .+ Day.(0:98))))")),
+  inp = list(db = db))
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Dashboard-Daten (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Dashboard-Rechnungen in den gemeinsamen Kern
+# erzeugt): Tagesrenditen mit Zahlungen mehrerer Anlagen, alter Form, Zahlung der Länge 1 und fehlender Zahlung;
+# Kennzahlentexte, Vergleichszeilen, rollierende Renditen, Monatsrenditen, rollierende Korrelation und Beträge der
+# Achsen wie in plot.SimLevResult (R-Ausdrücke wie dort). Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR_D <- list(r = r"()",
+              py = r"(import copy
+import simlev.dashboard as DB
+from simlev._r.fmt import NA_REAL)",
+              jl = r"()")
+set.seed(377); n15 <- 900
+d15 <- data.frame(date = seq.Date(as.Date("2018-03-05"), by = "day", length.out = n15))
+d15$A <- 100 * cumprod(1 + rnorm(n15, 4e-4, 0.012)); d15$B <- 50 * cumprod(1 + rnorm(n15, 1e-4, 0.004))
+ref_init("dashboard", gruppe = "gleichlauf")
+SZ("dashboard_daten", ".dashboard_returns mit Zahlungen zweier Anlagen, alter Form, Zahlung der Länge 1 und fehlender Zahlung; Kennzahlentexte, Vergleichszeilen, rollierende Renditen, Monatsrenditen, rollierende Korrelation (auch kurze Reihe) und Beträge wie in plot.SimLevResult", vor = VOR_D,
+  gemein = teil(
+    r"---(r <- simulation(d15, create_strategy(A = asset_config('etf', 'bnh', 0.6), B = asset_config('etf', 'bnh', 0.4)), dca = dca_plan(value = 300, span = 1))
+cc <- simulation(d15[c('date', 'B')], create_strategy(B = asset_config('etf', 'bnh', 1)))
+rs <- simulation(d15[1:45, c('date', 'A')], create_strategy(A = asset_config('etf', 'bnh', 1)))
+cs <- simulation(d15[1:45, c('date', 'B')], create_strategy(B = asset_config('etf', 'bnh', 1)))
+tot_ret <- function(x) { f <- SimLev:::.dashboard_returns(x); if (f$external_flows) tail(f$twr_index, 1) - 1 else tail(x$worth, 1) / head(x$worth, 1) - 1 }
+ann_vol <- function(x) x$statistics$sd * sqrt(SimLev:::.dashboard_returns(x)$ppy))---",
+    r"---(r = simlev.simulation(d15, simlev.create_strategy(A=simlev.asset_config(asset_class='etf', trading='bnh', share=0.6), B=simlev.asset_config(asset_class='etf', trading='bnh', share=0.4)), dca=simlev.dca_plan(value=300, span=1))
+cc = simlev.simulation(d15[['date', 'B']], simlev.create_strategy(B=simlev.asset_config(asset_class='etf', trading='bnh', share=1)))
+rs = simlev.simulation(d15.iloc[:45][['date', 'A']], simlev.create_strategy(A=simlev.asset_config(asset_class='etf', trading='bnh', share=1)))
+cs = simlev.simulation(d15.iloc[:45][['date', 'B']], simlev.create_strategy(B=simlev.asset_config(asset_class='etf', trading='bnh', share=1))))---",
+    r"---(r = SL.simulation(d15, SL.create_strategy("A" => SL.asset_config("etf", "bnh", 0.6), "B" => SL.asset_config("etf", "bnh", 0.4)); dca = SL.dca_plan(; value = 300, span = 1))
+cc = SL.simulation(SL.RFrame("date" => d15["date"], "B" => d15["B"]), SL.create_strategy("B" => SL.asset_config("etf", "bnh", 1)))
+rs = SL.simulation(SL.RFrame("date" => d15["date"][1:45], "A" => d15["A"][1:45]), SL.create_strategy("A" => SL.asset_config("etf", "bnh", 1)))
+cs = SL.simulation(SL.RFrame("date" => d15["date"][1:45], "B" => d15["B"][1:45]), SL.create_strategy("B" => SL.asset_config("etf", "bnh", 1))))---"),
+  teile = list(
+  dash_zahlungen = teil(
+    r"---(e1 <- r; e1$twr_index <- NULL; e1$external_flows <- NULL; e1$invested <- NULL
+e2 <- r; e2$report[[2]]$flows <- e2$report[[2]]$flows[1]
+e3 <- e1; e3$report[[1]]$flows[41] <- NA
+list(SimLev:::.dashboard_returns(r), SimLev:::.dashboard_returns(e1), SimLev:::.dashboard_returns(e2), SimLev:::.dashboard_returns(e3)))---",
+    r"---(e1 = copy.deepcopy(r)
+for k in ('twr_index', 'external_flows', 'invested'):
+    e1[k] = None
+e2 = copy.deepcopy(r); k2 = list(e2['report'])[1]; e2['report'][k2]['flows'] = np.asarray(e2['report'][k2]['flows'])[:1].copy()
+e3 = copy.deepcopy(e1); k1 = list(e3['report'])[0]; f3 = np.array(e3['report'][k1]['flows'], dtype=float); f3[40] = NA_REAL; e3['report'][k1]['flows'] = f3
+result = [DB._dashboard_returns(r), DB._dashboard_returns(e1), DB._dashboard_returns(e2), DB._dashboard_returns(e3)])---",
+    r"---(e1 = deepcopy(r)
+for k in ("twr_index", "external_flows", "invested"); delete!(e1.data, k); end
+e2 = deepcopy(r); k2 = collect(keys(e2["report"]))[2]; e2["report"][k2]["flows"] = collect(Float64, e2["report"][k2]["flows"])[1:1]
+e3 = deepcopy(e1); k1 = collect(keys(e3["report"]))[1]; f3 = collect(Float64, e3["report"][k1]["flows"]); f3[41] = SL.NA; e3["report"][k1]["flows"] = f3
+result = Any[SL._dashboard_returns(r), SL._dashboard_returns(e1), SL._dashboard_returns(e2), SL._dashboard_returns(e3)])---"),
+  dash_kennzahlen = teil(
+    r"---(st <- function(x, cmp) { d <- SimLev:::.dashboard_returns(x); ext <- d$external_flows; n_days <- length(x$worth)
+  c(sprintf(if (ext) "CAGR (geldgew.): %+.2f%%" else "CAGR: %+.2f%%", x$cagr * 100), sprintf("TTWROR: %+.2f%%", x$ttwror * 100),
+    sprintf(if (ext) "Gesamtrendite (TWR): %+.2f%%" else "Gesamtrendite: %+.2f%%", tot_ret(x) * 100),
+    sprintf(if (ext) "Max. Drawdown (TWR): %.2f%%" else "Max. Drawdown: %.2f%%", max(x$drawdowns) * 100),
+    sprintf("Volatilität je Tag: %.2f%%", x$statistics$sd * 100), sprintf("Volatilität p. a.: %.2f%%", ann_vol(x) * 100),
+    sprintf("Sharpe Ratio: %.2f", x$statistics$sharpe), sprintf("Schiefe: %.2f", x$statistics$skewness), sprintf("Wölbung: %.2f", x$statistics$kurtosis),
+    if (length(x$invested) == n_days) sprintf("Startkapital: %.2f EUR", x$invested[1] - sum(vapply(x$report, function(a) if (length(a$flows) == n_days) as.numeric(a$flows[1]) else 0, 0))) else sprintf("Depotwert Starttag: %.2f EUR", head(x$worth, 1)),
+    sprintf("Endwert: %.2f EUR", tail(x$worth, 1)), if (ext) sprintf("Eingezahlt: %.2f EUR", tail(d$invested, 1)), sprintf("Dauer: %d Tage", n_days),
+    sprintf("Diff. CAGR: %+.2f%%", (x$cagr - cmp$cagr) * 100), sprintf("Diff. Gesamtrendite: %+.2f%%", (tot_ret(x) - tot_ret(cmp)) * 100),
+    sprintf("Diff. Volatilität: %+.2f%%", (ann_vol(x) - ann_vol(cmp)) * 100)) }
+list(st(r, cc), st(cc, r), st(rs, cs)))---",
+    r"---(def st(x, c):
+    return [v for ls in DB._stats_sections(x, c).values() for v in ls]
+result = [st(r, cc), st(cc, r), st(rs, cs)])---",
+    r"---(st(x, c) = [v for (_, ls) in SL._stats_sections(x, c) for v in ls]
+result = Any[st(r, cc), st(cc, r), st(rs, cs)])---"),
+  dash_vergleich = teil(
+    r"---(cm <- function(x, cmp) { ext_any <- SimLev:::.dashboard_returns(x)$external_flows || SimLev:::.dashboard_returns(cmp)$external_flows
+  a <- c(x$cagr * 100, max(x$drawdowns) * 100, ann_vol(x) * 100, x$statistics$sharpe)
+  b <- c(cmp$cagr * 100, max(cmp$drawdowns) * 100, ann_vol(cmp) * 100, cmp$statistics$sharpe)
+  lb <- c(FALSE, TRUE, TRUE, FALSE); dd <- a - b
+  col <- vapply(1:4, function(i) { better <- if (lb[i]) dd[i] < 0 else dd[i] > 0
+    if (!is.finite(dd[i]) || round(dd[i], 2) == 0) "neutral" else if (better) "positive" else "negative" }, "")
+  c(if (ext_any) "CAGR (MWR)" else "CAGR", if (ext_any) "Max. DD (TWR)" else "Max. DD", "Volatilität", "Sharpe",
+    sprintf("%.2f", a), sprintf("%.2f", b), sprintf("%+.2f", dd), col) }
+list(cm(r, cc), cm(cc, r), cm(rs, cs), cm(r, r)))---",
+    r"---(def cm(x, c):
+    rows = DB._comparison_rows(x, c, {'neutral': 'neutral', 'positive': 'positive', 'negative': 'negative'})
+    return [z[k] for k in ('metric', 'v1', 'v2', 'diff', 'diff_col') for z in rows]
+result = [cm(r, cc), cm(cc, r), cm(rs, cs), cm(r, r)])---",
+    r"---(cm(x, c) = (rows = SL._comparison_rows(x, c, Dict{String,Any}("neutral" => "neutral", "positive" => "positive", "negative" => "negative")); String[getfield(z, k) for k in (:metric, :v1, :v2, :diff, :diff_col) for z in rows])
+result = Any[cm(r, cc), cm(cc, r), cm(rs, cs), cm(r, r)])---"),
+  dash_rollierend = teil(
+    r"---(rr <- function(x) { dates <- as.numeric(x$dates); D <- 365   # seit 1.6.7: ein Jahr = round(365.25) Kalendertage
+  growth <- cumprod(1 + c(0, SimLev:::.dashboard_returns(x)$all_returns)); j <- findInterval(dates - D, dates)
+  ii <- which(j >= 1); jj <- j[ii]
+  list(D, if (length(ii)) ((growth[ii] / growth[jj])^(365.25 / (dates[ii] - dates[jj])) - 1) * 100 else NULL) }
+list(rr(r), rr(cc), rr(rs)))---",
+    r"---(def rr(x):
+    o = DB._rolling_returns(x)
+    return [float(o['window']), o['values']]
+result = [rr(r), rr(cc), rr(rs)])---",
+    r"---(rr(x) = (o = SL._rolling_returns(x); Any[Float64(o.window), o.values])
+result = Any[rr(r), rr(cc), rr(rs)])---"),
+  dash_monate = teil(
+    r"---(mm <- function(x) { year_month <- format(as.Date(x$dates), "%Y-%m")
+  md <- tapply(c(0, SimLev:::.dashboard_returns(x)$all_returns), year_month, function(r) (prod(1 + r) - 1) * 100)
+  ym <- strsplit(names(md), "-"); years <- sapply(ym, `[`, 1); months <- as.integer(sapply(ym, `[`, 2))
+  uy <- unique(years); m <- matrix(NA_real_, length(uy), 12)
+  for (i in seq_along(md)) m[which(uy == years[i]), months[i]] <- md[i]
+  list(uy, as.vector(t(m))) }
+list(mm(r), mm(rs)))---",
+    r"---(def mm(x):
+    y, m = DB._monthly_matrix(x)
+    return [y, np.asarray(m).ravel()]
+result = [mm(r), mm(rs)])---",
+    r"---(mm(x) = (o = SL._monthly_matrix(x); Any[o[1], vec(permutedims(o[2]))])
+result = Any[mm(r), mm(rs)])---"),
+  dash_korrelation = teil(
+    r"---(kr <- function(x, cmp) { n_days <- length(x$worth); rc_x <- SimLev:::.dashboard_returns(x)$all_returns; rc_c <- SimLev:::.dashboard_returns(cmp)$all_returns
+  fill_of <- function(r) if (length(r$filled) == n_days) as.logical(r$filled)[-1] else logical(max(0, n_days - 1))
+  ok <- !(fill_of(x) | fill_of(cmp)); rx <- rc_x[ok]; ry <- rc_c[ok]; m <- length(rx); k <- min(252L, as.integer(floor(m / 4)))
+  csum <- function(v) c(0, cumsum(v)); win <- function(cs) cs[(k + 1):(m + 1)] - cs[1:(m - k + 1)]
+  sx <- win(csum(rx)); sy <- win(csum(ry)); sxx <- win(csum(rx^2)); syy <- win(csum(ry^2)); sxy <- win(csum(rx * ry))
+  vx <- k * sxx - sx^2; vy <- k * syy - sy^2
+  rho <- ifelse(vx > 0 & vy > 0, (k * sxy - sx * sy) / sqrt(pmax(vx, 0) * pmax(vy, 0)), NA_real_)
+  list(as.numeric(k), pmin(pmax(rho, -1), 1), if (SimLev:::.sl_sd(rx) > 0 && SimLev:::.sl_sd(ry) > 0) SimLev:::.sl_cor(rx, ry) else NA_real_) }
+list(kr(r, cc), kr(rs, cs)))---",
+    r"---(def kr(x, c):
+    o = DB._correlation(x, c)
+    return [float(o['k']), o['rho'], o['rho_all']]
+result = [kr(r, cc), kr(rs, cs)])---",
+    r"---(kr(x, c) = (o = SL._correlation(x, c); Any[Float64(o.k), o.rho, o.rho_all])
+result = Any[kr(r, cc), kr(rs, cs)])---"),
+  dash_betraege = teil(
+    r"---(fa <- function(x, signif3 = FALSE) vapply(x, function(z) {
+  pick <- function(u) { v <- z / u
+    d <- if (signif3) max(0, 2 - floor(log10(max(abs(v), 1)))) else {
+      k0 <- 3L; for (k in 0:2) if (abs(v - round(v, k)) < 1e-8 * max(1, abs(v))) { k0 <- k; break }; k0 }
+    list(v = v, d = as.integer(d), u = u) }
+  p <- pick(if (abs(z) >= 1e6) 1e6 else if (abs(z) >= 1e3) 1e3 else 1)
+  if (p$u < 1e6 && abs(as.numeric(sprintf("%.*f", p$d, p$v))) >= 1000) p <- pick(p$u * 1000)
+  if (signif3 && p$d > 0 && abs(as.numeric(sprintf("%.*f", p$d, p$v))) >= 10^(3 - p$d)) p$d <- p$d - 1L
+  paste0(sprintf("%.*f", p$d, p$v), if (p$u == 1e6) " Mio." else if (p$u == 1e3) " Tsd." else "") }, "", USE.NAMES = FALSE)
+V <- c(0, 0.5, 999.4, 999.96, 999.9996, 1000, 12500, 12345.678, 99999.5, 999499, 999999.4, 999999.96, 1e6, 2.5e6, 123456789, -1234.5, -0.004, 1e-9, 1e15, 9.995, 99.95, 999.5, 9995, 99950, 999500, 9000, 9500, 10000, 10500, 11000, 11500, 0.1 + 0.2, 1234567.891, -0.5)
+list(fa(V), fa(V, TRUE)))---",
+    r"---(V = [0.0, 0.5, 999.4, 999.96, 999.9996, 1000.0, 12500.0, 12345.678, 99999.5, 999499.0, 999999.4, 999999.96, 1e6, 2.5e6, 123456789.0, -1234.5, -0.004, 1e-9, 1e15, 9.995, 99.95, 999.5, 9995.0, 99950.0, 999500.0, 9000.0, 9500.0, 10000.0, 10500.0, 11000.0, 11500.0, 0.1 + 0.2, 1234567.891, -0.5]
+result = [DB._format_amount(V), DB._format_amount(V, signif3=True)])---",
+    r"---(V = [0.0, 0.5, 999.4, 999.96, 999.9996, 1000.0, 12500.0, 12345.678, 99999.5, 999499.0, 999999.4, 999999.96, 1e6, 2.5e6, 123456789.0, -1234.5, -0.004, 1e-9, 1e15, 9.995, 99.95, 999.5, 9995.0, 99950.0, 999500.0, 9000.0, 9500.0, 10000.0, 10500.0, 11000.0, 11500.0, 0.1 + 0.2, 1234567.891, -0.5]
+result = Any[SL._format_amount(V), SL._format_amount(V; signif3 = true)])---")),
+  inp = list(d15 = d15))
 ref_done()
 
 ref_schreiben()

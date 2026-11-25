@@ -22,7 +22,7 @@ Spalten \code{<spalte>.<ausgabe>} und Attribut \code{filled}.
 }
 \details{
 \code{up} = \eqn{100 (n - d_H) / n}, \code{down} = \eqn{100 (n - d_L) / n} mit \eqn{d_H}, \eqn{d_L} = Handelstage seit
-dem höchsten bzw. tiefsten Kurs der letzten \eqn{n + 1} Zeilen (Katalog §5.B); \code{oscillator} = \code{up} -
+dem höchsten bzw. tiefsten Kurs der letzten \eqn{n + 1} Zeilen; \code{oscillator} = \code{up} -
 \code{down}. Bei mehreren gleichen Höchst- oder Tiefstwerten zählt die jüngste Zeile (wie TTR und TA-Lib;
 Sonderfallliste A10, 26.1); ein konstantes Fenster ergibt 100, 100 und 0. Werte in \eqn{[0, 100]} bzw.
 \eqn{[-100, 100]}; \code{NA} vorn \eqn{n}.

@@ -338,8 +338,9 @@ test_that("Fehler und Warnungen aus den Phasen tragen den Aufruf von simulation(
   e <- tryCatch(simulation(d, s, risk_free = "fehlt"), error = identity)           # .sim_risk_stats
   expect_identical(conditionCall(e), quote(simulation(d, s, risk_free = "fehlt")))
   expect_identical(conditionMessage(e), "risk_free: Spalte 'fehlt' fehlt im Datensatz.")
-  e <- tryCatch(rebalance_plan(thresh_type = "Prozent"), error = identity)        # match.arg im Baustein
-  expect_identical(conditionCall(e), quote(match.arg(thresh_type)))
+  e <- tryCatch(rebalance_plan(thresh_type = "Prozent"), error = identity)        # Auswahl im Baustein: Paketmeldung
+  expect_null(conditionCall(e))
+  expect_identical(conditionMessage(e), 'rebalance_plan: thresh_type muss einer von "absolute", "relative" sein.')
 
   sp <- create_strategy(A = asset_config("etc", "bnh", share = 1, deliverable = TRUE))
   w <- .rf_warnings(simulation(d, sp, tax = tax_profile()))

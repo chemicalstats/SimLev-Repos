@@ -71,6 +71,26 @@ end
 "Abbruch mit einem Text der Tabelle eingabe."
 chk_stop(key::AbstractString, args...) = error(chk_msg(key, args...))
 
+"""
+Reihen ohne Schwankung (seit 1.6.7 eine Prüfung für alle Funktionen im Kern, research_vec op 66: Standardabweichung
+der endlichen Renditen <= 1e-10 je Periode, mindestens zwei Werte): Namen der Spalten von X (Renditen; `kurse = true`:
+Kurse, gerechnet auf den einfachen Renditen aufeinanderfolgender endlicher Werte).
+"""
+function flach_spalten(X, namen; kurse::Bool = false)
+    A = X isa AbstractVector ? reshape(Float64.(X), :, 1) : Matrix{Float64}(X)
+    n, d = size(A)
+    n * d == 0 && return String[]
+    o = SimLev.SignalsCore.research_vec(66, vec(A), Float64[n, d, kurse ? 1 : 0], d)
+    return String[string(namen[j]) for j in 1:d if o[j] != 0]
+end
+
+"Abbruch mit Funktions- und Spaltennamen (Meldung `k.flach`), wenn eine Spalte ohne Schwankung ist."
+function flach_stop(fn, X, namen; kurse::Bool = false)
+    f = flach_spalten(X, namen; kurse = kurse)
+    isempty(f) || chk_stop("k.flach", fn, join(["'$a'" for a in f], ", "))
+    return nothing
+end
+
 "Zahl in einer Meldung wie `format(x, digits = 15)`."
 chk_fmt(x) = r_format1(Float64(x); digits = 15)
 chk_fmt(x::Union{Signed,Unsigned}) = r_format1(x; digits = 15)   # ganze Zahlen wie R-integer
@@ -233,11 +253,24 @@ end
 function chk_date1(@nospecialize(x), fn, arg; null_ok::Bool = false)
     x = chk_scalar(x)
     x === nothing && null_ok && return x
-    z = x isa Union{AbstractString,Date,DateTime} ? _as_date(x) : nothing
+    # seit 1.6.7 Text nach der Regel von .to_date() (JJJJ-MM-TT oder JJJJ/MM/TT, danach nur das Ende oder eine Uhrzeit;
+    # bis 1.6.6 wie as.Date: "2020-12-311" galt als 31.12.2020, "05-01-2024" als Jahr 5)
+    z = x isa AbstractString ? _chk_text_tag(x, arg) : x isa Union{Date,DateTime} ? _as_date(x) : nothing
     # seit 1.6.5: Tage vor dem 01.01.0001 (-719162) abgelehnt wie in Python (kein Jahr 0)
     (z === nothing || z < -719162) && chk_stop("datum", fn, arg)
     return from_days(z)
 end
+
+"""Datenreihe (`Date` oder Tage als Zahlen): seit 1.6.7 Tage vor dem 01.01.0001 (-719162) abgelehnt mit der Meldung
+der Einzeldaten, genannt wird die erste solche Zeile (bis 1.6.6 angenommen); NA prüft der Aufrufer."""
+function chk_tage_ab1(d, what)
+    vor = Bool[v isa Date ? to_days(v) < -719162 : v isa Real && v < -719162 for v in d]
+    any(vor) && chk_stop("datum", what, "Zeile $(findfirst(vor))")
+    return d
+end
+
+"Tag eines Datumstexts nach der Regel von `.to_date()` (Tageszahl oder `nothing`; seit 1.6.7)."
+_chk_text_tag(x::AbstractString, arg) = (d = _start_date(x, arg); d isa Date ? to_days(d) : nothing)
 
 "Numerischer Vektor (mindestens eine Zahl; `missing`/NaN als NA erlaubt; benannt als NamedTuple/Dict/Paare)."
 function chk_numvec(@nospecialize(x), fn, arg; null_ok::Bool = false)

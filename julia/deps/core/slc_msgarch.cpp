@@ -79,12 +79,52 @@
 #include "slc_opt.h"
 #include "slc_constants.h"
 #include "slc_prep.h"   /* sl_nprocs (seit 1.6.4) */
+#include "slc_rbase.h"
+#include "slc_rbase2.h"
 
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
 #ifdef SLC_THREADS
 #include <pthread.h>
 #endif
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto MS_K_MAX = 1000;
+static constexpr auto MARKOV_PIVOT_MIN = 1e-13;
+static constexpr auto MARKOV_NEG_TOL = 1e-12;
+static constexpr auto MS_STAT_IT_MAX = 1000;
+static constexpr auto MS_STAT_TOL = 1e-12;
+static constexpr auto MS_GRAD_IT_MAX = 1000;
+static constexpr auto MS_GRAD_TOL = 1e-12;
+static constexpr auto MS_PTII_MIN = 0.05;
+static constexpr auto MS_N_MIN = 10;
+static constexpr auto MS_K_MAX_GRAD = 64;
+static constexpr auto MS_MAXIT = 500;
+static constexpr auto MS_RELTOL = 1e-10;
+static constexpr auto MS_FIXP_DIAG = 0.9;
+static constexpr auto MS_FIXP_REST = 0.1;
+static constexpr auto MS_P99_DIAG = 0.99;
+static constexpr auto MS_P99_REST = 0.01;
+static constexpr auto ROLLMEAN_NEUAUFBAU = 4096;
+static constexpr auto ROLLMEAN_NEUAUFBAU_REST = 4095;
+static constexpr auto HMM_A_DIAG = 0.9;
+static constexpr auto HMM_K_MAX = 64;
+static constexpr auto MS_RANG_FENSTER = 21;
+static constexpr auto MS_RIDGE_ABS = 1e-10;
+static constexpr auto MS_RIDGE_REL = 1e-6;
+static constexpr auto MS_EM_MAXIT = 300;
+static constexpr auto MS_EM_TOL = 1e-7;
+static constexpr auto MS_VOL_FENSTER = 21;
+static constexpr auto MS_TH_VERSATZ = 1e-10;
+static constexpr auto MS_TRANS_GLAETT = 0.1;
+static constexpr auto MS_S2_N_MIN = 30;
+static constexpr auto MS_PERSISTENZ_MIN = 0.5;
+static constexpr auto MS_O3_FAKTOR_2 = 0.7;
+static constexpr auto MS_O3_FAKTOR_3 = 1.4;
+static constexpr auto MS_ZWILLING_BLEIBEN = 0.9;
+static constexpr auto MS_ZWILLING_WECHSEL = 0.1;
+static constexpr auto MS_BESSER_REL = 1e-10;
 
 #define TWO_PI (2.0 * SLC_PI)
 
@@ -97,7 +137,7 @@ static void filter_run(const double *y, int n, int K, const double *omega, const
                        double h1, double *h, double *pred, double *filt, double *lB, double *loglik)
 {
     const double two_pi = TWO_PI;
-    double ll = 0.0;
+    slc_sum ll = 0.0;
     int ok = 1, t, k, i, j;
     for (k = 0; k < K; k++) pred[(ptrdiff_t) n * k] = xi0[k];
     for (t = 0; t < n; t++) {
@@ -114,28 +154,28 @@ static void filter_run(const double *y, int n, int K, const double *omega, const
         }
         {
             const double y2 = y[t] * y[t];
-            double f = 0.0;
+            slc_sum f = 0.0;
             for (k = 0; k < K; k++) {
                 const double hk = h[t + (ptrdiff_t) n * k];
                 const double q = (-0.5 * y2) / hk;
-                const double phi = exp(q) / sqrt(two_pi * hk);
-                lB[t + (ptrdiff_t) n * k] = q - 0.5 * log(two_pi * hk);
+                const double phi = sl_exp(q) / sqrt(two_pi * hk);
+                lB[t + (ptrdiff_t) n * k] = q - 0.5 * sl_log(two_pi * hk);
                 filt[t + (ptrdiff_t) n * k] = pred[t + (ptrdiff_t) n * k] * phi;
-                f = f + filt[t + (ptrdiff_t) n * k];
+                f += filt[t + (ptrdiff_t) n * k];
             }
             if (!isfinite(f) || f <= 0.0) ok = 0;
-            else ll = ll + log(f);
+            else ll += sl_log(f);
             for (k = 0; k < K; k++) filt[t + (ptrdiff_t) n * k] = filt[t + (ptrdiff_t) n * k] / f;
         }
         if (t + 1 < n) {
             for (j = 0; j < K; j++) {
-                double s = 0.0;
-                for (i = 0; i < K; i++) s = s + P[i + (ptrdiff_t) K * j] * filt[t + (ptrdiff_t) n * i];
+                slc_sum s = 0.0;
+                for (i = 0; i < K; i++) s += P[i + (ptrdiff_t) K * j] * filt[t + (ptrdiff_t) n * i];
                 pred[t + 1 + (ptrdiff_t) n * j] = s;
             }
         }
     }
-    *loglik = ok ? ll : -INFINITY;
+    *loglik = ok ? (double) ll : -INFINITY;
 }
 
 /* dieselbe Log-Likelihood ohne die n x K-Felder (gleiche Rechenschritte); w: 4 K double */
@@ -145,7 +185,7 @@ static double ms_loglik(const double *y, int n, int K, const double *omega, cons
 {
     const double two_pi = TWO_PI;
     double *h = w, *pr = w + K, *fl = w + 2 * K, *pn = w + 3 * K;
-    double ll = 0.0;
+    slc_sum ll = 0.0;
     int t, k, i, j;
     for (k = 0; k < K; k++) { pr[k] = xi0[k]; h[k] = h1; }
     for (t = 0; t < n; t++) {
@@ -160,22 +200,22 @@ static double ms_loglik(const double *y, int n, int K, const double *omega, cons
         }
         {
             const double y2 = y[t] * y[t];
-            double f = 0.0;
+            slc_sum f = 0.0;
             for (k = 0; k < K; k++) {
                 const double hk = h[k];
                 const double q = (-0.5 * y2) / hk;
-                const double phi = exp(q) / sqrt(two_pi * hk);
+                const double phi = sl_exp(q) / sqrt(two_pi * hk);
                 fl[k] = pr[k] * phi;
-                f = f + fl[k];
+                f += fl[k];
             }
             if (!isfinite(f) || f <= 0.0) return -INFINITY;
-            ll = ll + log(f);
+            ll += sl_log(f);
             for (k = 0; k < K; k++) fl[k] = fl[k] / f;
         }
         if (t + 1 < n) {
             for (j = 0; j < K; j++) {
-                double s = 0.0;
-                for (i = 0; i < K; i++) s = s + P[i + (ptrdiff_t) K * j] * fl[i];
+                slc_sum s = 0.0;
+                for (i = 0; i < K; i++) s += P[i + (ptrdiff_t) K * j] * fl[i];
                 pn[j] = s;
             }
             memcpy(pr, pn, (size_t) K * sizeof(double));
@@ -190,7 +230,7 @@ int sl_msgarch_filter(sl_ctx *cx, int n, const double *y, int K, const double *o
                       double *loglik)
 {
     if (n < 1) return sl_fail(cx, SL_ESMALL, "ms_garch_filter: 'y' darf nicht leer sein.");
-    if (K < 1 || K > 1000) return sl_fail(cx, SL_EARG, "ms_garch_filter: 'omega' muss 1 bis 1000 Werte haben (einen je Regime).");
+    if (K < 1 || K > MS_K_MAX) return sl_fail(cx, SL_EARG, "ms_garch_filter: 'omega' muss 1 bis 1000 Werte haben (einen je Regime).");
     filter_run(y, n, K, omega, alpha, beta, gamma, P, xi0, h1, h, pred, filt, lB, loglik);
     return SL_OK;
 }
@@ -206,24 +246,24 @@ void sl_msgarch_unpack(int K, int gjr, const double *th, double *om, double *al,
     int k, i, j, pos;
     for (k = 0; k < K; k++) {
         const int b = k * np;
-        om[k] = exp(th[b]);
+        om[k] = sl_exp(th[b]);
         if (gjr) {
             /* (alpha/2, (alpha + gamma)/2, beta) = exp(.) / (1 + Summe); gamma < 0 zulässig, solange
              * alpha + gamma > 0 (bis 1.0.0: (alpha, gamma/2, beta), also gamma >= 0) */
-            const double e1 = exp(th[b + 1]), e2 = exp(th[b + 2]), e3 = exp(th[b + 3]);
+            const double e1 = sl_exp(th[b + 1]), e2 = sl_exp(th[b + 2]), e3 = sl_exp(th[b + 3]);
             const double d = 1.0 + ((e1 + e2) + e3);
             al[k] = 2.0 * e1 / d; ga[k] = 2.0 * (e2 - e1) / d; be[k] = e3 / d;
         } else {
-            const double e1 = exp(th[b + 1]), e2 = exp(th[b + 2]);
+            const double e1 = sl_exp(th[b + 1]), e2 = sl_exp(th[b + 2]);
             const double d = 1.0 + (e1 + e2);
             al[k] = e1 / d; be[k] = e2 / d; ga[k] = 0.0;
         }
     }
     pos = K * np;
     for (i = 0; i < K; i++) {
-        double s = 0.0;
-        for (j = 0; j < K; j++) P[i + K * j] = (j == i) ? 1.0 : exp(th[pos++]);
-        for (j = 0; j < K; j++) s = s + P[i + K * j];
+        slc_sum s = 0.0;
+        for (j = 0; j < K; j++) P[i + K * j] = (j == i) ? 1.0 : sl_exp(th[pos++]);
+        for (j = 0; j < K; j++) s += P[i + K * j];
         for (j = 0; j < K; j++) P[i + K * j] = P[i + K * j] / s;
     }
 }
@@ -235,12 +275,12 @@ void sl_msgarch_pack(int K, int gjr, const double *om, const double *al, const d
     for (k = 0; k < K; k++) {
         const double g = gjr ? ga[k] : 0.0;
         const double r = 1.0 - al[k] - g / 2.0 - be[k];
-        th[p++] = log(om[k]);
-        if (gjr) { th[p++] = log((al[k] / 2.0) / r); th[p++] = log(((al[k] + g) / 2.0) / r); }
-        else th[p++] = log(al[k] / r);
-        th[p++] = log(be[k] / r);
+        th[p++] = sl_log(om[k]);
+        if (gjr) { th[p++] = sl_log((al[k] / 2.0) / r); th[p++] = sl_log(((al[k] + g) / 2.0) / r); }
+        else th[p++] = sl_log(al[k] / r);
+        th[p++] = sl_log(be[k] / r);
     }
-    for (i = 0; i < K; i++) for (j = 0; j < K; j++) if (j != i) th[p++] = log(P[i + K * j] / P[i + K * i]);
+    for (i = 0; i < K; i++) for (j = 0; j < K; j++) if (j != i) th[p++] = sl_log(P[i + K * j] / P[i + K * i]);
 }
 
 /* seit 1.6.5: stationäre Verteilung einer Markov-Kette direkt aus
@@ -270,7 +310,7 @@ int sl_markov_stat_exact(int K, const double *P, double *pi)
         for (i = k + 1; i < K; i++) if (fabs(A[i + (size_t) K * k]) > mx) { mx = fabs(A[i + (size_t) K * k]); ip = i; }
         pv[k] = ip;
         if (ip != k) for (j = 0; j < K; j++) { double tt = A[k + (size_t) K * j]; A[k + (size_t) K * j] = A[ip + (size_t) K * j]; A[ip + (size_t) K * j] = tt; }
-        if (!(mx > 1e-13)) { ok = 0; break; }
+        if (!(mx > MARKOV_PIVOT_MIN)) { ok = 0; break; }
         for (i = k + 1; i < K; i++) {
             const double l = A[i + (size_t) K * k] / A[k + (size_t) K * k];
             A[i + (size_t) K * k] = l;
@@ -280,18 +320,19 @@ int sl_markov_stat_exact(int K, const double *P, double *pi)
     if (ok) {
         for (j = 0; j < K; j++) x[j] = (j == K - 1) ? 1.0 : 0.0;
         for (k = 0; k < K; k++) if (pv[k] != k) { double tt = x[k]; x[k] = x[pv[k]]; x[pv[k]] = tt; }
-        for (i = 1; i < K; i++) for (j = 0; j < i; j++) x[i] -= A[i + (size_t) K * j] * x[j];
+        for (i = 1; i < K; i++) { slc_sum s = x[i]; for (j = 0; j < i; j++) s -= A[i + (size_t) K * j] * x[j]; x[i] = s; }
         for (i = K - 1; i >= 0; i--) {
-            for (j = i + 1; j < K; j++) x[i] -= A[i + (size_t) K * j] * x[j];
-            x[i] /= A[i + (size_t) K * i];
+            slc_sum s = x[i];
+            for (j = i + 1; j < K; j++) s -= A[i + (size_t) K * j] * x[j];
+            x[i] = s / A[i + (size_t) K * i];
         }
         for (k = 0; k < K; k++) {
-            if (!isfinite(x[k]) || x[k] < -1e-12) { ok = 0; break; }
+            if (!isfinite(x[k]) || x[k] < -MARKOV_NEG_TOL) { ok = 0; break; }
             if (x[k] < 0.0) { x[k] = 0.0; neg = 1; }
         }
     }
     if (ok) {
-        double s = 0.0;
+        slc_sum s = 0.0;
         if (neg) { for (k = 0; k < K; k++) s += x[k]; ok = s > 0.0; }
         if (ok) for (k = 0; k < K; k++) pi[k] = neg ? x[k] / s : x[k];
     }
@@ -309,18 +350,109 @@ void sl_msgarch_stat(int K, const double *P, double *pi)
     /* seit 1.6.4: ohne Speicher NaN statt still der Gleichverteilung (nur K > 64) */
     if (q == NULL) { for (k = 0; k < K; k++) pi[k] = NAN; return; }
     for (k = 0; k < K; k++) pi[k] = 1.0 / K;
-    for (it = 0; it < 1000; it++) {
+    for (it = 0; it < MS_STAT_IT_MAX; it++) {
         double mx = 0.0;
         for (j = 0; j < K; j++) {
-            double s = 0.0;
+            slc_sum s = 0.0;
             for (i = 0; i < K; i++) s += pi[i] * P[i + K * j];
             q[j] = s;
         }
         for (j = 0; j < K; j++) { double d = fabs(q[j] - pi[j]); if (!(d <= mx)) mx = d; }
-        if (mx < 1e-12) break;
+        if (mx < MS_STAT_TOL) break;
         memcpy(pi, q, (size_t) K * sizeof(double));
     }
     if (q != p2) free(q);
+}
+
+/* Lösung von A x = b (K x K spaltenweise, LU mit Spaltenpivot; A und b werden überschrieben, x in b);
+ * 1 = gelöst, 0 = Pivot <= MARKOV_PIVOT_MIN (singulär) */
+static int lu_solve_k(int K, double *A, double *b, int *pv)
+{
+    int i, j, k;
+    for (k = 0; k < K; k++) {
+        int ip = k;
+        double mx = fabs(A[k + (size_t) K * k]);
+        for (i = k + 1; i < K; i++) if (fabs(A[i + (size_t) K * k]) > mx) { mx = fabs(A[i + (size_t) K * k]); ip = i; }
+        if (!(mx > MARKOV_PIVOT_MIN)) return 0;
+        pv[k] = ip;
+        if (ip != k) {
+            for (j = 0; j < K; j++) { const double t = A[k + (size_t) K * j]; A[k + (size_t) K * j] = A[ip + (size_t) K * j]; A[ip + (size_t) K * j] = t; }
+            { const double t = b[k]; b[k] = b[ip]; b[ip] = t; }
+        }
+        for (i = k + 1; i < K; i++) {
+            const double l = A[i + (size_t) K * k] / A[k + (size_t) K * k];
+            A[i + (size_t) K * k] = l;
+            for (j = k + 1; j < K; j++) A[i + (size_t) K * j] -= l * A[k + (size_t) K * j];
+            b[i] -= l * b[k];
+        }
+    }
+    for (i = K - 1; i >= 0; i--) {
+        slc_sum t = b[i];
+        for (j = i + 1; j < K; j++) t -= A[i + (size_t) K * j] * b[j];
+        b[i] = t / A[i + (size_t) K * i];
+    }
+    return 1;
+}
+
+/* seit 1.6.7: Erwartungen der parallelen Varianzpfade im stationären Zustand (Haas, Mittnik, Paolella 2004; z
+ * symmetrisch mit E z^2 = 1, Regimekette unabhängig von z). Mit q[j, k] = E[h_k,t 1{s_t = j}], a_k = alpha_k +
+ * gamma_k / 2 und d_i = q[i, i] gilt im stationären Zustand q[., k] = (I - beta_k P')^-1 (omega_k pi + a_k P' d);
+ * mit r_k = (I - beta_k P)^-1 e_k folgt d = c + A d mit c_k = omega_k r_k' pi und A[k, i] = a_k (P r_k)_i.
+ * Ausgabe H0[j + K k] = E[h_k,t | s_t = j] (pi_j = 0: unbedingtes Mittel von h_k), V = E[eps_t^2] = sum d.
+ * Rückgabe 1, wenn alle d_k > 0 und alle H0 endlich und > 0 sind (dann ist der Spektralradius von A < 1 und das
+ * Modell im zweiten Moment stationär), sonst 0 (Ausgaben unbestimmt). */
+int sl_msgarch_uncvar(int K, const double *P, const double *pi, const double *om, const double *al, const double *be,
+                      const double *ga, double *H0, double *V)
+{
+    double *M, *r, *A, *d, *y;
+    int *pv, i, j, k, ok = 1;
+    if (K < 1) return 0;
+    M = (double *) malloc(((size_t) 2 * K * K + 3 * (size_t) K) * sizeof(double));
+    pv = (int *) malloc((size_t) K * sizeof(int));
+    if (M == NULL || pv == NULL) { free(M); free(pv); return 0; }
+    A = M + (size_t) K * K; r = A + (size_t) K * K; d = r + K; y = d + K;
+    for (k = 0; k < K && ok; k++) {
+        const double a = al[k] + ga[k] / 2.0;
+        slc_sum c = 0.0;
+        for (j = 0; j < K; j++) for (i = 0; i < K; i++)                  /* (I - beta_k P) */
+            M[i + (size_t) K * j] = (i == j ? 1.0 : 0.0) - be[k] * P[i + (size_t) K * j];
+        for (i = 0; i < K; i++) r[i] = i == k ? 1.0 : 0.0;
+        if (!lu_solve_k(K, M, r, pv)) { ok = 0; break; }
+        for (i = 0; i < K; i++) c += r[i] * pi[i];
+        d[k] = om[k] * c;
+        for (i = 0; i < K; i++) {
+            slc_sum s = 0.0;
+            for (j = 0; j < K; j++) s += P[i + (size_t) K * j] * r[j];
+            A[k + (size_t) K * i] = (k == i ? 1.0 : 0.0) - a * s;           /* I - A */
+        }
+    }
+    if (ok) ok = lu_solve_k(K, A, d, pv);
+    if (ok) for (k = 0; k < K; k++) if (!(d[k] > 0.0) || !isfinite(d[k])) ok = 0;
+    for (k = 0; k < K && ok; k++) {
+        const double a = al[k] + ga[k] / 2.0;
+        slc_sum m = 0.0;
+        for (j = 0; j < K; j++) {
+            slc_sum s = 0.0;
+            for (i = 0; i < K; i++) s += P[i + (size_t) K * j] * d[i];      /* (P' d)_j */
+            y[j] = om[k] * pi[j] + a * s;
+        }
+        for (j = 0; j < K; j++) for (i = 0; i < K; i++)                  /* (I - beta_k P') */
+            M[i + (size_t) K * j] = (i == j ? 1.0 : 0.0) - be[k] * P[j + (size_t) K * i];
+        if (!lu_solve_k(K, M, y, pv)) { ok = 0; break; }
+        for (j = 0; j < K; j++) m += y[j];
+        for (j = 0; j < K; j++) {
+            const double h = pi[j] > 0.0 ? y[j] / pi[j] : (double) m;
+            if (!(h > 0.0) || !isfinite(h)) ok = 0;
+            H0[j + (size_t) K * k] = h;
+        }
+    }
+    if (ok) {
+        slc_sum v = 0.0;
+        for (k = 0; k < K; k++) v += d[k];
+        *V = v;
+    }
+    free(M); free(pv);
+    return ok;
 }
 
 /* Arbeitsfeld der Zielfunktion: om, al, be, ga, xi0 (je K), P (K^2), Filter (4 K) */
@@ -384,7 +516,8 @@ static MS_INLINE int ms_grad_core(const ms_data *d, const double *th, double *g,
            *dfl = dpn + (size_t) K * G, *dll = dfl + (size_t) K * G, *dlf = dll + G, *dpi = dlf + G,
            *dq = dpi + (size_t) K * nP, *h = dq + (size_t) K * nP, *pr = h + K, *post = pr + K, *wk = post + K,
            *pi = wk + K, *q = pi + K, *ck = q + K, *pn = ck + K, *phi = pn + K, *Pm = phi + K;
-    double ll = 0.0, dsa[64][2][3], dsb[64][3];   /* Ableitungen der Anteile, je Regime fest */
+    slc_sum ll = 0.0;
+    double dsa[64][2][3], dsb[64][3];   /* Ableitungen der Anteile, je Regime fest */
     int t, k, i, j, m, a, it, conv;
     sl_msgarch_unpack(K, gjr, th, om, al, be, ga, P);
     for (k = 0; k < K; k++)
@@ -394,11 +527,11 @@ static MS_INLINE int ms_grad_core(const ms_data *d, const double *th, double *g,
     for (k = 0; k < K; k++) {
         const int b = k * np;
         if (gjr) {
-            const double e1 = exp(th[b + 1]), e2 = exp(th[b + 2]), e3 = exp(th[b + 3]);
+            const double e1 = sl_exp(th[b + 1]), e2 = sl_exp(th[b + 2]), e3 = sl_exp(th[b + 3]);
             const double dd = 1.0 + ((e1 + e2) + e3);
             S[3 * k] = e1 / dd; S[3 * k + 1] = e2 / dd; S[3 * k + 2] = e3 / dd;
         } else {
-            const double e1 = exp(th[b + 1]), e2 = exp(th[b + 2]);
+            const double e1 = sl_exp(th[b + 1]), e2 = sl_exp(th[b + 2]);
             const double dd = 1.0 + (e1 + e2);
             S[3 * k] = e1 / dd; S[3 * k + 1] = e2 / dd; S[3 * k + 2] = 0.0;
         }
@@ -433,30 +566,30 @@ static MS_INLINE int ms_grad_core(const ms_data *d, const double *th, double *g,
     conv = sl_markov_stat_exact(K, P, pi);
     if (!conv) {
         for (k = 0; k < K; k++) pi[k] = 1.0 / K;
-        for (it = 0; it < 1000; it++) {
+        for (it = 0; it < MS_GRAD_IT_MAX; it++) {
             double mx = 0.0;
             for (j = 0; j < K; j++) {
-                double s2 = 0.0;
+                slc_sum s2 = 0.0;
                 for (i = 0; i < K; i++) s2 += pi[i] * P[i + K * j];
                 q[j] = s2;
             }
             for (j = 0; j < K; j++) { double dd = fabs(q[j] - pi[j]); if (!(dd <= mx)) mx = dd; }
-            if (mx < 1e-12) break;
+            if (mx < MS_GRAD_TOL) break;
             memcpy(pi, q, (size_t) K * sizeof(double));
         }
         conv = it < 1000;
     }
     for (k = 0; k < K * nP; k++) dpi[k] = 0.0;
     if (!conv) for (k = 0; k < K; k++) pi[k] = 1.0 / K;
-    for (it = conv ? 1000 : 0; it < 1000; it++) {
+    for (it = conv ? MS_GRAD_IT_MAX : 0; it < MS_GRAD_IT_MAX; it++) {
         double mx = 0.0;
         for (j = 0; j < K; j++) {
-            double s2 = 0.0;
+            slc_sum s2 = 0.0;
             for (i = 0; i < K; i++) s2 += pi[i] * P[i + K * j];
             q[j] = s2;
         }
         for (j = 0; j < K; j++) { double dd = fabs(q[j] - pi[j]); if (!(dd <= mx)) mx = dd; }
-        if (mx < 1e-12) break;
+        if (mx < MS_GRAD_TOL) break;
         for (j = 0; j < K; j++) {
             for (a = 0; a < nP; a++) {
                 const int r = a / (K - 1), c0 = a % (K - 1), mm = c0 < r ? c0 : c0 + 1;
@@ -492,10 +625,11 @@ static MS_INLINE int ms_grad_core(const ms_data *d, const double *th, double *g,
             double *x = dq + (size_t) a * K;
             for (j = 0; j < K; j++) x[j] = (j == K - 1) ? 0.0 : pi[r] * P[r + K * j] * ((j == mm ? 1.0 : 0.0) - P[r + K * mm]);
             for (k = 0; k < K; k++) if (piv[k] != k) { double tt = x[k]; x[k] = x[piv[k]]; x[piv[k]] = tt; }
-            for (i = 1; i < K; i++) for (j = 0; j < i; j++) x[i] -= A[i + K * j] * x[j];
+            for (i = 1; i < K; i++) { slc_sum s = x[i]; for (j = 0; j < i; j++) s -= A[i + K * j] * x[j]; x[i] = s; }
             for (i = K - 1; i >= 0; i--) {
-                for (j = i + 1; j < K; j++) x[i] -= A[i + K * j] * x[j];
-                x[i] /= A[i + K * i];
+                slc_sum s = x[i];
+                for (j = i + 1; j < K; j++) s -= A[i + K * j] * x[j];
+                x[i] = s / A[i + K * i];
             }
             for (k = 0; k < K; k++) dpi[k * nP + a] = x[k];
         }
@@ -529,17 +663,17 @@ static MS_INLINE int ms_grad_core(const ms_data *d, const double *th, double *g,
         }
         {
             const double y2 = y[t] * y[t];
-            double f = 0.0;
+            slc_sum f = 0.0;
             for (k = 0; k < K; k++) {
                 const double hk = h[k];
                 const double qq = (-0.5 * y2) / hk;
-                phi[k] = exp(qq) / sqrt(two_pi * hk);
+                phi[k] = sl_exp(qq) / sqrt(two_pi * hk);
                 post[k] = pr[k] * phi[k];
-                f = f + post[k];
+                f += post[k];
                 ck[k] = (y2 / hk - 1.0) / (2.0 * hk);
             }
             if (!isfinite(f) || f <= 0.0) goto bad;
-            ll = ll + log(f);   /* wie ms_loglik */
+            ll += sl_log(f);   /* wie ms_loglik */
             for (k = 0; k < K; k++) { wk[k] = phi[k] / f; post[k] = post[k] / f; }
             for (a = 0; a < G; a++) dlf[a] = 0.0;
             for (k = 0; k < K; k++) {
@@ -559,13 +693,13 @@ static MS_INLINE int ms_grad_core(const ms_data *d, const double *th, double *g,
         if (t + 1 < n) {
             for (j = 0; j < K; j++) {
                 double *Q = dpn + (size_t) j * G;
-                double s2 = 0.0;
+                slc_sum s2 = 0.0;
                 for (a = 0; a < G; a++) Q[a] = 0.0;
                 for (i = 0; i < K; i++) {
                     const double pij = P[i + K * j];
                     const double *Rp = dps + (size_t) i * G;
                     for (a = 0; a < G; a++) Q[a] += pij * Rp[a];
-                    s2 = s2 + pij * post[i];
+                    s2 += pij * post[i];
                 }
                 pn[j] = s2;
                 /* dP_ij / dt_im = P_ij (d_jm - P_im), Parameter (i, m) an off + i (K - 1) + Rang von m */
@@ -636,12 +770,13 @@ static void ms_phi(int K, int gjr, double b, const double *th, double *tp, doubl
     int i, m, pos = off;
     memcpy(tp, th, (size_t) off * sizeof(double));
     for (i = 0; i < K; i++) {
-        double S = 1.0, den;
-        for (m = 0; m < K - 1; m++) S += exp(th[pos + m]);
+        slc_sum S = 1.0;
+        double den;
+        for (m = 0; m < K - 1; m++) S += sl_exp(th[pos + m]);
         den = b * S + 1.0 - b;
         for (m = 0; m < K - 1; m++) {
-            tp[pos + m] = log(1.0 - b) + th[pos + m] - log(den);
-            if (v != NULL) v[pos - off + m] = b * exp(th[pos + m]) / den;
+            tp[pos + m] = sl_log(1.0 - b) + th[pos + m] - sl_log(den);
+            if (v != NULL) v[pos - off + m] = b * sl_exp(th[pos + m]) / den;
         }
         pos += K - 1;
     }
@@ -655,12 +790,13 @@ static void ms_phi_inv(int K, int gjr, double b, const double *tp, double *th)
     int i, m, pos = off;
     memcpy(th, tp, (size_t) off * sizeof(double));
     for (i = 0; i < K; i++) {
-        double S = 1.0, pii, ptii;
-        for (m = 0; m < K - 1; m++) S += exp(tp[pos + m]);
+        slc_sum S = 1.0;
+        double pii, ptii;
+        for (m = 0; m < K - 1; m++) S += sl_exp(tp[pos + m]);
         pii = 1.0 / S;
         ptii = (pii - b) / (1.0 - b);
-        if (!(ptii >= 0.05)) ptii = 0.05;
-        for (m = 0; m < K - 1; m++) th[pos + m] = log((exp(tp[pos + m]) / S) / (1.0 - b) / ptii);
+        if (!(ptii >= MS_PTII_MIN)) ptii = MS_PTII_MIN;
+        for (m = 0; m < K - 1; m++) th[pos + m] = sl_log((sl_exp(tp[pos + m]) / S) / (1.0 - b) / ptii);
         pos += K - 1;
     }
 }
@@ -726,8 +862,8 @@ static void ms_data_free(ms_data *d) { free(d->w); free(d->gw); }
 
 static int check_ms(sl_ctx *cx, int n, const double *y, int K, int Kmin)
 {
-    if (K < Kmin || K > 1000) return sl_fail(cx, SL_EARG, "MS-GARCH: Anzahl Regime muss zwischen %d und 1000 liegen (erhalten: %d)", Kmin, K);
-    if (n < 10 || y == NULL) return sl_fail(cx, SL_ESMALL, "MS-GARCH: zu wenige Beobachtungen (n = %d, mindestens 10)", n);
+    if (K < Kmin || K > MS_K_MAX) return sl_fail(cx, SL_EARG, "MS-GARCH: Anzahl Regime muss zwischen %d und 1000 liegen (erhalten: %d)", Kmin, K);
+    if (n < MS_N_MIN || y == NULL) return sl_fail(cx, SL_ESMALL, "MS-GARCH: zu wenige Beobachtungen (n = %d, mindestens 10)", n);
     if (!slc_all_finite(n, y)) return sl_fail(cx, SL_ENONFINITE, "MS-GARCH: Reihe enthält nicht endliche Werte");
     return SL_OK;
 }
@@ -752,7 +888,7 @@ int sl_msgarch_grad(sl_ctx *cx, int n, const double *y, int K, int gjr, const do
     ms_data d;
     int st = check_ms(cx, n, y, K, 1);
     if (st != SL_OK) return st;
-    if (K > 64) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");
+    if (K > MS_K_MAX_GRAD) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");
     if (isnan(h1)) h1 = var_c(n, y);              /* h1 = NaN: Stichprobenvarianz */
     st = ms_data_init(cx, &d, n, y, K, gjr, h1);
     if (st != SL_OK) return st;
@@ -886,8 +1022,8 @@ static int ms_fit_b(sl_ctx *cx, int n, const double *y, int K, int gjr, int nsta
     if (isnan(h1)) h1 = var_c(n, y);              /* h1 = NaN: Stichprobenvarianz */
     if (nstart < 1) return sl_fail(cx, SL_EARG, "MS-GARCH: keine Startpunkte");
     if (ctrl) c = *ctrl;
-    else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = 500; c.reltol = 1e-10; }
-    if (K > 64) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");    /* Gradient */
+    else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = MS_MAXIT; c.reltol = MS_RELTOL; }
+    if (K > MS_K_MAX_GRAD) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");    /* Gradient */
     memset(&p, 0, sizeof p);
     p.n = n; p.K = K; p.gjr = gjr; p.np = np; p.nstart = nstart; p.y = y; p.starts = starts; p.h1 = h1; p.c = &c; p.b = b;
     p.main_cx = cx; p.stop_at = nstart;
@@ -967,7 +1103,7 @@ static void fix_P(int K, double *P)
     for (i = 0; i < K; i++) {
         int bad = 0;
         for (j = 0; j < K; j++) if (!isfinite(P[i + K * j]) || P[i + K * j] == 0.0) bad = 1;
-        if (bad) { for (j = 0; j < K; j++) P[i + K * j] = 0.1 / (K - 1); P[i + K * i] = 0.9; }
+        if (bad) { for (j = 0; j < K; j++) P[i + K * j] = MS_FIXP_REST / (K - 1); P[i + K * i] = MS_FIXP_DIAG; }
     }
 }
 
@@ -991,7 +1127,7 @@ static int best_start(const ms_data *d, const double *s2k, const double *P0, dou
     double *all = (double *) malloc(2 * (size_t) ng * (size_t) np * sizeof(double));
     int pst, g, k, i, j, have = 0, ib = 0, c = 0, r = 0;
     if (all == NULL) return -1;
-    for (i = 0; i < K; i++) for (j = 0; j < K; j++) P99[i + K * j] = (i == j) ? 0.99 : 0.01 / (K - 1);
+    for (i = 0; i < K; i++) for (j = 0; j < K; j++) P99[i + K * j] = (i == j) ? MS_P99_DIAG : MS_P99_REST / (K - 1);
     for (pst = 0; pst < 2; pst++) for (g = 0; g < ng; g++) {
         double v, *th = all + (size_t) np * c;
         for (k = 0; k < K; k++) {
@@ -1014,66 +1150,48 @@ static int best_start(const ms_data *d, const double *s2k, const double *P0, dou
 /* gleitender Mittelwert (slc_models.h; seit 1.6.3 auch für roll_mean_core in research_core_impl.h) */
 void sl_roll_mean(int m, const double *x, int w, double gap, double *out)
 {
-    double sum = 0.0, comp = 0.0;
+    slc_acc acc;                          /* laufende Summe nach der Summenregel (nur endliche Werte) */
     int bad = 0, i, k;
-#define RM_ADD(v) do { const double t_ = sum + (v); \
-    if (fabs(sum) >= fabs(v)) comp += (sum - t_) + (v); else comp += ((v) - t_) + sum; sum = t_; } while (0)
+#define RM_ADD(v) slc_acc_add(&acc, (v))
+    slc_acc_init(&acc, 0.0);
     for (i = 0; i < m; i++) out[i] = gap;
     if (w < 1 || w > m) return;
     for (k = 0; k < w; k++) { if (isfinite(x[k])) RM_ADD(x[k]); else ++bad; }
-    out[w - 1] = bad ? gap : (sum + comp) / w;
+    out[w - 1] = bad ? gap : slc_acc_val(&acc) / w;
     for (i = w; i < m; ++i) {
-        if ((i - w) % 4096 == 4095) {
-            sum = 0.0; comp = 0.0; bad = 0;
+        if ((i - w) % ROLLMEAN_NEUAUFBAU == ROLLMEAN_NEUAUFBAU_REST) {
+            slc_acc_init(&acc, 0.0); bad = 0;
             for (k = i - w + 1; k <= i; ++k) { if (isfinite(x[k])) RM_ADD(x[k]); else ++bad; }
         } else {
             if (isfinite(x[i])) RM_ADD(x[i]); else ++bad;
             if (isfinite(x[i - w])) RM_ADD(-x[i - w]); else --bad;
         }
-        out[i] = bad ? gap : (sum + comp) / w;
+        out[i] = bad ? gap : slc_acc_val(&acc) / w;
     }
 #undef RM_ADD
 }
 
-/* Startzuordnung .hmm_init_rank: cl (1 … K) */
+/* Startzuordnung .hmm_init_rank: cl (1 … K); seit 1.6.7 Median, Ränge und cut über die R-Bausteine (slc_rbase.h,
+ * slc_rbase2.h) wie hmm_init in research_core_impl.h */
 static int init_rank(int n, const double *x, int K, int win, int32_t *cl, double *work)
 {
-    double *x2 = work, *vol = work + n, *key = work + 2 * (size_t) n, *rk = work + 3 * (size_t) n;
-    int64_t *idx = (int64_t *) malloc(2 * (size_t) n * sizeof(int64_t));
-    double med, lo, hi, dx;
-    int i, nv = 0, j;
-    if (idx == NULL) return -1;
+    double *x2 = work, *vol = work + n, *rk = work + 2 * (size_t) n, *code = work + 3 * (size_t) n;
+    double med = NAN, *br;
+    int i, nv = 0, leer = 0, rc;
     for (i = 0; i < n; i++) x2[i] = x[i] * x[i];
     sl_roll_mean(n, x2, win, NAN, vol);
-    for (i = 0; i < n; i++) { vol[i] = sqrt(vol[i]); if (!isnan(vol[i])) key[nv++] = vol[i]; }
-    if (nv == 0) { free(idx); return -1; }
-    slc_sort_index(nv, key, idx, idx + n);
-    med = (nv % 2) ? key[idx[nv / 2]] : (key[idx[nv / 2 - 1]] + key[idx[nv / 2]]) / 2.0;
+    for (i = 0; i < n; i++) { vol[i] = sqrt(vol[i]); if (!isnan(vol[i])) nv++; }
+    if (nv == 0) return -1;
+    if (K < 2) { for (i = 0; i < n; i++) cl[i] = 1; return 0; }
+    if (sl_r_median(n, vol, 1, 0, &med) != 0) return -1;
     for (i = 0; i < n; i++) if (isnan(vol[i])) vol[i] = med;
-    /* Mittelränge */
-    slc_sort_index(n, vol, idx, idx + n);
-    for (i = 0; i < n; ) {
-        int e = i;
-        while (e + 1 < n && vol[idx[e + 1]] == vol[idx[i]]) e++;
-        for (j = i; j <= e; j++) rk[idx[j]] = (double) (i + 1 + e + 1) / 2.0;
-        i = e + 1;
-    }
-    free(idx);
-    /* cut(rank, K): K gleich breite Intervalle (a, b], Ränder um 0.1 % der Spannweite erweitert */
-    lo = rk[0]; hi = rk[0];
-    for (i = 1; i < n; i++) { if (rk[i] < lo) lo = rk[i]; if (rk[i] > hi) hi = rk[i]; }
-    dx = hi - lo;
-    for (i = 0; i < n; i++) {
-        int g = K;
-        if (dx == 0.0) g = (K + 1) / 2;
-        else {
-            for (j = 1; j <= K; j++) {
-                double b = (j == K) ? hi + dx / 1000.0 : lo + j * (dx / K);
-                if (rk[i] <= b) { g = j; break; }
-            }
-        }
-        cl[i] = g;
-    }
+    if (sl_r_rank(n, vol, 0, rk) != 0) return -1;
+    br = (double *) malloc(((size_t) K + 1) * sizeof(double));
+    if (br == NULL) return -1;
+    rc = sl_r_cut_n(n, rk, (int64_t) K + 1, 1, 0, br, code, &leer);
+    free(br);
+    if (rc != SL_CUT_OK || leer) return -1;
+    for (i = 0; i < n; i++) cl[i] = (int32_t) code[i];
     return 0;
 }
 
@@ -1082,14 +1200,14 @@ void sl_hmm_fb(int T, int K, const double *B, const double *A, int lda, const do
                double *be, double *ga, double *xi, double *cs, double *tmp)
 {
     int t, i, j;
-    double s = 0.0;
+    slc_sum s = 0.0;
     for (j = 0; j < K * K; j++) xi[j] = 0.0;
     for (j = 0; j < K; j++) { tmp[j] = p0[j] * B[(size_t) T * j]; s += tmp[j]; }
     cs[0] = s; for (j = 0; j < K; j++) al[(size_t) T * j] = tmp[j] / s;
     for (t = 1; t < T; ++t) {
         s = 0.0;
         for (j = 0; j < K; ++j) {
-            double v = 0.0;
+            slc_sum v = 0.0;
             for (i = 0; i < K; ++i) v += al[t - 1 + (size_t) T * i] * A[i + (size_t) lda * j];
             tmp[j] = v * B[t + (size_t) T * j]; s += tmp[j];
         }
@@ -1099,20 +1217,28 @@ void sl_hmm_fb(int T, int K, const double *B, const double *A, int lda, const do
     for (t = T - 2; t >= 0; --t) {
         for (j = 0; j < K; ++j) tmp[j] = B[t + 1 + (size_t) T * j] * be[t + 1 + (size_t) T * j];
         for (i = 0; i < K; ++i) {
-            double v = 0.0;
+            slc_sum v = 0.0;
             for (j = 0; j < K; ++j) v += A[i + (size_t) lda * j] * tmp[j];
             be[t + (size_t) T * i] = v / cs[t + 1];
         }
     }
     for (t = 0; t < T; ++t) {
-        double rs = 0.0;
+        slc_sum rs = 0.0;
         for (j = 0; j < K; ++j) { ga[t + (size_t) T * j] = al[t + (size_t) T * j] * be[t + (size_t) T * j]; rs += ga[t + (size_t) T * j]; }
         for (j = 0; j < K; ++j) ga[t + (size_t) T * j] /= rs;
     }
-    for (t = 0; t < T - 1; ++t) {
-        for (j = 0; j < K; ++j) tmp[j] = B[t + 1 + (size_t) T * j] * be[t + 1 + (size_t) T * j];
-        for (i = 0; i < K; ++i) for (j = 0; j < K; ++j)
-            xi[i + K * j] += al[t + (size_t) T * i] * tmp[j] * A[i + (size_t) lda * j] / cs[t + 1];
+    {
+        slc_acc *xs = (slc_acc *) calloc((size_t) K * K, sizeof(slc_acc));   /* Summenregel je Element */
+        if (xs == NULL) { for (j = 0; j < K * K; j++) xi[j] = NAN; return; }   /* ohne Speicher NaN */
+        for (t = 0; t < T - 1; ++t) {
+            for (j = 0; j < K; ++j) tmp[j] = B[t + 1 + (size_t) T * j] * be[t + 1 + (size_t) T * j];
+            for (i = 0; i < K; ++i) for (j = 0; j < K; ++j) {
+                const double v = al[t + (size_t) T * i] * tmp[j] * A[i + (size_t) lda * j] / cs[t + 1];
+                slc_acc_add(&xs[i + K * j], v);
+            }
+        }
+        for (j = 0; j < K * K; j++) xi[j] = slc_acc_val(&xs[j]);
+        free(xs);
     }
 }
 
@@ -1127,7 +1253,7 @@ static double estep(int n, int K, const double *x, const double *mu, const doubl
         const double L = sqrt(S[j]);
         if (!(L > 0.0) || !isfinite(L)) return NAN;
         /* seit 1.6.4 log(L) und 0.5 log(2 pi) einmal je Regime (bis 1.6.3 je Beobachtung, gleiche Werte) */
-        const double lL = log(L), lc = 0.5 * 1.0 * log(TWO_PI);
+        const double lL = sl_log(L), lc = 0.5 * 1.0 * sl_log(TWO_PI);
         for (t = 0; t < n; t++) {
             const double z = (x[t] - mu[j]) / L;
             lB[t + (size_t) n * j] = -0.5 * (z * z) - lL - lc;
@@ -1137,12 +1263,12 @@ static double estep(int n, int K, const double *x, const double *mu, const doubl
     for (t = 0; t < n; t++) {
         double m = lB[t];
         for (j = 1; j < K; j++) { double v = lB[t + (size_t) n * j]; m = (v > m || isnan(m)) ? v : m; }
-        for (j = 0; j < K; j++) B[t + (size_t) n * j] = exp(lB[t + (size_t) n * j] - m);
+        for (j = 0; j < K; j++) B[t + (size_t) n * j] = sl_exp(lB[t + (size_t) n * j] - m);
         slc_acc_add(&a2, m);
     }
     sl_hmm_fb(n, K, B, A, K, p0, al, be, ga, xi, cs, tmp);
     slc_acc_init(&a1, 0.0);
-    for (t = 0; t < n; t++) slc_acc_add(&a1, log(cs[t]));
+    for (t = 0; t < n; t++) slc_acc_add(&a1, sl_log(cs[t]));
     return slc_acc_val(&a1) + slc_acc_val(&a2);
 }
 
@@ -1172,14 +1298,14 @@ static int hmm_em_core(int n, const double *x, int K, const int32_t *cl, double 
         v = slc_acc_val(&a) / (c - 1);
         mu[j] = m; S[j] = v + ridge;
     }
-    for (i = 0; i < K; i++) for (j = 0; j < K; j++) A[i + K * j] = off + (i == j ? 0.9 - off : 0.0);
+    for (i = 0; i < K; i++) for (j = 0; j < K; j++) A[i + K * j] = off + (i == j ? HMM_A_DIAG - off : 0.0);
     for (j = 0; j < K; j++) p0[j] = 1.0 / K;
     for (it = 1; it <= max_iter; it++) {
         ll = estep(n, K, x, mu, S, A, p0, lB, B, al, be, ga, xi, cs, tmp);
         if (!isfinite(ll)) goto done;
         for (j = 0; j < K; j++) p0[j] = ga[(size_t) n * j];
         for (i = 0; i < K; i++) {
-            double rs = 0.0;
+            slc_sum rs = 0.0;
             for (j = 0; j < K; j++) rs += xi[i + K * j];
             for (j = 0; j < K; j++) A[i + K * j] = xi[i + K * j] / rs;
         }
@@ -1217,7 +1343,7 @@ int sl_hmm_em_univ(sl_ctx *cx, int n, const double *x, int K, int win, int max_i
     double *work, ridge;
     int32_t *cl;
     int r;
-    if (K < 2 || K > 64) return sl_fail(cx, SL_EARG, "HMM: Anzahl Zustände muss zwischen 2 und 64 liegen (erhalten: %d)", K);
+    if (K < 2 || K > HMM_K_MAX) return sl_fail(cx, SL_EARG, "HMM: Anzahl Zustände muss zwischen 2 und 64 liegen (erhalten: %d)", K);
     if (n < 2 * K || x == NULL) return sl_fail(cx, SL_ESMALL, "HMM: zu wenige Beobachtungen (n = %d)", n);
     if (!slc_all_finite(n, x)) return sl_fail(cx, SL_ENONFINITE, "HMM: Reihe enthält nicht endliche Werte");
     if (win < 1 || max_iter < 1 || !(tol >= 0.0)) return sl_fail(cx, SL_EARG, "HMM: ungültige Steuerwerte");
@@ -1300,7 +1426,7 @@ int sl_msgarch_starts(sl_ctx *cx, int n, const double *y, int K, int gjr, double
     st = check_ms(cx, n, y, K, 2);
     if (st != SL_OK) return st;
     if (isnan(h1)) h1 = var_c(n, y);              /* h1 = NaN: Stichprobenvarianz */
-    if (K > 64) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");
+    if (K > MS_K_MAX_GRAD) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");
     st = ms_data_init(cx, &d, n, y, K, gjr, h1);
     if (st != SL_OK) return st;
     work = (double *) malloc(4 * (size_t) n * sizeof(double) + 2 * (size_t) n * sizeof(int32_t));
@@ -1310,9 +1436,9 @@ int sl_msgarch_starts(sl_ctx *cx, int n, const double *y, int K, int gjr, double
     rest = (double *) malloc(2 * (2 * (size_t) MS_NG(gjr) - 1) * (size_t) np * sizeof(double));
     if (rest == NULL) { free(work); ms_data_free(&d); return sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher"); }
     /* Familie 1: HMM-EM wie regime_hmm (Rangeinteilung, Fenster 21), bei Abbruch nur Familie 2 */
-    if (init_rank(n, y, K, 21, cl, work) == 0) {
-        const double ridge = 1e-10 + 1e-6 * var_c(n, y);
-        r = hmm_em_core(n, y, K, cl, ridge, 300, 1e-7, mu, S, A, &ll, &it, NULL);
+    if (init_rank(n, y, K, MS_RANG_FENSTER, cl, work) == 0) {
+        const double ridge = MS_RIDGE_ABS + MS_RIDGE_REL * var_c(n, y);
+        r = hmm_em_core(n, y, K, cl, ridge, MS_EM_MAXIT, MS_EM_TOL, mu, S, A, &ll, &it, NULL);
         if (r == -2) { st = sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher"); goto out; }
         if (r == 0) {
             int good = 1;
@@ -1338,22 +1464,22 @@ int sl_msgarch_starts(sl_ctx *cx, int n, const double *y, int K, int gjr, double
         int64_t *idx = (int64_t *) malloc(2 * (size_t) n * sizeof(int64_t));
         if (idx == NULL) { st = sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher"); goto out; }
         for (i = 0; i < n; i++) x1[i] = y[i] + 1.0;
-        st = sl_rolling_vol(cx, n, x1, 21, vol);
+        st = sl_rolling_vol(cx, n, x1, MS_VOL_FENSTER, vol);
         if (st != SL_OK) { free(idx); goto out; }
         slc_sort_index(n, vol, idx, idx + n);
         for (i = 0; i < n; i++) xs[i] = vol[idx[i]];
         free(idx);
         for (k = 0; k <= K; k++) th[k] = q7(n, xs, k == K ? 1.0 : k * (1.0 / K));
-        th[K] = th[K] + 1e-10;
+        th[K] = th[K] + MS_TH_VERSATZ;
         st = sl_assign_regimes(cx, n, vol, K + 1, th, reg);
         if (st != SL_OK) goto out;
-        st = sl_estimate_trans_mat(cx, n, reg, K, 0.1, P0);
+        st = sl_estimate_trans_mat(cx, n, reg, K, MS_TRANS_GLAETT, P0);
         if (st != SL_OK) goto out;
         fix_P(K, P0);
         for (k = 0; k < K; k++) {
             int c = 0;
             for (i = 0; i < n; i++) if (reg[i] == k + 1) xs[c++] = y[i];
-            s2k[k] = c < 30 ? h1 : var_c(c, xs);
+            s2k[k] = c < MS_S2_N_MIN ? h1 : var_c(c, xs);
         }
         for (k = 0; k < K; k++) tmp[k] = s2k[k];
         order_k(K, tmp, ord);
@@ -1395,7 +1521,7 @@ static int ms_fit_rule(sl_ctx *cx, int n, const double *y, int K, int gjr, doubl
     if (st != SL_OK) return st;
     if (!isfinite(*nll) || !slc_all_finite(np, theta)) return SL_OK;
     sl_msgarch_unpack(K, gjr, theta, om, al, be, ga, P);
-    for (k = 0; k < K; k++) if (!(P[k + K * k] >= 0.5)) low = 1;
+    for (k = 0; k < K; k++) if (!(P[k + K * k] >= MS_PERSISTENZ_MIN)) low = 1;
     if (!low) return SL_OK;
     {
         double *sc = (double *) malloc(((size_t) ns + 1) * (size_t) np * sizeof(double)), nllc;
@@ -1403,8 +1529,8 @@ static int ms_fit_rule(sl_ctx *cx, int n, const double *y, int K, int gjr, doubl
         sl_ctx c2;
         if (sc == NULL) return sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher");
         sl_ctx_init(&c2); c2.interrupted = cx->interrupted; c2.host = cx->host;
-        for (s = 0; s < ns; s++) ms_phi_inv(K, gjr, 0.5, starts + (size_t) np * s, sc + (size_t) np * s);
-        st = ms_fit_b(&c2, n, y, K, gjr, ns, sc, h1, NULL, sc + (size_t) np * ns, &nllc, &codec, nthreads, 0.5);
+        for (s = 0; s < ns; s++) ms_phi_inv(K, gjr, MS_PERSISTENZ_MIN, starts + (size_t) np * s, sc + (size_t) np * s);
+        st = ms_fit_b(&c2, n, y, K, gjr, ns, sc, h1, NULL, sc + (size_t) np * ns, &nllc, &codec, nthreads, MS_PERSISTENZ_MIN);
         if (st == SL_EINTR) { free(sc); return sl_fail(cx, SL_EINTR, "%s", c2.msg); }
         /* ohne Ergebnis (kein Start mit endlicher Likelihood): Lösung ohne Untergrenze wie bisher */
         if (st == SL_OK && isfinite(nllc) && slc_all_finite(np, sc + (size_t) np * ns)) {
@@ -1426,7 +1552,7 @@ int sl_msgarch_estimate_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, d
     int st, ord[64], i, j, k, t;
     st = check_ms(cx, n, y, K, 2);
     if (st != SL_OK) return st;
-    if (K > 64) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");
+    if (K > MS_K_MAX_GRAD) return sl_fail(cx, SL_EARG, "MS-GARCH: höchstens 64 Regime");
     h1 = var_c(n, y);
     starts = (double *) malloc((SL_MSGARCH_MAXSTART + 1) * (size_t) np * sizeof(double));
     if (starts == NULL) return sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher");
@@ -1453,21 +1579,21 @@ int sl_msgarch_estimate_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, d
                 for (r = 0; r < 2; r++) {                /* Regime r geteilt in die Zustände 1 und 2, das andere Zustand 0 */
                     const int o = 1 - r, map[3] = {o, r, r};
                     const double pr = P2[r + 2 * r];
-                    for (i = 0; i < 3; i++) { o3[i] = o2[map[i]] * (i == 1 ? 0.7 : (i == 2 ? 1.4 : 1.0)); a3[i] = a2[map[i]]; b3[i] = b2[map[i]]; g3[i] = g2[map[i]]; }
+                    for (i = 0; i < 3; i++) { o3[i] = o2[map[i]] * (i == 1 ? MS_O3_FAKTOR_2 : (i == 2 ? MS_O3_FAKTOR_3 : 1.0)); a3[i] = a2[map[i]]; b3[i] = b2[map[i]]; g3[i] = g2[map[i]]; }
                     for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) {
                         double v;
                         if (i == 0) v = (j == 0) ? P2[o + 2 * o] : P2[o + 2 * r] / 2.0;
-                        else v = (j == 0) ? P2[r + 2 * o] : (j == i ? 0.9 * pr : 0.1 * pr);
+                        else v = (j == 0) ? P2[r + 2 * o] : (j == i ? MS_ZWILLING_BLEIBEN * pr : MS_ZWILLING_WECHSEL * pr);
                         P3[i + 3 * j] = v;
                     }
                     sl_msgarch_pack(3, gjr, o3, a3, b3, g3, P3, tb);
-                    ms_phi_inv(3, gjr, 0.5, tb, x3 + (size_t) np * r);
+                    ms_phi_inv(3, gjr, MS_PERSISTENZ_MIN, tb, x3 + (size_t) np * r);
                 }
                 if (slc_all_finite(2 * np, x3)) {
                     sl_ctx c3;
                     sl_ctx_init(&c3); c3.interrupted = cx->interrupted; c3.host = cx->host;
-                    st = ms_fit_b(&c3, n, y, 3, gjr, 2, x3, h1, NULL, xc, &nllx, &codex, nthreads, 0.5);
-                    if (st == SL_OK && isfinite(nllx) && slc_all_finite(np, xc) && nllx < nll - 1e-10 * fabs(nll)) {
+                    st = ms_fit_b(&c3, n, y, 3, gjr, 2, x3, h1, NULL, xc, &nllx, &codex, nthreads, MS_PERSISTENZ_MIN);
+                    if (st == SL_OK && isfinite(nllx) && slc_all_finite(np, xc) && nllx < nll - MS_BESSER_REL * fabs(nll)) {
                         ms_phi(3, gjr, 0.5, xc, theta, NULL);
                         nll = nllx; *code = codex;
                         for (i = 0; i < c3.n_warn; i++) sl_warn(cx, "%s", c3.warn[i]);
@@ -1497,12 +1623,12 @@ int sl_msgarch_estimate_mt(sl_ctx *cx, int n, const double *y, int K, int gjr, d
         filter_run(y, n, K, omega, alpha, beta, gamma, P, xi0, h1, h, pred, filt, lB, &ll);
         if (!isfinite(ll)) { st = sl_fail(cx, SL_ECONV, "Log-Likelihood nicht endlich (letzter Filterlauf)."); goto out; }
         for (t = 0; t < n; t++) {
-            double v = pred[t] * h[t];
-            for (k = 1; k < K; k++) v = v + pred[t + (size_t) n * k] * h[t + (size_t) n * k];
+            slc_sum v = pred[t] * h[t];
+            for (k = 1; k < K; k++) v += pred[t + (size_t) n * k] * h[t + (size_t) n * k];
             s2[t] = v;
         }
-        for (k = 0; k < K * K; k++) lA[k] = log(P[k]);
-        for (k = 0; k < K; k++) lp0[k] = log(xi0[k]);
+        for (k = 0; k < K * K; k++) lA[k] = sl_log(P[k]);
+        for (k = 0; k < K; k++) lp0[k] = sl_log(xi0[k]);
         st = sl_hmm_viterbi(cx, n, K, lB, lA, lp0, regimes);
         if (st != SL_OK) goto out;
     }

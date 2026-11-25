@@ -55,7 +55,8 @@ Datenende hinaus durch Fortsetzung am Datenanfang verlaengern (wie FI Calc,
 Option "loop"), so dass jeder Startzeitpunkt gemaess \code{step} eine
 Kohorte ergibt;
 \code{FALSE}: nur Kohorten, die vollstaendig in den Daten liegen.
-Nur \code{TRUE} oder \code{FALSE}.}
+Nur \code{TRUE} oder \code{FALSE}. Seit 1.7.0 ist eine Kohorte, die laenger als die Daten ist (sie liefe
+mehrfach durch dieselben Renditen), mit \code{wrap = TRUE} ein Fehler.}
 
 \item{cape}{Optional Name einer Spalte mit CAPE-Werten (fuer die Regel
 \code{"cape"} in \code{\link[=withdrawal_rule]{withdrawal_rule()}}); verwendet wird der Wert zu Beginn

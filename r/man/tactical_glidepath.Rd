@@ -25,8 +25,10 @@ Summe 1 normiert.}
 \code{"JJJJ-MM-TT"}; Standard \code{NULL} = erstes bzw. letztes Datum).
 Seit 1.6.4 keine Zahl.}
 
-\item{every}{Rhythmus der Stufen: \code{"year"} (Standard),
-\code{"quarter"} oder \code{"month"}.}
+\item{every}{Rhythmus der Stufen: \code{"year"} (Standard), \code{"quarter"} oder \code{"month"}.
+Seit 1.7.0 liegt eine Stufe am letzten Handelstag der Periode, wenn \code{data} Kursspalten der
+Anlagen hat (wie die Termine von \code{\link[=tactical_rotation]{tactical_rotation()}}); sonst an
+der letzten Zeile.}
 }
 \value{
 \code{SimLevWeights} (data.frame mit \code{date} und

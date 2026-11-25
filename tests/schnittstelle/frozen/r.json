@@ -1,6 +1,6 @@
 {
  "language": "R",
- "stand": "2026-11-12 – 1.6.6: Auswahlwert gerber_a1 für cov",
+ "stand": "2026-11-22 – 1.6.7: Fenster der rollierenden Renditen im Dashboard",
  "hinweis": "Erzeugt von tests/schnittstelle/run.py --freeze (mit Eintrag in CHANGES.md); nicht von Hand ändern.",
  "functions": {
   "asset_config": [
@@ -23,6 +23,8 @@
    {"name": "splice", "kind": "arg", "default": "\"inception\""},
    {"name": "fill", "kind": "arg", "default": "c(\"locf\", \"linear\", \"stine\", \"model\")", "match_arg": true},
    {"name": "rebase", "kind": "arg", "default": "NULL"},
+   {"name": "residuals", "kind": "arg", "default": "c(\"none\", \"resample\")", "match_arg": true},
+   {"name": "seed", "kind": "arg", "default": "NULL"},
    {"name": "...", "kind": "dots", "default": null}
   ],
   "backcast_fit": [
@@ -56,7 +58,7 @@
   "bootstrap": [
    {"name": "data", "kind": "arg", "default": null},
    {"name": "config", "kind": "arg", "default": null},
-   {"name": "method", "kind": "arg", "default": "\"raw\""},
+   {"name": "method", "kind": "arg", "default": "\"stationary\""},
    {"name": "n", "kind": "arg", "default": "1000"},
    {"name": "params", "kind": "arg", "default": "list()"},
    {"name": "ess", "kind": "arg", "default": "FALSE"},
@@ -77,7 +79,7 @@
    {"name": "regime_index", "kind": "arg", "default": "NULL"},
    {"name": "aux", "kind": "arg", "default": "NULL"},
    {"name": "aux_type", "kind": "arg", "default": "NULL"},
-   {"name": "cross", "kind": "arg", "default": "c(\"ratio\", \"joint\")", "match_arg": true},
+   {"name": "cross", "kind": "arg", "default": "c(\"joint\", \"ratio\")", "match_arg": true},
    {"name": "input", "kind": "arg", "default": "c(\"returns\", \"prices\")", "match_arg": true}
   ],
   "bootstrap_data": [
@@ -168,7 +170,8 @@
    {"name": "anchor", "kind": "arg", "default": "c(\"start\", \"end\")", "match_arg": true},
    {"name": "start", "kind": "arg", "default": "NULL"},
    {"name": "skip", "kind": "arg", "default": "FALSE"},
-   {"name": "fill_deficits", "kind": "arg", "default": "FALSE"}
+   {"name": "fill_deficits", "kind": "arg", "default": "FALSE"},
+   {"name": "drawdown", "kind": "arg", "default": "c(\"twr_index\", \"worth\")", "match_arg": true}
   ],
   "dependence_analysis": [
    {"name": "data", "kind": "arg", "default": null},
@@ -209,7 +212,8 @@
   ],
   "harvest_rule": [
    {"name": "day", "kind": "arg", "default": "\"12-15\""},
-   {"name": "loss_pot", "kind": "arg", "default": "TRUE"}
+   {"name": "loss_pot", "kind": "arg", "default": "TRUE"},
+   {"name": "cost_check", "kind": "arg", "default": "TRUE"}
   ],
   "income_rate": [
    {"name": "marginal_rate", "kind": "arg", "default": null},
@@ -656,7 +660,8 @@
    {"name": "x", "kind": "arg", "default": null},
    {"name": "metric", "kind": "arg", "default": "x$objective"},
    {"name": "radius", "kind": "arg", "default": "1L"},
-   {"name": "k", "kind": "arg", "default": "5L"}
+   {"name": "k", "kind": "arg", "default": "5L"},
+   {"name": "weighted", "kind": "arg", "default": "FALSE"}
   ],
   "param_range": [
    {"name": "lower", "kind": "arg", "default": null},
@@ -704,7 +709,8 @@
    {"name": "horizon", "kind": "arg", "default": "10"},
    {"name": "step", "kind": "arg", "default": "1"},
    {"name": "sim_args", "kind": "arg", "default": "list()"},
-   {"name": "cores", "kind": "arg", "default": "\"auto\""}
+   {"name": "cores", "kind": "arg", "default": "\"auto\""},
+   {"name": "cash_rate", "kind": "arg", "default": "0"}
   ],
   "portfolio_cpcv": [
    {"name": "x", "kind": "arg", "default": null},
@@ -918,16 +924,18 @@
    {"name": "fill", "kind": "arg", "default": "c(\"locf\", \"linear\", \"none\")", "match_arg": true},
    {"name": "max_gap", "kind": "arg", "default": "Inf"},
    {"name": "start", "kind": "arg", "default": "NULL"},
-   {"name": "end", "kind": "arg", "default": "NULL"}
+   {"name": "end", "kind": "arg", "default": "NULL"},
+   {"name": "roles", "kind": "arg", "default": "NULL"}
   ],
   "series_align_macro": [
    {"name": "data", "kind": "arg", "default": null},
    {"name": "macro", "kind": "arg", "default": null},
    {"name": "name", "kind": "arg", "default": "\"macro\""},
-   {"name": "lag", "kind": "arg", "default": "0"},
+   {"name": "lag", "kind": "arg", "default": "NULL"},
    {"name": "lag_unit", "kind": "arg", "default": "c(\"day\", \"month\")", "match_arg": true},
    {"name": "transform", "kind": "arg", "default": "c(\"level\", \"yoy\", \"mom\", \"diff\", \"yoy_diff\")", "match_arg": true},
-   {"name": "periods", "kind": "arg", "default": "NULL"}
+   {"name": "periods", "kind": "arg", "default": "NULL"},
+   {"name": "release", "kind": "arg", "default": "NULL"}
   ],
   "series_check": [
    {"name": "data", "kind": "arg", "default": null},
@@ -959,6 +967,10 @@
    {"name": "spread", "kind": "arg", "default": "0"},
    {"name": "start", "kind": "arg", "default": "100"}
   ],
+  "series_roles": [
+   {"name": "data", "kind": "arg", "default": null},
+   {"name": "roles", "kind": "arg", "default": "NULL"}
+  ],
   "series_shift_return": [
    {"name": "data", "kind": "arg", "default": null},
    {"name": "columns", "kind": "arg", "default": null},
@@ -984,7 +996,8 @@
    {"name": "dates", "kind": "arg", "default": "NULL"},
    {"name": "risk_free", "kind": "arg", "default": "0"},
    {"name": "rho_method", "kind": "arg", "default": "c(\"cor\", \"linear\")", "match_arg": true},
-   {"name": "expected_max", "kind": "arg", "default": "c(\"exact\", \"bailey\")", "match_arg": true}
+   {"name": "expected_max", "kind": "arg", "default": "c(\"exact\", \"bailey\")", "match_arg": true},
+   {"name": "var_sr", "kind": "arg", "default": "NULL"}
   ],
   "sharpe_haircut": [
    {"name": "x", "kind": "arg", "default": null},
@@ -1045,7 +1058,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "signal_crossover": [
    {"name": "x", "kind": "arg", "default": "NULL"},
@@ -1056,7 +1070,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "signal_drawdown": [
    {"name": "x", "kind": "arg", "default": "NULL"},
@@ -1066,7 +1081,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "signal_ema": [
    {"name": "x", "kind": "arg", "default": "NULL"},
@@ -1075,7 +1091,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "signal_momentum": [
    {"name": "x", "kind": "arg", "default": "NULL"},
@@ -1085,7 +1102,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "signal_sma": [
    {"name": "x", "kind": "arg", "default": "NULL"},
@@ -1094,7 +1112,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "signal_state": [
    {"name": "signal", "kind": "arg", "default": null},
@@ -1108,7 +1127,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "signal_volatility": [
    {"name": "x", "kind": "arg", "default": "NULL"},
@@ -1119,7 +1139,8 @@
    {"name": "lag", "kind": "arg", "default": "0"},
    {"name": "trading", "kind": "arg", "default": "NULL"},
    {"name": "data", "kind": "arg", "default": "NULL"},
-   {"name": "column", "kind": "arg", "default": "NULL"}
+   {"name": "column", "kind": "arg", "default": "NULL"},
+   {"name": "lag_column", "kind": "arg", "default": "NULL"}
   ],
   "sim_costs": [
    {"name": "order_fee", "kind": "arg", "default": "NULL"},
@@ -1141,7 +1162,8 @@
    {"name": "risk_free", "kind": "arg", "default": "0"},
    {"name": "fractions", "kind": "arg", "default": "TRUE"},
    {"name": "liquidate", "kind": "arg", "default": "FALSE"},
-   {"name": "details", "kind": "arg", "default": "FALSE"}
+   {"name": "details", "kind": "arg", "default": "FALSE"},
+   {"name": "cash_rate", "kind": "arg", "default": "0"}
   ],
   "split_rule": [
    {"name": "thresh", "kind": "arg", "default": null}
@@ -1246,7 +1268,8 @@
    {"name": "risk_floor", "kind": "arg", "default": "NULL"},
    {"name": "reference", "kind": "arg", "default": "c(\"fixed\", \"median\")", "match_arg": true},
    {"name": "cushion", "kind": "arg", "default": "NULL"},
-   {"name": "cushion_window", "kind": "arg", "default": "252L"}
+   {"name": "cushion_window", "kind": "arg", "default": "252L"},
+   {"name": "scope", "kind": "arg", "default": "c(\"risky\", \"portfolio\")", "match_arg": true}
   ],
   "tail_covar": [
    {"name": "data", "kind": "arg", "default": null},
@@ -1254,7 +1277,10 @@
    {"name": "assets", "kind": "arg", "default": null},
    {"name": "state", "kind": "arg", "default": "NULL"},
    {"name": "q", "kind": "arg", "default": "0.05"},
-   {"name": "frequency", "kind": "arg", "default": "c(\"week\", \"day\", \"month\")", "match_arg": true}
+   {"name": "frequency", "kind": "arg", "default": "c(\"week\", \"day\", \"month\")", "match_arg": true},
+   {"name": "B", "kind": "arg", "default": "0L"},
+   {"name": "block", "kind": "arg", "default": "NULL"},
+   {"name": "seed", "kind": "arg", "default": "NULL"}
   ],
   "tail_dependence": [
    {"name": "x", "kind": "arg", "default": null},
@@ -1424,6 +1450,14 @@
   ]
  },
  "methods": {
+  "$.SimLevResult": [
+   {"name": "x", "kind": "arg", "default": null},
+   {"name": "name", "kind": "arg", "default": null}
+  ],
+  "[.SimLevRoles": [
+   {"name": "x", "kind": "arg", "default": null},
+   {"name": "...", "kind": "dots", "default": null}
+  ],
   "[.SimLevWrapperNav": [
    {"name": "x", "kind": "arg", "default": null},
    {"name": "...", "kind": "dots", "default": null}
@@ -1498,6 +1532,7 @@
    {"name": "panels", "kind": "arg", "default": "c(\"performance\", \"drawdown\", \"distribution\", \"rolling\", \"monthly\", \"stats\")"},
    {"name": "compare", "kind": "arg", "default": "NULL"},
    {"name": "colors", "kind": "arg", "default": "NULL"},
+   {"name": "rolling_window", "kind": "arg", "default": "1"},
    {"name": "...", "kind": "dots", "default": null}
   ],
   "plot.SimLevSensitivity": [

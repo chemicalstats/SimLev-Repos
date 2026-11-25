@@ -5,8 +5,8 @@
  * Kalenderauffuellung (slc_cal_index, slc_cal_fill_real; simlev/_sim_phases.py), Momentum-Scores (slc_mom_score;
  * simlev/tactical.py), Pfadaufbau im Bootstrap (slc_boot_path; simlev/bootstrap.py; seit 1.6.3 slc_boot_path_src aus
  * der Quelle ohne Zeilenkopie), qt/pt auf mehreren Threads
- * (slc_qt_mt, slc_pt_mt; simlev/_lib.py), t-Copula (slc_tcop_fit, slc_tcop_nu; simlev/dependence.py,
- * simlev/scenarios.py) und Brent fmin als Frage/Antwort (slc_fmin_*; simlev/_r/stats_optim.py).
+ * (slc_qt_mt, slc_pt_mt; simlev/_lib.py) und Brent fmin als Frage/Antwort (slc_fmin_*; simlev/_r/stats_optim.py); die
+ * t-Copula rechnen seit 1.6.7 slc_cop_fit (_ext_slc_cop.cpp) und slc_scen_cop_fit (_ext_slc_dep.cpp).
  * Matrizen kommen als C-Felder (Spalten, Zeilen) = spaltenweise (Zeilen x Spalten). Die Python-Seite prueft die
  * Eingaben und baut die Ergebnisobjekte.
  */
@@ -134,28 +134,30 @@ static PyObject *slc_mom_score(PyObject *self, PyObject *args)
 }
 
 /* slc_boot_path(ret (n_out, k) zeilenweise, idx int64 (n_out), aux (na, n_aux)|None, aux_ratio|None, aux_start|None,
- *               level int32 (na)|None, letf float64 (nL, 10), start, P (k+nL+na, n_out+1), lv (na, n_out+1)|None)
+ *               level int32 (na)|None, letf float64 (nL, 10), tage float64 (Kalendertage je Quellzeile)|None (seit
+ *               1.6.7), start, P (k+nL+na, n_out+1), lv (na, n_out+1)|None)
  * -> True (gueltig) / False */
 static PyObject *slc_boot_path(PyObject *self, PyObject *args)
 {
-    PyObject *ret, *idx, *aux, *ar, *as, *lev, *letf, *P, *lv;
+    PyObject *ret, *idx, *aux, *ar, *as, *lev, *letf, *tg, *P, *lv;
     double start;
     Py_ssize_t n_out, k, na = 0, n_aux = 0, nL;
-    Py_buffer br, bi, ba, bar, bas, blev, bl, bP, blv;
+    Py_buffer br, bi, ba, bar, bas, blev, bl, btg, bP, blv;
     sl_letf *L = NULL;
     sl_ctx cx;
     int st, l;
     (void) self;
-    if (!PyArg_ParseTuple(args, "nnOOOOOOOdOO", &n_out, &k, &ret, &idx, &aux, &ar, &as, &lev, &letf, &start, &P, &lv))
+    if (!PyArg_ParseTuple(args, "nnOOOOOOOOdOO", &n_out, &k, &ret, &idx, &aux, &ar, &as, &lev, &letf, &tg, &start, &P, &lv))
         return NULL;
     memset(&br, 0, sizeof br); memset(&bi, 0, sizeof bi); memset(&ba, 0, sizeof ba); memset(&bar, 0, sizeof bar);
     memset(&bas, 0, sizeof bas); memset(&blev, 0, sizeof blev); memset(&bl, 0, sizeof bl); memset(&bP, 0, sizeof bP);
-    memset(&blv, 0, sizeof blv);
-#define FAIL_REL() do { rel(&br); rel(&bi); rel(&ba); rel(&bar); rel(&bas); rel(&blev); rel(&bl); rel(&bP); rel(&blv); } while (0)
+    memset(&blv, 0, sizeof blv); memset(&btg, 0, sizeof btg);
+#define FAIL_REL() do { rel(&br); rel(&bi); rel(&ba); rel(&bar); rel(&bas); rel(&blev); rel(&bl); rel(&bP); rel(&blv); rel(&btg); } while (0)
     if (buf(ret, &br, 0, 8, "d", "ret", 0) < 0 || buf(idx, &bi, 0, 8, "qlL", "idx (int64)", 0) < 0 ||
         buf(aux, &ba, 0, 8, "d", "aux", 1) < 0 || buf(ar, &bar, 0, 8, "d", "aux_ratio", 1) < 0 ||
         buf(as, &bas, 0, 8, "d", "aux_start", 1) < 0 || buf(lev, &blev, 0, 4, "il", "level (int32)", 1) < 0 ||
-        buf(letf, &bl, 0, 8, "d", "letf", 0) < 0 || buf(P, &bP, 1, 8, "d", "P", 0) < 0 ||
+        buf(letf, &bl, 0, 8, "d", "letf", 0) < 0 || buf(tg, &btg, 0, 8, "d", "tage", 1) < 0 ||
+        buf(P, &bP, 1, 8, "d", "P", 0) < 0 ||
         buf(lv, &blv, 1, 8, "d", "lv", 1) < 0) { FAIL_REL(); return NULL; }
     nL = (Py_ssize_t) (N(bl) / 10);
     if (ba.obj) { na = (Py_ssize_t) N(blev); n_aux = na > 0 ? (Py_ssize_t) (N(ba) / na) : 0; }
@@ -184,6 +186,7 @@ static PyObject *slc_boot_path(PyObject *self, PyObject *args)
     st = sl_boot_path(&cx, n_out, (int) k, rt, (const int64_t *) bi.buf, n_aux, (int) na,
                       ba.obj ? (const double *) ba.buf : NULL, bar.obj ? (const double *) bar.buf : NULL,
                       bas.obj ? (const double *) bas.buf : NULL, blev.obj ? (const int *) blev.buf : NULL, (int) nL, L,
+                      btg.obj ? (int64_t) N(btg) : 0, btg.obj ? (const double *) btg.buf : NULL,
                       start, (double *) bP.buf, blv.obj ? (double *) blv.buf : NULL);
     PyMem_Free(L);
     PyMem_Free(rt);
@@ -195,28 +198,29 @@ static PyObject *slc_boot_path(PyObject *self, PyObject *args)
 
 /* slc_boot_path_src (seit 1.6.3, sl_boot_path_src): wie slc_boot_path, statt (n_out, k, ret) die Quellrenditen src
  * (n_src x k, zeilenweise wie aus numpy, ohne Umordnung) und idx (n_out Zeilen, 1-basiert) fuer Renditen und
- * Zusatzreihen: (n_src, k, src, idx, aux, aux_ratio, aux_start, level, letf, start, P, lv) -> True / False;
+ * Zusatzreihen: (n_src, k, src, idx, aux, aux_ratio, aux_start, level, letf, tage, start, P, lv) -> True / False;
  * Bit fuer Bit wie slc_boot_path(n_out, k, src[idx - 1, :], idx, ...) */
 static PyObject *slc_boot_path_src(PyObject *self, PyObject *args)
 {
-    PyObject *src, *idx, *aux, *ar, *as, *lev, *letf, *P, *lv;
+    PyObject *src, *idx, *aux, *ar, *as, *lev, *letf, *tg, *P, *lv;
     double start;
     Py_ssize_t n_src, k, n_out, na = 0, n_aux = 0, nL;
-    Py_buffer br, bi, ba, bar, bas, blev, bl, bP, blv;
+    Py_buffer br, bi, ba, bar, bas, blev, bl, btg, bP, blv;
     sl_letf *L = NULL;
     sl_ctx cx;
     int st, l;
     (void) self;
-    if (!PyArg_ParseTuple(args, "nnOOOOOOOdOO", &n_src, &k, &src, &idx, &aux, &ar, &as, &lev, &letf, &start, &P, &lv))
+    if (!PyArg_ParseTuple(args, "nnOOOOOOOOdOO", &n_src, &k, &src, &idx, &aux, &ar, &as, &lev, &letf, &tg, &start, &P, &lv))
         return NULL;
     memset(&br, 0, sizeof br); memset(&bi, 0, sizeof bi); memset(&ba, 0, sizeof ba); memset(&bar, 0, sizeof bar);
     memset(&bas, 0, sizeof bas); memset(&blev, 0, sizeof blev); memset(&bl, 0, sizeof bl); memset(&bP, 0, sizeof bP);
-    memset(&blv, 0, sizeof blv);
-#define FAIL_REL() do { rel(&br); rel(&bi); rel(&ba); rel(&bar); rel(&bas); rel(&blev); rel(&bl); rel(&bP); rel(&blv); } while (0)
+    memset(&blv, 0, sizeof blv); memset(&btg, 0, sizeof btg);
+#define FAIL_REL() do { rel(&br); rel(&bi); rel(&ba); rel(&bar); rel(&bas); rel(&blev); rel(&bl); rel(&bP); rel(&blv); rel(&btg); } while (0)
     if (buf(src, &br, 0, 8, "d", "src", 0) < 0 || buf(idx, &bi, 0, 8, "qlL", "idx (int64)", 0) < 0 ||
         buf(aux, &ba, 0, 8, "d", "aux", 1) < 0 || buf(ar, &bar, 0, 8, "d", "aux_ratio", 1) < 0 ||
         buf(as, &bas, 0, 8, "d", "aux_start", 1) < 0 || buf(lev, &blev, 0, 4, "il", "level (int32)", 1) < 0 ||
-        buf(letf, &bl, 0, 8, "d", "letf", 0) < 0 || buf(P, &bP, 1, 8, "d", "P", 0) < 0 ||
+        buf(letf, &bl, 0, 8, "d", "letf", 0) < 0 || buf(tg, &btg, 0, 8, "d", "tage", 1) < 0 ||
+        buf(P, &bP, 1, 8, "d", "P", 0) < 0 ||
         buf(lv, &blv, 1, 8, "d", "lv", 1) < 0) { FAIL_REL(); return NULL; }
     n_out = (Py_ssize_t) N(bi);
     nL = (Py_ssize_t) (N(bl) / 10);
@@ -241,7 +245,8 @@ static PyObject *slc_boot_path_src(PyObject *self, PyObject *args)
     st = sl_boot_path_src(&cx, n_out, (int) k, (const double *) br.buf, n_src, k, 1, (const int64_t *) bi.buf, n_aux,
                           (int) na, ba.obj ? (const double *) ba.buf : NULL, bar.obj ? (const double *) bar.buf : NULL,
                           bas.obj ? (const double *) bas.buf : NULL, blev.obj ? (const int *) blev.buf : NULL, (int) nL,
-                          L, start, (double *) bP.buf, blv.obj ? (double *) blv.buf : NULL);
+                          L, btg.obj ? (int64_t) N(btg) : 0, btg.obj ? (const double *) btg.buf : NULL, start,
+                          (double *) bP.buf, blv.obj ? (double *) blv.buf : NULL);
     PyMem_Free(L);
     FAIL_REL();
 #undef FAIL_REL
@@ -307,54 +312,6 @@ static PyObject *slc_par_plan(PyObject *self, PyObject *args)
     return Py_BuildValue("(ii)", c, th);
 }
 
-/* slc_tcop_fit(u, v, nthreads) -> (th, nu, obj) oder None (der Host rechnet wie bisher) */
-static PyObject *slc_tcop_fit(PyObject *self, PyObject *args)
-{
-    PyObject *u, *v;
-    int nt, st, flag = 0;
-    double best[3];
-    Py_buffer bu, bv;
-    sl_ctx cx;
-    (void) self;
-    if (!PyArg_ParseTuple(args, "OOi", &u, &v, &nt)) return NULL;
-    if (buf(u, &bu, 0, 8, "d", "u (float64)", 0) < 0) return NULL;
-    if (buf(v, &bv, 0, 8, "d", "v (float64)", 0) < 0) { rel(&bu); return NULL; }
-    if (N(bu) != N(bv) || N(bu) < 1) { rel(&bu); rel(&bv); Py_RETURN_NONE; }
-    ctx_init(&cx);
-    cx.interrupted = py_interrupted_nogil;   /* seit 1.6.5: Strg-C schon während der Schätzung */
-    Py_BEGIN_ALLOW_THREADS
-    st = sl_tcop_fit(&cx, N(bu), (const double *) bu.buf, (const double *) bv.buf, nt, best, &flag);
-    Py_END_ALLOW_THREADS
-    rel(&bu); rel(&bv);
-    if (st == SL_EINTR) { if (!PyErr_Occurred()) PyErr_SetNone(PyExc_KeyboardInterrupt); return NULL; }
-    if (st != SL_OK || flag) Py_RETURN_NONE;
-    return Py_BuildValue("(ddd)", best[0], best[1], best[2]);
-}
-
-/* slc_tcop_nu(U (k, Tn), Ri (k, k), ldR, lower, upper, tol, nthreads) -> nu oder None */
-static PyObject *slc_tcop_nu(PyObject *self, PyObject *args)
-{
-    PyObject *U, *Ri;
-    double ldR, lo, hi, tol, nu = 0;
-    int k, nt, st, flag = 0;
-    Py_buffer bU, bR;
-    sl_ctx cx;
-    (void) self;
-    if (!PyArg_ParseTuple(args, "OOiddddi", &U, &Ri, &k, &ldR, &lo, &hi, &tol, &nt)) return NULL;
-    if (buf(U, &bU, 0, 8, "d", "U (float64)", 0) < 0) return NULL;
-    if (buf(Ri, &bR, 0, 8, "d", "Ri (float64)", 0) < 0) { rel(&bU); return NULL; }
-    if (k < 1 || N(bR) != (int64_t) k * k || N(bU) % k != 0) { rel(&bU); rel(&bR); Py_RETURN_NONE; }
-    ctx_init(&cx);
-    cx.interrupted = py_interrupted_nogil;   /* seit 1.6.5: Strg-C schon während der Schätzung */
-    Py_BEGIN_ALLOW_THREADS
-    st = sl_tcop_nu(&cx, N(bU) / k, k, (const double *) bU.buf, (const double *) bR.buf, ldR, lo, hi, tol, nt, &nu, &flag);
-    Py_END_ALLOW_THREADS
-    rel(&bU); rel(&bR);
-    if (st == SL_EINTR) { if (!PyErr_Occurred()) PyErr_SetNone(PyExc_KeyboardInterrupt); return NULL; }
-    if (st != SL_OK || flag) Py_RETURN_NONE;
-    return PyFloat_FromDouble(nu);
-}
-
 /* Brent fmin: slc_fmin_init(ws, ax, bx, tol); slc_fmin_ask(ws) -> (need, x); slc_fmin_tell(ws, f) */
 static double *ws_of(PyObject *o, Py_buffer *b)
 {
@@ -413,8 +370,6 @@ PyMethodDef simlev_ext_slc_prep_methods[] = {
     {"slc_mem_self", slc_mem_self, METH_NOARGS, "slc_mem_self(): Arbeitsspeicher des eigenen Prozesses in Bytes (-1 unbekannt)"},
     {"slc_par_probe", slc_par_probe, METH_VARARGS, "slc_par_probe(sys, self_bytes): Messzeit vor dem Plan in Sekunden"},
     {"slc_par_plan", slc_par_plan, METH_VARARGS, "slc_par_plan(sys, nprocs, max_runs, env, n, unit_s, unit_bytes, mem, self_bytes, running) -> (Laeufe, Threads)"},
-    {"slc_tcop_fit", slc_tcop_fit, METH_VARARGS, "slc_tcop_fit(u, v, nthreads) -> (th, nu, obj) oder None"},
-    {"slc_tcop_nu", slc_tcop_nu, METH_VARARGS, "slc_tcop_nu(U, Ri, k, ldR, lower, upper, tol, nthreads) -> nu oder None"},
     {"slc_fmin_init", slc_fmin_init, METH_VARARGS, "slc_fmin_init(ws, ax, bx, tol)"},
     {"slc_fmin_ask", slc_fmin_ask, METH_VARARGS, "slc_fmin_ask(ws) -> (1, x) oder (0, Ergebnis)"},
     {"slc_fmin_tell", slc_fmin_tell, METH_VARARGS, "slc_fmin_tell(ws, f)"},

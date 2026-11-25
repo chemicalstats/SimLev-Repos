@@ -12,7 +12,7 @@ Die neue `plot()` Funktion erstellt umfassende Dashboard-Style Visualisierungen 
 4. **Rolling** - Rollierendes 30-Tage Returns (annualisiert)
 5. **Monthly** - Heatmap der monatlichen Returns
 6. **Stats** - Übersicht aller wichtigen Kennzahlen
-7. **Correlation** - Korrelationsmatrix der Assets (wenn verfügbar)
+7. **Correlation** - rollierende Korrelation mit dem Vergleichsergebnis (nur mit `compare`; ohne `compare` entfällt das Feld)
 8. **Comparison** - Vergleich zweier Strategien
 
 ## Verwendung
@@ -71,7 +71,7 @@ Verfügbare Panel-Namen:
 - `"rolling"` - Rolling Returns
 - `"monthly"` - Monatliche Heatmap
 - `"stats"` - Statistik-Tabelle
-- `"correlation"` - Asset-Korrelation
+- `"correlation"` - rollierende Korrelation mit dem Vergleichsergebnis (nur mit `compare`)
 - `"comparison"` - Strategie-Vergleich
 
 ---
@@ -425,12 +425,12 @@ results <- lapply(start_values, function(sv) {
   simulation(data, strategy, start_value = sv)
 })
 
-# Vergleichen
-par(mfrow = c(1, 3))
+# Vergleichen: das Dashboard belegt eine ganze Seite, daher je Ergebnis eine Datei
+# (par(mfrow) teilt das Dashboard nicht auf)
 for (i in seq_along(results)) {
+  pdf(sprintf("dashboard_start_%d.pdf", start_values[i]), width = 14, height = 10)
   plot(results[[i]], style = "compact")
-  title(sprintf("Start: $%s", format(start_values[i], big.mark = ",")), 
-        outer = TRUE, line = -2)
+  dev.off()
 }
 ```
 

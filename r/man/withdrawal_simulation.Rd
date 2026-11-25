@@ -174,11 +174,12 @@ mit Endwert > 1e-12 x Depotwert (Stueckreste ohne Wert zaehlen nicht).}
 \item{base_rate}{Basiszins fuer die Vorabpauschale in Prozent (Standard
 3.20 fuer 2026; negative Werte zaehlen als 0): Skalar oder Matrix
 (Perioden x Pfade, gleiche Dimension wie die Renditen vor einer Kuerzung
-mit \code{years}), massgeblich ist der Wert der letzten Periode jedes
+mit \code{years}), massgeblich ist der Wert der ersten Periode jedes
 Planjahres. Enthaelt \code{x} eine Basiszins-Reihe (Argument
 \code{base_rate} in \code{\link[=withdrawal_cohorts]{withdrawal_cohorts()}}), wird diese verwendet.
 Seit 1.6.4 ohne NA (auch in einer Reihe aus withdrawal_cohorts()); Jahre ohne Basiszins als 0
-angeben.}
+angeben.
+Seit 1.7.0 wie simulation() und § 18 Abs. 4 InvStG der Wert vom Jahresanfang (bis 1.6.6 der letzten Periode).}
 
 \item{vorabpauschale}{Logisch: Vorabpauschale beruecksichtigen (Standard
 \code{TRUE}; nur mit \code{tax = tax_profile()} wirksam). Nicht angegeben
@@ -282,7 +283,10 @@ Mittel, Minimum, Rueckgang und Sicherheitsaequivalent nur ueber volle
 Planjahre (ein unvollstaendiges letztes Planjahr zaehlt nur in
 \code{total_spending}; ohne volles Jahr \code{NA}),
 \code{taxes} (Summe der Steuern, real) und \code{pwr} (Perfect
-Withdrawal Rate in Prozent); bei Kohorten zusaetzlich \code{start}
+Withdrawal Rate in Prozent; wie die Zeile SWR der Ausgabe fuer jaehrliche
+Entnahme zu Jahresbeginn, unabhaengig von \code{timing} und
+\code{frequency}; die Ausgabe nennt das dann mit dem Zusatz "(jaehrlich,
+Jahresbeginn)"); bei Kohorten zusaetzlich \code{start}
 (Startdatum), mit \code{horizon} zusaetzlich \code{horizon} (Jahre) und
 \code{success_full}.}
 \item{\code{spending}}{Matrix Planjahre x Pfade: realer Konsum
@@ -343,10 +347,24 @@ solchen Jahr vollstaendig verkauft und faellt die Entnahme dabei kleiner
 aus (Steuern und Kosten aus dem Erloes bezahlt, bei unterjaehrigen
 Perioden auch Kursverluste im Jahr), ist das kein Fehlschlag, sofern der
 Jahresbetrag das Depot zu Jahresbeginn nicht uebersteigt (sonst, z. B. bei
-\code{hebeler} durch die Glaettung, bleibt es ein Fehlschlag). Bei allen
+\code{hebeler} mit einer Untergrenze \code{min_real}, bleibt es ein Fehlschlag). Bei allen
 anderen Regeln zaehlt jede nicht voll bezahlte Entnahme als Fehlschlag. Alle "realen" Groessen sind
 durch die aufgelaufene Inflation geteilt, also in Kaufkraft des
 Startzeitpunkts.
+
+Seit 1.7.0: Die Regel \code{hebeler} entnimmt im letzten Planjahr hoechstens das Depot zu
+Jahresbeginn (die Annuitaet verzehrt es dort ganz; die geglaettete Vorjahresentnahme lag bis 1.6.6
+oft darueber, und der Pfad galt als gescheitert). Das Sicherheitsaequivalent \code{ce_spending}
+rechnet Jahre ohne Konsum mit der Untergrenze 1e-9 x \code{start_value}; fuer gescheiterte Pfade
+hinge es nur an dieser Untergrenze und ist darum \code{NA} (mit Hinweis; bis 1.6.6 eine
+bedeutungslose Kleinstzahl). Mit Steuern ist \code{terminal_real} das Depot vor der Steuer auf
+stille Reserven. Mit \code{timing = "end"} wird der zu Periodenbeginn festgelegte Betrag am
+Periodenende gezahlt; real (in Startkaufkraft) ist er um die Inflation der Periode kleiner
+(Jahresperioden, 2 \% Inflation: 39 216 statt 40 000). \code{sale_cost} wirkt auch ohne Steuer. Ohne
+Inflation (\code{inflation = 0}, der Standard, oder eine Reihe mit lauter Faktoren 1) sind alle
+Betraege nominal: Ausgabe und Grafik nennen sie dann nominal ("nominal (inflation = 0)"), es
+erscheint ein Hinweis, und das Ergebnis traegt \code{nominal = TRUE}. Rundungsreste eines verzehrten
+Depots (hoechstens 1e-12 x \code{start_value}) stehen als 0 im Endvermoegen.
 
 Besteuerung (\code{tax = tax_profile()}): vereinfachtes Modell eines
 einzelnen thesaurierenden Fondsbestands nach heutiger Rechtslage

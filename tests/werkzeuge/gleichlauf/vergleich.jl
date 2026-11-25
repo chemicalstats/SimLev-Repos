@@ -1,12 +1,12 @@
 # Julia gegen R: alle Fälle von Bereichsdateien nachrechnen (Gleichlauf; bis 1.4.0 compare_reference.jl und
 # compare_golden.jl).
 #
-# Aufruf:  julia --project=julia tests/werkzeuge/gleichlauf/vergleich.jl [--protokoll P] <datei.jsonl.gz | ordner> ...
-#                [-k muster] [-v] [--lax]
+# Aufruf:  julia --project=julia tests/werkzeuge/gleichlauf/vergleich.jl [--erwartet TSV] [--protokoll P]
+#                <datei.jsonl.gz | ordner> ... [-k muster] [-v] [--lax]   (--lax ohne Wirkung: fehlend = fehlend immer)
 #
 # Ohne Pfad der Katalog tests/<gruppe>/faelle. Vergleich wie die Tests (tests/lib/faelle.jl, mit der Toleranzstufe aus
-# tests/lib/toleranz.tsv seit 1.6.4), strikt NA ≠ NaN (--lax:
-# NA = NaN bei Engine-Fällen). Ausgabe je Modul "<modul> <ok>/<n> bitgleich" und "Gesamt: <ok>/<n>"; Ende 1 bei
+# tests/lib/toleranz.tsv seit 1.6.4), fehlende Werte als
+# ein Zustand (beide fehlend = gleich). Ausgabe je Modul "<modul> <ok>/<n> bitgleich" und "Gesamt: <ok>/<n>"; Ende 1 bei
 # einer Abweichung. Die Fälle werden einzeln gelesen und geprüft (seit 1.6.3; bis 1.6.2 alle einer Datei zugleich).
 #
 # --protokoll P (seit 1.6.3) gilt für den folgenden Pfad: dessen Ausgabe (FAIL-Zeilen, Modulzeilen, "Gesamt: <ok>/<n>")
@@ -14,12 +14,64 @@
 # "Datei <pfad>: <ok>/<n> (<s> s)" bzw. "Datei <pfad>: FEHLER (…)". So prüft ein Prozess mehrere Dateien (die
 # Übersetzung gemeinsamer Teile fällt nur einmal an; tests/werkzeuge/gleichlauf/run.py). Ende 1, wenn eine dieser Dateien
 # abweicht oder keinen Fall hat, oder wenn die Dateien ohne Protokoll zusammen abweichen.
+#
+# --erwartet TSV (seit 1.6.7; tests/werkzeuge/gleichlauf/erwartet.tsv, Format dort): erwartete Abweichungen gegen R je
+# Familie mit Begründung, wie vergleich.py (Zeilen für jl): ein abweichender Fall, den eine Zeile trifft, wird mit deren
+# Regeln noch einmal verglichen; ist er dann gleich, zählt er als erwartet ("ERWARTET <fall>: <regel>" mit der ersten
+# Abweichung, Modulzeile "<ok>/<n> bitgleich, <e> erwartet") und weicht nicht ab.
 using SimLev
 include(joinpath(@__DIR__, "..", "..", "lib", "faelle.jl"))
 
+const ERWARTET = Tuple{Regex,Regex,Float64,String,Bool}[]   # Fall, Pfad, Toleranz, Regel, ganzer Fall
+const KLASSEN = ("stellen", "fehlwert", "diskret")
+
+"erwartet.tsv lesen: Zeilen für `sprache` als (Fall-Muster, Pfad-Muster, Toleranz, Regel, ganzer Fall)."
+function lies_erwartet(path, sprache)
+    out = Tuple{Regex,Regex,Float64,String,Bool}[]; kopf = true
+    for (nr, ln) in enumerate(eachline(path))
+        (isempty(strip(ln)) || startswith(ln, "#")) && continue
+        f = split(ln, '\t')
+        if kopf
+            f == ["fall", "pfad", "sprachen", "klasse", "max_rel", "regel", "begruendung"] ||
+                error("$path: Kopfzeile fall, pfad, sprachen, klasse, max_rel, regel, begruendung erwartet")
+            kopf = false; continue
+        end
+        (length(f) == 7 && f[4] in KLASSEN && !isempty(f[6]) && !isempty(f[7])) ||
+            error("$path, Zeile $nr: sieben Spalten, Klasse aus $(KLASSEN), Regel und Begründung erwartet")
+        spr = split(f[3], ',')
+        all(x -> x in ("py", "jl"), spr) || error("$path, Zeile $nr: sprachen py, jl oder py,jl")
+        if f[4] == "stellen"
+            tol = isempty(f[5]) ? 1e-12 : parse(Float64, f[5])
+            0 < tol < 1e-6 || error("$path, Zeile $nr: max_rel $(f[5]) außerhalb (0, 1e-6)")
+        else
+            isempty(f[5]) || error("$path, Zeile $nr: max_rel nur für die Klasse stellen")
+            tol = f[4] == "fehlwert" ? FEHLWERT : Inf
+        end
+        sprache in spr && push!(out, (_muster(f[1]), _muster(f[2]), tol, String(f[6]), f[2] == "*" && f[4] == "diskret"))
+    end
+    out
+end
+
+"Regel(n) der Zeilen, unter denen der abweichende Fall gleich ist, sonst nothing."
+function erwartet_regel(c, store, key, strict)
+    zeilen = [z for z in ERWARTET if occursin(z[1], key)]
+    isempty(zeilen) && return nothing
+    ganz = [z for z in zeilen if z[5]]   # Klasse diskret mit Pfad *: der ganze Fall (auch Fehler gegen Ergebnis)
+    isempty(ganz) || return join(sort(unique([z[4] for z in ganz])), ", ")
+    append!(ZUSATZ, [(z[1], z[2], z[3]) for z in zeilen])
+    errs = try
+        pruefe_fall(c, store; strict_na = strict)
+    catch
+        ["Werkzeugfehler"]
+    finally
+        empty!(ZUSATZ)
+    end
+    isempty(errs) ? join(sort(unique([z[4] for z in zeilen])), ", ") : nothing
+end
+
 "Fälle der Datei f prüfen, Ausgabe nach io; (ok, n)."
 function pruefe_datei(io, f, k, verbose, strict)
-    stat = Dict{String,Vector{Int}}(); order = String[]
+    stat = Dict{String,Vector{Int}}(); order = String[]   # je Modul: bitgleich, Fälle, erwartet
     zeit = Dict{String,Vector{Float64}}()
     zf = get(ENV, "SIMLEV_ZEITEN", "")   # seit 1.6.5: Laufzeit je Fall, Zeilen „jl<TAB>Kennung<TAB>Sekunden“
     zh = isempty(zf) ? nothing : open(zf, "a")
@@ -27,7 +79,7 @@ function pruefe_datei(io, f, k, verbose, strict)
         key = kennung(c)
         k !== nothing && !occursin(k, key) && return
         m = split(key, "/")[1]
-        haskey(stat, m) || (stat[m] = [0, 0]; push!(order, m); zeit[m] = Float64[])
+        haskey(stat, m) || (stat[m] = [0, 0, 0]; push!(order, m); zeit[m] = Float64[])
         t0 = time()
         errs = try
             pruefe_fall(c, store; strict_na = strict)
@@ -38,8 +90,13 @@ function pruefe_datei(io, f, k, verbose, strict)
         push!(zeit[m], dt)
         zh === nothing || println(zh, "jl\t", key, "\t", round(dt; digits = 6))
         stat[m][2] += 1
+        regel = !isempty(errs) && !isempty(ERWARTET) ? erwartet_regel(c, store, key, strict) : nothing
         if isempty(errs)
             stat[m][1] += 1
+        elseif regel !== nothing
+            stat[m][3] += 1
+            println(io, "ERWARTET $key: $regel")
+            println(io, "    ", first(replace(errs[1], "\n" => "\n    "), 600))
         else
             println(io, "FAIL $key")
             for e in (verbose ? errs : errs[1:min(end, 4)])
@@ -50,8 +107,8 @@ function pruefe_datei(io, f, k, verbose, strict)
     zh === nothing || close(zh)
     ok = n = 0
     for m in order
-        println(io, rpad(m, 16), " $(stat[m][1])/$(stat[m][2]) bitgleich")
-        ok += stat[m][1]; n += stat[m][2]
+        println(io, rpad(m, 16), " $(stat[m][1])/$(stat[m][2]) bitgleich", stat[m][3] > 0 ? ", $(stat[m][3]) erwartet" : "")
+        ok += stat[m][1] + stat[m][3]; n += stat[m][2]
     end
     for m in order   # seit 1.6.5: Laufzeit je Modul
         ts = sort(zeit[m])
@@ -71,6 +128,7 @@ function main(args)
         elseif a == "-v"; verbose = true
         elseif a == "--lax"; strict = false
         elseif a == "--protokoll"; prot = args[i + 1]; i += 1
+        elseif a == "--erwartet"; append!(ERWARTET, lies_erwartet(args[i + 1], "jl")); i += 1
         else push!(paths, (a, prot)); prot = nothing end
         i += 1
     end

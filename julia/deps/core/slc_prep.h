@@ -5,9 +5,9 @@
  *             Threads (slc_special.cpp, eigener Abschnitt) und die Profil-Likelihood der t-Copula
  *             (slc_tcop.cpp). Eingabeprüfung, Meldungen und Ergebnisobjekte bleiben in den Sprachen.
  * Bitgleich:  Die Kerne rechnen dieselben Operationen in derselben Reihenfolge wie R 1.5.2 (Summen,
- *             Mittel und Kumulationen über slc_rbase.cpp in long double wie R); bei zwei NaN-Operanden
- *             gewinnt wie in R der linke (Hilfen in slc_prep.cpp und slc_bootpath.cpp).
- * Threads:    nthreads <= 0: Höchstwert sl_nprocs() = Zahl der Prozessoren, mindestens 1 (seit 1.6.4;
+ *             Mittel und Kumulationen über slc_rbase.cpp in long double wie R); fehlende Werte nach
+ *             IEEE (ein Zustand).
+ * Threads:    nthreads <= 0: Höchstwert sl_nprocs() = Zahl der nutzbaren Prozessoren, mindestens 1 (seit 1.6.4;
  *  bis 1.6.3 Zahl der Prozessoren, höchstens 8); mehr wird auf den Höchstwert begrenzt; 1: nacheinander. Nur mit SLC_THREADS
  *             übersetzt (alle Builds außer Windows), sonst nacheinander. Das Ergebnis hängt nicht von der
  *             Zahl der Threads ab (jedes Element unabhängig, Warnungen als Vereinigung der Merker).
@@ -24,8 +24,9 @@ extern "C" {
 #endif
 
 /* ── Threads (slc_prep.cpp) ─────────────────────────────────────────────────
- * Zahl der logischen Prozessoren (mindestens 1) = Höchstwert für Parallelität (seit 1.6.4, eine Quelle für cores und
- * Threads in R, Python und Julia). */
+ * Zahl der nutzbaren logischen Prozessoren (mindestens 1) = Höchstwert für Parallelität (seit 1.6.4, eine Quelle für
+ * cores und Threads in R, Python und Julia; unter Linux seit 1.6.7 höchstens die dem Prozess erlaubten: Affinität und
+ * aufgerundetes CPU-Kontingent der cgroup). */
 int  sl_nprocs(void) SL_NOTHROW;
 /* Zahl der Threads für n Elemente: nthreads <= 0 oder größer als sl_nprocs(): sl_nprocs(); höchstens n / min_per
  * Threads (mindestens 1). */
@@ -72,7 +73,7 @@ void sl_cal_fill_real(int64_t nd, const int64_t *src, const double *x, int locf,
 void sl_cal_fill_int(int64_t nd, const int64_t *src, const int *x, int mode, int fill, int *out) SL_NOTHROW;
 
 /* ── Momentum-Scores (slc_prep.cpp) ─────────────────────────────────────────
- * d: n Tagesnummern, aufsteigend (nicht fallend), endlich; lb: nlb Rückblicke in ganzen Monaten.
+ * d: n Tagesnummern, aufsteigend (nicht fallend), endlich, |d| <= 1e15 (seit 1.6.7; bis 1.6.6 1e9); lb: nlb Rückblicke in ganzen Monaten.
  * back (n × nlb, spaltenweise): Zahl der Tage d[i] <= Ziel (findInterval), Ziel = gleicher Tag m Monate zuvor,
  * auf das Monatsende begrenzt. */
 int  sl_mom_back(sl_ctx *cx, int64_t n, const double *d, int nlb, const int *lb, int64_t *back) SL_NOTHROW;
@@ -84,8 +85,8 @@ int  sl_mom_score(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, c
 /* seit 1.6.6: Score als gewichtete Summe w_1 r_1 + ... + w_nlb r_nlb (Renditen wie sl_mom_score) */
 int  sl_mom_score_w(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, const int64_t *back, const double *w,
                     double *S) SL_NOTHROW;
-/* seit 1.6.6: Rückblicke lb in Handelstagen je Anlage; M n × na Handelstage (0/1), Zeilen mit NA
- * zählen nicht; Ergebnis des letzten Handelstags auf die übrigen Zeilen fortgeschrieben; type 0/1 wie sl_mom_score,
+/* seit 1.6.6: Rückblicke lb in Handelstagen je Anlage; M n × na Handelstage (0/1; seit 1.6.7 von trading_mask mit der
+ * Regel "nur mit Wert", Zeilen ohne Kurs sind dort keine Handelstage); Ergebnis des letzten Handelstags auf die übrigen Zeilen fortgeschrieben; type 0/1 wie sl_mom_score,
  * 2 mit Gewichten w wie sl_mom_score_w */
 int  sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const int *M, int nlb, const int *lb, int type,
                      const double *w, double *S) SL_NOTHROW;
@@ -96,25 +97,29 @@ typedef struct sl_letf {
     double L;                /* Hebel */
     int    rate_col;         /* Zusatzspalte der Finanzierung (0-basiert) oder -1: rate */
     double rate;
-    int    days_col;         /* Zusatzspalte der Tage oder -1: days */
+    int    days_col;         /* Zusatzspalte der Tage, -1: days, SL_LETF_TAGE: Kalendertage der gezogenen Zeile */
     double days;
     double rate_basis, ter_basis, expense, spread;
 } sl_letf;
+/* days_col: Tage je Zeile aus tage[idx - 1] (Kalendertage der gezogenen Zeile in den Daten; seit 1.6.7) */
+enum { SL_LETF_TAGE = -2 };
 /* ret: n_out × k Renditen (spaltenweise); idx: n_out Quellzeilen (1-basiert) der Zusatzreihen aux (n_aux × na);
  * aux_ratio: NULL oder n_aux × na; aux_start: NULL oder na Werte (sonst aux[1, ] / aux_ratio[1, ]); level: na
- * Merker. P: (n_out + 1) × (k + nL + na); lv: NULL oder (n_out + 1) × na (Niveau-Variante, falls aux_ratio).
+ * Merker. tage: n_tage Kalendertage je Quellzeile (für days_col SL_LETF_TAGE; sonst NULL erlaubt).
+ * P: (n_out + 1) × (k + nL + na); lv: NULL oder (n_out + 1) × na (Niveau-Variante, falls aux_ratio).
  * Rückgabe 1 = gültiger Pfad, 0 = ungültig (Rendite nicht endlich oder <= 0, Hebelrendite nicht endlich),
  * sonst Fehlerstatus < 0 (-SL_EARG). */
 int  sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int64_t *idx, int64_t n_aux, int na,
                   const double *aux, const double *aux_ratio, const double *aux_start, const int *level, int nL,
-                  const sl_letf *letf, double start, double *P, double *lv) SL_NOTHROW;
+                  const sl_letf *letf, int64_t n_tage, const double *tage, double start, double *P,
+                  double *lv) SL_NOTHROW;
 /* wie sl_boot_path mit ret = src[idx, ] (seit 1.6.3): src n_src × k mit Element (r, j) bei src[r rs + j cs], idx
  * n_out Zeilen (1-basiert, 1..n_src) für Renditen und Zusatzreihen; Ergebnis Bit für Bit wie sl_boot_path auf der
  * Kopie. */
 int  sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, const double *src, int64_t n_src, int64_t rs, int64_t cs,
                       const int64_t *idx, int64_t n_aux, int na, const double *aux, const double *aux_ratio,
-                      const double *aux_start, const int *level, int nL, const sl_letf *letf, double start, double *P,
-                      double *lv) SL_NOTHROW;
+                      const double *aux_start, const int *level, int nL, const sl_letf *letf, int64_t n_tage,
+                      const double *tage, double start, double *P, double *lv) SL_NOTHROW;
 
 /* ── t-Verteilung auf mehreren Threads (slc_special.cpp) ──────────────────── */
 int  sl_pt_mt(sl_ctx *cx, int64_t n, const double *t, double df, int lower, double *out, int nthreads) SL_NOTHROW;
@@ -122,7 +127,8 @@ int  sl_qt_mt(sl_ctx *cx, int64_t n, const double *p, double df, int lower, doub
 
 /* ── t-Copula (slc_tcop.cpp) ────────────────────────────────────────────────
  * Profil-Likelihood in nu wie .cop_fit_t (R 1.5.2): best = (atanh rho, nu, -loglik). *flag = 1, wenn eine
- * Auswertung nicht endlich war oder der Kontext Warnungen sammelte (dann rechnet der Host wie bisher). */
+ * Auswertung nicht endlich war oder der Kontext Warnungen sammelte (bis 1.6.6 rechnete der Host dann selbst; seit 1.6.7
+ * ruft nur sl_cop_fit diese Funktion und meldet flag im Ergebnisfeld SL_COP_R_FLAG). */
 int  sl_tcop_fit(sl_ctx *cx, int64_t n, const double *u, const double *v, int nthreads, double *best,
                  int *flag) SL_NOTHROW;
 /* nu der t-Copula von scenario_copula: optimize(-ll_t, c(lower, upper), tol); U Tn × k Pseudo-Beobachtungen,

@@ -8,14 +8,15 @@ Rechenreihenfolge, ``long double``-Akkumulation (über die C-Kerne
 Konventionen
 ------------
 * Namen wie in R, ``.`` → ``_`` (``p.adjust`` → :func:`p_adjust`,
-  ``seq_len(length.out)`` → :func:`seq_len_out`, …).
+  ``seq_len(length.out)`` → :func:`seq_len_out`, ``from:to`` → :func:`seq_colon`, ``seq.default`` →
+  :func:`seq_out` und :func:`seq_by`, …).
 * Argumentnamen und Voreinstellungen wie in R (``na.rm`` → ``na_rm``).
 * Eingaben: numpy-Arrays, Listen, Skalare, ``pandas.Series`` (benannte
   Vektoren) und ``pandas.DataFrame`` bzw. 2-D-Arrays (Matrizen).
 * Ergebnisse: Länge-1-Vektoren als ``float``/``int``, sonst ``ndarray``;
   benannte Vektoren als ``Series``; Matrizen als 2-D-``ndarray`` bzw. mit
   dimnames als ``DataFrame``; R-Listen als :class:`~simlev._r.rlist.RList`.
-* ``NA`` ist ``NA_REAL`` (NaN mit R's Nutzlast 1954), andere NaN sind R's ``NaN``. Fehler: :class:`RError` mit R's Meldungstext;
+* Fehlende Werte: ein Zustand (``nan``; NA und NaN werden nicht unterschieden). Fehler: :class:`RError` mit R's Meldungstext;
   Warnungen über :func:`warnings.warn` mit R's Text.
 
 Aufteilung
@@ -47,6 +48,9 @@ from .stats_sort import (
     sort,
     cut,
     seq_len_out,
+    seq_colon,
+    seq_out,
+    seq_by,
 )
 from .stats_cor import var, sd, cov, cor, cov2cor, scale
 from .stats_smooth import approx, filter
@@ -59,7 +63,7 @@ __all__ = [
     "RError", "RDist", "RHclust", "dist_as_matrix", "quantile", "median", "var", "sd", "cov", "cor",
     "cov2cor", "scale", "approx", "filter", "optimize",
     "hclust", "dist", "as_dist", "p_adjust", "rank", "order", "sort",
-    "cut", "seq_len_out", "str_collate",
+    "cut", "seq_len_out", "seq_colon", "seq_out", "seq_by", "str_collate",
 ]
 
 # Wiederausgabe interner Namen aus ``stats_sort`` über ``stats``: ``sort_partial`` nutzt RExpr (``rexpr.py``,

@@ -682,4 +682,353 @@ TB("regime_subset", "Meldungen und Warnungen von regime_subset je Zeile (Eingabe
     r"(result = D.regime_subset(hs, [true, false]))", inp = ein("dependence/rsub_err2", c("hs")))))
 ref_done()
 
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Grenzfälle von Abhängigkeit, Regression im Rand und Regimen (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der
+# Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed), die Fälle davor bleiben unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import _dependence_core as C
+from simlev import dependence as D)",
+            jl = r"(D = SL.Dependence
+C = SL.DependenceCore)")
+dm7 <- mkdata(167, n = 500)
+dm7$st <- rep(c(0, 1), c(150, 350)); dm7$eins <- 3; dm7$selten <- rep(c(1, 2), c(492, 8))
+dm7$wenig <- NA_real_; dm7$wenig[seq(1, 500, 25)] <- seq(1, 2, length.out = 20)
+dm7$lead <- dm7$inflation; dm7$lead[1:60] <- NA
+dw7 <- dm7[as.integer(format(dm7$date, "%u")) < 6, ]; dw7$gold[c(3, 4, 40)] <- NA
+fl7 <- matrix(FALSE, nrow(dm7), 3, dimnames = list(NULL, c("stocks", "bonds", "gold")))
+fl7[as.integer(format(dm7$date, "%u")) >= 6, "stocks"] <- TRUE; fl7[seq(5, 500, 7), "bonds"] <- TRUE
+set.seed(169); n9 <- 400; e9 <- matrix(rnorm(2 * n9), ncol = 2) %*% chol(matrix(c(1, .4, .4, 1), 2))
+h9 <- data.frame(a = exp(0.01 * e9[, 1]), b = exp(0.01 * e9[, 2]), c = exp(0.012 * rnorm(n9)))
+K9 <- list(dm7 = dm7, dw7 = dw7, fl7 = fl7, h9 = h9,
+           tx = c(1, 2, 2, 2, 3, 4, 5, 5, 5, 6, 7, 8), ty = c(2, 2, 2, 3, 3, 5, 4, 6, 6, 6, 8, 8))
+FILL <- list(r = "dd <- dm7; attr(dd, 'filled') <- fl7\n",
+             py = "dd = dm7.copy()\ndd.attrs['filled'] = pd.DataFrame(fl7, columns=['stocks', 'bonds', 'gold'])\n",
+             jl = "dd = deepcopy(dm7)\nSL.attrs(dd)[\"filled\"] = SL.RFrame(\"stocks\" => fl7[:, 1], \"bonds\" => fl7[:, 2], \"gold\" => fl7[:, 3])\n")
+ref_init("dependence", gruppe = "gleichlauf")
+SZ("abhaengigkeit_raender", "dependence_analysis mit Tageskalender und filled samt Zustandsreihe, weniger als 30 endlichen Zuständen, n_regimes 2 mit B > 0, seed NULL, seltenem Regime (unter 10 Zeilen), konstanter Bedingung; .dep_returns mit filled, verschiedenen Kalendern, führenden NA und einer Periode", vor = VOR, teile = list(
+  da_day_filled = teil(
+    paste0(FILL$r, "dependence_analysis(dd, c('stocks', 'bonds', 'gold'), conditions = 'st', frequency = 'day', copulas = FALSE, dcc = FALSE, B = 0)"),
+    paste0(FILL$py, "result = D.dependence_analysis(dd, ['stocks', 'bonds', 'gold'], conditions='st', frequency='day', copulas=False, dcc=False, B=0)"),
+    paste0(FILL$jl, "result = D.dependence_analysis(dd, [\"stocks\", \"bonds\", \"gold\"]; conditions = \"st\", frequency = \"day\", copulas = false, dcc = false, B = 0)")),
+  da_wenig = teil(
+    r"(dependence_analysis(dm7, c('stocks', 'bonds'), conditions = c('wenig', 'selten', 'eins'), frequency = 'day', copulas = FALSE, dcc = FALSE, B = 0))",
+    r"(result = D.dependence_analysis(dm7, ['stocks', 'bonds'], conditions=['wenig', 'selten', 'eins'], frequency='day', copulas=False, dcc=False, B=0))",
+    r"(result = D.dependence_analysis(dm7, ["stocks", "bonds"]; conditions = ["wenig", "selten", "eins"], frequency = "day", copulas = false, dcc = false, B = 0))"),
+  da_nreg2 = teil(
+    r"(dependence_analysis(dm7, c('stocks', 'bonds'), conditions = c('inflation', 'st'), n_regimes = 2, B = 9, seed = 4, copulas = FALSE, dcc = FALSE))",
+    r"(result = D.dependence_analysis(dm7, ['stocks', 'bonds'], conditions=['inflation', 'st'], n_regimes=2, B=9, seed=4, copulas=False, dcc=False))",
+    r"(result = D.dependence_analysis(dm7, ["stocks", "bonds"]; conditions = ["inflation", "st"], n_regimes = 2, B = 9, seed = 4, copulas = false, dcc = false))"),
+  da_seed_null = teil(
+    r"(simlev_seed(11); x <- dependence_analysis(dm7, c('stocks', 'gold'), conditions = 'inflation', B = 5, copulas = FALSE, dcc = FALSE); list(x, SimLev:::.sl_runif(1)))",
+    r"(simlev.simlev_seed(11); x = D.dependence_analysis(dm7, ['stocks', 'gold'], conditions='inflation', B=5, copulas=False, dcc=False); result = [x, simlev._lib.runif(1)])",
+    r"(SL.simlev_seed(11); x = D.dependence_analysis(dm7, ["stocks", "gold"]; conditions = "inflation", B = 5, copulas = false, dcc = false); result = Any[x, SL.SLib.runif(1)])"),
+  dr_raender = teil(
+    paste0(FILL$r, "list(SimLev:::.dep_returns(dd, c('stocks', 'bonds'), 'lead', 'day'), SimLev:::.dep_returns(dw7, c('stocks', 'gold'), 'lead', 'day'), SimLev:::.dep_returns(dw7, c('stocks', 'gold'), 'lead', 'week'), SimLev:::.dep_returns(dm7[1:8, ], c('stocks', 'bonds'), NULL, 'week'))"),
+    paste0(FILL$py, "result = [D._dep_returns(dd, ['stocks', 'bonds'], 'lead', 'day'), D._dep_returns(dw7, ['stocks', 'gold'], 'lead', 'day'), D._dep_returns(dw7, ['stocks', 'gold'], 'lead', 'week'), D._dep_returns(dm7.iloc[:8], ['stocks', 'bonds'], None, 'week')]"),
+    paste0(FILL$jl, "result = [D._dep_returns(dd, [\"stocks\", \"bonds\"], \"lead\", \"day\"), D._dep_returns(dw7, [\"stocks\", \"gold\"], \"lead\", \"day\"), D._dep_returns(dw7, [\"stocks\", \"gold\"], \"lead\", \"week\"), D._dep_returns(SL.rows(dm7, 1:8), [\"stocks\", \"bonds\"], nothing, \"week\")]")),
+  tdc_raender = teil(
+    r"(list(SimLev:::.tail_dep_core(tx, ty, rank(tx), rank(ty), 12L, 0.25), SimLev:::.tail_dep_core(tx, ty, rank(tx), rank(ty), 12L, 0.5), SimLev:::.tail_dep_core(c(tx, tx), c(ty, ty), rank(c(tx, tx)), rank(c(ty, ty)), 24L, 0.4)))",
+    r"(result = [D._tail_dep_core(tx, ty, D._rank_avg(tx), D._rank_avg(ty), 12, 0.25), D._tail_dep_core(tx, ty, D._rank_avg(tx), D._rank_avg(ty), 12, 0.5), D._tail_dep_core(np.concatenate([tx, tx]), np.concatenate([ty, ty]), D._rank_avg(np.concatenate([tx, tx])), D._rank_avg(np.concatenate([ty, ty])), 24, 0.4)])",
+    r"(rk(v) = D._rank_avg(v)
+result = [D._tail_dep_core(tx, ty, rk(tx), rk(ty), 12, 0.25), D._tail_dep_core(tx, ty, rk(tx), rk(ty), 12, 0.5), D._tail_dep_core(vcat(tx, tx), vcat(ty, ty), rk(vcat(tx, tx)), rk(vcat(ty, ty)), 24, 0.4)])")),
+  inp = K9[c("dm7", "dw7", "fl7", "tx", "ty")])
+SZ("randregression_und_validierung_raender", "tail_regression mit B = 0, konstantem Treiber in der Stichprobe und vorgegebenem block; dependence_validate mit agg = 1, drei Anlagen und max_paths = Inf", vor = VOR, teile = list(
+  treg_b0 = teil(
+    r"(tail_regression(dm7, 'stocks', c('inflation', 'zins'), quantiles = c(0.1, 0.9), B = 0))",
+    r"(result = D.tail_regression(dm7, 'stocks', ['inflation', 'zins'], quantiles=[0.1, 0.9], B=0))",
+    r"(result = D.tail_regression(dm7, "stocks", ["inflation", "zins"]; quantiles = [0.1, 0.9], B = 0))"),
+  treg_konst = teil(
+    r"(tail_regression(dm7[101:250, ], 'bonds', c('inflation', 'st'), quantiles = 0.5, frequency = 'day', B = 9, block = 40, seed = 3))",
+    r"(result = D.tail_regression(dm7.iloc[100:250], 'bonds', ['inflation', 'st'], quantiles=0.5, frequency='day', B=9, block=40, seed=3))",
+    r"(result = D.tail_regression(SL.rows(dm7, 101:250), "bonds", ["inflation", "st"]; quantiles = 0.5, frequency = "day", B = 9, block = 40, seed = 3))"),
+  treg_block = teil(
+    r"(tail_regression(dm7, 'gold', 'st', quantiles = c(0.25, 0.75), frequency = 'day', B = 7, block = 2, seed = 8))",
+    r"(result = D.tail_regression(dm7, 'gold', 'st', quantiles=[0.25, 0.75], frequency='day', B=7, block=2, seed=8))",
+    r"(result = D.tail_regression(dm7, "gold", "st"; quantiles = [0.25, 0.75], frequency = "day", B = 7, block = 2, seed = 8))"),
+  valdep_drei = teil(
+    r"(b <- bootstrap(h9, bootstrap_config(c(a = 'a', b = 'b', c = 'c')), 'stationary', n = 4, params = list(L = 15), seed = 2, progress = FALSE); list(dependence_validate(b, h9, agg = 1, max_paths = Inf), dependence_validate(b, h9, agg = 3, q = 0.2, max_paths = 2)))",
+    r"(from simlev import bootstrap as BS
+b = BS.bootstrap(h9, BS.bootstrap_config({'a': 'a', 'b': 'b', 'c': 'c'}), method='stationary', n=4, params={'L': 15}, seed=2, progress=False)
+result = [D.dependence_validate(b, h9, agg=1, max_paths=np.inf), D.dependence_validate(b, h9, agg=3, q=0.2, max_paths=2)])",
+    r"(BS = SL.Bootstrap
+b = BS.bootstrap(h9, BS.bootstrap_config(SL.named("a" => "a", "b" => "b", "c" => "c")); method = "stationary", n = 4, params = Dict("L" => 15), seed = 2, progress = false)
+result = [D.dependence_validate(b, h9; agg = 1, max_paths = Inf), D.dependence_validate(b, h9; agg = 3, q = 0.2, max_paths = 2)])")),
+  inp = K9[c("dm7", "h9")])
+ref_done()
+ref_init("dependence", gruppe = "fehler")
+TB("tail_regression_konstant", "tail_regression mit einem überall konstanten Treiber", vor = VOR, zeilen = list(
+  zeile("treg_eins",
+    r"(tail_regression(dm7, 'bonds', c('inflation', 'eins'), quantiles = 0.5, B = 9, block = 6, seed = 3))",
+    r"(result = D.tail_regression(dm7, 'bonds', ['inflation', 'eins'], quantiles=0.5, B=9, block=6, seed=3))",
+    r"(result = D.tail_regression(dm7, "bonds", ["inflation", "eins"]; quantiles = 0.5, B = 9, block = 6, seed = 3))")), inp = K9["dm7"])
+ref_done()
+
+VOR <- list(r = r"()",
+            py = r"(from simlev import _dependence_core as C
+from simlev import regimes as RG)",
+            jl = r"(C = SL.DependenceCore
+RG = SL.Regimes)")
+ref_init("regimes", gruppe = "gleichlauf")
+SZ("regime_zustaende_raender", "regime_states je type und output mit lag 0 und Datum vor dem Modellbeginn", vor = VOR, teile = list(
+  rs_lag0 = teil(
+    r"(hmm <- regime_hmm(dm7, 'stocks', k = 2, frequency = 'day'); dq <- as.Date(c('2014-06-01', '2015-01-01', '2015-03-15', '2015-12-30', '2016-06-01')); c(unlist(lapply(c('filtered', 'smoothed'), function(ty) lapply(c('state', 'probability'), function(o) list(regime_states(hmm, dq, ty, o, lag = 0), regime_states(hmm, dq, ty, o)))), recursive = FALSE), list(list(regime_states(hmm, dq, 'viterbi', lag = 0), regime_states(hmm, dq, 'viterbi')))))",
+    r"(hmm = RG.regime_hmm(dm7, 'stocks', k=2, frequency='day'); dq = np.array(['2014-06-01', '2015-01-01', '2015-03-15', '2015-12-30', '2016-06-01'], dtype='datetime64[D]')
+result = [[RG.regime_states(hmm, dq, type=ty, output=o, lag=0), RG.regime_states(hmm, dq, type=ty, output=o)] for ty in ['filtered', 'smoothed'] for o in ['state', 'probability']] + [[RG.regime_states(hmm, dq, type='viterbi', lag=0), RG.regime_states(hmm, dq, type='viterbi')]])",
+    r"(hmm = RG.regime_hmm(dm7, "stocks"; k = 2, frequency = "day"); dq = Date.(["2014-06-01", "2015-01-01", "2015-03-15", "2015-12-30", "2016-06-01"])
+result = vcat([Any[RG.regime_states(hmm, dq; type = ty, output = o, lag = 0), RG.regime_states(hmm, dq; type = ty, output = o)] for ty in ["filtered", "smoothed"] for o in ["state", "probability"]], [Any[RG.regime_states(hmm, dq; type = "viterbi", lag = 0), RG.regime_states(hmm, dq; type = "viterbi")]]))")),
+  inp = K9["dm7"])
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Startwert .hmm_init_rank mit cut(rank(vol), k) bei konstanter Schwankung (Spannweite 0) und ohne (seit 1.6.7;
+# Erwartung mit dem Stand vor dem Umzug von cut in den Kern erzeugt). Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import regimes as RG)",
+            jl = r"(RG = SL.Regimes)")
+set.seed(185)
+K10 <- list(Xk = cbind(rep(c(0.01, -0.01), 60)), Xz = cbind(rnorm(150, 0, 0.01), rnorm(150, 0, 0.02)))
+ref_init("regimes", gruppe = "gleichlauf")
+SZ("hmm_start_rang", ".hmm_init_rank mit konstanter Schwankung (alle Ränge gleich) und mit Zufallsreihen, k = 2 bis 4", vor = VOR, teile = list(
+  init_konstant = teil(
+    r"(lapply(2:4, function(k) SimLev:::.hmm_init_rank(Xk, k, 5, 1e-6)))",
+    r"(result = [RG._hmm_init_rank(Xk, k, 5, 1e-6) for k in (2, 3, 4)])",
+    r"(result = [RG._hmm_init_rank(Xk, k, 5, 1e-6) for k in 2:4])"),
+  init_zufall = teil(
+    r"(lapply(2:4, function(k) SimLev:::.hmm_init_rank(Xz, k, 21, 1e-6)))",
+    r"(result = [RG._hmm_init_rank(Xz, k, 21, 1e-6) for k in (2, 3, 4)])",
+    r"(result = [RG._hmm_init_rank(Xz, k, 21, 1e-6) for k in 2:4])")),
+  inp = K10)
+ref_done()
+
+
+# ══════════════════════════════════════════════════════════════════════════════════
+# Skalierung der Quantilsregression direkt (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von .qr_scale/.qr_unscale
+# und der Bootstrap-Schleife von tail_regression in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
+# ══════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import dependence as D)",
+            jl = r"(D = SL.Dependence)")
+set.seed(171); n11 <- 60
+X11 <- cbind(1, rnorm(n11, 2, 3), runif(n11, -1e3, 1e3)); X11c <- cbind(rnorm(n11), -4, 7 * (1:n11))
+y11 <- 0.5 * X11[, 2] - 2e-3 * X11[, 3] + rt(n11, 3)
+K11 <- list(X11 = X11, X11c = X11c, y11 = y11, g11 = c(0.3, -1.2, 4e-3), m11 = c(0, 2.1, -15), s11 = c(1, 2.9, 610))
+ref_init("dependence", gruppe = "gleichlauf")
+SZ("qr_skalierung_raender", ".qr_scale mit und ohne Konstante, Spalte ohne Streuung (Teiler max |x|) und eine Spalte; .qr_unscale mit und ohne Konstante und mit einem Koeffizienten; quantile_regression ohne Konstante mit konstanter Spalte", vor = VOR, teile = list(
+  qr_scale = teil(
+    r"(list(unname(SimLev:::.qr_scale(X11, TRUE)), unname(SimLev:::.qr_scale(X11c, FALSE)), unname(SimLev:::.qr_scale(X11c[, 2:3], TRUE)), unname(SimLev:::.qr_scale(X11[, 2, drop = FALSE], FALSE))))",
+    r"(result = [list(D._qr_scale(X11, True)), list(D._qr_scale(X11c, False)), list(D._qr_scale(X11c[:, 1:3], True)), list(D._qr_scale(X11[:, 1:2], False))])",
+    r"(result = [collect(D._qr_scale(X11, true)), collect(D._qr_scale(X11c, false)), collect(D._qr_scale(X11c[:, 2:3], true)), collect(D._qr_scale(X11[:, 2:2], false))])"),
+  qr_unscale = teil(
+    r"(list(SimLev:::.qr_unscale(g11, list(m = m11, s = s11), TRUE), SimLev:::.qr_unscale(g11, list(m = m11, s = s11), FALSE), SimLev:::.qr_unscale(g11[1], list(m = 0, s = 1), TRUE)))",
+    r"(result = [D._qr_unscale(g11, (None, m11, s11), True), D._qr_unscale(g11, (None, m11, s11), False), D._qr_unscale(g11[:1], (None, np.zeros(1), np.ones(1)), True)])",
+    r"(result = [D._qr_unscale(g11, m11, s11, true), D._qr_unscale(g11, m11, s11, false), D._qr_unscale(g11[1:1], [0.0], [1.0], true)])"),
+  qreg_konstant = teil(
+    r"(list(quantile_regression(y11, X11c, 0.3, intercept = FALSE), quantile_regression(y11, X11[, 2:3], 0.8)))",
+    r"(result = [D.quantile_regression(y11, X=X11c, tau=0.3, intercept=False), D.quantile_regression(y11, X=X11[:, 1:3], tau=0.8)])",
+    r"(result = [D.quantile_regression(y11, X11c, 0.3; intercept = false), D.quantile_regression(y11, X11[:, 2:3], 0.8)])")),
+  inp = K11)
+ref_done()
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Regimemodell an den Rändern (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Startwerte, der Kennzahlen und
+# von regime_states in den gemeinsamen Kern erzeugt): Kurse mit abwechselnd 0,1 % und 0,3 % Tagesrendite (gleiche
+# Kursbits in allen Sprachen), .hmm_init_cl mit leerer Klasse und Klasse aus einer Zeile, regime_states mit Datum als
+# Text, Tabelle, fehlendem Datum und nur Tagen vor dem ersten Periodenende. Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import regimes as RG)",
+            jl = r"(RG = SL.Regimes)")
+set.seed(193)
+r15 <- rep(c(0.001, 0.003), length.out = 299)
+K15 <- list(d15 = data.frame(date = seq.Date(as.Date("2020-01-01"), by = "day", length.out = 300), a = 100 * cumprod(c(1, 1 + r15))),
+            X15 = cbind(rnorm(40, 0, 0.01), rnorm(40, 0, 0.02)))
+ref_init("regimes", gruppe = "gleichlauf")
+SZ("regime_raender_kern", "regime_hmm auf Kursen mit abwechselnd 0,1 % und 0,3 % Rendite (zwei Starts); .hmm_init_cl mit leerer Klasse, einer Zeile und drei Klassen; regime_states mit Datum als Text und Tabelle, NA-Datum, state_prob 1, lag 3 und nur Tagen vor dem Beginn", vor = VOR, teile = list(
+  hmm_wechsel = teil(
+    r"(regime_hmm(d15, 'a', k = 2, frequency = 'day', n_start = 2, max_iter = 20))",
+    r"(result = RG.regime_hmm(d15, 'a', k=2, frequency='day', n_start=2, max_iter=20))",
+    r"(result = RG.regime_hmm(d15, "a"; k = 2, frequency = "day", n_start = 2, max_iter = 20))"),
+  init_cl_raender = teil(
+    r"(list(SimLev:::.hmm_init_cl(X15, c(rep(1L, 39), 2L), 2L, diag(1e-6, 2)), SimLev:::.hmm_init_cl(X15, rep(1:3, length.out = 40), 3L, diag(1e-6, 2))))",
+    r"(result = [RG._hmm_init_cl(X15, np.array([1] * 39 + [2]), 2, np.eye(2) * 1e-6), RG._hmm_init_cl(X15, np.resize(np.array([1, 2, 3]), 40), 3, np.eye(2) * 1e-6)])",
+    r"(result = [RG._hmm_init_cl(X15, [fill(1, 39); 2], 2, [1e-6 0.0; 0.0 1e-6]), RG._hmm_init_cl(X15, repeat([1, 2, 3], 14)[1:40], 3, [1e-6 0.0; 0.0 1e-6])])"),
+  init_cl_leer = teil(
+    r"(SimLev:::.hmm_init_cl(X15, rep(1L, 40), 2L, diag(1e-6, 2)))",
+    r"(result = RG._hmm_init_cl(X15, np.ones(40, dtype=np.int64), 2, np.eye(2) * 1e-6))",
+    r"(result = RG._hmm_init_cl(X15, fill(1, 40), 2, [1e-6 0.0; 0.0 1e-6]))"),
+  states_text = teil(
+    r"(hmm <- regime_hmm(d15, 'a', k = 2, frequency = 'day', n_start = 1, max_iter = 20); list(regime_states(hmm, c('2020-03-01', '2019-12-01', '2020-10-30')), regime_states(hmm, data.frame(date = as.Date(c('2020-05-05', '2020-01-02'))), output = 'probability', state_prob = 1, lag = 3), regime_states(hmm, as.Date(c('2020-04-01', NA))), regime_states(hmm, '2019-01-01')))",
+    r"(hmm = RG.regime_hmm(d15, 'a', k=2, frequency='day', n_start=1, max_iter=20)
+result = [RG.regime_states(hmm, ['2020-03-01', '2019-12-01', '2020-10-30']), RG.regime_states(hmm, pd.DataFrame({'date': np.array(['2020-05-05', '2020-01-02'], dtype='datetime64[D]')}), output='probability', state_prob=1, lag=3), RG.regime_states(hmm, np.array(['2020-04-01', 'NaT'], dtype='datetime64[D]')), RG.regime_states(hmm, '2019-01-01')])",
+    r"(hmm = RG.regime_hmm(d15, "a"; k = 2, frequency = "day", n_start = 1, max_iter = 20)
+result = Any[RG.regime_states(hmm, ["2020-03-01", "2019-12-01", "2020-10-30"]), RG.regime_states(hmm, SL.RFrame("date" => Date.(["2020-05-05", "2020-01-02"])); output = "probability", state_prob = 1, lag = 3), RG.regime_states(hmm, Union{Date,Missing}[Date("2020-04-01"), missing]), RG.regime_states(hmm, "2019-01-01")])")),
+  inp = K15)
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Kennzahlen von Abhängigkeit an den Rändern: Regimekorrelation direkt, rollende Korrelation mit Fenstern ohne
+# Schwankung, Regime ausserhalb der Grenzen, Bootstrap mit drei Regimen und seltenem Regime, Tail-Abhängigkeit mit
+# Bindungen, Validierung mit konstanter Spalte; Fehler von tail_covar und dependence_dcc (seit 1.6.7; Erwartung mit
+# dem Stand vor dem Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import dependence as D)",
+            jl = r"(D = SL.Dependence)")
+set.seed(195)
+X18 <- matrix(rnorm(300), 100); X18[, 3] <- X18[, 3] + 0.5 * X18[, 1]
+r18 <- sample(1:3, 100, TRUE, prob = c(0.45, 0.47, 0.08)); X18[r18 == 2, 2] <- 1
+r18n <- r18; r18n[c(5, 17, 60)] <- 0L
+d18 <- mkdata(171, n = 500); d18$bonds[150:330] <- d18$bonds[150]
+d18$wenig <- rep(c(1, 2), c(480, 20))
+t18 <- list(x = rep(1, 50), y = round(rnorm(50), 1), z = rnorm(50))
+set.seed(196); n18 <- 400
+h18 <- data.frame(a = exp(0.01 * rnorm(n18)), b = exp(0.01 * rnorm(n18)), c = 1)
+R18 <- matrix(rnorm(900), 300); R18 <- cbind(R18, R18[, 1] + R18[, 2])
+K18 <- list(X18 = X18, r18 = r18, r18n = r18n, d18 = d18, h18 = h18, R18 = R18, tx18 = t18$x, ty18 = t18$y, tz18 = t18$z)
+ref_init("dependence", gruppe = "gleichlauf")
+SZ("abhaengigkeit_kennzahlen_raender", ".dep_reg_cor mit Rängen, kleinem Regime, konstanter Spalte und ohne Regime; dependence_analysis mit Fenstern ohne Schwankung (window 10, 1, länger als die Daten), Zustand ausserhalb der Grenzen mit Bootstrap, drei Anlagen und drei Regimen, seltenem Regime; tail_dependence mit Bindungen und sehr kleinem q; dependence_validate mit konstanter Spalte und max_paths 1", vor = VOR, teile = list(
+  regcor_direkt = teil(
+    r"(pr <- t(utils::combn(3, 2)); list(unname(SimLev:::.dep_reg_cor(X18, r18, 1:3, pr)), unname(SimLev:::.dep_reg_cor(X18, r18, 1:3, pr, rank = TRUE)), unname(SimLev:::.dep_reg_cor(X18, r18n, 1:3, pr[2:3, , drop = FALSE], rank = TRUE))))",
+    r"(pr = [(0, 1), (0, 2), (1, 2)]; r = np.asarray(r18, dtype=np.int64); rn = np.asarray(r18n, dtype=np.int64)
+result = [D._dep_reg_cor(X18, r, 3, pr), D._dep_reg_cor(X18, r, 3, pr, rank=True), D._dep_reg_cor(X18, rn, 3, pr[1:3], rank=True)])",
+    r"(pr = [(1, 2), (1, 3), (2, 3)]; r = Int.(r18); rn = Int.(r18n)
+result = [D._dep_reg_cor(X18, r, 3, pr), D._dep_reg_cor(X18, r, 3, pr; rank = true), D._dep_reg_cor(X18, rn, 3, pr[2:3]; rank = true)])"),
+  da_roll_flach = teil(
+    r"(list(dependence_analysis(d18, c('stocks', 'bonds', 'gold'), window = 10, copulas = FALSE, dcc = FALSE)$rolling, dependence_analysis(d18, c('stocks', 'bonds'), window = 1, copulas = FALSE, dcc = FALSE)$rolling, is.null(dependence_analysis(d18, c('stocks', 'bonds'), window = 100, copulas = FALSE, dcc = FALSE)$rolling)))",
+    r"(result = [D.dependence_analysis(d18, ['stocks', 'bonds', 'gold'], window=10, copulas=False, dcc=False)['rolling'], D.dependence_analysis(d18, ['stocks', 'bonds'], window=1, copulas=False, dcc=False)['rolling'], D.dependence_analysis(d18, ['stocks', 'bonds'], window=100, copulas=False, dcc=False)['rolling'] is None])",
+    r"(result = Any[D.dependence_analysis(d18, ["stocks", "bonds", "gold"]; window = 10, copulas = false, dcc = false)["rolling"], D.dependence_analysis(d18, ["stocks", "bonds"]; window = 1, copulas = false, dcc = false)["rolling"], D.dependence_analysis(d18, ["stocks", "bonds"]; window = 100, copulas = false, dcc = false)["rolling"] === nothing])"),
+  da_regime_raender = teil(
+    r"(list(dependence_analysis(d18, c('stocks', 'gold'), conditions = 'inflation', breaks = list(inflation = c(1, 2, 2.5)), B = 19, seed = 3, copulas = FALSE, dcc = FALSE), dependence_analysis(d18, c('stocks', 'bonds', 'gold'), conditions = 'zins', B = 19, seed = 5, copulas = FALSE, dcc = FALSE), dependence_analysis(d18, c('stocks', 'gold'), conditions = 'wenig', B = 9, seed = 7, copulas = FALSE, dcc = FALSE)))",
+    r"(result = [D.dependence_analysis(d18, ['stocks', 'gold'], conditions='inflation', breaks={'inflation': [1, 2, 2.5]}, B=19, seed=3, copulas=False, dcc=False), D.dependence_analysis(d18, ['stocks', 'bonds', 'gold'], conditions='zins', B=19, seed=5, copulas=False, dcc=False), D.dependence_analysis(d18, ['stocks', 'gold'], conditions='wenig', B=9, seed=7, copulas=False, dcc=False)])",
+    r"(result = Any[D.dependence_analysis(d18, ["stocks", "gold"]; conditions = "inflation", breaks = Dict("inflation" => [1, 2, 2.5]), B = 19, seed = 3, copulas = false, dcc = false), D.dependence_analysis(d18, ["stocks", "bonds", "gold"]; conditions = "zins", B = 19, seed = 5, copulas = false, dcc = false), D.dependence_analysis(d18, ["stocks", "gold"]; conditions = "wenig", B = 9, seed = 7, copulas = false, dcc = false)])"),
+  tail_bindungen = teil(
+    r"(list(tail_dependence(tx18, ty18, q = c(0.01, 0.1, 0.5)), tail_dependence(ty18, tz18, q = c(0.001, 0.3)), tail_dependence(ty18, ty18, q = 0.2)))",
+    r"(result = [D.tail_dependence(tx18, ty18, q=[0.01, 0.1, 0.5]), D.tail_dependence(ty18, tz18, q=[0.001, 0.3]), D.tail_dependence(ty18, ty18, q=0.2)])",
+    r"(result = [D.tail_dependence(tx18, ty18, [0.01, 0.1, 0.5]), D.tail_dependence(ty18, tz18, [0.001, 0.3]), D.tail_dependence(ty18, ty18, 0.2)])"),
+  valdep_konstant = teil(
+    r"(b <- bootstrap(h18, bootstrap_config(c(a = 'a', b = 'b', c = 'c')), 'stationary', n = 3, params = list(L = 10), seed = 4, progress = FALSE); list(dependence_validate(b, h18, agg = 20), dependence_validate(b, h18, agg = 2, q = 0.05, max_paths = 1)))",
+    r"(from simlev import bootstrap as BS
+b = BS.bootstrap(h18, BS.bootstrap_config({'a': 'a', 'b': 'b', 'c': 'c'}), method='stationary', n=3, params={'L': 10}, seed=4, progress=False)
+result = [D.dependence_validate(b, h18, agg=20), D.dependence_validate(b, h18, agg=2, q=0.05, max_paths=1)])",
+    r"(BS = SL.Bootstrap
+b = BS.bootstrap(h18, BS.bootstrap_config(SL.named("a" => "a", "b" => "b", "c" => "c")); method = "stationary", n = 3, params = Dict("L" => 10), seed = 4, progress = false)
+result = [D.dependence_validate(b, h18; agg = 20), D.dependence_validate(b, h18; agg = 2, q = 0.05, max_paths = 1)])"),
+  covar_zustand = teil(
+    r"(tail_covar(d18, 'stocks', c('bonds', 'gold'), state = c('inflation', 'zins'), q = 0.1))",
+    r"(result = D.tail_covar(d18, 'stocks', ['bonds', 'gold'], state=['inflation', 'zins'], q=0.1))",
+    r"(result = D.tail_covar(d18, "stocks", ["bonds", "gold"]; state = ["inflation", "zins"], q = 0.1))"),
+  dcc_vier = teil(
+    r"(dependence_dcc(R18[, 1:3] + 0.3 * R18[, 4]))",
+    r"(result = D.dependence_dcc(R18[:, 0:3] + 0.3 * R18[:, 3:4]))",
+    r"(result = D.dependence_dcc(R18[:, 1:3] .+ 0.3 .* R18[:, 4]))")),
+  inp = K18)
+ref_done()
+ref_init("dependence", gruppe = "fehler")
+TB("abhaengigkeit_kennzahlen_meldungen", "tail_covar mit Anlage ohne Schwankung und ohne Perioden; dependence_dcc mit linear abhängigen Reihen; dependence_validate mit zu wenigen Blöcken", vor = VOR, zeilen = list(
+  zeile("covar_flach",
+    r"(d <- d18; d$k <- 5; tail_covar(d, 'stocks', c('bonds', 'k')))",
+    r"(d = d18.copy(); d['k'] = 5.0; result = D.tail_covar(d, 'stocks', ['bonds', 'k']))",
+    r"(d = deepcopy(d18); d["k"] = fill(5.0, SL.nrow(d)); result = D.tail_covar(d, "stocks", ["bonds", "k"]))"),
+  zeile("covar_leer",
+    r"(tail_covar(d18[1:20, ], 'stocks', 'bonds', frequency = 'month'))",
+    r"(result = D.tail_covar(d18.iloc[:20], 'stocks', ['bonds'], frequency='month'))",
+    r"(result = D.tail_covar(SL.rows(d18, 1:20), "stocks", ["bonds"]; frequency = "month"))"),
+  zeile("dcc_singulaer",
+    r"(dependence_dcc(R18))",
+    r"(result = D.dependence_dcc(R18))",
+    r"(result = D.dependence_dcc(R18))"),
+  zeile("valdep_bloecke",
+    r"(b <- bootstrap(h18, bootstrap_config(c(a = 'a', b = 'b')), 'stationary', n = 2, params = list(L = 10), seed = 4, progress = FALSE); dependence_validate(b, h18, agg = 21))",
+    r"(from simlev import bootstrap as BS
+b = BS.bootstrap(h18, BS.bootstrap_config({'a': 'a', 'b': 'b'}), method='stationary', n=2, params={'L': 10}, seed=4, progress=False)
+result = D.dependence_validate(b, h18, agg=21))",
+    r"(BS = SL.Bootstrap
+b = BS.bootstrap(h18, BS.bootstrap_config(SL.named("a" => "a", "b" => "b")); method = "stationary", n = 2, params = Dict("L" => 10), seed = 4, progress = false)
+result = D.dependence_validate(b, h18; agg = 21))")), inp = K18)
+ref_done()
+
+
+# ════════════════════════════════════════════════════════════════════════
+# Periodenrenditen und unbedingter Teil von dependence_analysis: Monatsdaten mit Kurslücken, drei Quantile mit window,
+# fünf Anlagen; .dep_returns mit leerer Tabelle (day), Zustand nur NA, drop_flat = FALSE; Anlage ganz ohne Schwankung
+# (Warnungen von cor) (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug der Rechnungen in den gemeinsamen Kern
+# erzeugt). Eigene Zufallsfolge (set.seed).
+# ════════════════════════════════════════════════════════════════════════
+d19 <- mkdata(172, n = 1200); d19$bonds[c(40:52, 300, 700:705)] <- NA
+set.seed(197); d19$e1 <- 100 * exp(cumsum(rnorm(1200, 0, 0.01))); d19$e2 <- 100 * exp(cumsum(rnorm(1200, 0, 0.02)))
+d19z <- d19[1:300, ]; d19z$leer <- NA_real_
+d19f <- d19[1:400, ]; d19f$gold <- 50
+K19 <- list(d19 = d19, d19z = d19z, d19f = d19f)
+ref_init("dependence", gruppe = "gleichlauf")
+SZ("renditen_basis_raender", "dependence_analysis mit Monatsdaten und Kurslücken, drei Quantilen und window, fünf Anlagen; .dep_returns mit leerer Tabelle, Zustand nur NA und drop_flat = FALSE", vor = VOR, teile = list(
+  da_monat_q3 = teil(
+    r"(dependence_analysis(d19, c('stocks', 'bonds', 'gold'), frequency = 'month', quantiles = c(0.025, 0.05, 0.2), window = 12, copulas = FALSE, dcc = FALSE))",
+    r"(result = D.dependence_analysis(d19, ['stocks', 'bonds', 'gold'], frequency='month', quantiles=[0.025, 0.05, 0.2], window=12, copulas=False, dcc=False))",
+    r"(result = D.dependence_analysis(d19, ["stocks", "bonds", "gold"]; frequency = "month", quantiles = [0.025, 0.05, 0.2], window = 12, copulas = false, dcc = false))"),
+  da_fuenf = teil(
+    r"(dependence_analysis(d19, c('stocks', 'bonds', 'gold', 'e1', 'e2'), quantiles = c(0.01, 0.1, 0.33, 0.5), copulas = FALSE, dcc = FALSE))",
+    r"(result = D.dependence_analysis(d19, ['stocks', 'bonds', 'gold', 'e1', 'e2'], quantiles=[0.01, 0.1, 0.33, 0.5], copulas=False, dcc=False))",
+    r"(result = D.dependence_analysis(d19, ["stocks", "bonds", "gold", "e1", "e2"]; quantiles = [0.01, 0.1, 0.33, 0.5], copulas = false, dcc = false))"),
+  dr_leer_na = teil(
+    r"(list(SimLev:::.dep_returns(d19[0, ], c('stocks', 'bonds'), 'inflation', 'day'), SimLev:::.dep_returns(d19z, c('stocks', 'bonds'), 'leer', 'month'), SimLev:::.dep_returns(d19z, c('bonds', 'gold'), c('zins', 'leer'), 'day', drop_flat = FALSE)))",
+    r"(result = [D._dep_returns(d19.iloc[:0], ['stocks', 'bonds'], 'inflation', 'day'), D._dep_returns(d19z, ['stocks', 'bonds'], 'leer', 'month'), D._dep_returns(d19z, ['bonds', 'gold'], ['zins', 'leer'], 'day', drop_flat=False)])",
+    r"(result = [D._dep_returns(SL.rows(d19, Int[]), ["stocks", "bonds"], "inflation", "day"), D._dep_returns(d19z, ["stocks", "bonds"], "leer", "month"), D._dep_returns(d19z, ["bonds", "gold"], ["zins", "leer"], "day"; drop_flat = false)])")),
+  inp = K19)
+ref_done()
+ref_init("dependence", gruppe = "fehler")
+TB("renditen_basis_meldungen", "dependence_analysis mit einer Anlage ganz ohne Schwankung (Warnungen von cor)", vor = VOR, zeilen = list(
+  zeile("da_flach",
+    r"(dependence_analysis(d19f, c('stocks', 'gold', 'bonds'), copulas = FALSE, dcc = FALSE))",
+    r"(result = D.dependence_analysis(d19f, ['stocks', 'gold', 'bonds'], copulas=False, dcc=False))",
+    r"(result = D.dependence_analysis(d19f, ["stocks", "gold", "bonds"]; copulas = false, dcc = false))")), inp = K19)
+ref_done()
+
+# ══════════════════════════════════════════════════════════════════
+# Restrechnungen von dependence und regimes im Kern: automatische Blocklänge von tail_regression, Standardfamilien von
+# copula_fit bei negativer Abhängigkeit, bedingte Analyse mit Copulas (Vorzeichen je Regime), Läufe von
+# regime_subset mit min_run, Pseudo-Beobachtungen mit Bindungen, Startwert .hmm_init_rank ohne endliche Schwankung
+# (Fenster länger als die Reihe) (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug in den Kern erzeugt). Eigene
+# Zufallsfolge (set.seed).
+# ══════════════════════════════════════════════════════════════════
+d20 <- mkdata(203, n = 900)
+set.seed(204); cx20 <- rnorm(150); cy20 <- -0.7 * cx20 + rnorm(150, 0, 0.6); px20 <- round(rnorm(40), 1)
+c20 <- rep(c(TRUE, FALSE, TRUE, FALSE, TRUE), c(3, 2, 6, 1, 888))
+K20 <- list(d20 = d20, cx20 = cx20, cy20 = cy20, px20 = px20, c20 = c20)
+ref_init("dependence", gruppe = "gleichlauf")
+SZ("dependence_restrechnungen", "tail_regression mit automatischer Blocklänge, copula_fit bei negativer Abhängigkeit, dependence_analysis mit Copulas je Regime, regime_subset mit min_run, .pobs mit Bindungen", vor = VOR, teile = list(
+  treg_auto = teil(
+    r"(tail_regression(d20, 'stocks', 'bonds', quantiles = c(0.2, 0.5), B = 6, seed = 4))",
+    r"(result = D.tail_regression(d20, 'stocks', ['bonds'], quantiles=[0.2, 0.5], B=6, seed=4))",
+    r"(result = D.tail_regression(d20, "stocks", ["bonds"]; quantiles = [0.2, 0.5], B = 6, seed = 4))"),
+  cop_negativ = teil(
+    r"(copula_fit(cx20, cy20))",
+    r"(result = D.copula_fit(cx20, cy20))",
+    r"(result = D.copula_fit(cx20, cy20))"),
+  da_copulas = teil(
+    r"(dependence_analysis(d20, c('stocks', 'bonds'), conditions = 'inflation', copulas = TRUE, dcc = FALSE, B = 0))",
+    r"(result = D.dependence_analysis(d20, ['stocks', 'bonds'], conditions=['inflation'], copulas=True, dcc=False, B=0))",
+    r"(result = D.dependence_analysis(d20, ["stocks", "bonds"]; conditions = ["inflation"], copulas = true, dcc = false, B = 0))"),
+  rsub_laeufe = teil(
+    r"(list(regime_subset(d20, c20, min_run = 3L), regime_subset(d20, !c20)))",
+    r"(result = [D.regime_subset(d20, c20, min_run=3), D.regime_subset(d20, np.logical_not(c20))])",
+    r"(result = [D.regime_subset(d20, c20; min_run = 3), D.regime_subset(d20, .!c20)])"),
+  pobs_bindungen = teil(
+    r"(SimLev:::.pobs(px20))",
+    r"(result = D._pobs(px20))",
+    r"(result = D._pobs(px20))")),
+  inp = K20)
+ref_done()
+VOR <- list(r = r"()",
+            py = r"(from simlev import regimes as RG)",
+            jl = r"(RG = SL.Regimes)")
+ref_init("regimes", gruppe = "gleichlauf")
+SZ("hmm_start_ohne_schwankung", ".hmm_init_rank mit einem Fenster länger als die Reihe (keine endliche Schwankung, Klassen cut(seq_len(T), k)), k = 2 und 3", vor = VOR, teile = list(
+  init_ohne = teil(
+    r"(lapply(2:3, function(k) SimLev:::.hmm_init_rank(Xz10, k, 200, 1e-6)))",
+    r"(result = [RG._hmm_init_rank(Xz10, k, 200, 1e-6) for k in (2, 3)])",
+    r"(result = [RG._hmm_init_rank(Xz10, k, 200, 1e-6) for k in 2:3])")),
+  inp = list(Xz10 = K10$Xz))
+ref_done()
+
 ref_schreiben()

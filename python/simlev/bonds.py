@@ -9,12 +9,12 @@ Alle Zinsen in Prozent p. a.; Eingaben als Spaltenname, Vektor, Skalar oder
 ``DataFrame(date, value)`` (Stufenfunktion).
 """
 from __future__ import annotations
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import numpy as np
 import pandas as pd
 
-from ._r import libm as _libm
-from ._r.rnum import NA_REAL, r_cumprod
+from . import _ext
 from .backcast import _fill_na, _resolve_series
 from ._r.base import quiet_fp
 from .data_prep import _as_frame, _as_numeric, _col, _days, _to_date
@@ -35,7 +35,7 @@ def _idx_data(data, fn):
         chk_stop("e3.datum", fn)
 
 
-def _step_start_warn(x, data, fn, arg):
+def _step_start_warn(x, data, fn, arg, vorher=True):
     """Stufentabelle (``DataFrame(date, Wert)`` oder benannter Vektor mit Datumsnamen), die erst nach dem ersten
     Datentag beginnt: Warnung (seit 1.6.5; R ``.step_start_warn``); ungültige
     Tabellen meldet danach ``_resolve_series`` wie bisher."""
@@ -66,9 +66,30 @@ def _step_start_warn(x, data, fn, arg):
         return
     d0 = float(np.nanmin(d))
     if first > d0:
+        # seit 1.6.7 mit vorher = False Hinweis (kein Rückwärtsfüllen, Ergebnis davor NA) statt Warnung
+        if not vorher:
+            from ._util import _message
+            _message(chk_msg("kal.stufe_vor", fn, arg, fmt_date(int(first)), fmt_date(int(d0))))
+            return
         import warnings
-        warnings.warn(chk_msg("a.stufe_spaet", fn, arg, fmt_date(int(first)), fmt_date(int(d0))), UserWarning,
+        _sw.warn(chk_msg("a.stufe_spaet", fn, arg, fmt_date(int(first)), fmt_date(int(d0))), UserWarning,
                       stacklevel=3)
+
+
+def _idx_ab(n, k0, rechne):
+    """Seit 1.6.7 (Lückenregel): Indexreihe erst ab der ersten Zeile k0 (0-basiert, None = keine) mit allen Angaben
+    (davor NaN, Startwert in k0); ``rechne(z)`` rechnet auf den Zeilen z (R ``.idx_ab``)."""
+    if k0 is None:
+        return np.full(n, np.nan)
+    if k0 == 0:
+        return rechne(slice(0, n))
+    return np.concatenate([np.full(k0, np.nan), rechne(slice(k0, n))])
+
+
+def _erste(maske):
+    """Erste Zeile mit True (0-basiert) oder None."""
+    k = np.flatnonzero(maske)
+    return int(k[0]) if k.size else None
 
 
 def _idx_numcol(data, col, fn):
@@ -110,6 +131,11 @@ def _idx_rate(x, data, fn, arg):
 __all__ = ["index_bond", "index_money_market", "index_currency_hedged", "RVector"]
 
 
+def _f64(x):
+    """zusammenhängendes float64-Feld für den Kern"""
+    return np.ascontiguousarray(x, dtype=np.float64)
+
+
 class RVector(np.ndarray):
     """Numerischer Vektor mit R-Attributen (``x.attrs``, z. B. ``duration``)."""
 
@@ -132,60 +158,14 @@ class RVector(np.ndarray):
         return self.attrs.get("convexity")
 
 
-def _bond_price(y, coupon, maturity, m):
-    """Kurs einer Anleihe je 1 Nominal (R: ``.bond_price``); seit 1.6.5 über ``L = log1p(i)``:
-    Abzinsung ``exp(-n L)``, Rentenbarwert ``-expm1(-n L) / i`` (bei ``i == 0``: ``n``), ohne Auslöschung bei sehr
-    kleinen Renditen (bis 1.6.4 ``(1 + i)^(-n)`` und ``(1 - dis) / i`` mit Schwelle 1e-10)."""
-    y = np.asarray(y, dtype=np.float64)
-    coupon = np.asarray(coupon, dtype=np.float64)
-    i = y / m
-    n = maturity * m
-    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        L = _libm.log1p(i)
-        dis = _libm.exp(-n * L)
-        ann = -_libm.expm1(-n * L) / i
-    ann = np.where(i == 0, float(n), ann)
-    return coupon / m * ann + dis
-
-
-def _bond_dur(i, n, maturity, m):
-    """Modifizierte Duration der Par-Anleihe geschlossen (seit 1.6.4; R ``.bond_dur``):
-    ``-expm1(-n log1p(i)) / (i m)``, bei ``i == 0`` die Laufzeit, NA und NaN ergeben NA."""
-    i = np.asarray(i, dtype=np.float64)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        v = -_libm.expm1(-n * _libm.log1p(i)) / (i * m)
-        out = np.where(i == 0, float(maturity), v)
-    out[np.isnan(i)] = NA_REAL
-    return out
-
-
-def _bond_cvx(i, n, m):
-    """Konvexität der Par-Anleihe geschlossen bzw. als Reihe für ``|i| (n + 1) < 0.05`` (seit 1.6.4; R
-    ``.bond_cvx``, gleiche Rechenfolge)."""
-    i = np.asarray(i, dtype=np.float64)
-    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        L = _libm.log1p(i)
-        cv = 2 * (-_libm.expm1(-n * L) / i - n * _libm.exp(-(n + 1) * L)) / (i * (m * m))
-        sm = ~np.isnan(i) & (np.abs(i) * (n + 1) < 0.05)
-        if sm.any():
-            ii = i[sm]
-            t = np.full(ii.size, n * (n + 1) / 2)
-            s = t.copy()
-            for k in range(1, 16):
-                t = t * (-ii) * (n + k + 1) * (k + 1) / (k * (k + 2))
-                s = s + t
-            cv[sm] = 2 * s / (m * m)
-    cv[np.isnan(i)] = NA_REAL
-    return cv
-
-
-def index_bond(data, *, yield_=None, maturity=10, coupon_frequency=1, method=("exact", "duration"),
-                           start=100, **kw):
+def index_bond(data, yield_=None, *, maturity=10, coupon_frequency=1, method=("exact", "duration"), start=100, **kw):
     """Anleihe-Index aus Renditen (konstante Laufzeit).
 
     Bildet einen Total-Return-Index einer Staatsanleihe mit konstanter Restlaufzeit aus einer Renditereihe. An
     jedem Tag wird eine neue Par-Anleihe (Kupon = Rendite des Vortags) gekauft und am Folgetag zur neuen Rendite
-    bewertet: r_t = P(y_t; c = y_{t-1}, M) - 1 + y_{t-1} Δt mit Δt = Kalendertage seit der Vorzeile / 365.25. Mit
+    bewertet: r_t = P(y_t; c = y_{t-1}, M) - 1 + (1 + y_{t-1}/m)^(m Δt) - 1 mit m = coupon_frequency und Δt =
+    Kalendertage seit der Vorzeile / 365.25 (seit 1.7.0 Kupon geometrisch: bei unveränderter Rendite wächst der Index
+    mit der effektiven Rendite der Anleihe, unabhängig von der Zeilendichte; bis 1.6.6 linear y_{t-1} Δt). Mit
     ``method = "duration"`` wird die Kursänderung über modifizierte Duration und Konvexität angenähert, -D Δy +
     (1/2) C Δy^2 (wie bei Swinkels 2019). Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht
     enthalten. Das Ergebnis kann als Kursspalte (Niveau) in ``simulation()`` oder ``bootstrap_config()`` verwendet
@@ -237,41 +217,39 @@ def index_bond(data, *, yield_=None, maturity=10, coupon_frequency=1, method=("e
     if kw:
         raise TypeError("unused argument(s): %s" % ", ".join(kw))
     fn = "index_bond"
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    from .data_prep import _sl_sort_rows, _sl_zurueck
+    data, _o = _sl_sort_rows(data, fn)
+    if _o is not None:
+        return _sl_zurueck(index_bond(data, yield_=yield_, maturity=maturity, coupon_frequency=coupon_frequency, method=method, start=start), _o)
     _idx_data(data, fn)
     _idx_rate(yield_, data, fn, "yield")
     maturity = chk_num1(maturity, fn, "maturity", lo=0, lo_open=True)
     coupon_frequency = chk_num1(coupon_frequency, fn, "coupon_frequency", lo=0, lo_open=True)
     start = chk_num1(start, fn, "start", lo=0, lo_open=True)
-    method = _match_arg(chk_scalar(method), ("exact", "duration"))
+    method = _match_arg(chk_scalar(method), ("exact", "duration"), "method", fn="index_bond")
     data = _as_frame(data)
-    _step_start_warn(yield_, data, fn, "yield")
-    y = _resolve_series(yield_, data, "yield") / 100
-    m = coupon_frequency
-    # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ablehnen (R wie Julia)
-    with np.errstate(invalid="ignore"):
-        if np.any(y / m <= -1):
-            chk_stop("ut1.rendite", fn)
-    d = _days(_to_date(_col(data, "date"), "data$date"))
+    # seit 1.6.7 Lückenregel: Rendite vor ihrem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung), in
+    # Lücken der Vorwert (Spalte und Tabelle gleich); Index ab der ersten Zeile mit Rendite
+    _step_start_warn(yield_, data, fn, "yield", vorher=False)
+    y = _f64(_resolve_series(yield_, data, "yield", vorher=False))
+    d = _f64(_days(_to_date(_col(data, "date"), "data$date")))
+    # seit 1.6.7 im Kern (sl_idx_bond, core/slc_idx.cpp): Kurs, Kupon, Index, Duration und Konvexität je Tag
     n = len(y)
-    dt = np.concatenate([[0.0], np.diff(d)]) / 365.25
-    y0 = np.concatenate([y[:1], y[:-1]])
-    c0 = y0
-    nm = maturity * m
-    if method == "exact":
-        price = _bond_price(y, c0, maturity, m)
-    else:
-        # seit 1.6.4 Duration und Konvexität geschlossen
-        i0 = y0 / m
-        dur = _bond_dur(i0, nm, maturity, m)
-        cvx = _bond_cvx(i0, nm, m)
-        dy = y - y0
-        price = 1 - dur * dy + 0.5 * cvx * (dy * dy)
-    r = price - 1 + c0 * dt
-    if n:
-        r[0] = 0
-    out = start * r_cumprod(1 + r)
-    dur = _bond_dur(y / m, nm, maturity, m)   # seit 1.6.4 geschlossen
-    cvx = _bond_cvx(y / m, nm, m)   # seit 1.6.5: Konvexität je Tag
+    dur, cvx = np.full(n, np.nan), np.full(n, np.nan)
+
+    def rechne(z):
+        m = len(y[z])
+        o, du, cv = np.empty(m), np.empty(m), np.empty(m)
+        bad = _ext.slc_idx_bond(_f64(y[z]), _f64(d[z]), float(maturity), float(coupon_frequency), method == "exact",
+                                float(start), o, du, cv)
+        # seit 1.6.4: Renditen von -100 % je Kuponperiode oder weniger ablehnen (R wie Julia)
+        if bad:
+            chk_stop("ut1.rendite", fn)
+        dur[z] = du
+        cvx[z] = cv
+        return o
+    out = _idx_ab(n, _erste(~np.isnan(y)), rechne)
     return RVector(out, duration=dur, convexity=cvx)
 
 
@@ -309,28 +287,39 @@ def index_money_market(data, rate, *, spread=0, basis=360, start=100):
         print(mm[-1])
     """
     fn = "index_money_market"
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    from .data_prep import _sl_sort_rows, _sl_zurueck
+    data, _o = _sl_sort_rows(data, fn)
+    if _o is not None:
+        return _sl_zurueck(index_money_market(data, rate, spread=spread, basis=basis, start=start), _o)
     _idx_data(data, fn)
     _idx_rate(rate, data, fn, "rate")
     spread = chk_num1(spread, fn, "spread")
     basis = chk_num1(basis, fn, "basis", lo=0, lo_open=True)
     start = chk_num1(start, fn, "start", lo=0, lo_open=True)
     data = _as_frame(data)
-    _step_start_warn(rate, data, fn, "rate")
-    i = _resolve_series(rate, data, "rate")
+    # seit 1.6.7 Lückenregel: Zins vor seinem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung); Index
+    # ab der ersten Zeile mit Zins (davor NA)
+    _step_start_warn(rate, data, fn, "rate", vorher=False)
+    i = np.asarray(_resolve_series(rate, data, "rate", vorher=False), dtype=np.float64)
     d = _days(_to_date(_col(data, "date"), "data$date"))
     # seit 1.6.5: Zinsreihe ohne Lücken, Tagesfaktor > 0
     from ._dates import fmt_date
     raw = (np.asarray(_col(data, rate), dtype=np.float64) if isinstance(rate, str) and rate in list(data.columns)
            else np.asarray(i, dtype=np.float64))
-    k = np.flatnonzero(np.isnan(raw))
+    k0 = _erste(~np.isnan(i))
+    k = np.flatnonzero(np.isnan(raw) & (np.arange(raw.size) >= (0 if k0 is None else k0)))
     if k.size:
         chk_stop("a.mm_luecke", fn, "rate", fmt_date(int(d[k[0]])))
-    days = np.concatenate([[0.0], np.diff(d)])
-    r = np.concatenate([[0.0], (i[:-1] - spread) / 100 * days[1:] / basis])
-    k = np.flatnonzero(~(1 + r > 0))
-    if k.size:
-        chk_stop("a.mm_faktor", fn, fmt_date(int(d[k[0]])))
-    return start * r_cumprod(1 + r)
+
+    # seit 1.6.7 im Kern (sl_idx_money_market, core/slc_idx.cpp)
+    def rechne(z):
+        o = np.empty(len(i[z]))
+        bad = _ext.slc_idx_money_market(_f64(i[z]), _f64(d[z]), float(spread), float(basis), float(start), o)
+        if bad:
+            chk_stop("a.mm_faktor", fn, fmt_date(int(d[z][bad - 1])))
+        return o
+    return _idx_ab(len(i), k0, rechne)
 
 
 def index_currency_hedged(data, local, domestic_rate, foreign_rate, *, cost=0, basis=360, start=None):
@@ -371,6 +360,11 @@ def index_currency_hedged(data, local, domestic_rate, foreign_rate, *, cost=0, b
         print(d["sp500"].iloc[-1], h[-1])
     """
     fn = "index_currency_hedged"
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+    from .data_prep import _sl_sort_rows, _sl_zurueck
+    data, _o = _sl_sort_rows(data, fn)
+    if _o is not None:
+        return _sl_zurueck(index_currency_hedged(data, local, domestic_rate, foreign_rate, cost=cost, basis=basis, start=start), _o)
     _idx_data(data, fn)
     if local is None:
         chk_stop("fehlt", fn, "local")
@@ -393,23 +387,28 @@ def index_currency_hedged(data, local, domestic_rate, foreign_rate, *, cost=0, b
     start = chk_num1(start, fn, "start", lo=0, lo_open=True, null_ok=True)
     data = _as_frame(data)
     x = _as_numeric(_col(data, local)) if isinstance(local, str) else _as_numeric(local)
-    x = _fill_na(x, "locf")
+    x = _fill_na(x, "locf", keep_leading=True)   # seit 1.6.7 ohne Rückwärtsfüllen
     # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still -Inf bzw. sinnlose Werte)
     with np.errstate(invalid="ignore"):
         bad = np.flatnonzero(~np.isnan(x) & (np.isinf(x) | (x <= 0)))
     if bad.size:
         chk_stop("a.werte_positiv", fn, "local", int(bad[0]) + 1)
-    _step_start_warn(domestic_rate, data, fn, "domestic_rate")
-    _step_start_warn(foreign_rate, data, fn, "foreign_rate")
-    i_d = _resolve_series(domestic_rate, data, "domestic_rate")
-    i_f = _resolve_series(foreign_rate, data, "foreign_rate")
+    # seit 1.6.7 Lückenregel: Zinsen vor ihrem ersten Datum bzw. Wert NA (bis 1.6.6 der erste Wert, mit Warnung); Reihe
+    # ab der ersten Zeile mit Kurs und beiden Zinsen (davor NA)
+    _step_start_warn(domestic_rate, data, fn, "domestic_rate", vorher=False)
+    _step_start_warn(foreign_rate, data, fn, "foreign_rate", vorher=False)
+    i_d = np.asarray(_resolve_series(domestic_rate, data, "domestic_rate", vorher=False), dtype=np.float64)
+    i_f = np.asarray(_resolve_series(foreign_rate, data, "foreign_rate", vorher=False), dtype=np.float64)
     d = _days(_to_date(_col(data, "date"), "data$date"))
-    days = np.concatenate([[0.0], np.diff(d)])
-    with np.errstate(invalid="ignore", divide="ignore"):
-        r = np.concatenate([[0.0], x[1:] / x[:-1] - 1 + (i_d[:-1] - i_f[:-1]) / 100 * days[1:] / basis
-                            - cost / 100 * days[1:] / 365])
-    s = x[0] if start is None else start
-    return s * r_cumprod(1 + r)
+    x = np.asarray(x, dtype=np.float64)
+
+    # seit 1.6.7 im Kern (sl_idx_hedged, core/slc_idx.cpp); start None = erster Kurs
+    def rechne(z):
+        o = np.empty(len(x[z]))
+        _ext.slc_idx_hedged(_f64(x[z]), _f64(i_d[z]), _f64(i_f[z]), _f64(d[z]), float(cost), float(basis),
+                            None if start is None else float(start), o)
+        return o
+    return _idx_ab(len(x), _erste(~np.isnan(x) & ~np.isnan(i_d) & ~np.isnan(i_f)), rechne)
 
 
 quiet_fp(globals(), ["index_bond", "index_money_market", "index_currency_hedged"])

@@ -27,7 +27,9 @@ df <- data.frame(
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VARIANTE 1 — abs_leverage
-#   Trigger, wenn |target_leverage[t] - lev_held[t-1]| > threshold
+#   Trigger, wenn |target_leverage[t] - lev_held[t-1]| > threshold (mit derselben Toleranz wie
+#   rebalance_trigger(): + 1e-12 * max(1, |lev_held|)). Einheit: threshold hier als Anteil des Hebels
+#   (0.10); rebalance_trigger() erwartet Prozent (0.10 entspricht threshold = 10).
 #   lev_held = zuletzt getriggerter target_leverage (Schrittfunktion)
 # ─────────────────────────────────────────────────────────────────────────────
 trigger_abs_leverage <- function(target_leverage, threshold = 0.10){
@@ -36,7 +38,7 @@ trigger_abs_leverage <- function(target_leverage, threshold = 0.10){
   t0   <- which(!is.na(target_leverage))[1]; if(is.na(t0)) return(trig)
   held <- target_leverage[t0]        # erster nicht fehlender Wert als Referenz
   if(t0 < n) for(t in (t0 + 1):n){
-    if(!is.na(target_leverage[t]) && abs(target_leverage[t] - held) > threshold){
+    if(!is.na(target_leverage[t]) && abs(target_leverage[t] - held) > threshold + 1e-12 * max(1, abs(held))){
       trig[t] <- TRUE
       held    <- target_leverage[t]  # Referenz springt nach
     }
@@ -48,7 +50,8 @@ df$trig_abs <- trigger_abs_leverage(df$target_leverage, threshold = 0.10)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VARIANTE 2 — rel_leverage
-#   Trigger, wenn |target_leverage[t] / lev_held[t-1] - 1| > threshold
+#   Trigger, wenn |target_leverage[t] / lev_held[t-1] - 1| > threshold (+ 1e-12 wie rebalance_trigger();
+#   threshold als Anteil, 0.10 entspricht threshold = 10 in rebalance_trigger())
 # ─────────────────────────────────────────────────────────────────────────────
 trigger_rel_leverage <- function(target_leverage, threshold = 0.10){
   n    <- length(target_leverage)
@@ -57,7 +60,7 @@ trigger_rel_leverage <- function(target_leverage, threshold = 0.10){
   held <- target_leverage[t0]
   if(t0 < n) for(t in (t0 + 1):n){
     if(!is.na(target_leverage[t]) && held != 0 &&
-       abs(target_leverage[t] / held - 1) > threshold){
+       abs(target_leverage[t] / held - 1) > threshold + 1e-12){
       trig[t] <- TRUE
       held    <- target_leverage[t]
     }
@@ -69,7 +72,8 @@ df$trig_rel <- trigger_rel_leverage(df$target_leverage, threshold = 0.10)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VARIANTE 3 — vol_band
-#   Trigger, wenn |vol[t] / vol[t_last_rebal] - 1| > threshold
+#   Trigger, wenn |vol[t] / vol[t_last_rebal] - 1| > threshold (+ 1e-12 wie rebalance_trigger();
+#   threshold als Anteil, 0.20 entspricht threshold = 20 in rebalance_trigger())
 #   Oekonomik: nicht der Hebelabstand triggert, sondern die Vola-Veraenderung.
 # ─────────────────────────────────────────────────────────────────────────────
 trigger_vol_band <- function(vol, threshold = 0.20){
@@ -78,7 +82,7 @@ trigger_vol_band <- function(vol, threshold = 0.20){
   t0   <- which(!is.na(vol))[1]; if(is.na(t0)) return(trig)
   ref  <- vol[t0]                    # Vola am letzten Rebalancing-Tag
   if(t0 < n) for(t in (t0 + 1):n){
-    if(!is.na(vol[t]) && ref != 0 && abs(vol[t] / ref - 1) > threshold){
+    if(!is.na(vol[t]) && ref != 0 && abs(vol[t] / ref - 1) > threshold + 1e-12){
       trig[t] <- TRUE
       ref     <- vol[t]
     }
@@ -114,6 +118,12 @@ df$w_LETF <- 1.0
 # ── Kontrolle ───────────────────────────────────────────────────────────────
 print(df[, c("target_leverage","sigma_ewma",
              "trig_abs","trig_rel","trig_vol","trig_comb")])
+# Vergleich mit der eingebauten Funktion (Schwellen dort in Prozent)
+pk <- rebalance_trigger(df, type = "abs_leverage", threshold = 10, out_col = "p_abs")
+pk <- rebalance_trigger(pk, type = "rel_leverage", threshold = 10, out_col = "p_rel")
+pk <- rebalance_trigger(pk, type = "vol_band", threshold = 20, out_col = "p_vol")
+print(c(abs = identical(pk$p_abs, df$trig_abs), rel = identical(pk$p_rel, df$trig_rel),
+        vol = identical(pk$p_vol, df$trig_vol)))
 
 # ── Uebergabe an die Engine (Skizze; benoetigt kompiliertes Paket) ──────────
 # strategy <- create_strategy(

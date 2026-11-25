@@ -28,8 +28,8 @@ module Optimize
 import ..SimLev
 using ..SimLev: _match_arg, _which_max, _which_min   # util.jl (seit 1.6.1 eine Fassung)
 using ..SimLev: _alloc_c, _alloc_ticks, _esc
-using ..SimLev: RList, RFrame, RVector, NamedMat, NA, isna_strict
-using ..SimLev: _sprintf, _fmt1, _ldsum, _colmeans, _rowsums, _mean_lgl, _unique, _setdiff, _isna, _strip_nl   # util.jl, r/rnum.jl
+using ..SimLev: RList, RFrame, RVector, NamedMat, NA
+using ..SimLev: _sprintf, _fmt1, _ldsum, _colmeans, _unique, _setdiff, _isna, _strip_nl   # util.jl, r/rnum.jl
 using Dates
 using ..SimLev: chk_stop   # pruefen.jl (seit 1.6.5)
 
@@ -48,7 +48,6 @@ const _PO_FORMALS = ["x", "assets", "method", "lower", "upper", "cov", "mu", "ri
 # kleine R-Hilfen
 # ═══════════════════════════════════════════════════════════════════════════
 
-const _sqrt = SimLev.r_sqrt            # r/rnum.jl (seit 1.6.4 statt eigener Kopie)
 const _asmat = SimLev.OptimizeCore._mat   # optimize_core.jl (seit 1.6.4 statt vier gleicher Methoden)
 _asvec(x::NamedMat) = Float64[v for v in vec(x.data)]
 _asvec(x::RVector) = Float64[Float64(v) for v in x.values]
@@ -62,29 +61,11 @@ _mp(x, y) = (C = SimLev.SLib.matmul(_mp_in(x), _mp_in(y)); C isa Matrix{Float64}
 _mp_in(x) = x isa Matrix{Float64} ? x : _asmat(x)
 "`drop(R %m% w)`."
 _mat_vec(R, w) = vec(_mp(R, reshape(_asvec(w), :, 1)))
-"`drop(t(w) %m% S %m% w)`."
-function _quad(w, S)
-    wv = _asvec(w)
-    _mp(_mp(reshape(wv, 1, :), S), reshape(wv, :, 1))[1, 1]
-end
 "`stats::cov(R)` als Matrix."
 _cov(R) = _asmat(SimLev.RStats.cov(_asmat(R)))
 _col_means(R) = _colmeans(_asmat(R))
-_cov2cor(S) = _asmat(SimLev.RStats.cov2cor(_asmat(S)))
 
 using ..SimLev: _getel   # util.jl (seit 1.6.4 statt _getf)
-
-"`.sl_eigen_sym(M)` (Householder + QL der C-Bibliothek slc, seit 1.6.2) → (Werte absteigend, Vektoren)."
-function _eigen_sym(M)
-    e = SimLev.SLib.eigen_sym(_asmat(M))
-    (_asvec(_getel(e, "values")), _asmat(_getel(e, "vectors")))
-end
-
-"`stats::quantile(x, p, names = FALSE, type = 7)` (ein Wert)."
-function _quantile(x, p)
-    q = SimLev.RStats.quantile(_asvec(x), Float64(p); names = false, type = 7)
-    q isa Real ? Float64(q) : Float64(first(q isa RVector ? q.values : q))
-end
 
 "`diag(v, N)`."
 function _diagm(v, N::Int)
@@ -197,24 +178,19 @@ function _opt_returns(x, assets = nothing, frequency = "week")
             assets = String[k for k in names(x) if k != "date" && _isnum_col(x[k])]
         end
         assets = String[String(a) for a in assets]
-        rd = SimLev.Dependence._dep_returns(x, assets, nothing, frequency)
-        # seit 1.6.5: letzter Abstand < halber mittlerer Abstand → letzte
-        # (angebrochene) Periode fällt aus ppy, Mittelwert und Kovarianz (R .opt_returns)
-        if SimLev.nrow(rd) >= 3
-            d0 = SimLev.DataPrep._to_date(rd["date"], "date")
-            g = Float64[Dates.value(d0[i + 1] - d0[i]) for i in 1:(length(d0) - 1)]
-            _DROP_PARTIAL[] && g[end] < 0.5 * (sum(g) / length(g)) && (rd = SimLev.rows(rd, 1:(SimLev.nrow(rd) - 1)))
-        end
-        nr = SimLev.nrow(rd)
-        L = zeros(nr, length(assets))
-        for (j, a) in enumerate(assets)
-            _opt_num_col!(L, j, rd[a], nr)   # Spalte j aus rd[a] (missing → NA)
-        end
-        A = SimLev.RLibm.expm1(L)
-        A = reshape(A, nr, length(assets))
-        dd = SimLev.DataPrep._to_date(rd["date"], "date")
-        ppy = nr == 0 ? NaN : Float64(nr - 1) / (Float64(Dates.value(dd[nr] - dd[1])) / 365.25)
-        return (R = A, cn = assets, ppy = ppy, dates = dd)
+        D = SimLev.Dependence
+        xf = SimLev.as_rframe(x)
+        miss = [c for c in unique(assets) if !haskey(xf, c)]
+        isempty(miss) || error(chk_msg("m.dep_returns", join(miss, ", ")))
+        d, dd, hd, X, _, grenze = D._dep_inputs(xf, assets, String[], frequency)
+        # seit 1.6.7 im Kern (core/slc_ret.cpp, sl_ret_opt): Periodenrenditen wie _dep_returns, einfache Renditen und
+        # ppy; seit 1.6.5: letzter Abstand < halber mittlerer Abstand → letzte (angebrochene) Periode fällt aus ppy,
+        # Mittelwert und Kovarianz (R .opt_returns)
+        A, rows, ppy, _, code, _ = SimLev.SLib.ret_opt(Vector{Float64}(dd), findfirst(==(frequency), ("day", "week", "month")) - 1,
+                                                      hd, X, 1, length(dd), false, true; grenze = grenze)
+        code == 1 && error("subscript out of bounds")      # Tabelle ohne Zeilen bei "week"/"month" (wie R)
+        # ohne Zeilen ppy leer wie R (seit 1.6.7; bis 1.6.6 NaN)
+        return (R = A, cn = assets, ppy = isempty(rows) ? Float64[] : ppy, dates = Vector{Date}(d[rows]))
     end
     cn = nothing
     isnum = true
@@ -342,8 +318,17 @@ function _opt_check_bounds(lower, upper, nm)
     (lo, hi)
 end
 
-"`.opt_flat`: Anlagen ohne Schwankung."
-_opt_flat(S, nm) = String[nm[i] for i in eachindex(nm) if _sqrt(max(S[i, i], 0.0)) <= 1e-10]
+"`.opt_flat`: Anlagen ohne Schwankung (seit 1.6.7 im Kern, research_vec op 52; `method` 0 alle, sonst nur die Verfahren,
+für die `.opt_core` abbricht)."
+function _opt_flat(S, nm, method::Int = 0)
+    Sm = Matrix{Float64}(_asmat(S)); N = size(Sm, 2)
+    o = SimLev.SignalsCore.research_vec(52, vec(Sm), Float64[N, method, method == 0 ? 0 : 1], N)
+    String[nm[i] for i in 1:N if o[i] != 0]
+end
+
+# Verfahren, die bei einer Anlage ohne Schwankung abbrechen (research_vec op 52, regel 1; seit 1.6.7 mit max_sharpe und
+# max_diversification)
+const _OPT_FLACH_ABBRUCH = ("inverse_vol", "risk_parity", "hrp", "max_sharpe", "max_diversification")
 
 "`.opt_check_cov` (seit 1.6.5): Kovarianz nicht darstellbar -> Meldung."
 function _opt_check_cov(S, nm)
@@ -352,11 +337,10 @@ function _opt_check_cov(S, nm)
     SimLev.chk_stop("c.cov_ueberlauf", "x", join(["'" * a * "'" for a in bad], ", "))
 end
 
-# Hinweis zu cov = "ledoit_wolf" (seit 1.6.5); in portfolio_rolling aus (R/Python: nur Gewichte je Fenster)
-const _LW_HINT = Ref(true)
-# angebrochene letzte Periode weglassen (seit 1.6.5); in portfolio_rolling aus (R/Python: Fensterrenditen
-# .roll_returns ohne diese Regel)
-const _DROP_PARTIAL = Ref(true)
+# Hinweis zu cov = "ledoit_wolf" (seit 1.6.5); in portfolio_rolling aus (R/Python: nur Gewichte je Fenster). Seit 1.6.7
+# je Task (task_local_storage) statt eines Modulschalters: gleichzeitige Aufrufe in anderen Tasks oder Threads
+# bleiben unberührt
+_lw_hint() = get(task_local_storage(), :simlev_lw_hint, true)::Bool
 function _opt_lw_hint(A, fn)
     (size(A, 2) < 2 || size(A, 1) < 2) && return nothing
     v = _diag(SimLev.RStats.cov(A))
@@ -366,134 +350,35 @@ function _opt_lw_hint(A, fn)
     nothing
 end
 
-"`.front_best` (seit 1.6.5): Punkt \"Max. Sharpe\" mit Gleichstandsregel (höchste Rendite)."
-function _front_best(f)
-    sh = _asvec(f["sharpe"])
-    ok = .!isnan.(sh)
-    any(ok) || return 0
-    mx = maximum(sh[ok])
-    cand = [i for i in eachindex(sh) if ok[i] && sh[i] >= mx - 1e-9 * abs(mx)]
-    er = _asvec(f["expected_return"])
-    cand[something(_which_max(er[cand]), 0)]
-end
-function _front_flat(f)
-    sh = filter(!isnan, _asvec(f["sharpe"]))
-    length(sh) <= 1 && return false
-    mx = maximum(sh)
-    all(>=(mx - 1e-9 * abs(mx)), sh)
-end
+# seit 1.6.7 im Kern (research_vec op 51)
+_front_op(f) = SimLev.SignalsCore.research_vec(51, vcat(_asvec(f["sharpe"]), _asvec(f["expected_return"])),
+                                              Float64[length(_asvec(f["sharpe"]))], 2)
+"`.front_best` (seit 1.6.5): Punkt \"Max. Sharpe\" mit Gleichstandsregel (Index ab 1; ohne Sharpe Ratio 0)."
+_front_best(f) = Int(_front_op(f)[1])
+_front_flat(f) = _front_op(f)[2] != 0
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Kovarianzschätzer
 # ═══════════════════════════════════════════════════════════════════════════
 
-function _psd(M, N)
-    vals, V = _eigen_sym(M)
-    D = _diagm(Float64[isnan(v) ? v : max(v, 1e-12) for v in vals], N)
-    M2 = _mp(_mp(V, D), permutedims(V))
-    (M2 .+ permutedims(M2)) ./ 2
+const _C2C_WARN = "diag(V) had non-positive or NA entries; the non-finite result may be dubious"
+const _R_NA_BED = "missing value where TRUE/FALSE needed"
+
+"Kern `sl_pf_cov` (seit 1.6.7, core/slc_pf.cpp): (S mal `scale`, Zahl der Warnungen); Warnungen von `cov2cor` und
+Meldungen wie bis 1.6.6."
+function _opt_cov_k(R::Matrix{Float64}, type::String, scale::Float64 = 1.0)
+    S, code, warn, msg = SimLev.SLib.pf_cov(R, findfirst(==(type), _COVS), scale)
+    for _ in warn
+        @warn _C2C_WARN
+    end
+    code == 1 && SimLev.chk_stop("e4.lw")                     # keine neue Rechnung
+    (code == 2 || code == 3) && error(_R_NA_BED)
+    code == 4 && error(msg)
+    S, length(warn)
 end
 
-"`.opt_cov` auf einer Matrix (Float64)."
-function _opt_cov_m(R::Matrix{Float64}, type::String)
-    S = _cov(R)
-    Tn, N = size(R)
-    (type == "sample" || N < 2) && return S
-    if type == "ledoit_wolf"
-        cm = _colmeans(R)
-        X = R .- reshape(cm, 1, :)
-        S1 = _asmat(SimLev.SLib.crossprod(X)) ./ Tn
-        m = _ldsum(_diag(S1)) / N
-        dm = _diagm(m, N)
-        nrm(Am) = (a = vec(Am); _ldsum(a .* a) / N)
-        d2 = nrm(S1 .- dm)
-        acc = Vector{Float64}(undef, Tn)
-        # seit 1.6.3 ohne tcrossprod-Matrix und Kopien je Zeile: dieselben Operationen je Element (sl_tcrossprod rechnet
-        # 0.0 + x_i x_j in double), dieselbe Summe in long double über vec() in Spaltenfolge
-        buf = Vector{Float64}(undef, N * N)
-        for t in 1:Tn
-            k = 0
-            for j in 1:N
-                xj = X[t, j]
-                for i in 1:N
-                    k += 1
-                    d = (0.0 + X[t, i] * xj) - S1[i, j]
-                    buf[k] = d * d
-                end
-            end
-            acc[t] = _ldsum(buf) / N
-        end
-        b2 = min(d2, _ldsum(acc) / (Float64(Tn) * Float64(Tn)))
-        a2 = d2 - b2
-        d2 > 0 || SimLev.chk_stop("e4.lw")                     # keine neue Rechnung
-        Sh = (b2 / d2) .* dm .+ (a2 / d2) .* S1
-        return Sh .* Tn ./ (Tn - 1)
-    end
-    if type == "ewma"
-        hl = min(52.0, max(5.0, Tn / 4))
-        lam = SimLev.r_pow(0.5, 1 / hl)
-        w = Float64[SimLev.r_pow(lam, Float64(k)) for k in (Tn-1):-1:0]
-        w = w ./ _ldsum(w)
-        mu = Float64[_ldsum(R[:, j] .* w) for j in 1:N]
-        X = R .- reshape(mu, 1, :)
-        Xs = X .* sqrt.(w)
-        C = _asmat(SimLev.SLib.crossprod(Xs)) ./ (1 - _ldsum(w .* w))
-        return _psd(C, N)
-    end
-    sd = Float64[_sqrt(v) for v in _diag(S)]
-    if type == "denoise"
-        pos = sd .> 0
-        if !all(pos)
-            out = S .* 0
-            if any(pos)
-                ix = findall(pos)
-                out[ix, ix] = _opt_cov_m(R[:, ix], "denoise")
-            end
-            return out
-        end
-        C = _cov2cor(S)
-        vals, V = _eigen_sym(C)
-        q = 1 + sqrt(N / Tn)
-        lmax = q * q
-        noise = vals .< lmax
-        if count(noise) > 1
-            vals[noise] .= SimLev.r_mean(vals[noise])
-        end
-        C2 = _mp(_mp(V, _diagm(vals, N)), permutedims(V))
-        C2 = _cov2cor(C2)
-        return _psd(C2 .* (sd .* permutedims(sd)), N)
-    end
-    # Gerber-Statistik (Schwelle sd / 2): seit 1.6.6 "gerber" nach Gerber et al.
-    # (2022), Gleichung A-3: (n_c - n_d) / (T - n_NN), Eigenwertkorrektur nur als Sicherung; "gerber_a1" bisherige
-    # Form (n_c - n_d) / (n_c + n_d) mit Eigenwertkorrektur (bis 1.6.5 "gerber")
-    H = 0.5 .* sd
-    Upb = R .>= reshape(H, 1, :)
-    Dnb = R .<= reshape(-H, 1, :)
-    Up = Float64.(Upb)
-    Dn = Float64.(Dnb)
-    cp(A, B) = _asmat(SimLev.SLib.crossprod(A, B))    # ganzzahlige Zählungen (slc-Kreuzprodukt, exakt)
-    Uu = cp(Up, Up)
-    Dd = cp(Dn, Dn)
-    Ud = cp(Up, Dn)
-    nc = Uu .+ Dd
-    nd = Ud .+ permutedims(Ud)
-    if type == "gerber_a1"
-        G = Float64[nc[i, j] + nd[i, j] > 0 ? (nc[i, j] - nd[i, j]) / (nc[i, j] + nd[i, j]) : 0.0 for i in 1:N, j in 1:N]
-        for i in 1:N
-            G[i, i] = 1.0
-        end
-        return _psd(G .* (sd .* permutedims(sd)), N)
-    end
-    Mid = Float64.(.!(Upb .| Dnb))
-    den = size(R, 1) .- cp(Mid, Mid)
-    G = Float64[den[i, j] > 0 ? (nc[i, j] - nd[i, j]) / den[i, j] : 0.0 for i in 1:N, j in 1:N]
-    for i in 1:N
-        G[i, i] = 1.0
-    end
-    M = G .* (sd .* permutedims(sd))
-    ev = _asvec(_getel(SimLev.SLib.eigen_sym(M; only_values = true), "values"))
-    (any(isnan, ev) || minimum(ev) < 1e-12) ? _psd(M, N) : M
-end
+"`.opt_cov` auf einer Matrix (Float64), Ergebnis mal `scale` (seit 1.6.7 im Kern)."
+_opt_cov_m(R::Matrix{Float64}, type::String, scale::Real = 1.0) = _opt_cov_k(R, type, Float64(scale))[1]
 
 """
     _opt_cov(R, type = "sample")
@@ -512,10 +397,9 @@ end
 # Löser
 # ═══════════════════════════════════════════════════════════════════════════
 
-_proj_capped_simplex(v, lo, hi) = SimLev.OptimizeCore.proj_box_simplex(v, lo, hi)
-
 "`.qp_simplex`: min 0.5 w'Qw + c'w auf dem beschränkten Simplex; seit 1.6.6 mit L = NaN:
-Goldfarb-Idnani im Kern, nur bei nicht positiv definitem Q FISTA wie bisher (L im Kern bestimmt)."
+Goldfarb-Idnani im Kern, nur bei nicht positiv definitem Q FISTA wie bisher (L im Kern bestimmt). Seit 1.6.7 ohne
+Aufrufer im Paket (bleibt für den Katalog)."
 function _qp_simplex(Q, cvec, lo, hi, w0 = nothing; maxit = 20000, tol = 1e-12)
     Qm = _asmat(Q)
     N = size(Qm, 2)
@@ -523,246 +407,107 @@ function _qp_simplex(Q, cvec, lo, hi, w0 = nothing; maxit = 20000, tol = 1e-12)
     SimLev.OptimizeCore.qp_box_simplex(Qm, cvec, lo, hi, w0, NaN, Int(maxit), tol)
 end
 
-"`.risk_parity`: Risikobudgets (Spinu 2013, gedämpftes Newton)."
+"`.risk_parity`: Risikobudgets (Spinu 2013, gedämpftes Newton); seit 1.6.7 im Kern (`sl_pf_risk_parity`)."
 function _risk_parity(S, b)
-    S = _asmat(S)
-    b = _asvec(b)
-    N = size(S, 2)
-    y = 1 ./ sqrt.(_diag(S))
-    y = y ./ _ldsum(y)
-    f(z) = 0.5 * _quad(z, S) - _ldsum(b .* SimLev.RLibm.log(z))
-    for _ in 1:200
-        g = _mat_vec(S, y) .- b ./ y
-        H = S .+ _diagm(b ./ (y .* y), N)
-        dx = _asvec(SimLev.SLib.solve_spd(H, g))   # H symmetrisch positiv definit
-        step = 1.0
-        fy = all(>(0), y) ? f(y) : nothing          # seit 1.6.4 einmal je Schritt; y > 0: ohne Meldung
-        while true
-            yn = y .- step .* dx
-            cond = any(<=(0), yn) ? true : f(yn) > (fy === nothing ? f(y) : fy) - 1e-4 * step * _ldsum(g .* dx)
-            cond || break
-            step = step / 2
-            step < 1e-12 && break
-        end
-        y = y .- step .* dx
-        maximum(abs.(dx .* step)) < 1e-14 && break
+    w, code, nsq, nlog, msg = SimLev.SLib.pf_risk_parity(Matrix{Float64}(_asmat(S)), Vector{Float64}(_asvec(b)))
+    _rp_meld(nsq, nlog, code, msg)
+    w
+end
+
+"Meldungen der Risikoparität aus den Zählern und Codes des Kerns (auch über `opt_weights`) wie bis 1.6.6."
+function _rp_meld(nsq, nlog, code, msg)
+    nsq > 0 && @warn "NaNs produced"                          # sqrt(diag(S)) wie R
+    for _ in 1:nlog
+        @warn "NaNs produced"                                 # log(y) wie bis 1.6.6
     end
-    y ./ _ldsum(y)
+    (code == 1 || code == 2) && error(_R_NA_BED)
+    code == 4 && error(msg)
+    nothing
 end
 
-function _hclust_order(Dm; dist::Bool = false)
-    h = SimLev.RStats.hclust(dist ? SimLev.RStats.dist(Dm) : SimLev.RStats.as_dist(Dm), "single")
-    Int[Int(v) for v in _getel(h, "order")]
-end
-
-"`.hrp`: Hierarchical Risk Parity (Lopez de Prado 2016)."
+"`.hrp`: Hierarchical Risk Parity (Lopez de Prado 2016); seit 1.6.7 im Kern (`sl_pf_hrp`)."
 function _hrp(S)
-    S = _asmat(S)
-    N = size(S, 2)
-    N == 1 && return [1.0]
-    C = _cov2cor(S)
-    Dm = (1 .- C) ./ 2
-    Dm[Dm .< 0] .= 0.0
-    # seit 1.6.5: Baum auf dem euklidischen Abstand der Spalten von d (Lopez de Prado 2016, Stufe 1)
-    ordv = _hclust_order(sqrt.(Dm); dist = true)
-    w = ones(N)
-    clusters = [ordv]
-    function cv(ix)
-        s = S[ix, ix]
-        iv = 1 ./ _diag(s)
-        iv = iv ./ _ldsum(iv)
-        _quad(iv, s)
-    end
-    while !isempty(clusters)
-        nxt = Vector{Vector{Int}}()
-        for cl in clusters
-            length(cl) > 1 || continue
-            h = div(length(cl), 2)
-            c1 = cl[1:h]
-            c2 = cl[(h+1):end]
-            v1 = cv(c1)
-            v2 = cv(c2)
-            a = 1 - v1 / (v1 + v2)
-            w[c1] = w[c1] .* a
-            w[c2] = w[c2] .* (1 - a)
-            push!(nxt, c1, c2)
-        end
-        clusters = nxt
-    end
-    w ./ _ldsum(w)
+    S = Matrix{Float64}(_asmat(S))
+    size(S, 2) == 1 && return [1.0]
+    w, nw, code = SimLev.SLib.pf_hrp(S)
+    _hrp_meld(nw, code)
+    w
+end
+function _hrp_meld(nw, code)
+    nw && @warn _C2C_WARN
+    code == 1 && error("NA/NaN/Inf in foreign function call (arg 10)")
+    nothing
 end
 
-"`.min_cvar`: minimaler CVaR; seit 1.6.6 exaktes lineares Programm im Kern, nur im Rückfall geglättet (FISTA)."
-function _min_cvar(R, alpha, lo, hi, coarse::Bool = true)
-    R = _asmat(R)
-    N = size(R, 2)
-    sc = SimLev.r_sd(vec(R))
-    w = _proj_capped_simplex(fill(1 / N, N), lo, hi)
-    zeta = _quantile(.-_mat_vec(R, w), 1 - alpha)
-    # seit 1.6.5: ohne grobe Vorstufe mit coarse = false; Warnung an der Schrittgrenze
-    x = SimLev.OptimizeCore.min_cvar_core(R, alpha, lo, hi, w, zeta, coarse ? [sc * 0.05, sc * 0.005] : [sc * 0.005], 2000)
-    x[N + 1] != 0 && _warn(SimLev.chk_msg("c.cvar_grenze", "min_cvar", 2000))
-    x[1:N]
+"Meldung von `quantile` aus dem Merker der ops 26/27 (wie bis 1.6.6)."
+function _q_meldung(o)
+    o == 1 && error("missing values and NaN's not allowed if 'na.rm' is FALSE")
+    o == 2 && error("'probs' outside [0,1]")
+    nothing
 end
 
-"`.cdar_hist`: CDaR der kumulierten, nicht aufgezinsten Rendite."
+"`.cdar_hist`: CDaR der kumulierten, nicht aufgezinsten Rendite (seit 1.6.7 im Kern, research_vec op 27)."
 function _cdar_hist(r, alpha)
-    rv = _asvec(r)
-    C = vcat(0.0, SimLev.r_cumsum(rv))
-    D = (SimLev.RBase.r_cummax(C) .- C)[2:end]
-    v = _quantile(D, 1 - alpha)
-    SimLev.r_mean(D[D .>= v])
+    o = SimLev.SignalsCore.research_vec(27, _asvec(r), [Float64(alpha)], 2)
+    _q_meldung(o[2])
+    o[1]
 end
 
-_min_cdar(R, alpha, lo, hi, iters = 3000) = SimLev.OptimizeCore.min_cdar_core(_asmat(R), alpha, lo, hi, Int(iters))
-
-"`.cvar_hist`: historischer CVaR (Verlust positiv)."
+"`.cvar_hist`: historischer CVaR (Verlust positiv; seit 1.6.7 im Kern, research_vec op 26)."
 function _cvar_hist(r, alpha)
-    L = .-_asvec(r)
-    v = _quantile(L, 1 - alpha)
-    SimLev.r_mean(L[L .>= v])
+    o = SimLev.SignalsCore.research_vec(26, _asvec(r), [Float64(alpha)], 2)
+    _q_meldung(o[2])
+    o[1]
 end
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Kern
 # ═══════════════════════════════════════════════════════════════════════════
 
-"`.opt_core`: ein Optimierungsschritt auf einer Renditematrix."
+# Verfahren in der Nummernfolge des Kerns (opt_weights) und die Vorab-Warnungen bei Grenzen ungleich [0, 1]
+const _METHODS_KERN = ["equal", "inverse_vol", "min_variance", "mean_variance", "max_sharpe", "max_diversification",
+                       "risk_parity", "hrp", "min_cvar", "min_cdar"]
+const _FX_WARN = Dict("equal" => "c.m_fx_2", "inverse_vol" => "c.m_fx_3", "risk_parity" => "c.m_fx_4", "hrp" => "c.m_fx_6")
+
+"`.opt_core`: ein Optimierungsschritt auf einer Renditematrix; seit 1.6.7 rechnet der Kern `opt_weights` alle Verfahren
+samt der Suche entlang der Effizienzgrenze, Prüfungen und Meldungen wie R."
 function _opt_core(A::Matrix{Float64}, nm, method, lo, hi, cov_type, mu, risk_free, risk_aversion, budget, alpha, ppy;
                    scache = nothing, cvar_coarse::Bool = true)
     N = size(A, 2)
-    S = _opt_cov_m(A, cov_type) .* ppy
+    S, nw = _opt_cov_k(A, cov_type, Float64(ppy))
     _opt_check_cov(S, nm)
-    # seit 1.6.3: Kovarianz für _opt_summary auf derselben Matrix (B-jl-3; reine Funktion, eine Kopie)
-    scache === nothing || (scache[] = (A, cov_type, ppy, copy(S)))
-    m = mu === nothing ? _colmeans(A) .* ppy : mu ./ 100
-    function mu_miss()
-        any(isnan, m) && error(SimLev.chk_msg("c.m_mu_miss", method, _q(nm[isnan.(m)])))
+    # Kovarianz für _opt_summary auf derselben Matrix (seit 1.6.3; seit 1.6.7 nur ohne Warnungen wie in R)
+    (scache === nothing || nw > 0) || (scache[] = (A, cov_type, ppy, copy(S)))
+    mi = findfirst(==(method), _METHODS_KERN)
+    mi === nothing && error(SimLev.chk_msg("m.fx", method))
+    fl = _opt_flat(S, nm, mi)
+    isempty(fl) || error(SimLev.chk_msg("c.m_fx", method, _q(fl)))
+    (all(==(0), lo) && all(==(1), hi)) || !haskey(_FX_WARN, method) || _warn(SimLev.chk_msg(_FX_WARN[method]))
+    bb = nothing
+    if method == "risk_parity" && budget !== nothing
+        bb = _opt_bounds(budget, nm, 0.0, "budget")
+        (any(<(0), bb) || _ldsum(bb) <= 0) && chk_stop("c.m_fx_5")
     end
-    rf = Ref(Float64(risk_free) / 100)
-    sharpe_of(w, mm) = (_ldsum(w .* mm) - rf[]) / _sqrt(_quad(w, S))
-    # seit 1.6.6 ein quadratisches Programm nach Cornuéjols & Tütüncü (2007) im Kern (R best_sharpe); nur wenn es
-    # nicht lösbar ist oder die Kovarianz nicht positiv definit ist, die Suche wie bis 1.6.5
-    function best_sharpe(mm)
-        wq = SimLev.OptimizeCore.qp_max_ratio(S, mm, rf[], lo, hi)
-        any(isnan, wq) || return wq
-        lg = _asvec(SimLev.RStats.seq_len_out(SimLev.RLibm.log(500.0), SimLev.RLibm.log(0.05), 30))
-        ws = Vector{Vector{Float64}}()
-        prev = nothing
-        for k in eachindex(lg)
-            push!(ws, _qp_simplex(SimLev.RLibm.exp(lg[k]) .* S, .-mm, lo, hi, prev; tol = 1e-10))
-            prev = ws[k]
-        end
-        sh = Float64[sharpe_of(w, mm) for w in ws]
-        k = something(_which_max(sh), 0)
-        # seit 1.6.5 (a): Raster am Rand je Faktor 10 verlängern (R best_sharpe)
-        if k == 1 || k == length(lg)
-            lg = Float64[v for v in lg]
-            md = maximum(_diag(S))
-            up = k == 1
-            while true
-                x = up ? lg[1] + SimLev.RLibm.log(10.0) : lg[end] - SimLev.RLibm.log(10.0)
-                ex = SimLev.RLibm.exp(x)
-                if !isfinite(md) || ex * md > 1e12 || ex * md < 1e-12
-                    _warn(SimLev.chk_msg("c.sharpe_rand", method))
-                    break
-                end
-                w0n = up ? ws[1] : ws[end]
-                wn = _qp_simplex(ex .* S, .-mm, lo, hi, w0n; tol = 1e-10)
-                sn = sharpe_of(wn, mm)
-                s0 = up ? sh[1] : sh[end]
-                if up
-                    pushfirst!(lg, x); pushfirst!(ws, wn); pushfirst!(sh, sn)
-                else
-                    push!(lg, x); push!(ws, wn); push!(sh, sn)
-                end
-                sn > s0 || break
-            end
-            k = something(_which_max(sh), 0)
-        end
-        a = lg[min(length(lg), k + 1)]
-        b = lg[max(1, k - 1)]
-        w0 = ws[k]
-        fx(x) = (w = _qp_simplex(SimLev.RLibm.exp(x) .* S, .-mm, lo, hi, w0; tol = 1e-11); (w, sharpe_of(w, mm)))
-        gr = (sqrt(5) - 1) / 2
-        x1 = b - gr * (b - a)
-        x2 = a + gr * (b - a)
-        f1 = fx(x1)
-        f2 = fx(x2)
-        for _ in 1:25
-            if f1[2] > f2[2]
-                b = x2; x2 = x1; f2 = f1; x1 = b - gr * (b - a); f1 = fx(x1)
-            else
-                a = x1; x1 = x2; f1 = f2; x2 = a + gr * (b - a); f2 = fx(x2)
-            end
-        end
-        cand = [ws[k], f1[1], f2[1]]
-        cand[something(_which_max([sh[k], f1[2], f2[2]]), 0)]
+    w, code, wn, info, msg = SimLev.OptimizeCore.opt_weights(A, Matrix{Float64}(S), mu === nothing ? nothing : Vector{Float64}(mu),
+                                                             lo, hi, bb, Float64(ppy), mi, Float64(risk_free),
+                                                             Float64(risk_aversion), Float64(alpha), cvar_coarse)
+    code == 7 && error(SimLev.chk_msg("c.m_mu_miss", method, _q(nm[w .!= 0])))
+    wn[5] > 0 && @warn "NaNs produced"                       # sqrt(diag(S)) wie R
+    for _ in 1:wn[2]
+        @warn "NaNs produced"                                # sqrt(w'Sw) der Suche wie R
     end
-    default_bounds = all(==(0), lo) && all(==(1), hi)
-    if method in ("inverse_vol", "risk_parity", "hrp") && N > 1
-        fl = _opt_flat(S, nm)
-        isempty(fl) || error(SimLev.chk_msg("c.m_fx", method, _q(fl)))
+    wn[1] > 0 && _warn(SimLev.chk_msg("c.sharpe_rand", method))
+    for _ in 1:wn[3]
+        @warn "NaNs produced"
     end
-    w = if method == "equal"
-        default_bounds || _warn(SimLev.chk_msg("c.m_fx_2"))
-        fill(1 / N, N)
-    elseif method == "inverse_vol"
-        default_bounds || _warn(SimLev.chk_msg("c.m_fx_3"))
-        if N == 1                                   # seit 1.6.5 eine Anlage: 1
-            [1.0]
-        else
-            v = 1 ./ sqrt.(_diag(S))
-            v ./ _ldsum(v)
-        end
-    elseif method == "min_variance"
-        _qp_simplex(S, zeros(N), lo, hi)
-    elseif method == "mean_variance"
-        mu_miss()
-        _qp_simplex(risk_aversion .* S, .-m, lo, hi)
-    elseif method == "max_sharpe"
-        mu_miss()
-        best_sharpe(m)
-    elseif method == "max_diversification"
-        rf[] = 0.0
-        best_sharpe(sqrt.(_diag(S)))
-    elseif method == "risk_parity"
-        default_bounds || _warn(SimLev.chk_msg("c.m_fx_4"))
-        bb = if budget === nothing
-            fill(1 / N, N)
-        else
-            v = _opt_bounds(budget, nm, 0.0, "budget")
-            (any(<(0), v) || _ldsum(v) <= 0) && chk_stop("c.m_fx_5")
-            v ./ _ldsum(v)
-        end
-        # seit 1.6.5: eine Anlage 1; Budget 0 = Gewicht 0, Risikoparität über die übrigen
-        if N == 1
-            [1.0]
-        elseif all(>(0), bb)
-            _risk_parity(S, bb)
-        else
-            pos = findall(>(0), bb)
-            wr = zeros(N)
-            if length(pos) == 1
-                wr[pos] .= 1.0
-            else
-                bp = bb[pos]
-                wr[pos] = _risk_parity(S[pos, pos], bp ./ _ldsum(bp))
-            end
-            wr
-        end
-    elseif method == "hrp"
-        default_bounds || _warn(SimLev.chk_msg("c.m_fx_6"))
-        _hrp(S)
-    elseif method == "min_cvar"
-        _min_cvar(A, alpha, lo, hi, cvar_coarse)
-    elseif method == "min_cdar"
-        _min_cdar(A, alpha, lo, hi)
-    else
-        error(SimLev.chk_msg("m.fx", method))
-    end
-    w = Float64[abs(v) < 1e-12 ? 0.0 : v for v in w]
-    w ./ _ldsum(w)
+    # seit 1.6.7: max_sharpe ohne zulässiges Portfolio mit Überrendite > 0 gibt das Minimum-Varianz-Portfolio (Kern)
+    method == "max_sharpe" && info & 1 != 0 && _warn(SimLev.chk_msg("k.ms_ohne", method, SimLev.chk_fmt(risk_free)))
+    (code == 5 || code == 6) && error(_R_NA_BED)
+    method == "risk_parity" && _rp_meld(wn[6], wn[7], code, msg)
+    method == "hrp" && _hrp_meld(wn[8] > 0, code == 3 ? 1 : 0)
+    code == 4 && error(msg)
+    wn[4] > 0 && _warn(SimLev.chk_msg("c.cvar_grenze", "min_cvar", 2000))
+    w
 end
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -825,8 +570,8 @@ Ergebnis sind Gewichte, Kennzahlen und Risikobeiträge.
   `"denoise"` setzt alle Eigenwerte unter der Marchenko-Pastur-Grenze (1 + √(N/T))^2 gleich; die Grenze gilt
   für viele Anlagen, bei wenigen Anlagen (z. B. 2 oder 3) löscht sie auch echte Korrelationen (bei N = 2 gilt
   jede Korrelation mit |r| < 0,275 als Rauschen, wenn T = 120). `"ewma"`, `"denoise"` und `"gerber_a1"` heben
-  Eigenwerte unter 1e-12 auf 1e-12 an, `"gerber"` nur, wenn ein Eigenwert darunter liegt (Renditen in sehr kleiner
-  Einheit vorher skalieren).
+  Eigenwerte unter 1e-12 mal dem größten Eigenwert auf diesen Wert an (ist der größte Eigenwert nicht positiv, auf
+  1e-12), `"gerber"` nur, wenn ein Eigenwert darunter liegt.
 - `mu`: Optional erwartete Renditen in Prozent p. a. (5 = 5 %), endlich, ohne NA: benannter Vektor (unbekannte
   Namen sind ein Fehler), unbenannter Vektor mit genau einem Wert je Anlage (in der Reihenfolge der Spalten)
   oder Skalar (für alle Anlagen gleich); nur für `max_sharpe` und `mean_variance` verwendet (fehlt dort eine
@@ -858,7 +603,7 @@ Ergebnis sind Gewichte, Kennzahlen und Risikobeiträge.
 - `seed`: Startwert für das Resampling. Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis
   reproduzierbar und der Zufallszustand von SimLev bleibt unverändert; mit `nothing` wird genau einmal ein
   Startwert aus dem Zufallszustand von SimLev gezogen (siehe `simlev_seed()`), wiederholte Aufrufe liefern
-  dann verschiedene Ergebnisse. `set.seed()` wirkt nicht.
+  dann verschiedene Ergebnisse. `Random.seed!()` wirkt nicht.
 - `cvar_coarse`: Nur `min_cvar`: `true` (Standard) glättet in zwei Stufen (0,05 und 0,005 Standardabweichungen
   der Renditen), `false` nur in der feinen Stufe - je nach Daten bis rund 40 % schneller, die Gewichte ändern sich etwa in der 5.
   Nachkommastelle (seit 1.6.5). Erreicht die letzte Stufe die Schrittgrenze (2000 Schritte), warnt die Funktion.
@@ -929,10 +674,14 @@ Typ 7, wie PerformanceAnalytics). Bei ganzzahligem `alpha` mal Periodenzahl und 
 Optimum (Cornuéjols & Tütüncü 2007, Abschnitt 8.2): mit y = κ w (κ > 0) wird y'Σ y minimiert unter (μ - r_f)'y = 1
 und lower_i Σ_j y_j ≤ y_i ≤ upper_i Σ_j y_j; die Gewichte sind w = y / Σ_j y_j (`max_diversification`:
 Volatilitäten σ statt μ - r_f). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio entlang der Effizienzgrenze (rund 55
-Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit Grenzen in Einzelfällen bis rund 1e-3. Hat
-kein zulässiges Portfolio eine erwartete Rendite über `risk_free` (dann ist das Programm nicht lösbar) oder ist die
-Kovarianz nicht positiv definit, sucht SimLev wie bisher entlang der Effizienzgrenze, mit einem Hinweis, wenn das
-beste Portfolio am Rand des Suchbereichs liegt.
+Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit Grenzen in Einzelfällen bis rund 1e-3.
+Hat kein zulässiges Portfolio eine erwartete Rendite über `risk_free` (dann ist das Programm nicht lösbar), ist die
+maximale Sharpe Ratio nicht sinnvoll definiert (bei negativer Überrendite liegt ihr Maximum nicht auf der
+Effizienzgrenze): seit 1.7.0 gibt `max_sharpe` dann mit einer Warnung das Minimum-Varianz-Portfolio zurück (wie
+`min_variance`; bis 1.6.6 still den besten Punkt einer Suche entlang der Effizienzgrenze, in einer Probe mit Sharpe
+Ratio -0,200 statt -0,044 des besten Portfolios); rollierende Optimierungen laufen weiter. Ist die Kovarianz nicht
+positiv definit, sucht SimLev wie bisher entlang der Effizienzgrenze, mit einem Hinweis, wenn das beste Portfolio am
+Rand des Suchbereichs liegt.
 
 Erwartete Renditen aus der Historie sind sehr unsicher; Verfahren, die sie nutzen (`max_sharpe`,
 `mean_variance`), reagieren stark auf Schätzfehler. `resample` mittelt die Gewichte über Block-Bootstrap-
@@ -953,15 +702,20 @@ R = RFrame("aktien" => 0.002 .+ 0.03 .* randn(rng, 520), "reits" => 0.001 .+ 0.0
            "anleihen" => 0.0005 .+ 0.01 .* randn(rng, 520))
 println(portfolio_optimize(R; method = "risk_parity"))
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+max_sharpe und max_diversification brechen wie inverse_vol, risk_parity und hrp bei einer Anlage ohne Schwankung
+(Volatilität höchstens 1e-10) mit dem Namen der Anlage ab; die übrigen Verfahren rechnen und geben einen Hinweis mit
+den Spalten ohne Schwankung.
 """
 function portfolio_optimize(x; assets = nothing, method = nothing, lower = 0, upper = 1, cov = nothing, mu = nothing,
                             risk_free = 0, risk_aversion = 4, budget = nothing, alpha = 0.05, frequency = nothing,
                             resample = 0, block = nothing, seed = nothing, cvar_coarse = true)
     _opt_no_list(x)
     x = SimLev.as_rframe(x)
-    method = _match_arg(method, _METHODS)
-    cov = _match_arg(cov, _COVS)
-    frequency = _match_arg(frequency, _FREQS)
+    method = _match_arg(method, _METHODS; fn = "portfolio_optimize", arg = "method")
+    cov = _match_arg(cov, _COVS; fn = "portfolio_optimize", arg = "cov")
+    frequency = _match_arg(frequency, _FREQS; fn = "portfolio_optimize", arg = "frequency")
     fn = "portfolio_optimize"                                  # seit 1.6.4 vor der Rechnung
     cvar_coarse = SimLev.chk_bool1(cvar_coarse, fn, "cvar_coarse")   # seit 1.6.5
     assets = _opt_check_x(x, assets, fn)
@@ -987,11 +741,16 @@ function portfolio_optimize(x; assets = nothing, method = nothing, lower = 0, up
     scache = Ref{Any}(nothing)
     core(Rx; sc = nothing) = _opt_core(Rx, nm, method, lo, hi, cov, muv, Float64(risk_free), Float64(risk_aversion), budget,
                                        alpha, ppy; scache = sc, cvar_coarse = cvar_coarse)
-    cov == "ledoit_wolf" && _LW_HINT[] && _opt_lw_hint(A, fn)
+    cov == "ledoit_wolf" && _lw_hint() && _opt_lw_hint(A, fn)
+    # seit 1.6.7: Anlage ohne Schwankung in einem Verfahren, das dafür definiert ist -> Hinweis (die übrigen brechen ab)
+    if _lw_hint() && N > 1 && !(method in _OPT_FLACH_ABBRUCH)
+        f = SimLev.flach_spalten(A, nm)
+        isempty(f) || SimLev.DataPrep.message(SimLev.chk_msg("k.flach_hinweis", fn, _q(f)))
+    end
     w = core(A; sc = scache)
     wb = nothing
     if resample > 0
-        blk = block === nothing ? max(2.0, Float64(SimLev.RFmt.r_round(SimLev.r_pow(Float64(T), 1 / 3)))) : block
+        blk = block === nothing ? SimLev.SignalsCore.research_vec(53, Float64[], Float64[T], 1)[1] : block   # seit 1.6.7 im Kern
         nres = Int(resample)
         S = SimLev.SLib.main_stream(seed, "portfolio_optimize")               # Hauptstrom
         wbm = Matrix{Float64}(undef, nres, N)
@@ -1001,8 +760,7 @@ function portfolio_optimize(x; assets = nothing, method = nothing, lower = 0, up
         end
         scache[] = nothing                                    # wie bisher: nach Resampling rechnet _opt_summary neu
         wb = NamedMat(wbm; colnames = nm)
-        wv = _colmeans(wbm)
-        w = wv ./ _ldsum(wv)
+        w = SimLev.AnalysisTests._oa_rv(5, vec(wbm), Float64[nres, N], N)   # seit 1.6.7 im Kern: colMeans / Summe
     end
     out = _opt_summary(w, A, nm, ppy, cov, risk_free, alpha; scache = scache)
     out["method"] = method
@@ -1017,28 +775,22 @@ end
 
 "`.opt_summary`: Kennzahlen eines Gewichtsvektors."
 function _opt_summary(w::Vector{Float64}, A::Matrix{Float64}, nm, ppy, cov_type, risk_free, alpha; scache = nothing)
+    N = length(w)
     c = scache === nothing ? nothing : scache[]
-    S = c !== nothing && c[1] === A && c[2] == cov_type && c[3] === ppy ? c[4] : _opt_cov_m(A, cov_type) .* ppy
-    m = _colmeans(A) .* ppy
-    q = _quad(w, S)
-    vol = isnan(q) ? q : _sqrt(max(q, 0.0))
-    ret = _ldsum(w .* m)
-    rp = _mat_vec(A, w)
-    if vol <= 1e-10
-        _warn(SimLev.chk_msg("c.m_opt_summary"))
-        vol = 0.0
-        vq = NA
-    else
-        vq = vol
-    end
-    rc = w .* _mat_vec(S, w) ./ vq
-    rs = rc ./ vq
-    stats = RVector([ret, vol, (ret - Float64(risk_free) / 100) / vq, _cvar_hist(rp, alpha), _cdar_hist(rp, alpha),
-                     _ldsum(w .* sqrt.(_diag(S))) / vq, 1 / _ldsum(w .* w), 1 / _ldsum(rs .* rs)];
+    S = c !== nothing && c[1] === A && c[2] == cov_type && c[3] === ppy ? c[4] : _opt_cov_m(A, cov_type, ppy)
+    # seit 1.6.7 im Kern (research_vec op 28)
+    o = SimLev.SignalsCore.research_vec(28, vcat(w, vec(S), vec(A)),
+                                        [Float64(size(A, 1)), Float64(N), Float64(ppy), Float64(risk_free), Float64(alpha), 0.0],
+                                        9 + 2 * N)
+    fl = o[9 + 2 * N]
+    fl == 2 && error(_R_NA_BED)                               # Volatilität NaN (R: Meldung von if)
+    fl == 1 && _warn(SimLev.chk_msg("c.m_opt_summary"))
+    rc = o[8 .+ (1:N)]
+    stats = RVector(o[1:8];
                     names = ["expected_return", "volatility", "sharpe", "cvar", "cdar", "diversification_ratio",
                              "effective_n", "effective_n_risk"])
     risk = RFrame("asset" => copy(nm), "weight" => copy(w),
-                  "volatility_contribution" => (isnan(vq) ? zeros(length(w)) : rc), "risk_share" => rc ./ vq)
+                  "volatility_contribution" => (fl == 1 ? zeros(N) : rc), "risk_share" => o[8 + N .+ (1:N)])
     RList("weights" => RVector(copy(w); names = copy(nm)), "stats" => stats, "risk" => risk, "alpha" => alpha)
 end
 
@@ -1069,7 +821,6 @@ print_SimLevOptimization(x) = print_SimLevOptimization(stdout, x)
 # portfolio_frontier
 # ═══════════════════════════════════════════════════════════════════════════
 
-_dup_key(z::Float64) = isnan(z) ? (isna_strict(z) ? "NA" : "NaN") : (z == 0 ? 0.0 : z)
 
 """
     portfolio_frontier(x; assets = nothing, n = 40, lower = 0, upper = 1, cov = "sample",
@@ -1135,8 +886,8 @@ function portfolio_frontier(x; assets = nothing, n = 40, lower = 0, upper = 1, c
                             frequency = nothing)
     _opt_no_list(x)
     x = SimLev.as_rframe(x)
-    cov = _match_arg(cov, _COVS)
-    frequency = _match_arg(frequency, _FREQS)
+    cov = _match_arg(cov, _COVS; fn = "portfolio_frontier", arg = "cov")
+    frequency = _match_arg(frequency, _FREQS; fn = "portfolio_frontier", arg = "frequency")
     fn = "portfolio_frontier"                                  # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
     n = SimLev.Dependence._e4_count(n, fn, "n"; hi = SimLev.SL_MAX_GITTER)
@@ -1146,29 +897,13 @@ function portfolio_frontier(x; assets = nothing, n = 40, lower = 0, upper = 1, c
     nm = rr.cn
     lo, hi = _opt_check_bounds(lower, upper, nm)
     cov == "ledoit_wolf" && _opt_lw_hint(A, fn)
-    S = _opt_cov_m(A, cov) .* rr.ppy
-    m = _colmeans(A) .* rr.ppy
+    S = _opt_cov_m(A, cov, rr.ppy)
     _opt_check_cov(S, nm)
-    gs = SimLev.RLibm.exp(_asvec(SimLev.RStats.seq_len_out(SimLev.RLibm.log(1e4), SimLev.RLibm.log(0.02), Int(n))))
-    gs = gs isa Real ? [gs] : gs
-    K = length(nm)
-    W = zeros(length(gs), K)
-    for (i, g) in enumerate(gs)
-        W[i, :] = _qp_simplex(g .* S, .-m, lo, hi)
-    end
-    ret = _mat_vec(W, m)
-    vol = Float64[_sqrt(isnan(v) ? v : max(v, 0.0)) for v in _rowsums(_mp(W, S) .* W)]
-    rret = _asvec(SimLev.RFmt.r_round(ret, 6))
-    rvol = _asvec(SimLev.RFmt.r_round(vol, 6))
-    seen = Set{Any}()
-    keep = Bool[]
-    for (a, b) in zip(rret, rvol)
-        k = (_dup_key(a), _dup_key(b))
-        push!(keep, !(k in seen))
-        push!(seen, k)
-    end
-    rf = Float64(risk_free)
-    sh = Float64[vol[i] > 1e-10 ? (ret[i] - rf / 100) / vol[i] : NA for i in eachindex(vol)]
+    # seit 1.6.7 im Kern (frontier): Raster, quadratische Programme, Rendite, Volatilität, Sharpe Ratio, doppelte Punkte
+    W, ret, vol, sh, keep, m, avol, nneg, code, msg = SimLev.OptimizeCore.frontier(A, Matrix{Float64}(S), lo, hi,
+                                                                                   Float64(rr.ppy), Int(n), Float64(risk_free))
+    code == 4 && error(msg)
+    nneg > 0 && @warn "NaNs produced"                        # sqrt(diag(S)) wie R
     ix = findall(keep)
     cols = Pair{String,Any}["expected_return" => ret[ix], "volatility" => vol[ix], "sharpe" => sh[ix]]
     for (j, a) in enumerate(nm)
@@ -1177,7 +912,7 @@ function portfolio_frontier(x; assets = nothing, n = 40, lower = 0, upper = 1, c
     fr = RFrame(cols...; rownames = string.(ix))
     res = RList(; class = "SimLevFrontier")
     res["frontier"] = fr
-    res["assets"] = RFrame("asset" => copy(nm), "expected_return" => m, "volatility" => sqrt.(_diag(S)); rownames = nm)
+    res["assets"] = RFrame("asset" => copy(nm), "expected_return" => m, "volatility" => avol; rownames = nm)
     res["risk_free"] = risk_free
     res["frequency"] = frequency
     res
@@ -1203,33 +938,9 @@ print_SimLevFrontier(x) = print_SimLevFrontier(stdout, x)
 # portfolio_rolling
 # ═══════════════════════════════════════════════════════════════════════════
 
-# Fensteranfang je Termin bei portfolio_rolling(periods = ) (seit 1.6.6; R .roll_lo_periods):
-# die letzten periods + 1 Periodenenden bis zum Termin (Ende = letzte Zeile einer ISO-Woche bzw. eines Monats, der
-# Termin selbst ist das letzte Ende; bei "day" jede Zeile); 0, wenn es vor dem Termin weniger Enden gibt
-function _roll_lo_periods(rows::AbstractVector{<:Integer}, d::AbstractVector, periods::Int, frequency,
-                          kidx::AbstractVector{<:Integer} = Int[])
-    lo = Int[r - periods for r in rows]
-    if frequency == "day"
-        # seit 1.6.6: periods gemeinsame Handelstage (kidx) bis zum Termin
-        for (q, r) in enumerate(rows)
-            k = searchsortedlast(kidx, r) - periods
-            lo[q] = k >= 1 ? kidx[k] : 0
-        end
-    else
-        pe = SimLev.Dependence._period_ends(d, frequency)
-        ends = Int[e for e in pe if e < length(d)]          # echte Periodenwechsel (die letzte Zeile ist kein Wechsel)
-        for (q, r) in enumerate(rows)
-            k = searchsortedfirst(ends, r) - periods          # Enden vor dem Termin - periods + 1 (1-basiert)
-            lo[q] = k >= 1 ? ends[k] : 0
-        end
-    end
-    lo[lo .< 1] .= 0
-    lo
-end
-
 """
-    portfolio_rolling(data, assets; method = "min_variance", window = 3, every = "month",
-                         frequency = "week", kwargs...)
+    portfolio_rolling(data, assets; method = "min_variance", window = 3, every = "month", frequency = "week",
+                      periods = nothing, kwargs...)
 
 Rollierende Optimierung (Zielgewichte außerhalb der Stichprobe).
 
@@ -1294,8 +1005,8 @@ println(w)
 """
 function portfolio_rolling(data, assets; method = "min_variance", window = 3, every = nothing, frequency = nothing,
                               periods = nothing, kwargs...)
-    every = _match_arg(every, ["month", "quarter", "year"])
-    frequency = _match_arg(frequency, _FREQS)
+    every = _match_arg(every, ["month", "quarter", "year"]; fn = "portfolio_rolling", arg = "every")
+    frequency = _match_arg(frequency, _FREQS; fn = "portfolio_rolling", arg = "frequency")
     fn = "portfolio_rolling"
     method = SimLev.chk_scalar(method)
     if !(method isa AbstractString) || !(method in _METHODS)   # seit 1.6.4 ohne Wert
@@ -1323,54 +1034,50 @@ function portfolio_rolling(data, assets; method = "min_variance", window = 3, ev
     _opt_check_bounds(something(get(dots, "lower", nothing), 0), something(get(dots, "upper", nothing), 1), assets)
     _opt_check_alpha(something(get(dots, "alpha", nothing), 0.05), "portfolio_rolling")
     get(dots, "mu", nothing) === nothing || _opt_bounds(dots["mu"], assets, NA, "mu")
-    data = SimLev.Dependence._dep_sort_dates(data, "data")
+    data, grenze = SimLev.Dependence._dep_sort_naht(data, "data")   # seit 1.6.7 mit den Nahtstellen der Episoden
     d = SimLev.DataPrep._to_date(data["date"], "date")
-    # seit 1.6.6: bei "day" gemeinsame Handelstage
-    kidx = frequency == "day" ? findall(SimLev.Dependence._dep_trading(data, assets, SimLev.Indicators._tage(d))) : Int[]
     n = length(d)
     N = length(assets)
+    # seit 1.6.7: Kurse einmal als Matrix, gemeinsame Handelstage bei "day" (seit 1.6.6), Fensteranfang bei periods und
+    # die Renditen je Fenster im Kern (core/slc_ret.cpp, sl_ret_roll_lo, sl_ret_opt) wie R und Python (bis 1.6.6 je
+    # Fenster ein Tabellenausschnitt für portfolio_optimize)
+    tage = Vector{Float64}(SimLev.Indicators._tage(d))
+    unit = findfirst(==(frequency), ("day", "week", "month")) - 1
+    V = zeros(n, N)
+    for (j, a) in enumerate(assets)
+        V[:, j] = SimLev.Dependence._num(data[a])
+    end
+    hd = frequency == "day" ? Vector{Bool}(SimLev.Dependence._dep_trading(data, assets, tage)) : nothing
     rows = SimLev.Tactical._period_last(d, every)
-    wd = Float64(SimLev.RFmt.r_round(Float64(window) * 365.25))
     dv = Float64[Dates.value(v) for v in d]
     lo_p = Int[]
     if periods === nothing
-        first_ok = dv[1] + wd
-        rows = rows[dv[rows] .>= first_ok]
+        # seit 1.6.7 im Kern (research_vec op 60 Art 6): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
+        # d > d[i] - Fenster
+        m0 = length(rows)
+        ro = SimLev.AnalysisTests._oa_rv(6, vcat(dv, Float64.(rows)), Float64[n, m0, window], 1 + 2 * m0)
+        nk = Int(ro[1])
+        rows = Int[Int(v) for v in ro[2:(1 + nk)]]
+        lo_p = Int[Int(v) for v in ro[(2 + m0):(1 + m0 + nk)]]
     else
-        lo_p = _roll_lo_periods(rows, d, periods, frequency, kidx)
+        # Fenster über die letzten periods + 1 Periodenenden bis zum Termin (bei "day" Handelstage); ohne genug Enden
+        # kein Termin
+        lo_p = SimLev.SLib.ret_roll_lo(tage, unit, hd, rows, periods)
         rows = rows[lo_p .>= 1]
         lo_p = lo_p[lo_p .>= 1]
     end
     isempty(rows) && chk_stop("c.m_portfolio_rolling_3")
     msg = fill("", length(rows))
     M = Matrix{Float64}(undef, length(rows), N)
-    sub_cols = vcat("date", assets)
-    _LW_HINT[] = false; _DROP_PARTIAL[] = false
-    try
+    task_local_storage(:simlev_lw_hint, false) do
     for (k, i) in enumerate(rows)
-        di = dv[i]
-        if periods === nothing
-            sel = (dv .> di - wd) .& (dv .<= di)
-        else
-            sel = falses(n)
-            sel[lo_p[k]:i] .= true
-        end
-        if frequency == "day"
-            # gemeinsame Handelstage im Fenster, Basis der letzte solche Tag bis zum Fensteranfang (R .roll_returns);
-            # filled des Ausschnitts: keine aufgefüllten Tage (alle Zeilen sind Handelstage)
-            lo = findfirst(sel)
-            j1 = lo === nothing ? 0 : searchsortedlast(kidx, lo)
-            j2 = searchsortedlast(kidx, i)
-            sel = falses(n)
-            j2 >= 1 && (sel[kidx[max(j1, 1):j2]] .= true)
-        end
-        sub0 = SimLev.rows(data, sel)
-        sub = RFrame(sub_cols, AbstractVector[sub0[c] for c in sub_cols])
-        if frequency == "day"
-            SimLev.attrs(sub)["filled"] = RFrame(assets, AbstractVector[falses(SimLev.nrow(sub)) for _ in assets])
-        end
+        lo = Int(lo_p[k])                                  # erste Zeile im Fenster
         w = try
             _with_bounds_handler(_ -> false) do
+                R, _, ppy, _, code, bc = SimLev.SLib.ret_opt(tage, unit, hd, V, lo, i, true, false; grenze = grenze)
+                # Kurs im Fenster nicht zulässig: Meldung wie je Fenster
+                code == 2 && SimLev.Dependence._dep_check_prices(V[lo:i, bc], assets[bc], d[lo:i])
+                sub = _opt_returns_obj(R, assets, size(R, 1) == 0 ? NaN : ppy)
                 _asvec(portfolio_optimize(sub; assets = assets, method = method, frequency = frequency, kwargs...)["weights"])
             end
         catch e
@@ -1378,28 +1085,26 @@ function portfolio_rolling(data, assets; method = "min_variance", window = 3, ev
             msg[k] = _errmsg(e)
             fill(NA, N)
         end
-        if any(isnan, w)
-            msg[k] == "" && (msg[k] = "Gewichte NA")
-            w = fill(1 / N, N)
-        end
+        any(isnan, w) && msg[k] == "" && (msg[k] = "Gewichte NA")
         M[k, :] = w
     end
-    finally
-        _LW_HINT[] = true; _DROP_PARTIAL[] = true
     end
     failed = findall(!=(""), msg)
     if !isempty(failed)
         f0 = failed[1]
         _warn(SimLev.chk_msg("m.portfolio_rolling_2", length(failed), length(rows), Dates.format(d[rows[f0]], "yyyy-mm-dd"), msg[f0]))
     end
+    # seit 1.6.7 im Kern (research_vec op 60 Art 7): gescheiterte Termine gleich gewichtet, Umschlag je Termin
+    # (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
+    mm = length(rows)
+    mo = SimLev.AnalysisTests._oa_rv(7, vec(M), Float64[mm, N], 1 + mm * N + mm)
+    M = reshape(mo[2:(1 + mm * N)], mm, N)
     H = SimLev.Tactical._hold_rows_m(n, rows, M)
-    H[1:(rows[1]-1), :] .= 1 / N
+    H[1:(rows[1]-1), :] .= mo[1]
     out = SimLev.Tactical._as_weights_m(d, H, assets, "rolling " * method)
     SimLev.attrs(out)["decision_rows"] = rows
     SimLev.attrs(out)["failed_dates"] = d[rows[failed]]
-    # seit 1.6.5: Umschlag je Termin (Summe |w_neu - w_vorher|, vor dem ersten Termin gleich gewichtet)
-    P = vcat(fill(1 / N, 1, N), M[1:end-1, :])
-    SimLev.attrs(out)["turnover"] = Vector{Float64}(_rowsums(abs.(M .- P)))
+    SimLev.attrs(out)["turnover"] = mo[(2 + mm * N):end]
     out
 end
 
@@ -1452,9 +1157,9 @@ println(portfolio_risk_contributions(R, (aktien = 0.5, reits = 0.2, anleihen = 0
 function portfolio_risk_contributions(x, weights; measure = nothing, alpha = 0.05, frequency = nothing, cov = nothing)
     _opt_no_list(x)
     x = SimLev.as_rframe(x)
-    measure = _match_arg(measure, ["volatility", "cvar"])
-    frequency = _match_arg(frequency, _FREQS)
-    cov = _match_arg(cov, _COVS)
+    measure = _match_arg(measure, ["volatility", "cvar"]; fn = "portfolio_risk_contributions", arg = "measure")
+    frequency = _match_arg(frequency, _FREQS; fn = "portfolio_risk_contributions", arg = "frequency")
+    cov = _match_arg(cov, _COVS; fn = "portfolio_risk_contributions", arg = "cov")
     fn = "portfolio_risk_contributions"
     _opt_check_alpha(alpha, "portfolio_risk_contributions")
     (weights isa RList && SimLev.inherits(weights, "SimLevOptimization")) && (weights = weights["weights"])
@@ -1484,30 +1189,27 @@ function portfolio_risk_contributions(x, weights; measure = nothing, alpha = 0.0
     cn = rr.cn
     w = Float64[Float64(vals[findfirst(==(c), wn)]) for c in cn]
     alpha = Float64(alpha)
+    N = length(w)
+    # seit 1.6.7 im Kern (research_vec op 29); Meldungen aus den Merkern an den bisherigen Stellen
+    nwarn = 0
     if measure == "volatility"
-        S = _opt_cov_m(A, cov) .* rr.ppy
-        tot = _sqrt(_quad(w, S))
-        abs(tot) > 0 || SimLev.chk_stop("e4.risiko0", fn)
-        mc = _mat_vec(S, w) ./ tot
-        rc = w .* mc
+        S, nwarn = _opt_cov_k(A, cov, Float64(rr.ppy))
+        o = SimLev.SignalsCore.research_vec(29, vcat(w, vec(S)), [Float64(size(A, 1)), Float64(N), 0.0, alpha], 3 * N + 5)
+        o[3 * N + 5] != 0 && @warn "NaNs produced"            # sqrt mit negativem Radikanden wie R
     else
-        rp = _mat_vec(A, w)
-        L = .-rp
-        v = _quantile(L, 1 - alpha)
-        tail = L .>= v
-        mc = _colmeans(.-A[tail, :])
-        rc = mc .* w
-        tot = _ldsum(rc)
-        abs(tot) > 0 || SimLev.chk_stop("e4.risiko0", fn)
+        o = SimLev.SignalsCore.research_vec(29, vcat(w, vec(A)), [Float64(size(A, 1)), Float64(N), 1.0, alpha], 3 * N + 5)
+        _q_meldung(o[3 * N + 4] == 3 ? 1 : 0)
     end
-    sh = rc ./ tot
-    out = RFrame("asset" => copy(cn), "weight" => w, "contribution" => rc, "share" => sh, "marginal" => mc)
+    o[3 * N + 4] == 1 && SimLev.chk_stop("e4.risiko0", fn)
+    out = RFrame("asset" => copy(cn), "weight" => w, "contribution" => o[1:N], "share" => o[N .+ (1:N)],
+                 "marginal" => o[2 * N .+ (1:N)])
     at = SimLev.attrs(out)
-    at["total"] = tot
+    at["total"] = o[3 * N + 1]
     at["measure"] = measure
-    at["effective_n"] = 1 / _ldsum(sh .* sh)
+    at["effective_n"] = o[3 * N + 2]
     if measure == "volatility"
-        at["diversification_ratio"] = _ldsum(w .* sqrt.(_diag(S))) / tot   # S von oben (seit 1.6.3 einmal gerechnet)
+        nwarn > 0 && _opt_cov_m(A, cov, rr.ppy)                # Warnungen der zweiten Rechnung wie in R
+        at["diversification_ratio"] = o[3 * N + 3]
     end
     out
 end
@@ -1515,26 +1217,6 @@ end
 # ═══════════════════════════════════════════════════════════════════════════
 # portfolio_cpcv
 # ═══════════════════════════════════════════════════════════════════════════
-
-"Alle Kombinationen von `k` aus 1:n in lexikographischer Reihenfolge (`utils::combn`)."
-function _combn(n::Int, k::Int)
-    out = Vector{Vector{Int}}()
-    c = collect(1:k)
-    k > n && return out
-    while true
-        push!(out, copy(c))
-        i = k
-        while i >= 1 && c[i] == n - k + i
-            i -= 1
-        end
-        i == 0 && break
-        c[i] += 1
-        for j in (i+1):k
-            c[j] = c[j-1] + 1
-        end
-    end
-    out
-end
 
 "Benannte Liste (RList, NamedTuple, Pair-Vektor, Dict) → Vektor von Paaren; sonst `nothing`."
 function _as_pairs(x)
@@ -1615,12 +1297,16 @@ R = RFrame("aktien" => 0.002 .+ 0.03 .* randn(rng, 520), "reits" => 0.001 .+ 0.0
            "anleihen" => 0.0005 .+ 0.01 .* randn(rng, 520))
 println(portfolio_cpcv(R; methods = ["equal", "inverse_vol", "min_variance"], n_groups = 5, test_groups = 2))
 ```
+
+# Reihen ohne Schwankung (seit 1.7.0)
+Eine Anlage ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs oder
+Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 """
 function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", "min_variance", "risk_parity", "max_sharpe"],
                         n_groups = 6, test_groups = 2, purge = 2, embargo = 2, frequency = nothing)
     _opt_no_list(x)
     x = SimLev.as_rframe(x)
-    frequency = _match_arg(frequency, _FREQS)
+    frequency = _match_arg(frequency, _FREQS; fn = "portfolio_cpcv", arg = "frequency")
     fn = "portfolio_cpcv"                                      # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
     D = SimLev.Dependence
@@ -1636,6 +1322,7 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
     A = rr.R
     cn = rr.cn
     Tn = size(A, 1)
+    SimLev.flach_stop(fn, A, cn)                                # seit 1.6.7: Anlage ohne Schwankung -> Abbruch
     specs = if methods isa AbstractString
         Pair{String,Any}[String(methods) => RList("method" => String(methods))]
     elseif methods isa AbstractVector && !isempty(methods) && all(m -> m isa AbstractString, methods)
@@ -1662,29 +1349,14 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
         isempty(bad) || chk_stop("c.m_portfolio_cpcv_4", nm, _q(bad))
         push!(spec_pairs, sp_p)
     end
-    grp = SimLev.RStats.cut(collect(1.0:Float64(Tn)), Float64(ng); labels = false)
-    grp = Int[Int(g) for g in (grp isa RVector ? grp.values : grp)]
-    combos = _combn(ng, tg)
+    grp = Int32.(SimLev.Dependence._cut_n(collect(1.0:Float64(Tn)), ng))   # Hülle um sl_r_cut_n (wie dependence.jl)
+    combos = SimLev.Overfitting._combn(ng, tg)               # seit 1.6.7 wie utils::combn (Kern sl_r_combn)
     r_method = String[]; r_split = Int[]; r_ret = Float64[]; r_vol = Float64[]; r_sh = Float64[]; r_cdar = Float64[]
     f_method = String[]; f_split = Int[]; f_msg = String[]
     warned = String[]
     ppy = rr.ppy
-    for (cidx, comb) in enumerate(combos)
-        test = Bool[g in comb for g in grp]
-        train = .!test
-        function drop_rows(a, b)
-            a = max(1, a); b = min(Tn, b)
-            b >= a && (train[a:b] .= false)
-        end
-        tv = Int.(test)
-        starts = findall(==(1), diff(vcat(0, tv)))
-        ends = findall(==(-1), diff(vcat(tv, 0)))
-        for s0 in starts
-            drop_rows(s0 - purge, s0 - 1)
-        end
-        for e in ends
-            drop_rows(e + 1, e + max(purge, embargo))
-        end
+    for cidx in 1:size(combos, 2)
+        test, train = SimLev.SLib.pf_cpcv_masks(grp, combos[:, cidx], purge, embargo)   # seit 1.6.7 im Kern
         Rtr = _opt_returns_obj(A[train, :], cn, ppy)
         Rte = A[test, :]
         for (si, (nm, _)) in enumerate(specs)
@@ -1706,10 +1378,9 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
             w === nothing && continue
             wv = Float64[w[c] for c in cn]
             r = _mat_vec(Rte, wv)
-            mr = SimLev.r_mean(r)
-            sr = SimLev.r_sd(r)
-            push!(r_method, nm); push!(r_split, cidx); push!(r_ret, mr * ppy); push!(r_vol, sr * sqrt(ppy))
-            push!(r_sh, mr / sr * sqrt(ppy)); push!(r_cdar, _cdar_hist(r, 0.05))
+            k = SimLev.SignalsCore.research_vec(30, r, [Float64(ppy), 0.0], 4)   # seit 1.6.7 im Kern (op 30)
+            push!(r_method, nm); push!(r_split, cidx); push!(r_ret, k[1]); push!(r_vol, k[2])
+            push!(r_sh, k[3]); push!(r_cdar, k[4])
         end
     end
     fl = isempty(f_method) ? nothing : RFrame("method" => f_method, "split" => f_split, "message" => f_msg)
@@ -1717,51 +1388,29 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
         chk_stop("m.drop_rows", f_method[1], f_split[1], f_msg[1])
     end
     if fl !== nothing
-        _warn(SimLev.chk_msg("m.drop_rows_2", length(f_method), length(combos) * length(specs), f_method[1], f_split[1], f_msg[1]))
+        _warn(SimLev.chk_msg("m.drop_rows_2", length(f_method), size(combos, 2) * length(specs), f_method[1], f_split[1], f_msg[1]))
     end
     sp = RFrame("method" => r_method, "split" => r_split, "return" => r_ret, "volatility" => r_vol, "sharpe" => r_sh,
                 "cdar" => r_cdar)
     ms = sort(unique(r_method); alg = MergeSort, lt = SimLev.RStats.r_isless)   # split(): Stufen nach R's Kollation
-    s_mean = Float64[]; s_sd = Float64[]; s_q10 = Float64[]; s_q50 = Float64[]; s_q90 = Float64[]
-    s_vol = Float64[]; s_cdar = Float64[]
-    for m in ms
-        ix = findall(==(m), r_method)
-        v = r_sh[ix]
-        push!(s_mean, SimLev.r_mean(v)); push!(s_sd, SimLev.r_sd(v)); push!(s_q10, _quantile(v, 0.1))
-        q50 = SimLev.RStats.median(v)
-        push!(s_q50, Float64(q50 isa AbstractArray ? first(q50) : q50)); push!(s_q90, _quantile(v, 0.9))
-        push!(s_vol, SimLev.r_mean(r_vol[ix])); push!(s_cdar, SimLev.r_mean(r_cdar[ix]))
-    end
-    best = String[]
-    for s in sort(unique(r_split))
-        ix = findall(==(s), r_split)
-        push!(best, r_method[ix][something(_which_max(r_sh[ix]), 0)])
-    end
-    s_best = Float64[_mean_lgl(best .== m) for m in ms]
-    o = _order_desc(s_mean)
-    summ = RFrame("method" => ms[o], "mean" => s_mean[o], "sd" => s_sd[o], "q10" => s_q10[o], "q50" => s_q50[o],
-                  "q90" => s_q90[o], "volatility" => s_vol[o], "cdar" => s_cdar[o], "best_share" => s_best[o])
+    M = length(ms)
+    pos = Dict(m => i for (i, m) in enumerate(ms))
+    o = SimLev.SignalsCore.research_vec(41, vcat(Float64[pos[m] for m in r_method], Float64.(r_split), r_sh, r_vol, r_cdar),
+                                        [Float64(length(r_method)), Float64(M)], 9 * M + 1)   # seit 1.6.7 im Kern (op 41)
+    o[9 * M + 1] > 0 && _q_meldung(1)                         # NA in den Sharpe Ratios: Meldung von quantile
+    ord = Int[Int(v) for v in o[8 * M .+ (1:M)]]
+    col(k) = o[k * M .+ (1:M)][ord]
+    summ = RFrame("method" => ms[ord], "mean" => col(0), "sd" => col(1), "q10" => col(2), "q50" => col(3),
+                  "q90" => col(4), "volatility" => col(5), "cdar" => col(6), "best_share" => col(7))
     res = RList(; class = "SimLevCPCV")
     res["splits"] = sp
     res["summary"] = summ
-    res["n_splits"] = length(combos)
+    res["n_splits"] = size(combos, 2)
     res["n_groups"] = n_groups
     res["test_groups"] = test_groups
     res["frequency"] = frequency
     res["failed"] = fl
     res
-end
-
-"`order(-x)` (stabil, -0 = 0, NA/NaN zuletzt)."
-function _order_desc(x::Vector{Float64})
-    idx = collect(eachindex(x))
-    lt = function (i, j)
-        a = -x[i]; b = -x[j]
-        isnan(a) && return false
-        isnan(b) && return true
-        a < b
-    end
-    sort!(idx; alg = Base.Sort.MergeSort, lt = lt)
 end
 
 "`print.SimLevCPCV`."

@@ -60,6 +60,14 @@
 #include "slc_la_internal.h"
 
 #include <stdlib.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto SPLINE_GOLD_IT_MAX = 200;
+static constexpr auto SPLINE_GOLD_TOL = 1e-6;
+static constexpr auto SPLINE_GITTER_N = 25;
+static constexpr auto SPLINE_GITTER_LETZT = 24;
+
 
 /* ── stabile Sortierung ── */
 
@@ -125,7 +133,7 @@ static void setup(spl *s)
 static int fit_lambda(sl_ctx *cx, spl *s, double lam, double *df, double *gcv)
 {
     int N = s->N, nk = s->nk, i, a, st;
-    double *ab = s->ab, *u = s->gam, v, l0, l1, l2, d;
+    double *ab = s->ab, *u = s->gam, l0, l1, l2, d;
     slc_acc acc, tr, trr;
     for (a = 0; a < N; a++) {
         ab[3 * a] = s->Rd[a] + lam * s->P0[a];
@@ -136,16 +144,16 @@ static int fit_lambda(sl_ctx *cx, spl *s, double lam, double *df, double *gcv)
     if (st != SL_OK) return sl_fail(cx, SL_ENOTPD, "smooth.spline: Bandsystem nicht positiv definit (lambda = %g)", lam);
     /* L u = Q'y, L' gamma = u (an Ort und Stelle in gam) */
     for (i = 0; i < N; i++) {
-        v = s->qty[i];
-        if (i >= 1) v -= ab[3 * (i - 1) + 1] * u[i - 1];
-        if (i >= 2) v -= ab[3 * (i - 2) + 2] * u[i - 2];
-        u[i] = v / ab[3 * i];
+        slc_sum vs = s->qty[i];
+        if (i >= 1) vs -= ab[3 * (i - 1) + 1] * u[i - 1];
+        if (i >= 2) vs -= ab[3 * (i - 2) + 2] * u[i - 2];
+        u[i] = vs / ab[3 * i];
     }
     for (i = N - 1; i >= 0; i--) {
-        v = u[i];
-        if (i + 1 < N) v -= ab[3 * i + 1] * u[i + 1];
-        if (i + 2 < N) v -= ab[3 * i + 2] * u[i + 2];
-        u[i] = v / ab[3 * i];
+        slc_sum vs = u[i];
+        if (i + 1 < N) vs -= ab[3 * i + 1] * u[i + 1];
+        if (i + 2 < N) vs -= ab[3 * i + 2] * u[i + 2];
+        u[i] = vs / ab[3 * i];
     }
     /* Residuen y - g = lambda W^-1 Q gamma */
     slc_acc_init(&acc, 0.0);
@@ -197,18 +205,18 @@ static int golden(sl_ctx *cx, spl *s, double a, double b, double *bs, double *bg
     double phi = (sqrt(5.0) - 1.0) / 2.0, c, d, fc, fd;
     int st, it;
     c = b - phi * (b - a); d = a + phi * (b - a);
-    if ((st = try_lambda(cx, s, s->r0 * pow(10.0, c), &fc)) != SL_OK) return st;
-    if ((st = try_lambda(cx, s, s->r0 * pow(10.0, d), &fd)) != SL_OK) return st;
+    if ((st = try_lambda(cx, s, s->r0 * sl_pow(10.0, c), &fc)) != SL_OK) return st;
+    if ((st = try_lambda(cx, s, s->r0 * sl_pow(10.0, d), &fd)) != SL_OK) return st;
     if (fc < *bg) { *bg = fc; *bs = c; }
     if (fd < *bg) { *bg = fd; *bs = d; }
-    for (it = 0; it < 200 && b - a > 1e-6; it++) {
+    for (it = 0; it < SPLINE_GOLD_IT_MAX && b - a > SPLINE_GOLD_TOL; it++) {
         if (fc <= fd) {
             b = d; d = c; fd = fc; c = b - phi * (b - a);
-            if ((st = try_lambda(cx, s, s->r0 * pow(10.0, c), &fc)) != SL_OK) return st;
+            if ((st = try_lambda(cx, s, s->r0 * sl_pow(10.0, c), &fc)) != SL_OK) return st;
             if (fc < *bg) { *bg = fc; *bs = c; }
         } else {
             a = c; c = d; fc = fd; d = a + phi * (b - a);
-            if ((st = try_lambda(cx, s, s->r0 * pow(10.0, d), &fd)) != SL_OK) return st;
+            if ((st = try_lambda(cx, s, s->r0 * sl_pow(10.0, d), &fd)) != SL_OK) return st;
             if (fd < *bg) { *bg = fd; *bs = d; }
         }
     }
@@ -273,11 +281,11 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
     if (lambda > 0.0) {
         lam = lambda;
     } else {
-        sl = -6.0; sh = 4.0 * log10((double) nk) + 4.0;
+        sl = -6.0; sh = 4.0 * sl_log10((double) nk) + 4.0;
         kb = 0;
-        for (k = 0; k < 25; k++) {
+        for (k = 0; k < SPLINE_GITTER_N; k++) {
             sgrid[k] = sl + (sh - sl) * (double) k / 24.0;
-            st = try_lambda(cx, &s, s.r0 * pow(10.0, sgrid[k]), &ggrid[k]);
+            st = try_lambda(cx, &s, s.r0 * sl_pow(10.0, sgrid[k]), &ggrid[k]);
             if (st != SL_OK) goto done2;
             if (ggrid[k] < ggrid[kb]) kb = k;
         }
@@ -286,18 +294,18 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
         /* die (bis zu) drei kleinsten lokalen Minima des Rasters verfeinern */
         for (q = 0; q < 3; q++) {
             kb = -1;
-            for (k = 0; k < 25; k++) {
+            for (k = 0; k < SPLINE_GITTER_N; k++) {
                 if (used[k] || !(ggrid[k] < HUGE_VAL)) continue;
-                if ((k > 0 && ggrid[k - 1] < ggrid[k]) || (k < 24 && ggrid[k + 1] < ggrid[k])) continue;
+                if ((k > 0 && ggrid[k - 1] < ggrid[k]) || (k < SPLINE_GITTER_LETZT && ggrid[k + 1] < ggrid[k])) continue;
                 if (kb < 0 || ggrid[k] < ggrid[kb]) kb = k;
             }
             if (kb < 0) break;
             used[kb] = 1;
-            st = golden(cx, &s, sgrid[kb > 0 ? kb - 1 : 0], sgrid[kb < 24 ? kb + 1 : 24], &bs, &bg);
+            st = golden(cx, &s, sgrid[kb > 0 ? kb - 1 : 0], sgrid[kb < SPLINE_GITTER_LETZT ? kb + 1 : SPLINE_GITTER_LETZT], &bs, &bg);
             if (st != SL_OK) goto done2;
         }
         if (!(bg < HUGE_VAL)) { st = sl_fail(cx, SL_ENOTPD, "smooth.spline: kein lambda mit lösbarem Bandsystem"); goto done2; }
-        lam = s.r0 * pow(10.0, bs);
+        lam = s.r0 * sl_pow(10.0, bs);
     }
     if ((st = fit_lambda(cx, &s, lam, &df, &gcv)) != SL_OK) goto done2;
     *nk_out = nk;

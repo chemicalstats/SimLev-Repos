@@ -79,6 +79,16 @@
 #include <float.h>
 #include "slc_internal.h"
 #include "slc_constants.h"
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto NORM_EXP_GRENZE = 700.0;
+static constexpr auto ERFCX_N_MAX = 40;
+static constexpr auto NORM_UEBERLAUF_FAKTOR = 2.0;
+static constexpr auto QN_NEWTON_IT_MAX = 12;
+static constexpr auto QN_TOL_FEIN = 0x1p-30;
+static constexpr auto QN_TOL_GROB = 0x1p-20;
+
 
 #define Q_ZERO_AT 40.0          /* Q(x) < 2^-1075 für x > 38.6: Ergebnis 0 */
 #define ERFC_ZERO_AT 28.0       /* erfc(z) < 2^-1075 für z > 27.3 */
@@ -101,10 +111,10 @@ static double k_exp_negsq(double x, double s, double k)
     split26(x, &xh, &xl);
     a = s * (xh * xh);              /* exakt */
     b = s * (xl * (x + xh));        /* s x^2 = a + b */
-    eb = exp(-b);
-    if (a < 700.0) return k * (exp(-a) * eb);
+    eb = sl_exp(-b);
+    if (a < NORM_EXP_GRENZE) return k * (sl_exp(-a) * eb);
     {
-        double e1 = exp(-0.5 * a);
+        double e1 = sl_exp(-0.5 * a);
         return (e1 * (k * eb)) * e1;
     }
 }
@@ -149,7 +159,7 @@ static double cf_erfcx(double z)
 {
     double z2 = 2.0 * z * z, t;
     int N = 6 + (int) ceil(140.0 / (z * z)), k;
-    if (N > 40) N = 40;
+    if (N > ERFCX_N_MAX) N = ERFCX_N_MAX;
     t = z2 + (double) (4 * N - 3);
     for (k = N - 1; k >= 1; k--)
         t = (z2 + (double) (4 * k - 3)) - (double) (2 * k - 1) * (double) (2 * k) / t;
@@ -162,7 +172,7 @@ static double lnq_tail(double a, double *mills)
     double ah, al, F = cf_erfcx(a * SLC_M_1_SQRT2);
     split26(a, &ah, &al);
     *mills = F * SLC_M_1_SQRT2;
-    return -(0.5 * (ah * ah) + 0.5 * (al * (a + ah))) + log(F * (0.5 * SLC_M_1_SQRTPI));
+    return -(0.5 * (ah * ah) + 0.5 * (al * (a + ah))) + sl_log(F * (0.5 * SLC_M_1_SQRTPI));
 }
 
 /* Q(a) = 1 - Phi(a), a >= 0 */
@@ -243,11 +253,11 @@ double sl_dnorm1(double x, int give_log)
     a = fabs(x);
     if (!give_log) return isinf(a) ? 0.0 : dens(a);
     if (isinf(a)) return -INFINITY;
-    if (a <= SLC_NT_XMAX) return log(dens(a));
+    if (a <= SLC_NT_XMAX) return sl_log(dens(a));
     /* seit 1.6.5: Schwelle 2 sqrt(DBL_MAX) (etwa 2,68e154) wie R dnorm.c statt 1e150
      * (bis 1.6.4). Darüber läuft (0.5 xh) xh ohnehin nach +Inf über; ab etwa 1,1e158 liefe auch
      * xl (a + xh) über und ergäbe bei xl < 0 Inf - Inf = NaN, darum muss die Schwelle darunter liegen */
-    if (a >= 2.0 * sqrt(DBL_MAX)) return -INFINITY;
+    if (a >= NORM_UEBERLAUF_FAKTOR * sqrt(DBL_MAX)) return -INFINITY;
     {
         /* (0.5 xh) xh ist bitgleich mit 0.5 (xh xh) und läuft wie R erst ab etwa 1,9e154 über */
         double xh, xl;
@@ -324,7 +334,7 @@ static double qn_zone_a(double p)
  * bzw. 1e-10 relativ); die Schleifen unten enden daher nach einem Schritt. */
 static double qnorm_low(double p)
 {
-    double x, pm = 0.5 - p, lp = log(p), t = sqrt(-2.0 * lp);
+    double x, pm = 0.5 - p, lp = sl_log(p), t = sqrt(-2.0 * lp);
     int it;
     if (p >= SLC_QN_PC) {
         const double *a = slc_qn_bp, *b = slc_qn_bq;
@@ -336,11 +346,11 @@ static double qnorm_low(double p)
             / (((((b[5] * t + b[4]) * t + b[3]) * t + b[2]) * t + b[1]) * t + b[0]);
         /* tiefer Rand (x < -5): Newton auf ln Q(-x) - ln p mit d ln Q(-x)/dx = 1/M (Mills-Quotient
          * M = Q/phi aus dem Kettenbruch); keine Exponentialfunktion, also auch für subnormales p */
-        for (it = 0; it < 12 && -x > SLC_NT_XMAX; it++) {
+        for (it = 0; it < QN_NEWTON_IT_MAX && -x > SLC_NT_XMAX; it++) {
             double M, d = (lnq_tail(-x, &M) - lp) * M;
             x = x - d;
             /* quadratische Konvergenz: nach |d| <= 2^-30 |x| ist der Restfehler < 2^-60 |x| */
-            if (fabs(d) <= 0x1p-30 * fabs(x)) return x;
+            if (fabs(d) <= QN_TOL_FEIN * fabs(x)) return x;
         }
     }
     for (it = 0; it < 8; it++) {
@@ -352,7 +362,7 @@ static double qnorm_low(double p)
         x = x - d / (1.0 + 0.5 * x * d);
         /* Halley konvergiert kubisch: nach |d| <= 2^-20 |x| ist der Fehler des neuen x
          * von der Größe |d|^3 / |x|^2 < 2^-60 |x| (gegen R und decimal gemessen) */
-        if (fabs(d) <= 0x1p-20 * fabs(x)) break;
+        if (fabs(d) <= QN_TOL_GROB * fabs(x)) break;
     }
     return x;
 }
@@ -459,7 +469,7 @@ int sl_dnorm(sl_ctx *cx, int64_t n, const double *x, double mu, double sd, int g
         else {
             double z = (xi - mu) / sd;
             if (!isfinite(z)) out[i] = give_log ? -INFINITY : 0.0;
-            else out[i] = give_log ? sl_dnorm1(z, 1) - log(sd) : sl_dnorm1(z, 0) / sd;
+            else out[i] = give_log ? sl_dnorm1(z, 1) - sl_log(sd) : sl_dnorm1(z, 0) / sd;
         }
         SL_POLL(cx, i);
     }

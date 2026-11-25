@@ -55,20 +55,33 @@ extern "C" SEXP C_wd_simulate(SEXP s_R, SEXP s_INF, SEXP s_CAPE, SEXP s_BASE, SE
   });
 }
 
-// Pruefzugang zum Tarifkern (tariff_core_impl.h) fuer den Zufallsvergleich mit den R-Funktionen
-// (Gleichlauf: tariff_fuzz.R ueber .wd_tariff_check): mode 1 = ESt T(x) je x, 2 = Soli S(E) je x,
-// 3 = Jahresabschluss je Zeile von x (Matrix n x 5: zvE, ks_prev, g23, k_base, abg_rate) -> Matrix n x 25
-// (Spalten der Jahreszeile, Jahr NA; ohne zvE alle NA).
+// Zugang zum Tarifkern (tariff_core_impl.h): seit 1.6.7 rechnen .tariff_x, .tariff_income_tax, .tariff_soli,
+// .tariff_marginal und .tariff_examples hierueber; der Zufallsvergleich tariff_fuzz.R prueft ihn gegen das Orakel
+// tests/werkzeuge/gleichlauf/tariff_ref.R. mode 1 = ESt T(x) je x, 2 = Soli S(E) je x, 3 = Jahresabschluss je Zeile von
+// x (Matrix n x 5: zvE, ks_prev, g23, k_base, abg_rate) -> Matrix n x 25 (Spalten der Jahreszeile, Jahr NA; ohne zvE
+// alle NA), seit 1.6.7 4 = x nach § 32a je x, 5 = Grenzsteuersatz je x, 6 = Beispielwerte je x (Matrix n x 4: ESt, Soli
+// auf die ESt, Durchschnittssatz in Prozent bzw. NA bei x <= 0, Grenzsteuersatz).
 extern "C" SEXP C_wd_tariff_check(SEXP s_par, SEXP s_x, SEXP s_mode) {
   return sl::call([&]() {
     sl::NumVec par = sl::num_vec(s_par);
     int mode = sl::as_int(s_mode);
     simlev::TariffCore TC;
     if (!TC.init(par) || !TC.on) SIMLEV_FAIL("Tarifparameter: falsche L\u00e4nge (%d)", (int) par.size());
-    if (mode == 1 || mode == 2) {
+    if (mode == 1 || mode == 2 || mode == 4 || mode == 5) {
       sl::NumVec x = sl::num_vec(s_x);
       auto out = SIMLEV_NUM(x.size());
-      for (int i = 0; i < (int) x.size(); i++) out[i] = mode == 1 ? TC.income_tax(x[i]) : TC.soli(x[i]);
+      for (int i = 0; i < (int) x.size(); i++)
+        out[i] = mode == 1 ? TC.income_tax(x[i]) : mode == 2 ? TC.soli(x[i]) : mode == 4 ? TC.x_of(x[i]) : TC.marginal(x[i]);
+      return SIMLEV_DONE(out);
+    }
+    if (mode == 6) {                                    // Beispielwerte (.tariff_examples): ESt, Soli, Durchschnitt, Grenzsatz
+      sl::NumVec x = sl::num_vec(s_x);
+      const int n = (int) x.size();
+      auto out = SIMLEV_MATRIX(n, 4);
+      for (int i = 0; i < n; i++) {
+        const double e = TC.income_tax(x[i]);
+        out(i, 0) = e; out(i, 1) = TC.soli(e); out(i, 2) = x[i] > 0 ? e / x[i] * 100 : SIMLEV_NA; out(i, 3) = TC.marginal(x[i]);
+      }
       return SIMLEV_DONE(out);
     }
     sl::NumMat X = sl::num_mat(s_x);
@@ -83,6 +96,34 @@ extern "C" SEXP C_wd_tariff_check(SEXP s_par, SEXP s_x, SEXP s_mode) {
       for (int c = 0; c < (int) simlev::TR_N; c++) out(i, c) = std::isnan(D) ? SIMLEV_NA : row[c];
     }
     return SIMLEV_DONE(out);
+  });
+}
+
+// Lots fuer den Start der Entnahme (seit 1.6.7, simlev::wd_lots): nl (Lots je Anlage), units/price/vp hintereinander,
+// wv (letzter Wert je Anlage, NA = keiner), sv, tol, only_held -> list(held, n, basis, vp, group) (ohne Lots nur held)
+extern "C" SEXP C_wd_lots(SEXP s_nl, SEXP s_units, SEXP s_price, SEXP s_vp, SEXP s_wv, SEXP s_sv, SEXP s_tol,
+                          SEXP s_only) {
+  return sl::call([&]() {
+    sl::IntVec nl = sl::int_vec(s_nl);
+    sl::NumVec units = sl::num_vec(s_units), price = sl::num_vec(s_price), vp = sl::num_vec(s_vp), wv = sl::num_vec(s_wv);
+    const int na = (int) nl.size();
+    R_xlen_t nt = 0;
+    for (int a = 0; a < na; a++) nt += nl[a] > 0 ? nl[a] : 0;
+    if (wv.size() != na || units.size() != nt || price.size() != nt || vp.size() != nt) sl::stop("wd_lots: Abmessungen passen nicht");
+    SEXP hl = sl::alloc(LGLSXP, na);
+    std::vector<unsigned char> held((std::size_t) na + 1);
+    const bool only = sl::as_int(s_only) != 0;
+    std::vector<double> n(only ? 1 : (std::size_t) nt + 1), basis(n.size()), vpo(n.size());
+    std::vector<int32_t> grp(n.size());
+    int64_t m = 0;
+    if (simlev::wd_lots(na, nl.ptr, units.ptr, price.ptr, vp.ptr, wv.ptr, sl::as_double(s_sv), sl::as_double(s_tol),
+                        held.data(), only ? nullptr : n.data(), basis.data(), vpo.data(), grp.data(), &m) != 0)
+      sl::stop("wd_lots: Abmessungen passen nicht");
+    for (int a = 0; a < na; a++) LOGICAL(hl)[a] = held[(std::size_t) a];
+    if (only) return sl::named_list("held", hl);
+    n.resize((std::size_t) m); basis.resize((std::size_t) m); vpo.resize((std::size_t) m);
+    std::vector<int> g(grp.begin(), grp.begin() + m);
+    return sl::named_list("held", hl, "n", n, "basis", basis, "vp", vpo, "group", g);
   });
 }
 

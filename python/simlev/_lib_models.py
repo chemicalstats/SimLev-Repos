@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import numpy as np
 
@@ -22,12 +23,14 @@ from . import _ext
 from ._lib_linalg import _fmat, _mat, _vec  # gleiche Hilfen (seit 1.6.1 nur dort)
 
 __all__ = ["garch11_filter", "garch11_nll", "garch11_grad", "garch11_fit", "fit_garch11", "gpd_nll", "gpd_pwm", "gpd_fit",
-           "dcc_filter", "dcc_fit", "backcast_obj", "backcast_fit", "ms_garch_filter", "ms_garch_nll", "ms_garch_grad", "ms_garch_starts", "ms_garch_fitstarts",
+           "dcc_filter", "dcc_fit", "backcast_obj", "backcast_fit", "backcast_fitn", "backcast_err", "backcast_loss",
+           "backcast_grid", "backcast_fit1", "backcast_metric_table", "backcast_diag", "backcast_prep", "backcast_mr",
+           "backcast_lag", "backcast_window", "backcast_regpairs", "backcast_fitset", "backcast_k0", "backcast_chain", "backcast_resid", "ms_garch_filter", "ms_garch_nll", "ms_garch_grad", "ms_garch_starts", "ms_garch_fitstarts",
            "ms_garch_fit", "hmm_em_univ", "hmm_viterbi", "boot_idx_iid", "boot_idx_block", "boot_idx_stationary",
            "boot_idx_regime", "boot_idx_tails", "boot_wild", "boot_reset", "boot_evt", "boot_garch",
            "boot_ms_garch", "rolling_vol", "rolling_vol_days", "msgarch_stat", "assign_regimes", "estimate_trans_mat"]
 
-_GARCH_METHODS = ("konstant", "ml", "momente")
+_GARCH_METHODS = ("konstant", "ml", "momente", "konstant")   # seit 1.6.7 Code 3: Randlösung
 
 
 def _ivec(x):
@@ -79,12 +82,17 @@ def fit_garch11(e, gjr=False, quiet=False):
     p, s2, z = np.empty(5), np.empty(ev.size), np.empty(ev.size)
     ll, code, meth, s2i, pers = _ext.slc_garch11_estimate(ev, bool(gjr), p, s2, z)
     method = _GARCH_METHODS[meth]
+    if meth == 3:   # seit 1.6.7: Randlösung, Rückfall auf konstante Schwankung mit Hinweis
+        from ._pruefen import chk_msg
+        from ._util import _message
+        _message(chk_msg("m.garch_rand"))
+    # seit 1.6.7 mit persistence = 0 (bis 1.6.6 fehlte das Feld: Fehler "argument is of length zero" im Bootstrap)
     if method == "konstant":
         return {"mu": float(p[0]), "omega": float(p[1]), "alpha": 0.0, "beta": 0.0, "gamma": 0.0, "s2": s2, "z": z,
-                "method": "konstant", "s2_init": s2i}
+                "method": "konstant", "persistence": 0.0, "s2_init": s2i}
     if method == "momente" and not quiet:
         from ._pruefen import chk_msg   # seit 1.6.6; hier, damit _lib_models ohne _pruefen lädt
-        warnings.warn(chk_msg("m.garch_momente"), UserWarning, stacklevel=2)
+        _sw.warn(chk_msg("m.garch_momente"), UserWarning, stacklevel=2)
     return {"mu": float(p[0]), "omega": float(p[1]), "alpha": float(p[2]), "beta": float(p[3]), "gamma": float(p[4]),
             "s2": s2, "z": z, "method": method, "persistence": pers, "s2_init": s2i}
 
@@ -148,8 +156,129 @@ def backcast_obj(prob, par, fit, grad=False):
 
 def backcast_fit(prob, par0, fit, lower, upper):
     """Fit mehrerer Parameter von backcast_fit ganz in C (``.sl_backcast_fit``); dict(par, value, convergence)."""
-    p, v, code = _ext.slc_backcast_fit(*_bc_prob(prob), _vec(par0), _ivec(fit), _vec(lower), _vec(upper))
+    p, v, code, _ = _ext.slc_backcast_fit(*_bc_prob(prob), _vec(par0), _ivec(fit), _vec(lower), _vec(upper))
     return {"par": np.array(p, dtype=np.float64), "value": v, "convergence": code}
+
+
+# seit 1.6.7: Rechenteile von backcast_fit und backcast im Kern (core/slc_backcast.cpp), eine Zielfunktion für alle
+# Suchwege; Positionen 1-basiert wie R
+
+def backcast_fitn(prob, par0, fit, lower, upper):
+    """Wie :func:`backcast_fit`, dazu ``rand`` (Bit k: Parameter k am Rand)."""
+    p, v, code, rand = _ext.slc_backcast_fit(*_bc_prob(prob), _vec(par0), _ivec(fit), _vec(lower), _vec(upper))
+    return {"par": np.array(p, dtype=np.float64), "value": v, "convergence": code, "rand": rand}
+
+
+def backcast_err(prob, par):
+    """Zielwert mit Fehlervektoren (``.sl_backcast_err``); dict(value, level, ret)."""
+    pr = _bc_prob(prob)
+    nobs, h = len(pr[6]), int(pr[10])
+    el = np.empty(nobs); er = np.empty(max(nobs - h, 0))
+    f = _ext.slc_backcast_err(*pr, _vec(par), el, er)
+    return {"value": f, "level": el, "ret": er}
+
+
+def backcast_loss(e, loss):
+    return _ext.slc_backcast_loss(_vec(e), int(loss))
+
+
+def backcast_grid(prob, par0, which, grid, metrics):
+    """Gitter (``.sl_backcast_grid``); dict(vals, best (1-basiert), value, metrics (6 Indizes oder None), rand)."""
+    g = _vec(grid)
+    vals = np.empty(g.size)
+    best, vmin, mb, rand = _ext.slc_backcast_grid(*_bc_prob(prob), _vec(par0), int(which), g, bool(metrics), vals)
+    return {"vals": vals, "best": best, "value": vmin, "metrics": mb, "rand": bool(rand)}
+
+
+def backcast_fit1(prob, par0, which, lower, upper, tol):
+    t, v, nbad, rand = _ext.slc_backcast_fit1(*_bc_prob(prob), _vec(par0), int(which), float(lower), float(upper), float(tol))
+    return {"par": t, "value": v, "nbad": nbad, "rand": bool(rand)}
+
+
+def backcast_metric_table(err):
+    """Beste Spalte je Kennzahl (1-basiert) einer Fehlermatrix (Zeilen = Beobachtungen)."""
+    e = np.asarray(err, dtype=np.float64)
+    n, G = e.shape
+    return _ext.slc_backcast_metric_table(np.ascontiguousarray(e.ravel(order="F")), n, G)
+
+
+def backcast_diag(r, pos, logp, day):
+    """Diagnosen (``.sl_backcast_diag``); dict(out (9), rel, flags)."""
+    ps = _ivec(pos)
+    out = np.empty(9); rel = np.empty(ps.size)
+    fl = _ext.slc_backcast_diag(_vec(r), ps, _vec(logp), _vec(day), out, rel)
+    return {"out": out, "rel": rel, "flags": fl}
+
+
+def backcast_prep(idx, day, ter, rate, leverage, geometric, ter_basis, rate_basis, lag):
+    """Rechenteil von ``.bc_prepare``; dict(x, dd, ter_cost, fin, sp_unit, dr_unit)."""
+    i = _vec(idx)
+    o = [np.empty(i.size) for _ in range(6)]
+    _ext.slc_backcast_prep(i, _vec(day), _vec(ter), _vec(rate), float(leverage), bool(geometric), float(ter_basis),
+                           float(rate_basis), int(lag), *o)
+    return dict(zip(("x", "dd", "ter_cost", "fin", "sp_unit", "dr_unit"), o))
+
+
+def backcast_mr(modell, x, c1, c2, leverage, ab, sp, dr, par):
+    """Modellrenditen (``.sl_backcast_mr``; modell 0 Struktur, 1 linear, 2 Basis c1)."""
+    s = _vec(sp)
+    out = np.empty(s.size)
+    _ext.slc_backcast_mr(int(modell), None if x is None else _vec(x), None if c1 is None else _vec(c1),
+                         None if c2 is None else _vec(c2), float(leverage), None if ab is None else _vec(ab), s, _vec(dr),
+                         _vec(par), out)
+    return out
+
+
+def backcast_lag(x, prod, leverage):
+    cors = np.empty(5)
+    sd0, lag, code = _ext.slc_backcast_lag(_vec(x), _vec(prod), float(leverage), cors)
+    return {"cors": cors, "sd0": sd0, "lag": lag, "code": code}
+
+
+def backcast_window(prod, idx, day, start, end, lo=0, hi=0):
+    """Fit-Fenster (``.sl_backcast_window``); dict(w0, w1 (1-basiert), pos (relativ, 1-basiert), logp, code)."""
+    p = _vec(prod)
+    ps = np.empty(p.size, dtype=np.int32); lp = np.empty(p.size)
+    w0, w1, no, code = _ext.slc_backcast_window(p, _vec(idx), _vec(day), float(start), float(end), int(lo), int(hi), ps, lp)
+    return {"w0": w0, "w1": w1, "pos": ps[:no].copy(), "logp": lp[:no].copy(), "code": code}
+
+
+def backcast_regpairs(prod, x, dd, pos, lo):
+    """Regressionspaare (``.sl_backcast_regpairs``); (y, x, dd), seit 1.6.7 mit den Kalendertagen dd."""
+    ps = _ivec(pos)
+    y = np.empty(ps.size); xx = np.empty(ps.size); dz = np.empty(ps.size)
+    k = _ext.slc_backcast_regpairs(_vec(prod), _vec(x), _vec(dd), ps, int(lo), y, xx, dz)
+    return y[:k].copy(), xx[:k].copy(), dz[:k].copy()
+
+
+def backcast_fitset(modell, leverage, fit):
+    return _ext.slc_backcast_fitset(int(modell), float(leverage), _ivec(fit))
+
+
+def backcast_k0(prod, day, modus, sday):
+    return _ext.slc_backcast_k0(_vec(prod), _vec(day), int(modus), float(sday))
+
+
+def backcast_resid(prod, r_mod, lo, hi, k0, draws=None):
+    """Reststreuung (``.sl_backcast_resid``, seit 1.6.7); dict(pool_n, back_n, out)."""
+    p = _vec(prod)
+    out = None if draws is None else np.empty(p.size)
+    dr = None if draws is None else np.ascontiguousarray(np.asarray(draws, dtype=np.int32))
+    np_, nb = _ext.slc_backcast_resid(p, _vec(r_mod), int(lo), int(hi), int(k0), dr, out)
+    return {"pool_n": np_, "back_n": nb, "out": out}
+
+
+def backcast_chain(prod, idx, r_mod, k0, fill, rebase, handel=None, resid=None):
+    """Verkettung (``.sl_backcast_chain``); dict(value, ret, model, source (0/1/2), last_obs, f0). Seit 1.6.7 mit
+    handel (alle Zeilen, 0/1): prod, idx, r_mod und k0 auf den Handelszeilen, Ausgaben auf allen Zeilen."""
+    p = _vec(prod)
+    hd = None if handel is None else np.ascontiguousarray(np.asarray(handel, dtype=np.int32))
+    n = p.size if hd is None else hd.size
+    v, rt, md = np.empty(n), np.empty(n), np.empty(n)
+    src = np.empty(n, dtype=np.int32)
+    last, f0 = _ext.slc_backcast_chain(p, _vec(idx), _vec(r_mod), hd, None if resid is None else _vec(resid), int(k0),
+                                       int(fill), float(rebase), v, rt, md, src)
+    return {"value": v, "ret": rt, "model": md, "source": src, "last_obs": last, "f0": f0}
 
 
 # ── MS-GARCH und HMM ─────────────────────────────────────────────────────────
@@ -325,11 +454,11 @@ def boot_reset(returns, p_break, stream=None):
 
 
 def boot_evt(returns, base, n_out, p_l, thresh_l, scale_l, shape_l, pool_l,
-             p_r, thresh_r, scale_r, shape_r, pool_r, bulk_idx, stream=None):
+             p_r, thresh_r, scale_r, shape_r, pool_r, bulk_idx, stream=None, joint=False):
     x, n, k = _fmat(returns)
     no = _n(n_out)
     out, idx = np.empty(no * k), np.empty(no, dtype=np.int32)
-    _run(stream, _ext.slc_boot_evt, x, n, k, int(base), no,
+    _run(stream, _ext.slc_boot_evt, x, n, k, int(base), bool(joint), no,
          np.array([p_l, thresh_l, scale_l, shape_l], dtype=np.float64), _ivec(pool_l),
          np.array([p_r, thresh_r, scale_r, shape_r], dtype=np.float64), _ivec(pool_r), _ivec(bulk_idx), out, idx)
     return {"ret": _mat(out, no, k), "idx": idx}

@@ -38,7 +38,16 @@ an \code{\link[=bootstrap]{bootstrap()}} oder \code{\link[=bootstrap_study]{boot
 dann nur aus Bloecken dieses Regimes (inklusive der mitgezogenen
 Zusatzreihen wie Zinsen). Die Episoden werden ohne Trennung
 aneinandergehaengt; Bootstrap-Bloecke koennen daher ueber
-Episodengrenzen hinwegreichen.
+Episodengrenzen hinwegreichen. Seit 1.7.0 werten Funktionen mit Kurs-Eingabe das Attribut
+\code{episodes} aus: Renditen ueber eine Nahtstelle zwischen zwei Episoden (aus zwei weit
+auseinanderliegenden Kursen) entfallen, mit Hinweis (\code{\link[=bootstrap]{bootstrap()}} und
+\code{\link[=bootstrap_study]{bootstrap_study()}} mit \code{bootstrap_config(input = "prices")},
+\code{\link[=dependence_analysis]{dependence_analysis()}},
+\code{\link[=tail_regression]{tail_regression()}}, \code{\link[=tail_covar]{tail_covar()}},
+\code{\link[=regime_hmm]{regime_hmm()}}, die Szenario- und Optimierungsfunktionen auf Kursen,
+\code{\link[=portfolio_returns]{portfolio_returns()}},
+\code{\link[=bootstrap_pooled]{bootstrap_pooled()}}). Das Attribut gilt nur, solange es zur Tabelle
+passt (Summe der Laengen = Zeilen).
 }
 \examples{
 set.seed(1)

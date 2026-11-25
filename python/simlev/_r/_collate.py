@@ -34,6 +34,7 @@ import glob
 import os
 import re
 import warnings
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 from . import env as _env
 
@@ -100,7 +101,7 @@ def _load_icu():
         suf = _suffixes(lib, c) if lib is not None else None
         if suf is None:
             if env and c == env:
-                warnings.warn("SIMLEV_ICU=%s: keine ICU-Bibliothek (libicui18n) mit ucol_open ladbar; "
+                _sw.warn("SIMLEV_ICU=%s: keine ICU-Bibliothek (libicui18n) mit ucol_open ladbar; "
                               "suche die System-ICU." % env, stacklevel=4)
             continue
         f = {}
@@ -170,7 +171,7 @@ def _init():
 def _warn_cp():
     if not _ST["warned"]:
         _ST["warned"] = True
-        warnings.warn("Zeichenketten-Kollation: keine ICU-Bibliothek (libicui18n) gefunden, Vergleich nach "
+        _sw.warn("Zeichenketten-Kollation: keine ICU-Bibliothek (libicui18n) gefunden, Vergleich nach "
                       "Codepunkten (nicht bitgleich zu R; Pfad über SIMLEV_ICU setzen, SIMLEV_COLLATE=C für "
                       "Byte-Reihenfolge).", stacklevel=4)
 

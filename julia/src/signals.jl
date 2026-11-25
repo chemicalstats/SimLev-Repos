@@ -79,51 +79,25 @@ end
 _sig_sma(x, n) = _sig_kern_ma(convert(Vector{Float64}, DP._as_numeric(x)), n, false)
 
 """
-EMA der Signale (seit 1.6.6 über den Indikatorkern von der ersten vorhandenen Zeile bis vor den nächsten fehlenden
-Wert, danach NA; mit unendlichen Kursen wie bisher `_ema`; dieselben Bits; R `.sig_ema`).
+EMA der Signale (seit 1.6.6 von der ersten vorhandenen Zeile bis vor den nächsten fehlenden Wert, danach NA; mit
+unendlichen Kursen wie `_ema`; seit 1.6.7 im Kern, research_vec op 62 Art 0; R `.sig_ema`).
 """
 function _sig_ema(x, n)
     x = convert(Vector{Float64}, DP._as_numeric(x))
-    any(isinf, x) && return _ema(x, n)
-    m = length(x)
-    out = fill(NA, m)
-    f = findfirst(v -> !isnan(v), x)
-    f === nothing && return out
-    g = findnext(isnan, x, f)
-    e = g === nothing ? m : g - 1
-    out[f:e] = _sig_kern_ma(x[f:e], n, true)
-    return out
+    return _tsp_rv(0, x, Float64[Float64(n), 0], length(x))
 end
 
-# seit 1.6.5: führende NA werden übersprungen (Start mit dem SMA der ersten n vorhandenen Werte)
+# seit 1.6.5: führende NA werden übersprungen (Start mit dem SMA der ersten n vorhandenen Werte); seit 1.6.7 im Kern
+# (research_vec op 62 Art 0)
 function _ema(x, n)
     x = DP._as_numeric(x)
-    f = findfirst(v -> !isnan(v), x)
-    if f !== nothing && f > 1
-        out = fill(NA, length(x)); out[f:end] = _ema(x[f:end], n); return out
-    end
-    n = _asint(n)
-    m = length(x)
-    out = fill(NA, m)
-    (n < 1 || n > m) && return out
-    a = 2 / (n + 1)
-    out[n] = SimLev.r_mean(x[1:n])
-    if n < m
-        # seit 1.6.4 direkt über den Kern sl_r_filter_rec (gleiche Bits wie filter(method = "recursive")): r_filter
-        # gab bei einem Wert (n = m - 1) einen Skalar, vec() brach ab; spart zudem die Zwischenkopien von r_filter
-        out[n+1:m] .= SimLev._rb_filter(convert(Vector{Float64}, a .* @view(x[n+1:m])), Float64[1 - a], true, 2, false, Float64[out[n]])
-    end
-    return out
+    return _tsp_rv(0, x, Float64[_asint(n), 1], length(x))
 end
 
-# Vergleich mit R-Semantik: NA in einem Operanden → NA (missing)
-function _cmp(op, a, b)
-    out = Vector{Union{Missing,Bool}}(undef, length(a))
-    for i in eachindex(a)
-        out[i] = (isnan(a[i]) || isnan(b[i])) ? missing : op(a[i], b[i])
-    end
-    out
-end
+"""Übrige Rechnungen von signals, tactical, planning und tax_tariff im Kern (seit 1.6.7, research_vec op 62; Arten in
+`core/research_core_impl.h`)."""
+_tsp_rv(art, x, par, nout) = SC.research_vec(62, Float64[Float64(v) for v in x], Float64[art; Float64[Float64(p) for p in par]],
+                                             nout)
 
 _lglvec(v) = v isa AbstractVector ? v : [v]
 
@@ -133,23 +107,17 @@ _lglvec(v) = v isa AbstractVector ? v : [v]
 Signale um `lag` Zeilen verzögern und NA durch `false` ersetzen.
 """
 function _sig_out(buy, sell, lag = 0)
-    lag = _asint(lag)
-    buy = _lglvec(buy); sell = _lglvec(sell)
-    if lag > 0
-        m = length(buy)
-        lag = min(lag, m)   # seit 1.6.4: lag >= Länge ergibt nur false
-        buy = vcat(fill(false, lag), buy[1:max(m - lag, 0)])
-        sell = vcat(fill(false, lag), sell[1:max(m - lag, 0)])
-    end
-    tf(v) = Bool[!(e === missing || e === nothing || (e isa AbstractFloat && isnan(e))) && Bool(e) for e in v]
-    return RList("buy" => tf(buy), "sell" => tf(sell))
+    # seit 1.6.4: lag >= Länge ergibt nur false; seit 1.6.7 im Kern (sl_sig_run)
+    tf(v) = Bool[!(e === missing || e === nothing || (e isa AbstractFloat && isnan(e))) && Bool(e) for e in _lglvec(v)]
+    b, s = SimLev.SLib.sig_run(nothing, tf(buy), tf(sell), max(_asint(lag), 0))
+    return RList("buy" => b, "sell" => s)
 end
 
 """
 Eingabe der Signale (seit 1.6.6; R `.sig_in_head`): Vektor `x` oder Tabelle `data` mit Spalte
 `column`. Rückgabe (Kurse, Tabelle ja/nein, Tabelle als RFrame bzw. `nothing`).
 """
-function _sig_in_head(fn, x, data, column)
+function _sig_in_head(fn, x, data, column; extra = nothing)
     # seit 1.6.6 auch die Tabelle als erstes Argument (wie indicator_*): dann gilt sie als data
     if x isa SimLev.RFrame
         data === nothing || chk_stop("i1a.x_data", fn)
@@ -159,7 +127,7 @@ function _sig_in_head(fn, x, data, column)
         x === nothing && chk_stop("fehlt", fn, "x")
         _sig_x(x, fn)
         column === nothing || chk_stop("m2.column_vektor", fn)
-        return DP._as_numeric(x), false, nothing
+        return (x = DP._as_numeric(x), tab = false, data = nothing, zeile = nothing, data0 = nothing, folge = nothing)
     end
     x === nothing || chk_stop("i1a.x_data", fn)
     SimLev.chk_df(data, fn, "data")
@@ -169,7 +137,69 @@ function _sig_in_head(fn, x, data, column)
     column = String(chk_scalar(column))
     SimLev.chk_cols(data, ["date", column], fn)
     DP._e5_numcols(data, [column], fn)
-    return DP._as_numeric(data[column]), true, data
+    # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); buy/sell in der Folge von data (_sig_aus)
+    data, folge = DP._sl_sort_rows(data, fn)
+    xv, d1, zeile = DP._as_numeric(data[column]), data, nothing
+    # seit 1.6.7 Rolle "stufe" (series_roles): Fenster und lag in Kalendertagen über das Kalenderraster des Kerns
+    # (sl_kal_raster; Wert gilt bis zum nächsten, davor NA), Ergebnis an den Zeilen (_sig_aus); stehen Tage doppelt,
+    # zählen die Zeilen mit dem Vorwert in Lücken (R .sig_in_head)
+    if DP._rolle(data, column) == "stufe" && SimLev.nrow(data) > 0
+        IN = SimLev.Indicators
+        day = IN._tage(DP._e5_data_dates(data, fn, fn * ": data\$date"))
+        sp = [column]
+        if extra isa AbstractString && extra != column && extra in names(data) && DP._is_numeric_col(data[extra])
+            push!(sp, String(extra))
+        end
+        rr = SimLev.SLib.kal_raster(Vector{Float64}(day), [Vector{Float64}(DP._as_numeric(data[k])) for k in sp])
+        if rr !== nothing
+            z, XG, tage = rr
+            d1 = SimLev.RFrame(vcat(["date"], sp), AbstractVector[DP._as_dates(tage), XG...]; nrow = length(tage))
+            SimLev.attrs(d1)["roles"] = RVector(["stufe"]; names = [column])
+            xv, zeile = XG[1], z
+        else
+            xv = SimLev.SLib.kal_spalte(Vector{Float64}(xv), 2; rolle = 1)
+        end
+    end
+    return (x = xv, tab = true, data = d1, zeile = zeile, data0 = data, folge = folge)
+end
+
+"""
+Ergebnis an den Zeilen von data (Rolle "stufe": Rastertage der Zeilen) und lag in Handelstagen der Spalte `lag_column`
+(seit 1.6.7; Handelstage wie die Indikatoren im Modus auto, Regel "nur mit Wert"; R `.sig_aus`).
+"""
+function _sig_aus(inp, res, lag = 0, lag_column = nothing)
+    if inp.zeile !== nothing
+        res = RList("buy" => Bool[res["buy"][z] for z in inp.zeile], "sell" => Bool[res["sell"][z] for z in inp.zeile])
+    end
+    fo = get(inp, :folge, nothing)
+    lag_column === nothing && return DP._sl_zurueck(res, fo)
+    IN = SimLev.Indicators
+    d0 = inp.data0
+    lc = String(chk_scalar(lag_column))
+    day = IN._tage(DP._e5_data_dates(d0, "signal", "data\$date"))
+    mk, _, _ = IN._mask(Vector{Float64}(DP._as_numeric(d0[lc])), IN._filled(d0, lc, day), day, IN._MASK["auto"],
+                        IN._HANDEL["wert"])
+    m = Bool[v != 0 for v in mk]
+    b = Vector{Bool}(res["buy"]); s = Vector{Bool}(res["sell"])
+    bb, ss = SimLev.SLib.sig_run(m, b[m], s[m], _asint(lag))
+    return DP._sl_zurueck(RList("buy" => bb, "sell" => ss), fo)
+end
+
+"""
+`lag_column` prüfen (seit 1.6.7; R `.sig_lag_pruefen`): nur mit Tabelle, Name einer Zahlenspalte von data; Rückgabe:
+lag für den Kern (0, wenn lag in den Handelstagen von `lag_column` zählt). Seit 1.6.7 nach den Prüfungen ein Hinweis
+bei `lag = 0` (Handel zum Schlusskurs des Signals; die Zahlen ändern sich nicht).
+"""
+function _sig_lag_pruefen(fn, inp, lag, lag_column)
+    if lag_column !== nothing
+        inp.tab || chk_stop("kal.lag_column", fn)
+        SimLev.chk_name1(lag_column, fn, "lag_column")
+        lc = String(chk_scalar(lag_column))
+        SimLev.chk_cols(inp.data0, [lc], fn)
+        DP._e5_numcols(inp.data0, [lc], fn)
+    end
+    lag == 0 && DP.message(SimLev.chk_msg("k.lag0", fn))
+    return lag_column === nothing ? lag : 0
 end
 
 "Maske je Zeile (`nothing` = alle Zeilen) und ppy der Handelstage (NaN ohne Datum); Hinweis bei Vektoren (R `.sig_in_mask`)."
@@ -180,11 +210,21 @@ function _sig_in_mask(fn, xv, tab, trading, data, column; mit_muster::Bool = fal
         trading === nothing || chk_stop("i1a.trading_tabelle", fn)
         day = SimLev.nrow(data) > 0 ? IN._tage(DP._e5_data_dates(data, fn, fn * ": data\$date")) : Float64[]
         col = String(chk_scalar(column))
-        mask, cn, ppy = IN._mask(xv, IN._filled(data, col, day), day, IN._MASK["auto"])
+        # seit 1.6.7 Rolle "stufe": alle Tage mit Wert (Kalenderraster aus _sig_in_head), ohne Hinweise
+        if DP._rolle(data, col) == "stufe"
+            mask, _, ppy = IN._mask(xv, nothing, day, IN._MASK["all"], IN._HANDEL["wert"])
+            mk = Bool[v != 0 for v in mask]
+            return mit_muster ? (mk, ppy, nothing) : (mk, ppy)
+        end
+        # seit 1.6.7 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert"), mit Hinweis
+        mask, cn, ppy = IN._mask(xv, IN._filled(data, col, day), day, IN._MASK["auto"], IN._HANDEL["wert"])
         # seit 1.6.6 Hinweis bei auffällig vielen Werktagen mit unverändertem Kurs (ruhige Reihe; Ergebnis unverändert)
+        # seit 1.6.7 Werktage und Bedingung im Kern (research_vec op 62 Art 1); nur für eine Spalte ohne Rolle
         k = cn[3]
-        nw = count(z -> (w = mod(floor(z) + 4, 7); 1 <= w <= 5), day)
-        (k > 0 && 20 * k > nw) && DP.message(SimLev.chk_msg("bs.hinweis_ruhig", fn, col, k, nw))
+        h = _tsp_rv(1, day, Float64[0, k, 0, 0], 3)
+        (h[1] == 1 && DP._rolle(data, col) === nothing) &&
+            DP.message(SimLev.chk_msg("bs.hinweis_ruhig", fn, col, k, Int(h[2])))
+        cn[6] > 0 && DP.message(SimLev.chk_msg("i1a.hinweis_ohne_kurs", fn, col, cn[6]))
         mk = Bool[v != 0 for v in mask]
         return mit_muster ? (mk, ppy, nothing) : (mk, ppy)
     end
@@ -195,28 +235,25 @@ function _sig_in_mask(fn, xv, tab, trading, data, column; mit_muster::Bool = fal
         return mit_muster ? (tt, NaN, nothing) : (tt, NaN)
     end
     _, cn, _ = IN._mask(xv, nothing, nothing, IN._MASK["vektor"])
-    w = cn[5]
-    mu = w >= 4 && 5 * cn[4] >= 4 * w
-    mu && DP.message(SimLev.chk_msg("i1a.hinweis_muster", fn, cn[4], w))
+    # seit 1.6.7 Bedingung im Kern (research_vec op 62 Art 1)
+    h = _tsp_rv(1, Float64[], Float64[1, 0, cn[4], cn[5]], 3)
+    h[1] == 1 && DP.message(SimLev.chk_msg("i1a.hinweis_muster", fn, cn[4], cn[5]))
     # muster: Wochenendmuster erkannt (true), sicher keins (false, ab 4 Wochen), sonst nothing
-    return mit_muster ? (nothing, NaN, w >= 4 ? mu : nothing) : (nothing, NaN)
+    return mit_muster ? (nothing, NaN, isnan(h[3]) ? nothing : h[3] == 1) : (nothing, NaN)
 end
 
-"Bedingungen `f(x) -> (buy, sell)` auf den Handelstagen, `lag` in Handelstagen, fortgeschrieben (R `.sig_run`)."
-function _sig_run(xv, mask, lag, f)
-    if mask === nothing || all(mask)
-        b, s = f(xv)
-        return _sig_out(b, s, lag)
-    end
-    b, s = f(xv[mask])
-    o = _sig_out(b, s, lag)
-    k = cumsum(mask)
-    ex(v) = Bool[k[r] > 0 ? Bool(v[k[r]]) : false for r in eachindex(k)]
-    return RList("buy" => ex(o["buy"]), "sell" => ex(o["sell"]))
+# Seit 1.6.7 im Kern (sl_sig_signal, core/slc_sig.cpp; R .sig_kern): Bedingungen der Art auf den Handelstagen (x, y:
+# Werte der Handelstage, par: Schwellen), lag in Handelstagen, dann auf alle Zeilen fortgeschrieben (vor dem ersten
+# Handelstag false). _sig_tage: Werte der Handelstage (mask nothing = alle Zeilen)
+_sig_tage(x, mask) = mask === nothing ? convert(Vector{Float64}, x) : convert(Vector{Float64}, x[mask])
+function _sig_kern(art, mask, lag, x, y, par)
+    b, s = SimLev.SLib.sig_signal(art, mask, convert(Vector{Float64}, x), y, Float64[Float64(p) for p in par], _asint(lag))
+    return RList("buy" => b, "sell" => s)
 end
 
 """
-    signal_sma(x, n = 200; band = 0, lag = 0, trading = nothing, data = nothing, column = nothing)
+    signal_sma(x, n = 200; band = 0, lag = 0, trading = nothing, data = nothing, column = nothing,
+               lag_column = nothing)
 
 Kurs über/unter dem einfachen gleitenden Durchschnitt der letzten `n` Zeilen.
 
@@ -240,10 +277,35 @@ direkt als Bedingung verwenden.
 - `band`: Hysterese-Band (Standard 0 = keins): bei Durchschnitten in Prozent des Durchschnitts (1 = 1 %), bei
   `signal_momentum` und `signal_volatility` in Prozentpunkten um `threshold`.
 - `lag`: Verzögerung der Signale in Zeilen (Standard 0; z. B. 1, um erst in der Folgezeile zu handeln). Die
-  ersten `lag` Zeilen sind `false`.
+  ersten `lag` Zeilen sind `false`. Seit 1.7.0 zählen Fenster und `lag` bei einer Spalte `column` mit der Rolle
+  `"stufe"` (`series_roles`, z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag bis zum nächsten,
+  gerechnet wird auf allen Kalendertagen von der ersten bis zur letzten Zeile, das Ergebnis gilt an den Zeilen von
+  `data`.
+  Mit `lag = 0` handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+  kennt man erst nach Börsenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+  trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit `lag = 0` im Median 5,5
+  Prozentpunkte über `lag = 1`. Empfohlen ist `lag = 1` (Handel am Folgetag wie in `tactical_simulation()`); seit
+  1.7.0 gibt `lag = 0` einen Hinweis, die Zahlen bleiben gleich.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt (Handelstage wie bei
+  den Indikatoren); an den übrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage. Standard `nothing` =
+  Handelstage von `column`.
+- `trading`: Seit 1.6.6: nur bei einem Vektor `x`: Handelstage als logischer Vektor ohne NA, ein Wert je Zeile (z.
+  B. `series_trading_days(data, "spx")`). Gerechnet wird nur auf den Handelstagen (Fenster, `lag` und Rendite in
+  Handelstagen), an den übrigen Zeilen gilt das Signal des vorigen Handelstags (davor `false`). Standard `nothing`:
+  alle Zeilen.
+- `data`, `column`: Seit 1.6.6: Tabelle mit Spalte `date` und der Kursspalte `column` statt `x`. Handelstage wie bei
+  den Indikatoren: Attribut `filled` aus `series_align`, ohne `filled` bei Kalendertagsdaten mit Sonntagszeilen Tage
+  mit unverändertem Kurs keine Handelstage, seit 1.7.0 auch Zeilen ohne Kurs (`NaN`; Hinweis mit Spalte und Zahl);
+  Rechnung wie bei `trading`. Ergebnis eine Zeile je Zeile von `data`. Seit 1.7.0 zählen Fenster und `lag` bei einer
+  Spalte mit der Rolle `"stufe"` (`series_roles`, z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag
+  bis zum nächsten, gerechnet wird auf allen Kalendertagen von der ersten bis zur letzten Zeile, das Ergebnis gilt
+  an den Zeilen von `data`.
 
 # Rückgabe
-`RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`).
+`RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`). Seit 1.7.0 ergibt ein Gleichstand
+von Kurs und Mittel (relativ höchstens 1e-12 auseinander, z. B. auf einem konstanten Kurs) weder ein Kauf- noch ein
+Verkaufssignal: der Zustand bleibt, auf einer von Beginn an konstanten Reihe also der Startzustand des
+verwendenden Bausteins (`simulation`: ohne Bestand, das Geld wartet auf das Kaufsignal; `signal_state`: `initial`).
 
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
@@ -278,7 +340,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
 - signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
-  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`.
+  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
+  fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
   `"or"` kauft, sobald eines kauft, und verkauft nur, wenn alle verkaufen.
 
@@ -303,20 +366,21 @@ println(res["buys"], " ", res["sells"])
 ```
 """
 function signal_sma(x = nothing, n_ = nothing; n = 200, band = 0, lag = 0, trading = nothing, data = nothing,
-                    column = nothing)
+                    column = nothing, lag_column = nothing)
     n_ === nothing || (n = n_)
     fn = "signal_sma"
-    xv, tab, data = _sig_in_head(fn, x, data, column)
+    inp = _sig_in_head(fn, x, data, column)
+    xv, tab, data = inp
     n = _sig_win(n, fn, "n"); band = chk_num1(band, fn, "band"; lo = 0); lag = _sig_win(lag, fn, "lag"; lo = 0)
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     mask, _ = _sig_in_mask(fn, xv, tab, trading, data, column)
-    return _sig_run(xv, mask, lag, function (xv)
-        s = _sig_sma(xv, n)
-        (_cmp(>=, xv, s .* (1 + band / 100)), _cmp(<, xv, s .* (1 - band / 100)))
-    end)
+    x = _sig_tage(xv, mask)
+    return _sig_aus(inp, _sig_kern("band", mask, lk, x, _sig_sma(x, n), (band,)), lag, lag_column)
 end
 
 """
-    signal_ema(x, n_ = nothing; n = 200, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing)
+    signal_ema(x, n_ = nothing; n = 200, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing,
+               lag_column = nothing)
 
 Wie `signal_sma` mit exponentiellem Durchschnitt (Glättung 2/(n+1)).
 
@@ -340,10 +404,25 @@ direkt als Bedingung verwenden.
 - `band`: Hysterese-Band (Standard 0 = keins): bei Durchschnitten in Prozent des Durchschnitts (1 = 1 %), bei
   `signal_momentum` und `signal_volatility` in Prozentpunkten um `threshold`.
 - `lag`: Verzögerung der Signale in Zeilen (Standard 0; z. B. 1, um erst in der Folgezeile zu handeln). Die
-  ersten `lag` Zeilen sind `false`.
+  ersten `lag` Zeilen sind `false`. Seit 1.7.0 zählen Fenster und `lag` bei einer Spalte `column` mit der Rolle
+  `"stufe"` (`series_roles`, z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag bis zum nächsten,
+  gerechnet wird auf allen Kalendertagen von der ersten bis zur letzten Zeile, das Ergebnis gilt an den Zeilen von
+  `data`.
+  Mit `lag = 0` handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+  kennt man erst nach Börsenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+  trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit `lag = 0` im Median 5,5
+  Prozentpunkte über `lag = 1`. Empfohlen ist `lag = 1` (Handel am Folgetag wie in `tactical_simulation()`); seit
+  1.7.0 gibt `lag = 0` einen Hinweis, die Zahlen bleiben gleich.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt (Handelstage wie bei
+  den Indikatoren); an den übrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage. Standard `nothing` =
+  Handelstage von `column`.
+- `trading`, `data`, `column`: Eingabeform und Handelstage wie bei `signal_sma`.
 
 # Rückgabe
-`RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`).
+`RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`). Seit 1.7.0 ergibt ein Gleichstand
+von Kurs und Mittel (relativ höchstens 1e-12 auseinander, z. B. auf einem konstanten Kurs) weder ein Kauf- noch ein
+Verkaufssignal: der Zustand bleibt, auf einer von Beginn an konstanten Reihe also der Startzustand des
+verwendenden Bausteins (`simulation`: ohne Bestand, das Geld wartet auf das Kaufsignal; `signal_state`: `initial`).
 
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
@@ -378,7 +457,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
 - signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
-  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`.
+  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
+  fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
   `"or"` kauft, sobald eines kauft, und verkauft nur, wenn alle verkaufen.
 
@@ -397,21 +477,22 @@ println(sum(signal_ema(x; n = 200, band = 1)["buy"]))
 ```
 """
 function signal_ema(x = nothing, n_ = nothing; n = 200, band = 0, lag = 0, trading = nothing, data = nothing,
-                    column = nothing)
+                    column = nothing, lag_column = nothing)
     n_ === nothing || (n = n_)
     fn = "signal_ema"
-    xv, tab, data = _sig_in_head(fn, x, data, column)
+    inp = _sig_in_head(fn, x, data, column)
+    xv, tab, data = inp
     n = _sig_win(n, fn, "n"); band = chk_num1(band, fn, "band"; lo = 0); lag = _sig_win(lag, fn, "lag"; lo = 0)
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     mask, _ = _sig_in_mask(fn, xv, tab, trading, data, column)
-    _sig_ema_na(mask === nothing ? xv : xv[mask], fn)
-    return _sig_run(xv, mask, lag, function (xv)
-        s = _sig_ema(xv, n)
-        (_cmp(>=, xv, s .* (1 + band / 100)), _cmp(<, xv, s .* (1 - band / 100)))
-    end)
+    x = _sig_tage(xv, mask)
+    _sig_ema_na(x, fn)
+    return _sig_aus(inp, _sig_kern("band", mask, lk, x, _sig_ema(x, n), (band,)), lag, lag_column)
 end
 
 """
-    signal_crossover(x, fast = 50, slow = 200; type = "sma", band = 0, lag = 0, trading = nothing, data = nothing, column = nothing)
+    signal_crossover(x, fast = 50, slow = 200; type = "sma", band = 0, lag = 0, trading = nothing, data = nothing,
+                     column = nothing, lag_column = nothing)
 
 Schneller über langsamem Durchschnitt.
 
@@ -436,10 +517,25 @@ direkt als Bedingung verwenden.
 - `band`: Hysterese-Band (Standard 0 = keins): bei Durchschnitten in Prozent des Durchschnitts (1 = 1 %), bei
   `signal_momentum` und `signal_volatility` in Prozentpunkten um `threshold`.
 - `lag`: Verzögerung der Signale in Zeilen (Standard 0; z. B. 1, um erst in der Folgezeile zu handeln). Die
-  ersten `lag` Zeilen sind `false`.
+  ersten `lag` Zeilen sind `false`. Seit 1.7.0 zählen Fenster und `lag` bei einer Spalte `column` mit der Rolle
+  `"stufe"` (`series_roles`, z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag bis zum nächsten,
+  gerechnet wird auf allen Kalendertagen von der ersten bis zur letzten Zeile, das Ergebnis gilt an den Zeilen von
+  `data`.
+  Mit `lag = 0` handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+  kennt man erst nach Börsenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+  trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit `lag = 0` im Median 5,5
+  Prozentpunkte über `lag = 1`. Empfohlen ist `lag = 1` (Handel am Folgetag wie in `tactical_simulation()`); seit
+  1.7.0 gibt `lag = 0` einen Hinweis, die Zahlen bleiben gleich.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt (Handelstage wie bei
+  den Indikatoren); an den übrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage. Standard `nothing` =
+  Handelstage von `column`.
+- `trading`, `data`, `column`: Eingabeform und Handelstage wie bei `signal_sma`.
 
 # Rückgabe
-`RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`).
+`RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`). Seit 1.7.0 ergibt ein Gleichstand
+von Kurs und Mittel (relativ höchstens 1e-12 auseinander, z. B. auf einem konstanten Kurs) weder ein Kauf- noch ein
+Verkaufssignal: der Zustand bleibt, auf einer von Beginn an konstanten Reihe also der Startzustand des
+verwendenden Bausteins (`simulation`: ohne Bestand, das Geld wartet auf das Kaufsignal; `signal_state`: `initial`).
 
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
@@ -474,7 +570,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
 - signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
-  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`.
+  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
+  fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
   `"or"` kauft, sobald eines kauft, und verkauft nur, wenn alle verkaufen.
 
@@ -493,26 +590,27 @@ println(sum(signal_crossover(x, 50, 200)["buy"]))
 ```
 """
 function signal_crossover(x = nothing, fast_ = nothing, slow_ = nothing; fast = 50, slow = 200, type = ("sma", "ema"),
-                          band = 0, lag = 0, trading = nothing, data = nothing, column = nothing)
+                          band = 0, lag = 0, trading = nothing, data = nothing, column = nothing, lag_column = nothing)
     fast_ === nothing || (fast = fast_)
     slow_ === nothing || (slow = slow_)
     fn = "signal_crossover"
-    xv, tab, data = _sig_in_head(fn, x, data, column)
+    inp = _sig_in_head(fn, x, data, column)
+    xv, tab, data = inp
     fast = _sig_win(fast, fn, "fast"); slow = _sig_win(slow, fn, "slow")
-    type_ = DP._match_arg(chk_scalar(type), ("sma", "ema"))
+    type_ = DP._match_arg(chk_scalar(type), ("sma", "ema"); fn = "signal_crossover", arg = "type")
     fast >= slow && chk_stop("b2b.m_signal_crossover")
     band = chk_num1(band, fn, "band"; lo = 0); lag = _sig_win(lag, fn, "lag"; lo = 0)
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     mask, _ = _sig_in_mask(fn, xv, tab, trading, data, column)
-    type_ == "ema" && _sig_ema_na(mask === nothing ? xv : xv[mask], fn)
-    return _sig_run(xv, mask, lag, function (xv)
-        f = type_ == "sma" ? _sig_sma(xv, fast) : _sig_ema(xv, fast)
-        s = type_ == "sma" ? _sig_sma(xv, slow) : _sig_ema(xv, slow)
-        (_cmp(>=, f, s .* (1 + band / 100)), _cmp(<, f, s .* (1 - band / 100)))
-    end)
+    x = _sig_tage(xv, mask)
+    type_ == "ema" && _sig_ema_na(x, fn)
+    ma = type_ == "sma" ? _sig_sma : _sig_ema
+    return _sig_aus(inp, _sig_kern("band", mask, lk, ma(x, fast), ma(x, slow), (band,)), lag, lag_column)
 end
 
 """
-    signal_momentum(x, n = 250; threshold = 0, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing)
+    signal_momentum(x, n = 250; threshold = 0, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing,
+                    lag_column = nothing)
 
 Rendite über `n` Zeilen in Prozent: Kauf ab `threshold + band`, Verkauf unter `threshold - band`.
 
@@ -538,7 +636,19 @@ direkt als Bedingung verwenden.
 - `band`: Hysterese-Band (Standard 0 = keins): bei Durchschnitten in Prozent des Durchschnitts (1 = 1 %), bei
   `signal_momentum` und `signal_volatility` in Prozentpunkten um `threshold`.
 - `lag`: Verzögerung der Signale in Zeilen (Standard 0; z. B. 1, um erst in der Folgezeile zu handeln). Die
-  ersten `lag` Zeilen sind `false`.
+  ersten `lag` Zeilen sind `false`. Seit 1.7.0 zählen Fenster und `lag` bei einer Spalte `column` mit der Rolle
+  `"stufe"` (`series_roles`, z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag bis zum nächsten,
+  gerechnet wird auf allen Kalendertagen von der ersten bis zur letzten Zeile, das Ergebnis gilt an den Zeilen von
+  `data`.
+  Mit `lag = 0` handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+  kennt man erst nach Börsenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+  trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit `lag = 0` im Median 5,5
+  Prozentpunkte über `lag = 1`. Empfohlen ist `lag = 1` (Handel am Folgetag wie in `tactical_simulation()`); seit
+  1.7.0 gibt `lag = 0` einen Hinweis, die Zahlen bleiben gleich.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt (Handelstage wie bei
+  den Indikatoren); an den übrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage. Standard `nothing` =
+  Handelstage von `column`.
+- `trading`, `data`, `column`: Eingabeform und Handelstage wie bei `signal_sma`.
 
 # Rückgabe
 `RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`).
@@ -576,7 +686,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
 - signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
-  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`.
+  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
+  fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
   `"or"` kauft, sobald eines kauft, und verkauft nur, wenn alle verkaufen.
 
@@ -595,31 +706,22 @@ println(sum(signal_momentum(x, 250)["buy"]))
 ```
 """
 function signal_momentum(x = nothing, n_ = nothing; n = 250, threshold = 0, band = 0, lag = 0, trading = nothing,
-                         data = nothing, column = nothing)
+                         data = nothing, column = nothing, lag_column = nothing)
     n_ === nothing || (n = n_)
     fn = "signal_momentum"
-    xv, tab, data = _sig_in_head(fn, x, data, column)
+    inp = _sig_in_head(fn, x, data, column)
+    xv, tab, data = inp
     n = _sig_win(n, fn, "n"); threshold = chk_num1(threshold, fn, "threshold")
     band = chk_num1(band, fn, "band"; lo = 0); lag = _sig_win(lag, fn, "lag"; lo = 0)
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     mask, _ = _sig_in_mask(fn, xv, tab, trading, data, column)
-    return _sig_run(xv, mask, lag, x -> _sig_mom(x, n, threshold, band))
-end
-
-"Rechnung von `signal_momentum` (Bedingungen buy, sell) auf einem Vektor."
-function _sig_mom(x, n, threshold, band)
-    m = length(x)
-    n = _asint(n)
-    r = fill(NA, m)
-    if n < m
-        for i in n+1:m
-            r[i] = 100 * (x[i] / x[i-n] - 1)
-        end
-    end
-    return (_cmp(>=, r, fill(threshold + band, m)), _cmp(<, r, fill(threshold - band, m)))
+    return _sig_aus(inp, _sig_kern("momentum", mask, lk, _sig_tage(xv, mask), nothing, (n, threshold, band)), lag,
+                    lag_column)
 end
 
 """
-    signal_drawdown(x, sell_dd = 20, buy_dd = 10; window = nothing, lag = 0, trading = nothing, data = nothing, column = nothing)
+    signal_drawdown(x, sell_dd = 20, buy_dd = 10; window = nothing, lag = 0, trading = nothing, data = nothing,
+                    column = nothing, lag_column = nothing)
 
 Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf unter `buy_dd` Prozent.
 
@@ -642,7 +744,19 @@ direkt als Bedingung verwenden.
   größer als `sell_dd` sein (Standard 20 und 10).
 - `window`: Fenster in Zeilen für das rollierende Hoch (Standard `nothing` = laufendes Hoch seit Beginn).
 - `lag`: Verzögerung der Signale in Zeilen (Standard 0; z. B. 1, um erst in der Folgezeile zu handeln). Die
-  ersten `lag` Zeilen sind `false`.
+  ersten `lag` Zeilen sind `false`. Seit 1.7.0 zählen Fenster und `lag` bei einer Spalte `column` mit der Rolle
+  `"stufe"` (`series_roles`, z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag bis zum nächsten,
+  gerechnet wird auf allen Kalendertagen von der ersten bis zur letzten Zeile, das Ergebnis gilt an den Zeilen von
+  `data`.
+  Mit `lag = 0` handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+  kennt man erst nach Börsenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+  trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit `lag = 0` im Median 5,5
+  Prozentpunkte über `lag = 1`. Empfohlen ist `lag = 1` (Handel am Folgetag wie in `tactical_simulation()`); seit
+  1.7.0 gibt `lag = 0` einen Hinweis, die Zahlen bleiben gleich.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt (Handelstage wie bei
+  den Indikatoren); an den übrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage. Standard `nothing` =
+  Handelstage von `column`.
+- `trading`, `data`, `column`: Eingabeform und Handelstage wie bei `signal_sma`.
 
 # Rückgabe
 `RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`).
@@ -680,7 +794,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
 - signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
-  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`.
+  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
+  fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
   `"or"` kauft, sobald eines kauft, und verkauft nur, wenn alle verkaufen.
 
@@ -699,48 +814,28 @@ println(sum(signal_drawdown(x, 20, 10)["sell"]))
 ```
 """
 function signal_drawdown(x = nothing, sell_dd_ = nothing, buy_dd_ = nothing; sell_dd = 20, buy_dd = 10, window = nothing,
-                         lag = 0, trading = nothing, data = nothing, column = nothing)
+                         lag = 0, trading = nothing, data = nothing, column = nothing, lag_column = nothing)
     sell_dd_ === nothing || (sell_dd = sell_dd_)
     buy_dd_ === nothing || (buy_dd = buy_dd_)
     fn = "signal_drawdown"
-    xv, tab, data = _sig_in_head(fn, x, data, column)
+    inp = _sig_in_head(fn, x, data, column)
+    xv, tab, data = inp
     sell_dd = chk_num1(sell_dd, fn, "sell_dd"; lo = 0, lo_open = true, hi = 100)
     buy_dd = chk_num1(buy_dd, fn, "buy_dd"; lo = 0, lo_open = true, hi = 100)
     window = _sig_win(window, fn, "window"; null_ok = true); lag = _sig_win(lag, fn, "lag"; lo = 0)
     buy_dd > sell_dd && chk_stop("b2b.m_signal_drawdown")
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     mask, _ = _sig_in_mask(fn, xv, tab, trading, data, column)
-    return _sig_run(xv, mask, lag, x -> _sig_dd(x, sell_dd, buy_dd, window))
-end
-
-"Rechnung von `signal_drawdown` (Bedingungen buy, sell) auf einem Vektor (R `.sig_dd`)."
-function _sig_dd(x, sell_dd, buy_dd, window)
-    m = length(x)
-    xp = Float64[isnan(v) ? -Inf : v for v in x]
-    peak = Vector{Float64}(undef, m)
-    if window === nothing
-        cur = -Inf
-        for i in 1:m
-            v = xp[i]
-            (i == 1 || v > cur) && (cur = v)
-            peak[i] = cur
-        end
-    else
-        w = _asint(window)
-        if w >= 1   # gleitendes Maximum im Kern (seit 1.6.3; bis 1.6.2 maximum je Fenster, O(m·w)), bitgleich
-            peak = SC.roll_max_core(xp, w)
-        else        # w < 1: wie bisher (Fehler aus maximum über ein leeres Fenster)
-            for i in 1:m
-                peak[i] = maximum(xp[max(1, i - w + 1):i])
-            end
-        end
-    end
-    dd = Float64[100 * (1 - x[i] / peak[i]) for i in 1:m]
-    return (_cmp(<, dd, fill(Float64(buy_dd), m)), _cmp(>=, dd, fill(Float64(sell_dd), m)))
+    x = _sig_tage(xv, mask)
+    # NA unterbricht das Hoch nicht (nur die eigene Zeile ohne Signal); laufendes Hoch seit 1.6.7 im Signal-Kern, mit
+    # window seit 1.6.3 gleitendes Maximum im Kern (O(m); gleiche Werte gewinnt das erste wie R max())
+    peak = window === nothing ? nothing : SC.roll_max_core(Float64[isnan(v) ? -Inf : v for v in x], _asint(window))
+    return _sig_aus(inp, _sig_kern("drawdown", mask, lk, x, peak, (sell_dd, buy_dd)), lag, lag_column)
 end
 
 """
     signal_volatility(x, n = 20; threshold = 25, band = 0, ppy = nothing, lag = 0, trading = nothing, data = nothing,
-                      column = nothing)
+                      column = nothing, lag_column = nothing)
 
 Realisierte Volatilität der Log-Renditen über `n` Zeilen in Prozent p. a.
 
@@ -767,11 +862,23 @@ direkt als Bedingung verwenden.
   `signal_momentum` und `signal_volatility` in Prozentpunkten um `threshold`.
 - `ppy`: Zeilen je Jahr für die Annualisierung der Volatilität (Standard 365.25 für Kalendertagsdaten; bei
   Handelstagsdaten z. B. 252). Wird nicht aus den Daten ermittelt.
-  Seit 1.6.6 Standard `nothing`: bei einem Vektor ohne `trading` 365.25 (wie bisher), mit `data`
-  die Handelstage je Jahr aus den Daten, bei einem Vektor mit `trading` Pflicht. Zeigt ein Vektor ohne `trading` und
-  `ppy` ab 4 Wochen kein Wochenendmuster (eher Handelstagsdaten), kommt ein Hinweis; das Ergebnis bleibt gleich.
+  Standard `nothing`: mit `data` die Handelstage je Jahr aus den ganzen Daten (frühe Werte ändern sich also, wenn
+  Daten angehängt werden; für Werte ohne Vorgriff `ppy` fest angeben); bei einem Vektor seit 1.7.0 der gemeinsame
+  Standard der Vektorform 252 mit Hinweis (bis 1.6.6 365.25, mit `trading` Pflicht).
 - `lag`: Verzögerung der Signale in Zeilen (Standard 0; z. B. 1, um erst in der Folgezeile zu handeln). Die
-  ersten `lag` Zeilen sind `false`.
+  ersten `lag` Zeilen sind `false`. Seit 1.7.0 zählen Fenster und `lag` bei einer Spalte `column` mit der Rolle
+  `"stufe"` (`series_roles`, z. B. ein Zins) Kalendertage: der Wert gilt an jedem Kalendertag bis zum nächsten,
+  gerechnet wird auf allen Kalendertagen von der ersten bis zur letzten Zeile, das Ergebnis gilt an den Zeilen von
+  `data`.
+  Mit `lag = 0` handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal berechnet wird; diesen Kurs
+  kennt man erst nach Börsenschluss, im Backtest ist das ein Blick in die Zukunft. In einer Probe mit leicht
+  trendenden Tagesrenditen (Autokorrelation 0,10) lag die CAGR eines 20-Tage-SMA-Filters mit `lag = 0` im Median 5,5
+  Prozentpunkte über `lag = 1`. Empfohlen ist `lag = 1` (Handel am Folgetag wie in `tactical_simulation()`); seit
+  1.7.0 gibt `lag = 0` einen Hinweis, die Zahlen bleiben gleich.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt (Handelstage wie bei
+  den Indikatoren); an den übrigen Zeilen gilt das Signal des vorigen Handelstags der Anlage. Standard `nothing` =
+  Handelstage von `column`.
+- `trading`, `data`, `column`: Eingabeform und Handelstage wie bei `signal_sma`.
 
 # Rückgabe
 `RList("buy" => …, "sell" => …)` mit logischen Vektoren der Länge von `x` (NA als `false`).
@@ -809,7 +916,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
 - signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
-  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`.
+  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
+  fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
   `"or"` kauft, sobald eines kauft, und verkauft nur, wenn alle verkaufen.
 
@@ -828,44 +936,36 @@ println(sum(signal_volatility(x, 20; threshold = 25)["buy"]))
 ```
 """
 function signal_volatility(x = nothing, n_ = nothing; n = 20, threshold = 25, band = 0, ppy = nothing, lag = 0,
-                           trading = nothing, data = nothing, column = nothing)
+                           trading = nothing, data = nothing, column = nothing, lag_column = nothing)
     n_ === nothing || (n = n_)
     fn = "signal_volatility"
+    inp = _sig_in_head(fn, x, data, column)
+    x, tab, data = inp
     # seit 1.6.5: n >= 2, Kurse > 0
-    x, tab, data = _sig_in_head(fn, x, data, column)
     n = _sig_win(n, fn, "n"; lo = 2); threshold = chk_num1(threshold, fn, "threshold"; lo = 0)
     band = chk_num1(band, fn, "band"; lo = 0); ppy = chk_num1(ppy, fn, "ppy"; lo = 0, lo_open = true, null_ok = true)
     lag = _sig_win(lag, fn, "lag"; lo = 0)
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     any(v -> v <= 0, x) && chk_stop("b2.kurs_positiv", fn)
     mask, ppy_t, muster = _sig_in_mask(fn, x, tab, trading, data, column; mit_muster = true)
-    # ppy seit 1.6.6: nothing = 365.25 bei einem Vektor ohne trading, bei einer Tabelle aus den
-    # Handelstagen; Vektor mit trading: Pflicht
+    # ppy: nothing bei einer Tabelle aus den Handelstagen; seit 1.6.7 bei einem Vektor (mit und ohne trading) der
+    # gemeinsame Standard der Vektorform 252 mit Hinweis (bis 1.6.6 365.25, mit trading Pflicht)
     if ppy === nothing
         if tab
             (!isempty(x) && !isfinite(ppy_t)) && chk_stop("i1a.ppy_unbestimmt", fn, String(chk_scalar(column)))
             ppy = ppy_t
-        elseif trading !== nothing
-            chk_stop("i1a.ppy_fehlt", fn)
         else
-            ppy = 365.25
-            # seit 1.6.6: Hinweis, wenn der Vektor kein Wochenendmuster zeigt (eher Handelstagsdaten; Ergebnis unverändert)
-            muster === false && DP.message(SimLev.chk_msg("bs.hinweis_ppy", fn))
+            ppy = 252.0
+            DP.message(SimLev.chk_msg("kal.ppy_vektor", fn))
         end
     end
-    return _sig_run(x, mask, lag, x -> _sig_vol(x, n, threshold, band, ppy))
-end
-
-"Rechnung von `signal_volatility` (Bedingungen buy, sell) auf einem Vektor."
-function _sig_vol(x, n, threshold, band, ppy)
-    m = length(x)
-    lx = Float64[SimLev.RLibm.log(v) for v in x]
-    r = m == 0 ? Float64[] : vcat(NA, Float64[lx[i] - lx[i-1] for i in 2:m])
-    r0 = Float64[isnan(v) ? 0.0 : v for v in r]
-    rv = _roll_var(r0, n)
-    fac = max(n - 1, 1)
-    v = Float64[(p = isnan(rv[i]) ? rv[i] : SimLev.r_max2(rv[i], 0.0); 100 * sqrt(p * n / fac * ppy)) for i in 1:m]
-    v[1:min(_asint(n), m)] .= NA
-    return (_cmp(<=, v, fill(threshold - band, m)), _cmp(>, v, fill(threshold + band, m)))
+    # Volatilität der Log-Renditen auf den Handelstagen und Vergleiche (v <= threshold - band, v > threshold + band)
+    # seit 1.6.7 im Kern (sig_volatility, core/indicator_signal.h)
+    # seit 1.6.7 ergibt ein Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis
+    # 1.6.6 still Rendite 0)
+    b, s, nf = SimLev.Indicators._sig_cond(convert(Vector{Float64}, x), mask, n, ppy, threshold, band, lk)
+    nf > 0 && (@warn SimLev.chk_msg("kal.sig_fehlrendite", fn, nf))
+    return _sig_aus(inp, RList("buy" => b, "sell" => s), lag, lag_column)
 end
 
 _getsig(z, k) = z isa AbstractDict ? get(z, k, nothing) : z isa NamedTuple ? get(z, Symbol(k), nothing) : nothing
@@ -952,7 +1052,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
 - signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
-  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`.
+  Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
+  fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
   `"or"` kauft, sobald eines kauft, und verkauft nur, wenn alle verkaufen.
 
@@ -972,7 +1073,7 @@ println(sum(both["buy"]))
 ```
 """
 function signal_combine(signals...; op = ("and", "or"))
-    op = DP._match_arg(chk_scalar(op), ("and", "or"))
+    op = DP._match_arg(chk_scalar(op), ("and", "or"); fn = "signal_combine", arg = "op")
     s = collect(signals)
     isempty(s) && chk_stop("b2b.m_signal_combine")
     # seit 1.6.4: je Signal buy und sell, jeweils true/false oder 0/1 (missing/NaN = NA erlaubt,
@@ -988,47 +1089,30 @@ function signal_combine(signals...; op = ("and", "or"))
         chk_stop("b2b.m_sig_ok", join(len, ", "))
     n = len[1]
     and_ = op == "and"
-    if any(v -> any(v[2]), VB) || any(v -> any(v[2]), VS)   # mit NA: dreiwertig wie R
-        return RList("buy" => _sig_comb3(VB, and_, n), "sell" => _sig_comb3(VS, !and_, n))
-    end
-    # seit 1.6.5: spaltenweise mit & bzw. | statt je Zeile über einen Generator
-    return RList("buy" => _sig_comb2(VB, and_, n), "sell" => _sig_comb2(VS, !and_, n))
+    # seit 1.6.7 im Kern (sl_sig_combine, dreiwertig wie R &, |, all, any); mit NA in einer Eingabe Union{Missing,Bool}
+    ob, nb = _sig_comb(VB, and_, n); os, ns = _sig_comb(VS, !and_, n)
+    (nb || ns) && return RList("buy" => _sig_mis(ob), "sell" => _sig_mis(os))
+    return RList("buy" => Bool[v == 1 for v in ob], "sell" => Bool[v == 1 for v in os])
 end
-# ohne NA: all (conj) bzw. any je Zeile
-function _sig_comb2(vs::Vector{Tuple{Vector{Bool},Vector{Bool}}}, conj::Bool, n::Int)
-    r = fill(conj, n)
-    for (v, _) in vs
-        if conj
-            @inbounds for i in 1:n; r[i] &= v[i]; end
-        else
-            @inbounds for i in 1:n; r[i] |= v[i]; end
-        end
-    end
-    return r
-end
-# mit NA: dreiwertig wie R (ein sicheres false bzw. true entscheidet, sonst NA, wenn ein Wert NA ist)
-function _sig_comb3(vs::Vector{Tuple{Vector{Bool},Vector{Bool}}}, conj::Bool, n::Int)
-    dec = zeros(Bool, n); anyna = zeros(Bool, n)
-    for (v, m) in vs
+# eine Seite im Kern: (Werte 0/1/NA, NA dabei)
+function _sig_comb(vs::Vector{Tuple{Vector{Bool},Vector{Bool}}}, conj::Bool, n::Int)
+    V = Matrix{Float64}(undef, n, length(vs))
+    for (j, (v, m)) in enumerate(vs)
         @inbounds for i in 1:n
-            anyna[i] |= m[i]
-            dec[i] |= !m[i] && (conj ? !v[i] : v[i])
+            V[i, j] = m[i] ? NaN : (v[i] ? 1.0 : 0.0)
         end
     end
-    out = Vector{Union{Missing,Bool}}(undef, n)
-    @inbounds for i in 1:n
-        out[i] = dec[i] ? !conj : (anyna[i] ? missing : conj)
-    end
-    return out
+    return SimLev.SLib.sig_combine(V, conj)
 end
+_sig_mis(o) = Union{Missing,Bool}[v == typemin(Cint) ? missing : v == 1 for v in o]
 
 
-# --- Seit 1.6.6: Bindeglieder zwischen Indikatoren und Signalen (Skizze S1;
+# --- Seit 1.6.6: Bindeglieder zwischen Indikatoren und Signalen (
 # R r/R/signals.R) ---
 
 """
     signal_threshold(x = nothing; buy = nothing, sell = nothing, band = 0, lag = 0, trading = nothing,
-                     data = nothing, column = nothing)
+                     data = nothing, column = nothing, lag_column = nothing)
 
 Schwellensignal für Indikatoren (seit 1.6.6; R `signal_threshold`). Pegel wie die übrigen `signal_*`: Kaufsignal,
 solange der Wert auf der Kaufseite liegt, Verkaufssignal, solange er auf der Verkaufsseite liegt, dazwischen beide
@@ -1036,66 +1120,110 @@ solange der Wert auf der Kaufseite liegt, Verkaufssignal, solange er auf der Ver
 sell = 70`: Kauf bei `x <= 30 - band`, Verkauf bei `x > 70 + band`), `buy > sell` oberhalb (Kauf bei
 `x >= buy + band`, Verkauf bei `x < sell - band`). Gleichheit mit der Kaufschwelle kauft, mit der Verkaufsschwelle
 verkauft nicht. `buy == sell` ist ein Fehler. `band >= 0` in Einheiten von `x`. Eingabe, Handelstage und `lag`
-(Handelstage) wie bei `signal_sma`; NA ergibt `false`. Rückgabe `RList("buy" => …, "sell" => …)`.
+(Handelstage; seit 1.7.0 bei der Rolle `"stufe"` Kalendertage) und `lag_column` (seit 1.7.0) wie bei `signal_sma`; NA
+ergibt `false`. Rückgabe `RList("buy" => …, "sell" => …)`.
+
+# Argumente
+- `x`: Numerischer Vektor, z. B. ein Indikator (`indicator_rsi(p)`) oder Kurse; fehlende Werte erlaubt. Seit 1.6.6
+  auch die Tabelle (wie `data`, Spalte über `column`).
+- `buy`, `sell`: Pflicht: Kauf- und Verkaufsschwelle in Einheiten von `x` (verschieden). `buy < sell`: kaufen
+  unterhalb (z. B. RSI 30/70); `buy > sell`: kaufen oberhalb (z. B. Momentum 0,05/−0,05).
+- `band`: Hysterese (Standard 0, ≥ 0) in Einheiten von `x` um die Schwellen.
+- `lag`: Verzögerung der Signale in Handelstagen (Standard 0); seit 1.7.0 bei einer Spalte `column` mit der Rolle
+  `"stufe"` in Kalendertagen. Mit `lag = 0` handelt eine Simulation zum Schlusskurs des Tages, aus dem das Signal
+  berechnet wird (Blick in die Zukunft); empfohlen ist `lag = 1`, `lag = 0` gibt seit 1.7.0 einen Hinweis.
+- `trading`, `data`, `column`: Eingabeform und Handelstage wie bei `signal_sma`.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt; an den übrigen
+  Zeilen gilt das Signal des vorigen Handelstags der Anlage. Standard `nothing` = Handelstage von `column`.
+
+
+# Beispiel
+```julia
+using SimLev, Random
+rng = MersenneTwister(1)
+p = 100 .* cumprod(1 .+ 0.01 .* randn(rng, 300))
+s = signal_threshold(indicator_rsi(p); buy = 30, sell = 70, lag = 1)
+println(count(isequal(true), s["buy"]))
+```
 """
 function signal_threshold(x = nothing; buy = nothing, sell = nothing, band = 0, lag = 0, trading = nothing,
-                          data = nothing, column = nothing)
+                          data = nothing, column = nothing, lag_column = nothing)
     fn = "signal_threshold"
-    xv, tab, data = _sig_in_head(fn, x, data, column)
+    inp = _sig_in_head(fn, x, data, column)
+    xv, tab, data = inp
     buy === nothing && chk_stop("fehlt", fn, "buy")
     buy = chk_num1(buy, fn, "buy")
     sell === nothing && chk_stop("fehlt", fn, "sell")
     sell = chk_num1(sell, fn, "sell")
     buy == sell && chk_stop("i2.buy_sell", fn)
     band = chk_num1(band, fn, "band"; lo = 0); lag = _sig_win(lag, fn, "lag"; lo = 0)
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     mask, _ = _sig_in_mask(fn, xv, tab, trading, data, column)
-    f = function (v)
-        m = length(v)
-        buy < sell && return (_cmp(<=, v, fill(Float64(buy - band), m)), _cmp(>, v, fill(Float64(sell + band), m)))
-        return (_cmp(>=, v, fill(Float64(buy + band), m)), _cmp(<, v, fill(Float64(sell - band), m)))
-    end
-    return _sig_run(xv, mask, lag, f)
+    return _sig_aus(inp, _sig_kern("schwelle", mask, lk, _sig_tage(xv, mask), nothing, (buy, sell, band, buy < sell)),
+                    lag, lag_column)
 end
 
 """
-    signal_cross(x = nothing; y = nothing, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing)
+    signal_cross(x = nothing; y = nothing, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing,
+                 lag_column = nothing)
 
 Kreuzungssignal zweier Reihen (seit 1.6.6; R `signal_cross`). Kauf, solange `x >= y + |y| band / 100`, Verkauf,
 solange `x < y - |y| band / 100` (Band relativ zu `|y|`; für `y >= 0` dieselbe Rechnung
 `y (1 ± band/100)` wie `signal_crossover`). `y` (Pflicht): bei einem Vektor `x` Zahlen gleicher Länge, bei einer
 Tabelle der Name einer Kursspalte von `data`. Verglichen wird Zeile für Zeile (auch gegen eine Spalte `y`, die sich
 selten ändert); nur `lag` zählt die Handelstage von `x` bzw. `column` (wie bei `signal_sma`; an den übrigen Zeilen
-gilt dann das Signal des vorigen Handelstags). NA in `x` oder `y` ergibt `false`.
+gilt dann das Signal des vorigen Handelstags; `lag_column` wie bei `signal_sma`). NA in `x` oder `y` ergibt `false`.
+Seit 1.7.0 ergibt ein Gleichstand von `x` und `y` (relativ höchstens 1e-12 auseinander) weder ein Kauf- noch ein
+Verkaufssignal wie bei `signal_sma`.
+
+# Argumente
+- `x`: Numerischer Vektor (z. B. Kurse) oder seit 1.6.6 die Tabelle (wie `data`, Spalte über `column`).
+- `y`: Pflicht: Vergleichsreihe; bei einem Vektor `x` ein Zahlenvektor gleicher Länge, bei einer Tabelle der Name
+  einer Kursspalte von `data`.
+- `band`: Hysterese (Standard 0, ≥ 0) in Prozent von |y|.
+- `lag`: Verzögerung der Signale in Handelstagen (Standard 0); wie bei `signal_threshold`.
+- `trading`, `data`, `column`: Eingabeform wie bei `signal_sma`; `signal_cross` vergleicht Zeile für Zeile (auch
+  gegen eine Spalte `y`, die sich selten ändert); nur `lag` zählt die Handelstage von `x` bzw. `column`.
+- `lag_column`: Seit 1.7.0, nur mit `data`: Spalte (Anlage), in deren Handelstagen `lag` zählt. Standard `nothing` =
+  Handelstage von `column`.
+
+
+# Beispiel
+```julia
+using SimLev, Random
+rng = MersenneTwister(1)
+p = 100 .* cumprod(1 .+ 0.01 .* randn(rng, 300))
+m = indicator_macd(p)
+s = signal_cross(m["macd"]; y = m["signal"], lag = 1)
+println(count(isequal(true), s["buy"]))   # Tage mit Kaufsignal
+```
 """
-function signal_cross(x = nothing; y = nothing, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing)
+function signal_cross(x = nothing; y = nothing, band = 0, lag = 0, trading = nothing, data = nothing, column = nothing,
+                      lag_column = nothing)
     fn = "signal_cross"
     IN = SimLev.Indicators
-    xv, tab, data = _sig_in_head(fn, x, data, column)
+    inp = _sig_in_head(fn, x, data, column; extra = y)
+    xv, tab, data = inp
     y === nothing && chk_stop("fehlt", fn, "y")
     if tab
         SimLev.chk_name1(y, fn, "y")
         y = String(chk_scalar(y))
-        SimLev.chk_cols(data, [y], fn)
-        DP._e5_numcols(data, [y], fn)
+        SimLev.chk_cols(inp.data0, [y], fn)
+        DP._e5_numcols(inp.data0, [y], fn)
         yv = DP._as_numeric(data[y])
     else
         SimLev.chk_nofactor(y, fn, "y")
         yv = IN._reihe(y, fn, "y", nothing, length(xv))
     end
     band = chk_num1(band, fn, "band"; lo = 0); lag = _sig_win(lag, fn, "lag"; lo = 0)
+    lk = _sig_lag_pruefen(fn, inp, lag, lag_column)
     mask, _ = _sig_in_mask(fn, xv, tab, trading, data, column)
     # seit 1.6.6: Vergleich Zeile für Zeile (auch gegen eine Spalte y, die sich selten ändert); nur lag zählt
     # Handelstage von x (dann gilt an den übrigen Zeilen das Signal des vorigen Handelstags)
-    lag == 0 && (mask = nothing)
-    xa = Vector{Float64}(xv); ya = Vector{Float64}(yv)
-    b = Float64(band) / 100
-    f = function (idx)
-        a = xa[idx]; c = ya[idx]
-        up = [z >= 0 ? z * (1 + b) : z * (1 - b) for z in c]
-        lo = [z >= 0 ? z * (1 - b) : z * (1 + b) for z in c]
-        return (_cmp(>=, a, up), _cmp(<, a, lo))
-    end
-    return _sig_run(collect(1:length(xa)), mask, lag, f)
+    lk == 0 && (mask = nothing)
+    # Band relativ zu |y|: für y >= 0 wie signal_crossover y (1 ± band/100)
+    return _sig_aus(inp, _sig_kern("kreuz", mask, lk, _sig_tage(xv, mask), _sig_tage(yv, mask), (band,)), lag,
+                    lag_column)
 end
 
 end # module

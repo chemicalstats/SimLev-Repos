@@ -35,6 +35,7 @@ import io
 import math
 import sys
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from typing import Any, Mapping
 
 import numpy as np
@@ -119,6 +120,9 @@ def wrapper_config(strategy: Any, *, rebalance: Any = None, costs: Any = _FUNDS_
         costs: Objekt aus ``funds_costs``: Verwaltungsgebühr ``fee`` in Prozent p. a. und Performancegebühr
             ``performance_fee`` in Prozent (Rechnung siehe ``wrapper_nav``). Standard: ``funds_costs()`` (0,95 %
             p. a., 5 %).
+            Die Standardwerte entsprechen den Gebühren eines wikifolio-Zertifikats: Zertifikategebühr 0,95 % p. a. und
+            eine Performancegebühr auf neue Höchststände (dort 5 bis 30 %, hier das untere Ende). Für Fonds ohne
+            Performancegebühr ``funds_costs(performance_fee = 0)`` angeben.
         order_fee: Ordergebühr der inneren Käufe und Verkäufe (beim Start und beim Umschichten), im Format von
             ``sim_costs``: Zahl (EUR je Order) oder ``{"fixed": ..., "percent": ..., "min": ..., "max": ...}``.
             ``None`` = keine.
@@ -156,14 +160,14 @@ def wrapper_config(strategy: Any, *, rebalance: Any = None, costs: Any = _FUNDS_
         rng = np.random.default_rng(1)
         n = 730
         d = pd.DataFrame({"date": pd.date_range("2020-01-01", periods=n)})
-        d["Welt"] = 100 * np.cumprod(1 + rng.normal(3e-4, 0.01, n))
+        d["Welt"] = 100 * np.cumprod(1 + rng.normal(1e-3, 0.01, n))   # Gewinn über dem Sparer-Pauschbetrag
         d["Gold"] = 50 * np.cumprod(1 + rng.normal(1e-4, 0.008, n))
         w = simlev.wrapper_config(simlev.create_strategy(Welt=simlev.asset_config(asset_class="etf", share=0.7),
                                                         Gold=simlev.asset_config(asset_class="etc", share=0.3)),
                                   rebalance=simlev.rebalance_plan(unit="quarter"),
                                   costs=simlev.funds_costs(fee=0.95, performance_fee=10))
         s = simlev.create_strategy(Zertifikat=simlev.asset_config(asset_class="certificate", spread=0.5, wrapper=w))
-        r = simlev.simulation(d, s, tax=simlev.tax_profile(church_tax=8), liquidate=True)
+        r = simlev.simulation(d, s, start_value=100000, tax=simlev.tax_profile(church_tax=8), liquidate=True)
         print(r["tax_report"]["total_taxes_paid"])
     """
     if isinstance(costs, _FundsCostsDefault):
@@ -479,7 +483,7 @@ def _wrapper_nav_calc(data: _Frame, wrapper: SimLevWrapperConfig, splits: Any, t
         if kk is not None and err is None:
             _StudyCache.m["wrapper_nav:" + tag] = (kk[0], ("".join(tee.text), msgs, res), kk[1])
     for m in msgs:
-        warnings.warn(chk_msg("m.wrapper_nav_calc_3", who, m), UserWarning, stacklevel=2)
+        _sw.warn(chk_msg("m.wrapper_nav_calc_3", who, m), UserWarning, stacklevel=2)
     if err is not None:
         raise ValueError(chk_msg("m.wrapper_nav_calc_3", who, _cond_msg(err))) from err
 

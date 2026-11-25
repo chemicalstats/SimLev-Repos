@@ -25,7 +25,7 @@ Tabelle als Eingabe mit \code{date}, Spalten \code{<spalte>.sar}, \code{<spalte>
 \code{filled}.
 }
 \details{
-Rechnung mit Hoch = Tief = Schluss (Katalog §3.2). Start nach TA-Lib/MetaStock (Formelblatt §1.10, D7; Wilders Start
+Rechnung mit Hoch = Tief = Schluss. Start nach TA-Lib/MetaStock (Wilders Start
 aus dem Extrem des Vorhandels ist ohne Vorhandel nicht bestimmbar): Richtung aus der ersten Änderung (Rückgang: kurz,
 sonst lang), SAR der zweiten Zeile = erster Kurs, Extrem = zweiter Kurs; die erste Zeile eines Abschnitts ist \code{NA}.
 Danach \eqn{SAR_{t+1} = SAR_t + AF (EP - SAR_t)}, im Langhandel höchstens der kleinere der Kurse von \eqn{t-1} und
@@ -42,7 +42,8 @@ umkehrt. Wer aus \code{direction} ein Signal bildet, weist aufgefüllte Tage am 
 Der Faktor ist \code{min(af_start + k * af_step, af_max)} nach \eqn{k} neuen Extremen, korrekt gerundet (mit den
 Standards erreicht er nach neun Stufen genau 0.2; aufsummiert wäre es 0.19999999999999998). Abweichungen: TA-Lib
 \code{SAR} rechnet mit \code{fma} (letzte Stellen) und kennt nur einen Faktor für Start und Zuwachs; TTR \code{SAR}
-startet immer lang mit \eqn{L_1 - sd(H_1, L_1)} und stimmt erst nach der ersten Umkehr überein.
+startet immer lang mit \eqn{L_1 - sd(H_1, L_1)} und weicht auch nach der ersten Umkehr ab (mit H = L = C gemessen bis
+rund 4 \%); ein Vergleich Zeile für Zeile ist daher nicht möglich.
 
 Ein nicht endlicher Wert beendet den Abschnitt; danach startet der SAR neu. An Nicht-Handelstagen stehen die Werte des
 letzten Handelstags (der Faktor wächst dort nicht).
@@ -51,7 +52,7 @@ letzten Handelstags (der Faktor wächst dort nicht).
 % indikatoren.tsv: Beginn indicator_sar
 \tabular{lllll}{
   \strong{Methode} \tab \strong{af_start} \tab \strong{af_step} \tab \strong{af_max} \tab \strong{Quelle} \cr
-  "wilder" \tab 0.02 (Erfinder) \tab 0.02 (Erfinder) \tab 0.2 (Erfinder) \tab Wilder 1978 (Start nach D7) \cr
+  "wilder" \tab 0.02 (Erfinder) \tab 0.02 (Erfinder) \tab 0.2 (Erfinder) \tab Wilder 1978 (Start nach TA-Lib/MetaStock) \cr
 }
 Bereiche: af_start: Zahl > 0 und ≤ 1; af_step: Zahl ≥ 0 und ≤ 1; af_max: Zahl > 0 und ≤ 1.
 % indikatoren.tsv: Ende indicator_sar

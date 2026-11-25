@@ -40,8 +40,8 @@ Richtung bleibt (wie TA-Lib).
 % indikatoren.tsv: Beginn indicator_stop
 \tabular{llll}{
   \strong{type} \tab \strong{n} \tab \strong{k} \tab \strong{Quelle} \cr
-  "chandelier" \tab 22 (eigene Festlegung) \tab 3 (eigene Festlegung) \tab LeBeau (Formelblatt §1.18) \cr
-  "supertrend" \tab 10 (eigene Festlegung) \tab 3 (eigene Festlegung) \tab Seban (Formelblatt §1.11) \cr
+  "chandelier" \tab 22 (eigene Festlegung) \tab 3 (eigene Festlegung) \tab LeBeau \cr
+  "supertrend" \tab 10 (eigene Festlegung) \tab 3 (eigene Festlegung) \tab Seban \cr
 }
 Bereiche: n: ganze Zahl ≥ 1; k: Zahl > 0.
 % indikatoren.tsv: Ende indicator_stop

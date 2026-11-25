@@ -90,21 +90,32 @@ An jedem Entscheidungstermin (Periodenende) werden die Anlagen nach ihrem
 Momentum-Score sortiert und die besten \code{top} gehalten.
 \itemize{
 \item \strong{Absolutes Momentum} (\code{absolute = TRUE}, Dual Momentum
-nach Antonacci): Ein gewaehlter Platz mit negativem Score geht an die
-beste sichere Anlage aus \code{safe}.
+angelehnt an Antonacci): Ein gewaehlter Platz mit negativem Score geht an
+die beste sichere Anlage aus \code{safe}. Der Filter prueft Score < 0,
+also die Rendite gegen null; bei Antonacci ist es die Ueberrendite ueber
+Treasury Bills.
 \item \strong{Canary/Breite} (\code{canary}, Keller & Keuning): Bei
 \eqn{b} Canary-Anlagen mit negativem Score geht der Anteil
 \eqn{\min(1, b / B)} an die sichere Anlage (\eqn{B} = \code{breadth}).
 }
 }
 \details{
-Entscheidungstermine sind die letzten vorhandenen Zeilen jeder Periode
+Entscheidungstermine sind (seit 1.7.0) die letzten Handelstage, an denen mindestens eine Anlage aus
+\code{assets}, \code{safe} und \code{canary} handelt (bis 1.6.6 die letzten Zeilen, in
+Kalendertabellen oft ein Wochenende), jeder Periode
 von \code{every}, ab dem ersten Termin, an dem mindestens \code{top}
 Anlagen einen Score haben. Das Zielgewicht gilt ab dem Termin bis zum
 naechsten; davor liegt alles in \code{safe[1]} (ohne \code{safe} in
 \code{assets[1]}). \code{every} legt nur den Entscheidungsrhythmus fest;
 gehandelt wird in \code{\link[=tactical_simulation]{tactical_simulation()}} (Verzoegerung \code{lag},
-Pflegerhythmus \code{rebalance}).
+Pflegerhythmus \code{rebalance}). Die Rueckblicke der Scores zaehlen Kalendermonate vom
+Entscheidungstag zum selben Monatstag (wie \code{\link[=momentum_score]{momentum_score()}}), nicht
+von Monatsende zu Monatsende: ein Termin am Freitag, dem 29., blickt auf den 29. des Vormonats.
+}
+\section{Canary-Anlagen ohne Score (seit 1.7.0)}{
+Eine Canary-Anlage ohne Score an einem Termin (etwa vor ihrem Kursbeginn oder vor dem laengsten Rueckblick) zaehlt
+dort als nicht negativ, also nicht als Warnsignal; eine Warnung nennt die Zahl solcher Termine und den ersten. Eine
+Canary-Spalte ganz ohne Kurs (kein endlicher Wert) ist ein Fehler.
 }
 \examples{
 set.seed(1); n <- 4 * 365

@@ -196,6 +196,23 @@ result = O.portfolio_rolling(d2, ['a', 'b', 'c'], method='max_sharpe', window=2,
     r"(portfolio_cpcv(d, methods = 'min_variance', frequency = 'day', n_groups = 4, test_groups = 1, purge = 5, embargo = 0))",
     r"(result = O.portfolio_cpcv(d, methods='min_variance', frequency='day', n_groups=4, test_groups=1, purge=5, embargo=0))",
     r"(result = O.portfolio_cpcv(d; methods = "min_variance", frequency = "day", n_groups = 4, test_groups = 1, purge = 5, embargo = 0))", druck = TRUE, inp = ein("optimize/cp_df_day", c("d")))))
+# seit 1.6.7 im Kern (research_vec op 60, frontier; Erwartung mit dem Stand vor dem Umzug der Rechnungen erzeugt):
+# Mittel des Resamplings mit block, Effizienzgrenze mit Ledoit-Wolf, Grenzen und risk_free, rollierend jährlich mit
+# min_cvar und Umschlag
+SZ("resampling_und_fenster", "portfolio_optimize max_sharpe mit Resampling und block, portfolio_frontier mit Ledoit-Wolf, Grenzen und risk_free, portfolio_rolling jährlich (min_cvar) mit Umschlag", vor = VOR, teile = list(
+  po_resample_block = teil(
+    r"(portfolio_optimize(R, method = 'max_sharpe', resample = 3, block = 4, seed = 1))",
+    r"(result = O.portfolio_optimize(R, method='max_sharpe', resample=3, block=4, seed=1))",
+    r"(result = O.portfolio_optimize(R; method = "max_sharpe", resample = 3, block = 4, seed = 1))"),
+  ef_lw_rf = teil(
+    r"(portfolio_frontier(R, n = 15, cov = 'ledoit_wolf', upper = 0.7, risk_free = 1))",
+    r"(result = O.portfolio_frontier(R, n=15, cov='ledoit_wolf', upper=0.7, risk_free=1))",
+    r"(result = O.portfolio_frontier(R; n = 15, cov = "ledoit_wolf", upper = 0.7, risk_free = 1))", druck = TRUE),
+  ro_jahr_umschlag = teil(
+    r"(w <- portfolio_rolling(d2, c('a', 'b'), method = 'min_cvar', window = 1, every = 'year', upper = 0.8); list(w, attr(w, 'turnover'), attr(w, 'decision_rows')))",
+    r"(w = O.portfolio_rolling(d2, ['a', 'b'], method='min_cvar', window=1, every='year', upper=0.8); result = [w, w.attrs['turnover'], w.attrs['decision_rows']])",
+    r"(w = O.portfolio_rolling(d2, ["a", "b"]; method = "min_cvar", window = 1, every = "year", upper = 0.8); result = [w, SL.attrs(w)["turnover"], SL.attrs(w)["decision_rows"]])")),
+  inp = list(R = R, d2 = d2))
 ref_done()
 
 ref_init("optimize", gruppe = "fehler")
@@ -392,6 +409,242 @@ TB("portfolio_cpcv", "Meldungen und Warnungen von portfolio_cpcv je Zeile (Einga
     r"(portfolio_cpcv(R, methods = list(a = 'equal')))",
     r"(result = O.portfolio_cpcv(R, methods={'a': 'equal'}))",
     r"(result = O.portfolio_cpcv(R; methods = SL.RList("a" => "equal")))", inp = ein("optimize/cp_err_entry", c("R")))))
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Grenzfälle der Portfolio-Schätzer, der Effizienzgrenze und der Periodenrenditen (seit 1.6.7; Erwartung mit dem Stand
+# vor dem Umzug der Rechnungen in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge, die Fälle davor bleiben unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR <- list(r = r"()",
+            py = r"(from simlev import optimize as O
+from simlev import _optimize_core as C)",
+            jl = r"(O = SL.Optimize; C = SL.OptimizeCore)")
+set.seed(176)
+R14 <- matrix(rnorm(60 * 4, c(0.002, 0.001, 5e-4, 1e-4), c(0.03, 0.02, 0.01, 0.005)), 60, byrow = TRUE)
+colnames(R14) <- c("a", "b", "c", "d")
+Rk14 <- cbind(R14[, 1:2], k = 0.001)
+Rw14 <- R14[1:5, ]
+S2 <- matrix(c(0.04, 0.01, 0.01, 0.02), 2); S3 <- matrix(c(0.04, 0.01, 0.01, 0.01, 0.04, 0.01, 0.01, 0.01, 0.04), 3)
+set.seed(177); n14 <- 700
+dp14 <- data.frame(date = seq.Date(as.Date("2018-01-01"), by = "day", length.out = n14))
+dp14$a <- 100 * cumprod(1 + rnorm(n14, 4e-4, 0.01)); dp14$b <- 100 * cumprod(1 + rnorm(n14, 2e-4, 0.006))
+dp14$c <- 100 * cumprod(1 + rnorm(n14, 1e-4, 0.003))
+dg14 <- dp14[!(format(dp14$date, "%Y-%m") %in% c("2018-04", "2019-02")) & as.integer(format(dp14$date, "%u")) < 6, ]
+fl14 <- matrix(as.integer(format(dp14$date, "%u")) >= 6, n14, 3, dimnames = list(NULL, c("a", "b", "c")))
+K14 <- list(R14 = R14, Rk14 = Rk14, Rw14 = Rw14, S2 = S2, S3 = S3, dp14 = dp14, dg14 = dg14, fl14 = fl14)
+ref_init("optimize", gruppe = "gleichlauf")
+SZ("schaetzer_raender", ".opt_cov je Schätzer mit N = 1, N = 2, N > T, konstanter Spalte (Skala 1e160 nur sample); .risk_parity mit ungleichem Budget und N = 2; .hrp mit N = 2, 3 und gleichen Abständen; .cvar_hist mit genau einem Wert im Rand; .front_best ohne Sharpe", vor = VOR, teile = list(
+  cov_raender = teil(
+    r"(unlist(lapply(c('sample', 'ledoit_wolf', 'ewma', 'denoise', 'gerber', 'gerber_a1'), function(ty) c(if (ty != 'ledoit_wolf') list(SimLev:::.opt_cov(R14[, 1, drop = FALSE], ty)), list(SimLev:::.opt_cov(R14[, 1:2], ty), SimLev:::.opt_cov(Rw14, ty), SimLev:::.opt_cov(Rk14, ty)), if (ty == 'sample') list(SimLev:::.opt_cov(R14 * 1e160, ty)))), recursive = FALSE))",
+    r"(result = [y for ty in ['sample', 'ledoit_wolf', 'ewma', 'denoise', 'gerber', 'gerber_a1'] for y in ((O._opt_cov(R14.iloc[:, :1], ty),) if ty != 'ledoit_wolf' else ()) + (O._opt_cov(R14.iloc[:, :2], ty), O._opt_cov(Rw14, ty), O._opt_cov(Rk14, ty)) + ((O._opt_cov(R14 * 1e160, ty),) if ty == 'sample' else ())])",
+    r"(sub(c) = SL.NamedMat(R14.data[:, c]; colnames = R14.colnames[c])
+result = [y for ty in ["sample", "ledoit_wolf", "ewma", "denoise", "gerber", "gerber_a1"] for y in ((ty != "ledoit_wolf" ? (O._opt_cov(sub(1:1), ty),) : ())..., O._opt_cov(sub(1:2), ty), O._opt_cov(Rw14, ty), O._opt_cov(Rk14, ty), (ty == "sample" ? (O._opt_cov(SL.NamedMat(R14.data .* 1e160; colnames = R14.colnames), ty),) : ())...)])"),
+  rp_hrp = teil(
+    r"(list(SimLev:::.risk_parity(S2, c(0.8, 0.2)), SimLev:::.risk_parity(S3, c(1, 2, 3) / 6), SimLev:::.hrp(S2), SimLev:::.hrp(S3), SimLev:::.hrp(diag(c(0.01, 0.04, 0.09)))))",
+    r"(result = [O._risk_parity(S2, np.array([0.8, 0.2])), O._risk_parity(S3, np.array([1, 2, 3]) / 6), O._hrp(S2), O._hrp(S3), O._hrp(np.diag([0.01, 0.04, 0.09]))])",
+    r"(result = [O._risk_parity(S2, [0.8, 0.2]), O._risk_parity(S3, [1, 2, 3] ./ 6), O._hrp(S2), O._hrp(S3), O._hrp([0.01 0 0; 0 0.04 0; 0 0 0.09])])"),
+  cvar_eins = teil(
+    r"(list(SimLev:::.cvar_hist(c(0.01, -0.02, 0.03, -0.05, 0.02), 0.2), SimLev:::.cvar_hist(c(0.01, -0.02, 0.03, -0.05, 0.02), 0.05), SimLev:::.cvar_hist(c(-0.01, -0.01, -0.01, 0.02), 0.25)))",
+    r"(result = [O._cvar_hist(np.array([0.01, -0.02, 0.03, -0.05, 0.02]), 0.2), O._cvar_hist(np.array([0.01, -0.02, 0.03, -0.05, 0.02]), 0.05), O._cvar_hist(np.array([-0.01, -0.01, -0.01, 0.02]), 0.25)])",
+    r"(result = [O._cvar_hist([0.01, -0.02, 0.03, -0.05, 0.02], 0.2), O._cvar_hist([0.01, -0.02, 0.03, -0.05, 0.02], 0.05), O._cvar_hist([-0.01, -0.01, -0.01, 0.02], 0.25)])")),
+  inp = K14[c("R14", "Rk14", "Rw14", "S2", "S3")])
+SZ("optimierung_raender", "portfolio_optimize je Verfahren mit Grenzen ungleich [0, 1] und singulärer Kovarianz; portfolio_frontier mit doppelten Punkten und Volatilität fast 0; portfolio_risk_contributions (cvar) mit Gewicht 0; portfolio_cpcv mit purge/embargo über der Gruppe und test_groups = 1", vor = VOR, teile = list(
+  po_grenzen = teil(
+    r"(lapply(c('min_variance', 'max_sharpe', 'mean_variance', 'max_diversification', 'min_cvar', 'min_cdar'), function(m) portfolio_optimize(R14, method = m, lower = c(a = 0.1, b = 0, c = 0.05, d = 0), upper = 0.6)))",
+    r"(result = [O.portfolio_optimize(R14, method=m, lower={'a': 0.1, 'b': 0, 'c': 0.05, 'd': 0}, upper=0.6) for m in ['min_variance', 'max_sharpe', 'mean_variance', 'max_diversification', 'min_cvar', 'min_cdar']])",
+    r"(result = [O.portfolio_optimize(R14; method = m, lower = SL.named("a" => 0.1, "b" => 0, "c" => 0.05, "d" => 0), upper = 0.6) for m in ["min_variance", "max_sharpe", "mean_variance", "max_diversification", "min_cvar", "min_cdar"]])"),
+  po_singulaer = teil(
+    r"(Rs <- cbind(R14[, 1:2], s = R14[, 1] * 0.5 + R14[, 2] * 0.5); list(portfolio_optimize(Rs, method = 'min_variance'), portfolio_optimize(Rs, method = 'max_sharpe', upper = 0.5)))",
+    r"(Rs = R14.iloc[:, :2].assign(s=R14['a'] * 0.5 + R14['b'] * 0.5)
+result = [O.portfolio_optimize(Rs, method='min_variance'), O.portfolio_optimize(Rs, method='max_sharpe', upper=0.5)])",
+    r"(Rs = SL.NamedMat(hcat(R14.data[:, 1:2], R14.data[:, 1] .* 0.5 .+ R14.data[:, 2] .* 0.5); colnames = ["a", "b", "s"])
+result = [O.portfolio_optimize(Rs; method = "min_variance"), O.portfolio_optimize(Rs; method = "max_sharpe", upper = 0.5)])"),
+  ef_raender = teil(
+    r"(list(portfolio_frontier(cbind(R14[, 1:2], a2 = R14[, 1]), n = 6), portfolio_frontier(Rk14, n = 5, upper = 0.8)))",
+    r"(result = [O.portfolio_frontier(R14.iloc[:, :2].assign(a2=R14['a']), n=6), O.portfolio_frontier(Rk14, n=5, upper=0.8)])",
+    r"(result = [O.portfolio_frontier(SL.NamedMat(R14.data[:, [1, 2, 1]]; colnames = ["a", "b", "a2"]); n = 6), O.portfolio_frontier(Rk14; n = 5, upper = 0.8)])"),
+  rc_cvar0 = teil(
+    r"(list(portfolio_risk_contributions(R14, c(a = 0.5, b = 0, c = 0.5, d = 0), measure = 'cvar', alpha = 0.1), portfolio_risk_contributions(R14, c(a = 0, b = 1, c = 0, d = 0), measure = 'cvar')))",
+    r"(result = [O.portfolio_risk_contributions(R14, {'a': 0.5, 'b': 0, 'c': 0.5, 'd': 0}, measure='cvar', alpha=0.1), O.portfolio_risk_contributions(R14, {'a': 0, 'b': 1, 'c': 0, 'd': 0}, measure='cvar')])",
+    r"(result = [O.portfolio_risk_contributions(R14, SL.named("a" => 0.5, "b" => 0, "c" => 0.5, "d" => 0); measure = "cvar", alpha = 0.1), O.portfolio_risk_contributions(R14, SL.named("a" => 0, "b" => 1, "c" => 0, "d" => 0); measure = "cvar")])"),
+  cpcv_raender = teil(
+    r"(list(portfolio_cpcv(R14, methods = c('equal', 'min_variance'), n_groups = 5, test_groups = 1, purge = 15, embargo = 14), portfolio_cpcv(R14, methods = c('inverse_vol', 'max_sharpe'), n_groups = 4, test_groups = 1, purge = 0, embargo = 0)))",
+    r"(result = [O.portfolio_cpcv(R14, methods=['equal', 'min_variance'], n_groups=5, test_groups=1, purge=15, embargo=14), O.portfolio_cpcv(R14, methods=['inverse_vol', 'max_sharpe'], n_groups=4, test_groups=1, purge=0, embargo=0)])",
+    r"(result = [O.portfolio_cpcv(R14; methods = ["equal", "min_variance"], n_groups = 5, test_groups = 1, purge = 15, embargo = 14), O.portfolio_cpcv(R14; methods = ["inverse_vol", "max_sharpe"], n_groups = 4, test_groups = 1, purge = 0, embargo = 0)])")),
+  inp = K14[c("R14", "Rk14")])
+SZ("periodenrenditen_raender", ".opt_returns mit periods-Lücken je day/week/month; portfolio_rolling mit periods über der Zahl der Enden und day mit filled", vor = VOR, teile = list(
+  optret_luecken = teil(
+    r"(lapply(c('day', 'week', 'month'), function(f) SimLev:::.opt_returns(dg14, c('a', 'b'), f)))",
+    r"(result = [O._opt_returns(dg14, ['a', 'b'], f) for f in ['day', 'week', 'month']])",
+    r"(result = [O._opt_returns(dg14, ["a", "b"], f) for f in ["day", "week", "month"]])"),
+  roll_periods = teil(
+    r"(list(portfolio_rolling(dp14, c('a', 'b', 'c'), method = 'min_variance', frequency = 'month', periods = 12), portfolio_rolling(dp14, c('a', 'b'), method = 'inverse_vol', every = 'quarter', frequency = 'week', periods = 30)))",
+    r"(result = [O.portfolio_rolling(dp14, ['a', 'b', 'c'], method='min_variance', frequency='month', periods=12), O.portfolio_rolling(dp14, ['a', 'b'], method='inverse_vol', every='quarter', frequency='week', periods=30)])",
+    r"(result = [O.portfolio_rolling(dp14, ["a", "b", "c"]; method = "min_variance", frequency = "month", periods = 12), O.portfolio_rolling(dp14, ["a", "b"]; method = "inverse_vol", every = "quarter", frequency = "week", periods = 30)])"),
+  roll_day_filled = teil(
+    r"(dd <- dp14; attr(dd, 'filled') <- fl14; portfolio_rolling(dd, c('a', 'b', 'c'), method = 'risk_parity', frequency = 'day', periods = 120))",
+    r"(dd = dp14.copy(); dd.attrs['filled'] = pd.DataFrame(fl14, columns=['a', 'b', 'c'])
+result = O.portfolio_rolling(dd, ['a', 'b', 'c'], method='risk_parity', frequency='day', periods=120))",
+    r"(dd = deepcopy(dp14); SL.attrs(dd)["filled"] = SL.RFrame("a" => fl14[:, 1], "b" => fl14[:, 2], "c" => fl14[:, 3])
+result = O.portfolio_rolling(dd, ["a", "b", "c"]; method = "risk_parity", frequency = "day", periods = 120))")),
+  inp = K14[c("dp14", "dg14", "fl14")])
+ref_done()
+ref_init("optimize", gruppe = "fehler")
+TB(".opt_cov_eine_spalte", ".opt_cov ledoit_wolf mit einer Spalte, Schätzer mit Skala 1e160, portfolio_rolling mit periods über der Zahl der Enden", vor = VOR, zeilen = list(
+  zeile("cov_lw_n1",
+    r"(SimLev:::.opt_cov(R14[, 1, drop = FALSE], 'ledoit_wolf'))",
+    r"(result = O._opt_cov(R14.iloc[:, :1], 'ledoit_wolf'))",
+    r"(result = O._opt_cov(SL.NamedMat(R14.data[:, 1:1]; colnames = R14.colnames[1:1]), "ledoit_wolf"))"),
+  zeile("cov_lw_1e160",
+    r"(SimLev:::.opt_cov(R14 * 1e160, 'ledoit_wolf'))",
+    r"(result = O._opt_cov(R14 * 1e160, 'ledoit_wolf'))",
+    r"(result = O._opt_cov(SL.NamedMat(R14.data .* 1e160; colnames = R14.colnames), "ledoit_wolf"))"),
+  zeile("cov_denoise_1e160",
+    r"(SimLev:::.opt_cov(R14 * 1e160, 'denoise'))",
+    r"(result = O._opt_cov(R14 * 1e160, 'denoise'))",
+    r"(result = O._opt_cov(SL.NamedMat(R14.data .* 1e160; colnames = R14.colnames), "denoise"))"),
+  zeile("cov_ewma_1e160",
+    r"(SimLev:::.opt_cov(R14 * 1e160, 'ewma'))",
+    r"(result = O._opt_cov(R14 * 1e160, 'ewma'))",
+    r"(result = O._opt_cov(SL.NamedMat(R14.data .* 1e160; colnames = R14.colnames), "ewma"))"),
+  zeile("cov_gerber_1e160",
+    r"(SimLev:::.opt_cov(R14 * 1e160, 'gerber'))",
+    r"(result = O._opt_cov(R14 * 1e160, 'gerber'))",
+    r"(result = O._opt_cov(SL.NamedMat(R14.data .* 1e160; colnames = R14.colnames), "gerber"))"),
+  zeile("cov_gerber_a1_1e160",
+    r"(SimLev:::.opt_cov(R14 * 1e160, 'gerber_a1'))",
+    r"(result = O._opt_cov(R14 * 1e160, 'gerber_a1'))",
+    r"(result = O._opt_cov(SL.NamedMat(R14.data .* 1e160; colnames = R14.colnames), "gerber_a1"))"),
+  zeile("roll_periods_lang",
+    r"(portfolio_rolling(dp14, c('a', 'b', 'c'), method = 'min_variance', frequency = 'month', periods = 40))",
+    r"(result = O.portfolio_rolling(dp14, ['a', 'b', 'c'], method='min_variance', frequency='month', periods=40))",
+    r"(result = O.portfolio_rolling(dp14, ["a", "b", "c"]; method = "min_variance", frequency = "month", periods = 40))")), inp = K14[c("R14", "dp14")])
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Kennzahlen und Randfälle der Portfolio-Schätzer (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von .opt_cov,
+# .risk_parity, .hrp, .opt_summary, portfolio_risk_contributions und portfolio_cpcv in den gemeinsamen Kern erzeugt).
+# Eigene Zufallsfolge, die Fälle davor bleiben unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+VOR15 <- list(r = r"()",
+              py = r"(import numpy as np
+import pandas as pd
+import simlev
+from simlev import optimize as O)",
+              jl = r"(O = SL.Optimize)")
+set.seed(178)
+R15 <- matrix(rnorm(80 * 3, c(0.002, 0.001, 5e-4), c(0.03, 0.02, 0.01)), 80, byrow = TRUE)
+colnames(R15) <- c("a", "b", "c")
+Rf15 <- cbind(a = rep(0.01, 30), b = rep(0.02, 30))
+Rz15 <- cbind(a = rep(0, 30), b = rep(0, 30))
+K15 <- list(R15 = R15, Rf15 = Rf15, Rz15 = Rz15)
+ref_init("optimize", gruppe = "gleichlauf")
+SZ("kennzahlen_raender", ".opt_summary direkt (auch ohne Schwankung, mit Warnung); portfolio_optimize mit cov gerber_a1 für risk_parity und hrp; portfolio_cpcv mit gleichwertigen Verfahren (Gleichstand in best_share, Namen verschiedener Kollation); .opt_cov denoise mit Varianz 0", vor = VOR15, teile = list(
+  summary_direkt = teil(
+    r"(list(SimLev:::.opt_summary(c(a = 0.4, b = 0.3, c = 0.3), R15, 52, 'sample', 2, 0.05), SimLev:::.opt_summary(c(a = 0.5, b = 0.5), Rf15, 12, 'sample', 0, 0.1)))",
+    r"(result = [O._opt_summary(pd.Series([0.4, 0.3, 0.3], index=['a', 'b', 'c']), R15, 52, 'sample', 2, 0.05), O._opt_summary(pd.Series([0.5, 0.5], index=['a', 'b']), Rf15, 12, 'sample', 0, 0.1)])",
+    r"(result = [O._opt_summary([0.4, 0.3, 0.3], R15.data, R15.colnames, 52, "sample", 2, 0.05), O._opt_summary([0.5, 0.5], Rf15.data, Rf15.colnames, 12, "sample", 0, 0.1)])"),
+  gerber_a1 = teil(
+    r"(list(portfolio_optimize(R15, method = 'risk_parity', cov = 'gerber_a1'), portfolio_optimize(R15, method = 'hrp', cov = 'gerber_a1')))",
+    r"(result = [O.portfolio_optimize(R15, method='risk_parity', cov='gerber_a1'), O.portfolio_optimize(R15, method='hrp', cov='gerber_a1')])",
+    r"(result = [O.portfolio_optimize(R15; method = "risk_parity", cov = "gerber_a1"), O.portfolio_optimize(R15; method = "hrp", cov = "gerber_a1")])"),
+  cpcv_gleichstand = teil(
+    r"(portfolio_cpcv(R15, methods = list(B = list(method = 'equal'), a = list(method = 'equal'), m = list(method = 'min_variance')), n_groups = 4, test_groups = 2, purge = 1, embargo = 3))",
+    r"(result = O.portfolio_cpcv(R15, methods={'B': {'method': 'equal'}, 'a': {'method': 'equal'}, 'm': {'method': 'min_variance'}}, n_groups=4, test_groups=2, purge=1, embargo=3))",
+    r"(result = O.portfolio_cpcv(R15; methods = SL.RList("B" => SL.RList("method" => "equal"), "a" => SL.RList("method" => "equal"), "m" => SL.RList("method" => "min_variance")), n_groups = 4, test_groups = 2, purge = 1, embargo = 3))"),
+  denoise_null = teil(
+    r"(SimLev:::.opt_cov(R15 * 1e-160, 'denoise'))",
+    r"(result = O._opt_cov(R15 * 1e-160, 'denoise'))",
+    r"(result = O._opt_cov(SL.NamedMat(R15.data .* 1e-160; colnames = R15.colnames), "denoise"))")),
+  inp = K15[c("R15", "Rf15")])
+ref_done()
+ref_init("optimize", gruppe = "fehler")
+TB("kennzahlen_meldungen", "portfolio_cpcv mit n_groups >= Zahl der Perioden; portfolio_risk_contributions ohne Schwankung (volatility, cvar); .cvar_hist/.cdar_hist mit NA; .opt_cov denoise mit subnormaler Varianz", vor = VOR15, zeilen = list(
+  zeile("cp_ng_gleich_t",
+    r"(portfolio_cpcv(R15[1:12, ], methods = 'equal', n_groups = 12, test_groups = 1, purge = 0, embargo = 0))",
+    r"(result = O.portfolio_cpcv(R15.iloc[:12, :], methods='equal', n_groups=12, test_groups=1, purge=0, embargo=0))",
+    r"(result = O.portfolio_cpcv(SL.NamedMat(R15.data[1:12, :]; colnames = R15.colnames); methods = "equal", n_groups = 12, test_groups = 1, purge = 0, embargo = 0))"),
+  zeile("rc_flach_vol",
+    r"(portfolio_risk_contributions(Rf15, c(a = 0.5, b = 0.5)))",
+    r"(result = O.portfolio_risk_contributions(Rf15, pd.Series({'a': 0.5, 'b': 0.5})))",
+    r"(result = O.portfolio_risk_contributions(Rf15, SL.named("a" => 0.5, "b" => 0.5)))"),
+  zeile("rc_null_cvar",
+    r"(portfolio_risk_contributions(Rz15, c(a = 0.5, b = 0.5), measure = 'cvar'))",
+    r"(result = O.portfolio_risk_contributions(Rz15, pd.Series({'a': 0.5, 'b': 0.5}), measure='cvar'))",
+    r"(result = O.portfolio_risk_contributions(Rz15, SL.named("a" => 0.5, "b" => 0.5); measure = "cvar"))"),
+  zeile("cvar_na",
+    r"(SimLev:::.cvar_hist(c(0.01, NA, -0.02), 0.05))",
+    r"(result = O._cvar_hist(np.array([0.01, simlev._r.fmt.NA_REAL, -0.02]), 0.05))",
+    r"(result = O._cvar_hist([0.01, SL.NA, -0.02], 0.05))"),
+  zeile("cdar_nan",
+    r"(SimLev:::.cdar_hist(c(0.01, NaN, -0.02), 0.05))",
+    r"(result = O._cdar_hist(np.array([0.01, np.nan, -0.02]), 0.05))",
+    r"(result = O._cdar_hist([0.01, NaN, -0.02], 0.05))"),
+  zeile("cov_denoise_subnormal",
+    r"(SimLev:::.opt_cov(R15 * 1e-156, 'denoise'))",
+    r"(result = O._opt_cov(R15 * 1e-156, 'denoise'))",
+    r"(result = O._opt_cov(SL.NamedMat(R15.data .* 1e-156; colnames = R15.colnames), "denoise"))")), inp = K15[c("R15", "Rf15", "Rz15")])
+ref_done()
+
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+# Gewichte und Effizienzgrenze (seit 1.6.7; Erwartung mit dem Stand vor dem Umzug von .opt_core, portfolio_frontier,
+# .front_best, .front_flat und .opt_flat in den gemeinsamen Kern erzeugt). Eigene Zufallsfolge, die Fälle davor bleiben
+# unverändert.
+# ════════════════════════════════════════════════════════════════════════════════════════════════════
+set.seed(179)
+R16 <- matrix(rnorm(80 * 4, c(0.002, 0.001, 5e-4, 1e-4), c(0.03, 0.02, 0.01, 0.005)), 80, byrow = TRUE)
+colnames(R16) <- c("a", "b", "c", "d")
+Rk16 <- cbind(R16[, 1:3], k = 0.001)
+Rc16 <- cbind(x = rep(0.001, 30), y = rep(0.001, 30))
+Rp16 <- cbind(x = R16[, 1], y = 2 * R16[, 1])
+K16 <- list(R16 = R16, Rk16 = Rk16, Rc16 = Rc16, Rp16 = Rp16)
+ref_init("optimize", gruppe = "gleichlauf")
+SZ("gewichte_raender", "portfolio_optimize: max_sharpe ohne Überrendite (Suche), mit Anlage ohne Schwankung (Randverlängerung, Hinweis), max_diversification mit mu, risk_parity mit Budget 0, Grenzen bei equal/inverse_vol/hrp, eine Anlage, min_cvar ohne grobe Stufe, resample mit Standard-block und mit block; portfolio_frontier mit lauter NA-Sharpe, gleicher Sharpe Ratio und einem Punkt", vor = VOR15, teile = list(
+  ms_suche = teil(
+    r"(list(portfolio_optimize(R16, method = 'max_sharpe', risk_free = 100), portfolio_optimize(R16, method = 'max_sharpe', risk_free = 100, upper = 0.5)))",
+    r"(result = [O.portfolio_optimize(R16, method='max_sharpe', risk_free=100), O.portfolio_optimize(R16, method='max_sharpe', risk_free=100, upper=0.5)])",
+    r"(result = [O.portfolio_optimize(R16; method = "max_sharpe", risk_free = 100), O.portfolio_optimize(R16; method = "max_sharpe", risk_free = 100, upper = 0.5)])"),
+  ms_rand = teil(
+    r"(list(portfolio_optimize(Rk16, method = 'max_sharpe'), portfolio_optimize(Rk16, method = 'max_sharpe', upper = 0.5), portfolio_optimize(Rk16, method = 'max_diversification')))",
+    r"(result = [O.portfolio_optimize(Rk16, method='max_sharpe'), O.portfolio_optimize(Rk16, method='max_sharpe', upper=0.5), O.portfolio_optimize(Rk16, method='max_diversification')])",
+    r"(result = [O.portfolio_optimize(Rk16; method = "max_sharpe"), O.portfolio_optimize(Rk16; method = "max_sharpe", upper = 0.5), O.portfolio_optimize(Rk16; method = "max_diversification")])"),
+  md_mu = teil(
+    r"(portfolio_optimize(R16, method = 'max_diversification', mu = c(a = 1, b = 2, c = 3, d = 4)))",
+    r"(result = O.portfolio_optimize(R16, method='max_diversification', mu={'a': 1, 'b': 2, 'c': 3, 'd': 4}))",
+    r"(result = O.portfolio_optimize(R16; method = "max_diversification", mu = SL.named("a" => 1, "b" => 2, "c" => 3, "d" => 4)))"),
+  rp_budget_null = teil(
+    r"(list(portfolio_optimize(R16, method = 'risk_parity', budget = c(a = 0.5, b = 0, c = 0.5, d = 0)), portfolio_optimize(R16, method = 'risk_parity', budget = c(a = 1, b = 0, c = 0, d = 0))))",
+    r"(result = [O.portfolio_optimize(R16, method='risk_parity', budget={'a': 0.5, 'b': 0, 'c': 0.5, 'd': 0}), O.portfolio_optimize(R16, method='risk_parity', budget={'a': 1, 'b': 0, 'c': 0, 'd': 0})])",
+    r"(result = [O.portfolio_optimize(R16; method = "risk_parity", budget = SL.named("a" => 0.5, "b" => 0, "c" => 0.5, "d" => 0)), O.portfolio_optimize(R16; method = "risk_parity", budget = SL.named("a" => 1, "b" => 0, "c" => 0, "d" => 0))])"),
+  grenzen_warn = teil(
+    r"(lapply(c('equal', 'inverse_vol', 'hrp'), function(m) portfolio_optimize(R16, method = m, upper = 0.6)))",
+    r"(result = [O.portfolio_optimize(R16, method=m, upper=0.6) for m in ['equal', 'inverse_vol', 'hrp']])",
+    r"(result = [O.portfolio_optimize(R16; method = m, upper = 0.6) for m in ["equal", "inverse_vol", "hrp"]])"),
+  eine_anlage = teil(
+    r"(lapply(c('inverse_vol', 'risk_parity', 'hrp', 'max_sharpe', 'min_cdar'), function(m) portfolio_optimize(R16[, 1, drop = FALSE], method = m)))",
+    r"(result = [O.portfolio_optimize(R16.iloc[:, :1], method=m) for m in ['inverse_vol', 'risk_parity', 'hrp', 'max_sharpe', 'min_cdar']])",
+    r"(result = [O.portfolio_optimize(SL.NamedMat(R16.data[:, 1:1]; colnames = R16.colnames[1:1]); method = m) for m in ["inverse_vol", "risk_parity", "hrp", "max_sharpe", "min_cdar"]])"),
+  cvar_fein = teil(
+    r"(portfolio_optimize(R16, method = 'min_cvar', cvar_coarse = FALSE, alpha = 0.1))",
+    r"(result = O.portfolio_optimize(R16, method='min_cvar', cvar_coarse=False, alpha=0.1))",
+    r"(result = O.portfolio_optimize(R16; method = "min_cvar", cvar_coarse = false, alpha = 0.1))"),
+  resample_block = teil(
+    r"(simlev_seed(5); list(portfolio_optimize(R16, method = 'max_sharpe', resample = 3), portfolio_optimize(R16, method = 'min_variance', resample = 2, block = 3)))",
+    r"(simlev.simlev_seed(5); result = [O.portfolio_optimize(R16, method='max_sharpe', resample=3), O.portfolio_optimize(R16, method='min_variance', resample=2, block=3)])",
+    r"(SL.simlev_seed(5); result = [O.portfolio_optimize(R16; method = "max_sharpe", resample = 3), O.portfolio_optimize(R16; method = "min_variance", resample = 2, block = 3)])"),
+  front_na = teil(
+    r"(portfolio_frontier(Rc16, n = 4))",
+    r"(result = O.portfolio_frontier(Rc16, n=4))",
+    r"(result = O.portfolio_frontier(Rc16; n = 4))", druck = TRUE),
+  front_flach = teil(
+    r"(portfolio_frontier(Rp16, n = 5))",
+    r"(result = O.portfolio_frontier(Rp16, n=5))",
+    r"(result = O.portfolio_frontier(Rp16; n = 5))", druck = TRUE),
+  front_eins = teil(
+    r"(portfolio_frontier(R16, n = 1, upper = 0.7))",
+    r"(result = O.portfolio_frontier(R16, n=1, upper=0.7))",
+    r"(result = O.portfolio_frontier(R16; n = 1, upper = 0.7))", druck = TRUE)),
+  inp = K16[c("R16", "Rk16", "Rc16", "Rp16")])
 ref_done()
 
 ref_schreiben()

@@ -17,8 +17,9 @@
  *     geben den Status zurück (SL_OK = 0); der Text steht in cx->msg, Warnungen in cx->warn
  *     (der Host gibt sie nach dem Aufruf in Reihenfolge aus);
  *   - Ausgabefelder legt der Host an; Längen int64_t; Indizes in Ergebnissen 1-basiert (int32_t);
- *   - elementweise Funktionen geben bei NaN-Eingabe die Eingabe selbst zurück (NA bleibt NA);
- *     ein ungültiger Parameter ergibt NaN und genau eine Warnung "<funktion>: NaN erzeugt";
+ *   - Fehlwerte (Kernvertrag Regel 6): ein Wert ist eine Zahl oder fehlend (x != x); der Kern unterscheidet
+ *     nicht zwischen NA und NaN und rechnet nach IEEE; das Bitmuster setzt erst der Auslass (sl_na_auslass);
+ *     ein ungültiger Parameter ergibt einen fehlenden Wert und genau eine Warnung "<funktion>: NaN erzeugt";
  *   - nur double, kein fma (-ffp-contract=off), kein fast-math.
  *
  * Kanonischer Ort: core/. Kopien (core/sync.py): r/src/, python/src/core/, julia/deps/core/.
@@ -77,6 +78,22 @@ int         sl_fail(sl_ctx *cx, int code, const char *fmt, ...) SL_NOTHROW;   /*
 void        sl_warn(sl_ctx *cx, const char *fmt, ...) SL_NOTHROW;             /* gleiche Texte nur einmal */
 int         sl_interrupted(sl_ctx *cx) SL_NOTHROW;              /* 1 (und SL_EINTR) bei Benutzerabbruch */
 const char *sl_version(void) SL_NOTHROW;
+
+/* ── Fehlwerte: ein Zustand, ein Bitmuster am Auslass (slc_ctx.cpp) ───────── */
+
+/* Bitmuster fehlender Werte an der Grenze zur Sprache: stilles NaN mit unterem Wort 1954 (R zeigt es als NA) */
+#define SL_NA_BITS UINT64_C(0x7FF80000000007A2)
+/* fehlender Wert (im Inneren zählt nur x != x) */
+static inline double sl_na(void)
+{
+    union { uint64_t u; double d; } v;
+    v.u = SL_NA_BITS;
+    return v.d;
+}
+/* Auslass: jedes fehlende Element von x (n Werte) bekommt in einem Durchgang das Bitmuster SL_NA_BITS; Ergebnis:
+ * Zahl der geänderten Elemente. sl_na_auslass_noetig: 1, wenn sl_na_auslass etwas ändern würde (ohne zu schreiben). */
+int64_t     sl_na_auslass(double *x, int64_t n) SL_NOTHROW;
+int         sl_na_auslass_noetig(const double *x, int64_t n) SL_NOTHROW;
 
 /* ── Zufallsgenerator xoshiro256** (slc_rng.cpp) ───────────────────────── */
 

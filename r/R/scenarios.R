@@ -82,6 +82,10 @@
 #'           view_vol("anleihen", 0.8))
 #' ep <- scenario_entropy_pooling(X, c("aktien", "anleihen"), v)
 #' ep$summary
+#' # Korrelation und Rangfolge (seit 1.6.5)
+#' ep2 <- scenario_entropy_pooling(X, c("aktien", "anleihen"),
+#'   list(view_cor("aktien", "anleihen", -0.3), view_rank(c("anleihen", "aktien"))))
+#' ep2$summary
 #' @name views
 NULL
 
@@ -161,7 +165,7 @@ view_rank <- function(vars) {
   if (is.data.frame(x) && "date" %in% names(x)) {
     if (nrow(x) < 2L) chk_stop("e4.wenige", fn)                   # seit 1.6.4 (0 oder 1 Zeile)
     rd <- .dep_returns(x, assets, states, frequency)
-    for (a in assets) rd[[a]] <- 100 * expm1(rd[[a]])
+    for (a in assets) rd[[a]] <- .bcs_rv(5, rd[[a]])               # Renditen in Prozent (seit 1.6.7 im Kern)
     rd <- rd[stats::complete.cases(rd), , drop = FALSE]
     if (nrow(rd) < 2L) chk_stop("e4.wenige", fn)
     return(rd)
@@ -183,7 +187,17 @@ view_rank <- function(vars) {
 #' aus, wenn die Inflation im Mittel 5 % betraegt?" - alle Abhaengigkeiten
 #' bleiben aus der Historie erhalten, nur die Gewichte der Szenarien aendern
 #' sich. Sind die Annahmen nicht (genau genug) erfuellbar, gibt die Funktion
-#' eine Warnung aus.
+#' eine Warnung aus. Seit 1.7.0 wird jede Annahme an ihrer eigenen Groesse
+#' geprueft: verfehlt gilt eine Bedingung, wenn ihre Abweichung 1e-4 mal das
+#' Groessere aus ihrem Zielwert und der Streuung ihrer Groesse unter der
+#' Ausgangsverteilung uebersteigt (bis 1.6.6 eine Schwelle nach der groessten
+#' Annahme, so dass eine unerfuellbare Annahme neben einer Annahme in grossen
+#' Einheiten ohne Warnung blieb). Eine zweite Warnung kommt, wenn die Loesung
+#' fast das ganze Gewicht auf ein Szenario legt (\code{effective_n < 2}).
+#' Genauigkeit: Der Optimierer trifft erfuellbare Annahmen auf etwa 1e-8 bis
+#' 4e-8 (relativ zu \code{max(1, |Zielwert|)}), nicht auf Rechengenauigkeit;
+#' eine andere Reihenfolge der Szenarien aendert die Wahrscheinlichkeiten um
+#' bis zu etwa 1e-9.
 #'
 #' Szenarien: Bei einem data.frame mit Spalte \code{date} wird je Periode
 #' ein Szenario gebildet. Die Kurse werden wie in [dependence_analysis()]
@@ -200,7 +214,8 @@ view_rank <- function(vars) {
 #'   simulierte Renditen).
 #' @param assets Zeichenvektor der Anlagespalten (bei Kursdaten Kursspalten).
 #' @param views Liste von Annahmen aus [view_mean()], [view_prob()],
-#'   [view_vol()]; eine leere Liste liefert die Ausgangsverteilung.
+#'   [view_vol()], [view_cor()] und [view_rank()]; eine leere Liste liefert
+#'   die Ausgangsverteilung.
 #' @param states Zeichenvektor der Zustandsspalten (z. B. Inflation, in ihrer
 #'   eigenen Einheit), bei Kursdaten verzoegert wie in
 #'   [dependence_analysis()]. \code{NULL} (Standard) = keine.
@@ -232,7 +247,7 @@ view_rank <- function(vars) {
 #' ep
 #' @export
 scenario_entropy_pooling <- function(x, assets, views, states = NULL, frequency = c("week", "day", "month"), prior = NULL) {
-  frequency <- match.arg(frequency)
+  frequency <- .sl_arg(frequency, "scenario_entropy_pooling")
   fn <- "scenario_entropy_pooling"
   env <- parent.frame()                                           # freie Namen der Ausdruecke
   if (!is.list(views) || is.data.frame(views) || !all(vapply(views, function(v) is.list(v) && length(v$type) == 1L &&
@@ -242,16 +257,20 @@ scenario_entropy_pooling <- function(x, assets, views, states = NULL, frequency 
   Tn <- nrow(S)
   if (!is.null(prior) && (is.factor(prior) || !is.numeric(prior) || length(prior) != Tn || any(!is.finite(prior)) || any(prior < 0) || sum(prior) <= 0))
     stop(chk_msg("m.scenario_entropy_pooling", Tn))   # seit 1.6.4 ohne Wert
-  p <- prior %||% rep(1 / Tn, Tn); p <- p / sum(p)
   vars <- intersect(c(assets, states), names(S))
-  m0 <- vapply(vars, function(v) sum(p * S[[v]]), 0)
   mean_view <- vol_view <- stats::setNames(rep(NA_real_, length(vars)), vars)
   for (v in views) if (v$type == "mean" && v$op == "=") mean_view[v$var] <- v$value
   for (v in views) if (v$type == "vol" && v$op == "=") vol_view[v$var] <- v$value
+  # seit 1.6.7 im Kern (core/slc_scen.cpp, sl_scen_ep_prep): p = prior / sum(prior), m0 = sum(p x), sd_of um mu_of
+  X <- vapply(vars, function(v) as.double(S[[v]]), numeric(Tn)); dim(X) <- c(Tn, length(vars))
+  own <- !is.na(mean_view[vars])
+  pr <- .Call(C_sl_scen_ep_prep, X, if (is.null(prior)) NULL else as.double(prior), as.integer(own),
+              as.double(ifelse(own, mean_view[vars], 0)))
+  p <- pr$p; names(p) <- names(prior); m0 <- stats::setNames(pr$m0, vars)
   # seit 1.6.5: Korrelation mit festen Mitteln und Standardabweichungen (aus Annahmen mit op "=", sonst
   # aus der Ausgangsverteilung); Rangfolge als Ungleichungen der Mittel benachbarter Spalten
   mu_of <- function(k) if (is.na(mean_view[k])) m0[k] else mean_view[k]
-  sd_of <- function(k) if (!is.na(vol_view[k])) vol_view[k] else sqrt(sum(p * (S[[k]] - mu_of(k))^2))
+  sd_of <- function(k) if (!is.na(vol_view[k])) vol_view[k] else pr$sdc[match(k, vars)]
   views0 <- views
   views <- unlist(lapply(views, function(v) {
     if (identical(v$type, "rank")) lapply(seq_len(length(v$var) - 1L), function(j)
@@ -272,49 +291,57 @@ scenario_entropy_pooling <- function(x, assets, views, states = NULL, frequency 
       lapply(setdiff(cv, own_v), function(k) list(type = "vol", var = k, value = unname(sd_of(k)), op = "=")))
   }
   rx <- if (any(vapply(views, function(v) v$type == "prob" && is.character(v$expr), TRUE))) .e5_rexpr_env(env)
+  # seit 1.6.7: Zeilen der Annahmen auf vars rechnet der Kern (Bauplan art/j1/j2/c1/c2/s1/s2); view_prob und Annahmen
+  # auf weiteren Spalten der Tabelle kommen als fertige Zeilen (Spalten von F)
+  fz <- list()
   rows <- lapply(views, function(v) {
-    f <- switch(v$type,
-      mean = S[[v$var]],
-      cor = (S[[v$var[1]]] - mu_of(v$var[1])) * (S[[v$var[2]]] - mu_of(v$var[2])),
-      rank = S[[v$var[1]]] - S[[v$var[2]]],
-      prob = as.numeric(if (is.function(v$expr)) v$expr(S)               # seit 1.6.4 auch eine Funktion
-                        else eval(.e5_rexpr_parse(v$expr), .sp_rexpr_data(S, rx), rx)),   # RExpr-Umfang wie tactical_rules (59)
-      vol = { mu <- if (is.na(mean_view[v$var])) m0[v$var] else mean_view[v$var]; (S[[v$var]] - mu)^2 },
+    j <- match(v$var, vars)
+    r <- switch(v$type,
+      mean = if (!is.na(j[1])) list(art = 1L, j1 = j[1], f = S[[v$var]]) else list(art = 0L, f = S[[v$var]]),
+      cor = list(art = 3L, j1 = j[1], j2 = j[2], c1 = mu_of(v$var[1]), c2 = mu_of(v$var[2]), f = 0),
+      rank = list(art = 4L, j1 = j[1], j2 = j[2], f = 0),
+      prob = list(art = 0L, f = as.numeric(if (is.function(v$expr)) v$expr(S)               # seit 1.6.4 auch eine Funktion
+                                           else .regel_fang(eval(.e5_rexpr_parse(v$expr), .sp_rexpr_data(S, rx), rx), "view_prob", v$expr))),   # RExpr-Umfang wie tactical_rules (59)
+      vol = if (!is.na(j[1])) list(art = 2L, j1 = j[1], c1 = mu_of(v$var), f = S[[v$var]])
+            else { mu <- if (is.na(mean_view[v$var])) m0[v$var] else mean_view[v$var]; sv <- S[[v$var]]
+                   # seit 1.6.7: Spalte ohne Zahlen in allen Sprachen mit derselben Meldung abgelehnt
+                   if (!(is.numeric(sv) || is.logical(sv)) || is.factor(sv)) stop(chk_msg("c.m_sd_of", v$var))
+                   list(art = 0L, f = .bcs_rv(6, sv, mu)) },
       stop(chk_msg("m.sd_of")))
-    if (is.null(f) || length(f) != Tn) stop(chk_msg("c.m_sd_of", v$var %||% (if (is.function(v$expr)) "<Funktion>" else v$expr)))
+    f <- r$f
+    if (is.null(f) || (length(f) != Tn && !(r$art %in% 3:4))) stop(chk_msg("c.m_sd_of", v$var %||% (if (is.function(v$expr)) "<Funktion>" else v$expr)))
     if (v$type == "vol" && !(is.numeric(v$value) && v$value >= 0)) stop(chk_msg("c.m_sd_of_2"))
-    val <- if (v$type == "vol") v$value^2 else if (v$type == "cor") v$value * sd_of(v$var[1]) * sd_of(v$var[2]) else v$value
     sg <- switch(v$op, "=" = 0, "<=" = 1, ">=" = -1)
-    list(f = if (sg == -1) -f else f, b = if (sg == -1) -val else val, ineq = sg != 0)
+    ff <- if (sg == -1) -f else f                                 # Vorzeichen dreht der Kern; hier nur die Prüfung von op
+    if (r$art == 0L) { fz[[length(fz) + 1L]] <<- f; r$j1 <- length(fz) }
+    list(art = r$art, j1 = r$j1, j2 = r$j2 %||% 0L, c1 = r$c1 %||% 0, c2 = r$c2 %||% 0,
+         b = if (r$art == 0L && v$type == "vol") .bcs_rv(0, c(v$value, v$value), 1L, 1L) else v$value,
+         s1 = if (v$type == "cor") sd_of(v$var[1]) else 0, s2 = if (v$type == "cor") sd_of(v$var[2]) else 0, sg = sg)
   })
-  if (!length(rows)) { q <- p } else {
-  A <- do.call(rbind, lapply(rows, `[[`, "f")); b <- vapply(rows, `[[`, 0, "b"); ineq <- vapply(rows, `[[`, TRUE, "ineq")
-  dual <- function(l) {
-    e <- -drop(.sl_crossprod(A, l)); mx <- max(e); w <- p * exp(e - mx); Z <- sum(w)
-    list(val = log(Z) + mx + sum(l * b), q = w / Z)
-  }
-  fn <- function(l) dual(l)$val
-  gr <- function(l) { q <- dual(l)$q; b - drop(A %m% q) }
-  lower <- ifelse(ineq, 0, -Inf)
-  o <- .sl_optim(rep(0, length(b)), fn, gr, method = "L-BFGS-B", lower = lower,
-                 control = list(maxit = 5000, factr = 1e3, pgtol = 1e-12))   # projizierter BFGS (slc)
-  q <- dual(o$par)$q
-  viol <- drop(A %m% q) - b; viol[ineq] <- pmax(viol[ineq], 0)
-  if (max(abs(viol)) > 1e-4 * max(1, abs(b))) warning(chk_msg("c.m_gr", sprintf("%.2e", max(abs(viol)))))
-  }
-  wsd <- function(v, w) { m <- sum(w * v); sqrt(sum(w * (v - m)^2)) }
-  summ <- data.frame(var = vars, mean_prior = m0, mean_post = vapply(vars, function(v) sum(q * S[[v]]), 0),
-                     sd_prior = vapply(vars, function(v) wsd(S[[v]], p), 0), sd_post = vapply(vars, function(v) wsd(S[[v]], q), 0),
-                     row.names = NULL, stringsAsFactors = FALSE)
-  Xa <- as.matrix(S[, assets, drop = FALSE]); mu <- colSums(Xa * q); C <- .sl_crossprod(sweep(Xa, 2, mu) * sqrt(q))
-  # seit 1.6.5: Varianz 0 in der Korrelation als NA ohne die englische Rohwarnung von cov2cor
-  dv <- diag(C); okv <- is.finite(dv) & dv > 0
-  Cr <- if (all(okv)) stats::cov2cor(C) else {
-    Cr <- matrix(NA_real_, nrow(C), ncol(C), dimnames = dimnames(C))
-    if (any(okv)) Cr[okv, okv] <- stats::cov2cor(C[okv, okv, drop = FALSE])
-    Cr }
+  b <- vapply(rows, `[[`, 0, "b")
+  ii <- function(k) vapply(rows, function(r) as.integer(r[[k]]), 0L)
+  dd <- function(k) vapply(rows, function(r) as.double(r[[k]]), 0)
+  Fm <- if (length(fz)) .sl_dmat(do.call(cbind, fz)) else matrix(0, Tn, 0L)
+  # seit 1.6.7 im Kern (sl_scen_ep_solve): duale Aufgabe mit dem Optimierer (projizierter BFGS), Erfüllung,
+  # effektive Anzahl
+  es <- .Call(C_sl_scen_ep_solve, X, Fm, ii("art"), ii("j1"), ii("j2"), dd("c1"), dd("c2"), as.double(b), dd("s1"),
+              dd("s2"), ii("sg"), p, 1L)
+  q <- es$q; names(q) <- names(p)
+  # seit 1.6.7 (Regel 1 des Kerns): jede Annahme an ihrer eigenen Groesse geprueft (bis 1.6.6 eine Schwelle nach der
+  # groessten Annahme), Zahl der verfehlten Bedingungen; Warnung, wenn die Loesung fast alles auf ein Szenario legt
+  if (bitwAnd(es$code, 1L)) warning(chk_msg("c.m_gr", sprintf("%.2e", es$vmax), bitwShiftR(es$code, 2L)))
+  if (bitwAnd(es$code, 2L)) warning(chk_msg("c.ep_effn", sprintf("%.2f", es$effn)))
+  # seit 1.6.7 im Kern (sl_scen_wstats): Zusammenfassung; Korrelation nachher, Varianz 0 als NA ohne die englische
+  # Rohwarnung von cov2cor (seit 1.6.5)
+  ws <- .Call(C_sl_scen_wstats, X, length(assets), p, q)
+  summ <- data.frame(var = vars, mean_prior = ws$summ[, 1], mean_post = ws$summ[, 2], sd_prior = ws$summ[, 3],
+                     sd_post = ws$summ[, 4], row.names = NULL, stringsAsFactors = FALSE)
+  Cr <- ws$R; dimnames(Cr) <- list(assets, assets)
+  if (ws$cw != 0L)
+    .sl_st_warn(gettext("diag(V) had non-positive or NA entries; the non-finite result may be dubious", domain = "R-stats"),
+                if (ws$cw == 1L) quote(stats::cov2cor(C)) else quote(stats::cov2cor(C[okv, okv, drop = FALSE])))
   structure(list(scenarios = S, prob = q, prior = p, assets = assets, states = states, views = views0,
-                 effective_n = exp(-sum(q[q > 0] * log(q[q > 0]))), summary = summ,
+                 effective_n = es$effn, summary = summ,
                  correlation = Cr, frequency = frequency, kind = "entropy_pooling"),
             class = "SimLevScenarios")
 }
@@ -343,7 +370,10 @@ scenario_entropy_pooling <- function(x, assets, views, states = NULL, frequency 
 #' werden deren Werte gemeinsam aus der Copula gezogen und nur Ziehungen
 #' behalten, die in allen Baendern liegen (Verwerfungsverfahren, exakt
 #' bedingt; bei einer gemeinsamen Trefferquote, die nach 5e7 Ziehungen keine
-#' \code{n} Treffer liefert, bricht die Funktion ab).
+#' \code{n} Treffer liefert, bricht die Funktion ab; seit 1.7.0 schon frueher,
+#' sobald die bisherige Trefferquote auch mit einem Zuschlag von rund fuenf
+#' Standardabweichungen keine \code{n} Treffer bis 5e7 Ziehungen erwarten
+#' laesst).
 #'
 #' Seit 1.6.6 (neuer Weg mit \code{families}, \code{structure} oder
 #' \code{copula}): Paar- bzw. Vine-Copula aus [copula_vine_fit()], Simulation
@@ -429,6 +459,9 @@ scenario_entropy_pooling <- function(x, assets, views, states = NULL, frequency 
 #' cv <- scenario_copula(d, c("aktien", "anleihen", "gold"), n = 2000, families = "all",
 #'                        stress = list(aktien = c(0, 0.05)), seed = 1)
 #' cv
+#' @section Reihen ohne Schwankung (seit 1.7.0):
+#'   Eine Anlage ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter Kurs
+#'   oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 #' @export
 scenario_copula <- function(x, assets, n = 10000L, family = c("t", "gaussian"), stress = NULL,
                              frequency = c("week", "day", "month"), seed = NULL, families = NULL, structure = NULL,
@@ -440,102 +473,53 @@ scenario_copula <- function(x, assets, n = 10000L, family = c("t", "gaussian"), 
                              independence, copula))
   if (!is.null(truncation) || !identical(criterion, c("aic", "bic")) || !is.null(independence))
     stop(chk_msg("co2.copula_alt"))
-  family <- match.arg(family); frequency <- match.arg(frequency)
+  family <- .sl_arg(family, "scenario_copula"); frequency <- .sl_arg(frequency, "scenario_copula")
   fn <- "scenario_copula"
   .e4_count(n, fn, "n")
   S <- .scen_frame(x, assets, NULL, frequency, fn)
   X <- as.matrix(S[, assets, drop = FALSE]); k <- ncol(X); Tn <- nrow(X)
-  U <- apply(X, 2, .pobs)
-  tau <- .kendall(X); R <- sin(pi * tau / 2)
-  ev <- .sl_eigen_sym(R); if (min(ev$values) < 1e-6) {
-    R <- ev$vectors %m% diag(pmax(ev$values, 1e-6)) %m% t(ev$vectors); R <- stats::cov2cor(R) }
-  Ri <- .sl_solve_spd(R); ldR <- .sl_logdet_spd(R)              # R positiv definit (Cholesky, slc)
-  ll_t <- function(nu) {
-    Z <- .sl_qt(U, nu); q <- rowSums((Z %m% Ri) * Z)
-    sum(.sl_lgamma((nu + k) / 2) + (k - 1) * .sl_lgamma(nu / 2) - k * .sl_lgamma((nu + 1) / 2) - 0.5 * ldR -
-          (nu + k) / 2 * log1p(q / nu) + (nu + 1) / 2 * rowSums(log1p(Z^2 / nu)))
-  }
-  # nu seit 1.6.0 im Kern (sl_tcop_nu, qt auf mehreren Threads); NULL bei einer nicht endlichen Auswertung oder
-  # einer Warnung von qt: dann wie bisher in R (gleiche Meldungen)
-  nu <- if (family != "t") Inf else if (is.double(U) && is.matrix(U) && is.double(Ri) && identical(dim(Ri), c(k, k)) &&
-                                        !is.null(nk <- .Call(C_sl_tcop_nu, U, Ri, as.double(ldR), 2.1, 100,
-                                                             .Machine$double.eps^0.25, .sl_nthreads()))) nk else
-    .sl_optimize(function(v) -ll_t(v), c(2.1, 100))$minimum
+  .flach_stop(fn, X, assets)                     # seit 1.6.7: Reihe ohne Schwankung -> Abbruch mit Spaltennamen
+  # seit 1.6.7 im Kern (core/slc_scen.cpp, sl_scen_cop_fit): Pseudo-Beobachtungen, Kendall-Matrix, R = sin(pi tau / 2)
+  # mit Eigenwertkorrektur, nu der t-Copula (Suchbereich 2.1 bis 100) und Randhinweis als Merker
+  storage.mode(X) <- "double"
+  th <- if (family == "t") .sl_nthreads() else 1L
+  ft <- .Call(C_sl_scen_cop_fit, X, if (family == "t") 0L else 1L, th)
+  if (ft$sdk) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"), quote(stats::cor(x, method = "kendall")))
+  R <- ft$R; if (!ft$korr) dimnames(R) <- list(assets, assets)
+  nu <- ft$nu
   # seit 1.6.6: Hinweis, wenn nu im letzten Promille des Suchbereichs an der
   # Obergrenze 100 liegt (Szenarien unveraendert; wie der Randhinweis von copula_fit)
-  if (family == "t" && nu > 100 - 1e-3 * (100 - 2.1)) message(chk_msg("bi.copula_nu_rand", fn, format(nu, digits = 6)))
-  qmarg <- lapply(seq_len(k), function(j) { s <- sort(X[, j]); function(u) .sl_approx((seq_len(Tn) - 0.5) / Tn, s, u, rule = 2)$y })
-  if (!is.null(stress)) {
-    if (!is.list(stress) || !length(stress) || is.null(names(stress)) || any(names(stress) == "") || anyDuplicated(names(stress)))
-      stop(chk_msg("c.m_ll_t"))
-    unk <- setdiff(names(stress), assets)
-    if (length(unk)) stop(chk_msg("m.ll_t", paste0("'", unk, "'", collapse = ", "), paste(assets, collapse = ", ")))
-    for (a in names(stress)) { b <- stress[[a]]
-      if (is.factor(b) || !is.numeric(b) || length(b) != 2 || any(!is.finite(b)) || b[1] < 0 || b[2] > 1 || b[1] >= b[2])   # seit 1.6.4 ohne Wert
-        stop(chk_msg("c.m_ll_t_2", a)) }
-    # seit 1.6.5: Hinweis, wenn ein Band in den aeussersten Rand reicht (unter 1/T bzw. ueber 1 - 1/T); die
-    # Raender enden am historischen Minimum bzw. Maximum
-    for (a in names(stress)) { b <- stress[[a]]
-      if (b[1] < 1 / Tn || b[2] > 1 - 1 / Tn) message(chk_msg("c.copula_rand", fn, a, Tn)) }
-  }
-  sim <- {
-    rs <- .sl_main_stream(seed, "scenario_copula")                                 # Hauptstrom
-    st <- if (is.null(stress)) integer(0) else match(names(stress), assets)
-    Z <- matrix(0, n, k)
-    if (length(st) == 1) {
-      band <- stress[[1]]; u <- .sl_runif(n, band[1], band[2], stream = rs)
-      Z[, st] <- if (is.finite(nu)) .sl_qt(u, nu) else .sl_qnorm(u)
-    } else if (length(st) > 1) {
-      # mehrere Stress-Anlagen: gemeinsam aus ihrer Copula, bedingt auf alle Baender (Verwerfung)
-      ks <- length(st); Ls <- .sl_chol(R[st, st, drop = FALSE])
-      lo <- vapply(stress, `[`, 0, 1); hi <- vapply(stress, `[`, 0, 2)
-      Zs <- matrix(0, 0, ks); drawn <- 0; m <- 1e5
-      repeat {
-        E <- matrix(.sl_rnorm(m * ks, stream = rs), m) %m% Ls
-        if (is.finite(nu)) E <- E / sqrt(.sl_rchisq(m, nu, stream = rs) / nu)
-        Ub <- if (is.finite(nu)) .sl_pt(E, nu) else .sl_pnorm(E)
-        hit <- rowSums(Ub >= rep(lo, each = m) & Ub <= rep(hi, each = m)) == ks
-        Zs <- rbind(Zs, E[hit, , drop = FALSE]); drawn <- drawn + m
-        if (nrow(Zs) >= n) break
-        if (drawn >= 5e7) stop(chk_msg("c.m_draw", sprintf("%.1e", nrow(Zs) / drawn), sprintf("%.0e", drawn)))
-        m <- min(1e6, max(1e5, ceiling(1.2 * (n - nrow(Zs)) / max(nrow(Zs) / drawn, 1e-7))))
-      }
-      Z[, st] <- Zs[seq_len(n), , drop = FALSE]
-    }
-    if (length(st)) {
-      rest <- setdiff(seq_len(k), st)
-      if (length(rest)) {
-        Rss <- R[st, st, drop = FALSE]; Rrs <- R[rest, st, drop = FALSE]; Rss_i <- .sl_solve_spd(Rss)
-        M <- Z[, st, drop = FALSE] %m% t(Rrs %m% Rss_i)
-        Sc <- R[rest, rest, drop = FALSE] - Rrs %m% Rss_i %m% t(Rrs)
-        L <- .sl_chol(Sc + diag(1e-12, length(rest)))
-        E <- matrix(.sl_rnorm(n * length(rest), stream = rs), n) %m% L
-        if (is.finite(nu)) {
-          dq <- rowSums((Z[, st, drop = FALSE] %m% Rss_i) * Z[, st, drop = FALSE])
-          scale <- sqrt((nu + dq) / (nu + length(st)) / (.sl_rchisq(n, nu + length(st), stream = rs) / (nu + length(st))))
-          Z[, rest] <- M + E * scale
-        } else Z[, rest] <- M + E
-      }
-    } else {
-      Z <- matrix(.sl_rnorm(n * k, stream = rs), n) %m% .sl_chol(R)
-      if (is.finite(nu)) Z <- Z / sqrt(.sl_rchisq(n, nu, stream = rs) / nu)
-    }
-    Z
-  }
-  V <- if (is.finite(nu)) .sl_pt(sim, if (length(stress)) nu + 0 else nu) else .sl_pnorm(sim)
-  if (length(stress) && is.finite(nu)) {
-    rest <- setdiff(seq_len(k), match(names(stress), assets))
-    V[, rest] <- .sl_pt(sim[, rest], nu)
-  }
-  Y <- vapply(seq_len(k), function(j) qmarg[[j]](V[, j]), numeric(n))
-  if (!is.matrix(Y)) Y <- matrix(Y, ncol = k)
-  colnames(Y) <- assets
+  if (bitwAnd(ft$rand, 1L)) message(chk_msg("bi.copula_nu_rand", fn, format(nu, digits = 6)))
+  if (!is.null(stress)) .scen_stress_check(stress, assets, Tn, fn)
+  rs <- .sl_main_stream(seed, "scenario_copula")                                   # Hauptstrom
+  st <- if (is.null(stress)) integer(0) else match(names(stress), assets)
+  lo <- if (is.null(stress)) numeric(0) else vapply(stress, function(b) as.numeric(b[1]), 0, USE.NAMES = FALSE)
+  hi <- if (is.null(stress)) numeric(0) else vapply(stress, function(b) as.numeric(b[2]), 0, USE.NAMES = FALSE)
+  # seit 1.6.7 im Kern (sl_scen_cop_draw): Ziehung ohne, mit einem und mit mehreren Bändern (Verwerfung, höchstens
+  # 5e7 Zeilen), übrige Anlagen bedingt
+  r <- .sl_draw(C_sl_scen_cop_draw, rs, as.double(n), R, as.double(nu), as.integer(st), lo, hi, th)
+  if (r[[2]] < n) stop(chk_msg("c.m_draw", sprintf("%.1e", r[[2]] / r[[3]]), sprintf("%.0e", r[[3]])))
+  .scen_cop_out(X, r[[1]], n, if (is.finite(nu)) 0L else 1L, nu, th, assets, frequency, stress,
+                list(family = family, correlation = R, df = nu))
+}
+
+# Ränder, Zusammenfassung und Ergebnisobjekt beider Wege (seit 1.6.7 im Kern, sl_scen_cop_margins): Y[, j] =
+# approx((1:T - 0.5) / T, sort(X[, j]), V[, j], rule = 2)$y mit V = pt bzw. pnorm der Ziehung (art 0, 1) oder der
+# gleichverteilten Ziehung der Vine (art 2)
+.scen_cop_out <- function(X, Z, n, art, nu, th, assets, frequency, stress, cop) {
+  storage.mode(X) <- "double"
+  m <- .Call(C_sl_scen_cop_margins, X, Z, art, as.double(nu), th)
+  Y <- m$Y; colnames(Y) <- assets
   out <- as.data.frame(Y)
-  structure(list(scenarios = out, prob = rep(1 / n, n), prior = rep(1 / n, n), assets = assets, states = NULL,
-                 effective_n = n, copula = list(family = family, correlation = R, df = nu), stress = stress,
-                 summary = data.frame(var = assets, mean_prior = colMeans(X), mean_post = colMeans(Y),
-                                      sd_prior = apply(X, 2, .sl_sd), sd_post = apply(Y, 2, .sl_sd), row.names = NULL),
-                 correlation = .sl_cor(Y), frequency = frequency, kind = "copula"),
+  sm <- m$summ; nmv <- function(v) stats::setNames(v, assets)
+  if (m$sd0) .sl_st_warn(gettext("the standard deviation is zero", domain = "stats"), quote(stats::cor(Y)))
+  C <- m$C; dimnames(C) <- list(assets, assets)
+  pr <- rep(.bcs_rv(7, numeric(0), n, 1L), n)                    # gleiche Gewichte (seit 1.6.7 im Kern)
+  structure(list(scenarios = out, prob = pr, prior = pr, assets = assets, states = NULL,
+                 effective_n = n, copula = cop, stress = stress,
+                 summary = data.frame(var = assets, mean_prior = nmv(sm[, 1]), mean_post = nmv(sm[, 2]),
+                                      sd_prior = nmv(sm[, 3]), sd_post = nmv(sm[, 4]), row.names = NULL),
+                 correlation = C, frequency = frequency, kind = "copula"),
             class = "SimLevScenarios")
 }
 
@@ -584,22 +568,11 @@ scenario_copula <- function(x, assets, n = 10000L, family = c("t", "gaussian"), 
   if (length(st) > 1L && r[[3]] > 100 * n)
     message(chk_msg("co2.copula_treffer", sprintf("%.1e", n / r[[3]]), sprintf("%.0e", r[[3]]), n))
   if (isTRUE(r[[4]])) message(chk_msg("co2.vine_umkehr", fn))
-  V <- r[[1]]
-  qmarg <- lapply(seq_len(k), function(j) { s <- sort(X[, j]); function(u) .sl_approx((seq_len(Tn) - 0.5) / Tn, s, u, rule = 2)$y })
-  Y <- vapply(seq_len(k), function(j) qmarg[[j]](V[, j]), numeric(n))
-  if (!is.matrix(Y)) Y <- matrix(Y, ncol = k)
-  colnames(Y) <- assets
-  out <- as.data.frame(Y)
-  R <- sin(pi * fit$tau / 2)
+  R <- fit$tau; R[] <- .bcs_rv(8, fit$tau)                        # Korrelation aus Kendalls tau (seit 1.6.7 im Kern)
   cop <- if (k == 2L) list(family = fit$pairs$family[1], correlation = R, df = NA_real_, pair = fit$pairs,
                            criterion = fit$criterion)
          else list(family = fit$structure, correlation = R, df = NA_real_, vine = fit)
-  structure(list(scenarios = out, prob = rep(1 / n, n), prior = rep(1 / n, n), assets = assets, states = NULL,
-                 effective_n = n, copula = cop, stress = stress,
-                 summary = data.frame(var = assets, mean_prior = colMeans(X), mean_post = colMeans(Y),
-                                      sd_prior = apply(X, 2, .sl_sd), sd_post = apply(Y, 2, .sl_sd), row.names = NULL),
-                 correlation = .sl_cor(Y), frequency = frequency, kind = "copula"),
-            class = "SimLevScenarios")
+  .scen_cop_out(X, r[[1]], n, 2L, NA_real_, 1L, assets, frequency, stress, cop)
 }
 
 # Kopfzeile der Copula in print.SimLevScenarios (seit 1.6.6 auch Paar- und Vine-Copula)
@@ -682,17 +655,11 @@ scenario_risk <- function(x, weights, alpha = 0.05) {
   if (length(unk)) stop(chk_msg("m.scenario_risk", paste0("'", unk, "'", collapse = ", ")))
   X <- as.matrix(x$scenarios[, names(weights), drop = FALSE]); q <- x$prob
   r <- unname(drop(X %m% weights))
-  o <- order(r); cw <- cumsum(q[o])
-  # seit 1.6.5: Vergleich mit Toleranz wie quantile(type = 1) (bis 1.6.4 ein Szenario daneben, wenn die
-  # Summe der Gewichte knapp unter a blieb)
-  qf <- function(a) r[o][which(cw >= a - 4 * .Machine$double.eps * a)[1]]
-  var_a <- -qf(alpha)
-  # CVaR nach Rockafellar & Uryasev (2002): Masse alpha der schlechtesten Szenarien, Grenzszenario anteilig
-  take <- pmin(q[o], pmax(0, alpha - c(0, cw[-length(cw)])))
-  cvar <- -sum(take * r[o]) / sum(take)
-  m <- sum(q * r)
-  c(mean = m, volatility = sqrt(sum(q * (r - m)^2)), var = var_a, cvar = cvar, q05 = qf(0.05), q50 = qf(0.5),
-    q95 = qf(0.95), prob_loss = sum(q[r < 0]))
+  # seit 1.6.5: Quantile mit Toleranz wie quantile(type = 1) (bis 1.6.4 ein Szenario daneben, wenn die Summe der Gewichte
+  # knapp unter a blieb); CVaR nach Rockafellar & Uryasev (2002): Masse alpha der schlechtesten Szenarien,
+  # Grenzszenario anteilig. Seit 1.6.7 im Kern (research_vec op 25)
+  stats::setNames(.research_vec(25L, c(r, q), c(length(r), alpha), 8L),
+                  c("mean", "volatility", "var", "cvar", "q05", "q50", "q95", "prob_loss"))
 }
 
 #' Historische Krisenfenster
@@ -779,35 +746,24 @@ scenario_crisis <- function(data, weights, crises = NULL, rebalance = FALSE) {
   res_cols <- c("crisis", "start", "end", "portfolio", "max_drawdown", "days_to_recover", if (rebalance) "days_to_recover_rebalanced")
   if (length(kol <- intersect(names(weights), res_cols))) chk_stop("c.krise_name", fn, paste0("'", kol, "'", collapse = ", "))
   data <- .dep_sort_dates(data)
-  d <- data$date; a <- names(weights); w <- weights / sum(weights)
+  d <- data$date; a <- names(weights)
   crises$start <- .to_date(crises$start, "scenario_crisis: crises$start"); crises$end <- .to_date(crises$end, "scenario_crisis: crises$end")
   P <- vapply(a, function(k) .fill_na(.dep_check_prices(as.numeric(data[[k]]), k, d), "locf", keep_leading = TRUE), numeric(nrow(data)))
   if (!is.matrix(P)) P <- matrix(P, ncol = length(a), dimnames = list(NULL, a))
+  # seit 1.6.7 im Kern (core/slc_scen.cpp, sl_scen_crisis): Fenster, Portfolio, Drawdown, Erholung je Krise
+  kr <- .Call(C_sl_scen_crisis, unname(P), as.numeric(d), as.double(weights), as.numeric(crises$start), as.numeric(crises$end),
+              rebalance)
   rows <- lapply(seq_len(nrow(crises)), function(i) {
-    s <- which(d >= crises$start[i])[1]; e <- utils::tail(which(d <= crises$end[i]), 1)
-    # seit 1.6.5: Anlagen mit Gewicht 0 zaehlen bei der Pruefung auf fehlende Startkurse nicht
-    if (is.na(s) || !length(e) || e <= s || anyNA(P[s, w != 0])) return(NULL)
+    if (!kr$ok[i]) return(NULL)
+    s <- kr$se[i, 1L]; e <- kr$se[i, 2L]; v <- kr$res[i, ]
     # seit 1.6.5: Hinweis bei angeschnittener Krise (Daten beginnen mehr als 7 Tage nach dem Start bzw. enden
     # mehr als 7 Tage vor dem Ende)
     if (as.numeric(d[s] - crises$start[i]) > 7 || as.numeric(crises$end[i] - d[e]) > 7)
       message(chk_msg("c.krise_teil", fn, crises$crisis[i], format(d[s]), format(d[e]), format(crises$start[i]), format(crises$end[i])))
-    rel <- sweep(P[s:e, , drop = FALSE], 2, P[s, ], "/")
-    nz <- w != 0; Pw <- P[, nz, drop = FALSE]; wn <- w[nz]; relw <- rel[, nz, drop = FALSE]   # Gewicht 0 rechnet nicht mit
-    port <- if (rebalance) cumprod(c(1, drop((relw[-1, , drop = FALSE] / relw[-nrow(relw), , drop = FALSE]) %m% wn))) else drop(relw %m% wn)
-    dd <- min(port / cummax(port) - 1)
-    # seit 1.6.5 auch, wenn das Fenster an der letzten Datenzeile endet (Wert dort >= Start: 0)
-    relx <- sweep(Pw[e:length(d), , drop = FALSE], 2, Pw[s, ], "/")
-    px <- drop(relx %m% wn)
-    k <- which(px >= 1)[1]; after <- if (is.na(k)) NA_real_ else as.numeric(d[e + k - 1] - d[e])
-    out_i <- data.frame(crisis = crises$crisis[i], start = d[s], end = d[e], portfolio = 100 * (port[length(port)] - 1),
-                        max_drawdown = 100 * dd, days_to_recover = after, stringsAsFactors = FALSE)
-    if (rebalance) {                                 # seit 1.6.5: Erholung des umgeschichteten Portfolios
-      pr <- port[length(port)] * cumprod(c(1, if (e < length(d))
-        drop((Pw[(e + 1):length(d), , drop = FALSE] / Pw[e:(length(d) - 1), , drop = FALSE]) %m% wn)))
-      kr <- which(pr >= 1)[1]
-      out_i$days_to_recover_rebalanced <- if (is.na(kr)) NA_real_ else as.numeric(d[e + kr - 1] - d[e])
-    }
-    cbind(out_i, data.frame(as.list(stats::setNames(100 * (rel[nrow(rel), ] - 1), a)), check.names = FALSE))
+    out_i <- data.frame(crisis = crises$crisis[i], start = d[s], end = d[e], portfolio = v[1L],
+                        max_drawdown = v[2L], days_to_recover = v[3L], stringsAsFactors = FALSE)
+    if (rebalance) out_i$days_to_recover_rebalanced <- v[4L]   # seit 1.6.5: Erholung des umgeschichteten Portfolios
+    cbind(out_i, data.frame(as.list(stats::setNames(v[4L + seq_along(a)], a)), check.names = FALSE))
   })
   out <- do.call(rbind, rows)
   if (is.null(out)) chk_stop("c.krise_keine", fn)                 # seit 1.6.5 mit Funktionsnamen

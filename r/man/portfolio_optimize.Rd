@@ -96,9 +96,9 @@ Marchenko-Pastur-Grenze \eqn{(1 + \sqrt{N/T})^2} gleich; die Grenze gilt
 fuer viele Anlagen, bei wenigen Anlagen (z. B. 2 oder 3) loescht sie auch
 echte Korrelationen (bei N = 2 gilt jede Korrelation mit |r| < 0,275 als
 Rauschen, wenn T = 120). \code{"ewma"}, \code{"denoise"} und
-\code{"gerber_a1"} heben Eigenwerte unter 1e-12 auf 1e-12 an, \code{"gerber"} nur,
-wenn ein Eigenwert darunter liegt (Renditen in sehr kleiner Einheit vorher
-skalieren).}
+\code{"gerber_a1"} heben Eigenwerte unter 1e-12 mal dem groessten Eigenwert auf
+diesen Wert an (ist der groesste Eigenwert nicht positiv, auf 1e-12),
+\code{"gerber"} nur, wenn ein Eigenwert darunter liegt.}
 
 \item{mu}{Optional erwartete Renditen in Prozent p. a. (5 = 5 \%), endlich,
 ohne NA: benannter Vektor (unbekannte Namen sind ein Fehler), unbenannter
@@ -239,7 +239,11 @@ Gewichte sind \eqn{w = y / \sum_j y_j} (\code{max_diversification}: Volatilitaet
 statt \eqn{\mu - r_f}). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio entlang der
 Effizienzgrenze (rund 55 Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit
 Grenzen in Einzelfaellen bis rund 1e-3. Hat kein zulaessiges Portfolio eine erwartete Rendite ueber
-\code{risk_free} (dann ist das Programm nicht loesbar) oder ist die Kovarianz nicht positiv
+\code{risk_free} (dann ist das Programm nicht loesbar), ist die maximale Sharpe Ratio nicht sinnvoll
+definiert (bei negativer Ueberrendite liegt ihr Maximum nicht auf der Effizienzgrenze): seit 1.7.0 gibt
+\code{max_sharpe} dann mit einer Warnung das Minimum-Varianz-Portfolio zurueck (wie \code{min_variance};
+bis 1.6.6 still den besten Punkt einer Suche entlang der Effizienzgrenze, in einer Probe mit Sharpe Ratio -0,200
+statt -0,044 des besten Portfolios); rollierende Optimierungen laufen weiter. Ist die Kovarianz nicht positiv
 definit, sucht SimLev wie bisher entlang der Effizienzgrenze, mit einem Hinweis, wenn das beste
 Portfolio am Rand des Suchbereichs liegt.
 
@@ -248,6 +252,11 @@ nutzen (\code{max_sharpe}, \code{mean_variance}), reagieren stark auf
 Schaetzfehler. \code{resample} mittelt die Gewichte ueber Block-Bootstrap-
 Stichproben der Historie (Michaud-Resampling) und glaettet diese
 Abhaengigkeit.
+}
+\section{Reihen ohne Schwankung (seit 1.7.0)}{
+max_sharpe und max_diversification brechen wie inverse_vol, risk_parity und hrp bei einer Anlage ohne Schwankung
+(Volatilitaet hoechstens 1e-10) mit dem Namen der Anlage ab; die uebrigen Verfahren rechnen und geben einen Hinweis
+mit den Spalten ohne Schwankung.
 }
 \examples{
 set.seed(1); R <- matrix(rnorm(520 * 3, c(0.002, 0.001, 0.0005), c(0.03, 0.02, 0.01)), 520, byrow = TRUE)

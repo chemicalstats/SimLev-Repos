@@ -20,6 +20,7 @@
  * Prüforakel: R 1.5.2 von SimLev (stats::approx, approxfun, filter; Gleichlauf smooth_fuzz.R).
  */
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 #include "slc_rbase2.h"
 
 #include <math.h>
@@ -49,11 +50,11 @@ static void msort(const double *x, int64_t *a, int64_t *t, int64_t lo, int64_t h
     for (k = lo; k < hi; k++) a[k] = t[k];
 }
 
-/* gleicher x-Wert wie R's unique/match: NA und NaN sind verschieden (seit 1.6.4; bis 1.6.3 eine Gruppe, und im
- * Fehlerfall kam vor R's Meldung eine ueberzaehlige Warnung "collapsing to unique 'x' values") */
+/* gleicher x-Wert wie R's unique/match; fehlende Werte sind untereinander gleich (ein Zustand; 1.6.4 bis 1.6.6 NA und
+ * NaN verschieden, bis 1.6.3 eine Gruppe mit einer ueberzaehligen Warnung "collapsing to unique 'x' values") */
 static int same_x(double a, double b)
 {
-    return (isnan(a) && isnan(b) && slr_is_na(a) == slr_is_na(b)) || a == b;
+    return (isnan(a) && isnan(b)) || a == b;
 }
 
 int sl_r_regularize(int64_t n, const double *x, const double *y, int narm, int mode, int mean, double *xo, double *yo,
@@ -106,13 +107,12 @@ int sl_r_regularize(int64_t n, const double *x, const double *y, int narm, int m
             }
         }
         if (mono) {
-            int64_t last = -1, gnan = -1, gna = -1;
+            int64_t last = -1, gna = -1;
             for (i = 0; i < m; i++) {
                 double v = x[idx[i]];
-                if (isnan(v)) {   /* NA und NaN je eine eigene Gruppe (seit 1.6.4) */
-                    int64_t *g = slr_is_na(v) ? &gna : &gnan;
-                    if (*g < 0) { *g = ng; xo[ng++] = v; }
-                    grp[i] = *g;
+                if (isnan(v)) {   /* fehlende Werte eine Gruppe (ein Zustand; 1.6.4 bis 1.6.6 NA und NaN getrennt) */
+                    if (gna < 0) { gna = ng; xo[ng++] = v; }
+                    grp[i] = gna;
                 } else {
                     if (last < 0 || !same_x(xo[last], v)) { last = ng; xo[ng++] = v; }
                     grp[i] = last;
@@ -165,7 +165,7 @@ void sl_r_filter_conv(int64_t n, const double *x, int64_t nf, const double *f, i
 {
     int64_t i, j, nshift = sides == 2 ? nf / 2 : 0;
     for (i = 0; i < n; i++) {
-        double z = 0.0;
+        slc_sum z = 0.0;
         int bad = 0;
         if (!circular && (i + nshift - (nf - 1) < 0 || i + nshift >= n)) {
             out[i] = SLR_NA;
@@ -180,9 +180,9 @@ void sl_r_filter_conv(int64_t n, const double *x, int64_t nf, const double *f, i
             }
             t = x[ii];
             if (isnan(t)) bad = 1;
-            z = z + f[j] * t;
+            z += f[j] * t;
         }
-        out[i] = bad ? SLR_NA : z;
+        out[i] = bad ? SLR_NA : (double) z;
     }
 }
 
@@ -193,7 +193,7 @@ int sl_r_filter_rec(int64_t n, const double *x, int64_t nf, const double *f, con
     if (!r) return SL_ENOMEM;
     for (j = 0; j < nf; j++) r[j] = init[nf - 1 - j];
     for (i = 0; i < n; i++) {
-        double sm = x[i];
+        slc_sum sm = x[i];
         int bad = 0;
         if (isnan(sm)) {
             r[nf + i] = SLR_NA;

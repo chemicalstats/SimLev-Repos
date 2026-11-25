@@ -55,10 +55,15 @@
     dd <- unclass(data$date)
     cols <- data[names(data) != "date"]
     # seit 1.6.0 im Kern (sl_cal_fill: Zeile je Tag ueber die ganzzahlige Tagesnummer, LOCF, Signale FALSE,
-    # .filled TRUE), wenn das Ergebnis dem von merge() gleicht: ganzzahlige Tage, einfache Spalten ohne Attribute
-    if (is.double(all_dates) && identical(class(data), "data.frame") && all(dd == trunc(dd)) &&
-        all(vapply(cols, function(v) is.null(attributes(v)) && typeof(v) %in% c("double", "integer", "logical", "character"), NA))) {
-      fill <- .Call(C_sl_cal_fill, unclass(cols), as.double(dd), unclass(all_dates)[1L], as.double(length(all_dates)),
+    # .filled TRUE), wenn das Ergebnis dem von merge() gleicht: ganzzahlige Tage, einfache Spalten. Seit 1.6.7 auch bei
+    # Spalten mit Attributen, die merge() ohnehin verwirft (nicht Klasse, Dimension, Namen, Stufen, Zeitreihe), und bei
+    # einer Tabelle mit Rollen (Klasse SimLevRoles); bis 1.6.6 schaltete eine solche Spalte auf den langsamen Weg
+    harmlos <- function(v) !length(intersect(names(attributes(v)), c("class", "dim", "dimnames", "names", "levels", "tsp")))
+    if (is.double(all_dates) && class(data)[length(class(data))] == "data.frame" &&
+        all(class(data) %in% c("SimLevRoles", "data.frame")) && all(dd == trunc(dd)) &&
+        all(vapply(cols, function(v) harmlos(v) && typeof(v) %in% c("double", "integer", "logical", "character"), NA))) {
+      cols <- lapply(unclass(cols), function(v) { attributes(v) <- NULL; v })
+      fill <- .Call(C_sl_cal_fill, cols, as.double(dd), unclass(all_dates)[1L], as.double(length(all_dates)),
                     match(".filled", names(cols)))
       fill_how <- "kern"   # seit 1.6.5: der Studienkern fuellt getauschte Spalten ebenso
       names(fill) <- names(cols)
@@ -126,7 +131,7 @@
     #---> Initialisierung des Assets-Objekts:
     sim_mem[["assets"]][[name]] <- list(
       style = strategy[[name]][["trading"]],
-      start = as.Date(strategy[[name]][["start"]] %||% start_date),
+      start = .to_date(strategy[[name]][["start"]] %||% start_date, "start"),   # seit 1.6.7 Kalendertag der eigenen Zeitzone
       tax_regime = strategy[[name]][["tax_regime"]] %||% switch(strategy[[name]][["asset_class"]],
         "etf" = "investment_fund",
         "etn" = if (isTRUE(strategy[[name]][["deliverable"]])) "private_sale" else "capital_gains",

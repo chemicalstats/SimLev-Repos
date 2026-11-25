@@ -4,7 +4,7 @@ Jeder Baustein ist ein Konstruktor mit Prüfung der Argumente (deutsche Meldunge
 R-Klasse (``RList`` mit ``r_class``) und einer Druckausgabe wie die R-``print``-Methode:
 
 - ``sim_costs(order_fee, dca_fee)``                                → ``costs``
-- ``dca_plan(value, span, days, unit, anchor, start, skip, fill_deficits)``   → ``dca``
+- ``dca_plan(value, span, days, unit, anchor, start, skip, fill_deficits, drawdown)``   → ``dca``
 - ``rebalance_plan(span, days, unit, anchor, start, skip, thresh, thresh_type, event_col, event_mode,
   event_weight)``                                                  → ``rebalance``
 - ``split_rule(thresh)``                                           → ``splits``
@@ -19,6 +19,7 @@ Fondsmodus ist entfernt).
 """
 from __future__ import annotations
 
+import inspect
 import math
 import re
 from typing import Any, Mapping
@@ -211,7 +212,10 @@ class SimLevDcaPlan(RList):
                            ("Bezugsdatum", _start_text(self["start"])),
                            ("Erster Simulationstag", "ausgelassen" if self["skip"] is True else "mit Termin"),
                            ("Verteilung", "zuerst Wert-Defizite auffüllen, Rest nach Strategie-Gewichten"
-                            if self["fill_deficits"] is True else "nach Strategie-Gewichten")])
+                            if self["fill_deficits"] is True else "nach Strategie-Gewichten")]
+                          # seit 1.6.7: nur, wenn nicht der Standard (zeitgewichteter Wertindex)
+                          + ([("Drawdowns", "auf dem Depotwert (mit Einzahlungen)")]
+                             if self.get("drawdown") == "worth" else []))
 
 
 class SimLevRebalancePlan(RList):
@@ -261,7 +265,8 @@ def _income_text(x: Any) -> str:
 def _harvest_text(x: Any) -> str:
     if x is None:
         return "nein"
-    return "jährlich ab %s, Verlusttopf %s" % (x["day"], "mitgenutzt" if x["loss_pot"] is True else "nicht genutzt")
+    return "jährlich ab %s, Verlusttopf %s%s" % (x["day"], "mitgenutzt" if x["loss_pot"] is True else "nicht genutzt",
+                                                ", ohne Kostenprüfung" if x.get("cost_check") is False else "")
 
 
 class SimLevIncomeRate(RList):
@@ -292,7 +297,9 @@ class SimLevHarvestRule(RList):
     def format(self) -> str:
         return _blk_print("Freibetrag nutzen (harvest_rule)",
                           [("Termin", "jährlich ab %s (MM-TT, nächster Handelstag)" % self["day"]),
-                           ("Verlusttopf", "mitgenutzt" if self["loss_pot"] is True else "nicht genutzt")])
+                           ("Verlusttopf", "mitgenutzt" if self["loss_pot"] is True else "nicht genutzt"),
+                           ("Kosten", "ohne Prüfung" if self.get("cost_check") is False
+                            else "nur ernten, wenn die Steuerersparnis Spread und Gebühren übersteigt")])
 
 
 class SimLevTaxProfile(RList):
@@ -352,13 +359,13 @@ def _blk_doc(f):
 # ── Konstruktoren ────────────────────────────────────────────────────────────
 
 @_blk_doc
-def sim_costs(*, order_fee: Any = None, dca_fee: Any = None, custody_fee: Any = None) -> SimLevSimCosts:
+def sim_costs(order_fee: Any = None, dca_fee: Any = None, *, custody_fee: Any = None) -> SimLevSimCosts:
     """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
     Args:
         order_fee: ``sim_costs``: Ordergebühr: ``None`` (keine, Standard), eine Zahl (feste Gebühr in EUR je
             Order) oder ``{"fixed": ..., "percent": ..., "min": ..., "max": ...}`` mit ``fixed``, ``min``, ``max``
             in EUR und ``percent`` in Prozent des Ordervolumens, z. B. ``{"fixed": 4.9, "percent": 0.25, "max":
-            59}``. Die Gebühr erhöht beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim
+            59}``. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): ``min`` und ``max`` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Die Gebühr erhöht beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim
             Verkauf den Erlös (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum
             Spread je Asset (``spread`` in ``asset_config``; einen Spread für die ganze Simulation gibt es nicht).
             Unbekannte Listenfelder (z. B. ``fix`` statt ``fixed``) und negative Gebühren führen zu einem Fehler;
@@ -376,7 +383,7 @@ def sim_costs(*, order_fee: Any = None, dca_fee: Any = None, custody_fee: Any = 
             Betrag in EUR je Jahr) oder ``{"fixed": ..., "percent": ..., "min": ..., "max": ...}`` mit ``percent`` in
             Prozent p. a. des Depotwerts (Geld und Bestände zum Kurs) am 31.12. Abgerechnet wird an jedem 31.12. im
             Zeitraum, im ersten (angebrochenen) Jahr anteilig nach Kalendertagen; ein angebrochenes letztes Jahr (Ende vor
-            dem 31.12.) wird am letzten Tag anteilig nach Kalendertagen abgerechnet. Gezahlt wird zuerst aus den Geldbeständen der Assets (absteigend nach Wert),
+            dem 31.12.) wird am letzten Tag anteilig nach Kalendertagen abgerechnet. Der Jahresbetrag wird wie bei ``order_fee`` begrenzt (min(max(fixed + percent / 100 · Depotwert, min), max)) und erst danach in angebrochenen Jahren nach Kalendertagen gekürzt. Gezahlt wird zuerst aus den Geldbeständen der Assets (absteigend nach Wert),
             dann durch Verkauf wie eine Steuerzahlung (mit Ordergebühr und Steuer auf den Veräußerungsgewinn; die
             Depotgebühr selbst mindert keine Steuer, § 20 Abs. 9 EStG). Sie zählt in ``fees_paid`` und mindert
             Depotwert und Rendite; ``details = True`` zeigt je Jahr die Zeilen mit dem Präfix „Depotgebühr:“.
@@ -396,8 +403,9 @@ def sim_costs(*, order_fee: Any = None, dca_fee: Any = None, custody_fee: Any = 
 
 
 @_blk_doc
-def dca_plan(value: Any = _MISSING, span: Any = _MISSING, *, days: Any = None, unit: Any = ("month", "quarter", "year"),
-             anchor: Any = ("start", "end"), start: Any = None, skip: Any = False, fill_deficits: Any = False) -> SimLevDcaPlan:
+def dca_plan(value: Any = _MISSING, span: Any = _MISSING, days: Any = None, *,
+             unit: Any = ("month", "quarter", "year"), anchor: Any = ("start", "end"), start: Any = None,
+             skip: Any = False, fill_deficits: Any = False, drawdown: Any = ("twr_index", "worth")) -> SimLevDcaPlan:
     """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
     Args:
         value: ``dca_plan``: Betrag je Sparplan-Termin in EUR; Pflicht, eine einzelne endliche Zahl ``> 0``
@@ -432,6 +440,11 @@ def dca_plan(value: Any = _MISSING, span: Any = _MISSING, *, days: Any = None, u
             (``share``) verteilt, renormiert über die aktiven Assets — 70:30 bleibt 70:30, unabhängig von der
             Depot-Drift. ``True``: Die Rate wirkt als Mini-Rebalancing — sie füllt zuerst die Wert-Defizite zu den
             Strategie-Zielen; ein Rest wird nach Strategie-Gewichten verteilt.
+        drawdown: ``dca_plan``: Grundlage der Drawdowns (und von ``max_drawdown``, Ulcer, Calmar, Martin, Serenity)
+            mit Sparplan: ``"twr_index"`` (Standard) = zeitgewichteter Wertindex (Einzahlungen heben keinen
+            Verlust auf, die Rendite dazu ist ``ttwror``) oder ``"worth"`` = Depotwert mit Einzahlungen (die
+            Rendite dazu ist ``cagr``). Ohne Sparplan gilt immer der Depotwert. Seit 1.6.7; bis 1.6.6 hing die
+            Grundlage vom ersten Zufluss in den Daten ab.
 
     Beispiel::
 
@@ -447,23 +460,27 @@ def dca_plan(value: Any = _MISSING, span: Any = _MISSING, *, days: Any = None, u
     who = "dca_plan"
     value = None if isinstance(value, _Missing) else chk_scalar(value)   # Länge 1 wie Einzelwert
     span = None if isinstance(span, _Missing) else chk_scalar(span)
-    unit, anchor, start, skip, fill_deficits = (chk_scalar(v) for v in (unit, anchor, start, skip, fill_deficits))
+    unit, anchor, start, skip, fill_deficits, drawdown = (chk_scalar(v) for v in (unit, anchor, start, skip,
+                                                                                   fill_deficits, drawdown))
     if not _one_num(value) or value <= 0:
         _stop(chk_msg("a.m_one", who))
     days = _blk_days(who, days)
-    unit = _match_arg(unit, ("month", "quarter", "year"), "unit")
-    anchor = _match_arg(anchor, ("start", "end"), "anchor")
+    unit = _match_arg(unit, ("month", "quarter", "year"), "unit", fn="dca_plan")
+    anchor = _match_arg(anchor, ("start", "end"), "anchor", fn="dca_plan")
     # seit 1.6.4 Obergrenze; eine Meldung (ganz_bis) statt zweier Formen
     chk_int1(span, who, "span", lo=1, hi=_blk_span_max(unit))
     _blk_start(who, start)
     _blk_lgl(who, skip, "skip")
     _blk_lgl(who, fill_deficits, "fill_deficits")
+    # seit 1.6.7: Grundlage der Drawdowns; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+    drawdown = _match_arg(drawdown, ("twr_index", "worth"), "drawdown", fn="dca_plan")
     return _mk(SimLevDcaPlan, [("value", value), ("span", span), ("days", days), ("unit", unit), ("anchor", anchor),
-                               ("start", start), ("skip", bool(skip)), ("fill_deficits", bool(fill_deficits))])
+                               ("start", start), ("skip", bool(skip)), ("fill_deficits", bool(fill_deficits))]
+               + ([("drawdown", drawdown)] if drawdown != "twr_index" else []))
 
 
 @_blk_doc
-def rebalance_plan(*, span: Any = None, days: Any = None, unit: Any = ("month", "quarter", "year"),
+def rebalance_plan(span: Any = None, days: Any = None, *, unit: Any = ("month", "quarter", "year"),
                    anchor: Any = ("start", "end"), start: Any = None, skip: Any = False, thresh: Any = None,
                    thresh_type: Any = ("absolute", "relative"), event_col: Any = None,
                    event_mode: Any = _Default(("additional", "replace")), event_weight: Any = None) -> SimLevRebalancePlan:
@@ -512,8 +529,9 @@ def rebalance_plan(*, span: Any = None, days: Any = None, unit: Any = ("month", 
             35--45 % sein). ``"relative"``: Prozent des Zielgewichts (25 = Ziel 40 % darf 30--50 % sein).
         event_col: Character oder ``None``. Name einer logischen Spalte in ``data``, die ereignisbasiertes
             Rebalancing auslöst (siehe ``rebalance_trigger``); fehlt die Spalte, bricht ``simulation()`` mit
-            Fehler ab. Kein Rebalancing am ersten Tag und (mit ``liquidate``) am Liquidationstag. Standard:
-            ``None``.
+            Fehler ab. Kein Rebalancing am ersten Tag und (mit ``liquidate``) am Liquidationstag.
+            Auslöser und Gewichte am Tag t wirken zum Kurs von t; Spalten, die den Schlusskurs von t enthalten,
+            vorher um einen Tag verschieben. Standard: ``None``.
         event_mode: ``"additional"`` (Standard: zusätzlich zu den Terminen) oder ``"replace"`` (nur an
             Ereignistagen, die Termine entfallen; siehe ``skip``). Ohne ``event_col`` wirkungslos (Warnung, wenn
             angegeben).
@@ -544,8 +562,8 @@ def rebalance_plan(*, span: Any = None, days: Any = None, unit: Any = ("month", 
     if not isinstance(event_mode, _Default):
         event_mode = chk_scalar(event_mode)
     days = _blk_days(who, days)
-    unit = _match_arg(unit, ("month", "quarter", "year"), "unit")
-    anchor = _match_arg(anchor, ("start", "end"), "anchor")
+    unit = _match_arg(unit, ("month", "quarter", "year"), "unit", fn="rebalance_plan")
+    anchor = _match_arg(anchor, ("start", "end"), "anchor", fn="rebalance_plan")
     # seit 1.6.4 (mildere Regel): None oder eine einzelne endliche Zahl >= 1 bis
     # zur Obergrenze; gebrochene Werte wie 1.5 laufen weiter wie bisher
     # seit 1.6.4 ganze Zahl bis zur Obergrenze; eine Meldung (ganz_bis)
@@ -554,10 +572,10 @@ def rebalance_plan(*, span: Any = None, days: Any = None, unit: Any = ("month", 
     _blk_lgl(who, skip, "skip")
     _blk_num(who, thresh, "thresh", "NULL oder eine einzelne endliche Zahl >= 0 in Prozent (z. B. 5)", null_ok=True)
     _blk_frac_warn(who, thresh, "thresh", hi=0.2)
-    thresh_type = _match_arg(thresh_type, ("absolute", "relative"), "thresh_type")
+    thresh_type = _match_arg(thresh_type, ("absolute", "relative"), "thresh_type", fn="rebalance_plan")
     if event_col is None and not isinstance(event_mode, _Default):
         _warn(chk_msg("a.m_rebalance_plan"))
-    event_mode = _match_arg(_unwrap(event_mode), ("additional", "replace"), "event_mode")
+    event_mode = _match_arg(_unwrap(event_mode), ("additional", "replace"), "event_mode", fn="rebalance_plan")
     if event_col is not None and not (isinstance(event_col, str) and event_col != ""):
         _stop(chk_msg("a.m_rebalance_plan_2"))
     if event_col is None and event_weight is not None:
@@ -615,7 +633,7 @@ def split_rule(thresh: Any = _MISSING) -> SimLevSplitRule:
 
 
 @_blk_doc
-def income_rate(marginal_rate: Any = _MISSING, *, soli_rate: Any = 0) -> SimLevIncomeRate:
+def income_rate(marginal_rate: Any = _MISSING, soli_rate: Any = 0) -> SimLevIncomeRate:
     """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
     Args:
         marginal_rate: ``income_rate``: Persönlicher Grenzsteuersatz **in Prozent** (z. B. ``42``), zulässig 0 bis
@@ -644,7 +662,7 @@ def income_rate(marginal_rate: Any = _MISSING, *, soli_rate: Any = 0) -> SimLevI
 
 
 @_blk_doc
-def income_tariff(taxable_income: Any = _MISSING, *, tariff: Any = None) -> SimLevIncomeTariff:
+def income_tariff(taxable_income: Any = _MISSING, tariff: Any = None) -> SimLevIncomeTariff:
     """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
     Args:
         taxable_income: ``income_tariff``: Zu versteuerndes Einkommen (zvE) in EUR je Kalenderjahr **ohne** die
@@ -679,29 +697,42 @@ def income_tariff(taxable_income: Any = _MISSING, *, tariff: Any = None) -> SimL
 
 
 @_blk_doc
-def harvest_rule(*, day: Any = "12-15", loss_pot: Any = True) -> SimLevHarvestRule:
+def harvest_rule(day: Any = "12-15", loss_pot: Any = True, cost_check: Any = True) -> SimLevHarvestRule:
     """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
     Args:
         day: ``harvest_rule``: Termin als ``"MM-TT"`` (Standard ``"12-15"``); genutzt wird der erste Handelstag ab
             diesem Datum, vor dem 31.12. (sonst Fehler). Nur Ziffern 0--9; seit 1.6.4 Monat 01 bis 12 und Tag 01 bis 31.
-        loss_pot: ``harvest_rule``: Auch den Verlusttopf durch realisierte Gewinne nutzen? Standard ``True``.
+            Seit 1.6.7 je Anlage ihr erster eigener Handelstag ab dem Termin; handelt sie bis zum 30.12. nicht mehr,
+            erntet sie an ihrem letzten Handelstag vor dem Termin (Hinweis; bis 1.6.6 entfiel die Ernte des Jahres).
+        loss_pot: ``harvest_rule``: Auch den Verlusttopf durch realisierte Gewinne nutzen? Standard True:
+            realisierte Gewinne gehen zuerst gegen den Verlusttopf (§ 20 Abs. 6 EStG), die Ernte reicht bis
+            Verlusttopf plus freier Pauschbetrag; seit 1.6.7 nur, wenn sie dabei Pauschbetrag nutzt (den Topf allein
+            zu verbrauchen spart keine Steuer, er verfällt nicht). False: mit Verlusttopf keine Ernte (der
+            Pauschbetrag bliebe ungenutzt).
+        cost_check: ``harvest_rule``: Nur ernten, wenn die Steuerersparnis (Steuersatz mal genutzter Sparer-
+            Pauschbetrag) den Wertverlust durch Verkauf und Rückkauf (Spread und Ordergebühren beider Seiten, zum
+            Kurs des Tages) übersteigt? Standard True (seit 1.6.7); False erntet wie bis 1.6.6 auch, wenn die Kosten
+            höher sind.
 
     Beispiel::
 
         import simlev
         print(simlev.tax_profile(harvest=simlev.harvest_rule(day="12-15")))
     """
-    day, loss_pot = chk_scalar(day), chk_scalar(loss_pot)
+    day, loss_pot, cost_check = chk_scalar(day), chk_scalar(loss_pot), chk_scalar(cost_check)
     # wie R: nur ASCII-Ziffern, kein Zeilenende (seit 1.6.4)
     # seit 1.6.4 Monat 01-12 und Tag 01-31
     if not isinstance(day, str) or not re.fullmatch(r"(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])", day) or day >= "12-31":
         _stop(chk_msg("a.m_harvest_rule"))   # seit 1.6.4 mit den Bereichen (F8)
     _blk_lgl("harvest_rule", loss_pot, "loss_pot")
-    return _mk(SimLevHarvestRule, [("day", day), ("loss_pot", bool(loss_pot))])
+    _blk_lgl("harvest_rule", cost_check, "cost_check")
+    # seit 1.6.7: Prüfung der Kosten; Feld nur, wenn nicht der Standard (sonst derselbe Baustein wie bis 1.6.6)
+    return _mk(SimLevHarvestRule, [("day", day), ("loss_pot", bool(loss_pot))]
+               + ([] if cost_check is True else [("cost_check", False)]))
 
 
 @_blk_doc
-def tax_profile(*, rate: Any = _Dflt(26.375), church_tax: Any = 0, sparer_pauschbetrag: Any = 1000,
+def tax_profile(rate: Any = _Dflt(26.375), *, church_tax: Any = 0, sparer_pauschbetrag: Any = 1000,
                 private_sale_threshold: Any = 1000, base_rate: Any = None, guenstigerpruefung: Any = False,
                 income: Any = None, harvest: Any = None) -> SimLevTaxProfile:
     """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
@@ -709,7 +740,9 @@ def tax_profile(*, rate: Any = _Dflt(26.375), church_tax: Any = 0, sparer_pausch
         rate: ``tax_profile``: Kapitalertragsteuersatz inkl. Solidaritätszuschlag **in Prozent** (z. B. ``26.375``
             = 25 % KapESt + 5,5 % Soli), zulässig 0 bis 100. Werte zwischen 0 und 1 (vermutlich ein Anteil) werden
             mit Warnung als Prozent gelesen. Gilt nur ohne Kirchensteuer: ``rate`` zusammen mit ``church_tax > 0``
-            ergibt einen Fehler. Standard: ``26.375``.
+            ergibt einen Fehler, seit 1.6.7 auch, wenn eine Studie ``church_tax`` über den Pfad
+            ``"tax.church_tax"`` zu einem Profil mit eigenem Satz setzt (bis 1.6.6 wurde der eigene Satz dann still
+            durch den Satz nach § 32d Abs. 1 EStG ersetzt). Standard: ``26.375``.
         church_tax: ``tax_profile``: Kirchensteuersatz in Prozent (``8`` oder ``9``; Standard ``0``). Setzt den
             Abgeltungsteuersatz nach § 32d Abs. 1 EStG (25 % / (1 + 0,25 k) zuzüglich Solidaritätszuschlag und
             Kirchensteuer), z. B. 27,99 % bei 9 %. Auf die Einkommensteuer (§ 23-Steuer mit ``income_rate()``,
@@ -732,7 +765,10 @@ def tax_profile(*, rate: Any = _Dflt(26.375), church_tax: Any = 0, sparer_pausch
             einer Spalte in ``data`` mit täglichen Basiszinswerten in Prozent (wie ``risk_free``; seit 1.6.4 Zahlen ohne
             ``NA``, Jahre ohne Basiszins als 0; für ein Jahr zählt der Wert vom ersten Handelstag, § 18 Abs. 4 InvStG). Zahlen zwischen 0 und 0,05
             (vermutlich Anteil) werden mit Warnung als Prozent gelesen, für eine Spalte gilt dieselbe Schwelle für
-            den Median; fehlt die Spalte, bricht ``simulation()`` mit Fehler ab.
+            den Median; fehlt die Spalte, bricht ``simulation()`` mit Fehler ab. Seit 1.6.7 gibt ``simulation()`` mit
+            ``None`` und mindestens einem Investmentfonds einen Hinweis aus: ohne Basiszins fehlt die
+            Vorabpauschale, bis zum Verkauf erscheinen Depotwert zu hoch und Steuern zu niedrig (ein Basiszins gilt
+            nicht für alle Jahre).
         guenstigerpruefung: ``tax_profile``: Günstigerprüfung nach § 32d Abs. 6 EStG anwenden? Mit
             ``income_rate()`` wird statt ``rate`` der persönliche Satz (mit Soli und Kirchensteuer) verwendet,
             wenn die Belastung einschließlich Zuschlagsteuern niedriger ist; ohne Grenzsteuersatz warnt
@@ -747,6 +783,11 @@ def tax_profile(*, rate: Any = _Dflt(26.375), church_tax: Any = 0, sparer_pausch
             § 20-Produkten Gewinne bis zum noch freien Sparer-Pauschbetrag (und mit ``loss_pot`` bis zur Höhe des
             Verlusttopfs) realisiert und sofort wieder angelegt („Freibetrag ausschöpfen“); Spread und Gebühren
             fallen für Verkauf und Kauf an.
+            Seit 1.6.7 zählen die übrigen Verkäufe des Tages mit (Tages-Batch): reicht der freie Betrag nicht für
+            alle Anlagen, erhält jede den Anteil ihres erntbaren Gewinns (bis 1.6.6 die zuerst genannte alles);
+            geerntet wird nur, wenn dabei Sparer-Pauschbetrag genutzt wird, mit ``cost_check`` nur, wenn die
+            Steuerersparnis Spread und Gebühren übersteigt, und nicht am Tag der Liquidation (alle Gewinne werden
+            dort ohnehin realisiert).
 
     Beispiel::
 
@@ -796,7 +837,7 @@ def tax_profile(*, rate: Any = _Dflt(26.375), church_tax: Any = 0, sparer_pausch
 
 
 @_blk_doc
-def funds_costs(*, fee: Any = 0.95, performance_fee: Any = 5) -> SimLevFundsCosts:
+def funds_costs(fee: Any = 0.95, performance_fee: Any = 5) -> SimLevFundsCosts:
     """Baustein für simulation (gemeinsamer Text in ``_BLK_DOC_KOPF`` und ``_BLK_DOC_SCHLUSS``).
     Args:
         fee: ``funds_costs``: Jährliche Verwaltungsgebühr (Fondskostenquote) **in Prozent** (z. B. ``0.95``), im
@@ -841,7 +882,8 @@ def _sim_from_blocks(costs, dca, rebalance, splits, tax) -> dict:
     if dca is not None:
         a.update(dca_mode=True, dca_value=dca["value"], dca_span=dca["span"], dca_days=dca["days"],
                  dca_unit=dca["unit"], dca_anchor=dca["anchor"], dca_start=dca["start"], dca_skip=dca["skip"],
-                 balance_dca=dca["fill_deficits"])
+                 balance_dca=dca["fill_deficits"], dca_drawdown=dca.get("drawdown") or "twr_index",
+                 dca_extra=dca.get("extra") or 0)   # extra: intern (planning_lumpsum_vs_dca, seit 1.6.7)
     if rebalance is not None:
         events_only = rebalance["event_col"] is not None and rebalance["event_mode"] == "replace"
         a.update(balance_mode=not (events_only and rebalance["skip"] is True), balance_span=rebalance["span"],
@@ -866,7 +908,8 @@ def _sim_from_blocks(costs, dca, rebalance, splits, tax) -> dict:
         elif isinstance(inc, SimLevIncomeTariff):
             a.update(taxable_income=inc["taxable_income"], tax_tariff=inc["tariff"])
         if tax["harvest"] is not None:
-            a.update(harvest_mode=True, harvest_day=tax["harvest"]["day"], harvest_loss_pot=tax["harvest"]["loss_pot"])
+            a.update(harvest_mode=True, harvest_day=tax["harvest"]["day"], harvest_loss_pot=tax["harvest"]["loss_pot"],
+                     harvest_cost_check=tax["harvest"].get("cost_check") is not False)
     return a
 
 
@@ -876,12 +919,12 @@ def _sim_from_blocks(costs, dca, rebalance, splits, tax) -> dict:
 # („dca.value“, „rebalance.thresh“, „tax.income.marginal_rate“). Alte flache Namen ergeben einen Fehler.
 
 _SIM_TOP = ("start_value", "costs", "dca", "rebalance", "splits", "tax", "risk_free", "fractions",
-            "liquidate", "details")
+            "liquidate", "details", "cash_rate")
 _SIM_BLOCKS = {"costs": "sim_costs", "dca": "dca_plan", "rebalance": "rebalance_plan", "splits": "split_rule",
                "tax": "tax_profile"}
 _SIM_BLOCK_PARAMS = {
     "sim_costs": ("order_fee", "dca_fee", "custody_fee"),
-    "dca_plan": ("value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits"),
+    "dca_plan": ("value", "span", "days", "unit", "anchor", "start", "skip", "fill_deficits", "drawdown"),
     "rebalance_plan": ("span", "days", "unit", "anchor", "start", "skip", "thresh", "thresh_type", "event_col",
                        "event_mode", "event_weight"),
     "split_rule": ("thresh",),
@@ -889,7 +932,7 @@ _SIM_BLOCK_PARAMS = {
                     "guenstigerpruefung", "income", "harvest"),
     "income_rate": ("marginal_rate", "soli_rate"),
     "income_tariff": ("taxable_income", "tariff"),
-    "harvest_rule": ("day", "loss_pot")}
+    "harvest_rule": ("day", "loss_pot", "cost_check")}
 _SIM_SUB = {"income": ("income_rate", "income_tariff"), "harvest": ("harvest_rule",)}
 _SIM_CLASS_CTOR = {"SimLevIncomeRate": "income_rate", "SimLevIncomeTariff": "income_tariff",
                    "SimLevHarvestRule": "harvest_rule"}
@@ -999,6 +1042,11 @@ def _sim_build(ctor: str, f: dict, set_: list):
     if ctor == "tax_profile" and "rate" not in set_:
         ct = f.get("church_tax")
         if ct is not None and _is_num(ct) and not math.isnan(_to_float(ct)) and ct > 0:
+            # seit 1.6.7: ein gespeicherter eigener Satz ist wie im direkten Aufruf ein Fehler (bis 1.6.6 still
+            # ersetzt); nur der Standardsatz entfällt
+            r = f.get("rate")
+            if r is not None and float(r) != float(inspect.signature(tax_profile).parameters["rate"].default):
+                _stop(chk_msg("a.m_tax_profile_2"))
             f.pop("rate", None)
     if ctor == "rebalance_plan" and "event_mode" not in set_ and f.get("event_col") is None:
         f.pop("event_mode", None)

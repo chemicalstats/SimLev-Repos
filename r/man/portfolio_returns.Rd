@@ -9,7 +9,7 @@ portfolio_returns(data, candidates, frequency = c("year", "quarter", "month"))
 \arguments{
 \item{data}{data.frame mit Spalte \code{date} und allen in
 \code{candidates} genannten Kursspalten (Niveaus).
-Die Spalte \code{date} muss aufsteigend sortiert sein und darf kein NA enthalten.}
+Die Spalte \code{date} darf kein NA enthalten; unsortierte Zeilen werden (seit 1.7.0) mit Hinweis aufsteigend sortiert.}
 
 \item{candidates}{Liste von benannten Gewichtsvektoren (Namen =
 Kursspalten; je Kandidat auf Summe 1 normiert), z. B. aus

@@ -20,7 +20,7 @@ Wie \code{\link{indicator_ma}}: Vektor gleicher Länge bzw. Tabelle mit \code{da
 Attribut \code{filled}.
 }
 \details{
-Fassung von 2002 (Formelblatt D2): \eqn{CG_t = -\sum_{i=0}^{n-1} (i + 1) C_{t-i} / \sum_{i=0}^{n-1} C_{t-i}} (bei
+Fassung von 2002: \eqn{CG_t = -\sum_{i=0}^{n-1} (i + 1) C_{t-i} / \sum_{i=0}^{n-1} C_{t-i}} (bei
 konstantem Kurs \eqn{-(n + 1)/2}). Ist der Nenner 0, bleibt der Vorwert stehen (Ehlers), ohne Vorwert \code{NA}. Die
 Fassung von 2004 (Cybernetic Analysis) addiert \eqn{(n + 1)/2}; die Signallinie ist \eqn{CG_{t-1}}. \code{NA} vorn
 \eqn{n - 1}.
@@ -29,7 +29,7 @@ Fassung von 2004 (Cybernetic Analysis) addiert \eqn{(n + 1)/2}; die Signallinie 
 % indikatoren.tsv: Beginn indicator_cog
 \tabular{lll}{
   \strong{Methode} \tab \strong{n} \tab \strong{Quelle} \cr
-  "cog" \tab 10 (Erfinder) \tab Ehlers 2002 (Formelblatt §1.16, D2) \cr
+  "cog" \tab 10 (Erfinder) \tab Ehlers 2002 \cr
 }
 Bereiche: n: ganze Zahl ≥ 1.
 % indikatoren.tsv: Ende indicator_cog

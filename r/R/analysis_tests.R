@@ -22,10 +22,13 @@
   s <- .da_series(x, "x")
   if (!is.null(inflation)) s <- .da_deflate(s, inflation)
   if (frequency == "day") { keep <- c(TRUE, !s$filled[-1]); d <- s$date[keep]; v <- s$value[keep] }
-  else { key <- if (frequency == "week") format(s$date, "%G-%V") else format(s$date, "%Y-%m")
-         e <- which(c(key[-1] != key[-length(key)], TRUE)); d <- s$date[e]; v <- s$value[e] }
-  list(r = v[-1] / v[-length(v)] - 1, date = d[-1], lvl = v, ldate = d)
+  else { e <- .period_last(s$date, frequency); d <- s$date[e]; v <- s$value[e] }   # seit 1.6.7 im Kern
+  list(r = .da_rv(9, v, NULL, max(length(v) - 1L, 0L)), date = d[-1], lvl = v, ldate = d)   # Quotient - 1 (op 59 Art 9)
 }
+
+# uebrige Rechnungen von analysis_tests und optimize im Kern (seit 1.6.7, research_vec op 60; Arten in
+# core/research_core_impl.h)
+.oa_rv <- function(art, x, par, nout) .research_vec(60L, as.double(x), c(art, par), nout)
 
 #' Signal-Analyse: Vorwaertsrenditen je Signalbereich
 #'
@@ -57,7 +60,15 @@
 #'   bis \code{nrow(data) - 1}, Standard 21), z. B. 21 Handelstage oder 30
 #'   Kalendertage.
 #' @param step Abstand der Stichtage in Zeilen. \code{NULL} (Standard) =
-#'   \code{horizon}, die Vorwaertsrenditen ueberlappen dann nicht.
+#'   \code{horizon}, die Vorwaertsrenditen ueberlappen dann nicht. Bei
+#'   \code{step < horizon} ueberlappen sie: t-Werte, Standardfehler
+#'   (\code{se}) und der Spread-Test rechnen dann seit 1.7.0 mit
+#'   Hansen-Hodrick-Gewichten (alle Kreuzprodukte von Stichtagen im Abstand
+#'   bis \code{ceiling(horizon / step) - 1} mit Gewicht 1; ist eine Varianz
+#'   nicht positiv, mit Bartlett-Gewichten nach Newey-West) und p aus der
+#'   Normalverteilung. Bis 1.6.6 immer Bartlett-Gewichte, die die Streuung
+#'   ueberlappender Renditen unterschaetzen (Fehlalarm in 12 bis 16 statt
+#'   5 \% der Laeufe).
 #' @param bins Anzahl Bereiche nach Quantilen des Signals (ganze Zahl >= 2,
 #'   Standard 5). Gleiche Quantilsgrenzen werden zusammengefasst (dann
 #'   weniger Bereiche). Hat das Signal hoechstens \code{bins} verschiedene
@@ -83,18 +94,26 @@
 #'       (Intervall als Text), \code{from}, \code{to} (kleinster und groesster
 #'       Signalwert im Bereich), \code{n}, \code{mean}, \code{median}
 #'       (Vorwaertsrendite als Anteil), \code{win_rate} (Anteil positiver
-#'       Renditen), \code{sd}, \code{t} (\code{mean / (sd / sqrt(n))}) und
+#'       Renditen), \code{sd}, \code{t} (\code{mean / (sd / sqrt(n))}, bei
+#'       \code{step < horizon} \code{mean / se}),
 #'       \code{annualized} (\eqn{(1 + mean)^{ppy / horizon} - 1}, Anteil p. a.;
 #'       \code{ppy} = Zeilen je Jahr, geschaetzt als
-#'       \code{(nrow(data) - 1)} / Zeitspanne in Jahren zu 365.25 Tagen).}
+#'       \code{(nrow(data) - 1)} / Zeitspanne in Jahren zu 365.25 Tagen) und
+#'       seit 1.7.0 \code{se} (Standardfehler des Mittels zum Verfahren von
+#'       \code{t}; Fehlerbalken von \code{plot()}).}
 #'     \item{\code{overall}}{benannter Vektor \code{n}, \code{mean},
 #'       \code{median}, \code{win_rate}, \code{sd}, \code{t} ueber alle
 #'       Stichtage.}
 #'     \item{\code{spread}}{benannter Vektor \code{difference} (Mittel
 #'       oberster minus unterster Bereich, Anteil), \code{t} und \code{p}
-#'       (Welch-t-Test mit Freiheitsgraden nach Welch-Satterthwaite; \code{NA},
-#'       wenn einer der beiden Bereiche hoechstens 2 Werte hat oder beide konstant
-#'       sind).}
+#'       (bei \code{step >= horizon} Welch-t-Test mit Freiheitsgraden nach
+#'       Welch-Satterthwaite, bei \code{step < horizon} t mit
+#'       Hansen-Hodrick-Varianz der Differenz und p aus der Normalverteilung,
+#'       siehe \code{step}; \code{NA}, wenn einer der beiden Bereiche
+#'       hoechstens 2 Werte hat oder beide konstant sind).}
+#'     \item{\code{test}}{gerechnetes Verfahren des Spread-Tests (seit 1.7.0):
+#'       \code{"welch"}, \code{"hansen_hodrick"}, \code{"newey_west"}
+#'       (Rueckfall) oder \code{"keiner"}; \code{print()} nennt es.}
 #'     \item{\code{splits}}{Matrix Bereiche x Zeitabschnitte mit der
 #'       mittleren Vorwaertsrendite (Anteil), Spaltennamen "Jahr-Jahr";
 #'       \code{NULL} bei \code{splits = 1}.}
@@ -106,7 +125,10 @@
 #'       (\eqn{R^2 = 1 - RSS/TSS}); \code{NULL} ohne Polynom-Glaettung.
 #'       \code{model} ist eine Liste mit \code{coefficients} (Basis 1, z, z^2, ...
 #'       mit z = (signal - Mittel) / Standardabweichung), \code{fitted}
-#'       (angepasste Werte), \code{degree} und \code{basis} (\code{center},
+#'       (angepasste Werte), \code{degree} (seit 1.7.0 der tatsaechliche Grad:
+#'       fallen Terme wegen linearer Abhaengigkeit aus, kommt eine Warnung, und
+#'       \code{degree} und \code{r_squared} gehoeren zum kleineren Modell) und
+#'       \code{basis} (\code{center},
 #'       \code{scale}); bis 0.10.0 war es ein \code{lm}-Objekt mit
 #'       orthogonalen Polynomen (angepasste Werte und \eqn{R^2} sind gleich).}
 #'     \item{\code{data}}{data.frame der Stichtage mit \code{date},
@@ -130,6 +152,9 @@
 #' sa
 #' sa$bins[, c("bin", "n", "mean", "annualized")]
 #' plot(sa)
+#' @section Reihen ohne Schwankung (seit 1.7.0):
+#'   Eine Zielreihe ohne Schwankung (Standardabweichung der Renditen hoechstens 1e-10 je Periode, z. B. konstanter
+#'   Kurs oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 #' @export
 signal_analysis <- function(data, signal, target, horizon = 21L, step = NULL, bins = 5L, breaks = NULL,
                             signal2 = NULL, bins2 = 3L, splits = 1L, degree = 2L) {
@@ -161,11 +186,12 @@ signal_analysis <- function(data, signal, target, horizon = 21L, step = NULL, bi
   o <- order(d); o <- o[!is.na(d[o])]; dup <- duplicated(d[o], fromLast = TRUE)
   if (any(dup)) message(sprintf("Hinweis: signal_analysis: %d doppelte Daten; der letzte Wert je Datum wird verwendet.", sum(dup)))
   o <- o[!dup]; d <- d[o]; sig <- sig[o]; px <- px[o]; if (!is.null(s2all)) s2all <- s2all[o]; n <- length(o)
+  .flach_stop("signal_analysis", px, target, kurse = TRUE)   # seit 1.6.7: Zielreihe ohne Schwankung -> Abbruch
   # seit 1.6.6: nur Handelstage der Zielreihe (Kern trading_mask, Modus "auto": Attribut filled,
   # sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag) mit Kurs; horizon und step zaehlen Handelstage, ppy aus den Handelstagen (bis 1.6.5 Zeilen)
   if (!is.null(fl)) fl <- fl[o]
   if (n) {
-    td <- .Call(C_ind_mask, px, fl, as.numeric(d), .IND_MASK[["auto"]])$mask & !is.na(px)
+    td <- .Call(C_ind_mask, px, fl, as.numeric(d), .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
     d <- d[td]; sig <- sig[td]; px <- px[td]; if (!is.null(s2all)) s2all <- s2all[td]; n <- length(d)
   }
   px <- .fill_na(px, "locf", keep_leading = TRUE)
@@ -184,8 +210,8 @@ signal_analysis <- function(data, signal, target, horizon = 21L, step = NULL, bi
   if (!is.null(breaks) && (!is.numeric(breaks) || length(breaks) < 3L || anyNA(breaks) || is.unsorted(breaks, strictly = TRUE)))
     stop(chk_msg("b2b.m_int1_3"))
   if (is.null(breaks) && (length(bins) != 1L || is.na(bins) || bins < 2)) stop(chk_msg("b2b.m_int1_2"))
-  t0 <- seq(1L, n - horizon, by = step)
-  fwd <- px[t0 + horizon] / px[t0] - 1
+  fw <- .Call(C_sl_ana_forward, as.double(px), horizon, step)   # seit 1.6.7 im Kern (core/slc_ana.cpp)
+  t0 <- fw$t0; fwd <- fw$fwd
   s2 <- if (!is.null(s2all)) s2all[t0] else NULL
   df <- data.frame(date = d[t0], signal = sig[t0], forward = fwd)
   if (!is.null(s2)) df$signal2 <- s2
@@ -193,65 +219,59 @@ signal_analysis <- function(data, signal, target, horizon = 21L, step = NULL, bi
   if (nrow(df) < 20) stop(chk_msg("m.int1_2", nrow(df)))
   if (length(unique(df$signal)) < 2L)
     stop(chk_msg("b2b.m_int1_4"))
-  ppy <- (n - 1) / (as.numeric(d[n] - d[1]) / 365.25)
-  ann <- function(m) .pow1m(m, ppy / horizon)
+  # seit 1.6.7 im Kern (research_vec op 60 Art 1): Grenzen (wenige Werte, z. B. 0/1: ein Bereich je Wert, sonst
+  # Quantile; erste -Inf, letzte Inf) und Bereiche wie cut(include.lowest = TRUE, right = FALSE); Beschriftungen wie cut
   cutb <- function(v, k, br) {
-    u <- sort(unique(v))
-    br <- br %||% (if (length(u) <= k) c(-Inf, u[-1], Inf)       # wenige Werte (z. B. 0/1): ein Bereich je Wert
-                   else unique(stats::quantile(v, seq(0, 1, length.out = k + 1), names = FALSE)))
-    br[1] <- -Inf; br[length(br)] <- Inf
-    cut(v, br, include.lowest = TRUE, right = FALSE)
+    n <- length(v); nb <- length(br)
+    o <- .oa_rv(1, c(v, br), c(n, k, nb), 3 + 2 * n + nb)
+    b <- o[2L + seq_len(o[2L])]
+    if (o[1L] == 1) cut(v, b, include.lowest = TRUE, right = FALSE)              # Fehler von cut wie bisher
+    factor(o[3L + n + nb + seq_len(n)], seq_len(length(b) - 1L), levels(cut(numeric(0), b, include.lowest = TRUE, right = FALSE)))
   }
   df$bin <- cutb(df$signal, bins, breaks)
-  st <- function(z) { m <- mean(z); s <- .sl_sd(z)
-    c(n = length(z), mean = m, median = stats::median(z), win_rate = mean(z > 0), sd = s, t = m / (s / sqrt(length(z)))) }
-  tab <- do.call(rbind, lapply(split(df, df$bin), function(z) if (nrow(z)) data.frame(
-    bin = as.character(z$bin[1]), from = min(z$signal), to = max(z$signal), t(st(z$forward)), annualized = ann(mean(z$forward)),
-    check.names = FALSE) else NULL))
-  rownames(tab) <- NULL
-  lv <- levels(df$bin); lo <- df$forward[df$bin == lv[1]]; hi <- df$forward[df$bin == lv[length(lv)]]
-  wt <- if (length(lo) > 2 && length(hi) > 2) .sl_welch_test(hi, lo) else NULL   # Welch-Test
-  spread <- c(difference = mean(hi) - mean(lo), t = if (!is.null(wt)) unname(wt$statistic) else NA,
-              p = if (!is.null(wt)) wt$p.value else NA)
-  ov <- st(df$forward)
-  # seit 1.6.5: bei step < horizon ueberlappen die Vorwaertsrenditen; t je Bereich, t
-  # aller Stichtage und der Spread mit Newey-West-Standardfehlern (Bartlett, Lag ceiling(horizon / step) - 1; Mittel
-  # je Bereich als Regression auf Bereichs-Dummys, Hansen & Hodrick 1980, Newey & West 1987), p-Wert des Spreads aus
-  # der Normalverteilung (bis 1.6.4 wie bei unabhaengigen Stichtagen: viel zu optimistisch)
-  if (step < horizon) {
-    L <- ceiling(horizon / step) - 1L
-    zb <- function(b) { z <- numeric(nrow(df)); i <- df$bin == b; z[i] <- df$forward[i] - mean(df$forward[i]); z }
-    for (r in seq_len(nrow(tab))) {
-      z <- zb(tab$bin[r]); tab$t[r] <- tab$mean[r] / sqrt(.sa_lrv(z, z, L) / tab$n[r]^2)
-    }
-    z0 <- df$forward - ov[["mean"]]; ov[["t"]] <- ov[["mean"]] / sqrt(.sa_lrv(z0, z0, L) / nrow(df)^2)
-    if (length(lo) > 2 && length(hi) > 2) {
-      zh <- zb(lv[length(lv)]); zl <- zb(lv[1])
-      v <- .sa_lrv(zh, zh, L) / length(hi)^2 + .sa_lrv(zl, zl, L) / length(lo)^2 -
-           2 * .sa_lrv(zh, zl, L) / (length(hi) * length(lo))
-      tt <- spread[["difference"]] / sqrt(v)
-      spread[["t"]] <- tt; spread[["p"]] <- 2 * .sl_pnorm(-abs(tt))
-    }
-  }
+  # seit 1.6.7 im Kern (sl_ana_bins, core/slc_ana.cpp): Kennzahlen je Bereich und aller Stichtage, Spread mit Welch-Test
+  # bzw. bei step < horizon Newey-West (Bartlett, Lag ceiling(horizon / step) - 1; Hansen & Hodrick 1980, Newey & West
+  # 1987, p aus der Normalverteilung), ppy aus den Handelstagen (sl_kal_ppy)
+  # seit 1.6.7 (Regel 1 des Kerns) bei step < horizon Hansen-Hodrick-Gewichte (Gewicht 1 bis zum Lag, Spread mit der
+  # Kreuzkovarianz der Bereiche), je Varianz Rueckfall auf Bartlett, wenn sie nicht positiv ist
+  lv <- levels(df$bin)
+  b <- .Call(C_sl_ana_bins, as.double(df$signal), as.double(df$forward), as.integer(df$bin), length(lv), horizon, step,
+             as.numeric(d), NA_real_, 1L)
+  for (i in seq_len(b$n_nan[1])) warning(simpleWarning("NaNs produced", quote(sqrt(.sa_lrv(z, z, L)/tab$n[r]^2))))
+  if (b$n_nan[2] > 0) warning(simpleWarning("NaNs produced", quote(sqrt(.sa_lrv(z0, z0, L)/nrow(df)^2))))
+  if (b$n_nan[3] > 0) warning(simpleWarning("NaNs produced", quote(sqrt(v))))
+  k <- b$used; bt <- b$tab
+  tab <- data.frame(bin = lv[k], from = bt[k, 1], to = bt[k, 2], n = bt[k, 3], mean = bt[k, 4], median = bt[k, 5],
+                    win_rate = bt[k, 6], sd = bt[k, 7], t = bt[k, 8], annualized = bt[k, 9], se = bt[k, 10],
+                    check.names = FALSE)                    # se seit 1.6.7
+  ov <- stats::setNames(b$overall, c("n", "mean", "median", "win_rate", "sd", "t"))
+  spread <- stats::setNames(b$spread, c("difference", "t", "p"))
+  test <- unname(.SA_TEST[as.character(b$verfahren)])            # seit 1.6.7: gerechnetes Verfahren des Spreads
   fit <- NULL
   if (degree > 0 && length(unique(df$signal)) > degree + 1) {
     m <- .sl_poly_fit(df$signal, df$forward, degree)         # kleinste Quadrate, r^2 aus den Residuen
+    # seit 1.6.7: ausfallende Terme mit Warnung und tatsaechlichem Grad (bis 1.6.6 still, degree nannte weiter d)
+    if (m$degree < degree) warning(chk_msg("c.sa_polygrad", "signal_analysis", degree, m$degree), call. = FALSE)
     fit <- list(model = m[c("coefficients", "fitted", "degree", "basis")], r_squared = m$r_squared)
   }
   spl <- NULL
   if (splits > 1) {
-    seg <- cut(seq_len(nrow(df)), splits, labels = FALSE)
-    spl <- vapply(seq_len(splits), function(k) vapply(lv, function(b) { z <- df$forward[seg == k & df$bin == b]
-      if (length(z)) mean(z) else NA_real_ }, 0), numeric(length(lv)))
-    if (!is.matrix(spl)) spl <- matrix(spl, nrow = length(lv))
+    seg <- .dep_rv(11, numeric(0), c(nrow(df), splits), nrow(df) + 1)   # seit 1.6.7 im Kern (op 58 Art 11)
+    if (seg[nrow(df) + 1] != 0) cut(seq_len(nrow(df)), splits, labels = FALSE)   # Fehler von cut wie bisher
+    seg <- seg[seq_len(nrow(df))]
+    spl <- .Call(C_sl_ana_group_mean, as.double(df$forward), as.integer(df$bin), length(lv), as.integer(seg),
+                 as.integer(splits))$mean
     dimnames(spl) <- list(lv, vapply(seq_len(splits), function(k) paste(format(range(df$date[seg == k]), "%Y"), collapse = "-"), ""))
   }
   t2 <- NULL
   if (!is.null(s2)) {
     df$bin2 <- cutb(df$signal2, bins2, NULL)
-    t2 <- list(mean = tapply(df$forward, list(df$bin, df$bin2), mean), n = table(df$bin, df$bin2))
+    lv2 <- levels(df$bin2)
+    gm <- .Call(C_sl_ana_group_mean, as.double(df$forward), as.integer(df$bin), length(lv), as.integer(df$bin2), length(lv2))
+    t2 <- list(mean = structure(gm$mean, dimnames = list(lv, lv2)),
+               n = structure(gm$n, dimnames = structure(list(lv, lv2), names = c("", "")), class = "table"))
   }
-  structure(list(bins = tab, overall = ov, spread = spread, splits = spl, table2d = t2, fit = fit,
+  structure(list(bins = tab, overall = ov, spread = spread, test = test, splits = spl, table2d = t2, fit = fit,
                  data = df, horizon = horizon, step = step, target = target,
                  signal_name = if (is.character(signal)) signal else "signal"), class = "SimLevSignalAnalysis")
 }
@@ -269,8 +289,10 @@ print.SimLevSignalAnalysis <- function(x, ...) {
                    `p. a.` = sprintf("%.1f %%", 100 * b$annualized), check.names = FALSE), row.names = FALSE)
   o <- x$overall
   cat(sprintf("\nAlle Stichtage: Mittel %.2f %%, Trefferquote %.0f %%\n", 100 * o["mean"], 100 * o["win_rate"]))
-  cat(sprintf("Oberster minus unterster Bereich: %+.2f %% (Welch-t %.2f, p = %.3f)\n", 100 * x$spread["difference"],
-              x$spread["t"], x$spread["p"]))
+  # seit 1.6.7 mit dem Namen des gerechneten Tests (bis 1.6.6 immer "Welch-t")
+  lab <- if (is.null(x$test)) "Welch-t" else .SA_TEST_TEXT[[x$test]]
+  cat(sprintf("Oberster minus unterster Bereich: %+.2f %% (%s %.2f, p = %.3f)\n", 100 * x$spread["difference"],
+              lab, x$spread["t"], x$spread["p"]))
   if (!is.null(x$fit)) cat(sprintf("Polynom-Gl\u00e4ttung: R^2 = %.3f\n", x$fit$r_squared))
   if (!is.null(x$splits)) { cat("\nMittelwerte je Zeitabschnitt (Stabilit\u00e4t)\n"); print(round(100 * x$splits, 2)) }
   if (!is.null(x$table2d)) { cat("\nMittelwerte je Bereich beider Signale\n"); print(round(100 * x$table2d$mean, 2)) }
@@ -282,7 +304,8 @@ print.SimLevSignalAnalysis <- function(x, ...) {
 plot.SimLevSignalAnalysis <- function(x, ...) {
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   graphics::par(mfrow = c(1, 2), mar = c(4.4, 4.4, 2.6, 1), mgp = c(2.5, 0.6, 0), las = 1, cex.axis = 0.75)
-  b <- x$bins; se <- b$sd / sqrt(b$n)
+  b <- x$bins
+  se <- if (!is.null(b$se)) b$se else b$sd / sqrt(b$n)     # seit 1.6.7 Standardfehler des gerechneten Verfahrens
   yl <- range(100 * c(b$mean - 2 * se, b$mean + 2 * se, 0), finite = TRUE)   # seit 1.6.5: n = 1 ohne sd
   mids <- graphics::barplot(100 * b$mean, names.arg = seq_len(nrow(b)), col = "#2C6E9B", border = NA, ylim = yl,
                             xlab = "Signalbereich (niedrig -> hoch)", ylab = "Mittlere Vorw\u00e4rtsrendite (%)", main = "Je Signalbereich")
@@ -295,36 +318,30 @@ plot.SimLevSignalAnalysis <- function(x, ...) {
   invisible(x)
 }
 
-# Langfristige Kovarianz zweier Reihen mit Bartlett-Gewichten (seit 1.6.5):
-# sum(a * b) + sum_l (1 - l / (L + 1)) * (sum(a_t b_{t-l}) + sum(b_t a_{t-l}))
-.sa_lrv <- function(a, b, L) {
-  n <- length(a); s <- sum(a * b)
-  for (l in seq_len(L)) if (l < n) {
-    s <- s + (1 - l / (L + 1)) * (sum(a[(l + 1):n] * b[1:(n - l)]) + sum(b[(l + 1):n] * a[1:(n - l)]))
-  }
-  s
-}
+# Verfahren des Spread-Tests (Code des Kerns sl_ana_bins) und Beschriftung im Druck (seit 1.6.7)
+.SA_TEST <- c("0" = "keiner", "1" = "welch", "2" = "newey_west", "3" = "hansen_hodrick")
+.SA_TEST_TEXT <- list(keiner = "t", welch = "Welch-t", newey_west = "t nach Newey-West",
+                      hansen_hodrick = "t nach Hansen-Hodrick")
 
-# Langfristkovarianz fuer sharpe_test (seit 1.6.5): Bartlett ohne Prewhitening wie bisher
-# (.hac_cov, Newey-West); sonst Kern-Schaetzer nach Ledoit & Wolf (2008, Abschnitt 3.1) im Kern (research_vec op 8):
-# QS mit Andrews-Bandbreite bzw. Bartlett mit festem Lag, wahlweise Prewhitening (Andrews & Monahan 1992), Faktor T/(T-4)
-.st_hac <- function(Y, kernel, prewhiten) {
-  if (kernel == "bartlett" && !prewhiten) return(.hac_cov(Y))
-  k <- ncol(Y)
-  o <- .research_vec(8L, as.numeric(Y), c(nrow(Y), k, if (kernel == "qs") 2 else 1, as.numeric(prewhiten)), k * k + 2L)
-  if (o[k * k + 1L] == 1) chk_stop("b2b.st_prewhiten", "sharpe_test")
-  if (o[k * k + 1L] == 2) chk_stop("b2b.st_bandbreite", "sharpe_test")
-  matrix(o[seq_len(k * k)], k, k)
+# Langfristige Kovarianz zweier Reihen mit Bartlett-Gewichten (seit 1.6.5):
+# sum(a * b) + sum_l (1 - l / (L + 1)) * (sum(a_t b_{t-l}) + sum(b_t a_{t-l})); seit 1.6.7 im Kern (research_vec
+# op 11, sl_num_lrv in core/slc_num.h), seq_len(L) prueft L wie bisher
+.sa_lrv <- function(a, b, L) {
+  invisible(seq_len(L))
+  .research_vec(11L, c(a, b), c(length(a), L), 1L)
 }
 
 #' Newey-West-Kovarianz (Bartlett-Kern)
 #' @keywords internal
 #' @noRd
+# (seit 1.6.7 im Kern, research_vec op 12; Standard-Lag floor(4 (T/100)^(2/9)); ab trunc(lag) >= T der Abbruch wie bisher)
 .hac_cov <- function(Y, lag = NULL) {
-  Tn <- nrow(Y); lag <- lag %||% floor(4 * (Tn / 100)^(2 / 9))
-  Yc <- sweep(Y, 2, colMeans(Y)); S <- .sl_crossprod(Yc) / Tn
-  for (l in seq_len(lag)) { G <- .sl_crossprod(Yc[(l + 1):Tn, , drop = FALSE], Yc[1:(Tn - l), , drop = FALSE]) / Tn
-    S <- S + (1 - l / (lag + 1)) * (G + t(G)) }
+  Y <- .sl_dmat(Y); k <- ncol(Y)
+  if (!is.null(lag)) invisible(seq_len(lag))
+  o <- .research_vec(12L, Y, c(nrow(Y), k, lag %||% NA), k * k + 1)
+  if (o[k * k + 1L] == 1) stop(simpleError("subscript out of bounds", quote(Yc[(l + 1):Tn, , drop = FALSE])))
+  S <- matrix(o[seq_len(k * k)], k, k)
+  if (!is.null(cn <- colnames(Y))) dimnames(S) <- list(cn, cn)
   S
 }
 
@@ -415,7 +432,7 @@ plot.SimLevSignalAnalysis <- function(x, ...) {
 #' @param kernel Kern der HAC-Kovarianz (seit 1.6.5): \code{"bartlett"} (Lag
 #'   \eqn{\lfloor 4 (T/100)^{2/9} \rfloor}) oder \code{"qs"} (Quadratic Spectral mit automatischer Bandbreite
 #'   \eqn{S_T = 1.3221 (\hat\alpha(2) T)^{1/5}} nach Andrews 1991 aus AR(1)-Naeherungen je Moment).
-#'   \code{NULL} (Standard) = \code{"bartlett"} bei \code{method = "hac"} (bitgleich zu 1.6.4 ausser 142),
+#'   \code{NULL} (Standard) = \code{"bartlett"} bei \code{method = "hac"} (wie bis 1.6.4),
 #'   \code{"qs"} beim studentisierten Bootstrap (Standardfehler der Ausgangsstichprobe wie bei Ledoit & Wolf 2008).
 #' @param prewhiten Logisch (seit 1.6.5): Prewhitening mit einem VAR(1) nach Andrews & Monahan (1992).
 #'   \code{NULL} (Standard) = \code{FALSE} bei \code{method = "hac"}, \code{TRUE} beim studentisierten
@@ -454,6 +471,19 @@ plot.SimLevSignalAnalysis <- function(x, ...) {
 #'
 #'   Andrews, D. W. K. & Monahan, J. C. (1992), An improved heteroskedasticity and autocorrelation consistent
 #'   covariance matrix estimator, Econometrica 60(4), 953-966.
+#' @section Reihen ohne Schwankung (seit 1.7.0):
+#'   Eine Reihe mit Standardabweichung hoechstens 1e-10 je Periode gilt wie bei den uebrigen Sharpe-Funktionen als
+#'   ohne Schwankung; die Sharpe Ratio ist dann nicht definiert (Abbruch; bis 1.6.6 nur bei Varianz genau 0).
+#' @section Wahl des Verfahrens und entartete Faelle (seit 1.7.0):
+#'   Der Standard \code{method = "hac"} (Delta-Methode mit Newey-West) lehnt bei unruhigen Renditen
+#'   (Volatilitaetscluster, schwere Raender) die Nullhypothese gleicher Sharpe Ratios zu oft ab: in Proben mit
+#'   GARCH-t-Renditen und 120 bis 260 Perioden in 10 bis 11,5 Prozent der Laeufe bei nominal 5 Prozent. Der
+#'   studentisierte Bootstrap (\code{method = "bootstrap"}, Ledoit & Wolf 2008) lag dort bei 5,7 bis 8 Prozent; er
+#'   ist etwa zehnmal langsamer und nur mit \code{seed} wiederholbar. Fuer solche Daten empfiehlt sich der Bootstrap.
+#'   Identische Reihen und proportionale Reihen (\code{y = c * x} mit \code{c > 0}, bis auf die Rundung; relativ
+#'   hoechstens 1e-12 je Wert) haben dieselbe Sharpe Ratio; der Test ist dann entartet und liefert Differenz 0,
+#'   \code{se = 0}, \code{z = 0} und \code{p_value = 1} (proportionale Reihen mit Hinweis; bis 1.6.6 NaN, in Python
+#'   ein Abbruch).
 #' @export
 sharpe_test <- function(x, y, frequency = c("week", "day", "month"), method = c("hac", "bootstrap"),
                         B = 2000L, block = NULL, ppy = NULL, seed = NULL, studentize = TRUE, kernel = NULL,
@@ -485,63 +515,40 @@ sharpe_test <- function(x, y, frequency = c("week", "day", "month"), method = c(
     nskip <- length(setdiff(la, cl)) + length(setdiff(lb, cl))
     if (nskip > 0L) message(chk_msg("b2.st_luecke", "sharpe_test", nskip))
     va <- a$lvl[match(cl, la)]; vb <- b$lvl[match(cl, lb)]; m <- length(cl)
-    ra <- if (m > 1) va[-1] / va[-m] - 1 else numeric(0); rb <- if (m > 1) vb[-1] / vb[-m] - 1 else numeric(0)
+    ra <- .da_rv(9, va, NULL, max(m - 1L, 0L)); rb <- .da_rv(9, vb, NULL, max(m - 1L, 0L))   # seit 1.6.7 im Kern
     common <- cl[-1]
-    ppy <- ppy %||% ((length(common) - 1) / (diff(range(common)) / 365.25))
+    # seit 1.6.7: ppy aus den gemeinsamen Enddaten im Kern (sl_kal_ppy, Regel 0 = (Zahl - 1) / Spanne in Jahren); ohne
+    # gemeinsame Enddaten die Rohwarnungen von range() wie bis 1.6.6
+    if (is.null(ppy) && !length(common)) invisible(range(common))
+    day <- common
   } else {
     if (length(a$r) != length(b$r)) stop(chk_msg("m.sharpe_test", length(a$r), length(b$r)))
-    ra <- a$r; rb <- b$r; ppy <- ppy %||% switch(frequency, day = 252, week = 52, month = 12)
+    ra <- a$r; rb <- b$r; ppy <- ppy %||% switch(frequency, day = 252, week = 52, month = 12); day <- numeric(0)
   }
-  ok <- is.finite(ra) & is.finite(rb); ra <- ra[ok]; rb <- rb[ok]; Tn <- length(ra)
+  ok <- is.finite(ra) & is.finite(rb); ra <- as.double(ra[ok]); rb <- as.double(rb[ok]); Tn <- length(ra)
   if (Tn < 10) stop(chk_msg("m.sharpe_test_2", Tn))
-  for (k in c("x", "y")) if (.sl_sd(if (k == "x") ra else rb) == 0)
-    stop(chk_msg("b2b.m_sharpe_test_2", k))
-  sr <- function(r) mean(r) / .sl_sd(r)
-  d0 <- sr(ra) - sr(rb)
-  if (identical(ra, rb))                                      # identische Reihen: kein Unterschied, kein Test noetig
-    return(c(sharpe_x = sr(ra) * sqrt(ppy), sharpe_y = sr(rb) * sqrt(ppy), difference = 0, se = 0, z = 0, p_value = 1,
-             ci_low = 0, ci_high = 0, n = Tn))
-  if (method == "hac" || stud) {
-    # seit 1.6.5: Schwankung ueber die Abweichungen vom Mittel (bis 1.6.4 mean(r^2) - mean(r)^2,
-    # Stellenverlust bei ruhigen Reihen)
-    mu <- c(mean(ra), mean(rb)); g <- c(mean(ra^2), mean(rb^2))
-    vv <- c(mean((ra - mu[1])^2), mean((rb - mu[2])^2))
-    grad <- c(g[1] / vv[1]^1.5, -g[2] / vv[2]^1.5, -0.5 * mu[1] / vv[1]^1.5, 0.5 * mu[2] / vv[2]^1.5)
-    Psi <- .st_hac(cbind(ra, rb, ra^2, rb^2), kernel, prewhiten)
-    se <- sqrt(drop(t(grad) %m% Psi %m% grad) / Tn)
-    z <- d0 / se; p <- 2 * .sl_pnorm(-abs(z)); ci <- d0 + c(-1, 1) * .sl_qnorm(0.975) * se
-  }
-  if (stud) {
-    # seit 1.6.5: studentisierter zirkulaerer Block-Bootstrap nach Ledoit & Wolf (2008, Abschnitt
-    # 3.2.2, Bemerkung 3.2): d = |Delta| / s(Delta) mit dem HAC-Standardfehler oben, je Stichprobe m
-    # d*_m = |Delta*_m - Delta| / s(Delta*_m) (Gl. 8, Block-Kovarianz im Kern), p = (#{d*_m >= d} + 1) / (B + 1) (Gl. 9),
-    # Intervall Delta +- q_0.95(d*) s(Delta) (Gl. 7)
-    block <- block %||% max(2, round(Tn^(1 / 3)))
-    if (block > Tn) chk_stop("b2.st_block", "sharpe_test", Tn)
-    # seit 1.6.5: mindestens 4 Bloecke (l = floor(T / b) >= 4), sonst ist die 4x4-Block-Kovarianz singulaer
-    if (4 * block > Tn) chk_stop("pf2.st_bloecke", "sharpe_test", Tn %/% 4L, Tn)
-    S <- .sl_main_stream(seed, "sharpe_test")                                  # Hauptstrom
-    dk <- .research_vec(9L, c(ra, rb), c(Tn, block), 2L)[1]                    # Delta wie im Kern
-    ds <- vapply(seq_len(B), function(i) { k <- .sl_boot_idx_block(Tn, Tn, block, TRUE, stream = S)
-      o <- .research_vec(9L, c(ra[k], rb[k]), c(Tn, block), 2L)
-      if (is.na(o[1]) || !(o[2] > 0)) NA_real_ else abs(o[1] - dk) / o[2] }, 0)
-    if (anyNA(ds)) chk_stop("b2.st_var0", "sharpe_test", sum(is.na(ds)), B)
-    p <- (sum(ds >= abs(dk) / se) + 1) / (B + 1)
-    ci <- d0 + c(-1, 1) * stats::quantile(ds, 0.95, names = FALSE) * se
-  } else if (method == "bootstrap") {
-    block <- block %||% max(2, round(Tn^(1 / 3)))
-    if (block > Tn) chk_stop("b2.st_block", "sharpe_test", Tn)          # seit 1.6.5
-    S <- .sl_main_stream(seed, "sharpe_test")                                  # Hauptstrom
-    # seit 1.6.5: Stichproben mit Varianz 0 gezaehlt, dann klare Meldung (bis 1.6.4 Rohfehler)
-    db <- vapply(seq_len(B), function(i) { k <- .sl_boot_idx_stationary(Tn, Tn, block, stream = S)
-      if (.sl_sd(ra[k]) == 0 || .sl_sd(rb[k]) == 0) NA_real_ else sr(ra[k]) - sr(rb[k]) }, 0)
-    if (anyNA(db)) chk_stop("b2.st_var0", "sharpe_test", sum(is.na(db)), B)
-    se <- .sl_sd(db); z <- d0 / se; p <- mean(abs(db - d0) >= abs(d0))
-    ci <- stats::quantile(db, c(0.025, 0.975), names = FALSE)
-  }
-  k <- sqrt(ppy)
-  c(sharpe_x = sr(ra) * k, sharpe_y = sr(rb) * k, difference = d0 * k, se = se * k, z = z, p_value = p,
-    ci_low = ci[1] * k, ci_high = ci[2] * k, n = Tn)
+  # seit 1.6.7 im Kern (sharpe_delta, sharpe_boot in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je
+  # Wiederholung): Schwankung von x und y, Sharpe Ratios, identische Reihen, Delta-Methode mit HAC-Kovarianz (Newey-West
+  # bzw. Ledoit & Wolf 2008), Standard-block, Bootstrap (studentisiert: zirkulaerer Block-Bootstrap nach Ledoit & Wolf
+  # 2008, Abschnitt 3.2.2, p = (#{d* >= d} + 1) / (B + 1); sonst stationaer), Skalierung mit sqrt(ppy). Codes in der
+  # Reihenfolge der Pruefungen, Texte hier. Seit 1.6.7 gilt eine Reihe mit Standardabweichung <= 1e-10 je Periode als
+  # ohne Schwankung (regel 1, dieselbe Schwelle wie die uebrigen Sharpe-Funktionen; bis 1.6.6 nur Varianz genau 0).
+  # Seit 1.6.7 gelten proportionale Reihen (y = c x, c > 0) wie identische (p = 1, Hinweis; bis 1.6.6 NaN).
+  o <- .Call(C_sharpe_delta, ra, rb, as.double(day), as.double(c(ppy %||% NA, method == "bootstrap", stud,
+                                                                 if (kernel == "qs") 2 else 1, prewhiten, block %||% NA, 1, 1)))
+  if (o$code == 1L || o$code == 2L) stop(chk_msg("b2b.m_sharpe_test_2", c("x", "y")[o$code]))
+  if (o$code == 3L) chk_stop("b2b.st_prewhiten", "sharpe_test")
+  if (o$code == 4L) chk_stop("b2b.st_bandbreite", "sharpe_test")
+  if (bitwAnd(o$flags, 2L)) warning(simpleWarning("NaNs produced", quote(sqrt(drop(t(grad) %m% Psi %m% grad)/Tn))))
+  if (o$code == 5L) chk_stop("b2.st_block", "sharpe_test", Tn)
+  if (o$code == 6L) chk_stop("pf2.st_bloecke", "sharpe_test", Tn %/% 4L, Tn)
+  nm <- c("sharpe_x", "sharpe_y", "difference", "se", "z", "p_value", "ci_low", "ci_high", "n")
+  if (bitwAnd(o$flags, 4L)) message(chk_msg("k.sharpe_prop"))
+  if (o$fertig) return(stats::setNames(o$out, nm))
+  S <- .sl_main_stream(seed, "sharpe_test")                                  # Hauptstrom
+  bo <- .sl_draw(C_sharpe_boot, S, ra, rb, as.double(c(stud, o$block, B, 1, o$aux)))
+  if (bo$n_bad > 0) chk_stop("b2.st_var0", "sharpe_test", as.integer(bo$n_bad), B)
+  stats::setNames(bo$out, nm)
 }
 
 #' White Reality Check und Hansen-SPA-Test
@@ -559,7 +566,8 @@ sharpe_test <- function(x, y, frequency = c("week", "day", "month"), method = c(
 #' (Autokovarianz zum Lag \eqn{i} mit Gewicht \eqn{(1 - i/T)\rho^i +
 #' (i/T)\rho^{T-i}}, \eqn{\rho = 1 - 1/block}; Politis & Romano 1994), und gilt
 #' fuer die Statistik der Daten und alle Wiederholungen gleich (Hansen 2005;
-#' Kern wie Python arch). Bis 1.6.5 kam \eqn{\hat\omega_k} aus der
+#' Kernschaetzer wie in Python arch; arch ab 9.0 studentisiert zusaetzlich jede
+#' Wiederholung, p-Werte daher nicht gleich). Bis 1.6.5 kam \eqn{\hat\omega_k} aus der
 #' Standardabweichung derselben B Bootstrap-Mittel, aus denen auch der p-Wert
 #' gezaehlt wird; die SPA-p-Werte schwankten dadurch mit \code{seed} etwa
 #' doppelt so stark wie bei arch und aendern sich (der Reality Check nicht).
@@ -674,28 +682,21 @@ overfit_reality_check <- function(x, benchmark = NULL, B = 999L, block = NULL, f
   if (anyNA(b)) { ok <- !is.na(b); R <- R[ok, , drop = FALSE]; b <- b[ok] }
   # seit 1.6.5: mindestens drei Perioden (bei zwei ist die SPA-Schwelle log(log(2)) < 0 nicht definiert)
   if (nrow(R) < 3L) chk_stop("b2.rc_perioden", fn)
-  D <- R - b; Tn <- nrow(D); K <- ncol(D)
-  fbar <- colMeans(D)
-  block <- block %||% max(2, round(Tn^(1 / 3)))
+  Tn <- nrow(R); K <- ncol(R)
   S <- .sl_main_stream(seed, "overfit_reality_check")                                    # Hauptstrom
-  # colMeans(D[idx, , drop = FALSE]) ohne die Zeilenkopie (seit 1.6.3 Kern sl_r_colsums_idx, gleiche Summanden in
-  # gleicher Folge wie colMeans; D ist eine double-Matrix (R - b); Ergebnis ohne Namen, die matrix() unten verwirft)
-  Fb <- vapply(seq_len(B), function(i) .Call(C_sl_r_colsums_idx, D, .sl_boot_idx_stationary(Tn, Tn, block, stream = S),
-                                             FALSE, TRUE), numeric(K))
-  Fb <- matrix(Fb, nrow = B, ncol = K, byrow = TRUE)          # B x K, auch bei einem Kandidaten (vapply liefert dann einen Vektor)
-  # seit 1.6.6: Streuung fest aus den Daten, Kernschaetzer passend zum stationaeren
-  # Bootstrap (wie Python arch; Kern research_vec op 10); bis 1.6.5 Standardabweichung derselben B Bootstrap-Mittel
-  om <- pmax(sqrt(.research_vec(10L, as.numeric(D), c(Tn, K, block), K) / Tn), 1e-12) * sqrt(Tn)
-  V <- max(sqrt(Tn) * fbar)
-  # Zeilenmaxima seit 1.6.4 ueber pmax statt apply je Zeile; die Maxima gehen nur in Vergleiche ein (NA wie NaN)
-  Vb <- do.call(pmax, unname(as.data.frame(sqrt(Tn) * sweep(Fb, 2, fbar))))
-  p_rc <- mean(Vb >= V)
-  Tspa <- max(max(sqrt(Tn) * fbar / om), 0)
-  thr <- -sqrt(om^2 / Tn * 2 * log(log(Tn)))
-  spa_p <- function(g) { Z <- sweep(Fb, 2, g)
-    Ts <- do.call(pmax, c(unname(as.data.frame(sweep(sqrt(Tn) * Z, 2, om, "/"))), list(0))); mean(Ts >= Tspa) }
-  structure(list(p_rc = p_rc, p_spa = spa_p(fbar * (fbar >= thr)), p_spa_lower = spa_p(pmax(fbar, 0)), p_spa_upper = spa_p(fbar),
-                 best = colnames(D)[which.max(fbar)] %||% which.max(fbar), mean_excess = fbar, n = Tn, k = K, B = B),
+  if (!K) {                       # kein Kandidat: Rohmeldungen von R wie bis 1.6.6 (max ohne Werte, pmax ohne Argumente)
+    fbar <- numeric(0); V <- max(sqrt(Tn) * fbar); do.call(pmax, list())
+  }
+  # seit 1.6.7 im Kern (reality_check in core/research_core_impl.h; bis 1.6.6 hier mit einem Kernaufruf je Wiederholung):
+  # D = R - b, fbar = colMeans(D), Standard-block max(2, round(T^(1/3))), je Wiederholung colMeans(D[idx, ]) einer
+  # stationaeren Bootstrap-Stichprobe; Streuung fest aus den Daten mit dem Kernschaetzer zum stationaeren Bootstrap (wie
+  # Python arch), Reality Check (White 2000) und SPA (Hansen 2005) mit Schwelle -sqrt(om^2 / T * 2 log(log(T)))
+  storage.mode(R) <- "double"
+  o <- .sl_draw(C_reality_check, S, R, as.double(b), c(if (is.null(block)) NA_real_ else as.double(block), B))
+  fbar <- o$fbar; names(fbar) <- colnames(R)
+  j <- if (o$best > 0L) o$best else integer(0)
+  structure(list(p_rc = o$p[1], p_spa = o$p[2], p_spa_lower = o$p[3], p_spa_upper = o$p[4],
+                 best = colnames(R)[j] %||% j, mean_excess = fbar, n = Tn, k = K, B = B),
             class = "SimLevRealityCheck")
 }
 
@@ -764,6 +765,9 @@ print.SimLevRealityCheck <- function(x, ...) {
 #' sharpe_min_track_record(d, frequency = "month")
 #' @references Bailey, D. H. & Lopez de Prado, M. (2012), The Sharpe ratio
 #'   efficient frontier, Journal of Risk 15(2).
+#' @section Reihen ohne Schwankung (seit 1.7.0):
+#'   Eine Reihe mit Standardabweichung hoechstens 1e-10 je Periode gilt wie bei den uebrigen Sharpe-Funktionen als
+#'   ohne Schwankung (Abbruch; bis 1.6.6 nur bei lauter gleichen Werten).
 #' @export
 sharpe_min_track_record <- function(x, target = 0, prob = 0.95, frequency = c("week", "day", "month"), ppy = NULL) {
   .e5_choice(frequency, c("week", "day", "month"), "sharpe_min_track_record", "frequency")   # seit 1.6.4 Pruefung vor match.arg (Meldung auswahl)
@@ -775,13 +779,15 @@ sharpe_min_track_record <- function(x, target = 0, prob = 0.95, frequency = c("w
   a <- .ret_from(x, frequency); r <- a$r[is.finite(a$r)]
   # seit 1.6.4: entartete Renditen (weniger als zwei, alle gleich) sind ein Fehler in allen Sprachen
   # (bis 1.6.3 R "missing value where TRUE/FALSE needed" bzw. NaN, Python und Julia "nicht ausreichend")
-  if (length(r) < 2L || !(.sl_sd(r) > 0)) chk_stop("renditen_entartet", "sharpe_min_track_record")
-  ppy <- ppy %||% (if (!is.null(a$date)) (length(r) - 1) / (as.numeric(diff(range(a$date))) / 365.25) else switch(frequency, day = 252, week = 52, month = 12))
-  sr <- mean(r) / .sl_sd(r); sr0 <- target / sqrt(ppy)
-  z <- (r - mean(r)) / .sl_sd(r); g3 <- mean(z^3); g4 <- mean(z^4)
-  need <- if (sr <= sr0) Inf else 1 + (1 - g3 * sr + (g4 - 1) / 4 * sr^2) * (.sl_qnorm(prob) / (sr - sr0))^2
-  c(sharpe = sr * sqrt(ppy), periods = length(r), needed_periods = need, needed_years = need / ppy,
-    available_years = length(r) / ppy, sufficient = as.numeric(length(r) >= need))
+  # (seit 1.6.7 prueft der Kern die Schwankung: Merker in o[1])
+  if (length(r) < 2L) chk_stop("renditen_entartet", "sharpe_min_track_record")
+  # (length(r) - 1) / Spanne der Daten in Jahren seit 1.6.7 im Kern (research_vec op 60 Art 2)
+  ppy <- ppy %||% (if (!is.null(a$date)) .oa_rv(2, a$date, length(r), 1L) else switch(frequency, day = 252, week = 52, month = 12))
+  # seit 1.6.7 im Kern (research_vec op 15): Momente, Mindestlaenge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
+  o <- .research_vec(15L, r, c(target, prob, ppy, 1), 7L)                # seit 1.6.7 Schwelle 1e-10 (regel 1)
+  if (o[1L] == 1) chk_stop("renditen_entartet", "sharpe_min_track_record")
+  c(sharpe = o[2L], periods = o[3L], needed_periods = o[4L], needed_years = o[5L], available_years = o[6L],
+    sufficient = o[7L])
 }
 
 #' Renditen je Startjahr und Haltedauer
@@ -849,36 +855,27 @@ result_heatmap <- function(x, inflation = NULL, max_years = 30L) {
   chk_max(max_years, SL_MAX_JAHRE, "result_heatmap", "max_years")
   s <- .da_series(x, "x")
   if (!is.null(inflation)) s <- .da_deflate(s, inflation)
-  # seit 1.6.5: fallen alle Zeilen auf den 1.1. (Jahresdaten zum Jahresanfang),
-  # gilt jeder Wert als Jahresende des Vorjahres (Zeile und Beschriftung); sonst zaehlt das Jahr des Datums
-  jan1 <- length(s$date) > 1L && all(format(s$date, "%m-%d") == "01-01")
-  dt <- if (jan1) s$date - 1 else s$date
-  yr <- as.integer(format(dt, "%Y")); m <- length(yr)
-  e <- which(c(yr[-1] != yr[-length(yr)], TRUE))
-  # Rumpfjahr am Ende weglassen: vollstaendig, wenn das Datenende hoechstens um die groesste
-  # Zeilenluecke der Reihe (hoechstens 7 Tage, z. B. Feiertage bei Handelstagen) vor dem 31.12. liegt
-  gaps <- as.numeric(diff(s$date[c(TRUE, !s$filled[-1])]))       # nur Zeilen mit echten Werten
-  tol <- min(7, max(gaps))
-  # seit 1.6.5: Haltedauer nach Kalenderjahren (fehlendes Jahr = leere Zellen); grobe Daten
-  # (mittlerer Zeilenabstand ueber 7 Tage, z. B. Monatsdaten am Monatsersten): Jahresende ist der Dezemberwert, das
-  # erste Jahr entfaellt; Jahresdaten (eine Zeile je Jahr) wie bisher bis auf das erste Jahr
-  coarse <- length(gaps) > 0L && stats::median(gaps) > 7
-  annual <- !anyDuplicated(yr)
-  last_ok <- as.numeric(as.Date(sprintf("%d-12-31", yr[m])) - dt[m]) < tol
-  ok <- if (coarse && !annual) as.integer(format(s$date[e], "%m")) == 12L else c(rep(TRUE, length(e) - 1L), last_ok)
-  ye <- yr[e][ok]; ve <- s$value[e][ok]
-  if (!coarse && format(s$date[1], "%m-%d") == "01-01") { ye <- c(yr[1] - 1L, ye); ve <- c(s$value[1], ve) }   # erstes volles Jahr
-  ny <- if (length(ye)) max(ye) - min(ye) else 0L
+  # seit 1.6.7 im Kern (research_vec op 60 Art 3 und 4): Jahresenden und Matrix wie bis 1.6.6. Seit 1.6.5: fallen
+  # alle Zeilen auf den 1.1. (Jahresdaten zum Jahresanfang), gilt jeder Wert als Jahresende des Vorjahres (Zeile und
+  # Beschriftung); sonst zaehlt das Jahr des Datums. Rumpfjahr am Ende weglassen: vollstaendig, wenn das Datenende
+  # hoechstens um die groesste Zeilenluecke der Reihe (nur Zeilen mit echten Werten; hoechstens 7 Tage, z. B.
+  # Feiertage bei Handelstagen) vor dem 31.12. liegt. Haltedauer nach Kalenderjahren (fehlendes Jahr = leere Zellen);
+  # grobe Daten (mittlerer Zeilenabstand ueber 7 Tage, z. B. Monatsdaten am Monatsersten): Jahresende ist der
+  # Dezemberwert, das erste Jahr entfaellt; Jahresdaten (eine Zeile je Jahr) wie bisher bis auf das erste Jahr
+  m <- length(s$date)
+  o <- .oa_rv(3, c(as.numeric(s$date), s$filled, s$value), c(m, max_years), 2 * m + 6)
+  if (o[1L] == 1) warning(simpleWarning("no non-missing arguments to max; returning -Inf", quote(max(gaps))))
+  ny <- o[2L]
   if (ny < 1L) stop(chk_msg("b2b.m_result_heatmap"))
-  yrs <- min(ye) + 0:ny; base <- rep(NA_real_, ny + 1L); base[match(ye, yrs)] <- ve
-  years <- yrs
-  H <- min(max_years, ny)
-  M <- matrix(NA_real_, ny, H, dimnames = list(years[-1], seq_len(H)))
-  for (i in seq_len(ny)) for (h in seq_len(min(H, ny - i + 1L)))
-    if (!is.na(base[i]) && !is.na(base[i + h])) M[i, h] <- .cagr_q(base[i + h] / base[i], h)
-  summ <- data.frame(years = seq_len(H), min = apply(M, 2, min, na.rm = TRUE), median = apply(M, 2, stats::median, na.rm = TRUE),
-                     max = apply(M, 2, max, na.rm = TRUE), share_negative = apply(M, 2, function(v) mean(v < 0, na.rm = TRUE)),
-                     n = colSums(!is.na(M)))
+  H <- o[3L]; k <- o[4L]
+  h <- .oa_rv(4, c(o[4L + seq_len(k)], o[5L + m + seq_len(k)]), c(k, ny, H), ny * H + 5 * H + ny + 1)
+  M <- matrix(h[seq_len(ny * H)], ny, H, dimnames = list(as.integer(h[ny * H + 5 * H + seq_len(ny)]), seq_len(H)))
+  sv <- function(j) stats::setNames(h[ny * H + (j - 1) * H + seq_len(H)], colnames(M))
+  for (i in seq_len(h[ny * H + 5 * H + ny + 1]))                # Spalten ohne Wert: Warnungen von min und max wie bisher
+    warning(simpleWarning("no non-missing arguments to min; returning Inf", quote(FUN(newX[, i], ...))))
+  for (i in seq_len(h[ny * H + 5 * H + ny + 1]))
+    warning(simpleWarning("no non-missing arguments to max; returning -Inf", quote(FUN(newX[, i], ...))))
+  summ <- data.frame(years = seq_len(H), min = sv(1), median = sv(2), max = sv(3), share_negative = sv(4), n = sv(5))
   structure(list(matrix = M, summary = summ, real = !is.null(inflation)), class = "SimLevHeatmap")
 }
 

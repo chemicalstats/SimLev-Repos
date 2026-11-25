@@ -27,6 +27,7 @@ Listen, Skalare (Vektor), ``pandas.Series`` (benannter Vektor). Matrizen
 werden als 2-D-``ndarray`` zurückgegeben, mit dimnames als ``DataFrame``.
 """
 from __future__ import annotations
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import math
 
@@ -204,13 +205,13 @@ def _as_integer1(v):
         from .rnum import r_string_to_real
         f, bad = r_string_to_real(t)
         if bad:
-            warnings.warn("NAs introduced by coercion", UserWarning, stacklevel=3)
+            _sw.warn("NAs introduced by coercion", UserWarning, stacklevel=3)
     else:
         f = float(t)
     if f != f:
         return None
     if not (-2147483648.0 < f < 2147483648.0):
-        warnings.warn("NAs introduced by coercion to integer range", UserWarning, stacklevel=3)
+        _sw.warn("NAs introduced by coercion to integer range", UserWarning, stacklevel=3)
         return None
     return int(math.trunc(f))
 

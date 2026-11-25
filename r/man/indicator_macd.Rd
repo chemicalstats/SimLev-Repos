@@ -39,8 +39,8 @@ Abweichung zu TTR: \code{TTR::MACD} liefert standardmäßig den PPO (\code{perce
 % indikatoren.tsv: Beginn indicator_macd
 \tabular{llllll}{
   \strong{scale} \tab \strong{fast} \tab \strong{slow} \tab \strong{signal} \tab \strong{ma} \tab \strong{Quelle} \cr
-  "price" \tab 12 (TTR) \tab 26 (TTR) \tab 9 (TTR) \tab "ema" (Erfinder) \tab Appel 1979 (Katalog §5.B) \cr
-  "percent" \tab 12 (TTR) \tab 26 (TTR) \tab 9 (TTR) \tab "ema" (Erfinder) \tab Katalog §5.B (PPO) \cr
+  "price" \tab 12 (TTR) \tab 26 (TTR) \tab 9 (TTR) \tab "ema" (Erfinder) \tab Appel 1979 \cr
+  "percent" \tab 12 (TTR) \tab 26 (TTR) \tab 9 (TTR) \tab "ema" (Erfinder) \tab PPO \cr
 }
 Bereiche: fast: ganze Zahl ≥ 1; slow: ganze Zahl ≥ 1; signal: ganze Zahl ≥ 1; ma: einer von "ema", "sma", "wilder".
 % indikatoren.tsv: Ende indicator_macd

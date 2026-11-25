@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from collections.abc import Mapping
 
 import numpy as np
@@ -21,13 +22,14 @@ from . import _ext
 from . import dependence as _dep
 from ._r import fmt as _fmt
 from ._r.base import env_from_caller
-from ._r import libm as _libm
 from ._r.rlist import RList
-from ._r.rnum import r_colsums, r_cummax, r_cumsum, r_cumprod, r_rowsums, r_sd, r_sum
+from ._lib_linalg import bcs_rv as _bcs_rv
+from ._r.rnum import r_cummax, r_cumsum, r_cumprod, r_sum
 from ._util import _is_num_scalar, _match_arg
-from ._util import _cov2cor
 from ._util import _message
+from ._r.stats_sort import _warn as _st_warn
 from ._pruefen import chk_choice, chk_msg, chk_stop
+from ._pruefen import flach_stop   # seit 1.6.7
 
 __all__ = ["view_mean", "view_prob", "view_vol", "view_cor", "view_rank", "scenario_entropy_pooling", "scenario_copula",
            "scenario_risk",
@@ -63,7 +65,7 @@ def _view_op(op, fn):
     return op
 
 
-def view_mean(var, value, *, op=("=", "<=", ">=")):
+def view_mean(var, value, op=("=", "<=", ">=")):
     """Annahme an den Erwartungswert einer Spalte (Einheit der Spalte).
 
     Bausteine für die Annahmen ("Views") von ``scenario_entropy_pooling()``. Jede Funktion beschreibt nur die
@@ -78,6 +80,8 @@ def view_mean(var, value, *, op=("=", "<=", ">=")):
       ``view_mean``-Annahme mit ``op = "="`` für dieselbe Spalte). Umgesetzt wird die Bedingung an das zweite
       Moment um diesen festen Wert; verschiebt sich der Mittelwert durch andere Annahmen, kann die
       Standardabweichung nach der Umgewichtung davon abweichen.
+    - view_cor: Korrelation zweier Spalten (seit 1.6.5, siehe ``view_cor()``).
+    - view_rank: Rangfolge der Erwartungswerte mehrerer Spalten (seit 1.6.5, siehe ``view_rank()``).
 
     Args:
         var: Spaltenname der Szenario-Tabelle (Zeichenkette, Anlage oder Zustandsvariable).
@@ -87,7 +91,8 @@ def view_mean(var, value, *, op=("=", "<=", ">=")):
         op: Art der Bedingung: ``"="`` (Standard), ``"<="`` oder ``">="``.
 
     Returns:
-        Liste mit ``type`` (``"mean"``, ``"prob"`` oder ``"vol"``), ``var`` bzw. ``expr``, ``value`` und ``op``.
+        Liste mit ``type`` (``"mean"``, ``"prob"`` oder ``"vol"``; ``view_cor``/``view_rank``: ``"cor"``,
+        ``"rank"``), ``var`` bzw. ``expr``, ``value`` und ``op``.
 
     Beispiel::
 
@@ -102,7 +107,7 @@ def view_mean(var, value, *, op=("=", "<=", ">=")):
     return {"type": "mean", "var": var, "value": v, "op": _view_op(op, "view_mean")}
 
 
-def view_prob(expr, value, *, op=("=", "<=", ">=")):
+def view_prob(expr, value, op=("=", "<=", ">=")):
     """Annahme an die Wahrscheinlichkeit eines Ereignisses (Ausdruck in R-Syntax über die Spalten, z. B. ``"aktien < -2 & inflation > 2"``; siehe :mod:`simlev._r.rexpr`).
 
     Bausteine für die Annahmen ("Views") von ``scenario_entropy_pooling()``. Jede Funktion beschreibt nur die
@@ -117,6 +122,8 @@ def view_prob(expr, value, *, op=("=", "<=", ">=")):
       ``view_mean``-Annahme mit ``op = "="`` für dieselbe Spalte). Umgesetzt wird die Bedingung an das zweite
       Moment um diesen festen Wert; verschiebt sich der Mittelwert durch andere Annahmen, kann die
       Standardabweichung nach der Umgewichtung davon abweichen.
+    - view_cor: Korrelation zweier Spalten (seit 1.6.5, siehe ``view_cor()``).
+    - view_rank: Rangfolge der Erwartungswerte mehrerer Spalten (seit 1.6.5, siehe ``view_rank()``).
 
     Args:
         expr: Ereignis als Zeichenkette, ein R-Ausdruck über die Spaltennamen der Szenario-Tabelle, der einen
@@ -129,14 +136,15 @@ def view_prob(expr, value, *, op=("=", "<=", ">=")):
         op: Art der Bedingung: ``"="`` (Standard), ``"<="`` oder ``">="``.
 
     Returns:
-        Liste mit ``type`` (``"mean"``, ``"prob"`` oder ``"vol"``), ``var`` bzw. ``expr``, ``value`` und ``op``.
+        Liste mit ``type`` (``"mean"``, ``"prob"`` oder ``"vol"``; ``view_cor``/``view_rank``: ``"cor"``,
+        ``"rank"``), ``var`` bzw. ``expr``, ``value`` und ``op``.
 
     Beispiel::
 
         import numpy as np, pandas as pd, simlev
         rng = np.random.default_rng(1)
         X = pd.DataFrame({"aktien": rng.normal(0.15, 2, 1000), "anleihen": rng.normal(0.05, 0.6, 1000)})
-        ep = simlev.scenario_entropy_pooling(X, ["aktien", "anleihen"], [simlev.view_prob("aktien < -2", 0.15, op=">=")])
+        ep = simlev.scenario_entropy_pooling(X, ["aktien", "anleihen"], [simlev.view_prob("aktien < -2", 0.25, op=">=")])
         print(ep["summary"])
     """
     if not callable(expr):                                     # Python: auch eine Funktion (wie bisher)
@@ -145,7 +153,7 @@ def view_prob(expr, value, *, op=("=", "<=", ">=")):
     return {"type": "prob", "expr": expr, "value": v, "op": _view_op(op, "view_prob")}
 
 
-def view_vol(var, value, *, op=("=", "<=", ">=")):
+def view_vol(var, value, op=("=", "<=", ">=")):
     """Annahme an die Standardabweichung einer Spalte (Einheit der Spalte, >= 0).
 
     Bausteine für die Annahmen ("Views") von ``scenario_entropy_pooling()``. Jede Funktion beschreibt nur die
@@ -160,6 +168,8 @@ def view_vol(var, value, *, op=("=", "<=", ">=")):
       ``view_mean``-Annahme mit ``op = "="`` für dieselbe Spalte). Umgesetzt wird die Bedingung an das zweite
       Moment um diesen festen Wert; verschiebt sich der Mittelwert durch andere Annahmen, kann die
       Standardabweichung nach der Umgewichtung davon abweichen.
+    - view_cor: Korrelation zweier Spalten (seit 1.6.5, siehe ``view_cor()``).
+    - view_rank: Rangfolge der Erwartungswerte mehrerer Spalten (seit 1.6.5, siehe ``view_rank()``).
 
     Args:
         var: Spaltenname der Szenario-Tabelle (Zeichenkette, Anlage oder Zustandsvariable).
@@ -169,7 +179,8 @@ def view_vol(var, value, *, op=("=", "<=", ">=")):
         op: Art der Bedingung: ``"="`` (Standard), ``"<="`` oder ``">="``.
 
     Returns:
-        Liste mit ``type`` (``"mean"``, ``"prob"`` oder ``"vol"``), ``var`` bzw. ``expr``, ``value`` und ``op``.
+        Liste mit ``type`` (``"mean"``, ``"prob"`` oder ``"vol"``; ``view_cor``/``view_rank``: ``"cor"``,
+        ``"rank"``), ``var`` bzw. ``expr``, ``value`` und ``op``.
 
     Beispiel::
 
@@ -187,7 +198,7 @@ def view_vol(var, value, *, op=("=", "<=", ">=")):
     return {"type": "vol", "var": var, "value": v, "op": op}
 
 
-def view_cor(var1, var2, value, *, op=("=", "<=", ">=")):
+def view_cor(var1, var2, value, op=("=", "<=", ">=")):
     """Annahme an die Korrelation zweier Spalten (seit 1.6.5; Meucci 2008).
 
     Umgesetzt als Bedingung an E[(x_1 - m_1)(x_2 - m_2)] = value · s_1 · s_2 mit festen Mitteln m und
@@ -205,6 +216,14 @@ def view_cor(var1, var2, value, *, op=("=", "<=", ">=")):
 
     Returns:
         Liste mit ``type`` (``"cor"``), ``var`` (beide Namen), ``value`` und ``op``.
+
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        X = pd.DataFrame({"aktien": rng.normal(0.15, 2, 1000), "anleihen": rng.normal(0.05, 0.6, 1000)})
+        ep = simlev.scenario_entropy_pooling(X, ["aktien", "anleihen"], [simlev.view_cor("aktien", "anleihen", -0.3)])
+        print(ep["summary"])
     """
     fn = "view_cor"
     var1 = _dep.chk_name1(var1, fn, "var1")
@@ -224,6 +243,14 @@ def view_rank(vars):  # noqa: A002 - Name wie in R
 
     Returns:
         Liste mit ``type`` (``"rank"``), ``var`` (die Namen), ``value`` (0) und ``op`` (``">="``).
+
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        rng = np.random.default_rng(1)
+        X = pd.DataFrame({"aktien": rng.normal(0.15, 2, 1000), "anleihen": rng.normal(0.05, 0.6, 1000)})
+        ep = simlev.scenario_entropy_pooling(X, ["aktien", "anleihen"], [simlev.view_rank(["anleihen", "aktien"])])
+        print(ep["summary"])
     """
     fn = "view_rank"
     vs = _dep._e4_names(vars, fn, "vars", no_date=False)
@@ -240,7 +267,7 @@ def _scen_frame(x, assets, states, frequency, fn):
     assets = _dep._e4_names(assets, fn, "assets")
     states = _dep._e4_names(states, fn, "states", null_ok=True)
     _dep._e4_disjoint(assets, states, fn, "assets", "states")
-    cols = assets + (states or [])
+    cols = [*assets, *(states or [])]
     if isinstance(x, pd.DataFrame) and "date" in x.columns:
         _dep._e4_data(x, cols, fn)
     elif isinstance(x, pd.DataFrame):
@@ -257,7 +284,7 @@ def _scen_frame(x, assets, states, frequency, fn):
             _dep.chk_stop("e4.wenige", fn)                         # seit 1.6.4 (0 oder 1 Zeile)
         rd = _dep._dep_returns(x, assets, states, frequency)
         for a in _dep._as_names(assets):
-            rd[a] = 100 * _libm.expm1(rd[a].to_numpy(dtype=np.float64))
+            rd[a] = _bcs_rv(5, rd[a].to_numpy(dtype=np.float64))   # Renditen in Prozent (seit 1.6.7 im Kern)
         ok = _dep._complete_rows(*[rd[c].to_numpy() for c in rd.columns])
         if int(np.sum(ok)) < 2:
             _dep.chk_stop("e4.wenige", fn)
@@ -277,7 +304,7 @@ def _scen_frame(x, assets, states, frequency, fn):
 def _eval_expr(expr, S, env=None):
     """``as.numeric(eval(parse(text = expr), S, env))`` (R-Syntax über :mod:`simlev._r.rexpr`)."""
     from ._r import rexpr as _rexpr
-    v = _dep._eval_condition(expr, S, env)
+    v = _dep._eval_condition(expr, S, env, fn="view_prob")
     return _rexpr.as_numeric(v) if isinstance(expr, str) else np.asarray(v)
 
 
@@ -320,14 +347,21 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
     ≤ h, Σ q = 1. Gelöst über das duale Problem (projizierter BFGS der C-Bibliothek von SimLev). Damit lassen sich
     Fragen stellen wie: "Wie sieht die gemeinsame Verteilung von Aktien und Anleihen aus, wenn die Inflation im
     Mittel 5 % beträgt?" - alle Abhängigkeiten bleiben aus der Historie erhalten, nur die Gewichte der Szenarien
-    ändern sich. Sind die Annahmen nicht (genau genug) erfüllbar, gibt die Funktion eine Warnung aus.
+    ändern sich. Sind die Annahmen nicht (genau genug) erfüllbar, gibt die Funktion eine Warnung aus. Seit 1.7.0 wird jede
+    Annahme an ihrer eigenen Größe geprüft: verfehlt gilt eine Bedingung, wenn ihre Abweichung 1e-4 mal das Größere aus
+    ihrem Zielwert und der Streuung ihrer Größe unter der Ausgangsverteilung übersteigt (bis 1.6.6 eine Schwelle nach der
+    größten Annahme, so dass eine unerfüllbare Annahme neben einer Annahme in großen Einheiten ohne Warnung blieb). Eine
+    zweite Warnung kommt, wenn die Lösung fast das ganze Gewicht auf ein Szenario legt (``effective_n < 2``).
+    Genauigkeit: Der Optimierer trifft erfüllbare Annahmen auf etwa 1e-8 bis 4e-8 (relativ zu ``max(1, |Zielwert|)``),
+    nicht auf Rechengenauigkeit; eine andere Reihenfolge der Szenarien ändert die Wahrscheinlichkeiten um bis zu etwa
+    1e-9.
 
     Args:
         x: DataFrame mit Spalte ``date`` (Date) und Kursspalten (Kursniveaus; Renditen werden gebildet) oder eine
             fertige Szenario-Tabelle (DataFrame oder Matrix ohne ``date``, z. B. simulierte Renditen).
         assets: Zeichenvektor der Anlagespalten (bei Kursdaten Kursspalten).
-        views: Liste von Annahmen aus ``view_mean()``, ``view_prob()``, ``view_vol()``; eine leere Liste liefert
-            die Ausgangsverteilung.
+        views: Liste von Annahmen aus ``view_mean()``, ``view_prob()``, ``view_vol()``, ``view_cor()`` und
+            ``view_rank()``; eine leere Liste liefert die Ausgangsverteilung.
         states: Zeichenvektor der Zustandsspalten (z. B. Inflation, in ihrer eigenen Einheit), bei Kursdaten
             verzögert wie in ``dependence_analysis()``. ``None`` (Standard) = keine.
         frequency: Renditefrequenz bei Kursdaten: ``"week"`` (Standard, ISO-Woche), ``"day"`` oder ``"month"``;
@@ -369,7 +403,7 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
         ep = simlev.scenario_entropy_pooling(X, ["aktien", "anleihen"], [simlev.view_mean("aktien", -0.2)])
         print(ep["summary"])
     """
-    frequency = _match_arg(frequency, ("week", "day", "month"))
+    frequency = _match_arg(frequency, ("week", "day", "month"), "frequency", fn="scenario_entropy_pooling")
     fn = "scenario_entropy_pooling"
     if not (isinstance(views, (list, tuple)) and all(isinstance(v, Mapping) and isinstance(v.get("type"), str)
                                                      and v.get("type") in ("mean", "prob", "vol", "cor", "rank")
@@ -390,11 +424,9 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
             raise ValueError(chk_msg("m.scenario_entropy_pooling", Tn))   # seit 1.6.4 ohne Wert
         p = pa.astype(np.float64)
     else:
-        p = np.full(Tn, 1 / Tn)
-    p = p / r_sum(p)
-    vars_ = [v for v in dict.fromkeys(assets + states_l) if v in S.columns]
+        p = None   # gleiche Gewichte rechnet der Kern (sl_scen_ep_prep)
+    vars_ = [v for v in dict.fromkeys([*assets, *states_l]) if v in S.columns]
     cols = {v: S[v].to_numpy(dtype=np.float64) for v in vars_}
-    m0 = {v: r_sum(p * cols[v]) for v in vars_}
     mean_view = {}
     vol_view = {}
     views = list(views) if views is not None else []
@@ -404,6 +436,18 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
             mean_view[v["var"]] = v["value"]
         if v["type"] == "vol" and v["op"] == "=":
             vol_view[v["var"]] = v["value"]
+    # seit 1.6.7 im Kern (core/slc_scen.cpp, sl_scen_ep_prep): p = prior / sum(prior), m0 = sum(p x), sd_of um mu_of
+    K = len(vars_)
+    Xc = np.ascontiguousarray(np.vstack([cols[v] for v in vars_]) if K else np.empty((0, Tn)))   # (Spalten, Zeilen)
+    own = np.array([k in mean_view for k in vars_], dtype=np.uint8)
+    ctr = np.array([float(mean_view[k]) if k in mean_view else 0.0 for k in vars_], dtype=np.float64)
+    m0a = np.empty(K); sdc = np.empty(K); flat = np.empty(K, dtype=np.uint8)
+    p0 = p
+    p = np.empty(Tn)
+    _ext.slc_scen_ep_prep(Xc, Tn, K, None if prior is None else np.ascontiguousarray(p0, dtype=np.float64), own, ctr,
+                          p, m0a, sdc, flat)
+    m0 = {v: float(m0a[i]) for i, v in enumerate(vars_)}
+    jx = {v: i for i, v in enumerate(vars_)}
 
     # seit 1.6.5: Korrelation mit festen Mitteln und Standardabweichungen, Rangfolge als Ungleichungen
     def mu_of(k):
@@ -412,8 +456,7 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
     def sd_of(k):
         if k in vol_view:
             return float(vol_view[k])
-        d = cols[k] - mu_of(k)
-        return math.sqrt(r_sum(p * (d * d)))
+        return float(sdc[jx[k]])
     ex = []
     for v in views:
         if v["type"] == "rank":
@@ -439,16 +482,24 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
         own_v = {v["var"] for v in views if v["type"] == "vol"}
         views = (views + [{"type": "mean", "var": k, "value": mu_of(k), "op": "="} for k in cv if k not in own_m]
                  + [{"type": "vol", "var": k, "value": sd_of(k), "op": "="} for k in cv if k not in own_v])
+    # seit 1.6.7: Zeilen der Annahmen auf vars rechnet der Kern (Bauplan); view_prob und Annahmen auf weiteren Spalten
+    # der Tabelle kommen als fertige Zeilen (Spalten von F)
     rows = []
+    fz = []
     for v in views:
         t = v["type"]
+        f = None
+        r = {"art": 0, "j1": 0, "j2": 0, "c1": 0.0, "c2": 0.0}
         if t == "cor":
             a1, a2 = v["var"]
-            f = (cols[a1] - mu_of(a1)) * (cols[a2] - mu_of(a2))
+            r.update(art=3, j1=jx[a1] + 1, j2=jx[a2] + 1, c1=mu_of(a1), c2=mu_of(a2))
         elif t == "rank":
-            f = cols[v["var"][0]] - cols[v["var"][1]]
+            r.update(art=4, j1=jx[v["var"][0]] + 1, j2=jx[v["var"][1]] + 1)
         elif t == "mean":
-            f = S[v["var"]].to_numpy(dtype=np.float64) if v["var"] in S.columns else None
+            if isinstance(v["var"], str) and v["var"] in jx:
+                r.update(art=1, j1=jx[v["var"]] + 1)
+            else:
+                f = S[v["var"]].to_numpy(dtype=np.float64) if v["var"] in S.columns else None
         elif t == "prob":
             f = _eval_expr(v["expr"], S, env)
             f = np.atleast_1d(np.asarray(f, dtype=np.float64))
@@ -457,86 +508,59 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
                 mu = mean_view.get(v["var"], m0.get(v["var"], _NAN))
                 if mu is None or (isinstance(mu, float) and math.isnan(mu)):
                     mu = m0.get(v["var"], _NAN)
-                d = S[v["var"]].to_numpy(dtype=np.float64) - mu
-                f = d * d
+                if v["var"] in jx:
+                    r.update(art=2, j1=jx[v["var"]] + 1, c1=float(mu))
+                else:
+                    sv = S[v["var"]]
+                    # seit 1.6.7: Spalte ohne Zahlen in allen Sprachen mit derselben Meldung abgelehnt
+                    if isinstance(sv.dtype, pd.CategoricalDtype) or sv.dtype.kind not in "biuf":
+                        chk_stop("c.m_sd_of", v["var"])
+                    f = _bcs_rv(6, sv.to_numpy(dtype=np.float64), [float(mu)])
             else:
                 f = np.zeros(0)
         else:
             raise ValueError(chk_msg("m.sd_of"))
-        if f is None or len(f) != Tn:
+        if r["art"] == 0 and (f is None or len(f) != Tn):
             chk_stop("c.m_sd_of", v.get("var") if v.get("var") is not None else
                                                                           "<Funktion>" if callable(v.get("expr")) else v.get("expr"))
         if t == "vol" and not (_is_num_scalar(v["value"]) and v["value"] >= 0):
             chk_stop("c.m_sd_of_2")
-        val = (float(v["value"]) * float(v["value"]) if t == "vol" else
-               float(v["value"]) * sd_of(v["var"][0]) * sd_of(v["var"][1]) if t == "cor" else float(v["value"]))
+        val = (float(_bcs_rv(0, [float(v["value"]), float(v["value"])], [1], 1)[0]) if t == "vol" and r["art"] == 0
+               else float(v["value"]))
+        s1, s2 = (sd_of(v["var"][0]), sd_of(v["var"][1])) if t == "cor" else (0.0, 0.0)
         sg = {"=": 0, "<=": 1, ">=": -1}[v["op"]]
-        rows.append((-f if sg == -1 else f, -val if sg == -1 else val, sg != 0))
-    la = _dep._sl()                        # slc-Matrixprodukt
-    if not rows:
-        q = p
-    else:
-        A = np.asfortranarray(np.vstack([r[0] for r in rows]))   # spaltenweise: crossprod/matmul ohne Kopie
-        b = np.array([r[1] for r in rows], dtype=np.float64)
-        ineq = np.array([r[2] for r in rows], dtype=bool)
-
-        last = [None, None]   # fn und gr fragen denselben Punkt ab: Ergebnis einmal je Punkt (seit 1.5.2)
-
-        def dual(l):
-            l = np.asarray(l, dtype=np.float64)
-            key = l.tobytes()
-            if key == last[0]:
-                return last[1]
-            e = -np.asarray(la.crossprod(A, l.reshape(-1, 1)), dtype=np.float64).ravel()
-            mx = _dep._rmax(e)
-            w = p * _libm.exp(e - mx)
-            Z = r_sum(w)
-            # seit 1.6.4 R-Logarithmus: Z = 0 (Prior mit Nullen) ergibt -Inf wie in R und Julia statt
-            # "math domain error"
-            with np.errstate(divide="ignore", invalid="ignore"):
-                last[0], last[1] = key, (float(_libm.log(Z)) + mx + r_sum(l * b), w / Z)
-            return last[1]
-
-        def fn(l):
-            return dual(l)[0]
-
-        def gr(l):
-            q_ = dual(l)[1]
-            return b - np.asarray(la.matmul(A, q_.reshape(-1, 1)), dtype=np.float64).ravel()
-        lower = np.where(ineq, 0.0, -math.inf)
-        o = la.optim(np.zeros(b.size), fn, gr, method="L-BFGS-B", lower=lower,
-                     control={"maxit": 5000, "factr": 1e3, "pgtol": 1e-12})   # projizierter BFGS (slc)
-        q = dual(np.asarray(o["par"], dtype=np.float64))[1]
-        viol = np.asarray(la.matmul(A, q.reshape(-1, 1)), dtype=np.float64).ravel() - b
-        viol[ineq] = np.maximum(viol[ineq], 0)
-        mv = _dep._rmax(np.abs(viol))
-        if mv > 1e-4 * _dep._rmax(1, np.abs(b)):
-            warnings.warn(chk_msg("c.m_gr", _fmt.sprintf("%.2e", mv)))
-
-    def wsd(v, w):
-        m = r_sum(w * v)
-        d = v - m
-        return math.sqrt(r_sum(w * (d * d)))
-    summ = pd.DataFrame({"var": vars_, "mean_prior": [m0[v] for v in vars_],
-                         "mean_post": [r_sum(q * cols[v]) for v in vars_],
-                         "sd_prior": [wsd(cols[v], p) for v in vars_], "sd_post": [wsd(cols[v], q) for v in vars_]})
-    Xa = S[assets].to_numpy(dtype=np.float64)
-    mu = r_colsums(Xa * q.reshape(-1, 1))
-    C = np.asarray(la.crossprod((Xa - mu.reshape(1, -1)) * np.sqrt(q).reshape(-1, 1)), dtype=np.float64)
-    # seit 1.6.5: Varianz 0 als NA ohne die Rohwarnung von cov2cor (R scenario_entropy_pooling)
-    dv = np.diag(C)
-    okv = np.isfinite(dv) & (dv > 0)
-    if okv.all():
-        Cc = np.asarray(_dep._stats().cov2cor(C), dtype=np.float64)
-        Cc[np.isnan(Cc)] = np.nan           # arithmetisch entstanden: NaN (nicht NA) wie in R
-    else:
-        Cc = np.full(C.shape, _NAN)
-        if okv.any():
-            ix = np.flatnonzero(okv)
-            sub = np.asarray(_dep._stats().cov2cor(C[np.ix_(ix, ix)]), dtype=np.float64)
-            sub[np.isnan(sub)] = np.nan
-            Cc[np.ix_(ix, ix)] = sub
-    qp = q[q > 0]
+        if r["art"] == 0:
+            fz.append(f)
+            r["j1"] = len(fz)
+        rows.append((r, val, s1, s2, sg))
+    m = len(rows)
+    Fc = np.ascontiguousarray(np.vstack(fz) if fz else np.empty((0, Tn)), dtype=np.float64)   # (Spalten, Zeilen)
+    # seit 1.6.7 im Kern (sl_scen_ep_solve): duale Aufgabe mit dem Optimierer (projizierter BFGS), Erfüllung,
+    # effektive Anzahl
+    q = np.empty(Tn)
+    vmax, effn, code, _conv = _ext.slc_scen_ep_solve(
+        Xc, Tn, K, Fc, len(fz), np.array([x[0]["art"] for x in rows], dtype=np.int32),
+        np.array([x[0]["j1"] for x in rows], dtype=np.int32), np.array([x[0]["j2"] for x in rows], dtype=np.int32),
+        np.array([x[0]["c1"] for x in rows], dtype=np.float64), np.array([x[0]["c2"] for x in rows], dtype=np.float64),
+        np.array([x[1] for x in rows], dtype=np.float64), np.array([x[2] for x in rows], dtype=np.float64),
+        np.array([x[3] for x in rows], dtype=np.float64), np.array([x[4] for x in rows], dtype=np.int32), p, 1, q,
+        np.empty(m))
+    # seit 1.6.7 (Regel 1 des Kerns): jede Annahme an ihrer eigenen Größe geprüft (bis 1.6.6 eine Schwelle nach der
+    # größten Annahme), Zahl der verfehlten Bedingungen; Warnung, wenn die Lösung fast alles auf ein Szenario legt
+    if code & 1:
+        _sw.warn(chk_msg("c.m_gr", _fmt.sprintf("%.2e", vmax), code >> 2))
+    if code & 2:
+        _sw.warn(chk_msg("c.ep_effn", _fmt.sprintf("%.2f", effn)))
+    # seit 1.6.7 im Kern (sl_scen_wstats): Zusammenfassung; Korrelation nachher, Varianz 0 als NA ohne die Rohwarnung
+    # von cov2cor (seit 1.6.5)
+    ka = len(assets)
+    summ_b = np.empty((4, K)); Rb = np.empty((ka, ka))
+    cw = _ext.slc_scen_wstats(Xc, Tn, K, ka, p, q, summ_b, Rb)
+    summ = pd.DataFrame({"var": vars_, "mean_prior": summ_b[0], "mean_post": summ_b[1], "sd_prior": summ_b[2],
+                         "sd_post": summ_b[3]})
+    if cw:
+        _st_warn("diag(V) had non-positive or NA entries; the non-finite result may be dubious")
+    Cc = Rb.T
     out = SimLevScenarios()
     out["scenarios"] = S
     out["prob"] = q
@@ -544,7 +568,7 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
     out["assets"] = assets
     out["states"] = states
     out["views"] = views0
-    out["effective_n"] = _libm.exp(-r_sum(qp * _libm.log(qp)))
+    out["effective_n"] = effn
     out["summary"] = summ
     out["correlation"] = pd.DataFrame(Cc, index=assets, columns=assets)
     out["frequency"] = frequency
@@ -552,33 +576,10 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
     return out
 
 
-def _approx_fn(xg, yg):
-    st = _dep._stats()
-
-    def f(u):
-        return np.asarray(st.approx(xg, yg, xout=np.asarray(u, dtype=np.float64), rule=2)["y"], dtype=np.float64)
-    return f
-
-
 def _matprod(A, B):
     """``A %m% B`` (slc-Matrixprodukt)."""
     return np.asarray(_dep._sl().matmul(np.asarray(A, dtype=np.float64), np.asarray(B, dtype=np.float64)),
                       dtype=np.float64)
-
-
-def _chol(A):
-    """``.sl_chol(A)`` (Cholesky der C-Bibliothek slc)."""
-    return np.asarray(_dep._sl().chol(np.asarray(A, dtype=np.float64)), dtype=np.float64)
-
-
-def _solve(A):
-    """``.sl_solve_spd(A)``: Inverse einer symmetrisch positiv definiten Matrix."""
-    return np.asarray(_dep._sl().solve_spd(np.asarray(A, dtype=np.float64)), dtype=np.float64)
-
-
-def _rnorm_mat(m, k, stream):
-    v = np.asarray(_dep._sl().rnorm(int(m * k), stream=stream), dtype=np.float64)
-    return v.reshape((k, m)).T.copy()
 
 
 def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None, frequency=("week", "day", "month"),
@@ -592,6 +593,10 @@ def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None
     der Wochen), die übrigen folgen der bedingten Copula-Verteilung - so zeigt sich, was die Abhängigkeitsstruktur
     für die anderen Anlagen in solchen Phasen erwarten lässt (einschließlich gemeinsamer Abstürze bei der
     t-Copula).
+
+    Reihen ohne Schwankung (seit 1.7.0):
+        Eine Anlage ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs
+        oder Geldmarkt mit festem Zins) bricht mit dem Spaltennamen ab.
 
     Args:
         x: DataFrame mit Spalte ``date`` (Date) und Kursspalten (Kursniveaus) oder fertige Tabelle von
@@ -612,7 +617,7 @@ def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None
         seed: Startwert der Ziehung. Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis reproduzierbar und
             der Zufallszustand von SimLev bleibt unverändert; mit ``None`` wird genau einmal ein Startwert aus dem
             Zufallszustand von SimLev gezogen (siehe ``simlev_seed()``), wiederholte Aufrufe liefern dann
-            verschiedene Ergebnisse. ``set.seed()`` wirkt nicht.
+            verschiedene Ergebnisse. ``numpy.random.seed()`` wirkt nicht.
         families: Seit 1.6.6: Kandidaten je Paar wie in ``copula_vine_fit()`` (``"all"`` oder Namen; ein Name ohne
             Rotation steht für alle zum Vorzeichen von Kendalls Tau passenden Drehungen). Mit ``families``,
             ``structure`` oder ``copula`` rechnet die Funktion mit einer Paar-Copula (zwei Reihen) bzw. Vine-Copula
@@ -647,7 +652,8 @@ def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None
         ``stress`` wird ihr Quantil gleichverteilt im Band gezogen; bei mehreren werden deren Werte gemeinsam aus
         der Copula gezogen und nur Ziehungen behalten, die in allen Bändern liegen (Verwerfungsverfahren, exakt
         bedingt; bei einer gemeinsamen Trefferquote, die nach 5e7 Ziehungen keine ``n`` Treffer liefert, bricht
-        die Funktion ab).
+        die Funktion ab; seit 1.7.0 schon früher, sobald die bisherige Trefferquote auch mit einem Zuschlag von rund
+        fünf Standardabweichungen keine ``n`` Treffer bis 5e7 Ziehungen erwarten lässt).
 
         Seit 1.6.6 (neuer Weg mit ``families``, ``structure`` oder ``copula``): Paar- bzw. Vine-Copula aus
         ``copula_vine_fit()``, Simulation über die inverse Rosenblatt-Transformation (je Szenario d gleichverteilte
@@ -678,151 +684,73 @@ def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None
     if (truncation is not None or not (isinstance(criterion, (tuple, list)) and list(criterion) == ["aic", "bic"])
             or independence is not None):
         chk_stop("co2.copula_alt")
-    family = _match_arg(family, ("t", "gaussian"))
-    frequency = _match_arg(frequency, ("week", "day", "month"))
+    family = _match_arg(family, ("t", "gaussian"), "family", fn="scenario_copula")
+    frequency = _match_arg(frequency, ("week", "day", "month"), "frequency", fn="scenario_copula")
     fn = "scenario_copula"
     n = int(_dep._e4_count(n, fn, "n"))
     S = _scen_frame(x, assets, None, frequency, fn)
     assets = _dep._as_names(assets)
     X = S[assets].to_numpy(dtype=np.float64)
     Tn, k = X.shape
-    U = np.column_stack([_dep._pobs(X[:, j]) for j in range(k)])
-    tau = np.asarray(_dep._kendall(pd.DataFrame(X, columns=assets)), dtype=np.float64)
-    R = np.asarray(_libm.sin(math.pi * tau / 2), dtype=np.float64)   # sin(pi tau / 2) (bis 1.6.3 als _PI_HALF_FACTOR)
-    named = True
-    la = _dep._sl()
-    ev = la.eigen_sym(R)
-    vals = np.asarray(ev["values"], dtype=np.float64)
-    if _dep._rmin(vals) < 1e-6:
-        V = np.asarray(ev["vectors"], dtype=np.float64)
-        R = _matprod(_matprod(V, np.diag(np.maximum(vals, 1e-6))), V.T)
-        R = _cov2cor(R)
-        named = False
-    Ri = _solve(R)
-    ldR = float(la.logdet_spd(R))
-    nm = _dep._sl()                        # Verteilungen der C-Bibliothek slc
-
-    def ll_t(nu):
-        Z = np.asarray(nm.qt(U, nu), dtype=np.float64).reshape(U.shape)
-        qv = r_rowsums(_matprod(Z, Ri) * Z)
-        c0 = (_dep._lgamma((nu + k) / 2) + (k - 1) * _dep._lgamma(nu / 2) - k * _dep._lgamma((nu + 1) / 2) - 0.5 * ldR)
-        terms = c0 - (nu + k) / 2 * _libm.log1p(qv / nu) + (nu + 1) / 2 * r_rowsums(_libm.log1p(Z * Z / nu))
-        return r_sum(terms)
-    # nu seit 1.6.0 im Kern (sl_tcop_nu, qt auf mehreren Threads); bei einer nicht endlichen Auswertung oder einer
-    # Warnung von qt wie bisher (gleiche Meldungen)
-    nu = math.inf
-    if family == "t":
-        nk = _ext.slc_tcop_nu(np.ascontiguousarray(np.asarray(U, dtype=np.float64).T),
-                              np.ascontiguousarray(np.asarray(Ri, dtype=np.float64).T), int(k), float(ldR), 2.1, 100.0,
-                              0.0001220703125, _dep._sl().nthreads()) if np.ndim(U) == 2 and np.shape(Ri) == (k, k) else None
-        nu = nk if nk is not None else _dep._optimize(lambda v: -ll_t(v), 2.1, 100)[0]
-        # seit 1.6.6: Hinweis bei nu an der Obergrenze 100 (Szenarien unverändert)
-        if nu > 100 - 1e-3 * (100 - 2.1):
-            _message(chk_msg("bi.copula_nu_rand", fn, _fmt.format(nu, digits=6)))
-    grid = (np.arange(1, Tn + 1) - 0.5) / Tn
-    qmarg = [_approx_fn(grid, np.sort(X[:, j])) for j in range(k)]
+    flach_stop(fn, X, list(assets))                   # seit 1.6.7: Reihe ohne Schwankung -> Abbruch mit Spaltennamen
+    Xc = np.ascontiguousarray(X.T)                    # spaltenweise (Spalten, Zeilen)
+    sl = _dep._sl()
+    # seit 1.6.7 im Kern (core/slc_scen.cpp, sl_scen_cop_fit): Pseudo-Beobachtungen, Kendall-Matrix, R = sin(pi tau / 2)
+    # mit Eigenwertkorrektur, nu der t-Copula (Suchbereich 2.1 bis 100) und Randhinweis als Merker
+    th = sl.nthreads() if family == "t" else 1
+    Rb = np.empty((k, k)); flat = np.zeros(k, dtype=np.uint8)
+    nu, korr, rand, sdk = _ext.slc_scen_cop_fit(Xc, int(Tn), int(k), 0 if family == "t" else 1, int(th), Rb, flat)
+    if sdk:
+        _st_warn("the standard deviation is zero")
+    R = np.ascontiguousarray(Rb.T)
+    # seit 1.6.6: Hinweis bei nu an der Obergrenze 100 (Szenarien unverändert)
+    if rand & 1:
+        _message(chk_msg("bi.copula_nu_rand", fn, _fmt.format(nu, digits=6)))
     if stress is not None:
-        if (not isinstance(stress, Mapping) or not len(stress) or any(str(nm_) == "" for nm_ in stress.keys())):
-            chk_stop("c.m_ll_t")
-        unk = [a for a in stress.keys() if a not in assets]
-        if unk:
-            raise ValueError(chk_msg("m.ll_t", ", ".join("'%s'" % u for u in unk), ", ".join(assets)))
-        for a, b in stress.items():
-            ba = np.atleast_1d(np.asarray(b, dtype=object))
-            good = (ba.size == 2 and all(_is_num_scalar(v) for v in ba) and all(math.isfinite(float(v)) for v in ba)
-                    and float(ba[0]) >= 0 and float(ba[1]) <= 1 and float(ba[0]) < float(ba[1]))
-            if not good:
-                chk_stop("c.m_ll_t_2", a)   # seit 1.6.4 ohne Wert
-        # seit 1.6.5: Hinweis, wenn ein Band in den äußersten Rand reicht (R scenario_copula)
-        for a, b in stress.items():
-            ba = np.atleast_1d(np.asarray(b, dtype=object))
-            if float(ba[0]) < 1 / Tn or float(ba[1]) > 1 - 1 / Tn:
-                _message(chk_msg("c.copula_rand", fn, a, Tn))
-    rng = _dep._sl()
+        _scen_stress_check(stress, assets, Tn, fn)
+    rs = sl.main_stream(seed, "scenario_copula")                         # Hauptstrom
+    st = [] if stress is None else [assets.index(a) + 1 for a in stress.keys()]
+    lo = [] if stress is None else [float(np.asarray(b, dtype=np.float64)[0]) for b in stress.values()]
+    hi = [] if stress is None else [float(np.asarray(b, dtype=np.float64)[1]) for b in stress.values()]
+    # seit 1.6.7 im Kern (sl_scen_cop_draw): Ziehung ohne, mit einem und mit mehreren Bändern (Verwerfung, höchstens
+    # 5e7 Zeilen), übrige Anlagen bedingt
+    Zb = np.empty((k, n)); res = []
+    sl._with_state(rs, lambda state: res.append(_ext.slc_scen_cop_draw(
+        state, int(n), int(k), Rb, float(nu), np.array(st, dtype=np.int32), np.array(lo, dtype=np.float64),
+        np.array(hi, dtype=np.float64), int(th), Zb)))
+    hits, drawn = res[0]
+    if hits < n:
+        chk_stop("c.m_draw", _fmt.sprintf("%.1e", hits / drawn), _fmt.sprintf("%.0e", drawn))
+    cop = {"family": family, "correlation": pd.DataFrame(R, index=assets, columns=assets) if not korr else R, "df": nu}
+    return _scen_cop_out(Xc, Tn, Zb, n, 0 if math.isfinite(nu) else 1, nu, th, assets, frequency, stress, cop)
 
-    def draw(rs):
-        st = [] if stress is None else [assets.index(a) for a in stress.keys()]
-        Z = np.zeros((n, k))
-        fin = math.isfinite(nu)
-        if len(st) == 1:
-            band = [float(v) for v in np.asarray(list(stress.values())[0], dtype=np.float64)]
-            u = np.asarray(rng.runif(n, band[0], band[1], stream=rs), dtype=np.float64)
-            Z[:, st[0]] = np.asarray(nm.qt(u, nu) if fin else nm.qnorm(u), dtype=np.float64)
-        elif len(st) > 1:
-            ks = len(st)
-            Ls = _chol(R[np.ix_(st, st)])
-            lo = np.array([float(np.asarray(b, float)[0]) for b in stress.values()])
-            hi = np.array([float(np.asarray(b, float)[1]) for b in stress.values()])
-            parts = []
-            nz = 0
-            drawn = 0.0
-            m = 100000
-            while True:
-                E = _matprod(_rnorm_mat(m, ks, rs), Ls)
-                if fin:
-                    E = E / np.sqrt(np.asarray(rng.rchisq(m, nu, stream=rs), dtype=np.float64) / nu).reshape(-1, 1)
-                Ub = np.asarray(nm.pt(E, nu) if fin else nm.pnorm(E), dtype=np.float64).reshape(E.shape)
-                hit = ((Ub >= lo.reshape(1, -1)) & (Ub <= hi.reshape(1, -1))).sum(axis=1) == ks
-                parts.append(E[hit, :])
-                nz += int(hit.sum())
-                drawn += m
-                if nz >= n:
-                    break
-                if drawn >= 5e7:
-                    chk_stop("c.m_draw", _fmt.sprintf("%.1e", nz / drawn), _fmt.sprintf("%.0e", drawn))
-                m = int(min(1e6, max(1e5, math.ceil(1.2 * (n - nz) / max(nz / drawn, 1e-7)))))
-            Zs = np.vstack(parts)
-            Z[:, st] = Zs[:n, :]
-        if st:
-            rest = [j for j in range(k) if j not in st]
-            if rest:
-                Rss = R[np.ix_(st, st)]
-                Rrs = R[np.ix_(rest, st)]
-                Rss_i = _solve(Rss)
-                RR = _matprod(Rrs, Rss_i)
-                M = _matprod(Z[:, st], RR.T)
-                Sc = R[np.ix_(rest, rest)] - _matprod(RR, Rrs.T)
-                L = _chol(Sc + np.eye(len(rest)) * 1e-12)
-                E = _matprod(_rnorm_mat(n, len(rest), rs), L)
-                if fin:
-                    Zst = Z[:, st]
-                    dq = r_rowsums(_matprod(Zst, Rss_i) * Zst)
-                    ns = len(st)
-                    chi = np.asarray(rng.rchisq(n, nu + ns, stream=rs), dtype=np.float64)
-                    scale = np.sqrt((nu + dq) / (nu + ns) / (chi / (nu + ns)))
-                    Z[:, rest] = M + E * scale.reshape(-1, 1)
-                else:
-                    Z[:, rest] = M + E
-        else:
-            Z = _matprod(_rnorm_mat(n, k, rs), _chol(R))
-            if fin:
-                Z = Z / np.sqrt(np.asarray(rng.rchisq(n, nu, stream=rs), dtype=np.float64) / nu).reshape(-1, 1)
-        return Z
-    sim = draw(rng.main_stream(seed, "scenario_copula"))              # Hauptstrom
-    if math.isfinite(nu):
-        V = np.asarray(nm.pt(sim, nu), dtype=np.float64).reshape(sim.shape)
-    else:
-        V = np.asarray(nm.pnorm(sim), dtype=np.float64).reshape(sim.shape)
-    Y = np.column_stack([qmarg[j](V[:, j]) for j in range(k)]) if k else np.zeros((n, 0))
-    out_df = pd.DataFrame(Y, columns=assets)
+
+def _scen_cop_out(Xc, Tn, Zb, n, art, nu, th, assets, frequency, stress, cop):
+    """Ränder, Zusammenfassung und Ergebnis beider Wege (seit 1.6.7 im Kern, ``sl_scen_cop_margins``):
+    ``Y[:, j] = approx((1..T - 0.5) / T, sort(X[:, j]), V[:, j], rule = 2)`` mit V = pt bzw. pnorm der Ziehung
+    (art 0, 1) oder der gleichverteilten Ziehung der Vine (art 2). Xc, Zb spaltenweise (Spalten, Zeilen)."""
+    k = len(assets)
+    Yb = np.empty((k, n)); summ = np.empty((4, k)); Cb = np.empty((k, k))
+    sd0 = _ext.slc_scen_cop_margins(Xc, int(Tn), int(k), Zb, int(n), int(art), float(nu), int(th), Yb, summ, Cb)
+    Y = Yb.T
     out = SimLevScenarios()
-    out["scenarios"] = out_df
-    out["prob"] = np.full(n, 1 / n)
-    out["prior"] = np.full(n, 1 / n)
+    out["scenarios"] = pd.DataFrame(Y, columns=assets)
+    w1 = _bcs_rv(7, [], [n], 1)[0]                              # gleiche Gewichte (seit 1.6.7 im Kern)
+    out["prob"] = np.full(n, w1)
+    out["prior"] = np.full(n, w1)
     out["assets"] = assets
     out["states"] = None
     out["effective_n"] = n
-    out["copula"] = {"family": family, "correlation": pd.DataFrame(R, index=assets, columns=assets) if named else R,
-                     "df": nu}
+    out["copula"] = cop
     out["stress"] = stress
-    out["summary"] = pd.DataFrame({"var": assets, "mean_prior": _dep._colmeans(X), "mean_post": _dep._colmeans(Y),
-                                   "sd_prior": [r_sd(X[:, j]) for j in range(k)],
-                                   "sd_post": [r_sd(Y[:, j]) for j in range(k)]})
-    out["correlation"] = pd.DataFrame(_dep._cormat(Y), index=assets, columns=assets)
+    out["summary"] = pd.DataFrame({"var": assets, "mean_prior": summ[0].copy(), "mean_post": summ[1].copy(),
+                                   "sd_prior": summ[2].copy(), "sd_post": summ[3].copy()})
+    if sd0:
+        _st_warn("the standard deviation is zero")
+    out["correlation"] = pd.DataFrame(np.ascontiguousarray(Cb.T), index=assets, columns=assets)
     out["frequency"] = frequency
     out["kind"] = "copula"
     return out
-
 
 
 def _scen_stress_check(stress, assets, Tn, fn):
@@ -889,33 +817,14 @@ def _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, s
         _message(chk_msg("co2.copula_treffer", _fmt.sprintf("%.1e", n / drawn), _fmt.sprintf("%.0e", drawn), n))
     if flag:
         _message(chk_msg("co2.vine_umkehr", fn))
-    V = U.reshape(k, n).T
-    grid = (np.arange(1, Tn + 1) - 0.5) / Tn
-    qmarg = [_approx_fn(grid, np.sort(X[:, j])) for j in range(k)]
-    Y = np.column_stack([qmarg[j](V[:, j]) for j in range(k)])
     tauM = fit["tau"].to_numpy(dtype=np.float64)
-    R = pd.DataFrame(np.asarray(_libm.sin(math.pi * tauM / 2), dtype=np.float64), index=list(assets), columns=list(assets))
+    R = pd.DataFrame(_bcs_rv(8, tauM).reshape(tauM.shape), index=list(assets), columns=list(assets))   # seit 1.6.7 im Kern
     if k == 2:
         cop = {"family": fit["pairs"]["family"][0], "correlation": R, "df": _fmt.NA_REAL, "pair": fit["pairs"],
                "criterion": fit["criterion"]}
     else:
         cop = {"family": fit["structure"], "correlation": R, "df": _fmt.NA_REAL, "vine": fit}
-    out = SimLevScenarios()
-    out["scenarios"] = pd.DataFrame(Y, columns=assets)
-    out["prob"] = np.full(n, 1 / n)
-    out["prior"] = np.full(n, 1 / n)
-    out["assets"] = assets
-    out["states"] = None
-    out["effective_n"] = n
-    out["copula"] = cop
-    out["stress"] = stress
-    out["summary"] = pd.DataFrame({"var": assets, "mean_prior": _dep._colmeans(X), "mean_post": _dep._colmeans(Y),
-                                   "sd_prior": [r_sd(X[:, j]) for j in range(k)],
-                                   "sd_post": [r_sd(Y[:, j]) for j in range(k)]})
-    out["correlation"] = pd.DataFrame(_dep._cormat(Y), index=assets, columns=assets)
-    out["frequency"] = frequency
-    out["kind"] = "copula"
-    return out
+    return _scen_cop_out(np.ascontiguousarray(X.T), Tn, U, n, 2, _fmt.NA_REAL, 1, assets, frequency, stress, cop)
 
 
 def _scen_copula_line(x):
@@ -1014,24 +923,10 @@ def scenario_risk(x, weights, *, alpha=0.05):
     X = x["scenarios"][names].to_numpy(dtype=np.float64)
     q = np.asarray(x["prob"], dtype=np.float64)
     r = _matprod(X, w.reshape(-1, 1)).ravel()
-    o = np.argsort(r, kind="stable")
-    nan = np.isnan(r[o])
-    o = np.concatenate([o[~nan], o[nan]])
-    qo = q[o]
-    ro = r[o]
-    cw = r_cumsum(qo)   # C-Kern (cumsum in long double wie R)
-
-    def qf(a):
-        h = np.nonzero(cw >= a - 4 * 2.220446049250313e-16 * a)[0]   # seit 1.6.5 mit Toleranz wie R
-        return float(ro[h[0]]) if h.size else _NAN
-    var_a = -qf(alpha)
-    prev = np.concatenate([[0.0], cw[:-1]])
-    take = np.minimum(qo, np.maximum(0, alpha - prev))
-    cvar = -r_sum(take * ro) / r_sum(take)
-    m = r_sum(q * r)
-    d = r - m
-    return pd.Series({"mean": m, "volatility": math.sqrt(r_sum(q * (d * d))), "var": var_a, "cvar": cvar,
-                      "q05": qf(0.05), "q50": qf(0.5), "q95": qf(0.95), "prob_loss": r_sum(q[r < 0])})
+    # seit 1.6.7 im Kern (research_vec op 25; Quantile mit Toleranz, CVaR nach Rockafellar & Uryasev)
+    from ._signals_core import research_vec
+    o = research_vec(25, np.concatenate([r, q]), [float(r.size), float(alpha)], 8)
+    return pd.Series(dict(zip(["mean", "volatility", "var", "cvar", "q05", "q50", "q95", "prob_loss"], [float(v) for v in o])))
 
 
 _DEFAULT_CRISES = pd.DataFrame({
@@ -1043,7 +938,7 @@ _DEFAULT_CRISES = pd.DataFrame({
                     dtype="datetime64[D]")})
 
 
-def scenario_crisis(data, weights, *, crises=None, rebalance=False):
+def scenario_crisis(data, weights, crises=None, *, rebalance=False):
     """Portfolio durch historische Krisen führen.
 
     Rechnet ein heutiges Portfolio durch historische Krisenfenster (Standard: große Aktienkrisen von 1973 bis
@@ -1119,8 +1014,7 @@ def scenario_crisis(data, weights, *, crises=None, rebalance=False):
             _dep.chk_stop("spalte_faktor", fn, k)
     rebalance = _dep.chk_bool1(rebalance, fn, "rebalance")
     wv = np.asarray(vals, dtype=np.float64)
-    sw = r_sum(wv)
-    if sw <= 0:
+    if r_sum(wv) <= 0:
         _dep.chk_stop("ut3.krise_summe", fn)                   # seit 1.6.4 ohne Wert und Zusatz
     # seit 1.6.5: Anlage mit dem Namen einer Ergebnisspalte ist ein Fehler
     res_cols = ["crisis", "start", "end", "portfolio", "max_drawdown", "days_to_recover"] + \
@@ -1131,52 +1025,36 @@ def scenario_crisis(data, weights, *, crises=None, rebalance=False):
     data = _dep._dep_sort_dates(data)
     d = _dep._dates_arr(data["date"].to_numpy())
     dd = _dep._days(d)
-    w = wv / sw
     cs = _dep._days(_dep._to_date(crises["start"], "scenario_crisis: crises$start"))
     ce = _dep._days(_dep._to_date(crises["end"], "scenario_crisis: crises$end"))
     P = np.column_stack([_dep._fill_na(_dep._dep_check_prices(_dep._num(data[a]), a, d), "locf", keep_leading=True)
                          for a in names])
-    rows = []
+    # seit 1.6.7 im Kern (core/slc_scen.cpp, sl_scen_crisis): Fenster, Portfolio, Drawdown, Erholung je Krise
+    nc = len(crises)
+    ok = np.zeros(nc, dtype=np.uint8)
+    se = np.zeros(2 * nc, dtype=np.int32)
+    res = np.empty((4 + len(names)) * nc)
     nd = dd.size
-    for i in range(len(crises)):
-        s_ = np.nonzero(dd >= cs[i])[0]
-        e_ = np.nonzero(dd <= ce[i])[0]
-        if not s_.size or not e_.size:
+    _ext.slc_scen_crisis(np.ascontiguousarray(P.ravel(order="F")), nd, len(names), np.ascontiguousarray(dd),
+                         np.ascontiguousarray(wv), np.ascontiguousarray(cs, dtype=np.float64),
+                         np.ascontiguousarray(ce, dtype=np.float64), bool(rebalance), ok, se, res)
+    se = se.reshape((nc, 2), order="F")
+    res = res.reshape((nc, 4 + len(names)), order="F")
+    rows = []
+    for i in range(nc):
+        if not ok[i]:
             continue
-        s, e = int(s_[0]), int(e_[-1])
-        nz = w != 0                                            # seit 1.6.5: Gewicht 0 rechnet nicht mit
-        if e <= s or np.isnan(P[s, nz]).any():
-            continue
+        s, e = int(se[i, 0]) - 1, int(se[i, 1]) - 1
         if dd[s] - cs[i] > 7 or ce[i] - dd[e] > 7:             # seit 1.6.5: angeschnittene Krise
             _message(chk_msg("c.krise_teil", fn, str(crises["crisis"].iloc[i]), str(np.datetime64(int(dd[s]), "D")),
                              str(np.datetime64(int(dd[e]), "D")), str(np.datetime64(int(cs[i]), "D")),
                              str(np.datetime64(int(ce[i]), "D"))))
-        rel = P[s:e + 1, :] / P[s, :].reshape(1, -1)
-        Pw = P[:, nz]
-        wn = w[nz].reshape(-1, 1)
-        relw = rel[:, nz]
-        if rebalance:
-            g = _matprod(relw[1:, :] / relw[:-1, :], wn).ravel()
-            port = r_cumprod(np.concatenate([[1.0], g]))
-        else:
-            port = _matprod(relw, wn).ravel()
-        cm = r_cummax(port)   # C-Kern; ohne NaN bitgleich zu np.maximum.accumulate (seit 1.6.4 ein Weg)
-        ddn = _dep._rmin(port / cm - 1)
-        # seit 1.6.5 auch, wenn das Fenster an der letzten Datenzeile endet
-        relx = Pw[e:, :] / Pw[s, :].reshape(1, -1)
-        px = _matprod(relx, wn).ravel()
-        kk = np.nonzero(px >= 1)[0]
-        after = float(dd[e + kk[0]] - dd[e]) if kk.size else _NAN
-        row = {"crisis": crises["crisis"].iloc[i], "start": d[s], "end": d[e], "portfolio": 100 * (port[-1] - 1),
-               "max_drawdown": 100 * ddn, "days_to_recover": after}
+        row = {"crisis": crises["crisis"].iloc[i], "start": d[s], "end": d[e], "portfolio": float(res[i, 0]),
+               "max_drawdown": float(res[i, 1]), "days_to_recover": float(res[i, 2])}
         if rebalance:                                          # seit 1.6.5: Erholung umgeschichtet
-            gx = _matprod(Pw[e + 1:, :] / Pw[e:nd - 1, :], wn).ravel() if e < nd - 1 else np.zeros(0)
-            pr = port[-1] * r_cumprod(np.concatenate([[1.0], gx]))
-            kr = np.nonzero(pr >= 1)[0]
-            row["days_to_recover_rebalanced"] = float(dd[e + kr[0]] - dd[e]) if kr.size else _NAN
-        last = 100 * (rel[-1, :] - 1)
+            row["days_to_recover_rebalanced"] = float(res[i, 3])
         for j, a in enumerate(names):
-            row[a] = float(last[j])
+            row[a] = float(res[i, 4 + j])
         rows.append(row)
     if not rows:
         _dep.chk_stop("c.krise_keine", fn)                     # seit 1.6.5 mit Funktionsnamen

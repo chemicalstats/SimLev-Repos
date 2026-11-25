@@ -25,7 +25,7 @@ nicht für alle Spalten Handelstag sind), bei einem Vektor ein Vektor.
 }
 \details{
 \deqn{d_t = (r_t - \mu)^\top \Sigma^{-1} (r_t - \mu)}
-(Kritzman und Li 2010, Gl. 2; Formelblatt §1.22): \eqn{r_t} sind die Log-Renditen der
+(Kritzman und Li 2010, Gl. 2): \eqn{r_t} sind die Log-Renditen der
 \eqn{k} Kursspalten am Tag \eqn{t}, \eqn{\mu} und \eqn{\Sigma} (Stichprobe, Divisor \eqn{n - 1}) kommen aus den
 \eqn{n} Renditen \eqn{t - n, \dots, t - 1}, ohne den Tag selbst (sonst wäre \eqn{d_t} durch \eqn{(n-1)^2/n} gedeckelt
 und gerade extreme Tage würden gestaucht). Die Mahalanobis-Distanz ist \eqn{\sqrt{d_t}}; bei normalverteilten

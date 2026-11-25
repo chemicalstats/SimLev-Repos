@@ -191,59 +191,20 @@ _r_ramp(cols, n::Integer) = _r_ramp_rgb([(parse(Int, c[2:3]; base = 16) / 255, p
                                           parse(Int, c[6:7]; base = 16) / 255) for c in cols], n)
 
 # ── R-Achsenteilung ─────────────────────────────────────────────────────────
-"Nachbildung von R's `pretty()` (R_pretty aus src/appl/pretty.c)."
+"""
+Nachbildung von R's `pretty()` (R_pretty aus src/appl/pretty.c); seit 1.6.7 im Kern (`research_vec` op 65 Art 0,
+Rechenfolge wie bis 1.6.6 hier; mit der Einheit 0 wie bisher `InexactError`).
+"""
 function r_pretty(lo::Real, hi::Real, n::Int = 5; min_n::Int = n ÷ 3)
-    lo = Float64(lo); hi = Float64(hi)
-    (isfinite(lo) && isfinite(hi)) || return [0.0]
-    hi < lo && ((lo, hi) = (hi, lo))
-    h = 1.5; h5 = 0.5 + 1.5 * h
-    epsv = 1e-10
-    dx = hi - lo
-    local cell::Float64
-    if dx == 0 && hi == 0
-        cell = 1.0; i_small = true
-    else
-        cell = max(abs(lo), abs(hi))
-        u = 1 + (h5 >= 1.5 * h + 0.5 ? 1 / (1 + h) : 1.5 / (1 + h5))
-        u *= max(1, n) * eps(Float64)
-        i_small = dx < cell * u * 3
-    end
-    if i_small
-        cell > 10 && (cell = 9 + cell / 10)
-        cell *= 0.75
-        min_n > 1 && (cell /= min_n)
-    else
-        cell = dx
-        n > 1 && (cell /= n)
-    end
-    base = _libm_pow(10.0, floor(_libm_log10(cell)))   # R: pow(10., floor(log10(cell))) (libm, nicht Base.^)
-    unit = base
-    if 2 * base - cell < h * (cell - unit)
-        unit = 2 * base
-        if 5 * base - cell < h5 * (cell - unit)
-            unit = 5 * base
-            10 * base - cell < h * (cell - unit) && (unit = 10 * base)
-        end
-    end
-    ns = floor(lo / unit + epsv)
-    nu = ceil(hi / unit - epsv)
-    while ns * unit > lo + epsv * unit
-        ns -= 1
-    end
-    while nu * unit < hi - epsv * unit
-        nu += 1
-    end
-    k = Int(floor(0.5 + nu - ns))
-    if k < min_n
-        k = min_n - k
-        if ns >= 0
-            nu += k ÷ 2; ns -= k ÷ 2 + k % 2
-        else
-            ns -= k ÷ 2; nu += k ÷ 2 + k % 2
-        end
-    end
-    return [i * unit for i in ns:nu]
+    par = Float64[0, Float64(lo), Float64(hi), n, min_n]
+    o = SignalsCore.research_vec(65, Float64[], par, 3 + _PRETTY_PLATZ)
+    (o[1] == 1 || o[1] == 3) && throw(InexactError(:Int64, Int64, o[2]))
+    m = Int(o[3])
+    m > _PRETTY_PLATZ && (o = SignalsCore.research_vec(65, Float64[], par, 3 + m))
+    return o[4:(3 + m)]
 end
+"Plätze für Marken im ersten Kernaufruf von `r_pretty` (mehr: zweiter Aufruf mit der Zahl der Marken)."
+const _PRETTY_PLATZ = 16
 
 # ── Farben (grDevices::col2rgb / adjustcolor) ───────────────────────────────
 const _R_PALETTE = ("black", "#DF536B", "#61D04F", "#2297E6", "#28E2E5", "#CD0BBC", "#F5C710", "gray62")
@@ -347,20 +308,39 @@ end
 _px(p::_Panel, x) = p.x0 + (x - p.xlo) / (p.xhi == p.xlo ? 1.0 : p.xhi - p.xlo) * p.w
 _py(p::_Panel, y) = p.y0 + p.h - (y - p.ylo) / (p.yhi == p.ylo ? 1.0 : p.yhi - p.ylo) * p.h
 
+# seit 1.6.7 je zusammenhängendem Abschnitt endlicher Werte (Block geteilt an Lücken) mit einem NaN-Punkt (x der Lücke
+# davor) zwischen zwei Abschnitten: die Linie bleibt an Lücken unterbrochen (bis 1.6.6 liefen Linien über mehr als
+# maxn Punkte über Lücken hinweg)
 function _decimate(xs::Vector{Float64}, ys::Vector{Float64}, maxn::Int = 1600)
     n = length(xs)
     n <= maxn && return xs, ys
     bucket = ceil(Int, n / (maxn ÷ 2))
-    ox = Float64[]; oy = Float64[]
+    rid = zeros(Int, n); run = 0; vorher = false
+    for i in 1:n
+        if isfinite(ys[i])
+            vorher || (run += 1)
+            rid[i] = run; vorher = true
+        else
+            vorher = false
+        end
+    end
+    ox = Float64[]; oy = Float64[]; letzter = 0
     for s in 1:bucket:n
         seg = s:min(n, s + bucket - 1)
         good = [i for i in seg if isfinite(ys[i])]
         isempty(good) && continue
-        # seit 1.6.4 -0.0 wie +0.0 (argmin/argmax trennten ±0, numpy nicht; erster von Gleichen wie Python)
-        yz = ys[good] .+ 0.0
-        imin = good[argmin(yz)]; imax = good[argmax(yz)]
-        for i in sort(unique([imin, imax]))
-            push!(ox, xs[i]); push!(oy, ys[i])
+        for r in unique(rid[good])
+            g = [i for i in good if rid[i] == r]
+            if letzter != 0 && r != letzter
+                push!(ox, xs[g[1]-1]); push!(oy, NaN)
+            end
+            # seit 1.6.4 -0.0 wie +0.0 (argmin/argmax trennten ±0, numpy nicht; erster von Gleichen wie Python)
+            yz = ys[g] .+ 0.0
+            imin = g[argmin(yz)]; imax = g[argmax(yz)]
+            for i in sort(unique([imin, imax]))
+                push!(ox, xs[i]); push!(oy, ys[i])
+            end
+            letzter = r
         end
     end
     return ox, oy

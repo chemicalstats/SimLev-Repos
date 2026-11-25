@@ -46,7 +46,7 @@ klingt ab.
 
 \strong{Laufend} (\code{cumulative = TRUE}): Summe, Mittel, Minimum bzw. Maximum aller bisherigen Handelstage mit
 endlichem Wert; ein fehlender Wert beendet hier keinen Abschnitt, nur die Zeile ist \code{NA}, danach läuft die
-Größe weiter (Skizze §2.4). Ein Ergebnis steht ab dem \code{n}-ten endlichen Wert (wie TTR).
+Größe weiter. Ein Ergebnis steht ab dem \code{n}-ten endlichen Wert (wie TTR).
 
 \strong{Standards je Statistik} (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle
 drei Pflicht):

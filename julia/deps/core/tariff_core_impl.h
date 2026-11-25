@@ -15,9 +15,13 @@
 //   soli        .tariff_soli        min(Satz E, Milderung (E - Freigrenze)), auf volle Cent abgerundet
 //   full        .tariff_full (Differenzen wie .tariff_diff in close ueber das Lambda df)
 //   close       .tariff_close       Veranlagung eines Jahres (ohne Druck; die Jahreszeile in row)
+//   x_of        .tariff_x           x nach § 32a in der Tarifwaehrung (seit 1.6.7 nur noch hier)
+//   marginal    .tariff_marginal    Grenzsteuersatz (2 a u + b) / teiler * 100 am x von x_of (seit 1.6.7 nur noch hier)
 // round(x, 6) ist R's fround (nmath/fround.c, R >= 4.0.0), wie r_round in Python und Julia.
-// Geprueft per Zufallsvergleich gegen die R-Funktionen (Gleichlauf: tariff_fuzz.R ueber
-// .wd_tariff_check).
+// Geprueft per Zufallsvergleich gegen die R-Fassungen von SimLev 1.6.6 (Gleichlauf: tariff_fuzz.R ueber
+// .wd_tariff_check mit dem Orakel tests/werkzeuge/gleichlauf/tariff_ref.R; entp_fuzz.R gegen R 1.6.6). Seit 1.6.7
+// rufen die Namen .tariff_x, .tariff_income_tax, .tariff_soli, .tariff_marginal und .tariff_examples in R, Python und
+// Julia diesen Kern.
 //
 // Parametervektor (Hosts bauen ihn aus tax_tariff() und tax_profile(), R: .wd_tariff_par):
 //   [0] use_gp (0/1), [1] church_k (church_tax / 100), [2] kapest_rate (0.25 / (1 + 0.25 k)),
@@ -53,6 +57,7 @@
 #include <vector>
 
 #include "slc_rbase.h"
+#include "slc_elem.h"
 
 namespace simlev {
 
@@ -110,25 +115,42 @@ struct TariffCore {
     return true;
   }
 
+  // .tariff_x: zvE * Kurs auf volle Einheiten abgerundet (negativ: 0), mit Tabellenstufe auf ein Vielfaches der Stufe
+  // abgerundet plus Zuschlag (ohne Zeilen waehrung und rundung: Kurs 1, keine Stufe, wie bis 1.6.5)
+  double x_of(double zve) const {
+    const double zz = kurs != 1.0 ? zve * kurs : zve;
+    double x = tariff_max(0.0, std::floor(zz + 1e-9));
+    if (stufe > 0.0) x = std::floor(x / stufe) * stufe + zuschlag;   // Tabellenstufe (§ 32a Abs. 2 EStG bis 2003)
+    return x;
+  }
+  // Zone des Tarifs: groesstes k mit ab[k] <= x (Zone 0 sonst)
+  int zone(double x) const {
+    int k = nz - 1;
+    while (k > 0 && !(ab[k] <= x)) k--;
+    return k;
+  }
+  // .tariff_marginal: Grenzsteuersatz in Prozent, Ableitung der Zonenformel am x von x_of
+  double marginal(double zve) const {
+    const double x = x_of(zve);
+    const int k = zone(x);
+    const double u = (x - bezug[k]) / teiler[k];
+    return (2 * a[k] * u + b[k]) / teiler[k] * 100;
+  }
   // .tariff_income_tax: ESt in vollen EUR (seit 1.6.6 mit Tarifwaehrung: volle Einheiten der Tarifwaehrung, in EUR
   // ungerundet)
   double income_tax(double zve) const {
     if (!ext) {
-      const double x = tariff_max(0.0, std::floor(zve + 1e-9));
-      int k = nz - 1;
-      while (k > 0 && !(ab[k] <= x)) k--;
+      const double x = x_of(zve);
+      const int k = zone(x);
       const double u = (x - bezug[k]) / teiler[k];
       return tariff_max(0.0, std::floor(tariff_fround((a[k] * u + b[k]) * u + c[k], 6.0)));
     }
-    const double zz = kurs != 1.0 ? zve * kurs : zve;
-    double x = tariff_max(0.0, std::floor(zz + 1e-9));
-    if (stufe > 0.0) x = std::floor(x / stufe) * stufe + zuschlag;   // Tabellenstufe (§ 32a Abs. 2 EStG bis 2003)
-    int k = nz - 1;
-    while (k > 0 && !(ab[k] <= x)) k--;
+    const double x = x_of(zve);
+    const int k = zone(x);
     const double u = (x - bezug[k]) / teiler[k];
     double v;
     if (stufe > 0.0 && stellen >= 0.0) {   // Horner-Schema, Zwischenergebnisse auf Stellen gekuerzt (§ 32a Abs. 3)
-      const double s = std::pow(10.0, stellen);
+      const double s = sl_pow(10.0, stellen);
       const double m1 = std::trunc(tariff_fround((a[k] * u) * s, 6.0)) / s;
       const double m2 = std::trunc(tariff_fround(((m1 + b[k]) * u) * s, 6.0)) / s;
       v = m2 + c[k];

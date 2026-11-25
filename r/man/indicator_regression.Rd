@@ -49,7 +49,7 @@ T-5). \code{"cor"} gegen \code{y} ist \code{\link{indicator_correlation}} (gleic
 
 \code{"clenow"}: Regression von \eqn{\log x} gegen die Zeit, Ergebnis \eqn{(e^{b\,\mathrm{ppy}} - 1)\,R^2} als Anteil
 (gerechnet über \code{expm1}; Clenow 2015 nach Sekundärquellen, die mit 250, 252 oder 260 Tagen und mal 100
-rechnen; Formelblatt §1.24). Flaches Fenster: 0.
+rechnen). Flaches Fenster: 0.
 
 Grenzfälle (Sonderfallliste 4.1 bis 4.7): flaches Fenster gegen die Zeit: Steigung 0, Achsenabschnitt, Wert und
 Prognose gleich dem Kurs, Winkel 0, \code{"r2"} und \code{"t"} \code{NA}; perfekte Gerade: \code{"t"} \code{NA}
@@ -62,15 +62,15 @@ alle drei Pflicht):
 % indikatoren.tsv: Beginn indicator_regression
 \tabular{llllll}{
   \strong{output} \tab \strong{n} \tab \strong{y} \tab \strong{log} \tab \strong{ppy} \tab \strong{Quelle} \cr
-  "value" \tab 14 (TA-Lib) \tab – \tab NULL \tab – \tab Katalog §5.G (LINEARREG) \cr
-  "forecast" \tab 14 (TA-Lib) \tab – \tab NULL \tab – \tab Katalog §5.G (TSF) \cr
-  "angle" \tab 14 (TA-Lib) \tab – \tab NULL \tab – \tab Katalog §5.G (Grad) \cr
-  "t" \tab Pflicht \tab NULL \tab NULL \tab – \tab Skizze §1.1 \cr
-  "slope" \tab 14 (TA-Lib) \tab NULL \tab NULL \tab – \tab Skizze §1.1 \cr
-  "intercept" \tab 14 (TA-Lib) \tab NULL \tab NULL \tab – \tab Skizze §1.1 \cr
-  "r2" \tab Pflicht \tab NULL \tab NULL \tab – \tab Skizze §1.1 (Quadrat der Korrelation) \cr
+  "value" \tab 14 (TA-Lib) \tab – \tab NULL \tab – \tab LINEARREG \cr
+  "forecast" \tab 14 (TA-Lib) \tab – \tab NULL \tab – \tab TSF \cr
+  "angle" \tab 14 (TA-Lib) \tab – \tab NULL \tab – \tab Grad \cr
+  "t" \tab Pflicht \tab NULL \tab NULL \tab – \tab eigene Festlegung \cr
+  "slope" \tab 14 (TA-Lib) \tab NULL \tab NULL \tab – \tab eigene Festlegung \cr
+  "intercept" \tab 14 (TA-Lib) \tab NULL \tab NULL \tab – \tab eigene Festlegung \cr
+  "r2" \tab Pflicht \tab NULL \tab NULL \tab – \tab Quadrat der Korrelation \cr
   "cor" \tab 20 (TTR) \tab NULL \tab NULL \tab – \tab Ehlers 2020 (CTI, Vorwert bei flachem Fenster, 212) \cr
-  "clenow" \tab 90 (eigene Festlegung) \tab – \tab – \tab NULL \tab Formelblatt §1.24 \cr
+  "clenow" \tab 90 (eigene Festlegung) \tab – \tab – \tab NULL \tab – \cr
 }
 Bereiche: n: ganze Zahl ≥ 2 (value, forecast, angle, slope, intercept, r2, cor, clenow); ganze Zahl ≥ 3 (t); y: Zahlenreihe; log: TRUE oder FALSE; ppy: Zahl > 0.
 % indikatoren.tsv: Ende indicator_regression

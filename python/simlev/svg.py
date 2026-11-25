@@ -74,8 +74,8 @@ import inspect
 import math
 import os
 import struct
-import sys
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from decimal import Decimal, localcontext
 from typing import Any
 
@@ -84,7 +84,9 @@ import numpy as np
 from ._pruefen import chk_stop   # seit 1.6.5
 from ._r.rformat import r_format1, r_sprintf
 from ._r.rnum import r_pow
+from . import _ext   # seit 1.6.7: fma des Kerns
 from ._pruefen import chk_msg   # seit 1.6.6
+from ._signals_core import research_vec as _rvec   # seit 1.6.7 (r_pretty im Kern)
 
 __all__ = ["SimLevPlot"]
 
@@ -157,7 +159,7 @@ def _warn_unknown_kw(who: str, bad, stacklevel: int = 3) -> None:
         return
     nm = ", ".join("'%s'" % k for k in bad)
     msg = chk_msg("m.kw_unbekannt" if len(bad) == 1 else "m.kw_unbekannt_n", who, nm)
-    warnings.warn(msg, UserWarning, stacklevel=stacklevel)
+    _sw.warn(msg, UserWarning, stacklevel=stacklevel)
 
 
 def _as_data(data: Any, who: str) -> dict:
@@ -198,7 +200,7 @@ def _plot_method(f, cls: str, strict: bool = False):
     def method(x, *args, file=None, **kw):
         # Wie Julia: Optionen nur als Schlüsselwort; jedes Positionsargument nach x wird ignoriert.
         if args:
-            warnings.warn(chk_msg("m.method", who, len(args)), UserWarning, stacklevel=2)
+            _sw.warn(chk_msg("m.method", who, len(args)), UserWarning, stacklevel=2)
         if strict:
             from ._pruefen import chk_dots
             chk_dots([k for k in kw if k not in known], (), who)
@@ -288,57 +290,27 @@ def _r_ramp(cols, n: int) -> list:
 
 # ── R-Achsenteilung ─────────────────────────────────────────────────────────
 def r_pretty(lo: float, hi: float, n: int = 5, min_n: int | None = None) -> np.ndarray:
-    """Nachbildung von R's ``pretty()`` (``R_pretty`` aus ``src/appl/pretty.c``)."""
-    if not (math.isfinite(lo) and math.isfinite(hi)):
-        return np.array([0.0])
-    if hi < lo:
-        lo, hi = hi, lo
-    h, h5 = 1.5, 0.5 + 1.5 * 1.5
-    eps = 1e-10
+    """Nachbildung von R's ``pretty()`` (``R_pretty`` aus ``src/appl/pretty.c``); seit 1.7.0 im Kern (``research_vec``
+    op 65 Art 0, Rechenfolge wie bis 1.6.6 hier; Abbrüche wie bisher mit denselben Fehlern)."""
+    if not (math.isfinite(lo) and math.isfinite(hi)):   # Typprüfung wie bisher; nicht endlich: eine Marke 0 (Kern)
+        lo = hi = math.nan
     if min_n is None:
         min_n = n // 3
-    dx = hi - lo
-    if dx == 0 and hi == 0:
-        cell, i_small = 1.0, True
-    else:
-        cell = max(abs(lo), abs(hi))
-        u = 1 + (1 / (1 + h) if h5 >= 1.5 * h + 0.5 else 1.5 / (1 + h5))
-        u *= max(1, n) * sys.float_info.epsilon
-        i_small = dx < cell * u * 3
-    if i_small:
-        if cell > 10:
-            cell = 9 + cell / 10
-        cell *= 0.75
-        if min_n > 1:
-            cell /= min_n
-    else:
-        cell = dx
-        if n > 1:
-            cell /= n
-    base = 10.0 ** math.floor(math.log10(cell))
-    unit = base
-    if 2 * base - cell < h * (cell - unit):
-        unit = 2 * base
-        if 5 * base - cell < h5 * (cell - unit):
-            unit = 5 * base
-            if 10 * base - cell < h * (cell - unit):
-                unit = 10 * base
-    ns = math.floor(lo / unit + eps)
-    nu = math.ceil(hi / unit - eps)
-    while ns * unit > lo + eps * unit:
-        ns -= 1
-    while nu * unit < hi - eps * unit:
-        nu += 1
-    k = int(0.5 + nu - ns)
-    if k < min_n:
-        k = min_n - k
-        if ns >= 0:
-            nu += k // 2
-            ns -= k // 2 + k % 2
-        else:
-            ns -= k // 2
-            nu += k // 2 + k % 2
-    return np.arange(ns, nu + 1) * unit
+    par = (0.0, float(lo), float(hi), float(n), float(min_n))
+    o = _rvec(65, np.zeros(0), par, 3 + _PRETTY_PLATZ)
+    if o[0] == 1:
+        raise ValueError("math domain error")                         # bis 1.6.6: math.log10(0)
+    if o[0] == 2:
+        raise OverflowError("cannot convert float infinity to integer")   # bis 1.6.6: math.floor(inf)
+    if o[0] == 3:
+        raise ZeroDivisionError("float division by zero")             # bis 1.6.6: Division durch die Einheit 0
+    m = int(o[2])
+    if m > _PRETTY_PLATZ:
+        o = _rvec(65, np.zeros(0), par, 3 + m)
+    return o[3:3 + m]
+
+
+_PRETTY_PLATZ = 16   # Plätze für Marken im ersten Kernaufruf (mehr: zweiter Aufruf mit der Zahl der Marken)
 
 
 # ── Farben (grDevices::col2rgb / adjustcolor) ───────────────────────────────
@@ -537,13 +509,18 @@ def _py(p: _Panel, y) -> float:
 
 
 def _decimate(xs, ys, maxn: int = 1600) -> tuple[np.ndarray, np.ndarray]:
-    """Höchstens ``maxn`` Punkte: je Block Minimum und Maximum (nur fürs Zeichnen)."""
+    """Höchstens ``maxn`` Punkte: je Block Minimum und Maximum (nur fürs Zeichnen). Seit 1.6.7 je zusammenhängendem
+    Abschnitt endlicher Werte (Block geteilt an Lücken) mit einem NaN-Punkt zwischen zwei Abschnitten: die Linie
+    bleibt an Lücken unterbrochen (bis 1.6.6 liefen Linien über mehr als ``maxn`` Punkte über Lücken hinweg)."""
     xs = np.asarray(xs, dtype=float)
     ys = np.asarray(ys, dtype=float)
     n = xs.size
     if n <= maxn:
         return xs, ys
     bucket = math.ceil(n / (maxn // 2))
+    fin_i = np.flatnonzero(np.isfinite(ys))
+    if fin_i.size and fin_i[-1] - fin_i[0] + 1 != fin_i.size:
+        return _decimate_runs(xs, ys, fin_i, bucket)
     # je Block erstes Minimum und erstes Maximum der endlichen Werte, aufsteigend (eines bei Gleichheit); seit 1.6.4
     # über eine Blöcke x bucket-Matrix (bis 1.6.3 numpy-Aufrufe je Block, gleiche Punkte)
     nb = -(-n // bucket)
@@ -563,6 +540,31 @@ def _decimate(xs, ys, maxn: int = 1600) -> tuple[np.ndarray, np.ndarray]:
     idx[pos] = a
     idx[pos[two] + 1] = b[two]
     return xs[idx], ys[idx]
+
+
+def _decimate_runs(xs, ys, fin_i, bucket):
+    """``_decimate`` mit Lücken: Gruppen aus Block und Abschnitt (aufsteigend), je Gruppe erstes Minimum und erstes
+    Maximum; vor einem neuen Abschnitt ein Punkt (x der Lücke davor, NaN)."""
+    neu = np.ones(fin_i.size, dtype=bool)
+    neu[1:] = np.diff(fin_i) != 1
+    run = np.cumsum(neu)
+    blk = fin_i // bucket
+    grenze = np.ones(fin_i.size, dtype=bool)
+    grenze[1:] = (blk[1:] != blk[:-1]) | (run[1:] != run[:-1])
+    starts = np.flatnonzero(grenze).tolist() + [fin_i.size]
+    ox: list[float] = []
+    oy: list[float] = []
+    for a, b in zip(starts[:-1], starts[1:]):
+        g = fin_i[a:b]
+        if a > 0 and run[a] != run[a - 1]:
+            ox.append(float(xs[g[0] - 1]))
+            oy.append(math.nan)
+        v = ys[g]
+        i1, i2 = int(np.argmin(v)), int(np.argmax(v))
+        for k in sorted({i1, i2}):
+            ox.append(float(xs[g[k]]))
+            oy.append(float(ys[g[k]]))
+    return np.asarray(ox, dtype=float), np.asarray(oy, dtype=float)
 
 
 def _path(p: _Panel, xs, ys, step: bool = False) -> str:
@@ -1511,13 +1513,9 @@ def _two_mul(a: float, b: float) -> tuple[float, float]:
 
 def _fma(a: float, b: float, c: float) -> float:
     """``fma(a, b, c)`` mit IEEE-Ergebnis wie Julia statt Ausnahme (seit 1.6.4): ungültige Operation
-    (z. B. ``inf * inf - inf``, ``0 * inf``) ergibt NaN, Überlauf ±Inf."""
-    try:
-        return math.fma(a, b, c)
-    except ValueError:
-        return math.nan
-    except OverflowError:
-        return math.copysign(math.inf, a * b if math.isfinite(a * b) else (a * b + c if math.isfinite(c) else c))
+    (z. B. ``inf * inf - inf``, ``0 * inf``) ergibt NaN, Überlauf ±Inf. Seit 1.6.7 aus dem C-Kern (``fma`` der libm,
+    einmal gerundet wie ``math.fma``, das es erst ab Python 3.13 gibt)."""
+    return _ext.slc_fma(float(a), float(b), float(c))
 
 
 def _jl_pow_int(x, n) -> float:
@@ -1674,7 +1672,7 @@ def _jl_log10(x) -> float:
             v = u * u
             q = u * v * (0.08333333333333179 + v * (0.012500000003771751 + v * (0.0022321399879194482
                                                                                  + v * 0.0004348877777076146)))
-            return math.fma(mhi, u, math.fma(mlo, u, mhi * math.fma(math.fma(-u, f, 2 * (f - u)), g, q)))
+            return _fma(mhi, u, _fma(mlo, u, mhi * _fma(_fma(-u, f, 2 * (f - u)), g, q)))
         xu = _f2u(x)
         m = (xu >> 52) & 0x7FF
         if m == 0:
@@ -1692,7 +1690,7 @@ def _jl_log10(x) -> float:
         u = (2.0 * f) / (y + F)
         v = u * u
         q = u * v * (0.08333333333303913 + v * 0.012500053168098584)
-        return math.fma(mhi, l_hi, math.fma(mhi, (u + (q + l_lo)), mlo * l_hi))
+        return _fma(mhi, l_hi, _fma(mhi, (u + (q + l_lo)), mlo * l_hi))
     if x == 0.0:
         return -math.inf
     if math.isnan(x):

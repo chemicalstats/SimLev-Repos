@@ -37,16 +37,16 @@ Tief; für eine vergleichbare Breite k etwa verdoppeln). Donchian: oben max_n x,
 
 \code{pctb} = (x_t − unten) / (oben − unten) (Breite 0: 0,5), \code{width} = (oben − unten) / Mitte (Mitte ≤ 0:
 \code{NA}), beide mit dem Kurs der Zeile t und dem Band aus Zeile t − \code{lag}. Die Mitte nutzt die Standards von
-\code{\link{indicator_ma}} für die übrigen Argumente.
+\code{\link{indicator_ma}} für die übrigen Argumente. Bei \code{"bollinger"} wächst der Aufwand mit Zeilen mal Fenster (Laufzeit bei \code{\link{indicator_ma}}).
 
 \strong{Standards} (Wert des Erfinders, sonst TTR, sonst TA-Lib; ohne alle drei Pflicht):
 % indikatoren.tsv: Beginn indicator_bands
 \tabular{lllllll}{
   \strong{type} \tab \strong{n} \tab \strong{k} \tab \strong{atr_n} \tab \strong{ma} \tab \strong{lag} \tab \strong{Quelle} \cr
-  "bollinger" \tab 20 (Erfinder) \tab 2 (Erfinder) \tab – \tab "sma" (Erfinder) \tab 0 (Skizze) \tab Bollinger 2001 \cr
-  "keltner" \tab 20 (TTR) \tab 2 (TTR) \tab NULL \tab "ema" (TTR) \tab 0 (Skizze) \tab Keltner 1960 (moderne Form) \cr
-  "donchian" \tab 10 (TTR) \tab – \tab – \tab – \tab 0 (Skizze) \tab Katalog §5.D \cr
-  "envelope" \tab Pflicht \tab Pflicht \tab – \tab Pflicht \tab 0 (Skizze) \tab Katalog §5.B \cr
+  "bollinger" \tab 20 (Erfinder) \tab 2 (Erfinder) \tab – \tab "sma" (Erfinder) \tab 0 (eigene Festlegung) \tab Bollinger 2001 \cr
+  "keltner" \tab 20 (TTR) \tab 2 (TTR) \tab NULL \tab "ema" (TTR) \tab 0 (eigene Festlegung) \tab Keltner 1960 (moderne Form) \cr
+  "donchian" \tab 10 (TTR) \tab – \tab – \tab – \tab 0 (eigene Festlegung) \tab – \cr
+  "envelope" \tab Pflicht \tab Pflicht \tab – \tab Pflicht \tab 0 (eigene Festlegung) \tab – \cr
 }
 Bereiche: n: ganze Zahl ≥ 2 (bollinger); ganze Zahl ≥ 1 (keltner, donchian, envelope); k: Zahl ≥ 0; atr_n: ganze Zahl ≥ 1; ma: einer von "sma", "wma", "alma", "ema", "wilder", "dema", "tema", "tillson_gd", "tillson", "hma", "zlema", "median"; lag: ganze Zahl ≥ 0.
 % indikatoren.tsv: Ende indicator_bands

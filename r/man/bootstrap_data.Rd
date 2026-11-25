@@ -17,8 +17,12 @@ Seit 1.6.4 eine ganze Zahl von 1 bis zur Pfadzahl.}
 
 \item{dates}{Datumsvektor mit genau so vielen Elementen wie der Pfad Zeilen
 hat (\code{path_length + 1}), z. B. ein Handelstagskalender;
-\code{NULL} (Standard) = aufeinanderfolgende Kalendertage ab
-\code{start}.}
+\code{NULL} (Standard) = seit 1.7.0 eine Pfadzeile je Handelstag: ab
+\code{start} der erste Tag mit dem Wochentag des ersten Datentags, dann
+die Abstaende der Tage in \code{data$date} von \code{\link[=bootstrap]{bootstrap()}} der Reihe
+nach (bei laengeren Pfaden wieder von vorn); ohne Datumsspalte Montag
+bis Freitag; mit Hinweis (bis 1.6.6 Kalendertage). Die Tabelle traegt
+das Attribut \code{filled} (jede Zeile ein Handelstag).}
 
 \item{start}{Startdatum fuer \code{dates = NULL} (Zeichenkette oder
 Date, Standard "2000-01-01").

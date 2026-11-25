@@ -22,6 +22,7 @@ import datetime as _dt
 import math
 import re
 import warnings
+from . import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 from collections.abc import Mapping
 
 import numpy as np
@@ -29,13 +30,13 @@ import pandas as pd
 
 from . import _ext
 from ._dates import fmt_date
-from ._r import libm as _libm
 from ._r.base import quiet_fp
 from ._r.fmt import NA_REAL
 from ._r.rlist import RList
-from ._r.rnum import r_cumprod, r_isna, r_mean, r_median, r_string_to_real, r_sum
-from ._util import _match_arg, _which_min  # noqa: F401 (_match_arg für bonds/signals, _which_min für backcast)
-from ._util import _match_days, _message as message
+from ._r.rnum import r_isna, r_mean, r_median, r_string_to_real, r_sum
+from ._util import _da_rv, _match_arg, _which_min  # noqa: F401 (_match_arg für bonds/signals, _which_min für backcast)
+from ._util import _kal_add_months, _kal_align_col, _kal_spalte, _kal_kalender, _kal_macro, _kal_splice, _kal_umrechnen
+from ._util import _message as message
 from ._r.rformat import _is_num as _is_number
 from ._r.rformat import r_sprintf
 
@@ -73,41 +74,28 @@ def _sprintf_g(x) -> str:
     return "%g" % x
 
 
-# ── Kalender (proleptisch gregorianisch, beliebige Jahre wie R) ─────────────
+# ── Kalender (proleptisch gregorianisch, beliebige Jahre wie R; seit 1.6.7 C-Kern sl_r_civil_from_days,
+# sl_r_days_from_civil, slc_rbase.cpp) ─────────────
 
-# Teil:               _civil_to_days, _days_to_civil
-# Herkunft:           übersetzt aus H. Hinnant, chrono-Compatible Low-Level Date Algorithms,
-#                     https://howardhinnant.github.io/date_algorithms.html
-# Rechte:             gemeinfrei ("Consider these donated to the public domain.")
-# Lizenz der Vorlage: keine (gemeinfrei)
-# Änderungen:         vektorisiert mit numpy (int64, floor_divide); Monatsverschiebung als (m + 9) %
-#                     12.
 def _civil_to_days(y, m, d):
-    """(Jahr, Monat, Tag) -> Tage seit 1970-01-01 (vektorisiert, int64)."""
-    y = np.asarray(y, dtype=np.int64)
-    m = np.asarray(m, dtype=np.int64)
-    d = np.asarray(d, dtype=np.int64)
-    y = y - (m <= 2)
-    era = np.floor_divide(y, 400)
-    yoe = y - era * 400
-    mp = (m + 9) % 12
-    doy = (153 * mp + 2) // 5 + d - 1
-    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
-    return era * 146097 + doe - 719468
+    """(Jahr, Monat, Tag) -> Tage seit 1970-01-01 (int; Felder vektorweise als int64-Array)."""
+    if np.ndim(y) == 0 and np.ndim(m) == 0 and np.ndim(d) == 0:
+        return _ext.slc_r_days1(int(y), int(m), int(d))
+    yy, mm, dd = np.broadcast_arrays(np.asarray(y, dtype=np.int64), np.asarray(m, dtype=np.int64),
+                                     np.asarray(d, dtype=np.int64))
+    out = np.empty(yy.shape, dtype=np.int64)
+    _ext.slc_r_days(np.ascontiguousarray(yy.ravel()), np.ascontiguousarray(mm.ravel()),
+                    np.ascontiguousarray(dd.ravel()), out.reshape(-1))
+    return out
 
 
 def _days_to_civil(z):
     """Tage seit 1970-01-01 -> (Jahr, Monat, Tag) als int64-Arrays."""
-    z = np.asarray(z, dtype=np.int64) + 719468
-    era = np.floor_divide(z, 146097)
-    doe = z - era * 146097
-    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
-    y = yoe + era * 400
-    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
-    mp = (5 * doy + 2) // 153
-    d = doy - (153 * mp + 2) // 5 + 1
-    m = np.where(mp < 10, mp + 3, mp - 9)
-    y = y + (m <= 2)
+    zz = np.ascontiguousarray(np.asarray(z, dtype=np.int64).ravel())
+    y = np.empty(zz.size, dtype=np.int64)
+    m = np.empty(zz.size, dtype=np.int64)
+    d = np.empty(zz.size, dtype=np.int64)
+    _ext.slc_r_civil(zz, y, m, d)
     return y, m, d
 
 
@@ -229,7 +217,8 @@ def _to_date(x, what="date", strict=True) -> np.ndarray:
     mit vierstelliger Jahreszahl am Anfang, danach seit 1.6.5 nur das Ende oder eine Uhrzeit; numerische Werte
     (außer nur NA, seit 1.6.5 NA) und (seit 1.6.4) Faktoren werden abgelehnt.
     Mit ``strict=True`` Fehler für nicht lesbare Werte, sonst NA. Leere
-    Einträge ergeben NA.
+    Einträge ergeben NA. Seit 1.6.7 Fehler für Tage vor dem 01.01.0001 (auch mit ``strict=False``; Meldung wie bei
+    Einzeldaten, ``_pruefen.chk_tage_ab1``).
 
     Args:
         x: datetime64-Array, ``pandas.Series``/``Index`` (auch mit Zeitzone),
@@ -241,6 +230,11 @@ def _to_date(x, what="date", strict=True) -> np.ndarray:
     Returns:
         ``numpy.ndarray`` mit dtype ``datetime64[D]`` (NaT = NA).
     """
+    return _chk().chk_tage_ab1(_to_date_tage(x, what, strict), what)
+
+
+def _to_date_tage(x, what, strict):
+    """``_to_date`` ohne die Grenze 01.01.0001."""
     if x is None:
         return np.empty(0, dtype="datetime64[D]")
     # Zeitzonenbehaftete Zeitstempel: Kalendertag der eigenen Zeitzone
@@ -370,6 +364,77 @@ def _e5_sorted(d):
     return not (np.isnan(d).any() or (d.size > 1 and (np.diff(d) < 0).any()))
 
 
+def _sl_sort_rows(data, fn):
+    """Tabelle nach Datum ordnen (R ``.sl_sort_rows``; seit 1.6.7 eine Regel für alle Funktionen mit Tabelle und
+    Spalte ``date``, wie ``simulation()``): ist das Datum lesbar, ohne NA und nicht aufsteigend, werden die Zeilen stabil
+    aufsteigend sortiert (Hinweis bs.sortiert; ``attrs["filled"]`` mit den Zeilen, ein ``RangeIndex`` neu); sonst
+    bleibt ``data`` unverändert, und die Prüfungen danach melden wie bisher. Ergebnis (Tabelle, Ordnung oder None)."""
+    if not isinstance(data, pd.DataFrame) or len(data) < 2 or "date" not in data.columns:
+        return data, None
+    col = data["date"]
+    if not isinstance(col, pd.Series) or isinstance(col.dtype, pd.CategoricalDtype):
+        return data, None
+    try:
+        d = _days(_to_date(col, "date"))
+    except Exception:  # noqa: BLE001 - nicht lesbar: die Prüfung danach meldet
+        return data, None
+    if np.isnan(d).any() or not (d[1:] < d[:-1]).any():
+        return data, None
+    from ._pruefen import chk_msg
+    message(chk_msg("bs.sortiert", fn))
+    o = np.argsort(d, kind="stable")
+    return _sl_zeilen(data, o), o
+
+
+def _sl_sort_date(data, fn):
+    """Wie ``_sl_sort_rows``, nur die Tabelle (R ``.sl_sort_date``)."""
+    return _sl_sort_rows(data, fn)[0]
+
+
+def _sl_zeilen(x, i):
+    """Zeilen einer Tabelle in der Folge ``i`` (``attrs`` bleiben, ``filled`` mit den Zeilen, ``RangeIndex`` neu)."""
+    f = x.attrs.get("filled")
+    y = x.iloc[i]
+    if isinstance(x.index, pd.RangeIndex):
+        y = y.reset_index(drop=True)
+    y.attrs.update(x.attrs)
+    if isinstance(f, pd.DataFrame) and len(f) == len(i):
+        y.attrs["filled"] = f.iloc[i].reset_index(drop=True)
+    return y
+
+
+def _sl_zurueck(x, o):
+    """Ergebnis je Zeile zurück in die Zeilenfolge der Eingabe (R ``.sl_zurueck``; ``o`` aus ``_sl_sort_rows``, None =
+    nicht sortiert): Feld, Series, Tabelle oder dict/RList solcher Teile (z. B. buy/sell) der Länge ``len(o)``."""
+    if o is None:
+        return x
+    n = len(o)
+    inv = np.empty(n, dtype=np.int64)
+    inv[o] = np.arange(n)
+    if isinstance(x, pd.DataFrame):
+        return _sl_zeilen(x, inv) if len(x) == n else x
+    if isinstance(x, pd.Series):
+        if len(x) != n:
+            return x
+        y = x.iloc[inv]
+        return y.reset_index(drop=True) if isinstance(x.index, pd.RangeIndex) else y
+    if isinstance(x, np.ndarray):
+        if x.ndim < 1 or x.shape[0] != n:
+            return x
+        y = x[inv]
+        at = getattr(x, "attrs", None)
+        if isinstance(at, dict):   # Attribute je Zeile (z. B. duration und convexity von index_bond) mit den Zeilen
+            y.attrs = {k: (np.asarray(v)[inv] if isinstance(v, np.ndarray) and v.ndim == 1 and v.size == n else v)
+                       for k, v in at.items()}
+        return y
+    if isinstance(x, dict):
+        for k in list(x.keys()):
+            if x[k] is not None:
+                x[k] = _sl_zurueck(x[k], o)
+        return x
+    return x
+
+
 def _e5_data_dates(data, fn, what):
     """Tabelle mit Datumsspalte: DataFrame, Spalte ``date`` vorhanden und keine Kategorie, mindestens eine Zeile,
     Datum ohne NA und aufsteigend; Ergebnis das Datum (``datetime64[D]``; R ``.e5_data_dates``)."""
@@ -455,25 +520,10 @@ def _add_months(x, k) -> np.ndarray:
     Returns:
         ``numpy.ndarray`` mit dtype ``datetime64[D]``.
     """
+    # seit 1.6.7 im Kern (sl_kal_add_months, core/slc_kal.cpp; auch außerhalb der Jahre 0 bis 9999)
     dx = _as_date_any(x)
     kk = np.atleast_1d(np.asarray(k, dtype=np.float64)).ravel()
-    n = max(len(dx), len(kk)) if len(dx) and len(kk) else 0
-    if n == 0:
-        return np.empty(0, dtype="datetime64[D]")
-    dx = np.resize(dx, n)
-    kk = np.resize(kk, n)
-    na = np.isnan(dx) | np.isnan(kk)
-    z = np.where(na, 0, np.floor(np.where(na, 0, dx))).astype(np.int64)
-    ki = np.where(na, 0, np.trunc(np.where(na, 0, kk))).astype(np.int64)
-    y, mo, md = _days_to_civil(z)
-    m = (mo - 1) + ki
-    y2 = y + np.floor_divide(m, 12)
-    mo2 = np.mod(m, 12)
-    first = _civil_to_days(y2, mo2 + 1, 1)
-    nxt = _civil_to_days(y2 + (mo2 + 1) // 12, (mo2 + 1) % 12 + 1, 1)
-    out = (first + np.minimum(md, nxt - first) - 1).astype(np.float64)
-    out[na] = _NAN
-    return _as_dates(out)
+    return _as_dates(_kal_add_months(dx, kk))
 
 
 # ── Spaltentypen (R-Semantik für pandas) ───────────────────────────────────
@@ -561,7 +611,7 @@ def _as_numeric(v) -> np.ndarray:
             out[i], bad = r_string_to_real(str(e))
             coerced |= bad
     if coerced:
-        warnings.warn("NAs introduced by coercion")
+        _sw.warn("NAs introduced by coercion")
     return out
 
 
@@ -607,7 +657,7 @@ def _num_text_cols(x, exclude=()) -> list:
         if not s:
             continue
         hit = [1.0 if (_RX_NUMTXT.search(e) and not _RX_DOTDATE.search(e)) else 0.0 for e in s]
-        if r_mean(hit) >= 0.9:
+        if _da_rv(10, hit, [0.9], 1)[0] == 1:          # Anteil >= 90 % seit 1.6.7 im Kern (op 59 Art 10)
             out.append(k)
     return out
 
@@ -681,8 +731,10 @@ def _duplicated(v, from_last=False) -> np.ndarray:
     return out
 
 
-def _dp_frame(x, name, fn=None):
-    """Eine Quelle in ``DataFrame(date, ...)`` mit numerischen Spalten wandeln (R: ``.dp_frame``).
+def _dp_frame(x, name, fn=None, extra=None):
+    """Eine Quelle in ``DataFrame(date, ...)`` mit numerischen Spalten wandeln (R: ``.dp_frame``). Seit 1.6.7
+    ``extra``: Datumsspalte, die mit den Zeilen mitgeht (``series_align_macro(release=)``), als Eintrag ``".extra"``
+    (Tage) am Ende von ``cols``.
 
     Returns:
         ``(days, cols)``: float-Tage (sortiert, eindeutig) und ``dict`` Spaltenname -> float-Array.
@@ -693,6 +745,10 @@ def _dp_frame(x, name, fn=None):
     x = _as_frame(x)
     if not isinstance(x, pd.DataFrame):
         _chk().chk_stop("a.m_dp_frame", name)
+    ex = None
+    if extra is not None:
+        ex = _days(_to_date(_col(x, extra), "'%s': Spalte '%s'" % (name, extra)))
+        x = x[[c for c in x.columns if str(c) != extra]]
     names = _names(x)
     if "date" in names:
         dcol = "date"
@@ -721,6 +777,8 @@ def _dp_frame(x, name, fn=None):
     cols = {k: _as_numeric(_col(x, k)) for k in num}
     if len(num) == 1:
         cols = {name: cols[num[0]]}
+    if ex is not None:
+        cols[".extra"] = ex
     keep = ~np.isnan(days)
     days = days[keep]
     cols = {k: v[keep] for k, v in cols.items()}
@@ -742,7 +800,7 @@ def _dp_frame(x, name, fn=None):
 # ═══════════════════════════════════════════════════════════════════════════
 
 def series_align(*args, calendar=("day", "union", "intersect"), range=("common", "all"),  # noqa: A002
-                 fill=("locf", "linear", "none"), max_gap=math.inf, start=None, end=None, **sources):
+                 fill=("locf", "linear", "none"), max_gap=math.inf, start=None, end=None, roles=None, **sources):
     """Datenquellen nach Datum zusammenführen.
 
     Einstieg für eigene Daten: Führt Kursreihen aus verschiedenen Quellen (z. B. mit ``utils::read.csv()``
@@ -769,6 +827,8 @@ def series_align(*args, calendar=("day", "union", "intersect"), range=("common",
             Seit 1.6.4 Zahl >= 0 oder Inf.
         start, end: Optional Beginn und Ende des Zeitraums (Date oder ``"JJJJ-MM-TT"``); ``None`` = durch
             ``range`` bestimmt.
+        roles: Seit 1.7.0: Rolle je Spalte des Ergebnisses wie bei ``series_roles()`` (nach Spalten benannt, z. B.
+            ``{"zins": "stufe"}``); ``None`` (Standard) = keine Angabe.
         **sources: Benannte Quellen (Name = Spaltenname im Ergebnis): ``data.frame(date, value)`` mit genau einer
             numerischen Spalte (sie wird nach dem Argument benannt), ``data.frame(date, A, B, ...)`` mit mehreren
             numerischen Spalten (Spaltennamen bleiben erhalten und müssen über alle Quellen eindeutig sein) oder
@@ -776,7 +836,8 @@ def series_align(*args, calendar=("day", "union", "intersect"), range=("common",
 
     Returns:
         DataFrame mit Spalte ``date`` (Klasse Date) und je einer numerischen Spalte pro Reihe, mit Attribut
-        ``filled`` (logische Matrix Zeilen x Reihen, True = gefüllter Wert).
+        ``filled`` (logische Matrix Zeilen x Reihen, True = gefüllter Wert) und mit ``roles`` dem Attribut
+        ``roles`` (siehe ``series_roles()``).
 
     Details:
         Mit ``calendar = "day"`` (Standard) entsteht ein lückenloser Kalendertags-Kalender: Wochenenden und
@@ -834,58 +895,165 @@ def series_align(*args, calendar=("day", "union", "intersect"), range=("common",
     last = [f[1][-1] if len(f[1]) else _NAN for f in fr]
     if any(math.isnan(v) for v in first):
         raise ValueError("missing value where TRUE/FALSE needed")
-    lo = max(first) if rng == "common" else min(first)
-    hi = min(last) if rng == "common" else max(last)
-    if start is not None:
-        s0 = _days(_to_date(start, "series_align: start"))
-        lo = max([lo] + list(s0)) if not np.isnan(s0).any() else _NAN
-    if end is not None:
-        e0 = _days(_to_date(end, "series_align: end"))
-        hi = min([hi] + list(e0)) if not np.isnan(e0).any() else _NAN
+    s0 = _days(_to_date(start, "series_align: start")) if start is not None else np.zeros(0)
+    e0 = _days(_to_date(end, "series_align: end")) if end is not None else np.zeros(0)
+    # Zeitraum seit 1.6.7 im Kern (research_vec op 59 Art 5; max()/min() wie R)
+    z = _da_rv(5, np.concatenate([np.asarray(first, dtype=np.float64), np.asarray(last, dtype=np.float64), s0, e0]),
+               [len(first), len(s0), len(e0), rng == "common", start is not None, end is not None], 2)
+    lo, hi = float(z[0]), float(z[1])
     if math.isnan(lo) or math.isnan(hi):
         raise ValueError("missing value where TRUE/FALSE needed")
     if lo > hi:
         _chk().chk_stop("a.m_series_align")
-    if calendar == "day":
-        dates = lo + np.arange(int(math.floor(hi - lo)) + 1, dtype=np.float64)
-    elif calendar == "union":
-        dates = np.unique(np.concatenate([f[1] for f in fr]))
-    else:
-        dates = fr[0][1].copy()
-        for f in fr[1:]:
-            bset = set(f[1].tolist())
-            dates = np.array([v for v in dates if v in bset], dtype=np.float64)
-    dates = dates[(dates >= lo) & (dates <= hi)]
+    # seit 1.6.7 Rollen je Spalte (Prüfung gegen die Spalten aller Quellen vor dem Rechnen)
+    if roles is not None:
+        roles = _rollen_pruefen(roles, [k for f in fr for k in f[2].keys()], fn)
+    # seit 1.6.7 Kalender und Spaltenschritt im Kern (sl_kal_kalender, sl_kal_align_col; core/slc_kal.cpp)
+    dates = _kal_kalender(calendar, [f[1] for f in fr], lo, hi)
     out = {"date": _as_dates(dates)}
     filled = {}
-    from .backcast import _fill_na
     for nm, fd, fc in fr:
-        mi = in_life = None                                    # seit 1.6.4 einmal je Quelle
         for k, vals in fc.items():
             if k in out:
                 _chk().chk_stop("a.m_series_align_2", k)
-            if mi is None:
-                mi = _match_days(dates, fd)
-                in_life = (dates >= fd[0]) & (dates <= fd[-1])
-            v = np.where(mi >= 0, vals[np.maximum(mi, 0)] if len(vals) else _NAN, _NAN).astype(np.float64)
-            obs = ~np.isnan(v)
-            if fill != "none" and obs.any():
-                w = _fill_na(v, fill, keep_leading=True)
-                w[~in_life] = _NAN
-                if math.isfinite(max_gap):
-                    oi = np.flatnonzero(obs)
-                    gd = np.diff(dates[oi])
-                    long = np.flatnonzero((gd > max_gap) & (np.diff(oi) > 1))
-                    for j in long:
-                        w[oi[j] + 1: oi[j + 1]] = _NAN
-                    if len(long):
-                        message("Hinweis: '%s': %d L\u00fccken > %s Tage bleiben NA." % (k, len(long), _sprintf_g(max_gap)))
-                v = w
+            # Rolle (seit 1.6.7 aus roles, ohne Angabe kurs; wirkt im Kern noch nicht); gefüllt nur in der Laufzeit
+            # der Quelle, lange Lücken (max_gap) bleiben NA
+            rl = _ROLLEN[roles[k]] if roles is not None and roles.get(k) is not None else 0
+            v, fl, nl = _kal_align_col(dates, fd, vals, fill, fd[0], fd[-1], float(max_gap), rolle=rl)
+            if nl:
+                message("Hinweis: '%s': %d L\u00fccken > %s Tage bleiben NA." % (k, nl, _sprintf_g(max_gap)))
             out[k] = v
-            filled[k] = ~obs & ~np.isnan(v)
+            filled[k] = fl
     df = pd.DataFrame(out)
     df.attrs["filled"] = pd.DataFrame(filled, columns=list(filled.keys())).astype(bool)
+    if roles is not None:
+        r = {k: roles[k] for k in out if k in roles and roles[k] is not None}
+        if r:
+            df.attrs["roles"] = r
     return df
+
+
+# Rollen einer Spalte (seit 1.6.7): Codes wie SL_ROLLE_* in core/slc_kal.h
+_ROLLEN = {"kurs": 0, "stufe": 1, "ereignis": 2}
+
+
+def _rollen(data):
+    """Rollen der Tabelle (Attribut ``roles``; seit 1.6.7, R ``.sl_rollen``): dict der Spalten von ``data`` (ohne
+    ``date``) mit Rolle, in der Reihenfolge der Spalten; Einträge für fehlende Spalten oder mit unbekannter Rolle
+    zählen nicht."""
+    r = data.attrs.get("roles") if isinstance(data, pd.DataFrame) else None
+    if not isinstance(r, Mapping):
+        return {}
+    out = {}
+    for c in data.columns:
+        c = str(c)
+        if c == "date" or c in out:
+            continue
+        v = r.get(c)
+        if isinstance(v, str) and v in _ROLLEN:
+            out[c] = v
+    return out
+
+
+def _rolle(data, col):
+    """Rolle einer Spalte: ``"kurs"``, ``"stufe"``, ``"ereignis"`` oder ``None`` (keine Angabe; R ``.sl_rolle``)."""
+    return _rollen(data).get(str(col))
+
+
+def _rollen_pruefen(roles, spalten, fn):
+    """Prüfung von ``roles`` (``series_roles``, ``series_align``; R ``.sl_rollen_pruefen``): nach Spalten benannt
+    (dict oder pandas Series), Werte aus kurs/stufe/ereignis oder ``None``/NA (entfernt die Rolle), Spalten aus
+    ``spalten``. Rückgabe dict."""
+    C = _chk()
+    C.chk_nofactor(roles, fn, "roles")
+    if not isinstance(roles, (pd.Series, Mapping)):
+        C.chk_stop("kal.roles", fn)
+    items = list(roles.items())
+    if not items or not all(isinstance(k, str) and k != "" for k, _ in items):
+        C.chk_stop("kal.roles", fn)
+    if len({k for k, _ in items}) < len(items):
+        C.chk_stop("e2.doppelt", fn, "roles")
+    out = {}
+    for k, v in items:
+        if v is None or (isinstance(v, float) and math.isnan(v)):
+            out[k] = None
+        elif isinstance(v, str) and v in _ROLLEN:
+            out[k] = v
+        else:
+            C.chk_stop("kal.roles", fn)
+    miss = [k for k in out if k not in spalten]
+    if miss:
+        C.chk_stop("kal.roles_spalte", fn, ", ".join("'%s'" % k for k in miss))
+    return out
+
+
+def series_roles(data, roles=None):
+    """Rolle je Spalte einer Tabelle.
+
+    Seit 1.7.0. Liest oder setzt die Rolle der Spalten einer Tabelle (Attribut ``roles``): ``"kurs"`` (handelbarer
+    Kurs; es zählen die Tage mit Kurs), ``"stufe"`` (Wert, der an jedem Kalendertag gilt, bis ein neuer kommt, z. B.
+    Leitzins, Preisindex, Wechselkurs) oder ``"ereignis"`` (Ereignis an einem Tag, z. B. Kauf- oder Verkaufssignal).
+    Eine Spalte ohne Angabe wird wie bisher behandelt.
+
+    Args:
+        data: DataFrame mit Spalte ``date`` und Wertspalten.
+        roles: ``None`` (Standard): Rollen lesen. Sonst nach Spalten benannt (dict oder pandas Series), z. B.
+            ``{"zins": "stufe", "spx": "kurs"}``; ``None`` entfernt die Rolle einer Spalte, nicht genannte Spalten
+            behalten ihre Rolle.
+
+    Returns:
+        Ohne ``roles`` ein dict der Spalten mit Rolle (in der Reihenfolge der Spalten, leer ohne Rolle); mit ``roles``
+        eine Kopie von ``data`` mit dem neuen Attribut ``roles``.
+
+    Details:
+        Die Rolle wird an der Tabelle getragen (``data.attrs["roles"]``). Seit 1.7.0 wirkt die Rolle ``"stufe"``:
+        Indikatoren, Signale und ``series_trading_days()`` zählen bei einer solchen Spalte Kalendertage (Fenster und
+        ``lag``; der Wert gilt bis zum nächsten, auch zwischen den Zeilen einer Handelstagstabelle und in Zeilen ohne
+        Wert), ohne die Hinweise zu Handelstagen. Seit 1.7.0 wirkt die Rolle ``"ereignis"`` bei einer Kauf- oder
+        Verkaufsspalte von ``simulation()`` (``signal_buy``, ``signal_sell``): ein Signal an einem Tag ohne Handel
+        gilt am nächsten Handelstag (Einzeltag-Signal; ohne Rolle bleibt eine Signalspalte ein Pegel, und der Wert
+        eines Tags ohne Handel wirkt nicht). Die Rolle ``"kurs"` ändert noch kein Ergebnis;
+        für eine Spalte mit Rolle entfällt der Hinweis auf eine ruhige Reihe. Ohne Angabe nennt dieser Hinweis
+        ``series_roles()``, wenn eine Spalte wie eine Stufenreihe aussieht (mehr als 5 % der Werktage ohne
+        Wertänderung). pandas behält ``attrs`` bei Zeilen- und Spaltenauswahl, ``head()``, ``concat()`` und
+        ``assign()``, nicht aber bei ``merge()``; dann die Rollen erneut setzen (``series_roles()`` zeigt, welche
+        Rollen eine Tabelle trägt). R behält die Rollen seit 1.7.0 ebenso (Klasse ``SimLevRoles``); ``merge()``
+        verliert sie in allen Sprachen.
+
+    Siehe auch:
+        ``series_align()`` (Argument ``roles``), ``series_trading_days()``, ``indicator_ma()``.
+
+    Beispiel:
+        >>> d = pd.DataFrame({"date": pd.date_range("2024-01-01", periods=10).date,
+        ...                   "spx": 100.0 + np.arange(10), "zins": [3.5] * 5 + [3.75] * 5})
+        >>> d = series_roles(d, {"zins": "stufe"})
+        >>> series_roles(d)
+        {'zins': 'stufe'}
+
+    Beispiel::
+
+        import numpy as np, pandas as pd, simlev
+        d = pd.DataFrame({"date": pd.date_range("2024-01-01", periods=10), "spx": 100.0 + np.arange(10),
+                          "zins": np.repeat([3.5, 3.75], 5)})
+        d = simlev.series_roles(d, {"zins": "stufe"})
+        print(simlev.series_roles(d))
+    """
+    fn = "series_roles"
+    C = _chk()
+    C.chk_df(data, fn, "data")
+    alt = _rollen(data)
+    if roles is None:
+        return alt
+    sp = [str(c) for c in data.columns if str(c) != "date"]
+    roles = _rollen_pruefen(roles, sp, fn)
+    alt.update(roles)
+    out = data.copy()
+    neu = {c: alt[c] for c in sp if alt.get(c) is not None}
+    if neu:
+        out.attrs["roles"] = neu
+    else:
+        out.attrs.pop("roles", None)
+    return out
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -947,22 +1115,11 @@ def _check_types(df):
     return t
 
 
-def _rsign(x):
-    if math.isnan(x):
-        return x          # sign(NA) = NA, sign(NaN) = NaN
-    return 1.0 if x > 0 else (-1.0 if x < 0 else 0.0)
-
-
-def _rle_true_runs(b):
-    """``rle(b)``: Längen und Werte (b ohne NA)."""
-    lengths, values = [], []
-    for v in b:
-        if values and values[-1] == v:
-            lengths[-1] += 1
-        else:
-            values.append(bool(v))
-            lengths.append(1)
-    return lengths, values
+# Texte der Fundarten von series_check (Codes aus core/slc_chk.h: Datum 1-4, je Spalte 1-5; seit 1.6.7)
+_CHK_DATUM = ("Datum fehlt oder nicht lesbar (Zeile %d)", "doppeltes Datum", "Datum nicht sortiert", "Kalenderl\u00fccke (Tage)",
+              "keine Daten (0 Zeilen)")
+_CHK_SPALTE = ("Wert <= 0", "Spike (R\u00fccklauf am Folgetag)", "m\u00f6glicher Split (Verh\u00e4ltnis %s)", "Sprung",
+               "stehender Kurs (Zeilen)", "Wert nicht endlich")
 
 
 def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
@@ -975,8 +1132,8 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
     Tage, also bei Tagesdaten über 5, bei Wochendaten über 10,5, bei Monatsdaten über rund 46 Tage), fehlende
     Werte innerhalb der Laufzeit, Sprünge,
     wahrscheinliche Splits (Sprung nahe einem ganzzahligen Verhältnis 2:1 bis 10:1 bzw. 1:2 bis 1:10, ohne
-    Rücklauf), Spikes (Sprung mit sofortigem Rücklauf, typischer Datenfehler), Werte <= 0 und stehende Kurse. Die
-    Funktion ändert die Daten nicht.
+    Rücklauf), Spikes (Sprung mit sofortigem Rücklauf, typischer Datenfehler), Werte <= 0, seit 1.7.0 nicht
+    endliche Werte (Inf, -Inf; Fundart "Wert nicht endlich") und stehende Kurse. Die Funktion ändert die Daten nicht.
 
     Args:
         data: DataFrame mit Spalte ``date`` (Date oder ``"JJJJ-MM-TT"``) und Kursspalten.
@@ -995,19 +1152,23 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
     Returns:
         Objekt der Klasse ``SimLevDataCheck``, eine Liste mit
 
-        - summary: DataFrame je Spalte: ``column``, ``start``, ``end`` (erstes/letztes Datum mit Wert), ``n``
+        - summary: DataFrame je Spalte: ``column``, ``start``, ``end`` (erstes/letztes Datum mit Wert; seit 1.7.0
+          immer Datum, ohne Werte NaT), ``n``
           (Werte), ``missing`` (NA innerhalb der Laufzeit), ``jumps`` (alle Sprünge über ``jump``, einschließlich
           Spikes und Splits), ``spikes``, ``splits``, ``stale_max`` (längste Folge gleicher Werte in Zeilen),
           ``nonpositive`` (Anzahl Werte <= 0).
-        - issues: DataFrame je Fund: ``column``, ``date``, ``type`` (Art des Funds), ``value`` (Kurs) und ``info``
-          (bei Sprüngen die Veränderung in Prozent, bei Kalenderlücken die Tage, bei stehenden Kursen die Zeilen).
+        - issues: DataFrame je Fund: ``column``, ``date``, ``type`` (Art des Funds), ``value`` (Kurs; bei Datumsfunden
+          NA) und ``info`` (bei Sprüngen die Veränderung in Prozent, bei Kalenderlücken die Tage, bei stehenden Kursen
+          die Zeilen). Seit 1.7.0 stehen die Tage einer Kalenderlücke wie beschrieben in ``info`` (bis 1.6.6 in
+          ``value``).
         - settings: benannter Vektor ``jump``, ``stale``, ``revert`` und (seit 1.6.5) ``gap`` (verwendete Schwelle der
           Kalenderlücke in Tagen).
 
         ``print()`` zeigt die Zusammenfassung und die ersten ``max_issues`` (Standard 25) Funde.
 
     Details:
-        Sprünge werden zwischen aufeinanderfolgenden vorhandenen Werten (NA übersprungen) gemessen, also je Zeile,
+        Sprünge werden zwischen aufeinanderfolgenden vorhandenen endlichen Werten (NA und seit 1.7.0 ±inf
+        übersprungen) gemessen, also je Zeile,
         nicht je Kalendertag, und nur zwischen zwei positiven Werten; Werte <= 0 (z. B. eine Zinsreihe mit
         negativen Sätzen) erscheinen nur als "Wert <= 0".
 
@@ -1041,100 +1202,57 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
     d = _days(_to_date(_col(data, "date"), "series_check: date", strict=False))
     if columns is None:
         columns = [k for k in _names(data) if _is_numeric_col(_col(data, k)) and k != "date"]
+    # seit 1.6.7: Funde und Zusammenfassung im gemeinsamen Kern (core/slc_chk.cpp: sl_series_dates, sl_series_scan;
+    # bis 1.6.6 je Sprache hier), die Texte je Fundart in _CHK_DATUM/_CHK_SPALTE
+    from . import _ext
+    from .indicators import _filled as _ind_filled, _mask as _ind_mask, _MASK, _HANDEL
     issues = []
-
-    def add(col, i, type_, value, info=_NAN):
-        issues.append((col, d[i], type_, value, info))
-
-    for i in np.flatnonzero(np.isnan(d))[:20]:
-        add("date", i, "Datum fehlt oder nicht lesbar (Zeile %d)" % (i + 1), _NAN)
-    okd = np.flatnonzero(~np.isnan(d))
-    dd = d[okd]
-    dupl = _duplicated(dd)
-    if dupl.any():
-        for i in okd[dupl]:
-            add("date", i, "doppeltes Datum", _NAN)
-    dg = np.diff(dd)
-    if (dg < 0).any():
-        add("date", okd[np.flatnonzero(dg < 0)[0] + 1], "Datum nicht sortiert", _NAN)
-    # seit 1.6.5: Kalenderlücke, wenn der Abstand größer ist als
-    # max(5, 1.5 * Median der positiven Abstände) Tage (Tagesdaten 5 wie bisher, Wochen 10.5, Monate rund 46)
-    dpos = dg[~np.isnan(dg) & (dg > 0)]
-    gap = max(5.0, 1.5 * float(r_median(dpos))) if len(dpos) else 5.0
-    for i in np.flatnonzero(dg > gap):
-        add("date", okd[i + 1], "Kalenderl\u00fccke (Tage)", float(dg[i]))
-    cand = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0] + [1.0 / k for k in (2, 3, 4, 5, 6, 7, 8, 9, 10)]
+    d = np.ascontiguousarray(d, dtype=np.float64)
+    # seit 1.6.7 Regel 1 (Kalenderlücke: Tage in info, value NA; bis 1.6.6 in value) und Regel 8 (0 Zeilen: Fund
+    # "keine Daten" mit Datum NA)
+    nf, gap = _ext.slc_series_dates(d, 9, None, None, None, None)
+    row = np.empty(nf, dtype=np.int32); typ = np.empty(nf, dtype=np.int32)
+    val = np.empty(nf); inf = np.empty(nf)
+    _ext.slc_series_dates(d, 9, row, typ, val, inf)
+    for q in range(nf):
+        t = _CHK_DATUM[typ[q] - 1]
+        if typ[q] == 1:
+            t = t % int(row[q])
+        issues.append(("date", d[row[q] - 1] if row[q] > 0 else np.nan, t, float(val[q]), float(inf[q])))
     rows = []
+    summ = np.zeros(7, dtype=np.int64)
     for k in columns:
-        v = _as_numeric(_col(data, k))
-        ok = np.flatnonzero(~np.isnan(v))
-        if not len(ok):
+        v = np.ascontiguousarray(_as_numeric(_col(data, k)), dtype=np.float64)
+        # seit 1.6.6: aufgefüllte Tage (Attribut filled aus series_align) zählen bei stehenden Kursen nicht mit; seit
+        # 1.6.7 als Maske der Handelstage aus dem Kern (Zeilen mit Wert, ohne aufgefüllte Tage)
+        fk = _ind_filled(data, k)
+        hm = _ind_mask(v, fk, None, _MASK["all" if fk is None else "filled"], _HANDEL["wert"])[0]
+        # seit 1.6.7 Regel 2: ±Inf als eigene Fundart, Sprünge zwischen endlichen Werten
+        arg = (v, hm, float(jump), float(revert), int(stale), 2)
+        nf, first, last, code, wo = _ext.slc_series_scan(*arg, None, None, None, None, None, summ)
+        if code == 1:   # Rücklauf nicht entscheidbar (0 * Inf): wie R
+            raise ValueError("missing value where TRUE/FALSE needed")
+        if first == 0:
             rows.append(dict(column=k, start=_NAN, end=_NAN, n=0, missing=len(v), jumps=0,
                              spikes=0, splits=0, stale_max=0, nonpositive=0))
             continue
-        inner = np.arange(ok[0], ok[-1] + 1)
-        miss = int(np.isnan(v[inner]).sum())
-        with np.errstate(invalid="ignore"):
-            npos = np.flatnonzero(v <= 0)
-        for i in npos[:20]:
-            add(k, i, "Wert <= 0", float(v[i]))
-        x = v[ok]
-        with np.errstate(all="ignore"):   # seit 1.6.5 auch Überlauf ohne numpy-Warnung
-            r = x[1:] / x[:-1] - 1
-            r[~((x[1:] > 0) & (x[:-1] > 0))] = _NAN
-        ri = ok[1:]
-        J = np.flatnonzero(np.isfinite(r) & (np.abs(r) > jump / 100))
-        n_spike = n_split = 0
-        skip = []
-        for j in J:
-            if j in skip:
-                continue
-            nxt = float(r[j + 1]) if j < len(r) - 1 else _NAN
-            with np.errstate(all="ignore"):
-                ratio = float(x[j] / x[j + 1])
-            near = cand[_which_min([abs(_libm.log(ratio / c)) for c in cand], -1)]
-            rj = float(r[j])
-            if (not math.isnan(nxt) and _rsign(nxt) != _rsign(rj)
-                    and abs(_libm.log1p(nxt)) >= revert * abs(_libm.log1p(rj))):
-                n_spike += 1
-                skip.append(j + 1)
-                add(k, ri[j], "Spike (R\u00fccklauf am Folgetag)", float(v[ri[j]]), 100 * rj)
-            elif abs(_libm.log(ratio / near)) < 0.02:
-                n_split += 1
-                lab = ("%s:1" % _sprintf_g(near)) if near >= 1 else ("1:%s" % _sprintf_g(1 / near))
-                add(k, ri[j], "m\u00f6glicher Split (Verh\u00e4ltnis %s)" % lab, float(v[ri[j]]), 100 * rj)
-            else:
-                add(k, ri[j], "Sprung", float(v[ri[j]]), 100 * rj)
-        # seit 1.6.6: aufgefüllte Tage (Attribut filled aus series_align) zählen nicht mit
-        from .indicators import _filled as _ind_filled
-        fk = _ind_filled(data, k)
-        os_ = ok if fk is None else ok[~fk[ok]]
-        xs = v[os_]
-        lengths, values = _rle_true_runs(list(np.diff(xs) == 0))
-        runs = [L for L, b in zip(lengths, values) if b]
-        smax = (max(runs) + 1) if runs else 1
-        if runs:
-            cs = np.cumsum(lengths)
-            ends = [int(cs[i]) for i, b in enumerate(values) if b]
-            long = [q for q in np.arange(len(runs)) if runs[q] + 1 >= stale]
-            for q in long[:20]:
-                add(k, os_[ends[q] - runs[q]], "stehender Kurs (Zeilen)", float(xs[ends[q] - 1]), float(runs[q] + 1))
-        sk = set(skip)   # einmal statt je Element (seit 1.6.3)
-        jumps = len([j for j in J if j not in sk])
-        rows.append(dict(column=k, start=d[ok[0]], end=d[ok[-1]], n=len(ok), missing=miss, jumps=jumps,
-                         spikes=n_spike, splits=n_split, stale_max=smax, nonpositive=len(npos)))
+        row = np.empty(nf, dtype=np.int32); typ = np.empty(nf, dtype=np.int32)
+        val = np.empty(nf); inf = np.empty(nf); inf2 = np.empty(nf)
+        _ext.slc_series_scan(*arg, row, typ, val, inf, inf2, summ)
+        for q in range(nf):
+            t = _CHK_SPALTE[typ[q] - 1]
+            if typ[q] == 3:
+                near = float(inf2[q])
+                t = t % (("%s:1" % _sprintf_g(near)) if near >= 1 else ("1:%s" % _sprintf_g(1 / near)))
+            issues.append((k, d[row[q] - 1], t, float(val[q]), float(inf[q])))
+        rows.append(dict(column=k, start=d[first - 1], end=d[last - 1], n=int(summ[0]), missing=int(summ[1]),
+                         jumps=int(summ[2]), spikes=int(summ[3]), splits=int(summ[4]), stale_max=int(summ[5]),
+                         nonpositive=int(summ[6])))
     if rows:
-        # wie rbind() in R: beginnt die Tabelle mit einer Spalte ohne Werte (start = NA, logisch),
-        # werden start/end numerisch (Tage) statt Date
-        if rows[0]["n"] == 0:
-            st = np.array([r["start"] for r in rows], dtype=np.float64)
-            en = np.array([r["end"] for r in rows], dtype=np.float64)
-            if np.isnan(st).all():
-                st = np.array([None] * len(rows), dtype=object)
-                en = np.array([None] * len(rows), dtype=object)
-        else:
-            st = _as_dates([r["start"] for r in rows])
-            en = _as_dates([r["end"] for r in rows])
+        # seit 1.6.7 start/end immer als Datum (ohne Werte NaT; bis 1.6.6 wie rbind() in R Tageszahlen bzw. None, wenn
+        # die erste Spalte ohne Werte war)
+        st = _as_dates([r["start"] for r in rows])
+        en = _as_dates([r["end"] for r in rows])
         S = pd.DataFrame({
             "column": np.array([r["column"] for r in rows], dtype=object),
             "start": st,
@@ -1162,21 +1280,8 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
 # series_align_macro
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _find_interval_int(x, vec) -> np.ndarray:
-    """``findInterval(x, vec)`` (vec aufsteigend): Anzahl vec <= x als int64, ohne NA-Sonderfall (tactical)."""
-    return np.searchsorted(np.asarray(vec, dtype=np.float64), np.asarray(x, dtype=np.float64), side="right")
-
-
-def _find_interval(x, vec) -> np.ndarray:
-    """``findInterval(x, vec)`` (vec aufsteigend); NA -> nan, sonst float-Index (0 = davor)."""
-    x = np.asarray(x, dtype=np.float64)
-    j = _find_interval_int(x, vec).astype(np.float64)
-    j[np.isnan(x)] = _NAN
-    return j
-
-
-def series_align_macro(data, macro, *, name="macro", lag=0, lag_unit=("day", "month"),
-                transform=("level", "yoy", "mom", "diff", "yoy_diff"), periods=None):
+def series_align_macro(data, macro, *, name="macro", lag=None, lag_unit=("day", "month"),
+                transform=("level", "yoy", "mom", "diff", "yoy_diff"), periods=None, release=None):
     """Makroreihen mit Veröffentlichungsverzug auf den Tageskalender legen.
 
     Ordnet niederfrequente Reihen (Inflation, Leitzins, Zinsstruktur, Arbeitslosigkeit, ...) einem Tageskalender
@@ -1191,8 +1296,9 @@ def series_align_macro(data, macro, *, name="macro", lag=0, lag_unit=("day", "mo
             Referenzzeitpunkt (z. B. Monatsanfang des Referenzmonats).
         name: Name der neuen Spalte, wenn ``data`` ein DataFrame ist (Standard ``"macro"``); seit 1.6.4 darf es
             keine Spalte von ``data`` sein.
-        lag: Veröffentlichungsverzug als Zahl in Einheiten von ``lag_unit`` (Standard 0 = ab dem Referenzdatum
-            bekannt).
+        lag: Veröffentlichungsverzug als Zahl in Einheiten von ``lag_unit`` (0 = ab dem Referenzdatum bekannt).
+            Standard ``None``: seit 1.7.0 ein Kalendermonat mit Hinweis (bis 1.6.6 0); nicht zusammen mit
+            ``release``.
             Seit 1.6.4 ganze Zahl >= 0 (kein Blick in die Zukunft), höchstens 36600 Tage bzw. 1200 Monate.
         lag_unit: Einheit von ``lag``: ``"day"`` (Standard; Kalendertage) oder ``"month"`` (Kalendermonate; der
             Tag wird auf das Monatsende begrenzt, z. B. 31.01. + 1 Monat = 29.02. bzw. 28.02.).
@@ -1205,14 +1311,19 @@ def series_align_macro(data, macro, *, name="macro", lag=0, lag_unit=("day", "mo
             desselben Kalenders; fehlt er, etwa bei einem fehlenden Monat, ist das Ergebnis NA), sonst per Zeile
             (``periods`` bzw. eine Zeile zurück).
             Seit 1.6.4 ganze Zahl >= 1; ohne Angabe braucht macro mindestens zwei Werte.
+        release: Seit 1.7.0: Name einer Spalte von ``macro`` mit dem Veröffentlichungsdatum je Wert (Datum oder
+            ``"JJJJ-MM-TT"``, ohne NA). Dann gilt an jedem Tag der zuletzt veröffentlichte Wert (as-of auf dieses
+            Datum), genau statt mit festem Verzug. Standard ``None``.
 
     Returns:
         Bei Datumsvektor ein numerischer Vektor gleicher Länge, sonst ``data`` mit neuer Spalte ``name`` (NA vor
         dem ersten bekannten Wert).
 
     Details:
-        Ein Wert gilt ab ``Referenzdatum + lag`` bis zum nächsten verfügbaren Wert (Stufenfunktion); davor ist das
-        Ergebnis NA. Die Umrechnung (``transform``) erfolgt auf der Makroreihe selbst, vor der Zuordnung. Das
+        Ein Wert gilt ab ``Referenzdatum + lag`` (bzw. ab seinem Veröffentlichungsdatum ``release``) bis zum
+        nächsten verfügbaren Wert (Stufenfunktion); davor ist das Ergebnis NA. Seit 1.7.0 gilt ohne ``lag`` und
+        ``release`` ein Kalendermonat Verzug (mit Hinweis; bis 1.6.6 ``lag = 0``, also ab dem Referenzdatum, ein
+        Blick in die Zukunft). Die Umrechnung (``transform``) erfolgt auf der Makroreihe selbst, vor der Zuordnung. Das
         Ergebnis eignet sich z. B. für Bedingungen in ``tactical_rules()`` (``"inflation > 3"``) oder als
         Preisindex für ``series_deflate()``.
 
@@ -1223,6 +1334,9 @@ def series_align_macro(data, macro, *, name="macro", lag=0, lag_unit=("day", "mo
         d = pd.DataFrame({"date": pd.date_range("2021-01-01", periods=400)})
         d = simlev.series_align_macro(d, cpi, name="inflation", lag=45, transform="yoy")
         print(d.dropna().head(3))
+        # Veröffentlichungsdatum je Wert (hier jeweils der 14. des Folgemonats)
+        cpi["release"] = pd.date_range("2020-02-01", periods=36, freq="MS") + pd.Timedelta(days=13)
+        d = simlev.series_align_macro(d, cpi, name="cpi", release="release")
     """
     C = _chk()
     fn = "series_align_macro"
@@ -1238,66 +1352,43 @@ def series_align_macro(data, macro, *, name="macro", lag=0, lag_unit=("day", "mo
             C.chk_stop("spalte_vorhanden", fn, name, "data", "name")
     else:
         C.chk_nofactor(data, fn, "data")
-    lag = C.chk_int1(lag, fn, "lag", lo=0)
-    C.chk_max(lag, 36600 if lag_unit == "day" else 1200, fn, "lag")
+    lag = C.chk_int1(lag, fn, "lag", lo=0, null_ok=True)
+    if lag is not None:
+        C.chk_max(lag, 36600 if lag_unit == "day" else 1200, fn, "lag")
     periods = C.chk_int1(periods, fn, "periods", lo=1, null_ok=True)
-    md, mc = _dp_frame(macro, "macro", fn)
+    # seit 1.6.7 release: Spalte von macro mit dem Veröffentlichungsdatum je Wert (as-of auf dieses Datum), nicht mit
+    # lag (R series_align_macro)
+    release = C.chk_text1(release, fn, "release", null_ok=True)
+    if release is not None:
+        if lag is not None:
+            C.chk_stop("kal.release_lag", fn)
+        mf = _as_frame(macro)
+        if not isinstance(mf, pd.DataFrame) or release not in [str(c) for c in mf.columns] or release == "date" or \
+                C.chk_is_factor(_col(mf, release)) or _is_numeric_col(_col(mf, release)):
+            C.chk_stop("kal.release", fn, release)
+    md, mc = _dp_frame(macro, "macro", fn, extra=release)
+    avail = mc.pop(".extra", None)
+    if release is not None and np.isnan(avail).any():
+        C.chk_stop("kal.release", fn, release)
     if periods is None and len(md) < 2:
         C.chk_stop("e5.makro_kurz", fn)
+    # seit 1.6.7 ohne lag und release ein Kalendermonat Verzug mit Hinweis (bis 1.6.6 lag = 0)
+    if lag is None and release is None:
+        lag, lag_unit = 1, "month"
+        message(C.chk_msg("kal.macro_lag", fn))
+    if lag is None:
+        lag = 0
     v = list(mc.values())[0]
-    if periods is None:
-        sp = r_median(np.diff(md))
-        periods = 1 if sp >= 300 else 4 if sp >= 80 else 12 if sp >= 25 else 52 if sp >= 6 else 252
-    p = int(periods)
-    k = len(v)
-    y, mo, _ = _days_to_civil(md.astype(np.int64))
-    mon = mo - 1
-    key = {1: y, 4: 4 * y + mon // 3, 12: 12 * y + mon}.get(p)
-
-    def _match_key(a, b):
-        pos = {}
-        for i, e in enumerate(b):
-            pos.setdefault(int(e), i)
-        return np.array([pos.get(int(e), -1) for e in a], dtype=np.int64)
-
-    if key is not None:
-        prev = _match_key(key - 1, key)
-        prev_y = _match_key(key - p, key)
-    else:
-        idx = np.arange(k)
-        prev = idx - 1
-        prev_y = np.where(idx + 1 > p, idx - p, -1)
-
-    def shift(ix):
-        return np.where(ix >= 0, v[np.maximum(ix, 0)] if k else _NAN, _NAN)
-
-    with np.errstate(invalid="ignore", divide="ignore"):
-        if transform == "level":
-            vv = v
-        elif transform == "yoy":
-            vv = 100 * (v / shift(prev_y) - 1)
-        elif transform == "mom":
-            vv = 100 * (v / shift(prev) - 1)
-        elif transform == "diff":
-            vv = v - shift(prev)
-        else:
-            vv = v - shift(prev_y)
-    lagf = float(np.asarray(lag, dtype=np.float64).ravel()[0])
-    if lag_unit == "day" or lagf == 0:
-        avail = md + (lagf if lag_unit == "day" else 0.0)
-    else:
-        avail = _days(_add_months(_as_dates(md), lag))
     is_df = isinstance(_as_frame(data), pd.DataFrame)
     if is_df:
         data = _as_frame(data)
     dates = _days(_to_date(_col(data, "date") if is_df else data, "series_align_macro: data"))
-    o = np.argsort(avail, kind="stable")
-    avail = avail[o]
-    vv = np.asarray(vv, dtype=np.float64)[o]
-    j = _find_interval(dates, avail)
-    out = np.full(len(dates), _NAN)
-    good = ~np.isnan(j) & (np.nan_to_num(j) > 0)
-    out[good] = vv[j[good].astype(np.int64) - 1]
+    # seit 1.6.7 im Kern (sl_kal_macro, core/slc_kal.cpp): periods 0 = aus den Datumsabständen; Vorperiode und Vorjahr
+    # per Datum bei 1, 4, 12 Perioden, sonst per Zeile; verfügbar ab md + lag Tage bzw. Kalendermonate (auf das
+    # Monatsende begrenzt); vor dem ersten bekannten Wert NA
+    lagf = float(np.asarray(lag, dtype=np.float64).ravel()[0])
+    out = _kal_macro(md, v, 0 if periods is None else min(int(periods), 2 ** 53), transform, lagf, lag_unit, dates,
+                     avail)
     if is_df:
         data = data.copy()
         data[name] = out
@@ -1364,17 +1455,19 @@ def series_convert_currency(data, columns, fx, *, method=("divide", "multiply"),
     if isinstance(fx, str) and fx in nms:
         _e5_numcols(data, [fx], fn)
     from .bonds import _step_start_warn
-    _step_start_warn(fx, data, fn, "fx")   # seit 1.6.5
-    f = _resolve_series(fx, data, "fx")
+    # seit 1.6.7 Lückenregel: Kurs vor seinem ersten Datum bzw. Wert NA (Ergebnis dort NA; bis 1.6.6 der erste Wert,
+    # mit Warnung, als Spalte still rückwärts gefüllt)
+    _step_start_warn(fx, data, fn, "fx", vorher=False)   # seit 1.6.5
+    f = _resolve_series(fx, data, "fx", vorher=False)
     with np.errstate(invalid="ignore"):
-        bad = np.flatnonzero(~np.isfinite(f) | (f <= 0))
+        bad = np.flatnonzero(~np.isnan(f) & (~np.isfinite(f) | (f <= 0)))
     if len(bad):
         raise ValueError(_chk().chk_msg("m.series_convert_currency", len(bad), bad[0] + 1))
     data = data.copy()
     for k in columns:
         nm = k if suffix is None else k + suffix
         x = _as_numeric(_col(data, k))
-        data[nm] = x / f if method == "divide" else x * f
+        data[nm] = _kal_umrechnen(x, f, 0 if method == "divide" else 1)   # seit 1.6.7 im Kern
     return data
 
 
@@ -1396,7 +1489,8 @@ def index_total_return(price, *, dividends=None, yield_=None, withholding=0, dat
             Seit 1.6.4 endlich, Länge 1 oder wie price.
         withholding: Quellensteuer in Prozent (15 = 15 %), mindert ``dividends`` und ``yield``. Standard 0.
         dates: Datumsvektor gleicher Länge für Δ t, aufsteigend sortiert wie ``price`` (sonst Fehler); Standard
-            ``None`` = 1 Tag je Zeile (nur für ``yield`` von Bedeutung).
+            ``None`` = seit 1.7.0 eine Zeile je Handelstag Montag bis Freitag, 7/5 Kalendertage je Zeile, mit Hinweis
+            (bis 1.6.6 1 Tag; nur für ``yield`` von Bedeutung).
         start: Startwert des Index (Standard ``None`` = erster Kurs).
         **kw: nur ``yield`` (``**{"yield": …}``) als Schreibweise für ``yield_`` (``yield`` ist in Python ein
             Schlüsselwort); andere Namen sind ein Fehler.
@@ -1450,7 +1544,6 @@ def index_total_return(price, *, dividends=None, yield_=None, withholding=0, dat
         C.chk_nofactor(dates, fn, "dates")
     p = _as_numeric(price)
     n = len(p)
-    w = withholding / 100
     if np.isnan(p).any():
         p = _fill_na(p, "locf")
     # seit 1.6.5: Kurse endlich und > 0 (bis 1.6.4 still NaN, mit numpy-Rohwarnung)
@@ -1458,24 +1551,24 @@ def index_total_return(price, *, dividends=None, yield_=None, withholding=0, dat
         bad = np.flatnonzero(~np.isnan(p) & (np.isinf(p) | (p <= 0)))
     if bad.size:
         C.chk_stop("a.werte_positiv", fn, "price", int(bad[0]) + 1)
-    if dividends is None:
-        D = np.zeros(n)
-    else:
-        D = _as_numeric(dividends).copy()
-        D[np.isnan(D)] = 0
-    y = np.zeros(n) if yield_ is None else np.resize(_as_numeric(np.atleast_1d(yield_)), n)
+    dd = None
     if dates is not None:
         dd = _days(_to_date(dates, "index_total_return: dates"))
         if len(dd) != n:
             raise ValueError(_chk().chk_msg("m.index_total_return", len(dd), n))
         if np.isnan(dd).any() or (np.diff(dd) < 0).any():
             _chk().chk_stop("a.m_index_total_return")
-        dt = np.concatenate([[0.0], np.diff(dd)])
-    else:
-        dt = np.ones(n)
-    r = np.concatenate([[0.0], (p[1:] + D[1:] * (1 - w)) / p[:-1] - 1 + y[1:] / 100 * (1 - w) * dt[1:] / 365.25])
-    s = p[0] if start is None else start
-    return s * r_cumprod(1 + r)
+    # seit 1.6.7 im Kern (sl_idx_total_return, core/slc_idx.cpp): Dividenden ohne Angabe = 0, yield je Zeile,
+    # Quellensteuer, Tagesabstand aus dates (sonst seit 1.6.7 eine Zeile = ein Handelstag Montag bis Freitag, 7/5 Tage,
+    # mit Hinweis; bis 1.6.6 1 Tag); start None = erster Kurs
+    if yield_ is not None and dates is None and n > 1:
+        message(_chk().chk_msg("kal.itr_tage", "index_total_return"))
+    f64 = lambda v: None if v is None else np.ascontiguousarray(v, dtype=np.float64)
+    out = np.empty(n)
+    _ext.slc_idx_total_return(f64(p), None if dividends is None else f64(np.atleast_1d(_as_numeric(dividends))),
+                              None if yield_ is None else f64(_as_numeric(np.atleast_1d(yield_))), float(withholding),
+                              f64(dd), None if start is None else float(start), out)
+    return out
 
 
 def _cpi_level(cpi, data, dts, what):
@@ -1490,7 +1583,7 @@ def _cpi_level(cpi, data, dts, what):
     Returns:
         float-Array der Länge ``len(dts)``.
     """
-    from .backcast import _fill_na, _resolve_series
+    from .backcast import _resolve_series
     dts_days = _days(dts)
     if isinstance(cpi, str):
         if cpi not in _names(data):
@@ -1498,26 +1591,27 @@ def _cpi_level(cpi, data, dts, what):
         v0 = _as_numeric(_col(data, cpi))
         ok = np.flatnonzero(~np.isnan(np.asarray(v0, dtype=np.float64)))
         _cpi_end_warn(float(dts_days[ok[-1]]) if ok.size else None, dts_days, what)
-        return _fill_na(v0, "locf", keep_leading=True)
+        return _kal_spalte(v0, 2, rolle=1)   # seit 1.6.7 Rolle stufe (sl_kal_spalte), LOCF mit führenden NA
     cpi = _as_frame(cpi)
-    first = last = None
+    fd = last = None
     if isinstance(cpi, pd.DataFrame):
         nm = _names(cpi)
         dcol = "date" if "date" in nm else nm[0]
         fd = _days(_to_date(_col(cpi, dcol), "%s: Datum" % what))
-        fd = fd[~np.isnan(fd)]
-        first = float(np.min(fd)) if len(fd) else math.inf
-        last = float(np.max(fd)) if len(fd) else None
     elif _is_named_numeric(cpi):
         names, _ = _named_parts(cpi)
         nd = _names_as_dates_optional(names)
         if not np.isnan(nd).any():
-            first = float(np.min(nd))
-            last = float(np.max(nd))
+            fd = nd
     v = _resolve_series(cpi, pd.DataFrame({"date": _as_dates(dts_days)}), what)
-    if first is not None:
-        v = np.array(v, dtype=np.float64)
-        v[dts_days < first] = _NAN
+    if fd is not None:
+        # seit 1.6.7 im Kern (research_vec op 59 Art 7): vor dem ersten Datum des Preisindex NA (Tage ohne NA, min und
+        # max wie min(fd, na.rm = TRUE) bzw. max()), letztes Datum für die Warnung
+        v = np.asarray(v, dtype=np.float64)
+        n = len(v)
+        z = _da_rv(7, np.concatenate([v, np.asarray(dts_days, dtype=np.float64), np.asarray(fd, dtype=np.float64)]),
+                   [n, len(fd)], n + 2)
+        v, last = z[:n].copy(), float(z[n + 1])
     _cpi_end_warn(last, dts_days, what)
     return v
 
@@ -1533,7 +1627,7 @@ def _cpi_end_warn(last, dts_days, what):
     if math.isfinite(gap) and gap > 92:
         import warnings
         from ._dates import fmt_date
-        warnings.warn(_chk().chk_msg("e.preisindex_ende", what, fmt_date(int(last)), "%.0f" % gap, fmt_date(int(d1))),
+        _sw.warn(_chk().chk_msg("e.preisindex_ende", what, fmt_date(int(last)), "%.0f" % gap, fmt_date(int(d1))),
                       UserWarning, stacklevel=3)
 
 
@@ -1596,22 +1690,22 @@ def series_deflate(data, columns, cpi, *, base_date=None, suffix="_real"):
         bad = np.flatnonzero(~np.isnan(c0) & (np.isinf(c0) | (c0 <= 0)))
     if bad.size:
         C.chk_stop("a.werte_positiv", fn, "cpi", int(bad[0]) + 1)
-    known = np.flatnonzero(~np.isnan(c0))
-    if not len(known):
+    # erste Zeile mit Preisindex und Bezugszeile (which.min des Abstands zu base_date) seit 1.6.7 im Kern (research_vec
+    # op 59 Art 6; 0 = keine, dann b = -1 wie bisher)
+    bd = _days(_to_date(base_date, "base_date"))[:1] if base_date is not None else np.zeros(0)
+    z = _da_rv(6, np.concatenate([np.asarray(c0, dtype=np.float64), np.asarray(dts, dtype=np.float64), bd]),
+               [len(c0), len(bd)], 2)
+    k0, b = int(z[0]) - 1, int(z[1]) - 1
+    if k0 < 0:
         _chk().chk_stop("a.m_series_deflate")
-    if known[0] > 0:
+    if k0 > 0:
         message("Hinweis: series_deflate: Preisindex erst ab %s bekannt; %d Zeilen davor bleiben NA."
-                % (_date_str(dts[known[0]]), known[0]))
-    if base_date is None:
-        b = known[0]
-    else:
-        bd = _days(_to_date(base_date, "base_date"))
-        b = _which_min(list(np.abs(dts - bd[0])), -1)
+                % (_date_str(dts[k0]), k0))
     if math.isnan(c0[b]):
-        _chk().chk_stop("a.m_series_deflate_2", _date_str(dts[b]), _date_str(dts[known[0]]))
+        _chk().chk_stop("a.m_series_deflate_2", _date_str(dts[b]), _date_str(dts[k0]))
     data = data.copy()
     for k in columns:
-        data[k + suffix] = _as_numeric(_col(data, k)) / c0 * c0[b]
+        data[k + suffix] = _kal_umrechnen(_as_numeric(_col(data, k)), c0, 2, c0[b])   # seit 1.6.7 im Kern
     return data
 
 
@@ -1710,7 +1804,6 @@ def series_splice(*args, dates=None, **series):
             _chk().chk_stop("a.m_series_splice")
         V = np.column_stack([_as_numeric(v) for v in src.values()])
         dts = None
-    n = V.shape[0]
     # seit 1.6.5: Werte endlich und > 0 oder NA (bis 1.6.4 ungeprüft verkettet)
     for j in range(V.shape[1]):
         with np.errstate(invalid="ignore"):
@@ -1718,48 +1811,19 @@ def series_splice(*args, dates=None, **series):
         if bad.size:
             dd = dts if dts is not None else _days(_to_date(dates, "series_splice: dates"))
             C.chk_stop("a.werte_positiv_datum", fn, "'%s'" % names[j], fmt_date(int(dd[int(bad[0])])))
-    with np.errstate(invalid="ignore", divide="ignore"):
-        Rm = np.vstack([np.full((1, V.shape[1]), _NAN), V[1:, :] / V[:-1, :] - 1]) if n else V.copy()
-    p = V[:, 0].copy()
-    if Fl is not None:
-        other = ((~np.isnan(V[:, 1:])) & ~Fl[:, 1:]).sum(axis=1) > 0
-        run = np.cumsum(~Fl[:, 0])
-        a1 = (other & Fl[:, 0]).astype(np.float64)
-        a2 = Fl[:, 0].astype(np.float64)
-        # Maximum und Summe je Gruppe (ave(..., run, max/sum)); seit 1.6.4 vektorisiert (Werte 0/1, also
-        # dieselben Summen in jeder Reihenfolge)
-        u, inv = np.unique(run, return_inverse=True)
-        gm = np.full(len(u), -math.inf)
-        np.maximum.at(gm, inv, a1)
-        gs = np.bincount(inv, weights=a2, minlength=len(u))
-        gap = Fl[:, 0] & (gm[inv] > 0) & (gs[inv] > 4)
-        p[gap] = _NAN
-        Rm[gap, 0] = _NAN
-    fin = np.isfinite(Rm)
-    has = fin.any(axis=1)
-    pick = np.where(has, np.argmax(fin, axis=1), -1)
-    r = np.where(has, Rm[np.arange(n), np.maximum(pick, 0)], _NAN)
-    nz = np.flatnonzero(~np.isnan(p))
-    if not len(nz):
+    # seit 1.6.7 im Kern (sl_kal_splice, core/slc_kal.cpp): Lücken der ersten Reihe (mehr als 4 gefüllte Kalendertage,
+    # an denen eine andere Reihe echte Werte hat) mit der Rendite der ersten Reihe mit endlicher Rendite verketten, vor
+    # dem Start der ersten Reihe rückwärts, solange Renditen vorliegen
+    # seit 1.6.7 dieselbe Lückenregel für alle Quellen; Hinweis, wenn die Vorgeschichte trotz anderer Quellen NA bleibt
+    lv, src_i, a = _kal_splice(V, Fl)
+    if a == 0:
         _chk().chk_stop("a.m_series_splice_2")
-    a = int(nz[0])
-    lv = np.full(n, _NAN)
-    lv[a] = p[a]
-    for t in np.arange(a + 1, n):
-        if not math.isnan(p[t]):
-            lv[t] = p[t]
-        elif not math.isnan(r[t]):
-            lv[t] = lv[t - 1] * (1 + r[t])
-        else:
-            lv[t] = lv[t - 1]
-    if a > 0:
-        for t in np.arange(a, 0, -1):
-            if math.isnan(r[t]):
-                break
-            lv[t - 1] = lv[t] / (1 + r[t])
-    srcname = np.array([names[0] if not math.isnan(p[i]) else (None if pick[i] < 0 else names[pick[i]])
-                        for i in np.arange(n)], dtype=object)
-    srcname[np.isnan(lv)] = None
+    if a > 1 and V.shape[1] > 1:
+        vor = slice(0, int(a) - 1)
+        nv = int(np.sum(np.isnan(np.asarray(lv)[vor]) & (~np.isnan(V[vor, 1:])).any(axis=1)))
+        if nv > 0:
+            message(_chk().chk_msg("kal.splice_vor", nv, names[0]))
+    srcname = np.array([None if c == 0 else names[c - 1] for c in src_i], dtype=object)
     out_dates = _as_dates(dts) if dts is not None else _to_date(dates, "series_splice: dates")
     return pd.DataFrame({"date": out_dates, "value": lv, "source": srcname})
 
@@ -1900,6 +1964,12 @@ def strategy_from_weights(weights, **kwargs):
             if val is None or (not isinstance(val, (list, tuple, np.ndarray, pd.Series, Mapping)) and _isna_scalar(val)):
                 continue
             a[key] = val
+        # seit 1.6.7: für alle Assets angegebene Signalspalten nur bei trading = "signal" weitergeben (bei "bnh" ohne
+        # Wirkung; asset_config() warnt sonst)
+        if a.get("trading", "bnh") == "bnh":
+            for k in ("signal_buy", "signal_sell"):
+                if k in a and not per_asset(kwargs[k]):
+                    del a[k]
         wr = wmap.get(nm)
         if wr is None:
             assets[nm] = asset_config(share=float(w[i]), **a)

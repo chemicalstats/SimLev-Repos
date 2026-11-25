@@ -29,15 +29,16 @@ gemessen in Log-Renditen), ab dem ein Sprung als Spike gilt.}
 Objekt der Klasse \code{SimLevDataCheck}, eine Liste mit
 \describe{
 \item{summary}{data.frame je Spalte: \code{column}, \code{start},
-\code{end} (erstes/letztes Datum mit Wert), \code{n} (Werte),
+\code{end} (erstes/letztes Datum mit Wert; seit 1.7.0 immer Klasse Date, ohne Werte NA), \code{n} (Werte),
 \code{missing} (NA innerhalb der Laufzeit), \code{jumps} (alle
 Spruenge ueber \code{jump}, einschliesslich Spikes und Splits),
 \code{spikes}, \code{splits}, \code{stale_max} (laengste Folge
 gleicher Werte in Zeilen), \code{nonpositive} (Anzahl Werte <= 0).}
 \item{issues}{data.frame je Fund: \code{column}, \code{date},
-\code{type} (Art des Funds), \code{value} (Kurs) und \code{info}
+\code{type} (Art des Funds), \code{value} (Kurs; bei Datumsfunden NA) und \code{info}
 (bei Spruengen die Veraenderung in Prozent, bei Kalenderluecken die
-Tage, bei stehenden Kursen die Zeilen).}
+Tage, bei stehenden Kursen die Zeilen). Seit 1.7.0 stehen die Tage einer
+Kalenderluecke wie beschrieben in \code{info} (bis 1.6.6 in \code{value}).}
 \item{settings}{benannter Vektor \code{jump}, \code{stale},
 \code{revert} und (seit 1.6.5) \code{gap} (verwendete Schwelle der Kalenderluecke in Tagen).}
 }
@@ -55,11 +56,12 @@ Tagesdaten ueber 5, bei Wochendaten ueber 10,5, bei Monatsdaten ueber rund 46 Ta
 Laufzeit, Spruenge, wahrscheinliche Splits (Sprung nahe einem
 ganzzahligen Verhaeltnis 2:1 bis 10:1 bzw. 1:2 bis 1:10, ohne Ruecklauf),
 Spikes (Sprung mit sofortigem Ruecklauf, typischer Datenfehler), Werte
-<= 0 und stehende Kurse. Die Funktion aendert die Daten nicht.
+<= 0, seit 1.7.0 nicht endliche Werte (\code{Inf}, \code{-Inf}; Fundart "Wert nicht endlich")
+und stehende Kurse. Die Funktion aendert die Daten nicht.
 }
 \details{
-Spruenge werden zwischen aufeinanderfolgenden vorhandenen Werten (NA
-uebersprungen) gemessen, also je Zeile, nicht je Kalendertag, und nur
+Spruenge werden zwischen aufeinanderfolgenden vorhandenen endlichen Werten (NA
+und seit 1.7.0 \code{Inf} uebersprungen) gemessen, also je Zeile, nicht je Kalendertag, und nur
 zwischen zwei positiven Werten; Werte <= 0 (z. B. eine Zinsreihe mit
 negativen Saetzen) erscheinen nur als "Wert <= 0".
 }

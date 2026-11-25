@@ -52,10 +52,22 @@
     idx <- .fill_na(as.numeric(data[[index]]), "locf")
     bad <- which(!(is.finite(idx) & idx > 0))
     if (length(bad)) chk_stop("b2b.index_positiv", fn, index, bad[1])
-    rt <- .resolve_series(rate, data, "rate")
-    if (anyNA(rt)) chk_stop("a.mm_luecke", fn, "rate", format(dd[which(is.na(rt))[1]]))
+    # seit 1.6.7 ohne Rueckwaertsfuellen: vor dem ersten Datum bzw. Wert des Zinses kein Wert (Reihe dort NA, Hinweis);
+    # danach keine Luecke (bis 1.6.6 galt davor der erste Wert)
+    rt <- .resolve_series(rate, data, "rate", vorher = FALSE)
+    k0 <- which(!is.na(rt))[1L]
+    if (is.na(k0)) chk_stop("a.mm_luecke", fn, "rate", format(dd[1L]))
+    k <- which(is.na(rt) & seq_along(rt) > k0)
+    if (length(k)) chk_stop("a.mm_luecke", fn, "rate", format(dd[k[1L]]))
+    if (k0 > 1L) message(chk_msg("kal.stufe_vor", fn, "rate", format(dd[k0]), format(dd[1L])))
   }
   invisible(NULL)
+}
+
+# erste Zeile mit Zins (seit 1.6.7; davor rechnet die Hebelreihe nicht)
+.lev_k0 <- function(data, rate) {
+  k0 <- which(!is.na(.resolve_series(rate, data, "rate", vorher = FALSE)))[1L]
+  if (is.na(k0)) 1L else k0
 }
 
 # Fehlgeschlagene Laeufe der Studien (seit 1.6.5): alle
@@ -114,7 +126,7 @@
 #'   nur, wenn die Startkosten der Prozesse kleiner sind als der Gewinn (kleine Rechnungen bleiben bei
 #'   einem Prozess; unter Windows immer einer). Ausgaben, Meldungen, Warnungen und Fehler der Einheiten
 #'   erscheinen dabei wie mit \code{cores = 1}, in Einheitenreihenfolge.
-#'   Eine feste Zahl rechnet wie bis 1.6.3; hoechstens Zahl der Prozessoren: mehr wird mit einem Hinweis
+#'   Eine feste Zahl rechnet wie bis 1.6.3; hoechstens Zahl der nutzbaren Prozessoren (unter Linux die dem Prozess erlaubten): mehr wird mit einem Hinweis
 #'   begrenzt.
 #'   Das Ergebnis haengt nicht von cores ab.
 #'   Je paralleler Einheit rechnen die Kerne mit hoechstens Zahl der Prozessoren / Prozesse Threads (mindestens 1).
@@ -127,6 +139,11 @@
 #'   ein Fehler mit den Meldungen der Laeufe. Bei
 #'   \code{keep_results = TRUE} Attribut \code{results} (Liste der
 #'   \code{SimLevResult}).
+#'
+#' Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der
+#'   Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen
+#'   zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne
+#'   Warnung).
 #' @examples
 #' set.seed(1)
 #' d <- data.frame(date = seq.Date(as.Date("2015-01-01"), by = "day", length.out = 1500))
@@ -159,12 +176,13 @@ sensitivity_grid <- function(data, strategy, grid, sim_args = list(), metrics = 
   run <- function(i) {
     a <- lapply(design[i, , drop = FALSE], function(v) if (is.list(v)) v[[1]] else v)
     a <- a[!vapply(a, function(v) length(v) == 1L && is.atomic(v) && is.na(v), TRUE)]   # NA = Argument weglassen
-    res <- tryCatch(suppressWarnings(suppressMessages(.sim_call(data, strategy, .sim_args_set(sim_args, a, "sensitivity_grid")))),
-                    error = function(e) e)
+    res <- tryCatch(.sim_call(data, strategy, .sim_args_set(sim_args, a, "sensitivity_grid")), error = function(e) e)
     if (inherits(res, "error")) return(list(m = NULL, err = conditionMessage(res), res = NULL))
     list(m = metrics(res), err = NA_character_, res = if (keep_results) res else NULL)
   }
-  out <- .par_lapply(seq_len(nrow(design)), run, cores)
+  # seit 1.6.7: Hinweise und Warnungen der Laeufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
+  out <- .par_lapply(seq_len(nrow(design)), function(i) .lauf_sammeln(run(i)), cores)
+  ww <- .laeufe_ausgeben(out); out <- lapply(out, `[[`, "v")
   okm <- Filter(Negate(is.null), lapply(out, `[[`, "m"))
   if (!length(okm)) .sens_failed("sensitivity_grid", vapply(out, `[[`, "", "err"), length(out))   # Fehler (Tabelle seit 1.6.5)
   # seit 1.6.4 (wie bootstrap_study): Namen der Kennzahlen eindeutig, nicht leer und keine
@@ -179,6 +197,7 @@ sensitivity_grid <- function(data, strategy, grid, sim_args = list(), metrics = 
   tab <- data.frame(disp, M, error = vapply(out, `[[`, "", "err"), check.names = FALSE, stringsAsFactors = FALSE)
   if (all(is.na(tab$error))) tab$error <- NULL
   if (keep_results) attr(tab, "results") <- lapply(out, `[[`, "res")
+  attr(tab, "warnings") <- ww
   tab
 }
 
@@ -189,9 +208,10 @@ sensitivity_grid <- function(data, strategy, grid, sim_args = list(), metrics = 
 #' Rebalancing-Sensitivity von testfol.io. Jede Kombination aus
 #' \code{frequencies}, \code{offsets} und \code{bands} wird mit [simulation()]
 #' (\code{rebalance = rebalance_plan(...)}) gerechnet. Baender werden an den
-#' Kalenderterminen der jeweiligen Frequenz geprueft. Termine, die nicht als
-#' Zeile in \code{data} vorkommen (bei Handelstagsdaten z. B. Wochenenden),
-#' entfallen.
+#' Kalenderterminen der jeweiligen Frequenz geprueft. Termine an Tagen ohne
+#' Handel (bei Handelstagsdaten z. B. Wochenenden) gelten wie in [simulation()]
+#' am naechsten Handelstag (am Monatsende am vorigen); handelt eine Anlage am
+#' Termin nicht, handelt sie an ihrem naechsten eigenen Handelstag.
 #'
 #' @inheritParams sensitivity_grid
 #' @param frequencies Benannte Liste von \code{c(unit, span)} mit
@@ -229,6 +249,11 @@ sensitivity_grid <- function(data, strategy, grid, sim_args = list(), metrics = 
 #'   \code{kind = "rebalancing"}. Ausgabe und Grafik ueber \code{print()} und
 #'   \code{plot()}. Mit Sparplan (\code{sim_args}) ist \code{cagr}
 #'   geldgewichtet (XIRR); \code{print()} weist darauf hin.
+#'
+#' Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der
+#'   Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen
+#'   zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne
+#'   Warnung).
 #' @examples
 #' set.seed(1)
 #' d <- data.frame(date = seq.Date(as.Date("2015-01-01"), by = "day", length.out = 1500))
@@ -288,12 +313,13 @@ sensitivity_rebalancing <- function(data, strategy,
   if (include_none) rows[[length(rows) + 1L]] <- list(label = data.frame(frequency = "none", offset = NA, band = NA, band_type = NA),
                                                       args = list(rebalance = NULL))
   run <- function(i) {
-    res <- tryCatch(suppressWarnings(suppressMessages(
-      .sim_call(data, strategy, .sim_args_set(sim_args, rows[[i]]$args, "sensitivity_rebalancing")))), error = function(e) e)
+    res <- tryCatch(.sim_call(data, strategy, .sim_args_set(sim_args, rows[[i]]$args, "sensitivity_rebalancing")),
+                    error = function(e) e)
     if (inherits(res, "error")) return(conditionMessage(res))
     metrics(res)
   }
-  out <- .par_lapply(seq_along(rows), run, cores)
+  out <- .par_lapply(seq_along(rows), function(i) .lauf_sammeln(run(i)), cores)   # seit 1.6.7 gesammelt
+  ww <- .laeufe_ausgeben(out); out <- lapply(out, `[[`, "v")
   ok <- !vapply(out, is.character, TRUE)
   # seit 1.6.5 (b): einzelne fehlgeschlagene Laeufe mit Warnung (bis 1.6.4 fehlten sie still)
   .sens_failed("sensitivity_rebalancing", unlist(out[!ok]), length(out))
@@ -305,6 +331,7 @@ sensitivity_rebalancing <- function(data, strategy,
   rownames(tab) <- NULL
   class(tab) <- c("SimLevSensitivity", "data.frame")
   attr(tab, "kind") <- "rebalancing"
+  attr(tab, "warnings") <- ww
   tab
 }
 
@@ -335,10 +362,22 @@ sensitivity_rebalancing <- function(data, strategy,
 #' Anteilswert aus [wrapper_nav()] im Fenster der Einmalanlage,
 #' wie ihn \code{simulation()} rechnet.
 #'
-#' Als Starttermine dienen nur Monatserste, die als Zeile in \code{data}
-#' vorkommen (bei Handelstagsdaten entfallen Monate, deren Erster kein
-#' Handelstag ist), und nur solche, nach denen noch \code{horizon} Jahre
-#' Daten folgen.
+#' Mit \code{sim_args = list(liquidate = TRUE)} ohne Steuern, Ordergebuehr
+#' und Spread kostet die Liquidation nichts; ihr Tag zaehlt dann nicht zur
+#' Pruefung der Stueckzahlen, und das DCA-Depot wird exakt fortgeschrieben
+#' (seit 1.7.0; bis 1.6.6 stets die Naeherung).
+#'
+#' Mit \code{liquidate = TRUE} und Kosten (Naeherung) liquidiert seit 1.7.0 nur die Einmalanlage am
+#' Horizont; der Sparplan-Lauf liquidiert nicht schon am Ende der Einstiegsphase (bis 1.6.6 zaehlten
+#' die Kosten der Liquidation fuer das DCA-Depot doppelt, einmal dort und einmal im Index der
+#' Einmalanlage).
+#'
+#' Als Starttermine dienen alle Monatserste des Kalenders ab dem ersten
+#' Datentag, nach denen noch \code{horizon} Jahre Daten folgen (seit 1.7.0;
+#' bis 1.6.6 nur Monatserste, die als Zeile in \code{data} vorkommen, auf
+#' Handelstagsdaten also nie im Januar oder Mai). Beide Laeufe beginnen am
+#' ersten Handelstag ab dem Ersten (Zeile mit einem Kurs der Strategie, im
+#' selben Monat); die Spalte \code{start} nennt den Monatsersten.
 #'
 #' @inheritParams sensitivity_grid
 #' @param amount Anlagebetrag in Waehrungseinheiten (Standard 10000); bei DCA
@@ -357,6 +396,13 @@ sensitivity_rebalancing <- function(data, strategy,
 #'   \code{dca_value}) ergeben einen Fehler, der den Baustein nennt. \code{start_value} und \code{dca}
 #'   (auch Pfade \code{"dca.*"} und die alten \code{dca_*}) setzt die Funktion selbst
 #'   (in \code{sim_args} ein Fehler).
+#' @param cash_rate Zins auf den noch nicht gezahlten Betrag des Sparplans
+#'   in Prozent p. a. (seit 1.7.0; Prozent-Konvention wie in
+#'   \code{simulation()}, Standard 0 = kein Zins). Der noch nicht angelegte
+#'   Betrag waechst je Kalendertag mit (1 + cash_rate/100)^(1/365,25); die
+#'   Zinsen werden mit der letzten Rate angelegt (danach ist alles angelegt
+#'   wie bei der Einmalanlage), ohne Steuer. Zins auf Geld im Depot beider
+#'   Laeufe: \code{sim_args = list(cash_rate = ...)}.
 #' @return data.frame der Klasse \code{SimLevLumpSum} mit einer Zeile je
 #'   Start: \code{start} (Datum), \code{lump_sum} und \code{dca}
 #'   (Endvermoegen nach \code{horizon} Jahren in Waehrungseinheiten),
@@ -367,6 +413,11 @@ sensitivity_rebalancing <- function(data, strategy,
 #'   der Einmalanlage), \code{mean_advantage}, \code{median_advantage},
 #'   \code{mlsa} (mittlerer Vorsprung bei Gewinn) und \code{mlsd} (mittlerer
 #'   Rueckstand bei Verlust), alle als Anteil; Attribut \code{settings}.
+#'
+#' Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der
+#'   Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen
+#'   zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne
+#'   Warnung).
 #' @examples
 #' set.seed(1); n <- 6 * 365
 #' d <- data.frame(date = seq.Date(as.Date("2010-01-01"), by = "day", length.out = n))
@@ -378,7 +429,7 @@ sensitivity_rebalancing <- function(data, strategy,
 #' @seealso [simulation()], [sensitivity_grid()]
 #' @export
 planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12, horizon = 10, step = 1,
-                           sim_args = list(), cores = "auto") {
+                           sim_args = list(), cores = "auto", cash_rate = 0) {
   own_cache <- .sim_study(); on.exit(.sim_study_end(own_cache), add = TRUE)   # Pruef-Cache je Studie (seit 1.5.1)
   fn <- "planning_lumpsum_vs_dca"
   .sens_check_sim(data, strategy)
@@ -391,6 +442,12 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
   # seit 1.6.5: Einstiegsphase hoechstens so lang wie der Horizont (bis 1.6.4 je Sprache ein anderer Rohfehler)
   if (months > 12 * horizon) chk_stop("b2b.months_horizont", fn, as.integer(months), as.integer(horizon))
   chk_int1(step, fn, "step")
+  # seit 1.6.7: Zins auf den noch nicht gezahlten Betrag des Sparplans (Prozent p. a., Konvention wie simulation())
+  if (is.null(cash_rate)) cash_rate <- 0
+  chk_num1(cash_rate, fn, "cash_rate", lo = -100, lo_open = TRUE)
+  if (cash_rate > 0 && cash_rate < 0.05)
+    warning(chk_msg("e.prozent_anteil", fn, "cash_rate", format(cash_rate), format(cash_rate), format(cash_rate * 100)),
+            call. = FALSE)
   cores <- .sens_check_common(fn, sim_args, cores, check_metrics = FALSE)
   nm <- names(sim_args) %||% character(0)
   own <- nm[nm %in% c("start_value", "dca", "dca_mode", "dca_value", "dca_span", "dca_unit", "dca_skip") | startsWith(nm, "dca.")]
@@ -402,78 +459,130 @@ planning_lumpsum_vs_dca <- function(data, strategy, amount = 10000, months = 12,
   d <- data$date
   if (!is.null(sim_args$tax))
     warning(chk_msg("b2b.m_planning_lumpsum_vs_dca"))
-  firsts <- d[format(d, "%d") == "01"]
+  wraps <- .strategy_wrappers(strategy)   # Fonds-Wrapper: Asset-Name ist keine Kursspalte (.strategy_columns)
+  # seit 1.6.7: jeder Monatserste des Kalenders ist ein Starttermin; der Lauf beginnt am ersten Handelstag ab diesem
+  # Tag im selben Monat (Zeile mit mindestens einem Kurs der Strategie). Bis 1.6.6 nur Monatserste, die eine
+  # Datenzeile sind (auf Handelstagsdaten nie im Januar oder Mai; mit Zeilen ohne Kurs am Ersten ein Abbruch)
   # seit 1.6.5: ein Start zaehlt, wenn sein Fenster s + horizon Jahre - 1 Tag am
   # letzten Datentag endet (bis 1.6.4 ab max(d) gerechnet: genau horizon Jahre Daten ergaben "Historie zu kurz")
   last_ok <- seq.Date(max(d) + 1, by = paste0("-", horizon, " years"), length.out = 2)[2]
-  starts <- firsts[firsts <= last_ok]
+  kcols <- intersect(.strategy_columns(strategy), names(data))
+  o <- .of_rv(13, c(as.numeric(d), unlist(lapply(kcols, function(a) as.numeric(data[[a]])), use.names = FALSE)),
+              c(length(d), length(kcols), as.numeric(last_ok)), 2L * length(d) + 1L)
+  starts <- structure(utils::head(o[-1L], o[1L]), class = "Date")
+  s0 <- structure(utils::head(utils::tail(o, length(d)), o[1L]), class = "Date")
   if (!length(starts)) chk_stop("rs.horizont_kurz", fn)   # seit 1.6.4 vor seq() (vorher "wrong sign in 'by' argument")
-  starts <- starts[seq(1, length(starts), by = step)]
-  wraps <- .strategy_wrappers(strategy)   # Fonds-Wrapper: Asset-Name ist keine Kursspalte (.strategy_columns)
+  pick <- seq(1, length(starts), by = step)
+  starts <- starts[pick]; s0 <- s0[pick]
+  # seit 1.6.7: mit liquidate = TRUE exakt, wenn die Liquidation nichts kostet (ohne Steuer, Ordergebuehr und Spread):
+  # der Tag der Liquidation zaehlt dann nicht zur Pruefung der Stueckzahlen (bis 1.6.6 stets die Naeherung)
+  liq_frei <- isTRUE(sim_args$liquidate) && is.null(sim_args$tax) && is.null(sim_args$costs$order_fee) &&
+    all(vapply(strategy, function(a) isTRUE(is.null(a$spread) || a$spread == 0), NA))
   # seit 1.6.5: gefuellte Kursspalten und Tageszahlen einmal vor den Starts (bis 1.6.4 je Start und Asset
   # bis zu dreimal ueber alle Zeilen); gleiche Werte
   dnum <- as.numeric(d)
   pfill <- lapply(stats::setNames(nm = setdiff(intersect(names(strategy), names(data)), wraps)),
                   function(a) .fill_na(as.numeric(data[[a]]), "locf"))
-  run <- function(s) {
+  rate_m <- .of_rv(10, c(amount, months), 0, 1L)   # amount / months (seit 1.6.7 im Kern, research_vec op 61 Art 10)
+  run <- function(s, s1) {
     e <- seq.Date(s, by = paste(horizon, "years"), length.out = 2)[2] - 1
     e_dca <- seq.Date(s, by = paste(months, "months"), length.out = 2)[2] - 1
-    w <- data[d >= s & d <= e, , drop = FALSE]
-    ls <- suppressWarnings(suppressMessages(.sim_call(w, strategy, c(list(start_value = amount), sim_args))))
-    wd <- data[d >= s & d <= e_dca, , drop = FALSE]
-    dca <- suppressWarnings(suppressMessages(.sim_call(wd, strategy, c(list(start_value = amount / months,
-              dca = dca_plan(value = amount / months, span = 1, unit = "month", skip = TRUE)), sim_args))))
+    w <- data[d >= s1 & d <= e, , drop = FALSE]
+    ls <- .sim_call(w, strategy, c(list(start_value = amount), sim_args))
+    wd <- data[d >= s1 & d <= e_dca, , drop = FALSE]
+    dp <- dca_plan(value = rate_m, span = 1, unit = "month", skip = TRUE)
+    # seit 1.6.7: das DCA-Depot liquidiert nie schon am Ende der Einstiegsphase (es wird bis zum Horizont
+    # fortgeschrieben; in der Naeherung enthaelt der Index der Einmalanlage deren Liquidation am Horizont, die Kosten
+    # zaehlten sonst doppelt)
+    dargs <- if (isTRUE(sim_args$liquidate)) utils::modifyList(sim_args, list(liquidate = FALSE)) else sim_args
+    dca <- .sim_call(wd, strategy, c(list(start_value = rate_m, dca = dp), dargs))
+    if (cash_rate != 0) {
+      # seit 1.6.7: Zinsen des noch nicht gezahlten Betrags (Kern op 61 Art 12), mit der letzten Rate angelegt
+      dp$extra <- .of_rv(12, c(amount, rate_m, dca$invested, as.numeric(dca$dates)),
+                         c(length(dca$dates), cash_rate, months), 1L)
+      dca <- .sim_call(wd, strategy, c(list(start_value = rate_m, dca = dp), dargs))
+    }
     ix <- result_index(ls)
     k <- match(max(wd$date), ix$date)
     # Kurse der Assets an den Ergebnistagen (letzter Datenwert bis zum Tag), Stueck = Wert / Kurs
     assets <- names(dca$report)
     # Fonds-Wrapper: Kurs = Anteilswert im Fenster der Einmalanlage (wie in simulation() aus den inneren Spalten)
-    navs <- lapply(stats::setNames(wraps, wraps), function(a) suppressWarnings(suppressMessages(
+    navs <- lapply(stats::setNames(wraps, wraps), function(a)
       .wrapper_nav_calc(w, strategy[[a]][["wrapper"]], sim_args$splits, tag = sprintf("Wrapper '%s'", a),
-                        who = sprintf("planning_lumpsum_vs_dca: Wrapper '%s'", a)))))
+                        who = sprintf("planning_lumpsum_vs_dca: Wrapper '%s'", a)))
     px <- function(a, dates) {
       if (a %in% wraps) {
         i <- findInterval(as.numeric(dates), as.numeric(navs[[a]]$date)); i[i == 0L] <- 1L
         return(navs[[a]]$nav[i])
       }
       v <- pfill[[a]] %||% .fill_na(as.numeric(data[[a]]), "locf"); v[findInterval(as.numeric(dates), dnum)] }
-    rows <- k:nrow(ix)
-    const <- all(vapply(assets, function(a) {
-      p <- px(a, ix$date[rows]); u <- ls$report[[a]]$worth[rows] / p
-      all(is.finite(u)) && all(abs(u - u[1]) <= 1e-9 * max(1, abs(u[1])))
-    }, TRUE))
-    if (const) {                       # Einmalanlage handelt nicht mehr: DCA-Depot haelt seine Stueckzahlen
-      nd <- length(dca$worth)
-      dca_end <- sum(vapply(assets, function(a) {
-        dca$report[[a]]$worth[nd] / px(a, dca$dates[nd]) * px(a, ix$date[nrow(ix)]) + dca$report[[a]]$money[nd] }, 0))
-    } else dca_end <- utils::tail(dca$worth, 1) * ix$value[nrow(ix)] / ix$value[k]
-    c(lump_sum = utils::tail(ls$worth, 1), dca = dca_end, exact = const)
+    rows <- if (liq_frei && nrow(ix) > k) k:(nrow(ix) - 1L) else k:nrow(ix)
+    nd <- length(dca$worth)
+    # seit 1.6.7 im Kern (research_vec op 61 Art 9): Stueckzahlen der Einmalanlage ab Zeile k konstant (u = worth / Kurs,
+    # |u - u[1]| <= 1e-9 max(1, |u[1]|)), dann haelt das DCA-Depot seine Stueckzahlen (Summe ueber die Anlagen), sonst
+    # letzter DCA-Wert mal Indexentwicklung der Einmalanlage ab Zeile k
+    xs <- c(unlist(lapply(assets, function(a) c(ls$report[[a]]$worth[rows], px(a, ix$date[rows]))), use.names = FALSE),
+            unlist(lapply(assets, function(a) c(dca$report[[a]]$worth[nd], px(a, dca$dates[nd]), px(a, ix$date[nrow(ix)]),
+                                                dca$report[[a]]$money[nd])), use.names = FALSE),
+            utils::tail(dca$worth, 1), ix$value[nrow(ix)], ix$value[k])
+    # seit 1.6.7: Liquidation mit Kosten (nicht frei) stets ueber die Naeherung (die Stueckzahlen der Einmalanlage zeigen
+    # die Kosten am Horizont nicht; der Sparplan-Lauf liquidiert nicht)
+    o <- .of_rv(9, xs, c(length(assets), length(rows), isTRUE(sim_args$liquidate) && !liq_frei), 2L)
+    c(lump_sum = utils::tail(ls$worth, 1), dca = o[2L], exact = o[1L] == 1)
   }
-  res <- .par_lapply(as.list(starts), run, cores)
+  # seit 1.6.7: Hinweise und Warnungen der Laeufe gesammelt, jeder Text einmal mit Anzahl (bis 1.6.6 verworfen)
+  res <- .par_lapply(Map(c, starts, s0), function(s) .lauf_sammeln(run(s[1], s[2])), cores)
+  ww <- .laeufe_ausgeben(res); res <- lapply(res, `[[`, "v")
   tab <- data.frame(start = starts, do.call(rbind, res))
   tab$exact <- as.logical(tab$exact)
-  tab$advantage <- tab$lump_sum / tab$dca - 1
+  tab$advantage <- .of_rv(10, c(tab$lump_sum, tab$dca), 1, nrow(tab))   # lump_sum / dca - 1 im Kern (op 61 Art 10)
   tab <- tab[c("start", "lump_sum", "dca", "advantage", "exact")]
   # seit 1.6.5: Fast-Gleichstand |advantage| <= 1e-12 (Regel .near_eq) zaehlt weder als
   # vorn noch als hinten (bis 1.6.4 entschied das Rundungsrauschen, z. B. bei months = 1); win_rate ueber "vorn"
   structure(tab, class = c("SimLevLumpSum", "data.frame"), summary = .ls_summary(tab$advantage),
-            settings = list(amount = amount, months = months, horizon = horizon))
+            settings = list(amount = amount, months = months, horizon = horizon), warnings = ww)
 }
 
 # Kennzahlen von planning_lumpsum_vs_dca aus den Vorspruengen (seit 1.6.5 eigene Funktion: print rechnet
 # sie aus den vorhandenen Zeilen, damit eine Teilmenge ihre eigenen Werte zeigt)
 .ls_summary <- function(adv) {
-  tie <- .near_eq(adv, 0)
-  win <- adv > 0 & !tie; lose <- adv < 0 & !tie
-  c(win_rate = mean(win), mean_advantage = mean(adv), median_advantage = stats::median(adv),
-    mlsa = if (any(win)) mean(adv[win]) else NA_real_, mlsd = if (any(lose)) mean(adv[lose]) else NA_real_)
+  # seit 1.6.7 im Kern (research_vec op 40; Gleichstand wie .near_eq mit 1e-12)
+  o <- .research_vec(40L, adv, c(length(adv), 1e-12), 6L)
+  if (o[6] != 0) stop(simpleError("missing value where TRUE/FALSE needed",
+                                  if (o[6] == 1) quote(if (any(win)) mean(adv[win]) else NA_real_)
+                                  else quote(if (any(lose)) mean(adv[lose]) else NA_real_)))
+  c(win_rate = o[1], mean_advantage = o[2], median_advantage = o[3], mlsa = o[4], mlsd = o[5])
 }
+
+# Bester Hebel (seit 1.6.7 im Kern, research_vec op 61 Art 7): which.max (0 = kein Wert) und 1 = mehrere Werte
+# gleichauf mit dem besten (Regel .near_eq, NA zaehlt nicht)
+.lev_best <- function(v) .of_rv(7, v, 1e-12, 2L)
 
 # Vergleich mit Toleranz (seit 1.6.5): a und b gelten als gleich, wenn
 # |a - b| <= 1e-12 * max(1, |a|, |b|) (relativ 1e-12, fuer Werte unter 1 absolut 1e-12); NA ergibt NA
-.near_eq <- function(a, b, tol = 1e-12) abs(a - b) <= tol * pmax(1, abs(a), abs(b))
+# (seit 1.6.7 im Kern, core/slc_num.h sl_near_eq3 ueber research_vec op 39: TRUE, FALSE oder NA wie bisher)
+.near_eq <- function(a, b, tol = 1e-12) {
+  o <- as.logical(.research_vec(39L, c(a, b), c(6, length(a), length(b), tol), .num_n(a, b)))
+  if (length(a) == length(o) && !is.null(at <- attributes(a))) attributes(o) <- at
+  o
+}
 
-#' @rdname SimLevAnalysis-methods
+#' Methoden fuer Sensitivitaetstabellen und Lump Sum gegen DCA
+#'
+#' Ausgabe und Grafik der Tabellen von [sensitivity_rebalancing()],
+#' [sensitivity_leverage()] (Klasse \code{SimLevSensitivity}) und
+#' [planning_lumpsum_vs_dca()] (Klasse \code{SimLevLumpSum}); Beschreibung
+#' auf der Hilfeseite \code{SimLevSensitivity-methods} (von Hand gepflegt).
+#'
+#' @param x Tabelle der Klasse \code{SimLevSensitivity} bzw. \code{SimLevLumpSum}.
+#' @param metric Spalte der Tabelle, die \code{plot()} zeichnet (Standard \code{"cagr"}).
+#' @param ... \code{plot()}: weitere Grafikargumente; \code{print()}: nicht verwendet.
+#' @return Das Objekt (unsichtbar).
+#' @name SimLevSensitivity-methods
+#' @keywords internal
+NULL
+
+#' @rdname SimLevSensitivity-methods
 #' @export
 print.SimLevLumpSum <- function(x, ...) {
   # seit 1.6.5: Kennzahlen aus den vorhandenen Zeilen (bis 1.6.4 aus dem Attribut der ganzen Tabelle, auch
@@ -505,11 +614,18 @@ print.SimLevLumpSum <- function(x, ...) {
 #' @param data data.frame mit Spalte \code{date} und der Indexspalte.
 #'   Seit 1.6.4 mindestens eine Datenzeile (vorher ergab R bei 0 Zeilen still 100).
 #' @param index Spaltenname des Index (Niveau, nicht Rendite; Luecken werden
-#'   mit dem letzten Wert gefuellt).
+#'   mit dem letzten Wert gefuellt). Seit 1.7.0 rechnet die Reihe nur an den
+#'   Handelstagen des Index (Attribut \code{filled} der Spalte bzw. Regel
+#'   \code{auto} der Indikatoren): an Tagen ohne Handel steht der Vorwert,
+#'   Zins und Kosten laufen ueber die Kalendertage seit dem letzten
+#'   Handelstag. [sensitivity_leverage()] uebergibt diese Handelstage als
+#'   \code{filled} an [simulation()]; ein Knock-out aendert den Kalender nicht.
 #' @param leverage Hebel L als Zahl (Standard 2; negativ fuer Short).
 #' @param rate Finanzierungszins in Prozent p. a. (Standard 0): Skalar,
 #'   Spaltenname, Vektor der Laenge \code{nrow(data)},
 #'   \code{data.frame(date, value)} oder benannter Vektor mit Datumsnamen.
+#'   Seit 1.7.0 gilt der Zins erst ab seinem ersten Datum bzw. Wert (kein Rueckwaertsfuellen, Hinweis): davor
+#'   ist die Reihe NA, der Startwert steht in der ersten Zeile mit Zins; bis 1.6.6 galt davor der erste Wert.
 #' @param expense TER in Prozent p. a. (Standard 0).
 #' @param spread Spread auf den finanzierten bzw. leerverkauften Anteil
 #'   \eqn{m(L)} in Prozent p. a. (Standard 0).
@@ -527,22 +643,32 @@ print.SimLevLumpSum <- function(x, ...) {
 #' @seealso [sensitivity_leverage()], [backcast_fit()], [bootstrap_config()]
 #' @export
 series_leverage <- function(data, index, leverage = 2, rate = 0, expense = 0, spread = 0, start = 100) {
+  fn <- "series_leverage"
+  # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation()); Ergebnis je Zeile in der Folge von data
+  s <- .sl_sort_rows(data, fn)
+  if (!is.null(s$o)) return(.sl_zurueck(series_leverage(s$data, index, leverage, rate, expense, spread, start), s$o))
   .lev_check("series_leverage", data, index, rate, expense, spread)   # seit 1.6.4
   if (!nrow(data)) chk_stop("zeilen_keine", "series_leverage", "data")   # seit 1.6.4 (bis 1.6.3 R 100)
   chk_num1(leverage, "series_leverage", "leverage")
   chk_num1(start, "series_leverage", "start", lo = 0, lo_open = TRUE)
-  idx <- .fill_na(as.numeric(data[[index]]), "locf")
-  dd <- c(1, as.numeric(diff(.to_date(data$date, "data$date"))))
-  x <- c(0, idx[-1] / idx[-length(idx)] - 1)
-  rt <- .resolve_series(rate, data, "rate")
-  m <- max(leverage - 1, 0) + max(-leverage, 0)
-  r <- leverage * x + (1 - leverage) * rt / 100 * dd / 360 - expense / 100 * dd / 365 - spread / 100 * m * dd / 360
-  r[1] <- 0
-  ko <- which(r <= -1)
-  if (length(ko)) r[ko[1]:length(r)] <- -1
-  v <- start * cumprod(1 + r)
-  v[v < 0] <- 0
-  v
+  .lev_reihe(data, index, leverage, rate, expense, spread, start, .lev_handel("series_leverage", data, index))
+}
+
+# Handelstage des Index (seit 1.6.7): Attribut filled der Spalte bzw. Regel auto der Indikatoren (Hinweise wie dort)
+.lev_handel <- function(fn, data, index)
+  as.logical(.ind_spalte_maske(fn, index, as.numeric(data[[index]]), data, as.numeric(.to_date(data$date, "data$date")),
+                               "auto")$mask)
+
+# Hebelreihe im Kern (sl_idx_leverage, core/slc_idx.cpp): Luecken des Index per LOCF, Tagesrendite, Knock-out; seit
+# 1.6.7 nur an den Handelstagen hd des Index (dazwischen der Vorwert, Kosten ueber die Kalendertage seit dem letzten)
+.lev_reihe <- function(data, index, leverage, rate, expense, spread, start, hd) {
+  d <- as.numeric(.to_date(data$date, "data$date"))
+  # seit 1.6.7 ohne Rueckwaertsfuellen: Reihe erst ab der ersten Zeile mit Zins (davor NA, Startwert dort)
+  rt <- .resolve_series(rate, data, "rate", vorher = FALSE)
+  x <- as.numeric(data[[index]])
+  .idx_ab(length(rt), which(!is.na(rt))[1L], function(z)
+    .Call(C_sl_idx_leverage, x[z], d[z], as.double(rt[z]), hd[z], as.double(leverage), as.double(expense),
+          as.double(spread), as.double(start)))
 }
 
 #' Kennzahlen ueber den Hebel
@@ -572,6 +698,21 @@ series_leverage <- function(data, index, leverage = 2, rate = 0, expense = 0, sp
 #'   Hebel mit maximaler CAGR bzw. Sharpe Ratio; seit 1.6.4 NA ohne diese Kennzahl bzw. ohne Wert) und \code{kind = "leverage"}.
 #'   Mit Sparplan (\code{sim_args}) ist \code{cagr} geldgewichtet (XIRR).
 #'   Ausgabe und Grafik ueber \code{print()} und \code{plot()}.
+#'
+#' Seit 1.7.0: Faellt eine Tagesrendite der Hebelreihe auf -100 % oder darunter (Knock-out), bleibt
+#' die Reihe danach bei 0. Die Spalte \code{knockout} ist dann wahr, \code{cagr} ist -1 (statt einer
+#' Rechnung mit dem Rest 1e-8), es erscheint eine Warnung, und der Hebel kann nicht optimal sein.
+#' Der Sharpe-optimale Hebel liegt bei taeglich zurueckgesetztem Hebel rechnerisch am Rand des
+#' Rasters: Mittel und Schwankung der Tagesrendite wachsen etwa linear mit dem Hebel L, die Sharpe
+#' Ratio ist naeherungsweise a + b / L mit b proportional zu Zins minus TER minus risikolosem Zins
+#' und damit monoton in L (b > 0: kleinster Hebel, etwa mit \code{rate = 3} und ohne risikolosen
+#' Zins; b < 0: groesster Hebel, etwa mit \code{expense = 0.5}; b = 0: alle gleichauf, \code{NA}).
+#' Liegt er am Rand, erscheint ein Hinweis.
+#'
+#' Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der
+#'   Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen
+#'   zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne
+#'   Warnung).
 #' @examples
 #' set.seed(1)
 #' x <- data.frame(date = seq.Date(as.Date("2015-01-01"), by = "day", length.out = 1500))
@@ -585,6 +726,7 @@ sensitivity_leverage <- function(data, index, leverages = seq(0.5, 4, by = 0.25)
                                  spread = 0, strategy = NULL, sim_args = list(), metrics = bootstrap_study_metrics, cores = "auto") {
   own_cache <- .sim_study(); on.exit(.sim_study_end(own_cache), add = TRUE)   # Pruef-Cache je Studie (seit 1.5.1)
   fn <- "sensitivity_leverage"
+  data <- .sl_sort_date(data, fn)   # seit 1.6.7 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
   .lev_check(fn, data, index, rate, expense, spread)   # seit 1.6.4
   if (!(is.numeric(leverages) && length(leverages) >= 1L && all(is.finite(leverages))))
     chk_stop("e2.zahlen_endlich", fn, "leverages")
@@ -601,22 +743,47 @@ sensitivity_leverage <- function(data, index, leverages = seq(0.5, 4, by = 0.25)
   strategy <- strategy %||% create_strategy(LEV = asset_config("etf", "bnh", partial_exemption = 30))
   sim_args <- .sim_args_set(list(), sim_args, "sensitivity_leverage")
   dd <- .to_date(data$date, "data$date"); extra <- setdiff(names(data), "date")
+  # seit 1.6.7: die Hebelreihe traegt die Handelstage des Index (Attribut filled an simulation(); ein Knock-out aendert
+  # den Kalender nicht), Eintraege von filled fuer die uebrigen Spalten bleiben
+  hd <- if (nrow(data)) .lev_handel(fn, data, index) else logical(0)
+  fm <- attr(data, "filled")
+  fl <- data.frame(LEV = !hd)
+  if (is.matrix(fm) && nrow(fm) == nrow(data) && length(fx <- intersect(extra, colnames(fm))))
+    fl <- cbind(fl, as.data.frame(fm[, fx, drop = FALSE]))
+  fl <- as.matrix(fl)
+  # seit 1.6.7: Laeufe ab der ersten Zeile mit Zins (davor hat die Hebelreihe keinen Wert)
+  zr <- if (nrow(data)) .lev_k0(data, rate):nrow(data) else integer(0)
+  fl <- fl[zr, , drop = FALSE]
   run <- function(L) {
-    df <- data.frame(date = dd, LEV = series_leverage(data, index, L, rate, expense, spread))
-    if (any(df$LEV <= 0)) df$LEV[df$LEV <= 0] <- 1e-8
-    for (k in extra) df[[k]] <- data[[k]]
-    res <- tryCatch(suppressWarnings(suppressMessages(.sim_call(df, strategy, sim_args))), error = function(e) e)
+    df <- data.frame(date = dd[zr], LEV = .lev_reihe(data, index, L, rate, expense, spread, 100, hd)[zr])
+    # seit 1.6.7 im Kern (op 61 Art 8): Werte <= 0 als 1e-8, dazu 1 = Knock-out (ein Wert <= 0)
+    lv <- .of_rv(8, df$LEV, NULL, nrow(df) + 2L)
+    if (lv[nrow(df) + 1L] == 1)
+      stop(simpleError("missing value where TRUE/FALSE needed", quote(if (any(df$LEV <= 0)) df$LEV[df$LEV <= 0] <- 1e-08)))
+    ko <- lv[nrow(df) + 2L] == 1
+    df$LEV <- lv[seq_len(nrow(df))]
+    for (k in extra) df[[k]] <- data[[k]][zr]
+    attr(df, "filled") <- fl
+    res <- tryCatch(.sim_call(df, strategy, sim_args), error = function(e) e)
     if (inherits(res, "error")) return(conditionMessage(res))
-    metrics(res)
+    # seit 1.6.7: Knock-out als Attribut (unten Spalte knockout, cagr -1 statt der Rechnung mit dem Rest 1e-8)
+    structure(metrics(res), knockout = ko)
   }
-  out <- .par_lapply(as.list(leverages), run, cores)
+  out <- .par_lapply(as.list(leverages), function(L) .lauf_sammeln(run(L)), cores)   # seit 1.6.7 gesammelt
+  ww <- .laeufe_ausgeben(out); out <- lapply(out, `[[`, "v")
   ok <- !vapply(out, is.character, TRUE)
   # seit 1.6.5: alle fehlgeschlagen = Fehler, einzelne = Warnung und Attribut failed (Hebel, Meldung); bis
   # 1.6.4 fehlten sie still (alle: leere Tabelle)
   .sens_failed(fn, unlist(out[!ok]), length(out))
   # seit 1.6.4: Namen der Kennzahlen eindeutig, nicht leer und nicht leverage
   for (m in out[ok]) chk_kennzahlen(names(m), length(m), "leverage", fn)
+  kov <- vapply(out[ok], function(m) isTRUE(attr(m, "knockout")), NA)
   tab <- data.frame(leverage = leverages[ok], do.call(rbind, out[ok]), check.names = FALSE)
+  if ("cagr" %in% names(tab)) tab$cagr[kov] <- -1
+  tab$knockout <- kov
+  # seit 1.6.7: Hebel mit Knock-out mit Warnung, von der Wahl des optimalen Hebels ausgenommen
+  if (any(tab$knockout)) warning(chk_msg("k.lev_knockout", fn, paste(format(tab$leverage[tab$knockout]), collapse = ", ")),
+                                 call. = FALSE)
   class(tab) <- c("SimLevSensitivity", "data.frame")
   attr(tab, "kind") <- "leverage"
   # seit 1.6.4 immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
@@ -625,19 +792,28 @@ sensitivity_leverage <- function(data, index, leverages = seq(0.5, 4, by = 0.25)
   # relativ 1e-12), ist der optimale Hebel NA mit Hinweis (bis 1.6.4 entschied Rundungsrauschen, z. B. Sharpe ohne
   # Finanzierungskosten)
   best <- function(v, k) {
-    j <- which.max(v); if (!length(j)) return(NA)
-    if (sum(.near_eq(v, v[j]), na.rm = TRUE) > 1L) { message(chk_msg("b2b.lev_gleichauf", fn, k)); return(NA) }
-    tab$leverage[j]
+    v[tab$knockout] <- NA
+    b <- .lev_best(v); if (b[1L] == 0) return(NA)
+    if (b[2L] == 1) { message(chk_msg("b2b.lev_gleichauf", fn, k)); return(NA) }
+    tab$leverage[b[1L]]
   }
   attr(tab, "optimal") <- c(cagr = best(tab$cagr, "cagr"), sharpe = best(tab$sharpe, "sharpe"))
+  # seit 1.6.7: Hinweis, wenn der Sharpe-optimale Hebel am Rand des Rasters liegt (bei taeglich zurueckgesetztem
+  # Hebel rechnerisch der Regelfall, siehe Hilfe)
+  so <- attr(tab, "optimal")[["sharpe"]]
+  if (!is.na(so) && length(unique(tab$leverage)) > 1L && (so == min(tab$leverage) || so == max(tab$leverage)))
+    message(chk_msg("k.lev_rand", fn, format(so)))
   if (any(!ok)) attr(tab, "failed") <- data.frame(leverage = leverages[!ok], error = unlist(out[!ok]),
                                                   stringsAsFactors = FALSE)
+  attr(tab, "warnings") <- ww
   tab
 }
 
-#' @rdname SimLevAnalysis-methods
+#' @rdname SimLevSensitivity-methods
 #' @export
 plot.SimLevSensitivity <- function(x, metric = "cagr", ...) {
+  # seit 1.6.7: metric muss eine Kennzahl-Spalte sein (Paketmeldung mit den moeglichen Namen)
+  .sens_metric_check(x, metric, "plot.SimLevSensitivity")
   old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old))
   graphics::par(mar = c(4, 4.6, 2.5, 1), mgp = c(2.9, 0.7, 0), las = 1)
   kind <- attr(x, "kind") %||% "grid"
@@ -645,7 +821,14 @@ plot.SimLevSensitivity <- function(x, metric = "cagr", ...) {
   if (kind == "leverage") {
     plot(x$leverage, y, type = "b", pch = 19, col = "#2C6E9B", xlab = "Hebel", ylab = metric,
          main = sprintf("%s nach Hebel", metric), ...)
-    graphics::abline(v = x$leverage[which.max(x[[metric]])], lty = 3, col = "#B5562B")
+    # seit 1.6.7 nur bei Kennzahlen mit Richtung: groesser ist besser am Maximum, kleiner ist besser am Minimum, mit
+    # Beschriftung (bis 1.6.6 immer beim groessten Wert)
+    ln <- .sens_best_line(x[[metric]], metric)
+    if (ln[1L] > 0) {
+      graphics::abline(v = x$leverage[ln[1L]], lty = 3, col = "#B5562B")
+      graphics::mtext(if (ln[2L] == 0) "Maximum" else "Minimum", side = 3, at = x$leverage[ln[1L]], line = 0.1,
+                      cex = 0.8, col = "#B5562B")
+    }
   } else {
     lab <- paste(x$frequency, ifelse(is.na(x$band), "", paste0("\u00B1", x$band)),
                  ifelse(is.na(x$offset), "", paste0("-", x$offset, "d")))
@@ -656,12 +839,44 @@ plot.SimLevSensitivity <- function(x, metric = "cagr", ...) {
   invisible(x)
 }
 
-#' @rdname SimLevAnalysis-methods
+# Spalten einer Sensitivitaetstabelle (seit 1.6.7): Varianten bzw. Hebel und Knock-out; Kennzahlen von
+# bootstrap_study_metrics(); alle uebrigen sind eigene Kennzahlen aus metrics
+.SENS_STRUKTUR <- c("frequency", "offset", "band", "band_type", "leverage", "knockout")
+.SENS_STANDARD <- c("cagr", "ttwror", "final_value", "max_drawdown", "avg_drawdown", "dd_q50", "dd_q90", "ulcer_index",
+                    "longest_drawdown", "sharpe", "sortino", "calmar", "omega", "mean", "sd", "skewness", "kurtosis",
+                    "lpm", "hpm", "taxes", "trades")
+.sens_metric_check <- function(x, metric, fn) {
+  mc <- setdiff(names(x), .SENS_STRUKTUR)
+  mc <- mc[vapply(mc, function(k) is.numeric(x[[k]]) || is.logical(x[[k]]), TRUE)]
+  if (!is.character(metric) || length(metric) != 1L || is.na(metric) || !metric %in% mc)
+    chk_stop("b9.sens_metric", fn, if (length(metric)) as.character(metric)[1L] else "", paste(mc, collapse = ", "))
+  invisible(metric)
+}
+# Linie beim besten Wert (seit 1.6.7): Richtung der Kennzahl aus dem Kern (Regel 1); c(Zeile, 0 Maximum / 1 Minimum),
+# Zeile 0 ohne Linie (Kennzahl ohne Richtung oder ohne Wert)
+.sens_best_line <- function(v, metric) {
+  r <- .Call(C_sl_bst_richtung, metric, 1L)
+  i <- .research_vec(55L, as.double(v), c(14, length(v), r), 1L)   # im Kern (op 55 Art 14)
+  c(as.integer(i), if (i == 0) 0L else as.integer(r))
+}
+# optimaler Hebel einer Kennzahl aus den vorhandenen Zeilen (seit 1.6.7 auch im Druck): Knock-out zaehlt nicht,
+# Gleichstand (.lev_best) ergibt NA
+.lev_opt1 <- function(x, k) {
+  if (!k %in% names(x)) return(NA_real_)
+  v <- as.double(x[[k]]); if ("knockout" %in% names(x)) v[x$knockout %in% TRUE] <- NA
+  b <- .lev_best(v)
+  if (b[1L] == 0 || b[2L] == 1) NA_real_ else x$leverage[b[1L]]
+}
+
+#' @rdname SimLevSensitivity-methods
 #' @export
 print.SimLevSensitivity <- function(x, ...) {
-  keep <- intersect(c("frequency", "offset", "band", "band_type", "leverage", "cagr", "ttwror", "max_drawdown",
-                      "sharpe", "ulcer_index", "taxes", "trades"), names(x))
+  # seit 1.6.7 auch eigene Kennzahlen aus metrics (allgemeines Format, 4 gueltige Stellen)
+  eigen <- setdiff(names(x), c(.SENS_STRUKTUR, .SENS_STANDARD))
+  keep <- c(intersect(c("frequency", "offset", "band", "band_type", "leverage", "cagr", "ttwror", "max_drawdown",
+                        "sharpe", "ulcer_index", "taxes", "trades"), names(x)), eigen)
   y <- as.data.frame(unclass(x))[, keep, drop = FALSE]
+  for (k in eigen) if (is.numeric(y[[k]])) y[[k]] <- sprintf("%.4g", y[[k]])
   # Platz sparen: TTWROR nur zeigen, wenn sie von der CAGR abweicht; konstanten Bandtyp weglassen
   if (all(c("cagr", "ttwror") %in% names(y)) && isTRUE(all.equal(y$cagr, y$ttwror))) y$ttwror <- NULL
   bt <- if ("band_type" %in% names(y)) unique(y$band_type[!is.na(y$band)]) else character(0)
@@ -675,12 +890,15 @@ print.SimLevSensitivity <- function(x, ...) {
   for (k in intersect(c("taxes", "trades"), names(y))) y[[k]] <- sprintf("%.1f", y[[k]])
   print(y, row.names = FALSE)
   if ("cagr" %in% names(y)) cat("cagr: mit Sparplan geldgewichtet (XIRR), sonst CAGR des Depotwerts\n")
-  if (!is.null(attr(x, "optimal"))) {
-    cat(sprintf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", attr(x, "optimal")[1], attr(x, "optimal")[2]))
+  # seit 1.6.7: Hebel mit Knock-out (Totalverlust, cagr -1)
+  if (isTRUE(any(x$knockout))) cat(sprintf("Knock-out (Totalverlust, cagr -100 %%): Hebel %s\n",
+                                           paste(format(x$leverage[x$knockout]), collapse = ", ")))
+  if ("leverage" %in% names(x)) {
+    # seit 1.6.7 aus den vorhandenen Zeilen (bis 1.6.6 der Wert beim Erzeugen, auch fuer eine Auswahl von Zeilen)
+    cat(sprintf("Optimaler Hebel: CAGR %.2f, Sharpe %.2f\n", .lev_opt1(x, "cagr"), .lev_opt1(x, "sharpe")))
     # seit 1.6.5: Gleichstand benennen
     for (k in intersect(c("cagr", "sharpe"), names(x))) {
-      v <- x[[k]]; j <- which.max(v)
-      if (length(j) && sum(.near_eq(v, v[j]), na.rm = TRUE) > 1L) cat(chk_msg("b2b.lev_gleichauf_druck", k), "\n", sep = "")
+      if (.lev_best(x[[k]])[2L] == 1) cat(chk_msg("b2b.lev_gleichauf_druck", k), "\n", sep = "")
     }
   }
   invisible(x)

@@ -44,6 +44,21 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto DCC_CHOL_MIN = 1e-14;
+static constexpr auto DCC_NLL_STRAFE = 1e10;
+static constexpr auto DCC_LP_MIN = 1e-280;
+static constexpr auto DCC_SUMME_MAX = 0.999;
+static constexpr auto DCC_K_MIN = 2;
+static constexpr auto DCC_START_A = 0.03;
+static constexpr auto DCC_START_SUMME = 0.98;
+static constexpr auto DCC_MAXIT = 500;
+static constexpr auto DCC_RELTOL = 1e-12;
+static constexpr auto DCC_NM_MAXFEV = 2000;
+static constexpr auto DCC_NM_RELTOL = 1e-10;
+
 
 /* Cholesky einer kleinen Matrix (zeilenweise k x k) wie chol_small im eigenen Kern; 0 = nicht PD */
 static int chol_small(const double *A, double *L, int k)
@@ -52,10 +67,10 @@ static int chol_small(const double *A, double *L, int k)
     for (i = 0; i < k * k; i++) L[i] = 0.0;
     for (i = 0; i < k; ++i) {
         for (j = 0; j <= i; ++j) {
-            double s = A[i * k + j];
+            slc_sum s = A[i * k + j];
             for (m = 0; m < j; ++m) s -= L[i * k + m] * L[j * k + m];
             if (i == j) {
-                if (s <= 1e-14) return 0;
+                if (s <= DCC_CHOL_MIN) return 0;
                 L[i * k + i] = sqrt(s);
             } else {
                 L[i * k + j] = s / L[j * k + j];
@@ -71,7 +86,7 @@ static double dcc_run(int n, int k, const double *Z, double a, double b, const d
 {
     const int np = k * (k - 1) / 2;
     double *Q = work, *R = Q + k * k, *L = R + k * k, *y = L + k * k;
-    double nll = 0.0;
+    slc_sum nll = 0.0;
     int ok = 1, t, i, j, m, p;
     for (i = 0; i < k; ++i) for (j = 0; j < k; ++j) Q[i * k + j] = Qbar[i + (size_t) k * j];
     if (keep && Rt) {
@@ -88,14 +103,14 @@ static double dcc_run(int n, int k, const double *Z, double a, double b, const d
             R[i * k + j] = Q[i * k + j] / sqrt(Q[i * k + i] * Q[j * k + j]);
         if (!chol_small(R, L, k)) { ok = 0; break; }
         {
-            double logdet = 0.0, quad = 0.0, zz = 0.0;
+            slc_sum logdet = 0.0, quad = 0.0, zz = 0.0;
             for (i = 0; i < k; ++i) {                  /* L y = z (Vorwärtseinsetzen) */
-                double s = Z[t + (size_t) n * i];
+                slc_sum s = Z[t + (size_t) n * i];
                 for (m = 0; m < i; ++m) s -= L[i * k + m] * y[m];
                 y[i] = s / L[i * k + i];
                 quad += y[i] * y[i];
                 zz += Z[t + (size_t) n * i] * Z[t + (size_t) n * i];
-                logdet += 2.0 * log(L[i * k + i]);
+                logdet += 2.0 * sl_log(L[i * k + i]);
             }
             nll += 0.5 * (logdet + quad - zz);
         }
@@ -104,7 +119,7 @@ static double dcc_run(int n, int k, const double *Z, double a, double b, const d
             for (i = 0; i < k; ++i) for (j = i + 1; j < k; ++j) Rt[t + (size_t) n * p++] = R[i * k + j];
         }
     }
-    if (!ok) nll = 1e10;
+    if (!ok) nll = DCC_NLL_STRAFE;
     *okp = ok;
     return nll;
 }
@@ -154,7 +169,8 @@ DCC_FG_INLINE double dcc_fg_impl(int n, int k, const double *Z, double a, double
 {
     double *Q = work, *R = Q + k * k, *L = R + k * k, *y = L + k * k, *Da = y + k, *Db = Da + k * k,
            *Li = Db + k * k, *w = Li + k * k, *r = w + k;
-    double qz = 0.0, lsum = 0.0, lp = 1.0, ga = 0.0, gb = 0.0, nll;
+    slc_sum qz = 0.0, lsum = 0.0;
+    double lp = 1.0, ga = 0.0, gb = 0.0, nll;
     const double c0 = 1.0 - a - b;
     int t, i, j, m;
     for (i = 0; i < k; ++i) for (j = 0; j < k; ++j) {
@@ -177,15 +193,15 @@ DCC_FG_INLINE double dcc_fg_impl(int n, int k, const double *Z, double a, double
             R[i * k + j] = (i == j) ? 1.0 : Q[i * k + j] / (r[i] * r[j]);
         if (!chol_small(R, L, k)) goto bad;
         {
-            double quad = 0.0, zz = 0.0;
+            slc_sum quad = 0.0, zz = 0.0;
             for (i = 0; i < k; ++i) {
-                double s = zt[(size_t) n * i];
+                slc_sum s = zt[(size_t) n * i];
                 for (m = 0; m < i; ++m) s -= L[i * k + m] * y[m];
                 y[i] = s / L[i * k + i];
                 quad += y[i] * y[i];
                 zz += zt[(size_t) n * i] * zt[(size_t) n * i];
                 lp *= L[i * k + i];
-                if (lp < 1e-280) { lsum += log(lp); lp = 1.0; }
+                if (lp < DCC_LP_MIN) { lsum += sl_log(lp); lp = 1.0; }
             }
             qz += quad - zz;
         }
@@ -215,7 +231,7 @@ DCC_FG_INLINE double dcc_fg_impl(int n, int k, const double *Z, double a, double
             ga += sa; gb += sb;
         }
     }
-    nll = (lsum + log(lp)) + 0.5 * qz;
+    nll = (lsum + sl_log(lp)) + 0.5 * qz;
     if (!isfinite(nll)) goto bad;
     g[0] = 0.5 * ga; g[1] = 0.5 * gb;
     return nll;
@@ -230,7 +246,7 @@ static void dcc_par(sl_ctx *cx, const double *th, double *a, double *b)
 {
     double p[2], s;
     sl_plogis(cx, 2, th, p);
-    s = 0.999 * p[0];
+    s = DCC_SUMME_MAX * p[0];
     *a = s * p[1];
     *b = s - *a;
 }
@@ -277,34 +293,71 @@ static void dcc_fgr(const double *th, double *g, void *data)
     else (void) dcc_fg_th(d, th, g);
 }
 
-int sl_dcc_fit(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, const sl_opt_ctrl *ctrl,
-               double *a, double *b, double *nll, int *code, double *theta)
+/* Schätzung vom Start th0 (BFGS, Rückfall Nelder-Mead); d.work und d.cx belegt. th: Endpunkt, *fmin, *code */
+static int dcc_fit_from(sl_ctx *cx, dcc_data *d, const sl_opt_ctrl *ctrl, const double *th0, double *th, double *fmin,
+                        int *code)
+{
+    sl_opt_ctrl c;
+    sl_ctx sub;
+    int st, iter, nfev;
+    *fmin = INFINITY;
+    th[0] = th0[0]; th[1] = th0[1];
+    if (ctrl) c = *ctrl;
+    else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = DCC_MAXIT; c.reltol = DCC_RELTOL; }
+    d->have = 0;
+    sl_ctx_init(&sub);
+    st = sl_minimize(&sub, SL_OPT_BFGS, 2, th, NULL, NULL, &c, dcc_fobj, dcc_fgr, d, fmin, code, &iter, &nfev);
+    if (st == SL_EINTR) return sl_fail(cx, SL_EINTR, "%s", sub.msg);
+    if (st != SL_OK || !isfinite(*fmin)) {
+        /* Rückfall wie bis 1.1.0: Nelder-Mead über dcc_run (nicht positiv definit: 1e10) */
+        th[0] = th0[0]; th[1] = th0[1];
+        sl_opt_ctrl_default(&c, SL_OPT_NM); c.maxfev = DCC_NM_MAXFEV; c.reltol = DCC_NM_RELTOL;
+        st = sl_minimize(cx, SL_OPT_NM, 2, th, NULL, NULL, &c, dcc_obj, NULL, d, fmin, code, &iter, &nfev);
+    }
+    return st;
+}
+
+/* Startraster (a, b) mit a + b < 0.999 */
+static const double DCC_RASTER_A[] = {0.01, 0.03, 0.05, 0.1, 0.2, 0.3};
+static const double DCC_RASTER_B[] = {0.5, 0.7, 0.8, 0.9, 0.95, 0.97};
+
+static int dcc_fit_impl(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, const sl_opt_ctrl *ctrl,
+                        int raster, double *a, double *b, double *nll, int *code, double *theta)
 {
     dcc_data d;
-    sl_opt_ctrl c;
-    sl_ctx scratch, sub;
+    sl_ctx scratch;
     double th[2], th0[2], q[2], fmin = INFINITY;
-    int st = check_in(cx, n, k, Z, Qbar), iter, nfev;
+    int st = check_in(cx, n, k, Z, Qbar);
     if (st != SL_OK) return st;
-    if (k < 2) return sl_fail(cx, SL_ESMALL, "dcc: mindestens zwei Reihen");
+    if (k < DCC_K_MIN) return sl_fail(cx, SL_ESMALL, "dcc: mindestens zwei Reihen");
     d.work = (double *) malloc((size_t) (6 * k * k + 3 * k) * sizeof(double));
     if (d.work == NULL) return sl_fail(cx, SL_ENOMEM, "dcc: kein Speicher");
     sl_ctx_init(&scratch);
     d.n = n; d.k = k; d.Z = Z; d.Qbar = Qbar; d.cx = &scratch; d.have = 0;
-    q[0] = 0.98 / 0.999; q[1] = 0.03 / 0.98;
+    q[0] = DCC_START_SUMME / DCC_SUMME_MAX; q[1] = DCC_START_A / DCC_START_SUMME;
     sl_qlogis(&scratch, 2, q, th0);
     /* BFGS mit analytischem Gradienten vom bisherigen Start */
-    th[0] = th0[0]; th[1] = th0[1];
-    if (ctrl) c = *ctrl;
-    else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = 500; c.reltol = 1e-12; }
-    sl_ctx_init(&sub);
-    st = sl_minimize(&sub, SL_OPT_BFGS, 2, th, NULL, NULL, &c, dcc_fobj, dcc_fgr, &d, &fmin, code, &iter, &nfev);
-    if (st == SL_EINTR) { free(d.work); return sl_fail(cx, SL_EINTR, "%s", sub.msg); }
-    if (st != SL_OK || !isfinite(fmin)) {
-        /* Rückfall wie bis 1.1.0: Nelder-Mead über dcc_run (nicht positiv definit: 1e10) */
-        th[0] = th0[0]; th[1] = th0[1];
-        sl_opt_ctrl_default(&c, SL_OPT_NM); c.maxfev = 2000; c.reltol = 1e-10;
-        st = sl_minimize(cx, SL_OPT_NM, 2, th, NULL, NULL, &c, dcc_obj, NULL, &d, &fmin, code, &iter, &nfev);
+    st = dcc_fit_from(cx, &d, ctrl, th0, th, &fmin, code);
+    if (st == SL_OK && raster) {
+        /* Startraster: ist ein Rasterpunkt echt besser als die Schätzung vom bisherigen Start, eine zweite Schätzung
+         * vom besten Rasterpunkt (Gleichstand: der erste in Rasterfolge); das bessere Ergebnis zählt. Sonst bleibt die
+         * Schätzung vom bisherigen Start unverändert. */
+        double fb = INFINITY, ab = 0, bb = 0, g[2];
+        for (size_t i = 0; i < sizeof DCC_RASTER_A / sizeof DCC_RASTER_A[0]; i++)
+            for (size_t j = 0; j < sizeof DCC_RASTER_B / sizeof DCC_RASTER_B[0]; j++) {
+                const double ra = DCC_RASTER_A[i], rb = DCC_RASTER_B[j];
+                if (!(ra + rb < DCC_SUMME_MAX)) continue;
+                const double f = dcc_fg_impl(n, k, Z, ra, rb, Qbar, g, d.work);
+                if (f < fb) { fb = f; ab = ra; bb = rb; }
+            }
+        if (fb < fmin) {
+            double t0[2], t1[2], f1;
+            int c1;
+            q[0] = (ab + bb) / DCC_SUMME_MAX; q[1] = ab / (ab + bb);
+            sl_qlogis(&scratch, 2, q, t0);
+            st = dcc_fit_from(cx, &d, ctrl, t0, t1, &f1, &c1);
+            if (st == SL_OK && f1 < fmin) { th[0] = t1[0]; th[1] = t1[1]; fmin = f1; *code = c1; }
+        }
     }
     free(d.work);
     if (st != SL_OK) return st;
@@ -312,4 +365,16 @@ int sl_dcc_fit(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, co
     *nll = fmin;
     if (theta) { theta[0] = th[0]; theta[1] = th[1]; }
     return SL_OK;
+}
+
+int sl_dcc_fit(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, const sl_opt_ctrl *ctrl,
+               double *a, double *b, double *nll, int *code, double *theta)
+{
+    return dcc_fit_impl(cx, n, k, Z, Qbar, ctrl, 0, a, b, nll, code, theta);
+}
+
+int sl_dcc_fit_raster(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, const sl_opt_ctrl *ctrl,
+                      double *a, double *b, double *nll, int *code, double *theta)
+{
+    return dcc_fit_impl(cx, n, k, Z, Qbar, ctrl, 1, a, b, nll, code, theta);
 }

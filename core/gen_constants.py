@@ -28,6 +28,22 @@ Hergeleitet werden:
 * rationale Näherungen für qnorm in drei Zonen, selbst angepasst an die eigene Referenz
   (kleinste Quadrate im relativen Fehler nach Sanathanan/Koerner 1963, Umgewichtung nach
   Lawson 1961; Einzelheiten bei ``qnorm_fits``), dazu sqrt(2 pi) als hi + lo und geteilt;
+* Elementarfunktionen exp und log (Verfahren nach Tang 1989, 1990; ``core/slc_elem.cpp``): Tabellen
+  2^(j/128) (j = 0 ... 127) als hi + lo, ln(1 + j/128) (j = 0 ... 128) und ln 2 als hi (Vielfaches von 2^-42,
+  damit m ln 2 + ln F exakt bleibt) + lo, ln(2)/128 als L1 (Vielfaches von 2^-42, k L1 exakt für |k| < 2^18) + L2,
+  1/(1 + j/128), 128/ln 2, die Glieder der Reihen exp(r) - 1 = sum r^k/k!, ln(1 + u) = sum (-1)^(k+1) u^k/k und
+  ln(1 + f) = sum U^(2k+1)/((2k+1) 4^k) mit U = 2f/(2 + f) als Brüche, und die Grenzen von exp: größtes x mit endlichem Ergebnis (exp(x) unter
+  2^1024 - 2^970, Mitte zwischen größter Zahl und 2^1024) und kleinstes x mit Ergebnis ungleich 0 (exp(x) über 2^-1075);
+* die übrigen Elementarfunktionen (``core/slc_elem.cpp``): pi/2 als hi + lo; die Glieder 1/k! von expm1 (k <= 10);
+  1/ln 2 und 1/ln 10 als ein Wert und als hi (29 Bit) + lo, log10 2 als hi (Vielfaches von 2^-42) + lo, Tabellen
+  log2(1 + j/128) und log10(1 + j/128) (hi Vielfaches von 2^-42); für sin, cos, tan 64/pi, pi/64 in drei Teilen
+  (33 + 33 + 53 Bit, Cody, Waite 1980) und als hi + lo, die Bits von 2/pi in 40 Teilen zu 32 Bit (Payne, Hanek 1983;
+  pi nach Machin mit 450 Stellen, Probe gegen Euler pi/4 = atan(1/2) + atan(1/3)), die Taylor-Glieder von sin und
+  cos und die Tabelle sin, cos(i pi/64) (i < 32, je hi + lo); die Glieder (-1)^k/(2k+1) von atan und die Tabelle
+  atan(c) für die Zahlen c mit 6 gültigen Bits in [1/8, 256] (über atan x = 2 atan(x/(1 + sqrt(1 + x^2))) und die
+  Reihe; über 1 als pi/2 - atan(1/c)); die Glieder (2k)!/(4^k (k!)^2 (2k+1)) von asin und die Taylor-Glieder von asin
+  um j/64 (j = 4 ... 48, bis h^12) aus der Differentialgleichung (1 - x^2) g' = x g für g = asin' mit Probe gegen
+  asin(c ± 1/128) (je A1 zusätzlich nach Veltkamp geteilt);
 * das Inkrement von SplitMix64: die ungerade Zahl nächst 2^64 / goldener Schnitt
   (Steele, Lea, Flood 2014, Abschnitt 3);
 * das Sprungpolynom von xoshiro256 für 2^128 Schritte: Minimalpolynom P der linearen
@@ -44,8 +60,9 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import struct
 import sys
-from decimal import Decimal, getcontext
+from decimal import Decimal, getcontext, localcontext
 from fractions import Fraction
 
 getcontext().prec = 60
@@ -543,6 +560,278 @@ def hi_lo(v: Decimal):
     return hi, lo
 
 
+def grid(v: Decimal, e: int) -> float:
+    """v gerundet auf ein Vielfaches von 2^-e (exakt als double, wenn höchstens 53 Bit)."""
+    q = int((v * (D(2) ** e)).to_integral_value())
+    x = q / 2.0 ** e
+    assert Fraction(x) == Fraction(q, 2 ** e)
+    return x
+
+
+def last_below(t: Decimal) -> float:
+    """größter double < t (t irrational)."""
+    x = float(t)
+    while D(x) >= t:
+        x = math.nextafter(x, -math.inf)
+    while D(math.nextafter(x, math.inf)) < t:
+        x = math.nextafter(x, math.inf)
+    return x
+
+
+def first_above(t: Decimal) -> float:
+    """kleinster double > t (t irrational)."""
+    return -last_below(-t)
+
+
+def elem_build(w):
+    """Konstanten und Tabellen von sl_exp und sl_log (core/slc_elem.cpp)."""
+    w("/* ── Elementarfunktionen exp und log (core/slc_elem.cpp; Tang 1989, 1990) ── */")
+    w("#define SLC_EXP_N 128")
+    w("#define SLC_LOG_N 128")
+    c = lambda name, x, note: w("#define %-22s %s  /* %s; %s */" % (name, fmt(x), x.hex(), note))
+    l1 = grid(LN2 / 128, 42)
+    assert abs(l1) < 2.0 ** -7 and Fraction(l1).denominator <= 2 ** 42
+    assert (Fraction(l1) * 2 ** 42).numerator < 2 ** 35          # k L1 exakt für |k| < 2^18
+    c("SLC_EXP_INVL", dbl(128 / LN2), "128/ln 2")
+    c("SLC_EXP_L1", l1, "ln(2)/128 auf 2^-42 gerundet (35 Bit)")
+    c("SLC_EXP_L2", dbl(LN2 / 128 - D(l1)), "ln(2)/128 - L1")
+    big = D(2) ** 1024 - D(2) ** 970
+    tiny = D(2) ** -1075
+    c("SLC_EXP_INF", last_below(big.ln()), "größtes x mit exp(x) < 2^1024 - 2^970 (endlich)")
+    c("SLC_EXP_NULL", first_above(tiny.ln()), "kleinstes x mit exp(x) > 2^-1075 (nicht 0)")
+    for k in range(2, 6):
+        f = Fraction(1, math.factorial(k))
+        c("SLC_EXP_C%d" % k, float(f), "1/%d!" % k)
+    ln2hi = grid(LN2, 42)
+    assert (Fraction(ln2hi) * 2 ** 42).numerator < 2 ** 42       # m ln2hi exakt für |m| < 2^11
+    c("SLC_LOG_LN2_HI", ln2hi, "ln 2 auf 2^-42 gerundet (42 Bit)")
+    c("SLC_LOG_LN2_LO", dbl(LN2 - D(ln2hi)), "ln 2 - LN2_HI")
+    for k in range(1, 7):
+        f = Fraction(1, (2 * k + 1) * 4 ** k)
+        c("SLC_LOG_C%d" % k, float(f), "1/(%d 4^%d)" % (2 * k + 1, k))
+    for k in range(2, 8):
+        f = Fraction((-1) ** (k + 1), k)
+        c("SLC_LOG_D%d" % k, float(f), "(-1)^(k+1)/k, k = %d" % k)
+    w("#ifdef SLC_NEED_ELEM_TABLES")
+    w("/* 2^(j/128) = hi + lo, j = 0 ... 127 */")
+    w("static const double slc_exp2_tab[2 * SLC_EXP_N] = {")
+    for j in range(128):
+        v = (D(j) / 128 * LN2).exp()
+        hi, lo = hi_lo(v)
+        w("    %s, %s,  /* j = %d: %s %s */" % (fmt(hi), fmt(lo), j, hi.hex(), lo.hex()))
+    w("};")
+    w("/* je j = 0 ... 128: 1/(1 + j/128), ln(1 + j/128) = hi + lo (hi Vielfaches von 2^-42) */")
+    w("static const double slc_log_tab[3 * (SLC_LOG_N + 1)] = {")
+    for j in range(129):
+        F = 1 + D(j) / 128
+        inv = dbl(1 / F)
+        v = F.ln()
+        hi = grid(v, 42)
+        lo = dbl(v - D(hi))
+        w("    %s, %s, %s,  /* j = %d: %s %s %s */" % (fmt(inv), fmt(hi), fmt(lo), j, inv.hex(), hi.hex(), lo.hex()))
+    w("};")
+    w("#endif /* SLC_NEED_ELEM_TABLES */")
+    w("")
+
+
+def bits_round(v: Decimal, nbits: int) -> float:
+    """v auf nbits gültige Bits gerundet (exakt als double, nbits <= 53)."""
+    assert v != 0 and nbits <= 53
+    e = 0
+    a = abs(v)
+    while a >= 1:
+        a /= 2
+        e += 1
+    while a < D(1) / 2:
+        a *= 2
+        e -= 1
+    return grid(v, nbits - e)
+
+
+def bits_of(x: float) -> int:
+    """Zahl der gültigen Bits von x (Abstand höchstes bis niedrigstes gesetztes Bit + 1)."""
+    f = Fraction(x)
+    n, d = abs(f.numerator), f.denominator
+    while n % 2 == 0 and n:
+        n //= 2
+    return n.bit_length()
+
+
+def pi_lang(prec: int) -> Decimal:
+    """pi mit prec Dezimalstellen nach Machin; Probe gegen Euler (pi/4 = atan(1/2) + atan(1/3))."""
+    with localcontext() as ctx:
+        ctx.prec = prec + 10
+        p = 16 * atan_inv(5) - 4 * atan_inv(239)
+        q = 4 * (atan_inv(2) + atan_inv(3))
+        assert abs(p - q) < D(10) ** -(prec + 2)
+        return +p
+
+
+def elem_build2(w):
+    """Konstanten und Tabellen der übrigen eigenen Elementarfunktionen (core/slc_elem.cpp)."""
+    c = lambda name, x, note: w("#define %-22s %s  /* %s; %s */" % (name, fmt(x), x.hex(), note))
+    w("/* ── übrige Elementarfunktionen (core/slc_elem.cpp): log1p, log2, log10, expm1, tanh, pow, hypot, atan, asin,")
+    w(" *    sin, cos, tan ── */")
+    pio2 = PI / 2
+    hi, lo = hi_lo(pio2)
+    c("SLC_ELEM_PIO2_HI", hi, "pi/2")
+    c("SLC_ELEM_PIO2_LO", lo, "pi/2 - PIO2_HI")
+    # expm1: Taylor-Glieder 1/k!
+    for k in range(2, 11):
+        c("SLC_EXPM1_C%d" % k, float(Fraction(1, math.factorial(k))), "1/%d!" % k)
+    # log2, log10: 1/ln b als ein Wert und als hi (29 Bit, u1 hi exakt) + lo
+    LN10 = D(10).ln()
+    for name, lnb in (("LOG2", LN2), ("LOG10", LN10)):
+        inv = 1 / lnb
+        ih = bits_round(inv, 29)
+        assert bits_of(ih) <= 29
+        c("SLC_%s_INV" % name, dbl(inv), "1/ln %s" % name[3:])
+        c("SLC_%s_INV_HI" % name, ih, "1/ln %s auf 29 Bit (mal 24 Bit exakt)" % name[3:])
+        c("SLC_%s_INV_LO" % name, dbl(inv - D(ih)), "1/ln %s - INV_HI" % name[3:])
+    l102 = LN2 / LN10
+    l102hi = grid(l102, 42)
+    assert (Fraction(l102hi) * 2 ** 42).numerator < 2 ** 42     # m L10_2_HI exakt für |m| < 2^11
+    c("SLC_LOG10_2_HI", l102hi, "log10 2 auf 2^-42 gerundet")
+    c("SLC_LOG10_2_LO", dbl(l102 - D(l102hi)), "log10 2 - LOG10_2_HI")
+    # Winkelfunktionen: Bereichsreduktion mit pi/64 (Cody, Waite 1980: drei Teile; Payne, Hanek 1983: Bits von 2/pi)
+    pl = pi_lang(450)
+    with localcontext() as ctx:
+        ctx.prec = 460
+        p64 = pl / 64
+        p1 = bits_round(p64, 33)
+        p2 = bits_round(p64 - D(p1), 33)
+        p3 = dbl(p64 - D(p1) - D(p2))
+        assert bits_of(p1) <= 33 and bits_of(p2) <= 33
+        two_pi = 2 / pl
+        nbits = 32 * 40
+        q = int(two_pi * (D(2) ** nbits))          # Abschneiden: floor (2/pi > 0)
+        limbs = [(q >> (32 * (39 - i))) & 0xffffffff for i in range(40)]
+        p64hi, p64lo = hi_lo(p64)
+    c("SLC_TRIG_INV", dbl(64 / PI), "64/pi")
+    c("SLC_TRIG_P1", p1, "pi/64 auf 33 Bit (Cody, Waite)")
+    c("SLC_TRIG_P2", p2, "pi/64 - P1 auf 33 Bit")
+    c("SLC_TRIG_P3", p3, "pi/64 - P1 - P2")
+    c("SLC_TRIG_PI64_HI", p64hi, "pi/64")
+    c("SLC_TRIG_PI64_LO", p64lo, "pi/64 - PI64_HI")
+    for k in range(1, 5):
+        c("SLC_TRIG_S%d" % (2 * k + 1), float(Fraction((-1) ** k, math.factorial(2 * k + 1))),
+          "(-1)^%d/%d!" % (k, 2 * k + 1))
+        c("SLC_TRIG_C%d" % (2 * k), float(Fraction((-1) ** k, math.factorial(2 * k))), "(-1)^%d/%d!" % (k, 2 * k))
+    for k in range(1, 10):
+        c("SLC_ATAN_Q%d" % (2 * k + 1), float(Fraction((-1) ** k, 2 * k + 1)), "(-1)^%d/%d" % (k, 2 * k + 1))
+    w("#ifdef SLC_NEED_ELEM_TABLES")
+    w("/* log2(1 + j/128) und log10(1 + j/128) = hi + lo (hi Vielfaches von 2^-42), j = 0 ... 128 */")
+    for name, lnb in (("log2", LN2), ("log10", LN10)):
+        w("static const double slc_%s_tab[2 * (SLC_LOG_N + 1)] = {" % name)
+        for j in range(129):
+            v = (1 + D(j) / 128).ln() / lnb
+            h = grid(v, 42)
+            l = dbl(v - D(h))
+            w("    %s, %s,  /* j = %d: %s %s */" % (fmt(h), fmt(l), j, h.hex(), l.hex()))
+        w("};")
+    w("/* sin(i pi/64) = hi + lo, cos(i pi/64) = hi + lo, i = 0 ... 31 */")
+    w("static const double slc_trig_tab[4 * 32] = {")
+    with localcontext() as ctx:
+        ctx.prec = 60
+        for i in range(32):
+            a = D(i) * PI / 64
+            sh, sl = hi_lo(dec_sin(a))
+            ch, cl = hi_lo(dec_cos(a))
+            w("    %s, %s, %s, %s,  /* i = %d */" % (fmt(sh), fmt(sl), fmt(ch), fmt(cl), i))
+    w("};")
+    w("/* Bits von 2/pi nach dem Komma, je 32 (Teil i = Bits 32 i + 1 ... 32 i + 32; pi nach Machin mit 450 Stellen) */")
+    w("static const uint32_t slc_trig_2pi[40] = {")
+    for i in range(0, 40, 6):
+        w("    " + ", ".join("UINT32_C(0x%08x)" % x for x in limbs[i:i + 6]) + ",")
+    w("};")
+    w("/* atan(j/64) = hi + lo und pi/2 - atan(j/64) = hi + lo, j = 0 ... 64 */")
+    w("static const double slc_atan_tab[4 * 65] = {")
+    for j in range(65):
+        a = dec_atan(D(j) / 64)
+        ah, al = hi_lo(a)
+        bh, bl = hi_lo(PI / 2 - a)
+        w("    %s, %s, %s, %s,  /* j = %d */" % (fmt(ah), fmt(al), fmt(bh), fmt(bl), j))
+    w("};")
+    w("/* atan(c) = hi + lo für c mit 6 gültigen Bits, 1/8 <= c <= 256: Eintrag i = (Bits von c >> 47) - (Bits von 1/8 >> 47) */")
+    w("#define SLC_ATAN6_N 353")
+    w("static const double slc_atan6_tab[2 * SLC_ATAN6_N] = {")
+    b0 = struct.unpack("<Q", struct.pack("<d", 0.125))[0] >> 47
+    for i in range(353):
+        cc = struct.unpack("<d", struct.pack("<Q", (b0 + i) << 47))[0]
+        assert bits_of(cc) <= 6 and 0.125 <= cc <= 256
+        a = dec_atan(D(cc)) if cc <= 1 else PI / 2 - dec_atan(1 / D(cc))
+        ah, al = hi_lo(a)
+        w("    %s, %s,  /* i = %d: c = %s */" % (fmt(ah), fmt(al), i, cc.hex()))
+    w("};")
+    asin_tab(w)
+    w("#endif /* SLC_NEED_ELEM_TABLES */")
+    w("")
+
+
+def veltkamp(a: float):
+    """Teilung a = h + l wie split_ in core/slc_elem.cpp (2^27 + 1; h, l je höchstens 26 Bit)."""
+    c = 134217729.0 * a
+    h = c - (c - a)
+    return h, a - h
+
+
+def asin_tab(w):
+    """asin um c = j/64 (j = 4 ... 48): asin(c + h) = sum A_k h^k, A_0 = asin c, A_k = b_(k-1)/k mit den Gliedern b_k von
+    g = asin' = (1 - x^2)^(-1/2) um c aus (1 - x^2) g' = x g: (1 - c^2)(k + 1) b_(k+1) = (2k + 1) c b_k + k b_(k-1)."""
+    w("/* asin(j/64 + h) = A0 + A1 h + ... + A12 h^12, j = 4 ... 48: je A0 hi, lo, A1 hi, A1 hi geteilt (26 + 26 Bit, Veltkamp),")
+    w(" * A1 lo, A2 ... A12 */")
+    w("static const double slc_asin_tab[17 * 45] = {")
+    for j in range(4, 49):
+        cc = D(j) / 64
+        q = 1 - cc * cc
+        b = [1 / q.sqrt()]
+        bm1 = D(0)
+        for k in range(0, 12):
+            nb = ((2 * k + 1) * cc * b[k] + k * (b[k - 1] if k >= 1 else bm1)) / (q * (k + 1))
+            b.append(nb)
+        A = [dec_atan(cc / q.sqrt())] + [b[k - 1] / k for k in range(1, 13)]
+        for hh in (D(1) / 128, -D(1) / 128):           # Probe gegen asin(c + h) = atan(x / sqrt(1 - x^2))
+            xx = cc + hh
+            ref = dec_atan(xx / (1 - xx * xx).sqrt())
+            sm = sum(A[k] * hh ** k for k in range(13))
+            assert abs(sm - ref) < D(10) ** -19, (j, sm - ref)
+        a0h, a0l = hi_lo(A[0])
+        a1h, a1l = hi_lo(A[1])
+        s1, s2 = veltkamp(a1h)
+        vals = [a0h, a0l, a1h, s1, s2, a1l] + [dbl(A[k]) for k in range(2, 13)]
+        w("    " + ", ".join(fmt(v) for v in vals) + ",  /* j = %d */" % j)
+    w("};")
+    for k in range(1, 8):
+        f = Fraction(math.factorial(2 * k), 4 ** k * math.factorial(k) ** 2 * (2 * k + 1))
+        w("#define %-22s %s  /* %s; %s */" % ("SLC_ASIN_R%d" % (2 * k + 1), fmt(float(f)), float(f).hex(),
+                                             "(2k)!/(4^k (k!)^2 (2k+1)), k = %d" % k))
+
+
+def dec_sin(x: Decimal) -> Decimal:
+    """sin über die Taylor-Reihe (|x| <= pi/2)."""
+    s, t, k = D(0), x, 1
+    eps = D(10) ** -(getcontext().prec + 3)
+    while abs(t) > eps:
+        s += t
+        t = -t * x * x / ((k + 1) * (k + 2))
+        k += 2
+    return s
+
+
+def dec_atan(x: Decimal) -> Decimal:
+    """atan für 0 <= x <= 1: atan x = 2 atan(x / (1 + sqrt(1 + x^2))), dann Reihe (Argument <= tan(pi/8))."""
+    if x == 0:
+        return D(0)
+    y = x / (1 + (1 + x * x).sqrt())
+    s, t, k = D(0), y, 0
+    eps = D(10) ** -(getcontext().prec + 3)
+    while abs(t) > eps:
+        s += t / (2 * k + 1) * (1 if k % 2 == 0 else -1)
+        t *= y * y
+        k += 1
+    return 2 * s
+
+
 def build() -> str:
     L = []
     w = L.append
@@ -732,6 +1021,8 @@ def build() -> str:
     w("};")
     w("#endif /* SLC_NEED_JUMP */")
     w("")
+    elem_build(w)
+    elem_build2(w)
     w("#endif /* SLC_CONSTANTS_H */")
     return "\n".join(L) + "\n"
 

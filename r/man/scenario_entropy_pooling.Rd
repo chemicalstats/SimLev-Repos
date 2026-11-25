@@ -22,7 +22,8 @@ simulierte Renditen).}
 \item{assets}{Zeichenvektor der Anlagespalten (bei Kursdaten Kursspalten).}
 
 \item{views}{Liste von Annahmen aus \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_prob]{view_prob()}},
-\code{\link[=view_vol]{view_vol()}}; eine leere Liste liefert die Ausgangsverteilung.}
+\code{\link[=view_vol]{view_vol()}}, \code{\link[=view_cor]{view_cor()}} und \code{\link[=view_rank]{view_rank()}}; eine leere Liste liefert
+die Ausgangsverteilung.}
 
 \item{states}{Zeichenvektor der Zustandsspalten (z. B. Inflation, in ihrer
 eigenen Einheit), bei Kursdaten verzoegert wie in
@@ -61,7 +62,17 @@ stellen wie: "Wie sieht die gemeinsame Verteilung von Aktien und Anleihen
 aus, wenn die Inflation im Mittel 5 \% betraegt?" - alle Abhaengigkeiten
 bleiben aus der Historie erhalten, nur die Gewichte der Szenarien aendern
 sich. Sind die Annahmen nicht (genau genug) erfuellbar, gibt die Funktion
-eine Warnung aus.
+eine Warnung aus. Seit 1.7.0 wird jede Annahme an ihrer eigenen Groesse
+geprueft: verfehlt gilt eine Bedingung, wenn ihre Abweichung 1e-4 mal das
+Groessere aus ihrem Zielwert und der Streuung ihrer Groesse unter der
+Ausgangsverteilung uebersteigt (bis 1.6.6 eine Schwelle nach der groessten
+Annahme, so dass eine unerfuellbare Annahme neben einer Annahme in grossen
+Einheiten ohne Warnung blieb). Eine zweite Warnung kommt, wenn die Loesung
+fast das ganze Gewicht auf ein Szenario legt (\code{effective_n < 2}).
+Genauigkeit: Der Optimierer trifft erfuellbare Annahmen auf etwa 1e-8 bis
+4e-8 (relativ zu \code{max(1, |Zielwert|)}), nicht auf Rechengenauigkeit;
+eine andere Reihenfolge der Szenarien aendert die Wahrscheinlichkeiten um
+bis zu etwa 1e-9.
 }
 \details{
 Szenarien: Bei einem data.frame mit Spalte \code{date} wird je Periode

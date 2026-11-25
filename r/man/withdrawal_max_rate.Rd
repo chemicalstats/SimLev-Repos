@@ -28,7 +28,10 @@ Regeln, die \code{rate} nutzen; bei \code{one_over_n}, \code{vpw},
 
 \item{success}{Ziel-Erfolgsquote als Anteil (0.95 = 95 \% der Pfade,
 Standard); 1 = historische SWR. Zulaessig 0 < success <= 1 (95 statt
-0.95 ist ein Fehler).}
+0.95 ist ein Fehler).
+Seit 1.7.0 gilt eine Erfolgsquote, die \code{success} bis auf die Rundung trifft (relativ 1e-12),
+als erreicht; gleiche Pfadgewichte wirken damit wie keine (bis 1.6.6 verfehlten sie eine Quote k / n
+knapp).}
 
 \item{lower, upper}{Suchintervall fuer \code{rate} in Prozent (Standard 0.5
 und 20).}

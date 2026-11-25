@@ -1,5 +1,5 @@
 /* core/slc_internal.h – gemeinsame interne Hilfen der Kerndateien (SimLev core)
- * Verfahren:  keine Rechnung; Gleitkomma-Schutz, Schleifen-Abbruchprüfung, NaN-Regeln.
+ * Verfahren:  keine Rechnung; Gleitkomma-Schutz, Schleifen-Abbruchprüfung.
  * Quellen:    ISO/IEC 9899:1999 (C99), Abschnitte 7.12 (math.h) und 6.10.6 (STDC FP_CONTRACT);
  *             ISO/IEC 14882:2017 (C++17), [c.math] (<math.h> in C++). Seit 1.6.0 übersetzt als C++
  *             (gnu++17); <math.h> statt <cmath>, nur double-Aufrufe (keine float/long-double-Überladung).
@@ -29,25 +29,6 @@
 /* Benutzerabbruch höchstens alle 2^16 Elemente prüfen */
 #define SL_POLL(cx, i) \
     do { if ((((i) + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) return SL_EINTR; } while (0)
-
-/* NaN-Regeln von R auf x86-64 (seit 1.6.4 eine Fassung für slc_prep.cpp, slc_bootpath.cpp und slc_rbase.cpp; bis
- * 1.6.3 je Datei): slc_quiet macht ein NaN still (Bit 51 gesetzt, Nutzlast bleibt), slc_lnan gibt für das Ergebnis r
- * von a op b bei NaN den linken NaN-Operanden (still gemacht) zurück */
-static inline double slc_quiet(double x)
-{
-    uint64_t b;
-    memcpy(&b, &x, sizeof b);
-    b |= UINT64_C(0x0008000000000000);
-    memcpy(&x, &b, sizeof b);
-    return x;
-}
-static inline double slc_lnan(double r, double a, double b)
-{
-    if (r == r) return r;
-    if (a != a) return slc_quiet(a);
-    if (b != b) return slc_quiet(b);
-    return r;
-}
 
 /* interne Hilfen über Dateigrenzen (nicht öffentlich; C-Bindung wie bis 1.5.2, Symbole unverändert) */
 #ifdef __cplusplus
@@ -83,6 +64,70 @@ static inline double slc_quantile7(double *x, int64_t n, double p)
     const double h = index - lof;
     return (1.0 - h) * xl + h * xh;
 }
+
+/* Verwerfung ohne Aussicht (seit 1.6.7, scenario_copula mit mehreren Stress-Bändern): nach gezogen Zeilen mit treffer
+ * Treffern von noetig wird die Obergrenze grenze sicher überschritten, wenn selbst mit der optimistischen Trefferzahl
+ * treffer + 5 sqrt(treffer) + 7 (rund fünf Standardabweichungen über dem Poisson-Wert; bei 0 Treffern sieben)
+ * gezogen + (noetig - treffer) gezogen / Trefferzahl > grenze. Eine Fassung für slc_scen.cpp und slc_vine.cpp. */
+static inline bool slc_verwerfung_aussichtslos(double treffer, double noetig, double gezogen, double grenze)
+{
+    if (treffer >= noetig || !(gezogen > 0)) return false;
+    const double hoch = treffer + 5.0 * sqrt(treffer) + 7.0;
+    return gezogen + (noetig - treffer) * (gezogen / hoch) > grenze;
+}
+
+/* Zahltexte unabhängig von der Spracheinstellung (seit 1.6.7): SlcCNum setzt für seine Lebensdauer im laufenden
+ * Thread die C-Spracheinstellung (Dezimalpunkt „.“, keine Tausendergruppen), danach die vorige wieder. Um jede
+ * Umwandlung von Zahlen in Text im Kern (snprintf, vsnprintf, strtod): formatReal/encodeReal, as.character,
+ * formatC, sprintf, Meldungstexte. Ohne Klammer schrieb ein Wirt mit setlocale(LC_NUMERIC, "de_DE.UTF-8") „7,5“.
+ * POSIX (ISO/IEC 9945, newlocale/uselocale; macOS über xlocale.h): Thread-Spracheinstellung, die C-Fassung einmal
+ * angelegt. Windows (CRT): nur wenn der Dezimalpunkt nicht „.“ ist, LC_NUMERIC je Thread auf "C" und zurück. */
+#if defined(_WIN32)
+#include <locale.h>
+#include <stdlib.h>
+class SlcCNum {
+    int modus_;
+    char *alt_;
+public:
+    SlcCNum() : modus_(-1), alt_(NULL) {
+        const struct lconv *lc = localeconv();
+        if (lc == NULL || lc->decimal_point == NULL || (lc->decimal_point[0] == '.' && lc->decimal_point[1] == '\0'))
+            return;
+        modus_ = _configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
+        const char *s = setlocale(LC_NUMERIC, NULL);
+        alt_ = s != NULL ? _strdup(s) : NULL;
+        setlocale(LC_NUMERIC, "C");
+    }
+    ~SlcCNum() {
+        if (modus_ == -1) return;
+        if (alt_ != NULL) { setlocale(LC_NUMERIC, alt_); free(alt_); }
+        _configthreadlocale(modus_);
+    }
+    SlcCNum(const SlcCNum &) = delete;
+    SlcCNum &operator=(const SlcCNum &) = delete;
+};
+#else
+#include <locale.h>
+#if defined(__APPLE__)
+#include <xlocale.h>
+#endif
+static inline locale_t slc_c_locale()
+{
+    static const locale_t c = newlocale(LC_ALL_MASK, "C", (locale_t) 0);
+    return c;
+}
+class SlcCNum {
+    locale_t alt_;
+public:
+    SlcCNum() : alt_((locale_t) 0) {
+        const locale_t c = slc_c_locale();
+        if (c != (locale_t) 0) alt_ = uselocale(c);
+    }
+    ~SlcCNum() { if (alt_ != (locale_t) 0) uselocale(alt_); }
+    SlcCNum(const SlcCNum &) = delete;
+    SlcCNum &operator=(const SlcCNum &) = delete;
+};
+#endif
 #endif
 
 #endif /* SLC_INTERNAL_H */

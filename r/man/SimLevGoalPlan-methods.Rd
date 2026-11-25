@@ -23,8 +23,11 @@
 der dynamischen Politik (simuliert mit Standardfehler, dazu der DP-Wert, in Prozent), die
 Zielwahrscheinlichkeit jedes festen Kandidaten und die haeufigste Wahl im
 ersten Schritt. \code{plot()} zeichnet die optimale Kandidatenwahl je
-Periode und Vermoegen (Vermoegen log10, Ausschnitt von \code{goal / 20}
-bis \code{3 * goal}; gestrichelte Linie = Ziel).
+Periode und Vermoegen (Vermoegen log10, seit 1.7.0 Ausschnitt von
+\code{min(goal / 20, start_value / 2)} bis \code{max(3 * goal, 2 * start_value)}, bei
+\code{goal = 0} von \code{start_value / 20} bis \code{3 * start_value}; bis 1.6.6 von
+\code{goal / 20} bis \code{3 * goal}, bei \code{goal = 0} ein Fehler; gestrichelte Linie = Ziel,
+gepunktete Linie = Startwert).
 }
 \seealso{
 \code{\link[=planning_goal]{planning_goal()}}

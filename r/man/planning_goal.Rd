@@ -62,7 +62,7 @@ Objekt der Klasse \code{SimLevGoalPlan} (Liste):
 Politik als Anteil (0.8 = 80 Prozent): Erfolgsquote der
 Vorwaertssimulation (\code{mean(simulation$success)}, siehe Details,
 Verzerrung).}
-\item{\code{probability_se}}{Standardfehler von \code{probability}
+\item{\code{probability_se}}{Simulationsfehler (Standardfehler der Vorwaertssimulation) von \code{probability}
 (Anteil, aus \code{n_sim}).}
 \item{\code{probability_dp}}{Wert der dynamischen Programmierung
 (Anteil; Naeherung, meist ueber dem Optimum).}
@@ -109,6 +109,16 @@ waehlt die Politik den Kandidaten mit der geringsten Streuung der
 Log-Renditen. Die Vorwaertssimulation wendet die Politik auf \code{n_sim}
 zufaellige Pfade an (Kandidat des naechstniedrigeren Rasterpunkts des
 Vermoegens vor der Zahlung).
+
+Seit 1.7.0: Folgt einer Einzahlung spaeter eine Entnahme (etwa erst sparen, dann entnehmen), reicht
+das Raster bis 20 x max(\code{goal}, \code{start_value}, Summe der Entnahmen), und ueber dem Raster
+gilt der Wert am oberen Rand. Bis 1.6.6 galt ein Vermoegen ueber 20 x max(\code{goal},
+\code{start_value}) stets als Erfolg, auch wenn die spaeteren Entnahmen es aufzehrten (Proben: bis
+100 \% statt 0 bis 43 \%). Reine Spar- und reine Entnahmeplaene rechnen wie bisher.
+\code{probability_se} ist nur der Simulationsfehler der Vorwaertssimulation (aus \code{n_sim}),
+nicht die Unsicherheit aus den Daten: Beruht \code{returns} auf wenigen Jahren, streut die
+Zielwahrscheinlichkeit viel staerker (ein Bootstrap von 19 Jahreszeilen um etwa 30 Prozentpunkte).
+Bei weniger als 100 Szenariozeilen warnt die Funktion.
 
 Verzerrung: Der DP-Wert (\code{probability_dp}) ist eine Naeherung des
 Optimums und liegt typischerweise darueber, weil die interpolierte

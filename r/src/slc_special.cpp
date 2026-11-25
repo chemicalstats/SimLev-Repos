@@ -58,9 +58,25 @@
  */
 #define SLC_NEED_GAMMA_TABLES
 #include "slc_internal.h"
+#include "slc_la_internal.h"
 #include "slc_constants.h"
 
 #include <float.h>
+#include "slc_elem.h"
+
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto IBETA_CF_IT_MAX = 100000;
+static constexpr auto IBETA_CF_M_DIREKT = 40;
+static constexpr auto IBETA_REIHE_IT_MAX = 100000;
+static constexpr auto IBETA_REIHE_TOL = 1e-17;
+static constexpr auto PBETA_NOCONV_GRENZE = 0x1p-60;
+static constexpr auto TXY_UNTERLAUF = 1e-290;
+static constexpr auto PT_NOCONV_GRENZE = 0x1p-60;
+static constexpr auto QT_START_FAKTOR = 2.0;
+static constexpr auto QT_IT_MAX = 50;
+static constexpr auto QT_TOL = 1e-14;
+static constexpr auto QT_EINSCHLUSS_REL = 1e-15;
+
 
 #define BIG 10.0
 
@@ -88,16 +104,16 @@ double slc_lgamma_pos(double x)
 {
     if (x >= BIG) {
         if (isinf(x)) return x;
-        return (x - 0.5) * (log(x) - 1.0) - 0.5 + SLC_LN_SQRT2PI + stirling_omega(x);
+        return (x - 0.5) * (sl_log(x) - 1.0) - 0.5 + SLC_LN_SQRT2PI + stirling_omega(x);
     }
     if (x > 2.5) {
         double prod = 1.0, y = x;
         while (y > 2.5) { y -= 1.0; prod *= y; }     /* y = x - k exakt */
-        return lg2(y - 2.0) + log(prod);
+        return lg2(y - 2.0) + sl_log(prod);
     }
     if (x > 1.5) return lg2(x - 2.0);
-    if (x >= 0.5) return lg2(x - 1.0) - log1p(x - 1.0);
-    return lg2(x) - log1p(x) - log(x);
+    if (x >= 0.5) return lg2(x - 1.0) - sl_log1p(x - 1.0);
+    return lg2(x) - sl_log1p(x) - sl_log(x);
 }
 
 int sl_lgamma(sl_ctx *cx, int64_t n, const double *x, double *out)
@@ -126,7 +142,7 @@ static double log1pmx(double t)
         for (k = 20; k >= 0; k--) s = 1.0 / (double) (2 * k + 3) + u2 * s;
         return -t * u + 2.0 * u * u2 * s;
     }
-    return log1p(t) - t;
+    return sl_log1p(t) - t;
 }
 
 /* exaktes Produkt a * b = p + e (Dekker 1971, Teilung nach Veltkamp) */
@@ -153,8 +169,8 @@ static void ibeta_init(ibeta_par *P, double a, double b)
     double p = (a < b) ? a : b, q = (a < b) ? b : a, s = a + b;
     P->a = a;
     P->b = b;
-    P->lna = log(a);
-    P->lnb = log(b);
+    P->lna = sl_log(a);
+    P->lnb = sl_log(b);
     P->lnB = 0.0;
     P->dom = 0.0;
     P->ha = P->hb = 0.0;
@@ -164,13 +180,13 @@ static void ibeta_init(ibeta_par *P, double a, double b)
     } else if (p < BIG) {
         P->kind = 1;
         P->lnB = slc_lgamma_pos(p)
-                 + (-(q - 0.5) * log1p(p / q) - p * log(q + p) + p
+                 + (-(q - 0.5) * sl_log1p(p / q) - p * sl_log(q + p) + p
                     + stirling_omega(q) - stirling_omega(q + p));
     } else {
         P->kind = 2;
         P->dom = stirling_omega(a) + stirling_omega(b) - stirling_omega(s);
-        P->ha = 0.5 * (P->lnb - P->lna - log(s));
-        P->hb = 0.5 * (P->lna - P->lnb - log(s));
+        P->ha = 0.5 * (P->lnb - P->lna - sl_log(s));
+        P->hb = 0.5 * (P->lna - P->lnb - sl_log(s));
     }
 }
 
@@ -186,8 +202,8 @@ static double ibeta_lnpre(const ibeta_par *P, int swap, double x, double y, doub
         t1 = Dv / a;                                                      /* x s/a - 1 */
         t2 = -Dv / b;                                                     /* y s/b - 1 */
         /* l = ln(1 + t) - t; nahe 0 über die Reihe, sonst direkt (keine Auslöschung) */
-        l1 = (t1 >= -0.5 && t1 <= 1.0) ? log1pmx(t1) : (lx + log(s / a)) - t1;
-        l2 = (t2 >= -0.5 && t2 <= 1.0) ? log1pmx(t2) : (ly + log(s / b)) - t2;
+        l1 = (t1 >= -0.5 && t1 <= 1.0) ? log1pmx(t1) : (lx + sl_log(s / a)) - t1;
+        l2 = (t2 >= -0.5 && t2 <= 1.0) ? log1pmx(t2) : (ly + sl_log(s / b)) - t2;
         return a * l1 + b * l2 + (swap ? P->hb : P->ha) - SLC_LN_SQRT2PI - P->dom;
     }
     return a * lx + b * ly - (swap ? P->lnb : P->lna) - P->lnB;
@@ -243,7 +259,7 @@ static double ibeta_cf(double a, double b, double x, double y, int *conv)
     if (fabs(f) < tiny) f = tiny;
     C = f;
     Dd = 0.0;
-    for (m = 1; m <= 100000; m++) {
+    for (m = 1; m <= IBETA_CF_IT_MAX; m++) {
         double d;
         cf_terms(a, b, x, y, m, &beta, &alpha);
         Dd = beta + alpha * Dd;
@@ -256,7 +272,7 @@ static double ibeta_cf(double a, double b, double x, double y, int *conv)
         if (fabs(d - 1.0) <= SLC_TWO_M52) { M = m; break; }
     }
     if (M == 0) { *conv = 0; return 1.0 / f; }
-    if (M <= 40) return 1.0 / f;
+    if (M <= IBETA_CF_M_DIREKT) return 1.0 / f;
     N = M + M / 8 + 4;
     {
         double t, an;
@@ -289,34 +305,35 @@ static double ibeta_cf(double a, double b, double x, double y, int *conv)
  * (der Aufrufer fasst s ln(b' + s) mit s ln z zu s ln(z (b' + s)) zusammen: keine Auslöschung bei großem b) */
 static double lgamma_shift(double b, double s, double *bs)
 {
-    double acc = 0.0, u, dom = 0.0, zk;
+    slc_sum acc = 0.0, dom = 0.0; double u, zk;
     int k;
-    while (b < BIG) { acc -= log1p(s / b); b += 1.0; }
+    while (b < BIG) { acc -= sl_log1p(s / b); b += 1.0; }
     u = s / b;
     zk = 1.0 / b;                                       /* b^-(2k+1) */
     for (k = 0; k < SLC_STIRLING_N; k++) {
-        dom += slc_stirling[k] * zk * expm1(-(double) (2 * k + 1) * log1p(u));
+        dom += slc_stirling[k] * zk * sl_expm1(-(double) (2 * k + 1) * sl_log1p(u));
         zk /= b * b;
     }
     acc += (b - 0.5) * log1pmx(u) - 0.5 * u + dom;
     if (bs != NULL) { *bs = b + s; return acc; }
-    return acc + s * log(b + s);
+    return acc + s * sl_log(b + s);
 }
 
 /* 1 - I_z(s, o) für 0 < s <= IBETA_SMALL, s <= o, 0 < z <= 1/2, o z <= 1; ln z wird hier aus z gebildet */
 static double ibeta_small(double s, double o, double z)
 {
-    double bs, Do = lgamma_shift(o, s, &bs), lnG1 = lgamma_shift(1.0, s, NULL), t = 1.0, S = 0.0;
+    double bs, Do = lgamma_shift(o, s, &bs), lnG1 = lgamma_shift(1.0, s, NULL), t = 1.0;
+    slc_sum S = 0.0;
     long n;
-    for (n = 1; n <= 100000; n++) {
+    for (n = 1; n <= IBETA_REIHE_IT_MAX; n++) {
         double dn = (double) n, term;
         t *= (dn - o) * z / dn;
         term = t / (dn + s);
         S += term;
-        if (t == 0.0 || fabs(term) <= 1e-17 * fabs(S)) break;
+        if (t == 0.0 || fabs(term) <= IBETA_REIHE_TOL * fabs(S)) break;
     }
     /* s ln z + ln G = s ln(z (b' + s)) + (Do - lnG1) */
-    return -expm1(s * log(z * bs) + (Do - lnG1) + log1p(s * S));
+    return -sl_expm1(s * sl_log(z * bs) + (Do - lnG1) + sl_log1p(s * S));
 }
 
 /* w = I_x(a, b), w1 = 1 - w; *direct = 0: w direkt (genau), 1: w1 direkt; *conv wie oben.
@@ -371,7 +388,7 @@ static void ibeta_eval(const ibeta_par *P, double x, double y, double lx, double
     *conv = 1;
     if (isinf(lxs) && lxs < 0) v = 0.0;
     else {
-        double f = ibeta_cf(a, b, xs, ys, conv), pre = exp(ibeta_lnpre(P, swap, xs, ys, lxs, lys));
+        double f = ibeta_cf(a, b, xs, ys, conv), pre = sl_exp(ibeta_lnpre(P, swap, xs, ys, lxs, lys));
         /* seit 1.6.4: Vorfaktor 0 ergibt 0, auch wenn die Glieder überlaufen (bis 1.6.3
          * 0 * NaN = NaN mit Warnung, z. B. pbeta(0.5, 1e-300, 1e300)); sonst unverändert */
         if (pre == 0.0 && !isfinite(f)) { v = 0.0; *conv = 1; }
@@ -412,12 +429,12 @@ int sl_pbeta(sl_ctx *cx, int64_t n, const double *x, double a, double b, int low
         }
         if (xi <= 0) { out[i] = lower ? 0.0 : 1.0; continue; }
         yi = 1.0 - xi;                                   /* exakt für x >= 1/2 */
-        lx = (xi <= 0.5) ? log(xi) : log1p(-yi);
-        ly = (xi >= 0.5) ? log(yi) : log1p(-xi);
+        lx = (xi <= 0.5) ? sl_log(xi) : sl_log1p(-yi);
+        ly = (xi >= 0.5) ? sl_log(yi) : sl_log1p(-xi);
         ibeta_eval(&P, xi, yi, lx, ly, &w, &w1, &direct, &conv);
         /* seit 1.6.5: die Meldung nur, wenn das gelieferte Ende betroffen ist – nicht beim Komplement eines
          * direkt berechneten Werts unter 2^-60 (dann ist es auf alle Stellen 1) */
-        if (!conv && ((direct == 0) == (lower != 0) || (direct ? w1 : w) >= 0x1p-60)) noconv = 1;
+        if (!conv && ((direct == 0) == (lower != 0) || (direct ? w1 : w) >= PBETA_NOCONV_GRENZE)) noconv = 1;
         out[i] = lower ? w : w1;
         SL_POLL(cx, i);
     }
@@ -438,7 +455,7 @@ typedef struct {
 static void t_init(t_par *T, double nu)
 {
     T->nu = nu;
-    T->lnnu = log(nu);
+    T->lnnu = sl_log(nu);
     ibeta_init(&T->P, 0.5 * nu, 0.5);
     T->lnc = -0.5 * T->lnnu - T->P.lnB;
 }
@@ -449,15 +466,15 @@ static void t_xy(const t_par *T, double t, double *x, double *y, double *lx, dou
     const double nu = T->nu;
     double at = fabs(t), t2 = at * at;
     if (t2 <= nu) {
-        double u = t2 / nu, l1 = log1p(u);
-        double lu = (u > 1e-290) ? log(u) : 2.0 * log(at) - T->lnnu;
+        double u = t2 / nu, l1 = sl_log1p(u);
+        double lu = (u > TXY_UNTERLAUF) ? sl_log(u) : 2.0 * sl_log(at) - T->lnnu;
         *x = 1.0 / (1.0 + u);
         *y = u / (1.0 + u);
         *lx = -l1;
         *ly = lu - l1;
     } else {
-        double w = isinf(t2) ? (nu / at) / at : nu / t2, l1 = log1p(w);
-        double lw = (w > 1e-290 && !isinf(t2)) ? log(w) : T->lnnu - 2.0 * log(at);
+        double w = isinf(t2) ? (nu / at) / at : nu / t2, l1 = sl_log1p(w);
+        double lw = (w > TXY_UNTERLAUF && !isinf(t2)) ? sl_log(w) : T->lnnu - 2.0 * sl_log(at);
         *x = w / (1.0 + w);
         *y = 1.0 / (1.0 + w);
         *lx = lw - l1;
@@ -482,8 +499,8 @@ static void t_tails(const t_par *T, double t, double *small, double *large, doub
 static double t_logdens(const t_par *T, double t)
 {
     double at = fabs(t), t2 = at * at, L;
-    if (t2 <= T->nu) L = log1p(t2 / T->nu);
-    else L = 2.0 * log(at) - T->lnnu + log1p(isinf(t2) ? (T->nu / at) / at : T->nu / t2);
+    if (t2 <= T->nu) L = sl_log1p(t2 / T->nu);
+    else L = 2.0 * sl_log(at) - T->lnnu + sl_log1p(isinf(t2) ? (T->nu / at) / at : T->nu / t2);
     return T->lnc - 0.5 * (T->nu + 1.0) * L;
 }
 
@@ -512,7 +529,7 @@ static int pt1(const t_par *T, double ti, double df, int bad, int normal, int lo
     if (isinf(ti)) { *out = ((ti < 0) == (lower != 0)) ? 0.0 : 1.0; return 0; }
     t_tails(T, ti, &sm, &lg, &h, &direct, &conv);
     /* seit 1.6.5: Meldung nur, wenn das gelieferte Ende betroffen ist (wie in sl_pbeta) */
-    if (!conv && ((!direct && (ti < 0) == (lower != 0)) || h >= 0x1p-60)) *noconv = 1;
+    if (!conv && ((!direct && (ti < 0) == (lower != 0)) || h >= PT_NOCONV_GRENZE)) *noconv = 1;
     *out = ((ti < 0) == (lower != 0)) ? sm : lg;
     return 1;
 }
@@ -536,11 +553,11 @@ int sl_pt(sl_ctx *cx, int64_t n, const double *t, double df, int lower, double *
 static double qt_low(const t_par *T, double p, int *conv)
 {
     const double nu = T->nu;
-    double t, lo = -INFINITY, hi = 0.0, pm = 0.5 - p, lp = log(p);
+    double t, lo = -INFINITY, hi = 0.0, pm = 0.5 - p, lp = sl_log(p);
     int it, logspace = p < 0.01;
     *conv = 1;
     if (pm == 0.0) return 0.0;
-    if (nu == 1.0) return (p >= 0.25) ? tan(SLC_PI * (p - 0.5)) : -1.0 / tan(SLC_PI * p);
+    if (nu == 1.0) return (p >= 0.25) ? sl_tan(SLC_PI * (p - 0.5)) : -1.0 / sl_tan(SLC_PI * p);
     if (nu == 2.0) return -(1.0 - 2.0 * p) / sqrt(2.0 * p * (1.0 - p));
     {
         /* Startwert: A&S 26.7.5 um das Normalquantil; im schweren Rand das Randverhalten */
@@ -551,43 +568,43 @@ static double qt_low(const t_par *T, double p, int *conv)
         double g4 = ((((79.0 * x2 + 776.0) * x2 + 1482.0) * x2 - 1920.0) * x2 - 945.0) * x / 92160.0;
         double tas = x + (g1 + (g2 + (g3 + g4 / nu) / nu) / nu) / nu;
         t = tas;
-        if (fabs(tas) > 2.0 * sqrt(nu)) {
-            double ltt = ((0.5 * nu - 1.0) * log(nu) - T->P.lnB - lp) / nu;
-            double tt = -exp(ltt);
+        if (fabs(tas) > QT_START_FAKTOR * sqrt(nu)) {
+            double ltt = ((0.5 * nu - 1.0) * sl_log(nu) - T->P.lnB - lp) / nu;
+            double tt = -sl_exp(ltt);
             if (isinf(tt)) return -INFINITY;            /* Quantil jenseits des Zahlbereichs */
             if (tt < t) t = tt;
         }
         if (!(t < 0)) t = -1e-300;
     }
-    for (it = 0; it < 50; it++) {
+    for (it = 0; it < QT_IT_MAX; it++) {
         double sm, lg, h, lf, d, tn;
         int cv, direct;
         t_tails(T, t, &sm, &lg, &h, &direct, &cv);
         if (!cv) *conv = 0;
         lf = t_logdens(T, t);
         if (sm > p || (t > 0)) hi = t; else lo = t;
-        if (t > 0) { d = (direct ? h + pm : pm + (0.5 - h)) / exp(lf); tn = t - d; }  /* F(t) - p, F = large */
+        if (t > 0) { d = (direct ? h + pm : pm + (0.5 - h)) / sl_exp(lf); tn = t - d; }  /* F(t) - p, F = large */
         else if (logspace) {
             /* Newton auf ln F(t) - ln p in u = ln(-t): du = (ln F - ln p) F / (|t| f); im Potenzrand
              * F ~ c |t|^-nu ist ln F linear in u */
-            double lF = log(sm), du = (lF - lp) * exp(lF - lf) / (-t);
-            tn = t * exp(du);
+            double lF = sl_log(sm), du = (lF - lp) * sl_exp(lF - lf) / (-t);
+            tn = t * sl_exp(du);
             if (isinf(tn)) {                                        /* jenseits des Zahlbereichs */
                 if (t == -DBL_MAX) return -INFINITY;
                 tn = -DBL_MAX;
             }
             d = t - tn;
-        } else { d = (direct ? pm - h : h - p) / exp(lf); tn = t - d; }   /* F(t) - p, F = small */
-        if (isfinite(tn) && fabs(d) <= 1e-14 * fabs(t)) { t = tn; break; }   /* konvergiert */
+        } else { d = (direct ? pm - h : h - p) / sl_exp(lf); tn = t - d; }   /* F(t) - p, F = small */
+        if (isfinite(tn) && fabs(d) <= QT_TOL * fabs(t)) { t = tn; break; }   /* konvergiert */
         if (!isfinite(tn) || !(tn > lo && tn < hi)) {               /* Einschluss verlassen */
             tn = isinf(lo) ? 2.0 * t : 0.5 * lo + 0.5 * hi;         /* ohne Überlauf */
             if (isinf(tn)) tn = -DBL_MAX;
-            if (!isinf(lo) && (hi - lo) <= 1e-15 * fabs(lo)) { t = tn; break; }
+            if (!isinf(lo) && (hi - lo) <= QT_EINSCHLUSS_REL * fabs(lo)) { t = tn; break; }
             t = tn;
             continue;
         }
         t = tn;
-        if (fabs(d) <= 1e-14 * fabs(t)) break;
+        if (fabs(d) <= QT_TOL * fabs(t)) break;
     }
     return t;
 }
@@ -638,8 +655,8 @@ int sl_plogis(sl_ctx *cx, int64_t n, const double *x, double *out)
     for (i = 0; i < n; i++) {
         double xi = x[i];
         if (isnan(xi)) out[i] = xi;
-        else if (xi >= 0) out[i] = 1.0 / (1.0 + exp(-xi));
-        else { double e = exp(xi); out[i] = e / (1.0 + e); }
+        else if (xi >= 0) out[i] = 1.0 / (1.0 + sl_exp(-xi));
+        else { double e = sl_exp(xi); out[i] = e / (1.0 + e); }
         SL_POLL(cx, i);
     }
     return SL_OK;
@@ -653,8 +670,8 @@ int sl_qlogis(sl_ctx *cx, int64_t n, const double *p, double *out)
         double pi = p[i];
         if (isnan(pi)) out[i] = pi;
         else if (pi < 0 || pi > 1) { out[i] = NAN; warned = 1; }
-        else if (pi >= 1.0 / 3.0 && pi <= 2.0 / 3.0) out[i] = log1p((2.0 * pi - 1.0) / (1.0 - pi));  /* 2p - 1 exakt */
-        else out[i] = log(pi) - log1p(-pi);
+        else if (pi >= 1.0 / 3.0 && pi <= 2.0 / 3.0) out[i] = sl_log1p((2.0 * pi - 1.0) / (1.0 - pi));  /* 2p - 1 exakt */
+        else out[i] = sl_log(pi) - sl_log1p(-pi);
         SL_POLL(cx, i);
     }
     if (warned) sl_warn(cx, "qlogis: NaN erzeugt");

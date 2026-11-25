@@ -6,7 +6,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 """
-    _match_arg(arg, choices)
+    _match_arg(arg, choices; fn = nothing, arg = nothing)
 
 R's `match.arg(arg, choices)` (R 4.3.3, base/R/match.R): `nothing` oder der vollständige
 Auswahlvektor ergeben die erste Wahl, eindeutige Präfixe werden ergänzt; Prüfungen und
@@ -14,9 +14,19 @@ Meldungen wortgleich zu R. Seit 1.6.1 die einzige Fassung (bis 1.6.0 daneben zwe
 Varianten ohne R's Meldungen bei einer Wahl, leerem oder nicht textförmigem Vektor); seit 1.6.3 auch für
 config, dashboard, engine, sim_blocks und sim_phases (bis 1.6.2 dort noch `match_arg` aus config.jl, die einen
 Vektor mit Symbolen ablehnte und einen nicht textförmigen Vektor, dessen `string()` der ganzen Auswahl glich, als
-erste Wahl nahm).
+erste Wahl nahm). Seit 1.6.7 mit `fn` (Funktion) und `arg` (Argument): jede Ablehnung mit der Paketmeldung
+`auswahl` (R `.sl_arg`); ohne `fn` die Meldungen von R's `match.arg`.
 """
-function _match_arg(value, choices)
+function _match_arg(value, choices; fn = nothing, arg = nothing)
+    if fn !== nothing
+        chs = String[String(c) for c in choices]
+        try
+            return _match_arg(value, chs)
+        catch e
+            e isa ErrorException || rethrow()
+            chk_stop("auswahl", fn, arg, join(("\"$(c)\"" for c in chs), ", "))
+        end
+    end
     choices = String[String(c) for c in choices]
     value === nothing && return choices[1]
     if value isa Union{AbstractVector,Tuple}
@@ -39,29 +49,21 @@ function _match_arg(value, choices)
     choices[i]
 end
 
-"R's `which.max`: erster Index des größten Werts, NaN (und NA) übergangen; `nothing`, wenn es keinen gibt (R: `integer(0)`)."
+"""Rechnungen von deep_analysis, data_prep und den gemeinsamen Hilfen im Kern (seit 1.6.7; `research_vec` op 59, Arten
+in `core/research_core_impl.h`; SignalsCore ist erst zur Laufzeit geladen)."""
+_da_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(59, Float64[Float64(v) for v in x],
+                                                            Float64[Float64(art); Float64[Float64(v) for v in par]], nout)
+
+"""R's `which.max`: erster Index des größten Werts, NaN (und NA) übergangen; `nothing`, wenn es keinen gibt (R: `integer(0)`).
+Seit 1.6.7 im Kern (op 59 Art 8)."""
 function _which_max(v)
-    k = 0; m = -Inf
-    for i in eachindex(v)
-        x = Float64(v[i])
-        isnan(x) && continue
-        if k == 0 || x > m
-            k = i; m = x
-        end
-    end
+    k = Int(_da_rv(8, Float64[Float64(v[i]) for i in eachindex(v)], [1], 1)[1])
     k == 0 ? nothing : k
 end
 
 "R's `which.min` wie [`_which_max`](@ref)."
 function _which_min(v)
-    k = 0; m = Inf
-    for i in eachindex(v)
-        x = Float64(v[i])
-        isnan(x) && continue
-        if k == 0 || x < m
-            k = i; m = x
-        end
-    end
+    k = Int(_da_rv(8, Float64[Float64(v[i]) for i in eachindex(v)], [0], 1)[1])
     k == 0 ? nothing : k
 end
 
@@ -70,17 +72,23 @@ end
 # .log1mr2 in r/R/utils.R, Python _util und im Kern): außerhalb der Bereiche, in denen die genaue Fassung dasselbe
 # bedeutet, die bisherige Formel.
 # ─────────────────────────────────────────────────────────────────────────────
+# Seit 1.6.7 rechnet der Kern (core/slc_num.h über research_vec op 39; SignalsCore ist erst zur Laufzeit geladen).
+_num39(w, a::Vector{Float64}, nb, extra, nout) =
+    SimLev.SignalsCore.research_vec(39, a, Float64[w, length(a) - nb, nb, extra], nout)
 "`q^(1/yrs) - 1` als `expm1(log(q) / yrs)` (q >= 0, yrs endlich und != 0)."
-_cagr_q(q::Real, yrs::Real) = (q >= 0 && isfinite(yrs) && yrs != 0) ? RLibm.expm1(RLibm.log(q) / yrs) : r_pow(q, 1 / yrs) - 1
+_cagr_q(q::Real, yrs::Real) = _num39(2, Float64[q, yrs], 1, 0.0, 1)[1]
 "`(1 + x)^e - 1` als `expm1(log1p(x) * e)` (x >= -1, e endlich und != 0)."
-_pow1m(x::Real, e::Real) = (x >= -1 && isfinite(e) && e != 0) ? RLibm.expm1(RLibm.log1p(x) * e) : r_pow(1 + x, e) - 1
+_pow1m(x::Real, e::Real) = _num39(1, Float64[x, e], 1, 0.0, 1)[1]
 "`prod(1 + x) - 1` als `expm1(sum(log1p(x)))` (kein NA, alle x >= -1)."
-_geo_ret(x::AbstractVector) = (!any(isnan, x) && all(v -> v >= -1, x)) ? RLibm.expm1(r_sum(RLibm.log1p(x))) : r_prod(1 .+ x) - 1
+_geo_ret(x::AbstractVector) = _num39(4, Float64.(x), 0, 0.0, 1)[1]
 "`prod(1 + x)^(1/yrs) - 1` als `expm1(sum(log1p(x)) / yrs)` (wie `_geo_ret` und `_cagr_q`)."
-_geo_ann(x::AbstractVector, yrs::Real) = (!any(isnan, x) && all(v -> v >= -1, x) && isfinite(yrs) && yrs != 0) ?
-    RLibm.expm1(r_sum(RLibm.log1p(x)) / yrs) : r_pow(r_prod(1 .+ x), 1 / yrs) - 1
+_geo_ann(x::AbstractVector, yrs::Real) = _num39(5, Float64.(x), 0, Float64(yrs), 1)[1]
 "`log(1 - r^2)`: `log1p(-r^2)` für r^2 < 1/2, sonst `log((1 - r)(1 + r))` (höchstens 1,4 ulp)."
-_log1mr2(r::Real) = r * r < 0.5 ? RLibm.log1p(-(r * r)) : RLibm.log((1 - r) * (1 + r))
+function _log1mr2(r::Real)
+    o = _num39(3, Float64[r], 0, 0.0, 2)
+    o[2] > 0 && @warn "NaNs produced"                    # wie R's log
+    o[1]
+end
 
 # ── Kleine R-Hilfen von Optimize und Tactical (seit 1.6.3 eine Fassung; bis 1.6.2 je eine wortgleiche Kopie) ──
 
@@ -147,3 +155,19 @@ Base.getindex(e::_UserEnv, k::AbstractString) = getglobal(e.mod, Symbol(k))
 Base.getindex(e::_UserEnv, k::Symbol) = getglobal(e.mod, k)
 Base.length(::_UserEnv) = 0
 Base.iterate(::_UserEnv, st...) = nothing
+
+"""
+    _regel_fang(f, fn, txt, i = nothing)
+
+`f()`; ein Fehler beim Zerlegen oder Auswerten eines Ausdrucks als Text wird zur Paketmeldung mit Funktion,
+Regelnummer (`regel_text`) bzw. ohne (`ausdruck_text`), dem Ausdruck und der Ursache (seit 1.6.7; R `.regel_fang`).
+"""
+function _regel_fang(f, fn, txt, i = nothing)
+    try
+        return f()
+    catch e
+        e isa InterruptException && rethrow()
+        u = e isa ErrorException ? e.msg : sprint(showerror, e)
+        i === nothing ? chk_stop("ausdruck_text", fn, txt, u) : chk_stop("regel_text", fn, Int(i), txt, u)
+    end
+end

@@ -14,7 +14,7 @@ Funktionen hier wenden ``math.*`` (= libm) elementweise an und geben bei
 Skalaren Skalare, sonst ``float64``-Arrays gleicher Form zurück. Seit 1.5.2
 rechnen ``exp``, ``log``, ``log1p``, ``expm1``, ``log2``, ``log10`` und
 ``pow`` Felder in einer C-Schleife mit denselben libm-Funktionen
-(``sl_r_math1``, ``sl_r_pow_rec`` in ``core/slc_rbase.cpp``); Skalare weiter
+(``sl_r_math1_libm``, ``sl_r_pow_rec_libm`` in ``core/slc_rbase.cpp``); Skalare weiter
 über ``math.*``.
 
 Seit 1.6.4 warnen die Funktionen wie R's ``math1``/``math2`` einmal je Aufruf mit
@@ -27,11 +27,12 @@ from __future__ import annotations
 
 import math
 import warnings
+from .. import _warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.6.7)
 
 import numpy as np
 
 from .. import _ext
-from .rnum import NA_REAL, _bits
+from .rnum import NA_REAL
 from .rnum import r_pow as _r_pow
 
 __all__ = ["exp", "log", "log1p", "expm1", "log2", "log10", "pow", "sin", "cos", "tan", "tanh", "atan", "apply1"]
@@ -63,7 +64,7 @@ def _nan_warn(out, x, base=None):
                 m &= not (base != base)
         bad = bool(m.any())
     if bad:
-        warnings.warn("NaNs produced", UserWarning, stacklevel=3)
+        _sw.warn("NaNs produced", UserWarning, stacklevel=3)
     return out
 
 
@@ -117,7 +118,7 @@ def _log1p(x):
 
 
 def _is_na(x):
-    return x != x and (_bits(x) & 0xFFFFFFFF) == 1954
+    return x != x
 
 
 def _nan_lb(x):
@@ -143,7 +144,7 @@ def _log10(x):
 
 def _exp(x):
     if x != x:
-        return x   # seit 1.6.4 wie R math1: NaN in x bleibt x (auch NA 0x7FF0…07A2), wie der Kern
+        return x   # wie R math1: ein fehlender Wert in x bleibt fehlend, wie der Kern
     try:
         return math.exp(x)
     except OverflowError:
@@ -255,7 +256,7 @@ def pow(x, y):  # noqa: A001 - Name wie in C
         return np.empty(0)
     shape = a.shape if (a.ndim > 1 or (a.size >= b.size and b.ndim <= 1)) else b.shape
     if max(a.size, b.size) % min(a.size, b.size):   # seit 1.6.4 wie R's Arithmetik
-        warnings.warn("longer object length is not a multiple of shorter object length", UserWarning, stacklevel=2)
+        _sw.warn("longer object length is not a multiple of shorter object length", UserWarning, stacklevel=2)
     out = np.empty(max(a.size, b.size))
     nw = _ext.slc_r_pow_rec(np.ascontiguousarray(a.ravel(order="F")), np.ascontiguousarray(b.ravel(order="F")), out)
     if nw:
@@ -264,13 +265,13 @@ def pow(x, y):  # noqa: A001 - Name wie in C
 
 
 # R_pow ruft für (-Inf)^y mit ganzem y >= 0 myfmod(y, 2); das warnt bei |y / 2| * LDBL_EPSILON > 1, also y > 2^64
-# (seit 1.6.4; der Kern sl_r_pow_rec zählt die Fälle, die Werte sind unverändert)
+# (seit 1.6.4; der Kern sl_r_pow_rec_libm zählt die Fälle, die Werte sind unverändert)
 _POW_LOSS = 18446744073709551616.0
 
 
 def _pow_loss_warn(n):
     for _ in range(n):
-        warnings.warn("probable complete loss of accuracy in modulus", UserWarning, stacklevel=3)
+        _sw.warn("probable complete loss of accuracy in modulus", UserWarning, stacklevel=3)
 
 
 _sin, _cos, _tan = _nan_wrap(math.sin), _nan_wrap(math.cos), _nan_wrap(math.tan)

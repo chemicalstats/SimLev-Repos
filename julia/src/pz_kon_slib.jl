@@ -7,11 +7,11 @@ function backcast_err(prob, par)
     el = zeros(no); er = zeros(max(no - Int(ho), 0))
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_obj, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
-                Int64, Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
+               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
                 Ptr{Float64}, Cint, Ptr{Int32}, Ref{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}),
-               cx, Cint(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
-               dr, Cint(no), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv, Cint(0),
+               cx, Int64(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
+               dr, Int64(no), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv, Cint(0),
                Ptr{Int32}(C_NULL), f, Ptr{Float64}(C_NULL), el, _bclen(er), er)
     _finish(cx, st)
     (value = f[], level = el, ret = er)

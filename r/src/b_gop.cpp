@@ -48,6 +48,14 @@ static const double *opt_bound(SEXP b, int n, const char *what)
     return REAL(b);
 }
 
+/* Zahl der Parameter (int): Länge von x; über 2147483647 eine Meldung statt stillem Abschneiden */
+static int par_n(SEXP x, const char *fn)
+{
+    if (XLENGTH(x) > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: n = %lld außerhalb [0, 2147483647]", fn, (long long) XLENGTH(x));
+    return (int) XLENGTH(x);
+}
+
 /* Länge eines wahlweisen Felds (NULL: 0) */
 static int64_t opt_len(SEXP b)
 {
@@ -77,7 +85,7 @@ SEXP C_sl_opt_init(SEXP method, SEXP x0, SEXP lo, SEXP hi, SEXP ctrl, SEXP parsc
     sl_ctx cx;
     SEXP ws;
     need_real_n(x0, -1, "par");
-    n = (int) XLENGTH(x0);
+    n = par_n(x0, "sl_opt_init");
     len = sl_opt_wsize(m, n);
     if (len < 0) Rf_errorcall(R_NilValue, "%s: Verfahren oder Zahl der Parameter ungueltig (n = %d)", sl_opt_method_name(m), n);
     get_ctrl(ctrl, parscale, n, &c, m);

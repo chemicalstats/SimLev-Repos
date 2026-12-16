@@ -18,6 +18,14 @@ extern "C" {
 #define IBUF(o, v, w, len, what) hull_buf((o), (v), (w), 4, "il", (len), (what), 0)
 #define LBUF(o, v, w, len, what) hull_buf((o), (v), (w), 8, "qlL", (len), (what), 0)
 
+/* Klasse-2-Größe aus einer 64-Bit-Quelle als int: Bereich wie int */
+static int int_ok(Py_ssize_t v, const char *fn, const char *arg)
+{
+    if (v >= -2147483647 - 1 && v <= 2147483647) return 1;
+    PyErr_Format(PyExc_ValueError, "interner Fehler: %s: %s = %zd außerhalb [-2147483648, 2147483647]", fn, arg, v);
+    return 0;
+}
+
 /* slc_da_rf(day, rate, kk int32 (1-basiert), defl | None, r (nk - 1), cum (n), n_nan int64 (2)) -> ann */
 static PyObject *slc_da_rf(PyObject *self, PyObject *args)
 {
@@ -123,6 +131,7 @@ static PyObject *slc_da_metrics(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[6], &v[6], 1, SL_DA_NKZ + 4 * nl, "out");
     if (r == 0) r = IBUF(o[7], &v[7], 1, 2, "lgl");
     if (r == 0) r = LBUF(o[8], &v[8], 1, 5, "rw");
+    if (r == 0 && !int_ok(nl, "sl_da_metrics", "nlev")) r = -1;
     if (r < 0) { for (k = 0; k < 9; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
     st = sl_da_metrics(&cx, n, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, v[2].len / 4,
@@ -230,6 +239,7 @@ static PyObject *slc_da_cor(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[4], &v[4], 1, kk * kk, "Cm");
     if (r == 0) r = IBUF(o[5], &v[5], 1, 2, "sd0");
     if (r == 0 && o[6] != Py_None) r = IBUF(o[6], &v[6], 0, tot, "handel");
+    if (r == 0 && !int_ok(kk, "sl_da_cor", "k")) r = -1;
     if (r < 0) { for (k = 0; k < 7; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
     st = sl_da_cor(&cx, (int) kk, (const int64_t *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, v[2].len / 8,

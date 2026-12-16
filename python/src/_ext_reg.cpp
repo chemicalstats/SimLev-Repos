@@ -13,10 +13,11 @@ namespace {
 
 PyObject* r_hmm_em(PyObject*, PyObject* args) {
     PyObject *oX, *omu, *oS, *oA, *op0, *orid, *of, *osm, *olb;
-    int Tn, d, k, n_iter;
+    Py_ssize_t Tn;
+    int d, k, n_iter;
     double tol;
     const char* fn = "hmm_em";
-    if (!PyArg_ParseTuple(args, "OiiiOOOOidOOOO:hmm_em", &oX, &Tn, &d, &k, &omu, &oS, &oA, &op0, &n_iter, &tol, &orid,
+    if (!PyArg_ParseTuple(args, "OniiOOOOidOOOO:hmm_em", &oX, &Tn, &d, &k, &omu, &oS, &oA, &op0, &n_iter, &tol, &orid,
                           &of, &osm, &olb)) return nullptr;
     if (Tn < 1 || d < 1 || k < 1) {
         PyErr_Format(PyExc_ValueError, "%s: ungueltige Abmessungen.", fn);
@@ -34,7 +35,7 @@ PyObject* r_hmm_em(PyObject*, PyObject* args) {
     int st = 0, iter = 0, abbruch = 0;
     double ll = 0.0;
     if (!ext::run([&] {
-            st = simlev::hmm_em(Tn, d, k, (int64_t) X.n, X.d(), (int64_t) mu.n, mu.d(), (int64_t) S.n, S.d(),
+            st = simlev::hmm_em((int64_t) Tn, d, k, (int64_t) X.n, X.d(), (int64_t) mu.n, mu.d(), (int64_t) S.n, S.d(),
                                 (int64_t) A.n, A.d(), (int64_t) p0.n, p0.d(), n_iter, tol, (int64_t) rid.n, rid.d(),
                                 &ll, (int64_t) f.n, f.d(), (int64_t) sm.n, sm.d(), (int64_t) lb.n, lb.d(), &iter,
                                 &abbruch);

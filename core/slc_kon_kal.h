@@ -49,7 +49,8 @@ int sl_kal_macro(sl_ctx *cx, int64_t k, const double *md, int64_t n_v, const dou
  * werden mit der Tagesrendite der ersten Quelle mit endlicher Rendite verkettet (seit 1.7.0 ohne Renditen einer Quelle in
  * oder aus deren eigener Lücke nach derselben Regel), vor dem ersten Wert rückwärts, solange
  * Renditen vorliegen. lv Niveau, src Quelle je Zeile (1 = erste Reihe, j = Rendite der Quelle j, 0 = keine bzw. lv NA),
- * *a = erste Zeile mit Wert der ersten Reihe (1-basiert), 0 = keine. Längen: n_V = n nc, n_Fl = n nc (0 bei NULL). */
+ * *a = erste Zeile mit Wert der ersten Reihe (1-basiert), 0 = keine. Längen: n_V = n nc, n_Fl = n nc (0 bei NULL);
+ * nc höchstens 2^31 - 1 (Nummer der Quelle als int in src). */
 int sl_kal_splice(sl_ctx *cx, int64_t n, int64_t nc, int64_t n_V, const double *V, int64_t n_Fl, const int *Fl,
                   double *lv, int *src, int64_t *a) SL_NOTHROW;
 /* Reihe mit Reihe umrechnen: modus 0 x / f, 1 x * f (series_convert_currency), 2 (x / f) * fb (series_deflate,

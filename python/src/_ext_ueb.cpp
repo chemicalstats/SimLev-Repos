@@ -6,9 +6,11 @@
 
 namespace {
 
-bool mat_dims(const ext::Buf& b, int nr, int nc, const char* fn, const char* name) {
-    if (nr < 0 || nc < 0 || (Py_ssize_t) nr * nc != b.n) {
-        PyErr_Format(PyExc_ValueError, "%s: '%s' passt nicht zu %d x %d.", fn, name, nr, nc);
+/* Matrix nr x nc (Zeilen Py_ssize_t, Spalten int) */
+bool mat_dims(const ext::Buf& b, Py_ssize_t nr, int nc, const char* fn, const char* name) {
+    Py_ssize_t m = 0;
+    if (nr < 0 || nc < 0 || __builtin_mul_overflow(nr, (Py_ssize_t) nc, &m) || m != b.n) {
+        PyErr_Format(PyExc_ValueError, "%s: '%s' passt nicht zu %zd x %d.", fn, name, nr, nc);
         return false;
     }
     return true;
@@ -21,9 +23,10 @@ bool mat_dims(const ext::Buf& b, int nr, int nc, const char* fn, const char* nam
 bool warn_ctx(const sl_ctx& cx);   // Warnungen des Kontexts (unten)
 PyObject* r_wf_windows(PyObject*, PyObject* args) {
     PyObject *oR, *oday, *ocols, *optr, *oidx, *opar, *orows, *osel, *oval, *otl;
-    int n, N;
+    Py_ssize_t n;
+    int N;
     const char* fn = "wf_windows";
-    if (!PyArg_ParseTuple(args, "OiiOOOOOOOOO:wf_windows", &oR, &n, &N, &oday, &ocols, &optr, &oidx, &opar, &orows, &osel,
+    if (!PyArg_ParseTuple(args, "OniOOOOOOOOO:wf_windows", &oR, &n, &N, &oday, &ocols, &optr, &oidx, &opar, &orows, &osel,
                           &oval, &otl)) return nullptr;
     ext::Buf R, day, cols, pb, ib, par, rows, sel, val, tl;
     if (!ext::get(oR, R, 'd', false, fn, "R") || !mat_dims(R, n, N, fn, "R") || !ext::get(oday, day, 'd', false, fn, "day", n) ||
@@ -86,9 +89,10 @@ PyObject* r_wf_windows(PyObject*, PyObject* args) {
 // nw x 8; trow int32 n Plaetze, series 3 n Plaetze (genutzt m x 3 spaltenweise), out 10 (hind, cagr 3, yrs, smry 5)
 PyObject* r_wf_series(PyObject*, PyObject* args) {
     PyObject *oR, *oday, *orows, *osel, *oval, *otr, *ose, *oout;
-    int n, N;
+    Py_ssize_t n;
+    int N;
     const char* fn = "wf_series";
-    if (!PyArg_ParseTuple(args, "OiiOOOOOOO:wf_series", &oR, &n, &N, &oday, &orows, &osel, &oval, &otr, &ose, &oout))
+    if (!PyArg_ParseTuple(args, "OniOOOOOOO:wf_series", &oR, &n, &N, &oday, &orows, &osel, &oval, &otr, &ose, &oout))
         return nullptr;
     ext::Buf R, day, rows, sel, val, tr, se, out;
     if (!ext::get(oR, R, 'd', false, fn, "R") || !mat_dims(R, n, N, fn, "R") || !ext::get(oday, day, 'd', false, fn, "day", n) ||
@@ -135,7 +139,7 @@ PyObject* r_pbo_cscv(PyObject*, PyObject* args) {
         PyErr_Format(PyExc_ValueError, "%s: ungueltige Abmessungen.", fn);
         return nullptr;
     }
-    const int C = (int) (cb.n / (S / 2));
+    const Py_ssize_t C = cb.n / (S / 2);
     for (Py_ssize_t i = 0; i < cb.n; i++)
         if (cb.i()[i] < 1 || cb.i()[i] > S) {
             PyErr_Format(PyExc_ValueError, "%s: Block ausserhalb 1..%d", fn, S);
@@ -245,9 +249,10 @@ PyObject* r_sharpe_boot(PyObject*, PyObject* args) {
 // reality_check(state, R, T, K, b, par, fbar, out): R spaltenweise T x K, par (block oder NaN, B), out 6 (p 4, best, block)
 PyObject* r_reality_check(PyObject*, PyObject* args) {
     PyObject *os, *oR, *ob, *opar, *ofb, *oout;
-    int T, K;
+    Py_ssize_t T;
+    int K;
     const char* fn = "reality_check";
-    if (!PyArg_ParseTuple(args, "OOiiOOOO:reality_check", &os, &oR, &T, &K, &ob, &opar, &ofb, &oout)) return nullptr;
+    if (!PyArg_ParseTuple(args, "OOniOOOO:reality_check", &os, &oR, &T, &K, &ob, &opar, &ofb, &oout)) return nullptr;
     State S;
     sl_rng r;
     ext::Buf R, b, par, fb, out;
@@ -422,9 +427,12 @@ static PyObject *slc_ps_lhs(PyObject *self, PyObject *args)
     sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OLipO", &s, &m, &p, &lhs, &o)) return NULL;
-    if (m < 0 || p < 0) { PyErr_SetString(PyExc_ValueError, "interner Fehler: ps_lhs: Abmessungen"); return NULL; }
+    long long mp = 0;
+    if (m < 0 || p < 0 || __builtin_mul_overflow(m, (long long) p, &mp) || mp > PY_SSIZE_T_MAX) {
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: ps_lhs: Abmessungen"); return NULL;
+    }
     if (ps_state(s, &vs, &r) < 0) return NULL;
-    if (DBUF(o, &vo, 1, (Py_ssize_t) (m * p), "U") < 0) { rel(&vs); return NULL; }
+    if (DBUF(o, &vo, 1, (Py_ssize_t) mp, "U") < 0) { rel(&vs); return NULL; }
     ctx_init(&cx);
     st = sl_ps_lhs(&cx, &r, (int64_t) m, p, lhs, (int64_t) (vo.len / 8), (double *) vo.buf);
     if (st == SL_OK) memcpy(vs.buf, r.s, 32);
@@ -474,8 +482,13 @@ static PyObject *slc_ps_nb_knn(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OLidO", &X, &n, &p, &k, &idx)) return NULL;
     if (n < 0 || p < 1 || !(k >= 1)) { PyErr_SetString(PyExc_ValueError, "interner Fehler: ps_nb_knn: Abmessungen"); return NULL; }
     const long long kk = k < (double) n ? (long long) k : n;
-    if (DBUF(X, &vx, 0, (Py_ssize_t) (n * p), "X") < 0) return NULL;
-    if (hull_buf(idx, &vi, 1, 4, "il", (Py_ssize_t) (n * kk), "idx", 0) < 0) { rel(&vx); return NULL; }
+    long long np_ = 0, nk = 0;
+    if (__builtin_mul_overflow(n, (long long) p, &np_) || __builtin_mul_overflow(n, kk, &nk) || np_ > PY_SSIZE_T_MAX ||
+        nk > PY_SSIZE_T_MAX) {
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: ps_nb_knn: Abmessungen"); return NULL;
+    }
+    if (DBUF(X, &vx, 0, (Py_ssize_t) np_, "X") < 0) return NULL;
+    if (hull_buf(idx, &vi, 1, 4, "il", (Py_ssize_t) nk, "idx", 0) < 0) { rel(&vx); return NULL; }
     ctx_init(&cx);
     st = sl_ps_neighbours_knn(&cx, (int64_t) n, p, (int64_t) (vx.len / 8), (const double *) vx.buf, k,
                               (int64_t) (vi.len / 4), (int32_t *) vi.buf);

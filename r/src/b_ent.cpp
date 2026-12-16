@@ -7,6 +7,13 @@
 // .Call-Huelle (registriert in init.cpp; R-Seite mit den Standardwerten in R/ent_cores.R)
 // ---------------------------------------------------------------------------
 
+// 64-Bit-Groesse als int (Abmessung eines R-Objekts, kleine Anzahl): Bereich [0, 2^31 - 1], sonst Meldung
+static int int_n(int64_t v, const char* fn, const char* arg) {
+  if (v < 0 || v > 2147483647)
+    sl::stop("interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+  return (int) v;
+}
+
 extern "C" SEXP C_wd_simulate(SEXP s_R, SEXP s_INF, SEXP s_CAPE, SEXP s_BASE, SEXP s_ppy, SEXP s_rule,
                               SEXP s_rp, SEXP s_start_timing, SEXP s_start_value, SEXP s_income_real,
                               SEXP s_tax_on, SEXP s_tax_rate, SEXP s_tfs, SEXP s_spb_annual, SEXP s_vp_on,
@@ -54,7 +61,7 @@ extern "C" SEXP C_wd_lots(SEXP s_nl, SEXP s_units, SEXP s_price, SEXP s_vp, SEXP
   return sl::call([&]() {
     sl::IntVec nl = sl::int_vec(s_nl);
     sl::NumVec units = sl::num_vec(s_units), price = sl::num_vec(s_price), vp = sl::num_vec(s_vp), wv = sl::num_vec(s_wv);
-    const int na = (int) nl.size();
+    const int na = int_n(nl.size(), "wd_lots", "na");
     R_xlen_t nt = 0;
     for (int a = 0; a < na; a++) nt += nl[a] > 0 ? nl[a] : 0;
     if (wv.size() != na || units.size() != nt || price.size() != nt || vp.size() != nt) sl::stop("wd_lots: Abmessungen passen nicht");
@@ -84,12 +91,13 @@ extern "C" SEXP C_wd_lots(SEXP s_nl, SEXP s_units, SEXP s_price, SEXP s_vp, SEXP
 
 namespace {
 // Horizont je Pfad (ganze Zahlen 0..ny) oder NULL
-const int* horizon_arg(SEXP s_H, int ny, int np, const char* fn) {
+const int* horizon_arg(SEXP s_H, int64_t ny, int np, const char* fn) {
   if (Rf_isNull(s_H)) return nullptr;
   sl::IntVec H = sl::int_vec(s_H);
-  if (H.size() != np) sl::stop("%s: Horizont hat %d statt %d Werte", fn, (int) H.size(), np);
+  if (H.size() != np) sl::stop("%s: Horizont hat %lld statt %d Werte", fn, (long long) H.size(), np);
   for (int i = 0; i < np; i++)
-    if (H[i] == NA_INTEGER || H[i] < 0 || H[i] > ny) sl::stop("%s: Horizont %d ausserhalb 0..%d", fn, H[i], ny);
+    if (H[i] == NA_INTEGER || H[i] < 0 || H[i] > ny)
+      sl::stop("%s: Horizont %d ausserhalb 0..%lld", fn, H[i], (long long) ny);
   return H.ptr;
 }
 }  // namespace
@@ -99,9 +107,10 @@ const int* horizon_arg(SEXP s_H, int ny, int np, const char* fn) {
 extern "C" SEXP C_wd_metrics(SEXP s_sp, SEXP s_nfy, SEXP s_H, SEXP s_gamma, SEXP s_sv) {
   return sl::call([&]() {
     sl::NumMat sp = sl::num_mat(s_sp);
-    const int ny = sp.nrow(), np = sp.ncol();
+    const int64_t ny = sp.nrow();
+    const int np = sp.ncol();
     const int nfy = sl::as_int(s_nfy);
-    if (nfy < 0 || nfy > ny) sl::stop("wd_metrics: nfy ausserhalb 0..%d", ny);
+    if (nfy < 0 || nfy > ny) sl::stop("wd_metrics: nfy ausserhalb 0..%lld", (long long) ny);
     const int* H = horizon_arg(s_H, ny, np, "wd_metrics");
     sl::NumVec mean = sl::new_num(np), mn = sl::new_num(np), dd = sl::new_num(np), ce = sl::new_num(np),
                total = sl::new_num(np);
@@ -119,7 +128,8 @@ extern "C" SEXP C_wd_metrics(SEXP s_sp, SEXP s_nfy, SEXP s_H, SEXP s_gamma, SEXP
 extern "C" SEXP C_wd_pwr(SEXP s_AR, SEXP s_legacy, SEXP s_H) {
   return sl::call([&]() {
     sl::NumMat AR = sl::num_mat(s_AR);
-    const int ny = AR.nrow(), np = AR.ncol();
+    const int64_t ny = AR.nrow();
+    const int np = AR.ncol();
     const int* H = horizon_arg(s_H, ny, np, "wd_pwr");
     sl::NumVec out = sl::new_num(np);
     std::vector<double> w(std::max((std::size_t) ny * (std::size_t) np, 2 * (std::size_t) ny) + 1);
@@ -134,10 +144,11 @@ extern "C" SEXP C_wd_pwr(SEXP s_AR, SEXP s_legacy, SEXP s_H) {
 extern "C" SEXP C_wd_tariff_compact(SEXP s_M, SEXP s_ny) {
   return sl::call([&]() {
     sl::NumMat M = sl::num_mat(s_M);
-    if (M.nrow() != (int) simlev::TR_N) sl::stop("wd_tariff_compact: %d statt %d Zeilen", M.nrow(), (int) simlev::TR_N);
+    if (M.nrow() != (int64_t) simlev::TR_N)
+      sl::stop("wd_tariff_compact: %lld statt %d Zeilen", (long long) M.nrow(), (int) simlev::TR_N);
     if (sl::as_int(s_ny) < 0) sl::stop("wd_tariff_compact: Abmessungen passen nicht");   // seit 1.6.5
     const int64_t n = simlev::wd_tariff_count(M.ncol(), (int64_t) XLENGTH(M.sexp), M.ptr);
-    sl::NumMat out = sl::new_mat((int) n, (int) simlev::TR_N + 1);
+    sl::NumMat out = sl::new_mat(n, (int) simlev::TR_N + 1);
     simlev::wd_tariff_compact(M.ncol(), (int64_t) XLENGTH(M.sexp), M.ptr, sl::as_int(s_ny), n,
                               (int64_t) XLENGTH(out.sexp), out.ptr);
     return out.sexp;
@@ -198,6 +209,14 @@ SEXP C_sl_wd_draw_horizon(SEXP state, SEXP type, SEXP par, SEXP vals, SEXP prob,
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
 
+/* 64-Bit-Größe als int (Länge eines R-Ergebnisses mit Ganzzahlen): Bereich [0, 2^31 - 1], sonst Meldung */
+static int int_nc(int64_t v, const char *fn, const char *arg)
+{
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
+}
+
 /* double der Laenge n oder NULL */
 static const double *opt_real(SEXP x, R_xlen_t n, const char *what)
 {
@@ -235,7 +254,8 @@ SEXP C_sl_wd_monthly(SEXP day, SEXP price, SEXP infl_mode, SEXP infl, SEXP infl_
     need_real(day, "wd_monthly: day");
     n = XLENGTH(day);
     need_real(price, "wd_monthly: price");
-    if (XLENGTH(price) != n || n > INT_MAX) bad("wd_monthly: price");
+    if (XLENGTH(price) != n) bad("wd_monthly: price");
+    int_nc(n, "sl_wd_monthly", "n");   /* Monatsenden und Zeile bad als R-Ganzzahl */
     pi = opt_real(infl, n, "wd_monthly: infl");
     pc = opt_real(cape, n, "wd_monthly: cape");
     pb = opt_real(brate, n, "wd_monthly: brate");
@@ -281,6 +301,7 @@ SEXP C_sl_wd_cohorts(SEXP mret, SEXP minf, SEXP mcape, SEXP mbrate, SEXP len_m, 
     nm = XLENGTH(mret);
     need_real(minf, "wd_cohorts: minf");
     if (XLENGTH(minf) != nm || lm < 1 || mp < 1 || lm % mp) bad("wd_cohorts: Laengen");
+    int_nc(nm, "sl_wd_cohorts", "nm");   /* Starts (<= nm) als R-Ganzzahl, Zahl der Kohorten als Spaltenzahl */
     pc = opt_real(mcape, nm + 1, "wd_cohorts: mcape");
     pb = opt_real(mbrate, nm + 1, "wd_cohorts: mbrate");
     starts = (int64_t *) R_alloc((size_t) (nm > 0 ? nm : 1), sizeof(int64_t));
@@ -295,7 +316,7 @@ SEXP C_sl_wd_cohorts(SEXP mret, SEXP minf, SEXP mcape, SEXP mbrate, SEXP len_m, 
     for (i = 0; i < 4; i++) {
         M[i] = R_NilValue;
         if ((i == 2 && !pc) || (i == 3 && !pb)) continue;
-        M[i] = Rf_allocMatrix(REALSXP, np, (int) ns);
+        M[i] = Rf_allocMatrix(REALSXP, np, int_nc(ns, "sl_wd_cohorts", "ns"));
         SET_VECTOR_ELT(out, i + 1, M[i]);
     }
     ctx_init(&cx);

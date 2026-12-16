@@ -14,6 +14,14 @@ extern "C" {
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
 
+/* Länge oder Anzahl aus einer 64-Bit-Quelle als int (kleine Anzahl, R-Abmessung oder R-Ganzzahl): Bereich prüfen */
+static int int_n(int64_t v, const char *fn, const char *arg)
+{
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
+}
+
 static SEXP liste(int n, const char **nm)
 {
     SEXP out = PROTECT(Rf_allocVector(VECSXP, n)), s = PROTECT(Rf_allocVector(STRSXP, n));
@@ -74,7 +82,7 @@ SEXP C_sl_bst_fit_tail(SEXP x, SEXP prob, SEXP left, SEXP regel)
                          XLENGTH(o), REAL(o), &meth, &ne, mask, &code);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 1, Rf_ScalarInteger(meth));
-    SET_VECTOR_ELT(out, 2, Rf_ScalarInteger((int) ne));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarInteger(int_n(ne, "sl_bst_fit_tail", "ne")));
     SET_VECTOR_ELT(out, 3, lgl_of(n, mask));
     SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(code));
     UNPROTECT(1);
@@ -106,7 +114,7 @@ SEXP C_sl_bst_tail_info(SEXP x, SEXP prob, SEXP art, SEXP both, SEXP regel)
     INTEGER(mv)[0] = meth[0]; INTEGER(mv)[1] = meth[1];
     SEXP nv = Rf_allocVector(INTSXP, 2);
     SET_VECTOR_ELT(out, 3, nv);
-    INTEGER(nv)[0] = (int) ne[0]; INTEGER(nv)[1] = (int) ne[1];
+    INTEGER(nv)[0] = int_n(ne[0], "sl_bst_tail_info", "ne"); INTEGER(nv)[1] = int_n(ne[1], "sl_bst_tail_info", "ne");
     SET_VECTOR_ELT(out, 4, lgl_of(n, ml));
     SET_VECTOR_ELT(out, 5, lgl_of(n, mr));
     SET_VECTOR_ELT(out, 6, lgl_of(n, bk));
@@ -148,16 +156,17 @@ SEXP C_sl_bst_ms_info(SEXP ex, SEXP reg, SEXP s2, SEXP om, SEXP al, SEXP be, SEX
         dlen(be, "ms_info: be") != K || dlen(ga, "ms_info: ga") != K || dlen(P, "ms_info: P") != K * K ||
         TYPEOF(flags) != INTSXP || XLENGTH(flags) != 3)
         bad("ms_info: Laengen");
+    const int Ki = int_n(K, "sl_bst_ms_info", "K");
     SEXP out = PROTECT(liste(10, nm));
     for (int k = 0; k < 4; k++) SET_VECTOR_ELT(out, k, Rf_allocVector(REALSXP, K));
-    SET_VECTOR_ELT(out, 4, Rf_allocMatrix(REALSXP, K, K));
+    SET_VECTOR_ELT(out, 4, Rf_allocMatrix(REALSXP, Ki, Ki));
     SET_VECTOR_ELT(out, 5, Rf_allocVector(REALSXP, n));
     SET_VECTOR_ELT(out, 6, Rf_allocVector(REALSXP, K));
-    SET_VECTOR_ELT(out, 8, Rf_allocMatrix(REALSXP, K, K));
+    SET_VECTOR_ELT(out, 8, Rf_allocMatrix(REALSXP, Ki, Ki));
     SET_VECTOR_ELT(out, 9, Rf_allocVector(REALSXP, 3));
     int64_t *pn = (int64_t *) R_alloc(K > 0 ? K : 1, sizeof(int64_t));
     ctx_init(&cx);
-    st = sl_bst_ms_info(&cx, n, (int) K, REAL(ex), XLENGTH(reg), INTEGER(reg), XLENGTH(s2), REAL(s2), REAL(om),
+    st = sl_bst_ms_info(&cx, n, Ki, REAL(ex), XLENGTH(reg), INTEGER(reg), XLENGTH(s2), REAL(s2), REAL(om),
                         XLENGTH(al), REAL(al), XLENGTH(be), REAL(be), XLENGTH(ga), REAL(ga), XLENGTH(P), REAL(P),
                         INTEGER(flags)[0], INTEGER(flags)[1], INTEGER(flags)[2], REAL(VECTOR_ELT(out, 0)),
                         REAL(VECTOR_ELT(out, 1)), REAL(VECTOR_ELT(out, 2)), REAL(VECTOR_ELT(out, 3)),
@@ -167,7 +176,7 @@ SEXP C_sl_bst_ms_info(SEXP ex, SEXP reg, SEXP s2, SEXP om, SEXP al, SEXP be, SEX
     finish(&cx, st, 1);
     SEXP pv = Rf_allocVector(INTSXP, K);
     SET_VECTOR_ELT(out, 7, pv);
-    for (R_xlen_t i = 0; i < K; i++) INTEGER(pv)[i] = (int) pn[i];
+    for (R_xlen_t i = 0; i < K; i++) INTEGER(pv)[i] = int_n(pn[i], "sl_bst_ms_info", "pool_n");
     UNPROTECT(1);
     return out;
 }
@@ -211,7 +220,7 @@ SEXP C_sl_boot_path(SEXP ret, SEXP idx, SEXP aux, SEXP aux_ratio, SEXP aux_start
         if (TYPEOF(level) != LGLSXP || XLENGTH(level) != na) bad("boot_path: level");
         lev = LOGICAL(level);
     }
-    nL = XLENGTH(letf) / 10;
+    nL = int_n(XLENGTH(letf) / 10, "sl_boot_path", "nL");
     if (nL * 10 != XLENGTH(letf)) bad("boot_path: letf");
     ix = (int64_t *) R_alloc((size_t) (n_out > 0 ? n_out : 1), sizeof(int64_t));
     for (i = 0; i < n_out; i++) ix[i] = INTEGER(idx)[i];
@@ -226,8 +235,9 @@ SEXP C_sl_boot_path(SEXP ret, SEXP idx, SEXP aux, SEXP aux_ratio, SEXP aux_start
             L[l].expense = q[8 * nL + l]; L[l].spread = q[9 * nL + l];
         }
     }
-    P = PROTECT(Rf_allocMatrix(REALSXP, (int) (n_out + 1), k + nL + na));
-    if (aux_ratio != R_NilValue && na > 0) lv = Rf_allocMatrix(REALSXP, (int) (n_out + 1), na);
+    const int nz = int_n(n_out + 1, "sl_boot_path", "n_out + 1");   /* Zeilen der R-Matrizen */
+    P = PROTECT(Rf_allocMatrix(REALSXP, nz, k + nL + na));
+    if (aux_ratio != R_NilValue && na > 0) lv = Rf_allocMatrix(REALSXP, nz, na);
     PROTECT(lv);
     ctx_init(&cx);
     /* aux_start nur mit Zusatzreihen (wie aux; der Kern liest es nur mit aux_ratio) */
@@ -279,12 +289,6 @@ static const int32_t *ivec(SEXP x, R_xlen_t n, const char *what)
 }
 
 static double d1(SEXP x, const char *what) { return dvec(x, 1, what)[0]; }
-
-static int len_int(SEXP x)
-{
-    if (XLENGTH(x) > 2147483647) Rf_errorcall(R_NilValue, "interner Fehler: Vektor zu lang");
-    return (int) XLENGTH(x);
-}
 
 /* Matrix (double): Zeilen und Spalten */
 static const double *dmat(SEXP x, int *nr, int *nc, const char *what)
@@ -374,8 +378,8 @@ SEXP C_sl_boot_idx_regime(SEXP state, SEXP regimes, SEXP trans, SEXP n_out)
     SEXP out, res;
     if (kc != K) Rf_errorcall(R_NilValue, "interner Fehler: trans muss quadratisch sein");
     out = PROTECT(Rf_allocVector(INTSXP, no));
-    st = sl_boot_idx_regime(&cx, &r, len_int(regimes), ivec(regimes, -1, "regimes"), K, XLENGTH(trans), tr, no,
-                            (int32_t *) INTEGER(out));
+    st = sl_boot_idx_regime(&cx, &r, (int64_t) XLENGTH(regimes), ivec(regimes, -1, "regimes"), K, XLENGTH(trans), tr,
+                            no, (int32_t *) INTEGER(out));
     finish(&cx, st, 1);
     res = pair(out, &r);
     UNPROTECT(1);
@@ -387,8 +391,9 @@ SEXP C_sl_boot_idx_tails(SEXP state, SEXP n_out, SEXP pl, SEXP pr, SEXP bulk, SE
     BOOT_BEGIN(state);
     int no = count_out(n_out);
     SEXP out = PROTECT(Rf_allocVector(INTSXP, no)), res;
-    st = sl_boot_idx_tails(&cx, &r, no, d1(pl, "p_l"), d1(pr, "p_r"), len_int(bulk), ivec(bulk, -1, "bulk_idx"),
-                           len_int(left), ivec(left, -1, "left_idx"), len_int(right), ivec(right, -1, "right_idx"),
+    st = sl_boot_idx_tails(&cx, &r, no, d1(pl, "p_l"), d1(pr, "p_r"), (int64_t) XLENGTH(bulk),
+                           ivec(bulk, -1, "bulk_idx"), (int64_t) XLENGTH(left), ivec(left, -1, "left_idx"),
+                           (int64_t) XLENGTH(right), ivec(right, -1, "right_idx"),
                            (int32_t *) INTEGER(out));
     finish(&cx, st, 1);
     res = pair(out, &r);
@@ -439,8 +444,9 @@ SEXP C_sl_boot_evt(SEXP state, SEXP ret, SEXP base, SEXP joint, SEXP n_out, SEXP
     const double *x = dmat(ret, &n, &k, "returns"), *a = dvec(par_l, 4, "par_l"), *b = dvec(par_r, 4, "par_r");
     SEXP out = PROTECT(Rf_allocMatrix(REALSXP, no, k)), idx = PROTECT(Rf_allocVector(INTSXP, no)), res, lst;
     st = sl_boot_evt(&cx, &r, n, k, XLENGTH(ret), x, int1_strict(base, "base"), Rf_asLogical(joint) == 1, no, a[0],
-                     a[1], a[2], a[3], len_int(pool_l), ivec(pool_l, -1, "pool_l"), b[0], b[1], b[2], b[3],
-                     len_int(pool_r), ivec(pool_r, -1, "pool_r"), len_int(bulk), ivec(bulk, -1, "bulk_idx"),
+                     a[1], a[2], a[3], (int64_t) XLENGTH(pool_l), ivec(pool_l, -1, "pool_l"), b[0], b[1], b[2], b[3],
+                     (int64_t) XLENGTH(pool_r), ivec(pool_r, -1, "pool_r"), (int64_t) XLENGTH(bulk),
+                     ivec(bulk, -1, "bulk_idx"),
                      XLENGTH(out), REAL(out), (int32_t *) INTEGER(idx));
     finish(&cx, st, 2);
     lst = PROTECT(ret_idx(out, idx));
@@ -455,11 +461,11 @@ typedef struct {
     int m; const int32_t *cols, *ratio; const double *mu, *om, *al, *be, *s2, *z; int64_t len[7];
 } cross_args;
 
-static void get_cross(SEXP cr, int n_src, cross_args *c)
+static void get_cross(SEXP cr, int64_t n_src, const char *fn, cross_args *c)
 {
     int zr, zc;
     if (TYPEOF(cr) != VECSXP || XLENGTH(cr) != 8) Rf_errorcall(R_NilValue, "interner Fehler: cross muss eine Liste mit 8 Elementen sein");
-    c->m = len_int(VECTOR_ELT(cr, 0));
+    c->m = int_n(XLENGTH(VECTOR_ELT(cr, 0)), fn, "m");
     c->cols = ivec(VECTOR_ELT(cr, 0), -1, "cross_cols");
     c->mu = dvec(VECTOR_ELT(cr, 1), c->m, "cmu");
     c->om = dvec(VECTOR_ELT(cr, 2), c->m, "com");
@@ -480,15 +486,16 @@ static void get_cross(SEXP cr, int n_src, cross_args *c)
 SEXP C_sl_boot_garch(SEXP state, SEXP n_out, SEXP base, SEXP k, SEXP g, SEXP z_base, SEXP valid, SEXP cross)
 {
     BOOT_BEGIN(state);
-    int no = count_out(n_out), kk = int1_strict(k, "k"), ns = len_int(z_base);
+    int no = count_out(n_out), kk = int1_strict(k, "k");
+    const int64_t ns = XLENGTH(z_base);
     const double *p = dvec(g, 6, "garch");
     cross_args c;
     SEXP out, idx, lst, res;
-    get_cross(cross, ns, &c);
+    get_cross(cross, ns, "sl_boot_garch", &c);
     out = PROTECT(Rf_allocMatrix(REALSXP, no, kk));
     idx = PROTECT(Rf_allocVector(INTSXP, no));
     st = sl_boot_garch(&cx, &r, no, int1_strict(base, "base"), kk, p[0], p[1], p[2], p[3], p[4], p[5], ns, dvec(z_base, -1, "z_base"),
-                       len_int(valid), ivec(valid, -1, "valid"), CROSS_ARGS(c), XLENGTH(out), REAL(out),
+                       (int64_t) XLENGTH(valid), ivec(valid, -1, "valid"), CROSS_ARGS(c), XLENGTH(out), REAL(out),
                        (int32_t *) INTEGER(idx));
     finish(&cx, st, 2);
     lst = PROTECT(ret_idx(out, idx));
@@ -504,13 +511,14 @@ SEXP C_sl_boot_ms_garch(SEXP state, SEXP n_out, SEXP base, SEXP k, SEXP m, SEXP 
 {
     static const char *nm[] = {"ret", "idx", "regime", "hoch"};
     BOOT_BEGIN(state);
-    int no = count_out(n_out), kk = int1_strict(k, "k"), ns = len_int(z_base), K, tr, tc, dr, dc, i;
+    int no = count_out(n_out), kk = int1_strict(k, "k"), K, tr, tc, dr, dc, i;
+    const int64_t ns = XLENGTH(z_base);
     int32_t hoch = 0;
     const double *v[11], *hs = NULL;
     cross_args c;
     SEXP out, idx, reg, el[4], lst, res;
     if (TYPEOF(m) != VECSXP || XLENGTH(m) != 13) Rf_errorcall(R_NilValue, "interner Fehler: m muss eine Liste mit 13 Elementen sein");
-    K = len_int(VECTOR_ELT(m, 0));
+    K = int_n(XLENGTH(VECTOR_ELT(m, 0)), "sl_boot_ms_garch", "K");
     for (i = 0; i < 7; i++) v[i] = dvec(VECTOR_ELT(m, i), K, "Regimeparameter");
     v[7] = dmat(VECTOR_ELT(m, 7), &tr, &tc, "trans");
     v[8] = dmat(VECTOR_ELT(m, 8), &dr, &dc, "delta");
@@ -519,7 +527,7 @@ SEXP C_sl_boot_ms_garch(SEXP state, SEXP n_out, SEXP base, SEXP k, SEXP m, SEXP 
     v[10] = dvec(VECTOR_ELT(m, 10), K, "stat_prob");
     if (XLENGTH(VECTOR_ELT(m, 11)) > 0) hs = dvec(VECTOR_ELT(m, 11), K * K, "h_start");
     const double vref = *dvec(VECTOR_ELT(m, 12), 1, "vref");
-    get_cross(cross, ns, &c);
+    get_cross(cross, ns, "sl_boot_ms_garch", &c);
     /* seit 1.6.4: pool_idx mindestens pool_off[K] lang, z_base double (bis 1.6.3 las der Kern dahinter) */
     {
         const int32_t *po = ivec(pool_off, K + 1, "pool_off");
@@ -548,10 +556,12 @@ SEXP C_sl_boot_ms_garch(SEXP state, SEXP n_out, SEXP base, SEXP k, SEXP m, SEXP 
 SEXP C_sl_assign_regimes(SEXP vol, SEXP thresh)
 {
     sl_ctx cx;
-    int n = len_int(vol), st;
+    const int64_t n = XLENGTH(vol);
+    int st;
     SEXP out = PROTECT(Rf_allocVector(INTSXP, n));
     ctx_init(&cx);
-    st = sl_assign_regimes(&cx, n, dvec(vol, -1, "vol"), len_int(thresh), dvec(thresh, -1, "thresh"),
+    st = sl_assign_regimes(&cx, n, dvec(vol, -1, "vol"), int_n(XLENGTH(thresh), "sl_assign_regimes", "nth"),
+                           dvec(thresh, -1, "thresh"),
                            (int32_t *) INTEGER(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
@@ -566,8 +576,8 @@ SEXP C_sl_estimate_trans_mat(SEXP regimes, SEXP K, SEXP alpha)
     if (k < 1) Rf_errorcall(R_NilValue, "K muss >= 1 sein");
     out = PROTECT(Rf_allocMatrix(REALSXP, k, k));
     ctx_init(&cx);
-    st = sl_estimate_trans_mat(&cx, len_int(regimes), ivec(regimes, -1, "regimes"), k, d1(alpha, "alpha"), XLENGTH(out),
-                               REAL(out));
+    st = sl_estimate_trans_mat(&cx, (int64_t) XLENGTH(regimes), ivec(regimes, -1, "regimes"), k, d1(alpha, "alpha"),
+                               XLENGTH(out), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;

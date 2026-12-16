@@ -112,7 +112,8 @@ static inline void need_real(SEXP x, const char *what)
 }
 
 /* integer der Laenge 1 ohne NA (seit 1.6.4 hier; bis 1.6.3 wortgleich als int1 in den damaligen Huellen slc_r_opt.cpp und i1 in
- * slc_r_models.cpp; b_gka.cpp, b_gpa.cpp, b_gsp.cpp, b_ind.cpp, b_gla.cpp und b_gmo.cpp haben eigene int1 mit anderen Regeln) */
+ * slc_r_models.cpp; b_gka.cpp, b_gpa.cpp, b_gsp.cpp, b_ind.cpp und b_gla.cpp haben eigene int1 mit anderen Regeln,
+ * b_gmo.cpp int64_1 fuer Laengen) */
 static inline int int1_strict(SEXP x, const char *what)
 {
     if (TYPEOF(x) != INTSXP || XLENGTH(x) != 1 || INTEGER(x)[0] == NA_INTEGER)

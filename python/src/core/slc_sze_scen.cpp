@@ -49,8 +49,10 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, int64_t n_P, const double *
 {
     double *wn, *buf, *A, *port, *cm, *g, sw;
     int64_t *jz, i, j, c, nz = 0;
-    if (n < 1 || k < 1 || nc < 0 || handel != NULL || n > INT32_MAX || k > INT32_MAX)
-        return sl_fail(cx, SL_EARG, "interner Fehler: scen_crisis");
+    if (n < 1 || k < 1 || nc < 0 || handel != NULL) return sl_fail(cx, SL_EARG, "interner Fehler: scen_crisis");
+    /* Zeilen der Fenster stehen im 32-Bit-Feld se */
+    if (slc_pruef_bereich(cx, "sl_scen_crisis", "n", (double) n, n <= INT32_MAX, "[1, 2147483647]") != SL_OK)
+        return cx->status;
     {
         static const char *fn = "sl_scen_crisis";
         int64_t nk, s2, rs;
@@ -95,7 +97,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, int64_t n_P, const double *
                 scen_quot(cx, m, Pj + s, 1, Pj + s, 0, port);           /* rel = P[s..e] / P[s] (port als Puffer) */
                 scen_quot(cx, mz, port + 1, 1, port, 1, A + mz * j);   /* rel[t] / rel[t - 1] */
             }
-            slc_matmul((int) mz, (int) nz, 1, A, wn, g + 1);
+            slc_matmul(mz, nz, 1, A, wn, g + 1);
             g[0] = 1.0;
             sl_r_cumprod(m, g, port);
         } else {
@@ -103,7 +105,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, int64_t n_P, const double *
                 const double *Pj = P + n * jz[j];
                 scen_quot(cx, m, Pj + s, 1, Pj + s, 0, A + m * j);
             }
-            slc_matmul((int) m, (int) nz, 1, A, wn, port);
+            slc_matmul(m, nz, 1, A, wn, port);
         }
         sl_r_cummax(m, port, cm);
         for (i = 0; i < m; i++) g[i] = (port[i] / cm[i]) - 1;
@@ -116,7 +118,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, int64_t n_P, const double *
             const double *Pj = P + n * jz[j];
             scen_quot(cx, mz, Pj + e, 1, Pj + s, 0, A + mz * j);
         }
-        slc_matmul((int) mz, (int) nz, 1, A, wn, g);
+        slc_matmul(mz, nz, 1, A, wn, g);
         for (i = 0; i < mz; i++) if (g[i] >= 1) { r[2 * nc] = day[e + i] - day[e]; break; }
         if (rebalance) {
             /* port_end * cumprod(c(1, (P[t, ] / P[t - 1, ]) %*% w)) ab e */
@@ -126,7 +128,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, int64_t n_P, const double *
                     const double *Pj = P + n * jz[j];
                     scen_quot(cx, q, Pj + e + 1, 1, Pj + e, 1, A + q * j);
                 }
-                slc_matmul((int) q, (int) nz, 1, A, wn, cm + 1);
+                slc_matmul(q, nz, 1, A, wn, cm + 1);
             }
             cm[0] = 1.0;
             sl_r_cumprod(q + 1, cm, g);

@@ -15,6 +15,14 @@ extern "C" {
 #define DBUF(o, v, w, len, what) hull_buf((o), (v), (w), 8, "d", (len), (what), 0)
 #define BBUF(o, v, len, what) hull_buf((o), (v), 1, 1, "B?", (len), (what), 0)
 
+/* Größe aus Py_ssize_t als int (kleine Anzahl): nur der Bereich der Umwandlung, alles Weitere prüft der Kern */
+static int int_ok(Py_ssize_t v, const char *fn, const char *arg)
+{
+    if (v >= -2147483647 - 1 && v <= 2147483647) return 1;
+    PyErr_Format(PyExc_ValueError, "interner Fehler: %s: %s = %zd außerhalb [-2147483648, 2147483647]", fn, arg, v);
+    return 0;
+}
+
 /* slc_bst_ess_alloc(ess, group int32 | None, budget, n_variants, weight_alloc, n_sims, total, weight) -> n_zero */
 static PyObject *slc_bst_ess_alloc(PyObject *self, PyObject *args)
 {
@@ -138,6 +146,7 @@ static PyObject *slc_bst_ms_info(PyObject *self, PyObject *args)
     const Py_ssize_t n = vi[0].len / 8;
     if (DBUF(in[3], &vi[3], 0, -1, "om") < 0) { rel(&vi[0]); return NULL; }
     const Py_ssize_t K = vi[3].len / 8;
+    if (!int_ok(K, "sl_bst_ms_info", "K")) { rel(&vi[0]); rel(&vi[3]); return NULL; }
     const Py_ssize_t li[8] = {n, n, n, K, K, K, K, K * K}, lo[9] = {K, K, K, K, K * K, n, K, K * K, 3};
     int ok = 1;
     if (hull_buf(in[1], &vi[1], 0, 4, "il", n, "reg", 0) < 0) ok = 0;
@@ -260,16 +269,16 @@ typedef struct { int m, nobs; const double *x, *c1, *c2, *sp, *dr, *logp; const 
 static PyObject *slc_boot_idx_iid(PyObject *self, PyObject *args)
 {
     PyObject *s, *o;
-    int nsrc, st;
-    Py_ssize_t no;
+    int st;
+    Py_ssize_t nsrc, no;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; int32_t *op;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOi", &s, &o, &nsrc)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOn", &s, &o, &nsrc)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     op = (int32_t *) buf(&B, o, 1, 'i', -1, &no, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_boot_idx_iid(&cx, &r, nsrc, (int) no, op);
+    st = sl_boot_idx_iid(&cx, &r, (int64_t) nsrc, (int64_t) no, op);
     BOOT_DONE(st);
 }
 
@@ -277,16 +286,16 @@ static PyObject *slc_boot_idx_iid(PyObject *self, PyObject *args)
 static PyObject *slc_boot_idx_block(PyObject *self, PyObject *args)
 {
     PyObject *s, *o;
-    int nsrc, bl, circ, st;
-    Py_ssize_t no;
+    int bl, circ, st;
+    Py_ssize_t nsrc, no;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; int32_t *op;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOiip", &s, &o, &nsrc, &bl, &circ)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOnip", &s, &o, &nsrc, &bl, &circ)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     op = (int32_t *) buf(&B, o, 1, 'i', -1, &no, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_boot_idx_block(&cx, &r, nsrc, (int) no, bl, circ, op);
+    st = sl_boot_idx_block(&cx, &r, (int64_t) nsrc, (int64_t) no, bl, circ, op);
     BOOT_DONE(st);
 }
 
@@ -294,17 +303,17 @@ static PyObject *slc_boot_idx_block(PyObject *self, PyObject *args)
 static PyObject *slc_boot_idx_stationary(PyObject *self, PyObject *args)
 {
     PyObject *s, *o;
-    int nsrc, st;
+    int st;
     double L;
-    Py_ssize_t no;
+    Py_ssize_t nsrc, no;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; int32_t *op;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOid", &s, &o, &nsrc, &L)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOnd", &s, &o, &nsrc, &L)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     op = (int32_t *) buf(&B, o, 1, 'i', -1, &no, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_boot_idx_stationary(&cx, &r, nsrc, (int) no, L, op);
+    st = sl_boot_idx_stationary(&cx, &r, (int64_t) nsrc, (int64_t) no, L, op);
     BOOT_DONE(st);
 }
 
@@ -323,7 +332,7 @@ static PyObject *slc_boot_idx_regime(PyObject *self, PyObject *args)
     rp = (const int32_t *) buf(&B, rg, 0, 'i', -1, &n, "regimes"); FAIL_IF(!rp);
     tp = (const double *) buf(&B, tr, 0, 'd', (Py_ssize_t) K * K, &ntr, "trans"); FAIL_IF(!tp);
     ctx_init(&cx);
-    st = sl_boot_idx_regime(&cx, &r, (int) n, rp, K, (int64_t) ntr, tp, (int) no, op);
+    st = sl_boot_idx_regime(&cx, &r, (int64_t) n, rp, K, (int64_t) ntr, tp, (int64_t) no, op);
     BOOT_DONE(st);
 }
 
@@ -344,7 +353,7 @@ static PyObject *slc_boot_idx_tails(PyObject *self, PyObject *args)
     lp = (const int32_t *) buf(&B, lf, 0, 'i', -1, &nl, "left_idx"); FAIL_IF(!lp);
     rp = (const int32_t *) buf(&B, rt, 0, 'i', -1, &nr, "right_idx"); FAIL_IF(!rp);
     ctx_init(&cx);
-    st = sl_boot_idx_tails(&cx, &r, (int) no, pl, pr, (int) nb, bp, (int) nl, lp, (int) nr, rp, op);
+    st = sl_boot_idx_tails(&cx, &r, (int64_t) no, pl, pr, (int64_t) nb, bp, (int64_t) nl, lp, (int64_t) nr, rp, op);
     BOOT_DONE(st);
 }
 
@@ -352,35 +361,35 @@ static PyObject *slc_boot_idx_tails(PyObject *self, PyObject *args)
 static PyObject *slc_boot_wild(PyObject *self, PyObject *args)
 {
     PyObject *s, *x, *o;
-    int n, k, type, st;
-    Py_ssize_t nx, nop;
+    int k, type, st;
+    Py_ssize_t n, nx, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *xp; double *op;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOiiiO", &s, &x, &n, &k, &type, &o)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOniiO", &s, &x, &n, &k, &type, &o)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     xp = (const double *) buf(&B, x, 0, 'd', (Py_ssize_t) n * k, &nx, "returns"); FAIL_IF(!xp);
     op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) n * k, &nop, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_boot_wild(&cx, &r, n, k, (int64_t) nx, xp, type, (int64_t) nop, op);
+    st = sl_boot_wild(&cx, &r, (int64_t) n, k, (int64_t) nx, xp, type, (int64_t) nop, op);
     BOOT_DONE(st);
 }
 
 static PyObject *slc_boot_reset(PyObject *self, PyObject *args)
 {
     PyObject *s, *x, *o;
-    int n, k, st;
+    int k, st;
     double pb;
-    Py_ssize_t nx, nop;
+    Py_ssize_t n, nx, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *xp; double *op;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOiidO", &s, &x, &n, &k, &pb, &o)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOnidO", &s, &x, &n, &k, &pb, &o)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     xp = (const double *) buf(&B, x, 0, 'd', (Py_ssize_t) n * k, &nx, "returns"); FAIL_IF(!xp);
     op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) n * k, &nop, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_boot_reset(&cx, &r, n, k, (int64_t) nx, xp, pb, (int64_t) nop, op);
+    st = sl_boot_reset(&cx, &r, (int64_t) n, k, (int64_t) nx, xp, pb, (int64_t) nop, op);
     BOOT_DONE(st);
 }
 
@@ -388,12 +397,12 @@ static PyObject *slc_boot_reset(PyObject *self, PyObject *args)
 static PyObject *slc_boot_evt(PyObject *self, PyObject *args)
 {
     PyObject *s, *x, *pl, *ql, *pr, *qr, *bk, *o, *ix;
-    int n, k, base, joint, no, st;
-    Py_ssize_t nl, nr, nb, nx, nop;
+    int k, base, joint, st;
+    Py_ssize_t n, no, nl, nr, nb, nx, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *xp, *a, *b; const int32_t *lp, *rp, *bp; double *op; int32_t *ip;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOiiipiOOOOOOO", &s, &x, &n, &k, &base, &joint, &no, &pl, &ql, &pr, &qr, &bk, &o, &ix))
+    if (!PyArg_ParseTuple(args, "OOniipnOOOOOOO", &s, &x, &n, &k, &base, &joint, &no, &pl, &ql, &pr, &qr, &bk, &o, &ix))
         return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     xp = (const double *) buf(&B, x, 0, 'd', (Py_ssize_t) n * k, &nx, "returns"); FAIL_IF(!xp);
@@ -405,8 +414,8 @@ static PyObject *slc_boot_evt(PyObject *self, PyObject *args)
     op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) no * k, &nop, "ret"); FAIL_IF(!op);
     ip = IW(ix, no, "idx"); FAIL_IF(!ip);
     ctx_init(&cx);
-    st = sl_boot_evt(&cx, &r, n, k, (int64_t) nx, xp, base, joint, no, a[0], a[1], a[2], a[3], (int) nl, lp, b[0], b[1],
-                     b[2], b[3], (int) nr, rp, (int) nb, bp, (int64_t) nop, op, ip);
+    st = sl_boot_evt(&cx, &r, (int64_t) n, k, (int64_t) nx, xp, base, joint, (int64_t) no, a[0], a[1], a[2], a[3],
+                     (int64_t) nl, lp, b[0], b[1], b[2], b[3], (int64_t) nr, rp, (int64_t) nb, bp, (int64_t) nop, op, ip);
     BOOT_DONE(st);
 }
 
@@ -415,12 +424,13 @@ typedef struct {
     int m; const int32_t *cols, *ratio; const double *mu, *om, *al, *be, *s2, *z; Py_ssize_t len[7];
 } cross_args;
 
-static int get_cross(bufs *Bp, PyObject *t, int n_src, cross_args *c)
+static int get_cross(bufs *Bp, PyObject *t, Py_ssize_t n_src, const char *fn, cross_args *c)
 {
     PyObject *o[8];
     Py_ssize_t m;
     if (!PyArg_ParseTuple(t, "OOOOOOOO", &o[0], &o[1], &o[2], &o[3], &o[4], &o[5], &o[6], &o[7])) return -1;
     c->cols = (const int32_t *) buf(Bp, o[0], 0, 'i', -1, &m, "cross_cols"); if (!c->cols) return -1;
+    if (!int_ok(m, fn, "m")) return -1;
     c->m = (int) m;
     if (!(c->mu = (const double *) buf(Bp, o[1], 0, 'd', m, &c->len[0], "cmu"))) return -1;
     if (!(c->om = (const double *) buf(Bp, o[2], 0, 'd', m, &c->len[1], "com"))) return -1;
@@ -441,23 +451,23 @@ static int get_cross(bufs *Bp, PyObject *t, int n_src, cross_args *c)
 static PyObject *slc_boot_garch(PyObject *self, PyObject *args)
 {
     PyObject *s, *g, *zb, *vl, *cr, *o, *ix;
-    int no, base, k, st;
-    Py_ssize_t ns, nv, nop;
+    int base, k, st;
+    Py_ssize_t no, ns, nv, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *gp, *zp; const int32_t *vp; double *op; int32_t *ip;
     cross_args c;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OiiiOOOO!OO", &s, &no, &base, &k, &g, &zb, &vl, &PyTuple_Type, &cr, &o, &ix)) return NULL;
+    if (!PyArg_ParseTuple(args, "OniiOOOO!OO", &s, &no, &base, &k, &g, &zb, &vl, &PyTuple_Type, &cr, &o, &ix)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     gp = D(g, 6, "garch"); FAIL_IF(!gp);
     zp = (const double *) buf(&B, zb, 0, 'd', -1, &ns, "z_base"); FAIL_IF(!zp);
     vp = (const int32_t *) buf(&B, vl, 0, 'i', -1, &nv, "valid"); FAIL_IF(!vp);
-    FAIL_IF(get_cross(&B, cr, (int) ns, &c) < 0);
+    FAIL_IF(get_cross(&B, cr, ns, "sl_boot_garch", &c) < 0);
     op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) no * k, &nop, "ret"); FAIL_IF(!op);
     ip = IW(ix, no, "idx"); FAIL_IF(!ip);
     ctx_init(&cx);
-    st = sl_boot_garch(&cx, &r, no, base, k, gp[0], gp[1], gp[2], gp[3], gp[4], gp[5], (int) ns, zp, (int) nv, vp,
-                       CROSS_ARGS(c), (int64_t) nop, op, ip);
+    st = sl_boot_garch(&cx, &r, (int64_t) no, base, k, gp[0], gp[1], gp[2], gp[3], gp[4], gp[5], (int64_t) ns, zp,
+                       (int64_t) nv, vp,                       CROSS_ARGS(c), (int64_t) nop, op, ip);
     BOOT_DONE(st);
 }
 
@@ -466,14 +476,14 @@ static PyObject *slc_boot_garch(PyObject *self, PyObject *args)
 static PyObject *slc_boot_ms_garch(PyObject *self, PyObject *args)
 {
     PyObject *s, *mt, *po, *pi, *zb, *cr, *o, *ix, *rg, *ho, *mo[13];
-    int no, base, k, K, st, i;
-    Py_ssize_t ns, npi, nh, npo, nop, nvl[11];
+    int base, k, K, st, i;
+    Py_ssize_t no, ns, npi, nh, npo, nop, nvl[11];
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *v[11], *zp, *hs = NULL, *vr; const int32_t *pop, *pip; double *op;
     int32_t *ip, *rp, *hp;
     cross_args c;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OiiiiO!OOOO!OOOO", &s, &no, &base, &k, &K, &PyTuple_Type, &mt, &po, &pi, &zb,
+    if (!PyArg_ParseTuple(args, "OniiiO!OOOO!OOOO", &s, &no, &base, &k, &K, &PyTuple_Type, &mt, &po, &pi, &zb,
                           &PyTuple_Type, &cr, &o, &ix, &rg, &ho)) return NULL;
     if (K < 1) { PyErr_SetString(PyExc_ValueError, "Anzahl Regime muss >= 1 sein"); return NULL; }
     if (!PyArg_ParseTuple(mt, "OOOOOOOOOOOOO", &mo[0], &mo[1], &mo[2], &mo[3], &mo[4], &mo[5], &mo[6], &mo[7], &mo[8],
@@ -493,17 +503,17 @@ static PyObject *slc_boot_ms_garch(PyObject *self, PyObject *args)
     pop = (const int32_t *) buf(&B, po, 0, 'i', K + 1, &npo, "pool_off"); FAIL_IF(!pop);
     pip = (const int32_t *) buf(&B, pi, 0, 'i', -1, &npi, "pool_idx"); FAIL_IF(!pip);
     zp = (const double *) buf(&B, zb, 0, 'd', -1, &ns, "z_base"); FAIL_IF(!zp);
-    FAIL_IF(get_cross(&B, cr, (int) ns, &c) < 0);
+    FAIL_IF(get_cross(&B, cr, ns, "sl_boot_ms_garch", &c) < 0);
     if (pop[K] != npi) { bufs_free(&B); PyErr_SetString(PyExc_ValueError, "interner Fehler: Grenzen der Regime-Pools"); return NULL; }
     op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) no * k, &nop, "ret"); FAIL_IF(!op);
     ip = IW(ix, no, "idx"); FAIL_IF(!ip);
     rp = IW(rg, no, "regime"); FAIL_IF(!rp);
     ctx_init(&cx);
-    st = sl_boot_ms_garch(&cx, &r, no, base, k, K, v[0], (int64_t) nvl[1], v[1], (int64_t) nvl[2], v[2],
+    st = sl_boot_ms_garch(&cx, &r, (int64_t) no, base, k, K, v[0], (int64_t) nvl[1], v[1], (int64_t) nvl[2], v[2],
                           (int64_t) nvl[3], v[3], (int64_t) nvl[4], v[4], (int64_t) nvl[5], v[5],
                           (int64_t) nvl[6], v[6], (int64_t) nvl[7], v[7], (int64_t) nvl[8], v[8],
                           (int64_t) nvl[9], v[9], (int64_t) nvl[10], v[10], hs ? (int64_t) nh : 0, hs, *vr,
-                          (int64_t) npo, pop, (int64_t) npi, pip, (int) ns, zp, CROSS_ARGS(c), (int64_t) nop, op, ip,
+                          (int64_t) npo, pop, (int64_t) npi, pip, (int64_t) ns, zp, CROSS_ARGS(c), (int64_t) nop, op, ip,
                           rp, hp);
     BOOT_DONE(st);
 }
@@ -522,8 +532,9 @@ static PyObject *slc_assign_regimes(PyObject *self, PyObject *args)
     xp = (const double *) buf(&B, x, 0, 'd', -1, &n, "vol"); FAIL_IF(!xp);
     tp = (const double *) buf(&B, t, 0, 'd', -1, &nt, "thresh"); FAIL_IF(!tp);
     op = IW(o, n, "Ausgabe"); FAIL_IF(!op);
+    FAIL_IF(!int_ok(nt, "sl_assign_regimes", "nth"));
     ctx_init(&cx);
-    st = sl_assign_regimes(&cx, (int) n, xp, (int) nt, tp, op);
+    st = sl_assign_regimes(&cx, (int64_t) n, xp, (int) nt, tp, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -543,7 +554,7 @@ static PyObject *slc_estimate_trans_mat(PyObject *self, PyObject *args)
     xp = (const int32_t *) buf(&B, x, 0, 'i', -1, &n, "regimes"); FAIL_IF(!xp);
     op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) K * K, &nop, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_estimate_trans_mat(&cx, (int) n, xp, K, a, (int64_t) nop, op);
+    st = sl_estimate_trans_mat(&cx, (int64_t) n, xp, K, a, (int64_t) nop, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -606,6 +617,9 @@ static PyObject *slc_boot_path(PyObject *self, PyObject *args)
         (bar.obj && N(bar) != N(ba)) || (bas.obj && N(bas) != na) ||
         N(bP) != (int64_t) (n_out + 1) * (k + nL + na) || (blv.obj && N(blv) != (int64_t) (n_out + 1) * na)) {
         FAIL_REL(); PyErr_SetString(PyExc_TypeError, "interner Fehler: boot_path Laengen"); return NULL;
+    }
+    if (!int_ok(k, "sl_boot_path", "k") || !int_ok(na, "sl_boot_path", "na") || !int_ok(nL, "sl_boot_path", "nL")) {
+        FAIL_REL(); return NULL;
     }
     if (nL > 0) {
         const double *q = (const double *) bl.buf;
@@ -672,6 +686,10 @@ static PyObject *slc_boot_path_src(PyObject *self, PyObject *args)
         (bar.obj && N(bar) != N(ba)) || (bas.obj && N(bas) != na) ||
         N(bP) != (int64_t) (n_out + 1) * (k + nL + na) || (blv.obj && N(blv) != (int64_t) (n_out + 1) * na)) {
         FAIL_REL(); PyErr_SetString(PyExc_TypeError, "interner Fehler: boot_path_src Laengen"); return NULL;
+    }
+    if (!int_ok(k, "sl_boot_path_src", "k") || !int_ok(na, "sl_boot_path_src", "na") ||
+        !int_ok(nL, "sl_boot_path_src", "nL")) {
+        FAIL_REL(); return NULL;
     }
     if (nL > 0) {
         const double *q = (const double *) bl.buf;

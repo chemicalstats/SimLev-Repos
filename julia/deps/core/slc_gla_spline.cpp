@@ -98,7 +98,7 @@ void slc_sort_index(int64_t n, const double *key, int64_t *idx, int64_t *work)
 /* ── Arbeitsdaten ── */
 
 typedef struct {
-    int nk, N;                       /* Knoten, N = nk - 2 */
+    int64_t nk, N;                   /* Knoten, N = nk - 2 */
     double *t, *yb, *wb;             /* Knoten, gewichtete Mittel, Gewichtssummen */
     double *h, *qty, *Rd, *Ro;       /* Abstände, Q'y, R (Diagonale, erste Nebendiagonale) */
     double *P0, *P1, *P2;            /* Bänder von P = Q'W^-1 Q */
@@ -107,7 +107,7 @@ typedef struct {
 } spl;
 
 /* Q[a + d, a] für d = 0, 1, 2 (Spalte a gehört zum inneren Knoten a + 1) */
-static double qel(const spl *s, int a, int d)
+static double qel(const spl *s, int64_t a, int64_t d)
 {
     if (d == 0) return 1.0 / s->h[a];
     if (d == 1) return -(1.0 / s->h[a] + 1.0 / s->h[a + 1]);
@@ -116,7 +116,7 @@ static double qel(const spl *s, int a, int d)
 
 static void setup(spl *s)
 {
-    int a, N = s->N, i;
+    int64_t a, N = s->N, i;
     slc_acc tr, tp;
     for (i = 0; i < s->nk - 1; i++) s->h[i] = s->t[i + 1] - s->t[i];
     slc_acc_init(&tr, 0.0); slc_acc_init(&tp, 0.0);
@@ -138,7 +138,8 @@ static void setup(spl *s)
 /* Anpassung für lambda: gamma, Residuen, df, GCV */
 static int fit_lambda(sl_ctx *cx, spl *s, double lam, double *df, double *gcv)
 {
-    int N = s->N, nk = s->nk, i, a, st;
+    int64_t N = s->N, nk = s->nk, i, a;
+    int st;
     double *ab = s->ab, *u = s->gam, l0, l1, l2, d;
     slc_acc acc, tr, trr;
     for (a = 0; a < N; a++) {
@@ -146,7 +147,7 @@ static int fit_lambda(sl_ctx *cx, spl *s, double lam, double *df, double *gcv)
         ab[3 * a + 1] = a + 1 < N ? s->Ro[a] + lam * s->P1[a] : 0.0;
         ab[3 * a + 2] = a + 2 < N ? lam * s->P2[a] : 0.0;
     }
-    st = sl_chol_band(cx, N, 2, 3 * (int64_t) N, ab);   /* genutzter Teil von ab (3 n Plätze) */
+    st = sl_chol_band(cx, N, 2, 3 * N, ab);   /* genutzter Teil von ab (3 n Plätze) */
     if (st != SL_OK) return sl_fail(cx, SL_ENOTPD, "smooth.spline: Bandsystem nicht positiv definit (lambda = %g)", lam);
     /* L u = Q'y, L' gamma = u (an Ort und Stelle in gam) */
     for (i = 0; i < N; i++) {
@@ -229,14 +230,15 @@ static int golden(sl_ctx *cx, spl *s, double a, double b, double *bs, double *bg
     return SL_OK;
 }
 
-int sl_smspline_fit(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int64_t n_w, const double *w,
-                    double lambda, int *nk_out, double *knots, double *g, double *gam,
+int sl_smspline_fit(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t n_w, const double *w,
+                    double lambda, int64_t *nk_out, double *knots, double *g, double *gam,
                     double *lambda_out, double *df_out, double *gcv_out)
 {
     spl s;
     int64_t *idx = NULL, *wk = NULL;
     double *buf = NULL, xmin, xmax, tolx, x0, wi, lam, df, gcv, bs, bg, sl, sh;
-    int i, p, q, k, nk, st = SL_OK, kb;
+    int64_t i, p, q, nk;
+    int k, st = SL_OK, kb;
     slc_acc sw, sx, sy;
     double sgrid[SPLINE_GITTER_N], ggrid[SPLINE_GITTER_N];
     int used[SPLINE_GITTER_N] = {0};
@@ -337,10 +339,10 @@ done:
     return st;
 }
 
-int sl_smspline_predict(sl_ctx *cx, int nk, const double *t, int64_t n_g, const double *g, int64_t n_gam,
-                        const double *gam, int nout, const double *xout, double *yout)
+int sl_smspline_predict(sl_ctx *cx, int64_t nk, const double *t, int64_t n_g, const double *g, int64_t n_gam,
+                        const double *gam, int64_t nout, const double *xout, double *yout)
 {
-    int j, lo, hi, mid, i;
+    int64_t j, lo, hi, mid, i;
     double v, h, d1, d2, sl, na = slc_na_real();
     if (slc_pruef_len(cx, "sl_smspline_predict", "g", n_g, nk) != SL_OK ||
         slc_pruef_len(cx, "sl_smspline_predict", "gam", n_gam, nk) != SL_OK)

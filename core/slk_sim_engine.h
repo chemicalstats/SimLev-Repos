@@ -436,8 +436,8 @@ struct AssetIn {
   const double* event_w = nullptr;    // Spalte aus event_weight (n Tage) oder nullptr
   const double* base_rates = nullptr; // market$base_rates (n Tage) oder nullptr
   int style = 0;                      // 0 bnh, 1 signal
-  int start_idx = 1;                  // asset_start_indices (1-basiert)
-  int start_day = 0;                  // Tag (1-basiert) mit asset_starts == flag_date, sonst 0
+  int64_t start_idx = 1;              // asset_start_indices (1-basiert)
+  int64_t start_day = 0;              // Tag (1-basiert) mit asset_starts == flag_date, sonst 0
   int initial = 0;                    // in initial_assets
   int regime = 0;                     // fl$tax_regimes (Regime)
   int no_split = 0;                   // cfg$no_split (Fonds-Wrapper)
@@ -456,8 +456,9 @@ struct ReportOut {
 struct NAError {
   int site, day, asset, code;
   double d0;
-  NAError(int s = 0, int d = 0, int a = -1, int c = EV_NA_COND, double v = 0.0)
-      : site(s), day(d), asset(a), code(c), d0(v) {}
+  // day als 32-Bit-Feld wie Event::day: n <= 2^31 - 1 (Eingangspruefung sl_sim_pruef_engine)
+  NAError(int s = 0, int64_t d = 0, int a = -1, int c = EV_NA_COND, double v = 0.0)
+      : site(s), day((int) d), asset(a), code(c), d0(v) {}
 };
 
 // R-Wahrheitswerte: 0 FALSE, 1 TRUE, 2 NA
@@ -488,7 +489,10 @@ static inline int eng_year(double day) {
 class Engine {
  public:
   // ── Eingaben ──
-  int n = 0, na = 0;                       // Tage, Assets
+  // Tage (Zaehler und Tagesparameter int64_t; die Tagesnummer in Event::day, NAError::day und den Startindizes ist
+  // 32 Bit, die Eingaenge in slc_sim_eingang.cpp begrenzen n und na daher auf 2^31 - 1) und Assets
+  int64_t n = 0;
+  int na = 0;
   const uint32_t* flags = nullptr;         // Tagesflags (n)
   const double* dca_n = nullptr;           // flag_dca_n (n)
   const double* day = nullptr;             // flag_date als Tageszahl (n)
@@ -518,13 +522,13 @@ class Engine {
   std::vector<Status> st;
   std::vector<ReportOut> rep;
   std::vector<std::vector<Lot>> buys;
-  std::vector<int> front;                  // fifo_front je Asset (1-basiert)
+  std::vector<int64_t> front;              // fifo_front je Asset (1-basiert)
   std::vector<std::vector<Sell>> sells;
   std::vector<std::vector<TaxEntry>> taxes;
   Totals T;
   double fee_paid = 0.0, tax_unpaid = 0.0;
-  int ewb_n = 0, ewb_first = 0;            // seit 1.6.5: Ereignistage mit unbrauchbarem event_weight
-  int sb_n = 0, sb_first = 0, sb_last = 0; // seit 1.7.0: Tage mit Kauf- und Verkaufssignal zugleich
+  int64_t ewb_n = 0, ewb_first = 0;        // seit 1.6.5: Ereignistage mit unbrauchbarem event_weight
+  int64_t sb_n = 0, sb_first = 0, sb_last = 0;   // seit 1.7.0: Tage mit Kauf- und Verkaufssignal zugleich
   // seit 1.7.0: Handelstage je Asset (nh[a][t - 1] != 0: Asset a handelt am Tag t nicht; leer: alle handeln an jedem
   // nicht aufgefuellten Tag) und was bis zum naechsten eigenen Handelstag wartet: Geld aus dem Sparplan (dca_wait, Kauf
   // mit Sparplangebuehr), die Ernte des Jahres hv_year (hv_wait) und der Rest eines Rebalancings (rp_on): Verkaufsziel
@@ -534,17 +538,19 @@ class Engine {
   std::vector<int> hv_year;
   std::vector<double> rp_sell, rp_claim;
   bool rp_on = false;
-  int kw_n = 0, kw_first = 0, kw_last = 0; // Tage mit Terminen oder Signalen an Tagen ohne eigenen Handel (Hinweis)
+  // Tage mit Terminen oder Signalen an Tagen ohne eigenen Handel (Hinweis)
+  int64_t kw_n = 0, kw_first = 0, kw_last = 0;
   // seit 1.7.0: Ernte: Pruefung der Kosten (harvest_rule(cost_check)), Termin Monat * 100 + Tag, Jahr einer vorgezogenen
   // Ernte je Asset und Tage mit vorgezogener Ernte (Hinweis)
-  int hv_check = 1, hv_md = 0, hp_n = 0, hp_first = 0;
+  int hv_check = 1, hv_md = 0;
+  int64_t hp_n = 0, hp_first = 0;
   std::vector<int> hv_done;
   // seit 1.7.0: Zinsen des Jahres je Asset (cash_rate > 0, Steuer "person"): Kapitalertrag zum 31.12. und am Laufende
   int int_on = 0;
   std::vector<slc_sum> cash_int;
   // seit 1.7.0: Betrag zusaetzlich zur letzten Sparrate des Laufs (Tag dca_last, 1-basiert; 0 = keiner)
   double dca_extra = 0.0;
-  int dca_last = 0;
+  int64_t dca_last = 0;
   int cash_on = 0;                         // seit 1.7.0: Zins auf Geld (cash_rate != 0)
   double cash_g = 1.0;                     // Faktor je Kalendertag (1 + cash_rate / 100)^(1 / 365,25)
   std::vector<std::array<double, simlev::TR_N>> rows;      // tariff_env$rows (Jahreszeilen)
@@ -556,7 +562,7 @@ class Engine {
   std::vector<double> ev_vals;             // Werte der details-Ereignisse
   NAError err;
 
-  void init(int n_days, int n_assets) {
+  void init(int64_t n_days, int n_assets) {
     n = n_days;
     na = n_assets;
     in.assign((std::size_t) na, AssetIn());
@@ -627,7 +633,7 @@ class Engine {
     if (I.n < 1 || I.na < 1 || !I.flags || !I.dca_n || !I.day || !I.price || !I.sig_buy || !I.sig_sell || !I.ai ||
         !I.ad || !I.st0 || !I.ci || !I.cd || !I.fees || !I.tot0 || !I.reports)
       return 1;
-    init((int) I.n, (int) I.na);
+    init(I.n, (int) I.na);   // na <= 2^31 - 1 (Eingangspruefung sl_sim_pruef_engine)
     flags = reinterpret_cast<const uint32_t*>(I.flags);
     dca_n = I.dca_n;
     day = I.day;
@@ -739,7 +745,7 @@ class Engine {
     cash_int.assign((std::size_t) na, slc_sum(0.0));
     dca_last = 0;
     if (dca_extra != 0)
-      for (int i = n; i >= 1; i--)
+      for (int64_t i = n; i >= 1; i--)
         if (dca_n[i - 1] > 0) { dca_last = i; break; }
     dca_wait.assign((std::size_t) na, 0);
     hv_wait.assign((std::size_t) na, 0);
@@ -868,14 +874,14 @@ class Engine {
   std::vector<double> rb_tgt, rb_cnt, rb_fp, rb_dx, rb_h0, rb_e;   // seit 1.7.0: Plan der Verkaeufe (reb_plan)
   std::vector<char> rb_cash, sp_held;
 
-  bool cond(lgl v, int site, int t, int a) {
+  bool cond(lgl v, int site, int64_t t, int a) {
     if (v == 2) throw NAError(site, t, a);
     return v == 1;
   }
-  void warn(int code, int site, int t, int a, double d0 = 0.0, double d1 = 0.0, int aux = 0,
+  void warn(int code, int site, int64_t t, int a, double d0 = 0.0, double d1 = 0.0, int aux = 0,
             const std::vector<int>* years = nullptr) {
     if (quiet) return;
-    Event e{code, site, t, a, aux, (int) ev_ints.size(), 0, (int) ev_vals.size(), 0, d0, d1};
+    Event e{code, site, (int) t, a, aux, (int) ev_ints.size(), 0, (int) ev_vals.size(), 0, d0, d1};
     if (years) {
       ev_ints.insert(ev_ints.end(), years->begin(), years->end());
       e.ny = (int) years->size();
@@ -884,13 +890,14 @@ class Engine {
   }
   // details-Ausgaben: nur mit details = TRUE und nicht im Probelauf (R: details = FALSE dort)
   bool det() const { return details && !quiet; }
-  void detail(int code, int t, int a, std::initializer_list<double> v, int aux = 0,
+  void detail(int code, int64_t t, int a, std::initializer_list<double> v, int aux = 0,
               const std::vector<int>* ints = nullptr) {
     detail_v(code, t, a, v.begin(), (int) v.size(), aux, ints);
   }
-  void detail_v(int code, int t, int a, const double* v, int nv, int aux = 0, const std::vector<int>* ints = nullptr) {
+  void detail_v(int code, int64_t t, int a, const double* v, int nv, int aux = 0,
+                const std::vector<int>* ints = nullptr) {
     if (!det()) return;
-    Event e{code, 0, t, a, aux, (int) ev_ints.size(), 0, (int) ev_vals.size(), nv, 0.0, 0.0};
+    Event e{code, 0, (int) t, a, aux, (int) ev_ints.size(), 0, (int) ev_vals.size(), nv, 0.0, 0.0};
     if (ints) {
       ev_ints.insert(ev_ints.end(), ints->begin(), ints->end());
       e.ny = (int) ints->size();
@@ -910,14 +917,14 @@ class Engine {
       default: return RS_HARVEST;
     }
   }
-  bool has(int t, uint32_t f) const { return (flags[t - 1] & f) != 0; }
+  bool has(int64_t t, uint32_t f) const { return (flags[t - 1] & f) != 0; }
   // seit 1.6.5: Rundungsrest-Grenze relativ zum Depotwert statt fester Betraege (bis 1.6.4
   // money > 0 bei Handelskaeufen, also Kaeufe von rund 3e-16 Anteilen aus Rundungsresten). Seit 1.6.6
   // auch fuer den Startkauf mit Gebuehr (C_BWF_START), den Restkauf im Rebalancing (C_REB_REST) und als Untergrenze der
   // Rebalancing-Verkaeufe (C_REB_SELL); bis 1.6.5 dort fest 0,005 EUR bzw. > 0, die Restverteilung ab 0,01 EUR entfaellt.
   // Depotwert: Geld > 0 und Wert der Bestaende zum Kurs des Tages (nicht endliche Kurse zaehlen nicht).
   static constexpr double REST_REL = 1e-12;
-  double rest_floor(int t) const {
+  double rest_floor(int64_t t) const {
     slc_sum v = 0.0;
     for (int a = 0; a < na; a++) {
       const double m = st[a].money;
@@ -933,7 +940,7 @@ class Engine {
   static double fee_amount(const Fee& f, double volume) {
     return simlev_min2(simlev_max2(f.fixed + f.percent * volume, f.min), f.max);
   }
-  double fee_volume(const Fee& f, double money, int t, int a) {
+  double fee_volume(const Fee& f, double money, int64_t t, int a) {
     double v = (money - f.fixed) / (1 + f.percent);
     double fee = f.fixed + f.percent * v;
     if (cond(r_lt(fee, f.min), C_FEE_VOLUME, t, a)) v = money - f.min;
@@ -942,8 +949,8 @@ class Engine {
   }
 
   // ── Kerne wie core/simulation_core_impl.h (dieselbe Rechnung, Zustand als Strukturen) ──
-  void total_report(int t) {
-    const int i0 = t - 1;
+  void total_report(int64_t t) {
+    const int64_t i0 = t - 1;
     for (int a = 0; a < na; a++) {
       Status& s = st[a];
       const double price = pxp[a][i0];
@@ -967,8 +974,8 @@ class Engine {
     }
   }
 
-  void market_update(int t) {
-    const int i0 = t - 1;
+  void market_update(int64_t t) {
+    const int64_t i0 = t - 1;
     slc_sum tp = 0.0;
     buf.resize((std::size_t) na);
     for (int a = 0; a < na; a++) {
@@ -997,8 +1004,8 @@ class Engine {
     if (std::isinf(total_portfolio)) throw NAError(0, t, -1, EV_NONFINITE, total_portfolio);   // seit 1.6.4
   }
 
-  void batch_market_update(int start_idx, int end_idx) {
-    const int nd = end_idx - start_idx + 1;
+  void batch_market_update(int64_t start_idx, int64_t end_idx) {
+    const int64_t nd = end_idx - start_idx + 1;
     if (nd <= 0) return;
     buf.assign((std::size_t) nd, 0.0);
     std::vector<slc_sum> tot((std::size_t) nd);   // Gesamtwert je Tag über die Anlagen (Summenregel)
@@ -1009,8 +1016,8 @@ class Engine {
       const double* prices = pxp[a];
       double last_worth = 0.0, last_total = 0.0, last_price = 0.0;
       slc_sum zi = int_on ? cash_int[a] : slc_sum(0.0);   // seit 1.7.0: Zinsen des Jahres (Summenregel)
-      for (int d = 0; d < nd; d++) {
-        const int idx = start_idx - 1 + d;
+      for (int64_t d = 0; d < nd; d++) {
+        const int64_t idx = start_idx - 1 + d;
         if (cash_on && idx > 0) {   // seit 1.7.0: Geldzins je Kalendertag (mit Steuer: Zinsen fuer den Kapitalertrag)
           const double m2 = money * cash_g;
           if (int_on && money > 0 && m2 > money) zi += m2 - money;
@@ -1035,11 +1042,11 @@ class Engine {
       s.total = last_total;
       if (int_on) cash_int[a] = zi;
     }
-    for (int d = 0; d < nd; d++) buf[(std::size_t) d] = tot[(std::size_t) d];
+    for (int64_t d = 0; d < nd; d++) buf[(std::size_t) d] = tot[(std::size_t) d];
     for (int a = 0; a < na; a++) {
       double last_weight = 0.0;
-      for (int d = 0; d < nd; d++) {
-        const int idx = start_idx - 1 + d;
+      for (int64_t d = 0; d < nd; d++) {
+        const int64_t idx = start_idx - 1 + d;
         if (a == 0 && std::isinf(buf[d])) throw NAError(0, idx + 1, -1, EV_NONFINITE, buf[d]);   // seit 1.6.4
         const double w = (buf[d] > 0.0) ? (rep[a].total[idx] / buf[d]) : 0.0;
         rep[a].share[idx] = w;
@@ -1052,7 +1059,7 @@ class Engine {
   // seit 1.7.0: Zins auf das Geld jedes Assets fuer den Kalendertag t (t > 1; vor allen Buchungen des Tages)
   // seit 1.7.0 mit Steuer "person" und cash_rate > 0: positive Zinsen auf Guthaben je Asset fuer den Kapitalertrag des
   // Jahres (cash_int; Guthaben unveraendert gerechnet)
-  void accrue(int t) {
+  void accrue(int64_t t) {
     if (!cash_on || t < 2) return;
     for (int a = 0; a < na; a++) {
       const double m = st[a].money, m2 = m * cash_g;
@@ -1061,17 +1068,17 @@ class Engine {
     }
   }
   // seit 1.7.0: handelt Asset a am Tag t (ohne Handelstage je Asset: an jedem Tag, den die Engine ausfuehrt)
-  bool trades(int a, int t) const { return nh.empty() || nh[(std::size_t) a][t - 1] == 0; }
+  bool trades(int a, int64_t t) const { return nh.empty() || nh[(std::size_t) a][t - 1] == 0; }
   // Tag mit einem Termin oder Signal eines Assets, das an diesem Tag nicht handelt (Hinweis EV_KAL_WAIT)
-  void kal_wait(int t) {
+  void kal_wait(int64_t t) {
     if (kw_last == t) return;
     if (kw_n == 0) kw_first = t;
     kw_n++;
     kw_last = t;
   }
 
-  void dca_flows(int a, double flows, int t) {
-    const int i0 = t - 1;
+  void dca_flows(int a, double flows, int64_t t) {
+    const int64_t i0 = t - 1;
     Status& s = st[a];
     rep[a].flows[i0] = flows;
     const double money = s.money + flows;
@@ -1082,8 +1089,8 @@ class Engine {
     rep[a].total[i0] = total;
   }
 
-  void buy_report(int a, int t, double tc, double tp, double mp) {
-    const int i0 = t - 1;
+  void buy_report(int a, int64_t t, double tc, double tp, double mp) {
+    const int64_t i0 = t - 1;
     Status& s = st[a];
     const double count = s.count + tc;
     s.count = count;
@@ -1099,8 +1106,8 @@ class Engine {
     rep[a].total[i0] = total;
   }
 
-  void sell_report(int a, int t, double tc, double tp, double mp, double tax) {
-    const int i0 = t - 1;
+  void sell_report(int a, int64_t t, double tc, double tp, double mp, double tax) {
+    const int64_t i0 = t - 1;
     Status& s = st[a];
     const double count = s.count - tc;
     s.count = count;
@@ -1121,7 +1128,7 @@ class Engine {
     double ut = units;
     slc_sum tp = 0.0;
     const std::vector<Lot>& L = buys[a];
-    for (int i = front[a]; ut > 0 && i <= (int) L.size(); ++i) {
+    for (int64_t i = front[a]; ut > 0 && i <= (int64_t) L.size(); ++i) {
       const Lot& b = L[i - 1];
       const double rem = b.remaining;
       if (rem > 0) {
@@ -1136,7 +1143,7 @@ class Engine {
     double ut = units;
     slc_sum tv = 0.0;
     const std::vector<Lot>& L = buys[a];
-    for (int i = front[a]; ut > 0 && i <= (int) L.size(); ++i) {
+    for (int64_t i = front[a]; ut > 0 && i <= (int64_t) L.size(); ++i) {
       const Lot& b = L[i - 1];
       const double rem = b.remaining;
       if (rem > 0) {
@@ -1154,7 +1161,7 @@ class Engine {
     double ut = units;
     slc_sum tp = 0.0, tv = 0.0;
     const std::vector<Lot>& L = buys[a];
-    for (int i = front[a]; ut > 0 && i <= (int) L.size(); ++i) {
+    for (int64_t i = front[a]; ut > 0 && i <= (int64_t) L.size(); ++i) {
       const Lot& b = L[i - 1];
       const double rem = b.remaining;
       if (rem > 0) {
@@ -1176,7 +1183,7 @@ class Engine {
     double ur = trade_count;
     PSTax r{0, 0, 0, 0};
     const std::vector<Lot>& L = buys[a];
-    for (int i = front[a]; ur > 0 && i <= (int) L.size(); ++i) {
+    for (int64_t i = front[a]; ur > 0 && i <= (int64_t) L.size(); ++i) {
       const Lot& b = L[i - 1];
       const double avail = b.remaining;
       if (avail > 0) {
@@ -1204,9 +1211,9 @@ class Engine {
   }
   void fifo_consume(int a, double trade_count) {
     std::vector<Lot>& L = buys[a];
-    const int bc = (int) L.size();
+    const int64_t bc = (int64_t) L.size();
     double ur = trade_count;
-    for (int i = front[a]; ur > 0 && i <= bc; ++i) {
+    for (int64_t i = front[a]; ur > 0 && i <= bc; ++i) {
       Lot& b = L[i - 1];
       const double rem = b.remaining;
       if (rem > 0) {
@@ -1216,13 +1223,13 @@ class Engine {
         ur = ur - red;
       }
     }
-    int f = front[a];
+    int64_t f = front[a];
     while (f <= bc && !(L[f - 1].remaining > 0)) ++f;
     front[a] = f;
   }
-  static int update_front(const std::vector<Lot>& L) {   // .update_fifo_front ab 1
-    int f = 1;
-    while (f <= (int) L.size()) {
+  static int64_t update_front(const std::vector<Lot>& L) {   // .update_fifo_front ab 1
+    int64_t f = 1;
+    while (f <= (int64_t) L.size()) {
       if (L[f - 1].remaining > 0) return f;
       ++f;
     }
@@ -1262,7 +1269,7 @@ class Engine {
   // neu und bucht die Aenderung der Steuer je Asset. Steuer und Endwert haengen so nicht von der Reihenfolge der
   // Assets ab (bis 1.6.6 je Verkauf nacheinander: Pauschbetrag und Verlusttopf gingen an das zuerst verkaufte Asset).
   // Mit einem Verkauf am Tag dieselbe Rechnung wie bis 1.6.6. Der Batch endet mit dem Tag und vor jedem Jahreswechsel.
-  struct BtSale { int a, idx; double adj; };   // idx: Eintrag in sells[a] (-1: geplant)
+  struct BtSale { int a; int64_t idx; double adj; };   // idx: Eintrag in sells[a] (-1: geplant)
   struct BtEval { double X, spb_used, G; };
   bool bt_open = false;
   double bt_v0[TT_N] = {0};                    // Toepfe zu Beginn des Batches
@@ -1335,7 +1342,7 @@ class Engine {
       bt_sales.clear();
       bt_x.assign((std::size_t) na, 0.0);
     }
-    bt_sales.push_back(BtSale{a, income ? -2 : (int) sells[a].size(), adj});   // -2: Zinsen (kein Verkauf)
+    bt_sales.push_back(BtSale{a, income ? -2 : (int64_t) sells[a].size(), adj});   // -2: Zinsen (kein Verkauf)
     const BtEval e = bt_eval(nullptr, &bt_xa, true);
     T.v[TT_TOTAL_TAXES] = T.v[TT_TOTAL_TAXES] + (e.X - bt_X);
     bt_X = e.X;
@@ -1357,7 +1364,7 @@ class Engine {
     return TaxRes{sale_tax, spb_s};
   }
   // steuerlicher Gewinn adj eines Verkaufs von count Stueck (wie perform_sell, ohne Wirkung; Gebuehr fee_cur)
-  double sale_adj(int a, int t, double count, bool has_price, double price) const {
+  double sale_adj(int a, int64_t t, double count, bool has_price, double price) const {
     const AssetIn& A = in[a];
     const int regime = person ? A.regime : RG_NONE;
     if (regime != RG_FUND && regime != RG_CG) return 0.0;
@@ -1382,13 +1389,13 @@ class Engine {
   // ── Signale (.calculate_buy_signal, .calculate_sell_signal) ──
   // isTRUE(signal[t]); seit 1.6.4 auch fuer geprueft numerische 0/1-Spalten
   // (1 wirkt wie TRUE, wie an den uebrigen Stellen ueber r_lgl); bis dahin nur fuer logische Spalten
-  lgl sig_true(const double* v, int t) const {
+  lgl sig_true(const double* v, int64_t t) const {
     return r_bool(v[t - 1] == ENG_SIGNAL_WAHR);
   }
   // seit 1.7.0: sind Kauf- und Verkaufssignal eines Signal-Assets am Tag t beide wahr, gilt wie in signal_state()
   // keines (der Zustand bleibt; bis 1.6.6 Kauf ohne Bestand und Verkauf mit Bestand, taegliches Hin und Her). Der
   // Tag zaehlt fuer den Hinweis EV_SIG_BOTH (einmal je Tag).
-  bool sig_both(int a, int t) {
+  bool sig_both(int a, int64_t t) {
     const AssetIn& A = in[a];
     if (A.style != 1 || sig_true(A.sig_buy, t) != 1 || sig_true(A.sig_sell, t) != 1) return false;
     if (sb_last != t) {
@@ -1398,7 +1405,7 @@ class Engine {
     }
     return true;
   }
-  bool buy_signal(int a, int t) {
+  bool buy_signal(int a, int64_t t) {
     const AssetIn& A = in[a];
     const Status& s = st[a];
     bool sig = false;
@@ -1416,7 +1423,7 @@ class Engine {
     if (cond(simlev_r_and(is_bnh, r_gt(s.money, fl)), C_BUYSIG_3, t, a)) sig = true;
     return sig;
   }
-  bool sell_signal(int a, int t) {
+  bool sell_signal(int a, int64_t t) {
     const AssetIn& A = in[a];
     bool sig = false;
     const lgl both = r_bool(sig_both(a, t));
@@ -1428,7 +1435,7 @@ class Engine {
   }
 
   // ── .perform_trade_buy (count = NULL) ──
-  void perform_buy(int a, int t, int site, int reason) {
+  void perform_buy(int a, int64_t t, int site, int reason) {
     const AssetIn& A = in[a];
     const double mp = pxp[a][t - 1];
     if (std::isnan(mp) || mp <= 0) {
@@ -1463,7 +1470,7 @@ class Engine {
   }
 
   // ── .perform_trade_sell; ohne Menge (has_count) der ganze Bestand, ohne Preis (has_price) FIFO ──
-  void perform_sell(int a, int t, int site, double spread, bool has_count = false, double count = 0.0,
+  void perform_sell(int a, int64_t t, int site, double spread, bool has_count = false, double count = 0.0,
                     bool has_price = false, double price = 0.0) {
     const AssetIn& A = in[a];
     const double mp = pxp[a][t - 1];
@@ -1545,7 +1552,7 @@ class Engine {
           if (b.remaining > 0 && b.has_vp) b.vp = 0.0;
           b.remaining = 0.0;
         }
-        front[a] = (int) buys[a].size() + 1;
+        front[a] = (int64_t) buys[a].size() + 1;
       }
     }
     detail(DT_SELL, t, a, {tc, tp}, sell_reason(site));
@@ -1554,7 +1561,7 @@ class Engine {
   }
 
   // ── .buy_with_fee (sim_actions.R) ──
-  void buy_with_fee(int a, int t, int reason) {
+  void buy_with_fee(int a, int64_t t, int reason) {
     // seit 1.7.0 auch mit Geld aus einem Sparplantermin, an dem das Asset nicht handelte (dca_wait)
     const bool dca_day = has(t, F_DCA) || (!dca_wait.empty() && dca_wait[a]);
     if (!dca_wait.empty()) dca_wait[a] = 0;
@@ -1578,13 +1585,13 @@ class Engine {
   // Lot-Suche linear wie bisher (eine Binaersuche war im Messfall langsamer: die gesuchten
   // Lots liegen meist vorn; callgrind der Tagesengine gegenueber linear +5 % mit Steuer, +17 % mit Gebuehr)
   // nl: gelesene Lots; alle: alle offenen Lots gelesen (sonst liegt die letzte Vorsumme ueber units)
-  static double fifo_fast(double units, int nl, bool alle, const std::vector<double>& cu, const std::vector<double>& cc,
-                          const std::vector<double>& prices) {
+  static double fifo_fast(double units, int64_t nl, bool alle, const std::vector<double>& cu,
+                          const std::vector<double>& cc, const std::vector<double>& prices) {
     if (units <= 0) return 0.0;
     if (alle && units >= cu[nl - 1]) return cc[nl - 1] / cu[nl - 1];
-    int lot = 0;
+    int64_t lot = 0;
     while (lot < nl && cu[lot] < units) ++lot;
-    const int lot_idx = std::min(lot + 1, nl);
+    const int64_t lot_idx = std::min(lot + 1, nl);
     if (lot_idx == 1) return prices[0];
     const double prev_cost = cc[lot_idx - 2];
     const double prev_units = cu[lot_idx - 2];
@@ -1623,13 +1630,13 @@ class Engine {
     // frueheren; der Abstand 1e-9 liegt weit darueber (Pruefung tests/wahrheit, SIM-VERKAUF-2). Puffer wachsen nur.
     const std::vector<Lot>& LB = buys[a];
     const bool fund = regime == RG_FUND;
-    const int lb_n = (int) LB.size();
-    int lz_i = front[a];
-    int nl = 0;
+    const int64_t lb_n = (int64_t) LB.size();
+    int64_t lz_i = front[a];
+    int64_t nl = 0;
     bool lz_done = false;
     Neumaier su, sc, sv;
     {
-      const std::size_t cap = (std::size_t) std::max(lb_n - front[a] + 1, 0);
+      const std::size_t cap = (std::size_t) std::max<int64_t>(lb_n - front[a] + 1, 0);
       if (prices.size() < cap) {
         const std::size_t c2 = std::max(cap, 2 * prices.size());
         prices.resize(c2);
@@ -1679,7 +1686,7 @@ class Engine {
       if (!fund || sell <= 0) return 0.0;
       lz_need(sell);
       if (lz_done && sell >= cu[nl - 1]) return cv[nl - 1];
-      int lot = 0;
+      int64_t lot = 0;
       while (lot < nl && cu[lot] < sell) ++lot;
       if (lot >= nl) lot = nl - 1;
       const double prev_u = lot > 0 ? cu[lot - 1] : 0.0, prev_v = lot > 0 ? cv[lot - 1] : 0.0;
@@ -1768,7 +1775,7 @@ class Engine {
       // Unterabschnitte an den Gebuehrenknicken
       sell = total_shares;   // reicht der ganze Bestand nicht, wird er ganz verkauft
       bool found = false;
-      for (int j = 0; !found; ++j) {
+      for (int64_t j = 0; !found; ++j) {
         if (taxed) {
           while (!lz_done && nl < j + 2) lz_extend();
           if (j >= nl) break;
@@ -1815,7 +1822,7 @@ class Engine {
     out_count = std::max(0.0, std::min(sell, total_shares));
   }
   // .calculate_sell_count (tax_rate = effective_tax_rate wie alle Aufrufer); fee: Ordergebuehr des Verkaufs (seit 1.6.6)
-  void calculate_sell_count(int a, double target, int t, bool fr, const Fee* fee, double& cnt, double& fp) {
+  void calculate_sell_count(int a, double target, int64_t t, bool fr, const Fee* fee, double& cnt, double& fp) {
     const double mp = pxp[a][t - 1];
     const double tp = spread_sell(mp, in[a].spread);
     const double total_shares = st[a].count;
@@ -1833,7 +1840,7 @@ class Engine {
   // .sell_count_net: has_fp = false, wenn R fifo_price = NULL liefert (Aufrunden fuer eine Zahlung)
   // seit 1.6.6: die Gebuehr rechnet sell_count genau ein (bis 1.6.5 Ziel + Gebuehr in drei Naeherungen,
   // ohne die Minderung der Steuer durch die Gebuehr)
-  void sell_count_net(int a, double need, int t, bool round_up, double& cnt, double& fp, bool& has_fp) {
+  void sell_count_net(int a, double need, int64_t t, bool round_up, double& cnt, double& fp, bool& has_fp) {
     const bool fr = fractions || round_up;
     calculate_sell_count(a, need, t, fr, fee_cur, cnt, fp);
     has_fp = true;
@@ -1844,7 +1851,7 @@ class Engine {
   }
 
   // .pay_one: Rueckgabe nicht gedeckter Rest; label (LBL_*) und Jahre nur fuer die details-Ausgabe
-  double pay_one(int a, double amount, int t, int label, const std::vector<int>* years) {
+  double pay_one(int a, double amount, int64_t t, int label, const std::vector<int>* years) {
     const double money = st[a].money;
     if (cond(r_ge(money, amount), C_PO_CASH, t, a)) {
       st[a].money = money - amount;
@@ -1890,7 +1897,7 @@ class Engine {
 
   // Reihenfolge der uebrigen Assets fuer Zahlungen: absteigend nach Wert (Bestand zum Kurs plus Geld > 0), NA zuletzt
   // (order(-val) wie R); others: Assets ausser skip (-1: alle)
-  void pay_order(int skip, int t, std::vector<int>& others, std::vector<double>& val) const {
+  void pay_order(int skip, int64_t t, std::vector<int>& others, std::vector<double>& val) const {
     others.clear();
     val.clear();
     for (int b = 0; b < na; b++) {
@@ -1912,7 +1919,7 @@ class Engine {
   }
   // seit 1.6.5: reicht das Geld des Assets nicht, zahlen zuerst die freien Geldbestaende
   // der uebrigen Assets (Reihenfolge wie pay_order), erst danach wird verkauft; Rueckgabe: noch offener Betrag
-  double pay_cash_others(int a, double amount, int t, int label, const std::vector<int>* years) {
+  double pay_cash_others(int a, double amount, int64_t t, int label, const std::vector<int>* years) {
     std::vector<int> others;
     std::vector<double> val;
     pay_order(a, t, others, val);
@@ -1933,7 +1940,7 @@ class Engine {
   // .pay_tax: label (LBL_*) und Jahre der Veranlagung nur fuer die Warnung
   // seit 1.7.0 in Schritten (pay_tax_cash, pay_one, pay_tax_tail), damit pay_group mehrere Zahlungen gemeinsam planen
   // kann; pay_tax rechnet wie bisher
-  double pay_tax_cash(int a, double amount, int t, int label, const std::vector<int>* years) {
+  double pay_tax_cash(int a, double amount, int64_t t, int label, const std::vector<int>* years) {
     double amt = amount;
     // seit 1.6.5 (M2): fehlt dem Asset Geld, zuerst eigenes und dann freies Guthaben der uebrigen Assets (ohne Verkauf)
     if (na > 1 && cond(r_lt(st[a].money, amt), C_PO_CASH, t, a)) {
@@ -1949,7 +1956,7 @@ class Engine {
     }
     return amt;
   }
-  void pay_tax_tail(int a, double unpaid, double amount, int t, int label, const std::vector<int>* years) {
+  void pay_tax_tail(int a, double unpaid, double amount, int64_t t, int label, const std::vector<int>* years) {
     if (cond(r_gt(unpaid, ENG_STEUER_REST_TOL), C_PT_UNPAID1, t, a)) {
       std::vector<int> others;
       std::vector<double> val;
@@ -1966,7 +1973,7 @@ class Engine {
       warn(EV_TAX_UNPAID, 0, t, a, amount, unpaid, label, years);
     }
   }
-  void pay_tax(int a, double amount, int t, int label, const std::vector<int>* years = nullptr) {
+  void pay_tax(int a, double amount, int64_t t, int label, const std::vector<int>* years = nullptr) {
     const double amt = pay_tax_cash(a, amount, t, label, years);
     const double unpaid = amt > 0 ? pay_one(a, amt, t, label, years) : 0.0;
     pay_tax_tail(a, unpaid, amount, t, label, years);
@@ -1983,7 +1990,7 @@ class Engine {
   std::vector<char> zp_hfp, zp_on;
   // Probe ohne Wirkung: Rest je Zahlung nach den Geldbestaenden (wie pay_tax_cash in dieser Reihenfolge); true, wenn
   // mindestens zwei verschiedene Assets verkaufen muessten
-  bool pay_group_needed(const std::vector<PayReq>& R, int t) {
+  bool pay_group_needed(const std::vector<PayReq>& R, int64_t t) {
     if (na < 2 || R.size() < 2) return false;
     zp_m.resize((std::size_t) na);
     for (int b = 0; b < na; b++) zp_m[b] = st[b].money;
@@ -2025,7 +2032,7 @@ class Engine {
     }
     return ns >= 2;
   }
-  void pay_group(const std::vector<PayReq>& R, int t) {
+  void pay_group(const std::vector<PayReq>& R, int64_t t) {
     if (!pay_group_needed(R, t)) {
       for (const PayReq& q : R) pay_tax(q.a, q.amount, t, q.label, q.years);
       return;
@@ -2115,7 +2122,7 @@ class Engine {
   }
 
   // pay = false (seit 1.7.0): die Zahlung lief schon gemeinsam ueber pay_group, nur Erstattung und Buchung
-  void pay_vp(int a, double tax_debt, int t, const VPPend& p, double spb_used, double prepaid, bool pay = true) {
+  void pay_vp(int a, double tax_debt, int64_t t, const VPPend& p, double spb_used, double prepaid, bool pay = true) {
     if (cond(r_eq(prepaid, 0), C_PV_ZERO, t, a)) {
       if (pay) pay_tax(a, tax_debt, t, LBL_VP);
     } else if (cond(r_gt(tax_debt - prepaid, ENG_VP_TOL), C_PV_MORE, t, a)) {
@@ -2128,7 +2135,7 @@ class Engine {
                                 p.flat_rate * (1 - p.bonus), spb_used, tax_debt});
   }
 
-  void settle_p23(int t) {
+  void settle_p23(int64_t t) {
     std::vector<std::pair<int, double>> due;
     due.swap(T.p23_due);
     std::vector<int> years;
@@ -2187,7 +2194,7 @@ class Engine {
   // year_change auf S; seit 1.6.4 eine Fassung). Seit 1.7.0 nur ueber die am Tag t gestarteten Assets (Startindex
   // <= t); noch nicht gestartete erhalten nichts (bis 1.6.6 ihren Anteil, der bis zum Start ungenutzt blieb).
   // Ohne gestartetes Asset wie bisher ueber alle.
-  void refund_weights(const std::vector<Status>& S, std::vector<double>& w, int site, int t) {
+  void refund_weights(const std::vector<Status>& S, std::vector<double>& w, int site, int64_t t) {
     w.assign((std::size_t) na, 0.0);
     int ns = 0;
     for (int a = 0; a < na; a++)
@@ -2207,7 +2214,7 @@ class Engine {
       for (int a = 0; a < na; a++) w[a] = (all || in[a].start_idx <= t) ? 1.0 / ns : 0.0;
     }
   }
-  void settle_gp(int t) {
+  void settle_gp(int64_t t) {
     const double refund = refund_due;
     refund_due = 0.0;
     std::vector<double>& w = buf4;
@@ -2216,7 +2223,7 @@ class Engine {
     detail(DT_GP_REFUND, t, -1, {refund});
   }
 
-  std::vector<TaxRes> vp_taxes(Totals& X, const std::vector<VPPend>& pend, int t) {
+  std::vector<TaxRes> vp_taxes(Totals& X, const std::vector<VPPend>& pend, int64_t t) {
     std::vector<TaxRes> res(pend.size(), TaxRes{0.0, 0.0});
     const int np = (int) pend.size();
     if (np > 1) {
@@ -2235,7 +2242,7 @@ class Engine {
     return res;
   }
 
-  void settle_vp(int t, const std::vector<double>* prepaid) {
+  void settle_vp(int64_t t, const std::vector<double>* prepaid) {
     std::vector<VPPend> pend;
     pend.swap(T.vp_pending);
     const std::vector<TaxRes> res = vp_taxes(T, pend, t);
@@ -2291,7 +2298,7 @@ class Engine {
       if (p.first == year) return p.second;
     return SIMLEV_NA_REAL;
   }
-  double tariff_close(int year, double g23, double k_base, double abg_rate, int t) {
+  double tariff_close(int year, double g23, double k_base, double abg_rate, int64_t t) {
     const double z = zve_of(year);
     if (std::isnan(z)) return SIMLEV_NA_REAL;
     std::array<double, simlev::TR_N> row{};
@@ -2341,7 +2348,7 @@ class Engine {
     }
     X.p23_due.swap(due);
   }
-  void tariff_book(Totals& X, double D, int t) {
+  void tariff_book(Totals& X, double D, int64_t t) {
     if (std::isnan(D) || D == 0) return;
     X.v[TT_TOTAL_TAXES] = X.v[TT_TOTAL_TAXES] + D;
     if (D > 0) {
@@ -2358,7 +2365,7 @@ class Engine {
   }
 
   // ── .handle_year_change (auf X und S; with_tariff = Tarifweg, quiet = Probelauf) ──
-  void year_change(Totals& X, std::vector<Status>& S, int current_year, bool with_tariff, int t) {
+  void year_change(Totals& X, std::vector<Status>& S, int current_year, bool with_tariff, int64_t t) {
     double* v = X.v;
     const int stored_year = (int) v[TT_CURRENT_YEAR];
     if (current_year == stored_year) return;
@@ -2455,7 +2462,7 @@ class Engine {
   }
 
   // ── Tagesschritte (sim_loop.R) ──
-  bool day_activate(int t) {
+  bool day_activate(int64_t t) {
     bool late_now = false;
     for (int a = 0; a < na; a++)
       if (in[a].start_day == t && !in[a].initial) late_now = true;
@@ -2486,7 +2493,7 @@ class Engine {
     return px[a];
   }
   // .sim_day_split mit .perform_asset_split (Lots, Status und Kursreihe exakt umrechnen)
-  void asset_split(int a, double ratio, bool forward, int t) {
+  void asset_split(int a, double ratio, bool forward, int64_t t) {
     if (cond(r_le(ratio, 0), C_SPLIT_RATIO, t, a))
       throw NAError(forward ? S_SPLIT_FWD : S_SPLIT_REV, t, a, EV_SPLIT_RATIO, ratio);
     Status& s = st[a];
@@ -2516,7 +2523,7 @@ class Engine {
     px_changed[a] = 1;
     detail(DT_SPLIT, t, a, {ratio}, forward ? 1 : 0);
   }
-  void day_split(int t) {
+  void day_split(int64_t t) {
     std::vector<char>& held = sp_held;
     held.assign((std::size_t) na, 0);
     for (int a : active) held[a] = st[a].count > 0;
@@ -2550,7 +2557,7 @@ class Engine {
     total_report(t);
   }
 
-  void day_dca(int t) {
+  void day_dca(int64_t t) {
     // seit 1.7.0: zur letzten Rate des Laufs kommt dca_extra (Zinsen der noch nicht gezahlten Raten im Vergleich
     // Einmalanlage/Sparplan); ohne Angabe wie bisher
     const double dca_amount = (t == dca_last) ? (dca_value * dca_n[t - 1]) + dca_extra : dca_value * dca_n[t - 1];
@@ -2595,7 +2602,7 @@ class Engine {
     total_report(t);
   }
 
-  bool day_trade(int t) {
+  bool day_trade(int64_t t) {
     bool ev = false;
     for (int a : active) {
       const bool fb = buy_signal(a, t);
@@ -2627,7 +2634,7 @@ class Engine {
     rp_on = false;
   }
 
-  void day_rebalance(int t) {
+  void day_rebalance(int64_t t) {
     rp_clear();
     const int k = (int) active.size();
     std::vector<double>& targets = rb_targets;
@@ -2835,7 +2842,7 @@ class Engine {
   // im heutigen Tages-Batch); der Erloes nach Steuer geht an die offenen Ansprueche der Kaeufer (alle erfuellbar: jeder
   // seinen, der letzte den Rest; sonst anteilig), Kaeufer, die heute handeln, kaufen sofort. Ohne offene Ansprueche
   // entfaellt der Verkauf.
-  bool day_pending(int t) {
+  bool day_pending(int64_t t) {
     if (!rp_on) return false;
     bool did = false;
     if (fees_on) fee_cur = fee_ptr(fee_order);
@@ -2894,7 +2901,7 @@ class Engine {
   // je Verkaeufer das Ziel rb_tgt (Erloes nach Gebuehr, vor Steuer) = rb_e - Geld, Stueckzahl rb_cnt und FIFO-Preis
   // rb_fp wie calculate_sell_count ohne Steuer; Rueckgabe dX = Steuer des Tages-Batches mit diesen Verkaeufen minus
   // die gebuchte, rb_dx je aktivem Asset die Aenderung seiner Steuer (auch fruehere Verkaeufe des Tages)
-  double reb_plan(int t, int k, double TS, double V, double fl) {
+  double reb_plan(int64_t t, int k, double TS, double V, double fl) {
     const double dV = TS - V;
     bt_extra.clear();
     for (int i = 0; i < k; i++) {
@@ -2927,7 +2934,7 @@ class Engine {
   // auf der Geraden durch die letzten zwei Plaene (auf einem Stueck die Loesung), dann Probe TS - dX(V) == V. Liegt
   // die Loesung auf einem anderen Stueck, geht es von dort weiter, innerhalb der Schranken aus den bisherigen
   // Vorzeichen von g (sonst die Mitte). Die Puffer rb_* halten danach den Plan zu V.
-  double reb_fixpoint(int t, int k, double TS, double fl) {
+  double reb_fixpoint(int64_t t, int k, double TS, double fl) {
     rb_tgt.assign((std::size_t) k, 0.0);
     rb_cnt.assign((std::size_t) k, 0.0);
     rb_fp.assign((std::size_t) k, 0.0);
@@ -2976,7 +2983,7 @@ class Engine {
   }
 
   // .perform_gain_harvest
-  double harvest_taxable(int a, double n_, double sell_price, int regime, double bonus, bool with_fee, int t) {
+  double harvest_taxable(int a, double n_, double sell_price, int regime, double bonus, bool with_fee, int64_t t) {
     if (cond(r_le(n_, 0), C_HV_TAXN, t, a)) return 0.0;
     double p = sell_price;
     if (with_fee && fee_cur != nullptr) p = p - fee_amount(*fee_cur, n_ * sell_price) / n_;
@@ -2991,7 +2998,7 @@ class Engine {
   }
   // Ernteplan eines Assets mit Raum room (wie bis 1.6.6 je Asset): Stueckzahl n_, so dass der steuerpflichtige Gewinn nach
   // Gebuehr den Raum nicht uebersteigt; false: keine Ernte
-  bool harvest_count(int a, int t, double room, double& n_) {
+  bool harvest_count(int a, int64_t t, double room, double& n_) {
     const int regime = in[a].regime;
     const double total = st[a].count;
     const double sp = spread_sell(pxp[a][t - 1], in[a].spread);
@@ -3014,7 +3021,7 @@ class Engine {
   }
   // seit 1.7.0: Kosten einer Ernte von n Stueck (Wertverlust zum Kurs des Tages durch Verkauf und Rueckkauf: Spread und
   // Ordergebuehren beider Seiten; der Rueckkauf legt den Erloes nach Gebuehr an)
-  double harvest_cost(int a, int t, double n_) {
+  double harvest_cost(int a, int64_t t, double n_) {
     const double mp = pxp[a][t - 1];
     const double sp = spread_sell(mp, in[a].spread), pb = spread_buy(mp, in[a].spread);
     double net = n_ * sp;
@@ -3030,7 +3037,7 @@ class Engine {
   // Steuer), und mit cost_check nur Assets, deren Ersparnis (Steuersatz mal ihr Anteil am genutzten Pauschbetrag)
   // Spread und Gebuehren uebersteigt; faellt ein Asset weg, plant der Rest neu. Am Tag der Liquidation spart die Ernte
   // nichts (alle Gewinne werden am selben Tag realisiert).
-  void harvest_group(const std::vector<int>& cand, int t) {
+  void harvest_group(const std::vector<int>& cand, int64_t t) {
     std::vector<int> C;
     for (int a : cand)
       if (hv_kind(a) && !cond(r_le(st[a].count, 0), C_HV_TOTAL, t, a)) C.push_back(a);
@@ -3109,7 +3116,7 @@ class Engine {
     }
   }
   bool hv_kind(int a) const { return in[a].regime == RG_FUND || in[a].regime == RG_CG; }
-  void day_harvest(int t) {
+  void day_harvest(int64_t t) {
     if (fees_on) fee_cur = fee_ptr(fee_order);
     const int y = eng_year(day[t - 1]);
     std::vector<int> cand;
@@ -3127,7 +3134,7 @@ class Engine {
     harvest_group(cand, t);
     total_report(t);
   }
-  bool day_pending_harvest(int t) {
+  bool day_pending_harvest(int64_t t) {
     std::vector<int> cand;
     for (int a : active) {
       if (!hv_wait[a] || !trades(a, t)) continue;
@@ -3146,24 +3153,24 @@ class Engine {
   // seit 1.7.0: Ernte vorziehen (Regel simlev_prepare::hv_pre_day, Tag F_HVPRE): Assets, die am Tag t ihren letzten
   // eigenen Handelstag vor dem Erntetermin haben und bis zum 30.12. nicht mehr handeln, ernten heute
   std::vector<int> hv_y, hv_m;
-  bool hv_is_pre(int a, int t) {
+  bool hv_is_pre(int a, int64_t t) {
     if (hv_y.empty()) {
       hv_y.assign((std::size_t) n, 0);
       hv_m.assign((std::size_t) n, 0);
-      for (int i = 0; i < n; i++) {
+      for (int64_t i = 0; i < n; i++) {
         int y, m, d;
         simlev_prepare::eng_civil(simlev_prepare::fl_day(day[i]), y, m, d);
         hv_y[i] = y;
         hv_m[i] = m * 100 + d;
       }
     }
-    auto own = [&](int64_t i) { return !(flags[i] & F_FILLED) && trades(a, (int) i + 1); };
+    auto own = [&](int64_t i) { return !(flags[i] & F_FILLED) && trades(a, i + 1); };
     // erster Tag des Jahres vor dem Termin (die Regel sucht ab dort)
     int64_t i0 = t - 1;
     while (i0 > 0 && hv_y[i0 - 1] == hv_y[t - 1]) i0--;
     return simlev_prepare::hv_pre_day(n, hv_y.data(), hv_m.data(), hv_md, i0, own) == t - 1;
   }
-  bool day_pre_harvest(int t) {
+  bool day_pre_harvest(int64_t t) {
     std::vector<int> cand;
     const int y = eng_year(day[t - 1]);
     for (int a : active) {
@@ -3181,16 +3188,16 @@ class Engine {
   }
 
   // .sim_day_assess_vp mit .calculate_flat_rate
-  void day_assess_vp(int t) {
+  void day_assess_vp(int64_t t) {
     if (person && !(liquidate && has(t, F_LIQ))) {
       for (int a = 0; a < na; a++) {
         if (!cond(simlev_r_and(r_bool(in[a].regime == RG_FUND), r_gt(st[a].count, 0)), C_AV_FUND, t, a)) continue;
         const double date_index = day[t - 1];
         const int yr = eng_year(date_index);
         const long soy = eng_days(yr, 1, 1), eoy = eng_days(yr, 12, 31);
-        int ysi = (int) ((double) soy - day[0]) + 1;
+        int64_t ysi = (int64_t) ((double) soy - day[0]) + 1;
         if (ysi < 1) ysi = 1;
-        int ri = ysi;
+        int64_t ri = ysi;
         while (ri < t && has(ri, F_FILLED)) ri++;
         if (has(ri, F_FILLED)) ri = ysi;
         const double ysp = pxp[a][ri - 1];
@@ -3201,7 +3208,7 @@ class Engine {
           const double mp = pxp[a][t - 1];
           std::vector<Lot>& L = buys[a];
           Neumaier acc;
-          for (int i = front[a]; i <= (int) L.size(); ++i) {
+          for (int64_t i = front[a]; i <= (int64_t) L.size(); ++i) {
             Lot& b = L[i - 1];
             const double rem = b.remaining;
             if (rem <= 0) continue;
@@ -3240,7 +3247,7 @@ class Engine {
   // angebrochenes letztes Jahr wird am letzten Tag anteilig abgerechnet (last). Gezahlt wird zuerst aus den
   // Geldbestaenden (Reihenfolge wie pay_order), dann durch Verkauf wie eine Steuerzahlung (mit Ordergebuehr und Steuer
   // auf den Veraeusserungsgewinn; die Gebuehr selbst mindert keine Steuer, § 20 Abs. 9 EStG). Gezaehlt in fee_paid.
-  void day_custody(int t, bool last = false) {
+  void day_custody(int64_t t, bool last = false) {
     const int yr = eng_year(day[t - 1]);
     const double soy = (double) eng_days(yr, 1, 1), eoy = (double) eng_days(yr, 12, 31);
     const double from = std::max(soy, std::floor(day[0]));
@@ -3290,7 +3297,7 @@ class Engine {
   // (31.12. bzw. letzter Tag): Verlusttopf und Sparer-Pauschbetrag wie bei Verkaeufen, Steuer anteilig; jedes Asset
   // zahlt die Steuer auf die Zinsen seines Geldes (wie eine Steuerzahlung: Geld, sonst Verkauf). Nur positive Zinsen auf
   // Guthaben (negative Zinsen und Zinsen auf ein negatives Geld mindern den Kapitalertrag nicht)
-  bool book_interest(int t) {
+  bool book_interest(int64_t t) {
     bool did = false;
     for (int a = 0; a < na; a++) {
       const double z = cash_int[a];
@@ -3306,7 +3313,7 @@ class Engine {
     return did;
   }
 
-  void day_liquidate(int t) {
+  void day_liquidate(int64_t t) {
     for (int a = 0; a < na; a++) {
       if (cond(r_gt(st[a].count, 0), C_LIQ_COUNT, t, a)) {
         perform_sell(a, t, S_SELL_LIQ, in[a].spread);
@@ -3318,9 +3325,9 @@ class Engine {
 
   // ── Tagesschleife (.sim_run_days) ──
   void run_days() {
-    int prev_end = 0, last_slow = 0;
+    int64_t prev_end = 0, last_slow = 0;
     active.clear();
-    for (int t = 1; t <= n; t++) {
+    for (int64_t t = 1; t <= n; t++) {
       const uint32_t f = flags[t - 1];
       if (!(f & (F_SLOW | F_YEAR))) continue;   // kein Einzeltag
       bt_open = false;                          // seit 1.7.0: Tages-Batch der Verkaeufe je Tag

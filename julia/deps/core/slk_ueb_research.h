@@ -115,7 +115,8 @@ static inline int64_t ueb_par_i64_(const char* fn, const char* arg, double x, do
 //   geometric expm1(sl / n), mean m); best = max.col(IS, "first") (NA bei NaN in der Zeile), ob = OOS[best],
 //   Rang = #(OOS < ob) + (#(OOS == ob) + 1) / 2 (seit 1.6.5 mit Toleranz near_eq), w = Rang / (N + 1), lambda = log(w / (1 - w)), Median je Zeile
 //   wie median.default (NA bei NA/NaN). NA wie R (NA_real_).
-// Ausgaben lam, isb, oosb, oosm (je C). Am Anfang (falsch: interner Fehler): S gerade >= 2, N >= 1, C >= 0, metric
+// Ausgaben lam, isb, oosb, oosm (je C). S (Bloecke) und N (Strategien) int, C (Aufteilungen) int64_t. Am Anfang
+// (falsch: interner Fehler): S gerade >= 2, N >= 1, C >= 0, metric
 // 0..3, Laengen n_B = 5 S N, n_T = 5 N, n_combos = (S / 2) C, Werte von combos in 1..S.
 // Seit 1.6.5: Sharpe bzw. Sortino einer Haelfte ohne Schwankung (Standardabweichung
 // bzw. Abwaertsschwankung <= 1e-10 je Periode, seit 1.7.0 SL_SD_FLACH in core/slc_gnu_num.h) ist NA statt m / sqrt(1e-300) (bis 1.6.4
@@ -151,13 +152,14 @@ static inline double pbo_metric(double n, double s1, double s2, double sdn, doub
 // |a - b| <= 1e-12 * max(1, |a|, |b|); NaN ergibt false
 static inline bool near_eq(double a, double b) { return sl_near_eq(a, b, NEAR_EQ_TOL) != 0; }
 
-static void pbo_cscv(int S, int N, int C, int64_t n_B, const double* B, int64_t n_T, const double* T, int64_t n_combos,
-                     const int* combos, double half, int metric, double* lam, double* isb, double* oosb, double* oosm) {
+static void pbo_cscv(int S, int N, int64_t C, int64_t n_B, const double* B, int64_t n_T, const double* T,
+                     int64_t n_combos, const int* combos, double half, int metric, double* lam, double* isb,
+                     double* oosb, double* oosm) {
   {
     static const char* fn = "pbo_cscv";
     ueb_bereich_(fn, "S", S, S >= 2 && S % 2 == 0, "{2, 4, 6, ...}");
     ueb_bereich_(fn, "N", N, N >= 1, "[1, Inf)");
-    ueb_bereich_(fn, "C", C, C >= 0, "[0, Inf)");
+    ueb_bereich_(fn, "C", (double) C, C >= 0, "[0, Inf)");
     ueb_bereich_(fn, "metric", metric, metric >= 0 && metric <= 3, "[0, 3]");
     ueb_len_(fn, "B", n_B, ueb_prod_(fn, "B", 5, ueb_prod_(fn, "B", S, N)));
     ueb_len_(fn, "T", n_T, ueb_prod_(fn, "T", 5, N));
@@ -188,9 +190,9 @@ static void pbo_cscv(int S, int N, int C, int64_t n_B, const double* B, int64_t 
       for (std::size_t j = 0; j < (std::size_t) N; ++j)
         for (std::size_t l = 0; l < (std::size_t) S; ++l) Bt[SN * b + l * N + j] = B[SN * b + l + (std::size_t) S * j];
   }
-  for (int st = 0; st < C; st += 2000) {
+  for (int64_t st = 0; st < C; st += 2000) {
     SIMLEV_CHECK_INTERRUPT();
-    const int k = std::min(C, st + PBO_BLOCK_N) - st;
+    const int64_t k = std::min<int64_t>(C, st + PBO_BLOCK_N) - st;
     const std::size_t K = (std::size_t) k;
     bool asc = fin;
     for (std::size_t r = 0; r < K && asc; ++r)
@@ -938,11 +940,12 @@ static bool sharpe_delta(int64_t T, const double* ra, int64_t n_rb, const double
 // sonst stationaerer Bootstrap sl_boot_idx_stationary(T, T, block) mit der Differenz der Sharpe Ratios. Stichproben
 // ohne Schwankung zaehlen in *n_bad (dann out nicht gesetzt; die Sprache meldet b2.st_var0). out 9 wie sharpe_delta.
 // Am Anfang, vor der ersten Ziehung (falsch: interner Fehler): n_rb = T, n_aux = 4, cap_out >= 9; block <= 2^31 - 1
-// (ganzzahliger Teil fuer den Block-Bootstrap); ra T.
+// (ganzzahliger Teil fuer den Block-Bootstrap); T <= 2^31 - 1 (Ziehungen als 32-Bit-Zeilennummern); ra T.
 static bool sharpe_boot(int64_t T, const double* ra, int64_t n_rb, const double* rb, int stud, double block, int64_t B,
                         int64_t n_aux, const double* aux, int regel, sl_rng* rs, int64_t cap_out, double* out,
                         int64_t* n_bad, sl_ctx* cx) {
-  if (T < 2 || B < 0 || !(block >= 1) || T > INT_MAX || regel < 0 || regel > 1) return false;
+  if (T < 2 || B < 0 || !(block >= 1) || regel < 0 || regel > 1) return false;
+  ueb_bereich_("sharpe_boot", "T", (double) T, T <= INT_MAX, "[2, 2147483647]");   // Ziehungen als int32 (idx)
   ueb_len_("sharpe_boot", "rb", n_rb, T);
   ueb_len_("sharpe_boot", "aux", n_aux, 4);
   ueb_cap_("sharpe_boot", "out", cap_out, 9);
@@ -961,7 +964,7 @@ static bool sharpe_boot(int64_t T, const double* ra, int64_t n_rb, const double*
     const double dk = o[0];
     for (int64_t i = 0; i < B; ++i) {
       SIMLEV_CHECK_INTERRUPT();
-      if (sl_boot_idx_block(cx, rs, (int) T, (int) T, (int) block, 1, idx.data()) != SL_OK) return false;
+      if (sl_boot_idx_block(cx, rs, T, T, (int) block, 1, idx.data()) != SL_OK) return false;
       for (int64_t j = 0; j < T; ++j) { x[(size_t) j] = ra[idx[(size_t) j] - 1]; x[(size_t) (T + j)] = rb[idx[(size_t) j] - 1]; }
       lw_boot_stat(T, x.data(), b, o);
       bool bad = o[0] != o[0] || !(o[1] > 0);
@@ -984,7 +987,7 @@ static bool sharpe_boot(int64_t T, const double* ra, int64_t n_rb, const double*
     double* a = x.data(); double* c = x.data() + T;
     for (int64_t i = 0; i < B; ++i) {
       SIMLEV_CHECK_INTERRUPT();
-      if (sl_boot_idx_stationary(cx, rs, (int) T, (int) T, block, idx.data()) != SL_OK) return false;
+      if (sl_boot_idx_stationary(cx, rs, T, T, block, idx.data()) != SL_OK) return false;
       for (int64_t j = 0; j < T; ++j) { a[j] = ra[idx[(size_t) j] - 1]; c[j] = rb[idx[(size_t) j] - 1]; }
       const double sa = rv_sd(T, a), sc = rv_sd(T, c);
       if (st_flach(sa, regel) || st_flach(sc, regel)) { st[(size_t) i] = SIMLEV_NA; ++nbad; }
@@ -1014,11 +1017,13 @@ static bool sharpe_boot(int64_t T, const double* ra, int64_t n_rb, const double*
 // SPA: Statistik der Daten mit omega_k aus spa_kernel_var; seit 1.7.1 jede Wiederholung mit eigenem o*_k (dieselbe
 // Kernformel auf der gezogenen Reihe, spa_kernel_var_lin), der Reality Check ohne Studentisierung unveraendert.
 // fbar K (colMeans(D)); out 4: p_rc, p_spa, p_spa_lower, p_spa_upper; *best erstes Maximum von fbar (1..K, 0 = keins).
-// Laengen am Anfang, vor der ersten Ziehung (falsch: interner Fehler): n_R = T K, n_b = T; fbar K, out 4.
+// Laengen am Anfang, vor der ersten Ziehung (falsch: interner Fehler): n_R = T K, n_b = T, T <= 2^31 - 1 (Ziehungen als
+// 32-Bit-Zeilennummern); fbar K, out 4.
 static bool reality_check(int64_t T, int64_t K, int64_t n_R, const double* R, int64_t n_b, const double* b,
                           double block, int64_t B, sl_rng* rs, double* fbar, double* out, int32_t* best,
                           double* block_out, sl_ctx* cx) {
-  if (T < 1 || K < 1 || B < 0 || T > INT_MAX) return false;
+  if (T < 1 || K < 1 || B < 0) return false;
+  ueb_bereich_("reality_check", "T", (double) T, T <= INT_MAX, "[1, 2147483647]");   // Ziehungen als int32 (idx)
   ueb_len_("reality_check", "R", n_R, ueb_prod_("reality_check", "R", T, K));
   ueb_len_("reality_check", "b", n_b, T);
   if (block != block) block = boot_block_std(T);
@@ -1061,7 +1066,7 @@ static bool reality_check(int64_t T, int64_t K, int64_t n_R, const double* R, in
   }
   for (int64_t r = 0; r < B; ++r) {
     SIMLEV_CHECK_INTERRUPT();
-    if (sl_boot_idx_stationary(cx, rs, (int) T, (int) T, block, idx.data()) != SL_OK) return false;
+    if (sl_boot_idx_stationary(cx, rs, T, T, block, idx.data()) != SL_OK) return false;
     for (int64_t i = 0; i < T; ++i) id64[(size_t) i] = idx[(size_t) i];
     if (slc_r_colsums_idx(T, K, D.data(), 1, T, T, id64.data(), 1, 0, 1, F.data()) != SL_OK) return false;
     for (int64_t j = 0; j < K; ++j) {
@@ -1216,10 +1221,10 @@ static double wf_cor(int64_t N, const double* a0, const double* b0, int corr, st
 // oos_metric, oos_rank, oos_return, oos_average, wfc, oos_positive, is_pos_oos_neg), *n_flat / *n_val (sharpe, sortino:
 // Kennzahlen ohne Schwankung / alle), tl N (1 = Wert unter -1 bei geometric). *code 1: kein Punkt mit Kennzahl im
 // Trainingsfenster (auch ohne eindeutigen Hoechstwert, etwa lauter +Inf), *wo = dessen erste Zeile (1-basiert).
-// Am Anfang (falsch: interner Fehler): train, test endlich > 0, step endlich mit round(12 step) >= 1 (sonst rueckt das
-// Fenster nicht vor); Laengen n_R = n N, n_day = n, n_cols = N, mit Nachbarn (nb_ptr oder nb_idx nicht NULL) nres >= 1,
-// n_nb_ptr = nres + 1 und n_nb_idx = nb_ptr[nres] (sonst beide 0); beim Fuellen cap_rows >= 3 nw, cap_sel >= nw,
-// cap_val >= 8 nw (nw = Platz), sonst 0; tl N.
+// Am Anfang (falsch: interner Fehler): n, N <= 2^31 - 1 (rows, sel 32 Bit), train, test endlich > 0, step endlich mit
+// round(12 step) >= 1 (sonst rueckt das Fenster nicht vor); Laengen n_R = n N, n_day = n, n_cols = N, mit Nachbarn
+// (nb_ptr oder nb_idx nicht NULL) nres >= 1, n_nb_ptr = nres + 1 und n_nb_idx = nb_ptr[nres] (sonst beide 0); beim
+// Fuellen cap_rows >= 3 nw, cap_sel >= nw, cap_val >= 8 nw (nw = Platz), sonst 0; tl N.
 static bool wf_windows(int64_t n, int64_t N, int64_t n_R, const double* R, int64_t n_day, const double* day,
                        double train, double test, double step, int anchored, int metric, int corr, int64_t nres,
                        int64_t n_cols, const int32_t* cols, int64_t n_nb_ptr, const int64_t* nb_ptr, int64_t n_nb_idx,
@@ -1230,6 +1235,9 @@ static bool wf_windows(int64_t n, int64_t N, int64_t n_R, const double* R, int64
     return false;
   {
     static const char* fn = "wf_windows";
+    // Zeilen (rows) und Spalten (sel) als 32-Bit-Nummern
+    ueb_bereich_(fn, "n", (double) n, n <= INT_MAX, "[1, 2147483647]");
+    ueb_bereich_(fn, "N", (double) N, N <= INT_MAX, "[1, 2147483647]");
     ueb_bereich_(fn, "train", train, std::isfinite(train) && train > 0, "(0, Inf)");
     ueb_bereich_(fn, "test", test, std::isfinite(test) && test > 0, "(0, Inf)");
     ueb_bereich_(fn, "step", step, std::isfinite(step) && sl_r_fround(12.0 * step, 0.0) >= 1,
@@ -1363,9 +1371,10 @@ static bool wf_windows(int64_t n, int64_t N, int64_t n_R, const double* R, int64
 // (walk_forward, hindsight, average: cumprod(1 + Rendite)), *hind (Spalte mit dem hoechsten Endwert, 1-basiert), cagr 3,
 // *yrs (Summe der Tagesabstaende zum Vortag ohne den ersten Testtag / 365.25), smry 5 (mean_oos_rank, efficiency,
 // switches, mean_wfc, median_wfc; NA-Regeln wie bis 1.6.6).
-// Am Anfang (falsch: interner Fehler): Laengen n_R = n N, n_day = n, n_rows = 3 nw, n_sel = nw, n_val = 8 nw,
-// cap_series >= 3 n, cap_cagr >= 3, cap_smry >= 5 (trow n); Tage und erste Testzeilen der Fenster aufsteigend (nicht
-// fallend; sonst kann Zeile 1 hinter einer spaeteren Testzeile stehen und der Tagesabstand liest day[-1]).
+// Am Anfang (falsch: interner Fehler): n, N <= 2^31 - 1 (trow, hind 32 Bit); Laengen n_R = n N, n_day = n, n_rows =
+// 3 nw, n_sel = nw, n_val = 8 nw, cap_series >= 3 n, cap_cagr >= 3, cap_smry >= 5 (trow n); Tage und erste
+// Testzeilen der Fenster aufsteigend (nicht fallend; sonst kann Zeile 1 hinter einer spaeteren Testzeile stehen und der
+// Tagesabstand liest day[-1]).
 static bool wf_series(int64_t n, int64_t N, int64_t n_R, const double* R, int64_t n_day, const double* day, int64_t nw,
                       int64_t n_rows, const int32_t* rows, int64_t n_sel, const int32_t* sel, int64_t n_val,
                       const double* val, int64_t* m, int32_t* trow, int64_t cap_series, double* series, int32_t* hind,
@@ -1374,6 +1383,9 @@ static bool wf_series(int64_t n, int64_t N, int64_t n_R, const double* R, int64_
   if (n < 1 || N < 1 || nw < 1) return false;
   {
     static const char* fn = "wf_series";
+    // Zeilen (trow) und Spalte (hind) als 32-Bit-Nummern
+    ueb_bereich_(fn, "n", (double) n, n <= INT_MAX, "[1, 2147483647]");
+    ueb_bereich_(fn, "N", (double) N, N <= INT_MAX, "[1, 2147483647]");
     ueb_len_(fn, "R", n_R, ueb_prod_(fn, "R", n, N));
     ueb_len_(fn, "day", n_day, n);
     ueb_len_(fn, "rows", n_rows, ueb_prod_(fn, "rows", 3, nw));

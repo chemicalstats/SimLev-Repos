@@ -64,7 +64,8 @@ extern "C" SEXP C_ind_run(SEXP s_fam, SEXP s_method, SEXP s_X, SEXP s_trading, S
       sl::NumVec o = sl::new_num(m);
       out_s = o.sexp; out_p = o.ptr;
     } else {
-      sl::NumMat o = sl::new_mat((int) m, nout);
+      if (m > 2147483647) sl::stop("interner Fehler: indicator: m = %lld außerhalb [0, 2147483647]", (long long) m);
+      sl::NumMat o = sl::new_mat((int) m, nout);   // Zeilen einer R-Matrix (int)
       out_s = o.sexp; out_p = o.ptr;
     }
     sl::NumVec info = sl::new_num(4);
@@ -76,6 +77,8 @@ extern "C" SEXP C_ind_run(SEXP s_fam, SEXP s_method, SEXP s_X, SEXP s_trading, S
     c.trading = s_trading == R_NilValue ? nullptr : (tr.empty() ? &leer : tr.data());
     c.n_day = s_day == R_NilValue ? 0 : day.size();
     c.day = s_day == R_NilValue ? nullptr : day.ptr;
+    if (par.size() > 2147483647)
+      sl::stop("interner Fehler: indicator: n_par = %lld außerhalb [0, 2147483647]", (long long) par.size());
     c.par = par.ptr; c.n_par = (int) par.size();
     c.cap_out = Rf_xlength(out_s); c.out = out_p; c.n_out = nout;
     c.cap_info = info.size(); c.info = info.ptr;
@@ -140,6 +143,14 @@ extern "C" {
 #include "huelle_r.h"   /* Kontext, Rueckmeldungen, Argumentpruefungen */
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
+
+/* 64-Bit-Größe als int (Abmessung eines R-Objekts, kleine Anzahl): Bereich [0, 2^31 - 1], sonst Meldung */
+static int int_n(int64_t v, const char *fn, const char *arg)
+{
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
+}
 
 static SEXP liste(int n, const char **nm)
 {
@@ -229,6 +240,7 @@ SEXP C_sl_ana_group_mean(SEXP x, SEXP g1, SEXP n1, SEXP g2, SEXP n2)
     if (TYPEOF(g1) != INTSXP || XLENGTH(g1) != n || TYPEOF(g2) != INTSXP || XLENGTH(g2) != n) bad("ana_group_mean: Gruppen");
     const int a = int1_strict(n1, "ana_group_mean: n1"), b = int1_strict(n2, "ana_group_mean: n2");
     if (a < 1 || b < 1) bad("ana_group_mean: Zahl der Gruppen");
+    (void) int_n(n, "sl_ana_group_mean", "n");   /* Anzahlen je Zelle (höchstens n) als R-Ganzzahl */
     out = PROTECT(liste(2, nm));
     SET_VECTOR_ELT(out, 0, Rf_allocMatrix(REALSXP, a, b));
     cn = Rf_allocMatrix(INTSXP, a, b); SET_VECTOR_ELT(out, 1, cn);
@@ -301,11 +313,12 @@ SEXP C_sl_mom_score(SEXP d, SEXP lb, SEXP X, SEXP type, SEXP unit, SEXP w, SEXP 
     ty = int1(type, "mom_score: type");
     if (ty == 2 && (TYPEOF(w) != REALSXP || XLENGTH(w) != XLENGTH(lb))) bad("mom_score: Gewichte");
     ctx_init(&cx);
-    S = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) na));
+    const int nlb = int_n(XLENGTH(lb), "sl_mom_score", "nlb");
+    S = PROTECT(Rf_allocMatrix(REALSXP, int_n(n, "sl_mom_score", "n"), int_n(na, "sl_mom_score", "na")));
     if (int1(unit, "mom_score: unit") == 1) {
         if ((TYPEOF(M) != LGLSXP && TYPEOF(M) != INTSXP) || XLENGTH(M) != XLENGTH(X)) bad("mom_score: Handelstage");
         st = sl_mom_score_td(&cx, n, na, XLENGTH(X), REAL(X), XLENGTH(M), TYPEOF(M) == LGLSXP ? LOGICAL(M) : INTEGER(M),
-                             (int) XLENGTH(lb), INTEGER(lb), ty, ty == 2 ? XLENGTH(w) : 0, ty == 2 ? REAL(w) : NULL,
+                             nlb, INTEGER(lb), ty, ty == 2 ? XLENGTH(w) : 0, ty == 2 ? REAL(w) : NULL,
                              XLENGTH(S), REAL(S));
         finish(&cx, st, 1);
         UNPROTECT(1);
@@ -313,12 +326,12 @@ SEXP C_sl_mom_score(SEXP d, SEXP lb, SEXP X, SEXP type, SEXP unit, SEXP w, SEXP 
     }
     const int64_t nback = (int64_t) n * XLENGTH(lb);   /* Rückblicke n x nlb (Teil des Puffers) */
     back = (int64_t *) R_alloc((size_t) (n > 0 ? n : 1) * (size_t) (XLENGTH(lb) > 0 ? XLENGTH(lb) : 1), sizeof(int64_t));
-    st = sl_mom_back(&cx, n, REAL(d), (int) XLENGTH(lb), INTEGER(lb), nback, back);
+    st = sl_mom_back(&cx, n, REAL(d), nlb, INTEGER(lb), nback, back);
     finish(&cx, st, 1);
     if (ty == 2)
-        st = sl_mom_score_w(&cx, n, na, XLENGTH(X), REAL(X), (int) XLENGTH(lb), nback, back, XLENGTH(w), REAL(w),
+        st = sl_mom_score_w(&cx, n, na, XLENGTH(X), REAL(X), nlb, nback, back, XLENGTH(w), REAL(w),
                             XLENGTH(S), REAL(S));
-    else st = sl_mom_score(&cx, n, na, XLENGTH(X), REAL(X), (int) XLENGTH(lb), nback, back, ty, XLENGTH(S), REAL(S));
+    else st = sl_mom_score(&cx, n, na, XLENGTH(X), REAL(X), nlb, nback, back, ty, XLENGTH(S), REAL(S));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return S;
@@ -402,7 +415,8 @@ SEXP C_sl_sig_signal(SEXP art, SEXP handel, SEXP x, SEXP y, SEXP par, SEXP lag, 
     b = PROTECT(Rf_allocVector(LGLSXP, n)); s = PROTECT(Rf_allocVector(LGLSXP, n));
     ctx_init(&cx);
     st = sl_sig_signal(&cx, int1_strict(art, "sig_signal: art"), n, h, m, XLENGTH(x), REAL(x),
-                       Rf_isNull(y) ? 0 : XLENGTH(y), Rf_isNull(y) ? NULL : REAL(y), (int) XLENGTH(par), REAL(par),
+                       Rf_isNull(y) ? 0 : XLENGTH(y), Rf_isNull(y) ? NULL : REAL(y),
+                       int_n(XLENGTH(par), "sl_sig_signal", "npar"), REAL(par),
                        lag1(lag), num1(tol, "sig_signal: tol"), LOGICAL(b), LOGICAL(s));
     finish(&cx, st, 2);
     b = paar(b, s);

@@ -88,19 +88,27 @@ static constexpr auto RESET_P_SPIEGEL = 0.5;
 
 #define VFLOOR 1e-14
 
-static int draw_int(sl_rng *r, int n) { return (int) sl_rint(r, (int64_t) n); }
+static int64_t draw_int(sl_rng *r, int64_t n) { return sl_rint(r, n); }
 
-static int check_idx(sl_ctx *cx, int n, const int32_t *idx, int lim, const char *what)
+/* Zahl der Quellzeilen, deren Nummern (1-basiert) in ein 32-Bit-Indexfeld geschrieben werden: höchstens 2^31 - 1,
+ * einmal am Eingang geprüft (nicht je Ziehung); bereich ist der Text der Grenzen (die untere ist vorher geprüft) */
+static int pruef_idx32(sl_ctx *cx, const char *fn, const char *arg, int64_t n, const char *bereich)
 {
-    int i;
+    return slc_pruef_bereich(cx, fn, arg, (double) n, n <= INT32_MAX, bereich);
+}
+
+static int check_idx(sl_ctx *cx, int64_t n, const int32_t *idx, int64_t lim, const char *what)
+{
+    int64_t i;
     for (i = 0; i < n; i++)
         if (idx[i] < 1 || idx[i] > lim)
-            return sl_fail(cx, SL_EARG, "interner Fehler: %s enthält einen Index außerhalb 1 ... %d", what, lim);
+            return sl_fail(cx, SL_EARG, "interner Fehler: %s enthält einen Index außerhalb 1 ... %lld", what,
+                           (long long) lim);
     return SL_OK;
 }
 
 /* Längen der Kopplung (cross_cols trägt m): je Feld m Werte, z_cross n_src x m */
-static int pruef_kopplung(sl_ctx *cx, const char *fn, int m, int n_src, int64_t n_cmu, int64_t n_com, int64_t n_cal,
+static int pruef_kopplung(sl_ctx *cx, const char *fn, int m, int64_t n_src, int64_t n_cmu, int64_t n_com, int64_t n_cal,
                           int64_t n_cbe, int64_t n_cratio, int64_t n_cs2, int64_t n_z_cross)
 {
     int64_t nz;
@@ -114,7 +122,7 @@ static int pruef_kopplung(sl_ctx *cx, const char *fn, int m, int n_src, int64_t 
 }
 
 /* Länge eines Felds n x k (Eingabe genau, Ausgabe mindestens); n oder k negativ ist ein Fehler */
-static int pruef_matrix(sl_ctx *cx, const char *fn, const char *feld, int n, int k, int64_t laenge, int ausgabe)
+static int pruef_matrix(sl_ctx *cx, const char *fn, const char *feld, int64_t n, int k, int64_t laenge, int ausgabe)
 {
     int64_t s;
     if (slc_pruef_prod(cx, fn, feld, n, k, &s) != SL_OK) return cx->status;
@@ -123,53 +131,64 @@ static int pruef_matrix(sl_ctx *cx, const char *fn, const char *feld, int n, int
 
 /* ── Indexkerne ── */
 
-int sl_boot_idx_iid(sl_ctx *cx, sl_rng *r, int n_src, int n_out, int32_t *idx)
+int sl_boot_idx_iid(sl_ctx *cx, sl_rng *r, int64_t n_src, int64_t n_out, int32_t *idx)
 {
-    int i;
+    int64_t i;
     if (n_src < 1) return sl_fail(cx, SL_EARG, "Keine Quellzeilen");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
-    for (i = 0; i < n_out; i++) idx[i] = draw_int(r, n_src) + 1;
+    if (pruef_idx32(cx, "sl_boot_idx_iid", "n_src", n_src, "[1, 2147483647]") != SL_OK) return cx->status;
+    for (i = 0; i < n_out; i++) idx[i] = (int32_t) (draw_int(r, n_src) + 1);
     return SL_OK;
 }
 
-int sl_boot_idx_block(sl_ctx *cx, sl_rng *r, int n_src, int n_out, int block_length, int circular,
+int sl_boot_idx_block(sl_ctx *cx, sl_rng *r, int64_t n_src, int64_t n_out, int block_length, int circular,
                       int32_t *idx)
 {
-    int i = 0, n_start, start, len, t;
+    int64_t i = 0, n_start, start, len, t;
     if (n_src < 1) return sl_fail(cx, SL_EARG, "Keine Quellzeilen");
     if (block_length <= 0) return sl_fail(cx, SL_EARG, "block_length muss positiv sein");
     if (block_length > n_src)
-        return sl_fail(cx, SL_EARG, "block_length (%d) ist größer als die Historie (%d Zeilen)", block_length, n_src);
+        return sl_fail(cx, SL_EARG, "block_length (%d) ist größer als die Historie (%lld Zeilen)", block_length,
+                       (long long) n_src);
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
+    if (pruef_idx32(cx, "sl_boot_idx_block", "n_src", n_src, "[1, 2147483647]") != SL_OK) return cx->status;
     n_start = circular ? n_src : (n_src - block_length + 1);
     while (i < n_out) {
         start = draw_int(r, n_start);
         len = block_length < n_out - i ? block_length : n_out - i;
-        for (t = 0; t < len; t++) idx[i + t] = ((start + t) % n_src) + 1;
+        for (t = 0; t < len; t++) {   /* Zeile (start + t) mod n_src, fortlaufend ohne Division */
+            idx[i + t] = (int32_t) (start + 1);
+            if (++start == n_src) start = 0;
+        }
         i += len;
     }
     return SL_OK;
 }
 
-int sl_boot_idx_stationary(sl_ctx *cx, sl_rng *r, int n_src, int n_out, double L, int32_t *idx)
+int sl_boot_idx_stationary(sl_ctx *cx, sl_rng *r, int64_t n_src, int64_t n_out, double L, int32_t *idx)
 {
     double p, g;
-    int i = 0, len, start, t, st;
+    int64_t i = 0, len, start, t;
+    int st;
     if (n_src < 1) return sl_fail(cx, SL_EARG, "Keine Quellzeilen");
     /* seit 1.6.4: L endlich; bis 1.6.3 ergab L = Inf (int) NaN und einen Ganzzahlueberlauf */
     if (!(L >= BOOT_L_MIN && L <= DBL_MAX)) return sl_fail(cx, SL_EARG, "L muss eine endliche Zahl >= 1 sein");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
+    if (pruef_idx32(cx, "sl_boot_idx_stationary", "n_src", n_src, "[1, 2147483647]") != SL_OK) return cx->status;
     p = 1.0 / L;
     while (i < n_out) {
         if (p >= 1.0) len = 1;
         else {
             st = sl_rgeom(cx, r, 1, p, &g);
             if (st != SL_OK) return st;
-            len = !(g < (double) n_out) ? n_out : (int) g + 1;   /* NaN wie zu gross (kein (int) NaN) */
+            len = !(g < (double) n_out) ? n_out : (int64_t) g + 1;   /* NaN wie zu gross (keine Umwandlung von NaN) */
         }
         start = draw_int(r, n_src);
         if (len > n_out - i) len = n_out - i;
-        for (t = 0; t < len; t++) idx[i + t] = ((start + t) % n_src) + 1;
+        for (t = 0; t < len; t++) {   /* Zeile (start + t) mod n_src, fortlaufend ohne Division */
+            idx[i + t] = (int32_t) (start + 1);
+            if (++start == n_src) start = 0;
+        }
         i += len;
     }
     return SL_OK;
@@ -200,18 +219,20 @@ static int draw_from(sl_rng *r, const double *p, int K)
     return K - 1;
 }
 
-int sl_boot_idx_regime(sl_ctx *cx, sl_rng *r, int n, const int32_t *regimes, int K, int64_t n_trans,
-                       const double *trans, int n_out, int32_t *idx)
+int sl_boot_idx_regime(sl_ctx *cx, sl_rng *r, int64_t n, const int32_t *regimes, int K, int64_t n_trans,
+                       const double *trans, int64_t n_out, int32_t *idx)
 {
-    int *cnt, *off, *pool, i, k, t, cur;
+    int64_t *cnt, *off, *pool, i, t;
+    int k, cur;
     double *pi, *nw, *row;
     slc_sum s = 0.0;
     if (K < 1) return sl_fail(cx, SL_EARG, "Übergangsmatrix ist leer");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
     if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");   /* seit 1.6.4 eigene Meldung */
+    if (pruef_idx32(cx, "sl_boot_idx_regime", "n", n, "[0, 2147483647]") != SL_OK) return cx->status;
     if (pruef_matrix(cx, "sl_boot_idx_regime", "trans", K, K, n_trans, 0) != SL_OK) return cx->status;
     if (!slc_all_finite((int64_t) K * K, trans)) return sl_fail(cx, SL_ENONFINITE, "Übergangsmatrix enthält nicht endliche Werte");
-    cnt = (int *) calloc((size_t) (2 * (K + 1) + n + 1), sizeof(int));
+    cnt = (int64_t *) calloc((size_t) (2 * ((int64_t) K + 1) + n + 1), sizeof(int64_t));
     pi = (double *) malloc(3 * (size_t) K * sizeof(double));
     if (cnt == NULL || pi == NULL) { free(cnt); free(pi); return sl_fail(cx, SL_ENOMEM, "Bootstrap: kein Speicher"); }
     off = cnt + (K + 1); pool = off + (K + 1);
@@ -230,7 +251,7 @@ int sl_boot_idx_regime(sl_ctx *cx, sl_rng *r, int n, const int32_t *regimes, int
     for (t = 0; t < n_out; t++) {
         int g = cur;
         if (off[g + 1] == off[g]) for (k = 0; k < K; k++) if (off[k + 1] > off[k]) { g = k; break; }
-        idx[t] = pool[off[g] + draw_int(r, off[g + 1] - off[g])] + 1;
+        idx[t] = (int32_t) (pool[off[g] + draw_int(r, off[g + 1] - off[g])] + 1);
         for (k = 0; k < K; k++) row[k] = trans[cur + K * k];
         cur = draw_from(r, row, K);
     }
@@ -238,11 +259,12 @@ int sl_boot_idx_regime(sl_ctx *cx, sl_rng *r, int n, const int32_t *regimes, int
     return SL_OK;
 }
 
-int sl_boot_idx_tails(sl_ctx *cx, sl_rng *r, int n_out, double p_l, double p_r, int nb,
-                      const int32_t *bulk_idx, int nl, const int32_t *left_idx, int nr,
+int sl_boot_idx_tails(sl_ctx *cx, sl_rng *r, int64_t n_out, double p_l, double p_r, int64_t nb,
+                      const int32_t *bulk_idx, int64_t nl, const int32_t *left_idx, int64_t nr,
                       const int32_t *right_idx, int32_t *idx)
 {
-    int t, st;
+    int64_t t;
+    int st;
     if (nb == 0) return sl_fail(cx, SL_EARG, "Keine Bulk-Beobachtungen");
     if (n_out < 0) return sl_fail(cx, SL_EARG, "n_out muss >= 0 sein");
     /* seit 1.6.4: Anzahlen >= 0 und Indizes >= 1 (bis 1.6.3 gab der Kern z. B. -3 als Zeile zurueck) */
@@ -262,13 +284,14 @@ int sl_boot_idx_tails(sl_ctx *cx, sl_rng *r, int n_out, double p_l, double p_r, 
 
 /* ── Wertkerne ── */
 
-int sl_boot_wild(sl_ctx *cx, sl_rng *r, int n, int k, int64_t n_ret, const double *ret, int type, int64_t cap_out,
+int sl_boot_wild(sl_ctx *cx, sl_rng *r, int64_t n, int k, int64_t n_ret, const double *ret, int type, int64_t cap_out,
                  double *out)
 {
     const double s5 = sqrt(5.0);
     const double mp = (s5 + 1.0) / (2.0 * s5), mneg = -(s5 - 1.0) / 2.0, mpos = (s5 + 1.0) / 2.0;
     double *mu;
-    int i, j, st;
+    int64_t i;
+    int j, st;
     if (type < 0 || type > 2) return sl_fail(cx, SL_EARG, "wild_type muss 0, 1 oder 2 sein (erhalten: %d)", type);
     if (k < 0) return sl_fail(cx, SL_EARG, "k muss >= 0 sein");   /* seit 1.6.4 eigene Meldung */
     if (n < 1) return sl_fail(cx, SL_ESMALL, "Keine Quellzeilen");
@@ -292,10 +315,11 @@ int sl_boot_wild(sl_ctx *cx, sl_rng *r, int n, int k, int64_t n_ret, const doubl
     return SL_OK;
 }
 
-int sl_boot_reset_check(sl_ctx *cx, int n, int k, int64_t n_ret, const double *ret, double *mu, int *code, int *row,
-                        int *col)
+int sl_boot_reset_check(sl_ctx *cx, int64_t n, int k, int64_t n_ret, const double *ret, double *mu, int *code,
+                        int64_t *row, int *col)
 {
-    int t, j;
+    int64_t t;
+    int j;
     *code = 0; *row = 0; *col = 0;
     if (n < 0) return sl_fail(cx, SL_EARG, "n muss >= 0 sein");
     if (k < 0) return sl_fail(cx, SL_EARG, "k muss >= 0 sein");
@@ -312,10 +336,11 @@ int sl_boot_reset_check(sl_ctx *cx, int n, int k, int64_t n_ret, const double *r
     return SL_OK;
 }
 
-int sl_boot_reset(sl_ctx *cx, sl_rng *r, int n, int k, int64_t n_ret, const double *ret, double p_break,
+int sl_boot_reset(sl_ctx *cx, sl_rng *r, int64_t n, int k, int64_t n_ret, const double *ret, double p_break,
                   int64_t cap_out, double *out)
 {
-    int t, j, flipped = 0, code, row, col, st;
+    int64_t t, row;
+    int j, flipped = 0, code, col, st;
     double *mu;
     if (!(p_break >= 0.0 && p_break <= 1.0)) return sl_fail(cx, SL_EARG, "p_break muss in [0, 1] liegen");
     /* seit 1.6.4: bis 1.6.3 meldete der Kern bei n < 0 bzw. k < 0 Erfolg, ohne out zu beschreiben */
@@ -331,7 +356,7 @@ int sl_boot_reset(sl_ctx *cx, sl_rng *r, int n, int k, int64_t n_ret, const doub
     if ((st = sl_boot_reset_check(cx, n, k, n_ret, ret, mu, &code, &row, &col)) != SL_OK) { free(mu); return st; }
     if (code) {
         free(mu);
-        return sl_fail(cx, SL_EARG, "reset: Bruttorendite in Zeile %d, Spalte %d %s", row, col,
+        return sl_fail(cx, SL_EARG, "reset: Bruttorendite in Zeile %lld, Spalte %d %s", (long long) row, col,
                        code == 1 ? "ist >= 2 (Tagesrendite ab +100 %)" : "ergibt gespiegelt einen Wert <= 0");
     }
     /* Segmentanfang an Tag 1 und mit p_break vor jedem weiteren Tag; je Segment ein Münzwurf (Zufallsstrom: Tag 1 eine
@@ -356,7 +381,7 @@ static double rgpd(sl_rng *r, double scale, double shape)
     if (shape == 0.0 || fabs(x) < DBL_MIN) return -scale * lu;
     return scale * sl_expm1(x) / shape;
 }
-typedef struct { double x; int pos; int32_t id; } evt_rand;
+typedef struct { double x; int64_t pos; int32_t id; } evt_rand;
 
 /* Randtage einer Seite aufsteigend nach der Überschreitung (gleiche Werte in der Reihenfolge des Pools) */
 
@@ -368,10 +393,10 @@ static int evt_cmp(const void *a, const void *b)
     return (p->pos > q->pos) - (p->pos < q->pos);
 }
 
-static int evt_sort(int m, const int32_t *pool, const double *ret, int base, int n, double thresh, int left,
+static int evt_sort(int64_t m, const int32_t *pool, const double *ret, int base, int64_t n, double thresh, int left,
                     double *ex, int32_t *ord)
 {
-    int i;
+    int64_t i;
     evt_rand *w;
     if (m == 0) return SL_OK;
     w = (evt_rand *) malloc((size_t) m * sizeof(evt_rand));
@@ -389,10 +414,10 @@ static int evt_sort(int m, const int32_t *pool, const double *ret, int base, int
 
 /* Randtag mit der Überschreitung, die der gezogenen am nächsten liegt; bei gleichem Abstand der mit der kleineren
  * Überschreitung, bei gleichen Überschreitungen der erste im Pool */
-static int evt_naechster(int m, const double *ex, const int32_t *ord, double x)
+static int evt_naechster(int64_t m, const double *ex, const int32_t *ord, double x)
 {
-    int lo = 0, hi = m, c;
-    while (lo < hi) { const int mid = lo + (hi - lo) / 2; if (ex[mid] < x) lo = mid + 1; else hi = mid; }
+    int64_t lo = 0, hi = m, c;
+    while (lo < hi) { const int64_t mid = lo + (hi - lo) / 2; if (ex[mid] < x) lo = mid + 1; else hi = mid; }
     if (lo >= m) c = m - 1;
     else if (lo == 0) c = 0;
     else c = (x - ex[lo - 1] <= ex[lo] - x) ? lo - 1 : lo;
@@ -400,12 +425,14 @@ static int evt_naechster(int m, const double *ex, const int32_t *ord, double x)
     return ord[c];
 }
 
-int sl_boot_evt(sl_ctx *cx, sl_rng *r, int n, int k, int64_t n_ret, const double *ret, int base, int joint, int n_out,
-                double p_l, double thresh_l, double scale_l, double shape_l, int nl, const int32_t *pool_l,
-                double p_r, double thresh_r, double scale_r, double shape_r, int nr, const int32_t *pool_r,
-                int nb, const int32_t *bulk_idx, int64_t cap_out, double *out, int32_t *idx)
+int sl_boot_evt(sl_ctx *cx, sl_rng *r, int64_t n, int k, int64_t n_ret, const double *ret, int base, int joint,
+                int64_t n_out, double p_l, double thresh_l, double scale_l, double shape_l, int64_t nl,
+                const int32_t *pool_l, double p_r, double thresh_r, double scale_r, double shape_r, int64_t nr,
+                const int32_t *pool_r, int64_t nb, const int32_t *bulk_idx, int64_t cap_out, double *out,
+                int32_t *idx)
 {
-    int t, c, st;
+    int64_t t;
+    int c, st;
     double *ex = NULL;
     int32_t *ord = NULL;
     if (nb == 0) return sl_fail(cx, SL_EARG, "Keine Bulk-Beobachtungen");
@@ -456,13 +483,14 @@ int sl_boot_evt(sl_ctx *cx, sl_rng *r, int n, int k, int64_t n_ret, const double
 
 /* Nicht-Basisreihen (GARCH(1,1) je Reihe, gekoppelt über ratio oder eigenständig) */
 typedef struct {
-    int m, n_src;
+    int m;
+    int64_t n_src;
     const int32_t *col, *ratio;
     const double *mu, *om, *al, *be, *z;
     double *s2, *eps;
 } cross_state;
 
-static int cross_init(sl_ctx *cx, cross_state *cs, int m, int n_src, int k, int base, const int32_t *cols,
+static int cross_init(sl_ctx *cx, cross_state *cs, int m, int64_t n_src, int k, int base, const int32_t *cols,
                       const double *mu, const double *om, const double *al, const double *be,
                       const int32_t *ratio, const double *s2_init, const double *z)
 {
@@ -489,7 +517,7 @@ static int cross_init(sl_ctx *cx, cross_state *cs, int m, int n_src, int k, int 
     return SL_OK;
 }
 
-static void cross_step(cross_state *cs, double *out, int n_out, int t, double base_ret, int tstar)
+static void cross_step(cross_state *cs, double *out, int64_t n_out, int64_t t, double base_ret, int tstar)
 {
     int c;
     for (c = 0; c < cs->m; c++) {
@@ -504,9 +532,9 @@ static void cross_step(cross_state *cs, double *out, int n_out, int t, double ba
     }
 }
 
-int sl_boot_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, double mu, double omega,
-                  double alpha, double beta, double gamma, double s2_init, int n_src,
-                  const double *z_base, int nv, const int32_t *valid, int m, const int32_t *cross_cols,
+int sl_boot_garch(sl_ctx *cx, sl_rng *r, int64_t n_out, int base, int k, double mu, double omega,
+                  double alpha, double beta, double gamma, double s2_init, int64_t n_src,
+                  const double *z_base, int64_t nv, const int32_t *valid, int m, const int32_t *cross_cols,
                   int64_t n_cmu, const double *cmu, int64_t n_com, const double *com, int64_t n_cal, const double *cal,
                   int64_t n_cbe, const double *cbe, int64_t n_cratio, const int32_t *cratio, int64_t n_cs2,
                   const double *cs2, int64_t n_z_cross, const double *z_cross, int64_t cap_out, double *out,
@@ -515,7 +543,8 @@ int sl_boot_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, double mu, 
     static const char *fn = "sl_boot_garch";
     cross_state cs;
     double s2 = s2_init, eps = 0.0;
-    int t, st;
+    int64_t t;
+    int st;
     if (!(omega > 0)) return sl_fail(cx, SL_EARG, "omega muss > 0 sein");   /* seit 1.6.4 auch NaN */
     if (nv == 0) return sl_fail(cx, SL_EARG, "Keine gültigen Residuen");
     if (base < 0 || base >= k) return sl_fail(cx, SL_EARG, "interner Fehler: Basisreihe außerhalb 0 ... %d", k - 1);
@@ -546,14 +575,14 @@ int sl_boot_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, double mu, 
     return SL_OK;
 }
 
-int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, const double *mu,
+int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int64_t n_out, int base, int k, int K, const double *mu,
                      int64_t n_omega, const double *omega, int64_t n_alpha, const double *alpha, int64_t n_beta,
                      const double *beta, int64_t n_gamma, const double *gamma, int64_t n_phi, const double *phi,
                      int64_t n_lambda, const double *lambda, int64_t n_trans, const double *trans, int64_t n_delta,
                      const double *delta, int64_t n_unc_var, const double *unc_var, int64_t n_stat_prob,
                      const double *stat_prob, int64_t n_h_start, const double *h_start, double vref,
                      int64_t n_pool_off, const int32_t *pool_off, int64_t n_pool_idx, const int32_t *pool_idx,
-                     int n_src, const double *z_base, int m, const int32_t *cross_cols,
+                     int64_t n_src, const double *z_base, int m, const int32_t *cross_cols,
                      int64_t n_cmu, const double *cmu, int64_t n_com, const double *com, int64_t n_cal,
                      const double *cal, int64_t n_cbe, const double *cbe, int64_t n_cratio, const int32_t *cratio,
                      int64_t n_cs2, const double *cs2, int64_t n_z_cross, const double *z_cross, int64_t cap_out,
@@ -563,7 +592,8 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, c
     cross_state cs;
     double *pr, *h, *H0, V = 0.0, eps = 0.0, prev = 0.0;
     slc_sum vsum = 0.0;
-    int i, j, t, st, rg, tvtp = 0;
+    int64_t t;
+    int i, j, st, rg, tvtp = 0;
     if (K < 1) return sl_fail(cx, SL_EARG, "Anzahl Regime muss >= 1 sein");
     if (base < 0 || base >= k) return sl_fail(cx, SL_EARG, "interner Fehler: Basisreihe außerhalb 0 ... %d", k - 1);
     /* Längen; pool_idx hat pool_off[K] Werte (die Grenzen selbst prüft der Kern unten) */
@@ -667,15 +697,17 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int n_out, int base, int k, int K, c
     return SL_OK;
 }
 
-int sl_assign_regimes(sl_ctx *cx, int n, const double *vol, int nth, const double *thresh, int32_t *reg)
+int sl_assign_regimes(sl_ctx *cx, int64_t n, const double *vol, int nth, const double *thresh, int32_t *reg)
 {
     const int K = nth - 1;
-    int i, k;
+    int64_t i;
+    int k;
     if (K < 1) return sl_fail(cx, SL_EARG, "mindestens zwei Schwellen");
     /* seit 1.7.0: fehlende Volatilität ist ein Fehler (bis 1.6.6 still im höchsten Regime) */
     for (i = 0; i < n; i++)
         if (isnan(vol[i]))
-            return sl_fail(cx, SL_ENONFINITE, "Regime: Volatilität in Zeile %d fehlt (Lücke in den Renditen)", i + 1);
+            return sl_fail(cx, SL_ENONFINITE, "Regime: Volatilität in Zeile %lld fehlt (Lücke in den Renditen)",
+                           (long long) (i + 1));
     for (i = 0; i < n; i++) {
         reg[i] = K;
         for (k = 0; k < K; k++) if (vol[i] >= thresh[k] && vol[i] < thresh[k + 1]) { reg[i] = k + 1; break; }
@@ -683,9 +715,11 @@ int sl_assign_regimes(sl_ctx *cx, int n, const double *vol, int nth, const doubl
     return SL_OK;
 }
 
-int sl_estimate_trans_mat(sl_ctx *cx, int n, const int32_t *regimes, int K, double alpha, int64_t cap_P, double *P)
+int sl_estimate_trans_mat(sl_ctx *cx, int64_t n, const int32_t *regimes, int K, double alpha, int64_t cap_P,
+                          double *P)
 {
-    int t, i, j;
+    int64_t t;
+    int i, j;
     if (K < 1) return sl_fail(cx, SL_EARG, "K muss >= 1 sein");
     if (pruef_matrix(cx, "sl_estimate_trans_mat", "P", K, K, cap_P, 1) != SL_OK) return cx->status;
     for (i = 0; i < K * K; i++) P[i] = 0.0;

@@ -20,7 +20,8 @@
  *
  *   simlev_host::NumVec, IntVec   Sicht auf einen Vektor (ptr, len, bei R und Python auch sexp;
  *                                 v[i], size(), begin(), end())
- *   simlev_host::NumMat           Sicht auf eine Matrix (spaltenweise; m(i, j), nrow())
+ *   simlev_host::NumMat           Sicht auf eine Matrix (spaltenweise; m(i, j), nrow() als
+ *                                 int64_t, ncol() als int; SIMLEV_MATRIX(nr, nc) ebenso)
  *   SIMLEV_NA                     R's NA_real_ (Python: simlev_na_real())
  *   SIMLEV_FAIL(fmt, ...)         Fehler mit Text (printf-Format, UTF-8); kehrt nicht
  *                                 zurueck. R: stop() mit genau diesem Text (sl::stop);

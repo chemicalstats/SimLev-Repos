@@ -67,8 +67,9 @@ int sl_kal_add_months(sl_ctx *cx, int64_t nd, const double *day, int64_t nk, con
 int sl_kal_seq_month(sl_ctx *cx, int64_t n, const double *day, int64_t k, int unit, double *out) SL_NOTHROW;
 /* Jahrestage ab dem ersten Tag (.anniv_ends): Ziele = erster Tag + 0, step, 2 step, ... Monate (auf das Monatsende
  * begrenzt) bis zum letzten Tag; je Ziel die letzte Zeile mit Tag <= Ziel, doppelte entfernt (Reihenfolge des
- * Auftretens). day aufsteigend, endlich; idx Platz für n, *m = Anzahl. n_zus (oder NULL): Zahl der Ziele, die auf eine
- * schon belegte Zeile fielen (Zeilen gröber als step; nur gezählt). */
+ * Auftretens). Tag mit floor (ein Tag mit Bruchteil zählt als sein ganzer Tag); abgerundet aufsteigend, endlich; idx
+ * Platz für n, *m = Anzahl. n_zus (oder NULL): Zahl der Ziele, die auf eine schon belegte Zeile fielen (Zeilen gröber
+ * als step; nur gezählt). */
 int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_t *idx, int64_t *m,
                       int64_t *n_zus) SL_NOTHROW;
 

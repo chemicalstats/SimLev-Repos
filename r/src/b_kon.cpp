@@ -342,10 +342,14 @@ static const int32_t *ivec(SEXP x, R_xlen_t n, const char *what)
 
 static double d1(SEXP x, const char *what) { return dvec(x, 1, what)[0]; }
 
-static int len_int(SEXP x)
+static int64_t len64(SEXP x) { return (int64_t) XLENGTH(x); }
+
+/* kleine Anzahl oder R-Ganzzahl aus einer 64-Bit-Größe als int: Bereich prüfen */
+static int int_n(int64_t v, const char *fn, const char *arg)
 {
-    if (XLENGTH(x) > 2147483647) Rf_errorcall(R_NilValue, "interner Fehler: Vektor zu lang");
-    return (int) XLENGTH(x);
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
 }
 
 /* Matrix (double): Zeilen und Spalten */
@@ -370,7 +374,7 @@ static SEXP named(int nn, const char **nm, SEXP *el)
     return out;
 }
 
-static SEXP rvec(int n, const double *v)
+static SEXP rvec(R_xlen_t n, const double *v)
 {
     SEXP x = PROTECT(Rf_allocVector(REALSXP, n));
     if (n) memcpy(REAL(x), v, (size_t) n * sizeof(double));
@@ -388,7 +392,7 @@ static SEXP rvec(int n, const double *v)
 
 /* prob: list(x, c1, c2, lev, sp, dr, pos, logp, opt = c(objective, loss, horizon), hw); x, c2 NULL erlaubt */
 typedef struct {
-    int m, nobs, opt[3]; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos; double lev, hw;
+    int64_t m, nobs; int opt[3]; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos; double lev, hw;
     int64_t nx, nc2, nsp, ndr, nlogp;   /* Längen der übergebenen Felder (NULL: 0) */
 } bc_args;
 
@@ -397,14 +401,14 @@ static void bc_args_get(SEXP prob, bc_args *a)
     SEXP x, c2, op;
     if (TYPEOF(prob) != VECSXP || XLENGTH(prob) != 10) Rf_errorcall(R_NilValue, "interner Fehler: prob muss eine Liste mit 10 Eintraegen sein");
     a->c1 = dvec(VECTOR_ELT(prob, 1), -1, "c1");
-    a->m = len_int(VECTOR_ELT(prob, 1));
+    a->m = len64(VECTOR_ELT(prob, 1));
     x = VECTOR_ELT(prob, 0); c2 = VECTOR_ELT(prob, 2);
     a->x = Rf_isNull(x) ? NULL : dvec(x, a->m, "x");
     a->c2 = Rf_isNull(c2) ? NULL : dvec(c2, a->m, "c2");
     a->lev = d1(VECTOR_ELT(prob, 3), "lev");
     a->sp = dvec(VECTOR_ELT(prob, 4), a->m, "sp");
     a->dr = dvec(VECTOR_ELT(prob, 5), a->m, "dr");
-    a->nobs = len_int(VECTOR_ELT(prob, 6));
+    a->nobs = len64(VECTOR_ELT(prob, 6));
     a->pos = ivec(VECTOR_ELT(prob, 6), -1, "pos");
     a->logp = dvec(VECTOR_ELT(prob, 7), a->nobs, "logp");
     op = VECTOR_ELT(prob, 8);
@@ -419,7 +423,7 @@ static void bc_args_get(SEXP prob, bc_args *a)
 #define BC_A(a) (a).m, (a).nx, (a).x, (a).c1, (a).nc2, (a).c2, (a).lev, (a).nsp, (a).sp, (a).ndr, (a).dr, (a).nobs, \
     (a).pos, (a).nlogp, (a).logp, (a).opt[0], (a).opt[1], (a).opt[2], (a).hw, 0
 
-static SEXP ivec_r(int n, const int32_t *v)
+static SEXP ivec_r(R_xlen_t n, const int32_t *v)
 {
     SEXP o = PROTECT(Rf_allocVector(INTSXP, n));
     if (n) memcpy(INTEGER(o), v, (size_t) n * sizeof(int));
@@ -432,7 +436,7 @@ SEXP C_sl_backcast_obj(SEXP prob, SEXP par, SEXP fit, SEXP grad)
     static const char *nm[] = {"value", "gradient"};
     sl_ctx cx;
     bc_args a;
-    int st, nf = len_int(fit), wg = lgl1(grad, "grad");
+    int st, nf = int_n(len64(fit), "sl_backcast_obj", "nfit"), wg = lgl1(grad, "grad");
     double f = 0.0, g[3] = {0.0, 0.0, 0.0};
     SEXP el[2], out;
     bc_args_get(prob, &a);
@@ -453,7 +457,8 @@ SEXP C_sl_backcast_err(SEXP prob, SEXP par)
     static const char *nm[] = {"value", "level", "ret"};
     sl_ctx cx;
     bc_args a;
-    int st, nr;
+    int st;
+    int64_t nr;
     double f = 0.0;
     SEXP el[3], out;
     bc_args_get(prob, &a);
@@ -501,7 +506,7 @@ SEXP C_sl_backcast_grid(SEXP prob, SEXP par0, SEXP which, SEXP grid, SEXP metric
     st = sl_backcast_grid(&cx, BC_A(a), XLENGTH(par0), dvec(par0, 3, "par0"), Rf_asInteger(which), ng, g, met,
                           REAL(el[0]), &ib, &vmin, (int64_t) (sizeof mb / sizeof mb[0]), mb, &rand);
     finish(&cx, st, 1);
-    el[1] = PROTECT(Rf_ScalarInteger((int) ib)); el[2] = PROTECT(Rf_ScalarReal(vmin));
+    el[1] = PROTECT(Rf_ScalarInteger(int_n(ib, "sl_backcast_grid", "best"))); el[2] = PROTECT(Rf_ScalarReal(vmin));
     el[3] = PROTECT(met ? ivec_r(6, mb) : R_NilValue); el[4] = PROTECT(Rf_ScalarLogical(rand));
     out = named(5, nm, el);
     UNPROTECT(5);
@@ -537,7 +542,7 @@ SEXP C_sl_backcast_fit(SEXP prob, SEXP par0, SEXP fit, SEXP lo, SEXP hi, SEXP sr
     static const char *nm[] = {"par", "value", "convergence", "rand"};
     sl_ctx cx;
     bc_args a;
-    int st, nf = len_int(fit), code = 0, rand = 0, wr = lgl1(srand, "rand");
+    int st, nf = int_n(len64(fit), "sl_backcast_fit", "nfit"), code = 0, rand = 0, wr = lgl1(srand, "rand");
     double v = 0.0, p[3] = {0.0, 0.0, 0.0};
     SEXP el[4], out;
     bc_args_get(prob, &a);
@@ -571,11 +576,12 @@ SEXP C_sl_backcast_diag(SEXP r, SEXP pos, SEXP logp, SEXP day)
 {
     static const char *nm[] = {"out", "rel", "flags"};
     sl_ctx cx;
-    int st, flags = 0, no = len_int(pos);
+    int st, flags = 0;
+    const int64_t no = len64(pos);
     SEXP el[3], out;
     el[0] = PROTECT(Rf_allocVector(REALSXP, 9)); el[1] = PROTECT(Rf_allocVector(REALSXP, no));
     ctx_init(&cx);
-    st = sl_backcast_diag(&cx, len_int(r), dvec(r, -1, "r"), no, ivec(pos, -1, "pos"), XLENGTH(logp),
+    st = sl_backcast_diag(&cx, len64(r), dvec(r, -1, "r"), no, ivec(pos, -1, "pos"), XLENGTH(logp),
                           dvec(logp, no, "logp"), XLENGTH(day), dvec(day, no, "day"), XLENGTH(el[0]), REAL(el[0]),
                           REAL(el[1]), &flags);
     finish(&cx, st, 2);
@@ -590,7 +596,8 @@ SEXP C_sl_backcast_prep(SEXP idx, SEXP day, SEXP ter, SEXP rate, SEXP lev, SEXP 
 {
     static const char *nm[] = {"x", "dd", "ter_cost", "fin", "sp_unit", "dr_unit"};
     sl_ctx cx;
-    int st, k, n = len_int(idx);
+    int st, k;
+    const int64_t n = len64(idx);
     SEXP el[6], out;
     for (k = 0; k < 6; k++) el[k] = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
@@ -609,7 +616,8 @@ SEXP C_sl_backcast_prep(SEXP idx, SEXP day, SEXP ter, SEXP rate, SEXP lev, SEXP 
 SEXP C_sl_backcast_mr(SEXP modell, SEXP x, SEXP c1, SEXP c2, SEXP lev, SEXP ab, SEXP sp, SEXP dr, SEXP par)
 {
     sl_ctx cx;
-    int st, n = len_int(sp);
+    int st;
+    const int64_t n = len64(sp);
     SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
     st = sl_backcast_mr(&cx, n, Rf_asInteger(modell), Rf_isNull(x) ? 0 : XLENGTH(x),
@@ -628,7 +636,8 @@ SEXP C_sl_backcast_lag(SEXP x, SEXP prod, SEXP lev)
 {
     static const char *nm[] = {"cors", "sd0", "lag", "code"};
     sl_ctx cx;
-    int st, n = len_int(x), lag = 0, code = 0, sd0[5];
+    int st, lag = 0, code = 0, sd0[5];
+    const int64_t n = len64(x);
     SEXP el[4], out;
     el[0] = PROTECT(Rf_allocVector(REALSXP, 5));
     ctx_init(&cx);
@@ -647,7 +656,8 @@ SEXP C_sl_backcast_window(SEXP prod, SEXP idx, SEXP day, SEXP start, SEXP end, S
 {
     static const char *nm[] = {"w0", "w1", "pos", "logp", "code"};
     sl_ctx cx;
-    int st, n = len_int(prod), code = 0;
+    int st, code = 0;
+    const int64_t n = len64(prod);
     int64_t w0 = 0, w1 = 0, no = 0;
     int32_t *pos = (int32_t *) R_alloc((size_t) n, sizeof(int32_t));
     double *lp = (double *) R_alloc((size_t) n, sizeof(double));
@@ -658,8 +668,9 @@ SEXP C_sl_backcast_window(SEXP prod, SEXP idx, SEXP day, SEXP start, SEXP end, S
                             (int64_t) Rf_asInteger(lo), (int64_t) Rf_asInteger(hi), &w0, &w1, n, pos, n, lp, &no,
                             &code);
     finish(&cx, st, 0);
-    el[0] = PROTECT(Rf_ScalarInteger((int) w0)); el[1] = PROTECT(Rf_ScalarInteger((int) w1));
-    el[2] = PROTECT(ivec_r((int) no, pos)); el[3] = PROTECT(rvec((int) no, lp)); el[4] = PROTECT(Rf_ScalarInteger(code));
+    el[0] = PROTECT(Rf_ScalarInteger(int_n(w0, "sl_backcast_window", "w0")));
+    el[1] = PROTECT(Rf_ScalarInteger(int_n(w1, "sl_backcast_window", "w1")));
+    el[2] = PROTECT(ivec_r(no, pos)); el[3] = PROTECT(rvec(no, lp)); el[4] = PROTECT(Rf_ScalarInteger(code));
     out = named(5, nm, el);
     UNPROTECT(5);
     return out;
@@ -670,7 +681,8 @@ SEXP C_sl_backcast_regpairs(SEXP prod, SEXP x, SEXP dd, SEXP pos, SEXP lo)
 {
     static const char *nm[] = {"y", "x", "dd"};
     sl_ctx cx;
-    int st, n = len_int(prod), no = len_int(pos);
+    int st;
+    const int64_t n = len64(prod), no = len64(pos);
     int64_t k = 0;
     double *y = (double *) R_alloc((size_t) (no + 1), sizeof(double)), *xx = (double *) R_alloc((size_t) (no + 1), sizeof(double));
     double *dz = (double *) R_alloc((size_t) (no + 1), sizeof(double));
@@ -679,7 +691,7 @@ SEXP C_sl_backcast_regpairs(SEXP prod, SEXP x, SEXP dd, SEXP pos, SEXP lo)
     st = sl_backcast_regpairs(&cx, n, dvec(prod, -1, "prod"), XLENGTH(x), dvec(x, n, "x"), XLENGTH(dd),
                               dvec(dd, n, "dd"), no, ivec(pos, -1, "pos"), (int64_t) Rf_asInteger(lo), y, xx, dz, &k);
     finish(&cx, st, 0);
-    el[0] = PROTECT(rvec((int) k, y)); el[1] = PROTECT(rvec((int) k, xx)); el[2] = PROTECT(rvec((int) k, dz));
+    el[0] = PROTECT(rvec(k, y)); el[1] = PROTECT(rvec(k, xx)); el[2] = PROTECT(rvec(k, dz));
     out = named(3, nm, el);
     UNPROTECT(3);
     return out;
@@ -690,7 +702,7 @@ SEXP C_sl_backcast_fitset(SEXP modell, SEXP lev, SEXP fit)
 {
     static const char *nm[] = {"fit", "codes"};
     sl_ctx cx;
-    int st, nf = len_int(fit), no = 0, nc = 0, codes[3];
+    int st, nf = int_n(len64(fit), "sl_backcast_fitset", "nfit"), no = 0, nc = 0, codes[3];
     int32_t o[3];
     SEXP el[2], out;
     if (nf > 3) Rf_errorcall(R_NilValue, "interner Fehler: hoechstens 3 Parameter");
@@ -709,14 +721,15 @@ SEXP C_sl_backcast_fitset(SEXP modell, SEXP lev, SEXP fit)
 SEXP C_sl_backcast_k0(SEXP prod, SEXP day, SEXP modus, SEXP sday)
 {
     sl_ctx cx;
-    int st, n = len_int(prod), code = 0;
+    int st, code = 0;
+    const int64_t n = len64(prod);
     int64_t k0 = 0, last = 0;
     int32_t r[3];
     ctx_init(&cx);
     st = sl_backcast_k0(&cx, n, dvec(prod, -1, "prod"), XLENGTH(day), dvec(day, n, "day"), Rf_asInteger(modus),
                         d1(sday, "splice"), &k0, &last, &code);
     finish(&cx, st, 0);
-    r[0] = (int32_t) k0; r[1] = (int32_t) last; r[2] = code;
+    r[0] = int_n(k0, "sl_backcast_k0", "k0"); r[1] = int_n(last, "sl_backcast_k0", "last_obs"); r[2] = code;
     return ivec_r(3, r);
 }
 
@@ -726,7 +739,8 @@ SEXP C_sl_backcast_resid(SEXP prod, SEXP rmod, SEXP lo, SEXP hi, SEXP k0, SEXP d
 {
     static const char *nm[] = {"pool_n", "back_n", "out"};
     sl_ctx cx;
-    int st, n = len_int(prod);
+    int st;
+    const int64_t n = len64(prod);
     int64_t np = 0, nb = 0;
     SEXP el[3], out;
     el[2] = PROTECT(Rf_allocVector(REALSXP, Rf_isNull(draws) ? 0 : n));
@@ -737,7 +751,8 @@ SEXP C_sl_backcast_resid(SEXP prod, SEXP rmod, SEXP lo, SEXP hi, SEXP k0, SEXP d
                            &np, &nb,
                            Rf_isNull(draws) ? NULL : REAL(el[2]));
     finish(&cx, st, 1);
-    el[0] = PROTECT(Rf_ScalarInteger((int) np)); el[1] = PROTECT(Rf_ScalarInteger((int) nb));
+    el[0] = PROTECT(Rf_ScalarInteger(int_n(np, "sl_backcast_resid", "pool_n")));
+    el[1] = PROTECT(Rf_ScalarInteger(int_n(nb, "sl_backcast_resid", "back_n")));
     out = named(3, nm, el);
     UNPROTECT(3);
     return out;
@@ -747,7 +762,8 @@ SEXP C_sl_backcast_chain(SEXP prod, SEXP idx, SEXP rmod, SEXP handel, SEXP resid
 {
     static const char *nm[] = {"value", "ret", "model", "source", "last_obs", "f0"};
     sl_ctx cx;
-    int st, m = len_int(prod), n = Rf_isNull(handel) ? m : len_int(handel), k;
+    int st, k;
+    const int64_t m = len64(prod), n = Rf_isNull(handel) ? m : len64(handel);
     int64_t last = 0, f0 = 0;
     const int *hd = Rf_isNull(handel) ? NULL : ivec(handel, n, "handel");
     SEXP el[6], out;
@@ -760,7 +776,8 @@ SEXP C_sl_backcast_chain(SEXP prod, SEXP idx, SEXP rmod, SEXP handel, SEXP resid
                            (int64_t) Rf_asInteger(k0), Rf_asInteger(fill), d1(rebase, "rebase"), REAL(el[0]), REAL(el[1]),
                            REAL(el[2]), INTEGER(el[3]), &last, &f0);
     finish(&cx, st, 4);
-    el[4] = PROTECT(Rf_ScalarInteger((int) last)); el[5] = PROTECT(Rf_ScalarInteger((int) f0));
+    el[4] = PROTECT(Rf_ScalarInteger(int_n(last, "sl_backcast_chain", "last_obs")));
+    el[5] = PROTECT(Rf_ScalarInteger(int_n(f0, "sl_backcast_chain", "f0")));
     out = named(6, nm, el);
     UNPROTECT(6);
     return out;

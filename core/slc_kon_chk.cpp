@@ -61,7 +61,9 @@ int sl_series_dates(sl_ctx *cx, int64_t n, const double *day, int regel, int64_t
     if ((regel & ~(SL_CHK_LUECKE_INFO | SL_CHK_LEER)) != 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: series_dates: Regel %d", regel);
     static const char *fn = "sl_series_dates";
-    if (cap_null(cx, fn, "row", cap_row, row) != SL_OK || cap_null(cx, fn, "type", cap_type, type) != SL_OK ||
+    /* Fundzeilen (bis n) stehen im 32-Bit-Feld row */
+    if (slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[0, 2147483647]") != SL_OK ||
+        cap_null(cx, fn, "row", cap_row, row) != SL_OK || cap_null(cx, fn, "type", cap_type, type) != SL_OK ||
         cap_null(cx, fn, "value", cap_value, value) != SL_OK || cap_null(cx, fn, "info", cap_info, info) != SL_OK)
         return cx->status;
     /* Platz der Funde am Ende prüfen (ihre Zahl steht erst nach dem Lauf fest) */
@@ -146,7 +148,9 @@ int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, int64_t n_handel, con
     if (regel != 0 && regel != SL_CHK_NICHT_ENDLICH)
         return sl_fail(cx, SL_EARG, "interner Fehler: series_scan: Regel %d", regel);
     static const char *fn = "sl_series_scan";
-    if (slc_pruef_len(cx, fn, "handel", n_handel, handel != NULL ? n : 0) != SL_OK ||
+    /* Zeilen (bis n) stehen in den 32-Bit-Feldern row, first, last und wo */
+    if (slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[0, 2147483647]") != SL_OK ||
+        slc_pruef_len(cx, fn, "handel", n_handel, handel != NULL ? n : 0) != SL_OK ||
         slc_pruef_cap(cx, fn, "summ", cap_summ, 7) != SL_OK || cap_null(cx, fn, "row", cap_row, row) != SL_OK ||
         cap_null(cx, fn, "type", cap_type, type) != SL_OK || cap_null(cx, fn, "value", cap_value, value) != SL_OK ||
         cap_null(cx, fn, "info", cap_info, info) != SL_OK || cap_null(cx, fn, "info2", cap_info2, info2) != SL_OK)

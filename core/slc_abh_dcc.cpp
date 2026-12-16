@@ -81,17 +81,18 @@ static int chol_small(const double *A, double *L, int k)
 }
 
 /* Kern ohne Prüfung; work: 3 k^2 + k double */
-static double dcc_run(int n, int k, const double *Z, double a, double b, const double *Qbar, int keep,
+static double dcc_run(int64_t n, int k, const double *Z, double a, double b, const double *Qbar, int keep,
                       double *Rt, int *okp, double *work)
 {
     const int np = k * (k - 1) / 2;
     double *Q = work, *R = Q + k * k, *L = R + k * k, *y = L + k * k;
     slc_sum nll = 0.0;
-    int ok = 1, t, i, j, m, p;
+    int ok = 1, i, j, m, p;
+    int64_t t;
     for (i = 0; i < k; ++i) for (j = 0; j < k; ++j) Q[i * k + j] = Qbar[i + (size_t) k * j];
     if (keep && Rt) {
         const double na = slc_na_real();
-        for (p = 0; p < n * np; p++) Rt[p] = na;
+        for (int64_t q = 0; q < n * np; q++) Rt[q] = na;
     }
     for (t = 0; t < n; ++t) {
         if (t > 0) {
@@ -124,16 +125,16 @@ static double dcc_run(int n, int k, const double *Z, double a, double b, const d
     return nll;
 }
 
-static int check_in(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar)
+static int check_in(sl_ctx *cx, int64_t n, int k, const double *Z, const double *Qbar)
 {
-    if (n < 1 || k < 1) return sl_fail(cx, SL_ESMALL, "dcc: leere Eingabe (n = %d, k = %d)", n, k);
-    if (!slc_all_finite((int64_t) n * k, Z)) return sl_fail(cx, SL_ENONFINITE, "dcc: Z enthält nicht endliche Werte");
+    if (n < 1 || k < 1) return sl_fail(cx, SL_ESMALL, "dcc: leere Eingabe (n = %lld, k = %d)", (long long) n, k);
+    if (!slc_all_finite(n * k, Z)) return sl_fail(cx, SL_ENONFINITE, "dcc: Z enthält nicht endliche Werte");
     if (!slc_all_finite((int64_t) k * k, Qbar)) return sl_fail(cx, SL_ENONFINITE, "dcc: Qbar enthält nicht endliche Werte");
     return SL_OK;
 }
 
 /* Längen von Z (n k) und Qbar (k k), Produkte ohne Überlauf */
-static int check_len(sl_ctx *cx, const char *fn, int n, int k, int64_t n_Z, int64_t n_Qbar)
+static int check_len(sl_ctx *cx, const char *fn, int64_t n, int k, int64_t n_Z, int64_t n_Qbar)
 {
     int64_t s;
     if (slc_pruef_prod(cx, fn, "Z", n, k, &s) != SL_OK || slc_pruef_len(cx, fn, "Z", n_Z, s) != SL_OK ||
@@ -142,7 +143,7 @@ static int check_len(sl_ctx *cx, const char *fn, int n, int k, int64_t n_Z, int6
     return SL_OK;
 }
 
-int sl_dcc_filter(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, double a, double b, int64_t n_Qbar,
+int sl_dcc_filter(sl_ctx *cx, int64_t n, int k, int64_t n_Z, const double *Z, double a, double b, int64_t n_Qbar,
                   const double *Qbar, int keep, double *nll, int64_t cap_Rt, double *Rt, int *ok)
 {
     double *w;
@@ -182,7 +183,7 @@ int sl_dcc_filter(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, double
 #else
 #define DCC_FG_INLINE static inline
 #endif
-DCC_FG_INLINE double dcc_fg_impl(int n, int k, const double *Z, double a, double b, const double *Qbar,
+DCC_FG_INLINE double dcc_fg_impl(int64_t n, int k, const double *Z, double a, double b, const double *Qbar,
                                  double *g, double *work)
 {
     double *Q = work, *R = Q + k * k, *L = R + k * k, *y = L + k * k, *Da = y + k, *Db = Da + k * k,
@@ -190,7 +191,8 @@ DCC_FG_INLINE double dcc_fg_impl(int n, int k, const double *Z, double a, double
     slc_sum qz = 0.0, lsum = 0.0;
     double lp = 1.0, ga = 0.0, gb = 0.0, nll;
     const double c0 = 1.0 - a - b;
-    int t, i, j, m;
+    int i, j, m;
+    int64_t t;
     for (i = 0; i < k; ++i) for (j = 0; j < k; ++j) {
         Q[i * k + j] = Qbar[i + (size_t) k * j];
         Da[i * k + j] = 0.0; Db[i * k + j] = 0.0;
@@ -258,7 +260,15 @@ bad:
     return INFINITY;
 }
 
-typedef struct { int n, k; const double *Z, *Qbar; double *work; sl_ctx *cx; double xc[2], gc[2]; int have; } dcc_data;
+typedef struct {
+    int64_t n;
+    int k;
+    const double *Z, *Qbar;
+    double *work;
+    sl_ctx *cx;
+    double xc[2], gc[2];
+    int have;
+} dcc_data;
 
 static void dcc_par(sl_ctx *cx, const double *th, double *a, double *b)
 {
@@ -345,7 +355,7 @@ static const double DCC_RASTER_B[] = {1e-6, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 0.8, 0
 static constexpr auto DCC_RASTER_A_BISHER = 0.01;   /* Raster bis 1.7.0: a ab 0.01, b ab 0.5 */
 static constexpr auto DCC_RASTER_B_BISHER = 0.5;
 
-static int dcc_fit_impl(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
+static int dcc_fit_impl(sl_ctx *cx, int64_t n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
                         int64_t n_parscale, const sl_opt_ctrl *ctrl, int raster, double *a, double *b, double *nll,
                         int *code, int64_t cap_theta, double *theta)
 {
@@ -414,14 +424,14 @@ static int dcc_fit_impl(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, 
     return SL_OK;
 }
 
-int sl_dcc_fit(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
+int sl_dcc_fit(sl_ctx *cx, int64_t n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
                int64_t n_parscale, const sl_opt_ctrl *ctrl, double *a, double *b, double *nll, int *code,
                int64_t cap_theta, double *theta)
 {
     return dcc_fit_impl(cx, n, k, n_Z, Z, n_Qbar, Qbar, n_parscale, ctrl, 0, a, b, nll, code, cap_theta, theta);
 }
 
-int sl_dcc_fit_raster(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
+int sl_dcc_fit_raster(sl_ctx *cx, int64_t n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
                       int64_t n_parscale, const sl_opt_ctrl *ctrl, double *a, double *b, double *nll, int *code,
                       int64_t cap_theta, double *theta)
 {

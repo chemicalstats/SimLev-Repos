@@ -335,7 +335,7 @@ static void *buf(bufs *B, PyObject *o, int writable, char kind, Py_ssize_t n, Py
 
 /* Daten der Zielfunktion: x (None: Regression), c1, c2 (None erlaubt), sp, dr, pos (int32, 1-basiert), logp */
 typedef struct {
-    int m, nobs; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos;
+    int64_t m, nobs; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos;
     Py_ssize_t nx, nc2, nsp, ndr, nlogp;   /* Längen der übergebenen Felder (None: 0) */
 } bc_in;
 
@@ -345,14 +345,14 @@ static int bc_get(bufs *Bp, PyObject *x, PyObject *c1, PyObject *c2, PyObject *s
 #define B (*Bp)
     Py_ssize_t m, no;
     a->c1 = (const double *) buf(Bp, c1, 0, 'd', -1, &m, "c1"); if (!a->c1) return -1;
-    a->m = (int) m;
+    a->m = (int64_t) m;
     a->nx = a->nc2 = 0;
     a->x = (x == Py_None) ? NULL : DL(x, m, &a->nx, "x"); if (x != Py_None && !a->x) return -1;
     a->c2 = (c2 == Py_None) ? NULL : DL(c2, m, &a->nc2, "c2"); if (c2 != Py_None && !a->c2) return -1;
     a->sp = DL(sp, m, &a->nsp, "sp"); if (!a->sp) return -1;
     a->dr = DL(dr, m, &a->ndr, "dr"); if (!a->dr) return -1;
     a->pos = (const int32_t *) buf(Bp, pos, 0, 'i', -1, &no, "pos"); if (!a->pos) return -1;
-    a->nobs = (int) no;
+    a->nobs = (int64_t) no;
     a->logp = DL(logp, no, &a->nlogp, "logp"); if (!a->logp) return -1;
     return 0;
 #undef B
@@ -566,7 +566,7 @@ static PyObject *slc_backcast_diag(PyObject *self, PyObject *args)
     out = DWL(oo, 9, &nout, "out"); FAIL_IF(!out);
     rel = DW(rl, no, "rel"); FAIL_IF(!rel);
     ctx_init(&cx);
-    st = sl_backcast_diag(&cx, (int) m, r, (int) no, pp, nlp, lp, nd, d, nout, out, rel, &flags);
+    st = sl_backcast_diag(&cx, (int64_t) m, r, (int64_t) no, pp, nlp, lp, nd, d, nout, out, rel, &flags);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLong(flags);

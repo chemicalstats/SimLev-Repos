@@ -21,21 +21,21 @@ M020	core/slc_gmo_garch.cpp	fit_gjr	143	#define GRID_NG 7	7	Modell	GRID_NG	ja	5	
 M021	core/slc_gmo_garch.cpp	fit_gjr	144	static const double grid_g[GRID_NG][3] = {{0.03, 0.06, 0.90}, {0.05, 0.10, 0.82}, {0.02, 0.04, 0.94},	{…}	Modell	grid_g	ja	6		offen
 M022	core/slc_gmo_garch.cpp	fit_gjr	149	#define GRID_NX 2	2	Modell	GRID_NX	ja	2		offen
 M023	core/slc_gmo_garch.cpp	fit_gjr	150	static const double grid_x[GRID_NX][3] = {{0.02, 1.60, 0.10}, {0.50, 0.20, 0.30}};	{…}	Modell	grid_x	ja	6		offen
-M024	core/slc_gmo_garch.cpp	sl_garch11_pack	222	if (!isfinite(par[0]) || !(om > 0.0) || !(al > 0.0) || !(be > 0.0) || (gjr && !(al + ga > 0.0)) || !(r > 0.0) ||	Persistenz al + ga/2 + be < 1 (r > 0)	Modell		nein			offen
+M024	core/slc_gmo_garch.cpp	sl_garch11_pack	223	if (!isfinite(par[0]) || !(om > 0.0) || !(al > 0.0) || !(be > 0.0) || (gjr && !(al + ga > 0.0)) || !(r > 0.0) ||	Persistenz al + ga/2 + be < 1 (r > 0)	Modell		nein			offen
 M025	core/slc_gmo_garch.cpp	garch_fg,nll_screen,sg_fgh	94	static constexpr auto GARCH_V_LOG_AB = 0x1p400;	0x1p400	Modell	GARCH_V_LOG_AB	ja	3		offen
 M026a	core/slc_gmo_garch.cpp	garch_fg,nll_screen,sg_fgh	96	static constexpr auto GARCH_P_MIN = 0x1p-600;	0x1p-600	Modell	GARCH_P_MIN	ja	3		offen
 M026b	core/slc_gmo_garch.cpp	garch_fg,nll_screen,sg_fgh	95	static constexpr auto GARCH_P_MAX = 0x1p600;	0x1p600	Modell	GARCH_P_MAX	ja	3		offen
 M027	core/slc_gmo_garch.cpp	garch_fg,nll_screen,sg_fgh	97	static constexpr auto GARCH_BLOCK_MASKE = 31;	31	Modell	GARCH_BLOCK_MASKE	ja	6		offen
-M028	core/slc_gmo_garch.cpp	fit_sgarch,nll_screen,sg_ls	377	#define SCR_MAX 6	6	Modell	SCR_MAX	ja	18		offen
+M028	core/slc_gmo_garch.cpp	fit_sgarch,nll_screen,sg_ls	379	#define SCR_MAX 6	6	Modell	SCR_MAX	ja	18		offen
 M029	core/slc_gmo_garch.cpp	sym_eig	98	static constexpr auto SYMEIG_SWEEP_MAX = 60;	60	Modell	SYMEIG_SWEEP_MAX	ja	1		offen
 M030	core/slc_gmo_garch.cpp	sym_eig	99	static constexpr auto SYMEIG_OFF_REL = 1e-30;	1e-30	Modell	SYMEIG_OFF_REL	ja	1		offen
 M031	core/slc_gmo_garch.cpp	tr_sub	100	static constexpr auto TR_HART_REL = 1e-12;	1e-12	Modell	TR_HART_REL	ja	1	Code-Kommentar	harter Fall
 M032	core/slc_gmo_garch.cpp	tr_sub	101	static constexpr auto TR_NEWTON_IT_MAX = 100;	100	Modell	TR_NEWTON_IT_MAX	ja	1	Code-Kommentar	Newton für 1/|d(lambda)| = 1/del, mit Einschluss [lo, hi]
 M033	core/slc_gmo_garch.cpp	tr_sub	102	static constexpr auto TR_RADIUS_REL = 1e-10;	1e-10	Modell	TR_RADIUS_REL	ja	1		offen
 M034	core/slc_gmo_garch.cpp	tr_sub	103	static constexpr auto TR_EINSCHLUSS_REL = 1e-15;	1e-15	Modell	TR_EINSCHLUSS_REL	ja	1		offen
-M035	core/slc_gmo_garch.cpp	sg_ls,sg_newton,sg_slack	598	#define SG_PMAX (1.0 - 0x1p-50)	(1.0 - 0x1p-50)	Modell	SG_PMAX	ja	6	Antwort des Nutzers (GARCH mit sehr hoher Persistenz)	Grenze der Persistenz alpha + beta bleibt (Antwort: deutlichere Warnung und Hilfe zur Folge für lange Pfade statt eines Deckels; ein Deckel wie 0,999 ändert laut Prüfung wenig)
-M036	core/slc_gmo_garch.cpp	sg_newton	599	#define SG_TOL1 1e-8	1e-8	Modell	SG_TOL1	ja	1	Code-Kommentar	Ende nach innerem Newton-Schritt mit pred <= SG_TOL1 |f| (gemessen: LL wie mit 1e-10 bis 3e-12 relativ)
-M037	core/slc_gmo_garch.cpp	sg_newton,sg_null	600	static const double sg_a[4][4] = {{0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}, {0, 0, -1, -1}};	{…}	Modell	sg_a	ja	5		offen
+M035	core/slc_gmo_garch.cpp	sg_ls,sg_newton,sg_slack	601	#define SG_PMAX (1.0 - 0x1p-50)	(1.0 - 0x1p-50)	Modell	SG_PMAX	ja	6	Antwort des Nutzers (GARCH mit sehr hoher Persistenz)	Grenze der Persistenz alpha + beta bleibt (Antwort: deutlichere Warnung und Hilfe zur Folge für lange Pfade statt eines Deckels; ein Deckel wie 0,999 ändert laut Prüfung wenig)
+M036	core/slc_gmo_garch.cpp	sg_newton	602	#define SG_TOL1 1e-8	1e-8	Modell	SG_TOL1	ja	1	Code-Kommentar	Ende nach innerem Newton-Schritt mit pred <= SG_TOL1 |f| (gemessen: LL wie mit 1e-10 bis 3e-12 relativ)
+M037	core/slc_gmo_garch.cpp	sg_newton,sg_null	603	static const double sg_a[4][4] = {{0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}, {0, 0, -1, -1}};	{…}	Modell	sg_a	ja	5		offen
 M038	core/slc_gmo_garch.cpp	sg_null	104	static constexpr auto SG_NULL_TOL1 = 1e-12;	1e-12	Modell	SG_NULL_TOL1	ja	1		offen
 M039	core/slc_gmo_garch.cpp	sg_null	105	static constexpr auto SG_NULL_TOL2 = 1e-8;	1e-8	Modell	SG_NULL_TOL2	ja	1		offen
 M040	core/slc_gmo_garch.cpp	sg_newton	106	static constexpr auto SG_DEL_START = 1.0;	1.0	Modell	SG_DEL_START	ja	1		offen
@@ -51,10 +51,10 @@ M046	core/slc_gmo_garch.cpp	sg_newton	115	static constexpr auto SG_RHO_ANNAHME =
 M047	core/slc_gmo_garch.cpp	sg_newton	116	static constexpr auto SG_DEL_MIN = 1e-14;	1e-14	Modell	SG_DEL_MIN	ja	1		offen
 M048	core/slc_gmo_garch.cpp	sg_ls	117	static constexpr auto SG_C_MIN = 1e-290;	1e-290	Modell	SG_C_MIN	ja	1	Code-Kommentar	keine subnormalen Zahlen
 M049	core/slc_gmo_garch.cpp	sg_ls	118	static constexpr auto SG_LS_DET_REL = 1e-12;	1e-12	Modell	SG_LS_DET_REL	ja	1		offen
-M050	core/slc_gmo_garch.cpp	fit_sgarch,sg_family	761	#define SG_NV 12	12	Modell	SG_NV	ja	11		offen
-M051	core/slc_gmo_garch.cpp	fit_sgarch	762	static const double sg_vt[SG_NV][2] = {{0.05, 0.90}, {0.10, 0.85}, {0.03, 0.95}, {0.30, 0.0}, {0.60, 0.0}, {0.90, 0.0},	{…}	Modell	sg_vt	ja	4		offen
-M052	core/slc_gmo_garch.cpp	fit_sgarch	764	#define SG_NB 8	8	Modell	SG_NB	ja	11		offen
-M053	core/slc_gmo_garch.cpp	fit_sgarch	765	static const double sg_beta[SG_NB] = {0.0, 0.4, 0.7, 0.85, 0.92, 0.97, 0.995, 0.9999};	{…}	Modell	sg_beta	ja	1		offen
+M050	core/slc_gmo_garch.cpp	fit_sgarch,sg_family	765	#define SG_NV 12	12	Modell	SG_NV	ja	11		offen
+M051	core/slc_gmo_garch.cpp	fit_sgarch	766	static const double sg_vt[SG_NV][2] = {{0.05, 0.90}, {0.10, 0.85}, {0.03, 0.95}, {0.30, 0.0}, {0.60, 0.0}, {0.90, 0.0},	{…}	Modell	sg_vt	ja	4		offen
+M052	core/slc_gmo_garch.cpp	fit_sgarch	768	#define SG_NB 8	8	Modell	SG_NB	ja	11		offen
+M053	core/slc_gmo_garch.cpp	fit_sgarch	769	static const double sg_beta[SG_NB] = {0.0, 0.4, 0.7, 0.85, 0.92, 0.97, 0.995, 0.9999};	{…}	Modell	sg_beta	ja	1		offen
 M054	core/slc_gmo_garch.cpp	fit_sgarch	119	static constexpr auto SG_MAXIT_STD = 200;	200	Modell	SG_MAXIT_STD	ja	1		offen
 M055	core/slc_gmo_garch.cpp	fit_sgarch	120	static constexpr auto SG_BESSER_REL = 1e-10;	1e-10	Modell	SG_BESSER_REL	ja	1		offen
 M056	core/slc_gmo_garch.cpp	fit_gjr	121	static constexpr auto GJR_MAXIT = 500;	500	Modell	GJR_MAXIT	ja	1		offen
@@ -82,7 +82,7 @@ M075	core/slc_gmo_gpd.cpp	sl_gpd_fit	61	static constexpr auto GPD_XS_MAX = 1.0;	
 M076	core/slc_gmo_gpd.cpp	sl_gpd_fit	62	static constexpr auto GPD_XS_MIN = -0.5;	-0.5	Modell	GPD_XS_MIN	ja	2		offen
 M077	core/slc_gmo_gpd.cpp	sl_gpd_fit	63	static constexpr auto GPD_SG_MIN = 1e-3;	1e-3	Modell	GPD_SG_MIN	ja	2		offen
 M078	core/slc_gmo_gpd.cpp	sl_gpd_fit	64	static constexpr auto GPD_XS_START = 0.1;	0.1	Modell	GPD_XS_START	ja	1		offen
-M079	core/slc_gmo_gpd.cpp	sl_gpd_fit	261	lo[0] = -INFINITY; lo[1] = GPD_XI_LO;	-INFINITY	Modell		nein			offen
+M079	core/slc_gmo_gpd.cpp	sl_gpd_fit	262	lo[0] = -INFINITY; lo[1] = GPD_XI_LO;	-INFINITY	Modell		nein			offen
 M080	core/slc_gmo_gpd.cpp	sl_gpd_fit	65	static constexpr auto GPD_MAXIT = 500;	500	Modell	GPD_MAXIT	ja	1		offen
 M081	core/slc_gmo_gpd.cpp	sl_gpd_fit	66	static constexpr auto GPD_RELTOL = 1e-12;	1e-12	Modell	GPD_RELTOL	ja	1		offen
 M082	core/slc_gmo_gpd.cpp	sl_gpd_fit	67	static constexpr auto GPD_XI_RAND = 1e-6;	1e-6	Modell	GPD_XI_RAND	ja	2		offen
@@ -111,10 +111,10 @@ M106	core/slc_gmo_msgarch.cpp	ms_fit_b	105	static constexpr auto MS_MAXIT = 500;
 M107	core/slc_gmo_msgarch.cpp	ms_fit_b	106	static constexpr auto MS_RELTOL = 1e-10;	1e-10	Modell	MS_RELTOL	ja	1		offen
 M108a	core/slc_gmo_msgarch.cpp	fix_P	107	static constexpr auto MS_FIXP_DIAG = 0.9;	0.9	Modell	MS_FIXP_DIAG	ja	1		offen
 M108b	core/slc_gmo_msgarch.cpp	fix_P	108	static constexpr auto MS_FIXP_REST = 0.1;	0.1	Modell	MS_FIXP_REST	ja	1		offen
-M109	core/slc_gmo_msgarch.cpp	best_start	1265	#define MS_NG_S 3	3	Modell	MS_NG_S	ja	2		offen
-M110	core/slc_gmo_msgarch.cpp	best_start	1266	#define MS_NG_G 5	5	Modell	MS_NG_G	ja	2		offen
-M111	core/slc_gmo_msgarch.cpp	best_start	1272	static const double gs[MS_NG_S][3] = {{0.05, 0.0, 0.90}, {0.10, 0.0, 0.85}, {0.03, 0.0, 0.95}};	{…}	Modell	gs	ja	1		offen
-M112	core/slc_gmo_msgarch.cpp	best_start	1273	static const double gg[MS_NG_G][3] = {{0.03, 0.06, 0.90}, {0.05, 0.10, 0.82}, {0.02, 0.04, 0.94},	{…}	Modell	gg	ja	1		offen
+M109	core/slc_gmo_msgarch.cpp	best_start	1278	#define MS_NG_S 3	3	Modell	MS_NG_S	ja	2		offen
+M110	core/slc_gmo_msgarch.cpp	best_start	1279	#define MS_NG_G 5	5	Modell	MS_NG_G	ja	2		offen
+M111	core/slc_gmo_msgarch.cpp	best_start	1285	static const double gs[MS_NG_S][3] = {{0.05, 0.0, 0.90}, {0.10, 0.0, 0.85}, {0.03, 0.0, 0.95}};	{…}	Modell	gs	ja	1		offen
+M112	core/slc_gmo_msgarch.cpp	best_start	1286	static const double gg[MS_NG_G][3] = {{0.03, 0.06, 0.90}, {0.05, 0.10, 0.82}, {0.02, 0.04, 0.94},	{…}	Modell	gg	ja	1		offen
 M113a	core/slc_gmo_msgarch.cpp	best_start	109	static constexpr auto MS_P99_DIAG = 0.99;	0.99	Modell	MS_P99_DIAG	ja	1		offen
 M113b	core/slc_gmo_msgarch.cpp	best_start	110	static constexpr auto MS_P99_REST = 0.01;	0.01	Modell	MS_P99_REST	ja	1		offen
 M114	core/slc_gfe_msgarch.cpp	sl_roll_mean	11	static constexpr auto ROLLMEAN_NEUAUFBAU = 4096;	4096	Modell	ROLLMEAN_NEUAUFBAU	ja	1		offen
@@ -135,8 +135,8 @@ M127b	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	124	static constexpr auto 
 M127c	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	125	static constexpr auto MS_ZWILLING_BLEIBEN = 0.9;	0.9	Modell	MS_ZWILLING_BLEIBEN	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
 M127d	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	126	static constexpr auto MS_ZWILLING_WECHSEL = 0.1;	0.1	Modell	MS_ZWILLING_WECHSEL	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
 M128	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	127	static constexpr auto MS_BESSER_REL = 1e-10;	1e-10	Modell	MS_BESSER_REL	ja	1		offen
-M129	core/slc_models.h		326	#define SL_MSGARCH_MAXSTART 20	20	Modell	SL_MSGARCH_MAXSTART	ja	0	Code-Kommentar	bis 1.0.0 12
-E001	core/slk_sim_engine.h	rest_floor,sell_count	919	static constexpr double REST_REL = 1e-12;	1e-12	Engine	REST_REL	ja	2		offen
+M129	core/slc_models.h		329	#define SL_MSGARCH_MAXSTART 20	20	Modell	SL_MSGARCH_MAXSTART	ja	0	Code-Kommentar	bis 1.0.0 12
+E001	core/slk_sim_engine.h	rest_floor,sell_count	926	static constexpr double REST_REL = 1e-12;	1e-12	Engine	REST_REL	ja	2		offen
 E003	core/slk_sim_engine.h	sig_true	83	static constexpr auto ENG_SIGNAL_WAHR = 1.0;	1.0	Engine	ENG_SIGNAL_WAHR	ja	1		offen
 E005	core/slk_sim_engine.h	sell_count	84	static constexpr auto ENG_STUECK_MIN = 1;	1	Engine	ENG_STUECK_MIN	ja	2		offen
 E006	core/slk_sim_engine.h	pay_group,sell_count_net	85	static constexpr auto ENG_STUECK_TOL = 1e-9;	1e-9	Engine	ENG_STUECK_TOL	ja	2		offen
@@ -155,13 +155,13 @@ E030	core/slk_sim_engine.h	harvest_count	97	static constexpr auto ENG_HV_IT_MAX 
 E031	core/slk_sim_engine.h	harvest_count	98	static constexpr auto ENG_HV_TOL_REL = 1e-10;	1e-10	Engine	ENG_HV_TOL_REL	ja	1		offen
 E033	core/slk_sim_engine.h	day_custody	99	static constexpr auto ENG_DEPOT_REST_TOL = 1e-6;	1e-6	Engine	ENG_DEPOT_REST_TOL	ja	2		offen
 E035	core/slk_sim_prepare.h	dates_flags,day_info,fl_day	55	static constexpr auto PREP_TAG_MAX = 1e9;	1e9	Engine	PREP_TAG_MAX	ja	4		offen
-R001	core/slk_sim_engine.h	perform_buy	1445	double tc = fractions ? q0 : std::floor(q0);	std::floor	Rundung		nein			offen
-R002	core/slk_sim_engine.h	perform_buy	1452	tc = fractions ? q1 : std::floor(q1);	std::floor	Rundung		nein			offen
-R003	core/slk_sim_engine.h	sell_count	1809	double tl = std::floor(sell), tu = std::ceil(sell);	std::floor	Rundung		nein		Code-Kommentar	ganze Stuecke: die naehere ganze Zahl (wie bis 1.6.5, jetzt um die genaue Loesung)
-R004	core/slk_sim_engine.h	sell_count	1809	double tl = std::floor(sell), tu = std::ceil(sell);	std::ceil	Rundung		nein		Code-Kommentar	ganze Stuecke: die naehere ganze Zahl (wie bis 1.6.5, jetzt um die genaue Loesung)
-R005	core/slk_sim_engine.h	sell_count_net	1841	cnt = simlev_min2(st[a].count, std::ceil(cnt - ENG_STUECK_TOL));	std::ceil	Rundung		nein			offen
-R006	core/slk_sim_engine.h	day_split	2541	const double frac = cnt - std::floor(cnt + ENG_SPLIT_TOL);	std::floor	Rundung		nein			offen
-R007	core/slk_sim_engine.h	harvest_count	3011	if (!fractions) n_ = std::floor(n_);	std::floor	Rundung		nein			offen
+R001	core/slk_sim_engine.h	perform_buy	1452	double tc = fractions ? q0 : std::floor(q0);	std::floor	Rundung		nein			offen
+R002	core/slk_sim_engine.h	perform_buy	1459	tc = fractions ? q1 : std::floor(q1);	std::floor	Rundung		nein			offen
+R003	core/slk_sim_engine.h	sell_count	1816	double tl = std::floor(sell), tu = std::ceil(sell);	std::floor	Rundung		nein		Code-Kommentar	ganze Stuecke: die naehere ganze Zahl (wie bis 1.6.5, jetzt um die genaue Loesung)
+R004	core/slk_sim_engine.h	sell_count	1816	double tl = std::floor(sell), tu = std::ceil(sell);	std::ceil	Rundung		nein		Code-Kommentar	ganze Stuecke: die naehere ganze Zahl (wie bis 1.6.5, jetzt um die genaue Loesung)
+R005	core/slk_sim_engine.h	sell_count_net	1848	cnt = simlev_min2(st[a].count, std::ceil(cnt - ENG_STUECK_TOL));	std::ceil	Rundung		nein			offen
+R006	core/slk_sim_engine.h	day_split	2548	const double frac = cnt - std::floor(cnt + ENG_SPLIT_TOL);	std::floor	Rundung		nein			offen
+R007	core/slk_sim_engine.h	harvest_count	3018	if (!fractions) n_ = std::floor(n_);	std::floor	Rundung		nein			offen
 X001	core/slk_sim_engine.h	setup	82	static constexpr auto ENG_JAHR_MAX = 1000000;	1000000	Engine	ENG_JAHR_MAX	ja	2	Code-Kommentar	seit 1.6.4 (stopp_year + 1 lief ueber)
 X002	core/slk_sim_evaluate.h	xirr	65	static constexpr auto XIRR_GITTER_N = 80;	80	Kern	XIRR_GITTER_N	ja	2		offen
 X003	core/slk_gka_handel.h	tage_pruefen	30	static constexpr auto IND_TAG_MAX = 1e8;	1e8	Kern	IND_TAG_MAX	ja	1		offen
@@ -437,7 +437,7 @@ X273	core/slk_sim_engine.h	reb_fixpoint	100	static constexpr auto ENG_REB_IT_MAX
 X274	core/slk_sim_engine.h	pay_group	101	static constexpr auto ENG_ZAHL_IT_MAX = 100;	100	Engine	ENG_ZAHL_IT_MAX	ja	1	eigene Festlegung	Schutzgrenze der gemeinsamen Planung mehrerer Zwangsverkäufe am selben Tag (Fixpunkt der Steueranteile, Kontraktion wie beim Rebalancing); danach gilt der letzte Plan, ein ungedeckter Rest geht an die übrigen Assets
 X275	core/slk_ind_mom.h	ind_rsi_laguerre	61	static constexpr auto IND_RSI_RAUSCH_REL = 1e-13;	1e-13	Kern	IND_RSI_RAUSCH_REL	ja	3	eigene Festlegung (Rauschschwelle, Code-Kommentar)	Laguerre-RSI: Stufenabstand relativ höchstens 1e-13 gilt als 0 (Rundungsrauschen im flachen Abschnitt; Vorwert statt Sprung zwischen 0 und 100); Antwort zu KON-5
 X276	core/slc_ind_sig.cpp	vgl_	19	static constexpr auto SIG_GLEICH_REL = 1e-12;	1e-12	Kern	SIG_GLEICH_REL	ja	1	Antwort des Nutzers zu KON-2 (Toleranz, Gleichstand = halten)	Signale: Operanden relativ höchstens 1e-12 auseinander gelten als gleich (Gleichstand ohne Kauf und Verkauf); rein relativ, damit Kurse mal 2^k dieselben Signale geben
-X277	core/slk_ueb_research.h	sharpe_prop	830	static constexpr auto SHARPE_PROP_REL = 1e-12;	1e-12	Kern	SHARPE_PROP_REL	ja	1	Antwort des Nutzers zu E-SHARPE (proportionale Reihen wie identische, p = 1)	sharpe_test: Renditen gelten als proportional (y = c x, c = sd(y)/sd(x) > 0), wenn jeder Wert relativ höchstens 1e-12 von c x abweicht; rein relativ wie SIG_GLEICH_REL, weit über der Rundung von c x (einige eps)
+X277	core/slk_ueb_research.h	sharpe_prop	832	static constexpr auto SHARPE_PROP_REL = 1e-12;	1e-12	Kern	SHARPE_PROP_REL	ja	1	Antwort des Nutzers zu E-SHARPE (proportionale Reihen wie identische, p = 1)	sharpe_test: Renditen gelten als proportional (y = c x, c = sd(y)/sd(x) > 0), wenn jeder Wert relativ höchstens 1e-12 von c x abweicht; rein relativ wie SIG_GLEICH_REL, weit über der Rundung von c x (einige eps)
 X278	core/slk_pla_research.h	goal_grid	64	#define GOAL_ZEILEN_MIN 100	100	Kern	GOAL_ZEILEN_MIN	ja	1		offen
 X279	core/slk_ent_withdrawal.h	wd_simulate	114	static constexpr auto WD_REST_REL = 1e-12;	1e-12	Kern	WD_REST_REL	ja	1		offen
 X280	core/slc_abh_cop.cpp	sl_cop_fit	95	static constexpr auto COP_TAWN_PSI_MIN = 0.05;	0.05	Kern	COP_TAWN_PSI_MIN	ja	3	Antwort des Nutzers (Tawn-Untergrenze)	Untergrenze von psi gegen unechte Randtreffer; seit 1.7.0 auch Randhinweis

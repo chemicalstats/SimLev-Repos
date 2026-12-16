@@ -83,7 +83,7 @@ static inline int64_t reg_prod_(const char* fn, const char* feld, int64_t a, int
 // B: Emissionsdichten (T x K, je Zeile skaliert), A: Uebergangsmatrix (lda Zeilen), p0: Start. Ergebnisse auf
 // Zeigern (al, be, ga T x K, xi K x K, cs T); seit 1.5.0 auch vom HMM-EM (hmm_em) genutzt. Seit 1.6.3 rechnet
 // slc_hmm_fb (slc_gmo_msgarch.cpp, auch fuer den HMM-Start von MS-GARCH; gleiche Rechenfolge).
-static void hmm_fb_raw(int T, int K, const double* B, const double* A, int lda, const double* p0, double* al,
+static void hmm_fb_raw(int64_t T, int K, const double* B, const double* A, int64_t lda, const double* p0, double* al,
                        double* be, double* ga, double* xi, double* cs) {
   std::vector<double> tmp(K);
   slc_hmm_fb(T, K, B, A, lda, p0, al, be, ga, xi, cs, tmp.data());
@@ -116,8 +116,8 @@ static inline double hmm_keepnan(double x, double y) { return std::isnan(x) ? x 
 // Seit 1.7.0 *abbruch = 1, wenn die Schleife an der Schranke endete (sonst 0; darf nullptr sein).
 // Laengen (geprueft vor jeder Arbeit): n_X = Tn d, n_mu = k d, n_S = d d k, n_A = k k, n_p0 = k, n_ridge = d d,
 // cap_filt, cap_smooth, cap_lB mindestens Tn k (falsch: interner Fehler).
-static int hmm_em(int Tn, int d, int k, int64_t n_X, const double* X, int64_t n_mu, double* mu, int64_t n_S, double* S,
-                  int64_t n_A, double* A, int64_t n_p0, double* p0, int n_iter, double tol, int64_t n_ridge,
+static int hmm_em(int64_t Tn, int d, int k, int64_t n_X, const double* X, int64_t n_mu, double* mu, int64_t n_S,
+                  double* S, int64_t n_A, double* A, int64_t n_p0, double* p0, int n_iter, double tol, int64_t n_ridge,
                   const double* ridge, double* ll_out, int64_t cap_filt, double* filt, int64_t cap_smooth,
                   double* smooth, int64_t cap_lB, double* lB, int* iter, int* abbruch = nullptr) {
   {
@@ -236,7 +236,7 @@ static bool hmm_init(int64_t T, int64_t d, int64_t k, const double* X, const dou
     for (int64_t q = 0; q < T * d; ++q) sq[(std::size_t) q] = X[q] * X[q];
     if (T > 0) slc_r_rowsums(T, d, sq.data(), 0, 0, x2.data());
     for (int64_t i = 0; i < T; ++i) vol[(std::size_t) i] = SIMLEV_NA;
-    if (win >= 1 && win <= T) sl_roll_mean((int) T, x2.data(), (int) win, SIMLEV_NA, vol.data());
+    if (win >= 1 && win <= T) sl_roll_mean(T, x2.data(), (int) win, SIMLEV_NA, vol.data());
     bool any = false;
     for (int64_t i = 0; i < T; ++i) { vol[(std::size_t) i] = std::sqrt(vol[(std::size_t) i]); if (!std::isnan(vol[(std::size_t) i])) any = true; }
     if (!any || k < 2) { *code = 1; return true; }
@@ -305,11 +305,11 @@ static void hmm_eins(int64_t T, int64_t d, const double* X, const double* ridge,
   *ll = SIMLEV_NA; *bic = SIMLEV_NA;
   slc_r_colsums(T, d, X, 0, 1, mu.data());
   for (std::size_t c = 0; c < D; ++c) for (std::size_t t = 0; t < TT; ++t) Xc[t + TT * c] = X[t + TT * c] - mu[c];
-  slc_crossprod((int) T, (int) d, (int) d, Xc.data(), Xc.data(), C.data());
+  slc_crossprod(T, d, d, Xc.data(), Xc.data(), C.data());
   for (std::size_t q = 0; q < D * D; ++q) C[q] = C[q] / (double) T + ridge[q];
-  if (sl_chol(&cx, (int) d, (int64_t) C.size(), C.data(), (int64_t) L.size(), L.data()) != SL_OK) return;
+  if (sl_chol(&cx, d, (int64_t) C.size(), C.data(), (int64_t) L.size(), L.data()) != SL_OK) return;
   for (std::size_t t = 0; t < TT; ++t) for (std::size_t c = 0; c < D; ++c) Bt[c + D * t] = Xc[t + TT * c];
-  if (sl_trisolve(&cx, (int) d, (int) T, (int64_t) L.size(), L.data(), 1, 1, (int64_t) Bt.size(), Bt.data()) != SL_OK)
+  if (sl_trisolve(&cx, d, T, (int64_t) L.size(), L.data(), 1, 1, (int64_t) Bt.size(), Bt.data()) != SL_OK)
     return;
   for (std::size_t t = 0; t < TT; ++t)
     for (std::size_t c = 0; c < D; ++c) { const double z = Bt[c + D * t]; Z2[t + TT * c] = z * z; }
@@ -379,8 +379,8 @@ static bool hmm_order(int64_t T, int64_t d, int64_t k, const double* mu, const d
 // regime_states (op 43): pos = Zahl der ref + lag <= day (findInterval, sl_kal_asof); art 0: M[pos, spalte], art 1:
 // erstes Maximum der Zeile pos von M (max.col, ties "first"; NA bei NaN in der Zeile); NA vor dem ersten Periodenende
 // und bei fehlendem Tag. out nd + 1 (letztes: 1, wenn ein pos > 0 vorkam; sonst ist das Ergebnis in R logisch NA).
-static bool regime_pick(int64_t T, int64_t m, int64_t nd, const double* M, const double* ref, const double* day, int art,
-                        int64_t spalte, double lag, double* out) {
+static bool regime_pick(int64_t T, int64_t m, int64_t nd, const double* M, const double* ref, const double* day,
+                        int art, int64_t spalte, double lag, double* out) {
   if (T < 0 || m < 1 || nd < 0 || (art == 0 && (spalte < 1 || spalte > m)) || art < 0 || art > 1) return false;
   std::vector<double> t((std::size_t) T);
   std::vector<int64_t> pos((std::size_t) (nd > 0 ? nd : 1));
@@ -456,7 +456,8 @@ static inline bool rv_op_47(int64_t nx, const double* x, int64_t np, const doubl
   const char* fn = "rv_op_47";
   rv_len_(fn, "par", np, 5);
   const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), d = rv_i64_(fn, par, 1, 1, RV_N_MAX);
-  const int64_t k = rv_i64_(fn, par, 2, 1, RV_N_MAX), win = rv_i64_(fn, par, 3, -RV_N_MAX, RV_N_MAX);
+  // win geht als int an sl_roll_mean (Fensterlaenge): obere Grenze 2^31 - 1
+  const int64_t k = rv_i64_(fn, par, 2, 1, RV_N_MAX), win = rv_i64_(fn, par, 3, -RV_N_MAX, INT_MAX);
   const int art = rv_int_(fn, par, 4, 0, 1);
   rv_len_(fn, "x", nx, rv_n(T) * d + (art == 0 ? T : 0) + rv_n(d) * d);
   rv_len_(fn, "out", nout, rv_n(k) * d + rv_n(d) * d * k + rv_n(k) * k + 1);

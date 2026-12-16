@@ -14,7 +14,8 @@
 extern "C" SEXP C_hmm_em_core(SEXP s_X, SEXP s_k, SEXP s_mu, SEXP s_S, SEXP s_A, SEXP s_n, SEXP s_tol, SEXP s_ridge) {
   return sl::call([&]() -> SEXP {
     sl::NumMat X = sl::num_mat(s_X);
-    const int Tn = X.nrow(), d = X.ncol(), k = sl::as_int(s_k);
+    const int64_t Tn = X.nrow();
+    const int d = X.ncol(), k = sl::as_int(s_k);
     sl::NumVec mu0 = sl::num_vec(s_mu), S0 = sl::num_vec(s_S), A0 = sl::num_vec(s_A), ridge = sl::num_vec(s_ridge);
     if (k < 1 || Tn < 1 || d < 1 || mu0.size() != (R_xlen_t) k * d || S0.size() != (R_xlen_t) d * d * k ||
         A0.size() != (R_xlen_t) k * k || ridge.size() != (R_xlen_t) d * d)

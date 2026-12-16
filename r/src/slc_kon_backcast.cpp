@@ -82,7 +82,8 @@ static constexpr auto BC_R2_HINWEIS = 0.9;
 #define BC_FLOOR (-0.999999)
 
 typedef struct {
-    int m, nobs, objective, loss, horizon, nfit, fit[3], want_lvl, want_ret;
+    int64_t m, nobs;
+    int objective, loss, horizon, nfit, fit[3], want_lvl, want_ret;
     const double *x, *c1, *c2, *sp, *dr, *logp;
     const int32_t *pos;
     double lev, hw, par[3], cA, cB;   /* cA, cB: Einheiten des hybriden Ziels (1 ohne Normierung) */
@@ -110,7 +111,7 @@ static double bc_paar(sl_ctx *cx, double b, double a)
 
 /* Modellrendite einer Zeile (eine Formel für Zielfunktion und sl_backcast_mr) */
 static inline double bc_r(const double *x, const double *c1, const double *c2, double lev, const double *sp,
-                          const double *dr, const double *par, int t)
+                          const double *dr, const double *par, int64_t t)
 {
     double r;
     if (x) r = ((par[2] * lev) * x[t] + c1[t]) - (c2 ? c2[t] : 0.0);
@@ -146,10 +147,10 @@ static double bc_rmax(int64_t n, const double *v)
 }
 
 /* Verlust über e[0..L) (nur endliche Werte); q (L Werte, darf NULL sein): dF/de_j */
-static double bc_loss(int loss, int L, const double *e, double *q, double *a)
+static double bc_loss(int loss, int64_t L, const double *e, double *q, double *a)
 {
     slc_acc s;
-    int i, n = 0;
+    int64_t i, n = 0;
     double v;
     for (i = 0; i < L; i++) if (isfinite(e[i])) n++;
     if (q) for (i = 0; i < L; i++) q[i] = 0.0;
@@ -173,7 +174,7 @@ static double bc_loss(int loss, int L, const double *e, double *q, double *a)
         }
         return slc_acc_val(&s) / n;
     case 4: {
-        int j = 0, lo, hi;
+        int64_t j = 0, lo, hi;
         double mlo, mhi;
         for (i = 0; i < L; i++) if (isfinite(e[i])) a[j++] = fabs(e[i]);
         qsort(a, (size_t) n, sizeof(double), cmp_double);
@@ -191,7 +192,7 @@ static double bc_loss(int loss, int L, const double *e, double *q, double *a)
         return v;
     }
     default: {
-        int im = -1;
+        int64_t im = -1;
         v = -1.0;
         for (i = 0; i < L; i++) if (isfinite(e[i]) && fabs(e[i]) > v) { v = fabs(e[i]); im = i; }
         if (q && im >= 0) q[im] = (double) ((e[im] > 0.0) - (e[im] < 0.0));
@@ -204,10 +205,13 @@ static double bc_loss(int loss, int L, const double *e, double *q, double *a)
  * e[no..no + nr) mit nr = max(no - h, 0); gerechnet, wenn das Ziel sie braucht oder want_lvl/want_ret gesetzt ist. */
 static double bc_fg(bc_prob *p, const double *th, double *g)
 {
-    const int m = p->m, no = p->nobs, h = p->horizon, nf = p->nfit, nr = no > h ? no - h : 0;
+    const int64_t m = p->m, no = p->nobs;
+    const int h = p->horizon, nf = p->nfit;
+    const int64_t nr = no > h ? no - h : 0;
     double par[3], *rr = p->rr, *w = p->w, *D = p->D, *e = p->e, *q = p->q, val;
     slc_acc ls;
-    int t, j, k, o;
+    int64_t t, j, o;
+    int k;
     memcpy(par, p->par, sizeof par);
     for (k = 0; k < nf; k++) par[p->fit[k]] = th[k];
     for (t = 0; t < m; t++) {
@@ -239,7 +243,7 @@ static double bc_fg(bc_prob *p, const double *th, double *g)
     if (p->objective != 1 || p->want_ret)
         for (j = 0; j < nr; j++) e[no + j] = (p->a[j + h] - p->a[j]) - (p->logp[j + h] - p->logp[j]);
     if (p->objective != 3) {
-        const int n = p->objective == 1 ? no : nr;
+        const int64_t n = p->objective == 1 ? no : nr;
         double *qq = g ? q : NULL;
         val = bc_loss(p->loss, n, p->objective == 1 ? e : e + no, qq, p->a + no);
         if (g) {
@@ -290,9 +294,11 @@ static double bc_fg(bc_prob *p, const double *th, double *g)
  * nicht endliche Einheiten bleiben 1. Arbeitsfeld p->a (nobs Werte). */
 static void bc_einheiten(bc_prob *p)
 {
-    const int no = p->nobs, h = p->horizon, nr = no > h ? no - h : 0;
+    const int64_t no = p->nobs;
+    const int h = p->horizon;
+    const int64_t nr = no > h ? no - h : 0;
     slc_acc u, s;
-    int t, o, j;
+    int64_t t, o, j;
     double v;
     slc_acc_init(&u, 0.0);
     for (t = 0, o = 0; t < p->m && o < no; t++) {
@@ -311,12 +317,13 @@ static void bc_einheiten(bc_prob *p)
     }
 }
 
-static int bc_setup(sl_ctx *cx, bc_prob *p, int m, const double *x, const double *c1, const double *c2, double lev,
-                    const double *sp, const double *dr, int nobs, const int32_t *pos, const double *logp,
+static int bc_setup(sl_ctx *cx, bc_prob *p, int64_t m, const double *x, const double *c1, const double *c2, double lev,
+                    const double *sp, const double *dr, int64_t nobs, const int32_t *pos, const double *logp,
                     int objective, int loss, int horizon, double hw, int hnorm, const double *par, int nfit,
                     const int32_t *fit)
 {
-    int j, k;
+    int64_t j;
+    int k;
     if (m < 1 || nobs < 1 || c1 == NULL || sp == NULL || dr == NULL || pos == NULL || logp == NULL || par == NULL)
         return sl_fail(cx, SL_EARG, "backcast: leere Eingabe");
     if (objective < 1 || objective > 3 || loss < 1 || loss > 5)
@@ -326,7 +333,8 @@ static int bc_setup(sl_ctx *cx, bc_prob *p, int m, const double *x, const double
     if (nfit < 0 || nfit > 3 || (nfit > 0 && fit == NULL)) return sl_fail(cx, SL_EARG, "backcast: 0 bis 3 Parameter");
     for (j = 0; j < nobs; j++)
         if (pos[j] < 1 || pos[j] > m || (j > 0 && pos[j] <= pos[j - 1]))
-            return sl_fail(cx, SL_EARG, "backcast: Beobachtungspositionen müssen aufsteigend in 1..%d liegen", m);
+            return sl_fail(cx, SL_EARG, "backcast: Beobachtungspositionen müssen aufsteigend in 1..%lld liegen",
+                           (long long) m);
     for (k = 0; k < nfit; k++) {
         if (fit[k] < 1 || fit[k] > 3) return sl_fail(cx, SL_EARG, "backcast: Parameterindex %d ungültig (1 drag, 2 spread, 3 beta)", fit[k]);
         if (fit[k] == 3 && x == NULL) return sl_fail(cx, SL_EARG, "backcast: beta nur im Strukturmodell");
@@ -351,8 +359,8 @@ static int bc_setup(sl_ctx *cx, bc_prob *p, int m, const double *x, const double
 
 /* Längen des Problems am Eingang der Schätzung (c1 trägt m, pos trägt nobs; x und c2 dürfen NULL sein) und der
  * Parameterwerte (3); die Zielfunktion je Schritt (bc_fg) prüft nicht */
-static int bc_pruef(sl_ctx *cx, const char *fn, int m, int64_t n_x, const double *x, int64_t n_c2, const double *c2,
-                    int64_t n_sp, int64_t n_dr, int nobs, int64_t n_logp, const char *fpar, int64_t n_par)
+static int bc_pruef(sl_ctx *cx, const char *fn, int64_t m, int64_t n_x, const double *x, int64_t n_c2, const double *c2,
+                    int64_t n_sp, int64_t n_dr, int64_t nobs, int64_t n_logp, const char *fpar, int64_t n_par)
 {
     if (slc_pruef_len(cx, fn, "x", n_x, x != NULL ? m : 0) != SL_OK ||
         slc_pruef_len(cx, fn, "c2", n_c2, c2 != NULL ? m : 0) != SL_OK ||
@@ -370,11 +378,11 @@ static int bc_cap(sl_ctx *cx, const char *fn, const char *feld, int64_t cap, con
     return ptr != NULL ? SL_OK : slc_pruef_len(cx, fn, feld, cap, 0);
 }
 
-int sl_backcast_obj(sl_ctx *cx, int m, int64_t n_x, const double *x, const double *c1, int64_t n_c2, const double *c2,
-                    double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr, int nobs,
-                    const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss, int horizon,
-                    double hw, int hnorm, int64_t n_par, const double *par, int nfit, const int32_t *fit, double *f,
-                    double *g, double *e_lvl, int64_t cap_e_ret, double *e_ret)
+int sl_backcast_obj(sl_ctx *cx, int64_t m, int64_t n_x, const double *x, const double *c1, int64_t n_c2,
+                    const double *c2, double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr,
+                    int64_t nobs, const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss,
+                    int horizon, double hw, int hnorm, int64_t n_par, const double *par, int nfit, const int32_t *fit,
+                    double *f, double *g, double *e_lvl, int64_t cap_e_ret, double *e_ret)
 {
     bc_prob p;
     double th[3];
@@ -397,10 +405,10 @@ int sl_backcast_obj(sl_ctx *cx, int m, int64_t n_x, const double *x, const doubl
 int sl_backcast_loss(sl_ctx *cx, int64_t n, const double *e, int loss, double *value)
 {
     double *a;
-    if (n < 0 || n > INT32_MAX || loss < 1 || loss > 5) return sl_fail(cx, SL_EARG, "interner Fehler: backcast_loss");
+    if (n < 0 || loss < 1 || loss > 5) return sl_fail(cx, SL_EARG, "interner Fehler: backcast_loss");
     a = (double *) malloc((size_t) (n > 0 ? n : 1) * sizeof(double));
     if (a == NULL) return sl_fail(cx, SL_ENOMEM, "backcast: kein Speicher");
-    *value = bc_loss(loss, (int) n, e, NULL, a);
+    *value = bc_loss(loss, n, e, NULL, a);
     free(a);
     return SL_OK;
 }
@@ -457,7 +465,10 @@ int sl_backcast_metric_table(sl_ctx *cx, int64_t n, int64_t G, int64_t n_err, co
     int k;
     double *work, *MM;
     if (n < 0 || G < 1 || err == NULL || best == NULL) return sl_fail(cx, SL_EARG, "interner Fehler: backcast_metric_table");
-    if (slc_pruef_prod(cx, "sl_backcast_metric_table", "err", n, G, &s) != SL_OK ||
+    /* die besten Spalten (bis G) stehen im 32-Bit-Feld best */
+    if (slc_pruef_bereich(cx, "sl_backcast_metric_table", "G", (double) G, G <= INT32_MAX, "[1, 2147483647]")
+            != SL_OK ||
+        slc_pruef_prod(cx, "sl_backcast_metric_table", "err", n, G, &s) != SL_OK ||
         slc_pruef_len(cx, "sl_backcast_metric_table", "err", n_err, s) != SL_OK ||
         slc_pruef_cap(cx, "sl_backcast_metric_table", "best", cap_best, 6) != SL_OK ||
         slc_pruef_prod(cx, "sl_backcast_metric_table", "M", 6, G, &s) != SL_OK ||
@@ -482,10 +493,10 @@ int sl_backcast_metric_table(sl_ctx *cx, int64_t n, int64_t G, int64_t n_err, co
     return SL_OK;
 }
 
-int sl_backcast_grid(sl_ctx *cx, int m, int64_t n_x, const double *x, const double *c1, int64_t n_c2, const double *c2,
-                     double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr, int nobs,
-                     const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss, int horizon,
-                     double hw, int hnorm, int64_t n_par0, const double *par0, int which, int64_t ng,
+int sl_backcast_grid(sl_ctx *cx, int64_t m, int64_t n_x, const double *x, const double *c1, int64_t n_c2,
+                     const double *c2, double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr,
+                     int64_t nobs, const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss,
+                     int horizon, double hw, int hnorm, int64_t n_par0, const double *par0, int which, int64_t ng,
                      const double *grid, int metrics, double *vals, int64_t *ibest, double *vmin, int64_t cap_mbest,
                      int32_t *mbest, int *rand)
 {
@@ -496,7 +507,9 @@ int sl_backcast_grid(sl_ctx *cx, int m, int64_t n_x, const double *x, const doub
     int st;
     if (which < 1 || which > 3 || ng < 1 || grid == NULL || vals == NULL) return sl_fail(cx, SL_EARG, "interner Fehler: backcast_grid");
     if (bc_pruef(cx, "sl_backcast_grid", m, n_x, x, n_c2, c2, n_sp, n_dr, nobs, n_logp, "par0", n_par0) != SL_OK ||
-        bc_cap(cx, "sl_backcast_grid", "mbest", cap_mbest, mbest, metrics ? 6 : 0) != SL_OK)
+        bc_cap(cx, "sl_backcast_grid", "mbest", cap_mbest, mbest, metrics ? 6 : 0) != SL_OK ||
+        (metrics && slc_pruef_bereich(cx, "sl_backcast_grid", "ng", (double) ng, ng <= INT32_MAX, "[1, 2147483647]")
+                        != SL_OK))   /* Gitterindizes im 32-Bit-Feld mbest */
         return cx->status;
     st = bc_setup(cx, &p, BC_PROB_ARGS, par0, 1, fit1);
     if (st != SL_OK) return st;
@@ -540,11 +553,11 @@ static double bc_f1(double t, void *data)
     return v;
 }
 
-int sl_backcast_fit1(sl_ctx *cx, int m, int64_t n_x, const double *x, const double *c1, int64_t n_c2, const double *c2,
-                     double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr, int nobs,
-                     const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss, int horizon,
-                     double hw, int hnorm, int64_t n_par0, const double *par0, int which, double lo, double hi,
-                     double tol, double *par, double *value, int64_t *nbad, int *rand)
+int sl_backcast_fit1(sl_ctx *cx, int64_t m, int64_t n_x, const double *x, const double *c1, int64_t n_c2,
+                     const double *c2, double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr,
+                     int64_t nobs, const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss,
+                     int horizon, double hw, int hnorm, int64_t n_par0, const double *par0, int which, double lo,
+                     double hi, double tol, double *par, double *value, int64_t *nbad, int *rand)
 {
     bc_prob p;
     bc1_data d;
@@ -587,10 +600,10 @@ static void bc_gr(const double *th, double *g, void *data)
     else (void) bc_fg(d->p, th, g);
 }
 
-int sl_backcast_fit(sl_ctx *cx, int m, int64_t n_x, const double *x, const double *c1, int64_t n_c2, const double *c2,
-                    double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr, int nobs,
-                    const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss, int horizon,
-                    double hw, int hnorm, int64_t n_par0, const double *par0, int nfit, const int32_t *fit,
+int sl_backcast_fit(sl_ctx *cx, int64_t m, int64_t n_x, const double *x, const double *c1, int64_t n_c2,
+                    const double *c2, double lev, int64_t n_sp, const double *sp, int64_t n_dr, const double *dr,
+                    int64_t nobs, const int32_t *pos, int64_t n_logp, const double *logp, int objective, int loss,
+                    int horizon, double hw, int hnorm, int64_t n_par0, const double *par0, int nfit, const int32_t *fit,
                     int64_t n_lo, const double *lo, int64_t n_hi, const double *hi, int64_t n_parscale,
                     const struct sl_opt_ctrl *ctrl, double *par, double *value, int *code, int *rand)
 {
@@ -685,7 +698,7 @@ int sl_backcast_mr(sl_ctx *cx, int64_t n, int modell, int64_t n_x, const double 
             const double b = ab[0] * c1[t] + ab[1] * x[t];
             r[t] = (b - par[1] * sp[t]) - par[0] * dr[t];
         } else {
-            r[t] = bc_r(modell == 0 ? x : NULL, c1, c2, lev, sp, dr, par, (int) t);
+            r[t] = bc_r(modell == 0 ? x : NULL, c1, c2, lev, sp, dr, par, t);
         }
         SL_POLL(cx, t);
     }
@@ -743,6 +756,12 @@ int sl_backcast_window(sl_ctx *cx, int64_t n, const double *prod, int64_t n_idx,
         slc_pruef_len(cx, "sl_backcast_window", "day", n_day, n) != SL_OK ||
         slc_pruef_len(cx, "sl_backcast_window", "handel", n_handel, handel != NULL ? n : 0) != SL_OK)
         return cx->status;
+    /* Die relativen Positionen der Zeilen lo..hi (bis hi - lo + 1) stehen im 32-Bit-Feld pos: ein vorgegebenes Fenster
+     * (lo >= 1) wird hier am Eingang geprüft, das Fit-Fenster (lo <= 0), sobald es feststeht (vor dem ersten Schreiben) */
+    if (lo >= 1 && lo <= hi && hi <= n &&
+        slc_pruef_bereich(cx, "sl_backcast_window", "hi - lo + 1", (double) (hi - lo + 1), hi - lo + 1 <= INT32_MAX,
+                          "[1, 2147483647]") != SL_OK)
+        return cx->status;
     for (i = 0; i < n; i++) {   /* heutige Regel: Produkt und Index vorhanden (eine Maske kommt als handel) */
         const int h = !isnan(prod[i]) && !isnan(idx[i]) && !(day[i] < start) && !(day[i] > end);
         if (h) { nh++; if (!a) a = i + 1; b = i + 1; }
@@ -752,7 +771,9 @@ int sl_backcast_window(sl_ctx *cx, int64_t n, const double *prod, int64_t n_idx,
     if (lo <= 0) { lo = a; hi = b; }
     if (nh == 0 || lo < 1 || hi > n || lo > hi) { *nobs = 0; return SL_OK; }
     /* Platz für die Zeilen lo..hi, sobald das Fenster feststeht (vor dem ersten Schreiben) */
-    if (slc_pruef_cap(cx, "sl_backcast_window", "pos", cap_pos, hi - lo + 1) != SL_OK ||
+    if (slc_pruef_bereich(cx, "sl_backcast_window", "hi - lo + 1", (double) (hi - lo + 1), hi - lo + 1 <= INT32_MAX,
+                          "[1, 2147483647]") != SL_OK ||
+        slc_pruef_cap(cx, "sl_backcast_window", "pos", cap_pos, hi - lo + 1) != SL_OK ||
         slc_pruef_cap(cx, "sl_backcast_window", "logp", cap_logp, hi - lo + 1) != SL_OK)
         return cx->status;
     for (i = lo - 1; i < hi; i++) {
@@ -808,7 +829,7 @@ int sl_backcast_fitset(sl_ctx *cx, int regel, int modell, double lev, int nfit, 
 
 /* ── Diagnosen ─────────────────────────────────────────────────────────────────────────────────────── */
 
-int sl_backcast_diag(sl_ctx *cx, int m, const double *r, int nobs, const int32_t *pos, int64_t n_logp,
+int sl_backcast_diag(sl_ctx *cx, int64_t m, const double *r, int64_t nobs, const int32_t *pos, int64_t n_logp,
                      const double *logp, int64_t n_day_obs, const double *day_obs, int64_t cap_out, double *out,
                      double *rel, int *flags)
 {

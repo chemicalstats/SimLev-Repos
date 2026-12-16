@@ -37,6 +37,7 @@
 
 #include <climits>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <deque>
 #include <new>
@@ -72,7 +73,8 @@ inline bool is_int32_format(const char* f) {
     return sizeof(long) == 4 && (std::strcmp(f, "l") == 0 || std::strcmp(f, "=l") == 0 || std::strcmp(f, "@l") == 0);
 }
 
-/* Puffer holen: double (kind 'd') oder int32 (kind 'i'), zusammenhaengend; len >= 0: Laenge pruefen */
+/* Puffer holen: double (kind 'd') oder int32 (kind 'i'), zusammenhaengend; len >= 0: Laenge pruefen. Laenge b.n als
+ * Py_ssize_t ohne 32-Bit-Grenze (die Kerne nehmen Laengen als int64_t) */
 inline bool get(PyObject* obj, Buf& b, char kind, bool writable, const char* fn, const char* name,
                 Py_ssize_t len = -1) {
     int flags = PyBUF_C_CONTIGUOUS | PyBUF_FORMAT | (writable ? PyBUF_WRITABLE : 0);
@@ -90,10 +92,6 @@ inline bool get(PyObject* obj, Buf& b, char kind, bool writable, const char* fn,
     if (len >= 0 && b.n != len) {
         PyErr_Format(PyExc_ValueError, "%s: '%s' muss die L%snge %zd haben (erhalten: %zd).", fn, name,
                      "\303\244", len, b.n);
-        return false;
-    }
-    if (b.n > INT_MAX) {
-        PyErr_Format(PyExc_ValueError, "%s: '%s' ist zu lang.", fn, name);
         return false;
     }
     return true;
@@ -114,12 +112,14 @@ template <class T> struct VecT {
 typedef VecT<double> Vec;
 typedef VecT<int> IVec;
 
+/* Zeilenzahl als int64_t (Datenlaenge), Spaltenzahl als int */
 struct Mat {
     void* sexp;
     double* ptr;
-    int nr, nc;
+    int64_t nr;
+    int nc;
     double& operator()(Py_ssize_t i, Py_ssize_t j) const { return ptr[i + (Py_ssize_t) nr * j]; }
-    int nrow() const { return nr; }
+    int64_t nrow() const { return nr; }
     int ncol() const { return nc; }
     double* begin() const { return ptr; }
     double* end() const { return ptr + (Py_ssize_t) nr * nc; }
@@ -127,7 +127,7 @@ struct Mat {
 
 inline Vec vec(const Buf& b) { Vec v = {nullptr, b.d(), b.n}; return v; }
 inline IVec ivec(const Buf& b) { IVec v = {nullptr, b.i(), b.n}; return v; }
-inline Mat mat(const Buf& b, int nr, int nc) { Mat m = {nullptr, b.d(), nr, nc}; return m; }
+inline Mat mat(const Buf& b, int64_t nr, int nc) { Mat m = {nullptr, b.d(), nr, nc}; return m; }
 
 /* Felder in vom Aufrufer bereitgestellte Puffer kopieren */
 inline void put(const Buf& out, const double* p, Py_ssize_t n) {
@@ -187,7 +187,7 @@ struct Alloc {
         Vec v = {nullptr, store.back().data(), n};
         return v;
     }
-    Mat mat(int nr, int nc) {
+    Mat mat(int64_t nr, int nc) {
         store.emplace_back((std::size_t) nr * (std::size_t) nc, 0.0);
         Mat m = {nullptr, store.back().data(), nr, nc};
         return m;

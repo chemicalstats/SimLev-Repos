@@ -45,36 +45,36 @@ extern "C" {
 
 /* A = R'R, R obere Dreiecksmatrix (n x n, unteres Dreieck 0); gelesen wird das obere Dreieck von A.
  * Längen: n_A = n n, cap_R >= n n */
-int sl_chol(sl_ctx *cx, int n, int64_t n_A, const double *A, int64_t cap_R, double *R) SL_NOTHROW;
+int sl_chol(sl_ctx *cx, int64_t n, int64_t n_A, const double *A, int64_t cap_R, double *R) SL_NOTHROW;
 /* op(T) X = B mit T = oberes (upper = 1) bzw. unteres Dreieck von R (n x n), op = T' bei trans = 1;
  * B (n x nrhs) wird überschrieben. Längen: n_R = n n, n_B = n nrhs */
-int sl_trisolve(sl_ctx *cx, int n, int nrhs, int64_t n_R, const double *R, int upper, int trans, int64_t n_B,
+int sl_trisolve(sl_ctx *cx, int64_t n, int64_t nrhs, int64_t n_R, const double *R, int upper, int trans, int64_t n_B,
                 double *B) SL_NOTHROW;
 /* A X = B für symmetrisch positiv definites A (oberes Dreieck gelesen); B wird überschrieben;
  * logdet (NULL oder) = log det A. Längen: n_A = n n, n_B = n nrhs */
-int sl_solve_spd(sl_ctx *cx, int n, int nrhs, int64_t n_A, const double *A, int64_t n_B, double *B,
+int sl_solve_spd(sl_ctx *cx, int64_t n, int64_t nrhs, int64_t n_A, const double *A, int64_t n_B, double *B,
                  double *logdet) SL_NOTHROW;
 /* log det A für symmetrisch positiv definites A (ohne Konditionsprüfung). Länge: n_A = n n */
-int sl_logdet_spd(sl_ctx *cx, int n, int64_t n_A, const double *A, double *logdet) SL_NOTHROW;
+int sl_logdet_spd(sl_ctx *cx, int64_t n, int64_t n_A, const double *A, double *logdet) SL_NOTHROW;
 /* symmetrische Eigenwerte (absteigend) und -vektoren (Spalten); gelesen wird das untere Dreieck.
  * Längen: n_A = n n; vectors NULL (cap_vectors = 0) nur ohne want_vectors, sonst cap_vectors >= n n */
-int sl_eigen_sym(sl_ctx *cx, int n, int64_t n_A, const double *A, int want_vectors, double *values,
+int sl_eigen_sym(sl_ctx *cx, int64_t n, int64_t n_A, const double *A, int want_vectors, double *values,
                  int64_t cap_vectors, double *vectors) SL_NOTHROW;
 /* Band-Cholesky A = L L' für symmetrisch positiv definites Band A (Halbbandbreite kd) an Ort und
  * Stelle; Speicher ab[(i - j) + j (kd + 1)] = A[i, j] für j <= i <= min(n - 1, j + kd) (unteres Band).
  * Länge: n_ab = (kd + 1) n */
-int sl_chol_band(sl_ctx *cx, int n, int kd, int64_t n_ab, double *ab) SL_NOTHROW;
+int sl_chol_band(sl_ctx *cx, int64_t n, int kd, int64_t n_ab, double *ab) SL_NOTHROW;
 
 /* ── Matrixprodukt (slc_gla_matmul.cpp) ─────────────────────────────────────── */
 
 /* A B (A m x k, B k x n), X'Y (X m x k, Y m x n), X Y' (X m x k, Y n x k); C ist das Ergebnis. Längen: die
  * Eingaben genau wie angegeben, cap_C >= Zahl der Werte von C (m n bzw. k n bzw. m n). Rückgabe: Status */
-int sl_matmul(sl_ctx *cx, int m, int k, int n, int64_t n_A, const double *A, int64_t n_B, const double *B,
-              int64_t cap_C, double *C) SL_NOTHROW;
-int sl_crossprod(sl_ctx *cx, int m, int k, int n, int64_t n_X, const double *X, int64_t n_Y, const double *Y,
-                 int64_t cap_C, double *C) SL_NOTHROW;
-int sl_tcrossprod(sl_ctx *cx, int m, int k, int n, int64_t n_X, const double *X, int64_t n_Y, const double *Y,
-                  int64_t cap_C, double *C) SL_NOTHROW;
+int sl_matmul(sl_ctx *cx, int64_t m, int64_t k, int64_t n, int64_t n_A, const double *A, int64_t n_B,
+              const double *B, int64_t cap_C, double *C) SL_NOTHROW;
+int sl_crossprod(sl_ctx *cx, int64_t m, int64_t k, int64_t n, int64_t n_X, const double *X, int64_t n_Y,
+                 const double *Y, int64_t cap_C, double *C) SL_NOTHROW;
+int sl_tcrossprod(sl_ctx *cx, int64_t m, int64_t k, int64_t n, int64_t n_X, const double *X, int64_t n_Y,
+                  const double *Y, int64_t cap_C, double *C) SL_NOTHROW;
 
 /* ── Kleinste Quadrate und Logit-IRLS (slc_gla_lsq.cpp) ─────────────────────── */
 
@@ -82,23 +82,23 @@ int sl_tcrossprod(sl_ctx *cx, int m, int k, int n, int64_t n_X, const double *X,
  * coef (n): ausgefallene Koeffizienten fehlend; fitted (m, NULL erlaubt) = X b;
  * rank; perm (n): Spaltenreihenfolge der Zerlegung, 1-basiert (die ersten rank Spalten zählen).
  * Längen: n_X = m n, n_y = m, n_w = m (w NULL: 0) */
-int sl_lsfit(sl_ctx *cx, int m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y, int64_t n_w,
+int sl_lsfit(sl_ctx *cx, int64_t m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y, int64_t n_w,
              const double *w, double tol, int pivot, double *coef, double *fitted, int *rank, int32_t *perm) SL_NOTHROW;
 /* Logit-Modell y ~ X per IRLS; y in [0, 1]; maxit Schritte, tol Abbruch der Devianz;
  * coef (n) wie sl_lsfit; converged 1/0. Längen: n_X = m n, n_y = m */
-int sl_logit_irls(sl_ctx *cx, int m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y,
+int sl_logit_irls(sl_ctx *cx, int64_t m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y,
                   int maxit, double tol, double *coef, int *converged) SL_NOTHROW;
 
 /* ── Stineman-Interpolation (slc_gla_stine.cpp) ────────────────────────────── */
 
 /* x streng steigend (n >= 1); scale = 1: Steigungen auf skalierten Daten (wie heute "scaledstineman");
  * yout = NA außerhalb [x_1, x_n] bzw. für NaN in xout. Längen: n_y = n, n_yp = n */
-int sl_stineman(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int nout, const double *xout,
+int sl_stineman(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t nout, const double *xout,
                 double *yout) SL_NOTHROW;
-int sl_stineman_slopes(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int scale,
+int sl_stineman_slopes(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int scale,
                        double *yp) SL_NOTHROW;
-int sl_stineman_eval(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int64_t n_yp,
-                     const double *yp, int nout, const double *xout, double *yout) SL_NOTHROW;
+int sl_stineman_eval(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t n_yp,
+                     const double *yp, int64_t nout, const double *xout, double *yout) SL_NOTHROW;
 
 /* ── Kubischer Glättungsspline (slc_gla_spline.cpp) ────────────────────────── */
 
@@ -106,26 +106,26 @@ int sl_stineman_eval(sl_ctx *cx, int n, const double *x, int64_t n_y, const doub
  * nk verschiedene Knoten, g = Werte, gam = zweite Ableitungen an den Knoten (0 an den Rändern); nk, knots, g und
  * gam dürfen nicht NULL sein, lambda_out, df und gcv schon (dann ohne diese Ausgabe).
  * Längen: n_y = n, n_w = n (w NULL: 0); sl_smspline_predict: n_g = n_gam = nk */
-int sl_smspline_fit(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int64_t n_w, const double *w,
-                    double lambda, int *nk, double *knots, double *g, double *gam,
+int sl_smspline_fit(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t n_w, const double *w,
+                    double lambda, int64_t *nk, double *knots, double *g, double *gam,
                     double *lambda_out, double *df, double *gcv) SL_NOTHROW;
-int sl_smspline_predict(sl_ctx *cx, int nk, const double *knots, int64_t n_g, const double *g, int64_t n_gam,
-                        const double *gam, int nout, const double *xout, double *yout) SL_NOTHROW;
+int sl_smspline_predict(sl_ctx *cx, int64_t nk, const double *knots, int64_t n_g, const double *g, int64_t n_gam,
+                        const double *gam, int64_t nout, const double *xout, double *yout) SL_NOTHROW;
 
 /* ── Gauß-Kerndichte (slc_gmo_kde.cpp) ─────────────────────────────────────── */
 
 /* Dichte auf ngrid Punkten von from bis to; w (NULL: 1/n). Länge: n_w = n (w NULL: 0) */
 int sl_kde(sl_ctx *cx, int64_t n, const double *x, int64_t n_w, const double *w, double bw,
-           int ngrid, double from, double to, double *xgrid, double *y) SL_NOTHROW;
+           int64_t ngrid, double from, double to, double *xgrid, double *y) SL_NOTHROW;
 /* Bandbreite nach Silvermans Faustregel 0.9 min(sd, IQR/1.34) n^(-1/5) */
 int sl_kde_bw(sl_ctx *cx, int64_t n, const double *x, double *bw) SL_NOTHROW;
 
 /* ── Innere Rechenfunktionen (nur für den Kern; ohne Längenprüfung) ─────────────── */
 
 /* wie sl_matmul, sl_crossprod, sl_tcrossprod (slc_gla_matmul.cpp); können nicht scheitern */
-void slc_matmul(int m, int k, int n, const double *A, const double *B, double *C) SL_NOTHROW;
-void slc_crossprod(int m, int k, int n, const double *X, const double *Y, double *C) SL_NOTHROW;
-void slc_tcrossprod(int m, int k, int n, const double *X, const double *Y, double *C) SL_NOTHROW;
+void slc_matmul(int64_t m, int64_t k, int64_t n, const double *A, const double *B, double *C) SL_NOTHROW;
+void slc_crossprod(int64_t m, int64_t k, int64_t n, const double *X, const double *Y, double *C) SL_NOTHROW;
+void slc_tcrossprod(int64_t m, int64_t k, int64_t n, const double *X, const double *Y, double *C) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

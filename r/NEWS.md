@@ -14,6 +14,21 @@ Recht um, gibt alle Ausgaben auf Deutsch aus und erzeugt alle 105 Fälle
 neu (siehe unten). Python 0.5.0 und Julia 0.5.0 sind zu allen Fällen
 bitgleich (seit 0.10.0 90; die 15 Fälle des entfernten Fondsmodus entfielen).
 
+## SimLev 1.8.4
+
+### Datenlängen mit 64 Bit
+
+- Ergebnisse gültiger Eingaben unverändert.
+- Zahl der Beobachtungen, Tage, Pfade und Zeilen sowie die Abmessungen der allgemeinen Matrixfunktionen sind im Kern 64-Bit-Ganzzahlen (`int64_t`).
+- Kleine Anzahlen und gespeicherte Indexfelder bleiben 32 Bit; vor jeder Umwandlung steht eine Bereichsprüfung mit Meldung.
+- Die Engine führt die Zahl der Tage, alle Zähler über Tage und die Positionen der Lots in 64 Bit; gespeicherte Ereignisfelder und die Zahl der Anlagen bleiben 32 Bit.
+- Die Eingangsprüfungen der Engine lehnen mehr als 2147483647 Tage oder Anlagen mit Meldung ab.
+
+### Intern
+
+- Die Matrixsichten der Wirtsrahmen führen die Zeilenzahl in 64 Bit.
+- Das Abrunden der Jahrestage der Entnahme steht im Kern.
+
 ## SimLev 1.8.3
 
 ### Prüfungen im Kern

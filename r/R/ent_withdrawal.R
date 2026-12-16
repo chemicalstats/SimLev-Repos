@@ -607,8 +607,8 @@ withdrawal_cohorts <- function(data, price = "value", inflation = NULL, years = 
   # begrenzt (Start 31.01.: 29.02., 31.03., 30.04.; Start 29.02.: 28.02. des Folgejahres); seit 1.7.0 im Kern
   # (sl_kal_anniv_ends, core/slc_gka_kal.cpp). Seit 1.7.0 mit who: Abbruch, wenn Zeilen groeber als frequency sind (Ziele
   # fallen auf dieselbe Zeile; bis 1.6.6 still zusammengelegt)
-  # ganze Tage wie Python und Julia (ein Datum mit Bruchteil zaehlt als sein Tag)
-  e <- .Call(C_sl_kal_anniv_ends, floor(as.vector(as.double(unclass(dates)))), switch(frequency, year = 12L, quarter = 3L, month = 1L))
+  # ein Datum mit Bruchteil zaehlt als sein Tag (der Kern rundet ab)
+  e <- .Call(C_sl_kal_anniv_ends, as.vector(as.double(unclass(dates))), switch(frequency, year = 12L, quarter = 3L, month = 1L))
   nz <- attr(e, "n_zus"); attr(e, "n_zus") <- NULL
   if (!is.null(who) && nz > 0) chk_stop("kal.pfad_grob", who, frequency, nz)
   e

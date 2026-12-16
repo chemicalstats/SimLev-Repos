@@ -367,7 +367,9 @@ struct FifoLots {
 // Ueber den Host: SIMLEV_FAIL meldet Fehler, SIMLEV_NA liefert NA; SIMLEV_MATRIX(nr, nc)
 // und SIMLEV_NUM(n) legen die Ergebnisfelder an (mit 0 gefuellt, in derselben Reihenfolge
 // wie frueher), SIMLEV_LIST gibt die benannte Ergebnisliste zurueck (in R die frueheren
-// Aufrufe new_mat, new_num, named_list).
+// Aufrufe new_mat, new_num, named_list). Perioden np (Zeilen von R) und Planjahre ny als int64_t, Pfade (Spalten)
+// als int; die Jahreszeilen des Tarifwegs haben (ny + 1) Pfade Spalten (hoechstens 2^31 - 1, geprueft vor der Arbeit),
+// die Zahl der Lots ist eine kleine Anzahl (int, geprueft).
 static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_host::NumMat CAPE, simlev_host::NumMat BASE,
                         int ppy, int rule, simlev_host::NumVec rp, bool start_timing,
                         double start_value, simlev_host::NumVec income_real,
@@ -377,11 +379,13 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
                         simlev_host::NumVec lot_vp, simlev_host::IntVec lot_group,
                         double spb_first, bool horizon_end,
                         simlev_host::NumVec tariff_par, simlev_host::NumVec zve) {
-  const int np = R.nrow(), paths = R.ncol();
+  const int64_t np = R.nrow();
+  const int paths = R.ncol();
   // Regel am Eingang, vor jeder Arbeit (dieselbe Meldung wie in rule_amount)
   if (rule < 1 || rule > 14) SIMLEV_FAIL("Unbekannte Entnahmeregel %d", rule);
   // FIFO-Lots (nur mit Steuern; ohne Lots unveraendert das Durchschnittsmodell mit basis_ratio)
-  const int nlot = lot_n.size();
+  wd_bereich_("wd_simulate", "nlot", (double) lot_n.size(), lot_n.size() <= INT_MAX, "[0, 2147483647]");
+  const int nlot = (int) lot_n.size();
   if (lot_basis.size() != nlot || lot_vp.size() != nlot || lot_group.size() != nlot)
     SIMLEV_FAIL("Lot-Vektoren haben verschiedene L\u00e4ngen");
   const bool use_lots = tax_on && nlot > 0;
@@ -406,14 +410,32 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
   if (ppy < 1) SIMLEV_FAIL("ppy muss >= 1 sein");
   if (rp.size() < P_N) SIMLEV_FAIL("Parametervektor zu kurz (%d statt %d)", (int) rp.size(), (int) P_N);
   if (INF.nrow() != np || INF.ncol() != paths)
-    SIMLEV_FAIL("Inflationsmatrix %d x %d passt nicht zu den Renditen %d x %d", INF.nrow(), INF.ncol(), np, paths);
+    SIMLEV_FAIL("Inflationsmatrix %lld x %d passt nicht zu den Renditen %lld x %d", (long long) INF.nrow(), INF.ncol(),
+                (long long) np, paths);
   const bool has_cape = CAPE.ncol() > 0;
   if (has_cape && (CAPE.nrow() < np || CAPE.ncol() != paths))
-    SIMLEV_FAIL("CAPE-Matrix %d x %d passt nicht zu den Renditen %d x %d", CAPE.nrow(), CAPE.ncol(), np, paths);
+    SIMLEV_FAIL("CAPE-Matrix %lld x %d passt nicht zu den Renditen %lld x %d", (long long) CAPE.nrow(), CAPE.ncol(),
+                (long long) np, paths);
   if (tax_on && vp_on && (BASE.nrow() < np || BASE.ncol() != paths))
-    SIMLEV_FAIL("Basiszins-Matrix %d x %d passt nicht zu den Renditen %d x %d", BASE.nrow(), BASE.ncol(), np, paths);
+    SIMLEV_FAIL("Basiszins-Matrix %lld x %d passt nicht zu den Renditen %lld x %d", (long long) BASE.nrow(),
+                BASE.ncol(), (long long) np, paths);
   if (np > 0 && income_real.size() < 1) SIMLEV_FAIL("income_real darf nicht leer sein");
-  const int ny = (int) (((int64_t) np + ppy - 1) / ppy);   // seit 1.6.4 in 64 Bit (Ueberlauf bei ppy = 2^31 - 1)
+  const int64_t ny = (np + ppy - 1) / ppy;   // seit 1.6.4 in 64 Bit (Ueberlauf bei ppy = 2^31 - 1)
+  // Tarifweg (tariff_par leer = aus): Jahreszeilen je Pfad und Planjahr als Spalten einer Matrix TR_N x (ny + 1) Pfade
+  // (Spalte k (ny + 1) + y, Planjahre und Folgejahr; Zeilen wie slk_sim_tariff.h, Jahr NA = keine Veranlagung)
+  TariffCore TC;
+  if (!TC.init(tariff_par)) SIMLEV_FAIL("Tarifparameter: falsche L\u00e4nge (%lld)", (long long) tariff_par.size());
+  const bool tariff_on = tax_on && TC.on;
+  if (tariff_on && (int64_t) zve.size() != ny + 1)
+    SIMLEV_FAIL("zvE braucht %lld Werte (Planjahre und Folgejahr), hat %lld", (long long) (ny + 1),
+                (long long) zve.size());
+  // Tarifweg nur mit mindestens einem Planjahr (der Jahresabschluss liest zvE und schreibt die Jahreszeile des letzten
+  // Planjahres ny - 1)
+  if (tariff_on) wd_bereich_("wd_simulate", "ny (Tarifweg)", (double) ny, ny >= 1, "[1, Inf)");
+  // Spalten der Jahreszeilen ((ny + 1) Pfade) als int der Host-Matrix; Pruefungen vor dem Anlegen der Ergebnisse
+  // (Reihenfolge der Ergebnisfelder unveraendert)
+  const int64_t ntyc = tariff_on ? wd_prod_("wd_simulate", "tariff_years", ny + 1, paths) : 0;
+  wd_bereich_("wd_simulate", "(ny + 1) paths (Tarifweg)", (double) ntyc, ntyc <= INT_MAX, "[0, 2147483647]");
   auto wealth = SIMLEV_MATRIX(keep ? ny + 1 : 0, keep ? paths : 0);    // real, Jahresanfang
   auto spend = SIMLEV_MATRIX(ny, paths);                                 // real, Konsum je Planjahr
   auto planned = SIMLEV_MATRIX(ny, paths);                               // real, geplante Entnahme
@@ -424,18 +446,8 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
   auto wealth_end = SIMLEV_MATRIX(horizon_end ? ny + 1 : 0, horizon_end ? paths : 0),
        taxes_end = SIMLEV_MATRIX(horizon_end ? ny + 1 : 0, horizon_end ? paths : 0);
   double st[S_N];   // Zustand der Regel je Pfad (seit 1.6.4 lokal, bis 1.6.3 ein Ergebnisfeld des Hosts)
-  // Tarifweg (tariff_par leer = aus): Jahreszeilen je Pfad und Planjahr als Spalten einer Matrix TR_N x (ny + 1) Pfade
-  // (Spalte k (ny + 1) + y, Planjahre und Folgejahr; Zeilen wie slk_sim_tariff.h, Jahr NA = keine Veranlagung)
-  TariffCore TC;
-  if (!TC.init(tariff_par)) SIMLEV_FAIL("Tarifparameter: falsche L\u00e4nge (%d)", (int) tariff_par.size());
-  const bool tariff_on = tax_on && TC.on;
-  if (tariff_on && (int) zve.size() != ny + 1)
-    SIMLEV_FAIL("zvE braucht %d Werte (Planjahre und Folgejahr), hat %d", ny + 1, (int) zve.size());
-  // Tarifweg nur mit mindestens einem Planjahr (der Jahresabschluss liest zvE und schreibt die Jahreszeile des letzten
-  // Planjahres ny - 1)
-  if (tariff_on) wd_bereich_("wd_simulate", "ny (Tarifweg)", ny, ny >= 1, "[1, Inf)");
-  auto tyears = SIMLEV_MATRIX(tariff_on ? (int) TR_N : 0, tariff_on ? (ny + 1) * paths : 0);
-  for (int r = 0; r < (tariff_on ? (ny + 1) * paths : 0); r++) tyears(TR_YEAR, r) = SIMLEV_NA;
+  auto tyears = SIMLEV_MATRIX(tariff_on ? (int64_t) TR_N : 0, (int) ntyc);
+  for (int64_t r = 0; r < ntyc; r++) tyears(TR_YEAR, r) = SIMLEV_NA;
   double trow[TR_N];
 
   for (int k = 0; k < paths; k++) {
@@ -452,13 +464,13 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
     slc_sum td = 0.0;
     double* kacc = tariff_on ? &k_cur : nullptr;
     // Veranlagung des Planjahres yi (0-basiert) mit K; rec: Jahreszeile speichern. Ohne zvE keine Veranlagung.
-    auto close_year = [&](int yi, double K, bool rec) -> double {
+    auto close_year = [&](int64_t yi, double K, bool rec) -> double {
       double ksn = 0.0;
       double D = TC.close(zve[yi], ks_prev, 0.0, K, tax_rate, SIMLEV_NA, rec ? trow : nullptr, ksn);
       if (std::isnan(D)) { ks_prev = 0.0; return 0.0; }
       ks_prev = ksn;
       if (rec) {
-        const int r = k * (ny + 1) + yi;
+        const int64_t r = k * (ny + 1) + yi;
         trow[TR_YEAR] = (double) (yi + 1);
         for (int c = 0; c < TR_N; c++) tyears(c, r) = trow[c];
       }
@@ -492,7 +504,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
     // Veranlagung; VP und Nachzahlungsverkauf zaehlen zu K des Folgejahres, das mit Guenstigerpruefung und zvE
     // (Zahl fuer alle Jahre bzw. Wert fuer Planjahr yc + 2) ebenfalls veranlagt wird; beide Salden werden sofort
     // abgerechnet (Nachzahlung per Verkauf, danach Erstattung ins Depot). rec: Jahreszeilen speichern.
-    auto settle_end = [&](int yc, bool rec) -> double {
+    auto settle_end = [&](int64_t yc, bool rec) -> double {
       slc_sum add = 0.0;
       bool vp_booked = false, ts_next = false;
       TaxState tn_vp{ts.loss, spb_annual};
@@ -557,8 +569,10 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
     };
     double V_ys = 0.0; bool plan_all = false;
     if (horizon_end) { wealth_end(0, k) = start_value; taxes_end(0, k) = 0.0; }
-    for (int p = 0; p < np; p++) {
-      int y = p / ppy, ypos = p % ppy;
+    // Planjahr y = p / ppy und Stelle ypos = p % ppy als Zaehler (ohne 64-Bit-Division je Periode)
+    int64_t y = 0;
+    int ypos = 0;
+    for (int64_t p = 0; p < np; p++, ypos == ppy - 1 ? (ypos = 0, y++) : ypos++) {
       double V = n * u;
       if (ypos == 0) {
         if (keep) wealth(y, k) = V / cpi;
@@ -579,7 +593,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
         plan_all = (rule == 9 || rule == 10 || rule == 11 || rule == 14) && V_ys > 0 && W <= V_ys * (1.0 + 1e-9) &&
                    (W >= V_ys * (1.0 - 1e-12) || y == ny - 1);
       }
-      double inc = income_real[std::min(y, (int) income_real.size() - 1)] * cpi / ppy;
+      double inc = income_real[std::min(y, (int64_t) income_real.size() - 1)] * cpi / ppy;
       double need = std::max(0.0, W / ppy - inc);
       // Entnahme (Beginn oder Ende der Periode)
       auto withdraw = [&](void) {

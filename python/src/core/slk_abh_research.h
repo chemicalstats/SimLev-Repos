@@ -97,14 +97,20 @@ static inline int64_t abh_prod_(const char* fn, const char* feld, int64_t a, int
                 (long long) b);
   return p;
 }
+// abh_bereich_ meldet einen Wert ausserhalb seines Bereichs (Text der Grenzen in bereich), etwa eine 64-Bit-Groesse vor
+// der Umwandlung in int
+static inline void abh_bereich_(const char* fn, const char* arg, double wert, bool innen, const char* bereich) {
+  if (!innen) SIMLEV_FAIL("interner Fehler: %s: %s = %.17g außerhalb %s", fn, arg, wert, bereich);
+}
 
 // Zeigersicht auf eine spaltenweise nr x nc-Matrix (seit 1.7.0; bis 1.6.6 die Host-Sicht, mit denselben Zugriffen
 // X(i, j) = a[i + nr j], nrow(), ncol()) fuer die quadratischen und linearen Programme und die Quantilsregression, damit
-// auch Kerne ohne Host-Objekte sie rufen koennen
+// auch Kerne ohne Host-Objekte sie rufen koennen. Zeilen (Beobachtungen, Perioden) als int64_t, Spalten (Regressoren,
+// Anlagen) als int
 struct qr_mat {
-  const double* a; int nr, nc;
-  double operator()(int64_t i, int64_t j) const { return a[i + (int64_t) nr * j]; }
-  int nrow() const { return nr; }
+  const double* a; int64_t nr; int nc;
+  double operator()(int64_t i, int64_t j) const { return a[i + nr * j]; }
+  int64_t nrow() const { return nr; }
   int ncol() const { return nc; }
 };
 
@@ -181,9 +187,10 @@ static bool solve_spd(std::vector<double> A, std::vector<double>& b, int p) {
 
 // Zielfunktion sum rho_tau(y - X b)
 static double qr_objective(const double* y, const qr_mat& X, const std::vector<double>& b, double tau) {
-  const int n = X.nrow(), p = X.ncol();
+  const int64_t n = X.nrow();
+  const int p = X.ncol();
   slc_sum acc = 0.0;
-  for (int i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * b[j];
+  for (int64_t i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * b[j];
     const double r = y[i] - fit; acc += r * (tau - (r < 0.0 ? 1.0 : 0.0)); }
   return acc;
 }
@@ -206,15 +213,16 @@ static bool solve_general(std::vector<double> A, std::vector<double>& b, int p) 
 
 // Basis einer Ecke: p linear unabhaengige Beobachtungen mit den kleinsten
 // Residuen |y_i - x_i'beta| (Gram-Schmidt fuer die Unabhaengigkeit).
-static std::vector<int> qr_pick(const double* y, const qr_mat& X, const std::vector<double>& beta) {
-  const int n = X.nrow(), p = X.ncol();
+static std::vector<int64_t> qr_pick(const double* y, const qr_mat& X, const std::vector<double>& beta) {
+  const int64_t n = X.nrow();
+  const int p = X.ncol();
   std::vector<double> r(n);
-  for (int i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * beta[j]; r[i] = std::fabs(y[i] - fit); }
-  std::vector<int> ord(n); std::iota(ord.begin(), ord.end(), 0);
-  std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) { return r[a] < r[b]; });   // Gleichstand: frühere Beobachtung zuerst
-  std::vector<int> pick; std::vector<double> Q;
-  for (int idx = 0; idx < n && (int) pick.size() < p; ++idx) {
-    const int i = ord[idx];
+  for (int64_t i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * beta[j]; r[i] = std::fabs(y[i] - fit); }
+  std::vector<int64_t> ord(n); std::iota(ord.begin(), ord.end(), (int64_t) 0);
+  std::stable_sort(ord.begin(), ord.end(), [&](int64_t a, int64_t b) { return r[a] < r[b]; });   // Gleichstand: frühere Beobachtung zuerst
+  std::vector<int64_t> pick; std::vector<double> Q;
+  for (int64_t idx = 0; idx < n && (int) pick.size() < p; ++idx) {
+    const int64_t i = ord[idx];
     std::vector<double> v(p); slc_sum nv = 0.0, n0 = 0.0;
     for (int j = 0; j < p; ++j) { v[j] = X(i, j); n0 += v[j] * v[j]; }
     for (int q = 0; q < (int) pick.size(); ++q) { slc_sum d = 0.0; for (int j = 0; j < p; ++j) d += Q[q * p + j] * v[j];
@@ -253,38 +261,38 @@ static bool invert_small(std::vector<double> A, std::vector<double>& Inv, int p)
 // Variablen mu = lambda - k (tau - 1) in [0, k] und p Hilfsvariablen (Auswahl
 // nach Dantzig, bei Stillstand Bland-Regel gegen Kreisen). Zulaessig, wenn die Summe der Hilfsvariablen auf 0 faellt
 // (relativ 1e-9 zur Groessenordnung von v und der Erzeugenden).
-static bool qr_subgrad_lp(const qr_mat& X, const std::vector<int>& G, const std::vector<double>& v, double tau) {
+static bool qr_subgrad_lp(const qr_mat& X, const std::vector<int64_t>& G, const std::vector<double>& v, double tau) {
   const int p = X.ncol();
-  std::vector<int> o(G);
-  std::sort(o.begin(), o.end(), [&](int a, int b) { for (int j = 0; j < p; ++j) { if (X(a, j) != X(b, j)) return X(a, j) < X(b, j); } return a < b; });
+  std::vector<int64_t> o(G);
+  std::sort(o.begin(), o.end(), [&](int64_t a, int64_t b) { for (int j = 0; j < p; ++j) { if (X(a, j) != X(b, j)) return X(a, j) < X(b, j); } return a < b; });
   std::vector<double> A; std::vector<double> U;                 // A spaltenweise (Spalte q: A[q * p + i])
-  for (int t = 0; t < (int) o.size(); ++t) {
+  for (int64_t t = 0; t < (int64_t) o.size(); ++t) {
     bool same = t > 0; for (int j = 0; j < p && same; ++j) same = X(o[t], j) == X(o[t - 1], j);
     if (same) { U.back() += 1.0; continue; }
     for (int j = 0; j < p; ++j) A.push_back(X(o[t], j));
     U.push_back(1.0);
   }
-  const int m = (int) U.size(), nv = m + p;                     // Variablen: m Erzeugende, dann p Hilfsvariablen
+  const int64_t m = (int64_t) U.size(), nv = m + p;             // Variablen: m Erzeugende, dann p Hilfsvariablen
   std::vector<double> w(v), sgn(p);
   double S = 0.0;
   for (int i = 0; i < p; ++i) {
     slc_sum si = std::fabs(v[i]);
     slc_sum wi = w[i];
-    for (int q = 0; q < m; ++q) { wi -= (tau - 1.0) * U[q] * A[q * p + i]; si += U[q] * std::fabs(A[q * p + i]); }
+    for (int64_t q = 0; q < m; ++q) { wi -= (tau - 1.0) * U[q] * A[q * p + i]; si += U[q] * std::fabs(A[q * p + i]); }
     w[i] = wi;
     sgn[i] = w[i] >= 0.0 ? 1.0 : -1.0; S = std::max(S, (double) si);
   }
   const double ftol = QRLP_FTOL_REL * std::max(S, QRLP_S_MIN);
-  auto col = [&](int k, int i) { return k < m ? A[k * p + i] : (k - m == i ? sgn[i] : 0.0); };
-  std::vector<int> basis(p); std::vector<char> upper(nv, 0), inb(nv, 0);
+  auto col = [&](int64_t k, int i) { return k < m ? A[k * p + i] : (k - m == i ? sgn[i] : 0.0); };
+  std::vector<int64_t> basis(p); std::vector<char> upper(nv, 0), inb(nv, 0);
   for (int i = 0; i < p; ++i) { basis[i] = m + i; inb[m + i] = 1; }
   std::vector<double> B(p * p), Bi, rhs(p), xB(p), pi(p), al(p);
-  const int maxit = 50 * nv + 1000;
-  double obj_old = INFINITY; int stall = 0;
-  for (int it = 0; it < maxit; ++it) {
+  const int64_t maxit = 50 * nv + 1000;
+  double obj_old = INFINITY; int64_t stall = 0;
+  for (int64_t it = 0; it < maxit; ++it) {
     for (int i = 0; i < p; ++i) for (int r = 0; r < p; ++r) B[i * p + r] = col(basis[r], i);
     if (!invert_small(B, Bi, p)) return false;
-    for (int i = 0; i < p; ++i) { slc_sum ri = w[i]; for (int q = 0; q < m; ++q) if (upper[q]) ri -= U[q] * A[q * p + i]; rhs[i] = ri; }
+    for (int i = 0; i < p; ++i) { slc_sum ri = w[i]; for (int64_t q = 0; q < m; ++q) if (upper[q]) ri -= U[q] * A[q * p + i]; rhs[i] = ri; }
     slc_sum obj = 0.0;
     for (int r = 0; r < p; ++r) { slc_sum s = 0.0; for (int i = 0; i < p; ++i) s += Bi[r * p + i] * rhs[i]; xB[r] = s;
       if (basis[r] >= m) obj += s; }
@@ -295,8 +303,8 @@ static bool qr_subgrad_lp(const qr_mat& X, const std::vector<int>& G, const std:
     // Eintretende Variable: groesste Verbesserung je Einheit (Dantzig); nach
     // mehreren Schritten ohne Fortschritt kleinster zulaessiger Index (Bland)
     const bool bland = stall > 2 * p + 10;
-    int ent = -1; double dir = 0.0, dbest = 0.0;
-    for (int q = 0; q < m; ++q) if (!inb[q]) {
+    int64_t ent = -1; double dir = 0.0, dbest = 0.0;
+    for (int64_t q = 0; q < m; ++q) if (!inb[q]) {
       slc_sum d = 0.0; for (int i = 0; i < p; ++i) d -= pi[i] * A[q * p + i];
       const double gain = upper[q] ? (double) d : -d;
       if (gain > QRLP_GEWINN_MIN && gain > dbest) { ent = q; dir = upper[q] ? -1.0 : 1.0; dbest = gain; if (bland) break; }
@@ -307,14 +315,14 @@ static bool qr_subgrad_lp(const qr_mat& X, const std::vector<int>& G, const std:
     const double ptol = 1e-12 * std::max(amax, 1.0);
     double tmax = U[ent]; int leave = -1; bool to_upper = false;
     for (int r = 0; r < p; ++r) {
-      const int k = basis[r]; double lim;
+      const int64_t k = basis[r]; double lim;
       if (al[r] > ptol) lim = std::max(xB[r], 0.0) / al[r];
       else if (al[r] < -ptol && k < m) lim = std::max(U[k] - xB[r], 0.0) / -al[r];
       else continue;
       if (lim < tmax || (lim == tmax && leave >= 0 && k < basis[leave])) { tmax = lim; leave = r; to_upper = al[r] < 0.0; }
     }
     if (leave < 0) { upper[ent] = !upper[ent]; continue; }        // nur Schranke gewechselt
-    const int k = basis[leave];
+    const int64_t k = basis[leave];
     inb[k] = 0; if (k < m) upper[k] = to_upper;                   // Hilfsvariablen kehren nicht zurueck
     basis[leave] = ent; inb[ent] = 1; upper[ent] = 0;
   }
@@ -331,8 +339,9 @@ static bool qr_subgrad_lp(const qr_mat& X, const std::vector<int>& G, const std:
 // Nullresiduen ueber qr_subgrad_lp()).
 static int qr_polish(const double* y, const qr_mat& X, const std::vector<double>& beta,
                      double tau, std::vector<double>& out) {
-  const int n = X.nrow(), p = X.ncol();
-  std::vector<int> pick = qr_pick(y, X, beta);
+  const int64_t n = X.nrow();
+  const int p = X.ncol();
+  std::vector<int64_t> pick = qr_pick(y, X, beta);
   if ((int) pick.size() < p) return 0;
   std::vector<double> A(p * p), b(p);
   for (int a = 0; a < p; ++a) { b[a] = y[pick[a]]; for (int j = 0; j < p; ++j) A[a * p + j] = X(pick[a], j); }
@@ -343,9 +352,9 @@ static int qr_polish(const double* y, const qr_mat& X, const std::vector<double>
   // Optimalitaetsnachweis
   std::vector<char> inh(n, 0); for (int a = 0; a < p; ++a) inh[pick[a]] = 1;
   std::vector<double> g(p, 0.0);
-  double yscale = 0.0; for (int i = 0; i < n; ++i) yscale = std::max(yscale, std::fabs(y[i]));
-  std::vector<int> Z;
-  for (int i = 0; i < n; ++i) if (!inh[i]) {
+  double yscale = 0.0; for (int64_t i = 0; i < n; ++i) yscale = std::max(yscale, std::fabs(y[i]));
+  std::vector<int64_t> Z;
+  for (int64_t i = 0; i < n; ++i) if (!inh[i]) {
     slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * b[j];
     const double ri = y[i] - fit;
     if (std::fabs(ri) <= QRPOL_NULLRES_REL * (1.0 + yscale)) { Z.push_back(i); continue; }   // weiteres Nullresiduum
@@ -353,7 +362,7 @@ static int qr_polish(const double* y, const qr_mat& X, const std::vector<double>
     for (int j = 0; j < p; ++j) g[j] += psi * X(i, j);
   }
   if (!Z.empty()) {                                               // entartete Ecke: Nachweis per LP
-    std::vector<int> G(pick.begin(), pick.end()); G.insert(G.end(), Z.begin(), Z.end());
+    std::vector<int64_t> G(pick.begin(), pick.end()); G.insert(G.end(), Z.begin(), Z.end());
     std::vector<double> v(p); for (int j = 0; j < p; ++j) v[j] = -g[j];
     return qr_subgrad_lp(X, G, v, tau) ? 2 : 1;
   }
@@ -379,16 +388,17 @@ static int qr_polish(const double* y, const qr_mat& X, const std::vector<double>
 // ueber lambda, sonst ueber qr_subgrad_lp()), 1 = keine Abstiegskante,
 // Nachweis gescheitert (entartete Ecke), 0 = Abbruch (Rundung, singulaere
 // Basis). out = letzte Ecke.
-static int qr_exchange(const double* y, const qr_mat& X, double tau, std::vector<int> h,
+static int qr_exchange(const double* y, const qr_mat& X, double tau, std::vector<int64_t> h,
                        std::vector<double>& out) {
-  const int n = X.nrow(), p = X.ncol();
-  if ((int) h.size() != p) return 0;
-  double yscale = 0.0; for (int i = 0; i < n; ++i) yscale = std::max(yscale, std::fabs(y[i]));
+  const int64_t n = X.nrow();
+  const int p = X.ncol();
+  if ((int64_t) h.size() != p) return 0;
+  double yscale = 0.0; for (int64_t i = 0; i < n; ++i) yscale = std::max(yscale, std::fabs(y[i]));
   std::vector<double> A(p * p), D(p * p), b(p), r(n), g(p), lam(p), c(n), e(p);
   std::vector<char> inh(n);
   double f_old = INFINITY;
-  const int maxit = 20 * n + 100;
-  for (int it = 0; it < maxit; ++it) {
+  const int64_t maxit = 20 * n + 100;
+  for (int64_t it = 0; it < maxit; ++it) {
     for (int a = 0; a < p; ++a) { b[a] = y[h[a]]; for (int j = 0; j < p; ++j) A[a * p + j] = X(h[a], j); }
     if (!solve_general(A, b, p)) return 0;
     for (int col = 0; col < p; ++col) {                           // D = X_h^{-1} (D[j * p + a])
@@ -399,38 +409,38 @@ static int qr_exchange(const double* y, const qr_mat& X, double tau, std::vector
     std::fill(inh.begin(), inh.end(), 0); for (int a = 0; a < p; ++a) inh[h[a]] = 1;
     double fscale = yscale;
     slc_sum f = 0.0;
-    for (int i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * b[j];
+    for (int64_t i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * b[j];
       r[i] = y[i] - fit; fscale = std::max(fscale, std::fabs(fit)); f += r[i] * (tau - (r[i] < 0.0 ? 1.0 : 0.0)); }
     if (f > f_old + QREX_FORTSCHRITT_REL * (1.0 + std::fabs(f_old))) return 0;   // kein Fortschritt (Rundung)
     out = b; f_old = f;
     const double ztol = 1e-12 * (1.0 + fscale);
     std::fill(g.begin(), g.end(), 0.0);
-    std::vector<int> Z;
-    for (int i = 0; i < n; ++i) if (!inh[i]) {
+    std::vector<int64_t> Z;
+    for (int64_t i = 0; i < n; ++i) if (!inh[i]) {
       if (std::fabs(r[i]) <= ztol) { Z.push_back(i); continue; }
       const double psi = tau - (r[i] < 0.0 ? 1.0 : 0.0);
       for (int j = 0; j < p; ++j) g[j] += psi * X(i, j);
     }
     for (int a = 0; a < p; ++a) { slc_sum s = 0.0; for (int j = 0; j < p; ++j) s += D[j * p + a] * g[j]; lam[a] = -s; }
-    const int nz = (int) Z.size();
+    const int64_t nz = (int64_t) Z.size();
     std::vector<double> K(nz * p);                                // x_j' D fuer Nullresiduen
-    for (int z = 0; z < nz; ++z) for (int a = 0; a < p; ++a) {
+    for (int64_t z = 0; z < nz; ++z) for (int a = 0; a < p; ++a) {
       slc_sum s = 0.0; for (int j = 0; j < p; ++j) s += X(Z[z], j) * D[j * p + a]; K[z * p + a] = s; }
     double best = -1e-9; int ba = -1, bs = 0;
     for (int a = 0; a < p; ++a) for (int s = 1; s >= -1; s -= 2) {
       slc_sum sl = s > 0 ? (1.0 - tau) + lam[a] : tau - lam[a];
-      for (int z = 0; z < nz; ++z) { const double cj = s * K[z * p + a]; sl += cj > 0.0 ? (1.0 - tau) * cj : -tau * cj; }
+      for (int64_t z = 0; z < nz; ++z) { const double cj = s * K[z * p + a]; sl += cj > 0.0 ? (1.0 - tau) * cj : -tau * cj; }
       if (sl < best) { best = sl; ba = a; bs = s; }
     }
     if (ba < 0) {                                                 // keine Abstiegskante
       if (p == 1 || nz == 0) return 2;
-      std::vector<int> G(h.begin(), h.end()); G.insert(G.end(), Z.begin(), Z.end());
+      std::vector<int64_t> G(h.begin(), h.end()); G.insert(G.end(), Z.begin(), Z.end());
       std::vector<double> v(p); for (int j = 0; j < p; ++j) v[j] = -g[j];
       return qr_subgrad_lp(X, G, v, tau) ? 2 : 1;
     }
     // Liniensuche entlang s * D[, a]: Knicke bei t_i = r_i / c_i > 0
-    std::vector<std::pair<double, int> > kinks;
-    for (int i = 0; i < n; ++i) if (!inh[i]) {
+    std::vector<std::pair<double, int64_t> > kinks;
+    for (int64_t i = 0; i < n; ++i) if (!inh[i]) {
       slc_sum ci = 0.0; for (int j = 0; j < p; ++j) ci += X(i, j) * D[j * p + ba];
       c[i] = bs * ci;
       if (std::fabs(r[i]) <= ztol || c[i] == 0.0) continue;
@@ -438,8 +448,8 @@ static int qr_exchange(const double* y, const qr_mat& X, double tau, std::vector
       if (t > 0.0) kinks.push_back(std::make_pair(t, i));
     }
     std::sort(kinks.begin(), kinks.end());
-    slc_sum sl = best; int inew = -1;
-    for (int k = 0; k < (int) kinks.size(); ++k) { sl += std::fabs(c[kinks[k].second]); if (sl >= 0.0) { inew = kinks[k].second; break; } }
+    slc_sum sl = best; int64_t inew = -1;
+    for (int64_t k = 0; k < (int64_t) kinks.size(); ++k) { sl += std::fabs(c[kinks[k].second]); if (sl >= 0.0) { inew = kinks[k].second; break; } }
     if (inew < 0) return 0;
     h[ba] = inew;
   }
@@ -449,8 +459,8 @@ static int qr_exchange(const double* y, const qr_mat& X, double tau, std::vector
 // Rechnung auf Zeigern (seit 1.7.0; bis 1.6.6 nur ueber die Host-Sichten): y n, X n x p spaltenweise, beta0 p; Ergebnis in
 // beta (p), *optimal = Optimalitaet nachgewiesen. Rueckgabe 0 gut, 1 tau ausserhalb [0, 1], 2 singulaeres Gleichungssystem
 // (beta dann unbestimmt). p = 0: 0 ohne Rechnung.
-static int quantile_reg_p(int n, int p, const double* y, const double* Xa, double tau, const double* beta0, double sc,
-                          double tol, int maxit, double* beta_out, bool* optimal) {
+static int quantile_reg_p(int64_t n, int p, const double* y, const double* Xa, double tau, const double* beta0,
+                          double sc, double tol, int maxit, double* beta_out, bool* optimal) {
   const qr_mat X = {Xa, n, p};
   std::vector<double> beta(beta0, beta0 + p), nb(p), A(p * p), c1(p, 0.0), r(n), w(n);
   *optimal = false;
@@ -467,11 +477,11 @@ static int quantile_reg_p(int n, int p, const double* y, const double* Xa, doubl
     int jc = -1;
     for (int j = 0; j < p && jc < 0; ++j) {
       const double x0 = X(0, j); bool cst = x0 != 0.0 && std::isfinite(x0);
-      for (int i = 1; i < n && cst; ++i) cst = X(i, j) == x0;
+      for (int64_t i = 1; i < n && cst; ++i) cst = X(i, j) == x0;
       if (cst) jc = j;
     }
     if (jc >= 0 && n > 0) {
-      for (int i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * bs[j]; r[i] = y[i] - fit; }
+      for (int64_t i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * bs[j]; r[i] = y[i] - fit; }
       const double qv = quantile7(r, tau);
       if (std::isfinite(qv)) bs[jc] += qv / X(0, jc);
     }
@@ -482,20 +492,24 @@ static int quantile_reg_p(int n, int p, const double* y, const double* Xa, doubl
       return 0;
     }
   }
-  for (int j = 0; j < p; ++j) { slc_sum s = 0.0; for (int i = 0; i < n; ++i) s += X(i, j); c1[j] = s * (tau - 0.5); }
+  for (int j = 0; j < p; ++j) {
+    slc_sum s = 0.0;
+    for (int64_t i = 0; i < n; ++i) s += X(i, j);
+    c1[j] = s * (tau - 0.5);
+  }
   const double epss[4] = {1e-2, 1e-4, 1e-6, 1e-8};
   for (int e = 0; e < 4; ++e) {
     const double eps = sc * epss[e];
     bool early = false;
     for (int it = 0; it < maxit; ++it) {
-      for (int i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * beta[j];
+      for (int64_t i = 0; i < n; ++i) { slc_sum fit = 0.0; for (int j = 0; j < p; ++j) fit += X(i, j) * beta[j];
         r[i] = y[i] - fit; w[i] = 1.0 / (2.0 * (eps + std::fabs(r[i]))); }
       std::fill(A.begin(), A.end(), 0.0);
       for (int j = 0; j < p; ++j) {
         slc_sum s = c1[j];
-        for (int i = 0; i < n; ++i) s += X(i, j) * w[i] * y[i];
+        for (int64_t i = 0; i < n; ++i) s += X(i, j) * w[i] * y[i];
         nb[j] = s;
-        for (int k = 0; k <= j; ++k) { slc_sum a = 0.0; for (int i = 0; i < n; ++i) a += X(i, j) * w[i] * X(i, k); A[j * p + k] = a; A[k * p + j] = a; }
+        for (int k = 0; k <= j; ++k) { slc_sum a = 0.0; for (int64_t i = 0; i < n; ++i) a += X(i, j) * w[i] * X(i, k); A[j * p + k] = a; A[k * p + j] = a; }
       }
       if (!solve_spd(A, nb, p)) return 2;
       double dmax = 0.0, bmax = 0.0;
@@ -535,7 +549,8 @@ static int quantile_reg_p(int n, int p, const double* y, const double* Xa, doubl
 static auto quantile_reg_core(simlev_host::NumVec y, simlev_host::NumMat X, double tau, simlev_host::NumVec beta0, double sc, double tol, int maxit) {
   abh_len_("quantile_reg_core", "y", (int64_t) y.size(), (int64_t) X.nrow());
   abh_len_("quantile_reg_core", "beta0", (int64_t) beta0.size(), (int64_t) X.ncol());
-  const int n = X.nrow(), p = X.ncol();
+  const int64_t n = X.nrow();
+  const int p = X.ncol();
   if (p == 0) return SIMLEV_DONE(SIMLEV_NUM(0));
   std::vector<double> beta(p);
   bool proven = false;
@@ -564,7 +579,7 @@ static auto quantile_reg_core(simlev_host::NumVec y, simlev_host::NumMat X, doub
 // Streuung. Laenge von y wie x (geprueft vor jeder Arbeit); die Arbeitsfelder ib, db (je 2 n) legt der Kern selbst an.
 static double kendall_tau_core(simlev_host::NumVec x, simlev_host::NumVec y) {
   abh_len_("kendall_tau_core", "y", (int64_t) y.size(), (int64_t) x.size());
-  const int n = x.size();
+  const int64_t n = (int64_t) x.size();
   if (n < 2) return SIMLEV_NA;
   std::vector<int64_t> ib(2 * (size_t) n);
   std::vector<double> db(2 * (size_t) n);
@@ -616,9 +631,11 @@ static bool tail_reg_boot(int64_t n, int64_t p, const double* y, int64_t n_X1, c
                           const double* tau, int64_t n_est, const double* est, double block, int64_t B, sl_rng* rs,
                           int64_t cap_se, double* se, int64_t cap_lo, double* lo, int64_t cap_hi, double* hi,
                           int64_t* n_failed, sl_ctx* cx) {
-  if (n < 1 || p < 1 || nq < 1 || B < 0 || !(block > 0) || n > INT_MAX || p > INT_MAX) return false;
+  if (n < 1 || p < 1 || nq < 1 || B < 0 || !(block > 0)) return false;
   {
     static const char* fn = "tail_reg_boot";
+    // p (Regressoren) geht als int an die Regression
+    abh_bereich_(fn, "p", (double) p, p <= INT_MAX, "[1, 2147483647]");
     abh_len_(fn, "X1", n_X1, abh_prod_(fn, "X1", n, p));
     const int64_t pq = abh_prod_(fn, "est", p, nq);
     abh_len_(fn, "est", n_est, pq);
@@ -642,7 +659,7 @@ static bool tail_reg_boot(int64_t n, int64_t p, const double* y, int64_t n_X1, c
   int64_t nf = 0;
   for (int64_t r = 0; r < B; ++r) {
     SIMLEV_CHECK_INTERRUPT();
-    if (sl_boot_idx_stationary(cx, rs, (int) n, (int) n, block, idx.data()) != SL_OK) return false;
+    if (sl_boot_idx_stationary(cx, rs, n, n, block, idx.data()) != SL_OK) return false;
     for (int64_t i = 0; i < n; ++i) {
       const int64_t q = idx[(size_t) i] - 1;
       yb[(size_t) i] = y[q];
@@ -653,7 +670,7 @@ static bool tail_reg_boot(int64_t n, int64_t p, const double* y, int64_t n_X1, c
     bool fail = false;
     for (int64_t k = 0; k < nq && !fail; ++k) {
       bool opt = false;
-      if (quantile_reg_p((int) n, (int) p, yb.data(), Xb.data(), tau[k], g0.data() + p * k, sc, QREG_FIT_TOL, QREG_FIT_IT_MAX, beta.data(),
+      if (quantile_reg_p(n, (int) p, yb.data(), Xb.data(), tau[k], g0.data() + p * k, sc, QREG_FIT_TOL, QREG_FIT_IT_MAX, beta.data(),
                          &opt) != 0) { fail = true; break; }
       qr_unscale_p(p, beta.data(), m.data(), s.data(), true, Ar + p * k);
     }
@@ -690,7 +707,7 @@ static int covar_qreg(int64_t n, const double* y, int64_t p0, const double* Xr, 
     for (int64_t j = 0; j < p0 && ok; ++j) ok = std::isfinite(Xr[i + n * j]);
     if (ok) Y[(size_t) m++] = y[i];
   }
-  if (m < p || m > INT_MAX || p > INT_MAX) return 2;
+  if (m < p) return 2;   // p <= 2^31 - 1: am Eingang von rv_tail_covar geprueft
   for (int64_t j = 0; j < p; ++j) {
     int64_t k = 0;
     for (int64_t i = 0; i < n; ++i) {
@@ -703,18 +720,18 @@ static int covar_qreg(int64_t n, const double* y, int64_t p0, const double* Xr, 
   sl_ctx_init(&t);
   int rank = 0;
   // genutzte Teile: m p bzw. m Werte (Xf, Z, Y sind für n Zeilen angelegt)
-  if (sl_lsfit(&t, (int) m, (int) p, m * p, Xf.data(), m, Y.data(), 0, nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank,
+  if (sl_lsfit(&t, m, (int) p, m * p, Xf.data(), m, Y.data(), 0, nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank,
                perm.data()) != SL_OK ||
       rank < p)
     return 2;
   qr_scale_p(m, p, Xf.data(), true, Z.data(), mu.data(), sd.data());
   sl_ctx_init(&t);
-  if (sl_lsfit(&t, (int) m, (int) p, m * p, Z.data(), m, Y.data(), 0, nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank,
+  if (sl_lsfit(&t, m, (int) p, m * p, Z.data(), m, Y.data(), 0, nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank,
                perm.data()) != SL_OK)
     return 2;
   const double sy = rv_sd(m, Y.data()), sc = sy != sy ? sy : (sy > QREG_SD_MIN ? sy : QREG_SD_MIN);
   bool opt = false;
-  if (quantile_reg_p((int) m, (int) p, Y.data(), Z.data(), tau, c0.data(), sc, QREG_FIT_TOL, QREG_FIT_IT_MAX, g.data(), &opt) != 0) return 2;
+  if (quantile_reg_p(m, (int) p, Y.data(), Z.data(), tau, c0.data(), sc, QREG_FIT_TOL, QREG_FIT_IT_MAX, g.data(), &opt) != 0) return 2;
   qr_unscale_p(p, g.data(), mu.data(), sd.data(), true, b);
   return opt ? 0 : 1;
 }
@@ -737,6 +754,8 @@ static double rv_rmin_r(int64_t n, const double* x) {
 static bool rv_tail_covar(int64_t n, int64_t na, int64_t m, const double* ys, const double* Xa, const double* M, double q,
                           int64_t B, double* out) {
   if (B != 0) return false;
+  // m (Zustaende) + 2 Regressoren gehen als int an die Regressionen (covar_qreg)
+  abh_bereich_("rv_tail_covar", "m", (double) m, m >= 0 && m <= INT_MAX - 2, "[0, 2147483645]");
   const int64_t L = 8 + 3 * n;
   std::vector<double> bq((size_t) (m + 1)), bm((size_t) (m + 1)), bs((size_t) (m + 2)), Mi((size_t) (n * (m + 1) + 1)),
       Xs((size_t) (n * (m + 1) + 1)), mm((size_t) (n + 1));
@@ -758,9 +777,9 @@ static bool rv_tail_covar(int64_t n, int64_t na, int64_t m, const double* ys, co
     o[7] = st;
     double *vq = o + 8, *cv = o + 8 + n, *dc = o + 8 + 2 * n;
     std::vector<double> vm((size_t) (n + 1));
-    slc_matmul((int) n, (int) (m + 1), 1, Mi.data(), bq.data(), vq);
-    slc_matmul((int) n, (int) (m + 1), 1, Mi.data(), bm.data(), vm.data());
-    if (m > 0) slc_matmul((int) n, (int) m, 1, M, bs.data() + 2, mm.data());
+    slc_matmul(n, m + 1, 1, Mi.data(), bq.data(), vq);
+    slc_matmul(n, m + 1, 1, Mi.data(), bm.data(), vm.data());
+    if (m > 0) slc_matmul(n, m, 1, M, bs.data() + 2, mm.data());
     const double b0 = bs[0], b1 = bs[1];
     for (int64_t i = 0; i < n; ++i) {
       const double t = b1 * vq[i], c = b0 + t;
@@ -785,7 +804,7 @@ static bool rv_tail_covar(int64_t n, int64_t na, int64_t m, const double* ys, co
 static bool covar_boot(int64_t n, int64_t na, int64_t m, const double* ys, int64_t n_Xa, const double* Xa, int64_t n_M,
                        const double* M, double q, double block, int64_t B, sl_rng* rs, int64_t cap_out, double* out,
                        sl_ctx* cx) {
-  if (n < 1 || na < 1 || m < 0 || B < 1 || !(block > 0) || n > INT_MAX) return false;
+  if (n < 1 || na < 1 || m < 0 || B < 1 || !(block > 0)) return false;
   {
     static const char* fn = "covar_boot";
     abh_len_(fn, "Xa", n_Xa, abh_prod_(fn, "Xa", n, na));
@@ -798,7 +817,7 @@ static bool covar_boot(int64_t n, int64_t na, int64_t m, const double* ys, int64
   std::vector<int32_t> idx((size_t) n);
   for (int64_t r = 0; r < B; ++r) {
     SIMLEV_CHECK_INTERRUPT();
-    if (sl_boot_idx_stationary(cx, rs, (int) n, (int) n, block, idx.data()) != SL_OK) return false;
+    if (sl_boot_idx_stationary(cx, rs, n, n, block, idx.data()) != SL_OK) return false;
     for (int64_t i = 0; i < n; ++i) {
       const int64_t s = idx[(size_t) i] - 1;
       yb[(size_t) i] = ys[s];
@@ -834,15 +853,15 @@ static bool covar_boot(int64_t n, int64_t na, int64_t m, const double* ys, int64
 // rollierende Korrelation von dependence_analysis je Paar (Folge von combn): cv / sqrt(pmax(vx vy, 1e-300)) mit
 // cv, vx, vy aus roll_cov_p (Fenster w); out n x npair, dahinter die Zahl der Fenster mit vx vy <= 1e-300.
 static bool rv_dep_rollcor(int64_t n, int64_t d, const double* X, int64_t w, int regel, double* out) {
-  if (n > INT_MAX || w > INT_MAX) return false;
+  if (w > INT_MAX) return false;   // Fensterlaenge als int an roll_cov_p (op 48 prueft [1, 2147483647])
   std::vector<double> cv((size_t) (n + 1)), vx((size_t) (n + 1)), vy((size_t) (n + 1));
   int64_t p = 0, nflach = 0;
   for (int64_t i = 0; i < d - 1; ++i)
     for (int64_t j = i + 1; j < d; ++j, ++p) {
       const double *x = X + n * i, *y = X + n * j;
-      roll_cov_p((int) n, x, y, (int) w, cv.data());
-      roll_cov_p((int) n, x, x, (int) w, vx.data());
-      roll_cov_p((int) n, y, y, (int) w, vy.data());
+      roll_cov_p(n, x, y, (int) w, cv.data());
+      roll_cov_p(n, x, x, (int) w, vx.data());
+      roll_cov_p(n, y, y, (int) w, vy.data());
       double* o = out + n * p;
       for (int64_t t = 0; t < n; ++t) {
         const double a = vx[(size_t) t], b = vy[(size_t) t], pv = a * b;
@@ -917,7 +936,7 @@ static inline bool rv_op_24(int64_t nx, const double* x, int64_t np, const doubl
 static inline bool rv_op_48(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
   const char* fn = "rv_op_48";
   rv_len_(fn, "par", np, 4);
-  const int64_t n = rv_i64_(fn, par, 0, 0, INT_MAX), d = rv_i64_(fn, par, 1, 2, RV_N_MAX);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), d = rv_i64_(fn, par, 1, 2, RV_N_MAX);
   const int64_t w = rv_i64_(fn, par, 2, 1, INT_MAX);
   const int regel = rv_int_(fn, par, 3, 0, 1);
   rv_len_(fn, "x", nx, rv_n(n) * d);

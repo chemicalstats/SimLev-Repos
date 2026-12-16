@@ -431,7 +431,7 @@ int sl_ret_portfolio(sl_ctx *cx, int64_t nr, int64_t nall, int64_t n_G, const do
             if (nr) memcpy(S + nr * c, G + nr * (k - 1), (size_t) nr * sizeof(double));
             ww[c] = w[o + c] / s;
         }
-        if (nr) slc_matmul((int) nr, (int) len[j], 1, S, ww, M + nr * j);
+        if (nr) slc_matmul(nr, len[j], 1, S, ww, M + nr * j);
         o += len[j];
     }
     return SL_OK;

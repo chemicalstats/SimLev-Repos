@@ -43,8 +43,8 @@ function matmul(x, y)
     C = Matrix{Float64}(undef, m, n)
     cx = _ctx()
     s = ccall((:sl_matmul, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
-              cx, m, k, n, Int64(length(X)), X, Int64(length(Y)), Y, Int64(length(C)), C)
+              (Ptr{Cvoid}, Int64, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, Int64(m), Int64(k), Int64(n), Int64(length(X)), X, Int64(length(Y)), Y, Int64(length(C)), C)
     _finish(cx, s)
     C
 end
@@ -63,10 +63,11 @@ function lsfit(x, y; w = nothing, tol = 1e-7, pivot = 1)
     rank = Ref{Cint}(0)
     cx = _ctx()
     s = ccall((:sl_lsfit, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Cint,
+              (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Cint,
                Ptr{Float64}, Ptr{Float64}, Ref{Cint}, Ptr{Int32}),
-              cx, m, n, Int64(length(X)), X, Int64(length(yv)), yv, wv === nothing ? Int64(0) : Int64(length(wv)),
-              wv === nothing ? Ptr{Float64}(C_NULL) : wv, Float64(tol), Int(pivot), coef, fit, rank, perm)
+              cx, Int64(m), n, Int64(length(X)), X, Int64(length(yv)), yv,
+              wv === nothing ? Int64(0) : Int64(length(wv)), wv === nothing ? Ptr{Float64}(C_NULL) : wv, Float64(tol),
+              Int(pivot), coef, fit, rank, perm)
     _finish(cx, s)
     # Residuen seit 1.7.0 im Kern (research_vec op 63 Art 12)
     Dict{String,Any}("coefficients" => coef, "fitted.values" => fit, "rank" => Int(rank[]), "pivot" => perm,
@@ -85,12 +86,12 @@ function smspline_fit(x, y; w = nothing, lambda = nothing)
     wv = w === nothing ? nothing : _la_vec(w)
     wv === nothing || length(wv) == n || error("smooth.spline: x und w ungleich lang")
     kn = Vector{Float64}(undef, n); g = Vector{Float64}(undef, n); gam = Vector{Float64}(undef, n)
-    nk = Ref{Cint}(0); lo = Ref{Float64}(0.0); df = Ref{Float64}(0.0); gcv = Ref{Float64}(0.0)
+    nk = Ref{Int64}(0); lo = Ref{Float64}(0.0); df = Ref{Float64}(0.0); gcv = Ref{Float64}(0.0)
     cx = _ctx()
     s = ccall((:sl_smspline_fit, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Ref{Cint},
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Ref{Int64},
                Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Float64}, Ref{Float64}, Ref{Float64}),
-              cx, n, xv, Int64(length(yv)), yv, wv === nothing ? Int64(0) : Int64(length(wv)),
+              cx, Int64(n), xv, Int64(length(yv)), yv, wv === nothing ? Int64(0) : Int64(length(wv)),
               wv === nothing ? Ptr{Float64}(C_NULL) : wv, lambda === nothing ? 0.0 : Float64(lambda), nk, kn, g, gam,
               lo, df, gcv)
     _finish(cx, s)
@@ -106,9 +107,9 @@ function smspline_predict(fit, x)
     out = Vector{Float64}(undef, length(xo))
     cx = _ctx()
     s = ccall((:sl_smspline_predict, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Ptr{Float64},
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
                Ptr{Float64}),
-              cx, length(kn), kn, Int64(length(g)), g, Int64(length(gam)), gam, length(xo), xo, out)
+              cx, Int64(length(kn)), kn, Int64(length(g)), g, Int64(length(gam)), gam, Int64(length(xo)), xo, out)
     _finish(cx, s)
     out
 end

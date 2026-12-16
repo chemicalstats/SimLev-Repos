@@ -168,8 +168,8 @@ void risk_state(int64_t n, int64_t A, const double *R, const double *W, const do
         const size_t m = mr.size();
         if (est == 1 || filt) {
             const double g = filt ? r * r : moment_g(r, measure, q);
-            if ((int) m < seed) { v.push_back(na); return; }
-            if ((int) m == seed) {
+            if (m < (size_t) seed) { v.push_back(na); return; }
+            if (m == (size_t) seed) {
                 slc_sum sg = 0.0;
                 for (size_t i = 0; i < m; ++i) sg += filt ? mr[i] * mr[i] : moment_g(mr[i], measure, q);
                 v.push_back(sg / seed);
@@ -340,7 +340,9 @@ int sl_tac_regime(sl_ctx *cx, int64_t n, int64_t nr, int64_t n_cond, const doubl
     int st;
     double *c;
     if (n < 0 || nr < 0 || nr == INT64_MAX || k < 0) return sl_fail(cx, SL_EARG, "interner Fehler: tac_regime");
-    if (slc_pruef_prod(cx, fn, "cond", n, nr, &s) != SL_OK || slc_pruef_len(cx, fn, "cond", n_cond, s) != SL_OK ||
+    /* regime (int) nimmt Regelnummern bis nr auf */
+    if (slc_pruef_bereich(cx, fn, "nr", (double) nr, nr <= INT_MAX, "[0, 2147483647]") != SL_OK ||
+        slc_pruef_prod(cx, fn, "cond", n, nr, &s) != SL_OK || slc_pruef_len(cx, fn, "cond", n_cond, s) != SL_OK ||
         slc_pruef_prod(cx, fn, "P", nr + 1, k, &s) != SL_OK || slc_pruef_len(cx, fn, "P", n_P, s) != SL_OK ||
         slc_pruef_prod(cx, fn, "W", n, k, &s) != SL_OK || slc_pruef_cap(cx, fn, "W", cap_W, s) != SL_OK)
         return cx->status;

@@ -14,9 +14,16 @@ bool need_len(const ext::Buf& b, Py_ssize_t len, const char* fn, const char* nam
     return true;
 }
 
-bool mat_dims(const ext::Buf& b, int nr, int nc, const char* fn, const char* name) {
-    if (nr < 0 || nc < 0 || (Py_ssize_t) nr * nc != b.n) {
-        PyErr_Format(PyExc_ValueError, "%s: '%s' passt nicht zu %d x %d.", fn, name, nr, nc);
+/* Klasse-2-Größe aus einer 64-Bit-Quelle als int: Bereich wie int */
+bool int_ok(Py_ssize_t v, const char* fn, const char* arg) {
+    if (v >= -2147483647 - 1 && v <= 2147483647) return true;
+    PyErr_Format(PyExc_ValueError, "interner Fehler: %s: %s = %zd außerhalb [-2147483648, 2147483647]", fn, arg, v);
+    return false;
+}
+
+bool mat_dims(const ext::Buf& b, Py_ssize_t nr, int nc, const char* fn, const char* name) {
+    if (nr < 0 || nc < 0 || nr * nc != b.n) {
+        PyErr_Format(PyExc_ValueError, "%s: '%s' passt nicht zu %zd x %d.", fn, name, nr, nc);
         return false;
     }
     return true;
@@ -30,7 +37,7 @@ PyObject* r_proj(PyObject*, PyObject* args) {
     if (!ext::get(ov, v, 'd', false, fn, "v")) return nullptr;
     const Py_ssize_t n = v.n;
     if (!ext::get(olo, lo, 'd', false, fn, "lo", n) || !ext::get(ohi, hi, 'd', false, fn, "hi", n) ||
-        !ext::get(oout, out, 'd', true, fn, "out", n)) return nullptr;
+        !ext::get(oout, out, 'd', true, fn, "out", n) || !int_ok(n, fn, "n")) return nullptr;
     if (!ext::run([&] {
             simlev::proj_box_simplex(v.d(), (int64_t) lo.n, lo.d(), (int64_t) hi.n, hi.d(), (int) n, out.d());
         })) return nullptr;
@@ -68,9 +75,10 @@ PyObject* r_qp(PyObject*, PyObject* args) {
 // warn 8 (Zaehler; slk_por_research.h opt_weights)
 PyObject* r_opt_weights(PyObject*, PyObject* args) {
     PyObject *oR, *oS, *omu, *olo, *ohi, *obu, *opar, *ow, *owarn;
-    int T, N;
+    Py_ssize_t T;
+    int N;
     const char* fn = "opt_weights";
-    if (!PyArg_ParseTuple(args, "OiiOOOOOOOO:opt_weights", &oR, &T, &N, &oS, &omu, &olo, &ohi, &obu, &opar, &ow, &owarn))
+    if (!PyArg_ParseTuple(args, "OniOOOOOOOO:opt_weights", &oR, &T, &N, &oS, &omu, &olo, &ohi, &obu, &opar, &ow, &owarn))
         return nullptr;
     ext::Buf R, S, mu, lo, hi, bu, par, w, warn;
     if (!ext::get(oR, R, 'd', false, fn, "R") || !mat_dims(R, T, N, fn, "R") || !ext::get(oS, S, 'd', false, fn, "S") ||
@@ -104,16 +112,20 @@ PyObject* r_opt_weights(PyObject*, PyObject* args) {
 // (ppy, n, risk_free), W n x N spaltenweise, keep int32 (0/1); mit Abbruchpruefung (GIL gehalten)
 PyObject* r_frontier(PyObject*, PyObject* args) {
     PyObject *oR, *oS, *olo, *ohi, *opar, *oW, *oret, *ovol, *osh, *okeep, *om, *oav;
-    int T, N;
+    Py_ssize_t T;
+    int N;
     const char* fn = "frontier";
-    if (!PyArg_ParseTuple(args, "OiiOOOOOOOOOOO:frontier", &oR, &T, &N, &oS, &olo, &ohi, &opar, &oW, &oret, &ovol, &osh,
+    if (!PyArg_ParseTuple(args, "OniOOOOOOOOOOO:frontier", &oR, &T, &N, &oS, &olo, &ohi, &opar, &oW, &oret, &ovol, &osh,
                           &okeep, &om, &oav)) return nullptr;
     ext::Buf R, S, lo, hi, par, W, ret, vol, sh, keep, m, av;
     if (!ext::get(oR, R, 'd', false, fn, "R") || !mat_dims(R, T, N, fn, "R") || !ext::get(oS, S, 'd', false, fn, "S") ||
         !mat_dims(S, N, N, fn, "S") || !ext::get(olo, lo, 'd', false, fn, "lo", N) ||
         !ext::get(ohi, hi, 'd', false, fn, "hi", N) || !ext::get(opar, par, 'd', false, fn, "par", 3)) return nullptr;
     const double* q = par.d();
-    if (!(q[1] >= 0) || q[1] > INT_MAX) { PyErr_SetString(PyExc_ValueError, "interner Fehler: frontier: n"); return nullptr; }
+    if (!(q[1] >= 0) || q[1] > 9007199254740992.0) {
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: frontier: n");
+        return nullptr;
+    }
     const Py_ssize_t n = (Py_ssize_t) q[1];
     if (!ext::get(oW, W, 'd', true, fn, "W", n * N) || !ext::get(oret, ret, 'd', true, fn, "ret", n) ||
         !ext::get(ovol, vol, 'd', true, fn, "vol", n) || !ext::get(osh, sh, 'd', true, fn, "sharpe", n) ||
@@ -142,10 +154,11 @@ PyObject* r_frontier(PyObject*, PyObject* args) {
 
 PyObject* r_cvar(PyObject*, PyObject* args) {
     PyObject *oR, *olo, *ohi, *ow0, *osc, *oout;
-    int T, N, maxit;
+    Py_ssize_t T;
+    int N, maxit;
     double alpha, zeta0;
     const char* fn = "min_cvar_core";
-    if (!PyArg_ParseTuple(args, "OiidOOOdOiO:min_cvar_core", &oR, &T, &N, &alpha, &olo, &ohi, &ow0, &zeta0,
+    if (!PyArg_ParseTuple(args, "OnidOOOdOiO:min_cvar_core", &oR, &T, &N, &alpha, &olo, &ohi, &ow0, &zeta0,
                           &osc, &maxit, &oout)) return nullptr;
     ext::Buf R, lo, hi, w0, sc, out;
     if (!ext::get(oR, R, 'd', false, fn, "R") || !mat_dims(R, T, N, fn, "R") ||
@@ -346,6 +359,7 @@ static PyObject *slc_pf_risk_parity(PyObject *self, PyObject *args)
     N = vb.len / 8;
     if (DBUF(S, &vs, 0, N * N, "S") < 0) { rel(&vb); return NULL; }
     if (DBUF(w, &vw, 1, N, "w") < 0) { rel(&vb); rel(&vs); return NULL; }
+    if (!int_ok(N, "sl_pf_risk_parity", "N")) { rel(&vb); rel(&vs); rel(&vw); return NULL; }
     ctx_init(&cx);
     st = sl_pf_risk_parity(&cx, (int) N, (int64_t) (vs.len / 8), (const double *) vs.buf, (int64_t) (vb.len / 8),
                            (const double *) vb.buf, (double *) vw.buf, &code, 2, nw);
@@ -367,6 +381,7 @@ static PyObject *slc_pf_hrp(PyObject *self, PyObject *args)
     if (DBUF(w, &vw, 1, -1, "w") < 0) return NULL;
     N = vw.len / 8;
     if (DBUF(S, &vs, 0, N * N, "S") < 0) { rel(&vw); return NULL; }
+    if (!int_ok(N, "sl_pf_hrp", "N")) { rel(&vw); rel(&vs); return NULL; }
     ctx_init(&cx);
     st = sl_pf_hrp(&cx, (int) N, (int64_t) (vs.len / 8), (const double *) vs.buf, (double *) vw.buf, &nwarn, &code);
     rel(&vs); rel(&vw);
@@ -390,6 +405,7 @@ static PyObject *slc_pf_cpcv_masks(PyObject *self, PyObject *args)
     if (hull_buf(c, &vc, 0, 4, "il", -1, "combo", 0) < 0) { rel(&vg); return NULL; }
     if (hull_buf(te, &vte, 1, 1, "B?", T, "test", 0) < 0) { rel(&vg); rel(&vc); return NULL; }
     if (hull_buf(tr, &vtr, 1, 1, "B?", T, "train", 0) < 0) { rel(&vg); rel(&vc); rel(&vte); return NULL; }
+    if (!int_ok(vc.len / 4, "sl_pf_cpcv_masks", "k")) { rel(&vg); rel(&vc); rel(&vte); rel(&vtr); return NULL; }
     ctx_init(&cx);
     st = sl_pf_cpcv_masks(&cx, T, (const int32_t *) vg.buf, (int) (vc.len / 4), (const int32_t *) vc.buf, purge, embargo,
                           (unsigned char *) vte.buf, (unsigned char *) vtr.buf);

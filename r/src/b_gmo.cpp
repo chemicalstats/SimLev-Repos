@@ -15,12 +15,13 @@ extern "C" {
 
 /* ── Argumente ── */
 
-static int int1(SEXP x, const char *what)
+/* ganze Zahl im Bereich |v| <= 2^53 (Längen) */
+static int64_t int64_1(SEXP x, const char *what)
 {
     double v = num1(x, what);
-    if (!(v >= -2147483647.0 && v <= 2147483647.0) || v != (double) (int) v)
+    if (!(v >= -9007199254740992.0 && v <= 9007199254740992.0) || v != (double) (int64_t) v)
         Rf_errorcall(R_NilValue, "interner Fehler: %s muss ganzzahlig sein", what);
-    return (int) v;
+    return (int64_t) v;
 }
 
 static SEXP named_list(int n, const char **names)
@@ -49,7 +50,8 @@ SEXP C_sl_kde(SEXP x, SEXP w, SEXP bw, SEXP ngrid, SEXP from, SEXP to)
 {
     static const char *nm[] = {"x", "y"};
     sl_ctx cx;
-    int ng = int1(ngrid, "n"), st;
+    int64_t ng = int64_1(ngrid, "n");
+    int st;
     SEXP out, gx, gy;
     need_real(x, "x");
     if (w != R_NilValue && (TYPEOF(w) != REALSXP || XLENGTH(w) != XLENGTH(x)))
@@ -57,8 +59,8 @@ SEXP C_sl_kde(SEXP x, SEXP w, SEXP bw, SEXP ngrid, SEXP from, SEXP to)
     if (ng < 2) Rf_errorcall(R_NilValue, "density: mindestens 2 Gitterpunkte");
     ctx_init(&cx);
     out = PROTECT(named_list(2, nm));
-    gx = Rf_allocVector(REALSXP, ng); SET_VECTOR_ELT(out, 0, gx);
-    gy = Rf_allocVector(REALSXP, ng); SET_VECTOR_ELT(out, 1, gy);
+    gx = Rf_allocVector(REALSXP, (R_xlen_t) ng); SET_VECTOR_ELT(out, 0, gx);
+    gy = Rf_allocVector(REALSXP, (R_xlen_t) ng); SET_VECTOR_ELT(out, 1, gy);
     st = sl_kde(&cx, (int64_t) XLENGTH(x), REAL(x), w == R_NilValue ? 0 : (int64_t) XLENGTH(w),
                 w == R_NilValue ? NULL : REAL(w), num1(bw, "bw"), ng,
                 num1(from, "from"), num1(to, "to"), REAL(gx), REAL(gy));
@@ -97,10 +99,14 @@ static const double *dvec(SEXP x, R_xlen_t n, const char *what)
 
 static double d1(SEXP x, const char *what) { return dvec(x, 1, what)[0]; }
 
-static int len_int(SEXP x)
+static int64_t len64(SEXP x) { return (int64_t) XLENGTH(x); }
+
+/* kleine Anzahl oder R-Abmessung aus einer 64-Bit-Länge als int: Bereich prüfen */
+static int int_n(int64_t v, const char *fn, const char *arg)
 {
-    if (XLENGTH(x) > 2147483647) Rf_errorcall(R_NilValue, "interner Fehler: Vektor zu lang");
-    return (int) XLENGTH(x);
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
 }
 
 /* Matrix (double): Zeilen und Spalten */
@@ -138,7 +144,8 @@ static SEXP rvec(int n, const double *v)
 SEXP C_sl_garch11_filter(SEXP eps, SEXP om, SEXP al, SEXP be, SEXP ga, SEXP s2i)
 {
     sl_ctx cx;
-    int n = len_int(eps), st;
+    const int64_t n = len64(eps);
+    int st;
     SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
     st = sl_garch11_filter(&cx, n, dvec(eps, -1, "eps"), d1(om, "omega"), d1(al, "alpha"), d1(be, "beta"),
@@ -156,7 +163,7 @@ SEXP C_sl_garch11_nll(SEXP e, SEXP par, SEXP gjr, SEXP s2i)
     ctx_init(&cx);
     {
         const double *pp = dvec(par, 5, "par");
-        st = sl_garch11_nll(&cx, len_int(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), (int64_t) XLENGTH(par), pp,
+        st = sl_garch11_nll(&cx, len64(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), (int64_t) XLENGTH(par), pp,
                             d1(s2i, "s2_init"), &v);
     }
     finish(&cx, st, 0);
@@ -174,7 +181,7 @@ SEXP C_sl_garch11_grad(SEXP e, SEXP theta, SEXP gjr, SEXP s2i)
     ctx_init(&cx);
     {
         const double *tp = dvec(theta, np, "theta");
-        st = sl_garch11_grad(&cx, len_int(e), dvec(e, -1, "e"), g, (int64_t) XLENGTH(theta), tp, d1(s2i, "s2_init"),
+        st = sl_garch11_grad(&cx, len64(e), dvec(e, -1, "e"), g, (int64_t) XLENGTH(theta), tp, d1(s2i, "s2_init"),
                              &v, (int64_t) XLENGTH(gr), REAL(gr));
     }
     finish(&cx, st, 1);
@@ -192,7 +199,7 @@ SEXP C_sl_garch11_fit(SEXP e, SEXP gjr)
     int st, code = 0, i;
     SEXP el[7];
     ctx_init(&cx);
-    st = sl_garch11_fit(&cx, len_int(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), 0, NULL, 5, par, &ll, &code);
+    st = sl_garch11_fit(&cx, len64(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), 0, NULL, 5, par, &ll, &code);
     finish(&cx, st, 0);
     for (i = 0; i < 5; i++) el[i] = PROTECT(Rf_ScalarReal(par[i]));
     el[5] = PROTECT(Rf_ScalarReal(ll));
@@ -210,7 +217,8 @@ SEXP C_sl_garch11_estimate(SEXP e, SEXP gjr, SEXP raw)
                                "s2_init", "loglik", "convergence", "warn", "lv_ratio"};
     sl_ctx cx;
     double par[5], ll = 0.0, s2i = 0.0, pers = 0.0, lvr = 0.0;
-    int n = len_int(e), st, code = 0, meth = 0, wn = 0, i;
+    const int64_t n = len64(e);
+    int st, code = 0, meth = 0, wn = 0, i;
     SEXP el[14], s2 = PROTECT(Rf_allocVector(REALSXP, n)), z = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
     st = sl_garch11_estimate(&cx, n, dvec(e, -1, "e"), lgl1(gjr, "gjr"), lgl1(raw, "raw"), 5, par, &ll, &code, &meth,
@@ -241,7 +249,7 @@ SEXP C_sl_gpd_nll(SEXP x, SEXP scale, SEXP shape)
     double v = 0.0;
     int st;
     ctx_init(&cx);
-    st = sl_gpd_nll(&cx, len_int(x), dvec(x, -1, "x"), d1(scale, "scale"), d1(shape, "shape"), &v);
+    st = sl_gpd_nll(&cx, len64(x), dvec(x, -1, "x"), d1(scale, "scale"), d1(shape, "shape"), &v);
     finish(&cx, st, 0);
     return Rf_ScalarReal(v);
 }
@@ -252,7 +260,7 @@ SEXP C_sl_gpd_pwm(SEXP x)
     double v[2] = {0.0, 0.0};
     int st;
     ctx_init(&cx);
-    st = sl_gpd_pwm(&cx, len_int(x), dvec(x, -1, "x"), &v[0], &v[1]);
+    st = sl_gpd_pwm(&cx, len64(x), dvec(x, -1, "x"), &v[0], &v[1]);
     finish(&cx, st, 0);
     return rvec(2, v);
 }
@@ -265,7 +273,7 @@ SEXP C_sl_gpd_fit(SEXP x)
     int st, code = 0;
     SEXP el[4], out;
     ctx_init(&cx);
-    st = sl_gpd_fit(&cx, len_int(x), dvec(x, -1, "x"), 0, NULL, &sc, &sh, &ll, &code);
+    st = sl_gpd_fit(&cx, len64(x), dvec(x, -1, "x"), 0, NULL, &sc, &sh, &ll, &code);
     finish(&cx, st, 0);
     el[0] = PROTECT(Rf_ScalarReal(sc)); el[1] = PROTECT(Rf_ScalarReal(sh));
     el[2] = PROTECT(Rf_ScalarReal(ll)); el[3] = PROTECT(Rf_ScalarInteger(code));
@@ -282,13 +290,15 @@ SEXP C_sl_ms_garch_filter(SEXP y, SEXP om, SEXP al, SEXP be, SEXP ga, SEXP P, SE
 {
     static const char *nm[] = {"loglik", "h", "pred", "filt", "lB"};
     sl_ctx cx;
-    int n = len_int(y), K = len_int(om), st;
+    const int64_t n = len64(y);
+    const int K = int_n(len64(om), "sl_msgarch_filter", "K"), nr = int_n(n, "sl_msgarch_filter", "n");
+    int st;
     double ll = 0.0;
     SEXP el[5], out, h, pr, fl, lB;
     const double *yy = dvec(y, -1, "y");
     if (K < 1 || K > 1000) Rf_errorcall(R_NilValue, "ms_garch_filter: 'omega' muss 1 bis 1000 Werte haben (einen je Regime).");
-    h = PROTECT(Rf_allocMatrix(REALSXP, n, K)); pr = PROTECT(Rf_allocMatrix(REALSXP, n, K));
-    fl = PROTECT(Rf_allocMatrix(REALSXP, n, K)); lB = PROTECT(Rf_allocMatrix(REALSXP, n, K));
+    h = PROTECT(Rf_allocMatrix(REALSXP, nr, K)); pr = PROTECT(Rf_allocMatrix(REALSXP, nr, K));
+    fl = PROTECT(Rf_allocMatrix(REALSXP, nr, K)); lB = PROTECT(Rf_allocMatrix(REALSXP, nr, K));
     ctx_init(&cx);
     {
         const double *a1 = dvec(om, K, "omega"), *a2 = dvec(al, K, "alpha"), *a3 = dvec(be, K, "beta"),
@@ -314,7 +324,7 @@ SEXP C_sl_ms_garch_nll(SEXP y, SEXP theta, SEXP K, SEXP gjr, SEXP h1)
     ctx_init(&cx);
     {
         const double *tp = dvec(theta, sl_msgarch_npar(k, g), "theta");
-        st = sl_msgarch_nll(&cx, len_int(y), dvec(y, -1, "y"), k, g, (int64_t) XLENGTH(theta), tp, d1(h1, "h1"), &v);
+        st = sl_msgarch_nll(&cx, len64(y), dvec(y, -1, "y"), k, g, (int64_t) XLENGTH(theta), tp, d1(h1, "h1"), &v);
     }
     finish(&cx, st, 0);
     return Rf_ScalarReal(v);
@@ -334,7 +344,7 @@ SEXP C_sl_ms_garch_grad(SEXP y, SEXP theta, SEXP K, SEXP gjr, SEXP h1)
     ctx_init(&cx);
     {
         const double *tp = dvec(theta, np, "theta");
-        st = sl_msgarch_grad(&cx, len_int(y), dvec(y, -1, "y"), k, g, (int64_t) XLENGTH(theta), tp, d1(h1, "h1"), &v,
+        st = sl_msgarch_grad(&cx, len64(y), dvec(y, -1, "y"), k, g, (int64_t) XLENGTH(theta), tp, d1(h1, "h1"), &v,
                              (int64_t) XLENGTH(gr), REAL(gr));
     }
     finish(&cx, st, 1);
@@ -353,7 +363,7 @@ SEXP C_sl_ms_garch_starts(SEXP y, SEXP K, SEXP gjr, SEXP h1, SEXP all)
     np = sl_msgarch_npar(k, g);
     buf = PROTECT(Rf_allocVector(REALSXP, SL_MSGARCH_MAXSTART * (R_xlen_t) np));
     ctx_init(&cx);
-    st = sl_msgarch_starts(&cx, len_int(y), dvec(y, -1, "y"), k, g, d1(h1, "h1"), lgl1(all, "all"), &ns,
+    st = sl_msgarch_starts(&cx, len64(y), dvec(y, -1, "y"), k, g, d1(h1, "h1"), lgl1(all, "all"), &ns,
                            (int64_t) XLENGTH(buf), REAL(buf));
     finish(&cx, st, 1);
     out = PROTECT(Rf_allocMatrix(REALSXP, np, ns));
@@ -375,7 +385,7 @@ SEXP C_sl_ms_garch_fitstarts(SEXP y, SEXP K, SEXP gjr, SEXP starts, SEXP h1)
     if (nr != np) Rf_errorcall(R_NilValue, "interner Fehler: starts muss %d Zeilen haben", np);
     th = PROTECT(Rf_allocVector(REALSXP, np));
     ctx_init(&cx);
-    st = sl_msgarch_fit(&cx, len_int(y), dvec(y, -1, "y"), k, g, nc, (int64_t) XLENGTH(starts), s, d1(h1, "h1"), 0,
+    st = sl_msgarch_fit(&cx, len64(y), dvec(y, -1, "y"), k, g, nc, (int64_t) XLENGTH(starts), s, d1(h1, "h1"), 0,
                         NULL, (int64_t) XLENGTH(th), REAL(th), &v, &code);
     finish(&cx, st, 1);
     el[0] = th; el[1] = PROTECT(Rf_ScalarReal(v)); el[2] = PROTECT(Rf_ScalarInteger(code));
@@ -388,7 +398,8 @@ SEXP C_sl_ms_garch_estimate(SEXP y, SEXP K, SEXP gjr, SEXP threads)
 {
     static const char *nm[] = {"omega", "alpha", "beta", "gamma", "P", "regimes", "s2", "loglik", "convergence"};
     sl_ctx cx;
-    int k = int1_strict(K, "K"), g = lgl1(gjr, "gjr"), n = len_int(y), st, code = 0;
+    int k = int1_strict(K, "K"), g = lgl1(gjr, "gjr"), st, code = 0;
+    const int64_t n = len64(y);
     double ll = 0.0;
     SEXP el[9], out;
     if (k < 2 || k > 64) Rf_errorcall(R_NilValue, "MS-GARCH: Anzahl Regime muss zwischen 2 und 64 liegen (erhalten: %d)", k);
@@ -419,8 +430,8 @@ SEXP C_sl_hmm_em_univ(SEXP x, SEXP K, SEXP win, SEXP maxit, SEXP tol)
     el[0] = PROTECT(Rf_allocVector(REALSXP, k)); el[1] = PROTECT(Rf_allocVector(REALSXP, k));
     el[2] = PROTECT(Rf_allocMatrix(REALSXP, k, k));
     ctx_init(&cx);
-    st = sl_hmm_em_univ(&cx, len_int(x), dvec(x, -1, "x"), k, int1_strict(win, "win"), int1_strict(maxit, "max_iter"), d1(tol, "tol"),
-                        REAL(el[0]), REAL(el[1]), (int64_t) XLENGTH(el[2]), REAL(el[2]), &ll, &it);
+    st = sl_hmm_em_univ(&cx, len64(x), dvec(x, -1, "x"), k, int1_strict(win, "win"), int1_strict(maxit, "max_iter"),
+                        d1(tol, "tol"), REAL(el[0]), REAL(el[1]), (int64_t) XLENGTH(el[2]), REAL(el[2]), &ll, &it);
     finish(&cx, st, 3);
     el[3] = PROTECT(Rf_ScalarReal(ll)); el[4] = PROTECT(Rf_ScalarInteger(it));
     out = named(5, nm, el);

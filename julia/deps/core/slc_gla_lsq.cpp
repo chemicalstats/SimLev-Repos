@@ -62,9 +62,10 @@ static constexpr auto LSQ_BETA_NORMAL_MIN = 0x1p-1022;
 /* Spalte k ans Ende (Stelle lim - 1) rotieren, die übrigen rücken vor (Matrix, Ausgangsnormen,
  * Reihenfolge); mit lim = n stehen ausgefallene Spalten am Ende in der Reihenfolge, in der sie
  * erkannt wurden */
-static void rotate_left(int m, int k, int lim, double *A, double *onorm, int *perm, double *tmp)
+static void rotate_left(int64_t m, int k, int lim, double *A, double *onorm, int *perm, double *tmp)
 {
-    int i, j, pk = perm[k];
+    int64_t i;
+    int j, pk = perm[k];
     double ok = onorm[k];
     for (i = 0; i < m; i++) tmp[i] = A[IX(i, k, m)];
     for (j = k; j < lim - 1; j++) {
@@ -77,9 +78,10 @@ static void rotate_left(int m, int k, int lim, double *A, double *onorm, int *pe
     perm[lim - 1] = pk;
 }
 
-static void swap_cols(int m, int a, int b, double *A, double *onorm, int *perm)
+static void swap_cols(int64_t m, int a, int b, double *A, double *onorm, int *perm)
 {
-    int i, t;
+    int64_t i;
+    int t;
     double d;
     if (a == b) return;
     for (i = 0; i < m; i++) { d = A[IX(i, a, m)]; A[IX(i, a, m)] = A[IX(i, b, m)]; A[IX(i, b, m)] = d; }
@@ -88,11 +90,11 @@ static void swap_cols(int m, int a, int b, double *A, double *onorm, int *perm)
 }
 
 /* Spiegel (v_k = vk, v_i = A[i, k] für i > k, beta) auf den Vektor b (Zeilen k ... m-1) anwenden */
-static void apply_house(int m, int k, const double *A, double vk, double beta, double *b)
+static void apply_house(int64_t m, int k, const double *A, double vk, double beta, double *b)
 {
     slc_acc a;
     double g;
-    int i;
+    int64_t i;
     slc_acc_init(&a, vk * b[k]);
     for (i = k + 1; i < m; i++) slc_acc_add(&a, A[IX(i, k, m)] * b[i]);
     g = beta * slc_acc_val(&a);
@@ -101,12 +103,12 @@ static void apply_house(int m, int k, const double *A, double vk, double beta, d
     for (i = k + 1; i < m; i++) b[i] -= g * A[IX(i, k, m)];
 }
 
-int sl_lsfit(sl_ctx *cx, int m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y, int64_t n_w,
+int sl_lsfit(sl_ctx *cx, int64_t m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y, int64_t n_w,
              const double *w, double tol, int pivot, double *coef, double *fitted, int *rank, int32_t *perm)
 {
     double *A = NULL, *b = NULL, *onorm = NULL, *tmp = NULL, *vks = NULL, *betas = NULL, *sol = NULL;
-    int *pm = NULL, i, j, k, lim, st = SL_OK, best;
-    int64_t s;
+    int *pm = NULL, j, k, lim, st = SL_OK, best, q;
+    int64_t i, s;
     double sw, r, x1, sigma, alpha, vk, beta, rmax, omax, na = slc_na_real();
     slc_acc a;
     if (m < 0 || n < 0) return sl_fail(cx, SL_EARG, "lm: negative Dimension");
@@ -181,10 +183,10 @@ int sl_lsfit(sl_ctx *cx, int m, int n, int64_t n_X, const double *X, int64_t n_y
         if (((k + 1) & 0xFF) == 0 && sl_interrupted(cx)) { st = SL_EINTR; goto done; }
     }
     /* Rückwärtseinsetzen R b = (Q'y)_{0..k-1} */
-    for (i = k - 1; i >= 0; i--) {
-        slc_acc_init(&a, b[i]);
-        for (j = i + 1; j < k; j++) slc_acc_add(&a, -(A[IX(i, j, m)] * sol[j]));
-        sol[i] = slc_acc_val(&a) / A[IX(i, i, m)];
+    for (q = k - 1; q >= 0; q--) {                    /* Zeile q < k <= n */
+        slc_acc_init(&a, b[q]);
+        for (j = q + 1; j < k; j++) slc_acc_add(&a, -(A[IX(q, j, m)] * sol[j]));
+        sol[q] = slc_acc_val(&a) / A[IX(q, q, m)];
     }
     for (j = 0; j < n; j++) coef[j] = na;
     for (j = 0; j < k; j++) coef[pm[j]] = sol[j];
@@ -223,10 +225,10 @@ static double plogis_clamped(double eta, int *edge)
     return mu;
 }
 
-static double deviance(int m, const double *y, const double *mu)
+static double deviance(int64_t m, const double *y, const double *mu)
 {
     slc_acc a;
-    int i;
+    int64_t i;
     slc_acc_init(&a, 0.0);
     for (i = 0; i < m; i++) {
         if (y[i] > 0.0) slc_acc_add(&a, y[i] * sl_log(y[i] / mu[i]));
@@ -235,12 +237,12 @@ static double deviance(int m, const double *y, const double *mu)
     return 2.0 * slc_acc_val(&a);
 }
 
-int sl_logit_irls(sl_ctx *cx, int m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y,
+int sl_logit_irls(sl_ctx *cx, int64_t m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y,
                   int maxit, double tol, double *coef, int *converged)
 {
     double *mu = NULL, *eta = NULL, *z = NULL, *wt = NULL, *fit = NULL, dold, dnew, v;
-    int i, it, st = SL_OK, conv = 0, edge = 0, rk;
-    int64_t s;
+    int it, st = SL_OK, conv = 0, edge = 0, rk;
+    int64_t i, s;
     if (m < 0 || n < 0) return sl_fail(cx, SL_EARG, "glm: negative Dimension");
     if (slc_pruef_prod(cx, "sl_logit_irls", "X", m, n, &s) != SL_OK ||
         slc_pruef_len(cx, "sl_logit_irls", "X", n_X, s) != SL_OK ||

@@ -126,6 +126,23 @@ extern "C" {
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
 
+/* 64-Bit-Größe als int (Abmessung eines R-Objekts, kleine Anzahl): Bereich [0, 2^31 - 1], sonst Meldung */
+static int int_n(int64_t v, const char *fn, const char *arg)
+{
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
+}
+
+/* ganze Zahl im Bereich |v| <= 2^53 (Längen) */
+static int64_t int64_1(SEXP x, const char *what)
+{
+    double v = num1(x, what);
+    if (!(v >= -9007199254740992.0 && v <= 9007199254740992.0) || v != (double) (int64_t) v)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s muss ganzzahlig sein", what);
+    return (int64_t) v;
+}
+
 static const double *par_of(SEXP par)
 {
     if (TYPEOF(par) != REALSXP || XLENGTH(par) != 2) bad("cop: par (double, Laenge 2)");
@@ -240,7 +257,7 @@ SEXP C_sl_cop_select(SEXP fam, SEXP rot, SEXP crit, SEXP u, SEXP v, SEXP nthread
     int st, best, nc, i, j;
     uv_of(u, v);
     if (TYPEOF(fam) != INTSXP || TYPEOF(rot) != INTSXP || XLENGTH(fam) != XLENGTH(rot) || XLENGTH(fam) < 1) bad("cop_select: fam, rot");
-    nc = (int) XLENGTH(fam);
+    nc = int_n(XLENGTH(fam), "sl_cop_select", "nc");
     tmp = (double *) R_alloc((size_t) nc * SL_COP_R_LEN, sizeof(double));
     ctx_init(&cx);
     st = sl_cop_select(&cx, nc, INTEGER(fam), XLENGTH(rot), INTEGER(rot), int1_strict(crit, "crit"), XLENGTH(u),
@@ -269,7 +286,7 @@ SEXP C_sl_cop_indep_test(SEXP n, SEXP tau)
 static int ints_of(SEXP x, R_xlen_t n, const char *what)
 {
     if (TYPEOF(x) != INTSXP || (n >= 0 && XLENGTH(x) != n)) bad(what);
-    return (int) XLENGTH(x);
+    return int_n(XLENGTH(x), what, "Laenge");
 }
 
 /* Anpassung: list(matrix (d x d), e_int (ne x SL_VINE_I_LEN), e_given (ne x max(d - 2, 1)), e_dbl (ne x SL_VINE_D_LEN),
@@ -368,7 +385,7 @@ SEXP C_sl_vine_sim(SEXP state, SEXP M, SEXP e_var1, SEXP e_var2, SEXP e_fam, SEX
     sl_rng r;
     sl_ctx cx;
     int d = mat_of(M), ne = d * (d - 1) / 2, ns = stress_of(s_idx, s_lo, s_hi), st, flag = 0, i;
-    int64_t nn = (int64_t) num1(N, "N"), hits = 0;
+    int64_t nn = int64_1(N, "N"), hits = 0;
     double drawn = 0, *par;
     SEXP res, U, out;
     ints_of(e_var1, ne, "vine_sim: e_var1"); ints_of(e_var2, ne, "vine_sim: e_var2");
@@ -377,7 +394,7 @@ SEXP C_sl_vine_sim(SEXP state, SEXP M, SEXP e_var1, SEXP e_var2, SEXP e_fam, SEX
     par = (double *) R_alloc((size_t) ne * 2, sizeof(double));
     for (i = 0; i < ne; i++) { par[2 * i] = REAL(e_par)[i]; par[2 * i + 1] = REAL(e_par)[i + ne]; }
     get_state(state, &r);
-    U = PROTECT(Rf_allocMatrix(REALSXP, (int) nn, d));
+    U = PROTECT(Rf_allocMatrix(REALSXP, int_n(nn, "sl_vine_sim", "N"), d));
     ctx_init(&cx);
     /* par: R_alloc mit 2 ne Plätzen (aus e_par umgeordnet); U: tatsächliche Länge (prüft N d im Kern) */
     st = sl_vine_sim(&cx, d, XLENGTH(M), INTEGER(M), XLENGTH(e_var1), INTEGER(e_var1), XLENGTH(e_var2), INTEGER(e_var2),
@@ -441,7 +458,7 @@ SEXP C_sl_dep_tail(SEXP x, SEXP y, SEXP u, SEXP v, SEXP nf, SEXP p, SEXP regel)
         if (XLENGTH(u) != n || XLENGTH(v) != n) bad("dep_tail: Laengen u, v");
     }
     SEXP out = PROTECT(liste(3, nm));
-    SEXP tab = Rf_allocMatrix(REALSXP, (int) XLENGTH(p), 6);
+    SEXP tab = Rf_allocMatrix(REALSXP, int_n(XLENGTH(p), "sl_dep_tail", "np"), 6);
     SET_VECTOR_ELT(out, 0, tab);
     ctx_init(&cx);
     st = sl_dep_tail(&cx, n, REAL(x), XLENGTH(y), REAL(y), u == R_NilValue ? 0 : XLENGTH(u),
@@ -487,7 +504,7 @@ SEXP C_sl_dep_regime_cor(SEXP X, SEXP reg, SEXP nlev, SEXP pi, SEXP pj, SEXP ran
     need_int(pj, XLENGTH(pi), "dep_regime_cor: pj");
     const int nl = int1_strict(nlev, "dep_regime_cor: nlev");
     if (nl < 0) bad("dep_regime_cor: nlev");
-    SEXP out = PROTECT(Rf_allocMatrix(REALSXP, (int) XLENGTH(pi), nl));
+    SEXP out = PROTECT(Rf_allocMatrix(REALSXP, int_n(XLENGTH(pi), "sl_dep_regime_cor", "npair"), nl));
     ctx_init(&cx);
     st = sl_dep_regime_cor(&cx, n, d, XLENGTH(X), REAL(X), XLENGTH(reg), (const int32_t *) INTEGER(reg), nl,
                            XLENGTH(pi), (const int32_t *) INTEGER(pi), XLENGTH(pj), (const int32_t *) INTEGER(pj),
@@ -515,7 +532,7 @@ SEXP C_sl_dep_cond_stats(SEXP X, SEXP cv, SEXP reg, SEXP nlev, SEXP pi, SEXP pj,
     const int nl = int1_strict(nlev, "dep_cond_stats: nlev");
     if (nl < 0) bad("dep_cond_stats: nlev");
     SEXP out = PROTECT(liste(3, nm));
-    SEXP tab = Rf_allocMatrix(REALSXP, (int) (XLENGTH(pi) * nl), 10);
+    SEXP tab = Rf_allocMatrix(REALSXP, int_n(XLENGTH(pi) * nl, "sl_dep_cond_stats", "npair nlev"), 10);
     SET_VECTOR_ELT(out, 0, tab);
     SET_VECTOR_ELT(out, 1, Rf_allocVector(REALSXP, nl));
     SET_VECTOR_ELT(out, 2, Rf_allocVector(INTSXP, XLENGTH(pi) * nl));
@@ -554,10 +571,11 @@ SEXP C_sl_dep_boot(SEXP state, SEXP X, SEXP reg, SEXP nlev, SEXP pi, SEXP pj, SE
     need_mat(cs, np * nl, &ncs, "dep_boot: cs");
     if (ncs != 10) bad("dep_boot: cs");
     SEXP res = PROTECT(liste(3, nm));
-    SEXP ci = Rf_alloc3DArray(REALSXP, (int) np, nl, 2);
+    const int npi = int_n(np, "sl_dep_boot", "npair");
+    SEXP ci = Rf_alloc3DArray(REALSXP, npi, nl, 2);
     SET_VECTOR_ELT(res, 0, ci);
-    SET_VECTOR_ELT(res, 1, Rf_allocMatrix(REALSXP, (int) np, 8));
-    SET_VECTOR_ELT(res, 2, Rf_allocMatrix(REALSXP, (int) np, 2));
+    SET_VECTOR_ELT(res, 1, Rf_allocMatrix(REALSXP, npi, 8));
+    SET_VECTOR_ELT(res, 2, Rf_allocMatrix(REALSXP, npi, 2));
     int64_t *nf = (int64_t *) R_alloc((size_t) (2 * np), sizeof(int64_t));
     ctx_init(&cx);
     st = sl_dep_boot(&cx, &r, n, d, XLENGTH(X), REAL(X), XLENGTH(reg), (const int32_t *) INTEGER(reg), nl, np,
@@ -592,8 +610,9 @@ SEXP C_sl_dep_basis(SEXP X, SEXP day, SEXP window, SEXP q, SEXP regel)
     SET_VECTOR_ELT(out, 1, Rf_allocVector(REALSXP, 1));
     SET_VECTOR_ELT(out, 2, Rf_alloc3DArray(REALSXP, (int) d, (int) d, 3));
     SET_VECTOR_ELT(out, 3, Rf_allocVector(INTSXP, 3));
-    SET_VECTOR_ELT(out, 4, Rf_alloc3DArray(REALSXP, (int) np, (int) nq, 6));
-    SET_VECTOR_ELT(out, 5, Rf_allocMatrix(REALSXP, (int) np, (int) (3 + 2 * nq)));
+    const int npi = int_n(np, "sl_dep_basis", "npair"), nqi = int_n(nq, "sl_dep_basis", "nq");
+    SET_VECTOR_ELT(out, 4, Rf_alloc3DArray(REALSXP, npi, nqi, 6));
+    SET_VECTOR_ELT(out, 5, Rf_allocMatrix(REALSXP, npi, int_n(3 + 2 * (int64_t) nqi, "sl_dep_basis", "3 + 2 nq")));
     ctx_init(&cx);
     st = sl_dep_basis(&cx, n, d, XLENGTH(X), REAL(X), XLENGTH(day), REAL(day), num1(window, "dep_basis: window"), nq,
                       REAL(q), int1_strict(regel, "dep_basis: regel"), REAL(VECTOR_ELT(out, 0)),
@@ -631,7 +650,7 @@ SEXP C_sl_dep_pair_stats(SEXP L, SEXP agg, SEXP q, SEXP regel)
                            INTEGER(w));
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 1, Rf_ScalarInteger(code));
-    SET_VECTOR_ELT(out, 2, Rf_ScalarInteger((int) wo));
+    SET_VECTOR_ELT(out, 2, Rf_ScalarInteger(int_n(wo, "sl_dep_pair_stats", "wo")));
     UNPROTECT(1);
     return out;
 }
@@ -687,7 +706,7 @@ SEXP C_sl_dep_dcc(SEXP Z, SEXP regel)
     if (k < 2) bad("dep_dcc: Z");
     SEXP out = PROTECT(liste(9, nm));
     SET_VECTOR_ELT(out, 0, Rf_allocMatrix(REALSXP, (int) k, (int) k));
-    SET_VECTOR_ELT(out, 4, Rf_allocMatrix(REALSXP, (int) n, (int) (k * (k - 1) / 2)));
+    SET_VECTOR_ELT(out, 4, Rf_allocMatrix(REALSXP, (int) n, int_n(k * (k - 1) / 2, "sl_dep_dcc", "npair")));
     SEXP fl = Rf_allocVector(LGLSXP, k);
     SET_VECTOR_ELT(out, 6, fl);
     SEXP ij = Rf_allocVector(INTSXP, 2);
@@ -870,7 +889,7 @@ SEXP C_sl_dcc_filter(SEXP Z, SEXP a, SEXP b, SEXP Qbar, SEXP keep)
     double nll = 0.0;
     SEXP el[3], R, out;
     if (qr != k || qc != k) Rf_errorcall(R_NilValue, "interner Fehler: Qbar muss k x k sein");
-    np = k * (k - 1) / 2;
+    np = int_n((int64_t) k * (k - 1) / 2, "sl_dcc_filter", "npair");
     R = PROTECT(Rf_allocMatrix(REALSXP, kp ? n : 0, kp ? np : 0));
     ctx_init(&cx);
     st = sl_dcc_filter(&cx, n, k, XLENGTH(Z), z, d1(a, "a"), d1(b, "b"), XLENGTH(Qbar), q, kp, &nll,

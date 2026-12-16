@@ -117,7 +117,7 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
         slc_r_colsums(T, N, R, 0, 1, cm.data());
         for (int64_t j = 0; j < N; j++)
             for (int64_t t = 0; t < T; t++) X[t + j * T] = R[t + j * T] - cm[j];
-        slc_crossprod((int) T, n, n, X.data(), X.data(), S1.data());
+        slc_crossprod(T, n, n, X.data(), X.data(), S1.data());
         for (size_t k = 0; k < NN; k++) S1[k] = S1[k] / (double) T;
         vec dg((size_t) N);
         for (int64_t i = 0; i < N; i++) dg[i] = S1[i * N + i];
@@ -168,7 +168,7 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
         slc_r_colsums(T, N, RW.data(), 0, 0, mu.data());
         for (int64_t j = 0; j < N; j++)
             for (int64_t t = 0; t < T; t++) Xs[t + j * T] = (R[t + j * T] - mu[j]) * sqrt(w[t]);
-        slc_crossprod((int) T, n, n, Xs.data(), Xs.data(), C.data());
+        slc_crossprod(T, n, n, Xs.data(), Xs.data(), C.data());
         for (int64_t k = 0; k < T; k++) w2[k] = w[k] * w[k];
         const double den = 1 - sl_r_sum(T, w2.data(), 0);
         for (size_t k = 0; k < NN; k++) C[k] = C[k] / den;
@@ -233,9 +233,9 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
             Mid[t + j * T] = lgl_num(o < 0 ? -1 : !o);                                /* !(Up | Dn) */
         }
     }
-    slc_crossprod((int) T, n, n, Up.data(), Up.data(), Uu.data());
-    slc_crossprod((int) T, n, n, Dn.data(), Dn.data(), Dd.data());
-    slc_crossprod((int) T, n, n, Up.data(), Dn.data(), Ud.data());
+    slc_crossprod(T, n, n, Up.data(), Up.data(), Uu.data());
+    slc_crossprod(T, n, n, Dn.data(), Dn.data(), Dd.data());
+    slc_crossprod(T, n, n, Up.data(), Dn.data(), Ud.data());
     if (type == 6) {
         for (int64_t j = 0; j < N; j++)
             for (int64_t i = 0; i < N; i++) {
@@ -245,7 +245,7 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
             }
     } else {
         vec cp(NN);
-        slc_crossprod((int) T, n, n, Mid.data(), Mid.data(), cp.data());
+        slc_crossprod(T, n, n, Mid.data(), Mid.data(), cp.data());
         for (int64_t j = 0; j < N; j++)
             for (int64_t i = 0; i < N; i++) {
                 const double nc = Uu[i + j * N] + Dd[i + j * N], nd = Ud[i + j * N] + Ud[j + i * N];
@@ -293,7 +293,7 @@ int sl_pf_cov(sl_ctx *cx, int64_t T, int64_t N, int64_t n_R, const double *R, in
 {
     *code = 0;
     *nwarn = 0;
-    if (T < 0 || N < 1 || N > 46340 || T > INT_MAX || type < 1 || type > 6)
+    if (T < 0 || N < 1 || N > 46340 || type < 1 || type > 6)
         return sl_fail(cx, SL_EARG, "interner Fehler: sl_pf_cov: Argumente");
     {
         int64_t tn, nn;

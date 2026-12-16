@@ -18,6 +18,13 @@
 
 namespace {
 
+/* Klasse-2-Größe aus einer 64-Bit-Quelle als int: Bereich wie int */
+bool int_ok(Py_ssize_t v, const char* fn, const char* arg) {
+    if (v >= -2147483647 - 1 && v <= 2147483647) return true;
+    PyErr_Format(PyExc_ValueError, "interner Fehler: %s: %s = %zd außerhalb [-2147483648, 2147483647]", fn, arg, v);
+    return false;
+}
+
 PyObject* r_ind_run(PyObject*, PyObject* args) {
     PyObject *oX, *otr, *od, *opar, *oout, *oinfo;
     int fam, method, k, nout;
@@ -34,7 +41,7 @@ PyObject* r_ind_run(PyObject*, PyObject* args) {
     if (otr != Py_None && !ext::get(otr, tr, 'i', false, fn, "trading", X.n)) return nullptr;
     if (od != Py_None && !ext::get(od, d, 'd', false, fn, "day", m)) return nullptr;
     if (!ext::get(opar, par, 'd', false, fn, "par") || !ext::get(oout, out, 'd', true, fn, "out", m * nout) ||
-        !ext::get(oinfo, info, 'd', true, fn, "info", 4)) return nullptr;
+        !ext::get(oinfo, info, 'd', true, fn, "info", 4) || !int_ok(par.n, "indicator", "n_par")) return nullptr;
     if (!ext::run([&] {
             simlev::ind::Call c;
             c.fam = fam; c.method = method;
@@ -263,9 +270,9 @@ static PyObject *slc_mom_score(PyObject *self, PyObject *args)
     if (buf(X, &bx, 0, 8, "d", "X (float64)", 0) < 0) { rel(&bd); rel(&bl); return NULL; }
     if (buf(S, &bS, 1, 8, "d", "S (float64)", 0) < 0) { rel(&bd); rel(&bl); rel(&bx); return NULL; }
     n = N(bd); na = n > 0 ? N(bx) / n : 0;
-    if (na * n != N(bx) || N(bS) != N(bx)) {
+    if (na * n != N(bx) || N(bS) != N(bx) || !int_ok(N(bl), "sl_mom_score", "nlb")) {
         rel(&bd); rel(&bl); rel(&bx); rel(&bS);
-        PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Laengen");
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Laengen");
         return NULL;
     }
     if (type == 2) {
@@ -437,6 +444,7 @@ static PyObject *slc_sig_signal(PyObject *self, PyObject *args)
     n = N(bb); m = N(bx);
     st = -1;
     if (N(bs) != n || (by.obj && N(by) != m) || (bh.obj && N(bh) != n) || (!bh.obj && n != m)) fehler("sig_signal: Laengen");
+    else if (!int_ok(N(bp), "sl_sig_signal", "npar")) { /* Meldung gesetzt */ }
     else if (bh.obj && !(h = ints(&bh, &mh))) PyErr_NoMemory();
     else {
         ctx_init(&cx);

@@ -9,6 +9,13 @@
 // .Call-Huellen (registriert in init.cpp; R-Seite in R/pla_cores.R)
 // ---------------------------------------------------------------------------
 
+// 64-Bit-Groesse als int (Abmessung eines R-Objekts, kleine Anzahl): Bereich [0, 2^31 - 1], sonst Meldung
+static int int_n(int64_t v, const char* fn, const char* arg) {
+  if (v < 0 || v > 2147483647)
+    sl::stop("interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+  return (int) v;
+}
+
 // Zielplanung (simlev::goal_dp): R (S x K), grid, cf, goal, wmin, wmax, start_value, tie_score
 // -> list(static, policy (horizon x ng, ganzzahlig), value (ng x (horizon + 1)), p_dp, collapsed)
 extern "C" SEXP C_goal_dp(SEXP s_R, SEXP s_grid, SEXP s_cf, SEXP s_goal, SEXP s_wmin, SEXP s_wmax, SEXP s_sv,
@@ -16,10 +23,11 @@ extern "C" SEXP C_goal_dp(SEXP s_R, SEXP s_grid, SEXP s_cf, SEXP s_goal, SEXP s_
   return sl::call([&]() -> SEXP {
     sl::NumMat R = sl::num_mat(s_R);
     sl::NumVec grid = sl::num_vec(s_grid), cf = sl::num_vec(s_cf), tie = sl::num_vec(s_tie);
-    const int S = R.nrow(), K = R.ncol(), ng = (int) grid.size(), h = (int) cf.size();
+    const int64_t S = R.nrow();
+    const int K = R.ncol(), ng = int_n(grid.size(), "goal_dp", "ng"), h = int_n(cf.size(), "goal_dp", "h");
     if (S < 1 || K < 1 || ng < 2 || h < 1 || tie.size() != K) sl::stop("goal_dp: Abmessungen passen nicht");
     sl::NumVec stat = sl::new_num(K);
-    sl::NumMat value = sl::new_mat(ng, h + 1);
+    sl::NumMat value = sl::new_mat(ng, int_n((int64_t) h + 1, "goal_dp", "h + 1"));
     // seit 1.6.4 ueber sl::alloc (Groesse h x ng vom Aufrufer) und dim unter rcall wie sl::new_mat
     SEXP pol = sl::alloc(INTSXP, (R_xlen_t) h * (R_xlen_t) ng);
     sl::rcall([&]() {
@@ -82,14 +90,18 @@ extern "C" SEXP C_goal_forward(SEXP state, SEXP s_R, SEXP s_grid, SEXP s_cf, SEX
     sl::IntVec pol = sl::int_vec(s_pol);
     const int64_t S = R.nrow(), K = R.ncol(), ng = grid.size(), h = cf.size();
     if (par.size() != 5 || !(par[3] >= 1) || pol.size() != (R_xlen_t) (h * ng)) sl::stop("goal_forward: Abmessungen passen nicht");
+    // Spaltenzahl von choice (R-Matrix): n_sim und h als int
+    if (!(par[3] < 2147483648.0))
+      sl::stop("interner Fehler: goal_forward: n_sim = %.17g außerhalb [1, 2147483647]", par[3]);
     const int64_t n_sim = (int64_t) par[3];
+    const int hi = int_n(h, "goal_forward", "h"), ni = int_n(n_sim, "goal_forward", "n_sim");
     sl::NumVec term = sl::new_num((R_xlen_t) n_sim), kz = sl::new_num(3);
     SEXP ch = sl::alloc(INTSXP, (R_xlen_t) (h * n_sim));
     SEXP su = sl::alloc(LGLSXP, (R_xlen_t) n_sim);
     sl::rcall([&]() {
       SEXP dim = PROTECT(Rf_allocVector(INTSXP, 2));
-      INTEGER(dim)[0] = (int) h;
-      INTEGER(dim)[1] = (int) n_sim;
+      INTEGER(dim)[0] = hi;
+      INTEGER(dim)[1] = ni;
       Rf_setAttrib(ch, R_DimSymbol, dim);
       UNPROTECT(1);
       return R_NilValue;

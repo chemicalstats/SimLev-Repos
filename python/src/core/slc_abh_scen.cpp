@@ -151,7 +151,7 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, int64_t n_R, cons
         if (!E || !L) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
         if ((s = sl_rnorm(cx, rs, n * k, 0.0, 1.0, E)) != SL_OK) return s;
         if ((s = sl_chol(cx, k, (int64_t) k * k, R, (int64_t) k * k, L)) != SL_OK) return s;
-        slc_matmul((int) n, k, k, E, L, Z);
+        slc_matmul(n, k, k, E, L, Z);
         if (fin) {
             double *chi = mem.d(n);
             if (!chi) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
@@ -188,7 +188,7 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, int64_t n_R, cons
                 s = sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher"); break;
             }
             if ((s = sl_rnorm(cx, rs, m * ns, 0.0, 1.0, G)) != SL_OK) break;
-            slc_matmul((int) m, ns, ns, G, Ls, E);
+            slc_matmul(m, ns, ns, G, Ls, E);
             if (fin) {
                 if ((s = sl_rchisq(cx, rs, m, nu, chi)) != SL_OK) break;
                 for (i = 0; i < m; i++) {
@@ -234,18 +234,18 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, int64_t n_R, cons
         slc_matmul(nr, ns, ns, Rrs, Rss_i, RR);                      /* Rrs %*% Rss_i */
         trans(nr, ns, RR, RRt); trans(nr, ns, Rrs, Rrst);
         for (j = 0; j < ns; j++) memcpy(Zst + (size_t) j * n, Z + (size_t) sv[j] * n, (size_t) n * sizeof(double));
-        slc_matmul((int) n, ns, nr, Zst, RRt, M);                      /* M <- Z[, st] %*% t(Rrs %*% Rss_i) */
+        slc_matmul(n, ns, nr, Zst, RRt, M);                      /* M <- Z[, st] %*% t(Rrs %*% Rss_i) */
         slc_matmul(nr, ns, nr, RR, Rrst, Tm);                          /* Rrs %*% Rss_i %*% t(Rrs) */
         for (j = 0; j < nr; j++)                                      /* Sc + diag(1e-12): außerhalb + 0.0 */
             for (int r2 = 0; r2 < nr; r2++)
                 Sc[(size_t) j * nr + r2] = (Rrr[(size_t) j * nr + r2] - Tm[(size_t) j * nr + r2]) + (r2 == j ? 1e-12 : 0.0);
         if ((s = sl_chol(cx, nr, (int64_t) nr * nr, Sc, (int64_t) nr * nr, L)) != SL_OK) return s;
         if ((s = sl_rnorm(cx, rs, n * nr, 0.0, 1.0, G)) != SL_OK) return s;
-        slc_matmul((int) n, nr, nr, G, L, E);
+        slc_matmul(n, nr, nr, G, L, E);
         if (fin) {
             double *Q = mem.d(n * ns), *dq = mem.d(n), *chi = mem.d(n);
             if (!Q || !dq || !chi) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
-            slc_matmul((int) n, ns, ns, Zst, Rss_i, Q);
+            slc_matmul(n, ns, ns, Zst, Rss_i, Q);
             for (q = 0; q < n * ns; q++) Q[q] = Q[q] * Zst[q];
             if (slc_r_rowsums(n, ns, Q, 0, 0, dq) != SL_OK) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
             if ((s = sl_rchisq(cx, rs, n, nu + ns, chi)) != SL_OK) return s;

@@ -177,7 +177,9 @@ int sl_ps_lhs(sl_ctx *cx, sl_rng *rs, int64_t m, int p, int lhs, int64_t cap_U, 
     int st;
     int64_t mp;
     if (m < 0 || p < 0) return sl_fail(cx, SL_EARG, "interner Fehler: ps_lhs: Abmessungen");
-    if (m > INT32_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: ps_lhs: m");
+    /* Ziehungen ohne Zurücklegen als 32-Bit-Positionen (sl_sample) */
+    if (slc_pruef_bereich(cx, "sl_ps_lhs", "m", (double) m, m <= INT32_MAX, "[0, 2147483647]") != SL_OK)
+        return cx->status;
     if (slc_pruef_prod(cx, "sl_ps_lhs", "U", m, p, &mp) != SL_OK ||
         slc_pruef_cap(cx, "sl_ps_lhs", "U", cap_U, mp) != SL_OK)
         return cx->status;
@@ -312,7 +314,9 @@ int sl_ps_neighbours_grid(sl_ctx *cx, int64_t n, int d, int64_t n_L, const int32
     if (slc_pruef_prod(cx, fn, "L", n, d, &s) != SL_OK || slc_pruef_len(cx, fn, "L", n_L, s) != SL_OK ||
         slc_pruef_len(cx, fn, "nl", n_nl, d) != SL_OK ||
         slc_pruef_cap(cx, fn, "ptr", cap_ptr, n < INT64_MAX ? n + 1 : INT64_MAX) != SL_OK ||
-        (idx == NULL && slc_pruef_len(cx, fn, "idx", cap_idx, 0) != SL_OK))
+        (idx == NULL && slc_pruef_len(cx, fn, "idx", cap_idx, 0) != SL_OK) ||
+        /* Nachbarn als 32-Bit-Zeilennummern in idx */
+        (idx != NULL && slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[0, 2147483647]") != SL_OK))
         return cx->status;
     if (idx == NULL) return nb_grid_lauf(cx, n, d, L, nl, radius, ptr, NULL);
     if ((st = nb_grid_lauf(cx, n, d, L, nl, radius, ptr, NULL)) != SL_OK) return st;
@@ -330,7 +334,9 @@ int sl_ps_neighbours_knn(sl_ctx *cx, int64_t n, int p, int64_t n_X, const double
     {
         const int64_t k0 = k < (double) n ? (int64_t) k : n;
         if (slc_pruef_prod(cx, fn, "X", n, p, &s) != SL_OK || slc_pruef_len(cx, fn, "X", n_X, s) != SL_OK ||
-            slc_pruef_prod(cx, fn, "idx", k0, n, &s) != SL_OK || slc_pruef_cap(cx, fn, "idx", cap_idx, s) != SL_OK)
+            slc_pruef_prod(cx, fn, "idx", k0, n, &s) != SL_OK || slc_pruef_cap(cx, fn, "idx", cap_idx, s) != SL_OK ||
+            /* Nachbarn als 32-Bit-Zeilennummern in idx */
+            slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[0, 2147483647]") != SL_OK)
             return cx->status;
     }
     if (n == 0) return SL_OK;

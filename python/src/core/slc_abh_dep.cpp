@@ -402,9 +402,12 @@ int sl_dep_boot(sl_ctx *cx, sl_rng *rs, int64_t n, int64_t d, int64_t n_X, const
     int64_t *wi, i, j, b, p;
     int st;
     const int64_t K = npair * nlev;
-    if (n < 1 || d < 1 || nlev < 2 || npair < 1 || B < 1 || n > INT32_MAX || !cs ||
+    if (n < 1 || d < 1 || nlev < 2 || npair < 1 || B < 1 || !cs ||
         (regel & ~(SL_DEP_P_ZUSCHLAG | SL_DEP_MINDESTZAHL)) != 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_boot");
+    /* gezogene Zeilen stehen im 32-Bit-Feld idx (sl_boot_idx_stationary) */
+    if (slc_pruef_bereich(cx, "sl_dep_boot", "n", (double) n, n <= INT32_MAX, "[1, 2147483647]") != SL_OK)
+        return cx->status;
     if (pruef_ab(cx, "sl_dep_boot", "X", n_X, n, d, 0) != SL_OK ||
         slc_pruef_len(cx, "sl_dep_boot", "reg", n_reg, n) != SL_OK ||
         slc_pruef_len(cx, "sl_dep_boot", "pj", n_pj, npair) != SL_OK ||
@@ -424,7 +427,7 @@ int sl_dep_boot(sl_ctx *cx, sl_rng *rs, int64_t n, int64_t d, int64_t n_X, const
     rb = idx + n;
     for (b = 0; b < B; b++) {
         if (sl_interrupted(cx)) return SL_EINTR;
-        st = sl_boot_idx_stationary(cx, rs, (int) n, (int) n, block, idx);
+        st = sl_boot_idx_stationary(cx, rs, n, n, block, idx);
         if (st != SL_OK) return st;
         for (i = 0; i < n; i++) {
             const int64_t q = idx[i] - 1;
@@ -531,6 +534,9 @@ int sl_dep_basis(sl_ctx *cx, int64_t n, int64_t d, int64_t n_X, const double *X,
     int64_t p, k, m;
     int st, code;
     if (n < 1 || d < 2 || nq < 1 || (regel & ~SL_DEP_TEILER_K) != 0) return sl_fail(cx, SL_EARG, "interner Fehler: dep_basis");
+    /* d (Zahl der Reihen) geht als int an slc_r_combn, die Paare stehen in einem 32-Bit-Feld */
+    if (slc_pruef_bereich(cx, "sl_dep_basis", "d", (double) d, d <= INT32_MAX, "[2, 2147483647]") != SL_OK)
+        return cx->status;
     {
         int64_t npp, q2;
         if (pruef_ab(cx, "sl_dep_basis", "X", n_X, n, d, 0) != SL_OK ||
@@ -632,8 +638,12 @@ int sl_dep_path_pick(sl_ctx *cx, int64_t npath, double max_paths, int regel, int
                      int64_t *m)
 {
     int64_t i, k;
-    if (npath < 0 || npath > INT32_MAX || !(max_paths >= 1) || (regel != 0 && regel != SL_DEP_PFADE_GLEICH))
+    if (npath < 0 || !(max_paths >= 1) || (regel != 0 && regel != SL_DEP_PFADE_GLEICH))
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_path_pick");
+    /* Pfadnummern stehen im 32-Bit-Feld idx */
+    if (slc_pruef_bereich(cx, "sl_dep_path_pick", "npath", (double) npath, npath <= INT32_MAX, "[0, 2147483647]")
+        != SL_OK)
+        return cx->status;
     k = max_paths >= (double) npath ? npath : (int64_t) max_paths;
     /* Platz für idx erst nach dem Zählen bekannt (NULL: nur zählen) */
     if (idx ? slc_pruef_cap(cx, "sl_dep_path_pick", "idx", cap_idx, k) != SL_OK
@@ -687,9 +697,11 @@ int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, int64_t n_Z, const double *Z, i
     int64_t i, j;
     int st, sd0, cc = 0, ok = 0, any = 0;
     *code = 0;
-    if (n < 1 || k < 2 || n > INT32_MAX || k > INT32_MAX || (regel & ~(SL_DEP_DCC_RASTER | SL_DEP_DCC_TEST)) != 0 ||
-        ((regel & SL_DEP_DCC_TEST) && !test))
+    if (n < 1 || k < 2 || (regel & ~(SL_DEP_DCC_RASTER | SL_DEP_DCC_TEST)) != 0 || ((regel & SL_DEP_DCC_TEST) && !test))
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_dcc");
+    /* k (Zahl der Reihen) geht als int an die DCC-Schätzung */
+    if (slc_pruef_bereich(cx, "sl_dep_dcc", "k", (double) k, k <= INT32_MAX, "[2, 2147483647]") != SL_OK)
+        return cx->status;
     {
         int64_t npp;
         if (pruef_ab(cx, "sl_dep_dcc", "Z", n_Z, n, k, 0) != SL_OK ||
@@ -711,7 +723,7 @@ int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, int64_t n_Z, const double *Z, i
     if ((st = sl_r_cor(cx, n, k, n_Z, Z, 1, 0, 0, NULL, 0, 4, 0, 1, k * k, Qb, &sd0)) != SL_OK) return st;
     ev = (double *) mem.get((size_t) k * sizeof(double));
     if (!ev) return sl_fail(cx, SL_ENOMEM, "dep_dcc: kein Speicher");
-    if ((st = sl_eigen_sym(cx, (int) k, k * k, Qb, 0, ev, 0, NULL)) != SL_OK) return st;
+    if ((st = sl_eigen_sym(cx, k, k * k, Qb, 0, ev, 0, NULL)) != SL_OK) return st;
     {
         /* min(ev) wie R (fehlend, sobald ein Wert fehlt) */
         double mn = INFINITY;
@@ -732,10 +744,10 @@ int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, int64_t n_Z, const double *Z, i
     }
     /* Qbar = Qb: genutzt werden k k Plätze */
     if (regel & SL_DEP_DCC_RASTER)
-        st = sl_dcc_fit_raster(cx, (int) n, (int) k, n_Z, Z, k * k, Qb, 0, NULL, a, b, nll, &cc, 0, NULL);
-    else st = sl_dcc_fit(cx, (int) n, (int) k, n_Z, Z, k * k, Qb, 0, NULL, a, b, nll, &cc, 0, NULL);
+        st = sl_dcc_fit_raster(cx, n, (int) k, n_Z, Z, k * k, Qb, 0, NULL, a, b, nll, &cc, 0, NULL);
+    else st = sl_dcc_fit(cx, n, (int) k, n_Z, Z, k * k, Qb, 0, NULL, a, b, nll, &cc, 0, NULL);
     if (st != SL_OK) return st;
-    if ((st = sl_dcc_filter(cx, (int) n, (int) k, n_Z, Z, *a, *b, k * k, Qb, 1, &nl2, cap_Rt, Rt, &ok)) != SL_OK)
+    if ((st = sl_dcc_filter(cx, n, (int) k, n_Z, Z, *a, *b, k * k, Qb, 1, &nl2, cap_Rt, Rt, &ok)) != SL_OK)
         return st;
     if (!ok) { *code = 3; return SL_OK; }
     if (regel & SL_DEP_DCC_TEST) {
@@ -743,7 +755,7 @@ int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, int64_t n_Z, const double *Z, i
          * (unter 0: 0), p = P(chi^2_2 > LR) = exp(-LR / 2) (Näherung: b ist unter a = 0 nicht bestimmt) */
         double n0;
         int ok0 = 0;
-        if ((st = sl_dcc_filter(cx, (int) n, (int) k, n_Z, Z, 0.0, 0.0, k * k, Qb, 0, &n0, 0, NULL, &ok0)) != SL_OK)
+        if ((st = sl_dcc_filter(cx, n, (int) k, n_Z, Z, 0.0, 0.0, k * k, Qb, 0, &n0, 0, NULL, &ok0)) != SL_OK)
             return st;
         if (ok0) {
             const double l1 = -*nll, l0 = -n0, d = l1 - l0, lr = d > 0 ? 2 * d : 0.0;

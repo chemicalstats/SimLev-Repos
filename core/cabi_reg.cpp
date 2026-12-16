@@ -14,11 +14,10 @@ SIMLEV_C_EXPORT int simlev_c_hmm_em(const double* X, int64_t n_X, int64_t Tn, in
                                     double* filt, int64_t cap_filt, double* smooth, int64_t cap_smooth, double* lB,
                                     int64_t cap_lB, int32_t* status, double* ll, int64_t* iter, int32_t* abbruch) {
     return cabi::run([&] {
-        if (Tn < 1 || d < 1 || k < 1 || Tn > INT_MAX || d > INT_MAX || k > INT_MAX || n_iter < INT_MIN ||
-            n_iter > INT_MAX)
+        if (Tn < 1 || d < 1 || k < 1 || d > INT_MAX || k > INT_MAX || n_iter < INT_MIN || n_iter > INT_MAX)
             cabi::badcall("hmm_em: Abmessungen passen nicht");
         int it = 0, ab = 0;
-        *status = simlev::hmm_em((int) Tn, (int) d, (int) k, n_X, X, n_mu, mu, n_S, S, n_A, A, n_p0, p0, (int) n_iter,
+        *status = simlev::hmm_em(Tn, (int) d, (int) k, n_X, X, n_mu, mu, n_S, S, n_A, A, n_p0, p0, (int) n_iter,
                                  tol, n_ridge, ridge, ll, cap_filt, filt, cap_smooth, smooth, cap_lB, lB, &it, &ab);
         *iter = it;
         *abbruch = ab;

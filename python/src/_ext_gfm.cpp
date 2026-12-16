@@ -155,6 +155,10 @@ static PyObject *slc_r_sprintf(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "O!O!is", &PyList_Type, &fl, &PyList_Type, &al, &scipen, &dec)) return NULL;
     nf = PyList_GET_SIZE(fl);
     na = PyList_GET_SIZE(al);
+    if (na > 2147483647) {   /* Zahl der Argumente (int): Meldung statt stillem Abschneiden */
+        PyErr_Format(PyExc_ValueError, "interner Fehler: sl_r_sprintf: nargs = %zd außerhalb [0, 2147483647]", na);
+        return NULL;
+    }
     std::vector<const char *> fmts((size_t) nf + 1);
     std::vector<int> types((size_t) na + 1);
     std::vector<int64_t> lens((size_t) na + 1);

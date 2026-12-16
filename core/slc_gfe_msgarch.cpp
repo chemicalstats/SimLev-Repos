@@ -14,10 +14,11 @@ static constexpr auto ROLLMEAN_NEUAUFBAU_REST = 4095;
 /* ── univariates Gauß-HMM (wie .hmm_em, .hmm_init_rank, .hmm_viterbi) ───── */
 
 /* gleitender Mittelwert (slc_models.h; seit 1.6.3 auch für roll_mean_core in slk_por_research.h) */
-void sl_roll_mean(int m, const double *x, int w, double gap, double *out)
+void sl_roll_mean(int64_t m, const double *x, int w, double gap, double *out)
 {
     slc_acc acc;                          /* laufende Summe nach der Summenregel (nur endliche Werte) */
-    int bad = 0, i, k;
+    int bad = 0;
+    int64_t i, k;
 #define RM_ADD(v) slc_acc_add(&acc, (v))
     slc_acc_init(&acc, 0.0);
     for (i = 0; i < m; i++) out[i] = gap;

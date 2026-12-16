@@ -23,19 +23,18 @@ SIMLEV_C_EXPORT int simlev_c_goal_forward(sl_rng* rs, const double* R, int64_t n
 
 /* Rueckwaertsrekursion von planning_goal() (seit 1.5.0; slk_por_research.h, goal_dp): R S x K, grid (ng), cf (h),
  * tie (K) -> stat (K), pol (h x ng), val (ng x (h + 1)), *p_dp, *ncoll (-1 bei Fehler der Verteilungen). Laengen hinter
- * dem Feld: n_R (S K), n_tie (K), cap_pol (mindestens h ng), cap_val (mindestens ng (h + 1)); geprueft im Kern; S, K,
- * ng, h hoechstens INT_MAX vor der Umwandlung */
+ * dem Feld: n_R (S K), n_tie (K), cap_pol (mindestens h ng), cap_val (mindestens ng (h + 1)); geprueft im Kern; S als
+ * int64_t; K, ng, h hoechstens INT_MAX vor der Umwandlung */
 SIMLEV_C_EXPORT int simlev_c_goal_dp(const double* R, int64_t n_R, int64_t S, int64_t K, const double* grid,
                                      int64_t ng, const double* cf, int64_t h, double goal, double wmin, double wmax,
                                      double sv, const double* tie, int64_t n_tie, double* stat, int32_t* pol,
                                      int64_t cap_pol, double* val, int64_t cap_val, double* p_dp, int64_t* ncoll) {
     return cabi::run([&] {
         if (S < 1 || K < 1 || ng < 2 || h < 1) cabi::badcall("goal_dp: Abmessungen passen nicht");
-        simlev::pla_bereich_("goal_dp", "S", (double) S, S <= INT_MAX, "[1, 2147483647]");
         simlev::pla_bereich_("goal_dp", "K", (double) K, K <= INT_MAX, "[1, 2147483647]");
         simlev::pla_bereich_("goal_dp", "ng", (double) ng, ng <= INT_MAX, "[2, 2147483647]");
         simlev::pla_bereich_("goal_dp", "h", (double) h, h <= INT_MAX, "[1, 2147483647]");
-        *ncoll = simlev::goal_dp((int) S, (int) K, n_R, R, (int) ng, grid, (int) h, cf, goal, wmin, wmax, sv, n_tie,
+        *ncoll = simlev::goal_dp(S, (int) K, n_R, R, (int) ng, grid, (int) h, cf, goal, wmin, wmax, sv, n_tie,
                                  tie, stat, cap_pol, pol, cap_val, val, p_dp);
     });
 }

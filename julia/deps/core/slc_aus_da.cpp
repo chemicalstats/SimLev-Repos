@@ -213,6 +213,9 @@ int sl_da_drawdowns(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, c
     int64_t *st, *en, k, j, cap;
     Epi *e;
     if (n < 1 || !day || !value || !nd || (rows3 && (!depth || !days))) return sl_fail(cx, SL_EARG, "interner Fehler: da_drawdowns");
+    /* Zeilen der Episoden stehen im 32-Bit-Feld rows3 */
+    if (rows3 && slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[1, 2147483647]") != SL_OK)
+        return cx->status;
     {
         const int64_t ne = rows3 ? n - n / 2 : 0;   /* Platz für (n + 1) / 2 Episoden */
         int64_t ne3;
@@ -263,6 +266,8 @@ int sl_da_metrics(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, con
     if (n < 1 || !day || !value || !rate || !out || !lgl || !rw || nlev < 0 || (nlev > 0 && !levels))
         return sl_fail(cx, SL_EARG, "interner Fehler: da_metrics");
     if (regel != 0) return sl_fail(cx, SL_EARG, "interner Fehler: da_metrics regel");
+    /* Zeilen mit echten Werten gehen als 32-Bit-Feld kk an sl_da_rf */
+    if (slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[1, 2147483647]") != SL_OK) return cx->status;
     if (slc_pruef_len(cx, fn, "value", n_value, n) != SL_OK ||
         slc_pruef_len(cx, fn, "handel", n_handel, handel ? n : 0) != SL_OK ||
         slc_pruef_len(cx, fn, "rate", n_rate, n) != SL_OK ||
@@ -432,6 +437,8 @@ int sl_da_rolling(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, con
         (nb > 0 && (!day_b || !val_b)))
         return sl_fail(cx, SL_EARG, "interner Fehler: da_rolling");
     if (regel != 0 && regel != 1) return sl_fail(cx, SL_EARG, "interner Fehler: da_rolling regel");
+    /* Endzeilen der Fenster stehen im 32-Bit-Feld row */
+    if (slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[1, 2147483647]") != SL_OK) return cx->status;
     {
         int64_t s;
         if (slc_pruef_len(cx, fn, "value", n_value, n) != SL_OK || slc_pruef_len(cx, fn, "cum", n_cum, n) != SL_OK ||
@@ -591,6 +598,8 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, int64_t n_val_s
         st = sl_da_common(cx, 2, nn2, ns + nb, dd, 1, ns, common, &nc);
         if (st != SL_OK) return st;
     }
+    /* Zeilen der gemeinsamen Tage gehen als 32-Bit-Feld kk an sl_da_rf (geprüft, sobald nc bekannt ist) */
+    if (slc_pruef_bereich(cx, fn, "nc", (double) nc, nc <= INT32_MAX, "[0, 2147483647]") != SL_OK) return cx->status;
     is = (int64_t *) mem.get((size_t) (nc + 1) * sizeof(int64_t));
     ib = (int64_t *) mem.get((size_t) (nc + 1) * sizeof(int64_t));
     idx = (int64_t *) mem.get((size_t) (nc + 1) * sizeof(int64_t));

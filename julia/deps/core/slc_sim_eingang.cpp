@@ -17,6 +17,13 @@ int nneg(sl_ctx *cx, const char *fn, const char *arg, int64_t wert)
     return slc_pruef_bereich(cx, fn, arg, (double) wert, wert >= 0, "[0, Inf)");
 }
 
+/* Zahl in [0, 2^31 - 1]: Tage, deren Nummern die Engine in 32-Bit-Feldern ablegt (Ereignisse, Abbruch, Startindizes
+ * der Anlagen, längste Drawdown-Phase), und die Zahl der Anlagen (int in der Engine) */
+int n32(sl_ctx *cx, const char *fn, const char *arg, int64_t wert)
+{
+    return slc_pruef_bereich(cx, fn, arg, (double) wert, wert >= 0 && wert <= INT32_MAX, "[0, 2147483647]");
+}
+
 /* Feld: fehlend nur mit n = 0; vorhanden genau soll Werte; Pflichtfeld: soll auch ohne Feld (bei soll > 0 Fehler) */
 int feld(sl_ctx *cx, const char *fn, const char *name, sl_sim_feld f, int64_t soll, int pflicht)
 {
@@ -73,7 +80,7 @@ int sl_sim_pruef_engine(sl_ctx *cx, const char *fn, const sl_sim_engine_ein *e)
     using namespace simlev_prepare;
     const int64_t n = e->n, na = e->na;
     int64_t z_rep, z_ai, z_ad, z_zve, nf = n;
-    if (nneg(cx, fn, "n", n) != SL_OK || nneg(cx, fn, "na", na) != SL_OK ||
+    if (n32(cx, fn, "n", n) != SL_OK || n32(cx, fn, "na", na) != SL_OK ||
         zeiger(cx, fn, "price", "price[a] != NULL", "price[a]", e->price, na, n, 1, 1, 0) != SL_OK ||
         zeiger(cx, fn, "sig_buy", "sig_buy[a] != NULL", "sig_buy[a]", e->sig_buy, na, n, 1, 0, 0) != SL_OK ||
         zeiger(cx, fn, "sig_sell", "sig_sell[a] != NULL", "sig_sell[a]", e->sig_sell, na, n, 1, 0, 0) != SL_OK ||
@@ -115,7 +122,7 @@ int sl_sim_pruef_eval(sl_ctx *cx, const sl_sim_eval_ein *e)
 {
     const char *fn = "evaluate";
     const int64_t n = e->n, na = e->na;
-    if (nneg(cx, fn, "n", n) != SL_OK || nneg(cx, fn, "na", na) != SL_OK ||
+    if (n32(cx, fn, "n", n) != SL_OK || nneg(cx, fn, "na", na) != SL_OK ||
         zeiger(cx, fn, "total", "total[a] != NULL", "total[a]", e->total, na, n, 1, 1, 0) != SL_OK ||
         zeiger(cx, fn, "flows", "flows[a] != NULL", "flows[a]", e->flows, na, n, 1, 1, 0) != SL_OK ||
         zeiger(cx, fn, "worth", "worth[a] != NULL", "worth[a]", e->worth, na, n, 1, 1, 0) != SL_OK ||

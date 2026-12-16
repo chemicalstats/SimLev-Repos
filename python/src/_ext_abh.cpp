@@ -14,9 +14,16 @@ bool need_len(const ext::Buf& b, Py_ssize_t len, const char* fn, const char* nam
     return true;
 }
 
-bool mat_dims(const ext::Buf& b, int nr, int nc, const char* fn, const char* name) {
-    if (nr < 0 || nc < 0 || (Py_ssize_t) nr * nc != b.n) {
-        PyErr_Format(PyExc_ValueError, "%s: '%s' passt nicht zu %d x %d.", fn, name, nr, nc);
+/* Klasse-2-Größe aus einer 64-Bit-Quelle als int: Bereich wie int */
+bool int_ok(Py_ssize_t v, const char* fn, const char* arg) {
+    if (v >= -2147483647 - 1 && v <= 2147483647) return true;
+    PyErr_Format(PyExc_ValueError, "interner Fehler: %s: %s = %zd außerhalb [-2147483648, 2147483647]", fn, arg, v);
+    return false;
+}
+
+bool mat_dims(const ext::Buf& b, Py_ssize_t nr, int nc, const char* fn, const char* name) {
+    if (nr < 0 || nc < 0 || nr * nc != b.n) {
+        PyErr_Format(PyExc_ValueError, "%s: '%s' passt nicht zu %zd x %d.", fn, name, nr, nc);
         return false;
     }
     return true;
@@ -30,10 +37,11 @@ bool warn_ctx(const sl_ctx& cx);   // Warnungen des Kontexts (unten)
 
 PyObject* r_qreg(PyObject*, PyObject* args) {
     PyObject *oy, *oX, *ob0;
-    int n, p, maxit;
+    Py_ssize_t n;
+    int p, maxit;
     double tau, sc, tol;
     const char* fn = "quantile_reg_core";
-    if (!PyArg_ParseTuple(args, "OOiidOddi:quantile_reg_core", &oy, &oX, &n, &p, &tau, &ob0, &sc, &tol, &maxit))
+    if (!PyArg_ParseTuple(args, "OOnidOddi:quantile_reg_core", &oy, &oX, &n, &p, &tau, &ob0, &sc, &tol, &maxit))
         return nullptr;
     ext::Buf y, X, b0;
     if (!ext::get(oy, y, 'd', false, fn, "y") || !ext::get(oX, X, 'd', false, fn, "X") ||
@@ -95,9 +103,10 @@ bool warn_ctx(const sl_ctx& cx) {
 // se/lo/hi p * nq, info 1 (n_failed)
 PyObject* r_tail_reg_boot(PyObject*, PyObject* args) {
     PyObject *os, *oy, *oX, *otau, *oest, *opar, *ose, *olo, *ohi, *oinf;
-    int n, p;
+    Py_ssize_t n;
+    int p;
     const char* fn = "tail_reg_boot";
-    if (!PyArg_ParseTuple(args, "OOOiiOOOOOOO:tail_reg_boot", &os, &oy, &oX, &n, &p, &otau, &oest, &opar, &ose, &olo, &ohi,
+    if (!PyArg_ParseTuple(args, "OOOniOOOOOOO:tail_reg_boot", &os, &oy, &oX, &n, &p, &otau, &oest, &opar, &ose, &olo, &ohi,
                           &oinf)) return nullptr;
     State S;
     sl_rng r;
@@ -129,9 +138,10 @@ PyObject* r_tail_reg_boot(PyObject*, PyObject* args) {
 // B), out 7 na
 PyObject* r_tail_covar_boot(PyObject*, PyObject* args) {
     PyObject *os, *oy, *oX, *oM, *opar, *oout;
-    int n, na, m;
+    Py_ssize_t n;
+    int na, m;
     const char* fn = "tail_covar_boot";
-    if (!PyArg_ParseTuple(args, "OOOiiOiOO:tail_covar_boot", &os, &oy, &oX, &n, &na, &oM, &m, &opar, &oout)) return nullptr;
+    if (!PyArg_ParseTuple(args, "OOOniOiOO:tail_covar_boot", &os, &oy, &oX, &n, &na, &oM, &m, &opar, &oout)) return nullptr;
     State S;
     sl_rng r;
     ext::Buf y, X, M, par, out;
@@ -139,7 +149,7 @@ PyObject* r_tail_covar_boot(PyObject*, PyObject* args) {
         !mat_dims(X, n, na, fn, "Xa") || !ext::get(oM, M, 'd', false, fn, "M") ||
         !ext::get(opar, par, 'd', false, fn, "par", 3) || !ext::get(oout, out, 'd', true, fn, "out", (Py_ssize_t) 7 * na))
         return nullptr;
-    if (m < 0 || M.n != (Py_ssize_t) n * m || !(par.d()[2] >= 1)) {
+    if (m < 0 || M.n != n * m || !(par.d()[2] >= 1)) {
         PyErr_SetString(PyExc_ValueError, "interner Fehler: tail_covar_boot");
         return nullptr;
     }
@@ -333,9 +343,9 @@ static PyObject *slc_cop_select(PyObject *self, PyObject *args)
     if (hull_buf(res, &br, 1, 8, "d", N(bf) * SL_COP_R_LEN, "res (float64)", 0) < 0) {
         rel(&bf); rel(&bo); rel(&bu); rel(&bv); return NULL;
     }
-    if (N(bu) != N(bv)) {
+    if (N(bu) != N(bv) || !int_ok(N(bf), "sl_cop_select", "nc")) {
         rel(&bf); rel(&bo); rel(&bu); rel(&bv); rel(&br);
-        PyErr_SetString(PyExc_ValueError, "interner Fehler: cop_select Laengen");
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_ValueError, "interner Fehler: cop_select Laengen");
         return NULL;
     }
     ctx_init(&cx);
@@ -393,9 +403,9 @@ static PyObject *slc_vine_fit(PyObject *self, PyObject *args)
         rel(&bU); rel(&bf); rel(&br); rel(&bo); rel(&bM); rel(&bEI); rel(&bEG); rel(&bED); rel(&bTM); rel(&bI);
         return NULL;
     }
-    if (N(bf) != N(br)) {
+    if (N(bf) != N(br) || !int_ok(N(bf), "sl_vine_fit", "nc")) {
         rel(&bU); rel(&bf); rel(&br); rel(&bo); rel(&bM); rel(&bEI); rel(&bEG); rel(&bED); rel(&bTM); rel(&bI);
-        PyErr_SetString(PyExc_ValueError, "interner Fehler: vine_fit cfam, crot");
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_ValueError, "interner Fehler: vine_fit cfam, crot");
         return NULL;
     }
     ctx_init(&cx);
@@ -438,7 +448,8 @@ static PyObject *slc_vine_order(PyObject *self, PyObject *args)
     memset(&bo, 0, sizeof bo);
     if (ibuf(M, &bM, 0, (Py_ssize_t) d * d, "M (int32)", 0) < 0 || ibuf(si, &bs, 0, -1, "s_idx (int32)", 0) < 0 ||
         fbuf(sl, &bl, 0, "s_lo (float64)") < 0 || fbuf(sh, &bh, 0, "s_hi (float64)") < 0 ||
-        ibuf(out, &bo, 1, d, "out (int32)", 0) < 0 || N(bl) != bs.len / 4 || N(bh) != bs.len / 4) {
+        ibuf(out, &bo, 1, d, "out (int32)", 0) < 0 || N(bl) != bs.len / 4 || N(bh) != bs.len / 4 ||
+        !int_ok(N(bs), "sl_vine_order", "ns")) {
         rel(&bM); rel(&bs); rel(&bl); rel(&bh); rel(&bo);
         if (!PyErr_Occurred()) PyErr_SetString(PyExc_ValueError, "interner Fehler: vine_order Laengen");
         return NULL;
@@ -478,7 +489,9 @@ static PyObject *slc_vine_sim(PyObject *self, PyObject *args)
         hull_buf(pa, &bp, 0, 8, "d", (Py_ssize_t) ne * 2, "par (float64)", 0) < 0 ||
         ibuf(si, &bs, 0, -1, "s_idx (int32)", 0) < 0 || fbuf(sl, &bl, 0, "s_lo (float64)") < 0 ||
         fbuf(sh, &bh, 0, "s_hi (float64)") < 0 ||
-        hull_buf(U, &bU, 1, 8, "d", (Py_ssize_t) (nn * d), "U (float64)", 0) < 0 || N(bl) != bs.len / 4 || N(bh) != bs.len / 4) {
+        hull_buf(U, &bU, 1, 8, "d", (Py_ssize_t) (nn * d), "U (float64)", 0) < 0 || N(bl) != bs.len / 4 ||
+        N(bh) != bs.len / 4 ||
+        !int_ok(N(bs), "sl_vine_sim", "ns")) {
         rel(&bS); rel(&bM); rel(&b1); rel(&b2); rel(&bf); rel(&br); rel(&bp); rel(&bs); rel(&bl); rel(&bh); rel(&bU);
         if (!PyErr_Occurred()) PyErr_SetString(PyExc_ValueError, "interner Fehler: vine_sim Laengen");
         return NULL;
@@ -836,6 +849,7 @@ static PyObject *slc_scen_cop_draw(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[2], &b[2], 0, ns, "lo");
     if (r == 0) r = DBUF(o[3], &b[3], 0, ns, "hi");
     if (r == 0) r = DBUF(out, &b[4], 1, (Py_ssize_t) (n * k), "Z");
+    if (r == 0 && !int_ok(ns, "sl_scen_cop_draw", "ns")) r = -1;
     if (r < 0) { rel(&vs); rel_n(b, 5); return NULL; }
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;
@@ -939,7 +953,8 @@ static void *buf(bufs *B, PyObject *o, int writable, char kind, Py_ssize_t n, Py
 static PyObject *slc_dcc_filter(PyObject *self, PyObject *args)
 {
     PyObject *Z, *Q, *R;
-    int n, k, keep, ok = 0, st;
+    Py_ssize_t n;
+    int k, keep, ok = 0, st;
     double a, b, nll = 0.0;
     Py_ssize_t lz = 0, lq = 0, lr = 0;
     bufs B = {};
@@ -947,10 +962,10 @@ static PyObject *slc_dcc_filter(PyObject *self, PyObject *args)
     double *rp = NULL;
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OiiddOpO", &Z, &n, &k, &a, &b, &Q, &keep, &R)) return NULL;
-    zp = (const double *) buf(&B, Z, 0, 'd', (Py_ssize_t) n * k, &lz, "Z"); FAIL_IF(!zp);
+    if (!PyArg_ParseTuple(args, "OniddOpO", &Z, &n, &k, &a, &b, &Q, &keep, &R)) return NULL;
+    zp = (const double *) buf(&B, Z, 0, 'd', n * k, &lz, "Z"); FAIL_IF(!zp);
     qp = (const double *) buf(&B, Q, 0, 'd', (Py_ssize_t) k * k, &lq, "Qbar"); FAIL_IF(!qp);
-    if (keep) { rp = (double *) buf(&B, R, 1, 'd', (Py_ssize_t) n * (k * (k - 1) / 2), &lr, "R"); FAIL_IF(!rp); }
+    if (keep) { rp = (double *) buf(&B, R, 1, 'd', n * ((Py_ssize_t) k * (k - 1) / 2), &lr, "R"); FAIL_IF(!rp); }
     ctx_init(&cx);
     st = sl_dcc_filter(&cx, n, k, lz, zp, a, b, lq, qp, keep, &nll, lr, rp, &ok);
     bufs_free(&B);
@@ -962,15 +977,16 @@ static PyObject *slc_dcc_filter(PyObject *self, PyObject *args)
 static PyObject *slc_dcc_fit(PyObject *self, PyObject *args)
 {
     PyObject *Z, *Q;
-    int n, k, st, code = 0;
+    Py_ssize_t n;
+    int k, st, code = 0;
     double a = 0.0, b = 0.0, nll = 0.0, th[2] = {0.0, 0.0};
     Py_ssize_t lz = 0, lq = 0;
     bufs B = {};
     const double *zp, *qp;
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OiiO", &Z, &n, &k, &Q)) return NULL;
-    zp = (const double *) buf(&B, Z, 0, 'd', (Py_ssize_t) n * k, &lz, "Z"); FAIL_IF(!zp);
+    if (!PyArg_ParseTuple(args, "OniO", &Z, &n, &k, &Q)) return NULL;
+    zp = (const double *) buf(&B, Z, 0, 'd', n * k, &lz, "Z"); FAIL_IF(!zp);
     qp = (const double *) buf(&B, Q, 0, 'd', (Py_ssize_t) k * k, &lq, "Qbar"); FAIL_IF(!qp);
     ctx_init(&cx);
     st = sl_dcc_fit(&cx, n, k, lz, zp, lq, qp, 0, NULL, &a, &b, &nll, &code, (int64_t) (sizeof th / sizeof th[0]), th);

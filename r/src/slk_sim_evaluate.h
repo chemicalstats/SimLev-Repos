@@ -157,7 +157,7 @@ struct Result {
   // .sim_risk_stats
   double stats[ST_N] = {0};
   int skew_lgl = 0, kurt_lgl = 0;           // calculate_skewness/_kurtosis: logisches NA
-  int longest_dd = 0;
+  int longest_dd = 0;                       // Tage (int: die Eingaenge begrenzen n auf 2^31 - 1)
   // .sim_undefined_metrics
   std::vector<double> buys, sells;
   Row why[2]{};                             // Ursache fuer cagr bzw. ttwror (gueltig, wenn NA)
@@ -695,7 +695,7 @@ inline int evaluate(const In& I, Result& R) {
   }
   // laengster Drawdown und mittlere Erholungszeit (Tage); seit 1.7.0 die Laeufe unter dem Hoch aus sl_num_dd_laeufe
   // (core/slc_gnu_num.h, dieselbe Funktion wie die Drawdown-Tabelle von result_analysis())
-  int longest = 0;
+  int64_t longest = 0;
   std::vector<int64_t> rec;
   for (std::size_t i = 0; i < dd_series.size(); i++)
     if (dd_series[i] != dd_series[i] || running_max[i] != running_max[i]) return abort(S_DD_LOOP, 2);
@@ -705,11 +705,11 @@ inline int evaluate(const In& I, Result& R) {
     const int64_t nl = slc_num_dd_laeufe(nn, dd_series.data(), running_max.data(), st.data(), en.data());
     for (int64_t k = 0; k < nl; k++) {
       const int64_t len = en[k] - st[k] + 1;
-      if (len > longest) longest = (int) len;
+      if (len > longest) longest = len;
       if (en[k] < nn - 1) rec.push_back(len);
     }
   }
-  R.longest_dd = longest;
+  R.longest_dd = (int) longest;   // longest <= n <= 2^31 - 1 (Eingangspruefung sl_sim_pruef_eval)
   moments(rr_ok, rr_mean, rr_sd0 == 0 ? 0.0 : rr_sd, &S[ST_SKEW], &R.skew_lgl, &S[ST_KURT], &R.kurt_lgl);
   S[ST_LPM] = partial(rr, true);
   S[ST_HPM] = partial(rr, false);

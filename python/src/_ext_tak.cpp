@@ -32,6 +32,14 @@ struct TacBufs {
 };
 #define OPTNULL(p, B) ((void *) (p) == (void *) &(B) ? NULL : (p))
 
+/* Klasse-2-Größe aus einer 64-Bit-Länge als int: Bereich [0, 2^31 - 1] */
+static int int_ok(int64_t v, const char *fn, const char *arg)
+{
+    if (v >= 0 && v <= 2147483647) return 1;
+    PyErr_Format(PyExc_ValueError, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return 0;
+}
+
 /* Handelstage int32 (n) oder None (seit 1.7.0: Periodenenden am letzten Handelstag); *ok 0 bei Fehler */
 static const int *tac_handel(PyObject *o, TacBufs &B, int64_t n, const char *what, int *ok)
 {
@@ -108,6 +116,8 @@ static PyObject *slc_tac_rotation(PyObject *self, PyObject *args)
     }
     const int *hh = tac_handel(HD, B, n, "handel", &hok);
     if (!hok) return NULL;
+    if (!int_ok(na, "sl_tac_rotation", "na") || !int_ok(ns, "sl_tac_rotation", "ns") ||
+        !int_ok(nc, "sl_tac_rotation", "nc")) return NULL;
     ctx_init(&cx);
     st = sl_tac_rotation(&cx, n, n, d, unit, hh ? n : 0, hh, ns_ / n, ns_, s, (int) na, ja, (int) ns, sj, (int) nc, cj,
                          top, absolute, breadth, v ? nv : 0, v, nout, noa, oa, nso, so, 0.0, nh, h, rw, &nrows, &code,

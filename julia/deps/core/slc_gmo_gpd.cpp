@@ -70,10 +70,10 @@ static constexpr auto GPD_XI_RAND = 1e-6;
 #define GPD_XI_LO (-0.999)
 #define GPD_XI_HI 10.0
 
-static double gpd_nll_raw(int n, const double *x, double sigma, double xi)
+static double gpd_nll_raw(int64_t n, const double *x, double sigma, double xi)
 {
     slc_acc a;
-    int i;
+    int64_t i;
     double tot;
     if (!(sigma > 0.0) || !isfinite(sigma) || !isfinite(xi)) return INFINITY;
     slc_acc_init(&a, 0.0);
@@ -92,11 +92,12 @@ static double gpd_nll_raw(int n, const double *x, double sigma, double xi)
     return isfinite(tot) ? tot : INFINITY;
 }
 
-static int check_exc(sl_ctx *cx, int n, const double *x, int nmin)
+static int check_exc(sl_ctx *cx, int64_t n, const double *x, int nmin)
 {
-    int i;
+    int64_t i;
     if (n < nmin || x == NULL)
-        return sl_fail(cx, SL_ESMALL, "GPD: zu wenige Überschreitungen (n = %d, mindestens %d)", n, nmin);
+        return sl_fail(cx, SL_ESMALL, "GPD: zu wenige Überschreitungen (n = %lld, mindestens %d)",
+                       (long long) n, nmin);
     for (i = 0; i < n; i++) {
         if (!isfinite(x[i])) return sl_fail(cx, SL_ENONFINITE, "GPD: Überschreitungen enthalten nicht endliche Werte");
         if (x[i] < 0.0) return sl_fail(cx, SL_EARG, "GPD: Überschreitungen müssen >= 0 sein");
@@ -104,7 +105,7 @@ static int check_exc(sl_ctx *cx, int n, const double *x, int nmin)
     return SL_OK;
 }
 
-int sl_gpd_nll(sl_ctx *cx, int n, const double *x, double scale, double shape, double *nll)
+int sl_gpd_nll(sl_ctx *cx, int64_t n, const double *x, double scale, double shape, double *nll)
 {
     int st = check_exc(cx, n, x, GPD_NLL_N_MIN);
     if (st != SL_OK) return st;
@@ -113,12 +114,12 @@ int sl_gpd_nll(sl_ctx *cx, int n, const double *x, double scale, double shape, d
 }
 
 /* PWM-Schätzer; 0 = ok, -1 = nicht bestimmbar */
-static int pwm_raw(int n, const double *x, double *sigma, double *xi)
+static int pwm_raw(int64_t n, const double *x, double *sigma, double *xi)
 {
     int64_t *idx, *wk;
     slc_acc s0, s1;
     double a0, a1, d;
-    int i;
+    int64_t i;
     idx = (int64_t *) malloc(2 * (size_t) n * sizeof(int64_t));
     if (idx == NULL) return -2;
     wk = idx + n;
@@ -140,7 +141,7 @@ static int pwm_raw(int n, const double *x, double *sigma, double *xi)
     return 0;
 }
 
-int sl_gpd_pwm(sl_ctx *cx, int n, const double *x, double *scale, double *shape)
+int sl_gpd_pwm(sl_ctx *cx, int64_t n, const double *x, double *scale, double *shape)
 {
     int st = check_exc(cx, n, x, GPD_PWM_N_MIN), r;
     if (st != SL_OK) return st;
@@ -159,11 +160,11 @@ int sl_gpd_pwm(sl_ctx *cx, int n, const double *x, double *scale, double *shape)
  * wird H über die Reihe H(t) = sum_j (-1)^(j+1) (j+1)/(j+2) t^j = -1/2 + 2t/3 - 3t^2/4 + 4t^3/5 - 5t^4/6
  * gerechnet (Abbruchfehler < t^5, relativ < 2e-15), sonst direkt (Auslöschung relativ <= 2 eps / |t|
  * <= 5e-13). Ausserhalb des Trägers (1 + t <= 0) oder bei nicht endlichem Wert: f = +Inf, g = NaN. */
-static double gpd_fg(int n, const double *x, const double *th, double *g)
+static double gpd_fg(int64_t n, const double *x, const double *th, double *g)
 {
     const double sigma = sl_exp(th[0]), xi = th[1];
     slc_acc a, su, sh;
-    int i;
+    int64_t i;
     double tot;
     if (!(sigma > 0.0) || !isfinite(sigma) || !isfinite(xi)) goto bad;
     slc_acc_init(&a, 0.0); slc_acc_init(&su, 0.0); slc_acc_init(&sh, 0.0);
@@ -195,7 +196,7 @@ bad:
     return INFINITY;
 }
 
-typedef struct { int n; const double *x; double xc[2], gc[2]; int have; } gpd_data;
+typedef struct { int64_t n; const double *x; double xc[2], gc[2]; int have; } gpd_data;
 
 /* f und g aus einem Durchlauf; der Gradient zum zuletzt bewerteten Punkt kommt aus dem Speicher */
 static double gpd_obj(const double *th, void *data)
@@ -214,13 +215,13 @@ static void gpd_gr(const double *th, double *g, void *data)
     else (void) gpd_fg(d->n, d->x, th, g);
 }
 
-static int start_ok(int n, const double *x, double sigma, double xi)
+static int start_ok(int64_t n, const double *x, double sigma, double xi)
 {
     return sigma > 0.0 && isfinite(sigma) && xi > GPD_XI_LO && xi < GPD_XI_HI &&
            isfinite(gpd_nll_raw(n, x, sigma, xi));
 }
 
-int sl_gpd_fit(sl_ctx *cx, int n, const double *x, int64_t n_parscale, const sl_opt_ctrl *ctrl, double *scale,
+int sl_gpd_fit(sl_ctx *cx, int64_t n, const double *x, int64_t n_parscale, const sl_opt_ctrl *ctrl, double *scale,
                double *shape, double *loglik, int *code)
 {
     gpd_data d;

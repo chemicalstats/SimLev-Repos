@@ -41,10 +41,10 @@ static constexpr int64_t KDE_POLL_WERTE = (int64_t) 1 << 18;   /* Abbruchpruefun
 static double kern(double z) { return z * z > KDE_Z2_MAX ? 0.0 : sl_exp(-0.5 * z * z); }
 
 int sl_kde(sl_ctx *cx, int64_t n, const double *x, int64_t n_w, const double *w, double bw,
-           int ngrid, double from, double to, double *xgrid, double *y)
+           int64_t ngrid, double from, double to, double *xgrid, double *y)
 {
-    int64_t i;
-    int j, k, li, inside = 1;
+    int64_t i, j, k, li;
+    int inside = 1;
     double step, wi, pos, fr, c0, *cnt = NULL, *kv = NULL;
     slc_sum s;
     slc_acc *ca = NULL;                    /* Gewichte je Gitterpunkt nach der Summenregel */
@@ -83,7 +83,7 @@ int sl_kde(sl_ctx *cx, int64_t n, const double *x, int64_t n_w, const double *w,
     for (i = 0; i < n; i++) {
         wi = w ? w[i] : 1.0;
         pos = (x[i] - from) / step;
-        li = (int) floor(pos);
+        li = (int64_t) floor(pos);
         if (li >= ngrid - 1) { slc_acc_add(&ca[ngrid - 1], wi); continue; }
         if (li < 0) li = 0;
         fr = pos - (double) li;

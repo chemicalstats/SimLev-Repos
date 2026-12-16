@@ -41,7 +41,8 @@ int sl_tac_weights(sl_ctx *cx, int64_t n, int64_t k, int64_t n_W, const double *
 
 /* Regelauswahl (tactical_rules): cond n × nr (1, 0, NA/NaN; NA -> 0 über sl_kal_spalte mit Rolle Ereignis), P
  * (nr + 1) × k (Zeile 1 default, dann je Regel); regime[i] = erste Regel mit Wert != 0, sonst 0; W = P[regime + 1, ]
- * (n × k, vor sl_tac_weights). Längen: n_cond = n nr, n_P = (nr + 1) k, cap_W >= n k; regime n. */
+ * (n × k, vor sl_tac_weights). Längen: n_cond = n nr, n_P = (nr + 1) k, cap_W >= n k; regime n; nr <= 2^31 - 1
+ * (Regelnummern in regime als int). */
 int sl_tac_regime(sl_ctx *cx, int64_t n, int64_t nr, int64_t n_cond, const double *cond, int64_t k, int64_t n_P,
                   const double *P, int *regime, int64_t cap_W, double *W) SL_NOTHROW;
 

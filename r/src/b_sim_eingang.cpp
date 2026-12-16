@@ -12,6 +12,7 @@
 #include <R.h>
 #include <Rinternals.h>
 
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -40,6 +41,17 @@ static SEXP el0(SEXP list, const char *name)
     for (i = 0; i < n; i++)
         if (strcmp(name, CHAR(STRING_ELT(nm, i))) == 0) return VECTOR_ELT(list, i);
     return R_NilValue;
+}
+
+/* Zahl der Tage n (integer oder double, ganzzahlig, |n| <= 2^53) als int64_t; den Bereich prüft der Kern */
+static int64_t tage(SEXP x, const char *fn)
+{
+    double v = NAN;
+    if (XLENGTH(x) == 1 && TYPEOF(x) == INTSXP && INTEGER(x)[0] != NA_INTEGER) v = INTEGER(x)[0];
+    if (XLENGTH(x) == 1 && TYPEOF(x) == REALSXP) v = REAL(x)[0];
+    if (!(v >= -9007199254740992.0 && v <= 9007199254740992.0) || v != (double) (int64_t) v)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: n muss ganzzahlig sein", fn);
+    return (int64_t) v;
 }
 
 /* Feld: vorhanden (nicht NULL), Zahl der Werte */
@@ -89,7 +101,7 @@ static void engine(SEXP inp, const char *fn, int64_t *n_out)
     sl_sim_engine_ein e;
     sl_ctx cx;
     SEXP prices = el0(inp, "price"), zv = el0(inp, "zve");
-    const int64_t n = Rf_asInteger(el0(inp, "n")), na = (int64_t) Rf_xlength(prices);   /* NA: kleinste Zahl */
+    const int64_t n = tage(el0(inp, "n"), "sim_engine_run"), na = (int64_t) Rf_xlength(prices);
     e.n = n;
     e.na = na;
     e.price = zeiger(prices);
@@ -139,7 +151,7 @@ SEXP C_sim_evaluate(SEXP inp)
     sl_sim_eval_ein e;
     sl_ctx cx;
     SEXP total = el0(inp, "total");
-    e.n = Rf_asInteger(el0(inp, "n"));
+    e.n = tage(el0(inp, "n"), "sim_evaluate");
     e.na = (int64_t) Rf_xlength(total);
     e.total = zeiger(total);
     e.flows = zeiger(el0(inp, "flows"));

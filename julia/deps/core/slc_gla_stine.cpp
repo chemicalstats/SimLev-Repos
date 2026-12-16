@@ -40,9 +40,9 @@
 
 #include <stdlib.h>
 
-static int check_xy(sl_ctx *cx, int n, const double *x, const double *y)
+static int check_xy(sl_ctx *cx, int64_t n, const double *x, const double *y)
 {
-    int i;
+    int64_t i;
     if (n < 1) return sl_fail(cx, SL_ESMALL, "stinterp: mindestens ein Wert nötig");
     for (i = 0; i < n; i++)
         if (!isfinite(x[i])) return sl_fail(cx, SL_EARG, "stinterp: x muss endlich und streng steigend sein");
@@ -69,9 +69,10 @@ static double end_slope(double s, double ypn)
     return 2.0 * s - ypn;
 }
 
-int sl_stineman_slopes(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int scale, double *yp)
+int sl_stineman_slopes(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int scale, double *yp)
 {
-    int i, st;
+    int64_t i;
+    int st;
     double f = 1.0, ymin, ymax, dxa, dya, dxb, dyb, a2, b2;
     if (slc_pruef_len(cx, "sl_stineman_slopes", "y", n_y, n) != SL_OK) return cx->status;
     if ((st = check_xy(cx, n, x, y)) != SL_OK) return st;
@@ -97,10 +98,11 @@ int sl_stineman_slopes(sl_ctx *cx, int n, const double *x, int64_t n_y, const do
     return SL_OK;
 }
 
-int sl_stineman_eval(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int64_t n_yp,
-                     const double *yp, int nout, const double *xout, double *yout)
+int sl_stineman_eval(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t n_yp,
+                     const double *yp, int64_t nout, const double *xout, double *yout)
 {
-    int j, lo, hi, mid, i, st;
+    int64_t j, lo, hi, mid, i;
+    int st;
     double v, h, s, y0, d1, d2, p, na = slc_na_real();
     if (slc_pruef_len(cx, "sl_stineman_eval", "y", n_y, n) != SL_OK ||
         slc_pruef_len(cx, "sl_stineman_eval", "yp", n_yp, n) != SL_OK)
@@ -132,8 +134,8 @@ int sl_stineman_eval(sl_ctx *cx, int n, const double *x, int64_t n_y, const doub
     return SL_OK;
 }
 
-int sl_stineman(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int nout, const double *xout,
-                double *yout)
+int sl_stineman(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t nout,
+                const double *xout, double *yout)
 {
     double *yp;
     int st;

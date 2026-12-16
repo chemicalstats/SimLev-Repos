@@ -3,13 +3,17 @@
 #include "slk_por_research.h"
 
 /* *optimal: -1 ohne Ergebnis (p = 0), sonst 0/1; out mit p Werten. Längen hinter dem Feld: ny = n, n_X = n p,
- * nb0 = p; geprüft im Kern */
+ * nb0 = p; geprüft im Kern. n geht als int64_t an die Host-Sicht (cabi::mat), p (Spalten) und maxit als int: vorher
+ * Bereichsprüfung */
 SIMLEV_C_EXPORT int simlev_c_quantile_reg_core(const double* y, int64_t ny, const double* X, int64_t n_X, int64_t n,
                                                int64_t p, double tau, const double* b0, int64_t nb0, double sc,
                                                double tol, int64_t maxit, double* out, int* optimal) {
     return cabi::run([&] {
         simlev::abh_len_("quantile_reg_core", "X", n_X, simlev::abh_prod_("quantile_reg_core", "X", n, p));
-        cabi::Vec b = simlev::quantile_reg_core(cabi::vec(y, ny), cabi::mat(X, (int) n, (int) p), tau, cabi::vec(b0, nb0),
+        simlev::abh_bereich_("quantile_reg_core", "p", (double) p, p <= INT_MAX, "[0, 2147483647]");
+        simlev::abh_bereich_("quantile_reg_core", "maxit", (double) maxit, maxit >= INT_MIN && maxit <= INT_MAX,
+                             "[-2147483648, 2147483647]");
+        cabi::Vec b = simlev::quantile_reg_core(cabi::vec(y, ny), cabi::mat(X, n, (int) p), tau, cabi::vec(b0, nb0),
                                                 sc, tol, (int) maxit);
         if (!cabi::alloc().has_flag) {
             *optimal = -1;

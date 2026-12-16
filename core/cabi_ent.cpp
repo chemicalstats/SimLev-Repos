@@ -9,8 +9,9 @@ static constexpr auto CABI_INT_MAX = 2147483647;
  * mats: R, INF, CAPE, BASE (Zeiger) mit dims[8] (nr, nc je Matrix). Ergebnis in out[11] (Felder in der
  * Reihenfolge wealth, spending, planned, terminal_real, terminal_nominal, taxes_real, depletion_period,
  * failed, wealth_end, taxes_end, tariff_years (25 x (ny + 1) Pfade)) mit den Laengen outlen[11]; odims[8]: ny, paths, wealth
- * (nr, nc), wealth_end (nr, nc), tariff_years (nr, nc). tariff_par/zve wie in R (leer = ohne Tarifweg). Vor der
- * Umwandlung nach int (falsch: interner Fehler): dims je in [0, INT_MAX], ppy in [1, INT_MAX], rule in [1, 14]. */
+ * (nr, nc), wealth_end (nr, nc), tariff_years (nr, nc). tariff_par/zve wie in R (leer = ohne Tarifweg). Zeilen
+ * (dims[0], [2], [4], [6]) gehen als int64_t an die Host-Sicht, >= 0; vor der Umwandlung nach int (falsch: interner
+ * Fehler): Spalten (dims[1], [3], [5], [7]) in [0, INT_MAX], ppy in [1, INT_MAX], rule in [1, 14]. */
 SIMLEV_C_EXPORT int simlev_c_wd_simulate(const double* const* mats, const int64_t* dims, int64_t ppy, int64_t rule,
                                          const double* rp, int64_t nrp, int start_timing, double start_value,
                                          const double* income, int64_t ninc, int tax_on, double tax_rate, double tfs,
@@ -25,13 +26,16 @@ SIMLEV_C_EXPORT int simlev_c_wd_simulate(const double* const* mats, const int64_
         static const char* dn[8] = {"dims[0]", "dims[1]", "dims[2]", "dims[3]",
                                     "dims[4]", "dims[5]", "dims[6]", "dims[7]"};
         for (int i = 0; i < 8; i++)
-            simlev::wd_bereich_(fn, dn[i], (double) dims[i], dims[i] >= 0 && dims[i] <= CABI_INT_MAX,
-                                "[0, 2147483647]");
+            if (i % 2 == 0)
+                simlev::wd_bereich_(fn, dn[i], (double) dims[i], dims[i] >= 0, "[0, Inf)");
+            else
+                simlev::wd_bereich_(fn, dn[i], (double) dims[i], dims[i] >= 0 && dims[i] <= CABI_INT_MAX,
+                                    "[0, 2147483647]");
         simlev::wd_bereich_(fn, "ppy", (double) ppy, ppy >= 1 && ppy <= CABI_INT_MAX, "[1, 2147483647]");
         simlev::wd_bereich_(fn, "rule", (double) rule, rule >= 1 && rule <= 14, "[1, 14]");
         auto r = simlev::wd_simulate(
-            cabi::mat(mats[0], (int) dims[0], (int) dims[1]), cabi::mat(mats[1], (int) dims[2], (int) dims[3]),
-            cabi::mat(mats[2], (int) dims[4], (int) dims[5]), cabi::mat(mats[3], (int) dims[6], (int) dims[7]),
+            cabi::mat(mats[0], dims[0], (int) dims[1]), cabi::mat(mats[1], dims[2], (int) dims[3]),
+            cabi::mat(mats[2], dims[4], (int) dims[5]), cabi::mat(mats[3], dims[6], (int) dims[7]),
             (int) ppy, (int) rule, cabi::vec(rp, nrp), start_timing != 0, start_value, cabi::vec(income, ninc),
             tax_on != 0, tax_rate, tfs, spb_annual, vp_on != 0, cost, basis_ratio, loss0, keep != 0,
             cabi::vec(lot_n, nln), cabi::vec(lot_basis, nlb), cabi::vec(lot_vp, nlv), cabi::ivec(lot_group, nlg),

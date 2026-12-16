@@ -53,7 +53,7 @@ void ep_eval(EpDual *d, const double *l)
     int64_t i;
     if (d->have && memcmp(d->last, l, (size_t) m * sizeof(double)) == 0) return;
     /* e <- -drop(crossprod(A, l)); mx <- max(e); w <- p * exp(e - mx); Z <- sum(w) */
-    slc_crossprod(m, (int) T, 1, d->A, l, d->e);
+    slc_crossprod(m, T, 1, d->A, l, d->e);
     for (i = 0; i < T; i++) d->e[i] = -d->e[i];
     const double mx = rmax(T, d->e);
     for (i = 0; i < T; i++) d->w[i] = d->e[i] - mx;
@@ -81,7 +81,7 @@ void ep_gr(const double *l, double *g, void *data)
 {
     EpDual *d = (EpDual *) data;
     ep_eval(d, l);
-    slc_matmul(d->m, (int) d->T, 1, d->A, d->q, d->cg);
+    slc_matmul(d->m, d->T, 1, d->A, d->q, d->cg);
     for (int r = 0; r < d->m; r++) g[r] = d->b[r] - d->cg[r];
 }
 
@@ -148,7 +148,7 @@ int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, int64_t n_X, const double *X,
     int64_t i;
     int r, st;
     *code = 0; *conv = 0; *vmax = 0.0;
-    if (T < 1 || T > INT32_MAX || m < 0 || m > 46340 || nf < 0 || regel < 0 || regel > 1 || !p || !q || !effn)
+    if (T < 1 || m < 0 || m > 46340 || nf < 0 || regel < 0 || regel > 1 || !p || !q || !effn)
         return sl_fail(cx, SL_EARG, "interner Fehler: scen_ep_solve");
     if (K < 0) return slc_pruef_bereich(cx, "sl_scen_ep_solve", "K", (double) K, 0, "[0, 2147483647]");
     {
@@ -220,7 +220,7 @@ int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, int64_t n_X, const double *X,
         if (l) memcpy(l, x, (size_t) m * sizeof(double));
         double *vv = viol ? viol : mem.d(m), *ab = mem.d(m + 1);
         if (!vv || !ab) return sl_fail(cx, SL_ENOMEM, "scen_ep_solve: kein Speicher");
-        slc_matmul(m, (int) T, 1, A, q, vv);
+        slc_matmul(m, T, 1, A, q, vv);
         for (r = 0; r < m; r++) {
             vv[r] = vv[r] - b[r];
             if (sg[r] != 0 && 0.0 > vv[r]) vv[r] = 0.0;
@@ -271,7 +271,7 @@ int sl_scen_wstats(sl_ctx *cx, int64_t T, int K, int ka, int64_t n_X, const doub
     int64_t i;
     int j;
     *cw = 0;
-    if (T < 1 || T > INT32_MAX || K < 1 || ka < 1 || ka > K || !X || !p || !q || !summ || !R)
+    if (T < 1 || K < 1 || ka < 1 || ka > K || !X || !p || !q || !summ || !R)
         return sl_fail(cx, SL_EARG, "interner Fehler: scen_wstats");
     {
         static const char *fn = "sl_scen_wstats";
@@ -300,7 +300,7 @@ int sl_scen_wstats(sl_ctx *cx, int64_t T, int K, int ka, int64_t n_X, const doub
     for (i = 0; i < T; i++) sq[i] = sqrt(q[i]);
     for (j = 0; j < ka; j++)
         for (i = 0; i < T; i++) Xc[(size_t) j * T + i] = (X[(size_t) j * T + i] - mu[j]) * sq[i];
-    slc_crossprod((int) T, ka, ka, Xc, Xc, C);
+    slc_crossprod(T, ka, ka, Xc, Xc, C);
     /* Varianz 0 bzw. nicht endlich: NA ohne die Rohwarnung von cov2cor; übrige über cov2cor */
     int nok = 0, w = 0;
     for (j = 0; j < ka; j++) { const double dv = C[(size_t) j * ka + j]; if (isfinite(dv) && dv > 0) ix[nok++] = j; }

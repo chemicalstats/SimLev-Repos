@@ -47,6 +47,14 @@ static PyObject *slc_opt_wsize(PyObject *self, PyObject *args)
     return PyLong_FromLongLong((long long) sl_opt_wsize(m, n));
 }
 
+/* Zahl der Parameter (int): Länge eines Felds; über 2147483647 eine Meldung statt stillem Abschneiden */
+static int par_n_ok(Py_ssize_t n, const char *fn)
+{
+    if (n <= 2147483647) return 1;
+    PyErr_Format(PyExc_ValueError, "interner Fehler: %s: n = %zd außerhalb [0, 2147483647]", fn, n);
+    return 0;
+}
+
 /* seit 1.6.4: maxit/maxfev nur im Bereich von int umwandeln (bis 1.6.3 undefiniert ab 2^31) */
 static int ctrl_int_ok(double a, double b)
 {
@@ -94,6 +102,7 @@ static PyObject *slc_opt_init(PyObject *self, PyObject *args)
     c.maxfev = (int) c_maxfev;
     if (dbuf(ox, &x, 0, -1, "par") < 0) return NULL;
     n = NDBL(x);
+    if (!par_n_ok(n, "sl_opt_init")) { PyBuffer_Release(&x); return NULL; }
     if (dbuf(ows, &ws, 1, (Py_ssize_t) sl_opt_wsize(m, (int) n), "Arbeitsfeld") < 0) { PyBuffer_Release(&x); return NULL; }
     if ((hl = obuf(olo, &lo, n, "lower", &plo)) < 0) goto fail;
     if ((hh = obuf(ohi, &hi, n, "upper", &phi)) < 0) goto fail;

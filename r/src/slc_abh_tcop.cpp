@@ -223,7 +223,7 @@ static double nu_f_(double nu, void *p)
     if (sl_interrupted(N->cx)) { N->st = SL_EINTR; return 0.0; }
     N->st = sl_qt_mt(N->cx, m, N->U, nu, 1, N->Z, N->nthreads);
     if (N->st != SL_OK) return 0.0;
-    slc_matmul((int) Tn, k, k, N->Z, N->Ri, N->M);
+    slc_matmul(Tn, k, k, N->Z, N->Ri, N->M);
     for (i = 0; i < m; i++) N->M[i] = N->M[i] * N->Z[i];
     if (slc_r_rowsums(Tn, k, N->M, 0, 0, N->q) != SL_OK) { N->st = sl_fail(N->cx, SL_ENOMEM, "tcop_nu: kein Speicher"); return 0.0; }
     for (i = 0; i < m; i++) N->M[i] = sl_log1p(N->Z[i] * N->Z[i] / nu);

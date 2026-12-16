@@ -109,7 +109,7 @@ int fit_tail_(sl_ctx *cx, int64_t n, const double *br, double prob, int left, do
         double sc = 0.0, sh = 0.0, ll = 0.0;
         int cg = 0;
         sl_ctx_init(&t);
-        if (sl_gpd_fit(&t, (int) k, exc.data(), 0, NULL, &sc, &sh, &ll, &cg) == SL_OK && isfinite(sc) && sc > 0 &&
+        if (sl_gpd_fit(&t, k, exc.data(), 0, NULL, &sc, &sh, &ll, &cg) == SL_OK && isfinite(sc) && sc > 0 &&
             isfinite(sh)) {
             scale = sc; shape = sh; *method = 1; have = 1;
         }
@@ -139,7 +139,7 @@ int fit_tail_(sl_ctx *cx, int64_t n, const double *br, double prob, int left, do
 }
 
 /* lm.fit-Koeffizient j (0-basiert) von y ~ X (m x p); Fehler: NA (wie tryCatch in den Sprachen) */
-double lsfit_coef(sl_ctx *cx, int m, int p, const double *X, const double *y, int j)
+double lsfit_coef(sl_ctx *cx, int64_t m, int p, const double *X, const double *y, int j)
 {
     sl_ctx t;
     std::vector<double> coef((size_t) p), fit((size_t) (m > 0 ? m : 1));
@@ -153,7 +153,7 @@ double lsfit_coef(sl_ctx *cx, int m, int p, const double *X, const double *y, in
 }
 
 /* glm(y ~ X, binomial)-Koeffizient j (0-basiert); Fehler: NA */
-double logit_coef(sl_ctx *cx, int m, int p, const double *X, const double *y, int j)
+double logit_coef(sl_ctx *cx, int64_t m, int p, const double *X, const double *y, int j)
 {
     sl_ctx t;
     std::vector<double> coef((size_t) p);
@@ -295,12 +295,17 @@ int sl_bst_regime_info(sl_ctx *cx, int64_t n, const double *x, int64_t n_day, co
     static const char *fn = "sl_bst_regime_info";
     int st;
     int64_t i, kk;
-    if (n < 0 || n > INT_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: regime_info: n");
+    if (n < 0) return sl_fail(cx, SL_EARG, "interner Fehler: regime_info: n");
     if (K < 1) return sl_fail(cx, SL_EARG, "mindestens zwei Schwellen");
+    /* Fenster in Zeilen wird als int weitergegeben: hier nur der Bereich der Umwandlung (Werte <= 0 meldet
+     * sl_rolling_vol) */
+    if (day == NULL && slc_pruef_bereich(cx, fn, "window", window, window >= -2147483648.0 && window <= 2147483647.0,
+                                         "[-2147483648, 2147483647]") != SL_OK)
+        return cx->status;
     if (slc_pruef_len(cx, fn, "day", n_day, day ? n : 0) != SL_OK || slc_pruef_prod(cx, fn, "P", K, K, &kk) != SL_OK ||
         slc_pruef_cap(cx, fn, "P", cap_P, kk) != SL_OK)
         return cx->status;
-    st = day ? sl_rolling_vol_days(cx, (int) n, x, day, window, vol) : sl_rolling_vol(cx, (int) n, x, (int) window, vol);
+    st = day ? sl_rolling_vol_days(cx, n, x, day, window, vol) : sl_rolling_vol(cx, n, x, (int) window, vol);
     if (st != SL_OK) return st;
     for (i = 0; i < n; i++)
         if (vol[i] != vol[i])
@@ -312,11 +317,11 @@ int sl_bst_regime_info(sl_ctx *cx, int64_t n, const double *x, int64_t n_day, co
         if (sl_r_quantile(n, vol, (int64_t) K + 1, pr.data(), 7, th.data()) != SL_OK)
             return sl_fail(cx, SL_ENOMEM, "regime_info: kein Speicher");
         th[(size_t) K] = th[(size_t) K] + 1e-10;
-        if ((st = sl_assign_regimes(cx, (int) n, vol, K + 1, th.data(), reg)) != SL_OK) return st;
+        if ((st = sl_assign_regimes(cx, n, vol, K + 1, th.data(), reg)) != SL_OK) return st;
     } catch (...) {
         return sl_fail(cx, SL_ENOMEM, "regime_info: kein Speicher");
     }
-    return sl_estimate_trans_mat(cx, (int) n, reg, K, 0.1, cap_P, P);
+    return sl_estimate_trans_mat(cx, n, reg, K, 0.1, cap_P, P);
 }
 
 int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, int64_t n_reg, const int32_t *reg, int64_t n_s2,
@@ -329,7 +334,7 @@ int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, int64_t n_reg
     int64_t i, t, kk;
     int r, j;
     if (unc_regel != 0 && unc_regel != 1) return sl_fail(cx, SL_EARG, "interner Fehler: ms_info: unc_regel muss 0 oder 1 sein");
-    if (n < 1 || n > INT_MAX || K < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ms_info: n oder K");
+    if (n < 1 || K < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ms_info: n oder K");
     if (slc_pruef_len(cx, fn, "reg", n_reg, n) != SL_OK || slc_pruef_len(cx, fn, "s2", n_s2, n) != SL_OK ||
         slc_pruef_len(cx, fn, "al", n_al, K) != SL_OK || slc_pruef_len(cx, fn, "be", n_be, K) != SL_OK ||
         slc_pruef_len(cx, fn, "ga", n_ga, K) != SL_OK || slc_pruef_prod(cx, fn, "P", K, K, &kk) != SL_OK ||
@@ -353,7 +358,7 @@ int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, int64_t n_reg
            im stationären Zustand des Modells (sl_msgarch_uncvar), der bei Persistenz nahe 1 beliebig groß wird. */
         vec xs((size_t) n * K), hh((size_t) n * K), w((size_t) K);
         {
-            const int sst = sl_msgarch_smooth(cx, (int) n, ex, K, om, n_al, al, n_be, be, n_ga, ga, n_P, P,
+            const int sst = sl_msgarch_smooth(cx, n, ex, K, om, n_al, al, n_be, be, n_ga, ga, n_P, P,
                                               (int64_t) xs.size(), xs.data(), (int64_t) hh.size(), hh.data());
             if (sst != SL_OK) return sst;
         }
@@ -419,20 +424,20 @@ int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, int64_t n_reg
         for (i = 1; i < n; i++) lag[(size_t) i] = ex[i - 1];
         if (ar_gm) for (r = 0; r < K; r++) {
             const std::vector<int64_t> &ii = idx[(size_t) r];
-            const int m = (int) ii.size();
+            const int64_t m = (int64_t) ii.size();
             if (m < BST_AR_N_MIN) continue;
             X.assign((size_t) 2 * m, 1.0);
-            for (int a = 0; a < m; a++) { X[(size_t) m + a] = lag[(size_t) ii[a]]; wk[(size_t) a] = ex[ii[a]]; }
+            for (int64_t a = 0; a < m; a++) { X[(size_t) m + a] = lag[(size_t) ii[a]]; wk[(size_t) a] = ex[ii[a]]; }
             const double b = lsfit_coef(cx, m, 2, X.data(), wk.data(), 1);
             if (isfinite(b)) phi[r] = rmax2(-0.5, rmin2(0.5, b));
-            for (int a = 0; a < m; a++) {
+            for (int64_t a = 0; a < m; a++) {
                 const int64_t k = ii[a];
                 X[(size_t) a] = sig[(size_t) k];
                 wk2[(size_t) a] = (ex[k] - mu[r]) - (phi[r] * lag[(size_t) k]);
             }
             const double l = lsfit_coef(cx, m, 1, X.data(), wk2.data(), 0);
             if (isfinite(l)) lam[r] = rmax2(-5.0, rmin2(5.0, l));
-            for (int a = 0; a < m; a++) {
+            for (int64_t a = 0; a < m; a++) {
                 const int64_t k = ii[a];
                 wk2[(size_t) a] = (ex[k] - (phi[r] * lag[(size_t) k])) - (lam[r] * sig[(size_t) k]);
             }
@@ -478,16 +483,16 @@ int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, int64_t n_reg
         if (tvtp) for (r = 0; r < K; r++) {
             std::vector<int64_t> from;
             for (t = 0; t + 1 < n; t++) if (reg[t] == r + 1) from.push_back(t);
-            const int m = (int) from.size();
+            const int64_t m = (int64_t) from.size();
             if (m < BST_UEBERGANG_N_MIN) continue;
             X.assign((size_t) 2 * m, 1.0);
-            for (int a = 0; a < m; a++) X[(size_t) m + a] = ((s2[from[(size_t) a]]) / unc[r]) - 1;
+            for (int64_t a = 0; a < m; a++) X[(size_t) m + a] = ((s2[from[(size_t) a]]) / unc[r]) - 1;
             for (j = 0; j < K; j++) {
                 if (j == r) continue;
                 int64_t cnt = 0;
-                for (int a = 0; a < m; a++) cnt += reg[from[(size_t) a] + 1] == j + 1;
+                for (int64_t a = 0; a < m; a++) cnt += reg[from[(size_t) a] + 1] == j + 1;
                 if (cnt < 5) continue;
-                for (int a = 0; a < m; a++) wk[(size_t) a] = reg[from[(size_t) a] + 1] == j + 1 ? 1.0 : 0.0;
+                for (int64_t a = 0; a < m; a++) wk[(size_t) a] = reg[from[(size_t) a] + 1] == j + 1 ? 1.0 : 0.0;
                 const double d = logit_coef(cx, m, 2, X.data(), wk.data(), 1);
                 if (isfinite(d)) delta[r + (size_t) K * j] = rmax2(-3.0, rmin2(3.0, d));
             }

@@ -153,13 +153,14 @@ static const double grid_x[GRID_NX][3] = {{0.02, 1.60, 0.10}, {0.50, 0.20, 0.30}
 
 /* Mittelwert und Stichprobenvarianz (Nenner n - 1, zwei Durchgänge, kompensiert): slc_mean, slc_var_m
  * (slk_gnu_la.h, seit 1.6.4) */
-static inline double mean_c(int n, const double *x) { return slc_mean(n, x); }
-static inline double var_c(int n, const double *x, double m) { return slc_var_m(n, x, m); }
+static inline double mean_c(int64_t n, const double *x) { return slc_mean(n, x); }
+static inline double var_c(int64_t n, const double *x, double m) { return slc_var_m(n, x, m); }
 
-static int check_series(sl_ctx *cx, int n, const double *e, int nmin, const char *who)
+static int check_series(sl_ctx *cx, int64_t n, const double *e, int nmin, const char *who)
 {
     if (n < nmin || e == NULL)
-        return sl_fail(cx, SL_ESMALL, "%s: zu wenige Beobachtungen (n = %d, mindestens %d)", who, n, nmin);
+        return sl_fail(cx, SL_ESMALL, "%s: zu wenige Beobachtungen (n = %lld, mindestens %d)", who,
+                       (long long) n, nmin);
     if (!slc_all_finite(n, e))
         return sl_fail(cx, SL_ENONFINITE, "%s: Reihe enthält nicht endliche Werte", who);
     return SL_OK;
@@ -167,11 +168,11 @@ static int check_series(sl_ctx *cx, int n, const double *e, int nmin, const char
 
 /* ── Filter ── */
 
-int sl_garch11_filter(sl_ctx *cx, int n, const double *eps, double omega, double alpha, double beta,
+int sl_garch11_filter(sl_ctx *cx, int64_t n, const double *eps, double omega, double alpha, double beta,
                       double gamma, double s2_init, double *s2)
 {
     double v = s2_init;
-    int t;
+    int64_t t;
     if (n < 0) return sl_fail(cx, SL_EARG, "garch11_filter: n < 0");
     for (t = 0; t < n; t++) {
         s2[t] = v;
@@ -232,12 +233,12 @@ int sl_garch11_pack(sl_ctx *cx, int gjr, int64_t n_par, const double *par, int64
 /* ── Likelihood ── */
 
 /* NLL an par (mu, omega, alpha, beta, gamma); nicht endlich -> +Inf */
-static double nll_par(int n, const double *e, const double *par, double s2_init)
+static double nll_par(int64_t n, const double *e, const double *par, double s2_init)
 {
     const double mu = par[0], om = par[1], al = par[2], be = par[3], ga = par[4];
     double v = s2_init, tot;
     slc_acc a;
-    int t;
+    int64_t t;
     if (!isfinite(mu) || !isfinite(om) || !isfinite(al) || !isfinite(be) || !isfinite(ga)) return INFINITY;
     slc_acc_init(&a, 0.0);
     for (t = 0; t < n; t++) {
@@ -250,7 +251,7 @@ static double nll_par(int n, const double *e, const double *par, double s2_init)
     return isfinite(tot) ? tot : INFINITY;
 }
 
-int sl_garch11_nll(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_par, const double *par, double s2_init,
+int sl_garch11_nll(sl_ctx *cx, int64_t n, const double *e, int gjr, int64_t n_par, const double *par, double s2_init,
                    double *nll)
 {
     double p[5];
@@ -264,7 +265,7 @@ int sl_garch11_nll(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_par, c
     return SL_OK;
 }
 
-typedef struct { int n, gjr; const double *e; double s2_init; } garch_data;
+typedef struct { int64_t n; int gjr; const double *e; double s2_init; } garch_data;
 
 static double garch_obj(const double *th, void *data)
 {
@@ -301,7 +302,8 @@ static double garch_obj(const double *th, void *data)
 #else
 #define GARCH_FG_INLINE inline
 #endif
-static GARCH_FG_INLINE double garch_fg(int n, const double *e, const double *th, double s2_init, double *g, const int gjr)
+static GARCH_FG_INLINE double garch_fg(int64_t n, const double *e, const double *th, double s2_init, double *g,
+                                        const int gjr)
 {
     const int np = gjr ? 5 : 4;
     const double e1 = sl_exp(th[2]), e2 = sl_exp(th[3]), e3 = gjr ? sl_exp(th[4]) : 0.0;
@@ -313,7 +315,7 @@ static GARCH_FG_INLINE double garch_fg(int n, const double *e, const double *th,
     slc_sum bs = 0.0;                     /* Blocksumme nach der Summenregel */
     double Dm = 0.0, Do = 0.0, Dp = 0.0, Dn = 0.0, Db = 0.0, Gm = 0.0, Go = 0.0, Gp = 0.0, Gn = 0.0, Gb = 0.0;
     slc_acc a;
-    int t;
+    int64_t t;
     if (!isfinite(mu) || !isfinite(om) || !isfinite(al) || !isfinite(be) || !isfinite(ga)) goto bad;
     slc_acc_init(&a, 0.0);
     for (t = 0; t < n; t++) {
@@ -357,13 +359,13 @@ bad:
     return INFINITY;
 }
 
-static double gjr_fg(int n, const double *e, const double *th, double s2_init, double *g)
+static double gjr_fg(int64_t n, const double *e, const double *th, double s2_init, double *g)
 {
     return garch_fg(n, e, th, s2_init, g, 1);
 }
 
 /* sGARCH, theta = (mu, log omega, a, b) */
-static double sg_fg(int n, const double *e, const double *th, double s2_init, double *g)
+static double sg_fg(int64_t n, const double *e, const double *th, double s2_init, double *g)
 {
     return garch_fg(n, e, th, s2_init, g, 0);
 }
@@ -375,13 +377,14 @@ static double sg_fg(int n, const double *e, const double *th, double s2_init, do
  * Summen wie in garch_fg: eps^2/s2 in Teilsummen über 32 Zeitpunkte, Teilsummen und Logarithmen
  * kompensiert (Neumaier). Nicht endlich: +Inf. Genutzt nur für Vergleiche (kleinste NLL). */
 #define SCR_MAX 6
-static GARCH_FG_INLINE void nll_screen(int n, const double *e, double mu, const double (*q)[3], double s2_init,
+static GARCH_FG_INLINE void nll_screen(int64_t n, const double *e, double mu, const double (*q)[3], double s2_init,
                                        double *f, const int K)
 {
     double v[SCR_MAX], P[SCR_MAX];
     slc_sum bs[SCR_MAX];
     slc_acc a[SCR_MAX];
-    int t, j;
+    int64_t t;
+    int j;
     for (j = 0; j < K; j++) { v[j] = s2_init; P[j] = 1.0; bs[j] = 0.0; slc_acc_init(&a[j], 0.0); }
     for (t = 0; t < n; t++) {
         const double ep = e[t] - mu, ep2 = ep * ep;
@@ -405,7 +408,7 @@ static GARCH_FG_INLINE void nll_screen(int n, const double *e, double mu, const 
     }
 }
 
-int sl_garch11_grad(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_theta, const double *theta,
+int sl_garch11_grad(sl_ctx *cx, int64_t n, const double *e, int gjr, int64_t n_theta, const double *theta,
                     double s2_init, double *nll, int64_t cap_grad, double *grad)
 {
     if (slc_pruef_len(cx, "sl_garch11_grad", "theta", n_theta, sl_garch11_npar(gjr)) != SL_OK ||
@@ -431,7 +434,7 @@ int sl_garch11_grad(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_theta
  * Neumaier), daher dieselbe Zahl wie sg_fg an demselben Punkt bis auf die Rundung in den Parametern.
  * An der Untergrenze GARCH_FLOOR sind D und H null. want = 0: nur f (g, h werden nicht geschrieben).
  * h: 4 x 4 voll, zeilenweise. Nicht endlich: +Inf. */
-static GARCH_FG_INLINE double sg_fgh(int n, const double *e, const double *u, double s2_init, double *g, double *h,
+static GARCH_FG_INLINE double sg_fgh(int64_t n, const double *e, const double *u, double s2_init, double *g, double *h,
                                       const int want)
 {
     const double mu = u[0], om = u[1], al = u[2], be = u[3];
@@ -442,7 +445,7 @@ static GARCH_FG_INLINE double sg_fgh(int n, const double *e, const double *u, do
     double A00 = 0.0, A01 = 0.0, A02 = 0.0, A03 = 0.0, A11 = 0.0, A12 = 0.0, A13 = 0.0, A22 = 0.0, A23 = 0.0, A33 = 0.0;
     double Qmm = 0.0, Qma = 0.0, Qmb = 0.0, Qob = 0.0, Qab = 0.0, Qbb = 0.0, E0 = 0.0, E1 = 0.0, E2 = 0.0, E3 = 0.0, Emm = 0.0;
     slc_acc a;
-    int t;
+    int64_t t;
     if (!isfinite(mu) || !isfinite(om) || !isfinite(al) || !isfinite(be)) return INFINITY;
     slc_acc_init(&a, 0.0);
     for (t = 0; t < n; t++) {
@@ -491,7 +494,7 @@ static GARCH_FG_INLINE double sg_fgh(int n, const double *e, const double *u, do
 
 /* Arbeitsvariablen x = ((mu - m)/sd, omega/v, alpha, beta) mit m, v = Mittelwert und Varianz der Reihe, sd = sqrt(v):
  * alle Größen von der Ordnung 1, die Hesse-Matrix ist nur skaliert (keine Krümmung durch eine Abbildung). */
-typedef struct { int n; const double *e; double m, sd, v; } sg_prob;
+typedef struct { int64_t n; const double *e; double m, sd, v; } sg_prob;
 
 static double sg_eval(const sg_prob *p, const double *x, double *g, double *h, int want)
 {
@@ -723,11 +726,12 @@ static int sg_newton(sl_ctx *cx, const sg_prob *p, double *x, int maxit, double 
  * (vgl. Kristensen/Linton 2006 für Momentenschätzer des GARCH(1,1)). Lösung der 2 x 2-Normalgleichungen;
  * negative Werte: die bessere der beiden Einparameter-Lösungen; alpha <= SG_PMAX - beta. K <= 6 Werte von beta in
  * einem Durchlauf (unabhängige Ketten). Ergebnis q[j] = (omega, alpha, beta). */
-static void sg_ls(int n, const double *e, double mu, double s1, const double *be, int K, double (*q)[3])
+static void sg_ls(int64_t n, const double *e, double mu, double s1, const double *be, int K, double (*q)[3])
 {
     double A[SCR_MAX], B[SCR_MAX], C[SCR_MAX];
     slc_sum saa[SCR_MAX], sab[SCR_MAX], sbb[SCR_MAX], say[SCR_MAX], sby[SCR_MAX];
-    int t, j;
+    int64_t t;
+    int j;
     for (j = 0; j < K; j++) { A[j] = B[j] = 0.0; C[j] = s1; saa[j] = sab[j] = sbb[j] = say[j] = sby[j] = 0.0; }
     for (t = 0; t < n; t++) {
         const double ep = e[t] - mu, y = ep * ep;
@@ -771,7 +775,7 @@ static int sg_family(int i) { return i >= SG_NV ? 2 : (i >= 3 && i <= 5 ? 1 : 0)
  * der erste) unter den SG_NV + SG_NB Punkten oben; ausgewertet wird nur die NLL, ohne Optimierung. Von dort ein
  * Lauf sg_newton in den natürlichen Parametern mit den Schranken des Modells (omega >= 0, alpha, beta >= 0,
  * alpha + beta <= SG_PMAX). */
-static int fit_sgarch(sl_ctx *cx, int n, const double *e, double m, double v, const sl_opt_ctrl *ctrl, double *par,
+static int fit_sgarch(sl_ctx *cx, int64_t n, const double *e, double m, double v, const sl_opt_ctrl *ctrl, double *par,
                       double *loglik, int *code)
 {
     sg_prob p;
@@ -904,7 +908,7 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, int64_t n_pars
     return SL_OK;
 }
 
-int sl_garch11_fit(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_parscale, const sl_opt_ctrl *ctrl,
+int sl_garch11_fit(sl_ctx *cx, int64_t n, const double *e, int gjr, int64_t n_parscale, const sl_opt_ctrl *ctrl,
                    int64_t cap_par, double *par, double *loglik, int *code)
 {
     garch_data d;
@@ -925,13 +929,14 @@ int sl_garch11_fit(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_parsca
 
 /* ── ganze Stufe wie .fit_garch11 ── */
 
-int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, int raw, int64_t cap_par, double *par,
+int sl_garch11_estimate(sl_ctx *cx, int64_t n, const double *e, int gjr, int raw, int64_t cap_par, double *par,
                         double *loglik, int *code, int *method, double *s2, double *z, double *s2_init,
                         double *persistence, int *warn, double *lv_ratio)
 {
     double mu, sv, om, al, be, ga, v0, mz, sz, pers, lv;
     double *eps;
-    int t, st;
+    int64_t t;
+    int st;
     if (slc_pruef_cap(cx, "sl_garch11_estimate", "par", cap_par, 5) != SL_OK) return cx->status;
     st = check_series(cx, n, e, GARCH_EST_N_MIN, "GARCH");
     if (st != SL_OK) return st;

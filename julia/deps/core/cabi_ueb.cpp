@@ -131,7 +131,7 @@ SIMLEV_C_EXPORT int simlev_c_reality_check(sl_rng* rs, const double* R, int64_t 
 
 /* CSCV von overfit_pbo() (seit 1.5.0; slk_por_research.h, pbo_cscv): B 5 x S x N, T 5 x N, combos S/2 x C (1-basiert),
  * metric 0..3 -> lam, isb, oosb, oosm (je C). Laengen hinter dem Feld: n_B (5 S N), n_T (5 N), n_combos (S/2 C);
- * geprueft im Kern; S, N, C hoechstens INT_MAX vor der Umwandlung */
+ * geprueft im Kern; S, N hoechstens INT_MAX vor der Umwandlung (C als int64_t) */
 SIMLEV_C_EXPORT int simlev_c_pbo_cscv(const double* B, int64_t n_B, const double* T, int64_t n_T, const int32_t* combos,
                                       int64_t n_combos, int64_t C, double half, int64_t metric, int64_t S, int64_t N,
                                       double* lam, double* isb, double* oosb, double* oosm) {
@@ -139,11 +139,10 @@ SIMLEV_C_EXPORT int simlev_c_pbo_cscv(const double* B, int64_t n_B, const double
         if (S < 2 || S % 2 || N < 1 || C < 0 || metric < 0 || metric > 3) cabi::badcall("pbo_cscv: Abmessungen passen nicht");
         simlev::ueb_bereich_("pbo_cscv", "S", (double) S, S <= INT_MAX, "[2, 2147483647]");
         simlev::ueb_bereich_("pbo_cscv", "N", (double) N, N <= INT_MAX, "[1, 2147483647]");
-        simlev::ueb_bereich_("pbo_cscv", "C", (double) C, C <= INT_MAX, "[0, 2147483647]");
         simlev::ueb_len_("pbo_cscv", "combos", n_combos, simlev::ueb_prod_("pbo_cscv", "combos", S / 2, C));
         for (int64_t i = 0; i < C * (S / 2); i++)
             if (combos[i] < 1 || combos[i] > S) cabi::badcall("pbo_cscv: Block ausserhalb 1..%lld", (long long) S);
-        simlev::pbo_cscv((int) S, (int) N, (int) C, n_B, B, n_T, T, n_combos, combos, half, (int) metric, lam, isb,
+        simlev::pbo_cscv((int) S, (int) N, C, n_B, B, n_T, T, n_combos, combos, half, (int) metric, lam, isb,
                          oosb, oosm);
     });
 }

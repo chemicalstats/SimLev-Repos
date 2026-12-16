@@ -6,8 +6,8 @@ function chol(x)
     size(a, 2) == n || error("chol: Matrix nicht quadratisch")
     out = Matrix{Float64}(undef, n, n)
     cx = _ctx()
-    s = ccall((:sl_chol, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
-              cx, n, Int64(length(a)), a, Int64(length(out)), out)
+    s = ccall((:sl_chol, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, Int64(n), Int64(length(a)), a, Int64(length(out)), out)
     _finish(cx, s)
     out
 end
@@ -17,8 +17,8 @@ function chol_band(ab, kd)
     out = _la_mat(ab)
     size(out, 1) == Int(kd) + 1 || error("interner Fehler: ab muss kd + 1 Zeilen haben")
     cx = _ctx()
-    s = ccall((:sl_chol_band, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}),
-              cx, size(out, 2), Int(kd), Int64(length(out)), out)
+    s = ccall((:sl_chol_band, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}),
+              cx, Int64(size(out, 2)), Int(kd), Int64(length(out)), out)
     _finish(cx, s)
     out
 end
@@ -31,8 +31,8 @@ function backsolve(r, x; upper_tri = true, transpose = false)
     (size(ra, 2) == n && size(b, 1) == n) || error("backsolve: Dimensionen passen nicht")
     cx = _ctx()
     s = ccall((:sl_trisolve, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Cint, Cint, Int64, Ptr{Float64}),
-              cx, n, size(b, 2), Int64(length(ra)), ra, Cint(Bool(upper_tri)), Cint(Bool(transpose)),
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Cint, Int64, Ptr{Float64}),
+              cx, Int64(n), Int64(size(b, 2)), Int64(length(ra)), ra, Cint(Bool(upper_tri)), Cint(Bool(transpose)),
               Int64(length(b)), b)
     _finish(cx, s)
     vecx ? vec(b) : b
@@ -47,8 +47,8 @@ function solve_spd(a, b = nothing)
     size(bb, 1) == n || error("solve: Dimensionen von a und b passen nicht")
     cx = _ctx()
     s = ccall((:sl_solve_spd, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}),
-              cx, n, size(bb, 2), Int64(length(aa)), aa, Int64(length(bb)), bb, C_NULL)
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}),
+              cx, Int64(n), Int64(size(bb, 2)), Int64(length(aa)), aa, Int64(length(bb)), bb, C_NULL)
     _finish(cx, s)
     vecb ? vec(bb) : bb
 end
@@ -59,8 +59,8 @@ function logdet_spd(a)
     size(aa, 2) == n || error("determinant: Matrix nicht quadratisch")
     ld = Ref{Float64}(0.0)
     cx = _ctx()
-    s = ccall((:sl_logdet_spd, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ref{Float64}),
-              cx, n, Int64(length(aa)), aa, ld)
+    s = ccall((:sl_logdet_spd, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ref{Float64}),
+              cx, Int64(n), Int64(length(aa)), aa, ld)
     _finish(cx, s)
     ld[]
 end
@@ -73,9 +73,9 @@ function eigen_sym(x; only_values = false)
     vecs = only_values ? nothing : Matrix{Float64}(undef, n, n)
     cx = _ctx()
     s = ccall((:sl_eigen_sym, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Int64, Ptr{Float64}),
-              cx, n, Int64(length(a)), a, Cint(!only_values), val, vecs === nothing ? Int64(0) : Int64(length(vecs)),
-              vecs === nothing ? Ptr{Float64}(C_NULL) : vecs)
+              (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, Int64(n), Int64(length(a)), a, Cint(!only_values), val,
+              vecs === nothing ? Int64(0) : Int64(length(vecs)), vecs === nothing ? Ptr{Float64}(C_NULL) : vecs)
     _finish(cx, s)
     Dict{String,Any}("values" => val, "vectors" => vecs)
 end
@@ -88,8 +88,8 @@ function crossprod(x, y = nothing)
     C = Matrix{Float64}(undef, k, n)
     cx = _ctx()
     s = ccall((:sl_crossprod, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
-              cx, m, k, n, Int64(length(X)), X, Int64(length(Y)), Y, Int64(length(C)), C)
+              (Ptr{Cvoid}, Int64, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, Int64(m), Int64(k), Int64(n), Int64(length(X)), X, Int64(length(Y)), Y, Int64(length(C)), C)
     _finish(cx, s)
     C
 end
@@ -102,8 +102,8 @@ function tcrossprod(x, y = nothing)
     C = Matrix{Float64}(undef, m, n)
     cx = _ctx()
     s = ccall((:sl_tcrossprod, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
-              cx, m, k, n, Int64(length(X)), X, Int64(length(Y)), Y, Int64(length(C)), C)
+              (Ptr{Cvoid}, Int64, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, Int64(m), Int64(k), Int64(n), Int64(length(X)), X, Int64(length(Y)), Y, Int64(length(C)), C)
     _finish(cx, s)
     C
 end
@@ -116,9 +116,9 @@ function logit_irls(x, y; maxit = 25, tol = 1e-8)
     coef = Vector{Float64}(undef, n); conv = Ref{Cint}(0)
     cx = _ctx()
     s = ccall((:sl_logit_irls, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Float64, Ptr{Float64},
+              (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Float64, Ptr{Float64},
                Ref{Cint}),
-              cx, m, n, Int64(length(X)), X, Int64(length(yv)), yv, Int(maxit), Float64(tol), coef, conv)
+              cx, Int64(m), n, Int64(length(X)), X, Int64(length(yv)), yv, Int(maxit), Float64(tol), coef, conv)
     _finish(cx, s)
     Dict{String,Any}("coefficients" => coef, "converged" => conv[] != 0)
 end
@@ -130,8 +130,8 @@ function stineman(x, y, xout)
     out = Vector{Float64}(undef, length(xo))
     cx = _ctx()
     s = ccall((:sl_stineman, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Float64}),
-              cx, length(xv), xv, Int64(length(yv)), yv, length(xo), xo, out)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}),
+              cx, Int64(length(xv)), xv, Int64(length(yv)), yv, Int64(length(xo)), xo, out)
     _finish(cx, s)
     out
 end
@@ -142,8 +142,8 @@ function stineman_slopes(x, y; scale = true)
     out = Vector{Float64}(undef, length(xv))
     cx = _ctx()
     s = ccall((:sl_stineman_slopes, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Ptr{Float64}),
-              cx, length(xv), xv, Int64(length(yv)), yv, Cint(Bool(scale)), out)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Ptr{Float64}),
+              cx, Int64(length(xv)), xv, Int64(length(yv)), yv, Cint(Bool(scale)), out)
     _finish(cx, s)
     out
 end
@@ -154,9 +154,9 @@ function stineman_eval(x, y, yp, xout)
     out = Vector{Float64}(undef, length(xo))
     cx = _ctx()
     s = ccall((:sl_stineman_eval, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Ptr{Float64},
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
                Ptr{Float64}),
-              cx, length(xv), xv, Int64(length(yv)), yv, Int64(length(pv)), pv, length(xo), xo, out)
+              cx, Int64(length(xv)), xv, Int64(length(yv)), yv, Int64(length(pv)), pv, Int64(length(xo)), xo, out)
     _finish(cx, s)
     out
 end

@@ -32,20 +32,21 @@ int sl_ps_levels(sl_ctx *cx, double lower, double upper, double step, int64_t n,
 int sl_ps_map(sl_ctx *cx, int64_t m, const double *u, int kind, int64_t L, double lower, double upper, int integer,
               int regel, double *out) SL_NOTHROW;
 /* Zufallszahlen des Versuchsplans, U m x p spaltenweise: je Spalte lhs = 1: s = sl_sample(m) (ohne Zurücklegen),
- * dann r = sl_runif(m, 0, 1), U = (s - r) / m; lhs = 0: U = sl_runif(m, 0, 1) (Ziehfolge wie 1.6.6). cap_U >= m p. */
+ * dann r = sl_runif(m, 0, 1), U = (s - r) / m; lhs = 0: U = sl_runif(m, 0, 1) (Ziehfolge wie 1.6.6). cap_U >= m p;
+ * m <= 2^31 - 1 (Ziehungen als 32-Bit-Positionen), geprüft vor der ersten Ziehung. */
 int sl_ps_lhs(sl_ctx *cx, sl_rng *rs, int64_t m, int p, int lhs, int64_t cap_U, double *U) SL_NOTHROW;
 /* Rasternachbarn: L n x d Stufen 1..nl[j] (0 = fehlt), radius >= 0 ganzzahlig. Nachbarn von i: alle r, deren Stufen
  * alle vorhanden sind und |L[r, j] - L[i, j]| <= radius je j; Zeilen mit fehlender Stufe ohne Nachbarn; je Punkt
  * aufsteigend, 1-basiert. ptr n + 1 (ptr[0] = 0); idx NULL: nur ptr füllen. Weg wie R 1.6.6: Zellen und
  * (2 radius + 1)^d Versätze, wenn (2 radius + 1)^d <= n und prod(nl) <= 2^52, sonst paarweise (gleiche Mengen).
  * Längen: n_L = n d, n_nl = d, cap_ptr >= n + 1, cap_idx >= ptr[n] (0 bei idx NULL; mit idx zählt ein Zähllauf vor dem
- * Füllen die Nachbarn, gleiche Rechnung). */
+ * Füllen die Nachbarn, gleiche Rechnung); mit idx n <= 2^31 - 1 (Zeilennummern 32 Bit). */
 int sl_ps_neighbours_grid(sl_ctx *cx, int64_t n, int d, int64_t n_L, const int32_t *L, int64_t n_nl, const int64_t *nl,
                           double radius, int64_t cap_ptr, int64_t *ptr, int64_t cap_idx, int32_t *idx) SL_NOTHROW;
 /* Zufallssuche/LHS: X n x p (Zahlen bzw. Faktorcodes, NA erlaubt). Je Spalte rank (average; NA und NaN zuletzt in
  * ihrer Reihenfolge wie rank(na.last = TRUE)), (r - min) / (max - min), bei max == min r * 0; Abstände wie
  * stats::dist (sl_r_dist, euklidisch); je Punkt die ersten kk = min(k, n) von order(D[i, ]) (stabil, NA zuletzt).
- * idx kk x n (Punkt je Spalte), 1-basiert. Längen: n_X = n p, cap_idx >= kk n. */
+ * idx kk x n (Punkt je Spalte), 1-basiert. Längen: n_X = n p, cap_idx >= kk n; n <= 2^31 - 1 (idx 32 Bit). */
 int sl_ps_neighbours_knn(sl_ctx *cx, int64_t n, int p, int64_t n_X, const double *X, double k, int64_t cap_idx,
                          int32_t *idx) SL_NOTHROW;
 

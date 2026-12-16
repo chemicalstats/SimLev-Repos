@@ -75,6 +75,14 @@ static SEXP result_list(const double *par, int n, double f, int code, int iter, 
     return out;
 }
 
+/* Zahl der Parameter (int): Länge von x; über 2147483647 eine Meldung statt stillem Abschneiden */
+static int par_n(SEXP x, const char *fn)
+{
+    if (XLENGTH(x) > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: n = %lld außerhalb [0, 2147483647]", fn, (long long) XLENGTH(x));
+    return (int) XLENGTH(x);
+}
+
 /* ── Pruefhilfen: dieselbe C-Zielfunktion fuer R, Python und Julia ── */
 
 SEXP C_sl_opt_testfn(SEXP id, SEXP x, SEXP grad)
@@ -82,7 +90,7 @@ SEXP C_sl_opt_testfn(SEXP id, SEXP x, SEXP grad)
     int k = int1_strict(id, "id"), n, g;
     SEXP out, gv;
     need_real_n(x, -1, "x");
-    n = (int) XLENGTH(x);
+    n = par_n(x, "sl_opt_testfn");
     g = int1_strict(grad, "grad");
     if (!g) return Rf_ScalarReal(sl_opt_testfn(k, n, REAL(x), NULL));
     gv = PROTECT(Rf_allocVector(REALSXP, n));
@@ -102,7 +110,7 @@ SEXP C_sl_opt_minimize_test(SEXP id, SEXP method, SEXP x0, SEXP lo, SEXP hi, SEX
     sl_ctx cx;
     SEXP x, out;
     need_real_n(x0, -1, "par");
-    n = (int) XLENGTH(x0);
+    n = par_n(x0, "sl_opt_test_minimize");
     get_ctrl(ctrl, parscale, n, &c, m);
     x = PROTECT(Rf_duplicate(x0));
     ctx_init(&cx);
@@ -122,7 +130,7 @@ SEXP C_sl_numgrad_test(SEXP id, SEXP x, SEXP lo, SEXP hi)
     sl_ctx cx;
     SEXP g;
     need_real_n(x, -1, "x");
-    n = (int) XLENGTH(x);
+    n = par_n(x, "sl_opt_test_numgrad");
     g = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
     st = sl_opt_test_numgrad(&cx, int1_strict(id, "id"), n, REAL(x), opt_len(lo), opt_bound(lo, n, "lower"),

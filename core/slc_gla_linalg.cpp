@@ -78,9 +78,9 @@ static constexpr auto KOND_SCHRITTE_MAX = 5;
 
 /* ── Cholesky ── */
 
-static int chol_upper(sl_ctx *cx, int n, const double *A, double *R, const char *fn)
+static int chol_upper(sl_ctx *cx, int64_t n, const double *A, double *R, const char *fn)
 {
-    int i, j, k;
+    int64_t i, j, k;
     slc_acc a;
     double s;
     for (j = 0; j < n; j++)
@@ -96,7 +96,8 @@ static int chol_upper(sl_ctx *cx, int n, const double *A, double *R, const char 
                 R[IX(i, j, n)] = s / R[IX(i, i, n)];
             } else {
                 if (!(s > 0.0) || !isfinite(s))
-                    return sl_fail(cx, SL_ENOTPD, "%s: Matrix nicht positiv definit (führende Minore der Ordnung %d)", fn, j + 1);
+                    return sl_fail(cx, SL_ENOTPD, "%s: Matrix nicht positiv definit (führende Minore der Ordnung %lld)",
+                                   fn, (long long) (j + 1));
                 R[IX(j, j, n)] = sqrt(s);
             }
         }
@@ -104,7 +105,7 @@ static int chol_upper(sl_ctx *cx, int n, const double *A, double *R, const char 
     return SL_OK;
 }
 
-int sl_chol(sl_ctx *cx, int n, int64_t n_A, const double *A, int64_t cap_R, double *R)
+int sl_chol(sl_ctx *cx, int64_t n, int64_t n_A, const double *A, int64_t cap_R, double *R)
 {
     int64_t s;
     if (n < 0) return sl_fail(cx, SL_EARG, "chol: negative Dimension");
@@ -114,9 +115,9 @@ int sl_chol(sl_ctx *cx, int n, int64_t n_A, const double *A, int64_t cap_R, doub
     return chol_upper(cx, n, A, R, "chol");
 }
 
-int sl_chol_band(sl_ctx *cx, int n, int kd, int64_t n_ab, double *ab)
+int sl_chol_band(sl_ctx *cx, int64_t n, int kd, int64_t n_ab, double *ab)
 {
-    int i, j, k, lo, ld;
+    int64_t i, j, k, lo, ld;
     int64_t s;
     slc_acc a;
     double d;
@@ -134,7 +135,8 @@ int sl_chol_band(sl_ctx *cx, int n, int kd, int64_t n_ab, double *ab)
         for (k = lo; k < j; k++) slc_acc_add(&a, -(ab[IX(j - k, k, ld)] * ab[IX(j - k, k, ld)]));
         d = slc_acc_val(&a);
         if (!(d > 0.0) || !isfinite(d))
-            return sl_fail(cx, SL_ENOTPD, "chol_band: Matrix nicht positiv definit (führende Minore der Ordnung %d)", j + 1);
+            return sl_fail(cx, SL_ENOTPD, "chol_band: Matrix nicht positiv definit (führende Minore der Ordnung %lld)",
+                           (long long) (j + 1));
         d = sqrt(d);
         ab[IX(0, j, ld)] = d;
         for (i = j + 1; i <= j + kd && i < n; i++) {
@@ -149,10 +151,10 @@ int sl_chol_band(sl_ctx *cx, int n, int kd, int64_t n_ab, double *ab)
 
 /* ── Dreieckslöser ── */
 
-static int trisolve(sl_ctx *cx, int n, int nrhs, const double *R, int upper, int trans, double *B, const char *fn,
-                    int check)
+static int trisolve(sl_ctx *cx, int64_t n, int64_t nrhs, const double *R, int upper, int trans, double *B,
+                    const char *fn, int check)
 {
-    int i, j, c;
+    int64_t i, j, c;
     slc_acc a;
     double *b;
     if (n < 0 || nrhs < 0) return sl_fail(cx, SL_EARG, "%s: negative Dimension", fn);
@@ -160,10 +162,12 @@ static int trisolve(sl_ctx *cx, int n, int nrhs, const double *R, int upper, int
         for (j = 0; j < n; j++)
             for (i = upper ? 0 : j; i < (upper ? j + 1 : n); i++)
                 if (!isfinite(R[IX(i, j, n)])) return sl_fail(cx, SL_ENONFINITE, "%s: NA/NaN/Inf in der Matrix", fn);
-        if (!slc_all_finite((int64_t) n * nrhs, B))
+        if (!slc_all_finite(n * nrhs, B))
             return sl_fail(cx, SL_ENONFINITE, "%s: NA/NaN/Inf in der rechten Seite", fn);
         for (i = 0; i < n; i++)
-            if (R[IX(i, i, n)] == 0.0) return sl_fail(cx, SL_ESINGULAR, "%s: singuläre Matrix (Diagonale %d ist 0)", fn, i + 1);
+            if (R[IX(i, i, n)] == 0.0)
+                return sl_fail(cx, SL_ESINGULAR, "%s: singuläre Matrix (Diagonale %lld ist 0)", fn,
+                               (long long) (i + 1));
     }
     /* upper && !trans bzw. !upper && trans: rückwärts; sonst vorwärts. T_ij = R_ij (ohne trans)
      * bzw. R_ji (trans). */
@@ -188,7 +192,7 @@ static int trisolve(sl_ctx *cx, int n, int nrhs, const double *R, int upper, int
     return SL_OK;
 }
 
-int sl_trisolve(sl_ctx *cx, int n, int nrhs, int64_t n_R, const double *R, int upper, int trans, int64_t n_B,
+int sl_trisolve(sl_ctx *cx, int64_t n, int64_t nrhs, int64_t n_R, const double *R, int upper, int trans, int64_t n_B,
                 double *B)
 {
     int64_t s;
@@ -204,20 +208,20 @@ int sl_trisolve(sl_ctx *cx, int n, int nrhs, int64_t n_R, const double *R, int u
 
 /* ── SPD-Löser ── */
 
-static double logdet_of(int n, const double *R)
+static double logdet_of(int64_t n, const double *R)
 {
     slc_acc a;
-    int i;
+    int64_t i;
     slc_acc_init(&a, 0.0);
     for (i = 0; i < n; i++) slc_acc_add(&a, sl_log(R[IX(i, i, n)]));
     return 2.0 * slc_acc_val(&a);
 }
 
 /* ||A||_1 der symmetrischen Matrix aus dem oberen Dreieck (größte Spaltensumme der Beträge) */
-static double norm1_sym(int n, const double *A)
+static double norm1_sym(int64_t n, const double *A)
 {
     double m = 0.0, v;
-    int i, j;
+    int64_t i, j;
     slc_acc a;
     for (j = 0; j < n; j++) {
         slc_acc_init(&a, 0.0);
@@ -228,27 +232,28 @@ static double norm1_sym(int n, const double *A)
     return m;
 }
 
-static double norm1_vec(int n, const double *v)
+static double norm1_vec(int64_t n, const double *v)
 {
     slc_acc a;
-    int i;
+    int64_t i;
     slc_acc_init(&a, 0.0);
     for (i = 0; i < n; i++) slc_acc_add(&a, fabs(v[i]));
     return slc_acc_val(&a);
 }
 
 /* v <- A^-1 v mit A = R'R */
-static void spd_apply_inv(sl_ctx *cx, int n, const double *R, double *v)
+static void spd_apply_inv(sl_ctx *cx, int64_t n, const double *R, double *v)
 {
     trisolve(cx, n, 1, R, 1, 1, v, "solve", 0);
     trisolve(cx, n, 1, R, 1, 0, v, "solve", 0);
 }
 
 /* Schätzung von ||A^-1||_1 (Hager 1984; Higham 2002, Alg. 15.4); w: 3 n Werte */
-static double inv_norm1_est(sl_ctx *cx, int n, const double *R, double *w)
+static double inv_norm1_est(sl_ctx *cx, int64_t n, const double *R, double *w)
 {
     double *x = w, *y = w + n, *xi = w + 2 * (size_t) n, est = 0.0, zm, zx, alt;
-    int i, j, k, gleich;
+    int64_t i, j;
+    int k, gleich;
     slc_acc a;
     for (i = 0; i < n; i++) x[i] = 1.0 / (double) n;
     for (k = 0; k < KOND_SCHRITTE_MAX; k++) {
@@ -284,10 +289,12 @@ static double inv_norm1_est(sl_ctx *cx, int n, const double *R, double *w)
     return est;
 }
 
-int sl_solve_spd(sl_ctx *cx, int n, int nrhs, int64_t n_A, const double *A, int64_t n_B, double *B, double *logdet)
+int sl_solve_spd(sl_ctx *cx, int64_t n, int64_t nrhs, int64_t n_A, const double *A, int64_t n_B, double *B,
+                 double *logdet)
 {
     double *R, *w, d, dmin, dmax, an, ai;
-    int i, st;
+    int64_t i;
+    int st;
     int64_t s;
     if (n < 0 || nrhs < 0) return sl_fail(cx, SL_EARG, "solve: negative Dimension");
     if (slc_pruef_prod(cx, "sl_solve_spd", "A", n, n, &s) != SL_OK ||
@@ -296,7 +303,7 @@ int sl_solve_spd(sl_ctx *cx, int n, int nrhs, int64_t n_A, const double *A, int6
         slc_pruef_len(cx, "sl_solve_spd", "B", n_B, s) != SL_OK)
         return cx->status;
     if (n == 0) { if (logdet) *logdet = 0.0; return SL_OK; }
-    if (!slc_all_finite((int64_t) n * nrhs, B)) return sl_fail(cx, SL_ENONFINITE, "solve: NA/NaN/Inf in der rechten Seite");
+    if (!slc_all_finite(n * nrhs, B)) return sl_fail(cx, SL_ENONFINITE, "solve: NA/NaN/Inf in der rechten Seite");
     R = (double *) malloc(sizeof(double) * ((size_t) n * (size_t) n + 3 * (size_t) n));
     if (!R) return sl_fail(cx, SL_ENOMEM, "solve: kein Speicher");
     w = R + (size_t) n * (size_t) n;
@@ -326,7 +333,7 @@ int sl_solve_spd(sl_ctx *cx, int n, int nrhs, int64_t n_A, const double *A, int6
     return st;
 }
 
-int sl_logdet_spd(sl_ctx *cx, int n, int64_t n_A, const double *A, double *logdet)
+int sl_logdet_spd(sl_ctx *cx, int64_t n, int64_t n_A, const double *A, double *logdet)
 {
     double *R;
     int st;
@@ -352,9 +359,9 @@ int sl_logdet_spd(sl_ctx *cx, int n, int64_t n_A, const double *A, double *logde
 typedef double slc_v2d __attribute__((vector_size(16), aligned(8)));
 #endif
 
-static void rot_cols(double *__restrict x, double *__restrict y, int lo, int hi, double c, double s)
+static void rot_cols(double *__restrict x, double *__restrict y, int64_t lo, int64_t hi, double c, double s)
 {
-    int r = lo;
+    int64_t r = lo;
 #if defined(__GNUC__) || defined(__clang__)
     const slc_v2d vc = { c, c }, vs = { s, s };
     for (; r + 2 <= hi; r += 2) {
@@ -371,9 +378,9 @@ static void rot_cols(double *__restrict x, double *__restrict y, int lo, int hi,
 }
 
 /* y[0 .. m-1] += x[0 .. m-1] * t */
-static void axpy_(double *__restrict y, const double *__restrict x, int m, double t)
+static void axpy_(double *__restrict y, const double *__restrict x, int64_t m, double t)
 {
-    int r = 0;
+    int64_t r = 0;
 #if defined(__GNUC__) || defined(__clang__)
     const slc_v2d vt = { t, t };
     for (; r + 2 <= m; r += 2) {
@@ -386,10 +393,10 @@ static void axpy_(double *__restrict y, const double *__restrict x, int m, doubl
 
 /* b[0 .. m-1] -= v * wj + w * vj (symmetrische Rang-2-Änderung je Spalte; v_i w_j + w_i v_j ist in i und j
  * vertauschbar, die Matrix bleibt exakt symmetrisch) */
-static void rank2_col_(double *__restrict b, const double *__restrict v, const double *__restrict w, int m,
+static void rank2_col_(double *__restrict b, const double *__restrict v, const double *__restrict w, int64_t m,
                        double wj, double vj)
 {
-    int r = 0;
+    int64_t r = 0;
 #if defined(__GNUC__) || defined(__clang__)
     const slc_v2d vw = { wj, wj }, vv = { vj, vj };
     for (; r + 2 <= m; r += 2) {
@@ -401,10 +408,10 @@ static void rank2_col_(double *__restrict b, const double *__restrict v, const d
 }
 
 /* Skalarprodukt in fester, aufsteigender Reihenfolge */
-static double dot_(const double *x, const double *y, int m)
+static double dot_(const double *x, const double *y, int64_t m)
 {
     slc_sum s = 0.0;
-    int r;
+    int64_t r;
     for (r = 0; r < m; r++) s += x[r] * y[r];
     return s;
 }
@@ -414,14 +421,14 @@ static double dot_(const double *x, const double *y, int m)
  * v = (1, x_2:/(x_1 - beta)), tau = (beta - x_1) / beta; Restblock B = a[k+1:, k+1:] wird H B H mit
  * p = tau B v, w = p - (tau / 2) (p'v) v, B -= v w' + w v' (beide Dreiecke). Ergebnis: d (Diagonale),
  * e (Nebendiagonale, e[n-1] = 0), v in a[k+2:, k], tau[k]. */
-static void tridiag_(double *a, int n, double *d, double *e, double *tau, double *p)
+static void tridiag_(double *a, int64_t n, double *d, double *e, double *tau, double *p)
 {
-    int k, j, m;
+    int64_t k, j, m;
     for (k = 0; k + 2 < n; k++) {
         double *x = a + IX(k + 1, k, n), alpha = x[0], xnorm, beta, scal, t, pv;
         m = n - k - 1;
         d[k] = a[IX(k, k, n)];
-        xnorm = slc_nrm2((int64_t) (m - 1), x + 1, 1);
+        xnorm = slc_nrm2(m - 1, x + 1, 1);
         if (xnorm == 0.0) { tau[k] = 0.0; e[k] = alpha; continue; }
         beta = -copysign(sl_hypot(alpha, xnorm), alpha);
         t = (beta - alpha) / beta;
@@ -446,9 +453,9 @@ static void tridiag_(double *a, int n, double *d, double *e, double *tau, double
 
 /* Q = H_0 H_1 ... H_{n-3} rückwärts aufbauen (Golub/Van Loan 2013, §5.1.6): Q = I, für k = n-3, ..., 0
  * Q[k+1:, k+1:] -= tau_k v (v' Q[k+1:, k+1:]) spaltenweise */
-static void form_q_(const double *a, int n, const double *tau, double *q)
+static void form_q_(const double *a, int64_t n, const double *tau, double *q)
 {
-    int k, i, j, m;
+    int64_t k, i, j, m;
     for (j = 0; j < n; j++) for (i = 0; i < n; i++) q[IX(i, j, n)] = (i == j) ? 1.0 : 0.0;
     for (k = n - 3; k >= 0; k--) {
         const double *x = a + IX(k + 1, k, n);              /* x[1:] = v[1:], v_0 = 1 */
@@ -468,10 +475,11 @@ static void form_q_(const double *a, int n, const double *tau, double *q)
  * 8.3.2). Abspaltung, wenn e_m^2 <= u^2 |d_m| |d_m+1| + 2^-1022 (u = 2^-53; relatives Kriterium, genau auch
  * für abgestufte Matrizen). Richtung je unzerlegtem Block wie LAPACK dsteqr: QL, wenn |d| am Ende nicht kleiner
  * ist als am Anfang, sonst QR (= QL auf dem gespiegelten Block). Höchstens 30 n Schritte. */
-static int tql_(double *d, double *e, double *z, int n, int nz)
+static int tql_(double *d, double *e, double *z, int64_t n, int64_t nz)
 {
     const double u2 = SLC_TWO_M53 * SLC_TWO_M53, tiny = 0x1p-1022;
-    int lo = 0, hi, l, m, i, it = 0, rev, maxit = 30 * n;
+    int64_t lo = 0, hi, l, m, i, it = 0, maxit = 30 * n;
+    int rev;
     while (lo < n) {
         for (hi = lo; hi < n - 1; hi++) {
             if (e[hi] * e[hi] <= (u2 * fabs(d[hi])) * fabs(d[hi + 1]) + tiny) { e[hi] = 0.0; break; }
@@ -524,11 +532,12 @@ static int tql_(double *d, double *e, double *z, int n, int nz)
     return 0;
 }
 
-int sl_eigen_sym(sl_ctx *cx, int n, int64_t n_A, const double *A, int want_vectors, double *values,
+int sl_eigen_sym(sl_ctx *cx, int64_t n, int64_t n_A, const double *A, int want_vectors, double *values,
                  int64_t cap_vectors, double *vectors)
 {
     double *a = NULL, *v = NULL, *d = NULL, *e = NULL, *w = NULL, tmp, big, mx = 0.0;
-    int *idx = NULL, i, j, st = SL_OK, k, imax, ex;
+    int64_t *idx = NULL, i, j, k, imax;
+    int st = SL_OK, ex;
     int64_t s;
     if (n < 0) return sl_fail(cx, SL_EARG, "eigen: negative Dimension");
     if (slc_pruef_prod(cx, "sl_eigen_sym", "A", n, n, &s) != SL_OK ||
@@ -544,7 +553,7 @@ int sl_eigen_sym(sl_ctx *cx, int n, int64_t n_A, const double *A, int want_vecto
     d = (double *) malloc(sizeof(double) * (size_t) n);
     e = (double *) malloc(sizeof(double) * (size_t) n);
     w = (double *) malloc(sizeof(double) * (size_t) n * 2);
-    idx = (int *) malloc(sizeof(int) * (size_t) n);
+    idx = (int64_t *) malloc(sizeof(int64_t) * (size_t) n);
     if (want_vectors) v = (double *) malloc(sizeof(double) * (size_t) n * (size_t) n);
     if (!a || !d || !e || !w || !idx || (want_vectors && !v)) { st = sl_fail(cx, SL_ENOMEM, "eigen: kein Speicher"); goto done; }
     /* unteres Dreieck in beide Dreiecke; sehr große bzw. kleine Einträge mit einer Zweierpotenz skalieren (exakt).

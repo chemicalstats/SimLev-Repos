@@ -163,7 +163,7 @@ static PyObject *slc_rolling_vol(PyObject *self, PyObject *args)
     xp = (const double *) buf(&B, x, 0, 'd', -1, &n, "x"); FAIL_IF(!xp);
     op = DW(o, n, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_rolling_vol(&cx, (int) n, xp, w, op);
+    st = sl_rolling_vol(&cx, (int64_t) n, xp, w, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -184,7 +184,7 @@ static PyObject *slc_rolling_vol_days(PyObject *self, PyObject *args)
     dp = (const double *) buf(&B, d, 0, 'd', n, NULL, "day"); FAIL_IF(!dp);
     op = DW(o, n, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_rolling_vol_days(&cx, (int) n, xp, dp, days, op);
+    st = sl_rolling_vol_days(&cx, (int64_t) n, xp, dp, days, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;

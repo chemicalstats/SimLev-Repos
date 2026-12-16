@@ -3,8 +3,8 @@
 function assign_regimes(vol, thresh)
     v = _fv(vol); t = _fv(thresh); out = Vector{Int32}(undef, length(v))
     cx = _ctx()
-    st = ccall((:sl_assign_regimes, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Int32}),
-               cx, Cint(length(v)), v, Cint(length(t)), t, out)
+    st = ccall((:sl_assign_regimes, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Int32}),
+               cx, Int64(length(v)), v, Cint(length(t)), t, out)
     _finish(cx, st)
     out
 end
@@ -14,8 +14,8 @@ function estimate_trans_mat(regimes, K, alpha = 0.1)
     rg = _iv(regimes); out = Matrix{Float64}(undef, K, K)
     cx = _ctx()
     st = ccall((:sl_estimate_trans_mat, LIBSLC), Cint,
-    (Ptr{Cvoid}, Cint, Ptr{Int32}, Cint, Float64, Int64, Ptr{Float64}),
-    cx, Cint(length(rg)), rg, Cint(K), Float64(alpha), Int64(length(out)), out)
+    (Ptr{Cvoid}, Int64, Ptr{Int32}, Cint, Float64, Int64, Ptr{Float64}),
+    cx, Int64(length(rg)), rg, Cint(K), Float64(alpha), Int64(length(out)), out)
     _finish(cx, st)
     out
 end

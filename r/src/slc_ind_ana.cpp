@@ -175,8 +175,10 @@ int sl_ana_forward(sl_ctx *cx, int64_t n, const double *px, int64_t horizon, int
     static const char *fn = "sl_ana_forward";
     int64_t i, k, ni = 0;
     int st;
-    if (n < 0 || horizon < 1 || step < 1 || n - horizon < 1 || n > INT32_MAX)
+    if (n < 0 || horizon < 1 || step < 1 || n - horizon < 1)
         return sl_fail(cx, SL_EARG, "interner Fehler: ana_forward");
+    /* Startzeilen stehen im 32-Bit-Feld t0 */
+    if (slc_pruef_bereich(cx, fn, "n", (double) n, n <= INT32_MAX, "[2, 2147483647]") != SL_OK) return cx->status;
     k = (n - horizon - 1) / step + 1;
     if ((t0 == NULL && slc_pruef_len(cx, fn, "t0", cap_t0, 0) != SL_OK) ||
         slc_pruef_cap(cx, fn, "t0", cap_t0, t0 != NULL ? k : 0) != SL_OK ||
@@ -395,7 +397,7 @@ int sl_ana_polyfit(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const do
     int32_t *perm;
     int64_t i, j, p = (int64_t) degree + 1;
     int st, rk = 0;
-    if (n < 0 || degree < 0 || n > INT32_MAX || p > INT32_MAX || (n > 0 && p > INT64_MAX / n))
+    if (n < 0 || degree < 0 || p > INT32_MAX || (n > 0 && p > INT64_MAX / n))
         return sl_fail(cx, SL_EARG, "interner Fehler: ana_polyfit");
     if (slc_pruef_len(cx, "sl_ana_polyfit", "y", n_y, n) != SL_OK ||
         slc_pruef_cap(cx, "sl_ana_polyfit", "coef", cap_coef, p) != SL_OK ||
@@ -412,7 +414,7 @@ int sl_ana_polyfit(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const do
     for (i = 0; i < n; i++) X[i] = 1.0;
     for (j = 1; j < p; j++)
         for (i = 0; i < n; i++) X[i + n * j] = X[i + n * (j - 1)] * z[i];
-    st = sl_lsfit(cx, (int) n, (int) p, n * p, X, n, y, 0, NULL, ANA_LSFIT_TOL, 1, coef, fitted, &rk, perm);
+    st = sl_lsfit(cx, n, (int) p, n * p, X, n, y, 0, NULL, ANA_LSFIT_TOL, 1, coef, fitted, &rk, perm);
     if (st == SL_OK) {
         for (i = 0; i < n; i++) { const double r = y[i] - fitted[i]; res[i] = r * r; }
         a = sl_r_sum(n, res, 0);

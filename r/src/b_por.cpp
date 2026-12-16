@@ -11,7 +11,8 @@ static void need_len(R_xlen_t got, R_xlen_t want, const char* fn, const char* wh
 }
 
 static SEXP proj_box_simplex_r(sl::NumVec v, sl::NumVec lo, sl::NumVec hi) {
-  const int n = v.size();
+  simlev::por_bereich_("proj_box_simplex", "n", (double) v.size(), v.size() <= INT_MAX, "[0, 2147483647]");
+  const int n = (int) v.size();
   need_len(lo.size(), n, "proj_box_simplex", "lo");
   need_len(hi.size(), n, "proj_box_simplex", "hi");
   sl::NumVec out = sl::new_num(n);
@@ -280,6 +281,14 @@ SEXP C_sl_scen_wstats(SEXP X, SEXP ka, SEXP p, SEXP q)
 
 extern "C" {
 
+/* 64-Bit-Größe als int (kleine Anzahl): Bereich [0, 2^31 - 1], sonst Meldung */
+static int int_n(int64_t v, const char *fn, const char *arg)
+{
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
+}
+
 /* double-Matrix: Zeilen und Spalten */
 static void mat(SEXP x, int *nr, int *nc, const char *what)
 {
@@ -366,10 +375,11 @@ SEXP C_sl_pf_cpcv_masks(SEXP grp, SEXP combo, SEXP purge, SEXP embargo)
     static const char *nm[] = {"test", "train"};
     sl_ctx cx;
     R_xlen_t T = XLENGTH(grp), i;
-    int k = (int) XLENGTH(combo), st;
+    int st;
     unsigned char *te, *tr;
     SEXP out, a, b;
     if (TYPEOF(grp) != INTSXP || TYPEOF(combo) != INTSXP) bad("pf_cpcv_masks: grp, combo");
+    const int k = int_n(XLENGTH(combo), "sl_pf_cpcv_masks", "k");
     te = (unsigned char *) R_alloc((size_t) (T > 0 ? T : 1), 1);
     tr = (unsigned char *) R_alloc((size_t) (T > 0 ? T : 1), 1);
     ctx_init(&cx);

@@ -58,7 +58,7 @@ static void ind_roll_max(const double* x, int64_t len, int64_t n, double* out) {
 
 // Varianz über roll_cov_core(x, x, n) (Bestand, Population); sample: mal n / (n - 1)
 static void ind_roll_var(const double* x, int64_t len, int64_t n, bool sample, double* out) {
-  if (n > len || n > INT_MAX || len > INT_MAX) { ind_fill_na(out, len); return; }
+  if (n > len || n > INT_MAX) { ind_fill_na(out, len); return; }   // Fensterlaenge als int an roll_cov_core
   auto r = simlev::roll_cov_core(SIMLEV_IND_VIEW(x, len), SIMLEV_IND_VIEW(x, len), (int) n);
   const double* p = SIMLEV_IND_PTR(r);
   const double f = (double) n / (double) (n - 1);

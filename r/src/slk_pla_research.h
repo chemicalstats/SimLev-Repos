@@ -92,7 +92,8 @@ static inline void pla_bereich_(const char* fn, const char* arg, double wert, bo
 // Sprachen)
 // ---------------------------------------------------------------------------
 // R: S x K Brutto-Renditen, grid (ng, aufsteigend), cf (horizon Zahlungen), goal, wmin, wmax, sv (Startwert),
-// tie_score (K: K + 1 - Rang der Streuung). Rechnung wie die fruehere Sprachfassung:
+// tie_score (K: K + 1 - Rang der Streuung); S (Zahl der Szenarien) als int64_t, K, ng und horizon (Strukturgroessen)
+// als int. Rechnung wie die fruehere Sprachfassung:
 //   term(W) = W >= goal; interp(Vn, W): 1 * (wmax >= goal) fuer W >= wmax, 0 fuer W <= 0, dazwischen unter wmin
 //     (goal > 0 ? 0 : Vn[1]), sonst pnorm(approx(log(grid), qnorm(pmin(1 - 1e-12, pmax(1e-12, Vn))), log(W),
 //     rule = 2)) (sl_qnorm, sl_pnorm, sl_r_approx; approx wie ifelse() nur, wenn ein W in [wmin, wmax) liegt);
@@ -120,12 +121,12 @@ static bool goal_spaete_entnahme(int64_t h, const double* cf) {
   return false;
 }
 
-static int64_t goal_dp(int S, int K, int64_t n_R, const double* R, int ng, const double* grid, int horizon,
+static int64_t goal_dp(int64_t S, int K, int64_t n_R, const double* R, int ng, const double* grid, int horizon,
                        const double* cf, double goal, double wmin, double wmax, double sv, int64_t n_tie_score,
                        const double* tie_score, double* stat, int64_t cap_pol, int* pol, int64_t cap_Vt, double* Vt,
                        double* p_dp, int regel_oben = 0) {
   static const char* fn = "goal_dp";
-  pla_bereich_(fn, "S", S, S >= 1, "[1, Inf)");
+  pla_bereich_(fn, "S", (double) S, S >= 1, "[1, Inf)");
   pla_bereich_(fn, "K", K, K >= 1, "[1, Inf)");
   pla_bereich_(fn, "ng", ng, ng >= 2, "[2, Inf)");
   pla_bereich_(fn, "horizon", horizon, horizon >= 1, "[1, Inf)");

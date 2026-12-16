@@ -60,6 +60,7 @@
 #include <chrono>
 #include <csetjmp>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <exception>
@@ -85,7 +86,7 @@ struct unwind_jump {                  // R-Fehler oder Abbruch waehrend eines ge
   SEXP token;
 };
 
-// Rcpp::stop(fmt, ...): Meldung im printf-Format (die Kerne nutzen nur %d und %s)
+// Rcpp::stop(fmt, ...): Meldung im printf-Format
 [[noreturn]] inline void stop(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] inline void stop(const char* fmt, ...) {
   va_list ap, ap2;
@@ -307,12 +308,15 @@ template <class T> struct Vec {
 typedef Vec<double> NumVec;
 typedef Vec<int> IntVec;
 
+// Matrixsicht (spaltenweise): Zeilenzahl als int64_t (Datenlaenge; eine R-Matrix hat hoechstens 2^31 - 1 Zeilen),
+// Spaltenzahl als int
 struct NumMat {
   SEXP sexp;
   double* ptr;
-  int nr, nc;
+  int64_t nr;
+  int nc;
   double& operator()(R_xlen_t i, R_xlen_t j) const { return ptr[i + (R_xlen_t) nr * j]; }
-  int nrow() const { return nr; }
+  int64_t nrow() const { return nr; }
   int ncol() const { return nc; }
   double* begin() const { return ptr; }
   double* end() const { return ptr + (R_xlen_t) nr * nc; }
@@ -358,14 +362,17 @@ template <class It> NumVec num_copy(It first, It last) {
   return v;
 }
 
-// NumericMatrix(nr, nc): Laenge nr * nc, mit 0 gefuellt, dim = c(nr, nc)
-inline NumMat new_mat(int nr, int nc) {
+// NumericMatrix(nr, nc): Laenge nr * nc, mit 0 gefuellt, dim = c(nr, nc); nr in [0, 2^31 - 1] (dim einer R-Matrix),
+// sonst interner Fehler vor dem Anlegen
+inline NumMat new_mat(int64_t nr, int nc) {
+  if (nr < 0 || nr > 2147483647)
+    stop("interner Fehler: new_mat: nr = %lld au\u00dferhalb [0, 2147483647]", (long long) nr);
   SEXP x = alloc(REALSXP, (R_xlen_t) nr * (R_xlen_t) nc);
   double* p = REAL(x);
   for (R_xlen_t i = 0, n = Rf_xlength(x); i < n; i++) p[i] = 0.0;
   rcall([&]() {
     SEXP dim = PROTECT(Rf_allocVector(INTSXP, 2));
-    INTEGER(dim)[0] = nr;
+    INTEGER(dim)[0] = (int) nr;
     INTEGER(dim)[1] = nc;
     Rf_setAttrib(x, R_DimSymbol, dim);
     UNPROTECT(1);

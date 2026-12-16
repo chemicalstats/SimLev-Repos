@@ -48,11 +48,13 @@ template <class T> struct VecT {
 typedef VecT<double> Vec;
 typedef VecT<int> IVec;
 
+/* Matrixsicht (spaltenweise): Zeilenzahl als int64_t (Datenlaenge), Spaltenzahl als int */
 struct Mat {
     double* ptr;
-    int nr, nc;
+    int64_t nr;
+    int nc;
     double& operator()(idx_t i, idx_t j) const { return ptr[i + (idx_t) nr * j]; }
-    int nrow() const { return nr; }
+    int64_t nrow() const { return nr; }
     int ncol() const { return nc; }
     double* begin() const { return ptr; }
     double* end() const { return ptr + (idx_t) nr * nc; }
@@ -60,7 +62,7 @@ struct Mat {
 
 inline Vec vec(const double* p, idx_t n) { Vec v = {const_cast<double*>(p), n}; return v; }
 inline IVec ivec(const int* p, idx_t n) { IVec v = {const_cast<int*>(p), n}; return v; }
-inline Mat mat(const double* p, int nr, int nc) { Mat m = {const_cast<double*>(p), nr, nc}; return m; }
+inline Mat mat(const double* p, int64_t nr, int nc) { Mat m = {const_cast<double*>(p), nr, nc}; return m; }
 
 struct KernelError {
     char msg[2048];
@@ -126,7 +128,7 @@ struct Alloc {
         Vec v = {store.back().data(), n};
         return v;
     }
-    Mat mat(int nr, int nc) {
+    Mat mat(int64_t nr, int nc) {
         store.emplace_back((std::size_t) nr * (std::size_t) nc, 0.0);
         Mat m = {store.back().data(), nr, nc};
         return m;

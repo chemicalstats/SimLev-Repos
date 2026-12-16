@@ -18,8 +18,10 @@ SIMLEV_C_EXPORT int simlev_c_qp_box_simplex(const double* Q, int64_t nr, int64_t
                                             const double* w0, int64_t nw0, double L, int64_t maxit, double tol,
                                             double* out) {
     return cabi::run([&] {
-        if (nr < 0 || nc < 0 || nr > INT_MAX || nc > INT_MAX) cabi::badcall("qp_box_simplex: Abmessungen passen nicht");
-        cabi::Vec w = simlev::qp_box_simplex(cabi::mat(Q, (int) nr, (int) nc), cabi::vec(c, nc_c), cabi::vec(lo, nlo),
+        if (nr < 0 || nc < 0 || nc > INT_MAX) cabi::badcall("qp_box_simplex: Abmessungen passen nicht");
+        simlev::por_bereich_("qp_box_simplex", "maxit", (double) maxit, maxit >= INT_MIN && maxit <= INT_MAX,
+                             "[-2147483648, 2147483647]");
+        cabi::Vec w = simlev::qp_box_simplex(cabi::mat(Q, nr, (int) nc), cabi::vec(c, nc_c), cabi::vec(lo, nlo),
                                              cabi::vec(hi, nhi), cabi::vec(w0, nw0), L, (int) maxit, tol);
         cabi::put(out, nc, w.ptr, w.len, "qp_box_simplex", "w");
     });
@@ -66,7 +68,8 @@ SIMLEV_C_EXPORT int simlev_c_frontier(const double* R, int64_t n_R, int64_t T, i
     return cabi::run([&] {
         simlev::por_len_("frontier", "par", n_par, 3);
         simlev::por_cap_("frontier", "info", cap_info, 2);
-        if (N < 1 || N > INT_MAX || !(par[1] >= 0) || par[1] > INT_MAX) cabi::badcall("frontier: Argumente passen nicht");
+        if (N < 1 || N > INT_MAX || !(par[1] >= 0) || par[1] > 9007199254740992.0)
+            cabi::badcall("frontier: Argumente passen nicht");
         const int64_t n = (int64_t) par[1];
         std::vector<unsigned char> kp((size_t) n);
         int64_t nneg = 0;
@@ -80,16 +83,18 @@ SIMLEV_C_EXPORT int simlev_c_frontier(const double* R, int64_t n_R, int64_t T, i
 }
 
 /* minimaler CVaR: R T x N (n_R), lo, hi, w0 je N, sc (nsc) -> out (cap_out mindestens N + 1); Längen hinter dem
- * Feld, geprüft im Kern */
+ * Feld, geprüft im Kern. N höchstens 2^31 - 1: Spaltenzahl der Host-Sicht cabi::mat (int; Zeilen T als int64_t) */
 SIMLEV_C_EXPORT int simlev_c_min_cvar_core(const double* R, int64_t n_R, int64_t T, int64_t N, double alpha,
                                            const double* lo, int64_t nlo, const double* hi, int64_t nhi,
                                            const double* w0, int64_t nw0, double zeta0, const double* sc, int64_t nsc,
                                            int64_t maxit, double* out, int64_t cap_out) {
     return cabi::run([&] {
-        if (T < 0 || N < 0 || T > INT_MAX || N > INT_MAX) cabi::badcall("min_cvar_core: Abmessungen passen nicht");
+        if (T < 0 || N < 0 || N > INT_MAX) cabi::badcall("min_cvar_core: Abmessungen passen nicht");
         simlev::por_len_("min_cvar_core", "R", n_R, T * N);
         simlev::por_cap_("min_cvar_core", "out", cap_out, N + 1);
-        cabi::Vec x = simlev::min_cvar_core(cabi::mat(R, (int) T, (int) N), alpha, cabi::vec(lo, nlo),
+        simlev::por_bereich_("min_cvar_core", "maxit", (double) maxit, maxit >= INT_MIN && maxit <= INT_MAX,
+                             "[-2147483648, 2147483647]");
+        cabi::Vec x = simlev::min_cvar_core(cabi::mat(R, T, (int) N), alpha, cabi::vec(lo, nlo),
                                             cabi::vec(hi, nhi), cabi::vec(w0, nw0), zeta0, cabi::vec(sc, nsc),
                                             (int) maxit);
         cabi::put(out, N + 1, x.ptr, x.len, "min_cvar_core", "x");   // seit 1.6.5: N Gewichte + Grenzmerker

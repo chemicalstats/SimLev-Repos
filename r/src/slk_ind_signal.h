@@ -76,7 +76,6 @@ static void sig_volatility(const double* x, int64_t n, int64_t n_handel, const i
   if (std::isnan(ppy)) ppy = PPY_VEKTOR;
   const std::vector<int64_t> rows = handelstage_(handel, n);
   const int64_t m = (int64_t) rows.size();
-  if (m > INT_MAX) SIMLEV_FAIL("interner Fehler: sig_volatility: zu viele Handelstage");
   std::vector<double> v((std::size_t) m);
   if (m > 0) {
     std::vector<double> r0((std::size_t) m);

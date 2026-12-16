@@ -241,6 +241,9 @@ int sl_kal_splice(sl_ctx *cx, int64_t n, int64_t nc, int64_t n_V, const double *
     int *fehlt = NULL, *gap = NULL, *pick = NULL, *gj = NULL, st = SL_OK;
     *a = 0;
     if (n < 0 || nc < 1) return sl_fail(cx, SL_EARG, "interner Fehler: kal_splice");
+    /* Nummer der Quelle (bis nc) im int-Feld src */
+    if (slc_pruef_bereich(cx, "sl_kal_splice", "nc", (double) nc, nc <= INT_MAX, "[1, 2147483647]") != SL_OK)
+        return cx->status;
     if (slc_pruef_prod(cx, "sl_kal_splice", "V", n, nc, &s) != SL_OK ||
         slc_pruef_len(cx, "sl_kal_splice", "V", n_V, s) != SL_OK ||
         slc_pruef_len(cx, "sl_kal_splice", "Fl", n_Fl, Fl != NULL ? s : 0) != SL_OK)

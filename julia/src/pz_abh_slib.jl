@@ -12,9 +12,9 @@ function dcc_filter(Z, a, b, Qbar, keep)
     nll = Ref{Float64}(0.0); ok = Ref{Cint}(0)
     cx = _ctx()
     st = ccall((:sl_dcc_filter, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Float64, Float64, Int64, Ptr{Float64}, Cint, Ref{Float64},
+               (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Float64, Float64, Int64, Ptr{Float64}, Cint, Ref{Float64},
                 Int64, Ptr{Float64}, Ref{Cint}),
-               cx, Cint(n), Cint(k), Int64(length(z)), z, Float64(a), Float64(b), Int64(length(q)), q, Cint(keep), nll,
+               cx, Int64(n), Cint(k), Int64(length(z)), z, Float64(a), Float64(b), Int64(length(q)), q, Cint(keep), nll,
                Int64(keep ? length(R) : 0), keep ? pointer(R) : Ptr{Float64}(C_NULL), ok)
     _finish(cx, st)
     _P.RList("nll" => nll[], "R" => R, "ok" => ok[] != 0)
@@ -27,9 +27,9 @@ function dcc_fit(Z, Qbar)
     a = Ref{Float64}(0.0); b = Ref{Float64}(0.0); nll = Ref{Float64}(0.0); code = Ref{Cint}(0); th = zeros(2)
     cx = _ctx()
     st = ccall((:sl_dcc_fit, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cvoid}, Ref{Float64},
+               (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cvoid}, Ref{Float64},
                 Ref{Float64}, Ref{Float64}, Ref{Cint}, Int64, Ptr{Float64}),
-               cx, Cint(n), Cint(k), Int64(length(z)), z, Int64(length(q)), q, Int64(0), C_NULL, a, b, nll, code,
+               cx, Int64(n), Cint(k), Int64(length(z)), z, Int64(length(q)), q, Int64(0), C_NULL, a, b, nll, code,
                Int64(length(th)), th)
     _finish(cx, st)
     _P.RList("a" => a[], "b" => b[], "nll" => nll[], "convergence" => Int(code[]), "par" => th)

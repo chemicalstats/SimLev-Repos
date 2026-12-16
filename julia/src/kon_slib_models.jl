@@ -28,11 +28,11 @@ function backcast_obj(prob, par, fit; grad = false)
     pv = _fv(par); fv = Int32[Int32(k) for k in fit]; f = Ref{Float64}(0.0); g = zeros(length(fv))
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_obj, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
-                Int64, Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
+               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
                 Ptr{Float64}, Cint, Ptr{Int32}, Ref{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}),
-               cx, Cint(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
-               dr, Cint(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv,
+               cx, Int64(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
+               dr, Int64(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv,
                Cint(length(fv)), fv, f, grad ? pointer(g) : Ptr{Float64}(C_NULL), Ptr{Float64}(C_NULL), Int64(0),
                Ptr{Float64}(C_NULL))
     _finish(cx, st)
@@ -46,12 +46,12 @@ function backcast_fit(prob, par0, fit, lower, upper; rand::Bool = false)
     out = zeros(length(fv)); v = Ref{Float64}(0.0); code = Ref{Cint}(0); rd = Ref{Cint}(0)
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_fit, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
-                Int64, Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
+               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
                 Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cvoid},
                 Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint}),
-               cx, Cint(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
-               dr, Cint(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv,
+               cx, Int64(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
+               dr, Int64(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv,
                Cint(length(fv)), fv, _bclen(lw), lw, _bclen(up), up, Int64(0), C_NULL, out, v, code, rd)
     _finish(cx, st)
     rand && return _P.RList("par" => out, "value" => v[], "convergence" => Int(code[]), "rand" => Int(rd[]))
@@ -68,12 +68,12 @@ function backcast_grid(prob, par0, which, grid, metrics::Bool)
     pv = _fv(par0)
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_grid, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
-                Int64, Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
+               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
                 Ptr{Float64}, Cint, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ref{Int64}, Ref{Float64}, Int64,
                 Ptr{Int32}, Ref{Cint}),
-               cx, Cint(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
-               dr, Cint(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv, Cint(which),
+               cx, Int64(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
+               dr, Int64(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv, Cint(which),
                length(g), g, Cint(metrics), vals, ib, vmin, _bclen(mb), mb, rd)
     _finish(cx, st)
     (vals = vals, best = Int(ib[]), value = vmin[], metrics = metrics ? Int.(mb) : nothing, rand = rd[] != 0)
@@ -86,11 +86,11 @@ function backcast_fit1(prob, par0, which, lower, upper, tol)
     pv = _fv(par0)
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_fit1, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
-                Int64, Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
+               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
                 Ptr{Float64}, Cint, Float64, Float64, Float64, Ref{Float64}, Ref{Float64}, Ref{Int64}, Ref{Cint}),
-               cx, Cint(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
-               dr, Cint(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv, Cint(which),
+               cx, Int64(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
+               dr, Int64(length(pos)), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv, Cint(which),
                Float64(lower), Float64(upper), Float64(tol), t, v, nb, rd)
     _finish(cx, st)
     (par = t[], value = v[], nbad = Int(nb[]), rand = rd[] != 0)
@@ -102,9 +102,9 @@ function backcast_diag(r, pos, logp, day)
     lp = _fv(logp); dv = _fv(day)
     cx = _ctx()
     st = ccall((:sl_backcast_diag, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
                 Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
-               cx, Cint(length(rv)), rv, Cint(length(ps)), ps, _bclen(lp), lp, _bclen(dv), dv, _bclen(out), out, rel,
+               cx, Int64(length(rv)), rv, Int64(length(ps)), ps, _bclen(lp), lp, _bclen(dv), dv, _bclen(out), out, rel,
                fl)
     _finish(cx, st)
     (out = out, rel = rel, flags = Int(fl[]))

@@ -50,7 +50,7 @@ namespace simlev {
 // Fenstersumme neu aufgebaut, damit sich keine Rundungsfehler ansammeln.
 // NA/NaN im Fenster ergeben NA (wie die kumulierte Summe in R). Seit 1.6.3 ueber sl_roll_mean (slc_gfe_msgarch.cpp).
 static auto roll_mean_core(simlev_host::NumVec x, int n) {
-  const int m = x.size();
+  const int64_t m = x.size();
   auto out = SIMLEV_NUM(m, SIMLEV_NA);
   if (n < 1 || n > m) return SIMLEV_DONE(out);
   sl_roll_mean(m, &x[0], n, SIMLEV_NA, &out[0]);
@@ -108,28 +108,33 @@ static inline int roll_max_core(int64_t m, const double* x, int64_t w, int zero,
 // Seit 1.7.0 die Rechnung auf Zeigern (roll_cov_p; auch fuer research_vec op 48), roll_cov_core ist die Huelle des
 // Hosts. out m Werte, vorher mit NA belegt; Fenster ausserhalb 1 .. m: alle NA. y muss so lang sein wie x, sonst
 // Fehler mit dem Text der R-Huelle (in allen drei Sprachen gleich).
-static void roll_cov_p(int m, const double* x, const double* y, int n, double* out) {
-  for (int i = 0; i < m; ++i) out[i] = SIMLEV_NA;
+static void roll_cov_p(int64_t m, const double* x, const double* y, int n, double* out) {
+  for (int64_t i = 0; i < m; ++i) out[i] = SIMLEV_NA;
   if (n < 1 || n > m) return;
-  for (int i = n - 1; i < m; ++i) {
+  for (int64_t i = n - 1; i < m; ++i) {
     slc_sum sx = 0.0, sy = 0.0; bool ok = true;
-    for (int k = i - n + 1; k <= i; ++k) { if (!std::isfinite(x[k]) || !std::isfinite(y[k])) { ok = false; break; } sx += x[k]; sy += y[k]; }
+    for (int64_t k = i - n + 1; k <= i; ++k) {
+      if (!std::isfinite(x[k]) || !std::isfinite(y[k])) { ok = false; break; }
+      sx += x[k]; sy += y[k];
+    }
     if (!ok) continue;
     const double mx = sx / n, my = sy / n;
     slc_sum c = 0.0, cx = 0.0, cy = 0.0;
-    for (int k = i - n + 1; k <= i; ++k) { const double dx = x[k] - mx, dy = y[k] - my; c += dx * dy; cx += dx; cy += dy; }
+    for (int64_t k = i - n + 1; k <= i; ++k) {
+      const double dx = x[k] - mx, dy = y[k] - my; c += dx * dy; cx += dx; cy += dy;
+    }
     out[i] = (c - cx * cy / n) / n;                 // Korrektur fuer Rundung im Mittelwert
   }
 }
 static auto roll_cov_core(simlev_host::NumVec x, simlev_host::NumVec y, int n) {
   if (y.size() != x.size())
     SIMLEV_FAIL("roll_cov_core: 'y' muss die Laenge %ld haben (hat %ld).", (long) x.size(), (long) y.size());
-  const int m = x.size();
+  const int64_t m = x.size();
   auto out = SIMLEV_NUM(m, SIMLEV_NA);
   if (n < 1 || n > m) return SIMLEV_DONE(out);
   std::vector<double> o((size_t) m);
   roll_cov_p(m, x.begin(), y.begin(), n, o.data());
-  for (int i = 0; i < m; ++i) out[i] = o[(size_t) i];
+  for (int64_t i = 0; i < m; ++i) out[i] = o[(size_t) i];
   return SIMLEV_DONE(out);
 }
 }  // namespace

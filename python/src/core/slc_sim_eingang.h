@@ -49,7 +49,8 @@ typedef struct sl_sim_zeiger {
     int64_t np, k, n_je;
 } sl_sim_zeiger;
 
-/* Eingabe der Tagesengine (Input und PrepFlat). n Tage, na Anlagen.
+/* Eingabe der Tagesengine (Input und PrepFlat). n Tage, na Anlagen, je höchstens 2^31 - 1 (die Engine legt Tagesnummern
+ * in 32-Bit-Feldern ab: Ereignisse, Abbruch, Startindizes; na ist int).
  * price je na Zeiger, jeder nicht NULL, zu n Werten; sig_buy, sig_sell je na Zeiger (NULL: ohne Spalte); event_w,
  * base_rates fehlend oder na Zeiger (je NULL oder n Werte); reports 5 na Zeiger, jeder nicht NULL, zu mindestens n
  * Werten (Ausgabe; n_je ist der Platz); ai AI_N na, ad AD_N na, ci CI_N, cd CD_N, fees 15, tot0 TT_N Werte;
@@ -67,8 +68,9 @@ typedef struct sl_sim_engine_ein {
     sl_sim_feld   pd, start, filled, event, d_days, d_dcode, b_days, b_dcode;
 } sl_sim_engine_ein;
 
-/* Auswertung von simulation() (In): total, flows, worth, money, price je na Zeiger, jeder nicht NULL, zu n Werten;
- * day n, filled fehlend oder n, status_money, n_buys, n_sells je na Werte; rf n Werte (beliebig, mindestens 0) */
+/* Auswertung von simulation() (In): n höchstens 2^31 - 1 (längste Drawdown-Phase als int); total, flows, worth,
+ * money, price je na Zeiger, jeder nicht NULL, zu n Werten; day n, filled fehlend oder n, status_money, n_buys,
+ * n_sells je na Werte; rf n Werte (beliebig, mindestens 0) */
 typedef struct sl_sim_eval_ein {
     int64_t       n, na;
     sl_sim_zeiger total, flows, worth, money, price;

@@ -506,11 +506,12 @@ static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, 
     }
     case 7: {                                                     // Prüfung des Verfahrens reset (sl_boot_reset_check)
       rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 3);
-      const int64_t n = rv_i64_(fn, par, 1, 0, INT32_MAX), k = rv_i64_(fn, par, 2, 0, INT32_MAX);
-      rv_len_(fn, "x", nx, n * k);
-      int code = 0, row = 0, col = 0;
-      if (sl_boot_reset_check(nullptr, (int) n, (int) k, nx, x, nullptr, &code, &row, &col) != SL_OK) return false;
-      out[0] = code; out[1] = row; out[2] = col;
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), k = rv_i64_(fn, par, 2, 0, INT32_MAX);
+      rv_len_(fn, "x", nx, rv_n(n) * k);
+      int code = 0, col = 0;
+      int64_t row = 0;
+      if (sl_boot_reset_check(nullptr, n, (int) k, nx, x, nullptr, &code, &row, &col) != SL_OK) return false;
+      out[0] = code; out[1] = (double) row; out[2] = col;
       return true;
     }
     default:
@@ -817,7 +818,7 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
     }
     case 9: {                                                     // Viterbi-Pfad aus lB, log(A), log(p0)
       rv_len_(fn, "par", np, 3);
-      const int64_t T = rv_i64_(fn, par, 1, 1, INT_MAX), k = rv_i64_(fn, par, 2, 1, INT_MAX);
+      const int64_t T = rv_i64_(fn, par, 1, 1, RV_N_MAX), k = rv_i64_(fn, par, 2, 1, INT_MAX);
       rv_len_(fn, "x", nx, rv_n(T) * k + rv_n(k) * k + k); rv_len_(fn, "out", nout, T + 1);
       std::vector<double> lA((std::size_t) (k * k)), lp((std::size_t) k);
       for (int64_t q = 0; q < k * k; ++q) lA[(std::size_t) q] = sl_r_log1(x[T * k + q]);
@@ -831,7 +832,7 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       if (nan) return true;
       std::vector<int32_t> path((std::size_t) T);
       sl_ctx cx; sl_ctx_init(&cx);
-      if (sl_hmm_viterbi(&cx, (int) T, (int) k, T * k, x, (int64_t) lA.size(), lA.data(), lp.data(), path.data()) !=
+      if (sl_hmm_viterbi(&cx, T, (int) k, T * k, x, (int64_t) lA.size(), lA.data(), lp.data(), path.data()) !=
           SL_OK)
         return false;
       for (int64_t t = 0; t < T; ++t) out[t] = path[(std::size_t) t];

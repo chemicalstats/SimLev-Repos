@@ -106,16 +106,17 @@ struct EngineIn {
   std::vector<int> ai;
   std::vector<double*> reps;
   SEXP report = R_NilValue;
-  int n = 0, na = 0;
+  R_xlen_t n = 0;   // Tage (b_sim_eingang.cpp prüft 0 <= n <= 2^31 - 1)
+  int na = 0;
 };
 
 void engine_in(SEXP inp, EngineIn& X) {
     using namespace simlev_engine;
-    const int n = sl::as_int(el(inp, "n"));
+    const R_xlen_t n = (R_xlen_t) sl::as_double(el(inp, "n"));   // ganzzahlig, geprüft in b_sim_eingang.cpp
     X.n = n;
     SEXP prices = el(inp, "price"), sb = el(inp, "sig_buy"), ss = el(inp, "sig_sell"), ew = el(inp, "event_w"),
          br = el(inp, "base_rates");
-    const int na = (int) Rf_xlength(prices);
+    const int na = (int) Rf_xlength(prices);   // b_sim_eingang.cpp prüft 0 <= na <= 2^31 - 1
     X.na = na;
     if (n < 1 || na < 1 || Rf_xlength(sb) != na || Rf_xlength(ss) != na || (!Rf_isNull(ew) && Rf_xlength(ew) != na) ||
         (!Rf_isNull(br) && Rf_xlength(br) != na))
@@ -182,7 +183,7 @@ void engine_in(SEXP inp, EngineIn& X) {
       for (int k = 0; k < 5; k++) {
         SEXP x = sl::alloc(REALSXP, n);
         double* v = REAL(x);
-        for (int i = 0; i < n; i++) v[i] = 0.0;
+        for (R_xlen_t i = 0; i < n; i++) v[i] = 0.0;
         reps[5 * a + k] = v;
         SET_VECTOR_ELT(r, k, x);
       }
@@ -407,7 +408,7 @@ SEXP eval_out(const simlev_eval::Result& R) {
 extern "C" SEXP b_sim_evaluate(SEXP inp) {
   return sl::call([&]() {
     using namespace simlev_eval;
-    const R_xlen_t n = sl::as_int(el(inp, "n"));
+    const R_xlen_t n = (R_xlen_t) sl::as_double(el(inp, "n"));   // ganzzahlig, geprüft in b_sim_eingang.cpp
     const R_xlen_t na = Rf_xlength(el(inp, "total"));
     if (n < 1 || na < 1) sl::stop("sim_evaluate: Eingabe passt nicht");
     const std::vector<const double*> total = series(inp, "total", n, na), flows = series(inp, "flows", n, na),
@@ -543,15 +544,15 @@ extern "C" SEXP C_wd_tariff_check(SEXP s_par, SEXP s_x, SEXP s_mode) {
     if (mode == 1 || mode == 2 || mode == 4 || mode == 5) {
       sl::NumVec x = sl::num_vec(s_x);
       auto out = SIMLEV_NUM(x.size());
-      for (int i = 0; i < (int) x.size(); i++)
+      for (R_xlen_t i = 0; i < x.size(); i++)
         out[i] = mode == 1 ? TC.income_tax(x[i]) : mode == 2 ? TC.soli(x[i]) : mode == 4 ? TC.x_of(x[i]) : TC.marginal(x[i]);
       return SIMLEV_DONE(out);
     }
     if (mode == 6) {                                    // Beispielwerte (.tariff_examples): ESt, Soli, Durchschnitt, Grenzsatz
       sl::NumVec x = sl::num_vec(s_x);
-      const int n = (int) x.size();
+      const R_xlen_t n = x.size();
       auto out = SIMLEV_MATRIX(n, 4);
-      for (int i = 0; i < n; i++) {
+      for (R_xlen_t i = 0; i < n; i++) {
         const double e = TC.income_tax(x[i]);
         out(i, 0) = e; out(i, 1) = TC.soli(e); out(i, 2) = x[i] > 0 ? e / x[i] * 100 : SIMLEV_NA; out(i, 3) = TC.marginal(x[i]);
       }
@@ -559,10 +560,10 @@ extern "C" SEXP C_wd_tariff_check(SEXP s_par, SEXP s_x, SEXP s_mode) {
     }
     sl::NumMat X = sl::num_mat(s_x);
     if (mode != 3 || X.ncol() != 5) SIMLEV_FAIL("mode 3 braucht eine Matrix mit 5 Spalten");
-    const int n = X.nrow();
+    const int64_t n = X.nrow();
     auto out = SIMLEV_MATRIX(n, (int) simlev::TR_N);
     double row[simlev::TR_N];
-    for (int i = 0; i < n; i++) {
+    for (int64_t i = 0; i < n; i++) {
       double ks = 0.0;
       double D = TC.close(X(i, 0), X(i, 1), X(i, 2), X(i, 3), X(i, 4), SIMLEV_NA, row, ks);
       row[simlev::TR_YEAR] = SIMLEV_NA;

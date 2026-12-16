@@ -76,10 +76,9 @@ static const double *dvec(SEXP x, R_xlen_t n, const char *what)
     return REAL(x);
 }
 
-static int len_int(SEXP x)
+static int64_t len64(SEXP x)
 {
-    if (XLENGTH(x) > 2147483647) Rf_errorcall(R_NilValue, "interner Fehler: Vektor zu lang");
-    return (int) XLENGTH(x);
+    return (int64_t) XLENGTH(x);
 }
 
 /* ── GARCH ── */
@@ -91,8 +90,9 @@ static int len_int(SEXP x)
 SEXP C_sl_rolling_vol(SEXP x, SEXP window)
 {
     sl_ctx cx;
-    int n = len_int(x), st;
-    SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
+    int64_t n = len64(x);
+    int st;
+    SEXP out = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) n));
     ctx_init(&cx);
     st = sl_rolling_vol(&cx, n, dvec(x, -1, "x"), int1_strict(window, "window"), REAL(out));
     finish(&cx, st, 1);

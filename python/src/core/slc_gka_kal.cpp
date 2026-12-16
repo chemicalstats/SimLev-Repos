@@ -207,7 +207,8 @@ int sortiert_(int64_t n, const double *t)
     return 1;
 }
 
-int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_t *idx, int64_t *m, int64_t *n_zus)
+/* Rechnung von sl_kal_anniv_ends auf den schon abgerundeten Tagen */
+static int anniv_ends_(sl_ctx *cx, int64_t n, const double *day, int step, int64_t *idx, int64_t *m, int64_t *n_zus)
 {
     int64_t y0, y1, z0, z1, nm, last, j, it, p, c = 0, zus = 0;
     int m0, m1, md;
@@ -229,13 +230,32 @@ int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_
         t = (double) sl_kal_monat(z0, j);
         if (!(t <= day[n - 1])) continue;
         p = bis_ab_(n, day, t, p);                              /* Ziele steigen */
-        if (p == 0) continue;                                   /* day[0] mit Bruchteil liegt nach dem ersten Ziel */
+        if (p == 0) continue;                                   /* kein Tag <= Ziel (Schutz; erstes Ziel = day[0]) */
         if (c == 0 || idx[c - 1] != p) idx[c++] = p;           /* unique = ohne Wiederholung */
         else zus++;
     }
     *m = c;
     if (n_zus) *n_zus = zus;
     return SL_OK;
+}
+
+/* Tage mit Bruchteil zählen als ihr ganzer Tag: abgerundet (floor) in eine Kopie, für ganze Werte ohne Wirkung */
+int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_t *idx, int64_t *m, int64_t *n_zus)
+{
+    double *tag;
+    int64_t i;
+    int st;
+    if (n <= 0) return anniv_ends_(cx, n, day, step, idx, m, n_zus);     /* n < 0 Fehler, n = 0 ohne Tage */
+    tag = (double *) malloc(sizeof(double) * (size_t) n);
+    if (!tag) {
+        *m = 0;
+        if (n_zus) *n_zus = 0;
+        return sl_fail(cx, SL_ENOMEM, "kal_anniv_ends: kein Speicher");
+    }
+    for (i = 0; i < n; i++) tag[i] = floor(day[i]);
+    st = anniv_ends_(cx, n, tag, step, idx, m, n_zus);
+    free(tag);
+    return st;
 }
 
 int sl_kal_asof(sl_ctx *cx, int64_t nt, const double *t, int64_t nx, const double *x, int vor, int64_t *pos)
@@ -334,7 +354,6 @@ int sl_kal_spalte(sl_ctx *cx, int64_t n, const double *x, int rolle, int fuell, 
     } else {
         if ((fuell == SL_FUELL_LINEAR || fuell == SL_FUELL_LINEAR_NA) && nok < 2)
             return sl_fail(cx, SL_ESMALL, "need at least two non-NA values to interpolate");
-        if (nok > INT_MAX || n > INT_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: kal_spalte: zu lang");
         ng = last - first + 1;
         xs = (double *) calloc((size_t) (2 * nok + 2 * ng), sizeof(double));
         if (!xs) return sl_fail(cx, SL_ENOMEM, "kal_spalte: kein Speicher");
@@ -346,7 +365,7 @@ int sl_kal_spalte(sl_ctx *cx, int64_t n, const double *x, int rolle, int fuell, 
             for (i = 0; i < ng; i++) wert[first + i] = yo[i];
         } else {
             for (i = first, j = 0; i <= last; i++) if (isnan(x[i])) xo[j++] = (double) (i + 1);   /* innere Lücken */
-            st = sl_stineman(cx, (int) nok, xs, nok, ys, (int) j, xo, yo);
+            st = sl_stineman(cx, nok, xs, nok, ys, j, xo, yo);
             if (st == SL_OK) for (i = first, ng = 0; i <= last; i++) if (isnan(x[i])) wert[i] = yo[ng++];
         }
         free(xs);

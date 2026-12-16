@@ -19,24 +19,40 @@ static inline int get_buf(PyObject *o, Py_buffer *v, int writable, Py_ssize_t it
 #define DBUF(o, v, w, len, what) get_buf((o), (v), (w), 8, "d", (len), (what))
 #define NITEMS(v) ((v).len / (v).itemsize)
 
-static int check_dim(int a, const char *what)
+static int check_dim(Py_ssize_t a, const char *what)
 {
     if (a < 0) { PyErr_Format(PyExc_ValueError, "interner Fehler: %s negativ", what); return -1; }
     return 0;
 }
+
+/* a b ohne Überlauf (a, b >= 0); -1 mit Meldung, wenn nicht darstellbar */
+static Py_ssize_t prod_dim(Py_ssize_t a, Py_ssize_t b, const char *what)
+{
+    Py_ssize_t p;
+    if (__builtin_mul_overflow(a, b, &p)) {
+        PyErr_Format(PyExc_ValueError, "interner Fehler: Länge von %s nicht darstellbar", what);
+        return -1;
+    }
+    return p;
+}
+
+/* erwartete Länge für DBUF: bei Überlauf Abbruch über return NULL */
+#define PROD(a, b, what, ziel) do { if (((ziel) = prod_dim((a), (b), (what))) < 0) return NULL; } while (0)
 
 /* ── lineare Algebra ── */
 
 static PyObject *slc_chol(PyObject *self, PyObject *args)
 {
     PyObject *a, *o;
-    int n, st;
+    Py_ssize_t n, nn;
+    int st;
     Py_buffer va = {}, vo = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOi", &a, &o, &n) || check_dim(n, "n") < 0) return NULL;
-    if (DBUF(a, &va, 0, (Py_ssize_t) n * n, "a") < 0) return NULL;
-    if (DBUF(o, &vo, 1, (Py_ssize_t) n * n, "Ausgabe") < 0) { rel(&va); return NULL; }
+    if (!PyArg_ParseTuple(args, "OOn", &a, &o, &n) || check_dim(n, "n") < 0) return NULL;
+    PROD(n, n, "a", nn);
+    if (DBUF(a, &va, 0, nn, "a") < 0) return NULL;
+    if (DBUF(o, &vo, 1, nn, "Ausgabe") < 0) { rel(&va); return NULL; }
     ctx_init(&cx);
     st = sl_chol(&cx, n, (int64_t) NITEMS(va), (const double *) va.buf, (int64_t) NITEMS(vo), (double *) vo.buf);
     rel(&va); rel(&vo);
@@ -47,12 +63,14 @@ static PyObject *slc_chol(PyObject *self, PyObject *args)
 static PyObject *slc_chol_band(PyObject *self, PyObject *args)
 {
     PyObject *ab;
-    int n, kd, st;
+    Py_ssize_t n, nab;
+    int kd, st;
     Py_buffer v = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "Oii", &ab, &n, &kd) || check_dim(n, "n") < 0 || check_dim(kd, "kd") < 0) return NULL;
-    if (DBUF(ab, &v, 1, (Py_ssize_t) n * (kd + 1), "ab") < 0) return NULL;
+    if (!PyArg_ParseTuple(args, "Oni", &ab, &n, &kd) || check_dim(n, "n") < 0 || check_dim(kd, "kd") < 0) return NULL;
+    PROD(n, (Py_ssize_t) kd + 1, "ab", nab);
+    if (DBUF(ab, &v, 1, nab, "ab") < 0) return NULL;
     ctx_init(&cx);
     st = sl_chol_band(&cx, n, kd, (int64_t) NITEMS(v), (double *) v.buf);
     rel(&v);
@@ -63,13 +81,18 @@ static PyObject *slc_chol_band(PyObject *self, PyObject *args)
 static PyObject *slc_trisolve(PyObject *self, PyObject *args)
 {
     PyObject *r, *b;
-    int n, nrhs, upper, trans, st;
+    Py_ssize_t n, nrhs, nr, nb;
+    int upper, trans, st;
     Py_buffer vr = {}, vb = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOiipp", &r, &b, &n, &nrhs, &upper, &trans) || check_dim(n, "n") < 0 || check_dim(nrhs, "nrhs") < 0) return NULL;
-    if (DBUF(r, &vr, 0, (Py_ssize_t) n * n, "r") < 0) return NULL;
-    if (DBUF(b, &vb, 1, (Py_ssize_t) n * nrhs, "b") < 0) { rel(&vr); return NULL; }
+    if (!PyArg_ParseTuple(args, "OOnnpp", &r, &b, &n, &nrhs, &upper, &trans) || check_dim(n, "n") < 0 ||
+        check_dim(nrhs, "nrhs") < 0)
+        return NULL;
+    PROD(n, n, "r", nr);
+    PROD(n, nrhs, "b", nb);
+    if (DBUF(r, &vr, 0, nr, "r") < 0) return NULL;
+    if (DBUF(b, &vb, 1, nb, "b") < 0) { rel(&vr); return NULL; }
     ctx_init(&cx);
     st = sl_trisolve(&cx, n, nrhs, (int64_t) NITEMS(vr), (const double *) vr.buf, upper, trans, (int64_t) NITEMS(vb),
                      (double *) vb.buf);
@@ -81,13 +104,17 @@ static PyObject *slc_trisolve(PyObject *self, PyObject *args)
 static PyObject *slc_solve_spd(PyObject *self, PyObject *args)
 {
     PyObject *a, *b;
-    int n, nrhs, st;
+    Py_ssize_t n, nrhs, na, nb;
+    int st;
     Py_buffer va = {}, vb = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOii", &a, &b, &n, &nrhs) || check_dim(n, "n") < 0 || check_dim(nrhs, "nrhs") < 0) return NULL;
-    if (DBUF(a, &va, 0, (Py_ssize_t) n * n, "a") < 0) return NULL;
-    if (DBUF(b, &vb, 1, (Py_ssize_t) n * nrhs, "b") < 0) { rel(&va); return NULL; }
+    if (!PyArg_ParseTuple(args, "OOnn", &a, &b, &n, &nrhs) || check_dim(n, "n") < 0 || check_dim(nrhs, "nrhs") < 0)
+        return NULL;
+    PROD(n, n, "a", na);
+    PROD(n, nrhs, "b", nb);
+    if (DBUF(a, &va, 0, na, "a") < 0) return NULL;
+    if (DBUF(b, &vb, 1, nb, "b") < 0) { rel(&va); return NULL; }
     ctx_init(&cx);
     st = sl_solve_spd(&cx, n, nrhs, (int64_t) NITEMS(va), (const double *) va.buf, (int64_t) NITEMS(vb),
                       (double *) vb.buf, NULL);
@@ -99,13 +126,15 @@ static PyObject *slc_solve_spd(PyObject *self, PyObject *args)
 static PyObject *slc_logdet_spd(PyObject *self, PyObject *args)
 {
     PyObject *a;
-    int n, st;
+    Py_ssize_t n, na;
+    int st;
     double ld = 0.0;
     Py_buffer va = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "Oi", &a, &n) || check_dim(n, "n") < 0) return NULL;
-    if (DBUF(a, &va, 0, (Py_ssize_t) n * n, "a") < 0) return NULL;
+    if (!PyArg_ParseTuple(args, "On", &a, &n) || check_dim(n, "n") < 0) return NULL;
+    PROD(n, n, "a", na);
+    if (DBUF(a, &va, 0, na, "a") < 0) return NULL;
     ctx_init(&cx);
     st = sl_logdet_spd(&cx, n, (int64_t) NITEMS(va), (const double *) va.buf, &ld);
     rel(&va);
@@ -116,14 +145,16 @@ static PyObject *slc_logdet_spd(PyObject *self, PyObject *args)
 static PyObject *slc_eigen_sym(PyObject *self, PyObject *args)
 {
     PyObject *a, *val, *vec;
-    int n, st;
+    Py_ssize_t n, na;
+    int st;
     Py_buffer va = {}, vv = {}, vw = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OiOO", &a, &n, &val, &vec) || check_dim(n, "n") < 0) return NULL;
-    if (DBUF(a, &va, 0, (Py_ssize_t) n * n, "a") < 0) return NULL;
+    if (!PyArg_ParseTuple(args, "OnOO", &a, &n, &val, &vec) || check_dim(n, "n") < 0) return NULL;
+    PROD(n, n, "a", na);
+    if (DBUF(a, &va, 0, na, "a") < 0) return NULL;
     if (DBUF(val, &vv, 1, n, "values") < 0) { rel(&va); return NULL; }
-    if (vec != Py_None && DBUF(vec, &vw, 1, (Py_ssize_t) n * n, "vectors") < 0) { rel(&va); rel(&vv); return NULL; }
+    if (vec != Py_None && DBUF(vec, &vw, 1, na, "vectors") < 0) { rel(&va); rel(&vv); return NULL; }
     ctx_init(&cx);
     st = sl_eigen_sym(&cx, n, (int64_t) NITEMS(va), (const double *) va.buf, vec != Py_None, (double *) vv.buf,
                       vec != Py_None ? (int64_t) NITEMS(vw) : 0, vec != Py_None ? (double *) vw.buf : NULL);
@@ -134,21 +165,22 @@ static PyObject *slc_eigen_sym(PyObject *self, PyObject *args)
 
 /* ── Matrixprodukt ── */
 
-typedef int (*mm_fn)(sl_ctx *, int, int, int, int64_t, const double *, int64_t, const double *, int64_t, double *);
+typedef int (*mm_fn)(sl_ctx *, int64_t, int64_t, int64_t, int64_t, const double *, int64_t, const double *, int64_t,
+                     double *);
 
 static PyObject *mm(PyObject *args, mm_fn f, int kind)
 {
     PyObject *a, *b, *c;
-    int m, k, n, st;
-    Py_ssize_t la, lb, lc;
+    Py_ssize_t m, k, n, la, lb, lc;
+    int st;
     Py_buffer va = {}, vb = {}, vc = {};
     sl_ctx cx;
-    if (!PyArg_ParseTuple(args, "OOOiii", &a, &b, &c, &m, &k, &n)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOOnnn", &a, &b, &c, &m, &k, &n)) return NULL;
     if (check_dim(m, "m") < 0 || check_dim(k, "k") < 0 || check_dim(n, "n") < 0) return NULL;
-    la = (Py_ssize_t) m * k;
-    if (kind == 0) { lb = (Py_ssize_t) k * n; lc = (Py_ssize_t) m * n; }      /* A B */
-    else if (kind == 1) { lb = (Py_ssize_t) m * n; lc = (Py_ssize_t) k * n; } /* X'Y */
-    else { lb = (Py_ssize_t) n * k; lc = (Py_ssize_t) m * n; }                /* X Y' */
+    PROD(m, k, "x", la);
+    if (kind == 0) { PROD(k, n, "y", lb); PROD(m, n, "Ausgabe", lc); }       /* A B */
+    else if (kind == 1) { PROD(m, n, "y", lb); PROD(k, n, "Ausgabe", lc); }  /* X'Y */
+    else { PROD(n, k, "y", lb); PROD(m, n, "Ausgabe", lc); }                 /* X Y' */
     if (DBUF(a, &va, 0, la, "x") < 0) return NULL;
     if (DBUF(b, &vb, 0, lb, "y") < 0) { rel(&va); return NULL; }
     if (DBUF(c, &vc, 1, lc, "Ausgabe") < 0) { rel(&va); rel(&vb); return NULL; }
@@ -170,14 +202,16 @@ static PyObject *py_tcrossprod(PyObject *s, PyObject *a) { (void) s; return mm(a
 static PyObject *slc_lsfit(PyObject *self, PyObject *args)
 {
     PyObject *x, *y, *w, *coef, *fit, *perm;
-    int m, n, pivot, st, rank = 0;
+    Py_ssize_t m, nx;
+    int n, pivot, st, rank = 0;
     double tol;
     Py_buffer vx = {}, vy = {}, vw = {}, vc = {}, vf = {}, vp = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOOiidiOOO", &x, &y, &w, &m, &n, &tol, &pivot, &coef, &fit, &perm)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOOnidiOOO", &x, &y, &w, &m, &n, &tol, &pivot, &coef, &fit, &perm)) return NULL;
     if (check_dim(m, "m") < 0 || check_dim(n, "n") < 0) return NULL;
-    if (DBUF(x, &vx, 0, (Py_ssize_t) m * n, "x") < 0) goto fail;
+    PROD(m, n, "x", nx);
+    if (DBUF(x, &vx, 0, nx, "x") < 0) goto fail;
     if (DBUF(y, &vy, 0, m, "y") < 0) goto fail;
     if (w != Py_None && DBUF(w, &vw, 0, m, "w") < 0) goto fail;
     if (DBUF(coef, &vc, 1, n, "coef") < 0) goto fail;
@@ -199,14 +233,16 @@ fail:
 static PyObject *slc_logit_irls(PyObject *self, PyObject *args)
 {
     PyObject *x, *y, *coef;
-    int m, n, maxit, st, conv = 0;
+    Py_ssize_t m, nx;
+    int n, maxit, st, conv = 0;
     double tol;
     Py_buffer vx = {}, vy = {}, vc = {};
     sl_ctx cx;
     (void) self;
-    if (!PyArg_ParseTuple(args, "OOiiidO", &x, &y, &m, &n, &maxit, &tol, &coef)) return NULL;
+    if (!PyArg_ParseTuple(args, "OOniidO", &x, &y, &m, &n, &maxit, &tol, &coef)) return NULL;
     if (check_dim(m, "m") < 0 || check_dim(n, "n") < 0) return NULL;
-    if (DBUF(x, &vx, 0, (Py_ssize_t) m * n, "x") < 0) goto fail;
+    PROD(m, n, "x", nx);
+    if (DBUF(x, &vx, 0, nx, "x") < 0) goto fail;
     if (DBUF(y, &vy, 0, m, "y") < 0) goto fail;
     if (DBUF(coef, &vc, 1, n, "coef") < 0) goto fail;
     ctx_init(&cx);
@@ -235,8 +271,8 @@ static PyObject *slc_stineman(PyObject *self, PyObject *args)
     if (DBUF(xo, &vxo, 0, -1, "xout") < 0) goto fail;
     if (DBUF(o, &vo, 1, NITEMS(vxo), "Ausgabe") < 0) goto fail;
     ctx_init(&cx);
-    st = sl_stineman(&cx, (int) NITEMS(vx), (const double *) vx.buf, (int64_t) NITEMS(vy), (const double *) vy.buf,
-                     (int) NITEMS(vxo), (const double *) vxo.buf, (double *) vo.buf);
+    st = sl_stineman(&cx, (int64_t) NITEMS(vx), (const double *) vx.buf, (int64_t) NITEMS(vy), (const double *) vy.buf,
+                     (int64_t) NITEMS(vxo), (const double *) vxo.buf, (double *) vo.buf);
     rel(&vx); rel(&vy); rel(&vxo); rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -257,7 +293,7 @@ static PyObject *slc_stineman_slopes(PyObject *self, PyObject *args)
     if (DBUF(y, &vy, 0, NITEMS(vx), "y") < 0) goto fail;
     if (DBUF(o, &vo, 1, NITEMS(vx), "Ausgabe") < 0) goto fail;
     ctx_init(&cx);
-    st = sl_stineman_slopes(&cx, (int) NITEMS(vx), (const double *) vx.buf, (int64_t) NITEMS(vy),
+    st = sl_stineman_slopes(&cx, (int64_t) NITEMS(vx), (const double *) vx.buf, (int64_t) NITEMS(vy),
                             (const double *) vy.buf, scale, (double *) vo.buf);
     rel(&vx); rel(&vy); rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
@@ -281,9 +317,9 @@ static PyObject *slc_stineman_eval(PyObject *self, PyObject *args)
     if (DBUF(xo, &vxo, 0, -1, "xout") < 0) goto fail;
     if (DBUF(o, &vo, 1, NITEMS(vxo), "Ausgabe") < 0) goto fail;
     ctx_init(&cx);
-    st = sl_stineman_eval(&cx, (int) NITEMS(vx), (const double *) vx.buf, (int64_t) NITEMS(vy), (const double *) vy.buf,
-                          (int64_t) NITEMS(vp), (const double *) vp.buf, (int) NITEMS(vxo), (const double *) vxo.buf,
-                          (double *) vo.buf);
+    st = sl_stineman_eval(&cx, (int64_t) NITEMS(vx), (const double *) vx.buf, (int64_t) NITEMS(vy),
+                          (const double *) vy.buf, (int64_t) NITEMS(vp), (const double *) vp.buf, (int64_t) NITEMS(vxo),
+                          (const double *) vxo.buf, (double *) vo.buf);
     rel(&vx); rel(&vy); rel(&vp); rel(&vxo); rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -297,14 +333,15 @@ fail:
 static PyObject *slc_smspline_fit(PyObject *self, PyObject *args)
 {
     PyObject *x, *y, *w, *kn, *g, *gam;
-    int st, nk = 0, n;
+    int st;
+    int64_t nk = 0, n;
     double lam, lo = 0.0, df = 0.0, gcv = 0.0;
     Py_buffer vx = {}, vy = {}, vw = {}, vk = {}, vg = {}, va = {};
     sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOOdOOO", &x, &y, &w, &lam, &kn, &g, &gam)) return NULL;
     if (DBUF(x, &vx, 0, -1, "x") < 0) goto fail;
-    n = (int) NITEMS(vx);
+    n = (int64_t) NITEMS(vx);
     if (DBUF(y, &vy, 0, n, "y") < 0) goto fail;
     if (w != Py_None && DBUF(w, &vw, 0, n, "w") < 0) goto fail;
     if (DBUF(kn, &vk, 1, n, "knots") < 0) goto fail;
@@ -316,7 +353,7 @@ static PyObject *slc_smspline_fit(PyObject *self, PyObject *args)
                          &nk, (double *) vk.buf, (double *) vg.buf, (double *) va.buf, &lo, &df, &gcv);
     rel(&vx); rel(&vy); rel(&vw); rel(&vk); rel(&vg); rel(&va);
     if (finish(&cx, st) < 0) return NULL;
-    return Py_BuildValue("iddd", nk, lo, df, gcv);
+    return Py_BuildValue("Lddd", (long long) nk, lo, df, gcv);
 fail:
     rel(&vx); rel(&vy); rel(&vw); rel(&vk); rel(&vg); rel(&va);
     return NULL;
@@ -336,9 +373,9 @@ static PyObject *slc_smspline_predict(PyObject *self, PyObject *args)
     if (DBUF(xo, &vxo, 0, -1, "x") < 0) goto fail;
     if (DBUF(o, &vo, 1, NITEMS(vxo), "Ausgabe") < 0) goto fail;
     ctx_init(&cx);
-    st = sl_smspline_predict(&cx, (int) NITEMS(vk), (const double *) vk.buf, (int64_t) NITEMS(vg),
-                             (const double *) vg.buf, (int64_t) NITEMS(va), (const double *) va.buf, (int) NITEMS(vxo),
-                             (const double *) vxo.buf, (double *) vo.buf);
+    st = sl_smspline_predict(&cx, (int64_t) NITEMS(vk), (const double *) vk.buf, (int64_t) NITEMS(vg),
+                             (const double *) vg.buf, (int64_t) NITEMS(va), (const double *) va.buf,
+                             (int64_t) NITEMS(vxo), (const double *) vxo.buf, (double *) vo.buf);
     rel(&vk); rel(&vg); rel(&va); rel(&vxo); rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -353,6 +390,7 @@ fail:
 
 #undef DBUF
 #undef NITEMS
+#undef PROD
 
 #define PY_SSIZE_T_CLEAN
 

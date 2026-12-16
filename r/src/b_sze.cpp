@@ -33,6 +33,14 @@ static void need_mat(SEXP X, R_xlen_t nr, R_xlen_t *nc, const char *what)
     *nc = INTEGER(dm)[1];
 }
 
+/* 64-Bit-Größe als int (Abmessung eines R-Objekts): Bereich [0, 2^31 - 1], sonst Meldung */
+static int int_n(int64_t v, const char *fn, const char *arg)
+{
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
+}
+
 /* Krisenfenster -> list(ok logical nc, se integer nc x 2, res nc x (4 + k)) */
 SEXP C_sl_scen_crisis(SEXP P, SEXP day, SEXP w, SEXP cs, SEXP ce, SEXP rebalance)
 {
@@ -49,8 +57,9 @@ SEXP C_sl_scen_crisis(SEXP P, SEXP day, SEXP w, SEXP cs, SEXP ce, SEXP rebalance
     SEXP out = PROTECT(liste(3, nm));
     SEXP ok = Rf_allocVector(LGLSXP, nc);
     SET_VECTOR_ELT(out, 0, ok);
-    SET_VECTOR_ELT(out, 1, Rf_allocMatrix(INTSXP, (int) nc, 2));
-    SET_VECTOR_ELT(out, 2, Rf_allocMatrix(REALSXP, (int) nc, (int) (4 + k)));
+    const int nci = int_n(nc, "sl_scen_crisis", "nc");
+    SET_VECTOR_ELT(out, 1, Rf_allocMatrix(INTSXP, nci, 2));
+    SET_VECTOR_ELT(out, 2, Rf_allocMatrix(REALSXP, nci, int_n(4 + k, "sl_scen_crisis", "4 + k")));
     unsigned char *o = (unsigned char *) R_alloc((size_t) (nc > 0 ? nc : 1), 1);
     ctx_init(&cx);
     st = sl_scen_crisis(&cx, n, k, (int64_t) XLENGTH(P), REAL(P), REAL(day), REAL(w), nc, REAL(cs),

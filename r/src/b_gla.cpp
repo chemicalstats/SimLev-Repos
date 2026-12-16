@@ -15,11 +15,10 @@ extern "C" {
 
 /* ── Argumente ── */
 
-static int len_int(SEXP x, const char *what)
+static int64_t len64(SEXP x, const char *what)
 {
     need_real(x, what);
-    if (XLENGTH(x) > 2147483647) Rf_errorcall(R_NilValue, "interner Fehler: %s ist zu lang", what);
-    return (int) XLENGTH(x);
+    return (int64_t) XLENGTH(x);
 }
 
 static void dims(SEXP x, int *nr, int *nc, const char *what)
@@ -233,8 +232,8 @@ SEXP C_sl_lsfit(SEXP X, SEXP y, SEXP w, SEXP tol, SEXP pivot)
     int m, n, st, rank = 0;
     SEXP out, coef, fit, perm;
     dims(X, &m, &n, "x");
-    if (len_int(y, "y") != m) Rf_errorcall(R_NilValue, "lm: Längen von x und y passen nicht");
-    if (w != R_NilValue && len_int(w, "w") != m) Rf_errorcall(R_NilValue, "lm: Längen von x und w passen nicht");
+    if (len64(y, "y") != m) Rf_errorcall(R_NilValue, "lm: Längen von x und y passen nicht");
+    if (w != R_NilValue && len64(w, "w") != m) Rf_errorcall(R_NilValue, "lm: Längen von x und w passen nicht");
     ctx_init(&cx);
     out = PROTECT(named_list(4, nm));
     coef = Rf_allocVector(REALSXP, n); SET_VECTOR_ELT(out, 0, coef);
@@ -257,7 +256,7 @@ SEXP C_sl_logit_irls(SEXP X, SEXP y, SEXP maxit, SEXP tol)
     int m, n, st, conv = 0;
     SEXP out, coef;
     dims(X, &m, &n, "x");
-    if (len_int(y, "y") != m) Rf_errorcall(R_NilValue, "glm: Längen von x und y passen nicht");
+    if (len64(y, "y") != m) Rf_errorcall(R_NilValue, "glm: Längen von x und y passen nicht");
     ctx_init(&cx);
     out = PROTECT(named_list(2, nm));
     coef = Rf_allocVector(REALSXP, n); SET_VECTOR_ELT(out, 0, coef);
@@ -275,11 +274,12 @@ SEXP C_sl_logit_irls(SEXP X, SEXP y, SEXP maxit, SEXP tol)
 SEXP C_sl_stineman(SEXP x, SEXP y, SEXP xout)
 {
     sl_ctx cx;
-    int n = len_int(x, "x"), no = len_int(xout, "xout"), st;
+    int64_t n = len64(x, "x"), no = len64(xout, "xout");
+    int st;
     SEXP out;
-    if (len_int(y, "y") != n) Rf_errorcall(R_NilValue, "stinterp: x und y ungleich lang");
+    if (len64(y, "y") != n) Rf_errorcall(R_NilValue, "stinterp: x und y ungleich lang");
     ctx_init(&cx);
-    out = PROTECT(Rf_allocVector(REALSXP, no));
+    out = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) no));
     st = sl_stineman(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), no, REAL(xout), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
@@ -289,11 +289,12 @@ SEXP C_sl_stineman(SEXP x, SEXP y, SEXP xout)
 SEXP C_sl_stineman_slopes(SEXP x, SEXP y, SEXP scale)
 {
     sl_ctx cx;
-    int n = len_int(x, "x"), st;
+    int64_t n = len64(x, "x");
+    int st;
     SEXP out;
-    if (len_int(y, "y") != n) Rf_errorcall(R_NilValue, "stinterp: x und y ungleich lang");
+    if (len64(y, "y") != n) Rf_errorcall(R_NilValue, "stinterp: x und y ungleich lang");
     ctx_init(&cx);
-    out = PROTECT(Rf_allocVector(REALSXP, n));
+    out = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) n));
     st = sl_stineman_slopes(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), lgl1(scale, "scale"), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
@@ -303,11 +304,12 @@ SEXP C_sl_stineman_slopes(SEXP x, SEXP y, SEXP scale)
 SEXP C_sl_stineman_eval(SEXP x, SEXP y, SEXP yp, SEXP xout)
 {
     sl_ctx cx;
-    int n = len_int(x, "x"), no = len_int(xout, "xout"), st;
+    int64_t n = len64(x, "x"), no = len64(xout, "xout");
+    int st;
     SEXP out;
-    if (len_int(y, "y") != n || len_int(yp, "yp") != n) Rf_errorcall(R_NilValue, "stinterp: x, y und yp ungleich lang");
+    if (len64(y, "y") != n || len64(yp, "yp") != n) Rf_errorcall(R_NilValue, "stinterp: x, y und yp ungleich lang");
     ctx_init(&cx);
-    out = PROTECT(Rf_allocVector(REALSXP, no));
+    out = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) no));
     st = sl_stineman_eval(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), (int64_t) XLENGTH(yp), REAL(yp), no,
                           REAL(xout), REAL(out));
     finish(&cx, st, 1);
@@ -321,11 +323,12 @@ SEXP C_sl_smspline_fit(SEXP x, SEXP y, SEXP w, SEXP lambda)
 {
     static const char *nm[] = {"x", "y", "gam", "lambda", "df", "gcv"};
     sl_ctx cx;
-    int n = len_int(x, "x"), st, nk = 0, i;
+    int64_t n = len64(x, "x"), nk = 0, i;
+    int st;
     double lam = 0.0, df = 0.0, gcv = 0.0;
     SEXP out, kn, g, gam, tmp;
-    if (len_int(y, "y") != n) Rf_errorcall(R_NilValue, "smooth.spline: x und y ungleich lang");
-    if (w != R_NilValue && len_int(w, "w") != n) Rf_errorcall(R_NilValue, "smooth.spline: x und w ungleich lang");
+    if (len64(y, "y") != n) Rf_errorcall(R_NilValue, "smooth.spline: x und y ungleich lang");
+    if (w != R_NilValue && len64(w, "w") != n) Rf_errorcall(R_NilValue, "smooth.spline: x und w ungleich lang");
     ctx_init(&cx);
     tmp = PROTECT(Rf_allocVector(REALSXP, 3 * (R_xlen_t) (n > 0 ? n : 1)));
     st = sl_smspline_fit(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), w == R_NilValue ? 0 : (int64_t) XLENGTH(w),
@@ -333,9 +336,9 @@ SEXP C_sl_smspline_fit(SEXP x, SEXP y, SEXP w, SEXP lambda)
                          REAL(tmp) + 2 * (R_xlen_t) n, &lam, &df, &gcv);
     finish(&cx, st, 1);
     out = PROTECT(named_list(6, nm));
-    kn = Rf_allocVector(REALSXP, nk); SET_VECTOR_ELT(out, 0, kn);
-    g = Rf_allocVector(REALSXP, nk); SET_VECTOR_ELT(out, 1, g);
-    gam = Rf_allocVector(REALSXP, nk); SET_VECTOR_ELT(out, 2, gam);
+    kn = Rf_allocVector(REALSXP, (R_xlen_t) nk); SET_VECTOR_ELT(out, 0, kn);
+    g = Rf_allocVector(REALSXP, (R_xlen_t) nk); SET_VECTOR_ELT(out, 1, g);
+    gam = Rf_allocVector(REALSXP, (R_xlen_t) nk); SET_VECTOR_ELT(out, 2, gam);
     for (i = 0; i < nk; i++) {
         REAL(kn)[i] = REAL(tmp)[i];
         REAL(g)[i] = REAL(tmp)[n + i];
@@ -351,11 +354,13 @@ SEXP C_sl_smspline_fit(SEXP x, SEXP y, SEXP w, SEXP lambda)
 SEXP C_sl_smspline_predict(SEXP kn, SEXP g, SEXP gam, SEXP xout)
 {
     sl_ctx cx;
-    int nk = len_int(kn, "knots"), no = len_int(xout, "x"), st;
+    int64_t nk = len64(kn, "knots"), no = len64(xout, "x");
+    int st;
     SEXP out;
-    if (len_int(g, "y") != nk || len_int(gam, "gam") != nk) Rf_errorcall(R_NilValue, "predict.smooth.spline: ungültiges Splineobjekt");
+    if (len64(g, "y") != nk || len64(gam, "gam") != nk)
+        Rf_errorcall(R_NilValue, "predict.smooth.spline: ungültiges Splineobjekt");
     ctx_init(&cx);
-    out = PROTECT(Rf_allocVector(REALSXP, no));
+    out = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) no));
     st = sl_smspline_predict(&cx, nk, REAL(kn), (int64_t) XLENGTH(g), REAL(g), (int64_t) XLENGTH(gam), REAL(gam), no,
                              REAL(xout),
                              REAL(out));

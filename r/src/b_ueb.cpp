@@ -18,7 +18,7 @@ extern "C" SEXP C_pbo_cscv(SEXP s_B, SEXP s_T, SEXP s_combos, SEXP s_half, SEXP 
     const int S = sl::as_int(s_S), N = sl::as_int(s_N);
     if (S < 2 || S % 2 || N < 1 || B.size() != (R_xlen_t) 5 * S * N || T.size() != (R_xlen_t) 5 * N || cb.size() % (S / 2))
       sl::stop("pbo_cscv: Abmessungen passen nicht");
-    const int C = (int) (cb.size() / (S / 2));
+    const int64_t C = (int64_t) (cb.size() / (S / 2));
     for (R_xlen_t i = 0; i < cb.size(); i++) if (cb[i] < 1 || cb[i] > S) sl::stop("pbo_cscv: Block ausserhalb 1..%d", S);
     // seit 1.6.4: metric 0 bis 3 wie die Julia-Huelle (bis 1.6.3 rechnete ein anderer Wert still wie "mean")
     if (sl::as_int(s_metric) < 0 || sl::as_int(s_metric) > 3) sl::stop("pbo_cscv: metric muss 0, 1, 2 oder 3 sein");
@@ -232,6 +232,14 @@ extern "C" {
 
 static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
 
+/* 64-Bit-Größe als int (Abmessung eines R-Objekts): Bereich [0, 2^31 - 1], sonst Meldung */
+static int int_n(int64_t v, const char *fn, const char *arg)
+{
+    if (v < 0 || v > 2147483647)
+        Rf_errorcall(R_NilValue, "interner Fehler: %s: %s = %lld außerhalb [0, 2147483647]", fn, arg, (long long) v);
+    return (int) v;
+}
+
 /* Periodenrenditen -> Matrix G x N (ohne Namen) */
 SEXP C_sl_ana_period_returns(SEXP R, SEXP last)
 {
@@ -246,7 +254,7 @@ SEXP C_sl_ana_period_returns(SEXP R, SEXP last)
     G = XLENGTH(last);
     l = (int64_t *) R_alloc((size_t) (G > 0 ? G : 1), sizeof(int64_t));
     for (i = 0; i < G; i++) l[i] = TYPEOF(last) == INTSXP ? (int64_t) INTEGER(last)[i] : (int64_t) REAL(last)[i];
-    out = PROTECT(Rf_allocMatrix(REALSXP, G, N));
+    out = PROTECT(Rf_allocMatrix(REALSXP, int_n(G, "sl_ana_period_returns", "G"), (int) N));
     ctx_init(&cx);
     st = sl_ana_period_returns(&cx, n, N, (int64_t) XLENGTH(R), REAL(R), G, l, (int64_t) XLENGTH(out), REAL(out));
     finish(&cx, st, 1);
@@ -350,7 +358,7 @@ SEXP C_sl_ps_lhs(SEXP state, SEXP m, SEXP p, SEXP lhs)
     const int64_t mm = i64(m, "m"), pp = i64(p, "p");
     if (pp > 2147483647) bad("p");
     get_state(state, &r);
-    SEXP U = PROTECT(Rf_allocMatrix(REALSXP, (int) mm, (int) pp));
+    SEXP U = PROTECT(Rf_allocMatrix(REALSXP, int_n(mm, "sl_ps_lhs", "m"), (int) pp));
     ctx_init(&cx);
     int st = sl_ps_lhs(&cx, &r, mm, (int) pp, lgl1(lhs, "lhs"), (int64_t) XLENGTH(U), REAL(U));
     finish(&cx, st, 1);

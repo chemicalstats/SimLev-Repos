@@ -3,7 +3,8 @@
 function rolling_vol(x, window)
     v = _fv(x); out = similar(v)
     cx = _ctx()
-    st = ccall((:sl_rolling_vol, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Float64}), cx, Cint(length(v)), v, Cint(window), out)
+    st = ccall((:sl_rolling_vol, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Float64}),
+               cx, Int64(length(v)), v, Cint(window), out)
     _finish(cx, st)
     out
 end

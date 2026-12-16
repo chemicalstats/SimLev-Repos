@@ -98,7 +98,7 @@ Log-Dichte der Frank-Copula rechnet seit 1.6.5 ohne Ausloeschung (bis
 1.6.4 blieb die Schaetzung bei starker positiver Abhaengigkeit bei
 \eqn{\theta \approx 37} stehen). Liegt der Parameter von Clayton,
 Gumbel oder Frank am Rand starker Abhaengigkeit des Suchbereichs
-(\eqn{\theta} bis 60 bzw. \eqn{\pm 60}), gibt die Funktion einen Hinweis;
+(Clayton \eqn{\theta} bis 60, Gumbel \eqn{\theta} bis 61, Frank \eqn{\pm 60}), gibt die Funktion einen Hinweis;
 Schaetzung, Log-Likelihood und AIC dieser Familie sind dann unzuverlaessig.
 Andere Programme begrenzen die Parameter frueher (VineCopula: Clayton 28,
 Gumbel 17, Frank \eqn{\pm 35}, Joe 30), weil ihre Formeln darueber

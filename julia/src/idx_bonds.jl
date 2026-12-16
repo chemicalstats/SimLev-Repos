@@ -33,7 +33,9 @@ function _idx_data(data, fn)
 end
 
 """Stufentabelle (RFrame(date, Wert) oder benannter Vektor mit Datumsnamen), die erst nach dem ersten Datentag
-beginnt: Warnung (seit 1.6.5; R `.step_start_warn`); ungültige Tabellen meldet
+beginnt: mit `vorher = false` (so rufen alle Funktionen) ein Hinweis, mit `vorher = true` eine Warnung
+(R `.step_start_warn`); wie die Zeilen davor gerechnet werden, entscheidet der Aufrufer (mit `vorher = false`
+ohne Rückwärtsfüllen). Ungültige Tabellen meldet
 danach `_resolve_series` wie bisher."""
 function _step_start_warn(x, data, fn, arg; vorher::Bool = true)
     @nospecialize
@@ -125,7 +127,9 @@ bewertet: r_t = P(y_t; c = y_{t-1}, M) - 1 + (1 + y_{t-1}/m)^(m Δt) - 1 mit m =
 Kalendertage seit der Vorzeile / 365.25 (seit 1.7.0 Kupon geometrisch: bei unveränderter Rendite wächst der Index
 mit der effektiven Rendite der Anleihe, unabhängig von der Zeilendichte; bis 1.6.6 linear y_{t-1} Δt). Mit
 `method = "duration"` wird die Kursänderung über modifizierte Duration und Konvexität angenähert, -D Δy +
-(1/2) C Δy^2 (wie bei Swinkels 2019). Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht
+(1/2) C Δy^2 (wie bei Swinkels 2019) mit D und C zur Rendite des Vortags. Eine nicht ganzzahlige
+Kuponzahl n = M m geht unverändert als Exponent in Kurs, Duration und Konvexität ein (ohne Restperiode und
+Stückzins). Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht
 enthalten. Das Ergebnis kann als Kursspalte (Niveau) in `simulation()` oder `bootstrap_config()` verwendet
 werden.
 
@@ -151,7 +155,7 @@ Duration (und beim Verfahren `"duration"` die Konvexität) seit 1.6.4 geschlosse
 bis 1.6.3 über zentrale Differenzen (relativer Fehler bis etwa 2e-6 bei 30 Jahren). Seit 1.6.5 muss `date`
 aufsteigend und ohne NA sein; der Kurs der Anleihe wird über `log1p` ohne Auslöschung bei sehr kleinen Renditen
 gerechnet (Änderung in den letzten Stellen); eine Stufentabelle als `yield`, die erst nach dem ersten Datentag
-beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 
 # Literatur
 Swinkels, L. (2019), Treasury Bond Return Data Starting in 1962, Data 4(3), 91.
@@ -209,7 +213,7 @@ für `simulation()`: I_t = I_{t-1} · (1 + (i_{t-1} - s)/100 · Δt/B) mit Zins 
 Fondskosten), Kalendertagen Δt seit der Vorzeile und Tagesbasis B (Act/360).
 
 Seit 1.6.5 muss `date` aufsteigend und ohne NA sein (sonst Fehler); eine Stufentabelle als `rate`, die erst nach
-dem ersten Datentag beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+dem ersten Datentag beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 
 # Argumente
 - `data`: Tabelle (RFrame) mit Spalte `date` (eine Zeile je Indextag).
@@ -278,8 +282,8 @@ Kalendertagen Δt seit der Vorzeile. Effekte aus der Absicherung nur des Anfangs
 (Restrisiko auf Kursgewinne) sind nicht enthalten.
 
 Seit 1.6.5 muss `date` aufsteigend und ohne NA sein und `local` (nach dem Füllen) endliche Werte > 0 haben
-(sonst Fehler); eine Stufentabelle als Zins, die erst nach dem ersten Datentag beginnt, ergibt eine Warnung
-(davor gilt ihr erster Wert).
+(sonst Fehler); eine Stufentabelle als Zins, die erst nach dem ersten Datentag beginnt, ergibt einen Hinweis;
+davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 
 # Argumente
 - `data`: Tabelle (RFrame) mit Spalte `date`.

@@ -507,7 +507,8 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
             ``"mean_variance"``, ``"max_diversification"``, ``"risk_parity"``, ``"hrp"``, ``"min_cvar"``,
             ``"min_cdar"``, ``"inverse_vol"`` oder ``"equal"``. ``risk_parity``, ``hrp``, ``inverse_vol`` und
             ``equal`` ignorieren ``lower``/``upper`` (mit Warnung, wenn andere als die Standardgrenzen angegeben
-            sind). ``risk_parity``, ``hrp`` und ``inverse_vol`` brechen bei Anlagen ohne Schwankung (Volatilität
+            sind). ``risk_parity``, ``hrp``, ``inverse_vol``, ``max_sharpe`` und ``max_diversification`` brechen
+            bei Anlagen ohne Schwankung (Volatilität
             0, z. B. Geldmarkt mit festem Zins) mit Fehler ab; seit 1.6.5 erhält eine einzige Anlage in allen
             Verfahren das Gewicht 1 (ohne Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Suchen
             ``max_sharpe`` und ``max_diversification`` entlang der Effizienzgrenze (seit 1.6.6 nur noch, wenn ihr
@@ -603,7 +604,8 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
         Renditen: Bei einem DataFrame mit Spalte ``date`` werden die Kurse wie in ``dependence_analysis()``
         aufbereitet (Fortschreiben fehlender Werte, letzte Zeile je ISO-Woche bzw. Kalendermonat, bei ``"day"``
         jede Zeile außer Tagen, an denen sich keine Anlage bewegt) und in einfache Renditen P_t / P_t-1 - 1
-        (Anteile) umgerechnet; die Perioden je Jahr werden aus den Daten ermittelt. Seit 1.6.5 entfällt eine
+        (Anteile) umgerechnet; die Perioden je Jahr werden aus den Daten ermittelt ((Anzahl Perioden - 1) /
+        (Zeitspanne zwischen erstem und letztem Periodenende in Tagen / 365.25)). Seit 1.6.5 entfällt eine
         angebrochene letzte Periode: ist der Abstand der letzten beiden Periodenenden kürzer als die Hälfte des
         mittleren Abstands (z. B. Daten bis Montag bei Wochenrenditen), zählt diese Periode weder in den Perioden je
         Jahr noch in Mittelwert und Kovarianz (Daten bis zum Periodenende unverändert; ``portfolio_rolling()``
@@ -619,9 +621,12 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
           Cornuéjols & Tütüncü 2007; bis 1.6.5 Suche entlang der Effizienzgrenze)
         - ``max_diversification`` | maximales Diversifikationsverhältnis w'σ / √(w'Σ w) (Choueifaty & Coignard
           2008; seit 1.6.6 exaktes Optimum wie ``max_sharpe``)
-        - ``risk_parity`` | gleiche (oder vorgegebene, ``budget``) Risikobeiträge (Spinu 2013)
+        - ``risk_parity`` | gleiche (oder vorgegebene, ``budget``) Risikobeiträge (Spinu 2013; Newton-Verfahren
+          für ½ y'Σy - Σ b_i log y_i ab y_i ∝ 1/σ_i, Schritt halbiert bis zur Armijo-Bedingung mit 1e-4 oder unter
+          1e-12, Ende bei größter Änderung unter 1e-14 oder nach 200 Iterationen; Gewichte y / Σ y)
         - ``hrp`` | Hierarchical Risk Parity (Lopez de Prado 2016; Clusterbaum seit 1.6.5 wie dort auf dem
-          euklidischen Abstand der Spalten von d = √((1 - ρ)/2))
+          euklidischen Abstand der Spalten von d = √((1 - ρ)/2), Verknüpfung single linkage; Varianz jedes
+          Teilclusters mit inverse-Varianz-Gewichten innerhalb des Clusters)
         - ``min_cvar`` | minimaler historischer CVaR (Rockafellar & Uryasev 2000; seit 1.6.6 exakt als lineares
           Programm, bis 1.6.5 geglättet)
         - ``min_cdar`` | minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005; seit 1.6.6
@@ -644,7 +649,7 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
         nach
         Typ 7, wie PerformanceAnalytics). Bei ganzzahligem ``alpha`` mal Periodenzahl und ohne gleiche Werte stimmen
         beide
-        überein, sonst unterscheiden sie sich leicht.
+        überein, sonst unterscheiden sie sich.
         Hat das lineare Programm mehrere gleich gute Lösungen (z. B. eine Anlage ohne Verlust wie ein Geldmarkt mit
         festem Zins, die sich bis zu einem Anteil mit der schwankenden Anlage ohne Drawdown mischen lässt), geben
         ``min_cvar`` und ``min_cdar`` eine davon zurück (eine Ecke des Programms, in allen Sprachen dieselbe);
@@ -656,12 +661,12 @@ def portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, cov
         (``max_diversification``: Volatilitäten σ statt μ - r_f). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio
         entlang der Effizienzgrenze (rund 55 Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit
         Grenzen in Einzelfällen bis rund 1e-3.
-        Mit weniger Perioden als Anlagen ist die Stichprobenkovarianz singulär; gibt es dann eine Mischung ohne
+        Mit höchstens so vielen Perioden wie Anlagen ist die Stichprobenkovarianz singulär; gibt es dann eine Mischung ohne
         Schwankung in den Daten (w'Σ w = 0, bei ``max_sharpe`` mit Überrendite > 0), haben ``max_sharpe`` und
         ``max_diversification`` kein endliches Optimum, und das Ergebnis ist eine solche Mischung (Volatilität 0 bis
         auf Rundung, oft mit der Warnung „NaNs produced“). Abhilfe: mehr Perioden oder ein anderer Schätzer (``cov``).
         Hat kein zulässiges Portfolio eine erwartete Rendite über ``risk_free`` (dann ist das Programm nicht lösbar),
-        ist die maximale Sharpe Ratio nicht sinnvoll definiert (bei negativer Überrendite liegt ihr Maximum nicht auf
+        ist die maximale Sharpe Ratio nicht sinnvoll definiert (bei negativer Überrendite liegt ihr Maximum nicht unbedingt auf
         der Effizienzgrenze): seit 1.7.0 gibt ``max_sharpe`` dann mit einer Warnung das Minimum-Varianz-Portfolio
         zurück (wie ``min_variance``; bis 1.6.6 still den besten Punkt einer Suche entlang der Effizienzgrenze, in
         einer Probe mit Sharpe Ratio -0,200 statt -0,044 des besten Portfolios); rollierende Optimierungen laufen
@@ -1453,8 +1458,8 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
     ``test_groups`` Testgruppen. Je Aufteilung wird auf den übrigen Gruppen optimiert - mit einer Sperrzone
     (``purge``) von Perioden an den Grenzen zu den Testgruppen und einem ``embargo`` danach, damit sich Trainings-
     und Testdaten nicht über Autokorrelation beeinflussen - und das Ergebnis auf den Testgruppen bewertet. Statt
-    eines einzelnen Backtests entsteht so eine Verteilung der Out-of-Sample-Kennzahlen je Verfahren (Lopez de
-    Prado 2018, Kap. 12).
+    eines einzelnen Backtests entsteht so je Verfahren eine Verteilung der Out-of-Sample-Kennzahlen über die
+    Aufteilungen (nicht über zusammengesetzte Backtest-Pfade) (Lopez de Prado 2018, Kap. 12).
 
     Reihen ohne Schwankung (seit 1.7.0):
         Eine Anlage ohne Schwankung (Standardabweichung der Renditen höchstens 1e-10 je Periode, z. B. konstanter Kurs

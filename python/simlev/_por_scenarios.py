@@ -272,12 +272,13 @@ def scenario_entropy_pooling(x, assets, views, *, states=None, frequency=("week"
     (Standard: gleichgewichtete Historie) am nächsten kommen, min_q Σ_j q_j log(q_j / p_j) u. d. N. Aq = b, Gq
     ≤ h, Σ q = 1. Gelöst über das duale Problem (projizierter BFGS der C-Bibliothek von SimLev). Damit lassen sich
     Fragen stellen wie: "Wie sieht die gemeinsame Verteilung von Aktien und Anleihen aus, wenn die Inflation im
-    Mittel 5 % beträgt?" - alle Abhängigkeiten bleiben aus der Historie erhalten, nur die Gewichte der Szenarien
-    ändern sich. Sind die Annahmen nicht (genau genug) erfüllbar, gibt die Funktion eine Warnung aus. Seit 1.7.0 wird jede
+    Mittel 5 % beträgt?" - die Szenarien bleiben die der Historie, nur ihre Gewichte ändern sich (damit
+    kann sich auch die Abhängigkeit ändern). Sind die Annahmen nicht (genau genug) erfüllbar, gibt die Funktion eine Warnung aus. Seit 1.7.0 wird jede
     Annahme an ihrer eigenen Größe geprüft: verfehlt gilt eine Bedingung, wenn ihre Abweichung 1e-4 mal das Größere aus
     ihrem Zielwert und der Streuung ihrer Größe unter der Ausgangsverteilung übersteigt (bis 1.6.6 eine Schwelle nach der
-    größten Annahme, so dass eine unerfüllbare Annahme neben einer Annahme in großen Einheiten ohne Warnung blieb). Eine
-    zweite Warnung kommt, wenn die Lösung fast das ganze Gewicht auf ein Szenario legt (``effective_n < 2``).
+    größten Annahme, so dass eine unerfüllbare Annahme neben einer Annahme in großen Einheiten ohne Warnung blieb). Bei
+    ``view_vol`` ist die Bedingung das zweite Moment: Zielwert ist das Quadrat des angenommenen Werts, Größe die
+    quadrierte Abweichung vom festen Mittelwert (Varianzeinheit, nicht Einheit der Annahme). Eine zweite Warnung kommt, wenn die Lösung fast das ganze Gewicht auf ein Szenario legt (``effective_n < 2``).
     Genauigkeit: Der Optimierer trifft erfüllbare Annahmen auf etwa 1e-8 bis 4e-8 (relativ zu ``max(1, |Zielwert|)``),
     nicht auf Rechengenauigkeit; eine andere Reihenfolge der Szenarien ändert die Wahrscheinlichkeiten um bis zu etwa
     1e-9.

@@ -51,7 +51,8 @@ Seit 1.6.4 eine Zahl > 0.}
 \item{residuals}{"none" (Standard) oder "resample" (seit 1.7.0, nur mit fit): zu den Modellrenditen der
 Rueckrechnungszeilen wird je Zeile ein Residuum addiert (Produkt- minus Modellrendite
 aufeinanderfolgender Handelszeilen im Fit-Fenster, gleichmaessig mit Zuruecklegen gezogen); die
-Schwankung der Rueckrechnung entspricht dann der des Produkts. model bleibt ohne Residuen.}
+Schwankung der Rueckrechnung entspricht dann der des Produkts, sofern die Residuen mit den
+Modellrenditen unkorreliert und untereinander unabhaengig sind. model bleibt ohne Residuen.}
 
 \item{seed}{Startwert der Ziehung der Residuen (nur mit residuals = "resample"); NULL = aus dem Zufallszustand der
 Sitzung (simlev_seed()).}

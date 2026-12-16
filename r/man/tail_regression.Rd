@@ -66,7 +66,8 @@ einer Anlage mit dem (verzoegerten) Zustand von Drittvariablen verschiebt
 den Mittelwert). Ein negativer Koeffizient der Inflation im 5-\%-Quantil
 heisst z. B.: Bei hoeherer Inflation fallen die schlechten Perioden
 schlechter aus, auch wenn sich der Median kaum bewegt. Standardfehler per
-stationaerem Block-Bootstrap der Perioden.
+stationaerem Block-Bootstrap der Perioden (Voraussetzung: Renditen und
+Treiber sind stationaer).
 }
 \details{
 Zielgroesse ist die Log-Rendite der Periode in Prozent,

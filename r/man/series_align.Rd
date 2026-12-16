@@ -43,7 +43,9 @@ Hinweis). Standard \code{Inf} = alle Luecken fuellen.
 Seit 1.6.4 Zahl >= 0 oder Inf.}
 
 \item{start, end}{Optional Beginn und Ende des Zeitraums (Date oder
-\code{"JJJJ-MM-TT"}); \code{NULL} = durch \code{range} bestimmt.}
+\code{"JJJJ-MM-TT"}); \code{NULL} = durch \code{range} bestimmt. Sie
+koennen den durch \code{range} bestimmten Zeitraum nur verkuerzen (ein
+frueheres \code{start} bzw. spaeteres \code{end} wirkt nicht).}
 
 \item{roles}{Seit 1.7.0: Rolle je Spalte des Ergebnisses wie bei
 \code{\link[=series_roles]{series_roles()}} (benannter Vektor, z. B. \code{c(zins = "stufe")});

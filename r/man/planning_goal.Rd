@@ -95,7 +95,9 @@ Die Renditen werden je Periode aus der Stichprobe \code{returns} gezogen
 (unabhaengig ueber die Zeit; Zeilen = Szenarien, gemeinsam ueber die
 Kandidaten). Die Wertfunktion wird auf einem logarithmischen
 Vermoegensraster gespeichert und dazwischen linear in log(Vermoegen) auf
-der Probit-Skala (\code{qnorm} der Wahrscheinlichkeit) interpoliert; in
+der Probit-Skala (\code{qnorm} der Wahrscheinlichkeit, vorher auf [1e-12, 1 - 1e-12]
+begrenzt; bei mehrfach vorkommendem log(Vermoegen) im Raster gilt das
+Mittel der Probit-Werte) interpoliert; in
 der letzten Periode wird die 0/1-Zielbedingung exakt ausgewertet.
 }
 \details{
@@ -103,10 +105,14 @@ Das Raster reicht logarithmisch gleichabstaendig von
 \code{max(1e-6, m / 1000)} (m = kleinster positiver Wert von \code{goal}
 und \code{start_value}) bis \code{20 * max(goal, start_value)};
 \code{goal} (falls > 0) und \code{start_value} sind zusaetzlich exakte
-Rasterpunkte. Faellt das Vermoegen nach einer Zahlung auf 0 oder darunter,
+Rasterpunkte. Unter dem kleinsten Rasterpunkt ist der Wert 0, auch wenn
+spaeter Einzahlungen folgen (bei \code{goal = 0} der Wert am kleinsten Rasterpunkt, solange das
+Vermoegen positiv ist). Faellt das Vermoegen nach einer Zahlung auf 0 oder darunter,
 gilt der Pfad als gescheitert. Bei Gleichstand (Unterschied unter 1e-9)
 waehlt die Politik den Kandidaten mit der geringsten Streuung der
-Log-Renditen. Die Vorwaertssimulation wendet die Politik auf \code{n_sim}
+Log-Renditen (Standardabweichung von \code{log(max(R, 1e-300))} der
+Bruttorenditen R, eine Bruttorendite 0 zaehlt also als
+\code{log(1e-300)}). Die Vorwaertssimulation wendet die Politik auf \code{n_sim}
 zufaellige Pfade an (Kandidat des naechstniedrigeren Rasterpunkts des
 Vermoegens vor der Zahlung).
 

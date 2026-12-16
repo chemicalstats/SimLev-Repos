@@ -45,7 +45,9 @@
 #'     globalen Zustand (ganze Zahl von 0 bis \eqn{2^{31} - 1}) und rechnet dann wie mit
 #'     `seed = k`. [bootstrap()] und [bootstrap_study()] legen k unter `$seed` ab; damit lässt
 #'     sich das Ergebnis wiederholen. Nach `simlev_seed(s)` ist daher auch eine Folge von
-#'     Aufrufen mit `seed = NULL` reproduzierbar.
+#'     Aufrufen mit `seed = NULL` reproduzierbar. Ausnahmen: [regime_hmm()] mit `n_start < 2` und
+#'     [param_search()] mit `method = "grid"` ziehen keinen Startwert; der globale Zustand bleibt
+#'     dann unverändert.
 #'   \item Mit `seed = s` bleibt der globale Zustand unberührt.
 #'   \item Funktionen mit `cores` geben jedem Pfad einen eigenen Strom (Sprung um
 #'     \eqn{2^{128}} je Pfad); das Ergebnis hängt nicht von `cores` oder `chunk_size` ab.

@@ -38,7 +38,7 @@ withdrawal_rule(
 \item{"percent"}{Fester Prozentsatz des aktuellen Depots: \eqn{rate \cdot P}.}
 \item{"vanguard"}{Vanguard Dynamic Spending: \eqn{rate \cdot P}, die Veraenderung gegenueber \eqn{W_{t-1}(1+\pi)} (also real) begrenzt auf +\code{ceiling} Prozent / -\code{floor} Prozent (Standard 5 / 2,5).}
 \item{"guyton_klinger"}{Guyton & Klinger (2006): Erstentnahme \eqn{rate \cdot P_1}, Anfangsrate \eqn{WR_0 =
-    W_1 / P_1}. Danach \eqn{W_{t-1}} mit Inflationsausgleich (hoechstens \code{inflation_cap} Prozent).
+    W_1 / P_1} (\eqn{W_1} nach \code{min_real}/\code{max_real}). Danach \eqn{W_{t-1}} mit Inflationsausgleich (hoechstens \code{inflation_cap} Prozent).
 Withdrawal-Rule (\code{skip_inflation}): kein Inflationsausgleich, wenn die nominale Depotrendite des
 Vorjahres negativ war und die inflationierte Entnahme eine Rate ueber \eqn{WR_0} ergaebe.
 Capital-Preservation-Rule: Kuerzung um \code{cut} Prozent, wenn die aktuelle Rate \eqn{W / P} ueber \eqn{WR_0
@@ -143,8 +143,10 @@ Erzeugt eine validierte Entnahmeregel fuer \code{\link[=withdrawal_simulation]{w
 jedes Planjahres festgelegt (Guyton & Klinger 2006; Suarez et al. 2015) und
 bei unterjaehrigen Perioden gleichmaessig ausgezahlt (Jahresbetrag / Perioden
 je Jahr). Alle Betraege sind Netto-Konsum; Steuern werden zusaetzlich aus dem
-Depot verkauft. Alle Raten und Schranken werden in Prozent angegeben
-(\code{rate = 4} bedeutet 4 \% des Depots); welche Argumente eine Regel
+Depot verkauft. Raten und Schranken werden in Prozent angegeben
+(\code{rate = 4} bedeutet 4 \% des Depots), ausser den Geldbetraegen
+\code{min_real}, \code{max_real} und \code{fv} und den Faktoren
+\code{cape_b} und \code{ratchet_threshold}; welche Argumente eine Regel
 nutzt, zeigt die Tabelle unter Details. Jedes Argument muss eine einzelne
 Zahl ohne \code{NA} im zulaessigen Bereich sein (Prozentsaetze wie
 \code{floor}, \code{cut}, \code{smoothing}, \code{floor95},

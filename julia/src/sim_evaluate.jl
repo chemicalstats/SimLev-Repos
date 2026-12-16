@@ -391,8 +391,10 @@ InvStG, § 23 EStG).
 - `risk_free`: Numerisch oder Character. Annualisierte risikolose Rendite **in Prozent** (z. B. `3` = 3 %
   p.a.) oder Name einer Spalte in `data` mit einer täglichen, annualisierten Zeitreihe in Prozent (z. B. SOFR
   als `5.31`; nur Zahlenspalten, Text-, logische und Faktorspalten sind ein Fehler). Seit 1.6.5 sind fehlende Werte (NA) in der
-  Spalte und Zinsen von -100 oder weniger ein Fehler. `nothing` und `0` sind äquivalent. Jede Tagesrate wird in ihr Tagesäquivalent umgerechnet und
-  von der jeweiligen Tagesrendite abgezogen; Sharpe und Sortino werden auf den Überschussrenditen berechnet.
+  Spalte und Zinsen von -100 oder weniger ein Fehler. `nothing` und `0` sind äquivalent. Von jeder ausgewerteten Rendite wird (1 + rf/100)^(1/P) - 1
+  abgezogen (rf = Zins am Tag der Rendite, P = Zahl der ausgewerteten Renditen je Jahr: Renditen geteilt durch
+  die Spanne vom ersten bis zum letzten Tag in Jahren zu 365,25 Tagen; `result_analysis()` rechnet den Zins
+  dagegen über den Kalenderabstand zur vorigen Zeile auf); Sharpe und Sortino werden auf den Überschussrenditen berechnet.
   LOCF-aufgefüllte Tage werden konsistent ausgeschlossen. Standard: `0`. Zahlen über 0 und unter 0,05
   (vermutlich Anteil, z. B. `0.02` für 2 %) werden mit Warnung als Prozent gelesen; kleine echte Prozentsätze
   wie `0.25` (Geldmarkt 2016--2019) warnen nicht. Für eine Spalte gilt dieselbe Schwelle für den Median ihrer
@@ -415,7 +417,9 @@ InvStG, § 23 EStG).
   Mit Steuer (`tax_profile()`) sind positive Zinsen Kapitalertrag (§ 20 Abs. 1 Nr. 7 EStG, seit 1.7.0): je Jahr
   zum 31.12. und am Ende des Laufs im Tages-Batch dieses Tages abgerechnet, mit Verlusttopf und Sparer-
   Pauschbetrag wie Verkaufsgewinne; jede Anlage zahlt die Steuer auf die Zinsen ihres Geldes (aus Geld, sonst
-  wie eine Steuerzahlung). Negative Zinsen mindern den Kapitalertrag nicht.
+  wie eine Steuerzahlung). Negative Zinsen mindern den Kapitalertrag nicht. Der Faktor gilt für jeden
+  Geldbestand, auch einen negativen (eine nicht bezahlte Steuer, siehe `fractions`): Bei positivem Zins wächst
+  dessen Betrag; als Kapitalertrag zählen nur Zinsen auf ein Guthaben.
   Standard 0: kein Zins wie bis 1.6.6. Größer als -100.
 - `io`: Ausgabestrom für Meldungen und die details-Ausgabe (Standard `stdout`).
 
@@ -489,7 +493,9 @@ Liste der Klasse `"SimLevResult"` mit:
   `serenity`: Serenity Ratio nach KeyQuant (AlternativeSoft): (CAGR - risikoloser Zins) / (Ulcer Index · Pitfall), mit Einzahlungen TTWROR statt CAGR; Pitfall = CDaR / Volatilität. Eigene Festlegungen von SimLev (die Quelle nennt sie nicht): CDaR zum Niveau 95 % = Mittel der Tages-Drawdowns ab ihrem 95-%-Quantil, Volatilität jährlich wie bei `sharpe` (Standardabweichung der Überschussrenditen · Wurzel der Beobachtungen je Jahr), Rendite und Zins jährlich wie bei `martin_ratio`. NA ohne Drawdown oder ohne Schwankung. Seit 1.6.5 (bis 1.6.4 CAGR / (Ulcer Index · Max Drawdown)). - `martin_ratio`: Ulcer
   Performance Index nach Martin: (CAGR - risikoloser Zins) / Ulcer Index, mit Einzahlungen (TTWROR -
   risikoloser Zins) / Ulcer Index; risikoloser Zins = mittlere jährliche Rate wie `risk_free` (als Anteil;
-  seit 1.6.5). - `max_drawdown`: Maximaler Drawdown (positiver Anteil).
+  seit 1.6.5). Abgezogen wird das Mittel der Jahreszinsen der ausgewerteten Renditen; `upi` in
+  `result_analysis()` zieht dagegen den über den Kalenderabstand aufgezinsten Zins p. a. ab (bei festem Zins
+  derselbe Wert). - `max_drawdown`: Maximaler Drawdown (positiver Anteil).
   - `average_drawdown`: Mittlere Tiefe an Tagen unter dem Höchststand (Mittel der Tageswerte von
   `drawdowns` über alle Tage mit Drawdown größer 0; kein Mittel je Phase). - `ulcer_index`: Ulcer Index
   (Wurzel des mittleren quadrierten Drawdowns). - `longest_drawdown`: Längste Phase unter dem Höchststand in
@@ -503,8 +509,8 @@ Liste der Klasse `"SimLevResult"` mit:
   Erstattungen; ein Fließkommarest unter 1e-9 EUR nach einer Erstattung im Jahresabschluss wird 0),
   `loss_carryforward_capital` (§ 20 EStG-Verlustvortrag), `loss_carryforward_private` (§ 23
   EStG-Verlustvortrag), `sparer_pauschbetrag_annual` (jährlicher Pauschbetrag), `sparer_pauschbetrag_used`
-  (insgesamt genutzt), `sparer_pauschbetrag_tax_saved` (genutzter Pauschbetrag mal effektivem Steuersatz),
-  `open_tax_debt` (am Ende offene, nicht gedeckte Steuerschuld: Summe der negativen Geldbestände am letzten
+  (insgesamt genutzt), `sparer_pauschbetrag_tax_saved` (genutzter Pauschbetrag mal effektivem Steuersatz;
+  mit Günstigerprüfung kann die Ersparnis nach Tarif davon abweichen), `open_tax_debt` (am Ende offene, nicht gedeckte Steuerschuld: Summe der negativen Geldbestände am letzten
   Tag, wenn eine Steuerzahlung nicht gedeckt werden konnte; sonst 0). Nur mit `tax = tax_profile()`:
   `next_year`, der Steuerzustand des Jahres nach dem letzten Datentag (für eine Fortsetzung, z. B. in
   `withdrawal_simulation`): genau das, was die Engine diesem Jahr schon zugerechnet hat; endet die Simulation
@@ -567,8 +573,9 @@ bleiben so.
 - `open_lots`: Nur mit `tax = tax_profile()` gefüllt (sonst `nothing`): benannte Liste je Asset mit `lots`
   (`data.frame` der am letzten Tag gehaltenen Lots in FIFO-Reihenfolge: `date` Kaufdatum, `units` verbleibende
   Stück, `price` Anschaffungskurs je Stück wie in der FIFO-Gewinnrechnung, d. h. Briefkurs einschließlich
-  anteiliger Ordergebühr, nach Splits umgerechnet, `vp` bereits versteuerte, bei Verkauf nach § 19 InvStG
-  anzurechnende Vorabpauschale dieser Stück in EUR), `regime` (`"investment_fund"`, `"capital_gains"` oder
+  anteiliger Ordergebühr, nach Splits umgerechnet, `vp` angesetzte, bei Verkauf nach § 19 InvStG
+  anzurechnende Vorabpauschale dieser Stück in EUR, auch soweit sie wegen des Sparer-Pauschbetrags keine Steuer
+  ausgelöst hat), `regime` (`"investment_fund"`, `"capital_gains"` oder
   `"private_sale"`), `partial_exemption` (Teilfreistellung in Prozent), `cash` (Geldbestand des Assets am Ende
   in EUR), `spread` (voller Bid-Ask-Spread in Prozent wie in `asset_config`) und `order_fee` (das Argument
   `order_fee` wie übergeben, `nothing` = keine Ordergebühr), damit Verkaufskosten in späteren Rechnungen
@@ -613,7 +620,9 @@ Bestand x max(0, min(P_Anfang x 0,7 x Basiszins, P_Ende - P_Anfang)) x f mit P_A
 festgesetzter Kurs (Kurs des ersten nicht aufgefüllten Tages des Jahres bzw. der Simulation; § 18 Abs. 1 Satz
 3 InvStG: ein aufgefüllter 1.1. trägt nur den Vorjahresschluss und zählt nicht), P_Ende = letzter Kurs des
 Jahres und f = 1 bei Erwerb vor dem Jahr, sonst (13 - Erwerbsmonat)/12 (§ 18 Abs. 1-2 InvStG; Ausschüttungen
-gibt es im Modell nicht). Die Lot-Werte mindern später den Veräußerungsgewinn (§ 19 InvStG). **Zufluss und
+gibt es im Modell nicht). Beginnen die Daten nach dem 1. Januar, gilt im ersten Jahr der erste Kurs der
+Simulation als P_Anfang; die Vorabpauschale dieses Jahres weicht dann vom Wert mit dem Kurs vom Jahresanfang ab
+(in beide Richtungen), ohne Warnung. Die Lot-Werte mindern später den Veräußerungsgewinn (§ 19 InvStG). **Zufluss und
 Steuer** folgen gemäß § 18 Abs. 3 InvStG am ersten Handelstag des Folgejahres, nach dem Jahresabschluss und
 vor allen Trades dieses Tages, zu dessen Kursen (Cash-Abzug bzw. Zwangsverkauf): Teilfreistellung,
 Verlusttopf, Sparer-Pauschbetrag und Günstigerprüfung des **Zuflussjahres**; die Vorabpauschale ist
@@ -695,7 +704,9 @@ schließt diesen Weg aus. Ohne `taxable_income` bleibt alles unverändert. Die J
 Wert von `twr_index` minus 1, sonst Endwert / (`start_value` plus Rate am Starttag) - 1; seit 1.6.5 zählen die
 Kaufkosten am Starttag mit), `return_on_invested` = (Endwert -
 Eingezahlt) / Eingezahlt mit Eingezahlt = letzter Wert von `invested` (brutto) und `total_return` als
-gleichwertigen Alias für `total_return_twr` (ältere Skripte). Mit Einzahlungen zeigt die Ausgabe beide Werte
+gleichwertigen Alias für `total_return_twr` (ältere Skripte). `n_years` ist `n_days` / 365.25, auf zwei Stellen
+gerundet, mit `n_days` = Zahl der Zeilen einschließlich beider Enden (also bis zu einen Tag mehr als die Spanne
+vom ersten zum letzten Datum, mit der `cagr` rechnet). Mit Einzahlungen zeigt die Ausgabe beide Werte
 („Gesamtrendite (zeitgewichtet)“ und „Gewinn je eingezahltem EUR“ mit Endwert und Eingezahlt); ohne
 Einzahlungen ist die Ausgabe unverändert. Nicht definierte Kennzahlen erscheinen als „nicht definiert
 (Ursache)“ (siehe `undefined_metrics`); eine offene Steuerschuld zeigt `print()` im Steuerteil.
@@ -717,7 +728,7 @@ reduziert, bevor der Rest investiert wird. Für Signal-Assets gilt am Rebalancin
 - Andernfalls nimmt das Asset normal am Gewichts-Rebalancing teil.
 
 Verbleibendes Cash der übrigen Assets (z. B. DCA-Zuflüsse am selben Tag) wird noch am Rebalancing-Tag
-reinvestiert; die Cash-Reserven signalbedingt wartender Signal-Assets bleiben davon unberührt.
+reinvestiert (der Restkauf kostet an Sparplantagen bei Buy-and-Hold-Assets `dca_fee`, sonst `order_fee`); die Cash-Reserven signalbedingt wartender Signal-Assets bleiben davon unberührt.
 
 Außerhalb von Rebalancing-Tagen gilt (unabhängig von `rebalance`): Ein Signal-Asset mit offener Position legt
 neues Geld (Sparraten, Restcash, Umverteilungen, Erstattungen) sofort an wie Buy-and-Hold, außer am Tag eines
@@ -741,7 +752,8 @@ eine Steuerzahlung verkaufen (Vorabpauschale, § 23-Steuer), zahlen zuerst alle 
 der übrigen; die Zwangsverkäufe werden dann gemeinsam so bemessen, dass jeder Erlös nach seinem Anteil an der
 Steuer des Tages den Rest deckt.
 
-Das **Rebalancing mit Steuer** trifft die Zielgewichte genau: nach dem Rebalancing hat jedes Asset w_i V, wobei V
+Das **Rebalancing mit Steuer** trifft die Zielgewichte ohne Spread und Gebühren genau (diese gehen nicht in V
+ein): nach dem Rebalancing hat jedes Asset w_i V, wobei V
 der Depotwert nach der Steuer dieser Umschichtung ist. V ist ein Fixpunkt V = TS - dX(V) (TS Depotwert vor dem
 Rebalancing, dX die Steuer der Verkäufe einschließlich der Neuverteilung im Tages-Batch) und wird iterativ
 bestimmt. Endet die Iteration bei hohem Steuersatz und großem Gewinnanteil nicht nach 100 Runden, wird V mit

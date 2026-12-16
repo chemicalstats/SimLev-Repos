@@ -172,7 +172,9 @@ Bootstrap-Konfiguration erstellen.
 
 Beschreibt, welche Spalten eines Datensatzes gebootstrappt werden, welche Hebelprodukte (LETFs) daraus je Pfad
 abgeleitet werden und welche Zusatzreihen (Zinsen, Inflation, Kalendertage, ...) jeweils aus derselben
-historischen Zeile mitgezogen werden. Das Ergebnis ist die Eingabe `config` von `bootstrap()` und
+historischen Zeile mitgezogen werden. Diese Zeile ist bei "wild" und "reset" die Zeile selbst, bei "evt" der gezogene Rand- oder Rumpftag und
+bei der GARCH- und MS-GARCH-Familie die Zeile des gezogenen standardisierten Residuums; daraus stammen
+auch Zins und Kalendertage der Hebelprodukte. Das Ergebnis ist die Eingabe `config` von `bootstrap()` und
 `bootstrap_study()`.
 
 # Argumente
@@ -258,7 +260,7 @@ angegebenen Arten), `cross`, `input`, `n_indices`, `n_letfs`, `n_aux`, `index_na
 Eingabedaten (`data` in `bootstrap()`): ein Tabelle (RFrame) oder eine Matrix mit einer Zeile je Beobachtung
 (z. B. Kalendertage oder Handelstage) und den hier genannten Spalten. Mit `input = "returns"` enthalten die
 Index-Spalten Brutto-Renditen je Zeile (z. B. 1.002 für +0,2 Prozent), mit `input = "prices"` Kursniveaus.
-Eine Datumsspalte wird nicht benötigt und nicht ausgewertet; Zeilen mit fehlenden Werten in den verwendeten
+Eine Datumsspalte `date` wird nicht benötigt; ist sie vorhanden, liefert sie den Handelstagskalender der Pfade (ohne `dates`) und die Kalendertage je Zeile der Hebelprodukte (ohne `days`), und `vol_unit = "days"` setzt sie voraus; Zeilen mit fehlenden Werten in den verwendeten
 Spalten werden entfernt.
 
 # Beispiel
@@ -662,8 +664,9 @@ end
 """
 GARCH(1,1) / GJR-GARCH(1,1) schätzen (ML → Momente), R: `.fit_garch11`.
 Seit 1.0.0 wie R über die C-Bibliothek slc (`SLib.fit_garch11`):
-ML-Punktschätzer unter Normalverteilung (Raster-Starts, BFGS; GJR mit α + γ ≥ 0, also auch
-γ < 0, und BFGS von allen sieben Rasterpunkten), bei Fehlschlag die Momente
+ML-Punktschätzer unter Normalverteilung (GJR: BFGS von allen sieben Rasterpunkten, α + γ ≥ 0, also auch
+γ < 0; GARCH: Trust-Region-Newton in den natürlichen Parametern mit den Schranken des Modells vom besten
+von 20 nur ausgewerteten Startpunkten), bei Fehlschlag die Momente
 mit Warnung; Methodenlabel "konstant", "ml" oder "momente". Der frühere Weg über die
 rugarch-Nachbildung (mit gosolnp und Uhrzeit-Seed) und Nelder-Mead entfällt. Seit 1.7.1 `raw = true`: rohe Residuen
 (e - mu) / sigma ohne Zentrieren und Normieren (params `garch_resid = "raw"`).
@@ -1310,7 +1313,7 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
 # Argumente
 - `data`: Tabelle (RFrame) oder Matrix mit den in `config` genannten Spalten (Index-Spalten als
   Brutto-Renditen je Zeile oder, bei `input = "prices"`, als Kursniveaus; Zusatzreihen beliebig). Jede Zeile
-  ist ein Simulationsschritt ("Tag"); eine Datumsspalte wird nicht ausgewertet.
+  ist ein Simulationsschritt ("Tag"); eine Datumsspalte `date` wird nicht benötigt; ist sie vorhanden, liefert sie den Handelstagskalender der Pfade (ohne `dates`) und die Kalendertage je Zeile der Hebelprodukte (ohne `days`); `vol_unit = "days"` setzt sie voraus.
   Seit 1.6.4 keine Faktorspalten (Kategorien).
   Seit 1.6.4 müssen die Spalten aus config Zahlen enthalten (Text, auch Zahlen als Text, ist ein Fehler).
 - `config`: Objekt aus `bootstrap_config()`.
@@ -1325,9 +1328,15 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   - "wild": Wild Bootstrap mit gemeinsamem Gewicht je Zeile für alle Reihen (`wild_type`); erhält die
     Chronologie
   - "regime": Volatilitätsregime-Markov-Bootstrap: Regime aus Quantilen der rollierenden Volatilität des
-    Referenzindex (`n_regimes`, `vol_window`)
+    Referenzindex (`n_regimes`, `vol_window`); die obere Grenze des obersten Regimes ist um 1e-10 erhöht, damit
+    die größte Volatilität dazugehört. Die rollierende Volatilität der ersten Zeile ist 0 (ein Wert, also die kleinste Volatilität); die ersten `vol_window` - 1 Zeilen (bei `vol_unit = "days"` die Zeilen, deren Fenster vor dem ersten Datum beginnt) rechnen mit einem kürzeren Fenster ab der ersten Zeile. Die Übergangsmatrix zählt die Regimewechsel mit Laplace-Glättung 0,1 je
+    Feld. Jeder Pfad beginnt in einem Regime aus der stationären Verteilung der Übergangsmatrix (Regime ohne Zeilen
+    ausgenommen) und zieht je Tag gleichverteilt eine Zeile des aktuellen Regimes.
   - "evt": GPD-Tails des Referenzindex plus empirischer Bulk (`tail_prob`, `both_tails`). Rand nach McNeil und Frey
-    (2000) in Stufen: GPD-ML ab 30, Momente ab 20, empirisch ab 5 Werten jenseits der Schwelle. Mit weniger als 5
+    (2000), in Stufen nach eigener Festlegung: GPD-ML ab 30, Momente ab 20, empirisch ab 5 Werten jenseits der Schwelle.
+    Auch die Stufe "empirisch" zieht aus einer GPD (Skala = Standardabweichung der Überschreitungen, fester Formparameter 0,1), nicht aus den beobachteten Überschreitungen; bei den Stufen Momente und empirisch ist die Skala mindestens 1e-3 (absolut, in Renditeeinheiten). Die GPD-ML läuft mit projiziertem BFGS in (log sigma, xi) mit xi im Kasten [-0,999; 10] vom
+    ersten Startwert mit endlicher Likelihood in der Reihenfolge PWM (Hosking, Wallis 1987), Momente, (sd, 0,1);
+    endet sie an einer Kastengrenze, gilt die Momente-Stufe. Mit weniger als 5
     Werten (z. B. 60 Monatsrenditen bei `tail_prob = 0.05`) oder lauter gleichen Werten bricht SimLev seit 1.7.0 mit
     einem Rat ab (größeres `tail_prob` oder `method = "raw"`; bis 1.6.6 sehr breite Ersatzwerte bzw. eine Grenzlösung
     mit Warnung). Übrige Indizes nach `cross` in `bootstrap_config()` (seit 1.7.0; Standard "joint": unverändert aus
@@ -1335,9 +1344,7 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
     Indizes ist der Randtag seit 1.7.0 der Tag, dessen Überschreitung der gezogenen am nächsten liegt (bis 1.6.6 ein
     zufälliger Tag des Rands)
   - "tails": Empirische Tail-Schichtung des Referenzindex (`tail_prob`): zieht mit Wahrscheinlichkeit `tail_prob` eine
-  Zeile aus dem linken Rand, ebenso aus dem rechten Rand, sonst aus der Mitte, also mit denselben Anteilen wie die
-  Daten. In der Verteilung ist das dasselbe wie "raw"; `tail_prob` ändert daran nichts (keine Übergewichtung der
-  Ränder).
+  Zeile aus dem linken Rand, ebenso aus dem rechten Rand, sonst aus der Mitte, je gleich verteilt über die Zeilen des Teils (ein leerer Rand fällt in die Mitte). Linker Rand sind die Zeilen unter dem `tail_prob`-Quantil (Typ 7), rechter Rand die über dem (1 - `tail_prob`)-Quantil, Mitte die übrigen. Bei zwei nicht leeren Rändern hat eine Randzeile also die Wahrscheinlichkeit `tail_prob` / (Zeilen des Rands), eine Zeile der Mitte (1 - 2 `tail_prob`) / (Zeilen der Mitte); dieselbe Verteilung wie "raw" ergibt sich nur, wenn jeder Rand genau den Anteil `tail_prob` der Zeilen hat.
   - "reset": Chronologie mit zufällig gespiegelten Segmenten (`p_break`); erhält die Chronologie. Gespiegelt wird je
   Spalte um das Spaltenmittel mu: aus der Bruttorendite v wird 2 mu - v (seit 1.7.0; bis 1.6.6 um 1, 2 - v, Pfade ohne
   Drift). Seit 1.7.1 beginnt an Tag 1 und mit Wahrscheinlichkeit `p_break` vor jedem weiteren Tag ein Segment, und
@@ -1357,27 +1364,35 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   oder ein Spiegelbild <= 0 ist seit 1.7.0 ein Fehler (bis 1.6.6 still verworfene Pfade).
   - "garch", "gjr_garch": (GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung über
     `cross` in `bootstrap_config()`). Geschätzt per Maximum Likelihood unter Normalverteilung mit der
-    C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; BFGS von sieben
-    Rasterpunkten), notfalls mit Momentschätzern; seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
+    C-Bibliothek von SimLev (GJR mit α + γ ≥ 0, also auch γ < 0; bis Version 1.0.0 γ ≥ 0; GJR: BFGS von sieben
+    Rasterpunkten; GARCH: Trust-Region-Newton mit Schranken vom besten von 20 nur ausgewerteten Startpunkten; der
+    Varianzfilter der Likelihood startet mit der Stichprobenvarianz s^2), notfalls mit festen Werten für die Dynamik und Momentschätzern für omega und mu (
+    alpha = 0,08, beta = 0,88, bei GJR gamma = 0,04, omega = s^2 (1 - alpha - beta - gamma/2), mu =
+    Stichprobenmittel); seit 1.6.6 zusätzlich je ein Lauf von den besten Startpunkten der übrigen Startfamilien (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zählt, wenn er die Likelihood um mehr als 1e-10 relativ verbessert: gewöhnliche Daten wie bisher, bei einem extremen Ausreißer das bessere innere Optimum statt der Randlösung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
     "rugarch"/"optim"). Seit 1.7.0: Landet die Schätzung am Rand (keine Reaktion auf Schocks, max(alpha, alpha + gamma) <= 1e-6, oder seit 1.7.1 omega <= 1e-6 × Stichprobenvarianz, bis 1.7.0 nur omega = 0; auf Reihen ohne Schwankungscluster häufig), rechnet SimLev mit konstanter Schwankung (omega = Stichprobenvarianz, alpha = beta = gamma = 0, mu = Stichprobenmittel; Weg "konstant" mit Hinweis); bis 1.6.6 lief die Randlösung weiter (Abbruch "omega muss > 0 sein" oder gekoppelte Reihen ohne Streuung). Mit omega nahe 0 hat das Modell kein Langfrist-Niveau; bis 1.7.0 standen die Pfade dann fast still (in einer Simulationsstudie Pfadvolatilität bis 1e-5 der Daten, ohne Warnung). Bei "gjr_garch" rechnen Persistenz, Startvarianz und Warnung mit dem Anteil kappa = mean(z^2 1(z < 0)) der standardisierten Residuen statt 1/2 (Persistenz alpha + beta + kappa gamma; bis 1.6.6 alpha + gamma/2 + beta, bei schiefen Residuen begannen die Pfade zu ruhig): Die Pfade ziehen diese Residuen, kappa beschreibt also ihre Dynamik. Die Schätzung selbst begrenzt alpha + beta + gamma/2 < 1 (Normalverteilung, kappa = 1/2); mit einem extremen Tag in den Daten kann die Persistenz der Pfade deshalb über 1 liegen (in der Studie bis 1,77), ihr Modell hat dann keine endliche Langfrist-Varianz. Startvarianz der Pfade ist omega / (1 - Persistenz), wenn die Langfrist-Volatilität zwischen dem 0,5- und dem 2-Fachen der Stichprobenvolatilität liegt und die Persistenz unter 0,9999, sonst seit 1.7.1 die Stichprobenvarianz (bis 1.7.0 omega / (1 - Persistenz) bis Persistenz 0,9999: in der Studie am ersten Tag bis 2,6-fache Volatilität der Daten); danach laufen die Pfade zum geschätzten Niveau. SimLev warnt einmal je Aufruf mit einer gemeinsamen Meldung: seit 1.7.1 ab einer Persistenz von 0.99 (bis 1.7.0 ab 0.999), ab Persistenz 1 mit eigenem Text (bis 1.7.0 "nahe IGARCH") und bei einer Langfrist-Volatilität außerhalb des 0,5- bis 2-Fachen. Schocks klingen dann kaum ab, und lange Pfade aus kurzen Historien werden deutlich unruhiger als die Historie (in einer Probe mit 500 Tagen Historie, 30 Jahren Pfadlänge und Persistenz ab 0.999 im Median rund 74 % mehr Volatilität, im 95-%-Quantil rund das Vierfache); die Schranke alpha + beta <= 1 - 2^-50 bleibt. Grenzen (Simulationsstudie mit bekannter Wahrheit, nur simulierte Daten, echte Märkte nicht geprüft; Persistenz 0,90 bis 0,98, je Lauf 100 Pfade zu 2500 Tagen): Eine Explosion (Pfadvolatilität über dem Doppelten der Daten oder ein Pfad über dem Fünffachen) kam bei 250 / 500 / 1250 / 2500 / 5000 Tagen Historie in 3,1 / 1,2 / 0,35 / 0,05 / 0 % der Läufe vor, gewarnt wurde in 8,7 / 7,6 / 3,4 / 1,1 / 0,05 %; ohne Warnung blieb einer von 8400 Läufen (Persistenz 0,983, ein seltener Zug). Ursache ist meist eine geschätzte Persistenz nahe 1. Mit dicken Rändern der Schocks (t-Verteilung, 5 Freiheitsgrade) oder einem extremen Tag in den Daten blieben 0,3 bis 0,5 % der Läufe ohne Warnung. Auf Reihen ohne Schwankungscluster endet die Schätzung in 43 bis 63 % der Läufe als "konstant" ("gjr_garch" 16 bis 27 %). Pfade mit einer Tagesrendite unter -100 % sind ungültig und werden neu gezogen (max_tries, knockout_rate). Mit einem extremen Tag in den Daten (in der Studie -30 %, das Residuum z liegt dann um -12 bis -20) geschieht das, wenn dieses Residuum in einem Pfad auf einen unruhigen Tag trifft: im Zellmittel bis 3,7 % der Versuche, in einzelnen Läufen bis 29 %. Die übrigen Pfade sind dann eine Auslese ohne diese Abstürze. Urteil der Studie (nur simulierte Daten): trägt eingeschränkt; die Grenze sind Ausreißer: Mit einem einzelnen extremen Tag in den Daten steigt der Anteil ungültiger Versuche (knockout_rate), und mit einem solchen Tag oder Schocks mit dicken Rändern (t-Verteilung, 5 Freiheitsgrade) explodieren vereinzelt Pfade ohne Warnung (Zahlen oben). Die Drift der
     Pfade ist der ML-Schätzwert mu (`garch_drift = "model"`, Standard) oder das Stichprobenmittel (`garch_drift =
     "sample"`); beide liegen meist innerhalb der Schätzunsicherheit, über lange Pfade aber deutlich auseinander (in
-    einer Probe 4,2 % statt 8,3 % geometrische Rendite p. a.). Gezogen werden die standardisierten Residuen, zentriert und auf Streuung 1 gebracht (Standard) oder seit 1.7.1 roh (`garch_resid`).
+    einer Probe 4,2 % statt 8,3 % geometrische Rendite p. a.). Bei `garch_drift = "sample"` wird nur die Drift ersetzt; Residuen, kappa,
+    Persistenz und Startvarianz bleiben die der Schätzung mit dem ML-Schätzwert mu. Mit `garch_resid = "raw"` kommt zur ersetzten Drift etwa mean(z) mal die mittlere Volatilität hinzu (siehe `garch_resid`). Gezogen werden die standardisierten Residuen, zentriert und auf Streuung 1 gebracht (Standard) oder seit 1.7.1 roh (`garch_resid`).
   - "ms_garch", "ms_ar_garch_m", "tvtp_ms_garch": Markov-Switching-GARCH-Familie: eigene ML-Schätzung des
-    MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder
+    MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung mit Mittelwert 0 auf den Nettorenditen (Bruttorendite - 1, ohne Abzug des Stichprobenmittels), Varianzmodell "sGARCH" oder
     "gjrGARCH" je Regime (GJR mit α + γ ≥ 0, also auch γ < 0; BFGS mit analytischem Gradienten von 12 bzw. bei
     "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der Bleibewahrscheinlichkeit: Hat die beste Lösung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im Mittel keine zwei Perioden hält), wird mit dieser Untergrenze neu geschätzt (das Regime liegt dann meist auf 0,5); bei drei Regimen zusätzlich zwei Starts aus der Lösung mit zwei Regimen (ein Regime geteilt), die nur bei einer um mehr als 1e-10 relativ besseren Likelihood zählen); "ms_ar_garch_m" zusätzlich mit AR- und GARCH-in-Mean-Termen je Regime,
     "tvtp_ms_garch" mit zeitvariablen Uebergangswahrscheinlichkeiten (`ms_n_regimes`/`ms_garch_model`,
     `ms_ar_n_regimes`/`ms_ar_garch_model` bzw. `tvtp_n_regimes`/`tvtp_garch_model`). Vorgehen in zwei Stufen: zuerst
-    die ML-Schätzung des MS-GARCH (omega, alpha, beta, gamma je Regime und die Übergangsmatrix P), dann je Regime das Mittel mu_s (bei "ms_garch" seit 1.7.1 mit den geglätteten Regimewahrscheinlichkeiten der Schätzung gewichtet (Kim 1994) und alle um dieselbe Größe verschoben, so dass Summe pi_s mu_s mit der stationären Verteilung pi von P das Stichprobenmittel ist, also auch das erwartete Mittel der Pfade; bis 1.7.0 und bei den beiden anderen Verfahren das Mittel der Tage des Viterbi-Pfads, dann weicht das Pfadmittel um (pi_2 - Anteil_2) (mu_2 - mu_1) vom Stichprobenmittel ab, wenn der Anteil des Regimes auf dem Viterbi-Pfad von pi abweicht), bei "ms_ar_garch_m" und "tvtp_ms_garch" die AR- und GARCH-in-Mean-Terme phi_s in
+    die ML-Schätzung des MS-GARCH (omega, alpha, beta, gamma je Regime und die Übergangsmatrix P), dann je Regime das Mittel mu_s (bei "ms_garch" seit 1.7.1 mit den geglätteten Regimewahrscheinlichkeiten der Schätzung gewichtet (Kim 1994) und alle um dieselbe Größe verschoben, so dass Summe pi_s mu_s mit der stationären Verteilung pi von P das Stichprobenmittel ist, also auch das erwartete Mittel der Pfade; bis 1.7.0 und bei den beiden anderen Verfahren das Mittel der Tage des Viterbi-Pfads, dann weicht das Pfadmittel bei zwei Regimen, phi = lambda = 0 und fester Übergangsmatrix P um (pi_2 - Anteil_2) (mu_2 - mu_1) vom Stichprobenmittel ab, wenn der Anteil des Regimes auf dem Viterbi-Pfad von pi abweicht), bei "ms_ar_garch_m" und "tvtp_ms_garch" die AR- und GARCH-in-Mean-Terme phi_s in
     [-0.5, 0.5] und lambda_s in [-5, 5] (kleinste Quadrate) und bei "tvtp_ms_garch" die zeitvariablen Übergänge (Logit
     je Übergang auf die vorhergesagte Varianz relativ zur Langfrist-Varianz des Regimes minus 1, delta in [-3, 3]).
-    Simuliert wird seit 1.7.0 das geschätzte Modell: alle K Varianzpfade laufen parallel, h_k,t = omega_k + (alpha_k +
+    Regressor der zeitvariablen Übergänge ist bei der Schätzung die vorhergesagte Varianz der Mischung (Summe der Varianzpfade, gewichtet mit den vorhergesagten Regimewahrscheinlichkeiten) geteilt durch die Langfrist-Varianz des Viterbi-Regimes des Tages, im Pfad die Varianz des aktuellen Regimes geteilt durch dessen Langfrist-Varianz, jeweils minus 1, im Pfad auf [-0.99, 10] begrenzt; delta wird nur für Regime mit mindestens 50 Viterbi-Tagen (ohne den letzten Tag) und nur für Übergänge mit mindestens 5 Wechseln auf dem Viterbi-Pfad geschätzt, sonst ist es 0. Simuliert wird seit 1.7.0 das geschätzte Modell: alle K Varianzpfade laufen parallel, h_k,t = omega_k + (alpha_k +
     gamma_k 1(eps_t-1 < 0)) eps_t-1^2 + beta_k h_k,t-1 für jedes Regime k mit demselben Schock; im aktuellen Regime s
-    = s_t ist eps_t = sqrt(h_s,t) z_t mit z_t aus den standardisierten Residuen des Regimes und die Rendite r_t = mu_s
+    = s_t ist eps_t = sqrt(h_s,t) z_t mit z_t aus den standardisierten Residuen des Regimes (Rendite minus bedingtes Mittel des Viterbi-Regimes, geteilt durch die Wurzel der vorhergesagten Varianz der Mischung, also aller Varianzpfade gewichtet mit den vorhergesagten Regimewahrscheinlichkeiten; je Regime mit mindestens 10 Viterbi-Tagen danach zentriert und auf Streuung 1 gebracht) und die Rendite r_t = mu_s
     + phi_s r_t-1 + lambda_s sqrt(h_s,t) + eps_t (phi = lambda = 0 bei "ms_garch"). Die Pfade starten seit 1.7.1 aus den Daten: Start-Regime j aus der stationären Verteilung pi von P, h_k = Summe_t xs_t,j h_k,t / Summe_t xs_t,j, das Mittel des gefilterten Varianzpfads k der Schätzung (Filterstart Stichprobenvarianz wie in der Likelihood), gewichtet mit den geglätteten Wahrscheinlichkeiten xs_t,j des Regimes j (Rückwärtsschritt nach Kim 1994; das Gegenstück zu E[h_k | s = j] auf den Daten, eigene Festlegung). Dieser Start bleibt in der Größe der Daten, auch wenn die Schätzung am Rand liegt (Persistenz nahe 1, z. B. beta ≈ 1 und alpha ≈ 0). Bis 1.7.0 begannen die Pfade im stationären Zustand des Modells, h_k = E[h_k | s]; der wird bei Persistenz nahe 1 beliebig groß (in einer Simulationsstudie am ersten Tag bis 615 % Volatilität gegen 1 % der Daten, bei längeren Pfaden Abbruch „Keine gültigen Pfade“). Hat ein Pfad im Mittel mehr als die doppelte Stichprobenvolatilität (mittlere Varianz des jeweiligen Regimes über dem 4-Fachen der Stichprobenvarianz), warnt SimLev einmal je Aufruf. Grenzen (Simulationsstudie mit bekannter Wahrheit, nur simulierte Daten, echte Märkte nicht geprüft): Bei schwach getrennten Regimen (Volatilität je Regime 0,96 % und 1,21 % je Tag) sind Regimeanteile, -dauern und Persistenz auch mit 10 000 Tagen nicht bestimmbar; bei einem kurzen Regime (mittlere Dauer 5 Tage) liegt die geschätzte Persistenz in 15 bis 24 % der Fälle am Rand (≥ 0,999). SimLev gibt den Hinweis „Regime kaum getrennt“, wenn das kleinste Verhältnis der Volatilitäten zweier Regime (Wurzel aus dem Verhältnis der Startvarianzen h_k bei Start in k) unter 1,5 liegt (eigene Grenze; in der Studie bei schwach getrennten Regimen in 75 bis 90 % der Schätzungen, bei klar getrennten mit Verhältnis um 2 in höchstens 12 % bei 1250 Tagen und höchstens 1 % ab 5000 Tagen). Die Langfrist-Varianz je Regime E[h_s | s] (Normierung der zeitvariablen Übergänge) folgt aus pi: mit q_jk = E[h_k 1(s = j)] und a_k = alpha_k + gamma_k / 2
     gilt q_.k = (I - beta_k P')^-1 (omega_k pi + a_k P' d) mit d_j = q_jj, ein lineares Gleichungssystem in d;
-    E[eps^2] = Summe d_j. Ohne stationäre Lösung gilt je Regime die Stichprobenvarianz. Bis 1.6.6 lief ein einziger
+    E[eps^2] = Summe d_j. Ohne stationäre Lösung gilt je Regime die Stichprobenvarianz. Mindestzahlen: Das Regimemittel braucht
+    bei "ms_garch" eine Summe der geglätteten Wahrscheinlichkeiten von mindestens 10, bei den anderen beiden 10 Tage des
+    Viterbi-Pfads, andernfalls gilt das Stichprobenmittel; AR- und GARCH-in-Mean-Terme werden nur für Regime mit
+    mindestens 30 Viterbi-Tagen geschätzt (sonst 0); ein Regime mit weniger als 10 Viterbi-Tagen zieht seine
+    Residuen aus allen Tagen, und seine Stichprobenvarianz (ohne stationäre Lösung) ist die aller Tage. Bis 1.6.6 lief ein einziger
     Varianzpfad mit Glättung 0,5/0,5 beim Regimewechsel und der Ein-Regime-Langfristvarianz omega / (1 - alpha - beta
     - gamma/2) (Pfade in Proben bis 271 % zu unruhig).
 
@@ -1415,7 +1430,7 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   - garch_resid: Seit 1.7.1, nur "garch" und "gjr_garch": gezogene Residuen, `"normalized"` (Standard, wie bis 1.7.0: die
     standardisierten Residuen z = (r - mu) / sigma, zentriert und auf Streuung 1 gebracht) oder `"raw"` (z ohne diesen
     Schritt, wie im Python-Paket arch; ebenso für die gekoppelten Reihen; bei "gjr_garch" rechnet kappa mit diesen
-    Residuen). Mit "normalized" ist die erwartete Drift der Pfade der Wert aus `garch_drift`; mit "raw" kommt etwa mean(z)
+    Residuen). Persistenz, Startvarianz und Warnung rechnen auch mit "raw" mit alpha + beta + kappa gamma (bei "garch" alpha + beta), nehmen also mean(z^2) = 1 an; die bedingte Varianz der Pfade folgt dann im Mittel dem Faktor alpha mean(z^2) + beta + kappa gamma je Schritt. Mit "normalized" ist die erwartete Drift der Pfade der Wert aus `garch_drift`; mit "raw" kommt etwa mean(z)
     mal die mittlere Volatilität hinzu (in acht simulierten Reihen mit 1000 bzw. 2500 Tagen und `garch_drift = "model"`
     -0,7 bis +2,7 Prozentpunkte p. a.; das Pfadmittel lag dann in allen acht näher am Stichprobenmittel der Renditen).
   - ms_n_regimes, ms_ar_n_regimes, tvtp_n_regimes: Anzahl Regime für "ms_garch", "ms_ar_garch_m" bzw.
@@ -1430,7 +1445,7 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   Der Eintrag `garch_order` (Standard `[1, 1]`) ist vorhanden, ändert aber nichts: die GARCH-Verfahren
   schätzen immer GARCH(1,1).
 - `ess`: Logisch (Standard `false`): ESS-gewichtete Gittersuche über Hyperparameter (wie im Original). Das
-  Budget `n` wird invers zur effektiven Stichprobengröße (ESS) je Kombination verteilt; die Pfade erhalten
+  Budget `n` wird invers zur effektiven Stichprobengröße (ESS) je Kombination verteilt (ESS bei n Renditen der Historie: n / `L` bei "stationary", n / `block_length` bei "block" und "circular", n / (`n_regimes` d) bei "regime" mit d = Mittel von 1 / max(1 - P_kk, 1e-6) über die Diagonale der geschätzten Übergangsmatrix, n (1 - 2 `tail_prob`) bei "evt" (unabhängig von `both_tails`) und "tails", n / (2 K) mit K Regimen bei der MS-GARCH-Familie, sonst n; mindestens 1); die Pfade erhalten
   Gewichte (Mittel 1), mit denen `bootstrap_probability()` und `summary()` rechnen. Für "raw", "garch" und
   "gjr_garch" gibt es kein Standardgitter (dann normaler Bootstrap). Die Gewichte gleichen die ESS aus, nicht den
   Anteil der Pfade: Kombinationen mit langen Blöcken (kleine ESS) erhalten mehr Pfade, beim Standardgitter von
@@ -1450,7 +1465,8 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   erzeugen. Jeder Pfad hat `path_length + 1` Zeilen (Startzeile plus Schritte).
   Seit 1.6.4 höchstens 36600 (100 Jahre in Tagen).
 - `max_tries`: Versuche je Pfad (Standard 10), falls ein Pfad ungültig ist (Indexrendite <= 0 oder nicht
-  endlich). Ein Totalverlust eines Hebelprodukts macht den Pfad nicht ungültig.
+  endlich). Ein Totalverlust eines Hebelprodukts macht den Pfad nicht ungültig, eine nicht endliche
+  Hebelrendite schon.
   Seit 1.6.4 eine ganze Zahl ≥ 1.
 - `seed`: Ganzzahliger Startwert (|seed| < 2^53); `nothing` (Standard) = genau einmal aus dem Zufallszustand
   von SimLev gezogen (siehe `simlev_seed()`; ganze Zahl von 0 bis 2^31 - 1, im Ergebnis unter `seed`
@@ -1458,7 +1474,7 @@ zum Tabelle (RFrame) für `simulation()`; `withdrawal_paths()` wandelt alle Pfad
   Pfad), so dass Pfad i unabhängig von `cores` (und bei `bootstrap_study()` von `chunk_size`) ist und
   `bootstrap()` und `bootstrap_study()` mit gleichem Seed (und gleichen Daten, Verfahren, `params`, `ess` und
   `path_length`) dieselben Pfade erzeugen. Mit angegebenem Seed bleibt der Zufallszustand von SimLev
-  unverändert; mit `seed = nothing` liefern wiederholte Aufrufe verschiedene Pfade. `Random.seed!()` wirkt nicht.
+  unverändert; mit `seed = nothing` liefern wiederholte Aufrufe, außer bei gleichem gezogenem Startwert k (einer von 2^31 Werten), verschiedene Pfade. `Random.seed!()` wirkt nicht.
 - `cores`: Anzahl Läufe:
   `"auto"` (Standard seit 1.6.4; bis 1.6.3 1) oder eine ganze Zahl ≥ 1.
   Mit `"auto"` rechnet SimLev die ersten Einheiten nacheinander, misst ihre Rechenzeit und wählt dann

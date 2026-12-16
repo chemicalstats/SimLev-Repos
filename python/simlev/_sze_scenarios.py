@@ -114,7 +114,8 @@ def scenario_risk(x, weights, *, alpha=0.05):
 
     Berechnet die Portfoliorendite r_j = Σ_i w_i X_ji je Szenario und daraus Kennzahlen, gewichtet mit den
     Szenario-Wahrscheinlichkeiten ``x["prob"]`` (z. B. nach ``scenario_entropy_pooling()``). Quantile sind die
-    kleinste Szenariorendite, bei der die kumulierte Wahrscheinlichkeit den Wert erreicht. Der CVaR ist der
+    kleinste Szenariorendite, bei der die kumulierte Wahrscheinlichkeit den Wert erreicht (verglichen mit
+    a (1 - 4ε) für das Niveau a, ε = Maschinengenauigkeit 2.2e-16). Der CVaR ist der
     erwartete Verlust in der Wahrscheinlichkeitsmasse ``alpha`` der schlechtesten Szenarien (Rockafellar & Uryasev
     2002): Szenarien unterhalb des VaR zählen voll, das Grenzszenario (das den VaR bestimmt) mit dem Teil seiner
     Wahrscheinlichkeit, der die Masse auf ``alpha`` auffüllt. Damit ist der CVaR kohärent und fällt monoton in
@@ -130,7 +131,8 @@ def scenario_risk(x, weights, *, alpha=0.05):
         alpha: Tail-Wahrscheinlichkeit als Anteil für VaR und CVaR (Standard 0.05).
 
     Returns:
-        Benannter numerischer Vektor: ``mean``, ``volatility``, ``var``, ``cvar`` (Verluste positiv), ``q05``,
+        Benannter numerischer Vektor: ``mean``, ``volatility`` (gewichtete Standardabweichung ohne
+        Freiheitsgradkorrektur), ``var``, ``cvar`` (Verluste positiv), ``q05``,
         ``q50``, ``q95`` (Quantile der Portfoliorendite mit Vorzeichen) in der Einheit der Szenarien (bei
         Kursdaten Prozent je Periode) sowie ``prob_loss`` (Wahrscheinlichkeit einer negativen Rendite als Anteil 0
         bis 1).
@@ -192,7 +194,8 @@ def scenario_crisis(data, weights, crises=None, *, rebalance=False):
     2022, Hoch bis Tief des US-Aktienmarkts) und meldet Rendite, maximalen Drawdown und die Erholungsdauer nach
     dem Fensterende, je Anlage und für das Portfolio. Das Fenster beginnt an der ersten Datenzeile ab ``start``
     und endet an der letzten Zeile bis ``end``; fehlende Kurse werden mit dem letzten Wert fortgeschrieben. Krisen
-    außerhalb des Datenzeitraums (oder mit fehlendem Startkurs einer Anlage) werden übersprungen; liegt keine im
+    außerhalb des Datenzeitraums (oder mit höchstens einer Datenzeile im Fenster oder mit fehlendem Startkurs
+    einer Anlage) werden übersprungen; liegt keine im
     Zeitraum, bricht die Funktion ab.
 
     Args:
@@ -209,7 +212,7 @@ def scenario_crisis(data, weights, crises=None, *, rebalance=False):
     Returns:
         DataFrame je Krise im Datenzeitraum: ``crisis``, ``start``, ``end`` (tatsächlich verwendete Datenzeilen),
         ``portfolio`` (Portfoliorendite im Fenster in Prozent), ``max_drawdown`` (maximaler Drawdown des
-        Portfolios im Fenster in Prozent, negativ), ``days_to_recover`` (Kalendertage ab Fensterende, bis der
+        Portfolios im Fenster in Prozent, höchstens 0), ``days_to_recover`` (Kalendertage ab Fensterende, bis der
         Kaufen-und-Halten-Wert des Portfolios (auch bei ``rebalance = True``) wieder den Wert bei Fensterbeginn
         erreicht; 0 = am Fensterende nicht darunter; ``NA`` = nicht erholt bzw. Daten enden) und je Anlage deren
         Rendite im Fenster in Prozent.

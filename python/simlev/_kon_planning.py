@@ -57,8 +57,9 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
     Historische Mittelwerte sind für die Zukunft oft zu optimistisch (z. B. US-Aktien des 20. Jahrhunderts). Diese
     Funktion verschiebt die logarithmierten Renditen jeder Spalte um eine Konstante, so dass die geometrische
     Rendite der Historie der Annahme entspricht. Streuung der Log-Renditen, Schiefe, Abhängigkeiten und zeitliche
-    Muster bleiben unverändert; ein anschließender ``bootstrap()`` zieht dann Pfade mit der gewünschten
-    Renditeerwartung. Eingabe ist ein DataFrame mit Brutto-Renditen je Zeile oder mit Kursniveaus; zurück kommt
+    Muster bleiben unverändert; ein anschließender ``bootstrap()`` zieht dann Pfade, deren geometrische
+    Rendite im Mittel der Annahme entspricht (die arithmetische Rendite liegt um einen von der Streuung
+    abhängigen Betrag höher). Eingabe ist ein DataFrame mit Brutto-Renditen je Zeile oder mit Kursniveaus; zurück kommt
     derselbe DataFrame mit verschobenen Spalten.
 
     Args:
@@ -73,8 +74,9 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
         type: Art der Spalten: ``"returns"`` (Standard; Brutto-Renditen je Zeile, z. B. 1.001 für +0,1 %, wie für
             ``bootstrap()``) oder ``"prices"`` (Kursniveaus; die Verschiebung wird dann als Trend über die Zeilen
             aufmultipliziert).
-        ppy: Renditen (Zeilen) je Jahr. ``None`` (Standard): bei einem DataFrame mit ``date`` Anzahl der Renditen
-            geteilt durch die Spanne von ``date`` in Jahren (Tage / 365.25), sonst 252.
+        ppy: Renditen (Zeilen) je Jahr. ``None`` (Standard): bei einem DataFrame mit ``date`` Anzahl der Zeilen
+            minus 1 geteilt durch die Spanne von ``date`` in Jahren (Tage / 365.25; Zeilen mit fehlenden Werten
+            zählen mit), sonst 252.
 
     Eingaben (seit 1.6.4): ``data`` nur als Tabelle; ``columns`` nicht leere Namen von Zahlenspalten; ``target``
     endlich und > -100; ``ppy`` eine Zahl > 0.

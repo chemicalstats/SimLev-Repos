@@ -39,7 +39,9 @@ def _idx_data(data, fn):
 
 def _step_start_warn(x, data, fn, arg, vorher=True):
     """Stufentabelle (``DataFrame(date, Wert)`` oder benannter Vektor mit Datumsnamen), die erst nach dem ersten
-    Datentag beginnt: Warnung (seit 1.6.5; R ``.step_start_warn``); ungültige
+    Datentag beginnt: mit ``vorher=False`` (so rufen alle Funktionen) ein Hinweis, mit ``vorher=True`` eine Warnung
+    (R ``.step_start_warn``); wie die Zeilen davor gerechnet werden, entscheidet der Aufrufer (mit
+    ``vorher=False`` ohne Rückwärtsfüllen). Ungültige
     Tabellen meldet danach ``_resolve_series`` wie bisher."""
     from ._idx_data_prep import _is_named_numeric, _named_parts, _names_as_dates_optional
     from ._kon_data_prep import _names
@@ -169,7 +171,9 @@ def index_bond(data, yield_=None, *, maturity=10, coupon_frequency=1, method=("e
     Kalendertage seit der Vorzeile / 365.25 (seit 1.7.0 Kupon geometrisch: bei unveränderter Rendite wächst der Index
     mit der effektiven Rendite der Anleihe, unabhängig von der Zeilendichte; bis 1.6.6 linear y_{t-1} Δt). Mit
     ``method = "duration"`` wird die Kursänderung über modifizierte Duration und Konvexität angenähert, -D Δy +
-    (1/2) C Δy^2 (wie bei Swinkels 2019). Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht
+    (1/2) C Δy^2 (wie bei Swinkels 2019) mit D und C zur Rendite des Vortags. Eine nicht ganzzahlige
+    Kuponzahl n = M m geht unverändert als Exponent in Kurs, Duration und Konvexität ein (ohne Restperiode und
+    Stückzins). Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht
     enthalten. Das Ergebnis kann als Kursspalte (Niveau) in ``simulation()`` oder ``bootstrap_config()`` verwendet
     werden.
 
@@ -197,8 +201,8 @@ def index_bond(data, yield_=None, *, maturity=10, coupon_frequency=1, method=("e
         Konvexität) seit 1.6.4 geschlossen gerechnet, auf alle Stellen genau; bis 1.6.3 über zentrale Differenzen
         (relativer Fehler bis etwa 2e-6 bei 30 Jahren). Seit 1.6.5 muss ``date`` aufsteigend und ohne NA sein; der
         Kurs der Anleihe wird über ``log1p`` ohne Auslöschung bei sehr kleinen Renditen gerechnet (Änderung in den
-        letzten Stellen); eine Stufentabelle als ``yield``, die erst nach dem ersten Datentag beginnt, ergibt eine
-        Warnung (davor gilt ihr erster Wert).
+        letzten Stellen); eine Stufentabelle als ``yield``, die erst nach dem ersten Datentag beginnt, ergibt einen
+        Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 
     Literatur:
         Swinkels, L. (2019), Treasury Bond Return Data Starting in 1962, Data 4(3), 91.
@@ -263,7 +267,8 @@ def index_money_market(data, rate, *, spread=0, basis=360, start=100):
     Fondskosten), Kalendertagen Δt seit der Vorzeile und Tagesbasis B (Act/360).
 
     Seit 1.6.5 muss ``date`` aufsteigend und ohne NA sein (sonst Fehler); eine Stufentabelle als ``rate``, die erst
-    nach dem ersten Datentag beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+    nach dem ersten Datentag beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile
+    mit Wert.
 
     Args:
         data: DataFrame mit Spalte ``date`` (eine Zeile je Indextag).
@@ -334,8 +339,8 @@ def index_currency_hedged(data, local, domestic_rate, foreign_rate, *, cost=0, b
     (Restrisiko auf Kursgewinne) sind nicht enthalten.
 
     Seit 1.6.5 muss ``date`` aufsteigend und ohne NA sein und ``local`` (nach dem Füllen) endliche Werte > 0
-    haben (sonst Fehler); eine Stufentabelle als Zins, die erst nach dem ersten Datentag beginnt, ergibt eine
-    Warnung (davor gilt ihr erster Wert).
+    haben (sonst Fehler); eine Stufentabelle als Zins, die erst nach dem ersten Datentag beginnt, ergibt einen
+    Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 
     Args:
         data: DataFrame mit Spalte ``date``.

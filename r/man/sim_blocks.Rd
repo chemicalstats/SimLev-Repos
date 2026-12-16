@@ -74,7 +74,7 @@ funds_costs(fee = 0.95, performance_fee = 5)
     \code{sim_costs}: Ordergebühr: \code{NULL} (keine, Standard), eine Zahl (feste Gebühr in
     EUR je Order) oder \code{list(fixed, percent, min, max)} mit \code{fixed}, \code{min},
     \code{max} in EUR und \code{percent} in Prozent des Ordervolumens, z. B.
-    \code{list(fixed = 4.9, percent = 0.25, max = 59)}. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): \code{min} und \code{max} begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht beim Kauf den
+    \code{list(fixed = 4.9, percent = 0.25, max = 59)}. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): \code{min} und \code{max} begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr rund 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht beim Kauf den
     Einstandskurs (Anschaffungsnebenkosten) und mindert beim Verkauf den Erlös
     (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum Spread je
     Asset (\code{spread} in \code{\link{asset_config}}; einen Spread für die ganze Simulation
@@ -89,7 +89,10 @@ funds_costs(fee = 0.95, performance_fee = 5)
     Steuer-Zwangsverkäufe und die Liquidation am selben Tag kosten \code{order_fee}. Ist der
     erste Simulationstag ein Sparplantag, wird das Startkapital mit \code{order_fee} und nur die
     Sparrate mit \code{dca_fee} angelegt (zwei Orders); fällt ein Sparplantermin auf einen
-    Rebalancing-Tag, wird die Rate im Rebalancing mit angelegt. Standard (\code{NULL}): wie
+    Rebalancing-Tag, wird die Rate im Rebalancing mit angelegt; dessen Käufe kosten
+    \code{order_fee}. Geld, das danach bei einem Buy-and-Hold-Asset übrig ist (Rest seiner Rate;
+    bei nicht ausgelöstem Schwellen-Rebalancing die ganze Rate), wird am selben Tag mit einem
+    Restkauf zu \code{dca_fee} angelegt, bei Signal-Assets zu \code{order_fee}. Standard (\code{NULL}): wie
     \code{order_fee}. Viele Broker führen Sparpläne kostenlos aus (\code{dca_fee = 0}).
   }
   \item{custody_fee}{
@@ -172,9 +175,12 @@ funds_costs(fee = 0.95, performance_fee = 5)
   \item{thresh}{
     \code{rebalance_plan}: Minimale Gewichtsabweichung \strong{in Prozent} (z. B. \code{5}
     = 5 Prozentpunkte, siehe \code{thresh_type}) für einen Rebalancing-Trade; geprüft wird die
-    größte Abweichung über alle aktiven Assets. \code{NULL} (Standard) = an jedem Termin
-    rebalancieren. Gewichte, Abweichung und Depotwert werden an jedem Rebalancing-Tag zum
-    Tageskurs vor dem Handel bestimmt (nach Sparrate und Signal-Ein-/Ausstieg des Tages),
+    größte Abweichung über alle aktiven Assets; rebalanciert wird nur, wenn sie die Schwelle
+    übersteigt (bei Gleichheit nicht). Mit \code{thresh_type = "relative"} zählt ein Asset mit
+    Zielgewicht 0 und Bestand als unendliche Abweichung, ohne Bestand gar nicht.
+    \code{NULL} (Standard) = an jedem Termin rebalancieren. Gewichte, Abweichung und Depotwert werden an jedem Rebalancing-Tag zum
+    Tageskurs vor dem Handel bestimmt (nach Gutschrift der Sparrate des Tages als Geld; der
+    Signal-Ein-/Ausstieg geschieht innerhalb des Rebalancings, ohne getrennte Orders),
     gehandelt wird zum selben Kurs. Werte unter 0,2 (vermutlich Anteil, z. B. \code{0.05} für
     5 Prozentpunkte) werden mit Warnung als Prozent gelesen.
     \code{split_rule}: Numerischer Vektor der Länge 2 \code{c(untere, obere)}: Kursschwellen in
@@ -183,7 +189,8 @@ funds_costs(fee = 0.95, performance_fee = 5)
     wird jeweils auf 100 gesetzt. Bestand, Lots und die gesamte Kurshistorie (auch der
     Jahresanfangskurs für die Vorabpauschale) werden umgerechnet. Erwartet wird
     \code{untere < 100 < obere}; sonst Warnung, da nach dem ersten Split (Kurs 100) an jedem
-    folgenden Tag ein weiterer Split ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler.
+    folgenden Tag, an dem der Kurs noch außerhalb der Schwellen liegt, ein weiterer Split
+    ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler.
     Hat ein Asset am Split-Tag keinen Bestand, wird seine Kursreihe trotzdem umgerechnet.
   }
   \item{thresh_type}{
@@ -225,7 +232,7 @@ funds_costs(fee = 0.95, performance_fee = 5)
   \item{church_tax}{
     \code{tax_profile}: Kirchensteuersatz in Prozent (\code{8} oder \code{9}; Standard
     \code{0}). Setzt den Abgeltungsteuersatz nach § 32d Abs. 1 EStG (25 \% / (1 + 0,25 k)
-    zuzüglich Solidaritätszuschlag und Kirchensteuer), z. B. 27,99 \% bei 9 \%. Auf die
+    zuzüglich Solidaritätszuschlag und Kirchensteuer), z. B. rund 27,995 \% bei 9 \%. Auf die
     Einkommensteuer (§ 23-Steuer mit \code{income_rate()}, persönlicher Satz der
     Günstigerprüfung) wird die Kirchensteuer als \code{church_tax} Prozent der
     Einkommensteuer aufgeschlagen. Mit \code{income_tariff()} ist die Kirchensteuer
@@ -255,8 +262,9 @@ funds_costs(fee = 0.95, performance_fee = 5)
     (vermutlich Anteil) werden mit Warnung als Prozent gelesen, für eine Spalte gilt dieselbe
     Schwelle für den Median; fehlt die Spalte, bricht \code{simulation()} mit Fehler ab.
     Seit 1.7.0 gibt \code{simulation()} mit \code{NULL} und mindestens einem Investmentfonds
-    einen Hinweis aus: ohne Basiszins fehlt die Vorabpauschale, bis zum Verkauf erscheinen
-    Depotwert zu hoch und Steuern zu niedrig (ein Basiszins gilt nicht für alle Jahre).
+    einen Hinweis aus: ohne Basiszins fehlt die Vorabpauschale, bis zum Verkauf können
+    Depotwert zu hoch und Steuern zu niedrig erscheinen, soweit die Vorabpauschale nicht im
+    Sparer-Pauschbetrag steuerfrei bliebe (ein Basiszins gilt nicht für alle Jahre).
   }
   \item{guenstigerpruefung}{
     \code{tax_profile}: Günstigerprüfung nach § 32d Abs. 6 EStG anwenden? Mit
@@ -378,6 +386,13 @@ funds_costs(fee = 0.95, performance_fee = 5)
   801 EUR bis 2022, Freigrenze 600 EUR bis 2023, Investmentsteuer vor 2018). Weitere Vereinfachungen:
   nur thesaurierende Fonds (keine Ausschüttungen), Erstattungen erst zum Jahreswechsel, keine
   Cent-Rundung der Abgeltungsteuer.
+  Zum Jahreswechsel wird der im Jahr dem § 20-Verlusttopf zugeführte und im Jahr nicht wieder
+  verbrauchte Verlust mit den im selben Jahr versteuerten Gewinnen verrechnet: Erstattung =
+  Minimum aus diesem Verlust und der versteuerten Grundlage des Jahres mal effektivem Steuersatz,
+  verteilt nach den Zielgewichten der gestarteten Assets; der Verlusttopf sinkt um die erstattete
+  Grundlage. Danach gibt der verbliebene Verlusttopf den im Jahr genutzten Sparer-Pauschbetrag
+  frei, soweit er die verbliebene versteuerte Grundlage übersteigt; Verlusttopf und genutzter
+  Pauschbetrag sinken um diesen Betrag (Verluste gehen dem Pauschbetrag vor).
 }
 \section{Fondskosten}{
   \code{funds_costs(fee, performance_fee)} ist der Kostenbaustein des Fonds-Wrappers:

@@ -1299,7 +1299,7 @@ static int best_start(const ms_data *d, const double *s2k, const double *P0, dou
 }
 
 /* Startzuordnung .hmm_init_rank: cl (1 … K); seit 1.7.0 Median, Ränge und cut über die R-Bausteine (slc_gnu_rbase.h,
- * slc_gnu_rbase2.h) wie hmm_init in slk_por_research.h */
+ * slc_gnu_rbase2.h) wie hmm_init in slk_reg_research.h */
 static int init_rank(int64_t n, const double *x, int K, int win, int32_t *cl, double *work)
 {
     double *x2 = work, *vol = work + n, *rk = work + 2 * (size_t) n, *code = work + 3 * (size_t) n;

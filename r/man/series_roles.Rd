@@ -23,17 +23,18 @@ Rolle (in der Reihenfolge der Spalten, leer ohne Rolle); mit \code{roles}
 Seit 1.7.0. Liest oder setzt die Rolle der Spalten einer Tabelle (Attribut
 \code{roles}): \code{"kurs"} (handelbarer Kurs; es zaehlen die Tage mit
 Kurs), \code{"stufe"} (Wert, der an jedem Kalendertag gilt, bis ein neuer
-kommt, z. B. Leitzins, Preisindex, Wechselkurs) oder \code{"ereignis"}
+kommt, z. B. Leitzins, Preisindex, Referenz-Wechselkurs) oder \code{"ereignis"}
 (Ereignis an einem Tag, z. B. Kauf- oder Verkaufssignal). Eine Spalte ohne
 Angabe wird wie bisher behandelt.
 }
 \details{
 Die Rolle wird an der Tabelle getragen. Seit 1.7.0 wirkt die Rolle
-\code{"stufe"}: Indikatoren, Signale und \code{\link[=series_trading_days]{series_trading_days()}} zaehlen
+\code{"stufe"}: Indikatoren und Signale zaehlen
 bei einer solchen Spalte Kalendertage (Fenster und \code{lag}; der Wert
 gilt bis zum naechsten, auch zwischen den Zeilen einer
 Handelstagstabelle und in Zeilen ohne Wert), ohne die Hinweise zu
-Handelstagen. Seit 1.7.0 wirkt die Rolle \code{"ereignis"} bei einer Kauf- oder Verkaufsspalte
+Handelstagen; \code{\link[=series_trading_days]{series_trading_days()}} gibt dann fuer alle Zeilen ab dem
+ersten Wert \code{TRUE}. Seit 1.7.0 wirkt die Rolle \code{"ereignis"} bei einer Kauf- oder Verkaufsspalte
 von \code{\link[=simulation]{simulation()}} (\code{signal_buy}, \code{signal_sell}): ein Signal an einem Tag ohne Handel
 gilt am naechsten Handelstag (Einzeltag-Signal; ohne Rolle bleibt eine Signalspalte ein Pegel,
 und der Wert eines Tags ohne Handel wirkt nicht). Die Rolle \code{"kurs"} aendert noch kein

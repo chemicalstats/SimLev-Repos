@@ -424,6 +424,9 @@ print.SimLevResult <- function(x, ...) {
 #'     \item{return_on_invested}{Gewinn je eingezahltem EUR: (Endwert - Eingezahlt) / Eingezahlt mit
 #'       Eingezahlt = letzter Wert von invested (Startwert plus Einzahlungen, brutto)}
 #'     \item{total_return}{gleichwertiger Alias fuer total_return_twr (aeltere Skripte)}
+#'     \item{n_years}{n_days / 365.25, auf zwei Stellen gerundet, mit n_days = Zahl der Zeilen
+#'       einschliesslich beider Enden (also bis zu einen Tag mehr als die Spanne vom ersten zum letzten
+#'       Datum, mit der cagr rechnet)}
 #'     \item{cagr, ttwror}{wie im Ergebnis (mit Einzahlungen cagr geldgewichtet); NA mit Ursache
 #'       in undefined_metrics}
 #'   }

@@ -1,5 +1,16 @@
 # simlev (Python) – Änderungen je Version
 
+## SimLev 1.8.9
+
+### Hilfe berichtigt: Widersprüche und zu weit gehende Zusagen (76 Stellen)
+
+- Widersprüche innerhalb der Hilfe beseitigt und Zusagen auf das zurückgenommen, was die Rechnung trägt, in R, Python und Julia. Beispiele: `bootstrap()` (eine Datumsspalte wird für `vol_unit = "days"`, den Kalender und Hebelprodukte ausgewertet; Formel für die Abweichung des Pfadmittels gilt nur ohne AR-Term), `simulation()` und `sim_blocks()` (das Lot-Feld `vp` ist die angesetzte Vorabpauschale, auch soweit sie wegen des Sparer-Pauschbetrags keine Steuer ausgelöst hat; Ablauf und Gebühren an Tagen mit Sparrate und Rebalancing einschließlich des Restkaufs; Kurs am Jahresanfang, wenn die Daten nach dem 1. Januar beginnen), `plot()` der Simulation (mittlerer Drawdown über die Tage unter dem Hoch), `indicator_persistence()` (Herkunft der Skalen), `indicator_turbulence()`, `signal_analysis()` (Zählung in Handelstagen), `copula_fit()` (Grenzen der Parameter), `withdrawal_rule()`, `tactical_glidepath()`, `tactical_target_volatility()`, `backcast_fit()`, `portfolio_optimize()` (Stichprobenkovarianz singulär ab T ≤ N). Keine Rechnung ist geändert; Ergebnisse unverändert.
+
+### Hilfe beschreibt die Rechnung genauer (rund 80 Stellen); Kommentare berichtigt
+
+- Die Hilfe sagt an rund 80 Stellen in R, Python und Julia jetzt, was gerechnet wird, wo sie bisher weniger oder anderes sagte. Beispiele: `result_heatmap()` (Jahresende „um weniger als“ die größte Lücke), `simulation()` und `result_analysis()` (Abzug des risikolosen Zinses, `martin_ratio` und `upi`, `cash_rate` auch auf negatives Geld, `n_years`), `bootstrap()` (Schätzverfahren je GARCH-Modell, MS-GARCH ohne Mittelwertabzug, Anlauf von `regime`, `tails`, Stufen und Untergrenze von `evt`, ESS-Formeln), `regime_hmm()`, `dependence_analysis()`, `tactical_target_volatility()` (Fenster und Periodenzahl), Stufentabellen der `index_*`-Bausteine (Hinweis und NA vor dem ersten Wert), `scenario_risk()`, `planning_goal()`, `planning_lumpsum_vs_dca()`, `portfolio_*`, `series_align()`, `signal_analysis()`. Keine Rechnung ist geändert; Ergebnisse unverändert.
+- Quelltextkommentare, die eine falsche Kerndatei oder einen veralteten Stand nannten, sind berichtigt.
+
 ## SimLev 1.8.8
 
 ### Kern lehnt nicht endliche Längen, Tage und Indizes ab; weitere Tests

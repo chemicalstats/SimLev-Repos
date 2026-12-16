@@ -47,7 +47,9 @@
 #' Szenarien aus einer Copula mit empirischen Raendern
 #'
 #' Passt eine t-Copula (oder Gauss-Copula) an die Periodenrenditen an:
-#' Korrelationsmatrix aus Kendalls Tau (\eqn{\rho = \sin(\pi\tau/2)}),
+#' Korrelationsmatrix aus Kendalls Tau (\eqn{\rho = \sin(\pi\tau/2)}; liegt ihr
+#' kleinster Eigenwert unter \eqn{10^{-6}}, werden Eigenwerte unter \eqn{10^{-6}}
+#' auf \eqn{10^{-6}} angehoben und die Matrix wieder auf Korrelationen normiert),
 #' Freiheitsgrade per Profil-Likelihood auf den Raengen, Raender empirisch.
 #' Mit \code{stress} wird bedingt simuliert: Die genannten Anlagen werden in
 #' ein Quantilband gezwungen (z. B. Aktien in ihre schlechtesten 5 % der
@@ -59,7 +61,9 @@
 #' Die Periodenrenditen werden wie bei [scenario_entropy_pooling()] gebildet
 #' (einfache Renditen in Prozent je Periode aus Kursdaten; eine fertige
 #' Tabelle ohne \code{date} wird unveraendert verwendet). Die Raender sind
-#' die empirischen Quantilfunktionen mit linearer Interpolation; simulierte
+#' die empirischen Quantilfunktionen mit linearer Interpolation zwischen den
+#' Stuetzstellen (i - 0.5)/T fuer den i-kleinsten von T historischen Werten
+#' (ausserhalb konstant); simulierte
 #' Werte liegen daher nie ausserhalb der historischen Spannweite. Die
 #' Freiheitsgrade werden im Bereich 2.1 bis 100 gesucht; liegen sie an der
 #' Obergrenze 100, gibt die Funktion seit 1.6.6 einen Hinweis (die Daten sind
@@ -102,8 +106,8 @@
 #'   Fehler.
 #'   \code{NULL} (Standard) = unbedingte Simulation.
 #'   Die Randverteilungen sind empirisch und enden am historischen Minimum
-#'   bzw. Maximum: Stress-Szenarien werden nie schlechter als die schlechteste
-#'   beobachtete Periode, und ein Band unter \eqn{1/T} haeuft sich auf diesem
+#'   bzw. Maximum: Stress-Szenarien werden je Anlage nie schlechter als deren
+#'   schlechteste beobachtete Periode (ein Portfolio kann darunter liegen), und ein Band unter \eqn{1/T} haeuft sich auf diesem
 #'   Wert. Reicht ein Band unter \eqn{1/T} bzw. ueber \eqn{1 - 1/T} (T =
 #'   Anzahl Perioden), kommt seit 1.6.5 ein Hinweis.
 #' @param frequency Renditefrequenz bei Kursdaten: \code{"week"} (Standard,

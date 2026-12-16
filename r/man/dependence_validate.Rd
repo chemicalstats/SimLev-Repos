@@ -33,7 +33,8 @@ data.frame mit einer Zeile je Indexpaar und Kennzahl:
 \code{historical} (Wert der Historie), \code{median}, \code{p05},
 \code{p95} (Median und 5-/95-\%-Quantil ueber die Pfade) und
 \code{percentile} (Anteil der Pfade mit Wert <= Historie, 0 bis 1;
-Lesart: geben die Pfade die Kennzahl wieder, ist \code{percentile} etwa
+Lesart: geben die Pfade die Kennzahl wieder und ist ihr Modell nicht an
+derselben Historie geschaetzt, ist \code{percentile} etwa
 gleichverteilt; Werte unter 0,025 oder ueber 0,975 sind dann zweiseitig
 auf dem 5-\%-Niveau auffaellig. Bei fuenf Kennzahlen je Paar ist ein
 auffaelliger Wert auch zufaellig haeufig (bei unabhaengigen Kennzahlen

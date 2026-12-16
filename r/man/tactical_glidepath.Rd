@@ -40,7 +40,9 @@ Rentenbeginn. Eine Stufe beginnt in der ersten Zeile und an der letzten
 vorhandenen Zeile jeder Periode von \code{every}; ihr Gewicht ist
 \eqn{(1 - p) \cdot from + p \cdot to} mit dem Zeitanteil \eqn{p} des
 Datums zwischen \code{start} (0) und \code{end} (1), begrenzt auf 0 bis 1.
-Vor \code{start} gilt \code{from}, nach \code{end} gilt \code{to}; bei
+Zwischen den Stufen wird das Gewicht gehalten: Vor \code{start} gilt
+\code{from}, \code{to} gilt ab der ersten Stufe an oder nach \code{end}
+(bis dahin gilt die letzte Stufe davor); bei
 \code{start = end} wechselt die erste Stufe an oder nach diesem Datum
 direkt auf \code{to}, \code{end} vor \code{start} ist ein Fehler. Das
 Ergebnis geht in \code{\link[=tactical_simulation]{tactical_simulation()}} oder als Kern in

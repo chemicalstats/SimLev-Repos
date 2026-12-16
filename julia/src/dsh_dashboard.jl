@@ -767,8 +767,9 @@ den Hinweis „Zu wenige Daten".
 
 **Sparplan (Einzahlungen, `x["external_flows"] = true`).** Die Wertgrafik zeigt weiterhin den Depotwert
 `x["worth"]` und zusätzlich die Summe der Einzahlungen (Startwert plus Sparraten, `x["invested"]`) als
-gepunktete Linie. Drawdown-Grafik und Drawdown-Kennzahlen beruhen auf dem zeitgewichteten Wertindex
-`x["twr_index"]` (wie `x["drawdowns"]`), die CAGR ist geldgewichtet (interner Zinsfuß) und so beschriftet; die
+gepunktete Linie. Drawdown-Grafik und Drawdown-Kennzahlen beruhen auf `x["drawdowns"]`, also nach
+`dca_plan(drawdown)` im Standard auf dem zeitgewichteten Wertindex `x["twr_index"]`, mit `"worth"` auf dem
+Depotwert `x["worth"]`, die CAGR ist geldgewichtet (interner Zinsfuß) und so beschriftet; die
 Gesamtrendite im Kennzahlen-Panel und im Vergleich ist zeitgewichtet, die Referenzlinie der rollierenden
 Renditen zeigt die TTWROR. `print` und `summary` kennzeichnen die CAGR als geldgewichtet, TTWROR,
 Gesamtrendite und Drawdowns als zeitgewichtet, nennen die eingezahlte Summe und weisen darauf hin, dass

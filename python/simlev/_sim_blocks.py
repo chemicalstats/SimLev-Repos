@@ -328,7 +328,7 @@ def _mk(cls: type, items: list) -> RList:
 # Gemeinsamer Text der neun Baustein-Docstrings (seit 1.6.4 eine Fassung; bis 1.6.3 neunfach kopiert wie die
 # gemeinsame Rd-Seite ?sim_costs): _blk_doc setzt ihn um die Argumente und das Beispiel des Bausteins.
 _BLK_DOC_KOPF = 'Bausteine für simulation: Kosten, Sparplan, Rebalancing, Splits, Steuern; Fondskosten.\n\nDie Einstellungen von ``simulation`` werden als Bausteine übergeben: ``costs = sim_costs()``, ``dca =\ndca_plan()``, ``rebalance = rebalance_plan()``, ``splits = split_rule()``, ``tax = tax_profile()`` (mit\n``income = income_rate()`` oder ``income_tariff()`` und ``harvest = harvest_rule()``). ``None`` heißt aus\n(kein Sparplan, kein Rebalancing, keine Splits, keine Steuern). Jeder Baustein prüft seine Argumente beim\nAnlegen (deutsche Fehlermeldungen und Warnungen) und druckt eine kurze Zusammenfassung. ``simulation()`` prüft\nnur noch das Zusammenspiel mit den Daten (z. B. ob die Spalte ``event_col`` in ``data`` steht oder ob\n``start`` im Datenzeitraum liegt). Die Rechnung der Engine ist dieselbe wie mit den früheren Einzelargumenten.\n\n``funds_costs()`` ist der Kostenbaustein des Fonds-Wrappers (``wrapper_config(costs = funds_costs())``);\n``simulation()`` nimmt ihn nicht an.'
-_BLK_DOC_SCHLUSS = 'Returns:\n    Ein Baustein: Liste mit den Argumenten (nach der Prüfung; ``unit``, ``anchor``, ``thresh_type`` und\n    ``event_mode`` aufgelöst, ``days`` ohne doppelte Tage, ``tariff`` aus einem Dateipfad gelesen) und der\n    Klasse ``SimLevSimCosts``, ``SimLevDcaPlan``, ``SimLevRebalancePlan``, ``SimLevSplitRule``,\n    ``SimLevTaxProfile``, ``SimLevIncomeRate``, ``SimLevIncomeTariff``, ``SimLevHarvestRule`` bzw.\n    ``SimLevFundsCosts``. Die ``print``-Methoden geben ``x`` unsichtbar zurück.\n\nÜbersetzung in die Engine:\n    ``simulation()`` übersetzt die Bausteine am Anfang in die internen Werte der Engine: ``dca_plan()``\n    schaltet den Sparplan ein, ``rebalance_plan()`` das Rebalancing (auch am ersten Simulationstag und am\n    Starttag später startender Assets wird dann über das Rebalancing gekauft); nur mit ``event_col``,\n    ``event_mode = "replace"`` und ``skip = True`` wird ausschließlich an Ereignistagen umgeschichtet. ``tax =\n    tax_profile()`` steht für die persönliche Besteuerung.\n\nRechtsstand:\n    Die Steuerrechnung (``tax_profile()``, ``income_rate()``, ``income_tariff()``, Vorabpauschale) wendet auf alle\n    simulierten Jahre das heutige Recht an, auch in Rückrechnungen über frühere Jahre: Investmentsteuergesetz in der\n    Fassung ab 2018 (Teilfreistellung, Vorabpauschale), Sparer-Pauschbetrag und Freigrenze nach § 23 EStG mit den\n    angegebenen Beträgen (Standard je 1000 EUR, für alle Jahre gleich) und der Einkommensteuertarif der Tarifdatei\n    (mitgeliefert: ab VZ 2026). Früheres Recht wird nicht nachgebildet (z. B. Sparer-Pauschbetrag 801 EUR bis 2022,\n    Freigrenze 600 EUR bis 2023, Investmentsteuer vor 2018). Weitere Vereinfachungen: nur thesaurierende Fonds\n    (keine Ausschüttungen), Erstattungen erst zum Jahreswechsel, keine Cent-Rundung der Abgeltungsteuer.\n\nFondskosten:\n    ``funds_costs(fee, performance_fee)`` ist der Kostenbaustein des Fonds-Wrappers:\n    ``wrapper_config(strategy, costs = funds_costs(...))``. Die Rechnung (Verwaltungsgebühr je Kalendertag,\n    Performancegebühr gegen die High-Water-Mark) steht in ``wrapper_nav``. ``print()`` zeigt die Überschrift\n    „Fondskosten (funds_costs)“. Der frühere Fondsmodus ``simulation(funds = funds_costs())`` ist entfernt;\n    ``simulation(funds = )`` ergibt den Fehler für ein unbekanntes Argument.'
+_BLK_DOC_SCHLUSS = 'Returns:\n    Ein Baustein: Liste mit den Argumenten (nach der Prüfung; ``unit``, ``anchor``, ``thresh_type`` und\n    ``event_mode`` aufgelöst, ``days`` ohne doppelte Tage, ``tariff`` aus einem Dateipfad gelesen) und der\n    Klasse ``SimLevSimCosts``, ``SimLevDcaPlan``, ``SimLevRebalancePlan``, ``SimLevSplitRule``,\n    ``SimLevTaxProfile``, ``SimLevIncomeRate``, ``SimLevIncomeTariff``, ``SimLevHarvestRule`` bzw.\n    ``SimLevFundsCosts``. Die ``print``-Methoden geben ``x`` unsichtbar zurück.\n\nÜbersetzung in die Engine:\n    ``simulation()`` übersetzt die Bausteine am Anfang in die internen Werte der Engine: ``dca_plan()``\n    schaltet den Sparplan ein, ``rebalance_plan()`` das Rebalancing (auch am ersten Simulationstag und am\n    Starttag später startender Assets wird dann über das Rebalancing gekauft); nur mit ``event_col``,\n    ``event_mode = "replace"`` und ``skip = True`` wird ausschließlich an Ereignistagen umgeschichtet. ``tax =\n    tax_profile()`` steht für die persönliche Besteuerung.\n\nRechtsstand:\n    Die Steuerrechnung (``tax_profile()``, ``income_rate()``, ``income_tariff()``, Vorabpauschale) wendet auf alle\n    simulierten Jahre das heutige Recht an, auch in Rückrechnungen über frühere Jahre: Investmentsteuergesetz in der\n    Fassung ab 2018 (Teilfreistellung, Vorabpauschale), Sparer-Pauschbetrag und Freigrenze nach § 23 EStG mit den\n    angegebenen Beträgen (Standard je 1000 EUR, für alle Jahre gleich) und der Einkommensteuertarif der Tarifdatei\n    (mitgeliefert: ab VZ 2026). Früheres Recht wird nicht nachgebildet (z. B. Sparer-Pauschbetrag 801 EUR bis 2022,\n    Freigrenze 600 EUR bis 2023, Investmentsteuer vor 2018). Weitere Vereinfachungen: nur thesaurierende Fonds\n    (keine Ausschüttungen), Erstattungen erst zum Jahreswechsel, keine Cent-Rundung der Abgeltungsteuer.\n    Zum Jahreswechsel wird der im Jahr dem § 20-Verlusttopf zugeführte und im Jahr nicht wieder verbrauchte\n    Verlust mit den im selben Jahr versteuerten Gewinnen verrechnet: Erstattung = Minimum aus diesem Verlust und\n    der versteuerten Grundlage des Jahres mal effektivem Steuersatz, verteilt nach den Zielgewichten der gestarteten\n    Assets; der Verlusttopf sinkt um die erstattete Grundlage. Danach gibt der verbliebene Verlusttopf den im Jahr\n    genutzten Sparer-Pauschbetrag frei, soweit er die verbliebene versteuerte Grundlage übersteigt; Verlusttopf\n    und genutzter Pauschbetrag sinken um diesen Betrag (Verluste gehen dem Pauschbetrag vor).\n\nFondskosten:\n    ``funds_costs(fee, performance_fee)`` ist der Kostenbaustein des Fonds-Wrappers:\n    ``wrapper_config(strategy, costs = funds_costs(...))``. Die Rechnung (Verwaltungsgebühr je Kalendertag,\n    Performancegebühr gegen die High-Water-Mark) steht in ``wrapper_nav``. ``print()`` zeigt die Überschrift\n    „Fondskosten (funds_costs)“. Der frühere Fondsmodus ``simulation(funds = funds_costs())`` ist entfernt;\n    ``simulation(funds = )`` ergibt den Fehler für ein unbekanntes Argument.'
 
 
 def _blk_doc(f):
@@ -350,7 +350,7 @@ def sim_costs(order_fee: Any = None, dca_fee: Any = None, *, custody_fee: Any = 
         order_fee: ``sim_costs``: Ordergebühr: ``None`` (keine, Standard), eine Zahl (feste Gebühr in EUR je
             Order) oder ``{"fixed": ..., "percent": ..., "min": ..., "max": ...}`` mit ``fixed``, ``min``, ``max``
             in EUR und ``percent`` in Prozent des Ordervolumens, z. B. ``{"fixed": 4.9, "percent": 0.25, "max":
-            59}``. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): ``min`` und ``max`` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim
+            59}``. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): ``min`` und ``max`` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr rund 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim
             Verkauf den Erlös (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum
             Spread je Asset (``spread`` in ``asset_config``; einen Spread für die ganze Simulation gibt es nicht).
             Unbekannte Listenfelder (z. B. ``fix`` statt ``fixed``) und negative Gebühren führen zu einem Fehler;
@@ -362,7 +362,10 @@ def sim_costs(order_fee: Any = None, dca_fee: Any = None, *, custody_fee: Any = 
             Steuer-Zwangsverkäufe und die Liquidation am selben Tag kosten ``order_fee``. Ist der erste
             Simulationstag ein Sparplantag, wird das Startkapital mit ``order_fee`` und nur die Sparrate mit
             ``dca_fee`` angelegt (zwei Orders); fällt ein Sparplantermin auf einen Rebalancing-Tag, wird die Rate
-            im Rebalancing mit angelegt. Standard (``None``): wie ``order_fee``. Viele Broker führen Sparpläne
+            im Rebalancing mit angelegt; dessen Käufe kosten ``order_fee``. Geld, das danach bei einem
+            Buy-and-Hold-Asset übrig ist (Rest seiner Rate; bei nicht ausgelöstem Schwellen-Rebalancing die ganze
+            Rate), wird am selben Tag mit einem Restkauf zu ``dca_fee`` angelegt, bei Signal-Assets zu
+            ``order_fee``. Standard (``None``): wie ``order_fee``. Viele Broker führen Sparpläne
             kostenlos aus (``dca_fee = 0``).
         custody_fee: ``sim_costs``: seit 1.6.5 jährliche Depotgebühr: ``None`` (keine, Standard), eine Zahl (fester
             Betrag in EUR je Jahr) oder ``{"fixed": ..., "percent": ..., "min": ..., "max": ...}`` mit ``percent`` in
@@ -422,16 +425,19 @@ def rebalance_plan(span: Any = None, days: Any = None, *, unit: Any = ("month", 
             Standard: ``False``.
         thresh: ``rebalance_plan``: Minimale Gewichtsabweichung **in Prozent** (z. B. ``5`` = 5 Prozentpunkte,
             siehe ``thresh_type``) für einen Rebalancing-Trade; geprüft wird die größte Abweichung über alle
-            aktiven Assets. ``None`` (Standard) = an jedem Termin rebalancieren. Gewichte, Abweichung und
-            Depotwert werden an jedem Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Sparrate und
-            Signal-Ein-/Ausstieg des Tages), gehandelt wird zum selben Kurs. Werte unter 0,2 (vermutlich Anteil,
+            aktiven Assets; rebalanciert wird nur, wenn sie die Schwelle übersteigt (bei Gleichheit nicht). Mit
+            ``thresh_type = "relative"`` zählt ein Asset mit Zielgewicht 0 und Bestand als unendliche Abweichung,
+            ohne Bestand gar nicht. ``None`` (Standard) = an jedem Termin rebalancieren. Gewichte, Abweichung und
+            Depotwert werden an jedem Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Gutschrift der
+            Sparrate des Tages als Geld; der Signal-Ein-/Ausstieg geschieht innerhalb des Rebalancings, ohne
+            getrennte Orders), gehandelt wird zum selben Kurs. Werte unter 0,2 (vermutlich Anteil,
             z. B. ``0.05`` für 5 Prozentpunkte) werden mit Warnung als Prozent gelesen. ``split_rule``:
             Numerischer Vektor der Länge 2 ``[untere, obere]``: Kursschwellen in Preiseinheiten der Kursreihe.
             Steigt der Kurs über die obere Schwelle, folgt ein Split (Verhältnis Kurs/100), fällt er unter die
             untere, eine Zusammenlegung (100/Kurs); der Kurs wird jeweils auf 100 gesetzt. Bestand, Lots und die
             gesamte Kurshistorie (auch der Jahresanfangskurs für die Vorabpauschale) werden umgerechnet. Erwartet
             wird ``untere < 100 < obere``; sonst Warnung, da nach dem ersten Split (Kurs 100) an jedem folgenden
-            Tag ein weiterer Split ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein Asset am
+            Tag, an dem der Kurs noch außerhalb der Schwellen liegt, ein weiterer Split ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein Asset am
             Split-Tag keinen Bestand, wird seine Kursreihe trotzdem umgerechnet.
         thresh_type: ``"absolute"`` (Standard): ``thresh`` sind Prozentpunkte des Gewichts (5 = Ziel 40 % darf
             35--45 % sein). ``"relative"``: Prozent des Zielgewichts (25 = Ziel 40 % darf 30--50 % sein).
@@ -512,16 +518,19 @@ def split_rule(thresh: Any = _MISSING) -> SimLevSplitRule:
     Args:
         thresh: ``rebalance_plan``: Minimale Gewichtsabweichung **in Prozent** (z. B. ``5`` = 5 Prozentpunkte,
             siehe ``thresh_type``) für einen Rebalancing-Trade; geprüft wird die größte Abweichung über alle
-            aktiven Assets. ``None`` (Standard) = an jedem Termin rebalancieren. Gewichte, Abweichung und
-            Depotwert werden an jedem Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Sparrate und
-            Signal-Ein-/Ausstieg des Tages), gehandelt wird zum selben Kurs. Werte unter 0,2 (vermutlich Anteil,
+            aktiven Assets; rebalanciert wird nur, wenn sie die Schwelle übersteigt (bei Gleichheit nicht). Mit
+            ``thresh_type = "relative"`` zählt ein Asset mit Zielgewicht 0 und Bestand als unendliche Abweichung,
+            ohne Bestand gar nicht. ``None`` (Standard) = an jedem Termin rebalancieren. Gewichte, Abweichung und
+            Depotwert werden an jedem Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Gutschrift der
+            Sparrate des Tages als Geld; der Signal-Ein-/Ausstieg geschieht innerhalb des Rebalancings, ohne
+            getrennte Orders), gehandelt wird zum selben Kurs. Werte unter 0,2 (vermutlich Anteil,
             z. B. ``0.05`` für 5 Prozentpunkte) werden mit Warnung als Prozent gelesen. ``split_rule``:
             Numerischer Vektor der Länge 2 ``[untere, obere]``: Kursschwellen in Preiseinheiten der Kursreihe.
             Steigt der Kurs über die obere Schwelle, folgt ein Split (Verhältnis Kurs/100), fällt er unter die
             untere, eine Zusammenlegung (100/Kurs); der Kurs wird jeweils auf 100 gesetzt. Bestand, Lots und die
             gesamte Kurshistorie (auch der Jahresanfangskurs für die Vorabpauschale) werden umgerechnet. Erwartet
             wird ``untere < 100 < obere``; sonst Warnung, da nach dem ersten Split (Kurs 100) an jedem folgenden
-            Tag ein weiterer Split ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein Asset am
+            Tag, an dem der Kurs noch außerhalb der Schwellen liegt, ein weiterer Split ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein Asset am
             Split-Tag keinen Bestand, wird seine Kursreihe trotzdem umgerechnet.
 
     Beispiel::
@@ -653,7 +662,7 @@ def tax_profile(rate: Any = _Dflt(26.375), *, church_tax: Any = 0, sparer_pausch
             durch den Satz nach § 32d Abs. 1 EStG ersetzt). Standard: ``26.375``.
         church_tax: ``tax_profile``: Kirchensteuersatz in Prozent (``8`` oder ``9``; Standard ``0``). Setzt den
             Abgeltungsteuersatz nach § 32d Abs. 1 EStG (25 % / (1 + 0,25 k) zuzüglich Solidaritätszuschlag und
-            Kirchensteuer), z. B. 27,99 % bei 9 %. Auf die Einkommensteuer (§ 23-Steuer mit ``income_rate()``,
+            Kirchensteuer), z. B. rund 27,995 % bei 9 %. Auf die Einkommensteuer (§ 23-Steuer mit ``income_rate()``,
             persönlicher Satz der Günstigerprüfung) wird die Kirchensteuer als ``church_tax`` Prozent der
             Einkommensteuer aufgeschlagen. Mit ``income_tariff()`` ist die Kirchensteuer ``church_tax`` Prozent
             der Einkommensteuer und wird als Sonderausgabe im Jahr ihrer Zahlung berücksichtigt. Zulässig ist eine
@@ -675,7 +684,8 @@ def tax_profile(rate: Any = _Dflt(26.375), *, church_tax: Any = 0, sparer_pausch
             (vermutlich Anteil) werden mit Warnung als Prozent gelesen, für eine Spalte gilt dieselbe Schwelle für
             den Median; fehlt die Spalte, bricht ``simulation()`` mit Fehler ab. Seit 1.7.0 gibt ``simulation()`` mit
             ``None`` und mindestens einem Investmentfonds einen Hinweis aus: ohne Basiszins fehlt die
-            Vorabpauschale, bis zum Verkauf erscheinen Depotwert zu hoch und Steuern zu niedrig (ein Basiszins gilt
+            Vorabpauschale, bis zum Verkauf können Depotwert zu hoch und Steuern zu niedrig erscheinen, soweit die
+            Vorabpauschale nicht im Sparer-Pauschbetrag steuerfrei bliebe (ein Basiszins gilt
             nicht für alle Jahre).
         guenstigerpruefung: ``tax_profile``: Günstigerprüfung nach § 32d Abs. 6 EStG anwenden? Mit
             ``income_rate()`` wird statt ``rate`` der persönliche Satz (mit Soli und Kirchensteuer) verwendet,

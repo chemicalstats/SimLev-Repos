@@ -67,7 +67,9 @@ andere, ausser innerhalb von \code{\link[=withdrawal_max_rate]{withdrawal_max_ra
 \item{discrete}{\code{years}, \code{prob}: eigene Wahrscheinlichkeiten je
 Laufzeit, z. B. \code{years = c(25, 30, 35, 40), prob = c(.3, .4, .2, .1)}.}
 \item{normal}{\code{mean}, \code{sd}, \code{min}, \code{max}: gerundet und
-auf \code{[min, max]} begrenzt.}
+auf \code{[min, max]} begrenzt (Werte ausserhalb werden auf die Grenze
+gesetzt, nicht neu gezogen; \code{min} und \code{max} erhalten so die
+Wahrscheinlichkeit der Raender).}
 \item{triangular}{\code{min}, \code{mode}, \code{max} mit
 \code{min <= mode <= max}.}
 \item{sample}{\code{years}: eigene Stichprobe von Laufzeiten, aus der mit

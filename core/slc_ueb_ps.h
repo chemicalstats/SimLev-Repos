@@ -29,7 +29,11 @@ extern "C" {
 int sl_ps_levels(sl_ctx *cx, double lower, double upper, double step, int64_t n, int kind, int integer, int typ,
                  int regel, int64_t cap_out, double *out, int64_t *nout, int *rint) SL_NOTHROW;
 /* .ps_map: kind 0 diskret mit L Werten: out = Stelle min(L, floor(u L) + 1) (1-basiert); kind 1 lower + u (upper -
- * lower), kind 2 exp(log(lower) + u (log(upper) - log(lower))); integer: round. regel wie sl_ps_levels. m >= 0. */
+ * lower), kind 2 exp(log(lower) + u (log(upper) - log(lower))); integer: round. regel 0 = wie 1.6.6; regel 1 (so
+ * rufen alle Bindungen) = bei integer und kind 1/2 ganze Zahlen a = round(lower) .. b = round(upper) gleichmäßig
+ * (linear a + floor(u (b - a + 1)), log über die vollen Zellen [a - 0.5, b + 0.5] (unten lower, wenn a - 0.5 <= 0) und
+ * gerundet, je begrenzt auf [a, b]), sonst
+ * wie regel 0; andere Werte interner Fehler. m >= 0. */
 int sl_ps_map(sl_ctx *cx, int64_t m, const double *u, int kind, int64_t L, double lower, double upper, int integer,
               int regel, double *out) SL_NOTHROW;
 /* Zufallszahlen des Versuchsplans, U m x p spaltenweise: je Spalte lhs = 1: s = sl_sample(m) (ohne Zurücklegen),

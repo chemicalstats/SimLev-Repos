@@ -10,7 +10,8 @@
 #   print.SimLevGoalPlan()
 #   .goal_keep()
 #   plot.SimLevGoalPlan()
-# .Call-Huellen: src/b_pla.cpp (C_goal_forward), registriert in src/init.cpp; Rechnung in slc_gkx_ctx.cpp,
+# .Call-Huellen: src/b_pla.cpp (C_goal_dp, C_goal_forward), src/b_pla_research.cpp (C_pla_goal_grid,
+#   C_pla_goal_keep), registriert in src/init.cpp; Rechnung in slc_gkx_ctx.cpp,
 #   slk_pla_research.h (Kopien von core/).
 # =============================================================================
 
@@ -26,17 +27,23 @@
 #' (unabhaengig ueber die Zeit; Zeilen = Szenarien, gemeinsam ueber die
 #' Kandidaten). Die Wertfunktion wird auf einem logarithmischen
 #' Vermoegensraster gespeichert und dazwischen linear in log(Vermoegen) auf
-#' der Probit-Skala (\code{qnorm} der Wahrscheinlichkeit) interpoliert; in
+#' der Probit-Skala (\code{qnorm} der Wahrscheinlichkeit, vorher auf [1e-12, 1 - 1e-12]
+#' begrenzt; bei mehrfach vorkommendem log(Vermoegen) im Raster gilt das
+#' Mittel der Probit-Werte) interpoliert; in
 #' der letzten Periode wird die 0/1-Zielbedingung exakt ausgewertet.
 #'
 #' Das Raster reicht logarithmisch gleichabstaendig von
 #' \code{max(1e-6, m / 1000)} (m = kleinster positiver Wert von \code{goal}
 #' und \code{start_value}) bis \code{20 * max(goal, start_value)};
 #' \code{goal} (falls > 0) und \code{start_value} sind zusaetzlich exakte
-#' Rasterpunkte. Faellt das Vermoegen nach einer Zahlung auf 0 oder darunter,
+#' Rasterpunkte. Unter dem kleinsten Rasterpunkt ist der Wert 0, auch wenn
+#' spaeter Einzahlungen folgen (bei \code{goal = 0} der Wert am kleinsten Rasterpunkt, solange das
+#' Vermoegen positiv ist). Faellt das Vermoegen nach einer Zahlung auf 0 oder darunter,
 #' gilt der Pfad als gescheitert. Bei Gleichstand (Unterschied unter 1e-9)
 #' waehlt die Politik den Kandidaten mit der geringsten Streuung der
-#' Log-Renditen. Die Vorwaertssimulation wendet die Politik auf \code{n_sim}
+#' Log-Renditen (Standardabweichung von \code{log(max(R, 1e-300))} der
+#' Bruttorenditen R, eine Bruttorendite 0 zaehlt also als
+#' \code{log(1e-300)}). Die Vorwaertssimulation wendet die Politik auf \code{n_sim}
 #' zufaellige Pfade an (Kandidat des naechstniedrigeren Rasterpunkts des
 #' Vermoegens vor der Zahlung).
 #'
@@ -159,7 +166,7 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
   horizon <- as.integer(horizon)
   if (is.null(colnames(R))) colnames(R) <- paste0("P", seq_len(K))
   cf <- rep_len(contributions, horizon)
-  # Raster und Rangfolge im Kern (core/slk_por_research.h, goal_grid; bis 1.6.6 hier): wmax = 20 max(goal, start),
+  # Raster und Rangfolge im Kern (core/slk_pla_research.h, goal_grid; bis 1.6.6 hier): wmax = 20 max(goal, start),
   # wmin = max(1e-6, min der positiven von goal, start / 1000), Raster exp(seq(log wmin, log wmax, length.out =
   # n_grid)) ohne Punkte relativ naeher als 1e-12 an Ziel oder Startwert (seit 1.6.5), dazu diese als exakte
   # Rasterpunkte; Rangfolge der Streuung der Log-Renditen (ties "first")
@@ -171,7 +178,7 @@ planning_goal <- function(returns, start_value, goal, horizon, contributions = 0
   wmin <- gg[1L]; wmax <- gg[2L]; ng <- as.integer(gg[3L])
   grid <- gg[3L + seq_len(ng)]; risk_rank <- gg[3L + n_grid + 2L + seq_len(K)]
   if (gg[length(gg)] == 1) warning(chk_msg("m.goal_zeilen", S))
-  # Rueckwaertsrekursion im Kern (core/slk_por_research.h, goal_dp; bis 1.4.3 hier in R): Wertfunktion
+  # Rueckwaertsrekursion im Kern (core/slk_pla_research.h, goal_dp; bis 1.4.3 hier in R): Wertfunktion
   # 1(W >= goal) am Ende; dazwischen Interpolation linear in log(W) auf der Probit-Skala (Wahrscheinlichkeiten der
   # Form Phi((log W - a) / b) werden exakt getroffen), unter wmin 0 (bei goal = 0 Wert bei wmin); E[V(base * R_k)]
   # je Rasterpunkt; Gleichstand (innerhalb 1e-9): Kandidat mit der geringsten Streuung der Log-Renditen

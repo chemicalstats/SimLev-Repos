@@ -404,9 +404,10 @@ zwischen simuliertem und echtem Produkt minimal wird (täglich, kumuliert oder b
 - `fixed`: Benannte Liste fester Parameterwerte, z. B. `(spread = 0.4,)`; nicht genannte Parameter: drag = 0,
   spread = 0 (Prozent p. a.), beta = 1. Die Werte dienen auch als Startwerte der Optimierung.
 - `objective`: `"level"` (Standard; kumulierte Pfadabweichung der Log-Niveaus, wie im Skript '02 Funds Data';
-  bestimmt die Tracking Difference), `"return"` (Log-Renditeabweichungen über `horizon` Beobachtungen;
+  bewertet den Niveauabstand über den ganzen Pfad, nicht die Tracking Difference einzelner Zeiträume), `"return"` (Log-Renditeabweichungen über `horizon` Beobachtungen;
   Tracking Error) oder `"hybrid"` (gewichtete Kombination beider RMS-Fehler).
-  Hinweis: Renditen und `horizon` zählen Zeilen der Daten, bei Kalendertagsdaten also Kalendertage (Wochenenden mit Rendite 0); Handelstagsdaten bevorzugen.
+  Hinweis: `horizon` zählt Beobachtungen, also Handelszeilen mit Produkt- und Indexkurs (siehe `data`);
+  Kalendertage ohne Handel zählen nicht.
 - `loss`: Fehlermaß für "level" und "return": "rmse" (Standard), "mse", "mae", "median" (Median der Beträge)
   oder "max". Bei "hybrid" ohne Wirkung (immer RMS).
 - `horizon`: Renditehorizont in Produktbeobachtungen für "return"/"hybrid" (ganze Zahl >= 1, Standard 1).
@@ -417,8 +418,8 @@ zwischen simuliertem und echtem Produkt minimal wird (täglich, kumuliert oder b
   Seit 1.7.0 zählen beide mittleren Quadrate in Einheiten der Wirkung von drag: der Niveaufehler geteilt durch
   das Mittel von ((t_j - t_1) / 36500)², der Renditefehler durch das Mittel von ((t_{j+h} - t_j) / 36500)²
   über die Beobachtungstage t_j. Das Gewicht wirkt damit wie ein Anteil zwischen den beiden reinen Lösungen
-  (bis 1.6.6 überwog der Niveaufehler, die Lösung lag fast bei "level"); loss_value hat bei "hybrid" die
-  Einheit Prozent p. a.
+  (bis 1.6.6 überwog der Niveaufehler, die Lösung lag fast bei "level"); loss_value ist bei "hybrid" die
+  Wurzel aus der gewichteten Summe der beiden so geteilten mittleren Quadrate und hat damit die Einheit Prozent p. a.
 - `lag`: Verzögerung des Index gegenüber dem Produkt in Zeilen (ganzzahlig, Standard 0; bei k > 0 wird die
   Produktrendite in Zeile t mit der Indexrendite aus Zeile t - k modelliert) oder `"auto"` (Lag aus -2..2 mit
   der höchsten Korrelation, bei negativem Hebel der niedrigsten).
@@ -443,8 +444,8 @@ zwischen simuliertem und echtem Produkt minimal wird (täglich, kumuliert oder b
 - `accrual`: Abgrenzung der TER: `"linear"` (Standard, TER * T / 365, Fondsbuchhaltung) oder `"geometric"` ((1
   + TER)^(T/365) - 1, wie in den Skripten).
 - `index_fill`: Füllmethode für Indexlücken: "locf" (Standard), "linear" oder "stine" (Stineman-Interpolation
-  nach Stineman 1980, skaliert wie stinepack; eigene Umsetzung in der C-Bibliothek von SimLev). Führende
-  Lücken bleiben `NA`.
+  nach Stineman 1980, skaliert wie stinepack; eigene Umsetzung in der C-Bibliothek von SimLev).
+  Interpoliert wird über die Positionen der Handelszeilen, nicht über Kalendertage. Führende Lücken bleiben `NA`.
 - `validate`: Logisch (Standard `true`): Out-of-Sample-Prüfung (Fit auf der jüngeren Hälfte der
   Produktbeobachtungen, Test auf der älteren, also in Backcast-Richtung); erst ab 80 Beobachtungen.
 
@@ -455,8 +456,9 @@ Objekt der Klasse `SimLevBackcastFit`, eine Liste mit u. a.
 - fitted, model, objective, loss, loss_value, method, horizon, lag: Fit-Einstellungen, Wert der Zielfunktion
   und verwendeter Lag (Zeilen).
 - diagnostics, diagnostics_unfitted: Kennzahlen Simulation vs. Produkt mit bzw. ohne gefittete Parameter:
-  `n_obs`, `years`, `start`, `end`, `tracking_error` (Prozent p. a.), `tracking_difference` (Prozentpunkte p.
-  a.), `cagr_sim`, `cagr_product`, `final_deviation`, `max_abs_deviation` (jeweils Prozent), `rmse_level`
+  `n_obs`, `years`, `start`, `end`, `tracking_error` (Prozent p. a.: Standardabweichung der Differenz der
+  einfachen Renditen von Simulation und Produkt zwischen aufeinanderfolgenden Beobachtungen mal √ppy, ppy =
+  (`n_obs` - 1) / `years`, bei `years` = 0 gleich 252), `tracking_difference` (Prozentpunkte p. a.), `cagr_sim`, `cagr_product`, `final_deviation`, `max_abs_deviation` (jeweils Prozent), `rmse_level`
   (RMSE der Log-Niveaus x 100), `correlation`, `r_squared` und `deviation` (Tabelle (RFrame) date, deviation =
   1 - Sim/Produkt als Anteil).
 - grid, grid_metrics: Bei `method = "grid"`: Tabelle (RFrame) (value, loss) und bestes Gitterelement je
@@ -758,7 +760,8 @@ als Kursspalte für `simulation()` dienen.
 - `residuals`: "none" (Standard) oder "resample" (seit 1.7.0, nur mit fit): zu den Modellrenditen der
   Rückrechnungszeilen wird je Zeile ein Residuum addiert (Produkt- minus Modellrendite aufeinanderfolgender
   Handelszeilen im Fit-Fenster, gleichmäßig mit Zurücklegen gezogen); die Schwankung der Rückrechnung
-  entspricht dann der des Produkts. model bleibt ohne Residuen.
+  entspricht dann der des Produkts, sofern die Residuen mit den Modellrenditen unkorreliert und untereinander
+  unabhängig sind. model bleibt ohne Residuen.
 - `seed`: Startwert der Ziehung der Residuen (nur mit residuals = "resample"); nothing = aus dem
   Zufallszustand der Sitzung (simlev_seed()).
 - `kwargs...`: Bei `fit = nothing`: Argumente wie in `backcast_fit()` (`product`, `index` als Pflicht; `ter`

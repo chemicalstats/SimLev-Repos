@@ -317,7 +317,8 @@ ist. Renditereihen vorher in einen Index umrechnen, z. B. `100 * cumprod(1 + r)`
   Lücken bleiben NA (mit Hinweis). Standard `Inf` = alle Lücken füllen.
   Seit 1.6.4 Zahl >= 0 oder Inf.
 - `start`, `end_`: Optional Beginn und Ende des Zeitraums (Date oder `"JJJJ-MM-TT"`; `end_`, weil `end` in Julia ein
-  Schlüsselwort ist); `nothing` = durch `range` bestimmt. Seit 1.6.4 keine Zahl.
+  Schlüsselwort ist); `nothing` = durch `range` bestimmt. Sie können den durch `range` bestimmten Zeitraum nur verkürzen (ein
+  früheres `start` bzw. späteres `end_` wirkt nicht). Seit 1.6.4 keine Zahl.
 - `roles`: Seit 1.7.0: Rolle je Spalte des Ergebnisses wie bei `series_roles()` (nach Spalten benannt, z. B.
   `Dict("zins" => "stufe")`); `nothing` (Standard) = keine Angabe.
 - `sources`: Benannte Quellen als Schlüsselwörter oder Paare `"name" => quelle`.
@@ -500,7 +501,7 @@ Rolle je Spalte einer Tabelle.
 
 Seit 1.7.0. Liest oder setzt die Rolle der Spalten einer Tabelle (Attribut `roles`): `"kurs"` (handelbarer Kurs; es
 zählen die Tage mit Kurs), `"stufe"` (Wert, der an jedem Kalendertag gilt, bis ein neuer kommt, z. B. Leitzins,
-Preisindex, Wechselkurs) oder `"ereignis"` (Ereignis an einem Tag, z. B. Kauf- oder Verkaufssignal). Eine Spalte ohne
+Preisindex, Referenz-Wechselkurs) oder `"ereignis"` (Ereignis an einem Tag, z. B. Kauf- oder Verkaufssignal). Eine Spalte ohne
 Angabe wird wie bisher behandelt.
 
 # Argumente
@@ -514,10 +515,11 @@ Ohne `roles` ein `RVector{String}` der Spalten mit Rolle (Namen = Spalten in der
 `roles` eine Kopie von `data` mit dem neuen Attribut `roles`.
 
 # Details
-Die Rolle wird an der Tabelle getragen (`attrs(data)["roles"]`). Seit 1.7.0 wirkt die Rolle `"stufe"`: Indikatoren,
-Signale und `series_trading_days()` zählen bei einer solchen Spalte Kalendertage (Fenster und `lag`; der Wert gilt bis
+Die Rolle wird an der Tabelle getragen (`attrs(data)["roles"]`). Seit 1.7.0 wirkt die Rolle `"stufe"`: Indikatoren
+und Signale zählen bei einer solchen Spalte Kalendertage (Fenster und `lag`; der Wert gilt bis
 zum nächsten, auch zwischen den Zeilen einer Handelstagstabelle und in Zeilen ohne Wert), ohne die Hinweise zu
-Handelstagen. Seit 1.7.0 wirkt die Rolle `"ereignis"` bei einer Kauf- oder Verkaufsspalte von `simulation()`
+Handelstagen; `series_trading_days()` gibt dann für alle Zeilen ab dem ersten Wert `true`. Seit 1.7.0 wirkt die
+Rolle `"ereignis"` bei einer Kauf- oder Verkaufsspalte von `simulation()`
 (`signal_buy`, `signal_sell`): ein Signal an einem Tag ohne Handel gilt am nächsten Handelstag (Einzeltag-Signal; ohne
 Rolle bleibt eine Signalspalte ein Pegel, und der Wert eines Tags ohne Handel wirkt nicht). Die Rolle `"kurs"` ändert
 noch kein Ergebnis; für eine Spalte mit Rolle entfällt der
@@ -587,7 +589,8 @@ endliche Werte (Inf, -Inf; Fundart "Wert nicht endlich") und stehende Kurse. Die
 - `jump`: Sprungschwelle in Prozent (20 = 20 %): Veränderung zum vorigen vorhandenen Wert, ab der ein Sprung
   gemeldet wird.
 - `stale`: Mindestlänge in Zeilen einer Folge unveränderter Werte, die als stehender Kurs gemeldet wird (bei
-  Kalendertagsdaten sind 2-4 Zeilen über Wochenenden und Feiertage normal).
+  Kalendertagsdaten sind 2-4 Zeilen über Wochenenden und Feiertage normal, um mehrere Feiertage in Folge auch
+  mehr).
   Seit 1.6.6: aufgefüllte Tage (Attribut `filled` aus `series_align()`) zählen nicht mit; ohne
   `filled` alle Zeilen.
 - `revert`: Rücklauf am Folgetag als Anteil des Sprungs (0.8 = 80 %, gemessen in Log-Renditen), ab dem ein
@@ -773,8 +776,9 @@ Signale Informationen aus der Zukunft.
 - `periods`: Perioden je Jahr der Makroreihe, bestimmt den Abstand für `"yoy"` und `"yoy_diff"`. Standard
   `nothing` = aus dem mittleren Datumsabstand geschätzt (1, 4, 12, 52 oder 252, z. B. 12 für Monatsdaten). Bei
   1, 4 und 12 wird der Bezugswert per Datum gesucht (Vorjahr bzw. Vormonat/-quartal desselben Kalenders; fehlt
-  er, etwa bei einem fehlenden Monat, ist das Ergebnis NA), sonst per Zeile (`periods` bzw. eine Zeile
-  zurück).
+  er, etwa bei einem fehlenden Monat, ist das Ergebnis NA), sonst die Vorperiode per Zeile (eine Zeile
+  zurück) und das Vorjahr per Datum (letzte Zeile mit Datum höchstens zwölf Monate vor dem Tag; `periods` wird
+  dabei nicht verwendet).
   Seit 1.6.4 ganze Zahl >= 1; ohne Angabe braucht macro mindestens zwei Werte.
 - `release`: Seit 1.7.0: Name einer Spalte von `macro_` mit dem Veröffentlichungsdatum je Wert (Datum oder
   `"JJJJ-MM-TT"`, ohne NA). Dann gilt an jedem Tag der zuletzt veröffentlichte Wert (as-of auf dieses Datum),

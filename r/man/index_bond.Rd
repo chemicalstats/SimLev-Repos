@@ -54,7 +54,8 @@ Hinweis sortiert (1.6.5 und 1.6.6: Fehler); der
 Kurs wird ueber \eqn{L} ohne Ausloeschung bei sehr kleinen Renditen gerechnet
 (Abzinsung \eqn{\exp(-n L)}, Rentenbarwert \eqn{-\mathrm{expm1}(-n L) / i};
 Aenderung in den letzten Stellen); eine Stufentabelle als \code{yield}, die erst
-nach dem ersten Datentag beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+nach dem ersten Datentag beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten
+Zeile mit Wert.
 }
 \description{
 Bildet einen Total-Return-Index einer Staatsanleihe mit konstanter
@@ -68,10 +69,13 @@ effektiven Rendite der Anleihe, unabhaengig von der Zeilendichte; bis 1.6.6 line
 \eqn{y_{t-1}\,\Delta t}).
 Mit \code{method = "duration"} wird die Kursaenderung ueber modifizierte
 Duration und Konvexitaet angenaehert,
-\eqn{-D\,\Delta y + \tfrac12 C\,\Delta y^2} (wie bei Swinkels 2019); \eqn{D} und
+\eqn{-D\,\Delta y + \tfrac12 C\,\Delta y^2} (wie bei Swinkels 2019) mit \eqn{D} und \eqn{C} zur Rendite
+des Vortags; \eqn{D} und
 \eqn{C = 2 (a - n v^{n+1}) / (i m^2)} der Par-Anleihe (\eqn{v = 1/(1+i)},
 \eqn{a = (1 - v^n)/i}) seit 1.6.4 geschlossen (nahe \eqn{i = 0} ueber die Reihe), bis
 1.6.3 ueber zentrale Differenzen.
+Eine nicht ganzzahlige Kuponzahl \eqn{n = M m} geht unveraendert als
+Exponent in Kurs, Duration und Konvexitaet ein (ohne Restperiode und Stueckzins).
 Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht enthalten.
 Das Ergebnis kann als Kursspalte (Niveau) in \code{\link[=simulation]{simulation()}} oder
 \code{\link[=bootstrap_config]{bootstrap_config()}} verwendet werden.

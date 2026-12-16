@@ -141,7 +141,7 @@
 #' nach Schluss des Tages bekannt. Gehandelt wird erst in
 #' [tactical_simulation()], dort mit Verzoegerung \code{lag} und optionalem
 #' Pflegerhythmus \code{rebalance}. Gewichte werden je Zeile auf die Summe 1
-#' normiert (negative Werte als 0); Anlagen, die nur in anderen Regeln
+#' normiert (die Gewichte jeder Regel sind endlich und >= 0); Anlagen, die nur in anderen Regeln
 #' vorkommen, erhalten 0.
 #'
 #' @param data data.frame mit Spalte \code{date} (und den in Bedingungen
@@ -273,7 +273,9 @@ tactical_rules <- function(data, rules, default) {
 #'     Treasury Bills.
 #'   \item \strong{Canary/Breite} (\code{canary}, Keller & Keuning): Bei
 #'     \eqn{b} Canary-Anlagen mit negativem Score geht der Anteil
-#'     \eqn{\min(1, b / B)} an die sichere Anlage (\eqn{B} = \code{breadth}).
+#'     \eqn{\min(1, b / B)} an die sichere Anlage (\eqn{B} = \code{breadth}). Eine
+#'     Canary-Anlage ohne Score an einem Termin zaehlt dort als nicht negativ
+#'     (mit Warnung).
 #' }
 #'
 #' Entscheidungstermine sind (seit 1.7.0) die letzten Handelstage, an denen mindestens eine Anlage aus
@@ -312,7 +314,7 @@ tactical_rules <- function(data, rules, default) {
 #' @param weighting Gewichtung der gewaehlten Anlagen: \code{"equal"}
 #'   (Standard) oder \code{"inverse_vol"} (umgekehrt proportional zur
 #'   Wurzel der mittleren quadrierten Log-Renditen der letzten \code{vol_window}
-#'   Handelstage der Anlage). Seit 1.6.6 zaehlen nur Handelstage
+#'   Handelstage der Anlage, mindestens \eqn{\sqrt{10^{-12}}}). Seit 1.6.6 zaehlen nur Handelstage
 #'   je Anlage wie bei den Indikatoren (siehe \code{series_trading_days}):
 #'   aufgefuellte Tage (Attribut \code{filled} der Tabelle aus
 #'   \code{series_align}; ohne \code{filled} bei Kalendertagsdaten mit
@@ -431,10 +433,13 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
 #' Volatilitaet des Risikoportfolios dem Ziel entspricht; der Rest geht in
 #' die sichere Anlage. Die Volatilitaet wird aus den Tagesrenditen der
 #' Risikoanlagen mit den aktuellen Gewichten (seit 1.6.5 je Zeile mit den Gewichten dieser Zeile; Teiler n - 1) ueber \code{window} Zeilen mit
-#' Kursbewegung geschaetzt (Tage ohne Bewegung, etwa Wochenenden, zaehlen nicht). Die Renditen sind einfache Renditen (Kurs durch Vorkurs minus 1); der Wert einer Zeile nutzt die Renditen bis einschliesslich dieser Zeile.
+#' Kursbewegung geschaetzt, d. h. Zeilen, an denen diese Portfoliorendite nicht 0 ist (Tage mit Portfoliorendite 0, etwa Wochenenden, zaehlen nicht; annualisiert wird dagegen mit der Zahl aller Handelstage, siehe \code{ppy}). Die Renditen sind einfache Renditen (Kurs durch Vorkurs minus 1); der Wert einer Zeile nutzt die Renditen bis einschliesslich dieser Zeile.
 #'
-#' Der Risikoanteil (Exposure) ist \code{min(max_exposure, (target / 100) /
-#' vol)} mit der geschaetzten Volatilitaet \code{vol} als Anteil p. a.; er
+#' Der Risikoanteil (Exposure) ist im Standard (\code{exponent = 1},
+#' \code{reference = "fixed"}, ohne \code{min_exposure}, \code{risk_floor} und
+#' \code{cushion}) \code{min(max_exposure, (target / 100) /
+#' vol)} mit der geschaetzten Volatilitaet \code{vol} als Anteil p. a.,
+#' allgemein die Potenzregel unter \code{exponent} (mit Polster); er
 #' wird an den Terminen von \code{every} (seit 1.7.0 der letzte Handelstag der Periode, an dem eine
 #' der Risikoanlagen oder \code{safe} handelt; bis 1.6.6 die letzte Zeile) neu gesetzt und bis zum
 #' naechsten Termin gehalten. Vor dem
@@ -460,11 +465,11 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
 #'   kennt).
 #' @param every Anpassungsrhythmus des Risikoanteils: \code{"month"}
 #'   (Standard), \code{"week"}, \code{"day"} oder \code{"quarter"}.
-#' @param ppy Tage mit Kursbewegung je Jahr fuer die Annualisierung (seit 1.6.5 auch
-#'   \code{"rolling"}: Tage mit Bewegung der letzten 365.25 Kalendertage je Zeile,
-#'   im ersten Jahr der Daten deren Dichte).
-#'   Standard \code{NULL} = aus den Daten ermittelt (Zahl der Tage mit
-#'   Bewegung geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
+#' @param ppy Handelstage je Jahr fuer die Annualisierung (seit 1.6.5 auch
+#'   \code{"rolling"}: Handelstage der letzten 365.25 Kalendertage je Zeile,
+#'   im ersten Jahr der Daten deren Dichte). Handelstage sind die Zeilen ab der zweiten, an denen mindestens eine der Risikoanlagen handelt, auch solche mit Portfoliorendite 0, die nicht ins Fenster \code{window} zaehlen.
+#'   Standard \code{NULL} = aus den Daten ermittelt (Zahl der
+#'   Handelstage geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
 #'   252 bei Boersentagen, 365 bei
 #'   einem Index, der auch am Wochenende notiert).
 #' @param risk Seit 1.6.5: Risikomass je Zeile, annualisiert
@@ -484,7 +489,7 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
 #' @param lpm_order Ordnung des unteren partiellen Moments (1 bis 4, Standard 1).
 #' @param lambda Abklingfaktor der EWMA-Schaetzung (zwischen 0 und 1, Standard 0.94).
 #' @param exponent Exponent \eqn{p} der Potenzregel
-#'   \eqn{k = \min(k_{max}, \max(k_{min}, (\rho_0 / \rho)^p))} (Standard 1 wie bisher). \code{exponent = 2} entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / \eqn{\sigma^2}); der Standard 1 (inverse Volatilitaet, uebliches Volatilitaetsziel) ist deren Variante.
+#'   \eqn{k = \min(k_{max}, \max(k_{min}, (\rho_0 / \rho)^p))} (Standard 1 wie bisher). \code{exponent = 2} entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / \eqn{\sigma^2}; hier mit \eqn{c = \rho_0^2} (siehe \code{reference}) und begrenzt auf \eqn{k_{min}} bis \eqn{k_{max}}); der Standard 1 (inverse Volatilitaet, uebliches Volatilitaetsziel) ist deren Variante.
 #' @param min_exposure Kleinster Risikoanteil (Standard 0; hoechstens
 #'   \code{max_exposure}). Die Untergrenze gilt vor dem Polster
 #'   \code{cushion} (das Polster kann den Anteil bis 0 senken) und erst ab dem
@@ -536,7 +541,8 @@ tactical_rotation <- function(data, assets, top = 1L, safe = NULL, absolute = TR
 #'   Anlage gibt es dazu einen Hinweis. Ebenso bei Gewichten aus \code{tactical_rotation()}, deren Plaetze teils in
 #'   der sicheren Anlage liegen. Mit \code{scope = "portfolio"} gilt das Ziel fuer das Depot: der Risikoteil wird je
 #'   Zeile auf die Summe 1 gebracht und mit dem Risikoanteil skaliert, die sichere Anlage erhaelt den Rest;
-#'   \code{exposure} ist dann der Risikoanteil des Depots.
+#'   \code{exposure} ist dann der Risikoanteil des Depots. Die Schwankung der sicheren Anlage geht in die
+#'   Schaetzung nicht ein; das Ziel gilt fuer das Depot daher genau nur, wenn die sichere Anlage nicht schwankt.
 #' @export
 tactical_target_volatility <- function(data, weights, safe, target = 10, window = 63L, max_exposure = 1,
                               every = c("month", "week", "day", "quarter"), ppy = NULL,
@@ -731,9 +737,9 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
 #'   \code{high_exposure} hoechstens \code{base}, \code{low_exposure}
 #'   zwischen \code{base} und \code{max_exposure} (Pflicht, wenn
 #'   \code{lower} gesetzt ist).
-#' @param ppy Tage mit Kursbewegung je Jahr fuer die Annualisierung.
-#'   Standard \code{NULL} = aus den Daten ermittelt (Zahl der Tage mit
-#'   Bewegung geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
+#' @param ppy Handelstage je Jahr fuer die Annualisierung. Handelstage sind die Zeilen ab der zweiten, an denen mindestens eine der Risikoanlagen handelt, auch solche mit Portfoliorendite 0, die nicht ins Fenster \code{window} zaehlen.
+#'   Standard \code{NULL} = aus den Daten ermittelt (Zahl der
+#'   Handelstage geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
 #'   252 bei Boersentagen, 365 bei
 #'   einem Index, der auch am Wochenende notiert).
 #' @return \code{SimLevWeights} (data.frame mit \code{date} und
@@ -820,7 +826,9 @@ tactical_conditional_volatility <- function(data, weights, safe, base = 1, upper
 #' vorhandenen Zeile jeder Periode von \code{every}; ihr Gewicht ist
 #' \eqn{(1 - p) \cdot from + p \cdot to} mit dem Zeitanteil \eqn{p} des
 #' Datums zwischen \code{start} (0) und \code{end} (1), begrenzt auf 0 bis 1.
-#' Vor \code{start} gilt \code{from}, nach \code{end} gilt \code{to}; bei
+#' Zwischen den Stufen wird das Gewicht gehalten: Vor \code{start} gilt
+#' \code{from}, \code{to} gilt ab der ersten Stufe an oder nach \code{end}
+#' (bis dahin gilt die letzte Stufe davor); bei
 #' \code{start = end} wechselt die erste Stufe an oder nach diesem Datum
 #' direkt auf \code{to}, \code{end} vor \code{start} ist ein Fehler. Das
 #' Ergebnis geht in [tactical_simulation()] oder als Kern in
@@ -990,8 +998,9 @@ tactical_blend <- function(..., shares = NULL) {
 #'   \code{"absolute"} (Standard; Prozentpunkte des Gewichts: bei 5 und
 #'   Ziel 40 % wird gehandelt, wenn eine Anlage unter 35 % oder ueber 45 %
 #'   liegt) oder \code{"relative"} (Prozent des Zielgewichts).
-#' @param lag Verzoegerung in Zeilen von \code{data} (ganze Zahl >= 0,
-#'   Standard 1); mit Attribut \code{filled} in Zeilen mit echten Kursen.
+#' @param lag Verzoegerung in Handelstagen (ganze Zahl >= 0, Standard 1):
+#'   Zeilen von \code{data}, in denen mindestens eine Anlage der Gewichte
+#'   handelt (Einzelheiten unter \code{lag} in der ausfuehrlichen Beschreibung).
 #'   Seit 1.6.4 ohne Abschneiden (1.5 und Text sind ein Fehler).
 #' @param asset_args Liste von Argumenten fuer [asset_config()] (ueber
 #'   [strategy_from_weights()]), z. B.
@@ -1052,9 +1061,9 @@ tactical_simulation <- function(data, weights, rebalance = c("switch", "month", 
   miss <- setdiff(assets, names(data)); if (length(miss)) stop(chk_msg("m.tactical_simulation_2", paste(miss, collapse = ", ")))
   d <- .to_date(data$date, "data$date"); n <- length(d)
   lag <- as.integer(lag)
-  # Verzoegerung in Zeilen mit echten Kursen: Mit Attribut 'filled' (series_align) zaehlen per LOCF
-  # gefuellte Zeilen (Wochenenden, Feiertage) einer der Anlagen nicht (sonst Handel zum alten Kurs); NA zaehlt als
-  # gefuellt. Seit 1.7.0 im Kern: Handelstage ueber die Mehrspaltenmaske (Modus "filled"), alles Weitere in
+  # Verzoegerung in Handelstagen: eine Zeile zaehlt, wenn mindestens eine der Anlagen dort handelt (.tac_tage,
+  # .tac_handel; mit Attribut 'filled' (series_align) zaehlen dessen per LOCF gefuellte Zeilen nicht, ohne das
+  # Attribut gilt die Regel der Indikatoren). Seit 1.7.0 im Kern: Handelstage ueber die Mehrspaltenmaske, alles Weitere in
   # sl_tac_lag (core/slc_tak_tac.cpp): Zielgewicht je Tag (match, fortgeschrieben), Handelszeile des nach Schluss von t
   # bekannten Ziels (sl_kal_termin; ohne Handelstag alle Zeilen, nach dem Ende n + 1), Wechsel, Termine aus Wechseln,
   # Pflege und Sparplan (Kalendertag auf die naechste Zeile), Startgewichte

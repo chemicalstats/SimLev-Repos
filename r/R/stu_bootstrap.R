@@ -329,7 +329,7 @@ bootstrap_study_metrics <- function(res) {
 #'   fuer die gepaarte Auswertung in \code{summary()}; \code{NULL} (Standard)
 #'   = keine. Seit 1.7.0 gelten dort sd, lpm und taxes als "kleiner ist besser", Kennzahlen ohne feste
 #'   Richtung (skewness, kurtosis, hpm, trades, eigene) als neutral (Anteil mit groesserem Wert; Spalte
-#'   \code{direction}), dazu das Wilson-Intervall \code{p_lower}, \code{p_upper}.
+#'   \code{direction}), dazu das Wilson-Intervall \code{p_lower}, \code{p_upper}. Gepaart wird je Pfad; ein Gleichstand (Differenz 0) zaehlt als nicht besser (bei "neutral" als nicht groesser), Pfade mit nicht endlicher Differenz entfallen.
 #' @param chunk_size Pfade je Arbeitspaket (Standard 25); Einheit der
 #'   Parallelisierung und der Zwischenspeicherung.
 #'   Seit 1.6.4 eine ganze Zahl >= 1.

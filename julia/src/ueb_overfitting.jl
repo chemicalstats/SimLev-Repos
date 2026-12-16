@@ -270,8 +270,9 @@ Teilt die Renditehistorie aller Punkte einer Parametersuche in `S` gleich lange 
 binom(S, S/2) Aufteilungen in In-Sample- und Out-of-Sample-Hälften. Je Aufteilung wird der In-Sample- beste
 Punkt bestimmt und sein Rang Out-of-Sample gemessen (Logit λ). Die PBO ist der Anteil der Aufteilungen, in
 denen der gewählte Punkt Out-of-Sample nicht über dem Median landet (λ ≤ 0, Schätzer ∫_-∞^0 f(λ)dλ nach Bailey
-et al.; λ = 0, also genau der Median-Rang, zählt mit). Werte nahe 0 sprechen für echte Ueberlegenheit, Werte
-um 0.5 und darüber für eine Auswahl nach Zufall. Bei reinem Zufall und ungerader Punktezahl N landet der
+et al.; λ = 0, also genau der Median-Rang, zählt mit). Werte nahe 0 sprechen für echte Ueberlegenheit
+des gewählten Punkts gegenüber den anderen Punkten (die PBO misst nur Ränge, nicht ob der Punkt Gewinn bringt),
+Werte um 0.5 und darüber für eine Auswahl nach Zufall. Bei reinem Zufall und ungerader Punktezahl N landet der
 gewählte Punkt mit Wahrscheinlichkeit 1/N genau auf dem Median; der Erwartungswert der PBO ist dann (N + 1) /
 (2N) statt 0.5 (z. B. 0.67 bei N = 3, 0.6 bei N = 5). Gleichstände (z. B. identische Spalten) erhalten
 mittlere Ränge und können ebenfalls λ = 0 ergeben.
@@ -504,7 +505,8 @@ nicht. In einer Studie mit simulierten Renditen (echte Märkte nicht geprüft; 1
 wahre Sharpe Ratio, Soll 5 Prozent der Reihen mit PSR über 0,95) lag der Anteil bei unabhängigen normal- oder
 t-verteilten Renditen bei 4,4 bis 5,9 Prozent, bei schiefen Renditen bis 8,7 Prozent (120 und 250 Perioden), bei
 Autokorrelation 0,2 (AR(1)) bei 8,6 bis 10,4 Prozent und bei GARCH-Renditen (alpha + beta = 0,975) mit Sharpe Ratio
-0,3 je Periode bei 11 bis 19 Prozent. Bei abhängigen Renditen ist die PSR also zu zuversichtlich.
+0,3 je Periode bei 11 bis 19 Prozent. Bei positiver Autokorrelation und bei
+Volatilitätsclustern ist die PSR also zu zuversichtlich.
 """
 function sharpe_probabilistic(r; benchmark = 0, ppy = 52)
     fn = "sharpe_probabilistic"

@@ -44,7 +44,8 @@ Auszahlungen je Periode sind möglich; mit Auszahlungen und `goal = 0` wird die 
 dass das Geld bis zum Horizont reicht. Die Renditen werden je Periode aus der Stichprobe `returns` gezogen
 (unabhängig über die Zeit; Zeilen = Szenarien, gemeinsam über die Kandidaten). Die Wertfunktion wird auf einem
 logarithmischen Vermögensraster gespeichert und dazwischen linear in log(Vermögen) auf der Probit-Skala
-(`qnorm` der Wahrscheinlichkeit) interpoliert; in der letzten Periode wird die 0/1-Zielbedingung exakt
+(`qnorm` der Wahrscheinlichkeit, vorher auf [1e-12, 1 - 1e-12] begrenzt; bei mehrfach vorkommendem log(Vermögen)
+im Raster gilt das Mittel der Probit-Werte) interpoliert; in der letzten Periode wird die 0/1-Zielbedingung exakt
 ausgewertet.
 
 # Argumente
@@ -101,9 +102,11 @@ Ausgabe mit `print()`, Grafik der Politik mit `plot()`.
 # Details
 Das Raster reicht logarithmisch gleichabständig von `max(1e-6, m / 1000)` (m = kleinster positiver Wert von
 `goal` und `start_value`) bis `20 * max(goal, start_value)`; `goal` (falls > 0) und `start_value` sind
-zusätzlich exakte Rasterpunkte. Fällt das Vermögen nach einer Zahlung auf 0 oder darunter, gilt der Pfad als
+zusätzlich exakte Rasterpunkte. Unter dem kleinsten Rasterpunkt ist der Wert 0, auch wenn später Einzahlungen
+folgen (bei `goal = 0` der Wert am kleinsten Rasterpunkt, solange das Vermögen positiv ist). Fällt das Vermögen nach einer Zahlung auf 0 oder darunter, gilt der Pfad als
 gescheitert. Bei Gleichstand (Unterschied unter 1e-9) wählt die Politik den Kandidaten mit der geringsten
-Streuung der Log-Renditen. Die Vorwärtssimulation wendet die Politik auf `n_sim` zufällige Pfade an (Kandidat
+Streuung der Log-Renditen (Standardabweichung von `log(max(R, 1e-300))` der Bruttorenditen R, eine Bruttorendite 0
+zählt also als `log(1e-300)`). Die Vorwärtssimulation wendet die Politik auf `n_sim` zufällige Pfade an (Kandidat
 des nächstniedrigeren Rasterpunkts des Vermögens vor der Zahlung).
 
 Seit 1.7.0: Folgt einer Einzahlung später eine Entnahme (etwa erst sparen, dann entnehmen), reicht das Raster bis 20 x
@@ -166,7 +169,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     cn = cn0 !== nothing ? cn0 : ["P$j" for j in 1:K]
     cvf = _as_num(cv)
     cf = Float64[cvf[mod1(i, length(cvf))] for i in 1:horizon]
-    # Raster und Rangfolge im Kern (core/slk_por_research.h, goal_grid; bis 1.6.6 hier): Ziel und Startwert als
+    # Raster und Rangfolge im Kern (core/slk_pla_research.h, goal_grid; bis 1.6.6 hier): Ziel und Startwert als
     # exakte Rasterpunkte, seit 1.6.5 ohne Rasterpunkte relativ näher als 1e-12 daneben
     ngr = Int(ceil(ngrid))
     # seit 1.7.0 mit den Zahlungen: folgt einer Einzahlung später eine Entnahme, reicht das Raster bis 20 max(goal,
@@ -180,7 +183,7 @@ function planning_goal(returns, start_value, goal, horizon; contributions = 0, n
     grid = gg[3 .+ (1:ng)]
     risk_rank = gg[3 + ngr + 2 .+ (1:K)]
     gg[end] == 1 && @warn SimLev.chk_msg("m.goal_zeilen", S)
-    # Rückwärtsrekursion im Kern (core/slk_por_research.h, goal_dp; bis 1.4.3 hier in Julia); Gleichstand
+    # Rückwärtsrekursion im Kern (core/slk_pla_research.h, goal_dp; bis 1.4.3 hier in Julia); Gleichstand
     # (innerhalb 1e-9): Kandidat mit der geringsten Streuung der Log-Renditen
     dp = SimLev.DependenceCore.goal_dp(R, grid, cf, goal, wmin, wmax, start_value, Float64.(K + 1 .- risk_rank))
     for _ in 1:dp.collapsed                         # wie stats::approx bei gleichen log(grid)-Werten

@@ -39,7 +39,7 @@ die jeder Kovarianzmatrix im M-Schritt zugeschlagen wird. Liefert
 lB zu den gelieferten (zuletzt geschätzten) Parametern.
 """
 function _hmm_em(X, k, init, max_iter, tol, ridge)
-    # E- und M-Schritte im Kern (core/slk_por_research.h, hmm_em; bis 1.4.3 hier in Julia); ein Fehler dort
+    # E- und M-Schritte im Kern (core/slk_reg_research.h, hmm_em; bis 1.4.3 hier in Julia); ein Fehler dort
     # verwirft wie in R den Startwert (regime_hmm fängt ihn ab)
     ni = trunc(Int, max_iter)                     # max_iter = 0: nur der E-Schritt zum Startwert
     ni < 0 && error("argument of length 0")       # R: seq_len(max_iter) scheitert
@@ -55,7 +55,7 @@ Diagonale, Rest gleich verteilt.
 """
 _hmm_init_cl(X, cl, k, ridge) = _hmm_init_kern(X, Float64.(collect(cl)), k, 0, ridge)
 
-"""Startwert im Kern (`core/slk_por_research.h`, `hmm_init`, reg_hmm_init; bis 1.6.6 hier): Mittelwert
+"""Startwert im Kern (`core/slk_reg_research.h`, `hmm_init`, reg_hmm_init; bis 1.6.6 hier): Mittelwert
 (leere Klasse NaN) und Kovarianz (unter zwei Zeilen NA) plus `ridge` je Klasse, Übergangsmatrix; `cl = nothing`:
 Klassen aus der Rangeinteilung von `_hmm_init_rank`. `nothing`, wenn die Einteilung scheitert."""
 function _hmm_init_kern(X, cl, k, win, ridge)
@@ -127,7 +127,8 @@ Gauß'sches HMM mit `k` Zuständen (eigener Mittelwert und eigene Kovarianzmatri
 Periodenrenditen der Spalten, geschätzt mit dem Baum-Welch-Algorithmus aus mehreren Startwerten. Die Zustände
 werden nach Volatilität sortiert (Zustand 1 = ruhigster; bei mehreren Spalten nach der Wurzel der mittleren Varianz
 über die Spalten, bei Gleichstand in der Reihenfolge der Schätzung). Für Handelsregeln und bedingte Analysen sind die
-**gefilterten** Wahrscheinlichkeiten maßgeblich - sie nutzen nur Daten bis zum jeweiligen Zeitpunkt;
+**gefilterten** Wahrscheinlichkeiten maßgeblich - sie nutzen bei gegebenen Parametern nur Daten bis zum
+jeweiligen Zeitpunkt (die Parameter selbst sind auf der ganzen Historie geschätzt);
 geglättete Wahrscheinlichkeiten und der Viterbi-Pfad verwenden die ganze Historie und dienen nur der
 Beschreibung.
 
@@ -147,7 +148,8 @@ Beschreibung.
   vorigen gemeinsamen Handelstag (wie `calendar = "intersect"`). Bis 1.6.5 jede Zeile mit Nullrenditen an den
   Feiertagen einzelner Anlagen.
 - `n_start`: Anzahl Startwerte (ganze Zahl, Standard 5): der erste aus Quantilen einer rollierenden
-  Volatilität, die übrigen zufällig; es zählt das Ergebnis mit der höchsten Log-Likelihood.
+  Volatilität (ist sie nirgends bestimmbar, aus `k` gleich langen aufeinanderfolgenden Zeitabschnitten), die
+  übrigen zufällig; es zählt das Ergebnis mit der höchsten Log-Likelihood.
   Seit 1.6.4 höchstens 10^8.
 - `max_iter`, `tol`: Höchstzahl Baum-Welch-Iterationen je Start (Standard 5000, bis 1.7.0 300) und relative
   Abbruchschranke: Abbruch, wenn sich die Log-Likelihood um weniger als `tol * (1 + |logL|)` ändert (Standard 1e-7).

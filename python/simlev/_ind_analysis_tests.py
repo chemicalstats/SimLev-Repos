@@ -202,8 +202,8 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
             Seit 1.6.4 keine Faktoren (Spalte oder Vektor).
         target: Name der Kursspalte (Niveaus, keine Renditen). Fehlende Kurse werden mit dem letzten bekannten
             Wert fortgeschrieben.
-        horizon: Vorwärtshorizont in Zeilen der Daten (ganze Zahl von 1 bis ``nrow(data) - 1``, Standard 21), z.
-            B. 21 Handelstage oder 30 Kalendertage.
+        horizon: Vorwärtshorizont in Handelstagen der Zielreihe (ganze Zahl von 1 bis ``nrow(data) - 1``,
+            Standard 21), z. B. 21 Handelstage.
             Seit 1.6.6: ``horizon`` und ``step`` zählen Handelstage der Zielreihe (Attribut
             ``filled`` von ``data``, ohne ``filled`` die Regel der Indikatoren; Tage ohne Kurs zählen nicht), die
             Annualisierung kommt aus diesen Tagen; bis 1.6.5 Zeilen.
@@ -241,7 +241,8 @@ def signal_analysis(data, signal, target, *, horizon=21, step=None, bins=5, brea
           und größter Signalwert im Bereich), ``n``, ``mean``, ``median`` (Vorwärtsrendite als Anteil),
           ``win_rate`` (Anteil positiver Renditen), ``sd``, ``t`` (``mean / (sd / sqrt(n))``, bei
           ``step < horizon`` ``mean / se``), ``annualized`` ((1 + mean)^ppy / horizon - 1, Anteil p. a.; ``ppy`` =
-          Zeilen je Jahr, geschätzt als ``(nrow(data) - 1)`` / Zeitspanne in Jahren zu 365.25 Tagen) und seit 1.7.0
+          Handelstage der Zielreihe je Jahr, geschätzt als (Anzahl Handelstage - 1) / Zeitspanne vom ersten bis
+          zum letzten Handelstag in Jahren zu 365.25 Tagen) und seit 1.7.0
           ``se`` (Standardfehler des Mittels zum Verfahren von ``t``; Fehlerbalken von ``plot()``).
         - ``overall``: benannter Vektor ``n``, ``mean``, ``median``, ``win_rate``, ``sd``, ``t`` über alle
           Stichtage.

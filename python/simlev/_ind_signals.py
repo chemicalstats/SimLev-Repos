@@ -3,7 +3,8 @@
 Jeder Baustein nimmt eine Kursreihe und liefert ``{"buy": ..., "sell": ...}``
 mit logischen Vektoren gleicher Länge (NA -> False). Das ist das Format, das
 ``bootstrap_study()`` und ``param_search()`` über ``signal = function(df)``
-erwarten. Fenster zählen in Zeilen.
+erwarten. Fenster zählen in Handelstagen (Argument ``trading`` bzw. Tabelle mit
+``column``); bei einem Vektor ohne ``trading`` zählt jede Zeile.
 
 Semantik in :func:`simulation`: Kauf nur, wenn das Asset nicht gehalten wird
 und ``buy`` wahr ist; Verkauf, wenn es gehalten wird und ``sell`` wahr ist.
@@ -342,8 +343,8 @@ def signal_sma(x=None, n=200, *, band=0, lag=0, trading=None, data=None, column=
     Details:
         Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus
         ``series_align()``, oder eine Tabelle (``data`` mit ``column``). Alle Fenster (``n``, ``fast``, ``slow``,
-        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``), bei
-        einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
+        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``; Spalte mit
+        der Rolle ``"stufe"``: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
         sind beide Signale ``False`` (außer bei
         ``signal_drawdown``, das anfangs das Hoch der bisherigen Zeilen verwendet). ``x`` sollte keine NA
         enthalten: Bei Durchschnitten liefern Fenster mit NA kein Signal, beim exponentiellen Durchschnitt auch
@@ -372,7 +373,8 @@ def signal_sma(x=None, n=200, *, band=0, lag=0, trading=None, data=None, column=
           ``threshold - band``.
         - signal_drawdown: Verkauf ab ``sell_dd`` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg),
           solange der Abstand unter ``buy_dd`` Prozent liegt; dazwischen bleibt der Zustand.
-        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen, annualisiert mit ``ppy``,
+        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen (Standardabweichung mit
+          Teiler n - 1), annualisiert mit ``ppy``,
           in Prozent p. a.: Kauf bis ``threshold - band``, Verkauf über ``threshold + band``. Seit 1.7.0 ergibt ein
           Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still
           Rendite 0).
@@ -460,8 +462,8 @@ def signal_ema(x=None, n=200, *, band=0, lag=0, trading=None, data=None, column=
     Details:
         Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus
         ``series_align()``, oder eine Tabelle (``data`` mit ``column``). Alle Fenster (``n``, ``fast``, ``slow``,
-        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``), bei
-        einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
+        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``; Spalte mit
+        der Rolle ``"stufe"``: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
         sind beide Signale ``False`` (außer bei
         ``signal_drawdown``, das anfangs das Hoch der bisherigen Zeilen verwendet). ``x`` sollte keine NA
         enthalten: Bei Durchschnitten liefern Fenster mit NA kein Signal, beim exponentiellen Durchschnitt auch
@@ -490,7 +492,8 @@ def signal_ema(x=None, n=200, *, band=0, lag=0, trading=None, data=None, column=
           ``threshold - band``.
         - signal_drawdown: Verkauf ab ``sell_dd`` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg),
           solange der Abstand unter ``buy_dd`` Prozent liegt; dazwischen bleibt der Zustand.
-        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen, annualisiert mit ``ppy``,
+        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen (Standardabweichung mit
+          Teiler n - 1), annualisiert mit ``ppy``,
           in Prozent p. a.: Kauf bis ``threshold - band``, Verkauf über ``threshold + band``. Seit 1.7.0 ergibt ein
           Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still
           Rendite 0).
@@ -574,8 +577,8 @@ def signal_crossover(x=None, fast=50, slow=200, *, type=("sma", "ema"), band=0, 
     Details:
         Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus
         ``series_align()``, oder eine Tabelle (``data`` mit ``column``). Alle Fenster (``n``, ``fast``, ``slow``,
-        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``), bei
-        einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
+        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``; Spalte mit
+        der Rolle ``"stufe"``: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
         sind beide Signale ``False`` (außer bei
         ``signal_drawdown``, das anfangs das Hoch der bisherigen Zeilen verwendet). ``x`` sollte keine NA
         enthalten: Bei Durchschnitten liefern Fenster mit NA kein Signal, beim exponentiellen Durchschnitt auch
@@ -604,7 +607,8 @@ def signal_crossover(x=None, fast=50, slow=200, *, type=("sma", "ema"), band=0, 
           ``threshold - band``.
         - signal_drawdown: Verkauf ab ``sell_dd`` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg),
           solange der Abstand unter ``buy_dd`` Prozent liegt; dazwischen bleibt der Zustand.
-        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen, annualisiert mit ``ppy``,
+        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen (Standardabweichung mit
+          Teiler n - 1), annualisiert mit ``ppy``,
           in Prozent p. a.: Kauf bis ``threshold - band``, Verkauf über ``threshold + band``. Seit 1.7.0 ergibt ein
           Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still
           Rendite 0).
@@ -691,8 +695,8 @@ def signal_momentum(x=None, n=250, *, threshold=0, band=0, lag=0, trading=None, 
     Details:
         Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus
         ``series_align()``, oder eine Tabelle (``data`` mit ``column``). Alle Fenster (``n``, ``fast``, ``slow``,
-        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``), bei
-        einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
+        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``; Spalte mit
+        der Rolle ``"stufe"``: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
         sind beide Signale ``False`` (außer bei
         ``signal_drawdown``, das anfangs das Hoch der bisherigen Zeilen verwendet). ``x`` sollte keine NA
         enthalten: Bei Durchschnitten liefern Fenster mit NA kein Signal, beim exponentiellen Durchschnitt auch
@@ -721,7 +725,8 @@ def signal_momentum(x=None, n=250, *, threshold=0, band=0, lag=0, trading=None, 
           ``threshold - band``.
         - signal_drawdown: Verkauf ab ``sell_dd`` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg),
           solange der Abstand unter ``buy_dd`` Prozent liegt; dazwischen bleibt der Zustand.
-        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen, annualisiert mit ``ppy``,
+        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen (Standardabweichung mit
+          Teiler n - 1), annualisiert mit ``ppy``,
           in Prozent p. a.: Kauf bis ``threshold - band``, Verkauf über ``threshold + band``. Seit 1.7.0 ergibt ein
           Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still
           Rendite 0).
@@ -799,8 +804,8 @@ def signal_drawdown(x=None, sell_dd=20, buy_dd=10, *, window=None, lag=0, tradin
     Details:
         Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus
         ``series_align()``, oder eine Tabelle (``data`` mit ``column``). Alle Fenster (``n``, ``fast``, ``slow``,
-        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``), bei
-        einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
+        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``; Spalte mit
+        der Rolle ``"stufe"``: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
         sind beide Signale ``False`` (außer bei
         ``signal_drawdown``, das anfangs das Hoch der bisherigen Zeilen verwendet). ``x`` sollte keine NA
         enthalten: Bei Durchschnitten liefern Fenster mit NA kein Signal, beim exponentiellen Durchschnitt auch
@@ -829,7 +834,8 @@ def signal_drawdown(x=None, sell_dd=20, buy_dd=10, *, window=None, lag=0, tradin
           ``threshold - band``.
         - signal_drawdown: Verkauf ab ``sell_dd`` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg),
           solange der Abstand unter ``buy_dd`` Prozent liegt; dazwischen bleibt der Zustand.
-        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen, annualisiert mit ``ppy``,
+        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen (Standardabweichung mit
+          Teiler n - 1), annualisiert mit ``ppy``,
           in Prozent p. a.: Kauf bis ``threshold - band``, Verkauf über ``threshold + band``. Seit 1.7.0 ergibt ein
           Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still
           Rendite 0).
@@ -924,8 +930,8 @@ def signal_volatility(x=None, n=20, *, threshold=25, band=0, ppy=None, lag=0, tr
     Details:
         Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus
         ``series_align()``, oder eine Tabelle (``data`` mit ``column``). Alle Fenster (``n``, ``fast``, ``slow``,
-        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``), bei
-        einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
+        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``; Spalte mit
+        der Rolle ``"stufe"``: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
         sind beide Signale ``False`` (außer bei
         ``signal_drawdown``, das anfangs das Hoch der bisherigen Zeilen verwendet). ``x`` sollte keine NA
         enthalten: Bei Durchschnitten liefern Fenster mit NA kein Signal, beim exponentiellen Durchschnitt auch
@@ -954,7 +960,8 @@ def signal_volatility(x=None, n=20, *, threshold=25, band=0, ppy=None, lag=0, tr
           ``threshold - band``.
         - signal_drawdown: Verkauf ab ``sell_dd`` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg),
           solange der Abstand unter ``buy_dd`` Prozent liegt; dazwischen bleibt der Zustand.
-        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen, annualisiert mit ``ppy``,
+        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen (Standardabweichung mit
+          Teiler n - 1), annualisiert mit ``ppy``,
           in Prozent p. a.: Kauf bis ``threshold - band``, Verkauf über ``threshold + band``. Seit 1.7.0 ergibt ein
           Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still
           Rendite 0).
@@ -1035,8 +1042,8 @@ def signal_combine(*signals, op=("and", "or")):
     Details:
         Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus
         ``series_align()``, oder eine Tabelle (``data`` mit ``column``). Alle Fenster (``n``, ``fast``, ``slow``,
-        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``), bei
-        einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
+        ``window``, ``lag``) zählen Handelstage: bei einer Tabelle wie bei den Indikatoren (siehe ``data``; Spalte mit
+        der Rolle ``"stufe"``: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus ``trading``. Solange ein Fenster noch nicht gefüllt ist,
         sind beide Signale ``False`` (außer bei
         ``signal_drawdown``, das anfangs das Hoch der bisherigen Zeilen verwendet). ``x`` sollte keine NA
         enthalten: Bei Durchschnitten liefern Fenster mit NA kein Signal, beim exponentiellen Durchschnitt auch
@@ -1065,7 +1072,8 @@ def signal_combine(*signals, op=("and", "or")):
           ``threshold - band``.
         - signal_drawdown: Verkauf ab ``sell_dd`` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg),
           solange der Abstand unter ``buy_dd`` Prozent liegt; dazwischen bleibt der Zustand.
-        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen, annualisiert mit ``ppy``,
+        - signal_volatility: Realisierte Volatilität der Log-Renditen über ``n`` Zeilen (Standardabweichung mit
+          Teiler n - 1), annualisiert mit ``ppy``,
           in Prozent p. a.: Kauf bis ``threshold - band``, Verkauf über ``threshold + band``. Seit 1.7.0 ergibt ein
           Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still
           Rendite 0).

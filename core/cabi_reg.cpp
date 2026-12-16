@@ -4,7 +4,7 @@
 #include "slk_gnu_research.h"
 #include "slk_reg_research.h"
 
-/* HMM-EM aus einem Startwert (seit 1.5.0; slk_por_research.h, hmm_em): X Tn x d, mu k x d, S d x d x k, A k x k
+/* HMM-EM aus einem Startwert (seit 1.5.0; slk_reg_research.h, hmm_em): X Tn x d, mu k x d, S d x d x k, A k x k
  * (an Ort und Stelle), p0 (k), filt, smooth, lB (Tn x k) -> *status 0 oder 1 (Fehler: Startwert verwerfen), *ll, *iter,
  * seit 1.7.0 *abbruch (1 = die Schleife endete an der Abbruchschranke). Längen hinter dem Feld: n_X (Tn d), n_mu (k d),
  * n_S (d d k), n_A (k k), n_p0 (k), n_ridge (d d), cap_filt, cap_smooth, cap_lB (mindestens Tn k); geprüft im Kern */

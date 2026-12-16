@@ -142,7 +142,9 @@ Arten), \code{cross}, \code{input}, \code{n_indices}, \code{n_letfs},
 Beschreibt, welche Spalten eines Datensatzes gebootstrappt werden, welche
 Hebelprodukte (LETFs) daraus je Pfad abgeleitet werden und welche
 Zusatzreihen (Zinsen, Inflation, Kalendertage, ...) jeweils aus derselben
-historischen Zeile mitgezogen werden. Das Ergebnis ist die Eingabe
+historischen Zeile mitgezogen werden. Diese Zeile ist bei "wild" und "reset" die Zeile selbst, bei "evt" der gezogene Rand- oder Rumpftag und
+bei der GARCH- und MS-GARCH-Familie die Zeile des gezogenen standardisierten Residuums; daraus stammen
+auch Zins und Kalendertage der Hebelprodukte. Das Ergebnis ist die Eingabe
 \code{config} von \code{\link[=bootstrap]{bootstrap()}} und \code{\link[=bootstrap_study]{bootstrap_study()}}.
 }
 \details{
@@ -150,8 +152,7 @@ Eingabedaten (\code{data} in \code{\link[=bootstrap]{bootstrap()}}): ein data.fr
 Matrix mit einer Zeile je Beobachtung (z. B. Kalendertage oder Handelstage)
 und den hier genannten Spalten. Mit \code{input = "returns"} enthalten die
 Index-Spalten Brutto-Renditen je Zeile (z. B. 1.002 fuer +0,2 Prozent), mit
-\code{input = "prices"} Kursniveaus. Eine Datumsspalte wird nicht benoetigt
-und nicht ausgewertet; Zeilen mit fehlenden Werten in den verwendeten
+\code{input = "prices"} Kursniveaus. Eine Datumsspalte \code{date} wird nicht benoetigt; ist sie vorhanden, liefert sie den Handelstagskalender der Pfade (ohne \code{dates}) und die Kalendertage je Zeile der Hebelprodukte (ohne \code{days}), und \code{vol_unit = "days"} setzt sie voraus; Zeilen mit fehlenden Werten in den verwendeten
 Spalten werden entfernt.
 }
 \examples{

@@ -36,7 +36,8 @@
 #'   \item{art = "zone"}{Tarifzone: gilt fuer \eqn{x \ge} \code{ab} (x = zu versteuerndes
 #'   Einkommen, auf volle Euro abgerundet); Steuer \eqn{(a u + b) u + c} mit
 #'   \eqn{u = (x - bezug) / teiler}, danach auf volle Euro abgerundet. Lineare Zonen:
-#'   \code{a = 0, bezug = 0, teiler = 1}, \code{b} = Satz als Anteil, \code{c} = Abzugsbetrag.}
+#'   \code{a = 0, bezug = 0, teiler = 1}, \code{b} = Satz als Anteil, \code{c} = Abzugsbetrag mit negativem
+#'   Vorzeichen (\code{c} wird addiert).}
 #'   \item{art = "soli"}{genau eine Zeile: \code{ab} = Freigrenze in EUR Einkommensteuer,
 #'   \code{a} = Zuschlagsatz in Prozent, \code{b} = Milderungssatz in Prozent.}
 #'   \item{art = "waehrung"}{(seit 1.6.6) hoechstens eine Zeile, z. B. \code{waehrung,1.95583,,,,,}: \code{ab} =

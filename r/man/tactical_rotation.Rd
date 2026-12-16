@@ -53,7 +53,7 @@ Seit 1.6.4 ganze Zahl.}
 \item{weighting}{Gewichtung der gewaehlten Anlagen: \code{"equal"}
 (Standard) oder \code{"inverse_vol"} (umgekehrt proportional zur
 Wurzel der mittleren quadrierten Log-Renditen der letzten \code{vol_window}
-Handelstage der Anlage). Seit 1.6.6 zaehlen nur Handelstage
+Handelstage der Anlage, mindestens \eqn{\sqrt{10^{-12}}}). Seit 1.6.6 zaehlen nur Handelstage
 je Anlage wie bei den Indikatoren (siehe \code{series_trading_days}):
 aufgefuellte Tage (Attribut \code{filled} der Tabelle aus
 \code{series_align}; ohne \code{filled} bei Kalendertagsdaten mit
@@ -96,7 +96,9 @@ also die Rendite gegen null; bei Antonacci ist es die Ueberrendite ueber
 Treasury Bills.
 \item \strong{Canary/Breite} (\code{canary}, Keller & Keuning): Bei
 \eqn{b} Canary-Anlagen mit negativem Score geht der Anteil
-\eqn{\min(1, b / B)} an die sichere Anlage (\eqn{B} = \code{breadth}).
+\eqn{\min(1, b / B)} an die sichere Anlage (\eqn{B} = \code{breadth}). Eine
+Canary-Anlage ohne Score an einem Termin zaehlt dort als nicht negativ
+(mit Warnung).
 }
 }
 \details{

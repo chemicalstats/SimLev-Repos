@@ -260,7 +260,7 @@ gestapelte Flächen.
 # Details
 Entschieden wird in jeder Zeile (kein Rhythmus); das Zielgewicht gilt als nach Schluss des Tages bekannt.
 Gehandelt wird erst in `tactical_simulation()`, dort mit Verzögerung `lag` und optionalem Pflegerhythmus
-`rebalance`. Gewichte werden je Zeile auf die Summe 1 normiert (negative Werte als 0); Anlagen, die nur in
+`rebalance`. Gewichte werden je Zeile auf die Summe 1 normiert (die Gewichte jeder Regel sind endlich und >= 0); Anlagen, die nur in
 anderen Regeln vorkommen, erhalten 0.
 
 Fehlende Werte sind ein Zustand (`NaN`, `SimLev.NA` ist ein Name dafür): `is.na` erkennt jeden fehlenden Wert,
@@ -371,7 +371,8 @@ besten `top` gehalten.
   negativem Score geht an die beste sichere Anlage aus `safe`. Der Filter prüft Score < 0, also die Rendite gegen
   null; bei Antonacci ist es die Überrendite über Treasury Bills.
 - **Canary/Breite** (`canary`, Keller & Keuning): Bei b Canary-Anlagen mit negativem Score geht der Anteil
-  min(1, b / B) an die sichere Anlage (B = `breadth`).
+  min(1, b / B) an die sichere Anlage (B = `breadth`). Eine Canary-Anlage ohne Score an einem Termin zählt
+  dort als nicht negativ (mit Warnung).
 
 # Argumente
 - `data`: Tabelle (RFrame) mit Spalte `date` (Klasse Date) und Kursspalten (Niveaus) aller Anlagen aus
@@ -388,7 +389,8 @@ besten `top` gehalten.
 - `lookbacks`, `type`: Siehe `momentum_score()` (Rückblicke in Monaten; `"average"` oder `"13612w"`).
 - `every`: Entscheidungsrhythmus: `"month"` (Standard), `"week"` (ISO-Woche) oder `"quarter"`.
 - `weighting`: Gewichtung der gewählten Anlagen: `"equal"` (Standard) oder `"inverse_vol"` (umgekehrt proportional zur
-  Wurzel der mittleren quadrierten Log-Renditen der letzten `vol_window` Handelstage der Anlage). Seit 1.6.6
+  Wurzel der mittleren quadrierten Log-Renditen der letzten `vol_window` Handelstage der Anlage, mindestens
+  √1e-12). Seit 1.6.6
   zählen nur Handelstage je Anlage wie bei den Indikatoren (siehe `series_trading_days()`):
   aufgefüllte Tage (Attribut `filled` der Tabelle aus `series_align()`; ohne `filled` bei Kalendertagsdaten mit
   Sonntagszeilen Tage mit unverändertem Kurs) und fehlende Kurse gehen nicht in die Schwankung ein; die Rendite eines
@@ -584,12 +586,13 @@ _g(x) = _sprintf("%g", Float64(x))
                                lambda = 0.94, exponent = 1, min_exposure = 0, risk_floor = nothing,
                                reference = nothing, cushion = nothing, cushion_window = 252, scope = nothing)
 
-Zielvolatilität: Risikoanteil `min(max_exposure, (target / 100) / vol)`.
+Zielvolatilität: Risikoanteil im Standard `min(max_exposure, (target / 100) / vol)`.
 
 Skaliert den Risikoteil einer Gewichtsreihe so, dass die geschätzte Volatilität des Risikoportfolios dem Ziel
 entspricht; der Rest geht in die sichere Anlage. Die Volatilität wird aus den Tagesrenditen der Risikoanlagen
-mit den aktuellen Gewichten über `window` Zeilen mit Kursbewegung geschätzt (Tage ohne Bewegung, etwa
-Wochenenden, zählen nicht). Die Renditen sind einfache Renditen (Kurs durch Vorkurs minus 1); der Wert einer Zeile nutzt die Renditen bis einschließlich dieser Zeile.
+mit den aktuellen Gewichten über `window` Zeilen mit Kursbewegung geschätzt, d. h. Zeilen, an denen diese Portfoliorendite nicht 0 ist (Tage mit
+Portfoliorendite 0, etwa Wochenenden, zählen nicht; annualisiert wird dagegen mit der Zahl aller Handelstage,
+siehe `ppy`). Die Renditen sind einfache Renditen (Kurs durch Vorkurs minus 1); der Wert einer Zeile nutzt die Renditen bis einschließlich dieser Zeile.
 
 # Argumente
 - `data`: Tabelle (RFrame) mit Spalte `date` (Klasse Date) und Kursspalten (Niveaus) der Risikoanlagen und der
@@ -604,9 +607,10 @@ Wochenenden, zählen nicht). Die Renditen sind einfache Renditen (Kurs durch Vor
 - `max_exposure`: Höchster Risikoanteil als Anteil (Standard 1 = ohne Hebel; Werte > 1 sind nicht erlaubt, da
   die Engine keinen Kredit kennt).
 - `every`: Anpassungsrhythmus des Risikoanteils: `"month"` (Standard), `"week"`, `"day"` oder `"quarter"`.
-- `ppy`: Tage mit Kursbewegung je Jahr für die Annualisierung (seit 1.6.5 auch `"rolling"`: Tage mit Bewegung der
-  letzten 365.25 Kalendertage je Zeile, im ersten Jahr der Daten deren Dichte). Standard `nothing` = aus den Daten
-  ermittelt (Zahl der Tage mit Bewegung geteilt durch die Länge des Zeitraums in Jahren, z. B. rund 252 bei
+- `ppy`: Handelstage je Jahr für die Annualisierung (seit 1.6.5 auch `"rolling"`: Handelstage der
+  letzten 365.25 Kalendertage je Zeile, im ersten Jahr der Daten deren Dichte). Handelstage sind die Zeilen ab der zweiten, an denen mindestens eine der Risikoanlagen handelt, auch solche mit Portfoliorendite 0, die nicht ins Fenster `window` zählen.
+  Standard `nothing` = aus den Daten
+  ermittelt (Zahl der Handelstage geteilt durch die Länge des Zeitraums in Jahren, z. B. rund 252 bei
   Börsentagen, 365 bei einem Index, der auch am Wochenende notiert).
 - `risk`: Seit 1.6.5: Risikomaß je Zeile, annualisiert mit √ppy: `"sd"` (Standard, Standardabweichung mit Teiler
   n - 1), `"downside"` (Abwärtsschwankung, Wurzel des mittleren quadrierten negativen Teils), `"lpm"` (unteres
@@ -621,7 +625,7 @@ Wochenenden, zählen nicht). Die Renditen sind einfache Renditen (Kurs durch Vor
 - `lpm_order`: Ordnung des unteren partiellen Moments (1 bis 4, Standard 1).
 - `lambda`: Abklingfaktor der EWMA-Schätzung (zwischen 0 und 1, Standard 0.94).
 - `exponent`: Exponent p der Potenzregel k = min(k_max, max(k_min, (ρ_0 / ρ)^p)) (Standard 1 wie bisher).
-  `exponent = 2` entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / σ²); der Standard 1 (inverse Volatilität, übliches Volatilitätsziel) ist deren Variante.
+  `exponent = 2` entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / σ²; hier mit c = ρ_0² (siehe `reference`) und begrenzt auf k_min bis k_max); der Standard 1 (inverse Volatilität, übliches Volatilitätsziel) ist deren Variante.
 - `min_exposure`: Kleinster Risikoanteil (Standard 0; höchstens `max_exposure`). Die Untergrenze gilt vor dem
   Polster `cushion` (das Polster kann den Anteil bis 0 senken) und erst ab dem ersten Termin.
 - `risk_floor`: Boden der Risikoschätzung als Anteil der Referenz ρ_0 (z. B. 0.75: ρ zählt höchstens bis 0.75 ρ_0
@@ -643,8 +647,9 @@ Attributen `exposure` (Risikoanteil je Zeile, Anteil) und `volatility` (geschät
 Risikoportfolios je Zeile, Anteil p. a., 0.15 = 15 %).
 
 # Details
-Der Risikoanteil (Exposure) ist `min(max_exposure, (target / 100) / vol)` mit der geschätzten Volatilität
-`vol` als Anteil p. a.; er wird an den Terminen von `every` (seit 1.7.0 der letzte Handelstag der Periode, an dem eine
+Der Risikoanteil (Exposure) ist im Standard (`exponent = 1`, `reference = "fixed"`, ohne `min_exposure`,
+`risk_floor` und `cushion`) `min(max_exposure, (target / 100) / vol)` mit der geschätzten Volatilität
+`vol` als Anteil p. a., allgemein die Potenzregel unter `exponent` (mit Polster); er wird an den Terminen von `every` (seit 1.7.0 der letzte Handelstag der Periode, an dem eine
 der Risikoanlagen oder `safe` handelt; bis 1.6.6 die letzte Zeile) neu gesetzt
 und bis zum nächsten Termin gehalten. Vor dem ersten Termin mit vollem Fenster ist der Risikoanteil 0 (alles
 in `safe`); anders als bei `tactical_conditional_volatility()`, wo vorher der Grundanteil `base` gilt (hier
@@ -678,6 +683,8 @@ Prozent Geld etwa 6 statt 10 Prozent); bei einem festen Gewichtsvektor mit siche
 Ebenso bei Gewichten aus `tactical_rotation()`, deren Plätze teils in der sicheren Anlage liegen. Mit `scope =
 "portfolio"` gilt das Ziel für das Depot: der Risikoteil wird je Zeile auf die Summe 1 gebracht und mit dem
 Risikoanteil skaliert, die sichere Anlage erhält den Rest; `exposure` ist dann der Risikoanteil des Depots.
+Die Schwankung der sicheren Anlage geht in die Schätzung nicht ein; das Ziel gilt für das Depot daher genau nur,
+wenn die sichere Anlage nicht schwankt.
 """
 function tactical_target_volatility(data, weights, safe; target = 10, window = 63, max_exposure = 1, every = nothing,
                                     ppy = nothing, risk = nothing, estimator = nothing, alpha = 0.05, lpm_order = 1,
@@ -773,8 +780,9 @@ Umschichtungen (und damit Steuern und Kosten) der ständigen Steuerung (Bongaert
   niedrigen Phasen; `high_exposure` höchstens `base`, `low_exposure` zwischen `base` und `max_exposure`
   (Pflicht, wenn `lower` gesetzt ist).
 - `every`: Anpassungsrhythmus des Risikoanteils: `"month"` (Standard), `"week"`, `"day"` oder `"quarter"`.
-- `ppy`: Tage mit Kursbewegung je Jahr für die Annualisierung. Standard `nothing` = aus den Daten ermittelt
-  (Zahl der Tage mit Bewegung geteilt durch die Länge des Zeitraums in Jahren, z. B. rund 252 bei Börsentagen,
+- `ppy`: Handelstage je Jahr für die Annualisierung. Handelstage sind die Zeilen ab der zweiten, an denen mindestens eine der Risikoanlagen handelt, auch solche mit Portfoliorendite 0, die nicht ins Fenster `window` zählen.
+  Standard `nothing` = aus den Daten ermittelt
+  (Zahl der Handelstage geteilt durch die Länge des Zeitraums in Jahren, z. B. rund 252 bei Börsentagen,
   365 bei einem Index, der auch am Wochenende notiert).
 
 # Rückgabe
@@ -890,7 +898,9 @@ Glidepath zwischen zwei Allokationen.
 Erzeugt Zielgewichte, die sich stufenweise linear von `from` nach `to` bewegen, z. B. von aktienlastig zu
 anleihenlastig bis zum Rentenbeginn. Eine Stufe beginnt in der ersten Zeile und an der letzten vorhandenen
 Zeile jeder Periode von `every`; ihr Gewicht ist (1 - p) · from + p · to mit dem Zeitanteil p des Datums
-zwischen `start` (0) und `end` (1), begrenzt auf 0 bis 1. Vor `start` gilt `from`, nach `end` gilt `to`; bei
+zwischen `start` (0) und `end` (1), begrenzt auf 0 bis 1. Zwischen den Stufen wird das
+Gewicht gehalten: Vor `start` gilt `from`, `to` gilt ab der ersten Stufe an oder nach `end` (bis dahin gilt die
+letzte Stufe davor); bei
 `start = end` wechselt die erste Stufe an oder nach diesem Datum direkt auf `to`, `end` vor `start` ist ein
 Fehler. Das Ergebnis geht in `tactical_simulation()` oder als Kern in `tactical_blend()`.
 
@@ -1044,8 +1054,8 @@ und allen weiteren Einstellungen der Engine. Die Engine selbst bleibt unverände
 - `tolerance_type`: Messung der Abweichung für `tolerance`: `"absolute"` (Standard; Prozentpunkte des
   Gewichts: bei 5 und Ziel 40 % wird gehandelt, wenn eine Anlage unter 35 % oder über 45 % liegt) oder
   `"relative"` (Prozent des Zielgewichts).
-- `lag`: Verzögerung in Zeilen von `data` (ganze Zahl >= 0, Standard 1); mit Attribut `filled` in Zeilen mit
-  echten Kursen.
+- `lag`: Verzögerung in Handelstagen (ganze Zahl >= 0, Standard 1): Zeilen von `data`, in denen mindestens eine
+  Anlage der Gewichte handelt (Einzelheiten unter `lag` in der ausführlichen Beschreibung).
   Seit 1.6.4 ohne Abschneiden (1.5 und Text sind ein Fehler).
 - `asset_args`: Liste von Argumenten für `asset_config()` (über `strategy_from_weights()`), z. B. `(spread =
   0.1, partial_exemption = (aktien = 30, geld = 0))`. Ein unbenannter einzelner Wert gilt für alle Anlagen;

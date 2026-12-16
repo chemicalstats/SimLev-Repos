@@ -398,6 +398,10 @@ LOCF aufgefüllt hat, werden aus den Tagesrenditen für Volatilität, Sharpe, Va
   1 (Handels- und Kalendertagsdaten ergeben so dieselbe Überschussrendite; in 0.5.0 (Vorfassung vor den Korrekturen)
   je Zeile Zins / 100 / 365.25, bei Handelstagen also nur rund 69 % des Zinses). Mit `inflation` wird auch der
   Zins deflationiert (real). `upi`, rollierende Sharpe und M² verwenden den daraus aufgezinsten Zins p. a.
+  `upi` = (CAGR - dieser Zins) / Ulcer Index; `martin_ratio` in `simulation()` zieht dagegen das Mittel der
+  Jahreszinsen der ausgewerteten Renditen ab (bei festem Zins derselbe Wert). `simulation()` zieht außerdem je
+  Rendite (1 + Zins/100)^(1/P) - 1 ab, mit P = Zahl der ausgewerteten Renditen je Jahr, statt über den
+  Kalenderabstand aufzuzinsen.
   Seit 1.7.0 gilt eine Tabelle bzw. ein benannter Vektor erst ab dem ersten Datum (kein Rückwärtsfüllen,
   Hinweis); für eine Reihe, die vorher beginnt, sind die Kennzahlen mit Zins NA (bis 1.6.6 galt davor der
   erste Wert).
@@ -419,17 +423,22 @@ Objekt der Klasse `SimLevAnalysis`, eine Liste mit
 - metrics: Matrix Kennzahl x Reihe. Renditen, Volatilität, Drawdowns, VaR/CVaR (`var_daily_5`,
   `cvar_monthly_5` usw.) als Anteile (0.07 = 7 %), Drawdowns positiv; `years` in Jahren,
   `longest_drawdown_days` in Kalendertagen; `taxes` in Währungseinheiten und `trades_per_year` nur bei
-  `SimLevResult`, sonst NA (ebenso `mwrr`).
+  `SimLevResult`, sonst NA (ebenso `mwrr`). `required_to_recover` = 1/(1 - d) - 1 mit dem Drawdown d am
+  Datenende (0 ohne Drawdown).
 - benchmark_metrics: Matrix Kennzahl x Reihe (ohne Benchmark): `alpha`, `beta`, `correlation`, `r_squared`,
   `correlation_up`, `correlation_down`, `up_capture`, `down_capture`, `capture_spread`, `active_return`,
   `tracking_error`, `information_ratio`, `m2`, `treynor`; `nothing` ohne Benchmark.
+  `correlation_up` und `correlation_down`: Korrelation auf den Renditen mit Benchmarkrendite > 0 bzw. < 0, nur
+  bei mindestens 3 solchen Renditen (sonst NA). `m2` = annualisierte Sharpe Ratio der Überschussrenditen mal
+  annualisierte Volatilität des Benchmarks plus Zins p. a.
   Seit 1.6.4 ist `treynor` bei einem Benchmark ohne Schwankung (Überschussrendite konstant) NA wie in R und Python
   (bis 1.6.3 NaN; R und Python brachen dort ab); `alpha` und `beta` sind NaN.
 - benchmark: Name der Benchmark-Reihe oder `nothing`.
 - annual: Matrix Jahr x Reihe der Jahresrenditen (Anteile); Zeilen = alle Jahre aller Reihen, NA, wo eine
   Reihe kein Jahr hat.
 - monthly: Liste je Reihe: Matrix Jahr x Monat (`Jan` bis `Dec`) plus Spalte `Year` (Anteile).
-- seasonality: Matrix Monat x Reihe: mittlere Monatsrendite.
+- seasonality: Matrix Monat x Reihe: mittlere Monatsrendite (arithmetisches Mittel über die Jahre ohne fehlende
+  Werte).
 - drawdowns: Liste je Reihe: Tabelle (RFrame) mit `start`, `trough`, `end` (NA, solange nicht erholt), `depth`
   (negativer Anteil), `days_to_trough`, `days_to_recover`, `days_total` (Kalendertage).
 - rolling: Liste je Reihe: Tabelle (RFrame) (Monatsende) mit `cagr`, `volatility`, `sharpe`, `max_drawdown`,
@@ -476,7 +485,8 @@ CVaR (täglich und monatlich), bei SimLev-Ergebnissen auch Steuern und Transakti
 Bei einem `SimLevResult` zählen die Kaufkosten am Starttag (Spread, Ordergebühr) in Gesamtrendite, CAGR, MWRR,
 Calmar, UPI und Recovery Factor mit, wie in `simulation()` (seit 1.6.5): Bezug ist der Startbetrag brutto
 (`invested[1]`) bzw. der Indexstand 100 vor den Kosten, nicht der Depotwert am Starttag (`start_value` der
-Kennzahlen). Ohne Einzahlungen ist `mwrr` dann gleich `simulation()["cagr"]`, die CAGR gleich `ttwror`.
+Kennzahlen). Ohne Einzahlungen ist `mwrr` dann gleich `simulation()["cagr"]` (nur ohne
+`inflation`; `simulation()` rechnet nominal), die CAGR gleich `ttwror`.
 
 Gegen einen Benchmark: Alpha (annualisiert, CAPM auf Überschussrenditen), Beta, Korrelation gesamt sowie in
 Auf- und Abwärtsphasen, R², Up-/Down-Capture (Monatsbasis), Capture Spread, aktive Rendite, Tracking Error,
@@ -798,6 +808,7 @@ const _COLS = ["#2C6E9B", "#B5562B", "#3E8E5A", "#8A5BA8", "#C49A2C", "#4A4A4A"]
 
 """
 `plot.SimLevAnalysis` (SVG): Wertentwicklung, Drawdowns, rollierend, Jahresrenditen oder Monats-Heatmap.
+Bei `type = "annual"` erscheint ein Jahr ohne Rendite einer Reihe als Balken der Höhe 0 (in `x["annual"]` NA).
 
 Liefert `(svg, data)`; `data` je gezeichnetem Panel: `growth` (`series`, `date`, `growth` = Wert /
 Startwert), `drawdown` (`series`, `date`, `drawdown` als Anteil), `rolling` (`series`, `date`,

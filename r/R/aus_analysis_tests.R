@@ -22,8 +22,9 @@
 #' Handelstagsdaten ohne Wert vom 01.01. also mit dem zweiten). Ein
 #' unvollstaendiges letztes Kalenderjahr entfaellt (frueher wurde es wie ein
 #' volles Jahr annualisiert); als vollstaendig gilt es, wenn das Datenende
-#' hoechstens um die groesste Zeilenluecke der Reihe (hoechstens 7 Tage)
-#' vor dem 31.12. liegt, bei Handelstagen also z. B. der 30.12.
+#' um weniger als die groesste Zeilenluecke der Reihe (hoechstens 7 Tage)
+#' vor dem 31.12. liegt, bei Handelstagen also z. B. der 30.12., bei
+#' taeglichen Kalenderdaten nur der 31.12.
 #' Die Daten werden nach Datum sortiert, doppelte Daten wie in
 #' [result_analysis()] behandelt.
 #' Seit 1.6.5 zaehlt die Haltedauer in Kalenderjahren: fehlt ein Kalenderjahr in den Daten, bleiben die Zellen,
@@ -79,7 +80,7 @@ result_heatmap <- function(x, inflation = NULL, max_years = 30L) {
   # seit 1.7.0 im Kern (aus_heatmap_ends, aus_heatmap_matrix): Jahresenden und Matrix wie bis 1.6.6. Seit 1.6.5: fallen
   # alle Zeilen auf den 1.1. (Jahresdaten zum Jahresanfang), gilt jeder Wert als Jahresende des Vorjahres (Zeile und
   # Beschriftung); sonst zaehlt das Jahr des Datums. Rumpfjahr am Ende weglassen: vollstaendig, wenn das Datenende
-  # hoechstens um die groesste Zeilenluecke der Reihe (nur Zeilen mit echten Werten; hoechstens 7 Tage, z. B.
+  # um weniger als die groesste Zeilenluecke der Reihe (nur Zeilen mit echten Werten; hoechstens 7 Tage, z. B.
   # Feiertage bei Handelstagen) vor dem 31.12. liegt. Haltedauer nach Kalenderjahren (fehlendes Jahr = leere Zellen);
   # grobe Daten (mittlerer Zeilenabstand ueber 7 Tage, z. B. Monatsdaten am Monatsersten): Jahresende ist der
   # Dezemberwert, das erste Jahr entfaellt; Jahresdaten (eine Zeile je Jahr) wie bisher bis auf das erste Jahr

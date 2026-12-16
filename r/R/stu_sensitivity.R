@@ -268,7 +268,7 @@ sensitivity_grid <- function(data, strategy, grid, sim_args = list(), metrics = 
 #'   aus den drei Namen, Abstand ganze Zahl >= 1 bis zur Obergrenze von \code{rebalance_plan()}).
 #' @param offsets Numerischer Vektor: Kalendertage vor dem Ende des Monats,
 #'   Dreimonatsblocks bzw. Jahres, in dem der Termin liegt (0 = letzter Tag;
-#'   \code{rebalance_plan(anchor = "end", days = offset + 1)}).
+#'   \code{rebalance_plan(anchor = "end", days = offset + 1)}). Ganze Zahlen von 0 bis 30, da \code{days} nur 1 bis 31 annimmt (sonst Fehler).
 #'   \code{NULL} (Standard) rebalanciert am Periodenanfang.
 #'   Seit 1.6.4 ganze Zahlen >= 0.
 #' @param bands Toleranzbaender in Prozent (5 = 5 Prozent); \code{NA} (Standard) =
@@ -459,7 +459,7 @@ sensitivity_rebalancing <- function(data, strategy,
 #'   Attribut \code{failed}, data.frame mit \code{leverage} und \code{error}; schlagen alle fehl, ein Fehler);
 #'   Attribut \code{optimal} (benannter Vektor \code{cagr}, \code{sharpe}:
 #'   Hebel mit maximaler CAGR bzw. Sharpe Ratio; seit 1.6.4 NA ohne diese Kennzahl bzw. ohne Wert; seit 1.6.5
-#'   NA mit Hinweis, wenn mehrere Hebel mit dem besten Wert gleichauf liegen, Abstand hoechstens relativ 1e-12, z. B. die
+#'   NA mit Hinweis, wenn mehrere Hebel mit dem besten Wert gleichauf liegen, Abstand hoechstens 1e-12 mal das Groessere aus 1 und den Betraegen der Werte, z. B. die
 #'   Sharpe Ratio ohne Finanzierungskosten und ohne risikolosen Zins) und \code{kind = "leverage"}.
 #'   Mit Sparplan (\code{sim_args}) ist \code{cagr} geldgewichtet (XIRR).
 #'   Ausgabe und Grafik ueber \code{print()} und \code{plot()}.
@@ -467,11 +467,11 @@ sensitivity_rebalancing <- function(data, strategy,
 #'   Seit 1.7.0: Faellt eine Tagesrendite der Hebelreihe auf -100 % oder darunter (Knock-out), bleibt
 #'   die Reihe danach bei 0. Die Spalte \code{knockout} ist dann wahr, \code{cagr} ist -1 (statt einer
 #'   Rechnung mit dem Rest 1e-8), es erscheint eine Warnung, und der Hebel kann nicht optimal sein. Der
-#'   Sharpe-optimale Hebel liegt bei taeglich zurueckgesetztem Hebel rechnerisch am Rand des Rasters:
+#'   Sharpe-optimale Hebel liegt bei taeglich zurueckgesetztem Hebel ohne Spread rechnerisch am Rand des Rasters:
 #'   Mittel und Schwankung der Tagesrendite wachsen etwa linear mit dem Hebel L, die Sharpe Ratio ist
 #'   naeherungsweise a + b / L mit b proportional zu Zins minus TER minus risikolosem Zins und damit
 #'   monoton in L (b > 0: kleinster Hebel, etwa mit \code{rate = 3} und ohne risikolosen Zins; b < 0:
-#'   groesster Hebel, etwa mit \code{expense = 0.5}; b = 0: alle gleichauf, \code{NA}). Liegt er am Rand,
+#'   groesster Hebel, etwa mit \code{expense = 0.5}; b = 0: alle gleichauf, \code{NA}). Mit Spread gilt das je Abschnitt mit eigenem b (der Spread wirkt nur auf den finanzierten bzw. leerverkauften Anteil): die Sharpe Ratio hat bei L = 1 einen Knick, und das Optimum kann dort im Inneren des Rasters liegen. Liegt er am Rand,
 #'   erscheint ein Hinweis.
 #'
 #'   Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen zusaetzlich im Attribut \code{warnings} (data.frame mit \code{warning} und \code{count}; fehlt ohne Warnung).
@@ -551,7 +551,7 @@ sensitivity_leverage <- function(data, index, leverages = seq(0.5, 4, by = 0.25)
   # seit 1.6.4 immer cagr und sharpe, NA ohne Spalte bzw. ohne Wert (bis dahin fehlte cagr ohne Spalte
   # oder bei lauter NA, der Druck las dann den Sharpe-Hebel als CAGR)
   # seit 1.6.5: liegen mehrere Hebel mit dem besten Wert gleichauf (Regel .near_eq,
-  # relativ 1e-12), ist der optimale Hebel NA mit Hinweis (bis 1.6.4 entschied Rundungsrauschen, z. B. Sharpe ohne
+  # Abstand hoechstens 1e-12 mal das Groessere aus 1 und den Betraegen), ist der optimale Hebel NA mit Hinweis (bis 1.6.4 entschied Rundungsrauschen, z. B. Sharpe ohne
   # Finanzierungskosten)
   best <- function(v, k) {
     v[tab$knockout] <- NA

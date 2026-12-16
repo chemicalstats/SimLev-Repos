@@ -43,7 +43,7 @@
 #' @keywords internal
 #' @noRd
 .hmm_em <- function(X, k, init, max_iter, tol, ridge) {
-  # E- und M-Schritte im Kern (core/slk_por_research.h, hmm_em; bis 1.4.3 hier in R); ein Fehler dort (Matrix nicht
+  # E- und M-Schritte im Kern (core/slk_reg_research.h, hmm_em; bis 1.4.3 hier in R); ein Fehler dort (Matrix nicht
   # positiv definit, NA im Abbruchtest) verwirft wie bisher den Startwert (tryCatch in regime_hmm)
   ni <- length(seq_len(max_iter))                                   # max_iter = 0: nur der E-Schritt zum Startwert
   r <- .hmm_em_core(X, k, init$mu, unlist(init$S), init$A, ni, tol, ridge)
@@ -61,7 +61,7 @@
 #' @noRd
 .hmm_init_cl <- function(X, cl, k, ridge) .hmm_init_kern(X, cl, k, 0L, ridge)
 
-# Startwert im Kern (core/slk_por_research.h, hmm_init, reg_hmm_init; bis 1.6.6 hier): Mittelwert (leere
+# Startwert im Kern (core/slk_reg_research.h, hmm_init, reg_hmm_init; bis 1.6.6 hier): Mittelwert (leere
 # Klasse NaN) und Kovarianz (unter zwei Zeilen NA) plus ridge je Klasse, Uebergangsmatrix; cl = NULL: Klassen aus
 # der Rangeinteilung von .hmm_init_rank. NULL, wenn die Einteilung scheitert (keine Volatilitaet, k < 2)
 .hmm_init_kern <- function(X, cl, k, win, ridge) {
@@ -102,8 +102,9 @@
 #' mehreren Spalten nach der Wurzel der mittleren Varianz ueber die Spalten,
 #' bei Gleichstand in der Reihenfolge der Schaetzung.
 #' Fuer Handelsregeln und bedingte Analysen sind die \strong{gefilterten}
-#' Wahrscheinlichkeiten massgeblich - sie nutzen nur Daten bis zum jeweiligen
-#' Zeitpunkt; geglaettete Wahrscheinlichkeiten und der Viterbi-Pfad
+#' Wahrscheinlichkeiten massgeblich - sie nutzen bei gegebenen Parametern nur
+#' Daten bis zum jeweiligen Zeitpunkt (die Parameter selbst sind auf der ganzen
+#' Historie geschaetzt); geglaettete Wahrscheinlichkeiten und der Viterbi-Pfad
 #' verwenden die ganze Historie und dienen nur der Beschreibung.
 #'
 #' Eingabe ist ein data.frame mit Kursniveaus; geschaetzt wird auf den
@@ -130,7 +131,8 @@
 #'   Wochenenden).
 #'   Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.
 #' @param n_start Anzahl Startwerte (ganze Zahl, Standard 5): der erste aus
-#'   Quantilen einer rollierenden Volatilitaet, die uebrigen zufaellig; es
+#'   Quantilen einer rollierenden Volatilitaet (ist sie nirgends bestimmbar, aus \code{k} gleich langen
+#'   aufeinanderfolgenden Zeitabschnitten), die uebrigen zufaellig; es
 #'   zaehlt das Ergebnis mit der hoechsten Log-Likelihood.
 #'   Seit 1.6.4 hoechstens 10^8.
 #' @param max_iter,tol Hoechstzahl Baum-Welch-Iterationen je Start (Standard

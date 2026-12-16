@@ -57,7 +57,7 @@ besser als der Benchmark ist: groesserer Wert bei "higher" (cagr, ttwror, final_
 sortino, calmar, omega, mean), kleinerer Wert bei "lower" (max_drawdown, avg_drawdown, dd_q50,
 dd_q90, longest_drawdown, ulcer_index und seit 1.7.0 sd, lpm und taxes; bis 1.6.6 galt dort der
 groessere Wert als besser); bei "neutral" (Kennzahlen ohne feste Richtung wie skewness, kurtosis,
-hpm, trades und eigene Kennzahlen) der Anteil mit groesserem Wert, im Druck mit Stern. Dazu
+hpm, trades und eigene Kennzahlen) der Anteil mit groesserem Wert, im Druck mit Stern. Gepaart wird je Pfad; ein Gleichstand (Differenz 0) zaehlt als nicht besser (bei "neutral" als nicht groesser), Pfade mit nicht endlicher Differenz entfallen. Dazu
 \code{se}, \code{diff_q05}, \code{diff_median}, \code{diff_q95} der Differenz Strategie minus
 Benchmark und seit 1.7.0 \code{p_lower}, \code{p_upper} (Wilson-Intervall 95 \%
 zu \code{p_better},
@@ -81,10 +81,12 @@ Die gewichteten Quantile (auch in \code{summary()} und den Faechern von
 nach Hyndman & Fan (1996) in der Form von Akinshin (2023) mit der
 Kish-Stichprobengroesse \eqn{(\sum w)^2 / \sum w^2}: bei gleichen Gewichten
 (ohne ESS) genau \code{\link[stats:quantile]{stats::quantile()}} mit \code{type = 7}, sonst eine
-stetig von den Gewichten abhaengende Interpolation benachbarter Werte.
+stetig von den Gewichten abhaengende gewichtete Summe der sortierten Werte, deren kumulierte Gewichtsabschnitte das Fenster der Breite 1/n* (n* = Kish-Stichprobengroesse) ab der Stelle p (n* - 1) / n* schneiden; bei kleinem n* gehen viele Werte ein.
 \code{print()} einer Studie gibt eine Kurzinfo und die Zusammenfassung aus.
 \code{plot()} zeichnet (ungewichtete) Dichten einer Kennzahl je Strategie
 (Gauss-Kerndichte der C-Bibliothek von SimLev mit Bandbreite nach Silverman,
-direkt summiert; die Kurven weichen minimal von \code{density()} ab).
+ist min(sd, IQR/1,34) = 0, gilt der Reihe nach sd, |x_1| oder 1; auf 512 Gitterpunkten
+direkt summiert, ab mehr als 1e8 / 512 Werten (rund 195 000) mit linearem Binning auf das
+Gitter; die Kurven weichen minimal von \code{density()} ab).
 }
 \keyword{internal}

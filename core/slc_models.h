@@ -131,9 +131,10 @@ int sl_dcc_filter(sl_ctx *cx, int64_t n, int k, int64_t n_Z, const double *Z, do
 int sl_dcc_fit(sl_ctx *cx, int64_t n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
                int64_t n_parscale, const struct sl_opt_ctrl *ctrl, double *a, double *b, double *nll, int *code,
                int64_t cap_theta, double *theta) SL_NOTHROW;
-/* Wie sl_dcc_fit, dazu ein Startraster a in {0,01; 0,03; 0,05; 0,1; 0,2; 0,3} mal b in {0,5; 0,7; 0,8; 0,9; 0,95;
- * 0,97} mit a + b < 0,999: ist der beste Rasterpunkt echt besser als die Schätzung vom bisherigen Start, eine zweite
- * Schätzung von dort; das bessere Ergebnis zählt (sonst bitgleich mit sl_dcc_fit). Längen wie sl_dcc_fit. */
+/* Wie sl_dcc_fit, dazu ein Startraster a in {0,003; 0,006; 0,01; 0,03; 0,05; 0,1; 0,2; 0,3} mal b in {1e-6; 0,1;
+ * 0,2; 0,3; 0,4; 0,5; 0,7; 0,8; 0,9; 0,95; 0,97} mit a + b < 0,999, in zwei Teilen (a >= 0,01 und b >= 0,5; die
+ * übrigen Punkte): ist der beste Rasterpunkt eines Teils echt besser als die Schätzung vom bisherigen Start, eine
+ * weitere Schätzung von dort; das beste Ergebnis zählt (sonst bitgleich mit sl_dcc_fit). Längen wie sl_dcc_fit. */
 int sl_dcc_fit_raster(sl_ctx *cx, int64_t n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
                       int64_t n_parscale, const struct sl_opt_ctrl *ctrl, double *a, double *b, double *nll, int *code,
                       int64_t cap_theta, double *theta) SL_NOTHROW;

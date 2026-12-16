@@ -70,8 +70,9 @@ Aufteilung wird auf den uebrigen Gruppen optimiert - mit einer Sperrzone
 (\code{purge}) von Perioden an den Grenzen zu den Testgruppen und einem
 \code{embargo} danach, damit sich Trainings- und Testdaten nicht ueber
 Autokorrelation beeinflussen - und das Ergebnis auf den Testgruppen
-bewertet. Statt eines einzelnen Backtests entsteht so eine Verteilung der
-Out-of-Sample-Kennzahlen je Verfahren (Lopez de Prado 2018, Kap. 12).
+bewertet. Statt eines einzelnen Backtests entsteht so je Verfahren eine Verteilung der
+Out-of-Sample-Kennzahlen ueber die Aufteilungen (nicht ueber zusammengesetzte
+Backtest-Pfade) (Lopez de Prado 2018, Kap. 12).
 }
 \details{
 Eingabe und Renditeberechnung wie bei \code{\link[=portfolio_optimize]{portfolio_optimize()}}; die

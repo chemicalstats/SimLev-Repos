@@ -44,9 +44,8 @@
 #'   Seit 1.6.4 keine Faktoren (Spalte oder Vektor).
 #' @param target Name der Kursspalte (Niveaus, keine Renditen). Fehlende
 #'   Kurse werden mit dem letzten bekannten Wert fortgeschrieben.
-#' @param horizon Vorwaertshorizont in Zeilen der Daten (ganze Zahl von 1
-#'   bis \code{nrow(data) - 1}, Standard 21), z. B. 21 Handelstage oder 30
-#'   Kalendertage.
+#' @param horizon Vorwaertshorizont in Handelstagen der Zielreihe (ganze Zahl von 1
+#'   bis \code{nrow(data) - 1}, Standard 21), z. B. 21 Handelstage.
 #'   Seit 1.6.6: \code{horizon} und \code{step} zaehlen Handelstage der Zielreihe (Attribut \code{filled} von \code{data}, ohne \code{filled} die Regel der Indikatoren; Tage ohne Kurs zaehlen nicht), die Annualisierung kommt aus diesen Tagen; bis 1.6.5 Zeilen.
 #' @param step Abstand der Stichtage in Zeilen. \code{NULL} (Standard) =
 #'   \code{horizon}, die Vorwaertsrenditen ueberlappen dann nicht. Bei
@@ -96,8 +95,9 @@
 #'       Renditen), \code{sd}, \code{t} (\code{mean / (sd / sqrt(n))}, bei
 #'       \code{step < horizon} \code{mean / se}),
 #'       \code{annualized} (\eqn{(1 + mean)^{ppy / horizon} - 1}, Anteil p. a.;
-#'       \code{ppy} = Zeilen je Jahr, geschaetzt als
-#'       \code{(nrow(data) - 1)} / Zeitspanne in Jahren zu 365.25 Tagen) und
+#'       \code{ppy} = Handelstage der Zielreihe je Jahr, geschaetzt als
+#'       (Anzahl Handelstage - 1) / Zeitspanne vom ersten bis zum letzten
+#'       Handelstag in Jahren zu 365.25 Tagen) und
 #'       seit 1.7.0 \code{se} (Standardfehler des Mittels zum Verfahren von
 #'       \code{t}; Fehlerbalken von \code{plot()}).}
 #'     \item{\code{overall}}{benannter Vektor \code{n}, \code{mean},

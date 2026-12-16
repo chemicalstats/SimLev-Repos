@@ -28,7 +28,7 @@ zurueck).}
 data.frame je Krise im Datenzeitraum: \code{crisis}, \code{start},
 \code{end} (tatsaechlich verwendete Datenzeilen), \code{portfolio}
 (Portfoliorendite im Fenster in Prozent), \code{max_drawdown}
-(maximaler Drawdown des Portfolios im Fenster in Prozent, negativ),
+(maximaler Drawdown des Portfolios im Fenster in Prozent, hoechstens 0),
 \code{days_to_recover} (Kalendertage ab Fensterende, bis der
 Kaufen-und-Halten-Wert des Portfolios (auch bei \code{rebalance =
     TRUE}) wieder den Wert bei Fensterbeginn erreicht; 0 = am Fensterende
@@ -53,7 +53,8 @@ Erholungsdauer nach dem Fensterende, je Anlage und fuer das Portfolio.
 Das Fenster beginnt an der ersten Datenzeile ab \code{start} und endet an
 der letzten Zeile bis \code{end}; fehlende Kurse werden mit dem letzten
 Wert fortgeschrieben. Krisen ausserhalb des Datenzeitraums (oder mit
-fehlendem Startkurs einer Anlage) werden uebersprungen; liegt keine im
+hoechstens einer Datenzeile im Fenster oder mit fehlendem Startkurs einer
+Anlage) werden uebersprungen; liegt keine im
 Zeitraum, bricht die Funktion ab.
 }
 \details{

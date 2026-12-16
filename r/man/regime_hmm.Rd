@@ -44,7 +44,8 @@ Wochenenden).
 Seit 1.6.6: bei \code{"day"} nur gemeinsame Handelstage aller Anlagen (Attribut \code{filled} aus \code{series_align}, ohne \code{filled} die Regel der Indikatoren; fehlende Kurse zaehlen nicht); die Rendite reicht bis zum vorigen gemeinsamen Handelstag (wie \code{calendar = "intersect"}). Bis 1.6.5 jede Zeile mit Nullrenditen an den Feiertagen einzelner Anlagen.}
 
 \item{n_start}{Anzahl Startwerte (ganze Zahl, Standard 5): der erste aus
-Quantilen einer rollierenden Volatilitaet, die uebrigen zufaellig; es
+Quantilen einer rollierenden Volatilitaet (ist sie nirgends bestimmbar, aus \code{k} gleich langen
+aufeinanderfolgenden Zeitabschnitten), die uebrigen zufaellig; es
 zaehlt das Ergebnis mit der hoechsten Log-Likelihood.
 Seit 1.6.4 hoechstens 10^8.}
 
@@ -112,8 +113,9 @@ Zustaende werden nach Volatilitaet sortiert (Zustand 1 = ruhigster); bei
 mehreren Spalten nach der Wurzel der mittleren Varianz ueber die Spalten,
 bei Gleichstand in der Reihenfolge der Schaetzung.
 Fuer Handelsregeln und bedingte Analysen sind die \strong{gefilterten}
-Wahrscheinlichkeiten massgeblich - sie nutzen nur Daten bis zum jeweiligen
-Zeitpunkt; geglaettete Wahrscheinlichkeiten und der Viterbi-Pfad
+Wahrscheinlichkeiten massgeblich - sie nutzen bei gegebenen Parametern nur
+Daten bis zum jeweiligen Zeitpunkt (die Parameter selbst sind auf der ganzen
+Historie geschaetzt); geglaettete Wahrscheinlichkeiten und der Viterbi-Pfad
 verwenden die ganze Historie und dienen nur der Beschreibung.
 }
 \details{

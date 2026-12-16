@@ -79,8 +79,8 @@ Korrelation (a = b = 0, \eqn{R_t = \bar Q}): Likelihood-Quotient \eqn{LR = 2
 (\ell - \ell_0)} und p-Wert \eqn{P(\chi^2_2 > LR) = e^{-LR/2}}. Der p-Wert
 ist eine Naeherung: Unter a = 0 ist b nicht bestimmt. Bei a nahe 0
 (Korrelation praktisch konstant) haengt die Likelihood kaum von b ab; b
-streut dann stark und ist nicht zu deuten. Der p-Wert ist vorsichtig: In
-derselben Studie (konstante Korrelation 0,5, 500 bis 2 500 Tage) lag der
+streut dann stark und ist nicht zu deuten. Der p-Wert ist bei normalen
+Schocks vorsichtig, bei dicken Raendern nicht immer: In derselben Studie (konstante Korrelation 0,5, 500 bis 2 500 Tage) lag der
 Fehlalarm bei 5 \% mit normalen Schocks (mit und ohne GARCH-Raender) bei 1,3
 bis 2,4 \%, mit dicken Raendern (t mit 5 Freiheitsgraden) bei 4,7 bis 8,5 \%
 und mit der Laenge steigend; schwache Dynamik (a = 0,01, b = 0,95) wurde bei

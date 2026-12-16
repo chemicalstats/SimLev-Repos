@@ -195,7 +195,7 @@ _LAZY_HIDDEN = frozenset({"_importlib", "_LAZY", "_LAZY_NAMES", "_LAZY_SUBMODULE
 def __dir__():
     return sorted((set(globals()) - _LAZY_HIDDEN) | set(_LAZY_NAMES) | set(_LAZY_SUBMODULES))
 
-__version__ = "1.8.7"
+__version__ = "1.8.9"
 
 __all__ = [
     "AssetConfig",
@@ -487,8 +487,9 @@ def export_dashboard(x, filename: str = "dashboard.svg", *, width: float = 14, h
 
         **Sparplan (Einzahlungen, ``x["external_flows"] = True``).** Die Wertgrafik zeigt weiterhin den Depotwert
         ``x["worth"]`` und zusätzlich die Summe der Einzahlungen (Startwert plus Sparraten, ``x["invested"]``) als
-        gepunktete Linie. Drawdown-Grafik und Drawdown-Kennzahlen beruhen auf dem zeitgewichteten Wertindex
-        ``x["twr_index"]`` (wie ``x["drawdowns"]``), die CAGR ist geldgewichtet (interner Zinsfuß) und so
+        gepunktete Linie. Drawdown-Grafik und Drawdown-Kennzahlen beruhen auf ``x["drawdowns"]``, also
+        nach ``dca_plan(drawdown)`` im Standard auf dem zeitgewichteten Wertindex ``x["twr_index"]``, mit
+        ``"worth"`` auf dem Depotwert ``x["worth"]``, die CAGR ist geldgewichtet (interner Zinsfuß) und so
         beschriftet; die Gesamtrendite im Kennzahlen-Panel und im Vergleich ist zeitgewichtet, die Referenzlinie
         der rollierenden Renditen zeigt die TTWROR. ``print`` und ``summary`` kennzeichnen die CAGR als
         geldgewichtet, TTWROR, Gesamtrendite und Drawdowns als zeitgewichtet, nennen die eingezahlte Summe und

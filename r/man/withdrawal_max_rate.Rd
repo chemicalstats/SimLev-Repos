@@ -57,8 +57,9 @@ erreicht.
 \description{
 Bestimmt per Bisektion die hoechste Entnahmerate (\code{rate} der Regel),
 bei der der (mit den Pfadgewichten gewichtete) Anteil erfolgreicher Pfade
-mindestens \code{success} betraegt. Fuer die konstante Regel ohne Steuern
-und Einkommen entspricht das dem Quantil der Perfect Withdrawal Rate
+mindestens \code{success} betraegt. Fuer die konstante Regel ohne Steuern,
+Verkaufskosten und Einkommen bei jaehrlicher Entnahme zu Jahresbeginn
+entspricht das dem Quantil der Perfect Withdrawal Rate
 (historisch: Minimum ueber alle Kohorten = SWR). Jeder Suchschritt ruft
 \code{\link[=withdrawal_simulation]{withdrawal_simulation()}} mit \code{keep_paths = FALSE} auf.
 }

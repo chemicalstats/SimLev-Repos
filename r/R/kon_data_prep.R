@@ -165,7 +165,9 @@
 #'   Hinweis). Standard \code{Inf} = alle Luecken fuellen.
 #'   Seit 1.6.4 Zahl >= 0 oder Inf.
 #' @param start,end Optional Beginn und Ende des Zeitraums (Date oder
-#'   \code{"JJJJ-MM-TT"}); \code{NULL} = durch \code{range} bestimmt.
+#'   \code{"JJJJ-MM-TT"}); \code{NULL} = durch \code{range} bestimmt. Sie
+#'   koennen den durch \code{range} bestimmten Zeitraum nur verkuerzen (ein
+#'   frueheres \code{start} bzw. spaeteres \code{end} wirkt nicht).
 #' @param roles Seit 1.7.0: Rolle je Spalte des Ergebnisses wie bei
 #'   [series_roles()] (benannter Vektor, z. B. \code{c(zins = "stufe")});
 #'   \code{NULL} (Standard) = keine Angabe.
@@ -299,16 +301,17 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
 #' Seit 1.7.0. Liest oder setzt die Rolle der Spalten einer Tabelle (Attribut
 #' \code{roles}): \code{"kurs"} (handelbarer Kurs; es zaehlen die Tage mit
 #' Kurs), \code{"stufe"} (Wert, der an jedem Kalendertag gilt, bis ein neuer
-#' kommt, z. B. Leitzins, Preisindex, Wechselkurs) oder \code{"ereignis"}
+#' kommt, z. B. Leitzins, Preisindex, Referenz-Wechselkurs) oder \code{"ereignis"}
 #' (Ereignis an einem Tag, z. B. Kauf- oder Verkaufssignal). Eine Spalte ohne
 #' Angabe wird wie bisher behandelt.
 #'
 #' Die Rolle wird an der Tabelle getragen. Seit 1.7.0 wirkt die Rolle
-#' \code{"stufe"}: Indikatoren, Signale und [series_trading_days()] zaehlen
+#' \code{"stufe"}: Indikatoren und Signale zaehlen
 #' bei einer solchen Spalte Kalendertage (Fenster und \code{lag}; der Wert
 #' gilt bis zum naechsten, auch zwischen den Zeilen einer
 #' Handelstagstabelle und in Zeilen ohne Wert), ohne die Hinweise zu
-#' Handelstagen. Seit 1.7.0 wirkt die Rolle \code{"ereignis"} bei einer Kauf- oder Verkaufsspalte
+#' Handelstagen; [series_trading_days()] gibt dann fuer alle Zeilen ab dem
+#' ersten Wert \code{TRUE}. Seit 1.7.0 wirkt die Rolle \code{"ereignis"} bei einer Kauf- oder Verkaufsspalte
 #' von [simulation()] (\code{signal_buy}, \code{signal_sell}): ein Signal an einem Tag ohne Handel
 #' gilt am naechsten Handelstag (Einzeltag-Signal; ohne Rolle bleibt eine Signalspalte ein Pegel,
 #' und der Wert eines Tags ohne Handel wirkt nicht). Die Rolle \code{"kurs"} aendert noch kein
@@ -381,7 +384,8 @@ series_roles <- function(data, roles = NULL) {
 #'   vorigen vorhandenen Wert, ab der ein Sprung gemeldet wird.
 #' @param stale Mindestlaenge in Zeilen einer Folge unveraenderter Werte, die
 #'   als stehender Kurs gemeldet wird (bei Kalendertagsdaten sind 2-4 Zeilen
-#'   ueber Wochenenden und Feiertage normal).
+#'   ueber Wochenenden und Feiertage normal, um mehrere Feiertage in Folge
+#'   auch mehr).
 #'   Seit 1.6.6: aufgefuellte Tage (Attribut \code{filled} aus \code{series_align}) zaehlen nicht mit; ohne \code{filled} alle Zeilen.
 #' @param revert Ruecklauf am Folgetag als Anteil des Sprungs (0.8 = 80 %,
 #'   gemessen in Log-Renditen), ab dem ein Sprung als Spike gilt.
@@ -547,8 +551,10 @@ print.SimLevDataCheck <- function(x, max_issues = 25L, ...) {
 #'   mittleren Datumsabstand geschaetzt (1, 4, 12, 52 oder 252, z. B. 12 fuer
 #'   Monatsdaten). Bei 1, 4 und 12 wird der Bezugswert per Datum gesucht
 #'   (Vorjahr bzw. Vormonat/-quartal desselben Kalenders; fehlt er, etwa bei
-#'   einem fehlenden Monat, ist das Ergebnis NA), sonst per Zeile
-#'   (\code{periods} bzw. eine Zeile zurueck).
+#'   einem fehlenden Monat, ist das Ergebnis NA), sonst die Vorperiode per
+#'   Zeile (eine Zeile zurueck) und das Vorjahr per Datum (letzte Zeile mit
+#'   Datum hoechstens zwoelf Monate vor dem Tag; \code{periods} wird dabei
+#'   nicht verwendet).
 #'   Seit 1.6.4 ganze Zahl >= 1; ohne Angabe braucht macro mindestens zwei Werte.
 #' @param release Seit 1.7.0: Name einer Spalte von \code{macro} mit dem
 #'   Veroeffentlichungsdatum je Wert (Datum oder \code{"JJJJ-MM-TT"}, ohne

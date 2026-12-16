@@ -17,7 +17,8 @@ der Szenarien); wird nicht normiert.}
 (Standard 0.05).}
 }
 \value{
-Benannter numerischer Vektor: \code{mean}, \code{volatility},
+Benannter numerischer Vektor: \code{mean}, \code{volatility}
+(gewichtete Standardabweichung ohne Freiheitsgradkorrektur),
 \code{var}, \code{cvar} (Verluste positiv), \code{q05}, \code{q50},
 \code{q95} (Quantile der Portfoliorendite mit Vorzeichen) in der Einheit
 der Szenarien (bei Kursdaten Prozent je Periode) sowie
@@ -29,7 +30,8 @@ Berechnet die Portfoliorendite \eqn{r_j = \sum_i w_i X_{ji}} je Szenario
 und daraus Kennzahlen, gewichtet mit den Szenario-Wahrscheinlichkeiten
 \code{x$prob} (z. B. nach \code{\link[=scenario_entropy_pooling]{scenario_entropy_pooling()}}). Quantile sind die
 kleinste Szenariorendite, bei der die kumulierte Wahrscheinlichkeit den
-Wert erreicht. Der CVaR ist der erwartete Verlust in der
+Wert erreicht (verglichen mit \eqn{a (1 - 4\epsilon)} fuer das Niveau
+\eqn{a}, \eqn{\epsilon} = Maschinengenauigkeit 2.2e-16). Der CVaR ist der erwartete Verlust in der
 Wahrscheinlichkeitsmasse \code{alpha} der schlechtesten Szenarien
 (Rockafellar & Uryasev 2002): Szenarien unterhalb des VaR zaehlen voll,
 das Grenzszenario (das den VaR bestimmt) mit dem Teil seiner

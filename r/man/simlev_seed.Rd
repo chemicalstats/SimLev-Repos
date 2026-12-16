@@ -34,7 +34,9 @@ Die zufälligen Funktionen von SimLev (Argument \code{seed}, z. B. \code{\link[=
 globalen Zustand (ganze Zahl von 0 bis \eqn{2^{31} - 1}) und rechnet dann wie mit
 \code{seed = k}. \code{\link[=bootstrap]{bootstrap()}} und \code{\link[=bootstrap_study]{bootstrap_study()}} legen k unter \verb{$seed} ab; damit lässt
 sich das Ergebnis wiederholen. Nach \code{simlev_seed(s)} ist daher auch eine Folge von
-Aufrufen mit \code{seed = NULL} reproduzierbar.
+Aufrufen mit \code{seed = NULL} reproduzierbar. Ausnahmen: \code{\link[=regime_hmm]{regime_hmm()}} mit \code{n_start < 2} und
+\code{\link[=param_search]{param_search()}} mit \code{method = "grid"} ziehen keinen Startwert; der globale Zustand bleibt
+dann unverändert.
 \item Mit \code{seed = s} bleibt der globale Zustand unberührt.
 \item Funktionen mit \code{cores} geben jedem Pfad einen eigenen Strom (Sprung um
 \eqn{2^{128}} je Pfad); das Ergebnis hängt nicht von \code{cores} oder \code{chunk_size} ab.

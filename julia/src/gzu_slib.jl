@@ -66,7 +66,8 @@ Die zufälligen Funktionen von SimLev (Argument `seed`, z. B. `bootstrap()`, `bo
 - Mit `seed = nothing` zieht ein Aufruf **genau einmal** einen Startwert k aus dem globalen Zustand (ganze
   Zahl von 0 bis 2^31 - 1) und rechnet dann wie mit `seed = k`. `bootstrap()` und `bootstrap_study()` legen k
   unter `\$seed` ab; damit lässt sich das Ergebnis wiederholen. Nach `simlev_seed(s)` ist daher auch eine Folge
-  von Aufrufen mit `seed = nothing` reproduzierbar.
+  von Aufrufen mit `seed = nothing` reproduzierbar. Ausnahmen: `regime_hmm()` mit `n_start < 2` und
+  `param_search()` mit `method = "grid"` ziehen keinen Startwert; der globale Zustand bleibt dann unverändert.
 - Mit `seed = s` bleibt der globale Zustand unberührt.
 - Funktionen mit `cores` geben jedem Pfad einen eigenen Strom (Sprung um 2^128 je Pfad); das Ergebnis hängt
   nicht von `cores` oder `chunk_size` ab.

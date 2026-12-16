@@ -89,7 +89,7 @@ ausgewählt und Bereiche stetig zwischen `lower` und `upper` gezogen (`n` und `s
   Vorrang vor `n` und `log` (`log` gilt dann nur für Zufallsziehungen). `nothing` (Standard) = `n` Punkte.
   Seit 1.6.5 höchstens 1e6 Rasterpunkte (⌊(upper - lower)/step⌋ + 1).
 - `integer`: Logisch (Standard `false`): Raster- und Zufallswerte auf ganze Zahlen runden; doppelte
-  Rasterwerte entfallen. Bei Zufallssuche und LHS kommt seit 1.7.0 jede ganze Zahl von `round(lower)` bis `round(upper)` gleich oft
+  Rasterwerte entfallen. Bei Zufallssuche und LHS kommt seit 1.7.0 jede ganze Zahl von `round(lower)` bis `round(upper)` mit gleicher Wahrscheinlichkeit
   vor (mit `log = true` log-gleichverteilt über die vollen Zellen [v - 0.5, v + 0.5]); bis 1.6.6 kamen die
   Randwerte nur halb so oft vor, und ein LHS mit n Punkten über n Werte traf nicht jeden Wert.
   Seit 1.6.4 nur TRUE oder FALSE.
@@ -337,7 +337,7 @@ die täglichen zeitgewichteten Renditen jedes Punkts gespeichert; darauf bauen d
 - `space`: Suchraum aus `param_space()` (oder benannte Liste, die an `param_space()` weitergegeben wird).
 - `strategy`: Feste Strategie (z. B. aus `create_strategy()`), wenn `builder` fehlt; sonst ungenutzt.
 - `method`: `"grid"` (Standard, volles Raster), `"random"` (Zufallssuche) oder `"lhs"` (Latin Hypercube;
-  gleichmäßige Abdeckung bei vielen Dimensionen).
+  gleichmäßige Abdeckung jeder einzelnen Dimension).
 - `n`: Anzahl Punkte bei `"random"` und `"lhs"` (ganze Zahl, Standard 50); bei `"grid"` ignoriert. Doppelte
   Punkte werden entfernt und in höchstens 20 Runden nachgezogen; es können weniger Punkte entstehen (seit 1.6.5
   mit Hinweis).
@@ -641,7 +641,8 @@ Rasterstufen unterscheiden; bei Zufallssuche/LHS die `k` nächsten Punkte im ran
 - `weighted`: Logisch (Standard `false`; seit 1.7.0): gewichtetes Plateau. Punkte mit weniger gültigen Nachbarn (am
   Rand des Rasters, neben fehlgeschlagenen Punkten) werden zum Mittel aller Punkte gezogen: m + sqrt(valid / M)
   (Mittel der Nachbarschaft - m) mit m = Mittel der Kennzahl über alle Punkte und M = größte Zahl gültiger Nachbarn.
-  Unter reinem Rauschen hat das Plateau dann für alle Punkte dieselbe Streuung; Randpunkte werden trotzdem etwas öfter
+  Unter reinem Rauschen hat das Plateau dann für alle Punkte annähernd dieselbe Streuung (am Rand etwas größer,
+  weil m auch die Nachbarn enthält); Randpunkte werden trotzdem etwas öfter
   bestes Plateau als innere (Simulation mit normalverteiltem Rauschen auf einem 10 × 10-Raster, `radius = 1`, 200 000
   Läufe: gewichtet 40,6 % am Rand bei 36 % Randpunkten, ungewichtet 70 %; Ecken gewichtet 5,1 % bei 4 % Eckpunkten).
   Ist m nicht endlich, gilt das ungewichtete Mittel.

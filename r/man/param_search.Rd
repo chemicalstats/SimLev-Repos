@@ -66,7 +66,7 @@ Parameter der Bausteine dann mit Pfad, z. B.
 
 \item{method}{\code{"grid"} (Standard, volles Raster), \code{"random"}
 (Zufallssuche) oder \code{"lhs"} (Latin Hypercube; gleichmaessige
-Abdeckung bei vielen Dimensionen).}
+Abdeckung jeder einzelnen Dimension).}
 
 \item{n}{Anzahl Punkte bei \code{"random"} und \code{"lhs"} (ganze Zahl,
 Standard 50); bei \code{"grid"} ignoriert. Doppelte Punkte werden

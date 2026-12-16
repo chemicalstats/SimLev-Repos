@@ -48,8 +48,10 @@ Differenz zur Vorperiode, z. B. Zinsaenderung in Prozentpunkten) oder
 mittleren Datumsabstand geschaetzt (1, 4, 12, 52 oder 252, z. B. 12 fuer
 Monatsdaten). Bei 1, 4 und 12 wird der Bezugswert per Datum gesucht
 (Vorjahr bzw. Vormonat/-quartal desselben Kalenders; fehlt er, etwa bei
-einem fehlenden Monat, ist das Ergebnis NA), sonst per Zeile
-(\code{periods} bzw. eine Zeile zurueck).
+einem fehlenden Monat, ist das Ergebnis NA), sonst die Vorperiode per
+Zeile (eine Zeile zurueck) und das Vorjahr per Datum (letzte Zeile mit
+Datum hoechstens zwoelf Monate vor dem Tag; \code{periods} wird dabei
+nicht verwendet).
 Seit 1.6.4 ganze Zahl >= 1; ohne Angabe braucht macro mindestens zwei Werte.}
 
 \item{release}{Seit 1.7.0: Name einer Spalte von \code{macro} mit dem

@@ -506,7 +506,7 @@ def copula_fit(x, y, families=None, *, criterion=("bic_aic", "aic", "bic")):
         Die Gauß-Copula wird seit 1.6.5 wie die t-Copula über atanh ρ geschätzt (ohne die frühere Schranke |ρ| ≤ 0.995).
         Die Log-Dichte der Frank-Copula rechnet seit 1.6.5 ohne Auslöschung (bis 1.6.4 blieb die Schätzung bei starker
         positiver Abhängigkeit bei θ ≈ 37 stehen). Liegt der Parameter von Clayton, Gumbel oder Frank am Rand starker
-        Abhängigkeit des Suchbereichs (θ bis 60 bzw. ±60), gibt die Funktion einen Hinweis; Schätzung, Log-Likelihood und
+        Abhängigkeit des Suchbereichs (Clayton θ bis 60, Gumbel θ bis 61, Frank ±60), gibt die Funktion einen Hinweis; Schätzung, Log-Likelihood und
         AIC dieser Familie sind dann unzuverlässig. Andere Programme begrenzen die Parameter früher (VineCopula: Clayton
         28, Gumbel 17, Frank ±35, Joe 30), weil ihre Formeln darüber überlaufen; SimLev rechnet Dichten und
         h-Funktionen im
@@ -662,8 +662,8 @@ def tail_dependence(x, y, q=(0.01, 0.025, 0.05, 0.10, 0.20)):
     Copula-Modell anzunehmen: λ_L(q) = #{R_i ≤ q (n + 1), S_i ≤ q (n + 1)} / k und λ_U(q) = #{n + 1 - R_i ≤
     q (n + 1), n + 1 - S_i ≤ q (n + 1)} / k mit den Rängen R_i, S_i (Mittel bei Bindungen; seit 1.6.5 beide
     Ränder spiegelbildlich, bis 1.6.4 oben u_i > 1 - q mit u_i = R_i / (n + 1)) und der Zahl der Ränge im Rand
-    k = floor(q (n + 1)). Seit 1.7.0 ist der Teiler k (bis 1.6.6 n q): Bei vollständiger Abhängigkeit (y = x) ergibt
-    sich genau 1, und Werte verschieden langer Reihen oder Regime sind vergleichbar; bei q (n + 1) < 1 (kein Rang im
+    k = floor(q (n + 1)). Seit 1.7.0 ist der Teiler k (bis 1.6.6 n q): Bei vollständiger Abhängigkeit (y = x) ohne
+    Bindungen ergibt sich genau 1 (bei Bindungen auch weniger), und Werte verschieden langer Reihen oder Regime sind vergleichbar; bei q (n + 1) < 1 (kein Rang im
     Rand) sind beide NA (bis 1.6.6 0). Unter Unabhängigkeit ist λ(q) ≈ q, bei
     Gauß-Abhängigkeit fällt es für q → 0 gegen 0, bei echter Tail-Abhängigkeit bleibt es positiv. Die
     Exceedance-Korrelation (Longin & Solnik 2001) ist die Pearson-Korrelation der Beobachtungen, in denen beide
@@ -785,7 +785,8 @@ def dependence_dcc(R):
     0,001 besseres Maximum, seit 1.7.1 in höchstens 0,3 %. Dazu der Vergleich mit konstanter Korrelation (a = b = 0,
     R_t = Q̄): Likelihood-Quotient LR = 2 (l - l_0) und p-Wert P(chi²_2 > LR) = exp(-LR/2). Der p-Wert ist eine
     Näherung: Unter a = 0 ist b nicht bestimmt. Bei a nahe 0 (Korrelation praktisch konstant) hängt die Likelihood
-    kaum von b ab; b streut dann stark und ist nicht zu deuten. Der p-Wert ist vorsichtig: In derselben Studie
+    kaum von b ab; b streut dann stark und ist nicht zu deuten. Der p-Wert ist bei normalen Schocks
+    vorsichtig, bei dicken Rändern nicht immer: In derselben Studie
     (konstante Korrelation 0,5, 500 bis 2 500 Tage) lag der Fehlalarm bei 5 % mit normalen Schocks (mit und ohne
     GARCH-Ränder) bei 1,3 bis 2,4 %, mit dicken Rändern (t mit 5 Freiheitsgraden) bei 4,7 bis 8,5 % und mit der Länge
     steigend; schwache Dynamik (a = 0,01, b = 0,95) wurde bei 500 bis 5 000 Tagen nur in 7 bis 64 % erkannt.
@@ -1025,6 +1026,10 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
           (annualisierte Volatilität der Log-Renditen als Anteil), ``pearson``, ``spearman``, ``kendall``,
           ``lambda_lower``, ``lambda_upper``, ``exceed_lower`` (bei ``tail_q``), ``t_rho``, ``t_nu``, ``copula``,
           ``copula_lambda_lower`` und mit Bootstrap ``pearson_lo``, ``pearson_hi`` (90-%-Intervall).
+          ``copula`` ist je Regime mit mindestens 40 Zeilen die Familie mit dem kleinsten AIC unter t, gaussian,
+          clayton und gumbel (bei negativem Kendall-tau des Regimes t, gaussian, clayton_90 und clayton_270), ohne
+          Unabhängigkeits-Copula (sonst NA). Der Bootstrap nutzt für jede Zustandsvariable denselben Zufallsstrom
+          (gemeinsame Zufallszahlen aus einem Startwert).
         - regimes: Liste je Zustandsvariable: ``regime``, ``n``, ``mean_state`` (mittlerer Zustand im Regime).
         - differences: DataFrame (oder ``None``): oberstes minus unterstes Regime je Paar und Zustandsvariable,
           ``diff_pearson``, ``diff_spearman`` mit 95-%-Bootstrap-Intervall (``lo_``, ``hi_``; Perzentil-Intervall,
@@ -1594,7 +1599,8 @@ def quantile_regression(y, X=None, tau=0.5, *, intercept=True, tol=1e-10, maxit=
     Args:
         y: Numerischer Vektor, Zielvariable (beliebige Einheit).
         X: Regressoren als numerischer Vektor, Matrix oder DataFrame (ohne Konstante). ``None`` (Standard) = nur
-            Konstante, d. h. das empirische τ-Quantil von ``y``. Zeilen mit nicht endlichen Werten in ``y`` oder
+            Konstante, d. h. das empirische τ-Quantil von ``y`` als Minimierer der Check-Verlustfunktion (kann von
+            R ``quantile()`` mit dem Standard ``type = 7`` abweichen). Zeilen mit nicht endlichen Werten in ``y`` oder
             ``X`` werden entfernt. Erwartet werden ``length(y)`` Zeilen, nur numerische Spalten (Faktoren vorher
             in Indikatorspalten umwandeln) und linear unabhängige Regressoren einschließlich der Konstante; sonst
             bricht die Funktion mit Fehler ab.
@@ -1755,7 +1761,7 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
     Zustand von Drittvariablen verschiebt (lineare Quantilsregression mit ``quantile_regression()``, zum Vergleich
     OLS für den Mittelwert). Ein negativer Koeffizient der Inflation im 5-%-Quantil heißt z. B.: Bei höherer
     Inflation fallen die schlechten Perioden schlechter aus, auch wenn sich der Median kaum bewegt. Standardfehler
-    per stationärem Block-Bootstrap der Perioden.
+    per stationärem Block-Bootstrap der Perioden (Voraussetzung: Renditen und Treiber sind stationär).
 
     Args:
         data: DataFrame mit Spalte ``date`` (Date), Kursspalte (Kursniveaus, keine Renditen) und Zustandsspalten.
@@ -1840,7 +1846,7 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
             block = float(out_blk[0])                                   # seit 1.7.0 im Kern (abh_tail_block)
 
         S = _sl_gzu().main_stream(seed, "tail_regression")                     # Hauptstrom
-        # seit 1.7.0 im Kern (tail_reg_boot in core/slk_por_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil
+        # seit 1.7.0 im Kern (tail_reg_boot in core/slk_abh_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil
         # und Wiederholung), wie R
         se, lo, hi, n_failed = _core.tail_reg_boot(y, X1, quantiles, est, float(block), int(B), S)
         if n_failed == B:
@@ -2037,7 +2043,7 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
     out["frequency"] = frequency
     out["n"] = nr
     if B > 0:
-        # seit 1.7.0 Bootstrap der Unsicherheit im Kern (covar_boot in core/slk_por_research.h): je Wiederholung eine
+        # seit 1.7.0 Bootstrap der Unsicherheit im Kern (covar_boot in core/slk_abh_research.h): je Wiederholung eine
         # stationäre Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
         if block is None:
             out_blk = np.empty(1)
@@ -2091,8 +2097,9 @@ def dependence_validate(boot, data, *, agg=5, q=0.10, max_paths=200):
         DataFrame mit einer Zeile je Indexpaar und Kennzahl: ``pair``, ``metric`` (``"kendall"``, ``"pearson"``,
         ``"lambda_lower"``, ``"lambda_upper"``, ``"exceed_lower"``), ``historical`` (Wert der Historie),
         ``median``, ``p05``, ``p95`` (Median und 5-/95-%-Quantil über die Pfade) und ``percentile`` (Anteil der
-        Pfade mit Wert <= Historie, 0 bis 1). Lesart: geben die Pfade die Kennzahl wieder, ist ``percentile`` etwa
-        gleichverteilt; Werte unter 0,025 oder über 0,975 sind dann zweiseitig auf dem 5-%-Niveau auffällig. Bei
+        Pfade mit Wert <= Historie, 0 bis 1). Lesart: geben die Pfade die Kennzahl wieder und ist ihr
+        Modell nicht an derselben Historie geschätzt, ist ``percentile`` etwa gleichverteilt; Werte unter 0,025 oder
+        über 0,975 sind dann zweiseitig auf dem 5-%-Niveau auffällig. Bei
         fünf Kennzahlen je Paar ist ein auffälliger Wert auch zufällig häufig (bei unabhängigen Kennzahlen
         1 - 0,95^5, rund 23 %); erst mehrere auffällige Werte je Paar oder Werte nahe 0 oder 1 deuten auf eine
         Abweichung.

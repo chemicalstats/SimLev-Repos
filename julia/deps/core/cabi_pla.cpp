@@ -2,7 +2,7 @@
 #include "cabi_iho.h"
 #include "slk_por_research.h"
 
-/* Vorwaertssimulation von planning_goal() (seit 1.7.0; slk_por_research.h, goal_forward): Zustand rs (wird
+/* Vorwaertssimulation von planning_goal() (seit 1.7.0; slk_pla_research.h, goal_forward): Zustand rs (wird
  * fortgeschrieben; Julia rechnet auf einer Kopie), R S x K, grid (ng), cf (h), pol (h x ng), start, goal, wmin, n_sim,
  * p_dp -> terminal (n_sim), choice (h x n_sim), success (n_sim; 0/1, NA = INT_MIN), kz (3), *warn. Laengen hinter dem
  * Feld: n_R (S K), n_pol (h ng), cap_choice (mindestens h n_sim), cap_kz (mindestens 3); geprueft im Kern */
@@ -21,7 +21,7 @@ SIMLEV_C_EXPORT int simlev_c_goal_forward(sl_rng* rs, const double* R, int64_t n
     });
 }
 
-/* Rueckwaertsrekursion von planning_goal() (seit 1.5.0; slk_por_research.h, goal_dp): R S x K, grid (ng), cf (h),
+/* Rueckwaertsrekursion von planning_goal() (seit 1.5.0; slk_pla_research.h, goal_dp): R S x K, grid (ng), cf (h),
  * tie (K) -> stat (K), pol (h x ng), val (ng x (h + 1)), *p_dp, *ncoll (-1 bei Fehler der Verteilungen). Laengen hinter
  * dem Feld: n_R (S K), n_tie (K), cap_pol (mindestens h ng), cap_val (mindestens ng (h + 1)); geprueft im Kern; S als
  * int64_t; K, ng, h hoechstens INT_MAX vor der Umwandlung */

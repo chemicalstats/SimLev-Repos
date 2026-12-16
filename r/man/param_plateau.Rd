@@ -28,7 +28,8 @@ fehlgeschlagenen Punkten) werden zum Mittel aller Punkte gezogen: \eqn{m +
   \sqrt{valid / M}\,(\bar v - m)} mit \eqn{\bar v} = Mittel der
 Nachbarschaft, \eqn{m} = Mittel der Kennzahl ueber alle Punkte und \eqn{M}
 = groesste Zahl gueltiger Nachbarn. Unter reinem Rauschen hat das Plateau
-dann fuer alle Punkte dieselbe Streuung; Randpunkte werden trotzdem etwas
+dann fuer alle Punkte annaehernd dieselbe Streuung (am Rand etwas groesser,
+weil \eqn{m} auch die Nachbarn enthaelt); Randpunkte werden trotzdem etwas
 oefter bestes Plateau als innere (Simulation mit normalverteiltem Rauschen
 auf einem 10 x 10-Raster, \code{radius = 1}, 200 000 Laeufe: gewichtet 40,6
 \% am Rand bei 36 \% Randpunkten, ungewichtet 70 \%; Ecken gewichtet 5,1 \%

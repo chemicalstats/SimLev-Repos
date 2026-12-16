@@ -21,7 +21,8 @@
   \code{print} gibt die wichtigsten Kennzahlen und, wenn mit
   \code{\link{tax_profile}} gerechnet wurde, die Steuerzusammenfassung auf der
   Konsole aus (seit 1.7.0 auch bei 0 EUR Steuern; bis 1.6.6 nur bei gezahlten
-  Steuern). Der mittlere Drawdown ist das Mittel der Tageswerte („je Tag“), der
+  Steuern). Der mittlere Drawdown ist das Mittel der Tageswerte („je Tag“) über die
+  Tage unter dem Hoch (Tage auf dem Hoch zählen nicht mit), der
   längste Drawdown zählt die Tage unter dem Hoch; \code{\link{result_analysis}}
   zeigt dagegen den mittleren Drawdown je Phase und die längste Phase vom Hoch
   bis zum neuen Hoch (ein Tag mehr bei abgeschlossenen Phasen).
@@ -203,7 +204,9 @@ export_dashboard(
   Wertgrafik zeigt weiterhin den Depotwert \code{x$worth} und zusätzlich
   die Summe der Einzahlungen (Startwert plus Sparraten, \code{x$invested})
   als gepunktete Linie. Drawdown-Grafik und Drawdown-Kennzahlen beruhen auf
-  dem zeitgewichteten Wertindex \code{x$twr_index} (wie \code{x$drawdowns}),
+  \code{x$drawdowns}, also nach \code{dca_plan(drawdown)} im Standard auf dem
+  zeitgewichteten Wertindex \code{x$twr_index}, mit \code{"worth"} auf dem
+  Depotwert \code{x$worth},
   die CAGR ist geldgewichtet (interner Zinsfuß) und so beschriftet; die
   Gesamtrendite im Kennzahlen-Panel und im Vergleich ist zeitgewichtet, die
   Referenzlinie der rollierenden Renditen zeigt die TTWROR. \code{print}

@@ -159,7 +159,8 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         Anteil) und ``exact`` (logisch: DCA-Depot exakt über Stückzahlen fortgeschrieben, siehe oben). Attribut
         ``summary``: ``win_rate`` (Anteil der Starttermine mit Vorsprung der Einmalanlage), ``mean_advantage``,
         ``median_advantage``, ``mlsa`` (mittlerer Vorsprung bei Gewinn) und ``mlsd`` (mittlerer Rückstand bei
-        Verlust), alle als Anteil; Attribut ``settings``.
+        Verlust), alle als Anteil; ein Start mit |``advantage``| höchstens 1e-12 ist ein Gleichstand und zählt
+        weder als Gewinn noch als Verlust (auch nicht in ``win_rate``); Attribut ``settings``.
 
         Warnungen und Hinweise der einzelnen Läufe (z. B. von ``simulation()``) erscheinen seit 1.7.0 nach der
         Studie je Text einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“; Warnungen als
@@ -173,7 +174,8 @@ def planning_lumpsum_vs_dca(data, strategy, *, amount=10000, months=12, horizon=
         - exakt: Handelt die Strategie nach der Einstiegsphase nicht mehr (in der Einmalanlage bleibt die
           Stückzahl jedes Assets bis zum Horizont gleich, z. B. Buy-and-Hold ohne Rebalancing, ohne Steuern), hält
           auch das DCA-Depot seine Stückzahlen: Endwert = Summe der Stückzahlen am Ende der Einstiegsphase x Kurs
-          am Horizont plus Cash. Jedes Asset behält so seine eigenen Gewichte.
+          am Horizont plus Cash. Jedes Asset behält so seine eigenen Gewichte. Gleich heißt: Abweichung höchstens
+          1e-9 mal das Größere aus 1 und der Stückzahl am Ende der Einstiegsphase.
         - Näherung: Sonst (Rebalancing, Signale, Steuern mit Vorabpauschale oder Kosten, die Stück verkaufen)
           wächst das DCA-Depot mit dem zeitgewichteten Index der Einmalanlage (``result_index()``), als hätte es
           ab dem Ende der Einstiegsphase deren Gewichte; mit Steuern (``tax = tax_profile()``) erscheint dazu eine

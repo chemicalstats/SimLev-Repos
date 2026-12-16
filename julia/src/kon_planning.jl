@@ -33,8 +33,9 @@ Historische Renditen auf eine Renditeannahme verschieben.
 Historische Mittelwerte sind für die Zukunft oft zu optimistisch (z. B. US-Aktien des 20. Jahrhunderts). Diese
 Funktion verschiebt die logarithmierten Renditen jeder Spalte um eine Konstante, so dass die geometrische
 Rendite der Historie der Annahme entspricht. Streuung der Log-Renditen, Schiefe, Abhängigkeiten und zeitliche
-Muster bleiben unverändert; ein anschließender `bootstrap()` zieht dann Pfade mit der gewünschten
-Renditeerwartung. Eingabe ist ein Tabelle (RFrame) mit Brutto-Renditen je Zeile oder mit Kursniveaus; zurück
+Muster bleiben unverändert; ein anschließender `bootstrap()` zieht dann Pfade, deren geometrische
+Rendite im Mittel der Annahme entspricht (die arithmetische Rendite liegt um einen von der Streuung abhängigen
+Betrag höher). Eingabe ist ein Tabelle (RFrame) mit Brutto-Renditen je Zeile oder mit Kursniveaus; zurück
 kommt derselbe Tabelle (RFrame) mit verschobenen Spalten.
 
 # Argumente
@@ -50,7 +51,8 @@ kommt derselbe Tabelle (RFrame) mit verschobenen Spalten.
   `bootstrap()`) oder `"prices"` (Kursniveaus; die Verschiebung wird dann als Trend über die Zeilen
   aufmultipliziert).
 - `ppy`: Renditen (Zeilen) je Jahr. `nothing` (Standard): bei einem Tabelle (RFrame) mit `date` Anzahl der
-  Renditen geteilt durch die Spanne von `date` in Jahren (Tage / 365.25), sonst 252.
+  Zeilen minus 1 geteilt durch die Spanne von `date` in Jahren (Tage / 365.25; Zeilen mit fehlenden Werten zählen
+  mit), sonst 252.
 
 # Eingaben
 Seit 1.6.4 geprüft: `data` nur als Tabelle; `columns` nicht leere Namen von Zahlenspalten; `target` endlich

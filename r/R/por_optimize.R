@@ -285,7 +285,8 @@
 #' letzte Zeile je ISO-Woche bzw. Kalendermonat, bei \code{"day"} jede Zeile
 #' ausser Tagen, an denen sich keine Anlage bewegt) und in einfache Renditen
 #' \eqn{P_t / P_{t-1} - 1} (Anteile) umgerechnet; die Perioden je Jahr
-#' werden aus den Daten ermittelt. Seit 1.6.5 entfaellt eine angebrochene
+#' werden aus den Daten ermittelt ((Anzahl Perioden - 1) / (Zeitspanne
+#' zwischen erstem und letztem Periodenende in Tagen / 365.25)). Seit 1.6.5 entfaellt eine angebrochene
 #' letzte Periode: ist der Abstand der letzten beiden Periodenenden kuerzer
 #' als die Haelfte des mittleren Abstands (z. B. Daten bis Montag bei
 #' Wochenrenditen), zaehlt diese Periode weder in den Perioden je Jahr noch
@@ -302,8 +303,8 @@
 #'   \code{mean_variance} \tab \eqn{\max \mu'w - \frac{\gamma}{2} w'\Sigma w} mit Risikoaversion \code{risk_aversion} \cr
 #'   \code{max_sharpe} \tab maximale Sharpe Ratio (seit 1.6.6 exaktes Optimum als ein quadratisches Programm nach Cornuejols & Tuetuencue 2007; bis 1.6.5 Suche entlang der Effizienzgrenze) \cr
 #'   \code{max_diversification} \tab maximales Diversifikationsverhaeltnis \eqn{w'\sigma / \sqrt{w'\Sigma w}} (Choueifaty & Coignard 2008; seit 1.6.6 exaktes Optimum wie \code{max_sharpe}) \cr
-#'   \code{risk_parity} \tab gleiche (oder vorgegebene, \code{budget}) Risikobeitraege (Spinu 2013) \cr
-#'   \code{hrp} \tab Hierarchical Risk Parity (Lopez de Prado 2016; Clusterbaum seit 1.6.5 wie dort auf dem euklidischen Abstand der Spalten von \eqn{d = \sqrt{(1 - \rho)/2}}) \cr
+#'   \code{risk_parity} \tab gleiche (oder vorgegebene, \code{budget}) Risikobeitraege (Spinu 2013; Newton-Verfahren fuer \eqn{\frac{1}{2} y'\Sigma y - \sum_i b_i \log y_i} ab \eqn{y_i \propto 1/\sigma_i}, Schritt halbiert bis zur Armijo-Bedingung mit 1e-4 oder unter 1e-12, Ende bei groesster Aenderung unter 1e-14 oder nach 200 Iterationen; Gewichte \eqn{y / \sum y}) \cr
+#'   \code{hrp} \tab Hierarchical Risk Parity (Lopez de Prado 2016; Clusterbaum seit 1.6.5 wie dort auf dem euklidischen Abstand der Spalten von \eqn{d = \sqrt{(1 - \rho)/2}}, Verknuepfung single linkage; Varianz jedes Teilclusters mit inverse-Varianz-Gewichten innerhalb des Clusters) \cr
 #'   \code{min_cvar} \tab minimaler historischer CVaR (Rockafellar & Uryasev 2000; seit 1.6.6 exakt als lineares Programm, bis 1.6.5 geglaettet) \cr
 #'   \code{min_cdar} \tab minimaler Conditional Drawdown at Risk (Chekhlov, Uryasev & Zabarankin 2005; seit 1.6.6 exakt als lineares Programm) \cr
 #'   \code{inverse_vol}, \code{equal} \tab einfache Heuristiken (\code{inverse_vol}: Gewichte proportional zu \eqn{1/\sigma_i}, \eqn{\sigma_i^2} aus der Diagonale der Kovarianz nach \code{cov}, also mit Mittelwertabzug; die Rotation \code{tactical_rotation(weighting = "inverse_vol")} rechnet ohne Mittelwertabzug, siehe dort)
@@ -324,7 +325,7 @@
 #' \code{cvar} ist dagegen der historische CVaR wie in \code{\link[=result_analysis]{result_analysis()}} (Mittel
 #' aller Verluste ab dem Quantil nach Typ 7, wie PerformanceAnalytics). Bei
 #' ganzzahligem \code{alpha} mal Periodenzahl und ohne gleiche Werte stimmen
-#' beide ueberein, sonst unterscheiden sie sich leicht.
+#' beide ueberein, sonst unterscheiden sie sich.
 #' Hat das lineare Programm mehrere gleich gute Loesungen (z. B. eine Anlage ohne Verlust wie ein Geldmarkt mit festem
 #' Zins, die sich bis zu einem Anteil mit der schwankenden Anlage ohne Drawdown mischen laesst), geben \code{min_cvar}
 #' und \code{min_cdar} eine davon zurueck (eine Ecke des Programms, in allen Sprachen dieselbe); erwartete Rendite und
@@ -338,13 +339,13 @@
 #' statt \eqn{\mu - r_f}). Bis 1.6.5 suchte SimLev die beste Sharpe Ratio entlang der
 #' Effizienzgrenze (rund 55 Teilprobleme); die Gewichte lagen meist um 1e-8 neben dem Optimum, mit
 #' Grenzen in Einzelfaellen bis rund 1e-3.
-#' Mit weniger Perioden als Anlagen ist die Stichprobenkovarianz singulaer; gibt es dann eine Mischung ohne Schwankung
+#' Mit hoechstens so vielen Perioden wie Anlagen ist die Stichprobenkovarianz singulaer; gibt es dann eine Mischung ohne Schwankung
 #' in den Daten (\eqn{w'\Sigma w = 0}, bei \code{max_sharpe} mit Ueberrendite > 0), haben \code{max_sharpe} und
 #' \code{max_diversification} kein endliches Optimum, und das Ergebnis ist eine solche Mischung (Volatilitaet 0 bis
 #' auf Rundung, oft mit der Warnung "NaNs produced"). Abhilfe: mehr Perioden oder ein anderer Schaetzer (\code{cov}).
 #' Hat kein zulaessiges Portfolio eine erwartete Rendite ueber
 #' \code{risk_free} (dann ist das Programm nicht loesbar), ist die maximale Sharpe Ratio nicht sinnvoll
-#' definiert (bei negativer Ueberrendite liegt ihr Maximum nicht auf der Effizienzgrenze): seit 1.7.0 gibt
+#' definiert (bei negativer Ueberrendite liegt ihr Maximum nicht unbedingt auf der Effizienzgrenze): seit 1.7.0 gibt
 #' \code{max_sharpe} dann mit einer Warnung das Minimum-Varianz-Portfolio zurueck (wie \code{min_variance};
 #' bis 1.6.6 still den besten Punkt einer Suche entlang der Effizienzgrenze, in einer Probe mit Sharpe Ratio -0,200
 #' statt -0,044 des besten Portfolios); rollierende Optimierungen laufen weiter. Ist die Kovarianz nicht positiv
@@ -372,7 +373,8 @@
 #'   \code{"equal"}. \code{risk_parity}, \code{hrp}, \code{inverse_vol} und
 #'   \code{equal} ignorieren \code{lower}/\code{upper} (mit Warnung, wenn
 #'   andere als die Standardgrenzen angegeben sind). \code{risk_parity},
-#'   \code{hrp} und \code{inverse_vol} brechen bei Anlagen ohne Schwankung
+#'   \code{hrp}, \code{inverse_vol}, \code{max_sharpe} und
+#'   \code{max_diversification} brechen bei Anlagen ohne Schwankung
 #'   (Volatilitaet 0, z. B. Geldmarkt mit festem Zins) mit Fehler ab; seit
 #'   1.6.5 erhaelt eine einzige Anlage in allen Verfahren das Gewicht 1 (ohne
 #'   Schwankung mit dem Hinweis "Portfolio ohne Schwankung"). Suchen
@@ -964,8 +966,9 @@ portfolio_risk_contributions <- function(x, weights, measure = c("volatility", "
 #' (\code{purge}) von Perioden an den Grenzen zu den Testgruppen und einem
 #' \code{embargo} danach, damit sich Trainings- und Testdaten nicht ueber
 #' Autokorrelation beeinflussen - und das Ergebnis auf den Testgruppen
-#' bewertet. Statt eines einzelnen Backtests entsteht so eine Verteilung der
-#' Out-of-Sample-Kennzahlen je Verfahren (Lopez de Prado 2018, Kap. 12).
+#' bewertet. Statt eines einzelnen Backtests entsteht so je Verfahren eine Verteilung der
+#' Out-of-Sample-Kennzahlen ueber die Aufteilungen (nicht ueber zusammengesetzte
+#' Backtest-Pfade) (Lopez de Prado 2018, Kap. 12).
 #'
 #' Eingabe und Renditeberechnung wie bei [portfolio_optimize()]; die
 #' Gruppen sind etwa gleich lange, zusammenhaengende Abschnitte der

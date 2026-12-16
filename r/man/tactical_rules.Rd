@@ -69,7 +69,7 @@ Entschieden wird in jeder Zeile (kein Rhythmus); das Zielgewicht gilt als
 nach Schluss des Tages bekannt. Gehandelt wird erst in
 \code{\link[=tactical_simulation]{tactical_simulation()}}, dort mit Verzoegerung \code{lag} und optionalem
 Pflegerhythmus \code{rebalance}. Gewichte werden je Zeile auf die Summe 1
-normiert (negative Werte als 0); Anlagen, die nur in anderen Regeln
+normiert (die Gewichte jeder Regel sind endlich und >= 0); Anlagen, die nur in anderen Regeln
 vorkommen, erhalten 0.
 }
 \examples{

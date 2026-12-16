@@ -51,8 +51,10 @@
 #' jedes Planjahres festgelegt (Guyton & Klinger 2006; Suarez et al. 2015) und
 #' bei unterjaehrigen Perioden gleichmaessig ausgezahlt (Jahresbetrag / Perioden
 #' je Jahr). Alle Betraege sind Netto-Konsum; Steuern werden zusaetzlich aus dem
-#' Depot verkauft. Alle Raten und Schranken werden in Prozent angegeben
-#' (\code{rate = 4} bedeutet 4 % des Depots); welche Argumente eine Regel
+#' Depot verkauft. Raten und Schranken werden in Prozent angegeben
+#' (\code{rate = 4} bedeutet 4 % des Depots), ausser den Geldbetraegen
+#' \code{min_real}, \code{max_real} und \code{fv} und den Faktoren
+#' \code{cape_b} und \code{ratchet_threshold}; welche Argumente eine Regel
 #' nutzt, zeigt die Tabelle unter Details. Jedes Argument muss eine einzelne
 #' Zahl ohne \code{NA} im zulaessigen Bereich sein (Prozentsaetze wie
 #' \code{floor}, \code{cut}, \code{smoothing}, \code{floor95},
@@ -106,7 +108,7 @@
 #'     \item{"percent"}{Fester Prozentsatz des aktuellen Depots: \eqn{rate \cdot P}.}
 #'     \item{"vanguard"}{Vanguard Dynamic Spending: \eqn{rate \cdot P}, die Veraenderung gegenueber \eqn{W_{t-1}(1+\pi)} (also real) begrenzt auf +\code{ceiling} Prozent / -\code{floor} Prozent (Standard 5 / 2,5).}
 #'     \item{"guyton_klinger"}{Guyton & Klinger (2006): Erstentnahme \eqn{rate \cdot P_1}, Anfangsrate \eqn{WR_0 =
-#'     W_1 / P_1}. Danach \eqn{W_{t-1}} mit Inflationsausgleich (hoechstens \code{inflation_cap} Prozent).
+#'     W_1 / P_1} (\eqn{W_1} nach \code{min_real}/\code{max_real}). Danach \eqn{W_{t-1}} mit Inflationsausgleich (hoechstens \code{inflation_cap} Prozent).
 #'     Withdrawal-Rule (\code{skip_inflation}): kein Inflationsausgleich, wenn die nominale Depotrendite des
 #'     Vorjahres negativ war und die inflationierte Entnahme eine Rate ueber \eqn{WR_0} ergaebe.
 #'     Capital-Preservation-Rule: Kuerzung um \code{cut} Prozent, wenn die aktuelle Rate \eqn{W / P} ueber \eqn{WR_0
@@ -1017,15 +1019,17 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' gleichmaessig auf die Perioden des Jahres verteilt und je nach
 #' \code{timing} zu Beginn oder Ende jeder Periode als Netto-Betrag entnommen
 #' (abzueglich \code{income}). Ein Pfad scheitert, sobald eine geplante
-#' Entnahme nicht mehr voll bezahlt werden kann. Ausnahme Verzehrregeln
+#' Entnahme nicht mehr voll bezahlt werden kann (Fehlbetrag einer Periode
+#' groesser als 1e-8 mal das Groessere aus 1 und dem Periodenbetrag nach
+#' Abzug von \code{income}). Ausnahme Verzehrregeln
 #' (\code{one_over_n}, \code{vpw}, \code{abw}, \code{hebeler}): Sie leeren
 #' das Depot planmaessig im letzten Planjahr bzw. in dem Jahr, fuer das sie
-#' das ganze Depot vorsehen (Jahresbetrag >= Depotwert zu Jahresbeginn, z. B.
+#' das ganze Depot vorsehen (Jahresbetrag >= Depotwert zu Jahresbeginn, relativ bis auf 1e-12, z. B.
 #' \code{vpw} bei Erreichen von \code{max_age}). Wird das Depot in einem
 #' solchen Jahr vollstaendig verkauft und faellt die Entnahme dabei kleiner
 #' aus (Steuern und Kosten aus dem Erloes bezahlt, bei unterjaehrigen
 #' Perioden auch Kursverluste im Jahr), ist das kein Fehlschlag, sofern der
-#' Jahresbetrag das Depot zu Jahresbeginn nicht uebersteigt (sonst, z. B. bei
+#' Jahresbetrag das Depot zu Jahresbeginn um nicht mehr als relativ 1e-9 uebersteigt (sonst, z. B. bei
 #' \code{hebeler} mit einer Untergrenze \code{min_real}, bleibt es ein Fehlschlag). Bei allen
 #' anderen Regeln zaehlt jede nicht voll bezahlte Entnahme als Fehlschlag. Alle "realen" Groessen sind
 #' durch die aufgelaufene Inflation geteilt, also in Kaufkraft des
@@ -1035,7 +1039,8 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #' Jahresbeginn (die Annuitaet verzehrt es dort ganz; die geglaettete Vorjahresentnahme lag bis
 #' 1.6.6 oft darueber, und der Pfad galt als gescheitert). Das Sicherheitsaequivalent
 #' \code{ce_spending} rechnet Jahre ohne Konsum mit der Untergrenze 1e-9 x \code{start_value}; fuer
-#' gescheiterte Pfade hinge es nur an dieser Untergrenze und ist darum \code{NA} (mit Hinweis; bis
+#' gescheiterte Pfade ist es fuer jedes \code{gamma} \code{NA}, da es bei \code{gamma >= 1} nur an
+#' dieser Untergrenze hinge (mit Hinweis; bis
 #' 1.6.6 eine bedeutungslose Kleinstzahl). Mit Steuern ist \code{terminal_real} das Depot vor der
 #' Steuer auf stille Reserven. Mit \code{timing = "end"} wird der zu Periodenbeginn festgelegte
 #' Betrag am Periodenende gezahlt; real (in Startkaufkraft) ist er um die Inflation der Periode
@@ -1377,7 +1382,9 @@ withdrawal_perfect_rate <- function(real_returns, legacy = 0) {
 #'   Jahresperioden, sonst \code{NA}) beziehen sich auf den
 #'   jeweiligen Horizont; Endvermoegen und Steuern enthalten dabei die
 #'   Abrechnung der Vorabpauschale des Horizontjahres wie am Pfadende (ein
-#'   Pfad mit H Jahren und Horizont H auf laengeren Pfaden ergeben dasselbe) (\code{paths$horizon}, Erfolg ueber die volle
+#'   Pfad mit H Jahren und Horizont H auf laengeren Pfaden ergeben dasselbe, ausser bei Regeln, die
+#'   die Restjahre nutzen: \code{one_over_n}, \code{abw}, \code{hebeler} und die
+#'   Capital-Preservation-Rule von \code{guyton_klinger}) (\code{paths$horizon}, Erfolg ueber die volle
 #'   Pfadlaenge in \code{paths$success_full}). Horizonte ueber der Pfadlaenge
 #'   werden mit Warnung gekuerzt. Die Regel selbst rechnet weiter mit den
 #'   Restjahren der vollen Pfadlaenge. Nicht zu verwechseln mit \code{horizon}
@@ -1838,8 +1845,9 @@ withdrawal_simulation <- function(x, rule = withdrawal_rule("constant"), start_v
 #'
 #' Bestimmt per Bisektion die hoechste Entnahmerate (\code{rate} der Regel),
 #' bei der der (mit den Pfadgewichten gewichtete) Anteil erfolgreicher Pfade
-#' mindestens \code{success} betraegt. Fuer die konstante Regel ohne Steuern
-#' und Einkommen entspricht das dem Quantil der Perfect Withdrawal Rate
+#' mindestens \code{success} betraegt. Fuer die konstante Regel ohne Steuern,
+#' Verkaufskosten und Einkommen bei jaehrlicher Entnahme zu Jahresbeginn
+#' entspricht das dem Quantil der Perfect Withdrawal Rate
 #' (historisch: Minimum ueber alle Kohorten = SWR). Jeder Suchschritt ruft
 #' [withdrawal_simulation()] mit \code{keep_paths = FALSE} auf.
 #'
@@ -2155,7 +2163,9 @@ plot.SimLevWithdrawal <- function(x, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), ...
 #'   \item{discrete}{\code{years}, \code{prob}: eigene Wahrscheinlichkeiten je
 #'     Laufzeit, z. B. \code{years = c(25, 30, 35, 40), prob = c(.3, .4, .2, .1)}.}
 #'   \item{normal}{\code{mean}, \code{sd}, \code{min}, \code{max}: gerundet und
-#'     auf \code{[min, max]} begrenzt.}
+#'     auf \code{[min, max]} begrenzt (Werte ausserhalb werden auf die Grenze
+#'     gesetzt, nicht neu gezogen; \code{min} und \code{max} erhalten so die
+#'     Wahrscheinlichkeit der Raender).}
 #'   \item{triangular}{\code{min}, \code{mode}, \code{max} mit
 #'     \code{min <= mode <= max}.}
 #'   \item{sample}{\code{years}: eigene Stichprobe von Laufzeiten, aus der mit

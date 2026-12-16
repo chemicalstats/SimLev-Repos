@@ -27,7 +27,9 @@
 \item{type}{Grafik: \code{"overview"} (Standard; 2x2 aus Wachstum,
 Drawdown, rollierend und Jahresrenditen), \code{"growth"},
 \code{"drawdown"}, \code{"rolling"}, \code{"annual"} oder
-\code{"monthly"} (Heatmap der Monatsrenditen von \code{series}).}
+\code{"monthly"} (Heatmap der Monatsrenditen von \code{series}). Bei
+\code{"annual"} erscheint ein Jahr ohne Rendite einer Reihe als Balken
+der Hoehe 0 (in \code{x$annual} NA).}
 
 \item{series}{Reihe fuer die Monats-Heatmap: Nummer oder Name (Standard
 1 = erste Reihe).}

@@ -38,8 +38,9 @@
 }
 
 #' Stufentabelle (data.frame(date, Wert) oder benannter Vektor mit Datumsnamen), die erst nach dem ersten Datentag
-#' beginnt: Warnung (seit 1.6.5); davor gilt still ihr erster Wert. Ungueltige
-#' Tabellen meldet danach .resolve_series wie bisher.
+#' beginnt: mit vorher = FALSE (so rufen alle Funktionen) ein Hinweis, mit vorher = TRUE eine Warnung; wie die
+#' Zeilen davor gerechnet werden, entscheidet der Aufrufer (mit vorher = FALSE ohne Rueckwaertsfuellen).
+#' Ungueltige Tabellen meldet danach .resolve_series wie bisher.
 #' @keywords internal
 #' @noRd
 # seit 1.7.0 vorher = FALSE: Hinweis (kein Rueckwaertsfuellen, Ergebnis davor NA) statt Warnung
@@ -103,10 +104,13 @@
 #' \eqn{y_{t-1}\,\Delta t}).
 #' Mit \code{method = "duration"} wird die Kursaenderung ueber modifizierte
 #' Duration und Konvexitaet angenaehert,
-#' \eqn{-D\,\Delta y + \tfrac12 C\,\Delta y^2} (wie bei Swinkels 2019); \eqn{D} und
+#' \eqn{-D\,\Delta y + \tfrac12 C\,\Delta y^2} (wie bei Swinkels 2019) mit \eqn{D} und \eqn{C} zur Rendite
+#' des Vortags; \eqn{D} und
 #' \eqn{C = 2 (a - n v^{n+1}) / (i m^2)} der Par-Anleihe (\eqn{v = 1/(1+i)},
 #' \eqn{a = (1 - v^n)/i}) seit 1.6.4 geschlossen (nahe \eqn{i = 0} ueber die Reihe), bis
 #' 1.6.3 ueber zentrale Differenzen.
+#' Eine nicht ganzzahlige Kuponzahl \eqn{n = M m} geht unveraendert als
+#' Exponent in Kurs, Duration und Konvexitaet ein (ohne Restperiode und Stueckzins).
 #' Roll-down-Effekte entlang der Zinskurve und Kosten sind nicht enthalten.
 #' Das Ergebnis kann als Kursspalte (Niveau) in [simulation()] oder
 #' [bootstrap_config()] verwendet werden.
@@ -144,7 +148,8 @@
 #'   Kurs wird ueber \eqn{L} ohne Ausloeschung bei sehr kleinen Renditen gerechnet
 #'   (Abzinsung \eqn{\exp(-n L)}, Rentenbarwert \eqn{-\mathrm{expm1}(-n L) / i};
 #'   Aenderung in den letzten Stellen); eine Stufentabelle als \code{yield}, die erst
-#'   nach dem ersten Datentag beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+#'   nach dem ersten Datentag beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten
+#'   Zeile mit Wert.
 #' @references Swinkels, L. (2019), Treasury Bond Return Data Starting in
 #'   1962, Data 4(3), 91.
 #' @examples
@@ -217,7 +222,7 @@ index_bond <- function(data, yield, maturity = 10, coupon_frequency = 1, method 
 #'   \code{NULL} fehlt.
 #' @return Numerischer Indexvektor (Niveau, Laenge \code{nrow(data)}).
 #'   Seit 1.6.5 muss \code{date} ohne NA sein (sonst Fehler); seit 1.7.0 werden nicht aufsteigend sortierte Zeilen mit
-#'   Hinweis sortiert (1.6.5 und 1.6.6: Fehler); eine Stufentabelle als \code{rate}, die erst nach dem ersten Datentag beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+#'   Hinweis sortiert (1.6.5 und 1.6.6: Fehler); eine Stufentabelle als \code{rate}, die erst nach dem ersten Datentag beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 #' @examples
 #' d <- data.frame(date = seq.Date(as.Date("2020-01-01"), by = "day", length.out = 730))
 #' d$estr <- 3
@@ -284,7 +289,7 @@ index_money_market <- function(data, rate, spread = 0, basis = 360, start = 100)
 #'   haben (seit 1.6.4; vorher wiederholte R einen kuerzeren Vektor).
 #' @return Numerischer Indexvektor (Niveau, Laenge \code{nrow(data)}).
 #'   Seit 1.6.5 muss \code{date} ohne NA sein (seit 1.7.0 werden nicht aufsteigend sortierte Zeilen mit Hinweis
-#'   sortiert; 1.6.5 und 1.6.6: Fehler) und \code{local} (nach dem Fuellen) endliche Werte > 0 haben (sonst Fehler); eine Stufentabelle als Zins, die erst nach dem ersten Datentag beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+#'   sortiert; 1.6.5 und 1.6.6: Fehler) und \code{local} (nach dem Fuellen) endliche Werte > 0 haben (sonst Fehler); eine Stufentabelle als Zins, die erst nach dem ersten Datentag beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 #' @examples
 #' set.seed(1)
 #' d <- data.frame(date = seq.Date(as.Date("2020-01-01"), by = "day", length.out = 730))

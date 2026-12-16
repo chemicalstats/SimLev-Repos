@@ -148,7 +148,11 @@ Volatilitaet der Log-Renditen als Anteil), \code{pearson},
 \code{lambda_upper}, \code{exceed_lower} (bei \code{tail_q}),
 \code{t_rho}, \code{t_nu}, \code{copula},
 \code{copula_lambda_lower} und mit Bootstrap \code{pearson_lo},
-\code{pearson_hi} (90-\%-Intervall).}
+\code{pearson_hi} (90-\%-Intervall).
+\code{copula} ist je Regime mit mindestens 40 Zeilen die Familie mit dem kleinsten AIC unter
+t, gaussian, clayton und gumbel (bei negativem Kendall-tau des Regimes t, gaussian, clayton_90 und
+clayton_270), ohne Unabhaengigkeits-Copula (sonst NA). Der Bootstrap nutzt fuer jede Zustandsvariable
+denselben Zufallsstrom (gemeinsame Zufallszahlen aus einem Startwert).}
 \item{regimes}{Liste je Zustandsvariable: \code{regime}, \code{n},
 \code{mean_state} (mittlerer Zustand im Regime).}
 \item{differences}{data.frame (oder \code{NULL}): oberstes minus

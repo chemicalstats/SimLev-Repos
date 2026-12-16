@@ -46,7 +46,8 @@ print.SimLevScenarios <- function(x, ...) {
 #' und daraus Kennzahlen, gewichtet mit den Szenario-Wahrscheinlichkeiten
 #' \code{x$prob} (z. B. nach [scenario_entropy_pooling()]). Quantile sind die
 #' kleinste Szenariorendite, bei der die kumulierte Wahrscheinlichkeit den
-#' Wert erreicht. Der CVaR ist der erwartete Verlust in der
+#' Wert erreicht (verglichen mit \eqn{a (1 - 4\epsilon)} fuer das Niveau
+#' \eqn{a}, \eqn{\epsilon} = Maschinengenauigkeit 2.2e-16). Der CVaR ist der erwartete Verlust in der
 #' Wahrscheinlichkeitsmasse \code{alpha} der schlechtesten Szenarien
 #' (Rockafellar & Uryasev 2002): Szenarien unterhalb des VaR zaehlen voll,
 #' das Grenzszenario (das den VaR bestimmt) mit dem Teil seiner
@@ -65,7 +66,8 @@ print.SimLevScenarios <- function(x, ...) {
 #'   der Szenarien); wird nicht normiert.
 #' @param alpha Tail-Wahrscheinlichkeit als Anteil fuer VaR und CVaR
 #'   (Standard 0.05).
-#' @return Benannter numerischer Vektor: \code{mean}, \code{volatility},
+#' @return Benannter numerischer Vektor: \code{mean}, \code{volatility}
+#'   (gewichtete Standardabweichung ohne Freiheitsgradkorrektur),
 #'   \code{var}, \code{cvar} (Verluste positiv), \code{q05}, \code{q50},
 #'   \code{q95} (Quantile der Portfoliorendite mit Vorzeichen) in der Einheit
 #'   der Szenarien (bei Kursdaten Prozent je Periode) sowie
@@ -119,7 +121,8 @@ scenario_risk <- function(x, weights, alpha = 0.05) {
 #' Das Fenster beginnt an der ersten Datenzeile ab \code{start} und endet an
 #' der letzten Zeile bis \code{end}; fehlende Kurse werden mit dem letzten
 #' Wert fortgeschrieben. Krisen ausserhalb des Datenzeitraums (oder mit
-#' fehlendem Startkurs einer Anlage) werden uebersprungen; liegt keine im
+#' hoechstens einer Datenzeile im Fenster oder mit fehlendem Startkurs einer
+#' Anlage) werden uebersprungen; liegt keine im
 #' Zeitraum, bricht die Funktion ab.
 #'
 #' Eingebaute Krisen (\code{crises = NULL}): Oelkrise 1973/74
@@ -145,7 +148,7 @@ scenario_risk <- function(x, weights, alpha = 0.05) {
 #' @return data.frame je Krise im Datenzeitraum: \code{crisis}, \code{start},
 #'   \code{end} (tatsaechlich verwendete Datenzeilen), \code{portfolio}
 #'   (Portfoliorendite im Fenster in Prozent), \code{max_drawdown}
-#'   (maximaler Drawdown des Portfolios im Fenster in Prozent, negativ),
+#'   (maximaler Drawdown des Portfolios im Fenster in Prozent, hoechstens 0),
 #'   \code{days_to_recover} (Kalendertage ab Fensterende, bis der
 #'   Kaufen-und-Halten-Wert des Portfolios (auch bei \code{rebalance =
 #'     TRUE}) wieder den Wert bei Fensterbeginn erreicht; 0 = am Fensterende

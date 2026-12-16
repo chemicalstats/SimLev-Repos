@@ -49,8 +49,8 @@ Volatilitaetscluster nicht. In einer Studie mit simulierten Renditen (echte Maer
 Perioden, \code{benchmark} = wahre Sharpe Ratio, Soll 5 Prozent der Reihen mit PSR ueber 0,95) lag der Anteil bei
 unabhaengigen normal- oder t-verteilten Renditen bei 4,4 bis 5,9 Prozent, bei schiefen Renditen bis 8,7 Prozent
 (120 und 250 Perioden), bei Autokorrelation 0,2 (AR(1)) bei 8,6 bis 10,4 Prozent und bei GARCH-Renditen (alpha +
-beta = 0,975) mit Sharpe Ratio 0,3 je Periode bei 11 bis 19 Prozent. Bei abhaengigen Renditen ist die PSR also zu
-zuversichtlich.
+beta = 0,975) mit Sharpe Ratio 0,3 je Periode bei 11 bis 19 Prozent. Bei positiver Autokorrelation und bei
+Volatilitaetsclustern ist die PSR also zu zuversichtlich.
 }
 
 \examples{

@@ -193,7 +193,8 @@ Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B.
 eine Spalte aus \code{\link[=series_align]{series_align()}}, oder eine Tabelle (\code{data} mit
 \code{column}). Alle Fenster (\code{n}, \code{fast}, \code{slow},
 \code{window}, \code{lag}) zaehlen Handelstage: bei einer Tabelle wie bei
-den Indikatoren (siehe \code{data}), bei einem Vektor alle Zeilen bzw. die
+den Indikatoren (siehe \code{data}; Spalte mit der Rolle \code{"stufe"}:
+Kalendertage), bei einem Vektor alle Zeilen bzw. die
 Handelstage aus \code{trading}. Solange ein Fenster noch nicht gefuellt
 ist, sind beide Signale \code{FALSE} (ausser bei \code{signal_drawdown},
 das anfangs das Hoch der bisherigen Zeilen verwendet). \code{x} sollte
@@ -237,7 +238,8 @@ langsamen erreicht, Verkauf unter dem \code{(1 - band/100)}-fachen.}
 (rollierenden) Hoch, Kauf (Wiedereinstieg), solange der Abstand unter
 \code{buy_dd} Prozent liegt; dazwischen bleibt der Zustand.}
 \item{signal_volatility}{Realisierte Volatilitaet der Log-Renditen ueber
-\code{n} Zeilen, annualisiert mit \code{ppy}, in Prozent p. a.: Kauf bis
+\code{n} Zeilen (Standardabweichung mit Teiler n - 1), annualisiert mit
+\code{ppy}, in Prozent p. a.: Kauf bis
 \code{threshold - band}, Verkauf ueber \code{threshold + band}. Seit 1.7.0 ergibt
 ein Fenster mit fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal,
 mit Warnung (bis 1.6.6 still Rendite 0).}

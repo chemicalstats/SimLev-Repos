@@ -160,15 +160,18 @@ view_rank <- function(vars) {
 #' \deqn{\min_q \sum_j q_j \log(q_j / p_j)\quad\text{u. d. N.}\quad Aq = b,\; Gq \le h,\; \textstyle\sum q = 1.}
 #' Geloest ueber das duale Problem (projizierter BFGS der C-Bibliothek von SimLev). Damit lassen sich Fragen
 #' stellen wie: "Wie sieht die gemeinsame Verteilung von Aktien und Anleihen
-#' aus, wenn die Inflation im Mittel 5 % betraegt?" - alle Abhaengigkeiten
-#' bleiben aus der Historie erhalten, nur die Gewichte der Szenarien aendern
-#' sich. Sind die Annahmen nicht (genau genug) erfuellbar, gibt die Funktion
+#' aus, wenn die Inflation im Mittel 5 % betraegt?" - die Szenarien
+#' bleiben die der Historie, nur ihre Gewichte aendern sich (damit kann sich
+#' auch die Abhaengigkeit aendern). Sind die Annahmen nicht (genau genug) erfuellbar, gibt die Funktion
 #' eine Warnung aus. Seit 1.7.0 wird jede Annahme an ihrer eigenen Groesse
 #' geprueft: verfehlt gilt eine Bedingung, wenn ihre Abweichung 1e-4 mal das
 #' Groessere aus ihrem Zielwert und der Streuung ihrer Groesse unter der
 #' Ausgangsverteilung uebersteigt (bis 1.6.6 eine Schwelle nach der groessten
 #' Annahme, so dass eine unerfuellbare Annahme neben einer Annahme in grossen
-#' Einheiten ohne Warnung blieb). Eine zweite Warnung kommt, wenn die Loesung
+#' Einheiten ohne Warnung blieb). Bei \code{view_vol} ist die Bedingung das
+#' zweite Moment: Zielwert ist das Quadrat des angenommenen Werts, Groesse die
+#' quadrierte Abweichung vom festen Mittelwert (Varianzeinheit, nicht Einheit
+#' der Annahme). Eine zweite Warnung kommt, wenn die Loesung
 #' fast das ganze Gewicht auf ein Szenario legt (\code{effective_n < 2}).
 #' Genauigkeit: Der Optimierer trifft erfuellbare Annahmen auf etwa 1e-8 bis
 #' 4e-8 (relativ zu \code{max(1, |Zielwert|)}), nicht auf Rechengenauigkeit;

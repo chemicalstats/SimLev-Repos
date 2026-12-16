@@ -291,6 +291,12 @@ angegebenen Beträgen (Standard je 1000 EUR, für alle Jahre gleich) und der Ein
 (mitgeliefert: ab VZ 2026). Früheres Recht wird nicht nachgebildet (z. B. Sparer-Pauschbetrag 801 EUR bis 2022,
 Freigrenze 600 EUR bis 2023, Investmentsteuer vor 2018). Weitere Vereinfachungen: nur thesaurierende Fonds
 (keine Ausschüttungen), Erstattungen erst zum Jahreswechsel, keine Cent-Rundung der Abgeltungsteuer.
+Zum Jahreswechsel wird der im Jahr dem § 20-Verlusttopf zugeführte und im Jahr nicht wieder verbrauchte Verlust
+mit den im selben Jahr versteuerten Gewinnen verrechnet: Erstattung = Minimum aus diesem Verlust und der
+versteuerten Grundlage des Jahres mal effektivem Steuersatz, verteilt nach den Zielgewichten der gestarteten
+Assets; der Verlusttopf sinkt um die erstattete Grundlage. Danach gibt der verbliebene Verlusttopf den im Jahr
+genutzten Sparer-Pauschbetrag frei, soweit er die verbliebene versteuerte Grundlage übersteigt; Verlusttopf und
+genutzter Pauschbetrag sinken um diesen Betrag (Verluste gehen dem Pauschbetrag vor).
 
 # Fondskosten
 `funds_costs(fee, performance_fee)` ist der Kostenbaustein des Fonds-Wrappers: `wrapper_config(strategy, costs
@@ -307,7 +313,7 @@ $(_BLK_DOC_KOPF)
 # Argumente
 - `order_fee`: `sim_costs`: Ordergebühr: `nothing` (keine, Standard), eine Zahl (feste Gebühr in EUR je Order)
   oder `RList("fixed" => …, "percent" => …, "min" => …, "max" => …)` mit `fixed`, `min`, `max` in EUR und
-  `percent` in Prozent des Ordervolumens, z. B. `(fixed = 4.9, percent = 0.25, max = 59)`. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): `min` und `max` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht
+  `percent` in Prozent des Ordervolumens, z. B. `(fixed = 4.9, percent = 0.25, max = 59)`. Gebühr = min(max(fixed + percent / 100 · Volumen, min), max): `min` und `max` begrenzen die Summe, nicht nur den Prozentteil (z. B. fixed 1, percent 0,25, min 2, max 20: 2, 20 und 20 EUR bei 100, 10 000 und 100 000 EUR). Das Volumen ist beim Kauf der Kaufbetrag nach Abzug der Gebühr (Startkauf von 2000 EUR mit fixed 1, percent 0,25: Gebühr rund 5,985 EUR, nicht 6 EUR), beim Verkauf der Verkaufsbetrag vor Abzug der Gebühr. Die Gebühr erhöht
   beim Kauf den Einstandskurs (Anschaffungsnebenkosten) und mindert beim Verkauf den Erlös
   (Veräußerungskosten); steuerlich wirkt sie damit gewinnmindernd. Zusätzlich zum Spread je Asset (`spread` in
   `asset_config`; einen Spread für die ganze Simulation gibt es nicht). Unbekannte Listenfelder (z. B. `fix`
@@ -318,7 +324,10 @@ $(_BLK_DOC_KOPF)
   an Sparplantagen. Rebalancing-Verkäufe und -Käufe, Signal-Trades, Steuer-Zwangsverkäufe und die Liquidation
   am selben Tag kosten `order_fee`. Ist der erste Simulationstag ein Sparplantag, wird das Startkapital mit
   `order_fee` und nur die Sparrate mit `dca_fee` angelegt (zwei Orders); fällt ein Sparplantermin auf einen
-  Rebalancing-Tag, wird die Rate im Rebalancing mit angelegt. Standard (`nothing`): wie `order_fee`. Viele
+  Rebalancing-Tag, wird die Rate im Rebalancing mit angelegt; dessen Käufe kosten `order_fee`. Geld, das
+  danach bei einem Buy-and-Hold-Asset übrig ist (Rest seiner Rate; bei nicht ausgelöstem Schwellen-Rebalancing
+  die ganze Rate), wird am selben Tag mit einem Restkauf zu `dca_fee` angelegt, bei Signal-Assets zu
+  `order_fee`. Standard (`nothing`): wie `order_fee`. Viele
   Broker führen Sparpläne kostenlos aus (`dca_fee = 0`).
 - `custody_fee`: `sim_costs`: seit 1.6.5 jährliche Depotgebühr: `nothing` (keine, Standard), eine Zahl (fester
   Betrag in EUR je Jahr) oder `(fixed = …, percent = …, min = …, max = …)` mit `percent` in Prozent p. a. des
@@ -387,16 +396,20 @@ $(_BLK_DOC_KOPF)
   umschichten, das Startkapital wird wie ohne Rebalancing angelegt; mit `skip = false` wird am ersten Tag (und
   am Starttag später startender Assets) über das Rebalancing nach Zielgewichten gekauft. Standard: `false`.
 - `thresh`: `rebalance_plan`: Minimale Gewichtsabweichung **in Prozent** (z. B. `5` = 5 Prozentpunkte, siehe
-  `thresh_type`) für einen Rebalancing-Trade; geprüft wird die größte Abweichung über alle aktiven Assets.
+  `thresh_type`) für einen Rebalancing-Trade; geprüft wird die größte Abweichung über alle aktiven Assets;
+  rebalanciert wird nur, wenn sie die Schwelle übersteigt (bei Gleichheit nicht). Mit `thresh_type = "relative"`
+  zählt ein Asset mit Zielgewicht 0 und Bestand als unendliche Abweichung, ohne Bestand gar nicht.
   `nothing` (Standard) = an jedem Termin rebalancieren. Gewichte, Abweichung und Depotwert werden an jedem
-  Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Sparrate und Signal-Ein-/Ausstieg des Tages),
+  Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Gutschrift der Sparrate des Tages als Geld; der
+  Signal-Ein-/Ausstieg geschieht innerhalb des Rebalancings, ohne getrennte Orders),
   gehandelt wird zum selben Kurs. Werte unter 0,2 (vermutlich Anteil, z. B. `0.05` für 5 Prozentpunkte) werden
   mit Warnung als Prozent gelesen. `split_rule`: Numerischer Vektor der Länge 2 `[untere, obere]`:
   Kursschwellen in Preiseinheiten der Kursreihe. Steigt der Kurs über die obere Schwelle, folgt ein Split
   (Verhältnis Kurs/100), fällt er unter die untere, eine Zusammenlegung (100/Kurs); der Kurs wird jeweils auf
   100 gesetzt. Bestand, Lots und die gesamte Kurshistorie (auch der Jahresanfangskurs für die Vorabpauschale)
   werden umgerechnet. Erwartet wird `untere < 100 < obere`; sonst Warnung, da nach dem ersten Split (Kurs 100)
-  an jedem folgenden Tag ein weiterer Split ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein
+  an jedem folgenden Tag, an dem der Kurs noch außerhalb der Schwellen liegt, ein weiterer Split ausgelöst
+  wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein
   Asset am Split-Tag keinen Bestand, wird seine Kursreihe trotzdem umgerechnet.
 - `thresh_type`: `"absolute"` (Standard): `thresh` sind Prozentpunkte des Gewichts (5 = Ziel 40 % darf 35--45
   % sein). `"relative"`: Prozent des Zielgewichts (25 = Ziel 40 % darf 30--50 % sein).
@@ -481,16 +494,20 @@ $(_BLK_DOC_KOPF)
 
 # Argumente
 - `thresh`: `rebalance_plan`: Minimale Gewichtsabweichung **in Prozent** (z. B. `5` = 5 Prozentpunkte, siehe
-  `thresh_type`) für einen Rebalancing-Trade; geprüft wird die größte Abweichung über alle aktiven Assets.
+  `thresh_type`) für einen Rebalancing-Trade; geprüft wird die größte Abweichung über alle aktiven Assets;
+  rebalanciert wird nur, wenn sie die Schwelle übersteigt (bei Gleichheit nicht). Mit `thresh_type = "relative"`
+  zählt ein Asset mit Zielgewicht 0 und Bestand als unendliche Abweichung, ohne Bestand gar nicht.
   `nothing` (Standard) = an jedem Termin rebalancieren. Gewichte, Abweichung und Depotwert werden an jedem
-  Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Sparrate und Signal-Ein-/Ausstieg des Tages),
+  Rebalancing-Tag zum Tageskurs vor dem Handel bestimmt (nach Gutschrift der Sparrate des Tages als Geld; der
+  Signal-Ein-/Ausstieg geschieht innerhalb des Rebalancings, ohne getrennte Orders),
   gehandelt wird zum selben Kurs. Werte unter 0,2 (vermutlich Anteil, z. B. `0.05` für 5 Prozentpunkte) werden
   mit Warnung als Prozent gelesen. `split_rule`: Numerischer Vektor der Länge 2 `[untere, obere]`:
   Kursschwellen in Preiseinheiten der Kursreihe. Steigt der Kurs über die obere Schwelle, folgt ein Split
   (Verhältnis Kurs/100), fällt er unter die untere, eine Zusammenlegung (100/Kurs); der Kurs wird jeweils auf
   100 gesetzt. Bestand, Lots und die gesamte Kurshistorie (auch der Jahresanfangskurs für die Vorabpauschale)
   werden umgerechnet. Erwartet wird `untere < 100 < obere`; sonst Warnung, da nach dem ersten Split (Kurs 100)
-  an jedem folgenden Tag ein weiterer Split ausgelöst wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein
+  an jedem folgenden Tag, an dem der Kurs noch außerhalb der Schwellen liegt, ein weiterer Split ausgelöst
+  wird. Kein Zahlenvektor der Länge 2: Fehler. Hat ein
   Asset am Split-Tag keinen Bestand, wird seine Kursreihe trotzdem umgerechnet.
 
 $(_BLK_DOC_SCHLUSS)
@@ -656,7 +673,7 @@ $(_BLK_DOC_KOPF)
   Standard: `26.375`.
 - `church_tax`: `tax_profile`: Kirchensteuersatz in Prozent (`8` oder `9`; Standard `0`). Setzt den
   Abgeltungsteuersatz nach § 32d Abs. 1 EStG (25 % / (1 + 0,25 k) zuzüglich Solidaritätszuschlag und
-  Kirchensteuer), z. B. 27,99 % bei 9 %. Auf die Einkommensteuer (§ 23-Steuer mit `income_rate()`,
+  Kirchensteuer), z. B. rund 27,995 % bei 9 %. Auf die Einkommensteuer (§ 23-Steuer mit `income_rate()`,
   persönlicher Satz der Günstigerprüfung) wird die Kirchensteuer als `church_tax` Prozent der Einkommensteuer
   aufgeschlagen. Mit `income_tariff()` ist die Kirchensteuer `church_tax` Prozent der Einkommensteuer und wird
   als Sonderausgabe im Jahr ihrer Zahlung berücksichtigt. Zulässig ist eine Zahl von 0 bis 100; Werte zwischen
@@ -674,8 +691,9 @@ $(_BLK_DOC_KOPF)
   als 0; für ein Jahr zählt der Wert vom ersten Handelstag, § 18 Abs. 4 InvStG). Zahlen zwischen 0 und 0,05 (vermutlich Anteil)
   werden mit Warnung als Prozent gelesen, für eine Spalte gilt dieselbe Schwelle für den Median; fehlt die
   Spalte, bricht `simulation()` mit Fehler ab. Seit 1.7.0 gibt `simulation()` mit `nothing` und mindestens einem
-  Investmentfonds einen Hinweis aus: ohne Basiszins fehlt die Vorabpauschale, bis zum Verkauf erscheinen
-  Depotwert zu hoch und Steuern zu niedrig (ein Basiszins gilt nicht für alle Jahre).
+  Investmentfonds einen Hinweis aus: ohne Basiszins fehlt die Vorabpauschale, bis zum Verkauf können
+  Depotwert zu hoch und Steuern zu niedrig erscheinen, soweit die Vorabpauschale nicht im Sparer-Pauschbetrag
+  steuerfrei bliebe (ein Basiszins gilt nicht für alle Jahre).
 - `guenstigerpruefung`: `tax_profile`: Günstigerprüfung nach § 32d Abs. 6 EStG anwenden? Mit `income_rate()`
   wird statt `rate` der persönliche Satz (mit Soli und Kirchensteuer) verwendet, wenn die Belastung
   einschließlich Zuschlagsteuern niedriger ist; ohne Grenzsteuersatz warnt `simulation()` und rechnet mit der

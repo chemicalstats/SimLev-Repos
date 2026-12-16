@@ -99,8 +99,8 @@ Eingabeform, Handelstage, fehlende Werte und Hinweise wie bei `indicator_ma`.
 - `x`: Numerischer Vektor oder eine Tabelle (dann wie `data`); Kurse > 0.
 - `n`: Zahl der Log-Renditen im Fenster (ganze Zahl ≥ 8; n + 1 Kurse, Handelstage); Standard 504.
 - `method`: `"hurst"` (Standard) oder `"peng"`.
-- `scales`: Kleinste Skala: bei `"hurst"` die kleinste Teilfensterlänge d (Standard 50, Weron), bei `"peng"` die
-  kleinste Box (ohne Angabe 2 order + 2 wie `dfa.c`; mindestens order + 2).
+- `scales`: Kleinste Skala: bei `"hurst"` die kleinste Teilfensterlänge d (Standard 50, eigene Festlegung nach Weron
+  2002), bei `"peng"` die kleinste Box (ohne Angabe 2 order + 2 wie `dfa.c`; mindestens order + 2).
 - `order`: Nur `"peng"`: Ordnung des Trendpolynoms je Box (ganze Zahl ≥ 1, Standard 1).
 - `trading`, `data`, `columns`, `trading_days`: Eingabeform und Handelstage wie bei `indicator_ma`.
 <!-- indikatoren.tsv: Ende Argumente indicator_persistence -->
@@ -203,7 +203,8 @@ Finanzielle Turbulenz nach Kritzman und Li (Indikatorbibliothek; R `indicator_tu
 `d_t = (r_t - mu)' Sigma^-1 (r_t - mu)` (Kritzman & Li 2010, Gl. 2): `r_t` die Log-Renditen
 der `k` Kursspalten am Tag `t`, `mu` und `Sigma` (Stichprobe, Divisor `n - 1`) aus den `n` Renditen davor, ohne den
 Tag selbst. `per_asset = true`: `d_t / k` (Kinlaw & Turkington 2014). Die Mahalanobis-Distanz
-ist `sqrt(d_t)`; bei normalverteilten Renditen liegt `d_t` im Mittel etwa bei `k`. Rechnung über die
+ist `sqrt(d_t)`; bei normalverteilten Renditen und `n` groß gegenüber `k` liegt `d_t` im Mittel etwa bei `k`
+(bei kleinerem `n` darüber). Rechnung über die
 Cholesky-Zerlegung der Korrelationsmatrix (keine Inverse).
 
 Eingabe: Tabelle (`x` oder `data`, `RFrame` mit `date`) mit den Kursspalten `columns` (Kurse > 0); gerechnet wird auf

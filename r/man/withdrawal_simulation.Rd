@@ -254,7 +254,9 @@ reales Endvermoegen, Steuern, Konsumkennzahlen und PWR (diese nur bei
 Jahresperioden, sonst \code{NA}) beziehen sich auf den
 jeweiligen Horizont; Endvermoegen und Steuern enthalten dabei die
 Abrechnung der Vorabpauschale des Horizontjahres wie am Pfadende (ein
-Pfad mit H Jahren und Horizont H auf laengeren Pfaden ergeben dasselbe) (\code{paths$horizon}, Erfolg ueber die volle
+Pfad mit H Jahren und Horizont H auf laengeren Pfaden ergeben dasselbe, ausser bei Regeln, die
+die Restjahre nutzen: \code{one_over_n}, \code{abw}, \code{hebeler} und die
+Capital-Preservation-Rule von \code{guyton_klinger}) (\code{paths$horizon}, Erfolg ueber die volle
 Pfadlaenge in \code{paths$success_full}). Horizonte ueber der Pfadlaenge
 werden mit Warnung gekuerzt. Die Regel selbst rechnet weiter mit den
 Restjahren der vollen Pfadlaenge. Nicht zu verwechseln mit \code{horizon}
@@ -341,15 +343,17 @@ Ablauf je Planjahr: Zu Beginn legt die Regel den Jahresbetrag fest; er wird
 gleichmaessig auf die Perioden des Jahres verteilt und je nach
 \code{timing} zu Beginn oder Ende jeder Periode als Netto-Betrag entnommen
 (abzueglich \code{income}). Ein Pfad scheitert, sobald eine geplante
-Entnahme nicht mehr voll bezahlt werden kann. Ausnahme Verzehrregeln
+Entnahme nicht mehr voll bezahlt werden kann (Fehlbetrag einer Periode
+groesser als 1e-8 mal das Groessere aus 1 und dem Periodenbetrag nach
+Abzug von \code{income}). Ausnahme Verzehrregeln
 (\code{one_over_n}, \code{vpw}, \code{abw}, \code{hebeler}): Sie leeren
 das Depot planmaessig im letzten Planjahr bzw. in dem Jahr, fuer das sie
-das ganze Depot vorsehen (Jahresbetrag >= Depotwert zu Jahresbeginn, z. B.
+das ganze Depot vorsehen (Jahresbetrag >= Depotwert zu Jahresbeginn, relativ bis auf 1e-12, z. B.
 \code{vpw} bei Erreichen von \code{max_age}). Wird das Depot in einem
 solchen Jahr vollstaendig verkauft und faellt die Entnahme dabei kleiner
 aus (Steuern und Kosten aus dem Erloes bezahlt, bei unterjaehrigen
 Perioden auch Kursverluste im Jahr), ist das kein Fehlschlag, sofern der
-Jahresbetrag das Depot zu Jahresbeginn nicht uebersteigt (sonst, z. B. bei
+Jahresbetrag das Depot zu Jahresbeginn um nicht mehr als relativ 1e-9 uebersteigt (sonst, z. B. bei
 \code{hebeler} mit einer Untergrenze \code{min_real}, bleibt es ein Fehlschlag). Bei allen
 anderen Regeln zaehlt jede nicht voll bezahlte Entnahme als Fehlschlag. Alle "realen" Groessen sind
 durch die aufgelaufene Inflation geteilt, also in Kaufkraft des
@@ -359,7 +363,8 @@ Seit 1.7.0: Die Regel \code{hebeler} entnimmt im letzten Planjahr hoechstens das
 Jahresbeginn (die Annuitaet verzehrt es dort ganz; die geglaettete Vorjahresentnahme lag bis
 1.6.6 oft darueber, und der Pfad galt als gescheitert). Das Sicherheitsaequivalent
 \code{ce_spending} rechnet Jahre ohne Konsum mit der Untergrenze 1e-9 x \code{start_value}; fuer
-gescheiterte Pfade hinge es nur an dieser Untergrenze und ist darum \code{NA} (mit Hinweis; bis
+gescheiterte Pfade ist es fuer jedes \code{gamma} \code{NA}, da es bei \code{gamma >= 1} nur an
+dieser Untergrenze hinge (mit Hinweis; bis
 1.6.6 eine bedeutungslose Kleinstzahl). Mit Steuern ist \code{terminal_real} das Depot vor der
 Steuer auf stille Reserven. Mit \code{timing = "end"} wird der zu Periodenbeginn festgelegte
 Betrag am Periodenende gezahlt; real (in Startkaufkraft) ist er um die Inflation der Periode

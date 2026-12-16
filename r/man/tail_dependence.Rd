@@ -31,7 +31,7 @@ gemeinsam auftreten, ohne ein Copula-Modell anzunehmen:
 mit den Raengen \eqn{R_i, S_i} (Mittel bei Bindungen) und der Zahl der
 Raenge im Rand \eqn{k = \lfloor q (n + 1) \rfloor}. Seit 1.7.0 ist der
 Teiler k (bis 1.6.6 \eqn{n q}): Bei vollstaendiger Abhaengigkeit (y = x)
-ergibt sich genau 1, und Werte verschieden langer Reihen oder Regime sind
+ohne Bindungen ergibt sich genau 1 (bei Bindungen auch weniger), und Werte verschieden langer Reihen oder Regime sind
 vergleichbar; bei \eqn{q (n + 1) < 1} (kein Rang im Rand) sind beide
 \code{NA} (bis 1.6.6 0). Seit 1.6.5 sind
 beide Raender spiegelbildlich (bis 1.6.4 oben \eqn{u_i > 1 - q} mit

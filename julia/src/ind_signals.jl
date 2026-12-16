@@ -3,7 +3,8 @@
 # Jeder Baustein nimmt eine Kursreihe und liefert `RList(buy, sell)` mit
 # logischen Vektoren gleicher Länge (NA → false), das Format für
 # `signal = df -> ...` in bootstrap_study() und param_search(). Fenster zählen
-# in Zeilen. In simulation(): Kauf nur, wenn das Asset nicht gehalten wird und
+# in Handelstagen (Argument `trading` bzw. Tabelle mit `column`); bei einem
+# Vektor ohne `trading` zählt jede Zeile. In simulation(): Kauf nur, wenn das Asset nicht gehalten wird und
 # `buy` wahr ist; Verkauf, wenn es gehalten wird und `sell` wahr ist.
 module Signals
 
@@ -280,7 +281,7 @@ verwendenden Bausteins (`simulation`: ohne Bestand, das Geld wartet auf das Kauf
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
 eine Tabelle (`data` mit `column`). Alle Fenster (`n`, `fast`, `slow`, `window`, `lag`) zählen Handelstage: bei
-einer Tabelle wie bei den Indikatoren (siehe `data`), bei einem Vektor alle Zeilen bzw. die Handelstage aus
+einer Tabelle wie bei den Indikatoren (siehe `data`; Spalte mit der Rolle `"stufe"`: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus
 `trading`. Solange ein Fenster noch
 nicht gefüllt ist, sind beide Signale `false` (außer bei `signal_drawdown`, das anfangs das Hoch der
 bisherigen Zeilen verwendet). `x` sollte keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -309,7 +310,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
   band`.
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
-- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
+- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen (Standardabweichung mit
+  Teiler n - 1), annualisiert mit `ppy`, in
   Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
   fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
@@ -397,7 +399,7 @@ verwendenden Bausteins (`simulation`: ohne Bestand, das Geld wartet auf das Kauf
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
 eine Tabelle (`data` mit `column`). Alle Fenster (`n`, `fast`, `slow`, `window`, `lag`) zählen Handelstage: bei
-einer Tabelle wie bei den Indikatoren (siehe `data`), bei einem Vektor alle Zeilen bzw. die Handelstage aus
+einer Tabelle wie bei den Indikatoren (siehe `data`; Spalte mit der Rolle `"stufe"`: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus
 `trading`. Solange ein Fenster noch
 nicht gefüllt ist, sind beide Signale `false` (außer bei `signal_drawdown`, das anfangs das Hoch der
 bisherigen Zeilen verwendet). `x` sollte keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -426,7 +428,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
   band`.
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
-- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
+- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen (Standardabweichung mit
+  Teiler n - 1), annualisiert mit `ppy`, in
   Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
   fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
@@ -510,7 +513,7 @@ verwendenden Bausteins (`simulation`: ohne Bestand, das Geld wartet auf das Kauf
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
 eine Tabelle (`data` mit `column`). Alle Fenster (`n`, `fast`, `slow`, `window`, `lag`) zählen Handelstage: bei
-einer Tabelle wie bei den Indikatoren (siehe `data`), bei einem Vektor alle Zeilen bzw. die Handelstage aus
+einer Tabelle wie bei den Indikatoren (siehe `data`; Spalte mit der Rolle `"stufe"`: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus
 `trading`. Solange ein Fenster noch
 nicht gefüllt ist, sind beide Signale `false` (außer bei `signal_drawdown`, das anfangs das Hoch der
 bisherigen Zeilen verwendet). `x` sollte keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -539,7 +542,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
   band`.
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
-- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
+- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen (Standardabweichung mit
+  Teiler n - 1), annualisiert mit `ppy`, in
   Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
   fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
@@ -626,7 +630,7 @@ direkt als Bedingung verwenden.
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
 eine Tabelle (`data` mit `column`). Alle Fenster (`n`, `fast`, `slow`, `window`, `lag`) zählen Handelstage: bei
-einer Tabelle wie bei den Indikatoren (siehe `data`), bei einem Vektor alle Zeilen bzw. die Handelstage aus
+einer Tabelle wie bei den Indikatoren (siehe `data`; Spalte mit der Rolle `"stufe"`: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus
 `trading`. Solange ein Fenster noch
 nicht gefüllt ist, sind beide Signale `false` (außer bei `signal_drawdown`, das anfangs das Hoch der
 bisherigen Zeilen verwendet). `x` sollte keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -655,7 +659,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
   band`.
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
-- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
+- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen (Standardabweichung mit
+  Teiler n - 1), annualisiert mit `ppy`, in
   Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
   fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
@@ -734,7 +739,7 @@ direkt als Bedingung verwenden.
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
 eine Tabelle (`data` mit `column`). Alle Fenster (`n`, `fast`, `slow`, `window`, `lag`) zählen Handelstage: bei
-einer Tabelle wie bei den Indikatoren (siehe `data`), bei einem Vektor alle Zeilen bzw. die Handelstage aus
+einer Tabelle wie bei den Indikatoren (siehe `data`; Spalte mit der Rolle `"stufe"`: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus
 `trading`. Solange ein Fenster noch
 nicht gefüllt ist, sind beide Signale `false` (außer bei `signal_drawdown`, das anfangs das Hoch der
 bisherigen Zeilen verwendet). `x` sollte keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -763,7 +768,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
   band`.
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
-- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
+- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen (Standardabweichung mit
+  Teiler n - 1), annualisiert mit `ppy`, in
   Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
   fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
@@ -856,7 +862,7 @@ direkt als Bedingung verwenden.
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
 eine Tabelle (`data` mit `column`). Alle Fenster (`n`, `fast`, `slow`, `window`, `lag`) zählen Handelstage: bei
-einer Tabelle wie bei den Indikatoren (siehe `data`), bei einem Vektor alle Zeilen bzw. die Handelstage aus
+einer Tabelle wie bei den Indikatoren (siehe `data`; Spalte mit der Rolle `"stufe"`: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus
 `trading`. Solange ein Fenster noch
 nicht gefüllt ist, sind beide Signale `false` (außer bei `signal_drawdown`, das anfangs das Hoch der
 bisherigen Zeilen verwendet). `x` sollte keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -885,7 +891,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
   band`.
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
-- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
+- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen (Standardabweichung mit
+  Teiler n - 1), annualisiert mit `ppy`, in
   Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
   fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;
@@ -992,7 +999,7 @@ direkt als Bedingung verwenden.
 # Details
 Eingabe ist ein numerischer Vektor mit Kursniveaus (keine Renditen), z. B. eine Spalte aus `series_align()`, oder
 eine Tabelle (`data` mit `column`). Alle Fenster (`n`, `fast`, `slow`, `window`, `lag`) zählen Handelstage: bei
-einer Tabelle wie bei den Indikatoren (siehe `data`), bei einem Vektor alle Zeilen bzw. die Handelstage aus
+einer Tabelle wie bei den Indikatoren (siehe `data`; Spalte mit der Rolle `"stufe"`: Kalendertage), bei einem Vektor alle Zeilen bzw. die Handelstage aus
 `trading`. Solange ein Fenster noch
 nicht gefüllt ist, sind beide Signale `false` (außer bei `signal_drawdown`, das anfangs das Hoch der
 bisherigen Zeilen verwendet). `x` sollte keine NA enthalten: Bei Durchschnitten liefern Fenster mit NA kein
@@ -1021,7 +1028,8 @@ größer 0 und höchstens 100; bei `signal_volatility` `threshold >= 0` und `ppy
   band`.
 - signal_drawdown: Verkauf ab `sell_dd` Prozent unter dem (rollierenden) Hoch, Kauf (Wiedereinstieg), solange
   der Abstand unter `buy_dd` Prozent liegt; dazwischen bleibt der Zustand.
-- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen, annualisiert mit `ppy`, in
+- signal_volatility: Realisierte Volatilität der Log-Renditen über `n` Zeilen (Standardabweichung mit
+  Teiler n - 1), annualisiert mit `ppy`, in
   Prozent p. a.: Kauf bis `threshold - band`, Verkauf über `threshold + band`. Seit 1.7.0 ergibt ein Fenster mit
   fehlender Rendite (Kurs fehlt oder nicht endlich) kein Signal, mit Warnung (bis 1.6.6 still Rendite 0).
 - signal_combine: Verknüpft Signale: `"and"` kauft nur, wenn alle kaufen, und verkauft, sobald eines verkauft;

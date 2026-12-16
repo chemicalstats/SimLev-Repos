@@ -218,7 +218,7 @@
 #' 1.6.4 blieb die Schaetzung bei starker positiver Abhaengigkeit bei
 #' \eqn{\theta \approx 37} stehen). Liegt der Parameter von Clayton,
 #' Gumbel oder Frank am Rand starker Abhaengigkeit des Suchbereichs
-#' (\eqn{\theta} bis 60 bzw. \eqn{\pm 60}), gibt die Funktion einen Hinweis;
+#' (Clayton \eqn{\theta} bis 60, Gumbel \eqn{\theta} bis 61, Frank \eqn{\pm 60}), gibt die Funktion einen Hinweis;
 #' Schaetzung, Log-Likelihood und AIC dieser Familie sind dann unzuverlaessig.
 #' Andere Programme begrenzen die Parameter frueher (VineCopula: Clayton 28,
 #' Gumbel 17, Frank \eqn{\pm 35}, Joe 30), weil ihre Formeln darueber
@@ -463,7 +463,7 @@ copula_fit <- function(x, y, families = NULL, criterion = c("bic_aic", "aic", "b
 #' mit den Raengen \eqn{R_i, S_i} (Mittel bei Bindungen) und der Zahl der
 #' Raenge im Rand \eqn{k = \lfloor q (n + 1) \rfloor}. Seit 1.7.0 ist der
 #' Teiler k (bis 1.6.6 \eqn{n q}): Bei vollstaendiger Abhaengigkeit (y = x)
-#' ergibt sich genau 1, und Werte verschieden langer Reihen oder Regime sind
+#' ohne Bindungen ergibt sich genau 1 (bei Bindungen auch weniger), und Werte verschieden langer Reihen oder Regime sind
 #' vergleichbar; bei \eqn{q (n + 1) < 1} (kein Rang im Rand) sind beide
 #' \code{NA} (bis 1.6.6 0). Seit 1.6.5 sind
 #' beide Raender spiegelbildlich (bis 1.6.4 oben \eqn{u_i > 1 - q} mit
@@ -577,8 +577,8 @@ tail_dependence <- function(x, y, q = c(0.01, 0.025, 0.05, 0.10, 0.20)) {
 #' (\ell - \ell_0)} und p-Wert \eqn{P(\chi^2_2 > LR) = e^{-LR/2}}. Der p-Wert
 #' ist eine Naeherung: Unter a = 0 ist b nicht bestimmt. Bei a nahe 0
 #' (Korrelation praktisch konstant) haengt die Likelihood kaum von b ab; b
-#' streut dann stark und ist nicht zu deuten. Der p-Wert ist vorsichtig: In
-#' derselben Studie (konstante Korrelation 0,5, 500 bis 2 500 Tage) lag der
+#' streut dann stark und ist nicht zu deuten. Der p-Wert ist bei normalen
+#' Schocks vorsichtig, bei dicken Raendern nicht immer: In derselben Studie (konstante Korrelation 0,5, 500 bis 2 500 Tage) lag der
 #' Fehlalarm bei 5 % mit normalen Schocks (mit und ohne GARCH-Raender) bei 1,3
 #' bis 2,4 %, mit dicken Raendern (t mit 5 Freiheitsgraden) bei 4,7 bis 8,5 %
 #' und mit der Laenge steigend; schwache Dynamik (a = 0,01, b = 0,95) wurde bei
@@ -821,7 +821,11 @@ dependence_dcc <- function(R) {
 #'   \code{lambda_upper}, \code{exceed_lower} (bei \code{tail_q}),
 #'   \code{t_rho}, \code{t_nu}, \code{copula},
 #'   \code{copula_lambda_lower} und mit Bootstrap \code{pearson_lo},
-#'   \code{pearson_hi} (90-%-Intervall).}
+#'   \code{pearson_hi} (90-%-Intervall).
+#'   \code{copula} ist je Regime mit mindestens 40 Zeilen die Familie mit dem kleinsten AIC unter
+#'   t, gaussian, clayton und gumbel (bei negativem Kendall-tau des Regimes t, gaussian, clayton_90 und
+#'   clayton_270), ohne Unabhaengigkeits-Copula (sonst NA). Der Bootstrap nutzt fuer jede Zustandsvariable
+#'   denselben Zufallsstrom (gemeinsame Zufallszahlen aus einem Startwert).}
 #'   \item{regimes}{Liste je Zustandsvariable: \code{regime}, \code{n},
 #'   \code{mean_state} (mittlerer Zustand im Regime).}
 #'   \item{differences}{data.frame (oder \code{NULL}): oberstes minus
@@ -1208,7 +1212,9 @@ plot.SimLevDependence <- function(x, type = c("overview", "rolling", "tail", "co
 #' @param y Numerischer Vektor, Zielvariable (beliebige Einheit).
 #' @param X Regressoren als numerischer Vektor, Matrix oder data.frame (ohne
 #'   Konstante). \code{NULL} (Standard) = nur Konstante, d. h. das
-#'   empirische \eqn{\tau}-Quantil von \code{y}. Zeilen mit nicht endlichen
+#'   empirische \eqn{\tau}-Quantil von \code{y} als Minimierer der
+#'   Check-Verlustfunktion (kann von \code{quantile()} mit dem Standard
+#'   \code{type = 7} abweichen). Zeilen mit nicht endlichen
 #'   Werten in \code{y} oder \code{X} werden entfernt. Erwartet werden
 #'   \code{length(y)} Zeilen, nur numerische Spalten (Faktoren vorher in
 #'   Indikatorspalten umwandeln) und linear unabhaengige Regressoren
@@ -1285,7 +1291,8 @@ quantile_regression <- function(y, X = NULL, tau = 0.5, intercept = TRUE, tol = 
 #' den Mittelwert). Ein negativer Koeffizient der Inflation im 5-%-Quantil
 #' heisst z. B.: Bei hoeherer Inflation fallen die schlechten Perioden
 #' schlechter aus, auch wenn sich der Median kaum bewegt. Standardfehler per
-#' stationaerem Block-Bootstrap der Perioden.
+#' stationaerem Block-Bootstrap der Perioden (Voraussetzung: Renditen und
+#' Treiber sind stationaer).
 #'
 #' Zielgroesse ist die Log-Rendite der Periode in Prozent,
 #' \eqn{100 \log(P_t / P_{t-1})}; die Kurse werden wie in
@@ -1363,7 +1370,7 @@ tail_regression <- function(data, asset, drivers, quantiles = c(0.05, 0.25, 0.5,
     # seit 1.7.0 im Kern (abh_tail_block, Blocklaenge wie boo_block_length)
     block <- block %||% .Call(C_abh_tail_block, as.double(y), 1L)
     S <- .sl_main_stream(seed, "tail_regression")                                  # Hauptstrom
-    # seit 1.7.0 im Kern (tail_reg_boot in core/slk_por_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil und
+    # seit 1.7.0 im Kern (tail_reg_boot in core/slk_abh_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil und
     # Wiederholung): Treiber zentriert/skaliert wie die Punktschaetzung (.qr_scale(X1, TRUE)), Start bei der umgerechneten
     # Punktschaetzung, je Wiederholung eine stationaere Bootstrap-Stichprobe; ist ein Quantil nicht schaetzbar (z. B.
     # Treiber in der Stichprobe konstant -> singulaer), zaehlt die ganze Wiederholung als NA; sd und 5-/95-%-Quantile
@@ -1542,7 +1549,7 @@ tail_covar <- function(data, system, assets, state = NULL, q = 0.05, frequency =
   out <- list(summary = do.call(rbind, lapply(res, `[[`, "summary")), series = do.call(rbind, lapply(res, `[[`, "series")),
               system = system, state = state, q = q, frequency = frequency, n = nrow(rd))
   if (B > 0) {
-    # seit 1.7.0 Bootstrap der Unsicherheit im Kern (covar_boot in core/slk_por_research.h): je Wiederholung eine
+    # seit 1.7.0 Bootstrap der Unsicherheit im Kern (covar_boot in core/slk_abh_research.h): je Wiederholung eine
     # stationaere Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
     block <- block %||% .Call(C_abh_tail_block, as.double(ys), 1L)   # Blocklaenge wie tail_regression (abh_tail_block)
     S <- .sl_main_stream(seed, fn)                               # Hauptstrom
@@ -1629,7 +1636,8 @@ plot.SimLevCoVaR <- function(x, ...) {
 #'   \code{historical} (Wert der Historie), \code{median}, \code{p05},
 #'   \code{p95} (Median und 5-/95-%-Quantil ueber die Pfade) und
 #'   \code{percentile} (Anteil der Pfade mit Wert <= Historie, 0 bis 1;
-#'   Lesart: geben die Pfade die Kennzahl wieder, ist \code{percentile} etwa
+#'   Lesart: geben die Pfade die Kennzahl wieder und ist ihr Modell nicht an
+#'   derselben Historie geschaetzt, ist \code{percentile} etwa
 #'   gleichverteilt; Werte unter 0,025 oder ueber 0,975 sind dann zweiseitig
 #'   auf dem 5-%-Niveau auffaellig. Bei fuenf Kennzahlen je Paar ist ein
 #'   auffaelliger Wert auch zufaellig haeufig (bei unabhaengigen Kennzahlen

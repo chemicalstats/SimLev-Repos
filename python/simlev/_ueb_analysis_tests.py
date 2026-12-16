@@ -581,7 +581,8 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
         print(simlev.sharpe_min_track_record(r, target=0, ppy=52))
 
     Bedeutung der Länge (seit 1.7.1):
-        ``needed_periods`` ist die Länge, bei der die PSR zum Ziel ``target`` im Mittel gerade ``prob`` erreicht. Eine
+        ``needed_periods`` ist die Länge, bei der die PSR zum Ziel ``target`` mit den eingesetzten Schätzwerten gerade ``prob``
+        erreicht. Eine
         Historie dieser Länge reicht deshalb nur mit etwa 50 Prozent Chance: in einer Studie mit simulierten Renditen
         (echte Märkte nicht geprüft; Sharpe Ratio 0,06 bis 0,2 je Periode, ``target`` 0, ``prob`` 0,95) erreichte die
         Hälfte der Reihen ``sufficient`` bei 0,85 bis 1,03 dieser Länge (unabhängige Renditen), vier Fünftel erst beim

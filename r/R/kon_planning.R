@@ -17,8 +17,9 @@
 #' logarithmierten Renditen jeder Spalte um eine Konstante, so dass die
 #' geometrische Rendite der Historie der Annahme entspricht. Streuung der
 #' Log-Renditen, Schiefe, Abhaengigkeiten und zeitliche Muster bleiben
-#' unveraendert; ein anschliessender [bootstrap()] zieht dann Pfade mit der
-#' gewuenschten Renditeerwartung. Eingabe ist ein data.frame mit
+#' unveraendert; ein anschliessender [bootstrap()] zieht dann Pfade, deren
+#' geometrische Rendite im Mittel der Annahme entspricht (die arithmetische
+#' Rendite liegt um einen von der Streuung abhaengigen Betrag hoeher). Eingabe ist ein data.frame mit
 #' Brutto-Renditen je Zeile oder mit Kursniveaus; zurueck kommt derselbe
 #' data.frame mit verschobenen Spalten.
 #'
@@ -39,8 +40,9 @@
 #'   \code{"prices"} (Kursniveaus; die Verschiebung wird dann als
 #'   Trend ueber die Zeilen aufmultipliziert).
 #' @param ppy Renditen (Zeilen) je Jahr. \code{NULL} (Standard): bei einem
-#'   data.frame mit \code{date} Anzahl der Renditen geteilt durch die Spanne
-#'   von \code{date} in Jahren (Tage / 365.25), sonst 252.
+#'   data.frame mit \code{date} Anzahl der Zeilen minus 1 geteilt durch die
+#'   Spanne von \code{date} in Jahren (Tage / 365.25; Zeilen mit fehlenden
+#'   Werten zaehlen mit), sonst 252.
 #'   Angegeben eine Zahl > 0.
 #' @return \code{data} mit angepassten Spalten. Attribut \code{shift}:
 #'   benannter Vektor der angewendeten Verschiebung je Spalte in Prozent p. a.

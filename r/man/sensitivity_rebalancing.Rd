@@ -35,7 +35,7 @@ aus den drei Namen, Abstand ganze Zahl >= 1 bis zur Obergrenze von \code{rebalan
 
 \item{offsets}{Numerischer Vektor: Kalendertage vor dem Ende des Monats,
 Dreimonatsblocks bzw. Jahres, in dem der Termin liegt (0 = letzter Tag;
-\code{rebalance_plan(anchor = "end", days = offset + 1)}).
+\code{rebalance_plan(anchor = "end", days = offset + 1)}). Ganze Zahlen von 0 bis 30, da \code{days} nur 1 bis 31 annimmt (sonst Fehler).
 \code{NULL} (Standard) rebalanciert am Periodenanfang.
 Seit 1.6.4 ganze Zahlen >= 0.}
 

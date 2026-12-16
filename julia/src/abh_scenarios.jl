@@ -80,7 +80,8 @@ end
 Szenarien aus einer Copula mit empirischen Rändern.
 
 Passt eine t-Copula (oder Gauß-Copula) an die Periodenrenditen an: Korrelationsmatrix aus Kendalls Tau (ρ =
-sin(πτ/2)), Freiheitsgrade per Profil-Likelihood auf den Rängen, Ränder empirisch. Mit `stress` wird bedingt
+sin(πτ/2); liegt ihr kleinster Eigenwert unter 1e-6, werden Eigenwerte unter 1e-6 auf 1e-6 angehoben und die
+Matrix wieder auf Korrelationen normiert), Freiheitsgrade per Profil-Likelihood auf den Rängen, Ränder empirisch. Mit `stress` wird bedingt
 simuliert: Die genannten Anlagen werden in ein Quantilband gezwungen (z. B. Aktien in ihre schlechtesten 5 %
 der Wochen), die übrigen folgen der bedingten Copula-Verteilung - so zeigt sich, was die Abhängigkeitsstruktur
 für die anderen Anlagen in solchen Phasen erwarten lässt (einschließlich gemeinsamer Abstürze bei der
@@ -102,7 +103,8 @@ Experimentell: Die Copula-Familien `galambos`, `tawn1` und `tawn2` sind seit 1.7
 - `stress`: Optional benannte Liste von Quantilbändern je Anlage als Anteile `[von, bis]` mit 0 <= von < bis
   <= 1, z. B. `(aktien = [0, 0.05],)` (schlechteste 5 % der Perioden). Unbenannte Einträge, unbekannte Anlagen
   und ungültige Bänder sind ein Fehler. `nothing` (Standard) = unbedingte Simulation. Die Randverteilungen sind empirisch und enden am historischen Minimum bzw. Maximum: Stress-Szenarien
-  werden nie schlechter als die schlechteste beobachtete Periode, und ein Band unter 1/T häuft sich auf diesem Wert.
+  werden je Anlage nie schlechter als deren schlechteste beobachtete Periode (ein Portfolio kann darunter
+  liegen), und ein Band unter 1/T häuft sich auf diesem Wert.
   Reicht ein Band unter 1/T bzw. über 1 - 1/T (T = Anzahl Perioden), kommt seit 1.6.5 ein Hinweis.
 - `frequency`: Renditefrequenz bei Kursdaten: `"week"` (Standard, ISO-Woche), `"day"` oder `"month"`.
 - `seed`: Startwert der Ziehung. Mit Startwert (ganze Zahl, |seed| < 2^53) ist das Ergebnis reproduzierbar und
@@ -138,7 +140,8 @@ Paar-Copula) und `criterion`), `stress`,
 # Details
 Die Periodenrenditen werden wie bei `scenario_entropy_pooling()` gebildet (einfache Renditen in Prozent je
 Periode aus Kursdaten; eine fertige Tabelle ohne `date` wird unverändert verwendet). Die Ränder sind die
-empirischen Quantilfunktionen mit linearer Interpolation; simulierte Werte liegen daher nie außerhalb der
+empirischen Quantilfunktionen mit linearer Interpolation zwischen den Stützstellen (i - 0.5)/T für den i-kleinsten
+von T historischen Werten (außerhalb konstant); simulierte Werte liegen daher nie außerhalb der
 historischen Spannweite. Die Freiheitsgrade werden im Bereich 2.1 bis 100 gesucht; liegen sie an der Obergrenze 100,
 gibt die Funktion seit 1.6.6 einen Hinweis (die Daten sind dann von der Gauß-Copula kaum zu unterscheiden). Bei einer
 Anlage in

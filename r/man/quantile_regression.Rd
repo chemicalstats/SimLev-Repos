@@ -18,7 +18,9 @@ quantile_regression(
 
 \item{X}{Regressoren als numerischer Vektor, Matrix oder data.frame (ohne
 Konstante). \code{NULL} (Standard) = nur Konstante, d. h. das
-empirische \eqn{\tau}-Quantil von \code{y}. Zeilen mit nicht endlichen
+empirische \eqn{\tau}-Quantil von \code{y} als Minimierer der
+Check-Verlustfunktion (kann von \code{quantile()} mit dem Standard
+\code{type = 7} abweichen). Zeilen mit nicht endlichen
 Werten in \code{y} oder \code{X} werden entfernt. Erwartet werden
 \code{length(y)} Zeilen, nur numerische Spalten (Faktoren vorher in
 Indikatorspalten umwandeln) und linear unabhaengige Regressoren

@@ -45,9 +45,9 @@ die Zusammenfassung für 1, 3, 5, 10, 15, 20, 25 und 30 Jahre in Prozent; `plot(
 Grundlage sind die Werte am letzten verfügbaren Tag jedes Kalenderjahrs. Beginnt die Reihe am 1. Januar, ist
 der erste Wert der Startwert des ersten Jahres; sonst beginnt die Tabelle mit dem ersten vollen Jahr (bei
 Handelstagsdaten ohne Wert vom 01.01. also mit dem zweiten). Ein unvollständiges letztes Kalenderjahr entfällt
-(früher wurde es wie ein volles Jahr annualisiert); als vollständig gilt es, wenn das Datenende höchstens um
-die größte Zeilenlücke der Reihe (höchstens 7 Tage) vor dem 31.12. liegt, bei Handelstagen also z. B. der
-30.12. Die Daten werden nach Datum sortiert, doppelte Daten wie in `result_analysis()` behandelt.
+(früher wurde es wie ein volles Jahr annualisiert); als vollständig gilt es, wenn das Datenende um weniger
+als die größte Zeilenlücke der Reihe (höchstens 7 Tage) vor dem 31.12. liegt, bei Handelstagen also z. B. der
+30.12., bei täglichen Kalenderdaten nur der 31.12. Die Daten werden nach Datum sortiert, doppelte Daten wie in `result_analysis()` behandelt.
 Seit 1.6.5 zählt die Haltedauer in Kalenderjahren: fehlt ein Kalenderjahr in den Daten, bleiben die Zellen,
 die es als Start- oder Endjahr brauchen, leer (bis 1.6.4 zählten die Zeilen der Jahresend-Tabelle). Bei groben
 Daten (mittlerer Zeilenabstand über 7 Tage, z. B. Monatsdaten am Monatsersten) ist das Jahresende der letzte Wert

@@ -38,7 +38,11 @@ in 0.5.0 (Vorfassung vor den Korrekturen) je Zeile Zins / 100 / 365.25, bei Hand
 nur rund 69 \%
 des Zinses). Mit \code{inflation} wird auch der Zins
 deflationiert (real). \code{upi}, rollierende Sharpe und M² verwenden
-den daraus aufgezinsten Zins p. a.
+den daraus aufgezinsten Zins p. a. \code{upi} = (CAGR - dieser Zins) / Ulcer Index;
+\code{martin_ratio} in \code{\link[=simulation]{simulation()}} zieht dagegen das Mittel der Jahreszinsen der
+ausgewerteten Renditen ab (bei festem Zins derselbe Wert). \code{\link[=simulation]{simulation()}} zieht ausserdem je
+Rendite \eqn{(1 + Zins/100)^{1/P} - 1} ab, mit \eqn{P} = Zahl der ausgewerteten Renditen je
+Jahr, statt ueber den Kalenderabstand aufzuzinsen.
 Seit 1.7.0 gilt eine Tabelle bzw. ein benannter Vektor erst ab dem ersten Datum (kein Rueckwaertsfuellen,
 Hinweis); fuer eine Reihe, die vorher beginnt, sind die Kennzahlen mit Zins NA (bis 1.6.6 galt davor der
 erste Wert).}
@@ -72,13 +76,19 @@ als Anteile (0.07 = 7 \%),
 Drawdowns positiv; \code{years} in
 Jahren, \code{longest_drawdown_days} in Kalendertagen;
 \code{taxes} in Waehrungseinheiten und \code{trades_per_year} nur bei
-\code{SimLevResult}, sonst NA (ebenso \code{mwrr}).}
+\code{SimLevResult}, sonst NA (ebenso \code{mwrr}).
+\code{required_to_recover} = \eqn{1/(1 - d) - 1} mit dem Drawdown \eqn{d} am
+Datenende (0 ohne Drawdown).}
 \item{benchmark_metrics}{Matrix Kennzahl x Reihe (ohne Benchmark):
 \code{alpha}, \code{beta}, \code{correlation}, \code{r_squared},
 \code{correlation_up}, \code{correlation_down}, \code{up_capture},
 \code{down_capture}, \code{capture_spread}, \code{active_return},
 \code{tracking_error}, \code{information_ratio}, \code{m2},
 \code{treynor}; \code{NULL} ohne Benchmark.
+\code{correlation_up} und \code{correlation_down}: Korrelation auf den Renditen mit
+Benchmarkrendite > 0 bzw. < 0, nur bei mindestens 3 solchen Renditen (sonst NA).
+\code{m2} = annualisierte Sharpe Ratio der Ueberschussrenditen mal annualisierte
+Volatilitaet des Benchmarks plus Zins p. a.
 Seit 1.6.4 rechnet die Funktion auch mit einem Benchmark ohne Schwankung (Ueberschussrendite konstant):
 \code{alpha} und \code{beta} sind dann NaN, \code{treynor} NA (bis 1.6.3 Abbruch in R und Python).}
 \item{benchmark}{Name der Benchmark-Reihe oder \code{NULL}.}
@@ -86,7 +96,8 @@ Seit 1.6.4 rechnet die Funktion auch mit einem Benchmark ohne Schwankung (Uebers
 = alle Jahre aller Reihen, NA, wo eine Reihe kein Jahr hat.}
 \item{monthly}{Liste je Reihe: Matrix Jahr x Monat (\code{Jan} bis
 \code{Dec}) plus Spalte \code{Year} (Anteile).}
-\item{seasonality}{Matrix Monat x Reihe: mittlere Monatsrendite.}
+\item{seasonality}{Matrix Monat x Reihe: mittlere Monatsrendite
+(arithmetisches Mittel ueber die Jahre ohne fehlende Werte).}
 \item{drawdowns}{Liste je Reihe: data.frame mit \code{start},
 \code{trough}, \code{end} (NA, solange nicht erholt), \code{depth}
 (negativer Anteil), \code{days_to_trough}, \code{days_to_recover},
@@ -166,7 +177,8 @@ Factor mit, wie in \code{\link[=simulation]{simulation()}} (seit 1.6.5):
 Bezug ist der Startbetrag brutto (\code{invested[1]}) bzw. der Indexstand
 100 vor den Kosten, nicht der Depotwert am Starttag (\code{start_value}
 der Kennzahlen). Ohne Einzahlungen ist \code{mwrr} dann gleich
-\code{simulation()$cagr}, die CAGR gleich \code{ttwror}.
+\code{simulation()$cagr} (nur ohne \code{inflation}; \code{simulation()} rechnet
+nominal), die CAGR gleich \code{ttwror}.
 
 Gegen einen Benchmark: Alpha (annualisiert, CAPM auf Ueberschussrenditen),
 Beta, Korrelation gesamt sowie in Auf- und Abwaertsphasen, R²,

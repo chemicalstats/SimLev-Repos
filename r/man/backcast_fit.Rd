@@ -106,12 +106,13 @@ spread = 0 (Prozent p. a.), beta = 1. Die Werte dienen auch als
 Startwerte der Optimierung.}
 
 \item{objective}{\code{"level"} (Standard; kumulierte Pfadabweichung der
-Log-Niveaus, wie im Skript '02 Funds Data'; bestimmt die Tracking
-Difference), \code{"return"} (Log-Renditeabweichungen ueber
+Log-Niveaus, wie im Skript '02 Funds Data'; bewertet den Niveauabstand
+ueber den ganzen Pfad, nicht die Tracking Difference einzelner
+Zeitraeume), \code{"return"} (Log-Renditeabweichungen ueber
 \code{horizon} Beobachtungen; Tracking Error) oder \code{"hybrid"}
 (gewichtete Kombination beider RMS-Fehler).
-Hinweis: Renditen und \code{horizon} zaehlen Zeilen der Daten, bei Kalendertagsdaten also
-Kalendertage (Wochenenden mit Rendite 0); Handelstagsdaten bevorzugen.}
+Hinweis: \code{horizon} zaehlt Beobachtungen, also Handelszeilen mit Produkt- und Indexkurs
+(siehe \code{data}); Kalendertage ohne Handel zaehlen nicht.}
 
 \item{loss}{Fehlermass fuer "level" und "return": "rmse" (Standard),
 "mse", "mae", "median" (Median der Betraege) oder "max". Bei "hybrid"
@@ -127,8 +128,9 @@ Seit 1.6.4 kleiner als die Zahl der Produktbeobachtungen im Fit-Fenster.}
 Seit 1.7.0 zaehlen beide mittleren Quadrate in Einheiten der Wirkung von drag: der Niveaufehler geteilt
 durch das Mittel von ((t_j - t_1) / 36500)^2, der Renditefehler durch das Mittel von ((t_{j+h} - t_j) /
 36500)^2 ueber die Beobachtungstage t_j. Das Gewicht wirkt damit wie ein Anteil zwischen den beiden
-reinen Loesungen (bis 1.6.6 ueberwog der Niveaufehler, die Loesung lag fast bei "level"); loss_value hat
-bei "hybrid" die Einheit Prozent p. a.}
+reinen Loesungen (bis 1.6.6 ueberwog der Niveaufehler, die Loesung lag fast bei "level"); loss_value ist
+bei "hybrid" die Wurzel aus der gewichteten Summe der beiden so geteilten mittleren Quadrate und hat
+damit die Einheit Prozent p. a.}
 
 \item{lag}{Verzoegerung des Index gegenueber dem Produkt in Zeilen
 (ganzzahlig, Standard 0; bei k > 0 wird die Produktrendite in Zeile t mit
@@ -171,7 +173,8 @@ TER * T / 365, Fondsbuchhaltung) oder \code{"geometric"}
 \item{index_fill}{Fuellmethode fuer Indexluecken: "locf" (Standard),
 "linear" oder "stine" (Stineman-Interpolation nach Stineman 1980, skaliert
 wie stinepack; eigene Umsetzung in der C-Bibliothek von SimLev).
-Fuehrende Luecken bleiben \code{NA}.}
+Interpoliert wird ueber die Positionen der Handelszeilen, nicht ueber
+Kalendertage. Fuehrende Luecken bleiben \code{NA}.}
 
 \item{validate}{Logisch (Standard \code{TRUE}): Out-of-Sample-Pruefung
 (Fit auf der juengeren Haelfte der Produktbeobachtungen, Test auf der
@@ -187,7 +190,10 @@ Wert der Zielfunktion und verwendeter Lag (Zeilen).}
 \item{diagnostics, diagnostics_unfitted}{Kennzahlen Simulation vs.
 Produkt mit bzw. ohne gefittete Parameter: \code{n_obs},
 \code{years}, \code{start}, \code{end}, \code{tracking_error}
-(Prozent p. a.), \code{tracking_difference} (Prozentpunkte p. a.),
+(Prozent p. a.: Standardabweichung der Differenz der einfachen Renditen
+von Simulation und Produkt zwischen aufeinanderfolgenden Beobachtungen mal
+\eqn{\sqrt{ppy}}, \eqn{ppy} = (\code{n_obs} - 1) / \code{years}, bei
+\code{years} = 0 gleich 252), \code{tracking_difference} (Prozentpunkte p. a.),
 \code{cagr_sim}, \code{cagr_product}, \code{final_deviation},
 \code{max_abs_deviation} (jeweils Prozent), \code{rmse_level}
 (RMSE der Log-Niveaus x 100), \code{correlation}, \code{r_squared}

@@ -26,7 +26,7 @@ Datenzeile; seit 1.6.4 ist 0 Zeilen ein Fehler), eine Spalte als Zinsangabe nume
 \value{
 Numerischer Indexvektor (Niveau, Laenge \code{nrow(data)}).
 Seit 1.6.5 muss \code{date} ohne NA sein (sonst Fehler); seit 1.7.0 werden nicht aufsteigend sortierte Zeilen mit
-Hinweis sortiert (1.6.5 und 1.6.6: Fehler); eine Stufentabelle als \code{rate}, die erst nach dem ersten Datentag beginnt, ergibt eine Warnung (davor gilt ihr erster Wert).
+Hinweis sortiert (1.6.5 und 1.6.6: Fehler); eine Stufentabelle als \code{rate}, die erst nach dem ersten Datentag beginnt, ergibt einen Hinweis; davor ist der Index NA, er beginnt an der ersten Zeile mit Wert.
 }
 \description{
 Bildet einen Geldmarkt- bzw. Tagesgeld-Index (Niveau) aus einem Zinssatz,

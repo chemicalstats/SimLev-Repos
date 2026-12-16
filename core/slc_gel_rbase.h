@@ -33,7 +33,7 @@ double sl_r_pow1_libm(double x, double y) SL_NOTHROW;
 int    sl_r_pow_rec(sl_ctx *cx, int64_t nx, const double *x, int64_t ny, const double *y, int64_t cap_out, double *out,
                     int64_t *nwarn) SL_NOTHROW;
 /* R's log für ein Double (arithmetic.c R_log über math1): x > 0 log(x), 0 -> -Inf, fehlendes x bleibt x, sonst
- * fehlend. Seit 1.6.3 eine Fassung für sl_r_math1, hmm_em (slk_por_research.h) und die Entnahme
+ * fehlend. Seit 1.6.3 eine Fassung für sl_r_math1, hmm_em (slk_reg_research.h) und die Entnahme
  * (slk_ent_withdrawal.h). */
 static inline double sl_r_log1(double x)
 {

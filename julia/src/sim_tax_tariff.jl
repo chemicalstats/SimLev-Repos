@@ -86,7 +86,8 @@ angezeigt). Spalten `art, ab, bezug, teiler, a, b, c`:
 
 - art = "zone": Tarifzone: gilt für x ≥ `ab` (x = zu versteuerndes Einkommen, auf volle Euro abgerundet);
   Steuer (a u + b) u + c mit u = (x - bezug) / teiler, danach auf volle Euro abgerundet. Lineare Zonen: `a =
-  0, bezug = 0, teiler = 1`, `b` = Satz als Anteil, `c` = Abzugsbetrag.
+  0, bezug = 0, teiler = 1`, `b` = Satz als Anteil, `c` = Abzugsbetrag mit negativem Vorzeichen
+  (`c` wird addiert).
 - art = "soli": genau eine Zeile: `ab` = Freigrenze in EUR Einkommensteuer, `a` = Zuschlagsatz in Prozent, `b`
   = Milderungssatz in Prozent.
 

@@ -42,7 +42,7 @@ Seit 1.6.5 hoechstens 1e6 Rasterpunkte (\eqn{\lfloor (upper - lower)/step \rfloo
 \item{integer}{Logisch (Standard \code{FALSE}): Raster- und Zufallswerte
 auf ganze Zahlen runden; doppelte Rasterwerte entfallen. Bei Zufallssuche
 und LHS kommt seit 1.7.0 jede ganze Zahl von \code{round(lower)} bis
-\code{round(upper)} gleich oft vor (mit \code{log = TRUE} log-gleichverteilt
+\code{round(upper)} mit gleicher Wahrscheinlichkeit vor (mit \code{log = TRUE} log-gleichverteilt
 ueber die vollen Zellen \eqn{[v - 0.5, v + 0.5]}); bis 1.6.6 kamen die
 Randwerte nur halb so oft vor, und ein LHS mit n Punkten ueber n Werte traf
 nicht jeden Wert.

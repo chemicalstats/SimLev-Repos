@@ -23,8 +23,7 @@ bootstrap(
 \item{data}{data.frame oder Matrix mit den in \code{config} genannten
 Spalten (Index-Spalten als Brutto-Renditen je Zeile oder, bei
 \code{input = "prices"}, als Kursniveaus; Zusatzreihen beliebig). Jede
-Zeile ist ein Simulationsschritt ("Tag"); eine Datumsspalte wird nicht
-ausgewertet.
+Zeile ist ein Simulationsschritt ("Tag"); eine Datumsspalte \code{date} wird nicht benoetigt; ist sie vorhanden, liefert sie den Handelstagskalender der Pfade (ohne \code{dates}) und die Kalendertage je Zeile der Hebelprodukte (ohne \code{days}); \code{vol_unit = "days"} setzt sie voraus.
 Seit 1.6.4 keine Faktorspalten (Kategorien).
 Seit 1.6.4 muessen die Spalten aus config Zahlen enthalten (Text, auch Zahlen als Text, ist ein
 Fehler).}
@@ -42,10 +41,17 @@ unruhige Phasen gehen verloren. Keine Parameter. Bis 1.6.6 der Standard von
 \item{"circular"}{Circular Block Bootstrap (Politis & Romano 1992) (\code{block_length})}
 \item{"stationary"}{Stationaerer Bootstrap (Politis & Romano 1994), geometrisch verteilte Bloecke (\code{L})}
 \item{"wild"}{Wild Bootstrap mit gemeinsamem Gewicht je Zeile fuer alle Reihen (\code{wild_type}); erhaelt die Chronologie}
-\item{"regime"}{Volatilitaetsregime-Markov-Bootstrap: Regime aus Quantilen der rollierenden Volatilitaet des Referenzindex (\code{n_regimes}, \code{vol_window})}
+\item{"regime"}{Volatilitaetsregime-Markov-Bootstrap: Regime aus Quantilen der rollierenden Volatilitaet des Referenzindex (\code{n_regimes}, \code{vol_window});
+die obere Grenze des obersten Regimes ist um 1e-10 erhoeht, damit die groesste Volatilitaet dazugehoert. Die rollierende Volatilitaet der ersten Zeile ist 0 (ein Wert, also die kleinste Volatilitaet); die ersten \code{vol_window} - 1 Zeilen (bei \code{vol_unit = "days"} die Zeilen, deren Fenster vor dem ersten Datum beginnt) rechnen mit einem kuerzeren Fenster ab der ersten Zeile. Die
+Uebergangsmatrix zaehlt die Regimewechsel mit Laplace-Glaettung 0,1 je Feld. Jeder Pfad beginnt in einem Regime
+aus der stationaeren Verteilung der Uebergangsmatrix (Regime ohne Zeilen ausgenommen) und zieht je Tag
+gleichverteilt eine Zeile des aktuellen Regimes.}
 \item{"evt"}{GPD-Tails des Referenzindex plus empirischer Bulk (\code{tail_prob},
-\code{both_tails}). Rand nach McNeil und Frey (2000) in Stufen: GPD-ML ab 30, Momente ab 20,
-empirisch ab 5 Werten jenseits der Schwelle. Mit weniger als 5 Werten (z. B. 60 Monatsrenditen bei
+\code{both_tails}). Rand nach McNeil und Frey (2000), in Stufen nach eigener Festlegung: GPD-ML ab 30, Momente ab 20,
+empirisch ab 5 Werten jenseits der Schwelle.
+Auch die Stufe "empirisch" zieht aus einer GPD (Skala = Standardabweichung der Ueberschreitungen, fester Formparameter 0,1), nicht aus den beobachteten Ueberschreitungen; bei den Stufen Momente und empirisch ist die Skala mindestens 1e-3 (absolut, in Renditeeinheiten). Die GPD-ML laeuft mit projiziertem BFGS in (log sigma, xi) mit xi im Kasten [-0,999; 10] vom
+ersten Startwert mit endlicher Likelihood in der Reihenfolge PWM (Hosking, Wallis 1987), Momente, (sd, 0,1);
+endet sie an einer Kastengrenze, gilt die Momente-Stufe. Mit weniger als 5 Werten (z. B. 60 Monatsrenditen bei
 \code{tail_prob = 0.05}) oder lauter gleichen Werten bricht SimLev seit 1.7.0 mit einem Rat ab
 (groesseres \code{tail_prob} oder \code{method = "raw"}; bis 1.6.6 sehr breite Ersatzwerte bzw. eine
 Grenzloesung mit Warnung). Uebrige Indizes nach \code{cross} in
@@ -55,8 +61,7 @@ mehreren Indizes ist der Randtag seit 1.7.0 der Tag, dessen Ueberschreitung der 
 naechsten liegt (bis 1.6.6 ein zufaelliger Tag des Rands)}
 \item{"tails"}{Empirische Tail-Schichtung des Referenzindex (\code{tail_prob}): zieht mit
 Wahrscheinlichkeit \code{tail_prob} eine Zeile aus dem linken Rand, ebenso aus dem rechten Rand,
-sonst aus der Mitte, also mit denselben Anteilen wie die Daten. In der Verteilung ist das dasselbe
-wie "raw"; \code{tail_prob} aendert daran nichts (keine Uebergewichtung der Raender).}
+sonst aus der Mitte, je gleich verteilt ueber die Zeilen des Teils (ein leerer Rand faellt in die Mitte). Linker Rand sind die Zeilen unter dem \code{tail_prob}-Quantil (Typ 7), rechter Rand die ueber dem (1 - \code{tail_prob})-Quantil, Mitte die uebrigen. Bei zwei nicht leeren Raendern hat eine Randzeile also die Wahrscheinlichkeit \code{tail_prob} / (Zeilen des Rands), eine Zeile der Mitte (1 - 2 \code{tail_prob}) / (Zeilen der Mitte); dieselbe Verteilung wie "raw" ergibt sich nur, wenn jeder Rand genau den Anteil \code{tail_prob} der Zeilen hat.}
 \item{"reset"}{Chronologie mit zufaellig gespiegelten Segmenten (\code{p_break}); erhaelt die
 Chronologie. Gespiegelt wird je Spalte um das Spaltenmittel mu: aus der Bruttorendite v wird 2 mu -
 v (seit 1.7.0; bis 1.6.6 um 1, 2 - v, Pfade ohne Drift). Seit 1.7.1 beginnt an Tag 1 und mit
@@ -82,8 +87,10 @@ Eine Bruttorendite ab 2
 \item{"garch", "gjr_garch"}{(GJR-)GARCH(1,1) mit Filtered Historical Simulation (keine Parameter; Kopplung
 ueber \code{cross} in \code{\link[=bootstrap_config]{bootstrap_config()}}). Geschaetzt per Maximum Likelihood
 unter Normalverteilung mit der C-Bibliothek von SimLev (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch
-\eqn{\gamma < 0}; bis Version 1.0.0 \eqn{\gamma \ge 0}; BFGS von sieben Rasterpunkten), notfalls mit
-Momentschaetzern; seit 1.6.6 zusaetzlich je ein Lauf von den besten Startpunkten der uebrigen Startfamilien
+\eqn{\gamma < 0}; bis Version 1.0.0 \eqn{\gamma \ge 0}; GJR: BFGS von sieben Rasterpunkten; GARCH: Trust-Region-Newton mit Schranken vom besten von 20 nur
+ausgewerteten Startpunkten; der Varianzfilter der Likelihood startet mit der Stichprobenvarianz s^2), notfalls
+mit festen Werten fuer die Dynamik und Momentschaetzern fuer omega und mu ( alpha = 0,08, beta = 0,88, bei GJR gamma = 0,04, omega = s^2 (1 - alpha -
+beta - gamma/2), mu = Stichprobenmittel); seit 1.6.6 zusaetzlich je ein Lauf von den besten Startpunkten der uebrigen Startfamilien
 (sGARCH) bzw. von zwei ARCH-artigen Startpunkten (GJR), der nur zaehlt, wenn er die Likelihood um mehr als
 1e-10 relativ verbessert: gewoehnliche Daten wie bisher, bei einem extremen Ausreisser das bessere innere
 Optimum statt der Randloesung ohne Dynamik; die Meldungen nennen den Weg "ml" bzw. "momente" (bis 0.10.0
@@ -128,9 +135,10 @@ Pfade ist der ML-Schaetzwert mu (\code{garch_drift = "model"}, Standard) oder da
 (\code{garch_drift = "sample"}); beide liegen meist innerhalb der Schaetzunsicherheit, ueber lange
 Pfade aber deutlich auseinander (in einer Probe 4,2 \%
 statt 8,3 \%
-geometrische Rendite p. a.). Gezogen werden die standardisierten Residuen, zentriert und auf Streuung 1 gebracht (Standard) oder seit 1.7.1 roh (\code{garch_resid}).}
+geometrische Rendite p. a.). Bei \code{garch_drift = "sample"} wird nur die Drift ersetzt; Residuen, kappa,
+Persistenz und Startvarianz bleiben die der Schaetzung mit dem ML-Schaetzwert mu. Mit \code{garch_resid = "raw"} kommt zur ersetzten Drift etwa mean(z) mal die mittlere Volatilitaet hinzu (siehe \code{garch_resid}). Gezogen werden die standardisierten Residuen, zentriert und auf Streuung 1 gebracht (Standard) oder seit 1.7.1 roh (\code{garch_resid}).}
 \item{"ms_garch", "ms_ar_garch_m", "tvtp_ms_garch"}{Markov-Switching-GARCH-Familie: eigene ML-Schaetzung des
-MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung, Varianzmodell "sGARCH" oder
+MS-GARCH-Modells nach Haas, Mittnik und Paolella (2004), Normalverteilung mit Mittelwert 0 auf den Nettorenditen (Bruttorendite - 1, ohne Abzug des Stichprobenmittels), Varianzmodell "sGARCH" oder
 "gjrGARCH" je Regime (GJR mit \eqn{\alpha + \gamma \ge 0}, also auch \eqn{\gamma < 0}; BFGS mit analytischem
 Gradienten von 12 bzw. bei "gjrGARCH" 20 Startpunkten; seit 1.6.6 mit Untergrenze 0,5 der
 Bleibewahrscheinlichkeit: Hat die beste Loesung ein Regime mit P(bleiben) < 0,5 (ein Sprungzustand, der im
@@ -145,15 +153,15 @@ und die Uebergangsmatrix P), dann je Regime das Mittel mu_s (bei "ms_garch" seit
 Regimewahrscheinlichkeiten der Schaetzung gewichtet (Kim 1994) und alle um dieselbe Groesse verschoben, so
 dass Summe pi_s mu_s mit der stationaeren Verteilung pi von P das Stichprobenmittel ist, also auch das
 erwartete Mittel der Pfade; bis 1.7.0 und bei den beiden anderen Verfahren das Mittel der Tage des
-Viterbi-Pfads, dann weicht das Pfadmittel um (pi_2 - Anteil_2) (mu_2 - mu_1) vom Stichprobenmittel ab, wenn
+Viterbi-Pfads, dann weicht das Pfadmittel bei zwei Regimen, phi = lambda = 0 und fester Uebergangsmatrix P um (pi_2 - Anteil_2) (mu_2 - mu_1) vom Stichprobenmittel ab, wenn
 der Anteil des Regimes auf dem Viterbi-Pfad von pi abweicht), bei
 "ms_ar_garch_m" und "tvtp_ms_garch" die AR- und GARCH-in-Mean-Terme phi_s in [-0.5, 0.5] und
 lambda_s in [-5, 5] (kleinste Quadrate) und bei "tvtp_ms_garch" die zeitvariablen Uebergaenge (Logit
 je Uebergang auf die vorhergesagte Varianz relativ zur Langfrist-Varianz des Regimes minus 1, delta
-in [-3, 3]). Simuliert wird seit 1.7.0 das geschaetzte Modell: alle K Varianzpfade laufen parallel,
+in [-3, 3]). Regressor der zeitvariablen Uebergaenge ist bei der Schaetzung die vorhergesagte Varianz der Mischung (Summe der Varianzpfade, gewichtet mit den vorhergesagten Regimewahrscheinlichkeiten) geteilt durch die Langfrist-Varianz des Viterbi-Regimes des Tages, im Pfad die Varianz des aktuellen Regimes geteilt durch dessen Langfrist-Varianz, jeweils minus 1, im Pfad auf [-0.99, 10] begrenzt; delta wird nur fuer Regime mit mindestens 50 Viterbi-Tagen (ohne den letzten Tag) und nur fuer Uebergaenge mit mindestens 5 Wechseln auf dem Viterbi-Pfad geschaetzt, sonst ist es 0. Simuliert wird seit 1.7.0 das geschaetzte Modell: alle K Varianzpfade laufen parallel,
 h_k,t = omega_k + (alpha_k + gamma_k 1(eps_t-1 < 0)) eps_t-1^2 + beta_k h_k,t-1 fuer jedes Regime k
 mit demselben Schock; im aktuellen Regime s = s_t ist eps_t = sqrt(h_s,t) z_t mit z_t aus den
-standardisierten Residuen des Regimes und die Rendite r_t = mu_s + phi_s r_t-1 + lambda_s
+standardisierten Residuen des Regimes (Rendite minus bedingtes Mittel des Viterbi-Regimes, geteilt durch die Wurzel der vorhergesagten Varianz der Mischung, also aller Varianzpfade gewichtet mit den vorhergesagten Regimewahrscheinlichkeiten; je Regime mit mindestens 10 Viterbi-Tagen danach zentriert und auf Streuung 1 gebracht) und die Rendite r_t = mu_s + phi_s r_t-1 + lambda_s
 sqrt(h_s,t) + eps_t (phi = lambda = 0 bei "ms_garch"). Die Pfade starten seit 1.7.1 aus den Daten:
 Start-Regime j aus der stationaeren Verteilung pi von P, h_k = Summe_t xs_t,j h_k,t / Summe_t xs_t,j, das
 Mittel des gefilterten Varianzpfads k der Schaetzung (Filterstart Stichprobenvarianz wie in der Likelihood),
@@ -175,7 +183,11 @@ Studie bei schwach getrennten Regimen in 75 bis 90 \% der Schaetzungen, bei klar
 | s] (Normierung der zeitvariablen Uebergaenge) folgt aus pi: mit q_jk = E[h_k 1(s = j)] und a_k = alpha_k +
 gamma_k / 2 gilt q_.k = (I - beta_k P')^-1 (omega_k pi + a_k P' d) mit d_j = q_jj, ein lineares
 Gleichungssystem in d; E[eps^2] = Summe d_j. Ohne stationaere Loesung gilt je Regime die
-Stichprobenvarianz. Bis 1.6.6 lief ein einziger Varianzpfad mit Glaettung 0,5/0,5 beim Regimewechsel
+Stichprobenvarianz. Mindestzahlen: Das Regimemittel braucht bei "ms_garch" eine Summe der geglaetteten
+Wahrscheinlichkeiten von mindestens 10, bei den anderen beiden 10 Tage des Viterbi-Pfads, andernfalls gilt das Stichprobenmittel;
+AR- und GARCH-in-Mean-Terme werden nur fuer Regime mit mindestens 30 Viterbi-Tagen geschaetzt (sonst 0); ein
+Regime mit weniger als 10 Viterbi-Tagen zieht seine Residuen aus allen Tagen, und seine Stichprobenvarianz
+(ohne stationaere Loesung) ist die aller Tage. Bis 1.6.6 lief ein einziger Varianzpfad mit Glaettung 0,5/0,5 beim Regimewechsel
 und der Ein-Regime-Langfristvarianz omega / (1 - alpha - beta - gamma/2) (Pfade in Proben bis 271 \%
 zu unruhig).}
 }
@@ -225,7 +237,7 @@ gekoppelten Reihen).}
 \item{garch_resid}{Seit 1.7.1, nur "garch" und "gjr_garch": gezogene Residuen, \code{"normalized"} (Standard, wie bis
 1.7.0: die standardisierten Residuen z = (r - mu) / sigma, zentriert und auf Streuung 1 gebracht) oder \code{"raw"}
 (z ohne diesen Schritt, wie im Python-Paket arch; ebenso fuer die gekoppelten Reihen; bei "gjr_garch" rechnet kappa mit
-diesen Residuen). Mit "normalized" ist die erwartete Drift der Pfade der Wert aus \code{garch_drift}; mit "raw" kommt
+diesen Residuen). Persistenz, Startvarianz und Warnung rechnen auch mit "raw" mit alpha + beta + kappa gamma (bei "garch" alpha + beta), nehmen also mean(z^2) = 1 an; die bedingte Varianz der Pfade folgt dann im Mittel dem Faktor alpha mean(z^2) + beta + kappa gamma je Schritt. Mit "normalized" ist die erwartete Drift der Pfade der Wert aus \code{garch_drift}; mit "raw" kommt
 etwa mean(z) mal die mittlere Volatilitaet hinzu (in acht simulierten Reihen mit 1000 bzw. 2500 Tagen und
 \code{garch_drift = "model"} -0,7 bis +2,7 Prozentpunkte p. a.; das Pfadmittel lag dann in allen acht naeher am
 Stichprobenmittel der Renditen).}
@@ -249,7 +261,7 @@ Hinweis: Fenster und Bloecke zaehlen Zeilen der Basisrenditen auf dem Kalender d
 
 \item{ess}{Logisch (Standard \code{FALSE}): ESS-gewichtete Gittersuche
 ueber Hyperparameter (wie im Original). Das Budget \code{n} wird invers
-zur effektiven Stichprobengroesse (ESS) je Kombination verteilt; die
+zur effektiven Stichprobengroesse (ESS) je Kombination verteilt (ESS bei n Renditen der Historie: n / \code{L} bei "stationary", n / \code{block_length} bei "block" und "circular", n / (\code{n_regimes} d) bei "regime" mit d = Mittel von 1 / max(1 - P_kk, 1e-6) ueber die Diagonale der geschaetzten Uebergangsmatrix, n (1 - 2 \code{tail_prob}) bei "evt" (unabhaengig von \code{both_tails}) und "tails", n / (2 K) mit K Regimen bei der MS-GARCH-Familie, sonst n; mindestens 1); die
 Pfade erhalten Gewichte (Mittel 1), mit denen \code{\link[=bootstrap_probability]{bootstrap_probability()}}
 und \code{summary()} rechnen. Fuer "raw", "garch" und "gjr_garch" gibt es
 kein Standardgitter (dann normaler Bootstrap). Die Gewichte gleichen die ESS aus, nicht den Anteil
@@ -282,7 +294,7 @@ Seit 1.6.4 hoechstens 36600 (100 Jahre in Tagen).}
 
 \item{max_tries}{Versuche je Pfad (Standard 10), falls ein Pfad ungueltig
 ist (Indexrendite <= 0 oder nicht endlich). Ein Totalverlust eines
-Hebelprodukts macht den Pfad nicht ungueltig.
+Hebelprodukts macht den Pfad nicht ungueltig, eine nicht endliche Hebelrendite schon.
 Seit 1.6.4 eine ganze Zahl >= 1.}
 
 \item{seed}{Ganzzahliger Startwert (\eqn{|seed| < 2^{53}}); \code{NULL} (Standard) = genau
@@ -293,7 +305,7 @@ dass Pfad i unabhaengig von \code{cores} (und bei \code{\link[=bootstrap_study]{
 \code{chunk_size}) ist und \code{\link[=bootstrap]{bootstrap()}} und \code{\link[=bootstrap_study]{bootstrap_study()}} mit gleichem Seed (und
 gleichen Daten, Verfahren, \code{params}, \code{ess} und \code{path_length})
 dieselben Pfade erzeugen. Mit angegebenem Seed bleibt der Zufallszustand von SimLev
-unveraendert; mit \code{seed = NULL} liefern wiederholte Aufrufe verschiedene Pfade.
+unveraendert; mit \code{seed = NULL} liefern wiederholte Aufrufe, ausser bei gleichem gezogenem Startwert k (einer von 2^31 Werten), verschiedene Pfade.
 \code{set.seed()} wirkt nicht.}
 
 \item{cores}{Anzahl Prozesse (Fork auf Unix, PSOCK-Cluster auf Windows):

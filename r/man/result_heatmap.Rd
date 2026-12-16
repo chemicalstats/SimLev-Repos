@@ -61,8 +61,9 @@ ersten Jahres; sonst beginnt die Tabelle mit dem ersten vollen Jahr (bei
 Handelstagsdaten ohne Wert vom 01.01. also mit dem zweiten). Ein
 unvollstaendiges letztes Kalenderjahr entfaellt (frueher wurde es wie ein
 volles Jahr annualisiert); als vollstaendig gilt es, wenn das Datenende
-hoechstens um die groesste Zeilenluecke der Reihe (hoechstens 7 Tage)
-vor dem 31.12. liegt, bei Handelstagen also z. B. der 30.12.
+um weniger als die groesste Zeilenluecke der Reihe (hoechstens 7 Tage)
+vor dem 31.12. liegt, bei Handelstagen also z. B. der 30.12., bei
+taeglichen Kalenderdaten nur der 31.12.
 Die Daten werden nach Datum sortiert, doppelte Daten wie in
 \code{\link[=result_analysis]{result_analysis()}} behandelt.
 Seit 1.6.5 zaehlt die Haltedauer in Kalenderjahren: fehlt ein Kalenderjahr in den Daten, bleiben die Zellen,

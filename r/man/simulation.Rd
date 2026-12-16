@@ -134,8 +134,11 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
     Faktorspalten sind ein Fehler). Seit 1.6.5 sind fehlende Werte (\code{NA}) in der
     Spalte und Zinsen von -100 oder weniger (als Zahl oder in der Spalte) ein Fehler.
     \code{NULL} und \code{0} sind
-    äquivalent. Jede Tagesrate wird in ihr Tagesäquivalent umgerechnet und
-    von der jeweiligen Tagesrendite abgezogen; Sharpe und Sortino werden auf
+    äquivalent. Von jeder ausgewerteten Rendite wird \eqn{(1 + rf/100)^{1/P} - 1}
+    abgezogen (\eqn{rf} = Zins am Tag der Rendite, \eqn{P} = Zahl der ausgewerteten
+    Renditen je Jahr: Renditen geteilt durch die Spanne vom ersten bis zum letzten Tag
+    in Jahren zu 365,25 Tagen; \code{\link{result_analysis}} rechnet den Zins dagegen
+    über den Kalenderabstand zur vorigen Zeile auf); Sharpe und Sortino werden auf
     den Überschussrenditen berechnet. LOCF-aufgefüllte Tage werden konsistent
     ausgeschlossen. Standard: \code{0}.
     Zahlen über 0 und unter 0,05 (vermutlich Anteil, z. B. \code{0.02} für
@@ -176,7 +179,9 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
     dieses Tages abgerechnet, mit Verlusttopf und Sparer-Pauschbetrag wie
     Verkaufsgewinne; jede Anlage zahlt die Steuer auf die Zinsen ihres Geldes (aus
     Geld, sonst wie eine Steuerzahlung). Negative Zinsen mindern den Kapitalertrag
-    nicht.
+    nicht. Der Faktor gilt für jeden Geldbestand, auch einen negativen (eine nicht
+    bezahlte Steuer, siehe \code{fractions}): Bei positivem Zins wächst dessen Betrag;
+    als Kapitalertrag zählen nur Zinsen auf ein Guthaben.
     Standard 0: kein Zins wie bis 1.6.6. Größer als -100.
   }
 }
@@ -307,7 +312,10 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
         \item{\code{martin_ratio}}{Ulcer Performance Index nach Martin:
           (CAGR - risikoloser Zins) / Ulcer Index, mit Einzahlungen (TTWROR -
           risikoloser Zins) / Ulcer Index; risikoloser Zins = mittlere jährliche Rate
-          wie \code{risk_free} (als Anteil). Seit 1.6.5 mit Abzug des Zinses (bis
+          wie \code{risk_free} (als Anteil). Abgezogen wird das Mittel der Jahreszinsen
+          der ausgewerteten Renditen; \code{upi} in \code{\link{result_analysis}} zieht
+          dagegen den über den Kalenderabstand aufgezinsten Zins p. a. ab (bei festem
+          Zins derselbe Wert). Seit 1.6.5 mit Abzug des Zinses (bis
           1.6.4 ohne).}
         \item{\code{max_drawdown}}{Maximaler Drawdown (positiver Anteil).}
         \item{\code{average_drawdown}}{Mittlere Tiefe an Tagen unter dem Höchststand
@@ -338,7 +346,8 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
       \code{sparer_pauschbetrag_annual} (jährlicher Pauschbetrag),
       \code{sparer_pauschbetrag_used} (insgesamt genutzt),
       \code{sparer_pauschbetrag_tax_saved} (genutzter Pauschbetrag mal
-      effektivem Steuersatz), \code{open_tax_debt} (am Ende offene, nicht
+      effektivem Steuersatz; mit Günstigerprüfung kann die Ersparnis nach Tarif davon
+      abweichen), \code{open_tax_debt} (am Ende offene, nicht
       gedeckte Steuerschuld: Summe der negativen Geldbestände am letzten Tag,
       wenn eine Steuerzahlung nicht gedeckt werden konnte; sonst 0).
       Nur mit \code{tax = tax_profile()}: \code{next_year}, der Steuerzustand
@@ -451,9 +460,9 @@ Seit 1.6.4 darf date kein Faktor sein (vorher still in Text umgewandelt).}
       Lots in FIFO-Reihenfolge: \code{date} Kaufdatum, \code{units}
       verbleibende Stück, \code{price} Anschaffungskurs je Stück wie in der
       FIFO-Gewinnrechnung, d. h. Briefkurs einschließlich anteiliger
-      Ordergebühr, nach Splits umgerechnet, \code{vp} bereits versteuerte,
+      Ordergebühr, nach Splits umgerechnet, \code{vp} angesetzte,
       bei Verkauf nach § 19 InvStG anzurechnende Vorabpauschale dieser Stück in
-      EUR), \code{regime} (\code{"investment_fund"}, \code{"capital_gains"}
+      EUR, auch soweit sie wegen des Sparer-Pauschbetrags keine Steuer ausgelöst hat), \code{regime} (\code{"investment_fund"}, \code{"capital_gains"}
       oder \code{"private_sale"}), \code{partial_exemption} (Teilfreistellung in
       Prozent), \code{cash} (Geldbestand des Assets am Ende in EUR),
       \code{spread} (voller Bid-Ask-Spread in Prozent wie in
@@ -559,7 +568,10 @@ summary(result_tax)
   Vorjahresschluss und zählt nicht), \eqn{P_{Ende}}{P_Ende} = letzter Kurs des
   Jahres und \eqn{f = 1} bei Erwerb vor dem Jahr, sonst
   \eqn{(13 - Erwerbsmonat)/12} (§ 18 Abs. 1-2 InvStG; Ausschüttungen gibt
-  es im Modell nicht). Die Lot-Werte mindern später den Veräußerungsgewinn
+  es im Modell nicht). Beginnen die Daten nach dem 1. Januar, gilt im ersten Jahr
+  der erste Kurs der Simulation als \eqn{P_{Anfang}}{P_Anfang}; die Vorabpauschale
+  dieses Jahres weicht dann vom Wert mit dem Kurs vom Jahresanfang ab (in beide
+  Richtungen), ohne Warnung. Die Lot-Werte mindern später den Veräußerungsgewinn
   (§ 19 InvStG). \strong{Zufluss und Steuer} folgen gemäß § 18 Abs. 3
   InvStG am ersten Handelstag des Folgejahres, nach dem Jahresabschluss und
   vor allen Trades dieses Tages, zu dessen Kursen (Cash-Abzug bzw.
@@ -609,7 +621,8 @@ summary(result_tax)
   bemessen, dass jeder Erlös nach seinem Anteil an der Steuer des Tages den
   Rest deckt.
 
-  Das \strong{Rebalancing mit Steuer} trifft die Zielgewichte genau: nach dem
+  Das \strong{Rebalancing mit Steuer} trifft die Zielgewichte ohne Spread und
+  Gebühren genau (diese gehen nicht in \eqn{V} ein): nach dem
   Rebalancing hat jedes Asset \eqn{w_i V}, wobei \eqn{V} der Depotwert nach
   der Steuer dieser Umschichtung ist. \eqn{V} ist ein Fixpunkt
   \eqn{V = TS - \Delta X(V)} (\eqn{TS} Depotwert vor dem Rebalancing,
@@ -722,7 +735,10 @@ summary(result_tax)
   \code{return_on_invested} = (Endwert - Eingezahlt) / Eingezahlt mit
   Eingezahlt = letzter Wert von \code{invested} (brutto) und
   \code{total_return} als gleichwertigen Alias für \code{total_return_twr}
-  (ältere Skripte). Mit Einzahlungen zeigt die Ausgabe beide Werte
+  (ältere Skripte). \code{n_years} ist \code{n_days} / 365.25, auf zwei
+  Stellen gerundet, mit \code{n_days} = Zahl der Zeilen einschließlich beider
+  Enden (also bis zu einen Tag mehr als die Spanne vom ersten zum letzten
+  Datum, mit der \code{cagr} rechnet). Mit Einzahlungen zeigt die Ausgabe beide Werte
   (\dQuote{Gesamtrendite (zeitgewichtet)} und \dQuote{Gewinn je eingezahltem
   EUR} mit Endwert und Eingezahlt); ohne Einzahlungen ist die Ausgabe
   unverändert. Nicht definierte Kennzahlen erscheinen als
@@ -751,7 +767,8 @@ summary(result_tax)
     \item Andernfalls nimmt das Asset normal am Gewichts-Rebalancing teil.
   }
   Verbleibendes Cash der übrigen Assets (z. B. DCA-Zuflüsse am selben Tag)
-  wird noch am Rebalancing-Tag reinvestiert; die Cash-Reserven signalbedingt wartender
+  wird noch am Rebalancing-Tag reinvestiert (der Restkauf kostet an Sparplantagen bei
+  Buy-and-Hold-Assets \code{dca_fee}, sonst \code{order_fee}); die Cash-Reserven signalbedingt wartender
   Signal-Assets bleiben davon unberührt.
 
   Außerhalb von Rebalancing-Tagen gilt (unabhängig von \code{rebalance}):

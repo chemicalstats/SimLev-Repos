@@ -29,7 +29,7 @@ nicht für alle Spalten Handelstag sind), bei einem Vektor ein Vektor.
 \eqn{k} Kursspalten am Tag \eqn{t}, \eqn{\mu} und \eqn{\Sigma} (Stichprobe, Divisor \eqn{n - 1}) kommen aus den
 \eqn{n} Renditen \eqn{t - n, \dots, t - 1}, ohne den Tag selbst (sonst wäre \eqn{d_t} durch \eqn{(n-1)^2/n} gedeckelt
 und gerade extreme Tage würden gestaucht). Die Mahalanobis-Distanz ist \eqn{\sqrt{d_t}}; bei normalverteilten
-Renditen liegt \eqn{d_t} im Mittel etwa bei \eqn{k}. \code{NA} vorn \eqn{n + 1}.
+Renditen und \eqn{n} groß gegenüber \eqn{k} liegt \eqn{d_t} im Mittel etwa bei \eqn{k} (bei kleinerem \eqn{n} darüber). \code{NA} vorn \eqn{n + 1}.
 
 Mehrere Spalten zählen nur an gemeinsamen Handelstagen (ein Tag zählt, wenn er für jede Spalte Handelstag ist;
 Renditen bis zum vorigen solchen Tag); ein nicht endlicher Wert in einer Spalte beendet den Abschnitt

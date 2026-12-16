@@ -52,11 +52,11 @@ kennt).}
 \item{every}{Anpassungsrhythmus des Risikoanteils: \code{"month"}
 (Standard), \code{"week"}, \code{"day"} oder \code{"quarter"}.}
 
-\item{ppy}{Tage mit Kursbewegung je Jahr fuer die Annualisierung (seit 1.6.5 auch
-\code{"rolling"}: Tage mit Bewegung der letzten 365.25 Kalendertage je Zeile,
-im ersten Jahr der Daten deren Dichte).
-Standard \code{NULL} = aus den Daten ermittelt (Zahl der Tage mit
-Bewegung geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
+\item{ppy}{Handelstage je Jahr fuer die Annualisierung (seit 1.6.5 auch
+\code{"rolling"}: Handelstage der letzten 365.25 Kalendertage je Zeile,
+im ersten Jahr der Daten deren Dichte). Handelstage sind die Zeilen ab der zweiten, an denen mindestens eine der Risikoanlagen handelt, auch solche mit Portfoliorendite 0, die nicht ins Fenster \code{window} zaehlen.
+Standard \code{NULL} = aus den Daten ermittelt (Zahl der
+Handelstage geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
 252 bei Boersentagen, 365 bei
 einem Index, der auch am Wochenende notiert).}
 
@@ -82,7 +82,7 @@ dem Mittel der ersten 21 Bewegungstage, Mittelwert 0 (RiskMetrics); bei
 \item{lambda}{Abklingfaktor der EWMA-Schaetzung (zwischen 0 und 1, Standard 0.94).}
 
 \item{exponent}{Exponent \eqn{p} der Potenzregel
-\eqn{k = \min(k_{max}, \max(k_{min}, (\rho_0 / \rho)^p))} (Standard 1 wie bisher). \code{exponent = 2} entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / \eqn{\sigma^2}); der Standard 1 (inverse Volatilitaet, uebliches Volatilitaetsziel) ist deren Variante.}
+\eqn{k = \min(k_{max}, \max(k_{min}, (\rho_0 / \rho)^p))} (Standard 1 wie bisher). \code{exponent = 2} entspricht der Hauptregel von Moreira & Muir (2017) (inverse Varianz, c / \eqn{\sigma^2}; hier mit \eqn{c = \rho_0^2} (siehe \code{reference}) und begrenzt auf \eqn{k_{min}} bis \eqn{k_{max}}); der Standard 1 (inverse Volatilitaet, uebliches Volatilitaetsziel) ist deren Variante.}
 
 \item{min_exposure}{Kleinster Risikoanteil (Standard 0; hoechstens
 \code{max_exposure}). Die Untergrenze gilt vor dem Polster
@@ -124,11 +124,14 @@ Skaliert den Risikoteil einer Gewichtsreihe so, dass die geschaetzte
 Volatilitaet des Risikoportfolios dem Ziel entspricht; der Rest geht in
 die sichere Anlage. Die Volatilitaet wird aus den Tagesrenditen der
 Risikoanlagen mit den aktuellen Gewichten (seit 1.6.5 je Zeile mit den Gewichten dieser Zeile; Teiler n - 1) ueber \code{window} Zeilen mit
-Kursbewegung geschaetzt (Tage ohne Bewegung, etwa Wochenenden, zaehlen nicht). Die Renditen sind einfache Renditen (Kurs durch Vorkurs minus 1); der Wert einer Zeile nutzt die Renditen bis einschliesslich dieser Zeile.
+Kursbewegung geschaetzt, d. h. Zeilen, an denen diese Portfoliorendite nicht 0 ist (Tage mit Portfoliorendite 0, etwa Wochenenden, zaehlen nicht; annualisiert wird dagegen mit der Zahl aller Handelstage, siehe \code{ppy}). Die Renditen sind einfache Renditen (Kurs durch Vorkurs minus 1); der Wert einer Zeile nutzt die Renditen bis einschliesslich dieser Zeile.
 }
 \details{
-Der Risikoanteil (Exposure) ist \code{min(max_exposure, (target / 100) /
-vol)} mit der geschaetzten Volatilitaet \code{vol} als Anteil p. a.; er
+Der Risikoanteil (Exposure) ist im Standard (\code{exponent = 1},
+\code{reference = "fixed"}, ohne \code{min_exposure}, \code{risk_floor} und
+\code{cushion}) \code{min(max_exposure, (target / 100) /
+vol)} mit der geschaetzten Volatilitaet \code{vol} als Anteil p. a.,
+allgemein die Potenzregel unter \code{exponent} (mit Polster); er
 wird an den Terminen von \code{every} (seit 1.7.0 der letzte Handelstag der Periode, an dem eine
 der Risikoanlagen oder \code{safe} handelt; bis 1.6.6 die letzte Zeile) neu gesetzt und bis zum
 naechsten Termin gehalten. Vor dem
@@ -152,7 +155,8 @@ ihn unter dem Ziel (mit 40 Prozent Geld etwa 6 statt 10 Prozent); bei einem fest
 Anlage gibt es dazu einen Hinweis. Ebenso bei Gewichten aus \code{tactical_rotation()}, deren Plaetze teils in
 der sicheren Anlage liegen. Mit \code{scope = "portfolio"} gilt das Ziel fuer das Depot: der Risikoteil wird je
 Zeile auf die Summe 1 gebracht und mit dem Risikoanteil skaliert, die sichere Anlage erhaelt den Rest;
-\code{exposure} ist dann der Risikoanteil des Depots.
+\code{exposure} ist dann der Risikoanteil des Depots. Die Schwankung der sicheren Anlage geht in die
+Schaetzung nicht ein; das Ziel gilt fuer das Depot daher genau nur, wenn die sichere Anlage nicht schwankt.
 }
 
 \examples{

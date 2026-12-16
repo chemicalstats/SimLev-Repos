@@ -16,7 +16,7 @@ indicator_persistence(x = NULL, n = NULL, method = c("hurst", "peng"), scales = 
 \item{x}{Numerischer Vektor oder eine Tabelle (dann wie \code{data}); Kurse \eqn{> 0}.}
 \item{n}{Zahl der Log-Renditen im Fenster (ganze Zahl \eqn{\ge 8}; \eqn{n + 1} Kurse, Handelstage); Standard 504.}
 \item{method}{\code{"hurst"} (Standard) oder \code{"peng"}.}
-\item{scales}{Kleinste Skala: bei \code{"hurst"} die kleinste Teilfensterlänge \eqn{d} (Standard 50, Weron), bei
+\item{scales}{Kleinste Skala: bei \code{"hurst"} die kleinste Teilfensterlänge \eqn{d} (Standard 50, eigene Festlegung nach Weron 2002), bei
   \code{"peng"} die kleinste Box (ohne Angabe \eqn{2\,order + 2} wie \code{dfa.c}; mindestens \eqn{order + 2}).}
 \item{order}{Nur \code{"peng"}: Ordnung des Trendpolynoms je Box (ganze Zahl \eqn{\ge 1}, Standard 1).}
 \item{trading, data, columns, trading_days}{Eingabeform und Handelstage wie bei \code{\link{indicator_ma}}.}

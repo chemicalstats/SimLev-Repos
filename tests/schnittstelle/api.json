@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-13",
+ "generated": "2026-12-15",
  "tool": "tests/schnittstelle/compare_api.py",
  "sources": {
   "R": {
@@ -785,7 +785,7 @@
     ],
     "module": "simlev._sim_tax_tariff",
     "file": "python/simlev/_sim_tax_tariff.py",
-    "line": 679,
+    "line": 680,
     "bases": [
      "RList",
      "OrderedDict",
@@ -974,7 +974,7 @@
     ],
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 577,
+    "line": 579,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1003,7 +1003,7 @@
     ],
     "module": "simlev._kon_backcast",
     "file": "python/simlev/_kon_backcast.py",
-    "line": 818,
+    "line": 823,
     "bases": [
      "DataFrame",
      "NDFrame",
@@ -1018,7 +1018,7 @@
     "r_class": [],
     "module": "simlev._idx_bonds",
     "file": "python/simlev/_idx_bonds.py",
-    "line": 141,
+    "line": 143,
     "bases": [
      "ndarray"
     ]
@@ -1044,7 +1044,7 @@
     ],
     "module": "simlev._boo_bootstrap",
     "file": "python/simlev/_boo_bootstrap.py",
-    "line": 1373,
+    "line": 1376,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1101,7 +1101,7 @@
     ],
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 555,
+    "line": 557,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1115,7 +1115,7 @@
     ],
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 1262,
+    "line": 1264,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1129,7 +1129,7 @@
     ],
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 1282,
+    "line": 1284,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1143,7 +1143,7 @@
     ],
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 2599,
+    "line": 2604,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1157,7 +1157,7 @@
     ],
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 934,
+    "line": 935,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1171,7 +1171,7 @@
     ],
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1718,
+    "line": 1724,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1185,7 +1185,7 @@
     ],
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1869,
+    "line": 1875,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1255,7 +1255,7 @@
     ],
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 888,
+    "line": 893,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1269,7 +1269,7 @@
     ],
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 1439,
+    "line": 1444,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1328,7 +1328,7 @@
     ],
     "module": "simlev._aus_deep_analysis",
     "file": "python/simlev/_aus_deep_analysis.py",
-    "line": 871,
+    "line": 880,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1342,7 +1342,7 @@
     ],
     "module": "simlev._pla_planning",
     "file": "python/simlev/_pla_planning.py",
-    "line": 242,
+    "line": 247,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1356,7 +1356,7 @@
     ],
     "module": "simlev._ind_analysis_tests",
     "file": "python/simlev/_ind_analysis_tests.py",
-    "line": 474,
+    "line": 475,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1413,7 +1413,7 @@
     ],
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 613,
+    "line": 614,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1428,7 +1428,7 @@
     ],
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 779,
+    "line": 780,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1486,7 +1486,7 @@
     ],
     "module": "simlev._ueb_param_search",
     "file": "python/simlev/_ueb_param_search.py",
-    "line": 985,
+    "line": 986,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1656,7 +1656,7 @@
     "generic": "[",
     "class": "SimLevRoles",
     "file": "r/R/kon_data_prep.R",
-    "line": 275,
+    "line": 277,
     "args": [
      {
       "name": "x",
@@ -2036,7 +2036,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_backcast.R",
-    "line": 692,
+    "line": 699,
     "args": [
      {
       "name": "fit",
@@ -2106,7 +2106,7 @@
     "class": null,
     "module": "simlev._kon_backcast",
     "file": "python/simlev/_kon_backcast.py",
-    "line": 838,
+    "line": 843,
     "args": [
      {
       "name": "fit",
@@ -2173,7 +2173,7 @@
     "class": null,
     "module": "SimLev.Backcast",
     "file": "julia/src/kon_backcast.jl",
-    "line": 794,
+    "line": 797,
     "args": [
      {
       "name": "fit_pos",
@@ -2253,7 +2253,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_backcast.R",
-    "line": 431,
+    "line": 437,
     "args": [
      {
       "name": "data",
@@ -2597,7 +2597,7 @@
     "class": null,
     "module": "SimLev.Backcast",
     "file": "julia/src/kon_backcast.jl",
-    "line": 501,
+    "line": 503,
     "args": [
      {
       "name": "data",
@@ -2813,7 +2813,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/boo_bootstrap.R",
-    "line": 1426,
+    "line": 1440,
     "args": [
      {
       "name": "data",
@@ -2898,7 +2898,7 @@
     "class": null,
     "module": "simlev._boo_bootstrap",
     "file": "python/simlev/_boo_bootstrap.py",
-    "line": 1387,
+    "line": 1390,
     "args": [
      {
       "name": "data",
@@ -2983,7 +2983,7 @@
     "class": null,
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 1531,
+    "line": 1547,
     "args": [
      {
       "name": "data",
@@ -3087,7 +3087,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/boo_bootstrap.R",
-    "line": 437,
+    "line": 438,
     "args": [
      {
       "name": "x",
@@ -3113,7 +3113,7 @@
     "class": null,
     "module": "simlev._boo_bootstrap",
     "file": "python/simlev/_boo_bootstrap.py",
-    "line": 562,
+    "line": 564,
     "args": [
      {
       "name": "x",
@@ -3138,7 +3138,7 @@
     "class": null,
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 600,
+    "line": 602,
     "args": [
      {
       "name": "x",
@@ -3176,7 +3176,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/boo_bootstrap.R",
-    "line": 176,
+    "line": 177,
     "args": [
      {
       "name": "indices",
@@ -3288,7 +3288,7 @@
     "class": null,
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 272,
+    "line": 274,
     "args": [
      {
       "name": "indices",
@@ -3350,7 +3350,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/boo_bootstrap.R",
-    "line": 1573,
+    "line": 1587,
     "args": [
      {
       "name": "result",
@@ -3387,7 +3387,7 @@
     "class": null,
     "module": "simlev._boo_bootstrap",
     "file": "python/simlev/_boo_bootstrap.py",
-    "line": 1757,
+    "line": 1774,
     "args": [
      {
       "name": "result",
@@ -3424,7 +3424,7 @@
     "class": null,
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 1697,
+    "line": 1713,
     "args": [
      {
       "name": "result",
@@ -3734,7 +3734,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/boo_bootstrap.R",
-    "line": 1653,
+    "line": 1667,
     "args": [
      {
       "name": "study",
@@ -3766,7 +3766,7 @@
     "class": null,
     "module": "simlev._boo_bootstrap",
     "file": "python/simlev/_boo_bootstrap.py",
-    "line": 1894,
+    "line": 1911,
     "args": [
      {
       "name": "study",
@@ -3809,7 +3809,7 @@
     "class": null,
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 1825,
+    "line": 1841,
     "args": [
      {
       "name": "study",
@@ -4187,7 +4187,7 @@
     "class": null,
     "module": "SimLev.Bootstrap",
     "file": "julia/src/stu_bootstrap.jl",
-    "line": 692,
+    "line": 706,
     "args": [
      {
       "name": "data",
@@ -4459,7 +4459,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/boo_bootstrap.R",
-    "line": 1497,
+    "line": 1511,
     "args": [
      {
       "name": "result",
@@ -4490,7 +4490,7 @@
     "class": null,
     "module": "simlev._boo_bootstrap",
     "file": "python/simlev/_boo_bootstrap.py",
-    "line": 1676,
+    "line": 1693,
     "args": [
      {
       "name": "result",
@@ -4521,7 +4521,7 @@
     "class": null,
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 1615,
+    "line": 1631,
     "args": [
      {
       "name": "result",
@@ -5218,7 +5218,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/abh_dependence.R",
-    "line": 870,
+    "line": 874,
     "args": [
      {
       "name": "data",
@@ -5316,7 +5316,7 @@
     "class": null,
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 943,
+    "line": 944,
     "args": [
      {
       "name": "data",
@@ -5413,7 +5413,7 @@
     "class": null,
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 954,
+    "line": 958,
     "args": [
      {
       "name": "data",
@@ -5578,7 +5578,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/abh_dependence.R",
-    "line": 1649,
+    "line": 1657,
     "args": [
      {
       "name": "boot",
@@ -5621,7 +5621,7 @@
     "class": null,
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 2067,
+    "line": 2073,
     "args": [
      {
       "name": "boot",
@@ -5664,7 +5664,7 @@
     "class": null,
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1802,
+    "line": 1808,
     "args": [
      {
       "name": "boot",
@@ -5799,7 +5799,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/dsh_dashboard.jl",
-    "line": 789,
+    "line": 790,
     "args": [
      {
       "name": "x",
@@ -5977,7 +5977,7 @@
     "class": null,
     "module": "simlev._sim_blocks",
     "file": "python/simlev/_sim_blocks.py",
-    "line": 747,
+    "line": 757,
     "args": [
      {
       "name": "fee",
@@ -6002,7 +6002,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 773,
+    "line": 791,
     "args": [
      {
       "name": "fee_pos",
@@ -6075,7 +6075,7 @@
     "class": null,
     "module": "simlev._sim_blocks",
     "file": "python/simlev/_sim_blocks.py",
-    "line": 607,
+    "line": 616,
     "args": [
      {
       "name": "day",
@@ -6106,7 +6106,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 626,
+    "line": 643,
     "args": [
      {
       "name": "day_pos",
@@ -6185,7 +6185,7 @@
     "class": null,
     "module": "simlev._sim_blocks",
     "file": "python/simlev/_sim_blocks.py",
-    "line": 543,
+    "line": 552,
     "args": [
      {
       "name": "marginal_rate",
@@ -6212,7 +6212,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 541,
+    "line": 558,
     "args": [
      {
       "name": "marginal_rate_pos",
@@ -6281,7 +6281,7 @@
     "class": null,
     "module": "simlev._sim_blocks",
     "file": "python/simlev/_sim_blocks.py",
-    "line": 572,
+    "line": 581,
     "args": [
      {
       "name": "taxable_income",
@@ -6308,7 +6308,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 585,
+    "line": 602,
     "args": [
      {
       "name": "taxable_income_pos",
@@ -6352,7 +6352,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/idx_bonds.R",
-    "line": 162,
+    "line": 167,
     "args": [
      {
       "name": "data",
@@ -6402,7 +6402,7 @@
     "class": null,
     "module": "simlev._idx_bonds",
     "file": "python/simlev/_idx_bonds.py",
-    "line": 163,
+    "line": 165,
     "args": [
      {
       "name": "data",
@@ -6457,7 +6457,7 @@
     "class": null,
     "module": "SimLev.Bonds",
     "file": "julia/src/idx_bonds.jl",
-    "line": 170,
+    "line": 174,
     "args": [
      {
       "name": "data",
@@ -6520,7 +6520,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/idx_bonds.R",
-    "line": 297,
+    "line": 302,
     "args": [
      {
       "name": "data",
@@ -6575,7 +6575,7 @@
     "class": null,
     "module": "simlev._idx_bonds",
     "file": "python/simlev/_idx_bonds.py",
-    "line": 327,
+    "line": 332,
     "args": [
      {
       "name": "data",
@@ -6630,7 +6630,7 @@
     "class": null,
     "module": "SimLev.Bonds",
     "file": "julia/src/idx_bonds.jl",
-    "line": 309,
+    "line": 313,
     "args": [
      {
       "name": "data",
@@ -6690,7 +6690,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/idx_bonds.R",
-    "line": 232,
+    "line": 237,
     "args": [
      {
       "name": "data",
@@ -6733,7 +6733,7 @@
     "class": null,
     "module": "simlev._idx_bonds",
     "file": "python/simlev/_idx_bonds.py",
-    "line": 258,
+    "line": 262,
     "args": [
      {
       "name": "data",
@@ -6776,7 +6776,7 @@
     "class": null,
     "module": "SimLev.Bonds",
     "file": "julia/src/idx_bonds.jl",
-    "line": 238,
+    "line": 242,
     "args": [
      {
       "name": "data",
@@ -13140,7 +13140,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators_persistence.jl",
-    "line": 254,
+    "line": 255,
     "args": [
      {
       "name": "x",
@@ -14037,7 +14037,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ueb_overfitting.R",
-    "line": 231,
+    "line": 232,
     "args": [
      {
       "name": "x",
@@ -14161,7 +14161,7 @@
     "class": null,
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 347,
+    "line": 348,
     "args": [
      {
       "name": "x",
@@ -14401,7 +14401,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ueb_overfitting.R",
-    "line": 669,
+    "line": 670,
     "args": [
      {
       "name": "x",
@@ -14471,7 +14471,7 @@
     "class": null,
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 850,
+    "line": 851,
     "args": [
      {
       "name": "x",
@@ -14538,7 +14538,7 @@
     "class": null,
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 762,
+    "line": 764,
     "args": [
      {
       "name": "x",
@@ -14628,7 +14628,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ueb_overfitting.R",
-    "line": 841,
+    "line": 842,
     "args": [
      {
       "name": "x",
@@ -14697,7 +14697,7 @@
     "class": null,
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 1003,
+    "line": 1004,
     "args": [
      {
       "name": "x",
@@ -14764,7 +14764,7 @@
     "class": null,
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 939,
+    "line": 941,
     "args": [
      {
       "name": "x",
@@ -14852,7 +14852,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ueb_param_search.R",
-    "line": 570,
+    "line": 571,
     "args": [
      {
       "name": "x",
@@ -14938,7 +14938,7 @@
     "class": null,
     "module": "SimLev.ParamSearch",
     "file": "julia/src/ueb_param_search.jl",
-    "line": 686,
+    "line": 687,
     "args": [
      {
       "name": "x",
@@ -15585,7 +15585,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/pla_planning.R",
-    "line": 140,
+    "line": 147,
     "args": [
      {
       "name": "returns",
@@ -15707,7 +15707,7 @@
     "class": null,
     "module": "SimLev.Planning",
     "file": "julia/src/pla_planning.jl",
-    "line": 139,
+    "line": 142,
     "args": [
      {
       "name": "returns",
@@ -15773,7 +15773,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/pla_sensitivity.R",
-    "line": 128,
+    "line": 132,
     "args": [
      {
       "name": "data",
@@ -15907,7 +15907,7 @@
     "class": null,
     "module": "SimLev.Sensitivity",
     "file": "julia/src/pla_sensitivity.jl",
-    "line": 138,
+    "line": 140,
     "args": [
      {
       "name": "data",
@@ -15996,7 +15996,7 @@
     "class": null,
     "module": "simlev",
     "file": "python/simlev/__init__.py",
-    "line": 540,
+    "line": 541,
     "args": [
      {
       "name": "x",
@@ -16071,7 +16071,7 @@
     "generic": "plot",
     "class": "SimLevAnalysis",
     "file": "r/R/aus_deep_analysis.R",
-    "line": 692,
+    "line": 706,
     "args": [
      {
       "name": "x",
@@ -16116,7 +16116,7 @@
     "class": "SimLevAnalysis",
     "module": "simlev._aus_deep_analysis",
     "file": "python/simlev/_aus_deep_analysis.py",
-    "line": 942,
+    "line": 951,
     "args": [
      {
       "name": "x",
@@ -16160,7 +16160,7 @@
     "class": "SimLevAnalysis",
     "module": "SimLev.DeepAnalysis",
     "file": "julia/src/aus_deep_analysis.jl",
-    "line": 807,
+    "line": 818,
     "args": [
      {
       "name": "x",
@@ -16196,7 +16196,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_analysis, julia/src/aus_deep_analysis.jl:807)"
+    "note": "über _plot_method (Zeichenfunktion _plot_analysis, julia/src/aus_deep_analysis.jl:818)"
    },
    "abweichungen": [
     {
@@ -16238,7 +16238,7 @@
     "generic": "plot",
     "class": "SimLevBackcast",
     "file": "r/R/kon_backcast.R",
-    "line": 899,
+    "line": 906,
     "args": [
      {
       "name": "x",
@@ -16270,7 +16270,7 @@
     "class": "SimLevBackcast",
     "module": "simlev._kon_backcast",
     "file": "python/simlev/_kon_backcast.py",
-    "line": 1121,
+    "line": 1127,
     "args": [
      {
       "name": "x",
@@ -16314,7 +16314,7 @@
     "class": "SimLevBackcast",
     "module": "SimLev.Backcast",
     "file": "julia/src/kon_backcast.jl",
-    "line": 1021,
+    "line": 1024,
     "args": [
      {
       "name": "x",
@@ -16349,7 +16349,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion plot_SimLevBackcast, julia/src/kon_backcast.jl:1021)"
+    "note": "über _plot_method (Zeichenfunktion plot_SimLevBackcast, julia/src/kon_backcast.jl:1024)"
    },
    "abweichungen": [
     {
@@ -16419,7 +16419,7 @@
     "generic": "plot",
     "class": "SimLevBackcastFit",
     "file": "r/R/kon_backcast.R",
-    "line": 882,
+    "line": 889,
     "args": [
      {
       "name": "x",
@@ -16445,7 +16445,7 @@
     "class": "SimLevBackcastFit",
     "module": "simlev._kon_backcast",
     "file": "python/simlev/_kon_backcast.py",
-    "line": 1088,
+    "line": 1094,
     "args": [
      {
       "name": "x",
@@ -16483,7 +16483,7 @@
     "class": "SimLevBackcastFit",
     "module": "SimLev.Backcast",
     "file": "julia/src/kon_backcast.jl",
-    "line": 995,
+    "line": 998,
     "args": [
      {
       "name": "x",
@@ -16512,7 +16512,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion plot_SimLevBackcastFit, julia/src/kon_backcast.jl:995)"
+    "note": "über _plot_method (Zeichenfunktion plot_SimLevBackcastFit, julia/src/kon_backcast.jl:998)"
    },
    "abweichungen": [
     {
@@ -16614,7 +16614,7 @@
     "class": "SimLevBootstrapStudy",
     "module": "simlev._stu_bootstrap",
     "file": "python/simlev/_stu_bootstrap.py",
-    "line": 1039,
+    "line": 1054,
     "args": [
      {
       "name": "x",
@@ -16658,7 +16658,7 @@
     "class": "SimLevBootstrapStudy",
     "module": "SimLev.Bootstrap",
     "file": "julia/src/stu_bootstrap.jl",
-    "line": 1240,
+    "line": 1256,
     "args": [
      {
       "name": "x",
@@ -16693,7 +16693,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_study, julia/src/stu_bootstrap.jl:1240)"
+    "note": "über _plot_method (Zeichenfunktion _plot_study, julia/src/stu_bootstrap.jl:1256)"
    },
    "abweichungen": [
     {
@@ -16763,7 +16763,7 @@
     "generic": "plot",
     "class": "SimLevCoVaR",
     "file": "r/R/abh_dependence.R",
-    "line": 1580,
+    "line": 1587,
     "args": [
      {
       "name": "x",
@@ -16789,7 +16789,7 @@
     "class": "SimLevCoVaR",
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1524,
+    "line": 1529,
     "args": [
      {
       "name": "x",
@@ -16827,7 +16827,7 @@
     "class": "SimLevCoVaR",
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1971,
+    "line": 1977,
     "args": [
      {
       "name": "x",
@@ -16856,7 +16856,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_covar, julia/src/abh_dependence.jl:1971)"
+    "note": "über _plot_method (Zeichenfunktion _plot_covar, julia/src/abh_dependence.jl:1977)"
    },
    "abweichungen": [
     {
@@ -16926,7 +16926,7 @@
     "generic": "plot",
     "class": "SimLevDependence",
     "file": "r/R/abh_dependence.R",
-    "line": 1076,
+    "line": 1080,
     "args": [
      {
       "name": "x",
@@ -16971,7 +16971,7 @@
     "class": "SimLevDependence",
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1383,
+    "line": 1388,
     "args": [
      {
       "name": "x",
@@ -17027,7 +17027,7 @@
     "class": "SimLevDependence",
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1870,
+    "line": 1876,
     "args": [
      {
       "name": "x",
@@ -17075,7 +17075,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_dependence, julia/src/abh_dependence.jl:1870)"
+    "note": "über _plot_method (Zeichenfunktion _plot_dependence, julia/src/abh_dependence.jl:1876)"
    },
    "abweichungen": [
     {
@@ -17145,7 +17145,7 @@
     "generic": "plot",
     "class": "SimLevFrontier",
     "file": "r/R/por_optimize.R",
-    "line": 697,
+    "line": 699,
     "args": [
      {
       "name": "x",
@@ -17171,7 +17171,7 @@
     "class": "SimLevFrontier",
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 1010,
+    "line": 1015,
     "args": [
      {
       "name": "x",
@@ -17209,7 +17209,7 @@
     "class": "SimLevFrontier",
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 1470,
+    "line": 1474,
     "args": [
      {
       "name": "x",
@@ -17238,7 +17238,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion plot_SimLevFrontier, julia/src/por_optimize.jl:1470)"
+    "note": "über _plot_method (Zeichenfunktion plot_SimLevFrontier, julia/src/por_optimize.jl:1474)"
    },
    "abweichungen": [
     {
@@ -17308,7 +17308,7 @@
     "generic": "plot",
     "class": "SimLevGoalPlan",
     "file": "r/R/pla_planning.R",
-    "line": 241,
+    "line": 248,
     "args": [
      {
       "name": "x",
@@ -17334,7 +17334,7 @@
     "class": "SimLevGoalPlan",
     "module": "simlev._pla_planning",
     "file": "python/simlev/_pla_planning.py",
-    "line": 272,
+    "line": 277,
     "args": [
      {
       "name": "x",
@@ -17360,7 +17360,7 @@
     "class": "SimLevGoalPlan",
     "module": "SimLev.Planning",
     "file": "julia/src/pla_planning.jl",
-    "line": 242,
+    "line": 245,
     "args": [
      {
       "name": "x",
@@ -17377,7 +17377,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_goalplan, julia/src/pla_planning.jl:242)"
+    "note": "über _plot_method (Zeichenfunktion _plot_goalplan, julia/src/pla_planning.jl:245)"
    },
    "abweichungen": [
     {
@@ -17419,7 +17419,7 @@
     "generic": "plot",
     "class": "SimLevHMM",
     "file": "r/R/reg_regimes.R",
-    "line": 333,
+    "line": 335,
     "args": [
      {
       "name": "x",
@@ -17495,7 +17495,7 @@
     "class": "SimLevHMM",
     "module": "SimLev.Regimes",
     "file": "julia/src/reg_regimes.jl",
-    "line": 382,
+    "line": 384,
     "args": [
      {
       "name": "x",
@@ -17530,7 +17530,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_hmm, julia/src/reg_regimes.jl:382)"
+    "note": "über _plot_method (Zeichenfunktion _plot_hmm, julia/src/reg_regimes.jl:384)"
    },
    "abweichungen": [
     {
@@ -17600,7 +17600,7 @@
     "generic": "plot",
     "class": "SimLevHeatmap",
     "file": "r/R/aus_analysis_tests.R",
-    "line": 119,
+    "line": 120,
     "args": [
      {
       "name": "x",
@@ -17711,7 +17711,7 @@
     "generic": "plot",
     "class": "SimLevOptimization",
     "file": "r/R/por_optimize.R",
-    "line": 604,
+    "line": 606,
     "args": [
      {
       "name": "x",
@@ -17737,7 +17737,7 @@
     "class": "SimLevOptimization",
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 828,
+    "line": 833,
     "args": [
      {
       "name": "x",
@@ -17775,7 +17775,7 @@
     "class": "SimLevOptimization",
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 1418,
+    "line": 1422,
     "args": [
      {
       "name": "x",
@@ -17804,7 +17804,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion plot_SimLevOptimization, julia/src/por_optimize.jl:1418)"
+    "note": "über _plot_method (Zeichenfunktion plot_SimLevOptimization, julia/src/por_optimize.jl:1422)"
    },
    "abweichungen": [
     {
@@ -17874,7 +17874,7 @@
     "generic": "plot",
     "class": "SimLevPBO",
     "file": "r/R/ueb_overfitting.R",
-    "line": 316,
+    "line": 317,
     "args": [
      {
       "name": "x",
@@ -17900,7 +17900,7 @@
     "class": "SimLevPBO",
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 517,
+    "line": 518,
     "args": [
      {
       "name": "x",
@@ -17926,7 +17926,7 @@
     "class": "SimLevPBO",
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 432,
+    "line": 433,
     "args": [
      {
       "name": "x",
@@ -17943,7 +17943,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_pbo, julia/src/ueb_overfitting.jl:432)"
+    "note": "über _plot_method (Zeichenfunktion _plot_pbo, julia/src/ueb_overfitting.jl:433)"
    },
    "abweichungen": [
     {
@@ -17985,7 +17985,7 @@
     "generic": "plot",
     "class": "SimLevParamSearch",
     "file": "r/R/ueb_param_search.R",
-    "line": 671,
+    "line": 672,
     "args": [
      {
       "name": "x",
@@ -18029,7 +18029,7 @@
     "class": "SimLevParamSearch",
     "module": "simlev._ueb_param_search",
     "file": "python/simlev/_ueb_param_search.py",
-    "line": 1085,
+    "line": 1086,
     "args": [
      {
       "name": "x",
@@ -18073,7 +18073,7 @@
     "class": "SimLevParamSearch",
     "module": "SimLev.ParamSearch",
     "file": "julia/src/ueb_param_search.jl",
-    "line": 783,
+    "line": 784,
     "args": [
      {
       "name": "x",
@@ -18108,7 +18108,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_ps, julia/src/ueb_param_search.jl:783)"
+    "note": "über _plot_method (Zeichenfunktion _plot_ps, julia/src/ueb_param_search.jl:784)"
    },
    "abweichungen": [
     {
@@ -18602,7 +18602,7 @@
     "class": "SimLevSignalAnalysis",
     "module": "simlev._ind_analysis_tests",
     "file": "python/simlev/_ind_analysis_tests.py",
-    "line": 537,
+    "line": 538,
     "args": [
      {
       "name": "x",
@@ -18687,7 +18687,7 @@
     "generic": "plot",
     "class": "SimLevTailRegression",
     "file": "r/R/abh_dependence.R",
-    "line": 1399,
+    "line": 1406,
     "args": [
      {
       "name": "x",
@@ -18713,7 +18713,7 @@
     "class": "SimLevTailRegression",
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1491,
+    "line": 1496,
     "args": [
      {
       "name": "x",
@@ -18751,7 +18751,7 @@
     "class": "SimLevTailRegression",
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1951,
+    "line": 1957,
     "args": [
      {
       "name": "x",
@@ -18780,7 +18780,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_tail_regression, julia/src/abh_dependence.jl:1951)"
+    "note": "über _plot_method (Zeichenfunktion _plot_tail_regression, julia/src/abh_dependence.jl:1957)"
    },
    "abweichungen": [
     {
@@ -18850,7 +18850,7 @@
     "generic": "plot",
     "class": "SimLevWalkForward",
     "file": "r/R/ueb_overfitting.R",
-    "line": 762,
+    "line": 763,
     "args": [
      {
       "name": "x",
@@ -18876,7 +18876,7 @@
     "class": "SimLevWalkForward",
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 815,
+    "line": 816,
     "args": [
      {
       "name": "x",
@@ -18902,7 +18902,7 @@
     "class": "SimLevWalkForward",
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 854,
+    "line": 856,
     "args": [
      {
       "name": "x",
@@ -18919,7 +18919,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_wf, julia/src/ueb_overfitting.jl:854)"
+    "note": "über _plot_method (Zeichenfunktion _plot_wf, julia/src/ueb_overfitting.jl:856)"
    },
    "abweichungen": [
     {
@@ -19142,7 +19142,7 @@
     "generic": "plot",
     "class": "SimLevWithdrawal",
     "file": "r/R/ent_withdrawal.R",
-    "line": 2112,
+    "line": 2120,
     "args": [
      {
       "name": "x",
@@ -19174,7 +19174,7 @@
     "class": "SimLevWithdrawal",
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 2508,
+    "line": 2513,
     "args": [
      {
       "name": "x",
@@ -19218,7 +19218,7 @@
     "class": "SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2177,
+    "line": 2182,
     "args": [
      {
       "name": "x",
@@ -19253,7 +19253,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_wd, julia/src/ent_withdrawal.jl:2177)"
+    "note": "über _plot_method (Zeichenfunktion _plot_wd, julia/src/ent_withdrawal.jl:2182)"
    },
    "abweichungen": [
     {
@@ -19420,7 +19420,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/por_optimize.R",
-    "line": 1036,
+    "line": 1039,
     "args": [
      {
       "name": "x",
@@ -19482,7 +19482,7 @@
     "class": null,
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 1448,
+    "line": 1453,
     "args": [
      {
       "name": "x",
@@ -19543,7 +19543,7 @@
     "class": null,
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 1275,
+    "line": 1279,
     "args": [
      {
       "name": "x",
@@ -19610,7 +19610,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/por_optimize.R",
-    "line": 662,
+    "line": 664,
     "args": [
      {
       "name": "x",
@@ -19673,7 +19673,7 @@
     "class": null,
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 899,
+    "line": 904,
     "args": [
      {
       "name": "x",
@@ -19734,7 +19734,7 @@
     "class": null,
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 847,
+    "line": 851,
     "args": [
      {
       "name": "x",
@@ -19802,7 +19802,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/por_optimize.R",
-    "line": 519,
+    "line": 521,
     "args": [
      {
       "name": "x",
@@ -20023,7 +20023,7 @@
     "class": null,
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 663,
+    "line": 667,
     "args": [
      {
       "name": "x",
@@ -20240,7 +20240,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/por_optimize.R",
-    "line": 918,
+    "line": 920,
     "args": [
      {
       "name": "x",
@@ -20292,7 +20292,7 @@
     "class": null,
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 1331,
+    "line": 1336,
     "args": [
      {
       "name": "x",
@@ -20341,7 +20341,7 @@
     "class": null,
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 1123,
+    "line": 1127,
     "args": [
      {
       "name": "x",
@@ -20398,7 +20398,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/por_optimize.R",
-    "line": 781,
+    "line": 783,
     "args": [
      {
       "name": "data",
@@ -20462,7 +20462,7 @@
     "class": null,
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 1087,
+    "line": 1092,
     "args": [
      {
       "name": "data",
@@ -20523,7 +20523,7 @@
     "class": null,
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 968,
+    "line": 972,
     "args": [
      {
       "name": "data",
@@ -20696,7 +20696,7 @@
     "generic": "print",
     "class": "SimLevAnalysis",
     "file": "r/R/aus_deep_analysis.R",
-    "line": 637,
+    "line": 651,
     "args": [
      {
       "name": "x",
@@ -20722,7 +20722,7 @@
     "class": "SimLevAnalysis",
     "module": "simlev._aus_deep_analysis",
     "file": "python/simlev/_aus_deep_analysis.py",
-    "line": 880,
+    "line": 889,
     "args": [
      {
       "name": "self",
@@ -20742,7 +20742,7 @@
     "class": "SimLevAnalysis",
     "module": "SimLev.DeepAnalysis",
     "file": "julia/src/aus_deep_analysis.jl",
-    "line": 739,
+    "line": 749,
     "args": [
      {
       "name": "x",
@@ -20781,7 +20781,7 @@
     "generic": "print",
     "class": "SimLevBackcast",
     "file": "r/R/kon_backcast.R",
-    "line": 921,
+    "line": 928,
     "args": [
      {
       "name": "x",
@@ -20807,7 +20807,7 @@
     "class": "SimLevBackcast",
     "module": "simlev._kon_backcast",
     "file": "python/simlev/_kon_backcast.py",
-    "line": 830,
+    "line": 835,
     "args": [
      {
       "name": "self",
@@ -20833,7 +20833,7 @@
     "class": "SimLevBackcast",
     "module": "SimLev.Backcast",
     "file": "julia/src/kon_backcast.jl",
-    "line": 981,
+    "line": 984,
     "args": [
      {
       "name": "x",
@@ -20863,7 +20863,7 @@
     "generic": "print",
     "class": "SimLevBackcastFit",
     "file": "r/R/kon_backcast.R",
-    "line": 829,
+    "line": 836,
     "args": [
      {
       "name": "x",
@@ -20909,7 +20909,7 @@
     "class": "SimLevBackcastFit",
     "module": "SimLev.Backcast",
     "file": "julia/src/kon_backcast.jl",
-    "line": 1042,
+    "line": 1045,
     "args": [
      {
       "name": "x",
@@ -20994,7 +20994,7 @@
     "class": "SimLevBootstrapStudy",
     "module": "SimLev.Bootstrap",
     "file": "julia/src/stu_bootstrap.jl",
-    "line": 1222,
+    "line": 1236,
     "args": [
      {
       "name": "x",
@@ -21033,7 +21033,7 @@
     "generic": "print",
     "class": "SimLevCPCV",
     "file": "r/R/por_optimize.R",
-    "line": 1104,
+    "line": 1107,
     "args": [
      {
       "name": "x",
@@ -21059,7 +21059,7 @@
     "class": "SimLevCPCV",
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 1444,
+    "line": 1449,
     "args": [
      {
       "name": "self",
@@ -21079,7 +21079,7 @@
     "class": "SimLevCPCV",
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 1392,
+    "line": 1396,
     "args": [
      {
       "name": "x",
@@ -21118,7 +21118,7 @@
     "generic": "print",
     "class": "SimLevCoVaR",
     "file": "r/R/abh_dependence.R",
-    "line": 1563,
+    "line": 1570,
     "args": [
      {
       "name": "x",
@@ -21144,7 +21144,7 @@
     "class": "SimLevCoVaR",
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1874,
+    "line": 1880,
     "args": [
      {
       "name": "self",
@@ -21164,7 +21164,7 @@
     "class": "SimLevCoVaR",
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1717,
+    "line": 1722,
     "args": [
      {
       "name": "x",
@@ -21203,7 +21203,7 @@
     "generic": "print",
     "class": "SimLevDSR",
     "file": "r/R/ueb_overfitting.R",
-    "line": 548,
+    "line": 549,
     "args": [
      {
       "name": "x",
@@ -21249,7 +21249,7 @@
     "class": "SimLevDSR",
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 663,
+    "line": 665,
     "args": [
      {
       "name": "x",
@@ -21288,7 +21288,7 @@
     "generic": "print",
     "class": "SimLevDataCheck",
     "file": "r/R/kon_data_prep.R",
-    "line": 493,
+    "line": 497,
     "args": [
      {
       "name": "x",
@@ -21320,7 +21320,7 @@
     "class": "SimLevDataCheck",
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 607,
+    "line": 609,
     "args": [
      {
       "name": "self",
@@ -21346,7 +21346,7 @@
     "class": "SimLevDataCheck",
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 738,
+    "line": 741,
     "args": [
      {
       "name": "x",
@@ -21475,7 +21475,7 @@
     "generic": "print",
     "class": "SimLevDependence",
     "file": "r/R/abh_dependence.R",
-    "line": 1018,
+    "line": 1022,
     "args": [
      {
       "name": "x",
@@ -21501,7 +21501,7 @@
     "class": "SimLevDependence",
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 939,
+    "line": 940,
     "args": [
      {
       "name": "self",
@@ -21521,7 +21521,7 @@
     "class": "SimLevDependence",
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1180,
+    "line": 1184,
     "args": [
      {
       "name": "x",
@@ -21560,7 +21560,7 @@
     "generic": "print",
     "class": "SimLevFrontier",
     "file": "r/R/por_optimize.R",
-    "line": 687,
+    "line": 689,
     "args": [
      {
       "name": "x",
@@ -21586,7 +21586,7 @@
     "class": "SimLevFrontier",
     "module": "simlev._por_optimize",
     "file": "python/simlev/_por_optimize.py",
-    "line": 893,
+    "line": 898,
     "args": [
      {
       "name": "self",
@@ -21606,7 +21606,7 @@
     "class": "SimLevFrontier",
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 884,
+    "line": 888,
     "args": [
      {
       "name": "x",
@@ -21691,7 +21691,7 @@
     "class": "SimLevFundsCosts",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 871,
+    "line": 889,
     "args": [
      {
       "name": "x",
@@ -21730,7 +21730,7 @@
     "generic": "print",
     "class": "SimLevGoalPlan",
     "file": "r/R/pla_planning.R",
-    "line": 218,
+    "line": 225,
     "args": [
      {
       "name": "x",
@@ -21756,7 +21756,7 @@
     "class": "SimLevGoalPlan",
     "module": "simlev._pla_planning",
     "file": "python/simlev/_pla_planning.py",
-    "line": 247,
+    "line": 252,
     "args": [
      {
       "name": "self",
@@ -21776,7 +21776,7 @@
     "class": "SimLevGoalPlan",
     "module": "SimLev.Planning",
     "file": "julia/src/pla_planning.jl",
-    "line": 209,
+    "line": 212,
     "args": [
      {
       "name": "x",
@@ -21815,7 +21815,7 @@
     "generic": "print",
     "class": "SimLevHMM",
     "file": "r/R/reg_regimes.R",
-    "line": 314,
+    "line": 316,
     "args": [
      {
       "name": "x",
@@ -21861,7 +21861,7 @@
     "class": "SimLevHMM",
     "module": "SimLev.Regimes",
     "file": "julia/src/reg_regimes.jl",
-    "line": 353,
+    "line": 355,
     "args": [
      {
       "name": "x",
@@ -21946,7 +21946,7 @@
     "class": "SimLevHarvestRule",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 847,
+    "line": 865,
     "args": [
      {
       "name": "x",
@@ -21985,7 +21985,7 @@
     "generic": "print",
     "class": "SimLevHeatmap",
     "file": "r/R/aus_analysis_tests.R",
-    "line": 108,
+    "line": 109,
     "args": [
      {
       "name": "x",
@@ -22070,7 +22070,7 @@
     "generic": "print",
     "class": "SimLevHorizon",
     "file": "r/R/ent_withdrawal.R",
-    "line": 2263,
+    "line": 2273,
     "args": [
      {
       "name": "x",
@@ -22096,7 +22096,7 @@
     "class": "SimLevHorizon",
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 2604,
+    "line": 2609,
     "args": [
      {
       "name": "self",
@@ -22116,7 +22116,7 @@
     "class": "SimLevHorizon",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2386,
+    "line": 2392,
     "args": [
      {
       "name": "x",
@@ -22201,7 +22201,7 @@
     "class": "SimLevIncomeRate",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 834,
+    "line": 852,
     "args": [
      {
       "name": "x",
@@ -22286,7 +22286,7 @@
     "class": "SimLevIncomeTariff",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 840,
+    "line": 858,
     "args": [
      {
       "name": "x",
@@ -22325,7 +22325,7 @@
     "generic": "print",
     "class": "SimLevLumpSum",
     "file": "r/R/pla_sensitivity.R",
-    "line": 274,
+    "line": 278,
     "args": [
      {
       "name": "x",
@@ -22371,7 +22371,7 @@
     "class": "SimLevLumpSum",
     "module": "SimLev.Sensitivity",
     "file": "julia/src/pla_sensitivity.jl",
-    "line": 308,
+    "line": 310,
     "args": [
      {
       "name": "x",
@@ -22410,7 +22410,7 @@
     "generic": "print",
     "class": "SimLevOptimization",
     "file": "r/R/por_optimize.R",
-    "line": 589,
+    "line": 591,
     "args": [
      {
       "name": "x",
@@ -22456,7 +22456,7 @@
     "class": "SimLevOptimization",
     "module": "SimLev.Optimize",
     "file": "julia/src/por_optimize.jl",
-    "line": 762,
+    "line": 766,
     "args": [
      {
       "name": "x",
@@ -22495,7 +22495,7 @@
     "generic": "print",
     "class": "SimLevPBO",
     "file": "r/R/ueb_overfitting.R",
-    "line": 294,
+    "line": 295,
     "args": [
      {
       "name": "x",
@@ -22541,7 +22541,7 @@
     "class": "SimLevPBO",
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 407,
+    "line": 408,
     "args": [
      {
       "name": "x",
@@ -22665,7 +22665,7 @@
     "generic": "print",
     "class": "SimLevParamSearch",
     "file": "r/R/ueb_param_search.R",
-    "line": 655,
+    "line": 656,
     "args": [
      {
       "name": "x",
@@ -22717,7 +22717,7 @@
     "class": "SimLevParamSearch",
     "module": "SimLev.ParamSearch",
     "file": "julia/src/ueb_param_search.jl",
-    "line": 778,
+    "line": 779,
     "args": [
      {
       "name": "x",
@@ -22963,7 +22963,7 @@
     "class": "SimLevRebalancePlan",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 795,
+    "line": 813,
     "args": [
      {
       "name": "x",
@@ -23283,7 +23283,7 @@
     "class": "SimLevSignalAnalysis",
     "module": "simlev._ind_analysis_tests",
     "file": "python/simlev/_ind_analysis_tests.py",
-    "line": 479,
+    "line": 480,
     "args": [
      {
       "name": "self",
@@ -23388,7 +23388,7 @@
     "class": "SimLevSimCosts",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 787,
+    "line": 805,
     "args": [
      {
       "name": "x",
@@ -23473,7 +23473,7 @@
     "class": "SimLevSplitRule",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 813,
+    "line": 831,
     "args": [
      {
       "name": "x",
@@ -23512,7 +23512,7 @@
     "generic": "print",
     "class": "SimLevTailRegression",
     "file": "r/R/abh_dependence.R",
-    "line": 1386,
+    "line": 1393,
     "args": [
      {
       "name": "x",
@@ -23538,7 +23538,7 @@
     "class": "SimLevTailRegression",
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1723,
+    "line": 1729,
     "args": [
      {
       "name": "self",
@@ -23558,7 +23558,7 @@
     "class": "SimLevTailRegression",
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1533,
+    "line": 1538,
     "args": [
      {
       "name": "x",
@@ -23643,7 +23643,7 @@
     "class": "SimLevTaxProfile",
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 855,
+    "line": 873,
     "args": [
      {
       "name": "x",
@@ -23682,7 +23682,7 @@
     "generic": "print",
     "class": "SimLevTaxTariff",
     "file": "r/R/sim_tax_tariff.R",
-    "line": 505,
+    "line": 506,
     "args": [
      {
       "name": "x",
@@ -23740,7 +23740,7 @@
     "class": "SimLevTaxTariff",
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 508,
+    "line": 509,
     "args": [
      {
       "name": "x",
@@ -23784,7 +23784,7 @@
     "generic": "print",
     "class": "SimLevTaxTariffCompare",
     "file": "r/R/sim_tax_tariff.R",
-    "line": 548,
+    "line": 549,
     "args": [
      {
       "name": "x",
@@ -23810,7 +23810,7 @@
     "class": "SimLevTaxTariffCompare",
     "module": "simlev._sim_tax_tariff",
     "file": "python/simlev/_sim_tax_tariff.py",
-    "line": 685,
+    "line": 686,
     "args": [
      {
       "name": "self",
@@ -23830,7 +23830,7 @@
     "class": "SimLevTaxTariffCompare",
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 560,
+    "line": 561,
     "args": [
      {
       "name": "x",
@@ -23954,7 +23954,7 @@
     "generic": "print",
     "class": "SimLevWalkForward",
     "file": "r/R/ueb_overfitting.R",
-    "line": 738,
+    "line": 739,
     "args": [
      {
       "name": "x",
@@ -24000,7 +24000,7 @@
     "class": "SimLevWalkForward",
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 827,
+    "line": 829,
     "args": [
      {
       "name": "x",
@@ -24124,7 +24124,7 @@
     "generic": "print",
     "class": "SimLevWithdrawal",
     "file": "r/R/ent_withdrawal.R",
-    "line": 2108,
+    "line": 2116,
     "args": [
      {
       "name": "x",
@@ -24150,7 +24150,7 @@
     "class": "SimLevWithdrawal",
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 1277,
+    "line": 1279,
     "args": [
      {
       "name": "self",
@@ -24176,7 +24176,7 @@
     "class": "SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2171,
+    "line": 2176,
     "args": [
      {
       "name": "x",
@@ -24461,7 +24461,7 @@
     "generic": "print",
     "class": "bootstrap_config",
     "file": "r/R/boo_bootstrap.R",
-    "line": 280,
+    "line": 281,
     "args": [
      {
       "name": "x",
@@ -24507,7 +24507,7 @@
     "class": "bootstrap_config",
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 412,
+    "line": 414,
     "args": [
      {
       "name": "x",
@@ -24546,7 +24546,7 @@
     "generic": "print",
     "class": "bootstrap_result",
     "file": "r/R/boo_bootstrap.R",
-    "line": 1459,
+    "line": 1473,
     "args": [
      {
       "name": "x",
@@ -24572,7 +24572,7 @@
     "class": "bootstrap_result",
     "module": "simlev._boo_bootstrap",
     "file": "python/simlev/_boo_bootstrap.py",
-    "line": 1378,
+    "line": 1381,
     "args": [
      {
       "name": "self",
@@ -24592,7 +24592,7 @@
     "class": "bootstrap_result",
     "module": "SimLev.Bootstrap",
     "file": "julia/src/boo_bootstrap.jl",
-    "line": 1574,
+    "line": 1590,
     "args": [
      {
       "name": "x",
@@ -24762,7 +24762,7 @@
     "class": "summary.SimLevBootstrapStudy",
     "module": "SimLev.Bootstrap",
     "file": "julia/src/stu_bootstrap.jl",
-    "line": 1175,
+    "line": 1189,
     "args": [
      {
       "name": "x",
@@ -24801,7 +24801,7 @@
     "generic": "print",
     "class": "summary.SimLevParamSearch",
     "file": "r/R/ueb_param_search.R",
-    "line": 637,
+    "line": 638,
     "args": [
      {
       "name": "x",
@@ -24847,7 +24847,7 @@
     "class": "summary.SimLevParamSearch",
     "module": "SimLev.ParamSearch",
     "file": "julia/src/ueb_param_search.jl",
-    "line": 754,
+    "line": 755,
     "args": [
      {
       "name": "x",
@@ -24886,7 +24886,7 @@
     "generic": "print",
     "class": "summary.SimLevResult",
     "file": "r/R/sim_simulation.R",
-    "line": 496,
+    "line": 499,
     "args": [
      {
       "name": "x",
@@ -24971,7 +24971,7 @@
     "generic": "print",
     "class": "summary.SimLevWithdrawal",
     "file": "r/R/ent_withdrawal.R",
-    "line": 2063,
+    "line": 2071,
     "args": [
      {
       "name": "x",
@@ -24997,7 +24997,7 @@
     "class": "summary.SimLevWithdrawal",
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 1287,
+    "line": 1289,
     "args": [
      {
       "name": "self",
@@ -25017,7 +25017,7 @@
     "class": "summary.SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2114,
+    "line": 2119,
     "args": [
      {
       "name": "x",
@@ -25056,7 +25056,7 @@
     "generic": "print",
     "class": "withdrawal_rule",
     "file": "r/R/ent_withdrawal.R",
-    "line": 349,
+    "line": 351,
     "args": [
      {
       "name": "x",
@@ -25102,7 +25102,7 @@
     "class": "withdrawal_rule",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 374,
+    "line": 376,
     "args": [
      {
       "name": "x",
@@ -25141,7 +25141,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/abh_dependence.R",
-    "line": 1240,
+    "line": 1246,
     "args": [
      {
       "name": "y",
@@ -25190,7 +25190,7 @@
     "class": null,
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1560,
+    "line": 1565,
     "args": [
      {
       "name": "y",
@@ -25239,7 +25239,7 @@
     "class": null,
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1337,
+    "line": 1342,
     "args": [
      {
       "name": "y",
@@ -25430,7 +25430,7 @@
     "class": null,
     "module": "simlev._sim_blocks",
     "file": "python/simlev/_sim_blocks.py",
-    "line": 390,
+    "line": 393,
     "args": [
      {
       "name": "span",
@@ -25509,7 +25509,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 432,
+    "line": 445,
     "args": [
      {
       "name": "span_pos",
@@ -25799,7 +25799,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/reg_regimes.R",
-    "line": 243,
+    "line": 245,
     "args": [
      {
       "name": "data",
@@ -25922,7 +25922,7 @@
     "class": null,
     "module": "SimLev.Regimes",
     "file": "julia/src/reg_regimes.jl",
-    "line": 250,
+    "line": 252,
     "args": [
      {
       "name": "data",
@@ -25989,7 +25989,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/reg_regimes.R",
-    "line": 389,
+    "line": 391,
     "args": [
      {
       "name": "x",
@@ -26040,7 +26040,7 @@
     "class": null,
     "module": "simlev._reg_regimes",
     "file": "python/simlev/_reg_regimes.py",
-    "line": 438,
+    "line": 440,
     "args": [
      {
       "name": "x",
@@ -26089,7 +26089,7 @@
     "class": null,
     "module": "SimLev.Regimes",
     "file": "julia/src/reg_regimes.jl",
-    "line": 438,
+    "line": 440,
     "args": [
      {
       "name": "x",
@@ -26285,7 +26285,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/aus_deep_analysis.R",
-    "line": 462,
+    "line": 474,
     "args": [
      {
       "name": "x",
@@ -26395,7 +26395,7 @@
     "class": null,
     "module": "SimLev.DeepAnalysis",
     "file": "julia/src/aus_deep_analysis.jl",
-    "line": 524,
+    "line": 534,
     "args": [
      {
       "name": "x",
@@ -26455,7 +26455,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/aus_analysis_tests.R",
-    "line": 74,
+    "line": 75,
     "args": [
      {
       "name": "x",
@@ -26681,7 +26681,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/abh_scenarios.R",
-    "line": 182,
+    "line": 186,
     "args": [
      {
       "name": "x",
@@ -26865,7 +26865,7 @@
     "class": null,
     "module": "SimLev.Scenarios",
     "file": "julia/src/abh_scenarios.jl",
-    "line": 181,
+    "line": 184,
     "args": [
      {
       "name": "x",
@@ -26963,7 +26963,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/sze_scenarios.R",
-    "line": 175,
+    "line": 178,
     "args": [
      {
       "name": "data",
@@ -27000,7 +27000,7 @@
     "class": null,
     "module": "simlev._sze_scenarios",
     "file": "python/simlev/_sze_scenarios.py",
-    "line": 188,
+    "line": 190,
     "args": [
      {
       "name": "data",
@@ -27037,7 +27037,7 @@
     "class": null,
     "module": "SimLev.Scenarios",
     "file": "julia/src/sze_scenarios.jl",
-    "line": 194,
+    "line": 197,
     "args": [
      {
       "name": "data",
@@ -27085,7 +27085,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/por_scenarios.R",
-    "line": 226,
+    "line": 229,
     "args": [
      {
       "name": "x",
@@ -27190,7 +27190,7 @@
     "class": null,
     "module": "SimLev.Scenarios",
     "file": "julia/src/por_scenarios.jl",
-    "line": 314,
+    "line": 315,
     "args": [
      {
       "name": "x",
@@ -27266,7 +27266,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/sze_scenarios.R",
-    "line": 84,
+    "line": 86,
     "args": [
      {
       "name": "x",
@@ -27328,7 +27328,7 @@
     "class": null,
     "module": "SimLev.Scenarios",
     "file": "julia/src/sze_scenarios.jl",
-    "line": 108,
+    "line": 110,
     "args": [
      {
       "name": "x",
@@ -28101,7 +28101,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_data_prep.R",
-    "line": 198,
+    "line": 200,
     "args": [
      {
       "name": "...",
@@ -28233,7 +28233,7 @@
     "class": null,
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 371,
+    "line": 372,
     "args": [
      {
       "name": "args...",
@@ -28309,7 +28309,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_data_prep.R",
-    "line": 571,
+    "line": 577,
     "args": [
      {
       "name": "data",
@@ -28372,7 +28372,7 @@
     "class": null,
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 799,
+    "line": 802,
     "args": [
      {
       "name": "data",
@@ -28433,7 +28433,7 @@
     "class": null,
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 806,
+    "line": 810,
     "args": [
      {
       "name": "data",
@@ -28501,7 +28501,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_data_prep.R",
-    "line": 419,
+    "line": 423,
     "args": [
      {
       "name": "data",
@@ -28544,7 +28544,7 @@
     "class": null,
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 639,
+    "line": 641,
     "args": [
      {
       "name": "data",
@@ -28587,7 +28587,7 @@
     "class": null,
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 628,
+    "line": 631,
     "args": [
      {
       "name": "data",
@@ -28635,7 +28635,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_data_prep.R",
-    "line": 651,
+    "line": 657,
     "args": [
      {
       "name": "data",
@@ -28679,7 +28679,7 @@
     "class": null,
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 919,
+    "line": 923,
     "args": [
      {
       "name": "data",
@@ -28722,7 +28722,7 @@
     "class": null,
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 906,
+    "line": 910,
     "args": [
      {
       "name": "data",
@@ -28771,7 +28771,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_data_prep.R",
-    "line": 717,
+    "line": 723,
     "args": [
      {
       "name": "data",
@@ -28814,7 +28814,7 @@
     "class": null,
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 1051,
+    "line": 1055,
     "args": [
      {
       "name": "data",
@@ -28857,7 +28857,7 @@
     "class": null,
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 1026,
+    "line": 1030,
     "args": [
      {
       "name": "data",
@@ -29075,7 +29075,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_data_prep.R",
-    "line": 344,
+    "line": 347,
     "args": [
      {
       "name": "data",
@@ -29100,7 +29100,7 @@
     "class": null,
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 504,
+    "line": 505,
     "args": [
      {
       "name": "data",
@@ -29125,7 +29125,7 @@
     "class": null,
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 538,
+    "line": 540,
     "args": [
      {
       "name": "data",
@@ -29161,7 +29161,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_planning.R",
-    "line": 58,
+    "line": 60,
     "args": [
      {
       "name": "data",
@@ -29248,7 +29248,7 @@
     "class": null,
     "module": "SimLev.Planning",
     "file": "julia/src/kon_planning.jl",
-    "line": 72,
+    "line": 74,
     "args": [
      {
       "name": "data",
@@ -29297,7 +29297,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/kon_data_prep.R",
-    "line": 840,
+    "line": 846,
     "args": [
      {
       "name": "...",
@@ -29323,7 +29323,7 @@
     "class": null,
     "module": "simlev._kon_data_prep",
     "file": "python/simlev/_kon_data_prep.py",
-    "line": 1134,
+    "line": 1138,
     "args": [
      {
       "name": "args",
@@ -29354,7 +29354,7 @@
     "class": null,
     "module": "SimLev.DataPrep",
     "file": "julia/src/kon_data_prep.jl",
-    "line": 1106,
+    "line": 1110,
     "args": [
      {
       "name": "args...",
@@ -29488,7 +29488,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ueb_overfitting.R",
-    "line": 504,
+    "line": 505,
     "args": [
      {
       "name": "x",
@@ -29564,7 +29564,7 @@
     "class": null,
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 632,
+    "line": 633,
     "args": [
      {
       "name": "x",
@@ -29637,7 +29637,7 @@
     "class": null,
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 614,
+    "line": 616,
     "args": [
      {
       "name": "x",
@@ -29718,7 +29718,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ueb_overfitting.R",
-    "line": 977,
+    "line": 978,
     "args": [
      {
       "name": "x",
@@ -29781,7 +29781,7 @@
     "class": null,
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 1143,
+    "line": 1144,
     "args": [
      {
       "name": "x",
@@ -29842,7 +29842,7 @@
     "class": null,
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 1100,
+    "line": 1102,
     "args": [
      {
       "name": "x",
@@ -29997,7 +29997,7 @@
     "class": null,
     "module": "SimLev.AnalysisTests",
     "file": "julia/src/ueb_analysis_tests.jl",
-    "line": 496,
+    "line": 497,
     "args": [
      {
       "name": "x",
@@ -30046,7 +30046,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ueb_overfitting.R",
-    "line": 374,
+    "line": 375,
     "args": [
      {
       "name": "r",
@@ -30077,7 +30077,7 @@
     "class": null,
     "module": "simlev._ueb_overfitting",
     "file": "python/simlev/_ueb_overfitting.py",
-    "line": 553,
+    "line": 554,
     "args": [
      {
       "name": "r",
@@ -30108,7 +30108,7 @@
     "class": null,
     "module": "SimLev.Overfitting",
     "file": "julia/src/ueb_overfitting.jl",
-    "line": 509,
+    "line": 511,
     "args": [
      {
       "name": "r",
@@ -30633,7 +30633,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 460,
+    "line": 463,
     "args": [
      {
       "name": "...",
@@ -30660,7 +30660,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 1018,
+    "line": 1025,
     "args": [
      {
       "name": "signals",
@@ -30685,7 +30685,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 1045,
+    "line": 1053,
     "args": [
      {
       "name": "signals...",
@@ -30716,7 +30716,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 525,
+    "line": 528,
     "args": [
      {
       "name": "x",
@@ -30777,7 +30777,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 1247,
+    "line": 1255,
     "args": [
      {
       "name": "x",
@@ -30838,7 +30838,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 1171,
+    "line": 1179,
     "args": [
      {
       "name": "x",
@@ -30904,7 +30904,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 374,
+    "line": 377,
     "args": [
      {
       "name": "x",
@@ -30978,7 +30978,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 526,
+    "line": 529,
     "args": [
      {
       "name": "x",
@@ -31051,7 +31051,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 562,
+    "line": 566,
     "args": [
      {
       "name": "x",
@@ -31142,7 +31142,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 406,
+    "line": 409,
     "args": [
      {
       "name": "x",
@@ -31209,7 +31209,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 757,
+    "line": 762,
     "args": [
      {
       "name": "x",
@@ -31276,7 +31276,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 786,
+    "line": 792,
     "args": [
      {
       "name": "x",
@@ -31360,7 +31360,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 360,
+    "line": 363,
     "args": [
      {
       "name": "x",
@@ -31421,7 +31421,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 414,
+    "line": 416,
     "args": [
      {
       "name": "x",
@@ -31482,7 +31482,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 449,
+    "line": 452,
     "args": [
      {
       "name": "x",
@@ -31554,7 +31554,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 392,
+    "line": 395,
     "args": [
      {
       "name": "x",
@@ -31621,7 +31621,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 646,
+    "line": 650,
     "args": [
      {
       "name": "x",
@@ -31688,7 +31688,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 678,
+    "line": 683,
     "args": [
      {
       "name": "x",
@@ -31766,7 +31766,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 347,
+    "line": 350,
     "args": [
      {
       "name": "x",
@@ -31827,7 +31827,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 286,
+    "line": 287,
     "args": [
      {
       "name": "x",
@@ -31888,7 +31888,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 338,
+    "line": 340,
     "args": [
      {
       "name": "x",
@@ -32040,7 +32040,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 502,
+    "line": 505,
     "args": [
      {
       "name": "x",
@@ -32107,7 +32107,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 1192,
+    "line": 1200,
     "args": [
      {
       "name": "x",
@@ -32174,7 +32174,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 1119,
+    "line": 1127,
     "args": [
      {
       "name": "x",
@@ -32246,7 +32246,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ind_signals.R",
-    "line": 425,
+    "line": 428,
     "args": [
      {
       "name": "x",
@@ -32319,7 +32319,7 @@
     "class": null,
     "module": "simlev._ind_signals",
     "file": "python/simlev/_ind_signals.py",
-    "line": 874,
+    "line": 880,
     "args": [
      {
       "name": "x",
@@ -32392,7 +32392,7 @@
     "class": null,
     "module": "SimLev.Signals",
     "file": "julia/src/ind_signals.jl",
-    "line": 908,
+    "line": 915,
     "args": [
      {
       "name": "x",
@@ -32538,7 +32538,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 341,
+    "line": 350,
     "args": [
      {
       "name": "order_fee_pos",
@@ -32586,7 +32586,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/gzu_slc.R",
-    "line": 85,
+    "line": 87,
     "args": [
      {
       "name": "seed",
@@ -32624,7 +32624,7 @@
     "class": null,
     "module": "SimLev.SLib",
     "file": "julia/src/gzu_slib.jl",
-    "line": 100,
+    "line": 101,
     "args": [
      {
       "name": "seed",
@@ -32830,7 +32830,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_evaluate.jl",
-    "line": 807,
+    "line": 819,
     "args": [
      {
       "name": "data",
@@ -32965,7 +32965,7 @@
     "class": null,
     "module": "simlev._sim_blocks",
     "file": "python/simlev/_sim_blocks.py",
-    "line": 509,
+    "line": 515,
     "args": [
      {
       "name": "thresh",
@@ -32986,7 +32986,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 504,
+    "line": 521,
     "args": [
      {
       "name": "thresh_pos",
@@ -33464,7 +33464,7 @@
     "class": null,
     "module": "simlev",
     "file": "python/simlev/__init__.py",
-    "line": 516,
+    "line": 517,
     "args": [
      {
       "name": "object",
@@ -33539,7 +33539,7 @@
     "generic": "summary",
     "class": "SimLevAnalysis",
     "file": "r/R/aus_deep_analysis.R",
-    "line": 675,
+    "line": 689,
     "args": [
      {
       "name": "object",
@@ -33565,7 +33565,7 @@
     "class": "SimLevAnalysis",
     "module": "simlev._aus_deep_analysis",
     "file": "python/simlev/_aus_deep_analysis.py",
-    "line": 912,
+    "line": 921,
     "args": [
      {
       "name": "self",
@@ -33585,7 +33585,7 @@
     "class": "SimLevAnalysis",
     "module": "SimLev.DeepAnalysis",
     "file": "julia/src/aus_deep_analysis.jl",
-    "line": 776,
+    "line": 786,
     "args": [
      {
       "name": "object",
@@ -33602,7 +33602,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "Hülle um _summary_analysis (julia/src/aus_deep_analysis.jl:776)"
+    "note": "Hülle um _summary_analysis (julia/src/aus_deep_analysis.jl:786)"
    },
    "abweichungen": [
     {
@@ -33637,7 +33637,7 @@
     "generic": "summary",
     "class": "SimLevBackcastFit",
     "file": "r/R/kon_backcast.R",
-    "line": 874,
+    "line": 881,
     "args": [
      {
       "name": "object",
@@ -33683,7 +33683,7 @@
     "class": "SimLevBackcastFit",
     "module": "SimLev.Backcast",
     "file": "julia/src/kon_backcast.jl",
-    "line": 956,
+    "line": 959,
     "args": [
      {
       "name": "object",
@@ -33700,7 +33700,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "Hülle um summary_SimLevBackcastFit (julia/src/kon_backcast.jl:956)"
+    "note": "Hülle um summary_SimLevBackcastFit (julia/src/kon_backcast.jl:959)"
    },
    "abweichungen": [
     {
@@ -33805,7 +33805,7 @@
     "class": "SimLevBootstrapStudy",
     "module": "SimLev.Bootstrap",
     "file": "julia/src/stu_bootstrap.jl",
-    "line": 1108,
+    "line": 1122,
     "args": [
      {
       "name": "obj",
@@ -33828,7 +33828,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "Hülle um _summary_study (julia/src/stu_bootstrap.jl:1108)"
+    "note": "Hülle um _summary_study (julia/src/stu_bootstrap.jl:1122)"
    },
    "abweichungen": [
     {
@@ -33856,7 +33856,7 @@
     "generic": "summary",
     "class": "SimLevParamSearch",
     "file": "r/R/ueb_param_search.R",
-    "line": 624,
+    "line": 625,
     "args": [
      {
       "name": "object",
@@ -33914,7 +33914,7 @@
     "class": "SimLevParamSearch",
     "module": "SimLev.ParamSearch",
     "file": "julia/src/ueb_param_search.jl",
-    "line": 732,
+    "line": 733,
     "args": [
      {
       "name": "object",
@@ -33958,7 +33958,7 @@
     "generic": "summary",
     "class": "SimLevResult",
     "file": "r/R/sim_simulation.R",
-    "line": 434,
+    "line": 437,
     "args": [
      {
       "name": "object",
@@ -34154,7 +34154,7 @@
     "generic": "summary",
     "class": "SimLevWithdrawal",
     "file": "r/R/ent_withdrawal.R",
-    "line": 2020,
+    "line": 2028,
     "args": [
      {
       "name": "object",
@@ -34186,7 +34186,7 @@
     "class": "SimLevWithdrawal",
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 1267,
+    "line": 1269,
     "args": [
      {
       "name": "self",
@@ -34212,7 +34212,7 @@
     "class": "SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2045,
+    "line": 2050,
     "args": [
      {
       "name": "obj",
@@ -34229,7 +34229,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "Hülle um _summary_wd (julia/src/ent_withdrawal.jl:2045)"
+    "note": "Hülle um _summary_wd (julia/src/ent_withdrawal.jl:2050)"
    },
    "abweichungen": [
     {
@@ -34463,7 +34463,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/tak_tactical.R",
-    "line": 907,
+    "line": 915,
     "args": [
      {
       "name": "...",
@@ -34489,7 +34489,7 @@
     "class": null,
     "module": "simlev._tak_tactical",
     "file": "python/simlev/_tak_tactical.py",
-    "line": 1157,
+    "line": 1164,
     "args": [
      {
       "name": "args",
@@ -34520,7 +34520,7 @@
     "class": null,
     "module": "SimLev.Tactical",
     "file": "julia/src/tak_tactical.jl",
-    "line": 988,
+    "line": 998,
     "args": [
      {
       "name": "ws...",
@@ -34550,7 +34550,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/tak_tactical.R",
-    "line": 764,
+    "line": 770,
     "args": [
      {
       "name": "data",
@@ -34661,7 +34661,7 @@
     "class": null,
     "module": "simlev._tak_tactical",
     "file": "python/simlev/_tak_tactical.py",
-    "line": 905,
+    "line": 910,
     "args": [
      {
       "name": "data",
@@ -34770,7 +34770,7 @@
     "class": null,
     "module": "SimLev.Tactical",
     "file": "julia/src/tak_tactical.jl",
-    "line": 823,
+    "line": 831,
     "args": [
      {
       "name": "data",
@@ -34886,7 +34886,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/tak_tactical.R",
-    "line": 848,
+    "line": 856,
     "args": [
      {
       "name": "data",
@@ -34936,7 +34936,7 @@
     "class": null,
     "module": "simlev._tak_tactical",
     "file": "python/simlev/_tak_tactical.py",
-    "line": 1070,
+    "line": 1076,
     "args": [
      {
       "name": "data",
@@ -34995,7 +34995,7 @@
     "class": null,
     "module": "SimLev.Tactical",
     "file": "julia/src/tak_tactical.jl",
-    "line": 919,
+    "line": 929,
     "args": [
      {
       "name": "data",
@@ -35050,7 +35050,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/tak_tactical.R",
-    "line": 361,
+    "line": 363,
     "args": [
      {
       "name": "data",
@@ -35223,7 +35223,7 @@
     "class": null,
     "module": "SimLev.Tactical",
     "file": "julia/src/tak_tactical.jl",
-    "line": 444,
+    "line": 446,
     "args": [
      {
       "name": "data",
@@ -35441,7 +35441,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/tak_tactical.R",
-    "line": 1032,
+    "line": 1041,
     "args": [
      {
       "name": "data",
@@ -35505,7 +35505,7 @@
     "class": null,
     "module": "simlev._tak_tactical",
     "file": "python/simlev/_tak_tactical.py",
-    "line": 1233,
+    "line": 1240,
     "args": [
      {
       "name": "data",
@@ -35566,7 +35566,7 @@
     "class": null,
     "module": "SimLev.Tactical",
     "file": "julia/src/tak_tactical.jl",
-    "line": 1109,
+    "line": 1119,
     "args": [
      {
       "name": "data",
@@ -35642,7 +35642,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/tak_tactical.R",
-    "line": 541,
+    "line": 547,
     "args": [
      {
       "name": "data",
@@ -35780,7 +35780,7 @@
     "class": null,
     "module": "simlev._tak_tactical",
     "file": "python/simlev/_tak_tactical.py",
-    "line": 732,
+    "line": 733,
     "args": [
      {
       "name": "data",
@@ -35919,7 +35919,7 @@
     "class": null,
     "module": "SimLev.Tactical",
     "file": "julia/src/tak_tactical.jl",
-    "line": 682,
+    "line": 689,
     "args": [
      {
       "name": "data",
@@ -36062,7 +36062,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/abh_dependence.R",
-    "line": 1498,
+    "line": 1505,
     "args": [
      {
       "name": "data",
@@ -36130,7 +36130,7 @@
     "class": null,
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1898,
+    "line": 1904,
     "args": [
      {
       "name": "data",
@@ -36197,7 +36197,7 @@
     "class": null,
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1627,
+    "line": 1632,
     "args": [
      {
       "name": "data",
@@ -36374,7 +36374,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/abh_dependence.R",
-    "line": 1340,
+    "line": 1347,
     "args": [
      {
       "name": "data",
@@ -36436,7 +36436,7 @@
     "class": null,
     "module": "simlev._abh_dependence",
     "file": "python/simlev/_abh_dependence.py",
-    "line": 1750,
+    "line": 1756,
     "args": [
      {
       "name": "data",
@@ -36497,7 +36497,7 @@
     "class": null,
     "module": "SimLev.Dependence",
     "file": "julia/src/abh_dependence.jl",
-    "line": 1468,
+    "line": 1473,
     "args": [
      {
       "name": "data",
@@ -36625,7 +36625,7 @@
     "class": null,
     "module": "simlev._sim_blocks",
     "file": "python/simlev/_sim_blocks.py",
-    "line": 642,
+    "line": 651,
     "args": [
      {
       "name": "rate",
@@ -36686,7 +36686,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_blocks.jl",
-    "line": 704,
+    "line": 722,
     "args": [
      {
       "name": "rate_pos",
@@ -36760,7 +36760,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/sim_tax_tariff.R",
-    "line": 128,
+    "line": 129,
     "args": [
      {
       "name": "file",
@@ -36810,7 +36810,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 151,
+    "line": 152,
     "args": [
      {
       "name": "file_pos",
@@ -36846,7 +36846,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/sim_tax_tariff.R",
-    "line": 525,
+    "line": 526,
     "args": [
      {
       "name": "x",
@@ -36877,7 +36877,7 @@
     "class": null,
     "module": "simlev._sim_tax_tariff",
     "file": "python/simlev/_sim_tax_tariff.py",
-    "line": 731,
+    "line": 732,
     "args": [
      {
       "name": "x",
@@ -36908,7 +36908,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 547,
+    "line": 548,
     "args": [
      {
       "name": "x",
@@ -37444,7 +37444,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ent_withdrawal.R",
-    "line": 494,
+    "line": 496,
     "args": [
      {
       "name": "data",
@@ -37526,7 +37526,7 @@
     "class": null,
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 582,
+    "line": 584,
     "args": [
      {
       "name": "data",
@@ -37605,7 +37605,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 516,
+    "line": 518,
     "args": [
      {
       "name": "data",
@@ -37694,7 +37694,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ent_withdrawal.R",
-    "line": 2206,
+    "line": 2216,
     "args": [
      {
       "name": "type",
@@ -37762,7 +37762,7 @@
     "class": null,
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 2628,
+    "line": 2633,
     "args": [
      {
       "name": "type",
@@ -37829,7 +37829,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2311,
+    "line": 2317,
     "args": [
      {
       "name": "type_pos",
@@ -37914,7 +37914,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ent_withdrawal.R",
-    "line": 1884,
+    "line": 1892,
     "args": [
      {
       "name": "x",
@@ -37970,7 +37970,7 @@
     "class": null,
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 2206,
+    "line": 2211,
     "args": [
      {
       "name": "x",
@@ -38025,7 +38025,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 1957,
+    "line": 1962,
     "args": [
      {
       "name": "x",
@@ -38103,7 +38103,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ent_withdrawal.R",
-    "line": 717,
+    "line": 719,
     "args": [
      {
       "name": "x",
@@ -38172,7 +38172,7 @@
     "class": null,
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 838,
+    "line": 840,
     "args": [
      {
       "name": "x",
@@ -38239,7 +38239,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 735,
+    "line": 737,
     "args": [
      {
       "name": "x",
@@ -38315,7 +38315,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ent_withdrawal.R",
-    "line": 879,
+    "line": 881,
     "args": [
      {
       "name": "real_returns",
@@ -38340,7 +38340,7 @@
     "class": null,
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 1120,
+    "line": 1122,
     "args": [
      {
       "name": "real_returns",
@@ -38365,7 +38365,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 956,
+    "line": 958,
     "args": [
      {
       "name": "real_returns",
@@ -38395,7 +38395,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ent_withdrawal.R",
-    "line": 266,
+    "line": 268,
     "args": [
      {
       "name": "type",
@@ -38717,7 +38717,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 263,
+    "line": 265,
     "args": [
      {
       "name": "type_pos",
@@ -38908,7 +38908,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/ent_withdrawal.R",
-    "line": 1465,
+    "line": 1472,
     "args": [
      {
       "name": "x",
@@ -39043,7 +39043,7 @@
     "class": null,
     "module": "simlev._ent_withdrawal",
     "file": "python/simlev/_ent_withdrawal.py",
-    "line": 1368,
+    "line": 1370,
     "args": [
      {
       "name": "x",
@@ -39176,7 +39176,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 1426,
+    "line": 1431,
     "args": [
      {
       "name": "x",

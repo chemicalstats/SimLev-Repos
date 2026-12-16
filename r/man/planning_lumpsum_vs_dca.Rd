@@ -83,7 +83,9 @@ oben). Attribut
 \code{summary}: \code{win_rate} (Anteil der Starttermine mit Vorsprung
 der Einmalanlage), \code{mean_advantage}, \code{median_advantage},
 \code{mlsa} (mittlerer Vorsprung bei Gewinn) und \code{mlsd} (mittlerer
-Rueckstand bei Verlust), alle als Anteil; Attribut \code{settings}.
+Rueckstand bei Verlust), alle als Anteil; ein Start mit
+|\code{advantage}| hoechstens 1e-12 ist ein Gleichstand und zaehlt weder
+als Gewinn noch als Verlust (auch nicht in \code{win_rate}); Attribut \code{settings}.
 
 Warnungen und Hinweise der einzelnen Laeufe (z. B. von \code{simulation()}) erscheinen seit 1.7.0 nach der
 Studie je Text einmal, bei mehreren Laeufen mit der Anzahl (z. B. \dQuote{(3-mal)}); die Warnungen stehen
@@ -105,7 +107,9 @@ Einstiegsphase (Sparplan). Danach wird das DCA-Depot fortgeschrieben:
 Horizont gleich, z. B. Buy-and-Hold ohne Rebalancing, ohne Steuern),
 haelt auch das DCA-Depot seine Stueckzahlen: Endwert = Summe der
 Stueckzahlen am Ende der Einstiegsphase x Kurs am Horizont plus Cash.
-Jedes Asset behaelt so seine eigenen Gewichte.}
+Jedes Asset behaelt so seine eigenen Gewichte.
+Gleich heisst: Abweichung hoechstens 1e-9 mal das Groessere aus 1 und
+der Stueckzahl am Ende der Einstiegsphase.}
 \item{Naeherung}{Sonst (Rebalancing, Signale, Steuern mit
 Vorabpauschale oder Kosten, die Stueck verkaufen) waechst das DCA-Depot
 mit dem zeitgewichteten Index der Einmalanlage (\code{\link[=result_index]{result_index()}}),

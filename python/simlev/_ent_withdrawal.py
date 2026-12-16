@@ -239,8 +239,9 @@ def withdrawal_rule(type=tuple(_WD_RULES), *, rate=4, ceiling=None, floor=None, 
     Erzeugt eine validierte Entnahmeregel für ``withdrawal_simulation()`` und ``withdrawal_max_rate()``. Die
     Jahresentnahme wird zu Beginn jedes Planjahres festgelegt (Guyton & Klinger 2006; Suarez et al. 2015) und bei
     unterjährigen Perioden gleichmäßig ausgezahlt (Jahresbetrag / Perioden je Jahr). Alle Beträge sind
-    Netto-Konsum; Steuern werden zusätzlich aus dem Depot verkauft. Alle Raten und Schranken werden in Prozent
-    angegeben (``rate = 4`` bedeutet 4 % des Depots); welche Argumente eine Regel nutzt, zeigt die Tabelle unter
+    Netto-Konsum; Steuern werden zusätzlich aus dem Depot verkauft. Raten und Schranken werden in Prozent
+    angegeben (``rate = 4`` bedeutet 4 % des Depots), außer den Geldbeträgen ``min_real``, ``max_real`` und
+    ``fv`` und den Faktoren ``cape_b`` und ``ratchet_threshold``; welche Argumente eine Regel nutzt, zeigt die Tabelle unter
     Details. Jedes Argument muss eine einzelne Zahl ohne ``NA`` im zulässigen Bereich sein (Prozentsätze wie
     ``floor``, ``cut``, ``smoothing``, ``floor95``, ``extra``, ``max_rate`` 0 bis 100, ``ceiling``, ``raise``,
     ``inflation_cap`` >= 0, ``min_real <= max_real``, bei ``vpw`` ``age < max_age`` und ``max_rate > 0``); sonst
@@ -254,7 +255,8 @@ def withdrawal_rule(type=tuple(_WD_RULES), *, rate=4, ceiling=None, floor=None, 
             - "percent": Fester Prozentsatz des aktuellen Depots: rate · P.
             - "vanguard": Vanguard Dynamic Spending: rate · P, die Veränderung gegenüber W_t-1(1+π) (also real)
               begrenzt auf +``ceiling`` Prozent / -``floor`` Prozent (Standard 5 / 2,5).
-            - "guyton_klinger": Guyton & Klinger (2006): Erstentnahme rate · P_1, Anfangsrate WR_0 = W_1 / P_1.
+            - "guyton_klinger": Guyton & Klinger (2006): Erstentnahme rate · P_1, Anfangsrate WR_0 = W_1 / P_1
+              (W_1 nach ``min_real``/``max_real``).
               Danach W_t-1 mit Inflationsausgleich (höchstens ``inflation_cap`` Prozent). Withdrawal-Rule
               (``skip_inflation``): kein Inflationsausgleich, wenn die nominale Depotrendite des Vorjahres negativ
               war und die inflationierte Entnahme eine Rate über WR_0 ergäbe. Capital-Preservation-Rule: Kürzung
@@ -1522,7 +1524,8 @@ def withdrawal_simulation(x, rule=None, *, start_value=1e6, inflation=0, frequen
             Steuern, Konsumkennzahlen und PWR (diese nur bei Jahresperioden, sonst ``NA``) beziehen sich auf den
             jeweiligen Horizont; Endvermögen und Steuern enthalten dabei die Abrechnung der Vorabpauschale des
             Horizontjahres wie am Pfadende (ein Pfad mit H Jahren und Horizont H auf längeren Pfaden ergeben
-            dasselbe) (``paths["horizon"]``, Erfolg über die volle Pfadlänge in ``paths["success_full"]``).
+            dasselbe, außer bei Regeln, die die Restjahre nutzen: ``one_over_n``, ``abw``, ``hebeler`` und die
+            Capital-Preservation-Rule von ``guyton_klinger``) (``paths["horizon"]``, Erfolg über die volle Pfadlänge in ``paths["success_full"]``).
             Horizonte über der Pfadlänge werden mit Warnung gekürzt. Die Regel selbst rechnet weiter mit den
             Restjahren der vollen Pfadlänge. Nicht zu verwechseln mit ``horizon`` in ``planning_goal()``
             (Perioden).
@@ -1583,12 +1586,13 @@ def withdrawal_simulation(x, rule=None, *, start_value=1e6, inflation=0, frequen
         Ablauf je Planjahr: Zu Beginn legt die Regel den Jahresbetrag fest; er wird gleichmäßig auf die Perioden
         des Jahres verteilt und je nach ``timing`` zu Beginn oder Ende jeder Periode als Netto-Betrag entnommen
         (abzüglich ``income``). Ein Pfad scheitert, sobald eine geplante Entnahme nicht mehr voll bezahlt werden
-        kann. Ausnahme Verzehrregeln (``one_over_n``, ``vpw``, ``abw``, ``hebeler``): Sie leeren das Depot
+        kann (Fehlbetrag einer Periode größer als 1e-8 mal das Größere aus 1 und dem Periodenbetrag nach Abzug von
+        ``income``). Ausnahme Verzehrregeln (``one_over_n``, ``vpw``, ``abw``, ``hebeler``): Sie leeren das Depot
         planmäßig im letzten Planjahr bzw. in dem Jahr, für das sie das ganze Depot vorsehen (Jahresbetrag >=
-        Depotwert zu Jahresbeginn, z. B. ``vpw`` bei Erreichen von ``max_age``). Wird das Depot in einem solchen
+        Depotwert zu Jahresbeginn, relativ bis auf 1e-12, z. B. ``vpw`` bei Erreichen von ``max_age``). Wird das Depot in einem solchen
         Jahr vollständig verkauft und fällt die Entnahme dabei kleiner aus (Steuern und Kosten aus dem Erlös
         bezahlt, bei unterjährigen Perioden auch Kursverluste im Jahr), ist das kein Fehlschlag, sofern der
-        Jahresbetrag das Depot zu Jahresbeginn nicht übersteigt (sonst, z. B. bei ``hebeler`` mit einer Untergrenze ``min_real``,
+        Jahresbetrag das Depot zu Jahresbeginn um nicht mehr als relativ 1e-9 übersteigt (sonst, z. B. bei ``hebeler`` mit einer Untergrenze ``min_real``,
         bleibt es ein Fehlschlag). Bei allen anderen Regeln zählt jede nicht voll bezahlte Entnahme als
         Fehlschlag. Alle "realen" Größen sind durch die aufgelaufene Inflation geteilt, also in Kaufkraft des
         Startzeitpunkts.
@@ -1596,7 +1600,8 @@ def withdrawal_simulation(x, rule=None, *, start_value=1e6, inflation=0, frequen
         Seit 1.7.0: Die Regel ``hebeler`` entnimmt im letzten Planjahr höchstens das Depot zu Jahresbeginn (die
         Annuität verzehrt es dort ganz; die geglättete Vorjahresentnahme lag bis 1.6.6 oft darüber, und der Pfad galt
         als gescheitert). Das Sicherheitsäquivalent ``ce_spending`` rechnet Jahre ohne Konsum mit der Untergrenze 1e-9
-        x ``start_value``; für gescheiterte Pfade hinge es nur an dieser Untergrenze und ist darum ``NA`` (mit
+        x ``start_value``; für gescheiterte Pfade ist es für jedes ``gamma`` ``NA``, da es bei
+        ``gamma >= 1`` nur an dieser Untergrenze hinge (mit
         Hinweis; bis 1.6.6 eine bedeutungslose Kleinstzahl). Mit Steuern ist ``terminal_real`` das Depot vor der
         Steuer auf stille Reserven. Mit ``timing = "end"`` wird der zu Periodenbeginn festgelegte Betrag am
         Periodenende gezahlt; real (in Startkaufkraft) ist er um die Inflation der Periode kleiner (Jahresperioden, 2
@@ -2208,8 +2213,8 @@ def withdrawal_max_rate(x, rule=None, *, success=0.95, lower=0.5, upper=20, tol=
     """Maximale Anfangsrate für eine Ziel-Erfolgsquote (Bisektion).
 
     Bestimmt per Bisektion die höchste Entnahmerate (``rate`` der Regel), bei der der (mit den Pfadgewichten
-    gewichtete) Anteil erfolgreicher Pfade mindestens ``success`` beträgt. Für die konstante Regel ohne Steuern
-    und Einkommen entspricht das dem Quantil der Perfect Withdrawal Rate (historisch: Minimum über alle Kohorten =
+    gewichtete) Anteil erfolgreicher Pfade mindestens ``success`` beträgt. Für die konstante Regel ohne Steuern,
+    Verkaufskosten und Einkommen bei jährlicher Entnahme zu Jahresbeginn entspricht das dem Quantil der Perfect Withdrawal Rate (historisch: Minimum über alle Kohorten =
     SWR). Jeder Suchschritt ruft ``withdrawal_simulation()`` mit ``keep_paths = False`` auf.
 
     Args:
@@ -2663,7 +2668,8 @@ def withdrawal_horizon(type=("fixed", "uniform", "discrete", "normal", "triangul
         - uniform: ``min``, ``max``: ganzzahlig gleichverteilt.
         - discrete: ``years``, ``prob``: eigene Wahrscheinlichkeiten je Laufzeit, z. B. ``years = [25, 30, 35,
           40], prob = [.3, .4, .2, .1]``.
-        - normal: ``mean``, ``sd``, ``min``, ``max``: gerundet und auf ``[min, max]`` begrenzt.
+        - normal: ``mean``, ``sd``, ``min``, ``max``: gerundet und auf ``[min, max]`` begrenzt (Werte außerhalb werden auf
+          die Grenze gesetzt, nicht neu gezogen; ``min`` und ``max`` erhalten so die Wahrscheinlichkeit der Ränder).
         - triangular: ``min``, ``mode``, ``max`` mit ``min <= mode <= max``.
         - sample: ``years``: eigene Stichprobe von Laufzeiten, aus der mit Zurücklegen gezogen wird.
 

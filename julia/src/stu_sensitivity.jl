@@ -327,7 +327,7 @@ handelt eine Anlage am Termin nicht, handelt sie an ihrem nächsten eigenen Hand
   Seit 1.6.4 geprüft: benannte Liste, je Eintrag Einheit und Abstand; seit 1.6.5 auch die Werte (Einheit aus
   den drei Namen, Abstand ganze Zahl ≥ 1 bis zur Obergrenze von `rebalance_plan()`).
 - `offsets`: Numerischer Vektor: Kalendertage vor dem Ende des Monats, Dreimonatsblocks bzw. Jahres, in dem
-  der Termin liegt (0 = letzter Tag; `rebalance_plan(anchor = "end", days = offset + 1)`). `nothing`
+  der Termin liegt (0 = letzter Tag; `rebalance_plan(anchor = "end", days = offset + 1)`). Ganze Zahlen von 0 bis 30, da `days` nur 1 bis 31 annimmt (sonst Fehler). `nothing`
   (Standard) rebalanciert am Periodenanfang.
   Seit 1.6.4 ganze Zahlen ≥ 0.
 - `bands`: Toleranzbänder in Prozent (5 = 5 Prozent); `NA` (Standard) = an jedem Termin rebalancieren. Mehrere
@@ -543,17 +543,17 @@ Tabelle (RFrame) der Klasse `SimLevSensitivity` mit `leverage` und den Kennzahle
 (fehlgeschlagene Läufe fehlen; seit 1.6.5 mit Warnung und Attribut `failed`, Tabelle mit `leverage` und
 `error`; schlagen alle fehl, ein Fehler); Attribut `optimal` (benannter Vektor `cagr`, `sharpe`: Hebel mit
 maximaler CAGR bzw. Sharpe Ratio; seit 1.6.4 NA ohne diese Kennzahl bzw. ohne Wert; seit 1.6.5 NA mit Hinweis,
-wenn mehrere Hebel mit dem besten Wert gleichauf liegen, Abstand höchstens relativ 1e-12, z. B. die Sharpe Ratio
+wenn mehrere Hebel mit dem besten Wert gleichauf liegen, Abstand höchstens 1e-12 mal das Größere aus 1 und den Beträgen der Werte, z. B. die Sharpe Ratio
 ohne Finanzierungskosten und ohne risikolosen Zins) und `kind = "leverage"`. Mit Sparplan (`sim_args`) ist `cagr` geldgewichtet (XIRR).
 Ausgabe und Grafik über `print()` und `plot()`.
 
 Seit 1.7.0: Fällt eine Tagesrendite der Hebelreihe auf -100 % oder darunter (Knock-out), bleibt die Reihe danach bei
 0. Die Spalte `knockout` ist dann wahr, `cagr` ist -1 (statt einer Rechnung mit dem Rest 1e-8), es erscheint eine
 Warnung, und der Hebel kann nicht optimal sein. Der Sharpe-optimale Hebel liegt bei täglich zurückgesetztem Hebel
-rechnerisch am Rand des Rasters: Mittel und Schwankung der Tagesrendite wachsen etwa linear mit dem Hebel L, die
+ohne Spread rechnerisch am Rand des Rasters: Mittel und Schwankung der Tagesrendite wachsen etwa linear mit dem Hebel L, die
 Sharpe Ratio ist näherungsweise a + b / L mit b proportional zu Zins minus TER minus risikolosem Zins und damit
 monoton in L (b > 0: kleinster Hebel, etwa mit `rate = 3` und ohne risikolosen Zins; b < 0: größter Hebel, etwa mit
-`expense = 0.5`; b = 0: alle gleichauf, `NA`). Liegt er am Rand, erscheint ein Hinweis.
+`expense = 0.5`; b = 0: alle gleichauf, `NA`). Mit Spread gilt das je Abschnitt mit eigenem b (der Spread wirkt nur auf den finanzierten bzw. leerverkauften Anteil): die Sharpe Ratio hat bei L = 1 einen Knick, und das Optimum kann dort im Inneren des Rasters liegen. Liegt er am Rand, erscheint ein Hinweis.
 
 Warnungen und Hinweise der einzelnen Läufe (z. B. von `simulation()`) erscheinen seit 1.7.0 nach der Studie je Text
 einmal, bei mehreren Läufen mit der Anzahl (z. B. „(3-mal)“); die Warnungen stehen zusätzlich im Attribut `warnings`

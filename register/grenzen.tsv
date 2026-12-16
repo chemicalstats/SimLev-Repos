@@ -135,7 +135,7 @@ M127b	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	125	static constexpr auto 
 M127c	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	126	static constexpr auto MS_ZWILLING_BLEIBEN = 0.9;	0.9	Modell	MS_ZWILLING_BLEIBEN	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
 M127d	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	127	static constexpr auto MS_ZWILLING_WECHSEL = 0.1;	0.1	Modell	MS_ZWILLING_WECHSEL	ja	1	Code-Kommentar	Regime geteilt: omega 0.7- bzw. 1.4-fach, Bleiben 0.9 p bzw. Wechsel zum Zwilling 0.1 p
 M128	core/slc_gmo_msgarch.cpp	sl_msgarch_estimate_mt	128	static constexpr auto MS_BESSER_REL = 1e-10;	1e-10	Modell	MS_BESSER_REL	ja	1		offen
-M129	core/slc_models.h		328	#define SL_MSGARCH_MAXSTART 20	20	Modell	SL_MSGARCH_MAXSTART	ja	0	Code-Kommentar	bis 1.0.0 12
+M129	core/slc_models.h		329	#define SL_MSGARCH_MAXSTART 20	20	Modell	SL_MSGARCH_MAXSTART	ja	0	Code-Kommentar	bis 1.0.0 12
 E001	core/slk_sim_engine.h	rest_floor,sell_count	926	static constexpr double REST_REL = 1e-12;	1e-12	Engine	REST_REL	ja	2		offen
 E003	core/slk_sim_engine.h	sig_true	83	static constexpr auto ENG_SIGNAL_WAHR = 1.0;	1.0	Engine	ENG_SIGNAL_WAHR	ja	1		offen
 E005	core/slk_sim_engine.h	sell_count	84	static constexpr auto ENG_STUECK_MIN = 1;	1	Engine	ENG_STUECK_MIN	ja	2		offen

@@ -504,7 +504,7 @@ print.SimLevRealityCheck <- function(x, ...) {
 #'   Eine Reihe mit Standardabweichung hoechstens 1e-10 je Periode gilt wie bei den uebrigen Sharpe-Funktionen als
 #'   ohne Schwankung (Abbruch; bis 1.6.6 nur bei lauter gleichen Werten).
 #' @section Bedeutung der Laenge (seit 1.7.1):
-#'   \code{needed_periods} ist die Laenge, bei der die PSR zum Ziel \code{target} im Mittel gerade \code{prob}
+#'   \code{needed_periods} ist die Laenge, bei der die PSR zum Ziel \code{target} mit den eingesetzten Schaetzwerten gerade \code{prob}
 #'   erreicht. Eine Historie dieser Laenge reicht deshalb nur mit etwa 50 Prozent Chance: in einer Studie mit
 #'   simulierten Renditen (echte Maerkte nicht geprueft; Sharpe Ratio 0,06 bis 0,2 je Periode, \code{target} 0,
 #'   \code{prob} 0,95) erreichte die Haelfte der Reihen \code{sufficient} bei 0,85 bis 1,03 dieser Laenge

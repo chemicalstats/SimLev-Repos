@@ -25,8 +25,8 @@ mit \code{date}, Spalten \code{<spalte>.<linie>} und Attribut \code{filled}.
 \eqn{MID_k = (\max_k C + \min_k C) / 2} über die letzten \eqn{k} Handelstage einschließlich des aktuellen:
 \code{tenkan} = \eqn{MID_{tenkan}}, \code{kijun} = \eqn{MID_{kijun}}, \code{senkou_a} = (\code{tenkan} +
 \code{kijun}) / 2, \code{senkou_b} = \eqn{MID_{senkou}}. Die übliche Darstellung verschiebt
-\code{senkou_a} und \code{senkou_b} um 26 Tage nach vorn und \code{chikou} um 26 Tage zurück; das ist reine Anzeige
-und würde im Backtest künftige Kurse nutzen. Hier steht jede Linie an dem Tag, an dem sie bekannt ist. Für die
+\code{senkou_a} und \code{senkou_b} um 26 Tage nach vorn und \code{chikou} um 26 Tage zurück; das ist reine Anzeige.
+Die Rückverschiebung von \code{chikou} würde im Backtest künftige Kurse nutzen, die nach vorn verschobene Wolke nicht. Hier steht jede Linie an dem Tag, an dem sie bekannt ist. Für die
 verschobene Wolke \code{senkou_a} und \code{senkou_b} der Zeile \eqn{t - 26} mit dem Kurs der Zeile \eqn{t}
 vergleichen. \code{NA} vorn \eqn{k - 1} je Linie, bei \code{senkou_a} nach der längeren der beiden Linien.
 

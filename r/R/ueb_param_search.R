@@ -48,7 +48,7 @@
 #' @param integer Logisch (Standard \code{FALSE}): Raster- und Zufallswerte
 #'   auf ganze Zahlen runden; doppelte Rasterwerte entfallen. Bei Zufallssuche
 #'   und LHS kommt seit 1.7.0 jede ganze Zahl von \code{round(lower)} bis
-#'   \code{round(upper)} gleich oft vor (mit \code{log = TRUE} log-gleichverteilt
+#'   \code{round(upper)} mit gleicher Wahrscheinlichkeit vor (mit \code{log = TRUE} log-gleichverteilt
 #'   ueber die vollen Zellen \eqn{[v - 0.5, v + 0.5]}); bis 1.6.6 kamen die
 #'   Randwerte nur halb so oft vor, und ein LHS mit n Punkten ueber n Werte traf
 #'   nicht jeden Wert.
@@ -261,7 +261,7 @@ print.SimLevParamSpace <- function(x, ...) {
 #'   \code{builder} fehlt; sonst ungenutzt.
 #' @param method \code{"grid"} (Standard, volles Raster), \code{"random"}
 #'   (Zufallssuche) oder \code{"lhs"} (Latin Hypercube; gleichmaessige
-#'   Abdeckung bei vielen Dimensionen).
+#'   Abdeckung jeder einzelnen Dimension).
 #' @param n Anzahl Punkte bei \code{"random"} und \code{"lhs"} (ganze Zahl,
 #'   Standard 50); bei \code{"grid"} ignoriert. Doppelte Punkte werden
 #'   entfernt und in hoechstens 20 Runden nachgezogen; es koennen weniger
@@ -535,7 +535,8 @@ param_search <- function(data, builder = NULL, space, strategy = NULL,
 #'   \sqrt{valid / M}\,(\bar v - m)} mit \eqn{\bar v} = Mittel der
 #'   Nachbarschaft, \eqn{m} = Mittel der Kennzahl ueber alle Punkte und \eqn{M}
 #'   = groesste Zahl gueltiger Nachbarn. Unter reinem Rauschen hat das Plateau
-#'   dann fuer alle Punkte dieselbe Streuung; Randpunkte werden trotzdem etwas
+#'   dann fuer alle Punkte annaehernd dieselbe Streuung (am Rand etwas groesser,
+#'   weil \eqn{m} auch die Nachbarn enthaelt); Randpunkte werden trotzdem etwas
 #'   oefter bestes Plateau als innere (Simulation mit normalverteiltem Rauschen
 #'   auf einem 10 x 10-Raster, \code{radius = 1}, 200 000 Laeufe: gewichtet 40,6
 #'   % am Rand bei 36 % Randpunkten, ungewichtet 70 %; Ecken gewichtet 5,1 %

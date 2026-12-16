@@ -108,8 +108,9 @@ beste Punkt bestimmt und sein Rang Out-of-Sample gemessen
 gewaehlte Punkt Out-of-Sample nicht ueber dem Median landet
 (\eqn{\lambda \le 0}, Schaetzer \eqn{\int_{-\infty}^0 f(\lambda)d\lambda}
 nach Bailey et al.; \eqn{\lambda = 0}, also genau der Median-Rang, zaehlt
-mit). Werte nahe 0 sprechen fuer echte Ueberlegenheit, Werte um 0.5 und
-darueber fuer eine Auswahl nach Zufall. Bei reinem Zufall und ungerader
+mit). Werte nahe 0 sprechen fuer echte Ueberlegenheit des
+gewaehlten Punkts gegenueber den anderen Punkten (die PBO misst nur Raenge,
+nicht ob der Punkt Gewinn bringt), Werte um 0.5 und darueber fuer eine Auswahl nach Zufall. Bei reinem Zufall und ungerader
 Punktezahl N landet der gewaehlte Punkt mit Wahrscheinlichkeit 1/N genau
 auf dem Median; der Erwartungswert der PBO ist dann (N + 1) / (2N) statt
 0.5 (z. B. 0.67 bei N = 3, 0.6 bei N = 5). Gleichstaende (z. B. identische

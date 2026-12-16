@@ -76,9 +76,9 @@ zwischen \code{base} und \code{max_exposure} (Pflicht, wenn
 \item{every}{Anpassungsrhythmus des Risikoanteils: \code{"month"}
 (Standard), \code{"week"}, \code{"day"} oder \code{"quarter"}.}
 
-\item{ppy}{Tage mit Kursbewegung je Jahr fuer die Annualisierung.
-Standard \code{NULL} = aus den Daten ermittelt (Zahl der Tage mit
-Bewegung geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
+\item{ppy}{Handelstage je Jahr fuer die Annualisierung. Handelstage sind die Zeilen ab der zweiten, an denen mindestens eine der Risikoanlagen handelt, auch solche mit Portfoliorendite 0, die nicht ins Fenster \code{window} zaehlen.
+Standard \code{NULL} = aus den Daten ermittelt (Zahl der
+Handelstage geteilt durch die Laenge des Zeitraums in Jahren, z. B. rund
 252 bei Boersentagen, 365 bei
 einem Index, der auch am Wochenende notiert).}
 }

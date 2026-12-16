@@ -476,7 +476,6 @@ julia/src/ueb_slib_bst.jl	UEB	H	huelle					julia/src/slib.jl	32
 julia/src/ueb_slib_ps.jl	UEB	H	huelle					julia/src/slib.jl	33	
 julia/src/withdrawal.jl	IBA	H	huelle					julia/src/SimLev.jl	192	
 julia/src/withdrawal_core.jl	IBA	H	huelle					julia/src/SimLev.jl	189	
-julia/src/wra_config.jl	WRA	H	huelle					julia/src/SimLev.jl	124	
 julia/src/wra_wrapper.jl	WRA	H	huelle					julia/src/SimLev.jl	142	
 python/simlev/__init__.py	DSH,IAU,IPR,SIM	H	huelle							
 python/simlev/_abh_dependence.py	ABH	H	huelle							
@@ -829,7 +828,6 @@ r/R/sim_withdrawal.R	SIM	H	huelle						113
 r/R/sim_wrapper.R	SIM	H	huelle						114	
 r/R/stu_bootstrap.R	STU	H	huelle						12	
 r/R/stu_sensitivity.R	STU	H	huelle						61	
-r/R/stu_sim_validate.R	STU	H	huelle						76	
 r/R/stu_slc.R	STU	H	huelle						84	
 r/R/sze_dependence.R	SZE	H	huelle						33	
 r/R/sze_scenarios.R	SZE	H	huelle						60	

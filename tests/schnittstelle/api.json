@@ -785,7 +785,7 @@
     ],
     "module": "simlev._sim_tax_tariff",
     "file": "python/simlev/_sim_tax_tariff.py",
-    "line": 672,
+    "line": 679,
     "bases": [
      "RList",
      "OrderedDict",
@@ -1502,7 +1502,7 @@
     ],
     "module": "simlev._stu_sensitivity",
     "file": "python/simlev/_stu_sensitivity.py",
-    "line": 358,
+    "line": 451,
     "bases": [
      "_RFrame",
      "DataFrame",
@@ -3872,7 +3872,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/stu_bootstrap.R",
-    "line": 483,
+    "line": 492,
     "args": [
      {
       "name": "data",
@@ -4397,7 +4397,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/stu_bootstrap.R",
-    "line": 234,
+    "line": 243,
     "args": [
      {
       "name": "res",
@@ -16582,7 +16582,7 @@
     "generic": "plot",
     "class": "SimLevBootstrapStudy",
     "file": "r/R/stu_bootstrap.R",
-    "line": 897,
+    "line": 906,
     "args": [
      {
       "name": "x",
@@ -18447,7 +18447,7 @@
     "generic": "plot",
     "class": "SimLevSensitivity",
     "file": "r/R/stu_sensitivity.R",
-    "line": 508,
+    "line": 576,
     "args": [
      {
       "name": "x",
@@ -18479,7 +18479,7 @@
     "class": "SimLevSensitivity",
     "module": "simlev._stu_sensitivity",
     "file": "python/simlev/_stu_sensitivity.py",
-    "line": 433,
+    "line": 526,
     "args": [
      {
       "name": "x",
@@ -18511,7 +18511,7 @@
     "class": "SimLevSensitivity",
     "module": "SimLev.Sensitivity",
     "file": "julia/src/stu_sensitivity.jl",
-    "line": 718,
+    "line": 791,
     "args": [
      {
       "name": "x",
@@ -18534,7 +18534,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_sens, julia/src/stu_sensitivity.jl:718)"
+    "note": "über _plot_method (Zeichenfunktion _plot_sens, julia/src/stu_sensitivity.jl:791)"
    },
    "abweichungen": [
     {
@@ -19218,7 +19218,7 @@
     "class": "SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2175,
+    "line": 2177,
     "args": [
      {
       "name": "x",
@@ -19253,7 +19253,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "über _plot_method (Zeichenfunktion _plot_wd, julia/src/ent_withdrawal.jl:2175)"
+    "note": "über _plot_method (Zeichenfunktion _plot_wd, julia/src/ent_withdrawal.jl:2177)"
    },
    "abweichungen": [
     {
@@ -20948,7 +20948,7 @@
     "generic": "print",
     "class": "SimLevBootstrapStudy",
     "file": "r/R/stu_bootstrap.R",
-    "line": 888,
+    "line": 897,
     "args": [
      {
       "name": "x",
@@ -22116,7 +22116,7 @@
     "class": "SimLevHorizon",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2384,
+    "line": 2386,
     "args": [
      {
       "name": "x",
@@ -23172,7 +23172,7 @@
     "generic": "print",
     "class": "SimLevSensitivity",
     "file": "r/R/stu_sensitivity.R",
-    "line": 560,
+    "line": 628,
     "args": [
      {
       "name": "x",
@@ -23218,7 +23218,7 @@
     "class": "SimLevSensitivity",
     "module": "SimLev.Sensitivity",
     "file": "julia/src/stu_sensitivity.jl",
-    "line": 671,
+    "line": 744,
     "args": [
      {
       "name": "x",
@@ -23740,7 +23740,7 @@
     "class": "SimLevTaxTariff",
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 503,
+    "line": 508,
     "args": [
      {
       "name": "x",
@@ -23810,7 +23810,7 @@
     "class": "SimLevTaxTariffCompare",
     "module": "simlev._sim_tax_tariff",
     "file": "python/simlev/_sim_tax_tariff.py",
-    "line": 678,
+    "line": 685,
     "args": [
      {
       "name": "self",
@@ -23830,7 +23830,7 @@
     "class": "SimLevTaxTariffCompare",
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 555,
+    "line": 560,
     "args": [
      {
       "name": "x",
@@ -24176,7 +24176,7 @@
     "class": "SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2169,
+    "line": 2171,
     "args": [
      {
       "name": "x",
@@ -24716,7 +24716,7 @@
     "generic": "print",
     "class": "summary.SimLevBootstrapStudy",
     "file": "r/R/stu_bootstrap.R",
-    "line": 843,
+    "line": 852,
     "args": [
      {
       "name": "x",
@@ -25017,7 +25017,7 @@
     "class": "summary.SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2112,
+    "line": 2114,
     "args": [
      {
       "name": "x",
@@ -25102,7 +25102,7 @@
     "class": "withdrawal_rule",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 372,
+    "line": 374,
     "args": [
      {
       "name": "x",
@@ -27364,7 +27364,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/stu_sensitivity.R",
-    "line": 135,
+    "line": 198,
     "args": [
      {
       "name": "data",
@@ -27419,7 +27419,7 @@
     "class": null,
     "module": "simlev._stu_sensitivity",
     "file": "python/simlev/_stu_sensitivity.py",
-    "line": 176,
+    "line": 258,
     "args": [
      {
       "name": "data",
@@ -27474,7 +27474,7 @@
     "class": null,
     "module": "SimLev.Sensitivity",
     "file": "julia/src/stu_sensitivity.jl",
-    "line": 149,
+    "line": 216,
     "args": [
      {
       "name": "data",
@@ -27563,7 +27563,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/stu_sensitivity.R",
-    "line": 419,
+    "line": 487,
     "args": [
      {
       "name": "data",
@@ -27637,7 +27637,7 @@
     "class": null,
     "module": "simlev._stu_sensitivity",
     "file": "python/simlev/_stu_sensitivity.py",
-    "line": 677,
+    "line": 770,
     "args": [
      {
       "name": "data",
@@ -27710,7 +27710,7 @@
     "class": null,
     "module": "SimLev.Sensitivity",
     "file": "julia/src/stu_sensitivity.jl",
-    "line": 500,
+    "line": 573,
     "args": [
      {
       "name": "data",
@@ -27831,7 +27831,7 @@
     "generic": null,
     "class": null,
     "file": "r/R/stu_sensitivity.R",
-    "line": 265,
+    "line": 333,
     "args": [
      {
       "name": "data",
@@ -27905,7 +27905,7 @@
     "class": null,
     "module": "simlev._stu_sensitivity",
     "file": "python/simlev/_stu_sensitivity.py",
-    "line": 495,
+    "line": 588,
     "args": [
      {
       "name": "data",
@@ -27978,7 +27978,7 @@
     "class": null,
     "module": "SimLev.Sensitivity",
     "file": "julia/src/stu_sensitivity.jl",
-    "line": 322,
+    "line": 395,
     "args": [
      {
       "name": "data",
@@ -33735,7 +33735,7 @@
     "generic": "summary",
     "class": "SimLevBootstrapStudy",
     "file": "r/R/stu_bootstrap.R",
-    "line": 800,
+    "line": 809,
     "args": [
      {
       "name": "object",
@@ -34212,7 +34212,7 @@
     "class": "SimLevWithdrawal",
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2043,
+    "line": 2045,
     "args": [
      {
       "name": "obj",
@@ -34229,7 +34229,7 @@
     ],
     "defaults_known": true,
     "args_source": "source",
-    "note": "Hülle um _summary_wd (julia/src/ent_withdrawal.jl:2043)"
+    "note": "Hülle um _summary_wd (julia/src/ent_withdrawal.jl:2045)"
    },
    "abweichungen": [
     {
@@ -36810,7 +36810,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 146,
+    "line": 151,
     "args": [
      {
       "name": "file_pos",
@@ -36877,7 +36877,7 @@
     "class": null,
     "module": "simlev._sim_tax_tariff",
     "file": "python/simlev/_sim_tax_tariff.py",
-    "line": 724,
+    "line": 731,
     "args": [
      {
       "name": "x",
@@ -36908,7 +36908,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_tax_tariff.jl",
-    "line": 542,
+    "line": 547,
     "args": [
      {
       "name": "x",
@@ -37605,7 +37605,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 514,
+    "line": 516,
     "args": [
      {
       "name": "data",
@@ -37829,7 +37829,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 2309,
+    "line": 2311,
     "args": [
      {
       "name": "type_pos",
@@ -38025,7 +38025,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 1955,
+    "line": 1957,
     "args": [
      {
       "name": "x",
@@ -38239,7 +38239,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 733,
+    "line": 735,
     "args": [
      {
       "name": "x",
@@ -38365,7 +38365,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 954,
+    "line": 956,
     "args": [
      {
       "name": "real_returns",
@@ -38717,7 +38717,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 261,
+    "line": 263,
     "args": [
      {
       "name": "type_pos",
@@ -39176,7 +39176,7 @@
     "class": null,
     "module": "SimLev.Withdrawal",
     "file": "julia/src/ent_withdrawal.jl",
-    "line": 1424,
+    "line": 1426,
     "args": [
      {
       "name": "x",

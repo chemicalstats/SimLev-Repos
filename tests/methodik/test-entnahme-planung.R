@@ -1,8 +1,10 @@
 # test-entnahme-planung.R
 # Entnahme und Planung (seit 1.7.0): Basiszins vom Jahresanfang, Regel hebeler im letzten Planjahr, Sicherheits-
 # aequivalent gescheiterter Pfade, nominale Betraege, Zielplanung mit spaeten Entnahmen, Knock-out im Hebelvergleich,
-# Gleichstand in withdrawal_max_rate, Liquidation im Sparplan-Vergleich, Lots mit negativem Geldrest und Druck der
-# Entnahme. Sollwerte aus Handrechnung, Gesetz und geschlossener Loesung (Herleitung je Test), ohne Blick in den Code.
+# ganze Bausteine als Listenelement im Raster von sensitivity_grid (seit 1.7.1), einzelner Baustein und Bausteinspalte
+# als Kurztext (seit 1.7.1), Gleichstand in withdrawal_max_rate,
+# Liquidation im Sparplan-Vergleich, Lots mit negativem Geldrest und Druck der Entnahme. Sollwerte aus Handrechnung,
+# Gesetz und geschlossener Loesung (Herleitung je Test), ohne Blick in den Code.
 testthat::local_edition(3)
 
 meldungen <- function(expr) {
@@ -101,6 +103,78 @@ test_that("sensitivity_leverage: Knock-out mit cagr -1, ausgenommen; Sharpe-Hebe
   expect_equal(attr(b$r, "optimal")[["sharpe"]], 1)
   expect_length(grep("am Rand des Rasters", b$m), 1L)
   expect_false(any(b$r$knockout))
+})
+
+test_that("sensitivity_grid: ganze Bausteine als Listenelement wie die Tabelle mit Listenspalte", {
+  # Hilfe zu grid: ein ganzer Baustein je Lauf als Listen-Spalte. Die benannte Liste list(tax = list(a, b)) rechnet
+  # dieselben Laeufe wie der data.frame mit Listenspalte (Sollwert); NULL laesst den Baustein weg (wie ohne ihn); ein
+  # Baustein der falschen Art wird weiter mit der Meldung von simulation() abgelehnt.
+  n <- 500
+  d <- data.frame(date = seq(as.Date("2015-01-01"), by = "day", length.out = n),
+                  A = 100 * cumprod(1 + 5e-4 + 0.01 * sin(seq_len(n) * 0.913)))
+  st <- create_strategy(A = asset_config("etf", "bnh"))
+  gr <- function(g) suppressWarnings(suppressMessages(sensitivity_grid(d, st, g, sim_args = list(liquidate = TRUE),
+                                                                       cores = 1)))
+  spalte <- function(k, v) { t <- data.frame(x = seq_along(v)); t[[k]] <- v; t$x <- NULL; t }
+  tp <- list(tax_profile(), tax_profile(church_tax = 9))
+  a <- gr(list(tax = tp))
+  expect_identical(a, gr(spalte("tax", tp)))
+  expect_true(a$cagr[1] > a$cagr[2])   # Kirchensteuer mindert die Rendite: beide Bausteine wirken
+  sc <- list(NULL, sim_costs(order_fee = 5))
+  b <- gr(list(costs = sc))
+  expect_identical(b, gr(spalte("costs", sc)))
+  expect_identical(b$cagr[1], gr(list(liquidate = TRUE))$cagr)
+  falsch <- "tax muss NULL oder ein Objekt aus tax_profile() sein"
+  expect_error(gr(list(tax = list(sim_costs()))), falsch, fixed = TRUE)
+  expect_error(gr(spalte("tax", list(sim_costs()))), falsch, fixed = TRUE)
+  expect_error(gr(list(tax = list())), "sensitivity_grid: Leeres Raster.", fixed = TRUE)   # wie bisher
+})
+
+test_that("sensitivity_grid: einzelner Baustein wie die Liste mit einem Element, Bausteinspalte als Kurztext", {
+  # Hilfe zu grid und zum Ergebnis: ein Baustein ohne Liste ist ein Rasterpunkt, das Ergebnis gleich dem der Liste mit
+  # einem Element. Die Bausteinspalte zeigt den Erzeuger und in Klammern die Felder, die vom Standardbaustein
+  # (Erzeuger ohne Argumente; dca_plan und split_rule nur mit ihren Pflichtfeldern, die immer erscheinen) abweichen,
+  # als feld=wert in der Reihenfolge der Felder, ", " getrennt; Zahlen wie as.character() (1/3 mit 15 Stellen
+  # 0.333333333333333, 1e15 als 1e+15), Texte in "", TRUE/FALSE, Vektoren c(a, b), ein Baustein im Feld geschachtelt;
+  # ohne Baustein "". Sollwerte von Hand aus dieser Regel; derselbe Text in Python und Julia.
+  n <- 500
+  d <- data.frame(date = seq(as.Date("2015-01-01"), by = "day", length.out = n),
+                  A = 100 * cumprod(1 + 5e-4 + 0.01 * sin(seq_len(n) * 0.913)), sig = seq_len(n) %% 90 == 0)
+  st <- create_strategy(A = asset_config("etf", "bnh"))
+  gr <- function(g) suppressWarnings(suppressMessages(sensitivity_grid(d, st, g, sim_args = list(liquidate = TRUE),
+                                                                       cores = 1)))
+  # Liste einfacher Werte mit fehlendem Element: Text "NA" wie paste(c(20, 500), collapse = "/") bzw. paste(NA);
+  # derselbe Text in Python und Julia
+  expect_identical(gr(list(splits.thresh = list(c(20, 500), NA)))[["splits.thresh"]], c("20/500", "NA"))
+  bs <- list(
+    costs = list(NULL, sim_costs(), sim_costs(order_fee = 5), sim_costs(order_fee = 5, dca_fee = 0)),
+    dca = list(NULL, dca_plan(100, 1), dca_plan(100, 1, unit = "quarter"), dca_plan(100, 1, days = c(1, 15), skip = TRUE)),
+    rebalance = list(NULL, rebalance_plan(), rebalance_plan(unit = "year"), rebalance_plan(thresh = 2.5, event_col = "sig")),
+    splits = list(NULL, split_rule(c(20, 500)), split_rule(c(1/3, 1e15))),
+    tax = list(NULL, tax_profile(), tax_profile(church_tax = 9),
+               tax_profile(base_rate = -0.5, harvest = harvest_rule(loss_pot = FALSE))))
+  soll <- list(
+    costs = c("", "sim_costs()", "sim_costs(order_fee=5)", "sim_costs(order_fee=5, dca_fee=0)"),
+    dca = c("", "dca_plan(value=100, span=1)", "dca_plan(value=100, span=1, unit=\"quarter\")",
+            "dca_plan(value=100, span=1, days=c(1, 15), skip=TRUE)"),
+    rebalance = c("", "rebalance_plan()", "rebalance_plan(unit=\"year\")", "rebalance_plan(thresh=2.5, event_col=\"sig\")"),
+    splits = c("", "split_rule(thresh=c(20, 500))", "split_rule(thresh=c(0.333333333333333, 1e+15))"),
+    tax = c("", "tax_profile()", "tax_profile(church_tax=9)",
+            "tax_profile(base_rate=-0.5, harvest=harvest_rule(loss_pot=FALSE))"))
+  for (k in names(bs)) {
+    g <- gr(setNames(list(bs[[k]]), k))
+    expect_identical(g[[k]], soll[[k]])
+    t <- data.frame(x = seq_along(bs[[k]])); t[[k]] <- bs[[k]]; t$x <- NULL
+    expect_identical(gr(t)[[k]], soll[[k]])                                 # Tabellenform gleich
+    e <- gr(setNames(list(bs[[k]][[3]]), k))                                # einzelner Baustein ohne Liste
+    expect_identical(e, gr(setNames(list(list(bs[[k]][[3]])), k)))
+    expect_identical(e, g[3, , drop = FALSE], ignore_attr = TRUE)
+    expect_identical(e[[k]], soll[[k]][3])
+  }
+  # Bausteine als Feld und zweite Rasterspalte: Kurztext je Zeile, die Zahlenspalte bleibt
+  m <- gr(list(tax = tax_profile(income = income_rate(42)), start_value = c(1000, 2000)))
+  expect_identical(m$tax, rep("tax_profile(income=income_rate(marginal_rate=42))", 2))
+  expect_identical(m$start_value, c(1000, 2000))
 })
 
 test_that("withdrawal_max_rate: gleiche Gewichte wirken wie keine", {

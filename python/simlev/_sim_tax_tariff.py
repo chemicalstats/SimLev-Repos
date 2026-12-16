@@ -218,6 +218,13 @@ def tax_tariff(file: str | None = None, *, year: Any = None) -> SimLevTaxTariff:
         import simlev
         print(simlev.tax_tariff())
         simlev.tax_tariff(year=2001).print(income=[15000, 40000])
+        # eigene Datei mit geändertem Tarif
+        import os, tempfile
+        f = os.path.join(tempfile.mkdtemp(), "tarif.csv")
+        with open(f, "w", encoding="utf-8") as fh:
+            print("# Geltung: Beispiel", "art,ab,bezug,teiler,a,b,c", "zone,0,0,1,0,0,0",
+                  "zone,10001,10000,1,0,0.2,0", "soli,1e9,,,5.5,11.9,", sep=os.linesep, file=fh)
+        print(simlev.tax_tariff(f))
     """
     # seit 1.6.6: year wählt die mitgelieferte Datei steuertarif_<VZ>.csv; ohne file und
     # year gilt die neueste mitgelieferte Datei

@@ -12,7 +12,7 @@ Ausnahme R: ein roxygen-Block mit NULL (Hilfeseite ohne Funktion) geht in den Te
 Block `@rdname <@name des Blocks>` trägt (sonst in den Teil der folgenden Einheit).
 Bau-Tabelle core/dateien.tsv: die Zeile der alten Datei wird durch je eine Zeile je Teil ersetzt (Bereich, Spalten der
 alten Zeile), die Teile folgen an der Stelle der alten Datei in der Reihenfolge der Bereiche (platz neu durchgezählt je
-Ordner, die übrige Folge bleibt). register/fest.tsv: Zeilen der Datei mit dem Pfad ihres Teils.
+Ordner, die übrige Folge bleibt).
 register/umbenennung.tsv: je Teil eine Zeile alt, neu, schritt. --probe schreibt
 nichts und zeigt die Teile. Nur Standardbibliothek.
 """
@@ -135,12 +135,6 @@ def main():
     for i, t in enumerate(im, 1): t["platz"] = str(i)
     neu.sort(key=lambda t: t["datei"])
     schreibe_tsv(tp, k, neu)
-    fp = os.path.join(r, "register", "fest.tsv")             # festgehaltene Zuordnungen wandern mit ihrer Einheit
-    if os.path.exists(fp):
-        kf, F = lese_tsv(fp)
-        for f in F:
-            if f["datei"] == d: f["datei"] = ziel[f["bereich"]]
-        F.sort(key=lambda f: tuple(f[x] for x in kf)); schreibe_tsv(fp, kf, F)
     up = os.path.join(r, "register", "umbenennung.tsv"); ku, R = lese_tsv(up)
     for p in teile: R.append({"alt": d, "neu": p, "schritt": a.schritt})
     schreibe_tsv(up, ku, R)

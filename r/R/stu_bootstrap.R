@@ -5,9 +5,9 @@
 #                         Strategien mit simulation() und behaelt nur Kennzahlen
 #                         (streamend, parallel, fortsetzbar)
 #
-# Diese Datei enthaelt: .lauf_sammeln(), .laeufe_ausgeben(), .par_lapply(), .par_lapply_auto(), .par_rec_unit(),
-#   .par_replay(), .par_auto_fork(), bootstrap_study_metrics(), .path_frame(), .chunk_stem(), .CHUNK_KENNUNG,
-#   .chunk_kenndaten(), .chunk_meldung(), .chunk_pruefen(), .chunk_tmp_weg(), .wq_meldung(),
+# Diese Datei enthaelt: .lauf_sammeln(), .laeufe_ausgeben(), .hinweise_ausgeben(), .par_lapply(), .par_lapply_auto(),
+#   .par_rec_unit(), .par_replay(), .par_auto_fork(), bootstrap_study_metrics(), .path_frame(), .chunk_stem(),
+#   .CHUNK_KENNUNG, .chunk_kenndaten(), .chunk_meldung(), .chunk_pruefen(), .chunk_tmp_weg(), .wq_meldung(),
 #   summary.SimLevBootstrapStudy(), print.summary.SimLevBootstrapStudy(), print.SimLevBootstrapStudy(),
 #   plot.SimLevBootstrapStudy().
 # .Call-Huellen: src/b_gpa.cpp (C_sl_child_guard); src/b_gre.cpp (C_sl_ret_paar); src/b_ueb.cpp (C_sl_bst_richtung),
@@ -23,6 +23,15 @@
 .laeufe_ausgeben <- function(out) {
   .hinweise_ausgeben(lapply(out, `[[`, "hinweise"))
   .warnungen_ausgeben(lapply(out, `[[`, "warnungen"))
+}
+# gesammelte Hinweise der Einheiten ausgeben: jeder Text einmal in der Reihenfolge des ersten Auftretens, bei mehr als
+# einem Auftreten mit der Anzahl
+.hinweise_ausgeben <- function(hs) {
+  a <- unlist(hs, use.names = FALSE)
+  if (!length(a)) return(invisible(NULL))
+  u <- unique(a); k <- tabulate(match(a, u), length(u))
+  for (j in seq_along(u)) message(if (k[j] > 1L) chk_msg("bs.mehrfach", u[j], k[j]) else u[j])
+  invisible(NULL)
 }
 
 .par_lapply <- function(X, FUN, cores) {

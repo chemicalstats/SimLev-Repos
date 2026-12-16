@@ -36,6 +36,8 @@ const _WD_LABELS = Dict(
 _wcore() = SimLev.WithdrawalCore
 
 using ..SimLev: _e3_match_arg   # ipr_pruefen.jl
+import ..Bootstrap: _keep_count, _aux_type_of, _is_boot_result, _ivec, _mat, _rval, _deparse, _is_study, _istrue,
+                    _matro, _no_messages, _quiet, _rsum, _weighted_mean, _wquantile, _quantile7   # ent_bootstrap.jl, boo_bootstrap.jl, stu_bootstrap.jl
 
 """Zahlen wie R `is.numeric` (kein Text, keine Wahrheitswerte): Feld aus Zahlen (`missing`/NaN als NA erlaubt);
 `RFrame` mit Zahlenspalten."""

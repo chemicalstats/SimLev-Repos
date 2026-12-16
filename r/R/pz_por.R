@@ -79,3 +79,40 @@
   if (o[2L] != 0) { L <- -r; stats::quantile(L, 1 - alpha, names = FALSE) }   # Meldung von quantile wie bisher
   o[1L]
 }
+
+# Genauere Renditeformeln (Beschreibung und gemeinsame Rechnung .num_kern in pz_sim.R; gleicher Ausdruck in Python
+# _pz_por.py und Julia pz_por_simlev.jl)
+
+# Einzelwerte ohne Attribute direkt (dieselbe Rechnung, weniger Aufwand je Aufruf)
+
+#' @keywords internal
+#' @noRd
+.cagr_q <- function(q, yrs) {
+  if (length(q) == 1L && length(yrs) == 1L && is.null(attributes(q))) .Call(C_gnu_cagr_q, as.double(c(q, yrs)), 1, 1, 0, 1)
+  else .num_kern(2, q, yrs, nout = .num_n(q, yrs))
+}
+
+#' @keywords internal
+#' @noRd
+.pow1m <- function(x, e) {
+  if (length(x) == 1L && length(e) == 1L && is.null(attributes(x))) .Call(C_gnu_pow1m, as.double(c(x, e)), 1, 1, 0, 1)
+  else .num_kern(1, x, e, nout = .num_n(x, e))
+}
+
+#' @keywords internal
+#' @noRd
+.geo_ret <- function(x) .num_kern(4, x, nout = 1L)
+
+#' @keywords internal
+#' @noRd
+.geo_ann <- function(x, yrs) .num_kern(5, x, extra = yrs, nout = 1L)
+
+#' @keywords internal
+#' @noRd
+.log1mr2 <- function(r) {
+  n <- length(r); o <- .num_kern(3, r, nout = n + 1L)
+  if (o[n + 1L] > 0) warning(simpleWarning("NaNs produced", quote(log((1 - r) * (1 + r)))))
+  o <- o[seq_len(n)]
+  if (!is.null(at <- attributes(r))) attributes(o) <- at
+  o
+}

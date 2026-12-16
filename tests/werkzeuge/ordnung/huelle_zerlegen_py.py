@@ -27,7 +27,7 @@ Funktionen nur mit den dort genutzten Teilen; Zugriffsfunktionen `def F(): from 
 simlev/__init__.py. In Textdateien (Fallcode der Generatoren, Werkzeuge, Doku, C-Hüllen): `from simlev.<alt> import`,
 `simlev.<alt>.x`, Modulaliase (mehrere Teile: `namensraum(...)` aus tests/lib, Fallcode mit Julia geteilt), bei
 Umbenennung auch der bloße Modulpfad; übrige Fundstellen werden gemeldet. Außerdem Bau-Tabelle (Kopien über
-core/sync.py), register/fest.tsv (Einheit mit dem Bereich ihres Teils) und register/umbenennung.tsv. Nur
+core/sync.py) und register/umbenennung.tsv. Nur
 Standardbibliothek.
 """
 import argparse, ast, collections, os, re, subprocess, sys
@@ -760,12 +760,6 @@ def tabellen(repo, d, teile, teil_von_einheit, schritt):
         if t is alt: neu += [dict(alt, datei=p, bereich=b) for b, p in teile]
         else: neu.append(t)
     neu.sort(key=lambda t: t["datei"]); schreibe_tsv(tp, k, neu)
-    fp = os.path.join(repo, "register", "fest.tsv"); kf, F = lese_tsv(fp)
-    for f in F:
-        if f["datei"] != d: continue
-        f["datei"] = teil_von_einheit(f["name"].split(".")[0], f["bereich"])
-        f["bereich"] = ber_von[f["datei"]]
-    F.sort(key=lambda f: tuple(f[x] for x in kf)); schreibe_tsv(fp, kf, F)
     up = os.path.join(repo, "register", "umbenennung.tsv"); ku, R = lese_tsv(up)
     for b, p in teile: R.append({"alt": d, "neu": p, "schritt": schritt})
     schreibe_tsv(up, ku, R)

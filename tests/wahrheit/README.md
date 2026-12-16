@@ -34,11 +34,23 @@ Prototyp keinen Sollwert.
 Ein reiner Fall ruft Exporte genau eines Bereichs (`register/exporte.tsv`); `lauf.py` prüft das je Datei, lässt jeden
 Bereich in einem eigenen Prozess gegen einen Zählbau laufen (`tests/werkzeuge/ordnung/laufzaehler.py bauen --sprache
 Python`) und wertet die Ausführungen je Kernfunktion aus; mit `--zu` werden sie mit einem vorhandenen Bereichslauf
-zusammengeführt (Eingabe für `zuordnen.py --bereichslauf`):
+zusammengeführt (Eingabe für `zuordnen.py --bereichslauf`); `--bereiche` beschränkt den Lauf auf einzelne Bereiche
+(Scheiben eines langen Laufs, danach mit `--zu` zusammenführen):
 
 ```
-python3 -I -B tests/wahrheit/rein/lauf.py --kopie <Zählbau> --aus <Ordner außerhalb> [--zu <vorhandener Bereichslauf>] [--nur-pruefen]
+python3 -I -B tests/wahrheit/rein/lauf.py --kopie <Zählbau> --aus <Ordner außerhalb> [--zu <vorhandener Bereichslauf>] [--nur-pruefen] [--bereiche ABH,AUS,...]
 ```
+
+Je Bereich mit Python-Exporten (außer IPR und IAU) gibt es eine Datei `<BEREICH>.py`. Ihre Fälle rufen jeden rechnenden
+Export des Bereichs mindestens einmal, und zwar mit den Argumentformen, die im Kern andere Rechenwege wählen (jede
+`method`, Verteilung, Copula-Familie, Kovarianzart, Regel, mit und ohne Steuer, Vektor- und Tabellenform mit jeder
+Handelstagsregel usw.). Die Fälle rechnen nur, sie prüfen kein Ergebnis; Reihen, Pfadzahlen und Wiederholungen sind
+klein gehalten, weil der Zählbau ohne Optimierung läuft. Ergebnisklassen (z. B. `SimLevResult`, `SimLevVine`) werden
+nicht direkt gebaut; ihre Instanzen entstehen in den Fällen der erzeugenden Funktion, Druck und Zeichnung (`repr`,
+`summary`, `plot` ohne Datei) laufen dort mit. Eingaben aus anderen Bereichen (Strategien, Bausteine der Simulation,
+Bootstrap-Pfade, Studien, Simulationsergebnisse, Szenarien, Kalendertagstabellen mit `filled`, Steuerprofile) baut
+`vorbereiten.py` in einem nicht gezählten Prozess; Hilfen für simulierte Daten mit Abhängigkeit bzw. GARCH-Schwankung
+liegen in `gemein_rein.py` (`korr_daten`, `garch_daten`). Dateien schreiben die Fälle nur in den Ausgabeordner des Laufs.
 
 ## Quellen
 

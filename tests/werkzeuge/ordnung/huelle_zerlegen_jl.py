@@ -12,7 +12,7 @@ der Kopfkommentar der Datei in jedem Teil. Moduldatei mit mehreren Teilen: der R
 import, export) und Ende und bindet die Teile ein; eingebundene Dateien des Moduls vor den Teilen, wenn sie vor der
 ersten Einheit standen, sonst danach. Datei ohne Modul: die Einbindestelle bindet die Teile ein. Reihenfolge der Teile:
 was ein Teil beim Laden braucht (Typen in Signaturen und Feldern, rechte Seiten von const, Makros, Anweisungen), steht
-in einem früheren Teil; sonst die bisherige Reihenfolge. Nachgeführt: include-Zeilen, Bau-Tabelle, register/fest.tsv,
+in einem früheren Teil; sonst die bisherige Reihenfolge. Nachgeführt: include-Zeilen, Bau-Tabelle,
 register/umbenennung.tsv. Julia (Parser) aus SIMLEV_JULIA (sonst julia), unter der Sperre
 SIMLEV_JULIA_SPERRE, wenn gesetzt. Nur Standardbibliothek.
 """
@@ -309,13 +309,6 @@ def tabellen(repo, d, teile, teil_von, schritt, rahmen_bleibt):
                 neu += [dict(alt, datei=p, bereich=b) for b, p in teile if not (rahmen_bleibt and p == d)]
             else: neu.append(t)
         neu.sort(key=lambda t: t["datei"]); schreibe_tsv(tp, k, neu)
-    fp = os.path.join(repo, "register", "fest.tsv"); kf, F = lese_tsv(fp)
-    for f in F:
-        if f["datei"] != d: continue
-        p = teil_von(f)
-        f["datei"] = p
-        if p in ber_von: f["bereich"] = ber_von[p]
-    F.sort(key=lambda f: tuple(f[x] for x in kf)); schreibe_tsv(fp, kf, F)
     up = os.path.join(repo, "register", "umbenennung.tsv"); ku, R = lese_tsv(up)
     for b, p in teile: R.append({"alt": d, "neu": p, "schritt": schritt})
     schreibe_tsv(up, ku, R)

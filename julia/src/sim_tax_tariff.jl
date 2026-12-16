@@ -141,6 +141,11 @@ Zonen wie in § 32a Abs. 1 EStG, Grundfreibetrag, Spitzensteuersatz, den Soli in
 using SimLev
 println(tax_tariff())
 println(SimLev.format_SimLevTaxTariff(tax_tariff(; year = 2001); income = [15000, 40000]))
+# eigene Datei mit geändertem Tarif
+f = joinpath(mktempdir(), "tarif.csv")
+write(f, join(["# Geltung: Beispiel", "art,ab,bezug,teiler,a,b,c", "zone,0,0,1,0,0,0",
+               "zone,10001,10000,1,0,0.2,0", "soli,1e9,,,5.5,11.9,"], Char(10)))
+println(tax_tariff(f))
 ```
 """
 function tax_tariff(file_pos = nothing; file = file_pos, year = nothing)

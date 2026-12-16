@@ -1,5 +1,4 @@
 datei	name	signatur	schicht	klasse
-core/cabi_boo_research.cpp	simlev_c_boo_mean_sample	const double *, int64_t, double *, int64_t	B	ungeprueft
 core/cabi_gfe.cpp	simlev_c_roll_cov_core	const double *, int64_t, const double *, int64_t, int, double *	B	ungeprueft
 core/cabi_gnu.cpp	simlev_c_gnu_cagr_q	const double *, int64_t, double, double, double, double *, int64_t	B	pruefzugang
 core/cabi_gnu.cpp	simlev_c_gnu_geo_ann	const double *, int64_t, double, double, double, double *, int64_t	B	pruefzugang
@@ -21,10 +20,6 @@ core/cabi_iho.h	cabi::badcall	const char *, A...	B	ungeprueft
 core/cabi_por.cpp	simlev_c_proj_box_simplex	const double *, const double *, int64_t, const double *, int64_t, int64_t, double *	B	pruefzugang
 core/cabi_por_research.cpp	simlev_c_por_rank_tol	const double *, int64_t, double, double, double *, int64_t	B	pruefzugang
 core/cabi_ueb_research.cpp	simlev_c_ueb_of_metric	const double *, int64_t, double, double, double, double, double, double *, int64_t	B	ungeprueft
-core/slc.h	sl_ctx::sl_ctx		K	nicht_uebersetzt
-core/slc.h	sl_rng::operator=	const sl_rng &	K	nicht_uebersetzt
-core/slc.h	sl_rng::sl_rng		K	nicht_uebersetzt
-core/slc.h	sl_rng::sl_rng	const sl_rng &	K	nicht_uebersetzt
 core/slc_abh_cop.cpp	cquad_t		K	nicht_uebersetzt
 core/slc_abh_cop.cpp	fcn1_data		K	nicht_uebersetzt
 core/slc_abh_cop.cpp	fit_t		K	nicht_uebersetzt
@@ -63,6 +58,7 @@ core/slc_gfm_rbase_fmt.cpp	sarg		K	nicht_uebersetzt
 core/slc_gfm_rbase_fmt.cpp	sbuf	const sbuf &	K	nicht_uebersetzt
 core/slc_gka_rbase_date.cpp	composite_	obuf_ *, const spec_ *, int64_t, const char *	K	ungeprueft
 core/slc_gka_rbase_date.cpp	tfill_	const spec_ *	K	ungeprueft
+core/slc_gkx_ctx.h	sl_ctx::sl_ctx		K	nicht_uebersetzt
 core/slc_gla_spline.cpp	spl		K	nicht_uebersetzt
 core/slc_gla_stine.cpp	circle_slope_scaled	double, double, double, double	K	ungeprueft
 core/slc_gmo_garch.cpp	fg_cache		K	nicht_uebersetzt
@@ -93,6 +89,9 @@ core/slc_gre_ret.cpp	Mem::Mem		K	nicht_uebersetzt
 core/slc_gsp_special.cpp	ibeta_par		K	nicht_uebersetzt
 core/slc_gsp_special.cpp	t_job		K	nicht_uebersetzt
 core/slc_gsp_special.cpp	t_par		K	nicht_uebersetzt
+core/slc_gzu_rng.h	sl_rng::operator=	const sl_rng &	K	nicht_uebersetzt
+core/slc_gzu_rng.h	sl_rng::sl_rng		K	nicht_uebersetzt
+core/slc_gzu_rng.h	sl_rng::sl_rng	const sl_rng &	K	nicht_uebersetzt
 core/slc_gzu_sample.cpp	fenwick		K	nicht_uebersetzt
 core/slc_idx_idx.cpp	bond_tag		K	nicht_uebersetzt
 core/slc_idx_idx.cpp	operator=	const bond_tag &	K	nicht_uebersetzt
@@ -131,7 +130,6 @@ core/slk_gnu_la.h	slc_acc	const slc_acc &	K	nicht_uebersetzt
 core/slk_gnu_la.h	slc_sum::operator=	const slc_sum &	K	nicht_uebersetzt
 core/slk_gnu_la.h	slc_sum::operator=	slc_sum &&	K	nicht_uebersetzt
 core/slk_gnu_la.h	slc_sum::slc_sum	const slc_sum &	K	nicht_uebersetzt
-core/slk_gnu_research.h	simlev::rv_bcsc_10	int64_t, const double *, int64_t, const double *, int64_t, double *	K	ungeprueft
 core/slk_gnu_research.h	simlev::rv_l::operator=	rv_l &&	K	nicht_uebersetzt
 core/slk_gnu_research.h	simlev::rv_l::rv_l	const rv_l &	K	nicht_uebersetzt
 core/slk_gnu_research.h	simlev::rv_l::rv_l	rv_l &&	K	nicht_uebersetzt
@@ -241,7 +239,6 @@ core/slk_ueb_research.h	simlev::rv_mom::rv_mom		K	nicht_uebersetzt
 julia/src/abh_dependence.jl	Dependence._as_names	x::Symbol	H	ungeprueft
 julia/src/abh_dependence.jl	Dependence._fmat_r	X	H	ungeprueft
 julia/src/abh_dependence_core.jl	DependenceCore._fvec	x::AbstractMatrix	H	ungeprueft
-julia/src/b_boo.jl	SLib.simlev_c_boo_mean_sample	x1, x2, x3, x4	B	ungeprueft
 julia/src/b_gnu.jl	SLib.simlev_c_gnu_cagr_q	x1, x2, x3, x4, x5, x6, x7	B	pruefzugang
 julia/src/b_gnu.jl	SLib.simlev_c_gnu_geo_ann	x1, x2, x3, x4, x5, x6, x7	B	pruefzugang
 julia/src/b_gnu.jl	SLib.simlev_c_gnu_geo_ret	x1, x2, x3, x4, x5, x6, x7	B	pruefzugang
@@ -786,7 +783,6 @@ python/simlev/_wra_wrapper.py	SimLevWrapperNav.attrs		H	ungeprueft
 python/simlev/_wra_wrapper.py	SimLevWrapperNav.copy		H	ungeprueft
 python/src/_ext_abh.cpp	slc_dcc_filter	PyObject *, PyObject *	B	pruefzugang
 python/src/_ext_boo.cpp	cross_args		B	nicht_uebersetzt
-python/src/_ext_boo_research.cpp	py_boo_mean_sample	PyObject *, PyObject *	B	ungeprueft
 python/src/_ext_common.h	ext::Alloc::Alloc		B	nicht_uebersetzt
 python/src/_ext_common.h	ext::Alloc::~Alloc		B	nicht_uebersetzt
 python/src/_ext_common.h	ext::KernelError::KernelError		B	nicht_uebersetzt
@@ -851,7 +847,6 @@ python/src/_ext_sim.cpp	State::~State		B	nicht_uebersetzt
 python/src/_ext_tak.cpp	TacBufs::TacBufs		B	nicht_uebersetzt
 python/src/_ext_ueb_research.cpp	py_ueb_of_metric	PyObject *, PyObject *	B	ungeprueft
 r/R/boo_slc.R	.onLoad		H	ungeprueft
-r/R/gnu_slc_stats.R	.sl_cor_sym		H	ungeprueft
 r/R/gnu_slc_stats.R	.sl_st_call		H	ungeprueft
 r/R/gnu_tactical.R	.sp_rexpr_colon		H	ungeprueft
 r/R/gnu_tactical.R	.sp_rexpr_len_stop		H	ungeprueft
@@ -868,13 +863,13 @@ r/R/pz_ind.R	.roll_cov_core		H	pruefzugang
 r/R/pz_ind.R	.roll_mean		H	pruefzugang
 r/R/pz_ind.R	.roll_var		H	pruefzugang
 r/R/pz_ind.R	.sig_out		H	pruefzugang
+r/R/pz_por.R	.cagr_q		H	pruefzugang
+r/R/pz_por.R	.geo_ann		H	pruefzugang
+r/R/pz_por.R	.geo_ret		H	pruefzugang
+r/R/pz_por.R	.log1mr2		H	pruefzugang
+r/R/pz_por.R	.pow1m		H	pruefzugang
 r/R/pz_por.R	.proj_box_simplex		H	pruefzugang
-r/R/pz_sim.R	.cagr_q		H	pruefzugang
-r/R/pz_sim.R	.geo_ann		H	pruefzugang
-r/R/pz_sim.R	.geo_ret		H	pruefzugang
-r/R/pz_sim.R	.log1mr2		H	pruefzugang
 r/R/pz_sim.R	.num_kern		H	pruefzugang
-r/R/pz_sim.R	.pow1m		H	pruefzugang
 r/R/pz_ueb.R	.of_psr		H	pruefzugang
 r/R/pz_ueb.R	.of_rank_tol		H	pruefzugang
 r/R/pz_ueb.R	.of_which_max_tol		H	pruefzugang
@@ -889,7 +884,6 @@ r/src/b_gfe.cpp	C_roll_cov_core	SEXP, SEXP, SEXP	B	pruefzugang
 r/src/b_gfe.cpp	need_len	R_xlen_t, R_xlen_t, const char *, const char *	B	pruefzugang
 r/src/b_gka.cpp	bad	const char *	B	ungeprueft
 r/src/b_gnu.cpp	C_gnu_cagr_q	SEXP, SEXP, SEXP, SEXP, SEXP	B	pruefzugang
-r/src/b_gnu.cpp	C_gnu_cor_sym	SEXP, SEXP, SEXP	B	ungeprueft
 r/src/b_gnu.cpp	C_gnu_geo_ann	SEXP, SEXP, SEXP, SEXP, SEXP	B	pruefzugang
 r/src/b_gnu.cpp	C_gnu_geo_ret	SEXP, SEXP, SEXP, SEXP, SEXP	B	pruefzugang
 r/src/b_gnu.cpp	C_gnu_log1mr2	SEXP, SEXP, SEXP, SEXP, SEXP	B	pruefzugang

@@ -15,7 +15,7 @@ anderer Prüfzugangsmodule über `from ._pz_<ber> import`), `__all__` mit allen 
 `__all__` und der quiet_fp-Liste sowie Importe, die danach im Modul und von außen ungenutzt sind. Abbruch, wenn ein
 genutzter Name im Quellmodul per `global` neu gebunden wird oder ein Prüfzugangsmodul sich selbst im Kreis importierte.
 Verweise in allen .py-Dateien und Textdateien (Fallcode der Generatoren, Werkzeuge, Doku) über huelle_zerlegen_py
-(nachfuehren, text_nachfuehren). Bau-Tabelle core/dateien.tsv (rolle pruefzugang), register/fest.tsv,
+(nachfuehren, text_nachfuehren). Bau-Tabelle core/dateien.tsv (rolle pruefzugang),
 register/umbenennung.tsv; danach core/sync.py --write. Nur Standardbibliothek.
 """
 import argparse, ast, collections, importlib.util, os, re, subprocess, sys
@@ -270,13 +270,6 @@ def main():
             if any(t["datei"] == p for t in T): fehler("schon in der Bau-Tabelle:", p)
             T.append({"datei": p, "bereich": HZ.modname(p)[len("_pz_"):].upper(), "schicht": "H", "bauart": "huelle", "rolle": "pruefzugang"})
         T.sort(key=lambda t: t["datei"]); HZ.schreibe_tsv(tp, kt, T)
-    fp = os.path.join(r, "register", "fest.tsv")
-    kf, F = HZ.lese_tsv(fp)
-    if a.ablage: F = [f for f in F if (f["datei"], f["name"]) not in ziel_von]
-    else:
-        for f in F:
-            if (f["datei"], f["name"]) in ziel_von: f["datei"] = ziel_von[(f["datei"], f["name"])]
-    F.sort(key=lambda f: tuple(f[x] for x in kf)); HZ.schreibe_tsv(fp, kf, F)
     if not a.ablage:
         up = os.path.join(r, "register", "umbenennung.tsv"); ku, R = HZ.lese_tsv(up)
         for p in sorted(teile):

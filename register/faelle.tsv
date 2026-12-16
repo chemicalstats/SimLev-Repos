@@ -52,7 +52,6 @@ tests/fehler/pruefplan_faelle.jl	Julia	core/cabi_sim_research.cpp	simlev_c_sim_t
 tests/fehler/pruefplan_faelle.jl	Julia	core/cabi_sim_research.cpp	simlev_c_sim_tax_report	const double *, int64_t, double, double *, int64_t	1
 tests/fehler/pruefplan_faelle.jl	Julia	core/cabi_stu.cpp	simlev_c_stu_study_dq	const double *, int64_t, double, double, double, double *, int64_t	1
 tests/fehler/pruefplan_faelle.jl	Julia	core/cabi_ueb_research.cpp	simlev_c_ueb_ratio_m1	const double *, int64_t, double *, int64_t	1
-tests/fehler/pruefplan_faelle.jl	Julia	core/slc.h	sl_na		1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_boo_boot.cpp	draw_from	sl_rng *, const double *, int	1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_boo_boot.cpp	draw_int	sl_rng *, int64_t	1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_boo_boot.cpp	pruef_idx32	sl_ctx *, const char *, const char *, int64_t, const char *	1
@@ -119,6 +118,7 @@ tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_alloc		1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_free	sl_ctx *	1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_init	sl_ctx *	1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_nwarn	const sl_ctx *	1
+tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_ctx.h	sl_na		1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_internal.h	SlcCNum::SlcCNum		1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_internal.h	SlcCNum::~SlcCNum		1
 tests/fehler/pruefplan_faelle.jl	Julia	core/slc_gkx_internal.h	slc_c_locale		1
@@ -844,7 +844,6 @@ tests/fehler/pruefschalter.jl	Julia	core/cabi_iho.h	cabi::alloc		1
 tests/fehler/pruefschalter.jl	Julia	core/cabi_iho.h	cabi::intr_hook		1
 tests/fehler/pruefschalter.jl	Julia	core/cabi_iho.h	cabi::run	F	1
 tests/fehler/pruefschalter.jl	Julia	core/cabi_iho.h	cabi::rv_run	const char *, int, bool, const double *, int64_t, double *, int64_t, F	1
-tests/fehler/pruefschalter.jl	Julia	core/slc.h	sl_na		1
 tests/fehler/pruefschalter.jl	Julia	core/slc_boo_boot.cpp	pruef_matrix	sl_ctx *, const char *, const char *, int64_t, int, int64_t, int	1
 tests/fehler/pruefschalter.jl	Julia	core/slc_boo_boot.cpp	sl_boot_reset	sl_ctx *, sl_rng *, int64_t, int, int64_t, const double *, double, int64_t, double *	1
 tests/fehler/pruefschalter.jl	Julia	core/slc_boo_boot.cpp	sl_boot_reset_check	sl_ctx *, int64_t, int, int64_t, const double *, double *, int *, int64_t *, int *	1
@@ -864,6 +863,7 @@ tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_alloc		1
 tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_free	sl_ctx *	1
 tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_init	sl_ctx *	1
 tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_ctx.cpp	sl_ctx_nwarn	const sl_ctx *	1
+tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_ctx.h	sl_na		1
 tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_internal.h	SlcCNum::SlcCNum		1
 tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_internal.h	SlcCNum::~SlcCNum		1
 tests/fehler/pruefschalter.jl	Julia	core/slc_gkx_internal.h	slc_c_locale		1
@@ -1095,7 +1095,6 @@ tests/fehler/pruefschalter.jl	Julia	julia/src/tak_tactical.jl	Tactical.__init__	
 tests/fehler/pruefschalter.jl	Julia	julia/src/ueb_analysis_tests.jl	AnalysisTests.__init__		1
 tests/fehler/pruefschalter.jl	Julia	julia/src/ueb_overfitting.jl	Overfitting.__init__		1
 tests/fehler/pruefschalter.jl	Julia	julia/src/ueb_param_search.jl	ParamSearch.__init__		1
-tests/fehler/test-pruefplan-faelle.R	R	core/slc.h	sl_na		1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_boo_boot.cpp	draw_from	sl_rng *, const double *, int	1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_boo_boot.cpp	draw_int	sl_rng *, int64_t	1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_boo_boot.cpp	pruef_idx32	sl_ctx *, const char *, const char *, int64_t, const char *	1
@@ -1139,6 +1138,7 @@ tests/fehler/test-pruefplan-faelle.R	R	core/slc_gka_kal.cpp	sl_kal_ppy	sl_ctx *,
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_gkx_ctx.cpp	sl_ctx_init	sl_ctx *	1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_gkx_ctx.cpp	sl_na_auslass	double *, int64_t	1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_gkx_ctx.cpp	sl_na_auslass_noetig	const double *, int64_t	1
+tests/fehler/test-pruefplan-faelle.R	R	core/slc_gkx_ctx.h	sl_na		1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_gkx_internal.h	slc_pruef_bereich	sl_ctx *, const char *, const char *, double, int, const char *	1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_gkx_internal.h	slc_pruef_cap	sl_ctx *, const char *, const char *, int64_t, int64_t	1
 tests/fehler/test-pruefplan-faelle.R	R	core/slc_gkx_internal.h	slc_pruef_len	sl_ctx *, const char *, const char *, int64_t, int64_t	1
@@ -1458,16 +1458,16 @@ tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_validate.R	.sim_memo_get		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_validate.R	.sim_memo_set		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_validate.R	.sim_memo_val		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_validate.R	.sim_nohandel		1
+tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_validate.R	.sim_study		1
+tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_validate.R	.sim_study_end		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_validate.R	.tax_rates		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_wrapper.R	.strategy_columns		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/sim_wrapper.R	.strategy_wrappers		1
+tests/fehler/test-pruefplan-faelle.R	R	r/R/stu_bootstrap.R	.hinweise_ausgeben		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/stu_bootstrap.R	.par_lapply		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/stu_bootstrap.R	bootstrap_study_metrics		1
-tests/fehler/test-pruefplan-faelle.R	R	r/R/stu_sim_validate.R	.sim_study		1
-tests/fehler/test-pruefplan-faelle.R	R	r/R/stu_sim_validate.R	.sim_study_end		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/stu_slc.R	.sl_in_unit		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/tak_tactical.R	.regel_fang		1
-tests/fehler/test-pruefplan-faelle.R	R	r/R/ueb_bootstrap.R	.hinweise_ausgeben		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/ueb_bootstrap.R	.hinweise_sammeln		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/ueb_bootstrap.R	.warnungen_ausgeben		1
 tests/fehler/test-pruefplan-faelle.R	R	r/R/ueb_param_search.R	.as_spec		1
@@ -1503,6 +1503,9 @@ tests/fehler/test-pruefplan-faelle.R	R	r/src/b_gzu.cpp	C_sl_rng_seed	SEXP	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/b_gzu.cpp	C_sl_rng_seed_entropy	SEXP, SEXP, SEXP	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/b_gzu.cpp	C_sl_rng_streams	SEXP, SEXP	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/b_gzu.cpp	count1	SEXP, const char *	1
+tests/fehler/test-pruefplan-faelle.R	R	r/src/b_gzu.h	get_state	SEXP, sl_rng *	1
+tests/fehler/test-pruefplan-faelle.R	R	r/src/b_gzu.h	new_state	const sl_rng *	1
+tests/fehler/test-pruefplan-faelle.R	R	r/src/b_gzu.h	pair	SEXP, const sl_rng *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/b_ind.cpp	C_ind_run	SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/b_ind.cpp	C_sl_sig_signal	SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/b_ind.cpp	int_n	int64_t, const char *, const char *	1
@@ -1546,13 +1549,10 @@ tests/fehler/test-pruefplan-faelle.R	R	r/src/b_ueb.cpp	i64	SEXP, const char *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/b_ueb_research.cpp	C_ueb_ratio_m1	SEXP, SEXP	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	ctx_init	sl_ctx *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	finish	sl_ctx *, int, int	1
-tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	get_state	SEXP, sl_rng *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	int1_strict	SEXP, const char *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	lgl1	SEXP, const char *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	need_real	SEXP, const char *	1
-tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	new_state	const sl_rng *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	num1	SEXP, const char *	1
-tests/fehler/test-pruefplan-faelle.R	R	r/src/huelle_r.h	pair	SEXP, const sl_rng *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/init.cpp	R_init_SimLev	DllInfo *	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/init.cpp	call	A...	1
 tests/fehler/test-pruefplan-faelle.R	R	r/src/init.cpp	na_auslass	SEXP, int	1
@@ -1746,13 +1746,13 @@ tests/fehler/test-pruefschalter.R	R	r/src/b_gzu.cpp	C_sl_rng_seed	SEXP	1
 tests/fehler/test-pruefschalter.R	R	r/src/b_gzu.cpp	C_sl_rng_seed_entropy	SEXP, SEXP, SEXP	1
 tests/fehler/test-pruefschalter.R	R	r/src/b_gzu.cpp	C_sl_rng_streams	SEXP, SEXP	1
 tests/fehler/test-pruefschalter.R	R	r/src/b_gzu.cpp	count1	SEXP, const char *	1
+tests/fehler/test-pruefschalter.R	R	r/src/b_gzu.h	get_state	SEXP, sl_rng *	1
+tests/fehler/test-pruefschalter.R	R	r/src/b_gzu.h	new_state	const sl_rng *	1
+tests/fehler/test-pruefschalter.R	R	r/src/b_gzu.h	pair	SEXP, const sl_rng *	1
 tests/fehler/test-pruefschalter.R	R	r/src/huelle_r.h	ctx_init	sl_ctx *	1
 tests/fehler/test-pruefschalter.R	R	r/src/huelle_r.h	finish	sl_ctx *, int, int	1
-tests/fehler/test-pruefschalter.R	R	r/src/huelle_r.h	get_state	SEXP, sl_rng *	1
 tests/fehler/test-pruefschalter.R	R	r/src/huelle_r.h	lgl1	SEXP, const char *	1
-tests/fehler/test-pruefschalter.R	R	r/src/huelle_r.h	new_state	const sl_rng *	1
 tests/fehler/test-pruefschalter.R	R	r/src/huelle_r.h	num1	SEXP, const char *	1
-tests/fehler/test-pruefschalter.R	R	r/src/huelle_r.h	pair	SEXP, const sl_rng *	1
 tests/fehler/test-pruefschalter.R	R	r/src/init.cpp	R_init_SimLev	DllInfo *	1
 tests/fehler/test-pruefschalter.R	R	r/src/init.cpp	call	A...	1
 tests/fehler/test-pruefschalter.R	R	r/src/init.cpp	na_auslass	SEXP, int	1
@@ -1772,7 +1772,6 @@ tests/fehler/test-pruefschalter.R	R	r/src/simlev_capi.h	sl::new_num	R_xlen_t, do
 tests/fehler/test-pruefschalter.R	R	r/src/simlev_capi.h	sl::num_vec	SEXP	1
 tests/fehler/test-pruefschalter.R	R	r/src/simlev_capi.h	sl::rcall	F	1
 tests/fehler/test-pruefschalter.R	R	r/src/simlev_capi.h	sl::rv_call	const char *, int, SEXP, SEXP, F &&	1
-tests/fehler/test_pruefplan_faelle.py	Python	core/slc.h	sl_na		1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_boo_boot.cpp	draw_from	sl_rng *, const double *, int	1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_boo_boot.cpp	draw_int	sl_rng *, int64_t	1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_boo_boot.cpp	pruef_idx32	sl_ctx *, const char *, const char *, int64_t, const char *	1
@@ -1835,6 +1834,7 @@ tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gka_kal.cpp	sl_kal_ppy	sl_
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gka_rbase.cpp	sl_r_days_from_civil	int64_t, int, int	1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gkx_ctx.cpp	sl_ctx_init	sl_ctx *	1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gkx_ctx.cpp	sl_na_auslass	double *, int64_t	1
+tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gkx_ctx.h	sl_na		1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gkx_internal.h	SlcCNum::SlcCNum		1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gkx_internal.h	SlcCNum::~SlcCNum		1
 tests/fehler/test_pruefplan_faelle.py	Python	core/slc_gkx_internal.h	slc_c_locale		1
@@ -2553,7 +2553,6 @@ tests/fehler/test_pruefplan_faelle.py	Python	python/src/_ext_slc_hull.h	rel	Py_b
 tests/fehler/test_pruefplan_faelle.py	Python	python/src/_ext_stu.cpp	py_stu_study_dq	PyObject *, PyObject *	1
 tests/fehler/test_pruefplan_faelle.py	Python	python/src/_ext_ueb.cpp	slc_ps_levels	PyObject *, PyObject *	1
 tests/fehler/test_pruefplan_faelle.py	Python	python/src/_ext_ueb_research.cpp	py_ueb_ratio_m1	PyObject *, PyObject *	1
-tests/fehler/test_pruefschalter.py	Python	core/slc.h	sl_na		1
 tests/fehler/test_pruefschalter.py	Python	core/slc_boo_boot.cpp	pruef_matrix	sl_ctx *, const char *, const char *, int64_t, int, int64_t, int	1
 tests/fehler/test_pruefschalter.py	Python	core/slc_boo_boot.cpp	sl_boot_reset	sl_ctx *, sl_rng *, int64_t, int, int64_t, const double *, double, int64_t, double *	1
 tests/fehler/test_pruefschalter.py	Python	core/slc_boo_boot.cpp	sl_boot_reset_check	sl_ctx *, int64_t, int, int64_t, const double *, double *, int *, int64_t *, int *	1
@@ -2571,6 +2570,7 @@ tests/fehler/test_pruefschalter.py	Python	core/slc_gel_elem.h	sl_log	double	1
 tests/fehler/test_pruefschalter.py	Python	core/slc_gel_elem.h	sl_log1p	double	1
 tests/fehler/test_pruefschalter.py	Python	core/slc_gkx_ctx.cpp	sl_ctx_init	sl_ctx *	1
 tests/fehler/test_pruefschalter.py	Python	core/slc_gkx_ctx.cpp	sl_na_auslass	double *, int64_t	1
+tests/fehler/test_pruefschalter.py	Python	core/slc_gkx_ctx.h	sl_na		1
 tests/fehler/test_pruefschalter.py	Python	core/slc_gkx_internal.h	SlcCNum::SlcCNum		1
 tests/fehler/test_pruefschalter.py	Python	core/slc_gkx_internal.h	SlcCNum::~SlcCNum		1
 tests/fehler/test_pruefschalter.py	Python	core/slc_gkx_internal.h	slc_c_locale		1

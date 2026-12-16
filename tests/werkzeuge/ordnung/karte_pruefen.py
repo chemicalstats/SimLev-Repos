@@ -863,7 +863,13 @@ def stufen_jl(repo, jl_dateien, jl_einheiten):
             if ziel in jl_dateien: aus.append((d, roh.count("\n", 0, m.start()) + 1, ziel, "", "include"))
         for m in re.finditer(r"^[ \t]*(using|import)[ \t]+([^\n]+)", s, re.M):
             zeile = s.count("\n", 0, m.start()) + 1
-            kopf, _, namen = m.group(2).partition(":")
+            anw, ende = m.group(2), m.end()
+            while anw.rstrip().endswith(","):                      # Namensliste über mehrere Zeilen
+                nl = s.find("\n", ende + 1)
+                nl = len(s) if nl < 0 else nl
+                if ende >= len(s): break
+                anw += " " + s[ende + 1:nl]; ende = nl
+            kopf, _, namen = anw.partition(":")
             for teil in kopf.split(","):
                 pfad = teil.strip().split()[0] if teil.strip() else ""
                 if not pfad.startswith(".") and pfad.split(".")[0] != "SimLev": continue   # fremdes Paket

@@ -78,11 +78,10 @@ zwischen den Sprachen; `--register ORDNER` liest und schreibt die Register an an
 
 | Datei | Inhalt | erzeugt von |
 |---|---|---|
-| `einheiten.tsv` | jede Definition (Rumpf, Konstante, Dateirest) mit Schlüssel Datei, qualifizierter Name, Signatur, laufende Nummer; Schicht; von Hand bzw. durch die Zuordnung: Bereich, Rang des Belegs (N, A, B, C, E; V = Verteiler, Verteilerbindung oder reiner Weiterleiter ohne Bereich; Z = Dateirest einer gemischten Datei), Beleg, Bedarf des ersten Durchgangs | `register.py`, `zuordnen.py` |
+| `einheiten.tsv` | jede Definition (Rumpf, Konstante, Dateirest) mit Schlüssel Datei, qualifizierter Name, Signatur, laufende Nummer; Schicht; von Hand bzw. durch die Zuordnung: Bereich, Rang des Belegs (N Nutzer, A Natur, B Bereichslauf, C Rufer, R Regel nach Rufern, E keiner; F = Ablage: Bereich der Datei laut Bau-Tabelle, wo die Belege fehlen oder etwas anderes sagen; Z = Dateirest einer Datei ohne eindeutigen Bereich), Beleg, Bedarf des ersten Durchgangs | `register.py`, `zuordnen.py` |
 | `kanten_kern.tsv` | Aufrufe im C/C++-Kern (Name und Signatur des Gerufenen); nicht im Repository (neu erzeugbar) | `register.py` |
 | `kanten.tsv`, `kanten_grob.tsv`, `kanten_befunde.tsv` | aufgelöste Aufrufkarte aller Sprachen und grobe Karte (jeder gleichnamige Kandidat) für die Erreichbarkeit, beide nicht im Repository; Befunde (eine Ordnung je Datei, Schichtregel, Frost) | `karte_pruefen.py` |
 | `kanten_erlaubt.tsv` | Vorschlag: Kanten zwischen Fachbereichen ohne innere Stufe, je Paar mit Beispiel | Auswertung von `kanten.tsv` |
-| `fest.tsv` | Festgehaltene Bereiche der Hüllen-Einheiten (Rümpfe, Konstanten) aus dem Stand vor dem Zerlegen der Hüllendateien (Zerlegung der Hüllendateien, 01.12.2026); `zuordnen.py` übernimmt sie, damit ein Umbau keine Zuordnung ändert; Zerlegeschritte führen die Pfade nach | maschinell, Pfade je Schritt |
 | `natur.tsv` | Grundbausteine nach Fachgegenstand (Datei-, Funktions- oder Namensmuster → Bereich; Spalte `datei_muster` grenzt Funktions- und Namensmuster auf Dateien ein); Vorrang name vor funktion vor datei, genaue Datei vor Platzhalter, Widerspruch auf gleicher Stufe = offen | von Hand |
 | `exporte.tsv` | Bereich je Export (Vorschlag aus der statischen Karte, vom Nutzer angenommen; Ausgabemethoden folgen der Ergebnisklasse) | von Hand |
 | `gegenstuecke.tsv` | Gegenprobe zwischen den Sprachen: gleichnamige Hüllenrümpfe (R `.f` = Python/Julia `_f`) mit verschiedenem Bereich je Sprache | `zuordnen.py` |
@@ -92,3 +91,4 @@ zwischen den Sprachen; `--register ORDNER` liest und schreibt die Register an an
 | `faelle.tsv` | je Fall-Datei der Prüfplan-Fälle und des Prüfschalters (`tests/fehler/*pruefplan_faelle*`, `*pruefschalter*`) die Rümpfe, die ihr eigener Lauf in ihrer Sprache ausführt und das bloße Laden des Pakets nicht | `zaehllauf.py` |
 | `pruefplan.csv` | Prüfplan je Einheit und Sprache: Klasse (erreicht, implizit, ungeprueft, pruefzugang, registriert, nie_aufgerufen, nicht_uebersetzt), Zeuge (Export mit kürzestem Weg), Kernfunktion, prüfende Testdateien, Fälle; Regeln im Kopf des Werkzeugs | `pruefplan.py` |
 | `ueberstimmt.tsv` | Laufbelege, die einem höheren Rang widersprechen | `zuordnen.py` |
+| `widerspruch.tsv` | Einheiten, deren Belege (Natur, Lauf, Rufer) einen anderen Bereich nennen als die Datei, in der sie liegen: Bereich der Datei, Bereich, Rang und Beleg aus den Belegen | `zuordnen.py --ablage` |

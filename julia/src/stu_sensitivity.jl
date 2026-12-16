@@ -63,6 +63,68 @@ function _grid_frame(grid)
     return PS._expand_grid(String[p.first for p in kv], Any[_is_listval(p.second) ? collect(p.second) : [p.second] for p in kv])
 end
 
+# Bausteinspalte von sensitivity_grid() als Kurztext (seit 1.7.1; bis 1.7.0 blieb das Objekt in der Spalte): Name des
+# Erzeugers und in Klammern die Felder, deren Text von dem des Standardbausteins abweicht (Erzeuger ohne Argumente;
+# mit Pflichtargumenten der Erzeuger mit den Pflichtfeldern des Bausteins, die dann immer erscheinen), als
+# feld=wert, mit ", " getrennt, in der Reihenfolge der Felder. Gleiche Regel in R und Python.
+const _GRID_ERZEUGER = Dict("SimLevSimCosts" => "sim_costs", "SimLevDcaPlan" => "dca_plan",
+                            "SimLevRebalancePlan" => "rebalance_plan", "SimLevSplitRule" => "split_rule",
+                            "SimLevTaxProfile" => "tax_profile", "SimLevIncomeRate" => "income_rate",
+                            "SimLevIncomeTariff" => "income_tariff", "SimLevHarvestRule" => "harvest_rule")
+const _GRID_PFLICHT = Dict("dca_plan" => ["value", "span"], "split_rule" => ["thresh"], "income_rate" => ["marginal_rate"],
+                           "income_tariff" => ["taxable_income"])
+
+"Erzeuger eines Bausteins (`nothing`, wenn `x` kein Baustein ist; R: `.grid_baustein`)."
+_grid_baustein(x) = x isa SL.RList && !isempty(x.class) ? get(_GRID_ERZEUGER, x.class[1], nothing) : nothing
+
+"""Text eines Feldwerts (R: `.grid_wert`): Zahlen wie `as.character()`, Texte in doppelten Anführungszeichen (mit \\"
+und \\\\), TRUE/FALSE, NA, NULL, Datum als Text "JJJJ-MM-TT", Vektoren und Listen als c(a, b) (mit Namen c(name=a)),
+ein Element ohne Namen als dieses Element, ein Baustein geschachtelt, ein Tarif als tax_tariff(file="<Dateiname>")."""
+function _grid_wert(v)
+    @nospecialize
+    v === nothing && return "NULL"
+    _grid_baustein(v) === nothing || return _grid_kurztext(v)
+    v isa SL.RList && SL.inherits(v, "SimLevTaxTariff") && return "tax_tariff(file=" * _grid_wert(basename(string(v["file"]))) * ")"
+    ismissing(v) && return "NA"
+    if v isa Dates.DateTime
+        v = Dates.format(v, Dates.Time(v) == Dates.Time(0) ? "yyyy-mm-dd" : "yyyy-mm-dd HH:MM:SS")
+    elseif v isa Dates.Date
+        v = Dates.format(v, "yyyy-mm-dd")
+    end
+    v isa SL.RFrame && (v = Pair{String,Any}[k => v[k] for k in names(v)])
+    v isa SL.RVector && (v = v.names === nothing ? v.values : Pair{String,Any}[v.names[i] => v.values[i] for i in eachindex(v.values)])
+    if v isa Union{NamedTuple,AbstractDict,AbstractVector{<:Pair}}
+        kv = v isa NamedTuple ? Pair{String,Any}[string(k) => e for (k, e) in pairs(v)] : Pair{String,Any}[string(p.first) => p.second for p in v]
+        return "c(" * join([p.first * "=" * _grid_wert(p.second) for p in kv], ", ") * ")"
+    end
+    if v isa Union{AbstractArray,Tuple}
+        length(v) == 1 && return _grid_wert(first(v))
+        return "c(" * join([_grid_wert(e) for e in v], ", ") * ")"
+    end
+    v isa Symbol && (v = string(v))
+    v isa AbstractString && return "\"" * replace(String(v), "\\" => "\\\\", "\"" => "\\\"") * "\""
+    v isa Bool && return v ? "TRUE" : "FALSE"
+    s = SL.RFmt.as_character(v)
+    return s isa AbstractString ? String(s) : "NA"
+end
+
+"Kurztext eines Bausteins, \"\" für `nothing` (R: `.grid_kurztext`)."
+function _grid_kurztext(x)
+    @nospecialize
+    x === nothing && return ""
+    e = _grid_baustein(x)
+    pf = get(_GRID_PFLICHT, e, String[])
+    std = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
+        getfield(SL, Symbol(e))(; (Symbol(k) => x[k] for k in pf)...)
+    end
+    teile = String[]
+    for (k, v) in x
+        w = _grid_wert(v)
+        (k in pf || !haskey(std, k) || w != _grid_wert(std[k])) && push!(teile, k * "=" * w)
+    end
+    return e * "(" * join(teile, ", ") * ")"
+end
+
 # ═════════════════════════════════════════════════════════════════════════════
 # sensitivity_grid
 # ═════════════════════════════════════════════════════════════════════════════
@@ -88,7 +150,8 @@ diesem Abschnitt (`sensitivity_rebalancing()`, `sensitivity_leverage()`).
   Baustein in `sim_args` (ohne ihn die Standardwerte des Konstruktors, z. B. `dca_plan(value, span)` braucht
   dann beide Pfade); mehrere Pfade eines Bausteins gelten zusammen. Ohne Punkt sind es Argumente von
   `simulation()` (`start_value`, `risk_free`, `fractions`, `liquidate`, `details` oder ein ganzer Baustein als
-  Listen-Spalte). Unbekannte Pfade und die alten Einzelargumente (z. B. `balance_unit`) ergeben einen Fehler
+  Listen-Spalte, z. B. `["tax" => [tax_profile(), tax_profile(church_tax = 9)]]`; seit 1.7.1 auch ein einzelner
+  Baustein ohne Liste, `["tax" => tax_profile()]`, ein Rasterpunkt wie die Liste mit einem Element). Unbekannte Pfade und die alten Einzelargumente (z. B. `balance_unit`) ergeben einen Fehler
   mit den möglichen Bausteinen und Parametern. Alternativ ein Tabelle (RFrame) mit einer Zeile je Lauf.
   Listen-Spalten (z. B. `splits.thresh`) sind erlaubt. `NA` lässt das Argument weg (Standardwert bzw. Wert aus
   `sim_args`).
@@ -124,7 +187,11 @@ diesem Abschnitt (`sensitivity_rebalancing()`, `sensitivity_leverage()`).
   Je paralleler Einheit rechnen die Kerne mit höchstens Zahl der Prozessoren / Läufe Threads (mindestens 1).
 
 # Rückgabe
-Tabelle (RFrame): Rasterspalten (Listen-Spalten als Text "a/b"), die Kennzahlen aus `metrics` (bei
+Tabelle (RFrame): Rasterspalten (Listen-Spalten als Text "a/b"; seit 1.7.1 eine Spalte mit Bausteinen als Kurztext,
+in R, Python und Julia gleich: Name des Erzeugers und in Klammern die Felder, deren Wert vom Standardbaustein abweicht
+(Erzeuger ohne Argumente; bei Pflichtargumenten stehen diese immer im Text), als `feld=wert` in der Reihenfolge der
+Felder, z. B. `"tax_profile()"`, `"tax_profile(church_tax=9)"`, `"sim_costs(order_fee=5)"`,
+`"split_rule(thresh=c(20, 110))"`; ohne Baustein `""`; bis 1.7.0 das Objekt), die Kennzahlen aus `metrics` (bei
 `bootstrap_study_metrics()` z. B. `cagr` als Anteil; mit Sparplan geldgewichtet, XIRR) und, falls ein Lauf
 fehlschlug, eine Spalte `error` (Fehlermeldung, Kennzahlen dann `NA`); schlagen alle Läufe fehl, ein Fehler
 mit den Meldungen der Läufe. Bei `keep_results = true` Attribut `results` (Liste der `SimLevResult`).
@@ -203,8 +270,14 @@ SimLev.@study function sensitivity_grid(data, strategy, grid; sim_args = nothing
     tab = SL.RFrame()
     for k in names(design)
         col = design[k]
-        if any(_is_listval, col)
-            col = String[_is_listval(v) ? join([OF._as_chr(e) for e in v], "/") : OF._as_chr(v) for v in col]
+        # seit 1.7.1 eine Spalte mit Bausteinen als Kurztext (_grid_kurztext; ohne Baustein ""), bis 1.7.0 das Objekt
+        if any(v -> _grid_baustein(v) !== nothing, col)
+            col = Any[v === nothing || _grid_baustein(v) !== nothing ? _grid_kurztext(v) : v for v in col]
+            all(v -> v isa String, col) && (col = String[v for v in col])
+        elseif any(_is_listval, col)
+            # ein fehlendes Element (missing) als "NA" wie in R paste()
+            na_chr(e) = e === missing ? "NA" : OF._as_chr(e)
+            col = String[_is_listval(v) ? join([na_chr(e) for e in v], "/") : na_chr(v) for v in col]
         end
         tab = _addcol(tab, k, col, SL.nrow(design))
     end

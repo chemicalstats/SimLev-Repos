@@ -19,11 +19,8 @@ const NamedMat = SimLev.NamedMat
 # Gemeinsame Hilfen aus Bootstrap
 const B = SimLev.Bootstrap
 
-import ..Bootstrap: _stop, _warn, _message, _sp, _keep_count, _fmt1, _fmtstrs, _round0, _isnum, _numvec, _num1, _f1,
-                    _dvec, _ivec, _mat, _matro, _get, _names, _len, _rval, _rsum,
-                    _median, _quantile7, _weighted_mean, _wquantile,
-                    _todate, _days, _is_boot_result, _is_study, _is_result, _deparse,
-                    _quiet, _no_messages, _aux_type_of, _cfg_list, _as_numeric_col, _istrue
+import ..Bootstrap: _stop, _warn, _message, _sp, _fmt1, _fmtstrs, _round0, _isnum, _numvec, _num1, _f1, _dvec, _get,
+                    _names, _len, _median, _todate, _days, _is_result, _cfg_list, _as_numeric_col
 
 # --- Eingabeprüfung Entnahme und Planung (seit 1.6.4; Hilfen in ipr_pruefen.jl) ----------------------------
 using ..SimLev: chk_bool1, chk_date1, chk_df, chk_msg, chk_name1, chk_num1, chk_scalar, chk_stop

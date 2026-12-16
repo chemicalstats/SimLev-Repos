@@ -31,7 +31,9 @@ Baustein fuer jeden Lauf neu: Grundwerte aus dem gleichnamigen Baustein in
 \code{dca_plan(value, span)} braucht dann beide Pfade); mehrere Pfade eines Bausteins
 gelten zusammen. Ohne Punkt sind es Argumente von \code{simulation()}
 (\code{start_value}, \code{risk_free}, \code{fractions}, \code{liquidate},
-\code{details} oder ein ganzer Baustein als Listen-Spalte). Unbekannte Pfade und die
+\code{details} oder ein ganzer Baustein als Listen-Spalte, z. B.
+\code{list(tax = list(tax_profile(), tax_profile(church_tax = 9)))}; seit 1.7.1 auch ein einzelner
+Baustein ohne Liste, \code{list(tax = tax_profile())}, ein Rasterpunkt wie die Liste mit einem Element). Unbekannte Pfade und die
 alten Einzelargumente (z. B. \code{balance_unit}) ergeben einen Fehler mit den
 moeglichen Bausteinen und Parametern. Alternativ ein data.frame mit einer Zeile je
 Lauf. Listen-Spalten (z. B. \code{splits.thresh}) sind erlaubt. \code{NA} laesst das
@@ -74,7 +76,12 @@ Das Ergebnis haengt nicht von cores ab.
 Je paralleler Einheit rechnen die Kerne mit hoechstens Zahl der Prozessoren / Prozesse Threads (mindestens 1).}
 }
 \value{
-data.frame: Rasterspalten (Listen-Spalten als Text "a/b"), die
+data.frame: Rasterspalten (Listen-Spalten als Text "a/b"; seit 1.7.1 eine Spalte mit Bausteinen als
+Kurztext, in R, Python und Julia gleich: Name des Erzeugers und in Klammern die Felder, deren Wert vom
+Standardbaustein abweicht (Erzeuger ohne Argumente; bei Pflichtargumenten stehen diese immer im Text), als
+\code{feld=wert} in der Reihenfolge der Felder, z. B. \code{"tax_profile()"},
+\code{"tax_profile(church_tax=9)"}, \code{"sim_costs(order_fee=5)"},
+\code{"split_rule(thresh=c(20, 110))"}; ohne Baustein \code{""}; bis 1.7.0 die Felder ohne Namen mit "/"), die
 Kennzahlen aus \code{metrics} (bei \code{\link[=bootstrap_study_metrics]{bootstrap_study_metrics()}} z. B. \code{cagr}
 als Anteil; mit Sparplan geldgewichtet, XIRR) und, falls ein Lauf
 fehlschlug, eine Spalte \code{error} (Fehlermeldung, Kennzahlen dann \code{NA}); schlagen alle Laeufe fehl,

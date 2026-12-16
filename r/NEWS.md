@@ -14,6 +14,31 @@ Recht um, gibt alle Ausgaben auf Deutsch aus und erzeugt alle 105 Fälle
 neu (siehe unten). Python 0.5.0 und Julia 0.5.0 sind zu allen Fällen
 bitgleich (seit 0.10.0 90; die 15 Fälle des entfernten Fondsmodus entfielen).
 
+## SimLev 1.8.7
+
+### sensitivity_grid: fehlendes Element in einer Liste einfacher Werte als „NA“ in allen Sprachen
+
+- Steht im Raster von `sensitivity_grid()` in einer Liste einfacher Werte ein fehlendes Element (z. B. `splits.thresh = list(c(20, 110), NA)`: zweiter Lauf ohne das Argument), zeigt die Spalte der Ergebnistabelle dafür in R, Python und Julia den Text „NA“. R tat das schon; Python zeigte „None“, Julia brach mit `MethodError` ab. Kennzahlen unverändert.
+- `tax_tariff()`: Die Hilfe in Python und Julia zeigt jetzt wie in R das Beispiel mit einer eigenen Tarifdatei.
+
+### sensitivity_grid: einzelner Baustein ohne Liste als Rasterpunkt; Bausteinspalte als Kurztext (Änderung der Ausgabe)
+
+- Ein einzelner Baustein ohne Liste im Raster, z. B. `sensitivity_grid(d, st, list(tax = tax_profile()), cores = 1)`, gilt wie die Liste mit einem Element (`list(tax = list(tax_profile()))`): ein Rasterpunkt, ein Lauf mit diesem Baustein. Bis 1.7.0 zerlegte R ihn in seine Felder (ein Lauf je Feld mit Fehlzeilen „tax muss NULL oder ein Objekt aus tax_profile() sein“; mit `split_rule()` brach die Studie ab). Gleiche Regel für Bausteine auf den Pfaden `tax.income` und `tax.harvest`.
+- **Änderung der Ausgabe:** Eine Spalte mit Bausteinen (Listen-, Tabellen- und Einzelform) ist jetzt ein Kurztext, in R, Python und Julia derselbe: Name des Erzeugers und in Klammern nur die Felder, deren Wert vom Standardbaustein (Erzeuger ohne Argumente) abweicht, als `feld=wert`, mit „, “ getrennt, in der Reihenfolge der Felder; Zahlen wie R `as.character()` (15 Stellen), Texte in doppelten Anführungszeichen, `TRUE`/`FALSE`, `NA`, ein Feld ohne Wert `NULL`, Vektoren `c(a, b)`, benannte Werte `c(name=wert)`, Datum als Text, Teilbausteine in derselben Form geschachtelt. `dca_plan()`, `split_rule()`, `income_rate()` und `income_tariff()` haben Pflichtargumente; ihr Standard ist der Baustein mit nur diesen Feldern, die deshalb immer im Text stehen. Ein fehlender Baustein ergibt "". Bis 1.7.0 schrieb R die Feldwerte ohne Namen mit „/“ verbunden. Beispiele vorher → nachher: `sim_costs(order_fee = 5)` „5/NULL“ → „sim_costs(order_fee=5)“; `tax_profile(church_tax = 9)` „26.375/9/1000/1000/NULL/FALSE/NULL/NULL“ → „tax_profile(church_tax=9)“; `tax_profile()` → „tax_profile()“; `split_rule(c(20, 110))` „c(20, 110)“ → „split_rule(thresh=c(20, 110))“; `dca_plan(100, 1)` „100/1/NULL/month/start/NULL/FALSE/FALSE“ → „dca_plan(value=100, span=1)“. Listen einfacher Werte (z. B. `splits.thresh`) bleiben „20/110“. Kennzahlen, Reihenfolge der Läufe, Meldungen und die übrigen Spalten sind unverändert.
+- Prüfung: Einzelbaustein gleich Liste mit einem Element und Kurztexte aller fünf Bausteine (Standard, eine und zwei Abweichungen, fehlender Baustein; Listen- und Tabellenform), derselbe Sollwert wörtlich in `tests/methodik/test-entnahme-planung.R`, `tests/fehler/test_entnahme_planung.py` und `tests/fehler/entnahme_planung.jl`.
+
+### sensitivity_grid: ganzer Baustein als Listenelement des Rasters
+
+- `sensitivity_grid()` mit einer benannten Liste, deren Element eine Liste ganzer Bausteine ist (Hilfe: „ein ganzer Baustein als Listen-Spalte“), z. B. `sensitivity_grid(d, st, list(tax = list(tax_profile(), tax_profile(church_tax = 9))), cores = 1)` oder `list(costs = list(NULL, sim_costs(order_fee = 5)))`, rechnet wie der data.frame mit Listenspalte (`NULL` lässt den Baustein weg); in R war das schon so. In Python brach dieselbe Eingabe bis 1.7.0 mit einem `TypeError` ab (dort seit 1.7.1 behoben). Keine Änderung im R-Paket.
+- Prüfung: Listenform gleich Tabellenform, `NULL`-Element und Ablehnung eines Bausteins der falschen Art („tax muss NULL oder ein Objekt aus tax_profile() sein“) in `tests/methodik/test-entnahme-planung.R` (ebenso `tests/fehler/test_entnahme_planung.py`, `tests/fehler/entnahme_planung.jl`).
+
+### Intern
+
+- Zehn Hüllenhilfen liegen jetzt im Bereich ihrer Gegenstücke (acht in R, zwei in Julia).
+- Die Importe der Julia-Entnahme stehen in der Datei, die sie benutzt.
+- Die Prüfung der Stufenrichtung liest Namenslisten von `import` und `using` über mehrere Zeilen.
+- Zwei Dateien ohne Inhalt sind entfernt.
+
 ## SimLev 1.8.6
 
 ### Meldungen der Rechenarten nennen ihren Namen; Obergrenzen für die Zahl der Tests und die Achsenteilung

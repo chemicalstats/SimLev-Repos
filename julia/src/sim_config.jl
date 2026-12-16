@@ -821,3 +821,7 @@ end
 "Assets einer Strategie als Paare (Name => Asset)."
 _strategy_pairs(@nospecialize(st)) = st isa AbstractVector{<:Pair} ? [String(string(p.first)) => p.second for p in st] :
                                      _kvpairs(st isa Union{Strategy,AssetConfig} ? collect(st) : st)
+
+"`.wrapper_assets_text`: `\"A 60 %, B 40 %\"` (seit 1.7.0 über `_blk_fmt` wie R und Python, ohne Exponentenschreibweise)."
+_wrapper_assets_text(@nospecialize(strategy)) =
+    join(("$nm $(_blk_fmt(Float64(100 * a["share"]))) %" for (nm, a) in _strategy_pairs(strategy)), ", ")

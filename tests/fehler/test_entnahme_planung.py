@@ -1,5 +1,7 @@
 """Entnahme und Planung in Python: Basiszins vom Jahresanfang, hebeler im letzten Planjahr, ce_spending gescheiterter
-Pfade, nominale Beträge, Zielplanung mit späten Entnahmen, Knock-out im Hebelvergleich, gleiche Gewichte in
+Pfade, nominale Beträge, Zielplanung mit späten Entnahmen, Knock-out im Hebelvergleich, ganze Bausteine als
+Listenelement im Raster von sensitivity_grid (seit 1.7.1), einzelner Baustein und Bausteinspalte als Kurztext
+(seit 1.7.1), gleiche Gewichte in
 withdrawal_max_rate, Liquidation im Sparplan-Vergleich, Lots mit negativem Geldrest und Druck der Entnahme (Gegenstück
 zu tests/methodik/test-entnahme-planung.R; Sollwerte und Herleitungen dort)."""
 import contextlib
@@ -90,6 +92,83 @@ def test_hebel_knockout_und_rand():
     d2 = pd.DataFrame({"date": d["date"], "idx": 100 * np.cumprod(1 + rng.normal(3e-4, 0.01, n))})
     b, eb, _ = _mit(sl.sensitivity_leverage, d2, "idx", leverages=[1.0, 1.5, 2.0], rate=3, cores=1)
     assert float(b.attrs["optimal"]["sharpe"]) == 1.0 and "am Rand des Rasters" in eb
+
+
+def test_raster_ganze_bausteine_als_liste():
+    n = 500
+    d = pd.DataFrame({"date": pd.date_range("2015-01-01", periods=n, freq="D"),
+                      "A": 100 * np.cumprod(1 + 5e-4 + 0.01 * np.sin(np.arange(1, n + 1) * 0.913))})
+    st = sl.create_strategy(A=sl.asset_config(asset_class="etf", trading="bnh"))
+
+    def gr(g):
+        return _mit(sl.sensitivity_grid, d, st, g, sim_args={"liquidate": True}, cores=1)[0]
+
+    def spalte(k, v):
+        return pd.DataFrame({k: pd.Series(list(v), dtype=object)})
+
+    def gleich(a, b, k):
+        assert list(a.columns) == list(b.columns) and list(a[k]) == list(b[k])
+        for c in a.columns:
+            if c != k:
+                np.testing.assert_array_equal(a[c].to_numpy(), b[c].to_numpy())
+    tp = [sl.tax_profile(), sl.tax_profile(church_tax=9)]
+    a = gr({"tax": tp})
+    gleich(a, gr(spalte("tax", tp)), "tax")
+    assert a["cagr"].iloc[0] > a["cagr"].iloc[1]
+    sc = [None, sl.sim_costs(order_fee=5)]
+    b = gr({"costs": sc})
+    gleich(b, gr(spalte("costs", sc)), "costs")
+    assert b["cagr"].iloc[0] == gr({"liquidate": [True]})["cagr"].iloc[0]
+    for g in ({"tax": [sl.sim_costs()]}, spalte("tax", [sl.sim_costs()])):
+        with pytest.raises(ValueError, match=r"tax muss NULL oder ein Objekt aus tax_profile\(\) sein"):
+            gr(g)
+    with pytest.raises(ValueError, match=r"sensitivity_grid: Leeres Raster\."):   # wie bisher
+        gr({"tax": []})
+
+
+def test_raster_einzelner_baustein_und_kurztext():
+    n = 500
+    d = pd.DataFrame({"date": pd.date_range("2015-01-01", periods=n, freq="D"),
+                      "A": 100 * np.cumprod(1 + 5e-4 + 0.01 * np.sin(np.arange(1, n + 1) * 0.913)),
+                      "sig": np.arange(1, n + 1) % 90 == 0})
+    st = sl.create_strategy(A=sl.asset_config(asset_class="etf", trading="bnh"))
+
+    def gr(g):
+        return _mit(sl.sensitivity_grid, d, st, g, sim_args={"liquidate": True}, cores=1)[0]
+    # Liste einfacher Werte mit fehlendem Element: Text "NA" (Sollwert wörtlich wie in R und Julia)
+    assert list(gr({"splits.thresh": [[20, 500], None]})["splits.thresh"]) == ["20/500", "NA"]
+    assert list(gr({"splits.thresh": [[20, 500], float("nan")]})["splits.thresh"]) == ["20/500", "NA"]
+    bs = {
+        "costs": [None, sl.sim_costs(), sl.sim_costs(order_fee=5), sl.sim_costs(order_fee=5, dca_fee=0)],
+        "dca": [None, sl.dca_plan(100, 1), sl.dca_plan(100, 1, unit="quarter"), sl.dca_plan(100, 1, days=[1, 15], skip=True)],
+        "rebalance": [None, sl.rebalance_plan(), sl.rebalance_plan(unit="year"), sl.rebalance_plan(thresh=2.5, event_col="sig")],
+        "splits": [None, sl.split_rule([20, 500]), sl.split_rule([1 / 3, 1e15])],
+        "tax": [None, sl.tax_profile(), sl.tax_profile(church_tax=9),
+                sl.tax_profile(base_rate=-0.5, harvest=sl.harvest_rule(loss_pot=False))],
+    }
+    soll = {
+        "costs": ["", "sim_costs()", "sim_costs(order_fee=5)", "sim_costs(order_fee=5, dca_fee=0)"],
+        "dca": ["", "dca_plan(value=100, span=1)", "dca_plan(value=100, span=1, unit=\"quarter\")",
+                "dca_plan(value=100, span=1, days=c(1, 15), skip=TRUE)"],
+        "rebalance": ["", "rebalance_plan()", "rebalance_plan(unit=\"year\")", "rebalance_plan(thresh=2.5, event_col=\"sig\")"],
+        "splits": ["", "split_rule(thresh=c(20, 500))", "split_rule(thresh=c(0.333333333333333, 1e+15))"],
+        "tax": ["", "tax_profile()", "tax_profile(church_tax=9)",
+                "tax_profile(base_rate=-0.5, harvest=harvest_rule(loss_pot=FALSE))"],
+    }
+    for k, v in bs.items():
+        g = gr({k: v})
+        assert list(g[k]) == soll[k]
+        assert list(gr(pd.DataFrame({k: pd.Series(v, dtype=object)}))[k]) == soll[k]   # Tabellenform gleich
+        e = gr({k: v[2]})                                                               # einzelner Baustein ohne Liste
+        e1 = gr({k: [v[2]]})
+        assert list(e.columns) == list(e1.columns) == list(g.columns)
+        for c in e.columns:
+            np.testing.assert_array_equal(e[c].to_numpy(), e1[c].to_numpy())
+            np.testing.assert_array_equal(e[c].to_numpy(), g[c].to_numpy()[2:3])
+        assert list(e[k]) == [soll[k][2]]
+    m = gr({"tax": sl.tax_profile(income=sl.income_rate(42)), "start_value": [1000, 2000]})
+    assert list(m["tax"]) == ["tax_profile(income=income_rate(marginal_rate=42))"] * 2
+    assert list(m["start_value"]) == [1000, 2000]
 
 
 def test_max_rate_gleiche_gewichte():

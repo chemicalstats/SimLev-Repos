@@ -1,7 +1,7 @@
 # tests/werkzeuge/gleichlauf/prec_fuzz.R – Fuzz der genaueren Formeln (seit 1.6.2): expm1, log1p, CAGR q^(1/T) - 1 als
 # expm1(log(q) / T), (1 + x)^e - 1 als expm1(log1p(x) e), Periodenaggregation prod(1 + x) - 1 als expm1(sum(log1p(x))),
-# log(1 - r^2) der Gauss- und t-Copula (r/R/pz_sim.R .cagr_q, .pow1m, .geo_ret, .geo_ann, .log1mr2; Python simlev._pz_por,
-# Julia por_util.jl; Kern slk_sim_evaluate.h cagr_q, slc_abh_tcop.cpp log1mr2_).
+# log(1 - r^2) der Gauss- und t-Copula (r/R/pz_por.R .cagr_q, .pow1m, .geo_ret, .geo_ann, .log1mr2; Python simlev._pz_por,
+# Julia pz_por_simlev.jl; Kern slk_sim_evaluate.h cagr_q, slc_abh_tcop.cpp log1mr2_).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/prec_fuzz.R <n> <seed>
 #

@@ -4,12 +4,13 @@ Zählbau laufen lassen und die Ausführungen je Kernfunktion auswerten.
 
 Aufruf (aus der Repo-Wurzel, LC_ALL=C.UTF-8):
   python3 -I -B tests/wahrheit/rein/lauf.py --kopie <Zählbau Python aus laufzaehler.py bauen> --aus <Ordner außerhalb>
-                                           [--zu <vorhandener Bereichslauf>] [--nur-pruefen]
+                                           [--zu <vorhandener Bereichslauf>] [--nur-pruefen] [--bereiche ABH,AUS,...]
 Schritte: (1) Reinheit: jeder Aufruf s.<name>( in <BEREICH>.py ist ein Export dieses Bereichs (register/exporte.tsv,
 Sprache Python); (2) vorbereiten.py baut Eingaben anderer Bereiche (nicht gezählt); (3) je Bereich: Zähler leeren, Fälle
 ausführen, .gcda/.gcno nach <aus>/gcda/<BEREICH>, laufzaehler.py auswerten nach <aus>/<BEREICH>/funktionen.tsv;
 (4) mit --zu: <aus>/zusammen/<BEREICH>/funktionen.tsv = je Kernfunktion das Maximum aus beiden Läufen (Bereiche nur
-eines Laufs unverändert), Eingabe für zuordnen.py --bereichslauf."""
+eines Laufs unverändert), Eingabe für zuordnen.py --bereichslauf. --bereiche beschränkt Schritt (3) auf die genannten
+Bereiche (Scheiben eines langen Laufs; die Reinheit wird immer für alle Dateien geprüft)."""
 import argparse
 import csv
 import glob
@@ -66,6 +67,7 @@ def zusammen(alt, neu, ziel):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--kopie"); ap.add_argument("--aus"); ap.add_argument("--zu"); ap.add_argument("--nur-pruefen", action="store_true")
+    ap.add_argument("--bereiche", help="Komma-Liste der Bereiche für Schritt (3); ohne: alle")
     a = ap.parse_args()
     if not reinheit(): sys.exit(1)
     if a.nur_pruefen: return
@@ -73,7 +75,12 @@ def main():
     paket, build = os.path.join(kopie, "python"), os.path.join(kopie, "python", "build")
     env = dict(os.environ, LC_ALL="C.UTF-8")
     subprocess.run([sys.executable, "-I", "-B", os.path.join(HIER, "vorbereiten.py"), paket, aus], check=True, env=env)
-    for b in bereiche():
+    wahl = bereiche()
+    if a.bereiche:
+        wahl = [b.strip() for b in a.bereiche.split(",") if b.strip()]
+        fremd = sorted(set(wahl) - set(bereiche()))
+        if fremd: sys.exit(f"unbekannte Bereiche: {', '.join(fremd)}")
+    for b in wahl:
         gcda_leeren(build)
         with open(os.path.join(aus, b + ".log"), "w", encoding="utf-8") as log:
             rc = subprocess.run([sys.executable, "-I", "-B", os.path.join(HIER, b + ".py"), paket, aus], stdout=log, stderr=subprocess.STDOUT, env=env).returncode

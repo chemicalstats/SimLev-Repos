@@ -1,5 +1,30 @@
 # SimLev.jl (Julia) – Änderungen je Version
 
+## SimLev 1.8.7
+
+### sensitivity_grid: fehlendes Element in einer Liste einfacher Werte als „NA“ in allen Sprachen
+
+- Steht im Raster von `sensitivity_grid()` in einer Liste einfacher Werte ein fehlendes Element (z. B. `splits.thresh = list(c(20, 110), NA)`: zweiter Lauf ohne das Argument), zeigt die Spalte der Ergebnistabelle dafür in R, Python und Julia den Text „NA“. R tat das schon; Python zeigte „None“, Julia brach mit `MethodError` ab. Kennzahlen unverändert.
+- `tax_tariff()`: Die Hilfe in Python und Julia zeigt jetzt wie in R das Beispiel mit einer eigenen Tarifdatei.
+
+### sensitivity_grid: einzelner Baustein ohne Liste als Rasterpunkt; Bausteinspalte als Kurztext (Änderung der Ausgabe)
+
+- Ein einzelner Baustein ohne Vektor im Raster, z. B. `sensitivity_grid(d, st, ["tax" => tax_profile()]; cores = 1)`, gilt wie der Vektor mit einem Element (`["tax" => [tax_profile()]]`): ein Rasterpunkt, ein Lauf mit diesem Baustein. In Julia war das schon so; in R zerlegte die Eingabe den Baustein bis 1.7.0 in seine Felder, in Python brach sie mit `TypeError` ab (beide seit 1.7.1 wie Julia).
+- **Änderung der Ausgabe:** Eine Spalte mit Bausteinen (Vektor-, Tabellen- und Einzelform) enthält jetzt Text statt der Bausteinobjekte, in R, Python und Julia derselbe Kurztext: Name des Erzeugers und in Klammern nur die Felder, deren Wert vom Standardbaustein (Erzeuger ohne Argumente) abweicht, als `feld=wert`, mit „, “ getrennt, in der Reihenfolge der Felder; Zahlen wie R `as.character()` (15 Stellen), Texte in doppelten Anführungszeichen, `TRUE`/`FALSE`, `NA`, ein Feld ohne Wert `NULL`, Vektoren `c(a, b)`, benannte Werte `c(name=wert)`, Datum als Text, Teilbausteine in derselben Form geschachtelt. `dca_plan()`, `split_rule()`, `income_rate()` und `income_tariff()` haben Pflichtargumente; ihr Standard ist der Baustein mit nur diesen Feldern, die deshalb immer im Text stehen. Ein fehlender Baustein ergibt "". Bis 1.7.0 stand das Objekt (`RList` mit Klasse `SimLevTaxProfile` usw.) in der Spalte, ein fehlender Baustein als `nothing`. Beispiele vorher → nachher: `sim_costs(order_fee = 5)` Objekt → „sim_costs(order_fee=5)“; `tax_profile(church_tax = 9)` Objekt → „tax_profile(church_tax=9)“; `split_rule([20, 110])` Objekt → „split_rule(thresh=c(20, 110))“; `nothing` → "". Wer die Objekte braucht, liest sie aus dem Raster selbst oder mit `keep_results = true` aus den Ergebnissen. Listen einfacher Werte (z. B. `splits.thresh`) bleiben „20/110“. Kennzahlen, Reihenfolge der Läufe, Meldungen und die übrigen Spalten sind unverändert.
+- Prüfung: Einzelbaustein gleich Liste mit einem Element und Kurztexte aller fünf Bausteine (Standard, eine und zwei Abweichungen, fehlender Baustein; Listen- und Tabellenform), derselbe Sollwert wörtlich in `tests/methodik/test-entnahme-planung.R`, `tests/fehler/test_entnahme_planung.py` und `tests/fehler/entnahme_planung.jl`.
+
+### sensitivity_grid: ganzer Baustein als Listenelement des Rasters
+
+- `sensitivity_grid()` mit einem Raster, dessen Element ein Vektor ganzer Bausteine ist (Hilfe: „ein ganzer Baustein als Listen-Spalte“), z. B. `sensitivity_grid(d, st, ["tax" => [tax_profile(), tax_profile(church_tax = 9)]]; cores = 1)` oder `["costs" => Any[nothing, sim_costs(order_fee = 5)]]`, rechnet wie die Tabelle mit Objektspalte (`RFrame("tax" => Any[...])`; `nothing` lässt den Baustein weg); in Julia war das schon so. In Python brach dieselbe Eingabe bis 1.7.0 mit einem `TypeError` ab (dort seit 1.7.1 behoben). Keine Änderung im Julia-Paket.
+- Prüfung: Listenform gleich Tabellenform, `nothing`-Element und Ablehnung eines Bausteins der falschen Art („tax muss NULL oder ein Objekt aus tax_profile() sein“) in `tests/fehler/entnahme_planung.jl` (ebenso `tests/methodik/test-entnahme-planung.R`, `tests/fehler/test_entnahme_planung.py`).
+
+### Intern
+
+- Zehn Hüllenhilfen liegen jetzt im Bereich ihrer Gegenstücke (acht in R, zwei in Julia).
+- Die Importe der Julia-Entnahme stehen in der Datei, die sie benutzt.
+- Die Prüfung der Stufenrichtung liest Namenslisten von `import` und `using` über mehrere Zeilen.
+- Zwei Dateien ohne Inhalt sind entfernt.
+
 ## SimLev 1.8.6
 
 ### Meldungen der Rechenarten nennen ihren Namen; Obergrenzen für die Zahl der Tests und die Achsenteilung

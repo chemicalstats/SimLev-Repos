@@ -1,6 +1,8 @@
 # Entnahme und Planung in Julia (Gegenstück zu tests/methodik/test-entnahme-planung.R; Sollwerte und Herleitungen dort):
 # Basiszins vom Jahresanfang, hebeler im letzten Planjahr, ce_spending gescheiterter Pfade, nominale Beträge,
-# Zielplanung mit späten Entnahmen, Knock-out im Hebelvergleich, gleiche Gewichte in withdrawal_max_rate, Liquidation im
+# Zielplanung mit späten Entnahmen, Knock-out im Hebelvergleich, ganze Bausteine als Listenelement im Raster von
+# sensitivity_grid (seit 1.7.1), einzelner Baustein und Bausteinspalte als Kurztext (seit 1.7.1), gleiche Gewichte in
+# withdrawal_max_rate, Liquidation im
 # Sparplan-Vergleich, Lots mit negativem Geldrest und Druck der Entnahme.
 @testset "fehler: Entnahme und Planung" begin
     SL = SimLev
@@ -60,6 +62,63 @@
     d2 = RFrame("date" => d["date"], "idx" => 100 .* cumprod(1 .+ 3e-4 .+ 0.01 .* cos.((1:n) .* 1.37)))
     k2, e2 = mit_stderr(() -> sensitivity_leverage(d2, "idx"; leverages = [1.0, 1.5, 2.0], rate = 3, cores = 1))
     @test SL.attrs(k2)["optimal"].values[2] == 1.0 && occursin("am Rand des Rasters", e2)
+    # sensitivity_grid: ganze Bausteine als Listenelement wie die Tabelle mit Objektspalte; nothing lässt den Baustein
+    # weg; ein Baustein der falschen Art wird weiter abgelehnt
+    ng = 500
+    dg = RFrame("date" => collect(Date(2015, 1, 1):Day(1):Date(2015, 1, 1) + Day(ng - 1)),
+                "A" => 100 .* cumprod(1 .+ 5e-4 .+ 0.01 .* sin.((1:ng) .* 0.913)))
+    sg = create_strategy("A" => asset_config("etf", "bnh"))
+    gr(g) = still(() -> sensitivity_grid(dg, sg, g; sim_args = (liquidate = true,), cores = 1))
+    gleich(a, b) = names(a) == names(b) && all(k -> isequal(collect(a[k]), collect(b[k])), names(a))
+    tp = [tax_profile(), tax_profile(church_tax = 9)]
+    ga = gr(["tax" => tp])
+    @test gleich(ga, gr(RFrame("tax" => Any[tp...])))
+    @test ga["cagr"][1] > ga["cagr"][2]
+    sc = Any[nothing, sim_costs(order_fee = 5)]
+    gb = gr(["costs" => sc])
+    @test gleich(gb, gr(RFrame("costs" => sc)))
+    @test gb["cagr"][1] == gr(["liquidate" => [true]])["cagr"][1]
+    falsch = "tax muss NULL oder ein Objekt aus tax_profile() sein"
+    for g in (["tax" => [sim_costs()]], RFrame("tax" => Any[sim_costs()]))
+        @test occursin(falsch, try gr(g); "" catch e; sprint(showerror, e) end)
+    end
+    leer = try gr(["tax" => Any[]]); "" catch e; sprint(showerror, e) end   # wie bisher abgelehnt
+    @test occursin("sensitivity_grid: Leeres Raster.", leer)
+    # sensitivity_grid: einzelner Baustein wie die Liste mit einem Element; Bausteinspalte als Kurztext (Sollwerte
+    # wörtlich wie in R und Python)
+    dk = RFrame("date" => dg["date"], "A" => dg["A"], "sig" => collect((1:ng) .% 90 .== 0))
+    gk(g) = still(() -> sensitivity_grid(dk, sg, g; sim_args = (liquidate = true,), cores = 1))
+    # Liste einfacher Werte mit fehlendem Element: Text "NA" (Sollwert wörtlich wie in R und Python; bis dahin Abbruch)
+    @test collect(gk(["splits.thresh" => Any[[20, 500], missing]])["splits.thresh"]) == ["20/500", "NA"]
+    bs = [
+        "costs" => Any[nothing, sim_costs(), sim_costs(order_fee = 5), sim_costs(order_fee = 5, dca_fee = 0)],
+        "dca" => Any[nothing, dca_plan(100, 1), dca_plan(100, 1; unit = "quarter"), dca_plan(100, 1; days = [1, 15], skip = true)],
+        "rebalance" => Any[nothing, rebalance_plan(), rebalance_plan(; unit = "year"), rebalance_plan(; thresh = 2.5, event_col = "sig")],
+        "splits" => Any[nothing, split_rule([20, 500]), split_rule([1 / 3, 1e15])],
+        "tax" => Any[nothing, tax_profile(), tax_profile(; church_tax = 9),
+                     tax_profile(; base_rate = -0.5, harvest = harvest_rule(; loss_pot = false))],
+    ]
+    soll = Dict(
+        "costs" => ["", "sim_costs()", "sim_costs(order_fee=5)", "sim_costs(order_fee=5, dca_fee=0)"],
+        "dca" => ["", "dca_plan(value=100, span=1)", "dca_plan(value=100, span=1, unit=\"quarter\")",
+                  "dca_plan(value=100, span=1, days=c(1, 15), skip=TRUE)"],
+        "rebalance" => ["", "rebalance_plan()", "rebalance_plan(unit=\"year\")", "rebalance_plan(thresh=2.5, event_col=\"sig\")"],
+        "splits" => ["", "split_rule(thresh=c(20, 500))", "split_rule(thresh=c(0.333333333333333, 1e+15))"],
+        "tax" => ["", "tax_profile()", "tax_profile(church_tax=9)",
+                  "tax_profile(base_rate=-0.5, harvest=harvest_rule(loss_pot=FALSE))"],
+    )
+    for (k, v) in bs
+        g = gk([k => v])
+        @test collect(g[k]) == soll[k]
+        @test collect(gk(RFrame(k => v))[k]) == soll[k]                  # Tabellenform gleich
+        e = gk([k => v[3]])                                              # einzelner Baustein ohne Liste
+        @test gleich(e, gk([k => Any[v[3]]]))
+        @test names(e) == names(g) && all(c -> isequal(collect(e[c]), collect(g[c])[3:3]), names(e))
+        @test collect(e[k]) == [soll[k][3]]
+    end
+    m = gk(["tax" => tax_profile(; income = income_rate(42)), "start_value" => [1000, 2000]])
+    @test collect(m["tax"]) == fill("tax_profile(income=income_rate(marginal_rate=42))", 2)
+    @test collect(m["start_value"]) == [1000, 2000]
     # gleiche Gewichte wie keine
     gg = 1 .+ collect(range(0, 0.038; length = 20)); ny = 25
     Rg = repeat(permutedims(gg), ny, 1)

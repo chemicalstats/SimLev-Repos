@@ -1,0 +1,408 @@
+datei	name	signatur	nr	art	schicht	bereich_datei	bereich_beleg	rang_beleg	beleg
+core/slk_iau_research.h	#SVIX_PRETTY_HOCH		1	konstante	K	IAU	DSH	C	Datei
+core/slk_iau_research.h	#SVIX_PRETTY_U5		1	konstante	K	IAU	DSH	C	Datei
+core/slk_iau_research.h	#SVIX_PRETTY_ZELLE_MAX		1	konstante	K	IAU	DSH	C	Datei
+core/slk_iau_research.h	simlev::rv_svix_0	int64_t, const double *, int64_t, const double *, int64_t, double *	1	rumpf	K	IAU	DSH	B	Bereichslauf Python (reine Fälle)
+core/slk_iau_research.h	simlev::rv_svix_pretty	double, double, double, double, int64_t, double *	1	rumpf	K	IAU	DSH	B	Bereichslauf Python (reine Fälle)
+julia/src/abh_dependence.jl	Dependence._order	v	1	rumpf	H	ABH	KON	C	Aufrufhülle
+julia/src/aus_analysis_tests.jl	AnalysisTests._no_list	x, name	1	rumpf	H	AUS	UEB	R	Regel nach Rufern: AUS 1, UEB 2
+julia/src/aus_deep_analysis.jl	DeepAnalysis._list_items	x; fn = nothing	1	rumpf	H	AUS	STU	R	Regel nach Rufern: AUS 1, BOO 1, POR 1, UEB 1, STU 2
+julia/src/aus_deep_analysis.jl	DeepAnalysis._strs	x	1	rumpf	H	AUS	PLA	R	Regel nach Rufern: AUS 2, PLA 3
+julia/src/aus_result.jl	Base.summary	x::SimLevResult; verbose::Bool = false, io::IO = stdout	1	rumpf	H	AUS	SIM	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+julia/src/exports.jl	_MODULE_EXPORTS		1	konstante	H	GZU	IBA	A	Natur: Exporttabelle der Julia-Hülle (Sammeldatei)
+julia/src/exports.jl	simlev_seed		1	konstante	H	GZU	IBA	A	Natur: Exporttabelle der Julia-Hülle (Sammeldatei)
+julia/src/gfe_cabi.jl	CAbi.ERROR		1	konstante	H	GFE	POR	C	Datei
+julia/src/gfe_cabi.jl	CAbi.INTERRUPT		1	konstante	H	GFE	POR	C	Datei
+julia/src/gfe_cabi.jl	CAbi.OK		1	konstante	H	GFE	POR	C	Datei
+julia/src/gfe_cabi.jl	CAbi._fail	rc::Cint, err	1	rumpf	H	GFE	POR	R	Regel nach Rufern: POR 1
+julia/src/gfe_cabi.jl	CAbi.check	rc::Cint, err = error	1	rumpf	H	GFE	POR	R	Regel nach Rufern: GFE 3, GLA 1, IPR 1, IAU 1, KON 10, IND 11, SIM 12, AUS 7, GMO 1, BOO 12, ABH 17, REG 6, POR 20, TAK 1, ENT 15, PLA 4, SZE 1, UEB 18, STU 5, DSH 13
+julia/src/gfe_cabi.jl	CAbi.last_error		1	rumpf	H	GFE	POR	R	Regel nach Rufern: POR 1
+julia/src/gfe_cabi.jl	CAbi.throw_err	::Type{T}, msg	1	rumpf	H	GFE	POR	R	Regel nach Rufern: POR 1
+julia/src/gfe_cabi.jl	CAbi.throw_err	err::Function, msg	1	rumpf	H	GFE	POR	R	Regel nach Rufern: POR 1
+julia/src/gka_indicators.jl	Indicators._MASK		1	konstante	H	GKA	GNU	R	Regel nach Rufern: Konstante, Nutzer AUS,IND,KON,POR,SIM,TAK
+julia/src/gmo_ms_garch.jl	MsGarch._ms_garch_check	K, model	1	rumpf	H	GMO	BOO	R	Regel nach Rufern: GMO 1, BOO 5 (Gegenstücke gemeinsam)
+julia/src/gmo_slib_models.jl	SLib._fm	x	1	rumpf	H	GMO	BOO	R	Regel nach Rufern: GMO 2, BOO 6, ABH 2
+julia/src/gnu_bootstrap.jl	Bootstrap._cfg_list	x, k	1	rumpf	H	GNU	BOO	R	Regel nach Rufern: GNU 1, BOO 7, ENT 1, STU 1
+julia/src/gnu_bootstrap.jl	Bootstrap._days	d::Date	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 1, ENT 3, STU 1
+julia/src/gnu_bootstrap.jl	Bootstrap._dvec	x	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: AUS 1, BOO 12, ENT 13, STU 6
+julia/src/gnu_bootstrap.jl	Bootstrap._dvec	x::Vector{Float64}	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: AUS 1, BOO 12, ENT 13, STU 6
+julia/src/gnu_bootstrap.jl	Bootstrap._fmt1	x; kw...	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 1, BOO 1, ENT 2, STU 1
+julia/src/gnu_bootstrap.jl	Bootstrap._fmtstrs	x; kw...	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: ENT 1
+julia/src/gnu_bootstrap.jl	Bootstrap._get	x, name::AbstractString, default = nothing	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 2, AUS 2, BOO 19, ENT 21, STU 6 (Gegenstücke gemeinsam)
+julia/src/gnu_bootstrap.jl	Bootstrap._is_result	x	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: AUS 1, ENT 3, STU 1
+julia/src/gnu_bootstrap.jl	Bootstrap._len	x	1	rumpf	H	GNU	BOO	R	Regel nach Rufern: AUS 1, BOO 4, STU 1
+julia/src/gnu_bootstrap.jl	Bootstrap._median	x	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 1, ENT 2
+julia/src/gnu_bootstrap.jl	Bootstrap._message	msg	1	rumpf	H	GNU	BOO	R	Regel nach Rufern: GNU 2, GMO 1, BOO 7, ENT 3, STU 3
+julia/src/gnu_bootstrap.jl	Bootstrap._names	x	1	rumpf	H	GNU	BOO	R	Regel nach Rufern: GNU 2, BOO 10, ENT 5, STU 3 (Gegenstücke gemeinsam)
+julia/src/gnu_bootstrap.jl	Bootstrap._num1	v	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: BOO 4, ENT 6 (Gegenstücke gemeinsam)
+julia/src/gnu_bootstrap.jl	Bootstrap._numvec	x	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 1, ENT 5
+julia/src/gnu_bootstrap.jl	Bootstrap._round0	x::Real	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: BOO 2, ENT 4
+julia/src/gnu_bootstrap.jl	Bootstrap._sp	fmt::AbstractString, args...	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: BOO 10, ENT 12, STU 2 (Gegenstücke gemeinsam)
+julia/src/gnu_bootstrap.jl	Bootstrap._stop	msg	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 2, BOO 19, ENT 24, STU 5 (Gegenstücke gemeinsam)
+julia/src/gnu_bootstrap.jl	Bootstrap._todate	x, what	1	rumpf	H	GNU	ENT	R	Regel nach Rufern: AUS 1, BOO 1, ENT 4, STU 1
+julia/src/gnu_bootstrap.jl	Bootstrap._values	x	1	rumpf	H	GNU	BOO	R	Regel nach Rufern: GNU 4, BOO 10, ENT 2, STU 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._RX4		1	konstante	H	GNU	KON	C	Nutzer der Konstante
+julia/src/gnu_data_prep.jl	DataPrep._UTD0		1	konstante	H	GNU	KON	C	Nutzer der Konstante, Stufenwahl aus IRN,KON
+julia/src/gnu_data_prep.jl	DataPrep._as_dates	d	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 14, IND 1 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._date_of	z::Real	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 3, PLA 1
+julia/src/gnu_data_prep.jl	DataPrep._day_of	d::Date	1	rumpf	H	GNU	IRN	R	Regel nach Rufern: Gegenstück IRN
+julia/src/gnu_data_prep.jl	DataPrep._day_of	d::DateTime	1	rumpf	H	GNU	IRN	R	Regel nach Rufern: Gegenstück IRN
+julia/src/gnu_data_prep.jl	DataPrep._days	x	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._days	x::AbstractVector	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._days	x::Date	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._days	x::DateTime	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._days	x::Missing	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._days	x::Nothing	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._days	x::RVector	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._days	x::Real	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._sl_sort_date	@nospecialize, fn	1	rumpf	H	GNU	TAK	R	Regel nach Rufern: TAK 18, STU 3 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._stable_order	x	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 1
+julia/src/gnu_data_prep.jl	DataPrep._strptime_ymd	s, sep::Char = '-'	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 4 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._to_date	x, what = "date"; strict::Bool = true	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 3, IPR 2, KON 43, IDX 15, IND 1, SIM 4, AUS 1, BOO 6, REG 4, POR 2, TAK 13, ENT 5, PLA 1, SZE 2, UEB 1, STU 3, WRA 3 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._to_date_tage	x, what; strict::Bool	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 2 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep._todate_numeric_error	what, x1	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 1
+julia/src/gnu_data_prep.jl	DataPrep._trimws	s	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 2 (Gegenstücke gemeinsam)
+julia/src/gnu_data_prep.jl	DataPrep.message	text	1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 1, IPR 1, KON 5, IDX 1, IND 4, ABH 2, POR 1, TAK 1
+julia/src/gnu_dates.jl	fmt_date	z::Integer	1	rumpf	H	GNU	SIM	R	Regel nach Rufern: KON 2, IDX 1, SIM 8, AUS 1, TAK 1, ENT 1, DSH 1
+julia/src/gnu_dates.jl	from_days	z::Integer	1	rumpf	H	GNU	SIM	R	Regel nach Rufern: IPR 1, IAU 4, SIM 4, PLA 1, UEB 1
+julia/src/gnu_dates.jl	to_days	d	1	rumpf	H	GNU	DSH	R	Regel nach Rufern: IPR 2, IAU 1, SIM 2, DSH 6
+julia/src/gnu_dates.jl	to_days	d::AbstractFloat	1	rumpf	H	GNU	DSH	R	Regel nach Rufern: IPR 2, IAU 1, SIM 2, DSH 6
+julia/src/gnu_dates.jl	to_days	d::AbstractString	1	rumpf	H	GNU	DSH	R	Regel nach Rufern: IPR 2, IAU 1, SIM 2, DSH 6
+julia/src/gnu_dates.jl	to_days	d::Date	1	rumpf	H	GNU	DSH	R	Regel nach Rufern: IPR 2, IAU 1, SIM 2, DSH 6
+julia/src/gnu_dates.jl	to_days	d::DateTime	1	rumpf	H	GNU	DSH	R	Regel nach Rufern: IPR 2, IAU 1, SIM 2, DSH 6
+julia/src/gnu_dates.jl	to_days	d::Integer	1	rumpf	H	GNU	DSH	R	Regel nach Rufern: IPR 2, IAU 1, SIM 2, DSH 6
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._as_numeric_col	v	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: KON 1, IND 1, AUS 2, PLA 1 (Gegenstücke gemeinsam)
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._day1	::Missing	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: AUS 1
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._day1	::Nothing	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: AUS 1
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._day1	x::Date	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: AUS 1
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._day1	x::DateTime	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: AUS 1
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._day1	x::Real	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: AUS 1
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._days	x	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: GNU 1, AUS 4, UEB 2
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._days	x::AbstractVector	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: GNU 1, AUS 4, UEB 2
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._f64	::Missing	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: KON 1, IND 4, AUS 13, BOO 1, PLA 4, UEB 2
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._f64	x::AbstractVector	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: KON 1, IND 4, AUS 13, BOO 1, PLA 4, UEB 2
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._f64	x::Real	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: KON 1, IND 4, AUS 13, BOO 1, PLA 4, UEB 2
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._f64	x::Tuple	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: KON 1, IND 4, AUS 13, BOO 1, PLA 4, UEB 2
+julia/src/gnu_deep_analysis.jl	DeepAnalysis._f64el	e	1	rumpf	H	GNU	AUS	R	Regel nach Rufern: AUS 4
+julia/src/gnu_dependence.jl	Dependence._as_frame	data	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 3, REG 2
+julia/src/gnu_dependence.jl	Dependence._as_frame	data::AbstractDict	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 3, REG 2
+julia/src/gnu_dependence.jl	Dependence._as_frame	data::AbstractVector{<:Pair}	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 3, REG 2
+julia/src/gnu_dependence.jl	Dependence._as_frame	data::NamedTuple	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 3, REG 2
+julia/src/gnu_dependence.jl	Dependence._as_frame	data::RFrame	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 3, REG 2
+julia/src/gnu_dependence.jl	Dependence._fmat	X::AbstractMatrix	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, REG 1
+julia/src/gnu_dependence.jl	Dependence._fmat	X::AbstractVector	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, REG 1
+julia/src/gnu_dependence.jl	Dependence._fmat	X::NamedMat	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, REG 1
+julia/src/gnu_dependence.jl	Dependence._fmat	X::RFrame	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, REG 1
+julia/src/gnu_dependence.jl	Dependence._fmat	X::Real	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, REG 1
+julia/src/gnu_dependence.jl	Dependence._fvec	::Missing	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._fvec	::Nothing	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._fvec	x::AbstractMatrix	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._fvec	x::AbstractVector	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._fvec	x::AbstractVector{Float64}	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._fvec	x::RVector	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._fvec	x::Real	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._fvec	x::Tuple	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: GNU 1, ABH 12, REG 1, SZE 1
+julia/src/gnu_dependence.jl	Dependence._is_frame	x	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 3, REG 1
+julia/src/gnu_dependence.jl	Dependence._num1	::Missing	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, POR 1
+julia/src/gnu_dependence.jl	Dependence._num1	::Nothing	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, POR 1
+julia/src/gnu_dependence.jl	Dependence._num1	v	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, POR 1
+julia/src/gnu_dependence.jl	Dependence._num1	v::AbstractString	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, POR 1
+julia/src/gnu_dependence.jl	Dependence._num1	v::Date	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, POR 1
+julia/src/gnu_dependence.jl	Dependence._num1	v::Real	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 8, POR 1
+julia/src/gnu_overfitting.jl	Overfitting.SL		1	konstante	H	GNU	UEB	C	Datei
+julia/src/gnu_overfitting.jl	Overfitting._kv	x	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::AbstractDict	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::AbstractVector{<:Pair}	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::NamedTuple	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::Nothing	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::SL.RFrame	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::SL.RList	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::SL.RVector	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_overfitting.jl	Overfitting._kv	x::Tuple	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 6, STU 2
+julia/src/gnu_param_search.jl	ParamSearch._vec	v	1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 5, STU 2
+julia/src/gnu_scenarios.jl	Scenarios.NamedMat		1	konstante	H	GNU	ABH	C	Datei
+julia/src/gnu_scenarios.jl	Scenarios.RFrame		1	konstante	H	GNU	ABH	C	Datei
+julia/src/gnu_scenarios.jl	Scenarios.RList		1	konstante	H	GNU	ABH	C	Datei
+julia/src/gnu_scenarios.jl	Scenarios.RVector		1	konstante	H	GNU	ABH	C	Datei
+julia/src/gnu_scenarios.jl	Scenarios._NA		1	konstante	H	GNU	ABH	C	Datei
+julia/src/gnu_scenarios.jl	Scenarios._fmat	X	1	rumpf	H	GNU	ABH	C	Rufer: ABH
+julia/src/gnu_scenarios.jl	Scenarios._is_num_scalar		1	konstante	H	GNU	ABH	C	Datei
+julia/src/gnu_slib.jl	SLib._SL_EINTR		1	konstante	H	GNU	GMO	C	Datei
+julia/src/gnu_slib.jl	SLib._fv	x	1	rumpf	H	GNU	GMO	R	Regel nach Rufern: GFE 1, KON 16, GMO 17, BOO 4
+julia/src/gnu_util.jl	_EPOCH_D		1	konstante	H	GNU	SIM	C	Nutzer der Konstante
+julia/src/gnu_util.jl	_classify_values	vals::AbstractVector	1	rumpf	H	GNU	SIM	R	Regel nach Rufern: SIM 1
+julia/src/gnu_util.jl	_column	v	1	rumpf	H	GNU	SIM	R	Regel nach Rufern: IDX 1, SIM 4, ENT 1
+julia/src/gnu_util.jl	_dday	d::Date	1	rumpf	H	GNU	SIM	R	Regel nach Rufern: SIM 1
+julia/src/gnu_util.jl	_getel	r, k	1	rumpf	H	GNU	KON	C	Rufer: KON
+julia/src/gnu_util.jl	_isna	v	1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 4, IDX 1, SIM 2, AUS 1, POR 1, TAK 2, DSH 1
+julia/src/gnu_util.jl	_isna_val		1	konstante	H	GNU	SIM	C	Nutzer der Konstante
+julia/src/gnu_util.jl	_isnum	x	1	rumpf	H	GNU	ABH	R	Regel nach Rufern: ABH 2
+julia/src/gnu_util.jl	_setdiff	a, b	1	rumpf	H	GNU	POR	R	Regel nach Rufern: IND 1, POR 4, TAK 2
+julia/src/gnu_util.jl	_unique	v	1	rumpf	H	GNU	TAK	R	Regel nach Rufern: KON 1, BOO 1, POR 8, TAK 14, STU 3 (Gegenstücke gemeinsam)
+julia/src/gpa_slib.jl	SLib._THREADS_HINT		1	konstante	H	GPA	ABH	C	Nutzer der Konstante, Stufenwahl aus ABH,ILS
+julia/src/gpa_slib.jl	SLib.nthreads		1	rumpf	H	GPA	ABH	R	Regel nach Rufern: ABH 15 (Gegenstücke gemeinsam)
+julia/src/gre_slib_ret.jl	SLib._hd_ptr	handel	1	rumpf	H	GRE	POR	C	Rufer: POR
+julia/src/grx_bootstrap.jl	Bootstrap._MISSING		1	konstante	H	GRX	GNU	R	Regel nach Rufern: Konstante, Nutzer ENT,IRN,UEB
+julia/src/grx_dates.jl	_EPOCH		1	konstante	H	GRX	SIM	C	Nutzer der Konstante, Stufenwahl aus AUS,DSH,IAU,IRN,SIM
+julia/src/grx_deep_analysis.jl	DeepAnalysis._EPOCH		1	konstante	H	GRX	SIM	C	Nutzer der Konstante, Stufenwahl aus AUS,DSH,IAU,IRN,SIM
+julia/src/grx_dependence.jl	Dependence._isna_el		1	konstante	H	GRX	ABH	C	Nutzer der Konstante, Stufenwahl aus ABH,IRN
+julia/src/grx_param_search.jl	ParamSearch._MISSING		1	konstante	H	GRX	GNU	R	Regel nach Rufern: Konstante, Nutzer ENT,IRN,UEB
+julia/src/grx_withdrawal.jl	Withdrawal._MISSING		1	konstante	H	GRX	GNU	R	Regel nach Rufern: Konstante, Nutzer ENT,IRN,UEB
+julia/src/gzu_slib.jl	SLib._draw	f, stream, args...	1	rumpf	H	GZU	BOO	R	Regel nach Rufern: GZU 3, BOO 10, ABH 5, ENT 1, PLA 1, UEB 3 (Gegenstücke gemeinsam)
+julia/src/gzu_slib.jl	SLib._global_check		1	rumpf	H	GZU	ENT	R	Regel nach Rufern: GZU 1, ENT 2 (Gegenstücke gemeinsam)
+julia/src/gzu_slib.jl	SLib.check_seed	seed, fn::AbstractString = "simlev_seed"	1	rumpf	H	GZU	UEB	R	Regel nach Rufern: GZU 3, BOO 2, ENT 2, UEB 6, STU 1 (Gegenstücke gemeinsam)
+julia/src/gzu_slib.jl	SLib.main_stream	seed, fn::AbstractString = "simlev_seed"	1	rumpf	H	GZU	ABH	R	Regel nach Rufern: KON 2, BOO 2, ABH 12, REG 2, POR 2, ENT 2, PLA 2, UEB 6 (Gegenstücke gemeinsam)
+julia/src/gzu_slib.jl	SLib.resolve_seed	seed, fn::AbstractString = "simlev_seed"	1	rumpf	H	GZU	ABH	R	Regel nach Rufern: ABH 2 (Gegenstücke gemeinsam)
+julia/src/gzu_slib.jl	SLib.rnorm	n, mean = 0.0, sd = 1.0; stream = nothing	1	rumpf	H	GZU	ABH	R	Regel nach Rufern: ohne rufende Einheit, häufigster Bereich der Datei
+julia/src/idx_backcast.jl	Backcast._resolve_series	x, data, what; default = 0, vorher::Bool = true	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 11, IDX 9, AUS 3, STU 2 (Gegenstücke gemeinsam)
+julia/src/idx_backcast.jl	Backcast._step_series	from, value, dates; vorher::Bool = true	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 3 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._col	x, k	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 26, IDX 15 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._col	x::RFrame, k	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 26, IDX 15 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 18, IDX 6 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x::AbstractDict	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 18, IDX 6 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x::AbstractVector{<:Pair}	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 18, IDX 6 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x::Pair	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 18, IDX 6 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._is_named_numeric	x::RVector	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 18, IDX 6 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._named_parts	x::AbstractDict	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 15, IDX 5 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._named_parts	x::AbstractVector{<:Pair}	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 15, IDX 5 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._named_parts	x::Pair	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 15, IDX 5 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._named_parts	x::RVector	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 15, IDX 5 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._names_as_dates_optional	nms	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 4, IDX 2 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._nrow	x	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 3, TAK 1 (Gegenstücke gemeinsam)
+julia/src/idx_data_prep.jl	DataPrep._nrow	x::RFrame	1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 3, TAK 1 (Gegenstücke gemeinsam)
+julia/src/ils_slib.jl	SLib._in_unit		1	rumpf	H	ILS	ENT	R	Regel nach Rufern: ILS 1, ENT 2 (Gegenstücke gemeinsam)
+julia/src/ind_deep_analysis.jl	DeepAnalysis._date1	v::Real	1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 1, AUS 2
+julia/src/ind_deep_analysis.jl	DeepAnalysis._dates	d::AbstractVector	1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 1, AUS 5
+julia/src/ind_deep_analysis.jl	DeepAnalysis._first	x	1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 1, AUS 2, PLA 1
+julia/src/ind_deep_analysis.jl	DeepAnalysis._message	text::AbstractString	1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 2, AUS 6, UEB 4, STU 1 (Gegenstücke gemeinsam)
+julia/src/ind_deep_analysis.jl	DeepAnalysis._print_df	io::IO, df; row_names::Bool = true	1	rumpf	H	IND	AUS	C	Rufer: AUS
+julia/src/ind_deep_analysis.jl	DeepAnalysis._print_matrix	io::IO, M	1	rumpf	H	IND	AUS	C	Rufer: AUS
+julia/src/ind_deep_analysis.jl	DeepAnalysis._print_txt	f::Function, args...; kw...	1	rumpf	H	IND	AUS	R	Regel nach Rufern: AUS 2, PLA 1
+julia/src/ind_deep_analysis.jl	DeepAnalysis._rget	x, name::AbstractString, default = nothing	1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 2, AUS 4, UEB 1 (Gegenstücke gemeinsam)
+julia/src/ind_deep_analysis.jl	DeepAnalysis._rround	M::AbstractArray, d = 0	1	rumpf	H	IND	AUS	R	Regel nach Rufern: AUS 2, PLA 2
+julia/src/ind_deep_analysis.jl	DeepAnalysis._rround	M::SimLev.NamedMat, d = 0	1	rumpf	H	IND	AUS	R	Regel nach Rufern: AUS 2, PLA 2
+julia/src/ind_deep_analysis.jl	DeepAnalysis._rround	x::Real, d = 0	1	rumpf	H	IND	AUS	R	Regel nach Rufern: AUS 2, PLA 2
+julia/src/ind_deep_analysis.jl	DeepAnalysis._sp	fmt::AbstractString, args...	1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 4, AUS 12, PLA 2, UEB 2 (Gegenstücke gemeinsam)
+julia/src/ind_deep_analysis.jl	DeepAnalysis._stop	text::AbstractString	1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 1, AUS 6, UEB 2
+julia/src/ind_deep_analysis.jl	DeepAnalysis._str1	x	1	rumpf	H	IND	AUS	R	Regel nach Rufern: AUS 2
+julia/src/ind_tactical.jl	Tactical._col	x::AbstractDict, k	1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 8, TAK 31 (Gegenstücke gemeinsam)
+julia/src/ind_tactical.jl	Tactical._col	x::NamedTuple, k	1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 8, TAK 31 (Gegenstücke gemeinsam)
+julia/src/ind_tactical.jl	Tactical._col	x::RFrame, k	1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 8, TAK 31 (Gegenstücke gemeinsam)
+julia/src/ind_tactical.jl	Tactical._dp		1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 1, TAK 7
+julia/src/ind_tactical.jl	Tactical._num	v	1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 4, TAK 6 (Gegenstücke gemeinsam)
+julia/src/ind_tactical.jl	Tactical._tac_handel	data, risky, day	1	rumpf	H	IND	TAK	R	Regel nach Rufern: KON 3, TAK 6 (Gegenstücke gemeinsam)
+julia/src/ind_tactical.jl	Tactical._to_date	x, what = "date"	1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 1, POR 3, TAK 6
+julia/src/kon_data_prep.jl	DataPrep._ROLLEN		1	konstante	H	KON	GNU	C	Nutzer der Konstante, Stufenwahl aus GNU,KON
+julia/src/kon_data_prep.jl	DataPrep._duplicated	v::AbstractVector{Float64}; from_last::Bool = false	1	rumpf	H	KON	SIM	R	Regel nach Rufern: KON 3, IND 2, SIM 4, POR 2 (Gegenstücke gemeinsam)
+julia/src/kon_data_prep.jl	DataPrep._duplicated	v; from_last::Bool = false	1	rumpf	H	KON	SIM	R	Regel nach Rufern: KON 3, IND 2, SIM 4, POR 2 (Gegenstücke gemeinsam)
+julia/src/kon_data_prep.jl	DataPrep._rollen	data	1	rumpf	H	KON	GNU	R	Regel nach Rufern: KON 2, IND 2, SIM 2 (Gegenstücke gemeinsam)
+julia/src/kon_dependence.jl	Dependence._cut_n	x, k::Integer	1	rumpf	H	KON	REG	R	Regel nach Rufern: IND 1, REG 2, POR 1 (Gegenstücke gemeinsam)
+julia/src/kon_dependence.jl	Dependence._e4_col	@nospecialize, nm	1	rumpf	H	KON	ABH	R	Regel nach Rufern: ABH 1
+julia/src/kon_dependence.jl	Dependence._e4_count	@nospecialize, fn, arg; lo = 1, hi = SimLev.SL_MAX_N, null_ok::Bool = false	1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 3, ABH 21, REG 6, POR 9 (Gegenstücke gemeinsam)
+julia/src/kon_dependence.jl	Dependence._e4_isna	@nospecialize	1	rumpf	H	KON	GNU	R	Regel nach Rufern: KON 2, ABH 4, REG 4 (Gegenstücke gemeinsam)
+julia/src/kon_dependence.jl	Dependence._e4_numcol	@nospecialize, col, fn	1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 6, ABH 9, POR 6, SZE 3 (Gegenstücke gemeinsam)
+julia/src/kon_dependence.jl	Dependence._fvec_r	x	1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 1, IND 1, ABH 21, SZE 2
+julia/src/kon_dependence.jl	Dependence._fvec_r	x::Vector{Float64}	1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 1, IND 1, ABH 21, SZE 2
+julia/src/kon_overfitting.jl	Overfitting._days	d::Date	1	rumpf	H	KON	UEB	R	Regel nach Rufern: KON 2, PLA 1, UEB 6 (Gegenstücke gemeinsam)
+julia/src/kon_overfitting.jl	Overfitting._lget	x, k::AbstractString	1	rumpf	H	KON	UEB	R	Regel nach Rufern: UEB 2
+julia/src/kon_overfitting.jl	Overfitting._tofloat	v	1	rumpf	H	KON	UEB	R	Regel nach Rufern: KON 1, PLA 1, UEB 16, STU 4
+julia/src/pla_sensitivity.jl	Sensitivity._ls_summary	adv	1	rumpf	H	PLA	KON	C	Aufrufhülle
+julia/src/pla_sensitivity.jl	Sensitivity._print_lumpsum	io::IO, x	1	rumpf	H	PLA	KON	C	Aufrufhülle
+julia/src/por_dependence.jl	Dependence._dep_inputs	data, assets, conditions, frequency	1	rumpf	H	POR	GNU	R	Regel nach Rufern: ABH 3, POR 3 (Gegenstücke gemeinsam)
+julia/src/por_dependence.jl	Dependence._dep_sort_naht	data, what::AbstractString = "data"	1	rumpf	H	POR	GNU	R	Regel nach Rufern: GNU 3, POR 3 (Gegenstücke gemeinsam)
+julia/src/pz_boo_slib.jl	SLib.assign_regimes	vol, thresh	1	rumpf	B	BOO	GMO	C	gerufene Kernfunktion
+julia/src/pz_boo_slib.jl	SLib.estimate_trans_mat	regimes, K, alpha = 0.1	1	rumpf	B	BOO	GMO	C	gerufene Kernfunktion
+julia/src/pz_gop.jl	SLib._bounds	b, n	1	rumpf	H	GOP	PRN	R	Regel nach Rufern: GOP 1, PRN 2
+julia/src/pz_ueb_overfitting.jl	Overfitting._of_p_adjust	p::Vector{Float64}, method, M	1	rumpf	H	UEB	POR	C	Aufrufhülle
+julia/src/pz_ueb_overfitting.jl	Overfitting._of_p_adjust_log	lp::Vector{Float64}, method, M	1	rumpf	H	UEB	POR	C	Aufrufhülle
+julia/src/pz_ueb_overfitting.jl	Overfitting._of_rank_tol	v, j	1	rumpf	H	UEB	POR	C	Aufrufhülle
+julia/src/pz_ueb_overfitting.jl	Overfitting._of_which_max_tol	v	1	rumpf	H	UEB	POR	C	Aufrufhülle
+julia/src/pz_ueb_overfitting.jl	Overfitting._vf	x	1	rumpf	H	UEB	GNU	R	Regel nach Rufern: POR 2, UEB 2
+julia/src/pz_ueb_overfitting.jl	Overfitting.param_ids	st	1	rumpf	H	UEB	POR	R	Regel nach Rufern: ohne rufende Einheit, häufigster Bereich der Datei
+julia/src/r/pz_gel.jl	RLibm._istext	x	1	rumpf	H	GEL	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_gel.jl	RLibm._nanw	out::AbstractArray, x, b::Real = 0.0	1	rumpf	H	GEL	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_gel.jl	RLibm._nanw	y::Float64, x::Real, b::Real = 0.0	1	rumpf	H	GEL	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_gel.jl	RLibm.apply1	f, x::AbstractArray	1	rumpf	H	GEL	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_gel.jl	RLibm.apply1	f, x::Real	1	rumpf	H	GEL	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_gel.jl	RLibm.apply1	f, x::Tuple	1	rumpf	H	GEL	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_gel.jl	RLibm.apply1	f, x::Union{AbstractString, AbstractChar}	1	rumpf	H	GEL	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_ipr.jl	REnv.set_collate_default!	value = "icu:root"	1	rumpf	H	IPR	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/r/pz_ipr.jl	REnv.strict_zero		1	rumpf	H	IPR	IRN	A	Natur: R-Nachbau (wird aufgelöst)
+julia/src/reg_dependence.jl	Dependence._rmax	xs...	1	rumpf	H	REG	IND	C	Aufrufhülle
+julia/src/reg_util.jl	_which_max	v	1	rumpf	H	REG	POR	C	Aufrufhülle
+julia/src/sim_config.jl	_wrapper_assets_text	@nospecialize	1	rumpf	H	SIM	WRA	R	Regel nach Rufern: SIM 1, WRA 2 (Gegenstücke gemeinsam)
+julia/src/sim_data.jl	_fcopy	fr::_Frame	1	rumpf	H	SIM	IPR	R	Regel nach Rufern: IPR 2, SIM 1
+julia/src/sim_data.jl	_raw_columns	data	1	rumpf	H	SIM	IPR	R	Regel nach Rufern: IPR 2, SIM 1
+julia/src/sim_deep_analysis.jl	DeepAnalysis._xirr_rate	t, amount, end_value, horizon	1	rumpf	H	SIM	AUS	C	Rufer: AUS
+julia/src/sim_param_search.jl	ParamSearch._is_num	x	1	rumpf	H	SIM	UEB	C	Rufer: UEB
+julia/src/stu_bootstrap.jl	Bootstrap._wq_meldung	code, laenge = 0	1	rumpf	H	STU	ENT	R	Regel nach Rufern: ENT 3, STU 3 (Gegenstücke gemeinsam)
+julia/src/stu_sensitivity.jl	Sensitivity.__init__		1	rumpf	H	STU	KON	C	Aufrufhülle
+julia/src/sze_dependence.jl	Dependence._dep_sort_dates	data, what::AbstractString = "data"	1	rumpf	H	SZE	GNU	R	Regel nach Rufern: GNU 3, SZE 3 (Gegenstücke gemeinsam)
+julia/src/sze_scenarios.jl	Scenarios._D		1	rumpf	H	SZE	GNU	R	Regel nach Rufern: ABH 3, POR 3, SZE 3
+julia/src/sze_scenarios.jl	Scenarios._fvec	x	1	rumpf	H	SZE	GNU	R	Regel nach Rufern: ABH 3, POR 1, SZE 3
+julia/src/tak_data_prep.jl	DataPrep._e5_sorted	d	1	rumpf	H	TAK	IND	R	Regel nach Rufern: IND 1, TAK 1 (Gegenstücke gemeinsam)
+julia/src/ueb_analysis_tests.jl	AnalysisTests._ret_from	x, frequency, inflation = nothing	1	rumpf	H	UEB	AUS	C	Aufrufhülle
+julia/src/ueb_data_prep.jl	DataPrep._hinweise_sammeln	f; warnungen::Bool = false	1	rumpf	H	UEB	STU	R	Regel nach Rufern: UEB 1, STU 2
+python/simlev/_aus_withdrawal.py	_is_result		1	rumpf	H	AUS	ENT	R	Regel nach Rufern: AUS 1, ENT 4
+python/simlev/_gla_lib_linalg.py	_fmat		1	rumpf	H	GLA	BOO	R	Regel nach Rufern: BOO 6, ABH 2
+python/simlev/_gla_lib_linalg.py	_mat		1	rumpf	H	GLA	BOO	R	Regel nach Rufern: BOO 6, ABH 1
+python/simlev/_gla_lib_linalg.py	_vec		1	rumpf	H	GLA	KON	R	Regel nach Rufern: GLA 4, KON 17, BOO 4
+python/simlev/_gmo_ms_garch.py	_ms_garch_check		1	rumpf	H	GMO	BOO	R	Regel nach Rufern: GMO 1, BOO 5 (Gegenstücke gemeinsam)
+python/simlev/_gnu_bootstrap.py	_get		1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 2, AUS 2, BOO 19, ENT 21, STU 6 (Gegenstücke gemeinsam)
+python/simlev/_gnu_bootstrap.py	_names		1	rumpf	H	GNU	BOO	R	Regel nach Rufern: GNU 2, BOO 10, ENT 5, STU 3 (Gegenstücke gemeinsam)
+python/simlev/_gnu_bootstrap.py	_stop		1	rumpf	H	GNU	ENT	R	Regel nach Rufern: GNU 2, BOO 19, ENT 24, STU 5 (Gegenstücke gemeinsam)
+python/simlev/_gnu_bootstrap.py	_values		1	rumpf	H	GNU	BOO	R	Regel nach Rufern: GNU 4, BOO 10, ENT 2, STU 5 (Gegenstücke gemeinsam)
+python/simlev/_gnu_data_prep.py	_DATE_RX		1	konstante	H	GNU	KON	C	Nutzer der Konstante
+python/simlev/_gnu_data_prep.py	_EPOCH		1	konstante	H	GNU	KON	C	Nutzer der Konstante, Stufenwahl aus AUS,IRN,KON,TAK,UEB
+python/simlev/_gnu_data_prep.py	_as_character_vec		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 2
+python/simlev/_gnu_data_prep.py	_as_dates		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 14, IND 1 (Gegenstücke gemeinsam)
+python/simlev/_gnu_data_prep.py	_chk		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 15, IDX 1, SIM 2, POR 1
+python/simlev/_gnu_data_prep.py	_civil_to_days		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 1
+python/simlev/_gnu_data_prep.py	_days		1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 9, IPR 1, KON 134, IDX 45, IND 5 (Gegenstücke gemeinsam)
+python/simlev/_gnu_data_prep.py	_is_datelike		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 2
+python/simlev/_gnu_data_prep.py	_is_numeric_col		1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 1, KON 13, IND 1, TAK 2 (Gegenstücke gemeinsam)
+python/simlev/_gnu_data_prep.py	_isna_scalar		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 7, SIM 2
+python/simlev/_gnu_data_prep.py	_obj_to_days		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 1
+python/simlev/_gnu_data_prep.py	_sl_sort_date		1	rumpf	H	GNU	TAK	R	Regel nach Rufern: TAK 18, STU 3 (Gegenstücke gemeinsam)
+python/simlev/_gnu_data_prep.py	_strptime_ymd		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 4 (Gegenstücke gemeinsam)
+python/simlev/_gnu_data_prep.py	_to_date		1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 3, IPR 2, KON 43, IDX 15, IND 1, SIM 4, AUS 1, BOO 6, REG 4, POR 2, TAK 13, ENT 5, PLA 1, SZE 2, UEB 1, STU 3, WRA 3 (Gegenstücke gemeinsam)
+python/simlev/_gnu_data_prep.py	_to_date_tage		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 2 (Gegenstücke gemeinsam)
+python/simlev/_gnu_sensitivity.py	_NA		1	konstante	H	GNU	AUS	C	Nutzer der Konstante, Stufenwahl aus ABH,AUS,ENT,IPR,POR,STU,TAK,UEB
+python/simlev/_gnu_util.py	_EPOCH		1	konstante	H	GNU	KON	C	Nutzer der Konstante, Stufenwahl aus AUS,IRN,KON,TAK,UEB
+python/simlev/_gnu_util.py	_HINWEISE		1	konstante	H	GNU	KON	C	Nutzer der Konstante, Stufenwahl aus KON,UEB
+python/simlev/_gnu_util.py	_HINWEISE_ZIEL		1	konstante	H	GNU	KON	C	Nutzer der Konstante, Stufenwahl aus KON,UEB
+python/simlev/_gnu_util.py	_KAL_EINHEIT		1	konstante	H	GNU	AUS	C	Nutzer der Konstante, Stufenwahl aus AUS,PLA
+python/simlev/_gnu_util.py	_dates		1	rumpf	H	GNU	TAK	R	Regel nach Rufern: GNU 1, IND 2, AUS 6, POR 3, TAK 7
+python/simlev/_gnu_util.py	_days		1	rumpf	H	GNU	AUS	R	Regel nach Rufern: GNU 1, IND 1, AUS 7, BOO 2, POR 4, TAK 6, UEB 2
+python/simlev/_gnu_util.py	_ext		1	rumpf	H	GNU	AUS	R	Regel nach Rufern: GNU 1, KON 2, AUS 4, BOO 2, PLA 1, UEB 2, STU 3
+python/simlev/_gnu_util.py	_f64		1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 2, KON 4, IND 1, POR 1, ENT 1, PLA 1
+python/simlev/_gnu_util.py	_fmt1		1	rumpf	H	GNU	ENT	R	Regel nach Rufern: BOO 1, ABH 1, POR 1, ENT 2, STU 1 (Gegenstücke gemeinsam)
+python/simlev/_gnu_util.py	_hinweise_sammeln		1	rumpf	H	GNU	UEB	R	Regel nach Rufern: UEB 1, STU 1
+python/simlev/_gnu_util.py	_is_num		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 5, SIM 5, IRN 4, BOO 2, ENT 2
+python/simlev/_gnu_util.py	_message		1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 6, IPR 1, KON 8, IDX 2, IND 7, AUS 1, GMO 1, BOO 7, ABH 7, REG 1, POR 3, TAK 1, ENT 3, SZE 1, UEB 2, STU 4
+python/simlev/_gop_lib_opt.py	_METHODS		1	konstante	H	GOP	POR	C	Nutzer der Konstante, Stufenwahl aus IRN,POR
+python/simlev/_gpa_lib.py	_THREADS_HINT		1	konstante	H	GPA	ABH	C	Nutzer der Konstante, Stufenwahl aus ABH,ILS
+python/simlev/_gpa_lib.py	_THREAD_CAP		1	konstante	H	GPA	ABH	C	Nutzer der Konstante, Stufenwahl aus ABH,ILS
+python/simlev/_gpa_lib.py	nthreads		1	rumpf	H	GPA	ABH	R	Regel nach Rufern: ABH 15 (Gegenstücke gemeinsam)
+python/simlev/_grx_sim_base.py	_EPOCH_ORD		1	konstante	H	GRX	SIM	C	Nutzer der Konstante, Stufenwahl aus IRN,SIM
+python/simlev/_grx_util.py	_MISSING		1	konstante	H	GRX	SIM	C	Nutzer der Konstante, Stufenwahl aus IRN,PLA,SIM,TAK,UEB
+python/simlev/_gzu_lib.py	_draw		1	rumpf	H	GZU	BOO	R	Regel nach Rufern: GZU 3, BOO 10, ABH 5, ENT 1, PLA 1, UEB 3 (Gegenstücke gemeinsam)
+python/simlev/_gzu_lib.py	_global_check		1	rumpf	H	GZU	ENT	R	Regel nach Rufern: GZU 1, ENT 2 (Gegenstücke gemeinsam)
+python/simlev/_gzu_lib.py	_with_state		1	rumpf	H	GZU	ABH	R	Regel nach Rufern: GNU 1, GZU 2, BOO 2, ABH 3, UEB 1
+python/simlev/_gzu_lib.py	check_seed		1	rumpf	H	GZU	UEB	R	Regel nach Rufern: GZU 3, BOO 2, ENT 2, UEB 6, STU 1 (Gegenstücke gemeinsam)
+python/simlev/_gzu_lib.py	main_stream		1	rumpf	H	GZU	ABH	R	Regel nach Rufern: KON 2, BOO 2, ABH 12, REG 2, POR 2, ENT 2, PLA 2, UEB 6 (Gegenstücke gemeinsam)
+python/simlev/_gzu_lib.py	resolve_seed		1	rumpf	H	GZU	ABH	R	Regel nach Rufern: ABH 2 (Gegenstücke gemeinsam)
+python/simlev/_iau_svg.py	SimLevPlot.__init__		1	rumpf	H	IAU	DSH	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_iau_svg.py	SimLevPlot.__repr__		1	rumpf	H	IAU	DSH	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_iau_svg.py	SimLevPlot._repr_svg_		1	rumpf	H	IAU	DSH	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_iau_svg.py	SimLevPlot.save		1	rumpf	H	IAU	DSH	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_idx_backcast.py	_resolve_series		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 11, IDX 9, AUS 3, STU 2 (Gegenstücke gemeinsam)
+python/simlev/_idx_backcast.py	_step_series		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 3 (Gegenstücke gemeinsam)
+python/simlev/_idx_bonds.py	RVector.__array_finalize__		1	rumpf	H	IDX	IPR	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_idx_bonds.py	RVector.__new__		1	rumpf	H	IDX	IPR	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_idx_bonds.py	RVector.convexity		1	rumpf	H	IDX	IPR	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_idx_bonds.py	RVector.duration		1	rumpf	H	IDX	IPR	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_idx_data_prep.py	_col		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 26, IDX 15 (Gegenstücke gemeinsam)
+python/simlev/_idx_data_prep.py	_is_named_numeric		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 18, IDX 6 (Gegenstücke gemeinsam)
+python/simlev/_idx_data_prep.py	_named_parts		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 15, IDX 5 (Gegenstücke gemeinsam)
+python/simlev/_idx_data_prep.py	_names_as_dates_optional		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 4, IDX 2 (Gegenstücke gemeinsam)
+python/simlev/_idx_data_prep.py	_nrow		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 3, TAK 1 (Gegenstücke gemeinsam)
+python/simlev/_idx_util.py	_kal_asof		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 1
+python/simlev/_ils_lib.py	_in_unit		1	rumpf	H	ILS	ENT	R	Regel nach Rufern: ILS 1, ENT 2 (Gegenstücke gemeinsam)
+python/simlev/_ind_deep_analysis.py	_message		1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 2, AUS 6, UEB 4, STU 1 (Gegenstücke gemeinsam)
+python/simlev/_ind_deep_analysis.py	_s		1	rumpf	H	IND	AUS	R	Regel nach Rufern: AUS 3
+python/simlev/_ind_deep_analysis.py	_sp		1	rumpf	H	IND	AUS	R	Regel nach Rufern: IND 4, AUS 12, PLA 2, UEB 2 (Gegenstücke gemeinsam)
+python/simlev/_ind_tactical.py	_col		1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 8, TAK 31 (Gegenstücke gemeinsam)
+python/simlev/_ind_tactical.py	_num		1	rumpf	H	IND	TAK	R	Regel nach Rufern: IND 4, TAK 6 (Gegenstücke gemeinsam)
+python/simlev/_ind_tactical.py	_setdiff		1	rumpf	H	IND	POR	R	Regel nach Rufern: IND 1, POR 4, TAK 2
+python/simlev/_ind_tactical.py	_tac_handel		1	rumpf	H	IND	TAK	R	Regel nach Rufern: KON 3, TAK 6 (Gegenstücke gemeinsam)
+python/simlev/_ind_util.py	_is_num_scalar		1	rumpf	H	IND	AUS	R	Regel nach Rufern: KON 1, IND 1, AUS 4, ABH 3, POR 2, ENT 1, PLA 1, SZE 2, UEB 1
+python/simlev/_kon_data_prep.py	_ROLLEN		1	konstante	H	KON	GNU	C	Nutzer der Konstante, Stufenwahl aus GNU,KON
+python/simlev/_kon_data_prep.py	_duplicated		1	rumpf	H	KON	SIM	R	Regel nach Rufern: KON 3, IND 2, SIM 4, POR 2 (Gegenstücke gemeinsam)
+python/simlev/_kon_data_prep.py	_rollen		1	rumpf	H	KON	GNU	R	Regel nach Rufern: KON 2, IND 2, SIM 2 (Gegenstücke gemeinsam)
+python/simlev/_kon_dependence.py	_e4_count		1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 3, ABH 21, REG 6, POR 9 (Gegenstücke gemeinsam)
+python/simlev/_kon_dependence.py	_e4_isna		1	rumpf	H	KON	GNU	R	Regel nach Rufern: KON 2, ABH 4, REG 4 (Gegenstücke gemeinsam)
+python/simlev/_kon_dependence.py	_e4_numcol		1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 6, ABH 9, POR 6, SZE 3 (Gegenstücke gemeinsam)
+python/simlev/_kon_dependence.py	_e4_vec		1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 1, ABH 8 (Gegenstücke gemeinsam)
+python/simlev/_kon_sim_base.py	_TICKS_PER_DAY		1	konstante	H	KON	SIM	C	Datei
+python/simlev/_kon_sim_base.py	_classify_values		1	rumpf	H	KON	SIM	R	Regel nach Rufern: SIM 1
+python/simlev/_kon_sim_base.py	_column		1	rumpf	H	KON	SIM	R	Regel nach Rufern: IPR 2, KON 1, IDX 1, IND 1, SIM 2, ABH 1, STU 2
+python/simlev/_kon_sim_base.py	_column_dt		1	rumpf	H	KON	SIM	R	Regel nach Rufern: SIM 1, PLA 1
+python/simlev/_kon_sim_base.py	_is_bool		1	rumpf	H	KON	SIM	R	Regel nach Rufern: SIM 2
+python/simlev/_kon_sim_base.py	_isna		1	rumpf	H	KON	SIM	R	Regel nach Rufern: GNU 1, KON 1, IND 1, SIM 6
+python/simlev/_kon_sim_base.py	_memo_arr		1	rumpf	H	KON	SIM	R	Regel nach Rufern: SIM 2
+python/simlev/_kon_sim_base.py	_memo_set		1	rumpf	H	KON	SIM	R	Regel nach Rufern: SIM 2
+python/simlev/_kon_sim_base.py	_memo_slice		1	rumpf	H	KON	SIM	R	Regel nach Rufern: SIM 2
+python/simlev/_kon_util.py	EPOCH_ORD		1	konstante	H	KON	SIM	C	Nutzer der Konstante, Stufenwahl aus IAU,SIM
+python/simlev/_kon_util.py	_unique		1	rumpf	H	KON	TAK	R	Regel nach Rufern: KON 1, BOO 1, POR 8, TAK 14, STU 3 (Gegenstücke gemeinsam)
+python/simlev/_kon_util.py	fmt_date		1	rumpf	H	KON	SIM	R	Regel nach Rufern: KON 3, IDX 2, SIM 7, ENT 1, DSH 1
+python/simlev/_kon_util.py	from_days		1	rumpf	H	KON	SIM	R	Regel nach Rufern: SIM 1
+python/simlev/_pla_sensitivity.py	_ls_summary		1	rumpf	H	PLA	KON	C	Aufrufhülle
+python/simlev/_por_dependence.py	_dep_inputs		1	rumpf	H	POR	GNU	R	Regel nach Rufern: ABH 3, POR 3 (Gegenstücke gemeinsam)
+python/simlev/_por_dependence.py	_dep_sort_naht		1	rumpf	H	POR	GNU	R	Regel nach Rufern: GNU 3, POR 3 (Gegenstücke gemeinsam)
+python/simlev/_pz_ueb.py	_of_p_adjust		1	rumpf	H	UEB	POR	C	Aufrufhülle
+python/simlev/_pz_ueb.py	_of_p_adjust_log		1	rumpf	H	UEB	POR	C	Aufrufhülle
+python/simlev/_pz_ueb.py	_of_rank_tol		1	rumpf	H	UEB	POR	C	Aufrufhülle
+python/simlev/_pz_ueb.py	_of_which_max_tol		1	rumpf	H	UEB	POR	C	Aufrufhülle
+python/simlev/_pz_ueb.py	_seq_len_out		1	rumpf	H	UEB	POR	R	Regel nach Rufern: ohne rufende Einheit, häufigster Bereich der Datei
+python/simlev/_reg_util.py	_which_max		1	rumpf	H	REG	POR	C	Aufrufhülle
+python/simlev/_sim_base.py	_calculate_dates_flags		1	rumpf	H	SIM	TAK	C	Rufer: TAK
+python/simlev/_sim_config.py	_wrapper_assets_text		1	rumpf	H	SIM	WRA	R	Regel nach Rufern: SIM 1, WRA 2 (Gegenstücke gemeinsam)
+python/simlev/_sim_param_search.py	_isna		1	rumpf	H	SIM	STU	R	Regel nach Rufern: UEB 3, STU 4
+python/simlev/_sim_result.py	SimLevSummary.format		1	rumpf	H	SIM	AUS	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
+python/simlev/_sim_util.py	_cond_msg		1	rumpf	H	SIM	STU	R	Regel nach Rufern: UEB 1, STU 3
+python/simlev/_sim_util.py	_na		1	rumpf	H	SIM	POR	R	Regel nach Rufern: SIM 1, AUS 1, POR 2, DSH 1
+python/simlev/_stu_bootstrap.py	_wq_meldung		1	rumpf	H	STU	ENT	R	Regel nach Rufern: ENT 3, STU 3 (Gegenstücke gemeinsam)
+python/simlev/_sze_dependence.py	_dep_sort_dates		1	rumpf	H	SZE	GNU	R	Regel nach Rufern: GNU 3, SZE 3 (Gegenstücke gemeinsam)
+python/simlev/_tak_lib.py	_UNIT		1	konstante	H	TAK	GNU	R	Regel nach Rufern: Konstante, Nutzer ENT,ILS,TAK
+python/simlev/_ueb_analysis_tests.py	_ret_from		1	rumpf	H	UEB	AUS	R	Regel nach Rufern: Gegenstück AUS
+python/simlev/_ueb_bootstrap.py	_summary_study		1	rumpf	H	UEB	STU	C	Rufer: STU
+python/simlev/_ueb_overfitting.py	_EPOCH		1	konstante	H	UEB	KON	C	Nutzer der Konstante, Stufenwahl aus AUS,IRN,KON,TAK,UEB
+python/simlev/_ueb_overfitting.py	_NA		1	konstante	H	UEB	AUS	C	Nutzer der Konstante, Stufenwahl aus ABH,AUS,ENT,IPR,POR,STU,TAK,UEB
+python/simlev/_ueb_overfitting.py	_NAN		1	konstante	H	UEB	GNU	C	Nutzer der Konstante, Stufenwahl aus ABH,ENT,GNU,IND,IRN,KON,PLA,POR,SIM,STU,UEB
+python/simlev/_ueb_overfitting.py	_f64		1	rumpf	H	UEB	POR	R	Regel nach Rufern: POR 4, UEB 3
+python/simlev/_ueb_util.py	_kal_period_last		1	rumpf	H	UEB	AUS	R	Regel nach Rufern: AUS 1, POR 1, UEB 1
+python/src/_ext_ueb_research.cpp	rv_call_cx	const char *, int, PyObject *, PyObject *, F	1	rumpf	B	UEB	GKX	C	nur Wirtsrahmen gerufen
+r/R/boo_slc.R	.sl_nprocs		1	rumpf	H	BOO	GNU	R	Regel nach Rufern: IPR 1, BOO 1, ABH 1
+r/R/gla_slc_linalg.R	.sl_dmat		1	rumpf	H	GLA	POR	R	Regel nach Rufern: IND 1, ABH 1, POR 3
+r/R/gla_slc_linalg.R	.sl_dvec		1	rumpf	H	GLA	KON	R	Regel nach Rufern: KON 2, STU 2
+r/R/gla_slc_linalg.R	.sl_lsfit		1	rumpf	H	GLA	ABH	R	Regel nach Rufern: KON 1, ABH 2, UEB 1
+r/R/gmo_slc_linalg.R	.sl_bw_silverman		1	rumpf	H	GMO	STU	C	Rufer: STU
+r/R/gmo_slc_linalg.R	.sl_kde		1	rumpf	H	GMO	STU	C	Rufer: STU
+r/R/gnu_data_prep.R	.DATE_RX		1	konstante	H	GNU	KON	C	Nutzer der Konstante
+r/R/gnu_data_prep.R	.sl_rolle		1	rumpf	H	GNU	IND	R	Regel nach Rufern: IND 2
+r/R/gnu_data_prep.R	.sl_rollen		1	rumpf	H	GNU	KON	R	Regel nach Rufern: KON 2, IND 1, SIM 1
+r/R/gnu_data_prep.R	.sl_sort_date		1	rumpf	H	GNU	TAK	R	Regel nach Rufern: TAK 18, STU 3 (Gegenstücke gemeinsam)
+r/R/gnu_data_prep.R	.to_date		1	rumpf	H	GNU	KON	R	Regel nach Rufern: GNU 3, IPR 2, KON 43, IDX 15, IND 1, SIM 4, AUS 1, BOO 6, REG 4, POR 2, TAK 13, ENT 5, PLA 1, SZE 2, UEB 1, STU 3, WRA 3 (Gegenstücke gemeinsam)
+r/R/gnu_indicators.R	.ind_filled		1	rumpf	H	GNU	IND	R	Regel nach Rufern: GNU 1, KON 1, IND 5, POR 1
+r/R/gnu_slc_stats.R	.sl_corcov		1	rumpf	H	GNU	POR	R	Regel nach Rufern: GNU 1, POR 2
+r/R/gnu_slc_stats.R	.sl_st_stop		1	rumpf	H	GNU	POR	R	Regel nach Rufern: GNU 1, AUS 1, POR 3
+r/R/gnu_slc_stats.R	.sl_st_true		1	rumpf	H	GNU	POR	R	Regel nach Rufern: GNU 1, POR 2
+r/R/gnu_slc_stats.R	.sl_st_warn		1	rumpf	H	GNU	ABH	R	Regel nach Rufern: KON 2, AUS 2, ABH 4, POR 2
+r/R/gzu_slc.R	.sl_check_seed		1	rumpf	H	GZU	UEB	R	Regel nach Rufern: GZU 1, BOO 2, ENT 1, UEB 3, STU 1
+r/R/gzu_slc.R	.sl_draw		1	rumpf	H	GZU	BOO	R	Regel nach Rufern: BOO 11, ABH 6, ENT 1, PLA 1, UEB 3
+r/R/gzu_slc.R	.sl_global_check		1	rumpf	H	GZU	GNU	R	Regel nach Rufern: GNU 1, ENT 1
+r/R/gzu_slc.R	.sl_main_stream		1	rumpf	H	GZU	ABH	R	Regel nach Rufern: KON 1, BOO 1, ABH 6, REG 1, POR 1, ENT 1, PLA 1, UEB 4
+r/R/gzu_slc.R	.sl_resolve_seed		1	rumpf	H	GZU	ABH	R	Regel nach Rufern: ABH 1
+r/R/gzu_slc.R	.sl_stream		1	rumpf	H	GZU	ABH	R	Regel nach Rufern: ABH 1
+r/R/idx_backcast.R	.resolve_series		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 11, IDX 9, AUS 3, STU 2 (Gegenstücke gemeinsam)
+r/R/idx_backcast.R	.step_series		1	rumpf	H	IDX	KON	R	Regel nach Rufern: KON 3 (Gegenstücke gemeinsam)
+r/R/ind_tactical.R	.tac_handel		1	rumpf	H	IND	TAK	R	Regel nach Rufern: KON 3, TAK 6 (Gegenstücke gemeinsam)
+r/R/kon_dependence.R	.e4_count		1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 3, ABH 21, REG 6, POR 9 (Gegenstücke gemeinsam)
+r/R/kon_dependence.R	.e4_numcol		1	rumpf	H	KON	ABH	R	Regel nach Rufern: KON 6, ABH 9, POR 6, SZE 3 (Gegenstücke gemeinsam)
+r/R/kon_slc_models.R	.sl_mmat		1	rumpf	H	KON	BOO	R	Regel nach Rufern: BOO 6, ABH 2
+r/R/pla_sensitivity.R	.ls_summary		1	rumpf	H	PLA	KON	C	Aufrufhülle
+r/R/por_dependence.R	.dep_inputs		1	rumpf	H	POR	GNU	R	Regel nach Rufern: ABH 3, POR 3 (Gegenstücke gemeinsam)
+r/R/por_dependence.R	.dep_sort_naht		1	rumpf	H	POR	GNU	R	Regel nach Rufern: GNU 3, POR 3 (Gegenstücke gemeinsam)
+r/R/pz_ueb.R	.of_p_adjust		1	rumpf	H	UEB	POR	C	Aufrufhülle
+r/R/pz_ueb.R	.of_p_adjust_log		1	rumpf	H	UEB	POR	C	Aufrufhülle
+r/R/pz_ueb.R	.of_rank_tol		1	rumpf	H	UEB	POR	C	Aufrufhülle
+r/R/pz_ueb.R	.of_which_max_tol		1	rumpf	H	UEB	POR	C	Aufrufhülle
+r/R/sim_utils.R	.num_n		1	rumpf	H	SIM	ENT	C	Rufer: ENT
+r/R/sim_validate.R	.sim_study		1	rumpf	H	SIM	STU	R	Regel nach Rufern: PLA 1, UEB 1, STU 4
+r/R/sim_validate.R	.sim_study_end		1	rumpf	H	SIM	STU	R	Regel nach Rufern: PLA 1, UEB 1, STU 4
+r/R/stu_bootstrap.R	.wq_meldung		1	rumpf	H	STU	ENT	R	Regel nach Rufern: ENT 3, STU 3 (Gegenstücke gemeinsam)
+r/R/sze_dependence.R	.dep_sort_dates		1	rumpf	H	SZE	GNU	R	Regel nach Rufern: GNU 3, SZE 3 (Gegenstücke gemeinsam)
+r/R/ueb_analysis_tests.R	.ret_from		1	rumpf	H	UEB	AUS	R	Regel nach Rufern: Gegenstück AUS
+r/R/ueb_bootstrap.R	.hinweise_sammeln		1	rumpf	H	UEB	STU	R	Regel nach Rufern: UEB 1, STU 2
+r/src/b_ueb_research.cpp	rv_call_cx	const char *, int, SEXP, SEXP, F &&	1	rumpf	B	UEB	GKX	C	nur Wirtsrahmen gerufen

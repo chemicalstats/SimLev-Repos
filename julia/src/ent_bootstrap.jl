@@ -49,6 +49,22 @@ _istrue(x) = x === true || (x isa AbstractVector && length(x) == 1 && x[1] === t
 
 _is_study(x) = x isa RList && SimLev.inherits(x, "SimLevBootstrapStudy")
 
+"""
+    _keep_count(x, n, who)
+
+Anzahl behaltener Pfade aus `keep_paths` (R: `.keep_count`): `true` = alle Pfade, `false` oder 0 =
+keine, ganze Zahl k ≥ 1 = die ersten k Pfade (k > n: still alle). Logisch wird vor der Ganzzahl geprüft (`Bool` ist
+in Julia eine Ganzzahl). Fehler bei NA, Text, Vektor, negativen oder nicht ganzen Zahlen. Ergebnis: Anzahl in `0..n`
+(Float64; `n` darf `Inf` sein).
+"""
+function _keep_count(x, n, who)
+    x = chk_scalar(x)   # Länge 1 wie Einzelwert
+    x isa Bool && return x ? Float64(n) : 0.0
+    ok = x isa Real && !(x isa Bool) && isfinite(Float64(x)) && Float64(x) >= 0 && Float64(x) == _round0(Float64(x))
+    ok || chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle
+    return min(Float64(x), Float64(n))
+end
+
 "Einfaches `deparse()` für Argumentwerte in Fehlermeldungen."
 function _deparse(v)
     v === nothing && return "NULL"

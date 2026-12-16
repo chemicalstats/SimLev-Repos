@@ -1,3 +1,5 @@
 datei	name	grund
 python/simlev/_boo_bootstrap.py	_quiet	Dekorator für numpy-errstate; Julia Bootstrap._quiet unterdrückt den Logger (andere Aufgabe)
 julia/src/ent_bootstrap.jl	Bootstrap._quiet	unterdrückt den Logger; Python _quiet ist ein errstate-Dekorator (andere Aufgabe)
+julia/src/tak_slib_tac.jl	SLib._tac_handel	Wahrheitswerte in ein Cint-Feld bzw. C_NULL für ccall; R und Python .tac_handel bestimmen die Handelstage der Risikoanlagen (andere Aufgabe)
+python/simlev/_sim_config.py	_to_date	Startdatum von asset_config als datetime.date oder None; R .to_date wandelt Datumsangaben in Date (andere Aufgabe)

@@ -48,46 +48,13 @@ calculate_kurtosis <- function(x, na.rm = TRUE, excess = TRUE){
 # Seit 1.7.0 rechnet der Kern (core/slc_gnu_num.h, gnu_pow1m, gnu_cagr_q, gnu_log1mr2, gnu_geo_ret, gnu_geo_ann, gnu_near_eq) alle, auch fuer die Kerne selbst (die geometrische
 # TER der Rueckrechnung elementweise in sl_backcast_prep);
 # bei Laenge ungleich 1 wie bisher die alte Formel. Die Huelle uebernimmt die Attribute des ersten Arguments.
+# Die fuenf Funktionen stehen im Bereich ihrer Gegenstuecke in pz_por.R; hier bleibt die gemeinsame Rechnung.
 .num_kern <- function(w, a, b = numeric(0), extra = 0, nout) {
   x <- as.numeric(c(a, b)); na <- length(a); nb <- length(b)
   o <- switch(w, .Call(C_gnu_pow1m, x, na, nb, extra, nout), .Call(C_gnu_cagr_q, x, na, nb, extra, nout),
               .Call(C_gnu_log1mr2, x, na, nb, extra, nout), .Call(C_gnu_geo_ret, x, na, nb, extra, nout),
               .Call(C_gnu_geo_ann, x, na, nb, extra, nout))
   if (w <= 3 && length(a) == nout && !is.null(at <- attributes(a))) attributes(o) <- at
-  o
-}
-
-# Einzelwerte ohne Attribute direkt (dieselbe Rechnung, weniger Aufwand je Aufruf)
-
-#' @keywords internal
-#' @noRd
-.cagr_q <- function(q, yrs) {
-  if (length(q) == 1L && length(yrs) == 1L && is.null(attributes(q))) .Call(C_gnu_cagr_q, as.double(c(q, yrs)), 1, 1, 0, 1)
-  else .num_kern(2, q, yrs, nout = .num_n(q, yrs))
-}
-
-#' @keywords internal
-#' @noRd
-.pow1m <- function(x, e) {
-  if (length(x) == 1L && length(e) == 1L && is.null(attributes(x))) .Call(C_gnu_pow1m, as.double(c(x, e)), 1, 1, 0, 1)
-  else .num_kern(1, x, e, nout = .num_n(x, e))
-}
-
-#' @keywords internal
-#' @noRd
-.geo_ret <- function(x) .num_kern(4, x, nout = 1L)
-
-#' @keywords internal
-#' @noRd
-.geo_ann <- function(x, yrs) .num_kern(5, x, extra = yrs, nout = 1L)
-
-#' @keywords internal
-#' @noRd
-.log1mr2 <- function(r) {
-  n <- length(r); o <- .num_kern(3, r, nout = n + 1L)
-  if (o[n + 1L] > 0) warning(simpleWarning("NaNs produced", quote(log((1 - r) * (1 + r)))))
-  o <- o[seq_len(n)]
-  if (!is.null(at <- attributes(r))) attributes(o) <- at
   o
 }
 

@@ -2,7 +2,7 @@
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Genauere Renditeformeln (seit 1.6.2; gleicher Ausdruck wie .cagr_q, .pow1m, .geo_ret, .geo_ann,
-# .log1mr2 in r/R/pz_sim.R, Python _pz_por und im Kern): außerhalb der Bereiche, in denen die genaue Fassung dasselbe
+# .log1mr2 in r/R/pz_por.R, Python _pz_por und im Kern): außerhalb der Bereiche, in denen die genaue Fassung dasselbe
 # bedeutet, die bisherige Formel.
 # ─────────────────────────────────────────────────────────────────────────────
 # Seit 1.7.0 rechnet der Kern (core/slc_gnu_num.h, Rechenarten gnu_pow1m bis gnu_near_eq, je Formel eine Bindung; SLib ist erst zur Laufzeit

@@ -1,5 +1,30 @@
 # simlev (Python) – Änderungen je Version
 
+## SimLev 1.8.7
+
+### sensitivity_grid: fehlendes Element in einer Liste einfacher Werte als „NA“ in allen Sprachen
+
+- Steht im Raster von `sensitivity_grid()` in einer Liste einfacher Werte ein fehlendes Element (z. B. `splits.thresh = list(c(20, 110), NA)`: zweiter Lauf ohne das Argument), zeigt die Spalte der Ergebnistabelle dafür in R, Python und Julia den Text „NA“. R tat das schon; Python zeigte „None“, Julia brach mit `MethodError` ab. Kennzahlen unverändert.
+- `tax_tariff()`: Die Hilfe in Python und Julia zeigt jetzt wie in R das Beispiel mit einer eigenen Tarifdatei.
+
+### sensitivity_grid: einzelner Baustein ohne Liste als Rasterpunkt; Bausteinspalte als Kurztext (Änderung der Ausgabe)
+
+- Ein einzelner Baustein ohne Liste im Raster, z. B. `sensitivity_grid(df, st, {"tax": tax_profile()}, cores=1)`, gilt wie die Liste mit einem Element (`{"tax": [tax_profile()]}`): ein Rasterpunkt, ein Lauf mit diesem Baustein. Bis 1.7.0 Abbruch mit `TypeError: float() argument must be a string or a real number, not 'SimLevTaxProfile'`. Gleiche Regel für Bausteine auf den Pfaden `tax.income` und `tax.harvest`.
+- **Änderung der Ausgabe:** Eine Spalte mit Bausteinen (Listen-, Tabellen- und Einzelform) enthält jetzt Text statt der Bausteinobjekte, in R, Python und Julia derselbe Kurztext: Name des Erzeugers und in Klammern nur die Felder, deren Wert vom Standardbaustein (Erzeuger ohne Argumente) abweicht, als `feld=wert`, mit „, “ getrennt, in der Reihenfolge der Felder; Zahlen wie R `as.character()` (15 Stellen), Texte in doppelten Anführungszeichen, `TRUE`/`FALSE`, `NA`, ein Feld ohne Wert `NULL`, Vektoren `c(a, b)`, benannte Werte `c(name=wert)`, Datum als Text, Teilbausteine in derselben Form geschachtelt. `dca_plan()`, `split_rule()`, `income_rate()` und `income_tariff()` haben Pflichtargumente; ihr Standard ist der Baustein mit nur diesen Feldern, die deshalb immer im Text stehen. Ein fehlender Baustein ergibt "". Bis 1.7.0 stand das Objekt (`SimLevTaxProfile` usw.) in der Spalte, ein fehlender Baustein als `None`. Beispiele vorher → nachher: `sim_costs(order_fee=5)` Objekt → „sim_costs(order_fee=5)“; `tax_profile(church_tax=9)` Objekt → „tax_profile(church_tax=9)“; `split_rule([20, 110])` Objekt → „split_rule(thresh=c(20, 110))“; `None` → "". Wer die Objekte braucht, liest sie aus dem Raster selbst oder mit `keep_results=True` aus den Ergebnissen. Listen einfacher Werte (z. B. `splits.thresh`) bleiben „20/110“. Kennzahlen, Reihenfolge der Läufe, Meldungen und die übrigen Spalten sind unverändert.
+- Prüfung: Einzelbaustein gleich Liste mit einem Element und Kurztexte aller fünf Bausteine (Standard, eine und zwei Abweichungen, fehlender Baustein; Listen- und Tabellenform), derselbe Sollwert wörtlich in `tests/methodik/test-entnahme-planung.R`, `tests/fehler/test_entnahme_planung.py` und `tests/fehler/entnahme_planung.jl`.
+
+### sensitivity_grid: ganzer Baustein als Listenelement des Rasters
+
+- `sensitivity_grid()` mit einem Raster als Dict, dessen Element eine Liste ganzer Bausteine ist, wie die Hilfe es erlaubt („ein ganzer Baustein als Listen-Spalte“), z. B. `sensitivity_grid(df, st, {"tax": [tax_profile(), tax_profile(church_tax=9)]}, cores=1)` oder `{"costs": [None, sim_costs(order_fee=5)]}`: bis 1.7.0 Abbruch mit `TypeError: float() argument must be a string or a real number, not 'SimLevTaxProfile'` (die dict-artigen Bausteine galten beim Aufbau des Rasters nicht als Listenelement). Jetzt wird die Liste zur Objektspalte; das Ergebnis ist dasselbe wie mit der Tabelle mit Objektspalte (`pd.DataFrame({"tax": pd.Series([...], dtype=object)})`), die schon lief: ein Lauf je Baustein, `None` lässt den Baustein weg (Wert aus `sim_args` bzw. Standard). Gilt für alle Bausteine von `simulation()` (`costs`, `dca`, `rebalance`, `splits`, `tax`). Ein Baustein der falschen Art wird mit der Meldung von `simulation()` abgelehnt („tax muss NULL oder ein Objekt aus tax_profile() sein“), wie in der Tabellenform. Ein einzelner Baustein ohne Liste (`{"tax": tax_profile()}`): siehe den Abschnitt „sensitivity_grid: einzelner Baustein ohne Liste als Rasterpunkt“. Keine Rechenänderung; R und Julia rechneten die Listenform schon so.
+- Prüfung: Listenform gleich Tabellenform, `None`-Element und Ablehnung eines Bausteins der falschen Art in `tests/fehler/test_entnahme_planung.py` (ebenso `tests/methodik/test-entnahme-planung.R`, `tests/fehler/entnahme_planung.jl`).
+
+### Intern
+
+- Zehn Hüllenhilfen liegen jetzt im Bereich ihrer Gegenstücke (acht in R, zwei in Julia).
+- Die Importe der Julia-Entnahme stehen in der Datei, die sie benutzt.
+- Die Prüfung der Stufenrichtung liest Namenslisten von `import` und `using` über mehrere Zeilen.
+- Zwei Dateien ohne Inhalt sind entfernt.
+
 ## SimLev 1.8.6
 
 ### Meldungen der Rechenarten nennen ihren Namen; Obergrenzen für die Zahl der Tests und die Achsenteilung

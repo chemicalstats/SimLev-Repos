@@ -2,7 +2,7 @@
 """Zuordnung der Einheiten zu Bereichen nach Rangfolge der Belege (N Nutzer, A Natur, B Bereichslauf, C Rufer, D Karte,
 E keiner) und den Regeln für Exporte, Hüllenhilfen, Bindungen, Konstanten und Dateireste.
 
-    zuordnen.py --register <ordner> --bereichslauf <ordner> [--karte <funktionen_bereiche.tsv>]
+    zuordnen.py --register <ordner> --bereichslauf <ordner> [--karte <funktionen_bereiche.tsv>] [--ablage <dateien.tsv>]
 
 Eingaben im Registerordner: einheiten.tsv (register.py), kanten.tsv (karte_pruefen.py), natur.tsv (art datei|funktion|name,
 muster, bereich, grund; name = qualifizierter Name), exporte.tsv (name, bereich, ...), nutzer.tsv (optional: art, muster, bereich, entscheidung).
@@ -10,6 +10,11 @@ Bereichslauf: je Bereich ein Unterordner mit funktionen.tsv (laufzaehler.py ausw
 Schreibt die Spalten bereich, rang, beleg und bedarf_1 (erster Durchgang KON, IDX, IND, SIM, AUS und alles von dort Gerufene)
 in einheiten.tsv (andere Handspalten bleiben) und ueberstimmt.tsv
 (Laufbeleg B, der einem höheren Rang widerspricht). Ergebnis „offen“ mit Grund in beleg; kein Auffangbereich.
+
+Mit --ablage gilt die Ablage: Jede Einheit einer Datei mit genau einem Bereich in der Bau-Tabelle (core/dateien.tsv)
+bekommt diesen Bereich. Stimmt der Bereich aus den Belegen damit überein, bleiben Rang und Beleg; sonst Rang F
+(Ablage) und eine Zeile in widerspruch.tsv (Einheit, Bereich der Datei, Bereich, Rang und Beleg aus den Belegen;
+ohne eigenen Beleg nur Rang F, keine Zeile). Die Belege entstehen aus Natur, Lauf und Rufern am heutigen Dateischnitt.
 """
 import argparse, collections, fnmatch, os, re, sys
 
@@ -74,7 +79,10 @@ def folge_nr(b): return FOLGE.index(b) if b in FOLGE else len(FOLGE)
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--register", required=True); ap.add_argument("--bereichslauf", required=True); ap.add_argument("--karte")
+    ap.add_argument("--ablage", help="Bau-Tabelle: Bereich der Datei gilt, Belege nach widerspruch.tsv")
     a = ap.parse_args(); R = a.register
+    if not os.path.exists(os.path.join(R, "kanten.tsv")):
+        sys.exit("zuordnen.py: " + os.path.join(R, "kanten.tsv") + " fehlt (Aufrufkarte: karte_pruefen.py --repo <repo> --register <ordner>)")
     E = lese(os.path.join(R, "einheiten.tsv")); kopf = open(os.path.join(R, "einheiten.tsv"), encoding="utf-8").readline().rstrip("\n").split("\t")
     global JLX; JLX = jl_exportmodule(os.path.dirname(os.path.abspath(R)))
     natur = lese(os.path.join(R, "natur.tsv")); nutzer = lese(os.path.join(R, "nutzer.tsv"))
@@ -461,16 +469,6 @@ def main():
         elif S.get(k):
             b = waehle(collections.Counter({x: 1 for x in S[k]}))
             erg[k] = (b, "R", "Regel nach Rufern: Datei ohne Bereich, erreicht aus " + ",".join(sorted(S[k], key=folge_nr)))
-    # Festgehaltene Zuordnungen (register/fest.tsv): Hüllen-Einheiten, deren Bereich ein Umbau nicht ändern darf (Stand
-    # vor dem Zerlegen ihrer Dateien; die Regel nach Rufern und die Dateiregeln hängen vom Dateischnitt ab). Rümpfe hier,
-    # Konstanten nach ihrer Regel unten; Pfade führt der Zerlegeschritt nach.
-    fest = {}
-    fp = os.path.join(R, "fest.tsv")
-    if os.path.exists(fp):
-        for f in lese(fp): fest[(f["datei"], f["name"], f["signatur"], f["nr"], f["art"])] = (f["bereich"], f["rang"], f["beleg"])
-    for z in rumpf:
-        f = fest.get((z["datei"], z["name"], z["signatur"], z["nr"], "rumpf"))
-        if f: erg[key(z)] = f
     # Konstanten und Dateireste erben den Bereich der Datei
     datei_b = collections.defaultdict(set)
     for z in rumpf:
@@ -504,10 +502,6 @@ def main():
             erg[kk] = ("", "E", "offen: Konstante, Nutzer " + (",".join(sorted(nb)) or "keine mit Bereich"))
         else:
             erg[kk] = ("", "Z", "zerlegen: Datei gemischt " + ",".join(sorted(bs)))
-    for z in E:
-        if z["art"] == "konstante":
-            f = fest.get((z["datei"], z["name"], z["signatur"], z["nr"], "konstante"))
-            if f: erg[(z["datei"], z["name"] + "#" + z["nr"])] = f
     # erzeugte Kerndateien werden nicht zerlegt: offene Einheiten zum häufigsten Bereich der Datei
     for d in sorted(ERZEUGT_KERN):
         c = collections.Counter(erg[k][0] for k in erg if k[0] == d and erg[k][0])
@@ -515,6 +509,23 @@ def main():
             kk = key(z) if z["art"] == "rumpf" else (z["datei"], z["name"] + "#" + z["nr"])
             if z["datei"] == d and c and erg[kk][1] == "E":
                 erg[kk] = (waehle(c), "R", "Regel nach Rufern: erzeugte Datei, häufigster Bereich der Datei")
+    # Ablage gilt (--ablage): Bereich der Datei aus der Bau-Tabelle; abweichende Belege nach widerspruch.tsv
+    if a.ablage:
+        ab = {z["datei"]: z["bereich"] for z in lese(a.ablage)}
+        wid = []
+        for z in E:
+            k = key(z) if z["art"] == "rumpf" else (z["datei"], z["name"] + "#" + z["nr"])
+            fb = ab.get(z["datei"], "")
+            if not fb or "," in fb: continue                  # Datei ohne oder mit mehreren Bereichen: Belege gelten
+            b0, r0, g0 = erg[k]
+            if b0 == fb: continue
+            if b0 and z["art"] != "dateirest":
+                wid.append([z["datei"], z["name"], z["signatur"], z["nr"], z["art"], z["schicht"], fb, b0, r0, g0])
+            erg[k] = (fb, "F", "Ablage: Bereich der Datei" + (f"; Belege: {b0} (Rang {r0})" if b0 else "; ohne eigenen Beleg"))
+        with open(os.path.join(R, "widerspruch.tsv"), "w", encoding="utf-8") as fh:
+            fh.write("datei\tname\tsignatur\tnr\tart\tschicht\tbereich_datei\tbereich_beleg\trang_beleg\tbeleg\n")
+            for w in sorted(wid): fh.write("\t".join(w) + "\n")
+        print("Ablage: Widersprüche", len(wid))
     # Bedarf des ersten Durchgangs: Einheiten der Bereiche KON, IDX, IND, SIM, AUS und alles, was sie rufen
     erster = {"KON", "IDX", "IND", "SIM", "AUS"}
     bedarf = {key(z) for z in rumpf if erg[key(z)][0] in erster}; stapel = list(bedarf)

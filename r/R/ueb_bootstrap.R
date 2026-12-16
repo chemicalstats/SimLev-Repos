@@ -3,7 +3,6 @@
 # -----------------------------------------------------------------------------
 # Diese Datei enthaelt:
 #   .hinweise_sammeln()
-#   .hinweise_ausgeben()
 #   .warnungen_ausgeben()
 # =============================================================================
 
@@ -40,15 +39,6 @@
     warning = function(cnd) if (warnungen) { w <<- c(w, conditionMessage(cnd)); invokeRestart("muffleWarning") })
   if (is.list(r)) { r$hinweise <- h; if (warnungen) r$warnungen <- w }
   r
-}
-# gesammelte Hinweise der Einheiten ausgeben: jeder Text einmal in der Reihenfolge des ersten Auftretens, bei mehr als
-# einem Auftreten mit der Anzahl
-.hinweise_ausgeben <- function(hs) {
-  a <- unlist(hs, use.names = FALSE)
-  if (!length(a)) return(invisible(NULL))
-  u <- unique(a); k <- tabulate(match(a, u), length(u))
-  for (j in seq_along(u)) message(if (k[j] > 1L) chk_msg("bs.mehrfach", u[j], k[j]) else u[j])
-  invisible(NULL)
 }
 # gesammelte Warnungen der Einheiten (seit 1.7.0): jeder Text einmal in der Reihenfolge des ersten Auftretens, bei mehr
 # als einem Auftreten mit der Anzahl; Ergebnis die Tabelle fuer das Attribut warnings (warning, count) oder NULL

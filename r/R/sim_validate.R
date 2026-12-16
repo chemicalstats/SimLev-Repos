@@ -4,9 +4,9 @@
 # simulation() (sim_simulation.R) ruft nacheinander interne Phasenfunktionen auf:
 #   sim_validate.R  .sim_check_inputs()            Eingabepruefung, Steuer- und Gebuehreneinstellungen
 #
-# Diese Datei enthaelt: .SIM_PHASES, .SL_ANTEIL_TOL, .sim_restore_call(), .sim_study_env, .sim_memo_get(),
-#   .sim_memo_set(), .sim_memo_val(), .sim_memo_quiet(), .sim_days(), .frac_warn_col(), .tax_rates(),
-#   .sim_check_asset_fields(), .sim_nohandel(), .sim_nohandel_raster().
+# Diese Datei enthaelt: .SIM_PHASES, .SL_ANTEIL_TOL, .sim_restore_call(), .sim_study_env, .sim_study(),
+#   .sim_study_end(), .sim_memo_get(), .sim_memo_set(), .sim_memo_val(), .sim_memo_quiet(), .sim_days(),
+#   .frac_warn_col(), .tax_rates(), .sim_check_asset_fields(), .sim_nohandel(), .sim_nohandel_raster().
 # .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_termin), src/b_sim_research.cpp (C_sim_tax_rates), registriert in
 #   src/init.cpp; Rechnung in slc_gka_kal.cpp, slc_gka_kal.h, slk_gka_handel.h, slk_sim_research.h (Kopien von core/).
 
@@ -52,6 +52,16 @@
 #' @keywords internal
 #' @noRd
 .sim_study_env <- new.env(parent = emptyenv())
+.sim_study <- function() {
+  if (isTRUE(.sim_study_env$on)) return(FALSE)
+  .sim_study_env$on <- TRUE; .sim_study_env$m <- list()
+  .sim_study_env$prep <- .sim_study_env$seen <- .sim_study_env$never <- list()   # Studienkern (seit 1.6.5)
+  TRUE
+}
+.sim_study_end <- function(own) if (isTRUE(own)) {
+  .sim_study_env$on <- FALSE; .sim_study_env$m <- NULL
+  .sim_study_env$prep <- .sim_study_env$seen <- .sim_study_env$never <- NULL
+}
 .sim_memo_get <- function(what, key) {
   if (!isTRUE(.sim_study_env$on)) return(NULL)
   e <- .sim_study_env$m[[what]]

@@ -6,7 +6,8 @@
 
 Diese Datei enthält: _numna(), _args_set(), _sens_check_sim(), _e2_check_strategy(), _e2_sim_args(),
   _sens_check_common(), _lev_k0(), _sens_failed(), _metrics_default(), _as_series(), _table_msg(), _paste_vec(),
-  _is_list_value(), _grid_frame(), _cell(), _all_equal_num(), _RFrame(), SimLevSensitivity(), _plot_sens(),
+  _is_list_value(), _grid_frame(), _cell(), _GRID_ERZEUGER, _GRID_PFLICHT, _grid_baustein(), _grid_wert(),
+  _grid_kurztext(), _all_equal_num(), _RFrame(), SimLevSensitivity(), _plot_sens(),
   _num1(), _FREQ, _vec(), _SENS_STRUKTUR, _SENS_STANDARD, _sens_metric_check(), _lev_opt1(), _lev_best().
 """
 from __future__ import annotations
@@ -132,8 +133,10 @@ def _table_msg(errs):
 
 
 def _paste_vec(v):
-    """``paste(v, collapse = "/")``."""
-    return "/".join(str(s) for s in np.atleast_1d(_fmt.as_character(np.atleast_1d(np.asarray(v)))))
+    """``paste(v, collapse = "/")``; ein fehlendes Element (None, NaN) als ``NA`` wie in R."""
+    if v is None:
+        return "NA"
+    return "/".join("NA" if s is None else str(s) for s in np.atleast_1d(_fmt.as_character(np.atleast_1d(np.asarray(v)))))
 
 
 def _is_list_value(v):
@@ -147,7 +150,11 @@ def _grid_frame(grid):
     cols = {}
     for k, v in dict(grid).items():
         vals = list(v) if _is_list_value(v) else [v]
-        if any(_is_list_value(e) for e in vals):           # Listen-Spalte
+        # Listen-Spalte; seit 1.7.1 auch eine Liste ganzer Bausteine (dict-artig, z. B. tax_profile()) wie die
+        # Tabelle mit Objektspalte (bis 1.7.0 Abbruch mit TypeError); seit 1.7.1 auch ein einzelner Baustein ohne
+        # Liste wie die Liste mit einem Element (bis 1.7.0 TypeError)
+        if (any(_is_list_value(e) for e in vals) or (_is_list_value(v) and any(isinstance(e, Mapping) for e in vals))
+                or _grid_baustein(v) is not None):
             a = np.empty(len(vals), dtype=object)
             for i, e in enumerate(vals):
                 a[i] = e
@@ -167,6 +174,81 @@ def _cell(v):
     if isinstance(v, (list, tuple, np.ndarray)):
         return _py(v[0]) if len(v) == 1 else v      # R: Vektor der Länge 1 = Skalar
     return _py(v)
+
+
+# Bausteinspalte von sensitivity_grid() als Kurztext (seit 1.7.1; bis 1.7.0 blieb das Objekt in der Spalte): Name des
+# Erzeugers und in Klammern die Felder, deren Text von dem des Standardbausteins abweicht (Erzeuger ohne Argumente;
+# mit Pflichtargumenten der Erzeuger mit den Pflichtfeldern des Bausteins, die dann immer erscheinen), als
+# feld=wert, mit ", " getrennt, in der Reihenfolge der Felder. Gleiche Regel in R und Julia.
+_GRID_ERZEUGER = {"SimLevSimCosts": "sim_costs", "SimLevDcaPlan": "dca_plan", "SimLevRebalancePlan": "rebalance_plan",
+                  "SimLevSplitRule": "split_rule", "SimLevTaxProfile": "tax_profile", "SimLevIncomeRate": "income_rate",
+                  "SimLevIncomeTariff": "income_tariff", "SimLevHarvestRule": "harvest_rule"}
+_GRID_PFLICHT = {"dca_plan": ("value", "span"), "split_rule": ("thresh",), "income_rate": ("marginal_rate",),
+                 "income_tariff": ("taxable_income",)}
+
+
+def _grid_baustein(x):
+    """Erzeuger eines Bausteins (``None``, wenn ``x`` kein Baustein ist; R: ``.grid_baustein``)."""
+    cl = getattr(x, "r_class", None) if isinstance(x, Mapping) else None
+    return _GRID_ERZEUGER.get(cl[0]) if cl else None
+
+
+def _grid_wert(v):
+    """Text eines Feldwerts (R: ``.grid_wert``): Zahlen wie ``as.character()``, Texte in doppelten Anführungszeichen
+    (mit \\" und \\\\), TRUE/FALSE, NA, NULL, Datum als Text "JJJJ-MM-TT", Vektoren und Listen als c(a, b) (mit Namen
+    c(name=a)), ein Element ohne Namen als dieses Element, ein Baustein geschachtelt, ein Tarif als
+    tax_tariff(file="<Dateiname>")."""
+    import datetime
+    import os
+    from ._sim_tax_tariff import SimLevTaxTariff
+    if v is None:
+        return "NULL"
+    if _grid_baustein(v) is not None:
+        return _grid_kurztext(v)
+    if isinstance(v, SimLevTaxTariff):
+        return "tax_tariff(file=%s)" % _grid_wert(os.path.basename(str(v["file"])))
+    if v is pd.NA or v is pd.NaT or (isinstance(v, np.datetime64) and np.isnat(v)):
+        return "NA"
+    if isinstance(v, (datetime.datetime, np.datetime64)):
+        ts = pd.Timestamp(v)
+        v = ts.strftime("%Y-%m-%d" if ts == ts.normalize() else "%Y-%m-%d %H:%M:%S")
+    elif isinstance(v, datetime.date):
+        v = v.strftime("%Y-%m-%d")
+    if isinstance(v, pd.DataFrame):
+        v = {str(c): v[c].tolist() for c in v.columns}
+    elif isinstance(v, pd.Series):
+        v = {str(k): e for k, e in v.items()} if not isinstance(v.index, pd.RangeIndex) else v.tolist()
+    if isinstance(v, Mapping):
+        return "c(%s)" % ", ".join("%s=%s" % (k, _grid_wert(e)) for k, e in v.items())
+    if isinstance(v, (list, tuple, np.ndarray)):
+        vals = list(np.ravel(v)) if isinstance(v, np.ndarray) else list(v)
+        if len(vals) == 1:
+            return _grid_wert(vals[0])
+        return "c(%s)" % ", ".join(_grid_wert(e) for e in vals)
+    if isinstance(v, str):
+        return '"%s"' % v.replace("\\", "\\\\").replace('"', '\\"')
+    if isinstance(v, (bool, np.bool_)):
+        return "TRUE" if v else "FALSE"
+    s = _fmt.as_character(v)
+    return "NA" if s is None else str(s)
+
+
+def _grid_kurztext(x):
+    """Kurztext eines Bausteins, ``""`` für ``None`` (R: ``.grid_kurztext``)."""
+    import warnings
+    if x is None:
+        return ""
+    e = _grid_baustein(x)
+    pf = _GRID_PFLICHT.get(e, ())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        std = _ext("_pla_sim_blocks" if e == "dca_plan" else "_sim_blocks", e)(**{k: x[k] for k in pf})
+    teile = []
+    for k, v in x.items():
+        w = _grid_wert(v)
+        if k in pf or k not in std or w != _grid_wert(std[k]):
+            teile.append("%s=%s" % (k, w))
+    return "%s(%s)" % (e, ", ".join(teile))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -193,7 +275,9 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
             ihn die Standardwerte des Konstruktors, z. B. ``dca_plan(value, span)`` braucht dann beide Pfade);
             mehrere Pfade eines Bausteins gelten zusammen. Ohne Punkt sind es Argumente von ``simulation()``
             (``start_value``, ``risk_free``, ``fractions``, ``liquidate``, ``details`` oder ein ganzer Baustein
-            als Listen-Spalte). Unbekannte Pfade und die alten Einzelargumente (z. B. ``balance_unit``) ergeben
+            als Listen-Spalte, z. B. ``{"tax": [tax_profile(), tax_profile(church_tax=9)]}``; seit 1.7.1 auch ein
+            einzelner Baustein ohne Liste, ``{"tax": tax_profile()}``, ein Rasterpunkt wie die Liste mit einem
+            Element). Unbekannte Pfade und die alten Einzelargumente (z. B. ``balance_unit``) ergeben
             einen Fehler mit den möglichen Bausteinen und Parametern. Alternativ ein DataFrame mit einer Zeile je
             Lauf. Listen-Spalten (z. B. ``splits.thresh``) sind erlaubt. ``NA`` lässt das Argument weg
             (Standardwert bzw. Wert aus ``sim_args``).
@@ -230,7 +314,12 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
             Je paralleler Einheit rechnen die Kerne mit höchstens Zahl der Prozessoren / Läufe Threads (mindestens 1).
 
     Returns:
-        DataFrame: Rasterspalten (Listen-Spalten als Text "a/b"), die Kennzahlen aus ``metrics`` (bei
+        DataFrame: Rasterspalten (Listen-Spalten als Text "a/b"; seit 1.7.1 eine Spalte mit Bausteinen als Kurztext,
+        in R, Python und Julia gleich: Name des Erzeugers und in Klammern die Felder, deren Wert vom Standardbaustein
+        abweicht (Erzeuger ohne Argumente; bei Pflichtargumenten stehen diese immer im Text), als ``feld=wert`` in
+        der Reihenfolge der Felder, z. B. ``"tax_profile()"``, ``"tax_profile(church_tax=9)"``,
+        ``"sim_costs(order_fee=5)"``, ``"split_rule(thresh=c(20, 110))"``; ohne Baustein ``""``; bis 1.7.0 das
+        Objekt), die Kennzahlen aus ``metrics`` (bei
         ``bootstrap_study_metrics()`` z. B. ``cagr`` als Anteil; mit Sparplan geldgewichtet, XIRR) und, falls ein
         Lauf fehlschlug, eine Spalte ``error`` (Fehlermeldung, Kennzahlen dann ``NA``); schlagen alle Läufe fehl,
         ein Fehler mit den Meldungen der Läufe. Bei ``keep_results = True`` Attribut ``results`` (Liste der
@@ -309,7 +398,11 @@ def sensitivity_grid(data, strategy, grid, *, sim_args=None, metrics=None, keep_
     cols = {}
     for k in design.columns:
         col = design[k].to_numpy()
-        if col.dtype == object and any(_is_list_value(v) for v in col):
+        # seit 1.7.1 eine Spalte mit Bausteinen als Kurztext (_grid_kurztext; ohne Baustein ""), bis 1.7.0 das Objekt
+        if col.dtype == object and any(_grid_baustein(v) is not None for v in col):
+            col = np.array([_grid_kurztext(v) if v is None or _grid_baustein(v) is not None else v for v in col],
+                           dtype=object)
+        elif col.dtype == object and any(_is_list_value(v) for v in col):
             col = np.array([_paste_vec(v) for v in col], dtype=object)
         cols[k] = col
     for j, k in enumerate(mnames):

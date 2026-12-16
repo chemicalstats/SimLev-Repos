@@ -12,7 +12,7 @@ Einheit der Liste fehlt oder wenn eine wandernde Einheit eine bleibende umschlie
 Jede neue Datei beginnt mit einer Kopfzeile; die Abschnitte folgen ohne führende Leerzeilen des ersten. Bei einer
 vorhandenen Datei kommen die Abschnitte hinten an (Kopfzeile und Bau-Tabelle bleiben).
 Bau-Tabelle core/dateien.tsv: je neue Datei eine Zeile (Bereich, Schicht H, bauart huelle, rolle pruefzugang), platz
-hinter allen R-Dateien in der Folge der Bereichskürzel. register/fest.tsv: Zeilen der Einheiten mit dem neuen Pfad.
+hinter allen R-Dateien in der Folge der Bereichskürzel.
 register/umbenennung.tsv: je Paar (alte Datei, neue Datei) eine Zeile mit <schritt> (keine doppelte). --probe schreibt nichts.
 Danach core/sync.py --write (Collate). Nur Standardbibliothek.
 """
@@ -118,12 +118,6 @@ def main():
         if any(t["datei"] == p for t in T): sys.exit("Datei schon in der Bau-Tabelle: " + p)
         T.append({"datei": p, "bereich": p[len("r/R/pz_"):-2].upper(), "schicht": "H", "bauart": "huelle", "rolle": "pruefzugang", "platz": str(hoch + i)})
     T.sort(key=lambda t: t["datei"]); schreibe_tsv(tp, kt, T)
-    fp = os.path.join(r, "register", "fest.tsv")
-    if os.path.exists(fp):
-        kf, F = lese_tsv(fp)
-        for f in F:
-            if (f["datei"], f["name"], f["signatur"]) in bewegt: f["datei"] = bewegt[(f["datei"], f["name"], f["signatur"])]
-        F.sort(key=lambda f: tuple(f[x] for x in kf)); schreibe_tsv(fp, kf, F)
     up = os.path.join(r, "register", "umbenennung.tsv"); ku, R = lese_tsv(up)
     for p in neu_text:
         for d in sorted(herkunft[p], key=lambda d: platz[d]):

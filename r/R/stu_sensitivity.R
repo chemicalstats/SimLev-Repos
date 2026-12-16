@@ -6,6 +6,7 @@
 #  sensitivity_leverage()     Kennzahlen ueber den Hebel, optimaler Hebel
 #
 # Diese Datei enthaelt: .sens_check_sim(), .e2_check_strategy(), .sens_check_common(), .lev_k0(), .sens_failed(),
+#   .GRID_ERZEUGER, .GRID_PFLICHT, .grid_baustein(), .grid_wert(), .grid_kurztext(),
 #   .lev_best(), plot.SimLevSensitivity(), .SENS_STRUKTUR, .SENS_STANDARD, .sens_metric_check(), .lev_opt1(),
 #   print.SimLevSensitivity().
 # =============================================================================
@@ -49,6 +50,61 @@
   invisible(NULL)
 }
 
+# Bausteinspalte von sensitivity_grid() als Kurztext (seit 1.7.1; bis 1.7.0 die Felder ohne Namen mit "/" verbunden):
+# Name des Erzeugers und in Klammern die Felder, deren Text von dem des Standardbausteins abweicht (Erzeuger ohne
+# Argumente; mit Pflichtargumenten der Erzeuger mit den Pflichtfeldern des Bausteins, die dann immer erscheinen), als
+# feld=wert, mit ", " getrennt, in der Reihenfolge der Felder. Gleiche Regel in Python und Julia.
+.GRID_ERZEUGER <- c(SimLevSimCosts = "sim_costs", SimLevDcaPlan = "dca_plan", SimLevRebalancePlan = "rebalance_plan",
+                    SimLevSplitRule = "split_rule", SimLevTaxProfile = "tax_profile", SimLevIncomeRate = "income_rate",
+                    SimLevIncomeTariff = "income_tariff", SimLevHarvestRule = "harvest_rule")
+.GRID_PFLICHT <- list(dca_plan = c("value", "span"), split_rule = "thresh", income_rate = "marginal_rate",
+                      income_tariff = "taxable_income")
+
+# Erzeuger eines Bausteins (NULL, wenn x kein Baustein ist)
+.grid_baustein <- function(x) {
+  if (!is.list(x) || is.null(oldClass(x))) return(NULL)
+  e <- .GRID_ERZEUGER[oldClass(x)[1L]]
+  if (is.na(e)) NULL else unname(e)
+}
+
+# Text eines Feldwerts: Zahlen wie as.character(), Texte in doppelten Anfuehrungszeichen (mit \" und \\), TRUE/FALSE,
+# NA, NULL, Datum als Text "JJJJ-MM-TT", Vektoren und Listen als c(a, b) (mit Namen c(name=a)), ein Element ohne
+# Namen als dieses Element, ein Baustein geschachtelt, ein Tarif als tax_tariff(file="<Dateiname>")
+.grid_wert <- function(v) {
+  if (is.null(v)) return("NULL")
+  if (!is.null(.grid_baustein(v))) return(.grid_kurztext(v))
+  if (inherits(v, "SimLevTaxTariff")) return(paste0("tax_tariff(file=", .grid_wert(basename(v$file)), ")"))
+  if (inherits(v, "Date")) v <- format(v, "%Y-%m-%d")
+  else if (inherits(v, "POSIXt"))
+    v <- ifelse(format(v, "%H:%M:%S") == "00:00:00", format(v, "%Y-%m-%d"), format(v, "%Y-%m-%d %H:%M:%S"))
+  else if (is.factor(v)) v <- as.character(v)
+  nm <- names(v)
+  if (is.list(v) || length(v) != 1L || !is.null(nm)) {
+    if (is.null(nm) && length(v) == 1L) return(.grid_wert(v[[1L]]))
+    el <- vapply(seq_along(v), function(i) .grid_wert(v[[i]]), "")
+    if (!is.null(nm)) el <- paste0(ifelse(nzchar(nm), paste0(nm, "="), ""), el)
+    return(paste0("c(", paste(el, collapse = ", "), ")"))
+  }
+  if (is.character(v)) return(if (is.na(v)) "NA" else paste0("\"", gsub("([\"\\\\])", "\\\\\\1", v), "\""))
+  if (is.logical(v)) return(if (is.na(v)) "NA" else if (v) "TRUE" else "FALSE")
+  if (is.numeric(v) && is.na(v) && !is.nan(v)) return("NA")
+  as.character(v)
+}
+
+# Kurztext eines Bausteins, "" fuer NULL
+.grid_kurztext <- function(x) {
+  if (is.null(x)) return("")
+  e <- .grid_baustein(x)
+  pf <- .GRID_PFLICHT[[e]]
+  std <- suppressWarnings(do.call(e, unclass(x)[pf]))
+  teile <- character(0)
+  for (k in names(x)) {
+    w <- .grid_wert(x[[k]])
+    if (k %in% pf || !(k %in% names(std)) || w != .grid_wert(std[[k]])) teile <- c(teile, paste0(k, "=", w))
+  }
+  paste0(e, "(", paste(teile, collapse = ", "), ")")
+}
+
 #' simulation() ueber ein Parameterraster
 #'
 #' Ruft [simulation()] fuer jede Kombination von \code{grid} auf denselben
@@ -71,7 +127,9 @@
 #'   \code{dca_plan(value, span)} braucht dann beide Pfade); mehrere Pfade eines Bausteins
 #'   gelten zusammen. Ohne Punkt sind es Argumente von \code{simulation()}
 #'   (\code{start_value}, \code{risk_free}, \code{fractions}, \code{liquidate},
-#'   \code{details} oder ein ganzer Baustein als Listen-Spalte). Unbekannte Pfade und die
+#'   \code{details} oder ein ganzer Baustein als Listen-Spalte, z. B.
+#'   \code{list(tax = list(tax_profile(), tax_profile(church_tax = 9)))}; seit 1.7.1 auch ein einzelner
+#'   Baustein ohne Liste, \code{list(tax = tax_profile())}, ein Rasterpunkt wie die Liste mit einem Element). Unbekannte Pfade und die
 #'   alten Einzelargumente (z. B. \code{balance_unit}) ergeben einen Fehler mit den
 #'   moeglichen Bausteinen und Parametern. Alternativ ein data.frame mit einer Zeile je
 #'   Lauf. Listen-Spalten (z. B. \code{splits.thresh}) sind erlaubt. \code{NA} laesst das
@@ -108,7 +166,12 @@
 #' @param keep_results Logisch (Standard \code{FALSE}): Ergebnisse der Laeufe
 #'   zusaetzlich als Attribut \code{results} zurueckgeben.
 #'   Seit 1.6.4 nur TRUE oder FALSE.
-#' @return data.frame: Rasterspalten (Listen-Spalten als Text "a/b"), die
+#' @return data.frame: Rasterspalten (Listen-Spalten als Text "a/b"; seit 1.7.1 eine Spalte mit Bausteinen als
+#'   Kurztext, in R, Python und Julia gleich: Name des Erzeugers und in Klammern die Felder, deren Wert vom
+#'   Standardbaustein abweicht (Erzeuger ohne Argumente; bei Pflichtargumenten stehen diese immer im Text), als
+#'   \code{feld=wert} in der Reihenfolge der Felder, z. B. \code{"tax_profile()"},
+#'   \code{"tax_profile(church_tax=9)"}, \code{"sim_costs(order_fee=5)"},
+#'   \code{"split_rule(thresh=c(20, 110))"}; ohne Baustein \code{""}; bis 1.7.0 die Felder ohne Namen mit "/"), die
 #'   Kennzahlen aus \code{metrics} (bei [bootstrap_study_metrics()] z. B. \code{cagr}
 #'   als Anteil; mit Sparplan geldgewichtet, XIRR) und, falls ein Lauf
 #'   fehlschlug, eine Spalte \code{error} (Fehlermeldung, Kennzahlen dann \code{NA}); schlagen alle Laeufe fehl,
@@ -145,6 +208,9 @@ sensitivity_grid <- function(data, strategy, grid, sim_args = list(), metrics = 
   else for (k in names(grid)) if (is.factor(grid[[k]])) chk_stop("faktor", "sensitivity_grid", sprintf("grid$%s", k))
   cores <- .sens_check_common("sensitivity_grid", sim_args, cores, metrics)
   chk_bool1(keep_results, "sensitivity_grid", "keep_results")
+  # seit 1.7.1: ein einzelner Baustein ohne Liste gilt wie eine Liste mit einem Element (bis 1.7.0 zerlegte expand.grid
+  # ihn in seine Felder, ein Lauf je Feld)
+  if (!is.data.frame(grid)) grid <- lapply(grid, function(v) if (is.null(.grid_baustein(v))) v else list(v))
   design <- if (is.data.frame(grid)) grid else expand.grid(grid, stringsAsFactors = FALSE, KEEP.OUT.ATTRS = FALSE)
   if (!nrow(design)) chk_stop("rs.raster_leer", "sensitivity_grid")
   .sim_check_names(names(design), "sensitivity_grid")   # Argumente von simulation() bzw. Pfade wie "dca.value"
@@ -169,7 +235,9 @@ sensitivity_grid <- function(data, strategy, grid, sim_args = list(), metrics = 
   if (length(mnames) == 1) M <- t(M)
   colnames(M) <- mnames
   disp <- design
-  for (k in names(disp)) if (is.list(disp[[k]])) disp[[k]] <- vapply(disp[[k]], function(v) paste(v, collapse = "/"), "")
+  # Listen-Spalten als Text "a/b"; seit 1.7.1 Bausteine als Kurztext (.grid_kurztext), NULL wie bisher ""
+  for (k in names(disp)) if (is.list(disp[[k]]))
+    disp[[k]] <- vapply(disp[[k]], function(v) if (is.null(.grid_baustein(v))) paste(v, collapse = "/") else .grid_kurztext(v), "")
   tab <- data.frame(disp, M, error = vapply(out, `[[`, "", "err"), check.names = FALSE, stringsAsFactors = FALSE)
   if (all(is.na(tab$error))) tab$error <- NULL
   if (keep_results) attr(tab, "results") <- lapply(out, `[[`, "res")

@@ -493,6 +493,8 @@ int sl_ret_pooled(sl_ctx *cx, int64_t ntot, int64_t nc, int64_t n_Gall, const do
     ww = (double *) mem.get((size_t) (nw + 1) * sizeof(double));
     if (!gi || !ww) return sl_fail(cx, SL_ENOMEM, "ret_pooled: kein Speicher");
     for (i = 0; i < N; i++) {
+        if (!(land[i] >= 1 && land[i] <= (double) nland) || !(zeile[i] >= 1 && zeile[i] <= (double) ntot))
+            return sl_fail(cx, SL_EARG, "interner Fehler: ret_pooled");   /* NaN, unendlich: vor der Umwandlung */
         const int64_t c = (int64_t) land[i];
         if (c < 1 || c > nland) return sl_fail(cx, SL_EARG, "interner Fehler: ret_pooled");
         gi[i] = off[c - 1] + (int64_t) zeile[i] - 1;

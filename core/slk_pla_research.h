@@ -490,6 +490,8 @@ static inline bool rv_ofps_13(int64_t nx, const double* x, int64_t np, const dou
     for (int64_t a = 0; a < A && !h; ++a) { const double v = x[n + a * n + i]; h = v == v; }
     if (h) th.push_back(dy[i]);
   }
+  if (!(std::fabs(dy[0]) <= 1e15) || !(std::fabs(dy[n - 1]) <= 1e15))   // sonst Ueberlauf der Tagesnummer
+    SIMLEV_FAIL("interner Fehler: %s: Tag nicht endlich", fn);
   int64_t y; int mo, dd;
   sl_r_civil_from_days((int64_t) std::floor(dy[0]), &y, &mo, &dd);
   int64_t f = sl_r_days_from_civil(y, mo, 1);

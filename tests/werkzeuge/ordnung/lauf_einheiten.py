@@ -2,11 +2,12 @@
 """Ausführung je Einheit (Rumpf) und Sprache aus den Zählläufen.
 Aufruf: lauf_einheiten.py <register-ordner> <kern_funktionen.tsv> <r_huelle.tsv> <py_huelle.json> <julia_src_ordner> <aus.tsv>
 Kern/Bindung: gcov-Funktion, deren Anfangszeile im Bereich der Einheit liegt (Maximum je Einheit und Sprache).
-R-Hülle: Aufrufzahl je Funktionsname (Summe über Prozesse). Python: ausgeführte Zeilen im Rumpf ohne die def-Zeile.
+R-Hülle: Aufrufzahl je Funktionsname (Summe über Prozesse; gleiche Namen in zwei Dateien werden gemeldet, sie teilen
+sich die Zahl). Python: ausgeführte Zeilen ab der ersten Anweisung des Rumpfs (ohne Kopf und Signatur-Folgezeilen).
 Julia: .cov-Dateien (--code-coverage=user), Zeilen im Rumpf ohne die Kopfzeile; trägt keine Folgezeile Code (in keiner
 .cov-Datei eine Zahl, etwa bei einer Kurzdefinition f(x) = … über mehrere Zeilen, die Julia ganz der Kopfzeile
 zuordnet), zählt die Kopfzeile. -1 = in der Sprache nicht vorhanden."""
-import collections, glob, json, os, re, sys
+import ast, collections, glob, json, os, re, sys
 
 reg, kf, rh, pyj, jls, aus = sys.argv[1:7]
 def lese(p):
@@ -29,15 +30,25 @@ for l in open(rh, encoding="utf-8"):
     if l.strip(): n, c = l.rstrip("\n").split("\t"); rz[n] += int(c)
 for z in E:
     if z["datei"].startswith("r/R/"): erg[id(z)]["R"] = rz.get(z["name"], 0)
+doppelt = sorted(n for n, k in collections.Counter(z["name"] for z in E if z["datei"].startswith("r/R/")).items() if k > 1)
+if doppelt: print("R-Namen in mehreren Einheiten (Zählung nicht trennbar):", len(doppelt), ", ".join(doppelt[:10]))
 # Python-Hülle
 cov = json.load(open(pyj))["files"]
 ausg = {}
 for p, v in cov.items():
     i = p.find("/python/simlev/"); ausg["python/simlev/" + p[i + len("/python/simlev/"):]] = set(v["executed_lines"])
+# erste Rumpfzeile je def (Folgezeilen einer mehrzeiligen Signatur laufen schon beim Import: berechnete Standardwerte)
+wurzel = os.path.dirname(os.path.abspath(reg)); rumpf_ab = {}
+for d in sorted({z["datei"] for z in E if z["datei"].startswith("python/simlev/")}):
+    try: baum = ast.parse(open(os.path.join(wurzel, d), encoding="utf-8").read())
+    except (OSError, SyntaxError): continue
+    for k in ast.walk(baum):
+        if isinstance(k, (ast.FunctionDef, ast.AsyncFunctionDef)): rumpf_ab[(d, k.lineno)] = k.body[0].lineno
 for z in E:
     if z["datei"].startswith("python/simlev/"):
         ex = ausg.get(z["datei"], set()); a, e = int(z["anfang"]), int(z["ende"])
-        erg[id(z)]["Python"] = sum(1 for n in range(a + 1, e + 1) if n in ex) if (a < e) else (1 if a in ex else 0)
+        ab = rumpf_ab.get((z["datei"], a), a + 1)
+        erg[id(z)]["Python"] = sum(1 for n in range(ab, e + 1) if n in ex) if (ab > a) else (1 if a in ex else 0)
 # Julia-Hülle
 jl = collections.defaultdict(dict)
 for p in glob.glob(os.path.join(jls, "**", "*.jl.*.cov"), recursive=True):

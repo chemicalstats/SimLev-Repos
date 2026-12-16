@@ -1,5 +1,12 @@
 # SimLev.jl (Julia) – Änderungen je Version
 
+## SimLev 1.8.8
+
+### Kern lehnt nicht endliche Längen, Tage und Indizes ab; weitere Tests
+
+- Vier Kernfunktionen prüfen Werte, die sie in Ganzzahlen wandeln oder auf Gleichheit zählen, jetzt vor der Rechnung: die häufigste Pfadlänge im Bootstrap, die Starttermine von `planning_lumpsum_vs_dca()`, die Monatstabelle des Dashboards und die gepoolten Renditen. Nicht endliche Werte (NaN, unendlich, Tagesnummern über 1e15) führten dort bei direktem Aufruf des Kerns zu einer Endlosschleife bzw. zu einem Ganzzahlüberlauf; jetzt kommt ein interner Fehler. Über die öffentlichen Funktionen waren diese Werte nicht erreichbar; Ergebnisse unverändert.
+- Neue Tests mit Sollwerten nach Handrechnung für die Entnahmerechnung (Annuitätenfaktor bei Renditen nahe null, abgezinstes Zielvermögen, Vorabpauschale am Pfadende, Tarifweg bei wertlosem Depot, Plausibilitätsprüfung von `withdrawal_perfect_rate()`) und für gewichtete Quantile (Gewichtssumme null, Länge des Ergebnisfelds).
+
 ## SimLev 1.8.7
 
 ### sensitivity_grid: fehlendes Element in einer Liste einfacher Werte als „NA“ in allen Sprachen

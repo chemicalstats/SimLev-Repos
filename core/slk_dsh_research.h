@@ -253,7 +253,8 @@ static inline bool rv_dash_6(int64_t nx, const double* x, int64_t np, const doub
   const double* r = x; const double* yr = x + n; const double* mo = x + 2 * n;
   std::vector<int64_t> key((size_t) n), idx((size_t) n);
   for (int64_t i = 0; i < n; ++i) {
-    if (!(mo[i] >= 1 && mo[i] <= 12) || yr[i] != std::floor(yr[i]) || mo[i] != std::floor(mo[i])) return false;
+    if (!(mo[i] >= 1 && mo[i] <= 12) || !(std::fabs(yr[i]) <= 1e15) || yr[i] != std::floor(yr[i]) ||
+        mo[i] != std::floor(mo[i])) return false;                 // Jahr unendlich: Ueberlauf des Schluessels
     key[(size_t) i] = (int64_t) yr[i] * 12 + (int64_t) mo[i] - 1;
     idx[(size_t) i] = i;
   }

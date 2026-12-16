@@ -842,7 +842,7 @@ def stufen_py_importe(repo, py_dateien, py_namen):
 
 
 def stufen_jl(repo, jl_dateien, jl_einheiten):
-    """Julia: include("…") und using/import von Paketmodulen (..SimLev, ..SimLev.M, ..M, .M); mit Namensliste je Name
+    """Julia: include("…") und using/import von Paketmodulen (..SimLev, ..SimLev.M, ..M, .M, ..M.name); mit Namensliste je Name
     die Einheiten M.name (bzw. name im Paketmodul SimLev), sonst die Moduldatei. Fremde Pakete zählen nicht.
     Liefert (von_datei, zeile, nach_datei, nach_name, art)."""
     modul = {"SimLev": os.path.join("julia", "src", "SimLev.jl")}
@@ -873,11 +873,14 @@ def stufen_jl(repo, jl_dateien, jl_einheiten):
             for teil in kopf.split(","):
                 pfad = teil.strip().split()[0] if teil.strip() else ""
                 if not pfad.startswith(".") and pfad.split(".")[0] != "SimLev": continue   # fremdes Paket
-                M = [x for x in pfad.lstrip(".").split(".") if x][-1:] or [""]
-                M = M[0]
-                if M not in modul or (M == "SimLev" and not namen): continue   # Paketmodul als Namensraum: Aufrufe zählen
+                glieder = [x for x in pfad.lstrip(".").split(".") if x]
+                M = glieder[-1] if glieder else ""
+                liste = [x.strip().split()[0] for x in namen.split(",") if x.strip()] if namen else []
+                if M not in modul and len(glieder) > 1 and glieder[-2] in modul and not namen:
+                    liste, M = [M], glieder[-2]                    # import ..M.name: ein Name ohne Doppelpunkt
+                if M not in modul or (M == "SimLev" and not liste): continue   # Paketmodul als Namensraum: Aufrufe zählen
                 getroffen = False
-                for n in [x.strip().split()[0] for x in namen.split(",") if x.strip()] if namen else []:
+                for n in liste:
                     voll = n if M == "SimLev" else M + "." + n
                     for w in je_name.get(voll, []): aus.append((d, zeile, w["datei"], w["name"], m.group(1))); getroffen = True
                 if not getroffen: aus.append((d, zeile, modul[M], "", m.group(1)))

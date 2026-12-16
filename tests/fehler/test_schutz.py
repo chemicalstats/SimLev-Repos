@@ -329,6 +329,56 @@ def test_setup_ausgabereihe_fehlt(probe, fehlt, rc):
     assert probe.schutz_setup_bericht(fehlt) == rc
 
 
+_WAECHTER = -12345.25      # Wächterwert hinter dem Ergebnisfeld der gewichteten Quantile
+
+
+def _wq_probe(probe, x, w, p):
+    """rv_wquantile über die Probe in ein Feld mit len(p) + 1 Plätzen (letzter = Wächter) -> (Rückgabe, Feld, Code)."""
+    f = probe.schutz_wquantile
+    f.restype = _I
+    f.argtypes = [_I64, _P, _I64, _P, _I64, _P, _P, _P]
+    x, w, p = _d(x), _d(w), _d(p)
+    out = np.full(p.size + 1, _WAECHTER)
+    code = ctypes.c_int(-7)
+    rc = f(x.size, _z(x), w.size, _z(w), p.size, _z(p), _z(out), ctypes.byref(code))
+    return rc, out, code.value
+
+
+@pytest.mark.parametrize("fall", ["leer", "gleiche Gewichte", "Gewichte", "Gewichtssumme 0"])
+def test_wquantile_schreibt_nur_np_werte(probe, fall):
+    # Das Ergebnisfeld hat genau len(p) Plätze; der Kern füllt es zuerst mit NA und schreibt dahinter nichts. Sollwerte:
+    # leer bzw. Gewichtssumme 0 -> NA; gleiche Gewichte -> Quantil Typ 7 (numpy "linear"); Gewichte (1, 1, 2) auf
+    # (1, 2, 3): w~ = (1/4, 1/4, 1/2), r = (1/4, 1/2, 1), l = (0, 1/4, 1/2), n* = 1/(1/16 + 1/16 + 1/4) = 8/3, Median
+    # a = (5/3) 0.5 / (8/3) = 5/16: Gewichte der Stellen clip((r - a) n*) - clip((l - a) n*) = (0, 1/2, 1/2) -> 2.5
+    x, p = [1.0, 2.0, 3.0], [0.25, 0.5, 0.9]
+    if fall == "leer":
+        rc, out, code = _wq_probe(probe, [], [], p)
+        assert np.isnan(out[:3]).all()
+    elif fall == "gleiche Gewichte":
+        rc, out, code = _wq_probe(probe, x, [2.0, 2.0, 2.0], p)
+        np.testing.assert_allclose(out[:3], np.quantile(x, p), rtol=1e-15)
+    elif fall == "Gewichte":
+        rc, out, code = _wq_probe(probe, x, [1.0, 1.0, 2.0], [0.5])
+        assert out[0] == pytest.approx(2.5, rel=1e-14)
+        assert rc == 1 and code == 0 and out[1] == _WAECHTER
+        return
+    else:
+        rc, out, code = _wq_probe(probe, x, [1.0, -1.0, 0.0], p)
+        assert np.isnan(out[:3]).all()
+    assert rc == 1 and code == 0
+    assert out[3] == _WAECHTER
+
+
+@pytest.mark.parametrize("w", [[1.0, -1.0], [2.0, -3.0], [0.0, -1.0]])
+def test_wquantile_gewichtssumme_nicht_positiv(w):
+    # Ungleiche Gewichte mit Summe <= 0: R's .wquantile endet mit NA (if (!(sum(w) > 0)) return(NA)); kein Fehler, kein
+    # Fehlercode (Code 1 nur bei Summe NA)
+    x, p = np.array([1.0, 2.0]), np.array([0.5, 0.9])
+    r = np.full(4, 99.0)
+    _ext.ent_wquantile(np.concatenate([x, np.asarray(w), p]), 2.0, 2.0, 2.0, r)
+    assert np.isnan(r[:2]).all() and r[2] == 0.0 and r[3] == 0.0
+
+
 # ── Geprüfte Eingänge des Kerns ohne Bindung (über ctypes an der Erweiterung) ───────────────────────────────────────
 # Die Aufrufer im Kern rufen die inneren Rechenfunktionen slc_* ohne Längenprüfung; die Eingänge sl_* mit Kontext und
 # Längen gehören zur C-Schnittstelle. Je Eingang ein gültiger Aufruf (bekannter Wert bzw. Gegenprobe) und ein Aufruf
@@ -527,3 +577,44 @@ def test_obergrenzen_der_rechenarten():
     with pytest.raises(ValueError, match=re.escape("interner Fehler: rv_svix: par[4] = 2147483648 außerhalb (-Inf, 2^31 - 1]")):
         r_pretty(0.0, 1.0, 5, min_n=2 ** 31)
 
+
+
+# Nicht endliche Werte an Stellen, die der Kern in Ganzzahlen wandelt oder auf Gleichheit zaehlt: Die Huellen
+# uebergeben dort Laengen und geprueft ganzzahlige Tage; der Kern lehnt den Wert ab, statt zu haengen (NaN ist nie
+# sich selbst gleich) oder eine Ganzzahl ueberlaufen zu lassen.
+@pytest.mark.parametrize("wert", [float("nan"), float("inf"), -float("inf")])
+def test_haeufigste_laenge_nicht_endlich(wert):
+    with pytest.raises(Exception, match="interner Fehler: rv_boot: x nicht endlich"):
+        _ext.boo_mode_len(np.array([3.0, wert, 3.0]), np.empty(1))
+
+
+def test_haeufigste_laenge_gleichstand_kleinste():
+    out = np.empty(1)
+    _ext.boo_mode_len(np.array([5.0, 3.0, 5.0, 3.0, 7.0]), out)
+    assert out[0] == 3.0
+
+
+@pytest.mark.parametrize("wert", [float("nan"), float("inf"), -float("inf"), 1e300])
+@pytest.mark.parametrize("stelle", [0, 2])
+def test_starttermine_tag_nicht_endlich(wert, stelle):
+    tage = np.array([18262.0, 18263.0, 18264.0]); tage[stelle] = wert
+    x = np.concatenate([tage, np.array([100.0, 101.0, 102.0])])
+    with pytest.raises(Exception, match="interner Fehler: rv_ofps: Tag nicht endlich"):
+        _ext.pla_ls_start_dates(x, 3.0, 1.0, 18300.0, np.empty(7))
+
+
+@pytest.mark.parametrize("wert", [float("inf"), -float("inf"), 1e300, float("nan")])
+def test_monatstabelle_jahr_nicht_endlich(wert):
+    x = np.array([0.01, 0.02, wert, 2020.0, 1.0, 2.0])
+    with pytest.raises(Exception):
+        _ext.dsh_monthly(x, 2.0, 1.0, np.empty(13))
+
+
+@pytest.mark.parametrize("wert", [float("nan"), float("inf"), -float("inf"), 1e300, 0.0, 5.0])
+@pytest.mark.parametrize("feld", ["land", "zeile"])
+def test_ret_pooled_index_nicht_gueltig(wert, feld):
+    land = np.array([1.0, 1.0]); zeile = np.array([1.0, 2.0])
+    (land if feld == "land" else zeile)[0] = wert
+    with pytest.raises(Exception, match="interner Fehler: ret_pooled"):
+        _ext.slc_ret_pooled(np.array([1.01, 1.02, 0.99, 1.0]), 4, land, zeile, np.array([0], dtype=np.int64),
+                            np.array([1], dtype=np.int32), None, np.empty(2), np.empty(2))

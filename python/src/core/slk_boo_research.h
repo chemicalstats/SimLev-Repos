@@ -381,6 +381,8 @@ static inline bool rv_boot_2(int64_t nx, const double* x, int64_t np, const doub
   rv_lmin_(fn, "par", np, 1);
   rv_int_(fn, par, 0, 0, 7);
   rv_len_(fn, "par", np, 1); rv_lmin_(fn, "x", nx, 1); rv_len_(fn, "out", nout, 1);
+  for (int64_t i = 0; i < nx; ++i)                              // NaN waere nie sich selbst gleich (Schleife unten)
+    if (!std::isfinite(x[i])) SIMLEV_FAIL("interner Fehler: %s: x nicht endlich", fn);
   std::vector<double> v(x, x + nx);
   std::sort(v.begin(), v.end());
   double best = v[0];

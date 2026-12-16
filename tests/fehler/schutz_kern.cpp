@@ -2,7 +2,18 @@
 // direkte Aufrufe von simlev_prepare::prepare und simlev_engine::Engine::setup mit fehlenden Angaben.
 // Übersetzt und geladen von tests/fehler/test_schutz.py (ctypes); die übrigen Kernfunktionen (sl_*) kommen aus der
 // geladenen Python-Erweiterung. Rückgabe jeweils der Rückgabewert des Kerns.
+// Dazu die gewichteten Quantile des Bootstraps (rv_wquantile) mit einem Wächterwert hinter dem Ergebnisfeld: der Kern
+// darf genau np Werte schreiben. Die Wirtsmakros (SIMLEV_NA, SIMLEV_FAIL) kommen aus dem Rahmen der C-Schnittstelle.
 #include "slk_sim_engine.h"
+#include "cabi_iho.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "slk_boo_research.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 #include <cstdint>
 #include <vector>
@@ -91,6 +102,18 @@ int schutz_setup_bericht(int fehlt) {
   I.cd = cd.data(); I.fees = fees.data(); I.tot0 = tot0.data(); I.reports = reports;
   Engine E;
   return E.setup(I);
+}
+
+// rv_wquantile(x, w, p) in ein Feld out, das der Aufrufer mit np + 1 Plätzen anlegt (out[np] = Wächterwert); code
+// erhält den Code des Kerns. Rückgabe 1 bzw. 0 (Rückgabewert des Kerns), -1 bei einem Fehler des Kerns.
+int schutz_wquantile(int64_t nx, const double* x, int64_t nw, const double* w, int64_t np, const double* p,
+                     double* out, int* code) {
+  int lw = 0;
+  try {
+    return simlev::rv_wquantile(nx, x, nw, w, np, p, out, code, &lw) ? 1 : 0;
+  } catch (...) {
+    return -1;
+  }
 }
 
 }  // extern "C"

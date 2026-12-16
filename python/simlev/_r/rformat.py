@@ -80,10 +80,6 @@ def _insert_big_mark(s: str, mark: str) -> str:
     return m.group(1) + mark[::-1].join(parts)[::-1] + m.group(3)
 
 
-def _is_num(x) -> bool:
-    return isinstance(x, (int, float, np.integer, np.floating)) and not isinstance(x, (bool, np.bool_))
-
-
 def _flt(v) -> float:
     """``float(v)`` wie R's double: ganze Zahlen über dem Zahlbereich ergeben ±Inf (seit 1.6.4, RP; bis 1.6.3
     OverflowError)."""
@@ -372,3 +368,7 @@ def r_sprintf(fmt: str, *args: Any) -> str:
     if nunused:
         _fmt._sprintf_warn(nunused, 1, fmt)
     return res[0]
+
+
+# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
+from .._gnu_util import _is_num  # noqa: E402

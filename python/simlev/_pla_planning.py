@@ -22,13 +22,13 @@ import pandas as pd
 
 from ._r import fmt as _fmt
 from ._r.fmt import NA_REAL
-from . import _abh_lib as _sl_abh
+from . import _gzu_lib as _sl_gzu
 from ._r.rlist import RList
 from ._r.stats_sort import _warn as _rwarn
 from . import _pla_dependence_core as _dcore
-from ._dsh_signals_core import research_vec as _rvec
-from ._aus_util import _is_num_scalar
-from ._aus_deep_analysis import _sp
+from ._gnu_signals_core import research_vec as _rvec
+from ._ind_util import _is_num_scalar
+from ._ind_deep_analysis import _sp
 from . import _ext as _cx
 from ._iau_svg import _AnaSvg, _ana_hline, _ana_legend, _ana_panel, _ana_ramp, _ana_rect, _ana_svg_done
 from ._ipr_pruefen import chk_max, chk_stop, chk_msg
@@ -221,7 +221,7 @@ def planning_goal(returns, start_value, goal, horizon, *, contributions=0, n_gri
 
     # Vorwärtssimulation der Politik im Kern (goal_forward; bis 1.6.6 hier) aus dem Hauptstrom
     term, choice, succ, kz, warn = _dcore.goal_forward(R, grid, cf, pol, start_value, goal, wmin, n_sim, p_dp,
-                                                       _sl_abh.main_stream(seed, "planning_goal"))
+                                                       _sl_gzu.main_stream(seed, "planning_goal"))
     sim = {"terminal": term, "choice": choice.astype(np.int64), "success": succ == 1}
     p_sim, se = float(kz[0]), float(kz[1])
     if warn:

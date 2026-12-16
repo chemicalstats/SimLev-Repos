@@ -167,3 +167,146 @@ function _boot_data_check(data, who = "bootstrap")
     (data isa RFrame ? SimLev.nrow(data) : size(data, 1)) == 0 && chk_stop("rs.data_leer", who)
     return nothing
 end
+
+function _message(msg)
+    println(SimLev.RParallel.r_stderr(), msg)
+    nothing
+end
+
+_f1(v) = _numvec(v)[1]
+
+"`names(x)` für benannte Vektoren und Listen (oder `nothing`)."
+function _names(x)
+    x === nothing && return nothing
+    x isa RVector && return x.names
+    x isa RList && return keys(x)
+    x isa NamedTuple && return String[string(k) for k in keys(x)]
+    x isa AbstractDict && return String[string(k) for k in keys(x)]
+    x isa Pair && return [string(x.first)]
+    if x isa AbstractVector && !isempty(x) && all(p -> p isa Pair, x)
+        return String[string(p.first) for p in x]
+    end
+    x isa RFrame && return names(x)
+    return nothing
+end
+function _values(x)
+    x === nothing && return Any[]
+    x isa RVector && return Any[v for v in x.values]
+    x isa RList && return values(x)
+    x isa NamedTuple && return Any[v for v in values(x)]
+    x isa AbstractDict && return Any[v for v in values(x)]
+    x isa Pair && return Any[x.second]
+    if x isa AbstractVector && !isempty(x) && all(p -> p isa Pair, x)
+        return Any[p.second for p in x]
+    end
+    x isa AbstractVector && return Any[v for v in x]
+    x isa Tuple && return Any[v for v in x]
+    return Any[x]
+end
+
+_cfg_list(x, k) = (v = _get(x, k); v === nothing ? String[] : v isa AbstractString ? [String(v)] : collect(String, _values(v)))
+
+function _as_numeric_col(v)
+    v isa RVector && (v = v.values)
+    T = Base.nonmissingtype(eltype(v))
+    if T <: Real
+        return Float64[x === missing ? NA : Float64(x) for x in v]
+    end
+    return Float64[x === missing || x === nothing ? NA : x isa Real ? Float64(x) :
+                   (x isa AbstractString ? something(tryparse(Float64, strip(x)), NA) : NA) for x in v]
+end
+
+_stop(msg) = error(msg)
+
+_sp(fmt::AbstractString, args...) = SimLev.RFmt.sprintf(fmt, args...)
+function _fmtstrs(x; kw...)
+    r = SimLev.RFmt.format(x; kw...)
+    r isa AbstractString && return [String(r)]
+    return String[string(s) for s in r]
+end
+"R-`format(x)` als ein Text (bei Vektoren `paste(format(x), collapse = \", \")`)."
+_fmt1(x; kw...) = join(_fmtstrs(x; kw...), ", ")
+
+function _numvec(x)
+    x === nothing && return nothing
+    x isa Bool && return nothing
+    x isa Real && return [Float64(x)]
+    x isa RVector && return _numvec(x.values)
+    x isa NamedMat && return _numvec(vec(x.data))
+    if x isa AbstractArray
+        T = Base.nonmissingtype(eltype(x))
+        if T <: Real && !(T <: Bool)
+            return Float64[v === missing ? NA : Float64(v) for v in vec(x)]
+        end
+        isempty(x) && return (eltype(x) <: Union{Real,Missing} && !(Base.nonmissingtype(eltype(x)) <: Bool)) ? Float64[] : nothing
+        all(v -> (v isa Real && !(v isa Bool)) || v === missing, x) || return nothing
+        return Float64[v === missing ? NA : Float64(v) for v in vec(x)]
+    end
+    return nothing
+end
+"`is.numeric(v) && length(v) == 1L && is.finite(v)`."
+function _num1(v)
+    a = _numvec(v)
+    a !== nothing && length(a) == 1 && isfinite(a[1])
+end
+
+"Gleitkommavektor aus beliebigen numerischen Eingaben (immer eine neue Kopie)."
+_dvec(x::Vector{Float64}) = copy(x)   # seit 1.6.3 eine Kopie (bis 1.6.2 collect und Umwandlung je Wert, gleiche Bits)
+_dvec(x) = x === nothing ? Float64[] : x isa Real ? [Float64(x)] : x isa RVector ? Float64.(x.values) :
+           x isa NamedMat ? Float64.(vec(x.data)) : Float64[v === missing ? NA : Float64(v) for v in vec(collect(x))]
+
+"`x\$name` für Listen, NamedTuple, Dict, Strukturen (fehlend/NULL → default)."
+function _get(x, name::AbstractString, default = nothing)
+    x === nothing && return default
+    v = if x isa RList || x isa AbstractDict
+        haskey(x, name) ? x[name] : (x isa AbstractDict && haskey(x, Symbol(name)) ? x[Symbol(name)] : nothing)
+    elseif x isa NamedTuple
+        haskey(x, Symbol(name)) ? getfield(x, Symbol(name)) : nothing
+    elseif x isa RFrame
+        haskey(x, name) ? x[name] : nothing
+    elseif x isa AbstractVector && !isempty(x) && all(p -> p isa Pair, x)
+        i = findfirst(p -> string(p.first) == name, x)
+        i === nothing ? nothing : x[i].second
+    elseif x isa Union{AbstractArray,Number,AbstractString,Function}
+        nothing
+    else
+        s = Symbol(name)
+        try
+            hasproperty(x, s) ? getproperty(x, s) : nothing
+        catch
+            nothing
+        end
+    end
+    return v === nothing ? default : v
+end
+
+_days(d::Date) = Dates.value(d - Date(1970, 1, 1))
+
+"`stats::median(x)` (Doubles, NA → NA; R's Teilsortierung über `RStats.median`)."
+_median(x) = Float64(SimLev.RStats.median(_dvec(x)))
+
+"""
+    _keep_count(x, n, who)
+
+Anzahl behaltener Pfade aus `keep_paths` (R: `.keep_count`): `true` = alle Pfade, `false` oder 0 =
+keine, ganze Zahl k ≥ 1 = die ersten k Pfade (k > n: still alle). Logisch wird vor der Ganzzahl geprüft (`Bool` ist
+in Julia eine Ganzzahl). Fehler bei NA, Text, Vektor, negativen oder nicht ganzen Zahlen. Ergebnis: Anzahl in `0..n`
+(Float64; `n` darf `Inf` sein).
+"""
+function _keep_count(x, n, who)
+    x = chk_scalar(x)   # Länge 1 wie Einzelwert
+    x isa Bool && return x ? Float64(n) : 0.0
+    ok = x isa Real && !(x isa Bool) && isfinite(Float64(x)) && Float64(x) >= 0 && Float64(x) == _round0(Float64(x))
+    ok || chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle
+    return min(Float64(x), Float64(n))
+end
+
+_len(x) = x === nothing ? 0 : x isa AbstractString ? 1 : x isa Union{AbstractArray,Tuple,NamedTuple,AbstractDict} ? length(x) : 1
+
+function _todate(x, what)
+    d = SimLev.DataPrep._to_date(x, what)
+    d isa Date && return [d]
+    return d isa AbstractVector ? collect(d) : [d]
+end
+
+_is_result(x) = x isa SimLev.SimLevResult || (x isa RList && SimLev.inherits(x, "SimLevResult"))

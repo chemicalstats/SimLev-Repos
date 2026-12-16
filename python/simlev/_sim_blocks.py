@@ -26,13 +26,14 @@ import pandas as pd
 
 from ._r.rformat import r_as_character, r_deparse, r_format1
 from ._r.rlist import RList
-from ._sim_base import _Default, _as_date, _check_taxable_income, _fee_spec, _is_bool, _num_vec, _stop, _unwrap, _warn
-from ._r.rformat import _is_num
-from ._por_util import _match_arg  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
+from ._sim_base import _Default, _as_date, _check_taxable_income, _fee_spec, _num_vec, _stop, _unwrap, _warn
+from ._kon_sim_base import _is_bool
+from ._gnu_util import _is_num
+from ._ipr_pruefen import _match_arg  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
 from ._sim_config import _fmt15 as _fmt  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
 from ._sim_tax_tariff import SimLevTaxTariff, tax_tariff
 from ._grx_util import _MISSING
-from ._kon_util import _Missing
+from ._grx_util import _Missing
 from ._ipr_pruefen import chk_msg   # seit 1.6.5
 from ._ipr_pruefen import _to_float, chk_int1, chk_scalar, chk_stop
 
@@ -177,7 +178,7 @@ def _sched_text(span: Any, unit: str, days: Any, anchor: str) -> str:
 def _start_text(x: Any) -> str:
     if x is None:
         return "erster Datentag"
-    from ._sim_dates import fmt_date
+    from ._kon_util import fmt_date
     return fmt_date(_as_date(x))
 
 
@@ -823,7 +824,7 @@ def _sim_from_blocks(costs, dca, rebalance, splits, tax) -> dict:
 def _sim_call(data, strategy, args: dict):
     """``simulation()`` mit sim_args aufrufen (R: ``.sim_call``); seit 1.6.5 in einer Studie
     über den Studienkern (``_sim_prepared.py``), bitgleich."""
-    from ._sim_base import _StudyCache
+    from ._kon_sim_base import _StudyCache
     if _StudyCache.on:
         from ._sim_prepared import _sim_call_study
         return _sim_call_study(data, strategy, args)
@@ -840,6 +841,3 @@ quiet_fp(globals(), [
     "SimLevIncomeTariff", "SimLevHarvestRule", "SimLevFundsCosts"
 ])
 
-
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._pla_sim_blocks import SimLevDcaPlan  # noqa: E402

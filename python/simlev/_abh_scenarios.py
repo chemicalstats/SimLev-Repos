@@ -20,13 +20,13 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from . import _abh_lib, _boo_lib
+from . import _gpa_lib, _gzu_lib
 from . import _gnu_dependence as _dep_gnu, _abh_dependence as _dep_abh, _kon_dependence as _dep_kon_dependence
 from ._r import fmt as _fmt
-from ._kon_lib_linalg import bcs_rv as _bcs_rv
-from ._aus_util import _is_num_scalar
-from ._por_util import _match_arg
-from ._kon_util import _message
+from ._gla_lib_linalg import bcs_rv as _bcs_rv
+from ._ind_util import _is_num_scalar
+from ._ipr_pruefen import _match_arg
+from ._gnu_util import _message
 from ._r.stats_sort import _warn as _st_warn
 from ._ipr_pruefen import chk_msg, chk_stop
 from ._ipr_pruefen import flach_stop   # seit 1.7.0
@@ -196,7 +196,7 @@ def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None
     family = _match_arg(family, ("t", "gaussian"), "family", fn="scenario_copula")
     frequency = _match_arg(frequency, ("week", "day", "month"), "frequency", fn="scenario_copula")
     fn = "scenario_copula"
-    n = int(_dep_abh._e4_count(n, fn, "n"))
+    n = int(_dep_kon_dependence._e4_count(n, fn, "n"))
     S = _scen_frame(x, assets, None, frequency, fn)
     assets = _dep_abh._as_names(assets)
     X = S[assets].to_numpy(dtype=np.float64)
@@ -205,7 +205,7 @@ def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None
     Xc = np.ascontiguousarray(X.T)                    # spaltenweise (Spalten, Zeilen)
     # seit 1.7.0 im Kern (core/slc_abh_scen.cpp, sl_scen_cop_fit): Pseudo-Beobachtungen, Kendall-Matrix, R = sin(pi tau / 2)
     # mit Eigenwertkorrektur, nu der t-Copula (Suchbereich 2.1 bis 100) und Randhinweis als Merker
-    th = _abh_lib.nthreads() if family == "t" else 1
+    th = _gpa_lib.nthreads() if family == "t" else 1
     Rb = np.empty((k, k)); flat = np.zeros(k, dtype=np.uint8)
     nu, korr, rand, sdk = _ext.slc_scen_cop_fit(Xc, int(Tn), int(k), 0 if family == "t" else 1, int(th), Rb, flat)
     if sdk:
@@ -216,14 +216,14 @@ def scenario_copula(x, assets, *, n=10000, family=("t", "gaussian"), stress=None
         _message(chk_msg("bi.copula_nu_rand", fn, _fmt.format(nu, digits=6)))
     if stress is not None:
         _scen_stress_check(stress, assets, Tn, fn)
-    rs = _abh_lib.main_stream(seed, "scenario_copula")                         # Hauptstrom
+    rs = _gzu_lib.main_stream(seed, "scenario_copula")                         # Hauptstrom
     st = [] if stress is None else [assets.index(a) + 1 for a in stress.keys()]
     lo = [] if stress is None else [float(np.asarray(b, dtype=np.float64)[0]) for b in stress.values()]
     hi = [] if stress is None else [float(np.asarray(b, dtype=np.float64)[1]) for b in stress.values()]
     # seit 1.7.0 im Kern (sl_scen_cop_draw): Ziehung ohne, mit einem und mit mehreren Bändern (Verwerfung, höchstens
     # 5e7 Zeilen), übrige Anlagen bedingt
     Zb = np.empty((k, n)); res = []
-    _boo_lib._with_state(rs, lambda state: res.append(_ext.slc_scen_cop_draw(
+    _gzu_lib._with_state(rs, lambda state: res.append(_ext.slc_scen_cop_draw(
         state, int(n), int(k), Rb, float(nu), np.array(st, dtype=np.int32), np.array(lo, dtype=np.float64),
         np.array(hi, dtype=np.float64), int(th), Zb)))
     hits, drawn = res[0]
@@ -364,7 +364,7 @@ def _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, s
     if not (isinstance(family, (tuple, list)) and list(family) == ["t", "gaussian"]):
         chk_stop("co2.copula_family")
     frequency = _match_arg(frequency, ("week", "day", "month"))
-    n = int(_dep_abh._e4_count(n, fn, "n"))
+    n = int(_dep_kon_dependence._e4_count(n, fn, "n"))
     if copula is not None:
         if not isinstance(copula, _vine.SimLevVine):
             chk_stop("co2.copula_copula")
@@ -386,12 +386,12 @@ def _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, s
     st = [] if stress is None else [assets.index(a) + 1 for a in stress.keys()]
     lo = [] if stress is None else [float(np.asarray(b, dtype=np.float64)[0]) for b in stress.values()]
     hi = [] if stress is None else [float(np.asarray(b, dtype=np.float64)[1]) for b in stress.values()]
-    rs = _abh_lib.main_stream(seed, fn)                                       # Hauptstrom
+    rs = _gzu_lib.main_stream(seed, fn)                                       # Hauptstrom
     U = np.zeros(k * n, dtype=np.float64)
     res = []
-    _boo_lib._with_state(rs, lambda state: res.append(_ext.slc_vine_sim(
+    _gzu_lib._with_state(rs, lambda state: res.append(_ext.slc_vine_sim(
         state, ed["M"], int(ed["d"]), ed["var1"], ed["var2"], ed["fam"], ed["rot"], ed["par"], int(n),
-        np.array(st, dtype=np.int32), np.array(lo, dtype=np.float64), np.array(hi, dtype=np.float64), _abh_lib.nthreads(),
+        np.array(st, dtype=np.int32), np.array(lo, dtype=np.float64), np.array(hi, dtype=np.float64), _gpa_lib.nthreads(),
         U)))
     hits, drawn, flag = res[0]
     if hits < n:

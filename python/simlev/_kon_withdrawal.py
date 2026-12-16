@@ -25,7 +25,7 @@ def _e3_numcol(data, col, fn):
     """Zahlenspalte (keine Kategorie, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte
     (R ``.e3_numcol``)."""
     from ._kon_sim_base import _column
-    from ._sim_base import _isna
+    from ._kon_sim_base import _isna
     k, a = _column(data[col])
     if k == "factor":
         chk_stop("spalte_faktor", fn, col)

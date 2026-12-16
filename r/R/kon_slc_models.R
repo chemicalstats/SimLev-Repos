@@ -5,7 +5,7 @@
 #
 # Diese Datei enthaelt: .sl_backcast_obj(), .sl_backcast_grid(), .sl_backcast_fit1(), .sl_backcast_diag(),
 #   .sl_backcast_prep(), .sl_backcast_mr(), .sl_backcast_lag(), .sl_backcast_window(), .sl_backcast_regpairs(),
-#   .sl_backcast_fitset(), .sl_backcast_k0(), .sl_backcast_chain(), .sl_backcast_resid().
+#   .sl_backcast_fitset(), .sl_backcast_k0(), .sl_backcast_chain(), .sl_backcast_resid(), .sl_mmat().
 # .Call-Huellen: src/b_kon.cpp (C_sl_backcast_chain, C_sl_backcast_diag, C_sl_backcast_fit, C_sl_backcast_fit1,
 #   C_sl_backcast_fitset, C_sl_backcast_grid, C_sl_backcast_k0, C_sl_backcast_lag, C_sl_backcast_mr,
 #   C_sl_backcast_obj, C_sl_backcast_prep, C_sl_backcast_regpairs, C_sl_backcast_resid, C_sl_backcast_window),
@@ -52,3 +52,6 @@
 .sl_backcast_resid <- function(prod, r_mod, lo, hi, k0, draws = NULL)
   .Call(C_sl_backcast_resid, as.double(prod), as.double(r_mod), as.integer(lo), as.integer(hi), as.integer(k0),
         if (!is.null(draws)) as.integer(draws))
+
+# Matrix (auch data.frame) als double-Matrix
+.sl_mmat <- function(x) { x <- as.matrix(x); storage.mode(x) <- "double"; x }

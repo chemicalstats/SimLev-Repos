@@ -13,7 +13,7 @@ import numpy as np
 
 from . import _ext
 from ._gla_lib_linalg import _fmat, _mat  # gleiche Hilfen (seit 1.6.1 nur dort)
-from ._kon_lib_linalg import _vec  # gleiche Hilfen (seit 1.6.1 nur dort)
+from ._gla_lib_linalg import _vec  # gleiche Hilfen (seit 1.6.1 nur dort)
 
 __all__ = [
     "boot_idx_iid", "boot_idx_block", "boot_idx_stationary", "boot_idx_regime", "boot_idx_tails", "boot_wild",
@@ -24,7 +24,7 @@ __all__ = [
 # ── Bootstrap-Kerne (Zufall aus stream bzw. dem globalen Zustand) ────────────
 
 def _run(stream, fn, *args):
-    from . import _boo_lib as L  # _lib lädt _lib_models am Ende (Zirkelimport), daher im Aufruf
+    from . import _gzu_lib as L  # _lib lädt _lib_models am Ende (Zirkelimport), daher im Aufruf
     L._with_state(stream, fn, *args)
 
 

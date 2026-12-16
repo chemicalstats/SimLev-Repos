@@ -1,77 +1,19 @@
 """Interne Hilfen, die mehrere Module teilen (seit 1.5.2; vorher je Modul eine Kopie oder Weiterleitung).
 
-Diese Datei enthält: _Missing(), _HINWEISE, _HINWEISE_ZIEL, _message(), _hinweise_sammeln(), _f64(),
-  _kal_add_months(), _kal_ppy(), _KAL_KALENDER, _KAL_FUELL_ALIGN, _KAL_TRANSFORM, _kal_kalender(),
-  _kal_align_col(), _kal_macro(), _kal_splice(), _kal_umrechnen(), _EPOCH.
+Diese Datei enthält: _kal_add_months(), _kal_ppy(), _KAL_KALENDER, _KAL_FUELL_ALIGN, _KAL_TRANSFORM,
+  _kal_kalender(), _kal_align_col(), _kal_macro(), _kal_splice(), _kal_umrechnen(), EPOCH, EPOCH_ORD, from_days(),
+  fmt_date(), _da_rv(), _unique().
 Hüllen im Modul simlev._ext: src/_ext_gka.cpp (slc_kal_add_months, slc_kal_kalender, slc_kal_ppy);
   src/_ext_kon.cpp (slc_kal_align_col, slc_kal_macro, slc_kal_splice, slc_kal_umrechnen); Rechnung in
   slc_gka_kal.cpp, slc_gka_kal.h, slc_kon_kal.cpp, slc_kon_kal.h (src/core/, Kopien von core/).
 """
 from __future__ import annotations
 
-import sys
-import warnings
+import datetime as _dt
 
 import numpy as np
 
 from . import _ext as _cext
-
-
-class _Missing:
-    """Platzhalter für ein R-Argument ohne Standardwert (R prüft ``missing()``; seit 1.6.3 eine Klasse für
-    ``_sim_blocks``, ``param_search`` und ``tactical``)."""
-
-    __slots__ = ()
-
-    def __repr__(self) -> str:
-        return "<missing>"
-
-
-#: gesammelte Hinweise der laufenden Einheit einer Studie (seit 1.6.6; ``None`` = sofort ausgeben) und der Strom
-#: ``sys.stderr`` bei ihrem Beginn (ein umgeleiteter Strom, z. B. zum Unterdrücken, geht vor)
-_HINWEISE = None
-_HINWEISE_ZIEL = None
-
-
-def _message(text) -> None:
-    """R-``message()``: Text mit Zeilenumbruch auf ``sys.stderr`` (seit 1.6.3 eine Fassung für bootstrap,
-    data_prep, dependence); in einer Einheit einer Studie gesammelt (:func:`_hinweise_sammeln`)."""
-    if _HINWEISE is not None and sys.stderr is _HINWEISE_ZIEL:
-        _HINWEISE.append(str(text))
-        return
-    sys.stderr.write(str(text) + "\n")
-    sys.stderr.flush()
-
-
-def _hinweise_sammeln(fn, *args, warnungen=False):
-    """Hinweise einer Einheit einer Studie sammeln statt ausgeben (seit 1.6.6; R ``.hinweise_sammeln``): Ergebnis das
-    der Einheit, ein ``dict`` mit dem Schlüssel ``hinweise`` (Texte in der Reihenfolge des Auftretens). Mit
-    ``warnungen=True`` (seit 1.7.0, Studien über ``simulation()``) auch die Warnungen der Einheit (Klasse
-    :class:`UserWarning` und Unterklassen, wie R's ``warning()``) unter ``warnungen``; andere Warnungen (etwa von
-    numpy) verwirft die Einheit wie bisher."""
-    global _HINWEISE, _HINWEISE_ZIEL
-    alt, alt_ziel = _HINWEISE, _HINWEISE_ZIEL
-    _HINWEISE, _HINWEISE_ZIEL = [], sys.stderr
-    rec = None
-    try:
-        if warnungen:
-            with warnings.catch_warnings(record=True) as rec:
-                warnings.simplefilter("always")
-                r = fn(*args)
-        else:
-            r = fn(*args)
-    finally:
-        h = _HINWEISE
-        _HINWEISE, _HINWEISE_ZIEL = alt, alt_ziel
-    if isinstance(r, dict):
-        r["hinweise"] = h
-        if warnungen:
-            r["warnungen"] = [str(w.message) for w in rec if issubclass(w.category, UserWarning)]
-    return r
-
-
-def _f64(x):
-    return np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel())
 
 
 def _kal_add_months(day, k):
@@ -149,4 +91,38 @@ def _kal_umrechnen(x, f, modus, fb=0.0):
     return out
 
 
-_EPOCH = np.datetime64("1970-01-01", "D")
+EPOCH = _dt.date(1970, 1, 1)
+
+
+EPOCH_ORD = EPOCH.toordinal()
+
+
+def from_days(z: int) -> _dt.date:
+    return _dt.date.fromordinal(int(z) + EPOCH_ORD)
+
+
+def fmt_date(z: int) -> str:
+    return from_days(z).isoformat()
+
+
+def _da_rv(art, x, par, nout):
+    """Rechnungen von deep_analysis, data_prep und den gemeinsamen Hilfen im Kern (seit 1.7.0; ``research_vec`` op 59,
+    Arten in ``core/slk_iba_verteiler.h``)."""
+    out = np.empty(int(nout))
+    _cext.research_vec(59, np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel()),
+                       np.ascontiguousarray(np.concatenate(([float(art)], np.asarray(par, dtype=np.float64).ravel()))),
+                       out)
+    return out
+
+
+def _unique(seq) -> list:
+    """``unique()`` einer Liste in Reihenfolge des ersten Auftretens (Vergleich über ``in``)."""
+    out = []
+    for s in seq:
+        if s not in out:
+            out.append(s)
+    return out
+
+
+# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
+from ._gnu_util import _f64  # noqa: E402

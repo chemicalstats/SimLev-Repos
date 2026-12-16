@@ -18,9 +18,9 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from . import _abh_lib as _sl_abh, _gzu_lib as _sl_gzu
+from . import _gzu_lib as _sl_gzu
 from ._r.rnum import r_sum
-from ._aus_util import _ext
+from ._gnu_util import _ext
 from . import _ext as _cx
 from ._ind_signals import _tsp_rv   # seit 1.7.0: übrige Rechnungen im Kern (research_vec op 62)
 from ._ipr_pruefen import chk_df, chk_int1, chk_max, chk_name1, chk_nofactor, chk_num1, chk_range_text, chk_stop
@@ -130,9 +130,9 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
                                      weights={"aktien": 0.6, "anleihen": 0.4}, inflation="cpi", n=200, years=30, L=5, seed=1)
         print(pb["returns"].shape)   # 30 Jahre x 200 Pfade
     """
-    from . import _ent_withdrawal as W_ent, _kon_withdrawal as W_kon
+    from . import _ent_withdrawal as W_ent, _ipr_pruefen as W_ipr, _kon_withdrawal as W_kon
     fn = "bootstrap_pooled"
-    frequency = W_ent._e3_choice(frequency, ("year", "quarter", "month"), fn, "frequency")
+    frequency = W_ipr._e3_choice(frequency, ("year", "quarter", "month"), fn, "frequency")
     if not isinstance(datasets, Mapping) or not datasets or any(str(k) == "" for k in datasets.keys()):
         chk_stop("ut2.datasets", fn)
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): je Land eine Tabelle mit date und den Spalten, Anzahlen,
@@ -227,7 +227,7 @@ def bootstrap_pooled(datasets, columns, *, weights=None, inflation=None, frequen
 
     # seit 1.6.5 im Kern (sl_pooled_draw): je Pfad und Block Land (Gewichte cw), Länge
     # 1 + rgeom(1 / L) und Startzeile, dieselben Züge in derselben Reihenfolge wie bis 1.6.4 die Schleife hier
-    ctry, row = _sl_gzu.pooled_draw(nrs, cw, L, nper, int(n), stream=_sl_abh.main_stream(seed, "bootstrap_pooled"))  # Hauptstrom
+    ctry, row = _sl_gzu.pooled_draw(nrs, cw, L, nper, int(n), stream=_sl_gzu.main_stream(seed, "bootstrap_pooled"))  # Hauptstrom
     off = np.concatenate([[0], np.cumsum(nrs)])[:nc].astype(np.int64)
     # seit 1.7.0 im Kern (sl_ret_pooled): Zeile off[Land] + Zeile je Periode und Pfad, Mischung mit w / sum(w) (ohne
     # weights gleich) als Summe von links

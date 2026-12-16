@@ -12,8 +12,9 @@ import numpy as np
 import pandas as pd
 
 from ._ipr_pruefen import chk_msg, chk_stop
-from ._kon_util import _message
-from ._kon_data_prep import _as_numeric, _days
+from ._gnu_util import _message
+from ._kon_data_prep import _as_numeric
+from ._gnu_data_prep import _days
 from ._ind_data_prep import _e5_data_dates
 from ._ind_indicators import _flach_msg, _gesetzt, _ind_call, _kurs, _run, _spalte_maske, _stufe_x, _wert
 

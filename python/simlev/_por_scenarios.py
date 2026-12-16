@@ -26,11 +26,11 @@ from . import _ext
 from . import _gnu_dependence as _dep_gnu, _abh_dependence as _dep_abh
 from ._r import fmt as _fmt
 from ._ipr_pruefen import env_from_caller
-from ._kon_lib_linalg import bcs_rv as _bcs_rv
+from ._gla_lib_linalg import bcs_rv as _bcs_rv
 from ._r.rnum import r_sum
-from ._aus_util import _is_num_scalar
-from ._por_util import _match_arg
-from ._kon_util import _message
+from ._ind_util import _is_num_scalar
+from ._ipr_pruefen import _match_arg
+from ._gnu_util import _message
 from ._r.stats_sort import _warn as _st_warn
 from ._ipr_pruefen import chk_choice, chk_msg, chk_stop
 

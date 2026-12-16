@@ -1,7 +1,8 @@
 # Modellverfahren des Bootstraps in Julia (Gegenstück zu tests/methodik/test-bootstrap-modelle.R; Sollwerte und
 # Herleitungen dort): Langfrist-Varianz des MS-GARCH aus der stationären Verteilung, Rückfall der GARCH-Schätzung auf
 # konstante Schwankung, Spiegelung um das Spaltenmittel (reset), Kopplung joint und Abbruch mit Rat (evt),
-# Standardverfahren, gleichmäßige Pfadauswahl, Richtung und Wilson-Intervall der Studienauswertung.
+# Standardverfahren, gleichmäßige Pfadauswahl, Richtung und Wilson-Intervall der Studienauswertung. Dazu (Python:
+# tests/fehler/test_schutz.py): geprüfte Eingänge der Modellkerne ohne Bindung über ccall.
 @testset "fehler: Bootstrap-Modelle" begin
     q(f) = redirect_stderr(f, devnull)
     SLm = SimLev.SLib
@@ -137,4 +138,82 @@
     @test w0[7] == 0.0 && isapprox(w0[8], 3.841458820694124 / 1003.841458820694; rtol = 1e-12)
     w5 = rv(33, vcat([1.0, 1, 0, 0], ones(4)), Float64[0, 4, 4, 0, 1], 8)
     @test isapprox(w5[7:8], [0.5 - 0.3499610108478506, 0.5 + 0.3499610108478506]; rtol = 1e-12)
+
+    # Geprüfte Eingänge des Kerns ohne Bindung (ccall auf libslc; die Aufrufer im Kern rufen die inneren
+    # Rechenfunktionen slc_* ohne Längenprüfung): je Eingang ein gültiger Aufruf und einer mit falscher Länge
+    # ("interner Fehler: …")
+    @testset "Eingänge ohne Bindung" begin
+        sl_ruf(f) = (cx = SimLev.SLib._ctx(); st = f(cx);
+                     try SimLev.SLib._finish(cx, st); nothing catch e; e isa ErrorException ? e.msg : rethrow() end)
+        # GARCH(1,1) mit GJR: theta = (mu, log omega, a, g, b), (alpha/2, (alpha + gamma)/2, beta) =
+        # exp(a, g, b) / (1 + Summe)
+        th = [0.001, log(2e-6), -2.0, 0.3, 1.5]; par = zeros(5)
+        g_unpack(cx, nt) = ccall((:sl_garch11_unpack, SimLev.SLib.LIBSLC), Cint,
+                                 (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}), cx, 1, nt, th, 5, par)
+        @test sl_ruf(cx -> g_unpack(cx, 5)) === nothing
+        e = exp.(th[3:5]); a2, ag2, bb = e ./ (1 + sum(e))
+        @test isapprox(par, [0.001, 2e-6, 2a2, bb, 2ag2 - 2a2]; rtol = 1e-13)
+        @test sl_ruf(cx -> g_unpack(cx, 4)) == "interner Fehler: sl_garch11_unpack: theta hat 4 statt 5 Werte"
+        # skalierter Vorwärts-Rückwärts-Schritt des HMM gegen die Rechnung hier
+        T = 4; K = 2
+        Bm = [0.2 0.6; 0.5 0.3; 0.1 0.9; 0.7 0.2]; Am = [0.9 0.1; 0.3 0.7]; p0 = [0.6, 0.4]
+        al = zeros(T, K); be = zeros(T, K); ga = zeros(T, K); xi = zeros(K, K); cs = zeros(T); tmp = zeros(K)
+        hmm_fb(cx, nB) = ccall((:sl_hmm_fb, SimLev.SLib.LIBSLC), Cint,
+            (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+             Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
+            cx, T, K, nB, Bm, 4, Am, 2, p0, 8, al, 8, be, 8, ga, 4, xi, cs, tmp)
+        @test sl_ruf(cx -> hmm_fb(cx, 8)) === nothing
+        a = zeros(T, K); b = ones(T, K); c = zeros(T)
+        v0 = p0 .* Bm[1, :]; c[1] = sum(v0); a[1, :] = v0 ./ c[1]
+        for t in 2:T
+            v0 = (Am' * a[t-1, :]) .* Bm[t, :]; c[t] = sum(v0); a[t, :] = v0 ./ c[t]
+        end
+        for t in T-1:-1:1
+            b[t, :] = Am * (Bm[t+1, :] .* b[t+1, :]) ./ c[t+1]
+        end
+        g = a .* b; g = g ./ sum(g; dims = 2)
+        x = sum((a[t, :] * (Bm[t+1, :] .* b[t+1, :])') .* Am ./ c[t+1] for t in 1:T-1)
+        @test isapprox(al, a; rtol = 1e-13) && isapprox(be, b; rtol = 1e-13) && isapprox(ga, g; rtol = 1e-13)
+        @test isapprox(xi, x; rtol = 1e-13) && isapprox(cs, c; rtol = 1e-13)
+        @test sl_ruf(cx -> hmm_fb(cx, 7)) == "interner Fehler: sl_hmm_fb: B hat 7 statt 8 Werte"
+        # stationäre Verteilung von P = (0.9 0.1; 0.2 0.8): (2/3, 1/3), direkt und über sl_msgarch_stat gleich
+        Pm = [0.9 0.1; 0.2 0.8]; p1 = zeros(2); p2 = zeros(2); gl = Ref{Cint}(-1)
+        st_exact(cx, nP) = ccall((:sl_markov_stat_exact, SimLev.SLib.LIBSLC), Cint,
+            (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Ref{Cint}), cx, 2, nP, Pm, p1, gl)
+        st_ms(cx, nP) = ccall((:sl_msgarch_stat, SimLev.SLib.LIBSLC), Cint,
+                              (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}), cx, 2, nP, Pm, p2)
+        @test sl_ruf(cx -> st_exact(cx, 4)) === nothing && gl[] == 1 && isapprox(p1, [2 / 3, 1 / 3]; rtol = 1e-14)
+        @test sl_ruf(cx -> st_ms(cx, 4)) === nothing && p2 == p1
+        @test sl_ruf(cx -> st_exact(cx, 3)) == "interner Fehler: sl_markov_stat_exact: P hat 3 statt 4 Werte"
+        @test sl_ruf(cx -> st_ms(cx, 5)) == "interner Fehler: sl_msgarch_stat: P hat 5 statt 4 Werte"
+        # MS-GARCH: pack und unpack kehren einander um (K = 2, GJR: 4 K + K (K - 1) = 10 Parameter)
+        om = [1e-6, 4e-6]; alp = [0.05, 0.1]; bet = [0.9, 0.8]; gam = [0.04, -0.02]; Pp = [0.97 0.03; 0.05 0.95]
+        ms_pack(cx, k, g_, na, o, P_, out) = ccall((:sl_msgarch_pack, SimLev.SLib.LIBSLC), Cint,
+            (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+             Ptr{Float64}, Int64, Ptr{Float64}), cx, k, g_, o, na, alp, 2, bet, 2, g_ == 1 ? gam : zeros(2), 4, P_,
+            length(out), out)
+        th2 = zeros(10)
+        @test sl_ruf(cx -> ms_pack(cx, 2, 1, 2, om, Pp, th2)) === nothing
+        o2 = zeros(2); a2_ = zeros(2); b2 = zeros(2); g2 = zeros(2); P2 = zeros(2, 2)
+        ms_unpack(cx, k, nt) = ccall((:sl_msgarch_unpack, SimLev.SLib.LIBSLC), Cint,
+            (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64,
+             Ptr{Float64}), cx, k, 1, nt, th2, o2, a2_, b2, g2, 4, P2)
+        @test sl_ruf(cx -> ms_unpack(cx, 2, 10)) === nothing
+        @test all(isapprox(u, w; rtol = 1e-12) for (u, w) in ((o2, om), (a2_, alp), (b2, bet), (g2, gam), (P2, Pp)))
+        @test sl_ruf(cx -> ms_pack(cx, 2, 1, 1, om, Pp, th2)) ==
+            "interner Fehler: sl_msgarch_pack: alpha hat 1 statt 2 Werte"
+        @test sl_ruf(cx -> ms_unpack(cx, 2, 9)) == "interner Fehler: sl_msgarch_unpack: theta hat 9 statt 10 Werte"
+        @test sl_ruf(cx -> ms_unpack(cx, 1001, 10)) ==
+            "interner Fehler: sl_msgarch_unpack: K = 1001 außerhalb [1, 1000]"
+        # stationäre Erwartungen: gleiche Zeilen in P, E[h_k] = (om_k + al_k V) / (1 - be_k),
+        # V = Mittel der E[h_k] = 3e-5
+        Pu = fill(0.5, 2, 2); piu = [0.5, 0.5]; H0 = zeros(2, 2); Vu = Ref{Float64}(0.0); oku = Ref{Cint}(-1)
+        uncvar(cx, npi) = ccall((:sl_msgarch_uncvar, SimLev.SLib.LIBSLC), Cint,
+            (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+             Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Float64}, Ref{Cint}),
+            cx, 2, 4, Pu, npi, piu, 2, om, 2, alp, 2, bet, 2, zeros(2), 4, H0, Vu, oku)
+        @test sl_ruf(cx -> uncvar(cx, 2)) === nothing && oku[] == 1 && isapprox(Vu[], 3e-5; rtol = 1e-12)
+        @test isapprox(vec(H0), [2.5e-5, 2.5e-5, 3.5e-5, 3.5e-5]; rtol = 1e-12)
+        @test sl_ruf(cx -> uncvar(cx, 1)) == "interner Fehler: sl_msgarch_uncvar: pi hat 1 statt 2 Werte"
+    end
 end

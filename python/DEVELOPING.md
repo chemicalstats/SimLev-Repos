@@ -127,7 +127,7 @@ strategies, *, …)`, `param_search(data, builder, space, *, …)`,
    sind exakt gerundet. `x^2` ist in R `x*x`, `x^y` sonst libm-`pow` (siehe
    `_r.rnum.r_pow`).
 4. Zufallszahlen ausschließlich über den Zustand von SimLev (`simlev._gzu_lib`) bzw. einen `Stream`
-   (`simlev._abh_lib`), siehe [Zufall](#zufall); die Reihenfolge der Ziehungen muss exakt der in R entsprechen.
+   (`simlev._gzu_lib`), siehe [Zufall](#zufall); die Reihenfolge der Ziehungen muss exakt der in R entsprechen.
 5. R-Grundfunktionen (`quantile`, `median`, `cor`, `optimize`, `hclust`, `approx`,
    `filter`, `p.adjust`, …) kommen aus `simlev._r.stats`, Formatierung (`format`, `formatC`,
    `round`, `signif`, `print` von Vektoren, Matrizen und data.frames) aus
@@ -158,20 +158,20 @@ Modul der R-Datei, aus der sie stammen, mit derselben Signatur:
 
 | Helfer | Modul |
 |---|---|
-| `_to_date`, `_add_months`, `series_align`, `_num_text_cols`, `_num_text_stop`, `_cpi_level` | `_kon_data_prep.py` |
+| `_to_date`, `_add_months`, `series_align`, `_num_text_cols`, `_num_text_stop`, `_cpi_level` | `_kon_data_prep.py, _gnu_data_prep.py` |
 | `_fill_na`, `_resolve_series` | `_kon_backcast.py, _idx_backcast.py` |
 | `_roll_mean`, `_roll_var`, `_roll_cov` | `_ind_signals.py` |
 | `_extract_returns`, `_pw_block`, `_fit_garch11`, `_wquantile` | `_boo_bootstrap.py, _ent_bootstrap.py, _gnu_bootstrap.py` |
 | `_par_lapply` (= `par_lapply`; `_boo_bootstrap._par_lapply` leitet weiter) | `_r/parallel.py` |
 | `_hmm_em`, `_hmm_init_rank`, `_hmm_init_cl`, `_hmm_viterbi` | `_reg_regimes.py` |
-| `_ms_garch_fit`, `_ms_garch_check` | `_boo_ms_garch.py` |
+| `_ms_garch_fit`, `_ms_garch_check` | `_boo_ms_garch.py, _gmo_ms_garch.py` |
 | `result_index`, `_wd_ppy`, `_anniv_ends` | `_ent_withdrawal.py, _aus_withdrawal.py` |
 | `_dep_sort_dates`, `_dep_check_prices`, `_dep_returns`, `_kendall` | `_abh_dependence.py, _gnu_dependence.py, _sze_dependence.py` |
 | `_as_weights`, `_period_last`, `_hold_rows` | `_tak_tactical.py, _por_tactical.py` |
 | `_of_returns`, `_as_spec`, `_ps_neighbours`, `param_plateau` | `_ueb_overfitting.py`, `_ueb_param_search.py` |
 | `_da_series`, `_da_deflate` | `_aus_deep_analysis.py` |
 | `simulation`, `_xirr_rate`, `calculate_dates_flags` | `_sim_simulation.py` (`simulation`; die übrigen stehen in `_sim_base.py` und sind über `_sim_simulation` erreichbar) |
-| `_strategy_columns`, `_strategy_wrappers`, `_wrapper_assets_text` (R `wra_wrapper.R`) | `_sim_config.py, _wra_config.py` (Schicht 1, weil `strategy_validate` sie braucht; `_wra_wrapper.py` holt sie von dort) |
+| `_strategy_columns`, `_strategy_wrappers`, `_wrapper_assets_text` (R `wra_wrapper.R`) | `_sim_config.py` (Schicht 1, weil `strategy_validate` sie braucht; `_wra_wrapper.py` holt sie von dort) |
 | `_wrapper_nav_calc` (R `.wrapper_nav_calc`), `_nav_raw` (Tage und Anteilswerte ohne Kopie der `attrs`) | `_sim_wrapper.py` |
 
 `.par_lapply(X, FUN, cores)` wird zu
@@ -233,7 +233,7 @@ Ausgaben, Warnungen und Fehler wie bei `cores = 1` erscheinen. Testschalter (nic
 4. Ausgaben nur über `sys.stdout`/`sys.stderr` (zur Laufzeit nachschlagen,
    nicht beim Import binden), Meldungen über die `_message`-Helfer; direkte
    Schreibzugriffe auf die Dateideskriptoren 1/2 fängt `par_lapply` nicht ein.
-5. Zufall in einer Einheit nur über den mitgegebenen `Stream` (`simlev._abh_lib`), nie über den
+5. Zufall in einer Einheit nur über den mitgegebenen `Stream` (`simlev._gzu_lib`), nie über den
    globalen Zustand (siehe [Zufall](#zufall)).
 6. Eine neue Funktion mit `cores` braucht Referenzfälle mit `cores = 1` und
    `cores = 2` (wie `sg_cores1_rng`/`sg_cores2_rng` in `tests/gleichlauf/faelle/forschung.jsonl.gz`).
@@ -384,8 +384,8 @@ weil `_sim_simulation.py` alle Phasenmodule einbindet und diese ihrerseits
   Gebührenbuchungen je Asset). In R gibt es kein Gegenstück, die
   Golden-Vergleiche lassen es aus.
 - `match.arg` mit typografischen Anführungszeichen:
-  `_por_util._match_arg(value, choices, argname)`; `pmatch` liegt in
-  `_por_util._pmatch`.
+  `_ipr_pruefen._match_arg(value, choices, argname)`; `pmatch` liegt in
+  `_ipr_pruefen._pmatch`.
 - `summary(res)` druckt nicht, sondern gibt `SimLevSummary` zurück.
   `print(res)` bzw. `res.print()` druckt.
 
@@ -413,8 +413,8 @@ aus `fmt.py`; nur `r_sprintf` ist eine eigene, skalare Fassung):
   Funktion unterstützt `%*.*f`; NA, Inf und -Inf werden wie in R als `%s`
   mit `"NA"`, `"Inf"` bzw. `"-Inf"` ausgegeben.
 
-`_sim_dates.py` enthält Tageszahlen ab 1970; R-`strptime` für `"%Y-%m-%d"` (Semantik von get_number)
-rechnet der Kern `core/slc_gka_rbase_date.cpp` (`_kon_data_prep._strptime_ymd`).
+`_kon_util.py` (`from_days`, `fmt_date`) und `_sim_dates.py` (`year_of`) rechnen mit Tageszahlen ab 1970; R-`strptime` für `"%Y-%m-%d"` (Semantik von get_number)
+rechnet der Kern `core/slc_gka_rbase_date.cpp` (`_gnu_data_prep._strptime_ymd`).
 
 ### Öffentliche Engine-Helfer für andere Module
 
@@ -565,7 +565,7 @@ Alle Umgebungsschalter liest (und setzt) `simlev/_r/env.py`; Paket,
 Tests und Werkzeuge holen sie von dort. Ausnahme: `SIMLEV_THREADS` (Threads der elementweisen Kerne,
 seit 1.6.0; seit 1.6.4 höchstens und ohne Angabe Zahl der Prozessoren, mindestens 1, mehr mit Hinweis begrenzt; in jedem
 Kindprozess von `par_lapply` höchstens Prozessoren // Kinder)
-liest `simlev/_abh_lib.py` (`nthreads`) direkt.
+liest `simlev/_gpa_lib.py` (`nthreads`) direkt.
 Wann gelesen wird, bestimmt die aufrufende Stelle: `tests/lib/reftree.py` und
 `tests/werkzeuge/gleichlauf/vergleich.py` beim Laden, `_collate` beim ersten Vergleich.
 

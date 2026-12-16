@@ -13,41 +13,6 @@
 # `Vector{Union{Missing,Date}}`). Intern wird mit Tagen seit 1970-01-01 als
 # Float64 gerechnet (`_days`, NA = `SimLev.NA`); `_as_dates` wandelt zurück.
 
-"Tage seit 1970-01-01 → (Jahr, Monat, Tag)."
-_days_to_civil(z::Integer) = SimLev._rb_civil(z)
-
-function _duplicated(v; from_last::Bool = false)
-    out = falses(length(v))
-    seen = Set{Any}()
-    idx = from_last ? (length(v):-1:1) : (1:length(v))
-    for i in idx
-        key = v[i] isa AbstractFloat && isnan(v[i]) ? :NA : v[i]
-        if key in seen
-            out[i] = true
-        else
-            push!(seen, key)
-        end
-    end
-    out
-end
-
-# seit 1.6.4 für Gleitkommafelder mit Set{Float64} (bis 1.6.3 Set{Any}, jeder Wert geboxt): dieselbe
-# Gleichheit (isequal: alle NaN ein Schlüssel wie :NA, -0.0 und 0.0 verschieden wie bisher)
-function _duplicated(v::AbstractVector{Float64}; from_last::Bool = false)
-    out = falses(length(v))
-    seen = Set{Float64}()
-    idx = from_last ? (length(v):-1:1) : (1:length(v))
-    for i in idx
-        key = v[i]
-        if key in seen
-            out[i] = true
-        else
-            push!(seen, key)
-        end
-    end
-    out
-end
-
 # ═══════════════════════════════════════════════════════════════════════════
 # Portfolios
 # ═══════════════════════════════════════════════════════════════════════════

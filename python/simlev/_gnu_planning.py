@@ -19,8 +19,8 @@ from ._r.fmt import NA_REAL
 from ._gnu_deep_analysis import _to_date_days
 from . import _ext as _cx
 from ._gnu_util import _num_col
-from ._tak_util import _dates as _u_dates
-from ._kon_util import _message
+from ._gnu_util import _dates as _u_dates
+from ._gnu_util import _message
 from ._ipr_pruefen import chk_stop, chk_msg
 
 
@@ -36,7 +36,7 @@ def _period_gross(df, columns, frequency, fn=None, land=None):
     (seit 1.6.4): Spalte ``date`` aufsteigend und ohne NA, sonst Meldung."""
     columns = [columns] if isinstance(columns, str) else list(columns)
     if fn is not None:   # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert
-        from ._tak_data_prep import _sl_sort_date
+        from ._gnu_data_prep import _sl_sort_date
         df = _sl_sort_date(df, fn)
     d = _to_date_days(df["date"], "data$date")
     if fn is not None:

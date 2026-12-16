@@ -4,7 +4,7 @@ Diese Datei enthält: _ASSET_CLASSES, _ACTION_TYPES, _VALID_REGIMES, _FIELDS, _S
   _is_date_like(), _start_days(), _to_date(), _AC_MSG_WRAPPER_SIGNAL, _is_wrapper(), _fmt15(),
   _strategy_columns(), _strategy_wrappers(), AssetConfig(), _pruef_spread(), _pruef_ohne_wirkung(),
   asset_config(), _asset_list_fields(), _call_asset_config(), Strategy(), create_strategy(), strategy_validate(),
-  strategy_add_asset(), strategy_update_asset(), strategy_remove_asset().
+  strategy_add_asset(), strategy_update_asset(), strategy_remove_asset(), _wrapper_assets_text().
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import numpy as np
 from ._r.rlist import RList, _PrintFormat
 from ._r.rformat import r_deparse, r_format1, r_sprintf
 from ._r.rnum import r_sum
-from ._por_util import _match_arg  # seit 1.5.2 in _util (auch für _sim_base.py)
+from ._ipr_pruefen import _match_arg  # seit 1.5.2 in _util (auch für _sim_base.py)
 from ._ipr_pruefen import _to_float, chk_bool1, chk_df, chk_dots, chk_msg, chk_name1, chk_scalar, chk_stop
 
 __all__ = [
@@ -59,7 +59,7 @@ def _start_days(x: Any, what: str) -> float | None:
     """Tag eines Bezugsdatums (``start``) als Tageszahl oder ``None``; seit 1.6.5
     nach der Regel von ``.to_date()`` (vierstellige Jahreszahl vorn, danach nur eine Uhrzeit; Zeitstempel ergeben den
     Kalendertag ihrer eigenen Zeitzone; ``NaT`` ist kein Datum)."""
-    from ._kon_data_prep import _days, _to_date as _dp_to_date
+    from ._gnu_data_prep import _days, _to_date as _dp_to_date
     if isinstance(x, (list, tuple, np.ndarray)) and not isinstance(x, str):
         if len(x) != 1:
             return None
@@ -762,5 +762,9 @@ def strategy_remove_asset(strategy: Strategy, name: str) -> Strategy:
     return out
 
 
+def _wrapper_assets_text(strategy: Mapping[str, Any]) -> str:
+    """``.wrapper_assets_text``: ``"A 60 %, B 40 %"``."""
+    return ", ".join("%s %s %%" % (nm, _fmt15(100 * a["share"])) for nm, a in strategy.items())
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._wra_config import _wrapper_assets_text  # noqa: E402

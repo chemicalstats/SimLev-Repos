@@ -17,11 +17,8 @@
 # Allgemeine Hilfen (R-Semantik)
 # ═══════════════════════════════════════════════════════════════════════════
 
-"R-`message()`: Text mit Zeilenumbruch auf `stderr`."
-message(text) = (io = SimLev.RParallel.r_stderr(); println(io, text); flush(io); nothing)
-
-using ..SimLev: _isna   # r/rnum.jl (seit 1.6.3; ein Datum ist nie NA)
-using ..SimLev: _isnum   # idx_util.jl (seit 1.6.4 eine Fassung)
+using ..SimLev: _isna   # gnu_util.jl (seit 1.6.3; ein Datum ist nie NA)
+using ..SimLev: _isnum   # gnu_util.jl (seit 1.6.4 eine Fassung)
 
 "R-`format(x)` für eine einzelne Zahl."
 function _fmt_num(x)
@@ -39,35 +36,6 @@ end
 "C-`%g` wie R-`sprintf(\"%g\", x)`."
 _sprintf_g(x) = _sprintf("%g", Float64(x))
 
-_date_of(z::Real) = Date(Dates.UTD(_UTD0 + Int64(floor(z))))
-
-"Datumswerte → Float64-Tage seit 1970-01-01 (NA = `SimLev.NA`)."
-_days(x::Nothing) = Float64[]
-_days(x::Date) = [_day_of(x)]
-_days(x::DateTime) = [_day_of(x)]
-_days(x::Missing) = [NA]
-_days(x::Real) = [Float64(x)]
-_days(x::RVector) = _days(x.values)
-function _days(x::AbstractVector)
-    all(v -> v === missing || v === nothing || v isa Union{Date,DateTime,Real}, x) || return _days(_to_date(x))
-    out = Vector{Float64}(undef, length(x))
-    for (i, v) in enumerate(x)
-        out[i] = v === missing || v === nothing ? NA : v isa Union{Date,DateTime} ? _day_of(v) :
-                 Float64(v)
-    end
-    out
-end
-_days(x) = _days(_to_date(x))
-
-"Float64-Tage → Datumsvektor (NA/NaN → `missing`; Bruchteile abgerundet)."
-function _as_dates(d)
-    dv = d isa AbstractVector ? d : [d]
-    if any(v -> v === missing || (v isa AbstractFloat && isnan(v)), dv)
-        return Union{Missing,Date}[v === missing || isnan(v) ? missing : _date_of(v) for v in dv]
-    end
-    return Date[_date_of(v) for v in dv]
-end
-
 "`format(<Date>)` für einen Tag (NA → \"NA\")."
 function _date_str(day)
     day === missing && return "NA"
@@ -77,13 +45,6 @@ function _date_str(day)
     y < 0 && return string("-", lpad(-y, 4, '0'), "-", lpad(m, 2, '0'), "-", lpad(d, 2, '0'))
     y < 1000 && return string(y, "-", lpad(m, 2, '0'), "-", lpad(d, 2, '0'))
     return string(lpad(y, 4, '0'), "-", lpad(m, 2, '0'), "-", lpad(d, 2, '0'))
-end
-
-"`as.Date(s, format = \"%Y-%m-%d\")` (bzw. `/`) für einen Text; NA = `SimLev.NA` (core/slc_gka_rbase_date.cpp)."
-function _strptime_ymd(s, sep::Char = '-')
-    (s === nothing || s === missing) && return NA
-    z = SimLev._rb_strptime_ymd(s, sep)
-    return z === nothing ? NA : Float64(z)
 end
 
 "`as.Date(<character>)` mit `tryFormats` (Format nach dem ersten Wert); `nothing`, wenn keines passt."
@@ -97,68 +58,6 @@ function _as_date_chr(strs)
         end
     end
     return nothing
-end
-
-# seit 1.6.5: vierstellige Jahreszahl vorn, nach dem Tag nur das Ende oder eine Uhrzeit
-const _RX4 = r"^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([ T][0-9]{1,2}:[0-9]{2}.*)?$"s
-_trimws(s) = s === nothing ? nothing : String(strip(s, [' ', '\t', '\r', '\n']))
-
-# seit 1.6.4 ohne Eingabewert
-function _todate_numeric_error(what, x1)
-    error(chk_msg("a.m_to_date", what))
-end
-
-"""
-    _to_date(x, what = "date"; strict = true)
-
-Datumsangaben in Date umwandeln (R: `.to_date`): `Date`/`DateTime`
-(Kalendertag), Text nur "JJJJ-MM-TT" und "JJJJ/MM/TT" mit vierstelliger
-Jahreszahl; numerische Werte und (seit 1.6.4) Faktoren werden abgelehnt. Mit `strict = true` Fehler für
-nicht lesbare Werte, sonst NA. Seit 1.7.0 Fehler für Tage vor dem 01.01.0001 (auch mit `strict = false`; Meldung wie
-bei Einzeldaten, `chk_tage_ab1`). Liefert immer einen Vektor (`Vector{Date}`,
-mit NA `Vector{Union{Missing,Date}}`).
-"""
-_to_date(x, what = "date"; strict::Bool = true) = chk_tage_ab1(_to_date_tage(x, what; strict = strict), what)
-
-"`_to_date` ohne die Grenze 01.01.0001."
-function _to_date_tage(x, what; strict::Bool)
-    x === nothing && return Date[]
-    x isa SimLev.RFmt.RFactor && chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (bis 1.6.3 als Text)
-    x isa RVector && (x = x.values)
-    x isa Union{Date,DateTime,AbstractString,Real,Missing} && (x = [x])
-    x isa Tuple && (x = collect(x))
-    x isa AbstractVector || chk_stop("a.m_to_date_2", what, typeof(x))
-    T = nonmissingtype(eltype(x))
-    if T <: Date
-        return any(ismissing, x) ? Union{Missing,Date}[v for v in x] : Date[v for v in x]
-    elseif T <: DateTime || T <: Union{Date,DateTime}
-        return any(ismissing, x) ? Union{Missing,Date}[v === missing ? missing : Date(v) for v in x] :
-               Date[Date(v) for v in x]
-    end
-    vals = [v for v in x if !_isna(v)]
-    if !isempty(vals) && all(v -> v isa Union{Date,DateTime}, vals)
-        return _as_dates([v === missing || v === nothing ? NA : _day_of(v) for v in x])
-    end
-    if (T <: Real && !(T <: Bool) && T !== Union{}) || (!isempty(vals) && all(_isnum, vals))
-        # seit 1.6.5: nur NA ergibt NA wie in R und Python
-        (!isempty(x) && isempty(vals)) && return _as_dates(fill(NA, length(x)))
-        _todate_numeric_error(what, isempty(x) ? missing : (x[1] === nothing ? missing : x[1]))
-    end
-    s = Union{Nothing,String}[_isna(v) || v isa Bool ? (v isa Bool ? (v ? "TRUE" : "FALSE") : nothing) : string(v) for v in x]
-    s = [v === nothing ? nothing : _trimws(v) for v in s]
-    s = [v !== nothing && v == "" ? nothing : v for v in s]
-    d = Float64[_strptime_ymd(v, '-') for v in s]
-    for i in eachindex(s)
-        if s[i] !== nothing && isnan(d[i])
-            d[i] = _strptime_ymd(s[i], '/')
-        end
-    end
-    bad = [i for i in eachindex(s) if s[i] !== nothing && (isnan(d[i]) || !occursin(_RX4, s[i]))]
-    if !isempty(bad) && strict
-        chk_stop("e.datum_format", what, length(bad), bad[1])   # seit 1.6.5 sprachneutral
-    end
-    d[bad] .= NA
-    return _as_dates(d)
 end
 
 # --- Eingabeprüfung Forschung, Taktik, Datenaufbereitung, Dashboard (seit 1.6.4; Hilfen in ipr_pruefen.jl) ---
@@ -1262,4 +1161,39 @@ end
 
 function __init__()
     register_print!("SimLevDataCheck", _print_datacheck)
+end
+
+"Tage seit 1970-01-01 → (Jahr, Monat, Tag)."
+_days_to_civil(z::Integer) = SimLev._rb_civil(z)
+
+function _duplicated(v; from_last::Bool = false)
+    out = falses(length(v))
+    seen = Set{Any}()
+    idx = from_last ? (length(v):-1:1) : (1:length(v))
+    for i in idx
+        key = v[i] isa AbstractFloat && isnan(v[i]) ? :NA : v[i]
+        if key in seen
+            out[i] = true
+        else
+            push!(seen, key)
+        end
+    end
+    out
+end
+
+# seit 1.6.4 für Gleitkommafelder mit Set{Float64} (bis 1.6.3 Set{Any}, jeder Wert geboxt): dieselbe
+# Gleichheit (isequal: alle NaN ein Schlüssel wie :NA, -0.0 und 0.0 verschieden wie bisher)
+function _duplicated(v::AbstractVector{Float64}; from_last::Bool = false)
+    out = falses(length(v))
+    seen = Set{Float64}()
+    idx = from_last ? (length(v):-1:1) : (1:length(v))
+    for i in idx
+        key = v[i]
+        if key in seen
+            out[i] = true
+        else
+            push!(seen, key)
+        end
+    end
+    out
 end

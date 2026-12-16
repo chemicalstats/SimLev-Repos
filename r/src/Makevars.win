@@ -16,7 +16,7 @@ b_gnu.o: b_gnu.cpp huelle_r.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase
   slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gnu.cpp -o b_gnu.o
 b_gfe.o: b_gfe.cpp huelle_r.h simlev_capi.h slc.h slc_gkx_internal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h \
-  slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
+  slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_iho_core.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gfe.cpp -o b_gfe.o
 b_gsp.o: b_gsp.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_gpa_prep.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gsp.cpp -o b_gsp.o
@@ -24,14 +24,8 @@ b_gla.o: b_gla.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gla.cpp -o b_gla.o
 b_gop.o: b_gop.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gop.cpp -o b_gop.o
-b_gka.o: b_gka.cpp huelle_r.h indicator_ids.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h \
-  slc_gka_prep.h slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h \
-  slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h slc_ind_sig.h slc_kon_kal.h slc_models.h slc_por_pf.h \
-  slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h slk_gfe_research.h \
-  slk_gka_handel.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h \
-  slk_ind_core.h slk_ind_ehlers.h slk_ind_grund.h slk_ind_mom.h slk_ind_persist.h slk_ind_rec.h slk_ind_research.h \
-  slk_ind_roll.h slk_ind_signal.h slk_ind_stat.h slk_ind_state.h slk_ind_trend.h slk_ind_vol.h slk_kon_research.h \
-  slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+b_gka.o: b_gka.cpp huelle_r.h simlev_capi.h slc.h slc_gka_kal.h slc_gka_prep.h slc_gla_linalg.h slc_gop_opt.h \
+  slc_models.h slk_gka_handel.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gka.cpp -o b_gka.o
 b_gre.o: b_gre.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_gre_ret.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_gre.cpp -o b_gre.o
@@ -44,13 +38,10 @@ b_idx.o: b_idx.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_idx_idx.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_idx.cpp -o b_idx.o
 b_ind.o: b_ind.cpp huelle_r.h indicator_ids.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h \
   slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h \
-  slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h slc_ind_ana.h slc_ind_prep.h slc_ind_sig.h slc_kon_kal.h slc_models.h \
-  slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h \
-  slk_gfe_research.h slk_gka_handel.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h \
-  slk_iba_verteiler.h slk_iho_core.h slk_ind_core.h slk_ind_ehlers.h slk_ind_grund.h slk_ind_mom.h slk_ind_persist.h \
-  slk_ind_rec.h slk_ind_research.h slk_ind_roll.h slk_ind_signal.h slk_ind_stat.h slk_ind_state.h slk_ind_trend.h \
-  slk_ind_vol.h slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h \
-  slk_sze_research.h slk_ueb_research.h
+  slc_gop_opt.h slc_gop_rbase.h slc_gre_ret.h slc_ind_ana.h slc_ind_prep.h slc_ind_sig.h slc_models.h \
+  slk_gfe_research.h slk_gka_handel.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_iho_core.h slk_ind_core.h \
+  slk_ind_ehlers.h slk_ind_grund.h slk_ind_mom.h slk_ind_persist.h slk_ind_rec.h slk_ind_roll.h slk_ind_signal.h \
+  slk_ind_stat.h slk_ind_state.h slk_ind_trend.h slk_ind_vol.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_ind.cpp -o b_ind.o
 b_sim.o: b_sim.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
   slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
@@ -69,9 +60,9 @@ b_abh.o: b_abh.cpp huelle_r.h simlev_capi.h slc.h slc_abh_cop.h slc_abh_dep.h sl
   slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h \
   slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h slc_kon_kal.h slc_models.h \
   slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h \
-  slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h \
-  slk_ind_research.h slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h \
-  slk_sze_research.h slk_ueb_research.h
+  slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iho_core.h slk_ind_research.h \
+  slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h \
+  slk_ueb_research.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_abh.cpp -o b_abh.o
 slc_kon_backcast.o: slc_kon_backcast.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
   slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
@@ -224,15 +215,15 @@ b_reg.o: b_reg.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_ka
   slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
   slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h \
   slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h \
-  slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h \
-  slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+  slk_gnu_research.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h slk_por_research.h \
+  slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_reg.cpp -o b_reg.o
 b_por.o: b_por.cpp huelle_r.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
   slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
   slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slc_por_scen.h slk_abh_research.h slk_aus_research.h \
   slk_boo_research.h slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h \
-  slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h \
-  slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+  slk_gnu_la.h slk_gnu_research.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h \
+  slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_por.cpp -o b_por.o
 b_tak.o: b_tak.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h slc_tak_tac.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_tak.cpp -o b_tak.o
@@ -244,8 +235,8 @@ b_pla.o: b_pla.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_ka
   slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
   slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slk_abh_research.h slk_aus_research.h slk_boo_research.h \
   slk_dsh_research.h slk_ent_research.h slk_gfe_research.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h \
-  slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h \
-  slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
+  slk_gnu_research.h slk_iho_core.h slk_ind_research.h slk_kon_research.h slk_pla_research.h slk_por_research.h \
+  slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_pla.cpp -o b_pla.o
 slc_gnu_rbase.o: slc_gnu_rbase.cpp slc.h slc_gel_elem.h slc_gkx_internal.h slc_gla_linalg.h slc_gnu_rbase.h \
   slc_gop_opt.h slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h
@@ -309,9 +300,8 @@ b_ueb.o: b_ueb.cpp huelle_r.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h
   slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \
   slc_gop_rbase.h slc_kon_kal.h slc_models.h slc_por_pf.h slc_ueb_ana.h slc_ueb_bst.h slc_ueb_ps.h \
   slk_abh_research.h slk_aus_research.h slk_boo_research.h slk_dsh_research.h slk_ent_research.h slk_gfe_research.h \
-  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iba_verteiler.h slk_iho_core.h slk_ind_research.h \
-  slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h \
-  slk_ueb_research.h
+  slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_gnu_research.h slk_iho_core.h slk_ind_research.h slk_kon_research.h \
+  slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h slk_sze_research.h slk_ueb_research.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_ueb.cpp -o b_ueb.o
 b_iba.o: b_iba.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_kal.h slc_gka_rbase.h \
   slc_gkx_internal.h slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h \

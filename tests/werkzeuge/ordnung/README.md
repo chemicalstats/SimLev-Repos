@@ -10,7 +10,7 @@ Argument), deterministisch. Messungen und Julia nur unter den Sperren `bench.loc
 | `zaehllauf.py` | Voller Zähllauf mit einem Befehl in einer Kopie (Quelle `git archive HEAD` oder ein vorhandener Baum): Zählbau, Gesamtlauf je Sprache mit `SIMLEV_TEST_PARALLEL=2` unter den Hüllenzählern, je Fall-Datei ein eigener Lauf, Auswertung nach `lauf.tsv`, `nie_aufgerufen.tsv`, `faelle.tsv`; Stufen mit Marken (Wiederaufsetzen nach Abbruch); `--check` gegen `register/` |
 | `pruefplan.py` | Prüfplan `register/pruefplan.csv` je Einheit und Sprache (Klasse, Zeuge, Kernfunktion, prüfende Tests, Fälle) aus Einheitenregister, Aufrufkarte, `lauf.tsv` und `faelle.tsv`; `--check` gegen den abgelegten Plan |
 | `register.py` | Einheitenregister `einheiten.tsv` (Rümpfe, Konstanten, Dateireste; C/C++ über den clang-AST mit qualifizierten Namen) und Aufrufkanten des Kerns |
-| `karte_pruefen.py` | Aufrufkarte aller Sprachen; Prüfungen: eine Ordnung je Datei, Schichtregel, eingefroren ruft nicht eingefroren |
+| `karte_pruefen.py` | Aufrufkarte aller Sprachen; Prüfungen: eine Ordnung je Datei (ein Paar Bereich/Schicht), Schichtregel H → B → K (Ziel im Wirtsrahmen IHO erlaubt), eingefroren ruft nicht eingefroren; mit `--stufen` die Stufenrichtung (nur lesend, Ausnahmen in `stufenrichtung_erlaubt.tsv`) |
 | `fingerabdruck.py` | SHA-256 je Einheit ohne Kommentare (Python über `ast`); Vergleich zweier Stände |
 | `einfrieren.py` | Frostregister je Bereich und Einheit; Prüfen, Ergänzen ohne Auftauen, Auftauen |
 | `paketblatt.py` | Dateien, die ein Paket ändern darf (mit Kopien, roxygen-Ergebnissen, Register); Abbruch bei eingefrorenen Dateien |
@@ -66,6 +66,28 @@ ordnet um; er ändert nie den Inhalt einer Rechnung.
 
 Die Prüfungen (dateiliste bis testdiff) und welche je Schrittart Pflicht ist, stehen im Kopf und in der Tabelle von
 `umbau_pruefen.py`.
+
+## Stufenrichtung
+
+    python3 -I -B tests/werkzeuge/ordnung/karte_pruefen.py --repo . --register <ordner> --stufen --aus <kanten.tsv> \
+        [--verstoesse <tsv>] [--paare <tsv>] [--erlaubt <tsv>] [--check]
+
+Ein Bereich benutzt nur Bereiche derselben oder einer inneren Stufe. Die Stufen stehen allein in `zuordnen.py`
+(`STUFE`, `FOLGE`, `INFRA`; Wirtsrahmen IHO, GKX −1, Grundlagen 0, GMO und GRX 0,5, Daten KON, IDX, IND 1, SIM 2,
+AUS 3, Fachbereiche 4, Infrastruktur 5); `STRUKTUR.md` (Abschnitt „Ordnung“) erzeugt `tests/schnittstelle/make_struktur.py`
+daraus. `<ordner>` enthält `einheiten.tsv` mit der Spalte `bereich` und `kanten_kern.tsv` aus demselben Stand
+(`register.py erzeugen`); das Werkzeug schreibt dort nichts. Kanten: die Aufrufkarte (Kern, Bindungen, Hüllen,
+Bezüge), `#include` (C/C++), `kontext` und `einbettung` (ein Kopf übersetzt nur hinter einer einbindenden Datei, die
+ihm Namen mitbringt; der Wirtsrahmen IHO/GKX zählt nicht als Einbettung), Python-Importe, Julia `include`, `using`,
+`import` (nicht `import ..SimLev` ohne Namensliste) und `verteiler` (Hülle ruft `research_vec` mit fester op: Kante
+zum Rumpf des Zweigs). `--aus` listet jede
+Kante zwischen verschiedenen Bereichen mit Datei, Name, Bereich, Stufe und Schicht beider Enden, Art, Sprache,
+Befund (`stufe`, `bereich_unbekannt`, `erlaubt`, `ohne_bereich`, `mehrdeutig` bei mehreren gleichnamigen Kandidaten,
+leer) und der Zahl der Kanten des Bereichspaars;
+`--verstoesse` nur die Befunde `stufe` und `bereich_unbekannt`, `--paare` die Zählung je Bereichspaar.
+`stufenrichtung_erlaubt.tsv` (von Hand; Spalten `quelle_bereich`, `ziel_bereich`, `muster`, `grund`; fnmatch, `muster`
+gegen `<datei>:<name> -> <datei>:<name>`) enthält nur die von der Regel ausgenommene Infrastruktur IPR, IRN, IAU und ILS,
+keine Ausnahmen für einzelne Verstöße. `--check`: Ende 1 bei Befunden.
 
 ## Bindungen gegen die C-Deklarationen
 

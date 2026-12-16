@@ -4,9 +4,7 @@
                               Portfolios aus Gewichten bzw. Vorlagen
 
 Diese Datei enthält:
-  _days_to_civil()  Tage seit 1970-01-01 -> (Jahr, Monat, Tag) als int64-Arrays.
   _dup_names()
-  _duplicated()
   _named()  Benannter Vektor -> (Namen, Werte als Liste); unbenannt -> (None, Werte).
   _sfw_wrappers()
 Hüllen im Modul simlev._ext: src/_ext_gka.cpp (slc_r_civil); Rechnung in slc_gka_rbase.cpp (src/core/, Kopien von
@@ -20,21 +18,10 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from . import _ext
 from ._ipr_pruefen import quiet_fp
 from ._r.rnum import r_sum
 
 __all__ = ["strategy_from_weights"]
-
-
-def _days_to_civil(z):
-    """Tage seit 1970-01-01 -> (Jahr, Monat, Tag) als int64-Arrays."""
-    zz = np.ascontiguousarray(np.asarray(z, dtype=np.int64).ravel())
-    y = np.empty(zz.size, dtype=np.int64)
-    m = np.empty(zz.size, dtype=np.int64)
-    d = np.empty(zz.size, dtype=np.int64)
-    _ext.slc_r_civil(zz, y, m, d)
-    return y, m, d
 
 
 def _dup_names(v):
@@ -45,27 +32,6 @@ def _dup_names(v):
         if dflag and k not in u:
             u.append(k)
     return u
-
-
-def _duplicated(v, from_last=False) -> np.ndarray:
-    """R ``duplicated(v, fromLast)``; NaN/NA als ein Schlüssel, 0 und -0 gleich. Gleitkommafelder seit 1.5.2 ohne
-    Schleife (``np.unique``: erstes Vorkommen je Wert)."""
-    if isinstance(v, np.ndarray) and v.ndim == 1 and v.dtype.kind == "f":
-        w = v[::-1] if from_last else v
-        out = np.ones(len(w), dtype=bool)
-        out[np.unique(w, return_index=True, equal_nan=True)[1]] = False
-        return out[::-1].copy() if from_last else out
-    seen = set()
-    out = np.zeros(len(v), dtype=bool)
-    for i in (range(len(v) - 1, -1, -1) if from_last else range(len(v))):
-        key = v[i]
-        if isinstance(key, float) and math.isnan(key):
-            key = "NA"
-        if key in seen:
-            out[i] = True
-        else:
-            seen.add(key)
-    return out
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -261,4 +227,5 @@ quiet_fp(globals(), ["strategy_from_weights"])
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._gnu_data_prep import _NAN  # noqa: E402
-from ._kon_data_prep import _isna_scalar, _chk  # noqa: E402
+from ._gnu_data_prep import _isna_scalar, _chk  # noqa: E402
+from ._kon_data_prep import _duplicated  # noqa: E402

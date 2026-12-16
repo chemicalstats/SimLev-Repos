@@ -1921,7 +1921,7 @@ def build_py(root, ext_methods):
             a = sub.args
             return {y.arg for y in a.posonlyargs + a.args + a.kwonlyargs}
         return set()
-    rv_key = defs.get("simlev._dsh_signals_core", {}).get("research_vec")
+    rv_key = defs.get("simlev._gnu_signals_core", {}).get("research_vec")
     relays = {rv_key} if rv_key else set()
     changed = True
     while changed:

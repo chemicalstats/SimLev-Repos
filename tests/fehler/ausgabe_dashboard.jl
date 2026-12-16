@@ -1,7 +1,8 @@
 # Dashboard und Druckausgaben in Julia (Gegenstück zu tests/methodik/test-ausgabe-dashboard.R; Sollwerte und
 # Herleitungen dort): Fenster der rollierenden Renditen, Linien je Vorzeichen, Endwert fehlend bzw. unendlich, Linien mit
 # Lücken über mehr als 1600 Punkte, Ausschnitt der Zielplanung, Linie nach Richtung, Schwelle der Gewichtssumme, Druck
-# von Strategie, Wrapper, Steuerteil und Tarif, Zahltexte unter deutscher Spracheinstellung, Hinweisschalter je Task.
+# von Strategie, Wrapper, Steuerteil und Tarif, Zahltexte unter deutscher Spracheinstellung, Hinweisschalter je Task,
+# Überlauf der Achsenteilung (Fehler des Kerns, wie Python).
 @testset "fehler: Dashboard und Druckausgaben" begin
     still(f) = with_logger(Test.TestLogger()) do
         redirect_stderr(devnull) do
@@ -113,5 +114,17 @@
             ccall(:setlocale, Cstring, (Cint, Cstring), 1, alt)
             alt_lp === nothing ? delete!(ENV, "LOCPATH") : (ENV["LOCPATH"] = alt_lp)
         end
+    end
+
+    # Achsenteilung r_pretty (Kern): gültige Teilung unverändert; ist die Spannweite nicht darstellbar, bricht der Kern
+    # mit dem Text m.r_pretty ab (derselbe Text wie in Python)
+    @test SimLev.r_pretty(0.0, 1.0) == [0.0, 0.2, 0.4, 0.6000000000000001, 0.8, 1.0]
+    for (lo, hi) in ((-1e308, 1e308), (-floatmax(Float64), floatmax(Float64)))
+        e = try
+            SimLev.r_pretty(lo, hi); nothing
+        catch err
+            err
+        end
+        @test e isa ErrorException && e.msg == SimLev.chk_msg("m.r_pretty", "r_pretty")
     end
 end

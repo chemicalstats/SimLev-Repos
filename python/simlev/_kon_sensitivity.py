@@ -19,7 +19,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ._aus_util import _ext
+from ._gnu_util import _ext
 from ._kon_backcast import _fill_locf
 from ._ipr_pruefen import (
     chk_cols, chk_col_nofactor, chk_col_type, chk_df, chk_msg, chk_name1, chk_num1, chk_scalar, chk_stop
@@ -60,7 +60,7 @@ def _lev_check(fn, data, index, rate, expense, spread):
     # seit 1.6.5: Datum ohne NA und aufsteigend, Index nach dem Auffüllen endlich und > 0, Zinsreihe ohne
     # Lücke (bis 1.6.4 still NaN, 0 bzw. negative Tagesabstände)
     if len(data):
-        dt = np.asarray(_ext("_kon_data_prep", "_to_date")(data["date"], "data$date")).astype("datetime64[D]")
+        dt = np.asarray(_ext("_gnu_data_prep", "_to_date")(data["date"], "data$date")).astype("datetime64[D]")
         if np.isnat(dt).any() or (dt.size > 1 and bool((dt[1:] < dt[:-1]).any())):
             chk_stop("e3.datum", fn)
         idx = _fill_locf(np.asarray(data[index], dtype=np.float64))
@@ -70,7 +70,7 @@ def _lev_check(fn, data, index, rate, expense, spread):
             chk_stop("b2b.index_positiv", fn, index, int(bad[0]) + 1)
         # seit 1.7.0 ohne Rückwärtsfüllen: vor dem ersten Datum bzw. Wert des Zinses kein Wert (Reihe dort NA, Hinweis);
         # danach keine Lücke (bis 1.6.6 galt davor der erste Wert)
-        from ._sim_dates import fmt_date
+        from ._kon_util import fmt_date
         rt = np.asarray(_ext("_idx_backcast", "_resolve_series")(_lev_scalar(rate), data, "rate", vorher=False), dtype=np.float64)
         rt = np.broadcast_to(rt, (len(data),))
         ok = np.flatnonzero(~np.isnan(rt))
@@ -81,14 +81,14 @@ def _lev_check(fn, data, index, rate, expense, spread):
             k = ok[0] + miss[0]
             chk_stop("a.mm_luecke", fn, "rate", fmt_date(int(_days(dt[k:k + 1])[0])))
         if ok[0] > 0:
-            from ._kon_util import _message
+            from ._gnu_util import _message
             _message(chk_msg("kal.stufe_vor", fn, "rate", fmt_date(int(_days(dt[ok[0]:ok[0] + 1])[0])),
                              fmt_date(int(_days(dt[0:1])[0]))))
     return index
 
 
 def _to_date(x, what):
-    return np.asarray(_ext("_kon_data_prep", "_to_date")(x, what)).astype("datetime64[D]")   # immer datetime64[D]
+    return np.asarray(_ext("_gnu_data_prep", "_to_date")(x, what)).astype("datetime64[D]")   # immer datetime64[D]
 
 
 def _days(d):

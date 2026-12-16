@@ -6,22 +6,41 @@ Aufruf aus der Repo-Wurzel (nach compare_api.py)::
     python3 tests/schnittstelle/make_struktur.py [--api tests/schnittstelle/api.json] [--out STRUKTUR.md]
 
 Nur Standardbibliothek. Die Datei wird vollständig neu geschrieben; Änderungen
-von Hand gehen verloren (Kopf und Schichten stehen hier im Skript).
+von Hand gehen verloren (Kopf und Schichten stehen hier im Skript; die Stufen je
+Bereich liest es aus tests/werkzeuge/ordnung/zuordnen.py, die Ausnahmen der
+Stufenrichtung aus tests/werkzeuge/ordnung/stufenrichtung_erlaubt.tsv).
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 
-# Schichten des Pakets
+# Schichten (wie register.py und karte_pruefen.py sie führen und prüfen)
 SCHICHTEN = [
-    ("0", "R-Grundfunktionen, Hüllen der C-Bibliothek", "(R selbst), `*_slc*.R`", "`simlev/_r/`, `_*_lib*.py`", "`src/r/`, `slib.jl`, `*_slib*.jl`"),
-    ("1", "Daten und Strategie", "`kon_data_prep.R`, `sim_strategy.R` …", "`_kon_data_prep.py`, `_sim_config.py`", "`data_prep.jl`, `sim_config.jl`"),
-    ("2", "Engine", "`sim_simulation.R`, `sim_*.R`, Kerne", "`_sim_simulation.py`, `_sim_*.py`, `_sim_result.py`", "`sim_simulation.jl`, `sim_*.jl`"),
-    ("3", "Analysen", "je eine `.R`", "je ein Modul", "je eine Datei"),
-    ("4", "Ausgabe", "`print`-Methoden, `dsh_plot_dashboard.R`", "`_iau_svg.py`, `_dsh_dashboard.py`", "`iau_svg.jl`, `dsh_dashboard.jl`"),
+    ("K", "Kern", "`core/` außer `cabi_*`: Bibliothek slc (`slc.h`, `slc_<ber>_*`), Kopfkerne `slk_<ber>_*.h`"),
+    ("B", "Bindung", "`core/cabi_<ber>.cpp` (C-ABI für Julia), `r/src/b_<ber>.cpp`, `python/src/_ext_<ber>.cpp`, "
+                     "`julia/src/b_<ber>.jl` und Julia-Funktionen mit `ccall`"),
+    ("H", "Hülle", "`r/R/*.R`, `python/simlev/**/*.py`, übrige `julia/src/**/*.jl`"),
 ]
+# Rolle je Stufe (Stufenwerte aus zuordnen.py)
+ROLLE = {-1: "Wirtsrahmen", 0: "Grundlagen", 0.5: "Grundlagen: Modelle, Regelinterpreter", 1: "Daten", 2: "Engine",
+         3: "Auswertung", 4: "Fachbereiche", 5: "Infrastruktur"}
+
+
+def stufen(root):
+    """Stufe -> Bereiche (in der Folge von zuordnen.FOLGE) und die Ausnahmen der Stufenrichtung."""
+    ordnung = os.path.join(root, "tests", "werkzeuge", "ordnung")
+    spec = importlib.util.spec_from_file_location("_zuordnen", os.path.join(ordnung, "zuordnen.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    je = {}
+    for b in m.FOLGE:
+        je.setdefault(m.stufe(b), []).append(b)
+    with open(os.path.join(ordnung, "stufenrichtung_erlaubt.tsv"), encoding="utf-8") as fh:
+        z = [x.split("\t") for x in fh.read().split("\n") if x and not x.startswith("#")]
+    return sorted(je.items()), [dict(zip(z[0], x)) for x in z[1:]]
 
 PREFIX = {"R": "r/R/", "Python": "python/simlev/", "Julia": "julia/src/"}
 
@@ -80,11 +99,31 @@ def main():
              "`tests/schnittstelle/known_differences.tsv`.")
     L.append("- Dateien relativ zu `r/R/`, `python/simlev/` bzw. `julia/src/`.\n")
 
-    L.append("## Schichten\n")
-    L.append("| Schicht | Inhalt | R | Python | Julia |")
-    L.append("|---|---|---|---|---|")
+    L.append("## Ordnung: Bereiche, Schichten, Stufen\n")
+    L.append("Jede Datei hat einen Bereich (dreistelliges Kürzel im Dateinamen, Bau-Tabelle `core/dateien.tsv`, je Einheit "
+             "`register/einheiten.tsv`) und eine Schicht. Geprüft mit `tests/werkzeuge/ordnung/karte_pruefen.py`: "
+             "je Datei ein Paar Bereich/Schicht, Schichtregel, Frost; mit `--stufen` die Stufenrichtung.\n")
+    L.append("| Schicht | Name | Dateien |")
+    L.append("|---|---|---|")
     for s in SCHICHTEN:
         L.append("| %s |" % " | ".join(s))
+    L.append("")
+    L.append("**Schichtregel:** Hülle → Bindung → Kern, nie zurück (der Kern ruft keine Bindung und keine Hülle, die "
+             "Bindung keine Hülle); ausgenommen sind Ziele im Wirtsrahmen IHO (Host-Makros und -Typen, die die Bindung "
+             "für die Kopfkerne festlegt).\n")
+    je, erlaubt = stufen(root)
+    L.append("| Stufe | Rolle | Bereiche |")
+    L.append("|---|---|---|")
+    for st, bs in je:
+        L.append("| %s | %s | %s |" % (("%g" % st).replace(".", ","), ROLLE.get(st, "–"), ", ".join(bs)))
+    L.append("")
+    L.append("**Stufenrichtung:** Ein Bereich benutzt nur Bereiche derselben oder einer inneren (kleineren) Stufe: Aufrufe "
+             "und Einbindungen im Kern, Einbindungen und Aufrufe der Bindungen, Importe, `include`/`using` und Aufrufe "
+             "über Modulgrenzen in den Hüllen. Bereiche derselben Stufe dürfen einander benutzen. Ausgenommen (Tabelle "
+             "`tests/werkzeuge/ordnung/stufenrichtung_erlaubt.tsv`):\n")
+    for r in erlaubt:
+        L.append("- %s → %s%s: %s" % ("jeder Bereich" if r["quelle_bereich"] == "*" else r["quelle_bereich"],
+                                       r["ziel_bereich"], "" if r["muster"] == "*" else " (`%s`)" % r["muster"], r["grund"]))
     L.append("")
 
     def table(rows, title):

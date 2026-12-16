@@ -1,5 +1,22 @@
 # SimLev.jl (Julia) – Änderungen je Version
 
+## SimLev 1.8.5
+
+### Geänderte Meldungen und Prüfungen
+
+- Ergebnisse und öffentliche Schnittstelle unverändert, soweit unten nichts anderes steht.
+- Achsenteilung: Ein Überlauf wird als Fehler des Kerns mit gleicher Meldung in allen Sprachen gemeldet. In Python kommt ValueError statt OverflowError, in Julia ein Fehler statt Marken mit Inf oder NaN.
+- `qp_box_simplex` verlangt eine quadratische Matrix `Q`.
+- Die Meldung zur Prüfung der Feldlagen nennt keine Datei mehr.
+
+### Intern
+
+- Die Ordnung der Bereiche, Schichten und Stufen ist beschrieben und wird über Aufrufe, Einbindungen und Importe geprüft; die Infrastrukturbereiche und die Laufsteuerung sind von der Stufenrichtung ausgenommen.
+- Im Kern binden die Research-Köpfe ihre Voraussetzungen selbst ein; Regimeeinteilung und Übergangsmatrix liegen bei den Modellen, die Prüfung der Feldlagen bei der Engine.
+- Argumentwahl, Zufallsstrom, Startwert, Threadzahl, Verteiler-Hüllen und Hüllenhelfer liegen in den Bereichen, zu denen sie gehören; dadurch geleerte Dateien entfallen.
+- Die Fachmodule registrieren ihre Ausgabeklassen und -methoden selbst; die Testhilfe `tan` und eine ungenutzte Thread-Variante der MS-GARCH-Schätzung entfallen.
+- Die geprüften Eingänge des Kerns, die bisher kein Test ausführte, haben Tests in Python und Julia.
+
 ## SimLev 1.8.4
 
 ### Datenlängen mit 64 Bit

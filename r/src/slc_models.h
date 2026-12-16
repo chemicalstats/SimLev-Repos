@@ -315,12 +315,6 @@ int sl_msgarch_grad(sl_ctx *cx, int64_t n, const double *y, int K, int gjr, int6
 int sl_msgarch_fit(sl_ctx *cx, int64_t n, const double *y, int K, int gjr, int nstart, int64_t n_starts,
                    const double *starts, double h1, int64_t n_parscale, const struct sl_opt_ctrl *ctrl,
                    int64_t cap_theta, double *theta, double *nll, int *code) SL_NOTHROW;
-/* wie sl_msgarch_fit, die Starts auf bis zu nthreads Threads verteilt (nur mit SLC_THREADS übersetzt, sonst
- * und bei nthreads <= 1 nacheinander); Auswahl in fester Reihenfolge, Ergebnis unabhängig von nthreads.
- * Längen wie sl_msgarch_fit (geprüft vor dem Start der Threads) */
-int sl_msgarch_fit_mt(sl_ctx *cx, int64_t n, const double *y, int K, int gjr, int nstart, int64_t n_starts,
-                      const double *starts, double h1, int64_t n_parscale, const struct sl_opt_ctrl *ctrl,
-                      int64_t cap_theta, double *theta, double *nll, int *code, int nthreads) SL_NOTHROW;
 /* Startpunkte wie .ms_garch_fit: Familie 1 aus dem HMM-EM (falls es gelingt), Familie 2 aus der
  * Rangeinteilung der rollierenden Volatilität; je bester Rasterpunkt (all_pts = 0: höchstens 2
  * Spalten). all_pts = 1: danach die übrigen Rasterpunkte je Familie (sGARCH 5, GJR 9 mit
@@ -332,7 +326,8 @@ int sl_msgarch_maxstart(void) SL_NOTHROW;
 int sl_msgarch_starts(sl_ctx *cx, int64_t n, const double *y, int K, int gjr, double h1, int all_pts,
                       int *nstart, int64_t cap_starts, double *starts) SL_NOTHROW;
 /* ganzer Fit wie .ms_garch_fit: Starts (all_pts = 1; sGARCH 12, GJR 20), BFGS mit analytischem
- * Gradienten (sl_msgarch_fit_mt, nthreads Threads; Ergebnis unabhängig davon), Sortierung nach
+ * Gradienten (Starts auf bis zu nthreads Threads verteilt, nur mit SLC_THREADS übersetzt, sonst und bei
+ * nthreads <= 1 nacheinander; Auswahl in fester Reihenfolge, Ergebnis unabhängig von nthreads), Sortierung nach
  * unbedingter Varianz, letzter Filterlauf, Mischungsvarianz s2 (n), Viterbi-Pfad regimes (n, 1-basiert).
  * omega, alpha, beta, gamma je K. Länge: cap_P >= K K */
 int sl_msgarch_estimate_mt(sl_ctx *cx, int64_t n, const double *y, int K, int gjr, double *omega,
@@ -426,6 +421,7 @@ int sl_rolling_vol(sl_ctx *cx, int64_t n, const double *x, int window, double *v
 /* seit 1.6.5: Fenster in Kalendertagen (day streng aufsteigend) */
 int sl_rolling_vol_days(sl_ctx *cx, int64_t n, const double *x, const double *day, double days, double *vol)
     SL_NOTHROW;
+/* Regime über Schwellen und Übergangsmatrix: slc_gmo_msgarch.cpp (auch Starts von MS-GARCH) */
 int sl_assign_regimes(sl_ctx *cx, int64_t n, const double *vol, int nth, const double *thresh, int32_t *reg) SL_NOTHROW;
 /* Übergangsmatrix P (K x K) mit Laplace-Glättung alpha. Länge: cap_P >= K K */
 int sl_estimate_trans_mat(sl_ctx *cx, int64_t n, const int32_t *regimes, int K, double alpha, int64_t cap_P,

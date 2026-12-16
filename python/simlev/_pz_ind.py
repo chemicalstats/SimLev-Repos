@@ -20,7 +20,7 @@ __all__ = [
 
 def _sa_lrv(a, b, L):
     """Langfristige Kovarianz mit Bartlett-Gewichten (R ``.sa_lrv``, seit 1.6.5; seit 1.7.0 im Kern, research_vec op 11)."""
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     a = np.atleast_1d(np.asarray(a, dtype=np.float64)).ravel()
     b = np.atleast_1d(np.asarray(b, dtype=np.float64)).ravel()
     return float(research_vec(11, np.concatenate([a, b]), [float(a.size), float(L)], 1)[0])
@@ -33,7 +33,7 @@ def _sa_lrv(a, b, L):
 def _hac_cov(Y, lag=None):
     """Newey-West-Kovarianz mit Bartlett-Kern (``.hac_cov``)."""
     # seit 1.7.0 im Kern (research_vec op 12); ab trunc(lag) >= T der Abbruch von R
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     Y = np.asarray(Y, dtype=np.float64)
     if Y.ndim == 1:
         Y = Y.reshape(-1, 1)

@@ -24,4 +24,4 @@ def _kal_seq_month(day, k, unit):
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._gnu_util import _KAL_EINHEIT  # noqa: E402
-from ._kon_util import _f64  # noqa: E402
+from ._gnu_util import _f64  # noqa: E402

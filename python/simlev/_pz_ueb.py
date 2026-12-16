@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ._dsh_signals_core import research_vec as _research_vec
+from ._gnu_signals_core import research_vec as _research_vec
 from ._ipr_pruefen import chk_stop
 from ._ipr_pruefen import quiet_fp
 from ._ueb_overfitting import _f64

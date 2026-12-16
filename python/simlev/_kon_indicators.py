@@ -10,7 +10,8 @@ from __future__ import annotations
 import numpy as np
 
 from ._ipr_pruefen import chk_choice, chk_cols, chk_df, chk_name1
-from ._kon_data_prep import _as_numeric, _days
+from ._kon_data_prep import _as_numeric
+from ._gnu_data_prep import _days
 from ._ind_data_prep import _e5_data_dates, _e5_numcols
 
 __all__ = ["series_trading_days"]

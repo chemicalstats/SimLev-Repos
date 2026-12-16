@@ -11,7 +11,7 @@ import math
 
 
 from ._sim_base import _stop
-from ._r.rformat import _is_num
+from ._gnu_util import _is_num
 from ._ipr_pruefen import chk_msg   # seit 1.6.5
 from ._ipr_pruefen import _to_float
 

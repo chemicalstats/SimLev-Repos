@@ -39,7 +39,7 @@
  *             (dokumentiertes Verhalten von cut); Median als Mittel der beiden mittleren Werte.
  *             Summen über die Zeit kompensiert (Neumaier 1974), außer im überführten Filter.
  *             f und g in einem Durchlauf (ms_fc/ms_gc), Starts auf Wunsch parallel
- *             (sl_msgarch_fit_mt, POSIX-Threads mit SLC_THREADS), Auswahl in fester Reihenfolge;
+ *             (sl_msgarch_estimate_mt, POSIX-Threads mit SLC_THREADS), Auswahl in fester Reihenfolge;
  *             Ergebnisse bitgleich zu 1.1.0 und unabhängig von der Zahl der Threads.
  * Quellen:    Haas, M., Mittnik, S., Paolella, M. S. (2004). A new approach to Markov-switching
  *               GARCH models. Journal of Financial Econometrics 2(4), 493–530.
@@ -1152,18 +1152,6 @@ static void *pool_thread(void *arg) { pool_work((ms_pool *) arg, 0); return NULL
  * Threads (Meldung mit dem Namen fn der aufrufenden Funktion). */
 static int ms_fit_b(sl_ctx *cx, const char *fn, int64_t n, const double *y, int K, int gjr, int nstart,
                     int64_t n_starts, const double *starts, double h1, int64_t n_parscale, const sl_opt_ctrl *ctrl,
-                    int64_t cap_theta, double *theta, double *nll, int *code, int nthreads, double b);
-
-int sl_msgarch_fit_mt(sl_ctx *cx, int64_t n, const double *y, int K, int gjr, int nstart, int64_t n_starts,
-                      const double *starts, double h1, int64_t n_parscale, const sl_opt_ctrl *ctrl,
-                      int64_t cap_theta, double *theta, double *nll, int *code, int nthreads)
-{
-    return ms_fit_b(cx, "sl_msgarch_fit_mt", n, y, K, gjr, nstart, n_starts, starts, h1, n_parscale, ctrl, cap_theta,
-                    theta, nll, code, nthreads, 0.0);
-}
-
-static int ms_fit_b(sl_ctx *cx, const char *fn, int64_t n, const double *y, int K, int gjr, int nstart,
-                    int64_t n_starts, const double *starts, double h1, int64_t n_parscale, const sl_opt_ctrl *ctrl,
                     int64_t cap_theta, double *theta, double *nll, int *code, int nthreads, double b)
 {
     sl_opt_ctrl c;
@@ -1815,4 +1803,54 @@ int sl_msgarch_estimate_mt(sl_ctx *cx, int64_t n, const double *y, int K, int gj
 out:
     free(starts); free(buf);
     return st;
+}
+
+/* Regime über Schwellen und Übergangsmatrix mit Laplace-Glättung (ohne Zufall): Starts von MS-GARCH
+ * (sl_msgarch_starts) und Bootstrap mit Volatilitätsregimen (slc_boo_bst.cpp). */
+
+/* Länge eines Felds n x k (Eingabe genau, Ausgabe mindestens); n oder k negativ ist ein Fehler */
+static int pruef_matrix(sl_ctx *cx, const char *fn, const char *feld, int64_t n, int k, int64_t laenge, int ausgabe)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, fn, feld, n, k, &s) != SL_OK) return cx->status;
+    return ausgabe ? slc_pruef_cap(cx, fn, feld, laenge, s) : slc_pruef_len(cx, fn, feld, laenge, s);
+}
+
+int sl_assign_regimes(sl_ctx *cx, int64_t n, const double *vol, int nth, const double *thresh, int32_t *reg)
+{
+    const int K = nth - 1;
+    int64_t i;
+    int k;
+    if (K < 1) return sl_fail(cx, SL_EARG, "mindestens zwei Schwellen");
+    /* seit 1.7.0: fehlende Volatilität ist ein Fehler (bis 1.6.6 still im höchsten Regime) */
+    for (i = 0; i < n; i++)
+        if (isnan(vol[i]))
+            return sl_fail(cx, SL_ENONFINITE, "Regime: Volatilität in Zeile %lld fehlt (Lücke in den Renditen)",
+                           (long long) (i + 1));
+    for (i = 0; i < n; i++) {
+        reg[i] = K;
+        for (k = 0; k < K; k++) if (vol[i] >= thresh[k] && vol[i] < thresh[k + 1]) { reg[i] = k + 1; break; }
+    }
+    return SL_OK;
+}
+
+int sl_estimate_trans_mat(sl_ctx *cx, int64_t n, const int32_t *regimes, int K, double alpha, int64_t cap_P,
+                          double *P)
+{
+    int64_t t;
+    int i, j;
+    if (K < 1) return sl_fail(cx, SL_EARG, "K muss >= 1 sein");
+    if (pruef_matrix(cx, "sl_estimate_trans_mat", "P", K, K, cap_P, 1) != SL_OK) return cx->status;
+    for (i = 0; i < K * K; i++) P[i] = 0.0;
+    for (t = 1; t < n; t++) {
+        const int a = regimes[t - 1] - 1, b = regimes[t] - 1;
+        if (a >= 0 && a < K && b >= 0 && b < K) P[a + K * b] += 1.0;
+    }
+    for (i = 0; i < K; i++) {
+        slc_sum s = 0.0;
+        for (j = 0; j < K; j++) { P[i + K * j] += alpha; s += P[i + K * j]; }
+        /* seit 1.6.5: Zeile ohne Übergang (nur mit alpha = 0) gleichverteilt statt NaN */
+        for (j = 0; j < K; j++) P[i + K * j] = s > 0.0 ? P[i + K * j] / s : 1.0 / K;
+    }
+    return SL_OK;
 }

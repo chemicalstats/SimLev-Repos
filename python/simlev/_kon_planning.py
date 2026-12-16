@@ -18,7 +18,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from ._aus_util import _is_num_scalar
+from ._ind_util import _is_num_scalar
 from ._gnu_deep_analysis import _to_date_days
 from . import _ext as _cx
 from ._kon_util import _kal_ppy
@@ -92,9 +92,9 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
         d2 = simlev.series_shift_return(d, "us", 4)
         print(np.prod(d2["us"]) ** (365.25 / 3650) - 1)   # etwa 0.04 = 4 % p. a.
     """
-    from . import _ent_withdrawal as W_ent, _kon_withdrawal as W_kon
+    from . import _ipr_pruefen as W_ipr, _kon_withdrawal as W_kon
     fn = "series_shift_return"
-    type = W_ent._e3_choice(type, ("returns", "prices"), fn, "type")  # noqa: A001
+    type = W_ipr._e3_choice(type, ("returns", "prices"), fn, "type")  # noqa: A001
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): Tabelle, Spaltennamen, Zahlenspalten, target endlich > -100,
     # ppy > 0
     chk_df(data, fn, "data")
@@ -125,7 +125,7 @@ def series_shift_return(data, columns, target, *, type=("returns", "prices"), pp
     n = len(data)
     dd = _to_date_days(data["date"], "series_shift_return: data$date") if "date" in names else None
     # seit 1.7.0 order() im Kern (research_vec op 58 Art 12; 1-basiert)
-    from ._abh_dependence import _dep_rv
+    from ._ind_dependence import _dep_rv
     o = _dep_rv(12, dd, [], n) if dd is not None else np.arange(1, n + 1)
     if type == "prices" and dd is not None:
         vals = ["NA" if math.isnan(v) else v for v in dd.tolist()]

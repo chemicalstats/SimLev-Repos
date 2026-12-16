@@ -51,7 +51,7 @@ und `precompile.jl`.
 |---|---|---|
 | `src/r/env.jl` | `REnv` | Umgebungsschalter `SIMLEV_*`: einzige Stelle, die sie liest oder setzt (siehe [Schalter](#schalter-simlev_)) → `_r/env.py` |
 | `src/slib.jl` (+ `gla_slib_linalg.jl`, `gop_slib_opt.jl`, `gmo_slib_models.jl`, `b_<ber>.jl`) | `SLib` | Hüllen der C-Bibliothek slc per `ccall` (Zufall, Verteilungen, lineare Algebra, Optimierer, Modelle, Bootstrap-Kerne); seit 1.8.0 dazu die Bindungen `src/b_<ber>.jl` (je gerufene C-ABI-Funktion ein `ccall`, Name gleich dem C-Symbol), die die übrige Hülle ruft; Bibliothek aus `deps/build.jl` (siehe [C-Bibliothek](#c-bibliothek-pflicht)) → `simlev/_*_lib*.py` |
-| `src/sim_cabi.jl` | `CAbi` | Rückgabecodes, Fehlertexte und Feldlagen der C-ABI-Hülle `core/cabi_*.cpp` der geteilten C++-Kerne (in `libslc`) → `python/src/_ext_common.h` |
+| `src/gfe_cabi.jl` | `CAbi` | Rückgabecodes, Fehlertexte und Feldlagen der C-ABI-Hülle `core/cabi_*.cpp` der geteilten C++-Kerne (in `libslc`) → `python/src/_ext_common.h` |
 | `src/r/types.jl` | – | R-Datenstrukturen (`RList`, `RFrame`, `RVector`, `NamedMat`), Druck-/summary-/plot-Registrierung |
 | `src/r/rnum.jl` | – | `NA`, `isna_strict`, Summen/Mittel/Varianz in `long double` (`r_sum`, `r_mean`, …), `r_pow` (`R_POW`), zentrale Auswahl der C-Bibliothek (`_LIBM`) → `_r/rnum.py` |
 | `src/r/rformat.jl` | – | Textausgabe der Engine: `r_sprintf` (NA/NaN/Inf wie R), `r_format`, `r_as_character`, `r_deparse`, `r_round`, `r_signif` → `_r/rformat.py` |
@@ -66,7 +66,7 @@ und `precompile.jl`.
 | `src/iau_svg.jl, src/dsh_svg.jl` | – | Grafikmodul: `SimLevPlot`, `_plot_method` & Co., alle SVG-Zeichenbausteine (siehe [Grafik](#grafik)) → `simlev/_iau_svg.py` |
 | `src/dsh_dashboard.jl` | – | Dashboard-Daten und Panels, `plot_dashboard`, `export_dashboard` (r/R/dsh_plot_dashboard.R) → `_dsh_dashboard.py` |
 | `src/<modul>.jl` | `DataPrep`, `Backcast`, `Bonds`, `Signals`, `Bootstrap`, `Withdrawal`, `Dependence`, `Regimes`, `MsGarch`, `Scenarios`, `Optimize`, `Tactical`, `DeepAnalysis`, `Planning`, `AnalysisTests`, `Overfitting`, `ParamSearch`, `Sensitivity` | je eine R-Datei `r/R/<modul>.R` → `python/simlev/<modul>.py` |
-| `src/<name>_core.jl` | `SignalsCore`, `WithdrawalCore`, `DependenceCore`, `OptimizeCore` | Hüllen der geteilten C++-Kerne aus `core/` über die Bindungen `src/b_<ber>.jl` (seit 1.2.0, `src/sim_cabi.jl`; vorher eigene Ports) → `python/simlev/_<name>_core.py`; `BootstrapCore` und der Port des DCC-Filters sind mit 1.0.0 entfallen |
+| `src/<name>_core.jl` | `SignalsCore`, `WithdrawalCore`, `DependenceCore`, `OptimizeCore` | Hüllen der geteilten C++-Kerne aus `core/` über die Bindungen `src/b_<ber>.jl` (seit 1.2.0, `src/gfe_cabi.jl`; vorher eigene Ports) → `python/simlev/_<name>_core.py`; `BootstrapCore` und der Port des DCC-Filters sind mit 1.0.0 entfallen |
 | `src/exports.jl` | – | sammelt die öffentlichen Funktionen der Untermodule für `using SimLev` |
 
 Funktionen anderer Untermodule werden **im Funktionsrumpf qualifiziert**
@@ -242,7 +242,7 @@ Dashboard-Daten und die Panels. Abschnitte von `iau_svg.jl`:
 3. Gemeinsame Hilfen: `_esc` (Textschutz aller Stile), `r_pretty`,
    Farben (`_col2rgba`, `_svgcol`, `_alpha` …), Datumshilfen
    (`_MONATE_KURZ`, `_fmt_day`; `from_days`, `to_days`, `days_from_civil`
-   aus `dsh_dates.jl`).
+   aus `gnu_dates.jl`).
 4. bis 9. je ein Grafikstil; ein Präfix je Stil, damit gleichnamige
    Bausteine mit anderem Aussehen nicht verwechselt werden:
 
@@ -417,7 +417,7 @@ C++-Kerne (`core/slk_iho_core.h`, `core/slk_*.h`: Engine, FIFO, Steuer, Research
 liegen seit 1.0.0 ebenfalls in `core/` und werden seit 1.2.0 auch nach `julia/deps/core/` kopiert, dazu
 ihre C-ABI-Hülle `core/cabi_*.cpp` (nur Julia). `deps/build.jl` übersetzt sie mit dem
 C++-Compiler (Schalter wie Python: `-O2 -std=gnu++17 -ffp-contract=off -fno-fast-math`,
-`SIMLEV_FP_CONTRACT_BY_FLAG`) in `libslc`; `src/sim_cabi.jl` (Modul `CAbi`) wertet die Rückgabecodes aus,
+`SIMLEV_FP_CONTRACT_BY_FLAG`) in `libslc`; `src/gfe_cabi.jl` (Modul `CAbi`) wertet die Rückgabecodes aus,
 die Aufrufe stehen in `core.jl`, `signals_core.jl`, `withdrawal_core.jl`, `dependence_core.jl` und
 `optimize_core.jl` (die früheren eigenen Ports sind entfallen).
 **Benutzerabbruch:** Ein `ccall` lässt sich nicht von außen unterbrechen; der Kern muss selbst fragen. Seit 1.7.0
@@ -455,7 +455,7 @@ Gleichlaufprüfung `tests/werkzeuge/gleichlauf/run.py` (siehe
 ## Schichten
 
 Die Dateien in `src/` gehören zu fünf Schichten: 0 R-Interna (`src/r/`), 1 Daten und Strategie
-(`por_util.jl` mit `match.arg`/`which.max`/`which.min` für alle Module, seit 1.6.1; `dsh_dates.jl`, `sim_config.jl`, `sim_trigger.jl`, `sim_data.jl`, `sim_tax_tariff.jl`,
+(`por_util.jl` mit `which.max`/`which.min` für alle Module, seit 1.6.1, `match.arg` in `ipr_pruefen.jl`; `gnu_dates.jl`, `sim_config.jl`, `sim_trigger.jl`, `sim_data.jl`, `sim_tax_tariff.jl`,
 `data_prep.jl`, `kon_backcast.jl`, `idx_bonds.jl`, `signals*.jl`), 2 Engine
 (`core.jl`, `sim_result.jl`, `sim_simulation.jl`, `sim_*.jl`, `sim_wrapper.jl`), 3 Analysen (je eine Datei
 mit ihrem Kern), 4 Ausgabe (`iau_svg.jl`, `dsh_dashboard.jl`); `SimLev.jl`,

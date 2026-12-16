@@ -1,19 +1,11 @@
 """Interne Hilfen, die mehrere Module teilen (seit 1.5.2; vorher je Modul eine Kopie oder Weiterleitung).
 
 Diese Datei enthält:
-  _cond_msg()
   _lauf_sammeln()
   _laeufe_ausgeben()
   _hinweise_ausgeben()
 """
 from __future__ import annotations
-
-
-def _cond_msg(e: BaseException) -> str:
-    """``conditionMessage(e)`` (seit 1.6.4 eine Fassung für die damaligen Dateien wrapper, param_search und sensitivity)."""
-    if isinstance(e, KeyError) and e.args:
-        return str(e.args[0])
-    return str(e)
 
 
 def _lauf_sammeln(fn, *args):
@@ -42,5 +34,5 @@ def _hinweise_ausgeben(hs) -> None:
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_util import _message, _hinweise_sammeln  # noqa: E402
+from ._gnu_util import _message, _hinweise_sammeln  # noqa: E402
 from ._ueb_util import _warnungen_ausgeben  # noqa: E402

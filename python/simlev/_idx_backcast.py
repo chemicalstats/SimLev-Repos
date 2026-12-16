@@ -22,9 +22,10 @@ import numpy as np
 import pandas as pd
 
 from ._ipr_pruefen import chk_msg, chk_stop   # seit 1.6.5
-from ._kon_data_prep import _as_frame, _as_numeric, _days, _names, _to_date
+from ._kon_data_prep import _as_frame, _as_numeric, _names
+from ._gnu_data_prep import _days, _to_date
 from ._idx_data_prep import _col, _is_named_numeric, _named_parts, _names_as_dates_optional, _nrow
-from ._por_util import _match_arg
+from ._ipr_pruefen import _match_arg
 from ._idx_util import _kal_asof
 from ._gnu_util import _kal_spalte
 from ._r.linalg import RError

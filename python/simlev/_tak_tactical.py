@@ -9,10 +9,10 @@
 - :func:`tactical_glidepath`               Gewichte zeitlich zwischen zwei Allokationen
 - :func:`tactical_blend`           Kern-Satellit: Mischung mehrerer Gewichtsreihen
 
-Diese Datei enthält: _warn(), _message(), _ldsum(), _named(), _is_numeric_named(), _col(), _num(), _nrow(),
-  _is_weights(), _as_weights_m(), _UNIT, _i32h(), _i32(), _is_chr(), _e5_sigvec_len(), _rexpr_vars(), _RULE_EW,
+Diese Datei enthält: _warn(), _message(), _ldsum(), _named(), _is_numeric_named(), _nrow(),
+  _is_weights(), _as_weights_m(), _UNIT, _i32h(), _i32(), _is_chr(), _rexpr_vars(), _RULE_EW,
   _rule_prep(), _regel_fang(), _eval_when(), _when_ok(), _as_logical(), _e5_risk_check(), _risk_vol(),
-  _tac_tage(), _tac_handel(), _risk_weights(), _g(), _filled_attr(), tactical_simulation().
+  _tac_tage(), _risk_weights(), _g(), _filled_attr(), tactical_simulation().
 Hüllen im Modul simlev._ext: src/_ext_tak.cpp (slc_tac_blend, slc_tac_exposure_cv, slc_tac_exposure_tv,
   slc_tac_glide, slc_tac_lag, slc_tac_regime, slc_tac_risk_vol, slc_tac_risk_weights, slc_tac_rotation,
   slc_tac_weights); Rechnung in slc_tak_tac.cpp, slc_tak_tac.h (src/core/, Kopien von core/).
@@ -30,15 +30,15 @@ from . import _ext
 from ._r import fmt as _fmt
 from ._ipr_pruefen import env_from_caller
 from ._r.rnum import r_sum
-from ._tak_util import _dates
-from ._aus_util import _days
-from ._kon_data_prep import _to_date
+from ._gnu_util import _dates
+from ._gnu_util import _days
+from ._gnu_data_prep import _to_date
 from ._kon_data_prep import _date_str as _dp_date_str
 from ._kon_data_prep import _names as _df_names   # seit 1.6.4 eine Fassung
 from ._grx_util import _MISSING
-from ._tak_util import _unique
+from ._kon_util import _unique
 from ._ind_signals import _tsp_rv   # seit 1.7.0: übrige Rechnungen im Kern (research_vec op 62)
-from ._ueb_data_prep import _e5_choice
+from ._ipr_pruefen import _e5_choice
 from ._ind_data_prep import _e5_data_dates, _e5_lookbacks, _e5_numcols
 from ._kon_data_prep import _e5_names
 from ._tak_data_prep import _e5_weights
@@ -64,7 +64,7 @@ def _warn(msg):
 
 
 def _message(msg):
-    from ._kon_util import _message as message
+    from ._gnu_util import _message as message
     message(msg)
 
 
@@ -93,19 +93,6 @@ def _is_numeric_named(x):
         return len(x) > 0 and all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)
                                   for v in x.values())
     return False
-
-
-def _col(data, name):
-    v = data[name]
-    if isinstance(v, (pd.Series, pd.Index)):
-        return v.to_numpy()
-    return np.asarray(v)
-
-
-def _num(v):
-    """``as.numeric`` einer Spalte."""
-    from ._kon_data_prep import _as_numeric
-    return np.asarray(_as_numeric(v), dtype=np.float64)
 
 
 def _nrow(data):
@@ -172,30 +159,6 @@ def _is_chr(v):
     return a.dtype == object and any(isinstance(x, str) for x in a.ravel())
 
 
-def _e5_sigvec_len(v):
-    """Länge eines Signalvektors (Wahrheitswerte oder Zahlen 0/1, NA erlaubt, eindimensional) oder ``None``."""
-    if chk_is_factor(v) or isinstance(v, str):
-        return None
-    if isinstance(v, pd.Series) and isinstance(v.dtype, pd.StringDtype):   # pandas-Text, auch nur aus NA, wie R
-        return None                                                         # NA_character_ (seit 1.6.4 )
-    if isinstance(v, (bool, np.bool_, int, float, np.integer, np.floating)):
-        a = np.array([v], dtype=object)
-    elif isinstance(v, (list, tuple, np.ndarray, pd.Series)) or (
-            isinstance(v, pd.api.extensions.ExtensionArray) and not pd.api.types.is_string_dtype(v.dtype)):   # auch pd.array (boolean mit pd.NA), Text wie R nicht
-        a = np.asarray(v.to_numpy() if isinstance(v, pd.Series) else v, dtype=object)
-        if a.ndim != 1:
-            return None
-    else:
-        return None
-    for e in a:
-        if e is None or e is pd.NA or isinstance(e, (bool, np.bool_)):
-            continue
-        if isinstance(e, (int, float, np.integer, np.floating)) and (math.isnan(float(e)) or float(e) in (0.0, 1.0)):
-            continue
-        return None
-    return len(a)
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # tactical_rules
 # ═══════════════════════════════════════════════════════════════════════════
@@ -240,7 +203,7 @@ def _rule_prep(data, ex):
     cols = [str(c) for c in data.columns]
     # Zahlenspalten wie R (unique(names(data)), je Name die erste Spalte; bis 1.6.6 zählten doppelte Namen hier nicht);
     # seit 1.7.0 auch Spalten vom Typ object mit Zahlen und fehlenden Werten (wie R eine Zahlenspalte mit NA)
-    from ._kon_data_prep import _is_numeric_col
+    from ._gnu_data_prep import _is_numeric_col
     num = {v for i, v in enumerate(cols) if v != "date" and v not in cols[:i] and _is_numeric_col(data.iloc[:, i])}
     if not num:
         return ex, None
@@ -427,7 +390,7 @@ def tactical_rules(data, rules, default, *, env=None):
     """
     fn = "tactical_rules"
     # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
-    from ._tak_data_prep import _sl_sort_date
+    from ._gnu_data_prep import _sl_sort_date
     data = _sl_sort_date(data, fn)
     _e5_data_dates(data, fn, "date")                      # seit 1.6.4
     n = _nrow(data)
@@ -608,7 +571,7 @@ def tactical_rotation(data, assets, *, top=1, safe=None, absolute=True, canary=N
     weighting = _e5_choice(weighting, ("equal", "inverse_vol"), fn, "weighting")
     # seit 1.6.4: Datum, Namen, Wahrheitswert, ganze Zahlen; Meldungen ohne Eingabewert
     # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
-    from ._tak_data_prep import _sl_sort_date
+    from ._gnu_data_prep import _sl_sort_date
     data = _sl_sort_date(data, fn)
     _e5_data_dates(data, fn, "momentum_score: data$date")
     assets = _e5_names(assets, fn, "assets")
@@ -754,23 +717,6 @@ def _tac_tage(data, assets, day):
     return _tac_handel(data, assets, np.ascontiguousarray(day, dtype=np.float64))
 
 
-def _tac_handel(data, risky, day):
-    """Handelstage der Risikoanlagen (seit 1.7.0; Kern trading_mask: Attribut filled der Spalte, sonst Regel auto, Zeilen
-    ohne Kurs zählen nicht): eine Zeile zählt, wenn mindestens eine Risikoanlage handelt (R ``.tac_handel``)."""
-    from ._gnu_indicators import _HANDEL, _MASK
-    from ._ind_indicators import _mask
-    fm = data.attrs.get("filled") if isinstance(data, pd.DataFrame) else None
-    fc = [str(c) for c in fm.columns] if isinstance(fm, pd.DataFrame) and len(fm) == len(day) else []
-    hd = np.zeros(len(day), dtype=bool)
-    for a in risky:
-        x = np.ascontiguousarray(_num(_col(data, a)), dtype=np.float64)
-        f = np.asarray(fm[fm.columns[fc.index(a)]], dtype=object) == True if a in fc else None  # noqa: E712
-        mk, _, _ = _mask(x, None if f is None else np.asarray(f, dtype=bool), None if f is not None else day,
-                         _MASK["auto" if f is None else "filled"], _HANDEL["wert"])
-        hd |= np.asarray(mk) != 0
-    return hd
-
-
 def _risk_weights(rv, expo, safe, source, regel=0):
     """``.risk_weights``: Risikoteil mit Exposure skalieren, Rest in die sichere Anlage (seit 1.7.0 im Kern; regel 1 =
     ``scope = "portfolio"``: Risikoteil je Zeile auf Summe 1, expo = Risikoanteil des Depots)."""
@@ -904,7 +850,7 @@ def tactical_target_volatility(data, weights, safe, *, target=10, window=63, max
     reference = _e5_choice(reference, ("fixed", "median"), fn, "reference")
     rolling = isinstance(ppy, str) and ppy == "rolling"
     # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
-    from ._tak_data_prep import _sl_sort_date
+    from ._gnu_data_prep import _sl_sort_date
     data = _sl_sort_date(data, fn)
     safe, window, ppy0 = _e5_risk_check(fn, data, weights, safe, window, None if rolling else ppy)   # seit 1.6.4
     target = chk_num1(target, fn, "target", lo=0, lo_open=True)
@@ -1047,7 +993,7 @@ def tactical_conditional_volatility(data, weights, safe, *, base=1, upper=0.8, l
     scaling = _e5_choice(scaling, ("inverse", "fixed"), fn, "scaling")
     # seit 1.6.4: einzelne endliche Zahlen vor den Bereichsprüfungen (NA lief in Python still)
     # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
-    from ._tak_data_prep import _sl_sort_date
+    from ._gnu_data_prep import _sl_sort_date
     data = _sl_sort_date(data, fn)
     safe, window, ppy = _e5_risk_check(fn, data, weights, safe, window, ppy)
     base = chk_num1(base, fn, "base")
@@ -1166,7 +1112,7 @@ def tactical_glidepath(data, from_=_MISSING, to=_MISSING, *, start=None, end=Non
     # seit 1.6.4: Datum ohne NA und aufsteigend, Gewichte benannt endlich >= 0, start/end Datum
     if isinstance(data, pd.DataFrame):
         # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
-        from ._tak_data_prep import _sl_sort_date
+        from ._gnu_data_prep import _sl_sort_date
         data = _sl_sort_date(data, fn)
         d = _days(_e5_data_dates(data, fn, "tactical_glidepath: Datum"))
     else:
@@ -1377,7 +1323,7 @@ def tactical_simulation(data, weights, *, rebalance=("switch", "month", "quarter
     rebalance = _e5_choice(rebalance, ("switch", "month", "quarter", "year"), fn, "rebalance")
     tolerance_type = _e5_choice(tolerance_type, ("absolute", "relative"), fn, "tolerance_type")
     # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
-    from ._tak_data_prep import _sl_sort_date
+    from ._gnu_data_prep import _sl_sort_date
     data = _sl_sort_date(data, fn)
     _e5_data_dates(data, fn, "data$date")                 # seit 1.6.4
     if not _is_weights(weights):
@@ -1467,4 +1413,6 @@ quiet_fp(globals(), [
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._aus_tactical import _NA  # noqa: E402
 from ._ind_tactical import _e5_signal, signal_state, momentum_score, _rot_vol  # noqa: E402
-from ._por_tactical import _setdiff, SimLevWeights, _wmat  # noqa: E402
+from ._por_tactical import SimLevWeights, _wmat  # noqa: E402
+from ._ind_tactical import _setdiff  # noqa: E402
+from ._ind_tactical import _col, _e5_sigvec_len, _num, _tac_handel  # noqa: E402

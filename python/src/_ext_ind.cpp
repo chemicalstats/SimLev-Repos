@@ -1,7 +1,7 @@
 /* python/src/_ext_ind.cpp -- Hüllen des Bereichs IND im Modul simlev._ext (Methodentabelle simlev_ext_ind_methods am Ende, zusammengeführt in _ext.cpp). */
 
 #include "_ext_common.h"
-/* slk_por_research.h nur fuer roll_mean_core, roll_max_core, roll_cov_core: die uebrigen statischen Kerne bleiben hier
+/* slk_gfe_research.h nur fuer roll_mean_core, roll_max_core, roll_cov_core: die uebrigen statischen Kerne bleiben hier
  * ungenutzt (ohne Warnung) */
 #if defined(__GNUC__)
 #pragma GCC diagnostic push

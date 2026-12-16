@@ -7,7 +7,7 @@ from . import _ext
 from ._gop_lib_opt import _control
 from ._gop_lib_opt import _method
 from ._gop_lib_opt import _scalar
-from ._prn_lib_opt import _bounds
+from ._gop_lib_opt import _bounds
 
 __all__ = ["optim"]
 

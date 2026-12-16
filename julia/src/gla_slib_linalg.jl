@@ -113,3 +113,17 @@ function smspline_predict(fit, x)
     _finish(cx, s)
     out
 end
+
+"""Rechnungen von backcast und scenarios und der Bindungshüllen im Kern (seit 1.7.0, `research_vec` op 63; Arten in
+`core/slk_iba_verteiler.h` bei `research_vec`)."""
+function bcs_rv(art, x, par = Float64[], nout = length(x))
+    pv = Float64[Float64(art)]
+    for p in par
+        push!(pv, Float64(p))
+    end
+    xv = Float64[]
+    for v in x
+        push!(xv, Float64(v))
+    end
+    return parentmodule(@__MODULE__).SignalsCore.research_vec(63, xv, pv, nout)
+end

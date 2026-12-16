@@ -79,7 +79,7 @@ function _sig_ema(x, n)
 end
 
 """Übrige Rechnungen von signals, tactical, planning und tax_tariff im Kern (seit 1.7.0, research_vec op 62; Arten in
-`core/slk_por_research.h`)."""
+`core/slk_iba_verteiler.h`)."""
 _tsp_rv(art, x, par, nout) = SC.research_vec(62, Float64[Float64(v) for v in x], Float64[art; Float64[Float64(p) for p in par]],
                                              nout)
 

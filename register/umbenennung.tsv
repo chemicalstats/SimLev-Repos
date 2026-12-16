@@ -844,3 +844,11 @@ r/R/gop_slc_opt.R	-	entfernt, leer
 python/simlev/_abh_lib_models.py	-	entfernt, leer
 python/simlev/_gfe_lib_models.py	-	entfernt, leer
 python/simlev/_sim_dependence_core.py	python/simlev/_sim_wrapper_core.py	Hülle umbenannt: der Name passte nicht zum Inhalt (wrapper_nav_core)
+r/src/b_gka.cpp::C_ind_mask	r/src/b_gka.cpp::C_gka_mask	Bindung umbenannt: Handelstagmaske nach Bereich GKA
+r/src/b_gka.cpp::C_ind_mask_gemeinsam	r/src/b_gka.cpp::C_gka_mask_gemeinsam	Bindung umbenannt: Handelstagmaske nach Bereich GKA
+python/src/_ext_gka.cpp::r_ind_mask	python/src/_ext_gka.cpp::r_gka_mask	Bindung umbenannt: Handelstagmaske nach Bereich GKA
+python/src/_ext_gka.cpp::r_ind_mask_gemeinsam	python/src/_ext_gka.cpp::r_gka_mask_gemeinsam	Bindung umbenannt: Handelstagmaske nach Bereich GKA
+core/cabi_gka.cpp::simlev_c_ind_mask	core/cabi_gka.cpp::simlev_c_gka_mask	Bindung umbenannt: Handelstagmaske nach Bereich GKA
+core/cabi_gka.cpp::simlev_c_ind_mask_gemeinsam	core/cabi_gka.cpp::simlev_c_gka_mask_gemeinsam	Bindung umbenannt: Handelstagmaske nach Bereich GKA
+julia/src/b_gka.jl::SLib.simlev_c_ind_mask	julia/src/b_gka.jl::SLib.simlev_c_gka_mask	Bindung umbenannt: Handelstagmaske nach Bereich GKA
+julia/src/b_gka.jl::SLib.simlev_c_ind_mask_gemeinsam	julia/src/b_gka.jl::SLib.simlev_c_gka_mask_gemeinsam	Bindung umbenannt: Handelstagmaske nach Bereich GKA

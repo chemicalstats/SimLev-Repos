@@ -16,7 +16,7 @@ import numpy as np
 
 from . import _ext
 from ._gla_lib_linalg import _mat
-from ._kon_lib_linalg import _vec  # gleiche Hilfen (seit 1.6.1 nur dort)
+from ._gla_lib_linalg import _vec  # gleiche Hilfen (seit 1.6.1 nur dort)
 
 __all__ = [
     "fit_garch11", 
@@ -35,7 +35,7 @@ def fit_garch11(e, gjr=False, quiet=False, raw=False):
     method = _GARCH_METHODS[meth]
     if meth == 3:   # seit 1.7.0: Randlösung, Rückfall auf konstante Schwankung mit Hinweis
         from ._ipr_pruefen import chk_msg
-        from ._kon_util import _message
+        from ._gnu_util import _message
         _message(chk_msg("m.garch_rand"))
     # seit 1.7.0 mit persistence = 0 (bis 1.6.6 fehlte das Feld: Fehler "argument is of length zero" im Bootstrap)
     if method == "konstant":
@@ -66,7 +66,7 @@ def ms_garch_fit(y, K, model, cores=1):
     allen Rasterpunkten der beiden Startfamilien (die zwei bisherigen zuerst; sGARCH 12, gjrGARCH
     20), mit analytischem Gradienten; die Starts auf bis zu ``cores`` Threads verteilt (Ergebnis
     unabhängig davon)."""
-    from ._boo_ms_garch import _ms_garch_check
+    from ._gmo_ms_garch import _ms_garch_check
     _ms_garch_check(K, model)
     K = int(K)
     yv = _vec(y)

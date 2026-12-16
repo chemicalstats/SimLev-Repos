@@ -8,7 +8,8 @@
 # Diese Datei enthaelt:
 #   .e5_signal()
 #   .rot_vol()
-# .Call-Huellen: src/b_gka.cpp (C_ind_mask); src/b_ind.cpp (C_ind_rotvol, C_sl_mom_score, C_sl_sig_state),
+#   .tac_handel()
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask); src/b_ind.cpp (C_ind_rotvol, C_sl_mom_score, C_sl_sig_state),
 #   registriert in src/init.cpp; Rechnung in slc_ind_prep.cpp, slc_ind_prep.h, slc_ind_sig.cpp, slk_gka_handel.h,
 #   slk_ind_signal.h (Kopien von core/).
 # =============================================================================
@@ -150,7 +151,7 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
   # seit 1.6.6: unit = "days" zaehlt Handelstage je Anlage wie die Indikatoren (Kern
   # trading_mask, Modus "auto": Attribut filled, sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag; Zeilen ohne Kurs zaehlen nicht,
   # seit 1.7.0 Regel "wert" der Maske statt im Kern der Scores)
-  hmask <- function(a) .Call(C_ind_mask, as.numeric(data[[a]]), .ind_filled(data, a, as.numeric(dn)), as.numeric(dn),
+  hmask <- function(a) .Call(C_gka_mask, as.numeric(data[[a]]), .ind_filled(data, a, as.numeric(dn)), as.numeric(dn),
                              .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
   X <- vapply(assets, function(a) as.numeric(data[[a]]), numeric(n))
   M <- if (unit == "days") vapply(assets, function(a) as.integer(hmask(a)), integer(n)) else NULL
@@ -170,8 +171,21 @@ momentum_score <- function(data, assets, lookbacks = c(1, 3, 6, 12), type = c("a
 # core/slk_ind_signal.h); die Warnung von log() bei negativem Kurs aus dem Zaehler des Kerns
 .rot_vol <- function(data, a, day, n) {
   x <- as.numeric(data[[a]])
-  mk <- .Call(C_ind_mask, x, .ind_filled(data, a, day), day, .IND_MASK[["auto"]], .HANDEL[["positiv"]])
+  mk <- .Call(C_gka_mask, x, .ind_filled(data, a, day), day, .IND_MASK[["auto"]], .HANDEL[["positiv"]])
   r <- .Call(C_ind_rotvol, x, mk$mask, as.integer(n))
   if (r$neg > 0) warning(simpleWarning("NaNs produced", quote(log(x))))
   r$vol
+}
+
+# Handelstage der Risikoanlagen (seit 1.7.0; Kern trading_mask: Attribut filled der Spalte, sonst Regel auto, Zeilen ohne
+# Kurs zaehlen nicht): eine Zeile zaehlt, wenn mindestens eine Risikoanlage handelt
+.tac_handel <- function(data, risky, day) {
+  fm <- attr(data, "filled"); hd <- rep(FALSE, length(day))
+  for (a in risky) {
+    x <- as.numeric(data[[a]])
+    f <- if (is.matrix(fm) && nrow(fm) == length(x) && a %in% colnames(fm)) as.logical(fm[, a]) %in% TRUE
+    hd <- hd | as.logical(.Call(C_gka_mask, x, f, if (is.null(f)) day, .IND_MASK[[if (is.null(f)) "auto" else "filled"]],
+                                .HANDEL[["wert"]])$mask)
+  }
+  hd
 }

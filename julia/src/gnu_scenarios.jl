@@ -22,5 +22,5 @@ const NamedMat = SimLev.NamedMat
 
 _fmat(X) = SimLev.Dependence._fmat(X)
 
-using ..SimLev: _isnum   # idx_util.jl
+using ..SimLev: _isnum   # gnu_util.jl
 const _is_num_scalar = _isnum

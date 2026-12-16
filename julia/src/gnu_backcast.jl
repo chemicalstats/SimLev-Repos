@@ -14,4 +14,4 @@
 
 const DP = SimLev.DataPrep
 
-using ..SimLev: _getel   # kon_util.jl (seit 1.6.4 eine Fassung)
+using ..SimLev: _getel   # gnu_util.jl (seit 1.6.4 eine Fassung)

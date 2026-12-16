@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/st_fuzz.R – Fuzz der Statistik-Helfer (seit 1.7.0 im gemeinsamen Kern: research_vec
-# ops 11–22 und 39 in core/slk_por_research.h, Formeln in core/slc_gnu_num.h; bis 1.6.6 rechneten die Sprachen sie je
+# ops 11–22 und 39 in core/slk_iba_verteiler.h, Formeln in core/slc_gnu_num.h; bis 1.6.6 rechneten die Sprachen sie je
 # für sich). Teil 1; sharpe_test folgt als Teil 2.
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/st_fuzz.R <n> <seed>

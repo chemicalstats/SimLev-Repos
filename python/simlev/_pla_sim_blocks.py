@@ -12,10 +12,10 @@ from typing import Any
 
 from ._r.rlist import RList
 from ._sim_base import _stop
-from ._por_util import _match_arg  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
+from ._ipr_pruefen import _match_arg  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
 from ._sim_config import _fmt15 as _fmt  # format(x, digits = 15), R: .blk_fmt (seit 1.6.4 eine Fassung)
 from ._grx_util import _MISSING
-from ._kon_util import _Missing
+from ._grx_util import _Missing
 from ._ipr_pruefen import chk_msg   # seit 1.6.5
 from ._ipr_pruefen import chk_int1, chk_scalar
 
@@ -128,3 +128,9 @@ quiet_fp(globals(), ["dca_plan", "SimLevDcaPlan"])
 from ._sim_blocks import (  # noqa: E402
     _one_num, _blk_lgl, _blk_days, _blk_start, _blk_span_max, _blk_print, _sched_text, _start_text, _mk
 )
+
+
+# Registrierung an der Engine: ``_sim_blocks`` prüft den Baustein ``dca`` gegen diese Klasse
+from . import _sim_blocks as _sim_blocks_mod  # noqa: E402
+
+_sim_blocks_mod.SimLevDcaPlan = SimLevDcaPlan

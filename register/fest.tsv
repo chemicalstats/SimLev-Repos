@@ -1634,340 +1634,340 @@ julia/src/r/rbase_c.jl	_rbv	x::Vector{Float64}	1	rumpf	IRN	A	Natur: R-Nachbau (w
 julia/src/r/rbase_c2.jl	_SpArg	t::Integer, ::Nothing, s	1	rumpf	IRN	A	Natur: R-Nachbau (wird aufgelöst)
 julia/src/r/rbase_c2.jl	_SpArg	t::Integer, d::Vector{Float64}, s = nothing	1	rumpf	IRN	A	Natur: R-Nachbau (wird aufgelöst)
 julia/src/r/rbase_c2.jl	_SpArg	t::Integer, i::Vector{Int32}, s = nothing	1	rumpf	IRN	A	Natur: R-Nachbau (wird aufgelöst)
-julia/src/r/rexpr.jl	RExpr.Base.copy	t::_TM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.Base.getindex	L::_LazyCols, k::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.Base.haskey	L::_LazyCols, k::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.CHR		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.DAT		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.DIF		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.INT		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.LGL		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.Lexer	s::String, kurz::Bool = false	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.NUM		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.Node	head::Symbol, val, line::Int = 0, col::Int = 0	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.Parser	L::Lexer, la	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._BINOP		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._CACHE		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._CACHE_LOCK		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._CACHE_MAX		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._CACHE_ORDER		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._CMP		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._CMPK		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._CONTEXTSTACK_SIZE		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._DEFAULT_NAN		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._DIF_MATH		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._EATS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._EMPTY		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._EOF		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._EPOCH		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._FUNS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._HT_MSG		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._IMAX		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._IWSPACE		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._KEYWORDS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._LDBL_EPS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._MAX_DEPTH		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._MAX_LEN		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._MISSING		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._MONTHS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._MONTH_DAYS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._MON_NAMES		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._MON_YDAY		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._NA		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._NA_INT		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._NKEY		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._NOEAT		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._NTab		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._NULLV		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._OPNAME		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._PRIMS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._RE_STRTOD		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._RULE_SAMMEL		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._SPECIAL_SYMS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._TM		1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._TOKNAME		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._TRUNC_UNITS		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._UNSUPPORTED		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._VAR_USE		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._WDAY_NAMES		1	konstante	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._argpos	fname, args, nms, ex, formals	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._arith	op::String, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._arith0	op::String, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_chr	v::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_chr	v::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_chr	v::DIF	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_chr	v::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_chr	v::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_chr	v::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_date	v::CHR, what = "x"	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_date	v::DAT, what = "x"	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_date	v::DIF, what = "x"	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_date	v::LGL, what = "x"	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_date	v::Union{NUM, INT}, what = "x"	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_date_chr	v::CHR, fmt = _MISSING, try_formats = nothing, optional = nothing	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_difftime	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_int	v::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_int	v::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_int	v::DIF	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_int	v::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_int	v::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_int	v::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_lgl	v::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_lgl	v::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_lgl	v::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_lgl	v::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_lgl	v::Union{DAT, DIF}	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_num	v::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_num	v::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_num	v::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_num	v::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._as_num	v::Union{DAT, DIF}	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._asreal1	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._bind	fname::String, args, nms, exprs, formals::Vector{String}	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._binnames	a, b, n	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._c_names	args, nms	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._callx_error	f::Node	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._check_logic	v, op	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._civil_from_days	z::Integer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._cls	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._cmpres	op::String, c::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._coerce	v, t::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._colon	a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._columns	::Nothing	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._columns	data	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._compare	op::String, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._compare0	op::String, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._cond1	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._cp	T, r	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._cpop!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._cpush!	L::Lexer, c::Char, k::Int = 1	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ctop	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ctx_kurz	L::Lexer, line::Int, col::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ctx_lines	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ctx_long	L::Lexer, line::Int, col::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._date_arith	op, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._date_chr	x::Float64	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._date_math	fname	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._date_out	v::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._day_of_the_week!	tm::_TM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._day_of_the_year!	tm::_TM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._dayf	::Missing	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._dayf	d::Date	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._days_from_civil	y::Int, m::Int, d::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._dbl2int	x::Float64, flag::Ref{Bool}	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._deparse	e::Node	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._depth_error		1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._dif_math	fname	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._dif_summary	vals	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._difftime_ops	op, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._dim	mon::Int, yr::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._env_get	env, name::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ev	e::Node, c::Ctx	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ev_ifelse	e::Node, c::Ctx	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ev_win	e::Node, c::Ctx	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._expect!	P::Parser, k::Symbol	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._expr!	P::Parser, minbp::Int, ctx::Symbol, first::Union{Nothing, Tok} = nothing	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._expr0!	P::Parser, minbp::Int, ctx::Symbol, first::Union{Nothing, Tok} = nothing	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_abs	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_anyall	args, nms, ex, isany::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_aschr	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_asdate	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_asint	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_aslgl	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_asnum	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_c	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_c0	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_cumsum	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_cumx	fname::String, kind::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_diff	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_head	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_identity	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_ifelse	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_isfinite	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_isinfinite	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_isna	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_isnan	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_istf	args, nms, ex, val::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_length	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_log	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_mean	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_median	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_minmax	args, nms, ex, ismax::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_nchar	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_pminmax	args, nms, ex, greater::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_quantile	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_rep	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_rev	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_round	args, nms, ex; signif = false	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_sd	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_seq_len	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_sum	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_tail	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_trunc	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_var	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_vector	fname::String, mk	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_which	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._f_xor	args, nms, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._first	a	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._flag	v, dflt::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._flag_if	v, dflt::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._flag_istrue	v, dflt::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._flag_pminmax	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._fmt_list	f	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._format_perc	probs, digits	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._getc!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._getnames	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._glibc_fix!	tm::_TM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._has_placeholder	e::Node	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._hexval	c::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ht_n	x, n, ex	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._i2d	x::Union{Missing, Int}	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ifpop!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ifpush!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._in	a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._index	x, s	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._index2	x, s	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._int_ok	x	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._int_ok	x::Integer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._internal_cls	r, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._iop	op::String, x::Union{Missing, Int}, y::Union{Missing, Int}, of::Ref{Bool}	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isalnum_u	c::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isalpha_u	c::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isblank_str	cs::Vector{Char}, i::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isblank_u	c::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isdig	c::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isleap	y::Integer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isna_el	x	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isna_vec	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._isspace_c	c::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._kn_ifelse	f	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._kn_math2	fname, second	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._kn_rep	f	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._kn_x	fname, formals = ("x",)	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._kwvalue	s::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._len2	a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._len_error		1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._lexerr	L::Lexer, msg::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._lgl_str	x	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._logic	op::String, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._logic0	op::String, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._lookup	name::String, c::Ctx	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._math1	fname::String, f	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._missing_arg	nm	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._mkcall	f, args::Vector{Node}, line = 0, col = 0	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._na_of	::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._na_of	::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._na_of	::DIF	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._na_of	::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._na_of	::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._na_of	::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._nan_warn	x::NUM, r::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._nanop	x::Float64, y::Float64	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._next!	P::Parser	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._nextchar!	L::Lexer, e::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._nm	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._not	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._not0	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ntab		1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._num_arg	x	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._numeric!	L::Lexer, c::Char, fl::Int, fc::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ops_method	op, a, b	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._oror_cond	x, yfn	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._parse_all	s::String, kurz::Bool = false	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._parse_errmsg	L::Lexer, line::Int, col::Int, msg::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._peek!	P::Parser	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._pipe	lhs::Node, rhs::Node, r1::Tok	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._pminmax_obj	xs, narm, greater::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._postfix!	P::Parser, lhs::Node, t::Tok	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._prim1	fname, args, nms	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._primary!	P::Parser, t::Tok	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._public	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._public	v::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._public	v::DIF	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._qnan	x::Float64	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._quantile_date_check	xv, probs, narm, typ	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rawstring!	L::Lexer, quote_::Char, fl::Int, fc::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rclass	::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rclass	::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rclass	::DIF	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rclass	::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rclass	::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rclass	::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._real_upd	zcum::Float64, tmp::Float64, ismax::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rec	v, i	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rep_counts	x::AbstractVector, tf::AbstractVector	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rep_each	x::AbstractVector, each::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rep_len	v, n::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rep_lo	x::AbstractVector, lo::Int, m::Int, each::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rep_times	x::AbstractVector, t::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rm1	f	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._round0	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rsign	x::Float64	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtype	::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtype	::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtype	::DIF	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtype	::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtype	::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtype	::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtypeof	::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtypeof	::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtypeof	::DIF	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtypeof	::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtypeof	::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._rtypeof	::NUM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._scalar_lgl	v, op, which = "x"	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._scoll	a::String, b::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._seq_len_n	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._setnm	v, nm	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._skipcomment!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._skipspace!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._special!	L::Lexer, fl::Int, fc::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._sqrt	x::Float64	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._str2num	s::Union{Missing, String}	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._str_upd	scum, stmp, empty::Bool, ismax::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._string!	L::Lexer, quote_::Char, forsym::Bool, fl::Int, fc::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._strip	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._strptime1	x, fmt::String, utc::Bool = true	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._strptime_secs	x, fmt::String	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._strptime_vec	xs, fmts::Vector{String}, utc::Bool = true	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._strptime_ymd	x::AbstractString, sep::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._subassign	x, mask::AbstractVector{Bool}, value	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._sublist!	P::Parser, closer::Symbol	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._subscript	s, nx::Int, names = nothing	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._summary_args	args, nms	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._symbol!	L::Lexer, c::Char, fl::Int, fc::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._synerr	P::Parser, t::Tok	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._token!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._tree_depth	e::Node	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._trunc_monat	t::Float64, monat::Bool	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._unary	op::String, v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._unary0	op::String, v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._undate	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ungetc!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._validate_tm!	tm::_TM	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._var_use	u	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._vec_size	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._warn	msg::AbstractString	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._wcstod	s::Vector{Char}, i::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._with_names	f	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._wmatch	name::String, s::Vector{Char}, i::Int	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._ymd_fast	x::String, sep::Char	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._yv	y	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr._yylex!	L::Lexer	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.as_logical	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.as_numeric	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.eval_r	expr, data = nothing; env = nothing, raw::Bool = false, kurz::Bool = false	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.from_julia	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.parse_r	s::AbstractString; kurz::Bool = false	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.parse_r	s::AbstractVector{<:AbstractString}; kurz::Bool = false	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.r_fmod	x1::Float64, x2::Float64	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.r_idiv	x1::Float64, x2::Float64	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.r_strtod	cs::Vector{Char}, i0::Int = 1	1	rumpf	GRX	A	Natur: Zahlumwandlung nach R-Regeln (Regelinterpreter; Formatierung ruft sie nach innen)
-julia/src/r/rexpr.jl	RExpr.to_julia	v	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.to_julia	v::CHR	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.to_julia	v::DAT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.to_julia	v::INT	1	rumpf	GRX	A	Natur: Regelinterpreter
-julia/src/r/rexpr.jl	RExpr.to_julia	v::LGL	1	rumpf	GRX	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.Base.copy	t::_TM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.Base.getindex	L::_LazyCols, k::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.Base.haskey	L::_LazyCols, k::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.CHR		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.DAT		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.DIF		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.INT		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.LGL		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.Lexer	s::String, kurz::Bool = false	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.NUM		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.Node	head::Symbol, val, line::Int = 0, col::Int = 0	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.Parser	L::Lexer, la	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._BINOP		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._CACHE		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._CACHE_LOCK		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._CACHE_MAX		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._CACHE_ORDER		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._CMP		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._CMPK		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._CONTEXTSTACK_SIZE		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._DEFAULT_NAN		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._DIF_MATH		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._EATS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._EMPTY		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._EOF		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._EPOCH		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._FUNS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._HT_MSG		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._IMAX		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._IWSPACE		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._KEYWORDS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._LDBL_EPS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._MAX_DEPTH		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._MAX_LEN		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._MISSING		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._MONTHS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._MONTH_DAYS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._MON_NAMES		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._MON_YDAY		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._NA		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._NA_INT		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._NKEY		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._NOEAT		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._NTab		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._NULLV		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._OPNAME		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._PRIMS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._RE_STRTOD		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._RULE_SAMMEL		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._SPECIAL_SYMS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._TM		1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._TOKNAME		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._TRUNC_UNITS		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._UNSUPPORTED		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._VAR_USE		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._WDAY_NAMES		1	konstante	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._argpos	fname, args, nms, ex, formals	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._arith	op::String, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._arith0	op::String, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_chr	v::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_chr	v::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_chr	v::DIF	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_chr	v::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_chr	v::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_chr	v::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_date	v::CHR, what = "x"	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_date	v::DAT, what = "x"	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_date	v::DIF, what = "x"	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_date	v::LGL, what = "x"	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_date	v::Union{NUM, INT}, what = "x"	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_date_chr	v::CHR, fmt = _MISSING, try_formats = nothing, optional = nothing	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_difftime	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_int	v::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_int	v::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_int	v::DIF	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_int	v::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_int	v::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_int	v::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_lgl	v::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_lgl	v::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_lgl	v::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_lgl	v::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_lgl	v::Union{DAT, DIF}	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_num	v::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_num	v::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_num	v::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_num	v::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._as_num	v::Union{DAT, DIF}	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._asreal1	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._bind	fname::String, args, nms, exprs, formals::Vector{String}	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._binnames	a, b, n	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._c_names	args, nms	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._callx_error	f::Node	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._check_logic	v, op	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._civil_from_days	z::Integer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._cls	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._cmpres	op::String, c::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._coerce	v, t::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._colon	a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._columns	::Nothing	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._columns	data	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._compare	op::String, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._compare0	op::String, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._cond1	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._cp	T, r	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._cpop!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._cpush!	L::Lexer, c::Char, k::Int = 1	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ctop	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ctx_kurz	L::Lexer, line::Int, col::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ctx_lines	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ctx_long	L::Lexer, line::Int, col::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._date_arith	op, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._date_chr	x::Float64	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._date_math	fname	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._date_out	v::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._day_of_the_week!	tm::_TM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._day_of_the_year!	tm::_TM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._dayf	::Missing	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._dayf	d::Date	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._days_from_civil	y::Int, m::Int, d::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._dbl2int	x::Float64, flag::Ref{Bool}	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._deparse	e::Node	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._depth_error		1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._dif_math	fname	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._dif_summary	vals	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._difftime_ops	op, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._dim	mon::Int, yr::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._env_get	env, name::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ev	e::Node, c::Ctx	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ev_ifelse	e::Node, c::Ctx	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ev_win	e::Node, c::Ctx	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._expect!	P::Parser, k::Symbol	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._expr!	P::Parser, minbp::Int, ctx::Symbol, first::Union{Nothing, Tok} = nothing	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._expr0!	P::Parser, minbp::Int, ctx::Symbol, first::Union{Nothing, Tok} = nothing	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_abs	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_anyall	args, nms, ex, isany::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_aschr	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_asdate	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_asint	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_aslgl	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_asnum	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_c	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_c0	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_cumsum	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_cumx	fname::String, kind::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_diff	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_head	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_identity	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_ifelse	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_isfinite	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_isinfinite	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_isna	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_isnan	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_istf	args, nms, ex, val::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_length	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_log	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_mean	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_median	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_minmax	args, nms, ex, ismax::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_nchar	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_pminmax	args, nms, ex, greater::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_quantile	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_rep	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_rev	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_round	args, nms, ex; signif = false	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_sd	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_seq_len	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_sum	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_tail	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_trunc	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_var	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_vector	fname::String, mk	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_which	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._f_xor	args, nms, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._first	a	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._flag	v, dflt::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._flag_if	v, dflt::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._flag_istrue	v, dflt::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._flag_pminmax	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._fmt_list	f	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._format_perc	probs, digits	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._getc!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._getnames	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._glibc_fix!	tm::_TM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._has_placeholder	e::Node	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._hexval	c::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ht_n	x, n, ex	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._i2d	x::Union{Missing, Int}	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ifpop!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ifpush!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._in	a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._index	x, s	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._index2	x, s	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._int_ok	x	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._int_ok	x::Integer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._internal_cls	r, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._iop	op::String, x::Union{Missing, Int}, y::Union{Missing, Int}, of::Ref{Bool}	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isalnum_u	c::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isalpha_u	c::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isblank_str	cs::Vector{Char}, i::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isblank_u	c::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isdig	c::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isleap	y::Integer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isna_el	x	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isna_vec	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._isspace_c	c::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._kn_ifelse	f	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._kn_math2	fname, second	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._kn_rep	f	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._kn_x	fname, formals = ("x",)	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._kwvalue	s::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._len2	a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._len_error		1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._lexerr	L::Lexer, msg::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._lgl_str	x	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._logic	op::String, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._logic0	op::String, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._lookup	name::String, c::Ctx	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._math1	fname::String, f	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._missing_arg	nm	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._mkcall	f, args::Vector{Node}, line = 0, col = 0	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._na_of	::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._na_of	::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._na_of	::DIF	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._na_of	::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._na_of	::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._na_of	::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._nan_warn	x::NUM, r::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._nanop	x::Float64, y::Float64	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._next!	P::Parser	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._nextchar!	L::Lexer, e::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._nm	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._not	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._not0	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ntab		1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._num_arg	x	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._numeric!	L::Lexer, c::Char, fl::Int, fc::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ops_method	op, a, b	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._oror_cond	x, yfn	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._parse_all	s::String, kurz::Bool = false	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._parse_errmsg	L::Lexer, line::Int, col::Int, msg::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._peek!	P::Parser	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._pipe	lhs::Node, rhs::Node, r1::Tok	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._pminmax_obj	xs, narm, greater::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._postfix!	P::Parser, lhs::Node, t::Tok	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._prim1	fname, args, nms	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._primary!	P::Parser, t::Tok	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._public	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._public	v::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._public	v::DIF	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._qnan	x::Float64	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._quantile_date_check	xv, probs, narm, typ	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rawstring!	L::Lexer, quote_::Char, fl::Int, fc::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rclass	::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rclass	::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rclass	::DIF	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rclass	::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rclass	::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rclass	::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._real_upd	zcum::Float64, tmp::Float64, ismax::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rec	v, i	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rep_counts	x::AbstractVector, tf::AbstractVector	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rep_each	x::AbstractVector, each::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rep_len	v, n::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rep_lo	x::AbstractVector, lo::Int, m::Int, each::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rep_times	x::AbstractVector, t::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rm1	f	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._round0	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rsign	x::Float64	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtype	::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtype	::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtype	::DIF	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtype	::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtype	::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtype	::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtypeof	::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtypeof	::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtypeof	::DIF	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtypeof	::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtypeof	::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._rtypeof	::NUM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._scalar_lgl	v, op, which = "x"	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._scoll	a::String, b::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._seq_len_n	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._setnm	v, nm	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._skipcomment!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._skipspace!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._special!	L::Lexer, fl::Int, fc::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._sqrt	x::Float64	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._str2num	s::Union{Missing, String}	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._str_upd	scum, stmp, empty::Bool, ismax::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._string!	L::Lexer, quote_::Char, forsym::Bool, fl::Int, fc::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._strip	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._strptime1	x, fmt::String, utc::Bool = true	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._strptime_secs	x, fmt::String	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._strptime_vec	xs, fmts::Vector{String}, utc::Bool = true	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._strptime_ymd	x::AbstractString, sep::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._subassign	x, mask::AbstractVector{Bool}, value	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._sublist!	P::Parser, closer::Symbol	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._subscript	s, nx::Int, names = nothing	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._summary_args	args, nms	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._symbol!	L::Lexer, c::Char, fl::Int, fc::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._synerr	P::Parser, t::Tok	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._token!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._tree_depth	e::Node	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._trunc_monat	t::Float64, monat::Bool	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._unary	op::String, v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._unary0	op::String, v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._undate	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ungetc!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._validate_tm!	tm::_TM	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._var_use	u	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._vec_size	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._warn	msg::AbstractString	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._wcstod	s::Vector{Char}, i::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._with_names	f	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._wmatch	name::String, s::Vector{Char}, i::Int	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._ymd_fast	x::String, sep::Char	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._yv	y	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr._yylex!	L::Lexer	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.as_logical	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.as_numeric	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.eval_r	expr, data = nothing; env = nothing, raw::Bool = false, kurz::Bool = false	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.from_julia	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.parse_r	s::AbstractString; kurz::Bool = false	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.parse_r	s::AbstractVector{<:AbstractString}; kurz::Bool = false	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.r_fmod	x1::Float64, x2::Float64	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.r_idiv	x1::Float64, x2::Float64	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.r_strtod	cs::Vector{Char}, i0::Int = 1	1	rumpf	IRN	A	Natur: Zahlumwandlung nach R-Regeln (Regelinterpreter; Formatierung ruft sie nach innen)
+julia/src/r/rexpr.jl	RExpr.to_julia	v	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.to_julia	v::CHR	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.to_julia	v::DAT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.to_julia	v::INT	1	rumpf	IRN	A	Natur: Regelinterpreter
+julia/src/r/rexpr.jl	RExpr.to_julia	v::LGL	1	rumpf	IRN	A	Natur: Regelinterpreter
 julia/src/r/rformat.jl	_SPBUFS		1	konstante	IRN	A	Natur: R-Nachbau (wird aufgelöst)
 julia/src/r/rformat.jl	_SPBuf		1	rumpf	IRN	A	Natur: R-Nachbau (wird aufgelöst)
 julia/src/r/rformat.jl	_SPLOCK		1	konstante	IRN	A	Natur: R-Nachbau (wird aufgelöst)
@@ -3969,7 +3969,7 @@ python/simlev/_por_util.py	_match_arg		1	rumpf	POR	R	Regel nach Rufern: KON 2, I
 python/simlev/_por_util.py	_na		1	rumpf	POR	R	Regel nach Rufern: SIM 1, AUS 1, POR 2, DSH 1
 python/simlev/_por_util.py	_pmatch		1	rumpf	POR	R	Regel nach Rufern: POR 1, DSH 1
 python/simlev/_por_util.py	_which_min		1	rumpf	POR	C	Rufer: POR
-python/simlev/_prn_lib_opt.py	_bounds		1	rumpf	PRN	R	Regel nach Rufern: GOP 2, PRN 4 (Gegenstücke gemeinsam)
+python/simlev/_gop_lib_opt.py	_bounds		1	rumpf	PRN	R	Regel nach Rufern: GOP 2, PRN 4 (Gegenstücke gemeinsam)
 python/simlev/_pz_abh.py	dcc_filter		1	rumpf	ABH	C	Aufrufhülle
 python/simlev/_pz_abh.py	_cop_eval		1	rumpf	ABH	C	Aufrufhülle
 python/simlev/_pz_abh.py	_cop_indep_test		1	rumpf	ABH	C	Aufrufhülle
@@ -4294,314 +4294,314 @@ python/simlev/_r/parallel.py	_warn_again		1	rumpf	ILS	A	Natur: Laufsteuerung der
 python/simlev/_r/parallel.py	_worker		1	rumpf	ILS	A	Natur: Laufsteuerung der Hülle
 python/simlev/_r/parallel.py	fork_available		1	rumpf	ILS	A	Natur: Laufsteuerung der Hülle
 python/simlev/_r/parallel.py	par_lapply		1	rumpf	ILS	A	Natur: Laufsteuerung der Hülle
-python/simlev/_r/rexpr.py	Ctx.__init__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	Lexer.__init__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	Node.__init__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	Parser.__init__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	Tok.__init__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_BINOP		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_CACHE		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_CACHE_LOCK		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_CACHE_MAX		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_CMP		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_CMPK		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_CONTEXTSTACK_SIZE		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_DEFAULT_NAN		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_DIF_MATH		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_EATS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_EMPTY		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_EOF		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_EPOCH		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_EPOCH_ORD		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_FAST_MIN		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_FUNS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_HT_MSG		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_IMAX		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_IWSPACE		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_KEYWORDS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_LDBL_EPS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_LazyCols.__contains__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_LazyCols.__getitem__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_LazyCols.__init__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_LazyCols._get		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_MAX_DEPTH		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_MAX_LEN		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_MISSING		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_MONTHS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_MONTH_DAYS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_MON_NAMES		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_MON_YDAY		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_NOEAT		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_NOTFOUND		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_NPCMP		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_NPOP		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_NULLV		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_OPNAME		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_PRIMS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_REP_BLOCK		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_REP_TEIL		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_RE_STRTOD		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_RULE_SAMMEL		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_R_NAN		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_SIMPLE_ESC		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_SIMPLE_TOK		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_SPECIAL_SYMS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_TM.__init__		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_TM.copy		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_TOKNAME		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_TRUNC_UNITS		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_UNSUPPORTED		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_VAR_USE		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_WDAY_NAMES		1	konstante	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_argpos		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_arith		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_arith0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_as_chr		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_as_date		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_as_date_chr		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_as_difftime		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_as_int		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_as_lgl		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_as_num		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_asreal1		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_bind		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_binnames		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_c_names		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_caller_env		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_callx_error		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cdivi		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_check_logic		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_civil_from_days		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cls		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cmodi		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cmpres		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_coerce		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_colon		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_columns		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_compare		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_compare0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cond1		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cp		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cpop		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_cpush		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ctop		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ctx_kurz		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ctx_lines		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ctx_long		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_d		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_date_arith		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_date_chr		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_date_math		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_day_of		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_day_of_the_week		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_day_of_the_year		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_dayf		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_days_from_civil		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_dbl2int		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_deparse		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_depth_error		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_dif_math		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_dif_summary		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_difftime_ops		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_dim		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_drop_na		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_eg		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_env_get		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_error		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ev		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ev_ifelse		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ev_win		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_expect		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_expr		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_expr0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f2na		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_abs		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_anyall		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_aschr		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_asdate		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_asint		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_aslgl		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_asnum		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_c		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_c0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_cumsum		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_cumx		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_diff		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_head		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_identity		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_ifelse		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_isfinite		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_isinfinite		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_isna		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_isnan		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_istf		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_length		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_log		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_mean		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_median		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_minmax		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_nchar		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_pminmax		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_quantile		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_rep		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_rev		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_round		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_sd		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_seq_len		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_sum		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_tail		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_trunc		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_var		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_vector		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_which		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_f_xor		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fadd		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fast_arith		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fast_compare		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fast_logic		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fceil_		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fdiv		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ffloor_		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_first		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_flag		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_flag_if		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_flag_istrue		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_flag_pminmax		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fmt_list		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fmul		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_format_perc		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_from_seq		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fsign_		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_fsub		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ftrunc_		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_getc		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_glibc_fix		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_has_placeholder		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_hexval		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ht_n		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ifpop		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ifpush		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_in		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_index		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_index2		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_int_ok		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_internal_cls		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_iop		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_is_data		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_is_na_obj		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_isalnum_u		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_isblank_u		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_isdig		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_isleap		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_isletter		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_isna_el		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_isna_vec		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_kn_ifelse		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_kn_math2		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_kn_rep		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_kn_x		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_kwvalue		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_len2		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_len_error		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_lexerr		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_lgl_masks		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_lgl_str		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_like		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_like_iter		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_lm1		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_log1		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_logb		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_logbase_nan		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_logic		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_logic0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_lookup		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_math1		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_missing_arg		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_mkcall		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_na_of		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_nan_warn		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_nanlike		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_nanop		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_nbytes		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_next		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_nextchar		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_nm		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_not		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_not0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_npf		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_num_arg		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_numeric		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ops_method		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_oror_cond		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_parse_all		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_parse_errmsg		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_peek		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_pipe		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_pminmax_obj		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_postfix		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_pow		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_prim1		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_primary		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_quantile_date_check		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rawstring		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rclass		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_real_upd		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rec		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rep_counts		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rep_each		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rep_inplace		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rep_len		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_round0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rtype		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_rtypeof		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_scalar_lgl		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_scoll		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_seq_len_n		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_setnm		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_skipcomment		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_skipspace		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_special		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_sqrt		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_str_upd		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_string		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_strip		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_strptime1		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_strptime_secs		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_strptime_vec		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_strptime_w		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_strptime_ymd		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_subassign		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_sublist		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_subscript		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_summary_args		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_symbol		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_synerr		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_textwidth		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_token		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_tree_depth		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_unary		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_unary0		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_undate		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ungetc		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_validate_tm		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_var_use		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_vec_size		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_warn		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_wcstod		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_wmatch		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_ymd_fast		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_yv		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_yylex		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	_zsign		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	as_logical		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	as_numeric		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	eval_r		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	from_python		1	rumpf	GRX	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	Ctx.__init__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	Lexer.__init__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	Node.__init__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	Parser.__init__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	Tok.__init__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_BINOP		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_CACHE		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_CACHE_LOCK		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_CACHE_MAX		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_CMP		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_CMPK		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_CONTEXTSTACK_SIZE		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_DEFAULT_NAN		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_DIF_MATH		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_EATS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_EMPTY		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_EOF		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_EPOCH		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_EPOCH_ORD		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_FAST_MIN		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_FUNS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_HT_MSG		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_IMAX		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_IWSPACE		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_KEYWORDS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_LDBL_EPS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_LazyCols.__contains__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_LazyCols.__getitem__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_LazyCols.__init__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_LazyCols._get		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_MAX_DEPTH		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_MAX_LEN		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_MISSING		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_MONTHS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_MONTH_DAYS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_MON_NAMES		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_MON_YDAY		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_NOEAT		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_NOTFOUND		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_NPCMP		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_NPOP		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_NULLV		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_OPNAME		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_PRIMS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_REP_BLOCK		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_REP_TEIL		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_RE_STRTOD		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_RULE_SAMMEL		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_R_NAN		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_SIMPLE_ESC		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_SIMPLE_TOK		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_SPECIAL_SYMS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_TM.__init__		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_TM.copy		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_TOKNAME		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_TRUNC_UNITS		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_UNSUPPORTED		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_VAR_USE		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_WDAY_NAMES		1	konstante	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_argpos		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_arith		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_arith0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_as_chr		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_as_date		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_as_date_chr		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_as_difftime		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_as_int		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_as_lgl		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_as_num		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_asreal1		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_bind		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_binnames		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_c_names		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_caller_env		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_callx_error		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cdivi		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_check_logic		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_civil_from_days		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cls		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cmodi		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cmpres		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_coerce		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_colon		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_columns		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_compare		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_compare0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cond1		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cp		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cpop		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_cpush		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ctop		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ctx_kurz		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ctx_lines		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ctx_long		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_d		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_date_arith		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_date_chr		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_date_math		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_day_of		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_day_of_the_week		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_day_of_the_year		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_dayf		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_days_from_civil		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_dbl2int		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_deparse		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_depth_error		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_dif_math		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_dif_summary		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_difftime_ops		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_dim		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_drop_na		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_eg		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_env_get		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_error		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ev		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ev_ifelse		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ev_win		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_expect		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_expr		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_expr0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f2na		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_abs		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_anyall		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_aschr		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_asdate		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_asint		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_aslgl		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_asnum		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_c		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_c0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_cumsum		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_cumx		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_diff		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_head		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_identity		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_ifelse		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_isfinite		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_isinfinite		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_isna		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_isnan		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_istf		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_length		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_log		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_mean		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_median		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_minmax		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_nchar		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_pminmax		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_quantile		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_rep		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_rev		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_round		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_sd		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_seq_len		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_sum		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_tail		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_trunc		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_var		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_vector		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_which		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_f_xor		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fadd		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fast_arith		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fast_compare		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fast_logic		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fceil_		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fdiv		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ffloor_		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_first		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_flag		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_flag_if		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_flag_istrue		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_flag_pminmax		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fmt_list		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fmul		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_format_perc		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_from_seq		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fsign_		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_fsub		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ftrunc_		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_getc		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_glibc_fix		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_has_placeholder		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_hexval		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ht_n		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ifpop		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ifpush		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_in		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_index		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_index2		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_int_ok		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_internal_cls		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_iop		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_is_data		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_is_na_obj		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_isalnum_u		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_isblank_u		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_isdig		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_isleap		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_isletter		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_isna_el		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_isna_vec		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_kn_ifelse		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_kn_math2		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_kn_rep		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_kn_x		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_kwvalue		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_len2		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_len_error		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_lexerr		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_lgl_masks		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_lgl_str		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_like		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_like_iter		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_lm1		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_log1		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_logb		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_logbase_nan		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_logic		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_logic0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_lookup		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_math1		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_missing_arg		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_mkcall		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_na_of		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_nan_warn		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_nanlike		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_nanop		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_nbytes		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_next		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_nextchar		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_nm		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_not		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_not0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_npf		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_num_arg		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_numeric		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ops_method		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_oror_cond		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_parse_all		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_parse_errmsg		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_peek		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_pipe		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_pminmax_obj		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_postfix		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_pow		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_prim1		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_primary		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_quantile_date_check		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rawstring		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rclass		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_real_upd		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rec		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rep_counts		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rep_each		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rep_inplace		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rep_len		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_round0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rtype		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_rtypeof		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_scalar_lgl		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_scoll		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_seq_len_n		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_setnm		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_skipcomment		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_skipspace		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_special		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_sqrt		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_str_upd		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_string		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_strip		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_strptime1		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_strptime_secs		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_strptime_vec		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_strptime_w		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_strptime_ymd		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_subassign		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_sublist		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_subscript		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_summary_args		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_symbol		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_synerr		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_textwidth		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_token		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_tree_depth		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_unary		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_unary0		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_undate		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ungetc		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_validate_tm		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_var_use		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_vec_size		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_warn		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_wcstod		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_wmatch		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_ymd_fast		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_yv		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_yylex		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	_zsign		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	as_logical		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	as_numeric		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	eval_r		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	from_python		1	rumpf	IRN	A	Natur: Regelinterpreter
 python/simlev/_r/rexpr.py	isna_strict		1	rumpf	IPR	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
-python/simlev/_r/rexpr.py	parse_r		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	r_fmod		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	r_idiv		1	rumpf	GRX	A	Natur: Regelinterpreter
-python/simlev/_r/rexpr.py	to_python		1	rumpf	GRX	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	parse_r		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	r_fmod		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	r_idiv		1	rumpf	IRN	A	Natur: Regelinterpreter
+python/simlev/_r/rexpr.py	to_python		1	rumpf	IRN	A	Natur: Regelinterpreter
 python/simlev/_r/rformat.py	_DEP_ESC		1	konstante	IRN	A	Natur: R-Nachbau (wird aufgelöst)
 python/simlev/_r/rformat.py	_NA_INT		1	konstante	IRN	A	Natur: R-Nachbau (wird aufgelöst)
 python/simlev/_r/rformat.py	_as_str		1	rumpf	IRN	A	Natur: R-Nachbau (wird aufgelöst)

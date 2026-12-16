@@ -49,4 +49,4 @@ def kde(x, bw=None, n=512, from_=None, to=None, cut=3, weights=None):
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_lib_linalg import _vec, bcs_rv  # noqa: E402
+from ._gla_lib_linalg import _vec, bcs_rv  # noqa: E402

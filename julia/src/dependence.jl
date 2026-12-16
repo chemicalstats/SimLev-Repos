@@ -22,7 +22,7 @@
 module Dependence
 
 import ..SimLev
-using ..SimLev: _match_arg   # por_util.jl (seit 1.6.1 eine Fassung)
+using ..SimLev: _match_arg   # ipr_pruefen.jl (seit 1.6.1 eine Fassung)
 using ..SimLev: _grid_bars!, _grid_lines!, _grid_scatter!, _grid_svg
 using Dates
 

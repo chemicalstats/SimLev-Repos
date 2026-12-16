@@ -271,7 +271,7 @@ function xirr_rate(t::Union{Real,AbstractVector}, amount::Union{Real,AbstractVec
     return v[]
 end
 
-"""Übrige Rechnungen der Engine-Schicht im Kern (seit 1.7.0, research_vec op 64; Arten in `core/slk_por_research.h`):
+"""Übrige Rechnungen der Engine-Schicht im Kern (seit 1.7.0, research_vec op 64; Arten in `core/slk_iba_verteiler.h`):
 0 Zahlen des Steuerberichts, 1 `summary`, 2 offene Lots."""
 _eng_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(64, Float64[Float64(v) for v in x],
                                                              Float64[art; Float64[Float64(p) for p in par]], nout)
@@ -288,9 +288,3 @@ include("sim_phases.jl")
 include("sim_engine.jl")   # Tagesengine im C++-Kern
 include("sim_evaluate.jl")
 include("sim_blocks.jl")
-include("pla_sim_blocks.jl")
-include("ueb_sim_blocks.jl")
-include("gnu_sim_blocks.jl")
-include("sim_prepared.jl")  # Studienkern: vorbereiteter Kernlauf je Pfad (seit 1.6.5)
-include("wra_wrapper.jl")       # Fonds-Wrapper: Anteilswert über simulation()
-include("sim_wrapper.jl")

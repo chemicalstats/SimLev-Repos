@@ -2,6 +2,7 @@
 
 Diese Datei enthält:
   _kal_raster()
+  _is_num_scalar()
 Hüllen im Modul simlev._ext: src/_ext_gka.cpp (slc_kal_raster); Rechnung in slc_gka_kal.cpp, slc_gka_kal.h
   (src/core/, Kopien von core/).
 """
@@ -31,5 +32,11 @@ def _kal_raster(day, cols):
     return z - 1, [XG[j * g:(j + 1) * g] for j in range(k)], tage
 
 
+def _is_num_scalar(x) -> bool:
+    """Zahl als Skalar (int, float, numpy), kein Wahrheitswert (seit 1.6.4 eine Fassung für deep_analysis und
+    scenarios)."""
+    return isinstance(x, (int, float, np.integer, np.floating)) and not isinstance(x, (bool, np.bool_))
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_util import _f64  # noqa: E402
+from ._gnu_util import _f64  # noqa: E402

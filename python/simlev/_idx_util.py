@@ -22,4 +22,4 @@ def _kal_asof(t, x, vor):
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_util import _f64  # noqa: E402
+from ._gnu_util import _f64  # noqa: E402

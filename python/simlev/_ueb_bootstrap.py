@@ -12,8 +12,8 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._dsh_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
-from ._tak_util import _unique as _uniq
+from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
+from ._kon_util import _unique as _uniq
 
 
 def _summary_study(obj, metrics=("cagr", "ttwror", "max_drawdown", "sharpe", "ulcer_index", "final_value"),

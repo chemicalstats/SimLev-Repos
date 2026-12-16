@@ -23,22 +23,22 @@ import numpy as np
 import pandas as pd
 
 from ._sim_base import _study_scope  # Prüf-Cache je Studie (seit 1.5.1)
-from . import _gzu_lib as _sl_gzu, _ueb_lib as _sl_ueb, _gmo_lib_linalg as _sl_gmo
+from . import _gzu_lib as _sl_gzu, _gmo_lib_linalg as _sl_gmo
 from ._r.rlist import RList
-from ._por_util import _match_arg
-from ._ueb_data_prep import _e5_choice
-from ._kon_data_prep import _to_date
+from ._ipr_pruefen import _match_arg
+from ._ipr_pruefen import _e5_choice
+from ._gnu_data_prep import _to_date
 from ._ipr_pruefen import chk_date1, chk_int1, chk_msg, chk_name1, chk_nofactor, chk_scalar, chk_stop, chk_choice
 from ._gnu_util import _stats
-from ._dsh_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
-from ._ent_util import _fmt1
+from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
+from ._gnu_util import _fmt1
 from ._ueb_util import _is_strategy
-from ._kon_util import _message
-from ._tak_util import _unique as _uniq
+from ._gnu_util import _message
+from ._kon_util import _unique as _uniq
 
 __all__ = ["bootstrap_study_metrics", "bootstrap_study", "SimLevBootstrapStudy", "SummarySimLevBootstrapStudy"]
 
-from ._boo_util import _quiet
+from ._gnu_util import _quiet
 
 
 def _quantile7(x, probs):
@@ -631,7 +631,7 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
     if seed is None:                    # None -> einmal k aus G
         seed = _sl_gzu.next_seed()
     else:
-        _sl_ueb.check_seed(seed, "bootstrap_study")
+        _sl_gzu.check_seed(seed, "bootstrap_study")
     n_paths = setup["n_paths"]
     streams = _sl_gzu.streams(seed, n_paths)                                          # U_i = J^i(S_0)
     ids = np.arange(1, n_paths + 1)
@@ -700,7 +700,7 @@ def bootstrap_study(data, config, method="stationary", n=1000, strategies=None, 
 
     # seit 1.6.6: Hinweise je Pfad gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben
     from ._stu_util import _hinweise_ausgeben
-    from ._kon_util import _hinweise_sammeln
+    from ._gnu_util import _hinweise_sammeln
 
     def eval_path(i):
         return _hinweise_sammeln(eval_path0, i)
@@ -1136,7 +1136,8 @@ from ._boo_bootstrap import (  # noqa: E402
     _duplicated, _pfad_filled, _aux_type_of, _is_config, _R_QUANT_NA, _boot_setup, _draw_path, _res_get, _R_LAENGE,
     _par_lapply
 )
-from ._ent_bootstrap import _stop, _sp, _get, _strip1, _keep_count  # noqa: E402
+from ._ent_bootstrap import _sp, _strip1, _keep_count  # noqa: E402
+from ._gnu_bootstrap import _stop, _get  # noqa: E402
 from ._gnu_bootstrap import _NAN, _warn, _seq_dates, _ret_paar, _R_NA_BED  # noqa: E402
 from ._sim_bootstrap import _LINE  # noqa: E402
 from ._ueb_bootstrap import _summary_study  # noqa: E402

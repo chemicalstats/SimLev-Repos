@@ -10,7 +10,8 @@
 #   .SA_TEST
 #   .SA_TEST_TEXT
 #   .sa_lrv()
-# .Call-Huellen: src/b_gka.cpp (C_ind_mask); src/b_ind.cpp (C_sl_ana_bins, C_sl_ana_forward, C_sl_ana_group_mean),
+#   .oa_rv()
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask); src/b_ind.cpp (C_sl_ana_bins, C_sl_ana_forward, C_sl_ana_group_mean),
 #   registriert in src/init.cpp; Rechnung in slc_ind_ana.cpp, slc_ind_ana.h, slk_gka_handel.h (Kopien von core/).
 # =============================================================================
 
@@ -233,7 +234,7 @@ signal_analysis <- function(data, signal, target, horizon = 21L, step = NULL, bi
   # sonst bei Daten mit Sonntagszeilen ein wiederholter Kurs kein Handelstag) mit Kurs; horizon und step zaehlen Handelstage, ppy aus den Handelstagen (bis 1.6.5 Zeilen)
   if (!is.null(fl)) fl <- fl[o]
   if (n) {
-    td <- .Call(C_ind_mask, px, fl, as.numeric(d), .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
+    td <- .Call(C_gka_mask, px, fl, as.numeric(d), .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
     d <- d[td]; sig <- sig[td]; px <- px[td]; if (!is.null(s2all)) s2all <- s2all[td]; n <- length(d)
   }
   px <- .fill_na(px, "locf", keep_leading = TRUE)
@@ -374,3 +375,7 @@ plot.SimLevSignalAnalysis <- function(x, ...) {
   invisible(seq_len(L))
   .research_vec(11L, c(a, b), c(length(a), L), 1L)
 }
+
+# uebrige Rechnungen von analysis_tests und optimize im Kern (seit 1.7.0, research_vec op 60; Arten in
+# core/slk_iba_verteiler.h)
+.oa_rv <- function(art, x, par, nout) .research_vec(60L, as.double(x), c(art, par), nout)

@@ -6,7 +6,7 @@ from . import _ext
 from ._gla_lib_linalg import _fmat
 from ._gla_lib_linalg import _is_mat
 from ._gla_lib_linalg import _mat
-from ._kon_lib_linalg import _vec
+from ._gla_lib_linalg import _vec
 
 __all__ = [
     "chol", "chol_band", "backsolve", "solve_spd", "logdet_spd", "eigen_sym", "crossprod", "tcrossprod", "logit_irls",

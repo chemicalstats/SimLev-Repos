@@ -27,8 +27,8 @@ from ._sim_blocks import (
 )
 from ._sim_config import _fmt15 as _fmt
 from ._sim_config import Strategy, _is_wrapper, _strategy_wrappers, create_strategy, strategy_validate
-from ._wra_config import _wrapper_assets_text
-from ._kon_data_prep import _to_date
+from ._sim_config import _wrapper_assets_text
+from ._gnu_data_prep import _to_date
 from ._ipr_pruefen import chk_is_factor, chk_msg, chk_scalar, chk_stop
 
 __all__ = ["wrapper_config", "wrapper_nav", "SimLevWrapperConfig", "SimLevWrapperNav"]
@@ -395,3 +395,11 @@ quiet_fp(globals(), ["wrapper_config", "wrapper_nav", "SimLevWrapperConfig", "Si
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._sim_wrapper import _wrapper_nav_calc  # noqa: E402
+
+
+# Registrierung an der Engine: ``_sim_wrapper._wrapper_nav_calc`` erzeugt Objekte dieser Klassen
+from . import _sim_wrapper as _sim_wrapper_mod  # noqa: E402
+
+_sim_wrapper_mod.SimLevWrapperConfig = SimLevWrapperConfig
+_sim_wrapper_mod._NavAttrs = _NavAttrs
+_sim_wrapper_mod.SimLevWrapperNav = SimLevWrapperNav

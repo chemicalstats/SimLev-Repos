@@ -3,8 +3,8 @@
 import numpy as np
 
 from . import _ext
-from ._abh_lib import nthreads
-from ._boo_lib import _draw
+from ._gpa_lib import nthreads
+from ._gzu_lib import _draw
 from ._gzu_lib import _apply
 
 __all__ = [

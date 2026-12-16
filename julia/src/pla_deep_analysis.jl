@@ -9,11 +9,5 @@
 # Die Hilfen im ersten Abschnitt (Datum, Schlüssel, Statistik-/Formatierungs-
 # aufrufe, SVG) nutzen auch Planning und AnalysisTests.
 
-"Zeichenketten eines (Vektor-)Ergebnisses."
-_strs(x) = x isa AbstractString ? [String(x)] : String[String(e) for e in x]
-
-"Druckausgabe (Text von `print()`, RFmt.print_*) mit abschließendem Zeilenumbruch."
-_print_txt(f::Function, args...; kw...) = String(f(args...; kw...)) * "\n"
-
 "`print(<named vector>)`."
 _print_vector(io::IO, v) = print(io, _print_txt(SimLev.RFmt.print_vector, v))

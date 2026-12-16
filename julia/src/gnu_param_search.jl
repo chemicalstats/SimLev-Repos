@@ -19,3 +19,5 @@ function _as_frame(df)
     isempty(kv) && error("'data' must be a data.frame")
     return SL.RFrame((k => collect(v) for (k, v) in kv)...)
 end
+
+_vec(v) = v isa AbstractVector ? (v isa SL.RVector ? v.values : v) : [v]

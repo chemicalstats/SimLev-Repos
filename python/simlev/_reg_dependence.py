@@ -3,11 +3,9 @@
 - :func:`regime_subset`        Zeilen eines Regimes für Stress-Bootstraps
 
 Diese Datei enthält:
-  _e4_isna()
   _E4_TRUE
   _E4_FALSE
   _e4_cond()
-  _rmax()
   _cut_n()
 """
 from __future__ import annotations
@@ -17,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from ._ipr_pruefen import env_from_caller
-from ._kon_data_prep import _to_date
+from ._gnu_data_prep import _to_date
 from ._gnu_util import _stats
 
 __all__ = ["regime_subset"]
@@ -31,10 +29,6 @@ __all__ = ["regime_subset"]
 from ._ipr_pruefen import (chk_bool1, chk_choice, chk_cols, chk_col_nofactor, chk_df, chk_fmt, chk_int1,  # noqa: E402
                        chk_is_factor, chk_max, chk_msg, chk_name1, chk_nofactor, chk_num1, chk_scalar, chk_stop,
                        SL_MAX_N)
-
-def _e4_isna(v):
-    from ._sim_base import _isna
-    return _isna(v)
 
 
 _E4_TRUE = ("T", "TRUE", "true", "True")
@@ -85,12 +79,6 @@ def _e4_cond(cond, fn):
         else:
             chk_stop("e4.bedingung", fn)
     return out
-
-
-def _rmax(*xs):
-    """R ``max()``: NA/NaN pflanzt sich fort (NA vor NaN); sonst das erste größte Element (seit 1.7.0 im Kern,
-    op 58 Art 13)."""
-    return float(_dep_rv(13, _rvals(xs), [1], 1)[0])
 
 
 def _cut_n(x, k):
@@ -192,7 +180,8 @@ quiet_fp(globals(), ["regime_subset"])
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._abh_dependence import _e4_count, _dep_rv  # noqa: E402
+from ._ind_dependence import _dep_rv  # noqa: E402
+from ._kon_dependence import _e4_count  # noqa: E402
 from ._gnu_dependence import _eval_condition  # noqa: E402
-from ._ind_dependence import _rvals  # noqa: E402
 from ._kon_dependence import _e4_numscalar  # noqa: E402
+from ._kon_dependence import _e4_isna  # noqa: E402

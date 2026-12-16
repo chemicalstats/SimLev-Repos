@@ -16,7 +16,10 @@
 #pragma GCC optimize ("fp-contract=off")
 #endif
 
-#include "slk_por_research.h"
+#include "slk_gfe_research.h"   // Rollkerne roll_mean_core, roll_max_core, roll_cov_core (slk_ind_roll.h)
+#include "slc_gnu_rbase.h"
+#include "slc_gka_rbase.h"
+#include "slc_gnu_num.h"
 #include "indicator_ids.h"
 #include "slc_gka_kal.h"
 #include "slc_gre_ret.h"   // seit 1.7.0: Renditen aus Kursen ueber sl_ret_quot

@@ -18,10 +18,11 @@ import pandas as pd
 
 from . import _ext
 from ._iau_dates import days_from_civil
-from ._sim_dates import from_days
+from ._kon_util import from_days
 from ._meldungen import EVAL_WARN as _MELD_EVAL_WARN
-from ._r.rformat import _is_num, r_as_character, r_sprintf  # noqa: F401 (_is_num auch für Nachbarmodule)
-from ._por_util import _match_arg
+from ._gnu_util import _is_num  # noqa: F401 (_is_num auch für Nachbarmodule)
+from ._r.rformat import r_as_character, r_sprintf
+from ._ipr_pruefen import _match_arg
 from ._sim_tax_tariff import SimLevTaxTariff
 from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
 from ._ipr_pruefen import chk_msg   # seit 1.6.6
@@ -39,8 +40,8 @@ def _cat(text: str) -> None:
 
 
 def _message(text: str) -> None:
-    """``message()``: Hinweis auf stderr (seit 1.6.6 über ``_kon_util._message``, in Studien gesammelt)."""
-    from ._kon_util import _message as m
+    """``message()``: Hinweis auf stderr (seit 1.6.6 über ``_gnu_util._message``, in Studien gesammelt)."""
+    from ._gnu_util import _message as m
     m(text)
 
 
@@ -60,24 +61,9 @@ def _sp(fmt: str, *args) -> str:
 
 def _eng_rv(art: int, x, par, nout: int) -> np.ndarray:
     """Übrige Rechnungen der Engine-Schicht im Kern (seit 1.7.0, research_vec op 64; Arten in
-    ``core/slk_por_research.h``): 0 Zahlen des Steuerberichts, 1 ``summary``, 2 offene Lots."""
-    from ._dsh_signals_core import research_vec
+    ``core/slk_iba_verteiler.h``): 0 Zahlen des Steuerberichts, 1 ``summary``, 2 offene Lots."""
+    from ._gnu_signals_core import research_vec
     return research_vec(64, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
-
-
-def _isna(x: Any) -> bool:
-    if x is None:
-        return True
-    if isinstance(x, (float, np.floating)) and math.isnan(x):
-        return True
-    try:
-        return x is pd.NA or x is pd.NaT
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _is_bool(x: Any) -> bool:
-    return isinstance(x, (bool, np.bool_))
 
 
 def _is_true(x: Any) -> bool:
@@ -221,23 +207,6 @@ class _Frame:
                 "date": "Date", "posixct": "POSIXct"}.get(self.kinds.get(name), "list")
 
 
-class _StudyCache:
-    """Prüf-Cache je Studie (seit 1.5.1; R ``.sim_study_env``): Studien (``bootstrap_study``, ``param_search``,
-    ``sensitivity_*``, ``planning_lumpsum_vs_dca``) rufen ``simulation()`` vielfach mit denselben Daten auf. Solange
-    eine Studie läuft, merkt sich ``simulation()`` je Art den zuletzt gesehenen Schlüssel und das Ergebnis von
-    Umwandlungen und Prüfungen, die ohne Meldung durchgingen (Datumsspalte, eindeutige Tage); Meldungen und
-    Warnungen entstehen weiter je Lauf, Fehler brechen vor dem Merken ab. Außerhalb einer Studie wirkungslos."""
-    on = False
-    m: dict = {}
-    # Studienkern (seit 1.6.5; _sim_prepared.py): Vorlagen, einmal gesehene und nie gemerkte Schlüssel,
-    # Merker "nächster Lauf wird Vorlage" und die gemerkte Vorlage
-    prep: list = []
-    seen: list = []
-    never: list = []
-    cap = False
-    cap_out = None
-
-
 def _sim_study() -> bool:
     if _StudyCache.on:
         return False
@@ -265,41 +234,6 @@ def _study_scope(f):
         finally:
             _sim_study_end(own)
     return wrapper
-
-
-def _memo_arr(what: str, key: np.ndarray):
-    """Eintrag ``what`` des Prüf-Caches, wenn sein Schlüssel gleich ``key`` ist (Typ, Form, Werte), sonst None."""
-    if not _StudyCache.on:
-        return None
-    e = _StudyCache.m.get(what)
-    if e is None:
-        return None
-    k = e[0]
-    if k.dtype != key.dtype or k.shape != key.shape or not np.array_equal(k, key):
-        return None
-    return e[1]
-
-
-def _memo_set(what: str, key: np.ndarray, val: Any) -> None:
-    if _StudyCache.on:
-        _StudyCache.m[what] = (np.array(key, copy=True), val)
-
-
-def _memo_slice(what: str, key: np.ndarray):
-    """Anfang ``i``, wenn ``key`` ein zusammenhängender Ausschnitt des Schlüssels von ``what`` ist (Studien über
-    Zeitfenster derselben Daten, planning_lumpsum_vs_dca), sonst None."""
-    if not _StudyCache.on or key.size == 0:
-        return None
-    e = _StudyCache.m.get(what)
-    if e is None:
-        return None
-    k = e[0]
-    if k.dtype != key.dtype or k.ndim != 1 or key.ndim != 1 or key.size > k.size:
-        return None
-    for i in np.flatnonzero(k[:k.size - key.size + 1] == key[0])[:1]:
-        if np.array_equal(k[i:i + key.size], key):
-            return int(i)
-    return None
 
 
 def _filled_matrix(fa: Any) -> tuple[np.ndarray | None, list | None, int]:
@@ -564,3 +498,4 @@ quiet_fp(globals(), ["calculate_dates_flags"])
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._kon_sim_base import _column  # noqa: E402
+from ._kon_sim_base import _StudyCache  # noqa: E402

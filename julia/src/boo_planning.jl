@@ -108,7 +108,7 @@ function bootstrap_pooled(datasets, columns; weights = nothing, inflation = noth
                           country_weights = nothing, target = nothing, seed = nothing, periods = nothing)
     fn = "bootstrap_pooled"
     _dict_warn(datasets, fn, "datasets")   # seit 1.6.5
-    frequency = W._e3_match_arg(frequency, ["year", "quarter", "month"], fn, "frequency")
+    frequency = SimLev._e3_match_arg(frequency, ["year", "quarter", "month"], fn, "frequency")
     dn, dv = DA._is_listlike(datasets) ? DA._list_items(datasets) : (nothing, Any[])
     (dn === nothing || isempty(dv) || any(==(""), dn)) && SimLev.chk_stop("ut2.datasets", "bootstrap_pooled")
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): je Land eine Tabelle mit date und den Spalten, Anzahlen,

@@ -3,6 +3,7 @@
 # -----------------------------------------------------------------------------
 # Diese Datei enthaelt:
 #   .wd_tariff_par()
+#   .wd_rv()
 # =============================================================================
 
 
@@ -19,3 +20,6 @@
   c(as.numeric(isTRUE(use_gp)), church_k, .wd_rv(13, numeric(0), church_k, 1L), s$freigrenze, s$satz, s$milderung,
     nrow(z), z$ab, z$bezug, z$teiler, z$a, z$b, z$c, .tariff_par_ext(tt))
 }
+
+# Rechnungen der Entnahme im Kern (seit 1.7.0; research_vec op 57, Arten in core/slk_iba_verteiler.h)
+.wd_rv <- function(art, x, par, nout) .research_vec(57L, as.double(x), c(art, par), nout)

@@ -99,8 +99,8 @@ extern SEXP C_frontier(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_wf_windows(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_wf_series(SEXP, SEXP, SEXP, SEXP, SEXP);
 /* b_gka.cpp und b_ind.cpp (Indikatorbibliothek, seit 1.6.6) */
-extern SEXP C_ind_mask(SEXP, SEXP, SEXP, SEXP, SEXP);
-extern SEXP C_ind_mask_gemeinsam(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gka_mask(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_gka_mask_gemeinsam(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_ind_run(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sig_cond(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_ind_rotvol(SEXP, SEXP, SEXP);
@@ -419,8 +419,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_opt_next", AUS(C_sl_opt_next), 2},
     {"sl_opt_result", AUS(C_sl_opt_result), 1},
     /* GKA Kalender, Datum, Handelstage */
-    {"ind_mask", AUS(C_ind_mask), 5},
-    {"ind_mask_gemeinsam", AUS(C_ind_mask_gemeinsam), 6},
+    {"gka_mask", AUS(C_gka_mask), 5},
+    {"gka_mask_gemeinsam", AUS(C_gka_mask_gemeinsam), 6},
     {"sl_cal_fill", AUS(C_sl_cal_fill), 5},
     {"sl_kal_ym", AUS(C_sl_kal_ym), 1},
     {"sl_kal_period_last", AUS(C_sl_kal_period_last), 2},

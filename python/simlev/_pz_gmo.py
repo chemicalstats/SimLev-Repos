@@ -6,7 +6,7 @@ import numpy as np
 from . import _ext
 from ._gla_lib_linalg import _fmat
 from ._gla_lib_linalg import _mat
-from ._kon_lib_linalg import _vec
+from ._gla_lib_linalg import _vec
 
 __all__ = [
     "garch11_filter", "garch11_nll", "garch11_grad", "garch11_fit", "gpd_nll", "gpd_pwm", "gpd_fit", "_gjr", "_h1",

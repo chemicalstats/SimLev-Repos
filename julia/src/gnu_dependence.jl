@@ -129,3 +129,36 @@ function _sl_grenze(ab)
     message(SimLev.chk_msg("kal.episoden", length(unique(ab)), count(g)))
     return g
 end
+
+_date_str(d) = d === missing ? "NA" : Dates.format(d isa Date ? d : SimLev.from_days(Int(d)), "yyyy-mm-dd")
+
+_fmat(X::NamedMat) = Matrix{Float64}(X.data)
+_fmat(X::AbstractMatrix) = Matrix{Float64}(X)
+_fmat(X::AbstractVector) = reshape(_fvec(X), :, 1)
+_fmat(X::Real) = fill(Float64(X), 1, 1)
+_fmat(X::RFrame) = isempty(X.cols) ? zeros(SimLev.nrow(X), 0) : reduce(hcat, [_fvec(c) for c in X.cols])
+_fvec(x::AbstractVector{Float64}) = Vector{Float64}(x)
+_fvec(x::RVector) = _fvec(x.values)
+_fvec(x::AbstractVector) = Float64[_num1(v) for v in x]
+_fvec(x::AbstractMatrix) = _fvec(vec(x isa NamedMat ? x.data : x))
+_fvec(x::Tuple) = _fvec(collect(x))
+_fvec(x::Real) = [Float64(x)]
+_fvec(::Nothing) = Float64[]
+_fvec(::Missing) = [_NA]
+
+_num1(v::Real) = Float64(v)
+_num1(::Missing) = _NA
+_num1(::Nothing) = _NA
+_num1(v::Date) = Float64(SimLev.to_days(v))
+function _num1(v::AbstractString)
+    x = tryparse(Float64, strip(v))
+    x === nothing ? _NA : x
+end
+_num1(v) = _NA
+
+"Datenrahmen aus RFrame, NamedTuple oder Dict."
+_as_frame(data::RFrame) = data
+_as_frame(data::NamedTuple) = RFrame((String(k) => v for (k, v) in pairs(data))...)
+_as_frame(data::AbstractDict) = RFrame((String(k) => v for (k, v) in data)...)
+_as_frame(data::AbstractVector{<:Pair}) = (f = SimLev.as_rframe(data); f isa RFrame ? f : chk_stop("c.m_dep_returns"))
+_as_frame(data) = chk_stop("c.m_dep_returns")

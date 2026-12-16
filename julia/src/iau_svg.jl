@@ -192,7 +192,8 @@ _r_ramp(cols, n::Integer) = _r_ramp_rgb([(parse(Int, c[2:3]; base = 16) / 255, p
 # ── R-Achsenteilung ─────────────────────────────────────────────────────────
 """
 Nachbildung von R's `pretty()` (R_pretty aus src/appl/pretty.c); seit 1.7.0 im Kern (`research_vec` op 65 Art 0,
-Rechenfolge wie bis 1.6.6 hier; mit der Einheit 0 wie bisher `InexactError`).
+Rechenfolge wie bis 1.6.6 hier; mit der Einheit 0 wie bisher `InexactError`; bei nicht darstellbarer Spannweite
+Fehler des Kerns mit dem Text m.r_pretty, derselbe Text wie in Python).
 """
 function r_pretty(lo::Real, hi::Real, n::Int = 5; min_n::Int = n ÷ 3)
     par = Float64[0, Float64(lo), Float64(hi), n, min_n]
@@ -262,7 +263,7 @@ _col(c) = _svgcol(_col2rgba(c))
 _alpha(c, a::Integer) = (r = _col2rgba(c); (r[1], r[2], r[3], r[4] * a / 255))
 
 # ── Datumshilfen (Tage seit 1970) ───────────────────────────────────────────
-# from_days, to_days, days_from_civil aus src/dsh_dates.jl, src/sim_dates.jl, src/iau_dates.jl (Python: _ym, _days_from_civil, _to_days).
+# from_days, to_days, days_from_civil aus src/gnu_dates.jl, src/iau_dates.jl (Python: _ym, _days_from_civil, _to_days).
 const _MONATE_KURZ = ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
 
 "`format(<Date>)` eines Tages (Tage seit 1970; für Achsen ohne Jahresmarke)."

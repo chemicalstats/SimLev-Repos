@@ -8,9 +8,9 @@
 - :func:`bootstrap_probability` – Wahrscheinlichkeiten aus einer Studie
 - :func:`bootstrap_block_length` – automatische Blocklänge (Politis & White 2004)
 
-Diese Datei enthält: _as_char(), _names(), _values(), _nvec(), _duplicated(), _setdiff(), _boot_kalender(),
+Diese Datei enthält: _as_char(), _nvec(), _duplicated(), _setdiff(), _boot_kalender(),
   _pfad_filled(), _par_lapply, BootstrapConfig(), _cat_config(), _aux_type_of(), _BOOT_METHODS, _is_config(),
-  _as_numeric_col(), _PARAM_DEFAULTS, _METHOD_PARAMS, _check_param_names(), _get_base_params(), _ESS_GRIDS,
+  _PARAM_DEFAULTS, _METHOD_PARAMS, _check_param_names(), _get_base_params(), _ESS_GRIDS,
   _get_ess_grid(), _pget(), _ESS_METHODS, _ESS_PAR, _calculate_ess(), _resolve_auto(), _fit_garch11(),
   _garch_warnung(), _fit_cross(), _R_QUANT_NA, _TAIL_METH, _tail_fehler(), _tail_fit_dict(), _fit_tail(),
   _prepare_regime_info(), _prepare_ms_info(), _prepare_method_info(), _as_int(), _generate_returns(),
@@ -37,22 +37,22 @@ from ._r import fmt as _fmt
 from ._ipr_pruefen import env_from_caller
 from ._r import parallel as _par
 from . import _ext
-from . import _gpa_lib as _sl_gpa, _gzu_lib as _sl_gzu, _ueb_lib as _sl_ueb
+from . import _gpa_lib as _sl_gpa, _gzu_lib as _sl_gzu
 from . import _gmo_lib_models as _slm_gmo, _boo_lib_models as _slm_boo
 from ._r.rlist import RList
-from ._por_util import _match_arg
-from ._ueb_data_prep import _e5_choice
-from ._kon_data_prep import _to_date
+from ._ipr_pruefen import _match_arg
+from ._ipr_pruefen import _e5_choice
+from ._gnu_data_prep import _to_date
 from ._ipr_pruefen import (chk_bool1, chk_cores, chk_date1, chk_int1, chk_max, chk_msg, chk_name1, chk_num1,  # seit 1.6.4
                        chk_nofactor, chk_scalar, chk_stop, chk_choice, chk_fmt)
 from ._ipr_pruefen import SL_MAX_N, SL_MAX_TAGE  # seit 1.6.4
-from ._aus_util import _days as _days_of
-from ._dsh_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
-from ._ent_util import _fmt1
-from ._kon_util import _message
-from ._tak_util import _unique as _uniq
-from ._r.rformat import _is_num
-from ._boo_util import _quiet
+from ._gnu_util import _days as _days_of
+from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
+from ._gnu_util import _fmt1
+from ._gnu_util import _message
+from ._kon_util import _unique as _uniq
+from ._gnu_util import _is_num
+from ._gnu_util import _quiet
 
 __all__ = [
     "bootstrap_config", "BootstrapConfig", "bootstrap_block_length", "bootstrap", "BootstrapResult",
@@ -70,27 +70,6 @@ def _as_char(x) -> str:
     if isinstance(r, str):
         return r
     return str(np.asarray(r, dtype=object).ravel()[0])
-
-
-def _names(x):
-    """``names(x)`` für benannte Vektoren (dict, Series) oder ``None``."""
-    if isinstance(x, pd.Series):
-        if isinstance(x.index, pd.RangeIndex):
-            return None
-        return [str(k) for k in x.index]
-    if isinstance(x, Mapping):
-        return [str(k) for k in x.keys()]
-    return None
-
-
-def _values(x):
-    if isinstance(x, pd.Series):
-        return list(x.to_numpy())
-    if isinstance(x, Mapping):
-        return list(x.values())
-    if isinstance(x, (list, tuple, np.ndarray)):
-        return list(np.asarray(x, dtype=object).ravel())
-    return [x]
 
 
 def _nvec(names, values, dtype=object) -> pd.Series:
@@ -483,19 +462,6 @@ def _is_config(x) -> bool:
     return isinstance(x, BootstrapConfig) or (isinstance(x, RList) and "bootstrap_config" in getattr(x, "r_class", ()))
 
 
-def _as_numeric_col(v) -> np.ndarray:
-    a = np.asarray(v)
-    if a.dtype.kind in "biuf":
-        return a.astype(np.float64).ravel()
-    out = []
-    for z in a.ravel():
-        try:
-            out.append(_NAN if z is None else float(z))
-        except (TypeError, ValueError):
-            out.append(_NAN)
-    return np.array(out, dtype=np.float64)
-
-
 # seit 1.6.5: L und block_length Standard "auto" (bis 1.6.4 fest 20), vol_unit neu
 _PARAM_DEFAULTS = (
     ("L", "auto"), ("block_length", "auto"), ("wild_type", 0), ("n_regimes", 2), ("vol_window", 20),
@@ -809,7 +775,8 @@ def _prepare_ms_info(returns, config, base, K, garch_model, ar_gm, tvtp, cores=1
     """MS-GARCH-Familie vorbereiten (R: ``.prepare_ms_info``; eigene ML-Schätzung
     :func:`simlev._boo_ms_garch._ms_garch_fit`); ``base`` 1-basiert."""
     from . import _boo_ms_garch as _msg
-    _msg._ms_garch_check(K, garch_model)
+    from . import _gmo_ms_garch as _msg_gmo
+    _msg_gmo._ms_garch_check(K, garch_model)
     ex = returns[:, base - 1] - 1
     n = len(ex)
     try:
@@ -1651,7 +1618,7 @@ def bootstrap(data, config, method="stationary", *, n=1000, params=None, ess=Fal
     if seed is None:                    # None -> einmal k aus G
         seed = _sl_gzu.next_seed()
     else:
-        _sl_ueb.check_seed(seed, "bootstrap")
+        _sl_gzu.check_seed(seed, "bootstrap")
     streams = _sl_gzu.streams(seed, setup["n_paths"])                                 # U_i = J^i(S_0)
     res = _par_lapply(
         range(1, setup["n_paths"] + 1),
@@ -2013,8 +1980,8 @@ quiet_fp(globals(), [
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._ent_bootstrap import _stop, _sp, _num_vec, _num1, _get, _r_round0, _strip1, _is_study  # noqa: E402
+from ._ent_bootstrap import _sp, _num_vec, _num1, _r_round0, _strip1, _is_study  # noqa: E402
 from ._gnu_bootstrap import (  # noqa: E402
-    _NAN, _warn, _seq_dates, _data_cols, _boot_data_check, _ret_paar, _extract_returns, _R_NA_BED, _boot_numcols,
-    _colnames
+    _names, _values, _stop, _get, _warn, _seq_dates, _data_cols, _boot_data_check, _ret_paar, _extract_returns,
+    _R_NA_BED, _boot_numcols, _colnames
 )

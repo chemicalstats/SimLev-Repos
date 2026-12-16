@@ -7,7 +7,7 @@
 # die Druckausgabe der R-Methode.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ── Hilfen (match.arg: seit 1.6.3 nur `_match_arg` aus por_util.jl) ───────────────────
+# ── Hilfen (match.arg: seit 1.6.3 nur `_match_arg` aus ipr_pruefen.jl) ───────────────
 
 function _pmatch(value::AbstractString, choices)
     i = findfirst(==(value), choices)

@@ -809,3 +809,15 @@ register_print!("asset_config", _print_asset_config)
 register_print!("strategy", _print_strategy)
 register_summary!("strategy", (x, args...; io::IO = stdout, kw...) -> (print(io, _summary_strategy_text(x)); x))
 register_summary!("asset_config", (x, args...; io::IO = stdout, kw...) -> (_print_asset_config(io, x); x))
+
+"Feld `k` eines Assets (asset_config, Dict, RList, NamedTuple) oder `nothing`."
+function _aget(@nospecialize(a), k::String)
+    a isa NamedTuple && return get(a, Symbol(k), nothing)
+    a isa AbstractDict && return get(a, k, nothing)
+    a isa AbstractVector{<:Pair} && (i = findfirst(p -> String(string(p.first)) == k, a); return i === nothing ? nothing : a[i].second)
+    return nothing
+end
+
+"Assets einer Strategie als Paare (Name => Asset)."
+_strategy_pairs(@nospecialize(st)) = st isa AbstractVector{<:Pair} ? [String(string(p.first)) => p.second for p in st] :
+                                     _kvpairs(st isa Union{Strategy,AssetConfig} ? collect(st) : st)

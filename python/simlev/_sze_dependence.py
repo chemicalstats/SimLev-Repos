@@ -9,8 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ._kon_data_prep import _to_date
-from ._kon_util import _message as message
+from ._gnu_data_prep import _to_date
+from ._gnu_util import _message as message
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -71,5 +71,5 @@ quiet_fp(globals(), ["_dep_sort_dates"])
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._abh_dependence import _date_str  # noqa: E402
+from ._gnu_dependence import _date_str  # noqa: E402
 from ._gnu_dependence import _days  # noqa: E402

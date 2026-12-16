@@ -93,7 +93,7 @@ BS26	*	*bootstrap.*::(?:plot\.SimLevBootstrapStudy|_plot_study)	^(?:sum\(is\.fin
 BS27	*	*bootstrap.*::bootstrap_validate	^(?:sum\(!ok\)|sum\(\))$	Anzeige	Zahl entfernter Pfade für die Ausgabe (verbose)
 BS28	R	r/R/stu_bootstrap.R::bootstrap_study_metrics	^stats::quantile\(res\$drawdowns, c\(0\.5, 0\.9\), names = FALSE\)$ && zeile:^\s*if \(dq\[4L\] != 0\) stats::quantile\(	Prüfung	nur bei NA/NaN in den Drawdowns (Merker des Kerns, op 56 Art 3) für den Fehler von quantile wie bisher
 BS29	*	*bootstrap.*::(?:_r_round0|_round0|_quantile7|_rsum|_rprod|_rpow)	art:Funktion && ^(?:_fmt\.r_round|st\.quantile|SimLev\.(?:RFmt\.r_round|r_sum|r_prod|r_pow|RStats\.quantile))\(	Hülle	Definition einer gemeinsamen Hülle um einen Nachbau (auch von der Entnahme genutzt); die Aufrufe stehen selbst auf der Liste
-BS30	Julia	julia/src/boo_bootstrap.jl::_message	^SimLev\.RParallel\.r_stderr\(\)$	Protokoll	Ausgabestrom für Hinweise (keine Zahl)
+BS30	Julia	julia/src/gnu_bootstrap.jl::_message	^SimLev\.RParallel\.r_stderr\(\)$	Protokoll	Ausgabestrom für Hinweise (keine Zahl)
 BS31	Python	python/simlev/_ueb_bootstrap.py::_summary_study	^_wquantile\(	Hülle	Aufruf der Hülle um research_vec op 32 (gewichtete Quantile im Kern)
 BS32	Julia	julia/src/boo_bootstrap.jl::(?:_prepare_regime_info|_as_int)	^trunc\(Float64\((?:vol_window|n_regimes|_f1\(x\))\)\)$	Umwandlung	ganze Zahl wie as.integer (Abschneiden) für den Kern
 BS33	Julia	julia/src/boo_bootstrap.jl::_calculate_ess	^min\(size\(T\)\.\.\.\)$	Größe	Länge der Diagonale der Übergangsmatrix
@@ -127,7 +127,8 @@ WD21	*	*withdrawal.*::withdrawal_max_rate	art:Vergleich && ^(?:(?:float|_f1)\(su
 WD22	*	*withdrawal.*::(?:summary\.SimLevWithdrawal|_summary_wd)	^(?:which\(\.wd_rv\(9, H, y, length\(H\)\) == 1\)|np\.flatnonzero\(_wd_rv\(9, H, \[y\], len\(H\)\) == 1\)|findall\(_wd_rv\(9, H, \[y\], length\(H\)\) \.== 1\))$	Umwandlung	Positionen aus der Maske des Kerns (research_vec op 57 Art 9)
 WD23	*	*withdrawal.*::(?:_summary_wd|_plot_wd|plot\.SimLevWithdrawal)	art:Funktion && ^(?:_wquantile\(|apply\(M, 1, function\(r\) \.wquantile\(r, w, probs\)\)$)	Hülle	Aufruf der Hülle um research_vec op 32 (gewichtete Quantile im Kern), in der Zeichnung je Jahr
 WD24	*	*withdrawal.*::(?:_plot_wd|plot\.SimLevWithdrawal)	art:Funktion && ^(?:range\(xs\)|range\(Q, finite = TRUE\)|fin\.(?:min|max)\(\)|(?:minimum|maximum)\(fin\)|max\(xs\[-1\], xs\[0\] \+ 1\)|max\(last\(xs\), first\(xs\) \+ 1\)|(?:SimLev\.)?r_pretty\((?:Float64\(xlo\), Float64\(xhi\)|float\(xlo\), float\(xhi\)|ylo, yhi)\)|cld\(k, 2\))$	Anzeige	Achsenbereich und Achsenteilung (r_pretty) der Zeichnung, mittleres Quantil als Linie
-WD25	Julia	julia/src/ent_withdrawal.jl::(?:_rule_code|_e3_match_arg)	^(?:findfirst\(p -> p\.first == t, _WD_RULES\)|findfirst\(==\(v\), ch\))$	Text	Regel bzw. Auswahl nach dem Namen
+WD25	Julia	julia/src/ent_withdrawal.jl::_rule_code	^(?:findfirst\(p -> p\.first == t, _WD_RULES\)|findfirst\(==\(v\), ch\))$	Text	Regel bzw. Auswahl nach dem Namen
+WD25	Julia	julia/src/ipr_pruefen.jl::_e3_match_arg	^(?:findfirst\(p -> p\.first == t, _WD_RULES\)|findfirst\(==\(v\), ch\))$	Text	Regel bzw. Auswahl nach dem Namen
 WD26	Julia	julia/src/ent_withdrawal.jl::_as_integer	^(?:2147483648\.0 < f|f < 2147483648\.0|trunc\(f\))$	Umwandlung	as.integer wie R für den Druck (außerhalb des int-Bereichs NA mit Warnung)
 WD27	Julia	julia/src/ent_withdrawal.jl::withdrawal_cohorts	^sortperm\(_days\.\(dd\); alg = MergeSort\)$	Datum	Zeilen nach dem Datum ordnen (stabil)
 WD28	Julia	julia/src/ent_withdrawal.jl::_wd_lots_in	^_lrows\(L\) > 0$	Größe	Anlagen mit Lots (Zahl der Zeilen)
@@ -208,7 +209,7 @@ AN18	*	*deep_analysis.*::result_analysis	^(?:round\(12 \* rolling_years\)|12 \* 
 AN19	*	*deep_analysis.*::(?:print\.SimLevAnalysis|SimLevAnalysis\.format|_print_analysis)	^(?:max\(12, max\(nchar\(colnames\(M\)\)\) \+ 1\)|max\(12, max\(_nchar\(c\) for c in cn\) \+ 1\)|max\(_nchar\(c\) for c in cn\)|max\(12, maximum\(_nchar\.\(cn\)\) \+ 1\)|maximum\(_nchar\.\(cn\)\)|min\(s1\$date\)|max\(s1\$date\)|np\.min\(dd\)|np\.max\(dd\))$	Anzeige	Spaltenbreite des Drucks und Zeitraum der ersten Reihe im Kopf
 AN20	*	*deep_analysis.*::(?:SimLevAnalysis\.summary|_summary_analysis|_da_fmt)	^(?:_fmt\.r_round\(100 \* A\.to_numpy\(dtype=np\.float64\), 2\)|100 \* A\.to_numpy\(dtype=np\.float64\)|100 \* v|min\(5, SimLev\.nrow\(d\)\))$	Anzeige	Renditen und Tiefe in Prozent (gerundet) für den Druck, höchstens fünf Episoden je Reihe
 AN21	*	*deep_analysis.*::(?:plot\.SimLevAnalysis|_plot_analysis)	art:Funktion && ^(?:range\(unlist\(lapply\((?:x\$series|rl), |range\(do\.call\(c, lapply\((?:x\$series|rl), |min\(unlist\(dd\)\)$|max\(abs\(M\), na\.rm = TRUE\)$|np\.abs\(fin\)$|(?:min\()?max\(int\(round\(\(v \+ lim\) / \(2 \* lim\) \* 40\)\) \+ 1, 1\)|clamp\(round\(Int, \(v \+ lim\) / \(2 \* lim\) \* 40\) \+ 1, 1, 41\)$|(?:minimum|maximum)\((?:alld|allv|A|vcat\(ys\.\.\.\)|abs\.\(fin\))\)$|(?:min\(0\.0, minimum|max\(0\.0, maximum)\(A\)\)$)	Anzeige	Achsenbereiche der Grafik und Farbstufe der Monats-Heatmap (41 Stufen)
-AN22	Julia	julia/src/aus_deep_analysis.jl::_message	^SimLev\.RParallel\.r_stderr\(\)$	Protokoll	Ausgabestrom für Hinweise (keine Zahl)
+AN22	Julia	julia/src/ind_deep_analysis.jl::_message	^SimLev\.RParallel\.r_stderr\(\)$	Protokoll	Ausgabestrom für Hinweise (keine Zahl)
 AN23	*	*deep_analysis.*::(?:_mean_lgl|_rround)	art:Funktion && ^(?:SimLev\.)?(?:r_mean_int\(|RFmt\.r_round\(Float64\(x\), d\)$|r_cummax\(collect\(Float64, x\)\)$|r_colmeans\(X\)$)	Hülle	Definition einer gemeinsamen Hülle um einen Nachbau im Kern (auch für analysis_tests, overfitting, tactical, scenarios); die Aufrufe stehen selbst auf der Liste
 AN24	Python	python/simlev/_aus_deep_analysis.py::_as_numeric_col	^v\.cat\.codes\.to_numpy\(\)\.astype\(np\.float64\) \+ 1\.0$	Umwandlung	Faktor als Zahl wie as.numeric(factor) (Codes 1-basiert)
 DV01	*	*data_prep.*::(?:series_convert_currency|index_total_return|series_deflate|series_splice)	art:Auswahl|Vergleich && (?:^|[^<>=])<= 0\)*$|<= 0\)\)*, |<= 0\), 	Prüfung	Werte nicht endlich oder <= 0 nur für die Meldungen m.series_convert_currency, a.werte_positiv und a.werte_positiv_datum (Zahl, erste Stelle)
@@ -223,7 +224,7 @@ DV09	*	*data_prep.*::series_align_macro	^(?:min\(int\(periods\), 2 \*\* 53\)|tru
 DV10	Julia	julia/src/kon_data_prep.jl::format_SimLevDataCheck	^min\(n, max_issues\)$	Anzeige	höchstens max_issues Auffälligkeiten im Druck
 DV11	Julia	julia/src/*_data_prep.jl::_(?:hinweise|warnungen)_ausgeben	^get\(zahl, t, 0\) \+ 1$	Protokoll	Zahl gleicher Hinweise einer Studie für die Ausgabe (bs.mehrfach)
 DV12	Python	python/simlev/_kon_data_prep.py::_as_numeric	^v\.cat\.codes\.to_numpy\(\)\.astype\(np\.float64\) \+ 1\.0$	Umwandlung	wie AN24
-DV13	Julia	julia/src/kon_data_prep.jl::message	^SimLev\.RParallel\.r_stderr\(\)$	Protokoll	wie AN22
+DV13	Julia	julia/src/gnu_data_prep.jl::message	^SimLev\.RParallel\.r_stderr\(\)$	Protokoll	wie AN22
 DV14	R	r/R/gnu_data_prep.R::\.sl_zeilen	art:Vergleich && ^\.row_names_info\(x\) < 0L$	Struktur	automatische Zeilennamen (negative Zahl von .row_names_info) nach dem Umordnen der Zeilen neu setzen
 DV15	Julia	julia/src/sim_data_prep.jl::strategy_from_weights	art:Auswahl && ^findfirst\(p -> p\.first === :trading, a\)$	Text	Position des Arguments trading unter den Angaben eines Assets (Name, keine Auswahl nach Werten)
 UT06	*	*util.*::(?:_mean_lgl|_cummax|_colmeans)	art:Funktion && ^(?:SimLev\.)?(?:r_mean_int\(|RFmt\.r_round\(Float64\(x\), d\)$|r_cummax\(collect\(Float64, x\)\)$|r_colmeans\(X\)$)	Hülle	wie AN23
@@ -231,7 +232,7 @@ UT07	Python	python/simlev/_*_util.py::_(?:hinweise|warnungen)_ausgeben	^zahl\.ge
 UT01	R	r/R/sim_utils.R::\.num_kern	^w <= 3$	Hülle	Attribute des ersten Arguments nur bei den elementweisen Formeln (op 39 Art 1 bis 3) übernehmen
 UT02	R	r/R/sim_utils.R::\.date_match	^floor\(unclass\((?:x|table)\)\)$	Datum	ganze Tageszahlen als Eingabe von sl_kal_match
 UT03	Python	python/simlev/_*_util.py::(?:_num39|_kal_termin)	^(?:x\.size - np\.atleast_1d\(np\.asarray\(b, dtype=np\.float64\)\)\.size|x\.size - na|m \* int\(k\))$	Größe	Längen der Teile und Platz für die Ausgabe der Kerne (op 39, sl_kal_termin)
-UT04	Python	python/simlev/_tak_util.py::_dates	^(?:np\.abs\(a\)|np\.abs\(a\) < 2\.0)$	Umwandlung	Tageszahlen außerhalb von int64 als NaT
+UT04	Python	python/simlev/_gnu_util.py::_dates	^(?:np\.abs\(a\)|np\.abs\(a\) < 2\.0)$	Umwandlung	Tageszahlen außerhalb von int64 als NaT
 UT08	Python	python/simlev/_ind_util.py::_kal_raster	^z - 1$	Umwandlung	Rasterpositionen des Kerns (sl_kal_raster, 1-basiert wie R) als 0-basierte Indizes (seit 1.7.0)
 UT05	Julia	julia/src/por_util.jl::_log1mr2	^o\[2\] > 0$	Hinweis	Zahl der NaN von log aus dem Kern (op 39 Art 3) nur für die Warnung
 IN01	Python	python/simlev/__init__.py::isna_strict	^(?:r_isna\(x\)|r_isna_arr\(x\))$	Umwandlung	R_IsNA (Bitmuster des NA) als Wahrheitswert, keine Rechnung
@@ -415,7 +416,7 @@ SZ10	Julia	julia/src/abh_scenarios.jl::_scen_frame	^findall\(ok\)$	Umwandlung	vo
 SZ11	Python	python/simlev/_sze_scenarios.py::_matprod	^_gla_lib_linalg\.matmul\(np\.asarray\(A, dtype=np\.float64\), np\.asarray\(B, dtype=np\.float64\)\)$	Hülle	Definition einer Hülle um das slc-Matrixprodukt (A %m% B); seit 1.8.0 direkt, vorher über dependence._sl()
 HU01	*	*::(?:\.sl_entropy_state|_entropy_state|_entropy!)	^(?:\.sl_state\$counter \+ 1|as\.numeric\(Sys\.time\(\)\) \* 1e9|_COUNTER\[0?\] \+= 1)$	Laufzeit	Zähler und Uhrzeit (ns) als Entropie für den nicht reproduzierbaren Startzustand (kein Rechenergebnis)
 HU02	*	*::(?:\.sl_nthreads|\.sl_env_threads|\.sl_unit_threads|unit_threads|nthreads)	^(?:v >= 1L|v < 1L|min\((?:v|n), cap\)|max\(1L?, (?:\.sl_nprocs\(\) %/% as\.integer\(w\)|nprocs\(\) // int\(w\))\)|\.sl_nprocs\(\) %/% as\.integer\(w\)|nprocs\(\) // int\(w\))$	Laufzeit	Zahl der Rechenstränge (Umgebung, Prozessoren, Obergrenze je Einheit)
-HU03	Julia	julia/src/abh_slib.jl::nthreads	^S\.RParallel\.r_stderr\(\)$	Protokoll	Ausgabestrom für den Hinweis hinweis.prozessoren (keine Zahl)
+HU03	Julia	julia/src/gpa_slib.jl::nthreads	^S\.RParallel\.r_stderr\(\)$	Protokoll	Ausgabestrom für den Hinweis hinweis.prozessoren (keine Zahl)
 HU05	Python	python/simlev/_gzu_lib.py::streams	^32 \* \(i \+ 1\)$	Größe	32 Bytes Zustand je Strom (Lage im Puffer)
 HU06	*	*::(?:\.sl_fit_garch11|fit_garch11)	^(?:f\$method \+ 1L|meth\[\] \+ 1)$	Umwandlung	Code des Schätzwegs aus dem Kern (0-basiert) als Index der Bezeichnung
 HU07	*	*::(?:\.sl_opt_control|_control|_opt_control)	^(?:(?:math\.)?sqrt\((?:eps|_EPS)\)|num1\("\s*", 1e7\) \* _?(?:eps|EPS)|1e7 \* _?(?:eps|EPS)|trunc\(max(?:it|fev)\))$	Kerneingabe	Standard der Steuerwerte wie optim (reltol sqrt(eps), factr mal eps) und ganze Schrittgrenzen für den Optimierer im Kern
@@ -489,8 +490,8 @@ EN60	Julia	julia/src/sim_simulation.jl::_message	^SimLev\.RParallel\.r_stderr\(\
 EN68	Julia	julia/src/sim_wrapper.jl::_wrapper_nav_calc_q	^SimLev\.RParallel\.r_stderr\(\)$	Protokoll	Ausgabestrom der Meldungen der inneren Rechnung
 EN61	Python	python/simlev/_sim_base.py::_as_date	^(?:x\.toordinal\(\) - _dt\.date\(1970, 1, 1\)\.toordinal\(\)|math\.floor\(float\(x\)\))$	Datum	Tagesnummer eines Datums bzw. einer Zahl (ganze Tage seit 1970-01-01)
 EN62	Julia	julia/src/sim_simulation.jl::(?:_as_date|_r_strptime_ymd)	^(?:floor\(Float64\(x\)\)|_rb_strptime_ymd\(s, ' '\))$	Datum	Tagesnummer einer Zahl (ganze Tage) bzw. eines Textes JJJJ-MM-TT
-EN63	Python	python/simlev/_sim_base.py::_memo_slice	^np\.flatnonzero\(k\[:k\.size - key\.size \+ 1\] == key\[0\]\)$	Laufzeit	Studien-Cache: Lage des Schlüssels in der gemerkten Datumsspalte
-EN64	Python	python/simlev/_pla_sim_base.py::_column_dt	^\(2 \*\* 63 - 1\) // tpd$	Datum	größte Zahl von Tagen ohne Überlauf bei der Umrechnung von Datum-Uhrzeit
+EN63	Python	python/simlev/_kon_sim_base.py::_memo_slice	^np\.flatnonzero\(k\[:k\.size - key\.size \+ 1\] == key\[0\]\)$	Laufzeit	Studien-Cache: Lage des Schlüssels in der gemerkten Datumsspalte
+EN64	Python	python/simlev/_kon_sim_base.py::_column_dt	^\(2 \*\* 63 - 1\) // tpd$	Datum	größte Zahl von Tagen ohne Überlauf bei der Umrechnung von Datum-Uhrzeit
 EN65	Julia	julia/src/sim_simulation.jl::xirr_rate	^min\(nw\[\], length\(w\)\)$	Größe	Zahl der Warnungen des Kerns, höchstens Länge des Puffers
 EN66	Julia	julia/src/sim_phases.jl::_date_dups	^n_dup \+= 1$	Prüfung	Zahl der doppelten Tage nur für die Meldung
 EN67	Julia	julia/src/sim_phases.jl	^findfirst\(a -> !\(a isa LineNumberNode\), body\.args\)$	Hülle	Makro der Phasen: erster Ausdruck des Rumpfs nach den Zeilenangaben
@@ -508,11 +509,11 @@ BO01	*	*bonds.*::(?:\.|_)step_start_warn	^(?:min\(fd\)|min\(d, na\.rm = TRUE\)|f
 BO02	*	*bonds.*::index_money_market	^(?:which\(is\.na\(raw\)\)|np\.flatnonzero\(np\.isnan\(raw\)\)|findfirst\(isnan, raw\))$	Prüfung	erste Zeile ohne Zins nur für die Meldung a.mm_luecke
 BO03	*	*bonds.*::index_currency_hedged	^(?:which\(!is\.na\(x\) & \(is\.infinite\(x\) \| x <= 0\)\)|np\.flatnonzero\(~np\.isnan\(x\) & \(np\.isinf\(x\) \| \(x <= 0\)\)\)|findfirst\(v -> !isnan\(v\)\s&&\s\(isinf\(v\) \|\| v <= 0\), x\)|x <= 0|v <= 0)$	Prüfung	erste Zeile mit nicht endlichem oder nicht positivem Kurs nur für die Meldung a.werte_positiv
 KF01	*	*config.*::(?:Strategy\.summary_text|_summary_strategy_text)	^(?:(?:SimLev\.)?r_sum\(\[a\["\s*"\] for (?:a in self\.values\(\)|\(_, a\) in x)\]\)|abs\(total_share - 1\)|total_share - 1|abs\(total_share - 1\) > 0\.001|sum\(1 for x in regimes if x == r\))$	Anzeige	Druck von summary(strategy): Gesamtgewicht, Hinweis bei Summe ungleich 100 %, Zahl der Assets je Steuerregime (wie EN51 in R)
-KF02	Julia	julia/src/pla_config.jl::_aget	^findfirst\(p -> String\(string\(p\.first\)\) == k, a\)$	Text	Feld eines Assets nach seinem Namen (Liste von Paaren)
+KF02	Julia	julia/src/sim_config.jl::_aget	^findfirst\(p -> String\(string\(p\.first\)\) == k, a\)$	Text	Feld eines Assets nach seinem Namen (Liste von Paaren)
 KF03	Julia	julia/src/sim_config.jl::_asset_config	^partial_exemption [<>] [01]$	Hinweis	Teilfreistellung vermutlich als Anteil angegeben: nur Bedingung der Warnung e.teilfreistellung_anteil
 TG01	*	*trigger.*::_trig_spec	^(?:x > 0|x \+ g|out\["\s*"\] \+= (?:s\["\s*"\]|gs)|max\(g, max\(gs\)\)|max\(gs\)|max\(g, maximum\(gs\)\)|maximum\(gs\))$	Kerneingabe	Gruppennummern der Teil-Trigger für den Kern (bei combine = "or" fortlaufend über die Teilaufrufe, 0 = ohne Gruppe) und Zusammenfügen der Listen; wie EN01 in R
-RS01	Julia	julia/src/sim_cabi.jl::_fail	^rc == ERROR$	Prüfung	Rückgabecode des Kerns: Fehler mit der Meldung des Kerns
-RS02	Julia	julia/src/dsh_dates.jl::to_days	^trunc\(d\)$	Datum	Tageszahl als ganze Zahl (Bruchteile wie as.Date abgeschnitten)
+RS01	Julia	julia/src/gfe_cabi.jl::_fail	^rc == ERROR$	Prüfung	Rückgabecode des Kerns: Fehler mit der Meldung des Kerns
+RS02	Julia	julia/src/gnu_dates.jl::to_days	^trunc\(d\)$	Datum	Tageszahl als ganze Zahl (Bruchteile wie as.Date abgeschnitten)
 RS03	Julia	julia/src/por_slib_pf.jl::pf_cov	^min\(Int\(nw\[\]\), 16\)$	Größe	Zahl der Warnstellen aus dem Kern, höchstens die 16 Plätze des Puffers
 RS04	Julia	julia/src/tak_slib_tac.jl::tac_lag	^div\(length\(h\), max\(n, 1\)\)$	Größe	Spaltenzahl der Handelstagsmaske (Länge durch Zeilen)
 RS05	Julia	julia/src/ent_slib_wd.jl::wd_cohorts	^Int\(len_m\) ÷ Int\(mpp\)$	Größe	Zeilenzahl der Kohortenmatrizen (Perioden je Pfad)

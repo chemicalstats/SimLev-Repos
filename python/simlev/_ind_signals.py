@@ -21,7 +21,7 @@ from . import _ext
 from ._r.fmt import NA_REAL
 from ._ipr_pruefen import quiet_fp
 from ._kon_data_prep import _as_numeric
-from ._por_util import _match_arg
+from ._ipr_pruefen import _match_arg
 from ._ipr_pruefen import chk_int1, chk_msg, chk_num1, chk_scalar, chk_stop
 
 _IMAX = 2147483647
@@ -102,8 +102,8 @@ def _sig_ema(x, n):
 
 def _tsp_rv(art, x, par, nout):
     """Übrige Rechnungen von signals, tactical, planning und tax_tariff im Kern (seit 1.7.0, research_vec op 62; Arten
-    in ``core/slk_por_research.h``)."""
-    from ._dsh_signals_core import research_vec
+    in ``core/slk_iba_verteiler.h``)."""
+    from ._gnu_signals_core import research_vec
     return research_vec(62, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
 
 
@@ -147,7 +147,7 @@ def _sig_in_head(fn, x, data, column, extra=None):
     # seit 1.7.0 Rolle "stufe" (series_roles): Fenster und lag in Kalendertagen über das Kalenderraster des Kerns
     # (sl_kal_raster; Wert gilt bis zum nächsten, davor NA), Ergebnis an den Zeilen (_sig_aus); stehen Tage doppelt,
     # zählen die Zeilen mit dem Vorwert in Lücken (R .sig_in_head)
-    from ._kon_data_prep import _days
+    from ._gnu_data_prep import _days
     from ._ind_data_prep import _e5_data_dates, _rolle
     if _rolle(data, column) == "stufe" and len(data):
         from ._ind_util import _kal_raster
@@ -189,7 +189,7 @@ def _sig_aus(inp, res, lag=0, lag_column=None):
     if lag_column is None:
         return _sl_zurueck(res, getattr(inp, "folge", None))
     from . import _ind_indicators as _ind_ind, _gnu_indicators as _ind_gnu
-    from ._kon_data_prep import _days
+    from ._gnu_data_prep import _days
     from ._ind_data_prep import _e5_data_dates
     d0 = inp.data0
     day = _days(_e5_data_dates(d0, "signal", "data$date"))
@@ -207,7 +207,7 @@ def _sig_lag_pruefen(fn, inp, lag, lag_column):
     """``lag_column`` prüfen (seit 1.7.0; R .sig_lag_pruefen): nur mit Tabelle, Name einer Zahlenspalte von data;
     Rückgabe: lag für den Kern (0, wenn lag in den Handelstagen von ``lag_column`` zählt). Seit 1.7.0 nach den
     Prüfungen ein Hinweis bei ``lag = 0`` (Handel zum Schlusskurs des Signals; die Zahlen ändern sich nicht)."""
-    from ._kon_util import _message
+    from ._gnu_util import _message
     if lag_column is not None:
         from ._ipr_pruefen import chk_cols, chk_name1
         from ._ind_data_prep import _e5_numcols
@@ -225,10 +225,10 @@ def _sig_in_mask(fn, xv, tab, trading, data, column, mit_muster=False):
     """Maske je Zeile (``None`` = alle Zeilen) und ppy der Handelstage (NaN ohne Datum); Hinweis bei Vektoren ohne Maske,
     die nach Kalendertagsdaten aussehen (R ``.sig_in_mask``)."""
     from . import _ind_indicators as _ind_ind, _gnu_indicators as _ind_gnu
-    from ._kon_util import _message
+    from ._gnu_util import _message
     xv = np.ascontiguousarray(xv, dtype=np.float64)
     if tab:
-        from ._kon_data_prep import _days
+        from ._gnu_data_prep import _days
         from ._ind_data_prep import _e5_data_dates
         if trading is not None:
             chk_stop("i1a.trading_tabelle", fn)
@@ -999,7 +999,7 @@ def signal_volatility(x=None, n=20, *, threshold=25, band=0, ppy=None, lag=0, tr
             ppy = ppy_t
         else:
             ppy = 252.0
-            from ._kon_util import _message
+            from ._gnu_util import _message
             _message(chk_msg("kal.ppy_vektor", fn))
     # Volatilität der Log-Renditen auf den Handelstagen und Vergleiche (v <= threshold - band, v > threshold + band)
     # seit 1.7.0 im Kern (sig_volatility, core/slk_ind_signal.h)

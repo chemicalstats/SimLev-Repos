@@ -50,3 +50,55 @@ _vecf(x) = x isa AbstractArray ? Float64[Float64(e) for e in vec(collect(x isa S
 
 "`print(<matrix>)`."
 _print_matrix(io::IO, M) = print(io, _print_txt(SimLev.RFmt.print_matrix, M))
+
+"`message()`: Hinweis auf stderr."
+_message(text::AbstractString) = (println(SimLev.RParallel.r_stderr(), text); nothing)
+
+"R-Fehler (`stop(text)`)."
+_stop(text::AbstractString) = error(text)
+
+"Erstes Element (Skalar bleibt Skalar)."
+_first(x) = x isa AbstractVector || x isa Tuple ? first(x) : x
+
+_str1(x) = x isa AbstractString ? String(x) : String(first(x))
+
+"Tage → Date-Vektor (NaN → missing)."
+function _dates(d::AbstractVector)
+    any(isnan, d) && return Union{Missing,Date}[isnan(v) ? missing : _EPOCH + Day(Int(v)) for v in d]
+    Date[_EPOCH + Day(Int(v)) for v in d]
+end
+_date1(v::Real) = _EPOCH + Day(Int(v))
+
+"Element eines Ergebnisobjekts (Feld oder Schlüssel; fehlt → nothing)."
+function _rget(x, name::AbstractString, default = nothing)
+    x === nothing && return default
+    if x isa AbstractDict
+        return haskey(x, name) ? x[name] : default
+    elseif x isa NamedTuple
+        return haskey(x, Symbol(name)) ? getfield(x, Symbol(name)) : default
+    end
+    s = Symbol(name)
+    hasproperty(x, s) || return default
+    v = try
+        getproperty(x, s)
+    catch
+        return default
+    end
+    v
+end
+
+"`sprintf(fmt, ...)` mit skalaren Argumenten (R-Regeln)."
+_sp(fmt::AbstractString, args...) = _str1(SimLev.RFmt.r_sprintf(fmt, args...))
+
+"`print(<data.frame>, row.names = FALSE)`."
+_print_df(io::IO, df; row_names::Bool = true) = print(io, _print_txt(SimLev.RFmt.print_data_frame, df; row_names = row_names))
+
+"`round(x, digits)` elementweise (Matrix/Vektor/NamedMat)."
+_rround(x::Real, d = 0) = Float64(SimLev.RFmt.r_round(Float64(x), d))
+function _rround(M::SimLev.NamedMat, d = 0)
+    SimLev.NamedMat(map(v -> _rround(v, d), M.data); rownames = M.rownames, colnames = M.colnames)
+end
+_rround(M::AbstractArray, d = 0) = map(v -> _rround(v, d), M)
+
+"Druckausgabe (Text von `print()`, RFmt.print_*) mit abschließendem Zeilenumbruch."
+_print_txt(f::Function, args...; kw...) = String(f(args...; kw...)) * "\n"

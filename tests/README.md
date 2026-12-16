@@ -289,7 +289,7 @@ Szenarien der übrigen Bereiche (seit 1.4.2; Teil = Aufruf bzw. Aufrufkette):
 | `fehler/faelle/engine` | je Funktion eine Tabelle: simulation, asset_config, sim_costs, dca_plan, rebalance_plan, split_rule, tax_profile, income_rate, income_tariff, harvest_rule, funds_costs, tax_tariff | Meldungstext bzw. Wert mit Warnung je Zeile | 12, 98 | R |
 | `fehler/faelle/<bereich>` (17 weitere Bereiche) | Eingabeprüfungen, Warnungen und Grenzfälle je Modul und Funktion (Zeilenname = bisherige Kennung) | Meldungstext bzw. Wert mit Warnung je Zeile | 207, 1122 | R |
 | `fehler/test-pruefungen.R` | Prüfungen und Wege, die die Tabellen nicht erreichen (u. a. `conditionCall`, R-eigen) | R-Bedingungen | 22 Tests (R) | R-Verhalten |
-| `fehler/test_schutz.py` | Schutzcode des Kerns direkt über die Python-Erweiterung, über ctypes an ihren C-Funktionen und über die C++-Probe `fehler/schutz_kern.cpp` (Eingabeprüfungen und Fehlerrückgaben, die keine Hülle auslöst; Schicht s0 des Mutationslaufs) | Fehlerrückgabe, Fehlercode bzw. Grenzwert | 54 Tests (Python) | Kern |
+| `fehler/test_schutz.py` | Schutzcode des Kerns direkt über die Python-Erweiterung, über ctypes an ihren C-Funktionen und über die C++-Probe `fehler/schutz_kern.cpp` (Eingabeprüfungen und Fehlerrückgaben, die keine Hülle auslöst; Schicht s0 des Mutationslaufs) | Fehlerrückgabe, Fehlercode bzw. Grenzwert | 65 Tests (Python) | Kern |
 | **zusammen** | | | **219 Tabellen mit 1220 Zeilen + 22 R-Tests + 14 Python-Tests** | |
 
 ### ausgabe (print, summary, Grafik)

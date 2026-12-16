@@ -26,7 +26,7 @@ module Tactical
 import ..SimLev
 using ..SimLev: _alloc_c, _alloc_ramp, _esc
 using ..SimLev: RList, RFrame, RVector, NamedMat, NA
-using ..SimLev: _sprintf, _ldsum, _colmeans, _rowsums, _mean_lgl, _unique, _setdiff, _isna, _strip_nl   # por_util.jl, r/rnum.jl
+using ..SimLev: _sprintf, _ldsum, _colmeans, _rowsums, _mean_lgl, _unique, _setdiff, _isna, _strip_nl   # por_util.jl, gnu_util.jl
 using Dates
 using ..SimLev: chk_bool1, chk_date1, chk_df, chk_int1, chk_intvec, chk_max, chk_name1, chk_nofactor, chk_num1,
                 chk_stop   # ipr_pruefen.jl

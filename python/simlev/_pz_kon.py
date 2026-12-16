@@ -10,8 +10,8 @@ from . import _kon_lib_models
 from ._ipr_pruefen import chk_msg
 from ._kon_backcast import _BC_METRIK
 from ._kon_data_prep import _as_date_any
-from ._kon_data_prep import _as_dates
-from ._kon_lib_linalg import _vec
+from ._gnu_data_prep import _as_dates
+from ._gla_lib_linalg import _vec
 from ._kon_lib_models import _bc_prob
 from ._kon_util import _kal_add_months
 

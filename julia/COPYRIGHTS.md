@@ -31,7 +31,7 @@ haben dieselben Felder, dazu `Dateien:`.
 
 | Teil | Inhalt |
 |---|---|
-| `src/*.jl` | alle Funktionen von SimLev (Ausnahme: Kalenderteile, Abschnitt 2.4); `core.jl`, `signals_core.jl`, `withdrawal_core.jl`, `dependence_core.jl`, `optimize_core.jl` rufen seit 1.2.0 die gemeinsamen C++-Kerne über `sim_cabi.jl` auf |
+| `src/*.jl` | alle Funktionen von SimLev (Ausnahme: Kalenderteile, Abschnitt 2.4); `core.jl`, `signals_core.jl`, `withdrawal_core.jl`, `dependence_core.jl`, `optimize_core.jl` rufen seit 1.2.0 die gemeinsamen C++-Kerne über `gfe_cabi.jl` auf |
 | `src/slib.jl`, `src/*_slib*.jl` | Hüllen der C-Bibliothek per `ccall` |
 | `deps/core/` | Kopien der kanonischen C-Quellen aus `core/` (Repo-Wurzel, `core/sync.py`): die C-Bibliothek `slc*.cpp`, `slc*.h` **ohne `slc_g*_rbase*`** (Zufall, Verteilungen, lineare Algebra, Optimierer, GARCH/GJR, GPD, DCC, MS-GARCH, Bootstrap-Kerne, Stineman, Glättungsspline, Kerndichte), die gemeinsamen C++-Kerne `slk_iho_core.h`, `slk_*.h` (Engine, FIFO, Steuer, Research, Entnahme) und ihre C-ABI-Hülle `cabi_*.cpp` |
 | `deps/build.jl` | Bau der C-Bibliothek |

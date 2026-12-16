@@ -1042,15 +1042,8 @@ sharpe_haircut <- function(x, n_obs = NULL, n_tests = NULL, frequency = c("week"
   out[o[, 13L], ]
 }
 
-# Hilfskerne seit 1.6.5 (core/slk_por_research.h, research_vec; Python _signals_core.research_vec, Julia
-# SignalsCore.research_vec): 1 erwartetes Maximum von N Standardnormalen, 2 sum(1 / (1:n)) wie R, 3 Risikozustand der
-# Zielvolatilitaet, 4 expandierender Median, 5 Drawdown-Polster; seit 1.7.0 die Statistik-Helfer (ops 11-22, 39; Liste
-# im Kern). Warnungen der Verteilungsbausteine gibt die Huelle wie bei .sl_pt aus.
-.research_vec <- function(op, x, par, nout)
-  .Call(C_research_vec, as.integer(op), as.numeric(x), as.numeric(par), as.numeric(nout))
-
 # Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.7.0, research_vec op 61; Arten in
-# core/slk_por_research.h bei research_vec)
+# core/slk_iba_verteiler.h bei research_vec)
 .of_rv <- function(art, x, par, nout) .research_vec(61L, x, c(art, par), nout)
 
 # order(v, decreasing, na.last) im Kern (op 61 Art 6, sl_r_order; stabil, NA und NaN fehlend, -0 == 0); 1-basiert

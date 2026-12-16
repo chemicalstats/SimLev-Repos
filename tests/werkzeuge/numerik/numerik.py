@@ -105,7 +105,7 @@ class Datei:
         self.rl = self.raw.split("\n")
         self.rv = None
         for name, z, b0, b1 in self.defs:
-            if name == "research_vec" and rel.endswith("slk_por_research.h"):
+            if name == "research_vec" and rel.endswith("slk_iba_verteiler.h"):
                 self.rv = (b0, rv_spannen(self.st[b0:b1], b0))
 
     def besitzer(self, pos):

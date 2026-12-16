@@ -27,5 +27,5 @@ def _cov2cor(V):
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._aus_util import _da_rv  # noqa: E402
+from ._kon_util import _da_rv  # noqa: E402
 from ._gnu_util import _stats  # noqa: E402

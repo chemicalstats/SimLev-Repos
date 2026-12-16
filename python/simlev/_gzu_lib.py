@@ -8,7 +8,9 @@
   Zustand wie ``simlev_seed(None)``; nach ``simlev_seed(s)`` bleiben alle Kinder gleich und wiederholbar;
 
 Diese Datei enthält: _LOCK, _G, _COUNTER, _PID, _FEST, _entropy_state(), next_seed(), streams(), state_hex(),
-  _count(), sample(), pooled_draw(), _apply(), pnorm(), qnorm(), lgamma(), pt().
+  _count(), sample(), pooled_draw(), _apply(), pnorm(), qnorm(), lgamma(), pt(), check_seed(), Stream(),
+  resolve_seed(), main_stream()  Hauptstrom einer zufälligen Funktion: ``Stream(resolve_seed(seed, fn))``,
+  _global_check(), _with_state(), _draw().
 Hüllen im Modul simlev._ext: src/_ext_gsp.cpp (slc_lgamma, slc_pnorm, slc_pt_mt, slc_qnorm); src/_ext_gzu.cpp
   (slc_pooled_draw, slc_sample, slc_seed, slc_seed31, slc_seed_entropy, slc_streams); Rechnung in slc_gzu_rng.cpp,
   slc_gzu_sample.cpp (src/core/, Kopien von core/).
@@ -23,7 +25,8 @@ import numpy as np
 
 from . import _ext
 
-__all__ = ["simlev_seed", "streams", "next_seed", "state_hex", "sample"]
+__all__ = ["simlev_seed", "streams", "next_seed", "state_hex", "sample", "check_seed", "Stream", "resolve_seed",
+           "main_stream"]
 
 
 _LOCK = threading.RLock()
@@ -192,8 +195,74 @@ def _apply(fn, x, *par):
     return out.reshape(a0.shape) if a0.ndim else float(out.reshape(-1)[0])   # Zahl bleibt Zahl
 
 
+# ── Startwert, Ströme, Ziehung auf dem Zustand ───────────────────────────────────
+
+def check_seed(seed, fn="simlev_seed"):
+    """Seed prüfen: ganze Zahl mit ``|seed| < 2**53`` wie R (``int``, NumPy-Ganzzahl oder ganzzahliger ``float``,
+    kein ``bool``; Länge 1 wie Einzelwert). Seit 1.6.4 ohne Eingabewert in der Meldung und
+    wie R auch ``42.0`` (bis 1.6.3 nur ``int``); mit dem Namen ``fn`` der Funktion (Baustein
+    ``ut1.seed``; bis dahin "seed: ganze Zahl erwartet") und ohne ``OverflowError`` bei ``10**400``."""
+    import math
+    from ._ipr_pruefen import _to_float, chk_scalar, chk_stop
+    seed = chk_scalar(seed)
+    ok = isinstance(seed, (int, float, np.integer, np.floating)) and not isinstance(seed, (bool, np.bool_)) and \
+        math.isfinite(_to_float(seed)) and float(seed) == math.trunc(float(seed)) and abs(float(seed)) < 2 ** 53
+    if not ok:
+        chk_stop("ut1.seed", fn)
+    return int(seed)
+
+
+class Stream:
+    """Zufallsstrom (32 Byte Zustand). ``Stream(seed)`` wie ``simlev_seed(seed)``, aber eigenständig."""
+
+    __slots__ = ("state",)
+
+    def __init__(self, seed=None, state=None):
+        self.state = bytearray(32)
+        if state is not None:
+            self.state[:] = bytes(state)
+        else:
+            _ext.slc_seed(self.state, check_seed(seed))
+
+    def hex(self):
+        return state_hex(self)
+
+
+def resolve_seed(seed, fn="simlev_seed"):
+    """``None`` -> :func:`next_seed`, sonst geprüft (G bleibt unberührt; ``fn`` für die Meldung)."""
+    return next_seed() if seed is None else check_seed(seed, fn)
+
+
+def main_stream(seed, fn="simlev_seed"):
+    """Hauptstrom einer zufälligen Funktion: ``Stream(resolve_seed(seed, fn))``."""
+    return Stream(resolve_seed(seed, fn))
+
+
+def _global_check():
+    if _in_unit():
+        raise RuntimeError("interner Fehler: globaler Zufallszustand in paralleler Einheit")
+    if not _FEST[0] and _PID[0] != os.getpid():   # seit 1.7.0: Kindprozess ohne festen Startwert
+        with _LOCK:
+            if not _FEST[0] and _PID[0] != os.getpid():
+                _entropy_state(_G)
+
+
+def _with_state(stream, fn, *args):
+    """``fn(Zustand, *args)`` mit dem Zustand von ``stream`` bzw. dem globalen Zustand unter der Sperre (seit 1.6.3
+    eine Fassung für _draw, sample und _boo_lib_models._run)."""
+    if stream is None:
+        _global_check()
+        with _LOCK:
+            fn(_G, *args)
+    else:
+        fn(stream.state, *args)
+
+
+def _draw(fn, stream, n, *par, dtype=np.float64):
+    out = np.empty(_count(n), dtype=dtype)
+    _with_state(stream, fn, out, *par)
+    return out
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._abh_lib import Stream  # noqa: E402
-from ._boo_lib import _with_state, _draw  # noqa: E402
-from ._ent_lib import _global_check  # noqa: E402
-from ._ueb_lib import check_seed  # noqa: E402
+from ._ils_lib import _in_unit  # noqa: E402

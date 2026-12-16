@@ -2,7 +2,7 @@
 
 Die Fälle teilen kurze Namen mit Julia (``L.pnorm(x)``: in Julia das Modul ``SimLev.SLib``). Seit die Python-Hüllen nach
 Bereich in Dateien geteilt sind, liegen die Funktionen eines früheren Moduls in mehreren Teilen; der Fallcode bindet den
-kurzen Namen an deren gemeinsamen Namensraum, z. B. ``L = namensraum('_gzu_lib', '_abh_lib')``. Gleiche Namen müssen in
+kurzen Namen an deren gemeinsamen Namensraum, z. B. ``L = namensraum('_gzu_lib', '_gpa_lib')``. Gleiche Namen müssen in
 allen genannten Teilen dasselbe Objekt sein (sonst ImportError). Aus einem Prüfzugangsmodul (``_pz_<ber>``) kommen nur
 die Namen aus seinem ``__all__`` (seine eigenen Funktionen und Konstanten, nicht seine Importe). Nur Standardbibliothek.
 """

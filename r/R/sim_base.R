@@ -166,7 +166,7 @@ calculate_dates_flags <- function(mode, span, unit, days, dates, value = NULL, a
 }
 
 #--------> Uebrige Rechnungen der Engine-Schicht im Kern (seit 1.7.0, research_vec op 64; Arten in
-# core/slk_por_research.h bei research_vec): 0 Zahlen des Steuerberichts, 1 summary.SimLevResult, 2 offene Lots
+# core/slk_iba_verteiler.h bei research_vec): 0 Zahlen des Steuerberichts, 1 summary.SimLevResult, 2 offene Lots
 .eng_rv <- function(art, x, par, nout) .research_vec(64L, as.double(x), c(art, par), nout)
 
 #--------> Ordergebuehren (Paket-Umgebung; NULL = keine Gebuehr, Engine unveraendert)

@@ -7,7 +7,7 @@
 # Diese Datei enthaelt: .SIM_PHASES, .SL_ANTEIL_TOL, .sim_restore_call(), .sim_study_env, .sim_memo_get(),
 #   .sim_memo_set(), .sim_memo_val(), .sim_memo_quiet(), .sim_days(), .frac_warn_col(), .tax_rates(),
 #   .sim_check_asset_fields(), .sim_nohandel(), .sim_nohandel_raster().
-# .Call-Huellen: src/b_gka.cpp (C_ind_mask, C_sl_kal_termin), registriert in src/init.cpp; Rechnung in
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_termin), registriert in src/init.cpp; Rechnung in
 #   slc_gka_kal.cpp, slc_gka_kal.h, slk_gka_handel.h (Kopien von core/).
 
 # Namen der Phasenfunktionen: Bedingungen, die direkt in einer Phase entstehen (stop()/warning() ohne
@@ -334,7 +334,7 @@
     day <- as.numeric(data$date)
     handel <- rep(FALSE, nrow(data))
     for (nm in names(strategy))
-      handel <- handel | .Call(C_ind_mask, as.numeric(data[[nm]]), NULL, day, .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
+      handel <- handel | .Call(C_gka_mask, as.numeric(data[[nm]]), NULL, day, .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
     neu <- !handel & !pre_filled
     if (any(neu)) {
       pre_filled <- pre_filled | neu

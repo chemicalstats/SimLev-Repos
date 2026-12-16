@@ -31,7 +31,7 @@ SEXP C_sl_rng_seed(SEXP seed)
 {
     sl_rng r;
     double v = num1(seed, "seed");
-    sl_rng_seed(&r, (int64_t) v);        /* R/ueb_slc.R prueft: ganzzahlig, |seed| < 2^53 */
+    sl_rng_seed(&r, (int64_t) v);        /* R/gzu_slc.R prueft: ganzzahlig, |seed| < 2^53 */
     return new_state(&r);
 }
 

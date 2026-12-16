@@ -15,23 +15,6 @@ const _MONTH_ABB = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep
 # Gemeinsame Hilfen (auch für Planning und AnalysisTests)
 # ═══════════════════════════════════════════════════════════════════════════
 
-"`message()`: Hinweis auf stderr."
-_message(text::AbstractString) = (println(SimLev.RParallel.r_stderr(), text); nothing)
-
-"R-Fehler (`stop(text)`)."
-_stop(text::AbstractString) = error(text)
-
-"Werte eines Vektors/Skalars als `Vector{Float64}` (missing/nothing → NA)."
-_f64(x::Real) = [Float64(x)]
-_f64(::Missing) = [_NA]
-_f64(x::AbstractVector) = Float64[_f64el(e) for e in x]
-_f64(x::Tuple) = Float64[_f64el(e) for e in x]
-_f64el(e) = e === missing || e === nothing ? _NA : e isa Bool ? Float64(e) : Float64(e)
-"Erstes Element (Skalar bleibt Skalar)."
-_first(x) = x isa AbstractVector || x isa Tuple ? first(x) : x
-
-_str1(x) = x isa AbstractString ? String(x) : String(first(x))
-
 "`match(a, b)` (1-basiert, 0 = kein Treffer)."
 function _match(a, b)
     pos = Dict{eltype(b),Int}()
@@ -41,23 +24,7 @@ function _match(a, b)
     Int[get(pos, v, 0) for v in a]
 end
 
-
 # ── Datum ───────────────────────────────────────────────────────────────────
-
-"Tage seit 1970 (Float64; missing/NA → NaN) aus Date, Zahl oder Vektor davon."
-_day1(x::Date) = Float64(Dates.value(x - _EPOCH))
-_day1(x::DateTime) = _day1(Date(x))
-_day1(x::Real) = Float64(x)
-_day1(::Missing) = NaN
-_day1(::Nothing) = NaN
-_days(x::AbstractVector) = Float64[_day1(e) for e in x]
-_days(x) = [_day1(x)]
-"Tage → Date-Vektor (NaN → missing)."
-function _dates(d::AbstractVector)
-    any(isnan, d) && return Union{Missing,Date}[isnan(v) ? missing : _EPOCH + Day(Int(v)) for v in d]
-    Date[_EPOCH + Day(Int(v)) for v in d]
-end
-_date1(v::Real) = _EPOCH + Day(Int(v))
 
 "`format(<Date>)` eines Tages (NaN → \"NA\")."
 _fmt_date1(day::Real) = isnan(day) ? "NA" : _fmt_ymd(_date1(day))
@@ -70,24 +37,6 @@ end
 _key_month(days) = Int[(d = _date1(v); Dates.year(d) * 100 + Dates.month(d)) for v in days]
 
 # ── Argumente ───────────────────────────────────────────────────────────────
-
-"Element eines Ergebnisobjekts (Feld oder Schlüssel; fehlt → nothing)."
-function _rget(x, name::AbstractString, default = nothing)
-    x === nothing && return default
-    if x isa AbstractDict
-        return haskey(x, name) ? x[name] : default
-    elseif x isa NamedTuple
-        return haskey(x, Symbol(name)) ? getfield(x, Symbol(name)) : default
-    end
-    s = Symbol(name)
-    hasproperty(x, s) || return default
-    v = try
-        getproperty(x, s)
-    catch
-        return default
-    end
-    v
-end
 
 _is_result(x) = x isa SimLev.SimLevResult || (x isa SimLev.RList && "SimLevResult" in SimLev.r_class(x))
 _is_frame(x) = x isa SimLev.RFrame || x isa NamedTuple ||
@@ -103,25 +52,11 @@ function _col_is_numeric(v)
     vals = [e for e in v if e !== missing && e !== nothing]
     !isempty(vals) && all(_isnum_el, vals)
 end
-"`as.numeric()` einer Spalte."
-_as_numeric_col(v) = Float64[e === missing || e === nothing ? _NA : Float64(e) for e in v]
 
-"`sprintf(fmt, ...)` mit skalaren Argumenten (R-Regeln)."
-_sp(fmt::AbstractString, args...) = _str1(SimLev.RFmt.r_sprintf(fmt, args...))
 "`formatC(strs, width = w)` → zusammengefügt (gemeinsame Breite wie R)."
 _fmtc_w(strs, w) = isempty(strs) ? "" : join(_strs(SimLev.RFmt.formatC(String[String(s) for s in strs]; width = w)))
 "`nchar(s)`."
 _nchar(s::AbstractString) = length(s)
-
-"`print(<data.frame>, row.names = FALSE)`."
-_print_df(io::IO, df; row_names::Bool = true) = print(io, _print_txt(SimLev.RFmt.print_data_frame, df; row_names = row_names))
-
-"`round(x, digits)` elementweise (Matrix/Vektor/NamedMat)."
-_rround(x::Real, d = 0) = Float64(SimLev.RFmt.r_round(Float64(x), d))
-function _rround(M::SimLev.NamedMat, d = 0)
-    SimLev.NamedMat(map(v -> _rround(v, d), M.data); rownames = M.rownames, colnames = M.colnames)
-end
-_rround(M::AbstractArray, d = 0) = map(v -> _rround(v, d), M)
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Reihen aufbereiten
@@ -980,4 +915,22 @@ function __init__()
     SimLev.register_print!("SimLevAnalysis", _print_analysis)
     SimLev.register_summary!("SimLevAnalysis", (x, args...; kw...) -> _summary_analysis(x; kw...))
     SimLev.register_plot!("SimLevAnalysis", SimLev._plot_method(_plot_analysis, "SimLevAnalysis"))
+end
+
+"Zeichenketten eines (Vektor-)Ergebnisses."
+_strs(x) = x isa AbstractString ? [String(x)] : String[String(e) for e in x]
+
+"""Namen und Elemente einer R-Liste (`names(x)` → nothing, wenn unbenannt). Seit 1.6.5: ein
+ungeordnetes `Dict` mit mehr als einem Eintrag gibt eine Warnung (Hash-Reihenfolge; später ein Fehler); `fn` nennt
+die aufrufende Funktion."""
+function _list_items(x; fn = nothing)
+    if x isa Base.Dict && length(x) > 1
+        @warn chk_msg("c.dict_reihenfolge", fn === nothing ? "SimLev" : String(fn))
+    end
+    if x isa AbstractDict
+        return String[String(string(k)) for k in keys(x)], Any[v for v in values(x)]
+    elseif x isa AbstractVector{<:Pair}
+        return String[String(string(p.first)) for p in x], Any[p.second for p in x]
+    end
+    nothing, Any[v for v in x]
 end

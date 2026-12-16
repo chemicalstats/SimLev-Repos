@@ -41,51 +41,8 @@ function _ftake!(fr::_Frame, idx::AbstractVector{Int})
     return fr
 end
 _fis_numeric(fr::_Frame, name) = get(fr.kinds, name, :none) == :numeric
-"is.na() für einen Spalteneintrag."
-const _isna_val = _isna   # r/rnum.jl (seit 1.6.3)
 _isna_vec(v::AbstractVector{Float64}) = BitVector(isnan.(v))
 _isna_vec(v::AbstractVector) = BitVector([_isna_val(x) for x in v])
-
-const _EPOCH_D = Date(1970, 1, 1)
-_dday(d::Date) = Float64(Dates.value(d - _EPOCH_D))
-
-function _classify_values(vals::AbstractVector)
-    n = length(vals)
-    ok = [v for v in vals if !_isna_val(v)]
-    isempty(ok) && return (:logical, Vector{Union{Missing,Bool}}(fill(missing, n)))
-    all(v -> v isa Bool, ok) && return (:logical, Union{Missing,Bool}[_isna_val(v) ? missing : Bool(v) for v in vals])
-    all(v -> v isa Real, ok) && return (:numeric, Float64[_isna_val(v) ? NA : Float64(v) for v in vals])
-    all(v -> v isa AbstractString, ok) && return (:character, Union{Missing,String}[_isna_val(v) ? missing : String(v) for v in vals])
-    if all(v -> v isa Date, ok)
-        return (:date, Float64[_isna_val(v) ? NA : _dday(v) for v in vals])
-    end
-    if all(v -> v isa Union{Date,DateTime}, ok)
-        return (:posixct, Float64[_isna_val(v) ? NA : _dday(Date(v)) for v in vals])
-    end
-    return (:other, Any[v for v in vals])
-end
-
-"Eine Spalte in (Art, Vektor) umwandeln."
-function _column(v)
-    v isa RVector && (v = v.values)
-    # Kategorie (R-Faktor) als eigene Art wie in R (seit 1.6.4; bis 1.6.3 still als Text)
-    v isa RFmt.RFactor && return (:factor, Union{Missing,String}[x for x in v])
-    v isa AbstractVector || (v = [v])
-    T = eltype(v)
-    S = Base.nonmissingtype(T)
-    if S === Bool
-        return (:logical, Vector{Union{Missing,Bool}}(v))
-    elseif S <: Real && S !== Union{}
-        return (:numeric, Float64[x === missing ? NA : Float64(x) for x in v])
-    elseif S <: AbstractString && S !== Union{}   # seit 1.6.4 Vector{Missing} wie R NA (logisch)
-        return (:character, Union{Missing,String}[x === missing ? missing : String(x) for x in v])
-    elseif S === Date
-        return (:date, Float64[x === missing ? NA : _dday(x) for x in v])
-    elseif S === DateTime
-        return (:posixct, Float64[x === missing ? NA : _dday(Date(x)) for x in v])
-    end
-    return _classify_values(collect(Any, v))
-end
 
 function _raw_columns(data)
     if data isa RFrame

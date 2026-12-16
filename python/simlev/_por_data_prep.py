@@ -116,5 +116,5 @@ quiet_fp(globals(), ["portfolio_template"])
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_data_prep import _chk  # noqa: E402
+from ._gnu_data_prep import _chk  # noqa: E402
 from ._sim_data_prep import _dup_names, _named, strategy_from_weights  # noqa: E402

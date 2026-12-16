@@ -9,15 +9,35 @@ Diese Datei ist erzeugt; nicht von Hand ändern.
 - **Abweichungen** der Argumente und Standardwerte meldet `compare_api.py`; bekannte stehen in `tests/schnittstelle/known_differences.tsv`.
 - Dateien relativ zu `r/R/`, `python/simlev/` bzw. `julia/src/`.
 
-## Schichten
+## Ordnung: Bereiche, Schichten, Stufen
 
-| Schicht | Inhalt | R | Python | Julia |
-|---|---|---|---|---|
-| 0 | R-Grundfunktionen, Hüllen der C-Bibliothek | (R selbst), `*_slc*.R` | `simlev/_r/`, `_*_lib*.py` | `src/r/`, `slib.jl`, `*_slib*.jl` |
-| 1 | Daten und Strategie | `kon_data_prep.R`, `sim_strategy.R` … | `_kon_data_prep.py`, `_sim_config.py` | `data_prep.jl`, `sim_config.jl` |
-| 2 | Engine | `sim_simulation.R`, `sim_*.R`, Kerne | `_sim_simulation.py`, `_sim_*.py`, `_sim_result.py` | `sim_simulation.jl`, `sim_*.jl` |
-| 3 | Analysen | je eine `.R` | je ein Modul | je eine Datei |
-| 4 | Ausgabe | `print`-Methoden, `dsh_plot_dashboard.R` | `_iau_svg.py`, `_dsh_dashboard.py` | `iau_svg.jl`, `dsh_dashboard.jl` |
+Jede Datei hat einen Bereich (dreistelliges Kürzel im Dateinamen, Bau-Tabelle `core/dateien.tsv`, je Einheit `register/einheiten.tsv`) und eine Schicht. Geprüft mit `tests/werkzeuge/ordnung/karte_pruefen.py`: je Datei ein Paar Bereich/Schicht, Schichtregel, Frost; mit `--stufen` die Stufenrichtung.
+
+| Schicht | Name | Dateien |
+|---|---|---|
+| K | Kern | `core/` außer `cabi_*`: Bibliothek slc (`slc.h`, `slc_<ber>_*`), Kopfkerne `slk_<ber>_*.h` |
+| B | Bindung | `core/cabi_<ber>.cpp` (C-ABI für Julia), `r/src/b_<ber>.cpp`, `python/src/_ext_<ber>.cpp`, `julia/src/b_<ber>.jl` und Julia-Funktionen mit `ccall` |
+| H | Hülle | `r/R/*.R`, `python/simlev/**/*.py`, übrige `julia/src/**/*.jl` |
+
+**Schichtregel:** Hülle → Bindung → Kern, nie zurück (der Kern ruft keine Bindung und keine Hülle, die Bindung keine Hülle); ausgenommen sind Ziele im Wirtsrahmen IHO (Host-Makros und -Typen, die die Bindung für die Kopfkerne festlegt).
+
+| Stufe | Rolle | Bereiche |
+|---|---|---|
+| -1 | Wirtsrahmen | IHO, GKX |
+| 0 | Grundlagen | GEL, GPA, GNU, GFE, GSP, GLA, GOP, GKA, GRE, GZU, GFM |
+| 0,5 | Grundlagen: Modelle, Regelinterpreter | GMO, GRX |
+| 1 | Daten | KON, IDX, IND |
+| 2 | Engine | SIM |
+| 3 | Auswertung | AUS |
+| 4 | Fachbereiche | BOO, ABH, REG, POR, TAK, ENT, PLA, SZE, UEB, STU, WRA, DSH |
+| 5 | Infrastruktur | IPR, IAU, ILS, IRN, IGE, IBA, PRN |
+
+**Stufenrichtung:** Ein Bereich benutzt nur Bereiche derselben oder einer inneren (kleineren) Stufe: Aufrufe und Einbindungen im Kern, Einbindungen und Aufrufe der Bindungen, Importe, `include`/`using` und Aufrufe über Modulgrenzen in den Hüllen. Bereiche derselben Stufe dürfen einander benutzen. Ausgenommen (Tabelle `tests/werkzeuge/ordnung/stufenrichtung_erlaubt.tsv`):
+
+- jeder Bereich → IPR: Infrastruktur Prüfen und Melden (Eingabeprüfung, Meldungstexte, R-Typen und Umgebung der Ports): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen
+- jeder Bereich → IRN: Infrastruktur R-Nachbildungen der Ports (Zahlformat, Sortierung, Statistik, lineare Algebra): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen
+- jeder Bereich → IAU: Infrastruktur Ausgabe (SVG-Grafik, Datumsausgabe): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen
+- jeder Bereich → ILS: Infrastruktur Laufsteuerung (Parallelität, Meldungsstrom, Threadgrenze): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen
 
 ## Öffentliche Funktionen (R-Exporte) (157)
 

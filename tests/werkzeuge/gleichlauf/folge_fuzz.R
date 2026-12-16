@@ -13,7 +13,7 @@
 #   k  cut(x, k, labels = FALSE) ↔ _reg_dependence._cut_n (NA, ±0, konstant, k 2 bis 10; NA als 0 umgesetzt),
 #   d  seq.Date(s, by = "<k> months|years", length.out = 2)[2] ↔ _pla_sensitivity._seq_date_2nd (Monatsenden 28. bis 31.,
 #      29.02., k von -1200 bis 1200 Monaten; Jahre 101 bis 9899),
-#   v  (Jahr, Monat, Tag) eines Tages ↔ _sim_data_prep._days_to_civil und zurück ↔ _kon_data_prep._civil_to_days.
+#   v  (Jahr, Monat, Tag) eines Tages ↔ _kon_data_prep._days_to_civil und zurück ↔ _gnu_data_prep._civil_to_days.
 # Warnungen und Fehler mit ihren Aufrufen (r_calls) wie sim_fuzz.R.
 #
 # Prüfung (tests/werkzeuge/gleichlauf/run.py, Schritt 5): abgelegte Referenz (R 1.6.6, run.py --ref-erzeugen 166), R neu
@@ -23,7 +23,7 @@ args <- commandArgs(TRUE)
 N <- as.integer(args[1]); seed0 <- as.integer(if (length(args) >= 2) args[2] else 20261128)
 ref_bereich("folge_fuzz", alle = TRUE); ref_init("folge_fuzz")
 
-PY <- paste0("import math\nfrom simlev import _pla_sensitivity as SE, _ent_withdrawal as W\nfrom namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_pz_ueb', '_pla_param_search')\nfrom namensraum import namensraum\nDEP = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence')\nfrom namensraum import namensraum\nDP = namensraum('_sim_data_prep', '_kon_data_prep')\n",
+PY <- paste0("import math\nfrom simlev import _pla_sensitivity as SE, _ent_withdrawal as W\nfrom namensraum import namensraum\nPS = namensraum('_ueb_param_search', '_pz_ueb', '_pla_param_search')\nfrom namensraum import namensraum\nDEP = namensraum('_abh_dependence', '_pz_abh', '_reg_dependence')\nfrom namensraum import namensraum\nDP = namensraum('_sim_data_prep', '_kon_data_prep', '_gnu_data_prep')\n",
              "NA = simlev._r.fmt.NA_REAL\nvek = lambda x: np.atleast_1d(np.asarray(x, dtype=np.float64))\n")
 JL <- paste0("DEP = SL.Dependence; PS = SL.ParamSearch; SE = SL.Sensitivity; DP = SL.DataPrep; W = SL.Withdrawal\n",
              "vek(x) = x isa AbstractVector ? collect(Float64, x) : [Float64(x)]\n")

@@ -17,7 +17,8 @@ import pandas as pd
 
 from ._r import fmt as _fmt
 from ._r.rlist import RList
-from ._aus_deep_analysis import _da_deflate, _da_series, _sp
+from ._aus_deep_analysis import _da_deflate, _da_series
+from ._ind_deep_analysis import _sp
 from ._iau_svg import _AnaSvg, _ana_legend, _ana_panel, _ana_ramp, _ana_rect, _ana_svg_done
 from ._ipr_pruefen import chk_int1, chk_max, chk_stop  # seit 1.6.4
 from ._ipr_pruefen import SL_MAX_JAHRE  # seit 1.6.4
@@ -192,4 +193,4 @@ quiet_fp(globals(), ["result_heatmap", "SimLevHeatmap"])
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._ind_analysis_tests import _pct  # noqa: E402
-from ._por_analysis_tests import _oa_rv  # noqa: E402
+from ._ind_analysis_tests import _oa_rv  # noqa: E402

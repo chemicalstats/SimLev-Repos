@@ -15,7 +15,7 @@
 module DataPrep
 
 import ..SimLev
-using ..SimLev: _match_arg, _which_min, _da_rv   # por_util.jl, aus_util.jl (_match_arg auch für Backcast über DP.) (seit 1.6.1 eine Fassung; _da_rv seit 1.7.0)
+using ..SimLev: _match_arg, _which_min, _da_rv   # ipr_pruefen.jl, por_util.jl, gnu_util.jl (_match_arg auch für Backcast über DP.) (seit 1.6.1 eine Fassung; _da_rv seit 1.7.0)
 using ..SimLev: chk_numvec   # ipr_pruefen.jl (seit 1.6.4)
 using ..SimLev: chk_msg, chk_stop   # ipr_pruefen.jl (seit 1.6.5)
 using ..SimLev: chk_tage_ab1   # ipr_pruefen.jl (seit 1.7.0)
@@ -29,7 +29,6 @@ export series_align, series_check, series_align_macro, series_convert_currency, 
 include("kon_data_prep.jl")
 include("ueb_data_prep.jl")
 include("stu_data_prep.jl")
-include("grx_data_prep.jl")
 include("sim_data_prep.jl")
 include("idx_data_prep.jl")
 include("gnu_data_prep.jl")

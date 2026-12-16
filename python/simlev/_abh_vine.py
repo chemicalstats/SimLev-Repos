@@ -11,13 +11,13 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from . import _abh_lib
-from . import _abh_dependence as _dep_abh, _gnu_dependence as _dep_gnu
+from . import _gpa_lib
+from . import _abh_dependence as _dep_abh, _gnu_dependence as _dep_gnu, _ind_dependence as _dep_ind
 from ._r import fmt as _fmt
 from ._r.rlist import RList
-from ._aus_util import _is_num_scalar
-from ._por_util import _match_arg
-from ._kon_util import _message
+from ._ind_util import _is_num_scalar
+from ._ipr_pruefen import _match_arg
+from ._gnu_util import _message
 from ._ipr_pruefen import chk_choice, chk_msg, chk_stop
 
 _VINE_STRUCT = ("rvine", "cvine", "dvine")
@@ -134,7 +134,7 @@ def _vine_fit_X(X, assets, families, structure, truncation, criterion, independe
     INF = np.zeros(2, dtype=np.int32)
     _ext.slc_vine_fit(U, int(n), int(d), np.array(cf, dtype=np.int32), np.array(cr, dtype=np.int32),
                       _VINE_STRUCT.index(structure), int(trunc), _dep_abh._cop_crit_code(crit), float(level),
-                      None if ordv is None else np.array(ordv, dtype=np.int32), _abh_lib.nthreads(), M, EI, EG, ED,
+                      None if ordv is None else np.array(ordv, dtype=np.int32), _gpa_lib.nthreads(), M, EI, EG, ED,
                       TM, INF)
     Mm = M.reshape(d, d, order="F")
     EI = EI.reshape(ne, _VINE_I_LEN)
@@ -159,7 +159,7 @@ def _vine_fit_X(X, assets, families, structure, truncation, criterion, independe
     if INF[1] != 0:
         _message(chk_msg("co2.vine_umkehr", fn))
     # Log-Likelihood, Parameterzahl, AIC und BIC im Kern (seit 1.7.0, research_vec op 58 Art 8)
-    ks = _dep_abh._dep_rv(8, np.concatenate([ED[:, 3], EI[:, 5].astype(np.float64)]), [ne, n], 4)
+    ks = _dep_ind._dep_rv(8, np.concatenate([ED[:, 3], EI[:, 5].astype(np.float64)]), [ne, n], 4)
     ll = float(ks[0])
     npar = int(ks[1])
     out = SimLevVine()

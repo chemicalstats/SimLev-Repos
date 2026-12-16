@@ -237,7 +237,7 @@ Tagesnummern; seit 1.7.0 mit Zusatzregel `HANDEL_WERT`/`HANDEL_POSITIV` und als 
 `trading_mask_gemeinsam`: einzige Stelle für „was ist ein Handelstag“, auch für Taktik, Abhängigkeit, Momentum-Scores
 und `signal_analysis`), Schnitt der Masken, Abschnitte aus endlichen Werten, laufende Größen über Lücken, Verteilung mit dem Vorwert,
 Prüfung von Familie, Methode, `n_par`, `n_out` und Parametern gegen `indicator_ids.h`. Familien je Paket in eigenen Dateien
-(`slk_ind_roll.h` Fenster: ruft `roll_mean_core`, `roll_max_core`, `roll_cov_core` aus `slk_por_research.h`, ohne sie zu
+(`slk_ind_roll.h` Fenster: ruft `roll_mean_core`, `roll_max_core`, `roll_cov_core` aus `slk_gfe_research.h`, ohne sie zu
 verlegen; `slk_ind_rec.h` Rekursion; seit 1.6.6 `slk_ind_stat.h` Ordnungsstatistiken über einen Fenwick-Baum,
 Korrelation und Regression; seit 1.6.6 `slk_ind_mom.h` Momentum #10–#19 und `slk_ind_vol.h` Volatilität, Bänder,
 Stopps #20–#23, die gleitende Mittel über den Kernweg von `indicator_ma` (`ind_ma_seg`) nutzen; die Änderungsrate in
@@ -252,9 +252,9 @@ von `slk_ind_core.h` eingebunden: Volatilität von `signal_volatility` über `ro
 `sl_sig_signal` und die Schwankung der Rotation (`.rot_vol`) über den Treiber, Log-Renditen der Handelstage an einer
 Stelle). `ppy` aus den Tagesnummern rechnet seit 1.7.0 `sl_kal_ppy` (`slc_gka_kal.cpp`). Die Teile
 `slk_ind_*.h` gehen in alle drei Ziele. Hüllen: `r/src/b_gka.cpp` und `r/src/b_ind.cpp`
-(`C_ind_mask`, seit 1.7.0 `C_ind_mask_gemeinsam`, `C_sig_cond`, `C_ind_rotvol`, `C_ind_run`),
-`python/src/_ext_gka.cpp` und `python/src/_ext_ind.cpp` (`ind_mask`, `ind_mask_gemeinsam`, `sig_cond`, `ind_rotvol`, `ind_run`), `cabi_*.cpp`
-(`simlev_c_ind_mask`, `simlev_c_ind_mask_gemeinsam`, `simlev_c_sig_cond`, `simlev_c_ind_rotvol`, `simlev_c_indicator`); die Prüfung der Argumente mit den Meldungen machen `.ind_call` (R) und
+(`C_gka_mask`, seit 1.7.0 `C_gka_mask_gemeinsam`, `C_sig_cond`, `C_ind_rotvol`, `C_ind_run`),
+`python/src/_ext_gka.cpp` und `python/src/_ext_ind.cpp` (`gka_mask`, `gka_mask_gemeinsam`, `sig_cond`, `ind_rotvol`, `ind_run`), `cabi_*.cpp`
+(`simlev_c_gka_mask`, `simlev_c_gka_mask_gemeinsam`, `simlev_c_sig_cond`, `simlev_c_ind_rotvol`, `simlev_c_indicator`); die Prüfung der Argumente mit den Meldungen machen `.ind_call` (R) und
 `_ind_call` (Python, Julia) in fester Reihenfolge aus der Spezifikation. Prüfung: Bereich `indikatoren` (Gleichlauf,
 Fehler; seit 1.6.6 dazu Bereich `indikatoren_i3c`), Zufallsfamilie `ind` (`tests/werkzeuge/gleichlauf/ind_fuzz.R`, Teil
 I3c in `ind_fuzz_i3c.R`; seit 1.7.0 für `slk_ind_signal.h` die Familie `vol` in `vol_fuzz.R`), Orakel TTR/TA-Lib (`tests/werkzeuge/indikatoren/`, Teil I3c mit pracma und Basis-R in `orakel_i3c.R`).
@@ -310,6 +310,19 @@ bleiben, solange der Baustein nicht über Paketfunktionen geprüft wird.
   R-Quellen übersetzt; sie tragen statt der Reinraum-Erklärung den Herkunftsblock (Felder
   „Herkunft“, „Rechte“, „Lizenz der Vorlage“, „Änderungen“; Schema in den COPYRIGHTS-Dateien).
   Ebenso tragen übernommene gemeinfreie Teile (Kalender nach Hinnant) einen Herkunftsblock mit „Teil“.
+- **Ordnung.** Jede Kerndatei gehört zu einem Bereich (Kürzel im Namen: `slc_<ber>_*`, `slk_<ber>_*`, `cabi_<ber>`;
+  Bau-Tabelle `dateien.tsv`, je Einheit `register/einheiten.tsv`) und einer Schicht: `cabi_*` ist Bindung (B), alles
+  übrige Kern (K). Der Kern ruft keine Bindung und keine Hülle; Ziele im Wirtsrahmen IHO (Host-Makros `SIMLEV_*`,
+  `simlev_host`, von der einbindenden Bindung festgelegt) sind erlaubt. Stufenrichtung: Aufrufe und Einbindungen
+  zeigen nur auf Bereiche derselben oder einer inneren Stufe (Stufen in `STRUKTUR.md`, Abschnitt „Ordnung“; Quelle
+  `tests/werkzeuge/ordnung/zuordnen.py`); ein Kopf, der nur hinter einer einbindenden Datei übersetzt, hängt von ihr
+  ab (Prüfung `tests/werkzeuge/ordnung/karte_pruefen.py --stufen`, Kantenarten `kontext` und `einbettung`). Die
+  Infrastruktur IPR, IRN, IAU und ILS ist von der Stufenrichtung ausgenommen. Darum bindet jeder Research-Kopf
+  `slk_<ber>_research.h` ein, was er braucht (`slk_iho_core.h`, `slk_gnu_research.h` und die Köpfe, deren Rechnungen
+  er ruft), und übersetzt allein hinter dem Wirtsrahmen; den Verteiler `slk_iba_verteiler.h` binden nur die
+  Bindungen des Bereichs IBA ein (`r/src/b_iba.cpp`, `python/src/_ext_iba.cpp`, `cabi_iba.cpp`), er selbst bindet
+  `slk_por_research.h` mit den übrigen Research-Köpfen ein. Die Indikatorbibliothek (`slk_ind_grund.h`) bindet für
+  die Rollkerne nur `slk_gfe_research.h` ein.
 - **Konstanten** werden in `gen_constants.py` hergeleitet (Herleitung im Kopf des Skripts);
   Verfahrensparameter aus einem Aufsatz stehen mit Fundstelle im Dateikopf.
 - **Schnittstelle.** Kein `exit`, kein `longjmp`, keine Ausgabe; Status als Rückgabewert, Text im
@@ -352,7 +365,7 @@ bleiben, solange der Baustein nicht über Paketfunktionen geprüft wird.
 - **MS-GARCH in einem Durchlauf, Threads (seit 1.2.0).** `slc_gmo_msgarch.cpp`: f und g in einem Durchlauf mit Speicher
   wie beim GARCH-Fit, Ableitungen der Anteile vor der Zeitschleife, mitgeführte Ableitung der stationären
   Verteilung nur bei 1000 Schritten, eigene Übersetzung für K = 2, 3 (alles bitgleich);
-  `sl_msgarch_fit_mt`/`sl_msgarch_estimate_mt`: Starts auf mehreren POSIX-Threads (Schalter `SLC_THREADS`,
+  `sl_msgarch_estimate_mt`: Starts auf mehreren POSIX-Threads (Schalter `SLC_THREADS`,
   gesetzt in `r/src/Makevars`, `python/setup.py` und `julia/deps/build.jl`, nicht unter Windows), Auswahl
   in fester Reihenfolge, Ergebnis unabhängig von der Zahl der Threads; die Hüllen reichen `cores` durch.
 - **sGARCH-Fit in einem Lauf (seit 1.2.0).** `slc_gmo_garch.cpp`: Trust-Region-Newton mit exakter Hesse-Matrix (`sg_fgh`:
@@ -365,7 +378,7 @@ bleiben, solange der Baustein nicht über Paketfunktionen geprüft wird.
 Prüfung: Plausibilität gegen R und eine eigene decimal-Referenz (nicht im Repository),
 Gleichlauf der Sprachen (`tests/werkzeuge/gleichlauf/run.py --quick`).
 
-`research_vec` op 61 (seit 1.7.0, `rv_ofps` in `slk_por_research.h`; eigener SimLev-Code, Regeln von SimLev 1.6.6, bis
+`research_vec` op 61 (seit 1.7.0, `rv_ofps` in `slk_iba_verteiler.h`; eigener SimLev-Code, Regeln von SimLev 1.6.6, bis
 1.6.6 je Sprache eine Fassung in `overfitting`, `param_search` und `sensitivity`): Spalten mit endlichem Wert und
 Renditen über `risk_free` von `.of_returns`, Zusammenfassung und Druck von `overfit_pbo()` (PBO, Verlustanteil, Zahl
 der Aufteilungen ohne Kennzahl; Standardfehler, Median der Logits, Anteil OOS vor Median), Klassen des Logit-Histogramms
@@ -377,26 +390,26 @@ Hüllen `.of_rv`, `.of_order` (R), `_of_rv`, `_of_order` (Python, Julia). Prüfu
 
 Seit 1.7.0 rechnet `research_vec` op 62 (`rv_tsp`) auch die übrigen Zahlen von `signals`, `tactical`, `planning` und `tax_tariff`: die EMA der Signale (`.sig_ema` bis vor den nächsten fehlenden Wert, mit unendlichen Kursen und in `.ema` ab dem ersten vorhandenen Wert über `sl_r_mean` und `sl_r_filter_rec`), Werktage und Bedingungen der Hinweise zu Handelstagen, das Fortschreiben der Teilausdrücke von Regeltexten auf alle Zeilen (R), die gleichen Anteile von `tactical_blend()`, Blocklänge, Pfadlänge und Ländergewichte von `bootstrap_pooled()` sowie die Differenz von `tax_tariff_compare()`; `series_shift_return()` ordnet über op 58 Art 12. Prüfung: Gleichlauf `sig_fuzz.R`, `tac_fuzz.R`, `ret_fuzz.R`, `goal_fuzz.R` gegen R 1.6.6.
 
-`research_vec` op 63 (seit 1.7.0, `rv_bcsc` in `slk_por_research.h`; eigener SimLev-Code, Regeln von SimLev 1.6.6, bis
+`research_vec` op 63 (seit 1.7.0, `rv_bcsc` in `slk_iba_verteiler.h`; eigener SimLev-Code, Regeln von SimLev 1.6.6, bis
 1.6.6 je Sprache eine Fassung in `backcast`, `scenarios` und den damaligen Bindungshüllen `slc_stats.R`, `slc_linalg.R`,
 `_lib_linalg.py`, `slib_linalg.jl`): Index mal Wechselkurs und Produktkurse <= 0 als NA in der Vorbereitung der
 Rückrechnung, `r_squared`, `drag_per_day` und Auflegung von `backcast_fit()`, Renditen in Prozent (`100 * expm1`) der
 Szenarien, `view_vol()` auf einer weiteren Spalte (Abweichung im Quadrat, Zielwert im Quadrat), gleiche Gewichte und
 Korrelation aus Kendalls tau (`sin(pi tau / 2)`) von `scenario_copula()`, Ränge je Spalte (`rank(na.last = "keep")`
 über `sl_r_rank`) und Spiegeln der paarweisen Rangkorrelation (R), Wurzel von `.sl_sd` (R), Residuen von `lsfit` und
-Bereich der Kerndichte; Arten in der Beschreibung bei `research_vec`. Hüllen `.bcs_rv` (R, `kon_slc.R`), `bcs_rv`
-(Python `_kon_lib_linalg.py`, Julia `SLib` in `kon_slib_linalg.jl`). Prüfung: Gleichlauf `bc_fuzz.R`, `scen_fuzz.R`, `ep_fuzz.R`, `st_fuzz.R`,
+Bereich der Kerndichte; Arten in der Beschreibung bei `research_vec`. Hüllen `.bcs_rv` (R, `gnu_slc.R`), `bcs_rv`
+(Python `_gla_lib_linalg.py`, Julia `SLib` in `gla_slib_linalg.jl`). Prüfung: Gleichlauf `bc_fuzz.R`, `scen_fuzz.R`, `ep_fuzz.R`, `st_fuzz.R`,
 `cor_fuzz.R`, Bereiche `copula`, `slc`, `daten`, `planung`, `vine`.
 
 Seit 1.7.0 rechnet `research_vec` op 64 (`rv_eng`) die übrigen Zahlen der Engine-Schicht: im Steuerbericht von `simulation()` die Teilfreistellung je Asset (100 · bonus), die Ersparnis des Pauschbetrags, den im Folgejahr genutzten Pauschbetrag (`max()` wie R) und den Saldo der privaten Veräußerungen; in `summary()` Jahre (`round()` über `sl_r_fround`), Startkapital (`sum(na.rm = TRUE)` über `sl_r_sum`), Gesamtrendite und Rendite auf das Eingezahlte; in Python und Julia die offenen Lots am letzten Tag wie `Engine::open_lots_out`. Hüllen `.eng_rv` (R), `_eng_rv` (Python, Julia). Prüfung: Gleichlauf `sim_fuzz.R`, `nav_fuzz.R`, `study_fuzz.R`, Bereiche `engine`, `wrapper`, `tarif` gegen R 1.6.6.
 
-`research_vec` op 65 (seit 1.7.0, `rv_svix` in `slk_por_research.h`; eigener SimLev-Code, Regeln von SimLev 1.6.6,
+`research_vec` op 65 (seit 1.7.0, `rv_svix` in `slk_iba_verteiler.h`; eigener SimLev-Code, Regeln von SimLev 1.6.6,
 bis 1.6.6 je Sprache eine Fassung in `svg`, `indicators`, `regimes` und `dashboard`): Achsenteilung `r_pretty()` der
 Python- und Julia-Grafiken (Nachbildung von `R_pretty` mit der bisherigen Rechenfolge, `log10` und `pow` aus libm, Status
 für die bisherigen Abbrüche), Wochenendtage eines ergänzten Attributs `filled` der Indikatoren, `cov2cor` der
 Korrelationen von `regime_hmm()` in R (`sl_r_cov2cor` wie Python und Julia) und Prüfung der Zahlungsreihen des
 Dashboards (Meldung `c.dash_flows`); Arten in der Beschreibung bei `research_vec`. Die Hinweise zu Werktagen und zum
 Wochenrhythmus der Indikatoren nutzen op 62 Art 1, die Quotienten minus 1 von `analysis_tests` op 59 Art 9 (op 60 Art 0
-bleibt als Verweis darauf). Hüllen `.svx_rv` (R, `reg_indicators.R`), `.reg_cov2cor` (R), `r_pretty` (Python `_iau_svg.py`,
+bleibt als Verweis darauf). Hüllen `.svx_rv` (R, `gnu_indicators.R`), `.reg_cov2cor` (R), `r_pretty` (Python `_iau_svg.py`,
 Julia `iau_svg.jl`). Prüfung: Gleichlauf `handel_fuzz.R`, `idx_fuzz.R`, `hmm_fuzz.R`, `wd_fuzz.R`, `st_fuzz.R`, Bereiche
 `indikatoren`, `statistik`, `entnahme`, `modelle`.

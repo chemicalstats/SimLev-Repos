@@ -25,13 +25,13 @@ from . import _ext
 from . import _gla_lib_linalg
 from . import (
     _gnu_dependence as _dep_gnu, _abh_dependence as _dep_abh, _kon_dependence as _dep_kon_dependence,
-    _sze_dependence as _dep_sze, _kon_data_prep as _dep_kon_data_prep, _idx_backcast as _dep_backcast
+    _sze_dependence as _dep_sze, _gnu_data_prep as _dep_gnu_data_prep, _idx_backcast as _dep_backcast
 )
 from ._r import fmt as _fmt
 from ._r.rlist import RList
 from ._r.rnum import r_sum
-from ._aus_util import _is_num_scalar
-from ._kon_util import _message
+from ._ind_util import _is_num_scalar
+from ._gnu_util import _message
 from ._ipr_pruefen import chk_msg, chk_stop
 
 __all__ = ["scenario_risk", "scenario_crisis", "SimLevScenarios"]
@@ -170,7 +170,7 @@ def scenario_risk(x, weights, *, alpha=0.05):
     q = np.asarray(x["prob"], dtype=np.float64)
     r = _matprod(X, w.reshape(-1, 1)).ravel()
     # seit 1.7.0 im Kern (research_vec op 25; Quantile mit Toleranz, CVaR nach Rockafellar & Uryasev)
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     o = research_vec(25, np.concatenate([r, q]), [float(r.size), float(alpha)], 8)
     return pd.Series(dict(zip(["mean", "volatility", "var", "cvar", "q05", "q50", "q95", "prob_loss"], [float(v) for v in o])))
 
@@ -271,8 +271,8 @@ def scenario_crisis(data, weights, crises=None, *, rebalance=False):
     data = _dep_sze._dep_sort_dates(data)
     d = _dep_gnu._dates_arr(data["date"].to_numpy())
     dd = _dep_gnu._days(d)
-    cs = _dep_gnu._days(_dep_kon_data_prep._to_date(crises["start"], "scenario_crisis: crises$start"))
-    ce = _dep_gnu._days(_dep_kon_data_prep._to_date(crises["end"], "scenario_crisis: crises$end"))
+    cs = _dep_gnu._days(_dep_gnu_data_prep._to_date(crises["start"], "scenario_crisis: crises$start"))
+    ce = _dep_gnu._days(_dep_gnu_data_prep._to_date(crises["end"], "scenario_crisis: crises$end"))
     P = np.column_stack([_dep_backcast._fill_na(_dep_gnu._dep_check_prices(_dep_abh._num(data[a]), a, d), "locf", keep_leading=True)
                          for a in names])
     # seit 1.7.0 im Kern (core/slc_sze_scen.cpp, sl_scen_crisis): Fenster, Portfolio, Drawdown, Erholung je Krise

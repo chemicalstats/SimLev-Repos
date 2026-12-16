@@ -5,12 +5,7 @@
 # Zufallszahlen auf; set.seed() und .Random.seed wirken auf diese Funktionen nicht.
 #
 # Diese Datei enthaelt:
-#   .bcs_rv()
 #   .sl_sample()  Stichprobe aus 1 ... n (wie sample.int); Ergebnis integer
-
-# Rechnungen von backcast und scenarios und der Bindungshuellen im Kern (seit 1.7.0, research_vec op 63; Arten in
-# core/slk_por_research.h bei research_vec)
-.bcs_rv <- function(art, x, par = numeric(0), nout = length(x)) .research_vec(63L, x, c(art, par), nout)
 
 # Stichprobe aus 1 ... n (wie sample.int); Ergebnis integer
 .sl_sample <- function(n, size = n, replace = FALSE, prob = NULL, stream = NULL)

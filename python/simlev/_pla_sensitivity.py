@@ -25,7 +25,7 @@ from ._r import fmt as _fmt
 from ._r.parallel import par_lapply as _par_lapply
 from ._stu_util import _laeufe_ausgeben, _lauf_sammeln
 from ._pla_param_search import _seq_by
-from ._aus_util import _ext
+from ._gnu_util import _ext
 from . import _ext as _cext  # seit 1.7.0 (research_vec)
 from ._ueb_overfitting import _of_rv  # seit 1.7.0 (research_vec op 61)
 from ._r.rformat import r_format1  # seit 1.7.0 (cash_rate)

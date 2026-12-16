@@ -14,6 +14,10 @@ und diese Form hat:
 Die Überschrift ohne `## ` wird als `stand` in alle drei Dateien geschrieben;
 `run.py --check` meldet einen `stand`, der hier nicht steht.
 
+## 2026-12-10 – 1.8: Überlauf der Achsenteilung als Fehler des Kerns (Schnittstelle unverändert)
+- Was: Achsenteilung `r_pretty` (Python `simlev._iau_svg.r_pretty`, Julia `SimLev.r_pretty`; genutzt von den SVG-Grafiken und dem Dashboard): Ist die Spannweite der Werte nicht darstellbar (etwa `r_pretty(-1e308, 1e308)`), bricht der Kern mit dem Text „r_pretty: Achsenteilung nicht möglich, die Spannweite der Werte ist nicht darstellbar (Überlauf).“ ab (Schlüssel `m.r_pretty` in `core/meldungen.tsv`). Python: `ValueError` statt `OverflowError("cannot convert float infinity to integer")`; Julia: Fehler statt der stillen Marken `[-Inf, NaN]`. R nutzt `pretty()` aus R und ist nicht betroffen. Signaturen, Standardwerte und Ergebnisse gültiger Eingaben unverändert.
+- Warum: Gleiche Meldung in Python und Julia aus dem Kern (bisher je Sprache verschieden, in Julia ohne Meldung).
+
 ## 2026-12-01 – 1.8.0: Julia-Vertretermethode nach Ladefolge (attrs; Schnittstelle unverändert)
 - Was: Eingefrorener Eintrag von Julia `attrs`: Argument `x` (Methode `attrs(@nospecialize(x))` in `r/types.jl`) statt `F` (Methode `attrs(F::ApproxFun)` in `r/stats_smooth.jl`); Methoden, Signaturen und Bindungen aller Module unverändert, R und Python unverändert.
 - Warum: Von Methoden mit gleich vielen Argumenten hält der Stand seit 1.8.0 die zuerst geladene fest (Ladefolge aus `core/dateien.tsv`), nicht mehr die erste nach Dateinamen; so ändern Umbenennungen und Zerlegungen der Julia-Dateien (1.8.0: Hülle nach Bereichen) den Stand nicht.

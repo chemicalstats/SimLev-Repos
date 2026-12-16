@@ -3,8 +3,9 @@
 # Teil des Moduls SLib (eingebunden in slib.jl; dort Bau von libslc, Fehlertexte, Kontext und Zufallszustand im
 # Überblick). Hier: globaler Zustand G prozessweit mit ReentrantLock, gesetzt beim Laden (__init__) und mit
 # simlev_seed(nothing) aus Uhrzeit, Prozessnummer und Zähler; Strom-Objekt Stream (32 Byte); Folgestartwert next_seed und
-# Ströme U_i = J^i(S_0) für Einheiten mit cores (streams); Ziehungen rnorm, pooled_draw und sample. Gegenstücke:
-# r/R/gzu_slc.R, python/simlev/_gzu_lib.py.
+# Ströme U_i = J^i(S_0) für Einheiten mit cores (streams); Ziehungen rnorm, pooled_draw und sample; Prüfung eines
+# Startwerts (check_seed), Hauptstrom (resolve_seed, main_stream), Zufallszustand im Kindprozess (_global_check) und
+# Ziehung auf einer Kopie des Zustands (_draw). Gegenstücke: r/R/gzu_slc.R, python/simlev/_gzu_lib.py.
 
 "Zufallsstrom (Zustand xoshiro256**, 32 Byte; Layout wie `sl_rng`)."
 mutable struct Stream
@@ -202,5 +203,52 @@ for (jl, c) in ((:_pt, :sl_pt_mt), (:_qt, :sl_qt_mt))
                   cx, length(v), v, df, Cint(flag), out, Cint(nthreads()))
         _finish(cx, s)
         _shape(x, out)
+    end
+end
+
+"""Seed prüfen: ganze Zahl mit |seed| < 2^53 wie R (`Integer` oder ganzzahlige Gleitkommazahl, kein `Bool`; Länge 1
+wie Einzelwert). Seit 1.6.4 ohne Eingabewert in der Meldung und wie R auch `42.0` (bis
+1.6.3 nur `Integer`); mit dem Namen `fn` der Funktion (Baustein `ut1.seed`; bis dahin "seed: ganze
+Zahl erwartet")."""
+function check_seed(seed, fn::AbstractString = "simlev_seed")
+    (seed isa Union{AbstractArray,Tuple} && length(seed) == 1) && (seed = first(seed))
+    ok = seed isa Real && !(seed isa Bool) && (seed isa Integer ? abs(big(seed)) < big(2)^53 :
+         (isfinite(Float64(seed)) && Float64(seed) == trunc(Float64(seed)) && abs(Float64(seed)) < 2.0^53))
+    ok || SimLev.chk_stop("ut1.seed", fn)
+    Int64(seed)
+end
+
+"`nothing` → `next_seed()`, sonst geprüft (G bleibt unberührt)."
+resolve_seed(seed, fn::AbstractString = "simlev_seed") = seed === nothing ? next_seed() : check_seed(seed, fn)
+
+"Hauptstrom einer zufälligen Funktion: `Stream(resolve_seed(seed, fn))` (`fn` für die Meldung eines ungültigen `seed`)."
+main_stream(seed, fn::AbstractString = "simlev_seed") = Stream(resolve_seed(seed, fn))
+
+function _global_check()
+    _in_unit() && error("interner Fehler: globaler Zufallszustand in paralleler Einheit")
+    # seit 1.7.0: Kindprozess ohne festen Startwert
+    if !_FEST[] && _PID[] != Int(getpid())
+        lock(_LOCK) do
+            (!_FEST[] && _PID[] != Int(getpid())) && _entropy!(_G)
+        end
+    end
+    nothing
+end
+
+# Ziehung auf einer Kopie des Zustands; bei Erfolg zurückschreiben
+function _draw(f, stream, args...)
+    if stream === nothing
+        _global_check()
+        lock(_LOCK) do
+            tmp = Stream(_G.s)
+            r = f(tmp, args...)
+            _G.s = tmp.s
+            r
+        end
+    else
+        tmp = Stream(stream.s)
+        r = f(tmp, args...)
+        stream.s = tmp.s
+        r
     end
 end

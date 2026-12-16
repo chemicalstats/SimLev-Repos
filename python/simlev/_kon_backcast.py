@@ -26,15 +26,16 @@ import pandas as pd
 
 from ._ipr_pruefen import chk_msg, chk_stop   # seit 1.6.5
 from . import _kon_lib_models, _gla_lib_linalg
-from ._kon_lib_linalg import bcs_rv as _bcs_rv
+from ._gla_lib_linalg import bcs_rv as _bcs_rv
 from ._ipr_pruefen import quiet_fp
 from ._r.rlist import RList
-from ._kon_data_prep import _as_dates, _as_date_any, _as_frame, _as_numeric, _date_str, _days, _names, _to_date
+from ._kon_data_prep import _as_date_any, _as_frame, _as_numeric, _date_str, _names
+from ._gnu_data_prep import _as_dates, _days, _to_date
 from ._idx_data_prep import _col
-from ._r.rformat import _is_num as _is_number
-from ._por_util import _match_arg
+from ._gnu_util import _is_num as _is_number
+from ._ipr_pruefen import _match_arg
 from ._r.stats_sort import _warn as _rwarn
-from ._tak_util import _unique as _r_unique
+from ._kon_util import _unique as _r_unique
 
 __all__ = [
     "backcast_fit", "backcast", "SimLevBackcastFit", "SimLevBackcast", "summary_SimLevBackcastFit",
@@ -108,7 +109,7 @@ def _bc_prepare(data, product, index, ter, leverage, rate, fx, rate_lag,
     # seit 1.7.0: Rechnung nur auf den Handelszeilen (Index oder Produkt handelt; Kern trading_mask: Attribut filled der
     # Spalte, sonst Regel auto, Zeilen ohne Kurs zählen nicht); Kurse an Tagen ohne Handel gelten als fehlend, Kosten und
     # Zins laufen über die Kalendertage seit der letzten Handelszeile (R .bc_prepare)
-    from ._tak_tactical import _tac_handel
+    from ._ind_tactical import _tac_handel
     hI = _tac_handel(data, [index], dd0)
     hP = _tac_handel(data, [product], dd0)
     hd = hI | hP
@@ -274,7 +275,7 @@ def _bc_check_series(x, data, fn, arg):
     Wahrheitswerte, Listen aus Text und Matrizen sind ein Fehler."""
     from ._ipr_pruefen import chk_is_factor
     from ._kon_dependence import _e4_numcol, _e4_numscalar
-    from ._reg_dependence import _e4_isna
+    from ._kon_dependence import _e4_isna
     if x is None:
         return x
     if chk_is_factor(x):
@@ -307,7 +308,7 @@ def _bc_check_series(x, data, fn, arg):
                 chk_stop("c.bc_spalte_leer", fn, x, arg)
             # seit 1.7.0 gilt davor kein Wert (bis 1.6.6 der erste Wert; Hinweis mit Datum statt Zeilenzahl)
             if ok.size and ok[0] > 0:
-                from ._kon_util import _message
+                from ._gnu_util import _message
                 try:
                     dd = _days(_to_date(_col(data, "date"), "x"))
                 except Exception:  # noqa: BLE001 - Datum prüft die Rechnung danach
@@ -584,7 +585,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
     accrual = _match_arg(accrual, ("linear", "geometric"), "accrual", fn="backcast_fit")
     index_fill = _match_arg(index_fill, ("locf", "linear", "stine"), "index_fill", fn="backcast_fit")
     from ._ipr_pruefen import chk_bool1, chk_date1, chk_is_factor, chk_prob
-    from ._abh_dependence import _e4_count, _e4_vec
+    from ._kon_dependence import _e4_count, _e4_vec
     fn = "backcast_fit"                                        # seit 1.6.4 vor der Rechnung
     _bc_check_args(fn, data, product, index, ter, leverage, rate, fx, rate_lag, ter_basis, rate_basis)
     leverage, ter_basis, rate_basis = _chk_scalar1(leverage), _chk_scalar1(ter_basis), _chk_scalar1(rate_basis)
@@ -746,7 +747,7 @@ def backcast_fit(data, product, index, *, ter=0, leverage=1, rate=None, fx=None,
     # seit 1.7.0: Regressionsmodelle setzen den bedingten Erwartungswert ein; bei niedrigem R² ein Hinweis (Merker des Kerns)
     if model != "structural" and dflags & 2:
         from ._r import fmt as _fmt2
-        from ._kon_util import _message
+        from ._gnu_util import _message
         r2 = float(diag["r_squared"])
         _message(_cm("c.bc_r2", fn, model, _fmt2.format(r2, digits=3), _fmt2.format(math.sqrt(r2), digits=3)))
     diag_naive = _bc_diagnostics(_bc_model_returns(prep, par0, model, reg)[win], np.arange(len(win)), obs,
@@ -974,7 +975,7 @@ def backcast(fit=None, *, data=None, params=None, splice="inception", fill=("loc
         rz = _kon_lib_models.backcast_resid(prod, r_mod, max(w0, 1), max(w1, 1), k0)
         if w0 < 1 or rz["pool_n"] < 1:
             chk_stop("c.bc_resid_leer", "backcast")
-        from ._abh_lib import main_stream
+        from ._gzu_lib import main_stream
         from ._gzu_lib import sample
         dr = sample(int(rz["pool_n"]), int(rz["back_n"]), replace=True, stream=main_stream(seed, "backcast"))
         resid = _kon_lib_models.backcast_resid(prod, r_mod, w0, w1, k0, dr)["out"]

@@ -2,11 +2,14 @@
 
 Diese Datei enthält:
   _wd_tariff_par()  Tarifparameter für den Kern (R: ``.wd_tariff_par``, ``core/slk_sim_tariff.h``).
+  _wd_rv()
 """
 from __future__ import annotations
 
 
 import numpy as np
+
+from ._gnu_signals_core import research_vec as _rvec
 
 
 def _wd_tariff_par(tt, church_k, use_gp):
@@ -22,5 +25,10 @@ def _wd_tariff_par(tt, church_k, use_gp):
     return np.array(out, dtype=np.float64)
 
 
+def _wd_rv(art, x, par, nout):
+    """Rechnungen der Entnahme im Kern (seit 1.7.0; ``research_vec`` op 57, Arten in ``core/slk_iba_verteiler.h``)."""
+    return _rvec(57, np.asarray(x, dtype=np.float64), np.concatenate(([float(art)], np.asarray(par, dtype=np.float64))),
+                 nout)
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._ent_withdrawal import _wd_rv  # noqa: E402

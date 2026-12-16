@@ -4,15 +4,15 @@ import math
 import numpy as np
 import pandas as pd
 
-from . import _abh_lib
-from . import _boo_lib
+from . import _gpa_lib
+from . import _gzu_lib
 from . import _ext
 from ._abh_dependence import _COP_R_LEN
 from ._abh_dependence import _cop_code
 from ._abh_dependence import _cop_name_ok
 from ._abh_dependence import _f64
 from ._abh_dependence import _i32
-from ._abh_dependence import _sl_abh
+from ._abh_dependence import _sl_gpa
 from ._abh_vine import _vine_edges
 from ._gla_lib_linalg import _fmat
 from ._gla_lib_linalg import _mat
@@ -52,7 +52,7 @@ def _cop_ll(family, par, u, v):
     f, r = _cop_code(family)
     uu = np.ascontiguousarray(np.atleast_1d(np.asarray(u, dtype=np.float64)))
     vv = np.ascontiguousarray(np.atleast_1d(np.asarray(v, dtype=np.float64)))
-    return float(_ext.slc_cop_loglik(f, r, _cop_par2(par), uu, vv, _sl_abh().nthreads()))
+    return float(_ext.slc_cop_loglik(f, r, _cop_par2(par), uu, vv, _sl_gpa().nthreads()))
 
 
 def _cop_lambda(family, par):
@@ -71,7 +71,7 @@ def _cop_eval(family, par, u, v, what):
     uu = np.ascontiguousarray(u, dtype=np.float64)
     vv = np.ascontiguousarray(v, dtype=np.float64)
     out = np.empty(uu.shape[0], dtype=np.float64)
-    _ext.slc_cop_eval(f, r, _cop_par2(par), uu, vv, int(what), _sl_abh().nthreads(), out)
+    _ext.slc_cop_eval(f, r, _cop_par2(par), uu, vv, int(what), _sl_gpa().nthreads(), out)
     return out
 
 
@@ -101,7 +101,7 @@ def _cop_select(families, u, v, criterion="aic"):
     rot = np.array([c[1] for c in cd], dtype=np.int32)
     res = np.zeros(len(cd) * _COP_R_LEN, dtype=np.float64)
     best = _ext.slc_cop_select(fam, rot, ["aic", "bic"].index(criterion), np.ascontiguousarray(u, dtype=np.float64),
-                               np.ascontiguousarray(v, dtype=np.float64), _sl_abh().nthreads(), res)
+                               np.ascontiguousarray(v, dtype=np.float64), _sl_gpa().nthreads(), res)
     return [res.reshape(len(cd), _COP_R_LEN), best + 1]
 
 
@@ -161,12 +161,12 @@ def _vine_sim_u(fit, N, stress=None, seed=1):
     """Für Tests (wie R ``.vine_sim_u``): Ziehung der Pseudo-Beobachtungen {U, hits, drawn, flag}."""
     ed = _vine_edges(fit)
     st, lo, hi = _stress_args(fit, stress)
-    rs = _abh_lib.main_stream(seed, "scenario_copula")
+    rs = _gzu_lib.main_stream(seed, "scenario_copula")
     d = int(ed["d"])
     U = np.zeros(d * int(N), dtype=np.float64)
     res = []
-    _boo_lib._with_state(rs, lambda state: res.append(_ext.slc_vine_sim(
-        state, ed["M"], d, ed["var1"], ed["var2"], ed["fam"], ed["rot"], ed["par"], int(N), st, lo, hi, _abh_lib.nthreads(),
+    _gzu_lib._with_state(rs, lambda state: res.append(_ext.slc_vine_sim(
+        state, ed["M"], d, ed["var1"], ed["var2"], ed["fam"], ed["rot"], ed["par"], int(N), st, lo, hi, _gpa_lib.nthreads(),
         U)))
     hits, drawn, flag = res[0]
     return {"U": U.reshape(d, int(N)).T, "hits": float(hits), "drawn": drawn, "flag": bool(flag)}

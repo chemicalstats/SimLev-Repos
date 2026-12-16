@@ -1,34 +1,30 @@
 /* python/src/_ext_gka.cpp -- Hüllen des Bereichs GKA im Modul simlev._ext (Methodentabelle simlev_ext_gka_methods am Ende, zusammengeführt in _ext.cpp). */
 
 #include "_ext_common.h"
-/* slk_por_research.h nur fuer roll_mean_core, roll_max_core, roll_cov_core: die uebrigen statischen Kerne bleiben hier
+/* Handelstage (trading_mask, trading_mask_gemeinsam) aus slk_gka_handel.h; dessen uebrige statische Kerne bleiben hier
  * ungenutzt (ohne Warnung) */
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #endif
-
-/* Sicht des Bestands (roll_mean_core, roll_cov_core) auf einen Abschnitt; Ergebnis ist eine Sicht ext::Vec */
-#define SIMLEV_IND_VIEW(p, n) (ext::Vec{nullptr, const_cast<double*>(p), (Py_ssize_t) (n)})
-#define SIMLEV_IND_PTR(r) ((r).ptr)
-#include "core/slk_ind_core.h"
+#include "core/slk_gka_handel.h"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
 
 namespace {
 
-PyObject* r_ind_mask(PyObject*, PyObject* args) {
+PyObject* r_gka_mask(PyObject*, PyObject* args) {
     PyObject *ox, *of, *od, *omask, *ocnt, *oppy;
     int mode, regel;
-    const char* fn = "ind_mask";
-    if (!PyArg_ParseTuple(args, "OOOiiOOO:ind_mask", &ox, &of, &od, &mode, &regel, &omask, &ocnt, &oppy)) return nullptr;
+    const char* fn = "gka_mask";
+    if (!PyArg_ParseTuple(args, "OOOiiOOO:gka_mask", &ox, &of, &od, &mode, &regel, &omask, &ocnt, &oppy)) return nullptr;
     ext::Buf x, f, d, mask, cnt, ppy;
     if (!ext::get(ox, x, 'd', false, fn, "x")) return nullptr;
     if (of != Py_None && !ext::get(of, f, 'i', false, fn, "filled", x.n)) return nullptr;
     if (od != Py_None && !ext::get(od, d, 'd', false, fn, "day", x.n)) return nullptr;
     if (omask == Py_None && (mode != simlev::ind::MASK_VEKTOR || regel != 0)) {
-        PyErr_SetString(PyExc_ValueError, "ind_mask: mask fehlt");
+        PyErr_SetString(PyExc_ValueError, "gka_mask: mask fehlt");
         return nullptr;
     }
     if ((omask != Py_None && !ext::get(omask, mask, 'i', true, fn, "mask", x.n)) ||
@@ -46,12 +42,12 @@ PyObject* r_ind_mask(PyObject*, PyObject* args) {
     Py_RETURN_NONE;
 }
 
-PyObject* r_ind_mask_gemeinsam(PyObject*, PyObject* args) {
+PyObject* r_gka_mask_gemeinsam(PyObject*, PyObject* args) {
     PyObject *oX, *of, *oh, *od, *omask;
     Py_ssize_t k;
     int mode, regel;
-    const char* fn = "ind_mask_gemeinsam";
-    if (!PyArg_ParseTuple(args, "OnOOOiiO:ind_mask_gemeinsam", &oX, &k, &of, &oh, &od, &mode, &regel, &omask))
+    const char* fn = "gka_mask_gemeinsam";
+    if (!PyArg_ParseTuple(args, "OnOOOiiO:gka_mask_gemeinsam", &oX, &k, &of, &oh, &od, &mode, &regel, &omask))
         return nullptr;
     ext::Buf X, f, h, d, mask;
     if (!ext::get(omask, mask, 'i', true, fn, "mask")) return nullptr;
@@ -60,7 +56,7 @@ PyObject* r_ind_mask_gemeinsam(PyObject*, PyObject* args) {
         (of != Py_None && !ext::get(of, f, 'i', false, fn, "filled", m * k)) ||
         (oh != Py_None && !ext::get(oh, h, 'i', false, fn, "hat", k)) ||
         (od != Py_None && !ext::get(od, d, 'd', false, fn, "day", m))) {
-        if (!PyErr_Occurred()) PyErr_SetString(PyExc_ValueError, "ind_mask_gemeinsam: Abmessungen passen nicht");
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_ValueError, "gka_mask_gemeinsam: Abmessungen passen nicht");
         return nullptr;
     }
     if (!ext::run([&] {
@@ -76,9 +72,6 @@ PyObject* r_ind_mask_gemeinsam(PyObject*, PyObject* args) {
 }
 
 }  // namespace
-
-#undef SIMLEV_IND_VIEW
-#undef SIMLEV_IND_PTR
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
@@ -476,6 +469,9 @@ typedef int (*tmt_fn)(sl_ctx *, int64_t, const double *, double, int, double *, 
 
 #include <math.h>
 
+#include "core/slc_gka_rbase.h"
+#include "core/slc_gnu_rbase.h"
+
 /* Methodentabelle mit C-Bindung (Deklaration in _ext_common.h) */
 extern "C" {
 
@@ -626,10 +622,10 @@ static PyObject *slc_r_days1(PyObject *self, PyObject *args)
 extern "C" {
 
 PyMethodDef simlev_ext_gka_methods[] = {
-    {"ind_mask", r_ind_mask, METH_VARARGS,
-     "ind_mask(x, filled, day, mode, regel, mask, counts, ppy): Handelstage einer Spalte"},
-    {"ind_mask_gemeinsam", r_ind_mask_gemeinsam, METH_VARARGS,
-     "ind_mask_gemeinsam(X, k, filled, hat, day, mode, regel, mask): gemeinsame Handelstage von k Spalten"},
+    {"gka_mask", r_gka_mask, METH_VARARGS,
+     "gka_mask(x, filled, day, mode, regel, mask, counts, ppy): Handelstage einer Spalte"},
+    {"gka_mask_gemeinsam", r_gka_mask_gemeinsam, METH_VARARGS,
+     "gka_mask_gemeinsam(X, k, filled, hat, day, mode, regel, mask): gemeinsame Handelstage von k Spalten"},
     {"slc_kal_period_last", slc_kal_period_last, METH_VARARGS, "slc_kal_period_last(day, unit, idx) -> Anzahl"},
     {"slc_kal_add_months", slc_kal_add_months, METH_VARARGS, "slc_kal_add_months(day, k, out)"},
     {"slc_kal_seq_month", slc_kal_seq_month, METH_VARARGS, "slc_kal_seq_month(day, k, unit, out)"},

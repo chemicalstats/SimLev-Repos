@@ -9,6 +9,7 @@ Diese Datei enthält:
   _eval_condition()  Bedingung als Text über den Spalten von ``data`` auswerten.
   _sl_abschnitt()
   _sl_grenze()
+  _date_str()
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from ._r import fmt as _fmt
-from ._kon_util import _message as message
+from ._gnu_util import _message as message
 
 
 _NAN = _fmt.NA_REAL      # R's NA_real_ (Standard hier; arithmetisches NaN: _RNAN)
@@ -119,5 +120,6 @@ from ._ipr_pruefen import quiet_fp  # noqa: E402
 quiet_fp(globals(), ["_dep_check_prices"])
 
 
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._abh_dependence import _date_str  # noqa: E402
+def _date_str(d):
+    s = _fmt.format_date(np.asarray([d], dtype="datetime64[D]"))
+    return str(np.asarray(s, dtype=object).ravel()[0])

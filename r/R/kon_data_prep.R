@@ -12,50 +12,13 @@
 #  strategy_from_weights(), portfolio_template()  Portfolios aus Gewichten
 #                        bzw. bekannten Vorlagen
 #
-# Diese Datei enthaelt: .DATE_RX, .to_date(), .e5_names(), .num_text_cols(), .num_text_stop(), .dp_frame(),
-#   .sl_rollen(), .sl_rollen_setzen(), .sl_rollen_pruefen(), series_roles(), .CHK_DATUM, .CHK_SPALTE,
-#   print.SimLevDataCheck(), .cpi_level(), .cpi_end_warn().
-# .Call-Huellen: src/b_gka.cpp (C_ind_mask, C_sl_kal_kalender, C_sl_kal_spalte); src/b_kon.cpp (C_sl_kal_align_col,
+# Diese Datei enthaelt: .e5_names(), .num_text_cols(), .num_text_stop(), .dp_frame(), .sl_rollen_setzen(), .sl_rollen_pruefen(), series_roles(), .CHK_DATUM, .CHK_SPALTE,
+#   print.SimLevDataCheck(), .cpi_level(), .cpi_end_warn(), .da_rv().
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_kalender, C_sl_kal_spalte); src/b_kon.cpp (C_sl_kal_align_col,
 #   C_sl_kal_macro, C_sl_kal_splice, C_sl_kal_umrechnen, C_sl_series_dates, C_sl_series_scan), registriert in
 #   src/init.cpp; Rechnung in slc_gka_kal.cpp, slc_gka_kal.h, slc_kon_chk.cpp, slc_kon_chk.h, slc_kon_kal.cpp,
 #   slc_kon_kal.h, slk_gka_handel.h (Kopien von core/).
 # =============================================================================
-
-#' Datumsangaben in Date umwandeln
-#'
-#' POSIXct/POSIXlt ergeben den Kalendertag in ihrer eigenen Zeitzone (nicht
-#' UTC wie [as.Date()]), Text nur die Formate "JJJJ-MM-TT" und
-#' "JJJJ/MM/TT" mit vierstelliger Jahreszahl am Anfang (jedes Jahr ab 0001;
-#' so wird z. B. "31-12-2024" nicht als Jahr 31 gelesen), danach seit 1.6.5 nur
-#' das Ende oder eine Uhrzeit ("2024-01-05 10:30", "2024-01-05T10:30:00Z");
-#' numerische Werte (ausser nur NA, seit 1.6.5 NA)
-#' und (seit 1.6.4) Faktoren werden abgelehnt. Mit \code{strict = TRUE} Fehler fuer nicht lesbare Werte,
-#' sonst NA. Leere Eintraege ergeben NA. Seit 1.7.0 Fehler fuer Tage vor dem
-#' 01.01.0001 (auch mit \code{strict = FALSE}; Meldung wie bei Einzeldaten).
-#' @keywords internal
-#' @noRd
-.DATE_RX <- "^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([ T][0-9]{1,2}:[0-9]{2}.*)?$"
-.to_date <- function(x, what = "date", strict = TRUE) {
-  # seit 1.7.0 ohne Tage vor dem 01.01.0001 (chk_tage_ab1; bis 1.6.6 angenommen)
-  if (inherits(x, "Date")) return(chk_tage_ab1(x, what))
-  if (inherits(x, "POSIXt")) return(chk_tage_ab1(as.Date(format(x, "%Y-%m-%d")), what))
-  if (is.factor(x)) chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (bis 1.6.3 still als Text)
-  # seit 1.6.4 ohne Eingabewert in der Meldung (bis 1.6.3 "z. B. <Wert>")
-  # seit 1.6.5: ein Zahlenvektor nur aus NA ergibt NA wie in Python und Julia (bis 1.6.4 Fehler)
-  if (is.numeric(x) && !(length(x) && all(is.na(x))))
-    stop(chk_msg("a.m_to_date", what))
-  s <- trimws(as.character(x)); s[!is.na(s) & s == ""] <- NA
-  d <- as.Date(s, format = "%Y-%m-%d"); i <- is.na(d) & !is.na(s)
-  if (any(i)) d[i] <- as.Date(s[i], format = "%Y/%m/%d")
-  # vierstellige Jahreszahl vorn (kein "TT-MM-JJJJ"); seit 1.6.5 nach dem Tag nur
-  # das Ende oder eine Uhrzeit (Leerzeichen oder "T", dann Stunde:Minute ...; bis 1.6.4 wurde "2024-01-011" still als
-  # 01.01.2024 gelesen)
-  bad <- which((is.na(d) | !grepl(.DATE_RX, s)) & !is.na(s))
-  if (length(bad) && strict)
-    stop(chk_msg("e.datum_format", what, length(bad), bad[1]))   # seit 1.6.5 sprachneutral
-  d[bad] <- NA
-  chk_tage_ab1(d, what)
-}
 
 # Vektor nicht leerer Namen (Spalten bzw. Anlagen), mindestens einer; kein Faktor
 .e5_names <- function(x, fn, arg, null_ok = FALSE) {
@@ -285,18 +248,6 @@ series_align <- function(..., calendar = c("day", "union", "intersect"), range =
   out
 }
 
-# Rollen der Tabelle (Attribut roles; seit 1.7.0): benannter Zeichenvektor der Spalten von data (ohne date) mit Rolle,
-# in der Reihenfolge der Spalten; Eintraege fuer fehlende Spalten oder mit unbekannter Rolle zaehlen nicht
-.sl_rollen <- function(data) {
-  r <- attr(data, "roles")
-  leer <- stats::setNames(character(0), character(0))
-  if (!is.character(r) || !is.null(dim(r)) || is.null(names(r))) return(leer)
-  sp <- setdiff(names(data), "date")
-  ok <- names(r) %in% sp & !is.na(r) & r %in% names(.ROLLEN) & !duplicated(names(r))
-  r <- r[ok]
-  if (!length(r)) return(leer)
-  r[order(match(names(r), sp))]
-}
 # Rollen an die Tabelle setzen (seit 1.7.0): Attribut roles (nur Spalten von data, in deren Reihenfolge) und Klasse
 # SimLevRoles vor den Klassen von data, damit Spaltenauswahl und subset() die Rollen behalten (wie pandas); ohne Rolle
 # beides entfernt
@@ -496,7 +447,7 @@ series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0
     # seit 1.6.6: aufgefuellte Tage (Attribut filled aus series_align) zaehlen bei stehenden Kursen nicht mit; seit
     # 1.7.0 als Maske der Handelstage aus dem Kern (Zeilen mit Wert, ohne aufgefuellte Tage)
     fk <- .ind_filled(data, k)
-    hm <- .Call(C_ind_mask, v, fk, NULL, .IND_MASK[[if (is.null(fk)) "all" else "filled"]], .HANDEL[["wert"]])$mask
+    hm <- .Call(C_gka_mask, v, fk, NULL, .IND_MASK[[if (is.null(fk)) "all" else "filled"]], .HANDEL[["wert"]])$mask
     # seit 1.7.0 Regel 2: +-Inf als eigene Fundart, Spruenge zwischen endlichen Werten (bis 1.6.6 Inf ohne Fund bzw.
     # "Sprung -100 %" am Folgetag, -Inf als "Wert <= 0")
     o <- .Call(C_sl_series_scan, v, hm, as.double(jump), as.double(revert), as.double(stale), 2L)
@@ -936,3 +887,7 @@ series_splice <- function(..., dates = NULL) {
   names(srcname) <- names(V[, 1])                            # wie bis 1.6.6 (eine Zeile: Name der ersten Reihe)
   data.frame(date = .to_date(dates, "series_splice: dates"), value = sp[[1]], source = srcname, stringsAsFactors = FALSE)
 }
+
+# Rechnungen von deep_analysis, data_prep und den gemeinsamen Hilfen im Kern (seit 1.7.0; research_vec op 59, Arten in
+# core/slk_iba_verteiler.h)
+.da_rv <- function(art, x, par, nout) .research_vec(59L, as.double(x), c(art, par), nout)

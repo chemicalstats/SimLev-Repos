@@ -7,7 +7,7 @@ from . import _ext
 from . import _ext as _cext
 from . import _irn_warnung as _sw
 from . import _por_optimize_core as _core
-from ._dsh_signals_core import research_vec as _research_vec
+from ._gnu_signals_core import research_vec as _research_vec
 from ._ipr_pruefen import quiet_fp
 from ._pz_kon import _num39_1
 from ._pz_kon import _pow1m1
@@ -19,7 +19,7 @@ from ._por_optimize import _q_meldung
 from ._por_optimize import _rp_meld
 from ._por_tactical import _colmeans
 from ._por_tactical import _hold_rows_m
-from ._por_util import _match_arg
+from ._ipr_pruefen import _match_arg
 from ._r.rnum import _c64 as _c1
 
 __all__ = [

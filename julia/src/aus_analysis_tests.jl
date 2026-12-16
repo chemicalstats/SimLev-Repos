@@ -136,3 +136,10 @@ function _plot_heatmap(x)
     return (_ana_svg_done(s),
             SimLev.RList("heatmap" => SimLev.RFrame("start_year" => sy, "years" => hy, "value" => vv)))
 end
+
+"""Tabellen nur als RFrame (seit 1.6.4): NamedTuple, Dict und Paare sind in R Listen; Meldung wie R
+`.da_series` für eine Liste."""
+_no_list(x, name) = (x isa Union{NamedTuple,AbstractVector{<:Pair}} ||
+                     (x isa AbstractDict && !(x isa SimLev.SimLevResult) &&
+                      !(x isa SimLev.RList && SimLev.inherits(x, "SimLevResult")))) &&
+    DA._stop(SimLev.chk_msg("c.m_da_series_6", name))

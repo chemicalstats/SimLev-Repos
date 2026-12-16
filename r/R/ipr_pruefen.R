@@ -195,6 +195,30 @@ chk_choice <- function(x, fn, arg, choices, null_ok = FALSE) {
   invisible(x)
 }
 
+# Auswahl wie match.arg (Standardvektor oder NULL = erste Wahl, eindeutige Praefixe werden ergaenzt); alles andere
+# (NA, Zahl, Vektor, unbekannter Text) mit der Meldung auswahl
+.e3_choice <- function(x, choices, fn, arg) {
+  if (is.null(x) || identical(x, choices)) return(choices[1L])
+  chk_nofactor(x, fn, arg)
+  if (is.character(x) && length(x) == 1L && !is.na(x)) {
+    i <- pmatch(x, choices, nomatch = 0L, duplicates.ok = TRUE)
+    if (i > 0L) return(choices[i])
+  }
+  chk_stop("auswahl", fn, arg, paste0("\"", choices, "\"", collapse = ", "))
+}
+
+# Auswahl wie match.arg (Standardvektor oder NULL = erste Wahl, eindeutige Praefixe werden ergaenzt); alles andere
+# (NA, Zahl, Vektor, Faktor, unbekannter Text) mit der Meldung auswahl (gleiche Regel wie .e3_choice)
+.e5_choice <- function(x, choices, fn, arg) {
+  if (is.null(x) || identical(x, choices)) return(choices[1L])
+  chk_nofactor(x, fn, arg)
+  if (is.character(x) && length(x) == 1L && !is.na(x)) {
+    i <- pmatch(x, choices, nomatch = 0L, duplicates.ok = TRUE)
+    if (i > 0L) return(choices[i])
+  }
+  chk_stop("auswahl", fn, arg, paste0("\"", choices, "\"", collapse = ", "))
+}
+
 # einzelnes Datum: Date (endlich) oder Text, den as.Date liest; Ergebnis als Date
 chk_date1 <- function(x, fn, arg, null_ok = FALSE) {
   if (is.null(x) && null_ok) return(invisible(x))

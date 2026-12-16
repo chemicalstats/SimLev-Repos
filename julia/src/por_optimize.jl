@@ -26,10 +26,10 @@
 module Optimize
 
 import ..SimLev
-using ..SimLev: _match_arg, _which_max, _which_min   # por_util.jl, reg_util.jl (seit 1.6.1 eine Fassung)
+using ..SimLev: _match_arg, _which_max, _which_min   # ipr_pruefen.jl, por_util.jl, reg_util.jl (seit 1.6.1 eine Fassung)
 using ..SimLev: _alloc_c, _alloc_ticks, _esc
 using ..SimLev: RList, RFrame, RVector, NamedMat, NA
-using ..SimLev: _sprintf, _fmt1, _ldsum, _colmeans, _unique, _setdiff, _isna, _strip_nl   # por_util.jl, ent_util.jl, tak_util.jl, r/rnum.jl
+using ..SimLev: _sprintf, _fmt1, _ldsum, _colmeans, _unique, _setdiff, _isna, _strip_nl   # por_util.jl, ent_util.jl, gnu_util.jl
 using Dates
 using ..SimLev: chk_stop   # ipr_pruefen.jl (seit 1.6.5)
 
@@ -62,7 +62,7 @@ _mp_in(x) = x isa Matrix{Float64} ? x : _asmat(x)
 "`drop(R %m% w)`."
 _mat_vec(R, w) = vec(_mp(R, reshape(_asvec(w), :, 1)))
 
-using ..SimLev: _getel   # kon_util.jl (seit 1.6.4 statt _getf)
+using ..SimLev: _getel   # gnu_util.jl (seit 1.6.4 statt _getf)
 
 _diag(S::AbstractMatrix) = Float64[S[i, i] for i in 1:min(size(S)...)]
 
@@ -1295,7 +1295,7 @@ function portfolio_cpcv(x; assets = nothing, methods = ["equal", "inverse_vol", 
         isempty(bad) || chk_stop("c.m_portfolio_cpcv_4", nm, _q(bad))
         push!(spec_pairs, sp_p)
     end
-    grp = Int32.(SimLev.Dependence._cut_n(collect(1.0:Float64(Tn)), ng))   # Hülle um sl_r_cut_n (wie reg_dependence.jl)
+    grp = Int32.(SimLev.Dependence._cut_n(collect(1.0:Float64(Tn)), ng))   # Hülle um sl_r_cut_n (wie kon_dependence.jl)
     combos = SimLev.Overfitting._combn(ng, tg)               # seit 1.7.0 wie utils::combn (Kern sl_r_combn)
     r_method = String[]; r_split = Int[]; r_ret = Float64[]; r_vol = Float64[]; r_sh = Float64[]; r_cdar = Float64[]
     f_method = String[]; f_split = Int[]; f_msg = String[]

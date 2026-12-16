@@ -84,7 +84,7 @@ from ._r.rformat import r_format1, r_sprintf
 from ._r.rnum import r_pow
 from . import _ext   # seit 1.7.0: fma des Kerns
 from ._ipr_pruefen import chk_msg   # seit 1.6.6
-from ._dsh_signals_core import research_vec as _rvec   # seit 1.7.0 (r_pretty im Kern)
+from ._gnu_signals_core import research_vec as _rvec   # seit 1.7.0 (r_pretty im Kern)
 
 __all__ = ["SimLevPlot"]
 
@@ -289,7 +289,8 @@ def _r_ramp(cols, n: int) -> list:
 # ── R-Achsenteilung ─────────────────────────────────────────────────────────
 def r_pretty(lo: float, hi: float, n: int = 5, min_n: int | None = None) -> np.ndarray:
     """Nachbildung von R's ``pretty()`` (``R_pretty`` aus ``src/appl/pretty.c``); seit 1.7.0 im Kern (``research_vec``
-    op 65 Art 0, Rechenfolge wie bis 1.6.6 hier; Abbrüche wie bisher mit denselben Fehlern)."""
+    op 65 Art 0, Rechenfolge wie bis 1.6.6 hier; Abbrüche wie bisher mit denselben Fehlern, außer bei nicht
+    darstellbarer Spannweite: dort ValueError des Kerns mit dem Text m.r_pretty, derselbe Text wie in Julia)."""
     if not (math.isfinite(lo) and math.isfinite(hi)):   # Typprüfung wie bisher; nicht endlich: eine Marke 0 (Kern)
         lo = hi = math.nan
     if min_n is None:
@@ -298,8 +299,6 @@ def r_pretty(lo: float, hi: float, n: int = 5, min_n: int | None = None) -> np.n
     o = _rvec(65, np.zeros(0), par, 3 + _PRETTY_PLATZ)
     if o[0] == 1:
         raise ValueError("math domain error")                         # bis 1.6.6: math.log10(0)
-    if o[0] == 2:
-        raise OverflowError("cannot convert float infinity to integer")   # bis 1.6.6: math.floor(inf)
     if o[0] == 3:
         raise ZeroDivisionError("float division by zero")             # bis 1.6.6: Division durch die Einheit 0
     m = int(o[2])

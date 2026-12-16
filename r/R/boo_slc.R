@@ -8,7 +8,6 @@
 #   .onLoad()
 #   .sl_stream_from_state()
 #   .sl_streams()  Stroeme je Einheit U_i = J^i(S_0), i = 1 ... n (Liste von Stroemen)
-#   .sl_draw()  Ziehung ausfuehren und Zustand ersetzen
 #   .sl_nprocs()
 #   .sl_auto_threads()
 #   .sl_mem_avail()
@@ -34,19 +33,6 @@
 .sl_streams <- function(stream, n) {
   st <- if (is.environment(stream)) stream$state else .Call(C_sl_rng_seed, .sl_check_seed(stream))
   lapply(.Call(C_sl_rng_streams, st, as.double(n)), .sl_stream_from_state)
-}
-
-# Ziehung ausfuehren und Zustand ersetzen
-.sl_draw <- function(fun, stream, ...) {
-  if (is.null(stream)) {
-    .sl_global_check()
-    res <- .Call(fun, .sl_state$rng, ...)
-    .sl_state$rng <- res[[2L]]
-  } else {
-    res <- .Call(fun, stream$state, ...)
-    stream$state <- res[[2L]]
-  }
-  res[[1L]]
 }
 
 # Hoechstwert fuer Parallelitaet (seit 1.6.4; cores und Kern-Threads): Zahl der nutzbaren Prozessoren,

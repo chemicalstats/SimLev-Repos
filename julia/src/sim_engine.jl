@@ -12,7 +12,7 @@
 # Feldlagen der flachen Felder: teilen Julia und die Kerne keine Strukturen mehr; diese Datei und
 # sim_evaluate.jl nehmen aber feste Größen und Schrittweiten an (Eingaben ai, ad, ci, cd, tot0, pint, pdbl, Termine
 # _sched_spec in sim_simulation.jl; Ausgaben status, Lots, Verkäufe, Steuerbuchungen, Ereignisse, Jahreszeilen,
-# Kennzahlen). Sie stehen hier und werden beim Vorkompilieren mit simlev_c_flat_layout (core/cabi_iho.cpp,
+# Kennzahlen). Sie stehen hier und werden beim Vorkompilieren mit simlev_c_flat_layout (core/cabi_sim.cpp,
 # Werte aus den Aufzählungen der Kerne) verglichen; sonst läse oder schriebe der Kern neben die Felder.
 const _CABI_LAYOUT = (AI_N = 8, AD_N = 3, CI_N = 15, CD_N = 14, TT_N = 13, PI_N = 21, PD_N = 6, SI_N = 7, TR_N = 25,
                       ST_N = 20, status = 8, lot = 7, sell = 8, tax = 8, event_int = 9, event_dbl = 2)

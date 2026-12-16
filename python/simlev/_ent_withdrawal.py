@@ -10,9 +10,9 @@
 - :func:`withdrawal_max_rate` – maximale Anfangsrate für eine Ziel-Erfolgsquote
 - :func:`withdrawal_horizon` – Laufzeit der Entnahmephase
 
-Diese Datei enthält: _WD_RULES, _WD_LABELS, _DEF_IT, _DEF_FREQ, _e3_choice(), _e3_numarray(), _Dflt(),
-  _DfltTrue(), _D_TRUE, _fmtv(), _is_result(), _dates_days(), _vapply_mat(), _as_matrix(), WithdrawalRule(),
-  _cat_rule(), _wd_fmt_betrag(), _as_integer(), _deparse(), _is_rule(), _wd_rv(), _wd_param_vector(), _wd_ppy(),
+Diese Datei enthält: _WD_RULES, _WD_LABELS, _DEF_IT, _DEF_FREQ, _e3_numarray(), _Dflt(),
+  _DfltTrue(), _D_TRUE, _fmtv(), _dates_days(), _vapply_mat(), _as_matrix(), WithdrawalRule(),
+  _cat_rule(), _wd_fmt_betrag(), _as_integer(), _deparse(), _is_rule(), _wd_param_vector(), _wd_ppy(),
   WithdrawalPaths(), _chk_periods(), _is_wp(), _df_col(), _anniv_ends(), _wd_per(), _aux_kind(),
   _is_result_list(), _nrow_ncol(), _annual_real(), _lots_df(), _last_worth(), _wd_lots_in(), _wd_held(),
   _wd_lots(), _wd_fee_set(), SimLevWithdrawal(), SummarySimLevWithdrawal(), _D30, _D0, _D100, _D0LC,
@@ -36,28 +36,29 @@ import pandas as pd
 
 from . import _ent_withdrawal_core as _wcore
 from . import _ext
-from ._dsh_signals_core import research_vec as _rvec
 from ._r import fmt as _fmt
-from . import _gzu_lib as _sl_gzu, _ueb_lib as _sl_ueb, _abh_lib as _sl_abh
+from . import _gzu_lib as _sl_gzu
 from ._r.rlist import RList
 from ._r.rnum import r_median, r_sum
-from ._boo_util import _quiet
-from ._boo_bootstrap import _is_boot_result, _names, _values
+from ._gnu_util import _quiet
+from ._boo_bootstrap import _is_boot_result
+from ._gnu_bootstrap import _names, _values
 from ._ent_bootstrap import (
-    _get, _is_study, _keep_count, _num1, _num_vec, _r_round0, _sp, _stop, _strip1, _weighted_mean, _wquantile
+    _is_study, _keep_count, _num1, _num_vec, _r_round0, _sp, _strip1, _weighted_mean, _wquantile
 )
-from ._r.rformat import _is_num
-from ._kon_util import _message
+from ._gnu_bootstrap import _get, _stop
+from ._gnu_util import _is_num
+from ._gnu_util import _message
 from ._gnu_bootstrap import _warn
 from ._ent_util import _kal_anniv_ends
-from ._por_util import _match_arg, _pmatch
+from ._ipr_pruefen import _e3_choice, _match_arg
 from ._ipr_pruefen import (
     chk_bool1, chk_col_nona, chk_cols, chk_date1, chk_df, chk_dots, chk_int1, chk_intvec, chk_max, chk_msg, chk_name1,
     chk_nofactor, chk_nona, chk_num1, chk_scalar, chk_stop, chk_fmt
 )
 from ._ipr_pruefen import SL_MAX_JAHRE, chk_jahre  # seit 1.6.4
-from ._kon_data_prep import _to_date
-from ._ent_util import _fmt1
+from ._gnu_data_prep import _to_date
+from ._gnu_util import _fmt1
 
 __all__ = [
     "withdrawal_rule", "WithdrawalRule", "withdrawal_cohorts", "WithdrawalPaths", "withdrawal_paths",
@@ -91,28 +92,10 @@ _DEF_FREQ = ("year", "quarter", "month")
 
 # --- Eingabeprüfung Entnahme und Planung (seit 1.6.4; Hilfen in _ipr_pruefen.py) ----------------------------
 
-def _e3_choice(x, choices, fn, arg):
-    """Auswahl wie R ``match.arg`` (``None`` oder der ganze Auswahlvektor = erste Wahl, eindeutige Präfixe werden
-    ergänzt; Länge 1 wie Einzelwert); alles andere mit der Meldung ``auswahl`` (R ``.e3_choice``)."""
-    choices = tuple(choices)
-    if x is None:
-        return choices[0]
-    chk_nofactor(x, fn, arg)
-    if isinstance(x, (list, tuple, np.ndarray)) and len(x) == len(choices) and \
-            all(isinstance(v, str) for v in x) and tuple(str(v) for v in x) == choices:
-        return choices[0]
-    x = chk_scalar(x)
-    if isinstance(x, str):
-        i = _pmatch(str(x), choices)
-        if i is not None:
-            return choices[i]
-    chk_stop("auswahl", fn, arg, ", ".join('"%s"' % c for c in choices))
-
-
 def _e3_numarray(x):
     """Zahlen wie R ``is.numeric`` (kein Text, keine Wahrheitswerte): DataFrame mit Zahlenspalten bzw. Feld aus
     Zahlen (``None``/NaN als NA erlaubt)."""
-    from ._aus_util import _is_num_scalar
+    from ._ind_util import _is_num_scalar
     if isinstance(x, pd.DataFrame):
         return all(pd.api.types.is_numeric_dtype(t) and not pd.api.types.is_bool_dtype(t) for t in x.dtypes)
     if x is None:
@@ -153,11 +136,6 @@ def _fmtv(x):
     if isinstance(r, str):
         return [r]
     return [str(s) for s in np.asarray(r, dtype=object).ravel()]
-
-
-def _is_result(x) -> bool:
-    from ._sim_result import SimLevResult
-    return isinstance(x, SimLevResult) or "SimLevResult" in getattr(x, "r_class", ())
 
 
 def _dates_days(d):
@@ -546,12 +524,6 @@ def _is_rule(x) -> bool:
     return isinstance(x, WithdrawalRule) or "withdrawal_rule" in getattr(x, "r_class", ())
 
 
-def _wd_rv(art, x, par, nout):
-    """Rechnungen der Entnahme im Kern (seit 1.7.0; ``research_vec`` op 57, Arten in ``core/slk_por_research.h``)."""
-    return _rvec(57, np.asarray(x, dtype=np.float64), np.concatenate(([float(art)], np.asarray(par, dtype=np.float64))),
-                 nout)
-
-
 def _wd_param_vector(rule):
     """Parametervektor für den Kern (Reihenfolge = enum ``P_*`` in ``core/slk_ent_withdrawal.h``)."""
     r = rule
@@ -750,7 +722,7 @@ def withdrawal_cohorts(data, *, price="value", inflation=None, years=30, frequen
     f0 = np.flatnonzero(ok0)
     if f0.size and f0[0] > 0:
         f0 = int(f0[0])
-        from ._sim_dates import fmt_date
+        from ._kon_util import fmt_date
         _message(chk_msg("kal.wd_vor", fn, f0, fmt_date(int(_dates_days(dates[f0:f0 + 1])[0]))))
         o = o[f0:]
         dates = dates[f0:]
@@ -2581,8 +2553,8 @@ class SimLevHorizon(RList):
         # seit 1.6.5: mit seed = None Zufallszustand nach der Anzeige zurücksetzen (angezeigte Zahlen wie
         # bisher; bis 1.6.4 verbrauchte schon das Anzeigen Zufallszahlen)
         if self.get("seed") is None and self.get("type") != "fixed":
-            from . import _ent_lib, _gzu_lib
-            _ent_lib._global_check()
+            from . import _gzu_lib
+            _gzu_lib._global_check()
             old = bytes(_gzu_lib._G)
             try:
                 d = _draw_horizon(self, 20000)
@@ -2698,7 +2670,7 @@ def withdrawal_horizon(type=("fixed", "uniform", "discrete", "normal", "triangul
     if type == "normal" and sd < 0:
         chk_stop("ut2.sd", "withdrawal_horizon('normal')")
     if seed is not None:
-        _sl_ueb.check_seed(seed, "withdrawal_horizon")                            # ganze Zahl, |seed| < 2^53
+        _sl_gzu.check_seed(seed, "withdrawal_horizon")                            # ganze Zahl, |seed| < 2^53
     return SimLevHorizon([("type", type), ("seed", seed)] + [(k, given[k]) for k in need])
 
 
@@ -2721,7 +2693,7 @@ def _draw_horizon(h, n):
     if t == "fixed":
         _ext.slc_wd_draw_horizon(None, ty, par, vals, None, out)
     else:
-        rs = _sl_abh.main_stream(h.get("seed") if isinstance(h, Mapping) else None, "withdrawal_horizon")
+        rs = _sl_gzu.main_stream(h.get("seed") if isinstance(h, Mapping) else None, "withdrawal_horizon")
         _ext.slc_wd_draw_horizon(rs.state, ty, par, vals, prob, out)
     return out.astype(np.int64)
 
@@ -2748,3 +2720,5 @@ from ._aus_withdrawal import _NA, _rget, result_index  # noqa: E402
 from ._gnu_withdrawal import _NAN  # noqa: E402
 from ._kon_withdrawal import _e3_datecol, _e3_numcol  # noqa: E402
 from ._sim_withdrawal import _wd_tariff_par  # noqa: E402
+from ._aus_withdrawal import _is_result  # noqa: E402
+from ._sim_withdrawal import _wd_rv  # noqa: E402

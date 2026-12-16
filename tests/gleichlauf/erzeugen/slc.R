@@ -16,7 +16,7 @@ ref_bereich("slc")
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc")
 
-P <- "import numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
+P <- "import numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_gpa_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, py), jl = paste0(J, jl), inputs = inputs)
@@ -160,7 +160,7 @@ ref_done()
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc_linalg")
 
-P <- "import numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
+P <- "import numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_gpa_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, "result = ", py),
@@ -342,7 +342,7 @@ ref_done()
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc_opt")
 
-P <- "import math\nimport numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_pz_gop', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
+P <- "import math\nimport numpy as np\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_gpa_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_pz_prn', '_gop_lib_opt', '_pz_gop', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, py), jl = paste0(J, jl), inputs = inputs)
@@ -505,7 +505,7 @@ ref_done()
 Sys.setenv(SIMLEV_GEN_SUBSET = "1")
 ref_init("slc_models")
 
-P <- "import math\nimport numpy as np\nimport simlev\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_abh_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_prn_lib_opt', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
+P <- "import math\nimport numpy as np\nimport simlev\nfrom namensraum import namensraum\nL = namensraum('_gzu_lib', '_pz_gzu', '_ils_lib', '_gpa_lib', '_gla_lib_linalg', '_pz_gla', '_gmo_lib_linalg', '_pz_prn', '_gop_lib_opt', '_gmo_lib_models', '_pz_gmo', '_pz_abh', '_boo_lib_models', '_pz_boo', '_pz_gfe', '_kon_lib_models')\n"
 J <- "const L = SL.SLib\n"
 cs <- function(id, r, py, jl, inputs = list())
   ref_case(id, r = paste0("sl <- asNamespace('SimLev')\n", r), py = paste0(P, py), jl = paste0(J, jl), inputs = inputs)

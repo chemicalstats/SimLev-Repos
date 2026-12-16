@@ -5,10 +5,10 @@
 Die internen Helfer ``_da_series`` und ``_da_deflate`` werden auch von
 :mod:`simlev._ind_analysis_tests` genutzt.
 
-Diese Datei enthält: _NA, _MONTH_ABB, _message(), _fmt_date1(), _is_result(), _rget(), _col_is_numeric(),
+Diese Datei enthält: _NA, _MONTH_ABB, _fmt_date1(), _is_result(), _rget(), _col_is_numeric(),
   _as_numeric_col(), _da_nan_warn(), _da_rf(), _da_periods(), _da_period_values(), _da_mwrr(), _da_drawdowns(),
   _vals_any(), _DA_KZ, _da_metrics(), _BM_ROWS, _da_cor_warn(), _da_benchmark(), _da_monthly_table(), _ROLL_COLS,
-  _da_rolling(), _is_list_like(), _PCT, _LABELS, _SHOW, _BAR, _s(), _sp(), _da_fmt(), _fmtc_w(), _rows_text(),
+  _da_rolling(), _is_list_like(), _PCT, _LABELS, _SHOW, _BAR, _da_fmt(), _fmtc_w(), _rows_text(),
   _nchar(), SimLevAnalysis(), _COLS, _plot_analysis().
 Hüllen im Modul simlev._ext: src/_ext_aus.cpp (slc_da_benchmark, slc_da_cor, slc_da_drawdowns, slc_da_metrics,
   slc_da_periods, slc_da_reihe, slc_da_rf, slc_da_rolling); Rechnung in slc_aus_da.cpp, slc_aus_da.h,
@@ -30,13 +30,14 @@ from ._r.rlist import RList
 # Grafik: Bausteine des Stils Analysegrafiken und Zahlen wie in Julia aus _iau_svg.py
 from ._iau_svg import (_MONATE_KURZ, _AnaSvg, _ana_hline, _ana_legend, _ana_lines, _ana_panel, _ana_ramp, _ana_rect,
                   _ana_svg_done, _ana_text, _ana_year_ticks, _jl_max, _jl_maximum, _jl_min, _jl_minimum)
-from ._tak_util import _dates
-from ._aus_util import _days
-from ._por_util import _match_arg
+from ._gnu_util import _dates
+from ._gnu_util import _days
+from ._ipr_pruefen import _match_arg
 from . import _ext as _cext
-from ._aus_util import _ext
+from ._gnu_util import _ext
 from ._kon_util import _kal_ppy
-from ._aus_util import _da_rv, _is_num_scalar
+from ._ind_util import _is_num_scalar
+from ._kon_util import _da_rv
 from ._aus_util import _fp_quiet
 from ._idx_backcast import _fill_na
 from ._ipr_pruefen import SL_MAX_JAHRE, chk_fmt, chk_is_factor, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop
@@ -46,12 +47,6 @@ __all__ = ["result_analysis", "SimLevAnalysis"]
 
 _NA = NA_REAL         # R-NA_real_
 _MONTH_ABB = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-
-def _message(text):
-    """``message()``: Hinweis auf stderr (seit 1.6.6 über ``_kon_util._message``, in Studien gesammelt)."""
-    from ._kon_util import _message as m
-    m(text)
 
 
 def _fmt_date1(day):
@@ -830,17 +825,6 @@ _SHOW = ["total_return", "cagr", "mwrr", "volatility", "sharpe", "sortino", "cal
 _BAR = "═" * 62
 
 
-def _s(x):
-    """Erstes Element einer fmt-Ausgabe als ``str``."""
-    if isinstance(x, str):
-        return x
-    return str(np.asarray(x, dtype=object).ravel()[0])
-
-
-def _sp(fmtstr, *args):
-    return _s(_fmt.sprintf(fmtstr, *args))
-
-
 def _da_fmt(k, v):
     if v is None or math.isnan(v):
         return "–"
@@ -1128,3 +1112,4 @@ quiet_fp(globals(), ["result_analysis", "SimLevAnalysis", "_da_drawdowns", "_da_
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._gnu_deep_analysis import _to_date_days  # noqa: E402
+from ._ind_deep_analysis import _message, _s, _sp  # noqa: E402

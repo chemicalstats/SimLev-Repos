@@ -71,7 +71,7 @@ println(prod(d2["us"])^(365.25 / 3650) - 1)   # etwa 0.04 = 4 % p. a.
 """
 function series_shift_return(data, columns, target; type = ["returns", "prices"], ppy = nothing)
     fn = "series_shift_return"
-    type = W._e3_match_arg(type, ["returns", "prices"], fn, "type")
+    type = SimLev._e3_match_arg(type, ["returns", "prices"], fn, "type")
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): Tabelle, Spaltennamen, Zahlenspalten, target endlich > -100,
     # ppy > 0
     SimLev.chk_df(data, fn, "data")

@@ -36,7 +36,8 @@ function _print_df(df; row_names = false)
 end
 
 # (colSums, rowMeans, cumprod und rowsum der Walk-Forward- und PBO-Rechnung seit 1.7.0 im Kern, slk_por_research.h)
-"Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.7.0, research_vec op 61; Arten in core/slk_por_research.h)."
+"""Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.7.0, research_vec op 61; Arten in
+core/slk_iba_verteiler.h)."""
 _of_rv(art, x, par, nout) = SL.SignalsCore.research_vec(61, Float64[Float64(v) for v in x], Float64[art; Float64.(par)], nout)
 "`order(v, decreasing, na.last)` im Kern (op 61 Art 6, `sl_r_order`; stabil, NA/NaN fehlend, -0 == 0); 1-basiert; `na_last = nothing` entfernt NA."
 function _of_order(v::AbstractVector; decreasing::Bool = false, na_last = true)
@@ -44,35 +45,9 @@ function _of_order(v::AbstractVector; decreasing::Bool = false, na_last = true)
     return Int[Int(i) for i in o[3:end][1:Int(o[1])]]
 end
 
-"Schlüssel/Werte einer benannten Liste (RList, Dict, NamedTuple, Pair-Vektor, RVector)."
-_kv(x::Nothing) = Pair{String,Any}[]
-_kv(x::SL.RList) = Pair{String,Any}[k => v for (k, v) in x]
-_kv(x::AbstractDict) = Pair{String,Any}[String(string(k)) => v for (k, v) in x]
-_kv(x::NamedTuple) = Pair{String,Any}[String(k) => v for (k, v) in pairs(x)]
-_kv(x::SL.RVector) = x.names === nothing ? Pair{String,Any}[] : Pair{String,Any}[k => v for (k, v) in zip(x.names, x.values)]
-_kv(x::AbstractVector{<:Pair}) = Pair{String,Any}[String(string(p.first)) => p.second for p in x]
-_kv(x::Tuple) = Pair{String,Any}[String(string(p.first)) => p.second for p in x]
-_kv(x::SL.RFrame) = Pair{String,Any}[k => c for (k, c) in pairs(x)]
-_kv(x) = Pair{String,Any}[]
 _as_rlist(x::SL.RList) = x
 _as_rlist(x) = SL.RList(_kv(x)...)
 _islistlike(x) = x isa SL.RList || x isa AbstractDict || x isa NamedTuple || x isa AbstractVector{<:Pair}
-
-"Element einer Liste (`x\$k`, `NULL` → `nothing`)."
-function _lget(x, k::AbstractString)
-    x === nothing && return nothing
-    x isa SL.RList && return get(x, k, nothing)
-    x isa SL.RFrame && return haskey(x, k) ? x[k] : nothing
-    x isa NamedTuple && return get(x, Symbol(k), nothing)
-    x isa SL.Strategy && return nothing
-    if x isa AbstractDict
-        haskey(x, k) && return x[k]
-        haskey(x, Symbol(k)) && return x[Symbol(k)]
-        return nothing
-    end
-    x isa AbstractVector{<:Pair} && (for p in x; String(string(p.first)) == k && return p.second; end; return nothing)
-    return nothing
-end
 
 "`utils::modifyList(x, val)` (rekursiv für Listen, `nothing` entfernt)."
 function _modify_list(x, val)
@@ -94,8 +69,6 @@ end
 "`conditionMessage(e)`."
 const _cond_msg = SimLev._wrapper_errmsg   # sim_wrapper.jl (seit 1.6.3 eine Fassung)
 
-_days(d::Date) = Dates.value(d - Date(1970, 1, 1))
-
 # ── SVG-Grafik: Bausteine `_res_*` (Stil Ergebnisgrafiken) in iau_svg.jl ──────────
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -110,7 +83,6 @@ _err_mat(fn) = chk_stop("ut2.of_x", fn)
 _numeltype(T) = (S = Base.nonmissingtype(T); S <: Real)
 _isnumvec(v::AbstractVector) = _numeltype(eltype(v)) && !(Base.nonmissingtype(eltype(v)) <: Bool) ||
                                (eltype(v) === Any && !isempty(v) && all(e -> e === missing || (e isa Real && !(e isa Bool)), v))
-_tofloat(v) = Float64[_f64(e) for e in v]
 
 "`as.matrix(x)` einer numerischen Eingabe → (Matrix, Spaltennamen oder nothing, Zeilennamen oder nothing)."
 function _as_return_matrix(x, fn = "overfit_reality_check")
@@ -221,7 +193,7 @@ function _of_returns(x, frequency, dates = nothing, risk_free = 0)
                     "ppy" => rr.ppy, "cols" => SL.RVector(rr.cols; names = rr.cn))
 end
 
-# Hilfskerne (core/slk_por_research.h, research_vec; seit 1.7.0 auch die Statistik-Helfer dieses Moduls)
+# Hilfskerne (core/slk_iba_verteiler.h, research_vec; seit 1.7.0 auch die Statistik-Helfer dieses Moduls)
 _rv(op, x, par, nout) = SL.SignalsCore.research_vec(op, x, Float64.(par), nout)
 
 "Kennzahl aus Summen-Statistiken (elementweise, auch Matrizen; `.of_metric`)."

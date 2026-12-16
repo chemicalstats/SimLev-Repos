@@ -12,11 +12,6 @@
 #  beide FALSE (Band/Hysterese), bleibt der Zustand unveraendert.
 # =============================================================================
 
-
-# Uebrige Rechnungen von signals, tactical, planning und tax_tariff im Kern (seit 1.7.0, research_vec op 62; Arten in
-# core/slk_por_research.h)
-.tsp_rv <- function(art, x, par, nout) .research_vec(62L, as.double(x), c(art, par), nout)
-
 # Einfacher und exponentieller Durchschnitt der Signale seit 1.6.6 ueber den Indikatorkern (indicator_ma, Methoden sma
 # und ema mit Start als SMA; dieselben Bits wie .roll_mean und .ema): SMA auf der ganzen Reihe (NA nur fuer Fenster
 # mit fehlendem Wert); EMA von der ersten vorhandenen Zeile bis vor den naechsten fehlenden Wert, danach NA. Mit
@@ -112,7 +107,7 @@
   if (is.null(lag_column)) return(.sl_zurueck(res, inp$folge))
   d0 <- inp$data0
   day <- as.numeric(.e5_data_dates(d0, "signal", "data$date"))
-  mk <- .Call(C_ind_mask, as.numeric(d0[[lag_column]]), .ind_filled(d0, lag_column, day), day, .IND_MASK[["auto"]],
+  mk <- .Call(C_gka_mask, as.numeric(d0[[lag_column]]), .ind_filled(d0, lag_column, day), day, .IND_MASK[["auto"]],
               .HANDEL[["wert"]])$mask
   .sl_zurueck(.Call(C_sl_sig_run, mk, as.logical(res$buy[mk]), as.logical(res$sell[mk]), as.double(lag), 0), inp$folge)
 }
@@ -138,11 +133,11 @@
     day <- if (nrow(data)) as.numeric(.e5_data_dates(data, fn, paste0(fn, ": data$date"))) else numeric(0)
     # seit 1.7.0 Rolle "stufe": alle Tage mit Wert (Kalenderraster aus .sig_in_head), ohne Hinweise
     if (identical(.sl_rolle(data, column), "stufe")) {
-      mk <- .Call(C_ind_mask, xv, NULL, day, .IND_MASK[["all"]], .HANDEL[["wert"]])
+      mk <- .Call(C_gka_mask, xv, NULL, day, .IND_MASK[["all"]], .HANDEL[["wert"]])
       return(list(mask = mk$mask, ppy = mk$ppy, muster = NA))
     }
     # seit 1.7.0 ist eine Zeile ohne Kurs (NA, NaN) kein Handelstag (Regel "nur mit Wert"), mit Hinweis
-    mk <- .Call(C_ind_mask, xv, .ind_filled(data, column, day), day, .IND_MASK[["auto"]], .HANDEL[["wert"]])
+    mk <- .Call(C_gka_mask, xv, .ind_filled(data, column, day), day, .IND_MASK[["auto"]], .HANDEL[["wert"]])
     # seit 1.6.6 Hinweis bei auffaellig vielen Werktagen mit unveraendertem Kurs (ruhige Reihe; Ergebnis unveraendert)
     # seit 1.7.0 Werktage und Bedingung im Kern (research_vec op 62 Art 1); nur fuer eine Spalte ohne Rolle
     k <- mk$counts[3L]; h <- .tsp_rv(1, day, c(0, k, 0, 0), 3L)
@@ -155,7 +150,7 @@
       chk_stop("i1a.trading", fn)
     return(list(mask = trading, ppy = NA_real_, muster = NA))
   }
-  mk <- .Call(C_ind_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
+  mk <- .Call(C_gka_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
   # seit 1.7.0 Bedingung im Kern (research_vec op 62 Art 1)
   h <- .tsp_rv(1, NULL, c(1, 0, mk$counts[4L], mk$counts[5L]), 3L)
   if (h[1L] == 1) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], mk$counts[5L]))

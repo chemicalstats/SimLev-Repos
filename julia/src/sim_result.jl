@@ -189,20 +189,6 @@ function _summary_result(object)
     return SimLevSummary(res)
 end
 
-"""
-    summary(result::SimLevResult; verbose = false, io = stdout)
-
-Zusammenfassung wie R's `summary.SimLevResult`: gibt ein `SimLevSummary`
-(R-Klasse `summary.SimLevResult`) zurück, dessen Druckausgabe der R-Methode
-entspricht; mit `verbose = true` wird sie zusätzlich auf `io` gedruckt.
-Ebenso über das generische `r_summary(result)`.
-"""
-function Base.summary(x::SimLevResult; verbose::Bool = false, io::IO = stdout)
-    res = _summary_result(x)
-    verbose && println(io, format_summary(res))
-    return res
-end
-
 register_print!("SimLevResult", (io, x) -> print(io, format_result(x)))
 
 register_summary!("SimLevResult", (x, args...; kw...) -> _summary_result(x))

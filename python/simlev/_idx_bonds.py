@@ -17,7 +17,8 @@ import pandas as pd
 from . import _ext
 from ._idx_backcast import _fill_na, _resolve_series
 from ._ipr_pruefen import quiet_fp
-from ._kon_data_prep import _as_frame, _as_numeric, _days, _to_date
+from ._kon_data_prep import _as_frame, _as_numeric
+from ._gnu_data_prep import _days, _to_date
 from ._idx_data_prep import _col
 from ._ipr_pruefen import chk_cols, chk_df, chk_is_factor, chk_len, chk_name1, chk_num1, chk_numvec, chk_scalar, chk_stop, chk_msg
 
@@ -42,7 +43,7 @@ def _step_start_warn(x, data, fn, arg, vorher=True):
     Tabellen meldet danach ``_resolve_series`` wie bisher."""
     from ._idx_data_prep import _is_named_numeric, _named_parts, _names_as_dates_optional
     from ._kon_data_prep import _names
-    from ._sim_dates import fmt_date
+    from ._kon_util import fmt_date
     first = None
     try:
         xf = _as_frame(x)
@@ -70,7 +71,7 @@ def _step_start_warn(x, data, fn, arg, vorher=True):
     if first > d0:
         # seit 1.7.0 mit vorher = False Hinweis (kein Rückwärtsfüllen, Ergebnis davor NA) statt Warnung
         if not vorher:
-            from ._kon_util import _message
+            from ._gnu_util import _message
             _message(chk_msg("kal.stufe_vor", fn, arg, fmt_date(int(first)), fmt_date(int(d0))))
             return
         _sw.warn(chk_msg("a.stufe_spaet", fn, arg, fmt_date(int(first)), fmt_date(int(d0))), UserWarning,
@@ -212,7 +213,7 @@ def index_bond(data, yield_=None, *, maturity=10, coupon_frequency=1, method=("e
         b = simlev.index_bond(d, yield_="y10", maturity=10, coupon_frequency=1)
         print(b[-1])
     """
-    from ._por_util import _match_arg
+    from ._ipr_pruefen import _match_arg
     if "yield" in kw:
         yield_ = kw.pop("yield")
     if kw:
@@ -305,7 +306,7 @@ def index_money_market(data, rate, *, spread=0, basis=360, start=100):
     i = np.asarray(_resolve_series(rate, data, "rate", vorher=False), dtype=np.float64)
     d = _days(_to_date(_col(data, "date"), "data$date"))
     # seit 1.6.5: Zinsreihe ohne Lücken, Tagesfaktor > 0
-    from ._sim_dates import fmt_date
+    from ._kon_util import fmt_date
     raw = (np.asarray(_col(data, rate), dtype=np.float64) if isinstance(rate, str) and rate in list(data.columns)
            else np.asarray(i, dtype=np.float64))
     k0 = _erste(~np.isnan(i))

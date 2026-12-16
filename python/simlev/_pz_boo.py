@@ -5,11 +5,11 @@ import pandas as pd
 
 from . import _ext
 from ._boo_bootstrap import _tail_fit_dict
-from ._boo_util import _quiet
-from ._dsh_signals_core import research_vec as _rv
+from ._gnu_util import _quiet
+from ._gnu_signals_core import research_vec as _rv
 from ._gla_lib_linalg import _mat
 from ._ipr_pruefen import quiet_fp
-from ._kon_lib_linalg import _vec
+from ._gla_lib_linalg import _vec
 from ._kon_lib_models import _ivec
 
 __all__ = ["_pw_block", "_fit_tail", "assign_regimes", "estimate_trans_mat"]

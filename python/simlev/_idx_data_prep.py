@@ -20,8 +20,8 @@ import pandas as pd
 
 from . import _ext
 from ._ipr_pruefen import quiet_fp
-from ._kon_util import _message as message
-from ._r.rformat import _is_num as _is_number
+from ._gnu_util import _message as message
+from ._gnu_util import _is_num as _is_number
 
 __all__ = ["index_total_return"]
 
@@ -178,4 +178,5 @@ quiet_fp(globals(), ["index_total_return"])
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._gnu_data_prep import _NAN, _e5_numvec  # noqa: E402
-from ._kon_data_prep import _isna_scalar, _days, _as_date_chr, _to_date, _chk, _is_numeric_col, _as_numeric  # noqa: E402
+from ._kon_data_prep import _as_date_chr, _as_numeric  # noqa: E402
+from ._gnu_data_prep import _isna_scalar, _days, _to_date, _chk, _is_numeric_col  # noqa: E402

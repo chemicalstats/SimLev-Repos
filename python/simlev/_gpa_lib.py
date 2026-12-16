@@ -7,10 +7,17 @@ Diese Datei enthält:
   par_probe()
   load_running()
   par_plan()
+  _THREADS_HINT
+  _THREAD_CAP
+  env_threads()
+  nthreads()
 Hüllen im Modul simlev._ext: src/_ext_gpa.cpp (slc_load_running, slc_mem_avail, slc_mem_self, slc_nprocs,
   slc_par_plan, slc_par_probe); Rechnung in slc_gpa_prep.cpp, slc_gpa_prep.h (src/core/, Kopien von core/).
 """
 from __future__ import annotations
+
+import os
+import sys
 
 
 from . import _ext
@@ -60,5 +67,34 @@ def par_plan(n, unit_s, unit_bytes=0.0, sys_=1, nprocs_=None, max_runs=None, env
                                    load_running() if running is None else float(running)))
 
 
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._abh_lib import env_threads  # noqa: E402
+_THREADS_HINT = [False]
+# Threads je parallele Einheit (seit 1.6.4; von _r.parallel vor dem Fork gesetzt), sonst None
+_THREAD_CAP = [None]
+
+
+def env_threads():
+    """``SIMLEV_THREADS`` als ganze Zahl >= 1, sonst 0 (ohne Begrenzung und Hinweis; seit 1.6.4 nur ASCII-Ziffern;
+    "2.7", "0x10", "+3", "３" wie andere Fehlwerte: 0; R ``.sl_env_threads``)."""
+    v = os.environ.get("SIMLEV_THREADS", "").strip(" \t\r\n")
+    n = int(v) if v and all(c in "0123456789" for c in v) else 0
+    return n if 1 <= n < 2 ** 31 else 0
+
+
+def nthreads():
+    """Threads der elementweisen Kerne (seit 1.6.0): ``SIMLEV_THREADS`` (ganze Zahl >= 1, seit 1.6.4 nur ASCII-Ziffern),
+    sonst 0 = Höchstwert
+    (Zahl der Prozessoren; bis 1.6.3 höchstens 8). Seit 1.6.4 wird mehr als der Höchstwert
+    mit einem Hinweis (einmal je Sitzung) begrenzt; wie ``.sl_nthreads`` in R. Seit 1.6.4
+    zusätzlich je parallele Einheit höchstens ``_THREAD_CAP`` Threads, auch bei gesetztem ``SIMLEV_THREADS``."""
+    n = env_threads()
+    mx = nprocs()
+    if n > mx:
+        if not _THREADS_HINT[0]:
+            _THREADS_HINT[0] = True
+            from ._meldungen import EINGABE
+            sys.stderr.write(EINGABE["hinweis.prozessoren"] % ("SIMLEV_THREADS", mx) + "\n")
+        n = mx
+    cap = _THREAD_CAP[0]
+    if cap is not None:
+        n = cap if n == 0 else min(n, cap)
+    return n

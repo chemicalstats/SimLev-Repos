@@ -288,7 +288,7 @@ def _worker(conn, parent, others) -> None:
             pass
     _ext.slc_child_guard(int(parent))
     X, FUN = _JOB
-    from .. import _abh_lib
+    from .. import _gpa_lib
     try:
         while True:
             blk = conn.recv()
@@ -297,9 +297,9 @@ def _worker(conn, parent, others) -> None:
             i0, m = blk
             parts = []
             for i in range(i0, i0 + m):
-                hint0 = _abh_lib._THREADS_HINT[0]
+                hint0 = _gpa_lib._THREADS_HINT[0]
                 ok, val, chunks = _run_one(X, FUN, i)
-                if not hint0 and _abh_lib._THREADS_HINT[0]:
+                if not hint0 and _gpa_lib._THREADS_HINT[0]:
                     chunks = chunks + [(4, "")]       # Merker: Hinweis zu SIMLEV_THREADS in diesem Element
                 parts.append(_dumps(i, ok, val, chunks))
                 if not ok:
@@ -321,7 +321,7 @@ def _forked(X, FUN, n, cap=None):
     import multiprocessing as mp
     from multiprocessing.connection import wait as _wait
 
-    from .. import _ils_lib, _abh_lib
+    from .. import _ils_lib, _gpa_lib
     from .._meldungen import EINGABE
     ctx = mp.get_context("fork")
     prev = _JOB
@@ -329,8 +329,8 @@ def _forked(X, FUN, n, cap=None):
     # Kern-Threads je Kind (seit 1.6.4): Prozessoren // Kinder, mindestens 1 (cores = "auto": aus dem
     # Plan); der Hinweis zu SIMLEV_THREADS erscheint höchstens einmal je Sitzung, bei der Wiedergabe an der Stelle wie
     # nacheinander (_replay_unit)
-    prev_cap = _abh_lib._THREAD_CAP[0]
-    _abh_lib._THREAD_CAP[0] = _ils_lib.unit_threads(n) if cap is None else int(cap)
+    prev_cap = _gpa_lib._THREAD_CAP[0]
+    _gpa_lib._THREAD_CAP[0] = _ils_lib.unit_threads(n) if cap is None else int(cap)
     procs, active = [], {}
     nx = len(X)
     nxt = 0
@@ -405,7 +405,7 @@ def _forked(X, FUN, n, cap=None):
         return res
     finally:
         _JOB = prev
-        _abh_lib._THREAD_CAP[0] = prev_cap
+        _gpa_lib._THREAD_CAP[0] = prev_cap
         for p, pc in procs:
             try:
                 pc.close()
@@ -426,10 +426,10 @@ def _replay_unit(chunks) -> None:
     """Ausgaben eines Elements wiedergeben; der Hinweis zu SIMLEV_THREADS (Merker 4 des Kinds) höchstens einmal je
     Sitzung wie nacheinander."""
     if chunks and chunks[-1][0] == 4:
-        from .. import _gpa_lib, _abh_lib
+        from .. import _gpa_lib
         from .._meldungen import EINGABE
         chunks = chunks[:-1]
-        if _abh_lib._THREADS_HINT[0]:
+        if _gpa_lib._THREADS_HINT[0]:
             hint = EINGABE["hinweis.prozessoren"] % ("SIMLEV_THREADS", _gpa_lib.nprocs()) + "\n"
             out, done = [], False
             for k, s in chunks:
@@ -438,5 +438,5 @@ def _replay_unit(chunks) -> None:
                 out.append((k, s))
             chunks = out
         else:
-            _abh_lib._THREADS_HINT[0] = True
+            _gpa_lib._THREADS_HINT[0] = True
     _replay(chunks)

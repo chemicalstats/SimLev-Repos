@@ -9,4 +9,4 @@ def days_from_civil(y: int, m: int, d: int) -> int:
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._sim_dates import EPOCH_ORD  # noqa: E402
+from ._kon_util import EPOCH_ORD  # noqa: E402

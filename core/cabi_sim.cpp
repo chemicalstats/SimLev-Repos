@@ -321,3 +321,22 @@ CABI_SIM_SELTEN int64_t cabi_sim_eval_groesse(const void* h, int was) {
     default: return -1;
     }
 }
+
+/* Feldlagen der flachen Felder: Julia und die Kerne teilen keine Strukturen, wohl aber feste
+ * Groessen und Schrittweiten der flachen Ein- und Ausgaben, die julia/src/sim_engine.jl und sim_evaluate.jl als
+ * Zahlen annehmen (_CABI_LAYOUT). Julia vergleicht sie beim Vorkompilieren mit diesen Werten; eine Abweichung
+ * (der Kern liest oder schreibt sonst neben die Felder von Julia) bricht mit Namen und Werten ab. Wert k:
+ * 0 AI_N, 1 AD_N, 2 CI_N, 3 CD_N, 4 TT_N, 5 PI_N, 6 PD_N, 7 SI_N, 8 TR_N, 9 ST_N, dann die Werte je Eintrag von
+ * 10 status_out, 11 lots_out, 12 sells_out, 13 taxes_out und 14, 15 events_out (Ganzzahlen, Zahlen); die
+ * letzten sechs stehen dort als Zahlen und sind hier mitzufuehren. Danach -1. Als switch ohne Feld und Schleife:
+ * So bleibt der Maschinencode der uebrigen Funktionen der Einheit unveraendert (geprueft; eine Fassung mit
+ * lokalem Feld aenderte die Codeerzeugung anderer Funktionen). */
+SIMLEV_C_EXPORT int64_t simlev_c_flat_layout(int64_t k) {
+    switch (k) {
+    case 0: return simlev_engine::AI_N; case 1: return simlev_engine::AD_N; case 2: return simlev_engine::CI_N;
+    case 3: return simlev_engine::CD_N; case 4: return simlev_engine::TT_N; case 5: return simlev_prepare::PI_N;
+    case 6: return simlev_prepare::PD_N; case 7: return simlev_prepare::SI_N; case 8: return simlev::TR_N;
+    case 9: return simlev_eval::ST_N; case 10: return 8; case 11: return 7; case 12: return 8; case 13: return 8;
+    case 14: return 9; case 15: return 2; default: return -1;
+    }
+}

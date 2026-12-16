@@ -18,8 +18,8 @@
 #                         optionalem Toleranzband, Steuern und Kosten wie immer.
 #
 # Diese Datei enthaelt: .as_weights(), .tac_unit(), .regel_fang(), .rule_ew, .rule_sammel, .rule_win(),
-#   .rule_prep(), .e5_risk_check(), .risk_vol(), .tac_tage(), .tac_handel(), .risk_weights().
-# .Call-Huellen: src/b_gka.cpp (C_ind_mask); src/b_tak.cpp (C_sl_tac_blend, C_sl_tac_exposure_cv,
+#   .rule_prep(), .e5_risk_check(), .risk_vol(), .tac_tage(), .risk_weights().
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask); src/b_tak.cpp (C_sl_tac_blend, C_sl_tac_exposure_cv,
 #   C_sl_tac_exposure_tv, C_sl_tac_glide, C_sl_tac_lag, C_sl_tac_regime, C_sl_tac_risk_vol, C_sl_tac_risk_weights,
 #   C_sl_tac_rotation, C_sl_tac_weights), registriert in src/init.cpp; Rechnung in slc_tak_tac.cpp, slc_tak_tac.h,
 #   slk_gka_handel.h (Kopien von core/).
@@ -660,18 +660,6 @@ tactical_target_volatility <- function(data, weights, safe, target = 10, window 
   .tac_handel(data, assets, day)
 }
 
-# Handelstage der Risikoanlagen (seit 1.7.0; Kern trading_mask: Attribut filled der Spalte, sonst Regel auto, Zeilen ohne
-# Kurs zaehlen nicht): eine Zeile zaehlt, wenn mindestens eine Risikoanlage handelt
-.tac_handel <- function(data, risky, day) {
-  fm <- attr(data, "filled"); hd <- rep(FALSE, length(day))
-  for (a in risky) {
-    x <- as.numeric(data[[a]])
-    f <- if (is.matrix(fm) && nrow(fm) == length(x) && a %in% colnames(fm)) as.logical(fm[, a]) %in% TRUE
-    hd <- hd | as.logical(.Call(C_ind_mask, x, f, if (is.null(f)) day, .IND_MASK[[if (is.null(f)) "auto" else "filled"]],
-                                .HANDEL[["wert"]])$mask)
-  }
-  hd
-}
 
 #' Risikoteil mit Exposure skalieren, Rest in die sichere Anlage
 #' @keywords internal

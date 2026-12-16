@@ -20,8 +20,6 @@
 # `view_prob(expr)` in Scenarios) werden wie in R über den Spalten ausgewertet,
 # siehe `_eval_condition`.
 
-_e4_isna(@nospecialize(v)) = v === missing || v === nothing || (v isa AbstractFloat && isnan(v))
-
 """Bedingung als Wahrheitswerte wie R `as.logical` (Text "TRUE"/"FALSE" usw., Zahlen ungleich 0 = wahr, anderer Text
 NA), NA = false (mildere Regel); Faktor, Datum, Matrix und andere Objekte sind ein
 Fehler (R `.e4_cond`). Ergebnis: `Vector{Bool}`."""
@@ -52,20 +50,6 @@ _to_date(x, what) = SimLev.DataPrep._to_date(x, String(what))
 
 "R `max()` (seit 1.7.0 im Kern, op 58 Art 13)."
 _rmax(xs...) = _dep_rv(13, Float64[v for x in xs for v in _fvec_r(x)], [1], 1)[1]
-
-"`cut(x, k, labels = FALSE)` mit einer Intervallanzahl `k` (Codes 1..k, 0 = NA; seit 1.7.0 C-Kern `sl_r_cut_n` über
-`RStats.cut`)."
-function _cut_n(x, k::Integer)
-    code = SimLev.RStats.cut(collect(Float64, _fvec_r(x)), Int(k); labels = false)
-    Int[c === missing ? 0 : Int(c) for c in (code isa AbstractVector ? code : [code])]
-end
-
-"Datenrahmen aus RFrame, NamedTuple oder Dict."
-_as_frame(data::RFrame) = data
-_as_frame(data::NamedTuple) = RFrame((String(k) => v for (k, v) in pairs(data))...)
-_as_frame(data::AbstractDict) = RFrame((String(k) => v for (k, v) in data)...)
-_as_frame(data::AbstractVector{<:Pair}) = (f = SimLev.as_rframe(data); f isa RFrame ? f : chk_stop("c.m_dep_returns"))
-_as_frame(data) = chk_stop("c.m_dep_returns")
 
 """
     regime_subset(data, condition; min_run = 1, env = Main)

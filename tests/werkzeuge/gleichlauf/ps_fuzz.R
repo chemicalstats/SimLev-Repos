@@ -1,5 +1,5 @@
 # tests/werkzeuge/gleichlauf/ps_fuzz.R – Fuzz der Parametersuche (seit 1.7.0 im Kern: core/slc_ueb_ps.cpp und research_vec
-# op 35 in core/slk_por_research.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
+# op 35 in core/slk_iba_verteiler.h; bis 1.6.6 rechneten die Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/ps_fuzz.R <n> <seed>
 #

@@ -2,6 +2,10 @@
 # Datumshelfer. Intern werden Daten wie in R als Tage seit 1970-01-01 geführt.
 # ─────────────────────────────────────────────────────────────────────────────
 
+from_days(z::Integer) = Date(Dates.UTD(Int64(z) + _EPOCH))
+
+fmt_date(z::Integer) = Dates.format(from_days(z), dateformat"yyyy-mm-dd")
+
 "Konvertiert Date/DateTime/String/Integer in Tage seit 1970-01-01."
 to_days(d::Date) = Dates.value(d) - _EPOCH
 to_days(d::DateTime) = to_days(Date(d))

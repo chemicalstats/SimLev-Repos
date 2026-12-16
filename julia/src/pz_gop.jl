@@ -63,8 +63,6 @@ function _opt_control(control, m::Int, n::Int)
 end
 
 _opt_ctrl(c, ps) = OptCtrl(c[1], c[2], c[3], c[4], c[5], c[6], ps === nothing ? Ptr{Float64}(C_NULL) : pointer(ps), Cint(0))
-# Länge eines wahlweisen Felds (nothing: 0) für die Längenargumente des Kerns
-_opt_len(v) = v === nothing ? Int64(0) : Int64(length(v))
 
 function _fscalar(v)
     v === nothing &&   # seit 1.6.4 wie R NULL (Länge 0) ein Fehler (bis 1.6.3 NaN)
@@ -189,3 +187,7 @@ function fmin_tell!(ws::Vector{Float64}, f::Float64)
     st = ccall((:sl_fmin_tell, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64), cx, Int64(length(ws)), ws, f)
     _finish(cx, st)
 end
+
+# seit 1.6.5: leere Schranke wie R rep_len als NA (der Kern meldet sie; bis 1.6.4 DivideError)
+_bounds(b, n) = (v = Float64.(vec(collect(b))); isempty(v) ? fill(NaN, n) :
+                 length(v) == n ? v : [v[mod1(i, length(v))] for i in 1:n])

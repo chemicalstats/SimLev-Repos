@@ -39,7 +39,7 @@ import inspect as _inspect
 import math
 import re
 import sys as _sys
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -76,7 +76,7 @@ def _experimentell(was: str) -> bool:
     ``experimentell`` von ``register/funktionen.tsv``): einmal je Sitzung und ``was`` (z. B.
     ``"indicator_roc(accel)"``), nicht mit der Umgebungsvariablen ``SIMLEV_EXPERIMENTAL=0``."""
     from ._r import env as _env
-    from ._kon_util import _message
+    from ._gnu_util import _message
     if not _env.experimental() or was in _EXPERIMENTELL:
         return False
     _EXPERIMENTELL.add(was)
@@ -88,7 +88,7 @@ def flach_spalten(X, namen, kurse=False):
     """Reihen ohne Schwankung (seit 1.7.0 eine Prüfung für alle Funktionen im Kern, research_vec op 66:
     Standardabweichung der endlichen Renditen <= 1e-10 je Periode, mindestens zwei Werte): Namen der Spalten von X
     (Renditen; ``kurse=True``: Kurse, gerechnet auf den einfachen Renditen aufeinanderfolgender endlicher Werte)."""
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     A = np.asarray(X, dtype=np.float64)
     if A.ndim == 1:
         A = A.reshape(-1, 1)
@@ -322,6 +322,87 @@ def chk_choice(x, fn, arg, choices, null_ok=False):
     return x
 
 
+def _pmatch(value: str, choices: tuple) -> int | None:
+    """``pmatch(value, choices)`` für eine Zeichenkette: Index der genauen bzw. eindeutigen Teilübereinstimmung."""
+    if value in choices:
+        return choices.index(value)
+    if not value:
+        return None
+    hits = [i for i, c in enumerate(choices) if c.startswith(value)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _match_arg(arg: Any, choices: Iterable[str], argname: str | None = None, fn: str | None = None) -> str:
+    """R's ``match.arg(arg, choices)`` (R 4.3.3, ``base/R/match.R``): ``None`` oder der vollständige Auswahlvektor
+    ergeben die erste Wahl, eindeutige Präfixe werden ergänzt; Prüfungen und Meldungen wortgleich zu R.
+    Seit 1.6.1 die einzige Fassung (bis 1.6.0 daneben eine zweite aus ``data_prep`` ohne R's Meldungen bei einer
+    Wahl, leerem oder nicht textförmigem Vektor). Seit 1.7.0 mit ``fn`` (Funktion) und ``argname``: jede Ablehnung
+    mit der Paketmeldung ``auswahl`` (R ``.sl_arg``); ohne ``fn`` die Meldungen von R's ``match.arg``.
+    """
+    choices = tuple(choices)
+    if fn is not None:
+        try:
+            return _match_arg(arg, choices)
+        except ValueError:
+            chk_stop("auswahl", fn, argname, ", ".join('"%s"' % c for c in choices))
+    if arg is None:
+        return choices[0]
+    if isinstance(arg, (list, tuple, np.ndarray)):
+        vals = list(arg)
+        if not all(isinstance(v, str) for v in vals):
+            raise ValueError("'arg' must be NULL or a character vector")
+        if tuple(vals) == choices:
+            return choices[0]
+        if len(vals) > 1:
+            raise ValueError("'arg' must be of length 1")
+        arg = vals[0] if vals else ""
+    if not isinstance(arg, str):
+        raise ValueError("'arg' must be NULL or a character vector")
+    i = _pmatch(arg, choices)
+    if i is None:
+        chs = [c for c in dict.fromkeys(choices) if c]
+        raise ValueError(("'arg' should be %s" if len(chs) == 1 else "'arg' should be one of %s")
+                         % ", ".join("\u201c%s\u201d" % c for c in chs))
+    return choices[i]
+
+
+def _e5_choice(x, choices, fn, arg):
+    """Auswahl wie R ``match.arg`` (``None`` oder der ganze Auswahlvektor = erste Wahl, eindeutige Präfixe werden
+    ergänzt; Länge 1 wie Einzelwert); alles andere mit der Meldung ``auswahl`` (R ``.e5_choice``, gleiche Regel wie
+    :func:`_e3_choice`)."""
+    choices = tuple(choices)
+    if x is None:
+        return choices[0]
+    chk_nofactor(x, fn, arg)
+    if isinstance(x, (list, tuple, np.ndarray)) and len(x) == len(choices) and \
+            all(isinstance(v, str) for v in x) and tuple(str(v) for v in x) == choices:
+        return choices[0]
+    x = chk_scalar(x)
+    if isinstance(x, str):
+        i = _pmatch(str(x), choices)
+        if i is not None:
+            return choices[i]
+    chk_stop("auswahl", fn, arg, ", ".join('"%s"' % c for c in choices))
+
+
+def _e3_choice(x, choices, fn, arg):
+    """Auswahl wie R ``match.arg`` (``None`` oder der ganze Auswahlvektor = erste Wahl, eindeutige Präfixe werden
+    ergänzt; Länge 1 wie Einzelwert); alles andere mit der Meldung ``auswahl`` (R ``.e3_choice``)."""
+    choices = tuple(choices)
+    if x is None:
+        return choices[0]
+    chk_nofactor(x, fn, arg)
+    if isinstance(x, (list, tuple, np.ndarray)) and len(x) == len(choices) and \
+            all(isinstance(v, str) for v in x) and tuple(str(v) for v in x) == choices:
+        return choices[0]
+    x = chk_scalar(x)
+    if isinstance(x, str):
+        i = _pmatch(str(x), choices)
+        if i is not None:
+            return choices[i]
+    chk_stop("auswahl", fn, arg, ", ".join('"%s"' % c for c in choices))
+
+
 def chk_date1(x, fn, arg, null_ok=False):
     """Einzelnes Datum (Datum/Zeitpunkt oder Text wie ``as.Date``); Ergebnis als ``datetime.date``."""
     x = chk_scalar(x)
@@ -334,7 +415,7 @@ def chk_date1(x, fn, arg, null_ok=False):
     if isinstance(x, str):
         # seit 1.7.0 Text nach der Regel von .to_date() (JJJJ-MM-TT oder JJJJ/MM/TT, danach nur das Ende oder eine
         # Uhrzeit; bis 1.6.6 wie as.Date: "2020-12-311" galt als 31.12.2020, "05-01-2024" als Jahr 5)
-        from ._kon_data_prep import _days, _to_date
+        from ._gnu_data_prep import _days, _to_date
         try:
             dd = float(_days(_to_date(x, arg, strict=False))[0])
         except (ValueError, TypeError, OverflowError):

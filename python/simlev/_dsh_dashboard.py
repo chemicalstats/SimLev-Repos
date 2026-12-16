@@ -20,8 +20,8 @@ import numpy as np
 from ._ipr_pruefen import chk_msg   # seit 1.6.5
 from ._r.rformat import r_sprintf
 from ._r.rnum import NA_REAL
-from ._por_util import _na as _isnan
-from ._dsh_signals_core import research_vec as _rvec
+from ._sim_util import _na as _isnan
+from ._gnu_signals_core import research_vec as _rvec
 from ._iau_svg import (SimLevPlot, _MONATE_KURZ, _Canvas, _Panel, _alpha, _area, _check_svg_file, _col, _col2rgba,
                   _date_ticks, _decimate, _empty_panel, _frame, _line, _polyline, _px, _py, _r_ramp_rgb, _r_range, _rect,
                   _c, _svg, _svg_close, _svg_open, _svgcol, _svgop, _text, _title, _to_days,
@@ -51,7 +51,7 @@ def _pruef_compare_tage(compare, x):
     b = np.asarray(_get(x, "dates")).astype("datetime64[D]")
     k = np.flatnonzero(a != b)
     if k.size:
-        from ._sim_dates import fmt_date
+        from ._kon_util import fmt_date
         _stop(chk_msg("b9.compare_tage", int(k[0]) + 1, fmt_date(int(a[k[0]].astype(np.int64))),
                       fmt_date(int(b[k[0]].astype(np.int64)))))
 
@@ -694,7 +694,7 @@ def plot_dashboard(x, style: Any = ("full", "compact", "custom"), panels: Any = 
     rolling_window = chk_num1(rolling_window, "plot.SimLevResult", "rolling_window", lo=0, lo_open=True)   # seit 1.7.0
     if file is not None:
         _check_svg_file(file, "plot_dashboard")
-    from ._por_util import _match_arg, _pmatch
+    from ._ipr_pruefen import _match_arg, _pmatch
     try:                                                       # seit 1.6.5: Paketmeldung
         style = _match_arg(style, ("full", "compact", "custom"), "style")
     except ValueError:
@@ -814,3 +814,11 @@ def export_dashboard(x, filename: str = "dashboard.svg", width: float = 14, heig
     _write_svg(filename, d, "export_dashboard")
     sys.stderr.write("export_dashboard: Dashboard gespeichert in %s\n" % filename)
     return None
+
+
+# plot.SimLevResult: Dashboard als SVG (wie Julias `_plot_method(plot_dashboard, "SimLevResult")`); die Methode
+# registriert dieses Modul an der Klasse der Engine
+from ._sim_result import SimLevResult  # noqa: E402
+from ._iau_svg import _plot_method  # noqa: E402
+
+SimLevResult.plot = _plot_method(plot_dashboard, "SimLevResult", strict=True)   # unbekannte Argumente: Fehler

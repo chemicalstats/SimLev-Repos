@@ -29,10 +29,12 @@
 // GCC beachtet das Pragma nicht und bekommt -ffp-contract=off als Schalter: R (r/src/Makevars), Python (setup.py)
 // und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
+#include "slk_iho_core.h"
 #include "slc_gkx_internal.h"
 #include "slc_gnu_rbase.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gnu_num.h"
+#include "slk_gnu_research.h"
 
 #include <vector>
 #include <cmath>

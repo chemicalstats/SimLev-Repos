@@ -20,8 +20,8 @@
  *               Bollerslev 1986; Glosten, Jagannathan, Runkle 1993), Markov-Switching-(AR-)GJR-
  *               GARCH(-M) mit zeitvariablen Übergängen (Haas, Mittnik, Paolella 2004; Diebold,
  *               Lee, Weinbach 1994).
- *             Ohne Zufall: Regime über Schwellen (sl_assign_regimes), Übergangsmatrix mit
- *               Laplace-Glättung (sl_estimate_trans_mat); die rollierende Volatilität steht in slc_gfe_boot.cpp.
+ *             Ohne Zufall: Regime über Schwellen und Übergangsmatrix (sl_assign_regimes, sl_estimate_trans_mat)
+ *               stehen in slc_gmo_msgarch.cpp, die rollierende Volatilität in slc_gfe_boot.cpp.
  *             Ungültige Indizes in den Eingaben ergeben einen Fehler (früher nicht geprüft).
  * Quellen:    Efron, B. (1979). Bootstrap methods: Another look at the jackknife. The Annals of
  *               Statistics 7(1), 1–26.
@@ -694,44 +694,5 @@ int sl_boot_ms_garch(sl_ctx *cx, sl_rng *r, int64_t n_out, int base, int k, int 
     /* mittlere Varianz des Pfads über dem MSB_VOL_FAKTOR^2-Fachen der Stichprobenvarianz (vref <= 0 oder fehlend: aus) */
     *hoch = (vref > 0 && n_out > 0 && (double) vsum / n_out > (MSB_VOL_FAKTOR * MSB_VOL_FAKTOR) * vref) ? 1 : 0;
     free(pr); free(cs.s2);
-    return SL_OK;
-}
-
-int sl_assign_regimes(sl_ctx *cx, int64_t n, const double *vol, int nth, const double *thresh, int32_t *reg)
-{
-    const int K = nth - 1;
-    int64_t i;
-    int k;
-    if (K < 1) return sl_fail(cx, SL_EARG, "mindestens zwei Schwellen");
-    /* seit 1.7.0: fehlende Volatilität ist ein Fehler (bis 1.6.6 still im höchsten Regime) */
-    for (i = 0; i < n; i++)
-        if (isnan(vol[i]))
-            return sl_fail(cx, SL_ENONFINITE, "Regime: Volatilität in Zeile %lld fehlt (Lücke in den Renditen)",
-                           (long long) (i + 1));
-    for (i = 0; i < n; i++) {
-        reg[i] = K;
-        for (k = 0; k < K; k++) if (vol[i] >= thresh[k] && vol[i] < thresh[k + 1]) { reg[i] = k + 1; break; }
-    }
-    return SL_OK;
-}
-
-int sl_estimate_trans_mat(sl_ctx *cx, int64_t n, const int32_t *regimes, int K, double alpha, int64_t cap_P,
-                          double *P)
-{
-    int64_t t;
-    int i, j;
-    if (K < 1) return sl_fail(cx, SL_EARG, "K muss >= 1 sein");
-    if (pruef_matrix(cx, "sl_estimate_trans_mat", "P", K, K, cap_P, 1) != SL_OK) return cx->status;
-    for (i = 0; i < K * K; i++) P[i] = 0.0;
-    for (t = 1; t < n; t++) {
-        const int a = regimes[t - 1] - 1, b = regimes[t] - 1;
-        if (a >= 0 && a < K && b >= 0 && b < K) P[a + K * b] += 1.0;
-    }
-    for (i = 0; i < K; i++) {
-        slc_sum s = 0.0;
-        for (j = 0; j < K; j++) { P[i + K * j] += alpha; s += P[i + K * j]; }
-        /* seit 1.6.5: Zeile ohne Übergang (nur mit alpha = 0) gleichverteilt statt NaN */
-        for (j = 0; j < K; j++) P[i + K * j] = s > 0.0 ? P[i + K * j] / s : 1.0 / K;
-    }
     return SL_OK;
 }

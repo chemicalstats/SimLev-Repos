@@ -1,9 +1,5 @@
 # julia/src/pz_prn.jl – Prüfzugang PRN im Modul SLib: Einheiten, die nur die Tests erreichen (aus prn_slib_opt.jl).
 
-# seit 1.6.5: leere Schranke wie R rep_len als NA (der Kern meldet sie; bis 1.6.4 DivideError)
-_bounds(b, n) = (v = Float64.(vec(collect(b))); isempty(v) ? fill(NaN, n) :
-                 length(v) == n ? v : [v[mod1(i, length(v))] for i in 1:n])
-
 "Wert (`grad = false`) bzw. `[Wert, Gradient]` der Prüffunktion `id` an `x`."
 function opt_testfn(id, x; grad = false)
     v = Float64.(vec(collect(x)))

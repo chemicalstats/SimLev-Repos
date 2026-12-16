@@ -1,7 +1,8 @@
 """Hilfen der Optimierer der C-Bibliothek slc (SimLev core), Teilmodul.
 
 Diese Datei enthält die Verfahrenscodes und Steuerwerte (``_METHODS``, ``_KNOWN``, ``_EPS``) und ihre Prüfung
-(``_method``, ``_control``, ``_scalar``). Die Hülle :func:`optim` steht im Prüfzugang ``_pz_gop.py``; Gegenstücke
+(``_method``, ``_control``, ``_scalar``) sowie ``_bounds`` (Schranken eines Optimierungslaufs auf die Länge der
+Parameter bringen, leer: NA). Die Hülle :func:`optim` steht im Prüfzugang ``_pz_gop.py``; Gegenstücke
 ``r/R/pz_gop.R`` (``.sl_optim``) und ``julia/src/pz_gop.jl`` (``SLib.optim``). Hüllen im Modul ``simlev._ext``:
 ``src/_ext_gop.cpp`` (slc_opt_ask, slc_opt_init, slc_opt_result, slc_opt_tell, slc_opt_wsize); Rechnung in
 ``slc_gop_opt.cpp``, ``slc_gop_opt.h`` (``src/core/``, Kopien von ``core/``).
@@ -83,3 +84,10 @@ def _scalar(v):
     if a.size != 1 or not (np.issubdtype(a.dtype, np.number) or a.dtype == np.bool_):
         raise ValueError("optim: die Zielfunktion muss eine Zahl liefern (erhalten: Länge %d)" % a.size)
     return float(a.reshape(()))
+
+
+def _bounds(b, n):
+    v = np.asarray(b, dtype=np.float64).ravel()
+    if v.size == 0:   # seit 1.6.5 wie R rep_len als NA (der Kern meldet sie; bis 1.6.4 still 0)
+        return np.full(n, math.nan)
+    return np.ascontiguousarray(np.resize(v, n))

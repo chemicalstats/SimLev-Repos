@@ -10,7 +10,7 @@ from ._r.rformat import r_sprintf
 from ._r.rnum import NA_REAL
 from ._sim_base import _eng_rv
 from ._sim_util import _n_tage
-from ._por_util import _na
+from ._sim_util import _na
 from ._ipr_pruefen import chk_msg   # seit 1.6.5
 
 __all__ = ["SimLevResult", "SimLevSummary"]
@@ -239,9 +239,3 @@ def summary(object: SimLevResult) -> SimLevSummary:
     res["return_on_invested"] = float(z[3])
     return res
 
-
-# plot.SimLevResult: Dashboard als SVG (wie Julias `_plot_method(plot_dashboard, "SimLevResult")`)
-from ._dsh_dashboard import plot_dashboard as _plot_dashboard  # noqa: E402
-from ._iau_svg import _plot_method  # noqa: E402
-
-SimLevResult.plot = _plot_method(_plot_dashboard, "SimLevResult", strict=True)   # unbekannte Argumente: Fehler

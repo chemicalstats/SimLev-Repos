@@ -16,7 +16,8 @@ import math
 import re
 import sys
 
-from ._sim_dates import fmt_date, year_of
+from ._sim_dates import year_of
+from ._kon_util import fmt_date
 from ._meldungen import ENGINE_DETAIL as _MD, ENGINE_LABEL as _ML, ENGINE_REASON as _MR, ENGINE_SIGNAL as _MS
 from ._r.rformat import r_format1, r_sprintf
 from ._r.rnum import NA_REAL as NA

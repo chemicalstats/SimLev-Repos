@@ -5,7 +5,7 @@
 # python/simlev/_ind_indicators.py.
 #
 # Familie indicator_*: Indikatoren auf Schlusskursen nach dem Erfinder, gerechnet auf Handelstagen
-# im gemeinsamen Kern core/slk_ind_core.h (C-ABI simlev_c_ind_mask, simlev_c_indicator). Dieses
+# im gemeinsamen Kern core/slk_ind_core.h (C-ABI simlev_c_gka_mask, simlev_c_indicator). Dieses
 # Modul rechnet nichts: _ind_call prüft die Argumente gegen IND_SPEC (indicators_spec.jl, erzeugt aus
 # core/indikatoren.tsv) in fester Reihenfolge (gleiche erste Meldung wie R und Python), setzt `nothing` als NaN-Platz,
 # erkennt die Eingabeform (Vektor bzw. data + columns), gibt die Hinweise aus und baut die Ausgabe (Vector{Float64}
@@ -2077,7 +2077,7 @@ function _mask(x::Vector{Float64}, filled, day, mode::Integer, regel::Integer = 
     mp = mask === nothing ? C_NULL : mask
     GC.@preserve fp dp mp begin
         # Längen hinter dem Feld (C_NULL: 0), geprüft im Kern
-        CAbi.check(SimLev.SLib.simlev_c_ind_mask(
+        CAbi.check(SimLev.SLib.simlev_c_gka_mask(
                          x, m, fp, Int64(fp isa Ptr ? 0 : length(fp)), dp, Int64(dp isa Ptr ? 0 : length(dp)),
                          Cint(mode), Cint(regel), mp, cnt, Int64(length(cnt)), ppy))
     end

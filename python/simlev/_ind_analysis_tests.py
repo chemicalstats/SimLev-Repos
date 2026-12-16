@@ -5,7 +5,7 @@
 
 Diese Datei enthält: _num_vec(), _as_int(), _cut_bins(), _cut_n(), _ana_forward(), _ana_bins(), _SA_TEST,
   _SA_TEST_TEXT, _ana_group_mean(), _poly_lm(), _pct(), SimLevSignalAnalysis(), _numlgl_vec(), _r_minmax(),
-  _plot_signal().
+  _plot_signal(), _oa_rv().
 Hüllen im Modul simlev._ext: src/_ext_ind.cpp (slc_ana_bins, slc_ana_forward, slc_ana_group_mean,
   slc_ana_polyfit); Rechnung in slc_gkx_ctx.cpp, slc_ind_ana.cpp, slc_ind_ana.h (src/core/, Kopien von core/).
 """
@@ -20,11 +20,12 @@ import pandas as pd
 from ._r import fmt as _fmt
 from ._r.fmt import NA_REAL
 from ._r.rlist import RList
-from ._tak_util import _dates
-from ._aus_util import _ext, _is_num_scalar
+from ._gnu_util import _dates
+from ._ind_util import _is_num_scalar
+from ._gnu_util import _ext
 from ._idx_backcast import _fill_na
 from ._ind_deep_analysis import _key_year, _stats
-from ._aus_deep_analysis import _message, _sp
+from ._ind_deep_analysis import _message, _sp
 from ._gnu_deep_analysis import _to_date_days
 from ._iau_svg import _AnaSvg, _ana_hline, _ana_lines, _ana_panel, _ana_points, _ana_rect, _ana_svg_done
 from ._gnu_util import _num_col
@@ -523,7 +524,7 @@ def _numlgl_vec(v) -> bool:
 def _r_minmax(x, op):
     """R's ``min()``/``max()`` für Doubles (NA vor NaN; leer: Warnung, ±Inf) wie Julias ``_rmin``/``_rmax``; seit 1.6.3
     über ``_ind_dependence._rmin``/``_rmax`` (gleiche Regel, ohne Schleife je Element)."""
-    from ._reg_dependence import _rmax
+    from ._ind_dependence import _rmax
     from ._ind_dependence import _rmin
     v = np.asarray(x, dtype=np.float64).ravel()
     if not v.size:
@@ -592,5 +593,11 @@ from ._ipr_pruefen import quiet_fp  # noqa: E402
 quiet_fp(globals(), ["signal_analysis", "SimLevSignalAnalysis"])
 
 
+def _oa_rv(art, x, par, nout):
+    """Übrige Rechnungen von analysis_tests und optimize im Kern (seit 1.7.0, research_vec op 60; Arten in
+    ``core/slk_iba_verteiler.h``)."""
+    from ._gnu_signals_core import research_vec
+    return research_vec(60, np.asarray(x, dtype=np.float64).ravel(), [float(art)] + [float(p) for p in par], int(nout))
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._por_analysis_tests import _oa_rv  # noqa: E402

@@ -6,7 +6,7 @@
  * Längen der Eingänge der Engine, ihrer Vorbereitung und Auswertung prüft der Kern (core/slc_sim_eingang.h, dieselben
  * Prüfungen wie für R und Python); Handle, Index und Platz der Ergebnisse prüft diese Datei, die Größen im
  * Engine-Objekt und im Ergebnis der Auswertung liefern cabi_sim_engine_groesse und cabi_sim_eval_groesse, die festen
- * Werte je Eintrag simlev_c_flat_layout (core/cabi_iho.cpp). Diese Einheit bindet die Engine-Köpfe nicht ein (Grund
+ * Werte je Eintrag simlev_c_flat_layout (core/cabi_sim.cpp). Diese Einheit bindet die Engine-Köpfe nicht ein (Grund
  * der Teilung in core/cabi_sim.h). Fehler als BADCALL (Code 5); Texte wie die Prüfhilfen des Kerns (slc_pruef_len,
  * slc_pruef_cap, slc_pruef_bereich in slc_gkx_internal.h).
  */
@@ -14,7 +14,7 @@
 #include "cabi_sim.h"
 #include "slc_sim_eingang.h"
 
-SIMLEV_C_EXPORT int64_t simlev_c_flat_layout(int64_t k);   /* core/cabi_iho.cpp */
+SIMLEV_C_EXPORT int64_t simlev_c_flat_layout(int64_t k);   /* core/cabi_sim.cpp */
 
 namespace {
 

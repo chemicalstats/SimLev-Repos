@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from . import _por_optimize_core as _core
-from ._dsh_signals_core import research_vec as _research_vec
+from ._gnu_signals_core import research_vec as _research_vec
 from ._r import fmt as _fmt
 from . import _ext
 from . import _gla_lib_linalg
@@ -34,17 +34,19 @@ from ._r.rlist import RList
 from ._r.rnum import r_sum
 from ._r.stats_sort import combn as _combn
 from ._tak_tactical import _as_weights_m
-from ._por_tactical import _fmt1, _hold_rows_m, _period_last, _setdiff
-from ._aus_util import _days
-from ._tak_util import _unique
+from ._por_tactical import _fmt1, _hold_rows_m, _period_last
+from ._ind_tactical import _setdiff
+from ._gnu_util import _days
+from ._kon_util import _unique
 from ._iau_svg import _alloc_c, _alloc_ticks, _esc, _jl_max, _jl_min, _jl_str
-from ._tak_util import _dates as _as_dates
-from ._por_util import _match_arg, _which_min
+from ._gnu_util import _dates as _as_dates
+from ._ipr_pruefen import _match_arg
+from ._por_util import _which_min
 from ._gnu_util import _stats as _st
-from ._por_util import _na as _isna
+from ._sim_util import _na as _isna
 from ._ipr_pruefen import (chk_bool1, chk_cols, chk_col_nofactor, chk_dots, chk_is_factor, chk_msg, chk_num1,
                        chk_scalar, chk_stop)
-from ._kon_util import _message
+from ._gnu_util import _message
 from ._ipr_pruefen import flach_spalten, flach_stop   # seit 1.7.0
 
 __all__ = ["portfolio_optimize", "portfolio_frontier", "portfolio_rolling", "portfolio_risk_contributions",
@@ -698,7 +700,7 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
     assets = _opt_check_x(x, assets, fn)
     risk_free = chk_num1(risk_free, fn, "risk_free")
     risk_aversion = chk_num1(risk_aversion, fn, "risk_aversion", lo=0)
-    from ._abh_dependence import _e4_count
+    from ._kon_dependence import _e4_count
     resample = _e4_count(resample, fn, "resample", lo=0)
     block = chk_num1(block, fn, "block", lo=1, null_ok=True)
     rr = _opt_returns(x, assets, frequency)
@@ -731,7 +733,7 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
         T = len(R)
         if block is None:
             block = float(_research_vec(53, np.empty(0), [float(T)], 1)[0])   # seit 1.7.0 im Kern: max(2, round(T^(1/3)))
-        from ._abh_lib import main_stream
+        from ._gzu_lib import main_stream
         from ._boo_lib_models import boot_idx_stationary
 
         A = R.to_numpy(dtype=np.float64)
@@ -741,7 +743,7 @@ def _portfolio_optimize(x, *, assets=None, method=_METHODS, lower=0, upper=1, co
             idx = np.asarray(boot_idx_stationary(T, T, block, stream=S), dtype=np.int64) - 1
             wbm[bb, :] = core(pd.DataFrame(A[idx, :], columns=nm)).to_numpy()
         wb = pd.DataFrame(wbm, columns=nm)
-        from ._por_analysis_tests import _oa_rv
+        from ._ind_analysis_tests import _oa_rv
         w = pd.Series(_oa_rv(5, wbm.ravel(order="F"), [wbm.shape[0], N], N), index=nm)   # seit 1.7.0 im Kern
     if weights_only:
         _opt_summary(w, R, ppy, cov, risk_free, alpha, weights_only=True)
@@ -942,7 +944,7 @@ def portfolio_frontier(x, *, assets=None, n=40, lower=0, upper=1, cov=_COVS, ris
     frequency = _match_arg(frequency, _FREQS, "frequency", fn="portfolio_frontier")
     fn = "portfolio_frontier"                                  # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
-    from ._abh_dependence import _e4_count
+    from ._kon_dependence import _e4_count
     from ._ipr_pruefen import SL_MAX_GITTER
     n = _e4_count(n, fn, "n", hi=SL_MAX_GITTER)
     risk_free = chk_num1(risk_free, fn, "risk_free")
@@ -1176,7 +1178,7 @@ def portfolio_rolling(data, assets, *, method="min_variance", window=3, every=("
     n = len(d)
     N = len(assets)
     rows = _period_last(d, every)
-    from ._por_analysis_tests import _oa_rv
+    from ._ind_analysis_tests import _oa_rv
     lo_w = None
     if periods is None:
         # seit 1.7.0 im Kern (research_vec op 60 Art 6): Termine ab Tag 1 + Fenster, je Termin die erste Zeile mit
@@ -1497,7 +1499,8 @@ def portfolio_cpcv(x, *, assets=None, methods=("equal", "inverse_vol", "min_vari
     frequency = _match_arg(frequency, _FREQS, "frequency", fn="portfolio_cpcv")
     fn = "portfolio_cpcv"                                      # seit 1.6.4 vor der Rechnung
     assets = _opt_check_x(x, assets, fn)
-    from ._abh_dependence import _e4_count, _e4_names
+    from ._abh_dependence import _e4_names
+    from ._kon_dependence import _e4_count
     # seit 1.6.4 Bausteine der Tabelle eingabe (ohne Wert); Obergrenze
     n_groups = _e4_count(n_groups, fn, "n_groups", lo=2)
     test_groups = _e4_count(test_groups, fn, "test_groups")

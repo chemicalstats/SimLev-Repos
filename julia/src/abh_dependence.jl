@@ -64,15 +64,6 @@ function _e4_disjoint(a, b, fn, arg_a, arg_b)
     return a
 end
 
-"Anzahl: ganze Zahl ≥ lo, höchstens hi (R `.e4_count`). Ergebnis: Einzelwert."
-function _e4_count(@nospecialize(x), fn, arg; lo = 1, hi = SimLev.SL_MAX_N, null_ok::Bool = false)
-    x = chk_scalar(x)
-    x === nothing && null_ok && return x
-    chk_int1(x, fn, arg; lo = lo)
-    chk_max(x, hi, fn, arg)
-    return x
-end
-
 "Vektor von Anteilen echt zwischen 0 und 1 ohne doppelte Werte (R `.e4_probs`). Ergebnis: `Vector{Float64}`."
 function _e4_probs(@nospecialize(x), fn, arg)
     chk_nofactor(x, fn, arg)
@@ -154,7 +145,6 @@ function _fmt1(x)
     r isa AbstractString && return String(r)
     join(String.(collect(r)), ", ")
 end
-_date_str(d) = d === missing ? "NA" : Dates.format(d isa Date ? d : SimLev.from_days(Int(d)), "yyyy-mm-dd")
 function _signif_str(x, dg::Int = 3)
     v = Float64(SimLev.RFmt.signif(Float64(x), dg))
     dg <= 7 && return _fmt1(v)
@@ -166,45 +156,13 @@ end
 # Kleine R-Hilfen (base-Semantik)
 # ═════════════════════════════════════════════════════════════════════════════
 
-_fmat(X::NamedMat) = Matrix{Float64}(X.data)
-_fmat(X::AbstractMatrix) = Matrix{Float64}(X)
-_fmat(X::AbstractVector) = reshape(_fvec(X), :, 1)
-_fmat(X::Real) = fill(Float64(X), 1, 1)
-_fmat(X::RFrame) = isempty(X.cols) ? zeros(SimLev.nrow(X), 0) : reduce(hcat, [_fvec(c) for c in X.cols])
-_fvec(x::AbstractVector{Float64}) = Vector{Float64}(x)
-_fvec(x::RVector) = _fvec(x.values)
-_fvec(x::AbstractVector) = Float64[_num1(v) for v in x]
-_fvec(x::AbstractMatrix) = _fvec(vec(x isa NamedMat ? x.data : x))
-_fvec(x::Tuple) = _fvec(collect(x))
-_fvec(x::Real) = [Float64(x)]
-_fvec(::Nothing) = Float64[]
-_fvec(::Missing) = [_NA]
-# seit 1.6.4: wie _fvec/_fmat, aber ohne Kopie, wenn die Eingabe schon ein Vector{Float64} bzw. Matrix{Float64}
-# ist. Nur, wo das Ergebnis sicher nur gelesen wird (nicht verändert, nicht zurückgegeben oder gespeichert) oder ein
-# frisch berechnetes Feld ist, auf das sonst niemand verweist; sonst _fvec/_fmat (Kopie). Gleiche Werte.
-_fvec_r(x::Vector{Float64}) = x
-_fvec_r(x) = _fvec(x)
 _fmat_r(X::Matrix{Float64}) = X
 _fmat_r(X::NamedMat) = X.data isa Matrix{Float64} ? X.data : _fmat(X)
 _fmat_r(X::AbstractVector) = reshape(_fvec_r(X), :, 1)
 _fmat_r(X) = _fmat(X)
-_num1(v::Real) = Float64(v)
-_num1(::Missing) = _NA
-_num1(::Nothing) = _NA
-_num1(v::Date) = Float64(SimLev.to_days(v))
-function _num1(v::AbstractString)
-    x = tryparse(Float64, strip(v))
-    x === nothing ? _NA : x
-end
-_num1(v) = _NA
 
 "`as.numeric(x)` (nicht Zahlen → NA)."
 _num(x) = _fvec(x)
-
-"""Rechnungen von dependence, regimes und vine im Kern (seit 1.7.0; `research_vec` op 58, Arten in
-`core/slk_por_research.h`)."""
-_dep_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(58, Float64[Float64(v) for v in x],
-                                                             Float64[Float64(art); Float64[Float64(v) for v in par]], nout)
 
 "Pseudo-Beobachtungen (Ränge / (n + 1); seit 1.7.0 im Kern, op 58 Art 0)."
 _pobs(x) = (v = _fvec_r(x); _dep_rv(0, v, Float64[], length(v)))
@@ -844,7 +802,6 @@ function _rbind_named(dfs, nms)
     end
     _rbind(dfs; rownames = rn)
 end
-
 
 """
     dependence_analysis(data, assets; conditions = nothing, frequency = "week",

@@ -22,15 +22,17 @@ from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 import numpy as np
 import pandas as pd
 
-from . import _ueb_lib
+from . import _gzu_lib
 from ._r.rlist import RList
-from ._aus_deep_analysis import _da_deflate, _da_series, _message, _sp
-from ._tak_util import _dates
-from ._aus_util import _days, _ext, _is_num_scalar
-from ._por_util import _match_arg
-from ._aus_util import _da_rv
+from ._aus_deep_analysis import _da_deflate, _da_series
+from ._ind_deep_analysis import _message, _sp
+from ._gnu_util import _dates
+from ._ind_util import _is_num_scalar
+from ._gnu_util import _days, _ext
+from ._ipr_pruefen import _match_arg
+from ._kon_util import _da_rv
 from ._ueb_util import _kal_period_last
-from ._ueb_data_prep import _e5_choice  # seit 1.6.4
+from ._ipr_pruefen import _e5_choice  # seit 1.6.4
 from ._ipr_pruefen import chk_int1, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop  # seit 1.6.4
 from ._ipr_pruefen import SL_MAX_N  # seit 1.6.4
 
@@ -95,7 +97,7 @@ def _bench_ok(b) -> bool:
 
 def _main_stream(seed, fn):
     """Hauptstrom (``fn`` für die Meldung eines ungültigen ``seed``)."""
-    from ._abh_lib import main_stream
+    from ._gzu_lib import main_stream
     return main_stream(seed, fn)
 
 
@@ -247,7 +249,7 @@ def sharpe_test(x, y, *, frequency=("week", "day", "month"), method=("hac", "boo
     ppy = chk_num1(ppy, "sharpe_test", "ppy", lo=0, lo_open=True, null_ok=True)
     seed = chk_scalar(seed)
     if seed is not None:
-        _ueb_lib.check_seed(seed, "sharpe_test")
+        _gzu_lib.check_seed(seed, "sharpe_test")
     # seit 1.6.5: studentisierter zirkulärer Block-Bootstrap (Standard), Kern und Prewhitening
     from ._ipr_pruefen import chk_bool1
     studentize = chk_bool1(studentize, "sharpe_test", "studentize")
@@ -445,7 +447,7 @@ def overfit_reality_check(x, *, benchmark=None, B=999, block=None, frequency=("w
     block = chk_num1(block, "overfit_reality_check", "block", lo=1, null_ok=True)
     seed = chk_scalar(seed)
     if seed is not None:
-        _ueb_lib.check_seed(seed, "overfit_reality_check")
+        _gzu_lib.check_seed(seed, "overfit_reality_check")
     rr = _ext("_ueb_overfitting", "_of_returns")(x, frequency, dates)
     Rf = rr["R"]
     if isinstance(Rf, pd.DataFrame):
@@ -605,7 +607,7 @@ def sharpe_min_track_record(x, *, target=0, prob=0.95, frequency=("week", "day",
             ppy = _ppy_default(frequency)
     ppy = float(ppy)
     # seit 1.7.0 im Kern (research_vec op 15): Momente, Mindestlänge 1 + (1 - g3 sr + (g4 - 1)/4 sr^2) (z / (sr - sr0))^2
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     o = research_vec(15, np.asarray(r, dtype=np.float64), [float(target), float(prob), ppy, 1.0], 7)   # Schwelle 1e-10
     if o[0] == 1:
         chk_stop("renditen_entartet", "sharpe_min_track_record")
@@ -624,4 +626,4 @@ quiet_fp(globals(), [
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._gnu_analysis_tests import _NAN  # noqa: E402
 from ._ind_analysis_tests import _num_vec  # noqa: E402
-from ._por_analysis_tests import _oa_rv  # noqa: E402
+from ._ind_analysis_tests import _oa_rv  # noqa: E402

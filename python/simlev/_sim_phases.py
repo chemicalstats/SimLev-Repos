@@ -10,10 +10,11 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._sim_dates import fmt_date, year_of
+from ._sim_dates import year_of
+from ._kon_util import fmt_date
 from ._r.rformat import r_as_character, r_format1, r_round
 from ._r.rnum import r_median, r_sum
-from ._por_util import _match_arg
+from ._ipr_pruefen import _match_arg
 from ._sim_config import _SL_ANTEIL_TOL as _ANTEIL_TOL   # seit 1.7.0: eine Schwelle mit summary(strategy)
 from ._sim_tax_tariff import SimLevTaxTariff, tax_tariff
 from ._sim_config import AssetConfig, _asset_list_fields, _is_wrapper, _strategy_columns, _strategy_wrappers
@@ -23,11 +24,11 @@ from ._ipr_pruefen import (_finite_num, _to_float, chk_bool1, chk_col_nona, chk_
 from ._sim_wrapper import _nav_raw, _wrapper_nav_calc
 from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
 from ._sim_base import (
-    _FEE, _memo_arr, _memo_set, _memo_slice, _Frame, _TariffEnv, _as_date, _cat, _check_taxable_income, _date_or_fail,
-    _fee_spec, _filled_matrix, _is_bool, _is_true, _isna, _message, _num_vec, _r_strptime_ymd, _sched_spec, _sp,
-    _stop, _warn
+    _FEE, _Frame, _TariffEnv, _as_date, _cat, _check_taxable_income, _date_or_fail, _fee_spec, _filled_matrix,
+    _is_true, _message, _num_vec, _r_strptime_ymd, _sched_spec, _sp, _stop, _warn
 )
-from ._r.rformat import _is_num
+from ._kon_sim_base import _memo_arr, _memo_set, _memo_slice, _is_bool, _isna
+from ._gnu_util import _is_num
 from ._ipr_sim_base import _to_frame
 
 
@@ -84,7 +85,7 @@ def _tax_rates(rate, church_tax, guenstigerpruefung, marginal_rate, include_soli
     """
     # seit 1.7.0 im Kern (research_vec op 36); Fall 0 keine Prüfung, 1 ohne Grenzsteuersatz, 2 persönlicher Satz
     # günstiger, 3 Abgeltungsteuer bleibt
-    from ._dsh_signals_core import research_vec as _rvec
+    from ._gnu_signals_core import research_vec as _rvec
     nan = float("nan")
     o = _rvec(36, [], [float(rate), nan if church_tax is None else float(church_tax), 1.0 if bool(guenstigerpruefung) else 0.0,
                        nan if marginal_rate is None else float(marginal_rate), 1.0 if bool(include_soli) else 0.0,

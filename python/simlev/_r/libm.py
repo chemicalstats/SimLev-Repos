@@ -72,7 +72,9 @@ def _is_text(x):
     if isinstance(x, (str, bytes)):
         return True
     if isinstance(x, np.ndarray):
-        return x.dtype.kind in "USO" and any(isinstance(t, (str, bytes)) for t in x.ravel().tolist())
+        if x.dtype.kind in "US":   # Textfeld, auch leer (R: exp(character(0)) ist ein Fehler)
+            return True
+        return x.dtype.kind == "O" and any(isinstance(t, (str, bytes)) for t in x.ravel().tolist())
     if isinstance(x, (list, tuple)):
         return any(isinstance(t, (str, bytes)) for t in x)
     return False
@@ -176,6 +178,7 @@ def exp(x):
 def log(x, base=None):
     if base is None:
         return _nan_warn(_math1(1, _log, x), x)
+    _math_text(base)   # Text als Basis: Fehler wie R
     # R: log(x, base) = R_log(x) / R_log(base) (arithmetic.c logbase)
     if base == 10:
         return log10(x)

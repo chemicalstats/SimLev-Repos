@@ -1,16 +1,18 @@
 """Hüllen der C-Bibliothek slc (SimLev core) für lineare Algebra und Glättung, Teilmodul.
 
-Diese Datei enthält: _arr(), _fmat(), _mat(), _is_mat(), chol(), backsolve(), matmul(), crossprod(), lsfit(),
-  smspline_fit(), smspline_predict().
-Hüllen im Modul simlev._ext: src/_ext_gla.cpp (slc_chol, slc_crossprod, slc_lsfit, slc_matmul, slc_smspline_fit,
-  slc_smspline_predict, slc_trisolve); Rechnung in slc_gla_linalg.cpp, slc_gla_linalg.h, slc_gla_lsq.cpp,
-  slc_gla_spline.cpp (src/core/, Kopien von core/).
+Diese Datei enthält: _arr(), _fmat(), _mat(), _is_mat(), matmul(), lsfit(), smspline_fit(), smspline_predict(),
+  _vec(), bcs_rv(), _err_mm();
+  chol(), backsolve() und crossprod() stehen im Prüfzugang (_pz_gla.py).
+Hüllen im Modul simlev._ext: src/_ext_gla.cpp (slc_lsfit, slc_matmul, slc_smspline_fit, slc_smspline_predict);
+  Rechnung in slc_gla_matmul.cpp, slc_gla_lsq.cpp, slc_gla_spline.cpp, slc_gla_linalg.h (src/core/, Kopien von
+  core/).
 """
 from __future__ import annotations
 
 import numpy as np
 
 from . import _ext
+from ._gnu_signals_core import research_vec as _research_vec
 
 __all__ = ["matmul", "lsfit", "smspline_fit", "smspline_predict"]
 
@@ -127,6 +129,17 @@ def smspline_predict(fit, x):
     return out
 
 
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_lib_linalg import _vec, bcs_rv  # noqa: E402
-from ._por_lib_linalg import _err_mm  # noqa: E402
+def _vec(x):
+    return np.ascontiguousarray(_arr(x).reshape(-1))
+
+
+def bcs_rv(art, x, par=(), nout=None):
+    """Rechnungen von backcast und scenarios und der Bindungshüllen im Kern (seit 1.7.0, ``research_vec`` op 63; Arten
+    in ``core/slk_iba_verteiler.h`` bei ``research_vec``)."""
+    xv = np.asarray(x, dtype=np.float64).ravel()
+    pv = np.concatenate([[float(art)], np.asarray(par, dtype=np.float64).ravel()])
+    return _research_vec(63, xv, pv, xv.size if nout is None else nout)
+
+
+def _err_mm():
+    return ValueError("%m%: nicht passende Argumente")

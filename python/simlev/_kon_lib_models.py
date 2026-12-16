@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import _ext
-from ._kon_lib_linalg import _vec  # gleiche Hilfen (seit 1.6.1 nur dort)
+from ._gla_lib_linalg import _vec  # gleiche Hilfen (seit 1.6.1 nur dort)
 
 __all__ = [
     "backcast_obj", "backcast_fit", "backcast_fitn", "backcast_grid",

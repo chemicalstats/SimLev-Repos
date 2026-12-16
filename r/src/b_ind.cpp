@@ -5,7 +5,7 @@
 // Sicht des Bestands (roll_mean_core, roll_cov_core) auf einen Abschnitt; Ergebnis ist ein R-Vektor
 #define SIMLEV_IND_VIEW(p, n) (sl::NumVec{R_NilValue, const_cast<double*>(p), (R_xlen_t) (n)})
 #define SIMLEV_IND_PTR(r) (REAL(r))
-// slk_por_research.h (eingebunden von slk_ind_core.h) nur fuer roll_mean_core, roll_max_core, roll_cov_core: die
+// slk_gfe_research.h (eingebunden von slk_ind_core.h) nur fuer roll_mean_core, roll_max_core, roll_cov_core: die
 // uebrigen statischen Kerne bleiben hier ungenutzt (ohne Warnung)
 #if defined(__GNUC__)
 #pragma GCC diagnostic push

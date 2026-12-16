@@ -24,7 +24,7 @@ function qp_box_simplex(Q, cvec, lo, hi, w0, L, maxit, tol)
     Qm = _mat(Q)
     nr, n = size(Qm)
     fn = "qp_box_simplex"
-    nr >= n || error(SimLev.chk_msg("m.qp_box_simplex", fn))
+    nr == n || error(SimLev.chk_msg("m.qp_box_simplex", fn))
     c = _need(_fl(cvec), n, fn, "cvec"); lo = _need(_fl(lo), n, fn, "lo"); hi = _need(_fl(hi), n, fn, "hi")
     w0 = _need(_fl(w0), n, fn, "w0")
     out = Vector{Float64}(undef, n)

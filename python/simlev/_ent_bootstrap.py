@@ -1,12 +1,11 @@
 """Bootstrap-Pfade für Indizes, Hebelprodukte und Signale (Gegenstück zu ``r/R/ent_bootstrap.R``).
 
-Diese Datei enthält: _stop(), _sp(), _num_vec(), _num1(), _get(), _r_round0(), _weighted_mean(), _strip1(),
+Diese Datei enthält: _sp(), _num_vec(), _num1(), _r_round0(), _weighted_mean(), _strip1(),
   _is_study(), _keep_count(), _wquantile(), _q_names(), _check_probs().
 """
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
@@ -14,14 +13,10 @@ import pandas as pd
 from ._r import fmt as _fmt
 from ._r.rlist import RList
 from ._ipr_pruefen import chk_scalar, chk_stop
-from ._dsh_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
-from ._r.rformat import _is_num
+from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Hilfsrechnungen im Kern (ops 31–34, 42)
+from ._gnu_util import _is_num
 
-from ._boo_util import _quiet
-
-
-def _stop(text):
-    raise ValueError(str(text))
+from ._gnu_util import _quiet
 
 
 def _sp(fmt, *args) -> str:
@@ -57,22 +52,6 @@ def _num1(v) -> bool:
     """``is.numeric(v) && length(v) == 1L && is.finite(v)``."""
     a = _num_vec(v)
     return a is not None and a.size == 1 and math.isfinite(a[0])
-
-
-def _get(x, name, default=None):
-    """``x$name`` für dict-artige Objekte, Attribut-Objekte und ``None``."""
-    if x is None:
-        return default
-    if isinstance(x, Mapping):
-        v = x.get(name, default)
-        return default if v is None else v
-    try:
-        v = x[name]
-        return default if v is None else v
-    except (KeyError, TypeError, IndexError, AttributeError):
-        pass
-    v = getattr(x, name, default)
-    return default if v is None else v
 
 
 def _r_round0(x: float) -> float:
@@ -173,3 +152,4 @@ quiet_fp(globals(), ["_wquantile"])
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._stu_bootstrap import SimLevBootstrapStudy, _wq_meldung  # noqa: E402
+from ._gnu_bootstrap import _stop  # noqa: E402

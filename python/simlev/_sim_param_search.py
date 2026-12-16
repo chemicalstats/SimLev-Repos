@@ -13,6 +13,10 @@ import pandas as pd
 
 from ._ipr_pruefen import chk_stop  # seit 1.6.4
 
+# Klasse der Parametersuche: _ueb_param_search setzt sie beim Laden (Registrierung an der Engine); vorher gibt es kein
+# Objekt dieser Klasse, isinstance(x, ()) ist dann falsch wie isinstance(x, SimLevParamSearch)
+SimLevParamSearch = ()
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Kleine R-Hilfen
@@ -36,6 +40,3 @@ def summary(object, top=10, **kwargs):  # noqa: A002 - R-Argumentname
         return object.summary(**kwargs)
     chk_stop("e5.methode", "summary")   # seit 1.6.5 wie simlev.summary (bis 1.6.4 TypeError)
 
-
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._ueb_param_search import SimLevParamSearch, _summary_param_search  # noqa: E402

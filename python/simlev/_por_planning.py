@@ -58,9 +58,9 @@ def portfolio_returns(data, candidates, *, frequency=("year", "quarter", "month"
         cand = {"a20": {"aktien": 0.2, "anleihen": 0.8}, "a60": {"aktien": 0.6, "anleihen": 0.4}}
         print(simlev.portfolio_returns(d, cand)[:3])
     """
-    from . import _ent_withdrawal as W_ent, _kon_withdrawal as W_kon
+    from . import _ipr_pruefen as W_ipr, _kon_withdrawal as W_kon
     fn = "portfolio_returns"
-    frequency = W_ent._e3_choice(frequency, ("year", "quarter", "month"), fn, "frequency")
+    frequency = W_ipr._e3_choice(frequency, ("year", "quarter", "month"), fn, "frequency")
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): Tabelle; Kandidaten als benannte Gewichtsvektoren mit endlichen
     # Werten und positiver Summe (einzelne negative Gewichte bleiben erlaubt); Spalten vorhanden und numerisch
     chk_df(data, fn, "data")

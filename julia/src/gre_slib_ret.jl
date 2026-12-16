@@ -30,9 +30,6 @@ function ret_dep(day::Vector{Float64}, unit::Integer, handel, X::Matrix{Float64}
     return rows[1:k], reshape(R[1:k * na], k, na), reshape(Zo[1:k * nz], k, nz), Int(code[]), Int.(gp[1:na])
 end
 
-"Länge eines Felds für den Kern (Zeiger C_NULL: 0)."
-_feldlaenge(p) = p isa Ptr ? Int64(0) : Int64(length(p))
-
 "Abschnittsgrenzen (seit 1.7.0): n Wahrheitswerte -> UInt8-Feld, nothing -> C_NULL."
 function _grenze_ptr(g, n)
     g === nothing && return Ptr{UInt8}(C_NULL)
@@ -181,3 +178,5 @@ function ret_shift(v::Vector{Float64}, type::Integer, o, target::Real, ppy::Real
     _finish(cx, s)
     out, sh[]
 end
+
+_hd_ptr(handel) = handel === nothing ? Ptr{Cint}(C_NULL) : Cint[h ? 1 : 0 for h in handel]

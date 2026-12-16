@@ -18,21 +18,14 @@
 # NamedTuple oder Dict, Voreinstellung `Main`). Alternativ eine Julia-Funktion
 # `RFrame -> Vektor`.
 
-# Hilfsrechnungen im Kern (core/slk_por_research.h, research_vec ops 31–34, 42; seit 1.7.0)
+# Hilfsrechnungen im Kern (core/slk_iba_verteiler.h, research_vec ops 31–34, 42; seit 1.7.0)
 _rv(op, x, par, nout) = SimLev.SignalsCore.research_vec(op, x, Float64.(par), nout)
-
-function _message(msg)
-    println(SimLev.RParallel.r_stderr(), msg)
-    nothing
-end
 
 "`as.character` einer Zahl (15 signifikante Stellen)."
 function _as_char(x)
     r = SimLev.RFmt.as_character(x)
     r isa AbstractString ? String(r) : String(first(r))
 end
-
-_f1(v) = _numvec(v)[1]
 
 _ivec(x) = x === nothing ? Int[] : x isa Real ? [Int(x)] : Int[Int(v) for v in vec(collect(x))]
 
@@ -52,36 +45,6 @@ _rval(v::AbstractVector{<:Integer}) = eltype(v) <: Bool ? v : Float64.(v)
 _rval(v) = v
 
 # ── benannte Vektoren / Listen ────────────────────────────────────────────
-
-"`names(x)` für benannte Vektoren und Listen (oder `nothing`)."
-function _names(x)
-    x === nothing && return nothing
-    x isa RVector && return x.names
-    x isa RList && return keys(x)
-    x isa NamedTuple && return String[string(k) for k in keys(x)]
-    x isa AbstractDict && return String[string(k) for k in keys(x)]
-    x isa Pair && return [string(x.first)]
-    if x isa AbstractVector && !isempty(x) && all(p -> p isa Pair, x)
-        return String[string(p.first) for p in x]
-    end
-    x isa RFrame && return names(x)
-    return nothing
-end
-function _values(x)
-    x === nothing && return Any[]
-    x isa RVector && return Any[v for v in x.values]
-    x isa RList && return values(x)
-    x isa NamedTuple && return Any[v for v in values(x)]
-    x isa AbstractDict && return Any[v for v in values(x)]
-    x isa Pair && return Any[x.second]
-    if x isa AbstractVector && !isempty(x) && all(p -> p isa Pair, x)
-        return Any[p.second for p in x]
-    end
-    x isa AbstractVector && return Any[v for v in x]
-    x isa Tuple && return Any[v for v in x]
-    return Any[x]
-end
-_len(x) = x === nothing ? 0 : x isa AbstractString ? 1 : x isa Union{AbstractArray,Tuple,NamedTuple,AbstractDict} ? length(x) : 1
 
 "Geordnete Liste (RList) aus NamedTuple/Dict/Pairs/RList/nothing."
 function _as_rlist(x)
@@ -449,8 +412,6 @@ function bootstrap_config(indices; letfs = Any[], regime_index = nothing, aux = 
                  class = "bootstrap_config")
 end
 
-_cfg_list(x, k) = (v = _get(x, k); v === nothing ? String[] : v isa AbstractString ? [String(v)] : collect(String, _values(v)))
-
 function _print_config(io::IO, x)
     print(io, "SimLev Bootstrap-Konfiguration\n------------------------------\n")
     inames = _cfg_list(x, "index_names")
@@ -484,16 +445,6 @@ end
 const _BOOT_METHODS = ("raw", "block", "circular", "stationary", "wild", "regime", "evt",
                        "tails", "reset", "garch", "gjr_garch", "ms_garch",
                        "ms_ar_garch_m", "tvtp_ms_garch")
-
-function _as_numeric_col(v)
-    v isa RVector && (v = v.values)
-    T = Base.nonmissingtype(eltype(v))
-    if T <: Real
-        return Float64[x === missing ? NA : Float64(x) for x in v]
-    end
-    return Float64[x === missing || x === nothing ? NA : x isa Real ? Float64(x) :
-                   (x isa AbstractString ? something(tryparse(Float64, strip(x)), NA) : NA) for x in v]
-end
 
 # seit 1.6.5: L und block_length Standard "auto" (bis 1.6.4 fest 20), vol_unit neu
 const _PARAM_DEFAULTS = (

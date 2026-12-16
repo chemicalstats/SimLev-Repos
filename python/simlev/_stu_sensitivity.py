@@ -24,14 +24,14 @@ from ._r.parallel import par_lapply as _par_lapply
 from ._stu_util import _laeufe_ausgeben, _lauf_sammeln
 from ._ueb_param_search import _expand_grid, _py
 from ._sim_param_search import _isna
-from ._por_util import _match_arg
+from ._ipr_pruefen import _match_arg
 from ._pla_param_search import _seq_by
-from ._stu_util import _cond_msg
+from ._sim_util import _cond_msg
 from ._iau_svg import (_res_fig, _res_finish, _res_line, _res_panel, _res_points, _res_range, _res_rect, _res_text,
                   _res_tx, _res_vline)
-from ._aus_util import _ext
+from ._gnu_util import _ext
 from ._ueb_overfitting import _of_rv  # seit 1.7.0 (research_vec op 61)
-from ._ueb_data_prep import _e5_choice  # seit 1.6.4
+from ._ipr_pruefen import _e5_choice  # seit 1.6.4
 from ._ueb_util import _fmt_vec
 from ._r.rlist import _PrintFormat
 from ._ipr_pruefen import chk_bool1, chk_cores, chk_col_nofactor, chk_msg, chk_range_text, chk_scalar, chk_stop
@@ -763,7 +763,7 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
     """
     fn = "sensitivity_leverage"
     # seit 1.7.0 unsortierte Zeilen mit Hinweis sortiert (wie simulation())
-    from ._tak_data_prep import _sl_sort_date
+    from ._gnu_data_prep import _sl_sort_date
     data = _sl_sort_date(data, fn)
     index = _lev_check(fn, data, index, rate, expense, spread)   # seit 1.6.4
     if leverages is not None:
@@ -861,7 +861,7 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
         if b[0] == 0:
             return _NA
         if b[1] == 1:
-            from ._kon_util import _message
+            from ._gnu_util import _message
             _message(chk_msg("b2b.lev_gleichauf", fn, k))
             return _NA
         idx = int(b[0])
@@ -872,7 +872,7 @@ def sensitivity_leverage(data, index, *, leverages=None, rate=0, expense=0, spre
     # Hebel rechnerisch der Regelfall, siehe Hilfe)
     so = float(opt["sharpe"])
     if not math.isnan(so) and len(set(lv.tolist())) > 1 and (so == lv.min() or so == lv.max()):
-        from ._kon_util import _message
+        from ._gnu_util import _message
         _message(chk_msg("k.lev_rand", fn, _fmt.format(so)[0]))
     if not ok.all():
         tab.attrs["failed"] = pd.DataFrame({"leverage": leverages[~ok],
@@ -932,7 +932,7 @@ quiet_fp(globals(), ["sensitivity_grid", "sensitivity_rebalancing", "sensitivity
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._aus_sensitivity import _NA  # noqa: E402
+from ._gnu_sensitivity import _NA  # noqa: E402
 from ._kon_sensitivity import _lev_scalar, _lev_check, _to_date, _lev_handel, _lev_reihe  # noqa: E402
 from ._sim_sensitivity import _simulation  # noqa: E402
 from ._ueb_sensitivity import _sens_best_line  # noqa: E402

@@ -2,7 +2,8 @@
 Herleitungen dort): Fenster der rollierenden Renditen, Linien je Vorzeichen, Endwert fehlend bzw. unendlich, Ausschnitt
 der Zielplanung, Hebeltabellen, Schwelle der Gewichtssumme, Druck von Strategie, Steuerteil, Detailanalyse und Tarif.
 Dazu nur Python: Linien mit Lücken über mehr als 1600 Punkte, fma aus dem Kern (Python vor 3.13), Zahltexte unter
-deutscher Spracheinstellung, Gebührensumme je Thread, Zeilentrenner der Tarifdatei."""
+deutscher Spracheinstellung, Gebührensumme je Thread, Zeilentrenner der Tarifdatei. Python und Julia: Überlauf der
+Achsenteilung (Fehler des Kerns)."""
 import concurrent.futures as cf
 import contextlib
 import io
@@ -247,3 +248,14 @@ def test_gebuehren_je_thread():
     with cf.ThreadPoolExecutor(4) as ex:
         par = list(ex.map(lauf, list(range(8)) * 3))
     assert par == allein * 3
+
+
+def test_achsenteilung_ueberlauf():
+    # Achsenteilung r_pretty (Kern): gültige Teilung unverändert; ist die Spannweite nicht darstellbar, bricht der Kern
+    # mit dem Text m.r_pretty ab (ValueError, derselbe Text wie in Julia)
+    from simlev._ipr_pruefen import chk_msg
+    assert SVG.r_pretty(0.0, 1.0).tolist() == [0.0, 0.2, 0.4, 0.6000000000000001, 0.8, 1.0]
+    for lo, hi in ((-1e308, 1e308), (-1.7976931348623157e308, 1.7976931348623157e308)):
+        with pytest.raises(ValueError) as e:
+            SVG.r_pretty(lo, hi)
+        assert str(e.value) == chk_msg("m.r_pretty", "r_pretty")

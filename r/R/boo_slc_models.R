@@ -4,7 +4,7 @@
 #   .sl_ms_garch_fit(y, K, model, cores = 1)   wie .ms_garch_fit (ganz in C; cores Threads)
 #   .sl_boot_*(..., stream)         wie .boot_* mit Zug aus einem SimLev-Strom
 #
-# Diese Datei enthaelt: .sl_garch_methods, .sl_mmat(), .sl_threads(), .sl_boot_idx_iid(), .sl_boot_idx_block(),
+# Diese Datei enthaelt: .sl_garch_methods, .sl_threads(), .sl_boot_idx_iid(), .sl_boot_idx_block(),
 #   .sl_boot_idx_stationary(), .sl_boot_idx_regime(), .sl_boot_idx_tails(), .sl_boot_wild(), .sl_boot_reset(),
 #   .sl_boot_evt(), .sl_boot_cross(), .sl_boot_garch(), .sl_boot_ms_garch().
 # .Call-Huellen: src/b_boo.cpp (C_sl_boot_evt, C_sl_boot_garch, C_sl_boot_idx_block, C_sl_boot_idx_iid,
@@ -35,8 +35,6 @@
 
 # ── DCC(1,1) ─────────────────────────────────────────────────────────────────
 
-# Matrix (auch data.frame) als double-Matrix
-.sl_mmat <- function(x) { x <- as.matrix(x); storage.mode(x) <- "double"; x }
 
 #' MS-GARCH-Modell wie .ms_garch_fit, ganz in C (Starts, BFGS, Sortierung, Viterbi); BFGS laeuft von
 #' allen Rasterpunkten der beiden Startfamilien (die zwei bisherigen zuerst; sGARCH 12, gjrGARCH

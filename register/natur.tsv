@@ -1,6 +1,6 @@
 art	muster	bereich	grund	datei_muster
 funktion	^(sl_mem_avail|sl_mem_self|par_thread)$	GPA	Planer: Speicherbudget und Thread-Start der Parallelplanung	core/slc_gpa_prep.cpp
-name	^(RExpr\.)?r_strtod$	GRX	Zahlumwandlung nach R-Regeln (Regelinterpreter; Formatierung ruft sie nach innen)	*/r*
+name	^(RExpr\.)?r_strtod$	IRN	Zahlumwandlung nach R-Regeln (Regelinterpreter; Formatierung ruft sie nach innen)	*/r*
 name	^simlev_prepare::dates_flags$	SIM	Tagesflags der Engine-Vorbereitung (beide Überladungen, ruft die SIM-Fassung)	core/slk_sim_prepare.h
 name	^(sl_kal_macro|sl_kal_splice|luecke_|sl_kal_align_col|align_datum_)$	KON	Datenaufbereitung der Reihen (series_align, series_align_macro, series_splice)	core/slc_*kal.cpp
 name	^slc_nrm2$	GLA	Euklidische Norm (Lineare Algebra)	core/slk_gla_norm.h
@@ -31,8 +31,8 @@ datei	core/slc_prn_opt_test.cpp	PRN	Prüffunktionen der Optimierer (Prüfnetz)
 funktion	^(sl_cal_\w+|ppy_\w+|trading_mask\w*)$	GKA	Kalender, Handelstagsmaske, ppy	
 datei	python/simlev/_r/_wctype.py	GFM	Zeichenklassen	
 datei	julia/src/r/_collate.jl	GFM	Textvergleich	
-datei	python/simlev/_r/rexpr.py	GRX	Regelinterpreter	
-datei	julia/src/r/rexpr.jl	GRX	Regelinterpreter	
+datei	python/simlev/_r/rexpr.py	IRN	Regelinterpreter	
+datei	julia/src/r/rexpr.jl	IRN	Regelinterpreter	
 datei	python/simlev/_r/parallel.py	ILS	Laufsteuerung der Hülle	
 datei	julia/src/r/parallel.jl	ILS	Laufsteuerung der Hülle	
 datei	r/R/ipr_pruefen.R	IPR	Eingabeprüfung der Hülle	

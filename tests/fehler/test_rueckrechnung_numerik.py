@@ -12,7 +12,7 @@ import pytest
 
 import simlev as sl
 from simlev import (
-    _abh_lib, _gzu_lib, _pz_boo as LM_boo, _pz_gfe as LM_gfe, _pz_gla as LA_pz_gla, _gla_lib_linalg as LA_gla
+    _gzu_lib, _pz_boo as LM_boo, _pz_gfe as LM_gfe, _pz_gla as LA_pz_gla, _gla_lib_linalg as LA_gla
 )
 
 
@@ -56,7 +56,7 @@ def test_rollierende_volatilitaet():
 
 def test_stichprobe_gewichte():
     w = np.array([1.0, 2.0, 3.0]) / 6
-    st = _abh_lib.main_stream(11, "test")
+    st = _gzu_lib.main_stream(11, "test")
     S = np.array([_gzu_lib.sample(3, 2, prob=w, stream=st) for _ in range(20000)])
     assert (S[:, 0] != S[:, 1]).all()
     p = np.bincount(S.ravel(), minlength=4)[1:] / 20000

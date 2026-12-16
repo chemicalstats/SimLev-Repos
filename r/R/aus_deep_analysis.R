@@ -52,7 +52,7 @@
     d <- d[z$rows]; v <- v[z$rows]; fl <- fl[z$rows]
     # innere Luecken: als aufgefuellt markiert (seit 1.7.0 ueber die Kernstelle der Handelstage: Zeilen mit Wert, ohne
     # aufgefuellte Tage), LOCF
-    fl <- !.Call(C_ind_mask, v, fl, NULL, .IND_MASK[["filled"]], .HANDEL[["wert"]])$mask
+    fl <- !.Call(C_gka_mask, v, fl, NULL, .IND_MASK[["filled"]], .HANDEL[["wert"]])$mask
     if (anyNA(v)) v <- .fill_na(v, "locf")
     bad <- which(!is.finite(v) | v <= 0)
     # seit 1.6.5 "nicht endlich oder <= 0" (bis 1.6.4 "<= 0" auch fuer Inf)

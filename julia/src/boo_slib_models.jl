@@ -4,14 +4,10 @@
 # boot_idx_regime, boot_idx_tails), wilder Bootstrap und Rücksetzen (boot_wild, boot_reset), EVT-, GARCH- und
 # MS-GARCH-Pfade (boot_evt, boot_garch, boot_ms_garch) mit den Hilfen _iv, _fm, _nout und _cross. Die Rechnung steht in
 # deps/core/slc_{boo_boot,gfe_boot,gmo_garch,gfe_msgarch,gmo_msgarch}.cpp; die Kerne ziehen aus einem Stream bzw. dem
-# globalen Zustand (_draw in boo_slib.jl); Ergebnisse als RList wie in R. Gegenstücke: r/R/boo_slc_models.R,
+# globalen Zustand (_draw in gzu_slib.jl); Ergebnisse als RList wie in R. Gegenstücke: r/R/boo_slc_models.R,
 # python/simlev/_boo_lib_models.py.
 
 _iv(x) = Vector{Int32}(vec(collect(x)))
-function _fm(x)
-    m = x isa AbstractMatrix ? Matrix{Float64}(x) : reshape(_fv(x), :, 1)
-    m
-end
 
 # ── Bootstrap-Kerne (Zufall aus stream bzw. dem globalen Zustand) ───────────
 

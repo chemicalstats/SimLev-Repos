@@ -5,7 +5,6 @@ mit dem Zielgewicht, das nach Schlusskurs des Tages bekannt ist):
 
 Diese Datei enthält:
   _mean_int()  ``mean`` eines logischen/ganzzahligen Vektors (long double Summe / n).
-  _setdiff()
   _fmt1()  ``format(x)`` (Skalar oder Vektor; Elemente mit gemeinsamer Breite).
   _datefmt1()  ``format(<Date>)`` eines Tages (float).
   _wmat()  Gewichtsmatrix (float) einer SimLevWeights ohne ``date``.
@@ -23,12 +22,11 @@ import pandas as pd
 from ._r import fmt as _fmt
 from ._r.rnum import r_mean_int, r_rowsums as _rowsums
 from ._iau_svg import _alloc_c, _alloc_ramp, _esc, _jl_str
-from ._tak_util import _dates
-from ._aus_util import _days
+from ._gnu_util import _dates
+from ._gnu_util import _days
 from ._por_util import _kal_hold
 from ._ueb_util import _kal_period_last
-from ._kon_data_prep import _to_date
-from ._tak_util import _unique
+from ._gnu_data_prep import _to_date
 from ._por_util import _colmeans
 from ._ipr_pruefen import chk_stop
 
@@ -42,11 +40,6 @@ def _mean_int(x):
     if a.size == 0:
         return _NAN
     return r_mean_int(a)
-
-
-def _setdiff(a, b):
-    b = set(b)
-    return _unique([x for x in a if x not in b])
 
 
 def _fmt1(x):

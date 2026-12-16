@@ -38,6 +38,9 @@
 // -ffp-contract=off (setup.py) und setzt SIMLEV_FP_CONTRACT_BY_FLAG; Julia ebenso
 // (julia/deps/build.jl, C-ABI-Huelle in libslc).
 
+// Eingebunden von den Bindungen des Bereichs IBA (r/src/b_iba.cpp, python/src/_ext_iba.cpp, core/cabi_iba.cpp);
+// die Rechnungen der Zweige bringt slk_por_research.h mit den Research-Koepfen der Bereiche mit.
+#include "slk_por_research.h"
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"
 #include "slc_gel_rbase.h"
@@ -2159,10 +2162,11 @@ static inline bool rv_op_65(int64_t nx, const double* x, int64_t np, const doubl
 //         mit has_vp 0/1), out 1 + 4 n: Zahl k der Lots mit remaining > 0 (NaN zaehlt nicht), dann date, units,
 //         price, vp je k Werte (vp 0 bei has_vp = 0), Rest 0.
 //   op 65 svg, indicators, regime_hmm, dashboard (rv_svix), par[0] = Art: 0 Achsenteilung r_pretty: x leer, par =
-//         (0, lo, hi, n, min_n), out 3 + Platz: Status (0 gut, 1 Teilung 0, 2 Teilung unendlich, 3 Einheit 0; bei 1
-//         und 3 keine Marken), floor(0.5 + nu - ns), Zahl m der Marken, die ersten Marken (ns + i) * unit (lo oder hi
-//         nicht endlich: eine Marke 0); 1 Wochenendtage: x = Tage, par = (1), out wie x: 1 = Samstag oder Sonntag
-//         ((floor(Tag) + 4) %% 7 in 6, 0), wenn ein Sonntag vorkommt, sonst 0 (NA/NaN 0); 2 cov2cor: x = V (p x p),
+//         (0, lo, hi, n, min_n), out 3 + Platz: Status (0 gut, 1 Teilung 0, 3 Einheit 0; bei 1 und 3 keine Marken;
+//         Teilung unendlich: Fehler m.r_pretty), floor(0.5 + nu - ns), Zahl m der Marken, die ersten Marken
+//         (ns + i) * unit (lo oder hi nicht endlich: eine Marke 0); 1 Wochenendtage: x = Tage, par = (1), out wie x:
+//         1 = Samstag oder Sonntag ((floor(Tag) + 4) %% 7 in 6, 0), wenn ein Sonntag vorkommt, sonst 0 (NA/NaN 0);
+//         2 cov2cor: x = V (p x p),
 //         par = (2, p), out p * p + 1: cov2cor(V) wie stats (sl_r_cov2cor), 1 = Warnung von cov2cor; 3 Zahlungsreihen
 //         des Dashboards: x leer, par = (3, Laengen je Anlage), out 1: 1 = zusammenfassbar (der Reihe nach gleich lang
 //         oder Laenge 1, wie Broadcasting), 0 = Meldung c.dash_flows.

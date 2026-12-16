@@ -30,9 +30,6 @@ isna_strict(x::Real) = false
 isna_strict(x::AbstractArray{<:Real}) = Bool[isna_strict(Float64(v)) for v in x]
 isna_strict(x) = chk_stop("zahlen", "isna_strict", "x")
 
-"R's `is.na()` für einen Eintrag (`missing`, `nothing`, NA und NaN); seit 1.6.3 eine Fassung für die damaligen Dateien data, data_prep,
-dependence, optimize, overfitting, tactical, RFmt und RStats (bis 1.6.2 acht gleiche Kopien; RExpr bleibt eigen)."
-_isna(v) = v === missing || v === nothing || (v isa AbstractFloat && isnan(v))
 "Eintrag als Float64 (`missing`/`nothing` → NA); seit 1.6.4 eine Fassung für trigger, Overfitting und RLinalg."
 _f64(v) = v === missing || v === nothing ? NA : Float64(v)
 
@@ -128,7 +125,6 @@ const _LIBM = Sys.islinux() ? "libm.so.6" :
 
 "Skalares `x ^ y` wie in R (`x^2` als `x*x`, sonst `pow()` der C-Bibliothek; C-Kern `sl_r_pow1_libm`)."
 r_pow(x::Real, y::Real) = _rb_pow1(Float64(x), Float64(y))
-
 
 @inline function _r_nan2(a::Float64, b::Float64)
     isnan(a) && return a                        # fehlend bleibt fehlend

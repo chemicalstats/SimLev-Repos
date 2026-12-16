@@ -2,11 +2,8 @@
 #  tak_data_prep.R  —  Daten- und Portfolio-Aufbereitung
 # -----------------------------------------------------------------------------
 # Diese Datei enthaelt:
-#   .sl_sort_date()
 #   .e5_weights()
 # =============================================================================
-
-.sl_sort_date <- function(data, fn) .sl_sort_rows(data, fn)$data
 
 # Gewichte: benannter numerischer Vektor (Namen nicht leer, nicht doppelt), Werte endlich >= 0
 .e5_weights <- function(w, fn, arg) {

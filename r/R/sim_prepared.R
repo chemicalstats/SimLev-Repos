@@ -137,7 +137,7 @@
     day <- as.numeric(data$date)
     handel <- rep(FALSE, nrow(data))
     for (a in P$price)
-      handel <- handel | .Call(C_ind_mask, as.numeric(data[[a]]), NULL, day, .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
+      handel <- handel | .Call(C_gka_mask, as.numeric(data[[a]]), NULL, day, .IND_MASK[["auto"]], .HANDEL[["wert"]])$mask
     if (!all(handel)) return(NULL)
   }
   sw <- lapply(P$swap, function(cc) if (cc %in% P$sig && is.numeric(data[[cc]])) as.logical(data[[cc]]) else data[[cc]])

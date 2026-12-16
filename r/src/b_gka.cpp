@@ -2,16 +2,13 @@
 
 #include "simlev_capi.h"
 
-// Sicht des Bestands (roll_mean_core, roll_cov_core) auf einen Abschnitt; Ergebnis ist ein R-Vektor
-#define SIMLEV_IND_VIEW(p, n) (sl::NumVec{R_NilValue, const_cast<double*>(p), (R_xlen_t) (n)})
-#define SIMLEV_IND_PTR(r) (REAL(r))
-// slk_por_research.h (eingebunden von slk_ind_core.h) nur fuer roll_mean_core, roll_max_core, roll_cov_core: die
-// uebrigen statischen Kerne bleiben hier ungenutzt (ohne Warnung)
+// Handelstage (trading_mask, trading_mask_gemeinsam) aus slk_gka_handel.h; dessen uebrige statische Kerne bleiben hier
+// ungenutzt (ohne Warnung)
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #endif
-#include "slk_ind_core.h"
+#include "slk_gka_handel.h"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -30,7 +27,7 @@ static std::vector<int32_t> maske(SEXP s, R_xlen_t want, const char* what) {
 }
 
 // seit 1.7.0 mit s_regel (0 oder Bits HANDEL_WERT, HANDEL_POSITIV der Zusatzregel)
-extern "C" SEXP C_ind_mask(SEXP s_x, SEXP s_filled, SEXP s_day, SEXP s_mode, SEXP s_regel) {
+extern "C" SEXP C_gka_mask(SEXP s_x, SEXP s_filled, SEXP s_day, SEXP s_mode, SEXP s_regel) {
   return sl::call([&]() -> SEXP {
     sl::NumVec x = sl::num_vec(s_x);
     const R_xlen_t m = x.size();
@@ -67,7 +64,7 @@ extern "C" SEXP C_ind_mask(SEXP s_x, SEXP s_filled, SEXP s_day, SEXP s_mode, SEX
 // Gemeinsame Handelstage von k Spalten (seit 1.7.0; trading_mask_gemeinsam): s_n Zeilen; s_X Liste von k Zahlenvektoren
 // oder NULL (nur Modus "filled"/"all" ohne Regel); s_filled Liste von k Eintraegen (NULL = Spalte ohne filled, sonst
 // logisch/ganzzahlig/Zahl; NA zaehlt als aufgefuellt); s_day Tagesnummern oder NULL -> logischer Vektor
-extern "C" SEXP C_ind_mask_gemeinsam(SEXP s_n, SEXP s_X, SEXP s_filled, SEXP s_day, SEXP s_mode, SEXP s_regel) {
+extern "C" SEXP C_gka_mask_gemeinsam(SEXP s_n, SEXP s_X, SEXP s_filled, SEXP s_day, SEXP s_mode, SEXP s_regel) {
   return sl::call([&]() -> SEXP {
     const R_xlen_t m = (R_xlen_t) sl::as_int(s_n);
     if (m < 0 || TYPEOF(s_filled) != VECSXP || (s_X != R_NilValue && TYPEOF(s_X) != VECSXP))
@@ -115,9 +112,6 @@ extern "C" SEXP C_ind_mask_gemeinsam(SEXP s_n, SEXP s_X, SEXP s_filled, SEXP s_d
     return mask;
   });
 }
-
-#undef SIMLEV_IND_VIEW
-#undef SIMLEV_IND_PTR
 
 #include <R.h>
 #include <Rinternals.h>

@@ -1,4 +1,4 @@
-"""Prüfzugang PRN: Funktionen, die nur die Tests rufen (aus _prn_lib_opt)."""
+"""Prüfzugang PRN: Funktionen, die nur die Tests rufen."""
 
 import math
 import numpy as np
@@ -6,7 +6,7 @@ import numpy as np
 from . import _ext
 from ._gop_lib_opt import _control
 from ._gop_lib_opt import _method
-from ._prn_lib_opt import _bounds
+from ._gop_lib_opt import _bounds
 
 __all__ = ["opt_testfn", "minimize_test", "numgrad_test"]
 

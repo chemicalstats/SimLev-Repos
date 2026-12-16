@@ -26,6 +26,7 @@ from ._sim_blocks import (
 from ._pla_sim_blocks import dca_plan, SimLevDcaPlan
 from ._wra_wrapper import wrapper_config, wrapper_nav, SimLevWrapperConfig, SimLevWrapperNav
 from ._sim_result import SimLevResult, SimLevSummary
+from . import _dsh_dashboard  # noqa: F401 (registriert SimLevResult.plot)
 from ._iau_svg import SimLevPlot
 from ._sim_tax_tariff import SimLevTaxTariff, SimLevTaxTariffCompare, tax_tariff, tax_tariff_compare
 from ._sim_trigger import rebalance_trigger
@@ -194,7 +195,7 @@ _LAZY_HIDDEN = frozenset({"_importlib", "_LAZY", "_LAZY_NAMES", "_LAZY_SUBMODULE
 def __dir__():
     return sorted((set(globals()) - _LAZY_HIDDEN) | set(_LAZY_NAMES) | set(_LAZY_SUBMODULES))
 
-__version__ = "1.8.3"
+__version__ = "1.8.5"
 
 __all__ = [
     "AssetConfig",

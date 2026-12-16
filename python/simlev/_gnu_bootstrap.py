@@ -1,13 +1,14 @@
 """Bootstrap-Pfade für Indizes, Hebelprodukte und Signale (Gegenstück zu ``r/R/gnu_bootstrap.R``).
 
 Diese Datei enthält: _NAN, _warn(), _seq_dates(), _data_cols(), _complete_rows(), _boot_data_check(), _ret_paar(),
-  _extract_returns(), _R_NA_BED, _boot_numcols(), _colnames().
+  _extract_returns(), _R_NA_BED, _boot_numcols(), _colnames(), _names(), _values(), _as_numeric_col(), _stop(), _get().
 Hüllen im Modul simlev._ext: src/_ext_gre.cpp (slc_ret_paar); Rechnung in slc_gre_ret.cpp, slc_gre_ret.h
   (src/core/, Kopien von core/).
 """
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import numpy as np
@@ -17,12 +18,12 @@ from ._r import fmt as _fmt
 from . import _ext
 from ._r.rnum import r_median
 from ._gnu_util import _kal_pfadtage
-from ._kon_data_prep import _is_numeric_col as _dp_is_numeric_col
+from ._gnu_data_prep import _is_numeric_col as _dp_is_numeric_col
 from ._ipr_pruefen import chk_msg, chk_stop
-from ._ent_util import _fmt1
-from ._kon_util import _message
+from ._gnu_util import _fmt1
+from ._gnu_util import _message
 
-from ._boo_util import _quiet
+from ._gnu_util import _quiet
 
 
 _NAN = _fmt.NA_REAL      # R's NA_real_ (alle Verwendungen hier sind NA; NaN: math.nan)
@@ -199,6 +200,55 @@ from ._ipr_pruefen import quiet_fp  # noqa: E402
 quiet_fp(globals(), ["_extract_returns"])
 
 
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._boo_bootstrap import _names, _values, _as_numeric_col  # noqa: E402
-from ._ent_bootstrap import _stop, _get  # noqa: E402
+def _names(x):
+    """``names(x)`` für benannte Vektoren (dict, Series) oder ``None``."""
+    if isinstance(x, pd.Series):
+        if isinstance(x.index, pd.RangeIndex):
+            return None
+        return [str(k) for k in x.index]
+    if isinstance(x, Mapping):
+        return [str(k) for k in x.keys()]
+    return None
+
+
+def _values(x):
+    if isinstance(x, pd.Series):
+        return list(x.to_numpy())
+    if isinstance(x, Mapping):
+        return list(x.values())
+    if isinstance(x, (list, tuple, np.ndarray)):
+        return list(np.asarray(x, dtype=object).ravel())
+    return [x]
+
+
+def _as_numeric_col(v) -> np.ndarray:
+    a = np.asarray(v)
+    if a.dtype.kind in "biuf":
+        return a.astype(np.float64).ravel()
+    out = []
+    for z in a.ravel():
+        try:
+            out.append(_NAN if z is None else float(z))
+        except (TypeError, ValueError):
+            out.append(_NAN)
+    return np.array(out, dtype=np.float64)
+
+
+def _stop(text):
+    raise ValueError(str(text))
+
+
+def _get(x, name, default=None):
+    """``x$name`` für dict-artige Objekte, Attribut-Objekte und ``None``."""
+    if x is None:
+        return default
+    if isinstance(x, Mapping):
+        v = x.get(name, default)
+        return default if v is None else v
+    try:
+        v = x[name]
+        return default if v is None else v
+    except (KeyError, TypeError, IndexError, AttributeError):
+        pass
+    v = getattr(x, name, default)
+    return default if v is None else v

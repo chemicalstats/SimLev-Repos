@@ -8,6 +8,11 @@
 #   .sl_zeilen()
 #   .sl_zurueck()
 #   .ROLLEN  Rollen einer Spalte (seit 1.7.0): Codes wie SL_ROLLE_* in core/slc_gka_kal.h
+#   .sl_rolle()  Rolle einer Spalte: "kurs", "stufe", "ereignis" oder NA (keine Angabe)
+#   .DATE_RX
+#   .to_date()
+#   .sl_rollen()
+#   .sl_sort_date()
 # =============================================================================
 
 # Auswahl wie match.arg mit Paketmeldung (seit 1.7.0): gueltige Werte genau wie match.arg, jede Ablehnung mit der
@@ -86,3 +91,60 @@
 
 # Rollen einer Spalte (seit 1.7.0): Codes wie SL_ROLLE_* in core/slc_gka_kal.h
 .ROLLEN <- c(kurs = 0L, stufe = 1L, ereignis = 2L)
+
+# Rolle einer Spalte: "kurs", "stufe", "ereignis" oder NA (keine Angabe)
+.sl_rolle <- function(data, col) {
+  r <- .sl_rollen(data)
+  if (col %in% names(r)) r[[col]] else NA_character_
+}
+
+#' Datumsangaben in Date umwandeln
+#'
+#' POSIXct/POSIXlt ergeben den Kalendertag in ihrer eigenen Zeitzone (nicht
+#' UTC wie [as.Date()]), Text nur die Formate "JJJJ-MM-TT" und
+#' "JJJJ/MM/TT" mit vierstelliger Jahreszahl am Anfang (jedes Jahr ab 0001;
+#' so wird z. B. "31-12-2024" nicht als Jahr 31 gelesen), danach seit 1.6.5 nur
+#' das Ende oder eine Uhrzeit ("2024-01-05 10:30", "2024-01-05T10:30:00Z");
+#' numerische Werte (ausser nur NA, seit 1.6.5 NA)
+#' und (seit 1.6.4) Faktoren werden abgelehnt. Mit \code{strict = TRUE} Fehler fuer nicht lesbare Werte,
+#' sonst NA. Leere Eintraege ergeben NA. Seit 1.7.0 Fehler fuer Tage vor dem
+#' 01.01.0001 (auch mit \code{strict = FALSE}; Meldung wie bei Einzeldaten).
+#' @keywords internal
+#' @noRd
+.DATE_RX <- "^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([ T][0-9]{1,2}:[0-9]{2}.*)?$"
+.to_date <- function(x, what = "date", strict = TRUE) {
+  # seit 1.7.0 ohne Tage vor dem 01.01.0001 (chk_tage_ab1; bis 1.6.6 angenommen)
+  if (inherits(x, "Date")) return(chk_tage_ab1(x, what))
+  if (inherits(x, "POSIXt")) return(chk_tage_ab1(as.Date(format(x, "%Y-%m-%d")), what))
+  if (is.factor(x)) chk_stop("e5.datum_faktor", what)   # seit 1.6.4 (bis 1.6.3 still als Text)
+  # seit 1.6.4 ohne Eingabewert in der Meldung (bis 1.6.3 "z. B. <Wert>")
+  # seit 1.6.5: ein Zahlenvektor nur aus NA ergibt NA wie in Python und Julia (bis 1.6.4 Fehler)
+  if (is.numeric(x) && !(length(x) && all(is.na(x))))
+    stop(chk_msg("a.m_to_date", what))
+  s <- trimws(as.character(x)); s[!is.na(s) & s == ""] <- NA
+  d <- as.Date(s, format = "%Y-%m-%d"); i <- is.na(d) & !is.na(s)
+  if (any(i)) d[i] <- as.Date(s[i], format = "%Y/%m/%d")
+  # vierstellige Jahreszahl vorn (kein "TT-MM-JJJJ"); seit 1.6.5 nach dem Tag nur
+  # das Ende oder eine Uhrzeit (Leerzeichen oder "T", dann Stunde:Minute ...; bis 1.6.4 wurde "2024-01-011" still als
+  # 01.01.2024 gelesen)
+  bad <- which((is.na(d) | !grepl(.DATE_RX, s)) & !is.na(s))
+  if (length(bad) && strict)
+    stop(chk_msg("e.datum_format", what, length(bad), bad[1]))   # seit 1.6.5 sprachneutral
+  d[bad] <- NA
+  chk_tage_ab1(d, what)
+}
+
+# Rollen der Tabelle (Attribut roles; seit 1.7.0): benannter Zeichenvektor der Spalten von data (ohne date) mit Rolle,
+# in der Reihenfolge der Spalten; Eintraege fuer fehlende Spalten oder mit unbekannter Rolle zaehlen nicht
+.sl_rollen <- function(data) {
+  r <- attr(data, "roles")
+  leer <- stats::setNames(character(0), character(0))
+  if (!is.character(r) || !is.null(dim(r)) || is.null(names(r))) return(leer)
+  sp <- setdiff(names(data), "date")
+  ok <- names(r) %in% sp & !is.na(r) & r %in% names(.ROLLEN) & !duplicated(names(r))
+  r <- r[ok]
+  if (!length(r)) return(leer)
+  r[order(match(names(r), sp))]
+}
+
+.sl_sort_date <- function(data, fn) .sl_sort_rows(data, fn)$data

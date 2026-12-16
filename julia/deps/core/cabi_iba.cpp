@@ -1,8 +1,8 @@
 /* core/cabi_iba.cpp – exportierte Funktionen simlev_c_* der Julia-Bindung, Bereich IBA (Rahmen core/cabi_iho.h) */
 #include "cabi_iho.h"
-#include "slk_por_research.h"
+#include "slk_iba_verteiler.h"
 
-/* Hilfskerne seit 1.6.5 (slk_por_research.h, research_vec): op, x (nx), par (np) -> out (nout, gehoert dem
+/* Hilfskerne seit 1.6.5 (slk_iba_verteiler.h, research_vec): op, x (nx), par (np) -> out (nout, gehoert dem
  * Aufrufer). Negative Laenge oder NULL bei Laenge > 0: Code 5 (BADCALL); Abmessungen und par[] prueft der Verteiler
  * (interner Fehler, Code 1). Seit 1.7.0 cx (sl_ctx, darf NULL sein): Warnungen der
  * Verteilungsbausteine, die Julia danach wie bei den slc-Kernen ausgibt (SLib._finish). */

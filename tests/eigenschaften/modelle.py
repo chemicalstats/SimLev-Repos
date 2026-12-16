@@ -591,7 +591,7 @@ def _(k):
     "G-14", gesetz="Rollierende Volatilität: ein NaN im Fenster bleibt NaN und wird nicht Volatilität 0.",
     quelle="Bündelplan B7, Abnahme (E-NUM)",
     felder={"vol": gleich(), "regime": gleich()},
-    bausteine=["bootstrap", "slc_gfe_boot.cpp:sl_rolling_vol", "slc_boo_boot.cpp:sl_assign_regimes"])
+    bausteine=["bootstrap", "slc_gfe_boot.cpp:sl_rolling_vol", "slc_gmo_msgarch.cpp:sl_assign_regimes"])
 def _(k):
     # bootstrap() entfernt unvollständige Zeilen vor dem Fenster; NaN erreicht die rollierende Volatilität nur über
     # die Kernbausteine (Hilfe _pz_gfe.rolling_vol, Fenster in Zeilen bzw. Kalendertagen). Die Regimeeinteilung

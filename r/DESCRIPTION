@@ -1,7 +1,7 @@
 Package: SimLev
 Type: Package
 Title: Simulation and Backtesting with German Investment Taxation
-Version: 1.8.3
+Version: 1.8.5
 Authors@R: person("ChemicalStats", "von der Mauerstrasse",
                   role = c("aut", "cre", "cph"),
                   email = "chemicalstatsy@protonmail.com")
@@ -48,7 +48,6 @@ Author: ChemicalStats von der Mauerstrasse [aut, cre, cph]
 Maintainer: ChemicalStats von der Mauerstrasse <chemicalstatsy@protonmail.com>
 Collate:
     'ueb_analysis_tests.R'
-    'por_analysis_tests.R'
     'ind_analysis_tests.R'
     'aus_analysis_tests.R'
     'sim_asset_config.R'
@@ -69,7 +68,6 @@ Collate:
     'sim_cores.R'
     'ent_cores.R'
     'kon_data_prep.R'
-    'ueb_data_prep.R'
     'gnu_data_prep.R'
     'ind_data_prep.R'
     'tak_data_prep.R'
@@ -84,7 +82,7 @@ Collate:
     'por_dependence.R'
     'reg_dependence.R'
     'gnu_indicators.R'
-    'reg_indicators.R'
+    'gnu_signals.R'
     'ind_indicators.R'
     'kon_indicators.R'
     'por_indicators.R'
@@ -128,19 +126,14 @@ Collate:
     'gnu_slc.R'
     'boo_slc.R'
     'gzu_slc.R'
-    'ueb_slc.R'
-    'ent_slc.R'
     'stu_slc.R'
     'abh_slc.R'
-    'por_slc_linalg.R'
     'kon_slc_linalg.R'
-    'abh_slc_linalg.R'
     'stu_slc_linalg.R'
     'ind_slc_linalg.R'
     'boo_slc_models.R'
     'kon_slc_models.R'
     'por_slc_stats.R'
-    'abh_slc_stats.R'
     'gnu_slc_stats.R'
     'kon_slc_stats.R'
     'sim_strategy.R'
@@ -150,7 +143,6 @@ Collate:
     'gnu_tactical.R'
     'sim_tax_tariff.R'
     'sim_utils.R'
-    'ent_utils.R'
     'aus_utils.R'
     'abh_vine.R'
     'ent_withdrawal.R'
@@ -171,3 +163,4 @@ Collate:
     'pz_sim.R'
     'pz_ueb.R'
     'pz_reg.R'
+    'pz_prn.R'

@@ -1,5 +1,5 @@
 """Umgebungsschalter ``SIMLEV_*`` – die Stelle, an der Python sie liest oder setzt (Ausnahme: ``SIMLEV_THREADS``
-liest ``simlev._abh_lib.nthreads`` direkt, Threads der elementweisen Kerne seit 1.6.0).
+liest ``simlev._gpa_lib.nthreads`` direkt, Threads der elementweisen Kerne seit 1.6.0).
 
 Alle übrigen Stellen (Paket, Tests, Werkzeuge) holen die Werte über diese Funktionen. Jede
 Funktion liest die Umgebung bei jedem Aufruf neu; wann gelesen wird, bestimmt der Aufrufer

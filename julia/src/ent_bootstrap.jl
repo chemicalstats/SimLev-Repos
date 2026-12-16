@@ -18,89 +18,14 @@
 # NamedTuple oder Dict, Voreinstellung `Main`). Alternativ eine Julia-Funktion
 # `RFrame -> Vektor`.
 
-_stop(msg) = error(msg)
-
-_sp(fmt::AbstractString, args...) = SimLev.RFmt.sprintf(fmt, args...)
-function _fmtstrs(x; kw...)
-    r = SimLev.RFmt.format(x; kw...)
-    r isa AbstractString && return [String(r)]
-    return String[string(s) for s in r]
-end
-"R-`format(x)` als ein Text (bei Vektoren `paste(format(x), collapse = \", \")`)."
-_fmt1(x; kw...) = join(_fmtstrs(x; kw...), ", ")
-
-function _numvec(x)
-    x === nothing && return nothing
-    x isa Bool && return nothing
-    x isa Real && return [Float64(x)]
-    x isa RVector && return _numvec(x.values)
-    x isa NamedMat && return _numvec(vec(x.data))
-    if x isa AbstractArray
-        T = Base.nonmissingtype(eltype(x))
-        if T <: Real && !(T <: Bool)
-            return Float64[v === missing ? NA : Float64(v) for v in vec(x)]
-        end
-        isempty(x) && return (eltype(x) <: Union{Real,Missing} && !(Base.nonmissingtype(eltype(x)) <: Bool)) ? Float64[] : nothing
-        all(v -> (v isa Real && !(v isa Bool)) || v === missing, x) || return nothing
-        return Float64[v === missing ? NA : Float64(v) for v in vec(x)]
-    end
-    return nothing
-end
-"`is.numeric(v) && length(v) == 1L && is.finite(v)`."
-function _num1(v)
-    a = _numvec(v)
-    a !== nothing && length(a) == 1 && isfinite(a[1])
-end
-
-"Gleitkommavektor aus beliebigen numerischen Eingaben (immer eine neue Kopie)."
-_dvec(x::Vector{Float64}) = copy(x)   # seit 1.6.3 eine Kopie (bis 1.6.2 collect und Umwandlung je Wert, gleiche Bits)
-_dvec(x) = x === nothing ? Float64[] : x isa Real ? [Float64(x)] : x isa RVector ? Float64.(x.values) :
-           x isa NamedMat ? Float64.(vec(x.data)) : Float64[v === missing ? NA : Float64(v) for v in vec(collect(x))]
-
 "Wie `_mat`, aber ohne Kopie bei `Matrix{Float64}` (nur lesende Aufrufer; seit 1.6.5)."
 _matro(x::Matrix{Float64}) = x
 _matro(x::NamedMat) = x.data isa Matrix{Float64} ? x.data : _mat(x)
 _matro(x) = _mat(x)
 
-"`x\$name` für Listen, NamedTuple, Dict, Strukturen (fehlend/NULL → default)."
-function _get(x, name::AbstractString, default = nothing)
-    x === nothing && return default
-    v = if x isa RList || x isa AbstractDict
-        haskey(x, name) ? x[name] : (x isa AbstractDict && haskey(x, Symbol(name)) ? x[Symbol(name)] : nothing)
-    elseif x isa NamedTuple
-        haskey(x, Symbol(name)) ? getfield(x, Symbol(name)) : nothing
-    elseif x isa RFrame
-        haskey(x, name) ? x[name] : nothing
-    elseif x isa AbstractVector && !isempty(x) && all(p -> p isa Pair, x)
-        i = findfirst(p -> string(p.first) == name, x)
-        i === nothing ? nothing : x[i].second
-    elseif x isa Union{AbstractArray,Number,AbstractString,Function}
-        nothing
-    else
-        s = Symbol(name)
-        try
-            hasproperty(x, s) ? getproperty(x, s) : nothing
-        catch
-            nothing
-        end
-    end
-    return v === nothing ? default : v
-end
-
-function _todate(x, what)
-    d = SimLev.DataPrep._to_date(x, what)
-    d isa Date && return [d]
-    return d isa AbstractVector ? collect(d) : [d]
-end
-
-_days(d::Date) = Dates.value(d - Date(1970, 1, 1))
-
 # ── numerische R-Bausteine ────────────────────────────────────────────────
 
 _rsum(x) = SimLev.r_sum(x)
-
-"`stats::median(x)` (Doubles, NA → NA; R's Teilsortierung über `RStats.median`)."
-_median(x) = Float64(SimLev.RStats.median(_dvec(x)))
 
 "`stats::weighted.mean(x, w, na.rm)` (Standardmethode)."
 function _weighted_mean(x, w; na_rm = false)
@@ -115,8 +40,6 @@ _quiet(f) = Base.CoreLogging.with_logger(f, Base.CoreLogging.NullLogger())
 _no_messages(f) = SimLev.RParallel.suppress_messages(f)
 
 _istrue(x) = x === true || (x isa AbstractVector && length(x) == 1 && x[1] === true)
-
-_is_result(x) = x isa SimLev.SimLevResult || (x isa RList && SimLev.inherits(x, "SimLevResult"))
 
 # ═══════════════════════════════════════════════════════════════════════════
 # bootstrap_study()
@@ -136,22 +59,6 @@ function _deparse(v)
         return "c(" * join([_deparse(x) for x in v], ", ") * ")"
     end
     return string(v)
-end
-
-"""
-    _keep_count(x, n, who)
-
-Anzahl behaltener Pfade aus `keep_paths` (R: `.keep_count`): `true` = alle Pfade, `false` oder 0 =
-keine, ganze Zahl k ≥ 1 = die ersten k Pfade (k > n: still alle). Logisch wird vor der Ganzzahl geprüft (`Bool` ist
-in Julia eine Ganzzahl). Fehler bei NA, Text, Vektor, negativen oder nicht ganzen Zahlen. Ergebnis: Anzahl in `0..n`
-(Float64; `n` darf `Inf` sein).
-"""
-function _keep_count(x, n, who)
-    x = chk_scalar(x)   # Länge 1 wie Einzelwert
-    x isa Bool && return x ? Float64(n) : 0.0
-    ok = x isa Real && !(x isa Bool) && isfinite(Float64(x)) && Float64(x) >= 0 && Float64(x) == _round0(Float64(x))
-    ok || chk_stop("ut2.keep_paths", who)   # seit 1.6.4 aus der Tabelle
-    return min(Float64(x), Float64(n))
 end
 
 "Gewichtete Quantile (gewichteter Typ 7, Akinshin 2023), R: `.wquantile`; seit 1.7.0 im Kern (research_vec op 32, mit

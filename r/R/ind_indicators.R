@@ -6,32 +6,13 @@
 #  Seit 1.6.6: Momentum, Volatilitaet, Baender, Stopps (indicator_distance ... indicator_stop, Kerne
 #  core/slk_ind_mom.h und core/slk_ind_vol.h), Regeln zwischen Argumenten und Kurse > 0 mit Meldungen i2.*.
 #  Familie indicator_*: Indikatoren auf Schlusskursen nach dem Erfinder, gerechnet auf
-#  Handelstagen im gemeinsamen Kern core/slk_ind_core.h (.Call C_ind_mask, C_ind_run). Diese
+#  Handelstagen im gemeinsamen Kern core/slk_ind_core.h (.Call C_gka_mask, C_ind_run). Diese
 #  Datei rechnet nichts: .ind_call prueft die Argumente gegen die Spezifikation .IND_SPEC (R/indicators_spec.R,
 #  erzeugt aus core/indikatoren.tsv) in fester Reihenfolge (gleiche erste Meldung in R, Python und Julia), setzt
 #  NULL als NaN-Platz, erkennt die Eingabeform (Vektor bzw. data + columns), gibt die Hinweise zu Handelstagen und
 #  zu Ergebnissen nur aus NA aus und baut die Ausgabe (Vektor bzw. Tabelle mit Spalten <spalte> oder
 #  <spalte>.<ausgabe> und Attribut filled). Gegenstuecke: python/simlev/_ind_indicators.py, julia/src/ind_indicators.jl.
 # =============================================================================
-
-
-# Attribut filled der Tabelle fuer eine Spalte (logisch, eine Zeile je Zeile von data) oder NULL. Mit day (Tagesnummern
-# der Zeilen; nur fuer den Modus "auto") seit 1.6.6 auch fuer eine Spalte ohne Eintrag in einem vorhandenen filled (z. B.
-# eine Spalte aus series_align_macro()): alle Werktage zaehlen, Samstage und Sonntage nicht (nur bei Kalendertagsdaten
-# mit Sonntagszeilen, sonst alle Zeilen); das Ergebnis traegt dann das Attribut "ergaenzt"
-.ind_filled <- function(data, col, day = NULL) {
-  f <- attr(data, "filled")
-  if (is.null(f) || !is.matrix(f) || !is.logical(f) || nrow(f) != nrow(data)) return(NULL)
-  if (!(col %in% colnames(f))) {
-    if (is.null(day) || length(day) != nrow(data) || !nrow(data)) return(NULL)
-    # Wochentag (floor(day) + 4) %% 7 (0 Sonntag ... 6 Samstag) seit 1.7.0 im Kern (research_vec op 65 Art 1)
-    v <- as.logical(.svx_rv(1, day, NULL, length(day)))
-    return(structure(v, ergaenzt = TRUE))
-  }
-  v <- f[, col]
-  if (anyNA(v)) return(NULL)
-  unname(v)
-}
 
 # Wert eines Arguments als Zahl im Parameterfeld (Pruefung mit den Meldungen der Tabelle eingabe)
 .ind_arg <- function(v, A, j, fn, a) {
@@ -228,7 +209,7 @@
     if (mit_pos) .ind_positiv_i2(xv, fn, "x")
     mask <- trading
     if (is.null(trading) && trading_days == "auto") {
-      mk <- .Call(C_ind_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
+      mk <- .Call(C_gka_mask, xv, NULL, NULL, .IND_MASK[["vektor"]], 0L)
       # Bedingung des Hinweises seit 1.7.0 im Kern (research_vec op 62 Art 1 wie in signals)
       h <- .tsp_rv(1, NULL, c(1, 0, mk$counts[4L], mk$counts[5L]), 3L)
       if (h[1L] == 1) message(chk_msg("i1a.hinweis_muster", fn, mk$counts[4L], mk$counts[5L]))
@@ -279,7 +260,7 @@
       .Call(C_sl_kal_raster, day, c(mc$roh, unlist(lapply(ry, `[[`, "roh"), use.names = FALSE)), as.double(ncol1))
     if (!is.null(R)) {
       zl <- R[[1L]]; dg <- R[[3L]]
-      mg <- lapply(R[[2L]], function(v) .Call(C_ind_mask, v, NULL, dg, .IND_MASK[["all"]], .HANDEL[["wert"]])$mask)
+      mg <- lapply(R[[2L]], function(v) .Call(C_gka_mask, v, NULL, dg, .IND_MASK[["all"]], .HANDEL[["wert"]])$mask)
       r <- lauf(unlist(R[[2L]], use.names = FALSE), unlist(mg, use.names = FALSE), dg)
       r$out <- if (is.matrix(r$out)) r$out[zl, , drop = FALSE] else r$out[zl]
       hd <- mg[[1L]]

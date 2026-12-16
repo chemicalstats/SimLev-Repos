@@ -13,6 +13,8 @@ direkt über die Python-Erweiterung erreicht.
   (Rolle, Füllart außerhalb der Auswahl); Fenster je Zeile von sl_kal_fenster (Zeilen bzw. Kalendertage).
 - Kleine C++-Probe ``schutz_kern.cpp`` (hier übersetzt, über ctypes geladen; die übrigen Kernfunktionen kommen aus der
   Erweiterung): ``prepare`` mit fehlenden Angaben bzw. ohne Signalreihe, ``Engine::setup`` ohne eine Ausgabereihe.
+- Geprüfte Eingänge des Kerns ohne Bindung (über ctypes an der Erweiterung; die Aufrufer im Kern rufen die inneren
+  Rechenfunktionen): je Eingang ein gültiger Aufruf und einer mit falscher Länge ("interner Fehler: …").
 
 Aufrufe, die bei einem Fehler im Schutzcode den Prozess beenden könnten, laufen in einem eigenen Prozess.
 """
@@ -324,3 +326,182 @@ def test_prepare_signalreihe(probe, style, was, rc):
 def test_setup_ausgabereihe_fehlt(probe, fehlt, rc):
     # fehlt eine der fünf Ausgabereihen (worth, money, flows, total, share) einer Anlage -> Rückgabe 3
     assert probe.schutz_setup_bericht(fehlt) == rc
+
+
+# ── Geprüfte Eingänge des Kerns ohne Bindung (über ctypes an der Erweiterung) ───────────────────────────────────────
+# Die Aufrufer im Kern rufen die inneren Rechenfunktionen slc_* ohne Längenprüfung; die Eingänge sl_* mit Kontext und
+# Längen gehören zur C-Schnittstelle. Je Eingang ein gültiger Aufruf (bekannter Wert bzw. Gegenprobe) und ein Aufruf
+# mit falscher Länge (SL_EARG, Text "interner Fehler: <funktion>: ...").
+
+_P, _I64, _I = ctypes.c_void_p, ctypes.c_int64, ctypes.c_int
+SL_EARG = 1
+
+
+def _sl(name, *argtypes):
+    """Kernfunktion name der Erweiterung mit Rückgabe int und den Argumenttypen (erstes Argument der Kontext)."""
+    c = _kern_c()
+    c.sl_ctx_alloc.restype = _P
+    c.sl_ctx_msg.restype = ctypes.c_char_p
+    c.sl_ctx_msg.argtypes = c.sl_ctx_free.argtypes = [_P]
+    f = getattr(c, name)
+    f.restype = _I
+    f.argtypes = [_P] + list(argtypes)
+
+    def ruf(*a):
+        """-> (Status, Text des Kontexts bzw. None)"""
+        cx = c.sl_ctx_alloc()
+        assert cx
+        try:
+            st = f(cx, *a)
+            return st, (c.sl_ctx_msg(cx).decode("utf-8") if st != 0 else None)
+        finally:
+            c.sl_ctx_free(cx)
+    return ruf
+
+
+def _d(v):
+    return np.ascontiguousarray(np.asarray(v, dtype=np.float64))
+
+
+def _z(a):
+    return a.ctypes.data
+
+
+def _ref(x):
+    return ctypes.byref(x)
+
+
+def test_eingang_cop_valid():
+    f = _sl("sl_cop_valid", _I, _I, _I64, _P, _P)
+    v = ctypes.c_int(-1)
+    par = _d([0.5, 4.0])
+    assert f(2, 0, 2, _z(par), _ref(v)) == (0, None) and v.value == 1         # t-Copula (Familie 2), rho 0.5, nu 4
+    par2 = _d([1.5, 4.0])
+    assert f(2, 0, 2, _z(par2), _ref(v)) == (0, None) and v.value == 0        # rho außerhalb (-1, 1)
+    assert f(2, 0, 1, _z(par), _ref(v)) == \
+        (SL_EARG, "interner Fehler: sl_cop_valid: par hat 1 statt mindestens 2 Werte")
+
+
+def test_eingang_r_pow_rec():
+    f = _sl("sl_r_pow_rec", _I64, _P, _I64, _P, _I64, _P, _P)
+    x, y, out, nw = _d([2.0, 3.0, -4.0]), _d([2.0, 3.0]), np.zeros(3), ctypes.c_int64(-1)
+    assert f(3, _z(x), 2, _z(y), 3, _z(out), _ref(nw)) == (0, None)
+    assert out.tolist() == [4.0, 27.0, 16.0] and nw.value == 0                   # y mit Recycling wie R
+    assert f(3, _z(x), 2, _z(y), 2, _z(out), _ref(nw)) == (SL_EARG, "interner Fehler: sl_r_pow_rec: out hat 2 statt "
+                                                                    "mindestens 3 Werte")
+
+
+def test_eingang_garch11_unpack():
+    f = _sl("sl_garch11_unpack", _I, _I64, _P, _I64, _P)
+    th, par = _d([0.001, np.log(2e-6), -2.0, 0.3, 1.5]), np.zeros(5)
+    assert f(1, 5, _z(th), 5, _z(par)) == (0, None)
+    e = np.exp(th[2:])
+    a2, ag2, b = e / (1 + e.sum())                                               # (alpha/2, (alpha + gamma)/2, beta)
+    np.testing.assert_allclose(par, [0.001, 2e-6, 2 * a2, b, 2 * ag2 - 2 * a2], rtol=1e-13)
+    assert f(1, 4, _z(th), 5, _z(par)) == (SL_EARG, "interner Fehler: sl_garch11_unpack: theta hat 4 statt 5 Werte")
+
+
+def test_eingang_hmm_fb():
+    f = _sl("sl_hmm_fb", _I64, _I, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _P, _P)
+    T, K = 4, 2
+    Bm = np.array([[0.2, 0.6], [0.5, 0.3], [0.1, 0.9], [0.7, 0.2]])            # T x K
+    Am = np.array([[0.9, 0.1], [0.3, 0.7]])                                    # Zeile = von
+    p0 = _d([0.6, 0.4])
+    B, A = _d(Bm.ravel(order="F")), _d(Am.ravel(order="F"))
+    al, be, ga, xi, cs, tmp = (np.zeros(8), np.zeros(8), np.zeros(8), np.zeros(4), np.zeros(4), np.zeros(2))
+    assert f(T, K, 8, _z(B), 4, _z(A), 2, _z(p0), 8, _z(al), 8, _z(be), 8, _z(ga), 4, _z(xi), _z(cs), _z(tmp)) == \
+        (0, None)
+    # skalierter Vorwärts-Rückwärts-Schritt als Gegenprobe
+    a = np.zeros((T, K)); b = np.ones((T, K)); c = np.zeros(T)
+    v = p0 * Bm[0]; c[0] = v.sum(); a[0] = v / c[0]
+    for t in range(1, T):
+        v = (a[t - 1] @ Am) * Bm[t]; c[t] = v.sum(); a[t] = v / c[t]
+    for t in range(T - 2, -1, -1):
+        b[t] = Am @ (Bm[t + 1] * b[t + 1]) / c[t + 1]
+    g = a * b; g /= g.sum(axis=1, keepdims=True)
+    x = sum(np.outer(a[t], Bm[t + 1] * b[t + 1]) * Am / c[t + 1] for t in range(T - 1))
+    np.testing.assert_allclose(al, a.ravel(order="F"), rtol=1e-13)
+    np.testing.assert_allclose(be, b.ravel(order="F"), rtol=1e-13)
+    np.testing.assert_allclose(ga, g.ravel(order="F"), rtol=1e-13)
+    np.testing.assert_allclose(xi, x.ravel(order="F"), rtol=1e-13)
+    np.testing.assert_allclose(cs, c, rtol=1e-13)
+    assert f(T, K, 7, _z(B), 4, _z(A), 2, _z(p0), 8, _z(al), 8, _z(be), 8, _z(ga), 4, _z(xi), _z(cs), _z(tmp)) == \
+        (SL_EARG, "interner Fehler: sl_hmm_fb: B hat 7 statt 8 Werte")
+
+
+def test_eingang_stationaere_verteilung():
+    # P zeilenweise "von" (0.9 0.1; 0.2 0.8), spaltenweise abgelegt: pi = (2/3, 1/3); beide Eingänge gleich
+    ex = _sl("sl_markov_stat_exact", _I, _I64, _P, _P, _P)
+    st = _sl("sl_msgarch_stat", _I, _I64, _P, _P)
+    P, p1, p2, g = _d([0.9, 0.2, 0.1, 0.8]), np.zeros(2), np.zeros(2), ctypes.c_int(-1)
+    assert ex(2, 4, _z(P), _z(p1), _ref(g)) == (0, None) and g.value == 1
+    np.testing.assert_allclose(p1, [2 / 3, 1 / 3], rtol=1e-14)
+    assert st(2, 4, _z(P), _z(p2)) == (0, None) and p2.tobytes() == p1.tobytes()
+    assert ex(2, 3, _z(P), _z(p1), _ref(g)) == (SL_EARG, "interner Fehler: sl_markov_stat_exact: P hat 3 statt 4 Werte")
+    assert st(2, 5, _z(P), _z(p2)) == (SL_EARG, "interner Fehler: sl_msgarch_stat: P hat 5 statt 4 Werte")
+
+
+def _ms_pack():
+    return _sl("sl_msgarch_pack", _I, _I, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P)
+
+
+def test_eingang_msgarch_pack_unpack():
+    pack = _ms_pack()
+    unpack = _sl("sl_msgarch_unpack", _I, _I, _I64, _P, _P, _P, _P, _P, _I64, _P)
+    om, al, be, ga = _d([1e-6, 4e-6]), _d([0.05, 0.1]), _d([0.9, 0.8]), _d([0.04, -0.02])
+    P = _d([0.97, 0.05, 0.03, 0.95])
+    th = np.zeros(10)                                                          # 4 K + K (K - 1) mit GJR
+    assert pack(2, 1, _z(om), 2, _z(al), 2, _z(be), 2, _z(ga), 4, _z(P), 10, _z(th)) == (0, None)
+    o2, a2, b2, g2, P2 = np.zeros(2), np.zeros(2), np.zeros(2), np.zeros(2), np.zeros(4)
+    assert unpack(2, 1, 10, _z(th), _z(o2), _z(a2), _z(b2), _z(g2), 4, _z(P2)) == (0, None)
+    for u, v in ((o2, om), (a2, al), (b2, be), (g2, ga), (P2, P)):
+        np.testing.assert_allclose(u, v, rtol=1e-12)                           # Umkehrung
+    assert pack(2, 1, _z(om), 1, _z(al), 2, _z(be), 2, _z(ga), 4, _z(P), 10, _z(th)) == \
+        (SL_EARG, "interner Fehler: sl_msgarch_pack: alpha hat 1 statt 2 Werte")
+    assert unpack(2, 1, 9, _z(th), _z(o2), _z(a2), _z(b2), _z(g2), 4, _z(P2)) == \
+        (SL_EARG, "interner Fehler: sl_msgarch_unpack: theta hat 9 statt 10 Werte")
+    assert unpack(1001, 1, 10, _z(th), _z(o2), _z(a2), _z(b2), _z(g2), 4, _z(P2)) == \
+        (SL_EARG, "interner Fehler: sl_msgarch_unpack: K = 1001 außerhalb [1, 1000]")
+
+
+def test_eingang_msgarch_uncvar():
+    # P mit gleichen Zeilen: Regime unabhängig, E[h_k] = (om_k + al_k V) / (1 - be_k), V = Mittel der E[h_k] = 3e-5
+    f = _sl("sl_msgarch_uncvar", _I, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _I64, _P, _P, _P)
+    P, pi = _d([0.5, 0.5, 0.5, 0.5]), _d([0.5, 0.5])
+    om, al, be, ga = _d([1e-6, 4e-6]), _d([0.05, 0.1]), _d([0.9, 0.8]), _d([0.0, 0.0])
+    H0, V, ok = np.zeros(4), ctypes.c_double(0), ctypes.c_int(-1)
+    a = (2, 4, _z(P), 2, _z(pi), 2, _z(om), 2, _z(al), 2, _z(be), 2, _z(ga), 4, _z(H0), _ref(V), _ref(ok))
+    assert f(*a) == (0, None) and ok.value == 1
+    np.testing.assert_allclose(H0, [2.5e-5, 2.5e-5, 3.5e-5, 3.5e-5], rtol=1e-12)
+    assert V.value == pytest.approx(3e-5, rel=1e-12)
+    b = list(a); b[3] = 1
+    assert f(*b) == (SL_EARG, "interner Fehler: sl_msgarch_uncvar: pi hat 1 statt 2 Werte")
+
+
+def test_eingang_r_colsums_idx():
+    # colMeans(x[c(1, 3, 3), ]) einer 4 x 3-Matrix ohne Kopie (Schrittweiten 1 und 4)
+    f = _sl("sl_r_colsums_idx", _I64, _I64, _I64, _P, _I64, _I64, _I64, _P, _I64, _I, _I, _P)
+    x = _d(1.0 + 0.5 * np.arange(12))
+    idx, out = np.ascontiguousarray([0, 2, 2], dtype=np.int64), np.zeros(3)
+    assert f(4, 3, 12, _z(x), 1, 4, 3, _z(idx), 0, 0, 1, _z(out)) == (0, None)
+    assert out.tolist() == x.reshape(3, 4).T[[0, 2, 2]].mean(axis=0).tolist()
+    assert f(4, 3, 11, _z(x), 1, 4, 3, _z(idx), 0, 0, 1, _z(out)) == \
+        (SL_EARG, "interner Fehler: sl_r_colsums_idx: x hat 11 statt 12 Werte")
+
+
+def test_eingang_r_rowsums_cols():
+    f = _sl("sl_r_rowsums_cols", _I64, _I64, _I64, _I64, _P, _I, _I, _P)
+    c0, c1 = _d([1.0, 2.0, 3.0]), _d([0.5, np.nan, 1.5])
+    cols, out = (ctypes.c_void_p * 2)(_z(c0), _z(c1)), np.zeros(3)
+    assert f(3, 2, 2, 3, cols, 1, 0, _z(out)) == (0, None) and out.tolist() == [1.5, 2.0, 4.5]   # na.rm = TRUE
+    assert f(3, 2, 1, 3, cols, 1, 0, _z(out)) == \
+        (SL_EARG, "interner Fehler: sl_r_rowsums_cols: cols hat 1 statt 2 Werte")
+
+
+def test_eingang_r_dist1():
+    f = _sl("sl_r_dist1", _I64, _I64, _I64, _P, _I64, _I64, _I, ctypes.c_double, _P, _P)
+    x = _d([0.0, 3.0, 1.0, 0.0, 4.0, 1.0])                                     # Zeilen (0, 0), (3, 4), (1, 1)
+    w, d = ctypes.c_int(0), ctypes.c_double(0)                                 # w = 1 nur bei nicht endlichen Werten
+    assert f(3, 2, 6, _z(x), 1, 0, 1, 2.0, _ref(w), _ref(d)) == (0, None) and d.value == 5.0 and w.value == 0
+    assert f(3, 2, 5, _z(x), 1, 0, 1, 2.0, _ref(w), _ref(d)) == \
+        (SL_EARG, "interner Fehler: sl_r_dist1: x hat 5 statt 6 Werte")

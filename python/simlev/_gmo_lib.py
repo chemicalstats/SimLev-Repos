@@ -14,5 +14,5 @@ def auto_threads():
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._abh_lib import nthreads  # noqa: E402
+from ._gpa_lib import nthreads  # noqa: E402
 from ._gpa_lib import nprocs  # noqa: E402

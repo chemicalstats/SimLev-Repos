@@ -93,7 +93,7 @@ def test_datumstexte_eine_regel():
 
 
 def test_reihen_vor_jahr_1_wie_einzeldaten():
-    from simlev._kon_data_prep import _to_date
+    from simlev._gnu_data_prep import _to_date
 
     def m(w, z):
         return '%s: Zeile %d muss ein einzelnes Datum sein (Date oder "JJJJ-MM-TT").' % (w, z)

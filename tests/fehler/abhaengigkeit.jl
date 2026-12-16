@@ -1,7 +1,8 @@
 # Abhängigkeit in Julia (Gegenstück zu tests/methodik/test-abhaengigkeit.R; Sollwerte und Herleitungen dort): Teiler der
 # Randabhängigkeit, p-Wert und gültige Wiederholungen des Regimevergleichs, Vergleich der DCC mit konstanter
 # Korrelation, Randhinweis für den zweiten Copula-Parameter, Bootstrap-Intervalle von tail_covar und früher Abbruch
-# unerfüllbarer Stress-Bänder.
+# unerfüllbarer Stress-Bänder. Dazu (Python: tests/fehler/test_schutz.py): geprüfter Eingang
+# sl_cop_valid ohne Bindung über ccall.
 @testset "fehler: Abhängigkeit" begin
     using Random
     function mit(f)
@@ -162,5 +163,19 @@
         end
     finally
         SimLev._experimentell_neu()
+    end
+
+    # Geprüfte Eingänge des Kerns ohne Bindung (ccall auf libslc; die Aufrufer im Kern rufen die inneren
+    # Rechenfunktionen slc_* ohne Längenprüfung): je Eingang ein gültiger Aufruf und einer mit falscher Länge
+    # ("interner Fehler: …")
+    @testset "Eingänge ohne Bindung" begin
+        sl_ruf(f) = (cx = SimLev.SLib._ctx(); st = f(cx);
+                     try SimLev.SLib._finish(cx, st); nothing catch e; e isa ErrorException ? e.msg : rethrow() end)
+        v = Ref{Cint}(-1); par = [0.5, 4.0]
+        cop_valid(cx, np, p) = ccall((:sl_cop_valid, SimLev.SLib.LIBSLC), Cint,
+                                     (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Ref{Cint}), cx, 2, 0, np, p, v)
+        @test sl_ruf(cx -> cop_valid(cx, 2, par)) === nothing && v[] == 1          # t-Copula (Familie 2), rho 0.5, nu 4
+        @test sl_ruf(cx -> cop_valid(cx, 2, [1.5, 4.0])) === nothing && v[] == 0   # rho außerhalb (-1, 1)
+        @test sl_ruf(cx -> cop_valid(cx, 1, par)) == "interner Fehler: sl_cop_valid: par hat 1 statt mindestens 2 Werte"
     end
 end

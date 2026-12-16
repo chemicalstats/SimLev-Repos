@@ -35,28 +35,7 @@ const _WD_LABELS = Dict(
 
 _wcore() = SimLev.WithdrawalCore
 
-"""Auswahl wie R `match.arg` (`nothing` oder der ganze Auswahlvektor = erste Wahl, eindeutige Präfixe werden ergänzt;
-Länge 1 wie Einzelwert); alles andere mit der Meldung `auswahl` (R `.e3_choice`)."""
-function _e3_match_arg(@nospecialize(x), choices, fn, arg)
-    ch = String[String(c) for c in choices]
-    x === nothing && return ch[1]
-    SimLev.chk_nofactor(x, fn, arg)
-    if x isa Union{AbstractVector,Tuple} && length(x) == length(ch) && all(v -> v isa AbstractString, x) &&
-       String[String(v) for v in x] == ch
-        return ch[1]
-    end
-    x = chk_scalar(x)
-    if x isa AbstractString
-        v = String(x)
-        i = findfirst(==(v), ch)
-        if i === nothing && !isempty(v)
-            hits = findall(c -> startswith(c, v), ch)
-            length(hits) == 1 && (i = hits[1])
-        end
-        i === nothing || return ch[i]
-    end
-    chk_stop("auswahl", fn, arg, join(("\"$c\"" for c in ch), ", "))
-end
+using ..SimLev: _e3_match_arg   # ipr_pruefen.jl
 
 """Zahlen wie R `is.numeric` (kein Text, keine Wahrheitswerte): Feld aus Zahlen (`missing`/NaN als NA erlaubt);
 `RFrame` mit Zahlenspalten."""
@@ -70,7 +49,6 @@ function _e3_numarray(@nospecialize(x))
     T <: Real && !(T <: Bool) && return true
     return all(v -> v === missing || v isa Real, x) && any(v -> v isa Real && !(v isa Bool), x)
 end
-
 
 "periods (seit 1.6.5; R `.chk_periods`): nothing oder ganze Zahl >= 1, ausschließend zu years."
 function _chk_periods(years, periods, fn; null_years::Bool = false, default_years = 30, ppy = 12)
@@ -425,10 +403,6 @@ function _print_rule(io::IO, x)
     end
     nothing
 end
-
-"Rechnungen der Entnahme im Kern (seit 1.7.0; `research_vec` op 57, Arten in `core/slk_por_research.h`)."
-_wd_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(57, Float64[Float64(v) for v in x],
-                                                            Float64[Float64(art); Float64[Float64(v) for v in par]], nout)
 
 "Parametervektor für den Kern (Reihenfolge = enum in core/slk_ent_withdrawal.h)."
 function _wd_param_vector(rule)

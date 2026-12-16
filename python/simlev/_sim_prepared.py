@@ -33,7 +33,8 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._sim_base import _FEE, _Frame, _StudyCache, _isna
+from ._sim_base import _FEE, _Frame
+from ._kon_sim_base import _StudyCache, _isna
 from ._kon_sim_base import _column
 
 _MAX = 16          # gemerkte Vorlagen bzw. Schlüssel je Studie (älteste fällt heraus)

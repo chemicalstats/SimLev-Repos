@@ -1,6 +1,6 @@
 # tests/werkzeuge/gleichlauf/da_fuzz.R – Fuzz der Auswertung (seit 1.7.0 im Kern: core/slc_aus_da.cpp, die gemeinsamen
-# Kennzahlformeln in core/slc_gnu_num.h und research_vec op 38 in core/slk_por_research.h; bis 1.6.6 rechneten die Sprachen
-# sie je für sich).
+# Kennzahlformeln in core/slc_gnu_num.h und research_vec op 38 in core/slk_iba_verteiler.h; bis 1.6.6 rechneten die
+# Sprachen sie je für sich).
 #
 #   LC_ALL=C.UTF-8 R_LIBS=<R-Bibliothek> SIMLEV_FAELLE_DIR=<ordner> Rscript tests/werkzeuge/gleichlauf/da_fuzz.R <n> <seed>
 #

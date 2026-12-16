@@ -22,3 +22,7 @@ function _wd_tariff_par(tt, church_k::Float64, use_gp)
     append!(out, SimLev._tariff_par_ext(tt))   # seit 1.6.6: Tarifwährung und Tabellenstufen (vier Werte mehr)
     return out
 end
+
+"Rechnungen der Entnahme im Kern (seit 1.7.0; `research_vec` op 57, Arten in `core/slk_iba_verteiler.h`)."
+_wd_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(57, Float64[Float64(v) for v in x],
+                                                            Float64[Float64(art); Float64[Float64(v) for v in par]], nout)

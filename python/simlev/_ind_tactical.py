@@ -10,6 +10,11 @@ Diese Datei enthält:
   _e5_signal()
   _weights_ok()
   _rot_vol()
+  _setdiff()
+  _col()
+  _num()
+  _e5_sigvec_len()
+  _tac_handel()
 Hüllen im Modul simlev._ext: src/_ext_ind.cpp (slc_mom_score, slc_sig_state); Rechnung in slc_ind_prep.cpp,
   slc_ind_prep.h, slc_ind_sig.cpp (src/core/, Kopien von core/).
 """
@@ -23,13 +28,15 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._aus_util import _days
+from ._gnu_util import _days
 from ._kon_data_prep import _names as _df_names   # seit 1.6.4 eine Fassung
-from ._ueb_data_prep import _e5_choice
+from ._ipr_pruefen import _e5_choice
 from ._ind_data_prep import _e5_data_dates, _e5_lookbacks, _e5_numcols
 from ._kon_data_prep import _e5_names
 from ._ipr_pruefen import chk_bool1, chk_intvec, chk_max, chk_nofactor, chk_stop
 from ._ipr_pruefen import chk_msg   # seit 1.6.6
+from ._kon_util import _unique
+from ._ipr_pruefen import chk_is_factor
 
 
 __all__ = ["signal_state", "momentum_score"]
@@ -303,6 +310,63 @@ from ._ipr_pruefen import quiet_fp  # noqa: E402
 quiet_fp(globals(), ["signal_state", "momentum_score"])
 
 
+def _setdiff(a, b):
+    b = set(b)
+    return _unique([x for x in a if x not in b])
+
+
+def _col(data, name):
+    v = data[name]
+    if isinstance(v, (pd.Series, pd.Index)):
+        return v.to_numpy()
+    return np.asarray(v)
+
+
+def _num(v):
+    """``as.numeric`` einer Spalte."""
+    from ._kon_data_prep import _as_numeric
+    return np.asarray(_as_numeric(v), dtype=np.float64)
+
+
+def _e5_sigvec_len(v):
+    """Länge eines Signalvektors (Wahrheitswerte oder Zahlen 0/1, NA erlaubt, eindimensional) oder ``None``."""
+    if chk_is_factor(v) or isinstance(v, str):
+        return None
+    if isinstance(v, pd.Series) and isinstance(v.dtype, pd.StringDtype):   # pandas-Text, auch nur aus NA, wie R
+        return None                                                         # NA_character_ (seit 1.6.4 )
+    if isinstance(v, (bool, np.bool_, int, float, np.integer, np.floating)):
+        a = np.array([v], dtype=object)
+    elif isinstance(v, (list, tuple, np.ndarray, pd.Series)) or (
+            isinstance(v, pd.api.extensions.ExtensionArray) and not pd.api.types.is_string_dtype(v.dtype)):   # auch pd.array (boolean mit pd.NA), Text wie R nicht
+        a = np.asarray(v.to_numpy() if isinstance(v, pd.Series) else v, dtype=object)
+        if a.ndim != 1:
+            return None
+    else:
+        return None
+    for e in a:
+        if e is None or e is pd.NA or isinstance(e, (bool, np.bool_)):
+            continue
+        if isinstance(e, (int, float, np.integer, np.floating)) and (math.isnan(float(e)) or float(e) in (0.0, 1.0)):
+            continue
+        return None
+    return len(a)
+
+
+def _tac_handel(data, risky, day):
+    """Handelstage der Risikoanlagen (seit 1.7.0; Kern trading_mask: Attribut filled der Spalte, sonst Regel auto, Zeilen
+    ohne Kurs zählen nicht): eine Zeile zählt, wenn mindestens eine Risikoanlage handelt (R ``.tac_handel``)."""
+    from ._gnu_indicators import _HANDEL, _MASK
+    from ._ind_indicators import _mask
+    fm = data.attrs.get("filled") if isinstance(data, pd.DataFrame) else None
+    fc = [str(c) for c in fm.columns] if isinstance(fm, pd.DataFrame) and len(fm) == len(day) else []
+    hd = np.zeros(len(day), dtype=bool)
+    for a in risky:
+        x = np.ascontiguousarray(_num(_col(data, a)), dtype=np.float64)
+        f = np.asarray(fm[fm.columns[fc.index(a)]], dtype=object) == True if a in fc else None  # noqa: E712
+        mk, _, _ = _mask(x, None if f is None else np.asarray(f, dtype=bool), None if f is not None else day,
+                         _MASK["auto" if f is None else "filled"], _HANDEL["wert"])
+        hd |= np.asarray(mk) != 0
+    return hd
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._por_tactical import _setdiff  # noqa: E402
-from ._tak_tactical import _col, _num, _e5_sigvec_len  # noqa: E402

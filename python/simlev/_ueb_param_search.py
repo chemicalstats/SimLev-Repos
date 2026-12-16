@@ -25,21 +25,21 @@ import numpy as np
 import pandas as pd
 
 from ._sim_base import _study_scope  # Prüf-Cache je Studie (seit 1.5.1)
-from ._ueb_data_prep import _e5_choice  # seit 1.6.4
+from ._ipr_pruefen import _e5_choice  # seit 1.6.4
 from ._r import fmt as _fmt
 from ._r.rlist import RList, _PrintFormat
 from ._r.parallel import par_lapply as _par_lapply
 from ._iau_svg import (_res_fig, _res_finish, _res_line, _res_panel, _res_points, _res_pal, _res_range, _res_rect,
                   _res_text, _res_tx, _res_ty, _rint)
-from ._por_util import _match_arg
-from ._aus_util import _ext
-from ._aus_util import _da_rv
+from ._ipr_pruefen import _match_arg
+from ._gnu_util import _ext
+from ._kon_util import _da_rv
 from . import _ext as _cx   # seit 1.7.0: Parametersuche im Kern (core/slc_ueb_ps.cpp)
-from ._dsh_signals_core import research_vec as _rv   # seit 1.7.0: Plateau im Kern (op 35)
+from ._gnu_signals_core import research_vec as _rv   # seit 1.7.0: Plateau im Kern (op 35)
 from ._ueb_util import _fmt_vec
 from ._grx_util import _MISSING
 from ._ueb_util import _is_strategy
-from ._stu_util import _cond_msg
+from ._sim_util import _cond_msg
 from ._ipr_pruefen import chk_bool1, chk_cores, chk_int1, chk_max, chk_msg, chk_name1, chk_num1, chk_scalar, chk_stop  # seit 1.6.4
 from ._ipr_pruefen import SL_MAX_GITTER, SL_MAX_N, chk_kennzahlen  # seit 1.6.4 (43 und 46)
 
@@ -395,7 +395,7 @@ def _row_key(D, i):
 
 def _ps_design(space, method, n, constraint, stream=None):
     """Versuchsplan erzeugen (Zufall aus ``stream``, sonst aus dem globalen Zustand von SimLev)."""
-    from . import _boo_lib as rng
+    from . import _gzu_lib as rng
     names = list(space.keys())
     if method == "grid":
         D = _expand_grid({k: _ps_levels(space[k]) for k in names})
@@ -424,7 +424,7 @@ def _ps_design(space, method, n, constraint, stream=None):
         D = D.iloc[:int(n)] if n >= 0 else D.iloc[:max(len(D) + int(n), 0)]
         # seit 1.6.5: Hinweis, wenn der Plan weniger als n zulässige Punkte hat
         if len(D) and len(D) < n:
-            from ._kon_util import _message
+            from ._gnu_util import _message
             _message(chk_msg("b2b.weniger_punkte", "param_search", len(D), int(n)))
     if not len(D):
         chk_stop("b2b.m_ok_rows")
@@ -686,7 +686,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
     from ._ueb_sim_blocks import _sim_args_set
     sim_run_args = _sim_args_set({}, sim_args, "param_search")
     # Zufall nur im Versuchsplan (Hauptstrom); die Auswertung je Punkt ist deterministisch
-    from ._abh_lib import main_stream
+    from ._gzu_lib import main_stream
     design = _ps_design(space, method, n, constraint, None if method == "grid" else main_stream(seed, "param_search"))
     t0 = time.perf_counter()
 
@@ -715,7 +715,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
     # seit 1.6.6: Hinweise je Punkt gesammelt und nach der Rechnung gleiche nur einmal mit Anzahl ausgegeben; seit 1.7.0
     # ebenso die Warnungen der Punkte (bis 1.6.6 verworfen), dazu das Attribut warnings
     from ._stu_util import _hinweise_ausgeben
-    from ._kon_util import _hinweise_sammeln
+    from ._gnu_util import _hinweise_sammeln
     from ._ueb_util import _warnungen_ausgeben
 
     def run(i):
@@ -782,7 +782,7 @@ def param_search(data, builder=None, space=_MISSING, *, strategy=None, method=("
     # seit 1.7.0: Punkte ohne Zielgröße (ohne Fehler, Kennzahl NA, z. B. Reihe ohne Schwankung) -> ein Sammelhinweis
     nna = int(sum(1 for v, e in zip(tab[objective].to_numpy(dtype=np.float64), cols["error"]) if np.isnan(v) and e is None))
     if nna > 0:
-        from ._kon_util import _message
+        from ._gnu_util import _message
         _message(chk_msg("k.studie_ohne", fn, nna, len(tab), objective))
     res = SimLevParamSearch(results=tab, returns=R, dates=dates, space=space, params=list(space.keys()),
                             method=method, objective=objective, maximize=maximize, builder=builder,
@@ -1203,3 +1203,10 @@ quiet_fp(globals(), [
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
 from ._gnu_param_search import _NAN  # noqa: E402
 from ._sim_param_search import _isna  # noqa: E402
+
+
+# Registrierung an der Engine: ``_sim_param_search.summary`` erkennt eine Parametersuche an dieser Klasse
+from . import _sim_param_search as _sim_param_search_mod  # noqa: E402
+
+_sim_param_search_mod.SimLevParamSearch = SimLevParamSearch
+_sim_param_search_mod._summary_param_search = _summary_param_search

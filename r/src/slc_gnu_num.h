@@ -3,7 +3,7 @@
  * Zweck:      Eine Stelle für kleine Formeln, die bis 1.6.6 jede Sprache (R r/R/pz_sim.R und ent_sensitivity.R, Python
  *             simlev/_kon_util.py und _stu_sensitivity.py, Julia por_util.jl und sensitivity.jl) und mehrere Kerne
  *             (slk_sim_evaluate.h, slc_abh_cop.cpp, slc_abh_tcop.cpp, slk_por_research.h) je für sich rechneten. Die
- *             Sprachen rufen sie über research_vec (op 11 und 39, core/slk_por_research.h); Kerne binden diese
+ *             Sprachen rufen sie über research_vec (op 11 und 39, core/slk_iba_verteiler.h); Kerne binden diese
  *             Kopfdatei ein. Alle Funktionen static inline, ohne Speicher aus dem Kern (Arbeitsfelder vom
  *             Aufrufer), eigener SimLev-Code, Regeln von SimLev 1.6.6.
  * Formeln:    sl_cagr_q(q, T)      q^(1/T) - 1 als expm1(log(q) / T) (q >= 0, T endlich und != 0), sonst R's ^;

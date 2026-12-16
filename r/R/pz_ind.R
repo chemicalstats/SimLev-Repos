@@ -19,7 +19,7 @@
 # Zaehler wie bis 1.6.6 die ersten fuenf (ohne die Zeilen ohne Wert)
 # Die laufende Probe des Treibers (.ind_probe, Familie 0) ist seit 1.6.6 entfernt; kein Test nutzte sie
 .ind_mask <- function(x, filled = NULL, day = NULL, mode = "auto", regel = "keine") {
-  r <- .Call(C_ind_mask, as.numeric(x), filled, if (is.null(day)) NULL else as.numeric(day), .IND_MASK[[mode]],
+  r <- .Call(C_gka_mask, as.numeric(x), filled, if (is.null(day)) NULL else as.numeric(day), .IND_MASK[[mode]],
              .HANDEL[[regel]])
   r$counts <- r$counts[1:5]
   r
@@ -56,3 +56,11 @@
 # (sl_sig_run, core/slc_ind_sig.cpp)
 .sig_out <- function(buy, sell, lag = 0L)
   .Call(C_sl_sig_run, NULL, as.logical(buy), as.logical(sell), max(0L, as.integer(lag)), 0)
+
+.roll_mean_core <- function(x, n) {
+  .Call(C_roll_mean_core, x, n)
+}
+
+.roll_cov_core <- function(x, y, n) {
+  .Call(C_roll_cov_core, x, y, n)
+}

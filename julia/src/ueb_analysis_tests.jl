@@ -37,13 +37,6 @@ _mat(r) = Matrix{Float64}(r isa SimLev.NamedMat ? r.data : r)
 "Hauptstrom."
 _main_stream(seed, fn) = SimLev.SLib.main_stream(seed, fn)
 
-"""Tabellen nur als RFrame (seit 1.6.4): NamedTuple, Dict und Paare sind in R Listen; Meldung wie R
-`.da_series` für eine Liste."""
-_no_list(x, name) = (x isa Union{NamedTuple,AbstractVector{<:Pair}} ||
-                     (x isa AbstractDict && !(x isa SimLev.SimLevResult) &&
-                      !(x isa SimLev.RList && SimLev.inherits(x, "SimLevResult")))) &&
-    DA._stop(SimLev.chk_msg("c.m_da_series_6", name))
-
 "benchmark: Zahl, Zahlenvektor oder ein einzelner Name (R: numerisch oder Text der Länge 1, kein Faktor)."
 function _bench_ok(b)
     b isa AbstractString && return true

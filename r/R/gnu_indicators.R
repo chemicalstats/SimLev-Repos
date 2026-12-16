@@ -6,7 +6,9 @@
 #   .HANDEL
 #   .ind_spalte_maske()
 #   .ind_hinweis_werktage()
-# .Call-Huellen: src/b_gka.cpp (C_ind_mask, C_sl_kal_spalte), registriert in src/init.cpp; Rechnung in
+#   .ind_filled()
+#   .svx_rv()
+# .Call-Huellen: src/b_gka.cpp (C_gka_mask, C_sl_kal_spalte), registriert in src/init.cpp; Rechnung in
 #   slc_gka_kal.cpp, slk_gka_handel.h (Kopien von core/).
 # =============================================================================
 
@@ -26,14 +28,14 @@
   # Ergebnis mit x (gefuellte Werte) und stufe = TRUE (Kalenderraster in .ind_call)
   if (identical(.sl_rolle(data, col), "stufe")) {
     xs <- .Call(C_sl_kal_spalte, as.numeric(xv), .ROLLEN[["stufe"]], 2L)
-    mk <- .Call(C_ind_mask, xs, NULL, day, .IND_MASK[["all"]], .HANDEL[["wert"]])
+    mk <- .Call(C_gka_mask, xs, NULL, day, .IND_MASK[["all"]], .HANDEL[["wert"]])
     mk$x <- xs
     mk$stufe <- TRUE
     return(mk)
   }
   f <- .ind_filled(data, col, if (trading_days == "auto") day)
   if (trading_days == "filled" && is.null(f)) chk_stop("i1a.filled_fehlt", fn, col)
-  mk <- .Call(C_ind_mask, xv, if (trading_days == "all") NULL else f, day, .IND_MASK[[trading_days]],
+  mk <- .Call(C_gka_mask, xv, if (trading_days == "all") NULL else f, day, .IND_MASK[[trading_days]],
               .HANDEL[["wert"]])
   cn <- mk$counts
   if (cn[1L] > 0) message(if (is.null(attr(f, "ergaenzt"))) chk_msg("i1a.hinweis_filled", fn, col, cn[1L])
@@ -51,3 +53,25 @@
   if (ruhig && h[1L] == 1) message(chk_msg("bs.hinweis_ruhig", fn, col, k, as.integer(h[2L])))
   else message(chk_msg("i1a.hinweis_wiederholt", fn, col, k))
 }
+
+# Attribut filled der Tabelle fuer eine Spalte (logisch, eine Zeile je Zeile von data) oder NULL. Mit day (Tagesnummern
+# der Zeilen; nur fuer den Modus "auto") seit 1.6.6 auch fuer eine Spalte ohne Eintrag in einem vorhandenen filled (z. B.
+# eine Spalte aus series_align_macro()): alle Werktage zaehlen, Samstage und Sonntage nicht (nur bei Kalendertagsdaten
+# mit Sonntagszeilen, sonst alle Zeilen); das Ergebnis traegt dann das Attribut "ergaenzt"
+.ind_filled <- function(data, col, day = NULL) {
+  f <- attr(data, "filled")
+  if (is.null(f) || !is.matrix(f) || !is.logical(f) || nrow(f) != nrow(data)) return(NULL)
+  if (!(col %in% colnames(f))) {
+    if (is.null(day) || length(day) != nrow(data) || !nrow(data)) return(NULL)
+    # Wochentag (floor(day) + 4) %% 7 (0 Sonntag ... 6 Samstag) seit 1.7.0 im Kern (research_vec op 65 Art 1)
+    v <- as.logical(.svx_rv(1, day, NULL, length(day)))
+    return(structure(v, ergaenzt = TRUE))
+  }
+  v <- f[, col]
+  if (anyNA(v)) return(NULL)
+  unname(v)
+}
+
+# Kernrechnungen von indicators, svg und regime_hmm (seit 1.7.0, research_vec op 65; Arten in
+# core/slk_iba_verteiler.h bei research_vec)
+.svx_rv <- function(art, x, par, nout) .research_vec(65L, as.double(x), c(art, par), nout)

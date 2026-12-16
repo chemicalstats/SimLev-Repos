@@ -4,7 +4,7 @@ Stopps, ``indicator_distance`` … ``indicator_stop``: Trend, Regime, Drawdown, 
 ``_ichimoku``, ``_aroon``, ``_adx``, ``_efficiency``, ``_drawdown``, ``_sharpe``; Gegenstück zu ``r/R/ind_indicators.R``).
 
 Familie ``indicator_*``: Indikatoren auf Schlusskursen nach dem Erfinder, gerechnet auf
-Handelstagen im gemeinsamen Kern ``core/slk_ind_core.h`` (``_ext.ind_mask``, ``_ext.ind_run``).
+Handelstagen im gemeinsamen Kern ``core/slk_ind_core.h`` (``_ext.gka_mask``, ``_ext.ind_run``).
 Dieses Modul rechnet nichts: ``_ind_call`` prüft die Argumente gegen die Spezifikation ``IND_SPEC``
 (``_indicators_spec.py``, erzeugt aus ``core/indikatoren.tsv``) in fester Reihenfolge (gleiche erste Meldung wie R
 und Julia), setzt ``None`` als NaN-Platz, erkennt die Eingabeform (Vektor bzw. ``data`` + ``columns``), gibt die
@@ -23,11 +23,12 @@ from . import _ext
 from ._indicators_spec import IND_SPEC
 from ._ipr_pruefen import (_experimentell, chk_bool1, chk_choice, chk_cols, chk_df, chk_fmt, chk_int1, chk_msg, chk_name1,
                        chk_num1, chk_scalar, chk_stop)
-from ._kon_util import _message
-from ._kon_data_prep import _as_numeric, _days, _e5_names
+from ._gnu_util import _message
+from ._kon_data_prep import _as_numeric, _e5_names
+from ._gnu_data_prep import _days
 from ._ind_data_prep import _e5_data_dates, _e5_numcols
 from ._ind_signals import _isna1, _sig_win, _sig_x, _tsp_rv
-from ._dsh_signals_core import research_vec as _rvec   # seit 1.7.0 (op 65)
+from ._gnu_signals_core import research_vec as _rvec   # seit 1.7.0 (op 65)
 
 __all__ = [
     "indicator_adx", "indicator_aroon", "indicator_atr", "indicator_bands", "indicator_cci", "indicator_connors_rsi",
@@ -117,7 +118,7 @@ def _mask(x, filled, day, mode, regel=0):
     mask = None if mode == _MASK["vektor"] and not regel else np.empty(m, dtype=np.int32)
     cnt = np.empty(6)   # seit 1.7.0 sechs Zähler (dazu Zeilen ohne Wert, Regel "nur mit Wert")
     ppy = np.empty(1)
-    _ext.ind_mask(np.ascontiguousarray(x, dtype=np.float64),
+    _ext.gka_mask(np.ascontiguousarray(x, dtype=np.float64),
                   None if filled is None else np.ascontiguousarray(filled, dtype=np.int32),
                   None if day is None else np.ascontiguousarray(day, dtype=np.float64), mode, int(regel), mask, cnt,
                   ppy)

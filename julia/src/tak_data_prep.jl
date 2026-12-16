@@ -16,9 +16,6 @@
 "Tage (Float64, NaN = NA) ohne NA und aufsteigend (R `!anyNA(d) && !is.unsorted(d)`)."
 _e5_sorted(d) = !(any(isnan, d) || any(i -> d[i] < d[i-1], 2:length(d)))
 
-"Wie `_sl_sort_rows`, nur die Tabelle (R `.sl_sort_date`)."
-_sl_sort_date(@nospecialize(data), fn) = _sl_sort_rows(data, fn)[1]
-
 """Benannte Gewichte (`NamedTuple`, `Dict`, Paar-Vektor, `RVector` mit Namen): Namen nicht leer, Werte endliche
 Zahlen ≥ 0 (kein `Bool`); `nothing`, wenn nicht."""
 function _e5_weights_items(@nospecialize(w))

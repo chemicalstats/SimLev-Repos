@@ -15,7 +15,6 @@ _is_range(d) = d isa SL.RList && SL.inherits(d, "SimLevParamRange")
 _is_atomic_val(x) = x isa Union{Real,AbstractString,Missing}
 _is_atomic(v) = (v isa AbstractVector && !(v isa SL.RFrame) && !isempty(v) && all(_is_atomic_val, v)) ||
                 (_is_atomic_val(v) && !(v isa Missing))
-_vec(v) = v isa AbstractVector ? (v isa SL.RVector ? v.values : v) : [v]
 
 """
     param_space(; dims...)
@@ -304,7 +303,6 @@ end
 
 "`.par_lapply(X, FUN, cores)` (Schicht 0: `SimLev.RParallel.par_lapply`)."
 _par_lapply(X, f, cores) = SL.RParallel.par_lapply(X, f, cores)
-
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Parametersuche

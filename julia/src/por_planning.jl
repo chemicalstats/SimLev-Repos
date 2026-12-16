@@ -55,7 +55,7 @@ println(size(portfolio_returns(d, cand)))
 function portfolio_returns(data, candidates; frequency = ["year", "quarter", "month"])
     _dict_warn(candidates, "portfolio_returns", "candidates")   # seit 1.6.5
     fn = "portfolio_returns"
-    frequency = W._e3_match_arg(frequency, ["year", "quarter", "month"], fn, "frequency")
+    frequency = SimLev._e3_match_arg(frequency, ["year", "quarter", "month"], fn, "frequency")
     # Eingaben vor der Rechnung prüfen (seit 1.6.4): Tabelle; Kandidaten als benannte Gewichtsvektoren mit endlichen
     # Werten und positiver Summe (einzelne negative Gewichte bleiben erlaubt); Spalten vorhanden und numerisch
     SimLev.chk_df(data, fn, "data")

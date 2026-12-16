@@ -7,6 +7,12 @@
 # Diese Datei enthaelt:
 #   .sl_entropy_state()
 #   simlev_seed()
+#   .sl_check_seed()
+#   .sl_stream()  Strom aus einem Seed bzw. Zustand
+#   .sl_resolve_seed()  seed = NULL -> .sl_next_seed(), sonst geprueft (G bleibt unberuehrt)
+#   .sl_main_stream()
+#   .sl_global_check()  G benutzen (nie innerhalb einer parallelen Einheit)
+#   .sl_draw()  Ziehung ausfuehren und Zustand ersetzen
 
 
 # neuer Zustand aus Uhrzeit (ns), Prozessnummer und Zaehler (nicht reproduzierbar); merkt Prozessnummer, nicht fest
@@ -84,4 +90,49 @@ simlev_seed <- function(seed = NULL) {
     .sl_state$fest <- TRUE
   }
   invisible(seed)
+}
+
+# Seed pruefen: ganze Zahl mit |seed| < 2^53 (kein Faktor); liefert double. Seit 1.6.4 ohne Eingabewert in der
+# Meldung (bis 1.6.3 "(erhalten: <Wert>)" in der Darstellung der Sprache);
+# mit dem Namen fn der Funktion (Baustein ut1.seed; bis dahin "seed: ganze Zahl erwartet")
+.sl_check_seed <- function(seed, fn = "simlev_seed") {
+  ok <- is.numeric(seed) && !is.factor(seed) && length(seed) == 1L && !is.na(seed) && is.finite(seed) &&
+    seed == trunc(seed) && abs(seed) < 2^53
+  if (!ok) chk_stop("ut1.seed", fn)
+  as.double(seed)
+}
+
+# Strom aus einem Seed bzw. Zustand
+.sl_stream <- function(seed) {
+  s <- new.env(parent = emptyenv())
+  s$state <- .Call(C_sl_rng_seed, .sl_check_seed(seed))
+  s
+}
+
+# seed = NULL -> .sl_next_seed(), sonst geprueft (G bleibt unberuehrt)
+.sl_resolve_seed <- function(seed, fn = "simlev_seed") if (is.null(seed)) .sl_next_seed() else .sl_check_seed(seed, fn)
+
+# Hauptstrom einer zufaelligen Funktion: S := Seeding(k bzw. s); fn fuer die Meldung eines ungueltigen seed
+.sl_main_stream <- function(seed, fn = "simlev_seed") .sl_stream(.sl_resolve_seed(seed, fn))
+
+# G benutzen (nie innerhalb einer parallelen Einheit)
+.sl_global_check <- function() {
+  if (isTRUE(.sl_state$in_unit))
+    stop("interner Fehler: globaler Zufallszustand in paralleler Einheit", call. = FALSE)
+  if (is.null(.sl_state$rng) || (!isTRUE(.sl_state$fest) && !identical(.sl_state$pid, Sys.getpid())))
+    .sl_state$rng <- .sl_entropy_state()   # seit 1.7.0 auch im Kindprozess ohne festen Startwert
+  invisible(TRUE)
+}
+
+# Ziehung ausfuehren und Zustand ersetzen
+.sl_draw <- function(fun, stream, ...) {
+  if (is.null(stream)) {
+    .sl_global_check()
+    res <- .Call(fun, .sl_state$rng, ...)
+    .sl_state$rng <- res[[2L]]
+  } else {
+    res <- .Call(fun, stream$state, ...)
+    stream$state <- res[[2L]]
+  }
+  res[[1L]]
 }

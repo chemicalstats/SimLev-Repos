@@ -14,12 +14,13 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from ._sim_dates import fmt_date
+from ._kon_util import fmt_date
 from ._meldungen import EVAL_DETAIL as _MV, EVAL_WARN as _MW
 from ._r.rexpr import as_numeric
 from ._r.rnum import NA_REAL as NA  # fehlender Wert (nan)
-from ._sim_base import _FEE, _Frame, _is_true, _eng_rv, _isna, _sp, _stop, _warn
-from ._r.rformat import _is_num
+from ._sim_base import _FEE, _Frame, _is_true, _eng_rv, _sp, _stop, _warn
+from ._kon_sim_base import _isna
+from ._gnu_util import _is_num
 from ._sim_util import _n_tage
 from ._ipr_pruefen import chk_msg   # seit 1.6.6
 

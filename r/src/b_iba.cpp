@@ -1,7 +1,7 @@
 /* r/src/b_iba.cpp -- .Call-Hüllen des Bereichs IBA (Registrierung in init.cpp). */
 
 #include "simlev_capi.h"
-#include "slk_por_research.h"
+#include "slk_iba_verteiler.h"
 #include <vector>
 #include <cstring>
 

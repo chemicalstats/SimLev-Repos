@@ -215,7 +215,7 @@ const _EPOCH = Date(1970, 1, 1)
 _days(d::Date) = Float64(Dates.value(d) - Dates.value(_EPOCH))
 _days(d::DateTime) = _days(Date(d))
 
-const _isna_el = SimLev._isna   # r/rnum.jl (seit 1.6.3)
+const _isna_el = SimLev._isna   # gnu_util.jl (seit 1.6.3)
 
 function _from_seq(vals::AbstractVector; names = nothing, scalar = false)
     kinds = Set{Symbol}()

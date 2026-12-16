@@ -17,7 +17,6 @@ export signal_analysis, sharpe_test, overfit_reality_check, sharpe_min_track_rec
 include("gnu_analysis_tests.jl")
 include("ueb_analysis_tests.jl")
 include("ind_analysis_tests.jl")
-include("por_analysis_tests.jl")
 include("aus_analysis_tests.jl")
 include("pz_ind_analysistests.jl")   # Prüfzugang: Einheiten, die nur die Tests erreichen
 end # module

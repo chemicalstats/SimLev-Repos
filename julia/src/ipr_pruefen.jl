@@ -267,6 +267,73 @@ function chk_choice(@nospecialize(x), fn, arg, choices; null_ok::Bool = false)
     return x
 end
 
+"""
+    _match_arg(arg, choices; fn = nothing, arg = nothing)
+
+R's `match.arg(arg, choices)` (R 4.3.3, base/R/match.R): `nothing` oder der vollständige
+Auswahlvektor ergeben die erste Wahl, eindeutige Präfixe werden ergänzt; Prüfungen und
+Meldungen wortgleich zu R. Seit 1.6.1 die einzige Fassung (bis 1.6.0 daneben zwei
+Varianten ohne R's Meldungen bei einer Wahl, leerem oder nicht textförmigem Vektor); seit 1.6.3 auch für die
+damaligen Dateien config, dashboard, engine, sim_blocks und sim_phases (bis 1.6.2 dort noch `match_arg` aus der damaligen Datei config.jl, die einen
+Vektor mit Symbolen ablehnte und einen nicht textförmigen Vektor, dessen `string()` der ganzen Auswahl glich, als
+erste Wahl nahm). Seit 1.7.0 mit `fn` (Funktion) und `arg` (Argument): jede Ablehnung mit der Paketmeldung
+`auswahl` (R `.sl_arg`); ohne `fn` die Meldungen von R's `match.arg`.
+"""
+function _match_arg(value, choices; fn = nothing, arg = nothing)
+    if fn !== nothing
+        chs = String[String(c) for c in choices]
+        try
+            return _match_arg(value, chs)
+        catch e
+            e isa ErrorException || rethrow()
+            chk_stop("auswahl", fn, arg, join(("\"$(c)\"" for c in chs), ", "))
+        end
+    end
+    choices = String[String(c) for c in choices]
+    value === nothing && return choices[1]
+    if value isa Union{AbstractVector,Tuple}
+        all(v -> v isa Union{AbstractString,Symbol}, value) || error("'arg' must be NULL or a character vector")
+        String[String(v) for v in value] == choices && return choices[1]
+        length(value) > 1 && error("'arg' must be of length 1")
+        value = isempty(value) ? "" : first(value)
+    end
+    value isa Union{AbstractString,Symbol} || error("'arg' must be NULL or a character vector")
+    v = String(value)
+    i = findfirst(==(v), choices)
+    if i === nothing && !isempty(v)
+        hits = findall(c -> startswith(c, v), choices)
+        length(hits) == 1 && (i = hits[1])
+    end
+    if i === nothing
+        chs = unique(filter(!isempty, choices))
+        error((length(chs) == 1 ? "'arg' should be " : "'arg' should be one of ") * join(("“$(c)”" for c in chs), ", "))
+    end
+    choices[i]
+end
+
+"""Auswahl wie R `match.arg` (`nothing` oder der ganze Auswahlvektor = erste Wahl, eindeutige Präfixe werden ergänzt;
+Länge 1 wie Einzelwert); alles andere mit der Meldung `auswahl` (R `.e3_choice`)."""
+function _e3_match_arg(@nospecialize(x), choices, fn, arg)
+    ch = String[String(c) for c in choices]
+    x === nothing && return ch[1]
+    SimLev.chk_nofactor(x, fn, arg)
+    if x isa Union{AbstractVector,Tuple} && length(x) == length(ch) && all(v -> v isa AbstractString, x) &&
+       String[String(v) for v in x] == ch
+        return ch[1]
+    end
+    x = chk_scalar(x)
+    if x isa AbstractString
+        v = String(x)
+        i = findfirst(==(v), ch)
+        if i === nothing && !isempty(v)
+            hits = findall(c -> startswith(c, v), ch)
+            length(hits) == 1 && (i = hits[1])
+        end
+        i === nothing || return ch[i]
+    end
+    chk_stop("auswahl", fn, arg, join(("\"$c\"" for c in ch), ", "))
+end
+
 "Einzelnes Datum (Date, DateTime oder Text wie as.Date); Ergebnis als `Date`."
 function chk_date1(@nospecialize(x), fn, arg; null_ok::Bool = false)
     x = chk_scalar(x)

@@ -48,3 +48,5 @@ NULL
   }
   match(x, table)
 }
+
+.num_n <- function(a, b) if (length(a) && length(b)) max(length(a), length(b)) else 0L

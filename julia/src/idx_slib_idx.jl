@@ -6,8 +6,6 @@
 # setzen die Meldungen und bauen die Ergebnisobjekte.
 
 _idx_ptr(v) = v === nothing ? C_NULL : v
-# Länge eines übergebenen Felds für den Kern (nothing: 0)
-_idx_len(v) = v === nothing ? Int64(0) : Int64(length(v))
 
 "Anleihe-Index: (Index, Duration, Konvexität, erste Zeile mit Rendite je Kuponperiode <= -100 % oder 0) (`sl_idx_bond`)."
 function idx_bond(y::Vector{Float64}, day::Vector{Float64}, maturity::Float64, m::Float64, exact::Bool, start::Float64)

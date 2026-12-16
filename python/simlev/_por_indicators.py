@@ -2,7 +2,7 @@
 
 Diese Datei enthält:
   _mask_gemeinsam()
-Hüllen im Modul simlev._ext: src/_ext_gka.cpp (ind_mask_gemeinsam).
+Hüllen im Modul simlev._ext: src/_ext_gka.cpp (gka_mask_gemeinsam).
 """
 from __future__ import annotations
 
@@ -29,6 +29,6 @@ def _mask_gemeinsam(n, X, filled, day, mode, regel=0):
             hat[j] = 1
             F[j] = np.asarray(f, dtype=bool)
     mask = np.empty(n, dtype=np.int32)
-    _ext.ind_mask_gemeinsam(Xa, k, F, hat, None if day is None else np.ascontiguousarray(day, dtype=np.float64),
+    _ext.gka_mask_gemeinsam(Xa, k, F, hat, None if day is None else np.ascontiguousarray(day, dtype=np.float64),
                             int(mode), int(regel), mask)
     return mask != 0

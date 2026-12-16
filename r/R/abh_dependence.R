@@ -19,8 +19,8 @@
 #  dependence_validate()   erhalten Bootstrap-Pfade die historische
 #                          Abhaengigkeitsstruktur?
 #
-# Diese Datei enthaelt: .e4_names(), .e4_vec(), .e4_data(), .e4_disjoint(), .e4_count(), .e4_probs(),
-#   .dep_returns(), .kendall(), .pobs(), .dep_rv(), .COP_FAM, .cop_code(), .cop_name_ok(), .cop_default(),
+# Diese Datei enthaelt: .e4_names(), .e4_vec(), .e4_data(), .e4_disjoint(), .e4_probs(),
+#   .dep_returns(), .kendall(), .pobs(), .COP_FAM, .cop_code(), .cop_name_ok(), .cop_default(),
 #   .COP_EXPERIMENTELL, .cop_experimentell(), .COP_CRIT, .cop_criterion(), .cop_crit_code(), .cop_fit_core(),
 #   .e4_families(), .tail_frame(), .tail_dep_fun(), .dep_regimes(), .e4_breaks(), .e4_pick(),
 #   print.SimLevDependence(), plot.SimLevDependence(), .qr_scale(), .qr_unscale(), print.SimLevTailRegression(),
@@ -71,13 +71,6 @@
   invisible(a)
 }
 
-# Anzahl: ganze Zahl >= lo, hoechstens hi (Anzahlen <= 10^8)
-.e4_count <- function(x, fn, arg, lo = 1, hi = SL_MAX_N, null_ok = FALSE) {
-  if (is.null(x) && null_ok) return(invisible(x))
-  chk_int1(x, fn, arg, lo = lo)
-  chk_max(x, hi, fn, arg)
-  invisible(x)
-}
 
 # Vektor von Anteilen echt zwischen 0 und 1, ohne doppelte Werte
 .e4_probs <- function(x, fn, arg) {
@@ -135,9 +128,6 @@
 # seit 1.7.0 im Kern (research_vec op 58 Art 0: rank(x, "average") / (n + 1), NA zuletzt wie rank)
 .pobs <- function(x) { r <- .dep_rv(0, x, numeric(0), length(x)); names(r) <- names(x); r }
 
-# Rechnungen von dependence, regimes und vine im Kern (seit 1.7.0; research_vec op 58, Arten in
-# core/slk_por_research.h)
-.dep_rv <- function(art, x, par, nout) .research_vec(58L, as.double(x), c(art, par), nout)
 
 # ── Familien im Kern (seit 1.6.6; core/slc_abh_cop.h) ──
 # Nummern der Familien im Kern (eigene Nummern, nicht die von VineCopula); neue Familien nur über den Kern

@@ -258,3 +258,54 @@ function _rot_vol(data, a, day::Vector{Float64}, n::Integer)
     neg > 0 && @warn "NaNs produced"
     return vol
 end
+
+_dp() = SimLev.DataPrep   # Prüfhilfen (data_prep.jl, seit 1.6.4)
+
+_to_date(x, what = "date") = SimLev.DataPrep._to_date(x, what)
+
+_col(x::RFrame, k) = x[String(k)]
+_col(x::NamedTuple, k) = getfield(x, Symbol(k))
+_col(x::AbstractDict, k) = haskey(x, k) ? x[k] : x[Symbol(k)]
+
+"`as.numeric` einer Spalte (missing → NA)."
+_num(v) = Float64[z === missing || z === nothing ? NA : Float64(z) for z in (v isa RVector ? v.values : v)]
+
+# Schlüssel einer Liste (RList, Dict, NamedTuple) als Text; `nothing` für andere Typen
+_keys_str(r) = r isa NamedTuple ? [String(k) for k in keys(r)] : r isa AbstractDict ? [string(k) for k in keys(r)] : nothing
+
+"Länge eines Signalvektors (Wahrheitswerte oder Zahlen 0/1, NA erlaubt, eindimensional) oder `nothing`."
+function _e5_sigvec_len(@nospecialize(v))
+    (v isa SimLev.RFmt.RFactor || v isa AbstractString || v === nothing) && return nothing
+    v isa RVector && (v = v.values)
+    a = v isa Union{Bool,Real,Missing} ? Any[v] : v isa AbstractVector ? v : nothing
+    a === nothing && return nothing
+    # Textvektor (auch nur aus missing, z. B. Union{Missing,String}[missing], seit 1.6.4 auch mit nothing im
+    # Elementtyp wie _is_chr) wie R NA_character_: kein Signal
+    T = Base.nonnothingtype(nonmissingtype(eltype(a)))
+    T !== Union{} && T <: AbstractString && return nothing
+    for e in a
+        (e === missing || e isa Bool) && continue
+        (e isa Real && (isnan(Float64(e)) || Float64(e) == 0 || Float64(e) == 1)) && continue
+        return nothing
+    end
+    return length(a)
+end
+
+"""
+Handelstage der Risikoanlagen (seit 1.7.0; Kern trading_mask: Attribut filled der Spalte, sonst Regel auto, Zeilen ohne
+Kurs zählen nicht): eine Zeile zählt, wenn mindestens eine Risikoanlage handelt (R `.tac_handel`).
+"""
+function _tac_handel(data, risky, day)
+    IN = SimLev.Indicators
+    fm = data isa SimLev.RFrame ? get(SimLev.attrs(data), "filled", nothing) : nothing
+    fc = fm isa SimLev.RFrame && SimLev.nrow(fm) == length(day) ? names(fm) : String[]
+    hd = falses(length(day))
+    for a in risky
+        x = Vector{Float64}(_num(_col(data, a)))
+        f = a in fc ? Bool[v === true for v in fm[a]] : nothing
+        mk, _, _ = IN._mask(x, f, f === nothing ? Vector{Float64}(day) : nothing, IN._MASK[f === nothing ? "auto" : "filled"],
+                            IN._HANDEL["wert"])
+        hd .|= (mk .!= 0)
+    end
+    return hd
+end

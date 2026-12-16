@@ -13,7 +13,7 @@ import pytest
 import simlev as sl
 from simlev import _ext
 from simlev import _gmo_lib_models as L_gmo, _boo_lib_models as L_boo
-from simlev._dsh_signals_core import research_vec as rv
+from simlev._gnu_signals_core import research_vec as rv
 
 
 def _still(f, *a, **k):
@@ -197,7 +197,7 @@ def test_ms_start_mittel_hoch():
     np.testing.assert_allclose(kenn[:2], [np.var(y, ddof=1), np.sqrt(d.max() / d.min())], rtol=1e-12)
 
     def gen(vref):
-        s = sl._abh_lib.main_stream(3)
+        s = sl._gzu_lib.main_stream(3)
         return L_boo.boot_ms_garch(20, 0, 1, 2, [0, 0], [0, 0], [0, 0], [1, 1], [0, 0], [0, 0], [0, 0], np.eye(2),
                                np.zeros((2, 2)), [1, 1], [1, 0], [np.arange(1, 3), np.arange(1, 3)], [-1.0, 1.0], [], [], [],
                                [], [], [], [], np.zeros((0, 0)), h_start=np.full((2, 2), 4e-4), vref=vref, stream=s)

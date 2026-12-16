@@ -5,6 +5,7 @@
 Diese Datei enthält:
   _NA
   _rget()  Element eines SimLevResult (Attribut, Schlüssel) oder ``default``.
+  _is_result()
 """
 from __future__ import annotations
 
@@ -13,10 +14,10 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from ._dsh_signals_core import research_vec as _rvec
+from ._gnu_signals_core import research_vec as _rvec
 from ._r import fmt as _fmt
-from ._boo_util import _quiet
-from ._ent_bootstrap import _get
+from ._gnu_util import _quiet
+from ._gnu_bootstrap import _get
 from ._ipr_pruefen import chk_num1, chk_stop
 
 __all__ = ["result_index"]
@@ -105,5 +106,9 @@ from ._ipr_pruefen import quiet_fp  # noqa: E402
 quiet_fp(globals(), ["result_index"])
 
 
+def _is_result(x) -> bool:
+    from ._sim_result import SimLevResult
+    return isinstance(x, SimLevResult) or "SimLevResult" in getattr(x, "r_class", ())
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._ent_withdrawal import _is_result  # noqa: E402

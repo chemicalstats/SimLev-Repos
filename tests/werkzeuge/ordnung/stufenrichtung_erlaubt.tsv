@@ -1,0 +1,5 @@
+quelle_bereich	ziel_bereich	muster	grund
+*	IPR	*	Infrastruktur Prüfen und Melden (Eingabeprüfung, Meldungstexte, R-Typen und Umgebung der Ports): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen
+*	IRN	*	Infrastruktur R-Nachbildungen der Ports (Zahlformat, Sortierung, Statistik, lineare Algebra): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen
+*	IAU	*	Infrastruktur Ausgabe (SVG-Grafik, Datumsausgabe): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen
+*	ILS	*	Infrastruktur Laufsteuerung (Parallelität, Meldungsstrom, Threadgrenze): von jeder Stufe benutzbar, von der Stufenrichtung ausgenommen

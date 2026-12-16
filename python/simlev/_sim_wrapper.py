@@ -23,14 +23,15 @@ from typing import Any, Mapping
 import numpy as np
 import pandas as pd
 
-from ._sim_dates import fmt_date
-from . import _sim_dependence_core as _dcore
+from ._kon_util import fmt_date
+from . import _sim_wrapper_core as _dcore
 from ._r.rformat import r_format1
-from ._sim_base import _FEE, _Frame, _StudyCache, _filled_matrix, _isna
+from ._sim_base import _FEE, _Frame, _filled_matrix
+from ._kon_sim_base import _StudyCache, _isna
 from ._sim_blocks import SimLevSplitRule, sim_costs
 from ._sim_config import _strategy_columns
-from ._sim_data_prep import _days_to_civil
-from ._stu_util import _cond_msg
+from ._kon_data_prep import _days_to_civil
+from ._sim_util import _cond_msg
 from ._ipr_pruefen import chk_msg, chk_stop
 
 
@@ -282,6 +283,3 @@ from ._ipr_pruefen import quiet_fp  # noqa: E402
 
 quiet_fp(globals(), ["_wrapper_nav_calc"])
 
-
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._wra_wrapper import SimLevWrapperConfig, _NavAttrs, SimLevWrapperNav  # noqa: E402

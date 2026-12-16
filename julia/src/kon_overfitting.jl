@@ -16,3 +16,23 @@ function _dates(x, what)
     d isa Date && return [d]
     return collect(d)
 end
+
+"Element einer Liste (`x\$k`, `NULL` → `nothing`)."
+function _lget(x, k::AbstractString)
+    x === nothing && return nothing
+    x isa SL.RList && return get(x, k, nothing)
+    x isa SL.RFrame && return haskey(x, k) ? x[k] : nothing
+    x isa NamedTuple && return get(x, Symbol(k), nothing)
+    x isa SL.Strategy && return nothing
+    if x isa AbstractDict
+        haskey(x, k) && return x[k]
+        haskey(x, Symbol(k)) && return x[Symbol(k)]
+        return nothing
+    end
+    x isa AbstractVector{<:Pair} && (for p in x; String(string(p.first)) == k && return p.second; end; return nothing)
+    return nothing
+end
+
+_days(d::Date) = Dates.value(d - Date(1970, 1, 1))
+
+_tofloat(v) = Float64[_f64(e) for e in v]

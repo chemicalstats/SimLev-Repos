@@ -13,9 +13,9 @@
 - :func:`tail_covar`       CoVaR / Delta-CoVaR (Adrian & Brunnermeier 2016)
 - :func:`dependence_validate`  erhalten Bootstrap-Pfade die Abhängigkeitsstruktur?
 
-Diese Datei enthält: _RNAN, _boot_boo(), _boot_gnu(), _sl_gla(), _sl_abh(), _sl_gzu(), _e4_names(), _e4_vec(),
-  _e4_data(), _e4_disjoint(), _e4_count(), _e4_probs(), _e4_breaks(), _e4_pick(), _dep_rv(), _num(), _pobs(),
-  _combn2(), _complete_rows(), _date_str(), _sprintf(), _sprintf_vec(), _bincode(), _as_matrix(), _cor(), _cor1(),
+Diese Datei enthält: _RNAN, _boot_boo(), _boot_gnu(), _sl_gla(), _sl_gpa(), _sl_gzu(), _e4_names(),
+  _e4_data(), _e4_disjoint(), _e4_probs(), _e4_breaks(), _e4_pick(), _num(), _pobs(),
+  _combn2(), _complete_rows(), _sprintf(), _sprintf_vec(), _bincode(), _as_matrix(), _cor(), _cor1(),
   _dep_returns(), _as_names(), _kendall(), _COP_FAM, _COP_R_LEN, _cop_code(), _cop_name_ok(), _cop_default(),
   _COP_EXPERIMENTELL, _cop_experimentell(), _COP_CRIT, _cop_std(), _cop_criterion(), _cop_crit_code(),
   _cop_fit_core(), _finite_pairs(), _tail_frame(), _f64(), _tail_dep_fun(), _signif_str(), _dep_regimes(), _i32(),
@@ -42,10 +42,10 @@ from ._r import fmt as _fmt
 from ._r.rlist import RList
 from ._r.stats_sort import _bincode as _st_bincode   # C-Kern sl_r_bincode (seit 1.6.0)
 from ._r.stats_sort import _warn as _st_warn
-from ._por_util import _match_arg
+from ._ipr_pruefen import _match_arg
 from ._gnu_util import _stats
-from ._ent_util import _fmt1
-from ._kon_util import _message as message
+from ._gnu_util import _fmt1
+from ._gnu_util import _message as message
 from ._ipr_pruefen import flach_stop  # seit 1.7.0
 
 __all__ = [
@@ -77,10 +77,10 @@ def _sl_gla():
     return _gla_lib_linalg
 
 
-def _sl_abh():
-    """Zufall der C-Bibliothek slc: ``simlev._gzu_lib``."""
-    from . import _abh_lib
-    return _abh_lib
+def _sl_gpa():
+    """Threads der C-Bibliothek slc: ``simlev._gpa_lib``."""
+    from . import _gpa_lib
+    return _gpa_lib
 
 
 def _sl_gzu():
@@ -95,8 +95,7 @@ def _sl_gzu():
 # ═════════════════════════════════════════════════════════════════════════════
 
 from ._ipr_pruefen import (chk_bool1, chk_choice, chk_cols, chk_col_nofactor, chk_df, chk_fmt, chk_int1,  # noqa: E402
-                       chk_is_factor, chk_max, chk_msg, chk_name1, chk_nofactor, chk_num1, chk_scalar, chk_stop,
-                       SL_MAX_N)
+                       chk_is_factor, chk_msg, chk_name1, chk_nofactor, chk_num1, chk_scalar, chk_stop)
 
 
 def _e4_names(x, fn, arg, null_ok=False, no_date=True):
@@ -117,26 +116,6 @@ def _e4_names(x, fn, arg, null_ok=False, no_date=True):
     return v
 
 
-def _e4_vec(x, fn, arg):
-    """Numerischer Vektor (keine Matrix, Tabelle, Liste aus Feldern, kein Text, keine Wahrheitswerte, keine Kategorie);
-    NA erlaubt; eine einzelne Zahl zählt als Vektor der Länge 1 (R ``.e4_vec``)."""
-    chk_nofactor(x, fn, arg)
-    ok = False
-    if _e4_numscalar(x):
-        ok = True
-    elif isinstance(x, pd.Series):
-        ok = len(x) >= 1 and pd.api.types.is_numeric_dtype(x.dtype) and not pd.api.types.is_bool_dtype(x.dtype)
-    elif isinstance(x, np.ndarray):
-        if x.ndim == 1 and x.size >= 1:
-            ok = x.dtype.kind in "fiu" or (x.dtype == object and all(_e4_numscalar(v) or _e4_isna(v) for v in x)
-                                           and any(_e4_numscalar(v) for v in x))
-    elif isinstance(x, (list, tuple)):
-        ok = len(x) >= 1 and all(_e4_numscalar(v) or _e4_isna(v) for v in x) and any(_e4_numscalar(v) for v in x)
-    if not ok:
-        chk_stop("zahlen", fn, arg)
-    return x
-
-
 def _e4_data(data, cols, fn):
     """Kursdaten: Tabelle mit Spalte ``date`` (keine Kategorie) und den Zahlenspalten ``cols``
     (R ``.e4_data``)."""
@@ -153,16 +132,6 @@ def _e4_disjoint(a, b, fn, arg_a, arg_b):
     if set(a or []) & set(b or []):
         chk_stop("e4.gemeinsam", fn, arg_a, arg_b)
     return a
-
-
-def _e4_count(x, fn, arg, lo=1, hi=None, null_ok=False):
-    """Anzahl: ganze Zahl >= lo, höchstens hi (R ``.e4_count``). Ergebnis: Einzelwert."""
-    x = chk_scalar(x)
-    if x is None and null_ok:
-        return x
-    chk_int1(x, fn, arg, lo=lo)
-    chk_max(x, SL_MAX_N if hi is None else hi, fn, arg)
-    return x
 
 
 def _e4_probs(x, fn, arg):
@@ -216,13 +185,6 @@ def _e4_pick(v, nm, fn, arg):
 # Kleine R-Hilfen (base-Semantik)
 # ═════════════════════════════════════════════════════════════════════════════
 
-def _dep_rv(art, x, par, nout):
-    """Rechnungen von dependence, regimes und vine im Kern (seit 1.7.0; ``research_vec`` op 58, Arten in
-    ``core/slk_por_research.h``)."""
-    from ._dsh_signals_core import research_vec
-    return research_vec(58, np.asarray(x, dtype=np.float64).ravel(),
-                        np.concatenate(([float(art)], np.asarray(par, dtype=np.float64).ravel())), nout)
-
 
 def _num(x):
     """``as.numeric(x)`` für Spalten/Vektoren (nicht Zahlen -> NA)."""
@@ -266,11 +228,6 @@ def _complete_rows(*cols):
         elif a.dtype == object:
             ok &= np.array([not (v is None or (isinstance(v, float) and math.isnan(v))) for v in a], dtype=bool)
     return ok
-
-
-def _date_str(d):
-    s = _fmt.format_date(np.asarray([d], dtype="datetime64[D]"))
-    return str(np.asarray(s, dtype=object).ravel()[0])
 
 
 def _sprintf(fmt, *args):
@@ -463,7 +420,7 @@ def _cop_fit_core(family, u, v, opt=0):
     f, r = _cop_code(family)
     res = np.zeros(_COP_R_LEN + 2, dtype=np.float64)
     _ext.slc_cop_fit(f, r, np.ascontiguousarray(u, dtype=np.float64), np.ascontiguousarray(v, dtype=np.float64),
-                     _sl_abh().nthreads(), res, int(opt))
+                     _sl_gpa().nthreads(), res, int(opt))
     return res
 
 
@@ -1176,7 +1133,7 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
         ptab["t_rho"] = [float(t["par1"].iloc[0]) for t in tf]
         ptab["t_nu"] = [float(t["par2"].iloc[0]) for t in tf]
     roll = None
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     Xf = np.ascontiguousarray(X.ravel(order="F"))
     if n > window:
         # seit 1.7.0 im Kern (research_vec op 48: cv / sqrt(pmax(vx vy, 1e-300)) je Paar); Fenster ohne Schwankung NA
@@ -1272,7 +1229,7 @@ def dependence_analysis(data, assets, *, conditions=None, frequency=("week", "da
                 # seed=None -> einmal k aus G (beim ersten Bootstrap), dann je Zustand wie seed=k
                 if seed is None:
                     seed = _sl_gzu().next_seed()
-                S = _sl_abh().main_stream(seed, "dependence_analysis")
+                S = _sl_gzu().main_stream(seed, "dependence_analysis")
                 # seit 1.7.0 die Schleife über die Wiederholungen im Kern (core/slc_abh_dep.cpp, sl_dep_boot); seit 1.7.0
                 # p = min(1, 2 (Anzahl + 1) / (gültige + 1)) und NA bei weniger als B / 2 gültigen Wiederholungen
                 np_ = len(pidx)
@@ -1720,7 +1677,7 @@ def quantile_regression(y, X=None, tau=0.5, *, intercept=True, tol=1e-10, maxit=
 def _qr_scale(X, intercept):
     """``.qr_scale`` (seit 1.6.5): (Z, m, s) mit Z = (X - m) / s je Spalte außer der Konstanten (seit 1.7.0 im Kern,
     research_vec op 23)."""
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     X = np.asarray(X, dtype=np.float64)
     n, p = X.shape
     o = research_vec(23, X.ravel(order="F"), [float(n), float(p), 1.0 if intercept else 0.0], n * p + 2 * p)
@@ -1729,7 +1686,7 @@ def _qr_scale(X, intercept):
 
 def _qr_unscale(g, sx, intercept):
     """``.qr_unscale``: Steigung g_j / s_j, Konstante g_0 - sum(g_j m_j / s_j) (seit 1.7.0 im Kern, research_vec op 24)."""
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     g = np.asarray(g, dtype=np.float64).ravel()
     x = np.concatenate([g, np.asarray(sx[1], dtype=np.float64).ravel(), np.asarray(sx[2], dtype=np.float64).ravel()])
     return research_vec(24, x, [float(g.size), 1.0 if intercept else 0.0], g.size)
@@ -1857,7 +1814,7 @@ def tail_regression(data, asset, drivers, *, quantiles=(0.05, 0.25, 0.5, 0.75, 0
         if block is None:
             block = float(_dep_rv(5, y, (), 1)[0])                      # seit 1.7.0 im Kern (op 58 Art 5)
 
-        S = _sl_abh().main_stream(seed, "tail_regression")                     # Hauptstrom
+        S = _sl_gzu().main_stream(seed, "tail_regression")                     # Hauptstrom
         # seit 1.7.0 im Kern (tail_reg_boot in core/slk_por_research.h; bis 1.6.6 hier mit einem Kernaufruf je Quantil
         # und Wiederholung), wie R
         se, lo, hi, n_failed = _core.tail_reg_boot(y, X1, quantiles, est, float(block), int(B), S)
@@ -2020,7 +1977,7 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
         _sw.warn(chk_msg("c.covar_rand", fn, nr, chk_fmt(q)), UserWarning, stacklevel=2)
     # seit 1.7.0 im Kern (research_vec op 50): je Anlage die drei Quantilsregressionen, CoVaR und Delta-CoVaR je
     # Periode und die Zusammenfassung; meldet der Kern eine Regression, liefert quantile_regression die Meldung
-    from ._dsh_signals_core import research_vec
+    from ._gnu_signals_core import research_vec
     m = 0 if M is None else M.shape[1]
     L = 8 + 3 * nr
     XA = [100 * rd[a].to_numpy(dtype=np.float64) for a in assets]
@@ -2058,7 +2015,7 @@ def tail_covar(data, system, assets, *, state=None, q=0.05, frequency=("week", "
         # stationäre Ziehung der Perioden und dieselbe Rechnung; sd und 5-/95-%-Quantile von beta und delta_covar
         if block is None:
             block = float(_dep_rv(5, ys, (), 1)[0])                    # Blocklänge wie tail_regression (op 58 Art 5)
-        S = _sl_abh().main_stream(seed, fn)                                # Hauptstrom
+        S = _sl_gzu().main_stream(seed, fn)                                # Hauptstrom
         bo = _core.tail_covar_boot(ys, np.column_stack(XA), M, float(q), float(block), int(B), S)
         sm = out["summary"]
         for c, nm_ in enumerate(("beta_se", "beta_lower", "beta_upper", "delta_covar_se", "delta_covar_lower",
@@ -2217,7 +2174,8 @@ quiet_fp(globals(), [
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._gnu_dependence import _NAN, _days  # noqa: E402
+from ._gnu_dependence import _NAN, _days, _date_str  # noqa: E402
 from ._kon_dependence import _e4_numscalar, _e4_numcol  # noqa: E402
 from ._por_dependence import _dep_inputs  # noqa: E402
-from ._reg_dependence import _e4_isna  # noqa: E402
+from ._ind_dependence import _dep_rv  # noqa: E402
+from ._kon_dependence import _e4_count, _e4_vec  # noqa: E402

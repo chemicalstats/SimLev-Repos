@@ -46,7 +46,7 @@ function _factor_codes(res)
     error(SimLev.chk_msg("m.factor_codes", typeof(res)))
 end
 "`cut(x, k, labels = FALSE)` → Codes 1..k."
-_cut_n(x, k) = Float64.(SimLev.Dependence._cut_n(x, Int(k)))   # Hülle um sl_r_cut_n (wie abh_dependence.jl, reg_dependence.jl)
+_cut_n(x, k) = Float64.(SimLev.Dependence._cut_n(x, Int(k)))   # Hülle um sl_r_cut_n (wie kon_dependence.jl)
 
 const _ST_NAMES = ["n", "mean", "median", "win_rate", "sd", "t"]
 # Verfahren des Spread-Tests (Code des Kerns sl_ana_bins) und Beschriftung im Druck (seit 1.7.0)
@@ -432,3 +432,8 @@ function _plot_signal(x)
                         "scatter" => sc)
     return (_ana_svg_done(s), data)
 end
+
+"""Übrige Rechnungen von analysis_tests und optimize im Kern (seit 1.7.0, research_vec op 60; Arten in
+core/slk_iba_verteiler.h)."""
+_oa_rv(art, x, par, nout) = SimLev.SignalsCore.research_vec(60, Float64[Float64(v) for v in x],
+                                                            Float64[art; Float64[Float64(p) for p in par]], nout)

@@ -2,6 +2,8 @@
 """Aufrufkarte aus dem Einheitenregister und Prüfung der Ordnungsregeln.
 
     karte_pruefen.py --repo <repo> --register <ordner> [--check]
+    karte_pruefen.py --repo <repo> --register <ordner> --stufen --aus <kanten.tsv> [--verstoesse <tsv>] [--paare <tsv>]
+                     [--erlaubt <tsv>] [--check]
 
 Kanten: C/C++ aus kanten_kern.tsv (register.py: Referenzen im Rumpf, Gerufener über Name und Signatur aufgelöst, bei
 mehreren Kandidaten bevorzugt dieselbe Datei); R: Namen mit "(" gegen R-Einheiten, C_<name> gegen r/src; Python: Namen
@@ -20,8 +22,26 @@ Prüfungen, sobald die Spalte bereich gefüllt ist: bereich_schicht (je Datei ei
 --check: schreibt nichts (weder kanten.tsv noch kanten_grob.tsv noch kanten_befunde.tsv) und vergleicht die Befunde
 mit dem abgelegten <register>/kanten_befunde.tsv; Ende 1, wenn ein Befund neu ist oder entfallen ist (der Bestand wird
 ohne --check neu geschrieben). Nur Standardbibliothek; deterministisch.
+
+--stufen (Stufenrichtung; schreibt nichts in den Registerordner, nur die Dateien unter --aus, --verstoesse, --paare):
+Ein Bereich benutzt nur Bereiche derselben oder einer inneren Stufe. Die Stufe je Bereich kommt aus zuordnen.py (STUFE,
+FOLGE: IHO, GKX -1; GEL, GPA, GNU, GFE, GSP, GLA, GOP, GKA, GRE, GZU, GFM 0; GMO, GRX 0,5; KON, IDX, IND 1; SIM 2;
+AUS 3; Fachbereiche 4; Infrastruktur IPR, IAU, ILS, IGE, IBA, IRN, PRN 5). Bereich einer Einheit: Spalte bereich in
+einheiten.tsv, sonst der des Dateirests, sonst der Bau-Tabelle core/dateien.tsv (ein Bereich), sonst der Dateiname
+(slc_<ber>_, b_<ber>, _ext_<ber>, <ber>_ …; so auch die Verteilerrümpfe in slk_iba_verteiler.h: IBA). Kanten: die
+Karte dieses Werkzeugs (Arten c, call, ext, ccall, r, py, jl, bezug) und zusätzlich include (C/C++ #include; Kopien
+in r/src, python/src/core gelten als die Datei in core/), kontext (Kopf nutzt einen Namen, den erst eine einbindende
+Datei mitbringt; Name mit _, Großbuchstabe oder Ziffer, nicht lokal deklariert), einbettung (Kopf übersetzt nur hinter
+der einbindenden Datei; nicht, wenn nur der Wirtsrahmen IHO/GKX fehlt), import (Python from/import, Ziel die
+definierende Einheit), include, using, import (Julia), verteiler (Hüllen-Einheit ruft research_vec mit fester op ->
+Rumpf des Zweigs, Bereich je Zweig); using/import ..SimLev ohne Namensliste zählt nicht (Namensraum; die Aufrufe
+SimLev.f sind Kanten). Befunde: stufe (innere zu äußerer Stufe, keine Ausnahme), bereich_unbekannt; ohne_bereich (ein
+Ende ohne Bereich), mehrdeutig (gegen die Richtung, aber mehrere gleichnamige Kandidaten) und erlaubt (Ausnahme) nur
+in --aus. Ausnahmen: stufenrichtung_erlaubt.tsv
+(quelle_bereich, ziel_bereich, muster, grund; fnmatch, muster gegen "<datei>:<name> -> <datei>:<name>").
+--check mit --stufen: Ende 1 bei Befunden.
 """
-import argparse, ast, collections, glob, os, re, sys
+import argparse, ast, collections, fnmatch, glob, os, re, sys
 
 sys.dont_write_bytecode = True
 RANG = {"K": 0, "B": 1, "H": 2}
@@ -311,15 +331,14 @@ def tabellen_kanten(repo, alle, nach_kurz, text_von):
     return kanten
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--repo", required=True); ap.add_argument("--register", required=True); ap.add_argument("--check", action="store_true")
-    a = ap.parse_args()
+def karte(a):
+    """Aufrufkarte aus einheiten.tsv und kanten_kern.tsv im Registerordner, ohne zu schreiben: (kanten, grob, Zahl der
+    groben Kanten ohne Tabellen, alle Einheiten)."""
     E = [z for z in lese(os.path.join(a.register, "einheiten.tsv")) if z["art"] == "rumpf"]
     nach_kurz = collections.defaultdict(list)
     for z in E: nach_kurz[(sprache(z["datei"]), kurz(z["name"], z["datei"]))].append(z)
     py_def = {(z["datei"], z["name"]) for z in E if z["datei"].endswith(".py")}
-    kanten = set(); befunde = []
+    kanten = set()
     # C/C++
     nach_voll = collections.defaultdict(list)
     for z in E:
@@ -504,7 +523,7 @@ def main():
                 for n in sorted(set(re.findall(r"(?<![\w.])" + re.escape(al) + r"\.(\w+)", t))):
                     if n in tab: ziele += [(w, "ext") for w in nach_kurz[("c", tab[n])] if w["schicht"] == "B"]
             imp_namen, imp_aliase = py_importe(z["datei"])
-            # Text-Dispatch _ext("mod", "name") (python/simlev/_aus_util.py) und Modulalias X = importlib.import_module("simlev.M")
+            # Text-Dispatch _ext("mod", "name") (python/simlev/_gnu_util.py) und Modulalias X = importlib.import_module("simlev.M")
             if "_ext" not in ext_al:
                 for mod, nm in sorted(set(re.findall(r"""(?<![\w.])_ext\(\s*["'](\w+)["']\s*,\s*["'](\w+)["']""", roh))):
                     d = f"python/simlev/{mod}.py"
@@ -627,6 +646,22 @@ def main():
     tab = tabellen_kanten(a.repo, alle, nach_kurz,
                           lambda d: texte[d] if d in texte else texte.setdefault(d, open(os.path.join(a.repo, d), encoding="utf-8").read().split("\n")))
     n_ohne = len(grob); grob |= tab
+    return kanten, grob, n_ohne, alle
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--repo", required=True); ap.add_argument("--register", required=True); ap.add_argument("--check", action="store_true")
+    ap.add_argument("--stufen", action="store_true", help="Stufenrichtung prüfen (schreibt nur --aus, --verstoesse, --paare)")
+    ap.add_argument("--aus", help="mit --stufen: Kanten zwischen verschiedenen Bereichen als TSV")
+    ap.add_argument("--verstoesse", help="mit --stufen: Befunde der Stufenrichtung als TSV")
+    ap.add_argument("--paare", help="mit --stufen: Zahl der Kanten je Bereichspaar als TSV")
+    ap.add_argument("--erlaubt", help="mit --stufen: Ausnahmetabelle (Vorgabe stufenrichtung_erlaubt.tsv neben dem Werkzeug)")
+    a = ap.parse_args()
+    if a.stufen: return stufen(a)
+    if a.aus or a.verstoesse or a.paare or a.erlaubt: ap.error("--aus, --verstoesse, --paare und --erlaubt nur mit --stufen")
+    kanten, grob, n_ohne, alle = karte(a)
+    befunde = []
     if not a.check:   # --check schreibt nichts
         with open(os.path.join(a.register, "kanten.tsv"), "w", encoding="utf-8") as fh:
             fh.write("von_datei\tvon_name\tnach_datei\tnach_name\tart\tkandidaten\n")
@@ -664,6 +699,312 @@ def main():
     for b in weg: print("entfallen\t" + "\t".join(b))
     print(f"gegen kanten_befunde.tsv: neu {len(neu)}, entfallen {len(weg)}")
     return 1 if (neu or weg) else 0
+
+
+# ---------------------------------------------------------------- Stufenrichtung (--stufen)
+HIER = os.path.dirname(os.path.abspath(__file__))
+REST = "<dateirest>"
+# Bereich aus dem Dateinamen, wenn weder die Einheit noch der Dateirest noch die Bau-Tabelle einen Bereich nennen
+_NAME_BEREICH = [r"^core/sl[ck]_([a-z]{3})_", r"^core/cabi_([a-z]{3})[._]", r"^r/src/b_([a-z]{3})[._]",
+                 r"^python/src/_ext_([a-z]{3})[._]", r"^julia/src/b_([a-z]{3})\.jl$", r"^r/R/(?:pz_)?([a-z]{3})[._]",
+                 r"^python/simlev/_(?:pz_)?([a-z]{3})[._]", r"^julia/src/(?:pz_)?([a-z]{3})[._]"]
+
+
+def stufen_def():
+    """Stufen je Bereich aus zuordnen.py (eine Quelle für Zuordnung und Prüfung): Funktion stufe(bereich) und die
+    bekannten Bereiche (FOLGE). zuordnen.py wird nur geladen, nicht ausgeführt."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_zuordnen_stufen", os.path.join(HIER, "zuordnen.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m.stufe, set(m.FOLGE)
+
+
+def lese_erlaubt(p):
+    """Ausnahmen der Stufenrichtung: quelle_bereich, ziel_bereich, muster, grund (fnmatch; muster gegen
+    "<quelle_datei>:<quelle_name> -> <ziel_datei>:<ziel_name>"); Zeilen mit # am Anfang sind Kommentare."""
+    if not os.path.exists(p): sys.exit(f"karte_pruefen.py: Ausnahmetabelle {p} fehlt")
+    t = [z for z in open(p, encoding="utf-8").read().split("\n") if z and not z.startswith("#")]
+    k = t[0].split("\t")
+    if k[:4] != ["quelle_bereich", "ziel_bereich", "muster", "grund"]: sys.exit(f"karte_pruefen.py: Kopf von {p}: {k}")
+    aus = [dict(zip(k, z.split("\t"))) for z in t[1:]]
+    for z in aus:
+        if not z.get("grund"): sys.exit(f"karte_pruefen.py: Ausnahme ohne Grund in {p}: {z}")
+    return aus
+
+
+def stufen_einbindungen(repo, c_dateien):
+    """C/C++: #include "x" außerhalb von Kommentaren; Ziel im Ordner der Datei, sonst die kanonische Datei in core/
+    (Kopien in r/src und python/src/core zählen als die Datei in core/). Liefert (von_datei, zeile, nach_datei)."""
+    kern = {os.path.basename(d): d for d in c_dateien if d.startswith("core/")}
+    aus = []
+    for d in sorted(c_dateien):
+        p = os.path.join(repo, d)
+        if not os.path.exists(p): continue
+        s = ohne_kommentare(open(p, encoding="utf-8", errors="replace").read(), "c")
+        for m in re.finditer(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"', s, re.M):
+            x = m.group(1); ziel = os.path.normpath(os.path.join(os.path.dirname(d), x))
+            if ziel not in c_dateien: ziel = kern.get(os.path.basename(x))
+            if ziel and ziel != d: aus.append((d, s.count("\n", 0, m.start()) + 1, ziel))
+    return aus
+
+
+def stufen_kontext(repo, einb, alle):
+    """C/C++-Köpfe, die nur hinter einer einbindenden Datei übersetzen: Bezeichner im Code eines Kopfs (ohne Kommentare und
+    Zeichenketten), die eine andere Kerndatei definiert (Makro, struct/class/union/enum, using/typedef, Namensraum,
+    Rumpf, Konstante), die weder der Kopf selbst noch seine Einbindungen (mittelbar) liefern, wohl aber eine einbindende
+    Datei mit ihren Einbindungen. Liefert (kopf, einbindende_datei, liefernde_datei, bezeichner)."""
+    c = sorted({d for d in {z["datei"] for z in alle} if sprache(d) == "c"})
+    code = {}
+    for d in c:
+        p = os.path.join(repo, d)
+        if os.path.exists(p):
+            s = open(p, encoding="utf-8", errors="replace").read(); code[d] = ersetze_art(s, zerlege(s, "c"), b"ks")
+    definiert = collections.defaultdict(set)   # Datei -> Bezeichner
+    for d, s in code.items():
+        for mu in (r"^[ \t]*#[ \t]*define[ \t]+(\w+)", r"\b(?:struct|class|union|enum(?:[ \t]+class)?)[ \t]+(\w+)[ \t\n]*[{:]",
+                   r"\busing[ \t]+(\w+)[ \t]*=", r"\btypedef\b[^;{}]*?\b(\w+)[ \t]*;", r"\bnamespace[ \t]+(\w+)[ \t\n]*\{"):
+            definiert[d] |= set(re.findall(mu, s, re.M))
+    for z in alle:
+        if sprache(z["datei"]) == "c" and z["art"] in ("rumpf", "konstante"): definiert[z["datei"]].add(kurz(z["name"]))
+    wo = collections.defaultdict(set)
+    for d, ns in definiert.items():
+        for n in ns: wo[n].add(d)
+    direkt = collections.defaultdict(set); von = collections.defaultdict(set)
+    for vd, _, nd in einb: direkt[vd].add(nd); von[nd].add(vd)
+    huelle = {}
+    def schluss(d):
+        if d not in huelle:
+            huelle[d] = {d}; stapel = [d]
+            while stapel:
+                for x in direkt[stapel.pop()]:
+                    if x not in huelle[d]: huelle[d].add(x); stapel.append(x)
+        return huelle[d]
+    aus = set()
+    for h in c:
+        if not h.endswith(".h") or h not in code or not von[h]: continue
+        eigen = set().union(*(definiert[x] for x in schluss(h)))
+        # frei genutzt: nicht nach . -> ::, nicht als lokale Variable oder Parameter deklariert, mindestens 4 Zeichen, mit
+        # Unterstrich, Großbuchstabe oder Ziffer (globale Namen des Kerns; Wörter wie value sind meist Felder)
+        frei = set(re.findall(r"(?<![\w.>:])(?<!->)([A-Za-z_]\w{3,})\b", code[h]))
+        lokal = set(re.findall(r"\b(?:int|unsigned|long|double|float|bool|char|auto|size_t|u?int(?:8|16|32|64)_t|const)\b[ \t*&]+([A-Za-z_]\w*)", code[h]))
+        fehlt = {n for n in frei - eigen - lokal if wo.get(n) and re.search(r"[_A-Z0-9]", n)}   # Namen wie sl_x, SIMLEV_X
+        for p in sorted(von[h]):
+            liefer = {x for x in schluss(p) - schluss(h) if x.endswith(".h")}   # liefern können nur Köpfe
+            for n in sorted(fehlt):
+                for f in sorted(wo[n] & liefer): aus.add((h, p, f, n))
+    return sorted(aus)
+
+
+def stufen_py_importe(repo, py_dateien, py_namen):
+    """Python: from … import / import innerhalb von python/simlev (ast, auch in Funktionen). Ziel ist die Einheit, die
+    den Namen definiert (Weiterreichen über from .m import n bis Tiefe 4 verfolgt), sonst das Modul (Name leer).
+    Liefert (von_datei, zeile, nach_datei, nach_name)."""
+    def modul_datei(basis, modul, ebene):
+        teile = basis.split("/")[:-1]
+        teile = teile[:len(teile) - (ebene - 1)] if ebene else []
+        pfad = "/".join(teile + ([m for m in modul.split(".") if m] if modul else []))
+        if not ebene and modul and modul.split(".")[0] == "simlev": pfad = "python/" + modul.replace(".", "/")
+        for k in (pfad + ".py", pfad + "/__init__.py"):
+            if k in py_dateien: return k
+        return None
+    baeume = {}
+    def baum(d):
+        if d not in baeume:
+            try: baeume[d] = ast.parse(open(os.path.join(repo, d), encoding="utf-8").read())
+            except (SyntaxError, OSError): baeume[d] = None
+        return baeume[d]
+    def herkunft(d, n, tiefe=0):
+        if (d, n) in py_namen or tiefe > 4: return d
+        b = baum(d)
+        for k in (b.body if b else []):
+            if isinstance(k, ast.ImportFrom):
+                for al in k.names:
+                    if (al.asname or al.name) == n and al.name != "*":
+                        z = modul_datei(d, k.module or "", k.level)
+                        if z: return herkunft(z, al.name, tiefe + 1)
+        return d
+    aus = []
+    for d in sorted(py_dateien):
+        b = baum(d)
+        for k in (ast.walk(b) if b else []):
+            if isinstance(k, ast.ImportFrom):
+                ziel = modul_datei(d, k.module or "", k.level)
+                for al in k.names:
+                    sub = modul_datei(d, ((k.module or "") + "." + al.name).lstrip("."), k.level) if k.level or (k.module or "").startswith("simlev") else None
+                    if sub: aus.append((d, k.lineno, sub, ""))
+                    elif ziel and al.name == "*": aus.append((d, k.lineno, ziel, ""))
+                    elif ziel: h = herkunft(ziel, al.name); aus.append((d, k.lineno, h, al.name if (h, al.name) in py_namen else ""))
+            elif isinstance(k, ast.Import):
+                for al in k.names:
+                    ziel = modul_datei(d, al.name, 0)
+                    if ziel: aus.append((d, k.lineno, ziel, ""))
+    return aus
+
+
+def stufen_jl(repo, jl_dateien, jl_einheiten):
+    """Julia: include("…") und using/import von Paketmodulen (..SimLev, ..SimLev.M, ..M, .M); mit Namensliste je Name
+    die Einheiten M.name (bzw. name im Paketmodul SimLev), sonst die Moduldatei. Fremde Pakete zählen nicht.
+    Liefert (von_datei, zeile, nach_datei, nach_name, art)."""
+    modul = {"SimLev": os.path.join("julia", "src", "SimLev.jl")}
+    texte = {}
+    for d in sorted(jl_dateien):
+        p = os.path.join(repo, d)
+        if not os.path.exists(p): continue
+        roh = open(p, encoding="utf-8").read()
+        texte[d] = ersetze_art(roh, zerlege(roh, "jl"), b"ks")            # ohne Kommentare und Zeichenketten
+        for m in re.finditer(r"^module\s+(\w+)", texte[d], re.M): modul.setdefault(m.group(1), d)
+    je_name = collections.defaultdict(list)
+    for z in jl_einheiten: je_name[z["name"]].append(z)
+    aus = []
+    for d, s in sorted(texte.items()):
+        roh = ohne_kommentare(open(os.path.join(repo, d), encoding="utf-8").read(), "jl")
+        for m in re.finditer(r'^[ \t]*include\(\s*"([^"]+)"\s*\)', roh, re.M):
+            ziel = os.path.normpath(os.path.join(os.path.dirname(d), m.group(1)))
+            if ziel in jl_dateien: aus.append((d, roh.count("\n", 0, m.start()) + 1, ziel, "", "include"))
+        for m in re.finditer(r"^[ \t]*(using|import)[ \t]+([^\n]+)", s, re.M):
+            zeile = s.count("\n", 0, m.start()) + 1
+            kopf, _, namen = m.group(2).partition(":")
+            for teil in kopf.split(","):
+                pfad = teil.strip().split()[0] if teil.strip() else ""
+                if not pfad.startswith(".") and pfad.split(".")[0] != "SimLev": continue   # fremdes Paket
+                M = [x for x in pfad.lstrip(".").split(".") if x][-1:] or [""]
+                M = M[0]
+                if M not in modul or (M == "SimLev" and not namen): continue   # Paketmodul als Namensraum: Aufrufe zählen
+                getroffen = False
+                for n in [x.strip().split()[0] for x in namen.split(",") if x.strip()] if namen else []:
+                    voll = n if M == "SimLev" else M + "." + n
+                    for w in je_name.get(voll, []): aus.append((d, zeile, w["datei"], w["name"], m.group(1))); getroffen = True
+                if not getroffen: aus.append((d, zeile, modul[M], "", m.group(1)))
+    return aus
+
+
+def stufen_verteiler(repo):
+    """Zweige des Verteilers research_vec (core/slk_iba_verteiler.h): op -> Rumpf (simlev::rv_op_<n>)."""
+    p = os.path.join(repo, "core", "slk_iba_verteiler.h")
+    if not os.path.exists(p): return {}
+    s = ohne_kommentare(open(p, encoding="utf-8").read(), "c"); zw = {}
+    k = s.find("static bool research_vec(")
+    for m in re.finditer(r"((?:case\s+\d+\s*:\s*)+)return\s+(rv_op_\d+)\s*\(", s[k:] if k >= 0 else ""):
+        for op in re.findall(r"\d+", m.group(1)): zw[int(op)] = "simlev::" + m.group(2)
+    return zw
+
+
+def stufen_kanten(a):
+    """Kanten der Stufenprüfung: (roh, ende, stufe, bekannt, erlaubt); roh: (von_datei, von_name, nach_datei, nach_name,
+    art) -> kandidaten, auch innerhalb eines Bereichs; ende(datei, name) -> (bereich, schicht)."""
+    stufe, bekannt = stufen_def()
+    erlaubt = lese_erlaubt(a.erlaubt or os.path.join(HIER, "stufenrichtung_erlaubt.tsv"))
+    kanten, _, _, alle = karte(a)
+    # Bereich je Datei: Dateirest, sonst Bau-Tabelle (ein Bereich), sonst Dateiname
+    tab = {z["datei"]: z.get("bereich", "") for z in lese(os.path.join(a.repo, "core", "dateien.tsv"))}
+    rest = {z["datei"]: z for z in alle if z["art"] == "dateirest"}
+    def datei_bereich(d):
+        b = rest[d]["bereich"] if d in rest and rest[d]["bereich"] else ""
+        if not b and re.fullmatch(r"[A-Z]{3}", tab.get(d, "")): b = tab[d]
+        if not b:
+            for mu in _NAME_BEREICH:
+                m = re.match(mu, d)
+                if m and m.group(1).upper() in bekannt: b = m.group(1).upper(); break
+        return b
+    db = {d: datei_bereich(d) for d in {z["datei"] for z in alle}}
+    # Bereich und Schicht je Einheit (Datei, Name); Überladungen mit verschiedenem Bereich: der erste in Zeilenfolge
+    info = {}
+    for z in alle:
+        k = (z["datei"], REST if z["art"] == "dateirest" else z["name"])
+        if k not in info or (not info[k][0] and z["bereich"]): info[k] = (z["bereich"] or db[z["datei"]], z["schicht"])
+    def ende(d, n):
+        if (d, n) in info: return info[(d, n)]
+        return (db.get(d, ""), rest[d]["schicht"] if d in rest else "")
+    rumpf = collections.defaultdict(list)
+    for z in alle:
+        if z["art"] == "rumpf": rumpf[z["datei"]].append((int(z["anfang"]), int(z["ende"]), z["name"]))
+    def einheit_an(d, zeile):
+        """innerster Rumpf um die Zeile, sonst der Dateirest"""
+        drin = [(e - s, n) for s, e, n in rumpf.get(d, []) if s <= zeile <= e]
+        return min(drin)[1] if drin else REST
+    roh = {}   # (vd, vn, nd, nn, art) -> kandidaten
+    for vd, vn, nd, nn, art, kand in kanten: roh[(vd, vn, nd, nn, art)] = kand
+    dateien = {z["datei"] for z in alle}
+    einb = stufen_einbindungen(a.repo, {d for d in dateien if sprache(d) == "c"})
+    for vd, zl, nd in einb:
+        roh.setdefault((vd, einheit_an(vd, zl), nd, REST, "include"), "1")
+    for h, p, f, n in stufen_kontext(a.repo, einb, alle):   # Kopf übersetzt nur hinter p, braucht n aus f
+        roh.setdefault((h, REST, f, n if (f, n) in info else REST, "kontext"), "1")
+        if not (db.get(f) in bekannt and stufe(db[f]) < 0):   # Wirtsrahmen (IHO, GKX) setzt die einbindende Datei mit Absicht
+            roh.setdefault((h, REST, p, REST, "einbettung"), "1")
+    py_namen = {(z["datei"], z["name"]) for z in alle if z["datei"].endswith(".py") and z["art"] in ("rumpf", "konstante")}
+    py_namen |= {(z["datei"], z["name"].split(".")[0]) for z in alle if z["datei"].endswith(".py") and z["art"] == "rumpf"}
+    for vd, zl, nd, nn in stufen_py_importe(a.repo, {d for d in dateien if d.endswith(".py")}, py_namen):
+        ziel = nn if (nd, nn) in info else REST
+        if ziel == REST and nn:   # Klasse: Bereich der Methoden
+            m = sorted(z["name"] for z in alle if z["datei"] == nd and z["name"].startswith(nn + "."))
+            ziel = m[0] if m else REST
+        roh.setdefault((vd, einheit_an(vd, zl), nd, ziel, "import"), "1")
+    jl_e = [z for z in alle if z["datei"].endswith(".jl") and z["art"] in ("rumpf", "konstante")]
+    for vd, zl, nd, nn, art in stufen_jl(a.repo, {d for d in dateien if d.endswith(".jl")}, jl_e):
+        roh.setdefault((vd, einheit_an(vd, zl), nd, nn or REST, art), "1")
+    # Verteiler: Aufruf von research_vec mit fester op in einer Hüllen-Einheit -> Rumpf des Zweigs (Bereich je Zweig)
+    zw = stufen_verteiler(a.repo); kern_datei = {z["name"]: z["datei"] for z in alle if z["art"] == "rumpf" and sprache(z["datei"]) == "c"}
+    texte = {}
+    for z in alle:
+        if z["art"] != "rumpf" or z["schicht"] != "H": continue
+        d = z["datei"]
+        if d not in texte: texte[d] = ohne_kommentare(open(os.path.join(a.repo, d), encoding="utf-8").read(), sprache(d)).split("\n")
+        t = "\n".join(texte[d][int(z["anfang"]) - 1:int(z["ende"])])
+        for op in sorted({int(x) for x in re.findall(r"research_vec\s*\(\s*(\d+)", t)}):
+            n = zw.get(op)
+            if n and n in kern_datei: roh.setdefault((d, z["name"], kern_datei[n], n, "verteiler"), "1")
+    return roh, ende, stufe, bekannt, erlaubt
+
+
+def stufen(a):
+    """--stufen: alle Kanten zwischen Bereichen (Aufrufe und Bezüge aller Sprachen aus der Karte, C/C++-Einbindungen,
+    Python-Importe, Julia include/using/import, Verteilerzweige von research_vec) mit Bereich, Stufe und Schicht beider
+    Enden; Befund, wenn die Kante von einer inneren zu einer äußeren Stufe zeigt und keine Ausnahme sie erlaubt.
+    Schreibt nur --aus, --verstoesse und --paare; Ende 1 nur mit --check bei Befunden."""
+    roh, ende, stufe, bekannt, erlaubt = stufen_kanten(a)
+    # Zeilen zwischen verschiedenen Bereichen
+    def fmt(x): return "" if x is None else ("%g" % x)
+    zeilen = []
+    for (vd, vn, nd, nn, art), kand in roh.items():
+        if (vd, vn) == (nd, nn): continue
+        qb, qs = ende(vd, vn); zb, zs = ende(nd, nn)
+        if qb and qb == zb: continue
+        qst = stufe(qb) if qb in bekannt else None; zst = stufe(zb) if zb in bekannt else None
+        befund = grund = ""
+        if not qb or not zb: befund = "ohne_bereich"
+        elif qst is None or zst is None: befund = "bereich_unbekannt"
+        elif qst < zst:
+            ort = f"{vd}:{vn} -> {nd}:{nn}"
+            e = next((r for r in erlaubt if fnmatch.fnmatch(qb, r["quelle_bereich"]) and fnmatch.fnmatch(zb, r["ziel_bereich"])
+                      and fnmatch.fnmatch(ort, r["muster"])), None)
+            befund, grund = ("erlaubt", e["grund"]) if e else ("mehrdeutig", "") if kand not in ("", "1") else ("stufe", "")
+        zeilen.append([vd, vn, qb, fmt(qst), qs, nd, nn, zb, fmt(zst), zs, art, sprache(vd), kand, befund, grund])
+    zeilen.sort()
+    paar = collections.Counter((z[2], z[7]) for z in zeilen)
+    kopf = ["quelle_datei", "quelle_name", "quelle_bereich", "quelle_stufe", "quelle_schicht", "ziel_datei", "ziel_name",
+            "ziel_bereich", "ziel_stufe", "ziel_schicht", "art", "sprache", "kandidaten", "befund", "grund", "kanten_paar"]
+    def schreibe(p, reihen):
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("\t".join(kopf) + "\n")
+            for z in reihen: fh.write("\t".join(z + [str(paar[(z[2], z[7])])]) + "\n")
+    verst = [z for z in zeilen if z[13] in ("stufe", "bereich_unbekannt")]
+    if a.aus: schreibe(a.aus, zeilen)
+    if a.verstoesse: schreibe(a.verstoesse, verst)
+    if a.paare:
+        vp = collections.Counter((z[2], z[7]) for z in verst)
+        with open(a.paare, "w", encoding="utf-8") as fh:
+            fh.write("quelle_bereich\tquelle_stufe\tziel_bereich\tziel_stufe\tkanten\tverstoesse\n")
+            for (q, ziel), n in sorted(paar.items()):
+                fh.write(f"{q}\t{fmt(stufe(q)) if q in bekannt else ''}\t{ziel}\t{fmt(stufe(ziel)) if ziel in bekannt else ''}\t{n}\t{vp[(q, ziel)]}\n")
+    cb = collections.Counter(z[13] or "in_ordnung" for z in zeilen)
+    print(f"{len(zeilen)} Kanten zwischen Bereichen in {len(paar)} Bereichspaaren; "
+          f"Arten: {', '.join(f'{k} {v}' for k, v in sorted(collections.Counter(z[10] for z in zeilen).items()))}")
+    print(f"Befunde: {', '.join(f'{k} {v}' for k, v in sorted(cb.items()))}")
+    vs = collections.Counter((z[4], z[11]) for z in verst)
+    print(f"Verstöße je Schicht/Sprache: {', '.join(f'{s}/{l} {v}' for (s, l), v in sorted(vs.items())) or 0}; "
+          f"Bereichspaare mit Verstoß: {len({(z[2], z[7]) for z in verst})}")
+    return 1 if (a.check and verst) else 0
 
 
 def sprache(datei):

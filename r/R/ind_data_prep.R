@@ -5,9 +5,7 @@
 #   .e5_numcols()
 #   .e5_data_dates()
 #   .e5_lookbacks()
-#   .sl_rolle()  Rolle einer Spalte: "kurs", "stufe", "ereignis" oder NA (keine Angabe)
 # =============================================================================
-
 
 # Zahlenspalten (kein Faktor, kein Text, kein Datum); eine Spalte nur aus NA gilt als Zahlenspalte
 .e5_numcols <- function(data, cols, fn) {
@@ -38,9 +36,4 @@
   chk_intvec(lookbacks, fn, "lookbacks", lo = 1)
   chk_max(lookbacks, 1200, fn, "lookbacks")
   invisible(lookbacks)
-}
-# Rolle einer Spalte: "kurs", "stufe", "ereignis" oder NA (keine Angabe)
-.sl_rolle <- function(data, col) {
-  r <- .sl_rollen(data)
-  if (col %in% names(r)) r[[col]] else NA_character_
 }

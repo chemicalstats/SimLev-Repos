@@ -20,4 +20,4 @@
 # `view_prob(expr)` in Scenarios) werden wie in R über den Spalten ausgewertet,
 # siehe `_eval_condition`.
 
-const _isna_el = SimLev._isna   # r/rnum.jl (seit 1.6.3)
+const _isna_el = SimLev._isna   # gnu_util.jl (seit 1.6.3)

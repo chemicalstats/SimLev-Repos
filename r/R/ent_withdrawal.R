@@ -14,7 +14,7 @@
 #  simulation() (z. B. per saveRDS() gespeichert) oder einer Bootstrap-Studie
 #  liefert die Renditen, withdrawal_simulation() rechnet darauf die Entnahmen.
 #
-# Diese Datei enthaelt: .wd_rules, .wd_labels, .e3_choice(), print.withdrawal_rule(), .wd_fmt_betrag(), .wd_rv(),
+# Diese Datei enthaelt: .wd_rules, .wd_labels, print.withdrawal_rule(), .wd_fmt_betrag(),
 #   .wd_param_vector(), .chk_periods(), .wd_ppy(), .anniv_ends(), .annual_real(), .wd_lots(), .wd_lots_in(),
 #   .wd_held(), .wd_fee_set(), .wd_reuse, .wd_min_narm(), summary.SimLevWithdrawal(),
 #   print.summary.SimLevWithdrawal(), print.SimLevWithdrawal(), plot.SimLevWithdrawal(), withdrawal_horizon(),
@@ -43,19 +43,6 @@
                 cape = "CAPE-basierte Regel",
                 sensible = "Sensible Withdrawals",
                 hebeler = "Hebeler Autopilot II")
-
-# --- Eingabepruefung Entnahme und Planung (seit 1.6.4; Hilfen in ipr_pruefen.R) ----------------------------
-# Auswahl wie match.arg (Standardvektor oder NULL = erste Wahl, eindeutige Praefixe werden ergaenzt); alles andere
-# (NA, Zahl, Vektor, unbekannter Text) mit der Meldung auswahl
-.e3_choice <- function(x, choices, fn, arg) {
-  if (is.null(x) || identical(x, choices)) return(choices[1L])
-  chk_nofactor(x, fn, arg)
-  if (is.character(x) && length(x) == 1L && !is.na(x)) {
-    i <- pmatch(x, choices, nomatch = 0L, duplicates.ok = TRUE)
-    if (i > 0L) return(choices[i])
-  }
-  chk_stop("auswahl", fn, arg, paste0("\"", choices, "\"", collapse = ", "))
-}
 
 #' Entnahmeregel definieren
 #'
@@ -385,8 +372,6 @@ print.withdrawal_rule <- function(x, ...) {
 }
 .wd_fmt_betrag <- function(v) if (is.finite(v) && v == round(v) && abs(v) < 1e15) sprintf("%.0f", v) else sprintf("%.15g", v)
 
-# Rechnungen der Entnahme im Kern (seit 1.7.0; research_vec op 57, Arten in core/slk_por_research.h)
-.wd_rv <- function(art, x, par, nout) .research_vec(57L, as.double(x), c(art, par), nout)
 
 #' Parametervektor fuer den C++-Kern (Reihenfolge = enum P_* in core/slk_ent_withdrawal.h)
 #' @keywords internal

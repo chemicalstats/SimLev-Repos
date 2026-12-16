@@ -4,7 +4,7 @@ import numpy as np
 
 from . import _ext
 from ._gfe_signals_core import _n32
-from ._kon_lib_linalg import _vec
+from ._gla_lib_linalg import _vec
 
 __all__ = ["rolling_vol", "rolling_vol_days", "roll_cov_core"]
 

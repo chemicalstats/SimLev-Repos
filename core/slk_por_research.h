@@ -597,13 +597,13 @@ static int qp_box_simplex_p(int nr, int n, const double* Qa, const double* cvec,
 }
 
 // Einstieg fuer die Sprachen (Host-Sichten): wie qp_box_simplex_p, Fehler von sl_eigen_sym mit SIMLEV_FAIL.
-// Laengen (geprueft vor jeder Arbeit): Q mindestens so viele Zeilen wie Spalten, cvec, lo, hi, w0 je Q.ncol() Werte.
+// Laengen (geprueft vor jeder Arbeit): Q quadratisch (so viele Zeilen wie Spalten), cvec, lo, hi, w0 je Q.ncol() Werte.
 static auto qp_box_simplex(simlev_host::NumMat Q, simlev_host::NumVec cvec, simlev_host::NumVec lo, simlev_host::NumVec hi, simlev_host::NumVec w0, double L, int maxit, double tol) {
   const int n = Q.ncol();
   {
     static const char* fn = "qp_box_simplex";
-    if (Q.nrow() < n)
-      SIMLEV_FAIL("interner Fehler: %s: Q hat %lld statt mindestens %d Zeilen", fn, (long long) Q.nrow(), n);
+    if (Q.nrow() != n)
+      SIMLEV_FAIL("interner Fehler: %s: Q hat %lld statt %d Zeilen", fn, (long long) Q.nrow(), n);
     // Zeilenzahl von Q (Strukturgroesse) als int an qp_box_simplex_p
     por_bereich_(fn, "nr", (double) Q.nrow(), Q.nrow() <= INT_MAX, "[0, 2147483647]");
     por_len_(fn, "cvec", (int64_t) cvec.size(), n);
@@ -1755,8 +1755,10 @@ static const double SL_LEV_MIN = 1e-8;            // Hebelreihe: Werte <= 0 als 
 // op 65: uebrige Rechnungen von svg (Achsenteilung r_pretty), indicators (Wochenendtage), cov2cor fuer regime_hmm und
 // Pruefung der Zahlungsreihen des Dashboards, par[0] = Art (Beschreibung bei research_vec). Achsenteilung wie die
 // bisherige Nachbildung von R_pretty in Python und Julia (Rechenfolge der Ausdruecke, log10 und pow aus libm); Status
-// fuer die Faelle, in denen eine Sprache bisher abbrach (Python: log10 von 0, floor von Unendlich, Division durch die
-// Einheit 0; Julia: Int() einer nicht endlichen Zahl).
+// fuer die Faelle, in denen eine Sprache bisher abbrach (Python: log10 von 0, Division durch die Einheit 0; Julia:
+// Int() einer nicht endlichen Zahl). Ist die Teilung unendlich (Spannweite hi - lo bzw. ihr Teil nicht darstellbar),
+// bricht der Kern mit einem Fehler ab, in allen Sprachen mit demselben Text (Schluessel m.r_pretty in
+// core/meldungen.tsv, die Tests vergleichen beide).
 static void rv_svix_pretty(double lo, double hi, double n, double min_n, int64_t cap, double* out) {
   double* v = out + 3;
   out[0] = 0; out[1] = 0; out[2] = 0;
@@ -1786,7 +1788,10 @@ static void rv_svix_pretty(double lo, double hi, double n, double min_n, int64_t
     cell = dx;
     if (n > 1) cell /= n;
   }
-  int st = cell == 0 ? 1 : (std::isinf(cell) ? 2 : 0);
+  if (std::isinf(cell))
+    SIMLEV_FAIL("%s: Achsenteilung nicht möglich, die Spannweite der Werte ist nicht darstellbar (Überlauf).",
+                "r_pretty");
+  int st = cell == 0 ? 1 : 0;
   const double base = sl_pow(10.0, std::floor(sl_log10(cell)));
   double unit = base;
   if (2 * base - cell < h * (cell - unit)) {
@@ -1956,6 +1961,5 @@ static inline bool rv_op_41(int64_t nx, const double* x, int64_t np, const doubl
 #include "slk_sze_research.h"
 #include "slk_ueb_research.h"
 #include "slk_dsh_research.h"
-#include "slk_iba_verteiler.h"
 
 #endif

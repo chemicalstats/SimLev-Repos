@@ -1,53 +1,10 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Interne Hilfen mehrerer Module (seit 1.6.1; bis 1.6.0 je Modul eine Kopie oder Variante): R's
-# `match.arg`, `which.max`, `which.min`; seit 1.6.3 auch die wortgleichen kleinen R-Hilfen von Optimize und Tactical
-# (`_sprintf`, `_fmt1`, `_ldsum`, `_colmeans`, `_rowsums`, `_mean_lgl`, `_unique`, `_setdiff`, `_strip_nl`).
+# `which.max`, `which.min` (`match.arg`: `_match_arg` in ipr_pruefen.jl); seit 1.6.3 auch die wortgleichen kleinen
+# R-Hilfen von Optimize und Tactical (`_sprintf`, `_fmt1`, `_ldsum`, `_colmeans`, `_rowsums`, `_mean_lgl`, `_unique`,
+# `_setdiff`, `_strip_nl`).
 # Gegenstück python/simlev/_kon_util.py.
 # ─────────────────────────────────────────────────────────────────────────────
-
-"""
-    _match_arg(arg, choices; fn = nothing, arg = nothing)
-
-R's `match.arg(arg, choices)` (R 4.3.3, base/R/match.R): `nothing` oder der vollständige
-Auswahlvektor ergeben die erste Wahl, eindeutige Präfixe werden ergänzt; Prüfungen und
-Meldungen wortgleich zu R. Seit 1.6.1 die einzige Fassung (bis 1.6.0 daneben zwei
-Varianten ohne R's Meldungen bei einer Wahl, leerem oder nicht textförmigem Vektor); seit 1.6.3 auch für die
-damaligen Dateien config, dashboard, engine, sim_blocks und sim_phases (bis 1.6.2 dort noch `match_arg` aus der damaligen Datei config.jl, die einen
-Vektor mit Symbolen ablehnte und einen nicht textförmigen Vektor, dessen `string()` der ganzen Auswahl glich, als
-erste Wahl nahm). Seit 1.7.0 mit `fn` (Funktion) und `arg` (Argument): jede Ablehnung mit der Paketmeldung
-`auswahl` (R `.sl_arg`); ohne `fn` die Meldungen von R's `match.arg`.
-"""
-function _match_arg(value, choices; fn = nothing, arg = nothing)
-    if fn !== nothing
-        chs = String[String(c) for c in choices]
-        try
-            return _match_arg(value, chs)
-        catch e
-            e isa ErrorException || rethrow()
-            chk_stop("auswahl", fn, arg, join(("\"$(c)\"" for c in chs), ", "))
-        end
-    end
-    choices = String[String(c) for c in choices]
-    value === nothing && return choices[1]
-    if value isa Union{AbstractVector,Tuple}
-        all(v -> v isa Union{AbstractString,Symbol}, value) || error("'arg' must be NULL or a character vector")
-        String[String(v) for v in value] == choices && return choices[1]
-        length(value) > 1 && error("'arg' must be of length 1")
-        value = isempty(value) ? "" : first(value)
-    end
-    value isa Union{AbstractString,Symbol} || error("'arg' must be NULL or a character vector")
-    v = String(value)
-    i = findfirst(==(v), choices)
-    if i === nothing && !isempty(v)
-        hits = findall(c -> startswith(c, v), choices)
-        length(hits) == 1 && (i = hits[1])
-    end
-    if i === nothing
-        chs = unique(filter(!isempty, choices))
-        error((length(chs) == 1 ? "'arg' should be " : "'arg' should be one of ") * join(("“$(c)”" for c in chs), ", "))
-    end
-    choices[i]
-end
 
 "R's `which.min` wie [`_which_max`](@ref)."
 function _which_min(v)
@@ -68,8 +25,6 @@ _colmeans(A::AbstractMatrix{Float64}) = size(A, 1) == 0 ? fill(NaN, size(A, 2)) 
 _rowsums(A::AbstractMatrix{Float64}) = _ld_rowsums(A)
 "`mean` eines logischen Vektors."
 _mean_lgl(x) = r_mean_int(Int[v ? 1 : 0 for v in x])
-
-_setdiff(a, b) = _unique([x for x in a if !(x in b)])
 
 "Text ohne abschließenden Zeilenumbruch."
 _strip_nl(s) = endswith(s, "\n") ? s[1:prevind(s, lastindex(s))] : s

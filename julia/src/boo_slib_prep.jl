@@ -27,9 +27,6 @@ function _bp_check(aux, aux_ratio, aux_start, level, na)
     nothing
 end
 
-"Länge eines Felds für den Kern (`nothing`: 0)."
-_bp_len(x) = x === nothing ? Int64(0) : Int64(length(x))
-
 """Bootstrap-Pfad (`sl_boot_path`): ret n_out × k, idx 1-basiert, aux/aux_ratio n_aux × na oder `nothing`;
 Ergebnis `(P, lv)` (lv `nothing` ohne aux_ratio) oder `nothing` (ungültiger Pfad)."""
 function boot_path(ret::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio, aux_start, level::Vector{Cint},

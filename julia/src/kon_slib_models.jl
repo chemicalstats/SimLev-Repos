@@ -18,9 +18,6 @@ function _bc_args(prob)
     (x === nothing ? nothing : _fv(x), c1v, c2 === nothing ? nothing : _fv(c2), Float64(lev), _fv(sp), _fv(dr),
      Int32[Int32(p) for p in pos], _fv(logp), Cint(opt[1]), Cint(opt[2]), Cint(opt[3]), Float64(hw))
 end
-_bcptr(v) = v === nothing ? Ptr{Float64}(C_NULL) : pointer(v)
-# Länge eines übergebenen Felds für den Kern (nothing: 0)
-_bclen(v) = v === nothing ? Int64(0) : Int64(length(v))
 
 "Zielfunktion von backcast_fit in C (`.sl_backcast_obj`); RList(value, gradient)."
 function backcast_obj(prob, par, fit; grad = false)

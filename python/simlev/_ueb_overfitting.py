@@ -31,19 +31,19 @@ from . import _ueb_dependence_core as _dcore
 # Grafik: Bausteine des Stils Ergebnisgrafiken und Zahlen wie in Julia aus _iau_svg.py
 from ._iau_svg import (_res_abline, _res_fig, _res_finish, _res_hline, _res_legend, _res_line, _res_panel,
                   _res_points, _res_range, _res_rect, _res_vline)
-from ._aus_util import _ext
+from ._gnu_util import _ext
 from ._ueb_util import _kal_period_last
 from ._kon_util import _kal_ppy
 from ._ueb_util import _fmt_vec
 from collections.abc import Mapping
 from ._ipr_pruefen import (_experimentell, chk_bool1, chk_dots, chk_fmt, chk_int1, chk_max, chk_msg, chk_nofactor,
                        chk_num1, chk_scalar, chk_stop)
-from ._dsh_signals_core import research_vec as _research_vec
+from ._gnu_signals_core import research_vec as _research_vec
 
 
 def _of_rv(art, x, par, nout):
     """Rechnungen von overfitting, param_search und sensitivity im Kern (seit 1.7.0, ``research_vec`` op 61; Arten in
-    ``core/slk_por_research.h`` bei ``research_vec``)."""
+    ``core/slk_iba_verteiler.h`` bei ``research_vec``)."""
     return _research_vec(61, x, [float(art)] + [float(v) for v in par], nout)
 
 
@@ -70,12 +70,12 @@ _EPOCH = np.datetime64("1970-01-01", "D")
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _as_dates(x):
-    """Datumswerte (``datetime64[D]`` aus ``_kon_data_prep._to_date``/``_add_months``) → flaches ``datetime64[D]``-Array."""
+    """Datumswerte (``datetime64[D]`` aus ``_gnu_data_prep._to_date``/``_add_months``) → flaches ``datetime64[D]``-Array."""
     return np.asarray(x).astype("datetime64[D]").ravel()
 
 
 def _to_date(x, what):
-    return _as_dates(_ext("_kon_data_prep", "_to_date")(x, what))
+    return _as_dates(_ext("_gnu_data_prep", "_to_date")(x, what))
 
 
 def _days(d):
@@ -271,7 +271,7 @@ def _rr(x, frequency, dates=None, risk_free=0, fn="overfit_reality_check"):
 
 
 def _e5_choice(x, choices, fn, arg):
-    return _ext("_ueb_data_prep", "_e5_choice")(x, choices, fn, arg)
+    return _ext("_ipr_pruefen", "_e5_choice")(x, choices, fn, arg)
 
 
 def _f64(v):
@@ -453,7 +453,7 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
     risk_free = chk_num1(risk_free, fn, "risk_free")
     n_splits = chk_int1(n_splits, fn, "n_splits", lo=1, null_ok=True)   # seit 1.6.5
     if seed is not None:
-        from ._ueb_lib import check_seed
+        from ._gzu_lib import check_seed
         check_seed(seed, fn)
     rr = _rr(x, frequency, dates, risk_free, fn)
     if metric == "sharpe":
@@ -477,7 +477,7 @@ def overfit_pbo(x, *, S=16, metric=("sharpe", "sortino", "geometric", "mean"),
     C_all = combos.shape[0]
     # seit 1.6.5: Zufallsauswahl von n_splits Aufteilungen ohne Zurücklegen
     if n_splits is not None and n_splits < C_all:
-        from ._abh_lib import main_stream
+        from ._gzu_lib import main_stream
         from ._gzu_lib import sample
         st = main_stream(seed, fn)
         idx = _of_rv(5, np.asarray(sample(C_all, int(n_splits), stream=st), dtype=np.float64), [], int(n_splits))

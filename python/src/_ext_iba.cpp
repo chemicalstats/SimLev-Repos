@@ -1,7 +1,7 @@
 /* python/src/_ext_iba.cpp -- Hüllen des Bereichs IBA im Modul simlev._ext (Methodentabelle simlev_ext_iba_methods am Ende, zusammengeführt in _ext.cpp). */
 
 #include "_ext_common.h"
-#include "core/slk_por_research.h"
+#include "core/slk_iba_verteiler.h"
 #include "_ext_slc_hull.h"   // py_warn (seit 1.7.0)
 
 namespace {

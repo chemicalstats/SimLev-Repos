@@ -12,8 +12,6 @@
 const _GARCH_METHODS = ("konstant", "ml", "momente", "konstant")   # seit 1.7.0 Code 3: Randlösung
 # SL_MSGARCH_MAXSTART in slc_models.h: 20 (bis 1.0.0 12)
 
-_fv(x) = vec(collect(Float64, x))      # seit 1.6.4 eine Kopie (bis 1.6.3 zwei), neues Feld wie bisher
-
 # ── GARCH(1,1) / GJR-GARCH(1,1) ─────────────────────────────────────────────
 
 "GARCH(1,1) / GJR-GARCH(1,1) wie `_fit_garch11` (ML -> Momente)."
@@ -71,4 +69,9 @@ function ms_garch_fit(y, K, model; cores = 1)
     _finish(cx, st)
     _P.RList("omega" => om, "alpha" => al, "beta" => be, "gamma" => ga, "P" => P, "regimes" => reg, "s2" => s2,
              "loglik" => ll[], "convergence" => Int(code[]))
+end
+
+function _fm(x)
+    m = x isa AbstractMatrix ? Matrix{Float64}(x) : reshape(_fv(x), :, 1)
+    m
 end

@@ -1,8 +1,6 @@
 """Daten- und Portfolio-Aufbereitung (Gegenstück zu ``r/R/tak_data_prep.R``).
 
 Diese Datei enthält:
-  _e5_sorted()
-  _sl_sort_date()  Wie ``_sl_sort_rows``, nur die Tabelle (R ``.sl_sort_date``).
   _e5_weights_ok()
   _e5_weights()
 """
@@ -13,17 +11,6 @@ from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
-
-
-def _e5_sorted(d):
-    """Tage (float, NaN = NA) ohne NA und aufsteigend (R ``!anyNA(d) && !is.unsorted(d)``)."""
-    d = np.asarray(d, dtype=np.float64)
-    return not (np.isnan(d).any() or (d.size > 1 and (np.diff(d) < 0).any()))
-
-
-def _sl_sort_date(data, fn):
-    """Wie ``_sl_sort_rows``, nur die Tabelle (R ``.sl_sort_date``)."""
-    return _sl_sort_rows(data, fn)[0]
 
 
 def _e5_weights_ok(w):
@@ -63,7 +50,3 @@ def _e5_weights(w, fn, arg):
     if len(set(nm)) != len(nm):
         chk_stop("e2.doppelt", fn, arg)
     return w
-
-
-# Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._gnu_data_prep import _sl_sort_rows  # noqa: E402

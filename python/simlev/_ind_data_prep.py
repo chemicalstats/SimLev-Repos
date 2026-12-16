@@ -5,8 +5,11 @@ Diese Datei enthält:
   _e5_data_dates()
   _e5_lookbacks()  Rückblicke in Monaten: ganze Zahlen 1 bis 1200 (R ``.e5_lookbacks``).
   _rolle()
+  _e5_sorted()
 """
 from __future__ import annotations
+
+import numpy as np
 
 
 def _e5_numcols(data, cols, fn):
@@ -14,7 +17,7 @@ def _e5_numcols(data, cols, fn):
     (R ``.e5_numcols``)."""
     from ._ipr_pruefen import chk_msg, chk_stop
     from ._kon_sim_base import _column
-    from ._sim_base import _isna
+    from ._kon_sim_base import _isna
     for col in cols:
         k, a = _column(data[col])
         if k == "factor":
@@ -53,6 +56,12 @@ def _rolle(data, col):
     return _rollen(data).get(str(col))
 
 
+def _e5_sorted(d):
+    """Tage (float, NaN = NA) ohne NA und aufsteigend (R ``!anyNA(d) && !is.unsorted(d)``)."""
+    d = np.asarray(d, dtype=np.float64)
+    return not (np.isnan(d).any() or (d.size > 1 and (np.diff(d) < 0).any()))
+
+
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_data_prep import _days, _to_date, _rollen  # noqa: E402
-from ._tak_data_prep import _e5_sorted  # noqa: E402
+from ._kon_data_prep import _rollen  # noqa: E402
+from ._gnu_data_prep import _days, _to_date  # noqa: E402

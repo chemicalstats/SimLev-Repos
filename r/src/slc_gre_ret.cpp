@@ -93,7 +93,8 @@ int dep_kern(sl_ctx *cx, int64_t n, int64_t ld, const double *day, int unit, con
             v[k] = col[end[k]];
             if (schlecht_na && unzulaessig(v[k])) v[k] = SLR_NA;
         }
-        if (nall && (st = sl_ret_quot(cx, nall, v + 1, 1, v, 1, SL_RET_LOG, NULL, 0, Ra + nall * j, NULL)) != SL_OK)
+        if (nall && (st = sl_ret_quot(cx, nall, nall, v + 1, 1, nall, v, 1, SL_RET_LOG, 0, NULL, 0, Ra + nall * j,
+                                    NULL)) != SL_OK)
             return st;
     }
     /* je Zustand: Füllen, Wert an den Periodenenden */
@@ -148,17 +149,36 @@ int dep_kern(sl_ctx *cx, int64_t n, int64_t ld, const double *day, int unit, con
     return SL_OK;
 }
 
+/* Länge eines Felds, aus dem m Werte im Abstand s gelesen werden: (m - 1) s + 1, 0 bei m = 0; 0 = nicht darstellbar */
+int schritt_len_(int64_t m, int64_t s, int64_t *len)
+{
+    *len = 0;
+    if (m == 0) return 1;
+    return !__builtin_mul_overflow(m - 1, s, len) && !__builtin_add_overflow(*len, (int64_t) 1, len);
+}
+
 } // namespace
 
 extern "C" {
 
-int sl_ret_quot(sl_ctx *cx, int64_t m, const double *b, int64_t sb, const double *a, int64_t sa, int art,
-                const unsigned char *bruch, int regel, double *out, int64_t *n_bruch)
+int sl_ret_quot(sl_ctx *cx, int64_t m, int64_t n_b, const double *b, int64_t sb, int64_t n_a, const double *a,
+                int64_t sa, int art, int64_t n_bruch_werte, const unsigned char *bruch, int regel, double *out,
+                int64_t *n_bruch)
 {
-    int64_t k;
+    static const char *fn = "sl_ret_quot";
+    int64_t k, lb, la;
     if (m < 0 || sb < 0 || sa < 0 || art < SL_RET_EINFACH || art > SL_RET_LOG1P || (regel != 0 && regel != 1)
         || (regel == 0 && bruch) || (m && (!b || !a || !out)))
         return cx ? sl_fail(cx, SL_EARG, "interner Fehler: ret_quot") : SL_EARG;
+    /* Längen (cx NULL: nur der Status) */
+    if (!schritt_len_(m, sb, &lb) || !schritt_len_(m, sa, &la))
+        return cx ? sl_fail(cx, SL_EARG, "interner Fehler: %s: Länge von b oder a nicht darstellbar", fn) : SL_EARG;
+    if (n_b != lb || n_a != la || n_bruch_werte != (bruch ? m : 0)) {
+        if (!cx) return SL_EARG;
+        if (slc_pruef_len(cx, fn, "b", n_b, lb) != SL_OK || slc_pruef_len(cx, fn, "a", n_a, la) != SL_OK)
+            return cx->status;
+        return slc_pruef_len(cx, fn, "bruch", n_bruch_werte, bruch ? m : 0);
+    }
     if (n_bruch) *n_bruch = 0;
     switch (art) {   /* je Art eine Schleife (die Formel steht nur in quot) */
     case SL_RET_EINFACH: for (k = 0; k < m; k++) out[k] = quot(b[k * sb], a[k * sa], SL_RET_EINFACH); break;
@@ -174,24 +194,35 @@ int sl_ret_quot(sl_ctx *cx, int64_t m, const double *b, int64_t sb, const double
     return SL_OK;
 }
 
-int sl_ret_dep(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t na, const double *X,
-               int64_t nz, const double *Z, const int64_t *zrow, const unsigned char *grenze, int drop_flat, int regel,
-               int64_t *nr, int64_t *rows, double *R, double *Zo, int64_t *gap, int *code)
+int sl_ret_dep(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel, int64_t na,
+               int64_t n_X, const double *X, int64_t nz, int64_t n_Z, const double *Z, const int64_t *zrow,
+               int64_t n_grenze, const unsigned char *grenze, int drop_flat, int regel, int64_t *nr, int64_t *rows,
+               int64_t cap_R, double *R, int64_t cap_Zo, double *Zo, int64_t *gap, int *code)
 {
+    static const char *fn = "sl_ret_dep";
+    int64_t sx, sz;
     *nr = 0; *code = 0;
     if (n < 0 || na < 0 || nz < 0 || (regel != 0 && regel != 1) || zrow || (regel == 0 && grenze)
         || (unit != SL_KAL_TAG && unit != SL_KAL_WOCHE && unit != SL_KAL_MONAT)
         || (na && !X) || (nz && !Z) || (unit != SL_KAL_TAG && n && !day))
         return sl_fail(cx, SL_EARG, "interner Fehler: ret_dep");
+    if (slc_pruef_len(cx, fn, "handel", n_handel, handel ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "grenze", n_grenze, grenze ? n : 0) != SL_OK ||
+        slc_pruef_prod(cx, fn, "X", n, na, &sx) != SL_OK || slc_pruef_len(cx, fn, "X", n_X, sx) != SL_OK ||
+        slc_pruef_prod(cx, fn, "Z", n, nz, &sz) != SL_OK || slc_pruef_len(cx, fn, "Z", n_Z, sz) != SL_OK ||
+        slc_pruef_cap(cx, fn, "R", cap_R, sx) != SL_OK || slc_pruef_cap(cx, fn, "Zo", cap_Zo, sz) != SL_OK)
+        return cx->status;
     return dep_kern(cx, n, n, day, unit, handel, na, X, nz, Z, grenze, drop_flat, 0, regel, nr, rows, R, Zo, gap, code);
 }
 
-int sl_ret_opt(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t na, const double *X,
-               int64_t lo, int64_t hi, int fenster, int drop_partial, const unsigned char *grenze, int regel, int64_t *nr,
-               double *R, int64_t *rows, double *ppy, int *partial, int *code, int64_t *bad_col)
+int sl_ret_opt(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel, int64_t na,
+               int64_t n_X, const double *X, int64_t lo, int64_t hi, int fenster, int drop_partial, int64_t n_grenze,
+               const unsigned char *grenze, int regel, int64_t *nr, int64_t cap_R, double *R, int64_t cap_rows,
+               int64_t *rows, double *ppy, int *partial, int *code, int64_t *bad_col)
 {
+    static const char *fn = "sl_ret_opt";
     Mem mem;
-    int64_t i, j, k, s, m, q;
+    int64_t i, j, k, s, m, q, zr;
     double *dd;
     int st;
     *nr = 0; *partial = 0; *code = 0; *bad_col = 0; *ppy = SLR_NA;
@@ -199,6 +230,13 @@ int sl_ret_opt(sl_ctx *cx, int64_t n, const double *day, int unit, const int *ha
         || (unit != SL_KAL_TAG && unit != SL_KAL_WOCHE && unit != SL_KAL_MONAT)
         || (na && !X) || (n && !day) || (n && (lo < 1 || hi < lo || hi > n)))
         return sl_fail(cx, SL_EARG, "interner Fehler: ret_opt");
+    zr = n ? hi - lo + 2 : 0;   /* Platz der Ausgabezeilen */
+    if (slc_pruef_len(cx, fn, "handel", n_handel, handel ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "grenze", n_grenze, grenze ? n : 0) != SL_OK ||
+        slc_pruef_prod(cx, fn, "X", n, na, &s) != SL_OK || slc_pruef_len(cx, fn, "X", n_X, s) != SL_OK ||
+        slc_pruef_prod(cx, fn, "R", zr, na, &s) != SL_OK || slc_pruef_cap(cx, fn, "R", cap_R, s) != SL_OK ||
+        slc_pruef_cap(cx, fn, "rows", cap_rows, zr) != SL_OK)
+        return cx->status;
     if (n == 0) { lo = 1; hi = 0; }
     /* Kurse im Fenster prüfen (erste Spalte mit unzulässigem Kurs) */
     if (fenster)
@@ -231,11 +269,11 @@ int sl_ret_opt(sl_ctx *cx, int64_t n, const double *day, int unit, const int *ha
     dd = (double *) mem.get((size_t) (q + 1) * sizeof(double));
     if (!dd) return sl_fail(cx, SL_ENOMEM, "ret_opt: kein Speicher");
     for (k = 0; k < q; k++) dd[k] = day[rows[k] - 1];
-    return sl_kal_ppy(cx, q, dd, NULL, 0, ppy);
+    return sl_kal_ppy(cx, q, dd, 0, NULL, 0, ppy);
 }
 
-int sl_ret_roll_lo(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t nrow,
-                   const int64_t *rows, int64_t periods, int64_t *lo)
+int sl_ret_roll_lo(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel,
+                   int64_t nrow, const int64_t *rows, int64_t periods, int64_t *lo)
 {
     Mem mem;
     int64_t i, k, m = 0, c;
@@ -244,6 +282,7 @@ int sl_ret_roll_lo(sl_ctx *cx, int64_t n, const double *day, int unit, const int
     if (n < 0 || nrow < 0 || periods < 1 || (unit != SL_KAL_TAG && unit != SL_KAL_WOCHE && unit != SL_KAL_MONAT)
         || (n && !day && unit != SL_KAL_TAG))
         return sl_fail(cx, SL_EARG, "interner Fehler: ret_roll_lo");
+    if (slc_pruef_len(cx, "sl_ret_roll_lo", "handel", n_handel, handel ? n : 0) != SL_OK) return cx->status;
     e = (int64_t *) mem.get((size_t) (n + 1) * sizeof(int64_t));
     if (!e) return sl_fail(cx, SL_ENOMEM, "ret_roll_lo: kein Speicher");
     if (unit == SL_KAL_TAG) {
@@ -262,13 +301,14 @@ int sl_ret_roll_lo(sl_ctx *cx, int64_t n, const double *day, int unit, const int
     return SL_OK;
 }
 
-int sl_ret_period_gross(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t nc, const double *X,
-                        const unsigned char *grenze, int regel, int64_t *end, int64_t *ne, double *G, int64_t *nrow,
-                        int *code, int64_t *bad_col, int64_t *bad_row, int64_t *gap_n, int64_t *gap_first,
-                        int64_t *luecke)
+int sl_ret_period_gross(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t nc, int64_t n_X, const double *X,
+                        int64_t n_grenze, const unsigned char *grenze, int regel, int64_t *end, int64_t *ne,
+                        int64_t cap_G, double *G, int64_t *nrow, int *code, int64_t *bad_col, int64_t *bad_row,
+                        int64_t *gap_n, int64_t *gap_first, int64_t *luecke)
 {
+    static const char *fn = "sl_ret_period_gross";
     Mem mem;
-    int64_t i, j, k, m = 0, nall, q;
+    int64_t i, j, k, m = 0, nall, q, s;
     double *col, *V, *Ga;
     int64_t *pn;
     unsigned char *keep;
@@ -277,6 +317,10 @@ int sl_ret_period_gross(sl_ctx *cx, int64_t n, const double *day, int unit, int6
     if (n < 0 || nc < 0 || (regel != 0 && regel != 1) || (regel == 0 && grenze)
         || (unit != SL_KAL_MONAT && unit != SL_KAL_QUARTAL && unit != SL_KAL_JAHR) || (n && !day) || (nc && n && !X))
         return sl_fail(cx, SL_EARG, "interner Fehler: ret_period_gross");
+    if (slc_pruef_prod(cx, fn, "X", n, nc, &s) != SL_OK || slc_pruef_len(cx, fn, "X", n_X, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "grenze", n_grenze, grenze ? n : 0) != SL_OK ||
+        slc_pruef_cap(cx, fn, "G", cap_G, s) != SL_OK)
+        return cx->status;
     if (luecke) for (j = 0; j < nc; j++) luecke[j] = 0;
     if ((st = sl_kal_period_last(cx, n, day, unit, end, &m)) != SL_OK) return st;
     *ne = m;
@@ -296,8 +340,8 @@ int sl_ret_period_gross(sl_ctx *cx, int64_t n, const double *day, int unit, int6
         for (k = 0; k < m; k++)
             if (unzulaessig(V[k + m * j])) { *code = 1; *bad_col = j + 1; *bad_row = k + 1; return SL_OK; }
     for (j = 0; j < nc; j++)
-        if (nall && (st = sl_ret_quot(cx, nall, V + m * j + 1, 1, V + m * j, 1, SL_RET_BRUTTO, NULL, 0, Ga + nall * j,
-                                      NULL)) != SL_OK)
+        if (nall && (st = sl_ret_quot(cx, nall, nall, V + m * j + 1, 1, nall, V + m * j, 1, SL_RET_BRUTTO, 0, NULL, 0,
+                                      Ga + nall * j, NULL)) != SL_OK)
             return st;
     /* Periodennummer der Periodenenden (Jahr, 4 Jahr + Quartal, 12 Jahr + Monat); fehlendes Datum: keine Nummer */
     for (k = 0; k < m; k++) {
@@ -357,17 +401,25 @@ int sl_ret_period_gross(sl_ctx *cx, int64_t n, const double *day, int unit, int6
     return SL_OK;
 }
 
-int sl_ret_portfolio(sl_ctx *cx, int64_t nr, int64_t nall, const double *G, int64_t ncand, const int64_t *len,
-                     const int *col, const double *w, double *M)
+int sl_ret_portfolio(sl_ctx *cx, int64_t nr, int64_t nall, int64_t n_G, const double *G, int64_t ncand,
+                     const int64_t *len, int64_t n_col, const int *col, int64_t n_w, const double *w, int64_t cap_M,
+                     double *M)
 {
+    static const char *fn = "sl_ret_portfolio";
     Mem mem;
-    int64_t j, c, o = 0, lmax = 0;
+    int64_t j, c, o = 0, lmax = 0, s, tot = 0;
     double *S, *ww;
     if (nr < 0 || nall < 0 || ncand < 0 || nr > INT32_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: ret_portfolio");
     for (j = 0; j < ncand; j++) {
         if (len[j] < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ret_portfolio");
         if (len[j] > lmax) lmax = len[j];
+        if (__builtin_add_overflow(tot, len[j], &tot))
+            return sl_fail(cx, SL_EARG, "interner Fehler: %s: Länge von col nicht darstellbar", fn);
     }
+    if (slc_pruef_prod(cx, fn, "G", nr, nall, &s) != SL_OK || slc_pruef_len(cx, fn, "G", n_G, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "col", n_col, tot) != SL_OK || slc_pruef_len(cx, fn, "w", n_w, tot) != SL_OK ||
+        slc_pruef_prod(cx, fn, "M", nr, ncand, &s) != SL_OK || slc_pruef_cap(cx, fn, "M", cap_M, s) != SL_OK)
+        return cx->status;
     S = (double *) mem.get((size_t) (nr * lmax + 1) * sizeof(double));
     ww = (double *) mem.get((size_t) (lmax + 1) * sizeof(double));
     if (!S || !ww) return sl_fail(cx, SL_ENOMEM, "ret_portfolio: kein Speicher");
@@ -379,20 +431,21 @@ int sl_ret_portfolio(sl_ctx *cx, int64_t nr, int64_t nall, const double *G, int6
             if (nr) memcpy(S + nr * c, G + nr * (k - 1), (size_t) nr * sizeof(double));
             ww[c] = w[o + c] / s;
         }
-        if (nr) sl_matmul((int) nr, (int) len[j], 1, S, ww, M + nr * j);
+        if (nr) slc_matmul((int) nr, (int) len[j], 1, S, ww, M + nr * j);
         o += len[j];
     }
     return SL_OK;
 }
 
 int sl_ret_target(sl_ctx *cx, int64_t m, double *g, double target, double ppy, int64_t nland, const int64_t *len,
-                  const double *cw, int regel)
+                  int64_t n_cw, const double *cw, int regel)
 {
     Mem mem;
     int64_t i, c, off;
     double *lr, *w, delta, e, s;
     if (m < 0 || (regel != 0 && regel != 1) || (regel == 0 && (len || cw)) || (regel == 1 && (nland < 1 || !len)))
         return sl_fail(cx, SL_EARG, "interner Fehler: ret_target");
+    if (slc_pruef_len(cx, "sl_ret_target", "cw", n_cw, cw ? nland : 0) != SL_OK) return cx->status;
     if (regel == 1) {   /* Längen passen zu m */
         for (c = 0, off = 0; c < nland; c++) { if (len[c] < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ret_target"); off += len[c]; }
         if (off != m) return sl_fail(cx, SL_EARG, "interner Fehler: ret_target");
@@ -423,14 +476,19 @@ int sl_ret_target(sl_ctx *cx, int64_t m, double *g, double target, double ppy, i
     return SL_OK;
 }
 
-int sl_ret_pooled(sl_ctx *cx, int64_t ntot, int64_t nc, const double *Gall, int64_t N, const double *land,
-                  const double *zeile, int64_t nland, const int64_t *off, int64_t nw, const int *wcol, const double *w,
-                  double *A, double *Rp)
+int sl_ret_pooled(sl_ctx *cx, int64_t ntot, int64_t nc, int64_t n_Gall, const double *Gall, int64_t N,
+                  const double *land, int64_t n_zeile, const double *zeile, int64_t nland, const int64_t *off,
+                  int64_t nw, const int *wcol, int64_t n_w, const double *w, int64_t cap_A, double *A, double *Rp)
 {
+    static const char *fn = "sl_ret_pooled";
     Mem mem;
-    int64_t i, j, *gi;
+    int64_t i, j, *gi, s;
     double *ww;
     if (ntot < 0 || nc < 0 || N < 0 || nland < 1 || nw < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ret_pooled");
+    if (slc_pruef_prod(cx, fn, "Gall", ntot, nc, &s) != SL_OK || slc_pruef_len(cx, fn, "Gall", n_Gall, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "zeile", n_zeile, N) != SL_OK || slc_pruef_len(cx, fn, "w", n_w, w ? nw : 0) != SL_OK ||
+        slc_pruef_prod(cx, fn, "A", N, nc, &s) != SL_OK || slc_pruef_cap(cx, fn, "A", cap_A, s) != SL_OK)
+        return cx->status;
     gi = (int64_t *) mem.get((size_t) (N + 1) * sizeof(int64_t));
     ww = (double *) mem.get((size_t) (nw + 1) * sizeof(double));
     if (!gi || !ww) return sl_fail(cx, SL_ENOMEM, "ret_pooled: kein Speicher");
@@ -460,13 +518,14 @@ int sl_ret_pooled(sl_ctx *cx, int64_t ntot, int64_t nc, const double *Gall, int6
     return SL_OK;
 }
 
-int sl_ret_shift(sl_ctx *cx, int64_t n, const double *v, int type, const int64_t *o, double target, double ppy,
-                 double *out, double *shift)
+int sl_ret_shift(sl_ctx *cx, int64_t n, const double *v, int type, int64_t n_o, const int64_t *o, double target,
+                 double ppy, double *out, double *shift)
 {
     Mem mem;
     int64_t i, k, a = -1, b = -1, m = 0;
     double g_hist, delta;
     if (n < 1 || (type != 0 && type != 1)) return sl_fail(cx, SL_EARG, "interner Fehler: ret_shift");
+    if (slc_pruef_len(cx, "sl_ret_shift", "o", n_o, o ? n : 0) != SL_OK) return cx->status;
     if (type == 0) {
         double *l = (double *) mem.get((size_t) n * sizeof(double));
         if (!l) return sl_fail(cx, SL_ENOMEM, "ret_shift: kein Speicher");

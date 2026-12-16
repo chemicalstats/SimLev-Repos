@@ -945,8 +945,21 @@ static int run(sl_ctx *cx, W *w)
 
 /* ── öffentliche Schnittstelle ───────────────────────────────────────────── */
 
-int sl_opt_init(sl_ctx *cx, int method, int n, const double *x0, const double *lo, const double *hi,
-                const sl_opt_ctrl *ctrl, int have_grad, double *ws)
+/* Längen von lo, hi und ctrl->parscale (je NULL oder n Werte) */
+static int pruef_lhp(sl_ctx *cx, const char *fn, int n, int64_t n_lo, const double *lo, int64_t n_hi,
+                     const double *hi, int64_t n_parscale, const sl_opt_ctrl *ctrl)
+{
+    const double *ps = ctrl ? ctrl->parscale : NULL;
+    if (slc_pruef_len(cx, fn, "lo", n_lo, lo ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "hi", n_hi, hi ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "parscale", n_parscale, ps ? n : 0) != SL_OK)
+        return cx->status;
+    return SL_OK;
+}
+
+int sl_opt_init(sl_ctx *cx, int method, int n, const double *x0, int64_t n_lo, const double *lo, int64_t n_hi,
+                const double *hi, int64_t n_parscale, const sl_opt_ctrl *ctrl, int have_grad, int64_t cap_ws,
+                double *ws)
 {
     sl_opt_ctrl c;
     W w;
@@ -954,6 +967,9 @@ int sl_opt_init(sl_ctx *cx, int method, int n, const double *x0, const double *l
     const char *nm = sl_opt_method_name(method);
     if (method < SL_OPT_BFGS || method > SL_OPT_NM) return sl_fail(cx, SL_EARG, "Optimierer: unbekanntes Verfahren %d", method);
     if (n < 1 || n > 46340) return sl_fail(cx, SL_EARG, "%s: Zahl der Parameter muss zwischen 1 und 46340 liegen (erhalten: %d)", nm, n);
+    if (pruef_lhp(cx, "sl_opt_init", n, n_lo, lo, n_hi, hi, n_parscale, ctrl) != SL_OK ||
+        (ws != NULL && slc_pruef_cap(cx, "sl_opt_init", "ws", cap_ws, ws_len(n)) != SL_OK))
+        return cx->status;
     if (ws == NULL || x0 == NULL) return sl_fail(cx, SL_EARG, "%s: interner Fehler (Felder fehlen)", nm);
     if (ctrl) c = *ctrl; else sl_opt_ctrl_default(&c, method);
     if (c.maxit < 0) return sl_fail(cx, SL_EARG, "%s: maxit muss >= 0 sein", nm);
@@ -1011,9 +1027,33 @@ static int check_ws(sl_ctx *cx, const double *ws)
     return SL_OK;
 }
 
-int sl_opt_ask(sl_ctx *cx, const double *ws, double *x_eval, int *need)
+/* Länge n_ws des Arbeitsfelds ws: NULL hat die Länge 0; sonst mindestens der Kopf, und ist ws initialisiert, genau
+ * ws_len(n) mit der Dimension n aus dem Kopf (dann *n = sie, sonst *n = 0; ob ws initialisiert ist, prüft der Rumpf) */
+static int pruef_ws(sl_ctx *cx, const char *fn, int64_t n_ws, const double *ws, int64_t *n)
+{
+    double d;
+    *n = 0;
+    if (ws == NULL) return slc_pruef_len(cx, fn, "ws", n_ws, 0);
+    if (slc_pruef_cap(cx, fn, "ws", n_ws, H_SIZE) != SL_OK) return cx->status;
+    if (ws[H_MAGIC] != WS_MAGIC) return SL_OK;
+    d = ws[H_N];
+    if (slc_pruef_bereich(cx, fn, "Dimension im Kopf von ws", d, d >= 1.0 && d <= 46340.0 && d == floor(d),
+                          "{1, ..., 46340}") != SL_OK)
+        return cx->status;
+    *n = (int64_t) d;
+    return slc_pruef_len(cx, fn, "ws", n_ws, ws_len(*n));
+}
+
+int sl_opt_ask(sl_ctx *cx, int64_t n_ws, const double *ws, int64_t cap_x_eval, double *x_eval, int *need)
 {
     W w;
+    int64_t n;
+    if (pruef_ws(cx, "sl_opt_ask", n_ws, ws, &n) != SL_OK ||
+        (x_eval == NULL ? slc_pruef_len(cx, "sl_opt_ask", "x_eval", cap_x_eval, 0)
+                        : slc_pruef_cap(cx, "sl_opt_ask", "x_eval", cap_x_eval, n)) != SL_OK) {
+        *need = SL_DONE;
+        return cx->status;
+    }
     if (check_ws(cx, ws) != SL_OK) { *need = SL_DONE; return SL_EARG; }
     bind(&w, (double *) ws);
     *need = (int) w.h[H_NEED];
@@ -1021,11 +1061,15 @@ int sl_opt_ask(sl_ctx *cx, const double *ws, double *x_eval, int *need)
     return SL_OK;
 }
 
-int sl_opt_tell(sl_ctx *cx, double *ws, double f, const double *g)
+int sl_opt_tell(sl_ctx *cx, int64_t n_ws, double *ws, double f, int64_t n_g, const double *g)
 {
     W w;
     int need, i, n;
+    int64_t nk;
     double v;
+    if (pruef_ws(cx, "sl_opt_tell", n_ws, ws, &nk) != SL_OK ||
+        slc_pruef_len(cx, "sl_opt_tell", "g", n_g, g ? nk : 0) != SL_OK)
+        return cx->status;
     if (check_ws(cx, ws) != SL_OK) return SL_EARG;
     bind(&w, ws);
     n = w.n;
@@ -1058,7 +1102,7 @@ int sl_opt_tell(sl_ctx *cx, double *ws, double f, const double *g)
     return (int) w.h[H_STATUS];
 }
 
-int sl_opt_result(const double *ws, double *x, double *f, int *code, int *iter, int *nfev, int *ngev)
+int slc_opt_result(const double *ws, double *x, double *f, int *code, int *iter, int *nfev, int *ngev)
 {
     W w;
     if (ws == NULL || ws[H_MAGIC] != WS_MAGIC) return SL_EARG;
@@ -1072,7 +1116,7 @@ int sl_opt_result(const double *ws, double *x, double *f, int *code, int *iter, 
     return (int) w.h[H_STATUS];
 }
 
-int sl_opt_info(const double *ws, int *reason, int *ntot)
+int slc_opt_info(const double *ws, int *reason, int *ntot)
 {
     if (ws == NULL || ws[H_MAGIC] != WS_MAGIC) return SL_EARG;
     if (reason) *reason = (int) ws[H_REASON];
@@ -1080,14 +1124,41 @@ int sl_opt_info(const double *ws, int *reason, int *ntot)
     return SL_OK;
 }
 
-int sl_opt_dim(const double *ws)
+int slc_opt_dim(const double *ws)
 {
     if (ws == NULL || ws[H_MAGIC] != WS_MAGIC) return -1;
     return (int) ws[H_N];
 }
 
-int sl_minimize(sl_ctx *cx, int method, int n, double *x, const double *lo, const double *hi,
-                const sl_opt_ctrl *ctrl, sl_fn f, sl_gr g, void *data,
+int sl_opt_result(sl_ctx *cx, int64_t n_ws, const double *ws, int64_t cap_x, double *x, double *f, int *code,
+                  int *iter, int *nfev, int *ngev)
+{
+    int64_t n;
+    if (pruef_ws(cx, "sl_opt_result", n_ws, ws, &n) != SL_OK ||
+        (x == NULL ? slc_pruef_len(cx, "sl_opt_result", "x", cap_x, 0)
+                   : slc_pruef_cap(cx, "sl_opt_result", "x", cap_x, n)) != SL_OK)
+        return cx->status;
+    return slc_opt_result(ws, x, f, code, iter, nfev, ngev);
+}
+
+int sl_opt_info(sl_ctx *cx, int64_t n_ws, const double *ws, int *reason, int *ntot)
+{
+    int64_t n;
+    if (pruef_ws(cx, "sl_opt_info", n_ws, ws, &n) != SL_OK) return cx->status;
+    return slc_opt_info(ws, reason, ntot);
+}
+
+int sl_opt_dim(sl_ctx *cx, int64_t n_ws, const double *ws, int *dim)
+{
+    int64_t n;
+    *dim = -1;
+    if (pruef_ws(cx, "sl_opt_dim", n_ws, ws, &n) != SL_OK) return cx->status;
+    *dim = slc_opt_dim(ws);
+    return SL_OK;
+}
+
+int sl_minimize(sl_ctx *cx, int method, int n, double *x, int64_t n_lo, const double *lo, int64_t n_hi,
+                const double *hi, int64_t n_parscale, const sl_opt_ctrl *ctrl, sl_fn f, sl_gr g, void *data,
                 double *fmin, int *code, int *iter, int *nfev)
 {
     int64_t len = sl_opt_wsize(method, n);
@@ -1095,32 +1166,34 @@ int sl_minimize(sl_ctx *cx, int method, int n, double *x, const double *lo, cons
     int st, need;
     if (len < 0) return sl_fail(cx, SL_EARG, "%s: Verfahren oder Zahl der Parameter ungültig", sl_opt_method_name(method));
     if (f == NULL) return sl_fail(cx, SL_EARG, "%s: Zielfunktion fehlt", sl_opt_method_name(method));
+    if (pruef_lhp(cx, "sl_minimize", n, n_lo, lo, n_hi, hi, n_parscale, ctrl) != SL_OK) return cx->status;
     ws = (double *) malloc((size_t) (len + 2 * (int64_t) n) * sizeof(double));
     if (ws == NULL) return sl_fail(cx, SL_ENOMEM, "%s: kein Speicher", sl_opt_method_name(method));
     xe = ws + len;
     ge = xe + n;
     ws[H_MAGIC] = 0.0;
-    st = sl_opt_init(cx, method, n, x, lo, hi, ctrl, g != NULL, ws);
+    st = sl_opt_init(cx, method, n, x, n_lo, lo, n_hi, hi, n_parscale, ctrl, g != NULL, len, ws);
     while (st == SL_OK) {
-        sl_opt_ask(cx, ws, xe, &need);
+        sl_opt_ask(cx, len, ws, n, xe, &need);
         if (need == SL_DONE) break;
-        if (need == SL_NEED_F) st = sl_opt_tell(cx, ws, f(xe, data), NULL);
-        else { g(xe, ge, data); st = sl_opt_tell(cx, ws, fv, ge); }
+        if (need == SL_NEED_F) st = sl_opt_tell(cx, len, ws, f(xe, data), 0, NULL);
+        else { g(xe, ge, data); st = sl_opt_tell(cx, len, ws, fv, n, ge); }
     }
     if (ws[H_MAGIC] == WS_MAGIC) {
-        int s2 = sl_opt_result(ws, x, fmin, code, iter, nfev, NULL);
+        int s2 = slc_opt_result(ws, x, fmin, code, iter, nfev, NULL);
         if (st == SL_OK) st = s2;
     }
     free(ws);
     return st;
 }
 
-int sl_numgrad(sl_ctx *cx, int n, const double *x, const double *lo, const double *hi, double fx,
-               sl_fn f, void *data, double *g, int *nfev)
+int sl_numgrad(sl_ctx *cx, int n, const double *x, int64_t n_lo, const double *lo, int64_t n_hi, const double *hi,
+               double fx, sl_fn f, void *data, double *g, int *nfev)
 {
     double *z, zp, zm, fp, fm, fz = fin_or_inf(fx), l, u, keep;
     int i, kind, cnt = 0;
     if (n < 1 || x == NULL || g == NULL || f == NULL) return sl_fail(cx, SL_EARG, "sl_numgrad: interner Fehler (Argumente)");
+    if (pruef_lhp(cx, "sl_numgrad", n, n_lo, lo, n_hi, hi, 0, NULL) != SL_OK) return cx->status;
     z = (double *) malloc((size_t) n * sizeof(double));
     if (z == NULL) return sl_fail(cx, SL_ENOMEM, "sl_numgrad: kein Speicher");
     memcpy(z, x, (size_t) n * sizeof(double));

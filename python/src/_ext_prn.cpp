@@ -96,8 +96,8 @@ static PyObject *slc_opt_minimize_test(PyObject *self, PyObject *args)
     if ((hp = obuf(ops, &ps, n, "parscale", &pps)) < 0) goto fail;
     c.parscale = pps;
     ctx_init(&cx);
-    rc = sl_opt_test_minimize(&cx, id, m, (int) n, (double *) x.buf, plo, phi, &c, use_grad, &f, &code, &iter,
-                              &nfev, &ntot);
+    rc = sl_opt_test_minimize(&cx, id, m, (int) n, (double *) x.buf, hl > 0 ? NDBL(lo) : 0, plo, hh > 0 ? NDBL(hi) : 0,
+                              phi, hp > 0 ? NDBL(ps) : 0, &c, use_grad, &f, &code, &iter, &nfev, &ntot);
     PyBuffer_Release(&x);
     if (hl > 0) PyBuffer_Release(&lo);
     if (hh > 0) PyBuffer_Release(&hi);
@@ -128,7 +128,8 @@ static PyObject *slc_numgrad_test(PyObject *self, PyObject *args)
     if ((hl = obuf(olo, &lo, n, "lower", &plo)) < 0) goto fail;
     if ((hh = obuf(ohi, &hi, n, "upper", &phi)) < 0) goto fail;
     ctx_init(&cx);
-    rc = sl_opt_test_numgrad(&cx, id, (int) n, (const double *) x.buf, plo, phi, (double *) g.buf, &cnt);
+    rc = sl_opt_test_numgrad(&cx, id, (int) n, (const double *) x.buf, hl > 0 ? NDBL(lo) : 0, plo,
+                             hh > 0 ? NDBL(hi) : 0, phi, (double *) g.buf, &cnt);
     PyBuffer_Release(&x); PyBuffer_Release(&g);
     if (hl > 0) PyBuffer_Release(&lo);
     if (hh > 0) PyBuffer_Release(&hi);

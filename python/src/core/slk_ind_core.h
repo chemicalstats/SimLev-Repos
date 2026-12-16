@@ -44,13 +44,20 @@ namespace ind {
 // Aufruf einer Methode
 // ---------------------------------------------------------------------------
 
+// Laengen der Felder (geprueft in run vor jeder Arbeit): n_X = m k, n_trading = m k, n_day = m (je nullptr: 0),
+// cap_out >= m n_out, cap_info >= 4 (info nullptr: 0); n_par ist die Laenge von par (geprueft gegen die Methode)
 struct Call {
   int fam, method;
+  int64_t n_X = 0;
   const double* X; int64_t m; int k;        // m x k Eingabespalten, spaltenweise (A5)
+  int64_t n_trading = 0;
   const int32_t* trading;                   // m x k Masken 0/1 (je Spalte) oder nullptr (alle Zeilen)
+  int64_t n_day = 0;
   const double* day;                        // m Tagesnummern oder nullptr (fuer ppy)
   const double* par; int n_par;             // Parameterfeld, NaN = nicht gesetzt
+  int64_t cap_out = 0;
   double* out; int n_out;                   // m x n_out, spaltenweise
+  int64_t cap_info = 0;
   double* info;                             // 4 Werte: Anlauf (Handelstage), laengster Abschnitt, ppy (NaN: ohne),
                                             // seit 1.6.6 Zeilen ohne Schwankung (indicator_sharpe; sonst 0)
 };
@@ -329,6 +336,15 @@ static void run(const Call& c) {
     SIMLEV_FAIL("interner Fehler: %s: Abmessungen passen nicht (%s: n_par %d, n_out %d, k %d)", M->funktion, M->name,
                 c.n_par, c.n_out, c.k);
   if (!M->umgesetzt) SIMLEV_FAIL("interner Fehler: %s: Methode %s noch nicht umgesetzt", M->funktion, M->name);
+  {
+    const int64_t mk = handel_prod_("ind::run", "X", c.m, c.k), mo = handel_prod_("ind::run", "out", c.m, c.n_out);
+    handel_len_("ind::run", "X", c.n_X, mk);
+    handel_len_("ind::run", "trading", c.n_trading, c.trading != nullptr ? mk : 0);
+    handel_len_("ind::run", "day", c.n_day, c.day != nullptr ? c.m : 0);
+    handel_cap_("ind::run", "out", c.cap_out, mo);
+    if (c.info == nullptr) handel_len_("ind::run", "info", c.cap_info, 0);
+    else handel_cap_("ind::run", "info", c.cap_info, 4);
+  }
   std::vector<double> p((std::size_t) (M->n_par > 0 ? M->n_par : 1));
   parameter(M, c.par, p.data());
   regeln(M, c.par, p.data());

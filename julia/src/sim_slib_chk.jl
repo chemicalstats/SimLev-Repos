@@ -10,8 +10,10 @@ function trig_run(V::Matrix{Float64}, abs::Vector{UInt8}, thr::Vector{Float64}, 
     trig = zeros(UInt8, n)
     cx = _ctx()
     s = ccall((:sl_trig_run, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{UInt8}, Ptr{Float64}, Ptr{Int32}, Cint, Cint, Ptr{Cint}, Ptr{UInt8}),
-              cx, n, L, V, abs, thr, grp, 0, Cint(regel), C_NULL, trig)
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{UInt8}, Int64, Ptr{Float64}, Int64, Ptr{Int32},
+               Cint, Cint, Int64, Ptr{Cint}, Int64, Ptr{UInt8}),
+              cx, n, L, length(V), V, length(abs), abs, length(thr), thr, length(grp), grp, 0, Cint(regel), 0, C_NULL,
+              length(trig), trig)
     _finish(cx, s)
     return trig .!= 0
 end

@@ -12,9 +12,10 @@ function bst_ess_alloc(ess::Vector{Float64}, group::Union{Nothing,Vector{Int32}}
     nz = Ref{Int64}(0)
     cx = _ctx()
     s = ccall((:sl_bst_ess_alloc, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Int32}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-               Ptr{Float64}, Ref{Int64}),
-              cx, m, ess, group === nothing ? C_NULL : group, budget, nv, wa, ns, tot, w, nz)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
+               Ptr{Float64}, Ptr{Float64}, Ref{Int64}),
+              cx, m, ess, Int64(group === nothing ? 0 : length(group)), group === nothing ? C_NULL : group, budget, nv,
+              wa, ns, tot, w, nz)
     _finish(cx, s)
     return nv, wa, ns, tot, w, Int(nz[])
 end
@@ -27,9 +28,10 @@ function bst_tail_info(x::Vector{Float64}, prob::Float64, art::Int, both::Bool)
     meth = zeros(Cint, 2); ne = zeros(Int64, 2); code = Ref{Cint}(0); seite = Ref{Cint}(0)
     cx = _ctx()
     s = ccall((:sl_bst_tail_info, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ptr{Int64},
-               Ptr{UInt8}, Ptr{UInt8}, Ptr{UInt8}, Ref{Cint}, Ref{Cint}),
-              cx, n, x, prob, art, both ? 1 : 0, 0, ol, orr, meth, ne, ml, mr, bk, code, seite)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Cint, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+               Int64, Ptr{Cint}, Int64, Ptr{Int64}, Ptr{UInt8}, Ptr{UInt8}, Ptr{UInt8}, Ref{Cint}, Ref{Cint}),
+              cx, n, x, prob, art, both ? 1 : 0, 0, Int64(length(ol)), ol, Int64(length(orr)), orr, Int64(length(meth)),
+              meth, Int64(length(ne)), ne, ml, mr, bk, code, seite)
     _finish(cx, s)
     return ol, orr, Int.(meth), Int.(ne), ml .!= 0, mr .!= 0, bk .!= 0, Int(code[]), Int(seite[])
 end
@@ -40,8 +42,10 @@ function bst_regime_info(x::Vector{Float64}, day::Union{Nothing,Vector{Float64}}
     vol = Vector{Float64}(undef, n); reg = Vector{Int32}(undef, n); P = Matrix{Float64}(undef, max(K, 0), max(K, 0))
     cx = _ctx()
     s = ccall((:sl_bst_regime_info, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Float64, Cint, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}),
-              cx, n, x, day === nothing ? C_NULL : day, window, K, vol, reg, P)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Cint, Ptr{Float64}, Ptr{Int32}, Int64,
+               Ptr{Float64}),
+              cx, n, x, Int64(day === nothing ? 0 : length(day)), day === nothing ? C_NULL : day, window, K, vol, reg,
+              Int64(length(P)), P)
     _finish(cx, s)
     return vol, reg, P
 end
@@ -55,11 +59,13 @@ function bst_ms_info(ex::Vector{Float64}, reg::Vector{Int32}, s2::Vector{Float64
     h0 = Matrix{Float64}(undef, K, K); kenn = Vector{Float64}(undef, 3)
     cx = _ctx()
     s = ccall((:sl_bst_ms_info, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-               Ptr{Float64}, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-               Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ptr{Float64}, Ptr{Float64}),
-              cx, n, K, ex, reg, s2, om, al, be, ga, P, ar_gm ? 1 : 0, tvtp ? 1 : 0, 1, mu, phi, lam, unc, delta, z, stat, pn,
-              h0, kenn)
+              (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Float64}, Int64,
+               Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Cint, Cint,
+               Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
+               Ptr{Int64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, n, K, ex, Int64(length(reg)), reg, Int64(length(s2)), s2, om, Int64(length(al)), al,
+              Int64(length(be)), be, Int64(length(ga)), ga, Int64(length(P)), P, ar_gm ? 1 : 0, tvtp ? 1 : 0, 1, mu,
+              phi, lam, unc, Int64(length(delta)), delta, z, stat, pn, Int64(length(h0)), h0, Int64(length(kenn)), kenn)
     _finish(cx, s)
     return mu, phi, lam, unc, delta, z, stat, pn, h0, kenn
 end

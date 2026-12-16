@@ -28,7 +28,10 @@ extern "C" {
 void   sl_r_pow(int64_t n, const double *x, double y, double *out) SL_NOTHROW;
 double sl_r_pow1(double x, double y) SL_NOTHROW;
 double sl_r_pow1_libm(double x, double y) SL_NOTHROW;
-int64_t sl_r_pow_rec(int64_t nx, const double *x, int64_t ny, const double *y, double *out) SL_NOTHROW;   /* mit Recycling; Rückgabe: Zahl der Warnungen (-Inf)^y, y > 2^64 */
+/* mit Recycling; *nwarn: Zahl der Warnungen (-Inf)^y, y > 2^64. Länge: cap_out >= max(nx, ny) (0, wenn nx oder ny
+ * nicht positiv ist). Rückgabe Status */
+int    sl_r_pow_rec(sl_ctx *cx, int64_t nx, const double *x, int64_t ny, const double *y, int64_t cap_out, double *out,
+                    int64_t *nwarn) SL_NOTHROW;
 /* R's log für ein Double (arithmetic.c R_log über math1): x > 0 log(x), 0 -> -Inf, fehlendes x bleibt x, sonst
  * fehlend. Seit 1.6.3 eine Fassung für sl_r_math1, hmm_em (slk_por_research.h) und die Entnahme
  * (slk_ent_withdrawal.h). */
@@ -42,6 +45,11 @@ static inline double sl_r_log1(double x)
 void   sl_r_math1(int kind, int64_t n, const double *x, double *out) SL_NOTHROW;
 void   sl_r_math1_libm(int kind, int64_t n, const double *x, double *out) SL_NOTHROW;   /* libm des Systems wie R */
 typedef double (*sl_r_fn1)(double x, void *info);
+
+/* ── Innere Rechenfunktionen (nur für den Kern; ohne Längenprüfung) ─────────────── */
+
+/* wie sl_r_pow_rec (slc_gel_rbase.cpp); Rückgabe die Zahl der Warnungen */
+int64_t slc_r_pow_rec(int64_t nx, const double *x, int64_t ny, const double *y, double *out) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

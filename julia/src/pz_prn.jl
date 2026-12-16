@@ -30,9 +30,10 @@ function minimize_test(id, par; method = "Nelder-Mead", lower = -Inf, upper = In
         phi = hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi)
         ctrl = Ref(_opt_ctrl(c, ps))
         ccall((:sl_opt_test_minimize, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{OptCtrl}, Cint,
-               Ref{Float64}, Ref{Cint}, Ref{Cint}, Ref{Cint}, Ref{Cint}),
-              cx, Cint(id), Cint(m), Cint(n), x, plo, phi, ctrl, Cint(grad), f, code, it, nf, ntot)
+              (Ptr{Cvoid}, Cint, Cint, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+               Ref{OptCtrl}, Cint, Ref{Float64}, Ref{Cint}, Ref{Cint}, Ref{Cint}, Ref{Cint}),
+              cx, Cint(id), Cint(m), Cint(n), x, _opt_len(lo), plo, _opt_len(hi), phi, _opt_len(ps), ctrl, Cint(grad),
+              f, code, it, nf, ntot)
     end
     _finish(cx, st)
     _P.RList("par" => x, "value" => f[], "convergence" => Int(code[]), "iterations" => Int(it[]),
@@ -49,9 +50,9 @@ function numgrad_test(id, x; lower = nothing, upper = nothing)
     cnt = Ref{Cint}(0)
     cx = _ctx()
     st = GC.@preserve lo hi ccall((:sl_opt_test_numgrad, LIBSLC), Cint,
-        (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
-        cx, Cint(id), Cint(n), v, lo === nothing ? Ptr{Float64}(C_NULL) : pointer(lo),
-        hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi), g, cnt)
+        (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
+        cx, Cint(id), Cint(n), v, _opt_len(lo), lo === nothing ? Ptr{Float64}(C_NULL) : pointer(lo),
+        _opt_len(hi), hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi), g, cnt)
     _finish(cx, st)
     g
 end

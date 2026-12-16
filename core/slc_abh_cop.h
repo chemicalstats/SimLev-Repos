@@ -56,44 +56,59 @@ enum { SL_COP_FIT_ZEIGEN = 1 };
 
 #define SL_COP_UMIN 1e-10
 
+/* Längen (alle Funktionen unten): par hat n_par Werte, mindestens sl_cop_npar(fam) (die Bindungen übergeben stets 2
+ * Plätze; gelesen werden die ersten sl_cop_npar(fam)), NULL nur mit n_par = 0; v hat n_v = n Werte; Ausgaben mit
+ * cap_<feld> Plätzen (mindestens). Falsche Längen: SL_EARG ("interner Fehler: <funktion>: ..."). */
+
 /* Zahl der Parameter (0, 1, 2), -1 bei unbekannter Familie */
 int sl_cop_npar(int fam) SL_NOTHROW;
-/* 1, wenn Familie, Rotation und Parameter gültig sind (par: sl_cop_npar Werte, darf bei 0 Parametern NULL sein) */
-int sl_cop_valid(int fam, int rot, const double *par) SL_NOTHROW;
+/* *valid = 1, wenn Familie, Rotation und Parameter gültig sind (par: sl_cop_npar Werte, darf bei 0 Parametern NULL
+ * sein); Rückgabe SL_OK oder SL_EARG (Länge von par) */
+int sl_cop_valid(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int *valid) SL_NOTHROW;
 
 /* n Auswertungen (what wie oben); flag = 1, wenn eine Umkehrung maxit erreichte oder qt/pt warnten. Fehler: SL_EARG
  * (Familie, Rotation, Parameter, what), SL_ENOMEM. */
-int sl_cop_eval(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v, int what,
-                int nthreads, double *out, int *flag) SL_NOTHROW;
+int sl_cop_eval(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int64_t n, const double *u, int64_t n_v,
+                const double *v, int what, int nthreads, double *out, int *flag) SL_NOTHROW;
 /* Summe der Log-Dichte (sl_r_sum); nicht endlich und Parameter außerhalb des gültigen Bereichs: -1e10 (wie .cop_ll bis
  * 1.6.6). Frank mit |theta| < 1e-8 und Unabhängigkeit: 0. Fehler SL_EARG nur bei ungültiger Familie oder Rotation. */
-int sl_cop_loglik(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v,
-                  int nthreads, double *ll) SL_NOTHROW;
+int sl_cop_loglik(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int64_t n, const double *u,
+                  int64_t n_v, const double *v, int nthreads, double *ll) SL_NOTHROW;
 
 /* Kendalls tau des Modells (Gauß/t, Clayton, Gumbel geschlossen; Frank, Joe, Galambos, Tawn über eine adaptive
  * Gauß-Legendre-Quadratur); rot 90/270: Vorzeichen gewechselt */
-int sl_cop_tau(sl_ctx *cx, int fam, int rot, const double *par, double *tau) SL_NOTHROW;
-/* erster Parameter zu tau (par[1] fest: nu bei t, psi bei Tawn; sonst ungenutzt, darf NULL sein); SL_EARG, wenn tau
- * außerhalb des erreichbaren Bereichs liegt */
-int sl_cop_tau_par(sl_ctx *cx, int fam, int rot, double tau, const double *par, double *par1) SL_NOTHROW;
-/* Tail-Koeffizienten lam[0] = unten, lam[1] = oben (90/270: beide 0) */
-int sl_cop_tail(sl_ctx *cx, int fam, int rot, const double *par, double *lam) SL_NOTHROW;
+int sl_cop_tau(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, double *tau) SL_NOTHROW;
+/* erster Parameter zu tau (par[1] fest: psi bei Tawn, dann n_par mindestens 2; sonst ungenutzt, darf NULL sein);
+ * SL_EARG, wenn tau außerhalb des erreichbaren Bereichs liegt */
+int sl_cop_tau_par(sl_ctx *cx, int fam, int rot, double tau, int64_t n_par, const double *par, double *par1) SL_NOTHROW;
+/* Tail-Koeffizienten lam[0] = unten, lam[1] = oben (90/270: beide 0); cap_lam mindestens 2 */
+int sl_cop_tail(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int64_t cap_lam,
+                double *lam) SL_NOTHROW;
 
 /* Pseudo-ML einer Familie auf (u, v) (n >= 1): res mit SL_COP_R_LEN Werten (par2 = NaN bei einem Parameter; AIC und BIC
  * mit n); Gauß, t, Clayton, Gumbel, Frank mit Brent bzw. der Profil-Likelihood (seit 1.7.0 der Rechenweg von
  * copula_fit für alle Familien; Bit für Bit wie die Sprachfassungen bis 1.6.6), Joe und Galambos mit Brent fmin, Tawn
  * mit projiziertem BFGS (zwei Starts aus der Gumbel-Anpassung derselben Rotation); opt: Schalter SL_COP_FIT_* (0 =
- * Güte am gefundenen Punkt) */
-int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u, const double *v, int nthreads,
-               double *res) SL_NOTHROW;
+ * Güte am gefundenen Punkt). cap_res mindestens SL_COP_R_LEN */
+int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u, int64_t n_v, const double *v,
+               int nthreads, int64_t cap_res, double *res) SL_NOTHROW;
 /* Auswahl unter nc Kandidaten (fam, rot): res nc x SL_COP_R_LEN zeilenweise (Kandidat i ab res + i * SL_COP_R_LEN),
  * best = Index (0-basiert) des kleinsten Kriteriums; Gleichstand: der frühere Kandidat. Unabhängigkeit (fam 0) hat
- * Kriterium 0. */
-int sl_cop_select(sl_ctx *cx, int nc, const int *fam, const int *rot, int crit, int64_t n, const double *u,
-                  const double *v, int nthreads, double *res, int *best) SL_NOTHROW;
+ * Kriterium 0. Längen: n_rot = nc, cap_res mindestens nc SL_COP_R_LEN. */
+int sl_cop_select(sl_ctx *cx, int nc, const int *fam, int64_t n_rot, const int *rot, int crit, int64_t n,
+                  const double *u, int64_t n_v, const double *v, int nthreads, int64_t cap_res, double *res,
+                  int *best) SL_NOTHROW;
 
 /* Unabhängigkeitstest nach Genest & Favre (2007): stat = sqrt(9 n (n - 1) / (2 (2 n + 5))) |tau|, p = 2 (1 - Phi(stat)) */
 void sl_cop_indep_test(int64_t n, double tau, double *stat, double *pval) SL_NOTHROW;
+
+/* ── Innere Rechenfunktionen (nur für den Kern; ohne Längenprüfung) ── */
+/* sl_cop_valid ohne Kontext: 1, wenn Familie, Rotation und Parameter gültig sind */
+int slc_cop_valid(int fam, int rot, const double *par) SL_NOTHROW;
+/* sl_cop_eval ohne Längenprüfung (je Schritt der Vine-Simulation und je Kante der Vine-Anpassung gerufen; die
+ * Aufrufer kennen die Längen). Name mit _innen: slc_cop_eval ist der Name einer Methode des Python-Moduls. */
+int slc_cop_eval_innen(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v,
+                       int what, int nthreads, double *out, int *flag) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

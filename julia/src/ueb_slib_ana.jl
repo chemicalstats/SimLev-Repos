@@ -9,8 +9,8 @@ function ana_period_returns(R::Matrix{Float64}, last::Vector{Int64})
     n, N = size(R); G = length(last)
     out = Matrix{Float64}(undef, G, N)
     cx = _ctx()
-    s = ccall((:sl_ana_period_returns, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Int64},
-              Ptr{Float64}), cx, n, N, R, G, last, out)
+    s = ccall((:sl_ana_period_returns, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Int64},
+              Int64, Ptr{Float64}), cx, n, N, Int64(length(R)), R, G, last, Int64(length(out)), out)
     _finish(cx, s)
     return out
 end

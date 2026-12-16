@@ -10,7 +10,7 @@ function proj_box_simplex(v, lo, hi)
     vv = _fl(v); n = length(vv)
     lo = _need(_fl(lo), n, "proj_box_simplex", "lo"); hi = _need(_fl(hi), n, "proj_box_simplex", "hi")
     out = Vector{Float64}(undef, n)
-    CAbi.check(SimLev.SLib.simlev_c_proj_box_simplex(vv, lo, hi, n, out))
+    CAbi.check(SimLev.SLib.simlev_c_proj_box_simplex(vv, lo, Int64(length(lo)), hi, Int64(length(hi)), n, out))
     return out
 end
 
@@ -49,7 +49,7 @@ function min_cvar_core(R, alpha, lo, hi, w0, zeta0, scales, maxit)
     sc = _fl(scales)
     out = Vector{Float64}(undef, N + 1)        # seit 1.6.5: N Gewichte + Grenzmerker
     CAbi.check(SimLev.SLib.simlev_c_min_cvar_core(
-                     Rm, T, N, Float64(alpha), lo, length(lo), hi, length(hi), w0, length(w0), Float64(zeta0),
-                     sc, length(sc), Int(maxit), out))
+                     Rm, Int64(length(Rm)), T, N, Float64(alpha), lo, length(lo), hi, length(hi), w0, length(w0),
+                     Float64(zeta0), sc, length(sc), Int(maxit), out, Int64(length(out))))
     return out
 end

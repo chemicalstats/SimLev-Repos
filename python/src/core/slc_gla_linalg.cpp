@@ -104,18 +104,27 @@ static int chol_upper(sl_ctx *cx, int n, const double *A, double *R, const char 
     return SL_OK;
 }
 
-int sl_chol(sl_ctx *cx, int n, const double *A, double *R)
+int sl_chol(sl_ctx *cx, int n, int64_t n_A, const double *A, int64_t cap_R, double *R)
 {
+    int64_t s;
     if (n < 0) return sl_fail(cx, SL_EARG, "chol: negative Dimension");
+    if (slc_pruef_prod(cx, "sl_chol", "A", n, n, &s) != SL_OK || slc_pruef_len(cx, "sl_chol", "A", n_A, s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_chol", "R", cap_R, s) != SL_OK)
+        return cx->status;
     return chol_upper(cx, n, A, R, "chol");
 }
 
-int sl_chol_band(sl_ctx *cx, int n, int kd, double *ab)
+int sl_chol_band(sl_ctx *cx, int n, int kd, int64_t n_ab, double *ab)
 {
-    int i, j, k, lo, ld = kd + 1;
+    int i, j, k, lo, ld;
+    int64_t s;
     slc_acc a;
     double d;
     if (n < 0 || kd < 0) return sl_fail(cx, SL_EARG, "chol_band: negative Dimension");
+    if (slc_pruef_prod(cx, "sl_chol_band", "ab", (int64_t) kd + 1, n, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_chol_band", "ab", n_ab, s) != SL_OK)
+        return cx->status;
+    ld = kd + 1;
     for (j = 0; j < n; j++)
         for (i = j; i <= j + kd && i < n; i++)
             if (!isfinite(ab[IX(i - j, j, ld)])) return sl_fail(cx, SL_ENONFINITE, "chol_band: NA/NaN/Inf in der Matrix");
@@ -179,8 +188,17 @@ static int trisolve(sl_ctx *cx, int n, int nrhs, const double *R, int upper, int
     return SL_OK;
 }
 
-int sl_trisolve(sl_ctx *cx, int n, int nrhs, const double *R, int upper, int trans, double *B)
+int sl_trisolve(sl_ctx *cx, int n, int nrhs, int64_t n_R, const double *R, int upper, int trans, int64_t n_B,
+                double *B)
 {
+    int64_t s;
+    if (n >= 0 && nrhs >= 0) {     /* negative Dimensionen meldet trisolve wie bisher */
+        if (slc_pruef_prod(cx, "sl_trisolve", "R", n, n, &s) != SL_OK ||
+            slc_pruef_len(cx, "sl_trisolve", "R", n_R, s) != SL_OK ||
+            slc_pruef_prod(cx, "sl_trisolve", "B", n, nrhs, &s) != SL_OK ||
+            slc_pruef_len(cx, "sl_trisolve", "B", n_B, s) != SL_OK)
+            return cx->status;
+    }
     return trisolve(cx, n, nrhs, R, upper != 0, trans != 0, B, "backsolve", 1);
 }
 
@@ -266,11 +284,17 @@ static double inv_norm1_est(sl_ctx *cx, int n, const double *R, double *w)
     return est;
 }
 
-int sl_solve_spd(sl_ctx *cx, int n, int nrhs, const double *A, double *B, double *logdet)
+int sl_solve_spd(sl_ctx *cx, int n, int nrhs, int64_t n_A, const double *A, int64_t n_B, double *B, double *logdet)
 {
     double *R, *w, d, dmin, dmax, an, ai;
     int i, st;
+    int64_t s;
     if (n < 0 || nrhs < 0) return sl_fail(cx, SL_EARG, "solve: negative Dimension");
+    if (slc_pruef_prod(cx, "sl_solve_spd", "A", n, n, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_solve_spd", "A", n_A, s) != SL_OK ||
+        slc_pruef_prod(cx, "sl_solve_spd", "B", n, nrhs, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_solve_spd", "B", n_B, s) != SL_OK)
+        return cx->status;
     if (n == 0) { if (logdet) *logdet = 0.0; return SL_OK; }
     if (!slc_all_finite((int64_t) n * nrhs, B)) return sl_fail(cx, SL_ENONFINITE, "solve: NA/NaN/Inf in der rechten Seite");
     R = (double *) malloc(sizeof(double) * ((size_t) n * (size_t) n + 3 * (size_t) n));
@@ -302,11 +326,15 @@ int sl_solve_spd(sl_ctx *cx, int n, int nrhs, const double *A, double *B, double
     return st;
 }
 
-int sl_logdet_spd(sl_ctx *cx, int n, const double *A, double *logdet)
+int sl_logdet_spd(sl_ctx *cx, int n, int64_t n_A, const double *A, double *logdet)
 {
     double *R;
     int st;
+    int64_t s;
     if (n < 0) return sl_fail(cx, SL_EARG, "determinant: negative Dimension");
+    if (slc_pruef_prod(cx, "sl_logdet_spd", "A", n, n, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_logdet_spd", "A", n_A, s) != SL_OK)
+        return cx->status;
     if (n == 0) { *logdet = 0.0; return SL_OK; }
     R = (double *) malloc(sizeof(double) * (size_t) n * (size_t) n);
     if (!R) return sl_fail(cx, SL_ENOMEM, "determinant: kein Speicher");
@@ -496,11 +524,18 @@ static int tql_(double *d, double *e, double *z, int n, int nz)
     return 0;
 }
 
-int sl_eigen_sym(sl_ctx *cx, int n, const double *A, int want_vectors, double *values, double *vectors)
+int sl_eigen_sym(sl_ctx *cx, int n, int64_t n_A, const double *A, int want_vectors, double *values,
+                 int64_t cap_vectors, double *vectors)
 {
     double *a = NULL, *v = NULL, *d = NULL, *e = NULL, *w = NULL, tmp, big, mx = 0.0;
     int *idx = NULL, i, j, st = SL_OK, k, imax, ex;
+    int64_t s;
     if (n < 0) return sl_fail(cx, SL_EARG, "eigen: negative Dimension");
+    if (slc_pruef_prod(cx, "sl_eigen_sym", "A", n, n, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_eigen_sym", "A", n_A, s) != SL_OK ||
+        (vectors == NULL && slc_pruef_len(cx, "sl_eigen_sym", "vectors", cap_vectors, 0) != SL_OK) ||
+        (want_vectors && slc_pruef_cap(cx, "sl_eigen_sym", "vectors", cap_vectors, s) != SL_OK))
+        return cx->status;
     if (n == 0) return SL_OK;
     for (j = 0; j < n; j++)
         for (i = j; i < n; i++)

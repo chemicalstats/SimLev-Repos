@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-08",
+ "generated": "2026-12-09",
  "tool": "tests/schnittstelle/compare_api.py",
  "sources": {
   "R": {
@@ -7328,7 +7328,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1896,
+    "line": 1899,
     "args": [
      {
       "name": "x",
@@ -7480,7 +7480,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1851,
+    "line": 1854,
     "args": [
      {
       "name": "x",
@@ -7644,7 +7644,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1543,
+    "line": 1546,
     "args": [
      {
       "name": "x",
@@ -7862,7 +7862,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1610,
+    "line": 1613,
     "args": [
      {
       "name": "x",
@@ -8056,7 +8056,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1379,
+    "line": 1382,
     "args": [
      {
       "name": "x",
@@ -8390,7 +8390,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1289,
+    "line": 1292,
     "args": [
      {
       "name": "x",
@@ -8578,7 +8578,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 748,
+    "line": 751,
     "args": [
      {
       "name": "x",
@@ -8790,7 +8790,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 880,
+    "line": 883,
     "args": [
      {
       "name": "x",
@@ -8990,7 +8990,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 2008,
+    "line": 2011,
     "args": [
      {
       "name": "x",
@@ -9166,7 +9166,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1946,
+    "line": 1949,
     "args": [
      {
       "name": "x",
@@ -9608,7 +9608,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1806,
+    "line": 1809,
     "args": [
      {
       "name": "x",
@@ -9862,7 +9862,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 559,
+    "line": 562,
     "args": [
      {
       "name": "x",
@@ -10104,7 +10104,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 934,
+    "line": 937,
     "args": [
      {
       "name": "x",
@@ -10546,7 +10546,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 694,
+    "line": 697,
     "args": [
      {
       "name": "x",
@@ -10776,7 +10776,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 820,
+    "line": 823,
     "args": [
      {
       "name": "x",
@@ -11024,7 +11024,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1113,
+    "line": 1116,
     "args": [
      {
       "name": "x",
@@ -11248,7 +11248,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 632,
+    "line": 635,
     "args": [
      {
       "name": "x",
@@ -11442,7 +11442,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1182,
+    "line": 1185,
     "args": [
      {
       "name": "x",
@@ -11630,7 +11630,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1760,
+    "line": 1763,
     "args": [
      {
       "name": "x",
@@ -11830,7 +11830,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1427,
+    "line": 1430,
     "args": [
      {
       "name": "x",
@@ -12036,7 +12036,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 2060,
+    "line": 2063,
     "args": [
      {
       "name": "x",
@@ -12266,7 +12266,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1241,
+    "line": 1244,
     "args": [
      {
       "name": "x",
@@ -12472,7 +12472,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1664,
+    "line": 1667,
     "args": [
      {
       "name": "x",
@@ -12782,7 +12782,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 979,
+    "line": 982,
     "args": [
      {
       "name": "x",
@@ -12964,7 +12964,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1335,
+    "line": 1338,
     "args": [
      {
       "name": "x",
@@ -13564,7 +13564,7 @@
     "class": null,
     "module": "SimLev.Indicators",
     "file": "julia/src/ind_indicators.jl",
-    "line": 1495,
+    "line": 1498,
     "args": [
      {
       "name": "x",
@@ -32830,7 +32830,7 @@
     "class": null,
     "module": "SimLev",
     "file": "julia/src/sim_evaluate.jl",
-    "line": 793,
+    "line": 802,
     "args": [
      {
       "name": "data",

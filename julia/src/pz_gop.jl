@@ -63,6 +63,8 @@ function _opt_control(control, m::Int, n::Int)
 end
 
 _opt_ctrl(c, ps) = OptCtrl(c[1], c[2], c[3], c[4], c[5], c[6], ps === nothing ? Ptr{Float64}(C_NULL) : pointer(ps), Cint(0))
+# Länge eines wahlweisen Felds (nothing: 0) für die Längenargumente des Kerns
+_opt_len(v) = v === nothing ? Int64(0) : Int64(length(v))
 
 function _fscalar(v)
     v === nothing &&   # seit 1.6.4 wie R NULL (Länge 0) ein Fehler (bis 1.6.3 NaN)
@@ -101,8 +103,10 @@ function optim(par, fn, gr = nothing; method = "Nelder-Mead", lower = -Inf, uppe
         phi = hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi)
         ctrl = Ref(_opt_ctrl(c, ps))
         ccall((:sl_opt_init, LIBSLC), Cint,
-              (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{OptCtrl}, Cint, Ptr{Float64}),
-              cx, Cint(m), Cint(n), x0, plo, phi, ctrl, Cint(gr !== nothing), ws)
+              (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ref{OptCtrl},
+               Cint, Int64, Ptr{Float64}),
+              cx, Cint(m), Cint(n), x0, _opt_len(lo), plo, _opt_len(hi), phi, _opt_len(ps), ctrl, Cint(gr !== nothing),
+              Int64(length(ws)), ws)
     end
     _finish(cx, st)
     x = Vector{Float64}(undef, n)
@@ -111,19 +115,24 @@ function optim(par, fn, gr = nothing; method = "Nelder-Mead", lower = -Inf, uppe
     cx = _ctx()                       # ein Kontext für die ganze Schleife (der Kern warnt hier nie)
     try
         while true
-            st = ccall((:sl_opt_ask, LIBSLC), Cint, (Ptr{Cvoid}, Ptr{Float64}, Ptr{Float64}, Ref{Cint}), cx, ws, x, need)
+            st = ccall((:sl_opt_ask, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Cint}),
+                       cx, Int64(length(ws)), ws, Int64(length(x)), x, need)
             st == 0 || error(unsafe_string(ccall((:sl_ctx_msg, LIBSLC), Cstring, (Ptr{Cvoid},), cx)))
             need[] == 0 && break
             xe = copy(x)
             if need[] == 1
                 v = _fscalar(fn(xe))
                 trace && (push!(tx, xe); push!(tf, v); push!(tk, Int32(1)))
-                st = ccall((:sl_opt_tell, LIBSLC), Cint, (Ptr{Cvoid}, Ptr{Float64}, Float64, Ptr{Float64}), cx, ws, v, C_NULL)
+                st = ccall((:sl_opt_tell, LIBSLC), Cint,
+                           (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64}),
+                           cx, Int64(length(ws)), ws, v, Int64(0), C_NULL)
             else
                 g = Float64.(vec(collect(gr(xe))))
                 length(g) == n || error("optim: der Gradient muss $n Zahlen liefern (erhalten: Länge $(length(g)))")
                 trace && (push!(tx, xe); push!(tf, NaN); push!(tk, Int32(2)))
-                st = ccall((:sl_opt_tell, LIBSLC), Cint, (Ptr{Cvoid}, Ptr{Float64}, Float64, Ptr{Float64}), cx, ws, 0.0, g)
+                st = ccall((:sl_opt_tell, LIBSLC), Cint,
+                           (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64}),
+                           cx, Int64(length(ws)), ws, 0.0, Int64(length(g)), g)
             end
             st == 0 || error(unsafe_string(ccall((:sl_ctx_msg, LIBSLC), Cstring, (Ptr{Cvoid},), cx)))
         end
@@ -133,9 +142,17 @@ function optim(par, fn, gr = nothing; method = "Nelder-Mead", lower = -Inf, uppe
     xr = Vector{Float64}(undef, n)
     f = Ref{Float64}(0.0); code = Ref{Cint}(0); it = Ref{Cint}(0); nf = Ref{Cint}(0); ng = Ref{Cint}(0)
     reason = Ref{Cint}(0); ntot = Ref{Cint}(0)
-    ccall((:sl_opt_result, LIBSLC), Cint,
-          (Ptr{Float64}, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint}, Ref{Cint}, Ref{Cint}), ws, xr, f, code, it, nf, ng)
-    ccall((:sl_opt_info, LIBSLC), Cint, (Ptr{Float64}, Ref{Cint}, Ref{Cint}), ws, reason, ntot)
+    # nach der Schleife ohne Fehler ist der Status des Laufs SL_OK; ein anderer Status ist ein Längenfehler
+    cx = _ctx()
+    st = ccall((:sl_opt_result, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint}, Ref{Cint},
+                Ref{Cint}),
+               cx, Int64(length(ws)), ws, Int64(length(xr)), xr, f, code, it, nf, ng)
+    _finish(cx, st)
+    cx = _ctx()
+    st = ccall((:sl_opt_info, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ref{Cint}, Ref{Cint}),
+               cx, Int64(length(ws)), ws, reason, ntot)
+    _finish(cx, st)
     counts = _P.RVector(Union{Int,Missing}[Int(nf[]), m == 3 ? missing : Int(ng[])]; names = ["function", "gradient"])
     out = _P.RList("par" => xr, "value" => f[], "counts" => counts, "convergence" => Int(code[]),
                    "message" => _optmsg(reason[]), "iterations" => Int(it[]), "evaluations" => Int(ntot[]))
@@ -149,13 +166,26 @@ function optim(par, fn, gr = nothing; method = "Nelder-Mead", lower = -Inf, uppe
     out
 end
 
-fmin_init!(ws::Vector{Float64}, ax::Float64, bx::Float64, tol::Float64) =
-    (_fmin_ws(ws); ccall((:sl_fmin_init, LIBSLC), Cvoid, (Ptr{Float64}, Float64, Float64, Float64), ws, ax, bx, tol))
+function fmin_init!(ws::Vector{Float64}, ax::Float64, bx::Float64, tol::Float64)
+    _fmin_ws(ws)
+    cx = _ctx()
+    st = ccall((:sl_fmin_init, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Float64, Float64),
+               cx, Int64(length(ws)), ws, ax, bx, tol)
+    _finish(cx, st)
+end
 function fmin_ask!(ws::Vector{Float64})
     _fmin_ws(ws)
     x = Ref{Float64}(0.0)
-    need = ccall((:sl_fmin_ask, LIBSLC), Cint, (Ptr{Float64}, Ptr{Float64}), ws, x)
-    return need != 0, x[]
+    need = Ref{Cint}(0)
+    cx = _ctx()
+    st = ccall((:sl_fmin_ask, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
+               cx, Int64(length(ws)), ws, x, need)
+    _finish(cx, st)
+    return need[] != 0, x[]
 end
-fmin_tell!(ws::Vector{Float64}, f::Float64) =
-    (_fmin_ws(ws); ccall((:sl_fmin_tell, LIBSLC), Cvoid, (Ptr{Float64}, Float64), ws, f))
+function fmin_tell!(ws::Vector{Float64}, f::Float64)
+    _fmin_ws(ws)
+    cx = _ctx()
+    st = ccall((:sl_fmin_tell, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64), cx, Int64(length(ws)), ws, f)
+    _finish(cx, st)
+end

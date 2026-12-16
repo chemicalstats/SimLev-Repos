@@ -1,21 +1,25 @@
-/* core/cabi_sim.cpp – exportierte Funktionen simlev_c_* der Julia-Bindung, Bereich SIM (Rahmen core/cabi_iho.h) */
+/* core/cabi_sim.cpp – Rechnung der C-ABI-Hülle der Julia-Bindung, Bereich SIM (Rahmen core/cabi_iho.h): die Rümpfe der
+ * Exporte simlev_c_* als innere Funktionen cabi_sim_* ohne Prüfung der Eingaben (Deklarationen und Grund der Teilung
+ * in core/cabi_sim.h); die Exporte mit den Prüfungen stehen in core/cabi_sim_eingang.cpp. Die Beschreibungen unten
+ * nennen die Exporte. */
 #include "cabi_iho.h"
+#include "cabi_sim.h"
 #include "slk_sim_wrapper.h"     /* NAV von wrapper_nav() (seit 1.5.1) */
 #include "slk_sim_evaluate.h" /* Auswertung von simulation(), xirr */
 
 /* NAV eines Fonds-Wrappers (seit 1.5.1; slk_sim_wrapper.h, wrapper_nav_core): G, day, yr (je n), fee, pf, S, d0
  * -> nav, gross, fee_t, acc, paid, hwm (je n); *bad = -1 oder erster Tag (0-basiert) ohne Anteilswert */
-SIMLEV_C_EXPORT int simlev_c_wrapper_nav(int64_t n, const double* G, const double* day, const int64_t* yr, double fee,
-                                         double pf, double S, double d0, double* nav, double* gross, double* fee_t,
-                                         double* acc, double* paid, double* hwm, int64_t* bad) {
+int cabi_sim_wrapper_nav(int64_t n, const double* G, const double* day, const int64_t* yr, double fee,
+                         double pf, double S, double d0, double* nav, double* gross, double* fee_t,
+                         double* acc, double* paid, double* hwm, int64_t* bad) {
     return cabi::run([&] {
         if (n < 0) cabi::badcall("wrapper_nav: Abmessungen passen nicht");
         *bad = simlev::wrapper_nav_core(n, G, day, yr, fee, pf, S, d0, nav, gross, fee_t, acc, paid, hwm);
     });
 }
 
-SIMLEV_C_EXPORT int simlev_c_wd_tariff_check(const double* par, int64_t npar, const double* x, int64_t nx, int64_t mode,
-                                             double* out) {
+int cabi_sim_wd_tariff_check(const double* par, int64_t npar, const double* x, int64_t nx, int64_t mode,
+                             double* out) {
     return cabi::run([&] {
         simlev::TariffCore TC;
         std::vector<double> p(par, par + (npar > 0 ? npar : 0));
@@ -59,17 +63,17 @@ SIMLEV_C_EXPORT int simlev_c_wd_tariff_check(const double* par, int64_t npar, co
 SIMLEV_C_EXPORT void* simlev_c_engine_new(void) { return new (std::nothrow) simlev_engine::Engine(); }
 SIMLEV_C_EXPORT void simlev_c_engine_free(void* h) { delete static_cast<simlev_engine::Engine*>(h); }
 
-SIMLEV_C_EXPORT int simlev_c_engine_run(void* h, int64_t n, int64_t na, const double* day,
-                                        const double* const* prices, const double* const* sig_buy,
-                                        const double* const* sig_sell, const double* const* event_w,
-                                        const double* const* base_rates, const int32_t* ai, const double* ad,
-                                        const int32_t* ci, const double* cd, const double* fees,
-                                        const double* tot0, const double* tariff_par, int64_t n_tariff_par,
-                                        const double* zve, int64_t n_zve, double* const* reports,
-                                        const int32_t* pi, const double* pd, const double* start, const int32_t* filled,
-                                        const int32_t* event, int64_t d_nd, const double* d_days,
-                                        const int32_t* d_dcode, int64_t b_nd, const double* b_days,
-                                        const int32_t* b_dcode, int32_t* flags_out) {
+int cabi_sim_engine_run(void* h, int64_t n, int64_t na, const double* day,
+                        const double* const* prices, const double* const* sig_buy,
+                        const double* const* sig_sell, const double* const* event_w,
+                        const double* const* base_rates, const int32_t* ai, const double* ad,
+                        const int32_t* ci, const double* cd, const double* fees,
+                        const double* tot0, const double* tariff_par, int64_t n_tariff_par,
+                        const double* zve, int64_t n_zve, double* const* reports,
+                        const int32_t* pi, const double* pd, const double* start, const int32_t* filled,
+                        const int32_t* event, int64_t d_nd, const double* d_days,
+                        const int32_t* d_dcode, int64_t b_nd, const double* b_days,
+                        const int32_t* b_dcode, int32_t* flags_out) {
     int rcode = 0;
     const int rc = cabi::run([&] {
         simlev_engine::Engine& E = *static_cast<simlev_engine::Engine*>(h);
@@ -97,19 +101,19 @@ SIMLEV_C_EXPORT int simlev_c_engine_run(void* h, int64_t n, int64_t na, const do
  * Die Ergebnisse holen simlev_c_engine_* (h) und simlev_c_eval_get (he); cnt[2] wie simlev_c_eval_run. Rueckgabe wie
  * simlev_c_engine_run: 0 in Ordnung (Engine und Auswertung gerechnet), 6 Abbruch der Engine (Auswertung nicht
  * gerechnet), sonst wie die uebrigen Exporte. */
-SIMLEV_C_EXPORT int simlev_c_run_prepared(void* h, void* he, int64_t n, int64_t na, const double* day,
-                                          const double* const* prices, const double* const* sig_buy,
-                                          const double* const* sig_sell, const double* const* event_w,
-                                          const double* const* base_rates, const int32_t* ai, const double* ad,
-                                          const int32_t* ci, const double* cd, const double* fees,
-                                          const double* tot0, const double* tariff_par, int64_t n_tariff_par,
-                                          const double* zve, int64_t n_zve, double* const* reports,
-                                          const int32_t* pi, const double* pd, const double* start,
-                                          const int32_t* filled, const int32_t* event, int64_t d_nd,
-                                          const double* d_days, const int32_t* d_dcode, int64_t b_nd,
-                                          const double* b_days, const int32_t* b_dcode, int32_t* flags_out,
-                                          const double* ev_day, const int32_t* ev_filled, const double* sc,
-                                          const double* rf, int64_t n_rf, int32_t rf_ok, int64_t* cnt) {
+int cabi_sim_run_prepared(void* h, void* he, int64_t n, int64_t na, const double* day,
+                          const double* const* prices, const double* const* sig_buy,
+                          const double* const* sig_sell, const double* const* event_w,
+                          const double* const* base_rates, const int32_t* ai, const double* ad,
+                          const int32_t* ci, const double* cd, const double* fees,
+                          const double* tot0, const double* tariff_par, int64_t n_tariff_par,
+                          const double* zve, int64_t n_zve, double* const* reports,
+                          const int32_t* pi, const double* pd, const double* start,
+                          const int32_t* filled, const int32_t* event, int64_t d_nd,
+                          const double* d_days, const int32_t* d_dcode, int64_t b_nd,
+                          const double* b_days, const int32_t* b_dcode, int32_t* flags_out,
+                          const double* ev_day, const int32_t* ev_filled, const double* sc,
+                          const double* rf, int64_t n_rf, int32_t rf_ok, int64_t* cnt) {
     int rcode = 0;
     const int rc = cabi::run([&] {
         simlev_engine::Engine& E = *static_cast<simlev_engine::Engine*>(h);
@@ -140,8 +144,8 @@ SIMLEV_C_EXPORT int simlev_c_run_prepared(void* h, void* he, int64_t n, int64_t 
 
 /* calculate_dates_flags() ueber den Kern (slk_sim_prepare.h, dates_flags): si[SI_N] (on, years,
  * quarter, end, skip, has_days, step), start, days/dcode (nd Werte, nullptr ohne days), out[n] 0/1 */
-SIMLEV_C_EXPORT int simlev_c_dates_flags(int64_t n, const double* dates, const int32_t* si, double start, int64_t nd,
-                                         const double* days, const int32_t* dcode, int32_t liquidate, int32_t* out) {
+int cabi_sim_dates_flags(int64_t n, const double* dates, const int32_t* si, double start, int64_t nd,
+                         const double* days, const int32_t* dcode, int32_t liquidate, int32_t* out) {
     return cabi::run([&] {
         simlev_prepare::dates_flags(n, dates, simlev_prepare::sched_of(si, start, nd, days, dcode), liquidate, out);
     });
@@ -151,9 +155,9 @@ SIMLEV_C_EXPORT int simlev_c_dates_flags(int64_t n, const double* dates, const i
  * Ereignisse (Jahre, Assets), Jahreszeilen, KiSt-Salden, Werte der details-Ereignisse; scal[2] fee_paid, tax_unpaid
  * (seit 1.6.4 ohne refund_due: ohne Leser);
  * *err_code Code, *err_d0 Wert zum Code (ohne Abbruch beide 0; seit 1.6.3 ohne Stelle, Tag, Asset: ohne Leser) */
-SIMLEV_C_EXPORT void simlev_c_engine_counts(void* h, double* status, double* totals, int64_t* nlots, int64_t* nsells,
-                                            int64_t* ntaxes, int32_t* px_changed, int64_t* cnt, double* scal,
-                                            int32_t* err_code, double* err_d0) {
+void cabi_sim_engine_counts(void* h, double* status, double* totals, int64_t* nlots, int64_t* nsells,
+                            int64_t* ntaxes, int32_t* px_changed, int64_t* cnt, double* scal,
+                            int32_t* err_code, double* err_d0) {
     const simlev_engine::Engine& E = *static_cast<simlev_engine::Engine*>(h);
     E.status_out(status);
     E.totals_out(totals);
@@ -171,32 +175,32 @@ SIMLEV_C_EXPORT void simlev_c_engine_counts(void* h, double* status, double* tot
 }
 
 /* Lots von Asset a (0-basiert): je Lot date, count, price, remaining, original, vp, has_vp */
-SIMLEV_C_EXPORT void simlev_c_engine_lots(void* h, int64_t a, double* out) {
+void cabi_sim_engine_lots(void* h, int64_t a, double* out) {
     static_cast<simlev_engine::Engine*>(h)->lots_out((int) a, out);
 }
 /* Verkaeufe von Asset a: je Verkauf date, count, price, gain, taxes, regime, exempt, has_exempt */
-SIMLEV_C_EXPORT void simlev_c_engine_sells(void* h, int64_t a, double* out) {
+void cabi_sim_engine_sells(void* h, int64_t a, double* out) {
     static_cast<simlev_engine::Engine*>(h)->sells_out((int) a, out);
 }
 /* Steuerbuchungen von Asset a: je Eintrag kind, event_date, assessment_date, gross, bonus, taxable, spb_used, paid */
-SIMLEV_C_EXPORT void simlev_c_engine_taxes(void* h, int64_t a, double* out) {
+void cabi_sim_engine_taxes(void* h, int64_t a, double* out) {
     static_cast<simlev_engine::Engine*>(h)->taxes_out((int) a, out);
 }
 /* Kursreihe von Asset a (n Werte; nach Splits umgerechnet) */
-SIMLEV_C_EXPORT void simlev_c_engine_prices(void* h, int64_t a, double* out) {
+void cabi_sim_engine_prices(void* h, int64_t a, double* out) {
     const std::vector<double>& x = static_cast<simlev_engine::Engine*>(h)->px[(std::size_t) a];
     for (std::size_t i = 0; i < x.size(); i++) out[i] = x[i];
 }
 /* Ereignisse: ints[9 k] code, site, day, asset (0-basiert, -1 ohne), aux, y_off, ny, v_off, nv; dbls[2 k] d0, d1;
  * years[cnt[1]] Ganzzahlen (Jahre der Bezeichnungen, Assets); vals[cnt[4]] Werte der details-Ereignisse */
-SIMLEV_C_EXPORT void simlev_c_engine_events(void* h, int32_t* ints, double* dbls, int32_t* years, double* vals) {
+void cabi_sim_engine_events(void* h, int32_t* ints, double* dbls, int32_t* years, double* vals) {
     const simlev_engine::Engine& E = *static_cast<simlev_engine::Engine*>(h);
     E.events_out(ints, dbls);
     for (std::size_t j = 0; j < E.ev_ints.size(); j++) years[j] = E.ev_ints[j];
     for (std::size_t j = 0; j < E.ev_vals.size(); j++) vals[j] = E.ev_vals[j];
 }
 /* Jahreszeilen des Tarifwegs (TR_N je Zeile) und KiSt-Salden (Jahr, Betrag) */
-SIMLEV_C_EXPORT void simlev_c_engine_rows(void* h, double* rows, double* ks) {
+void cabi_sim_engine_rows(void* h, double* rows, double* ks) {
     const simlev_engine::Engine& E = *static_cast<simlev_engine::Engine*>(h);
     E.rows_out(rows);
     E.ks_out(ks);
@@ -210,12 +214,12 @@ SIMLEV_C_EXPORT void simlev_c_engine_rows(void* h, double* rows, double* ks) {
  * Abbruch des Kerns, err in simlev_c_eval_get), 5 bei fehlerhafter Eingabe. */
 SIMLEV_C_EXPORT void* simlev_c_eval_new(void) { return new (std::nothrow) simlev_eval::Result(); }
 SIMLEV_C_EXPORT void simlev_c_eval_free(void* h) { delete static_cast<simlev_eval::Result*>(h); }
-SIMLEV_C_EXPORT int simlev_c_eval_run(void* h, int64_t n, int64_t na, const double* const* total,
-                                      const double* const* flows, const double* const* worth,
-                                      const double* const* money, const double* const* price, const double* day,
-                                      const int32_t* filled, const double* sc, const double* status_money,
-                                      const double* n_buys, const double* n_sells, const double* rf, int64_t n_rf,
-                                      int32_t rf_ok, int64_t* cnt) {
+int cabi_sim_eval_run(void* h, int64_t n, int64_t na, const double* const* total,
+                      const double* const* flows, const double* const* worth,
+                      const double* const* money, const double* const* price, const double* day,
+                      const int32_t* filled, const double* sc, const double* status_money,
+                      const double* n_buys, const double* n_sells, const double* rf, int64_t n_rf,
+                      int32_t rf_ok, int64_t* cnt) {
     return cabi::run([&] {
         simlev_eval::Result& R = *static_cast<simlev_eval::Result*>(h);
         R = simlev_eval::Result();
@@ -233,10 +237,10 @@ SIMLEV_C_EXPORT int simlev_c_eval_run(void* h, int64_t n, int64_t na, const doub
  * stats[20]; buys, sells [na]; why_i[4], why_v[6] (je cagr/ttwror: gesetzt, detail bzw. v0..v2);
  * um_i[3 k] metric, reason, detail; um_v[3 k]; msg_c[m], msg_v[4 m]; *err_phase (seit 1.6.3 nur die gelesenen Felder,
  * ohne skew_lgl, kurt_lgl, why.reason, err_site) */
-SIMLEV_C_EXPORT void simlev_c_eval_get(void* h, double* tw, double* twr, double* inv, double* dd, double* scal,
-                                       int32_t* ints, double* stats, double* buys, double* sells, int32_t* why_i,
-                                       double* why_v, int32_t* um_i, double* um_v, int32_t* msg_c, double* msg_v,
-                                       int32_t* err_phase) {
+void cabi_sim_eval_get(void* h, double* tw, double* twr, double* inv, double* dd, double* scal,
+                       int32_t* ints, double* stats, double* buys, double* sells, int32_t* why_i,
+                       double* why_v, int32_t* um_i, double* um_v, int32_t* msg_c, double* msg_v,
+                       int32_t* err_phase) {
     const simlev_eval::Result& R = *static_cast<simlev_eval::Result*>(h);
     std::copy(R.total_worth.begin(), R.total_worth.end(), tw);
     std::copy(R.twr_index.begin(), R.twr_index.end(), twr);
@@ -263,12 +267,57 @@ SIMLEV_C_EXPORT void simlev_c_eval_get(void* h, double* tw, double* twr, double*
 }
 
 /* xirr (.xirr_rate): *value; Warnungen von uniroot als Codes in wcodes (hoechstens cap, *nw ihre Zahl) */
-SIMLEV_C_EXPORT int simlev_c_xirr(int64_t n, const double* t, const double* amount, double end_value, double horizon,
-                                  double* value, int32_t* wcodes, int64_t cap, int64_t* nw) {
+int cabi_sim_xirr(int64_t n, const double* t, const double* amount, double end_value, double horizon,
+                  double* value, int32_t* wcodes, int64_t cap, int64_t* nw) {
     return cabi::run([&] {
         std::vector<simlev_eval::Msg> m;
         *value = simlev_eval::xirr(n, t, amount, end_value, horizon, &m);
         *nw = (int64_t) m.size();
         for (std::size_t i = 0; i < m.size() && (int64_t) i < cap; i++) wcodes[i] = m[i].code;
     });
+}
+
+/* ── Auskunft für die Prüfungen der Exporte (core/cabi_sim.h) ──────────────────────────────────────────────────── *
+ * Als selten ausgeführt markiert (cold): GCC rechnet solche Funktionen nicht in das Wachstumsbudget des Inliners für
+ * diese Einheit, so bleiben dessen Entscheidungen in den Rechenfunktionen und deren Maschinencode unverändert (ohne
+ * die Markierung verschiebt schon diese Auskunft das Inlining in simlev_eval::evaluate). */
+#if defined(__GNUC__)
+#define CABI_SIM_SELTEN __attribute__((cold))
+#else
+#define CABI_SIM_SELTEN
+#endif
+CABI_SIM_SELTEN int64_t cabi_sim_engine_groesse(const void* h, int was, int64_t a) {
+    const simlev_engine::Engine& E = *static_cast<const simlev_engine::Engine*>(h);
+    const std::size_t na = (std::size_t) (E.na > 0 ? E.na : 0), k = (std::size_t) a;
+    switch (was) {
+    case 0:
+        return E.na < 0 || E.buys.size() != na || E.sells.size() != na || E.taxes.size() != na ||
+                       E.px.size() != na || E.px_changed.size() != na
+                   ? -1
+                   : (int64_t) E.na;
+    case 1: return (int64_t) E.buys[k].size();
+    case 2: return (int64_t) E.sells[k].size();
+    case 3: return (int64_t) E.taxes[k].size();
+    case 4: return (int64_t) E.px[k].size();
+    case 5: return (int64_t) E.events.size();
+    case 6: return (int64_t) E.ev_ints.size();
+    case 7: return (int64_t) E.ev_vals.size();
+    case 8: return (int64_t) E.rows.size();
+    case 9: return (int64_t) E.ks.size();
+    default: return -1;
+    }
+}
+CABI_SIM_SELTEN int64_t cabi_sim_eval_groesse(const void* h, int was) {
+    const simlev_eval::Result& R = *static_cast<const simlev_eval::Result*>(h);
+    switch (was) {
+    case 0: return (int64_t) R.total_worth.size();
+    case 1: return (int64_t) R.twr_index.size();
+    case 2: return (int64_t) R.invested.size();
+    case 3: return (int64_t) R.drawdowns.size();
+    case 4: return (int64_t) R.buys.size();
+    case 5: return (int64_t) R.sells.size();
+    case 6: return (int64_t) R.um.size();
+    case 7: return (int64_t) R.msgs.size();
+    default: return -1;
+    }
 }

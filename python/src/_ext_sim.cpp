@@ -1,4 +1,7 @@
 /* python/src/_ext_sim.cpp -- Hüllen des Bereichs SIM im Modul simlev._ext (Methodentabelle simlev_ext_sim_methods am Ende, zusammengeführt in _ext.cpp). */
+/* Die Hüllen der Tagesengine, ihrer Vorbereitung und Auswertung (Namensraum sim_rechnung) ruft nur
+ * python/src/_ext_sim_eingang.cpp nach den Eingangsprüfungen des Kerns; diese Datei bleibt ohne Prüfcode, damit der
+ * Maschinencode der Rechenfunktionen gleich bleibt (Grund in core/cabi_sim.h). */
 
 #include "_ext_common.h"
 
@@ -241,6 +244,8 @@ PyObject* engine_out(simlev_engine::Engine& E, int rc, Py_ssize_t n, Py_ssize_t 
                          ks, evs, err, flags);
 }
 
+}  // namespace
+namespace sim_rechnung {
 PyObject* e_engine_run(PyObject*, PyObject* a) {
     EngineArgs X;
     if (!engine_args(a, X)) return nullptr;
@@ -253,10 +258,14 @@ PyObject* e_engine_run(PyObject*, PyObject* a) {
     if (!ext::run([&]() { rc = E.run(); })) return nullptr;
     return engine_out(E, rc, X.n, X.na);
 }
+}  // namespace sim_rechnung
+namespace {
 
 /* calculate_dates_flags() ueber den Kern (slk_sim_prepare.h, dates_flags):
  *   sim_dates_flags(dates float64[n], si int32[SI_N], start, days float64/None, dcode int32/None, liquidate)
  *   -> bytearray int32[n] (0/1) */
+}  // namespace
+namespace sim_rechnung {
 PyObject* e_dates_flags(PyObject*, PyObject* a) {
     PyObject *o_dates, *o_si, *o_days, *o_dcode;
     double start;
@@ -278,6 +287,8 @@ PyObject* e_dates_flags(PyObject*, PyObject* a) {
                                 reinterpret_cast<int32_t*>(PyByteArray_AS_STRING(out)));
     return out;
 }
+}  // namespace sim_rechnung
+namespace {
 
 PyObject* msgs_tuple(const std::vector<simlev_eval::Msg>& m) {
     PyObject* l = PyList_New((Py_ssize_t) m.size());
@@ -334,6 +345,8 @@ PyObject* eval_out(const simlev_eval::Result& R) {
  * Rueckgabe: (total_worth, twr_index, invested, drawdowns [bytearray float64], (cagr, ttwror, open_tax_debt),
  *   has_ext_flows, stats [20], (skew_lgl, kurt_lgl, longest_dd), buys, sells, why ((gesetzt, reason, detail, v0, v1,
  *   v2) je cagr/ttwror), um [(metric, reason, detail, v0, v1, v2)], msgs [(code, v0..v3)], (err_site, err_phase)) */
+}  // namespace
+namespace sim_rechnung {
 PyObject* e_evaluate(PyObject*, PyObject* a) {
     using namespace simlev_eval;
     PyObject *o_tot, *o_fl, *o_wo, *o_mo, *o_px, *o_day, *o_filled, *o_sc, *o_sm, *o_nb, *o_ns, *o_rf;
@@ -388,9 +401,13 @@ PyObject* e_evaluate(PyObject*, PyObject* a) {
     }
     return eval_out(R);
 }
+}  // namespace sim_rechnung
+namespace {
 
 /* xirr_rate (.xirr_rate) ueber den Kern: sim_xirr(t float64[k], amount float64[k], end_value, horizon)
  *   -> (Wert, [(code, v0..v3)] Warnungen von uniroot) */
+}  // namespace
+namespace sim_rechnung {
 PyObject* e_xirr(PyObject*, PyObject* a) {
     PyObject *o_t, *o_a;
     double end_value, horizon;
@@ -402,6 +419,8 @@ PyObject* e_xirr(PyObject*, PyObject* a) {
     const double v = simlev_eval::xirr(bt.n, bt.d(), ba.d(), end_value, horizon, &m);
     return Py_BuildValue("(dN)", v, msgs_tuple(m));
 }
+}  // namespace sim_rechnung
+namespace {
 
 /* Vorbereiteter Kernlauf (seit 1.6.5; core/slk_sim_evaluate.h simlev_run::run_prepared):
  * Tagesengine und Auswertung in einem Aufruf. Aufruf aus simlev/_sim_prepared.py:
@@ -409,6 +428,8 @@ PyObject* e_xirr(PyObject*, PyObject* a) {
  *   engine: Tupel mit den 16 Argumenten von sim_engine_run; ev: (day float64[n], filled int32[n] oder None,
  *   sc float64[3] (start_date, stopp_date, start_value), rf float64[] oder None, rf_ok 0/1).
  * Rueckgabe: (Rueckgabe von sim_engine_run, Rueckgabe von sim_evaluate bzw. None nach einem Abbruch der Engine). */
+}  // namespace
+namespace sim_rechnung {
 PyObject* e_run_prepared(PyObject*, PyObject* a) {
     PyObject *o_eng, *o_ev;
     if (!PyArg_UnpackTuple(a, "sim_run_prepared", 2, 2, &o_eng, &o_ev)) return nullptr;
@@ -463,6 +484,8 @@ PyObject* e_run_prepared(PyObject*, PyObject* a) {
     }
     return Py_BuildValue("(NN)", eo, vo);
 }
+}  // namespace sim_rechnung
+namespace {
 
 }  // namespace
 
@@ -476,6 +499,8 @@ namespace {
 // nres, tol, regel, art); rows None: nur zaehlen, sonst rows int32 nw x 3, sel int32 nw, val nw x 8, tl int32 N mit
 // nw = Laenge von sel (Platz); mit Abbruchpruefung (GIL gehalten)
 
+}  // namespace
+namespace sim_rechnung {
 PyObject* r_wrapper_nav(PyObject*, PyObject* args) {
     PyObject *oG, *od, *oy, *o1, *o2, *o3, *o4, *o5, *o6;
     double fee, pf, S, d0;
@@ -499,6 +524,8 @@ PyObject* r_wrapper_nav(PyObject*, PyObject* args) {
         }, false)) return nullptr;
     return PyLong_FromLongLong((long long) bad);
 }
+}  // namespace sim_rechnung
+namespace {
 
 // ---------------------------------------------------------------------------
 // Seit 1.7.0: sharpe_test, overfit_reality_check und der Bootstrap von tail_regression. Zufallszustand als schreibbarer
@@ -562,73 +589,40 @@ PyObject* w_tariff_check(PyObject*, PyObject* args) {
 
 }  // namespace
 
-#define PY_SSIZE_T_CLEAN
-#include <Python.h>
-
-#include <stdint.h>
-#include <string.h>
-
-#include "core/slc_sim_chk.h"
-
-extern "C" {
-
-#define DBUF(o, v, w, len, what) hull_buf((o), (v), (w), 8, "d", (len), (what), 0)
-#define BBUF(o, v, w, len, what) hull_buf((o), (v), (w), 1, "B?", (len), (what), 0)
-#define IBUF(o, v, w, len, what, opt) hull_buf((o), (v), (w), 4, "il", (len), (what), (opt))
-
-/* slc_trig_run(V (nleaf x n, Teil je Zeile), abs uint8, thr, grp int32, modus, regel, handel int32 | None, trig uint8) */
-static PyObject *slc_trig_run(PyObject *self, PyObject *args)
-{
-    PyObject *V, *a, *t, *g, *h, *tr;
-    int modus, regel, st;
-    Py_buffer vV = {}, va = {}, vt = {}, vg = {}, vh = {}, vtr = {};
-    sl_ctx cx;
-    (void) self;
-    if (!PyArg_ParseTuple(args, "OOOOiiOO", &V, &a, &t, &g, &modus, &regel, &h, &tr)) return NULL;
-    if (DBUF(t, &vt, 0, -1, "thr") < 0) return NULL;
-    const Py_ssize_t L = vt.len / 8;
-    if (BBUF(a, &va, 0, L, "abs") < 0) { rel(&vt); return NULL; }
-    if (IBUF(g, &vg, 0, L, "grp", 0) < 0) { rel(&vt); rel(&va); return NULL; }
-    if (BBUF(tr, &vtr, 1, -1, "trig") < 0) { rel(&vt); rel(&va); rel(&vg); return NULL; }
-    const Py_ssize_t n = vtr.len;
-    if (DBUF(V, &vV, 0, n * L, "V") < 0) { rel(&vt); rel(&va); rel(&vg); rel(&vtr); return NULL; }
-    if (IBUF(h, &vh, 0, n, "handel", 1) < 0) { rel(&vt); rel(&va); rel(&vg); rel(&vtr); rel(&vV); return NULL; }
-    ctx_init(&cx);
-    st = sl_trig_run(&cx, n, L, (const double *) vV.buf, (const unsigned char *) va.buf, (const double *) vt.buf,
-                     (const int32_t *) vg.buf, modus, regel, h == Py_None ? NULL : (const int *) vh.buf,
-                     (unsigned char *) vtr.buf);
-    rel(&vt); rel(&va); rel(&vg); rel(&vtr); rel(&vV); rel(&vh);
-    if (finish(&cx, st) < 0) return NULL;
-    Py_RETURN_NONE;
-}
-
-}  /* extern "C" */
-
-#undef DBUF
-#undef BBUF
-#undef IBUF
+/* Die Methoden der Tagesengine, ihrer Vorbereitung und Auswertung zeigen auf die geprueften Eingaenge
+ * (python/src/_ext_sim_eingang.cpp: Pruefung im Kern, dann die Huelle mit der Rechnung in sim_rechnung oben); die
+ * Huelle des Ausloesers (slc_trig_run) steht ganz dort */
+namespace sim_eingang {
+PyObject* g_engine_run(PyObject* self, PyObject* a);
+PyObject* g_dates_flags(PyObject* self, PyObject* a);
+PyObject* g_evaluate(PyObject* self, PyObject* a);
+PyObject* g_xirr(PyObject* self, PyObject* a);
+PyObject* g_run_prepared(PyObject* self, PyObject* a);
+PyObject* g_wrapper_nav(PyObject* self, PyObject* args);
+PyObject* g_trig_run(PyObject* self, PyObject* args);
+}  // namespace sim_eingang
 
 extern "C" {
 
 PyMethodDef simlev_ext_sim_methods[] = {
-    {"sim_engine_run", e_engine_run, METH_VARARGS,
+    {"sim_engine_run", sim_eingang::g_engine_run, METH_VARARGS,
      "sim_engine_run(prep, day, prices, sig_buy, sig_sell, event_w, base_rates, ai, ad, ci, cd, fees, tot0,\n"
      "               tariff_par, zve, reports) -> (status, totals, lots, sells, taxes, prices, fee_paid,\n"
      "               tax_unpaid, rows, ks, events, error, flags)  (Vorbereitung und Tagesengine)"},
-    {"sim_dates_flags", e_dates_flags, METH_VARARGS,
+    {"sim_dates_flags", sim_eingang::g_dates_flags, METH_VARARGS,
      "sim_dates_flags(dates, si, start, days, dcode, liquidate) -> int32-Flags  (Termine)"},
-    {"sim_evaluate", e_evaluate, METH_VARARGS,
+    {"sim_evaluate", sim_eingang::g_evaluate, METH_VARARGS,
      "sim_evaluate(total, flows, worth, money, price, day, filled, sc, status_money, n_buys, n_sells, rf, rf_ok)\n"
      "  -> Auswertung von simulation()"},
-    {"sim_run_prepared", e_run_prepared, METH_VARARGS,
+    {"sim_run_prepared", sim_eingang::g_run_prepared, METH_VARARGS,
      "sim_run_prepared(engine, ev) -> (Rueckgabe von sim_engine_run, Rueckgabe von sim_evaluate bzw. None)\n"
      "  (vorbereiteter Kernlauf: Tagesengine und Auswertung in einem Aufruf, seit 1.6.5)"},
-    {"sim_xirr", e_xirr, METH_VARARGS,
+    {"sim_xirr", sim_eingang::g_xirr, METH_VARARGS,
      "sim_xirr(t, amount, end_value, horizon) -> (Wert, Warnungen)  (interner Zinsfuss)"},
-    {"wrapper_nav_core", r_wrapper_nav, METH_VARARGS,
+    {"wrapper_nav_core", sim_eingang::g_wrapper_nav, METH_VARARGS,
      "wrapper_nav_core(G, day, yr, fee, pf, S, d0, nav, gross, fee_t, acc, paid, hwm) -> bad"},
     {"wd_tariff_check", w_tariff_check, METH_VARARGS, "wd_tariff_check(par, x, mode, out): Tarifkern je Wert (seit 1.7.0)"},
-    {"slc_trig_run", slc_trig_run, METH_VARARGS, "slc_trig_run(V, abs, thr, grp, modus, regel, handel, trig)"},
+    {"slc_trig_run", sim_eingang::g_trig_run, METH_VARARGS, "slc_trig_run(V, abs, thr, grp, modus, regel, handel, trig)"},
     {NULL, NULL, 0, NULL}
 };
 

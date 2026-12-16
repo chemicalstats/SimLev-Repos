@@ -15,11 +15,19 @@ end
 
 "`seq.default(from, to, by)` für Float64 wie R (seit 1.7.0): (Code, Werte)."
 function _rb_seq_by(from::Float64, to::Float64, by::Float64)
-    n = Ref{Int64}(0)
-    st = ccall((:sl_r_seq_by, LIBSLC), Cint, (Float64, Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, by, n, C_NULL)
-    st != 0 && return Int(st), Float64[]
+    n = Ref{Int64}(0); code = Ref{Cint}(0)
+    cx = SLib._ctx()
+    st = ccall((:sl_r_seq_by, LIBSLC), Cint,
+               (Ptr{Cvoid}, Float64, Float64, Float64, Ref{Int64}, Int64, Ptr{Float64}, Ref{Cint}),
+               cx, from, to, by, n, Int64(0), C_NULL, code)
+    SLib._finish(cx, st)
+    code[] != 0 && return Int(code[]), Float64[]
     out = Vector{Float64}(undef, n[])
-    ccall((:sl_r_seq_by, LIBSLC), Cint, (Float64, Float64, Float64, Ref{Int64}, Ptr{Float64}), from, to, by, n, out)
+    cx = SLib._ctx()
+    st = ccall((:sl_r_seq_by, LIBSLC), Cint,
+               (Ptr{Cvoid}, Float64, Float64, Float64, Ref{Int64}, Int64, Ptr{Float64}, Ref{Cint}),
+               cx, from, to, by, n, Int64(length(out)), out, code)
+    SLib._finish(cx, st)
     0, out
 end
 
@@ -37,10 +45,20 @@ end
 "`utils::combn(n, k)` als Matrix k × C (Int32, eine Kombination je Spalte; seit 1.7.0): `nothing` jenseits von
 `.Machine\$integer.max` (R: Warnung und Fehler)."
 function _rb_combn(n::Integer, k::Integer)
-    c = ccall((:sl_r_combn, LIBSLC), Int64, (Cint, Cint, Ptr{Int32}), n, k, C_NULL)
+    nc = Ref{Int64}(0)
+    cx = SLib._ctx()
+    st = ccall((:sl_r_combn, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Int32}, Ref{Int64}),
+               cx, n, k, Int64(0), C_NULL, nc)
+    SLib._finish(cx, st)
+    c = nc[]
     c < 0 && return nothing
     out = Matrix{Int32}(undef, k, c)
-    (c > 0 && k > 0) && ccall((:sl_r_combn, LIBSLC), Int64, (Cint, Cint, Ptr{Int32}), n, k, out)
+    if c > 0 && k > 0
+        cx = SLib._ctx()
+        st = ccall((:sl_r_combn, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Int32}, Ref{Int64}),
+                   cx, n, k, Int64(length(out)), out, nc)
+        SLib._finish(cx, st)
+    end
     out
 end
 
@@ -60,8 +78,10 @@ function _rb_cor(x::Vector{Float64}, n::Int, ncx::Int, xmat::Bool, y::Union{Noth
     sd0 = Ref{Cint}(0)
     cx = SLib._ctx()
     st = ccall((:sl_r_cor, LIBSLC), Cint,
-               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Cint, Cint, Cint, Cint, Ptr{Float64}, Ref{Cint}),
-               cx, n, ncx, x, xmat, ncy, y === nothing ? Ptr{Float64}(C_NULL) : y, ymat, use, method, cor, ans, sd0)
+               (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Int64, Int64, Ptr{Float64}, Cint, Cint, Cint, Cint,
+                Int64, Ptr{Float64}, Ref{Cint}),
+               cx, n, ncx, Int64(length(x)), x, xmat, ncy, y === nothing ? Int64(0) : Int64(length(y)),
+               y === nothing ? Ptr{Float64}(C_NULL) : y, ymat, use, method, cor, Int64(length(ans)), ans, sd0)
     SLib._finish(cx, st)
     return reshape(ans, ncx, ncy), sd0[] != 0
 end
@@ -71,7 +91,10 @@ function _rb_cov2cor(V::Matrix{Float64})
     p = size(V, 1)
     out = Matrix{Float64}(undef, p, p)
     warn = Ref{Cint}(0)
-    ccall((:sl_r_cov2cor, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Ptr{Float64}, Ref{Cint}), p, V, out, warn)
+    cx = SLib._ctx()
+    st = ccall((:sl_r_cov2cor, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Cint}),
+               cx, p, Int64(length(V)), V, Int64(length(out)), out, warn)
+    SLib._finish(cx, st)
     out, warn[] != 0
 end
 
@@ -84,8 +107,11 @@ _rb_fprec(x::Float64, d::Float64) = ccall((:sl_r_fprec, LIBSLC), Float64, (Float
 function _rb_round_vec(kind::Int, x::Vector{Float64}, d::Vector{Float64})
     n = (isempty(x) || isempty(d)) ? 0 : max(length(x), length(d))
     out = Vector{Float64}(undef, n)
-    ccall((:sl_r_round_vec, LIBSLC), Cvoid, (Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}),
-          kind, length(x), x, length(d), d, out)
+    cx = SLib._ctx()
+    st = ccall((:sl_r_round_vec, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+               cx, kind, length(x), x, length(d), d, Int64(length(out)), out)
+    SLib._finish(cx, st)
     out
 end
 
@@ -107,9 +133,11 @@ end
 "formatReal: (w, d, e); na: Maske der NA (UInt8)."
 function _rb_format_real(x::Vector{Float64}, na::Vector{UInt8}, digits::Int, nsmall::Int, scipen::Int)
     w = Ref{Cint}(0); d = Ref{Cint}(0); e = Ref{Cint}(0)
-    ccall((:sl_r_format_real, LIBSLC), Cvoid,
-          (Int64, Ptr{Float64}, Ptr{UInt8}, Cint, Cint, Cint, Ref{Cint}, Ref{Cint}, Ref{Cint}),
-          length(x), x, na, digits, nsmall, scipen, w, d, e)
+    cx = SLib._ctx()
+    st = ccall((:sl_r_format_real, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{UInt8}, Cint, Cint, Cint, Ref{Cint}, Ref{Cint}, Ref{Cint}),
+               cx, length(x), x, Int64(length(na)), na, digits, nsmall, scipen, w, d, e)
+    SLib._finish(cx, st)
     Int(w[]), Int(d[]), Int(e[])
 end
 
@@ -117,10 +145,12 @@ end
 function _rb_encode_real(x::Vector{Float64}, na::Vector{UInt8}, w::Int, d::Int, e::Int, dec::AbstractString,
                          nastr::AbstractString, drop0::Bool)
     buf = Ref{Ptr{UInt8}}(C_NULL); off = Ref{Ptr{Int64}}(C_NULL)
+    cx = SLib._ctx()
     st = ccall((:sl_r_encode_real, LIBSLC), Cint,
-               (Int64, Ptr{Float64}, Ptr{UInt8}, Cint, Cint, Cint, Cstring, Cstring, Cint, Ref{Ptr{UInt8}}, Ref{Ptr{Int64}}),
-               length(x), x, na, w, d, e, String(dec), String(nastr), drop0, buf, off)
-    st == 0 || throw(OutOfMemoryError())
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{UInt8}, Cint, Cint, Cint, Cstring, Cstring, Cint,
+                Ref{Ptr{UInt8}}, Ref{Ptr{Int64}}),
+               cx, length(x), x, Int64(length(na)), na, w, d, e, String(dec), String(nastr), drop0, buf, off)
+    _rb_finish(cx, st)
     _rb_strings(buf[], off[], length(x))
 end
 
@@ -139,8 +169,10 @@ function _rb_str_signif(x::Vector{Float64}, isint::Bool, width::Int, digits::Int
     buf = Ref{Ptr{UInt8}}(C_NULL); off = Ref{Ptr{Int64}}(C_NULL)
     cx = SLib._ctx()
     st = ccall((:sl_r_str_signif, LIBSLC), Cint,
-               (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Cint, Cint, Cstring, Cstring, Ptr{Int64}, Ref{Ptr{UInt8}}, Ref{Ptr{Int64}}),
-               cx, length(x), x, isint, width, digits, String(format), String(flag), istrlen, buf, off)
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Cint, Cint, Cstring, Cstring, Int64, Ptr{Int64}, Ref{Ptr{UInt8}},
+                Ref{Ptr{Int64}}),
+               cx, length(x), x, isint, width, digits, String(format), String(flag), Int64(length(istrlen)), istrlen,
+               buf, off)
     SLib._finish(cx, st)
     _rb_strings(buf[], off[], length(x))
 end
@@ -185,9 +217,11 @@ function _rb_sprintf(fmts::Vector{Union{Nothing,String}}, args::Vector{_SpArg}, 
         end
         cx = SLib._ctx()
         st = ccall((:sl_r_sprintf, LIBSLC), Cint,
-                   (Ptr{Cvoid}, Int64, Ptr{Ptr{UInt8}}, Cint, Ptr{Cint}, Ptr{Int64}, Ptr{Ptr{Cvoid}}, Ptr{Ptr{Ptr{UInt8}}},
-                    Cint, Cstring, Ref{Ptr{UInt8}}, Ref{Ptr{Int64}}, Ref{Int64}, Ref{Cint}),
-                   cx, length(fmts), fs, na, types, lens, datas, strs, scipen, dec, buf, off, nout, nun)
+                   (Ptr{Cvoid}, Int64, Ptr{Ptr{UInt8}}, Cint, Ptr{Cint}, Int64, Ptr{Int64}, Int64, Ptr{Ptr{Cvoid}},
+                    Int64, Ptr{Ptr{Ptr{UInt8}}}, Cint, Cstring, Ref{Ptr{UInt8}}, Ref{Ptr{Int64}}, Ref{Int64},
+                    Ref{Cint}),
+                   cx, length(fmts), fs, na, types, Int64(length(lens)), lens, Int64(length(datas)), datas,
+                   Int64(length(strs)), strs, scipen, dec, buf, off, nout, nun)
     end
     SLib._finish(cx, st)
     _rb_strings(buf[], off[], Int(nout[])), Int(nun[])

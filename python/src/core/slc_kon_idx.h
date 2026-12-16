@@ -24,10 +24,11 @@ extern "C" {
  * p. a.; leverage, expense, spread (Prozent p. a.), start > 0. Ab der ersten Tagesrendite <= -100 % bleibt die Reihe bei
  * 0 (negative Werte -> 0). handel (n Werte oder NULL = jede Zeile; seit 1.7.0): Handelstage des Index; an Tagen ohne
  * Handel bleibt die Reihe beim Vorwert, die Rendite eines Handelstags läuft gegen den letzten Handelstag davor (Zeile 1
- * zählt als Anfang), Kosten und Zins über die Kalendertage seit diesem. */
-int sl_idx_leverage(sl_ctx *cx, int64_t n, const double *idx, const double *day, const double *rt,
-                    const int *handel, double leverage, double expense, double spread, double start,
-                    double *out) SL_NOTHROW;
+ * zählt als Anfang), Kosten und Zins über die Kalendertage seit diesem. Längen (idx trägt n): n_day = n_rt = n,
+ * n_handel = n (0 bei NULL). */
+int sl_idx_leverage(sl_ctx *cx, int64_t n, const double *idx, int64_t n_day, const double *day, int64_t n_rt,
+                    const double *rt, int64_t n_handel, const int *handel, double leverage, double expense,
+                    double spread, double start, double *out) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

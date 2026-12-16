@@ -76,9 +76,10 @@ int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_
  * vor = 1: 0 wird 1 (vor dem ersten Tag der erste Wert); x NA/NaN -> -1. */
 int sl_kal_asof(sl_ctx *cx, int64_t nt, const double *t, int64_t nx, const double *x, int vor, int64_t *pos) SL_NOTHROW;
 /* Halten (.hold_rows): Zeile i (1 ... n) erhält Zeile k von M (mr × nc, spaltenweise), k = Zahl der rows <= i
- * (rows aufsteigend), vor der ersten Entscheidungszeile NA_real_. out n × nc spaltenweise. */
-int sl_kal_hold(sl_ctx *cx, int64_t n, int64_t nr, const double *rows, int64_t mr, int64_t nc, const double *M,
-                double *out) SL_NOTHROW;
+ * (rows aufsteigend), vor der ersten Entscheidungszeile NA_real_. out n × nc spaltenweise.
+ * Längen: n_M = mr nc, cap_out >= n nc. */
+int sl_kal_hold(sl_ctx *cx, int64_t n, int64_t nr, const double *rows, int64_t mr, int64_t nc, int64_t n_M,
+                const double *M, int64_t cap_out, double *out) SL_NOTHROW;
 /* match(x, table) auf Tagen: erste Fundstelle (1-basiert), 0 = keine; Vergleich der Werte mit == (0 == -0, NA und
  * NaN ohne Treffer). Das Abrunden der Tage macht der Aufrufer. */
 int sl_kal_match(sl_ctx *cx, int64_t nx, const double *x, int64_t nt, const double *table, int64_t *pos) SL_NOTHROW;
@@ -90,8 +91,10 @@ int sl_kal_spalte(sl_ctx *cx, int64_t n, const double *x, int rolle, int fuell, 
 
 /* Perioden je Jahr: m = Zahl der gezählten Zeilen (zaehlt != 0; NULL = alle n), Spanne = (day[n-1] - day[0]) / 365.25
  * Jahre; regel 0: (m - 1) / Spanne, 1: m / Spanne, 2: m / max(Spanne, 1e-9), 3: (m - 1) / Spanne mit Spanne = (größter -
- * kleinster Tag ohne fehlende) / 365.25 (Reihenfolge der Tage beliebig). n = 0: NA. */
-int sl_kal_ppy(sl_ctx *cx, int64_t n, const double *day, const int *zaehlt, int regel, double *ppy) SL_NOTHROW;
+ * kleinster Tag ohne fehlende) / 365.25 (Reihenfolge der Tage beliebig). n = 0: NA. Länge: n_zaehlt = n (zaehlt
+ * NULL: 0). */
+int sl_kal_ppy(sl_ctx *cx, int64_t n, const double *day, int64_t n_zaehlt, const int *zaehlt, int regel,
+               double *ppy) SL_NOTHROW;
 /* Fenster: lo[i] = erste Zeile (1-basiert) des Fensters, das in Zeile i endet; modus 0: breite Zeilen
  * (lo = max(1, i - breite + 1)), modus 1: Kalendertage (erste Zeile j mit day[j] > day[i] - breite; day aufsteigend). */
 int sl_kal_fenster(sl_ctx *cx, int64_t n, const double *day, int modus, double breite, int64_t *lo) SL_NOTHROW;
@@ -104,9 +107,10 @@ int sl_kal_pfadtage(sl_ctx *cx, int64_t n, double start, int64_t nd, const doubl
  * spaltenweise; NULL = alle Zeilen; eine Spalte ohne Handelstag zählt in allen Zeilen, Handelstage kommen von
  * trading_mask), rows m Zeilen 1 ... n (NULL = 1 ... n, dann m = n). lag >= 1: der lag-te Handelstag nach der Zeile
  * (Handelstage nach ihrer Lage gezählt: tr[c + lag], c = Zahl der Handelstage <= Zeile); lag = 0: der erste Handelstag
- * ab der Zeile. Über das Ende hinaus: n + 1. eff m × k (1-basiert). */
-int sl_kal_termin(sl_ctx *cx, int64_t n, int64_t k, const int *handel, int64_t m, const int64_t *rows, int64_t lag,
-                  int64_t *eff) SL_NOTHROW;
+ * ab der Zeile. Über das Ende hinaus: n + 1. eff m × k (1-basiert). Längen: n_handel = n k (handel NULL: 0),
+ * cap_eff >= m k. */
+int sl_kal_termin(sl_ctx *cx, int64_t n, int64_t k, int64_t n_handel, const int *handel, int64_t m,
+                  const int64_t *rows, int64_t lag, int64_t cap_eff, int64_t *eff) SL_NOTHROW;
 
 /* Kalenderraster einer Stufenreihe (seit 1.7.0; Fenster und lag auf Spalten mit der Rolle stufe zählen Kalendertage):
  * n Zeilen mit Tagen day (endlich, abgerundet streng steigend) auf alle Kalendertage von floor(day[0]) bis
@@ -114,18 +118,20 @@ int sl_kal_termin(sl_ctx *cx, int64_t n, int64_t k, const int *handel, int64_t m
  * KAL_RASTER_MAX Tage hätte (der Aufrufer rechnet dann auf den Zeilen), 0 bei n = 0. zeile (n oder NULL):
  * Rasterposition je Zeile (1-basiert). tage (G oder NULL): Rastertage floor(day[0]) + 0 ... G - 1. XG (G × k oder
  * NULL): je Spalte von X (n × k, spaltenweise) und Rastertag der Wert der letzten Zeile mit Tag <= Rastertag und
- * vorhandenem Wert (sl_kal_spalte, Rolle stufe, LOCF ohne Rückwärtsfüllen; davor NA). */
-int sl_kal_raster(sl_ctx *cx, int64_t n, const double *day, int64_t k, const double *X, int64_t *G, int64_t *zeile,
-                  double *XG, double *tage) SL_NOTHROW;
+ * vorhandenem Wert (sl_kal_spalte, Rolle stufe, LOCF ohne Rückwärtsfüllen; davor NA). Längen: n_X = n k (X NULL:
+ * 0); cap_XG >= G k, cap_tage >= G (geprüft, sobald G feststeht; XG bzw. tage NULL: 0). */
+int sl_kal_raster(sl_ctx *cx, int64_t n, const double *day, int64_t k, int64_t n_X, const double *X, int64_t *G,
+                  int64_t *zeile, int64_t cap_XG, double *XG, int64_t cap_tage, double *tage) SL_NOTHROW;
 
 /* Datenaufbereitung (seit 1.7.0; bis 1.6.6 je Sprache in series_align, series_align_macro, series_splice,
  * series_deflate und series_convert_currency). Prüfungen, Hinweise und Meldungen bleiben in den Sprachen. */
 /* Kalender von series_align: art 0 alle Kalendertage von lo bis hi (wie seq.Date(lo, hi, by = "day") =
  * seq.int(0, hi - lo, 1) + lo), 1 sortierte Vereinigung der Tage aller Quellen ohne Doppelte (die erste Darstellung
  * bleibt), 2 Tage der ersten Quelle, die in allen Quellen stehen; danach nur Tage in [lo, hi]. tage: nq Quellen
- * aneinandergehängt (len[q] Tage je Quelle). out NULL: *m = Platz, den out braucht; sonst *m = Zahl der Tage. */
-int sl_kal_kalender(sl_ctx *cx, int art, int64_t nq, const int64_t *len, const double *tage, double lo, double hi,
-                    double *out, int64_t *m) SL_NOTHROW;
+ * aneinandergehängt (len[q] Tage je Quelle). out NULL: *m = Platz, den out braucht; sonst *m = Zahl der Tage.
+ * Längen: n_tage = Summe von len; cap_out >= Platz aus dem Lauf mit out NULL (out NULL: 0). */
+int sl_kal_kalender(sl_ctx *cx, int art, int64_t nq, const int64_t *len, int64_t n_tage, const double *tage, double lo,
+                    double hi, int64_t cap_out, double *out, int64_t *m) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

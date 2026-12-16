@@ -66,7 +66,7 @@ inline void minmax(int64_t n, const double *x, double *lo, double *hi)
 /* Newey-West-Varianz des Mittels (Bartlett-Gewichte, sl_num_lrv) einer Reihe z mit k Werten; die Stelle der Gewichte */
 inline double nw_var(int64_t n, const double *a, const double *b, double L, double nk, double *w)
 {
-    return sl_num_lrv(n, a, b, L, w) / nk;
+    return slc_num_lrv(n, a, b, L, w) / nk;
 }
 
 /* Langfristige Kovarianz mit Hansen-Hodrick-Gewichten (seit 1.7.0): sum(a b) + sum_{l=1..trunc(L), l < n}
@@ -136,14 +136,18 @@ int var_diff_tage(sl_ctx *cx, int64_t n, const int32_t *t0, const double *g, int
         cnt[a] = 1;
     }
     /* Tagesrenditen der Tage in einem Horizont (Zählung über die Stichtage: cnt[a] Anfang, Ende nach horizon Tagen) */
-    if ((st = sl_ret_quot(cx, nd - 1, px + 1, 1, px, 1, SL_RET_EINFACH, NULL, 0, rr + 1, NULL)) != SL_OK) return st;
+    if ((st = sl_ret_quot(cx, nd - 1, nd - 1, px + 1, 1, nd - 1, px, 1, SL_RET_EINFACH, 0, NULL, 0, rr + 1, NULL))
+        != SL_OK)
+        return st;
     for (j = 1; j < nd; j++) {
         if (cnt[j]) c = j + horizon;       /* letzter Tag im Horizont des jüngsten Stichtags bis j: c - 1 */
         if (j < c) rr[k++] = rr[j];
     }
     const double rq = sl_r_mean(k, rr);
     /* zweiter Durchgang: W_j laufend (Summenregel), Summe W_j^2 (r_j - rq)^2 */
-    if ((st = sl_ret_quot(cx, nd - 1, px + 1, 1, px, 1, SL_RET_EINFACH, NULL, 0, rr + 1, NULL)) != SL_OK) return st;
+    if ((st = sl_ret_quot(cx, nd - 1, nd - 1, px + 1, 1, nd - 1, px, 1, SL_RET_EINFACH, 0, NULL, 0, rr + 1, NULL))
+        != SL_OK)
+        return st;
     slc_acc_init(&sw, 0.0);
     slc_acc_init(&sv, 0.0);
     c = 0;
@@ -165,18 +169,26 @@ extern "C" {
 
 
 
-int sl_ana_forward(sl_ctx *cx, int64_t n, const double *px, int64_t horizon, int64_t step, int64_t *m, int32_t *t0,
-                   double *fwd, int64_t *n_inf)
+int sl_ana_forward(sl_ctx *cx, int64_t n, const double *px, int64_t horizon, int64_t step, int64_t *m,
+                   int64_t cap_t0, int32_t *t0, int64_t cap_fwd, double *fwd, int64_t *n_inf)
 {
+    static const char *fn = "sl_ana_forward";
     int64_t i, k, ni = 0;
     int st;
     if (n < 0 || horizon < 1 || step < 1 || n - horizon < 1 || n > INT32_MAX)
         return sl_fail(cx, SL_EARG, "interner Fehler: ana_forward");
     k = (n - horizon - 1) / step + 1;
+    if ((t0 == NULL && slc_pruef_len(cx, fn, "t0", cap_t0, 0) != SL_OK) ||
+        slc_pruef_cap(cx, fn, "t0", cap_t0, t0 != NULL ? k : 0) != SL_OK ||
+        (fwd == NULL && slc_pruef_len(cx, fn, "fwd", cap_fwd, 0) != SL_OK) ||
+        slc_pruef_cap(cx, fn, "fwd", cap_fwd, t0 != NULL ? k : 0) != SL_OK)
+        return cx->status;
     *m = k;
     if (!t0) return SL_OK;
     /* Vorwärtsrenditen px[t + horizon] / px[t] - 1, t = 0, step, ... (gemeinsame Renditefunktion) */
-    if ((st = sl_ret_quot(cx, k, px + horizon, step, px, step, SL_RET_EINFACH, NULL, 0, fwd, NULL)) != SL_OK) return st;
+    if ((st = sl_ret_quot(cx, k, (k - 1) * step + 1, px + horizon, step, (k - 1) * step + 1, px, step, SL_RET_EINFACH,
+                          0, NULL, 0, fwd, NULL)) != SL_OK)
+        return st;
     for (i = 0; i < k; i++) {
         t0[i] = (int32_t) (i * step + 1);
         if (isinf(fwd[i])) ++ni;
@@ -186,11 +198,13 @@ int sl_ana_forward(sl_ctx *cx, int64_t n, const double *px, int64_t horizon, int
     return SL_OK;
 }
 
-int sl_ana_bins(sl_ctx *cx, int64_t n, const double *sig, const double *fwd, const int32_t *code, int nlev,
-                int64_t horizon, int64_t step, int64_t nd, const double *day, const double *px, const int32_t *t0,
-                double ppy, int regel, double *tab, unsigned char *used, double *overall, double *spread,
-                int *verfahren, int64_t *n_nan)
+int sl_ana_bins(sl_ctx *cx, int64_t n, const double *sig, int64_t n_fwd, const double *fwd, int64_t n_code,
+                const int32_t *code, int nlev, int64_t horizon, int64_t step, int64_t nd, const double *day,
+                int64_t n_px, const double *px, int64_t n_t0, const int32_t *t0, double ppy, int regel,
+                int64_t cap_tab, double *tab, unsigned char *used, int64_t cap_overall, double *overall,
+                int64_t cap_spread, double *spread, int *verfahren, int64_t cap_n_nan, int64_t *n_nan)
 {
+    static const char *fn = "sl_ana_bins";
     double *buf = NULL, *zs, *ss, *w, *z0, *zh, *zl, *tg = NULL;
     int64_t *wi = NULL, *cnt = NULL, *off = NULL, *pos = NULL, *tc = NULL, i, l, nn[4] = {0, 0, 0, 0};
     double e[6], ex, L = 0, mean_lo, mean_hi;
@@ -199,10 +213,22 @@ int sl_ana_bins(sl_ctx *cx, int64_t n, const double *sig, const double *fwd, con
     if (n < 1 || nlev < 1 || horizon < 1 || step < 1 || (regel & ~(SL_ANA_HH | SL_ANA_TAGE | SL_ANA_NULL)) != 0 ||
         ((regel & (SL_ANA_TAGE | SL_ANA_NULL)) && !hh) || (tage && (!px || !t0 || nd < 2)))
         return sl_fail(cx, SL_EARG, "interner Fehler: ana_bins");
+    {
+        int64_t s;
+        if (slc_pruef_len(cx, fn, "fwd", n_fwd, n) != SL_OK || slc_pruef_len(cx, fn, "code", n_code, n) != SL_OK ||
+            slc_pruef_len(cx, fn, "px", n_px, px != NULL ? nd : 0) != SL_OK ||
+            slc_pruef_len(cx, fn, "t0", n_t0, t0 != NULL ? n : 0) != SL_OK ||
+            slc_pruef_prod(cx, fn, "tab", nlev, 10, &s) != SL_OK || slc_pruef_cap(cx, fn, "tab", cap_tab, s) != SL_OK ||
+            slc_pruef_cap(cx, fn, "overall", cap_overall, 6) != SL_OK ||
+            slc_pruef_cap(cx, fn, "spread", cap_spread, 3) != SL_OK ||
+            (n_nan == NULL && slc_pruef_len(cx, fn, "n_nan", cap_n_nan, 0) != SL_OK) ||
+            slc_pruef_cap(cx, fn, "n_nan", cap_n_nan, n_nan != NULL ? 4 : 0) != SL_OK)
+            return cx->status;
+    }
     for (i = 0; i < n; i++)
         if (code[i] < 1 || code[i] > nlev) return sl_fail(cx, SL_EARG, "interner Fehler: ana_bins code");
     if (ppy != ppy) {
-        st = sl_kal_ppy(cx, nd, day, NULL, 0, &ppy);
+        st = sl_kal_ppy(cx, nd, day, 0, NULL, 0, &ppy);
         if (st != SL_OK) return st;
     }
     buf = (double *) malloc((size_t) (6 * n + 4) * sizeof(double));
@@ -307,9 +333,9 @@ int sl_ana_bins(sl_ctx *cx, int64_t n, const double *sig, const double *fwd, con
                 if (!(v > 0)) sp_hh = 0;
             }
             if (!sp_hh) {
-                vh = sl_num_lrv(n, zh, zh, L, w) / (nx * nx);
-                vl = sl_num_lrv(n, zl, zl, L, w) / (ny * ny);
-                vc = (2 * sl_num_lrv(n, zh, zl, L, w)) / (nx * ny);
+                vh = slc_num_lrv(n, zh, zh, L, w) / (nx * nx);
+                vl = slc_num_lrv(n, zl, zl, L, w) / (ny * ny);
+                vc = (2 * slc_num_lrv(n, zh, zl, L, w)) / (nx * ny);
                 v = (vh + vl) - vc;
             }
             tt = spread[0] / wurzel(v, &nn[2]);
@@ -327,12 +353,18 @@ ende:
     return st;
 }
 
-int sl_ana_group_mean(sl_ctx *cx, int64_t n, const double *x, const int32_t *g1, int n1, const int32_t *g2, int n2,
-                      double *mean, int64_t *cnt)
+int sl_ana_group_mean(sl_ctx *cx, int64_t n, const double *x, int64_t n_g1, const int32_t *g1, int n1, int64_t n_g2,
+                      const int32_t *g2, int n2, int64_t cap_mean, double *mean, int64_t cap_cnt, int64_t *cnt)
 {
+    static const char *fn = "sl_ana_group_mean";
     int64_t i, c, nc = (int64_t) n1 * n2, *k = NULL, *off = NULL;
     double *v = NULL;
     if (n < 0 || n1 < 1 || n2 < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ana_group_mean");
+    if (slc_pruef_len(cx, fn, "g1", n_g1, n) != SL_OK || slc_pruef_len(cx, fn, "g2", n_g2, n) != SL_OK ||
+        slc_pruef_cap(cx, fn, "mean", cap_mean, nc) != SL_OK ||
+        (cnt == NULL && slc_pruef_len(cx, fn, "cnt", cap_cnt, 0) != SL_OK) ||
+        slc_pruef_cap(cx, fn, "cnt", cap_cnt, cnt != NULL ? nc : 0) != SL_OK)
+        return cx->status;
     for (i = 0; i < n; i++)
         if (g1[i] < 1 || g1[i] > n1 || g2[i] < 1 || g2[i] > n2)
             return sl_fail(cx, SL_EARG, "interner Fehler: ana_group_mean Gruppe");
@@ -356,8 +388,8 @@ int sl_ana_group_mean(sl_ctx *cx, int64_t n, const double *x, const int32_t *g1,
     return SL_OK;
 }
 
-int sl_ana_polyfit(sl_ctx *cx, int64_t n, const double *x, const double *y, int degree, double *coef, double *fitted,
-                   double *basis, double *r2, int *rank, int *grad)
+int sl_ana_polyfit(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int degree, int64_t cap_coef,
+                   double *coef, double *fitted, int64_t cap_basis, double *basis, double *r2, int *rank, int *grad)
 {
     double *X, *z, *res, cx_, sx, v, a, b, my;
     int32_t *perm;
@@ -365,6 +397,10 @@ int sl_ana_polyfit(sl_ctx *cx, int64_t n, const double *x, const double *y, int 
     int st, rk = 0;
     if (n < 0 || degree < 0 || n > INT32_MAX || p > INT32_MAX || (n > 0 && p > INT64_MAX / n))
         return sl_fail(cx, SL_EARG, "interner Fehler: ana_polyfit");
+    if (slc_pruef_len(cx, "sl_ana_polyfit", "y", n_y, n) != SL_OK ||
+        slc_pruef_cap(cx, "sl_ana_polyfit", "coef", cap_coef, p) != SL_OK ||
+        slc_pruef_cap(cx, "sl_ana_polyfit", "basis", cap_basis, 2) != SL_OK)
+        return cx->status;
     X = (double *) malloc((size_t) (n * p + 2 * n + 1) * sizeof(double));
     perm = (int32_t *) malloc((size_t) p * sizeof(int32_t));
     if (!X || !perm) { free(X); free(perm); return sl_fail(cx, SL_ENOMEM, "ana_polyfit: kein Speicher"); }
@@ -376,7 +412,7 @@ int sl_ana_polyfit(sl_ctx *cx, int64_t n, const double *x, const double *y, int 
     for (i = 0; i < n; i++) X[i] = 1.0;
     for (j = 1; j < p; j++)
         for (i = 0; i < n; i++) X[i + n * j] = X[i + n * (j - 1)] * z[i];
-    st = sl_lsfit(cx, (int) n, (int) p, X, y, NULL, ANA_LSFIT_TOL, 1, coef, fitted, &rk, perm);
+    st = sl_lsfit(cx, (int) n, (int) p, n * p, X, n, y, 0, NULL, ANA_LSFIT_TOL, 1, coef, fitted, &rk, perm);
     if (st == SL_OK) {
         for (i = 0; i < n; i++) { const double r = y[i] - fitted[i]; res[i] = r * r; }
         a = sl_r_sum(n, res, 0);

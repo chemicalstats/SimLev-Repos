@@ -29,14 +29,14 @@
 
 
 
-/* _corcov: Prüfungen wie die Ports, dann sl_r_cov */
-static int corcov(sl_ctx *cx, int64_t n, int64_t ncx, const double *x, int64_t ncy, const double *y, int use,
-                  int kendall, int cor, double *ans, int *sd0)
+/* _corcov: Prüfungen wie die Ports, dann sl_r_cov (n_x, n_y, cap_ans: Längen der Felder bzw. der genutzten Teile) */
+static int corcov(sl_ctx *cx, int64_t n, int64_t ncx, int64_t n_x, const double *x, int64_t ncy, int64_t n_y,
+                  const double *y, int use, int kendall, int cor, int64_t cap_ans, double *ans, int *sd0)
 {
     int s0 = 0, st;
     if (use == 2 && n * ncx == 0) return sl_fail(cx, SL_EARG, "no complete element pairs");
     if ((use == 1 || use == 2 || use == 3) && n * ncx == 0) return sl_fail(cx, SL_EARG, "'x' is empty");
-    st = sl_r_cov(cx, n, ncx, x, ncy, y, use, kendall, cor, ans, &s0);
+    st = sl_r_cov(cx, n, ncx, n_x, x, ncy, n_y, y, use, kendall, cor, cap_ans, ans, &s0);
     if (s0) *sd0 = 1;
     return st;
 }
@@ -66,15 +66,26 @@ static int rank_cols(int64_t n, int64_t nc, const double *x, int mat, double *ou
     return 0;
 }
 
-int sl_r_cor(sl_ctx *cx, int64_t n, int64_t ncx, const double *x, int xmat, int64_t ncy, const double *y, int ymat,
-             int use, int method, int cor, double *ans, int *sd0)
+int sl_r_cor(sl_ctx *cx, int64_t n, int64_t ncx, int64_t n_x, const double *x, int xmat, int64_t ncy, int64_t n_y,
+             const double *y, int ymat, int use, int method, int cor, int64_t cap_ans, double *ans, int *sd0)
 {
     int kend = method == 1, st = 0;
-    int64_t i, j, k, nn;
+    int64_t i, j, k, nn, s;
     double *rx = NULL, *ry = NULL, *w1 = NULL, *w2 = NULL, *a = NULL, *b = NULL;
+    if (slc_pruef_prod(cx, "sl_r_cor", "x", n, ncx, &s) != SL_OK || slc_pruef_len(cx, "sl_r_cor", "x", n_x, s) != SL_OK)
+        return cx->status;
+    if (y == NULL) {
+        if (slc_pruef_len(cx, "sl_r_cor", "y", n_y, 0) != SL_OK) return cx->status;
+    } else if (slc_pruef_prod(cx, "sl_r_cor", "y", n, ncy, &s) != SL_OK ||
+               slc_pruef_len(cx, "sl_r_cor", "y", n_y, s) != SL_OK) {
+        return cx->status;
+    }
+    if (slc_pruef_prod(cx, "sl_r_cor", "ans", ncx, y != NULL ? ncy : ncx, &s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_r_cor", "ans", cap_ans, s) != SL_OK)
+        return cx->status;
     *sd0 = 0;
     if (use < 1 || use > 5) return sl_fail(cx, SL_EARG, "invalid 'use' (computational method)");
-    if (method == 0) return corcov(cx, n, ncx, x, ncy, y, use, 0, cor, ans, sd0);
+    if (method == 0) return corcov(cx, n, ncx, n_x, x, ncy, n_y, y, use, 0, cor, cap_ans, ans, sd0);
     if (y == NULL) ncy = ncx;
     if (use == 3 && !cor) return sl_fail(cx, SL_EARG, "cannot handle 'pairwise.complete.obs'");
     if (use == 3 && y == NULL && ncx == 0) return sl_fail(cx, SL_EARG, "'x' is empty");
@@ -115,13 +126,13 @@ int sl_r_cor(sl_ctx *cx, int64_t n, int64_t ncx, const double *x, int xmat, int6
             }
             free(tx);
         }
-        st = corcov(cx, m, ncx, rx, ncy, y ? ry : NULL, use, kend, cor, ans, sd0);
+        st = corcov(cx, m, ncx, m * ncx, rx, ncy, y ? m * ncy : 0, y ? ry : NULL, use, kend, cor, cap_ans, ans, sd0);
         goto done;
     }
     if (use != 3) {
         if (n * ncx > 0 && rank_cols(n, ncx, x, xmat, rx, w1, w2)) { st = SL_ENOMEM; goto done; }
         if (y && n * ncy > 0 && rank_cols(n, ncy, y, ymat, ry, w1, w2)) { st = SL_ENOMEM; goto done; }
-        st = corcov(cx, n, ncx, rx, ncy, y ? ry : NULL, use, kend, cor, ans, sd0);
+        st = corcov(cx, n, ncx, n * ncx, rx, ncy, y ? n * ncy : 0, y ? ry : NULL, use, kend, cor, cap_ans, ans, sd0);
         goto done;
     }
     /* paarweise: je Paar die gemeinsamen Werte ranken, cor mit use = all.obs */
@@ -142,7 +153,7 @@ int sl_r_cor(sl_ctx *cx, int64_t n, int64_t ncx, const double *x, int xmat, int6
                     r = SLR_NA;
                 } else {
                     if (sl_r_rank(m, a, 0, rx) || sl_r_rank(m, b, 0, ry)) { st = SL_ENOMEM; goto done; }
-                    st = corcov(cx, m, 1, rx, 1, ry, 1, kend, 1, &r, sd0);
+                    st = corcov(cx, m, 1, m, rx, 1, m, ry, 1, kend, 1, 1, &r, sd0);
                     if (st) goto done;
                 }
                 ans[i + j * ncx] = r;
@@ -175,7 +186,7 @@ static double c2c_is(const double *v, int64_t p, int64_t i)
     return (!isnan(d) && d > 0) ? sqrt(1.0 / d) : SLR_NAN;
 }
 
-void sl_r_cov2cor(int64_t p, const double *v, double *out, int *warn)
+void slc_r_cov2cor(int64_t p, const double *v, double *out, int *warn)
 {
     int64_t i, j;
     double *is = (double *) malloc((size_t) (p > 0 ? p : 1) * sizeof(double));
@@ -197,11 +208,11 @@ void sl_r_cov2cor(int64_t p, const double *v, double *out, int *warn)
     free(is);
 }
 
-int sl_r_scale(int64_t nr, int64_t nc, double *x, int center, double *cen, int scale, double *sc)
+int slc_r_scale(int64_t nr, int64_t nc, double *x, int center, double *cen, int scale, double *sc)
 {
     int64_t i, j;
     double *v;
-    if (center == 1) sl_r_colsums(nr, nc, x, 1, 1, cen);
+    if (center == 1) slc_r_colsums(nr, nc, x, 1, 1, cen);
     if (center)
         for (j = 0; j < nc; j++)
             for (i = 0; i < nr; i++) x[i + j * nr] = x[i + j * nr] - cen[j];
@@ -222,4 +233,29 @@ int sl_r_scale(int64_t nr, int64_t nc, double *x, int center, double *cen, int s
         for (j = 0; j < nc; j++)
             for (i = 0; i < nr; i++) x[i + j * nr] = x[i + j * nr] / sc[j];
     return 0;
+}
+
+/* ── Eingänge mit Längenprüfung ── */
+
+int sl_r_cov2cor(sl_ctx *cx, int64_t p, int64_t n_v, const double *v, int64_t cap_out, double *out, int *warn)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_cov2cor", "v", p, p, &s) != SL_OK || slc_pruef_len(cx, "sl_r_cov2cor", "v", n_v, s)
+        != SL_OK || slc_pruef_cap(cx, "sl_r_cov2cor", "out", cap_out, s) != SL_OK)
+        return cx->status;
+    slc_r_cov2cor(p, v, out, warn);
+    return SL_OK;
+}
+
+/* cen und sc dürfen ohne center bzw. scale NULL sein (Länge 0) */
+int sl_r_scale(sl_ctx *cx, int64_t nr, int64_t nc, int64_t n_x, double *x, int center, int64_t n_cen, double *cen,
+               int scale, int64_t n_sc, double *sc)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_scale", "x", nr, nc, &s) != SL_OK || slc_pruef_len(cx, "sl_r_scale", "x", n_x, s)
+        != SL_OK || slc_pruef_len(cx, "sl_r_scale", "cen", n_cen, (cen != NULL || center) ? nc : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_r_scale", "sc", n_sc, (sc != NULL || scale) ? nc : 0) != SL_OK)
+        return cx->status;
+    if (slc_r_scale(nr, nc, x, center, cen, scale, sc) != 0) return sl_fail(cx, SL_ENOMEM, "scale: kein Speicher");
+    return SL_OK;
 }

@@ -40,6 +40,14 @@ void trans(int r, int c, const double *A, double *out)
     for (int j = 0; j < c; j++) for (int i = 0; i < r; i++) out[(size_t) i * c + j] = A[(size_t) j * r + i];
 }
 
+/* Längen: a b (ohne Überlauf) Werte, genau (cap = 0) bzw. mindestens (cap = 1) */
+int pruef_ab(sl_ctx *cx, const char *fn, const char *feld, int64_t ist, int64_t a, int64_t b, int cap)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, fn, feld, a, b, &s) != SL_OK) return cx->status;
+    return cap ? slc_pruef_cap(cx, fn, feld, ist, s) : slc_pruef_len(cx, fn, feld, ist, s);
+}
+
 /* Wachsender Puffer für die Blöcke der Verwerfung */
 int grow(double **p, int64_t *cap, int64_t need)
 {
@@ -54,14 +62,17 @@ extern "C" {
 
 
 
-int sl_scen_cop_fit(sl_ctx *cx, int64_t T, int k, const double *X, int fam, int nthreads, double *R, double *nu,
-                    int *korr, int *rand, int *sdk, unsigned char *flat)
+int sl_scen_cop_fit(sl_ctx *cx, int64_t T, int k, int64_t n_X, const double *X, int fam, int nthreads, int64_t cap_R,
+                    double *R, double *nu, int *korr, int *rand, int *sdk, unsigned char *flat)
 {
     Mem mem;
     int64_t i, j, q;
     int st;
     *korr = 0; *rand = 0; *sdk = 0; *nu = INFINITY;
     if (T < 2 || k < 1 || (fam != 0 && fam != 1)) return sl_fail(cx, SL_EARG, "interner Fehler: scen_cop_fit");
+    if (pruef_ab(cx, "sl_scen_cop_fit", "X", n_X, T, k, 0) != SL_OK ||
+        pruef_ab(cx, "sl_scen_cop_fit", "R", cap_R, k, k, 1) != SL_OK)
+        return cx->status;
     const int64_t kk = (int64_t) k * k;
     double *U = mem.d(T * k), *ev = mem.d(k), *V = mem.d(kk), *D = mem.d(kk), *W = mem.d(kk), *Vt = mem.d(kk),
            *Ri = mem.d(kk);
@@ -78,37 +89,40 @@ int sl_scen_cop_fit(sl_ctx *cx, int64_t T, int k, const double *X, int fam, int 
         for (i = 0; i < T; i++) U[i + T * j] = U[i + T * j] / (double) (T + 1);
     }
     /* tau <- .kendall(X); R <- sin(pi * tau / 2) */
-    if ((st = sl_dep_cormat(cx, T, k, X, 4, R, sdk)) != SL_OK) return st;
+    if ((st = sl_dep_cormat(cx, T, k, n_X, X, 4, cap_R, R, 1, sdk)) != SL_OK) return st;
     for (q = 0; q < kk; q++) R[q] = sl_sin(M_PI * R[q] / 2);
     /* kleinster Eigenwert < 1e-6: R <- cov2cor(V diag(pmax(ev, 1e-6)) t(V)) */
-    if ((st = sl_eigen_sym(cx, k, R, 1, ev, V)) != SL_OK) return st;
+    if ((st = sl_eigen_sym(cx, k, kk, R, 1, ev, kk, V)) != SL_OK) return st;
     double mn = ev[0];
     for (j = 1; j < k; j++) if (ev[j] < mn) mn = ev[j];
     if (mn < SCEN_EIG_MIN) {
         int w;
         for (q = 0; q < kk; q++) D[q] = 0.0;
         for (j = 0; j < k; j++) D[j + (int64_t) k * j] = SCEN_EIG_MIN > ev[j] ? SCEN_EIG_MIN : ev[j];
-        sl_matmul(k, k, k, V, D, W);
+        slc_matmul(k, k, k, V, D, W);
         trans(k, k, V, Vt);
-        sl_matmul(k, k, k, W, Vt, D);
-        sl_r_cov2cor(k, D, R, &w);
+        slc_matmul(k, k, k, W, Vt, D);
+        slc_r_cov2cor(k, D, R, &w);
         *korr = 1;
     }
     /* Ri <- solve(R), ldR <- log det R (auch bei Gauß, wie bisher); t: nu = optimize(-ll_t, c(2.1, 100), tol = eps^0.25) */
     double ldR;
     for (q = 0; q < kk; q++) Ri[q] = 0.0;
     for (j = 0; j < k; j++) Ri[j + (int64_t) k * j] = 1.0;
-    if ((st = sl_solve_spd(cx, k, k, R, Ri, NULL)) != SL_OK) return st;
-    if ((st = sl_logdet_spd(cx, k, R, &ldR)) != SL_OK) return st;
+    if ((st = sl_solve_spd(cx, k, k, kk, R, kk, Ri, NULL)) != SL_OK) return st;
+    if ((st = sl_logdet_spd(cx, k, kk, R, &ldR)) != SL_OK) return st;
     if (fam == 1) return SL_OK;
     int flag = 0;
-    if ((st = sl_tcop_nu(cx, T, k, U, Ri, ldR, SCEN_NU_MIN, SCEN_NU_MAX, SCEN_NU_TOL, nthreads, nu, &flag)) != SL_OK) return st;
+    if ((st = sl_tcop_nu(cx, T, k, T * k, U, kk, Ri, ldR, SCEN_NU_MIN, SCEN_NU_MAX, SCEN_NU_TOL, nthreads, nu, &flag))
+        != SL_OK)
+        return st;
     if (*nu > SCEN_NU_MAX_G - SCEN_NU_RAND_REL * (SCEN_NU_MAX_G - SCEN_NU_MIN)) *rand |= 1;
     return SL_OK;
 }
 
-int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, const double *R, double nu, int ns, const int32_t *st1,
-                     const double *lo, const double *hi, int nthreads, double *Z, int64_t *hits, double *drawn)
+int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, int64_t n_R, const double *R, double nu, int ns,
+                     const int32_t *st1, int64_t n_lo, const double *lo, int64_t n_hi, const double *hi, int nthreads,
+                     int64_t cap_Z, double *Z, int64_t *hits, double *drawn)
 {
     Mem mem;
     const int fin = isfinite(nu);
@@ -116,6 +130,12 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, const double *R, 
     int j, s;
     *hits = n; *drawn = 0.0;
     if (n < 1 || k < 1 || ns < 0 || ns > k) return sl_fail(cx, SL_EARG, "interner Fehler: scen_cop_draw");
+    /* R aus einer früheren Anpassung: k x k; Bänder ns; Z n k */
+    if (pruef_ab(cx, "sl_scen_cop_draw", "R", n_R, k, k, 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_scen_cop_draw", "lo", n_lo, ns) != SL_OK ||
+        slc_pruef_len(cx, "sl_scen_cop_draw", "hi", n_hi, ns) != SL_OK ||
+        pruef_ab(cx, "sl_scen_cop_draw", "Z", cap_Z, n, k, 1) != SL_OK)
+        return cx->status;
     int *sv = (int *) mem.get((size_t) (ns + 1) * sizeof(int)), *rest = (int *) mem.get((size_t) k * sizeof(int));
     if (!sv || !rest) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
     for (j = 0; j < ns; j++) {
@@ -130,8 +150,8 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, const double *R, 
         double *E = mem.d(n * k), *L = mem.d((int64_t) k * k);
         if (!E || !L) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
         if ((s = sl_rnorm(cx, rs, n * k, 0.0, 1.0, E)) != SL_OK) return s;
-        if ((s = sl_chol(cx, k, R, L)) != SL_OK) return s;
-        sl_matmul((int) n, k, k, E, L, Z);
+        if ((s = sl_chol(cx, k, (int64_t) k * k, R, (int64_t) k * k, L)) != SL_OK) return s;
+        slc_matmul((int) n, k, k, E, L, Z);
         if (fin) {
             double *chi = mem.d(n);
             if (!chi) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
@@ -157,7 +177,7 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, const double *R, 
         double *Rss = mem.d((int64_t) ns * ns), *Ls = mem.d((int64_t) ns * ns);
         if (!Rss || !Ls) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
         sub_mat(R, k, ns, sv, ns, sv, Rss);
-        if ((s = sl_chol(cx, ns, Rss, Ls)) != SL_OK) return s;
+        if ((s = sl_chol(cx, ns, (int64_t) ns * ns, Rss, (int64_t) ns * ns, Ls)) != SL_OK) return s;
         double *G = NULL, *E = NULL, *Ub = NULL, *chi = NULL;
         int64_t cG = 0, cE = 0, cU = 0, cC = 0, m = 100000, nz = 0;
         double dr = 0.0;
@@ -168,7 +188,7 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, const double *R, 
                 s = sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher"); break;
             }
             if ((s = sl_rnorm(cx, rs, m * ns, 0.0, 1.0, G)) != SL_OK) break;
-            sl_matmul((int) m, ns, ns, G, Ls, E);
+            slc_matmul((int) m, ns, ns, G, Ls, E);
             if (fin) {
                 if ((s = sl_rchisq(cx, rs, m, nu, chi)) != SL_OK) break;
                 for (i = 0; i < m; i++) {
@@ -210,24 +230,24 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, const double *R, 
         sub_mat(R, k, ns, sv, ns, sv, Rss); sub_mat(R, k, nr, rest, ns, sv, Rrs); sub_mat(R, k, nr, rest, nr, rest, Rrr);
         for (q = 0; q < a2; q++) Rss_i[q] = 0.0;
         for (j = 0; j < ns; j++) Rss_i[(size_t) j * ns + j] = 1.0;
-        if ((s = sl_solve_spd(cx, ns, ns, Rss, Rss_i, NULL)) != SL_OK) return s;
-        sl_matmul(nr, ns, ns, Rrs, Rss_i, RR);                      /* Rrs %*% Rss_i */
+        if ((s = sl_solve_spd(cx, ns, ns, a2, Rss, a2, Rss_i, NULL)) != SL_OK) return s;
+        slc_matmul(nr, ns, ns, Rrs, Rss_i, RR);                      /* Rrs %*% Rss_i */
         trans(nr, ns, RR, RRt); trans(nr, ns, Rrs, Rrst);
         for (j = 0; j < ns; j++) memcpy(Zst + (size_t) j * n, Z + (size_t) sv[j] * n, (size_t) n * sizeof(double));
-        sl_matmul((int) n, ns, nr, Zst, RRt, M);                      /* M <- Z[, st] %*% t(Rrs %*% Rss_i) */
-        sl_matmul(nr, ns, nr, RR, Rrst, Tm);                          /* Rrs %*% Rss_i %*% t(Rrs) */
+        slc_matmul((int) n, ns, nr, Zst, RRt, M);                      /* M <- Z[, st] %*% t(Rrs %*% Rss_i) */
+        slc_matmul(nr, ns, nr, RR, Rrst, Tm);                          /* Rrs %*% Rss_i %*% t(Rrs) */
         for (j = 0; j < nr; j++)                                      /* Sc + diag(1e-12): außerhalb + 0.0 */
             for (int r2 = 0; r2 < nr; r2++)
                 Sc[(size_t) j * nr + r2] = (Rrr[(size_t) j * nr + r2] - Tm[(size_t) j * nr + r2]) + (r2 == j ? 1e-12 : 0.0);
-        if ((s = sl_chol(cx, nr, Sc, L)) != SL_OK) return s;
+        if ((s = sl_chol(cx, nr, (int64_t) nr * nr, Sc, (int64_t) nr * nr, L)) != SL_OK) return s;
         if ((s = sl_rnorm(cx, rs, n * nr, 0.0, 1.0, G)) != SL_OK) return s;
-        sl_matmul((int) n, nr, nr, G, L, E);
+        slc_matmul((int) n, nr, nr, G, L, E);
         if (fin) {
             double *Q = mem.d(n * ns), *dq = mem.d(n), *chi = mem.d(n);
             if (!Q || !dq || !chi) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
-            sl_matmul((int) n, ns, ns, Zst, Rss_i, Q);
+            slc_matmul((int) n, ns, ns, Zst, Rss_i, Q);
             for (q = 0; q < n * ns; q++) Q[q] = Q[q] * Zst[q];
-            if (sl_r_rowsums(n, ns, Q, 0, 0, dq) != SL_OK) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
+            if (slc_r_rowsums(n, ns, Q, 0, 0, dq) != SL_OK) return sl_fail(cx, SL_ENOMEM, "scen_cop_draw: kein Speicher");
             if ((s = sl_rchisq(cx, rs, n, nu + ns, chi)) != SL_OK) return s;
             for (i = 0; i < n; i++) {
                 const double sc = sqrt((nu + dq[i]) / (nu + ns) / (chi[i] / (nu + ns)));
@@ -239,14 +259,21 @@ int sl_scen_cop_draw(sl_ctx *cx, sl_rng *rs, int64_t n, int k, const double *R, 
     return SL_OK;
 }
 
-int sl_scen_cop_margins(sl_ctx *cx, int64_t T, int k, const double *X, int64_t n, const double *Z, int art, double nu,
-                        int nthreads, double *Y, double *summ, double *C, int *sd0)
+int sl_scen_cop_margins(sl_ctx *cx, int64_t T, int k, int64_t n_X, const double *X, int64_t n, int64_t n_Z,
+                        const double *Z, int art, double nu, int nthreads, int64_t cap_Y, double *Y, int64_t cap_summ,
+                        double *summ, int64_t cap_C, double *C, int *sd0)
 {
     Mem mem;
     int64_t i, j, no;
     int st;
     *sd0 = 0;
     if (T < 2 || k < 1 || n < 1 || art < 0 || art > 2) return sl_fail(cx, SL_EARG, "interner Fehler: scen_cop_margins");
+    if (pruef_ab(cx, "sl_scen_cop_margins", "X", n_X, T, k, 0) != SL_OK ||
+        pruef_ab(cx, "sl_scen_cop_margins", "Z", n_Z, n, k, 0) != SL_OK ||
+        pruef_ab(cx, "sl_scen_cop_margins", "Y", cap_Y, n, k, 1) != SL_OK ||
+        pruef_ab(cx, "sl_scen_cop_margins", "summ", cap_summ, k, 4, 1) != SL_OK ||
+        pruef_ab(cx, "sl_scen_cop_margins", "C", cap_C, k, k, 1) != SL_OK)
+        return cx->status;
     double *V = art == 2 ? NULL : mem.d(n * k), *grid = mem.d(T), *s = mem.d(T), *v1 = mem.d(1);
     int64_t *o = (int64_t *) mem.get((size_t) T * sizeof(int64_t));
     if ((art != 2 && !V) || !grid || !s || !o || !v1) return sl_fail(cx, SL_ENOMEM, "scen_cop_margins: kein Speicher");
@@ -259,21 +286,22 @@ int sl_scen_cop_margins(sl_ctx *cx, int64_t T, int k, const double *X, int64_t n
     const int dec = 0;
     for (j = 0; j < k; j++) {
         const double *x = X + T * j;
-        if (sl_r_order(T, 1, x, &dec, 1, o, &no) != SL_OK) return sl_fail(cx, SL_ENOMEM, "scen_cop_margins: kein Speicher");
+        if (slc_r_order(T, 1, x, &dec, 1, o, &no) != SL_OK) return sl_fail(cx, SL_ENOMEM, "scen_cop_margins: kein Speicher");
         for (i = 0; i < T; i++) s[i] = x[o[i] - 1];
-        sl_r_approx(T, grid, s, n, V + n * j, 1, s[0], s[T - 1], 0.0, Y + n * j);
+        slc_r_approx(T, grid, s, n, V + n * j, 1, s[0], s[T - 1], 0.0, Y + n * j);
         SL_POLL(cx, j);
     }
     /* summary: colMeans(X), colMeans(Y), sd je Spalte (var wie stats::var, "everything"); cor(Y) */
-    sl_r_colsums(T, k, X, 0, 1, summ);
-    sl_r_colsums(n, k, Y, 0, 1, summ + k);
+    slc_r_colsums(T, k, X, 0, 1, summ);
+    slc_r_colsums(n, k, Y, 0, 1, summ + k);
     for (j = 0; j < k; j++) {
         int z;
-        if ((st = sl_r_cov(cx, T, 1, X + T * j, 1, NULL, 4, 0, 0, v1, &z)) != SL_OK) return st;
+        if ((st = sl_r_cov(cx, T, 1, T, X + T * j, 1, 0, NULL, 4, 0, 0, 1, v1, &z)) != SL_OK) return st;
         summ[2 * k + j] = sqrt(v1[0]);
-        if ((st = sl_r_cov(cx, n, 1, Y + n * j, 1, NULL, 4, 0, 0, v1, &z)) != SL_OK) return st;
+        if ((st = sl_r_cov(cx, n, 1, n, Y + n * j, 1, 0, NULL, 4, 0, 0, 1, v1, &z)) != SL_OK) return st;
         summ[3 * k + j] = sqrt(v1[0]);
     }
-    return sl_dep_cormat(cx, n, k, Y, 1, C, sd0);
+    /* Y: genutzt werden n k Plätze; sd0 ein Wert */
+    return sl_dep_cormat(cx, n, k, n * k, Y, 1, cap_C, C, 1, sd0);
 }
 }  // extern "C"

@@ -36,12 +36,15 @@ static inline int vgl_(double a, double b, int op, int gleich)
     }
 }
 
-int sl_sig_run(sl_ctx *cx, int64_t n, const int *handel, int64_t m, const int *bc, const int *sc, int64_t lag,
-               double tol, int *buy, int *sell)
+int sl_sig_run(sl_ctx *cx, int64_t n, const int *handel, int64_t m, int64_t n_bc, const int *bc, int64_t n_sc,
+               const int *sc, int64_t lag, double tol, int *buy, int *sell)
 {
     int64_t i, k = 0, j, L;
     if (n < 0 || m < 0 || lag < 0 || m > n) return sl_fail(cx, SL_EARG, "interner Fehler: sig_run");
     if (tol != 0.0) return sl_fail(cx, SL_EARG, "interner Fehler: sig_run: tol");
+    if (slc_pruef_len(cx, "sl_sig_run", "bc", n_bc, m) != SL_OK ||
+        slc_pruef_len(cx, "sl_sig_run", "sc", n_sc, m) != SL_OK)
+        return cx->status;
     if (handel) {
         for (i = 0; i < n; i++) k += handel[i] != 0;
         if (k != m) return sl_fail(cx, SL_EARG, "interner Fehler: sig_run: Zahl der Handelstage");
@@ -61,11 +64,13 @@ int sl_sig_run(sl_ctx *cx, int64_t n, const int *handel, int64_t m, const int *b
     return SL_OK;
 }
 
-int sl_sig_band(sl_ctx *cx, int64_t m, const double *a, const double *s, double band, int gleich, int *bc, int *sc)
+int sl_sig_band(sl_ctx *cx, int64_t m, const double *a, int64_t n_s, const double *s, double band, int gleich,
+                int *bc, int *sc)
 {
     int64_t i;
     const double p = 1 + band / 100, q = 1 - band / 100;
     if (m < 0) return sl_fail(cx, SL_EARG, "interner Fehler: sig_band");
+    if (slc_pruef_len(cx, "sl_sig_band", "s", n_s, m) != SL_OK) return cx->status;
     for (i = 0; i < m; i++) {
         SL_POLL(cx, i);
         bc[i] = vgl_(a[i], s[i] * p, VGL_GE, gleich);
@@ -105,11 +110,13 @@ int sl_sig_threshold(sl_ctx *cx, int64_t m, const double *x, double buy, double 
     return SL_OK;
 }
 
-int sl_sig_cross(sl_ctx *cx, int64_t m, const double *x, const double *y, double band, int gleich, int *bc, int *sc)
+int sl_sig_cross(sl_ctx *cx, int64_t m, const double *x, int64_t n_y, const double *y, double band, int gleich,
+                 int *bc, int *sc)
 {
     int64_t i;
     const double p = 1 + band / 100, q = 1 - band / 100;
     if (m < 0) return sl_fail(cx, SL_EARG, "interner Fehler: sig_cross");
+    if (slc_pruef_len(cx, "sl_sig_cross", "y", n_y, m) != SL_OK) return cx->status;
     for (i = 0; i < m; i++) {
         const double c = y[i];
         SL_POLL(cx, i);
@@ -120,12 +127,13 @@ int sl_sig_cross(sl_ctx *cx, int64_t m, const double *x, const double *y, double
     return SL_OK;
 }
 
-int sl_sig_drawdown(sl_ctx *cx, int64_t m, const double *x, const double *peak, double sell_dd, double buy_dd,
-                    int gleich, int *bc, int *sc)
+int sl_sig_drawdown(sl_ctx *cx, int64_t m, const double *x, int64_t n_peak, const double *peak, double sell_dd,
+                    double buy_dd, int gleich, int *bc, int *sc)
 {
     int64_t i;
     double hoch = -INFINITY;
     if (m < 0) return sl_fail(cx, SL_EARG, "interner Fehler: sig_drawdown");
+    if (slc_pruef_len(cx, "sl_sig_drawdown", "peak", n_peak, peak != NULL ? m : 0) != SL_OK) return cx->status;
     for (i = 0; i < m; i++) {
         double p, dd;
         SL_POLL(cx, i);
@@ -142,14 +150,18 @@ int sl_sig_drawdown(sl_ctx *cx, int64_t m, const double *x, const double *peak, 
     return SL_OK;
 }
 
-int sl_sig_signal(sl_ctx *cx, int art, int64_t n, const int *handel, int64_t m, const double *x, const double *y,
-                  int npar, const double *par, int64_t lag, double gleich, int *buy, int *sell)
+int sl_sig_signal(sl_ctx *cx, int art, int64_t n, const int *handel, int64_t m, int64_t n_x, const double *x,
+                  int64_t n_y, const double *y, int npar, const double *par, int64_t lag, double gleich, int *buy,
+                  int *sell)
 {
     static const int npar_art[] = { 0, 1, 3, 4, 1, 2 };
     int st, g;
     if (art < SL_SIG_BAND || art > SL_SIG_DRAWDOWN || npar != npar_art[art] || m < 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: sig_signal");
     if (gleich != 0.0 && gleich != 1.0) return sl_fail(cx, SL_EARG, "interner Fehler: sig_signal: gleich");
+    if (slc_pruef_len(cx, "sl_sig_signal", "x", n_x, m) != SL_OK ||
+        slc_pruef_len(cx, "sl_sig_signal", "y", n_y, y != NULL ? m : 0) != SL_OK)
+        return cx->status;
     /* Gleichstandsregel nur für Kurs gegen Mittel bzw. zweite Reihe (beide gerechnet, Gleichstand hängt an der
      * Rundung); Gleichheit mit einer festen Schwelle (momentum, schwelle, drawdown) bleibt wie in der Hilfe */
     g = gleich != 0.0 && (art == SL_SIG_BAND || art == SL_SIG_KREUZ);
@@ -159,13 +171,13 @@ int sl_sig_signal(sl_ctx *cx, int art, int64_t n, const int *handel, int64_t m, 
     if (m > n) return sl_fail(cx, SL_EARG, "interner Fehler: sig_signal: m");
     /* Bedingungen in den ersten m Plätzen von buy/sell, dann der Abschluss an Ort und Stelle (ohne Arbeitsspeicher) */
     switch (art) {
-    case SL_SIG_BAND: st = sl_sig_band(cx, m, x, y, par[0], g, buy, sell); break;
+    case SL_SIG_BAND: st = sl_sig_band(cx, m, x, n_y, y, par[0], g, buy, sell); break;
     case SL_SIG_MOMENTUM: st = sl_sig_momentum(cx, m, x, (int64_t) par[0], par[1], par[2], g, buy, sell); break;
     case SL_SIG_SCHWELLE: st = sl_sig_threshold(cx, m, x, par[0], par[1], par[2], par[3] != 0, g, buy, sell); break;
-    case SL_SIG_KREUZ: st = sl_sig_cross(cx, m, x, y, par[0], g, buy, sell); break;
-    default: st = sl_sig_drawdown(cx, m, x, y, par[0], par[1], g, buy, sell); break;
+    case SL_SIG_KREUZ: st = sl_sig_cross(cx, m, x, n_y, y, par[0], g, buy, sell); break;
+    default: st = sl_sig_drawdown(cx, m, x, n_y, y, par[0], par[1], g, buy, sell); break;
     }
-    if (st == SL_OK) st = sl_sig_run(cx, n, handel, m, buy, sell, lag, 0.0, buy, sell);
+    if (st == SL_OK) st = sl_sig_run(cx, n, handel, m, m, buy, m, sell, lag, 0.0, buy, sell);
     return st;
 }
 
@@ -180,13 +192,14 @@ static int ereignis_(sl_ctx *cx, int64_t n, const double *x, double *wert, int *
 #define SIG_POLL(cx, i, st) \
     if ((((i) + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) { (st) = SL_EINTR; break; }
 
-int sl_sig_state(sl_ctx *cx, int64_t n, const double *buy, const double *sell, int initial, int *out)
+int sl_sig_state(sl_ctx *cx, int64_t n, const double *buy, int64_t n_sell, const double *sell, int initial, int *out)
 {
     int64_t i;
     int letzt = 0, st;
     double *wb, *ws;
     int *fb, *fs;
     if (n < 0) return sl_fail(cx, SL_EARG, "interner Fehler: sig_state");
+    if (slc_pruef_len(cx, "sl_sig_state", "sell", n_sell, n) != SL_OK) return cx->status;
     wb = (double *) malloc(sizeof(double) * (size_t) (2 * n + 1));
     fb = (int *) malloc(sizeof(int) * (size_t) (2 * n + 1));
     if (!wb || !fb) { free(wb); free(fb); return sl_fail(cx, SL_ENOMEM, "sig_state: kein Speicher"); }
@@ -208,14 +221,18 @@ int sl_sig_state(sl_ctx *cx, int64_t n, const double *buy, const double *sell, i
     return st;
 }
 
-int sl_sig_combine(sl_ctx *cx, int64_t n, int k, const double *V, int alle, const int *namen, int allgemein, int *out,
-                   int *mit_na, int *quelle)
+int sl_sig_combine(sl_ctx *cx, int64_t n, int k, int64_t n_V, const double *V, int alle, int64_t n_namen,
+                   const int *namen, int allgemein, int *out, int *mit_na, int *quelle)
 {
-    int64_t i;
+    int64_t i, s;
     int j, st = SL_OK;
     double *w;
     int *f;
     if (n < 0 || k < 1) return sl_fail(cx, SL_EARG, "interner Fehler: sig_combine");
+    if (slc_pruef_prod(cx, "sl_sig_combine", "V", n, k, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_sig_combine", "V", n_V, s) != SL_OK ||
+        slc_pruef_len(cx, "sl_sig_combine", "namen", n_namen, namen != NULL ? k : 0) != SL_OK)
+        return cx->status;
     w = (double *) malloc(sizeof(double) * (size_t) (n + 1));
     f = (int *) malloc(sizeof(int) * (size_t) (n + 1));
     if (!w || !f) { free(w); free(f); return sl_fail(cx, SL_ENOMEM, "sig_combine: kein Speicher"); }

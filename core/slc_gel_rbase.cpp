@@ -86,9 +86,18 @@ static int64_t r_pow_rec_(int64_t nx, const double *x, int64_t ny, const double 
     return nw;
 }
 
-int64_t sl_r_pow_rec(int64_t nx, const double *x, int64_t ny, const double *y, double *out)
+int64_t slc_r_pow_rec(int64_t nx, const double *x, int64_t ny, const double *y, double *out)
 {
     return r_pow_rec_<false>(nx, x, ny, y, out);
+}
+
+int sl_r_pow_rec(sl_ctx *cx, int64_t nx, const double *x, int64_t ny, const double *y, int64_t cap_out, double *out,
+                 int64_t *nwarn)
+{
+    if (slc_pruef_cap(cx, "sl_r_pow_rec", "out", cap_out, (nx <= 0 || ny <= 0) ? 0 : (nx > ny ? nx : ny)) != SL_OK)
+        return cx->status;
+    *nwarn = slc_r_pow_rec(nx, x, ny, y, out);
+    return SL_OK;
 }
 
 /* Elementweise mit den Randregeln von R (arithmetic.c): exp, log, log1p, expm1 wie math1 (fehlendes x bleibt

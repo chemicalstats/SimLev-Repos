@@ -6,6 +6,8 @@
 # setzen die Meldungen und bauen die Ergebnisobjekte.
 
 _idx_ptr(v) = v === nothing ? C_NULL : v
+# Länge eines übergebenen Felds für den Kern (nothing: 0)
+_idx_len(v) = v === nothing ? Int64(0) : Int64(length(v))
 
 "Anleihe-Index: (Index, Duration, Konvexität, erste Zeile mit Rendite je Kuponperiode <= -100 % oder 0) (`sl_idx_bond`)."
 function idx_bond(y::Vector{Float64}, day::Vector{Float64}, maturity::Float64, m::Float64, exact::Bool, start::Float64)
@@ -15,9 +17,9 @@ function idx_bond(y::Vector{Float64}, day::Vector{Float64}, maturity::Float64, m
     bad = Ref{Int64}(0)
     cx = _ctx()
     s = ccall((:sl_idx_bond, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Float64, Float64, Cint, Float64, Ptr{Float64}, Ptr{Float64},
-               Ptr{Float64}, Ptr{Int64}),
-              cx, n, y, day, maturity, m, Cint(exact), start, out, dur, cvx, bad)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Float64, Cint, Float64, Ptr{Float64},
+               Ptr{Float64}, Ptr{Float64}, Ptr{Int64}),
+              cx, n, y, _idx_len(day), day, maturity, m, Cint(exact), start, out, dur, cvx, bad)
     _finish(cx, s)
     return out, dur, cvx, Int(bad[])
 end
@@ -30,8 +32,9 @@ function idx_money_market(i::Vector{Float64}, day::Vector{Float64}, spread::Floa
     bad = Ref{Int64}(0)
     cx = _ctx()
     s = ccall((:sl_idx_money_market, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Float64, Float64, Float64, Ptr{Float64}, Ptr{Int64}),
-              cx, n, i, day, spread, basis, start, out, bad)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Float64, Float64, Ptr{Float64},
+               Ptr{Int64}),
+              cx, n, i, _idx_len(day), day, spread, basis, start, out, bad)
     _finish(cx, s)
     return out, Int(bad[])
 end
@@ -44,9 +47,10 @@ function idx_hedged(x::Vector{Float64}, id::Vector{Float64}, ifr::Vector{Float64
     out = Vector{Float64}(undef, n)
     cx = _ctx()
     s = ccall((:sl_idx_hedged, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Float64, Cint, Float64,
-               Ptr{Float64}),
-              cx, n, x, id, ifr, day, cost, basis, Cint(start !== nothing), start === nothing ? 0.0 : start, out)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64,
+               Float64, Cint, Float64, Ptr{Float64}),
+              cx, n, x, _idx_len(id), id, _idx_len(ifr), ifr, _idx_len(day), day, cost, basis, Cint(start !== nothing),
+              start === nothing ? 0.0 : start, out)
     _finish(cx, s)
     return out
 end
@@ -61,10 +65,10 @@ function idx_total_return(p::Vector{Float64}, D::Union{Nothing,Vector{Float64}},
     out = Vector{Float64}(undef, n)
     cx = _ctx()
     s = ccall((:sl_idx_total_return, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Ptr{Float64}, Cint, Float64,
-               Ptr{Float64}),
-              cx, n, p, _idx_ptr(D), Int64(ny), _idx_ptr(y), withholding, _idx_ptr(day), Cint(start !== nothing),
-              start === nothing ? 0.0 : start, out)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+               Cint, Float64, Ptr{Float64}),
+              cx, n, p, _idx_len(D), _idx_ptr(D), Int64(ny), _idx_ptr(y), withholding, _idx_len(day), _idx_ptr(day),
+              Cint(start !== nothing), start === nothing ? 0.0 : start, out)
     _finish(cx, s)
     return out
 end

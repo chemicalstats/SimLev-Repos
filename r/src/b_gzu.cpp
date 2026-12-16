@@ -172,7 +172,7 @@ SEXP C_sl_sample(SEXP state, SEXP n, SEXP size, SEXP replace, SEXP prob)
     }
     ctx_init(&cx);
     out = PROTECT(Rf_allocVector(INTSXP, (R_xlen_t) sz));
-    st = sl_sample(&cx, &r, nn, sz, rep, pp, INTEGER(out));
+    st = sl_sample(&cx, &r, nn, sz, rep, pp ? (int64_t) XLENGTH(prob) : 0, pp, INTEGER(out));
     finish(&cx, st, 1);
     res = pair(out, &r);
     UNPROTECT(1);
@@ -199,7 +199,8 @@ SEXP C_sl_pooled_draw(SEXP state, SEXP nr, SEXP cw, SEXP L, SEXP nper, SEXP n)
     ctry = PROTECT(Rf_allocMatrix(INTSXP, (int) np, (int) nn));
     row = PROTECT(Rf_allocMatrix(INTSXP, (int) np, (int) nn));
     ctx_init(&cx);
-    st = sl_pooled_draw(&cx, &r, nc, rows, REAL(cw), num1(L, "L"), np, nn, INTEGER(ctry), INTEGER(row));
+    st = sl_pooled_draw(&cx, &r, nc, rows, (int64_t) XLENGTH(cw), REAL(cw), num1(L, "L"), np, nn,
+                        (int64_t) XLENGTH(ctry), INTEGER(ctry), (int64_t) XLENGTH(row), INTEGER(row));
     finish(&cx, st, 1);
     val = PROTECT(Rf_allocVector(VECSXP, 2));
     SET_VECTOR_ELT(val, 0, ctry);

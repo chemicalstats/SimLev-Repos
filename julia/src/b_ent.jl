@@ -4,20 +4,22 @@
 # Kontext) bleiben beim Aufrufer.
 # Gegenstücke: r/src/b_ent.cpp (R), python/src/_ext_ent.cpp (Python).
 
-function simlev_c_wd_lots(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14)
-    ccall((:simlev_c_wd_lots, LIBSLC), Cint, (Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-          Float64, Float64, Ptr{UInt8}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ref{Int64}), x1, x2, x3,
-          x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14)
+function simlev_c_wd_lots(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20,
+                          x21, x22)
+    ccall((:simlev_c_wd_lots, LIBSLC), Cint, (Ptr{Int32}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+          Int64, Ptr{Float64}, Int64, Float64, Float64, Ptr{UInt8}, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+          Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ref{Int64}), x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13,
+          x14, x15, x16, x17, x18, x19, x20, x21, x22)
 end
 
-function simlev_c_wd_metrics(x1, x2, x3, x4, x5, x6, x7, x8)
-    ccall((:simlev_c_wd_metrics, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Ptr{Cint}, Float64, Float64,
-          Ptr{Ptr{Float64}}), x1, x2, x3, x4, x5, x6, x7, x8)
+function simlev_c_wd_metrics(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12)
+    ccall((:simlev_c_wd_metrics, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Int64, Ptr{Cint}, Int64, Float64,
+          Float64, Ptr{Ptr{Float64}}, Int64, Int64), x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12)
 end
 
-function simlev_c_wd_pwr(x1, x2, x3, x4, x5, x6, x7, x8)
-    ccall((:simlev_c_wd_pwr, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Float64, Ptr{Cint}, Ptr{Float64}, Ptr{Int32},
-          Ptr{Int64}), x1, x2, x3, x4, x5, x6, x7, x8)
+function simlev_c_wd_pwr(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11)
+    ccall((:simlev_c_wd_pwr, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Float64, Ptr{Cint}, Int64, Ptr{Float64},
+          Int64, Ptr{Int32}, Ptr{Int64}), x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11)
 end
 
 function simlev_c_wd_simulate(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20,
@@ -30,11 +32,11 @@ function simlev_c_wd_simulate(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12,
           x32, x33, x34, x35, x36)
 end
 
-function simlev_c_wd_tariff_compact(x1, x2, x3, x4, x5)
-    ccall((:simlev_c_wd_tariff_compact, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Ptr{Float64}), x1, x2, x3,
-          x4, x5)
+function simlev_c_wd_tariff_compact(x1, x2, x3, x4, x5, x6, x7)
+    ccall((:simlev_c_wd_tariff_compact, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Int64, Ptr{Float64}, Int64),
+          x1, x2, x3, x4, x5, x6, x7)
 end
 
-function simlev_c_wd_tariff_count(x1, x2)
-    ccall((:simlev_c_wd_tariff_count, LIBSLC), Int64, (Ptr{Float64}, Int64), x1, x2)
+function simlev_c_wd_tariff_count(x1, x2, x3)
+    ccall((:simlev_c_wd_tariff_count, LIBSLC), Int64, (Ptr{Float64}, Int64, Int64), x1, x2, x3)
 end

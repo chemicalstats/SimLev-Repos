@@ -11,13 +11,17 @@
 
 extern "C" {
 
-int sl_ana_period_returns(sl_ctx *cx, int64_t n, int64_t N, const double *R, int64_t G, const int64_t *last,
-                          double *out)
+int sl_ana_period_returns(sl_ctx *cx, int64_t n, int64_t N, int64_t n_R, const double *R, int64_t G,
+                          const int64_t *last, int64_t cap_out, double *out)
 {
+    static const char *fn = "sl_ana_period_returns";
     double *lg;
-    int64_t g, i, j, a;
+    int64_t g, i, j, a, s;
     if (n < 0 || N < 0 || G < 0 || (n == 0) != (G == 0) || (G > 0 && last[G - 1] != n))
         return sl_fail(cx, SL_EARG, "interner Fehler: ana_period_returns");
+    if (slc_pruef_prod(cx, fn, "R", n, N, &s) != SL_OK || slc_pruef_len(cx, fn, "R", n_R, s) != SL_OK ||
+        slc_pruef_prod(cx, fn, "out", G, N, &s) != SL_OK || slc_pruef_cap(cx, fn, "out", cap_out, s) != SL_OK)
+        return cx->status;
     for (g = 0; g < G; g++)
         if (last[g] < 1 || (g > 0 && last[g] <= last[g - 1])) return sl_fail(cx, SL_EARG, "interner Fehler: ana_period_returns");
     lg = (double *) malloc((size_t) (n + 1) * sizeof(double));

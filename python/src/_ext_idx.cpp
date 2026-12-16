@@ -55,7 +55,7 @@ static PyObject *slc_idx_bond(PyObject *self, PyObject *args)
         feld(&f, dur, 1, n, 0, "dur (float64)", &pu) < 0 || feld(&f, cvx, 1, n, 0, "cvx (float64)", &pc) < 0)
         return NULL;
     ctx_init(&cx);
-    st = sl_idx_bond(&cx, n, py, pd, mat, m, exact, start, po, pu, pc, &bad);
+    st = sl_idx_bond(&cx, n, py, N(f.b[1]), pd, mat, m, exact, start, po, pu, pc, &bad);
     frei(&f);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLongLong((long long) bad);
@@ -77,7 +77,7 @@ static PyObject *slc_idx_money_market(PyObject *self, PyObject *args)
     n = N(f.b[0]);
     if (feld(&f, day, 0, n, 0, "day (float64)", &pd) < 0 || feld(&f, out, 1, n, 0, "out (float64)", &po) < 0) return NULL;
     ctx_init(&cx);
-    st = sl_idx_money_market(&cx, n, pi, pd, spread, basis, start, po, &bad);
+    st = sl_idx_money_market(&cx, n, pi, N(f.b[1]), pd, spread, basis, start, po, &bad);
     frei(&f);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLongLong((long long) bad);
@@ -102,7 +102,7 @@ static PyObject *slc_idx_hedged(PyObject *self, PyObject *args)
         feld(&f, day, 0, n, 0, "day (float64)", &pd) < 0 || feld(&f, out, 1, n, 0, "out (float64)", &po) < 0)
         return NULL;
     ctx_init(&cx);
-    st = sl_idx_hedged(&cx, n, px, pi, pf, pd, cost, basis, hs, start, po);
+    st = sl_idx_hedged(&cx, n, px, N(f.b[1]), pi, N(f.b[2]), pf, N(f.b[3]), pd, cost, basis, hs, start, po);
     frei(&f);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -127,7 +127,7 @@ static PyObject *slc_idx_total_return(PyObject *self, PyObject *args)
     ny = py ? N(f.b[2]) : 0;
     if (feld(&f, day, 0, n, 1, "day (float64)", &pd) < 0 || feld(&f, out, 1, n, 0, "out (float64)", &po) < 0) return NULL;
     ctx_init(&cx);
-    st = sl_idx_total_return(&cx, n, pp, pD, ny, py, w, pd, hs, start, po);
+    st = sl_idx_total_return(&cx, n, pp, N(f.b[1]), pD, ny, py, w, N(f.b[3]), pd, hs, start, po);
     frei(&f);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;

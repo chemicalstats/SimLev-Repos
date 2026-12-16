@@ -68,17 +68,18 @@ namespace simlev {
 
 // op 55: Rechnungen des Dashboards, par[0] = Art (Beschreibung bei research_vec).
 static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_dash";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 14);
   switch (art) {
     case 0: {                                                     // Zahlungen je Tag: Summe über die Anlagen
-      if (np < 3) return false;
-      const int64_t n = (int64_t) par[1], a = (int64_t) par[2];
-      if (n < 0 || a < 0 || np != 3 + a || nout != n + 2) return false;
-      int64_t tot = 0;
-      for (int64_t j = 0; j < a; ++j) { if (!(par[3 + j] >= 0)) return false; tot += (int64_t) par[3 + j]; }
-      if (nx != tot) return false;
+      rv_lmin_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), a = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "par", np, 3 + a);
+      rv_len_(fn, "out", nout, n + 2);
+      rv_l tot = rv_n(0);
+      for (int64_t j = 0; j < a; ++j) tot = tot + rv_i64_(fn, par, 3 + j, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, tot);
       std::vector<double> acc, nw;
       int64_t La = 0, nwarn = 0;
       const double* f = x;
@@ -108,24 +109,24 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 1:                                                       // Gesamtrendite: Index bzw. Endwert / Startwert
-      if (np != 5 || nx != 0 || nout != 1) return false;
+      rv_len_(fn, "par", np, 5); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       if (par[1] != 0) out[0] = par[2] - 1;
       else { const double q = par[4] / par[3]; out[0] = q - 1; }
       return true;
     case 2: {                                                     // Volatilität p. a.: sd * sqrt(ppy)
-      if (np != 3 || nx != 0 || nout != 1) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       const double r = std::sqrt(par[2]);
       out[0] = par[1] * r;
       return true;
     }
     case 3: {                                                     // max(x) wie R
-      if (np != 1 || nout != 2) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 2);
       int leer = 0;
       out[0] = rv_dash_ext(nx, x, true, &leer); out[1] = leer;
       return true;
     }
     case 4: {                                                     // Startkapital: invested[1] - sum(Zahlungen am Starttag)
-      if (np != 2 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
       const double s = sl_r_sum(nx, x, 0);
       out[0] = par[1] - s;
       return true;
@@ -134,9 +135,10 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       // seit 1.7.0: Fenster in Jahren (par[2] > 0), D = max(1, round(365.25 Jahre)) Kalendertage; je Endzeile i
       // beginnt das Fenster bei der letzten Zeile j mit day[j] <= day[i] - D (bis 1.6.6 fest min(30, n / 10) Zeilen)
       // Titel: ganze Jahre (Einheit 2), sonst ganze Monate (1), sonst Kalendertage (0)
-      if (np != 3) return false;
-      const int64_t n = (int64_t) par[1], nr = n > 1 ? n - 1 : 0;
-      if (n < 0 || nx != nr + n || nout != n + 5 || !(par[2] > 0) || !std::isfinite(par[2])) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), nr = n > 1 ? n - 1 : 0;
+      rv_par_(fn, par, 2, par[2] > 0 && std::isfinite(par[2]), "(0, Inf)");
+      rv_len_(fn, "x", nx, nr + n); rv_len_(fn, "out", nout, n + 5);
       const double D = std::max(1.0, sl_r_fround(DASH_TAGE_JAHR * par[2], 0));
       const double* day = x + nr;
       for (int64_t i = 0; i < n + 5; ++i) out[i] = SIMLEV_NA;
@@ -170,9 +172,9 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 6: {                                                     // Monatsrenditen (Jahre x 12, zeilenweise)
-      if (np != 3) return false;
-      const int64_t n = (int64_t) par[1], ny = (int64_t) par[2];
-      if (n < 0 || ny < 0 || nx != 3 * n || nout != ny + 12 * ny) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), ny = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 3 * n); rv_len_(fn, "out", nout, ny + 12 * ny);
       const double* r = x; const double* yr = x + n; const double* mo = x + 2 * n;
       std::vector<int64_t> key((size_t) n), idx((size_t) n);
       for (int64_t i = 0; i < n; ++i) {
@@ -209,9 +211,9 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 7: {                                                     // rollierende Korrelation zweier Renditereihen
-      if (np != 2) return false;
-      const int64_t m = (int64_t) par[1];
-      if (m < 0 || nx != 2 * m || nout != m + 3) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t m = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * m); rv_len_(fn, "out", nout, m + 3);
       const int64_t k = std::min<int64_t>(252, m / 4);
       const bool ok = m >= 40 && k >= 10;
       out[0] = (double) k; out[1] = ok ? 1 : 0;
@@ -253,23 +255,23 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       if (std::sqrt(sl_r_var(m, rx)) > 0 && std::sqrt(sl_r_var(m, ry)) > 0) {
         sl_ctx cx; sl_ctx_init(&cx);
         int sd0 = 0;
-        if (sl_r_cov(&cx, m, 1, rx, 1, ry, 4, 0, 1, &ra, &sd0) != SL_OK) return false;
+        if (sl_r_cov(&cx, m, 1, m, rx, 1, m, ry, 4, 0, 1, 1, &ra, &sd0) != SL_OK) return false;
       }
       out[2] = ra;
       return true;
     }
     case 8: {                                                     // Tagesrenditen in Prozent, kleinste und größte
-      if (np != 2) return false;
-      const int64_t n = (int64_t) par[1];
-      if (n < 0 || nx != n || nout != n + 2) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, n); rv_len_(fn, "out", nout, n + 2);
       for (int64_t i = 0; i < n; ++i) out[i] = x[i] * 100;
       out[n] = rv_dash_ext(n, out, false, nullptr); out[n + 1] = rv_dash_ext(n, out, true, nullptr);
       return true;
     }
     case 9: {                                                     // Verteilung: Klassen wie hist(), Normaldichte
-      if (np != 3) return false;
-      const int64_t n = (int64_t) par[1], nb = (int64_t) par[2], nbe = nb < 2 ? 2 : nb;
-      if (n < 1 || nb < 0 || nx != n + nb || nout != 4 + 2 * nbe - 1 + 200) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, RV_N_MAX), nbe = nb < 2 ? 2 : nb;
+      rv_len_(fn, "x", nx, n + nb); rv_len_(fn, "out", nout, 4 + 2 * nbe - 1 + 200);
       const double* rt = x;
       const double lo = rv_dash_ext(n, rt, false, nullptr), hi = rv_dash_ext(n, rt, true, nullptr);
       double* br = out + 4;
@@ -326,7 +328,7 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 10: {                                                    // Beträge: Einheit und Stellen (format_amount)
-      if (np != 2 || nout != 4 * nx) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, rv_n(4) * nx);
       const bool s3 = par[1] != 0;
       for (int64_t i = 0; i < nx; ++i) {
         double o[4];
@@ -336,7 +338,7 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 11: {                                                    // Strategievergleich: Werte, Differenz, Wertung
-      if (np != 1 || nx != 8 || nout != 16) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "x", nx, 8); rv_len_(fn, "out", nout, 16);
       static const bool lower_better[4] = {false, true, true, false};
       for (int s = 0; s < 2; ++s)
         for (int i = 0; i < 4; ++i) {
@@ -355,9 +357,9 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
       // seit 1.7.0: zwischen zwei endlichen Werten verschiedener Klasse (>= 0 bzw. < 0) ein Punkt auf der Nulllinie,
       // linear in x: t = x_i + (x_{i+1} - x_i) v_i / (v_i - v_{i+1}); beide Linien enthalten ihn. Werte der anderen
       // Klasse und fehlende Werte als NaN (Linie unterbrochen).
-      if (np != 2) return false;
-      const int64_t m = (int64_t) par[1], cap = m > 0 ? 2 * m - 1 : 0;
-      if (m < 0 || nx != 2 * m || nout != 1 + 3 * cap) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t m = rv_i64_(fn, par, 1, 0, RV_N_MAX), cap = m > 0 ? 2 * m - 1 : 0;
+      rv_len_(fn, "x", nx, 2 * m); rv_len_(fn, "out", nout, 1 + 3 * cap);
       const double* xs = x; const double* v = x + m;
       double* X = out + 1; double* P = X + cap; double* N = P + cap;
       int64_t k = 0;
@@ -380,9 +382,9 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
     case 13: {                                                    // Ausschnitt der Zielplanung (plot von planning_goal)
       // seit 1.7.0: Gitterwerte von min(goal / 20, sv / 2) bis max(3 goal, 2 sv), bei goal <= 0 von sv / 20 bis 3 sv;
       // nur Werte > 0 (log10); liegt keiner im Ausschnitt, alle Werte > 0. out n: 1 gezeichnet, 0 nicht
-      if (np != 4) return false;
-      const int64_t n = (int64_t) par[1];
-      if (n < 0 || nx != n || nout != n) return false;
+      rv_len_(fn, "par", np, 4);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, n); rv_len_(fn, "out", nout, n);
       const double goal = par[2], sv = par[3];
       const double lo = goal > 0 ? std::min(goal / GOAL_PLOT_TEIL, sv / 2) : sv / GOAL_PLOT_TEIL;
       const double hi = goal > 0 ? std::max(3 * goal, 2 * sv) : 3 * sv;
@@ -394,10 +396,10 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
     case 14: {                                                    // Zeile der Linie beim besten Wert (Hebeltabelle)
       // seit 1.7.0: par = (14, n, Richtung 0 größer besser / 1 kleiner besser / 2 ohne); out 1: erste Zeile mit dem
       // größten bzw. kleinsten Wert (1-basiert; NaN zählt nicht), 0 ohne Richtung oder ohne Wert
-      if (np != 3) return false;
-      const int64_t n = (int64_t) par[1];
-      const int r = (int) par[2];
-      if (n < 0 || nx != n || nout != 1 || r < 0 || r > 2) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      const int r = rv_int_(fn, par, 2, 0, 2);
+      rv_len_(fn, "x", nx, n); rv_len_(fn, "out", nout, 1);
       int64_t best = -1;
       if (r != 2)
         for (int64_t i = 0; i < n; ++i) {
@@ -417,20 +419,20 @@ static bool rv_dash(int64_t nx, const double* x, int64_t np, const double* par, 
 // sum() und cumprod() ueber sl_r_sum / sl_r_cumprod, ^ ueber sl_r_pow1, quantile() ueber sl_r_quantile (Typ 7),
 // round() ueber sl_r_fround, max() wie R (bst_max2), log() ueber sl_r_log1, Blocklaenge ueber rv_block_length (op 31).
 static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_boot";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 7);
   switch (art) {
     case 0: {                                                     // Gewichte: w / sum(w) * length(w)
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       const double s = sl_r_sum(nx, x, 0), n = (double) nx;
       for (int64_t i = 0; i < nx; ++i) out[i] = x[i] / s * n;
       return true;
     }
     case 1: {                                                     // Versuche, Erfolge, ungueltige, Anteil, Prozent
-      if (np != 2) return false;
-      const int64_t n = (int64_t) par[1];
-      if (n < 0 || nx != 2 * n || nout != 5) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * n); rv_len_(fn, "out", nout, 5);
       const double st = sl_r_sum(n, x, 0);
       int64_t nok = 0;
       for (int64_t i = 0; i < n; ++i) if (x[n + i] != 0) ++nok;
@@ -439,7 +441,7 @@ static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 2: {                                                     // haeufigste Laenge, bei Gleichstand die kleinste
-      if (np != 1 || nx < 1 || nout != 1) return false;
+      rv_len_(fn, "par", np, 1); rv_lmin_(fn, "x", nx, 1); rv_len_(fn, "out", nout, 1);
       std::vector<double> v(x, x + nx);
       std::sort(v.begin(), v.end());
       double best = v[0];
@@ -454,9 +456,10 @@ static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 3: {                                                     // Kennzahlen: Drawdown-Quantile 0,5/0,9, Handel
-      if (np != 4 || nout != 4) return false;
-      const int64_t nd = (int64_t) par[1], nb = (int64_t) par[2], ns = (int64_t) par[3];
-      if (nd < 0 || nb < 0 || ns < 0 || nx != nd + nb + ns) return false;
+      rv_len_(fn, "par", np, 4); rv_len_(fn, "out", nout, 4);
+      const int64_t nd = rv_i64_(fn, par, 1, 0, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      const int64_t ns = rv_i64_(fn, par, 3, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, nd + nb + ns);
       bool na = false;
       for (int64_t i = 0; i < nd; ++i) if (x[i] != x[i]) { na = true; break; }
       out[0] = out[1] = SIMLEV_NA; out[3] = na ? 1 : 0;
@@ -468,9 +471,9 @@ static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 4: {                                                     // Niveau einer Rate in Prozent p. a. ueber Kalendertage
-      if (np != 2) return false;
-      const int64_t m = (int64_t) par[1];
-      if (m < 0 || nx != 2 * m + 1 || nout != m + 1) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t m = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * m + 1); rv_len_(fn, "out", nout, m + 1);
       const double* t = x + m;
       std::vector<double> f((size_t) m + 1);
       f[0] = 1;
@@ -479,10 +482,10 @@ static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 5: {                                                     // automatische Blocklaenge (.resolve_auto)
-      if (np != 4 || nout != 1) return false;
-      const int64_t T = (int64_t) par[1], k = (int64_t) par[2];
-      const int spalte = (int) par[3];
-      if (T < 0 || k < 1 || nx != T * k || (spalte != 0 && spalte != 1)) return false;
+      rv_len_(fn, "par", np, 4); rv_len_(fn, "out", nout, 1);
+      const int64_t T = rv_i64_(fn, par, 1, 0, RV_N_MAX), k = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+      const int spalte = rv_int_(fn, par, 3, 0, 1);
+      rv_len_(fn, "x", nx, rv_n(T) * k);
       std::vector<double> l((size_t) nx), b((size_t) (2 * k));
       for (int64_t i = 0; i < nx; ++i) l[(size_t) i] = sl_r_log1(x[i]);
       double mx = 0;
@@ -497,16 +500,16 @@ static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 6: {                                                     // Stichprobenmittel (Mittelregel), Drift garch
-      if (np != 1 || nout != 1 || nx < 1) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1); rv_lmin_(fn, "x", nx, 1);
       out[0] = slc_mean_ix(nx, x, NULL);
       return true;
     }
     case 7: {                                                     // Prüfung des Verfahrens reset (sl_boot_reset_check)
-      if (np != 3 || nout != 3) return false;
-      const int64_t n = (int64_t) par[1], k = (int64_t) par[2];
-      if (n < 0 || k < 0 || n > INT32_MAX || k > INT32_MAX || nx != n * k) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, INT32_MAX), k = rv_i64_(fn, par, 2, 0, INT32_MAX);
+      rv_len_(fn, "x", nx, n * k);
       int code = 0, row = 0, col = 0;
-      if (sl_boot_reset_check(nullptr, (int) n, (int) k, x, nullptr, &code, &row, &col) != SL_OK) return false;
+      if (sl_boot_reset_check(nullptr, (int) n, (int) k, nx, x, nullptr, &code, &row, &col) != SL_OK) return false;
       out[0] = code; out[1] = row; out[2] = col;
       return true;
     }
@@ -521,27 +524,24 @@ static bool rv_boot(int64_t nx, const double* x, int64_t np, const double* par, 
 // Zahlen ueber sl_r_mean_int, median() ueber sl_r_median, quantile() ueber sl_r_quantile (Typ 7), max() wie R
 // (bst_max2), pmax() mit fester Zahl (bst_pmax), min(na.rm = TRUE) wie R (erster kleinster Wert).
 static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_wd";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 15);
   switch (art) {
     case 0: {                                                     // exp_return-Standard aus stock_share
-      if (np != 2 || nx != 0 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       const double s = par[1];
       out[0] = 5.0 * s / 100 + 1.9 * (1 - s / 100);
       return true;
     }
     case 1: {                                                     // Anschaffungskosten der offenen Lots
-      if (np < 3) return false;
-      const int64_t na = (int64_t) par[1];
-      if (na < 0 || np != 3 + na || nout != 2) return false;
-      int64_t nl = 0;
-      for (int64_t a = 0; a < na; ++a) {
-        const double v = par[3 + a];
-        if (!(v >= 0) || v != std::floor(v)) return false;
-        nl += (int64_t) v;
-      }
-      if (nx != 3 * nl + na) return false;
+      rv_lmin_(fn, "par", np, 3);
+      const int64_t na = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "par", np, 3 + na); rv_len_(fn, "out", nout, 2);
+      rv_l nlc = rv_n(0);
+      for (int64_t a = 0; a < na; ++a) nlc = nlc + rv_i64_(fn, par, 3 + a, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 3 * nlc + na);
+      const int64_t nl = nlc.v;
       const double *u = x, *p = x + nl, *vp = x + 2 * nl, *cash = x + 3 * nl;
       std::vector<double> bs((size_t) na), up;
       int64_t o = 0;
@@ -557,7 +557,7 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 2: {                                                     // Anschaffungskosten aus Einzahlungen
-      if (np != 3 || nout != 2) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 2);
       std::vector<double> f((size_t) nx);
       for (int64_t i = 0; i < nx; ++i) f[(size_t) i] = bst_pmax(x[i], 0);
       const double inv = par[1] + sl_r_sum(nx, f.data(), 0);
@@ -565,7 +565,7 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 3: {                                                     // alle gleich mit Toleranz (wie all(), NA moeglich)
-      if (np != 2 || nx < 1 || nout != 2) return false;
+      rv_len_(fn, "par", np, 2); rv_lmin_(fn, "x", nx, 1); rv_len_(fn, "out", nout, 2);
       bool falsch = false, na = false;
       for (int64_t i = 0; i < nx; ++i) {
         const double d = std::fabs(x[i] - x[0]);
@@ -576,21 +576,22 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 4: {                                                     // Rest des Sparer-Pauschbetrags im ersten Planjahr
-      if (np != 3 || nx != 0 || nout != 2) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 2);
       const bool used = par[2] > 0;
       out[0] = used ? bst_max2(0, par[1] - par[2]) : -1;
       out[1] = used ? 1 : 0;
       return true;
     }
     case 5: {                                                     // Inflation p. a. als Faktor je Periode
-      if (np != 3 || nx != 0 || nout != 1) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       out[0] = sl_r_pow1(1 + par[1] / 100, 1 / par[2]);
       return true;
     }
     case 6: {                                                     // Einkommen je Planjahr
-      if (np != 3 || nout < 0) return false;
-      const int64_t n = (int64_t) par[2];
-      if (n < 0 || nx != 3 * n || par[1] != (double) nout) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 3 * n);
+      rv_par_(fn, par, 1, par[1] == (double) nout, "{Länge von out}");
       const double ny = par[1];
       std::vector<slc_sum> so((size_t) nout);                  // Summen je Jahr nach der Summenregel
       for (int64_t e = 0; e < n; ++e) {
@@ -602,11 +603,11 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 7: {                                                     // Erschoepfungsjahr, Erfolg bis zum Horizont
-      if (np != 4) return false;
+      rv_len_(fn, "par", np, 4);
       const double ppy = par[1];
-      const int64_t m = (int64_t) par[2];
+      const int64_t m = rv_i64_(fn, par, 2, 0, RV_N_MAX);
       const bool mit_h = par[3] != 0;
-      if (m < 0 || nx != (mit_h ? 2 * m : m) || nout != (mit_h ? 4 * m : m)) return false;
+      rv_len_(fn, "x", nx, mit_h ? 2 * m : m); rv_len_(fn, "out", nout, mit_h ? 4 * m : m);
       for (int64_t i = 0; i < m; ++i) {
         const double dy = std::ceil(x[i] / ppy);
         out[i] = dy;
@@ -620,18 +621,18 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 8: {                                                     // Schritt der Bisektion
-      if (np != 2 || nx != 2 || nout != 2) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 2); rv_len_(fn, "out", nout, 2);
       out[0] = (x[1] - x[0] > par[1]) ? 1 : 0;
       out[1] = (x[0] + x[1]) / 2;
       return true;
     }
     case 9: {                                                     // Pfade, deren Horizont das Jahr y enthaelt
-      if (np != 2 || nout != nx) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, nx);
       for (int64_t i = 0; i < nx; ++i) out[i] = x[i] >= par[1] ? 1 : 0;
       return true;
     }
     case 10: {                                                    // min(x, na.rm = TRUE)
-      if (np != 1 || nout != 2) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 2);
       double s = INFINITY;
       bool upd = false;
       for (int64_t i = 0; i < nx; ++i) {
@@ -642,7 +643,7 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 11: {                                                    // Kennzahlen gezogener Laufzeiten
-      if (np != 1 || nx < 1 || nout != 5) return false;
+      rv_len_(fn, "par", np, 1); rv_lmin_(fn, "x", nx, 1); rv_len_(fn, "out", nout, 5);
       std::vector<int64_t> d((size_t) nx);
       double mn = x[0], mx = x[0];
       for (int64_t i = 0; i < nx; ++i) {
@@ -659,22 +660,23 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 12: {                                                    // Kirchensteuer als Anteil (NaN = keine Angabe)
-      if (np != 2 || nx != 0 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       const double ct = par[1];
       out[0] = (ct == ct && ct > 0) ? ct / 100 : 0;
       return true;
     }
     case 13: {                                                    // Satz der Abgeltungsteuer mit Kirchensteuer
-      if (np != 2 || nx != 0 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       out[0] = 0.25 / (1 + 0.25 * par[1]);
       return true;
     }
     case 14: {                                                    // reale Renditen bzw. Jahresprodukte
-      if (np != 4) return false;
-      const int64_t nr = (int64_t) par[1], nc = (int64_t) par[2], ppy = (int64_t) par[3];
-      if (nr < 0 || nc < 0 || ppy < 1 || nx != 2 * nr * nc) return false;
+      rv_len_(fn, "par", np, 4);
+      const int64_t nr = rv_i64_(fn, par, 1, 0, RV_N_MAX), nc = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      const int64_t ppy = rv_i64_(fn, par, 3, 1, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(2) * nr * nc);
       const int64_t ny = ppy == 1 ? nr : nr / ppy;
-      if (nout != ny * nc) return false;
+      rv_len_(fn, "out", nout, ny * nc);
       std::vector<double> real((size_t) (nr * nc));
       for (int64_t i = 0; i < nr * nc; ++i) real[(size_t) i] = x[i] / x[nr * nc + i];
       if (ppy == 1) {
@@ -686,15 +688,14 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 15: {                                                    // Konsumzeilen der Zusammenfassung (seit 1.7.0)
-      if (np != 2 || nx != 0) return false;
-      const int64_t last = (int64_t) par[1];
-      if ((double) last != par[1] || last < 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0);
+      const int64_t last = rv_i64_(fn, par, 1, 1, RV_N_MAX);
       int64_t m = 0;
       std::vector<double> y{1.0};
       for (int64_t j = 10; j < last; j += 10) y.push_back((double) j);
       if (last > 1) y.push_back((double) last);
       m = (int64_t) y.size();
-      if (nout < m + 1) return false;
+      rv_lmin_(fn, "out", nout, m + 1);
       out[0] = (double) m;
       for (int64_t i = 0; i < nout - 1; ++i) out[i + 1] = i < m ? y[(size_t) i] : 0.0;
       return true;
@@ -705,12 +706,12 @@ static bool rv_wd(int64_t nx, const double* x, int64_t np, const double* par, in
 }
 
 static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_dep";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 14);
   switch (art) {
     case 0: {                                                     // .pobs: rank(x, "average") / (n + 1)
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       std::vector<double> v, rk;
       std::vector<int64_t> pos;
       for (int64_t i = 0; i < nx; ++i) if (x[i] == x[i]) { v.push_back(x[i]); pos.push_back(i); }
@@ -726,15 +727,16 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 1: {                                                     // Vergleich mit einer Schwelle: 0 x >= s, 1 x < s
-      if (np != 3 || nout != nx || !(par[2] == 0 || par[2] == 1)) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, nx);
+      rv_par_(fn, par, 2, par[2] == 0 || par[2] == 1, "{0, 1}");
       for (int64_t i = 0; i < nx; ++i)
         out[i] = x[i] != x[i] ? SIMLEV_NA : ((par[2] == 0 ? x[i] >= par[1] : x[i] < par[1]) ? 1.0 : 0.0);
       return true;
     }
     case 2: {                                                     // cut(x, breaks) als Code (0 = NA)
-      if (np != 5) return false;
-      const int64_t n = (int64_t) par[1], nb = (int64_t) par[2];
-      if (n < 0 || nb < 0 || nx != n + nb || nout != n) return false;
+      rv_len_(fn, "par", np, 5);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, n + nb); rv_len_(fn, "out", nout, n);
       std::vector<double> b(x + n, x + n + nb);
       std::sort(b.begin(), b.end());
       sl_r_bincode(n, x, nb, b.data(), par[3] != 0, par[4] != 0, out);
@@ -742,9 +744,9 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 3: {                                                     // Zeilen je Klasse 1..nl (Code 0 = NA zaehlt nicht)
-      if (np != 2) return false;
-      const int64_t nl = (int64_t) par[1];
-      if (nl < 0 || nout != nl) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t nl = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "out", nout, nl);
       for (int64_t j = 0; j < nl; ++j) out[j] = 0;
       for (int64_t i = 0; i < nx; ++i) {
         const double c = x[i];
@@ -753,13 +755,13 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 4: {                                                     // max(sd(y), 1e-12) wie R
-      if (np != 1 || nout != 1) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1);
       const double s = rv_sd(nx, x);
       out[0] = s != s ? s : (s >= DEP_S_MIN ? s : DEP_S_MIN);
       return true;
     }
     case 5: {                                                     // min(max(2, Blocklaenge von |y - mean(y)|), n / 10)
-      if (np != 1 || nout != 1) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1);
       double pw[2];
       rv_block_length(nx, 1, x, 1, false, pw);
       double b = pw[0];
@@ -769,10 +771,11 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 6: {                                                     // log(M) bzw. diff(log(M)) je Spalte
-      if (np != 4) return false;
-      const int64_t nr = (int64_t) par[1], nc = (int64_t) par[2];
+      rv_len_(fn, "par", np, 4);
+      const int64_t nr = rv_i64_(fn, par, 1, 0, RV_N_MAX), nc = rv_i64_(fn, par, 2, 0, RV_N_MAX);
       const bool dif = par[3] != 0;
-      if (nr < 0 || nc < 0 || nx != nr * nc || nout != (dif ? (nr > 0 ? nr - 1 : 0) * nc : nr * nc)) return false;
+      rv_len_(fn, "x", nx, rv_n(nr) * nc);
+      rv_len_(fn, "out", nout, dif ? (nr > 0 ? nr - 1 : 0) * nc : nr * nc);
       if (!dif) {
         for (int64_t i = 0; i < nx; ++i) out[i] = sl_r_log1(x[i]);
         return true;
@@ -785,7 +788,7 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 7: {                                                     // Laeufe von TRUE mit Laenge >= min_run (rle)
-      if (np != 2 || nout != 1 + 3 * nx) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1 + rv_n(3) * nx);
       const double mr = par[1];
       int64_t m = 0, i = 0;
       double* st = out + 1; double* en = out + 1 + nx; double* ln = out + 1 + 2 * nx;
@@ -801,9 +804,9 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 8: {                                                     // Vine: loglik, Parameter, AIC, BIC
-      if (np != 3 || nout != 4) return false;
-      const int64_t ne = (int64_t) par[1];
-      if (ne < 0 || nx != 2 * ne) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 4);
+      const int64_t ne = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * ne);
       const double ll = sl_r_sum(ne, x, 0);
       slc_sum k = 0;
       for (int64_t i = 0; i < ne; ++i) k += x[ne + i];
@@ -813,9 +816,9 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 9: {                                                     // Viterbi-Pfad aus lB, log(A), log(p0)
-      if (np != 3) return false;
-      const int64_t T = (int64_t) par[1], k = (int64_t) par[2];
-      if (T < 1 || k < 1 || T > INT_MAX || k > INT_MAX || nx != T * k + k * k + k || nout != T + 1) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t T = rv_i64_(fn, par, 1, 1, INT_MAX), k = rv_i64_(fn, par, 2, 1, INT_MAX);
+      rv_len_(fn, "x", nx, rv_n(T) * k + rv_n(k) * k + k); rv_len_(fn, "out", nout, T + 1);
       std::vector<double> lA((std::size_t) (k * k)), lp((std::size_t) k);
       for (int64_t q = 0; q < k * k; ++q) lA[(std::size_t) q] = sl_r_log1(x[T * k + q]);
       for (int64_t q = 0; q < k; ++q) lp[(std::size_t) q] = sl_r_log1(x[T * k + k * k + q]);
@@ -828,22 +831,24 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       if (nan) return true;
       std::vector<int32_t> path((std::size_t) T);
       sl_ctx cx; sl_ctx_init(&cx);
-      if (sl_hmm_viterbi(&cx, (int) T, (int) k, x, lA.data(), lp.data(), path.data()) != SL_OK) return false;
+      if (sl_hmm_viterbi(&cx, (int) T, (int) k, T * k, x, (int64_t) lA.size(), lA.data(), lp.data(), path.data()) !=
+          SL_OK)
+        return false;
       for (int64_t t = 0; t < T; ++t) out[t] = path[(std::size_t) t];
       return true;
     }
     case 10: {                                                    // which.max (1-basiert, 0 = kein Wert)
-      if (np != 1 || nout != 1) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1);
       int64_t w = -1;
       for (int64_t i = 0; i < nx; ++i) if (x[i] == x[i] && (w < 0 || x[i] > x[w])) w = i;
       out[0] = (double) (w + 1);
       return true;
     }
     case 11: {                                                    // cut(seq_len(T), k): Klassen, Code 1 = cut scheitert
-      if (np != 3) return false;
-      const int64_t T = (int64_t) par[1];
+      rv_len_(fn, "par", np, 3);
+      const int64_t T = rv_i64_(fn, par, 1, 0, RV_N_MAX);
       const double k = par[2];
-      if (T < 0 || nx != 0 || nout != T + 1) return false;
+      rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, T + 1);
       for (int64_t t = 0; t < T; ++t) out[t] = 0;
       out[T] = 1;
       if (T < 1 || !(k >= 2) || !(k + 1 < 2147483648.0)) return true;
@@ -859,16 +864,17 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 12: {                                                    // order(x) (stabil, fehlende zuletzt)
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       std::vector<int64_t> o((std::size_t) nx);
       int64_t no = 0;
       const int dec = 0;
-      if (nx > 0 && (sl_r_order(nx, 1, x, &dec, 1, o.data(), &no) != SL_OK || no != nx)) return false;
+      if (nx > 0 && (slc_r_order(nx, 1, x, &dec, 1, o.data(), &no) != SL_OK || no != nx)) return false;
       for (int64_t i = 0; i < nx; ++i) out[i] = (double) o[(std::size_t) i];
       return true;
     }
     case 13: {                                                    // min() bzw. max() wie R
-      if (np != 2 || nout != 1 || !(par[1] == 0 || par[1] == 1)) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
+      rv_par_(fn, par, 1, par[1] == 0 || par[1] == 1, "{0, 1}");
       out[0] = rv_dep_rminmax(nx, x, par[1] != 0);
       return true;
     }
@@ -876,15 +882,15 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
       // x = (AIC je Familie, BIC je Familie), par[1] = Zahl m der Familien; out[0] = 1 Unabhaengigkeit (keine Familie
       // mit BIC unter 0, dem Kriterium der Unabhaengigkeit; wie SL_COP_BIC_AIC in sl_vine_fit), sonst 0;
       // out[1 ...] = order(AIC) (stabil, fehlende zuletzt)
-      if (np != 2) return false;
-      const int64_t m = (int64_t) par[1];
-      if (m < 1 || (double) m != par[1] || nx != 2 * m || nout != m + 1) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t m = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * m); rv_len_(fn, "out", nout, m + 1);
       bool ind = true;
       for (int64_t i = 0; i < m; ++i) if (x[m + i] < 0) ind = false;
       std::vector<int64_t> o((std::size_t) m);
       int64_t no = 0;
       const int dec = 0;
-      if (sl_r_order(m, 1, x, &dec, 1, o.data(), &no) != SL_OK || no != m) return false;
+      if (slc_r_order(m, 1, x, &dec, 1, o.data(), &no) != SL_OK || no != m) return false;
       out[0] = ind ? 1.0 : 0.0;
       for (int64_t i = 0; i < m; ++i) out[1 + i] = (double) o[(std::size_t) i];
       return true;
@@ -899,15 +905,18 @@ static bool rv_dep(int64_t nx, const double* x, int64_t np, const double* par, i
 // ueber sl_r_colsums, cummax() ueber sl_r_cummax, min()/max() wie R ueber rv_dep_rminmax; Bedingungen mit && wie R
 // (FALSE vor NA).
 static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_da";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 10);
   switch (art) {
     case 0: {                                                     // .da_deflate: Faktor und reale Reihen
-      if (np != 6) return false;
-      const int64_t n = (int64_t) par[1], nc = (int64_t) par[2], nw = (int64_t) par[3], nf = (int64_t) par[4];
-      if (n < 1 || !(nc == 0 || nc == n) || !(nw == 0 || nw == n) || !(nf == 0 || nf == n) ||
-          nx != 2 * n + nc + nw + nf || nout != 2 + 2 * n + nw + nf) return false;
+      rv_len_(fn, "par", np, 6);
+      const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+      rv_par_(fn, par, 2, par[2] == 0 || par[2] == (double) n, "{0, par[1]}");
+      rv_par_(fn, par, 3, par[3] == 0 || par[3] == (double) n, "{0, par[1]}");
+      rv_par_(fn, par, 4, par[4] == 0 || par[4] == (double) n, "{0, par[1]}");
+      const int64_t nc = (int64_t) par[2], nw = (int64_t) par[3], nf = (int64_t) par[4];
+      rv_len_(fn, "x", nx, 2 * n + nc + nw + nf); rv_len_(fn, "out", nout, 2 + 2 * n + nw + nf);
       const double* d = x; const double* c = x + n; const double* v = c + nc; const double* w = v + n;
       const double* fl = w + nw;
       double* f = out + 2;
@@ -935,9 +944,9 @@ static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 1: {                                                     // .da_mwrr: CAGR oder Eingaben von .xirr_rate
-      if (np != 4) return false;
-      const int64_t n = (int64_t) par[1], nf = (int64_t) par[2];
-      if (n < 0 || nf < 0 || nx != 2 * n + nf || nout != 5 + 2 * n) return false;
+      rv_len_(fn, "par", np, 4);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), nf = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * n + nf); rv_len_(fn, "out", nout, 5 + 2 * n);
       const double* d = x; const double* w = x + n; const double* fl = w + n;
       const double start = par[3];
       double* t = out + 5; double* a = out + 5 + n;
@@ -972,29 +981,29 @@ static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 2: {                                                     // sum(buys) + sum(sells)
-      if (np != 2 || nout != 1) return false;
-      const int64_t nb = (int64_t) par[1];
-      if (nb < 0 || nb > nx) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
+      const int64_t nb = rv_i64_(fn, par, 1, 0, (double) nx);
       out[0] = sl_r_sum(nb, x, 0) + sl_r_sum(nx - nb, x + nb, 0);
       return true;
     }
     case 3: {                                                     // colMeans(M[, 1:12], na.rm = TRUE)
-      if (np != 2) return false;
-      const int64_t nr = (int64_t) par[1];
-      if (nr < 0 || nout != 12 || nx != 12 * nr) return false;
-      sl_r_colsums(nr, 12, x, 1, 1, out);
+      rv_len_(fn, "par", np, 2);
+      const int64_t nr = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "out", nout, 12); rv_len_(fn, "x", nx, 12 * nr);
+      slc_r_colsums(nr, 12, x, 1, 1, out);
       return true;
     }
     case 4: {                                                     // v / cummax(v) - 1
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       sl_r_cummax(nx, x, out);
       for (int64_t i = 0; i < nx; ++i) out[i] = x[i] / out[i] - 1;
       return true;
     }
     case 5: {                                                     // Zeitraum von series_align
-      if (np != 7 || nout != 2) return false;
-      const int64_t k = (int64_t) par[1], ns = (int64_t) par[2], ne = (int64_t) par[3];
-      if (k < 1 || ns < 0 || ne < 0 || nx != 2 * k + ns + ne) return false;
+      rv_len_(fn, "par", np, 7); rv_len_(fn, "out", nout, 2);
+      const int64_t k = rv_i64_(fn, par, 1, 1, RV_N_MAX), ns = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      const int64_t ne = rv_i64_(fn, par, 3, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * k + ns + ne);
       const bool common = par[4] != 0;
       double lo = rv_dep_rminmax(k, x, common), hi = rv_dep_rminmax(k, x + k, !common);
       if (par[5] != 0) {
@@ -1011,9 +1020,9 @@ static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 6: {                                                     // Bezugszeile von series_deflate
-      if (np != 3 || nout != 2) return false;
-      const int64_t n = (int64_t) par[1], nb = (int64_t) par[2];
-      if (n < 0 || !(nb == 0 || nb == 1) || nx != 2 * n + nb) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 2);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, 1);
+      rv_len_(fn, "x", nx, 2 * n + nb);
       const double* c = x; const double* d = x + n;
       int64_t k = 0, b = 0;
       for (int64_t i = 0; i < n && k == 0; ++i) if (c[i] == c[i]) k = i + 1;
@@ -1030,9 +1039,9 @@ static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 7: {                                                     // Preisindex vor seinem ersten Datum NA
-      if (np != 3) return false;
-      const int64_t n = (int64_t) par[1], m = (int64_t) par[2];
-      if (n < 0 || m < 0 || nx != 2 * n + m || nout != n + 2) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), m = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * n + m); rv_len_(fn, "out", nout, n + 2);
       const double* v = x; const double* d = x + n; const double* fd = x + 2 * n;
       double lo = INFINITY, hi = -INFINITY;
       for (int64_t i = 0; i < m; ++i) {
@@ -1045,7 +1054,8 @@ static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 8: {                                                     // which.min bzw. which.max (1-basiert, 0 = keiner)
-      if (np != 2 || nout != 1 || !(par[1] == 0 || par[1] == 1)) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
+      rv_par_(fn, par, 1, par[1] == 0 || par[1] == 1, "{0, 1}");
       const bool mx = par[1] != 0;
       int64_t w = -1;
       for (int64_t i = 0; i < nx; ++i)
@@ -1054,12 +1064,12 @@ static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, in
       return true;
     }
     case 9: {                                                     // v[-1] / v[-n] - 1
-      if (np != 1 || nout != (nx > 0 ? nx - 1 : 0)) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx > 0 ? nx - 1 : 0);
       for (int64_t i = 0; i + 1 < nx; ++i) out[i] = x[i + 1] / x[i] - 1;
       return true;
     }
     case 10: {                                                    // length(b) > 0 && mean(b) >= Schwelle
-      if (np != 2 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
       int64_t s = 0;
       for (int64_t i = 0; i < nx; ++i) s += x[i] != 0 ? 1 : 0;
       out[0] = nx > 0 && rv_mean_cnt(s, nx) >= par[1] ? 1.0 : 0.0;
@@ -1071,20 +1081,21 @@ static bool rv_da(int64_t nx, const double* x, int64_t np, const double* par, in
 }
 
 static bool rv_optat(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_optat";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 7);
   switch (art) {
     case 0: {                                                     // Verweis auf op 59 Art 9 (v[-1] / v[-n] - 1)
-      if (np != 1) return false;
+      rv_len_(fn, "par", np, 1);
       const double p9[1] = {9.0};
       return rv_da(nx, x, 1, p9, nout, out);
     }
     case 1: {                                                     // Bereiche wie cutb() von signal_analysis
-      if (np != 4) return false;
-      const int64_t n = (int64_t) par[1], nb = (int64_t) par[3];
+      rv_len_(fn, "par", np, 4);
+      const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), nb = rv_i64_(fn, par, 3, 0, RV_N_MAX);
       const double k = par[2];
-      if (n < 1 || nb < 0 || nx != n + nb || nout != 3 + 2 * n + nb || !(nb > 0 || k >= 1)) return false;
+      rv_len_(fn, "x", nx, n + nb); rv_len_(fn, "out", nout, 3 + 2 * n + nb);
+      rv_par_(fn, par, 2, nb > 0 || k >= 1, "[1, Inf) ohne Grenzen");
       const int64_t L = n + 1 + nb;
       for (int64_t q = 0; q < nout; ++q) out[q] = 0;
       std::vector<double> br;
@@ -1130,15 +1141,15 @@ static bool rv_optat(int64_t nx, const double* x, int64_t np, const double* par,
       return true;
     }
     case 2: {                                                     // ppy aus den Daten: (nr - 1) / Spanne in Jahren
-      if (np != 2 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
       const double lo = rv_dep_rminmax(nx, x, false), hi = rv_dep_rminmax(nx, x, true);
       out[0] = (par[1] - 1) / ((hi - lo) / 365.25);
       return true;
     }
     case 3: {                                                     // result_heatmap: Jahresenden
-      if (np != 3) return false;
-      const int64_t m = (int64_t) par[1];
-      if (m < 1 || nx != 3 * m || nout != 2 * m + 6) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t m = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+      rv_len_(fn, "x", nx, 3 * m); rv_len_(fn, "out", nout, 2 * m + 6);
       const double* d = x; const double* fl = x + m; const double* v = x + 2 * m;
       for (int64_t q = 0; q < nout; ++q) out[q] = 0;
       bool jan1 = m > 1;
@@ -1193,9 +1204,10 @@ static bool rv_optat(int64_t nx, const double* x, int64_t np, const double* par,
       return true;
     }
     case 4: {                                                     // result_heatmap: Matrix und Zusammenfassung
-      if (np != 4) return false;
-      const int64_t k = (int64_t) par[1], ny = (int64_t) par[2], H = (int64_t) par[3];
-      if (k < 1 || ny < 1 || H < 1 || H > ny || nx != 2 * k || nout != ny * H + 5 * H + ny + 1) return false;
+      rv_len_(fn, "par", np, 4);
+      const int64_t k = rv_i64_(fn, par, 1, 1, RV_N_MAX), ny = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+      const int64_t H = rv_i64_(fn, par, 3, 1, (double) ny);
+      rv_len_(fn, "x", nx, 2 * k); rv_len_(fn, "out", nout, rv_n(ny) * H + 5 * H + ny + 1);
       const double* ye = x; const double* ve = x + k;
       const double y0 = rv_dep_rminmax(k, ye, false);
       std::vector<double> base((size_t) (ny + 1), SIMLEV_NA);
@@ -1239,18 +1251,18 @@ static bool rv_optat(int64_t nx, const double* x, int64_t np, const double* par,
       return true;
     }
     case 5: {                                                     // Resampling: colMeans(wb), w / sum(w)
-      if (np != 3) return false;
-      const int64_t B = (int64_t) par[1], N = (int64_t) par[2];
-      if (B < 1 || N < 1 || nx != B * N || nout != N) return false;
-      sl_r_colsums(B, N, x, 0, 1, out);
+      rv_len_(fn, "par", np, 3);
+      const int64_t B = rv_i64_(fn, par, 1, 1, RV_N_MAX), N = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(B) * N); rv_len_(fn, "out", nout, N);
+      slc_r_colsums(B, N, x, 0, 1, out);
       const double sm = sl_r_sum(N, out, 0);
       for (int64_t j = 0; j < N; ++j) out[j] = out[j] / sm;
       return true;
     }
     case 6: {                                                     // portfolio_rolling: Termine und Fensteranfang
-      if (np != 4) return false;
-      const int64_t n = (int64_t) par[1], m = (int64_t) par[2];
-      if (n < 1 || m < 0 || nx != n + m || nout != 1 + 2 * m) return false;
+      rv_len_(fn, "par", np, 4);
+      const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), m = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, n + m); rv_len_(fn, "out", nout, 1 + 2 * m);
       const double* d = x; const double* rows = x + n;
       for (int64_t q = 0; q < nout; ++q) out[q] = 0;
       const double wd = sl_r_fround(par[3] * 365.25, 0);
@@ -1269,9 +1281,9 @@ static bool rv_optat(int64_t nx, const double* x, int64_t np, const double* par,
       return true;
     }
     case 7: {                                                     // portfolio_rolling: Gewichte je Termin, Umschlag
-      if (np != 3) return false;
-      const int64_t m = (int64_t) par[1], N = (int64_t) par[2];
-      if (m < 1 || N < 1 || nx != m * N || nout != 1 + m * N + m) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t m = rv_i64_(fn, par, 1, 1, RV_N_MAX), N = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(m) * N); rv_len_(fn, "out", nout, 1 + m * N + m);
       const double eq = 1.0 / (double) N;
       out[0] = eq;
       double* M = out + 1;
@@ -1283,7 +1295,7 @@ static bool rv_optat(int64_t nx, const double* x, int64_t np, const double* par,
       std::vector<double> A((size_t) (m * N));
       for (int64_t i = 0; i < m; ++i)
         for (int64_t j = 0; j < N; ++j) A[(size_t) (i + m * j)] = std::fabs(M[i + m * j] - (i == 0 ? eq : M[i - 1 + m * j]));
-      if (sl_r_rowsums(m, N, A.data(), 0, 0, out + 1 + m * N) != 0) return false;
+      if (slc_r_rowsums(m, N, A.data(), 0, 0, out + 1 + m * N) != 0) return false;
       return true;
     }
     default:
@@ -1292,14 +1304,14 @@ static bool rv_optat(int64_t nx, const double* x, int64_t np, const double* par,
 }
 
 static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_ofps";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 13);
   switch (art) {
     case 0: {                                                     // Spalten mit mindestens einem endlichen Wert
-      if (np != 3) return false;
-      const int64_t n = (int64_t) par[1], N = (int64_t) par[2];
-      if (n < 0 || N < 0 || nx != n * N || nout != N + 1) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), N = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(n) * N); rv_len_(fn, "out", nout, N + 1);
       int64_t m = 0;
       for (int64_t q = 0; q < nout; ++q) out[q] = 0;
       for (int64_t j = 0; j < N; ++j) {
@@ -1311,15 +1323,15 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 1: {                                                     // R - risk_free / 100 / ppy
-      if (np != 3 || nout != nx) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, nx);
       const double rf = par[1] / 100 / par[2];
       for (int64_t i = 0; i < nx; ++i) out[i] = x[i] - rf;
       return true;
     }
     case 2: {                                                     // overfit_pbo: Regression ja/nein, NA, pbo, prob_loss
-      if (np != 2 || nout != 4) return false;
-      const int64_t C = (int64_t) par[1];
-      if (C < 0 || nx != 3 * C) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 4);
+      const int64_t C = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 3 * C);
       const double* lam = x; const double* isb = x + C; const double* oosb = x + 2 * C;
       int64_t nok = 0, nbad = 0;
       std::vector<int64_t> le, lo;
@@ -1336,9 +1348,9 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 3: {                                                     // Druck von overfit_pbo
-      if (np != 5 || nout != 3) return false;
-      const int64_t nl = (int64_t) par[1], nb = (int64_t) par[2];
-      if (nl < 0 || nb < 0 || nx != nl + 2 * nb) return false;
+      rv_len_(fn, "par", np, 5); rv_len_(fn, "out", nout, 3);
+      const int64_t nl = rv_i64_(fn, par, 1, 0, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, nl + 2 * nb);
       const double pb = par[3];
       out[0] = std::sqrt(pb * (1 - pb) / par[4]);
       if (sl_r_median(nl, x, 1, 0, out + 1) == SL_ENOMEM) return false;
@@ -1350,9 +1362,9 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 4: {                                                     // Histogramm der Logits (Grafik)
-      if (np != 2) return false;
-      const int64_t nb = (int64_t) par[1];
-      if (nb < 1 || nout != 4 + nb) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t nb = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+      rv_len_(fn, "out", nout, 4 + nb);
       double lo = -1.0, hi = 1.0;
       if (nx > 0) {
         lo = hi = x[0];
@@ -1374,13 +1386,12 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
     }
     case 5: case 6: {                                             // sort() bzw. order(v, decreasing, na.last)
       const bool srt = art == 5;
-      if (np != (srt ? 1 : 3) || nout != (srt ? nx : nx + 2)) return false;
+      rv_len_(fn, "par", np, srt ? 1 : 3); rv_len_(fn, "out", nout, srt ? nx : nx + 2);
       const int dec = srt ? 0 : (par[1] != 0 ? 1 : 0);
-      const int nal = srt ? -1 : (int) par[2];
-      if (!(nal == 1 || nal == 0 || nal == -1)) return false;
+      const int nal = srt ? -1 : rv_int_(fn, par, 2, -1, 1);
       std::vector<int64_t> o((size_t) (nx > 0 ? nx : 1));
       int64_t m = 0;
-      if (nx > 0 && sl_r_order(nx, 1, x, &dec, nal, o.data(), &m) != 0) return false;
+      if (nx > 0 && slc_r_order(nx, 1, x, &dec, nal, o.data(), &m) != 0) return false;
       if (srt) {
         if (m != nx) return false;                                // sort(): nur ohne NA
         for (int64_t i = 0; i < nx; ++i) out[i] = x[o[i] - 1];
@@ -1394,7 +1405,7 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 7: {                                                     // bester Hebel: which.max und Gleichstand
-      if (np != 2 || nout != 2) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 2);
       int64_t w = -1;
       for (int64_t i = 0; i < nx; ++i)
         if (x[i] == x[i] && (w < 0 || x[i] > x[w])) w = i;
@@ -1406,7 +1417,8 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 8: {                                                     // Hebelreihe: Werte <= 0 als SL_LEV_MIN
-      if (np != 1 || (nout != nx + 1 && nout != nx + 2)) return false;
+      rv_len_(fn, "par", np, 1);
+      if (nout != nx + 2) rv_len_(fn, "out", nout, nx + 1);
       bool le = false, na = false;
       for (int64_t i = 0; i < nx; ++i) {
         if (x[i] != x[i]) na = true;
@@ -1418,9 +1430,10 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 9: {                                                     // planning_lumpsum_vs_dca: Stueckzahl konstant, DCA-Ende
-      if ((np != 3 && np != 4) || nout != 2) return false;
-      const int64_t A = (int64_t) par[1], m = (int64_t) par[2];
-      if (A < 0 || m < 1 || nx != 2 * A * m + 4 * A + 3) return false;
+      if (np != 4) rv_len_(fn, "par", np, 3);
+      rv_len_(fn, "out", nout, 2);
+      const int64_t A = rv_i64_(fn, par, 1, 0, RV_N_MAX), m = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(2) * A * m + 4 * A + 3);
       // seit 1.7.0 par[3] = 1: Naeherung erzwingen (Liquidation mit Kosten am Horizont, die die Stueckzahlen der
       // Einmalanlage nicht zeigen)
       bool cst = !(np == 4 && par[3] == 1);
@@ -1447,7 +1460,7 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 10: {                                                    // a / b bzw. a / b - 1
-      if (np != 2 || nx % 2 != 0 || nout != nx / 2) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, nx / 2 * 2); rv_len_(fn, "out", nout, nx / 2);
       const int64_t n = nx / 2;
       for (int64_t i = 0; i < n; ++i) out[i] = par[1] != 0 ? x[i] / x[n + i] - 1 : x[i] / x[n + i];
       return true;
@@ -1456,9 +1469,9 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       // seit 1.7.0: jeder Monatserste des Kalenders ab dem ersten Datentag bis last_ok ist ein Start, wenn im selben
       // Monat ab dem Ersten eine Zeile mit mindestens einem Kurs (nicht NA/NaN) liegt; out: Zahl m, m Monatserste,
       // m erste Handelstage (Tageszahlen)
-      if (np != 4 || nout < 1) return false;
-      const int64_t n = (int64_t) par[1], A = (int64_t) par[2];
-      if (n < 1 || A < 0 || nx != n * (1 + A) || nout != 1 + 2 * n) return false;
+      rv_len_(fn, "par", np, 4);
+      const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), A = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(n) * (1 + A)); rv_len_(fn, "out", nout, 1 + 2 * n);
       const double last_ok = par[3];
       const double* dy = x;
       std::vector<double> th;
@@ -1493,16 +1506,16 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       // seit 1.7.0: der noch nicht gezahlte Betrag (amount - gezahlte Raten) liegt mit dem Zins cash_rate als Geld und
       // waechst je Kalendertag mit (1 + cash_rate / 100)^(1 / 365,25) wie das Geld in simulation(); Raten an den Tagen,
       // an denen invested steigt (und am ersten Tag); Rest nach der letzten Rate = Zinsen (mit der letzten Rate angelegt)
-      if (np != 4 || nout != 1) return false;
-      const int64_t n = (int64_t) par[1];
-      if (n < 1 || nx != 2 + 2 * n) return false;
+      rv_len_(fn, "par", np, 4); rv_len_(fn, "out", nout, 1);
+      const int64_t n = rv_i64_(fn, par, 1, 1, RV_N_MAX), M = rv_i64_(fn, par, 3, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 + 2 * n);
       const double amount = x[0], rate = x[1], cr = par[2] != par[2] ? 0.0 : par[2];
       const double* inv = x + 2; const double* dy = inv + n;
       double g = 1.0;
       if (cr != 0) { const double b = 1 + cr / 100; sl_r_pow(1, &b, 1 / 365.25, &g); }
       double bal = amount - rate, last = dy[0];
       int64_t paid = 1;
-      for (int64_t i = 1; i < n && paid < (int64_t) par[3]; ++i) {
+      for (int64_t i = 1; i < n && paid < M; ++i) {
         if (!(inv[i] > inv[i - 1])) continue;
         for (int64_t d = (int64_t) last; d < (int64_t) dy[i]; ++d) bal = bal * g;
         last = dy[i];
@@ -1513,7 +1526,7 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 11: {                                                    // sharpe_deflated: rho fehlt bzw. rho < 0
-      if (np != 2 || nx != 0 || nout != 2) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 2);
       const double rho = par[1];
       out[0] = rho != rho ? 1.0 : 0.0;
       out[1] = rho < 0 ? 1.0 : 0.0;
@@ -1525,12 +1538,12 @@ static bool rv_ofps(int64_t nx, const double* x, int64_t np, const double* par, 
 }
 
 static bool rv_tsp(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_tsp";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 5);
   switch (art) {
     case 0: {                                                     // EMA der Signale (.sig_ema bzw. .ema)
-      if (np != 3 || nout != nx) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, nx);
       for (int64_t i = 0; i < nx; ++i) out[i] = SIMLEV_NA;
       const double nd = par[1];
       if (!(std::fabs(nd) < 9e15)) return true;                   // NA oder riesig: kein Platz, alles NA
@@ -1546,7 +1559,7 @@ static bool rv_tsp(int64_t nx, const double* x, int64_t np, const double* par, i
       return rv_tsp_ema(x, f, e, n, out);
     }
     case 1: {                                                     // Hinweise der Handelstage
-      if (np != 5 || nout != 3) return false;
+      rv_len_(fn, "par", np, 5); rv_len_(fn, "out", nout, 3);
       if (par[1] == 0.0) {                                        // Tabelle: Werktage nach Datum, k = par[2]
         double nw = 0;
         for (int64_t i = 0; i < nx; ++i) {
@@ -1569,7 +1582,7 @@ static bool rv_tsp(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 2: {                                                     // Fortschreiben auf alle Zeilen
-      if (np != 1 || nout != nx + 1) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx + 1);
       int64_t c = 0;
       for (int64_t i = 0; i < nx; ++i) {
         if (x[i] != 0.0) ++c;
@@ -1579,15 +1592,17 @@ static bool rv_tsp(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 3: {                                                     // gleiche Anteile 1 / n
-      if (np != 2 || nout != (int64_t) par[1] || nout < 1) return false;
+      rv_len_(fn, "par", np, 2);
+      rv_len_(fn, "out", nout, rv_i64_(fn, par, 1, 1, RV_N_MAX));
       const double q = 1.0 / (double) nout;
       for (int64_t i = 0; i < nout; ++i) out[i] = q;
       return true;
     }
     case 4: {                                                     // bootstrap_pooled: L, Pfadlaenge, Laendergewichte
-      if (np != 6) return false;
-      const int64_t nc = (int64_t) par[1];
-      if (nc < 1 || (double) nc != par[1] || (nx != 0 && nx != nc) || nout != nc + 2) return false;
+      rv_len_(fn, "par", np, 6);
+      const int64_t nc = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+      if (nx != 0) rv_len_(fn, "x", nx, nc);
+      rv_len_(fn, "out", nout, nc + 2);
       out[0] = std::isnan(par[5]) ? 10 * par[3] : par[5];
       out[1] = std::trunc(std::isnan(par[4]) ? par[2] * par[3] : par[4]);
       std::vector<double> cw((size_t) nc);
@@ -1597,9 +1612,9 @@ static bool rv_tsp(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 5: {                                                     // Differenz b - a
-      if (np != 2) return false;
-      const int64_t n = (int64_t) par[1];
-      if (n < 0 || nx != 2 * n || nout != n) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, 2 * n); rv_len_(fn, "out", nout, n);
       for (int64_t i = 0; i < n; ++i) out[i] = x[n + i] - x[i];
       return true;
     }
@@ -1613,65 +1628,66 @@ static bool rv_tsp(int64_t nx, const double* x, int64_t np, const double* par, i
 // x * x (wie R's Operator ^ mit Exponent 2), expm1 ueber sl_r_math1 (NaN bleibt x), sin wie R's math1 (NaN bleibt x),
 // rank() ueber sl_r_rank (Mittel bei Gleichstand), min()/max() wie R (erster kleinster bzw. groesster Wert).
 static bool rv_bcsc(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_bcsc";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 13);
   switch (art) {
     case 0: {                                                     // a * b (b der Laenge n oder 1)
-      if (np != 2) return false;
-      const int64_t n = (int64_t) par[1];
-      if (n < 0 || nout != n || (nx != 2 * n && !(n > 0 && nx == n + 1))) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "out", nout, n);
+      if (!(n > 0 && nx == n + 1)) rv_len_(fn, "x", nx, 2 * n);
       const bool eins = nx != 2 * n;
       for (int64_t i = 0; i < n; ++i) out[i] = x[i] * x[n + (eins ? 0 : i)];
       return true;
     }
     case 1: {                                                     // Werte <= 0 als NA (NA/NaN bleiben)
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       for (int64_t i = 0; i < nx; ++i) out[i] = (x[i] == x[i] && x[i] <= 0) ? SIMLEV_NA : x[i];
       return true;
     }
     case 2: {                                                     // r_squared: c * c bei m - 1 > 2, sonst NA
-      if (np != 2 || nx != 1 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 1); rv_len_(fn, "out", nout, 1);
       out[0] = par[1] - 1 > 2 ? x[0] * x[0] : SIMLEV_NA;
       return true;
     }
     case 3: {                                                     // drag_per_day: drag / 100 / 365 * 100
-      if (np != 1 || nx != 1 || nout != 1) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "x", nx, 1); rv_len_(fn, "out", nout, 1);
       out[0] = x[0] / 100 / 365 * 100;
       return true;
     }
     case 4: {                                                     // erste Stelle mit Wert (1-basiert, 0 = keine)
-      if (np != 1 || nout != 1) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 1);
       out[0] = 0;
       for (int64_t i = 0; i < nx; ++i) if (x[i] == x[i]) { out[0] = (double) (i + 1); break; }
       return true;
     }
     case 5: {                                                     // 100 * expm1(x)
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       if (nx > 0) sl_r_math1(SL_R_EXPM1, nx, x, out);
       for (int64_t i = 0; i < nx; ++i) out[i] = 100 * out[i];
       return true;
     }
     case 6: {                                                     // (x - mu) ^ 2
-      if (np != 2 || nout != nx) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, nx);
       const double mu = par[1];
       for (int64_t i = 0; i < nx; ++i) { const double d = x[i] - mu; out[i] = d * d; }
       return true;
     }
     case 7: {                                                     // 1 / n
-      if (np != 2 || nx != 0 || nout != 1) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       out[0] = 1 / par[1];
       return true;
     }
     case 8: {                                                     // sin(pi * x / 2) (Kendalls tau -> Korrelation)
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       for (int64_t i = 0; i < nx; ++i) out[i] = std::isnan(x[i]) ? x[i] : sl_sin(M_PI * x[i] / 2);
       return true;
     }
     case 9: {                                                     // rank(v, na.last = "keep") je Spalte
-      if (np != 3) return false;
-      const int64_t n = (int64_t) par[1], m = (int64_t) par[2];
-      if (n < 0 || m < 0 || nx != n * m || nout != nx) return false;
+      rv_len_(fn, "par", np, 3);
+      const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX), m = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(n) * m); rv_len_(fn, "out", nout, nx);
       std::vector<double> v, rk;
       std::vector<int64_t> pos;
       for (int64_t j = 0; j < m; ++j) {
@@ -1688,9 +1704,9 @@ static bool rv_bcsc(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 10: {                                                    // r + t(r) - diag(diag(r)) (r unten gefuellt)
-      if (np != 2) return false;
-      const int64_t k = (int64_t) par[1];
-      if (k < 1 || nx != k * k || nout != k * k + 1) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t k = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(k) * k); rv_len_(fn, "out", nout, k * k + 1);
       for (int64_t j = 0; j < k; ++j)
         for (int64_t i = 0; i < k; ++i)
           out[1 + i + k * j] = (x[i + k * j] + x[j + k * i]) - (i == j ? x[i + k * i] : 0.0);
@@ -1699,18 +1715,18 @@ static bool rv_bcsc(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 11: {                                                    // sqrt(x) (NaN bleibt x)
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       for (int64_t i = 0; i < nx; ++i) out[i] = std::isnan(x[i]) ? x[i] : std::sqrt(x[i]);
       return true;
     }
     case 12: {                                                    // a - b
-      if (np != 1 || nx % 2 != 0 || nout != nx / 2) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "x", nx, nx / 2 * 2); rv_len_(fn, "out", nout, nx / 2);
       const int64_t n = nx / 2;
       for (int64_t i = 0; i < n; ++i) out[i] = x[i] - x[n + i];
       return true;
     }
     case 13: {                                                    // Bereich der Kerndichte: min - cut bw, max + cut bw
-      if (np != 3 || nout != 2) return false;
+      rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 2);
       bool ok = nx > 0;
       for (int64_t i = 0; i < nx && ok; ++i) ok = std::isfinite(x[i]);
       if (!ok) { out[0] = 0; out[1] = 1; return true; }
@@ -1730,14 +1746,13 @@ static bool rv_bcsc(int64_t nx, const double* x, int64_t np, const double* par, 
 // Art (Beschreibung bei research_vec). Bausteine wie in R: sum(na.rm = TRUE) ueber sl_r_sum, round() ueber
 // sl_r_fround, max(a, b) wie R ueber bst_max2; fehlende Werte nach IEEE (ein Zustand).
 static bool rv_eng(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 2) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
-  const int64_t n = (int64_t) par[1];
-  if ((double) n != par[1] || n < 0) return false;
+  const char* fn = "rv_eng";
+  rv_lmin_(fn, "par", np, 2);
+  const int art = rv_int_(fn, par, 0, 0, 2);
+  const int64_t n = rv_i64_(fn, par, 1, 0, RV_N_MAX);
   switch (art) {
     case 0: {                                                     // Steuerbericht von simulation()
-      if (np != 2 || nx != n + 6 || nout != n + 3) return false;
+      rv_len_(fn, "par", np, 2); rv_len_(fn, "x", nx, n + 6); rv_len_(fn, "out", nout, n + 3);
       for (int64_t i = 0; i < n; ++i) out[i] = 100.0 * x[i];
       const double* t = x + n;                                    // used_total, rate, annual, remaining, gains, losses
       out[n] = t[0] * t[1];
@@ -1746,7 +1761,7 @@ static bool rv_eng(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 1: {                                                     // summary.SimLevResult
-      if (np != 5 || nx != n + 5 || nout != 4) return false;
+      rv_len_(fn, "par", np, 5); rv_len_(fn, "x", nx, n + 5); rv_len_(fn, "out", nout, 4);
       const double* v = x + n;                                    // worth[1], worth[N], twr[N], invested[1], invested[N]
       const bool ext = par[3] != 0, inv = par[4] != 0;
       out[0] = sl_r_fround(par[2] / 365.25, 2.0);
@@ -1767,9 +1782,9 @@ static bool rv_eng(int64_t nx, const double* x, int64_t np, const double* par, i
       return true;
     }
     case 2: {                                                     // offene Lots wie Engine::open_lots_out
-      if (np != 3) return false;
+      rv_len_(fn, "par", np, 3);
       const bool hv = par[2] != 0;
-      if (nx != (hv ? 5 : 4) * n || nout != 1 + 4 * n) return false;
+      rv_len_(fn, "x", nx, (hv ? 5 : 4) * n); rv_len_(fn, "out", nout, 1 + 4 * n);
       const double *date = x, *rem = x + n, *price = x + 2 * n, *vp = x + 3 * n, *has = x + 4 * n;
       for (int64_t i = 0; i < nout; ++i) out[i] = 0.0;
       int64_t k = 0;
@@ -1790,16 +1805,16 @@ static bool rv_eng(int64_t nx, const double* x, int64_t np, const double* par, i
 }
 
 static bool rv_svix(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out) {
-  if (np < 1) return false;
-  const int art = (int) par[0];
-  if ((double) art != par[0]) return false;
+  const char* fn = "rv_svix";
+  rv_lmin_(fn, "par", np, 1);
+  const int art = rv_int_(fn, par, 0, 0, 3);
   switch (art) {
     case 0:                                                       // Achsenteilung r_pretty
-      if (np != 5 || nx != 0 || nout < 3) return false;
+      rv_len_(fn, "par", np, 5); rv_len_(fn, "x", nx, 0); rv_lmin_(fn, "out", nout, 3);
       rv_svix_pretty(par[1], par[2], par[3], par[4], nout - 3, out);
       return true;
     case 1: {                                                     // Wochenendtage (Sa, So), nur mit einem Sonntag
-      if (np != 1 || nout != nx) return false;
+      rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, nx);
       bool so = false;
       for (int64_t i = 0; i < nx; ++i) {
         double w = std::fmod(std::floor(x[i]) + 4.0, 7.0);        // 0 Sonntag ... 6 Samstag (wie R %%)
@@ -1811,16 +1826,16 @@ static bool rv_svix(int64_t nx, const double* x, int64_t np, const double* par, 
       return true;
     }
     case 2: {                                                     // cov2cor (sl_r_cov2cor) mit Merker der Warnung
-      if (np != 2) return false;
-      const int64_t p = (int64_t) par[1];
-      if (p < 0 || (double) p != par[1] || nx != p * p || nout != p * p + 1) return false;
+      rv_len_(fn, "par", np, 2);
+      const int64_t p = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+      rv_len_(fn, "x", nx, rv_n(p) * p); rv_len_(fn, "out", nout, p * p + 1);
       int warn = 0;
-      sl_r_cov2cor(p, x, out, &warn);
+      slc_r_cov2cor(p, x, out, &warn);
       out[p * p] = warn ? 1.0 : 0.0;
       return true;
     }
     case 3: {                                                     // Laengen der Zahlungsreihen zusammenfassbar
-      if (nx != 0 || nout != 1) return false;
+      rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
       double s = np > 1 ? par[1] : 0;                             // wie Broadcasting: gleich oder 1
       bool ok = true;
       for (int64_t j = 2; j < np && ok; ++j) {
@@ -1893,7 +1908,7 @@ static inline bool rv_op_65(int64_t nx, const double* x, int64_t np, const doubl
 
 // Gemeinsamer Einstieg (seit 1.6.5) fuer R (.research_vec), Python (_ext.research_vec) und Julia
 // (simlev_c_research_vec). Ops 1 bis 10 gibt es nicht (mehr): 3 bis 5 seit 1.7.0 in core/slc_tak_tac.cpp, 1, 2 und 6
-// bis 10 ohne Aufrufer seit 1.8.0 aus dem Bau genommen; research_vec gibt für sie false zurück. Seit 1.7.0
+// bis 10 ohne Aufrufer seit 1.8.0 aus dem Bau genommen; eine unbekannte op ist ein interner Fehler. Seit 1.7.0
 // (Statistik-Helfer der Sprachen; Matrizen spaltenweise, Indizes 1-basiert):
 //   op 11 .sa_lrv: x = (a, b), par = (n, L), out 1 (sl_num_lrv, core/slc_gnu_num.h);
 //   op 12 .hac_cov: x = Y (T x k), par = (T, k, lag; NaN = Standard), out k*k + 1 (letztes: 1 = trunc(lag) >= T);
@@ -2155,9 +2170,19 @@ static inline bool rv_op_65(int64_t nx, const double* x, int64_t np, const doubl
 //         endlicher Werte)), out d: 1 = ohne Schwankung (Standardabweichung der endlichen Werte <= SL_SD_FLACH,
 //         mindestens zwei Werte), sonst 0.
 // cx (seit 1.7.0, darf NULL sein): Warnungen der Verteilungsbausteine je Aufrufstelle in Reihenfolge, gleiche Texte
-// mehrfach. Gibt false zurueck, wenn die Abmessungen nicht passen.
+// mehrfach. Laengen nx, np, nout sind die tatsaechlichen Laengen der Felder; sie und die Abmessungen aus par[] prueft
+// der Kern am Eingang jeder op bzw. Art (interner Fehler mit Feld und Zahlen, rv_len_ und rv_i64_ in
+// core/slk_gnu_research.h), ebenso eine unbekannte op. false nur noch, wenn eine Rechnung intern scheitert oder Werte
+// in x nicht passen.
 static bool research_vec(int op, int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out,
                          sl_ctx* cx = nullptr) {
+  const char* fn = "research_vec";
+  if (nx < 0 || np < 0 || nout < 0)
+    SIMLEV_FAIL("interner Fehler: %s: Länge negativ (x %lld, par %lld, out %lld Werte)", fn, (long long) nx,
+                (long long) np, (long long) nout);
+  if ((nx > 0 && !x) || (np > 0 && !par) || (nout > 0 && !out))
+    SIMLEV_FAIL("interner Fehler: %s: Feld NULL bei Länge > 0 (x %lld, par %lld, out %lld Werte)", fn, (long long) nx,
+                (long long) np, (long long) nout);
   switch (op) {
     case 11: return rv_op_11(nx, x, np, par, nout, out, cx);
     case 12: return rv_op_12(nx, x, np, par, nout, out, cx);
@@ -2213,7 +2238,7 @@ static bool research_vec(int op, int64_t nx, const double* x, int64_t np, const 
     case 38: return rv_op_38(nx, x, np, par, nout, out, cx);
     case 39: return rv_op_39(nx, x, np, par, nout, out, cx);
     default:
-      return false;
+      SIMLEV_FAIL("interner Fehler: %s: op = %d außerhalb {11, 12, 14..17, 19..66}", fn, op);
   }
 }
 }  // namespace

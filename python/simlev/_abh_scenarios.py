@@ -9,8 +9,8 @@ Diese Datei enthält:
   _scen_stress_check()
   _scen_copula_vine()
 Hüllen im Modul simlev._ext: src/_ext_abh.cpp (slc_scen_cop_draw, slc_scen_cop_fit, slc_scen_cop_margins,
-  slc_vine_sim); Rechnung in slc_abh_cop.cpp, slc_abh_cop.h, slc_abh_dep.cpp, slc_abh_dep.h, slc_abh_scen.cpp,
-  slc_abh_scen.h, slc_abh_vine.cpp, slc_abh_vine.h (src/core/, Kopien von core/).
+  slc_vine_sim, slc_vine_paare); Rechnung in slc_abh_cop.cpp, slc_abh_cop.h, slc_abh_dep.cpp, slc_abh_dep.h,
+  slc_abh_scen.cpp, slc_abh_scen.h, slc_abh_vine.cpp, slc_abh_vine.h (src/core/, Kopien von core/).
 """
 from __future__ import annotations
 
@@ -281,6 +281,81 @@ def _scen_stress_check(stress, assets, Tn, fn):
             _message(chk_msg("c.copula_rand", fn, a, Tn))
 
 
+def _cop_zahl(v):
+    return isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_))
+
+
+def _cop_text(v):
+    return isinstance(v, str)
+
+
+def _scen_cop_form(x, art):
+    """Form eines Felds für ``co2.copula_veraendert`` wie R ``.scen_cop_form``: ``"fehlt"`` (nicht vorhanden oder None),
+    sonst die Abmessungen ``"r x c"`` (Matrix, Tabelle) bzw. die Länge; passt die Art nicht (``zahl``: Zahlen ohne
+    logische Werte, ``text``: Zeichenketten, ``tabelle``: Tabelle oder Abbildung), folgt ``", keine Zahlen"``,
+    ``", kein Text"`` bzw. ``", keine Tabelle"``."""
+    if x is None:
+        return "fehlt"
+    a = None
+    if isinstance(x, (pd.DataFrame, pd.Series)):
+        a = x.to_numpy()
+        shp = x.shape
+    elif isinstance(x, dict):
+        shp = (len(x),)
+    else:
+        try:
+            a = x if isinstance(x, np.ndarray) else np.asarray(x, dtype=object)
+        except ValueError:
+            a = None
+        shp = a.shape if a is not None else (len(x) if hasattr(x, "__len__") else 1,)
+    f = "1" if len(shp) == 0 else " x ".join(str(int(s)) for s in shp)
+    if art == "tabelle":
+        ok = isinstance(x, (pd.DataFrame, dict))
+    elif a is None:
+        ok = False
+    elif a.dtype.kind in "iuf":
+        ok = art == "zahl"
+    elif a.dtype.kind == "U":
+        ok = art == "text"
+    else:
+        pruef = _cop_zahl if art == "zahl" else _cop_text
+        ok = all(pruef(v) for v in a.ravel())
+    if ok:
+        return f
+    return f + {"zahl": ", keine Zahlen", "text": ", kein Text", "tabelle": ", keine Tabelle"}[art]
+
+
+def _scen_cop_unveraendert(copula):
+    """Übergebenes Objekt (``copula`` aus ``copula_vine_fit()``) gegen die Formen seiner Felder prüfen, bevor es in den
+    Kern geht (wie R ``.scen_cop_unveraendert``, gleiche Folge: assets, matrix, pairs, pairs.var1, pairs.var2,
+    pairs.family, pairs.par1, pairs.par2, tau; das erste abweichende Feld wird gemeldet)."""
+    def bad(name, ist, soll):
+        chk_stop("co2.copula_veraendert", name, ist, soll)
+
+    def chk(name, x, art, soll):
+        f = _scen_cop_form(x, art)
+        if f != soll:
+            bad(name, f, soll)
+
+    a = copula.get("assets")
+    fa = _scen_cop_form(a, "text")
+    if a is None or "," in fa or " x " in fa or fa in ("0", "1"):
+        bad("assets", fa, "mindestens 2")
+    d = int(fa)
+    ne = _ext.slc_vine_paare(d)   # Zahl der Paare aus dem Kern (sl_vine_paare)
+    dd = "%d x %d" % (d, d)
+    chk("matrix", copula.get("matrix"), "zahl", dd)
+    p = copula.get("pairs")
+    fp = _scen_cop_form(p, "tabelle")
+    if p is None or not isinstance(p, (pd.DataFrame, dict)):
+        bad("pairs", fp, "Tabelle")
+    for s in ("var1", "var2", "family"):
+        chk("pairs." + s, p[s] if s in p else None, "text", str(ne))
+    for s in ("par1", "par2"):
+        chk("pairs." + s, p[s] if s in p else None, "zahl", str(ne))
+    chk("tau", copula.get("tau"), "zahl", dd)
+
+
 def _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, structure, truncation, criterion,
                       independence, copula):
     """Neuer Weg (seit 1.6.6) wie R ``.scen_copula_vine``: Paar- bzw. Vine-Copula, Simulation im Kern."""
@@ -296,6 +371,7 @@ def _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, s
         if (families is not None or structure is not None or truncation is not None or independence is not None
                 or not (isinstance(criterion, (tuple, list)) and list(criterion) == ["bic_aic", "aic", "bic"])):
             chk_stop("co2.copula_fest")
+        _scen_cop_unveraendert(copula)                 # Felder und Formen vor jedem Kernaufruf
     S = _scen_frame(x, assets, None, frequency, fn)
     assets = _dep_abh._as_names(assets)
     X = S[assets].to_numpy(dtype=np.float64)

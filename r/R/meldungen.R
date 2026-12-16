@@ -1185,6 +1185,7 @@
   "co2.copula_copula" = "scenario_copula: copula muss ein Ergebnis von copula_vine_fit() sein.",
   "co2.copula_fest" = "scenario_copula: mit copula liegt die Anpassung fest; families, structure, truncation, criterion und independence nicht angeben.",
   "co2.copula_assets" = "scenario_copula: assets passen nicht zu copula (angepasst an %s).",
+  "co2.copula_veraendert" = "scenario_copula: copula ist kein unver\u00e4ndertes Ergebnis von copula_fit() oder copula_vine_fit(): Feld '%s' hat die Form %s, erwartet %s.",
   "co2.copula_treffer" = "scenario_copula: nur %s der Ziehungen liegen in allen Stress-B\u00e4ndern (%s Ziehungen f\u00fcr %d Szenarien); B\u00e4nder erweitern oder weniger Anlagen stressen.",
   "bi.copula_nu_rand" = "%s: die Freiheitsgrade der t-Copula liegen am Rand des Suchbereichs (%s, Obergrenze 100); die Abh\u00e4ngigkeit ist dort von der Gau\u00df-Copula kaum zu unterscheiden (family = \"gaussian\").",
   "bs.hinweis_filled_spalte" = "Hinweis: %s: Spalte '%s' steht nicht im Attribut filled von data; ihre %s Wochenendzeilen z\u00e4hlen nicht als Handelstage, alle Werktage z\u00e4hlen.",

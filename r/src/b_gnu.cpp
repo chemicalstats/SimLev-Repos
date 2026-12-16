@@ -95,8 +95,9 @@ SEXP C_sl_r_corcov(SEXP x, SEXP y, SEXP na_method, SEXP skendall, SEXP scor)
     else PROTECT(ans = Rf_allocVector(REALSXP, (R_xlen_t) ncx * ncy));
     nprotect++;
     ctx_init(&cx);
-    st = sl_r_cov(&cx, n, ncx, REAL(x), ncy, Rf_isNull(y) ? NULL : REAL(y), method, kendall != 0, cor != 0,
-                  REAL(ans), &sd0);
+    st = sl_r_cov(&cx, n, ncx, (int64_t) XLENGTH(x), REAL(x), ncy, Rf_isNull(y) ? 0 : (int64_t) XLENGTH(y),
+                  Rf_isNull(y) ? NULL : REAL(y), method, kendall != 0, cor != 0, (int64_t) XLENGTH(ans), REAL(ans),
+                  &sd0);
     if (st == SL_ENOMEM) { UNPROTECT(nprotect); Rf_errorcall(R_NilValue, "cov: kein Speicher"); }
     if (st != SL_OK) {
         /* Fehlertexte des Kerns wie R ("missing observations in cov/cor", "no complete element pairs") */

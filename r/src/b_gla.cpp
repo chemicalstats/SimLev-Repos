@@ -66,7 +66,7 @@ SEXP C_sl_chol(SEXP A)
     if (nr != nc) Rf_errorcall(R_NilValue, "chol: Matrix nicht quadratisch");
     ctx_init(&cx);
     R = PROTECT(new_mat(nr, nr));
-    st = sl_chol(&cx, nr, REAL(A), REAL(R));
+    st = sl_chol(&cx, nr, (int64_t) XLENGTH(A), REAL(A), (int64_t) XLENGTH(R), REAL(R));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return R;
@@ -81,7 +81,7 @@ SEXP C_sl_chol_band(SEXP ab, SEXP kd)
     if (nr != int1(kd, "kd") + 1) Rf_errorcall(R_NilValue, "interner Fehler: ab muss kd + 1 Zeilen haben");
     ctx_init(&cx);
     out = PROTECT(Rf_duplicate(ab));
-    st = sl_chol_band(&cx, nc, nr - 1, REAL(out));
+    st = sl_chol_band(&cx, nc, nr - 1, (int64_t) XLENGTH(out), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -97,7 +97,8 @@ SEXP C_sl_trisolve(SEXP R, SEXP B, SEXP upper, SEXP trans)
     if (nr != nc || br != nr) Rf_errorcall(R_NilValue, "backsolve: Dimensionen passen nicht");
     ctx_init(&cx);
     out = PROTECT(Rf_duplicate(B));
-    st = sl_trisolve(&cx, nr, bc, REAL(R), lgl1(upper, "upper.tri"), lgl1(trans, "transpose"), REAL(out));
+    st = sl_trisolve(&cx, nr, bc, (int64_t) XLENGTH(R), REAL(R), lgl1(upper, "upper.tri"), lgl1(trans, "transpose"),
+                     (int64_t) XLENGTH(out), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -114,7 +115,7 @@ SEXP C_sl_solve_spd(SEXP A, SEXP B)
     if (br != nr) Rf_errorcall(R_NilValue, "solve: Dimensionen von a und b passen nicht");
     ctx_init(&cx);
     out = PROTECT(Rf_duplicate(B));
-    st = sl_solve_spd(&cx, nr, bc, REAL(A), REAL(out), NULL);
+    st = sl_solve_spd(&cx, nr, bc, (int64_t) XLENGTH(A), REAL(A), (int64_t) XLENGTH(out), REAL(out), NULL);
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -128,7 +129,7 @@ SEXP C_sl_logdet_spd(SEXP A)
     dims(A, &nr, &nc, "x");
     if (nr != nc) Rf_errorcall(R_NilValue, "determinant: Matrix nicht quadratisch");
     ctx_init(&cx);
-    st = sl_logdet_spd(&cx, nr, REAL(A), &ld);
+    st = sl_logdet_spd(&cx, nr, (int64_t) XLENGTH(A), REAL(A), &ld);
     finish(&cx, st, 0);
     return Rf_ScalarReal(ld);
 }
@@ -147,7 +148,8 @@ SEXP C_sl_eigen_sym(SEXP A, SEXP vectors)
     val = Rf_allocVector(REALSXP, nr);
     SET_VECTOR_ELT(out, 0, val);
     if (wv) { vec = new_mat(nr, nr); SET_VECTOR_ELT(out, 1, vec); }
-    st = sl_eigen_sym(&cx, nr, REAL(A), wv, REAL(val), wv ? REAL(vec) : NULL);
+    st = sl_eigen_sym(&cx, nr, (int64_t) XLENGTH(A), REAL(A), wv, REAL(val), wv ? (int64_t) XLENGTH(vec) : 0,
+                      wv ? REAL(vec) : NULL);
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -170,13 +172,17 @@ static void set_dn(SEXP C, SEXP A, int ia, SEXP B, int ib)
 
 SEXP C_sl_matmul(SEXP A, SEXP B)
 {
-    int m, k, k2, n;
+    sl_ctx cx;
+    int m, k, k2, n, st;
     SEXP C;
     dims(A, &m, &k, "x");
     dims(B, &k2, &n, "y");
     if (k != k2) Rf_errorcall(R_NilValue, "%%m%%: nicht passende Argumente");
+    ctx_init(&cx);
     C = PROTECT(new_mat(m, n));
-    sl_matmul(m, k, n, REAL(A), REAL(B), REAL(C));
+    st = sl_matmul(&cx, m, k, n, (int64_t) XLENGTH(A), REAL(A), (int64_t) XLENGTH(B), REAL(B), (int64_t) XLENGTH(C),
+                   REAL(C));
+    finish(&cx, st, 1);
     set_dn(C, A, 0, B, 1);
     UNPROTECT(1);
     return C;
@@ -184,13 +190,17 @@ SEXP C_sl_matmul(SEXP A, SEXP B)
 
 SEXP C_sl_crossprod(SEXP X, SEXP Y)
 {
-    int m, k, m2, n;
+    sl_ctx cx;
+    int m, k, m2, n, st;
     SEXP C;
     dims(X, &m, &k, "x");
     dims(Y, &m2, &n, "y");
     if (m != m2) Rf_errorcall(R_NilValue, "crossprod: nicht passende Argumente");
+    ctx_init(&cx);
     C = PROTECT(new_mat(k, n));
-    sl_crossprod(m, k, n, REAL(X), REAL(Y), REAL(C));
+    st = sl_crossprod(&cx, m, k, n, (int64_t) XLENGTH(X), REAL(X), (int64_t) XLENGTH(Y), REAL(Y),
+                      (int64_t) XLENGTH(C), REAL(C));
+    finish(&cx, st, 1);
     set_dn(C, X, 1, Y, 1);
     UNPROTECT(1);
     return C;
@@ -198,13 +208,17 @@ SEXP C_sl_crossprod(SEXP X, SEXP Y)
 
 SEXP C_sl_tcrossprod(SEXP X, SEXP Y)
 {
-    int m, k, n, k2;
+    sl_ctx cx;
+    int m, k, n, k2, st;
     SEXP C;
     dims(X, &m, &k, "x");
     dims(Y, &n, &k2, "y");
     if (k != k2) Rf_errorcall(R_NilValue, "tcrossprod: nicht passende Argumente");
+    ctx_init(&cx);
     C = PROTECT(new_mat(m, n));
-    sl_tcrossprod(m, k, n, REAL(X), REAL(Y), REAL(C));
+    st = sl_tcrossprod(&cx, m, k, n, (int64_t) XLENGTH(X), REAL(X), (int64_t) XLENGTH(Y), REAL(Y),
+                       (int64_t) XLENGTH(C), REAL(C));
+    finish(&cx, st, 1);
     set_dn(C, X, 0, Y, 0);
     UNPROTECT(1);
     return C;
@@ -226,8 +240,10 @@ SEXP C_sl_lsfit(SEXP X, SEXP y, SEXP w, SEXP tol, SEXP pivot)
     coef = Rf_allocVector(REALSXP, n); SET_VECTOR_ELT(out, 0, coef);
     fit = Rf_allocVector(REALSXP, m); SET_VECTOR_ELT(out, 1, fit);
     perm = Rf_allocVector(INTSXP, n); SET_VECTOR_ELT(out, 3, perm);
-    st = sl_lsfit(&cx, m, n, REAL(X), REAL(y), w == R_NilValue ? NULL : REAL(w), num1(tol, "tol"),
-                  int1(pivot, "pivot"), REAL(coef), REAL(fit), &rank, INTEGER(perm));
+    st = sl_lsfit(&cx, m, n, (int64_t) XLENGTH(X), REAL(X), (int64_t) XLENGTH(y), REAL(y),
+                  w == R_NilValue ? 0 : (int64_t) XLENGTH(w),
+                  w == R_NilValue ? NULL : REAL(w), num1(tol, "tol"), int1(pivot, "pivot"), REAL(coef), REAL(fit),
+                  &rank, INTEGER(perm));
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 2, Rf_ScalarInteger(rank));
     UNPROTECT(1);
@@ -245,7 +261,9 @@ SEXP C_sl_logit_irls(SEXP X, SEXP y, SEXP maxit, SEXP tol)
     ctx_init(&cx);
     out = PROTECT(named_list(2, nm));
     coef = Rf_allocVector(REALSXP, n); SET_VECTOR_ELT(out, 0, coef);
-    st = sl_logit_irls(&cx, m, n, REAL(X), REAL(y), int1(maxit, "maxit"), num1(tol, "tol"), REAL(coef), &conv);
+    st = sl_logit_irls(&cx, m, n, (int64_t) XLENGTH(X), REAL(X), (int64_t) XLENGTH(y), REAL(y), int1(maxit, "maxit"),
+                       num1(tol, "tol"),
+                       REAL(coef), &conv);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 1, Rf_ScalarLogical(conv));
     UNPROTECT(1);
@@ -262,7 +280,7 @@ SEXP C_sl_stineman(SEXP x, SEXP y, SEXP xout)
     if (len_int(y, "y") != n) Rf_errorcall(R_NilValue, "stinterp: x und y ungleich lang");
     ctx_init(&cx);
     out = PROTECT(Rf_allocVector(REALSXP, no));
-    st = sl_stineman(&cx, n, REAL(x), REAL(y), no, REAL(xout), REAL(out));
+    st = sl_stineman(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), no, REAL(xout), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -276,7 +294,7 @@ SEXP C_sl_stineman_slopes(SEXP x, SEXP y, SEXP scale)
     if (len_int(y, "y") != n) Rf_errorcall(R_NilValue, "stinterp: x und y ungleich lang");
     ctx_init(&cx);
     out = PROTECT(Rf_allocVector(REALSXP, n));
-    st = sl_stineman_slopes(&cx, n, REAL(x), REAL(y), lgl1(scale, "scale"), REAL(out));
+    st = sl_stineman_slopes(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), lgl1(scale, "scale"), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -290,7 +308,8 @@ SEXP C_sl_stineman_eval(SEXP x, SEXP y, SEXP yp, SEXP xout)
     if (len_int(y, "y") != n || len_int(yp, "yp") != n) Rf_errorcall(R_NilValue, "stinterp: x, y und yp ungleich lang");
     ctx_init(&cx);
     out = PROTECT(Rf_allocVector(REALSXP, no));
-    st = sl_stineman_eval(&cx, n, REAL(x), REAL(y), REAL(yp), no, REAL(xout), REAL(out));
+    st = sl_stineman_eval(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), (int64_t) XLENGTH(yp), REAL(yp), no,
+                          REAL(xout), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -309,8 +328,9 @@ SEXP C_sl_smspline_fit(SEXP x, SEXP y, SEXP w, SEXP lambda)
     if (w != R_NilValue && len_int(w, "w") != n) Rf_errorcall(R_NilValue, "smooth.spline: x und w ungleich lang");
     ctx_init(&cx);
     tmp = PROTECT(Rf_allocVector(REALSXP, 3 * (R_xlen_t) (n > 0 ? n : 1)));
-    st = sl_smspline_fit(&cx, n, REAL(x), REAL(y), w == R_NilValue ? NULL : REAL(w), num1(lambda, "lambda"),
-                         &nk, REAL(tmp), REAL(tmp) + n, REAL(tmp) + 2 * (R_xlen_t) n, &lam, &df, &gcv);
+    st = sl_smspline_fit(&cx, n, REAL(x), (int64_t) XLENGTH(y), REAL(y), w == R_NilValue ? 0 : (int64_t) XLENGTH(w),
+                         w == R_NilValue ? NULL : REAL(w), num1(lambda, "lambda"), &nk, REAL(tmp), REAL(tmp) + n,
+                         REAL(tmp) + 2 * (R_xlen_t) n, &lam, &df, &gcv);
     finish(&cx, st, 1);
     out = PROTECT(named_list(6, nm));
     kn = Rf_allocVector(REALSXP, nk); SET_VECTOR_ELT(out, 0, kn);
@@ -336,7 +356,9 @@ SEXP C_sl_smspline_predict(SEXP kn, SEXP g, SEXP gam, SEXP xout)
     if (len_int(g, "y") != nk || len_int(gam, "gam") != nk) Rf_errorcall(R_NilValue, "predict.smooth.spline: ungültiges Splineobjekt");
     ctx_init(&cx);
     out = PROTECT(Rf_allocVector(REALSXP, no));
-    st = sl_smspline_predict(&cx, nk, REAL(kn), REAL(g), REAL(gam), no, REAL(xout), REAL(out));
+    st = sl_smspline_predict(&cx, nk, REAL(kn), (int64_t) XLENGTH(g), REAL(g), (int64_t) XLENGTH(gam), REAL(gam), no,
+                             REAL(xout),
+                             REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;

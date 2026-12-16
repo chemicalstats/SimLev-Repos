@@ -167,8 +167,10 @@ function pooled_draw(nr, cw, L, nper, n; stream = nothing)
         c = Matrix{Int32}(undef, np, nn); r = Matrix{Int32}(undef, np, nn)
         cx = _ctx()
         s = ccall((:sl_pooled_draw, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Ref{Stream}, Int64, Ptr{Int64}, Ptr{Float64}, Float64, Int64, Int64, Ptr{Int32}, Ptr{Int32}),
-                  cx, st, length(rows), rows, w, Float64(L), np, nn, c, r)
+                  (Ptr{Cvoid}, Ref{Stream}, Int64, Ptr{Int64}, Int64, Ptr{Float64}, Float64, Int64, Int64, Int64,
+                   Ptr{Int32}, Int64, Ptr{Int32}),
+                  cx, st, length(rows), rows, Int64(length(w)), w, Float64(L), np, nn, Int64(length(c)), c,
+                  Int64(length(r)), r)
         _finish(cx, s)
         (Matrix{Int}(c), Matrix{Int}(r))
     end
@@ -183,8 +185,9 @@ function sample(n, size = n; replace = false, prob = nothing, stream = nothing)
         out = Vector{Int32}(undef, sz)
         cx = _ctx()
         pp = pr === nothing ? Ptr{Float64}(C_NULL) : pr
-        s = ccall((:sl_sample, LIBSLC), Cint, (Ptr{Cvoid}, Ref{Stream}, Int64, Int64, Cint, Ptr{Float64}, Ptr{Int32}),
-                  cx, st, nn, sz, Cint(replace), pp, out)
+        s = ccall((:sl_sample, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Ref{Stream}, Int64, Int64, Cint, Int64, Ptr{Float64}, Ptr{Int32}),
+                  cx, st, nn, sz, Cint(replace), pr === nothing ? Int64(0) : Int64(length(pr)), pp, out)
         _finish(cx, s)
         out
     end

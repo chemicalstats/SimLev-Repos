@@ -79,6 +79,25 @@
 #define ROLLCOR_P_MIN (1e-300)
 namespace simlev {
 
+// Laengen der Felder der Kerne dieser Datei (Meldungen wie die Pruefhilfen des Kerns, slc_gkx_internal.h): ist == soll
+// bzw. ist >= soll; abh_prod_ bildet a b ohne Ueberlauf (negativer Faktor oder Ueberlauf: Fehler)
+static inline void abh_len_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist != soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld, (long long) ist, (long long) soll);
+}
+static inline void abh_cap_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist < soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld, (long long) ist,
+                (long long) soll);
+}
+static inline int64_t abh_prod_(const char* fn, const char* feld, int64_t a, int64_t b) {
+  int64_t p = 0;
+  if (a < 0 || b < 0 || __builtin_mul_overflow(a, b, &p))
+    SIMLEV_FAIL("interner Fehler: %s: Laenge von %s nicht darstellbar (%lld x %lld)", fn, feld, (long long) a,
+                (long long) b);
+  return p;
+}
+
 // Zeigersicht auf eine spaltenweise nr x nc-Matrix (seit 1.7.0; bis 1.6.6 die Host-Sicht, mit denselben Zugriffen
 // X(i, j) = a[i + nr j], nrow(), ncol()) fuer die quadratischen und linearen Programme und die Quantilsregression, damit
 // auch Kerne ohne Host-Objekte sie rufen koennen
@@ -512,7 +531,10 @@ static int quantile_reg_p(int n, int p, const double* y, const double* Xa, doubl
   return 0;
 }
 
+// Laengen (geprueft vor jeder Arbeit): y X.nrow(), beta0 X.ncol() Werte
 static auto quantile_reg_core(simlev_host::NumVec y, simlev_host::NumMat X, double tau, simlev_host::NumVec beta0, double sc, double tol, int maxit) {
+  abh_len_("quantile_reg_core", "y", (int64_t) y.size(), (int64_t) X.nrow());
+  abh_len_("quantile_reg_core", "beta0", (int64_t) beta0.size(), (int64_t) X.ncol());
   const int n = X.nrow(), p = X.ncol();
   if (p == 0) return SIMLEV_DONE(SIMLEV_NUM(0));
   std::vector<double> beta(p);
@@ -539,8 +561,9 @@ static auto quantile_reg_core(simlev_host::NumVec y, simlev_host::NumMat X, doub
 // Mischen); die Bits sind dieselben.
 // Seit 1.6.4: NaN/NA ergibt NA wie R .kendall (bis 1.6.3 sortierte std::sort mit NaN ohne strenge Ordnung, ein
 // undefiniertes Verhalten, und lieferte still Zahlen); die Aufrufer filtern vorher. NA auch bei n < 2 und ohne
-// Streuung.
+// Streuung. Laenge von y wie x (geprueft vor jeder Arbeit); die Arbeitsfelder ib, db (je 2 n) legt der Kern selbst an.
 static double kendall_tau_core(simlev_host::NumVec x, simlev_host::NumVec y) {
+  abh_len_("kendall_tau_core", "y", (int64_t) y.size(), (int64_t) x.size());
   const int n = x.size();
   if (n < 2) return SIMLEV_NA;
   std::vector<int64_t> ib(2 * (size_t) n);
@@ -588,10 +611,21 @@ static void qr_unscale_p(int64_t p, const double* g, const double* m, const doub
 // max(sd(yb), 1e-12), 1e-10, 2000) und Rueckrechnung (.qr_unscale); scheitert ein Quantil, ist die ganze Wiederholung NA.
 // *n_failed: Wiederholungen mit NA/NaN. se, lo, hi p x nq: sd, Quantil 0.05 und 0.95 je Zelle ohne NA/NaN (wie
 // na.rm = TRUE). Allgemein gehalten (auch fuer weitere Quantilsregressionen mit Bootstrap).
-static bool tail_reg_boot(int64_t n, int64_t p, const double* y, const double* X1, int64_t nq, const double* tau,
-                          const double* est, double block, int64_t B, sl_rng* rs, double* se, double* lo, double* hi,
+// Laengen: n_X1 = n p, n_est = p nq, cap_se, cap_lo, cap_hi mindestens p nq (falsch: interner Fehler).
+static bool tail_reg_boot(int64_t n, int64_t p, const double* y, int64_t n_X1, const double* X1, int64_t nq,
+                          const double* tau, int64_t n_est, const double* est, double block, int64_t B, sl_rng* rs,
+                          int64_t cap_se, double* se, int64_t cap_lo, double* lo, int64_t cap_hi, double* hi,
                           int64_t* n_failed, sl_ctx* cx) {
   if (n < 1 || p < 1 || nq < 1 || B < 0 || !(block > 0) || n > INT_MAX || p > INT_MAX) return false;
+  {
+    static const char* fn = "tail_reg_boot";
+    abh_len_(fn, "X1", n_X1, abh_prod_(fn, "X1", n, p));
+    const int64_t pq = abh_prod_(fn, "est", p, nq);
+    abh_len_(fn, "est", n_est, pq);
+    abh_cap_(fn, "se", cap_se, pq);
+    abh_cap_(fn, "lo", cap_lo, pq);
+    abh_cap_(fn, "hi", cap_hi, pq);
+  }
   std::vector<double> Z((size_t) (n * p)), m((size_t) p), s((size_t) p), g0(est, est + p * nq), yb((size_t) n),
       Xb((size_t) (n * p)), beta((size_t) p), bu((size_t) p), A((size_t) (p * nq * B)), w((size_t) (p > 1 ? p - 1 : 1)),
       v((size_t) B);
@@ -668,12 +702,15 @@ static int covar_qreg(int64_t n, const double* y, int64_t p0, const double* Xr, 
   sl_ctx t;
   sl_ctx_init(&t);
   int rank = 0;
-  if (sl_lsfit(&t, (int) m, (int) p, Xf.data(), Y.data(), nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank, perm.data()) != SL_OK ||
+  // genutzte Teile: m p bzw. m Werte (Xf, Z, Y sind für n Zeilen angelegt)
+  if (sl_lsfit(&t, (int) m, (int) p, m * p, Xf.data(), m, Y.data(), 0, nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank,
+               perm.data()) != SL_OK ||
       rank < p)
     return 2;
   qr_scale_p(m, p, Xf.data(), true, Z.data(), mu.data(), sd.data());
   sl_ctx_init(&t);
-  if (sl_lsfit(&t, (int) m, (int) p, Z.data(), Y.data(), nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank, perm.data()) != SL_OK)
+  if (sl_lsfit(&t, (int) m, (int) p, m * p, Z.data(), m, Y.data(), 0, nullptr, RC_LSFIT_TOL, 1, c0.data(), nullptr, &rank,
+               perm.data()) != SL_OK)
     return 2;
   const double sy = rv_sd(m, Y.data()), sc = sy != sy ? sy : (sy > QREG_SD_MIN ? sy : QREG_SD_MIN);
   bool opt = false;
@@ -721,9 +758,9 @@ static bool rv_tail_covar(int64_t n, int64_t na, int64_t m, const double* ys, co
     o[7] = st;
     double *vq = o + 8, *cv = o + 8 + n, *dc = o + 8 + 2 * n;
     std::vector<double> vm((size_t) (n + 1));
-    sl_matmul((int) n, (int) (m + 1), 1, Mi.data(), bq.data(), vq);
-    sl_matmul((int) n, (int) (m + 1), 1, Mi.data(), bm.data(), vm.data());
-    if (m > 0) sl_matmul((int) n, (int) m, 1, M, bs.data() + 2, mm.data());
+    slc_matmul((int) n, (int) (m + 1), 1, Mi.data(), bq.data(), vq);
+    slc_matmul((int) n, (int) (m + 1), 1, Mi.data(), bm.data(), vm.data());
+    if (m > 0) slc_matmul((int) n, (int) m, 1, M, bs.data() + 2, mm.data());
     const double b0 = bs[0], b1 = bs[1];
     for (int64_t i = 0; i < n; ++i) {
       const double t = b1 * vq[i], c = b0 + t;
@@ -744,10 +781,17 @@ static bool rv_tail_covar(int64_t n, int64_t na, int64_t m, const double* ys, co
 // der Zeilen (System, Anlagen und Zustaende gemeinsam) und rv_tail_covar auf der Stichprobe. Bricht eine der drei
 // Regressionen einer Anlage ab, fehlt die Wiederholung fuer diese Anlage (Warnungen zaehlen nicht). out je Anlage 7:
 // sd, Quantil 0.05 und 0.95 von beta, dieselben von delta_covar (ohne fehlende Wiederholungen; keine: NA) und die Zahl
-// der fehlenden Wiederholungen.
-static bool covar_boot(int64_t n, int64_t na, int64_t m, const double* ys, const double* Xa, const double* M, double q,
-                       double block, int64_t B, sl_rng* rs, double* out, sl_ctx* cx) {
+// der fehlenden Wiederholungen. Laengen: n_Xa = n na, n_M = n m, cap_out mindestens 7 na (falsch: interner Fehler).
+static bool covar_boot(int64_t n, int64_t na, int64_t m, const double* ys, int64_t n_Xa, const double* Xa, int64_t n_M,
+                       const double* M, double q, double block, int64_t B, sl_rng* rs, int64_t cap_out, double* out,
+                       sl_ctx* cx) {
   if (n < 1 || na < 1 || m < 0 || B < 1 || !(block > 0) || n > INT_MAX) return false;
+  {
+    static const char* fn = "covar_boot";
+    abh_len_(fn, "Xa", n_Xa, abh_prod_(fn, "Xa", n, na));
+    abh_len_(fn, "M", n_M, abh_prod_(fn, "M", n, m));
+    abh_cap_(fn, "out", cap_out, abh_prod_(fn, "out", 7, na));
+  }
   const int64_t L = 8 + 3 * n;
   std::vector<double> yb((size_t) n), Xb((size_t) (n * na)), Mb((size_t) (n * m + 1)), ob((size_t) (na * L)),
       bt((size_t) (na * B)), dc((size_t) (na * B)), v((size_t) B);
@@ -838,7 +882,7 @@ static bool rv_dep_block(int64_t n, int64_t d, const double* X, double* out) {
       double ca, sa, cb, sb, o2[2];
       std::memcpy(a.data(), X + n * i, (size_t) n * sizeof(double));
       std::memcpy(b.data(), X + n * j, (size_t) n * sizeof(double));
-      if (sl_r_scale(n, 1, a.data(), 1, &ca, 1, &sa) != 0 || sl_r_scale(n, 1, b.data(), 1, &cb, 1, &sb) != 0) return false;
+      if (slc_r_scale(n, 1, a.data(), 1, &ca, 1, &sa) != 0 || slc_r_scale(n, 1, b.data(), 1, &cb, 1, &sb) != 0) return false;
       for (int64_t t = 0; t < n; ++t) z[(size_t) t] = a[(size_t) t] * b[(size_t) t];
       rv_pw_block(n, z.data(), o2);
       if (erst || o2[0] > mb) mb = o2[0];
@@ -851,44 +895,56 @@ static bool rv_dep_block(int64_t n, int64_t d, const double* X, double* out) {
 
 // research_vec op 23
 static inline bool rv_op_23(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3) return false;
-  const int64_t n = (int64_t) par[0], p = (int64_t) par[1];
-  if (n < 0 || p < 0 || nx != n * p || nout != n * p + 2 * p) return false;
+  const char* fn = "rv_op_23";
+  rv_len_(fn, "par", np, 3);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), p = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(n) * p); rv_len_(fn, "out", nout, n * p + 2 * p);
   qr_scale_p(n, p, x, par[2] != 0, out, out + n * p, out + n * p + p);
   return true;
 }
 
 // research_vec op 24
 static inline bool rv_op_24(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2) return false;
-  const int64_t p = (int64_t) par[0];
-  if (p < 0 || nx != 3 * p || nout != p) return false;
+  const char* fn = "rv_op_24";
+  rv_len_(fn, "par", np, 2);
+  const int64_t p = rv_i64_(fn, par, 0, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 3 * p); rv_len_(fn, "out", nout, p);
   qr_unscale_p(p, x, x + p, x + 2 * p, par[1] != 0, out);
   return true;
 }
 
 // research_vec op 48
 static inline bool rv_op_48(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 4) return false;
-  const int64_t n = (int64_t) par[0], d = (int64_t) par[1], w = (int64_t) par[2];
-  if (n < 0 || d < 2 || nx != n * d || nout != n * (d * (d - 1) / 2) + 1 || (par[3] != 0 && par[3] != 1)) return false;
-  return rv_dep_rollcor(n, d, x, w, (int) par[3], out);
+  const char* fn = "rv_op_48";
+  rv_len_(fn, "par", np, 4);
+  const int64_t n = rv_i64_(fn, par, 0, 0, INT_MAX), d = rv_i64_(fn, par, 1, 2, RV_N_MAX);
+  const int64_t w = rv_i64_(fn, par, 2, 1, INT_MAX);
+  const int regel = rv_int_(fn, par, 3, 0, 1);
+  rv_len_(fn, "x", nx, rv_n(n) * d);
+  int64_t ne = 0;
+  if (__builtin_mul_overflow(d, d - 1, &ne)) rv_len_(fn, "out", nout, rv_l{0, true});
+  rv_len_(fn, "out", nout, rv_n(n) * (ne / 2) + 1);
+  return rv_dep_rollcor(n, d, x, w, regel, out);
 }
 
 // research_vec op 49
 static inline bool rv_op_49(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3) return false;
-  const int64_t n = (int64_t) par[0], d = (int64_t) par[1];
-  if (n < 0 || d < 2 || nx != n * d || nout != d + 1 || par[2] != 0) return false;
+  const char* fn = "rv_op_49";
+  rv_len_(fn, "par", np, 3);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), d = rv_i64_(fn, par, 1, 2, RV_N_MAX);
+  rv_par_(fn, par, 2, par[2] == 0, "{0}");
+  rv_len_(fn, "x", nx, rv_n(n) * d); rv_len_(fn, "out", nout, d + 1);
   return rv_dep_block(n, d, x, out);
 }
 
 // research_vec op 50
 static inline bool rv_op_50(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 5) return false;
-  const int64_t n = (int64_t) par[0], na = (int64_t) par[1], m = (int64_t) par[2];
-  if (n < 0 || na < 1 || m < 0 || nx != n * (1 + na + m) || nout != na * (8 + 3 * n)) return false;
-  return rv_tail_covar(n, na, m, x, x + n, x + n + n * na, par[3], (int64_t) par[4], out);
+  const char* fn = "rv_op_50";
+  rv_len_(fn, "par", np, 5);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), na = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  const int64_t m = rv_i64_(fn, par, 2, 0, RV_N_MAX), B = rv_i64_(fn, par, 4, 0, 0);
+  rv_len_(fn, "x", nx, rv_n(n) * (rv_n(1) + na + m)); rv_len_(fn, "out", nout, rv_n(na) * (8 + 3 * n));
+  return rv_tail_covar(n, na, m, x, x + n, x + n + n * na, par[3], B, out);
 }
 }  // namespace
 

@@ -24,9 +24,9 @@ function fit_garch11(e; gjr = false, quiet = false, raw = false)
     wn = Ref{Cint}(0); lvr = Ref{Float64}(0.0)
     cx = _ctx()
     st = ccall((:sl_garch11_estimate, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint}, Ptr{Float64},
-                Ptr{Float64}, Ref{Float64}, Ref{Float64}, Ref{Cint}, Ref{Float64}), cx, Cint(n), ev, Cint(gjr), Cint(raw), p, ll, code,
-               meth, s2, z, s2i, pers, wn, lvr)
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Int64, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint},
+                Ptr{Float64}, Ptr{Float64}, Ref{Float64}, Ref{Float64}, Ref{Cint}, Ref{Float64}),
+               cx, Cint(n), ev, Cint(gjr), Cint(raw), Int64(length(p)), p, ll, code, meth, s2, z, s2i, pers, wn, lvr)
     _finish(cx, st)
     method = _GARCH_METHODS[meth[] + 1]
     # seit 1.7.0 Code 3: Randlösung, Rückfall auf konstante Schwankung mit Hinweis
@@ -64,9 +64,10 @@ function ms_garch_fit(y, K, model; cores = 1)
     ll = Ref{Float64}(0.0); code = Ref{Cint}(0)
     cx = _ctx()
     st = ccall((:sl_msgarch_estimate_mt, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-                Ptr{Int32}, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Cint),
-               cx, Cint(n), yv, Cint(K), Cint(model == "gjrGARCH"), om, al, be, ga, P, reg, s2, ll, code, Cint(_threads(cores)))
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
+                Int64, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Cint),
+               cx, Cint(n), yv, Cint(K), Cint(model == "gjrGARCH"), om, al, be, ga, Int64(length(P)), P, reg, s2, ll,
+               code, Cint(_threads(cores)))
     _finish(cx, st)
     _P.RList("omega" => om, "alpha" => al, "beta" => be, "gamma" => ga, "P" => P, "regimes" => reg, "s2" => s2,
              "loglik" => ll[], "convergence" => Int(code[]))

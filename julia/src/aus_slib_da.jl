@@ -12,9 +12,10 @@ function da_rf(day::Vector{Float64}, rate::Vector{Float64}, kk::Vector{Int32}, d
     r = Vector{Float64}(undef, max(nk - 1, 0)); cum = Vector{Float64}(undef, n); ann = Ref{Float64}(0.0)
     nn = zeros(Int64, 2)
     cx = _ctx()
-    s = ccall((:sl_da_rf, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Int32},
-              Ptr{Float64}, Ref{Float64}, Ptr{Float64}, Ptr{Int64}), cx, n, day, rate,
-              defl === nothing ? C_NULL : defl, nk, kk, r, ann, cum, nn)
+    s = ccall((:sl_da_rf, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+              Int64, Ptr{Int32}, Int64, Ptr{Float64}, Ref{Float64}, Ptr{Float64}, Int64, Ptr{Int64}), cx, n, day,
+              length(rate), rate, defl === nothing ? 0 : length(defl), defl === nothing ? C_NULL : defl, nk, kk,
+              length(r), r, ann, cum, length(nn), nn)
     _finish(cx, s)
     return r, ann[], cum, nn
 end
@@ -24,8 +25,8 @@ function da_periods(day::Vector{Float64}, value::Vector{Float64}, unit::Abstract
     n = length(day)
     idx = Vector{Int64}(undef, n); ret = Vector{Float64}(undef, n); m = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_da_periods, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ref{Int64},
-              Ptr{Int64}, Ptr{Float64}), cx, n, day, value, Cint(_KAL_EINHEIT[unit]), m, idx, ret)
+    s = ccall((:sl_da_periods, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Ref{Int64},
+              Ptr{Int64}, Ptr{Float64}), cx, n, day, length(value), value, Cint(_KAL_EINHEIT[unit]), m, idx, ret)
     _finish(cx, s)
     return Int[Int(idx[i]) for i in 1:m[]], ret[1:m[]]
 end
@@ -36,8 +37,9 @@ function da_drawdowns(day::Vector{Float64}, value::Vector{Float64})
     rows = Vector{Int32}(undef, 3 * cap); depth = Vector{Float64}(undef, cap); days = Vector{Float64}(undef, 3 * cap)
     nd = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_da_drawdowns, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ref{Int64}, Ptr{Int32},
-              Ptr{Float64}, Ptr{Float64}), cx, n, day, value, nd, rows, depth, days)
+    s = ccall((:sl_da_drawdowns, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Int64},
+              Int64, Ptr{Int32}, Int64, Ptr{Float64}, Int64, Ptr{Float64}), cx, n, day, length(value), value, nd,
+              length(rows), rows, length(depth), depth, length(days), days)
     _finish(cx, s)
     k = Int(nd[])
     return reshape(rows[1:3k], k, 3), depth[1:k], reshape(days[1:3k], k, 3)
@@ -49,10 +51,12 @@ function da_metrics(day::Vector{Float64}, value::Vector{Float64}, handel::Vector
     nl = length(levels)
     out = Vector{Float64}(undef, 28 + 4 * nl); lgl = zeros(Cint, 2); rw = zeros(Int64, 5)
     cx = _ctx()
-    s = ccall((:sl_da_metrics, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ptr{Float64},
-              Ptr{Float64}, Float64, Float64, Cint, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Cint}, Ptr{Int64}),
-              cx, length(day), day, value, handel, rate, defl === nothing ? C_NULL : defl, b0, ppy, nl, levels, 0, out,
-              lgl, rw)
+    s = ccall((:sl_da_metrics, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cint},
+              Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Float64, Cint, Ptr{Float64}, Cint, Int64, Ptr{Float64},
+              Int64, Ptr{Cint}, Int64, Ptr{Int64}),
+              cx, length(day), day, length(value), value, length(handel), handel, length(rate), rate,
+              defl === nothing ? 0 : length(defl), defl === nothing ? C_NULL : defl, b0, ppy, nl, levels, 0,
+              length(out), out, length(lgl), lgl, length(rw), rw)
     _finish(cx, s)
     return out, lgl, rw
 end
@@ -63,9 +67,12 @@ function da_rolling(day::Vector{Float64}, value::Vector{Float64}, cum::Vector{Fl
     n = length(day); nb = day_b === nothing ? 0 : length(day_b)
     row = Vector{Int32}(undef, n + 1); out = Vector{Float64}(undef, 6 * (n + 1)); m = Ref{Int64}(0); ne = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_da_rolling, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64,
-              Ptr{Float64}, Ptr{Float64}, Int64, Cint, Ref{Int64}, Ptr{Int32}, Ptr{Float64}, Ref{Int64}),
-              cx, n, day, value, cum, nb, nb == 0 ? C_NULL : day_b, nb == 0 ? C_NULL : val_b, w, 1, m, row, out, ne)   # seit 1.7.0 Regel 1
+    s = ccall((:sl_da_rolling, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+              Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Cint, Ref{Int64}, Ptr{Int32}, Int64,
+              Ptr{Float64}, Ref{Int64}),
+              cx, n, day, length(value), value, length(cum), cum, nb, nb == 0 ? C_NULL : day_b,
+              nb == 0 ? 0 : length(val_b), nb == 0 ? C_NULL : val_b, w, 1, m, row, length(out), out,
+              ne)   # seit 1.7.0 Regel 1
     _finish(cx, s)
     k = Int(m[])
     k == 0 && return nothing
@@ -78,11 +85,14 @@ function da_benchmark(day_s::Vector{Float64}, val_s::Vector{Float64}, handel_s::
                       handel_b::Vector{Cint}, ppy::Float64, cagr_s::Float64, cagr_b::Float64)
     out = fill(NaN, 14); sd0 = zeros(Cint, 3); nn = zeros(Int64, 2); nk = Ref{Int64}(0); code = Ref{Cint}(0)
     cx = _ctx()
-    s = ccall((:sl_da_benchmark, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ptr{Float64},
-              Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Float64, Float64, Float64, Cint, Ptr{Float64},
-              Ref{Int64}, Ptr{Cint}, Ptr{Int64}, Ref{Cint}),
-              cx, length(day_s), day_s, val_s, handel_s, rate, defl === nothing ? C_NULL : defl, length(day_b), day_b,
-              val_b, handel_b, ppy, cagr_s, cagr_b, 1, out, nk, sd0, nn, code)   # seit 1.7.0 Regel 1: ppy aus den gemeinsamen Renditen
+    s = ccall((:sl_da_benchmark, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+              Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+              Ptr{Cint}, Float64, Float64, Float64, Cint, Int64, Ptr{Float64}, Ref{Int64}, Int64, Ptr{Cint}, Int64,
+              Ptr{Int64}, Ref{Cint}),
+              cx, length(day_s), day_s, length(val_s), val_s, length(handel_s), handel_s, length(rate), rate,
+              defl === nothing ? 0 : length(defl), defl === nothing ? C_NULL : defl, length(day_b), day_b,
+              length(val_b), val_b, length(handel_b), handel_b, ppy, cagr_s, cagr_b, 1, length(out), out, nk,
+              length(sd0), sd0, length(nn), nn, code)   # seit 1.7.0 Regel 1: ppy aus den gemeinsamen Renditen
     _finish(cx, s)
     return out, Int(nk[]), Int(code[]), sd0, nn
 end
@@ -96,9 +106,11 @@ function da_cor(n::Vector{Int64}, day::Vector{Float64}, val::Vector{Float64}; ha
     hp = handel === nothing ? Ptr{Cint}(C_NULL) : pointer(handel)
     cx = _ctx()
     # seit 1.7.0 mit handel Regel 1 (Tagesrenditen von echtem zu echtem gemeinsamen Tag)
-    s = GC.@preserve handel ccall((:sl_da_cor, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Int64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Cint,
-              Ref{Int64}, Ref{Int64}, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ref{Cint}),
-              cx, k, n, day, val, hp, handel === nothing ? 0 : 1, nc, nm, cd, cm, sd0, code)
+    s = GC.@preserve handel ccall((:sl_da_cor, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Int64}, Int64, Ptr{Float64}, Int64,
+              Ptr{Float64}, Int64, Ptr{Cint}, Cint, Ref{Int64}, Ref{Int64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+              Int64, Ptr{Cint}, Ref{Cint}),
+              cx, k, n, length(day), day, length(val), val, handel === nothing ? 0 : length(handel), hp,
+              handel === nothing ? 0 : 1, nc, nm, length(cd), cd, length(cm), cm, length(sd0), sd0, code)
     _finish(cx, s)
     return Int(code[]), reshape(cd, k, k), reshape(cm, k, k), sd0
 end
@@ -108,8 +120,8 @@ function da_reihe(day::Vector{Float64}, value::Vector{Float64})
     n = length(day)
     rows = Vector{Int64}(undef, n); m = Ref{Int64}(0); no = Ref{Int64}(0); nd = Ref{Int64}(0); code = Ref{Cint}(0)
     cx = _ctx()
-    s = ccall((:sl_da_reihe, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ref{Int64}, Ptr{Int64},
-              Ref{Int64}, Ref{Int64}, Ref{Cint}), cx, n, day, value, m, rows, no, nd, code)
+    s = ccall((:sl_da_reihe, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Int64},
+              Ptr{Int64}, Ref{Int64}, Ref{Int64}, Ref{Cint}), cx, n, day, length(value), value, m, rows, no, nd, code)
     _finish(cx, s)
     return Int[Int(rows[i]) for i in 1:m[]], Int(no[]), Int(nd[]), Int(code[])
 end

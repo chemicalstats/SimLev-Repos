@@ -38,10 +38,43 @@ struct Mem {
     ~Mem() { for (int i = 0; i < n; i++) free(p[i]); }
 };
 
+/* Längen: Feld, das NULL sein darf (dann 0 Werte), sonst genau soll Werte */
+inline int pruef_opt(sl_ctx *cx, const char *fn, const char *feld, const void *p, int64_t ist, int64_t soll)
+{
+    return slc_pruef_len(cx, fn, feld, ist, p ? soll : 0);
+}
+
+/* Längen: a b (ohne Überlauf) Werte, genau (cap = 0) bzw. mindestens (cap = 1) */
+inline int pruef_ab(sl_ctx *cx, const char *fn, const char *feld, int64_t ist, int64_t a, int64_t b, int cap)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, fn, feld, a, b, &s) != SL_OK) return cx->status;
+    return cap ? slc_pruef_cap(cx, fn, feld, ist, s) : slc_pruef_len(cx, fn, feld, ist, s);
+}
+
+/* Längen: a b c (ohne Überlauf) Werte, genau (cap = 0) bzw. mindestens (cap = 1) */
+inline int pruef_abc(sl_ctx *cx, const char *fn, const char *feld, int64_t ist, int64_t a, int64_t b, int64_t c,
+                     int cap)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, fn, feld, a, b, &s) != SL_OK) return cx->status;
+    return pruef_ab(cx, fn, feld, ist, s, c, cap);
+}
+
+/* Zahl der Paare d (d - 1) / 2 ohne Überlauf (d >= 1) */
+inline int pruef_paare(sl_ctx *cx, const char *fn, const char *feld, int64_t d, int64_t *np)
+{
+    int64_t s;
+    *np = 0;
+    if (slc_pruef_prod(cx, fn, feld, d, d - 1, &s) != SL_OK) return cx->status;
+    *np = s / 2;
+    return SL_OK;
+}
+
 /* Pearson-Korrelation zweier Reihen wie .sl_cor(x, y) (use "everything"); *sd0 Streuung 0 */
 inline int cor2(sl_ctx *cx, int64_t n, const double *x, const double *y, int method, double *r, int *sd0)
 {
-    return sl_r_cor(cx, n, 1, x, 0, 1, y, 0, 4, method, 1, r, sd0);
+    return sl_r_cor(cx, n, 1, n, x, 0, 1, n, y, 0, 4, method, 1, 1, r, sd0);
 }
 
 /* .kendall(x, y): endlich -> tau-b (NA bei n < 2 und ohne Streuung), sonst cor(x, y, method = "kendall") */
@@ -135,7 +168,7 @@ int regime_cor(sl_ctx *cx, int64_t n, int64_t d, const double *X, const int32_t 
                 memcpy(Y + m * j, rk, (size_t) m * sizeof(double));
             }
         }
-        st = sl_r_cor(cx, m, d, Y, 1, 0, NULL, 0, 4, 0, 1, C, &sd0);
+        st = sl_r_cor(cx, m, d, m * d, Y, 1, 0, 0, NULL, 0, 4, 0, 1, d * d, C, &sd0);
         if (st != SL_OK) return st;
         for (p = 0; p < npair; p++) out[p + npair * l] = C[(pi[p] - 1) + d * (pj[p] - 1)];
     }
@@ -179,8 +212,9 @@ double pwert(int64_t n, const double *dd, int regel, int64_t *wi, int64_t *nf)
 
 extern "C" {
 
-int sl_dep_tail(sl_ctx *cx, int64_t n, const double *x, const double *y, const double *u, const double *v, double nf,
-                int64_t np, const double *p, int regel, double *out, int64_t *m, int *code)
+int sl_dep_tail(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t n_u, const double *u,
+                int64_t n_v, const double *v, double nf, int64_t np, const double *p, int regel, int64_t cap_out,
+                double *out, int64_t *m, int *code)
 {
     Mem mem;
     double *w, *xf, *yf, *uf, *vf, r6[6];
@@ -188,6 +222,13 @@ int sl_dep_tail(sl_ctx *cx, int64_t n, const double *x, const double *y, const d
     int st;
     *code = 0;
     if (n < 0 || np < 0 || (regel & ~SL_DEP_TEILER_K) != 0) return sl_fail(cx, SL_EARG, "interner Fehler: dep_tail");
+    /* u und v nur gemeinsam (mit u gegeben wird v gelesen) */
+    if (slc_pruef_len(cx, "sl_dep_tail", "y", n_y, n) != SL_OK ||
+        pruef_opt(cx, "sl_dep_tail", "u", u, n_u, n) != SL_OK ||
+        pruef_opt(cx, "sl_dep_tail", "v", v, n_v, n) != SL_OK ||
+        (u != NULL && v == NULL && slc_pruef_len(cx, "sl_dep_tail", "v", n_v, n) != SL_OK) ||
+        pruef_ab(cx, "sl_dep_tail", "out", cap_out, np, 6, 1) != SL_OK)
+        return cx->status;
     w = (double *) mem.get((size_t) (6 * n + 6) * sizeof(double));
     if (!w) return sl_fail(cx, SL_ENOMEM, "dep_tail: kein Speicher");
     xf = w + 2 * n; yf = w + 3 * n; uf = w + 4 * n; vf = w + 5 * n;
@@ -206,13 +247,14 @@ int sl_dep_tail(sl_ctx *cx, int64_t n, const double *x, const double *y, const d
     return SL_OK;
 }
 
-int sl_dep_regime_breaks(sl_ctx *cx, int64_t n, const double *cv, int k, double *br, int *nbr)
+int sl_dep_regime_breaks(sl_ctx *cx, int64_t n, const double *cv, int k, int64_t cap_br, double *br, int *nbr)
 {
     Mem mem;
     int64_t i, j, m = 0, nu = 0, ni;
     double *v, *u, *pr, *qs, *b, *val;
     *nbr = 0;
     if (n < 0 || k < 1) return sl_fail(cx, SL_EARG, "interner Fehler: dep_regime_breaks");
+    if (slc_pruef_cap(cx, "sl_dep_regime_breaks", "br", cap_br, (int64_t) k - 1) != SL_OK) return cx->status;
     v = (double *) mem.get((size_t) (2 * n + 1) * sizeof(double));
     pr = (double *) mem.get((size_t) (4 * k + 4) * sizeof(double));
     if (!v || !pr) return sl_fail(cx, SL_ENOMEM, "dep_regime_breaks: kein Speicher");
@@ -254,12 +296,18 @@ int sl_dep_regime_breaks(sl_ctx *cx, int64_t n, const double *cv, int k, double 
     return SL_OK;
 }
 
-int sl_dep_regime_cor(sl_ctx *cx, int64_t n, int64_t d, const double *X, const int32_t *reg, int nlev, int64_t npair,
-                      const int32_t *pi, const int32_t *pj, int rank, double *out)
+int sl_dep_regime_cor(sl_ctx *cx, int64_t n, int64_t d, int64_t n_X, const double *X, int64_t n_reg, const int32_t *reg,
+                      int nlev, int64_t npair, const int32_t *pi, int64_t n_pj, const int32_t *pj, int rank,
+                      int64_t cap_out, double *out)
 {
     Mem mem;
     double *Y, *rk, *C;
     if (n < 0 || d < 1 || nlev < 0 || npair < 0) return sl_fail(cx, SL_EARG, "interner Fehler: dep_regime_cor");
+    if (pruef_ab(cx, "sl_dep_regime_cor", "X", n_X, n, d, 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_regime_cor", "reg", n_reg, n) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_regime_cor", "pj", n_pj, npair) != SL_OK ||
+        pruef_ab(cx, "sl_dep_regime_cor", "out", cap_out, npair, nlev, 1) != SL_OK)
+        return cx->status;
     for (int64_t p = 0; p < npair; p++)
         if (pi[p] < 1 || pi[p] > d || pj[p] < 1 || pj[p] > d) return sl_fail(cx, SL_EARG, "interner Fehler: dep_regime_cor Paar");
     Y = (double *) mem.get((size_t) (n * d + n + d * d) * sizeof(double));
@@ -268,9 +316,10 @@ int sl_dep_regime_cor(sl_ctx *cx, int64_t n, int64_t d, const double *X, const i
     return regime_cor(cx, n, d, X, reg, nlev, npair, pi, pj, rank, Y, rk, C, out);
 }
 
-int sl_dep_cond_stats(sl_ctx *cx, int64_t n, int64_t d, const double *X, const double *cv, const int32_t *reg,
-                      int nlev, int64_t npair, const int32_t *pi, const int32_t *pj, double ppy, double tail_q,
-                      int regel, double *out, double *mean_state, int *warn)
+int sl_dep_cond_stats(sl_ctx *cx, int64_t n, int64_t d, int64_t n_X, const double *X, int64_t n_cv, const double *cv,
+                      int64_t n_reg, const int32_t *reg, int nlev, int64_t npair, const int32_t *pi, int64_t n_pj,
+                      const int32_t *pj, double ppy, double tail_q, int regel, int64_t cap_out, double *out,
+                      int64_t cap_mean_state, double *mean_state, int64_t cap_warn, int *warn)
 {
     Mem mem;
     double *x, *y, *w, *ux, *vy, *db, r6[6], val;
@@ -278,6 +327,14 @@ int sl_dep_cond_stats(sl_ctx *cx, int64_t n, int64_t d, const double *X, const d
     int sd0, st;
     if (n < 0 || d < 1 || nlev < 0 || npair < 0 || (regel & ~SL_DEP_TEILER_K) != 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_cond_stats");
+    if (pruef_ab(cx, "sl_dep_cond_stats", "X", n_X, n, d, 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_cond_stats", "cv", n_cv, n) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_cond_stats", "reg", n_reg, n) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_cond_stats", "pj", n_pj, npair) != SL_OK ||
+        pruef_abc(cx, "sl_dep_cond_stats", "out", cap_out, npair, nlev, 10, 1) != SL_OK ||
+        slc_pruef_cap(cx, "sl_dep_cond_stats", "mean_state", cap_mean_state, nlev) != SL_OK ||
+        pruef_ab(cx, "sl_dep_cond_stats", "warn", cap_warn, npair, nlev, 1) != SL_OK)
+        return cx->status;
     x = (double *) mem.get((size_t) (12 * n + 12) * sizeof(double));
     ib = (int64_t *) mem.get((size_t) (2 * n + 2) * sizeof(int64_t));
     if (!x || !ib) return sl_fail(cx, SL_ENOMEM, "dep_cond_stats: kein Speicher");
@@ -334,9 +391,10 @@ int sl_dep_cond_stats(sl_ctx *cx, int64_t n, int64_t d, const double *X, const d
     return SL_OK;
 }
 
-int sl_dep_boot(sl_ctx *cx, sl_rng *rs, int64_t n, int64_t d, const double *X, const int32_t *reg, int nlev,
-                int64_t npair, const int32_t *pi, const int32_t *pj, int64_t B, double block, const double *cs,
-                int regel, double *ci, double *dif, int64_t *nfin)
+int sl_dep_boot(sl_ctx *cx, sl_rng *rs, int64_t n, int64_t d, int64_t n_X, const double *X, int64_t n_reg,
+                const int32_t *reg, int nlev, int64_t npair, const int32_t *pi, int64_t n_pj, const int32_t *pj,
+                int64_t B, double block, int64_t n_cs, const double *cs, int regel, int64_t cap_ci, double *ci,
+                int64_t cap_dif, double *dif, int64_t cap_nfin, int64_t *nfin)
 {
     Mem mem;
     double *bp, *bs, *Xb, *Y, *rk, *C, *v, *w, *dd, q2[2];
@@ -347,6 +405,14 @@ int sl_dep_boot(sl_ctx *cx, sl_rng *rs, int64_t n, int64_t d, const double *X, c
     if (n < 1 || d < 1 || nlev < 2 || npair < 1 || B < 1 || n > INT32_MAX || !cs ||
         (regel & ~(SL_DEP_P_ZUSCHLAG | SL_DEP_MINDESTZAHL)) != 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_boot");
+    if (pruef_ab(cx, "sl_dep_boot", "X", n_X, n, d, 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_boot", "reg", n_reg, n) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_boot", "pj", n_pj, npair) != SL_OK ||
+        pruef_abc(cx, "sl_dep_boot", "cs", n_cs, npair, nlev, 10, 0) != SL_OK ||
+        pruef_abc(cx, "sl_dep_boot", "ci", cap_ci, npair, nlev, 2, 1) != SL_OK ||
+        pruef_ab(cx, "sl_dep_boot", "dif", cap_dif, npair, 8, 1) != SL_OK ||
+        pruef_ab(cx, "sl_dep_boot", "nfin", cap_nfin, npair, 2, 1) != SL_OK)
+        return cx->status;
     for (p = 0; p < npair; p++)
         if (pi[p] < 1 || pi[p] > d || pj[p] < 1 || pj[p] > d) return sl_fail(cx, SL_EARG, "interner Fehler: dep_boot Paar");
     bp = (double *) mem.get((size_t) (2 * K * B) * sizeof(double));
@@ -409,25 +475,34 @@ int sl_dep_boot(sl_ctx *cx, sl_rng *rs, int64_t n, int64_t d, const double *X, c
     return SL_OK;
 }
 
-int sl_dep_cormat(sl_ctx *cx, int64_t n, int64_t d, const double *X, int which, double *C, int *sd0)
+int sl_dep_cormat(sl_ctx *cx, int64_t n, int64_t d, int64_t n_X, const double *X, int which, int64_t cap_C, double *C,
+                  int64_t cap_sd0, int *sd0)
 {
     Mem mem;
     int64_t i, j, k, c = 0;
     int st, s0;
     if (n < 0 || d < 1 || which < 0 || which > 7) return sl_fail(cx, SL_EARG, "interner Fehler: dep_cormat");
+    {
+        const int64_t nm = (which & 1) + ((which >> 1) & 1) + ((which >> 2) & 1);   /* Zahl der Matrizen */
+        if (pruef_ab(cx, "sl_dep_cormat", "X", n_X, n, d, 0) != SL_OK ||
+            pruef_abc(cx, "sl_dep_cormat", "C", cap_C, nm, d, d, 1) != SL_OK ||
+            slc_pruef_cap(cx, "sl_dep_cormat", "sd0", cap_sd0, nm) != SL_OK)
+            return cx->status;
+    }
     for (int b = 0; b < 3; b++) {
         if (!(which & (1 << b))) continue;
         double *M = C + d * d * c;
         sd0[c] = 0;
         if (b < 2) {
-            if ((st = sl_r_cor(cx, n, d, X, 1, 0, NULL, 0, 4, b == 0 ? 0 : 2, 1, M, &s0)) != SL_OK) return st;
+            if ((st = sl_r_cor(cx, n, d, n * d, X, 1, 0, 0, NULL, 0, 4, b == 0 ? 0 : 2, 1, d * d, M, &s0)) != SL_OK)
+                return st;
             sd0[c] = s0 != 0;
         } else {
             /* .kendall(X): alle Werte endlich -> Tau-b je Paar (Diagonale 1), sonst cor(X, method = "kendall") */
             int fin = 1;
             for (i = 0; i < n * d && fin; i++) fin = isfinite(X[i]);
             if (!fin) {
-                if ((st = sl_r_cor(cx, n, d, X, 1, 0, NULL, 0, 4, 1, 1, M, &s0)) != SL_OK) return st;
+                if ((st = sl_r_cor(cx, n, d, n * d, X, 1, 0, 0, NULL, 0, 4, 1, 1, d * d, M, &s0)) != SL_OK) return st;
                 sd0[c] = s0 != 0;
             } else {
                 int64_t *ib = (int64_t *) mem.get((size_t) (2 * n + 2) * sizeof(int64_t));
@@ -447,30 +522,46 @@ int sl_dep_cormat(sl_ctx *cx, int64_t n, int64_t d, const double *X, int which, 
     return SL_OK;
 }
 
-int sl_dep_basis(sl_ctx *cx, int64_t n, int64_t d, const double *X, const double *day, double w_in, int64_t nq,
-                 const double *q, int regel, double *ppy, double *window, double *C, int *sd0, double *tail,
+int sl_dep_basis(sl_ctx *cx, int64_t n, int64_t d, int64_t n_X, const double *X, int64_t n_day, const double *day,
+                 double w_in, int64_t nq, const double *q, int regel, double *ppy, double *window, int64_t cap_C,
+                 double *C, int64_t cap_sd0, int *sd0, int64_t cap_tail, double *tail, int64_t cap_ptab,
                  double *ptab)
 {
     Mem mem;
     int64_t p, k, m;
     int st, code;
     if (n < 1 || d < 2 || nq < 1 || (regel & ~SL_DEP_TEILER_K) != 0) return sl_fail(cx, SL_EARG, "interner Fehler: dep_basis");
-    const int64_t np = sl_r_combn((int) d, 2, NULL);
+    {
+        int64_t npp, q2;
+        if (pruef_ab(cx, "sl_dep_basis", "X", n_X, n, d, 0) != SL_OK ||
+            slc_pruef_len(cx, "sl_dep_basis", "day", n_day, n) != SL_OK ||
+            pruef_abc(cx, "sl_dep_basis", "C", cap_C, 3, d, d, 1) != SL_OK ||
+            slc_pruef_cap(cx, "sl_dep_basis", "sd0", cap_sd0, 3) != SL_OK ||
+            pruef_paare(cx, "sl_dep_basis", "tail", d, &npp) != SL_OK ||
+            pruef_abc(cx, "sl_dep_basis", "tail", cap_tail, npp, nq, 6, 1) != SL_OK ||
+            pruef_paare(cx, "sl_dep_basis", "ptab", d, &npp) != SL_OK ||
+            slc_pruef_prod(cx, "sl_dep_basis", "ptab", 2, nq, &q2) != SL_OK ||
+            pruef_ab(cx, "sl_dep_basis", "ptab", cap_ptab, npp, 3 + q2, 1) != SL_OK)
+            return cx->status;
+    }
+    const int64_t np = slc_r_combn((int) d, 2, NULL);
     int32_t *pr = (int32_t *) mem.get((size_t) (2 * np) * sizeof(int32_t));
     double *t6 = (double *) mem.get((size_t) (6 * nq) * sizeof(double));
     if (!pr || !t6) return sl_fail(cx, SL_ENOMEM, "dep_basis: kein Speicher");
-    sl_r_combn((int) d, 2, pr);
+    slc_r_combn((int) d, 2, pr);
     /* Perioden je Jahr ((Zahl - 1) / Spanne in Jahren) und Fenster max(10, round(ppy)) */
-    if ((st = sl_kal_ppy(cx, n, day, NULL, 0, ppy)) != SL_OK) return st;
+    if ((st = sl_kal_ppy(cx, n, day, 0, NULL, 0, ppy)) != SL_OK) return st;
     if (w_in == w_in) *window = w_in;
     else {
         const double r = sl_r_fround(*ppy, 0.0);
         *window = r != r ? r : (r > DEP_FENSTER_MIN ? r : 10.0);
     }
-    if ((st = sl_dep_cormat(cx, n, d, X, 7, C, sd0)) != SL_OK) return st;
+    if ((st = sl_dep_cormat(cx, n, d, n_X, X, 7, cap_C, C, cap_sd0, sd0)) != SL_OK) return st;
     for (p = 0; p < np; p++) {
         const int64_t a = pr[2 * p] - 1, b = pr[2 * p + 1] - 1;
-        if ((st = sl_dep_tail(cx, n, X + n * a, X + n * b, NULL, NULL, 0.0, nq, q, regel, t6, &m, &code)) != SL_OK) return st;
+        /* x, y: Spalten a, b von X (je n Werte); t6 mit 6 nq Plätzen */
+        st = sl_dep_tail(cx, n, X + n * a, n, X + n * b, 0, NULL, 0, NULL, 0.0, nq, q, regel, 6 * nq, t6, &m, &code);
+        if (st != SL_OK) return st;
         if (code) return sl_fail(cx, SL_EARG, "interner Fehler: dep_basis Tail");
         for (k = 0; k < nq; k++)
             for (int c = 0; c < 6; c++) tail[p + np * (k + nq * c)] = t6[k + nq * c];
@@ -486,8 +577,8 @@ int sl_dep_basis(sl_ctx *cx, int64_t n, int64_t d, const double *X, const double
     return SL_OK;
 }
 
-int sl_dep_pair_stats(sl_ctx *cx, int64_t n, int64_t d, const double *L, int64_t agg, double q, int regel, double *out,
-                      int *code, int64_t *wo, int *warn)
+int sl_dep_pair_stats(sl_ctx *cx, int64_t n, int64_t d, int64_t n_L, const double *L, int64_t agg, double q, int regel,
+                      int64_t cap_out, double *out, int *code, int64_t *wo, int64_t cap_warn, int *warn)
 {
     Mem mem;
     double *A, *xf, *yf, *uf, *vf, *w, *db, r6[6], val;
@@ -497,6 +588,14 @@ int sl_dep_pair_stats(sl_ctx *cx, int64_t n, int64_t d, const double *L, int64_t
     if (wo) *wo = 0;
     if (n < 0 || d < 2 || agg < 1 || (regel & ~SL_DEP_TEILER_K) != 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_pair_stats");
+    {
+        int64_t npp;
+        if (pruef_ab(cx, "sl_dep_pair_stats", "L", n_L, n, d, 0) != SL_OK ||
+            pruef_paare(cx, "sl_dep_pair_stats", "out", d, &npp) != SL_OK ||
+            pruef_ab(cx, "sl_dep_pair_stats", "out", cap_out, 5, npp, 1) != SL_OK ||
+            slc_pruef_cap(cx, "sl_dep_pair_stats", "warn", cap_warn, npp) != SL_OK)
+            return cx->status;
+    }
     k = n / agg;
     if (k < DEP_PAAR_N_MIN) { *code = 1; return SL_OK; }
     A = (double *) mem.get((size_t) (k * d + 8 * k + 8) * sizeof(double));
@@ -529,12 +628,17 @@ int sl_dep_pair_stats(sl_ctx *cx, int64_t n, int64_t d, const double *L, int64_t
     return SL_OK;
 }
 
-int sl_dep_path_pick(sl_ctx *cx, int64_t npath, double max_paths, int regel, int32_t *idx, int64_t *m)
+int sl_dep_path_pick(sl_ctx *cx, int64_t npath, double max_paths, int regel, int64_t cap_idx, int32_t *idx,
+                     int64_t *m)
 {
     int64_t i, k;
     if (npath < 0 || npath > INT32_MAX || !(max_paths >= 1) || (regel != 0 && regel != SL_DEP_PFADE_GLEICH))
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_path_pick");
     k = max_paths >= (double) npath ? npath : (int64_t) max_paths;
+    /* Platz für idx erst nach dem Zählen bekannt (NULL: nur zählen) */
+    if (idx ? slc_pruef_cap(cx, "sl_dep_path_pick", "idx", cap_idx, k) != SL_OK
+            : slc_pruef_len(cx, "sl_dep_path_pick", "idx", cap_idx, 0) != SL_OK)
+        return cx->status;
     *m = k;
     /* seit 1.7.0 (SL_DEP_PFADE_GLEICH): gleichmäßig über alle Pfade, Pfad floor(i npath / k) + 1 für i = 0 ... k - 1
        (bis 1.6.6 die ersten k; bei ESS sind die Pfade nach Kombination geordnet) */
@@ -542,13 +646,18 @@ int sl_dep_path_pick(sl_ctx *cx, int64_t npath, double max_paths, int regel, int
     return SL_OK;
 }
 
-int sl_dep_paths_sum(sl_ctx *cx, int64_t nm, int64_t np, const double *P, const double *h, double *out)
+int sl_dep_paths_sum(sl_ctx *cx, int64_t nm, int64_t np, int64_t n_P, const double *P, int64_t n_h, const double *h,
+                     int64_t cap_out, double *out)
 {
     Mem mem;
     double *v, *w, q2[2] = {0.05, 0.95}, o2[2], med;
     int64_t *wi, i, c;
     int st;
     if (nm < 0 || np < 0) return sl_fail(cx, SL_EARG, "interner Fehler: dep_paths_sum");
+    if (pruef_ab(cx, "sl_dep_paths_sum", "P", n_P, nm, np, 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_dep_paths_sum", "h", n_h, nm) != SL_OK ||
+        pruef_ab(cx, "sl_dep_paths_sum", "out", cap_out, nm, 4, 1) != SL_OK)
+        return cx->status;
     v = (double *) mem.get((size_t) (2 * np + 2) * sizeof(double));
     wi = (int64_t *) mem.get((size_t) (np + 1) * sizeof(int64_t));
     if (!v || !wi) return sl_fail(cx, SL_ENOMEM, "dep_paths_sum: kein Speicher");
@@ -569,8 +678,9 @@ int sl_dep_paths_sum(sl_ctx *cx, int64_t nm, int64_t np, const double *P, const 
     return SL_OK;
 }
 
-int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, const double *Z, int regel, double *Qb, double *a, double *b,
-               double *nll, double *Rt, int *code, unsigned char *flat, int32_t *ij, double *test)
+int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, int64_t n_Z, const double *Z, int regel, int64_t cap_Qb, double *Qb,
+               double *a, double *b, double *nll, int64_t cap_Rt, double *Rt, int *code, unsigned char *flat,
+               int64_t cap_ij, int32_t *ij, int64_t cap_test, double *test)
 {
     Mem mem;
     double *ev, nl2;
@@ -580,6 +690,17 @@ int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, const double *Z, int regel, dou
     if (n < 1 || k < 2 || n > INT32_MAX || k > INT32_MAX || (regel & ~(SL_DEP_DCC_RASTER | SL_DEP_DCC_TEST)) != 0 ||
         ((regel & SL_DEP_DCC_TEST) && !test))
         return sl_fail(cx, SL_EARG, "interner Fehler: dep_dcc");
+    {
+        int64_t npp;
+        if (pruef_ab(cx, "sl_dep_dcc", "Z", n_Z, n, k, 0) != SL_OK ||
+            pruef_ab(cx, "sl_dep_dcc", "Qb", cap_Qb, k, k, 1) != SL_OK ||
+            pruef_paare(cx, "sl_dep_dcc", "Rt", k, &npp) != SL_OK ||
+            pruef_ab(cx, "sl_dep_dcc", "Rt", cap_Rt, n, npp, 1) != SL_OK ||
+            slc_pruef_cap(cx, "sl_dep_dcc", "ij", cap_ij, 2) != SL_OK ||
+            (test ? slc_pruef_cap(cx, "sl_dep_dcc", "test", cap_test, 3) != SL_OK
+                  : slc_pruef_len(cx, "sl_dep_dcc", "test", cap_test, 0) != SL_OK))
+            return cx->status;
+    }
     if (test) test[0] = test[1] = test[2] = SLR_NA;
     for (j = 0; j < k; j++) {
         const double v = sl_r_var(n, Z + n * j), sd = v != v ? v : sqrt(v);
@@ -587,10 +708,10 @@ int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, const double *Z, int regel, dou
         any = any || flat[j];
     }
     if (any) { *code = 1; return SL_OK; }
-    if ((st = sl_r_cor(cx, n, k, Z, 1, 0, NULL, 0, 4, 0, 1, Qb, &sd0)) != SL_OK) return st;
+    if ((st = sl_r_cor(cx, n, k, n_Z, Z, 1, 0, 0, NULL, 0, 4, 0, 1, k * k, Qb, &sd0)) != SL_OK) return st;
     ev = (double *) mem.get((size_t) k * sizeof(double));
     if (!ev) return sl_fail(cx, SL_ENOMEM, "dep_dcc: kein Speicher");
-    if ((st = sl_eigen_sym(cx, (int) k, Qb, 0, ev, NULL)) != SL_OK) return st;
+    if ((st = sl_eigen_sym(cx, (int) k, k * k, Qb, 0, ev, 0, NULL)) != SL_OK) return st;
     {
         /* min(ev) wie R (fehlend, sobald ein Wert fehlt) */
         double mn = INFINITY;
@@ -609,17 +730,21 @@ int sl_dep_dcc(sl_ctx *cx, int64_t n, int64_t k, const double *Z, int regel, dou
             return SL_OK;
         }
     }
-    if (regel & SL_DEP_DCC_RASTER) st = sl_dcc_fit_raster(cx, (int) n, (int) k, Z, Qb, NULL, a, b, nll, &cc, NULL);
-    else st = sl_dcc_fit(cx, (int) n, (int) k, Z, Qb, NULL, a, b, nll, &cc, NULL);
+    /* Qbar = Qb: genutzt werden k k Plätze */
+    if (regel & SL_DEP_DCC_RASTER)
+        st = sl_dcc_fit_raster(cx, (int) n, (int) k, n_Z, Z, k * k, Qb, 0, NULL, a, b, nll, &cc, 0, NULL);
+    else st = sl_dcc_fit(cx, (int) n, (int) k, n_Z, Z, k * k, Qb, 0, NULL, a, b, nll, &cc, 0, NULL);
     if (st != SL_OK) return st;
-    if ((st = sl_dcc_filter(cx, (int) n, (int) k, Z, *a, *b, Qb, 1, &nl2, Rt, &ok)) != SL_OK) return st;
+    if ((st = sl_dcc_filter(cx, (int) n, (int) k, n_Z, Z, *a, *b, k * k, Qb, 1, &nl2, cap_Rt, Rt, &ok)) != SL_OK)
+        return st;
     if (!ok) { *code = 3; return SL_OK; }
     if (regel & SL_DEP_DCC_TEST) {
         /* Vergleich mit konstanter Korrelation (a = b = 0, R_t = Qbar): loglik_const, LR = 2 (loglik - loglik_const)
          * (unter 0: 0), p = P(chi^2_2 > LR) = exp(-LR / 2) (Näherung: b ist unter a = 0 nicht bestimmt) */
         double n0;
         int ok0 = 0;
-        if ((st = sl_dcc_filter(cx, (int) n, (int) k, Z, 0.0, 0.0, Qb, 0, &n0, NULL, &ok0)) != SL_OK) return st;
+        if ((st = sl_dcc_filter(cx, (int) n, (int) k, n_Z, Z, 0.0, 0.0, k * k, Qb, 0, &n0, 0, NULL, &ok0)) != SL_OK)
+            return st;
         if (ok0) {
             const double l1 = -*nll, l0 = -n0, d = l1 - l0, lr = d > 0 ? 2 * d : 0.0;
             test[0] = l0;

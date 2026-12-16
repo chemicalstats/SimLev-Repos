@@ -121,7 +121,7 @@ static int order0(int64_t n, int nkey, const double *keys, const int *dec, int n
     return SL_OK;
 }
 
-int sl_r_order(int64_t n, int nkey, const double *keys, const int *decreasing, int nalast,
+int slc_r_order(int64_t n, int nkey, const double *keys, const int *decreasing, int nalast,
                int64_t *out, int64_t *nout)
 {
     int64_t i, m = 0;
@@ -138,6 +138,19 @@ int sl_r_order(int64_t n, int nkey, const double *keys, const int *decreasing, i
     }
     for (i = 0; i < m; i++) out[i] += 1;
     *nout = m;
+    return SL_OK;
+}
+
+int sl_r_order(sl_ctx *cx, int64_t n, int nkey, int64_t n_keys, const double *keys, int64_t n_decreasing,
+               const int *decreasing, int nalast, int64_t *out, int64_t *nout)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_order", "keys", n, nkey, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_r_order", "keys", n_keys, s) != SL_OK ||
+        slc_pruef_len(cx, "sl_r_order", "decreasing", n_decreasing, nkey) != SL_OK)
+        return cx->status;
+    if (slc_r_order(n, nkey, keys, decreasing, nalast, out, nout) != SL_OK)
+        return sl_fail(cx, SL_ENOMEM, "order: kein Speicher");
     return SL_OK;
 }
 

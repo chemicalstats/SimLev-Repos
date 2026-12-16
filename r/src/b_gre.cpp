@@ -58,9 +58,11 @@ SEXP C_sl_ret_dep(SEXP day, SEXP unit, SEXP handel, SEXP X, SEXP Z, SEXP drop_fl
     int64_t *gp = (int64_t *) R_alloc((size_t) (na > 0 ? na : 1), sizeof(int64_t));
     const unsigned char *gr = grenze_von(grenze, n, "ret_dep: grenze");
     ctx_init(&cx);
-    st = sl_ret_dep(&cx, n, REAL(day), int1_strict(unit, "ret_dep: unit"), hd, na, na ? REAL(X) : NULL, nz,
-                    nz ? REAL(Z) : NULL, NULL, gr, lgl1(drop_flat, "ret_dep: drop_flat"), int1_strict(regel, "ret_dep: regel"),
-                    &nr, rows, R, Zo, gp, &code);
+    st = sl_ret_dep(&cx, n, REAL(day), int1_strict(unit, "ret_dep: unit"), hd ? (int64_t) XLENGTH(handel) : 0, hd, na,
+                    na ? (int64_t) XLENGTH(X) : 0, na ? REAL(X) : NULL, nz, nz ? (int64_t) XLENGTH(Z) : 0,
+                    nz ? REAL(Z) : NULL, NULL, gr ? (int64_t) XLENGTH(grenze) : 0, gr,
+                    lgl1(drop_flat, "ret_dep: drop_flat"), int1_strict(regel, "ret_dep: regel"), &nr, rows,
+                    (int64_t) (cap * (na > 0 ? na : 1)), R, (int64_t) (cap * (nz > 0 ? nz : 1)), Zo, gp, &code);
     finish(&cx, st, 0);
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 5)), s = PROTECT(Rf_allocVector(STRSXP, 5));
     for (int i = 0; i < 5; i++) SET_STRING_ELT(s, i, Rf_mkChar(nm[i]));
@@ -127,8 +129,8 @@ SEXP C_sl_ret_paar(SEXP b, SEXP a, SEXP art, SEXP bruch)
     SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
     DUPLICATE_ATTRIB(out, b);
     ctx_init(&cx);
-    int st = sl_ret_quot(&cx, n, REAL(b), 1, REAL(a), 1, int1_strict(art, "ret_paar: art"), br, br ? 1 : 0, REAL(out),
-                         NULL);
+    int st = sl_ret_quot(&cx, n, XLENGTH(b), REAL(b), 1, XLENGTH(a), REAL(a), 1, int1_strict(art, "ret_paar: art"),
+                         br ? (int64_t) n : 0, br, br ? 1 : 0, REAL(out), NULL);
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -151,8 +153,10 @@ SEXP C_sl_ret_opt(SEXP day, SEXP unit, SEXP handel, SEXP X, SEXP lo, SEXP hi, SE
     double *R = (double *) R_alloc((size_t) (cap * (na > 0 ? na : 1)), sizeof(double));
     const unsigned char *gr = grenze_von(grenze, n, "ret_opt: grenze");
     ctx_init(&cx);
-    st = sl_ret_opt(&cx, n, REAL(day), int1_strict(unit, "ret_opt: unit"), hd, na, na ? REAL(X) : NULL, l, h,
-                    lgl1(fenster, "ret_opt: fenster"), lgl1(drop_partial, "ret_opt: drop_partial"), gr, 1 /* seit 1.7.0 Lueckenregel */, &nr, R, rows,
+    st = sl_ret_opt(&cx, n, REAL(day), int1_strict(unit, "ret_opt: unit"), hd ? (int64_t) XLENGTH(handel) : 0, hd, na,
+                    na ? (int64_t) XLENGTH(X) : 0, na ? REAL(X) : NULL, l, h, lgl1(fenster, "ret_opt: fenster"),
+                    lgl1(drop_partial, "ret_opt: drop_partial"), gr ? (int64_t) XLENGTH(grenze) : 0, gr,
+                    1 /* seit 1.7.0 Lueckenregel */, &nr, (int64_t) (cap * (na > 0 ? na : 1)), R, (int64_t) cap, rows,
                     &ppy, &partial, &code, &bc);
     finish(&cx, st, 0);
     SEXP v[6];
@@ -179,8 +183,9 @@ SEXP C_sl_ret_roll_lo(SEXP day, SEXP unit, SEXP handel, SEXP rows, SEXP periods)
     int64_t *r = (int64_t *) R_alloc((size_t) (nr + 1), sizeof(int64_t)), *lo = (int64_t *) R_alloc((size_t) (nr + 1), sizeof(int64_t));
     for (R_xlen_t i = 0; i < nr; i++) r[i] = INTEGER(rows)[i];
     ctx_init(&cx);
-    int st = sl_ret_roll_lo(&cx, n, REAL(day), int1_strict(unit, "ret_roll_lo: unit"), hd, nr, r,
-                            int1_strict(periods, "ret_roll_lo: periods"), lo);
+    int st = sl_ret_roll_lo(&cx, n, REAL(day), int1_strict(unit, "ret_roll_lo: unit"),
+                            hd ? (int64_t) XLENGTH(handel) : 0, hd, nr, r, int1_strict(periods, "ret_roll_lo: periods"),
+                            lo);
     finish(&cx, st, 0);
     SEXP out = PROTECT(Rf_allocVector(INTSXP, nr));
     for (R_xlen_t i = 0; i < nr; i++) INTEGER(out)[i] = (int) lo[i];
@@ -205,8 +210,10 @@ SEXP C_sl_ret_period_gross(SEXP day, SEXP unit, SEXP X, SEXP grenze)
     const unsigned char *gr = grenze_von(grenze, n, "ret_period_gross: grenze");
     ctx_init(&cx);
     /* seit 1.7.0 Regel 1 (Lueckenregel) und luecke je Spalte; Abschnittsgrenzen */
-    int st = sl_ret_period_gross(&cx, n, REAL(day), int1_strict(unit, "ret_period_gross: unit"), nc, nc ? REAL(X) : NULL,
-                                 gr, 1, end, &ne, G, &nrow, &code, &bc, &br, &gn, &gf, lk);
+    int st = sl_ret_period_gross(&cx, n, REAL(day), int1_strict(unit, "ret_period_gross: unit"), nc,
+                                 nc ? (int64_t) XLENGTH(X) : 0, nc ? REAL(X) : NULL, gr ? (int64_t) XLENGTH(grenze) : 0,
+                                 gr, 1, end, &ne, (int64_t) (cap * (nc > 0 ? nc : 1)), G, &nrow, &code, &bc, &br, &gn,
+                                 &gf, lk);
     finish(&cx, st, 0);
     SEXP v[8];
     v[0] = PROTECT(Rf_allocVector(INTSXP, ne));
@@ -237,7 +244,8 @@ SEXP C_sl_ret_portfolio(SEXP G, SEXP len, SEXP col, SEXP w)
     if (tot != XLENGTH(col) || tot != XLENGTH(w)) bad("ret_portfolio: Laengen");
     SEXP M = PROTECT(Rf_allocMatrix(REALSXP, nr, (int) nk));
     ctx_init(&cx);
-    int st = sl_ret_portfolio(&cx, nr, nall, REAL(G), nk, ln, INTEGER(col), REAL(w), REAL(M));
+    int st = sl_ret_portfolio(&cx, nr, nall, XLENGTH(G), REAL(G), nk, ln, XLENGTH(col), INTEGER(col), XLENGTH(w),
+                              REAL(w), XLENGTH(M), REAL(M));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return M;
@@ -258,7 +266,8 @@ SEXP C_sl_ret_target(SEXP g, SEXP target, SEXP ppy, SEXP len, SEXP cw)
     for (R_xlen_t i = 0; i < nl; i++) li[i] = (int64_t) REAL(len)[i];
     ctx_init(&cx);
     int st = sl_ret_target(&cx, XLENGTH(out), REAL(out), num1(target, "ret_target: target"), num1(ppy, "ret_target: ppy"),
-                           (int64_t) nl, nl ? li : NULL, Rf_isNull(cw) ? NULL : REAL(cw), nl ? 1 : 0);
+                           (int64_t) nl, nl ? li : NULL, Rf_isNull(cw) ? 0 : (int64_t) XLENGTH(cw),
+                           Rf_isNull(cw) ? NULL : REAL(cw), nl ? 1 : 0);
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -282,8 +291,9 @@ SEXP C_sl_ret_pooled(SEXP Gall, SEXP land, SEXP zeile, SEXP off, SEXP wcol, SEXP
     v[0] = PROTECT(Rf_allocMatrix(REALSXP, (int) N, nc));
     v[1] = PROTECT(Rf_allocVector(REALSXP, N));
     ctx_init(&cx);
-    int st = sl_ret_pooled(&cx, ntot, nc, REAL(Gall), N, REAL(land), REAL(zeile), nl, of, XLENGTH(wcol), INTEGER(wcol),
-                           w == R_NilValue ? NULL : REAL(w), REAL(v[0]), REAL(v[1]));
+    int st = sl_ret_pooled(&cx, ntot, nc, XLENGTH(Gall), REAL(Gall), N, REAL(land), XLENGTH(zeile), REAL(zeile), nl, of,
+                           XLENGTH(wcol), INTEGER(wcol), w == R_NilValue ? 0 : (int64_t) XLENGTH(w),
+                           w == R_NilValue ? NULL : REAL(w), XLENGTH(v[0]), REAL(v[0]), REAL(v[1]));
     finish(&cx, st, 2);
     SEXP out = liste(2, nm, v);
     UNPROTECT(2);
@@ -308,8 +318,8 @@ SEXP C_sl_ret_shift(SEXP v, SEXP type, SEXP o, SEXP target, SEXP ppy)
     SEXP vv[2];
     vv[0] = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    int st = sl_ret_shift(&cx, n, REAL(v), int1_strict(type, "ret_shift: type"), oo, num1(target, "ret_shift: target"),
-                          num1(ppy, "ret_shift: ppy"), REAL(vv[0]), &sh);
+    int st = sl_ret_shift(&cx, n, REAL(v), int1_strict(type, "ret_shift: type"), oo ? (int64_t) XLENGTH(o) : 0, oo,
+                          num1(target, "ret_shift: target"), num1(ppy, "ret_shift: ppy"), REAL(vv[0]), &sh);
     finish(&cx, st, 1);
     vv[1] = PROTECT(Rf_ScalarReal(sh));
     SEXP out = liste(2, nm, vv);

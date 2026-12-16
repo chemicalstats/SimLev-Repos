@@ -165,7 +165,7 @@ static bool rv_wquantile(int64_t nx, const double* x, int64_t nw, const double* 
   if (!(sw > 0)) return true;
   std::vector<int64_t> o((size_t) m);
   int64_t no = 0; const int dec = 0;
-  if (sl_r_order(m, 1, xo.data(), &dec, 1, o.data(), &no) != 0 || no != m) return false;
+  if (slc_r_order(m, 1, xo.data(), &dec, 1, o.data(), &no) != 0 || no != m) return false;
   std::vector<double> xs((size_t) m), ws((size_t) m), r((size_t) m), l((size_t) m), sq((size_t) m), t((size_t) m);
   for (int64_t i = 0; i < m; ++i) {
     xs[(size_t) i] = xo[(size_t) (o[(size_t) i] - 1)];
@@ -297,28 +297,31 @@ static double rv_ess(int method, double n, int64_t np, const double* q, int64_t 
 
 // research_vec op 31
 static inline bool rv_op_31(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 4) return false;
-  const int64_t T = (int64_t) par[0], k = (int64_t) par[1];
-  const int tr = (int) par[2];
-  if (T < 0 || k < 0 || nx != T * k || nout != 2 * k || tr < 0 || tr > 2) return false;
+  const char* fn = "rv_op_31";
+  rv_len_(fn, "par", np, 4);
+  const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), k = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  const int tr = rv_int_(fn, par, 2, 0, 2);
+  rv_len_(fn, "x", nx, rv_n(T) * k); rv_len_(fn, "out", nout, 2 * k);
   rv_block_length(T, k, x, tr, par[3] != 0, out);
   return true;
 }
 
 // research_vec op 33
 static inline bool rv_op_33(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 5 || !(par[4] == 0 || par[4] == 1)) return false;    // intervall 1 (seit 1.7.0): Wilson dahinter
-  const int art = (int) par[0], ri = (int) par[3];
+  const char* fn = "rv_op_33";
+  rv_len_(fn, "par", np, 5);
+  rv_par_(fn, par, 4, par[4] == 0 || par[4] == 1, "{0, 1}");     // intervall 1 (seit 1.7.0): Wilson dahinter
+  const int art = rv_int_(fn, par, 0, 0, 1), ri = rv_int_(fn, par, 3, 0, 2);
   const bool iv = par[4] == 1;
-  const int64_t n1 = (int64_t) par[1], n2 = (int64_t) par[2];
-  if (n1 < 0 || n2 < 0) return false;
+  const int64_t n1 = rv_i64_(fn, par, 1, 0, RV_N_MAX), n2 = rv_i64_(fn, par, 2, 0, RV_N_MAX);
   if (art == 0) {
-    if (nx != n1 + n2 || nout != (iv ? 8 : 6)) return false;
+    rv_len_(fn, "x", nx, n1 + n2); rv_len_(fn, "out", nout, iv ? 8 : 6);
     rv_wprob_v(n1, x, n2, x + n1, out);
     if (iv) rv_wilson(out[0], out[1], out + 6);
     return true;
   }
-  if (art != 1 || n1 != n2 || nx != 3 * n1 || nout != (iv ? 12 : 10) || !(ri == 0 || ri == 1 || ri == 2)) return false;
+  rv_par_(fn, par, 2, n2 == n1, "{par[1]}");
+  rv_len_(fn, "x", nx, 3 * n1); rv_len_(fn, "out", nout, iv ? 12 : 10);
   if (!rv_wprob_paired(n1, x, x + n1, x + 2 * n1, ri, out)) return false;
   if (iv) rv_wilson(out[0], out[1], out + 10);
   return true;
@@ -326,10 +329,12 @@ static inline bool rv_op_33(int64_t nx, const double* x, int64_t np, const doubl
 
 // research_vec op 42
 static inline bool rv_op_42(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 5 || nout != 1) return false;
-  const int64_t nq = (int64_t) par[2], nd = (int64_t) par[3];
-  if (nq < 0 || nd < 0 || nx != nq + nd) return false;
-  out[0] = rv_ess((int) par[0], par[1], nq, x, nd, x + nq, par[4] != 0);
+  const char* fn = "rv_op_42";
+  rv_len_(fn, "par", np, 5); rv_len_(fn, "out", nout, 1);
+  const int64_t nq = rv_i64_(fn, par, 2, 0, RV_N_MAX), nd = rv_i64_(fn, par, 3, 0, RV_N_MAX);
+  const int method = rv_int_(fn, par, 0, 0, 14);
+  rv_len_(fn, "x", nx, nq + nd);
+  out[0] = rv_ess(method, par[1], nq, x, nd, x + nq, par[4] != 0);
   return true;
 }
 }  // namespace

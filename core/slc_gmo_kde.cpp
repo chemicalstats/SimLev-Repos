@@ -40,7 +40,7 @@ static constexpr int64_t KDE_POLL_WERTE = (int64_t) 1 << 18;   /* Abbruchpruefun
 
 static double kern(double z) { return z * z > KDE_Z2_MAX ? 0.0 : sl_exp(-0.5 * z * z); }
 
-int sl_kde(sl_ctx *cx, int64_t n, const double *x, const double *w, double bw,
+int sl_kde(sl_ctx *cx, int64_t n, const double *x, int64_t n_w, const double *w, double bw,
            int ngrid, double from, double to, double *xgrid, double *y)
 {
     int64_t i;
@@ -48,6 +48,7 @@ int sl_kde(sl_ctx *cx, int64_t n, const double *x, const double *w, double bw,
     double step, wi, pos, fr, c0, *cnt = NULL, *kv = NULL;
     slc_sum s;
     slc_acc *ca = NULL;                    /* Gewichte je Gitterpunkt nach der Summenregel */
+    if (slc_pruef_len(cx, "sl_kde", "w", n_w, w ? n : 0) != SL_OK) return cx->status;
     if (n < 1) return sl_fail(cx, SL_ESMALL, "density: mindestens ein Wert nötig");
     if (!slc_all_finite(n, x)) return sl_fail(cx, SL_ENONFINITE, "density: NA/NaN/Inf in x");
     if (w) {

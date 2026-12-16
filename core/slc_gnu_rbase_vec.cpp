@@ -121,7 +121,7 @@ void sl_r_seq_out(double from, double to, int64_t n, double *out)
     }
 }
 
-int sl_r_seq_by(double from, double to, double by, int64_t *n, double *out)
+int slc_r_seq_by(double from, double to, double by, int64_t *n, double *out)
 {
     int64_t k, m;
     double del = to - from, nn, x;
@@ -218,7 +218,7 @@ int sl_r_median(int64_t n, const double *x, int narm, int isint, double *res)
     return 0;
 }
 
-int64_t sl_r_combn(int n, int k, int32_t *out)
+int64_t slc_r_combn(int n, int k, int32_t *out)
 {
     unsigned __int128 c = 1;
     int64_t nc, col;
@@ -242,4 +242,28 @@ int64_t sl_r_combn(int n, int k, int32_t *out)
         for (j = i + 1; j < k; j++) p[j] = p[j - 1] + 1;
     }
     return nc;
+}
+
+/* ── Eingänge mit Längenprüfung ── */
+
+/* Zähllauf ohne out, dann Prüfung des Platzes und der Lauf mit out (gleiche Rechnung, gleiche Werte) */
+int sl_r_seq_by(sl_ctx *cx, double from, double to, double by, int64_t *n, int64_t cap_out, double *out, int *code)
+{
+    *code = slc_r_seq_by(from, to, by, n, NULL);
+    if (out == NULL) return slc_pruef_len(cx, "sl_r_seq_by", "out", cap_out, 0);
+    if (*code != SL_SEQ_OK) return SL_OK;
+    if (slc_pruef_cap(cx, "sl_r_seq_by", "out", cap_out, *n) != SL_OK) return cx->status;
+    *code = slc_r_seq_by(from, to, by, n, out);
+    return SL_OK;
+}
+
+int sl_r_combn(sl_ctx *cx, int n, int k, int64_t cap_out, int32_t *out, int64_t *nc)
+{
+    int64_t s = 0;
+    *nc = slc_r_combn(n, k, NULL);
+    if (out == NULL) return slc_pruef_len(cx, "sl_r_combn", "out", cap_out, 0);
+    if (*nc > 0 && slc_pruef_prod(cx, "sl_r_combn", "out", k, *nc, &s) != SL_OK) return cx->status;
+    if (slc_pruef_cap(cx, "sl_r_combn", "out", cap_out, s) != SL_OK) return cx->status;
+    if (*nc > 0) slc_r_combn(n, k, out);
+    return SL_OK;
 }

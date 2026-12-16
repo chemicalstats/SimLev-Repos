@@ -48,7 +48,8 @@ R's `sprintf()` für skalare Argumente (missing/nothing = NA): schneller Zugang 
 dieselbe Rechnung wie `RFmt.sprintf`; bis 1.5.2 eine zweite Nachbildung über Printf).
 """
 # Puffer je Thread für r_sprintf (Aufgaben wechseln den Thread nur an Haltepunkten; zwischen Füllen und ccall liegt
-# keiner), damit ein Aufruf außer dem Ergebnis keinen Speicher anlegt
+# keiner), damit ein Aufruf außer dem Ergebnis keinen Speicher anlegt; dazu ein Kontext des Kerns je Puffer (bleibt
+# bis zum Prozessende, einer je Thread; der Kern setzt ihn nur bei einer falschen Länge)
 struct _SPBuf
     types::Vector{Cint}
     dv::Vector{Float64}
@@ -56,9 +57,11 @@ struct _SPBuf
     sv::Vector{Ptr{UInt8}}
     out::Vector{UInt8}
     nun::Base.RefValue{Cint}
+    len::Base.RefValue{Int64}
+    cx::Ptr{Cvoid}
 end
 _SPBuf() = _SPBuf(Vector{Cint}(undef, 16), Vector{Float64}(undef, 16), Vector{Int32}(undef, 16),
-                  Vector{Ptr{UInt8}}(undef, 16), Vector{UInt8}(undef, 1024), Ref{Cint}(0))
+                  Vector{Ptr{UInt8}}(undef, 16), Vector{UInt8}(undef, 1024), Ref{Cint}(0), Ref{Int64}(0), SLib._ctx())
 # Seit 1.6.4: Bis dahin füllte der erste Aufruf die Puffer schon beim Vorkompilieren (ein Thread); nach
 # dem Laden blieb es bei einem Platz, und r_sprintf warf auf Thread >= 2 einen BoundsError. Jetzt: beim Laden neu
 # aufgesetzt (__init__), bei Bedarf unter der Sperre ergänzt. Ein veröffentlichter Vektor wird nie verändert:
@@ -121,17 +124,21 @@ function r_sprintf(fmt::AbstractString, @nospecialize(args...))
     out = b.out
     while true
         cap = length(out)
-        len = GC.@preserve keep out begin
+        st = GC.@preserve keep out begin
             if keep !== nothing
                 for k in 1:n
                     isassigned(keep, k) && (sv[k] = pointer(keep[k]))
                 end
             end
-            ccall((:sl_r_sprintf1, LIBSLC), Int64,
-                  (Cstring, Cint, Ptr{Cint}, Ptr{Float64}, Ptr{Int32}, Ptr{Ptr{UInt8}}, Cint, Cstring, Ptr{UInt8}, Int64,
-                   Ptr{UInt8}, Int64, Ref{Cint}),
-                  f, n, types, dv, iv, sv, scipen, dec, out, cap, out, cap, b.nun)
+            # dv, iv, sv: Puffer mit 16 Plätzen, belegt sind die ersten n (der Kern prüft Platz >= n)
+            ccall((:sl_r_sprintf1, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Cstring, Cint, Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Ptr{UInt8}},
+                   Cint, Cstring, Ptr{UInt8}, Int64, Ptr{UInt8}, Int64, Ref{Cint}, Ref{Int64}),
+                  b.cx, f, n, types, Int64(length(dv)), dv, Int64(length(iv)), iv, Int64(length(sv)), sv, scipen, dec,
+                  out, cap, out, cap, b.nun, b.len)
         end
+        st == 0 || error(unsafe_string(ccall((:sl_ctx_msg, LIBSLC), Cstring, (Ptr{Cvoid},), b.cx)))
+        len = b.len[]
         len == -2 && throw(OutOfMemoryError())
         len == -1 && error(GC.@preserve out unsafe_string(pointer(out)))
         if len <= cap

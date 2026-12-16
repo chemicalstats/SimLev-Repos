@@ -157,11 +157,17 @@ function _sim_evaluate(R::Run, sim::Sim, start_date::Int, stopp_date::Int, fr::_
         pw = Ptr{Float64}[pointer(sim.report[a].worth) for a in 1:na]
         pm = Ptr{Float64}[pointer(sim.report[a].money) for a in 1:na]
         pp = Ptr{Float64}[pointer(sim.market[a].asset_price) for a in 1:na]
+        # Längen der Zeigerfelder: Zahl der Zeiger und gemeinsame Länge der Felder (sim_engine.jl, _gemeinsam)
+        lr = [_gemeinsam([length(getfield(sim.report[a], k)) for a in 1:na]) for k in (:total, :flows, :worth, :money)]
+        lp = _gemeinsam([length(sim.market[a].asset_price) for a in 1:na])
         GC.@preserve sim pt pf pw pm pp day filled sc sm nb ns rf cnt begin
             rc = SLib.simlev_c_eval_run(
-                       h, n, na, pt, pf, pw, pm, pp, day, isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled), sc, sm,
-                       nb, ns, rf_err === nothing ? pointer(rf) : Ptr{Float64}(C_NULL),
-                       rf_err === nothing ? length(rf) : 0, Int32(rf_err === nothing) + Int32(2 * cfg.dd_basis), cnt)
+                       h, n, na, pt, length(pt), lr[1], pf, length(pf), lr[2], pw, length(pw), lr[3], pm, length(pm),
+                       lr[4], pp, length(pp), lp, day, length(day),
+                       isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled), length(filled), sc, length(sc), sm,
+                       length(sm), nb, length(nb), ns, length(ns),
+                       rf_err === nothing ? pointer(rf) : Ptr{Float64}(C_NULL), rf_err === nothing ? length(rf) : 0,
+                       Int32(rf_err === nothing) + Int32(2 * cfg.dd_basis), cnt, length(cnt))
         end
         CAbi.check(rc)
         return _sim_eval_output(h, n, na, cnt, rf_err, sim.names)
@@ -178,8 +184,11 @@ function _sim_eval_output(h::Ptr{Cvoid}, n::Int, na::Int, cnt::Vector{Int64}, rf
     stv = zeros(20); buys = zeros(na); sells = zeros(na); why_i = zeros(Int32, 4); why_v = zeros(6)
     err = zeros(Int32, 1)
     um_i = zeros(Int32, 3 * cnt[1]); um_v = zeros(3 * cnt[1]); msg_c = zeros(Int32, cnt[2]); msg_v = zeros(4 * cnt[2])
-    SLib.simlev_c_eval_get(
-          h, tw, twr, inv, dd, scal, ints, stv, buys, sells, why_i, why_v, um_i, um_v, msg_c, msg_v, err)
+    CAbi.check(SLib.simlev_c_eval_get(
+                     h, tw, length(tw), twr, length(twr), inv, length(inv), dd, length(dd), scal, length(scal), ints,
+                     length(ints), stv, length(stv), buys, length(buys), sells, length(sells), why_i, length(why_i),
+                     why_v, length(why_v), um_i, length(um_i), um_v, length(um_v), msg_c, length(msg_c), msg_v,
+                     length(msg_v), err))
     for i in eachindex(msg_c)
         _eval_warn(msg_c[i], view(msg_v, 4i-3:4i))
     end

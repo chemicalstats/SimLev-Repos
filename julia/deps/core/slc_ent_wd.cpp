@@ -18,6 +18,7 @@
 #include "slc_gre_ret.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <new>
 #include <vector>
 
@@ -44,7 +45,7 @@ void zins_niveau(int64_t n, const double *day, const double *v, double *out)
         e[(size_t) i] = (day[i] - day[i - 1]) / 365.25;
     }
     f[0] = 1.0;
-    if (n > 1) sl_r_pow_rec(n - 1, b.data() + 1, n - 1, e.data() + 1, f.data() + 1);
+    if (n > 1) slc_r_pow_rec(n - 1, b.data() + 1, n - 1, e.data() + 1, f.data() + 1);
     sl_r_cumprod(n, f.data(), out);
 }
 
@@ -52,13 +53,13 @@ void zins_niveau(int64_t n, const double *day, const double *v, double *out)
 void zahl_potenz(int64_t m, double infl, const double *ex, double *out)
 {
     const double b = 1 + infl / 100;
-    if (m > 0) sl_r_pow_rec(1, &b, m, ex, out);
+    if (m > 0) slc_r_pow_rec(1, &b, m, ex, out);
 }
 
 /* Quotienten aufeinanderfolgender Werte g (m Werte) nach out (m - 1) */
 int kette(sl_ctx *cx, int64_t m, const double *g, double *out)
 {
-    return m > 1 ? sl_ret_quot(cx, m - 1, g + 1, 1, g, 1, SL_RET_BRUTTO, NULL, 0, out, NULL) : SL_OK;
+    return m > 1 ? sl_ret_quot(cx, m - 1, m - 1, g + 1, 1, m - 1, g, 1, SL_RET_BRUTTO, 0, NULL, 0, out, NULL) : SL_OK;
 }
 
 /* vorhanden, aber nicht endlich oder <= 0 (.wd_check_level); Rückgabe 1-basiert, 0 = keine */
@@ -69,17 +70,42 @@ int64_t niveau_schlecht(int64_t m, const double *v)
     return 0;
 }
 
+/* Länge eines Felds, das NULL sein darf (dann Länge 0) */
+inline int pruef_opt(sl_ctx *cx, const char *fn, const char *feld, const void *p, int64_t ist, int64_t soll)
+{
+    return slc_pruef_len(cx, fn, feld, ist, p ? soll : 0);
+}
+
 }  /* namespace */
 
-int sl_wd_draw_horizon(sl_ctx *cx, sl_rng *rs, int type, const double *par, int64_t nv, const double *vals,
-                       const double *prob, int64_t n, int32_t *out)
+int sl_wd_draw_horizon(sl_ctx *cx, sl_rng *rs, int type, int64_t n_par, const double *par, int64_t nv,
+                       const double *vals, int64_t n_prob, const double *prob, int64_t n, int32_t *out)
 {
+    static const char *fn = "sl_wd_draw_horizon";
     int64_t i;
     int st;
+    if (pruef_opt(cx, fn, "par", par, n_par, 4) != SL_OK || pruef_opt(cx, fn, "prob", prob, n_prob, nv) != SL_OK)
+        return cx->status;
     if (n < 0 || nv < 0 || type < SL_WD_HZ_FIXED || type > SL_WD_HZ_SAMPLE || (type != SL_WD_HZ_FIXED && rs == NULL) ||
         (type == SL_WD_HZ_FIXED && nv < 1) || ((type == SL_WD_HZ_DISCRETE || type == SL_WD_HZ_SAMPLE) && nv < 1) ||
         (type != SL_WD_HZ_FIXED && type != SL_WD_HZ_SAMPLE && type != SL_WD_HZ_DISCRETE && par == NULL))
         return sl_fail(cx, SL_EARG, "interner Fehler: wd_draw_horizon");
+    /* Bereiche der Umwandlung nach int32 (jahre): gezogene bzw. gerundete Werte liegen höchstens bei max bzw. dem
+     * größten Wert von vals */
+    if (type == SL_WD_HZ_FIXED || type == SL_WD_HZ_DISCRETE || type == SL_WD_HZ_SAMPLE) {
+        const int64_t nb = type == SL_WD_HZ_FIXED ? 1 : nv;
+        for (i = 0; i < nb; i++)
+            if (!isnan(vals[i]) && !(vals[i] <= (double) INT32_MAX)) {
+                char nm[48];
+                snprintf(nm, sizeof nm, "vals[%lld]", (long long) i);
+                return slc_pruef_bereich(cx, fn, nm, vals[i], 0, "(-Inf, 2147483647]");
+            }
+    } else if (slc_pruef_bereich(cx, fn, "par[1] (max)", par[1], par[1] <= (double) INT32_MAX, "(-Inf, 2147483647]") !=
+                   SL_OK ||
+               (type == SL_WD_HZ_TRIANGULAR &&
+                slc_pruef_bereich(cx, fn, "par[2] (mode)", par[2], par[0] <= par[2] && par[2] <= par[1],
+                                  "[par[0], par[1]] (min, max)") != SL_OK))
+        return cx->status;
     try {
         if (type == SL_WD_HZ_FIXED) {
             for (i = 0; i < n; i++) out[i] = jahre(vals[0]);
@@ -99,7 +125,8 @@ int sl_wd_draw_horizon(sl_ctx *cx, sl_rng *rs, int type, const double *par, int6
                 xs = x.data();
             }
             std::vector<int32_t> ix((size_t) (n > 0 ? n : 1));
-            st = sl_sample(cx, rs, len, n, 1, type == SL_WD_HZ_DISCRETE ? prob : NULL, ix.data());
+            st = sl_sample(cx, rs, len, n, 1, (type == SL_WD_HZ_DISCRETE && prob != NULL) ? nv : 0,
+                           type == SL_WD_HZ_DISCRETE ? prob : NULL, ix.data());
             if (st != SL_OK) return st;
             for (i = 0; i < n; i++) out[i] = jahre(xs[ix[(size_t) i] - 1]);
             return SL_OK;
@@ -140,14 +167,22 @@ int sl_wd_draw_horizon(sl_ctx *cx, sl_rng *rs, int type, const double *par, int6
     }
 }
 
-int sl_wd_monthly(sl_ctx *cx, int64_t n, const double *day, const double *price, int infl_mode, const double *infl,
-                  double infl_zahl, const double *cape, const double *brate, int regel, int64_t *ne, int64_t *ends,
-                  double *mret, double *minf, double *mcape, double *mbrate, int *code, int64_t *bad, int *jahresdaten,
-                  int64_t *luecke)
+int sl_wd_monthly(sl_ctx *cx, int64_t n, const double *day, int64_t n_price, const double *price, int infl_mode,
+                  int64_t n_infl, const double *infl, double infl_zahl, int64_t n_cape, const double *cape,
+                  int64_t n_brate, const double *brate, int regel, int64_t *ne, int64_t *ends, int64_t cap_mret,
+                  double *mret, int64_t cap_minf, double *minf, double *mcape, double *mbrate, int *code, int64_t *bad,
+                  int *jahresdaten, int64_t cap_luecke, int64_t *luecke)
 {
+    static const char *fn = "sl_wd_monthly";
     int64_t i, k, m = 0;
     int st;
     *ne = 0; *code = SL_WD_GUT; *bad = 0; *jahresdaten = 0;
+    if (slc_pruef_len(cx, fn, "price", n_price, n) != SL_OK || pruef_opt(cx, fn, "infl", infl, n_infl, n) != SL_OK ||
+        pruef_opt(cx, fn, "cape", cape, n_cape, n) != SL_OK || pruef_opt(cx, fn, "brate", brate, n_brate, n) != SL_OK ||
+        slc_pruef_cap(cx, fn, "mret", cap_mret, n > 0 ? n - 1 : 0) != SL_OK ||
+        slc_pruef_cap(cx, fn, "minf", cap_minf, n > 0 ? n - 1 : 0) != SL_OK ||
+        slc_pruef_cap(cx, fn, "luecke", cap_luecke, luecke ? 2 : 0) != SL_OK)
+        return cx->status;
     if (luecke) luecke[0] = luecke[1] = 0;
     if (n < 0 || regel != 0 || infl_mode < SL_WD_INFL_KEINE || infl_mode > SL_WD_INFL_ZAHL ||
         (n && (!day || !price || !ends)) ||
@@ -216,14 +251,31 @@ int sl_wd_monthly(sl_ctx *cx, int64_t n, const double *day, const double *price,
     }
 }
 
-int sl_wd_cohorts(sl_ctx *cx, int64_t nm, const double *mret, const double *minf, const double *mcape,
-                  const double *mbrate, int64_t len_m, int mpp, int step12, int wrap, int64_t *ns, int64_t *starts,
-                  double *R, double *I, double *C, double *B)
+int sl_wd_cohorts(sl_ctx *cx, int64_t nm, const double *mret, int64_t n_minf, const double *minf, int64_t n_mcape,
+                  const double *mcape, int64_t n_mbrate, const double *mbrate, int64_t len_m, int mpp, int step12,
+                  int wrap, int64_t *ns, int64_t *starts, int64_t cap_R, double *R, int64_t cap_I, double *I,
+                  int64_t cap_C, double *C, int64_t cap_B, double *B)
 {
+    static const char *fn = "sl_wd_cohorts";
     int64_t s, j, p, q, c = 0, np;
     *ns = 0;
     if (nm < 0 || len_m < 1 || mpp < 1 || len_m % mpp != 0 || (nm && (!mret || !minf || !starts)))
         return sl_fail(cx, SL_EARG, "interner Fehler: wd_cohorts");
+    {
+        /* Zähllauf der Kohorten (wie unten), dann die Längen */
+        int64_t nk = 0, need = 0;
+        for (s = 1; s <= nm; s += step12 ? 12 : 1)
+            if (wrap || s + len_m - 1 <= nm) nk++;
+        if (slc_pruef_len(cx, fn, "minf", n_minf, nm) != SL_OK ||
+            pruef_opt(cx, fn, "mcape", mcape, n_mcape, nm + 1) != SL_OK ||
+            pruef_opt(cx, fn, "mbrate", mbrate, n_mbrate, nm + 1) != SL_OK ||
+            slc_pruef_prod(cx, fn, "R", len_m / mpp, nk, &need) != SL_OK ||
+            slc_pruef_cap(cx, fn, "R", cap_R, R ? need : 0) != SL_OK ||
+            slc_pruef_cap(cx, fn, "I", cap_I, R && I ? need : 0) != SL_OK ||
+            slc_pruef_cap(cx, fn, "C", cap_C, R && C ? need : 0) != SL_OK ||
+            slc_pruef_cap(cx, fn, "B", cap_B, R && B ? need : 0) != SL_OK)
+            return cx->status;
+    }
     for (s = 1; s <= nm; s += step12 ? 12 : 1)
         if (wrap || s + len_m - 1 <= nm) starts[c++] = s;
     *ns = c;
@@ -255,11 +307,15 @@ int sl_wd_cohorts(sl_ctx *cx, int64_t nm, const double *mret, const double *minf
 }
 
 int sl_wd_path_periods(sl_ctx *cx, int64_t n, const double *day, int64_t ne, const int64_t *ends, int mode,
-                       const double *v, double *out, int *bad)
+                       int64_t n_v, const double *v, int64_t cap_out, double *out, int *bad)
 {
+    static const char *fn = "sl_wd_path_periods";
     int64_t k;
     int st;
     *bad = 0;
+    if (pruef_opt(cx, fn, "v", v, n_v, n) != SL_OK ||
+        slc_pruef_cap(cx, fn, "out", cap_out, ne > 1 ? ne - 1 : 0) != SL_OK)
+        return cx->status;
     if (n < 0 || ne < 0 || mode < SL_WD_PFAD_NIVEAU || mode > SL_WD_PFAD_BEGINN || (ne && (!ends || !v || !out)) ||
         (mode == SL_WD_PFAD_RATE && n && !day))
         return sl_fail(cx, SL_EARG, "interner Fehler: wd_path_periods");
@@ -288,9 +344,10 @@ int sl_wd_path_periods(sl_ctx *cx, int64_t n, const double *day, int64_t ne, con
     }
 }
 
-int sl_wd_infl_const(sl_ctx *cx, int64_t ne, const double *day_ends, double infl, double *f)
+int sl_wd_infl_const(sl_ctx *cx, int64_t ne, const double *day_ends, double infl, int64_t cap_f, double *f)
 {
     int64_t k;
+    if (slc_pruef_cap(cx, "sl_wd_infl_const", "f", cap_f, ne > 1 ? ne - 1 : 0) != SL_OK) return cx->status;
     if (ne < 0 || (ne > 1 && (!day_ends || !f))) return sl_fail(cx, SL_EARG, "interner Fehler: wd_infl_const");
     if (ne < 2) return SL_OK;
     try {

@@ -10,9 +10,9 @@
 #   .scen_cop_out()
 #   .scen_stress_check()  Stress-Angabe pruefen (wie der bisherige Weg; Meldungen gleich) und Randhinweis
 #   .scen_copula_vine()
-# .Call-Huellen: src/b_abh.cpp (C_sl_scen_cop_draw, C_sl_scen_cop_fit, C_sl_scen_cop_margins, C_sl_vine_sim),
-#   registriert in src/init.cpp; Rechnung in slc_abh_scen.cpp, slc_abh_scen.h, slc_abh_vine.cpp, slc_abh_vine.h
-#   (Kopien von core/).
+# .Call-Huellen: src/b_abh.cpp (C_sl_scen_cop_draw, C_sl_scen_cop_fit, C_sl_scen_cop_margins, C_sl_vine_sim,
+#   C_sl_vine_paare), registriert in src/init.cpp; Rechnung in slc_abh_scen.cpp, slc_abh_scen.h, slc_abh_vine.cpp,
+#   slc_abh_vine.h (Kopien von core/).
 # =============================================================================
 
 
@@ -252,6 +252,38 @@ scenario_copula <- function(x, assets, n = 10000L, family = c("t", "gaussian"), 
   invisible(stress)
 }
 
+# Form eines Felds für co2.copula_veraendert (gleich in R, Python, Julia): "fehlt" (nicht vorhanden oder NULL), sonst
+# die Abmessungen "r x c" (Matrix, Tabelle) bzw. die Länge; passt die Art nicht (zahl: Zahlen ohne logische Werte, text:
+# Zeichenketten, tabelle: Tabelle oder Liste), folgt ", keine Zahlen", ", kein Text" bzw. ", keine Tabelle"
+.scen_cop_form <- function(x, art) {
+  if (is.null(x)) return("fehlt")
+  d <- dim(x)
+  f <- if (length(d) >= 2L) paste(d, collapse = " x ") else as.character(length(x))
+  ok <- switch(art, zahl = is.numeric(x), text = is.character(x), tabelle = is.list(x))
+  if (ok) f else paste0(f, switch(art, zahl = ", keine Zahlen", text = ", kein Text", tabelle = ", keine Tabelle"))
+}
+
+# Übergebenes Objekt (copula = <copula_vine_fit()>) gegen die Formen seiner Felder prüfen, bevor es in den Kern geht.
+# Felder in fester Folge (das erste abweichende wird gemeldet): assets (Text, mindestens 2 Reihen; legt d fest), matrix
+# (d x d Zahlen), pairs (Tabelle), deren Spalten var1, var2, family (Text) und par1, par2 (Zahlen) mit je
+# ne = d (d - 1) / 2 Werten, tau (d x d Zahlen).
+.scen_cop_unveraendert <- function(copula) {
+  bad <- function(name, ist, soll) stop(chk_msg("co2.copula_veraendert", name, ist, soll))
+  a <- copula[["assets"]]
+  fa <- .scen_cop_form(a, "text")
+  if (is.null(a) || !is.character(a) || length(dim(a)) >= 2L || length(a) < 2L) bad("assets", fa, "mindestens 2")
+  d <- length(a); ne <- .Call(C_sl_vine_paare, d); dd <- paste(d, "x", d)   # Zahl der Paare aus dem Kern
+  chk <- function(name, x, art, soll) { f <- .scen_cop_form(x, art); if (f != soll) bad(name, f, soll) }
+  chk("matrix", copula[["matrix"]], "zahl", dd)
+  p <- copula[["pairs"]]
+  fp <- .scen_cop_form(p, "tabelle")
+  if (is.null(p) || !is.list(p)) bad("pairs", fp, "Tabelle")
+  for (s in c("var1", "var2", "family")) chk(paste0("pairs.", s), p[[s]], "text", as.character(ne))
+  for (s in c("par1", "par2")) chk(paste0("pairs.", s), p[[s]], "zahl", as.character(ne))
+  chk("tau", copula[["tau"]], "zahl", dd)
+  invisible(TRUE)
+}
+
 # Neuer Weg (seit 1.6.6): Paar-Copula (zwei Reihen) bzw. Vine-Copula (ab drei Reihen) aus copula_vine_fit
 # bzw. copula = <SimLevVine>; Simulation im Kern (sl_vine_sim), stress nach Skizze CO §5 B
 .scen_copula_vine <- function(x, assets, n, family, stress, frequency, seed, families, structure, truncation, criterion,
@@ -264,6 +296,7 @@ scenario_copula <- function(x, assets, n = 10000L, family = c("t", "gaussian"), 
     if (!inherits(copula, "SimLevVine")) stop(chk_msg("co2.copula_copula"))
     if (!is.null(families) || !is.null(structure) || !is.null(truncation) || !identical(criterion, .COP_CRIT) ||
         !is.null(independence)) stop(chk_msg("co2.copula_fest"))
+    .scen_cop_unveraendert(copula)                 # Felder und Formen vor jedem Kernaufruf
   }
   S <- .scen_frame(x, assets, NULL, frequency, fn)
   X <- as.matrix(S[, assets, drop = FALSE]); k <- ncol(X); Tn <- nrow(X)

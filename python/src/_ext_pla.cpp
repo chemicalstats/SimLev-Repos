@@ -36,7 +36,8 @@ PyObject* r_goal_dp(PyObject*, PyObject* args) {
     int64_t nc = 0;
     double p_dp = 0.0;
     if (!ext::run([&] {
-            nc = simlev::goal_dp(S, K, R.d(), ng, g.d(), h, cf.d(), goal, wmin, wmax, sv, tie.d(), st.d(), pol.i(), v.d(),
+            nc = simlev::goal_dp(S, K, (int64_t) R.n, R.d(), ng, g.d(), h, cf.d(), goal, wmin, wmax, sv,
+                                 (int64_t) tie.n, tie.d(), st.d(), (int64_t) pol.n, pol.i(), (int64_t) v.n, v.d(),
                                  &p_dp);
         }, false)) return nullptr;                       // mit GIL: Abbruchpruefung je Periode
     if (nc < 0) {
@@ -100,8 +101,9 @@ PyObject* r_goal_forward(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::goal_forward(S, K, R.d(), (int64_t) g.n, g.d(), (int64_t) cf.n, cf.d(), pol.i(), q[0], q[1], q[2],
-                                      (int64_t) n, q[4], &r, t.d(), ch.i(), su.i(), kz.d(), &warn, &cx);
+            ok = simlev::goal_forward(S, K, (int64_t) R.n, R.d(), (int64_t) g.n, g.d(), (int64_t) cf.n, cf.d(),
+                                      (int64_t) pol.n, pol.i(), q[0], q[1], q[2], (int64_t) n, q[4], &r, t.d(),
+                                      (int64_t) ch.n, ch.i(), su.i(), (int64_t) kz.n, kz.d(), &warn, &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_Format(PyExc_ValueError, "interner Fehler: goal_forward%s%s", cx.msg[0] ? ": " : "", cx.msg); return nullptr; }
     std::memcpy(St.view.buf, r.s, 32);

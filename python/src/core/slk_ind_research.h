@@ -91,27 +91,29 @@ static bool rv_tsp_ema(const double* v, int64_t s, int64_t e, int64_t n, double*
     std::vector<double> ax((size_t) (m - n));
     for (int64_t i = 0; i < m - n; ++i) ax[(size_t) i] = a * v[s + n + i];
     const double ini = out[s + n - 1];
-    if (sl_r_filter_rec(m - n, ax.data(), 1, &b, &ini, out + s + n) != 0) return false;
+    if (slc_r_filter_rec(m - n, ax.data(), 1, &b, &ini, out + s + n) != 0) return false;
   }
   return true;
 }
 
 // research_vec op 11
 static inline bool rv_op_11(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2) return false;
-  const int64_t n = (int64_t) par[0];
-  if (n < 0 || nx != 2 * n || nout != 1) return false;
+  const char* fn = "rv_op_11";
+  rv_len_(fn, "par", np, 2);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * n); rv_len_(fn, "out", nout, 1);
   std::vector<double> w((size_t) n);
-  out[0] = sl_num_lrv(n, x, x + n, par[1], w.data());
+  out[0] = slc_num_lrv(n, x, x + n, par[1], w.data());
   return true;
 }
 
 // research_vec op 66: Spalten ohne Schwankung (sl_num_flach)
 static inline bool rv_op_66(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3) return false;
-  const int64_t n = (int64_t) par[0], d = (int64_t) par[1];
-  const int art = (int) par[2];
-  if (n < 0 || d < 0 || nx != n * d || nout != d || (art != 0 && art != 1)) return false;
+  const char* fn = "rv_op_66";
+  rv_len_(fn, "par", np, 3);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), d = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  const int art = rv_int_(fn, par, 2, 0, 1);
+  rv_len_(fn, "x", nx, rv_n(n) * d); rv_len_(fn, "out", nout, d);
   std::vector<double> w((size_t) (n > 0 ? n : 1));
   for (int64_t j = 0; j < d; ++j) {
     const double* c = x + n * j;

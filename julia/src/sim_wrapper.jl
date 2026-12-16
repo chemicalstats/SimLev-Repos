@@ -159,9 +159,10 @@ function _wrapper_nav_calc_q(data::_Frame, wrapper, splits, tag::String, who::St
     # Tagesschleife im Kern (core/slk_sim_wrapper.h, wrapper_nav_core; bis 1.5.0 hier in Julia)
     nav = zeros(n); gross = zeros(n); fee_t = zeros(n); acc_t = zeros(n); paid_t = zeros(n); hwm = zeros(n)
     bad = Ref{Int64}(-1)
+    dayf = Float64.(day); yri = Int64.(yr)
     CAbi.check(SLib.simlev_c_wrapper_nav(
-                     n, G, Float64.(day), Int64.(yr), fee, pf, Float64(S), Float64(rdays[1]), nav, gross, fee_t, acc_t,
-                     paid_t, hwm, bad))
+                     n, G, dayf, length(dayf), yri, length(yri), fee, pf, Float64(S), Float64(rdays[1]), nav, gross,
+                     fee_t, acc_t, paid_t, hwm, bad))
     if bad[] >= 0
         t = Int(bad[]) + 1
         G_prev = t == 1 ? Float64(S) : G[t-1]

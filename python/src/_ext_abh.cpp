@@ -114,8 +114,9 @@ PyObject* r_tail_reg_boot(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::tail_reg_boot(n, p, y.d(), X.d(), (int64_t) tau.n, tau.d(), est.d(), par.d()[0], (int64_t) par.d()[1],
-                                       &r, se.d(), lo.d(), hi.d(), &nf, &cx);
+            ok = simlev::tail_reg_boot(n, p, y.d(), (int64_t) X.n, X.d(), (int64_t) tau.n, tau.d(), (int64_t) est.n,
+                                       est.d(), par.d()[0], (int64_t) par.d()[1], &r, (int64_t) se.n, se.d(),
+                                       (int64_t) lo.n, lo.d(), (int64_t) hi.n, hi.d(), &nf, &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_Format(PyExc_ValueError, "interner Fehler: tail_reg_boot%s%s", cx.msg[0] ? ": " : "", cx.msg); return nullptr; }
     inf.d()[0] = (double) nf;
@@ -146,8 +147,8 @@ PyObject* r_tail_covar_boot(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::covar_boot(n, na, m, y.d(), X.d(), M.d(), par.d()[0], par.d()[1], (int64_t) par.d()[2], &r, out.d(),
-                                    &cx);
+            ok = simlev::covar_boot(n, na, m, y.d(), (int64_t) X.n, X.d(), (int64_t) M.n, M.d(), par.d()[0], par.d()[1],
+                                    (int64_t) par.d()[2], &r, (int64_t) out.n, out.d(), &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_Format(PyExc_ValueError, "interner Fehler: tail_covar_boot%s%s", cx.msg[0] ? ": " : "", cx.msg); return nullptr; }
     std::memcpy(S.view.buf, r.s, 32);
@@ -192,8 +193,8 @@ static PyObject *slc_cop_eval(PyObject *self, PyObject *args)
         return NULL;
     }
     ctx_init(&cx);
-    st = sl_cop_eval(&cx, fam, rot, (const double *) bp.buf, N(bu), (const double *) bu.buf, (const double *) bv.buf,
-                     what, nt, (double *) bo.buf, &flag);
+    st = sl_cop_eval(&cx, fam, rot, N(bp), (const double *) bp.buf, N(bu), (const double *) bu.buf, N(bv),
+                     (const double *) bv.buf, what, nt, (double *) bo.buf, &flag);
     rel(&bp); rel(&bu); rel(&bv); rel(&bo);
     if (finish(&cx, st) < 0) return NULL;
     return PyBool_FromLong(flag);
@@ -218,8 +219,8 @@ static PyObject *slc_cop_loglik(PyObject *self, PyObject *args)
         return NULL;
     }
     ctx_init(&cx);
-    st = sl_cop_loglik(&cx, fam, rot, (const double *) bp.buf, N(bu), (const double *) bu.buf, (const double *) bv.buf,
-                       nt, &ll);
+    st = sl_cop_loglik(&cx, fam, rot, N(bp), (const double *) bp.buf, N(bu), (const double *) bu.buf, N(bv),
+                       (const double *) bv.buf, nt, &ll);
     rel(&bp); rel(&bu); rel(&bv);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(ll);
@@ -237,7 +238,7 @@ static PyObject *slc_cop_tau(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "iiO", &fam, &rot, &par)) return NULL;
     if (hull_buf(par, &bp, 0, 8, "d", 2, "par (float64, 2)", 0) < 0) return NULL;
     ctx_init(&cx);
-    st = sl_cop_tau(&cx, fam, rot, (const double *) bp.buf, &t);
+    st = sl_cop_tau(&cx, fam, rot, N(bp), (const double *) bp.buf, &t);
     rel(&bp);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(t);
@@ -255,7 +256,7 @@ static PyObject *slc_cop_tau_par(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "iidO", &fam, &rot, &tau, &par)) return NULL;
     if (hull_buf(par, &bp, 0, 8, "d", 2, "par (float64, 2)", 0) < 0) return NULL;
     ctx_init(&cx);
-    st = sl_cop_tau_par(&cx, fam, rot, tau, (const double *) bp.buf, &p);
+    st = sl_cop_tau_par(&cx, fam, rot, tau, N(bp), (const double *) bp.buf, &p);
     rel(&bp);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(p);
@@ -273,7 +274,7 @@ static PyObject *slc_cop_tail(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "iiO", &fam, &rot, &par)) return NULL;
     if (hull_buf(par, &bp, 0, 8, "d", 2, "par (float64, 2)", 0) < 0) return NULL;
     ctx_init(&cx);
-    st = sl_cop_tail(&cx, fam, rot, (const double *) bp.buf, lam);
+    st = sl_cop_tail(&cx, fam, rot, N(bp), (const double *) bp.buf, (int64_t) (sizeof lam / sizeof lam[0]), lam);
     rel(&bp);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(dd)", lam[0], lam[1]);
@@ -302,12 +303,13 @@ static PyObject *slc_cop_fit(PyObject *self, PyObject *args)
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;   /* Strg-C schon während der Schätzung */
     Py_BEGIN_ALLOW_THREADS
-    st = sl_cop_fit(&cx, fam, rot, opt, N(bu), (const double *) bu.buf, (const double *) bv.buf, nt, r);
+    st = sl_cop_fit(&cx, fam, rot, opt, N(bu), (const double *) bu.buf, N(bv), (const double *) bv.buf, nt, N(br), r);
     if (st == SL_OK) {
         double p[2];
         p[0] = r[SL_COP_R_PAR1]; p[1] = r[SL_COP_R_PAR2];
         if (sl_cop_npar(fam) == 0) r[SL_COP_R_LEN] = r[SL_COP_R_LEN + 1] = 0.0;
-        else st = sl_cop_tail(&cx, fam, rot, p, r + SL_COP_R_LEN);
+        else st = sl_cop_tail(&cx, fam, rot, (int64_t) (sizeof p / sizeof p[0]), p, N(br) - SL_COP_R_LEN,
+                              r + SL_COP_R_LEN);
     }
     Py_END_ALLOW_THREADS
     rel(&bu); rel(&bv); rel(&br);
@@ -339,8 +341,8 @@ static PyObject *slc_cop_select(PyObject *self, PyObject *args)
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;
     Py_BEGIN_ALLOW_THREADS
-    st = sl_cop_select(&cx, (int) N(bf), (const int *) bf.buf, (const int *) bo.buf, crit, N(bu), (const double *) bu.buf,
-                       (const double *) bv.buf, nt, (double *) br.buf, &best);
+    st = sl_cop_select(&cx, (int) N(bf), (const int *) bf.buf, N(bo), (const int *) bo.buf, crit, N(bu),
+                       (const double *) bu.buf, N(bv), (const double *) bv.buf, nt, N(br), (double *) br.buf, &best);
     Py_END_ALLOW_THREADS
     rel(&bf); rel(&bo); rel(&bu); rel(&bv); rel(&br);
     if (finish(&cx, st) < 0) return NULL;
@@ -399,14 +401,28 @@ static PyObject *slc_vine_fit(PyObject *self, PyObject *args)
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;
     Py_BEGIN_ALLOW_THREADS
-    st = sl_vine_fit(&cx, (int64_t) n, d, (const double *) bU.buf, (int) (bf.len / 4), (const int *) bf.buf,
-                     (const int *) br.buf, structure, trunc, crit, level, bo.obj ? (const int *) bo.buf : NULL, nt,
-                     (int *) bM.buf, (int *) bEI.buf, (int *) bEG.buf, (double *) bED.buf, (double *) bTM.buf,
-                     (int *) bI.buf);
+    st = sl_vine_fit(&cx, (int64_t) n, d, N(bU), (const double *) bU.buf, (int) (bf.len / 4), (const int *) bf.buf,
+                     N(br), (const int *) br.buf, structure, trunc, crit, level, bo.obj ? N(bo) : 0,
+                     bo.obj ? (const int *) bo.buf : NULL, nt, N(bM), (int *) bM.buf, N(bEI), (int *) bEI.buf, N(bEG),
+                     (int *) bEG.buf, N(bED), (double *) bED.buf, N(bTM), (double *) bTM.buf, N(bI), (int *) bI.buf);
     Py_END_ALLOW_THREADS
     rel(&bU); rel(&bf); rel(&br); rel(&bo); rel(&bM); rel(&bEI); rel(&bEG); rel(&bED); rel(&bTM); rel(&bI);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
+}
+
+/* slc_vine_paare(d) -> int: Zahl der Paare d (d - 1) / 2 einer Vine (sl_vine_paare) */
+static PyObject *slc_vine_paare(PyObject *self, PyObject *args)
+{
+    int d, st;
+    int64_t ne = 0;
+    sl_ctx cx;
+    (void) self;
+    if (!PyArg_ParseTuple(args, "i", &d)) return NULL;
+    ctx_init(&cx);
+    st = sl_vine_paare(&cx, d, &ne);
+    if (finish(&cx, st) < 0) return NULL;
+    return PyLong_FromLongLong((long long) ne);
 }
 
 /* slc_vine_order(M, d, s_idx, s_lo, s_hi, out) */
@@ -428,8 +444,8 @@ static PyObject *slc_vine_order(PyObject *self, PyObject *args)
         return NULL;
     }
     ctx_init(&cx);
-    st = sl_vine_order(&cx, d, (const int *) bM.buf, (int) (bs.len / 4), (const int *) bs.buf, (const double *) bl.buf,
-                       (const double *) bh.buf, (int *) bo.buf);
+    st = sl_vine_order(&cx, d, N(bM), (const int *) bM.buf, (int) (bs.len / 4), (const int *) bs.buf, N(bl),
+                       (const double *) bl.buf, N(bh), (const double *) bh.buf, (int *) bo.buf);
     rel(&bM); rel(&bs); rel(&bl); rel(&bh); rel(&bo);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -471,10 +487,10 @@ static PyObject *slc_vine_sim(PyObject *self, PyObject *args)
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;
     Py_BEGIN_ALLOW_THREADS
-    st = sl_vine_sim(&cx, d, (const int *) bM.buf, (const int *) b1.buf, (const int *) b2.buf, (const int *) bf.buf,
-                     (const int *) br.buf, (const double *) bp.buf, &r, (int64_t) nn, (int) (bs.len / 4),
-                     (const int *) bs.buf, (const double *) bl.buf, (const double *) bh.buf, nt, (double *) bU.buf, &hits,
-                     &drawn, &flag);
+    st = sl_vine_sim(&cx, d, N(bM), (const int *) bM.buf, N(b1), (const int *) b1.buf, N(b2), (const int *) b2.buf,
+                     N(bf), (const int *) bf.buf, N(br), (const int *) br.buf, N(bp), (const double *) bp.buf, &r,
+                     (int64_t) nn, (int) (bs.len / 4), (const int *) bs.buf, N(bl), (const double *) bl.buf, N(bh),
+                     (const double *) bh.buf, nt, N(bU), (double *) bU.buf, &hits, &drawn, &flag);
     Py_END_ALLOW_THREADS
     if (st == SL_OK) memcpy(bS.buf, r.s, 32);
     rel(&bS); rel(&bM); rel(&b1); rel(&b2); rel(&bf); rel(&br); rel(&bp); rel(&bs); rel(&bl); rel(&bh); rel(&bU);
@@ -521,9 +537,10 @@ static PyObject *slc_dep_tail(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(out, &b[5], 1, 6 * (b[4].len / 8), "out");
     if (r < 0) { rel_n(b, 7); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_tail(&cx, n, (const double *) b[0].buf, (const double *) b[1].buf, mit ? (const double *) b[2].buf : NULL,
+    st = sl_dep_tail(&cx, n, (const double *) b[0].buf, b[1].len / 8, (const double *) b[1].buf, mit ? b[2].len / 8 : 0,
+                     mit ? (const double *) b[2].buf : NULL, mit ? b[3].len / 8 : 0,
                      mit ? (const double *) b[3].buf : NULL, nf, b[4].len / 8, (const double *) b[4].buf, regel,
-                     (double *) b[5].buf, &m, &code);
+                     b[5].len / 8, (double *) b[5].buf, &m, &code);
     rel_n(b, 7);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(Li)", (long long) m, code);
@@ -542,7 +559,7 @@ static PyObject *slc_dep_regime_breaks(PyObject *self, PyObject *args)
     if (DBUF(c, &b[0], 0, -1, "cv") < 0) return NULL;
     if (DBUF(o, &b[1], 1, k, "br") < 0) { rel(&b[0]); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_regime_breaks(&cx, b[0].len / 8, (const double *) b[0].buf, k, (double *) b[1].buf, &nb);
+    st = sl_dep_regime_breaks(&cx, b[0].len / 8, (const double *) b[0].buf, k, b[1].len / 8, (double *) b[1].buf, &nb);
     rel_n(b, 2);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLong(nb);
@@ -566,8 +583,9 @@ static PyObject *slc_dep_regime_cor(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(out, &b[4], 1, np * nlev, "out");
     if (r < 0) { rel_n(b, 5); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_regime_cor(&cx, n, d, (const double *) b[0].buf, (const int32_t *) b[1].buf, nlev, np,
-                           (const int32_t *) b[2].buf, (const int32_t *) b[3].buf, rank, (double *) b[4].buf);
+    st = sl_dep_regime_cor(&cx, n, d, b[0].len / 8, (const double *) b[0].buf, b[1].len / 4, (const int32_t *) b[1].buf,
+                           nlev, np, (const int32_t *) b[2].buf, b[3].len / 4, (const int32_t *) b[3].buf, rank,
+                           b[4].len / 8, (double *) b[4].buf);
     rel_n(b, 5);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -597,9 +615,10 @@ static PyObject *slc_dep_cond_stats(PyObject *self, PyObject *args)
     if (r == 0) r = IBUF(out[2], &b[7], 1, np * nlev, "warn");
     if (r < 0) { rel_n(b, 8); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_cond_stats(&cx, n, d, (const double *) b[0].buf, (const double *) b[1].buf, (const int32_t *) b[2].buf,
-                           nlev, np, (const int32_t *) b[3].buf, (const int32_t *) b[4].buf, ppy, tq, regel,
-                           (double *) b[5].buf, (double *) b[6].buf, (int *) b[7].buf);
+    st = sl_dep_cond_stats(&cx, n, d, b[0].len / 8, (const double *) b[0].buf, b[1].len / 8, (const double *) b[1].buf,
+                           b[2].len / 4, (const int32_t *) b[2].buf, nlev, np, (const int32_t *) b[3].buf, b[4].len / 4,
+                           (const int32_t *) b[4].buf, ppy, tq, regel, b[5].len / 8, (double *) b[5].buf, b[6].len / 8,
+                           (double *) b[6].buf, b[7].len / 4, (int *) b[7].buf);
     rel_n(b, 8);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -632,9 +651,10 @@ static PyObject *slc_dep_boot(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[4], &b[7], 0, 10 * np * nlev, "cs");
     if (r < 0) { rel(&vs); rel_n(b, 8); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_boot(&cx, &rr, n, d, (const double *) b[0].buf, (const int32_t *) b[1].buf, nlev, np,
-                     (const int32_t *) b[2].buf, (const int32_t *) b[3].buf, B, block, (const double *) b[7].buf, regel,
-                     (double *) b[4].buf, (double *) b[5].buf, (int64_t *) b[6].buf);
+    st = sl_dep_boot(&cx, &rr, n, d, b[0].len / 8, (const double *) b[0].buf, b[1].len / 4, (const int32_t *) b[1].buf,
+                     nlev, np, (const int32_t *) b[2].buf, b[3].len / 4, (const int32_t *) b[3].buf, B, block,
+                     b[7].len / 8, (const double *) b[7].buf, regel, b[4].len / 8, (double *) b[4].buf, b[5].len / 8,
+                     (double *) b[5].buf, b[6].len / 8, (int64_t *) b[6].buf);
     if (st == SL_OK) memcpy(vs.buf, rr.s, 32);
     rel(&vs); rel_n(b, 8);
     if (finish(&cx, st) < 0) return NULL;
@@ -664,8 +684,10 @@ static PyObject *slc_dep_basis(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(out[3], &b[6], 1, (3 + 2 * nq) * np, "ptab");
     if (r < 0) { rel_n(b, 7); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_basis(&cx, n, d, (const double *) b[0].buf, (const double *) b[1].buf, w, nq, (const double *) b[2].buf,
-                      regel, &ppy, &win, (double *) b[3].buf, (int *) b[4].buf, (double *) b[5].buf, (double *) b[6].buf);
+    st = sl_dep_basis(&cx, n, d, b[0].len / 8, (const double *) b[0].buf, b[1].len / 8, (const double *) b[1].buf, w,
+                      nq, (const double *) b[2].buf, regel, &ppy, &win, b[3].len / 8, (double *) b[3].buf,
+                      b[4].len / 4, (int *) b[4].buf, b[5].len / 8, (double *) b[5].buf, b[6].len / 8,
+                      (double *) b[6].buf);
     rel_n(b, 7);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(dd)", ppy, win);
@@ -689,8 +711,8 @@ static PyObject *slc_dep_pair_stats(PyObject *self, PyObject *args)
     if (r == 0) r = IBUF(w, &b[2], 1, np, "warn");
     if (r < 0) { rel_n(b, 3); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_pair_stats(&cx, n, d, (const double *) b[0].buf, agg, q, regel, (double *) b[1].buf, &code, &wo,
-                           (int *) b[2].buf);
+    st = sl_dep_pair_stats(&cx, n, d, b[0].len / 8, (const double *) b[0].buf, agg, q, regel, b[1].len / 8,
+                           (double *) b[1].buf, &code, &wo, b[2].len / 4, (int *) b[2].buf);
     rel_n(b, 3);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(iL)", code, (long long) wo);
@@ -710,7 +732,8 @@ static PyObject *slc_dep_path_pick(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "LdiO", &np, &mp, &regel, &o)) return NULL;
     if (o != Py_None && IBUF(o, &b, 1, -1, "idx") < 0) return NULL;
     ctx_init(&cx);
-    st = sl_dep_path_pick(&cx, np, mp, regel, o == Py_None ? NULL : (int32_t *) b.buf, &m);
+    st = sl_dep_path_pick(&cx, np, mp, regel, o == Py_None ? 0 : b.len / 4, o == Py_None ? NULL : (int32_t *) b.buf,
+                          &m);
     if (st == SL_OK && o != Py_None && m != b.len / 4) st = sl_fail(&cx, SL_EARG, "interner Fehler: dep_path_pick idx");
     rel(&b);
     if (finish(&cx, st) < 0) return NULL;
@@ -732,7 +755,8 @@ static PyObject *slc_dep_paths_sum(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(out, &b[2], 1, (Py_ssize_t) (4 * nm), "out");
     if (r < 0) { rel_n(b, 3); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_paths_sum(&cx, nm, np, (const double *) b[0].buf, (const double *) b[1].buf, (double *) b[2].buf);
+    st = sl_dep_paths_sum(&cx, nm, np, b[0].len / 8, (const double *) b[0].buf, b[1].len / 8, (const double *) b[1].buf,
+                          b[2].len / 8, (double *) b[2].buf);
     rel_n(b, 3);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -757,8 +781,9 @@ static PyObject *slc_dep_dcc(PyObject *self, PyObject *args)
     if (r == 0) r = IBUF(out[3], &bf[4], 1, 2, "ij");
     if (r < 0) { rel_n(bf, 5); return NULL; }
     ctx_init(&cx);
-    st = sl_dep_dcc(&cx, n, k, (const double *) bf[0].buf, regel, (double *) bf[1].buf, &a, &b, &nll, (double *) bf[2].buf,
-                    &code, (unsigned char *) bf[3].buf, (int32_t *) bf[4].buf, te);
+    st = sl_dep_dcc(&cx, n, k, bf[0].len / 8, (const double *) bf[0].buf, regel, bf[1].len / 8, (double *) bf[1].buf,
+                    &a, &b, &nll, bf[2].len / 8, (double *) bf[2].buf, &code, (unsigned char *) bf[3].buf,
+                    bf[4].len / 4, (int32_t *) bf[4].buf, (int64_t) (sizeof te / sizeof te[0]), te);
     rel_n(bf, 5);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(iddd" "ddd)", code, a, b, nll, te[0], te[1], te[2]);
@@ -782,8 +807,8 @@ static PyObject *slc_scen_cop_fit(PyObject *self, PyObject *args)
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;
     Py_BEGIN_ALLOW_THREADS
-    st = sl_scen_cop_fit(&cx, T, k, (const double *) b[0].buf, fam, nt, (double *) b[1].buf, &nu, &korr, &rnd, &sdk,
-                         (unsigned char *) b[2].buf);
+    st = sl_scen_cop_fit(&cx, T, k, b[0].len / 8, (const double *) b[0].buf, fam, nt, b[1].len / 8, (double *) b[1].buf,
+                         &nu, &korr, &rnd, &sdk, (unsigned char *) b[2].buf);
     Py_END_ALLOW_THREADS
     rel_n(b, 3);
     if (finish(&cx, st) < 0) return NULL;
@@ -815,8 +840,9 @@ static PyObject *slc_scen_cop_draw(PyObject *self, PyObject *args)
     ctx_init(&cx);
     cx.interrupted = py_interrupted_nogil;
     Py_BEGIN_ALLOW_THREADS
-    st = sl_scen_cop_draw(&cx, &rr, n, k, (const double *) b[0].buf, nu, (int) ns, (const int32_t *) b[1].buf,
-                          (const double *) b[2].buf, (const double *) b[3].buf, nt, (double *) b[4].buf, &hits, &drawn);
+    st = sl_scen_cop_draw(&cx, &rr, n, k, b[0].len / 8, (const double *) b[0].buf, nu, (int) ns,
+                          (const int32_t *) b[1].buf, b[2].len / 8, (const double *) b[2].buf, b[3].len / 8,
+                          (const double *) b[3].buf, nt, b[4].len / 8, (double *) b[4].buf, &hits, &drawn);
     Py_END_ALLOW_THREADS
     if (st == SL_OK) memcpy(vs.buf, rr.s, 32);
     rel(&vs); rel_n(b, 5);
@@ -843,8 +869,9 @@ static PyObject *slc_scen_cop_margins(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(out[2], &b[4], 1, (Py_ssize_t) k * k, "C");
     if (r < 0) { rel_n(b, 5); return NULL; }
     ctx_init(&cx);
-    st = sl_scen_cop_margins(&cx, T, k, (const double *) b[0].buf, n, (const double *) b[1].buf, art, nu, nt,
-                             (double *) b[2].buf, (double *) b[3].buf, (double *) b[4].buf, &sd0);
+    st = sl_scen_cop_margins(&cx, T, k, b[0].len / 8, (const double *) b[0].buf, n, b[1].len / 8,
+                             (const double *) b[1].buf, art, nu, nt, b[2].len / 8, (double *) b[2].buf, b[3].len / 8,
+                             (double *) b[3].buf, b[4].len / 8, (double *) b[4].buf, &sd0);
     rel_n(b, 5);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLong(sd0);
@@ -914,17 +941,18 @@ static PyObject *slc_dcc_filter(PyObject *self, PyObject *args)
     PyObject *Z, *Q, *R;
     int n, k, keep, ok = 0, st;
     double a, b, nll = 0.0;
+    Py_ssize_t lz = 0, lq = 0, lr = 0;
     bufs B = {};
     const double *zp, *qp;
     double *rp = NULL;
     sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OiiddOpO", &Z, &n, &k, &a, &b, &Q, &keep, &R)) return NULL;
-    zp = D(Z, (Py_ssize_t) n * k, "Z"); FAIL_IF(!zp);
-    qp = D(Q, (Py_ssize_t) k * k, "Qbar"); FAIL_IF(!qp);
-    if (keep) { rp = DW(R, (Py_ssize_t) n * (k * (k - 1) / 2), "R"); FAIL_IF(!rp); }
+    zp = (const double *) buf(&B, Z, 0, 'd', (Py_ssize_t) n * k, &lz, "Z"); FAIL_IF(!zp);
+    qp = (const double *) buf(&B, Q, 0, 'd', (Py_ssize_t) k * k, &lq, "Qbar"); FAIL_IF(!qp);
+    if (keep) { rp = (double *) buf(&B, R, 1, 'd', (Py_ssize_t) n * (k * (k - 1) / 2), &lr, "R"); FAIL_IF(!rp); }
     ctx_init(&cx);
-    st = sl_dcc_filter(&cx, n, k, zp, a, b, qp, keep, &nll, rp, &ok);
+    st = sl_dcc_filter(&cx, n, k, lz, zp, a, b, lq, qp, keep, &nll, lr, rp, &ok);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(dO)", nll, ok ? Py_True : Py_False);
@@ -936,15 +964,16 @@ static PyObject *slc_dcc_fit(PyObject *self, PyObject *args)
     PyObject *Z, *Q;
     int n, k, st, code = 0;
     double a = 0.0, b = 0.0, nll = 0.0, th[2] = {0.0, 0.0};
+    Py_ssize_t lz = 0, lq = 0;
     bufs B = {};
     const double *zp, *qp;
     sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OiiO", &Z, &n, &k, &Q)) return NULL;
-    zp = D(Z, (Py_ssize_t) n * k, "Z"); FAIL_IF(!zp);
-    qp = D(Q, (Py_ssize_t) k * k, "Qbar"); FAIL_IF(!qp);
+    zp = (const double *) buf(&B, Z, 0, 'd', (Py_ssize_t) n * k, &lz, "Z"); FAIL_IF(!zp);
+    qp = (const double *) buf(&B, Q, 0, 'd', (Py_ssize_t) k * k, &lq, "Qbar"); FAIL_IF(!qp);
     ctx_init(&cx);
-    st = sl_dcc_fit(&cx, n, k, zp, qp, NULL, &a, &b, &nll, &code, th);
+    st = sl_dcc_fit(&cx, n, k, lz, zp, lq, qp, 0, NULL, &a, &b, &nll, &code, (int64_t) (sizeof th / sizeof th[0]), th);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(dddidd)", a, b, nll, code, th[0], th[1]);
@@ -1002,6 +1031,7 @@ PyMethodDef simlev_ext_abh_methods[] = {
     {"slc_cop_select", slc_cop_select, METH_VARARGS, "slc_cop_select(fam, rot, crit, u, v, nthreads, res) -> best"},
     {"slc_cop_indep_test", slc_cop_indep_test, METH_VARARGS, "slc_cop_indep_test(n, tau) -> (stat, p)"},
     {"slc_vine_fit", slc_vine_fit, METH_VARARGS, "slc_vine_fit(U, n, d, cfam, crot, structure, trunc, crit, level, order, nthreads, M, EI, EG, ED, TM, INFO)"},
+    {"slc_vine_paare", slc_vine_paare, METH_VARARGS, "slc_vine_paare(d) -> int"},
     {"slc_vine_order", slc_vine_order, METH_VARARGS, "slc_vine_order(M, d, s_idx, s_lo, s_hi, out)"},
     {"slc_vine_sim", slc_vine_sim, METH_VARARGS, "slc_vine_sim(state, M, d, var1, var2, fam, rot, par, N, s_idx, s_lo, s_hi, nthreads, U) -> (hits, drawn, flag)"},
     {"slc_dep_tail", slc_dep_tail, METH_VARARGS, "slc_dep_tail(x, y, u, v, nf, p, regel, out) -> (m, code)  (seit 1.7.0)"},

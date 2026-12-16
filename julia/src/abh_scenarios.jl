@@ -273,6 +273,49 @@ function _scen_stress_check(stress, assets, Tn, fn)
 end
 
 "Neuer Weg (seit 1.6.6) wie R `.scen_copula_vine`: Paar- bzw. Vine-Copula, Simulation im Kern."
+_cop_feld(x, k) = haskey(x, k) ? x[k] : nothing
+_cop_zahl(v) = v isa Real && !(v isa Bool)
+_cop_text(v) = v isa AbstractString
+
+"""Form eines Felds für `co2.copula_veraendert` wie R `.scen_cop_form`: "fehlt" (nicht vorhanden oder `nothing`), sonst
+die Abmessungen "r x c" (Matrix, Tabelle) bzw. die Länge; passt die Art nicht (`:zahl` Zahlen ohne logische Werte,
+`:text` Zeichenketten, `:tabelle` Tabelle oder Abbildung), folgt ", keine Zahlen", ", kein Text" bzw. ", keine
+Tabelle"."""
+function _scen_cop_form(x, art::Symbol)
+    x === nothing && return "fehlt"
+    f = x isa AbstractArray ? (ndims(x) == 1 ? string(length(x)) : join(size(x), " x ")) :
+        x isa RFrame ? join(size(x), " x ") : x isa Union{AbstractDict,Tuple} ? string(length(x)) : "1"
+    ok = art === :tabelle ? (x isa RFrame || x isa AbstractDict) :
+         x isa Union{AbstractArray,Tuple} ? all(art === :zahl ? _cop_zahl : _cop_text, x) :
+         x isa RFrame || x isa AbstractDict ? false : (art === :zahl ? _cop_zahl(x) : _cop_text(x))
+    ok && return f
+    return string(f, art === :zahl ? ", keine Zahlen" : art === :text ? ", kein Text" : ", keine Tabelle")
+end
+
+"""Übergebenes Objekt (`copula` aus `copula_vine_fit()`) gegen die Formen seiner Felder prüfen, bevor es in den Kern
+geht (wie R `.scen_cop_unveraendert`, gleiche Folge: assets, matrix, pairs, pairs.var1, pairs.var2, pairs.family,
+pairs.par1, pairs.par2, tau; das erste abweichende Feld wird gemeldet)."""
+function _scen_cop_unveraendert(copula)
+    bad(name, ist, soll) = chk_stop("co2.copula_veraendert", name, ist, soll)
+    chk(name, x, art, soll) = (f = _scen_cop_form(x, art); f == soll || bad(name, f, soll))
+    a = _cop_feld(copula, "assets")
+    fa = _scen_cop_form(a, :text)
+    (a isa Union{AbstractVector,Tuple} && all(_cop_text, a) && length(a) >= 2) || bad("assets", fa, "mindestens 2")
+    d = length(a); ne = SimLev.SLib.vine_paare(d); dd = "$d x $d"   # Zahl der Paare aus dem Kern
+    chk("matrix", _cop_feld(copula, "matrix"), :zahl, dd)
+    p = _cop_feld(copula, "pairs")
+    fp = _scen_cop_form(p, :tabelle)
+    (p isa RFrame || p isa AbstractDict) || bad("pairs", fp, "Tabelle")
+    for s in ("var1", "var2", "family")
+        chk("pairs." * s, _cop_feld(p, s), :text, string(ne))
+    end
+    for s in ("par1", "par2")
+        chk("pairs." * s, _cop_feld(p, s), :zahl, string(ne))
+    end
+    chk("tau", _cop_feld(copula, "tau"), :zahl, dd)
+    return nothing
+end
+
 function _scen_copula_vine(x, assets, n, family, stress, frequency, seed, families, structure, truncation, criterion,
                            independence, copula)
     D = _D(); VN = SimLev.Vine
@@ -284,6 +327,7 @@ function _scen_copula_vine(x, assets, n, family, stress, frequency, seed, famili
         SimLev.inherits(copula, "SimLevVine") || chk_stop("co2.copula_copula")
         (families !== nothing || structure !== nothing || truncation !== nothing || independence !== nothing ||
          !(criterion isa Tuple && criterion == ("bic_aic", "aic", "bic"))) && chk_stop("co2.copula_fest")
+        _scen_cop_unveraendert(copula)                 # Felder und Formen vor jedem Kernaufruf
     end
     S = _scen_frame(x, assets, nothing, frequency, fn)
     assets = D._as_names(assets)

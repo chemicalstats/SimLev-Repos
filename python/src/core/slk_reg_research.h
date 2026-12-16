@@ -57,17 +57,36 @@
 #define HMM_VARIANZ_MIN_REL (1e-3)   /* Varianz je Spalte und Zustand in hmm_em mindestens 1e-3 x Datenvarianz */
 namespace simlev {
 
+// Laengen der Felder der Kerne dieser Datei (Meldungen wie die Pruefhilfen des Kerns, slc_gkx_internal.h): ist == soll
+// bzw. ist >= soll; reg_prod_ bildet a b ohne Ueberlauf (negativer Faktor oder Ueberlauf: Fehler)
+static inline void reg_len_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist != soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld, (long long) ist, (long long) soll);
+}
+static inline void reg_cap_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist < soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld, (long long) ist,
+                (long long) soll);
+}
+static inline int64_t reg_prod_(const char* fn, const char* feld, int64_t a, int64_t b) {
+  int64_t p = 0;
+  if (a < 0 || b < 0 || __builtin_mul_overflow(a, b, &p))
+    SIMLEV_FAIL("interner Fehler: %s: Laenge von %s nicht darstellbar (%lld x %lld)", fn, feld, (long long) a,
+                (long long) b);
+  return p;
+}
+
 // ---------------------------------------------------------------------------
 // Hidden-Markov-Modell: skalierter Vorwaerts-Rueckwaerts-Schritt
 // ---------------------------------------------------------------------------
 
 // B: Emissionsdichten (T x K, je Zeile skaliert), A: Uebergangsmatrix (lda Zeilen), p0: Start. Ergebnisse auf
 // Zeigern (al, be, ga T x K, xi K x K, cs T); seit 1.5.0 auch vom HMM-EM (hmm_em) genutzt. Seit 1.6.3 rechnet
-// sl_hmm_fb (slc_gmo_msgarch.cpp, auch fuer den HMM-Start von MS-GARCH; gleiche Rechenfolge).
+// slc_hmm_fb (slc_gmo_msgarch.cpp, auch fuer den HMM-Start von MS-GARCH; gleiche Rechenfolge).
 static void hmm_fb_raw(int T, int K, const double* B, const double* A, int lda, const double* p0, double* al,
                        double* be, double* ga, double* xi, double* cs) {
   std::vector<double> tmp(K);
-  sl_hmm_fb(T, K, B, A, lda, p0, al, be, ga, xi, cs, tmp.data());
+  slc_hmm_fb(T, K, B, A, lda, p0, al, be, ga, xi, cs, tmp.data());
 }
 
 // ---------------------------------------------------------------------------
@@ -95,9 +114,25 @@ static void hmm_fb_raw(int T, int K, const double* B, const double* A, int lda, 
 static inline double hmm_keepnan(double x, double y) { return std::isnan(x) ? x : y; }
 
 // Seit 1.7.0 *abbruch = 1, wenn die Schleife an der Schranke endete (sonst 0; darf nullptr sein).
-static int hmm_em(int Tn, int d, int k, const double* X, double* mu, double* S, double* A, double* p0, int n_iter,
-                  double tol, const double* ridge, double* ll_out, double* filt, double* smooth, double* lB, int* iter,
-                  int* abbruch = nullptr) {
+// Laengen (geprueft vor jeder Arbeit): n_X = Tn d, n_mu = k d, n_S = d d k, n_A = k k, n_p0 = k, n_ridge = d d,
+// cap_filt, cap_smooth, cap_lB mindestens Tn k (falsch: interner Fehler).
+static int hmm_em(int Tn, int d, int k, int64_t n_X, const double* X, int64_t n_mu, double* mu, int64_t n_S, double* S,
+                  int64_t n_A, double* A, int64_t n_p0, double* p0, int n_iter, double tol, int64_t n_ridge,
+                  const double* ridge, double* ll_out, int64_t cap_filt, double* filt, int64_t cap_smooth,
+                  double* smooth, int64_t cap_lB, double* lB, int* iter, int* abbruch = nullptr) {
+  {
+    static const char* fn = "hmm_em";
+    reg_len_(fn, "X", n_X, reg_prod_(fn, "X", Tn, d));
+    reg_len_(fn, "mu", n_mu, reg_prod_(fn, "mu", k, d));
+    reg_len_(fn, "S", n_S, reg_prod_(fn, "S", reg_prod_(fn, "S", d, d), k));
+    reg_len_(fn, "A", n_A, reg_prod_(fn, "A", k, k));
+    reg_len_(fn, "p0", n_p0, k);
+    reg_len_(fn, "ridge", n_ridge, reg_prod_(fn, "ridge", d, d));
+    const int64_t tk = reg_prod_(fn, "filt", Tn, k);
+    reg_cap_(fn, "filt", cap_filt, tk);
+    reg_cap_(fn, "smooth", cap_smooth, tk);
+    reg_cap_(fn, "lB", cap_lB, tk);
+  }
   const std::size_t T = (std::size_t) Tn, D = (std::size_t) d, K = (std::size_t) k;
   std::vector<double> L(D * D), Bt(D * T), Z2(T * D), rs(T), ld(D), m(T), Be(T * K), be(T * K), xi(K * K), cs(T),
       lcs(T), w(T), xw(T * D), cmu(D), C(D * D), rsx(K), mbar(D), V(D * D);
@@ -107,22 +142,23 @@ static int hmm_em(int Tn, int d, int k, const double* X, double* mu, double* S, 
   if (abbruch) *abbruch = 0;
   if (n_iter < 0) return 1;   // seit 1.6.4: bis 1.6.3 Erfolg mit iter = -1
   // Kovarianz der Daten fuer die Varianzuntergrenze (wie hmm_eins ohne ridge)
-  sl_r_colsums(Tn, d, X, 0, 1, mbar.data());
+  slc_r_colsums(Tn, d, X, 0, 1, mbar.data());
   for (std::size_t c = 0; c < D; ++c) for (std::size_t t = 0; t < T; ++t) xw[t + T * c] = X[t + T * c] - mbar[c];
-  sl_crossprod(Tn, d, d, xw.data(), xw.data(), V.data());
+  slc_crossprod(Tn, d, d, xw.data(), xw.data(), V.data());
   for (std::size_t q = 0; q < D * D; ++q) V[q] = V[q] / (double) T;
   for (int j = 0; j < k; ++j) p0[j] = 1.0 / k;
   double ll = 0.0, ll_old = -std::numeric_limits<double>::infinity();
   auto estep = [&]() -> int {
     for (int j = 0; j < k; ++j) {
       sl_ctx_init(&cx);
-      if (sl_chol(&cx, d, S + D * D * j, L.data()) != SL_OK) return 1;
+      if (sl_chol(&cx, d, (int64_t) (D * D), S + D * D * j, (int64_t) L.size(), L.data()) != SL_OK) return 1;
       for (std::size_t t = 0; t < T; ++t)
         for (std::size_t c = 0; c < D; ++c) Bt[c + D * t] = X[t + T * c] - mu[j + K * c];
-      if (sl_trisolve(&cx, d, Tn, L.data(), 1, 1, Bt.data()) != SL_OK) return 1;
+      if (sl_trisolve(&cx, d, Tn, (int64_t) L.size(), L.data(), 1, 1, (int64_t) Bt.size(), Bt.data()) != SL_OK)
+        return 1;
       for (std::size_t t = 0; t < T; ++t)
         for (std::size_t c = 0; c < D; ++c) { const double z = Bt[c + D * t]; Z2[t + T * c] = z * z; }
-      sl_r_rowsums(Tn, d, Z2.data(), 0, 0, rs.data());
+      slc_r_rowsums(Tn, d, Z2.data(), 0, 0, rs.data());
       for (std::size_t c = 0; c < D; ++c) ld[c] = sl_r_log1(L[c + D * c]);
       const double sld = sl_r_sum(d, ld.data(), 0);
       for (std::size_t t = 0; t < T; ++t) lB[t + T * j] = -0.5 * rs[t] - sld - c0;
@@ -146,7 +182,7 @@ static int hmm_em(int Tn, int d, int k, const double* X, double* mu, double* S, 
     SIMLEV_CHECK_INTERRUPT();
     if (estep()) return 1;
     for (int j = 0; j < k; ++j) p0[j] = smooth[T * j];
-    sl_r_rowsums(k, k, xi.data(), 0, 0, rsx.data());
+    slc_r_rowsums(k, k, xi.data(), 0, 0, rsx.data());
     for (std::size_t j = 0; j < K; ++j)
       for (std::size_t i = 0; i < K; ++i) if (!(rsx[i] == 0)) A[i + K * j] = xi[i + K * j] / rsx[i];   // Zeile ohne Gewicht: wie vorher
     for (std::size_t j = 0; j < K; ++j) {
@@ -154,12 +190,12 @@ static int hmm_em(int Tn, int d, int k, const double* X, double* mu, double* S, 
       const double sw = sl_r_sum(Tn, wj, 0);
       if (sw < wmin) continue;                                       // Mindestgewicht: Zustand bleibt wie vorher
       for (std::size_t c = 0; c < D; ++c) for (std::size_t t = 0; t < T; ++t) xw[t + T * c] = X[t + T * c] * wj[t];
-      sl_r_colsums(Tn, d, xw.data(), 0, 0, cmu.data());
+      slc_r_colsums(Tn, d, xw.data(), 0, 0, cmu.data());
       for (std::size_t c = 0; c < D; ++c) mu[j + K * c] = cmu[c] / sw;
       for (std::size_t t = 0; t < T; ++t) w[t] = hmm_keepnan(wj[t], std::sqrt(wj[t]));
       for (std::size_t c = 0; c < D; ++c)
         for (std::size_t t = 0; t < T; ++t) xw[t + T * c] = (X[t + T * c] - mu[j + K * c]) * w[t];
-      sl_crossprod(Tn, d, d, xw.data(), xw.data(), C.data());
+      slc_crossprod(Tn, d, d, xw.data(), xw.data(), C.data());
       for (std::size_t q2 = 0; q2 < D * D; ++q2) S[D * D * j + q2] = C[q2] / sw;
       for (std::size_t c = 0; c < D; ++c) {                          // Varianzuntergrenze relativ zu den Daten
         const double vmin = HMM_VARIANZ_MIN_REL * V[c + D * c];
@@ -198,7 +234,7 @@ static bool hmm_init(int64_t T, int64_t d, int64_t k, const double* X, const dou
   } else {
     std::vector<double> x2((std::size_t) T), sq((std::size_t) (T * d)), vol((std::size_t) T);
     for (int64_t q = 0; q < T * d; ++q) sq[(std::size_t) q] = X[q] * X[q];
-    if (T > 0) sl_r_rowsums(T, d, sq.data(), 0, 0, x2.data());
+    if (T > 0) slc_r_rowsums(T, d, sq.data(), 0, 0, x2.data());
     for (int64_t i = 0; i < T; ++i) vol[(std::size_t) i] = SIMLEV_NA;
     if (win >= 1 && win <= T) sl_roll_mean((int) T, x2.data(), (int) win, SIMLEV_NA, vol.data());
     bool any = false;
@@ -220,12 +256,13 @@ static bool hmm_init(int64_t T, int64_t d, int64_t k, const double* X, const dou
     const int64_t nj = (int64_t) rows.size();
     sub.resize((std::size_t) (nj * d));
     for (int64_t c = 0; c < d; ++c) for (int64_t r = 0; r < nj; ++r) sub[(std::size_t) (r + nj * c)] = X[rows[(std::size_t) r] + T * c];
-    sl_r_colsums(nj, d, sub.data(), 0, 1, cm.data());
+    slc_r_colsums(nj, d, sub.data(), 0, 1, cm.data());
     for (int64_t c = 0; c < d; ++c) mu[j + k * c] = cm[(std::size_t) c];
     sl_ctx cx;
     sl_ctx_init(&cx);
     int sd0 = 0;
-    if (nj < 2 || sl_r_cov(&cx, nj, d, sub.data(), d, nullptr, 4, 0, 0, cv.data(), &sd0) != SL_OK)
+    if (nj < 2 || sl_r_cov(&cx, nj, d, (int64_t) sub.size(), sub.data(), d, 0, nullptr, 4, 0, 0, (int64_t) cv.size(),
+                           cv.data(), &sd0) != SL_OK)
       for (auto& v : cv) v = SIMLEV_NA;
     for (int64_t q = 0; q < d * d; ++q) S[j * d * d + q] = cv[(std::size_t) q] + ridge[q];
   }
@@ -266,16 +303,17 @@ static void hmm_eins(int64_t T, int64_t d, const double* X, const double* ridge,
   sl_ctx cx;
   sl_ctx_init(&cx);
   *ll = SIMLEV_NA; *bic = SIMLEV_NA;
-  sl_r_colsums(T, d, X, 0, 1, mu.data());
+  slc_r_colsums(T, d, X, 0, 1, mu.data());
   for (std::size_t c = 0; c < D; ++c) for (std::size_t t = 0; t < TT; ++t) Xc[t + TT * c] = X[t + TT * c] - mu[c];
-  sl_crossprod((int) T, (int) d, (int) d, Xc.data(), Xc.data(), C.data());
+  slc_crossprod((int) T, (int) d, (int) d, Xc.data(), Xc.data(), C.data());
   for (std::size_t q = 0; q < D * D; ++q) C[q] = C[q] / (double) T + ridge[q];
-  if (sl_chol(&cx, (int) d, C.data(), L.data()) != SL_OK) return;
+  if (sl_chol(&cx, (int) d, (int64_t) C.size(), C.data(), (int64_t) L.size(), L.data()) != SL_OK) return;
   for (std::size_t t = 0; t < TT; ++t) for (std::size_t c = 0; c < D; ++c) Bt[c + D * t] = Xc[t + TT * c];
-  if (sl_trisolve(&cx, (int) d, (int) T, L.data(), 1, 1, Bt.data()) != SL_OK) return;
+  if (sl_trisolve(&cx, (int) d, (int) T, (int64_t) L.size(), L.data(), 1, 1, (int64_t) Bt.size(), Bt.data()) != SL_OK)
+    return;
   for (std::size_t t = 0; t < TT; ++t)
     for (std::size_t c = 0; c < D; ++c) { const double z = Bt[c + D * t]; Z2[t + TT * c] = z * z; }
-  sl_r_rowsums(T, d, Z2.data(), 0, 0, rs.data());
+  slc_r_rowsums(T, d, Z2.data(), 0, 0, rs.data());
   for (std::size_t c = 0; c < D; ++c) ld[c] = sl_r_log1(L[c + D * c]);
   const double sld = sl_r_sum(d, ld.data(), 0), c0 = 0.5 * (double) d * sl_log(2 * M_PI);
   for (std::size_t t = 0; t < TT; ++t) rs[t] = -0.5 * rs[t] - sld - c0;
@@ -311,7 +349,7 @@ static bool hmm_order(int64_t T, int64_t d, int64_t k, const double* mu, const d
   std::vector<int64_t> o((std::size_t) k);
   int64_t no = 0;
   const int dec = 0;
-  if (sl_r_order(k, 1, vol.data(), &dec, 1, o.data(), &no) != 0 || no != k) return false;
+  if (slc_r_order(k, 1, vol.data(), &dec, 1, o.data(), &no) != 0 || no != k) return false;
   double* po = out;
   double* As = po + k;
   double* mm = As + k * k;
@@ -334,7 +372,7 @@ static bool hmm_order(int64_t T, int64_t d, int64_t k, const double* mu, const d
   }
   const double np = hmm_nparam(k, d);
   *bic = -2 * ll + np * sl_log((double) T);
-  for (int64_t a = 0; a < k; ++a) sl_r_colsums(T, 1, sm + T * (o[(std::size_t) a] - 1), 0, 1, sh + a);   // colMeans
+  for (int64_t a = 0; a < k; ++a) slc_r_colsums(T, 1, sm + T * (o[(std::size_t) a] - 1), 0, 1, sh + a);   // colMeans
   return true;
 }
 
@@ -371,46 +409,58 @@ static bool regime_pick(int64_t T, int64_t m, int64_t nd, const double* M, const
 
 // research_vec op 43
 static inline bool rv_op_43(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 6) return false;
-  const int64_t T = (int64_t) par[0], m = (int64_t) par[1], nd = (int64_t) par[2];
-  if (T < 0 || m < 1 || nd < 0 || nx != T * m + T + nd || nout != nd + 1) return false;
-  return regime_pick(T, m, nd, x, x + T * m, x + T * m + T, (int) par[3], (int64_t) par[4], par[5], out);
+  const char* fn = "rv_op_43";
+  rv_len_(fn, "par", np, 6);
+  const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), m = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  const int64_t nd = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  const int art = rv_int_(fn, par, 3, 0, 1);
+  const int64_t spalte = rv_i64_(fn, par, 4, 1, (double) m);
+  rv_len_(fn, "x", nx, rv_n(T) * m + T + nd); rv_len_(fn, "out", nout, nd + 1);
+  return regime_pick(T, m, nd, x, x + T * m, x + T * m + T, art, spalte, par[5], out);
 }
 
 // research_vec op 44
 static inline bool rv_op_44(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
+  const char* fn = "rv_op_44";
   if (np == 4) {                                                // art 1: Mindestzahl (seit 1.7.0)
-    const int64_t T = (int64_t) par[1], d = (int64_t) par[2], k = (int64_t) par[3];
-    if (par[0] != 1 || T < 0 || d < 1 || k < 1 || nx != 0 || nout != 3) return false;
+    rv_par_(fn, par, 0, par[0] == 1, "{1}");
+    const int64_t T = rv_i64_(fn, par, 1, 0, RV_N_MAX), d = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+    const int64_t k = rv_i64_(fn, par, 3, 1, RV_N_MAX);
+    rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 3);
     hmm_mindest(T, d, k, out);
     return true;
   }
-  if (np != 3) return false;
-  const int64_t T = (int64_t) par[0], d = (int64_t) par[1];
-  if (T < 0 || d < 1 || nx != T * d || (nout != d * d + 1 && (nout != d * d + 3 || T < 1))) return false;
+  rv_len_(fn, "par", np, 3);
+  const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), d = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(T) * d);
+  const rv_l dd = rv_n(d) * d;
+  if (dd.ueber || nout != dd.v + 1) rv_len_(fn, "out", nout, T < 1 ? dd + 1 : dd + 3);
   hmm_prep(T, d, x, par[2], out, nout == d * d + 3);
   return true;
 }
 
 // research_vec op 45
 static inline bool rv_op_45(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 5) return false;
-  const int64_t T = (int64_t) par[0], d = (int64_t) par[1], k = (int64_t) par[2];
-  if (T < 1 || d < 1 || k < 1 || nx != k * d + d * d * k + k * k + k + T * k || nout != k + k * k + 2 * k * d + 3 * k + 1)
-    return false;
+  const char* fn = "rv_op_45";
+  rv_len_(fn, "par", np, 5);
+  const int64_t T = rv_i64_(fn, par, 0, 1, RV_N_MAX), d = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  const int64_t k = rv_i64_(fn, par, 2, 1, RV_N_MAX);
+  rv_len_(fn, "x", nx, rv_n(k) * d + rv_n(d) * d * k + rv_n(k) * k + k + rv_n(T) * k);
+  rv_len_(fn, "out", nout, k + k * k + 2 * k * d + 3 * k + 1);
   return hmm_order(T, d, k, x, x + k * d, x + k * d + d * d * k, x + k * d + d * d * k + k * k,
                    x + k * d + d * d * k + k * k + k, par[3], par[4], out);
 }
 
 // research_vec op 47
 static inline bool rv_op_47(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 5) return false;
-  const int64_t T = (int64_t) par[0], d = (int64_t) par[1], k = (int64_t) par[2];
-  const int art = (int) par[4];
-  if (T < 0 || d < 1 || k < 1 || !(art == 0 || art == 1) || nx != T * d + (art == 0 ? T : 0) + d * d ||
-      nout != k * d + d * d * k + k * k + 1)
-    return false;
-  return hmm_init(T, d, k, x, art == 0 ? x + T * d : nullptr, (int64_t) par[3], x + T * d + (art == 0 ? T : 0), out);
+  const char* fn = "rv_op_47";
+  rv_len_(fn, "par", np, 5);
+  const int64_t T = rv_i64_(fn, par, 0, 0, RV_N_MAX), d = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  const int64_t k = rv_i64_(fn, par, 2, 1, RV_N_MAX), win = rv_i64_(fn, par, 3, -RV_N_MAX, RV_N_MAX);
+  const int art = rv_int_(fn, par, 4, 0, 1);
+  rv_len_(fn, "x", nx, rv_n(T) * d + (art == 0 ? T : 0) + rv_n(d) * d);
+  rv_len_(fn, "out", nout, rv_n(k) * d + rv_n(d) * d * k + rv_n(k) * k + 1);
+  return hmm_init(T, d, k, x, art == 0 ? x + T * d : nullptr, win, x + T * d + (art == 0 ? T : 0), out);
 }
 }  // namespace
 

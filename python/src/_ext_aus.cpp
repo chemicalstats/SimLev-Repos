@@ -39,8 +39,10 @@ static PyObject *slc_da_rf(PyObject *self, PyObject *args)
     if (r == 0) r = LBUF(o[6], &v[6], 1, 2, "n_nan");
     if (r < 0) { for (k = 0; k < 7; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_da_rf(&cx, n, (const double *) v[0].buf, (const double *) v[1].buf, v[3].obj ? (const double *) v[3].buf : NULL,
-                  nk, (const int32_t *) v[2].buf, (double *) v[4].buf, &ann, (double *) v[5].buf, (int64_t *) v[6].buf);
+    st = sl_da_rf(&cx, n, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf,
+                  v[3].obj ? v[3].len / 8 : 0, v[3].obj ? (const double *) v[3].buf : NULL, nk,
+                  (const int32_t *) v[2].buf, v[4].len / 8, (double *) v[4].buf, &ann, (double *) v[5].buf,
+                  v[6].len / 8, (int64_t *) v[6].buf);
     for (k = 0; k < 7; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(ann);
@@ -64,8 +66,8 @@ static PyObject *slc_da_periods(PyObject *self, PyObject *args)
     if (r < 0) { for (k = 0; k < 4; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
     st = (unit == 1 || unit == 2)
-             ? sl_da_periods(&cx, n, (const double *) v[0].buf, (const double *) v[1].buf, unit == 1 ? SL_KAL_MONAT : SL_KAL_JAHR,
-                             &m, (int64_t *) v[2].buf, (double *) v[3].buf)
+             ? sl_da_periods(&cx, n, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf,
+                             unit == 1 ? SL_KAL_MONAT : SL_KAL_JAHR, &m, (int64_t *) v[2].buf, (double *) v[3].buf)
              : sl_fail(&cx, SL_EARG, "interner Fehler: da_periods unit");
     for (k = 0; k < 4; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
@@ -91,8 +93,8 @@ static PyObject *slc_da_drawdowns(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[4], &v[4], 1, 3 * cap, "days");
     if (r < 0) { for (k = 0; k < 5; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_da_drawdowns(&cx, n, (const double *) v[0].buf, (const double *) v[1].buf, &nd, (int32_t *) v[2].buf,
-                         (double *) v[3].buf, (double *) v[4].buf);
+    st = sl_da_drawdowns(&cx, n, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, &nd, v[2].len / 4,
+                         (int32_t *) v[2].buf, v[3].len / 8, (double *) v[3].buf, v[4].len / 8, (double *) v[4].buf);
     for (k = 0; k < 5; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLongLong((long long) nd);
@@ -123,9 +125,11 @@ static PyObject *slc_da_metrics(PyObject *self, PyObject *args)
     if (r == 0) r = LBUF(o[8], &v[8], 1, 5, "rw");
     if (r < 0) { for (k = 0; k < 9; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_da_metrics(&cx, n, (const double *) v[0].buf, (const double *) v[1].buf, (const int *) v[2].buf,
-                       (const double *) v[3].buf, v[4].obj ? (const double *) v[4].buf : NULL, b0, ppy, (int) nl,
-                       (const double *) v[5].buf, 0, (double *) v[6].buf, (int *) v[7].buf, (int64_t *) v[8].buf);
+    st = sl_da_metrics(&cx, n, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, v[2].len / 4,
+                       (const int *) v[2].buf, v[3].len / 8, (const double *) v[3].buf, v[4].obj ? v[4].len / 8 : 0,
+                       v[4].obj ? (const double *) v[4].buf : NULL, b0, ppy, (int) nl, (const double *) v[5].buf, 0,
+                       v[6].len / 8, (double *) v[6].buf, v[7].len / 4, (int *) v[7].buf, v[8].len / 8,
+                       (int64_t *) v[8].buf);
     for (k = 0; k < 9; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -154,9 +158,10 @@ static PyObject *slc_da_rolling(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[6], &v[6], 1, 6 * (n + 1), "out");
     if (r < 0) { for (k = 0; k < 7; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_da_rolling(&cx, n, (const double *) v[0].buf, (const double *) v[1].buf, (const double *) v[2].buf, nb,
-                       nb ? (const double *) v[3].buf : NULL, nb ? (const double *) v[4].buf : NULL, (int64_t) w, 1, &m,
-                       (int32_t *) v[5].buf, (double *) v[6].buf, &ne);
+    st = sl_da_rolling(&cx, n, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, v[2].len / 8,
+                       (const double *) v[2].buf, nb, nb ? (const double *) v[3].buf : NULL, nb ? v[4].len / 8 : 0,
+                       nb ? (const double *) v[4].buf : NULL, (int64_t) w, 1, &m, (int32_t *) v[5].buf, v[6].len / 8,
+                       (double *) v[6].buf, &ne);
     for (k = 0; k < 7; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(LL)", (long long) m, (long long) ne);
@@ -191,10 +196,13 @@ static PyObject *slc_da_benchmark(PyObject *self, PyObject *args)
     if (r == 0) r = LBUF(o[10], &v[10], 1, 2, "n_nan");
     if (r < 0) { for (k = 0; k < 11; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_da_benchmark(&cx, ns, (const double *) v[0].buf, (const double *) v[1].buf, (const int *) v[2].buf,
-                         (const double *) v[3].buf, v[4].obj ? (const double *) v[4].buf : NULL, nb, (const double *) v[5].buf,
-                         (const double *) v[6].buf, (const int *) v[7].buf, ppy, cs, cb, 1 /* seit 1.7.0 */, (double *) v[8].buf, &nk,
-                         (int *) v[9].buf, (int64_t *) v[10].buf, &code);
+    st = sl_da_benchmark(&cx, ns, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, v[2].len / 4,
+                         (const int *) v[2].buf, v[3].len / 8, (const double *) v[3].buf, v[4].obj ? v[4].len / 8 : 0,
+                         v[4].obj ? (const double *) v[4].buf : NULL, nb, (const double *) v[5].buf, v[6].len / 8,
+                         (const double *) v[6].buf, v[7].len / 4, (const int *) v[7].buf, ppy, cs, cb,
+                         1 /* seit 1.7.0 */, v[8].len / 8, (double *) v[8].buf, &nk, v[9].len / 4, (int *) v[9].buf,
+                         v[10].len / 8,
+                         (int64_t *) v[10].buf, &code);
     for (k = 0; k < 11; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(Li)", (long long) nk, code);
@@ -224,9 +232,10 @@ static PyObject *slc_da_cor(PyObject *self, PyObject *args)
     if (r == 0 && o[6] != Py_None) r = IBUF(o[6], &v[6], 0, tot, "handel");
     if (r < 0) { for (k = 0; k < 7; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_da_cor(&cx, (int) kk, (const int64_t *) v[0].buf, (const double *) v[1].buf, (const double *) v[2].buf,
-                   o[6] != Py_None ? (const int *) v[6].buf : NULL, o[6] != Py_None ? 1 : 0,
-                   &nc, &nm, (double *) v[3].buf, (double *) v[4].buf, (int *) v[5].buf, &code);
+    st = sl_da_cor(&cx, (int) kk, (const int64_t *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, v[2].len / 8,
+                   (const double *) v[2].buf, o[6] != Py_None ? v[6].len / 4 : 0,
+                   o[6] != Py_None ? (const int *) v[6].buf : NULL, o[6] != Py_None ? 1 : 0, &nc, &nm, v[3].len / 8,
+                   (double *) v[3].buf, v[4].len / 8, (double *) v[4].buf, v[5].len / 4, (int *) v[5].buf, &code);
     for (k = 0; k < 7; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLong(code);
@@ -248,7 +257,8 @@ static PyObject *slc_da_reihe(PyObject *self, PyObject *args)
     if (r == 0) r = LBUF(o[2], &v[2], 1, n, "rows");
     if (r < 0) { for (k = 0; k < 3; k++) rel(&v[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_da_reihe(&cx, n, (const double *) v[0].buf, (const double *) v[1].buf, &m, (int64_t *) v[2].buf, &no, &nd, &code);
+    st = sl_da_reihe(&cx, n, (const double *) v[0].buf, v[1].len / 8, (const double *) v[1].buf, &m,
+                     (int64_t *) v[2].buf, &no, &nd, &code);
     for (k = 0; k < 3; k++) rel(&v[k]);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(LLLi)", (long long) m, (long long) no, (long long) nd, code);

@@ -116,6 +116,29 @@ static constexpr auto WD_REST_REL = 1e-12;
 
 namespace simlev {
 
+// Laengen und Bereiche der Kerne dieser Datei (Meldungen wie die Pruefhilfen, slc_gkx_internal.h): ist == soll
+// bzw. ist >= soll; wd_prod_ bildet a b ohne Ueberlauf (negativer Faktor oder Ueberlauf: Fehler); wd_bereich_ meldet
+// einen Wert ausserhalb seines Bereichs (Text der Grenzen in bereich)
+static inline void wd_len_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist != soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld, (long long) ist, (long long) soll);
+}
+static inline void wd_cap_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist < soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld, (long long) ist,
+                (long long) soll);
+}
+static inline int64_t wd_prod_(const char* fn, const char* feld, int64_t a, int64_t b) {
+  int64_t p = 0;
+  if (a < 0 || b < 0 || __builtin_mul_overflow(a, b, &p))
+    SIMLEV_FAIL("interner Fehler: %s: Laenge von %s nicht darstellbar (%lld x %lld)", fn, feld, (long long) a,
+                (long long) b);
+  return p;
+}
+static inline void wd_bereich_(const char* fn, const char* arg, double wert, bool innen, const char* bereich) {
+  if (!innen) SIMLEV_FAIL("interner Fehler: %s: %s = %.17g außerhalb %s", fn, arg, wert, bereich);
+}
+
 // Parameter-Slots (siehe R: .wd_param_vector)
 // Restjahre kommen aus der Zahl der Planjahre (years_rem), nicht aus der Regel.
 enum { P_RATE = 0, P_CEIL, P_FLOOR, P_CUT, P_RAISE, P_CPR_YEARS, P_INFL_CAP, P_SMOOTH,
@@ -355,6 +378,8 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
                         double spb_first, bool horizon_end,
                         simlev_host::NumVec tariff_par, simlev_host::NumVec zve) {
   const int np = R.nrow(), paths = R.ncol();
+  // Regel am Eingang, vor jeder Arbeit (dieselbe Meldung wie in rule_amount)
+  if (rule < 1 || rule > 14) SIMLEV_FAIL("Unbekannte Entnahmeregel %d", rule);
   // FIFO-Lots (nur mit Steuern; ohne Lots unveraendert das Durchschnittsmodell mit basis_ratio)
   const int nlot = lot_n.size();
   if (lot_basis.size() != nlot || lot_vp.size() != nlot || lot_group.size() != nlot)
@@ -406,6 +431,9 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
   const bool tariff_on = tax_on && TC.on;
   if (tariff_on && (int) zve.size() != ny + 1)
     SIMLEV_FAIL("zvE braucht %d Werte (Planjahre und Folgejahr), hat %d", ny + 1, (int) zve.size());
+  // Tarifweg nur mit mindestens einem Planjahr (der Jahresabschluss liest zvE und schreibt die Jahreszeile des letzten
+  // Planjahres ny - 1)
+  if (tariff_on) wd_bereich_("wd_simulate", "ny (Tarifweg)", ny, ny >= 1, "[1, Inf)");
   auto tyears = SIMLEV_MATRIX(tariff_on ? (int) TR_N : 0, tariff_on ? (ny + 1) * paths : 0);
   for (int r = 0; r < (tariff_on ? (ny + 1) * paths : 0); r++) tyears(TR_YEAR, r) = SIMLEV_NA;
   double trow[TR_N];
@@ -676,9 +704,14 @@ inline double wd_r_minmax(int64_t n, const double* x, bool is_max) {
 //   mit H:  mean ueber die ersten min(H[i], nfy) Zeilen, total = sum(sp[seq_len(H[i]), i]);
 //   min, dd (max(1 - c / cummax(c))) und ce (Sicherheitsaequivalent mit pmax(c, 1e-9 sv)) ueber die ersten
 //   min(H[i], nfy) bzw. nfy Zeilen; ohne Zeilen NA.
-// tmp: Arbeitsfeld mit 2 ny Plaetzen.
-inline void wd_metrics(int64_t ny, int64_t np, const double* sp, int64_t nfy, const int* H, double gamma,
-                       double sv, double* mean, double* mn, double* dd, double* ce, double* total, double* tmp) {
+// tmp: Arbeitsfeld mit 2 ny Plaetzen. Laengen am Anfang (falsch: interner Fehler): n_sp = ny np, n_H = np (0 bei
+// nullptr), cap_tmp >= 2 ny; mean, mn, dd, ce, total np.
+inline void wd_metrics(int64_t ny, int64_t np, int64_t n_sp, const double* sp, int64_t nfy, int64_t n_H, const int* H,
+                       double gamma, double sv, double* mean, double* mn, double* dd, double* ce, double* total,
+                       int64_t cap_tmp, double* tmp) {
+  wd_len_("wd_metrics", "sp", n_sp, wd_prod_("wd_metrics", "sp", ny, np));
+  wd_len_("wd_metrics", "H", n_H, H ? np : 0);
+  wd_cap_("wd_metrics", "tmp", cap_tmp, wd_prod_("wd_metrics", "tmp", 2, ny));
   const double na = simlev_na_real();
   const double lo = 1e-9 * sv;
   const bool log_ce = std::fabs(gamma - 1) < 1e-12;
@@ -686,8 +719,8 @@ inline void wd_metrics(int64_t ny, int64_t np, const double* sp, int64_t nfy, co
   double* a = tmp;
   double* b = tmp + ny;
   if (!H) {
-    if (nfy == ny) sl_r_colsums(ny, np, sp, 0, 1, mean);
-    sl_r_colsums(ny, np, sp, 0, 0, total);
+    if (nfy == ny) slc_r_colsums(ny, np, sp, 0, 1, mean);
+    slc_r_colsums(ny, np, sp, 0, 0, total);
   }
   for (int64_t i = 0; i < np; i++) {
     const double* c = sp + i * ny;
@@ -740,9 +773,16 @@ inline int wd_pwr_check(int64_t n, const double* x, double* w) {
 // Perfect Withdrawal Rate je Pfad: (prod(r) - legacy) / sum(rev(cumprod(rev(r)))) * 100.
 // AR: ny x np (spaltenweise). Ohne H ganze Spalten, Pruefung ueber die ganze Matrix; mit H je Pfad die
 // ersten H[i] Zeilen, Pruefung je Pfad. Rueckgabe Status wie wd_pwr_check (dann *path = 1-basierter Pfad mit
-// H bzw. 0, out unvollstaendig). w: Arbeitsfeld mit max(ny np, 2 ny) Plaetzen.
-inline int wd_pwr(int64_t ny, int64_t np, const double* AR, double legacy, const int* H, double* out,
-                  int64_t* path, double* w) {
+// H bzw. 0, out unvollstaendig). w: Arbeitsfeld mit max(ny np, 2 ny) Plaetzen. Laengen am Anfang (falsch: interner
+// Fehler): n_AR = ny np, n_H = np (0 bei nullptr), cap_w >= max(ny np, 2 ny); out np.
+inline int wd_pwr(int64_t ny, int64_t np, int64_t n_AR, const double* AR, double legacy, int64_t n_H, const int* H,
+                  double* out, int64_t* path, int64_t cap_w, double* w) {
+  {
+    const int64_t nn = wd_prod_("wd_pwr", "AR", ny, np), n2 = wd_prod_("wd_pwr", "w", 2, ny);
+    wd_len_("wd_pwr", "AR", n_AR, nn);
+    wd_len_("wd_pwr", "H", n_H, H ? np : 0);
+    wd_cap_("wd_pwr", "w", cap_w, nn > n2 ? nn : n2);
+  }
   *path = 0;
   if (!H) {
     const int st = wd_pwr_check(ny * np, AR, w);
@@ -779,13 +819,24 @@ inline int wd_pwr(int64_t ny, int64_t np, const double* AR, double legacy, const
 }
 
 // Jahreszeilen des Tarifwegs: M (TR_N x N, Spalte (Pfad - 1)(ny + 1) + Planjahr) ohne die Spalten mit Jahr NA
-// (is.na) als out (nkeep x (TR_N + 1), spaltenweise): Pfad (1-basiert), dann die TR_N Zeilen von M.
-inline int64_t wd_tariff_count(int64_t N, const double* M) {
+// (is.na) als out (nkeep x (TR_N + 1), spaltenweise): Pfad (1-basiert), dann die TR_N Zeilen von M. Am Anfang (falsch:
+// interner Fehler): n_M = TR_N N; compact dazu ny >= 0, nkeep = Zahl der Spalten mit Jahr, cap_out >= nkeep (TR_N + 1).
+inline int64_t wd_tariff_count(int64_t N, int64_t n_M, const double* M) {
+  wd_len_("wd_tariff_count", "M", n_M, wd_prod_("wd_tariff_count", "M", (int64_t) TR_N, N));
   int64_t m = 0;
   for (int64_t c = 0; c < N; c++) m += !std::isnan(M[c * (int64_t) TR_N]);
   return m;
 }
-inline void wd_tariff_compact(int64_t N, const double* M, int64_t ny, int64_t nkeep, double* out) {
+inline void wd_tariff_compact(int64_t N, int64_t n_M, const double* M, int64_t ny, int64_t nkeep, int64_t cap_out,
+                              double* out) {
+  {
+    static const char* fn = "wd_tariff_compact";
+    wd_len_(fn, "M", n_M, wd_prod_(fn, "M", (int64_t) TR_N, N));
+    wd_bereich_(fn, "ny", (double) ny, ny >= 0, "[0, Inf)");
+    const int64_t nz = wd_tariff_count(N, n_M, M);
+    wd_bereich_(fn, "nkeep", (double) nkeep, nkeep == nz, "{Zahl der Spalten mit Jahr}");
+    wd_cap_(fn, "out", cap_out, wd_prod_(fn, "out", nkeep, (int64_t) TR_N + 1));
+  }
   int64_t row = 0;
   if (ny < 0) return;   // seit 1.6.5: die Huellen lehnen ny < 0 ab; hier keine Division durch 0
   for (int64_t c = 0; c < N; c++) {
@@ -809,10 +860,30 @@ inline void wd_tariff_compact(int64_t N, const double* M, int64_t ny, int64_t nk
 // reicht der Lot nicht, die naechsten Lots, dann die naechste Anlage), Basis und Vorabpauschale anteilig
 // ((n - take) / n vor der Minderung), leere Lots entfallen, Gruppen danach lueckenlos. Ausgaben n, basis, vp_out, group
 // (0-basiert) mit Platz fuer sum(nl) + 1 Zeilen, *nout Zeilen. Rueckgabe 0 oder 1 (falsche Abmessungen).
-inline int wd_lots(int na, const int32_t* nl, const double* units, const double* price, const double* vp,
-                   const double* wv, double sv, double tol, unsigned char* held, double* n, double* basis,
-                   double* vp_out, int32_t* group, int64_t* nout) {
+// Laengen am Anfang (falsch: interner Fehler): n_units = n_price = n_vp = sum(nl), n_wv = na, cap_n, cap_basis,
+// cap_vp_out, cap_group >= sum(nl) + 1 (0 bei n == nullptr); nl, held na.
+inline int wd_lots(int na, const int32_t* nl, int64_t n_units, const double* units, int64_t n_price,
+                   const double* price, int64_t n_vp, const double* vp, int64_t n_wv, const double* wv, double sv,
+                   double tol, unsigned char* held, int64_t cap_n, double* n, int64_t cap_basis, double* basis,
+                   int64_t cap_vp_out, double* vp_out, int64_t cap_group, int32_t* group, int64_t* nout) {
   if (na < 0) return 1;
+  {
+    static const char* fn = "wd_lots";
+    int64_t nt = 0;                                     // sum(nl) (Zahl der Lots), vor der Rechnung
+    for (int a = 0; a < na; ++a) {
+      if (nl[a] < 0) return 1;
+      nt += nl[a];
+    }
+    wd_len_(fn, "units", n_units, nt);
+    wd_len_(fn, "price", n_price, nt);
+    wd_len_(fn, "vp", n_vp, nt);
+    wd_len_(fn, "wv", n_wv, na);
+    const int64_t nz = n ? nt + 1 : 0;
+    wd_cap_(fn, "n", cap_n, nz);
+    wd_cap_(fn, "basis", cap_basis, nz);
+    wd_cap_(fn, "vp_out", cap_vp_out, nz);
+    wd_cap_(fn, "group", cap_group, nz);
+  }
   int64_t off = 0;
   for (int a = 0; a < na; ++a) {
     if (nl[a] < 0) return 1;

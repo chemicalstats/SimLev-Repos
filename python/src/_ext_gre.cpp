@@ -60,10 +60,12 @@ static PyObject *slc_ret_dep(PyObject *self, PyObject *args)
         for (Py_ssize_t i = 0; i < n; i++) hd[i] = ((const unsigned char *) b[1].buf)[i] != 0;
     }
     ctx_init(&cx);
-    st = sl_ret_dep(&cx, n, (const double *) b[0].buf, unit, hd, na, (const double *) b[2].buf, nz,
-                    o[3] != Py_None ? (const double *) b[3].buf : NULL, NULL,
+    st = sl_ret_dep(&cx, n, (const double *) b[0].buf, unit, hd ? (int64_t) b[1].len : 0, hd, na, b[2].len / 8,
+                    (const double *) b[2].buf, nz, o[3] != Py_None ? b[3].len / 8 : 0,
+                    o[3] != Py_None ? (const double *) b[3].buf : NULL, NULL, ogr != Py_None ? (int64_t) bgr.len : 0,
                     ogr != Py_None ? (const unsigned char *) bgr.buf : NULL, drop_flat, regel, &nr,
-                    (int64_t *) b[4].buf, (double *) b[5].buf, (double *) b[6].buf, gp, &code);
+                    (int64_t *) b[4].buf, b[5].len / 8, (double *) b[5].buf, b[6].len / 8, (double *) b[6].buf, gp,
+                    &code);
     free(hd);
     rel_n(b, 7);
     rel(&bg); rel(&bgr);
@@ -112,8 +114,8 @@ static PyObject *slc_ret_paar(PyObject *self, PyObject *args)
         for (Py_ssize_t i = 0; i < n; i++) br[i] = ((const unsigned char *) bbr.buf)[i % nb] != 0;
     }
     ctx_init(&cx);
-    st = sl_ret_quot(&cx, n, (const double *) b[0].buf, 1, (const double *) b[1].buf, 1, art, br, br ? 1 : 0,
-                     (double *) b[2].buf, NULL);
+    st = sl_ret_quot(&cx, n, b[0].len / 8, (const double *) b[0].buf, 1, b[1].len / 8, (const double *) b[1].buf, 1,
+                     art, br ? (int64_t) n : 0, br, br ? 1 : 0, (double *) b[2].buf, NULL);
     free(br);
     rel_n(b, 3); rel(&bbr);
     if (finish(&cx, st) < 0) return NULL;
@@ -154,9 +156,10 @@ static PyObject *slc_ret_opt(PyObject *self, PyObject *args)
     int *hd = handel_von(o[1], &b[1], n, &fehler);
     if (fehler) { rel_n(b, 5); rel(&bgr); return PyErr_NoMemory(); }
     ctx_init(&cx);
-    st = sl_ret_opt(&cx, n, (const double *) b[0].buf, unit, hd, na, (const double *) b[2].buf, lo, hi, fenster, dp,
+    st = sl_ret_opt(&cx, n, (const double *) b[0].buf, unit, hd ? (int64_t) b[1].len : 0, hd, na, b[2].len / 8,
+                    (const double *) b[2].buf, lo, hi, fenster, dp, ogr != Py_None ? (int64_t) bgr.len : 0,
                     ogr != Py_None ? (const unsigned char *) bgr.buf : NULL, 1 /* seit 1.7.0 Lueckenregel */, &nr,
-                    (double *) b[3].buf, (int64_t *) b[4].buf, &ppy, &partial, &code, &bc);
+                    b[3].len / 8, (double *) b[3].buf, b[4].len / 8, (int64_t *) b[4].buf, &ppy, &partial, &code, &bc);
     free(hd);
     rel_n(b, 5); rel(&bgr);
     if (finish(&cx, st) < 0) return NULL;
@@ -183,8 +186,8 @@ static PyObject *slc_ret_roll_lo(PyObject *self, PyObject *args)
     int *hd = handel_von(o[1], &b[1], n, &fehler);
     if (fehler) { rel_n(b, 4); return PyErr_NoMemory(); }
     ctx_init(&cx);
-    st = sl_ret_roll_lo(&cx, n, (const double *) b[0].buf, unit, hd, b[2].len / 8, (const int64_t *) b[2].buf, periods,
-                        (int64_t *) b[3].buf);
+    st = sl_ret_roll_lo(&cx, n, (const double *) b[0].buf, unit, hd ? (int64_t) b[1].len : 0, hd, b[2].len / 8,
+                        (const int64_t *) b[2].buf, periods, (int64_t *) b[3].buf);
     free(hd);
     rel_n(b, 4);
     if (finish(&cx, st) < 0) return NULL;
@@ -221,9 +224,10 @@ static PyObject *slc_ret_period_gross(PyObject *self, PyObject *args)
     if (ogr != Py_None && BBUF(ogr, &bgr, 0, n, "grenze") < 0) { rel_n(b, 4); rel(&bl); return NULL; }
     ctx_init(&cx);
     /* seit 1.7.0 Regel 1 (Lueckenregel) */
-    st = sl_ret_period_gross(&cx, n, (const double *) b[0].buf, unit, nc, (const double *) b[1].buf,
-                             ogr != Py_None ? (const unsigned char *) bgr.buf : NULL, 1,
-                             (int64_t *) b[2].buf, &ne, (double *) b[3].buf, &nrow, &code, &bc, &br, &gn, &gf, lk);
+    st = sl_ret_period_gross(&cx, n, (const double *) b[0].buf, unit, nc, b[1].len / 8, (const double *) b[1].buf,
+                             ogr != Py_None ? (int64_t) bgr.len : 0,
+                             ogr != Py_None ? (const unsigned char *) bgr.buf : NULL, 1, (int64_t *) b[2].buf, &ne,
+                             b[3].len / 8, (double *) b[3].buf, &nrow, &code, &bc, &br, &gn, &gf, lk);
     rel_n(b, 4);
     rel(&bl); rel(&bgr);
     if (finish(&cx, st) < 0) return NULL;
@@ -256,8 +260,9 @@ static PyObject *slc_ret_portfolio(PyObject *self, PyObject *args)
         return NULL;
     }
     ctx_init(&cx);
-    st = sl_ret_portfolio(&cx, nr, nall, (const double *) b[0].buf, ncand, (const int64_t *) b[1].buf,
-                          (const int *) b[2].buf, (const double *) b[3].buf, (double *) b[4].buf);
+    st = sl_ret_portfolio(&cx, nr, nall, b[0].len / 8, (const double *) b[0].buf, ncand, (const int64_t *) b[1].buf,
+                          b[2].len / 4, (const int *) b[2].buf, b[3].len / 8, (const double *) b[3].buf, b[4].len / 8,
+                          (double *) b[4].buf);
     rel_n(b, 5);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -280,7 +285,8 @@ static PyObject *slc_ret_target(PyObject *self, PyObject *args)
     if (ow != Py_None && DBUF(ow, &bw, 0, (Py_ssize_t) nl, "cw") < 0) { rel(&b); rel(&bl); return NULL; }
     ctx_init(&cx);
     st = sl_ret_target(&cx, b.len / 8, (double *) b.buf, target, ppy, nl, nl ? (const int64_t *) bl.buf : NULL,
-                       ow != Py_None ? (const double *) bw.buf : NULL, ol != Py_None ? 1 : 0);
+                       ow != Py_None ? bw.len / 8 : 0, ow != Py_None ? (const double *) bw.buf : NULL,
+                       ol != Py_None ? 1 : 0);
     rel(&b); rel(&bl); rel(&bw);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -307,9 +313,11 @@ static PyObject *slc_ret_pooled(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[7], &b[7], 1, N, "Rp");
     if (r < 0) { rel_n(b, 8); return NULL; }
     ctx_init(&cx);
-    st = sl_ret_pooled(&cx, ntot, nc, (const double *) b[0].buf, N, (const double *) b[1].buf, (const double *) b[2].buf,
-                       b[3].len / 8, (const int64_t *) b[3].buf, b[4].len / 4, (const int *) b[4].buf,
-                       o[5] == Py_None ? NULL : (const double *) b[5].buf, (double *) b[6].buf, (double *) b[7].buf);
+    st = sl_ret_pooled(&cx, ntot, nc, b[0].len / 8, (const double *) b[0].buf, N, (const double *) b[1].buf,
+                       b[2].len / 8, (const double *) b[2].buf, b[3].len / 8, (const int64_t *) b[3].buf,
+                       b[4].len / 4, (const int *) b[4].buf, o[5] == Py_None ? 0 : b[5].len / 8,
+                       o[5] == Py_None ? NULL : (const double *) b[5].buf, b[6].len / 8, (double *) b[6].buf,
+                       (double *) b[7].buf);
     rel_n(b, 8);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -331,8 +339,8 @@ static PyObject *slc_ret_shift(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[2], &b[2], 1, n, "out");
     if (r < 0) { rel_n(b, 3); return NULL; }
     ctx_init(&cx);
-    st = sl_ret_shift(&cx, n, (const double *) b[0].buf, type, o[1] == Py_None ? NULL : (const int64_t *) b[1].buf, target,
-                      ppy, (double *) b[2].buf, &sh);
+    st = sl_ret_shift(&cx, n, (const double *) b[0].buf, type, o[1] == Py_None ? 0 : b[1].len / 8,
+                      o[1] == Py_None ? NULL : (const int64_t *) b[1].buf, target, ppy, (double *) b[2].buf, &sh);
     rel_n(b, 3);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(sh);

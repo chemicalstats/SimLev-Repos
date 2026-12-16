@@ -53,8 +53,10 @@ SEXP C_sl_scen_crisis(SEXP P, SEXP day, SEXP w, SEXP cs, SEXP ce, SEXP rebalance
     SET_VECTOR_ELT(out, 2, Rf_allocMatrix(REALSXP, (int) nc, (int) (4 + k)));
     unsigned char *o = (unsigned char *) R_alloc((size_t) (nc > 0 ? nc : 1), 1);
     ctx_init(&cx);
-    st = sl_scen_crisis(&cx, n, k, REAL(P), REAL(day), REAL(w), nc, REAL(cs), REAL(ce), lgl1(rebalance, "scen_crisis: rebalance"),
-                        NULL, o, (int32_t *) INTEGER(VECTOR_ELT(out, 1)), REAL(VECTOR_ELT(out, 2)));
+    st = sl_scen_crisis(&cx, n, k, (int64_t) XLENGTH(P), REAL(P), REAL(day), REAL(w), nc, REAL(cs),
+                        (int64_t) XLENGTH(ce), REAL(ce), lgl1(rebalance, "scen_crisis: rebalance"), 0, NULL, o,
+                        (int64_t) XLENGTH(VECTOR_ELT(out, 1)), (int32_t *) INTEGER(VECTOR_ELT(out, 1)),
+                        (int64_t) XLENGTH(VECTOR_ELT(out, 2)), REAL(VECTOR_ELT(out, 2)));
     finish(&cx, st, 1);
     for (i = 0; i < nc; i++) LOGICAL(ok)[i] = o[i];
     UNPROTECT(1);

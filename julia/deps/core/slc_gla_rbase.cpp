@@ -1,5 +1,5 @@
 /* core/slc_gla_rbase.cpp – lineare und konstante Interpolation wie stats::approx (SimLev core)
- * Inhalt:     sl_r_approx.
+ * Inhalt:     sl_r_approx (Eingang mit Längenprüfung), slc_r_approx (Rechnung).
  * Verfahren:  approx: Interpolation je Ausgabepunkt wie R_approxfun/approx1 hinter stats::approx und
  *             approxfun (nach der Aufbereitung von x und y in der Sprache): Bisektion des Intervalls,
  *             linear y_i + (y_j − y_i)((v − x_i)/(x_j − x_i)) bzw. konstant f1 y_i + f2 y_j (Summand 0,
@@ -38,10 +38,21 @@ static double approx1(double v, const double *x, const double *y, int64_t n, int
     return (f1 != 0.0 ? y[i] * f1 : 0.0) + (f2 != 0.0 ? y[j] * f2 : 0.0);
 }
 
-void sl_r_approx(int64_t n, const double *x, const double *y, int64_t nout, const double *xout, int method,
-                 double yleft, double yright, double f, double *yout)
+void slc_r_approx(int64_t n, const double *x, const double *y, int64_t nout, const double *xout, int method,
+                  double yleft, double yright, double f, double *yout)
 {
     const double f2 = f, f1 = 1 - f;
     for (int64_t k = 0; k < nout; k++)
         yout[k] = isnan(xout[k]) ? xout[k] : approx1(xout[k], x, y, n, method, yleft, yright, f1, f2);
+}
+
+int sl_r_approx(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int64_t nout,
+                const double *xout, int method, double yleft, double yright, double f, double *yout)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_approx", "y", n, 1, &s) != SL_OK ||     /* n < 0 ist ein Fehler */
+        slc_pruef_len(cx, "sl_r_approx", "y", n_y, s) != SL_OK)
+        return cx->status;
+    slc_r_approx(n, x, y, nout, xout, method, yleft, yright, f, yout);
+    return SL_OK;
 }

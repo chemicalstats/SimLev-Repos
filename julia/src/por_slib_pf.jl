@@ -12,8 +12,8 @@ function pf_cov(R::Matrix{Float64}, type::Int, scale::Float64)
     w = Vector{Cint}(undef, 16)
     cx = _ctx()
     s = ccall((:sl_pf_cov, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Float64, Ptr{Float64}, Ref{Cint}, Ptr{Cint}, Cint, Ref{Cint}),
-              cx, T, N, R, type, scale, S, code, w, 16, nw)
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Float64, Int64, Ptr{Float64}, Ref{Cint}, Ptr{Cint},
+               Cint, Ref{Cint}), cx, T, N, Int64(length(R)), R, type, scale, Int64(length(S)), S, code, w, 16, nw)
     msg = code[] == 4 ? unsafe_string(ccall((:sl_ctx_msg, LIBSLC), Cstring, (Ptr{Cvoid},), cx)) : ""
     _finish(cx, s)
     return S, Int(code[]), Int[w[i] for i in 1:min(Int(nw[]), 16)], msg

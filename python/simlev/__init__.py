@@ -165,7 +165,7 @@ def isna_strict(x):
 
 _LAZY_NAMES = {name: mod for mod, names in _LAZY.items() for name in names}
 # Untermodule, die beim sofortigen Laden als Attribute von simlev entstanden (für dir(simlev))
-_LAZY_SUBMODULES = tuple(_LAZY) + ("_abh_dependence_core", "_reg_dependence_core", "_pla_dependence_core", "_ueb_dependence_core", "_sim_dependence_core", "_gnu_dependence_core", "_por_optimize_core", "_ent_withdrawal_core", "_sim_withdrawal_core")
+_LAZY_SUBMODULES = tuple(_LAZY) + ("_abh_dependence_core", "_reg_dependence_core", "_pla_dependence_core", "_ueb_dependence_core", "_sim_wrapper_core", "_gnu_dependence_core", "_por_optimize_core", "_ent_withdrawal_core", "_sim_withdrawal_core")
 
 
 def __getattr__(name):
@@ -194,7 +194,7 @@ _LAZY_HIDDEN = frozenset({"_importlib", "_LAZY", "_LAZY_NAMES", "_LAZY_SUBMODULE
 def __dir__():
     return sorted((set(globals()) - _LAZY_HIDDEN) | set(_LAZY_NAMES) | set(_LAZY_SUBMODULES))
 
-__version__ = "1.8.1"
+__version__ = "1.8.3"
 
 __all__ = [
     "AssetConfig",

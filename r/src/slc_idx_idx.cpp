@@ -74,14 +74,15 @@ static inline void bond_tag_(double i, double nm, double maturity, double m, bon
     }
 }
 
-int sl_idx_bond(sl_ctx *cx, int64_t n, const double *y, const double *day, double maturity, double m, int exact,
-                double start, double *out, double *dur, double *cvx, int64_t *bad)
+int sl_idx_bond(sl_ctx *cx, int64_t n, const double *y, int64_t n_day, const double *day, double maturity, double m,
+                int exact, double start, double *out, double *dur, double *cvx, int64_t *bad)
 {
     int64_t k;
     int st = SL_OK;
     double nm = maturity * m, *yy = NULL, *f = NULL;
     bond_tag b, b0;
     if (n < 0 || (n && (!y || !day || !out || !dur || !cvx)) || !bad) return sl_fail(cx, SL_EARG, "interner Fehler: idx_bond");
+    if (slc_pruef_len(cx, "sl_idx_bond", "day", n_day, day != NULL ? n : 0) != SL_OK) return cx->status;
     *bad = 0;
     if (!n) return SL_OK;
     yy = (double *) malloc(sizeof(double) * (size_t) (2 * n));
@@ -119,11 +120,12 @@ ende:
 
 /* ── Geldmarkt, Währungssicherung, Total Return, Hebel ── */
 
-int sl_idx_money_market(sl_ctx *cx, int64_t n, const double *i, const double *day, double spread, double basis,
-                        double start, double *out, int64_t *bad)
+int sl_idx_money_market(sl_ctx *cx, int64_t n, const double *i, int64_t n_day, const double *day, double spread,
+                        double basis, double start, double *out, int64_t *bad)
 {
     int64_t k;
     if (n < 0 || (n && (!i || !day || !out)) || !bad) return sl_fail(cx, SL_EARG, "interner Fehler: idx_money_market");
+    if (slc_pruef_len(cx, "sl_idx_money_market", "day", n_day, day != NULL ? n : 0) != SL_OK) return cx->status;
     *bad = 0;
     for (k = 0; k < n; k++) {
         double r = k ? (i[k - 1] - spread) / 100 * (day[k] - day[k - 1]) / basis : 0.0;
@@ -136,14 +138,21 @@ int sl_idx_money_market(sl_ctx *cx, int64_t n, const double *i, const double *da
     return SL_OK;
 }
 
-int sl_idx_hedged(sl_ctx *cx, int64_t n, const double *x, const double *id, const double *ifr, const double *day,
-                  double cost, double basis, int hat_start, double start, double *out)
+int sl_idx_hedged(sl_ctx *cx, int64_t n, const double *x, int64_t n_id, const double *id, int64_t n_ifr,
+                  const double *ifr, int64_t n_day, const double *day, double cost, double basis, int hat_start,
+                  double start, double *out)
 {
     int64_t k;
     int st;
     if (n < 0 || (n && (!x || !id || !ifr || !day || !out))) return sl_fail(cx, SL_EARG, "interner Fehler: idx_hedged");
+    if (slc_pruef_len(cx, "sl_idx_hedged", "id", n_id, id != NULL ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_idx_hedged", "ifr", n_ifr, ifr != NULL ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_idx_hedged", "day", n_day, day != NULL ? n : 0) != SL_OK)
+        return cx->status;
     /* Kursrenditen x[k] / x[k - 1] - 1 (gemeinsame Renditefunktion) in out[1 ... n - 1] */
-    if (n > 1 && (st = sl_ret_quot(cx, n - 1, x + 1, 1, x, 1, SL_RET_EINFACH, NULL, 0, out + 1, NULL)) != SL_OK) return st;
+    if (n > 1 && (st = sl_ret_quot(cx, n - 1, n - 1, x + 1, 1, n - 1, x, 1, SL_RET_EINFACH, 0, NULL, 0, out + 1, NULL))
+        != SL_OK)
+        return st;
     for (k = 0; k < n; k++) {
         double r = 0.0;
         SL_POLL(cx, k);
@@ -157,14 +166,18 @@ int sl_idx_hedged(sl_ctx *cx, int64_t n, const double *x, const double *id, cons
     return SL_OK;
 }
 
-int sl_idx_total_return(sl_ctx *cx, int64_t n, const double *p, const double *D, int64_t ny, const double *y,
-                        double withholding, const double *day, int hat_start, double start, double *out)
+int sl_idx_total_return(sl_ctx *cx, int64_t n, const double *p, int64_t n_D, const double *D, int64_t ny,
+                        const double *y, double withholding, int64_t n_day, const double *day, int hat_start,
+                        double start, double *out)
 {
     int64_t k;
     int st = SL_OK;
     double w = withholding / 100, *dv = NULL;
     if (n < 0 || (n && (!p || !out)) || !(ny == 0 || ny == 1 || ny == n) || (ny && !y))
         return sl_fail(cx, SL_EARG, "interner Fehler: idx_total_return");
+    if (slc_pruef_len(cx, "sl_idx_total_return", "D", n_D, D != NULL ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_idx_total_return", "day", n_day, day != NULL ? n : 0) != SL_OK)
+        return cx->status;
     if (!n) return SL_OK;
     if (D) {
         dv = (double *) malloc(sizeof(double) * (size_t) n);
@@ -174,7 +187,8 @@ int sl_idx_total_return(sl_ctx *cx, int64_t n, const double *p, const double *D,
     }
     /* Kursrenditen (p[k] + D[k] (1 - w)) / p[k - 1] - 1 (gemeinsame Renditefunktion) in out[1 ... n - 1] */
     for (k = 1; k < n; k++) out[k] = p[k] + ((dv ? dv[k] : 0.0) * (1 - w));
-    if (n > 1 && (st = sl_ret_quot(cx, n - 1, out + 1, 1, p, 1, SL_RET_EINFACH, NULL, 0, out + 1, NULL)) != SL_OK)
+    if (n > 1 && (st = sl_ret_quot(cx, n - 1, n - 1, out + 1, 1, n - 1, p, 1, SL_RET_EINFACH, 0, NULL, 0, out + 1,
+                                   NULL)) != SL_OK)
         goto ende;
     for (k = 0; k < n; k++) {
         double r = 0.0;

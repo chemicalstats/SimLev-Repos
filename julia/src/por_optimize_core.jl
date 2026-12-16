@@ -51,7 +51,10 @@ function opt_weights(R::Matrix{Float64}, S::Matrix{Float64}, mu, lo, hi, budget,
     w = Vector{Float64}(undef, N); warn = Vector{Float64}(undef, 8); ci = zeros(Int32, 2)
     msg = _ctx_call() do cx
         SimLev.SLib.simlev_c_opt_weights(
-              R, T, N, S, muv === nothing ? C_NULL : muv, lo, hi, bv === nothing ? C_NULL : bv, par, w, warn, ci, cx)
+              R, Int64(length(R)), T, N, S, Int64(length(S)), muv === nothing ? C_NULL : muv,
+              Int64(muv === nothing ? 0 : length(muv)), lo, Int64(length(lo)), hi, Int64(length(hi)),
+              bv === nothing ? C_NULL : bv, Int64(bv === nothing ? 0 : length(bv)), par, Int64(length(par)), w, warn,
+              Int64(length(warn)), ci, Int64(length(ci)), cx)
     end
     return w, Int(ci[1]), Int[Int(v) for v in warn], Int(ci[2]), ci[1] == 4 ? msg : ""
 end
@@ -72,7 +75,8 @@ function frontier(R::Matrix{Float64}, S::Matrix{Float64}, lo, hi, ppy, n::Int, r
     par = Float64[ppy, n, risk_free]
     msg = _ctx_call() do cx
         SimLev.SLib.simlev_c_frontier(
-              R, T, N, S, lo, hi, par, W, ret, vol, sh, keep, m, av, info, cx)
+              R, Int64(length(R)), T, N, S, Int64(length(S)), lo, Int64(length(lo)), hi, Int64(length(hi)), par,
+              Int64(length(par)), W, Int64(length(W)), ret, vol, sh, keep, m, av, info, Int64(length(info)), cx)
     end
     code = Int(info[2])
     return W, ret, vol, sh, keep .!= 0, m, av, Int(info[1]), code, code == 4 ? msg : ""

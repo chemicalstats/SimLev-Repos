@@ -139,7 +139,25 @@ int sl_cop_npar(int fam)
 
 static int radial_(int fam) { return fam == SL_COP_INDEP || fam == SL_COP_GAUSS || fam == SL_COP_T || fam == SL_COP_FRANK; }
 
-int sl_cop_valid(int fam, int rot, const double *par)
+/* Länge des Parameterfelds: NULL nur mit n_par = 0, sonst mindestens soll Werte (gelesen werden die ersten soll) */
+static int pruef_par_(sl_ctx *cx, const char *fn, int64_t n_par, const double *par, int64_t soll)
+{
+    if (par == NULL) return slc_pruef_len(cx, fn, "par", n_par, 0);
+    return slc_pruef_cap(cx, fn, "par", n_par, soll);
+}
+
+/* Zahl der gelesenen Parameter (0 bei unbekannter Familie; die Familie prüft die Rechnung) */
+static int64_t npar_soll_(int fam) { const int np = sl_cop_npar(fam); return np > 0 ? np : 0; }
+
+int sl_cop_valid(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int *valid)
+{
+    *valid = 0;
+    if (pruef_par_(cx, "sl_cop_valid", n_par, par, npar_soll_(fam)) != SL_OK) return cx->status;
+    *valid = slc_cop_valid(fam, rot, par);
+    return SL_OK;
+}
+
+int slc_cop_valid(int fam, int rot, const double *par)
 {
     int np = sl_cop_npar(fam);
     if (np < 0) return 0;
@@ -527,31 +545,45 @@ static int ell_eval_(sl_ctx *cx, int fam, const double *par, int64_t n, const do
     return st;
 }
 
-int sl_cop_eval(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v, int what,
-                int nthreads, double *out, int *flag)
+int sl_cop_eval(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int64_t n, const double *u, int64_t n_v,
+                const double *v, int what, int nthreads, double *out, int *flag)
 {
     *flag = 0;
-    if (!sl_cop_valid(fam, rot, par)) return sl_fail(cx, SL_EARG, "cop_eval: Familie, Rotation oder Parameter ungueltig");
+    if (pruef_par_(cx, "sl_cop_eval", n_par, par, npar_soll_(fam)) != SL_OK ||
+        slc_pruef_len(cx, "sl_cop_eval", "v", n_v, n) != SL_OK)
+        return cx->status;
+    return slc_cop_eval_innen(cx, fam, rot, par, n, u, v, what, nthreads, out, flag);
+}
+
+int slc_cop_eval_innen(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v,
+                       int what, int nthreads, double *out, int *flag)
+{
+    *flag = 0;
+    if (!slc_cop_valid(fam, rot, par))
+        return sl_fail(cx, SL_EARG, "cop_eval: Familie, Rotation oder Parameter ungueltig");
     if (what < SL_COP_LOGC || what > SL_COP_CDF) return sl_fail(cx, SL_EARG, "cop_eval: what ungueltig");
     if (n < 1) return SL_OK;
     if (fam == SL_COP_GAUSS || fam == SL_COP_T) return ell_eval_(cx, fam, par, n, u, v, what, nthreads, out, flag);
     return pe_run_(fam, rot, par, n, u, v, what, nthreads, out, flag);
 }
 
-int sl_cop_loglik(sl_ctx *cx, int fam, int rot, const double *par, int64_t n, const double *u, const double *v,
-                  int nthreads, double *ll)
+int sl_cop_loglik(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int64_t n, const double *u,
+                  int64_t n_v, const double *v, int nthreads, double *ll)
 {
     double *t, s;
     int st, flag;
     *ll = 0.0;
+    if (pruef_par_(cx, "sl_cop_loglik", n_par, par, npar_soll_(fam)) != SL_OK ||
+        slc_pruef_len(cx, "sl_cop_loglik", "v", n_v, n) != SL_OK)
+        return cx->status;
     if (sl_cop_npar(fam) < 0 || !(rot == 0 || rot == 90 || rot == 180 || rot == 270) || (rot != 0 && radial_(fam)))
         return sl_fail(cx, SL_EARG, "cop_loglik: Familie oder Rotation ungueltig");
     /* seit 1.7.0: Parameter außerhalb des Bereichs wie eine nicht endliche Summe (.cop_ll bis 1.6.6: z. B. rho = 1) */
-    if (!sl_cop_valid(fam, rot, par)) { *ll = -1e10; return SL_OK; }
+    if (!slc_cop_valid(fam, rot, par)) { *ll = -1e10; return SL_OK; }
     if (fam == SL_COP_INDEP || (fam == SL_COP_FRANK && fabs(par[0]) < COP_FRANK_NULL) || n < 1) return SL_OK;
     t = (double *) malloc(sizeof(double) * (size_t) n);
     if (!t) return sl_fail(cx, SL_ENOMEM, "cop_loglik: kein Speicher");
-    st = sl_cop_eval(cx, fam, rot, par, n, u, v, SL_COP_LOGC, nthreads, t, &flag);
+    st = slc_cop_eval_innen(cx, fam, rot, par, n, u, v, SL_COP_LOGC, nthreads, t, &flag);
     if (st == SL_OK) { s = sl_r_sum(n, t, 0); *ll = isfinite(s) ? s : -1e10; }
     free(t);
     return st;
@@ -683,10 +715,12 @@ static double tau0_(int fam, const double *par)   /* ungedreht */
     }
 }
 
-int sl_cop_tau(sl_ctx *cx, int fam, int rot, const double *par, double *tau)
+int sl_cop_tau(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, double *tau)
 {
     double t;
-    if (!sl_cop_valid(fam, rot, par)) return sl_fail(cx, SL_EARG, "cop_tau: Familie, Rotation oder Parameter ungueltig");
+    if (pruef_par_(cx, "sl_cop_tau", n_par, par, npar_soll_(fam)) != SL_OK) return cx->status;
+    if (!slc_cop_valid(fam, rot, par))
+        return sl_fail(cx, SL_EARG, "cop_tau: Familie, Rotation oder Parameter ungueltig");
     t = tau0_(tawn_dreh_(fam, rot), par);
     *tau = (rot == 90 || rot == 270) ? -t : t;
     return SL_OK;
@@ -702,12 +736,15 @@ static double tp_f_(double x, void *info)
     return tau0_(T->fam, p) - T->target;
 }
 
-int sl_cop_tau_par(sl_ctx *cx, int fam, int rot, double tau, const double *par, double *par1)
+int sl_cop_tau_par(sl_ctx *cx, int fam, int rot, double tau, int64_t n_par, const double *par, double *par1)
 {
     double t = (rot == 90 || rot == 270) ? -tau : tau, lo, hi, flo, fhi;
     tp_t T;
     int it = 0;
     *par1 = NAN;
+    /* gelesen wird nur psi = par[1] bei Tawn */
+    if (pruef_par_(cx, "sl_cop_tau_par", n_par, par, (fam == SL_COP_TAWN1 || fam == SL_COP_TAWN2) ? 2 : 0) != SL_OK)
+        return cx->status;
     if (sl_cop_npar(fam) < 1 || !(rot == 0 || rot == 90 || rot == 180 || rot == 270) || (rot != 0 && radial_(fam)))
         return sl_fail(cx, SL_EARG, "cop_tau_par: Familie oder Rotation ungueltig");
     if (!(t > -1 && t < 1)) return sl_fail(cx, SL_EARG, "cop_tau_par: tau ausserhalb (-1, 1)");
@@ -733,10 +770,14 @@ int sl_cop_tau_par(sl_ctx *cx, int fam, int rot, double tau, const double *par, 
     return SL_OK;
 }
 
-int sl_cop_tail(sl_ctx *cx, int fam, int rot, const double *par, double *lam)
+int sl_cop_tail(sl_ctx *cx, int fam, int rot, int64_t n_par, const double *par, int64_t cap_lam, double *lam)
 {
     double lo = 0, up = 0, p1, p2;
-    if (!sl_cop_valid(fam, rot, par)) return sl_fail(cx, SL_EARG, "cop_tail: Familie, Rotation oder Parameter ungueltig");
+    if (pruef_par_(cx, "sl_cop_tail", n_par, par, npar_soll_(fam)) != SL_OK ||
+        slc_pruef_cap(cx, "sl_cop_tail", "lam", cap_lam, 2) != SL_OK)
+        return cx->status;
+    if (!slc_cop_valid(fam, rot, par))
+        return sl_fail(cx, SL_EARG, "cop_tail: Familie, Rotation oder Parameter ungueltig");
     switch (fam) {
     case SL_COP_T: {
         double q = -sqrt((par[1] + 1) * (1 - par[0]) / (1 + par[0])), r;
@@ -897,14 +938,17 @@ static double fit1_(fit_t *F, int tr, double lo, double hi, double tol, double *
     return optimize_(f1_, F, lo, hi, tol, nll);
 }
 
-int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u, const double *v, int nthreads,
-               double *res)
+int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u, int64_t n_v, const double *v,
+               int nthreads, int64_t cap_res, double *res)
 {
     fit_t F;
     double *buf = NULL, z, nll = 0, k = 1, edge = 0, p1 = NAN, p2 = NAN;
     const double tol4 = sl_pow(DBL_EPSILON, 0.25), l60 = sl_log(60.0);
     int64_t i;
     int st = SL_OK, flag = 0;
+    if (slc_pruef_len(cx, "sl_cop_fit", "v", n_v, n) != SL_OK ||
+        slc_pruef_cap(cx, "sl_cop_fit", "res", cap_res, SL_COP_R_LEN) != SL_OK)
+        return cx->status;
     res_init_(res);
     if (sl_cop_npar(fam) < 0 || !(rot == 0 || rot == 90 || rot == 180 || rot == 270) || (rot != 0 && radial_(fam)))
         return sl_fail(cx, SL_EARG, "cop_fit: Familie oder Rotation ungueltig");
@@ -915,7 +959,7 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u
     }
     if (fam == SL_COP_T) {
         double best[3];
-        st = sl_tcop_fit(cx, n, u, v, nthreads, best, &flag);
+        st = sl_tcop_fit(cx, n, u, n_v, v, nthreads, (int64_t) (sizeof best / sizeof best[0]), best, &flag);
         if (st != SL_OK) return st;
         p1 = sl_tanh(best[0]); p2 = best[1] < COP_T_NU_ZEIGEN ? best[1] : 500.0; nll = best[2]; k = 2;
         edge = 1 - fabs(p1) <= 1e-12;
@@ -925,7 +969,7 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u
         if ((opt & SL_COP_FIT_ZEIGEN) && best[1] > COP_T_NU_ZEIGEN) {   /* Güte an den gezeigten Parametern (rho, 500) */
             double pz[2], ll;
             pz[0] = p1; pz[1] = 500.0;
-            st = sl_cop_loglik(cx, SL_COP_T, 0, pz, n, u, v, nthreads, &ll);
+            st = sl_cop_loglik(cx, SL_COP_T, 0, (int64_t) (sizeof pz / sizeof pz[0]), pz, n, u, n_v, v, nthreads, &ll);
             if (st != SL_OK) return st;
             nll = -ll;
         }
@@ -992,11 +1036,11 @@ int sl_cop_fit(sl_ctx *cx, int fam, int rot, int opt, int64_t n, const double *u
         lo[0] = sl_log(1e-5); hi[0] = l60; lo[1] = COP_TAWN_PSI_MIN; hi[1] = 1;
         sl_opt_ctrl_default(&ctrl, SL_OPT_PBFGS);
         xa[0] = zg; xa[1] = 0.95;
-        s1 = sl_minimize(cx, SL_OPT_PBFGS, 2, xa, lo, hi, &ctrl, f2_, NULL, &F, &fa, &code, &iter, &nfev);
+        s1 = sl_minimize(cx, SL_OPT_PBFGS, 2, xa, 2, lo, 2, hi, 0, &ctrl, f2_, NULL, &F, &fa, &code, &iter, &nfev);
         if (s1 == SL_OK && F.st == SL_OK) {
             xb[0] = zg + sl_log(2.0); if (xb[0] > hi[0]) xb[0] = hi[0];
             xb[1] = 0.5;
-            s1 = sl_minimize(cx, SL_OPT_PBFGS, 2, xb, lo, hi, &ctrl, f2_, NULL, &F, &fb, &code, &iter, &nfev);
+            s1 = sl_minimize(cx, SL_OPT_PBFGS, 2, xb, 2, lo, 2, hi, 0, &ctrl, f2_, NULL, &F, &fb, &code, &iter, &nfev);
         }
         if (F.st != SL_OK) { st = F.st; break; }
         if (s1 != SL_OK) { st = s1; break; }
@@ -1021,16 +1065,22 @@ fertig:
     return SL_OK;
 }
 
-int sl_cop_select(sl_ctx *cx, int nc, const int *fam, const int *rot, int crit, int64_t n, const double *u,
-                  const double *v, int nthreads, double *res, int *best)
+int sl_cop_select(sl_ctx *cx, int nc, const int *fam, int64_t n_rot, const int *rot, int crit, int64_t n,
+                  const double *u, int64_t n_v, const double *v, int nthreads, int64_t cap_res, double *res, int *best)
 {
     int i, st;
     double bc = INFINITY;
+    int64_t sres;
     *best = -1;
+    if (slc_pruef_len(cx, "sl_cop_select", "rot", n_rot, nc) != SL_OK ||
+        slc_pruef_len(cx, "sl_cop_select", "v", n_v, n) != SL_OK ||
+        slc_pruef_prod(cx, "sl_cop_select", "res", nc, SL_COP_R_LEN, &sres) != SL_OK ||
+        slc_pruef_cap(cx, "sl_cop_select", "res", cap_res, sres) != SL_OK)
+        return cx->status;
     if (nc < 1 || (crit != SL_COP_AIC && crit != SL_COP_BIC)) return sl_fail(cx, SL_EARG, "cop_select: Kandidaten oder Kriterium ungueltig");
     for (i = 0; i < nc; i++) {
         double *r = res + (int64_t) i * SL_COP_R_LEN, c;
-        st = sl_cop_fit(cx, fam[i], rot[i], 0, n, u, v, nthreads, r);
+        st = sl_cop_fit(cx, fam[i], rot[i], 0, n, u, n_v, v, nthreads, SL_COP_R_LEN, r);
         if (st != SL_OK) return st;
         c = r[crit == SL_COP_AIC ? SL_COP_R_AIC : SL_COP_R_BIC];
         if (*best < 0 || c < bc) { *best = i; bc = c; }

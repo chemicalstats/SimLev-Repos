@@ -60,7 +60,7 @@ SEXP C_sl_tac_weights(SEXP W)
     dmat(W, &n, &k, "tac_weights: W");
     SEXP out = PROTECT(liste(2, nm)), M = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) k));
     ctx_init(&cx);
-    st = sl_tac_weights(&cx, n, k, REAL(W), REAL(M), &nb);
+    st = sl_tac_weights(&cx, n, k, (int64_t) XLENGTH(W), REAL(W), (int64_t) XLENGTH(M), REAL(M), &nb);
     finish(&cx, st, 2);
     SET_VECTOR_ELT(out, 0, M);
     SET_VECTOR_ELT(out, 1, Rf_ScalarReal((double) nb));
@@ -81,7 +81,8 @@ SEXP C_sl_tac_regime(SEXP cond, SEXP P)
     SEXP out = PROTECT(liste(2, nm)), rg = PROTECT(Rf_allocVector(INTSXP, n)),
          M = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) k));
     ctx_init(&cx);
-    st = sl_tac_regime(&cx, n, nr, REAL(cond), k, REAL(P), INTEGER(rg), REAL(M));
+    st = sl_tac_regime(&cx, n, nr, (int64_t) XLENGTH(cond), REAL(cond), k, (int64_t) XLENGTH(P), REAL(P), INTEGER(rg),
+                       (int64_t) XLENGTH(M), REAL(M));
     finish(&cx, st, 3);
     SET_VECTOR_ELT(out, 0, rg);
     SET_VECTOR_ELT(out, 1, M);
@@ -119,14 +120,16 @@ SEXP C_sl_tac_rotation(SEXP day, SEXP unit, SEXP S, SEXP ja, SEXP sj, SEXP cj, S
     rows = (int64_t *) R_alloc((size_t) (n > 0 ? n : 1), sizeof(int64_t));
     SEXP out = PROTECT(liste(9, nm)), H = PROTECT(Rf_allocMatrix(REALSXP, (int) n, no));
     ctx_init(&cx);
-    st = sl_tac_rotation(&cx, n, REAL(day), (int) num1(unit, "tac_rotation: unit"),
-                         tac_handel(handel, n, "tac_rotation: handel"), nall, REAL(S), na,
+    st = sl_tac_rotation(&cx, n, (int64_t) XLENGTH(day), REAL(day), (int) num1(unit, "tac_rotation: unit"),
+                         Rf_isNull(handel) ? 0 : (int64_t) XLENGTH(handel),
+                         tac_handel(handel, n, "tac_rotation: handel"), nall, (int64_t) XLENGTH(S), REAL(S), na,
                          ivec(ja, na, "tac_rotation: ja"), ns, ivec(sj, ns, "tac_rotation: sj"), nc,
                          ivec(cj, nc, "tac_rotation: cj"), (int) num1(top, "tac_rotation: top"),
                          lgl1(absolute, "tac_rotation: absolute"), num1(breadth, "tac_rotation: breadth"),
-                         Rf_isNull(vol) ? NULL : REAL(vol), no, ivec(oa, na, "tac_rotation: oa"),
-                         ivec(so, ns, "tac_rotation: so"), 0.0, REAL(H), rows, &nrows, &code, &aus_n, &aus_row,
-                         &aus_a, &los_a, &can_n, &can_row);
+                         Rf_isNull(vol) ? 0 : (int64_t) XLENGTH(vol), Rf_isNull(vol) ? NULL : REAL(vol), no,
+                         (int64_t) XLENGTH(oa), ivec(oa, na, "tac_rotation: oa"), (int64_t) XLENGTH(so),
+                         ivec(so, ns, "tac_rotation: so"), 0.0, (int64_t) XLENGTH(H), REAL(H), rows, &nrows, &code,
+                         &aus_n, &aus_row, &aus_a, &los_a, &can_n, &can_row);
     finish(&cx, st, 2);
     SET_VECTOR_ELT(out, 0, H);
     SET_VECTOR_ELT(out, 1, idx_vec(rows, nrows));
@@ -150,6 +153,7 @@ SEXP C_sl_tac_risk_vol(SEXP kurs, SEXP Wr, SEXP day, SEXP window, SEXP ppy_mode,
     int st, code = 0;
     double ppy = 0;
     const double **kp;
+    int64_t *kl;
     static const char *nm[] = {"rs", "pr", "move", "ppy", "vol", "vol_move", "code"};
     dmat(Wr, &n, &k, "tac_risk_vol: Wr");
     need_real(day, "tac_risk_vol: day");
@@ -157,17 +161,21 @@ SEXP C_sl_tac_risk_vol(SEXP kurs, SEXP Wr, SEXP day, SEXP window, SEXP ppy_mode,
     /* seit 1.7.0: handel = Handelstage der Risikoanlagen (logisch, n) oder NULL */
     if (handel != R_NilValue && (TYPEOF(handel) != LGLSXP || XLENGTH(handel) != n)) bad("tac_risk_vol: handel");
     kp = (const double **) R_alloc((size_t) (k > 0 ? k : 1), sizeof(double *));
+    kl = (int64_t *) R_alloc((size_t) (k > 0 ? k : 1), sizeof(int64_t));
     for (j = 0; j < k; j++) {
         SEXP c = VECTOR_ELT(kurs, j);
         need_real(c, "tac_risk_vol: kurs");
         if (XLENGTH(c) != n) bad("tac_risk_vol: kurs");
         kp[j] = REAL(c);
+        kl[j] = (int64_t) XLENGTH(c);
     }
     SEXP out = PROTECT(liste(7, nm)), rs = PROTECT(Rf_allocVector(REALSXP, n)), pr = PROTECT(Rf_allocVector(REALSXP, n)),
          mv = PROTECT(Rf_allocVector(LGLSXP, n)), vol = PROTECT(Rf_allocVector(REALSXP, n)),
          vm = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_tac_risk_vol(&cx, n, k, kp, REAL(Wr), REAL(day), handel != R_NilValue ? LOGICAL(handel) : NULL,
+    st = sl_tac_risk_vol(&cx, n, k, (int64_t) XLENGTH(kurs), kl, kp, (int64_t) XLENGTH(Wr), REAL(Wr),
+                         (int64_t) XLENGTH(day), REAL(day), handel != R_NilValue ? (int64_t) XLENGTH(handel) : 0,
+                         handel != R_NilValue ? LOGICAL(handel) : NULL,
                          (int64_t) num1(window, "tac_risk_vol: window"),
                          (int) num1(ppy_mode, "tac_risk_vol: ppy_mode"), num1(ppy_in, "tac_risk_vol: ppy"),
                          (int) num1(measure, "tac_risk_vol: measure"), num1(q, "tac_risk_vol: q"),
@@ -205,13 +213,15 @@ SEXP C_sl_tac_exposure_tv(SEXP day, SEXP unit, SEXP vol, SEXP reference, SEXP ta
          cm = PROTECT(isnan(cu) ? R_NilValue : Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
     st = sl_tac_exposure_tv(&cx, n, REAL(day), (int) num1(unit, "tac_exposure_tv: unit"),
-                            tac_handel(handel, n, "tac_exposure_tv: handel"), REAL(vol),
+                            Rf_isNull(handel) ? 0 : (int64_t) XLENGTH(handel),
+                            tac_handel(handel, n, "tac_exposure_tv: handel"), (int64_t) XLENGTH(vol), REAL(vol),
                             (int) num1(reference, "tac_exposure_tv: reference"), num1(target, "tac_exposure_tv: target"),
-                            REAL(pr), cu, (int64_t) num1(cushion_window, "tac_exposure_tv: cushion_window"),
+                            (int64_t) XLENGTH(pr), REAL(pr), cu,
+                            (int64_t) num1(cushion_window, "tac_exposure_tv: cushion_window"),
                             num1(max_exposure, "tac_exposure_tv: max_exposure"),
                             num1(min_exposure, "tac_exposure_tv: min_exposure"),
                             num1(exponent, "tac_exposure_tv: exponent"), num1(risk_floor, "tac_exposure_tv: risk_floor"),
-                            NULL, 0, REAL(ex), REAL(rf), isnan(cu) ? NULL : REAL(cm), &code);
+                            0, NULL, 0, REAL(ex), REAL(rf), isnan(cu) ? NULL : REAL(cm), &code);
     finish(&cx, st, 4);
     SET_VECTOR_ELT(out, 0, ex);
     SET_VECTOR_ELT(out, 1, rf);
@@ -243,9 +253,11 @@ SEXP C_sl_tac_exposure_cv(SEXP day, SEXP unit, SEXP vol, SEXP vol_move, SEXP par
     SEXP out = PROTECT(liste(6, nm)), stt = PROTECT(Rf_allocVector(INTSXP, n)), ex = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
     st = sl_tac_exposure_cv(&cx, n, REAL(day), (int) num1(unit, "tac_exposure_cv: unit"),
-                            tac_handel(handel, n, "tac_exposure_cv: handel"), REAL(vol), REAL(vol_move),
-                            p[0], p[1], p[2], p[3], p[4], p[5], p[6], lgl1(fixed, "tac_exposure_cv: fixed"), p[7], p[8],
-                            NULL, 0, grid, &ng, th, INTEGER(stt), REAL(ex), &code, &jahre);
+                            Rf_isNull(handel) ? 0 : (int64_t) XLENGTH(handel),
+                            tac_handel(handel, n, "tac_exposure_cv: handel"), (int64_t) XLENGTH(vol), REAL(vol),
+                            (int64_t) XLENGTH(vol_move), REAL(vol_move), p[0], p[1], p[2], p[3], p[4], p[5], p[6],
+                            lgl1(fixed, "tac_exposure_cv: fixed"), p[7], p[8], 0, NULL, 0, grid, &ng,
+                            (int64_t) (n > 0 ? 3 * n : 1), th, INTEGER(stt), REAL(ex), &code, &jahre);
     finish(&cx, st, 3);
     SEXP thm = PROTECT(Rf_allocMatrix(REALSXP, (int) ng, 3));
     for (i = 0; i < ng; i++) for (int j = 0; j < 3; j++) REAL(thm)[j * ng + i] = th[3 * i + j];
@@ -271,8 +283,9 @@ SEXP C_sl_tac_risk_weights(SEXP Wr, SEXP rs, SEXP expo, SEXP regel)
     if (XLENGTH(rs) != n || XLENGTH(expo) != n) bad("tac_risk_weights: Laengen");
     SEXP W = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) k + 1));
     ctx_init(&cx);
-    st = sl_tac_risk_weights(&cx, n, k, REAL(Wr), REAL(rs), REAL(expo), (int) num1(regel, "tac_risk_weights: regel"),
-                             REAL(W));
+    st = sl_tac_risk_weights(&cx, n, k, (int64_t) XLENGTH(Wr), REAL(Wr), (int64_t) XLENGTH(rs), REAL(rs),
+                             (int64_t) XLENGTH(expo), REAL(expo), (int) num1(regel, "tac_risk_weights: regel"),
+                             (int64_t) XLENGTH(W), REAL(W));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return W;
@@ -285,20 +298,24 @@ SEXP C_sl_tac_blend(SEXP n_, SEXP nout_, SEXP col, SEXP share, SEXP w)
     R_xlen_t n = (R_xlen_t) num1(n_, "tac_blend: n"), nout = (R_xlen_t) num1(nout_, "tac_blend: nout"), nt, t;
     int st;
     const double **wp;
+    int64_t *wl;
     if (TYPEOF(w) != VECSXP) bad("tac_blend: w");
     nt = XLENGTH(w);
     need_real(share, "tac_blend: share");
     if (XLENGTH(share) != nt) bad("tac_blend: share");
     wp = (const double **) R_alloc((size_t) (nt > 0 ? nt : 1), sizeof(double *));
+    wl = (int64_t *) R_alloc((size_t) (nt > 0 ? nt : 1), sizeof(int64_t));
     for (t = 0; t < nt; t++) {
         SEXP c = VECTOR_ELT(w, t);
         need_real(c, "tac_blend: w");
         if (XLENGTH(c) != n) bad("tac_blend: w");
         wp[t] = REAL(c);
+        wl[t] = (int64_t) XLENGTH(c);
     }
     SEXP W = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) nout));
     ctx_init(&cx);
-    st = sl_tac_blend(&cx, n, nout, nt, ivec(col, nt, "tac_blend: col"), REAL(share), wp, REAL(W));
+    st = sl_tac_blend(&cx, n, nout, nt, ivec(col, nt, "tac_blend: col"), (int64_t) XLENGTH(share), REAL(share), nt, wl,
+                      wp, (int64_t) XLENGTH(W), REAL(W));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return W;
@@ -317,9 +334,10 @@ SEXP C_sl_tac_glide(SEXP day, SEXP unit, SEXP f, SEXP t, SEXP s, SEXP e, SEXP ha
     if (XLENGTH(t) != k) bad("tac_glide: t");
     SEXP W = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) k));
     ctx_init(&cx);
-    st = sl_tac_glide(&cx, n, REAL(day), (int) num1(unit, "tac_glide: unit"), tac_handel(handel, n, "tac_glide: handel"),
-                      k, REAL(f), REAL(t),
-                      num1(s, "tac_glide: s"), num1(e, "tac_glide: e"), REAL(W));
+    st = sl_tac_glide(&cx, n, REAL(day), (int) num1(unit, "tac_glide: unit"),
+                      Rf_isNull(handel) ? 0 : (int64_t) XLENGTH(handel), tac_handel(handel, n, "tac_glide: handel"),
+                      k, REAL(f), (int64_t) XLENGTH(t), REAL(t), num1(s, "tac_glide: s"), num1(e, "tac_glide: e"),
+                      (int64_t) XLENGTH(W), REAL(W));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return W;
@@ -351,12 +369,13 @@ SEXP C_sl_tac_lag(SEXP day, SEXP wday, SEXP Wall, SEXP handel, SEXP lag, SEXP re
          ch = PROTECT(Rf_allocVector(LGLSXP, n)), ev = PROTECT(Rf_allocVector(LGLSXP, n)),
          w0 = PROTECT(Rf_allocVector(REALSXP, k));
     ctx_init(&cx);
-    st = sl_tac_lag(&cx, n, REAL(day), nw, REAL(wday), k, REAL(Wall), kh,
+    st = sl_tac_lag(&cx, n, REAL(day), nw, REAL(wday), k, (int64_t) XLENGTH(Wall), REAL(Wall), kh,
+                    Rf_isNull(handel) ? 0 : (int64_t) XLENGTH(handel),
                     Rf_isNull(handel) ? NULL : (TYPEOF(handel) == LGLSXP ? LOGICAL(handel) : INTEGER(handel)),
                     (int64_t) num1(lag, "tac_lag: lag"), (int) num1(rebal_unit, "tac_lag: rebal_unit"),
-                    Rf_isNull(dca_day) ? 0 : XLENGTH(dca_day), Rf_isNull(dca_day) ? NULL : REAL(dca_day),
-                    (int) num1(regel, "tac_lag: regel"), REAL(W),
-                    LOGICAL(ch), LOGICAL(ev), &sw, REAL(w0), src);
+                    Rf_isNull(dca_day) ? 0 : XLENGTH(dca_day), Rf_isNull(dca_day) ? 0 : (int64_t) XLENGTH(dca_day),
+                    Rf_isNull(dca_day) ? NULL : REAL(dca_day), (int) num1(regel, "tac_lag: regel"),
+                    (int64_t) XLENGTH(W), REAL(W), LOGICAL(ch), LOGICAL(ev), &sw, REAL(w0), src);
     finish(&cx, st, 5);
     SET_VECTOR_ELT(out, 0, W);
     SET_VECTOR_ELT(out, 1, ch);

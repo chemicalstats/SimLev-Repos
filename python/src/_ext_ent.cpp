@@ -103,7 +103,10 @@ PyObject* w_metrics(PyObject*, PyObject* args) {
         !ext::get(otot, btot, 'd', true, fn, "total", np))
         return nullptr;
     std::vector<double> tmp(2 * (std::size_t) ny + 1);
-    simlev::wd_metrics(ny, np, bsp.d(), nfy, H, gamma, sv, bm.d(), bmn.d(), bdd.d(), bce.d(), btot.d(), tmp.data());
+    if (!ext::run([&] {
+            simlev::wd_metrics(ny, np, (int64_t) bsp.n, bsp.d(), nfy, (int64_t) bH.n, H, gamma, sv, bm.d(), bmn.d(),
+                               bdd.d(), bce.d(), btot.d(), (int64_t) tmp.size(), tmp.data());
+        }, false)) return nullptr;
     Py_RETURN_NONE;
 }
 
@@ -124,7 +127,11 @@ PyObject* w_pwr(PyObject*, PyObject* args) {
         return nullptr;
     std::vector<double> w(std::max((std::size_t) ny * (std::size_t) np, 2 * (std::size_t) ny) + 1);
     int64_t path = 0;
-    const int st = simlev::wd_pwr(ny, np, bA.d(), legacy, H, bo.d(), &path, w.data());
+    int st = 0;
+    if (!ext::run([&] {
+            st = simlev::wd_pwr(ny, np, (int64_t) bA.n, bA.d(), legacy, (int64_t) bH.n, H, bo.d(), &path,
+                                (int64_t) w.size(), w.data());
+        }, false)) return nullptr;
     return Py_BuildValue("(iL)", st, (long long) path);
 }
 
@@ -134,7 +141,9 @@ PyObject* w_tariff_count(PyObject*, PyObject* args) {
     if (!PyArg_ParseTuple(args, "Oi:wd_tariff_count", &oM, &N)) return nullptr;
     ext::Buf bM;
     if (N < 0 || !ext::get(oM, bM, 'd', false, "wd_tariff_count", "M", (Py_ssize_t) N * simlev::TR_N)) return nullptr;
-    return PyLong_FromLongLong((long long) simlev::wd_tariff_count(N, bM.d()));
+    int64_t m = 0;
+    if (!ext::run([&] { m = simlev::wd_tariff_count(N, (int64_t) bM.n, bM.d()); }, false)) return nullptr;
+    return PyLong_FromLongLong((long long) m);
 }
 
 PyObject* w_tariff_compact(PyObject*, PyObject* args) {
@@ -151,11 +160,15 @@ PyObject* w_tariff_compact(PyObject*, PyObject* args) {
         PyErr_Format(PyExc_ValueError, "%s: Abmessungen passen nicht", fn);
         return nullptr;
     }
-    if (simlev::wd_tariff_count(N, bM.d()) != nkeep) {
+    int64_t nz = 0;
+    if (!ext::run([&] { nz = simlev::wd_tariff_count(N, (int64_t) bM.n, bM.d()); }, false)) return nullptr;
+    if (nz != nkeep) {
         PyErr_Format(PyExc_ValueError, "%s: Zahl der Zeilen passt nicht", fn);
         return nullptr;
     }
-    simlev::wd_tariff_compact(N, bM.d(), ny, nkeep, bo.d());
+    if (!ext::run([&] { simlev::wd_tariff_compact(N, (int64_t) bM.n, bM.d(), ny, nkeep, (int64_t) bo.n, bo.d()); },
+                  false))
+        return nullptr;
     Py_RETURN_NONE;
 }
 
@@ -184,9 +197,15 @@ PyObject* w_lots(PyObject*, PyObject* args) {
                   !ext::get(ovo, bvo, 'd', true, fn, "vp_out", nt + 1) || !ext::get(og, bg, 'i', true, fn, "group", nt + 1)))
         return nullptr;
     int64_t m = 0;
-    if (simlev::wd_lots(na, bnl.i(), bu.d(), bp.d(), bv.d(), bw.d(), sv, tol, static_cast<unsigned char*>(bh.view.buf),
-                        only ? nullptr : bn.d(), only ? nullptr : bb.d(), only ? nullptr : bvo.d(),
-                        only ? nullptr : bg.i(), &m) != 0) {
+    int rc = 0;
+    if (!ext::run([&] {
+            rc = simlev::wd_lots(na, bnl.i(), (int64_t) bu.n, bu.d(), (int64_t) bp.n, bp.d(), (int64_t) bv.n, bv.d(),
+                                 (int64_t) bw.n, bw.d(), sv, tol, static_cast<unsigned char*>(bh.view.buf),
+                                 (int64_t) bn.n, only ? nullptr : bn.d(), (int64_t) bb.n, only ? nullptr : bb.d(),
+                                 (int64_t) bvo.n, only ? nullptr : bvo.d(), (int64_t) bg.n, only ? nullptr : bg.i(),
+                                 &m);
+        }, false)) return nullptr;
+    if (rc != 0) {
         PyErr_Format(PyExc_ValueError, "%s: Abmessungen passen nicht", fn);
         return nullptr;
     }
@@ -227,9 +246,10 @@ static PyObject *slc_wd_draw_horizon(PyObject *self, PyObject *args)
     if (hull_buf(pr, &vpr, 0, 8, "d", nv, "prob", 1) < 0) { rel(&vs); rel(&vp); rel(&vv); return NULL; }
     if (hull_buf(o, &vo, 1, 4, "il", -1, "out", 0) < 0) { rel(&vs); rel(&vp); rel(&vv); rel(&vpr); return NULL; }
     ctx_init(&cx);
-    st = sl_wd_draw_horizon(&cx, s == Py_None ? NULL : &r, type, (const double *) vp.buf, (int64_t) nv,
-                            (const double *) vv.buf, pr == Py_None ? NULL : (const double *) vpr.buf,
-                            (int64_t) (vo.len / 4), (int32_t *) vo.buf);
+    st = sl_wd_draw_horizon(&cx, s == Py_None ? NULL : &r, type, (int64_t) (vp.len / 8), (const double *) vp.buf,
+                            (int64_t) nv, (const double *) vv.buf, (int64_t) (vpr.len / 8),
+                            pr == Py_None ? NULL : (const double *) vpr.buf, (int64_t) (vo.len / 4),
+                            (int32_t *) vo.buf);
     if (st == SL_OK && s != Py_None) memcpy(vs.buf, r.s, 32);
     rel(&vs); rel(&vp); rel(&vv); rel(&vpr); rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
@@ -270,8 +290,10 @@ static PyObject *slc_wd_monthly(PyObject *self, PyObject *args)
     if (r == 0) r = DOPT(o[9], &b[9], 1, n1, "mbrate");
     if (r < 0) { rel_n(b, 10); return NULL; }
     ctx_init(&cx);
-    st = sl_wd_monthly(&cx, n, dp(&b[0]), dp(&b[1]), im, dp(&b[2]), iz, dp(&b[3]), dp(&b[4]), 0, &ne,
-                       (int64_t *) b[5].buf, dw(&b[6]), dw(&b[7]), dw(&b[8]), dw(&b[9]), &code, &bd, &jd, NULL);
+    st = sl_wd_monthly(&cx, n, dp(&b[0]), (int64_t) (b[1].len / 8), dp(&b[1]), im, (int64_t) (b[2].len / 8), dp(&b[2]),
+                       iz, (int64_t) (b[3].len / 8), dp(&b[3]), (int64_t) (b[4].len / 8), dp(&b[4]), 0, &ne,
+                       (int64_t *) b[5].buf, (int64_t) (b[6].len / 8), dw(&b[6]), (int64_t) (b[7].len / 8), dw(&b[7]),
+                       dw(&b[8]), dw(&b[9]), &code, &bd, &jd, 0, NULL);
     rel_n(b, 10);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(LiLi)", (long long) ne, code, (long long) bd, jd);
@@ -299,8 +321,9 @@ static PyObject *slc_wd_cohorts(PyObject *self, PyObject *args)
     for (int i = 5; r == 0 && i < 9; i++) r = DOPT(o[i], &b[i], 1, -1, "R/I/C/B");
     if (r < 0) { rel_n(b, 9); return NULL; }
     ctx_init(&cx);
-    st = sl_wd_cohorts(&cx, nm, dp(&b[0]), dp(&b[1]), dp(&b[2]), dp(&b[3]), (int64_t) lm, mpp, s12, wr, &ns,
-                       (int64_t *) b[4].buf, NULL, NULL, NULL, NULL);
+    st = sl_wd_cohorts(&cx, nm, dp(&b[0]), (int64_t) (b[1].len / 8), dp(&b[1]), (int64_t) (b[2].len / 8), dp(&b[2]),
+                       (int64_t) (b[3].len / 8), dp(&b[3]), (int64_t) lm, mpp, s12, wr, &ns, (int64_t *) b[4].buf, 0,
+                       NULL, 0, NULL, 0, NULL, 0, NULL);
     if (st == SL_OK && b[5].obj) {
         const Py_ssize_t need = (Py_ssize_t) (ns * (mpp > 0 ? lm / mpp : 0));
         for (int i = 5; i < 9; i++)
@@ -309,8 +332,10 @@ static PyObject *slc_wd_cohorts(PyObject *self, PyObject *args)
                 PyErr_SetString(PyExc_TypeError, "interner Fehler: wd_cohorts: Ausgabe hat die falsche Laenge");
                 return NULL;
             }
-        st = sl_wd_cohorts(&cx, nm, dp(&b[0]), dp(&b[1]), dp(&b[2]), dp(&b[3]), (int64_t) lm, mpp, s12, wr, &ns,
-                           (int64_t *) b[4].buf, dw(&b[5]), dw(&b[6]), dw(&b[7]), dw(&b[8]));
+        st = sl_wd_cohorts(&cx, nm, dp(&b[0]), (int64_t) (b[1].len / 8), dp(&b[1]), (int64_t) (b[2].len / 8), dp(&b[2]),
+                           (int64_t) (b[3].len / 8), dp(&b[3]), (int64_t) lm, mpp, s12, wr, &ns, (int64_t *) b[4].buf,
+                           (int64_t) (b[5].len / 8), dw(&b[5]), (int64_t) (b[6].len / 8), dw(&b[6]),
+                           (int64_t) (b[7].len / 8), dw(&b[7]), (int64_t) (b[8].len / 8), dw(&b[8]));
     }
     rel_n(b, 9);
     if (finish(&cx, st) < 0) return NULL;
@@ -334,7 +359,8 @@ static PyObject *slc_wd_path_periods(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[3], &b[3], 1, ne > 1 ? ne - 1 : 0, "out");
     if (r < 0) { rel_n(b, 4); return NULL; }
     ctx_init(&cx);
-    st = sl_wd_path_periods(&cx, n, dp(&b[0]), ne, (const int64_t *) b[1].buf, mode, dp(&b[2]), dw(&b[3]), &bad);
+    st = sl_wd_path_periods(&cx, n, dp(&b[0]), ne, (const int64_t *) b[1].buf, mode, (int64_t) (b[2].len / 8),
+                            dp(&b[2]), (int64_t) (b[3].len / 8), dw(&b[3]), &bad);
     rel_n(b, 4);
     if (finish(&cx, st) < 0) return NULL;
     return PyBool_FromLong(bad);
@@ -354,7 +380,7 @@ static PyObject *slc_wd_infl_const(PyObject *self, PyObject *args)
     const Py_ssize_t ne = b[0].len / 8;
     if (DBUF(o[1], &b[1], 1, ne > 1 ? ne - 1 : 0, "f") < 0) { rel(&b[0]); return NULL; }
     ctx_init(&cx);
-    st = sl_wd_infl_const(&cx, ne, dp(&b[0]), infl, dw(&b[1]));
+    st = sl_wd_infl_const(&cx, ne, dp(&b[0]), infl, (int64_t) (b[1].len / 8), dw(&b[1]));
     rel_n(b, 2);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;

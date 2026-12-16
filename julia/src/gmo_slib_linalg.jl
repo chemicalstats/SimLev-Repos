@@ -38,8 +38,10 @@ function kde(x; bw = nothing, n = 512, from = nothing, to = nothing, cut = 3, we
     gx = Vector{Float64}(undef, ng); gy = Vector{Float64}(undef, ng)
     cx = _ctx()
     s = ccall((:sl_kde, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Float64, Cint, Float64, Float64, Ptr{Float64}, Ptr{Float64}),
-              cx, length(xv), xv, wv === nothing ? Ptr{Float64}(C_NULL) : wv, h, ng, f, t, gx, gy)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Cint, Float64, Float64, Ptr{Float64},
+               Ptr{Float64}),
+              cx, length(xv), xv, wv === nothing ? Int64(0) : Int64(length(wv)),
+              wv === nothing ? Ptr{Float64}(C_NULL) : wv, h, ng, f, t, gx, gy)
     _finish(cx, s)
     Dict{String,Any}("x" => gx, "y" => gy, "bw" => h, "n" => length(xv))
 end

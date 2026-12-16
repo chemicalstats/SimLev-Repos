@@ -13,8 +13,9 @@ function estimate_trans_mat(regimes, K, alpha = 0.1)
     K >= 1 || error("K muss >= 1 sein")
     rg = _iv(regimes); out = Matrix{Float64}(undef, K, K)
     cx = _ctx()
-    st = ccall((:sl_estimate_trans_mat, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Int32}, Cint, Float64, Ptr{Float64}),
-               cx, Cint(length(rg)), rg, Cint(K), Float64(alpha), out)
+    st = ccall((:sl_estimate_trans_mat, LIBSLC), Cint,
+    (Ptr{Cvoid}, Cint, Ptr{Int32}, Cint, Float64, Int64, Ptr{Float64}),
+    cx, Cint(length(rg)), rg, Cint(K), Float64(alpha), Int64(length(out)), out)
     _finish(cx, st)
     out
 end
@@ -26,8 +27,9 @@ function bst_fit_tail(x::Vector{Float64}, prob::Float64, left::Bool)
     meth = Ref{Cint}(0); ne = Ref{Int64}(0); code = Ref{Cint}(0)
     cx = _ctx()
     s = ccall((:sl_bst_fit_tail, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Cint, Cint, Ptr{Float64}, Ref{Cint}, Ref{Int64}, Ptr{UInt8}, Ref{Cint}),
-              cx, n, x, prob, left ? 1 : 0, 0, out, meth, ne, mask, code)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Cint, Cint, Int64, Ptr{Float64}, Ref{Cint}, Ref{Int64},
+               Ptr{UInt8}, Ref{Cint}),
+              cx, n, x, prob, left ? 1 : 0, 0, Int64(length(out)), out, meth, ne, mask, code)
     _finish(cx, s)
     return out, Int(meth[]), Int(ne[]), mask .!= 0, Int(code[])
 end

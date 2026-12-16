@@ -481,14 +481,16 @@ static void ftask_run_(void *arg, int64_t lo, int64_t hi, int part)
 #endif
         q = next_task_(&T->next);
         if (q >= T->ntask) return;
-        T->st[q] = sl_cop_fit(&T->cx[q], T->fam[q], T->rot[q], SL_COP_FIT_ZEIGEN, T->n, T->dx[q], T->dy[q], 1,
-                              T->res + (int64_t) q * SL_COP_R_LEN);
+        T->st[q] = sl_cop_fit(&T->cx[q], T->fam[q], T->rot[q], SL_COP_FIT_ZEIGEN, T->n, T->dx[q], T->n, T->dy[q], 1,
+                              SL_COP_R_LEN, T->res + (int64_t) q * SL_COP_R_LEN);
     }
 }
 
-int sl_vine_fit(sl_ctx *cx, int64_t n, int d, const double *U, int nc, const int *cfam, const int *crot,
-                int structure, int trunc, int crit, double level, const int *order, int nthreads, int *matrix,
-                int *e_int, int *e_given, double *e_dbl, double *taumat, int *info)
+int sl_vine_fit(sl_ctx *cx, int64_t n, int d, int64_t n_U, const double *U, int nc, const int *cfam, int64_t n_crot,
+                const int *crot, int structure, int trunc, int crit, double level, int64_t n_order, const int *order,
+                int nthreads, int64_t cap_matrix, int *matrix, int64_t cap_e_int, int *e_int, int64_t cap_e_given,
+                int *e_given, int64_t cap_e_dbl, double *e_dbl, int64_t cap_taumat, double *taumat, int64_t cap_info,
+                int *info)
 {
     vine_t V;
     fitw_t F;
@@ -503,6 +505,25 @@ int sl_vine_fit(sl_ctx *cx, int64_t n, int d, const double *U, int nc, const int
     int64_t *ib = NULL;
     uint64_t *om = NULL;
     memset(&F, 0, sizeof F);   /* seit 1.6.6: ende gibt F.hprev frei, auch nach frühem goto */
+    {   /* Längen vor jedem Zugriff (info wird gleich beschrieben); ne = d (d - 1) / 2 Kanten */
+        static const char *fn = "sl_vine_fit";
+        int64_t s, dd, ne2, gm = d - 2 > 1 ? d - 2 : 1;
+        if (slc_pruef_prod(cx, fn, "U", n, d, &s) != SL_OK || slc_pruef_len(cx, fn, "U", n_U, s) != SL_OK ||
+            slc_pruef_len(cx, fn, "crot", n_crot, nc) != SL_OK ||
+            slc_pruef_len(cx, fn, "order", n_order, order ? d : 0) != SL_OK ||
+            slc_pruef_prod(cx, fn, "matrix", d, d, &dd) != SL_OK ||
+            slc_pruef_cap(cx, fn, "matrix", cap_matrix, dd) != SL_OK ||
+            slc_pruef_prod(cx, fn, "e_int", d, d - 1, &ne2) != SL_OK ||
+            slc_pruef_prod(cx, fn, "e_int", ne2 / 2, SL_VINE_I_LEN, &s) != SL_OK ||
+            slc_pruef_cap(cx, fn, "e_int", cap_e_int, s) != SL_OK ||
+            slc_pruef_prod(cx, fn, "e_given", ne2 / 2, gm, &s) != SL_OK ||
+            slc_pruef_cap(cx, fn, "e_given", cap_e_given, s) != SL_OK ||
+            slc_pruef_prod(cx, fn, "e_dbl", ne2 / 2, SL_VINE_D_LEN, &s) != SL_OK ||
+            slc_pruef_cap(cx, fn, "e_dbl", cap_e_dbl, s) != SL_OK ||
+            slc_pruef_cap(cx, fn, "taumat", cap_taumat, dd) != SL_OK ||
+            slc_pruef_cap(cx, fn, "info", cap_info, 2) != SL_OK)
+            return cx->status;
+    }
     info[0] = info[1] = 0;
     if (n < 2 || d < 2 || nc < 0 || structure < 0 || structure > 2 || trunc < 0 || trunc > d - 1 ||
         (crit != SL_COP_AIC && crit != SL_COP_BIC && crit != SL_COP_BIC_AIC))
@@ -707,7 +728,11 @@ int sl_vine_fit(sl_ctx *cx, int64_t n, int d, const double *U, int nc, const int
                     e->npar = (int) r[SL_COP_R_K]; e->ll = -r[SL_COP_R_NLL]; e->aic = r[SL_COP_R_AIC]; e->bic = r[SL_COP_R_BIC];
                     e->edge = (int) r[SL_COP_R_EDGE]; if (r[SL_COP_R_FLAG] != 0) flag = 1;
                     e->lam[0] = e->lam[1] = 0.0;
-                    if (e->npar > 0) { st = sl_cop_tail(cx, e->fam, e->rot, e->par, e->lam); if (st != SL_OK) goto ende; }
+                    if (e->npar > 0) {
+                        st = sl_cop_tail(cx, e->fam, e->rot, (int64_t) (sizeof e->par / sizeof e->par[0]), e->par,
+                                         (int64_t) (sizeof e->lam / sizeof e->lam[0]), e->lam);
+                        if (st != SL_OK) goto ende;
+                    }
                     if (e->fam == SL_COP_INDEP) set_indep_(e);   /* +0 statt -0 in der Log-Likelihood */
                 }
             }
@@ -725,8 +750,11 @@ int sl_vine_fit(sl_ctx *cx, int64_t n, int d, const double *U, int nc, const int
                     for (q = 0; q < n; q++) { h1[q] = clamp_(dx[q]); h2[q] = clamp_(dy[q]); }
                 } else {
                     int fl = 0;
-                    st = sl_cop_eval(cx, e->fam, e->rot, e->par, n, dx, dy, SL_COP_H1, nthreads, h1, &fl);
-                    if (st == SL_OK) st = sl_cop_eval(cx, e->fam, e->rot, e->par, n, dx, dy, SL_COP_H2, nthreads, h2, &fl);
+                    st = slc_cop_eval_innen(cx, e->fam, e->rot, e->par, n, dx, dy, SL_COP_H1, nthreads, h1,
+                                            &fl);
+                    if (st == SL_OK)
+                        st = slc_cop_eval_innen(cx, e->fam, e->rot, e->par, n, dx, dy, SL_COP_H2, nthreads, h2,
+                                                &fl);
                     if (st != SL_OK) goto ende;
                     if (fl) flag = 1;
                     for (q = 0; q < n; q++) { h1[q] = clamp_(h1[q]); h2[q] = clamp_(h2[q]); }
@@ -915,11 +943,25 @@ static int check_stress_(int d, int ns, const int *s_idx, const double *s_lo, co
     return 1;
 }
 
-int sl_vine_order(sl_ctx *cx, int d, const int *matrix, int ns, const int *s_idx, const double *s_lo,
-                  const double *s_hi, int *order)
+int sl_vine_paare(sl_ctx *cx, int d, int64_t *ne)
+{
+    if (d < 2) return sl_fail(cx, SL_EARG, "interner Fehler: sl_vine_paare: d = %d außerhalb [2, Inf)", d);
+    if (!ne) return sl_fail(cx, SL_EARG, "interner Fehler: sl_vine_paare: ne ist NULL");
+    *ne = (int64_t) d * (d - 1) / 2;   /* d <= INT_MAX: kein Überlauf in int64_t */
+    return SL_OK;
+}
+
+int sl_vine_order(sl_ctx *cx, int d, int64_t n_matrix, const int *matrix, int ns, const int *s_idx, int64_t n_s_lo,
+                  const double *s_lo, int64_t n_s_hi, const double *s_hi, int *order)
 {
     vine_t V;
     int *o, i, st, s1, r;
+    int64_t dd;
+    if (slc_pruef_prod(cx, "sl_vine_order", "matrix", d, d, &dd) != SL_OK ||
+        slc_pruef_len(cx, "sl_vine_order", "matrix", n_matrix, dd) != SL_OK ||
+        slc_pruef_len(cx, "sl_vine_order", "s_lo", n_s_lo, ns) != SL_OK ||
+        slc_pruef_len(cx, "sl_vine_order", "s_hi", n_s_hi, ns) != SL_OK)
+        return cx->status;
     if (d < 2 || !check_stress_(d, ns, s_idx, s_lo, s_hi)) return sl_fail(cx, SL_EARG, "vine_order: Argumente ungueltig");
     r = vine_from_matrix_(&V, d, matrix);
     if (r < 0) return sl_fail(cx, SL_ENOMEM, "vine_order: kein Speicher");
@@ -950,10 +992,11 @@ static int key_of_(const vine_t *V, int x, const ve_t *e, uint64_t *m)
     return V->d + 2 * f + (V->E[f].a == x ? 0 : 1);
 }
 
-int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const int *e_var2, const int *e_fam,
-                const int *e_rot, const double *e_par, sl_rng *rs, int64_t N, int ns, const int *s_idx,
-                const double *s_lo, const double *s_hi, int nthreads, double *Uout, int64_t *hits, double *drawn,
-                int *flag)
+int sl_vine_sim(sl_ctx *cx, int d, int64_t n_matrix, const int *matrix, int64_t n_e_var1, const int *e_var1,
+                int64_t n_e_var2, const int *e_var2, int64_t n_e_fam, const int *e_fam, int64_t n_e_rot,
+                const int *e_rot, int64_t n_e_par, const double *e_par, sl_rng *rs, int64_t N, int ns,
+                const int *s_idx, int64_t n_s_lo, const double *s_lo, int64_t n_s_hi, const double *s_hi, int nthreads,
+                int64_t cap_Uout, double *Uout, int64_t *hits, double *drawn, int *flag)
 {
     vine_t V;
     int ne, nkey, i, j, st = SL_OK, r, s1 = -1, nsteps = 0, nslot = 0, B;
@@ -965,6 +1008,22 @@ int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const i
     int64_t nh = 0;
     double dr = 0.0;
     *hits = 0; *drawn = 0.0; *flag = 0;
+    {   /* Felder einer früheren Anpassung gegen die Abmessungen: Matrix d x d, je Kante ne Werte (Parameter 2 ne),
+         * Bänder ns, Ausgabe N d (Produkt ohne Überlauf) */
+        static const char *fn = "sl_vine_sim";
+        int64_t dd, ne2, s;
+        if (slc_pruef_prod(cx, fn, "matrix", d, d, &dd) != SL_OK ||
+            slc_pruef_len(cx, fn, "matrix", n_matrix, dd) != SL_OK ||
+            slc_pruef_prod(cx, fn, "e_var1", d, d - 1, &ne2) != SL_OK ||
+            slc_pruef_len(cx, fn, "e_var1", n_e_var1, ne2 / 2) != SL_OK ||
+            slc_pruef_len(cx, fn, "e_var2", n_e_var2, ne2 / 2) != SL_OK ||
+            slc_pruef_len(cx, fn, "e_fam", n_e_fam, ne2 / 2) != SL_OK ||
+            slc_pruef_len(cx, fn, "e_rot", n_e_rot, ne2 / 2) != SL_OK ||
+            slc_pruef_len(cx, fn, "e_par", n_e_par, ne2) != SL_OK ||
+            slc_pruef_len(cx, fn, "s_lo", n_s_lo, ns) != SL_OK || slc_pruef_len(cx, fn, "s_hi", n_s_hi, ns) != SL_OK ||
+            slc_pruef_prod(cx, fn, "Uout", N, d, &s) != SL_OK || slc_pruef_cap(cx, fn, "Uout", cap_Uout, s) != SL_OK)
+            return cx->status;
+    }
     if (d < 2 || N < 0 || !check_stress_(d, ns, s_idx, s_lo, s_hi)) return sl_fail(cx, SL_EARG, "vine_sim: Argumente ungueltig");
     r = vine_from_matrix_(&V, d, matrix);
     if (r < 0) return sl_fail(cx, SL_ENOMEM, "vine_sim: kein Speicher");
@@ -995,7 +1054,9 @@ int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const i
         if (e_var1[q] - 1 != e->a) { int tmp = e->a; e->a = e->b; e->b = tmp; }
         e->fam = e_fam[q]; e->rot = e_rot[q]; par[0] = e_par[2 * q]; par[1] = e_par[2 * q + 1];
         e->par[0] = par[0]; e->par[1] = par[1];
-        if (!sl_cop_valid(e->fam, e->rot, e->fam == SL_COP_INDEP ? NULL : par)) { st = sl_fail(cx, SL_EARG, "vine_sim: Familie ungueltig"); goto ende; }
+        if (!slc_cop_valid(e->fam, e->rot, e->fam == SL_COP_INDEP ? NULL : par)) {
+            st = sl_fail(cx, SL_EARG, "vine_sim: Familie ungueltig"); goto ende;
+        }
     }
     for (i = 0; i < ns; i++) { isst[s_idx[i] - 1] = 1; lo[s_idx[i] - 1] = s_lo[i]; hi[s_idx[i] - 1] = s_hi[i]; }
     st = order_of_(cx, &V, matrix, ns, s_idx, s_lo, s_hi, o, &s1);
@@ -1091,7 +1152,8 @@ int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const i
                     for (q = 0; q < mrow; q++) out[q] = clamp_(src[q]);
                 } else {
                     int fl = 0;
-                    st = sl_cop_eval(cx, e->fam, e->rot, e->par, mrow, u, v, s->what, nthreads, out, &fl);
+                    st = slc_cop_eval_innen(cx, e->fam, e->rot, e->par, mrow, u, v, s->what, nthreads, out,
+                                            &fl);
                     if (st != SL_OK) goto ende;
                     if (fl) *flag = 1;
                     if (s->kind == VS_FWD) for (q = 0; q < mrow; q++) out[q] = clamp_(out[q]);

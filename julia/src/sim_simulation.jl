@@ -161,7 +161,8 @@ function _calculate_dates_flags(mode, span, unit, days, dates::Vector{Int}, valu
     d = Float64.(dates)
     out = zeros(Int32, length(d))
     rc = SLib.simlev_c_dates_flags(
-               length(d), d, si, start, length(dd), dd, dcode, Int32(si[1] != 0 && liquidate == true), out)
+               length(d), d, si, length(si), start, length(dd), dd, dcode, length(dcode),
+               Int32(si[1] != 0 && liquidate == true), out, length(out))
     CAbi.check(rc)
     return BitVector(out .!= 0)
 end
@@ -262,7 +263,7 @@ function xirr_rate(t::Union{Real,AbstractVector}, amount::Union{Real,AbstractVec
     length(tt) == length(aa) || throw(BoundsError(tt, length(aa)))
     v = Ref(0.0); nw = Ref{Int64}(0); w = zeros(Int32, 1100)
     rc = SLib.simlev_c_xirr(
-               length(tt), tt, aa, Float64(end_value), Float64(horizon), v, w, length(w), nw)
+               length(tt), tt, aa, length(aa), Float64(end_value), Float64(horizon), v, w, length(w), nw)
     CAbi.check(rc)
     for i in 1:min(nw[], length(w))
         @warn _XIRR_WARN[w[i]]

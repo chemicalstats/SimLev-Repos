@@ -46,6 +46,9 @@
  *             sl_num_moments(n, x, mean, sd, excess, ...)  Schiefe und Kurtosis wie calculate_skewness/_kurtosis
  *                                  (Summanden (d d) d und (d d)(d d), sl_r_sum, R's ^ für sd^3 und sd^4; logisches NA
  *                                  bei n < 3 bzw. < 4 oder sd == 0); w: 2 n Plätze.
+ * Längen:     sl_num_lrv, sl_num_ulcer und sl_num_dd_laeufe sind die Eingänge mit Kontext und Längenprüfung (Ergebnis
+ *             über den letzten Zeiger, Rückgabe Status): n_b = n; n_aus = n (aus NULL: 0); n_rm = n, cap_st und
+ *             cap_en >= Zahl der Läufe (NULL: 0). Der Kern ruft die inneren Fassungen slc_num_* ohne Prüfung.
  * Prüforakel: R 1.6.6 von SimLev (Gleichlauf: prec_fuzz.R, st_fuzz.R, pbo_fuzz.R, pf_fuzz.R, sim_fuzz.R, metric_fuzz.R,
  *             da_fuzz.R, Katalog).
  */
@@ -133,7 +136,7 @@ static inline int sl_near_eq3(double a, double b, double tol)
 }
 static inline int sl_near_eq(double a, double b, double tol) { return sl_near_eq3(a, b, tol) == 1; }
 
-static inline double sl_num_lrv(int64_t n, const double *a, const double *b, double L, double *w)
+static inline double slc_num_lrv(int64_t n, const double *a, const double *b, double L, double *w)
 {
     int64_t i, l, nl;
     double s1, s2, g, t;
@@ -236,7 +239,7 @@ static inline double sl_num_downside(int64_t n, const double *ex, double *w)
     }
     return sqrt(sl_r_mean(m, w));
 }
-static inline double sl_num_ulcer(int64_t n, const double *dd, const int32_t *aus, double *w)
+static inline double slc_num_ulcer(int64_t n, const double *dd, const int32_t *aus, double *w)
 {
     int64_t i, m = 0;
     double q;
@@ -255,7 +258,7 @@ static inline double sl_num_dd1(double rm, double v)
     t = rm - v;
     return t / rm;
 }
-static inline int64_t sl_num_dd_laeufe(int64_t n, const double *v, const double *rm, int64_t *st, int64_t *en)
+static inline int64_t slc_num_dd_laeufe(int64_t n, const double *v, const double *rm, int64_t *st, int64_t *en)
 {
     int64_t i, k = 0;
     int in = 0;
@@ -293,6 +296,37 @@ static inline void sl_num_moments(int64_t n, const double *x, double mean, doubl
         if (excess) k = k - (3 * (nm1 * nm1)) / ((nf - 2) * (nf - 3));
         *kurt = k;
     }
+}
+
+/* ── Eingänge mit Längenprüfung (die inneren Fassungen slc_num_* oben rechnen ohne Prüfung) ── */
+
+static inline int sl_num_lrv(sl_ctx *cx, int64_t n, const double *a, int64_t n_b, const double *b, double L, double *w,
+                             double *res)
+{
+    if (slc_pruef_len(cx, "sl_num_lrv", "b", n_b, n) != SL_OK) return cx->status;
+    *res = slc_num_lrv(n, a, b, L, w);
+    return SL_OK;
+}
+static inline int sl_num_ulcer(sl_ctx *cx, int64_t n, const double *dd, int64_t n_aus, const int32_t *aus, double *w,
+                               double *res)
+{
+    if (slc_pruef_len(cx, "sl_num_ulcer", "aus", n_aus, aus != NULL ? n : 0) != SL_OK) return cx->status;
+    *res = slc_num_ulcer(n, dd, aus, w);
+    return SL_OK;
+}
+/* Zähllauf ohne st und en, dann Prüfung des Platzes (st, en NULL: 0) */
+static inline int sl_num_dd_laeufe(sl_ctx *cx, int64_t n, const double *v, int64_t n_rm, const double *rm,
+                                   int64_t cap_st, int64_t *st, int64_t cap_en, int64_t *en, int64_t *k)
+{
+    if (slc_pruef_len(cx, "sl_num_dd_laeufe", "rm", n_rm, n) != SL_OK) return cx->status;
+    *k = slc_num_dd_laeufe(n, v, rm, NULL, NULL);
+    if ((st == NULL && slc_pruef_len(cx, "sl_num_dd_laeufe", "st", cap_st, 0) != SL_OK) ||
+        slc_pruef_cap(cx, "sl_num_dd_laeufe", "st", cap_st, st != NULL ? *k : 0) != SL_OK ||
+        (en == NULL && slc_pruef_len(cx, "sl_num_dd_laeufe", "en", cap_en, 0) != SL_OK) ||
+        slc_pruef_cap(cx, "sl_num_dd_laeufe", "en", cap_en, en != NULL ? *k : 0) != SL_OK)
+        return cx->status;
+    if (st != NULL || en != NULL) *k = slc_num_dd_laeufe(n, v, rm, st, en);
+    return SL_OK;
 }
 
 #endif

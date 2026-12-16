@@ -31,9 +31,11 @@ extern "C" SEXP C_goal_dp(SEXP s_R, SEXP s_grid, SEXP s_cf, SEXP s_goal, SEXP s_
       return R_NilValue;
     });
     double p_dp = 0.0;
-    const int64_t nc = simlev::goal_dp(S, K, R.ptr, ng, grid.ptr, h, cf.ptr, sl::as_double(s_goal), sl::as_double(s_wmin),
-                                       sl::as_double(s_wmax), sl::as_double(s_sv), tie.ptr, stat.ptr, INTEGER(pol),
-                                       value.ptr, &p_dp);
+    const int64_t nc = simlev::goal_dp(S, K, (int64_t) XLENGTH(R.sexp), R.ptr, ng, grid.ptr, h, cf.ptr,
+                                       sl::as_double(s_goal), sl::as_double(s_wmin), sl::as_double(s_wmax),
+                                       sl::as_double(s_sv), (int64_t) tie.size(), tie.ptr, stat.ptr,
+                                       (int64_t) XLENGTH(pol), INTEGER(pol), (int64_t) XLENGTH(value.sexp), value.ptr,
+                                       &p_dp);
     if (nc < 0) sl::stop("goal_dp: Fehler der Normalverteilung");
     return sl::named_list("static", stat, "policy", pol, "value", value, "p_dp", p_dp, "collapsed", (int) nc);
   });
@@ -93,8 +95,9 @@ extern "C" SEXP C_goal_forward(SEXP state, SEXP s_R, SEXP s_grid, SEXP s_cf, SEX
       return R_NilValue;
     });
     int warn = 0;
-    if (!simlev::goal_forward(S, K, R.ptr, ng, grid.ptr, h, cf.ptr, pol.ptr, par[0], par[1], par[2], n_sim, par[4], &r,
-                              term.ptr, INTEGER(ch), LOGICAL(su), kz.ptr, &warn, &cx))
+    if (!simlev::goal_forward(S, K, (int64_t) XLENGTH(R.sexp), R.ptr, ng, grid.ptr, h, cf.ptr, (int64_t) pol.size(),
+                              pol.ptr, par[0], par[1], par[2], n_sim, par[4], &r, term.ptr, (int64_t) XLENGTH(ch),
+                              INTEGER(ch), LOGICAL(su), (int64_t) kz.size(), kz.ptr, &warn, &cx))
       sl::stop("interner Fehler: goal_forward%s%s", cx.msg[0] ? ": " : "", cx.msg);
     return rng_pair(sl::named_list("terminal", term, "choice", ch, "success", su, "kz", kz, "warn", warn), &r);
   });

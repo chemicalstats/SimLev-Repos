@@ -56,7 +56,7 @@ static bool rv_twr(int64_t n, int64_t a, int64_t nt, const double* w, const doub
   if (art == 0) {
     double* idx = out;
     double* fl = out + n;
-    if (a > 0) sl_r_rowsums(n, a, F, 0, 0, fl); else for (int64_t i = 0; i < n; ++i) fl[i] = 0.0;
+    if (a > 0) slc_r_rowsums(n, a, F, 0, 0, fl); else for (int64_t i = 0; i < n; ++i) fl[i] = 0.0;
     if (nt == n) {
       for (int64_t i = 0; i < n; ++i) idx[i] = t[i];
     } else if (n > 0) {
@@ -110,17 +110,22 @@ static void rv_oa_ymd(double day, int64_t* y, int* m, int* d) {
 
 // research_vec op 37
 static inline bool rv_op_37(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 5) return false;
-  const int64_t n = (int64_t) par[0], a = (int64_t) par[1], nt = (int64_t) par[2];
-  const int art = (int) par[3];
-  if (n < 0 || a < 0 || !(nt == 0 || nt == n) || nx != n + n * a + nt) return false;
-  if (nout != (art == 0 ? 2 * n : (n > 1 ? n - 1 : 0) + 2 * n)) return false;
+  const char* fn = "rv_op_37";
+  rv_len_(fn, "par", np, 5);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), a = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  rv_par_(fn, par, 2, par[2] == 0 || par[2] == (double) n, "{0, par[0]}");
+  const int64_t nt = (int64_t) par[2];
+  const int art = rv_int_(fn, par, 3, 0, 1);
+  rv_len_(fn, "x", nx, n + rv_n(n) * a + nt);
+  rv_len_(fn, "out", nout, art == 0 ? 2 * n : (n > 1 ? n - 1 : 0) + 2 * n);
   return rv_twr(n, a, nt, x, x + n, x + n + n * a, par[4], art, out);
 }
 
 // research_vec op 38
 static inline bool rv_op_38(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3 || nout != 4 || nx < 0 || !(par[2] == 0 || par[2] == 1)) return false;
+  const char* fn = "rv_op_38";
+  rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, 4);
+  rv_par_(fn, par, 2, par[2] == 0 || par[2] == 1, "{0, 1}");
   std::vector<double> v;
   v.reserve((size_t) nx);
   bool na = false;

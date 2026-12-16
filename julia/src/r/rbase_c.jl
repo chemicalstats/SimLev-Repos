@@ -24,18 +24,30 @@ for (f, c) in ((:_rb_cumsum, :sl_r_cumsum), (:_rb_cumprod, :sl_r_cumprod), (:_rb
     end
 end
 
+"Abschluss eines Kernaufrufs mit Kontext: fehlender Speicher wie bisher als `OutOfMemoryError`, sonst `SLib._finish`."
+function _rb_finish(cx::Ptr{Cvoid}, st::Cint)
+    if st == _SL_ENOMEM
+        ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
+        throw(OutOfMemoryError())
+    end
+    SLib._finish(cx, st)
+end
+
 "colSums/colMeans (rows = false) bzw. rowSums/rowMeans (rows = true) einer spaltenweisen nr × nc-Matrix."
 function _rb_margsums(x::Vector{Float64}, nr::Int, nc::Int, narm::Bool, mean::Bool, rows::Bool)
     length(x) == nr * nc || error("interner Fehler: Matrix hat die falsche Länge")
     out = Vector{Float64}(undef, rows ? nr : nc)
+    cx = SLib._ctx()
     if rows
-        st = ccall((:sl_r_rowsums, LIBSLC), Cint, (Int64, Int64, Ptr{Float64}, Cint, Cint, Ptr{Float64}),
-                   nr, nc, x, narm, mean, out)
-        st == 0 || throw(OutOfMemoryError())
+        st = ccall((:sl_r_rowsums, LIBSLC), Cint,
+                   (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Cint, Ptr{Float64}),
+                   cx, nr, nc, Int64(length(x)), x, narm, mean, out)
     else
-        ccall((:sl_r_colsums, LIBSLC), Cvoid, (Int64, Int64, Ptr{Float64}, Cint, Cint, Ptr{Float64}),
-              nr, nc, x, narm, mean, out)
+        st = ccall((:sl_r_colsums, LIBSLC), Cint,
+                   (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Cint, Ptr{Float64}),
+                   cx, nr, nc, Int64(length(x)), x, narm, mean, out)
     end
+    _rb_finish(cx, st)
     out
 end
 
@@ -49,9 +61,11 @@ function _rb_order(keys::Vector{Vector{Float64}}, dec::Vector{Bool}, nalast::Int
     d = Cint[c for c in dec]
     out = Vector{Int64}(undef, n)
     nout = Ref{Int64}(0)
-    st = ccall((:sl_r_order, LIBSLC), Cint, (Int64, Cint, Ptr{Float64}, Ptr{Cint}, Cint, Ptr{Int64}, Ref{Int64}),
-               n, length(keys), kk, d, nalast, out, nout)
-    st == 0 || throw(OutOfMemoryError())
+    cx = SLib._ctx()
+    st = ccall((:sl_r_order, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Cint, Ptr{Int64}, Ref{Int64}),
+               cx, n, length(keys), Int64(length(kk)), kk, Int64(length(d)), d, nalast, out, nout)
+    _rb_finish(cx, st)
     resize!(out, nout[])
 end
 

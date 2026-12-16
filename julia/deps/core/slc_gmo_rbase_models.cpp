@@ -34,7 +34,7 @@ static int order_inv(int64_t n, const double *x, int dec, int64_t *o, int64_t *r
 {
     int64_t i, nout = 0;
     int d = dec;
-    if (sl_r_order(n, 1, x, &d, 1, o, &nout)) return SL_ENOMEM;
+    if (slc_r_order(n, 1, x, &d, 1, o, &nout)) return SL_ENOMEM;
     for (i = 0; i < n; i++) o[i] -= 1;
     for (i = 0; i < n; i++) ro[o[i]] = i;
     return 0;
@@ -146,7 +146,7 @@ int sl_r_ecdf(int64_t n, const double *x, double *vals, double *y, int64_t *nv)
     for (i = 0; i < n; i++)
         if (!isnan(x[i])) s[m++] = x[i];
     if (m == 0) { free(s); free(o); return SL_EARG; }
-    if (sl_r_order(m, 1, s, &dec, 1, o, &nout)) { free(s); free(o); return SL_ENOMEM; }
+    if (slc_r_order(m, 1, s, &dec, 1, o, &nout)) { free(s); free(o); return SL_ENOMEM; }
     for (i = 0; i < m; i++) {
         double v = s[o[i] - 1];
         if (k == 0 || !(v == vals[k - 1])) {

@@ -106,7 +106,8 @@ static inline int roll_max_core(int64_t m, const double* x, int64_t w, int zero,
 // vermeidet die Ausloeschung von E[xy] - E[x]E[y]. Aufwand O(n * Fenster).
 // Fenster mit nicht endlichen Werten ergeben NA.
 // Seit 1.7.0 die Rechnung auf Zeigern (roll_cov_p; auch fuer research_vec op 48), roll_cov_core ist die Huelle des
-// Hosts. out m Werte, vorher mit NA belegt; Fenster ausserhalb 1 .. m: alle NA.
+// Hosts. out m Werte, vorher mit NA belegt; Fenster ausserhalb 1 .. m: alle NA. y muss so lang sein wie x, sonst
+// Fehler mit dem Text der R-Huelle (in allen drei Sprachen gleich).
 static void roll_cov_p(int m, const double* x, const double* y, int n, double* out) {
   for (int i = 0; i < m; ++i) out[i] = SIMLEV_NA;
   if (n < 1 || n > m) return;
@@ -121,9 +122,11 @@ static void roll_cov_p(int m, const double* x, const double* y, int n, double* o
   }
 }
 static auto roll_cov_core(simlev_host::NumVec x, simlev_host::NumVec y, int n) {
+  if (y.size() != x.size())
+    SIMLEV_FAIL("roll_cov_core: 'y' muss die Laenge %ld haben (hat %ld).", (long) x.size(), (long) y.size());
   const int m = x.size();
   auto out = SIMLEV_NUM(m, SIMLEV_NA);
-  if (n < 1 || n > m || y.size() != m) return SIMLEV_DONE(out);
+  if (n < 1 || n > m) return SIMLEV_DONE(out);
   std::vector<double> o((size_t) m);
   roll_cov_p(m, x.begin(), y.begin(), n, o.data());
   for (int i = 0; i < m; ++i) out[i] = o[(size_t) i];

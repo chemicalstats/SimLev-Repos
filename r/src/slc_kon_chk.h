@@ -39,9 +39,12 @@ enum { SL_CHK_LUECKE_INFO = 1,     /* Lückentage in info, value NA (seit 1.7.0;
  * erste unsortierte Stelle, Kalenderlücken (Abstand > max(5, 1,5 x Median der positiven Abstände)). row 1-basiert;
  * value/info so, wie sie in der Fundtabelle stehen (Lücke: regel 0 value = Abstand in Tagen, SL_CHK_LUECKE_INFO info =
  * Abstand, value NA); *gap = Schwelle. regel 0, SL_CHK_LUECKE_INFO und SL_CHK_LEER (bei n = 0 ein Fund
- * SL_CHK_KEINE_ZEILEN mit row 0, value und info NA). */
-int sl_series_dates(sl_ctx *cx, int64_t n, const double *day, int regel, int64_t *nf, int32_t *row, int *type,
-                    double *value, double *info, double *gap) SL_NOTHROW;
+ * SL_CHK_KEINE_ZEILEN mit row 0, value und info NA).
+ * Längen: cap_row, cap_type, cap_value, cap_info >= *nf (Platz der Felder; 0 bei NULL). Die Zahl der Funde steht erst
+ * nach dem Lauf fest: über den Platz hinaus wird nicht geschrieben, zu wenig Platz ergibt am Ende SL_EARG. */
+int sl_series_dates(sl_ctx *cx, int64_t n, const double *day, int regel, int64_t *nf, int64_t cap_row, int32_t *row,
+                    int64_t cap_type, int *type, int64_t cap_value, double *value, int64_t cap_info, double *info,
+                    double *gap) SL_NOTHROW;
 
 /* Funde einer Spalte v (n Werte): Werte <= 0 (höchstens 20), Sprünge zwischen aufeinanderfolgenden positiven Werten
  * über jump % in Zeilenfolge (Spike: Rücklauf am Folgetag ab revert des Sprungs in Log-Renditen; Split: Verhältnis nahe
@@ -51,10 +54,14 @@ int sl_series_dates(sl_ctx *cx, int64_t n, const double *day, int regel, int64_t
  * ersten/letzten Werts (0 = keiner). *code 1: Bedingung des Rücklaufs nicht entscheidbar (R: „missing value where
  * TRUE/FALSE needed“), *wo = Zeile des Sprungs; die Funde bis dahin sind gezählt. regel 0 oder SL_CHK_NICHT_ENDLICH
  * (±Inf: Fundart SL_CHK_WERT_NICHT_ENDLICH, höchstens 20, value = Wert, nicht als Wert <= 0 gezählt; Sprünge zwischen
- * aufeinanderfolgenden endlichen Werten; n, missing, first/last zählen ±Inf als Wert). */
-int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, const int *handel, double jump, double revert,
-                   int64_t stale, int regel, int64_t *nf, int32_t *row, int *type, double *value, double *info,
-                   double *info2, int64_t *summ, int32_t *first, int32_t *last, int *code, int32_t *wo) SL_NOTHROW;
+ * aufeinanderfolgenden endlichen Werten; n, missing, first/last zählen ±Inf als Wert).
+ * Längen: n_handel = n (0 bei NULL), cap_summ >= 7; cap_row, cap_type, cap_value, cap_info, cap_info2 >= *nf wie
+ * sl_series_dates. */
+int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, int64_t n_handel, const int *handel, double jump,
+                   double revert, int64_t stale, int regel, int64_t *nf, int64_t cap_row, int32_t *row,
+                   int64_t cap_type, int *type, int64_t cap_value, double *value, int64_t cap_info, double *info,
+                   int64_t cap_info2, double *info2, int64_t cap_summ, int64_t *summ, int32_t *first, int32_t *last,
+                   int *code, int32_t *wo) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

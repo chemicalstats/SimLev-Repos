@@ -18,7 +18,7 @@
 
 #include <stddef.h>
 
-void sl_matmul(int m, int k, int n, const double *A, const double *B, double *C)
+void slc_matmul(int m, int k, int n, const double *A, const double *B, double *C)
 {
     int i, j, l;
     slc_sum s;
@@ -32,7 +32,7 @@ void sl_matmul(int m, int k, int n, const double *A, const double *B, double *C)
     }
 }
 
-void sl_crossprod(int m, int k, int n, const double *X, const double *Y, double *C)
+void slc_crossprod(int m, int k, int n, const double *X, const double *Y, double *C)
 {
     int i, j, l;
     slc_sum s;
@@ -48,7 +48,7 @@ void sl_crossprod(int m, int k, int n, const double *X, const double *Y, double 
     }
 }
 
-void sl_tcrossprod(int m, int k, int n, const double *X, const double *Y, double *C)
+void slc_tcrossprod(int m, int k, int n, const double *X, const double *Y, double *C)
 {
     int i, j, l;
     slc_sum s;
@@ -59,4 +59,44 @@ void sl_tcrossprod(int m, int k, int n, const double *X, const double *Y, double
             C[(size_t) i + (size_t) j * (size_t) m] = s;
         }
     }
+}
+
+/* ── Eingänge mit Längenprüfung ── */
+
+/* gemeinsame Prüfung: a (ra x ca) genau, b (rb x cb) genau, c (rc x cc) mindestens */
+static int mm_pruef(sl_ctx *cx, const char *fn, const char *na, int ra, int ca, int64_t n_a, const char *nb, int rb,
+                    int cb, int64_t n_b, int rc, int cc, int64_t cap_c)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, fn, na, ra, ca, &s) != SL_OK || slc_pruef_len(cx, fn, na, n_a, s) != SL_OK)
+        return cx->status;
+    if (slc_pruef_prod(cx, fn, nb, rb, cb, &s) != SL_OK || slc_pruef_len(cx, fn, nb, n_b, s) != SL_OK)
+        return cx->status;
+    if (slc_pruef_prod(cx, fn, "C", rc, cc, &s) != SL_OK || slc_pruef_cap(cx, fn, "C", cap_c, s) != SL_OK)
+        return cx->status;
+    return SL_OK;
+}
+
+int sl_matmul(sl_ctx *cx, int m, int k, int n, int64_t n_A, const double *A, int64_t n_B, const double *B,
+              int64_t cap_C, double *C)
+{
+    if (mm_pruef(cx, "sl_matmul", "A", m, k, n_A, "B", k, n, n_B, m, n, cap_C) != SL_OK) return cx->status;
+    slc_matmul(m, k, n, A, B, C);
+    return SL_OK;
+}
+
+int sl_crossprod(sl_ctx *cx, int m, int k, int n, int64_t n_X, const double *X, int64_t n_Y, const double *Y,
+                 int64_t cap_C, double *C)
+{
+    if (mm_pruef(cx, "sl_crossprod", "X", m, k, n_X, "Y", m, n, n_Y, k, n, cap_C) != SL_OK) return cx->status;
+    slc_crossprod(m, k, n, X, Y, C);
+    return SL_OK;
+}
+
+int sl_tcrossprod(sl_ctx *cx, int m, int k, int n, int64_t n_X, const double *X, int64_t n_Y, const double *Y,
+                  int64_t cap_C, double *C)
+{
+    if (mm_pruef(cx, "sl_tcrossprod", "X", m, k, n_X, "Y", n, k, n_Y, m, n, cap_C) != SL_OK) return cx->status;
+    slc_tcrossprod(m, k, n, X, Y, C);
+    return SL_OK;
 }

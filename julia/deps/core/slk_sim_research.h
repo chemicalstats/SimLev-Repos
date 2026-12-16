@@ -83,7 +83,8 @@ static void rv_tax_rates(double rate, double church_tax, bool gp, double margina
 
 // research_vec op 36
 static inline bool rv_op_36(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 7 || nx != 0 || nout != 8) return false;
+  const char* fn = "rv_op_36";
+  rv_len_(fn, "par", np, 7); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 8);
   rv_tax_rates(par[0], par[1], par[2] != 0, par[3], par[4] != 0, par[5], par[6] != 0, out);
   return true;
 }

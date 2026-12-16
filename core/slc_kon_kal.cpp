@@ -66,9 +66,9 @@ static int align_datum_(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, 
     return SL_OK;
 }
 
-int sl_kal_align_col(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, const double *fdates, const double *fvals,
-                     int rolle, int fuell, double leben_von, double leben_bis, double max_gap, int regel, double *out,
-                     int *filled, int64_t *n_long)
+int sl_kal_align_col(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, const double *fdates, int64_t n_fvals,
+                     const double *fvals, int rolle, int fuell, double leben_von, double leben_bis, double max_gap,
+                     int regel, double *out, int *filled, int64_t *n_long)
 {
     int64_t i, j, nobs = 0, last = -1, *mi;
     double *v;
@@ -77,6 +77,7 @@ int sl_kal_align_col(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, con
     if (n < 0 || nf < 0 || (fuell != SL_FUELL_KEINE && fuell != SL_FUELL_LOCF_NA && fuell != SL_FUELL_LINEAR_NA) ||
         (regel != 0 && regel != 1))
         return sl_fail(cx, SL_EARG, "interner Fehler: kal_align_col");
+    if (slc_pruef_len(cx, "sl_kal_align_col", "fvals", n_fvals, nf) != SL_OK) return cx->status;
     if (regel == 1 && !sortiert_(nf, fdates)) regel = 0;      /* Quelle nicht aufsteigend: Zeilenweg */
     mi = (int64_t *) malloc(sizeof(int64_t) * (size_t) (n > 0 ? n : 1));
     v = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1));
@@ -153,9 +154,9 @@ static int bezug_(sl_ctx *cx, int64_t k, const double *md, int64_t p, int64_t *v
     return SL_OK;
 }
 
-int sl_kal_macro(sl_ctx *cx, int64_t k, const double *md, const double *v, int64_t periods, int transform,
-                 const double *avail, double lag, int lag_unit, int64_t n, const double *dates, double *out,
-                 int64_t *zeile, double *trans, int64_t *periods_out)
+int sl_kal_macro(sl_ctx *cx, int64_t k, const double *md, int64_t n_v, const double *v, int64_t periods, int transform,
+                 int64_t n_avail, const double *avail, double lag, int lag_unit, int64_t n, const double *dates,
+                 double *out, int64_t *zeile, double *trans, int64_t *periods_out)
 {
     int64_t i, j, *vor1 = NULL, *vorp = NULL, *o = NULL, *pos = NULL, no;
     double *w = NULL, *tr = NULL, *av = NULL, *as = NULL, *df = NULL, sp, s, q;
@@ -163,6 +164,9 @@ int sl_kal_macro(sl_ctx *cx, int64_t k, const double *md, const double *v, int64
     if (k < 1 || n < 0 || periods < 0 || transform < 0 || transform > 4 || (periods == 0 && k < 2) ||
         (lag_unit != SL_KAL_TAG && lag_unit != SL_KAL_MONAT) || !isfinite(lag))
         return sl_fail(cx, SL_EARG, "interner Fehler: kal_macro");
+    if (slc_pruef_len(cx, "sl_kal_macro", "v", n_v, k) != SL_OK ||
+        slc_pruef_len(cx, "sl_kal_macro", "avail", n_avail, avail != NULL ? k : 0) != SL_OK)
+        return cx->status;
     w = (double *) malloc(sizeof(double) * (size_t) (5 * k + 1));
     vor1 = (int64_t *) malloc(sizeof(int64_t) * (size_t) (3 * k + 1));
     pos = (int64_t *) malloc(sizeof(int64_t) * (size_t) (n > 0 ? n : 1));
@@ -194,7 +198,7 @@ int sl_kal_macro(sl_ctx *cx, int64_t k, const double *md, const double *v, int64
     if (avail) memcpy(av, avail, sizeof(double) * (size_t) k);
     else if (lag_unit == SL_KAL_TAG || lag == 0) for (i = 0; i < k; i++) av[i] = md[i] + (lag_unit == SL_KAL_TAG ? lag : 0.0);
     else { st = sl_kal_add_months(cx, k, md, 1, &lag, k, av); if (st != SL_OK) goto ende; }
-    if (sl_r_order(k, 1, av, &dec, 1, o, &no) != SL_OK) { st = sl_fail(cx, SL_ENOMEM, "kal_macro: kein Speicher"); goto ende; }
+    if (slc_r_order(k, 1, av, &dec, 1, o, &no) != SL_OK) { st = sl_fail(cx, SL_ENOMEM, "kal_macro: kein Speicher"); goto ende; }
     for (i = 0; i < k; i++) as[i] = av[o[i] - 1];
     st = sl_kal_asof(cx, k, as, n, dates, 0, pos);              /* findInterval(dates, avail) */
     if (st != SL_OK) goto ende;
@@ -229,13 +233,18 @@ static void luecke_(int64_t n, int64_t nc, const int *fehlt, const int *Fl, int 
     }
 }
 
-int sl_kal_splice(sl_ctx *cx, int64_t n, int64_t nc, const double *V, const int *Fl, double *lv, int *src, int64_t *a)
+int sl_kal_splice(sl_ctx *cx, int64_t n, int64_t nc, int64_t n_V, const double *V, int64_t n_Fl, const int *Fl,
+                  double *lv, int *src, int64_t *a)
 {
-    int64_t t, j, c;
+    int64_t t, j, c, s;
     double *W = NULL, *p = NULL, *r = NULL, x;
     int *fehlt = NULL, *gap = NULL, *pick = NULL, *gj = NULL, st = SL_OK;
     *a = 0;
     if (n < 0 || nc < 1) return sl_fail(cx, SL_EARG, "interner Fehler: kal_splice");
+    if (slc_pruef_prod(cx, "sl_kal_splice", "V", n, nc, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_kal_splice", "V", n_V, s) != SL_OK ||
+        slc_pruef_len(cx, "sl_kal_splice", "Fl", n_Fl, Fl != NULL ? s : 0) != SL_OK)
+        return cx->status;
     W = (double *) malloc(sizeof(double) * (size_t) (n * nc + 2 * n + 1));
     fehlt = (int *) malloc(sizeof(int) * (size_t) (2 * n * nc + 2 * n + 1));
     if (!W || !fehlt) { st = sl_fail(cx, SL_ENOMEM, "kal_splice: kein Speicher"); goto ende; }
@@ -282,11 +291,13 @@ ende:
     return st;
 }
 
-int sl_kal_umrechnen(sl_ctx *cx, int64_t n, const double *x, const double *f, int modus, double fb, double *out)
+int sl_kal_umrechnen(sl_ctx *cx, int64_t n, const double *x, int64_t n_f, const double *f, int modus, double fb,
+                     double *out)
 {
     int64_t i;
     double q;
     if (n < 0 || modus < 0 || modus > 2) return sl_fail(cx, SL_EARG, "interner Fehler: kal_umrechnen");
+    if (slc_pruef_len(cx, "sl_kal_umrechnen", "f", n_f, n) != SL_OK) return cx->status;
     for (i = 0; i < n; i++) {
         SL_POLL(cx, i);
         if (modus == 1) { out[i] = x[i] * f[i]; continue; }

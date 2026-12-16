@@ -70,13 +70,15 @@ extern "C" SEXP C_ind_run(SEXP s_fam, SEXP s_method, SEXP s_X, SEXP s_trading, S
     sl::NumVec info = sl::new_num(4);
     simlev::ind::Call c;
     c.fam = sl::as_int(s_fam); c.method = sl::as_int(s_method);
-    c.X = X.ptr; c.m = m; c.k = k;
+    c.n_X = X.size(); c.X = X.ptr; c.m = m; c.k = k;
     static const int32_t leer = 0;   // seit 1.6.6: gueltiger Zeiger auch bei 0 Zeilen
+    c.n_trading = (int64_t) tr.size();
     c.trading = s_trading == R_NilValue ? nullptr : (tr.empty() ? &leer : tr.data());
+    c.n_day = s_day == R_NilValue ? 0 : day.size();
     c.day = s_day == R_NilValue ? nullptr : day.ptr;
     c.par = par.ptr; c.n_par = (int) par.size();
-    c.out = out_p; c.n_out = nout;
-    c.info = info.ptr;
+    c.cap_out = Rf_xlength(out_s); c.out = out_p; c.n_out = nout;
+    c.cap_info = info.size(); c.info = info.ptr;
     simlev::ind::run(c);
     return sl::named_list("out", out_s, "info", info.sexp);
   });
@@ -96,9 +98,10 @@ extern "C" SEXP C_sig_cond(SEXP s_x, SEXP s_handel, SEXP s_n, SEXP s_ppy, SEXP s
     if (!(lag >= 0 && lag <= 9.0e15)) sl::stop("interner Fehler: sig_cond: lag");
     SEXP b = sl::alloc(LGLSXP, n), s = sl::alloc(LGLSXP, n);
     int64_t nf = 0;
-    simlev::ind::sig_volatility(x.ptr, n, s_handel == R_NilValue ? nullptr : (h.empty() ? &leer : h.data()),
-                                sl::as_int(s_n), sl::as_double(s_ppy), sl::as_double(s_thr), sl::as_double(s_band),
-                                (int64_t) lag, sl::as_double(s_tol), LOGICAL(b), LOGICAL(s), &nf);
+    simlev::ind::sig_volatility(x.ptr, n, (int64_t) h.size(),
+                                s_handel == R_NilValue ? nullptr : (h.empty() ? &leer : h.data()), sl::as_int(s_n),
+                                sl::as_double(s_ppy), sl::as_double(s_thr), sl::as_double(s_band), (int64_t) lag,
+                                sl::as_double(s_tol), LOGICAL(b), LOGICAL(s), &nf);
     return sl::named_list("buy", b, "sell", s, "fehl", (double) nf);
   });
 }
@@ -114,8 +117,9 @@ extern "C" SEXP C_ind_rotvol(SEXP s_x, SEXP s_handel, SEXP s_n) {
     static const int32_t leer = 0;
     sl::NumVec vol = sl::new_num(n);
     int64_t neg = 0;
-    simlev::ind::rot_vol(x.ptr, n, s_handel == R_NilValue ? nullptr : (h.empty() ? &leer : h.data()), sl::as_int(s_n),
-                         vol.ptr, &neg);
+    simlev::ind::rot_vol(x.ptr, n, (int64_t) h.size(),
+                         s_handel == R_NilValue ? nullptr : (h.empty() ? &leer : h.data()), sl::as_int(s_n), vol.ptr,
+                         &neg);
     return sl::named_list("vol", vol.sexp, "neg", (double) neg);
   });
 }
@@ -157,12 +161,13 @@ SEXP C_sl_ana_forward(SEXP px, SEXP horizon, SEXP step)
     need_real(px, "ana_forward: px");
     const int h = int1_strict(horizon, "ana_forward: horizon"), s = int1_strict(step, "ana_forward: step");
     ctx_init(&cx);
-    st = sl_ana_forward(&cx, XLENGTH(px), REAL(px), h, s, &m, NULL, NULL, NULL);
+    st = sl_ana_forward(&cx, XLENGTH(px), REAL(px), h, s, &m, 0, NULL, 0, NULL, NULL);
     finish(&cx, st, 0);
     out = PROTECT(liste(3, nm));
     t0 = Rf_allocVector(INTSXP, m); SET_VECTOR_ELT(out, 0, t0);
     fwd = Rf_allocVector(REALSXP, m); SET_VECTOR_ELT(out, 1, fwd);
-    st = sl_ana_forward(&cx, XLENGTH(px), REAL(px), h, s, &m, (int32_t *) INTEGER(t0), REAL(fwd), &ni);
+    st = sl_ana_forward(&cx, XLENGTH(px), REAL(px), h, s, &m, XLENGTH(t0), (int32_t *) INTEGER(t0), XLENGTH(fwd),
+                        REAL(fwd), &ni);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 2, Rf_ScalarReal((double) ni));
     UNPROTECT(1);
@@ -195,10 +200,12 @@ SEXP C_sl_ana_bins(SEXP sig, SEXP fwd, SEXP code, SEXP nlev, SEXP horizon, SEXP 
     SET_VECTOR_ELT(out, 3, Rf_allocVector(REALSXP, 3));
     u = (unsigned char *) R_alloc((size_t) nl, 1);
     ctx_init(&cx);
-    st = sl_ana_bins(&cx, n, REAL(sig), REAL(fwd), (const int32_t *) INTEGER(code), nl,
+    st = sl_ana_bins(&cx, n, REAL(sig), XLENGTH(fwd), REAL(fwd), XLENGTH(code), (const int32_t *) INTEGER(code), nl,
                      int1_strict(horizon, "ana_bins: horizon"), int1_strict(step, "ana_bins: step"), XLENGTH(day),
-                     REAL(day), REAL(px), (const int32_t *) INTEGER(t0), num1(ppy, "ana_bins: ppy"), int1_strict(regel, "ana_bins: regel"), REAL(tab), u,
-                     REAL(VECTOR_ELT(out, 2)), REAL(VECTOR_ELT(out, 3)), &verf, nn);
+                     REAL(day), XLENGTH(px), REAL(px), XLENGTH(t0), (const int32_t *) INTEGER(t0),
+                     num1(ppy, "ana_bins: ppy"), int1_strict(regel, "ana_bins: regel"), XLENGTH(tab), REAL(tab), u,
+                     XLENGTH(VECTOR_ELT(out, 2)), REAL(VECTOR_ELT(out, 2)), XLENGTH(VECTOR_ELT(out, 3)),
+                     REAL(VECTOR_ELT(out, 3)), &verf, 4, nn);
     finish(&cx, st, 1);
     for (i = 0; i < nl; i++) LOGICAL(used)[i] = u[i];
     SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(verf));
@@ -227,8 +234,9 @@ SEXP C_sl_ana_group_mean(SEXP x, SEXP g1, SEXP n1, SEXP g2, SEXP n2)
     cn = Rf_allocMatrix(INTSXP, a, b); SET_VECTOR_ELT(out, 1, cn);
     c = (int64_t *) R_alloc((size_t) a * b, sizeof(int64_t));
     ctx_init(&cx);
-    st = sl_ana_group_mean(&cx, n, REAL(x), (const int32_t *) INTEGER(g1), a, (const int32_t *) INTEGER(g2), b,
-                           REAL(VECTOR_ELT(out, 0)), c);
+    st = sl_ana_group_mean(&cx, n, REAL(x), XLENGTH(g1), (const int32_t *) INTEGER(g1), a, XLENGTH(g2),
+                           (const int32_t *) INTEGER(g2), b, XLENGTH(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 0)),
+                           (int64_t) a * b, c);
     finish(&cx, st, 1);
     for (i = 0; i < (R_xlen_t) a * b; i++) INTEGER(cn)[i] = (int) c[i];
     UNPROTECT(1);
@@ -254,8 +262,8 @@ SEXP C_sl_ana_polyfit(SEXP x, SEXP y, SEXP degree)
     SET_VECTOR_ELT(out, 1, Rf_allocVector(REALSXP, n));
     SET_VECTOR_ELT(out, 2, Rf_allocVector(REALSXP, 2));
     ctx_init(&cx);
-    st = sl_ana_polyfit(&cx, n, REAL(x), REAL(y), d, REAL(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 1)),
-                        REAL(VECTOR_ELT(out, 2)), &r2, &rk, &gr);
+    st = sl_ana_polyfit(&cx, n, REAL(x), XLENGTH(y), REAL(y), d, XLENGTH(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 0)),
+                        REAL(VECTOR_ELT(out, 1)), XLENGTH(VECTOR_ELT(out, 2)), REAL(VECTOR_ELT(out, 2)), &r2, &rk, &gr);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 3, Rf_ScalarReal(r2));
     SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(rk));
@@ -296,17 +304,21 @@ SEXP C_sl_mom_score(SEXP d, SEXP lb, SEXP X, SEXP type, SEXP unit, SEXP w, SEXP 
     S = PROTECT(Rf_allocMatrix(REALSXP, (int) n, (int) na));
     if (int1(unit, "mom_score: unit") == 1) {
         if ((TYPEOF(M) != LGLSXP && TYPEOF(M) != INTSXP) || XLENGTH(M) != XLENGTH(X)) bad("mom_score: Handelstage");
-        st = sl_mom_score_td(&cx, n, na, REAL(X), TYPEOF(M) == LGLSXP ? LOGICAL(M) : INTEGER(M), (int) XLENGTH(lb),
-                             INTEGER(lb), ty, ty == 2 ? REAL(w) : NULL, REAL(S));
+        st = sl_mom_score_td(&cx, n, na, XLENGTH(X), REAL(X), XLENGTH(M), TYPEOF(M) == LGLSXP ? LOGICAL(M) : INTEGER(M),
+                             (int) XLENGTH(lb), INTEGER(lb), ty, ty == 2 ? XLENGTH(w) : 0, ty == 2 ? REAL(w) : NULL,
+                             XLENGTH(S), REAL(S));
         finish(&cx, st, 1);
         UNPROTECT(1);
         return S;
     }
+    const int64_t nback = (int64_t) n * XLENGTH(lb);   /* Rückblicke n x nlb (Teil des Puffers) */
     back = (int64_t *) R_alloc((size_t) (n > 0 ? n : 1) * (size_t) (XLENGTH(lb) > 0 ? XLENGTH(lb) : 1), sizeof(int64_t));
-    st = sl_mom_back(&cx, n, REAL(d), (int) XLENGTH(lb), INTEGER(lb), back);
+    st = sl_mom_back(&cx, n, REAL(d), (int) XLENGTH(lb), INTEGER(lb), nback, back);
     finish(&cx, st, 1);
-    if (ty == 2) st = sl_mom_score_w(&cx, n, na, REAL(X), (int) XLENGTH(lb), back, REAL(w), REAL(S));
-    else st = sl_mom_score(&cx, n, na, REAL(X), (int) XLENGTH(lb), back, ty, REAL(S));
+    if (ty == 2)
+        st = sl_mom_score_w(&cx, n, na, XLENGTH(X), REAL(X), (int) XLENGTH(lb), nback, back, XLENGTH(w), REAL(w),
+                            XLENGTH(S), REAL(S));
+    else st = sl_mom_score(&cx, n, na, XLENGTH(X), REAL(X), (int) XLENGTH(lb), nback, back, ty, XLENGTH(S), REAL(S));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return S;
@@ -365,8 +377,8 @@ SEXP C_sl_sig_run(SEXP handel, SEXP bc, SEXP sc, SEXP lag, SEXP tol)
     if (h && mh != m) bad("sig_run: Zahl der Handelstage");
     b = PROTECT(Rf_allocVector(LGLSXP, n)); s = PROTECT(Rf_allocVector(LGLSXP, n));
     ctx_init(&cx);
-    st = sl_sig_run(&cx, n, h, m, LOGICAL(bc), LOGICAL(sc), lag1(lag), num1(tol, "sig_run: tol"), LOGICAL(b),
-                    LOGICAL(s));
+    st = sl_sig_run(&cx, n, h, m, XLENGTH(bc), LOGICAL(bc), XLENGTH(sc), LOGICAL(sc), lag1(lag),
+                    num1(tol, "sig_run: tol"), LOGICAL(b), LOGICAL(s));
     finish(&cx, st, 2);
     b = paar(b, s);
     UNPROTECT(2);
@@ -389,8 +401,9 @@ SEXP C_sl_sig_signal(SEXP art, SEXP handel, SEXP x, SEXP y, SEXP par, SEXP lag, 
     if (h && mh != m) bad("sig_signal: Zahl der Handelstage");
     b = PROTECT(Rf_allocVector(LGLSXP, n)); s = PROTECT(Rf_allocVector(LGLSXP, n));
     ctx_init(&cx);
-    st = sl_sig_signal(&cx, int1_strict(art, "sig_signal: art"), n, h, m, REAL(x), Rf_isNull(y) ? NULL : REAL(y),
-                       (int) XLENGTH(par), REAL(par), lag1(lag), num1(tol, "sig_signal: tol"), LOGICAL(b), LOGICAL(s));
+    st = sl_sig_signal(&cx, int1_strict(art, "sig_signal: art"), n, h, m, XLENGTH(x), REAL(x),
+                       Rf_isNull(y) ? 0 : XLENGTH(y), Rf_isNull(y) ? NULL : REAL(y), (int) XLENGTH(par), REAL(par),
+                       lag1(lag), num1(tol, "sig_signal: tol"), LOGICAL(b), LOGICAL(s));
     finish(&cx, st, 2);
     b = paar(b, s);
     UNPROTECT(2);
@@ -408,7 +421,8 @@ SEXP C_sl_sig_state(SEXP buy, SEXP sell, SEXP initial)
     if (XLENGTH(buy) != XLENGTH(sell)) bad("sig_state: Laenge");
     out = PROTECT(Rf_allocVector(LGLSXP, XLENGTH(buy)));
     ctx_init(&cx);
-    st = sl_sig_state(&cx, XLENGTH(buy), REAL(buy), REAL(sell), lgl1(initial, "sig_state: initial"), LOGICAL(out));
+    st = sl_sig_state(&cx, XLENGTH(buy), REAL(buy), XLENGTH(sell), REAL(sell), lgl1(initial, "sig_state: initial"),
+                      LOGICAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -439,8 +453,9 @@ SEXP C_sl_sig_combine(SEXP liste, SEXP alle, SEXP allgemein)
     }
     werte = PROTECT(Rf_allocVector(LGLSXP, n));
     ctx_init(&cx);
-    st = sl_sig_combine(&cx, n, k, V, lgl1(alle, "sig_combine: alle"), namen, lgl1(allgemein, "sig_combine: allgemein"),
-                        LOGICAL(werte), &mit_na, &quelle);
+    /* V: n k Werte (der Puffer hat einen Platz mehr, damit er auch bei n = 0 angelegt ist) */
+    st = sl_sig_combine(&cx, n, k, (int64_t) n * k, V, lgl1(alle, "sig_combine: alle"), k, namen,
+                        lgl1(allgemein, "sig_combine: allgemein"), LOGICAL(werte), &mit_na, &quelle);
     finish(&cx, st, 1);
     out = PROTECT(Rf_allocVector(VECSXP, 3)); nm = PROTECT(Rf_allocVector(STRSXP, 3));
     SET_VECTOR_ELT(out, 0, werte); SET_VECTOR_ELT(out, 1, Rf_ScalarLogical(mit_na));

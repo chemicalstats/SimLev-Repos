@@ -61,7 +61,7 @@ static bool rv_scen_risk(int64_t n, const double* r, const double* q, double alp
       pr((size_t) (n + 1));
   int64_t no = 0;
   const int dec = 0;
-  if (n > 0 && (sl_r_order(n, 1, r, &dec, 1, o.data(), &no) != 0 || no != n)) return false;
+  if (n > 0 && (slc_r_order(n, 1, r, &dec, 1, o.data(), &no) != 0 || no != n)) return false;
   for (int64_t i = 0; i < n; ++i) { qo[(size_t) i] = q[o[(size_t) i] - 1]; ro[(size_t) i] = r[o[(size_t) i] - 1]; }
   sl_r_cumsum(n, qo.data(), cw.data());
   auto qf = [&](double a) {
@@ -104,8 +104,10 @@ static bool rv_scen_risk(int64_t n, const double* r, const double* q, double alp
 
 // research_vec op 25
 static inline bool rv_op_25(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2 || (int64_t) par[0] < 0 || nx != 2 * (int64_t) par[0] || nout != 8) return false;
-  const int64_t n = (int64_t) par[0];
+  const char* fn = "rv_op_25";
+  rv_len_(fn, "par", np, 2);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * n); rv_len_(fn, "out", nout, 8);
   return rv_scen_risk(n, x, x + n, par[1], out);
 }
 }  // namespace

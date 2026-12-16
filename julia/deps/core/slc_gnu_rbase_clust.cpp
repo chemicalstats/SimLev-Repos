@@ -100,12 +100,12 @@ static double dist1(int64_t nr, int64_t nc, const double *x, int64_t i1, int64_t
 }
 #undef DIST_LOOP
 
-double sl_r_dist1(int64_t nr, int64_t nc, const double *x, int64_t i1, int64_t i2, int method, double p, int *warn)
+double slc_r_dist1(int64_t nr, int64_t nc, const double *x, int64_t i1, int64_t i2, int method, double p, int *warn)
 {
     return dist1(nr, nc, x, i1, i2, method, p, warn);
 }
 
-void sl_r_dist(int64_t nr, int64_t nc, const double *x, int method, double p, double *out, int *warn)
+void slc_r_dist(int64_t nr, int64_t nc, const double *x, int method, double p, double *out, int *warn)
 {
     int64_t i, j, ij = 0;
     *warn = 0;
@@ -258,7 +258,7 @@ static void hcass2(int64_t n, const int64_t *ia, const int64_t *ib, int64_t *iia
     for (i = 1; i <= n; i++) iorder[i] = -iorder[i];
 }
 
-int sl_r_hclust(int64_t n, int iopt, const double *membr, const double *diss, int64_t *merge, double *height,
+int slc_r_hclust(int64_t n, int iopt, const double *membr, const double *diss, int64_t *merge, double *height,
                 int64_t *order)
 {
     int64_t ln = n * (n - 1) / 2, i;
@@ -296,4 +296,51 @@ int sl_r_hclust(int64_t n, int iopt, const double *membr, const double *diss, in
     }
     free(dw); free(mw); free(iw); free(flag);
     return 0;
+}
+
+/* ── Eingänge mit Längenprüfung ── */
+
+int sl_r_dist(sl_ctx *cx, int64_t nr, int64_t nc, int64_t n_x, const double *x, int method, double p,
+              int64_t cap_out, double *out, int *warn)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_dist", "x", nr, nc, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_r_dist", "x", n_x, s) != SL_OK)
+        return cx->status;
+    if (nr > 1 && slc_pruef_prod(cx, "sl_r_dist", "out", nr, nr - 1, &s) != SL_OK) return cx->status;
+    if (slc_pruef_cap(cx, "sl_r_dist", "out", cap_out, nr > 1 ? s / 2 : 0) != SL_OK) return cx->status;
+    slc_r_dist(nr, nc, x, method, p, out, warn);
+    return SL_OK;
+}
+
+int sl_r_dist1(sl_ctx *cx, int64_t nr, int64_t nc, int64_t n_x, const double *x, int64_t i1, int64_t i2, int method,
+               double p, int *warn, double *d)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_dist1", "x", nr, nc, &s) != SL_OK || slc_pruef_len(cx, "sl_r_dist1", "x", n_x, s)
+        != SL_OK)
+        return cx->status;
+    if (slc_pruef_bereich(cx, "sl_r_dist1", "i1", (double) i1, i1 >= 0 && i1 < nr, "[0, nr - 1]") != SL_OK ||
+        slc_pruef_bereich(cx, "sl_r_dist1", "i2", (double) i2, i2 >= 0 && i2 < nr, "[0, nr - 1]") != SL_OK)
+        return cx->status;
+    *d = slc_r_dist1(nr, nc, x, i1, i2, method, p, warn);
+    return SL_OK;
+}
+
+int sl_r_hclust(sl_ctx *cx, int64_t n, int iopt, const double *membr, int64_t n_diss, const double *diss,
+                int64_t cap_merge, int64_t *merge, int64_t cap_height, double *height, int64_t *order)
+{
+    static const char *fn = "sl_r_hclust";
+    int64_t s;
+    int st;
+    if (slc_pruef_bereich(cx, fn, "n", (double) n, n >= 2, "[2, Inf)") != SL_OK) return cx->status;
+    if (slc_pruef_prod(cx, fn, "diss", n, n - 1, &s) != SL_OK ||
+        slc_pruef_len(cx, fn, "diss", n_diss, s / 2) != SL_OK ||
+        slc_pruef_cap(cx, fn, "merge", cap_merge, 2 * (n - 1)) != SL_OK ||
+        slc_pruef_cap(cx, fn, "height", cap_height, n - 1) != SL_OK)
+        return cx->status;
+    st = slc_r_hclust(n, iopt, membr, diss, merge, height, order);
+    if (st == SL_ENOMEM) return sl_fail(cx, SL_ENOMEM, "hclust: kein Speicher");
+    if (st != SL_OK) return sl_fail(cx, st, "interner Fehler: %s", fn);
+    return SL_OK;
 }

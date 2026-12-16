@@ -94,8 +94,9 @@ function wd_metrics(sp, nfy, H, gamma, start_value)
     GC.@preserve sp outs hv begin
         op = Ptr{Float64}[pointer(o) for o in outs]
         CAbi.check(SimLev.SLib.simlev_c_wd_metrics(
-                         sp, ny, np_, Int(nfy), hv === nothing ? C_NULL : pointer(hv), Float64(gamma),
-                         Float64(start_value), op))
+                         sp, Int64(length(sp)), ny, np_, Int(nfy), hv === nothing ? C_NULL : pointer(hv),
+                         Int64(hv === nothing ? 0 : length(hv)), Float64(gamma), Float64(start_value), op,
+                         Int64(length(outs)), Int64(length(outs[1]))))
     end
     return SimLev.RList("mean_spending" => outs[1], "min_spending" => outs[2], "spending_drawdown" => outs[3],
                         "ce_spending" => outs[4], "total_spending" => outs[5])
@@ -115,7 +116,8 @@ function wd_pwr(AR, legacy, H = nothing)
     hv = _hv(H)
     GC.@preserve AR out hv begin
         CAbi.check(SimLev.SLib.simlev_c_wd_pwr(
-                         AR, ny, np_, Float64(legacy), hv === nothing ? C_NULL : pointer(hv), out, st, path))
+                         AR, Int64(length(AR)), ny, np_, Float64(legacy), hv === nothing ? C_NULL : pointer(hv),
+                         Int64(hv === nothing ? 0 : length(hv)), out, Int64(length(out)), st, path))
     end
     return out, Int(st[]), Int(path[])
 end
@@ -123,10 +125,11 @@ end
 "Jahreszeilen des Tarifwegs ohne Jahre NA (R: `.wd_tariff_compact`): Matrix mit Pfad und den 25 Zeilen."
 function wd_tariff_compact(M::Matrix{Float64}, ny)
     N = size(M, 2)
-    nk = SimLev.SLib.simlev_c_wd_tariff_count(M, N)
+    nk = SimLev.SLib.simlev_c_wd_tariff_count(M, Int64(length(M)), N)
+    nk < 0 && CAbi.check(Cint(1))                    # Fehler im Kern (Text wie bei den übrigen Aufrufen)
     out = Matrix{Float64}(undef, nk, size(M, 1) + 1)
     CAbi.check(SimLev.SLib.simlev_c_wd_tariff_compact(
-                     M, N, Int(ny), nk, out))
+                     M, Int64(length(M)), N, Int(ny), nk, out, Int64(length(out))))
     return out
 end
 
@@ -139,12 +142,15 @@ function wd_lots(nl::Vector{Int32}, units::Vector{Float64}, price::Vector{Float6
     held = zeros(UInt8, na)
     m = Ref{Int64}(0)
     if only_held
-        CAbi.check(SimLev.SLib.simlev_c_wd_lots(nl, na, units, price, vp, wv, Float64(sv), Float64(tol), held, C_NULL, C_NULL, C_NULL,
-                         C_NULL, m))
+        CAbi.check(SimLev.SLib.simlev_c_wd_lots(nl, na, units, Int64(length(units)), price, Int64(length(price)), vp,
+                         Int64(length(vp)), wv, Int64(length(wv)), Float64(sv), Float64(tol), held, C_NULL, Int64(0),
+                         C_NULL, Int64(0), C_NULL, Int64(0), C_NULL, Int64(0), m))
         return held .!= 0, nothing, nothing, nothing, nothing
     end
     n = Vector{Float64}(undef, nt + 1); b = similar(n); v = similar(n); g = Vector{Int32}(undef, nt + 1)
-    CAbi.check(SimLev.SLib.simlev_c_wd_lots(nl, na, units, price, vp, wv, Float64(sv), Float64(tol), held, n, b, v, g, m))
+    CAbi.check(SimLev.SLib.simlev_c_wd_lots(nl, na, units, Int64(length(units)), price, Int64(length(price)), vp,
+                     Int64(length(vp)), wv, Int64(length(wv)), Float64(sv), Float64(tol), held, n, Int64(length(n)), b,
+                     Int64(length(b)), v, Int64(length(v)), g, Int64(length(g)), m))
     k = Int(m[])
     return held .!= 0, n[1:k], b[1:k], v[1:k], Int.(g[1:k])
 end

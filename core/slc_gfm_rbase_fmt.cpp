@@ -69,7 +69,7 @@ static void scientific1(double r, int digits, int *kpower, int *nsig, int *rw)
     *rw = sl_r_scientific(r, digits, kpower, nsig);
 }
 
-void sl_r_format_real(int64_t n, const double *x, const unsigned char *na, int digits, int nsmall, int scipen,
+void slc_r_format_real(int64_t n, const double *x, const unsigned char *na, int digits, int nsmall, int scipen,
                       int *w, int *d, int *e)
 {
     SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.7.0) */
@@ -232,7 +232,7 @@ static int finish_strs(sbuf *b, int64_t *offs, char **out, int64_t **off)
     return 0;
 }
 
-int sl_r_encode_real(int64_t n, const double *x, const unsigned char *na, int w, int d, int e, const char *dec,
+int slc_r_encode_real(int64_t n, const double *x, const unsigned char *na, int w, int d, int e, const char *dec,
                      const char *nastr, int drop0, char **out, int64_t **off)
 {
     SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.7.0) */
@@ -251,7 +251,7 @@ int sl_r_encode_real(int64_t n, const double *x, const unsigned char *na, int w,
 static void real_to_str(sbuf *b, double x, int scipen, const char *dec)
 {
     int w, d, e;
-    sl_r_format_real(1, &x, NULL, 15, 0, scipen, &w, &d, &e);
+    slc_r_format_real(1, &x, NULL, 15, 0, scipen, &w, &d, &e);
     encode1(b, x, isnan(x), w, d, e, dec, "NA", 1);
 }
 
@@ -301,8 +301,9 @@ static const char *fmt_any(char *tmp, size_t cap, char **dyn, int *len, const ch
 }
 
 int sl_r_str_signif(sl_ctx *cx, int64_t n, const double *x, int isint, int width, int digits, const char *format,
-                    const char *flag, const int64_t *istrlen, char **out, int64_t **off)
+                    const char *flag, int64_t n_istrlen, const int64_t *istrlen, char **out, int64_t **off)
 {
+    if (slc_pruef_len(cx, "sl_r_str_signif", "istrlen", n_istrlen, n) != SL_OK) return cx->status;
     SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.7.0) */
     int dig, rm0 = digits >= 0, dofg = strcmp(format, "fg") == 0, aw;
     int64_t i, *offs;
@@ -798,10 +799,16 @@ empty:
     return 0;
 }
 
-int sl_r_sprintf(sl_ctx *cx, int64_t nfmt, const char *const *fmt, int nargs, const int *type, const int64_t *len,
-                 const void *const *data, const char *const *const *str, int scipen, const char *dec, char **out,
-                 int64_t **off, int64_t *nout, int *nunused)
+/* Zeigerfelder: geprüft wird die Zahl der Zeiger; die Länge je Zeiger ist len[k] (Angabe des Aufrufers) */
+int sl_r_sprintf(sl_ctx *cx, int64_t nfmt, const char *const *fmt, int nargs, const int *type, int64_t n_len,
+                 const int64_t *len, int64_t n_data, const void *const *data, int64_t n_str,
+                 const char *const *const *str, int scipen, const char *dec, char **out, int64_t **off,
+                 int64_t *nout, int *nunused)
 {
+    if (slc_pruef_len(cx, "sl_r_sprintf", "len", n_len, nargs) != SL_OK ||
+        slc_pruef_len(cx, "sl_r_sprintf", "data", n_data, nargs) != SL_OK ||
+        slc_pruef_len(cx, "sl_r_sprintf", "str", n_str, str != NULL ? nargs : 0) != SL_OK)
+        return cx->status;
     SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.7.0) */
     sbuf b = {NULL, 0, 0, 0, 0};
     int64_t *offs = NULL;
@@ -820,7 +827,7 @@ int sl_r_sprintf(sl_ctx *cx, int64_t nfmt, const char *const *fmt, int nargs, co
  * ohne abschließende 0); Rückgabe die volle Länge (> cap: mit größerem Puffer wiederholen), -1 bei Fehler (Text nach
  * err, höchstens errcap Bytes mit 0), -2 ohne Speicher. Argumente: Typ je Wert, Double dv[k] bzw. Int32 iv[k], Text
  * sv[k] (character, Date). */
-int64_t sl_r_sprintf1(const char *fmt, int nargs, const int *type, const double *dv, const int32_t *iv,
+int64_t slc_r_sprintf1(const char *fmt, int nargs, const int *type, const double *dv, const int32_t *iv,
                       const char *const *sv, int scipen, const char *dec, char *out, int64_t cap, char *err,
                       int64_t errcap, int *nunused)
 {
@@ -863,4 +870,35 @@ int64_t sl_r_sprintf1(const char *fmt, int nargs, const int *type, const double 
     if (po != offs) free(po);
     if (!b.ext) free(b.p);
     return n;
+}
+
+/* ── Eingänge mit Längenprüfung ── */
+
+int sl_r_format_real(sl_ctx *cx, int64_t n, const double *x, int64_t n_na, const unsigned char *na, int digits,
+                     int nsmall, int scipen, int *w, int *d, int *e)
+{
+    if (slc_pruef_len(cx, "sl_r_format_real", "na", n_na, na != NULL ? n : 0) != SL_OK) return cx->status;
+    slc_r_format_real(n, x, na, digits, nsmall, scipen, w, d, e);
+    return SL_OK;
+}
+
+int sl_r_encode_real(sl_ctx *cx, int64_t n, const double *x, int64_t n_na, const unsigned char *na, int w, int d,
+                     int e, const char *dec, const char *nastr, int drop0, char **out, int64_t **off)
+{
+    if (slc_pruef_len(cx, "sl_r_encode_real", "na", n_na, na != NULL ? n : 0) != SL_OK) return cx->status;
+    if (slc_r_encode_real(n, x, na, w, d, e, dec, nastr, drop0, out, off) != 0)
+        return sl_fail(cx, SL_ENOMEM, "encodeReal: kein Speicher");
+    return SL_OK;
+}
+
+int sl_r_sprintf1(sl_ctx *cx, const char *fmt, int nargs, const int *type, int64_t n_dv, const double *dv,
+                  int64_t n_iv, const int32_t *iv, int64_t n_sv, const char *const *sv, int scipen, const char *dec,
+                  char *out, int64_t cap, char *err, int64_t errcap, int *nunused, int64_t *len)
+{
+    if (slc_pruef_cap(cx, "sl_r_sprintf1", "dv", n_dv, nargs) != SL_OK ||
+        slc_pruef_cap(cx, "sl_r_sprintf1", "iv", n_iv, nargs) != SL_OK ||
+        slc_pruef_cap(cx, "sl_r_sprintf1", "sv", n_sv, nargs) != SL_OK)
+        return cx->status;
+    *len = slc_r_sprintf1(fmt, nargs, type, dv, iv, sv, scipen, dec, out, cap, err, errcap, nunused);
+    return SL_OK;
 }

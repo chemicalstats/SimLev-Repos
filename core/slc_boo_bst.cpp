@@ -109,7 +109,7 @@ int fit_tail_(sl_ctx *cx, int64_t n, const double *br, double prob, int left, do
         double sc = 0.0, sh = 0.0, ll = 0.0;
         int cg = 0;
         sl_ctx_init(&t);
-        if (sl_gpd_fit(&t, (int) k, exc.data(), NULL, &sc, &sh, &ll, &cg) == SL_OK && isfinite(sc) && sc > 0 &&
+        if (sl_gpd_fit(&t, (int) k, exc.data(), 0, NULL, &sc, &sh, &ll, &cg) == SL_OK && isfinite(sc) && sc > 0 &&
             isfinite(sh)) {
             scale = sc; shape = sh; *method = 1; have = 1;
         }
@@ -146,7 +146,8 @@ double lsfit_coef(sl_ctx *cx, int m, int p, const double *X, const double *y, in
     std::vector<int32_t> perm((size_t) p);
     int rank = 0;
     sl_ctx_init(&t);
-    const int st = sl_lsfit(&t, m, p, X, y, NULL, BST_LSFIT_TOL, 1, coef.data(), fit.data(), &rank, perm.data());
+    const int st = sl_lsfit(&t, m, p, (int64_t) m * p, X, m, y, 0, NULL, BST_LSFIT_TOL, 1, coef.data(), fit.data(), &rank,
+                            perm.data());
     warn_take(cx, t);
     return st == SL_OK ? coef[(size_t) j] : SLR_NA;
 }
@@ -158,7 +159,7 @@ double logit_coef(sl_ctx *cx, int m, int p, const double *X, const double *y, in
     std::vector<double> coef((size_t) p);
     int conv = 0;
     sl_ctx_init(&t);
-    const int st = sl_logit_irls(&t, m, p, X, y, BST_LOGIT_MAXIT, BST_LOGIT_TOL, coef.data(), &conv);
+    const int st = sl_logit_irls(&t, m, p, (int64_t) m * p, X, m, y, BST_LOGIT_MAXIT, BST_LOGIT_TOL, coef.data(), &conv);
     warn_take(cx, t);
     return st == SL_OK ? coef[(size_t) j] : SLR_NA;
 }
@@ -167,12 +168,14 @@ extern "C" {
 
 
 
-int sl_bst_ess_alloc(sl_ctx *cx, int64_t m, const double *ess, const int32_t *group, double budget, double *n_variants,
-                     double *weight_alloc, double *n_sims, double *total, double *weight, int64_t *n_zero)
+int sl_bst_ess_alloc(sl_ctx *cx, int64_t m, const double *ess, int64_t n_group, const int32_t *group, double budget,
+                     double *n_variants, double *weight_alloc, double *n_sims, double *total, double *weight,
+                     int64_t *n_zero)
 {
     int64_t i, j;
     *n_zero = 0;
     if (m < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ess_alloc: m muss >= 1 sein");
+    if (slc_pruef_len(cx, "sl_bst_ess_alloc", "group", n_group, group ? m : 0) != SL_OK) return cx->status;
     try {
         vec q((size_t) m), d((size_t) m), pos;
         std::vector<int64_t> o((size_t) m);
@@ -224,21 +227,28 @@ int sl_bst_ess_alloc(sl_ctx *cx, int64_t m, const double *ess, const int32_t *gr
     return SL_OK;
 }
 
-int sl_bst_fit_tail(sl_ctx *cx, int64_t n, const double *br, double prob, int left, int regel, double *out, int *method,
-                    int64_t *ne, unsigned char *mask, int *code)
+int sl_bst_fit_tail(sl_ctx *cx, int64_t n, const double *br, double prob, int left, int regel, int64_t cap_out,
+                    double *out, int *method, int64_t *ne, unsigned char *mask, int *code)
 {
     if (regel != 0) return sl_fail(cx, SL_EARG, "interner Fehler: fit_tail: regel muss 0 sein");
     if (!(prob >= 0 && prob <= 1)) return sl_fail(cx, SL_EARG, "interner Fehler: fit_tail: prob außerhalb [0, 1]");
+    if (slc_pruef_cap(cx, "sl_bst_fit_tail", "out", cap_out, 3) != SL_OK) return cx->status;
     return fit_tail_(cx, n, br, prob, left, out, method, ne, mask, code);
 }
 
-int sl_bst_tail_info(sl_ctx *cx, int64_t n, const double *br, double prob, int art, int both, int regel, double *out_l,
-                     double *out_r, int *meth, int64_t *ne, unsigned char *mask_l, unsigned char *mask_r,
-                     unsigned char *bulk, int *code, int *code_seite)
+int sl_bst_tail_info(sl_ctx *cx, int64_t n, const double *br, double prob, int art, int both, int regel,
+                     int64_t cap_out_l, double *out_l, int64_t cap_out_r, double *out_r, int64_t cap_meth, int *meth,
+                     int64_t cap_ne, int64_t *ne, unsigned char *mask_l, unsigned char *mask_r, unsigned char *bulk,
+                     int *code, int *code_seite)
 {
+    static const char *fn = "sl_bst_tail_info";
     int64_t i, nb = 0;
     int st;
     *code = 0; *code_seite = 0;
+    if (slc_pruef_cap(cx, fn, "out_l", cap_out_l, 3) != SL_OK ||
+        slc_pruef_cap(cx, fn, "out_r", cap_out_r, 3) != SL_OK ||
+        slc_pruef_cap(cx, fn, "meth", cap_meth, 2) != SL_OK || slc_pruef_cap(cx, fn, "ne", cap_ne, 2) != SL_OK)
+        return cx->status;
     meth[0] = meth[1] = 0; ne[0] = ne[1] = 0;
     out_r[0] = out_r[1] = out_r[2] = SLR_NA;
     if (regel != 0) return sl_fail(cx, SL_EARG, "interner Fehler: tail_info: regel muss 0 sein");
@@ -279,13 +289,17 @@ int sl_bst_tail_info(sl_ctx *cx, int64_t n, const double *br, double prob, int a
     return SL_OK;
 }
 
-int sl_bst_regime_info(sl_ctx *cx, int64_t n, const double *x, const double *day, double window, int K, double *vol,
-                       int32_t *reg, double *P)
+int sl_bst_regime_info(sl_ctx *cx, int64_t n, const double *x, int64_t n_day, const double *day, double window, int K,
+                       double *vol, int32_t *reg, int64_t cap_P, double *P)
 {
+    static const char *fn = "sl_bst_regime_info";
     int st;
-    int64_t i;
+    int64_t i, kk;
     if (n < 0 || n > INT_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: regime_info: n");
     if (K < 1) return sl_fail(cx, SL_EARG, "mindestens zwei Schwellen");
+    if (slc_pruef_len(cx, fn, "day", n_day, day ? n : 0) != SL_OK || slc_pruef_prod(cx, fn, "P", K, K, &kk) != SL_OK ||
+        slc_pruef_cap(cx, fn, "P", cap_P, kk) != SL_OK)
+        return cx->status;
     st = day ? sl_rolling_vol_days(cx, (int) n, x, day, window, vol) : sl_rolling_vol(cx, (int) n, x, (int) window, vol);
     if (st != SL_OK) return st;
     for (i = 0; i < n; i++)
@@ -302,18 +316,26 @@ int sl_bst_regime_info(sl_ctx *cx, int64_t n, const double *x, const double *day
     } catch (...) {
         return sl_fail(cx, SL_ENOMEM, "regime_info: kein Speicher");
     }
-    return sl_estimate_trans_mat(cx, (int) n, reg, K, 0.1, P);
+    return sl_estimate_trans_mat(cx, (int) n, reg, K, 0.1, cap_P, P);
 }
 
-int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, const int32_t *reg, const double *s2,
-                   const double *om, const double *al, const double *be, const double *ga, const double *P, int ar_gm,
-                   int tvtp, int unc_regel, double *mu, double *phi, double *lam, double *unc, double *delta, double *z,
-                   double *stat, int64_t *pool_n, double *h0s, double *kenn)
+int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, int64_t n_reg, const int32_t *reg, int64_t n_s2,
+                   const double *s2, const double *om, int64_t n_al, const double *al, int64_t n_be, const double *be,
+                   int64_t n_ga, const double *ga, int64_t n_P, const double *P, int ar_gm, int tvtp, int unc_regel,
+                   double *mu, double *phi, double *lam, double *unc, int64_t cap_delta, double *delta, double *z,
+                   double *stat, int64_t *pool_n, int64_t cap_h0s, double *h0s, int64_t cap_kenn, double *kenn)
 {
-    int64_t i, t;
+    static const char *fn = "sl_bst_ms_info";
+    int64_t i, t, kk;
     int r, j;
     if (unc_regel != 0 && unc_regel != 1) return sl_fail(cx, SL_EARG, "interner Fehler: ms_info: unc_regel muss 0 oder 1 sein");
     if (n < 1 || n > INT_MAX || K < 1) return sl_fail(cx, SL_EARG, "interner Fehler: ms_info: n oder K");
+    if (slc_pruef_len(cx, fn, "reg", n_reg, n) != SL_OK || slc_pruef_len(cx, fn, "s2", n_s2, n) != SL_OK ||
+        slc_pruef_len(cx, fn, "al", n_al, K) != SL_OK || slc_pruef_len(cx, fn, "be", n_be, K) != SL_OK ||
+        slc_pruef_len(cx, fn, "ga", n_ga, K) != SL_OK || slc_pruef_prod(cx, fn, "P", K, K, &kk) != SL_OK ||
+        slc_pruef_len(cx, fn, "P", n_P, kk) != SL_OK || slc_pruef_cap(cx, fn, "delta", cap_delta, kk) != SL_OK ||
+        slc_pruef_cap(cx, fn, "h0s", cap_h0s, kk) != SL_OK || slc_pruef_cap(cx, fn, "kenn", cap_kenn, 3) != SL_OK)
+        return cx->status;
     for (i = 0; i < n; i++)
         if (reg[i] < 1 || reg[i] > K) return sl_fail(cx, SL_EARG, "interner Fehler: ms_info: Regime außerhalb 1 ... %d", K);
     try {
@@ -322,7 +344,7 @@ int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, const int32_t
         vec sig((size_t) n), lag((size_t) n), wk((size_t) n), wk2((size_t) n), X;
         const double mall = sl_r_mean(n, ex);
         vec pi((size_t) K), h0((size_t) K * K);
-        sl_msgarch_stat(K, P, pi.data());
+        slc_msgarch_stat(K, P, pi.data());
         const double sp = sl_r_sum(K, pi.data(), 0);
         for (r = 0; r < K; r++) stat[r] = pi[(size_t) r] / sp;
         /* seit 1.7.1: geglättete Regimewahrscheinlichkeiten xs und Varianzpfade h der Schätzung (sl_msgarch_smooth).
@@ -331,7 +353,8 @@ int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, const int32_t
            im stationären Zustand des Modells (sl_msgarch_uncvar), der bei Persistenz nahe 1 beliebig groß wird. */
         vec xs((size_t) n * K), hh((size_t) n * K), w((size_t) K);
         {
-            const int sst = sl_msgarch_smooth(cx, (int) n, ex, K, om, al, be, ga, P, xs.data(), hh.data());
+            const int sst = sl_msgarch_smooth(cx, (int) n, ex, K, om, n_al, al, n_be, be, n_ga, ga, n_P, P,
+                                              (int64_t) xs.size(), xs.data(), (int64_t) hh.size(), hh.data());
             if (sst != SL_OK) return sst;
         }
         for (j = 0; j < K; j++) {
@@ -419,7 +442,7 @@ int sl_bst_ms_info(sl_ctx *cx, int64_t n, int K, const double *ex, const int32_t
            unc_r = E[h_r | s = r] (sl_msgarch_uncvar mit der stationären Verteilung); ohne stationäre Lösung je Regime
            die Stichprobenvarianz wie unten. Bis 1.6.6 (unc_regel 0) die Ein-Regime-Formel omega / (1 - Persistenz). */
         double vv = 0.0;
-        const int stat_ok = unc_regel == 1 && sl_msgarch_uncvar(K, P, pi.data(), om, al, be, ga, h0.data(), &vv);
+        const int stat_ok = unc_regel == 1 && slc_msgarch_uncvar(K, P, pi.data(), om, al, be, ga, h0.data(), &vv);
         for (r = 0; r < K && unc_regel == 1; r++) {
             if (stat_ok) { unc[r] = h0[(size_t) r + (size_t) K * r]; continue; }
             const std::vector<int64_t> &ii = idx[(size_t) r];

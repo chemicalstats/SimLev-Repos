@@ -12,8 +12,8 @@ function tac_weights(W::Matrix{Float64})
     n, k = size(W)
     out = Matrix{Float64}(undef, n, k); nb = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_tac_weights, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Ref{Int64}),
-              cx, n, k, W, out, nb)
+    s = ccall((:sl_tac_weights, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+              Ref{Int64}), cx, n, k, Int64(length(W)), W, Int64(length(out)), out, nb)
     _finish(cx, s)
     return out, nb[]
 end
@@ -24,8 +24,9 @@ function tac_regime(cond::Matrix{Float64}, P::Matrix{Float64})
     size(P, 1) == nr + 1 || error("interner Fehler: tac_regime P")
     rg = Vector{Cint}(undef, n); W = Matrix{Float64}(undef, n, k)
     cx = _ctx()
-    s = ccall((:sl_tac_regime, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Cint},
-              Ptr{Float64}), cx, n, nr, cond, k, P, rg, W)
+    s = ccall((:sl_tac_regime, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Int64,
+              Ptr{Float64}, Ptr{Cint}, Int64, Ptr{Float64}), cx, n, nr, Int64(length(cond)), cond, k, Int64(length(P)),
+              P, rg, Int64(length(W)), W)
     _finish(cx, s)
     return Int.(rg), W
 end
@@ -49,14 +50,17 @@ function tac_rotation(day::Vector{Float64}, unit::AbstractString, S::Matrix{Floa
     H = Matrix{Float64}(undef, n, nout); rows = Vector{Int64}(undef, max(n, 1))
     nrows = Ref{Int64}(0); code = Ref{Cint}(0); aus_n = Ref{Int64}(0); aus_row = Ref{Int64}(0)
     aus_a = Ref{Cint}(0); los_a = Ref{Cint}(0); can_n = Ref{Int64}(0); can_row = Ref{Int64}(0)
+    hd = _tac_handel(handel, n)
     cx = _ctx()
-    s = ccall((:sl_tac_rotation, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Cint, Ptr{Cint}, Cint,
-               Ptr{Cint}, Cint, Cint, Float64, Ptr{Float64}, Cint, Ptr{Cint}, Ptr{Cint}, Float64, Ptr{Float64}, Ptr{Int64},
-               Ref{Int64}, Ref{Cint}, Ref{Int64}, Ref{Int64}, Ref{Cint}, Ref{Cint}, Ref{Int64}, Ref{Int64}),
-              cx, n, day, Cint(_KAL_EINHEIT[unit]), _tac_handel(handel, n), nall, S, Cint(length(jv)), jv, Cint(length(sv)), sv, Cint(length(cv)),
-              cv, Cint(top), Cint(absolute ? 1 : 0), breadth, vol === nothing ? C_NULL : vol, Cint(nout), ov, xv, 0.0, H,
-              rows, nrows, code, aus_n, aus_row, aus_a, los_a, can_n, can_row)
+    s = ccall((:sl_tac_rotation, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64,
+              Int64, Ptr{Float64}, Cint, Ptr{Cint}, Cint, Ptr{Cint}, Cint, Ptr{Cint}, Cint, Cint, Float64, Int64,
+              Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64, Ptr{Cint}, Float64, Int64, Ptr{Float64}, Ptr{Int64},
+              Ref{Int64}, Ref{Cint}, Ref{Int64}, Ref{Int64}, Ref{Cint}, Ref{Cint}, Ref{Int64}, Ref{Int64}), cx, n,
+              Int64(length(day)), day, Cint(_KAL_EINHEIT[unit]), Int64(hd isa Vector ? length(hd) : 0), hd, nall,
+              Int64(length(S)), S, Cint(length(jv)), jv, Cint(length(sv)), sv, Cint(length(cv)), cv, Cint(top),
+              Cint(absolute ? 1 : 0), breadth, Int64(vol === nothing ? 0 : length(vol)), vol === nothing ? C_NULL : vol,
+              Cint(nout), Int64(length(ov)), ov, Int64(length(xv)), xv, 0.0, Int64(length(H)), H, rows, nrows, code,
+              aus_n, aus_row, aus_a, los_a, can_n, can_row)
     _finish(cx, s)
     return H, rows[1:nrows[]], Int(code[]), Int(aus_n[]), Int(aus_row[]), Int(aus_a[]) + 1, Int(los_a[]) + 1, Int(can_n[]),
            Int(can_row[])
@@ -73,14 +77,14 @@ function tac_risk_vol(kurs::Vector{Vector{Float64}}, Wr::Matrix{Float64}, day::V
     hp = handel === nothing ? Ptr{Cint}(C_NULL) : pointer(handel)
     rs = Vector{Float64}(undef, n); pr = Vector{Float64}(undef, n); mv = Vector{Cint}(undef, n)
     vol = Vector{Float64}(undef, n); vm = Vector{Float64}(undef, n); ppy = Ref{Float64}(0.0); code = Ref{Cint}(0)
-    kp = Ptr{Float64}[pointer(c) for c in kurs]
+    kp = Ptr{Float64}[pointer(c) for c in kurs]; kl = Int64[length(c) for c in kurs]
     cx = _ctx()
-    s = GC.@preserve kurs handel ccall((:sl_tac_risk_vol, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Int64, Ptr{Ptr{Float64}}, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Int64, Cint, Float64,
-               Cint, Float64, Float64, Cint, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ref{Float64}, Ptr{Float64},
-               Ptr{Float64}, Ref{Cint}),
-              cx, n, k, kp, Wr, day, hp, Int64(window), Cint(ppy_mode), ppy_in, Cint(measure), q, alpha, Cint(est),
-              lambda, rs, pr, mv, ppy, vol, vm, code)
+    s = GC.@preserve kurs handel ccall((:sl_tac_risk_vol, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Int64},
+              Ptr{Ptr{Float64}}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Int64, Cint, Float64, Cint,
+              Float64, Float64, Cint, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Ref{Float64}, Ptr{Float64},
+              Ptr{Float64}, Ref{Cint}), cx, n, k, Int64(length(kurs)), kl, kp, Int64(length(Wr)), Wr,
+              Int64(length(day)), day, Int64(handel === nothing ? 0 : length(handel)), hp, Int64(window),
+              Cint(ppy_mode), ppy_in, Cint(measure), q, alpha, Cint(est), lambda, rs, pr, mv, ppy, vol, vm, code)
     _finish(cx, s)
     return rs, pr, mv, ppy[], vol, vm, Int(code[])
 end
@@ -94,12 +98,14 @@ function tac_exposure_tv(day::Vector{Float64}, unit::AbstractString, vol::Vector
     n = length(day)
     expo = Vector{Float64}(undef, n); ref = Vector{Float64}(undef, n)
     cm = isnan(cushion) ? nothing : Vector{Float64}(undef, n); code = Ref{Cint}(0)
+    hd = _tac_handel(handel, n)
     cx = _ctx()
-    s = ccall((:sl_tac_exposure_tv, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Ptr{Float64}, Cint, Float64, Ptr{Float64}, Float64, Int64,
-               Float64, Float64, Float64, Float64, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
-              cx, n, day, Cint(_KAL_EINHEIT[unit]), _tac_handel(handel, n), vol, Cint(reference), target, pr, cushion, Int64(cushion_window),
-              max_exposure, min_exposure, exponent, risk_floor, C_NULL, Cint(0), expo, ref, cm === nothing ? C_NULL : cm,
+    s = ccall((:sl_tac_exposure_tv, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64,
+              Ptr{Float64}, Cint, Float64, Int64, Ptr{Float64}, Float64, Int64, Float64, Float64, Float64, Float64,
+              Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Cint}), cx, n, day,
+              Cint(_KAL_EINHEIT[unit]), Int64(hd isa Vector ? length(hd) : 0), hd, Int64(length(vol)), vol,
+              Cint(reference), target, Int64(length(pr)), pr, cushion, Int64(cushion_window), max_exposure,
+              min_exposure, exponent, risk_floor, Int64(0), C_NULL, Cint(0), expo, ref, cm === nothing ? C_NULL : cm,
               code)
     _finish(cx, s)
     return expo, ref, cm, Int(code[])
@@ -114,13 +120,15 @@ function tac_exposure_cv(day::Vector{Float64}, unit::AbstractString, vol::Vector
     length(par) == 10 || error("interner Fehler: tac_exposure_cv par")
     grid = Vector{Int64}(undef, max(n, 1)); ng = Ref{Int64}(0); th = Vector{Float64}(undef, max(3n, 1))
     st = Vector{Cint}(undef, n); expo = Vector{Float64}(undef, n); code = Ref{Cint}(0); jahre = Ref{Float64}(0.0)
+    hd = _tac_handel(handel, n)
     cx = _ctx()
-    s = ccall((:sl_tac_exposure_cv, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Ptr{Float64}, Ptr{Float64}, Float64, Float64, Float64,
-               Float64, Float64, Float64, Float64, Cint, Float64, Float64, Ptr{Float64}, Cint, Ptr{Int64}, Ref{Int64},
-               Ptr{Float64}, Ptr{Cint}, Ptr{Float64}, Ref{Cint}, Ref{Float64}),
-              cx, n, day, Cint(_KAL_EINHEIT[unit]), _tac_handel(handel, n), vol, vol_move, par[1], par[2], par[3], par[4], par[5], par[6], par[7],
-              Cint(fixed ? 1 : 0), par[8], par[9], C_NULL, Cint(0), grid, ng, th, st, expo, code, jahre)
+    s = ccall((:sl_tac_exposure_cv, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64,
+              Ptr{Float64}, Int64, Ptr{Float64}, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Cint,
+              Float64, Float64, Int64, Ptr{Float64}, Cint, Ptr{Int64}, Ref{Int64}, Int64, Ptr{Float64}, Ptr{Cint},
+              Ptr{Float64}, Ref{Cint}, Ref{Float64}), cx, n, day, Cint(_KAL_EINHEIT[unit]),
+              Int64(hd isa Vector ? length(hd) : 0), hd, Int64(length(vol)), vol, Int64(length(vol_move)), vol_move,
+              par[1], par[2], par[3], par[4], par[5], par[6], par[7], Cint(fixed ? 1 : 0), par[8], par[9], Int64(0),
+              C_NULL, Cint(0), grid, ng, Int64(length(th)), th, st, expo, code, jahre)
     _finish(cx, s)
     m = Int(ng[])
     return grid[1:m], permutedims(reshape(th[1:3m], 3, m)), Int.(st), expo, Int(code[]), jahre[]
@@ -131,8 +139,9 @@ function tac_risk_weights(Wr::Matrix{Float64}, rs::Vector{Float64}, expo::Vector
     n, k = size(Wr)
     W = Matrix{Float64}(undef, n, k + 1)
     cx = _ctx()
-    s = ccall((:sl_tac_risk_weights, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-              Cint, Ptr{Float64}), cx, n, k, Wr, rs, expo, Cint(regel), W)
+    s = ccall((:sl_tac_risk_weights, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+              Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}), cx, n, k, Int64(length(Wr)), Wr, Int64(length(rs)), rs,
+              Int64(length(expo)), expo, Cint(regel), Int64(length(W)), W)
     _finish(cx, s)
     return W
 end
@@ -140,10 +149,11 @@ end
 "Mischung (`sl_tac_blend`): Summanden w (je n Werte) mit Zielspalte col (1-basiert) und Anteil share; W n × nout."
 function tac_blend(n::Integer, nout::Integer, col::Vector{Int}, share::Vector{Float64}, w::Vector{Vector{Float64}})
     W = Matrix{Float64}(undef, n, nout)
-    cv = Cint.(col); wp = Ptr{Float64}[pointer(c) for c in w]
+    cv = Cint.(col); wp = Ptr{Float64}[pointer(c) for c in w]; wl = Int64[length(c) for c in w]
     cx = _ctx()
-    s = GC.@preserve w ccall((:sl_tac_blend, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Cint}, Ptr{Float64},
-              Ptr{Ptr{Float64}}, Ptr{Float64}), cx, n, nout, length(w), cv, share, wp, W)
+    s = GC.@preserve w ccall((:sl_tac_blend, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Cint}, Int64,
+              Ptr{Float64}, Int64, Ptr{Int64}, Ptr{Ptr{Float64}}, Int64, Ptr{Float64}), cx, n, nout, length(w), cv,
+              Int64(length(share)), share, Int64(length(w)), wl, wp, Int64(length(W)), W)
     _finish(cx, s)
     return W
 end
@@ -153,10 +163,12 @@ function tac_glide(day::Vector{Float64}, unit::AbstractString, f::Vector{Float64
                    e0::Float64; handel = nothing)
     n = length(day); k = length(f)
     W = Matrix{Float64}(undef, n, k)
+    hd = _tac_handel(handel, n)
     cx = _ctx()
-    s = ccall((:sl_tac_glide, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Int64, Ptr{Float64},
-              Ptr{Float64}, Float64, Float64, Ptr{Float64}), cx, n, day, Cint(_KAL_EINHEIT[unit]), _tac_handel(handel, n),
-              k, f, t, s0, e0, W)
+    s = ccall((:sl_tac_glide, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64,
+              Ptr{Float64}, Int64, Ptr{Float64}, Float64, Float64, Int64, Ptr{Float64}), cx, n, day,
+              Cint(_KAL_EINHEIT[unit]), Int64(hd isa Vector ? length(hd) : 0), hd, k, f, Int64(length(t)), t, s0, e0,
+              Int64(length(W)), W)
     _finish(cx, s)
     return W
 end
@@ -172,12 +184,13 @@ function tac_lag(day::Vector{Float64}, wday::Vector{Float64}, Wall::Matrix{Float
     W = Matrix{Float64}(undef, n, k); ch = Vector{Cint}(undef, n); ev = Vector{Cint}(undef, n)
     w0 = Vector{Float64}(undef, k); sw = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_tac_lag, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Int64, Cint,
-               Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Cint}, Ptr{Cint}, Ref{Int64}, Ptr{Float64}, Ptr{Int64}),
-              cx, n, day, length(wday), wday, k, Wall, kh, h === nothing ? C_NULL : h, Int64(lag),
-              Cint(rebal_unit === nothing ? -1 : _KAL_EINHEIT[rebal_unit]), dca_day === nothing ? 0 : length(dca_day),
-              dca_day === nothing ? C_NULL : dca_day, Cint(regel), W, ch, ev, sw, w0, C_NULL)
+    s = ccall((:sl_tac_lag, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Int64,
+              Ptr{Float64}, Int64, Int64, Ptr{Cint}, Int64, Cint, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64},
+              Ptr{Cint}, Ptr{Cint}, Ref{Int64}, Ptr{Float64}, Ptr{Int64}), cx, n, day, length(wday), wday, k,
+              Int64(length(Wall)), Wall, kh, Int64(h === nothing ? 0 : length(h)), h === nothing ? C_NULL : h,
+              Int64(lag), Cint(rebal_unit === nothing ? -1 : _KAL_EINHEIT[rebal_unit]),
+              dca_day === nothing ? 0 : length(dca_day), Int64(dca_day === nothing ? 0 : length(dca_day)),
+              dca_day === nothing ? C_NULL : dca_day, Cint(regel), Int64(length(W)), W, ch, ev, sw, w0, C_NULL)
     _finish(cx, s)
     return W, ch, ev, sw[], w0
 end

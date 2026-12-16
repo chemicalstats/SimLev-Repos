@@ -18,16 +18,20 @@ function ret_dep(day::Vector{Float64}, unit::Integer, handel, X::Matrix{Float64}
     rows = Vector{Int64}(undef, cap); R = Vector{Float64}(undef, cap * max(na, 1)); Zo = Vector{Float64}(undef, cap * max(nz, 1))
     nr = Ref{Int64}(0); code = Ref{Cint}(0); gp = zeros(Int64, max(na, 1))
     cx = _ctx()
-    s = ccall((:sl_ret_dep, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Int64, Ptr{Float64}, Int64,
-              Ptr{Float64}, Ptr{Int64}, Ptr{UInt8}, Cint, Cint, Ref{Int64}, Ptr{Int64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int64},
-              Ref{Cint}),
-              cx, n, day, unit, hd, na, X, nz, Z, C_NULL, _grenze_ptr(grenze, n), drop_flat ? 1 : 0, regel, nr, rows, R, Zo,
-              gp, code)
+    gr = _grenze_ptr(grenze, n)
+    s = ccall((:sl_ret_dep, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64, Int64,
+              Ptr{Float64}, Int64, Int64, Ptr{Float64}, Ptr{Int64}, Int64, Ptr{UInt8}, Cint, Cint, Ref{Int64},
+              Ptr{Int64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Int64}, Ref{Cint}), cx, n, day, unit,
+              _feldlaenge(hd), hd, na, Int64(length(X)), X, nz, Int64(length(Z)), Z, C_NULL, _feldlaenge(gr), gr,
+              drop_flat ? 1 : 0, regel, nr, rows, Int64(length(R)), R, Int64(length(Zo)), Zo, gp, code)
     _finish(cx, s)
     k = Int(nr[])
     # seit 1.7.0 fünfter Wert gap: Perioden ohne eigenen Kurs je Anlage
     return rows[1:k], reshape(R[1:k * na], k, na), reshape(Zo[1:k * nz], k, nz), Int(code[]), Int.(gp[1:na])
 end
+
+"Länge eines Felds für den Kern (Zeiger C_NULL: 0)."
+_feldlaenge(p) = p isa Ptr ? Int64(0) : Int64(length(p))
 
 "Abschnittsgrenzen (seit 1.7.0): n Wahrheitswerte -> UInt8-Feld, nothing -> C_NULL."
 function _grenze_ptr(g, n)
@@ -52,8 +56,9 @@ function ret_paar(b::AbstractArray{Float64}, a::AbstractArray{Float64}, art::Int
         UInt8[bruch[mod(i - 1, nb) + 1] ? 1 : 0 for i in 1:n]
     end
     cx = _ctx()
-    s = ccall((:sl_ret_quot, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Cint, Ptr{UInt8},
-              Cint, Ptr{Float64}, Ptr{Int64}), cx, n, bb, 1, aa, 1, art, br, bruch === nothing ? 0 : 1, out, C_NULL)
+    s = ccall((:sl_ret_quot, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Int64, Ptr{Float64}, Int64,
+              Cint, Int64, Ptr{UInt8}, Cint, Ptr{Float64}, Ptr{Int64}), cx, n, Int64(length(bb)), bb, 1,
+              Int64(length(aa)), aa, 1, art, _feldlaenge(br), br, bruch === nothing ? 0 : 1, out, C_NULL)
     _finish(cx, s)
     out
 end
@@ -68,10 +73,13 @@ function ret_opt(day::Vector{Float64}, unit::Integer, handel, X::Matrix{Float64}
     R = Vector{Float64}(undef, cap * max(na, 1)); rows = Vector{Int64}(undef, cap)
     nr = Ref{Int64}(0); ppy = Ref{Float64}(0.0); partial = Ref{Cint}(0); code = Ref{Cint}(0); bc = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_ret_opt, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Int64, Ptr{Float64}, Int64,
-              Int64, Cint, Cint, Ptr{UInt8}, Cint, Ref{Int64}, Ptr{Float64}, Ptr{Int64}, Ref{Float64}, Ref{Cint}, Ref{Cint},
-              Ref{Int64}), cx, n, day, unit, _hd_ptr(handel), na, X, lo, hi, fenster ? 1 : 0, drop_partial ? 1 : 0,
-              _grenze_ptr(grenze, n), 1, nr, R, rows, ppy, partial, code, bc)   # seit 1.7.0 Regel 1 (Lückenregel)
+    hd = _hd_ptr(handel); gr = _grenze_ptr(grenze, n)
+    # Argument regel = 1: seit 1.7.0 Regel 1 (Lückenregel)
+    s = ccall((:sl_ret_opt, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64, Int64,
+              Ptr{Float64}, Int64, Int64, Cint, Cint, Int64, Ptr{UInt8}, Cint, Ref{Int64}, Int64, Ptr{Float64}, Int64,
+              Ptr{Int64}, Ref{Float64}, Ref{Cint}, Ref{Cint}, Ref{Int64}), cx, n, day, unit, _feldlaenge(hd), hd, na,
+              Int64(length(X)), X, lo, hi, fenster ? 1 : 0, drop_partial ? 1 : 0, _feldlaenge(gr), gr, 1, nr,
+              Int64(length(R)), R, Int64(length(rows)), rows, ppy, partial, code, bc)
     _finish(cx, s)
     k = Int(nr[])
     return reshape(R[1:k * na], k, na), rows[1:k], ppy[], partial[] != 0, Int(code[]), Int(bc[])
@@ -82,8 +90,10 @@ function ret_roll_lo(day::Vector{Float64}, unit::Integer, handel, rows::Abstract
     r = Int64[x for x in rows]
     lo = Vector{Int64}(undef, length(r))
     cx = _ctx()
-    s = ccall((:sl_ret_roll_lo, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Int64, Ptr{Int64}, Int64,
-              Ptr{Int64}), cx, length(day), day, unit, _hd_ptr(handel), length(r), r, periods, lo)
+    hd = _hd_ptr(handel)
+    s = ccall((:sl_ret_roll_lo, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Cint}, Int64,
+              Ptr{Int64}, Int64, Ptr{Int64}), cx, length(day), day, unit, _feldlaenge(hd), hd, length(r), r, periods,
+              lo)
     _finish(cx, s)
     lo
 end
@@ -99,9 +109,11 @@ function ret_period_gross(day::Vector{Float64}, unit::Integer, X::Matrix{Float64
     bc = Ref{Int64}(0); br = Ref{Int64}(0); gn = Ref{Int64}(0); gf = Ref{Int64}(0); lk = zeros(Int64, max(nc, 1))
     cx = _ctx()
     # seit 1.7.0 Regel 1 (Lückenregel) und luecke je Spalte (achter Wert)
-    s = ccall((:sl_ret_period_gross, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Ptr{UInt8},
-              Cint, Ptr{Int64}, Ref{Int64}, Ptr{Float64}, Ref{Int64}, Ref{Cint}, Ref{Int64}, Ref{Int64}, Ref{Int64}, Ref{Int64},
-              Ptr{Int64}), cx, n, day, unit, nc, X, _grenze_ptr(grenze, n), 1, e, ne, G, nrow, code, bc, br, gn, gf, lk)
+    gr = _grenze_ptr(grenze, n)
+    s = ccall((:sl_ret_period_gross, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Int64,
+              Ptr{Float64}, Int64, Ptr{UInt8}, Cint, Ptr{Int64}, Ref{Int64}, Int64, Ptr{Float64}, Ref{Int64},
+              Ref{Cint}, Ref{Int64}, Ref{Int64}, Ref{Int64}, Ref{Int64}, Ptr{Int64}), cx, n, day, unit, nc,
+              Int64(length(X)), X, _feldlaenge(gr), gr, 1, e, ne, Int64(length(G)), G, nrow, code, bc, br, gn, gf, lk)
     _finish(cx, s)
     k = Int(nrow[])
     return e[1:Int(ne[])], reshape(G[1:k * nc], k, nc), Int(code[]), Int(bc[]), Int(br[]), Int(gn[]), Int(gf[]),
@@ -114,8 +126,9 @@ function ret_portfolio(G::Matrix{Float64}, len::Vector{Int64}, col::Vector{Cint}
     (sum(len) == length(col) == length(w)) || error("interner Fehler: ret_portfolio")
     M = Matrix{Float64}(undef, nr, length(len))
     cx = _ctx()
-    s = ccall((:sl_ret_portfolio, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Int64}, Ptr{Cint},
-              Ptr{Float64}, Ptr{Float64}), cx, nr, nall, G, length(len), len, col, w, M)
+    s = ccall((:sl_ret_portfolio, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Int64},
+              Int64, Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Float64}), cx, nr, nall, Int64(length(G)), G,
+              length(len), len, Int64(length(col)), col, Int64(length(w)), w, Int64(length(M)), M)
     _finish(cx, s)
     M
 end
@@ -130,8 +143,9 @@ function ret_target(g::AbstractVector{Float64}, target::Real, ppy::Real, len = n
     wv !== nothing && length(wv) != length(li) && error("interner Fehler: ret_target: cw")
     cx = _ctx()
     s = ccall((:sl_ret_target, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cdouble, Cdouble, Int64, Ptr{Int64},
-              Ptr{Float64}, Cint), cx, length(out), out, Float64(target), Float64(ppy), length(li),
-              len === nothing ? C_NULL : li, wv === nothing ? C_NULL : wv, len === nothing ? 0 : 1)
+              Int64, Ptr{Float64}, Cint), cx, length(out), out, Float64(target), Float64(ppy), length(li),
+              len === nothing ? C_NULL : li, wv === nothing ? Int64(0) : Int64(length(wv)),
+              wv === nothing ? C_NULL : wv, len === nothing ? 0 : 1)
     _finish(cx, s)
     out
 end
@@ -145,9 +159,11 @@ function ret_pooled(Gall::Matrix{Float64}, land::Vector{Float64}, zeile::Vector{
     w === nothing || length(w) == length(wcol) || error("interner Fehler: ret_pooled w")
     A = Matrix{Float64}(undef, N, nc); Rp = Vector{Float64}(undef, N)
     cx = _ctx()
-    s = ccall((:sl_ret_pooled, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64},
-              Int64, Ptr{Int64}, Int64, Ptr{Cint}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}), cx, ntot, nc, Gall, N, land,
-              zeile, length(off), off, length(wcol), wcol, w === nothing ? Ptr{Float64}(C_NULL) : Vector{Float64}(w), A, Rp)
+    wv = w === nothing ? Ptr{Float64}(C_NULL) : Vector{Float64}(w)
+    s = ccall((:sl_ret_pooled, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+              Int64, Ptr{Float64}, Int64, Ptr{Int64}, Int64, Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+              Ptr{Float64}), cx, ntot, nc, Int64(length(Gall)), Gall, N, land, Int64(length(zeile)), zeile,
+              length(off), off, length(wcol), wcol, _feldlaenge(wv), wv, Int64(length(A)), A, Rp)
     _finish(cx, s)
     A, Rp
 end
@@ -159,8 +175,9 @@ function ret_shift(v::Vector{Float64}, type::Integer, o, target::Real, ppy::Real
     oo = o === nothing ? Ptr{Int64}(C_NULL) : Int64[x for x in o]
     out = Vector{Float64}(undef, n); sh = Ref{Float64}(0.0)
     cx = _ctx()
-    s = ccall((:sl_ret_shift, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Int64}, Cdouble, Cdouble,
-              Ptr{Float64}, Ref{Float64}), cx, n, v, type, oo, Float64(target), Float64(ppy), out, sh)
+    s = ccall((:sl_ret_shift, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Int64}, Cdouble,
+              Cdouble, Ptr{Float64}, Ref{Float64}), cx, n, v, type, _feldlaenge(oo), oo, Float64(target),
+              Float64(ppy), out, sh)
     _finish(cx, s)
     out, sh[]
 end

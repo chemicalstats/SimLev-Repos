@@ -48,11 +48,24 @@ static const double *opt_bound(SEXP b, int n, const char *what)
     return REAL(b);
 }
 
-static void check_ws_r(SEXP ws)
+/* Länge eines wahlweisen Felds (NULL: 0) */
+static int64_t opt_len(SEXP b)
 {
-    if (TYPEOF(ws) != REALSXP || XLENGTH(ws) < 64 || sl_opt_dim(REAL(ws)) < 1 ||
-        XLENGTH(ws) < sl_opt_wsize(SL_OPT_BFGS, sl_opt_dim(REAL(ws))))
+    return b == R_NilValue ? 0 : (int64_t) XLENGTH(b);
+}
+
+/* Dimension n des Arbeitsfelds (sl_opt_dim prüft seine Länge gegen den Kopf) */
+static int check_ws_r(SEXP ws)
+{
+    sl_ctx cx;
+    int n = -1;
+    if (TYPEOF(ws) != REALSXP || XLENGTH(ws) < 64)
         Rf_errorcall(R_NilValue, "interner Fehler: Arbeitsfeld des Optimierers ungueltig");
+    ctx_init(&cx);
+    finish(&cx, sl_opt_dim(&cx, (int64_t) XLENGTH(ws), REAL(ws), &n), 0);
+    if (n < 1 || XLENGTH(ws) < sl_opt_wsize(SL_OPT_BFGS, n))
+        Rf_errorcall(R_NilValue, "interner Fehler: Arbeitsfeld des Optimierers ungueltig");
+    return n;
 }
 
 /* Arbeitsfeld anlegen und initialisieren */
@@ -70,8 +83,9 @@ SEXP C_sl_opt_init(SEXP method, SEXP x0, SEXP lo, SEXP hi, SEXP ctrl, SEXP parsc
     get_ctrl(ctrl, parscale, n, &c, m);
     ws = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) len));
     ctx_init(&cx);
-    st = sl_opt_init(&cx, m, n, REAL(x0), opt_bound(lo, n, "lower"), opt_bound(hi, n, "upper"), &c,
-                     int1_strict(have_grad, "have_grad"), REAL(ws));
+    st = sl_opt_init(&cx, m, n, REAL(x0), opt_len(lo), opt_bound(lo, n, "lower"), opt_len(hi),
+                     opt_bound(hi, n, "upper"), opt_len(parscale), &c, int1_strict(have_grad, "have_grad"),
+                     (int64_t) XLENGTH(ws), REAL(ws));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return ws;
@@ -83,18 +97,24 @@ SEXP C_sl_opt_next(SEXP ws, SEXP val)
 {
     sl_ctx cx;
     int need, st, n;
+    int64_t nws;
     SEXP x, out;
-    check_ws_r(ws);
+    n = check_ws_r(ws);
+    nws = (int64_t) XLENGTH(ws);
     ctx_init(&cx);
-    n = sl_opt_dim(REAL(ws));
     if (val != R_NilValue) {
-        sl_opt_ask(&cx, REAL(ws), NULL, &need);
-        if (need == SL_NEED_F) { need_real_n(val, 1, "Funktionswert"); st = sl_opt_tell(&cx, REAL(ws), REAL(val)[0], NULL); }
-        else { need_real_n(val, n, "Gradient"); st = sl_opt_tell(&cx, REAL(ws), 0.0, REAL(val)); }
+        sl_opt_ask(&cx, nws, REAL(ws), 0, NULL, &need);
+        if (need == SL_NEED_F) {
+            need_real_n(val, 1, "Funktionswert");
+            st = sl_opt_tell(&cx, nws, REAL(ws), REAL(val)[0], 0, NULL);
+        } else {
+            need_real_n(val, n, "Gradient");
+            st = sl_opt_tell(&cx, nws, REAL(ws), 0.0, (int64_t) XLENGTH(val), REAL(val));
+        }
         finish(&cx, st, 0);
     }
     x = PROTECT(Rf_allocVector(REALSXP, n));
-    st = sl_opt_ask(&cx, REAL(ws), REAL(x), &need);
+    st = sl_opt_ask(&cx, nws, REAL(ws), (int64_t) XLENGTH(x), REAL(x), &need);
     finish(&cx, st, 1);
     if (need == SL_DONE) { UNPROTECT(1); return R_NilValue; }
     out = PROTECT(Rf_allocVector(VECSXP, 2));
@@ -127,14 +147,19 @@ static SEXP result_list(const double *par, int n, double f, int code, int iter, 
 
 SEXP C_sl_opt_result(SEXP ws)
 {
-    int n, code, iter, nfev, ngev, reason, ntot;
+    int n, code, iter, nfev, ngev, reason, ntot, st;
     double f;
+    sl_ctx cx;
     SEXP par, out;
-    check_ws_r(ws);
-    n = sl_opt_dim(REAL(ws));
+    n = check_ws_r(ws);
     par = PROTECT(Rf_allocVector(REALSXP, n));
-    sl_opt_result(REAL(ws), REAL(par), &f, &code, &iter, &nfev, &ngev);
-    sl_opt_info(REAL(ws), &reason, &ntot);
+    ctx_init(&cx);
+    /* Status des Laufs wie bisher nicht ausgewertet; Längenfehler (Meldung in cx) brechen ab */
+    (void) sl_opt_result(&cx, (int64_t) XLENGTH(ws), REAL(ws), (int64_t) XLENGTH(par), REAL(par), &f, &code, &iter,
+                         &nfev, &ngev);
+    if (cx.status != SL_OK) finish(&cx, cx.status, 1);
+    st = sl_opt_info(&cx, (int64_t) XLENGTH(ws), REAL(ws), &reason, &ntot);
+    finish(&cx, st, 1);
     out = result_list(REAL(par), n, f, code, iter, nfev, ngev, ntot, reason);
     UNPROTECT(1);
     return out;

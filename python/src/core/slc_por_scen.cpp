@@ -53,7 +53,7 @@ void ep_eval(EpDual *d, const double *l)
     int64_t i;
     if (d->have && memcmp(d->last, l, (size_t) m * sizeof(double)) == 0) return;
     /* e <- -drop(crossprod(A, l)); mx <- max(e); w <- p * exp(e - mx); Z <- sum(w) */
-    sl_crossprod(m, (int) T, 1, d->A, l, d->e);
+    slc_crossprod(m, (int) T, 1, d->A, l, d->e);
     for (i = 0; i < T; i++) d->e[i] = -d->e[i];
     const double mx = rmax(T, d->e);
     for (i = 0; i < T; i++) d->w[i] = d->e[i] - mx;
@@ -81,7 +81,7 @@ void ep_gr(const double *l, double *g, void *data)
 {
     EpDual *d = (EpDual *) data;
     ep_eval(d, l);
-    sl_matmul(d->m, (int) d->T, 1, d->A, d->q, d->cg);
+    slc_matmul(d->m, (int) d->T, 1, d->A, d->q, d->cg);
     for (int r = 0; r < d->m; r++) g[r] = d->b[r] - d->cg[r];
 }
 
@@ -105,12 +105,20 @@ double wsum(int64_t T, const double *w, const double *x, double *tmp)
 }  // namespace
 extern "C" {
 
-int sl_scen_ep_prep(sl_ctx *cx, int64_t T, int K, const double *X, const double *prior, const unsigned char *own,
-                    const double *ctr, double *p, double *m0, double *sdc, unsigned char *flat)
+int sl_scen_ep_prep(sl_ctx *cx, int64_t T, int K, int64_t n_X, const double *X, const double *prior,
+                    const unsigned char *own, int64_t n_ctr, const double *ctr, double *p, double *m0, double *sdc,
+                    unsigned char *flat)
 {
     int64_t i;
     if (T < 1 || K < 0 || (K > 0 && (!X || !own || !ctr || !m0 || !sdc || !flat)) || !p)
         return sl_fail(cx, SL_EARG, "interner Fehler: scen_ep_prep");
+    {
+        int64_t tk;
+        if (slc_pruef_prod(cx, "sl_scen_ep_prep", "X", T, K, &tk) != SL_OK ||
+            slc_pruef_len(cx, "sl_scen_ep_prep", "X", n_X, tk) != SL_OK ||
+            slc_pruef_len(cx, "sl_scen_ep_prep", "ctr", n_ctr, K) != SL_OK)
+            return cx->status;
+    }
     double *tmp = (double *) malloc((size_t) T * sizeof(double));
     if (!tmp) return sl_fail(cx, SL_ENOMEM, "scen_ep_prep: kein Speicher");
     /* p <- prior %||% rep(1 / T, T); p <- p / sum(p) */
@@ -129,10 +137,12 @@ int sl_scen_ep_prep(sl_ctx *cx, int64_t T, int K, const double *X, const double 
     return SL_OK;
 }
 
-int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, const double *X, int nf, const double *F, int m, const int32_t *art,
-                     const int32_t *j1, const int32_t *j2, const double *c1, const double *c2, const double *val,
-                     const double *s1, const double *s2, const int32_t *sg, const double *p, int regel, double *q,
-                     double *l, double *viol, double *vmax, double *effn, int *code, int *conv)
+int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, int64_t n_X, const double *X, int nf, int64_t n_F, const double *F,
+                     int m, const int32_t *art, int64_t n_j1, const int32_t *j1, int64_t n_j2, const int32_t *j2,
+                     int64_t n_c1, const double *c1, int64_t n_c2, const double *c2, int64_t n_val, const double *val,
+                     int64_t n_s1, const double *s1, int64_t n_s2, const double *s2, int64_t n_sg, const int32_t *sg,
+                     const double *p, int regel, double *q, double *l, double *viol, double *vmax, double *effn,
+                     int *code, int *conv)
 {
     Mem mem;
     int64_t i;
@@ -140,6 +150,21 @@ int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, const double *X, int nf, cons
     *code = 0; *conv = 0; *vmax = 0.0;
     if (T < 1 || T > INT32_MAX || m < 0 || m > 46340 || nf < 0 || regel < 0 || regel > 1 || !p || !q || !effn)
         return sl_fail(cx, SL_EARG, "interner Fehler: scen_ep_solve");
+    if (K < 0) return slc_pruef_bereich(cx, "sl_scen_ep_solve", "K", (double) K, 0, "[0, 2147483647]");
+    {
+        static const char *fn = "sl_scen_ep_solve";
+        int64_t tk, tf;
+        if (slc_pruef_prod(cx, fn, "X", T, K, &tk) != SL_OK || slc_pruef_len(cx, fn, "X", n_X, tk) != SL_OK ||
+            slc_pruef_prod(cx, fn, "F", T, nf, &tf) != SL_OK || slc_pruef_len(cx, fn, "F", n_F, tf) != SL_OK ||
+            slc_pruef_len(cx, fn, "j1", n_j1, m) != SL_OK || slc_pruef_len(cx, fn, "j2", n_j2, m) != SL_OK ||
+            slc_pruef_len(cx, fn, "c1", n_c1, m) != SL_OK || slc_pruef_len(cx, fn, "c2", n_c2, m) != SL_OK ||
+            slc_pruef_len(cx, fn, "val", n_val, m) != SL_OK || slc_pruef_len(cx, fn, "s1", n_s1, m) != SL_OK ||
+            slc_pruef_len(cx, fn, "s2", n_s2, m) != SL_OK || slc_pruef_len(cx, fn, "sg", n_sg, m) != SL_OK)
+            return cx->status;
+        if ((m > 0 && (!art || !j1 || !j2 || !c1 || !c2 || !val || !s1 || !s2 || !sg)) || (tk > 0 && !X) ||
+            (tf > 0 && !F))
+            return sl_fail(cx, SL_EARG, "interner Fehler: sl_scen_ep_solve: Feld fehlt (NULL)");
+    }
     for (r = 0; r < m; r++) {
         const int a = art[r];
         const int need2 = a == 3 || a == 4;
@@ -186,7 +211,7 @@ int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, const double *X, int nf, cons
         c.fnscale = 1.0; c.parscale = NULL; c.trace = 0;
         double fmin;
         int iter, nfev;
-        st = sl_minimize(cx, SL_OPT_PBFGS, m, x, lo, hi, &c, ep_fn, ep_gr, &d, &fmin, conv, &iter, &nfev);
+        st = sl_minimize(cx, SL_OPT_PBFGS, m, x, m, lo, m, hi, 0, &c, ep_fn, ep_gr, &d, &fmin, conv, &iter, &nfev);
         if (st != SL_OK) return st;
         /* q <- dual(o$par)$q; viol <- drop(A %m% q) - b; viol[ineq] <- pmax(viol[ineq], 0) */
         d.have = 0;
@@ -195,7 +220,7 @@ int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, const double *X, int nf, cons
         if (l) memcpy(l, x, (size_t) m * sizeof(double));
         double *vv = viol ? viol : mem.d(m), *ab = mem.d(m + 1);
         if (!vv || !ab) return sl_fail(cx, SL_ENOMEM, "scen_ep_solve: kein Speicher");
-        sl_matmul(m, (int) T, 1, A, q, vv);
+        slc_matmul(m, (int) T, 1, A, q, vv);
         for (r = 0; r < m; r++) {
             vv[r] = vv[r] - b[r];
             if (sg[r] != 0 && 0.0 > vv[r]) vv[r] = 0.0;
@@ -239,8 +264,8 @@ int sl_scen_ep_solve(sl_ctx *cx, int64_t T, int K, const double *X, int nf, cons
     return SL_OK;
 }
 
-int sl_scen_wstats(sl_ctx *cx, int64_t T, int K, int ka, const double *X, const double *p, const double *q,
-                   double *summ, double *R, int *cw)
+int sl_scen_wstats(sl_ctx *cx, int64_t T, int K, int ka, int64_t n_X, const double *X, const double *p, int64_t n_q,
+                   const double *q, int64_t cap_summ, double *summ, int64_t cap_R, double *R, int *cw)
 {
     Mem mem;
     int64_t i;
@@ -248,6 +273,15 @@ int sl_scen_wstats(sl_ctx *cx, int64_t T, int K, int ka, const double *X, const 
     *cw = 0;
     if (T < 1 || T > INT32_MAX || K < 1 || ka < 1 || ka > K || !X || !p || !q || !summ || !R)
         return sl_fail(cx, SL_EARG, "interner Fehler: scen_wstats");
+    {
+        static const char *fn = "sl_scen_wstats";
+        int64_t tk, k4, kk;
+        if (slc_pruef_prod(cx, fn, "X", T, K, &tk) != SL_OK || slc_pruef_len(cx, fn, "X", n_X, tk) != SL_OK ||
+            slc_pruef_len(cx, fn, "q", n_q, T) != SL_OK || slc_pruef_prod(cx, fn, "summ", K, 4, &k4) != SL_OK ||
+            slc_pruef_cap(cx, fn, "summ", cap_summ, k4) != SL_OK || slc_pruef_prod(cx, fn, "R", ka, ka, &kk) != SL_OK ||
+            slc_pruef_cap(cx, fn, "R", cap_R, kk) != SL_OK)
+            return cx->status;
+    }
     double *tmp = mem.d(T), *Xc = mem.d(T * ka), *mu = mem.d(ka), *sq = mem.d(T), *C = mem.d((int64_t) ka * ka),
            *Cs = mem.d((int64_t) ka * ka), *Rs = mem.d((int64_t) ka * ka);
     int *ix = (int *) mem.get((size_t) ka * sizeof(int));
@@ -262,22 +296,22 @@ int sl_scen_wstats(sl_ctx *cx, int64_t T, int K, int ka, const double *X, const 
     }
     /* mu <- colSums(Xa * q); C <- crossprod(sweep(Xa, 2, mu) * sqrt(q)) */
     for (j = 0; j < ka; j++) for (i = 0; i < T; i++) Xc[(size_t) j * T + i] = X[(size_t) j * T + i] * q[i];
-    sl_r_colsums(T, ka, Xc, 0, 0, mu);
+    slc_r_colsums(T, ka, Xc, 0, 0, mu);
     for (i = 0; i < T; i++) sq[i] = sqrt(q[i]);
     for (j = 0; j < ka; j++)
         for (i = 0; i < T; i++) Xc[(size_t) j * T + i] = (X[(size_t) j * T + i] - mu[j]) * sq[i];
-    sl_crossprod((int) T, ka, ka, Xc, Xc, C);
+    slc_crossprod((int) T, ka, ka, Xc, Xc, C);
     /* Varianz 0 bzw. nicht endlich: NA ohne die Rohwarnung von cov2cor; übrige über cov2cor */
     int nok = 0, w = 0;
     for (j = 0; j < ka; j++) { const double dv = C[(size_t) j * ka + j]; if (isfinite(dv) && dv > 0) ix[nok++] = j; }
     if (nok == ka) {
-        sl_r_cov2cor(ka, C, R, &w);
+        slc_r_cov2cor(ka, C, R, &w);
         if (w) *cw = 1;
     } else {
         for (i = 0; i < (int64_t) ka * ka; i++) R[i] = SLR_NA;
         if (nok > 0) {
             sub_mat(C, ka, nok, ix, nok, ix, Cs);
-            sl_r_cov2cor(nok, Cs, Rs, &w);
+            slc_r_cov2cor(nok, Cs, Rs, &w);
             if (w) *cw = 2;
             for (int b2 = 0; b2 < nok; b2++)
                 for (int a2 = 0; a2 < nok; a2++) R[(size_t) ix[b2] * ka + ix[a2]] = Rs[(size_t) b2 * nok + a2];

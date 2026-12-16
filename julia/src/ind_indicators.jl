@@ -96,7 +96,9 @@ function _run(fam, mid, x::Vector{Float64}, mask, day, par::Vector{Float64}, nou
     dp = day === nothing ? C_NULL : day isa Vector{Float64} ? day : Vector{Float64}(day)
     GC.@preserve mp dp begin
         CAbi.check(SimLev.SLib.simlev_c_indicator(
-                         Cint(fam), Cint(mid), x, m, Cint(k), mp, dp, par, Cint(length(par)), out, Cint(nout), info))
+                         Cint(fam), Cint(mid), x, Int64(length(x)), m, Cint(k), mp,
+                         Int64(mp === C_NULL ? 0 : length(mp)), dp, Int64(dp === C_NULL ? 0 : length(dp)), par,
+                         Cint(length(par)), out, Int64(length(out)), Cint(nout), info, Int64(length(info))))
     end
     return reshape(out, m, nout), info
 end
@@ -113,7 +115,8 @@ function _sig_cond(x::Vector{Float64}, mask, n, ppy, threshold, band, lag)
     nf = Int64[0]
     GC.@preserve mp begin
         CAbi.check(SimLev.SLib.simlev_c_sig_cond(
-                         x, m, mp, Cint(n), Float64(ppy), Float64(threshold), Float64(band), Int64(lag), 1.0, b, s, nf))
+                         x, m, mp, Int64(mp === C_NULL ? 0 : length(mp)), Cint(n), Float64(ppy), Float64(threshold),
+                         Float64(band), Int64(lag), 1.0, b, s, nf))
     end
     # seit 1.7.0 dritter Wert: Zahl der fehlenden Renditen (ihre Fenster ergeben kein Signal)
     return Bool[v != 0 for v in b], Bool[v != 0 for v in s], Int(nf[1])
@@ -127,7 +130,7 @@ function _rotvol(x::Vector{Float64}, mask, n)
     neg = Int64[0]
     GC.@preserve mp begin
         CAbi.check(SimLev.SLib.simlev_c_ind_rotvol(
-                         x, m, mp, Cint(n), vol, neg))
+                         x, m, mp, Int64(mp === C_NULL ? 0 : length(mp)), Cint(n), vol, neg))
     end
     return vol, Int(neg[1])
 end
@@ -2073,8 +2076,10 @@ function _mask(x::Vector{Float64}, filled, day, mode::Integer, regel::Integer = 
     dp = day === nothing ? C_NULL : Vector{Float64}(day)
     mp = mask === nothing ? C_NULL : mask
     GC.@preserve fp dp mp begin
+        # Längen hinter dem Feld (C_NULL: 0), geprüft im Kern
         CAbi.check(SimLev.SLib.simlev_c_ind_mask(
-                         x, m, fp, dp, Cint(mode), Cint(regel), mp, cnt, ppy))
+                         x, m, fp, Int64(fp isa Ptr ? 0 : length(fp)), dp, Int64(dp isa Ptr ? 0 : length(dp)),
+                         Cint(mode), Cint(regel), mp, cnt, Int64(length(cnt)), ppy))
     end
     return mask, Int[Int(c) for c in cnt], ppy[1]
 end

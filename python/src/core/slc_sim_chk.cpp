@@ -44,11 +44,21 @@ extern "C" {
 
 
 
-int sl_trig_run(sl_ctx *cx, int64_t n, int64_t nleaf, const double *V, const unsigned char *abs, const double *thr,
-                const int32_t *grp, int modus, int regel, const int *handel, unsigned char *trig)
+int sl_trig_run(sl_ctx *cx, int64_t n, int64_t nleaf, int64_t n_V, const double *V, int64_t n_abs,
+                const unsigned char *abs, int64_t n_thr, const double *thr, int64_t n_grp, const int32_t *grp,
+                int modus, int regel, int64_t n_handel, const int *handel, int64_t cap_trig, unsigned char *trig)
 {
     if (n < 0 || nleaf < 0 || (nleaf > 0 && (!V || !abs || !thr || !grp)) || (n > 0 && !trig))
         return sl_fail(cx, SL_EARG, "interner Fehler: trig_run: Argumente");
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_trig_run", "V", n, nleaf, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_trig_run", "V", n_V, V ? s : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_trig_run", "abs", n_abs, abs ? nleaf : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_trig_run", "thr", n_thr, thr ? nleaf : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_trig_run", "grp", n_grp, grp ? nleaf : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_trig_run", "handel", n_handel, handel ? n : 0) != SL_OK ||
+        slc_pruef_cap(cx, "sl_trig_run", "trig", cap_trig, trig ? n : 0) != SL_OK)
+        return cx->status;
     if (modus != SL_TRIG_EIGEN) return sl_fail(cx, SL_EARG, "interner Fehler: trig_run: Modus %d", modus);
     if (regel != 0 && regel != 1) return sl_fail(cx, SL_EARG, "interner Fehler: trig_run: Regel %d", regel);
     for (int64_t j = 0; j < nleaf; ++j)

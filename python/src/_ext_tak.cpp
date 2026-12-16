@@ -53,7 +53,7 @@ static PyObject *slc_tac_weights(PyObject *self, PyObject *args)
     if (!o) return NULL;
     if (n < 0 || (n > 0 && nw % n) || no != nw) { PyErr_SetString(PyExc_TypeError, "interner Fehler: tac_weights"); return NULL; }
     ctx_init(&cx);
-    st = sl_tac_weights(&cx, n, n > 0 ? nw / n : 0, w, o, &nb);
+    st = sl_tac_weights(&cx, n, n > 0 ? nw / n : 0, nw, w, no, o, &nb);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLongLong(nb);
 }
@@ -73,7 +73,7 @@ static PyObject *slc_tac_regime(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_TypeError, "interner Fehler: tac_regime"); return NULL;
     }
     ctx_init(&cx);
-    st = sl_tac_regime(&cx, n, nr, c, k, p, rg, w);
+    st = sl_tac_regime(&cx, n, nr, nc, c, k, np, p, rg, nw, w);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
 }
@@ -109,8 +109,9 @@ static PyObject *slc_tac_rotation(PyObject *self, PyObject *args)
     const int *hh = tac_handel(HD, B, n, "handel", &hok);
     if (!hok) return NULL;
     ctx_init(&cx);
-    st = sl_tac_rotation(&cx, n, d, unit, hh, ns_ / n, s, (int) na, ja, (int) ns, sj, (int) nc, cj, top, absolute, breadth, v,
-                         nout, oa, so, 0.0, h, rw, &nrows, &code, &aus_n, &aus_row, &aus_a, &los_a, &can_n, &can_row);
+    st = sl_tac_rotation(&cx, n, n, d, unit, hh ? n : 0, hh, ns_ / n, ns_, s, (int) na, ja, (int) ns, sj, (int) nc, cj,
+                         top, absolute, breadth, v ? nv : 0, v, nout, noa, oa, nso, so, 0.0, nh, h, rw, &nrows, &code,
+                         &aus_n, &aus_row, &aus_a, &los_a, &can_n, &can_row);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(LiLLiiLL)", (long long) nrows, code, (long long) aus_n, (long long) aus_row, aus_a, los_a,
                          (long long) can_n, (long long) can_row);
@@ -143,12 +144,14 @@ static PyObject *slc_tac_risk_vol(PyObject *self, PyObject *args)
     }
     int64_t kk = nk / n;
     const double **kp = (const double **) PyMem_Malloc(sizeof(double *) * (size_t) (kk > 0 ? kk : 1));
-    if (!kp) return PyErr_NoMemory();
-    for (int64_t j = 0; j < kk; j++) kp[j] = k + j * n;
+    int64_t *kl = (int64_t *) PyMem_Malloc(sizeof(int64_t) * (size_t) (kk > 0 ? kk : 1));
+    if (!kp || !kl) { PyMem_Free(kp); PyMem_Free(kl); return PyErr_NoMemory(); }
+    /* Spalte j von K: Werte j n bis j n + n - 1 (kk n Werte, geprüft oben) */
+    for (int64_t j = 0; j < kk; j++) { kp[j] = k + j * n; kl[j] = n; }
     ctx_init(&cx);
-    st = sl_tac_risk_vol(&cx, n, kk, kp, wr, d, hd, window, mode, ppy_in, measure, q, alpha, est, lam, rs, pr, mv, &ppy,
-                         vo, vm, &code);
-    PyMem_Free(kp);
+    st = sl_tac_risk_vol(&cx, n, kk, kk, kl, kp, nwr, wr, n, d, hd ? l6 : 0, hd, window, mode, ppy_in, measure, q,
+                         alpha, est, lam, rs, pr, mv, &ppy, vo, vm, &code);
+    PyMem_Free(kp); PyMem_Free(kl);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(di)", ppy, code);
 }
@@ -177,7 +180,8 @@ static PyObject *slc_tac_exposure_tv(PyObject *self, PyObject *args)
     const int *hh = tac_handel(HD, B, n, "handel", &hok);
     if (!hok) return NULL;
     ctx_init(&cx);
-    st = sl_tac_exposure_tv(&cx, n, d, unit, hh, vo, reference, target, pr, cushion, cw, mx, mn, ex, rfl, NULL, 0, e, rf, cm, &code);
+    st = sl_tac_exposure_tv(&cx, n, d, unit, hh ? n : 0, hh, l1, vo, reference, target, l2, pr, cushion, cw, mx, mn, ex,
+                            rfl, 0, NULL, 0, e, rf, cm, &code);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLong(code);
 }
@@ -207,8 +211,8 @@ static PyObject *slc_tac_exposure_cv(PyObject *self, PyObject *args)
     const int *hh = tac_handel(HD, B, n, "handel", &hok);
     if (!hok) return NULL;
     ctx_init(&cx);
-    st = sl_tac_exposure_cv(&cx, n, d, unit, hh, vo, vm, p[0], p[1], p[2], p[3], p[4], p[5], p[6], fixed, p[7], p[8], NULL, 0,
-                            g, &ng, th, ss, e, &code, &jahre);
+    st = sl_tac_exposure_cv(&cx, n, d, unit, hh ? n : 0, hh, l1, vo, l2, vm, p[0], p[1], p[2], p[3], p[4], p[5], p[6],
+                            fixed, p[7], p[8], 0, NULL, 0, g, &ng, l5, th, ss, e, &code, &jahre);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(Lid)", (long long) ng, code, jahre);
 }
@@ -226,7 +230,7 @@ static PyObject *slc_tac_risk_weights(PyObject *self, PyObject *args)
     if (!w) return NULL;
     if (n < 1 || nwr % n || l2 != n || nw != nwr + n) { PyErr_SetString(PyExc_TypeError, "interner Fehler: tac_risk_weights"); return NULL; }
     ctx_init(&cx);
-    st = sl_tac_risk_weights(&cx, n, nwr / n, wr, rs, e, regel, w);
+    st = sl_tac_risk_weights(&cx, n, nwr / n, nwr, wr, n, rs, l2, e, regel, nw, w);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
 }
@@ -244,11 +248,13 @@ static PyObject *slc_tac_blend(PyObject *self, PyObject *args)
     if (!w) return NULL;
     if (n < 0 || l1 != nt || l2 != nt * n || l3 != nout * n) { PyErr_SetString(PyExc_TypeError, "interner Fehler: tac_blend"); return NULL; }
     const double **wp = (const double **) PyMem_Malloc(sizeof(double *) * (size_t) (nt > 0 ? nt : 1));
-    if (!wp) return PyErr_NoMemory();
-    for (int64_t t = 0; t < nt; t++) wp[t] = wt + t * n;
+    int64_t *wl = (int64_t *) PyMem_Malloc(sizeof(int64_t) * (size_t) (nt > 0 ? nt : 1));
+    if (!wp || !wl) { PyMem_Free(wp); PyMem_Free(wl); return PyErr_NoMemory(); }
+    /* Summand t: Werte t n bis t n + n - 1 von w (nt n Werte, geprüft oben) */
+    for (int64_t t = 0; t < nt; t++) { wp[t] = wt + t * n; wl[t] = n; }
     ctx_init(&cx);
-    st = sl_tac_blend(&cx, n, nout, nt, co, sh, wp, w);
-    PyMem_Free(wp);
+    st = sl_tac_blend(&cx, n, nout, nt, co, l1, sh, nt, wl, wp, l3, w);
+    PyMem_Free(wp); PyMem_Free(wl);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
 }
@@ -268,7 +274,7 @@ static PyObject *slc_tac_glide(PyObject *self, PyObject *args)
     const int *hh = tac_handel(HD, B, n, "handel", &hok);
     if (!hok) return NULL;
     ctx_init(&cx);
-    st = sl_tac_glide(&cx, n, d, unit, hh, k, f, t, s, e, w);
+    st = sl_tac_glide(&cx, n, d, unit, hh ? n : 0, hh, k, f, l2, t, s, e, nw, w);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
 }
@@ -297,7 +303,8 @@ static PyObject *slc_tac_lag(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_TypeError, "interner Fehler: tac_lag"); return NULL;
     }
     ctx_init(&cx);
-    st = sl_tac_lag(&cx, n, d, nw, wd, k, wa, kh, hd, lag, ru, dc ? nd : 0, dc, regel, w, ch, ev, &sw, w0, NULL);
+    st = sl_tac_lag(&cx, n, d, nw, wd, k, nwa, wa, kh, hd ? nh : 0, hd, lag, ru, dc ? nd : 0, dc ? nd : 0, dc, regel,
+                    l1, w, ch, ev, &sw, w0, NULL);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLongLong(sw);
 }

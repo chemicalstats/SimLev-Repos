@@ -48,8 +48,9 @@ static PyObject *slc_kde(PyObject *self, PyObject *args)
     if (DBUF(gy, &vgy, 1, NITEMS(vgx), "Dichte") < 0) goto fail;
     if (NITEMS(vgx) > 2147483647) { PyErr_SetString(PyExc_ValueError, "density: zu viele Gitterpunkte"); goto fail; }
     ctx_init(&cx);
-    st = sl_kde(&cx, (int64_t) NITEMS(vx), (const double *) vx.buf, w != Py_None ? (const double *) vw.buf : NULL, bw,
-                (int) NITEMS(vgx), from, to, (double *) vgx.buf, (double *) vgy.buf);
+    st = sl_kde(&cx, (int64_t) NITEMS(vx), (const double *) vx.buf, w != Py_None ? (int64_t) NITEMS(vw) : 0,
+                w != Py_None ? (const double *) vw.buf : NULL, bw, (int) NITEMS(vgx), from, to, (double *) vgx.buf,
+                (double *) vgy.buf);
     rel(&vx); rel(&vw); rel(&vgx); rel(&vgy);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -153,16 +154,16 @@ static PyObject *slc_garch11_nll(PyObject *self, PyObject *args)
     PyObject *e, *p;
     int gjr, st;
     double s0, v = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, np;
     bufs B = {};
     const double *ep, *pp;
     sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOpd", &e, &p, &gjr, &s0)) return NULL;
     ep = (const double *) buf(&B, e, 0, 'd', -1, &n, "e"); FAIL_IF(!ep);
-    pp = D(p, 5, "par"); FAIL_IF(!pp);
+    pp = (const double *) buf(&B, p, 0, 'd', 5, &np, "par"); FAIL_IF(!pp);
     ctx_init(&cx);
-    st = sl_garch11_nll(&cx, (int) n, ep, gjr, pp, s0, &v);
+    st = sl_garch11_nll(&cx, (int) n, ep, gjr, (int64_t) np, pp, s0, &v);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(v);
@@ -174,7 +175,7 @@ static PyObject *slc_garch11_grad(PyObject *self, PyObject *args)
     PyObject *e, *th, *o;
     int gjr, st;
     double s0, v = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, nt, no;
     bufs B = {};
     const double *ep, *tp;
     double *op;
@@ -182,10 +183,10 @@ static PyObject *slc_garch11_grad(PyObject *self, PyObject *args)
     (void) self;
     if (!PyArg_ParseTuple(args, "OOpdO", &e, &th, &gjr, &s0, &o)) return NULL;
     ep = (const double *) buf(&B, e, 0, 'd', -1, &n, "e"); FAIL_IF(!ep);
-    tp = D(th, sl_garch11_npar(gjr), "theta"); FAIL_IF(!tp);
-    op = DW(o, sl_garch11_npar(gjr), "gradient"); FAIL_IF(!op);
+    tp = (const double *) buf(&B, th, 0, 'd', sl_garch11_npar(gjr), &nt, "theta"); FAIL_IF(!tp);
+    op = (double *) buf(&B, o, 1, 'd', sl_garch11_npar(gjr), &no, "gradient"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_garch11_grad(&cx, (int) n, ep, gjr, tp, s0, &v, op);
+    st = sl_garch11_grad(&cx, (int) n, ep, gjr, (int64_t) nt, tp, s0, &v, (int64_t) no, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(v);
@@ -197,7 +198,7 @@ static PyObject *slc_garch11_fit(PyObject *self, PyObject *args)
     PyObject *e, *p;
     int gjr, st, code = 0;
     double ll = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, np;
     bufs B = {};
     const double *ep;
     double *pp;
@@ -205,9 +206,9 @@ static PyObject *slc_garch11_fit(PyObject *self, PyObject *args)
     (void) self;
     if (!PyArg_ParseTuple(args, "OpO", &e, &gjr, &p)) return NULL;
     ep = (const double *) buf(&B, e, 0, 'd', -1, &n, "e"); FAIL_IF(!ep);
-    pp = DW(p, 5, "par"); FAIL_IF(!pp);
+    pp = (double *) buf(&B, p, 1, 'd', 5, &np, "par"); FAIL_IF(!pp);
     ctx_init(&cx);
-    st = sl_garch11_fit(&cx, (int) n, ep, gjr, NULL, pp, &ll, &code);
+    st = sl_garch11_fit(&cx, (int) n, ep, gjr, 0, NULL, (int64_t) np, pp, &ll, &code);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(di)", ll, code);
@@ -219,7 +220,7 @@ static PyObject *slc_garch11_estimate(PyObject *self, PyObject *args)
     PyObject *e, *p, *s, *z;
     int gjr, raw, st, code = 0, meth = 0, wn = 0;
     double ll = 0.0, s2i = 0.0, pers = 0.0, lvr = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, np;
     bufs B = {};
     const double *ep;
     double *pp, *sp, *zp;
@@ -227,11 +228,12 @@ static PyObject *slc_garch11_estimate(PyObject *self, PyObject *args)
     (void) self;
     if (!PyArg_ParseTuple(args, "OppOOO", &e, &gjr, &raw, &p, &s, &z)) return NULL;
     ep = (const double *) buf(&B, e, 0, 'd', -1, &n, "e"); FAIL_IF(!ep);
-    pp = DW(p, 5, "par"); FAIL_IF(!pp);
+    pp = (double *) buf(&B, p, 1, 'd', 5, &np, "par"); FAIL_IF(!pp);
     sp = DW(s, n, "s2"); FAIL_IF(!sp);
     zp = DW(z, n, "z"); FAIL_IF(!zp);
     ctx_init(&cx);
-    st = sl_garch11_estimate(&cx, (int) n, ep, gjr, raw, pp, &ll, &code, &meth, sp, zp, &s2i, &pers, &wn, &lvr);
+    st = sl_garch11_estimate(&cx, (int) n, ep, gjr, raw, (int64_t) np, pp, &ll, &code, &meth, sp, zp, &s2i, &pers, &wn,
+                             &lvr);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(diiddid)", ll, code, meth, s2i, pers, wn, lvr);
@@ -290,7 +292,7 @@ static PyObject *slc_gpd_fit(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "O", &x)) return NULL;
     xp = (const double *) buf(&B, x, 0, 'd', -1, &n, "x"); FAIL_IF(!xp);
     ctx_init(&cx);
-    st = sl_gpd_fit(&cx, (int) n, xp, NULL, &sc, &sh, &ll, &code);
+    st = sl_gpd_fit(&cx, (int) n, xp, 0, NULL, &sc, &sh, &ll, &code);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(dddi)", sc, sh, ll, code);
@@ -316,7 +318,7 @@ static PyObject *slc_ms_garch_filter(PyObject *self, PyObject *args)
     PyObject *y, *om, *al, *be, *ga, *P, *xi, *h, *pr, *fl, *lb;
     int K, st;
     double h1, ll = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, l2, l3, l4, l5, l6, m1, m2, m3, m4;
     bufs B = {};
     const double *yp, *a1, *a2, *a3, *a4, *a5, *a6;
     double *o1, *o2, *o3, *o4;
@@ -325,17 +327,19 @@ static PyObject *slc_ms_garch_filter(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OiOOOOOOdOOOO", &y, &K, &om, &al, &be, &ga, &P, &xi, &h1, &h, &pr, &fl, &lb)) return NULL;
     yp = (const double *) buf(&B, y, 0, 'd', -1, &n, "y"); FAIL_IF(!yp);
     a1 = D(om, K, "omega"); FAIL_IF(!a1);
-    a2 = D(al, K, "alpha"); FAIL_IF(!a2);
-    a3 = D(be, K, "beta"); FAIL_IF(!a3);
-    a4 = D(ga, K, "gamma"); FAIL_IF(!a4);
-    a5 = D(P, (Py_ssize_t) K * K, "P"); FAIL_IF(!a5);
-    a6 = D(xi, K, "xi0"); FAIL_IF(!a6);
-    o1 = DW(h, n * K, "h"); FAIL_IF(!o1);
-    o2 = DW(pr, n * K, "pred"); FAIL_IF(!o2);
-    o3 = DW(fl, n * K, "filt"); FAIL_IF(!o3);
-    o4 = DW(lb, n * K, "lB"); FAIL_IF(!o4);
+    a2 = (const double *) buf(&B, al, 0, 'd', K, &l2, "alpha"); FAIL_IF(!a2);
+    a3 = (const double *) buf(&B, be, 0, 'd', K, &l3, "beta"); FAIL_IF(!a3);
+    a4 = (const double *) buf(&B, ga, 0, 'd', K, &l4, "gamma"); FAIL_IF(!a4);
+    a5 = (const double *) buf(&B, P, 0, 'd', (Py_ssize_t) K * K, &l5, "P"); FAIL_IF(!a5);
+    a6 = (const double *) buf(&B, xi, 0, 'd', K, &l6, "xi0"); FAIL_IF(!a6);
+    o1 = (double *) buf(&B, h, 1, 'd', n * K, &m1, "h"); FAIL_IF(!o1);
+    o2 = (double *) buf(&B, pr, 1, 'd', n * K, &m2, "pred"); FAIL_IF(!o2);
+    o3 = (double *) buf(&B, fl, 1, 'd', n * K, &m3, "filt"); FAIL_IF(!o3);
+    o4 = (double *) buf(&B, lb, 1, 'd', n * K, &m4, "lB"); FAIL_IF(!o4);
     ctx_init(&cx);
-    st = sl_msgarch_filter(&cx, (int) n, yp, K, a1, a2, a3, a4, a5, a6, h1, o1, o2, o3, o4, &ll);
+    st = sl_msgarch_filter(&cx, (int) n, yp, K, a1, (int64_t) l2, a2, (int64_t) l3, a3, (int64_t) l4, a4, (int64_t) l5,
+                           a5, (int64_t) l6, a6, h1, (int64_t) m1, o1, (int64_t) m2, o2, (int64_t) m3, o3,
+                           (int64_t) m4, o4, &ll);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(ll);
@@ -361,7 +365,7 @@ static PyObject *slc_ms_garch_nll(PyObject *self, PyObject *args)
     PyObject *y, *th;
     int K, gjr, st;
     double h1, v = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, nt;
     bufs B = {};
     const double *yp, *tp;
     sl_ctx cx;
@@ -369,9 +373,9 @@ static PyObject *slc_ms_garch_nll(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OOipd", &y, &th, &K, &gjr, &h1)) return NULL;
     if (K < 1 || K > 1000) { PyErr_SetString(PyExc_ValueError, "interner Fehler: K"); return NULL; }
     yp = (const double *) buf(&B, y, 0, 'd', -1, &n, "y"); FAIL_IF(!yp);
-    tp = D(th, sl_msgarch_npar(K, gjr), "theta"); FAIL_IF(!tp);
+    tp = (const double *) buf(&B, th, 0, 'd', sl_msgarch_npar(K, gjr), &nt, "theta"); FAIL_IF(!tp);
     ctx_init(&cx);
-    st = sl_msgarch_nll(&cx, (int) n, yp, K, gjr, tp, h1, &v);
+    st = sl_msgarch_nll(&cx, (int) n, yp, K, gjr, (int64_t) nt, tp, h1, &v);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(v);
@@ -383,7 +387,7 @@ static PyObject *slc_ms_garch_grad(PyObject *self, PyObject *args)
     PyObject *y, *th, *o;
     int K, gjr, st;
     double h1, v = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, nt, no;
     bufs B = {};
     const double *yp, *tp;
     double *op;
@@ -392,10 +396,10 @@ static PyObject *slc_ms_garch_grad(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OOipdO", &y, &th, &K, &gjr, &h1, &o)) return NULL;
     if (K < 1 || K > 64) { PyErr_SetString(PyExc_ValueError, "interner Fehler: K"); return NULL; }
     yp = (const double *) buf(&B, y, 0, 'd', -1, &n, "y"); FAIL_IF(!yp);
-    tp = D(th, sl_msgarch_npar(K, gjr), "theta"); FAIL_IF(!tp);
-    op = DW(o, sl_msgarch_npar(K, gjr), "gradient"); FAIL_IF(!op);
+    tp = (const double *) buf(&B, th, 0, 'd', sl_msgarch_npar(K, gjr), &nt, "theta"); FAIL_IF(!tp);
+    op = (double *) buf(&B, o, 1, 'd', sl_msgarch_npar(K, gjr), &no, "gradient"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_msgarch_grad(&cx, (int) n, yp, K, gjr, tp, h1, &v, op);
+    st = sl_msgarch_grad(&cx, (int) n, yp, K, gjr, (int64_t) nt, tp, h1, &v, (int64_t) no, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(v);
@@ -407,7 +411,7 @@ static PyObject *slc_ms_garch_starts(PyObject *self, PyObject *args)
     PyObject *y, *o;
     int K, gjr, st, ns = 0, all;
     double h1;
-    Py_ssize_t n;
+    Py_ssize_t n, no;
     bufs B = {};
     const double *yp;
     double *op;
@@ -416,9 +420,10 @@ static PyObject *slc_ms_garch_starts(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OipdpO", &y, &K, &gjr, &h1, &all, &o)) return NULL;
     if (K < 2 || K > 64) { PyErr_Format(PyExc_ValueError, "MS-GARCH: Anzahl Regime muss zwischen 2 und 64 liegen (erhalten: %d)", K); return NULL; }
     yp = (const double *) buf(&B, y, 0, 'd', -1, &n, "y"); FAIL_IF(!yp);
-    op = DW(o, SL_MSGARCH_MAXSTART * (Py_ssize_t) sl_msgarch_npar(K, gjr), "starts"); FAIL_IF(!op);
+    op = (double *) buf(&B, o, 1, 'd', SL_MSGARCH_MAXSTART * (Py_ssize_t) sl_msgarch_npar(K, gjr), &no, "starts");
+    FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_msgarch_starts(&cx, (int) n, yp, K, gjr, h1, all, &ns, op);
+    st = sl_msgarch_starts(&cx, (int) n, yp, K, gjr, h1, all, &ns, (int64_t) no, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLong(ns);
@@ -430,7 +435,7 @@ static PyObject *slc_ms_garch_fitstarts(PyObject *self, PyObject *args)
     PyObject *y, *s, *o;
     int K, gjr, ns, st, code = 0, np;
     double h1, v = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, nsp, no;
     bufs B = {};
     const double *yp, *sp;
     double *op;
@@ -440,10 +445,10 @@ static PyObject *slc_ms_garch_fitstarts(PyObject *self, PyObject *args)
     if (K < 1 || K > 1000 || ns < 0) { PyErr_SetString(PyExc_ValueError, "interner Fehler: K"); return NULL; }
     np = sl_msgarch_npar(K, gjr);
     yp = (const double *) buf(&B, y, 0, 'd', -1, &n, "y"); FAIL_IF(!yp);
-    sp = D(s, (Py_ssize_t) np * ns, "starts"); FAIL_IF(!sp);
-    op = DW(o, np, "theta"); FAIL_IF(!op);
+    sp = (const double *) buf(&B, s, 0, 'd', (Py_ssize_t) np * ns, &nsp, "starts"); FAIL_IF(!sp);
+    op = (double *) buf(&B, o, 1, 'd', np, &no, "theta"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_msgarch_fit(&cx, (int) n, yp, K, gjr, ns, sp, h1, NULL, op, &v, &code);
+    st = sl_msgarch_fit(&cx, (int) n, yp, K, gjr, ns, (int64_t) nsp, sp, h1, 0, NULL, (int64_t) no, op, &v, &code);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(di)", v, code);
@@ -455,7 +460,7 @@ static PyObject *slc_ms_garch_estimate(PyObject *self, PyObject *args)
     PyObject *y, *om, *al, *be, *ga, *P, *rg, *s2;
     int K, gjr, st, code = 0, nt = 1;
     double ll = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, n5;
     bufs B = {};
     const double *yp;
     double *o1, *o2, *o3, *o4, *o5, *o7;
@@ -470,11 +475,11 @@ static PyObject *slc_ms_garch_estimate(PyObject *self, PyObject *args)
     o2 = DW(al, K, "alpha"); FAIL_IF(!o2);
     o3 = DW(be, K, "beta"); FAIL_IF(!o3);
     o4 = DW(ga, K, "gamma"); FAIL_IF(!o4);
-    o5 = DW(P, (Py_ssize_t) K * K, "P"); FAIL_IF(!o5);
+    o5 = (double *) buf(&B, P, 1, 'd', (Py_ssize_t) K * K, &n5, "P"); FAIL_IF(!o5);
     o6 = IW(rg, n, "regimes"); FAIL_IF(!o6);
     o7 = DW(s2, n, "s2"); FAIL_IF(!o7);
     ctx_init(&cx);
-    st = sl_msgarch_estimate_mt(&cx, (int) n, yp, K, gjr, o1, o2, o3, o4, o5, o6, o7, &ll, &code, nt);
+    st = sl_msgarch_estimate_mt(&cx, (int) n, yp, K, gjr, o1, o2, o3, o4, (int64_t) n5, o5, o6, o7, &ll, &code, nt);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(di)", ll, code);
@@ -486,7 +491,7 @@ static PyObject *slc_hmm_em_univ(PyObject *self, PyObject *args)
     PyObject *x, *mu, *S, *A;
     int K, win, mi, st, it = 0;
     double tol, ll = 0.0;
-    Py_ssize_t n;
+    Py_ssize_t n, n3;
     bufs B = {};
     const double *xp;
     double *o1, *o2, *o3;
@@ -497,9 +502,9 @@ static PyObject *slc_hmm_em_univ(PyObject *self, PyObject *args)
     xp = (const double *) buf(&B, x, 0, 'd', -1, &n, "x"); FAIL_IF(!xp);
     o1 = DW(mu, K, "mu"); FAIL_IF(!o1);
     o2 = DW(S, K, "S"); FAIL_IF(!o2);
-    o3 = DW(A, (Py_ssize_t) K * K, "A"); FAIL_IF(!o3);
+    o3 = (double *) buf(&B, A, 1, 'd', (Py_ssize_t) K * K, &n3, "A"); FAIL_IF(!o3);
     ctx_init(&cx);
-    st = sl_hmm_em_univ(&cx, (int) n, xp, K, win, mi, tol, o1, o2, o3, &ll, &it);
+    st = sl_hmm_em_univ(&cx, (int) n, xp, K, win, mi, tol, o1, o2, (int64_t) n3, o3, &ll, &it);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(di)", ll, it);
@@ -510,18 +515,19 @@ static PyObject *slc_hmm_viterbi(PyObject *self, PyObject *args)
 {
     PyObject *lB, *lA, *lp, *o;
     int n, K, st;
+    Py_ssize_t na, nb;
     bufs B = {};
     const double *a, *b, *c;
     int32_t *op;
     sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OiiOOO", &lB, &n, &K, &lA, &lp, &o)) return NULL;
-    a = D(lB, (Py_ssize_t) n * K, "lB"); FAIL_IF(!a);
-    b = D(lA, (Py_ssize_t) K * K, "lA"); FAIL_IF(!b);
+    a = (const double *) buf(&B, lB, 0, 'd', (Py_ssize_t) n * K, &na, "lB"); FAIL_IF(!a);
+    b = (const double *) buf(&B, lA, 0, 'd', (Py_ssize_t) K * K, &nb, "lA"); FAIL_IF(!b);
     c = D(lp, K, "lp0"); FAIL_IF(!c);
     op = IW(o, n, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_hmm_viterbi(&cx, n, K, a, b, c, op);
+    st = sl_hmm_viterbi(&cx, n, K, (int64_t) na, a, (int64_t) nb, b, c, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;

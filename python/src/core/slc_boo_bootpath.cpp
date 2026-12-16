@@ -33,16 +33,44 @@ static void cp_(int64_t n, const double *x, double start, double *buf, double *o
     for (i = 0; i <= n; i++) out[i] = start * out[i];
 }
 
-int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int64_t *idx, int64_t n_aux, int na,
-                 const double *aux, const double *aux_ratio, const double *aux_start, const int *level, int nL,
-                 const sl_letf *letf, int64_t n_tage, const double *tage, double start, double *P, double *lv)
+/* Längen der Felder von sl_boot_path und sl_boot_path_src (ohne ret bzw. src); Rückgabe SL_OK oder Status */
+static int laengen_(sl_ctx *cx, const char *fn, int64_t n_out, int k, int64_t n_idx, int64_t n_aux, int na,
+                    int64_t n_aux_werte, int64_t n_aux_ratio, const double *aux_ratio, int64_t n_aux_start,
+                    const double *aux_start, int64_t n_level, const int *level, int nL, int64_t cap_P, int64_t cap_lv,
+                    const double *lv)
+{
+    int64_t s, p;
+    if (slc_pruef_len(cx, fn, "idx", n_idx, n_out) != SL_OK ||
+        slc_pruef_prod(cx, fn, "aux", n_aux, na, &s) != SL_OK ||
+        slc_pruef_len(cx, fn, "aux", n_aux_werte, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "aux_ratio", n_aux_ratio, aux_ratio ? s : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "aux_start", n_aux_start, aux_start ? na : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "level", n_level, level ? na : 0) != SL_OK ||
+        slc_pruef_prod(cx, fn, "P", n_out + 1, (int64_t) k + nL + na, &p) != SL_OK ||
+        slc_pruef_cap(cx, fn, "P", cap_P, p) != SL_OK ||
+        slc_pruef_prod(cx, fn, "lv", n_out + 1, na, &p) != SL_OK ||
+        (lv ? slc_pruef_cap(cx, fn, "lv", cap_lv, p) : slc_pruef_len(cx, fn, "lv", cap_lv, 0)) != SL_OK)
+        return cx->status;
+    return SL_OK;
+}
+
+int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, int64_t n_ret, const double *ret, int64_t n_idx, const int64_t *idx,
+                 int64_t n_aux, int na, int64_t n_aux_werte, const double *aux, int64_t n_aux_ratio,
+                 const double *aux_ratio, int64_t n_aux_start, const double *aux_start, int64_t n_level,
+                 const int *level, int nL, const sl_letf *letf, int64_t n_tage, const double *tage, double start,
+                 int64_t cap_P, double *P, int64_t cap_lv, double *lv)
 {
     const int64_t N = n_out + 1;
     double *buf = NULL, *r = NULL, *col = NULL;
-    int64_t i, ko;
+    int64_t i, ko, s;
     int j, l, valid = 1;
     if (n_out < 1 || k < 0 || na < 0 || nL < 0 || (na > 0 && (!aux || n_aux < 1)))
         return -sl_fail(cx, SL_EARG, "boot_path: ungültige Größen");
+    if (slc_pruef_prod(cx, "sl_boot_path", "ret", n_out, k, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_boot_path", "ret", n_ret, s) != SL_OK ||
+        laengen_(cx, "sl_boot_path", n_out, k, n_idx, n_aux, na, n_aux_werte, n_aux_ratio, aux_ratio, n_aux_start,
+                 aux_start, n_level, level, nL, cap_P, cap_lv, lv) != SL_OK)
+        return -cx->status;
     for (i = 0; i < n_out; i++)
         if (na > 0 && (idx[i] < 1 || idx[i] > n_aux)) return -sl_fail(cx, SL_EARG, "boot_path: Quellzeile außerhalb");
     for (l = 0; l < nL; l++) {
@@ -112,15 +140,29 @@ int sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int6
  * Zeilen wie für die Zusatzreihen. Spart die Kopie returns[idx, ] je Pfad in der Sprache (und in Python die
  * Umordnung in der Hülle); der Kern sammelt die Werte in dieselbe spaltenweise Matrix und rechnet wie sl_boot_path
  * (Bit für Bit gleich). Fehler: Größen, Zeile außerhalb 1..n_src (-SL_EARG), kein Speicher (-SL_ENOMEM). */
-int sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, const double *src, int64_t n_src, int64_t rs, int64_t cs,
-                     const int64_t *idx, int64_t n_aux, int na, const double *aux, const double *aux_ratio,
-                     const double *aux_start, const int *level, int nL, const sl_letf *letf, int64_t n_tage,
-                     const double *tage, double start, double *P, double *lv)
+int sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, int64_t n_src_werte, const double *src, int64_t n_src,
+                     int64_t rs, int64_t cs, int64_t n_idx, const int64_t *idx, int64_t n_aux, int na,
+                     int64_t n_aux_werte, const double *aux, int64_t n_aux_ratio, const double *aux_ratio,
+                     int64_t n_aux_start, const double *aux_start, int64_t n_level, const int *level, int nL,
+                     const sl_letf *letf, int64_t n_tage, const double *tage, double start, int64_t cap_P, double *P,
+                     int64_t cap_lv, double *lv)
 {
+    static const char *fn = "sl_boot_path_src";
     double *ret;
-    int64_t i;
+    int64_t i, a = 0, b = 0, s = 0;
     int j, st;
     if (n_out < 1 || k < 0 || n_src < 1 || rs < 0 || cs < 0) return -sl_fail(cx, SL_EARG, "boot_path: ungültige Größen");
+    if (k > 0) {   /* Element (r, j) bei src[r rs + j cs] */
+        if (slc_pruef_prod(cx, fn, "src", n_src - 1, rs, &a) != SL_OK || slc_pruef_prod(cx, fn, "src", k - 1, cs, &b)
+            != SL_OK)
+            return -cx->status;
+        if (__builtin_add_overflow(a, b, &s) || __builtin_add_overflow(s, (int64_t) 1, &s))
+            return -sl_fail(cx, SL_EARG, "interner Fehler: %s: Länge von src nicht darstellbar", fn);
+    }
+    if (slc_pruef_len(cx, fn, "src", n_src_werte, s) != SL_OK ||
+        laengen_(cx, fn, n_out, k, n_idx, n_aux, na, n_aux_werte, n_aux_ratio, aux_ratio, n_aux_start, aux_start,
+                 n_level, level, nL, cap_P, cap_lv, lv) != SL_OK)
+        return -cx->status;
     for (i = 0; i < n_out; i++)
         if (idx[i] < 1 || idx[i] > n_src) return -sl_fail(cx, SL_EARG, "boot_path: Quellzeile außerhalb");
     ret = (double *) malloc(sizeof(double) * (size_t) (n_out * (int64_t) k > 0 ? n_out * (int64_t) k : 1));
@@ -130,8 +172,9 @@ int sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, const double *src, int64_
         double *o = ret + (int64_t) j * n_out;
         for (i = 0; i < n_out; i++) o[i] = c[(idx[i] - 1) * rs];
     }
-    st = sl_boot_path(cx, n_out, k, ret, idx, n_aux, na, aux, aux_ratio, aux_start, level, nL, letf, n_tage, tage, start,
-                      P, lv);
+    st = sl_boot_path(cx, n_out, k, n_out * (int64_t) k, ret, n_idx, idx, n_aux, na, n_aux_werte, aux, n_aux_ratio,
+                      aux_ratio, n_aux_start, aux_start, n_level, level, nL, letf, n_tage, tage, start, cap_P, P,
+                      cap_lv, lv);
     free(ret);
     return st;
 }

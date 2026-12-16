@@ -253,11 +253,15 @@ int sl_kal_asof(sl_ctx *cx, int64_t nt, const double *t, int64_t nx, const doubl
     return SL_OK;
 }
 
-int sl_kal_hold(sl_ctx *cx, int64_t n, int64_t nr, const double *rows, int64_t mr, int64_t nc, const double *M,
-                double *out)
+int sl_kal_hold(sl_ctx *cx, int64_t n, int64_t nr, const double *rows, int64_t mr, int64_t nc, int64_t n_M,
+                const double *M, int64_t cap_out, double *out)
 {
-    int64_t i, c, k;
+    int64_t i, c, k, s;
     if (n < 0 || nr < 0 || mr < 0 || nc < 0) return sl_fail(cx, SL_EARG, "interner Fehler: kal_hold");
+    if (slc_pruef_prod(cx, "sl_kal_hold", "M", mr, nc, &s) != SL_OK || slc_pruef_len(cx, "sl_kal_hold", "M", n_M, s)
+        != SL_OK || slc_pruef_prod(cx, "sl_kal_hold", "out", n, nc, &s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_kal_hold", "out", cap_out, s) != SL_OK)
+        return cx->status;
     if (!sortiert_(nr, rows)) return sl_fail(cx, SL_EARG, "%s", SORT_TEXT);
     for (i = 0, k = 0; i < n; i++) {
         SL_POLL(cx, i);
@@ -338,11 +342,11 @@ int sl_kal_spalte(sl_ctx *cx, int64_t n, const double *x, int rolle, int fuell, 
         for (i = first, j = 0; i <= last; i++) if (!isnan(x[i])) { xs[j] = (double) (i + 1); ys[j] = x[i]; j++; }
         if (fuell == SL_FUELL_LINEAR || fuell == SL_FUELL_LINEAR_NA) {
             for (i = 0; i < ng; i++) xo[i] = (double) (first + i + 1);         /* first:last */
-            sl_r_approx(nok, xs, ys, ng, xo, 1, SLR_NA, SLR_NA, 0.0, yo);
+            slc_r_approx(nok, xs, ys, ng, xo, 1, SLR_NA, SLR_NA, 0.0, yo);
             for (i = 0; i < ng; i++) wert[first + i] = yo[i];
         } else {
             for (i = first, j = 0; i <= last; i++) if (isnan(x[i])) xo[j++] = (double) (i + 1);   /* innere Lücken */
-            st = sl_stineman(cx, (int) nok, xs, ys, (int) j, xo, yo);
+            st = sl_stineman(cx, (int) nok, xs, nok, ys, (int) j, xo, yo);
             if (st == SL_OK) for (i = first, ng = 0; i <= last; i++) if (isnan(x[i])) wert[i] = yo[ng++];
         }
         free(xs);
@@ -355,11 +359,12 @@ int sl_kal_spalte(sl_ctx *cx, int64_t n, const double *x, int rolle, int fuell, 
     return SL_OK;
 }
 
-int sl_kal_ppy(sl_ctx *cx, int64_t n, const double *day, const int *zaehlt, int regel, double *ppy)
+int sl_kal_ppy(sl_ctx *cx, int64_t n, const double *day, int64_t n_zaehlt, const int *zaehlt, int regel, double *ppy)
 {
     int64_t i, m = 0;
     double sp;
     if (n < 0 || regel < 0 || regel > 3) return sl_fail(cx, SL_EARG, "interner Fehler: kal_ppy");
+    if (slc_pruef_len(cx, "sl_kal_ppy", "zaehlt", n_zaehlt, zaehlt != NULL ? n : 0) != SL_OK) return cx->status;
     if (n == 0) { *ppy = SLR_NA; return SL_OK; }
     if (zaehlt) { for (i = 0; i < n; i++) m += zaehlt[i] != 0; } else m = n;
     if (regel == 3) {   /* Spanne aus kleinstem und größtem Tag ohne fehlende (max - min mit na.rm) */
@@ -444,12 +449,17 @@ static int64_t zahl_bis_(int64_t nt, const int64_t *tr, int64_t r, int bis)
     return lo;
 }
 
-int sl_kal_termin(sl_ctx *cx, int64_t n, int64_t k, const int *handel, int64_t m, const int64_t *rows, int64_t lag,
-                  int64_t *eff)
+int sl_kal_termin(sl_ctx *cx, int64_t n, int64_t k, int64_t n_handel, const int *handel, int64_t m,
+                  const int64_t *rows, int64_t lag, int64_t cap_eff, int64_t *eff)
 {
-    int64_t i, j, nt, c, r;
+    int64_t i, j, nt, c, r, s;
     int64_t *tr;
     if (n < 0 || k < 0 || m < 0 || lag < 0) return sl_fail(cx, SL_EARG, "interner Fehler: kal_termin");
+    if (slc_pruef_prod(cx, "sl_kal_termin", "handel", n, k, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_kal_termin", "handel", n_handel, handel != NULL ? s : 0) != SL_OK ||
+        slc_pruef_prod(cx, "sl_kal_termin", "eff", m, k, &s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_kal_termin", "eff", cap_eff, s) != SL_OK)
+        return cx->status;
     if (rows)
         for (i = 0; i < m; i++)
             if (rows[i] < 1 || rows[i] > n) return sl_fail(cx, SL_EARG, "interner Fehler: kal_termin Zeile");
@@ -502,13 +512,18 @@ int match_(sl_ctx *cx, int64_t nx, const double *x, int64_t nt, const double *t,
     return SL_OK;
 }
 
-int sl_kal_raster(sl_ctx *cx, int64_t n, const double *day, int64_t k, const double *X, int64_t *G, int64_t *zeile,
-                  double *XG, double *tage)
+int sl_kal_raster(sl_ctx *cx, int64_t n, const double *day, int64_t k, int64_t n_X, const double *X, int64_t *G,
+                  int64_t *zeile, int64_t cap_XG, double *XG, int64_t cap_tage, double *tage)
 {
-    int64_t i, j, t, z0, g, r;
+    int64_t i, j, t, z0, g, r, s;
     double *tmp = NULL;
     int st = SL_OK;
     if (n < 0 || k < 0 || !G || (n > 0 && !day)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_raster");
+    if (slc_pruef_prod(cx, "sl_kal_raster", "X", n, k, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_kal_raster", "X", n_X, X != NULL ? s : 0) != SL_OK ||
+        (XG == NULL && slc_pruef_len(cx, "sl_kal_raster", "XG", cap_XG, 0) != SL_OK) ||
+        (tage == NULL && slc_pruef_len(cx, "sl_kal_raster", "tage", cap_tage, 0) != SL_OK))
+        return cx->status;
     *G = 0;
     if (n == 0) return SL_OK;
     for (i = 0; i < n; i++)
@@ -518,6 +533,11 @@ int sl_kal_raster(sl_ctx *cx, int64_t n, const double *day, int64_t k, const dou
         if ((int64_t) floor(day[i]) <= (int64_t) floor(day[i - 1])) { *G = -1; return SL_OK; }
     g = (int64_t) floor(day[n - 1]) - z0 + 1;
     if (g > KAL_RASTER_MAX) { *G = -1; return SL_OK; }
+    /* Platz der Ausgaben, sobald G feststeht (vor dem ersten Schreiben) */
+    if ((XG != NULL && (slc_pruef_prod(cx, "sl_kal_raster", "XG", g, k, &s) != SL_OK ||
+                        slc_pruef_cap(cx, "sl_kal_raster", "XG", cap_XG, s) != SL_OK)) ||
+        (tage != NULL && slc_pruef_cap(cx, "sl_kal_raster", "tage", cap_tage, g) != SL_OK))
+        return cx->status;
     *G = g;
     if (zeile) for (i = 0; i < n; i++) zeile[i] = (int64_t) floor(day[i]) - z0 + 1;
     if (tage) for (t = 0; t < g; t++) tage[t] = (double) (z0 + t);
@@ -538,8 +558,8 @@ int sl_kal_raster(sl_ctx *cx, int64_t n, const double *day, int64_t k, const dou
     return st;
 }
 
-int sl_kal_kalender(sl_ctx *cx, int art, int64_t nq, const int64_t *len, const double *tage, double lo, double hi,
-                    double *out, int64_t *m)
+int sl_kal_kalender(sl_ctx *cx, int art, int64_t nq, const int64_t *len, int64_t n_tage, const double *tage, double lo,
+                    double hi, int64_t cap_out, double *out, int64_t *m)
 {
     int64_t q, i, j, c = 0, tot = 0, nn, *pos = NULL, *off = NULL;
     double d;
@@ -547,11 +567,15 @@ int sl_kal_kalender(sl_ctx *cx, int art, int64_t nq, const int64_t *len, const d
     *m = 0;
     if (art < 0 || art > 2 || nq < 1 || !(lo <= hi)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_kalender");
     for (q = 0; q < nq; q++) { if (len[q] < 0) return sl_fail(cx, SL_EARG, "interner Fehler: kal_kalender"); tot += len[q]; }
+    if (slc_pruef_len(cx, "sl_kal_kalender", "tage", n_tage, tot) != SL_OK ||
+        (out == NULL && slc_pruef_len(cx, "sl_kal_kalender", "out", cap_out, 0) != SL_OK))
+        return cx->status;
     if (art == 0) {                                            /* seq.int(0, hi - lo, 1) + lo */
         d = hi - lo;
         if (!(d < KAL_TAGE_MAX)) return sl_fail(cx, SL_ENOMEM, "kal_kalender: zu viele Tage");
         nn = (int64_t) (d + KAL_SEQ_FUZZ);
         if (!out) { *m = nn + 1; return SL_OK; }
+        if (slc_pruef_cap(cx, "sl_kal_kalender", "out", cap_out, nn + 1) != SL_OK) return cx->status;
         for (i = 0; i <= nn; i++) out[i] = (double) i;
         if (nn > 0 && out[nn] > d) out[nn] = d;                /* wie seq.int: letzter Wert höchstens bis */
         for (i = 0; i <= nn; i++) out[i] = out[i] + lo;
@@ -560,6 +584,7 @@ int sl_kal_kalender(sl_ctx *cx, int art, int64_t nq, const int64_t *len, const d
         return SL_OK;
     }
     if (!out) { *m = art == 1 ? tot : len[0]; return SL_OK; }
+    if (slc_pruef_cap(cx, "sl_kal_kalender", "out", cap_out, art == 1 ? tot : len[0]) != SL_OK) return cx->status;
     if (art == 1) {                                            /* sort(unique(c(...))) */
         for (q = 0, j = 0; q < nq; q++) { if (!sortiert_(len[q], tage + j)) break; j += len[q]; }
         if (q == nq) {                                          /* Quellen aufsteigend: zusammenführen */

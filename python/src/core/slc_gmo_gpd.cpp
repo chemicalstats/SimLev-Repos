@@ -220,13 +220,16 @@ static int start_ok(int n, const double *x, double sigma, double xi)
            isfinite(gpd_nll_raw(n, x, sigma, xi));
 }
 
-int sl_gpd_fit(sl_ctx *cx, int n, const double *x, const sl_opt_ctrl *ctrl, double *scale,
+int sl_gpd_fit(sl_ctx *cx, int n, const double *x, int64_t n_parscale, const sl_opt_ctrl *ctrl, double *scale,
                double *shape, double *loglik, int *code)
 {
     gpd_data d;
     sl_opt_ctrl c;
     double sg, xs, m, v, th[2], lo[2], hi[2], fmin;
     int st, iter, nfev, r, found = 0;
+    if (slc_pruef_len(cx, "sl_gpd_fit", "parscale", n_parscale, (ctrl != NULL && ctrl->parscale != NULL) ? 2 : 0)
+        != SL_OK)
+        return cx->status;
     st = check_exc(cx, n, x, GPD_FIT_N_MIN);
     if (st != SL_OK) return st;
     m = slc_mean(n, x);                     /* n >= 10 (check_exc) */
@@ -259,7 +262,9 @@ int sl_gpd_fit(sl_ctx *cx, int n, const double *x, const sl_opt_ctrl *ctrl, doub
     hi[0] = INFINITY; hi[1] = GPD_XI_HI;
     if (ctrl) c = *ctrl;
     else { sl_opt_ctrl_default(&c, SL_OPT_PBFGS); c.maxit = GPD_MAXIT; c.reltol = GPD_RELTOL; }
-    st = sl_minimize(cx, SL_OPT_PBFGS, 2, th, lo, hi, &c, gpd_obj, gpd_gr, &d, &fmin, code, &iter, &nfev);
+    /* parscale aus ctrl des Aufrufers (n_parscale Werte, oben geprüft); lo, hi je 2 Werte */
+    st = sl_minimize(cx, SL_OPT_PBFGS, 2, th, 2, lo, 2, hi, c.parscale ? n_parscale : 0, &c, gpd_obj, gpd_gr, &d, &fmin,
+                     code, &iter, &nfev);
     if (st != SL_OK) return st;
     if (!isfinite(fmin)) return sl_fail(cx, SL_ECONV, "GPD: Log-Likelihood nicht endlich (Code %d)", *code);
     *scale = sl_exp(th[0]);

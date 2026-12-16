@@ -55,8 +55,9 @@ function boot_idx_regime(regimes, trans, n_out; stream = nothing)
     out = Vector{Int32}(undef, _nout(n_out))
     _draw(stream) do st
         cx = _ctx()
-        s = ccall((:sl_boot_idx_regime, LIBSLC), Cint, (Ptr{Cvoid}, Ref{Stream}, Cint, Ptr{Int32}, Cint, Ptr{Float64}, Cint, Ptr{Int32}),
-                  cx, st, Cint(length(rg)), rg, Cint(K), tr, Cint(length(out)), out)
+        s = ccall((:sl_boot_idx_regime, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Ptr{Int32}, Cint, Int64, Ptr{Float64}, Cint, Ptr{Int32}),
+                  cx, st, Cint(length(rg)), rg, Cint(K), Int64(length(tr)), tr, Cint(length(out)), out)
         _finish(cx, s); out
     end
 end
@@ -77,8 +78,9 @@ function boot_wild(returns, type; stream = nothing)
     x = _fm(returns); n, k = size(x); out = similar(x)
     _draw(stream) do st
         cx = _ctx()
-        s = ccall((:sl_boot_wild, LIBSLC), Cint, (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Ptr{Float64}, Cint, Ptr{Float64}),
-                  cx, st, Cint(n), Cint(k), x, Cint(type), out)
+        s = ccall((:sl_boot_wild, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}),
+                  cx, st, Cint(n), Cint(k), Int64(length(x)), x, Cint(type), Int64(length(out)), out)
         _finish(cx, s); out
     end
 end
@@ -87,8 +89,9 @@ function boot_reset(returns, p_break; stream = nothing)
     x = _fm(returns); n, k = size(x); out = similar(x)
     _draw(stream) do st
         cx = _ctx()
-        s = ccall((:sl_boot_reset, LIBSLC), Cint, (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Ptr{Float64}, Float64, Ptr{Float64}),
-                  cx, st, Cint(n), Cint(k), x, Float64(p_break), out)
+        s = ccall((:sl_boot_reset, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64}),
+                  cx, st, Cint(n), Cint(k), Int64(length(x)), x, Float64(p_break), Int64(length(out)), out)
         _finish(cx, s); out
     end
 end
@@ -101,11 +104,13 @@ function boot_evt(returns, base, n_out, p_l, thresh_l, scale_l, shape_l, pool_l,
     _draw(stream) do st
         cx = _ctx()
         s = ccall((:sl_boot_evt, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Ptr{Float64}, Cint, Cint, Cint, Float64, Float64, Float64, Float64, Cint, Ptr{Int32},
-                   Float64, Float64, Float64, Float64, Cint, Ptr{Int32}, Cint, Ptr{Int32}, Ptr{Float64}, Ptr{Int32}),
-                  cx, st, Cint(n), Cint(k), x, Cint(base), Cint(joint ? 1 : 0), Cint(no), Float64(p_l), Float64(thresh_l), Float64(scale_l), Float64(shape_l),
-                  Cint(length(pl)), pl, Float64(p_r), Float64(thresh_r), Float64(scale_r), Float64(shape_r), Cint(length(pr)), pr,
-                  Cint(length(bk)), bk, out, idx)
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Float64,
+                   Float64, Float64, Cint, Ptr{Int32}, Float64, Float64, Float64, Float64, Cint, Ptr{Int32}, Cint,
+                   Ptr{Int32}, Int64, Ptr{Float64}, Ptr{Int32}),
+                  cx, st, Cint(n), Cint(k), Int64(length(x)), x, Cint(base), Cint(joint ? 1 : 0), Cint(no),
+                  Float64(p_l), Float64(thresh_l), Float64(scale_l), Float64(shape_l), Cint(length(pl)), pl,
+                  Float64(p_r), Float64(thresh_r), Float64(scale_r), Float64(shape_r), Cint(length(pr)), pr,
+                  Cint(length(bk)), bk, Int64(length(out)), out, idx)
         _finish(cx, s)
         _P.RList("ret" => out, "idx" => idx)
     end
@@ -127,12 +132,15 @@ function boot_garch(n_out, base, k, mu, omega, alpha, beta, gamma, s2_init, z_ba
     _draw(stream) do st
         cx = _ctx()
         s = ccall((:sl_boot_garch, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Cint, Float64, Float64, Float64, Float64, Float64, Float64, Cint, Ptr{Float64},
-                   Cint, Ptr{Int32}, Cint, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64},
-                   Ptr{Float64}, Ptr{Float64}, Ptr{Int32}),
-                  cx, st, Cint(no), Cint(base), Cint(k), Float64(mu), Float64(omega), Float64(alpha), Float64(beta), Float64(gamma),
-                  Float64(s2_init), Cint(length(zb)), zb, Cint(length(vl)), vl, Cint(m), c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8],
-                  out, idx)
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Cint, Float64, Float64, Float64, Float64, Float64, Float64,
+                   Cint, Ptr{Float64}, Cint, Ptr{Int32}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+                   Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Int64,
+                   Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Int32}),
+                  cx, st, Cint(no), Cint(base), Cint(k), Float64(mu), Float64(omega), Float64(alpha), Float64(beta),
+                  Float64(gamma), Float64(s2_init), Cint(length(zb)), zb, Cint(length(vl)), vl, Cint(m), c[1],
+                  Int64(length(c[2])), c[2], Int64(length(c[3])), c[3], Int64(length(c[4])), c[4], Int64(length(c[5])),
+                  c[5], Int64(length(c[6])), c[6], Int64(length(c[7])), c[7], Int64(length(c[8])), c[8],
+                  Int64(length(out)), out, idx)
         _finish(cx, s)
         _P.RList("ret" => out, "idx" => idx)
     end
@@ -162,14 +170,21 @@ function boot_ms_garch(n_out, base, k, K, mu, omega, alpha, beta, gamma, phi, la
     _draw(stream) do st
         cx = _ctx()
         s = GC.@preserve hs ccall((:sl_boot_ms_garch, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-                   Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Cdouble,
-                   Ptr{Int32}, Ptr{Int32}, Cint,
-                   Ptr{Float64}, Cint, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64},
-                   Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Int32}, Ptr{Int32}),
-                  cx, st, Cint(no), Cint(base), Cint(k), Cint(K), v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11],
-                  hp, Float64(vref), off, pidx, Cint(length(zb)), zb, Cint(m), c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], out, idx,
-                  reg, ho)
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Cint, Cint, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+                   Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+                   Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+                   Ptr{Float64}, Cdouble, Int64, Ptr{Int32}, Int64, Ptr{Int32}, Cint, Ptr{Float64}, Cint, Ptr{Int32},
+                   Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+                   Ptr{Int32}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Int32}, Ptr{Int32},
+                   Ptr{Int32}),
+                  cx, st, Cint(no), Cint(base), Cint(k), Cint(K), v[1], Int64(length(v[2])), v[2], Int64(length(v[3])),
+                  v[3], Int64(length(v[4])), v[4], Int64(length(v[5])), v[5], Int64(length(v[6])), v[6],
+                  Int64(length(v[7])), v[7], Int64(length(v[8])), v[8], Int64(length(v[9])), v[9], Int64(length(v[10])),
+                  v[10], Int64(length(v[11])), v[11], Int64(hs === nothing ? 0 : length(hs)), hp, Float64(vref),
+                  Int64(length(off)), off, Int64(length(pidx)), pidx, Cint(length(zb)), zb, Cint(m), c[1],
+                  Int64(length(c[2])), c[2], Int64(length(c[3])), c[3], Int64(length(c[4])), c[4], Int64(length(c[5])),
+                  c[5], Int64(length(c[6])), c[6], Int64(length(c[7])), c[7], Int64(length(c[8])), c[8],
+                  Int64(length(out)), out, idx, reg, ho)
         _finish(cx, s)
         _P.RList("ret" => out, "idx" => idx, "regime" => reg, "hoch" => ho[1] != 0)
     end

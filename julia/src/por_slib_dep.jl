@@ -13,9 +13,10 @@ function scen_ep_prep(X::Matrix{Float64}, prior, own::Vector{Bool}, ctr::Vector{
     p = Vector{Float64}(undef, T); m0 = Vector{Float64}(undef, K); sdc = Vector{Float64}(undef, K); flat = zeros(UInt8, K)
     ow = UInt8.(own)
     cx = _ctx()
-    s = GC.@preserve pr ccall((:sl_scen_ep_prep, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{UInt8},
-              Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{UInt8}), cx, Int64(T), Cint(K), X,
-              pr isa Vector ? pointer(pr) : pr, ow, ctr, p, m0, sdc, flat)
+    s = GC.@preserve pr ccall((:sl_scen_ep_prep, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64},
+              Ptr{Float64}, Ptr{UInt8}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{UInt8}), cx,
+              Int64(T), Cint(K), Int64(length(X)), X, pr isa Vector ? pointer(pr) : pr, ow, Int64(length(ctr)), ctr, p,
+              m0, sdc, flat)
     _finish(cx, s)
     return p, m0, sdc, flat .!= 0
 end
@@ -31,11 +32,14 @@ function scen_ep_solve(X::Matrix{Float64}, F::Matrix{Float64}, art::Vector{Int32
     q = Vector{Float64}(undef, T); viol = Vector{Float64}(undef, m)
     vmax = Ref{Float64}(0.0); effn = Ref{Float64}(0.0); code = Ref{Cint}(0); conv = Ref{Cint}(0)
     cx = _ctx_intr()
-    s = ccall((:sl_scen_ep_solve, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Cint, Ptr{Float64}, Cint,
-              Ptr{Int32}, Ptr{Int32}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-              Ptr{Int32}, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Float64}, Ref{Float64},
-              Ref{Cint}, Ref{Cint}), cx, Int64(T), Cint(K), X, Cint(size(F, 2)), F, Cint(m), art, j1, j2, c1, c2, val, s1,
-              s2, sg, p, Cint(regel), q, C_NULL, viol, vmax, effn, code, conv)
+    s = ccall((:sl_scen_ep_solve, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Cint, Int64,
+              Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Int32}, Int64, Ptr{Int32}, Int64, Ptr{Float64}, Int64,
+              Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Int32},
+              Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Float64}, Ref{Float64}, Ref{Cint},
+              Ref{Cint}), cx, Int64(T), Cint(K), Int64(length(X)), X, Cint(size(F, 2)), Int64(length(F)), F, Cint(m),
+              art, Int64(length(j1)), j1, Int64(length(j2)), j2, Int64(length(c1)), c1, Int64(length(c2)), c2,
+              Int64(length(val)), val, Int64(length(s1)), s1, Int64(length(s2)), s2, Int64(length(sg)), sg, p,
+              Cint(regel), q, C_NULL, viol, vmax, effn, code, conv)
     if s == _SL_EINTR
         ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
         throw(InterruptException())
@@ -51,8 +55,10 @@ function scen_wstats(X::Matrix{Float64}, ka::Integer, p::Vector{Float64}, q::Vec
     (1 <= ka <= K && length(p) == T && length(q) == T) || error("interner Fehler: scen_wstats")
     summ = Matrix{Float64}(undef, K, 4); R = Matrix{Float64}(undef, ka, ka); cw = Ref{Cint}(0)
     cx = _ctx()
-    s = ccall((:sl_scen_wstats, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-              Ptr{Float64}, Ptr{Float64}, Ref{Cint}), cx, Int64(T), Cint(K), Cint(ka), X, p, q, summ, R, cw)
+    s = ccall((:sl_scen_wstats, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Cint, Int64, Ptr{Float64}, Ptr{Float64},
+              Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Cint}), cx, Int64(T), Cint(K),
+              Cint(ka), Int64(length(X)), X, p, Int64(length(q)), q, Int64(length(summ)), summ, Int64(length(R)), R,
+              cw)
     _finish(cx, s)
     return summ, R, Int(cw[])
 end

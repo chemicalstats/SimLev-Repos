@@ -180,7 +180,8 @@ static PyObject *slc_sample(PyObject *self, PyObject *args)
         pp = (const double *) pb.buf;
     }
     ctx_init(&cx);
-    rc = sl_sample(&cx, &r, (int64_t) n, (int64_t) NITEMS(o), replace, pp, (int32_t *) o.buf);
+    rc = sl_sample(&cx, &r, (int64_t) n, (int64_t) NITEMS(o), replace, pp ? (int64_t) NITEMS(pb) : 0, pp,
+                   (int32_t *) o.buf);
     if (rc == SL_OK) put_state(&v, &r);
     PyBuffer_Release(&v);
     PyBuffer_Release(&o);
@@ -217,8 +218,9 @@ static PyObject *slc_pooled_draw(PyObject *self, PyObject *args)
         return NULL;
     }
     ctx_init(&cx);
-    rc = sl_pooled_draw(&cx, &r, (int64_t) NITEMS(bn), (const int64_t *) bn.buf, (const double *) bw.buf, L,
-                        (int64_t) nper, (int64_t) n, (int32_t *) bc.buf, (int32_t *) br.buf);
+    rc = sl_pooled_draw(&cx, &r, (int64_t) NITEMS(bn), (const int64_t *) bn.buf, (int64_t) NITEMS(bw),
+                        (const double *) bw.buf, L, (int64_t) nper, (int64_t) n, (int64_t) NITEMS(bc),
+                        (int32_t *) bc.buf, (int64_t) NITEMS(br), (int32_t *) br.buf);
     if (rc == SL_OK) put_state(&v, &r);
     PyBuffer_Release(&v); PyBuffer_Release(&bc); PyBuffer_Release(&br); PyBuffer_Release(&bn); PyBuffer_Release(&bw);
     if (finish(&cx, rc) < 0) return NULL;

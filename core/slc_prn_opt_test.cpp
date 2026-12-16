@@ -138,22 +138,31 @@ static void tf_g(const double *x, double *g, void *d)
     (void) sl_opt_testfn(t->id, t->n, x, g);
 }
 
-int sl_opt_test_minimize(sl_ctx *cx, int id, int method, int n, double *x, const double *lo, const double *hi,
-                         const sl_opt_ctrl *ctrl, int use_grad, double *fmin, int *code, int *iter, int *nfev,
-                         int *ntot)
+int sl_opt_test_minimize(sl_ctx *cx, int id, int method, int n, double *x, int64_t n_lo, const double *lo,
+                         int64_t n_hi, const double *hi, int64_t n_parscale, const sl_opt_ctrl *ctrl, int use_grad,
+                         double *fmin, int *code, int *iter, int *nfev, int *ntot)
 {
     tf_data d;
     int st;
+    const double *ps = ctrl ? ctrl->parscale : NULL;
+    if (slc_pruef_len(cx, "sl_opt_test_minimize", "lo", n_lo, lo ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_opt_test_minimize", "hi", n_hi, hi ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_opt_test_minimize", "parscale", n_parscale, ps ? n : 0) != SL_OK)
+        return cx->status;
     d.id = id; d.n = n; d.cnt = 0;
-    st = sl_minimize(cx, method, n, x, lo, hi, ctrl, tf_f, use_grad ? tf_g : NULL, &d, fmin, code, iter, nfev);
+    st = sl_minimize(cx, method, n, x, n_lo, lo, n_hi, hi, n_parscale, ctrl, tf_f, use_grad ? tf_g : NULL, &d, fmin,
+                     code, iter, nfev);
     if (ntot) *ntot = d.cnt;
     return st;
 }
 
-int sl_opt_test_numgrad(sl_ctx *cx, int id, int n, const double *x, const double *lo, const double *hi,
-                        double *g, int *nfev)
+int sl_opt_test_numgrad(sl_ctx *cx, int id, int n, const double *x, int64_t n_lo, const double *lo, int64_t n_hi,
+                        const double *hi, double *g, int *nfev)
 {
     tf_data d;
+    if (slc_pruef_len(cx, "sl_opt_test_numgrad", "lo", n_lo, lo ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_opt_test_numgrad", "hi", n_hi, hi ? n : 0) != SL_OK)
+        return cx->status;
     d.id = id; d.n = n; d.cnt = 0;
-    return sl_numgrad(cx, n, x, lo, hi, sl_opt_testfn(id, n, x, NULL), tf_f, &d, g, nfev);
+    return sl_numgrad(cx, n, x, n_lo, lo, n_hi, hi, sl_opt_testfn(id, n, x, NULL), tf_f, &d, g, nfev);
 }

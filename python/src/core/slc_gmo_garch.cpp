@@ -186,7 +186,7 @@ int sl_garch11_filter(sl_ctx *cx, int n, const double *eps, double omega, double
 
 int sl_garch11_npar(int gjr) { return gjr ? 5 : 4; }
 
-void sl_garch11_unpack(int gjr, const double *th, double *par)
+void slc_garch11_unpack(int gjr, const double *th, double *par)
 {
     par[0] = th[0];
     par[1] = sl_exp(th[1]);
@@ -203,8 +203,20 @@ void sl_garch11_unpack(int gjr, const double *th, double *par)
     }
 }
 
-int sl_garch11_pack(sl_ctx *cx, int gjr, const double *par, double *th)
+int sl_garch11_unpack(sl_ctx *cx, int gjr, int64_t n_theta, const double *theta, int64_t cap_par, double *par)
 {
+    if (slc_pruef_len(cx, "sl_garch11_unpack", "theta", n_theta, sl_garch11_npar(gjr)) != SL_OK ||
+        slc_pruef_cap(cx, "sl_garch11_unpack", "par", cap_par, 5) != SL_OK)
+        return cx->status;
+    slc_garch11_unpack(gjr, theta, par);
+    return SL_OK;
+}
+
+int sl_garch11_pack(sl_ctx *cx, int gjr, int64_t n_par, const double *par, int64_t cap_theta, double *th)
+{
+    if (slc_pruef_len(cx, "sl_garch11_pack", "par", n_par, 5) != SL_OK ||
+        slc_pruef_cap(cx, "sl_garch11_pack", "theta", cap_theta, sl_garch11_npar(gjr)) != SL_OK)
+        return cx->status;
     double om = par[1], al = par[2], be = par[3], ga = gjr ? par[4] : 0.0;
     double r = 1.0 - al - ga / 2.0 - be;
     if (!isfinite(par[0]) || !(om > 0.0) || !(al > 0.0) || !(be > 0.0) || (gjr && !(al + ga > 0.0)) || !(r > 0.0) ||
@@ -238,10 +250,11 @@ static double nll_par(int n, const double *e, const double *par, double s2_init)
     return isfinite(tot) ? tot : INFINITY;
 }
 
-int sl_garch11_nll(sl_ctx *cx, int n, const double *e, int gjr, const double *par, double s2_init,
+int sl_garch11_nll(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_par, const double *par, double s2_init,
                    double *nll)
 {
     double p[5];
+    if (slc_pruef_len(cx, "sl_garch11_nll", "par", n_par, 5) != SL_OK) return cx->status;
     int st = check_series(cx, n, e, 1, "garch11_nll");
     if (st != SL_OK) return st;
     memcpy(p, par, 4 * sizeof(double));
@@ -257,7 +270,7 @@ static double garch_obj(const double *th, void *data)
 {
     const garch_data *d = (const garch_data *) data;
     double par[5];
-    sl_garch11_unpack(d->gjr, th, par);
+    slc_garch11_unpack(d->gjr, th, par);
     return nll_par(d->n, d->e, par, d->s2_init);
 }
 
@@ -392,9 +405,12 @@ static GARCH_FG_INLINE void nll_screen(int n, const double *e, double mu, const 
     }
 }
 
-int sl_garch11_grad(sl_ctx *cx, int n, const double *e, int gjr, const double *theta, double s2_init,
-                    double *nll, double *grad)
+int sl_garch11_grad(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_theta, const double *theta,
+                    double s2_init, double *nll, int64_t cap_grad, double *grad)
 {
+    if (slc_pruef_len(cx, "sl_garch11_grad", "theta", n_theta, sl_garch11_npar(gjr)) != SL_OK ||
+        slc_pruef_cap(cx, "sl_garch11_grad", "grad", cap_grad, sl_garch11_npar(gjr)) != SL_OK)
+        return cx->status;
     int st = check_series(cx, n, e, 1, "garch11_grad");
     if (st != SL_OK) return st;
     if (isnan(s2_init)) s2_init = var_c(n, e, mean_c(n, e));
@@ -828,8 +844,8 @@ static void fg_gr(const double *th, double *g, void *data)
     else gjr_fg(d->n, d->e, th, d->s2_init, g);
 }
 
-static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_ctrl *ctrl, double *par,
-                   double *loglik, int *code)
+static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, int64_t n_parscale, const sl_opt_ctrl *ctrl,
+                   double *par, double *loglik, int *code)
 {
     sl_opt_ctrl c;
     double ths[GRID_NG][5], fs[GRID_NG], th[5], best_th[5], best = INFINITY, ps[5], fmin;
@@ -840,7 +856,7 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_c
         p[0] = m;
         p[1] = v * (1.0 - grid_g[i][0] - grid_g[i][1] / 2.0 - grid_g[i][2]);
         p[2] = grid_g[i][0]; p[3] = grid_g[i][2]; p[4] = grid_g[i][1];
-        if (sl_garch11_pack(cx, 1, p, ths[i]) != SL_OK) return cx->status;
+        if (sl_garch11_pack(cx, 1, 5, p, 5, ths[i]) != SL_OK) return cx->status;
         fs[i] = garch_obj(ths[i], d);
         if (isfinite(fs[i])) any = 1;
     }
@@ -851,6 +867,7 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_c
         ps[0] = sqrt(v);
         for (i = 1; i < 5; i++) ps[i] = 1.0;
         c.parscale = ps;
+        n_parscale = 5;
     }
     k.d = d;
     *code = -1;
@@ -858,7 +875,9 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_c
         if (!isfinite(fs[i])) continue;
         memcpy(th, ths[i], sizeof th);
         k.have = 0;
-        st = sl_minimize(cx, SL_OPT_BFGS, 5, th, NULL, NULL, &c, fg_obj, fg_gr, &k, &fmin, &cd, &iter, &nfev);
+        /* parscale: ps (5 Werte) oder aus ctrl des Aufrufers (n_parscale Werte, in sl_garch11_fit geprüft) */
+        st = sl_minimize(cx, SL_OPT_BFGS, 5, th, 0, NULL, 0, NULL, n_parscale, &c, fg_obj, fg_gr, &k, &fmin, &cd, &iter,
+                         &nfev);
         if (st != SL_OK) return st;
         if (!have || fmin < best) { memcpy(best_th, th, sizeof th); best = fmin; *code = cd; have = 1; }
     }
@@ -870,44 +889,50 @@ static int fit_gjr(sl_ctx *cx, garch_data *d, double m, double v, const sl_opt_c
         p[0] = m;
         p[1] = v * (1.0 - grid_x[i][0] - grid_x[i][1] / 2.0 - grid_x[i][2]);
         p[2] = grid_x[i][0]; p[3] = grid_x[i][2]; p[4] = grid_x[i][1];
-        if (sl_garch11_pack(cx, 1, p, th) != SL_OK) return cx->status;
+        if (sl_garch11_pack(cx, 1, 5, p, 5, th) != SL_OK) return cx->status;
         fx = garch_obj(th, d);
         if (!isfinite(fx)) continue;
         k.have = 0;
-        st = sl_minimize(cx, SL_OPT_BFGS, 5, th, NULL, NULL, &c, fg_obj, fg_gr, &k, &fmin, &cd, &iter, &nfev);
+        st = sl_minimize(cx, SL_OPT_BFGS, 5, th, 0, NULL, 0, NULL, n_parscale, &c, fg_obj, fg_gr, &k, &fmin, &cd, &iter,
+                         &nfev);
         if (st != SL_OK) return st;
         if (isfinite(fmin) && (!have || !isfinite(best) || fmin < best - GJR_BESSER_REL * fabs(best))) { memcpy(best_th, th, sizeof th); best = fmin; *code = cd; have = 1; }
     }
     if (!isfinite(best)) return sl_fail(cx, SL_ECONV, "GARCH: Log-Likelihood nicht endlich (Code %d)", *code);
-    sl_garch11_unpack(1, best_th, par);
+    slc_garch11_unpack(1, best_th, par);
     *loglik = -best;
     return SL_OK;
 }
 
-int sl_garch11_fit(sl_ctx *cx, int n, const double *e, int gjr, const sl_opt_ctrl *ctrl,
-                   double *par, double *loglik, int *code)
+int sl_garch11_fit(sl_ctx *cx, int n, const double *e, int gjr, int64_t n_parscale, const sl_opt_ctrl *ctrl,
+                   int64_t cap_par, double *par, double *loglik, int *code)
 {
     garch_data d;
     double m, v;
+    if (slc_pruef_len(cx, "sl_garch11_fit", "parscale", n_parscale,
+                      (ctrl != NULL && ctrl->parscale != NULL) ? sl_garch11_npar(gjr) : 0) != SL_OK ||
+        slc_pruef_cap(cx, "sl_garch11_fit", "par", cap_par, 5) != SL_OK)
+        return cx->status;
     int st = check_series(cx, n, e, GARCH_FIT_N_MIN, "GARCH");
     if (st != SL_OK) return st;
     m = mean_c(n, e);
     v = var_c(n, e, m);
     if (!(v > 0.0) || !isfinite(v)) return sl_fail(cx, SL_EARG, "GARCH: Varianz der Reihe ist 0");
     d.n = n; d.gjr = gjr; d.e = e; d.s2_init = v;
-    if (gjr) return fit_gjr(cx, &d, m, v, ctrl, par, loglik, code);
+    if (gjr) return fit_gjr(cx, &d, m, v, n_parscale, ctrl, par, loglik, code);
     return fit_sgarch(cx, n, e, m, v, ctrl, par, loglik, code);
 }
 
 /* ── ganze Stufe wie .fit_garch11 ── */
 
-int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, int raw, double *par, double *loglik,
-                        int *code, int *method, double *s2, double *z, double *s2_init,
+int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, int raw, int64_t cap_par, double *par,
+                        double *loglik, int *code, int *method, double *s2, double *z, double *s2_init,
                         double *persistence, int *warn, double *lv_ratio)
 {
     double mu, sv, om, al, be, ga, v0, mz, sz, pers, lv;
     double *eps;
     int t, st;
+    if (slc_pruef_cap(cx, "sl_garch11_estimate", "par", cap_par, 5) != SL_OK) return cx->status;
     st = check_series(cx, n, e, GARCH_EST_N_MIN, "GARCH");
     if (st != SL_OK) return st;
     mu = mean_c(n, e);
@@ -925,7 +950,7 @@ int sl_garch11_estimate(sl_ctx *cx, int n, const double *e, int gjr, int raw, do
         int cd;
         sl_ctx_init(&c2);
         c2.interrupted = cx->interrupted; c2.host = cx->host;
-        st = sl_garch11_fit(&c2, n, e, gjr, NULL, p, &ll, &cd);
+        st = sl_garch11_fit(&c2, n, e, gjr, 0, NULL, 5, p, &ll, &cd);
         if (st == SL_EINTR) return sl_fail(cx, SL_EINTR, "%s", c2.msg);
         if (st == SL_OK && isfinite(ll) && slc_all_finite(5, p)) {
             memcpy(par, p, 5 * sizeof(double));

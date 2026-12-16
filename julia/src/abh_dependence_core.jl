@@ -22,7 +22,7 @@ function kendall_tau_core(x, y)
     length(y) >= n || chk_stop("c.m_kendall_tau_core", n, length(y))
     out = Ref(0.0)
     CAbi.check(SimLev.SLib.simlev_c_kendall_tau_core(
-                     x, y, n, out))
+                     x, n, y, Int64(length(y)), out))
     return out[]
 end
 
@@ -44,8 +44,8 @@ function quantile_reg_core(y, X, tau::Real, beta0, sc::Real, tol::Real, maxit::I
     out = Vector{Float64}(undef, p)
     opt = Ref{Cint}(0)
     CAbi.check(SimLev.SLib.simlev_c_quantile_reg_core(
-                     y, length(y), X, n, p, Float64(tau), beta, length(beta), Float64(sc), Float64(tol), Int(maxit),
-                     out, opt), QuantileRegError)
+                     y, length(y), X, Int64(length(X)), n, p, Float64(tau), beta, length(beta), Float64(sc),
+                     Float64(tol), Int(maxit), out, opt), QuantileRegError)
     return out, opt[] == 1
 end
 
@@ -58,7 +58,8 @@ function tail_reg_boot(y::Vector{Float64}, X1::Matrix{Float64}, tau::Vector{Floa
     SimLev.SLib._draw(stream) do st
         _cabi_ctx() do cx
             SimLev.SLib.simlev_c_tail_reg_boot(
-                  st, y, X1, n, p, tau, nq, est, block, Int64(B), se, lo, hi, nf, cx)
+                  st, y, X1, Int64(length(X1)), n, p, tau, nq, est, Int64(length(est)), block, Int64(B), se,
+                  Int64(length(se)), lo, Int64(length(lo)), hi, Int64(length(hi)), nf, cx)
         end
     end
     return se, lo, hi, Int(nf[])
@@ -71,7 +72,8 @@ function tail_covar_boot(ys::Vector{Float64}, Xa::Matrix{Float64}, M::Matrix{Flo
     out = Matrix{Float64}(undef, 7, na)
     SimLev.SLib._draw(stream) do st
         _cabi_ctx() do cx
-            SimLev.SLib.simlev_c_tail_covar_boot(st, ys, Xa, n, na, M, m, q, block, Int64(B), out, cx)
+            SimLev.SLib.simlev_c_tail_covar_boot(st, ys, Xa, Int64(length(Xa)), n, na, M, Int64(length(M)), m, q, block,
+                                                 Int64(B), out, Int64(length(out)), cx)
         end
     end
     return out

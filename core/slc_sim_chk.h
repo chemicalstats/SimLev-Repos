@@ -23,9 +23,11 @@ extern "C" {
  * relativ |v / ref - 1| > thr + 1e-12. handel n (0 = kein Handelstag: die Zeile zählt wie NA) oder NULL.
  * regel 0: wie bis 1.6.6 (jeder eigene Auslöser und jede UND-Gruppe mit eigener Referenz). regel 1 (seit 1.7.0):
  * relativ löst nach einer Referenz 0 der erste Wert != 0 aus (Wiedereinstieg; nur die allererste Referenz kommt still
- * vom ersten Wert ohne NA), und nach jedem Auslöser schreiben alle Teile mit Wert ihre Referenz fort. */
-int sl_trig_run(sl_ctx *cx, int64_t n, int64_t nleaf, const double *V, const unsigned char *abs, const double *thr,
-                const int32_t *grp, int modus, int regel, const int *handel, unsigned char *trig) SL_NOTHROW;
+ * vom ersten Wert ohne NA), und nach jedem Auslöser schreiben alle Teile mit Wert ihre Referenz fort.
+ * Längen: n_V = n nleaf, n_abs = n_thr = n_grp = nleaf, n_handel = n (handel NULL: 0), cap_trig >= n. */
+int sl_trig_run(sl_ctx *cx, int64_t n, int64_t nleaf, int64_t n_V, const double *V, int64_t n_abs,
+                const unsigned char *abs, int64_t n_thr, const double *thr, int64_t n_grp, const int32_t *grp,
+                int modus, int regel, int64_t n_handel, const int *handel, int64_t cap_trig, unsigned char *trig) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

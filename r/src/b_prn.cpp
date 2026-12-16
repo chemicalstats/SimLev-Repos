@@ -48,6 +48,12 @@ static const double *opt_bound(SEXP b, int n, const char *what)
     return REAL(b);
 }
 
+/* Länge eines wahlweisen Felds (NULL: 0) */
+static int64_t opt_len(SEXP b)
+{
+    return b == R_NilValue ? 0 : (int64_t) XLENGTH(b);
+}
+
 static SEXP result_list(const double *par, int n, double f, int code, int iter, int nfev, int ngev, int ntot, int reason)
 {
     const char *nm[] = {"par", "value", "convergence", "iterations", "nfev", "ngev", "evaluations", "message"};
@@ -100,8 +106,9 @@ SEXP C_sl_opt_minimize_test(SEXP id, SEXP method, SEXP x0, SEXP lo, SEXP hi, SEX
     get_ctrl(ctrl, parscale, n, &c, m);
     x = PROTECT(Rf_duplicate(x0));
     ctx_init(&cx);
-    st = sl_opt_test_minimize(&cx, int1_strict(id, "id"), m, n, REAL(x), opt_bound(lo, n, "lower"), opt_bound(hi, n, "upper"),
-                              &c, int1_strict(use_grad, "use_grad"), &f, &code, &iter, &nfev, &ntot);
+    st = sl_opt_test_minimize(&cx, int1_strict(id, "id"), m, n, REAL(x), opt_len(lo), opt_bound(lo, n, "lower"),
+                              opt_len(hi), opt_bound(hi, n, "upper"), opt_len(parscale), &c,
+                              int1_strict(use_grad, "use_grad"), &f, &code, &iter, &nfev, &ntot);
     finish(&cx, st, 1);
     out = result_list(REAL(x), n, f, code, iter, nfev, NA_INTEGER, ntot, -1);
     UNPROTECT(1);
@@ -118,8 +125,8 @@ SEXP C_sl_numgrad_test(SEXP id, SEXP x, SEXP lo, SEXP hi)
     n = (int) XLENGTH(x);
     g = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_opt_test_numgrad(&cx, int1_strict(id, "id"), n, REAL(x), opt_bound(lo, n, "lower"), opt_bound(hi, n, "upper"),
-                             REAL(g), &cnt);
+    st = sl_opt_test_numgrad(&cx, int1_strict(id, "id"), n, REAL(x), opt_len(lo), opt_bound(lo, n, "lower"),
+                             opt_len(hi), opt_bound(hi, n, "upper"), REAL(g), &cnt);
     finish(&cx, st, 1);
     UNPROTECT(1);
     return g;

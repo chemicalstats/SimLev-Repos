@@ -136,6 +136,32 @@
 #define SVIX_PRETTY_ZELLE_MAX 10
 namespace simlev {
 
+// Laengen der Felder der Kerne dieser Datei (Meldungen wie die Pruefhilfen des Kerns, slc_gkx_internal.h): ist == soll
+// bzw. ist >= soll; por_prod_ bildet a b ohne Ueberlauf (negativer Faktor oder Ueberlauf: Fehler)
+static inline void por_len_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist != soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld, (long long) ist, (long long) soll);
+}
+static inline void por_cap_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist < soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld, (long long) ist,
+                (long long) soll);
+}
+static inline int64_t por_prod_(const char* fn, const char* feld, int64_t a, int64_t b) {
+  int64_t p = 0;
+  if (a < 0 || b < 0 || __builtin_mul_overflow(a, b, &p))
+    SIMLEV_FAIL("interner Fehler: %s: Laenge von %s nicht darstellbar (%lld x %lld)", fn, feld, (long long) a,
+                (long long) b);
+  return p;
+}
+// Ganzzahliger Steuerwert aus par[] (Methode, Merker): endlich, ganzzahlig und in [lo, hi] vor der Umwandlung, sonst
+// interner Fehler
+static inline int por_par_int_(const char* fn, const char* arg, double x, int lo, int hi) {
+  if (!(x >= lo && x <= hi && x == std::floor(x)))
+    SIMLEV_FAIL("interner Fehler: %s: %s = %.17g außerhalb [%d, %d]", fn, arg, x, lo, hi);
+  return (int) x;
+}
+
 
 
 // ---------------------------------------------------------------------------
@@ -145,8 +171,9 @@ namespace simlev {
 // Projektion auf den Simplex mit Grenzen. g(t) = sum_i clip(v_i - t, lo_i, hi_i)
 // faellt stueckweise linear in t; gesucht ist g(t) = 1. Die Knickpunkte sind
 // v_i - hi_i (Komponente verlaesst die Obergrenze) und v_i - lo_i (erreicht die
-// Untergrenze). Ergebnis ist exakt bis auf Rundung.
-static void proj_box_simplex(const double* v, const double* lo, const double* hi, int n, double* out) {
+// Untergrenze). Ergebnis ist exakt bis auf Rundung. Innere Fassung ohne Laengenpruefung (je Iteration der Loeser);
+// Einstieg fuer die Sprachen: proj_box_simplex.
+static void proj_box_simplex_p(const double* v, const double* lo, const double* hi, int n, double* out) {
   slc_sum slo = 0.0, shi = 0.0;
   for (int i = 0; i < n; ++i) { slo += lo[i]; shi += hi[i]; }
   if (shi <= 1.0) { for (int i = 0; i < n; ++i) out[i] = hi[i]; return; }
@@ -165,6 +192,15 @@ static void proj_box_simplex(const double* v, const double* lo, const double* hi
   }
   if (!found) t_star = t + (k > 0 ? (g - 1.0) / k : 0.0);
   for (int i = 0; i < n; ++i) out[i] = std::min(hi[i], std::max(lo[i], v[i] - t_star));
+}
+
+// Einstieg fuer die Sprachen: v und out je n Werte; Laengen n_lo = n_hi = n (falsch: interner Fehler), dann
+// proj_box_simplex_p.
+static void proj_box_simplex(const double* v, int64_t n_lo, const double* lo, int64_t n_hi, const double* hi, int n,
+                             double* out) {
+  por_len_("proj_box_simplex", "lo", n_lo, n);
+  por_len_("proj_box_simplex", "hi", n_hi, n);
+  proj_box_simplex_p(v, lo, hi, n, out);
 }
 
 // ---------------------------------------------------------------------------
@@ -526,12 +562,12 @@ static int qp_box_simplex_p(int nr, int n, const double* Qa, const double* cvec,
     if (qp_gi_box_simplex(Q, cvec, lo, hi, wg) == 0) { for (int i = 0; i < n; ++i) wout[i] = wg[i]; return 0; }
     std::vector<double> A((size_t) n * n), ev(n > 0 ? n : 1);
     for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) A[i + (size_t) n * j] = Q(i, j);
-    if (n > 0 && sl_eigen_sym(cx, n, A.data(), 0, ev.data(), NULL) != SL_OK) return 1;
+    if (n > 0 && sl_eigen_sym(cx, n, (int64_t) A.size(), A.data(), 0, ev.data(), 0, NULL) != SL_OK) return 1;
     L = n > 0 ? ev[0] : 0.0;
     if (!(L >= QPBS_L_MIN)) L = (L != L) ? L : QPBS_L_MIN;                  // wie max(values, 1e-12) (NaN bleibt)
   }
   std::vector<double> w(n), y(n), wn(n), g(n), tmp(n);
-  proj_box_simplex(w0, lo, hi, n, w.data());
+  proj_box_simplex_p(w0, lo, hi, n, w.data());
   y = w;
   double t = 1.0;
   for (int it = 0; it < maxit; ++it) {
@@ -541,7 +577,7 @@ static int qp_box_simplex_p(int nr, int n, const double* Qa, const double* cvec,
       g[i] = s;
       tmp[i] = y[i] - s / L;
     }
-    proj_box_simplex(tmp.data(), lo, hi, n, wn.data());
+    proj_box_simplex_p(tmp.data(), lo, hi, n, wn.data());
     double dmax = 0.0, dir = 0.0;
     for (int i = 0; i < n; ++i) { dmax = std::max(dmax, std::fabs(wn[i] - w[i])); dir += g[i] * (wn[i] - w[i]); }
     if (dmax < tol) { w = wn; break; }
@@ -556,8 +592,17 @@ static int qp_box_simplex_p(int nr, int n, const double* Qa, const double* cvec,
 }
 
 // Einstieg fuer die Sprachen (Host-Sichten): wie qp_box_simplex_p, Fehler von sl_eigen_sym mit SIMLEV_FAIL.
+// Laengen (geprueft vor jeder Arbeit): Q mindestens so viele Zeilen wie Spalten, cvec, lo, hi, w0 je Q.ncol() Werte.
 static auto qp_box_simplex(simlev_host::NumMat Q, simlev_host::NumVec cvec, simlev_host::NumVec lo, simlev_host::NumVec hi, simlev_host::NumVec w0, double L, int maxit, double tol) {
   const int n = Q.ncol();
+  {
+    static const char* fn = "qp_box_simplex";
+    if (Q.nrow() < n) SIMLEV_FAIL("interner Fehler: %s: Q hat %d statt mindestens %d Zeilen", fn, Q.nrow(), n);
+    por_len_(fn, "cvec", (int64_t) cvec.size(), n);
+    por_len_(fn, "lo", (int64_t) lo.size(), n);
+    por_len_(fn, "hi", (int64_t) hi.size(), n);
+    por_len_(fn, "w0", (int64_t) w0.size(), n);
+  }
   std::vector<double> w(n);
   sl_ctx cx; sl_ctx_init(&cx);
   if (qp_box_simplex_p(Q.nrow(), n, Q.begin(), cvec.begin(), lo.begin(), hi.begin(), w0.begin(), L, maxit, tol, w.data(), &cx) != 0)
@@ -777,7 +822,7 @@ static bool cvar_cdar_lp(const qr_mat& Rm, double alpha, const double* lo, const
   for (auto& v : Y) v /= sc;
   const double c = 1.0 / (alpha * T);
   std::vector<double> w0(N), eq(N, 1.0 / N);
-  proj_box_simplex(eq.data(), lo, hi, N, w0.data());
+  proj_box_simplex_p(eq.data(), lo, hi, N, w0.data());
   std::vector<int> kbest(T, 0); std::vector<double> Dv(T);
   auto drawdowns = [&](const std::vector<double>& v) {           // Hochpunkt je Szenario (letzter bei Gleichstand)
     double pk = -INFINITY; int am = 0;
@@ -920,7 +965,7 @@ static void min_cvar_p(int T, int N, const double* Ra, double alpha, const doubl
       const double fy = grad_f(yv, g); L /= 2.0;
       for (int ls = 0; ls < MINCVAR_LS_MAX; ++ls) {
         for (int i = 0; i <= N; ++i) tmp[i] = yv[i] - g[i] / L;
-        proj_box_simplex(tmp.data(), lo, hi, N, xn.data()); xn[N] = tmp[N];
+        proj_box_simplex_p(tmp.data(), lo, hi, N, xn.data()); xn[N] = tmp[N];
         double lin = 0.0, sq = 0.0;
         for (int i = 0; i <= N; ++i) { const double dx = xn[i] - yv[i]; lin += g[i] * dx; sq += dx * dx; }
         if (f(xn) <= fy + lin + L / 2.0 * sq + MINCVAR_LS_TOL) break;
@@ -939,8 +984,16 @@ static void min_cvar_p(int T, int N, const double* Ra, double alpha, const doubl
   for (int i = 0; i <= N; ++i) xout[i] = x[i];
 }
 
+// Einstieg fuer die Sprachen (Host-Sichten): wie min_cvar_p; Laengen (geprueft vor jeder Arbeit): lo, hi, w0 je
+// R.ncol() Werte.
 static auto min_cvar_core(simlev_host::NumMat R, double alpha, simlev_host::NumVec lo, simlev_host::NumVec hi, simlev_host::NumVec w0, double zeta0, simlev_host::NumVec scales, int maxit) {
   const int N = R.ncol();
+  {
+    static const char* fn = "min_cvar_core";
+    por_len_(fn, "lo", (int64_t) lo.size(), N);
+    por_len_(fn, "hi", (int64_t) hi.size(), N);
+    por_len_(fn, "w0", (int64_t) w0.size(), N);
+  }
   std::vector<double> x((size_t) N + 1);
   min_cvar_p(R.nrow(), N, R.begin(), alpha, lo.begin(), hi.begin(), w0.begin(), zeta0, (int) scales.size(), scales.begin(), maxit,
              x.data());
@@ -977,7 +1030,7 @@ static void min_cdar_p(int T, int N, const double* Ra, double alpha, const doubl
   std::vector<double> w(N), best(N), tmp(N), g(N), r(T), D((size_t) 3 * T + 2), C(T + 1), Dt(T);
   std::vector<int> arg(T + 1);
   std::vector<double> eq(N, 1.0 / N);
-  proj_box_simplex(eq.data(), lo, hi, N, w.data());
+  proj_box_simplex_p(eq.data(), lo, hi, N, w.data());
   auto port = [&](const std::vector<double>& z) {
     for (int s = 0; s < T; ++s) { slc_sum a = 0.0; for (int i = 0; i < N; ++i) a += R(s, i) * z[i]; r[s] = a; }
   };
@@ -1007,7 +1060,7 @@ static void min_cdar_p(int T, int N, const double* Ra, double alpha, const doubl
     for (int i = 0; i < N; ++i) { g[i] /= m; gn += g[i] * g[i]; }
     const double step = 0.5 / (sc * std::sqrt((double) it)) / std::max(MINCDAR_GN_MIN, std::sqrt(gn) / sqN);
     for (int i = 0; i < N; ++i) tmp[i] = w[i] - step * g[i] / sqN;
-    proj_box_simplex(tmp.data(), lo, hi, N, w.data());
+    proj_box_simplex_p(tmp.data(), lo, hi, N, w.data());
     port(w); const double f = cdar_of(r, alpha, D);
     if (f < fbest) { fbest = f; best = w; }
   }
@@ -1053,8 +1106,8 @@ static double opt_sharpe(opt_ctx& o, const std::vector<double>& w, const double*
   std::vector<double> a(N), t(N);
   double q;
   for (int i = 0; i < N; ++i) a[i] = w[i] * mm[i];
-  sl_matmul(1, N, N, w.data(), o.S, t.data());
-  sl_matmul(1, N, 1, t.data(), w.data(), &q);
+  slc_matmul(1, N, N, w.data(), o.S, t.data());
+  slc_matmul(1, N, 1, t.data(), w.data(), &q);
   if (q < 0) ++o.nwarn[o.rand_warned ? 2 : 1];
   return (sl_r_sum(N, a.data(), 0) - rf) / std::sqrt(q);
 }
@@ -1146,17 +1199,33 @@ static bool opt_best_sharpe(opt_ctx& o, const double* mm, double rf, std::vector
 // in dieser Reihenfolge aus): [4] sqrt(diag S) mit NaN (max_diversification), [1] negative quadratische Form vor dem
 // Hinweis, [0] Hinweis c.sharpe_rand (0/1), [2] negative quadratische Form danach; [5] Risikoparitaet sqrt(diag S),
 // [6] Risikoparitaet log; [7] HRP cov2cor; [3] Schrittgrenze von min_cvar. *info Bit 0: keine Ueberrendite > 0
-// (qp_max_ratio_p Code 3). false bei unpassenden Argumenten.
-static bool opt_weights(int64_t T, int N, const double* R, const double* S, double ppy, const double* mu, int method,
-                        const double* lo, const double* hi, double risk_free, double risk_aversion, const double* budget,
-                        double alpha, int coarse, int regel, double* w, int* code, int64_t* nwarn, int* info, sl_ctx* cx) {
+// (qp_max_ratio_p Code 3). false bei unpassenden Argumenten (auch lo, hi mit NaN oder lo > hi; min_cvar und min_cdar
+// auch bei T = 0). Laengen (geprueft vor jeder Arbeit): n_R = T N, n_S = N N, n_lo = n_hi = N, n_mu und n_budget N
+// bzw. 0 bei NULL, cap_nwarn mindestens 8 (falsch: interner Fehler).
+static bool opt_weights(int64_t T, int N, int64_t n_R, const double* R, int64_t n_S, const double* S, double ppy,
+                        int64_t n_mu, const double* mu, int method, int64_t n_lo, const double* lo, int64_t n_hi,
+                        const double* hi, double risk_free, double risk_aversion, int64_t n_budget,
+                        const double* budget, double alpha, int coarse, int regel, double* w, int* code,
+                        int64_t cap_nwarn, int64_t* nwarn, int* info, sl_ctx* cx) {
   if (N < 1 || T < 0 || T > INT_MAX || method < 1 || method > 10 || regel < 0 || regel > 1) return false;
+  if (T < 1 && method >= 9) return false;
+  {
+    static const char* fn = "opt_weights";
+    por_len_(fn, "R", n_R, por_prod_(fn, "R", T, N));
+    por_len_(fn, "S", n_S, por_prod_(fn, "S", N, N));
+    por_len_(fn, "mu", n_mu, mu ? N : 0);
+    por_len_(fn, "lo", n_lo, N);
+    por_len_(fn, "hi", n_hi, N);
+    por_len_(fn, "budget", n_budget, budget ? N : 0);
+    por_cap_(fn, "nwarn", cap_nwarn, 8);
+  }
+  for (int i = 0; i < N; ++i) if (std::isnan(lo[i]) || std::isnan(hi[i]) || lo[i] > hi[i]) return false;
   *code = 0; *info = 0;
   for (int i = 0; i < 8; ++i) nwarn[i] = 0;
   opt_ctx o{N, S, lo, hi, nwarn, code, cx};
   std::vector<double> m(N), v(N), x;
   if (mu) for (int i = 0; i < N; ++i) m[i] = mu[i] / 100;
-  else { sl_r_colsums(T, N, R, 0, 1, m.data()); for (int i = 0; i < N; ++i) m[i] = m[i] * ppy; }
+  else { slc_r_colsums(T, N, R, 0, 1, m.data()); for (int i = 0; i < N; ++i) m[i] = m[i] * ppy; }
   double rf = risk_free / 100;
   if (method == 4 || method == 5) {                                  // c.m_mu_miss: Merker der fehlenden Werte in w
     bool na = false;
@@ -1214,7 +1283,9 @@ static bool opt_weights(int64_t T, int N, const double* R, const double* S, doub
       for (int ii = 0; ii < np; ++ii) bp[ii] = b[pos[ii]];
       if (np < N) { const double s = sl_r_sum(np, bp.data(), 0); for (int ii = 0; ii < np; ++ii) bp[ii] = bp[ii] / s; }
       int rc = 0; int64_t nw2[2] = {0, 0};
-      if (sl_pf_risk_parity(cx, np, Sp.data(), bp.data(), wp.data(), &rc, nw2) != SL_OK) return false;
+      if (sl_pf_risk_parity(cx, np, (int64_t) Sp.size(), Sp.data(), (int64_t) bp.size(), bp.data(), wp.data(), &rc, 2,
+                            nw2) != SL_OK)
+        return false;
       nwarn[5] = nw2[0]; nwarn[6] = nw2[1];
       if (rc != 0) { *code = rc == 4 ? 4 : rc; return true; }
       for (int ii = 0; ii < np; ++ii) v[pos[ii]] = wp[ii];
@@ -1223,7 +1294,7 @@ static bool opt_weights(int64_t T, int N, const double* R, const double* S, doub
     case 8: {
       if (N == 1) { v[0] = 1.0; break; }
       int nw = 0, rc = 0;
-      if (sl_pf_hrp(cx, N, S, v.data(), &nw, &rc) != SL_OK) return false;
+      if (sl_pf_hrp(cx, N, n_S, S, v.data(), &nw, &rc) != SL_OK) return false;
       nwarn[7] = nw;
       if (rc != 0) { *code = 3; return true; }
       break;
@@ -1231,10 +1302,10 @@ static bool opt_weights(int64_t T, int N, const double* R, const double* S, doub
     case 9: {
       const int64_t TN = T * (int64_t) N;
       double sc = 0.0;                                               // sd(as.vector(R)) wie R .sl_sd (var mit use "everything")
-      { int sd0 = 0; if (sl_r_cov(cx, TN, 1, R, 1, nullptr, 4, 0, 0, &sc, &sd0) != SL_OK) return false; sc = std::sqrt(sc); }
+      { int sd0 = 0; if (sl_r_cov(cx, TN, 1, TN, R, 1, 0, nullptr, 4, 0, 0, 1, &sc, &sd0) != SL_OK) return false; sc = std::sqrt(sc); }
       std::vector<double> e(N, 1.0 / N), w0(N), l((size_t) T), sc2;
-      proj_box_simplex(e.data(), lo, hi, N, w0.data());
-      sl_matmul((int) T, N, 1, R, w0.data(), l.data());
+      proj_box_simplex_p(e.data(), lo, hi, N, w0.data());
+      slc_matmul((int) T, N, 1, R, w0.data(), l.data());
       for (int64_t s = 0; s < T; ++s) l[s] = -l[s];
       const double p = 1 - alpha;
       double zeta;
@@ -1261,13 +1332,23 @@ static bool opt_weights(int64_t T, int N, const double* R, const double* S, doub
 // tol 1e-12); ret = W m, vol = sqrt(pmax(rowSums((W S) * W), 0)), sharpe = vol > SL_SD_FLACH ? (ret - rf) / vol : NA mit
 // rf = risk_free / 100; keep = Punkt nicht doppelt nach round(·, 6) von (ret, vol) (Paare exakt, NA != NaN, -0 = 0, wie R
 // duplicated). W n x N spaltenweise; m, avol (sqrt(diag S)) je N; *nneg Zahl negativer Diagonalwerte (R warnt "NaNs
-// produced"); *code 4 = Fehler eines Bausteins (Text in cx->msg). false bei unpassenden Argumenten.
-static bool frontier(int64_t T, int N, const double* R, const double* S, double ppy, const double* lo, const double* hi,
-                     int64_t n, double risk_free, double* W, double* ret, double* vol, double* sharpe, unsigned char* keep,
-                     double* m, double* avol, int64_t* nneg, int* code, sl_ctx* cx) {
+// produced"); *code 4 = Fehler eines Bausteins (Text in cx->msg). false bei unpassenden Argumenten. Laengen (geprueft
+// vor jeder Arbeit): n_R = T N, n_S = N N, n_lo = n_hi = N, cap_W mindestens n N (falsch: interner Fehler).
+static bool frontier(int64_t T, int N, int64_t n_R, const double* R, int64_t n_S, const double* S, double ppy,
+                     int64_t n_lo, const double* lo, int64_t n_hi, const double* hi, int64_t n, double risk_free,
+                     int64_t cap_W, double* W, double* ret, double* vol, double* sharpe, unsigned char* keep, double* m,
+                     double* avol, int64_t* nneg, int* code, sl_ctx* cx) {
   if (N < 1 || T < 0 || n < 0 || n > INT_MAX) return false;
+  {
+    static const char* fn = "frontier";
+    por_len_(fn, "R", n_R, por_prod_(fn, "R", T, N));
+    por_len_(fn, "S", n_S, por_prod_(fn, "S", N, N));
+    por_len_(fn, "lo", n_lo, N);
+    por_len_(fn, "hi", n_hi, N);
+    por_cap_(fn, "W", cap_W, por_prod_(fn, "W", n, N));
+  }
   *code = 0; *nneg = 0;
-  sl_r_colsums(T, N, R, 0, 1, m);
+  slc_r_colsums(T, N, R, 0, 1, m);
   for (int i = 0; i < N; ++i) m[i] = m[i] * ppy;
   for (int i = 0; i < N; ++i) { const double d = S[(size_t) i * N + i]; if (d < 0) ++*nneg; avol[i] = std::sqrt(d); }
   std::vector<double> g((size_t) n), neg(N), w, Q((size_t) N * N), s0(N, 1.0 / N);
@@ -1285,10 +1366,10 @@ static bool frontier(int64_t T, int N, const double* R, const double* S, double 
   }
   const int ni = (int) n;
   std::vector<double> WS((size_t) n * N), P((size_t) n * N), rs((size_t) n);
-  sl_matmul(ni, N, 1, W, m, ret);
-  sl_matmul(ni, N, N, W, S, WS.data());
+  slc_matmul(ni, N, 1, W, m, ret);
+  slc_matmul(ni, N, N, W, S, WS.data());
   for (size_t i = 0; i < P.size(); ++i) P[i] = WS[i] * W[i];
-  sl_r_rowsums(n, N, P.data(), 0, 0, rs.data());
+  slc_r_rowsums(n, N, P.data(), 0, 0, rs.data());
   const double rf = risk_free / 100;
   for (int64_t k = 0; k < n; ++k) {
     const double v = rs[k];
@@ -1332,18 +1413,18 @@ static inline double rv_pmin(double c, double x) { return x != x ? x : (x < c ? 
 // rho_method = "linear": C = R - colMeans(R), Z = C / sqrt(colSums(C C)), u = rowSums(Z), (sum(u u) - N) / (N (N - 1))
 static double rv_rho_linear(int64_t n, int64_t N, const double* R) {
   std::vector<double> cm((size_t) N), C((size_t) (n * N)), W((size_t) (n * N)), cc((size_t) N), u((size_t) n);
-  sl_r_colsums(n, N, R, 0, 1, cm.data());
+  slc_r_colsums(n, N, R, 0, 1, cm.data());
   for (int64_t j = 0; j < N; ++j)
     for (int64_t i = 0; i < n; ++i) {
       const double x = R[i + n * j], y = x - cm[(size_t) j];
       C[(size_t) (i + n * j)] = y; W[(size_t) (i + n * j)] = y * y;
     }
-  sl_r_colsums(n, N, W.data(), 0, 0, cc.data());
+  slc_r_colsums(n, N, W.data(), 0, 0, cc.data());
   for (int64_t j = 0; j < N; ++j) {
     const double q = std::sqrt(cc[(size_t) j]);
     for (int64_t i = 0; i < n; ++i) { const double x = C[(size_t) (i + n * j)]; W[(size_t) (i + n * j)] = x / q; }
   }
-  sl_r_rowsums(n, N, W.data(), 0, 0, u.data());
+  slc_r_rowsums(n, N, W.data(), 0, 0, u.data());
   for (int64_t i = 0; i < n; ++i) u[(size_t) i] = u[(size_t) i] * u[(size_t) i];
   const double s = sl_r_sum(n, u.data(), 0), dN = (double) N;
   return (s - dN) / (dN * (double) (N - 1));
@@ -1360,7 +1441,7 @@ static bool rv_p_adjust(int64_t lp, const double* p, double M, int method, bool 
   }
   std::vector<int64_t> o((size_t) lp); int64_t no = 0;
   const int dec = method == 3 ? 1 : 0;
-  if (sl_r_order(lp, 1, p, &dec, 1, o.data(), &no) != 0 || no != lp) return false;
+  if (slc_r_order(lp, 1, p, &dec, 1, o.data(), &no) != 0 || no != lp) return false;
   std::vector<double> v((size_t) lp), c((size_t) lp);
   const double q = method == 3 ? harmonic_r(M) : 0.0;
   for (int64_t k = 0; k < lp; ++k) {
@@ -1414,10 +1495,10 @@ static void rv_nw_cov(int64_t T, int64_t k, const double* Y, double lag, double*
   *oob = nl >= T ? 1 : 0;
   if (*oob) { for (int64_t i = 0; i < k * k; ++i) out[i] = SIMLEV_NA; return; }
   std::vector<double> cm((size_t) k), Yc((size_t) (T * k)), A, B, G((size_t) (k * k));
-  sl_r_colsums(T, k, Y, 0, 1, cm.data());
+  slc_r_colsums(T, k, Y, 0, 1, cm.data());
   for (int64_t j = 0; j < k; ++j)
     for (int64_t i = 0; i < T; ++i) { const double x = Y[i + T * j]; Yc[(size_t) (i + T * j)] = x - cm[(size_t) j]; }
-  sl_crossprod((int) T, (int) k, (int) k, Yc.data(), Yc.data(), out);
+  slc_crossprod((int) T, (int) k, (int) k, Yc.data(), Yc.data(), out);
   const double dT = (double) T;
   for (int64_t i = 0; i < k * k; ++i) out[i] = out[i] / dT;
   for (int64_t l = 1; l <= nl; ++l) {
@@ -1425,7 +1506,7 @@ static void rv_nw_cov(int64_t T, int64_t k, const double* Y, double lag, double*
     A.assign((size_t) (m * k), 0.0); B.assign((size_t) (m * k), 0.0);
     for (int64_t j = 0; j < k; ++j)
       for (int64_t i = 0; i < m; ++i) { A[(size_t) (i + m * j)] = Yc[(size_t) (l + i + T * j)]; B[(size_t) (i + m * j)] = Yc[(size_t) (i + T * j)]; }
-    sl_crossprod((int) m, (int) k, (int) k, A.data(), B.data(), G.data());
+    slc_crossprod((int) m, (int) k, (int) k, A.data(), B.data(), G.data());
     for (int64_t i = 0; i < k * k; ++i) G[(size_t) i] = G[(size_t) i] / dT;
     const double w = 1 - (double) l / (lag + 1);
     for (int64_t c = 0; c < k; ++c)
@@ -1455,8 +1536,8 @@ static inline double boot_block_std(int64_t T) {
 static double pf_quad(int64_t N, const double* w, const double* S, std::vector<double>& a) {
   double q = 0.0;
   a.resize((size_t) N);
-  sl_matmul(1, (int) N, (int) N, w, S, a.data());
-  sl_matmul(1, (int) N, 1, a.data(), w, &q);
+  slc_matmul(1, (int) N, (int) N, w, S, a.data());
+  slc_matmul(1, (int) N, 1, a.data(), w, &q);
   return q;
 }
 // w'Sw mit relativer Nullschwelle: 0, wenn |w'Sw| <= PF_RISIKO0_REL sum_ij |w_i| |S_ij| |w_j| (Auslöschung bei
@@ -1494,7 +1575,7 @@ static void rv_pf_summary(int64_t T, int64_t N, const double* w, const double* S
   for (int64_t i = 0; i < 8 + 2 * N + 1; ++i) out[i] = SIMLEV_NA;
   double ret = 0.0;
   if (!wo) {
-    sl_r_colsums(T, N, R, 0, 1, m.data());
+    slc_r_colsums(T, N, R, 0, 1, m.data());
     for (int64_t j = 0; j < N; ++j) m[(size_t) j] = m[(size_t) j] * ppy;
   }
   const double q = pf_quad0(N, w, S, a);
@@ -1504,14 +1585,14 @@ static void rv_pf_summary(int64_t T, int64_t N, const double* w, const double* S
   if (!wo) {
     for (int64_t j = 0; j < N; ++j) t[(size_t) j] = w[j] * m[(size_t) j];
     ret = sl_r_sum(N, t.data(), 0);
-    sl_matmul((int) T, (int) N, 1, R, w, rp.data());
+    slc_matmul((int) T, (int) N, 1, R, w, rp.data());
   }
   if (vol != vol) { out[1] = vol; out[8 + 2 * N] = 2; return; }
   if (vol <= SL_SD_FLACH) { vol = 0.0; vq = SIMLEV_NA; out[8 + 2 * N] = 1; } else { vq = vol; out[8 + 2 * N] = 0; }
   out[1] = vol;
   if (wo) return;
   std::vector<double> Sw((size_t) N);
-  sl_matmul((int) N, (int) N, 1, S, w, Sw.data());
+  slc_matmul((int) N, (int) N, 1, S, w, Sw.data());
   double* rc = out + 8;
   for (int64_t i = 0; i < N; ++i) rc[i] = (w[i] * Sw[(size_t) i]) / vq;
   for (int64_t i = 0; i < N; ++i) out[8 + N + i] = rc[i] / vq;
@@ -1541,11 +1622,11 @@ static void rv_risk_contrib(int64_t T, int64_t N, const double* w, const double*
     if (q < 0) out[3 * N + 4] = 1;
     tot = std::sqrt(q);
     std::vector<double> Sw((size_t) N);
-    sl_matmul((int) N, (int) N, 1, X, w, Sw.data());
+    slc_matmul((int) N, (int) N, 1, X, w, Sw.data());
     for (int64_t i = 0; i < N; ++i) { mc[i] = Sw[(size_t) i] / tot; rc[i] = w[i] * mc[i]; }
   } else {
     std::vector<double> L((size_t) T), ws((size_t) (2 * T));
-    sl_matmul((int) T, (int) N, 1, X, w, L.data());
+    slc_matmul((int) T, (int) N, 1, X, w, L.data());
     for (int64_t i = 0; i < T; ++i) L[(size_t) i] = -L[(size_t) i];
     int code = 0;
     double v = 0.0;
@@ -1569,7 +1650,7 @@ static void rv_risk_contrib(int64_t T, int64_t N, const double* w, const double*
       int64_t k = 0;
       for (int64_t i = 0; i < T; ++i) if (L[(size_t) i] >= v) sub[(size_t) (j * m + k++)] = -X[j * T + i];
     }
-    sl_r_colsums(m, N, sub.data(), 0, 1, mc);
+    slc_r_colsums(m, N, sub.data(), 0, 1, mc);
     for (int64_t i = 0; i < N; ++i) rc[i] = mc[i] * w[i];
     tot = sl_r_sum(N, rc, 0);
     slc_sum sc = 0.0;                                      // relative Nullschwelle: Auslöschung in sum(rc)
@@ -1642,7 +1723,7 @@ static bool rv_cpcv_summary(int64_t n, int64_t M, const double* meth, const doub
   int64_t no = 0;
   const int dec = 0;
   for (int64_t j = 0; j < M; ++j) key[(size_t) j] = -out[j];
-  if (sl_r_order(M, 1, key.data(), &dec, 1, o.data(), &no) != SL_OK) return false;
+  if (slc_r_order(M, 1, key.data(), &dec, 1, o.data(), &no) != SL_OK) return false;
   for (int64_t j = 0; j < M; ++j) out[8 * M + j] = (double) o[(size_t) j];
   return true;
 }
@@ -1725,9 +1806,10 @@ static void rv_svix_pretty(double lo, double hi, double n, double min_n, int64_t
 
 // research_vec op 12
 static inline bool rv_op_12(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3) return false;
-  const int64_t T = (int64_t) par[0], k = (int64_t) par[1];
-  if (T < 1 || k < 1 || nx != T * k || nout != k * k + 1 || T > INT_MAX || k > INT_MAX) return false;
+  const char* fn = "rv_op_12";
+  rv_len_(fn, "par", np, 3);
+  const int64_t T = rv_i64_(fn, par, 0, 1, INT_MAX), k = rv_i64_(fn, par, 1, 1, INT_MAX);
+  rv_len_(fn, "x", nx, T * k); rv_len_(fn, "out", nout, k * k + 1);
   int oob = 0;
   rv_nw_cov(T, k, x, par[2], out, &oob);
   out[k * k] = oob;
@@ -1736,20 +1818,24 @@ static inline bool rv_op_12(int64_t nx, const double* x, int64_t np, const doubl
 
 // research_vec op 19
 static inline bool rv_op_19(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3 || nout != nx || !(par[1] == 1 || par[1] == 2 || par[1] == 3)) return false;
+  const char* fn = "rv_op_19";
+  rv_len_(fn, "par", np, 3); rv_len_(fn, "out", nout, nx);
+  rv_par_(fn, par, 1, par[1] == 1 || par[1] == 2 || par[1] == 3, "{1, 2, 3}");
   return rv_p_adjust(nx, x, par[0], (int) par[1], par[2] != 0, out);
 }
 
 // research_vec op 20
 static inline bool rv_op_20(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2 || nout != 2) return false;
-  rv_rank_tol(nx, x, (int64_t) par[0], par[1], out);
+  const char* fn = "rv_op_20";
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 2);
+  rv_rank_tol(nx, x, rv_i64_(fn, par, 0, -RV_N_MAX, RV_N_MAX), par[1], out);
   return true;
 }
 
 // research_vec op 26, 27
 static inline bool rv_op_26(int op, int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 1 || nout != 2) return false;
+  const char* fn = "rv_op_26";
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 2);
   std::vector<double> w((size_t) (3 * nx + 2));
   int code = 0;
   out[0] = op == 26 ? sl_num_cvar_hist(nx, x, par[0], w.data(), &code) : sl_num_cdar_hist(nx, x, par[0], w.data(), &code);
@@ -1759,38 +1845,41 @@ static inline bool rv_op_26(int op, int64_t nx, const double* x, int64_t np, con
 
 // research_vec op 28
 static inline bool rv_op_28(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 6) return false;
-  const int64_t T = (int64_t) par[0], N = (int64_t) par[1];
+  const char* fn = "rv_op_28";
+  rv_len_(fn, "par", np, 6);
+  const int64_t T = rv_i64_(fn, par, 0, 0, INT_MAX), N = rv_i64_(fn, par, 1, 1, INT_MAX);
   const bool wo = par[5] != 0;
-  if (T < 0 || N < 1 || N > INT_MAX || T > INT_MAX || nx != N + N * N + (wo ? 0 : T * N) || nout != 8 + 2 * N + 1)
-    return false;
+  rv_len_(fn, "x", nx, N + rv_n(N) * N + (wo ? 0 : T * N)); rv_len_(fn, "out", nout, 8 + 2 * N + 1);
   rv_pf_summary(T, N, x, x + N, wo ? nullptr : x + N + N * N, par[2], par[3], par[4], wo, out);
   return true;
 }
 
 // research_vec op 29
 static inline bool rv_op_29(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 4) return false;
-  const int64_t T = (int64_t) par[0], N = (int64_t) par[1];
-  const int ms = (int) par[2];
-  if (T < 0 || N < 1 || N > INT_MAX || T > INT_MAX || !(ms == 0 || ms == 1) || nout != 3 * N + 5 ||
-      nx != N + (ms == 0 ? N * N : T * N)) return false;
+  const char* fn = "rv_op_29";
+  rv_len_(fn, "par", np, 4);
+  const int64_t T = rv_i64_(fn, par, 0, 0, INT_MAX), N = rv_i64_(fn, par, 1, 1, INT_MAX);
+  const int ms = rv_int_(fn, par, 2, 0, 1);
+  rv_len_(fn, "out", nout, 3 * N + 5); rv_len_(fn, "x", nx, rv_n(N) + (ms == 0 ? N * N : T * N));
   rv_risk_contrib(T, N, x, x + N, ms, par[3], out);
   return true;
 }
 
 // research_vec op 30
 static inline bool rv_op_30(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2 || nout != 4 || par[1] != 0) return false;            // regel: Stufe 1 nur 0
+  const char* fn = "rv_op_30";
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 4);
+  rv_par_(fn, par, 1, par[1] == 0, "{0}");                         // regel: Stufe 1 nur 0
   rv_cpcv_metrics(nx, x, par[0], out);
   return true;
 }
 
 // research_vec op 51: .front_best, .front_flat
 static inline bool rv_op_51(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 1 || nout != 2) return false;
-  const int64_t n = (int64_t) par[0];
-  if (n < 0 || nx != 2 * n) return false;
+  const char* fn = "rv_op_51";
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "out", nout, 2);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * n);
   const double* sh = x; const double* er = x + n;
   int64_t best = 0, nok = 0; double mx = 0;
   for (int64_t i = 0; i < n; ++i) if (!std::isnan(sh[i])) { if (!nok || sh[i] > mx) mx = sh[i]; ++nok; }
@@ -1808,11 +1897,12 @@ static inline bool rv_op_51(int64_t nx, const double* x, int64_t np, const doubl
 
 // research_vec op 52: .opt_flat
 static inline bool rv_op_52(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3) return false;
-  const int64_t N = (int64_t) par[0];
-  const int me = (int) par[1];
-  const int regel = (int) par[2];
-  if (N < 1 || nx != N * N || nout != N || (regel != 0 && regel != 1) || me < 0 || me > 10) return false;
+  const char* fn = "rv_op_52";
+  rv_len_(fn, "par", np, 3);
+  const int64_t N = rv_i64_(fn, par, 0, 1, RV_N_MAX);
+  const int me = rv_int_(fn, par, 1, 0, 10);
+  const int regel = rv_int_(fn, par, 2, 0, 1);
+  rv_len_(fn, "x", nx, rv_n(N) * N); rv_len_(fn, "out", nout, N);
   // regel 1 (seit 1.7.0): auch max_sharpe (5) und max_diversification (6) brechen ab
   const bool pruefen = me == 0 || (N > 1 && (me == 2 || me == 7 || me == 8 || (regel == 1 && (me == 5 || me == 6))));
   for (int64_t i = 0; i < N; ++i) {
@@ -1824,17 +1914,22 @@ static inline bool rv_op_52(int64_t nx, const double* x, int64_t np, const doubl
 
 // research_vec op 53: Standard-block von portfolio_optimize(resample)
 static inline bool rv_op_53(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 1 || nx != 0 || nout != 1 || !(par[0] >= 0)) return false;
-  out[0] = boot_block_std((int64_t) par[0]);
+  const char* fn = "rv_op_53";
+  rv_len_(fn, "par", np, 1); rv_len_(fn, "x", nx, 0); rv_len_(fn, "out", nout, 1);
+  out[0] = boot_block_std(rv_i64_(fn, par, 0, 0, RV_N_MAX));
   return true;
 }
 
 // research_vec op 41
 static inline bool rv_op_41(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2) return false;
-  const int64_t n = (int64_t) par[0], M = (int64_t) par[1];
-  if (n < 0 || M < 1 || nx != 5 * n || nout != 9 * M + 1) return false;
+  const char* fn = "rv_op_41";
+  rv_len_(fn, "par", np, 2);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX), M = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  rv_len_(fn, "x", nx, 5 * n); rv_len_(fn, "out", nout, 9 * M + 1);
   for (int64_t i = 0; i < n; ++i) if (!(x[i] >= 1 && x[i] <= (double) M)) return false;
+  for (int64_t i = n; i < 2 * n; ++i)                              // Aufteilungsnummern endlich (Sortierung)
+    if (!std::isfinite(x[i]))
+      SIMLEV_FAIL("interner Fehler: %s: x[%lld] = %.17g außerhalb (-Inf, Inf)", fn, (long long) i, x[i]);
   return rv_cpcv_summary(n, M, x, x + n, x + 2 * n, x + 3 * n, x + 4 * n, out);
 }
 }  // namespace

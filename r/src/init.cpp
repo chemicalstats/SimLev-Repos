@@ -74,7 +74,7 @@ template <class... A, SEXP (*f)(A...)> struct auslass_t<SEXP (*)(A...), f> {
 /* alle Routinen und R_init_SimLev mit C-Bindung (R sucht R_init_SimLev ueber dlsym) */
 extern "C" {
 
-/* b_abh.cpp, b_gfe.cpp, b_iba.cpp, b_pla.cpp, b_por.cpp, b_reg.cpp, b_sim.cpp und b_ueb.cpp */
+/* b_abh.cpp, b_gfe.cpp, b_iba.cpp, b_pla.cpp, b_por.cpp, b_reg.cpp, b_sim_eingang.cpp und b_ueb.cpp */
 extern SEXP C_proj_box_simplex(SEXP, SEXP, SEXP);
 extern SEXP C_qp_box_simplex(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_min_cvar_core(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -147,7 +147,7 @@ extern SEXP C_sl_smspline_fit(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_smspline_predict(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_kde(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_kde_bw(SEXP);
-/* b_sim.cpp (Tagesengine) */
+/* b_sim_eingang.cpp (geprüfte Eingänge der Tagesengine; Rechnung in b_sim.cpp) */
 extern SEXP C_sim_engine_run(SEXP);
 extern SEXP C_sim_dates_flags(SEXP);
 extern SEXP C_sim_evaluate(SEXP);
@@ -247,6 +247,7 @@ extern SEXP C_sl_cop_select(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_cop_indep_test(SEXP, SEXP);
 /* b_abh.cpp: Vine-Copulas (seit 1.6.6) */
 extern SEXP C_sl_vine_fit(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_sl_vine_paare(SEXP);
 extern SEXP C_sl_vine_order(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_vine_sim(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 /* b_gka.cpp und b_kon.cpp (seit 1.7.0) */
@@ -284,7 +285,7 @@ extern SEXP C_sl_bst_tail_info(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_bst_regime_info(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_bst_ms_info(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_bst_richtung(SEXP, SEXP);
-/* b_kon.cpp und b_sim.cpp (seit 1.7.0) */
+/* b_kon.cpp und b_sim_eingang.cpp (seit 1.7.0) */
 extern SEXP C_sl_trig_run(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_sl_series_dates(SEXP, SEXP);
 extern SEXP C_sl_series_scan(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -602,6 +603,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"sl_cop_fit", AUS(C_sl_cop_fit), 6},
     {"sl_cop_indep_test", AUS(C_sl_cop_indep_test), 2},
     {"sl_vine_fit", AUS(C_sl_vine_fit), 9},
+    {"sl_vine_paare", AUS(C_sl_vine_paare), 1},
     {"sl_vine_order", AUS(C_sl_vine_order), 4},
     {"sl_vine_sim", AUS(C_sl_vine_sim), 12},
     {"sl_dep_tail", AUS(C_sl_dep_tail), 7},

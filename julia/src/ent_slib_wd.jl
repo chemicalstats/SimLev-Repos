@@ -17,8 +17,10 @@ function wd_draw_horizon(type::Integer, par::Vector{Float64}, vals::Vector{Float
         out = Vector{Int32}(undef, nn)
         cx = _ctx()
         s = ccall((:sl_wd_draw_horizon, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Ptr{Cvoid}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Int32}),
-                  cx, C_NULL, Cint(type), par, length(vals), vals, pp, nn, out)
+                  (Ptr{Cvoid}, Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+                   Ptr{Int32}),
+                  cx, C_NULL, Cint(type), Int64(length(par)), par, length(vals), vals,
+                  Int64(pr === nothing ? 0 : length(pr)), pp, nn, out)
         _finish(cx, s)
         return out
     end
@@ -26,8 +28,10 @@ function wd_draw_horizon(type::Integer, par::Vector{Float64}, vals::Vector{Float
         out = Vector{Int32}(undef, nn)
         cx = _ctx()
         s = ccall((:sl_wd_draw_horizon, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Ref{Stream}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Int32}),
-                  cx, st, Cint(type), par, length(vals), vals, pp, nn, out)
+                  (Ptr{Cvoid}, Ref{Stream}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+                   Ptr{Int32}),
+                  cx, st, Cint(type), Int64(length(par)), par, length(vals), vals,
+                  Int64(pr === nothing ? 0 : length(pr)), pp, nn, out)
         _finish(cx, s)
         out
     end
@@ -39,19 +43,20 @@ function wd_monthly(day::Vector{Float64}, price::Vector{Float64}, infl_mode::Int
     n = length(day)
     length(price) == n || error("interner Fehler: wd_monthly: price")
     pp(v) = v === nothing ? Ptr{Float64}(C_NULL) : (length(v) == n ? pointer(v) : error("interner Fehler: wd_monthly"))
+    ln(v) = Int64(v === nothing ? 0 : length(v))
     n1 = max(n, 1)
     ends = Vector{Int64}(undef, n1); mret = Vector{Float64}(undef, n1); minf = Vector{Float64}(undef, n1)
     mc = cape === nothing ? nothing : Vector{Float64}(undef, n1)
     mb = brate === nothing ? nothing : Vector{Float64}(undef, n1)
     ne = Ref{Int64}(0); code = Ref{Cint}(0); bad = Ref{Int64}(0); jd = Ref{Cint}(0)
     cx = _ctx()
-    s = GC.@preserve infl cape brate mc mb ccall((:sl_wd_monthly, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint,
-               Ref{Int64}, Ptr{Int64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Cint}, Ref{Int64}, Ref{Cint},
-               Ptr{Int64}),
-              cx, n, day, price, Cint(infl_mode), pp(infl), Float64(infl_zahl), pp(cape), pp(brate), Cint(0), ne, ends, mret,
-              minf, mc === nothing ? Ptr{Float64}(C_NULL) : pointer(mc), mb === nothing ? Ptr{Float64}(C_NULL) : pointer(mb),
-              code, bad, jd, C_NULL)
+    s = GC.@preserve infl cape brate mc mb ccall((:sl_wd_monthly, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64},
+              Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint,
+              Ref{Int64}, Ptr{Int64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Cint},
+              Ref{Int64}, Ref{Cint}, Int64, Ptr{Int64}), cx, n, day, Int64(length(price)), price, Cint(infl_mode),
+              ln(infl), pp(infl), Float64(infl_zahl), ln(cape), pp(cape), ln(brate), pp(brate), Cint(0), ne, ends,
+              Int64(length(mret)), mret, Int64(length(minf)), minf, mc === nothing ? Ptr{Float64}(C_NULL) : pointer(mc),
+              mb === nothing ? Ptr{Float64}(C_NULL) : pointer(mb), code, bad, jd, Int64(0), C_NULL)
     _finish(cx, s)
     m = Int(ne[]); nm = max(m - 1, 0)
     return (Int[Int(ends[i]) for i in 1:m], mret[1:nm], minf[1:nm], mc === nothing ? nothing : mc[1:m],
@@ -65,12 +70,15 @@ function wd_cohorts(mret::Vector{Float64}, minf::Vector{Float64}, mcape, mbrate,
     nm = length(mret)
     length(minf) == nm || error("interner Fehler: wd_cohorts")
     pp(v) = v === nothing ? Ptr{Float64}(C_NULL) : (length(v) == nm + 1 ? pointer(v) : error("interner Fehler: wd_cohorts"))
+    ln(v) = Int64(v === nothing ? 0 : length(v))
     starts = Vector{Int64}(undef, max(nm, 1)); ns = Ref{Int64}(0)
     cx = _ctx()
-    s = GC.@preserve mcape mbrate ccall((:sl_wd_cohorts, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64},
-              Ptr{Float64}, Ptr{Float64}, Int64, Cint, Cint, Cint, Ref{Int64}, Ptr{Int64}, Ptr{Float64}, Ptr{Float64},
-              Ptr{Float64}, Ptr{Float64}), cx, nm, mret, minf, pp(mcape), pp(mbrate), Int64(len_m), Cint(mpp), Cint(step12),
-              Cint(wrap), ns, starts, C_NULL, C_NULL, C_NULL, C_NULL)
+    s = GC.@preserve mcape mbrate ccall((:sl_wd_cohorts, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64,
+              Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Cint, Cint, Cint, Ref{Int64}, Ptr{Int64},
+              Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}), cx, nm, mret,
+              Int64(length(minf)), minf, ln(mcape), pp(mcape), ln(mbrate), pp(mbrate), Int64(len_m), Cint(mpp),
+              Cint(step12), Cint(wrap), ns, starts, Int64(0), C_NULL, Int64(0), C_NULL, Int64(0), C_NULL, Int64(0),
+              C_NULL)
     _finish(cx, s)
     k = Int(ns[]); np_ = Int(len_m) ÷ Int(mpp)
     R = Matrix{Float64}(undef, np_, k); I = Matrix{Float64}(undef, np_, k)
@@ -78,11 +86,13 @@ function wd_cohorts(mret::Vector{Float64}, minf::Vector{Float64}, mcape, mbrate,
     B = mbrate === nothing ? nothing : Matrix{Float64}(undef, np_, k)
     if k > 0
         cx = _ctx()
-        s = GC.@preserve mcape mbrate C B ccall((:sl_wd_cohorts, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64},
-                  Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Cint, Cint, Cint, Ref{Int64}, Ptr{Int64}, Ptr{Float64},
-                  Ptr{Float64}, Ptr{Float64}, Ptr{Float64}), cx, nm, mret, minf, pp(mcape), pp(mbrate), Int64(len_m),
-                  Cint(mpp), Cint(step12), Cint(wrap), ns, starts, R, I,
-                  C === nothing ? Ptr{Float64}(C_NULL) : pointer(C), B === nothing ? Ptr{Float64}(C_NULL) : pointer(B))
+        s = GC.@preserve mcape mbrate C B ccall((:sl_wd_cohorts, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64,
+                  Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Cint, Cint, Cint, Ref{Int64},
+                  Ptr{Int64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}), cx,
+                  nm, mret, Int64(length(minf)), minf, ln(mcape), pp(mcape), ln(mbrate), pp(mbrate), Int64(len_m),
+                  Cint(mpp), Cint(step12), Cint(wrap), ns, starts, Int64(length(R)), R, Int64(length(I)), I, ln(C),
+                  C === nothing ? Ptr{Float64}(C_NULL) : pointer(C), ln(B),
+                  B === nothing ? Ptr{Float64}(C_NULL) : pointer(B))
         _finish(cx, s)
     end
     return (Int[Int(starts[i]) for i in 1:k], R, I, C, B)
@@ -96,8 +106,10 @@ function wd_path_periods(day, ends::Vector{Int64}, mode::Integer, v::Vector{Floa
     out = Vector{Float64}(undef, max(ne - 1, 0)); bad = Ref{Cint}(0)
     cx = _ctx()
     s = GC.@preserve day ccall((:sl_wd_path_periods, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Int64}, Cint, Ptr{Float64}, Ptr{Float64}, Ref{Cint}),
-              cx, n, day === nothing ? Ptr{Float64}(C_NULL) : pointer(day), ne, ends, Cint(mode), v, out, bad)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Int64}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+               Ref{Cint}),
+              cx, n, day === nothing ? Ptr{Float64}(C_NULL) : pointer(day), ne, ends, Cint(mode), Int64(length(v)), v,
+              Int64(length(out)), out, bad)
     _finish(cx, s)
     return out, bad[] != 0
 end
@@ -106,8 +118,8 @@ end
 function wd_infl_const(day_ends::Vector{Float64}, infl::Real)
     f = Vector{Float64}(undef, max(length(day_ends) - 1, 0))
     cx = _ctx()
-    s = ccall((:sl_wd_infl_const, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Ptr{Float64}),
-              cx, length(day_ends), day_ends, Float64(infl), f)
+    s = ccall((:sl_wd_infl_const, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64}),
+              cx, length(day_ends), day_ends, Float64(infl), Int64(length(f)), f)
     _finish(cx, s)
     return f
 end

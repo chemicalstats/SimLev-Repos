@@ -59,7 +59,8 @@ SEXP C_sl_kde(SEXP x, SEXP w, SEXP bw, SEXP ngrid, SEXP from, SEXP to)
     out = PROTECT(named_list(2, nm));
     gx = Rf_allocVector(REALSXP, ng); SET_VECTOR_ELT(out, 0, gx);
     gy = Rf_allocVector(REALSXP, ng); SET_VECTOR_ELT(out, 1, gy);
-    st = sl_kde(&cx, (int64_t) XLENGTH(x), REAL(x), w == R_NilValue ? NULL : REAL(w), num1(bw, "bw"), ng,
+    st = sl_kde(&cx, (int64_t) XLENGTH(x), REAL(x), w == R_NilValue ? 0 : (int64_t) XLENGTH(w),
+                w == R_NilValue ? NULL : REAL(w), num1(bw, "bw"), ng,
                 num1(from, "from"), num1(to, "to"), REAL(gx), REAL(gy));
     finish(&cx, st, 1);
     UNPROTECT(1);
@@ -153,7 +154,11 @@ SEXP C_sl_garch11_nll(SEXP e, SEXP par, SEXP gjr, SEXP s2i)
     double v = 0.0;
     int st;
     ctx_init(&cx);
-    st = sl_garch11_nll(&cx, len_int(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), dvec(par, 5, "par"), d1(s2i, "s2_init"), &v);
+    {
+        const double *pp = dvec(par, 5, "par");
+        st = sl_garch11_nll(&cx, len_int(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), (int64_t) XLENGTH(par), pp,
+                            d1(s2i, "s2_init"), &v);
+    }
     finish(&cx, st, 0);
     return Rf_ScalarReal(v);
 }
@@ -167,8 +172,11 @@ SEXP C_sl_garch11_grad(SEXP e, SEXP theta, SEXP gjr, SEXP s2i)
     int st, g = lgl1(gjr, "gjr"), np = sl_garch11_npar(g);
     SEXP gr = PROTECT(Rf_allocVector(REALSXP, np)), el[2], out;
     ctx_init(&cx);
-    st = sl_garch11_grad(&cx, len_int(e), dvec(e, -1, "e"), g, dvec(theta, np, "theta"), d1(s2i, "s2_init"),
-                         &v, REAL(gr));
+    {
+        const double *tp = dvec(theta, np, "theta");
+        st = sl_garch11_grad(&cx, len_int(e), dvec(e, -1, "e"), g, (int64_t) XLENGTH(theta), tp, d1(s2i, "s2_init"),
+                             &v, (int64_t) XLENGTH(gr), REAL(gr));
+    }
     finish(&cx, st, 1);
     el[0] = PROTECT(Rf_ScalarReal(v)); el[1] = gr;
     out = named(2, nm, el);
@@ -184,7 +192,7 @@ SEXP C_sl_garch11_fit(SEXP e, SEXP gjr)
     int st, code = 0, i;
     SEXP el[7];
     ctx_init(&cx);
-    st = sl_garch11_fit(&cx, len_int(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), NULL, par, &ll, &code);
+    st = sl_garch11_fit(&cx, len_int(e), dvec(e, -1, "e"), lgl1(gjr, "gjr"), 0, NULL, 5, par, &ll, &code);
     finish(&cx, st, 0);
     for (i = 0; i < 5; i++) el[i] = PROTECT(Rf_ScalarReal(par[i]));
     el[5] = PROTECT(Rf_ScalarReal(ll));
@@ -205,7 +213,7 @@ SEXP C_sl_garch11_estimate(SEXP e, SEXP gjr, SEXP raw)
     int n = len_int(e), st, code = 0, meth = 0, wn = 0, i;
     SEXP el[14], s2 = PROTECT(Rf_allocVector(REALSXP, n)), z = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_garch11_estimate(&cx, n, dvec(e, -1, "e"), lgl1(gjr, "gjr"), lgl1(raw, "raw"), par, &ll, &code, &meth,
+    st = sl_garch11_estimate(&cx, n, dvec(e, -1, "e"), lgl1(gjr, "gjr"), lgl1(raw, "raw"), 5, par, &ll, &code, &meth,
                              REAL(s2), REAL(z),
                              &s2i, &pers, &wn, &lvr);
     finish(&cx, st, 2);
@@ -257,7 +265,7 @@ SEXP C_sl_gpd_fit(SEXP x)
     int st, code = 0;
     SEXP el[4], out;
     ctx_init(&cx);
-    st = sl_gpd_fit(&cx, len_int(x), dvec(x, -1, "x"), NULL, &sc, &sh, &ll, &code);
+    st = sl_gpd_fit(&cx, len_int(x), dvec(x, -1, "x"), 0, NULL, &sc, &sh, &ll, &code);
     finish(&cx, st, 0);
     el[0] = PROTECT(Rf_ScalarReal(sc)); el[1] = PROTECT(Rf_ScalarReal(sh));
     el[2] = PROTECT(Rf_ScalarReal(ll)); el[3] = PROTECT(Rf_ScalarInteger(code));
@@ -282,9 +290,14 @@ SEXP C_sl_ms_garch_filter(SEXP y, SEXP om, SEXP al, SEXP be, SEXP ga, SEXP P, SE
     h = PROTECT(Rf_allocMatrix(REALSXP, n, K)); pr = PROTECT(Rf_allocMatrix(REALSXP, n, K));
     fl = PROTECT(Rf_allocMatrix(REALSXP, n, K)); lB = PROTECT(Rf_allocMatrix(REALSXP, n, K));
     ctx_init(&cx);
-    st = sl_msgarch_filter(&cx, n, yy, K, dvec(om, K, "omega"), dvec(al, K, "alpha"), dvec(be, K, "beta"), dvec(ga, K, "gamma"),
-                           dvec(P, (R_xlen_t) K * K, "P"), dvec(xi0, K, "xi0"), d1(h1, "h1"),
-                           REAL(h), REAL(pr), REAL(fl), REAL(lB), &ll);
+    {
+        const double *a1 = dvec(om, K, "omega"), *a2 = dvec(al, K, "alpha"), *a3 = dvec(be, K, "beta"),
+                     *a4 = dvec(ga, K, "gamma"), *a5 = dvec(P, (R_xlen_t) K * K, "P"), *a6 = dvec(xi0, K, "xi0");
+        st = sl_msgarch_filter(&cx, n, yy, K, a1, (int64_t) XLENGTH(al), a2, (int64_t) XLENGTH(be), a3,
+                               (int64_t) XLENGTH(ga), a4, (int64_t) XLENGTH(P), a5, (int64_t) XLENGTH(xi0), a6,
+                               d1(h1, "h1"), (int64_t) XLENGTH(h), REAL(h), (int64_t) XLENGTH(pr), REAL(pr),
+                               (int64_t) XLENGTH(fl), REAL(fl), (int64_t) XLENGTH(lB), REAL(lB), &ll);
+    }
     finish(&cx, st, 4);
     el[0] = PROTECT(Rf_ScalarReal(ll)); el[1] = h; el[2] = pr; el[3] = fl; el[4] = lB;
     out = named(5, nm, el);
@@ -299,8 +312,10 @@ SEXP C_sl_ms_garch_nll(SEXP y, SEXP theta, SEXP K, SEXP gjr, SEXP h1)
     double v = 0.0;
     if (k < 1 || k > 1000) Rf_errorcall(R_NilValue, "interner Fehler: K");
     ctx_init(&cx);
-    st = sl_msgarch_nll(&cx, len_int(y), dvec(y, -1, "y"), k, g, dvec(theta, sl_msgarch_npar(k, g), "theta"),
-                        d1(h1, "h1"), &v);
+    {
+        const double *tp = dvec(theta, sl_msgarch_npar(k, g), "theta");
+        st = sl_msgarch_nll(&cx, len_int(y), dvec(y, -1, "y"), k, g, (int64_t) XLENGTH(theta), tp, d1(h1, "h1"), &v);
+    }
     finish(&cx, st, 0);
     return Rf_ScalarReal(v);
 }
@@ -317,7 +332,11 @@ SEXP C_sl_ms_garch_grad(SEXP y, SEXP theta, SEXP K, SEXP gjr, SEXP h1)
     np = sl_msgarch_npar(k, g);
     gr = PROTECT(Rf_allocVector(REALSXP, np));
     ctx_init(&cx);
-    st = sl_msgarch_grad(&cx, len_int(y), dvec(y, -1, "y"), k, g, dvec(theta, np, "theta"), d1(h1, "h1"), &v, REAL(gr));
+    {
+        const double *tp = dvec(theta, np, "theta");
+        st = sl_msgarch_grad(&cx, len_int(y), dvec(y, -1, "y"), k, g, (int64_t) XLENGTH(theta), tp, d1(h1, "h1"), &v,
+                             (int64_t) XLENGTH(gr), REAL(gr));
+    }
     finish(&cx, st, 1);
     el[0] = PROTECT(Rf_ScalarReal(v)); el[1] = gr;
     out = named(2, nm, el);
@@ -334,7 +353,8 @@ SEXP C_sl_ms_garch_starts(SEXP y, SEXP K, SEXP gjr, SEXP h1, SEXP all)
     np = sl_msgarch_npar(k, g);
     buf = PROTECT(Rf_allocVector(REALSXP, SL_MSGARCH_MAXSTART * (R_xlen_t) np));
     ctx_init(&cx);
-    st = sl_msgarch_starts(&cx, len_int(y), dvec(y, -1, "y"), k, g, d1(h1, "h1"), lgl1(all, "all"), &ns, REAL(buf));
+    st = sl_msgarch_starts(&cx, len_int(y), dvec(y, -1, "y"), k, g, d1(h1, "h1"), lgl1(all, "all"), &ns,
+                           (int64_t) XLENGTH(buf), REAL(buf));
     finish(&cx, st, 1);
     out = PROTECT(Rf_allocMatrix(REALSXP, np, ns));
     if (ns) memcpy(REAL(out), REAL(buf), (size_t) np * ns * sizeof(double));
@@ -355,7 +375,8 @@ SEXP C_sl_ms_garch_fitstarts(SEXP y, SEXP K, SEXP gjr, SEXP starts, SEXP h1)
     if (nr != np) Rf_errorcall(R_NilValue, "interner Fehler: starts muss %d Zeilen haben", np);
     th = PROTECT(Rf_allocVector(REALSXP, np));
     ctx_init(&cx);
-    st = sl_msgarch_fit(&cx, len_int(y), dvec(y, -1, "y"), k, g, nc, s, d1(h1, "h1"), NULL, REAL(th), &v, &code);
+    st = sl_msgarch_fit(&cx, len_int(y), dvec(y, -1, "y"), k, g, nc, (int64_t) XLENGTH(starts), s, d1(h1, "h1"), 0,
+                        NULL, (int64_t) XLENGTH(th), REAL(th), &v, &code);
     finish(&cx, st, 1);
     el[0] = th; el[1] = PROTECT(Rf_ScalarReal(v)); el[2] = PROTECT(Rf_ScalarInteger(code));
     out = named(3, nm, el);
@@ -378,7 +399,8 @@ SEXP C_sl_ms_garch_estimate(SEXP y, SEXP K, SEXP gjr, SEXP threads)
     ctx_init(&cx);
     /* Starts auf bis zu threads Threads (Ergebnis unabhängig davon) */
     st = sl_msgarch_estimate_mt(&cx, n, dvec(y, -1, "y"), k, g, REAL(el[0]), REAL(el[1]), REAL(el[2]), REAL(el[3]),
-                                REAL(el[4]), (int32_t *) INTEGER(el[5]), REAL(el[6]), &ll, &code, int1_strict(threads, "threads"));
+                                (int64_t) XLENGTH(el[4]), REAL(el[4]), (int32_t *) INTEGER(el[5]), REAL(el[6]), &ll,
+                                &code, int1_strict(threads, "threads"));
     finish(&cx, st, 7);
     el[7] = PROTECT(Rf_ScalarReal(ll)); el[8] = PROTECT(Rf_ScalarInteger(code));
     out = named(9, nm, el);
@@ -398,7 +420,7 @@ SEXP C_sl_hmm_em_univ(SEXP x, SEXP K, SEXP win, SEXP maxit, SEXP tol)
     el[2] = PROTECT(Rf_allocMatrix(REALSXP, k, k));
     ctx_init(&cx);
     st = sl_hmm_em_univ(&cx, len_int(x), dvec(x, -1, "x"), k, int1_strict(win, "win"), int1_strict(maxit, "max_iter"), d1(tol, "tol"),
-                        REAL(el[0]), REAL(el[1]), REAL(el[2]), &ll, &it);
+                        REAL(el[0]), REAL(el[1]), (int64_t) XLENGTH(el[2]), REAL(el[2]), &ll, &it);
     finish(&cx, st, 3);
     el[3] = PROTECT(Rf_ScalarReal(ll)); el[4] = PROTECT(Rf_ScalarInteger(it));
     out = named(5, nm, el);
@@ -415,7 +437,8 @@ SEXP C_sl_hmm_viterbi(SEXP lB, SEXP lA, SEXP lp0)
     if (ar != K || ac != K) Rf_errorcall(R_NilValue, "interner Fehler: lA muss K x K sein");
     out = PROTECT(Rf_allocVector(INTSXP, n));
     ctx_init(&cx);
-    st = sl_hmm_viterbi(&cx, n, K, b, a, dvec(lp0, K, "lp0"), (int32_t *) INTEGER(out));
+    st = sl_hmm_viterbi(&cx, n, K, (int64_t) XLENGTH(lB), b, (int64_t) XLENGTH(lA), a, dvec(lp0, K, "lp0"),
+                        (int32_t *) INTEGER(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;

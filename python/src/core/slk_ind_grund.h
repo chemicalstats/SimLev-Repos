@@ -43,7 +43,8 @@ struct ind_poll {
 // Renditen aus Kursen nur ueber die gemeinsame Renditefunktion (core/slc_gre_ret.cpp): out[k] = Rendite(b[k sb], a[k sa])
 // der Art art (SL_RET_*), k < m; ind_ret1_ fuer ein Paar
 static inline void ind_ret_(int64_t m, const double* b, int64_t sb, const double* a, int64_t sa, int art, double* out) {
-  if (m > 0 && sl_ret_quot(nullptr, m, b, sb, a, sa, art, nullptr, 0, out, nullptr) != SL_OK)
+  if (m > 0 && sl_ret_quot(nullptr, m, (m - 1) * sb + 1, b, sb, (m - 1) * sa + 1, a, sa, art, 0, nullptr, 0, out,
+                             nullptr) != SL_OK)
     SIMLEV_FAIL("interner Fehler: ret_quot");
 }
 static inline double ind_ret1_(int art, double b, double a) {

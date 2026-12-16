@@ -28,10 +28,10 @@ extern "C" {
  * regel 0 = 1.6.6; regel 1 (seit 1.7.0, Lückenregel; fdates aufsteigend, sonst wie 0): Füllen per Datum aus den Werten der
  * Quelle (LOCF: letzter Wert mit Tag <= Tag, auch vor dem Fensteranfang; linear: Gerade über das Datum zwischen dem
  * letzten und dem nächsten Wert), nie vor dem ersten und nie nach dem letzten Wert der Spalte, max_gap über die Abstände
- * der Quellwerte. */
-int sl_kal_align_col(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, const double *fdates, const double *fvals,
-                     int rolle, int fuell, double leben_von, double leben_bis, double max_gap, int regel, double *out,
-                     int *filled, int64_t *n_long) SL_NOTHROW;
+ * der Quellwerte. Länge (fdates trägt nf): n_fvals = nf. */
+int sl_kal_align_col(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, const double *fdates, int64_t n_fvals,
+                     const double *fvals, int rolle, int fuell, double leben_von, double leben_bis, double max_gap,
+                     int regel, double *out, int *filled, int64_t *n_long) SL_NOTHROW;
 /* series_align_macro: Makroreihe md (k Tage, aufsteigend, ohne Doppelte) mit Werten v auf die Tage dates (n) legen.
  * periods 0: aus dem Median der Datumsabstände (>= 300: 1, >= 80: 4, >= 25: 12, >= 6: 52, sonst 252; k >= 2);
  * transform 0 level, 1 yoy (100 (v / Vorjahr - 1)), 2 mom (gegen Vorperiode), 3 diff (v - Vorperiode), 4 yoy_diff;
@@ -40,21 +40,21 @@ int sl_kal_align_col(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, con
  * Verfügbar ab avail (k Tage) bzw. ohne avail ab md + lag (lag_unit SL_KAL_TAG oder lag 0) bzw. md + lag Monate (auf das
  * Monatsende begrenzt). out[i] = Wert der letzten verfügbaren Zeile (stabil nach Verfügbarkeit sortiert), davor NA;
  * zeile (n oder NULL) = deren Zeile in md (1-basiert), 0 = davor, -1 = Datum NA; trans (k oder NULL) = transformierte
- * Reihe; *periods_out = verwendete Perioden je Jahr. */
-int sl_kal_macro(sl_ctx *cx, int64_t k, const double *md, const double *v, int64_t periods, int transform,
-                 const double *avail, double lag, int lag_unit, int64_t n, const double *dates, double *out,
-                 int64_t *zeile, double *trans, int64_t *periods_out) SL_NOTHROW;
+ * Reihe; *periods_out = verwendete Perioden je Jahr. Längen (md trägt k): n_v = k, n_avail = k (0 bei NULL). */
+int sl_kal_macro(sl_ctx *cx, int64_t k, const double *md, int64_t n_v, const double *v, int64_t periods, int transform,
+                 int64_t n_avail, const double *avail, double lag, int lag_unit, int64_t n, const double *dates,
+                 double *out, int64_t *zeile, double *trans, int64_t *periods_out) SL_NOTHROW;
 /* series_splice: Quellen V (n × nc spaltenweise, erste Spalte = führende Reihe), Fl (n × nc, 1 = gefüllter Tag, oder
  * NULL): Lücken der ersten Reihe (Lauf mit mehr als 4 gefüllten Tagen, in dem eine andere Quelle einen echten Wert hat)
  * werden mit der Tagesrendite der ersten Quelle mit endlicher Rendite verkettet (seit 1.7.0 ohne Renditen einer Quelle in
  * oder aus deren eigener Lücke nach derselben Regel), vor dem ersten Wert rückwärts, solange
  * Renditen vorliegen. lv Niveau, src Quelle je Zeile (1 = erste Reihe, j = Rendite der Quelle j, 0 = keine bzw. lv NA),
- * *a = erste Zeile mit Wert der ersten Reihe (1-basiert), 0 = keine. */
-int sl_kal_splice(sl_ctx *cx, int64_t n, int64_t nc, const double *V, const int *Fl, double *lv, int *src,
-                  int64_t *a) SL_NOTHROW;
+ * *a = erste Zeile mit Wert der ersten Reihe (1-basiert), 0 = keine. Längen: n_V = n nc, n_Fl = n nc (0 bei NULL). */
+int sl_kal_splice(sl_ctx *cx, int64_t n, int64_t nc, int64_t n_V, const double *V, int64_t n_Fl, const int *Fl,
+                  double *lv, int *src, int64_t *a) SL_NOTHROW;
 /* Reihe mit Reihe umrechnen: modus 0 x / f, 1 x * f (series_convert_currency), 2 (x / f) * fb (series_deflate,
- * fb = Preisindex der Basiszeile); fehlende Werte nach IEEE. */
-int sl_kal_umrechnen(sl_ctx *cx, int64_t n, const double *x, const double *f, int modus, double fb,
+ * fb = Preisindex der Basiszeile); fehlende Werte nach IEEE. Länge (x trägt n): n_f = n. */
+int sl_kal_umrechnen(sl_ctx *cx, int64_t n, const double *x, int64_t n_f, const double *f, int modus, double fb,
                      double *out) SL_NOTHROW;
 
 #ifdef __cplusplus

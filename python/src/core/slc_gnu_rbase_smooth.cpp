@@ -57,7 +57,7 @@ static int same_x(double a, double b)
     return (isnan(a) && isnan(b)) || a == b;
 }
 
-int sl_r_regularize(int64_t n, const double *x, const double *y, int narm, int mode, int mean, double *xo, double *yo,
+int slc_r_regularize(int64_t n, const double *x, const double *y, int narm, int mode, int mean, double *xo, double *yo,
                     int64_t *grp, int64_t *m_out, int64_t *nout, int *collapsed, int *kept_na)
 {
     int64_t i, j, m = 0, nx, ng = 0;
@@ -186,7 +186,7 @@ void sl_r_filter_conv(int64_t n, const double *x, int64_t nf, const double *f, i
     }
 }
 
-int sl_r_filter_rec(int64_t n, const double *x, int64_t nf, const double *f, const double *init, double *out)
+int slc_r_filter_rec(int64_t n, const double *x, int64_t nf, const double *f, const double *init, double *out)
 {
     int64_t i, j;
     double *r = (double *) malloc((size_t) (nf + n > 0 ? nf + n : 1) * sizeof(double));
@@ -214,4 +214,24 @@ int sl_r_filter_rec(int64_t n, const double *x, int64_t nf, const double *f, con
     for (i = 0; i < n; i++) out[i] = r[nf + i];
     free(r);
     return 0;
+}
+
+/* ── Eingänge mit Längenprüfung ── */
+
+int sl_r_regularize(sl_ctx *cx, int64_t n, const double *x, int64_t n_y, const double *y, int narm, int mode, int mean,
+                    double *xo, double *yo, int64_t *grp, int64_t *m_out, int64_t *nout, int *collapsed,
+                    int *kept_na)
+{
+    if (slc_pruef_len(cx, "sl_r_regularize", "y", n_y, n) != SL_OK) return cx->status;
+    if (slc_r_regularize(n, x, y, narm, mode, mean, xo, yo, grp, m_out, nout, collapsed, kept_na) != 0)
+        return sl_fail(cx, SL_ENOMEM, "regularize.values: kein Speicher");
+    return SL_OK;
+}
+
+int sl_r_filter_rec(sl_ctx *cx, int64_t n, const double *x, int64_t nf, const double *f, int64_t n_init,
+                    const double *init, double *out)
+{
+    if (slc_pruef_len(cx, "sl_r_filter_rec", "init", n_init, nf) != SL_OK) return cx->status;
+    if (slc_r_filter_rec(n, x, nf, f, init, out) != 0) return sl_fail(cx, SL_ENOMEM, "filter: kein Speicher");
+    return SL_OK;
 }

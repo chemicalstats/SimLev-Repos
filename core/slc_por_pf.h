@@ -24,20 +24,23 @@ extern "C" {
  * S N x N = Schätzer * scale. *code: 0, 1 = Ledoit-Wolf nicht definiert (d^2 nicht > 0), 2 = NA in if (!all(pos)),
  * 3 = NA in if (sum(pos) > 0) (beide denoise; R: Fehler „missing value where TRUE/FALSE needed“), 4 = Fehler eines
  * Bausteins (cov, eigen; Text in cx->msg, Status SL_OK, damit die Sprache vorher die Warnungen ausgibt). warn[0..nwmax-1]:
- * Warnstellen von cov2cor in Reihenfolge (1 = cov2cor(S), 2 = cov2cor(C2), beide denoise), *nwarn deren Zahl. */
-int sl_pf_cov(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double scale, double *S, int *code,
-              int *warn, int nwmax, int *nwarn) SL_NOTHROW;
+ * Warnstellen von cov2cor in Reihenfolge (1 = cov2cor(S), 2 = cov2cor(C2), beide denoise), *nwarn deren Zahl.
+ * Längen: n_R = T N, cap_S mindestens N N (falsch: interner Fehler). */
+int sl_pf_cov(sl_ctx *cx, int64_t T, int64_t N, int64_t n_R, const double *R, int type, double scale, int64_t cap_S,
+              double *S, int *code, int *warn, int nwmax, int *nwarn) SL_NOTHROW;
 /* Risikoparität (.risk_parity): S N x N, b N; w N. *code: 0, 1 = NA in der Bedingung der Schrittweitensuche (while),
  * 2 = NA im Abbruchtest (if) (R: Fehler „missing value where TRUE/FALSE needed“), 4 = Fehler von solve (Text in
  * cx->msg, Status SL_OK); nwarn[0] 1, wenn ein Diagonalwert negativ ist
- * (sqrt(diag(S))), nwarn[1] Zahl der log-Aufrufe mit NaN (R: „NaNs produced“). */
-int sl_pf_risk_parity(sl_ctx *cx, int N, const double *S, const double *b, double *w, int *code,
-                      int64_t *nwarn) SL_NOTHROW;
+ * (sqrt(diag(S))), nwarn[1] Zahl der log-Aufrufe mit NaN (R: „NaNs produced“). Längen: n_S = N N, n_b = N,
+ * cap_nwarn mindestens 2 (falsch: interner Fehler). */
+int sl_pf_risk_parity(sl_ctx *cx, int N, int64_t n_S, const double *S, int64_t n_b, const double *b, double *w,
+                      int *code, int64_t cap_nwarn, int64_t *nwarn) SL_NOTHROW;
 /* Hierarchical Risk Parity (.hrp): S N x N (N >= 2); w N. *nwarn: 1, wenn cov2cor warnt; *code 1 = nicht endlicher
- * Abstand (R: Fehler von stats::hclust, arg 10). */
-int sl_pf_hrp(sl_ctx *cx, int N, const double *S, double *w, int *nwarn, int *code) SL_NOTHROW;
+ * Abstand (R: Fehler von stats::hclust, arg 10). Länge: n_S = N N (falsch: interner Fehler). */
+int sl_pf_hrp(sl_ctx *cx, int N, int64_t n_S, const double *S, double *w, int *nwarn, int *code) SL_NOTHROW;
 /* Masken einer Aufteilung von portfolio_cpcv: grp T Gruppennummern, combo k Testgruppen; test/train T (0/1); purge
- * Perioden vor jedem Testblock, max(purge, embargo) danach aus dem Training. */
+ * Perioden vor jedem Testblock, max(purge, embargo) danach aus dem Training. grp, test, train bei T > 0 und combo bei
+ * k > 0 nicht NULL (sonst interner Fehler). */
 int sl_pf_cpcv_masks(sl_ctx *cx, int64_t T, const int32_t *grp, int k, const int32_t *combo, int64_t purge,
                      int64_t embargo, unsigned char *test, unsigned char *train) SL_NOTHROW;
 

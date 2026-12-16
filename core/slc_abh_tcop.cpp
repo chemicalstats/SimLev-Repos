@@ -161,13 +161,17 @@ static double cop_prof_(double nu, void *p)
 static double cop_inv_(double s, void *p) { return cop_prof_(s == 0 ? INFINITY : 1 / s, p); }
 static double cop_exp_(double t2, void *p) { return cop_prof_(2 + sl_exp(t2), p); }
 
-int sl_tcop_fit(sl_ctx *cx, int64_t n, const double *u, const double *v, int nthreads, double *best, int *flag)
+int sl_tcop_fit(sl_ctx *cx, int64_t n, const double *u, int64_t n_v, const double *v, int nthreads, int64_t cap_best,
+                double *best, int *flag)
 {
     cop_t C;
     double nus[18], f[18], ob, lo;
     int K = 18, k, i;
     *flag = 0;
     if (n < 1) return sl_fail(cx, SL_EARG, "tcop_fit: keine Beobachtungen");
+    if (slc_pruef_len(cx, "sl_tcop_fit", "v", n_v, n) != SL_OK || slc_pruef_cap(cx, "sl_tcop_fit", "best", cap_best, 3)
+        != SL_OK)
+        return cx->status;
     memset(&C, 0, sizeof C);
     C.cx = cx; C.n = n; C.u = u; C.v = v; C.nthreads = nthreads; C.flag = flag; C.st = SL_OK;
     C.best[0] = 0; C.best[1] = INFINITY; C.best[2] = INFINITY;
@@ -219,11 +223,11 @@ static double nu_f_(double nu, void *p)
     if (sl_interrupted(N->cx)) { N->st = SL_EINTR; return 0.0; }
     N->st = sl_qt_mt(N->cx, m, N->U, nu, 1, N->Z, N->nthreads);
     if (N->st != SL_OK) return 0.0;
-    sl_matmul((int) Tn, k, k, N->Z, N->Ri, N->M);
+    slc_matmul((int) Tn, k, k, N->Z, N->Ri, N->M);
     for (i = 0; i < m; i++) N->M[i] = N->M[i] * N->Z[i];
-    if (sl_r_rowsums(Tn, k, N->M, 0, 0, N->q) != SL_OK) { N->st = sl_fail(N->cx, SL_ENOMEM, "tcop_nu: kein Speicher"); return 0.0; }
+    if (slc_r_rowsums(Tn, k, N->M, 0, 0, N->q) != SL_OK) { N->st = sl_fail(N->cx, SL_ENOMEM, "tcop_nu: kein Speicher"); return 0.0; }
     for (i = 0; i < m; i++) N->M[i] = sl_log1p(N->Z[i] * N->Z[i] / nu);
-    if (sl_r_rowsums(Tn, k, N->M, 0, 0, N->rs) != SL_OK) { N->st = sl_fail(N->cx, SL_ENOMEM, "tcop_nu: kein Speicher"); return 0.0; }
+    if (slc_r_rowsums(Tn, k, N->M, 0, 0, N->rs) != SL_OK) { N->st = sl_fail(N->cx, SL_ENOMEM, "tcop_nu: kein Speicher"); return 0.0; }
     c0 = lgamma1_(N->cx, (nu + k) / 2) + (k - 1) * lgamma1_(N->cx, nu / 2) - k * lgamma1_(N->cx, (nu + 1) / 2) - 0.5 * N->ldR;
     E = (nu + k) / 2; F = (nu + 1) / 2;
     for (i = 0; i < Tn; i++) N->terms[i] = c0 - E * sl_log1p(N->q[i] / nu) + F * N->rs[i];
@@ -231,14 +235,20 @@ static double nu_f_(double nu, void *p)
     return -s;
 }
 
-int sl_tcop_nu(sl_ctx *cx, int64_t Tn, int k, const double *U, const double *Ri, double ldR, double lower,
-               double upper, double tol, int nthreads, double *nu, int *flag)
+int sl_tcop_nu(sl_ctx *cx, int64_t Tn, int k, int64_t n_U, const double *U, int64_t n_Ri, const double *Ri, double ldR,
+               double lower, double upper, double tol, int nthreads, double *nu, int *flag)
 {
     nu_t N;
     double ob;
     const int64_t m = Tn * (int64_t) k;
+    int64_t s;
     *flag = 0;
     if (Tn < 1 || k < 1) return sl_fail(cx, SL_EARG, "tcop_nu: leere Eingabe");
+    if (slc_pruef_prod(cx, "sl_tcop_nu", "U", Tn, k, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_tcop_nu", "U", n_U, s) != SL_OK ||
+        slc_pruef_prod(cx, "sl_tcop_nu", "Ri", k, k, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_tcop_nu", "Ri", n_Ri, s) != SL_OK)
+        return cx->status;
     /* seit 1.6.4: Suchintervall endlich mit lower < upper und tol endlich > 0 (bis 1.6.3 hing die
      * Brent-Suche bei lower = NaN, upper = Inf oder tol <= 0 bzw. NaN) */
     if (!(isfinite(lower) && isfinite(upper) && lower < upper && isfinite(upper - lower)))

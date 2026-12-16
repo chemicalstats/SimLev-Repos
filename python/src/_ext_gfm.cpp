@@ -52,24 +52,28 @@ static int na_mask(PyObject *o, Py_buffer *v, Py_ssize_t n)
     return 0;
 }
 
-/* formatReal: (x, na, digits, nsmall, scipen) -> (w, d, e) */
-static PyObject *slc_r_format_real(PyObject *self, PyObject *args)
+/* formatReal: (x, na, digits, nsmall, scipen) -> (w, d, e) (C-Namen py_* hier und bei encodeReal: slc_r_* sind die
+ * inneren Kernfunktionen) */
+static PyObject *py_r_format_real(PyObject *self, PyObject *args)
 {
     PyObject *x, *na;
-    int digits, nsmall, scipen, w = 0, d = 0, e = 0;
+    int digits, nsmall, scipen, w = 0, d = 0, e = 0, st;
     Py_buffer vx = {}, vn = {};
+    sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOiii", &x, &na, &digits, &nsmall, &scipen)) return NULL;
     if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
     if (na_mask(na, &vn, NITEMS(vx)) < 0) { rel(&vx); return NULL; }
-    sl_r_format_real(NITEMS(vx), (const double *) vx.buf, vn.obj ? (const unsigned char *) vn.buf : NULL, digits,
-                     nsmall, scipen, &w, &d, &e);
+    sl_ctx_init(&cx);
+    st = sl_r_format_real(&cx, NITEMS(vx), (const double *) vx.buf, vn.obj ? (int64_t) vn.len : 0,
+                          vn.obj ? (const unsigned char *) vn.buf : NULL, digits, nsmall, scipen, &w, &d, &e);
     rel(&vx); rel(&vn);
+    if (st) { PyErr_SetString(PyExc_ValueError, cx.msg); return NULL; }
     return Py_BuildValue("iii", w, d, e);
 }
 
 /* encodeReal: (x, na, w, d, e, dec, nastr, drop0) -> list[str] */
-static PyObject *slc_r_encode_real(PyObject *self, PyObject *args)
+static PyObject *py_r_encode_real(PyObject *self, PyObject *args)
 {
     PyObject *x, *na;
     int w, d, e, drop0, st;
@@ -77,15 +81,18 @@ static PyObject *slc_r_encode_real(PyObject *self, PyObject *args)
     char *buf = NULL;
     int64_t *off = NULL, n;
     Py_buffer vx = {}, vn = {};
+    sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOiiissp", &x, &na, &w, &d, &e, &dec, &nastr, &drop0)) return NULL;
     if (DBUF(x, &vx, 0, -1, "x") < 0) return NULL;
     if (na_mask(na, &vn, NITEMS(vx)) < 0) { rel(&vx); return NULL; }
     n = NITEMS(vx);   /* seit 1.6.5 (gleiche Art): Länge vor der Freigabe merken */
-    st = sl_r_encode_real(n, (const double *) vx.buf, vn.obj ? (const unsigned char *) vn.buf : NULL, w, d, e,
-                          dec, nastr, drop0, &buf, &off);
+    sl_ctx_init(&cx);
+    st = sl_r_encode_real(&cx, n, (const double *) vx.buf, vn.obj ? (int64_t) vn.len : 0,
+                          vn.obj ? (const unsigned char *) vn.buf : NULL, w, d, e, dec, nastr, drop0, &buf, &off);
     rel(&vx); rel(&vn);
-    if (st) return PyErr_NoMemory();
+    if (st == SL_ENOMEM) return PyErr_NoMemory();
+    if (st) { PyErr_SetString(PyExc_ValueError, cx.msg); return NULL; }
     return str_list(buf, off, n);
 }
 
@@ -124,7 +131,7 @@ static PyObject *slc_r_str_signif(PyObject *self, PyObject *args)
     if (LBUF(il, &vi, 0, NITEMS(vx), "istrlen") < 0) { rel(&vx); return NULL; }
     sl_ctx_init(&cx);
     n = NITEMS(vx);   /* seit 1.6.5 (gleiche Art): Länge vor der Freigabe merken */
-    st = sl_r_str_signif(&cx, n, (const double *) vx.buf, isint, width, digits, format, flag,
+    st = sl_r_str_signif(&cx, n, (const double *) vx.buf, isint, width, digits, format, flag, (int64_t) NITEMS(vi),
                          (const int64_t *) vi.buf, &buf, &off);
     rel(&vx); rel(&vi);
     if (st == SL_ENOMEM) return PyErr_NoMemory();
@@ -203,7 +210,9 @@ static PyObject *slc_r_sprintf(PyObject *self, PyObject *args)
         }
     }
     sl_ctx_init(&cx);
-    st = sl_r_sprintf(&cx, nf, fmts.data(), (int) na, types.data(), lens.data(), data.data(), strs.data(), scipen, dec,
+    /* Zeigerfelder mit na belegten Plätzen (Vektoren mit einem Platz Reserve); strs[k] NULL ohne Texte */
+    st = sl_r_sprintf(&cx, nf, fmts.data(), (int) na, types.data(), (int64_t) lens.size() - 1, lens.data(),
+                      (int64_t) data.size() - 1, data.data(), (int64_t) strs.size() - 1, strs.data(), scipen, dec,
                       &buf, &off, &nout, &nunused);
     if (st == SL_ENOMEM) { PyErr_NoMemory(); goto out; }
     if (st) { PyErr_SetString(PyExc_ValueError, cx.msg); goto out; }
@@ -225,8 +234,8 @@ out:
 extern "C" {
 
 PyMethodDef simlev_ext_gfm_methods[] = {
-    {"slc_r_format_real", slc_r_format_real, METH_VARARGS, "slc_r_format_real(x, na, digits, nsmall, scipen) -> (w, d, e)"},
-    {"slc_r_encode_real", slc_r_encode_real, METH_VARARGS, "slc_r_encode_real(x, na, w, d, e, dec, nastr, drop0) -> list"},
+    {"slc_r_format_real", py_r_format_real, METH_VARARGS, "slc_r_format_real(x, na, digits, nsmall, scipen) -> (w, d, e)"},
+    {"slc_r_encode_real", py_r_encode_real, METH_VARARGS, "slc_r_encode_real(x, na, w, d, e, dec, nastr, drop0) -> list"},
     {"slc_r_as_character_real", slc_r_as_character_real, METH_VARARGS, "slc_r_as_character_real(x, scipen, dec) -> list"},
     {"slc_r_str_signif", slc_r_str_signif, METH_VARARGS, "slc_r_str_signif(x, isint, width, digits, format, flag, istrlen) -> list"},
     {"slc_r_sprintf", slc_r_sprintf, METH_VARARGS, "slc_r_sprintf(fmts, args, scipen, dec) -> (list, nunused)"},

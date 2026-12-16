@@ -132,10 +132,28 @@ static int check_in(sl_ctx *cx, int n, int k, const double *Z, const double *Qba
     return SL_OK;
 }
 
-int sl_dcc_filter(sl_ctx *cx, int n, int k, const double *Z, double a, double b, const double *Qbar,
-                  int keep, double *nll, double *Rt, int *ok)
+/* Längen von Z (n k) und Qbar (k k), Produkte ohne Überlauf */
+static int check_len(sl_ctx *cx, const char *fn, int n, int k, int64_t n_Z, int64_t n_Qbar)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, fn, "Z", n, k, &s) != SL_OK || slc_pruef_len(cx, fn, "Z", n_Z, s) != SL_OK ||
+        slc_pruef_prod(cx, fn, "Qbar", k, k, &s) != SL_OK || slc_pruef_len(cx, fn, "Qbar", n_Qbar, s) != SL_OK)
+        return cx->status;
+    return SL_OK;
+}
+
+int sl_dcc_filter(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, double a, double b, int64_t n_Qbar,
+                  const double *Qbar, int keep, double *nll, int64_t cap_Rt, double *Rt, int *ok)
 {
     double *w;
+    int64_t s;
+    /* Rt: n k (k - 1) / 2 Plätze, nur bei keep beschrieben; NULL: 0 */
+    if (check_len(cx, "sl_dcc_filter", n, k, n_Z, n_Qbar) != SL_OK ||
+        slc_pruef_prod(cx, "sl_dcc_filter", "Rt", k, (int64_t) k - 1, &s) != SL_OK ||
+        slc_pruef_prod(cx, "sl_dcc_filter", "Rt", n, keep ? s / 2 : 0, &s) != SL_OK ||
+        (Rt ? slc_pruef_cap(cx, "sl_dcc_filter", "Rt", cap_Rt, s) : slc_pruef_len(cx, "sl_dcc_filter", "Rt", cap_Rt, 0))
+            != SL_OK)
+        return cx->status;
     int st = check_in(cx, n, k, Z, Qbar);
     if (st != SL_OK) return st;
     w = (double *) malloc((size_t) (3 * k * k + k) * sizeof(double));
@@ -294,8 +312,8 @@ static void dcc_fgr(const double *th, double *g, void *data)
 }
 
 /* Schätzung vom Start th0 (BFGS, Rückfall Nelder-Mead); d.work und d.cx belegt. th: Endpunkt, *fmin, *code */
-static int dcc_fit_from(sl_ctx *cx, dcc_data *d, const sl_opt_ctrl *ctrl, const double *th0, double *th, double *fmin,
-                        int *code)
+static int dcc_fit_from(sl_ctx *cx, dcc_data *d, int64_t n_parscale, const sl_opt_ctrl *ctrl, const double *th0,
+                        double *th, double *fmin, int *code)
 {
     sl_opt_ctrl c;
     sl_ctx sub;
@@ -307,13 +325,15 @@ static int dcc_fit_from(sl_ctx *cx, dcc_data *d, const sl_opt_ctrl *ctrl, const 
     d->have = 0;
     sl_ctx_init(&sub);
     sub.interrupted = cx->interrupted; sub.host = cx->host;   /* Abbruchhaken erben (Fehler bleiben in sub) */
-    st = sl_minimize(&sub, SL_OPT_BFGS, 2, th, NULL, NULL, &c, dcc_fobj, dcc_fgr, d, fmin, code, &iter, &nfev);
+    /* parscale aus ctrl des Aufrufers (n_parscale Werte, am Eingang der Schätzung geprüft) */
+    st = sl_minimize(&sub, SL_OPT_BFGS, 2, th, 0, NULL, 0, NULL, c.parscale ? n_parscale : 0, &c, dcc_fobj, dcc_fgr, d,
+                     fmin, code, &iter, &nfev);
     if (st == SL_EINTR) return sl_fail(cx, SL_EINTR, "%s", sub.msg);
     if (st != SL_OK || !isfinite(*fmin)) {
         /* Rückfall wie bis 1.1.0: Nelder-Mead über dcc_run (nicht positiv definit: 1e10) */
         th[0] = th0[0]; th[1] = th0[1];
         sl_opt_ctrl_default(&c, SL_OPT_NM); c.maxfev = DCC_NM_MAXFEV; c.reltol = DCC_NM_RELTOL;
-        st = sl_minimize(cx, SL_OPT_NM, 2, th, NULL, NULL, &c, dcc_obj, NULL, d, fmin, code, &iter, &nfev);
+        st = sl_minimize(cx, SL_OPT_NM, 2, th, 0, NULL, 0, NULL, 0, &c, dcc_obj, NULL, d, fmin, code, &iter, &nfev);
     }
     return st;
 }
@@ -325,12 +345,19 @@ static const double DCC_RASTER_B[] = {1e-6, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 0.8, 0
 static constexpr auto DCC_RASTER_A_BISHER = 0.01;   /* Raster bis 1.7.0: a ab 0.01, b ab 0.5 */
 static constexpr auto DCC_RASTER_B_BISHER = 0.5;
 
-static int dcc_fit_impl(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, const sl_opt_ctrl *ctrl,
-                        int raster, double *a, double *b, double *nll, int *code, double *theta)
+static int dcc_fit_impl(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
+                        int64_t n_parscale, const sl_opt_ctrl *ctrl, int raster, double *a, double *b, double *nll,
+                        int *code, int64_t cap_theta, double *theta)
 {
     dcc_data d;
     sl_ctx scratch;
     double th[2], th0[2], q[2], fmin = INFINITY;
+    const char *fn = raster ? "sl_dcc_fit_raster" : "sl_dcc_fit";
+    /* Längen einmal am Eingang der Schätzung (nicht je Schritt des Optimierers) */
+    if (check_len(cx, fn, n, k, n_Z, n_Qbar) != SL_OK ||
+        slc_pruef_len(cx, fn, "parscale", n_parscale, (ctrl != NULL && ctrl->parscale != NULL) ? 2 : 0) != SL_OK ||
+        (theta ? slc_pruef_cap(cx, fn, "theta", cap_theta, 2) : slc_pruef_len(cx, fn, "theta", cap_theta, 0)) != SL_OK)
+        return cx->status;
     int st = check_in(cx, n, k, Z, Qbar);
     if (st != SL_OK) return st;
     if (k < DCC_K_MIN) return sl_fail(cx, SL_ESMALL, "dcc: mindestens zwei Reihen");
@@ -341,7 +368,7 @@ static int dcc_fit_impl(sl_ctx *cx, int n, int k, const double *Z, const double 
     q[0] = DCC_START_SUMME / DCC_SUMME_MAX; q[1] = DCC_START_A / DCC_START_SUMME;
     sl_qlogis(&scratch, 2, q, th0);
     /* BFGS mit analytischem Gradienten vom bisherigen Start */
-    st = dcc_fit_from(cx, &d, ctrl, th0, th, &fmin, code);
+    st = dcc_fit_from(cx, &d, n_parscale, ctrl, th0, th, &fmin, code);
     if (st == SL_OK && raster) {
         /* Startraster: ist ein Rasterpunkt echt besser als die Schätzung vom bisherigen Start, eine zweite Schätzung
          * vom besten Rasterpunkt (Gleichstand: der erste in Rasterfolge); das bessere Ergebnis zählt. Sonst bleibt die
@@ -365,14 +392,14 @@ static int dcc_fit_impl(sl_ctx *cx, int n, int k, const double *Z, const double 
             int c1;
             q[0] = (ab[teil] + bb[teil]) / DCC_SUMME_MAX; q[1] = ab[teil] / (ab[teil] + bb[teil]);
             sl_qlogis(&scratch, 2, q, t0);
-            if (teil == 0) st = dcc_fit_from(cx, &d, ctrl, t0, t1, &f1, &c1);
+            if (teil == 0) st = dcc_fit_from(cx, &d, n_parscale, ctrl, t0, t1, &f1, &c1);
             else {
                 /* neuer Teil: scheitert die Schätzung dort, bleibt das bisherige Ergebnis (Abbruch durch den Nutzer
                  * wird gemeldet) */
                 sl_ctx sub;
                 sl_ctx_init(&sub);
                 sub.interrupted = cx->interrupted; sub.host = cx->host;
-                const int s1 = dcc_fit_from(&sub, &d, ctrl, t0, t1, &f1, &c1);
+                const int s1 = dcc_fit_from(&sub, &d, n_parscale, ctrl, t0, t1, &f1, &c1);
                 if (s1 == SL_EINTR) st = sl_fail(cx, SL_EINTR, "%s", sub.msg);
                 if (s1 != SL_OK) continue;
             }
@@ -387,14 +414,16 @@ static int dcc_fit_impl(sl_ctx *cx, int n, int k, const double *Z, const double 
     return SL_OK;
 }
 
-int sl_dcc_fit(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, const sl_opt_ctrl *ctrl,
-               double *a, double *b, double *nll, int *code, double *theta)
+int sl_dcc_fit(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
+               int64_t n_parscale, const sl_opt_ctrl *ctrl, double *a, double *b, double *nll, int *code,
+               int64_t cap_theta, double *theta)
 {
-    return dcc_fit_impl(cx, n, k, Z, Qbar, ctrl, 0, a, b, nll, code, theta);
+    return dcc_fit_impl(cx, n, k, n_Z, Z, n_Qbar, Qbar, n_parscale, ctrl, 0, a, b, nll, code, cap_theta, theta);
 }
 
-int sl_dcc_fit_raster(sl_ctx *cx, int n, int k, const double *Z, const double *Qbar, const sl_opt_ctrl *ctrl,
-                      double *a, double *b, double *nll, int *code, double *theta)
+int sl_dcc_fit_raster(sl_ctx *cx, int n, int k, int64_t n_Z, const double *Z, int64_t n_Qbar, const double *Qbar,
+                      int64_t n_parscale, const sl_opt_ctrl *ctrl, double *a, double *b, double *nll, int *code,
+                      int64_t cap_theta, double *theta)
 {
-    return dcc_fit_impl(cx, n, k, Z, Qbar, ctrl, 1, a, b, nll, code, theta);
+    return dcc_fit_impl(cx, n, k, n_Z, Z, n_Qbar, Qbar, n_parscale, ctrl, 1, a, b, nll, code, cap_theta, theta);
 }

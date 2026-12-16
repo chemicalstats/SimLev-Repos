@@ -1,5 +1,6 @@
 /* core/slc_gkx_internal.h – gemeinsame interne Hilfen der Kerndateien (SimLev core)
- * Verfahren:  keine Rechnung; Gleitkomma-Schutz, Schleifen-Abbruchprüfung.
+ * Verfahren:  keine Rechnung; Gleitkomma-Schutz, Schleifen-Abbruchprüfung, Längen- und Bereichsprüfung der
+ *             Feldargumente (slc_pruef_*).
  * Quellen:    ISO/IEC 9899:1999 (C99), Abschnitte 7.12 (math.h) und 6.10.6 (STDC FP_CONTRACT);
  *             ISO/IEC 14882:2017 (C++17), [c.math] (<math.h> in C++). Seit 1.6.0 übersetzt als C++
  *             (gnu++17); <math.h> statt <cmath>, nur double-Aufrufe (keine float/long-double-Überladung).
@@ -25,6 +26,38 @@
 #include <string.h>
 
 #include "slc.h"
+
+/* ── Längen- und Bereichsprüfung der Feldargumente ──────────────────────────────────────────────────────────────────
+ * Jede Kernfunktion prüft ihre Feldargumente am Anfang, vor jeder Arbeit und vor jeder Allokation: Eingabefelder auf
+ * genau die erwartete Länge (n_<feld>), Ausgabefelder auf ausreichenden Platz (cap_<feld>). Ein Feld, das NULL sein
+ * darf, hat dann die Länge 0. Die Hilfen geben SL_OK oder SL_EARG zurück und setzen den Text in cx. Erwartete Längen
+ * aus Produkten bildet slc_pruef_prod (ohne Überlauf; ein negativer Faktor oder ein Überlauf ist ein Fehler). */
+static inline int slc_pruef_len(sl_ctx *cx, const char *fn, const char *feld, int64_t ist, int64_t soll)
+{
+    if (ist == soll) return SL_OK;
+    return sl_fail(cx, SL_EARG, "interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld,
+                   (long long) ist, (long long) soll);
+}
+static inline int slc_pruef_cap(sl_ctx *cx, const char *fn, const char *feld, int64_t ist, int64_t soll)
+{
+    if (ist >= soll) return SL_OK;
+    return sl_fail(cx, SL_EARG, "interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld,
+                   (long long) ist, (long long) soll);
+}
+static inline int slc_pruef_prod(sl_ctx *cx, const char *fn, const char *feld, int64_t a, int64_t b, int64_t *p)
+{
+    if (a >= 0 && b >= 0 && !__builtin_mul_overflow(a, b, p)) return SL_OK;
+    *p = 0;
+    return sl_fail(cx, SL_EARG, "interner Fehler: %s: Länge von %s nicht darstellbar (%lld x %lld)", fn, feld,
+                   (long long) a, (long long) b);
+}
+/* Bereich eines Skalars; bereich ist der Text der Grenzen, z. B. "(0, 1]". Nicht endliche Werte liegen außerhalb. */
+static inline int slc_pruef_bereich(sl_ctx *cx, const char *fn, const char *arg, double wert, int innen,
+                                    const char *bereich)
+{
+    if (innen) return SL_OK;
+    return sl_fail(cx, SL_EARG, "interner Fehler: %s: %s = %.17g außerhalb %s", fn, arg, wert, bereich);
+}
 
 /* Benutzerabbruch höchstens alle 2^16 Elemente prüfen */
 #define SL_POLL(cx, i) \

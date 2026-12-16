@@ -27,32 +27,56 @@ namespace {
 /* sign() wie R */
 inline double rsign(double x) { return x != x ? x : (x > 0 ? 1.0 : (x < 0 ? -1.0 : 0.0)); }
 
-/* Fundliste: zählt immer, schreibt nur mit Feldern */
+/* Fundliste: zählt immer, schreibt nur mit Feldern und nur in den Platz cap (kleinster Platz der Felder) */
 struct Funde {
     int64_t n;
     int32_t *row; int *type; double *value, *info, *info2;
+    int64_t cap;
     void add(int64_t r, int t, double v, double i, double i2 = SLR_NA)
     {
-        if (row) {
+        if (row && n < cap) {
             row[n] = (int32_t) r; type[n] = t; value[n] = v; info[n] = i;
             if (info2) info2[n] = i2;
         }
         ++n;
     }
 };
+/* Platz eines Ausgabefelds vor der Arbeit: NULL hat Platz 0 */
+int cap_null(sl_ctx *cx, const char *fn, const char *feld, int64_t cap, const void *p)
+{
+    return p != NULL ? SL_OK : slc_pruef_len(cx, fn, feld, cap, 0);
+}
+
+/* kleinster Platz der Felder (für Funde::cap) */
+int64_t cap_min(int64_t a, int64_t b) { return a < b ? a : b; }
 }  // namespace
 extern "C" {
 
-int sl_series_dates(sl_ctx *cx, int64_t n, const double *day, int regel, int64_t *nf, int32_t *row, int *type,
-                    double *value, double *info, double *gap)
+int sl_series_dates(sl_ctx *cx, int64_t n, const double *day, int regel, int64_t *nf, int64_t cap_row, int32_t *row,
+                    int64_t cap_type, int *type, int64_t cap_value, double *value, int64_t cap_info, double *info,
+                    double *gap)
 {
     if (n < 0 || (n > 0 && !day) || !nf || !gap || (row && (!type || !value || !info)))
         return sl_fail(cx, SL_EARG, "interner Fehler: series_dates: Argumente");
     if ((regel & ~(SL_CHK_LUECKE_INFO | SL_CHK_LEER)) != 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: series_dates: Regel %d", regel);
-    Funde F = {0, row, type, value, info, NULL};
+    static const char *fn = "sl_series_dates";
+    if (cap_null(cx, fn, "row", cap_row, row) != SL_OK || cap_null(cx, fn, "type", cap_type, type) != SL_OK ||
+        cap_null(cx, fn, "value", cap_value, value) != SL_OK || cap_null(cx, fn, "info", cap_info, info) != SL_OK)
+        return cx->status;
+    /* Platz der Funde am Ende prüfen (ihre Zahl steht erst nach dem Lauf fest) */
+    auto platz = [&](int64_t k) {
+        if (row && (slc_pruef_cap(cx, fn, "row", cap_row, k) != SL_OK ||
+                    slc_pruef_cap(cx, fn, "type", cap_type, k) != SL_OK ||
+                    slc_pruef_cap(cx, fn, "value", cap_value, k) != SL_OK ||
+                    slc_pruef_cap(cx, fn, "info", cap_info, k) != SL_OK))
+            return cx->status;
+        return (int) SL_OK;
+    };
+    Funde F = {0, row, type, value, info, NULL, cap_min(cap_min(cap_row, cap_type), cap_min(cap_value, cap_info))};
     if (n == 0 && (regel & SL_CHK_LEER)) {   /* seit 1.7.0: keine Daten als Fund */
         F.add(0, SL_CHK_KEINE_ZEILEN, SLR_NA, SLR_NA);
+        if (platz(F.n) != SL_OK) return cx->status;
         *gap = 5;
         *nf = F.n;
         return SL_OK;
@@ -104,22 +128,42 @@ int sl_series_dates(sl_ctx *cx, int64_t n, const double *day, int regel, int64_t
             else F.add(okd[(size_t) k + 1] + 1, SL_CHK_LUECKE, g, SLR_NA);
         }
     }
+    if (platz(F.n) != SL_OK) return cx->status;
     *gap = gp;
     *nf = F.n;
     return SL_OK;
 }
 
-int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, const int *handel, double jump, double revert,
-                   int64_t stale, int regel, int64_t *nf, int32_t *row, int *type, double *value, double *info,
-                   double *info2, int64_t *summ, int32_t *first, int32_t *last, int *code, int32_t *wo)
+int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, int64_t n_handel, const int *handel, double jump,
+                   double revert, int64_t stale, int regel, int64_t *nf, int64_t cap_row, int32_t *row,
+                   int64_t cap_type, int *type, int64_t cap_value, double *value, int64_t cap_info, double *info,
+                   int64_t cap_info2, double *info2, int64_t cap_summ, int64_t *summ, int32_t *first, int32_t *last,
+                   int *code, int32_t *wo)
 {
     if (n < 0 || (n > 0 && !v) || !nf || !summ || !first || !last || !code || !wo ||
         (row && (!type || !value || !info || !info2)))
         return sl_fail(cx, SL_EARG, "interner Fehler: series_scan: Argumente");
     if (regel != 0 && regel != SL_CHK_NICHT_ENDLICH)
         return sl_fail(cx, SL_EARG, "interner Fehler: series_scan: Regel %d", regel);
+    static const char *fn = "sl_series_scan";
+    if (slc_pruef_len(cx, fn, "handel", n_handel, handel != NULL ? n : 0) != SL_OK ||
+        slc_pruef_cap(cx, fn, "summ", cap_summ, 7) != SL_OK || cap_null(cx, fn, "row", cap_row, row) != SL_OK ||
+        cap_null(cx, fn, "type", cap_type, type) != SL_OK || cap_null(cx, fn, "value", cap_value, value) != SL_OK ||
+        cap_null(cx, fn, "info", cap_info, info) != SL_OK || cap_null(cx, fn, "info2", cap_info2, info2) != SL_OK)
+        return cx->status;
+    /* Platz der Funde am Ende prüfen (ihre Zahl steht erst nach dem Lauf fest) */
+    auto platz = [&](int64_t k) {
+        if (row && (slc_pruef_cap(cx, fn, "row", cap_row, k) != SL_OK ||
+                    slc_pruef_cap(cx, fn, "type", cap_type, k) != SL_OK ||
+                    slc_pruef_cap(cx, fn, "value", cap_value, k) != SL_OK ||
+                    slc_pruef_cap(cx, fn, "info", cap_info, k) != SL_OK ||
+                    slc_pruef_cap(cx, fn, "info2", cap_info2, k) != SL_OK))
+            return cx->status;
+        return (int) SL_OK;
+    };
     const bool endlich = (regel & SL_CHK_NICHT_ENDLICH) != 0;
-    Funde F = {0, row, type, value, info, info2};
+    Funde F = {0, row, type, value, info, info2,
+               cap_min(cap_min(cap_min(cap_row, cap_type), cap_min(cap_value, cap_info)), cap_info2)};
     *code = 0; *wo = 0; *first = 0; *last = 0;
     for (int k = 0; k < 7; ++k) summ[k] = 0;
     std::vector<int64_t> ok, os, fin;
@@ -155,7 +199,9 @@ int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, const int *handel, do
         std::vector<double> vo;
         try { vo.resize((size_t) mj); } catch (...) { return sl_fail(cx, SL_ENOMEM, "series_scan: kein Speicher"); }
         for (int64_t j = 0; j < mj; ++j) vo[(size_t) j] = v[jv[(size_t) j]];
-        const int st = sl_ret_quot(cx, nr, vo.data() + 1, 1, vo.data(), 1, SL_RET_POSITIV, NULL, 0, r.data(), NULL);
+        const int64_t nv = (int64_t) vo.size() - 1;   /* Teile ab vo[1] bzw. vo[0] mit je nr Werten */
+        const int st = sl_ret_quot(cx, nr, nv, vo.data() + 1, 1, nv, vo.data(), 1, SL_RET_POSITIV, 0, NULL, 0, r.data(),
+                                   NULL);
         if (st != SL_OK) return st;
     }
     static const double cand[18] = {2, 3, 4, 5, 6, 7, 8, 9, 10, 1.0 / 2, 1.0 / 3, 1.0 / 4, 1.0 / 5, 1.0 / 6, 1.0 / 7,
@@ -183,7 +229,10 @@ int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, const int *handel, do
         bool spike = false;
         if (!isnan(nxt) && rsign(nxt) != rsign(rj)) {
             const double a = fabs(sl_log1p(nxt)), b = revert * fabs(sl_log1p(rj));
-            if (isnan(a) || isnan(b)) { *code = 1; *wo = (int32_t) (ri + 1); *nf = F.n; return SL_OK; }
+            if (isnan(a) || isnan(b)) {
+                if (platz(F.n) != SL_OK) return cx->status;
+                *code = 1; *wo = (int32_t) (ri + 1); *nf = F.n; return SL_OK;
+            }
             spike = a >= b;
         }
         if (spike) {
@@ -215,6 +264,7 @@ int sl_series_scan(sl_ctx *cx, int64_t n, const double *v, const int *handel, do
     }
     summ[0] = m; summ[1] = miss; summ[2] = n_jump; summ[3] = n_spike; summ[4] = n_split; summ[5] = smax; summ[6] = npos;
     *first = (int32_t) (ok[0] + 1); *last = (int32_t) (ok[(size_t) m - 1] + 1);
+    if (platz(F.n) != SL_OK) return cx->status;
     *nf = F.n;
     return SL_OK;
 }

@@ -30,6 +30,14 @@ extern "C" {
 
 enum { SL_VINE_RVINE = 0, SL_VINE_CVINE = 1, SL_VINE_DVINE = 2 };
 
+/* Längen (alle Funktionen unten, ne = d (d - 1) / 2): n_<feld> Werte eines Eingabefelds (genau), cap_<feld> Plätze
+ * eines Ausgabefelds (mindestens), NULL-Feld mit Länge 0. Falsche Längen: SL_EARG ("interner Fehler: <funktion>: ...").
+ * sl_vine_fit: n_U = n d, n_crot = nc, n_order = d (NULL: 0), cap_matrix und cap_taumat d d,
+ * cap_e_int ne SL_VINE_I_LEN, cap_e_given ne max(d - 2, 1), cap_e_dbl ne SL_VINE_D_LEN, cap_info 2.
+ * sl_vine_order: n_matrix = d d, n_s_lo = n_s_hi = ns. sl_vine_sim (Felder einer früheren Anpassung): n_matrix = d d,
+ * n_e_var1, n_e_var2, n_e_fam, n_e_rot = ne, n_e_par = 2 ne, n_s_lo = n_s_hi = ns, cap_Uout N d (Produkt ohne
+ * Überlauf). */
+
 /* ganzzahlige Felder je Kante (e_int, zeilenweise: Kante i ab e_int + i * SL_VINE_I_LEN) */
 enum { SL_VINE_I_TREE = 0, SL_VINE_I_VAR1 = 1, SL_VINE_I_VAR2 = 2, SL_VINE_I_FAM = 3, SL_VINE_I_ROT = 4,
        SL_VINE_I_NPAR = 5, SL_VINE_I_EDGE = 6, SL_VINE_I_ROW = 7, SL_VINE_I_COL = 8, SL_VINE_I_LEN = 9 };
@@ -52,25 +60,33 @@ enum { SL_VINE_D_PAR1 = 0, SL_VINE_D_PAR2 = 1, SL_VINE_D_TAU = 2, SL_VINE_D_LL =
  *   e_dbl ne x SL_VINE_D_LEN (nicht belegt: NaN), taumat d x d (Kendalls tau der Reihen),
  *   info[0] = 1, wenn die Reihenfolge des D-Vine genähert wurde (d > SL_VINE_DEXACT); info[1] = 1 bei Warnung
  *   (Umkehrung nicht ausiteriert, qt/pt). */
-int sl_vine_fit(sl_ctx *cx, int64_t n, int d, const double *U, int nc, const int *cfam, const int *crot,
-                int structure, int trunc, int crit, double level, const int *order, int nthreads, int *matrix,
-                int *e_int, int *e_given, double *e_dbl, double *taumat, int *info) SL_NOTHROW;
+int sl_vine_fit(sl_ctx *cx, int64_t n, int d, int64_t n_U, const double *U, int nc, const int *cfam, int64_t n_crot,
+                const int *crot, int structure, int trunc, int crit, double level, int64_t n_order, const int *order,
+                int nthreads, int64_t cap_matrix, int *matrix, int64_t cap_e_int, int *e_int, int64_t cap_e_given,
+                int *e_given, int64_t cap_e_dbl, double *e_dbl, int64_t cap_taumat, double *taumat, int64_t cap_info,
+                int *info) SL_NOTHROW;
+
+/* Zahl der Paare (Kanten) ne = d (d - 1) / 2 einer Vine auf d >= 2 Reihen, für die Formprüfung eines übergebenen
+ * Vine-Objekts in den Sprachen (scenario_copula); d < 2 oder ne NULL: SL_EARG
+ * ("interner Fehler: sl_vine_paare: ..."). */
+int sl_vine_paare(sl_ctx *cx, int d, int64_t *ne) SL_NOTHROW;
 
 /* Ziehreihenfolge (order, d Reihen 1-basiert) der Vine mit Matrix M: ohne Stress (ns = 0) die Matrix-Reihenfolge,
  * sonst die Stress-Reihe mit dem schmalsten Band (s_hi - s_lo; Gleichstand: die erste) vorn und die übrigen
  * Stress-Reihen so früh wie möglich (Skizze CO §5 B). s_idx 1-basiert. */
-int sl_vine_order(sl_ctx *cx, int d, const int *matrix, int ns, const int *s_idx, const double *s_lo,
-                  const double *s_hi, int *order) SL_NOTHROW;
+int sl_vine_order(sl_ctx *cx, int d, int64_t n_matrix, const int *matrix, int ns, const int *s_idx, int64_t n_s_lo,
+                  const double *s_lo, int64_t n_s_hi, const double *s_hi, int *order) SL_NOTHROW;
 
 /* Simulation von N Zeilen (Uout N x d spaltenweise) der Vine mit Matrix M und ne = d (d - 1) / 2 Kanten (e_var1,
  * e_var2 1-basiert, e_fam, e_rot, e_par ne x 2 zeilenweise; Zuordnung zur Matrix über das ungeordnete Paar).
  * Je Ziehung d Zahlen sl_unif01 in Ziehreihenfolge; Stress (ns > 0): erste Reihe gleichverteilt im Band, weitere
  * verworfen, sobald eine ihr Band verfehlt (höchstens 5e7 Ziehungen). hits = behaltene Zeilen (< N: Obergrenze
  * erreicht), drawn = verbrauchte Ziehungen, flag = 1 bei nicht ausiterierter Umkehrung. */
-int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const int *e_var2, const int *e_fam,
-                const int *e_rot, const double *e_par, sl_rng *rs, int64_t N, int ns, const int *s_idx,
-                const double *s_lo, const double *s_hi, int nthreads, double *Uout, int64_t *hits, double *drawn,
-                int *flag) SL_NOTHROW;
+int sl_vine_sim(sl_ctx *cx, int d, int64_t n_matrix, const int *matrix, int64_t n_e_var1, const int *e_var1,
+                int64_t n_e_var2, const int *e_var2, int64_t n_e_fam, const int *e_fam, int64_t n_e_rot,
+                const int *e_rot, int64_t n_e_par, const double *e_par, sl_rng *rs, int64_t N, int ns,
+                const int *s_idx, int64_t n_s_lo, const double *s_lo, int64_t n_s_hi, const double *s_hi, int nthreads,
+                int64_t cap_Uout, double *Uout, int64_t *hits, double *drawn, int *flag) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

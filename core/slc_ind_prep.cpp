@@ -31,12 +31,15 @@ static constexpr auto MOM_TD_RUECKBLICK_MAX = 36600000;
 
 /* Monatsregel: sl_kal_monat (slc_gka_kal.cpp; seit 1.7.0 eine Stelle mit .add_months, bis 1.6.6 hier eine eigene Fassung) */
 
-int sl_mom_back(sl_ctx *cx, int64_t n, const double *d, int nlb, const int *lb, int64_t *back)
+int sl_mom_back(sl_ctx *cx, int64_t n, const double *d, int nlb, const int *lb, int64_t cap_back, int64_t *back)
 {
-    int64_t i, lo, hi, mid;
+    int64_t i, lo, hi, mid, s;
     int c;
     double target;
     if (n < 0 || nlb < 0) return sl_fail(cx, SL_EARG, "mom_back: negative Länge");
+    if (slc_pruef_prod(cx, "sl_mom_back", "back", n, nlb, &s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_mom_back", "back", cap_back, s) != SL_OK)
+        return cx->status;
     /* seit 1.6.4: Rueckblicke im Bereich +-1200000 Monate (bis 1.6.3 lief mon - lb in int ueber und lieferte
      * still Leerwerte); momentum_score prueft vorher 1 ... 1200 */
     for (c = 0; c < nlb; c++)
@@ -75,14 +78,20 @@ static void locf_lead_(int64_t n, const double *v, double *out)
     for (i = 0; i < first; i++) out[i] = slc_na_real();
 }
 
-int sl_mom_score(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, const int64_t *back, int type,
-                 double *S)
+int sl_mom_score(sl_ctx *cx, int64_t n, int64_t na, int64_t n_X, const double *X, int nlb, int64_t n_back,
+                 const int64_t *back, int type, int64_t cap_S, double *S)
 {
     const double NA = slc_na_real();
     double *x = NULL, *R = NULL, r1, r2, r3, r4, a, b;
-    int64_t i, j, k;
+    int64_t i, j, k, sx, sb;
     int c, st = SL_OK;
     if (n < 0 || na < 0 || nlb < 1) return sl_fail(cx, SL_EARG, "mom_score: ungültige Größen");
+    if (slc_pruef_prod(cx, "sl_mom_score", "X", n, na, &sx) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score", "X", n_X, sx) != SL_OK ||
+        slc_pruef_prod(cx, "sl_mom_score", "back", n, nlb, &sb) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score", "back", n_back, sb) != SL_OK ||
+        slc_pruef_cap(cx, "sl_mom_score", "S", cap_S, sx) != SL_OK)
+        return cx->status;
     if (type == 1 && nlb != 4) return sl_fail(cx, SL_EARG, "mom_score: 13612w verlangt vier Rückblicke");
     x = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1));
     R = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1) * (size_t) nlb);
@@ -112,7 +121,7 @@ int sl_mom_score(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, co
                 S[j * n + i] = b;
             }
         } else {
-            st = sl_r_rowsums(n, nlb, R, 0, 1, S + j * n);
+            st = slc_r_rowsums(n, nlb, R, 0, 1, S + j * n);
             if (st != SL_OK) { st = sl_fail(cx, SL_ENOMEM, "mom_score: kein Speicher"); goto done; }
         }
         if (sl_interrupted(cx)) { st = SL_EINTR; goto done; }
@@ -124,14 +133,21 @@ done:
 
 /* seit 1.6.6: Score = w_1 r_1 + w_2 r_2 + ... (Summe von links, Gewichte je Rückblick);
  * Renditen wie sl_mom_score */
-int sl_mom_score_w(sl_ctx *cx, int64_t n, int64_t na, const double *X, int nlb, const int64_t *back, const double *w,
-                   double *S)
+int sl_mom_score_w(sl_ctx *cx, int64_t n, int64_t na, int64_t n_X, const double *X, int nlb, int64_t n_back,
+                   const int64_t *back, int64_t n_w, const double *w, int64_t cap_S, double *S)
 {
     const double NA = slc_na_real();
     double *x = NULL, *R = NULL, a, b, r;
-    int64_t i, j, k;
+    int64_t i, j, k, sx, sb;
     int c, st = SL_OK;
     if (n < 0 || na < 0 || nlb < 1) return sl_fail(cx, SL_EARG, "mom_score: ungültige Größen");
+    if (slc_pruef_prod(cx, "sl_mom_score_w", "X", n, na, &sx) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score_w", "X", n_X, sx) != SL_OK ||
+        slc_pruef_prod(cx, "sl_mom_score_w", "back", n, nlb, &sb) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score_w", "back", n_back, sb) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score_w", "w", n_w, nlb) != SL_OK ||
+        slc_pruef_cap(cx, "sl_mom_score_w", "S", cap_S, sx) != SL_OK)
+        return cx->status;
     x = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1));
     R = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1) * (size_t) nlb);
     if (!x || !R) { st = sl_fail(cx, SL_ENOMEM, "mom_score: kein Speicher"); goto done; }
@@ -169,15 +185,22 @@ done:
  * Rückblick lb: Kurs des Handelstags lb Handelstage vor diesem (zu wenige: NA), also das Ergebnis des letzten
  * Handelstags auf die übrigen Zeilen fortgeschrieben. Renditen und Score wie sl_mom_score (type 0, 1) bzw.
  * sl_mom_score_w (type 2, Gewichte w). */
-int sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const int *M, int nlb, const int *lb, int type,
-                    const double *w, double *S)
+int sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, int64_t n_X, const double *X, int64_t n_M, const int *M,
+                    int nlb, const int *lb, int type, int64_t n_w, const double *w, int64_t cap_S, double *S)
 {
     const double NA = slc_na_real();
     double *x = NULL, v;
-    int64_t *back = NULL, *pos = NULL, i, j, q;
+    int64_t *back = NULL, *pos = NULL, i, j, q, sx, nb;
     int c, st = SL_OK;
     if (n < 0 || na < 0 || nlb < 1) return sl_fail(cx, SL_EARG, "mom_score: ungültige Größen");
     if (type == 2 && w == NULL) return sl_fail(cx, SL_EARG, "mom_score: Gewichte fehlen");
+    if (slc_pruef_prod(cx, "sl_mom_score_td", "X", n, na, &sx) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score_td", "X", n_X, sx) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score_td", "M", n_M, sx) != SL_OK ||
+        slc_pruef_len(cx, "sl_mom_score_td", "w", n_w, w != NULL ? nlb : 0) != SL_OK ||
+        slc_pruef_cap(cx, "sl_mom_score_td", "S", cap_S, sx) != SL_OK ||
+        slc_pruef_prod(cx, "sl_mom_score_td", "back", n, nlb, &nb) != SL_OK)   /* Rückblicke einer Anlage */
+        return cx->status;
     for (c = 0; c < nlb; c++)
         if (lb[c] < 1 || lb[c] > MOM_TD_RUECKBLICK_MAX) return sl_fail(cx, SL_EARG, "mom_back: Rückblick außerhalb des Bereichs");
     x = (double *) malloc(sizeof(double) * (size_t) (n > 0 ? n : 1));
@@ -191,8 +214,8 @@ int sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const in
             if (M[j * n + i]) { pos[q++] = i; x[i] = v; } else x[i] = NA;
             for (c = 0; c < nlb; c++) back[(int64_t) c * n + i] = q > lb[c] ? pos[q - 1 - lb[c]] + 1 : 0;
         }
-        st = type == 2 ? sl_mom_score_w(cx, n, 1, x, nlb, back, w, S + j * n)
-                       : sl_mom_score(cx, n, 1, x, nlb, back, type, S + j * n);
+        st = type == 2 ? sl_mom_score_w(cx, n, 1, n, x, nlb, nb, back, n_w, w, n, S + j * n)
+                       : sl_mom_score(cx, n, 1, n, x, nlb, nb, back, type, n, S + j * n);
         if (st != SL_OK) goto done;
     }
 done:

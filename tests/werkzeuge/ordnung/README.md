@@ -21,6 +21,7 @@ Argument), deterministisch. Messungen und Julia nur unter den Sperren `bench.loc
 | `huelle_zerlegen.py` | Zerlegeschritt einer Hüllendatei nach Bereich (Schrittart huelle_zerlegen): Einheiten mit Kommentar und roxygen in die Teile ihrer Bereiche, Kopfkommentar je Teil; Bau-Tabelle und `umbenennung.tsv` nachgeführt |
 | `huelle_zerlegen_py.py` | Zerlegeschritt eines Python-Hüllenmoduls nach Bereich oder Umbenennung (Schrittart huelle_zerlegen) mit Nachführen aller Importe, Modulaliase, Zugriffsfunktionen, `_LAZY` und des eingebetteten Fallcodes (Modulaliase über mehrere Teile mit `namensraum` aus `tests/lib`); Bau-Tabelle, `fest.tsv` und `umbenennung.tsv` nachgeführt |
 | `pruefzugang.py` | Prüfzugang abtrennen (Schrittart pruefzugang), R: Einheiten, die nur die Tests rufen, mit Kommentar und roxygen nach `r/R/pz_<ber>.R` in der Folge der Quellen; Bau-Tabelle (rolle `pruefzugang`), `fest.tsv` und `umbenennung.tsv` nachgeführt; Abbruch bei Dateicode im wandernden Abschnitt |
+| `bindung_pruefen.py` | Aufrufstellen der Bindungen gegen die C-Deklarationen (sl_* aus `core/slc*.h`, simlev_c_* aus `core/cabi_*`): Julia-ccall (Symbol, Zahl und Typ je Position, Rückgabe; `SLib.<f>(…)` gegen die Bindungsfunktion), R (`b_*.cpp` gegen `init.cpp` und `.Call` in `r/R`; Argumentzahl der sl_*-Aufrufe), Python (Argumentzahl der sl_*-Aufrufe; `_ext.<f>(…)` gegen das Format von `PyArg_ParseTuple`); Ausnahmen in `bindung_pruefen_erlaubt.tsv`; `--check` Ende 1 bei Befunden |
 | `verweise.py` | Keine Entwicklungsverweise im Repository (Paketkennungen, Entscheidungsnummern, Nutzerentscheidungen mit Datum, Pfade der Entwicklungsumgebung, Schrittarten, Sollwertpakete, Konzeptverweise) in verfolgten Textdateien, ohne git über `os.walk`; Ende 1 bei Funden |
 | `py_aufloesung.py` | Namensauflösung aller Funktionen der Python-Hülle (Prüfung namensaufloesung für Python): Tabelle je Stand, Vergleich vorher/nachher (Befehle, Importgruppen, Einhüllung, aufgelöste Ziele) |
 | `huelle_zerlegen_jl.py` | Zerlegeschritt einer Julia-Hüllendatei nach Bereich oder Umbenennung (Schrittarten huelle_zerlegen und ladefolge): Einträge in die Teile ihrer Bereiche, Modulrahmen für Moduldateien, Reihenfolge der Teile nach dem, was beim Laden gebraucht wird; include-Zeilen, Bau-Tabelle, `fest.tsv` und `umbenennung.tsv` nachgeführt |
@@ -65,3 +66,10 @@ ordnet um; er ändert nie den Inhalt einer Rechnung.
 
 Die Prüfungen (dateiliste bis testdiff) und welche je Schrittart Pflicht ist, stehen im Kopf und in der Tabelle von
 `umbau_pruefen.py`.
+
+## Bindungen gegen die C-Deklarationen
+
+    python3 -I -B tests/werkzeuge/ordnung/bindung_pruefen.py --repo . [--check] [--aus <tsv>]
+
+Vor und nach jeder Änderung an Parameterlisten des Kerns laufen lassen. Befunde stehen einzeln in der Ausgabe;
+„nicht geprüft“ (Funktion als Wert, `*args`, `.Call(fun, …)`) nur in der TSV. R und Python: nur Argumentzahl.

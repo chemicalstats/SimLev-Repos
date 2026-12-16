@@ -1270,7 +1270,7 @@ JL <- list(
   core_mean_edge = 'result = [SC.roll_mean_core(collect(1.0:5.0), 5), SC.roll_mean_core(collect(1.0:5.0), 6), SC.roll_mean_core(collect(1.0:5.0), 0), SC.roll_mean_core([0.1, 0.2, 0.3], 1)]',
   core_cov = 'result = SC.roll_cov_core(x, reverse(x), 50)',
   core_cov_na = 'result = SC.roll_cov_core(x, sqrt.(x), 15)',
-  core_cov_edge = 'result = [SC.roll_cov_core([1.0, 2, 3], [1.0, 2, 3, 4], 2), SC.roll_cov_core([1.0, 2, 3], [3.0, 2, 1], 3), SC.roll_cov_core([1.0, 2, 3], [3.0, 2, 1], 4)]',
+  core_cov_edge = 'result = [SC.roll_cov_core([1.0, 2, 3], [1.0, 2, 4], 2), SC.roll_cov_core([1.0, 2, 3], [3.0, 2, 1], 3), SC.roll_cov_core([1.0, 2, 3], [3.0, 2, 1], 4)]',
   roll_mean = 'result = SG._roll_mean(x, 50)',
   roll_var = 'result = SG._roll_var(x, 50)',
   roll_var_int = 'result = SG._roll_var(collect(1:30), 7.9)',

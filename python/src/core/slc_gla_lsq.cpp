@@ -101,14 +101,19 @@ static void apply_house(int m, int k, const double *A, double vk, double beta, d
     for (i = k + 1; i < m; i++) b[i] -= g * A[IX(i, k, m)];
 }
 
-int sl_lsfit(sl_ctx *cx, int m, int n, const double *X, const double *y, const double *w,
-             double tol, int pivot, double *coef, double *fitted, int *rank, int32_t *perm)
+int sl_lsfit(sl_ctx *cx, int m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y, int64_t n_w,
+             const double *w, double tol, int pivot, double *coef, double *fitted, int *rank, int32_t *perm)
 {
     double *A = NULL, *b = NULL, *onorm = NULL, *tmp = NULL, *vks = NULL, *betas = NULL, *sol = NULL;
     int *pm = NULL, i, j, k, lim, st = SL_OK, best;
+    int64_t s;
     double sw, r, x1, sigma, alpha, vk, beta, rmax, omax, na = slc_na_real();
     slc_acc a;
     if (m < 0 || n < 0) return sl_fail(cx, SL_EARG, "lm: negative Dimension");
+    if (slc_pruef_prod(cx, "sl_lsfit", "X", m, n, &s) != SL_OK || slc_pruef_len(cx, "sl_lsfit", "X", n_X, s) != SL_OK ||
+        slc_pruef_len(cx, "sl_lsfit", "y", n_y, m) != SL_OK ||
+        slc_pruef_len(cx, "sl_lsfit", "w", n_w, w ? m : 0) != SL_OK)
+        return cx->status;
     if (m == 0) return sl_fail(cx, SL_ESMALL, "lm: 0 (nicht-NA) Fälle");
     if (pivot != 1 && pivot != 2) return sl_fail(cx, SL_EARG, "lm: pivot muss 1 oder 2 sein");
     if (!(tol >= 0.0) || !isfinite(tol)) return sl_fail(cx, SL_EARG, "lm: tol muss eine Zahl >= 0 sein");
@@ -230,12 +235,17 @@ static double deviance(int m, const double *y, const double *mu)
     return 2.0 * slc_acc_val(&a);
 }
 
-int sl_logit_irls(sl_ctx *cx, int m, int n, const double *X, const double *y,
+int sl_logit_irls(sl_ctx *cx, int m, int n, int64_t n_X, const double *X, int64_t n_y, const double *y,
                   int maxit, double tol, double *coef, int *converged)
 {
     double *mu = NULL, *eta = NULL, *z = NULL, *wt = NULL, *fit = NULL, dold, dnew, v;
     int i, it, st = SL_OK, conv = 0, edge = 0, rk;
+    int64_t s;
     if (m < 0 || n < 0) return sl_fail(cx, SL_EARG, "glm: negative Dimension");
+    if (slc_pruef_prod(cx, "sl_logit_irls", "X", m, n, &s) != SL_OK ||
+        slc_pruef_len(cx, "sl_logit_irls", "X", n_X, s) != SL_OK ||
+        slc_pruef_len(cx, "sl_logit_irls", "y", n_y, m) != SL_OK)
+        return cx->status;
     if (m == 0) return sl_fail(cx, SL_ESMALL, "glm: 0 (nicht-NA) Fälle");
     if (maxit < 1) return sl_fail(cx, SL_EARG, "glm: maxit muss >= 1 sein");
     if (!(tol > 0.0) || !isfinite(tol)) return sl_fail(cx, SL_EARG, "glm: tol muss positiv sein");
@@ -260,7 +270,7 @@ int sl_logit_irls(sl_ctx *cx, int m, int n, const double *X, const double *y,
             wt[i] = v;
             z[i] = eta[i] + (y[i] - mu[i]) / v;
         }
-        st = sl_lsfit(cx, m, n, X, z, wt, LSQ_IRLS_LSFIT_TOL, 1, coef, fit, &rk, NULL);
+        st = sl_lsfit(cx, m, n, n_X, X, m, z, m, wt, LSQ_IRLS_LSFIT_TOL, 1, coef, fit, &rk, NULL);
         if (st != SL_OK) {
             if (st == SL_ENONFINITE) sl_fail(cx, st, "glm: nicht endliche Arbeitsgröße im IRLS-Schritt %d", it + 1);
             goto done;

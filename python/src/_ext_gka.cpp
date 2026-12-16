@@ -36,10 +36,11 @@ PyObject* r_ind_mask(PyObject*, PyObject* args) {
         !ext::get(oppy, ppy, 'd', true, fn, "ppy", 1)) return nullptr;
     if (!ext::run([&] {
             int64_t c[simlev::ind::Z_N];
-            simlev::ind::trading_mask(x.d(), x.n, of == Py_None ? nullptr : reinterpret_cast<const int32_t*>(f.i()),
-                                      od == Py_None ? nullptr : d.d(), mode, regel,
-                                      omask == Py_None ? nullptr : reinterpret_cast<int32_t*>(mask.i()), c,
-                                      ppy.d());
+            simlev::ind::trading_mask(x.d(), x.n, of == Py_None ? 0 : (int64_t) f.n,
+                                      of == Py_None ? nullptr : reinterpret_cast<const int32_t*>(f.i()),
+                                      od == Py_None ? 0 : (int64_t) d.n, od == Py_None ? nullptr : d.d(), mode, regel,
+                                      omask == Py_None ? nullptr : reinterpret_cast<int32_t*>(mask.i()),
+                                      simlev::ind::Z_N, c, ppy.d());
             for (int k = 0; k < simlev::ind::Z_N; ++k) cnt.d()[k] = (double) c[k];
         })) return nullptr;
     Py_RETURN_NONE;
@@ -63,11 +64,13 @@ PyObject* r_ind_mask_gemeinsam(PyObject*, PyObject* args) {
         return nullptr;
     }
     if (!ext::run([&] {
-            simlev::ind::trading_mask_gemeinsam(oX == Py_None ? nullptr : X.d(), m, k,
+            simlev::ind::trading_mask_gemeinsam(oX == Py_None ? 0 : (int64_t) X.n, oX == Py_None ? nullptr : X.d(), m,
+                                                k, of == Py_None ? 0 : (int64_t) f.n,
                                                 of == Py_None ? nullptr : reinterpret_cast<const int32_t*>(f.i()),
+                                                oh == Py_None ? 0 : (int64_t) h.n,
                                                 oh == Py_None ? nullptr : reinterpret_cast<const int32_t*>(h.i()),
-                                                od == Py_None ? nullptr : d.d(), mode, regel,
-                                                reinterpret_cast<int32_t*>(mask.i()));
+                                                od == Py_None ? 0 : (int64_t) d.n, od == Py_None ? nullptr : d.d(),
+                                                mode, regel, reinterpret_cast<int32_t*>(mask.i()));
         })) return nullptr;
     Py_RETURN_NONE;
 }
@@ -222,8 +225,8 @@ static PyObject *slc_kal_hold(PyObject *self, PyObject *args)
         rel(&br); rel(&bm); rel(&bo); return len_fehler("M/out");
     }
     ctx_init(&cx);
-    st = sl_kal_hold(&cx, (int64_t) n, N(br), (const double *) br.buf, (int64_t) mr, nc, (const double *) bm.buf,
-                     (double *) bo.buf);
+    st = sl_kal_hold(&cx, (int64_t) n, N(br), (const double *) br.buf, (int64_t) mr, nc, N(bm), (const double *) bm.buf,
+                     N(bo), (double *) bo.buf);
     rel(&br); rel(&bm); rel(&bo);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -263,7 +266,8 @@ static PyObject *slc_kal_ppy(PyObject *self, PyObject *args)
     if (fbuf(day, &bd, 0, "day (float64)") < 0) return NULL;
     if (hull_buf(z, &bz, 0, 4, "il", N(bd), "zaehlt (int32)", 1) < 0) { rel(&bd); return NULL; }
     ctx_init(&cx);
-    st = sl_kal_ppy(&cx, N(bd), (const double *) bd.buf, z == Py_None ? NULL : (const int *) bz.buf, regel, &ppy);
+    st = sl_kal_ppy(&cx, N(bd), (const double *) bd.buf, z == Py_None ? 0 : N(bz),
+                    z == Py_None ? NULL : (const int *) bz.buf, regel, &ppy);
     rel(&bd); rel(&bz);
     if (finish(&cx, st) < 0) return NULL;
     return PyFloat_FromDouble(ppy);
@@ -328,8 +332,9 @@ static PyObject *slc_kal_termin(PyObject *self, PyObject *args)
     m = rows == Py_None ? (int64_t) n : N(br);
     if (N(be) != m * (int64_t) k) { rel(&bh); rel(&br); rel(&be); return len_fehler("eff"); }
     ctx_init(&cx);
-    st = sl_kal_termin(&cx, (int64_t) n, (int64_t) k, h == Py_None ? NULL : (const int *) bh.buf, m,
-                       rows == Py_None ? NULL : (const int64_t *) br.buf, (int64_t) lag, (int64_t *) be.buf);
+    st = sl_kal_termin(&cx, (int64_t) n, (int64_t) k, h == Py_None ? 0 : N(bh),
+                       h == Py_None ? NULL : (const int *) bh.buf, m, rows == Py_None ? NULL : (const int64_t *) br.buf,
+                       (int64_t) lag, N(be), (int64_t *) be.buf);
     rel(&bh); rel(&br); rel(&be);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -355,15 +360,16 @@ static PyObject *slc_kal_raster(PyObject *self, PyObject *args)
     if (hull_buf(XG, &bg, 1, 8, "d", -1, "XG (float64)", 1) < 0) { rel(&bd); rel(&bx); rel(&bz); return NULL; }
     if (hull_buf(tage, &bt, 1, 8, "d", -1, "tage (float64)", 1) < 0) { rel(&bd); rel(&bx); rel(&bz); rel(&bg); return NULL; }
     ctx_init(&cx);
-    st = sl_kal_raster(&cx, N(bd), (const double *) bd.buf, (int64_t) k, X == Py_None ? NULL : (const double *) bx.buf,
-                       &g, zeile == Py_None ? NULL : (int64_t *) bz.buf, NULL, NULL);
+    st = sl_kal_raster(&cx, N(bd), (const double *) bd.buf, (int64_t) k, X == Py_None ? 0 : N(bx),
+                       X == Py_None ? NULL : (const double *) bx.buf, &g, zeile == Py_None ? NULL : (int64_t *) bz.buf,
+                       0, NULL, 0, NULL);
     if (st == SL_OK && g > 0 && XG != Py_None) {
         if (X == Py_None || N(bg) != g * (int64_t) k || tage == Py_None || N(bt) != g) {
             rel(&bd); rel(&bx); rel(&bz); rel(&bg); rel(&bt);
             return len_fehler("XG, tage");
         }
-        st = sl_kal_raster(&cx, N(bd), (const double *) bd.buf, (int64_t) k, (const double *) bx.buf, &g, NULL,
-                           (double *) bg.buf, (double *) bt.buf);
+        st = sl_kal_raster(&cx, N(bd), (const double *) bd.buf, (int64_t) k, N(bx), (const double *) bx.buf, &g, NULL,
+                           N(bg), (double *) bg.buf, N(bt), (double *) bt.buf);
     }
     rel(&bd); rel(&bx); rel(&bz); rel(&bg); rel(&bt);
     if (finish(&cx, st) < 0) return NULL;
@@ -389,10 +395,11 @@ static PyObject *slc_kal_kalender(PyObject *self, PyObject *args)
     for (i = 0; i < N(bl); i++) tot += ((const int64_t *) bl.buf)[i];
     if (tot != N(bt)) { rel(&bl); rel(&bt); rel(&bo); return len_fehler("tage"); }
     ctx_init(&cx);
-    st = sl_kal_kalender(&cx, art, N(bl), (const int64_t *) bl.buf, (const double *) bt.buf, lo, hi, NULL, &m);
+    st = sl_kal_kalender(&cx, art, N(bl), (const int64_t *) bl.buf, N(bt), (const double *) bt.buf, lo, hi, 0, NULL,
+                         &m);
     if (st == SL_OK && out != Py_None) {
         if (N(bo) < m) { rel(&bl); rel(&bt); rel(&bo); return len_fehler("out"); }
-        st = sl_kal_kalender(&cx, art, N(bl), (const int64_t *) bl.buf, (const double *) bt.buf, lo, hi,
+        st = sl_kal_kalender(&cx, art, N(bl), (const int64_t *) bl.buf, N(bt), (const double *) bt.buf, lo, hi, N(bo),
                              (double *) bo.buf, &m);
     }
     rel(&bl); rel(&bt); rel(&bo);
@@ -436,11 +443,12 @@ static PyObject *slc_cal_index(PyObject *self, PyObject *args)
 }
 
 /* slc_cal_fill_real(src int64, x float64, out float64, locf) */
-static PyObject *slc_cal_fill_real(PyObject *self, PyObject *args)
+static PyObject *py_cal_fill_real(PyObject *self, PyObject *args)
 {
     PyObject *src, *x, *out;
-    int locf;
+    int locf, st;
     Py_buffer bs, bx, bo;
+    sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOOp", &src, &x, &out, &locf)) return NULL;
     if (buf(src, &bs, 0, 8, "qlL", "src (int64)", 0) < 0) return NULL;
@@ -449,8 +457,11 @@ static PyObject *slc_cal_fill_real(PyObject *self, PyObject *args)
     if (N(bo) != N(bs)) { rel(&bs); rel(&bx); rel(&bo); PyErr_SetString(PyExc_TypeError, "interner Fehler: cal_fill Laengen"); return NULL; }
     for (int64_t j = 0; j < N(bs); j++)
         if (((int64_t *) bs.buf)[j] >= N(bx)) { rel(&bs); rel(&bx); rel(&bo); PyErr_SetString(PyExc_TypeError, "interner Fehler: cal_fill Index"); return NULL; }
-    sl_cal_fill_real(N(bs), (const int64_t *) bs.buf, (const double *) bx.buf, locf, (double *) bo.buf);
+    ctx_init(&cx);
+    st = sl_cal_fill_real(&cx, N(bs), (const int64_t *) bs.buf, N(bx), (const double *) bx.buf, locf,
+                          (double *) bo.buf);
     rel(&bs); rel(&bx); rel(&bo);
+    if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
 }
 
@@ -633,7 +644,7 @@ PyMethodDef simlev_ext_gka_methods[] = {
     {"slc_kal_raster", slc_kal_raster, METH_VARARGS, "slc_kal_raster(day, X, k, zeile, XG, tage) -> G"},
     {"slc_kal_kalender", slc_kal_kalender, METH_VARARGS, "slc_kal_kalender(art, len, tage, lo, hi, out) -> Anzahl"},
     {"slc_cal_index", slc_cal_index, METH_VARARGS, "slc_cal_index(day, d0, src): Zeile je Kalendertag (-1 = keine)"},
-    {"slc_cal_fill_real", slc_cal_fill_real, METH_VARARGS, "slc_cal_fill_real(src, x, out, locf)"},
+    {"slc_cal_fill_real", py_cal_fill_real, METH_VARARGS, "slc_cal_fill_real(src, x, out, locf)"},
     {"slc_r_format_date", slc_r_format_date, METH_VARARGS, "slc_r_format_date(days, fmts[, digits_secs]) -> list (format.Date)"},
     {"slc_r_strptime_ymd", slc_r_strptime_ymd, METH_VARARGS, "slc_r_strptime_ymd(s, sep) -> Tage | None (as.Date)"},
     {"slc_r_civil", slc_r_civil, METH_VARARGS, "slc_r_civil(z, y, m, d): Tage -> (Jahr, Monat, Tag), int64"},

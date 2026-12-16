@@ -42,9 +42,11 @@ enum {
  * Bezugswert: sa = 0; Abstand h mit Schritt s: b = v + h, sb = sa = s). art SL_RET_*. bruch (m Werte oder NULL): Paar k
  * überspannt eine Lücke oder Abschnittsgrenze (regel 0: muss NULL sein; regel 1, seit 1.7.0: out[k] = NA); n_bruch
  * (oder NULL): Zahl dieser Paare.
- * cx darf NULL sein (dann ohne Fehlertext; einziger Fehler sind ungültige Argumente, SL_EARG). */
-int sl_ret_quot(sl_ctx *cx, int64_t m, const double *b, int64_t sb, const double *a, int64_t sa, int art,
-                const unsigned char *bruch, int regel, double *out, int64_t *n_bruch) SL_NOTHROW;
+ * cx darf NULL sein (dann ohne Fehlertext; einziger Fehler sind ungültige Argumente, SL_EARG). Längen: n_b =
+ * (m - 1) sb + 1, n_a = (m - 1) sa + 1 (beide 0 bei m = 0), n_bruch_werte = m (bruch NULL: 0). */
+int sl_ret_quot(sl_ctx *cx, int64_t m, int64_t n_b, const double *b, int64_t sb, int64_t n_a, const double *a,
+                int64_t sa, int art, int64_t n_bruch_werte, const unsigned char *bruch, int regel, double *out,
+                int64_t *n_bruch) SL_NOTHROW;
 
 /* Periodenrenditen (log) und verzögerte Zustandsspalten (.dep_returns ohne Prüfungen und Sortierung).
  * unit SL_KAL_TAG: Periodenenden = Zeilen mit handel[i] != 0 (handel n Werte aus der Kernstelle Handelstag, NULL =
@@ -61,10 +63,12 @@ int sl_ret_quot(sl_ctx *cx, int64_t m, const double *b, int64_t sb, const double
  * regel 1 nur nach dem ersten eigenen Kurs). regel 0 = Regeln von 1.6.6 (fortschreiben), 1 (seit 1.7.0, Lückenregel)
  * = eine Rendite entfällt, wenn die Anlage in der Anfangs- oder Endperiode keinen eigenen Kurs hat (keine Rendite über
  * eine Lücke). *code 1: unit
- * SL_KAL_WOCHE/SL_KAL_MONAT ohne Zeilen (R: "subscript out of bounds"). */
-int sl_ret_dep(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t na, const double *X,
-               int64_t nz, const double *Z, const int64_t *zrow, const unsigned char *grenze, int drop_flat, int regel,
-               int64_t *nr, int64_t *rows, double *R, double *Zo, int64_t *gap, int *code) SL_NOTHROW;
+ * SL_KAL_WOCHE/SL_KAL_MONAT ohne Zeilen (R: "subscript out of bounds").
+ * Längen: n_handel = n, n_grenze = n (je NULL: 0), n_X = n na, n_Z = n nz, cap_R >= n na, cap_Zo >= n nz. */
+int sl_ret_dep(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel, int64_t na,
+               int64_t n_X, const double *X, int64_t nz, int64_t n_Z, const double *Z, const int64_t *zrow,
+               int64_t n_grenze, const unsigned char *grenze, int drop_flat, int regel, int64_t *nr, int64_t *rows,
+               int64_t cap_R, double *R, int64_t cap_Zo, double *Zo, int64_t *gap, int *code) SL_NOTHROW;
 
 /* Einfache Periodenrenditen für die Optimierung (.opt_returns auf einer Tabelle, Fenster von portfolio_rolling).
  * Wie sl_ret_dep ohne Zustände auf den Zeilen lo..hi (1-basiert) derselben Felder (n Zeilen): bei SL_KAL_TAG beginnt
@@ -74,16 +78,19 @@ int sl_ret_dep(sl_ctx *cx, int64_t n, const double *day, int unit, const int *ha
  * die letzte, wenn ihr Abstand kleiner ist als die Hälfte des mittleren Abstands (*partial = 1). R = expm1(log-Rendite)
  * nr x na (Platz für hi - lo + 2 Zeilen), rows Datenzeilen (1-basiert, in den Feldern), *ppy = sl_kal_ppy Regel 0 der
  * behaltenen Tage (0 Zeilen: NA). regel 0/1 und grenze (n Werte, Zeilen der Felder) wie sl_ret_dep. *code 1:
- * SL_KAL_WOCHE/SL_KAL_MONAT ohne Zeilen. */
-int sl_ret_opt(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t na, const double *X,
-               int64_t lo, int64_t hi, int fenster, int drop_partial, const unsigned char *grenze, int regel, int64_t *nr,
-               double *R, int64_t *rows, double *ppy, int *partial, int *code, int64_t *bad_col) SL_NOTHROW;
+ * SL_KAL_WOCHE/SL_KAL_MONAT ohne Zeilen. Längen: n_handel = n, n_grenze = n (je NULL: 0), n_X = n na, cap_R >=
+ * (hi - lo + 2) na, cap_rows >= hi - lo + 2 (n = 0: 0). */
+int sl_ret_opt(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel, int64_t na,
+               int64_t n_X, const double *X, int64_t lo, int64_t hi, int fenster, int drop_partial, int64_t n_grenze,
+               const unsigned char *grenze, int regel, int64_t *nr, int64_t cap_R, double *R, int64_t cap_rows,
+               int64_t *rows, double *ppy, int *partial, int *code, int64_t *bad_col) SL_NOTHROW;
 
 /* Fensteranfang je Termin für portfolio_rolling(periods = ): unit SL_KAL_TAG: periods Handelstage (handel n Werte) bis
  * zum Termin, lo = Handelstag Nummer #(Handelstage <= r) - periods; sonst Enden = letzte Zeilen der Perioden (ohne die
- * letzte Zeile der Daten), lo = Ende Nummer #(Enden < r) + 1 - periods. lo 1-basiert, 0 = kein Fenster. */
-int sl_ret_roll_lo(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t nrow,
-                   const int64_t *rows, int64_t periods, int64_t *lo) SL_NOTHROW;
+ * letzte Zeile der Daten), lo = Ende Nummer #(Enden < r) + 1 - periods. lo 1-basiert, 0 = kein Fenster.
+ * Länge: n_handel = n (handel NULL: 0). */
+int sl_ret_roll_lo(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel,
+                   int64_t nrow, const int64_t *rows, int64_t periods, int64_t *lo) SL_NOTHROW;
 
 /* Bruttorenditen je Kalenderperiode (.period_gross ohne Prüfung der Daten): unit SL_KAL_MONAT, _QUARTAL, _JAHR; X n x nc
  * roh; je Spalte LOCF mit führenden NA (sl_kal_spalte, Kurs), Werte an den Periodenenden end (ne, 1-basiert, Platz n).
@@ -92,37 +99,43 @@ int sl_ret_roll_lo(sl_ctx *cx, int64_t n, const double *day, int unit, const int
  * mehr als 1) entfallen (gap_n fehlende Perioden, gap_first erste solche Stelle in end, 0 = keine), dann nur
  * vollständige Zeilen: G nrow x nc (Platz für ne Zeilen). luecke nc (oder NULL): Perioden ohne eigenen Kurs je Spalte
  * (gezählt). grenze (n Werte oder NULL, nur mit regel 1) wie sl_ret_dep. regel 0 = 1.6.6; 1 (seit 1.7.0, Lückenregel): eine Rendite entfällt, wenn die
- * Spalte in der Anfangs- oder Endperiode keinen eigenen Kurs hat (luecke dann nach dem ersten eigenen Kurs). */
-int sl_ret_period_gross(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t nc, const double *X,
-                        const unsigned char *grenze, int regel, int64_t *end, int64_t *ne, double *G, int64_t *nrow,
-                        int *code, int64_t *bad_col, int64_t *bad_row, int64_t *gap_n, int64_t *gap_first,
-                        int64_t *luecke) SL_NOTHROW;
+ * Spalte in der Anfangs- oder Endperiode keinen eigenen Kurs hat (luecke dann nach dem ersten eigenen Kurs).
+ * Längen: n_X = n nc, n_grenze = n (grenze NULL: 0), cap_G >= n nc. */
+int sl_ret_period_gross(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t nc, int64_t n_X, const double *X,
+                        int64_t n_grenze, const unsigned char *grenze, int regel, int64_t *end, int64_t *ne,
+                        int64_t cap_G, double *G, int64_t *nrow, int *code, int64_t *bad_col, int64_t *bad_row,
+                        int64_t *gap_n, int64_t *gap_first, int64_t *luecke) SL_NOTHROW;
 
 /* Renditen der Kandidaten (portfolio_returns): G nr x nall; Kandidat j nutzt len[j] Spalten col (1-basiert, aneinander)
- * mit Gewichten w (roh, aneinander): M[, j] = G[, col] %m% (w / sum(w)) (sl_r_sum, sl_matmul). M nr x ncand. */
-int sl_ret_portfolio(sl_ctx *cx, int64_t nr, int64_t nall, const double *G, int64_t ncand, const int64_t *len,
-                     const int *col, const double *w, double *M) SL_NOTHROW;
+ * mit Gewichten w (roh, aneinander): M[, j] = G[, col] %m% (w / sum(w)) (sl_r_sum, sl_matmul). M nr x ncand.
+ * Längen: n_G = nr nall, n_col = n_w = Summe von len, cap_M >= nr ncand. */
+int sl_ret_portfolio(sl_ctx *cx, int64_t nr, int64_t nall, int64_t n_G, const double *G, int64_t ncand,
+                     const int64_t *len, int64_t n_col, const int *col, int64_t n_w, const double *w, int64_t cap_M,
+                     double *M) SL_NOTHROW;
 
 /* Renditeannahme von bootstrap_pooled je Spalte (an Ort und Stelle, alle Länder untereinander, m Werte):
  * g = g exp(log1p(target / 100) / ppy - mu). regel 0 (bis 1.6.6): mu = mean(log g) über alle Zeilen (sl_r_mean;
  * nland beliebig, len und cw NULL). regel 1 (seit 1.7.0): mu = Summe über die nland Länder (len[c] >= 1 Zeilen, Summe
  * m) von w_c mean(log g des Landes), w = cw / sum(cw) (cw NULL: 1 / nland; sl_r_sum), Summe nach der Summenregel:
- * die erwartete Log-Rendite der Ziehung (Land mit Gewicht w_c, darin jede Zeile gleich wahrscheinlich). */
+ * die erwartete Log-Rendite der Ziehung (Land mit Gewicht w_c, darin jede Zeile gleich wahrscheinlich).
+ * Länge: n_cw = nland (cw NULL: 0). */
 int sl_ret_target(sl_ctx *cx, int64_t m, double *g, double target, double ppy, int64_t nland, const int64_t *len,
-                  const double *cw, int regel) SL_NOTHROW;
+                  int64_t n_cw, const double *cw, int regel) SL_NOTHROW;
 
 /* Auswahl und Mischung von bootstrap_pooled: Gall ntot x nc (alle Länder untereinander), land/zeile N Werte (1-basiert,
  * aus sl_pooled_draw), off nland Zeilenversatz je Land; A N x nc = Gall[off[land] + zeile, ]; Rp = Summe von links über
- * w_k A[, wcol_k] mit w = w / sum(w) (w NULL: 1 / nw). */
-int sl_ret_pooled(sl_ctx *cx, int64_t ntot, int64_t nc, const double *Gall, int64_t N, const double *land,
-                  const double *zeile, int64_t nland, const int64_t *off, int64_t nw, const int *wcol, const double *w,
-                  double *A, double *Rp) SL_NOTHROW;
+ * w_k A[, wcol_k] mit w = w / sum(w) (w NULL: 1 / nw). Längen: n_Gall = ntot nc, n_zeile = N, n_w = nw (w NULL:
+ * 0), cap_A >= N nc. */
+int sl_ret_pooled(sl_ctx *cx, int64_t ntot, int64_t nc, int64_t n_Gall, const double *Gall, int64_t N,
+                  const double *land, int64_t n_zeile, const double *zeile, int64_t nland, const int64_t *off,
+                  int64_t nw, const int *wcol, int64_t n_w, const double *w, int64_t cap_A, double *A,
+                  double *Rp) SL_NOTHROW;
 
 /* Verschiebung der Rendite einer Spalte (series_shift_return): type 0 Brutto-Renditen (mittlere Log-Rendite ohne NA),
  * 1 Kurse (Log-Differenz zwischen erstem und letztem vorhandenen Kurs in Zeitfolge o, 1-basiert; NULL = 1..n); out n
- * Werte, *shift = 100 expm1(delta ppy). */
-int sl_ret_shift(sl_ctx *cx, int64_t n, const double *v, int type, const int64_t *o, double target, double ppy,
-                 double *out, double *shift) SL_NOTHROW;
+ * Werte, *shift = 100 expm1(delta ppy). Länge: n_o = n (o NULL: 0). */
+int sl_ret_shift(sl_ctx *cx, int64_t n, const double *v, int type, int64_t n_o, const int64_t *o, double target,
+                 double ppy, double *out, double *shift) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

@@ -25,7 +25,8 @@ namespace {
  * Bruttoquotient, fehlende Werte nach IEEE); Argumente fest, kein Fehler möglich */
 inline void scen_quot(sl_ctx *cx, int64_t m, const double *b, int64_t sb, const double *a, int64_t sa, double *out)
 {
-    if (m > 0) (void) sl_ret_quot(cx, m, b, sb, a, sa, SL_RET_BRUTTO, NULL, 0, out, NULL);
+    if (m > 0) (void) sl_ret_quot(cx, m, (m - 1) * sb + 1, b, sb, (m - 1) * sa + 1, a, sa, SL_RET_BRUTTO, 0, NULL,
+                                  0, out, NULL);
 }
 
 /* min() wie R: fehlend, sobald ein Wert fehlt, sonst das kleinste; leer: Inf */
@@ -41,14 +42,26 @@ double rmin(int64_t n, const double *x)
 }  // namespace
 extern "C" {
 
-int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, const double *P, const double *day, const double *w, int64_t nc,
-                   const double *cs, const double *ce, int rebalance, const unsigned char *handel, unsigned char *ok,
-                   int32_t *se, double *res)
+int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, int64_t n_P, const double *P, const double *day, const double *w,
+                   int64_t nc, const double *cs, int64_t n_ce, const double *ce, int rebalance, int64_t n_handel,
+                   const unsigned char *handel, unsigned char *ok, int64_t cap_se, int32_t *se, int64_t cap_res,
+                   double *res)
 {
     double *wn, *buf, *A, *port, *cm, *g, sw;
     int64_t *jz, i, j, c, nz = 0;
     if (n < 1 || k < 1 || nc < 0 || handel != NULL || n > INT32_MAX || k > INT32_MAX)
         return sl_fail(cx, SL_EARG, "interner Fehler: scen_crisis");
+    {
+        static const char *fn = "sl_scen_crisis";
+        int64_t nk, s2, rs;
+        if (slc_pruef_prod(cx, fn, "P", n, k, &nk) != SL_OK || slc_pruef_len(cx, fn, "P", n_P, nk) != SL_OK ||
+            slc_pruef_len(cx, fn, "ce", n_ce, nc) != SL_OK ||
+            slc_pruef_len(cx, fn, "handel", n_handel, handel ? n : 0) != SL_OK ||
+            slc_pruef_prod(cx, fn, "se", nc, 2, &s2) != SL_OK || slc_pruef_cap(cx, fn, "se", cap_se, s2) != SL_OK ||
+            slc_pruef_prod(cx, fn, "res", nc, 4 + k, &rs) != SL_OK ||
+            slc_pruef_cap(cx, fn, "res", cap_res, rs) != SL_OK)
+            return cx->status;
+    }
     wn = (double *) malloc((size_t) (2 * k + 1) * sizeof(double));
     jz = (int64_t *) malloc((size_t) (k + 1) * sizeof(int64_t));
     buf = (double *) malloc((size_t) (n * k + 4 * n + 4) * sizeof(double));
@@ -82,7 +95,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, const double *P, const doub
                 scen_quot(cx, m, Pj + s, 1, Pj + s, 0, port);           /* rel = P[s..e] / P[s] (port als Puffer) */
                 scen_quot(cx, mz, port + 1, 1, port, 1, A + mz * j);   /* rel[t] / rel[t - 1] */
             }
-            sl_matmul((int) mz, (int) nz, 1, A, wn, g + 1);
+            slc_matmul((int) mz, (int) nz, 1, A, wn, g + 1);
             g[0] = 1.0;
             sl_r_cumprod(m, g, port);
         } else {
@@ -90,7 +103,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, const double *P, const doub
                 const double *Pj = P + n * jz[j];
                 scen_quot(cx, m, Pj + s, 1, Pj + s, 0, A + m * j);
             }
-            sl_matmul((int) m, (int) nz, 1, A, wn, port);
+            slc_matmul((int) m, (int) nz, 1, A, wn, port);
         }
         sl_r_cummax(m, port, cm);
         for (i = 0; i < m; i++) g[i] = (port[i] / cm[i]) - 1;
@@ -103,7 +116,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, const double *P, const doub
             const double *Pj = P + n * jz[j];
             scen_quot(cx, mz, Pj + e, 1, Pj + s, 0, A + mz * j);
         }
-        sl_matmul((int) mz, (int) nz, 1, A, wn, g);
+        slc_matmul((int) mz, (int) nz, 1, A, wn, g);
         for (i = 0; i < mz; i++) if (g[i] >= 1) { r[2 * nc] = day[e + i] - day[e]; break; }
         if (rebalance) {
             /* port_end * cumprod(c(1, (P[t, ] / P[t - 1, ]) %*% w)) ab e */
@@ -113,7 +126,7 @@ int sl_scen_crisis(sl_ctx *cx, int64_t n, int64_t k, const double *P, const doub
                     const double *Pj = P + n * jz[j];
                     scen_quot(cx, q, Pj + e + 1, 1, Pj + e, 1, A + q * j);
                 }
-                sl_matmul((int) q, (int) nz, 1, A, wn, cm + 1);
+                slc_matmul((int) q, (int) nz, 1, A, wn, cm + 1);
             }
             cm[0] = 1.0;
             sl_r_cumprod(q + 1, cm, g);

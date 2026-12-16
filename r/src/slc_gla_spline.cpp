@@ -146,7 +146,7 @@ static int fit_lambda(sl_ctx *cx, spl *s, double lam, double *df, double *gcv)
         ab[3 * a + 1] = a + 1 < N ? s->Ro[a] + lam * s->P1[a] : 0.0;
         ab[3 * a + 2] = a + 2 < N ? lam * s->P2[a] : 0.0;
     }
-    st = sl_chol_band(cx, N, 2, ab);
+    st = sl_chol_band(cx, N, 2, 3 * (int64_t) N, ab);   /* genutzter Teil von ab (3 n Plätze) */
     if (st != SL_OK) return sl_fail(cx, SL_ENOTPD, "smooth.spline: Bandsystem nicht positiv definit (lambda = %g)", lam);
     /* L u = Q'y, L' gamma = u (an Ort und Stelle in gam) */
     for (i = 0; i < N; i++) {
@@ -229,7 +229,7 @@ static int golden(sl_ctx *cx, spl *s, double a, double b, double *bs, double *bg
     return SL_OK;
 }
 
-int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const double *w,
+int sl_smspline_fit(sl_ctx *cx, int n, const double *x, int64_t n_y, const double *y, int64_t n_w, const double *w,
                     double lambda, int *nk_out, double *knots, double *g, double *gam,
                     double *lambda_out, double *df_out, double *gcv_out)
 {
@@ -241,6 +241,9 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
     double sgrid[SPLINE_GITTER_N], ggrid[SPLINE_GITTER_N];
     int used[SPLINE_GITTER_N] = {0};
     if (n < 0) return sl_fail(cx, SL_EARG, "smooth.spline: negative Länge");
+    if (slc_pruef_len(cx, "sl_smspline_fit", "y", n_y, n) != SL_OK ||
+        slc_pruef_len(cx, "sl_smspline_fit", "w", n_w, w ? n : 0) != SL_OK)
+        return cx->status;
     if (isnan(lambda)) return sl_fail(cx, SL_EARG, "smooth.spline: lambda ist NaN");
     if (!slc_all_finite(n, x) || !slc_all_finite(n, y)) return sl_fail(cx, SL_ENONFINITE, "smooth.spline: NA/NaN/Inf in x oder y");
     if (w) {
@@ -334,11 +337,14 @@ done:
     return st;
 }
 
-int sl_smspline_predict(sl_ctx *cx, int nk, const double *t, const double *g, const double *gam,
-                        int nout, const double *xout, double *yout)
+int sl_smspline_predict(sl_ctx *cx, int nk, const double *t, int64_t n_g, const double *g, int64_t n_gam,
+                        const double *gam, int nout, const double *xout, double *yout)
 {
     int j, lo, hi, mid, i;
     double v, h, d1, d2, sl, na = slc_na_real();
+    if (slc_pruef_len(cx, "sl_smspline_predict", "g", n_g, nk) != SL_OK ||
+        slc_pruef_len(cx, "sl_smspline_predict", "gam", n_gam, nk) != SL_OK)
+        return cx->status;
     if (nk < 2) return sl_fail(cx, SL_ESMALL, "predict.smooth.spline: mindestens 2 Knoten nötig");
     if (nout < 0) return sl_fail(cx, SL_EARG, "predict.smooth.spline: negative Länge");
     for (i = 1; i < nk; i++)

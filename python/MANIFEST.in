@@ -27,6 +27,7 @@ include src/_ext_por.cpp
 include src/_ext_prn.cpp
 include src/_ext_reg.cpp
 include src/_ext_sim.cpp
+include src/_ext_sim_eingang.cpp
 include src/_ext_slc_hull.h
 include src/_ext_sze.cpp
 include src/_ext_tak.cpp
@@ -130,6 +131,8 @@ include src/core/slc_por_scen.h
 include src/core/slc_prn_opt_test.cpp
 include src/core/slc_sim_chk.cpp
 include src/core/slc_sim_chk.h
+include src/core/slc_sim_eingang.cpp
+include src/core/slc_sim_eingang.h
 include src/core/slc_sze_scen.cpp
 include src/core/slc_sze_scen.h
 include src/core/slc_tak_tac.cpp

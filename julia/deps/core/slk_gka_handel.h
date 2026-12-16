@@ -53,6 +53,25 @@ static void tage_pruefen(const double* day, int64_t m) {
     if (!(std::fabs(day[i]) < IND_TAG_MAX)) SIMLEV_FAIL("interner Fehler: indicator: Tagesnummer ausserhalb des Bereichs");
 }
 
+// Laengen der Felder (Meldungen wie die Pruefhilfen des Kerns, slc_gkx_internal.h): ist == soll bzw. ist >= soll
+static inline void handel_len_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist != soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld, (long long) ist, (long long) soll);
+}
+static inline void handel_cap_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist < soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld, (long long) ist,
+                (long long) soll);
+}
+// m k ohne Ueberlauf (m, k >= 0 geprueft)
+static inline int64_t handel_prod_(const char* fn, const char* feld, int64_t m, int64_t k) {
+  int64_t p = 0;
+  if (m < 0 || k < 0 || __builtin_mul_overflow(m, k, &p))
+    SIMLEV_FAIL("interner Fehler: %s: Laenge von %s nicht darstellbar (%lld x %lld)", fn, feld, (long long) m,
+                (long long) k);
+  return p;
+}
+
 // Wochentag einer Tagesnummer (Tage seit 1970-01-01): 0 Sonntag … 6 Samstag
 static inline int wochentag(double day) {
   const int64_t d = (int64_t) std::floor(day);
@@ -76,7 +95,7 @@ static double ppy_aus_tagen(const double* day, const int32_t* ok, int64_t m) {
   sl_ctx cx;
   sl_ctx_init(&cx);
   double ppy = NAN;
-  if (sl_kal_ppy(&cx, l - f + 1, day + f, ok + f, 0, &ppy) != SL_OK) SIMLEV_FAIL("%s", cx.msg);
+  if (sl_kal_ppy(&cx, l - f + 1, day + f, l - f + 1, ok + f, 0, &ppy) != SL_OK) SIMLEV_FAIL("%s", cx.msg);
   return ppy;
 }
 
@@ -95,8 +114,13 @@ static double ppy_aus_tagen(const double* day, const int32_t* ok, int64_t m) {
 // regel: 0 oder Bits HANDEL_* (seit 1.7.0; danach ist eine Zeile ohne Wert bzw. ohne positiven Wert kein Handelstag).
 // mask: m Werte 0/1 (bei MASK_VEKTOR ohne regel auch nullptr: dann nur die Zaehler, die Maske waere 1 in allen Zeilen);
 // counts: Z_N Zaehler; ppy: aus den Tagesnummern der Handelstage mit endlichem x (NaN ohne day).
-static void trading_mask(const double* x, int64_t m, const int32_t* filled, const double* day, int mode, int regel,
-                         int32_t* mask, int64_t* counts, double* ppy) {
+// Laengen: n_filled = m, n_day = m (je nullptr: 0), cap_counts >= Z_N.
+static void trading_mask(const double* x, int64_t m, int64_t n_filled, const int32_t* filled, int64_t n_day,
+                         const double* day, int mode, int regel, int32_t* mask, int64_t cap_counts, int64_t* counts,
+                         double* ppy) {
+  handel_len_("trading_mask", "filled", n_filled, filled != nullptr ? m : 0);
+  handel_len_("trading_mask", "day", n_day, day != nullptr ? m : 0);
+  handel_cap_("trading_mask", "counts", cap_counts, Z_N);
   for (int k = 0; k < Z_N; ++k) counts[k] = 0;
   if (mode < MASK_VEKTOR || mode > MASK_ALL) SIMLEV_FAIL("interner Fehler: indicator: Modus der Handelstage %d", mode);
   if (regel < 0 || regel > (HANDEL_WERT | HANDEL_POSITIV))
@@ -165,10 +189,19 @@ static void trading_mask(const double* x, int64_t m, const int32_t* filled, cons
 // MASK_FILLED/MASK_ALL ohne regel); filled: m x k (0/1) spaltenweise, Spalte j nur gelesen, wenn hat[j] != 0 (hat
 // nullptr: keine Spalte hat filled); day: m Tagesnummern oder nullptr. MASK_FILLED: eine Spalte ohne filled zaehlt in
 // allen Zeilen (Modus "nur filled"); MASK_VEKTOR ist nicht erlaubt. mask: m Werte 0/1.
-static void trading_mask_gemeinsam(const double* X, int64_t m, int64_t k, const int32_t* filled, const int32_t* hat,
+// Laengen: n_X = m k, n_filled = m k, n_hat = k, n_day = m (je nullptr: 0).
+static void trading_mask_gemeinsam(int64_t n_X, const double* X, int64_t m, int64_t k, int64_t n_filled,
+                                   const int32_t* filled, int64_t n_hat, const int32_t* hat, int64_t n_day,
                                    const double* day, int mode, int regel, int32_t* mask) {
   if (mode <= MASK_VEKTOR || mode > MASK_ALL) SIMLEV_FAIL("interner Fehler: indicator: Modus der Handelstage %d", mode);
   if (m < 0 || k < 0 || (mask == nullptr && m > 0)) SIMLEV_FAIL("interner Fehler: indicator: Mehrspaltenmaske");
+  {
+    const int64_t mk = handel_prod_("trading_mask_gemeinsam", "X", m, k);
+    handel_len_("trading_mask_gemeinsam", "X", n_X, X != nullptr ? mk : 0);
+    handel_len_("trading_mask_gemeinsam", "filled", n_filled, filled != nullptr ? mk : 0);
+    handel_len_("trading_mask_gemeinsam", "hat", n_hat, hat != nullptr ? k : 0);
+    handel_len_("trading_mask_gemeinsam", "day", n_day, day != nullptr ? m : 0);
+  }
   if (X == nullptr && m > 0 && k > 0 && (regel != 0 || (mode != MASK_FILLED && mode != MASK_ALL)))
     SIMLEV_FAIL("interner Fehler: indicator: Werte fehlen");
   if (hat != nullptr && filled == nullptr && m > 0)
@@ -181,7 +214,8 @@ static void trading_mask_gemeinsam(const double* X, int64_t m, int64_t k, const 
     const int32_t* fj = (hat != nullptr && hat[j]) ? filled + j * m : nullptr;
     const int mo = (mode == MASK_FILLED && fj == nullptr) ? MASK_ALL : mode;
     if (mo == MASK_ALL && regel == 0) continue;           // alle Zeilen
-    trading_mask(X == nullptr ? nullptr : X + j * m, m, fj, day, mo, regel, mj.data(), cnt, nullptr);
+    trading_mask(X == nullptr ? nullptr : X + j * m, m, fj != nullptr ? m : 0, fj, day != nullptr ? m : 0, day, mo, regel,
+                 mj.data(), Z_N, cnt, nullptr);
     for (int64_t i = 0; i < m; ++i)
       if (!mj[(std::size_t) i]) mask[i] = 0;
   }

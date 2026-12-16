@@ -49,6 +49,14 @@ const _ENGINE_ROWS = ("year", "taxable_income", "church_tax_paid_deductible", "c
 # Zeiger auf eine Signalspalte; leer (keine Spalte, seit 1.6.1) → C_NULL, der Kern liest FALSE an jedem Tag
 _sig_ptr(v::Vector{Float64}) = isempty(v) ? Ptr{Float64}(C_NULL) : pointer(v)
 
+"""Gemeinsame Länge der Felder hinter den Zeigern eines Zeigerfelds (Längen der Felder, deren Zeiger nicht C_NULL ist):
+ohne Feld 0, verschiedene Längen -1 (für die geprüften Eingänge des Kerns, core/slk_sim_evaluate.h)."""
+function _gemeinsam(lens)
+    isempty(lens) && return Int64(0)
+    m = first(lens)
+    return all(==(m), lens) ? Int64(m) : Int64(-1)
+end
+
 "Freibetrag ab harvest_day (\"MM-TT\"): erster Monat * 100 + Tag, den der Zeichenvergleich zulässt (wie R)."
 function _harvest_md(harvest_day)
     harvest_day isa AbstractString && occursin(r"^[0-9]{2}-[0-9]{2}$", harvest_day) &&
@@ -153,25 +161,45 @@ function _engine_ccall(h::Ptr{Cvoid}, he::Ptr{Cvoid}, E, sim::Sim, fl::Flags, fl
             r = sim.report[a]
             append!(reps, (pointer(r.worth), pointer(r.money), pointer(r.flows), pointer(r.total), pointer(r.share)))
         end
+        # Längen der Zeigerfelder: Zahl der Zeiger und gemeinsame Länge der Felder hinter den Zeigern
+        l_px = _gemeinsam([length(sim.market[a].asset_price) for a in 1:na])
+        l_sb = _gemeinsam([length(sim.market[a].signal_buy.v) for a in 1:na if !isempty(sim.market[a].signal_buy.v)])
+        l_ss = _gemeinsam([length(sim.market[a].signal_sell.v) for a in 1:na if !isempty(sim.market[a].signal_sell.v)])
+        np_ew = E.has_ew ? length(ewp) : 0
+        l_ew = E.has_ew ? _gemeinsam([length(ew[a]) for a in 1:na if ew[a] !== nothing]) : Int64(0)
+        np_br = person ? length(brp) : 0
+        l_br = person ? _gemeinsam([length(sim.market[a].base_rates) for a in 1:na]) : Int64(0)
+        l_rep = _gemeinsam([length(getfield(sim.report[a], k)) for a in 1:na for k in (:worth, :money, :flows, :total,
+                                                                                         :share)])
+        n_fi = isempty(filled) ? 0 : length(filled)
+        n_evc = fl.flag_event === nothing ? 0 : length(event)
         GC.@preserve prices sb ss ewp brp reps begin
             dd, dc, bd, bc = fl.dca[3], fl.dca[4], fl.balance[3], fl.balance[4]
             if ev === nothing
                 rc = SLib.simlev_c_engine_run(
-                           h, n, na, day, prices, sb, ss, ewp, brp, ai, ad, ci, cd, fees, tot0, tariff_par,
-                           length(tariff_par), zve, length(zve) ÷ 2, reps, pint, pdbl, starts,
-                           isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled),
-                           fl.flag_event === nothing ? Ptr{Int32}(C_NULL) : pointer(event),
-                           length(dd), dd, dc, length(bd), bd, bc, flags_out)
+                           h, n, na, day, prices, length(prices), l_px, sb, length(sb), l_sb, ss, length(ss), l_ss,
+                           ewp, np_ew, l_ew, brp, np_br, l_br, ai, length(ai), ad, length(ad), ci, length(ci), cd,
+                           length(cd), fees, length(fees), tot0, length(tot0), tariff_par, length(tariff_par), zve,
+                           length(zve) ÷ 2, reps, length(reps), l_rep, pint, length(pint), pdbl, length(pdbl), starts,
+                           length(starts), isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled), n_fi,
+                           fl.flag_event === nothing ? Ptr{Int32}(C_NULL) : pointer(event), n_evc,
+                           length(dd), dd, dc, length(dc), length(bd), bd, bc, length(bc), flags_out,
+                           length(flags_out))
             else
                 rc = SLib.simlev_c_run_prepared(
-                           h, he, n, na, day, prices, sb, ss, ewp, brp, ai, ad, ci, cd, fees, tot0, tariff_par,
-                           length(tariff_par), zve, length(zve) ÷ 2, reps, pint, pdbl, starts,
-                           isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled),
-                           fl.flag_event === nothing ? Ptr{Int32}(C_NULL) : pointer(event),
-                           length(dd), dd, dc, length(bd), bd, bc, flags_out,
-                           ev.day, isempty(ev.filled) ? Ptr{Int32}(C_NULL) : pointer(ev.filled), ev.sc,
-                           ev.rf_ok ? pointer(ev.rf) : Ptr{Float64}(C_NULL), ev.rf_ok ? length(ev.rf) : 0,
-                           Int32(ev.rf_ok) + Int32(2) * Int32(ev.sc[4]), ev.cnt)   # seit 1.7.0 Bits 1-2: dd_basis
+                           h, he, n, na, day, prices, length(prices), l_px, sb, length(sb), l_sb, ss, length(ss), l_ss,
+                           ewp, np_ew, l_ew, brp, np_br, l_br, ai, length(ai), ad, length(ad), ci, length(ci), cd,
+                           length(cd), fees, length(fees), tot0, length(tot0), tariff_par, length(tariff_par), zve,
+                           length(zve) ÷ 2, reps, length(reps), l_rep, pint, length(pint), pdbl, length(pdbl), starts,
+                           length(starts), isempty(filled) ? Ptr{Int32}(C_NULL) : pointer(filled), n_fi,
+                           fl.flag_event === nothing ? Ptr{Int32}(C_NULL) : pointer(event), n_evc,
+                           length(dd), dd, dc, length(dc), length(bd), bd, bc, length(bc), flags_out,
+                           length(flags_out), ev.day, length(ev.day),
+                           isempty(ev.filled) ? Ptr{Int32}(C_NULL) : pointer(ev.filled), length(ev.filled), ev.sc,
+                           length(ev.sc), ev.rf_ok ? pointer(ev.rf) : Ptr{Float64}(C_NULL),
+                           ev.rf_ok ? length(ev.rf) : 0,
+                           Int32(ev.rf_ok) + Int32(2) * Int32(ev.sc[4]),   # seit 1.7.0 Bits 1-2: dd_basis
+                           ev.cnt, length(ev.cnt))
             end
         end
     end
@@ -188,20 +216,21 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     status = zeros(8na); tv = zeros(13); nlots = zeros(Int64, na); nsells = zeros(Int64, na)
     ntaxes = zeros(Int64, na); pxc = zeros(Int32, na); cnt = zeros(Int64, 5); scal = zeros(2)
     err = zeros(Int32, 1); err_d0 = Ref{Float64}(0.0)
-    SLib.simlev_c_engine_counts(
-          h, status, tv, nlots, nsells, ntaxes, pxc, cnt, scal, err, err_d0)
+    CAbi.check(SLib.simlev_c_engine_counts(
+                     h, status, length(status), tv, length(tv), nlots, length(nlots), nsells, length(nsells), ntaxes,
+                     length(ntaxes), pxc, length(pxc), cnt, length(cnt), scal, length(scal), err, err_d0))
     for a in 1:na
         o = 8 * (a - 1)
         sim.status[a].money = status[o+4]   # Status je Asset: gelesen wird nur money (wie R seit 1.6.3)
         tr = sim.trades[a]
         L = zeros(7 * nlots[a])
-        SLib.simlev_c_engine_lots(h, a - 1, L)
+        CAbi.check(SLib.simlev_c_engine_lots(h, a - 1, L, length(L)))
         empty!(tr.buys)
         for j in 0:(nlots[a] - 1)
             push!(tr.buys, Lot(Int(L[7j+1]), L[7j+2], L[7j+3], L[7j+4], L[7j+5], L[7j+6]))
         end
         S = zeros(8 * nsells[a])
-        SLib.simlev_c_engine_sells(h, a - 1, S)
+        CAbi.check(SLib.simlev_c_engine_sells(h, a - 1, S, length(S)))
         empty!(tr.sells)
         for j in 0:(nsells[a] - 1)
             rg = Int(S[8j+6])
@@ -210,7 +239,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
                                       S[8j+8] != 0 ? S[8j+7] : NA))
         end
         X = zeros(8 * ntaxes[a])
-        SLib.simlev_c_engine_taxes(h, a - 1, X)
+        CAbi.check(SLib.simlev_c_engine_taxes(h, a - 1, X, length(X)))
         empty!(tr.taxes)
         for j in 0:(ntaxes[a] - 1)
             if Int(X[8j+1]) == 1
@@ -222,7 +251,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
         end
         if pxc[a] != 0
             P = zeros(n)
-            SLib.simlev_c_engine_prices(h, a - 1, P)
+            CAbi.check(SLib.simlev_c_engine_prices(h, a - 1, P, length(P)))
             sim.market[a].asset_price = P
         end
     end
@@ -234,7 +263,7 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     if env !== nothing   # Tarifweg: Jahreszeilen (wie _tariff_close), KiSt-Salden, Erstattung
         nr, nk = Int(cnt[3]), Int(cnt[4])
         rows = zeros(25 * nr); ks = zeros(2 * nk)
-        SLib.simlev_c_engine_rows(h, rows, ks)
+        CAbi.check(SLib.simlev_c_engine_rows(h, rows, length(rows), ks, length(ks)))
         for i in 0:(nr - 1)
             x = rows[25i+1:25i+25]
             push!(env.rows, RList(Pair{String,Any}[f => (f == "year" ? Int(x[k]) : f == "guenstiger" ? x[k] != 0 : x[k])
@@ -246,8 +275,8 @@ function _sim_engine_output!(h::Ptr{Cvoid}, rc, R::Run, sim::Sim, E, flags_out::
     end
     nev = Int(cnt[1])
     evi = zeros(Int32, 9 * nev); evd = zeros(2 * nev); evy = zeros(Int32, Int(cnt[2])); evv = zeros(Int(cnt[5]))
-    SLib.simlev_c_engine_events(
-          h, evi, evd, evy, evv)
+    CAbi.check(SLib.simlev_c_engine_events(
+                     h, evi, length(evi), evd, length(evd), evy, length(evy), evv, length(evv)))
     R.fee_paid = scal[1]
     R.tax_unpaid_total = scal[2]
     _sim_engine_signal(R, fl, evi, evd, evy, evv, rc == 6, Int(err[1]), err_d0[])

@@ -11,11 +11,14 @@ function mom_score(d::Vector{Float64}, lb::Vector{Cint}, X::Matrix{Float64}, w13
     back = Vector{Int64}(undef, max(n, 1) * max(length(lb), 1))
     S = Matrix{Float64}(undef, n, size(X, 2))
     cx = _ctx()
-    s = ccall((:sl_mom_back, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Ptr{Int64}),
-              cx, n, d, Cint(length(lb)), lb, back)
+    nback = Int64(n * length(lb))   # Rückblicke n x nlb (Teil von back)
+    s = ccall((:sl_mom_back, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Int64, Ptr{Int64}),
+              cx, n, d, Cint(length(lb)), lb, nback, back)
     s == 0 && (s = ccall((:sl_mom_score, LIBSLC), Cint,
-                         (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Ptr{Int64}, Cint, Ptr{Float64}),
-                         cx, n, size(X, 2), X, Cint(length(lb)), back, Cint(w13612), S))
+                         (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Int64}, Cint, Int64,
+                          Ptr{Float64}),
+                         cx, n, size(X, 2), Int64(length(X)), X, Cint(length(lb)), nback, back, Cint(w13612),
+                         Int64(length(S)), S))
     _finish(cx, s)
     return S
 end
@@ -35,23 +38,30 @@ function mom_score2(d::Vector{Float64}, lb::Vector{Cint}, X::Matrix{Float64}, w1
     ty = w !== nothing ? Cint(2) : Cint(w13612)
     if mask !== nothing
         s = ccall((:sl_mom_score_td, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Cint}, Cint, Ptr{Cint}, Cint, Ptr{Float64}, Ptr{Float64}),
-                  cx, n, size(X, 2), X, mask, Cint(length(lb)), lb, ty, w === nothing ? C_NULL : w, S)
+                  (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Cint, Ptr{Cint}, Cint, Int64,
+                   Ptr{Float64}, Int64, Ptr{Float64}),
+                  cx, n, size(X, 2), Int64(length(X)), X, Int64(length(mask)), mask, Cint(length(lb)), lb, ty,
+                  Int64(w === nothing ? 0 : length(w)), w === nothing ? C_NULL : w, Int64(length(S)), S)
         _finish(cx, s)
         return S
     end
     back = Vector{Int64}(undef, max(n, 1) * max(length(lb), 1))
-    s = ccall((:sl_mom_back, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Ptr{Int64}),
-              cx, n, d, Cint(length(lb)), lb, back)
+    nback = Int64(n * length(lb))   # Rückblicke n x nlb (Teil von back)
+    s = ccall((:sl_mom_back, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Cint}, Int64, Ptr{Int64}),
+              cx, n, d, Cint(length(lb)), lb, nback, back)
     if s == 0
         if w === nothing
             s = ccall((:sl_mom_score, LIBSLC), Cint,
-                      (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Ptr{Int64}, Cint, Ptr{Float64}),
-                      cx, n, size(X, 2), X, Cint(length(lb)), back, Cint(w13612), S)
+                      (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Int64}, Cint, Int64,
+                       Ptr{Float64}),
+                      cx, n, size(X, 2), Int64(length(X)), X, Cint(length(lb)), nback, back, Cint(w13612),
+                      Int64(length(S)), S)
         else
             s = ccall((:sl_mom_score_w, LIBSLC), Cint,
-                      (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Ptr{Int64}, Ptr{Float64}, Ptr{Float64}),
-                      cx, n, size(X, 2), X, Cint(length(lb)), back, w, S)
+                      (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Int64}, Int64, Ptr{Float64},
+                       Int64, Ptr{Float64}),
+                      cx, n, size(X, 2), Int64(length(X)), X, Cint(length(lb)), nback, back, Int64(length(w)), w,
+                      Int64(length(S)), S)
         end
     end
     _finish(cx, s)

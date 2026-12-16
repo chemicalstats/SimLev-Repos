@@ -41,9 +41,10 @@ static PyObject *slc_scen_crisis(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(out[2], &b[7], 1, (4 + (Py_ssize_t) k) * nc, "res");
     if (r < 0) { rel_n(b, 8); return NULL; }
     ctx_init(&cx);
-    st = sl_scen_crisis(&cx, n, k, (const double *) b[0].buf, (const double *) b[1].buf, (const double *) b[2].buf, nc,
-                        (const double *) b[3].buf, (const double *) b[4].buf, reb, NULL, (unsigned char *) b[5].buf,
-                        (int32_t *) b[6].buf, (double *) b[7].buf);
+    st = sl_scen_crisis(&cx, n, k, (int64_t) (b[0].len / 8), (const double *) b[0].buf, (const double *) b[1].buf,
+                        (const double *) b[2].buf, nc, (const double *) b[3].buf, (int64_t) (b[4].len / 8),
+                        (const double *) b[4].buf, reb, 0, NULL, (unsigned char *) b[5].buf, (int64_t) (b[6].len / 4),
+                        (int32_t *) b[6].buf, (int64_t) (b[7].len / 8), (double *) b[7].buf);
     rel_n(b, 8);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;

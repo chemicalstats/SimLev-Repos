@@ -32,7 +32,8 @@ static PyObject *slc_bst_ess_alloc(PyObject *self, PyObject *args)
     for (k = 0; k < 5; k++)
         if (DBUF(o[k], &vo[k], 1, m, "out") < 0) { rel(&ve); rel(&vg); while (k-- > 0) rel(&vo[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_bst_ess_alloc(&cx, m, (const double *) ve.buf, g == Py_None ? NULL : (const int32_t *) vg.buf, budget,
+    st = sl_bst_ess_alloc(&cx, m, (const double *) ve.buf, g == Py_None ? 0 : (int64_t) (vg.len / 4),
+                          g == Py_None ? NULL : (const int32_t *) vg.buf, budget,
                           (double *) vo[0].buf, (double *) vo[1].buf, (double *) vo[2].buf, (double *) vo[3].buf,
                           (double *) vo[4].buf, &nz);
     rel(&ve); rel(&vg);
@@ -57,8 +58,8 @@ static PyObject *slc_bst_fit_tail(PyObject *self, PyObject *args)
     if (DBUF(out, &vo, 1, 3, "out") < 0) { rel(&vx); return NULL; }
     if (BBUF(mask, &vm, n, "mask") < 0) { rel(&vx); rel(&vo); return NULL; }
     ctx_init(&cx);
-    st = sl_bst_fit_tail(&cx, n, (const double *) vx.buf, prob, left, regel, (double *) vo.buf, &meth, &ne,
-                         (unsigned char *) vm.buf, &code);
+    st = sl_bst_fit_tail(&cx, n, (const double *) vx.buf, prob, left, regel, (int64_t) (vo.len / 8), (double *) vo.buf,
+                         &meth, &ne, (unsigned char *) vm.buf, &code);
     rel(&vx); rel(&vo); rel(&vm);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(iLi)", meth, (long long) ne, code);
@@ -84,8 +85,10 @@ static PyObject *slc_bst_tail_info(PyObject *self, PyObject *args)
     if (BBUF(mr, &vmr, n, "mask_r") < 0) { rel(&vx); rel(&vol); rel(&vor); rel(&vml); return NULL; }
     if (BBUF(bk, &vbk, n, "bulk") < 0) { rel(&vx); rel(&vol); rel(&vor); rel(&vml); rel(&vmr); return NULL; }
     ctx_init(&cx);
-    st = sl_bst_tail_info(&cx, n, (const double *) vx.buf, prob, art, both, regel, (double *) vol.buf, (double *) vor.buf,
-                          meth, ne, (unsigned char *) vml.buf, (unsigned char *) vmr.buf, (unsigned char *) vbk.buf, &code,
+    st = sl_bst_tail_info(&cx, n, (const double *) vx.buf, prob, art, both, regel, (int64_t) (vol.len / 8),
+                          (double *) vol.buf, (int64_t) (vor.len / 8), (double *) vor.buf,
+                          (int64_t) (sizeof meth / sizeof meth[0]), meth, (int64_t) (sizeof ne / sizeof ne[0]), ne,
+                          (unsigned char *) vml.buf, (unsigned char *) vmr.buf, (unsigned char *) vbk.buf, &code,
                           &seite);
     rel(&vx); rel(&vol); rel(&vor); rel(&vml); rel(&vmr); rel(&vbk);
     if (finish(&cx, st) < 0) return NULL;
@@ -111,8 +114,9 @@ static PyObject *slc_bst_regime_info(PyObject *self, PyObject *args)
         rel(&vx); rel(&vd); rel(&vv); rel(&vr); return NULL;
     }
     ctx_init(&cx);
-    st = sl_bst_regime_info(&cx, n, (const double *) vx.buf, day == Py_None ? NULL : (const double *) vd.buf, window, K,
-                            (double *) vv.buf, (int32_t *) vr.buf, (double *) vp.buf);
+    st = sl_bst_regime_info(&cx, n, (const double *) vx.buf, day == Py_None ? 0 : (int64_t) (vd.len / 8),
+                            day == Py_None ? NULL : (const double *) vd.buf, window, K, (double *) vv.buf,
+                            (int32_t *) vr.buf, (int64_t) (vp.len / 8), (double *) vp.buf);
     rel(&vx); rel(&vd); rel(&vv); rel(&vr); rel(&vp);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -147,11 +151,14 @@ static PyObject *slc_bst_ms_info(PyObject *self, PyObject *args)
         return NULL;
     }
     ctx_init(&cx);
-    st = sl_bst_ms_info(&cx, n, (int) K, (const double *) vi[0].buf, (const int32_t *) vi[1].buf, (const double *) vi[2].buf,
-                        (const double *) vi[3].buf, (const double *) vi[4].buf, (const double *) vi[5].buf,
-                        (const double *) vi[6].buf, (const double *) vi[7].buf, ar, tv, ur, (double *) vo[0].buf,
-                        (double *) vo[1].buf, (double *) vo[2].buf, (double *) vo[3].buf, (double *) vo[4].buf,
-                        (double *) vo[5].buf, (double *) vo[6].buf, (int64_t *) vp.buf, (double *) vo[7].buf,
+    st = sl_bst_ms_info(&cx, n, (int) K, (const double *) vi[0].buf, (int64_t) (vi[1].len / 4),
+                        (const int32_t *) vi[1].buf, (int64_t) (vi[2].len / 8), (const double *) vi[2].buf,
+                        (const double *) vi[3].buf, (int64_t) (vi[4].len / 8), (const double *) vi[4].buf,
+                        (int64_t) (vi[5].len / 8), (const double *) vi[5].buf, (int64_t) (vi[6].len / 8),
+                        (const double *) vi[6].buf, (int64_t) (vi[7].len / 8), (const double *) vi[7].buf, ar, tv, ur,
+                        (double *) vo[0].buf, (double *) vo[1].buf, (double *) vo[2].buf, (double *) vo[3].buf,
+                        (int64_t) (vo[4].len / 8), (double *) vo[4].buf, (double *) vo[5].buf, (double *) vo[6].buf,
+                        (int64_t *) vp.buf, (int64_t) (vo[7].len / 8), (double *) vo[7].buf, (int64_t) (vo[8].len / 8),
                         (double *) vo[8].buf);
     for (k = 0; k < 8; k++) rel(&vi[k]);
     for (k = 0; k < 9; k++) rel(&vo[k]);
@@ -306,7 +313,7 @@ static PyObject *slc_boot_idx_regime(PyObject *self, PyObject *args)
 {
     PyObject *s, *o, *rg, *tr;
     int K, st;
-    Py_ssize_t no, n;
+    Py_ssize_t no, n, ntr;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; int32_t *op; const int32_t *rp; const double *tp;
     (void) self;
@@ -314,9 +321,9 @@ static PyObject *slc_boot_idx_regime(PyObject *self, PyObject *args)
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     op = (int32_t *) buf(&B, o, 1, 'i', -1, &no, "Ausgabe"); FAIL_IF(!op);
     rp = (const int32_t *) buf(&B, rg, 0, 'i', -1, &n, "regimes"); FAIL_IF(!rp);
-    tp = D(tr, (Py_ssize_t) K * K, "trans"); FAIL_IF(!tp);
+    tp = (const double *) buf(&B, tr, 0, 'd', (Py_ssize_t) K * K, &ntr, "trans"); FAIL_IF(!tp);
     ctx_init(&cx);
-    st = sl_boot_idx_regime(&cx, &r, (int) n, rp, K, tp, (int) no, op);
+    st = sl_boot_idx_regime(&cx, &r, (int) n, rp, K, (int64_t) ntr, tp, (int) no, op);
     BOOT_DONE(st);
 }
 
@@ -346,15 +353,16 @@ static PyObject *slc_boot_wild(PyObject *self, PyObject *args)
 {
     PyObject *s, *x, *o;
     int n, k, type, st;
+    Py_ssize_t nx, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *xp; double *op;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOiiiO", &s, &x, &n, &k, &type, &o)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
-    xp = D(x, (Py_ssize_t) n * k, "returns"); FAIL_IF(!xp);
-    op = DW(o, (Py_ssize_t) n * k, "Ausgabe"); FAIL_IF(!op);
+    xp = (const double *) buf(&B, x, 0, 'd', (Py_ssize_t) n * k, &nx, "returns"); FAIL_IF(!xp);
+    op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) n * k, &nop, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_boot_wild(&cx, &r, n, k, xp, type, op);
+    st = sl_boot_wild(&cx, &r, n, k, (int64_t) nx, xp, type, (int64_t) nop, op);
     BOOT_DONE(st);
 }
 
@@ -363,15 +371,16 @@ static PyObject *slc_boot_reset(PyObject *self, PyObject *args)
     PyObject *s, *x, *o;
     int n, k, st;
     double pb;
+    Py_ssize_t nx, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *xp; double *op;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOiidO", &s, &x, &n, &k, &pb, &o)) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
-    xp = D(x, (Py_ssize_t) n * k, "returns"); FAIL_IF(!xp);
-    op = DW(o, (Py_ssize_t) n * k, "Ausgabe"); FAIL_IF(!op);
+    xp = (const double *) buf(&B, x, 0, 'd', (Py_ssize_t) n * k, &nx, "returns"); FAIL_IF(!xp);
+    op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) n * k, &nop, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_boot_reset(&cx, &r, n, k, xp, pb, op);
+    st = sl_boot_reset(&cx, &r, n, k, (int64_t) nx, xp, pb, (int64_t) nop, op);
     BOOT_DONE(st);
 }
 
@@ -380,55 +389,60 @@ static PyObject *slc_boot_evt(PyObject *self, PyObject *args)
 {
     PyObject *s, *x, *pl, *ql, *pr, *qr, *bk, *o, *ix;
     int n, k, base, joint, no, st;
-    Py_ssize_t nl, nr, nb;
+    Py_ssize_t nl, nr, nb, nx, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *xp, *a, *b; const int32_t *lp, *rp, *bp; double *op; int32_t *ip;
     (void) self;
     if (!PyArg_ParseTuple(args, "OOiiipiOOOOOOO", &s, &x, &n, &k, &base, &joint, &no, &pl, &ql, &pr, &qr, &bk, &o, &ix))
         return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
-    xp = D(x, (Py_ssize_t) n * k, "returns"); FAIL_IF(!xp);
+    xp = (const double *) buf(&B, x, 0, 'd', (Py_ssize_t) n * k, &nx, "returns"); FAIL_IF(!xp);
     a = D(pl, 4, "par_l"); FAIL_IF(!a);
     lp = (const int32_t *) buf(&B, ql, 0, 'i', -1, &nl, "pool_l"); FAIL_IF(!lp);
     b = D(pr, 4, "par_r"); FAIL_IF(!b);
     rp = (const int32_t *) buf(&B, qr, 0, 'i', -1, &nr, "pool_r"); FAIL_IF(!rp);
     bp = (const int32_t *) buf(&B, bk, 0, 'i', -1, &nb, "bulk_idx"); FAIL_IF(!bp);
-    op = DW(o, (Py_ssize_t) no * k, "ret"); FAIL_IF(!op);
+    op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) no * k, &nop, "ret"); FAIL_IF(!op);
     ip = IW(ix, no, "idx"); FAIL_IF(!ip);
     ctx_init(&cx);
-    st = sl_boot_evt(&cx, &r, n, k, xp, base, joint, no, a[0], a[1], a[2], a[3], (int) nl, lp, b[0], b[1], b[2], b[3],
-                     (int) nr, rp, (int) nb, bp, op, ip);
+    st = sl_boot_evt(&cx, &r, n, k, (int64_t) nx, xp, base, joint, no, a[0], a[1], a[2], a[3], (int) nl, lp, b[0], b[1],
+                     b[2], b[3], (int) nr, rp, (int) nb, bp, (int64_t) nop, op, ip);
     BOOT_DONE(st);
 }
 
-/* Kopplung: (cols, mu, om, al, be, ratio, s2, z (n_src x m spaltenweise)) als Tupel */
-typedef struct { int m; const int32_t *cols, *ratio; const double *mu, *om, *al, *be, *s2, *z; } cross_args;
+/* Kopplung: (cols, mu, om, al, be, ratio, s2, z (n_src x m spaltenweise)) als Tupel; len[i] Länge von mu ... z */
+typedef struct {
+    int m; const int32_t *cols, *ratio; const double *mu, *om, *al, *be, *s2, *z; Py_ssize_t len[7];
+} cross_args;
 
 static int get_cross(bufs *Bp, PyObject *t, int n_src, cross_args *c)
 {
-#define B (*Bp)
     PyObject *o[8];
     Py_ssize_t m;
     if (!PyArg_ParseTuple(t, "OOOOOOOO", &o[0], &o[1], &o[2], &o[3], &o[4], &o[5], &o[6], &o[7])) return -1;
     c->cols = (const int32_t *) buf(Bp, o[0], 0, 'i', -1, &m, "cross_cols"); if (!c->cols) return -1;
     c->m = (int) m;
-    if (!(c->mu = D(o[1], m, "cmu"))) return -1;
-    if (!(c->om = D(o[2], m, "com"))) return -1;
-    if (!(c->al = D(o[3], m, "cal"))) return -1;
-    if (!(c->be = D(o[4], m, "cbe"))) return -1;
-    if (!(c->ratio = I(o[5], m, "cratio"))) return -1;
-    if (!(c->s2 = D(o[6], m, "cs2"))) return -1;
-    if (!(c->z = D(o[7], m * n_src, "z_cross"))) return -1;
+    if (!(c->mu = (const double *) buf(Bp, o[1], 0, 'd', m, &c->len[0], "cmu"))) return -1;
+    if (!(c->om = (const double *) buf(Bp, o[2], 0, 'd', m, &c->len[1], "com"))) return -1;
+    if (!(c->al = (const double *) buf(Bp, o[3], 0, 'd', m, &c->len[2], "cal"))) return -1;
+    if (!(c->be = (const double *) buf(Bp, o[4], 0, 'd', m, &c->len[3], "cbe"))) return -1;
+    if (!(c->ratio = (const int32_t *) buf(Bp, o[5], 0, 'i', m, &c->len[4], "cratio"))) return -1;
+    if (!(c->s2 = (const double *) buf(Bp, o[6], 0, 'd', m, &c->len[5], "cs2"))) return -1;
+    if (!(c->z = (const double *) buf(Bp, o[7], 0, 'd', m * n_src, &c->len[6], "z_cross"))) return -1;
     return 0;
-#undef B
 }
+
+/* Kopplung als Argumentfolge der Kerne (Länge vor jedem Feld) */
+#define CROSS_ARGS(c) (c).m, (c).cols, (int64_t) (c).len[0], (c).mu, (int64_t) (c).len[1], (c).om, \
+    (int64_t) (c).len[2], (c).al, (int64_t) (c).len[3], (c).be, (int64_t) (c).len[4], (c).ratio,    \
+    (int64_t) (c).len[5], (c).s2, (int64_t) (c).len[6], (c).z
 
 /* (state, n_out, base, k, garch6, z_base, valid, cross, out, idx) */
 static PyObject *slc_boot_garch(PyObject *self, PyObject *args)
 {
     PyObject *s, *g, *zb, *vl, *cr, *o, *ix;
     int no, base, k, st;
-    Py_ssize_t ns, nv;
+    Py_ssize_t ns, nv, nop;
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *gp, *zp; const int32_t *vp; double *op; int32_t *ip;
     cross_args c;
@@ -439,11 +453,11 @@ static PyObject *slc_boot_garch(PyObject *self, PyObject *args)
     zp = (const double *) buf(&B, zb, 0, 'd', -1, &ns, "z_base"); FAIL_IF(!zp);
     vp = (const int32_t *) buf(&B, vl, 0, 'i', -1, &nv, "valid"); FAIL_IF(!vp);
     FAIL_IF(get_cross(&B, cr, (int) ns, &c) < 0);
-    op = DW(o, (Py_ssize_t) no * k, "ret"); FAIL_IF(!op);
+    op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) no * k, &nop, "ret"); FAIL_IF(!op);
     ip = IW(ix, no, "idx"); FAIL_IF(!ip);
     ctx_init(&cx);
     st = sl_boot_garch(&cx, &r, no, base, k, gp[0], gp[1], gp[2], gp[3], gp[4], gp[5], (int) ns, zp, (int) nv, vp,
-                       c.m, c.cols, c.mu, c.om, c.al, c.be, c.ratio, c.s2, c.z, op, ip);
+                       CROSS_ARGS(c), (int64_t) nop, op, ip);
     BOOT_DONE(st);
 }
 
@@ -453,7 +467,7 @@ static PyObject *slc_boot_ms_garch(PyObject *self, PyObject *args)
 {
     PyObject *s, *mt, *po, *pi, *zb, *cr, *o, *ix, *rg, *ho, *mo[13];
     int no, base, k, K, st, i;
-    Py_ssize_t ns, npi, nh;
+    Py_ssize_t ns, npi, nh, npo, nop, nvl[11];
     bufs B = {};
     sl_rng r; sl_ctx cx; void *sdst; const double *v[11], *zp, *hs = NULL, *vr; const int32_t *pop, *pip; double *op;
     int32_t *ip, *rp, *hp;
@@ -466,7 +480,8 @@ static PyObject *slc_boot_ms_garch(PyObject *self, PyObject *args)
                           &mo[9], &mo[10], &mo[11], &mo[12])) return NULL;
     FAIL_IF(get_state(&B, s, &r, &sdst) < 0);
     for (i = 0; i < 11; i++) {
-        v[i] = D(mo[i], (i == 7 || i == 8) ? (Py_ssize_t) K * K : K, "Regimeparameter");
+        v[i] = (const double *) buf(&B, mo[i], 0, 'd', (i == 7 || i == 8) ? (Py_ssize_t) K * K : K, &nvl[i],
+                                    "Regimeparameter");
         FAIL_IF(!v[i]);
     }
     nh = -1;
@@ -475,17 +490,20 @@ static PyObject *slc_boot_ms_garch(PyObject *self, PyObject *args)
     else if (nh != (Py_ssize_t) K * K) { bufs_free(&B); PyErr_SetString(PyExc_ValueError, "interner Fehler: h_start muss K x K sein"); return NULL; }
     vr = D(mo[12], 1, "vref"); FAIL_IF(!vr);
     hp = IW(ho, 1, "hoch"); FAIL_IF(!hp);
-    pop = I(po, K + 1, "pool_off"); FAIL_IF(!pop);
+    pop = (const int32_t *) buf(&B, po, 0, 'i', K + 1, &npo, "pool_off"); FAIL_IF(!pop);
     pip = (const int32_t *) buf(&B, pi, 0, 'i', -1, &npi, "pool_idx"); FAIL_IF(!pip);
     zp = (const double *) buf(&B, zb, 0, 'd', -1, &ns, "z_base"); FAIL_IF(!zp);
     FAIL_IF(get_cross(&B, cr, (int) ns, &c) < 0);
     if (pop[K] != npi) { bufs_free(&B); PyErr_SetString(PyExc_ValueError, "interner Fehler: Grenzen der Regime-Pools"); return NULL; }
-    op = DW(o, (Py_ssize_t) no * k, "ret"); FAIL_IF(!op);
+    op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) no * k, &nop, "ret"); FAIL_IF(!op);
     ip = IW(ix, no, "idx"); FAIL_IF(!ip);
     rp = IW(rg, no, "regime"); FAIL_IF(!rp);
     ctx_init(&cx);
-    st = sl_boot_ms_garch(&cx, &r, no, base, k, K, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10],
-                          hs, *vr, pop, pip, (int) ns, zp, c.m, c.cols, c.mu, c.om, c.al, c.be, c.ratio, c.s2, c.z, op, ip,
+    st = sl_boot_ms_garch(&cx, &r, no, base, k, K, v[0], (int64_t) nvl[1], v[1], (int64_t) nvl[2], v[2],
+                          (int64_t) nvl[3], v[3], (int64_t) nvl[4], v[4], (int64_t) nvl[5], v[5],
+                          (int64_t) nvl[6], v[6], (int64_t) nvl[7], v[7], (int64_t) nvl[8], v[8],
+                          (int64_t) nvl[9], v[9], (int64_t) nvl[10], v[10], hs ? (int64_t) nh : 0, hs, *vr,
+                          (int64_t) npo, pop, (int64_t) npi, pip, (int) ns, zp, CROSS_ARGS(c), (int64_t) nop, op, ip,
                           rp, hp);
     BOOT_DONE(st);
 }
@@ -516,16 +534,16 @@ static PyObject *slc_estimate_trans_mat(PyObject *self, PyObject *args)
     PyObject *x, *o;
     int K, st;
     double a;
-    Py_ssize_t n;
+    Py_ssize_t n, nop;
     bufs B = {};
     const int32_t *xp; double *op; sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OidO", &x, &K, &a, &o)) return NULL;
     if (K < 1) { PyErr_SetString(PyExc_ValueError, "K muss >= 1 sein"); return NULL; }
     xp = (const int32_t *) buf(&B, x, 0, 'i', -1, &n, "regimes"); FAIL_IF(!xp);
-    op = DW(o, (Py_ssize_t) K * K, "Ausgabe"); FAIL_IF(!op);
+    op = (double *) buf(&B, o, 1, 'd', (Py_ssize_t) K * K, &nop, "Ausgabe"); FAIL_IF(!op);
     ctx_init(&cx);
-    st = sl_estimate_trans_mat(&cx, (int) n, xp, K, a, op);
+    st = sl_estimate_trans_mat(&cx, (int) n, xp, K, a, (int64_t) nop, op);
     bufs_free(&B);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -538,6 +556,7 @@ static PyObject *slc_estimate_trans_mat(PyObject *self, PyObject *args)
 #undef I
 #undef IW
 #undef FAIL_IF
+#undef CROSS_ARGS
 #undef BC_PA
 #undef BC_PARSE
 #undef BOOT_DONE
@@ -605,11 +624,13 @@ static PyObject *slc_boot_path(PyObject *self, PyObject *args)
     for (Py_ssize_t i = 0; i < n_out; i++)
         for (Py_ssize_t j = 0; j < k; j++) rt[j * n_out + i] = ((const double *) br.buf)[i * k + j];
     ctx_init(&cx);
-    st = sl_boot_path(&cx, n_out, (int) k, rt, (const int64_t *) bi.buf, n_aux, (int) na,
-                      ba.obj ? (const double *) ba.buf : NULL, bar.obj ? (const double *) bar.buf : NULL,
-                      bas.obj ? (const double *) bas.buf : NULL, blev.obj ? (const int *) blev.buf : NULL, (int) nL, L,
-                      btg.obj ? (int64_t) N(btg) : 0, btg.obj ? (const double *) btg.buf : NULL,
-                      start, (double *) bP.buf, blv.obj ? (double *) blv.buf : NULL);
+    st = sl_boot_path(&cx, n_out, (int) k, N(br), rt, N(bi), (const int64_t *) bi.buf, n_aux, (int) na,
+                      ba.obj ? N(ba) : 0, ba.obj ? (const double *) ba.buf : NULL, bar.obj ? N(bar) : 0,
+                      bar.obj ? (const double *) bar.buf : NULL, bas.obj ? N(bas) : 0,
+                      bas.obj ? (const double *) bas.buf : NULL, blev.obj ? N(blev) : 0,
+                      blev.obj ? (const int *) blev.buf : NULL, (int) nL, L, btg.obj ? (int64_t) N(btg) : 0,
+                      btg.obj ? (const double *) btg.buf : NULL, start, N(bP), (double *) bP.buf,
+                      blv.obj ? N(blv) : 0, blv.obj ? (double *) blv.buf : NULL);
     PyMem_Free(L);
     PyMem_Free(rt);
     FAIL_REL();
@@ -664,11 +685,14 @@ static PyObject *slc_boot_path_src(PyObject *self, PyObject *args)
         }
     }
     ctx_init(&cx);
-    st = sl_boot_path_src(&cx, n_out, (int) k, (const double *) br.buf, n_src, k, 1, (const int64_t *) bi.buf, n_aux,
-                          (int) na, ba.obj ? (const double *) ba.buf : NULL, bar.obj ? (const double *) bar.buf : NULL,
-                          bas.obj ? (const double *) bas.buf : NULL, blev.obj ? (const int *) blev.buf : NULL, (int) nL,
-                          L, btg.obj ? (int64_t) N(btg) : 0, btg.obj ? (const double *) btg.buf : NULL, start,
-                          (double *) bP.buf, blv.obj ? (double *) blv.buf : NULL);
+    st = sl_boot_path_src(&cx, n_out, (int) k, N(br), (const double *) br.buf, n_src, k, 1, N(bi),
+                          (const int64_t *) bi.buf, n_aux, (int) na, ba.obj ? N(ba) : 0,
+                          ba.obj ? (const double *) ba.buf : NULL, bar.obj ? N(bar) : 0,
+                          bar.obj ? (const double *) bar.buf : NULL, bas.obj ? N(bas) : 0,
+                          bas.obj ? (const double *) bas.buf : NULL, blev.obj ? N(blev) : 0,
+                          blev.obj ? (const int *) blev.buf : NULL, (int) nL, L, btg.obj ? (int64_t) N(btg) : 0,
+                          btg.obj ? (const double *) btg.buf : NULL, start, N(bP), (double *) bP.buf,
+                          blv.obj ? N(blv) : 0, blv.obj ? (double *) blv.buf : NULL);
     PyMem_Free(L);
     FAIL_REL();
 #undef FAIL_REL

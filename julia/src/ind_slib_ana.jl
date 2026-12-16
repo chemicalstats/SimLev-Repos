@@ -9,13 +9,15 @@
 function ana_forward(px::Vector{Float64}, horizon::Integer, step::Integer)
     m = Ref{Int64}(0); ni = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_ana_forward, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Int64, Ref{Int64}, Ptr{Int32},
-              Ptr{Float64}, Ref{Int64}), cx, length(px), px, horizon, step, m, C_NULL, C_NULL, ni)
+    s = ccall((:sl_ana_forward, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Int64, Ref{Int64}, Int64,
+              Ptr{Int32}, Int64, Ptr{Float64}, Ref{Int64}), cx, length(px), px, horizon, step, m, 0, C_NULL, 0, C_NULL,
+              ni)
     _finish(cx, s)
     t0 = Vector{Int32}(undef, m[]); fwd = Vector{Float64}(undef, m[])
     cx = _ctx()
-    s = ccall((:sl_ana_forward, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Int64, Ref{Int64}, Ptr{Int32},
-              Ptr{Float64}, Ref{Int64}), cx, length(px), px, horizon, step, m, t0, fwd, ni)
+    s = ccall((:sl_ana_forward, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Int64, Ref{Int64}, Int64,
+              Ptr{Int32}, Int64, Ptr{Float64}, Ref{Int64}), cx, length(px), px, horizon, step, m, length(t0), t0,
+              length(fwd), fwd, ni)
     _finish(cx, s)
     return t0, fwd, Int(ni[])
 end
@@ -31,11 +33,12 @@ function ana_bins(sig::Vector{Float64}, fwd::Vector{Float64}, code::Vector{Int32
     sp = Vector{Float64}(undef, 3); verf = Ref{Cint}(0); nn = zeros(Int64, 4)
     cx = _ctx()
     s = ccall((:sl_ana_bins, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Cint, Int64, Int64, Int64, Ptr{Float64},
-               Ptr{Float64}, Ptr{Int32}, Float64, Cint, Ptr{Float64}, Ptr{UInt8}, Ptr{Float64}, Ptr{Float64}, Ref{Cint},
-               Ptr{Int64}),
-              cx, length(sig), sig, fwd, code, nlev, horizon, step, length(day), day, px, t0, ppy, regel, tab, used, ov,
-              sp, verf, nn)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Cint, Int64, Int64, Int64,
+               Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Float64, Cint, Int64, Ptr{Float64}, Ptr{UInt8},
+               Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Cint}, Int64, Ptr{Int64}),
+              cx, length(sig), sig, length(fwd), fwd, length(code), code, nlev, horizon, step, length(day), day,
+              length(px), px, length(t0), t0, ppy, regel, length(tab), tab, used, length(ov), ov, length(sp), sp, verf,
+              length(nn), nn)
     _finish(cx, s)
     return tab, used .!= 0, ov, sp, Int(verf[]), nn
 end
@@ -44,8 +47,9 @@ end
 function ana_group_mean(x::Vector{Float64}, g1::Vector{Int32}, n1::Integer, g2::Vector{Int32}, n2::Integer)
     mean = Matrix{Float64}(undef, n1, n2); cnt = Matrix{Int64}(undef, n1, n2)
     cx = _ctx()
-    s = ccall((:sl_ana_group_mean, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Int32}, Cint, Ptr{Int32}, Cint,
-              Ptr{Float64}, Ptr{Int64}), cx, length(x), x, g1, n1, g2, n2, mean, cnt)
+    s = ccall((:sl_ana_group_mean, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Cint, Int64,
+              Ptr{Int32}, Cint, Int64, Ptr{Float64}, Int64, Ptr{Int64}), cx, length(x), x, length(g1), g1, n1,
+              length(g2), g2, n2, length(mean), mean, length(cnt), cnt)
     _finish(cx, s)
     return mean, cnt
 end
@@ -55,9 +59,9 @@ function ana_polyfit(x::Vector{Float64}, y::Vector{Float64}, degree::Integer)
     coef = Vector{Float64}(undef, degree + 1); fitted = Vector{Float64}(undef, length(x)); basis = Vector{Float64}(undef, 2)
     r2 = Ref{Float64}(0.0); rk = Ref{Cint}(0); gr = Ref{Cint}(0)
     cx = _ctx()
-    s = ccall((:sl_ana_polyfit, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64},
-              Ptr{Float64}, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint}), cx, length(x), x, y, degree, coef, fitted,
-              basis, r2, rk, gr)
+    s = ccall((:sl_ana_polyfit, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Int64,
+              Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Float64}, Ref{Cint}, Ref{Cint}), cx, length(x), x,
+              length(y), y, degree, length(coef), coef, fitted, length(basis), basis, r2, rk, gr)
     _finish(cx, s)
     return coef, fitted, basis, r2[], Int(rk[]), Int(gr[])
 end

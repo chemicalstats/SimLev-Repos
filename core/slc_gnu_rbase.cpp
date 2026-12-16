@@ -160,7 +160,7 @@ static void cumext(int64_t n, const double *x, double *out, int max)
 void sl_r_cummax(int64_t n, const double *x, double *out) { cumext(n, x, out, 1); }
 void sl_r_cummin(int64_t n, const double *x, double *out) { cumext(n, x, out, 0); }
 
-void sl_r_colsums(int64_t nr, int64_t nc, const double *x, int narm, int mean, double *out)
+void slc_r_colsums(int64_t nr, int64_t nc, const double *x, int narm, int mean, double *out)
 {
     int64_t j;
     for (j = 0; j < nc; j++) {
@@ -174,7 +174,7 @@ void sl_r_colsums(int64_t nr, int64_t nc, const double *x, int narm, int mean, d
  * rs = 1, cs = nr; zeilenweise rs = nc, cs = 1). idx: m Zeilennummern ab base (0 oder 1). Je Spalte dieselben
  * Summanden in derselben Reihenfolge wie sl_r_colsums auf der Kopie (Summen- und Mittelregel): Bit für Bit gleich.
  * Rückgabe SL_OK, SL_EARG (Zeilennummer außerhalb, out unverändert). */
-int sl_r_colsums_idx(int64_t nr, int64_t nc, const double *x, int64_t rs, int64_t cs, int64_t m, const int64_t *idx,
+int slc_r_colsums_idx(int64_t nr, int64_t nc, const double *x, int64_t rs, int64_t cs, int64_t m, const int64_t *idx,
                      int64_t base, int narm, int mean, double *out)
 {
     int64_t i, j;
@@ -243,12 +243,12 @@ static int rowsums_(int64_t nr, int64_t nc, const double *x, const double *const
     return SL_OK;
 }
 
-int sl_r_rowsums(int64_t nr, int64_t nc, const double *x, int narm, int mean, double *out)
+int slc_r_rowsums(int64_t nr, int64_t nc, const double *x, int narm, int mean, double *out)
 {
     return rowsums_(nr, nc, x, NULL, narm, mean, out);
 }
 
-int sl_r_rowsums_cols(int64_t nr, int64_t nc, const double *const *cols, int narm, int mean, double *out)
+int slc_r_rowsums_cols(int64_t nr, int64_t nc, const double *const *cols, int narm, int mean, double *out)
 {
     return rowsums_(nr, nc, NULL, cols, narm, mean, out);
 }
@@ -369,7 +369,7 @@ double sl_r_fprec(double x, double digits)
     }
 }
 
-void sl_r_round_vec(int kind, int64_t nx, const double *x, int64_t nd, const double *digits, double *out)
+void slc_r_round_vec(int kind, int64_t nx, const double *x, int64_t nd, const double *digits, double *out)
 {
     int64_t i, n = nx > nd ? nx : nd;
     if (nx == 0 || nd == 0) return;
@@ -379,3 +379,67 @@ void sl_r_round_vec(int kind, int64_t nx, const double *x, int64_t nd, const dou
     }
 }
 double sl_fma_libm(double a, double b, double c) { return fma(a, b, c); }
+
+/* ── Eingänge mit Längenprüfung ── */
+
+int sl_r_colsums(sl_ctx *cx, int64_t nr, int64_t nc, int64_t n_x, const double *x, int narm, int mean, double *out)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_colsums", "x", nr, nc, &s) != SL_OK || slc_pruef_len(cx, "sl_r_colsums", "x", n_x, s)
+        != SL_OK)
+        return cx->status;
+    slc_r_colsums(nr, nc, x, narm, mean, out);
+    return SL_OK;
+}
+
+int sl_r_rowsums(sl_ctx *cx, int64_t nr, int64_t nc, int64_t n_x, const double *x, int narm, int mean, double *out)
+{
+    int64_t s;
+    if (slc_pruef_prod(cx, "sl_r_rowsums", "x", nr, nc, &s) != SL_OK || slc_pruef_len(cx, "sl_r_rowsums", "x", n_x, s)
+        != SL_OK)
+        return cx->status;
+    if (slc_r_rowsums(nr, nc, x, narm, mean, out) != SL_OK) return sl_fail(cx, SL_ENOMEM, "rowSums: kein Speicher");
+    return SL_OK;
+}
+
+/* Länge von x bei Schrittweiten rs, cs: (nr - 1) rs + (nc - 1) cs + 1, 0 bei nr = 0 oder nc = 0 (ohne Überlauf) */
+int sl_r_colsums_idx(sl_ctx *cx, int64_t nr, int64_t nc, int64_t n_x, const double *x, int64_t rs, int64_t cs,
+                     int64_t m, const int64_t *idx, int64_t base, int narm, int mean, double *out)
+{
+    static const char *fn = "sl_r_colsums_idx";
+    int64_t a = 0, b = 0, s = 0;
+    if (slc_pruef_prod(cx, fn, "x", nr, nc, &s) != SL_OK) return cx->status;
+    if (nr > 0 && nc > 0) {
+        if (slc_pruef_prod(cx, fn, "x", nr - 1, rs, &a) != SL_OK ||
+            slc_pruef_prod(cx, fn, "x", nc - 1, cs, &b) != SL_OK)
+            return cx->status;
+        if (__builtin_add_overflow(a, b, &s) || __builtin_add_overflow(s, (int64_t) 1, &s))
+            return sl_fail(cx, SL_EARG, "interner Fehler: %s: Länge von x nicht darstellbar", fn);
+    }
+    if (slc_pruef_len(cx, fn, "x", n_x, s) != SL_OK) return cx->status;
+    if (slc_r_colsums_idx(nr, nc, x, rs, cs, m, idx, base, narm, mean, out) != SL_OK)
+        return sl_fail(cx, SL_EARG, "interner Fehler: %s: Zeilennummer außerhalb oder base nicht 0/1", fn);
+    return SL_OK;
+}
+
+int sl_r_rowsums_cols(sl_ctx *cx, int64_t nr, int64_t nc, int64_t n_cols, int64_t n_je_col, const double *const *cols,
+                      int narm, int mean, double *out)
+{
+    if (slc_pruef_len(cx, "sl_r_rowsums_cols", "cols", n_cols, nc) != SL_OK) return cx->status;
+    if (n_cols > 0 && slc_pruef_len(cx, "sl_r_rowsums_cols", "cols[j]", n_je_col, nr) != SL_OK) return cx->status;
+    if (slc_r_rowsums_cols(nr, nc, cols, narm, mean, out) != SL_OK)
+        return sl_fail(cx, SL_ENOMEM, "rowSums: kein Speicher");
+    return SL_OK;
+}
+
+int sl_r_round_vec(sl_ctx *cx, int kind, int64_t nx, const double *x, int64_t nd, const double *digits,
+                   int64_t cap_out, double *out)
+{
+    static const char *fn = "sl_r_round_vec";
+    if (slc_pruef_bereich(cx, fn, "nx", (double) nx, nx >= 0, "[0, Inf)") != SL_OK ||
+        slc_pruef_bereich(cx, fn, "nd", (double) nd, nd >= 0, "[0, Inf)") != SL_OK ||
+        slc_pruef_cap(cx, fn, "out", cap_out, (nx == 0 || nd == 0) ? 0 : (nx > nd ? nx : nd)) != SL_OK)
+        return cx->status;
+    slc_r_round_vec(kind, nx, x, nd, digits, out);
+    return SL_OK;
+}

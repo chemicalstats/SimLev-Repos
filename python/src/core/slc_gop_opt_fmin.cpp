@@ -3,7 +3,8 @@
  *             Abbruch bei |x - xm| <= 2 tol1 - (b - a)/2 mit tol1 = sqrt(eps) |x| + tol/3; Rechenfolge wie
  *             R's Brent_fmin (stats::optimize), damit die Punkte und das Ergebnis bitgleich sind. Als
  *             Zustandsmaschine über ein Arbeitsfeld (sl_fmin_ask/sl_fmin_tell) wie die Optimierer in
- *             slc_gop_opt.cpp; sl_fmin durchläuft dieselbe Schleife mit einem Funktionszeiger. Bis 1.5.2 hatten
+ *             slc_gop_opt.cpp; sl_fmin durchläuft dieselbe Schleife mit einem Funktionszeiger (über die inneren
+ *             slc_fmin_*; die Eingänge sl_fmin_* prüfen die Länge des Arbeitsfelds). Bis 1.5.2 hatten
  *             Python (_r/_optim.py) und Julia (r/_optim.jl) je eine Übertragung.
  * Quellen:    Brent, R. P. (1973). Algorithms for Minimization without Derivatives. Prentice-Hall,
  *               Englewood Cliffs, Kap. 5.
@@ -26,7 +27,7 @@
 enum { F_PH = 0, F_A, F_B, F_C, F_D, F_E, F_EPS, F_TOL3, F_V, F_W, F_X, F_U, F_FV, F_FW, F_FX };
 /* Phasen: 0 f(x) zu Beginn, 1 nächster Schritt, 3 f(u) erwartet, 2 fertig */
 
-void sl_fmin_init(double *ws, double ax, double bx, double tol)
+void slc_fmin_init(double *ws, double ax, double bx, double tol)
 {
     double c = (3. - sqrt(5.)) * .5, eps = DBL_EPSILON;
     int i;
@@ -41,7 +42,7 @@ void sl_fmin_init(double *ws, double ax, double bx, double tol)
     ws[F_PH] = 0;
 }
 
-int sl_fmin_ask(double *ws, double *x_eval)
+int slc_fmin_ask(double *ws, double *x_eval)
 {
     double a, b, c, d, e, x, v, w, fx, fv, fw, xm, tol1, t2, p, q, r, u;
     const int ph = (int) ws[F_PH];
@@ -85,7 +86,7 @@ int sl_fmin_ask(double *ws, double *x_eval)
     return 1;
 }
 
-void sl_fmin_tell(double *ws, double f)
+void slc_fmin_tell(double *ws, double f)
 {
     const int ph = (int) ws[F_PH];
     double a, b, x, v, w, u, fx, fv, fw, fu;
@@ -113,7 +114,30 @@ void sl_fmin_tell(double *ws, double f)
 double sl_fmin(double ax, double bx, sl_fn1 f, void *data, double tol)
 {
     double ws[SL_FMIN_WS], x;
-    sl_fmin_init(ws, ax, bx, tol);
-    while (sl_fmin_ask(ws, &x)) sl_fmin_tell(ws, f(x, data));
+    slc_fmin_init(ws, ax, bx, tol);
+    while (slc_fmin_ask(ws, &x)) slc_fmin_tell(ws, f(x, data));
     return x;
+}
+
+/* ── Eingänge mit Längenprüfung (Arbeitsfeld mindestens SL_FMIN_WS Werte) ── */
+
+int sl_fmin_init(sl_ctx *cx, int64_t cap_ws, double *ws, double ax, double bx, double tol)
+{
+    if (slc_pruef_cap(cx, "sl_fmin_init", "ws", cap_ws, SL_FMIN_WS) != SL_OK) return cx->status;
+    slc_fmin_init(ws, ax, bx, tol);
+    return SL_OK;
+}
+
+int sl_fmin_ask(sl_ctx *cx, int64_t n_ws, double *ws, double *x_eval, int *need)
+{
+    if (slc_pruef_cap(cx, "sl_fmin_ask", "ws", n_ws, SL_FMIN_WS) != SL_OK) { *need = 0; return cx->status; }
+    *need = slc_fmin_ask(ws, x_eval);
+    return SL_OK;
+}
+
+int sl_fmin_tell(sl_ctx *cx, int64_t n_ws, double *ws, double f)
+{
+    if (slc_pruef_cap(cx, "sl_fmin_tell", "ws", n_ws, SL_FMIN_WS) != SL_OK) return cx->status;
+    slc_fmin_tell(ws, f);
+    return SL_OK;
 }

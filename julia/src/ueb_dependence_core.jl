@@ -29,7 +29,8 @@ function pbo_cscv(Bs, Ts, combos, half, metric, S, N)
     out = ntuple(_ -> Vector{Float64}(undef, C), 4)
     m = findfirst(==(String(metric)), ["sharpe", "sortino", "geometric", "mean"]) - 1
     CAbi.check(SimLev.SLib.simlev_c_pbo_cscv(
-                     Bv, Tv, cb, C, Float64(half), m, S, N, out[1], out[2], out[3], out[4]))
+                     Bv, Int64(length(Bv)), Tv, Int64(length(Tv)), cb, Int64(length(cb)), C, Float64(half), m, S, N,
+                     out[1], out[2], out[3], out[4]))
     return out
 end
 
@@ -45,10 +46,12 @@ function wf_windows(R::Matrix{Float64}, day::Vector{Float64}, cols::Vector{Int32
     n, N = size(R)
     pp = nb_ptr === nothing ? C_NULL : nb_ptr
     ip = nb_idx === nothing ? C_NULL : nb_idx
+    npp = Int64(nb_ptr === nothing ? 0 : length(nb_ptr)); nip = Int64(nb_idx === nothing ? 0 : length(nb_idx))
     info = zeros(5)
     _cabi_ctx() do cx
-        SimLev.SLib.simlev_c_wf_windows(
-              R, n, N, day, cols, pp, ip, par, C_NULL, C_NULL, C_NULL, C_NULL, info, cx)
+        SimLev.SLib.simlev_c_wf_windows( R, Int64(length(R)), n, N, day, Int64(length(day)), cols, Int64(length(cols)),
+              pp, npp, ip, nip, par, Int64(length(par)), C_NULL, Int64(0), C_NULL, Int64(0), C_NULL, Int64(0), C_NULL,
+              info, Int64(length(info)), cx)
     end
     cap = Int(info[1])
     rows = zeros(Int32, cap, 3); sel = zeros(Int32, cap); val = zeros(cap, 8); tl = zeros(Int32, N)
@@ -56,8 +59,9 @@ function wf_windows(R::Matrix{Float64}, day::Vector{Float64}, cols::Vector{Int32
     if cap > 0
         info[1] = cap
         _cabi_ctx() do cx
-            SimLev.SLib.simlev_c_wf_windows(
-                  R, n, N, day, cols, pp, ip, par, rows, sel, val, tl, info, cx)
+            SimLev.SLib.simlev_c_wf_windows( R, Int64(length(R)), n, N, day, Int64(length(day)), cols,
+                  Int64(length(cols)), pp, npp, ip, nip, par, Int64(length(par)), rows, Int64(length(rows)), sel,
+                  Int64(length(sel)), val, Int64(length(val)), tl, info, Int64(length(info)), cx)
         end
     end
     nw = Int(info[1])
@@ -70,7 +74,8 @@ function wf_series(R::Matrix{Float64}, day::Vector{Float64}, rows::Matrix{Int32}
     tr = zeros(Int32, n); se = zeros(3 * n); out = zeros(11)
     _cabi_ctx() do cx
         SimLev.SLib.simlev_c_wf_series(
-              R, n, N, day, length(sel), rows, sel, val, tr, se, out, cx)
+              R, Int64(length(R)), n, N, day, Int64(length(day)), length(sel), rows, Int64(length(rows)), sel,
+              Int64(length(sel)), val, Int64(length(val)), tr, se, Int64(length(se)), out, Int64(length(out)), cx)
     end
     m = Int(out[1])
     return tr[1:m], reshape(se[1:3m], m, 3), Int(out[2]), out[3:5], out[6], out[7:11]
@@ -80,7 +85,9 @@ end
 function sharpe_delta(ra::Vector{Float64}, rb::Vector{Float64}, day::Vector{Float64}, par::Vector{Float64})
     out = Vector{Float64}(undef, 9); aux = Vector{Float64}(undef, 4); info = Vector{Float64}(undef, 4)
     _cabi_ctx() do cx
-        SimLev.SLib.simlev_c_sharpe_delta(ra, rb, length(ra), day, length(day), par, out, aux, info, cx)
+        SimLev.SLib.simlev_c_sharpe_delta(ra, rb, Int64(length(rb)), length(ra), day, length(day), par,
+                                          Int64(length(par)), out, Int64(length(out)), aux, Int64(length(aux)), info,
+                                          Int64(length(info)), cx)
     end
     return out, aux, info
 end
@@ -91,7 +98,7 @@ function sharpe_boot(ra::Vector{Float64}, rb::Vector{Float64}, par::Vector{Float
     SimLev.SLib._draw(stream) do st
         _cabi_ctx() do cx
             SimLev.SLib.simlev_c_sharpe_boot(
-                  st, ra, rb, length(ra), par, out, cx)
+                  st, ra, rb, Int64(length(rb)), length(ra), par, Int64(length(par)), out, Int64(length(out)), cx)
         end
     end
     return out
@@ -103,7 +110,8 @@ function reality_check(R::Matrix{Float64}, b::Vector{Float64}, block::Float64, B
     fbar = Vector{Float64}(undef, K); out = Vector{Float64}(undef, 6)
     SimLev.SLib._draw(stream) do st
         _cabi_ctx() do cx
-            SimLev.SLib.simlev_c_reality_check(st, R, T, K, b, block, Int64(B), fbar, out, cx)
+            SimLev.SLib.simlev_c_reality_check(st, R, Int64(length(R)), T, K, b, Int64(length(b)), block, Int64(B),
+                                               fbar, out, Int64(length(out)), cx)
         end
     end
     return fbar, out

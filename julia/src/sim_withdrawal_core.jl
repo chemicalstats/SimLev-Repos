@@ -9,6 +9,6 @@ function wd_tariff_check(par::Vector{Float64}, x, mode::Integer)
     xm = x isa AbstractMatrix ? Matrix{Float64}(x) : Float64[Float64(z) for z in (x isa Number ? [x] : x)]
     n = mode == 3 ? size(xm, 1) : length(xm)
     out = mode == 3 ? Matrix{Float64}(undef, n, 25) : mode == 6 ? Matrix{Float64}(undef, n, 4) : Vector{Float64}(undef, n)
-    CAbi.check(SimLev.SLib.simlev_c_wd_tariff_check(par, length(par), xm, n, Int64(mode), out))
+    CAbi.check(SimLev.SLib.simlev_c_wd_tariff_check(par, length(par), xm, length(xm), n, Int64(mode), out, length(out)))
     return out
 end

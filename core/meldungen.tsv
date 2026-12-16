@@ -1187,6 +1187,7 @@ eingabe	co2.copula_alt	scenario_copula: truncation, criterion und independence w
 eingabe	co2.copula_copula	scenario_copula: copula muss ein Ergebnis von copula_vine_fit() sein.
 eingabe	co2.copula_fest	scenario_copula: mit copula liegt die Anpassung fest; families, structure, truncation, criterion und independence nicht angeben.
 eingabe	co2.copula_assets	scenario_copula: assets passen nicht zu copula (angepasst an %s).
+eingabe	co2.copula_veraendert	scenario_copula: copula ist kein unverändertes Ergebnis von copula_fit() oder copula_vine_fit(): Feld '%s' hat die Form %s, erwartet %s.
 eingabe	co2.copula_treffer	scenario_copula: nur %s der Ziehungen liegen in allen Stress-Bändern (%s Ziehungen für %d Szenarien); Bänder erweitern oder weniger Anlagen stressen.
 # --- Ende Schlüssel co2.* ---
 # --- Berichtigungen 1.6.6 (Schlüssel bi.*; Indikator- und Copula-Kern, Hüllen) ---

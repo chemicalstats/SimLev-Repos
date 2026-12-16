@@ -156,9 +156,10 @@ static int64_t fw_search(const fenwick *f, const double *w, double target)
 }
 
 int sl_sample(sl_ctx *cx, sl_rng *r, int64_t n, int64_t size, int replace,
-              const double *prob, int32_t *out)
+              int64_t n_prob, const double *prob, int32_t *out)
 {
     int64_t i, j;
+    if (slc_pruef_len(cx, "sl_sample", "prob", n_prob, prob != NULL ? n : 0) != SL_OK) return cx->status;
     if (n < 0 || size < 0) return sl_fail(cx, SL_EARG, "sample: ungültige Größe");
     if (n > INT32_MAX) return sl_fail(cx, SL_EARG, "sample: Grundgesamtheit zu groß (höchstens 2^31 - 1)");
     if (size == 0) return SL_OK;
@@ -303,12 +304,17 @@ int sl_rgeom(sl_ctx *cx, sl_rng *r, int64_t n, double p, double *out)
  * Julia): je Pfad Blöcke, bis nper Perioden gefüllt sind; je Block das Land (Gewichte cw), die Länge 1 + rgeom(1 / L)
  * und die Startzeile in dessen nr Zeilen, die Zeilen laufen zyklisch weiter. Die Länge des letzten Blocks wird auf die
  * fehlenden Perioden gekürzt (wie min(len, nper - t + 1) in R; in double, dann ganzzahlig). */
-int sl_pooled_draw(sl_ctx *cx, sl_rng *r, int64_t nc, const int64_t *nr, const double *cw, double L, int64_t nper,
-                   int64_t n, int32_t *ctry, int32_t *row)
+int sl_pooled_draw(sl_ctx *cx, sl_rng *r, int64_t nc, const int64_t *nr, int64_t n_cw, const double *cw, double L,
+                   int64_t nper, int64_t n, int64_t cap_ctry, int32_t *ctry, int64_t cap_row, int32_t *row)
 {
-    int64_t i, j, t;
+    int64_t i, j, t, s;
     int st;
     if (nc < 1 || nper < 0 || n < 0 || !(L >= POOL_L_MIN)) return sl_fail(cx, SL_EARG, "pooled_draw: ungültige Größe");
+    if (slc_pruef_len(cx, "sl_pooled_draw", "cw", n_cw, nc) != SL_OK ||
+        slc_pruef_prod(cx, "sl_pooled_draw", "ctry", nper, n, &s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_pooled_draw", "ctry", cap_ctry, s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_pooled_draw", "row", cap_row, s) != SL_OK)
+        return cx->status;
     for (i = 0; i < nc; i++)
         if (nr[i] < 1 || nr[i] > INT32_MAX) return sl_fail(cx, SL_EARG, "pooled_draw: ungültige Zeilenzahl");
     for (i = 0; i < n; i++) {
@@ -318,13 +324,13 @@ int sl_pooled_draw(sl_ctx *cx, sl_rng *r, int64_t nc, const int64_t *nr, const d
             int32_t ci, s0;
             double g, len, rest;
             int64_t take, m;
-            st = sl_sample(cx, r, nc, 1, 0, cw, &ci);
+            st = sl_sample(cx, r, nc, 1, 0, n_cw, cw, &ci);
             if (st != SL_OK) return st;
             st = sl_rgeom(cx, r, 1, 1.0 / L, &g);
             if (st != SL_OK) return st;
             len = 1.0 + g;
             m = nr[ci - 1];
-            st = sl_sample(cx, r, m, 1, 0, NULL, &s0);
+            st = sl_sample(cx, r, m, 1, 0, 0, NULL, &s0);
             if (st != SL_OK) return st;
             rest = (double) (nper - t);
             take = (int64_t) (len < rest ? len : rest);

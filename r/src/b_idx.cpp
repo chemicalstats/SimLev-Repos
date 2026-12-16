@@ -34,8 +34,9 @@ SEXP C_sl_idx_bond(SEXP y, SEXP day, SEXP maturity, SEXP m, SEXP exact, SEXP sta
     o = PROTECT(Rf_allocVector(REALSXP, n)); du = PROTECT(Rf_allocVector(REALSXP, n));
     cv = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_idx_bond(&cx, n, REAL(y), REAL(day), num1(maturity, "idx_bond: maturity"), num1(m, "idx_bond: m"),
-                     lgl1(exact, "idx_bond: exact"), num1(start, "idx_bond: start"), REAL(o), REAL(du), REAL(cv), &b);
+    st = sl_idx_bond(&cx, n, REAL(y), XLENGTH(day), REAL(day), num1(maturity, "idx_bond: maturity"),
+                     num1(m, "idx_bond: m"), lgl1(exact, "idx_bond: exact"), num1(start, "idx_bond: start"), REAL(o),
+                     REAL(du), REAL(cv), &b);
     finish(&cx, st, 3);
     out = PROTECT(Rf_allocVector(VECSXP, 4)); nm = PROTECT(Rf_allocVector(STRSXP, 4));
     SET_VECTOR_ELT(out, 0, o); SET_VECTOR_ELT(out, 1, du); SET_VECTOR_ELT(out, 2, cv);
@@ -58,7 +59,7 @@ SEXP C_sl_idx_money_market(SEXP i, SEXP day, SEXP spread, SEXP basis, SEXP start
     vek(i, -1, 0, "idx_money_market: i"); vek(day, n, 0, "idx_money_market: day");
     o = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_idx_money_market(&cx, n, REAL(i), REAL(day), num1(spread, "idx_money_market: spread"),
+    st = sl_idx_money_market(&cx, n, REAL(i), XLENGTH(day), REAL(day), num1(spread, "idx_money_market: spread"),
                              num1(basis, "idx_money_market: basis"), num1(start, "idx_money_market: start"), REAL(o), &b);
     finish(&cx, st, 1);
     out = PROTECT(Rf_allocVector(VECSXP, 2)); nm = PROTECT(Rf_allocVector(STRSXP, 2));
@@ -80,7 +81,8 @@ SEXP C_sl_idx_hedged(SEXP x, SEXP id, SEXP ifr, SEXP day, SEXP cost, SEXP basis,
     vek(day, n, 0, "idx_hedged: day");
     o = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_idx_hedged(&cx, n, REAL(x), REAL(id), REAL(ifr), REAL(day), num1(cost, "idx_hedged: cost"),
+    st = sl_idx_hedged(&cx, n, REAL(x), XLENGTH(id), REAL(id), XLENGTH(ifr), REAL(ifr), XLENGTH(day), REAL(day),
+                       num1(cost, "idx_hedged: cost"),
                        num1(basis, "idx_hedged: basis"), hs, hs ? num1(start, "idx_hedged: start") : 0.0, REAL(o));
     finish(&cx, st, 1);
     UNPROTECT(1);
@@ -101,7 +103,8 @@ SEXP C_sl_idx_total_return(SEXP p, SEXP D, SEXP y, SEXP withholding, SEXP day, S
     if (ny != 0 && ny != 1 && ny != n) bad("idx_total_return: y");
     o = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_idx_total_return(&cx, n, REAL(p), dv, ny, yv, num1(withholding, "idx_total_return: withholding"), tv, hs,
+    st = sl_idx_total_return(&cx, n, REAL(p), dv ? XLENGTH(D) : 0, dv, ny, yv,
+                             num1(withholding, "idx_total_return: withholding"), tv ? XLENGTH(day) : 0, tv, hs,
                              hs ? num1(start, "idx_total_return: start") : 0.0, REAL(o));
     finish(&cx, st, 1);
     UNPROTECT(1);

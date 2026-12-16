@@ -20,7 +20,8 @@
 // Compiler erzeugt daher denselben Maschinencode wie vor der Teilung (geprueft per
 // Disassemblierung).
 //
-// Inhalt:     quantile7, rv_var, rv_sd, rv_rmax, bst_pmax.
+// Inhalt:     quantile7, rv_var, rv_sd, rv_rmax, bst_pmax; Pruefhilfen des Verteilers rv_len_, rv_lmin_, rv_par_,
+//             rv_i64_, rv_int_, rv_l (seit 1.8.3).
 #ifndef SLK_GNU_RESEARCH_H
 #define SLK_GNU_RESEARCH_H
 
@@ -80,6 +81,61 @@ static double rv_rmax(int64_t n, const double* x) {
 }
 // pmax(x, c) / pmin(x, c) mit fester Zahl c: NaN bleibt
 static inline double bst_pmax(double x, double c) { return x != x ? x : (x > c ? x : c); }
+
+// ---------------------------------------------------------------------------
+// Pruefhilfen des Verteilers research_vec (core/slk_iba_verteiler.h) und der rv_op_* der Research-Koepfe, einmal am
+// Eingang jeder Art (Meldungen wie die Pruefhilfen des Kerns, slc_gkx_internal.h): rv_len_ ist == soll, rv_lmin_
+// ist >= soll; rv_i64_ bzw. rv_int_ wandeln par[i] erst um, wenn der Wert ganzzahlig in [lo, hi] liegt (NaN,
+// Unendlich, Bruch und Ueberlauf sind ein interner Fehler); rv_par_ meldet eine andere Bedingung an par[i] mit dem Text
+// ihres Bereichs. Abmessungen aus par[] sind hoechstens RV_N_MAX (2^53, in double genau). Produkte zweier Abmessungen
+// bildet rv_l ohne Ueberlauf (rv_n(a) * b + c ...); ein Ueberlauf ist beim Vergleich ein interner Fehler.
+// ---------------------------------------------------------------------------
+#define RV_N_MAX 9007199254740992.0
+static inline void rv_len_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist != soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld, (long long) ist, (long long) soll);
+}
+static inline void rv_lmin_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist < soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld, (long long) ist,
+                (long long) soll);
+}
+static inline void rv_par_(const char* fn, const double* par, int64_t i, bool innen, const char* bereich) {
+  if (!innen) SIMLEV_FAIL("interner Fehler: %s: par[%lld] = %.17g außerhalb %s", fn, (long long) i, par[i], bereich);
+}
+static inline int64_t rv_i64_(const char* fn, const double* par, int64_t i, double lo, double hi) {
+  const double v = par[i];
+  if (!(v >= lo && v <= hi && v == std::floor(v)))
+    SIMLEV_FAIL("interner Fehler: %s: par[%lld] = %.17g außerhalb [%.17g, %.17g]", fn, (long long) i, v, lo, hi);
+  return (int64_t) v;
+}
+static inline int rv_int_(const char* fn, const double* par, int64_t i, int lo, int hi) {
+  const double v = par[i];
+  if (!(v >= lo && v <= hi && v == std::floor(v)))
+    SIMLEV_FAIL("interner Fehler: %s: par[%lld] = %.17g außerhalb [%d, %d]", fn, (long long) i, v, lo, hi);
+  return (int) v;
+}
+// Abmessung mit Merker fuer einen Ueberlauf (Faktoren sind nicht negativ)
+struct rv_l { int64_t v; bool ueber; };
+static inline rv_l rv_n(int64_t a) { return rv_l{a, a < 0}; }
+static inline rv_l operator*(rv_l a, rv_l b) {
+  rv_l r{0, a.ueber || b.ueber};
+  if (!r.ueber && __builtin_mul_overflow(a.v, b.v, &r.v)) r.ueber = true;
+  return r;
+}
+static inline rv_l operator+(rv_l a, rv_l b) {
+  rv_l r{0, a.ueber || b.ueber};
+  if (!r.ueber && __builtin_add_overflow(a.v, b.v, &r.v)) r.ueber = true;
+  return r;
+}
+static inline rv_l operator*(rv_l a, int64_t b) { return a * rv_n(b); }
+static inline rv_l operator*(int64_t a, rv_l b) { return rv_n(a) * b; }
+static inline rv_l operator+(rv_l a, int64_t b) { return a + rv_n(b); }
+static inline rv_l operator+(int64_t a, rv_l b) { return rv_n(a) + b; }
+static inline void rv_len_(const char* fn, const char* feld, int64_t ist, rv_l soll) {
+  if (soll.ueber) SIMLEV_FAIL("interner Fehler: %s: Laenge von %s nicht darstellbar", fn, feld);
+  rv_len_(fn, feld, ist, soll.v);
+}
 }  // namespace
 
 #endif

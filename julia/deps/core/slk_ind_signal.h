@@ -66,10 +66,13 @@ static std::vector<int64_t> handelstage_(const int32_t* handel, int64_t n) {
 // Wirkung). buy, sell: n Werte 0/1. Seit 1.7.0 bleibt eine fehlende
 // Rendite (Kurs fehlt oder nicht endlich) fehlend: Fenster mit ihr ergeben keine Volatilitaet und kein Signal (bis 1.6.6
 // still Rendite 0); *nfehl (oder nullptr) = Zahl der nicht endlichen Renditen ohne die erste Zeile.
-static void sig_volatility(const double* x, int64_t n, const int32_t* handel, int nwin, double ppy, double threshold,
-                           double band, int64_t lag, double tol, int32_t* buy, int32_t* sell, int64_t* nfehl = nullptr) {
+// Laenge: n_handel = n (handel nullptr: 0).
+static void sig_volatility(const double* x, int64_t n, int64_t n_handel, const int32_t* handel, int nwin, double ppy,
+                           double threshold, double band, int64_t lag, double tol, int32_t* buy, int32_t* sell,
+                           int64_t* nfehl = nullptr) {
   if (n < 0 || nwin < 2 || lag < 0 || !(ppy > 0 || std::isnan(ppy)))
     SIMLEV_FAIL("interner Fehler: sig_volatility: Argumente");
+  handel_len_("sig_volatility", "handel", n_handel, handel != nullptr ? n : 0);
   if (std::isnan(ppy)) ppy = PPY_VEKTOR;
   const std::vector<int64_t> rows = handelstage_(handel, n);
   const int64_t m = (int64_t) rows.size();
@@ -94,15 +97,19 @@ static void sig_volatility(const double* x, int64_t n, const int32_t* handel, in
   const double par[4] = {threshold, threshold, band, 1};
   sl_ctx cx;
   sl_ctx_init(&cx);
-  if (sl_sig_signal(&cx, SL_SIG_SCHWELLE, n, handel, m, v.data(), NULL, 4, par, lag, tol, buy, sell) != SL_OK)
+  if (sl_sig_signal(&cx, SL_SIG_SCHWELLE, n, handel, m, (int64_t) v.size(), v.data(), 0, NULL, 4, par, lag, tol, buy,
+                    sell) != SL_OK)
     SIMLEV_FAIL("%s", cx.msg);
 }
 
 // Schwankung von tactical_rotation(weighting = "inverse_vol"): x n Kurse, handel n Werte 0/1 (Maske trading_mask mit
 // HANDEL_POSITIV) oder nullptr (alle Zeilen), nwin >= 1. vol: n Werte (NA vor dem ersten vollen Fenster, Nicht-Handelstage
 // mit dem Vorwert); neg: Zahl der Kurse < 0 (dort liefert R's log(x) NaN mit der Warnung "NaNs produced").
-static void rot_vol(const double* x, int64_t n, const int32_t* handel, int nwin, double* vol, int64_t* neg) {
+// Laenge: n_handel = n (handel nullptr: 0).
+static void rot_vol(const double* x, int64_t n, int64_t n_handel, const int32_t* handel, int nwin, double* vol,
+                    int64_t* neg) {
   if (n < 0 || nwin < 1) SIMLEV_FAIL("interner Fehler: rot_vol: Argumente");
+  handel_len_("rot_vol", "handel", n_handel, handel != nullptr ? n : 0);
   int64_t k = 0;
   for (int64_t i = 0; i < n; ++i) k += x[i] < 0;
   *neg = k;
@@ -119,10 +126,10 @@ static void rot_vol(const double* x, int64_t n, const int32_t* handel, int nwin,
   const double par[IND_ROLLING_NPAR] = {(double) nwin, NAN, NAN};
   Call c;
   c.fam = IND_FAM_ROLLING; c.method = IND_ROLLING_MEAN;
-  c.X = r2.data(); c.m = n; c.k = 1;
-  c.trading = tr.data(); c.day = nullptr;
+  c.n_X = (int64_t) r2.size(); c.X = r2.data(); c.m = n; c.k = 1;
+  c.n_trading = (int64_t) tr.size(); c.trading = tr.data(); c.day = nullptr;
   c.par = par; c.n_par = IND_ROLLING_NPAR;
-  c.out = vol; c.n_out = 1; c.info = nullptr;
+  c.cap_out = n; c.out = vol; c.n_out = 1; c.info = nullptr;
   run(c);
   for (int64_t i = 0; i < n; ++i)
     if (!std::isnan(vol[i])) vol[i] = std::sqrt(vol[i] > ROT_VOL_MIN ? vol[i] : ROT_VOL_MIN);   // R sqrt(pmax(m, 1e-12)): NA bleibt

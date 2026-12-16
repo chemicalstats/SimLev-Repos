@@ -50,8 +50,9 @@ SEXP C_sl_da_rf(SEXP day, SEXP rate, SEXP kk, SEXP defl)
     SET_VECTOR_ELT(out, 2, Rf_allocVector(REALSXP, n));
     SET_VECTOR_ELT(out, 3, Rf_allocVector(REALSXP, 2));
     ctx_init(&cx);
-    st = sl_da_rf(&cx, n, REAL(day), REAL(rate), df, nk, (const int32_t *) INTEGER(kk), REAL(VECTOR_ELT(out, 0)), &ann,
-                  REAL(VECTOR_ELT(out, 2)), nn);
+    st = sl_da_rf(&cx, n, REAL(day), XLENGTH(rate), REAL(rate), df ? XLENGTH(defl) : 0, df, nk,
+                  (const int32_t *) INTEGER(kk), XLENGTH(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 0)), &ann,
+                  REAL(VECTOR_ELT(out, 2)), 2, nn);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 1, Rf_ScalarReal(ann));
     REAL(VECTOR_ELT(out, 3))[0] = (double) nn[0];
@@ -76,7 +77,8 @@ SEXP C_sl_da_periods(SEXP day, SEXP value, SEXP unit)
     ix = (int64_t *) R_alloc((size_t) n, sizeof(int64_t));
     rt = (double *) R_alloc((size_t) n, sizeof(double));
     ctx_init(&cx);
-    st = sl_da_periods(&cx, n, REAL(day), REAL(value), u == 1 ? SL_KAL_MONAT : SL_KAL_JAHR, &m, ix, rt);
+    st = sl_da_periods(&cx, n, REAL(day), XLENGTH(value), REAL(value), u == 1 ? SL_KAL_MONAT : SL_KAL_JAHR, &m, ix,
+                       rt);
     finish(&cx, st, 0);
     SEXP out = PROTECT(liste(2, nm));
     SEXP a = Rf_allocVector(INTSXP, m); SET_VECTOR_ELT(out, 0, a);
@@ -100,7 +102,7 @@ SEXP C_sl_da_drawdowns(SEXP day, SEXP value)
     int32_t *rows = (int32_t *) R_alloc((size_t) (3 * cap), sizeof(int32_t));
     double *dep = (double *) R_alloc((size_t) cap, sizeof(double)), *dys = (double *) R_alloc((size_t) (3 * cap), sizeof(double));
     ctx_init(&cx);
-    st = sl_da_drawdowns(&cx, n, REAL(day), REAL(value), &nd, rows, dep, dys);
+    st = sl_da_drawdowns(&cx, n, REAL(day), XLENGTH(value), REAL(value), &nd, 3 * cap, rows, cap, dep, 3 * cap, dys);
     finish(&cx, st, 0);
     SEXP out = PROTECT(liste(3, nm));
     SEXP a = Rf_allocMatrix(INTSXP, nd, 3); SET_VECTOR_ELT(out, 0, a);
@@ -131,8 +133,9 @@ SEXP C_sl_da_metrics(SEXP day, SEXP value, SEXP handel, SEXP rate, SEXP defl, SE
     SET_VECTOR_ELT(out, 1, Rf_allocVector(LGLSXP, 2));
     SET_VECTOR_ELT(out, 2, Rf_allocVector(REALSXP, 5));
     ctx_init(&cx);
-    st = sl_da_metrics(&cx, n, REAL(day), REAL(value), LOGICAL(handel), REAL(rate), df, num1(b0, "da_metrics: b0"),
-                       num1(ppy, "da_metrics: ppy"), nl, REAL(levels), 0, REAL(o), lg, rw);
+    st = sl_da_metrics(&cx, n, REAL(day), XLENGTH(value), REAL(value), XLENGTH(handel), LOGICAL(handel), XLENGTH(rate),
+                       REAL(rate), df ? XLENGTH(defl) : 0, df, num1(b0, "da_metrics: b0"), num1(ppy, "da_metrics: ppy"),
+                       nl, REAL(levels), 0, XLENGTH(o), REAL(o), 2, lg, 5, rw);
     finish(&cx, st, 1);
     LOGICAL(VECTOR_ELT(out, 1))[0] = lg[0]; LOGICAL(VECTOR_ELT(out, 1))[1] = lg[1];
     for (int i = 0; i < 5; i++) REAL(VECTOR_ELT(out, 2))[i] = (double) rw[i];
@@ -161,8 +164,9 @@ SEXP C_sl_da_rolling(SEXP day, SEXP value, SEXP cum, SEXP day_b, SEXP val_b, SEX
     int32_t *row = (int32_t *) R_alloc((size_t) n + 1, sizeof(int32_t));
     double *o = (double *) R_alloc((size_t) (6 * (n + 1)), sizeof(double));
     ctx_init(&cx);
-    st = sl_da_rolling(&cx, n, REAL(day), REAL(value), REAL(cum), nb, nb ? REAL(day_b) : NULL, nb ? REAL(val_b) : NULL,
-                       (int64_t) wd, 1 /* seit 1.7.0: nach dem Benchmarkende NA */, &m, row, o, &ne);
+    st = sl_da_rolling(&cx, n, REAL(day), XLENGTH(value), REAL(value), XLENGTH(cum), REAL(cum), nb,
+                       nb ? REAL(day_b) : NULL, nb ? XLENGTH(val_b) : 0, nb ? REAL(val_b) : NULL, (int64_t) wd,
+                       1 /* seit 1.7.0: nach dem Benchmarkende NA */, &m, row, 6 * (n + 1), o, &ne);
     finish(&cx, st, 0);
     if (m == 0) return R_NilValue;
     SEXP out = PROTECT(liste(3, nm));
@@ -194,9 +198,11 @@ SEXP C_sl_da_benchmark(SEXP day_s, SEXP val_s, SEXP handel_s, SEXP rate, SEXP de
     SEXP o = Rf_allocVector(REALSXP, 14); SET_VECTOR_ELT(out, 0, o);
     for (int i = 0; i < 14; i++) REAL(o)[i] = NA_REAL;
     ctx_init(&cx);
-    st = sl_da_benchmark(&cx, ns, REAL(day_s), REAL(val_s), LOGICAL(handel_s), REAL(rate), df, nb, REAL(day_b), REAL(val_b),
-                         LOGICAL(handel_b), num1(ppy, "da_benchmark: ppy"), num1(cagr_s, "da_benchmark: cagr_s"),
-                         num1(cagr_b, "da_benchmark: cagr_b"), 1, REAL(o), &nk, sd0, nn, &code);   /* seit 1.7.0 Regel 1 */
+    st = sl_da_benchmark(&cx, ns, REAL(day_s), XLENGTH(val_s), REAL(val_s), XLENGTH(handel_s), LOGICAL(handel_s),
+                         XLENGTH(rate), REAL(rate), df ? XLENGTH(defl) : 0, df, nb, REAL(day_b), XLENGTH(val_b),
+                         REAL(val_b), XLENGTH(handel_b), LOGICAL(handel_b), num1(ppy, "da_benchmark: ppy"),
+                         num1(cagr_s, "da_benchmark: cagr_s"), num1(cagr_b, "da_benchmark: cagr_b"), 1, XLENGTH(o),
+                         REAL(o), &nk, 3, sd0, 2, nn, &code);   /* seit 1.7.0 Regel 1 */
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 1, Rf_ScalarInteger((int) nk));
     SET_VECTOR_ELT(out, 2, Rf_ScalarInteger(code));
@@ -229,8 +235,9 @@ SEXP C_sl_da_cor(SEXP n, SEXP day, SEXP val, SEXP handel)
     SEXP cm = Rf_allocMatrix(REALSXP, k, k); SET_VECTOR_ELT(out, 2, cm);
     for (R_xlen_t i = 0; i < (R_xlen_t) k * k; i++) { REAL(cd)[i] = NA_REAL; REAL(cm)[i] = NA_REAL; }
     ctx_init(&cx);
-    st = sl_da_cor(&cx, k, nn, REAL(day), REAL(val), handel != R_NilValue ? LOGICAL(handel) : NULL,
-                   handel != R_NilValue ? 1 : 0, &nc, &mm, REAL(cd), REAL(cm), sd0, &code);
+    st = sl_da_cor(&cx, k, nn, XLENGTH(day), REAL(day), XLENGTH(val), REAL(val),
+                   handel != R_NilValue ? XLENGTH(handel) : 0, handel != R_NilValue ? LOGICAL(handel) : NULL,
+                   handel != R_NilValue ? 1 : 0, &nc, &mm, XLENGTH(cd), REAL(cd), XLENGTH(cm), REAL(cm), 2, sd0, &code);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 0, Rf_ScalarInteger(code));
     SEXP w = Rf_allocVector(LGLSXP, 2); SET_VECTOR_ELT(out, 3, w);
@@ -251,7 +258,7 @@ SEXP C_sl_da_reihe(SEXP day, SEXP value)
     if (XLENGTH(value) != n) bad("da_reihe: Laengen");
     int64_t *rw = (int64_t *) R_alloc((size_t) n + 1, sizeof(int64_t));
     ctx_init(&cx);
-    st = sl_da_reihe(&cx, n, REAL(day), REAL(value), &m, rw, &no, &nd, &code);
+    st = sl_da_reihe(&cx, n, REAL(day), XLENGTH(value), REAL(value), &m, rw, &no, &nd, &code);
     finish(&cx, st, 0);
     SEXP out = PROTECT(liste(4, nm));
     SEXP a = Rf_allocVector(INTSXP, m); SET_VECTOR_ELT(out, 0, a);

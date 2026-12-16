@@ -63,10 +63,10 @@ b_ind.o: b_ind.cpp huelle_r.h indicator_ids.h simlev_capi.h slc.h slc_gel_elem.h
   slk_ind_vol.h slk_kon_research.h slk_pla_research.h slk_por_research.h slk_reg_research.h slk_sim_research.h \
   slk_sze_research.h slk_ueb_research.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_ind.cpp -o b_ind.o
-b_sim.o: b_sim.cpp huelle_r.h simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
+b_sim.o: b_sim.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_rbase.h slc_gkx_internal.h \
   slc_gla_linalg.h slc_gla_rbase.h slc_gnu_num.h slc_gnu_rbase.h slc_gnu_rbase2.h slc_gop_opt.h slc_gop_rbase.h \
-  slc_models.h slc_sim_chk.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_iho_core.h slk_sim_engine.h \
-  slk_sim_evaluate.h slk_sim_prepare.h slk_sim_tariff.h slk_sim_wrapper.h
+  slc_models.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h slk_iho_core.h slk_sim_engine.h slk_sim_evaluate.h \
+  slk_sim_prepare.h slk_sim_tariff.h slk_sim_wrapper.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_sim.cpp -o b_sim.o
 b_aus.o: b_aus.cpp huelle_r.h slc.h slc_aus_da.h slc_gka_kal.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_aus.cpp -o b_aus.o
@@ -333,3 +333,10 @@ b_iba.o: b_iba.cpp simlev_capi.h slc.h slc_gel_elem.h slc_gel_rbase.h slc_gka_ka
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_iba.cpp -o b_iba.o
 b_prn.o: b_prn.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_prn.cpp -o b_prn.o
+b_sim_eingang.o: b_sim_eingang.cpp huelle_r.h slc.h slc_gla_linalg.h slc_gop_opt.h slc_models.h slc_sim_chk.h \
+  slc_sim_eingang.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c b_sim_eingang.cpp -o b_sim_eingang.o
+slc_sim_eingang.o: slc_sim_eingang.cpp slc.h slc_gel_elem.h slc_gel_rbase.h slc_gkx_internal.h slc_gla_linalg.h \
+  slc_gnu_rbase.h slc_gop_opt.h slc_models.h slc_sim_eingang.h slk_gkx_na.h slk_gla_norm.h slk_gnu_la.h \
+  slk_iho_core.h slk_sim_engine.h slk_sim_prepare.h slk_sim_tariff.h
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(SIMLEV_CXXFLAGS) -c slc_sim_eingang.cpp -o slc_sim_eingang.o

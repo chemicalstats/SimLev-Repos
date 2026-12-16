@@ -432,13 +432,24 @@ static int64_t complete_rows(int64_t n, int64_t ncx, const double *x, int64_t nc
     return m;
 }
 
-int sl_r_cov(sl_ctx *cx, int64_t n, int64_t ncx, const double *x, int64_t ncy, const double *y,
-             int use, int kendall, int cor, double *ans, int *sd0)
+int sl_r_cov(sl_ctx *cx, int64_t n, int64_t ncx, int64_t n_x, const double *x, int64_t ncy, int64_t n_y,
+             const double *y, int use, int kendall, int cor, int64_t cap_ans, double *ans, int *sd0)
 {
-    int64_t *rows = NULL, nobs, i, j;
+    int64_t *rows = NULL, nobs, i, j, s;
     double *xm = NULL, *ym = NULL;
     int *hx = NULL, *hy = NULL, st = SL_OK;
     int na_fail = use == 1, everything = use == 4, pair = use == 3, empty_err = use != 4 && use != 5;
+    if (slc_pruef_prod(cx, "sl_r_cov", "x", n, ncx, &s) != SL_OK || slc_pruef_len(cx, "sl_r_cov", "x", n_x, s) != SL_OK)
+        return cx->status;
+    if (y == NULL) {
+        if (slc_pruef_len(cx, "sl_r_cov", "y", n_y, 0) != SL_OK) return cx->status;
+    } else if (slc_pruef_prod(cx, "sl_r_cov", "y", n, ncy, &s) != SL_OK ||
+               slc_pruef_len(cx, "sl_r_cov", "y", n_y, s) != SL_OK) {
+        return cx->status;
+    }
+    if (slc_pruef_prod(cx, "sl_r_cov", "ans", ncx, y != NULL ? ncy : ncx, &s) != SL_OK ||
+        slc_pruef_cap(cx, "sl_r_cov", "ans", cap_ans, s) != SL_OK)
+        return cx->status;
     if (use < 1 || use > 5) return sl_fail(cx, SL_EARG, "invalid 'use' (computational method)");
     if (y == NULL) ncy = ncx;
     *sd0 = 0;

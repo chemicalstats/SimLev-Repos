@@ -64,8 +64,11 @@ extern "C" SEXP C_wd_lots(SEXP s_nl, SEXP s_units, SEXP s_price, SEXP s_vp, SEXP
     std::vector<double> n(only ? 1 : (std::size_t) nt + 1), basis(n.size()), vpo(n.size());
     std::vector<int32_t> grp(n.size());
     int64_t m = 0;
-    if (simlev::wd_lots(na, nl.ptr, units.ptr, price.ptr, vp.ptr, wv.ptr, sl::as_double(s_sv), sl::as_double(s_tol),
-                        held.data(), only ? nullptr : n.data(), basis.data(), vpo.data(), grp.data(), &m) != 0)
+    if (simlev::wd_lots(na, nl.ptr, (int64_t) units.size(), units.ptr, (int64_t) price.size(), price.ptr,
+                        (int64_t) vp.size(), vp.ptr, (int64_t) wv.size(), wv.ptr, sl::as_double(s_sv),
+                        sl::as_double(s_tol), held.data(), (int64_t) n.size(), only ? nullptr : n.data(),
+                        (int64_t) basis.size(), basis.data(), (int64_t) vpo.size(), vpo.data(), (int64_t) grp.size(),
+                        grp.data(), &m) != 0)
       sl::stop("wd_lots: Abmessungen passen nicht");
     for (int a = 0; a < na; a++) LOGICAL(hl)[a] = held[(std::size_t) a];
     if (only) return sl::named_list("held", hl);
@@ -103,8 +106,9 @@ extern "C" SEXP C_wd_metrics(SEXP s_sp, SEXP s_nfy, SEXP s_H, SEXP s_gamma, SEXP
     sl::NumVec mean = sl::new_num(np), mn = sl::new_num(np), dd = sl::new_num(np), ce = sl::new_num(np),
                total = sl::new_num(np);
     std::vector<double> tmp(2 * (std::size_t) ny + 1);
-    simlev::wd_metrics(ny, np, sp.ptr, nfy, H, sl::as_double(s_gamma), sl::as_double(s_sv), mean.ptr, mn.ptr, dd.ptr,
-                       ce.ptr, total.ptr, tmp.data());
+    simlev::wd_metrics(ny, np, (int64_t) XLENGTH(sp.sexp), sp.ptr, nfy, H ? (int64_t) Rf_xlength(s_H) : 0, H,
+                       sl::as_double(s_gamma), sl::as_double(s_sv), mean.ptr, mn.ptr, dd.ptr, ce.ptr, total.ptr,
+                       (int64_t) tmp.size(), tmp.data());
     return sl::named_list("mean_spending", mean, "min_spending", mn, "spending_drawdown", dd, "ce_spending", ce,
                           "total_spending", total);
   });
@@ -120,7 +124,8 @@ extern "C" SEXP C_wd_pwr(SEXP s_AR, SEXP s_legacy, SEXP s_H) {
     sl::NumVec out = sl::new_num(np);
     std::vector<double> w(std::max((std::size_t) ny * (std::size_t) np, 2 * (std::size_t) ny) + 1);
     int64_t path = 0;
-    const int st = simlev::wd_pwr(ny, np, AR.ptr, sl::as_double(s_legacy), H, out.ptr, &path, w.data());
+    const int st = simlev::wd_pwr(ny, np, (int64_t) XLENGTH(AR.sexp), AR.ptr, sl::as_double(s_legacy),
+                                  H ? (int64_t) Rf_xlength(s_H) : 0, H, out.ptr, &path, (int64_t) w.size(), w.data());
     return sl::named_list("pwr", out, "status", st, "path", (int) path);
   });
 }
@@ -131,9 +136,10 @@ extern "C" SEXP C_wd_tariff_compact(SEXP s_M, SEXP s_ny) {
     sl::NumMat M = sl::num_mat(s_M);
     if (M.nrow() != (int) simlev::TR_N) sl::stop("wd_tariff_compact: %d statt %d Zeilen", M.nrow(), (int) simlev::TR_N);
     if (sl::as_int(s_ny) < 0) sl::stop("wd_tariff_compact: Abmessungen passen nicht");   // seit 1.6.5
-    const int64_t n = simlev::wd_tariff_count(M.ncol(), M.ptr);
+    const int64_t n = simlev::wd_tariff_count(M.ncol(), (int64_t) XLENGTH(M.sexp), M.ptr);
     sl::NumMat out = sl::new_mat((int) n, (int) simlev::TR_N + 1);
-    simlev::wd_tariff_compact(M.ncol(), M.ptr, sl::as_int(s_ny), n, out.ptr);
+    simlev::wd_tariff_compact(M.ncol(), (int64_t) XLENGTH(M.sexp), M.ptr, sl::as_int(s_ny), n,
+                              (int64_t) XLENGTH(out.sexp), out.ptr);
     return out.sexp;
   });
 }
@@ -175,8 +181,9 @@ SEXP C_sl_wd_draw_horizon(SEXP state, SEXP type, SEXP par, SEXP vals, SEXP prob,
     if (state != R_NilValue) get_state(state, &r);
     ctx_init(&cx);
     out = PROTECT(Rf_allocVector(INTSXP, (R_xlen_t) nn));
-    st = sl_wd_draw_horizon(&cx, state == R_NilValue ? NULL : &r, ty, REAL(par), (int64_t) XLENGTH(vals), REAL(vals), pp,
-                            (int64_t) nn, INTEGER(out));
+    st = sl_wd_draw_horizon(&cx, state == R_NilValue ? NULL : &r, ty, (int64_t) XLENGTH(par), REAL(par),
+                            (int64_t) XLENGTH(vals), REAL(vals), pp ? (int64_t) XLENGTH(prob) : 0, pp, (int64_t) nn,
+                            INTEGER(out));
     finish(&cx, st, 1);
     if (state == R_NilValue) {
         res = PROTECT(Rf_allocVector(VECSXP, 2));
@@ -239,8 +246,10 @@ SEXP C_sl_wd_monthly(SEXP day, SEXP price, SEXP infl_mode, SEXP infl, SEXP infl_
     mc = pc ? (double *) R_alloc(nn, sizeof(double)) : NULL;
     mb = pb ? (double *) R_alloc(nn, sizeof(double)) : NULL;
     ctx_init(&cx);
-    st = sl_wd_monthly(&cx, n, REAL(day), REAL(price), im, pi, num1(infl_zahl, "wd_monthly: infl_zahl"), pc, pb, 0, &ne,
-                       ends, mret, minf, mc, mb, &code, &bd, &jd, NULL);
+    st = sl_wd_monthly(&cx, n, REAL(day), (int64_t) XLENGTH(price), REAL(price), im, pi ? (int64_t) XLENGTH(infl) : 0,
+                       pi, num1(infl_zahl, "wd_monthly: infl_zahl"), pc ? (int64_t) XLENGTH(cape) : 0, pc,
+                       pb ? (int64_t) XLENGTH(brate) : 0, pb, 0, &ne, ends, (int64_t) nn, mret, (int64_t) nn, minf, mc,
+                       mb, &code, &bd, &jd, 0, NULL);
     finish(&cx, st, 0);
     const int64_t nr = ne > 0 ? ne - 1 : 0;
     out = PROTECT(Rf_allocVector(VECSXP, 8));
@@ -276,7 +285,9 @@ SEXP C_sl_wd_cohorts(SEXP mret, SEXP minf, SEXP mcape, SEXP mbrate, SEXP len_m, 
     pb = opt_real(mbrate, nm + 1, "wd_cohorts: mbrate");
     starts = (int64_t *) R_alloc((size_t) (nm > 0 ? nm : 1), sizeof(int64_t));
     ctx_init(&cx);
-    st = sl_wd_cohorts(&cx, nm, REAL(mret), REAL(minf), pc, pb, lm, mp, s12, wr, &ns, starts, NULL, NULL, NULL, NULL);
+    const int64_t lc = pc ? (int64_t) XLENGTH(mcape) : 0, lb = pb ? (int64_t) XLENGTH(mbrate) : 0;
+    st = sl_wd_cohorts(&cx, nm, REAL(mret), (int64_t) XLENGTH(minf), REAL(minf), lc, pc, lb, pb, lm, mp, s12, wr, &ns,
+                       starts, 0, NULL, 0, NULL, 0, NULL, 0, NULL);
     finish(&cx, st, 0);
     const int np = lm / mp;
     out = PROTECT(Rf_allocVector(VECSXP, 5));
@@ -288,8 +299,10 @@ SEXP C_sl_wd_cohorts(SEXP mret, SEXP minf, SEXP mcape, SEXP mbrate, SEXP len_m, 
         SET_VECTOR_ELT(out, i + 1, M[i]);
     }
     ctx_init(&cx);
-    st = sl_wd_cohorts(&cx, nm, REAL(mret), REAL(minf), pc, pb, lm, mp, s12, wr, &ns, starts, REAL(M[0]), REAL(M[1]),
-                       pc ? REAL(M[2]) : NULL, pb ? REAL(M[3]) : NULL);
+    st = sl_wd_cohorts(&cx, nm, REAL(mret), (int64_t) XLENGTH(minf), REAL(minf), lc, pc, lb, pb, lm, mp, s12, wr, &ns,
+                       starts, (int64_t) XLENGTH(M[0]), REAL(M[0]), (int64_t) XLENGTH(M[1]), REAL(M[1]),
+                       pc ? (int64_t) XLENGTH(M[2]) : 0, pc ? REAL(M[2]) : NULL, pb ? (int64_t) XLENGTH(M[3]) : 0,
+                       pb ? REAL(M[3]) : NULL);
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -313,7 +326,7 @@ SEXP C_sl_wd_path_periods(SEXP day, SEXP ends, SEXP mode, SEXP v)
     for (k = 0; k < ne; k++) e[k] = INTEGER(ends)[k];
     r = PROTECT(Rf_allocVector(REALSXP, ne > 1 ? ne - 1 : 0));
     ctx_init(&cx);
-    st = sl_wd_path_periods(&cx, n, pd, ne, e, md, REAL(v), REAL(r), &b);
+    st = sl_wd_path_periods(&cx, n, pd, ne, e, md, (int64_t) XLENGTH(v), REAL(v), (int64_t) XLENGTH(r), REAL(r), &b);
     finish(&cx, st, 1);
     out = PROTECT(Rf_allocVector(VECSXP, 2));
     SET_VECTOR_ELT(out, 0, r);
@@ -333,7 +346,8 @@ SEXP C_sl_wd_infl_const(SEXP day_ends, SEXP infl)
     ne = XLENGTH(day_ends);
     out = PROTECT(Rf_allocVector(REALSXP, ne > 1 ? ne - 1 : 0));
     ctx_init(&cx);
-    st = sl_wd_infl_const(&cx, ne, REAL(day_ends), num1(infl, "wd_infl_const: infl"), REAL(out));
+    st = sl_wd_infl_const(&cx, ne, REAL(day_ends), num1(infl, "wd_infl_const: infl"), (int64_t) XLENGTH(out),
+                          REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;

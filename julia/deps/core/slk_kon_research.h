@@ -107,7 +107,9 @@ static double rv_dep_rminmax(int64_t n, const double* x, bool is_max) {
 
 // research_vec op 40
 static inline bool rv_op_40(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2 || nout != 6 || (int64_t) par[0] != nx || nx < 0) return false;
+  const char* fn = "rv_op_40";
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 6);
+  rv_len_(fn, "x", nx, rv_i64_(fn, par, 0, 0, RV_N_MAX));
   rv_ls_summary(nx, x, par[1], out);
   return true;
 }

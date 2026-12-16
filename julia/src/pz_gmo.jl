@@ -17,8 +17,10 @@ function garch11_nll(e, par; gjr = false, s2_init = nothing)
     p[1:length(pv)] = pv
     ev = _fv(e); v = Ref{Float64}(0.0)
     cx = _ctx()
-    st = ccall((:sl_garch11_nll, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Float64}, Float64, Ref{Float64}),
-               cx, Cint(length(ev)), ev, Cint(gjr), p, s2_init === nothing ? NaN : Float64(s2_init), v)
+    st = ccall((:sl_garch11_nll, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Float64, Ref{Float64}),
+               cx, Cint(length(ev)), ev, Cint(gjr), Int64(length(p)), p,
+               s2_init === nothing ? NaN : Float64(s2_init), v)
     _finish(cx, st)
     v[]
 end
@@ -31,8 +33,10 @@ function garch11_grad(theta, e; gjr = true, s2_init = nothing)
     length(th) == np || error("interner Fehler: theta hat die falsche Länge")
     gr = Vector{Float64}(undef, np)
     cx = _ctx()
-    st = ccall((:sl_garch11_grad, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Float64}, Float64, Ref{Float64}, Ptr{Float64}),
-               cx, Cint(length(ev)), ev, Cint(gjr), th, s2_init === nothing ? NaN : Float64(s2_init), v, gr)
+    st = ccall((:sl_garch11_grad, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Float64, Ref{Float64}, Int64, Ptr{Float64}),
+               cx, Cint(length(ev)), ev, Cint(gjr), Int64(length(th)), th,
+               s2_init === nothing ? NaN : Float64(s2_init), v, Int64(length(gr)), gr)
     _finish(cx, st)
     _P.RList("value" => v[], "gradient" => gr)
 end
@@ -41,8 +45,9 @@ end
 function garch11_fit(e; gjr = false)
     ev = _fv(e); p = zeros(5); ll = Ref{Float64}(0.0); code = Ref{Cint}(0)
     cx = _ctx()
-    st = ccall((:sl_garch11_fit, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Cvoid}, Ptr{Float64}, Ref{Float64}, Ref{Cint}),
-               cx, Cint(length(ev)), ev, Cint(gjr), C_NULL, p, ll, code)
+    st = ccall((:sl_garch11_fit, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Int64, Ptr{Cvoid}, Int64, Ptr{Float64}, Ref{Float64}, Ref{Cint}),
+               cx, Cint(length(ev)), ev, Cint(gjr), Int64(0), C_NULL, Int64(length(p)), p, ll, code)
     _finish(cx, st)
     _P.RList("mu" => p[1], "omega" => p[2], "alpha" => p[3], "beta" => p[4], "gamma" => p[5],
              "loglik" => ll[], "convergence" => Int(code[]), "method" => "ml")
@@ -69,8 +74,9 @@ end
 function gpd_fit(x)
     v = _fv(x); a = Ref{Float64}(0.0); b = Ref{Float64}(0.0); ll = Ref{Float64}(0.0); code = Ref{Cint}(0)
     cx = _ctx()
-    st = ccall((:sl_gpd_fit, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Cvoid}, Ref{Float64}, Ref{Float64}, Ref{Float64}, Ref{Cint}),
-               cx, Cint(length(v)), v, C_NULL, a, b, ll, code)
+    st = ccall((:sl_gpd_fit, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Int64, Ptr{Cvoid}, Ref{Float64}, Ref{Float64}, Ref{Float64}, Ref{Cint}),
+               cx, Cint(length(v)), v, Int64(0), C_NULL, a, b, ll, code)
     _finish(cx, st)
     _P.RList("scale" => a[], "shape" => b[], "loglik" => ll[], "convergence" => Int(code[]))
 end
@@ -92,9 +98,12 @@ function ms_garch_filter(y, omega, alpha, beta, gamma, P, xi0, h1)
     h = Matrix{Float64}(undef, n, K); pr = similar(h); fl = similar(h); lb = similar(h); ll = Ref{Float64}(0.0)
     cx = _ctx()
     st = ccall((:sl_msgarch_filter, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-                Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Float64}),
-               cx, Cint(n), yv, Cint(K), om, al, be, ga, Pm, xi, Float64(h1), h, pr, fl, lb, ll)
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Float64}),
+               cx, Cint(n), yv, Cint(K), om, Int64(length(al)), al, Int64(length(be)), be, Int64(length(ga)), ga,
+               Int64(length(Pm)), Pm, Int64(length(xi)), xi, Float64(h1), Int64(length(h)), h, Int64(length(pr)), pr,
+               Int64(length(fl)), fl, Int64(length(lb)), lb, ll)
     _finish(cx, st)
     _P.RList("loglik" => ll[], "h" => h, "pred" => pr, "filt" => fl, "lB" => lb)
 end
@@ -104,8 +113,9 @@ function ms_garch_nll(theta, y, K, model; h1 = nothing)
     1 <= K <= 1000 || error("interner Fehler: K")
     length(th) == _npar(K, g) || error("interner Fehler: theta hat die falsche Länge")
     cx = _ctx()
-    st = ccall((:sl_msgarch_nll, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Ptr{Float64}, Float64, Ref{Float64}),
-               cx, Cint(length(yv)), yv, Cint(K), Cint(g), th, _h1(h1), v)
+    st = ccall((:sl_msgarch_nll, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Int64, Ptr{Float64}, Float64, Ref{Float64}),
+               cx, Cint(length(yv)), yv, Cint(K), Cint(g), Int64(length(th)), th, _h1(h1), v)
     _finish(cx, st)
     v[]
 end
@@ -117,8 +127,10 @@ function ms_garch_grad(theta, y, K, model; h1 = nothing)
     length(th) == _npar(K, g) || error("interner Fehler: theta hat die falsche Länge")
     gr = Vector{Float64}(undef, _npar(K, g))
     cx = _ctx()
-    st = ccall((:sl_msgarch_grad, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Ptr{Float64}, Float64, Ref{Float64}, Ptr{Float64}),
-               cx, Cint(length(yv)), yv, Cint(K), Cint(g), th, _h1(h1), v, gr)
+    st = ccall((:sl_msgarch_grad, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Int64, Ptr{Float64}, Float64, Ref{Float64}, Int64,
+                Ptr{Float64}),
+               cx, Cint(length(yv)), yv, Cint(K), Cint(g), Int64(length(th)), th, _h1(h1), v, Int64(length(gr)), gr)
     _finish(cx, st)
     _P.RList("value" => v[], "gradient" => gr)
 end
@@ -130,8 +142,9 @@ function ms_garch_starts(y, K, model; h1 = nothing, all = false)
     # Puffer npar x SL_MSGARCH_MAXSTART; die Grenze fragt Julia seit 1.6.4 beim Kern ab (wie Python)
     np = _npar(K, g); out = Vector{Float64}(undef, Int(ccall((:sl_msgarch_maxstart, LIBSLC), Cint, ())) * np); ns = Ref{Cint}(0)
     cx = _ctx()
-    st = ccall((:sl_msgarch_starts, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Float64, Cint, Ref{Cint}, Ptr{Float64}),
-               cx, Cint(length(yv)), yv, Cint(K), Cint(g), _h1(h1), Cint(all), ns, out)
+    st = ccall((:sl_msgarch_starts, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Float64, Cint, Ref{Cint}, Int64, Ptr{Float64}),
+               cx, Cint(length(yv)), yv, Cint(K), Cint(g), _h1(h1), Cint(all), ns, Int64(length(out)), out)
     _finish(cx, st)
     reshape(out[1:np * ns[]], np, Int(ns[]))
 end
@@ -142,8 +155,10 @@ function ms_garch_fitstarts(y, K, model, starts; h1 = nothing)
     th = Vector{Float64}(undef, np); v = Ref{Float64}(0.0); code = Ref{Cint}(0)
     cx = _ctx()
     st = ccall((:sl_msgarch_fit, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}, Float64, Ptr{Cvoid}, Ptr{Float64}, Ref{Float64}, Ref{Cint}),
-               cx, Cint(length(yv)), yv, Cint(K), Cint(g), Cint(size(s, 2)), s, _h1(h1), C_NULL, th, v, code)
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Cint, Int64, Ptr{Float64}, Float64, Int64, Ptr{Cvoid},
+                Int64, Ptr{Float64}, Ref{Float64}, Ref{Cint}),
+               cx, Cint(length(yv)), yv, Cint(K), Cint(g), Cint(size(s, 2)), Int64(length(s)), s, _h1(h1), Int64(0),
+               C_NULL, Int64(length(th)), th, v, code)
     _finish(cx, st)
     _P.RList("par" => th, "value" => v[], "convergence" => Int(code[]))
 end
@@ -154,8 +169,10 @@ function hmm_em_univ(x, K; win = 21, max_iter = 300, tol = 1e-7)
     ll = Ref{Float64}(0.0); it = Ref{Cint}(0)
     cx = _ctx()
     st = ccall((:sl_hmm_em_univ, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Cint, Float64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Float64}, Ref{Cint}),
-               cx, Cint(length(xv)), xv, Cint(K), Cint(win), Cint(max_iter), Float64(tol), mu, S, A, ll, it)
+               (Ptr{Cvoid}, Cint, Ptr{Float64}, Cint, Cint, Cint, Float64, Ptr{Float64}, Ptr{Float64}, Int64,
+                Ptr{Float64}, Ref{Float64}, Ref{Cint}),
+               cx, Cint(length(xv)), xv, Cint(K), Cint(win), Cint(max_iter), Float64(tol), mu, S, Int64(length(A)), A,
+               ll, it)
     _finish(cx, st)
     _P.RList("mu" => mu, "S" => S, "A" => A, "ll" => ll[], "iter" => Int(it[]))
 end
@@ -166,8 +183,9 @@ function hmm_viterbi(lB, lA, lp0)
     length(p) == K || error("interner Fehler: lp0 muss die Länge K haben")   # seit 1.6.4 (bis 1.6.3 ungeprüft)
     out = Vector{Int32}(undef, n)
     cx = _ctx()
-    st = ccall((:sl_hmm_viterbi, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}),
-               cx, Cint(n), Cint(K), b, a, p, out)
+    st = ccall((:sl_hmm_viterbi, LIBSLC), Cint,
+               (Ptr{Cvoid}, Cint, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}),
+               cx, Cint(n), Cint(K), Int64(length(b)), b, Int64(length(a)), a, p, out)
     _finish(cx, st)
     out
 end

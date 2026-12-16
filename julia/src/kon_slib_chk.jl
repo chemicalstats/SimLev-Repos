@@ -9,14 +9,17 @@ function series_dates(day::Vector{Float64}, regel::Integer = 0)
     n = length(day)
     nf = Ref{Int64}(0); gap = Ref{Float64}(0.0)
     cx = _ctx()
-    s = ccall((:sl_series_dates, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ref{Int64}, Ptr{Int32}, Ptr{Cint},
-              Ptr{Float64}, Ptr{Float64}, Ref{Float64}), cx, n, day, Cint(regel), nf, C_NULL, C_NULL, C_NULL, C_NULL, gap)
+    s = ccall((:sl_series_dates, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ref{Int64}, Int64, Ptr{Int32},
+              Int64, Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Float64}),
+              cx, n, day, Cint(regel), nf, Int64(0), C_NULL, Int64(0), C_NULL, Int64(0), C_NULL, Int64(0), C_NULL, gap)
     _finish(cx, s)
     m = Int(nf[])
     row = Vector{Int32}(undef, m); typ = Vector{Cint}(undef, m); val = Vector{Float64}(undef, m); inf = similar(val)
     cx = _ctx()
-    s = ccall((:sl_series_dates, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ref{Int64}, Ptr{Int32}, Ptr{Cint},
-              Ptr{Float64}, Ptr{Float64}, Ref{Float64}), cx, n, day, Cint(regel), nf, row, typ, val, inf, gap)
+    s = ccall((:sl_series_dates, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ref{Int64}, Int64, Ptr{Int32},
+              Int64, Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Float64}),
+              cx, n, day, Cint(regel), nf, Int64(length(row)), row, Int64(length(typ)), typ, Int64(length(val)), val,
+              Int64(length(inf)), inf, gap)
     _finish(cx, s)
     return row, typ, val, inf, gap[]
 end
@@ -29,11 +32,14 @@ function series_scan(v::Vector{Float64}, handel::Union{Nothing,Vector{Int32}}, j
     nf = Ref{Int64}(0); summ = zeros(Int64, 7); first = Ref{Int32}(0); last = Ref{Int32}(0); code = Ref{Cint}(0)
     wo = Ref{Int32}(0)
     h = handel === nothing ? C_NULL : handel
+    nh = handel === nothing ? Int64(0) : Int64(length(handel))
     cx = _ctx()
     s = ccall((:sl_series_scan, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Int32}, Float64, Float64, Int64, Cint, Ref{Int64}, Ptr{Int32}, Ptr{Cint},
-               Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ref{Int32}, Ref{Int32}, Ref{Cint}, Ref{Int32}),
-              cx, n, v, h, jump, revert, stale, Cint(regel), nf, C_NULL, C_NULL, C_NULL, C_NULL, C_NULL, summ, first, last, code, wo)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Float64, Float64, Int64, Cint, Ref{Int64}, Int64,
+               Ptr{Int32}, Int64, Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+               Ptr{Int64}, Ref{Int32}, Ref{Int32}, Ref{Cint}, Ref{Int32}),
+              cx, n, v, nh, h, jump, revert, stale, Cint(regel), nf, Int64(0), C_NULL, Int64(0), C_NULL, Int64(0),
+              C_NULL, Int64(0), C_NULL, Int64(0), C_NULL, Int64(length(summ)), summ, first, last, code, wo)
     _finish(cx, s)
     m = Int(nf[])
     row = Vector{Int32}(undef, m); typ = Vector{Cint}(undef, m); val = Vector{Float64}(undef, m); inf = similar(val)
@@ -41,9 +47,12 @@ function series_scan(v::Vector{Float64}, handel::Union{Nothing,Vector{Int32}}, j
     if code[] == 0
         cx = _ctx()
         s = ccall((:sl_series_scan, LIBSLC), Cint,
-                  (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Int32}, Float64, Float64, Int64, Cint, Ref{Int64}, Ptr{Int32},
-                   Ptr{Cint}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ref{Int32}, Ref{Int32}, Ref{Cint}, Ref{Int32}),
-                  cx, n, v, h, jump, revert, stale, Cint(regel), nf, row, typ, val, inf, inf2, summ, first, last, code, wo)
+                  (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Float64, Float64, Int64, Cint, Ref{Int64}, Int64,
+                   Ptr{Int32}, Int64, Ptr{Cint}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+                   Ptr{Int64}, Ref{Int32}, Ref{Int32}, Ref{Cint}, Ref{Int32}),
+                  cx, n, v, nh, h, jump, revert, stale, Cint(regel), nf, Int64(length(row)), row, Int64(length(typ)),
+                  typ, Int64(length(val)), val, Int64(length(inf)), inf, Int64(length(inf2)), inf2, Int64(length(summ)),
+                  summ, first, last, code, wo)
         _finish(cx, s)
     end
     return row, typ, val, inf, inf2, summ, Int(first[]), Int(last[]), Int(code[]), Int(wo[])

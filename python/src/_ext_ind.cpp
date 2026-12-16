@@ -38,12 +38,14 @@ PyObject* r_ind_run(PyObject*, PyObject* args) {
     if (!ext::run([&] {
             simlev::ind::Call c;
             c.fam = fam; c.method = method;
-            c.X = X.d(); c.m = m; c.k = k;
+            c.n_X = X.n; c.X = X.d(); c.m = m; c.k = k;
+            c.n_trading = otr == Py_None ? 0 : tr.n;
             c.trading = otr == Py_None ? nullptr : reinterpret_cast<const int32_t*>(tr.i());
+            c.n_day = od == Py_None ? 0 : d.n;
             c.day = od == Py_None ? nullptr : d.d();
             c.par = par.d(); c.n_par = (int) par.n;
-            c.out = out.d(); c.n_out = nout;
-            c.info = info.d();
+            c.cap_out = out.n; c.out = out.d(); c.n_out = nout;
+            c.cap_info = info.n; c.info = info.d();
             simlev::ind::run(c);
         })) return nullptr;
     Py_RETURN_NONE;
@@ -63,8 +65,9 @@ PyObject* r_sig_cond(PyObject*, PyObject* args) {
         !ext::get(ob, b, 'i', true, fn, "buy", x.n) || !ext::get(os, s, 'i', true, fn, "sell", x.n)) return nullptr;
     int64_t nf = 0;
     if (!ext::run([&] {
-            simlev::ind::sig_volatility(x.d(), x.n, oh == Py_None ? nullptr : reinterpret_cast<const int32_t*>(h.i()),
-                                        n, ppy, thr, band, (int64_t) lag, tol, reinterpret_cast<int32_t*>(b.i()),
+            simlev::ind::sig_volatility(x.d(), x.n, oh == Py_None ? 0 : h.n,
+                                        oh == Py_None ? nullptr : reinterpret_cast<const int32_t*>(h.i()), n, ppy, thr,
+                                        band, (int64_t) lag, tol, reinterpret_cast<int32_t*>(b.i()),
                                         reinterpret_cast<int32_t*>(s.i()), &nf);
         })) return nullptr;
     return PyLong_FromLongLong((long long) nf);
@@ -81,8 +84,8 @@ PyObject* r_ind_rotvol(PyObject*, PyObject* args) {
         !ext::get(ov, v, 'd', true, fn, "vol", x.n) || !ext::get(on, ng, 'd', true, fn, "neg", 1)) return nullptr;
     if (!ext::run([&] {
             int64_t k = 0;
-            simlev::ind::rot_vol(x.d(), x.n, oh == Py_None ? nullptr : reinterpret_cast<const int32_t*>(h.i()), n,
-                                 v.d(), &k);
+            simlev::ind::rot_vol(x.d(), x.n, oh == Py_None ? 0 : h.n,
+                                 oh == Py_None ? nullptr : reinterpret_cast<const int32_t*>(h.i()), n, v.d(), &k);
             ng.d()[0] = (double) k;
         })) return nullptr;
     Py_RETURN_NONE;
@@ -128,8 +131,8 @@ static PyObject *slc_ana_forward(PyObject *self, PyObject *args)
         if (DBUF(f, &vf, 1, vt.len / 4, "fwd") < 0) { rel(&vp); rel(&vt); return NULL; }
     }
     ctx_init(&cx);
-    st = sl_ana_forward(&cx, vp.len / 8, (const double *) vp.buf, h, s, &m, voll ? (int32_t *) vt.buf : NULL,
-                        voll ? (double *) vf.buf : NULL, &ni);
+    st = sl_ana_forward(&cx, vp.len / 8, (const double *) vp.buf, h, s, &m, voll ? vt.len / 4 : 0,
+                        voll ? (int32_t *) vt.buf : NULL, voll ? vf.len / 8 : 0, voll ? (double *) vf.buf : NULL, &ni);
     if (st == SL_OK && voll && m != vt.len / 4) st = sl_fail(&cx, SL_EARG, "interner Fehler: ana_forward t0");
     rel(&vp); rel(&vt); rel(&vf);
     if (finish(&cx, st) < 0) return NULL;
@@ -163,11 +166,11 @@ static PyObject *slc_ana_bins(PyObject *self, PyObject *args)
     if (r == 0) r = LBUF(out[4], &vo[4], 1, 4, "n_nan");
     if (r < 0) { for (k = 0; k < 3; k++) rel(&vi[k]); rel(&vd); rel(&vp); rel(&vt); for (k = 0; k < 5; k++) rel(&vo[k]); return NULL; }
     ctx_init(&cx);
-    st = sl_ana_bins(&cx, n, (const double *) vi[0].buf, (const double *) vi[1].buf, (const int32_t *) vi[2].buf, nlev,
-                     h, s, vd.len / 8, (const double *) vd.buf, (const double *) vp.buf, (const int32_t *) vt.buf, ppy,
-                     regel, (double *) vo[0].buf,
-                     (unsigned char *) vo[1].buf, (double *) vo[2].buf, (double *) vo[3].buf, &verf,
-                     (int64_t *) vo[4].buf);
+    st = sl_ana_bins(&cx, n, (const double *) vi[0].buf, vi[1].len / 8, (const double *) vi[1].buf, vi[2].len / 4,
+                     (const int32_t *) vi[2].buf, nlev, h, s, vd.len / 8, (const double *) vd.buf, vp.len / 8,
+                     (const double *) vp.buf, vt.len / 4, (const int32_t *) vt.buf, ppy, regel, vo[0].len / 8,
+                     (double *) vo[0].buf, (unsigned char *) vo[1].buf, vo[2].len / 8, (double *) vo[2].buf,
+                     vo[3].len / 8, (double *) vo[3].buf, &verf, vo[4].len / 8, (int64_t *) vo[4].buf);
     for (k = 0; k < 3; k++) rel(&vi[k]);
     rel(&vd); rel(&vp); rel(&vt);
     for (k = 0; k < 5; k++) rel(&vo[k]);
@@ -192,8 +195,8 @@ static PyObject *slc_ana_group_mean(PyObject *self, PyObject *args)
     if (r == 0) r = LBUF(c, &vc, 1, (Py_ssize_t) n1 * n2, "cnt");
     if (r < 0) { rel(&vx); rel(&va); rel(&vb); rel(&vm); rel(&vc); return NULL; }
     ctx_init(&cx);
-    st = sl_ana_group_mean(&cx, n, (const double *) vx.buf, (const int32_t *) va.buf, n1, (const int32_t *) vb.buf, n2,
-                           (double *) vm.buf, (int64_t *) vc.buf);
+    st = sl_ana_group_mean(&cx, n, (const double *) vx.buf, va.len / 4, (const int32_t *) va.buf, n1, vb.len / 4,
+                           (const int32_t *) vb.buf, n2, vm.len / 8, (double *) vm.buf, vc.len / 8, (int64_t *) vc.buf);
     rel(&vx); rel(&va); rel(&vb); rel(&vm); rel(&vc);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -217,8 +220,8 @@ static PyObject *slc_ana_polyfit(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(b, &vb, 1, 2, "basis");
     if (r < 0) { rel(&vx); rel(&vy); rel(&vc); rel(&vf); rel(&vb); return NULL; }
     ctx_init(&cx);
-    st = sl_ana_polyfit(&cx, n, (const double *) vx.buf, (const double *) vy.buf, degree, (double *) vc.buf,
-                        (double *) vf.buf, (double *) vb.buf, &r2, &rk, &gr);
+    st = sl_ana_polyfit(&cx, n, (const double *) vx.buf, vy.len / 8, (const double *) vy.buf, degree, vc.len / 8,
+                        (double *) vc.buf, (double *) vf.buf, vb.len / 8, (double *) vb.buf, &r2, &rk, &gr);
     rel(&vx); rel(&vy); rel(&vc); rel(&vf); rel(&vb);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(dii)", r2, rk, gr);
@@ -289,18 +292,21 @@ static PyObject *slc_mom_score(PyObject *self, PyObject *args)
             PyErr_SetString(PyExc_TypeError, "interner Fehler: mom_score Handelstage");
             return NULL;
         }
-        st = sl_mom_score_td(&cx, n, na, (const double *) bx.buf, (const int *) bm.buf, (int) N(bl),
-                             (const int *) bl.buf, type, type == 2 ? (const double *) bw.buf : NULL, (double *) bS.buf);
+        st = sl_mom_score_td(&cx, n, na, N(bx), (const double *) bx.buf, N(bm), (const int *) bm.buf, (int) N(bl),
+                             (const int *) bl.buf, type, type == 2 ? N(bw) : 0,
+                             type == 2 ? (const double *) bw.buf : NULL, N(bS), (double *) bS.buf);
         rel(&bm);
     } else {
+        const int64_t nback = n * N(bl);   /* Rückblicke n x nlb (Teil des Puffers) */
         back = (int64_t *) PyMem_Malloc(sizeof(int64_t) * (size_t) ((n > 0 ? n : 1) * (N(bl) > 0 ? N(bl) : 1)));
         if (!back) { rel(&bd); rel(&bl); rel(&bx); rel(&bS); if (type == 2) rel(&bw); return PyErr_NoMemory(); }
-        st = sl_mom_back(&cx, n, (const double *) bd.buf, (int) N(bl), (const int *) bl.buf, back);
+        st = sl_mom_back(&cx, n, (const double *) bd.buf, (int) N(bl), (const int *) bl.buf, nback, back);
         if (st == SL_OK && type == 2)
-            st = sl_mom_score_w(&cx, n, na, (const double *) bx.buf, (int) N(bl), back, (const double *) bw.buf,
-                                (double *) bS.buf);
+            st = sl_mom_score_w(&cx, n, na, N(bx), (const double *) bx.buf, (int) N(bl), nback, back, N(bw),
+                                (const double *) bw.buf, N(bS), (double *) bS.buf);
         else if (st == SL_OK)
-            st = sl_mom_score(&cx, n, na, (const double *) bx.buf, (int) N(bl), back, type, (double *) bS.buf);
+            st = sl_mom_score(&cx, n, na, N(bx), (const double *) bx.buf, (int) N(bl), nback, back, type, N(bS),
+                              (double *) bS.buf);
         PyMem_Free(back);
     }
     if (type == 2) rel(&bw);
@@ -353,8 +359,8 @@ static void aus_bool(const int *s, Py_buffer *v)
 }
 
 /* Abschluss mit Maske (bool, n oder None) und den Bedingungen bc/sc (int, m) in buy/sell (bool, n) */
-static PyObject *abschluss(sl_ctx *cx, int st, Py_buffer *bh, int64_t m, int *bc, int *sc, long long lag, double tol,
-                           Py_buffer *bb, Py_buffer *bs)
+static PyObject *abschluss(sl_ctx *cx, int st, Py_buffer *bh, int64_t m, int64_t n_bc, int *bc, int64_t n_sc, int *sc,
+                           long long lag, double tol, Py_buffer *bb, Py_buffer *bs)
 {
     int64_t n = N(*bb), mh = m;
     int *h = NULL, *ob = NULL;
@@ -366,7 +372,7 @@ static PyObject *abschluss(sl_ctx *cx, int st, Py_buffer *bh, int64_t m, int *bc
     if (st == SL_OK) {
         ob = (int *) malloc(sizeof(int) * (size_t) (2 * n + 1));
         if (!ob) { free(h); PyErr_NoMemory(); return NULL; }
-        st = sl_sig_run(cx, n, h, m, bc, sc, (int64_t) lag, tol, ob, ob + n);
+        st = sl_sig_run(cx, n, h, m, n_bc, bc, n_sc, sc, (int64_t) lag, tol, ob, ob + n);
         if (st == SL_OK) { aus_bool(ob, bb); aus_bool(ob + n, bs); }
     }
     free(h); free(ob);
@@ -398,7 +404,7 @@ static PyObject *slc_sig_run(PyObject *self, PyObject *args)
         if (!c1 || !c2) { free(c1); free(c2); r = PyErr_NoMemory(); }
         else {
             ctx_init(&cx);
-            r = abschluss(&cx, SL_OK, &bh, m, c1, c2, lag, tol, &bb, &bs);
+            r = abschluss(&cx, SL_OK, &bh, m, N(b1), c1, N(b2), c2, lag, tol, &bb, &bs);
             free(c1); free(c2);
         }
     }
@@ -434,8 +440,9 @@ static PyObject *slc_sig_signal(PyObject *self, PyObject *args)
     else if (bh.obj && !(h = ints(&bh, &mh))) PyErr_NoMemory();
     else {
         ctx_init(&cx);
-        st = sl_sig_signal(&cx, art, n, h, m, (const double *) bx.buf, by.obj ? (const double *) by.buf : NULL,
-                           (int) N(bp), (const double *) bp.buf, (int64_t) lag, tol, (int *) bb.buf, (int *) bs.buf);
+        st = sl_sig_signal(&cx, art, n, h, m, N(bx), (const double *) bx.buf, by.obj ? N(by) : 0,
+                           by.obj ? (const double *) by.buf : NULL, (int) N(bp), (const double *) bp.buf, (int64_t) lag,
+                           tol, (int *) bb.buf, (int *) bs.buf);
     }
     free(h);
     rel(&bh); rel(&bx); rel(&by); rel(&bp); rel(&bb); rel(&bs);
@@ -463,7 +470,7 @@ static PyObject *slc_sig_state(PyObject *self, PyObject *args)
     else if (!(o = (int *) malloc(sizeof(int) * (size_t) (n + 1)))) PyErr_NoMemory();
     else {
         ctx_init(&cx);
-        st = sl_sig_state(&cx, n, (const double *) b1.buf, (const double *) b2.buf, initial, o);
+        st = sl_sig_state(&cx, n, (const double *) b1.buf, N(b2), (const double *) b2.buf, initial, o);
         if (st == SL_OK) aus_bool(o, &bo);
     }
     free(o);
@@ -489,7 +496,8 @@ static PyObject *slc_sig_combine(PyObject *self, PyObject *args)
     n = N(bo);
     if (k < 1 || k > 1000000 || N(bv) != n * (int64_t) k) { rel(&bv); rel(&bo); return fehler("sig_combine: Laengen"); }
     ctx_init(&cx);
-    st = sl_sig_combine(&cx, n, (int) k, (const double *) bv.buf, alle, NULL, 0, (int *) bo.buf, &mit_na, &quelle);
+    st = sl_sig_combine(&cx, n, (int) k, N(bv), (const double *) bv.buf, alle, 0, NULL, 0, (int *) bo.buf, &mit_na,
+                        &quelle);
     rel(&bv); rel(&bo);
     if (finish(&cx, st) < 0) return NULL;
     return PyBool_FromLong(mit_na);

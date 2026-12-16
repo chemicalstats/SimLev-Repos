@@ -62,9 +62,9 @@ void vdvt(int n, const double *V, const double *d, double *out)
 {
     vec D((size_t) n * n, 0.0), A((size_t) n * n), Vt((size_t) n * n);
     for (int i = 0; i < n; i++) D[(size_t) i * n + i] = d[i];
-    sl_matmul(n, n, n, V, D.data(), A.data());
+    slc_matmul(n, n, n, V, D.data(), A.data());
     transp(n, V, Vt.data());
-    sl_matmul(n, n, n, A.data(), Vt.data(), out);
+    slc_matmul(n, n, n, A.data(), Vt.data(), out);
 }
 
 /* Eigenwert-Untergrenze: PSD_EIG_REL mal größter Eigenwert (ohne NaN); ist dieser nicht positiv (oder nicht
@@ -80,7 +80,7 @@ double eig_untergrenze(int n, const double *val)
 int psd(sl_ctx *cx, int n, const double *M, double *out)
 {
     vec val((size_t) n), V((size_t) n * n), M2((size_t) n * n);
-    int st = sl_eigen_sym(cx, n, M, 1, val.data(), V.data());
+    int st = sl_eigen_sym(cx, n, (int64_t) n * n, M, 1, val.data(), (int64_t) V.size(), V.data());
     if (st != SL_OK) return st;
     const double lo = eig_untergrenze(n, val.data());
     for (int i = 0; i < n; i++) if (val[i] == val[i] && !(val[i] >= lo)) val[i] = lo;
@@ -95,7 +95,7 @@ int psd(sl_ctx *cx, int n, const double *M, double *out)
 int cov_s(sl_ctx *cx, int64_t T, int64_t N, const double *R, double *S)
 {
     int sd0 = 0;
-    return sl_r_cov(cx, T, N, R, N, NULL, 4, 0, 0, S, &sd0);
+    return sl_r_cov(cx, T, N, T * N, R, N, 0, NULL, 4, 0, 0, N * N, S, &sd0);
 }
 
 void addwarn(int w, int *warn, int nwmax, int *nwarn)
@@ -114,10 +114,10 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
     const int n = (int) N;
     if (type == 2) {                                                     /* Ledoit-Wolf */
         vec cm((size_t) N), X((size_t) T * N), S1(NN), A(NN), acc((size_t) T), buf(NN);
-        sl_r_colsums(T, N, R, 0, 1, cm.data());
+        slc_r_colsums(T, N, R, 0, 1, cm.data());
         for (int64_t j = 0; j < N; j++)
             for (int64_t t = 0; t < T; t++) X[t + j * T] = R[t + j * T] - cm[j];
-        sl_crossprod((int) T, n, n, X.data(), X.data(), S1.data());
+        slc_crossprod((int) T, n, n, X.data(), X.data(), S1.data());
         for (size_t k = 0; k < NN; k++) S1[k] = S1[k] / (double) T;
         vec dg((size_t) N);
         for (int64_t i = 0; i < N; i++) dg[i] = S1[i * N + i];
@@ -161,14 +161,14 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
         if (!(hl <= PF_HALBWERT_MAX)) hl = hl != hl ? hl : PF_HALBWERT_MAX;
         const double lam = sl_r_pow1(0.5, 1 / hl);
         for (int64_t k = 0; k < T; k++) e[k] = (double) (T - 1 - k);
-        sl_r_pow_rec(1, &lam, T, e.data(), w.data());
+        slc_r_pow_rec(1, &lam, T, e.data(), w.data());
         const double sw = sl_r_sum(T, w.data(), 0);
         for (int64_t k = 0; k < T; k++) w[k] = w[k] / sw;
         for (int64_t j = 0; j < N; j++) for (int64_t t = 0; t < T; t++) RW[t + j * T] = R[t + j * T] * w[t];
-        sl_r_colsums(T, N, RW.data(), 0, 0, mu.data());
+        slc_r_colsums(T, N, RW.data(), 0, 0, mu.data());
         for (int64_t j = 0; j < N; j++)
             for (int64_t t = 0; t < T; t++) Xs[t + j * T] = (R[t + j * T] - mu[j]) * sqrt(w[t]);
-        sl_crossprod((int) T, n, n, Xs.data(), Xs.data(), C.data());
+        slc_crossprod((int) T, n, n, Xs.data(), Xs.data(), C.data());
         for (int64_t k = 0; k < T; k++) w2[k] = w[k] * w[k];
         const double den = 1 - sl_r_sum(T, w2.data(), 0);
         for (size_t k = 0; k < NN; k++) C[k] = C[k] / den;
@@ -203,9 +203,9 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
         }
         vec C(NN), val((size_t) N), V(NN), C2(NN), C3(NN);
         int w1 = 0;
-        sl_r_cov2cor(N, out, C.data(), &w1);
+        slc_r_cov2cor(N, out, C.data(), &w1);
         if (w1) addwarn(1, warn, nwmax, nwarn);
-        st = sl_eigen_sym(cx, n, C.data(), 1, val.data(), V.data());
+        st = sl_eigen_sym(cx, n, (int64_t) C.size(), C.data(), 1, val.data(), (int64_t) V.size(), V.data());
         if (st != SL_OK) return st;
         const double q = 1 + sqrt((double) N / (double) T), lmax = q * q;
         vec nv;
@@ -215,7 +215,7 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
             for (int64_t i = 0; i < N; i++) if (val[i] < lmax) val[i] = mn;
         }
         vdvt(n, V.data(), val.data(), C2.data());
-        sl_r_cov2cor(N, C2.data(), C3.data(), &w1);
+        slc_r_cov2cor(N, C2.data(), C3.data(), &w1);
         if (w1) addwarn(2, warn, nwmax, nwarn);
         for (int64_t j = 0; j < N; j++)
             for (int64_t i = 0; i < N; i++) C3[i + j * N] = C3[i + j * N] * (sd[i] * sd[j]);
@@ -233,9 +233,9 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
             Mid[t + j * T] = lgl_num(o < 0 ? -1 : !o);                                /* !(Up | Dn) */
         }
     }
-    sl_crossprod((int) T, n, n, Up.data(), Up.data(), Uu.data());
-    sl_crossprod((int) T, n, n, Dn.data(), Dn.data(), Dd.data());
-    sl_crossprod((int) T, n, n, Up.data(), Dn.data(), Ud.data());
+    slc_crossprod((int) T, n, n, Up.data(), Up.data(), Uu.data());
+    slc_crossprod((int) T, n, n, Dn.data(), Dn.data(), Dd.data());
+    slc_crossprod((int) T, n, n, Up.data(), Dn.data(), Ud.data());
     if (type == 6) {
         for (int64_t j = 0; j < N; j++)
             for (int64_t i = 0; i < N; i++) {
@@ -245,7 +245,7 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
             }
     } else {
         vec cp(NN);
-        sl_crossprod((int) T, n, n, Mid.data(), Mid.data(), cp.data());
+        slc_crossprod((int) T, n, n, Mid.data(), Mid.data(), cp.data());
         for (int64_t j = 0; j < N; j++)
             for (int64_t i = 0; i < N; i++) {
                 const double nc = Uu[i + j * N] + Dd[i + j * N], nd = Ud[i + j * N] + Ud[j + i * N];
@@ -258,7 +258,7 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
         for (int64_t i = 0; i < N; i++) G[i + j * N] = G[i + j * N] * (sd[i] * sd[j]);
     if (type == 6) return psd(cx, n, G.data(), out);
     vec ev((size_t) N);
-    st = sl_eigen_sym(cx, n, G.data(), 0, ev.data(), NULL);
+    st = sl_eigen_sym(cx, n, (int64_t) G.size(), G.data(), 0, ev.data(), 0, NULL);
     if (st != SL_OK) return st;
     int na = 0;
     double mn = ev[0];
@@ -273,8 +273,8 @@ double rp_f(int N, const double *S, const double *b, const double *y, vec &a, ve
 {
     double q = 0.0;
     int bad = 0;
-    sl_matmul(1, N, N, y, S, a.data());
-    sl_matmul(1, N, 1, a.data(), y, &q);
+    slc_matmul(1, N, N, y, S, a.data());
+    slc_matmul(1, N, 1, a.data(), y, &q);
     for (int i = 0; i < N; i++) {
         l[i] = sl_r_log1(y[i]);
         if (l[i] != l[i] && y[i] == y[i]) bad = 1;
@@ -288,13 +288,21 @@ double rp_f(int N, const double *S, const double *b, const double *y, vec &a, ve
 
 extern "C" {
 
-int sl_pf_cov(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double scale, double *S, int *code,
-              int *warn, int nwmax, int *nwarn)
+int sl_pf_cov(sl_ctx *cx, int64_t T, int64_t N, int64_t n_R, const double *R, int type, double scale, int64_t cap_S,
+              double *S, int *code, int *warn, int nwmax, int *nwarn)
 {
     *code = 0;
     *nwarn = 0;
     if (T < 0 || N < 1 || N > 46340 || T > INT_MAX || type < 1 || type > 6)
         return sl_fail(cx, SL_EARG, "interner Fehler: sl_pf_cov: Argumente");
+    {
+        int64_t tn, nn;
+        if (slc_pruef_prod(cx, "sl_pf_cov", "R", T, N, &tn) != SL_OK ||
+            slc_pruef_len(cx, "sl_pf_cov", "R", n_R, tn) != SL_OK ||
+            slc_pruef_prod(cx, "sl_pf_cov", "S", N, N, &nn) != SL_OK ||
+            slc_pruef_cap(cx, "sl_pf_cov", "S", cap_S, nn) != SL_OK)
+            return cx->status;
+    }
     try {
         int st = cov_rec(cx, T, N, R, type, S, code, warn, nwmax, nwarn);
         if (st == SL_EINTR || st == SL_ENOMEM) return st;
@@ -307,12 +315,21 @@ int sl_pf_cov(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, doubl
     }
 }
 
-int sl_pf_risk_parity(sl_ctx *cx, int N, const double *S, const double *b, double *w, int *code, int64_t *nwarn)
+int sl_pf_risk_parity(sl_ctx *cx, int N, int64_t n_S, const double *S, int64_t n_b, const double *b, double *w,
+                      int *code, int64_t cap_nwarn, int64_t *nwarn)
 {
     *code = 0;
+    if (slc_pruef_cap(cx, "sl_pf_risk_parity", "nwarn", cap_nwarn, 2) != SL_OK) return cx->status;
     nwarn[0] = 0;
     nwarn[1] = 0;
     if (N < 1) return sl_fail(cx, SL_EARG, "interner Fehler: sl_pf_risk_parity: N");
+    {
+        int64_t nn;
+        if (slc_pruef_prod(cx, "sl_pf_risk_parity", "S", N, N, &nn) != SL_OK ||
+            slc_pruef_len(cx, "sl_pf_risk_parity", "S", n_S, nn) != SL_OK ||
+            slc_pruef_len(cx, "sl_pf_risk_parity", "b", n_b, N) != SL_OK)
+            return cx->status;
+    }
     try {
         vec y((size_t) N), g((size_t) N), H((size_t) N * N), dx((size_t) N), yn((size_t) N), a((size_t) N),
             l((size_t) N), t((size_t) N);
@@ -324,13 +341,13 @@ int sl_pf_risk_parity(sl_ctx *cx, int N, const double *S, const double *b, doubl
         double s = sl_r_sum(N, y.data(), 0);
         for (int i = 0; i < N; i++) y[i] = y[i] / s;
         for (int it = 0; it < RP_IT_MAX; it++) {
-            sl_matmul(N, N, 1, S, y.data(), g.data());
+            slc_matmul(N, N, 1, S, y.data(), g.data());
             for (int i = 0; i < N; i++) g[i] = g[i] - (b[i] / y[i]);
             for (int j = 0; j < N; j++)
                 for (int i = 0; i < N; i++)
                     H[i + (size_t) j * N] = S[i + (size_t) j * N] + (i == j ? (b[i] / (y[i] * y[i])) : 0.0);
             for (int i = 0; i < N; i++) dx[i] = g[i];
-            int st = sl_solve_spd(cx, N, 1, H.data(), dx.data(), NULL);
+            int st = sl_solve_spd(cx, N, 1, (int64_t) H.size(), H.data(), (int64_t) dx.size(), dx.data(), NULL);
             if (st == SL_EINTR || st == SL_ENOMEM) return st;
             if (st != SL_OK) { *code = 4; return SL_OK; }             /* Fehler von solve: Text in cx->msg */
             double step = 1;
@@ -378,28 +395,34 @@ int sl_pf_risk_parity(sl_ctx *cx, int N, const double *S, const double *b, doubl
     }
 }
 
-int sl_pf_hrp(sl_ctx *cx, int N, const double *S, double *w, int *nwarn, int *code)
+int sl_pf_hrp(sl_ctx *cx, int N, int64_t n_S, const double *S, double *w, int *nwarn, int *code)
 {
     *nwarn = 0;
     *code = 0;
     if (N < 1 || N > PF_HRP_N_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: sl_pf_hrp: N");
+    {
+        int64_t nn;
+        if (slc_pruef_prod(cx, "sl_pf_hrp", "S", N, N, &nn) != SL_OK ||
+            slc_pruef_len(cx, "sl_pf_hrp", "S", n_S, nn) != SL_OK)
+            return cx->status;
+    }
     if (N == 1) { w[0] = 1; return SL_OK; }
     try {
         const size_t NN = (size_t) N * N;
         vec C(NN), X(NN), D(NN / 2 + 1), memb((size_t) N, 1.0), height((size_t) N);
         std::vector<int64_t> merge((size_t) 2 * N), ord((size_t) N);
         int wn = 0, wd = 0;
-        sl_r_cov2cor(N, S, C.data(), &wn);
+        slc_r_cov2cor(N, S, C.data(), &wn);
         *nwarn = wn;
         for (size_t k = 0; k < NN; k++) {
             double d = (1 - C[k]) / 2;
             if (d < 0) d = 0;
             X[k] = sqrt(d);
         }
-        sl_r_dist(N, N, X.data(), 1, 2.0, D.data(), &wd);
+        slc_r_dist(N, N, X.data(), 1, 2.0, D.data(), &wd);
         const int64_t nd = (int64_t) N * (N - 1) / 2;
         for (int64_t k = 0; k < nd; k++) if (!isfinite(D[k])) { *code = 1; return SL_OK; }
-        int st = sl_r_hclust(N, 2, memb.data(), D.data(), merge.data(), height.data(), ord.data());
+        int st = slc_r_hclust(N, 2, memb.data(), D.data(), merge.data(), height.data(), ord.data());
         if (st != SL_OK) return sl_fail(cx, st, "hclust: %s", st == SL_ENOMEM ? "kein Speicher" : "interner Fehler");
         for (int i = 0; i < N; i++) w[i] = 1;
         std::vector<std::vector<int> > cl(1), nx;
@@ -416,8 +439,8 @@ int sl_pf_hrp(sl_ctx *cx, int N, const double *S, double *w, int *nwarn, int *co
             const double s = sl_r_sum(k, iv.data(), 0);
             for (int i = 0; i < k; i++) iv[i] = iv[i] / s;
             double q = 0.0;
-            sl_matmul(1, k, k, iv.data(), sub.data(), t.data());
-            sl_matmul(1, k, 1, t.data(), iv.data(), &q);
+            slc_matmul(1, k, k, iv.data(), sub.data(), t.data());
+            slc_matmul(1, k, 1, t.data(), iv.data(), &q);
             return q;
         };
         while (!cl.empty()) {
@@ -448,6 +471,8 @@ int sl_pf_cpcv_masks(sl_ctx *cx, int64_t T, const int32_t *grp, int k, const int
     int64_t t, a, b, u;
     const int64_t after = purge > embargo ? purge : embargo;
     if (T < 0 || k < 0 || purge < 0 || embargo < 0) return sl_fail(cx, SL_EARG, "interner Fehler: sl_pf_cpcv_masks");
+    if ((T > 0 && (!grp || !test || !train)) || (k > 0 && !combo))
+        return sl_fail(cx, SL_EARG, "interner Fehler: sl_pf_cpcv_masks: Feld fehlt (NULL)");
     for (t = 0; t < T; t++) {
         int in = 0;
         for (int j = 0; j < k && !in; j++) in = grp[t] == combo[j];

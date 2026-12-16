@@ -32,10 +32,18 @@ PyObject* r_wf_windows(PyObject*, PyObject* args) {
     std::vector<int64_t> ptr;
     const int32_t* idx = nullptr;
     if (optr != Py_None) {
-        if (!(q[6] >= 0) || !ext::get(optr, pb, 'd', false, fn, "nb_ptr", (Py_ssize_t) q[6] + 1) ||
+        if (!(q[6] >= 0 && q[6] < 9007199254740992.0) ||
+            !ext::get(optr, pb, 'd', false, fn, "nb_ptr", (Py_ssize_t) q[6] + 1) ||
             !ext::get(oidx, ib, 'i', false, fn, "nb_idx")) return nullptr;
+        // Werte von nb_ptr ganzzahlig in [0, 2^53] vor der Umwandlung (falsch: interner Fehler)
+        if (!ext::run([&] {
+                for (Py_ssize_t i = 0; i < pb.n; ++i)
+                    simlev::ueb_par_i64_(fn, "nb_ptr", pb.d()[i], 0, 9007199254740992.0);
+            }, false)) return nullptr;
         ptr.assign(pb.d(), pb.d() + pb.n);
-        if (ptr.back() > (int64_t) ib.n) { PyErr_SetString(PyExc_ValueError, "interner Fehler: wf_windows: nb_idx"); return nullptr; }
+        if (!ptr.empty() && ptr.back() > (int64_t) ib.n) {
+            PyErr_SetString(PyExc_ValueError, "interner Fehler: wf_windows: nb_idx"); return nullptr;
+        }
         idx = ib.i();
     }
     int32_t *pr = nullptr, *ps = nullptr;
@@ -55,9 +63,18 @@ PyObject* r_wf_windows(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::wf_windows(n, N, R.d(), day.d(), q[0], q[1], q[2], (int) q[3], (int) q[4], (int) q[5], (int64_t) q[6],
-                                    cols.i(), ptr.empty() ? nullptr : ptr.data(), idx, q[7], (int) q[8], (int) q[9], &nw, pr, ps,
-                                    pv, &nf, &nv, t.data(), &code, &wo, &cx);
+            // ganzzahlige Steuerwerte erst nach der Bereichspruefung des Kerns umwandeln (falsch: interner Fehler)
+            const int anchored = simlev::por_par_int_(fn, "par[3]", q[3], 0, 1);
+            const int metric = simlev::por_par_int_(fn, "par[4]", q[4], 0, 3);
+            const int corr = simlev::por_par_int_(fn, "par[5]", q[5], 0, 2);
+            const int64_t nres = simlev::ueb_par_i64_(fn, "par[6]", q[6], 0, 9007199254740992.0);
+            const int regel = simlev::por_par_int_(fn, "par[8]", q[8], 0, 1);
+            const int art = simlev::por_par_int_(fn, "par[9]", q[9], 0, 0);
+            ok = simlev::wf_windows(n, N, (int64_t) R.n, R.d(), (int64_t) day.n, day.d(), q[0], q[1], q[2], anchored,
+                                    metric, corr, nres, (int64_t) cols.n, cols.i(), (int64_t) ptr.size(),
+                                    ptr.empty() ? nullptr : ptr.data(), idx ? (int64_t) ib.n : 0, idx, q[7], regel, art,
+                                    &nw, (int64_t) rows.n, pr, (int64_t) sel.n, ps, (int64_t) val.n, pv, &nf, &nv,
+                                    t.data(), &code, &wo, &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_SetString(PyExc_ValueError, "interner Fehler: wf_windows"); return nullptr; }
     if (pr) for (int k = 0; k < N; ++k) tl.i()[k] = t[(size_t) k];
@@ -87,8 +104,9 @@ PyObject* r_wf_series(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::wf_series(n, N, R.d(), day.d(), nw, rows.i(), sel.i(), val.d(), &m, tr.i(), se.d(), &h, o + 1, o + 4,
-                                   o + 5, &cx);
+            ok = simlev::wf_series(n, N, (int64_t) R.n, R.d(), (int64_t) day.n, day.d(), nw, (int64_t) rows.n, rows.i(),
+                                   (int64_t) sel.n, sel.i(), (int64_t) val.n, val.d(), &m, tr.i(), (int64_t) se.n,
+                                   se.d(), &h, (int64_t) out.n - 1, o + 1, o + 4, (int64_t) out.n - 5, o + 5, &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_SetString(PyExc_ValueError, "interner Fehler: wf_series"); return nullptr; }
     o[0] = h;
@@ -126,7 +144,8 @@ PyObject* r_pbo_cscv(PyObject*, PyObject* args) {
     if (!ext::get(ol, lam, 'd', true, fn, "lam", C) || !ext::get(oi, isb, 'd', true, fn, "isb", C) ||
         !ext::get(oo, oosb, 'd', true, fn, "oosb", C) || !ext::get(om, oosm, 'd', true, fn, "oosm", C)) return nullptr;
     if (!ext::run([&] {
-            simlev::pbo_cscv(S, N, C, B.d(), T.d(), cb.i(), half, metric, lam.d(), isb.d(), oosb.d(), oosm.d());
+            simlev::pbo_cscv(S, N, C, (int64_t) B.n, B.d(), (int64_t) T.n, T.d(), (int64_t) cb.n, cb.i(), half, metric,
+                             lam.d(), isb.d(), oosb.d(), oosm.d());
         }, false)) return nullptr;                       // mit GIL: Abbruchpruefung je Block
     Py_RETURN_NONE;
 }
@@ -175,9 +194,16 @@ PyObject* r_sharpe_delta(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::sharpe_delta((int64_t) ra.n, ra.d(), rb.d(), (int64_t) day.n, day.d(), q[0], (int) q[1], (int) q[2],
-                                      (int) q[3], (int) q[4], q[5], (int) q[6], (int) q[7], out.d(), aux.d(), &blk, &fertig,
-                                      &code, &flags, &cx);
+            // ganzzahlige Steuerwerte erst nach der Bereichspruefung des Kerns umwandeln (falsch: interner Fehler)
+            const int method = simlev::por_par_int_(fn, "par[1]", q[1], 0, 1);
+            const int stud = simlev::por_par_int_(fn, "par[2]", q[2], 0, 1);
+            const int kern = simlev::por_par_int_(fn, "par[3]", q[3], 1, 2);
+            const int prew = simlev::por_par_int_(fn, "par[4]", q[4], 0, 1);
+            const int regel = simlev::por_par_int_(fn, "par[6]", q[6], 0, 1);
+            const int ident = simlev::por_par_int_(fn, "par[7]", q[7], 0, 1);
+            ok = simlev::sharpe_delta((int64_t) ra.n, ra.d(), (int64_t) rb.n, rb.d(), (int64_t) day.n, day.d(), q[0],
+                                      method, stud, kern, prew, q[5], regel, ident, (int64_t) out.n, out.d(),
+                                      (int64_t) aux.n, aux.d(), &blk, &fertig, &code, &flags, &cx);
         })) return nullptr;
     if (!ok) { PyErr_SetString(PyExc_ValueError, "interner Fehler: sharpe_delta"); return nullptr; }
     inf.d()[0] = blk; inf.d()[1] = fertig; inf.d()[2] = code; inf.d()[3] = flags;
@@ -202,8 +228,12 @@ PyObject* r_sharpe_boot(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::sharpe_boot((int64_t) ra.n, ra.d(), rb.d(), (int) q[0], q[1], (int64_t) q[2], q + 4, (int) q[3], &r,
-                                     out.d(), &nbad, &cx);
+            // ganzzahlige Steuerwerte erst nach der Bereichspruefung des Kerns umwandeln (falsch: interner Fehler)
+            const int stud = simlev::por_par_int_(fn, "par[0]", q[0], 0, 1);
+            const int regel = simlev::por_par_int_(fn, "par[3]", q[3], 0, 1);
+            const int64_t B = simlev::ueb_par_i64_(fn, "par[2]", q[2], 0, 9007199254740992.0);
+            ok = simlev::sharpe_boot((int64_t) ra.n, ra.d(), (int64_t) rb.n, rb.d(), stud, q[1], B, (int64_t) par.n - 4,
+                                     q + 4, regel, &r, (int64_t) out.n, out.d(), &nbad, &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_Format(PyExc_ValueError, "interner Fehler: sharpe_boot%s%s", cx.msg[0] ? ": " : "", cx.msg); return nullptr; }
     out.d()[9] = (double) nbad;
@@ -231,8 +261,9 @@ PyObject* r_reality_check(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::reality_check(T, K, R.d(), b.d(), par.d()[0], (int64_t) par.d()[1], &r, fb.d(), out.d(), &best,
-                                       &blk, &cx);
+            const int64_t B = simlev::ueb_par_i64_(fn, "par[1]", par.d()[1], 0, 9007199254740992.0);
+            ok = simlev::reality_check(T, K, (int64_t) R.n, R.d(), (int64_t) b.n, b.d(), par.d()[0], B, &r, fb.d(),
+                                       out.d(), &best, &blk, &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_Format(PyExc_ValueError, "interner Fehler: reality_check%s%s", cx.msg[0] ? ": " : "", cx.msg); return nullptr; }
     out.d()[4] = best; out.d()[5] = blk;
@@ -277,7 +308,8 @@ static PyObject *slc_ana_period_returns(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o, &vo, 1, N * G, "out");
     if (r < 0) { rel(&vR); rel(&vl); rel(&vo); return NULL; }
     ctx_init(&cx);
-    st = sl_ana_period_returns(&cx, n, N, (const double *) vR.buf, G, (const int64_t *) vl.buf, (double *) vo.buf);
+    st = sl_ana_period_returns(&cx, n, N, (int64_t) (vR.len / 8), (const double *) vR.buf, G, (const int64_t *) vl.buf,
+                               (int64_t) (vo.len / 8), (double *) vo.buf);
     rel(&vR); rel(&vl); rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -350,8 +382,8 @@ static PyObject *slc_ps_levels(PyObject *self, PyObject *args)
     if (hull_buf(o, &vo, 1, 8, "d", -1, "out", 1) < 0) return NULL;
     if (o != Py_None) cnt = (int64_t) (vo.len / 8);
     ctx_init(&cx);
-    st = sl_ps_levels(&cx, lo, hi, sp, (int64_t) n, kind, integer, typ, 0, o == Py_None ? NULL : (double *) vo.buf,
-                      &cnt, &rint);
+    st = sl_ps_levels(&cx, lo, hi, sp, (int64_t) n, kind, integer, typ, 0, (int64_t) (vo.len / 8),
+                      o == Py_None ? NULL : (double *) vo.buf, &cnt, &rint);
     rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(Li)", (long long) cnt, rint);
@@ -394,7 +426,7 @@ static PyObject *slc_ps_lhs(PyObject *self, PyObject *args)
     if (ps_state(s, &vs, &r) < 0) return NULL;
     if (DBUF(o, &vo, 1, (Py_ssize_t) (m * p), "U") < 0) { rel(&vs); return NULL; }
     ctx_init(&cx);
-    st = sl_ps_lhs(&cx, &r, (int64_t) m, p, lhs, (double *) vo.buf);
+    st = sl_ps_lhs(&cx, &r, (int64_t) m, p, lhs, (int64_t) (vo.len / 8), (double *) vo.buf);
     if (st == SL_OK) memcpy(vs.buf, r.s, 32);
     rel(&vs); rel(&vo);
     if (finish(&cx, st) < 0) return NULL;
@@ -412,14 +444,18 @@ static PyObject *slc_ps_nb_grid(PyObject *self, PyObject *args)
     sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OLiOdOO", &L, &n, &d, &nl, &radius, &ptr, &idx)) return NULL;
-    if (n < 0 || d < 1) { PyErr_SetString(PyExc_ValueError, "interner Fehler: ps_nb_grid: Abmessungen"); return NULL; }
-    if (hull_buf(L, &vl, 0, 4, "il", (Py_ssize_t) (n * d), "L", 0) < 0) return NULL;
+    long long nd = 0;
+    if (n < 0 || d < 1 || __builtin_mul_overflow(n, (long long) d, &nd) || nd > PY_SSIZE_T_MAX || n >= PY_SSIZE_T_MAX) {
+        PyErr_SetString(PyExc_ValueError, "interner Fehler: ps_nb_grid: Abmessungen"); return NULL;
+    }
+    if (hull_buf(L, &vl, 0, 4, "il", (Py_ssize_t) nd, "L", 0) < 0) return NULL;
     if (hull_buf(nl, &vn, 0, 8, "lq", d, "nl", 0) < 0) { rel(&vl); return NULL; }
     if (hull_buf(ptr, &vp, 1, 8, "lq", (Py_ssize_t) n + 1, "ptr", 0) < 0) { rel(&vl); rel(&vn); return NULL; }
     if (hull_buf(idx, &vi, 1, 4, "il", -1, "idx", 1) < 0) { rel(&vl); rel(&vn); rel(&vp); return NULL; }
     ctx_init(&cx);
-    st = sl_ps_neighbours_grid(&cx, (int64_t) n, d, (const int32_t *) vl.buf, (const int64_t *) vn.buf, radius,
-                               (int64_t *) vp.buf, idx == Py_None ? NULL : (int32_t *) vi.buf);
+    st = sl_ps_neighbours_grid(&cx, (int64_t) n, d, (int64_t) (vl.len / 4), (const int32_t *) vl.buf,
+                               (int64_t) (vn.len / 8), (const int64_t *) vn.buf, radius, (int64_t) (vp.len / 8),
+                               (int64_t *) vp.buf, (int64_t) (vi.len / 4), idx == Py_None ? NULL : (int32_t *) vi.buf);
     rel(&vl); rel(&vn); rel(&vp); rel(&vi);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -441,7 +477,8 @@ static PyObject *slc_ps_nb_knn(PyObject *self, PyObject *args)
     if (DBUF(X, &vx, 0, (Py_ssize_t) (n * p), "X") < 0) return NULL;
     if (hull_buf(idx, &vi, 1, 4, "il", (Py_ssize_t) (n * kk), "idx", 0) < 0) { rel(&vx); return NULL; }
     ctx_init(&cx);
-    st = sl_ps_neighbours_knn(&cx, (int64_t) n, p, (const double *) vx.buf, k, (int32_t *) vi.buf);
+    st = sl_ps_neighbours_knn(&cx, (int64_t) n, p, (int64_t) (vx.len / 8), (const double *) vx.buf, k,
+                              (int64_t) (vi.len / 4), (int32_t *) vi.buf);
     rel(&vx); rel(&vi);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;

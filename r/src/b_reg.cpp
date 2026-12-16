@@ -25,8 +25,11 @@ extern "C" SEXP C_hmm_em_core(SEXP s_X, SEXP s_k, SEXP s_mu, SEXP s_S, SEXP s_A,
     std::copy(mu0.begin(), mu0.end(), mu.ptr); std::copy(S0.begin(), S0.end(), S.ptr); std::copy(A0.begin(), A0.end(), A.ptr);
     double ll = 0.0;
     int iter = 0, abbruch = 0;
-    if (simlev::hmm_em(Tn, d, k, X.ptr, mu.ptr, S.ptr, A.ptr, p0.ptr, sl::as_int(s_n), sl::as_double(s_tol), ridge.ptr,
-                       &ll, filt.ptr, smooth.ptr, lB.ptr, &iter, &abbruch))
+    if (simlev::hmm_em(Tn, d, k, (int64_t) XLENGTH(X.sexp), X.ptr, (int64_t) XLENGTH(mu.sexp), mu.ptr,
+                       (int64_t) XLENGTH(S.sexp), S.ptr, (int64_t) XLENGTH(A.sexp), A.ptr, (int64_t) XLENGTH(p0.sexp),
+                       p0.ptr, sl::as_int(s_n), sl::as_double(s_tol), (int64_t) XLENGTH(ridge.sexp), ridge.ptr, &ll,
+                       (int64_t) XLENGTH(filt.sexp), filt.ptr, (int64_t) XLENGTH(smooth.sexp), smooth.ptr,
+                       (int64_t) XLENGTH(lB.sexp), lB.ptr, &iter, &abbruch))
       return R_NilValue;
     return sl::named_list("mu", mu, "S", S, "A", A, "p0", p0, "ll", ll, "filtered", filt, "smoothed", smooth, "lB", lB,
                           "iter", iter, "abbruch", abbruch);

@@ -31,8 +31,12 @@ function _rb_approx(x::Vector{Float64}, y::Vector{Float64}, v::Vector{Float64}, 
                     yright::Float64, f::Float64)
     length(y) == length(x) || error("_rb_approx: x und y verschieden lang")
     out = Vector{Float64}(undef, length(v))
-    ccall((:sl_r_approx, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Float64, Float64,
-                                          Float64, Ptr{Float64}), length(x), x, y, length(v), v, method, yleft, yright, f, out)
+    cx = SimLev.SLib._ctx()
+    st = ccall((:sl_r_approx, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Float64, Float64,
+                Float64, Ptr{Float64}),
+               cx, length(x), x, Int64(length(y)), y, length(v), v, method, yleft, yright, f, out)
+    SimLev.SLib._finish(cx, st)
     out
 end
 
@@ -44,8 +48,10 @@ function _rb_cov(x::Vector{Float64}, n::Int, ncx::Int, y::Union{Nothing,Vector{F
     sd0 = Ref{Cint}(0)
     cx = SLib._ctx()
     st = ccall((:sl_r_cov, LIBSLC), Cint,
-               (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}, Ref{Cint}),
-               cx, n, ncx, x, ncy, y === nothing ? Ptr{Float64}(C_NULL) : y, use, kendall, cor, ans, sd0)
+               (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Int64, Ptr{Float64}, Cint, Cint, Cint, Int64,
+                Ptr{Float64}, Ref{Cint}),
+               cx, n, ncx, Int64(length(x)), x, ncy, y === nothing ? Int64(0) : Int64(length(y)),
+               y === nothing ? Ptr{Float64}(C_NULL) : y, use, kendall, cor, Int64(length(ans)), ans, sd0)
     SLib._finish(cx, st)
     return reshape(ans, ncx, ncy), sd0[] != 0
 end
@@ -55,8 +61,11 @@ function _rb_dist(X::Matrix{Float64}, method::Int, p::Float64)
     nr, nc = size(X)
     out = Vector{Float64}(undef, nr * (nr - 1) ÷ 2)
     warn = Ref{Cint}(0)
-    ccall((:sl_r_dist, LIBSLC), Cvoid, (Int64, Int64, Ptr{Float64}, Cint, Float64, Ptr{Float64}, Ref{Cint}),
-          nr, nc, X, method, p, out, warn)
+    cx = SLib._ctx()
+    st = ccall((:sl_r_dist, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Float64, Int64, Ptr{Float64}, Ref{Cint}),
+               cx, nr, nc, Int64(length(X)), X, method, p, Int64(length(out)), out, warn)
+    SLib._finish(cx, st)
     out, warn[] != 0
 end
 
@@ -65,9 +74,13 @@ function _rb_hclust(n::Int, iopt::Int, membr::Vector{Float64}, diss::Vector{Floa
     merge = Matrix{Int64}(undef, n - 1, 2)
     height = Vector{Float64}(undef, n - 1)
     order = Vector{Int64}(undef, n)
-    st = ccall((:sl_r_hclust, LIBSLC), Cint, (Int64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ptr{Float64}, Ptr{Int64}),
-               n, iopt, membr, diss, merge, height, order)
-    st == 0 || throw(OutOfMemoryError())
+    cx = SLib._ctx()
+    st = ccall((:sl_r_hclust, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Int64}, Int64, Ptr{Float64},
+                Ptr{Int64}),
+               cx, n, iopt, membr, Int64(length(diss)), diss, Int64(length(merge)), merge, Int64(length(height)),
+               height, order)
+    _rb_finish(cx, st)
     merge, height, order
 end
 
@@ -87,9 +100,12 @@ end
 
 "scale an Ort und Stelle: center/scale 0 nein, 1 berechnen (nach cen/sc), 2 vorgegeben."
 function _rb_scale!(X::Matrix{Float64}, center::Int, cen::Vector{Float64}, scale::Int, sc::Vector{Float64})
-    st = ccall((:sl_r_scale, LIBSLC), Cint, (Int64, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Cint, Ptr{Float64}),
-               size(X, 1), size(X, 2), X, center, cen, scale, sc)
-    st == 0 || throw(OutOfMemoryError())
+    cx = SLib._ctx()
+    st = ccall((:sl_r_scale, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}),
+               cx, size(X, 1), size(X, 2), Int64(length(X)), X, center, Int64(length(cen)), cen, scale,
+               Int64(length(sc)), sc)
+    _rb_finish(cx, st)
     X
 end
 
@@ -99,10 +115,12 @@ function _rb_regularize(x::Vector{Float64}, y::Vector{Float64}, narm::Bool, mode
     n = length(x)
     xo = Vector{Float64}(undef, n); yo = Vector{Float64}(undef, n); grp = Vector{Int64}(undef, n)
     m = Ref{Int64}(0); nout = Ref{Int64}(0); col = Ref{Cint}(0); kna = Ref{Cint}(0)
+    cx = SLib._ctx()
     st = ccall((:sl_r_regularize, LIBSLC), Cint,
-               (Int64, Ptr{Float64}, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}, Ref{Int64},
-                Ref{Int64}, Ref{Cint}, Ref{Cint}), n, x, y, narm, mode, mean, xo, yo, grp, m, nout, col, kna)
-    st == 0 || throw(OutOfMemoryError())
+               (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64},
+                Ptr{Int64}, Ref{Int64}, Ref{Int64}, Ref{Cint}, Ref{Cint}),
+               cx, n, x, Int64(length(y)), y, narm, mode, mean, xo, yo, grp, m, nout, col, kna)
+    _rb_finish(cx, st)
     xo, yo, grp, Int(m[]), Int(nout[]), col[] != 0, kna[] != 0
 end
 
@@ -111,9 +129,11 @@ function _rb_filter(x::Vector{Float64}, f::Vector{Float64}, recursive::Bool, sid
                     init::Vector{Float64})
     out = Vector{Float64}(undef, length(x))
     if recursive
-        st = ccall((:sl_r_filter_rec, LIBSLC), Cint, (Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
-                   length(x), x, length(f), f, init, out)
-        st == 0 || throw(OutOfMemoryError())
+        cx = SLib._ctx()
+        st = ccall((:sl_r_filter_rec, LIBSLC), Cint,
+                   (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64}),
+                   cx, length(x), x, length(f), f, Int64(length(init)), init, out)
+        _rb_finish(cx, st)
     else
         ccall((:sl_r_filter_conv, LIBSLC), Cvoid, (Int64, Ptr{Float64}, Int64, Ptr{Float64}, Cint, Cint, Ptr{Float64}),
               length(x), x, length(f), f, sides, circular, out)

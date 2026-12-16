@@ -49,8 +49,10 @@ extern "C" SEXP C_ind_mask(SEXP s_x, SEXP s_filled, SEXP s_day, SEXP s_mode, SEX
     // seit 1.6.6: leeres filled (0 Zeilen) mit gueltigem Zeiger (data() eines leeren Vektors kann
     // nullptr sein, der Kern liest das als "filled fehlt"; Python und Julia uebergeben einen gueltigen Zeiger)
     static const int32_t leer = 0;
-    simlev::ind::trading_mask(x.ptr, m, s_filled == R_NilValue ? nullptr : (filled.empty() ? &leer : filled.data()),
-                              s_day == R_NilValue ? nullptr : day.ptr, mode, regel, ohne ? nullptr : mk.data(), cnt, &ppy);
+    simlev::ind::trading_mask(x.ptr, m, s_filled == R_NilValue ? 0 : (int64_t) filled.size(),
+                              s_filled == R_NilValue ? nullptr : (filled.empty() ? &leer : filled.data()),
+                              s_day == R_NilValue ? 0 : (int64_t) day.size(), s_day == R_NilValue ? nullptr : day.ptr,
+                              mode, regel, ohne ? nullptr : mk.data(), simlev::ind::Z_N, cnt, &ppy);
     SEXP mask = R_NilValue;
     if (!ohne) {
       mask = sl::alloc(LGLSXP, m);
@@ -103,7 +105,9 @@ extern "C" SEXP C_ind_mask_gemeinsam(SEXP s_n, SEXP s_X, SEXP s_filled, SEXP s_d
       }
     }
     std::vector<int32_t> mk((std::size_t) m);
-    simlev::ind::trading_mask_gemeinsam(s_X == R_NilValue ? nullptr : X.data(), m, k, F.data(), hat.data(),
+    simlev::ind::trading_mask_gemeinsam((int64_t) X.size(), s_X == R_NilValue ? nullptr : X.data(), m, k,
+                                        (int64_t) F.size(), F.data(), (int64_t) hat.size(), hat.data(),
+                                        s_day == R_NilValue ? 0 : (int64_t) day.size(),
                                         s_day == R_NilValue ? nullptr : day.ptr, sl::as_int(s_mode),
                                         sl::as_int(s_regel), mk.data());
     SEXP mask = sl::alloc(LGLSXP, m);
@@ -291,7 +295,7 @@ SEXP C_sl_kal_hold(SEXP n, SEXP rows, SEXP M)
     }
     out = PROTECT(Rf_allocMatrix(REALSXP, (int) nn, (int) nc));
     ctx_init(&cx);
-    st = sl_kal_hold(&cx, nn, XLENGTH(rows), REAL(rows), mr, nc, REAL(M), REAL(out));
+    st = sl_kal_hold(&cx, nn, XLENGTH(rows), REAL(rows), mr, nc, XLENGTH(M), REAL(M), XLENGTH(out), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -369,7 +373,8 @@ SEXP C_sl_kal_ppy(SEXP day, SEXP zaehlt, SEXP regel)
     if (!Rf_isNull(zaehlt) && ((TYPEOF(zaehlt) != INTSXP && TYPEOF(zaehlt) != LGLSXP) || XLENGTH(zaehlt) != n))
         bad("kal_ppy: zaehlt");
     ctx_init(&cx);
-    st = sl_kal_ppy(&cx, n, REAL(day), Rf_isNull(zaehlt) ? NULL : INTEGER(zaehlt), int1k(regel, "kal_ppy: regel"), &ppy);
+    st = sl_kal_ppy(&cx, n, REAL(day), Rf_isNull(zaehlt) ? 0 : (int64_t) XLENGTH(zaehlt),
+                    Rf_isNull(zaehlt) ? NULL : INTEGER(zaehlt), int1k(regel, "kal_ppy: regel"), &ppy);
     finish(&cx, st, 0);
     return Rf_ScalarReal(ppy);
 }
@@ -416,10 +421,11 @@ SEXP C_sl_kal_termin(SEXP handel, SEXP n, SEXP k, SEXP rows, SEXP lag)
             ri[i] = (int64_t) REAL(rows)[i];
         }
     }
-    eff = (int64_t *) R_alloc((size_t) (m * (int64_t) kk > 0 ? m * (int64_t) kk : 1), sizeof(int64_t));
+    const int64_t ne = m * (int64_t) kk > 0 ? m * (int64_t) kk : 1;   /* Platz von eff */
+    eff = (int64_t *) R_alloc((size_t) ne, sizeof(int64_t));
     ctx_init(&cx);
-    st = sl_kal_termin(&cx, (int64_t) nn, (int64_t) kk, Rf_isNull(handel) ? NULL : INTEGER(handel), m, ri,
-                       (int64_t) lg, eff);
+    st = sl_kal_termin(&cx, (int64_t) nn, (int64_t) kk, Rf_isNull(handel) ? 0 : (int64_t) XLENGTH(handel),
+                       Rf_isNull(handel) ? NULL : INTEGER(handel), m, ri, (int64_t) lg, ne, eff);
     finish(&cx, st, 0);
     return idx_vec(eff, m * (int64_t) kk, -1);
 }
@@ -442,13 +448,15 @@ SEXP C_sl_kal_raster(SEXP day, SEXP X, SEXP k)
     if (!(kk >= 0) || kk > 1e6 || (double) XLENGTH(X) != (double) n * kk) bad("kal_raster: X");
     zl = (int64_t *) R_alloc((size_t) (n > 0 ? n : 1), sizeof(int64_t));
     ctx_init(&cx);
-    st = sl_kal_raster(&cx, (int64_t) n, REAL(day), (int64_t) kk, NULL, &g, zl, NULL, NULL);
+    st = sl_kal_raster(&cx, (int64_t) n, REAL(day), (int64_t) kk, 0, NULL, &g, zl, 0, NULL, 0, NULL);
     finish(&cx, st, 0);
     if (g < 0) return R_NilValue;
-    xg = (double *) R_alloc((size_t) (g * (int64_t) kk > 0 ? g * (int64_t) kk : 1), sizeof(double));
+    const int64_t nxg = g * (int64_t) kk > 0 ? g * (int64_t) kk : 1;   /* Platz von xg */
+    xg = (double *) R_alloc((size_t) nxg, sizeof(double));
     tg = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) g));
     ctx_init(&cx);
-    st = sl_kal_raster(&cx, (int64_t) n, REAL(day), (int64_t) kk, REAL(X), &g, NULL, xg, REAL(tg));
+    st = sl_kal_raster(&cx, (int64_t) n, REAL(day), (int64_t) kk, XLENGTH(X), REAL(X), &g, NULL, nxg, xg, XLENGTH(tg),
+                       REAL(tg));
     finish(&cx, st, 1);
     zv = PROTECT(Rf_allocVector(REALSXP, n));
     for (i = 0; i < n; i++) REAL(zv)[i] = (double) zl[i];
@@ -485,11 +493,11 @@ SEXP C_sl_kal_kalender(SEXP art, SEXP len, SEXP tage, SEXP lo, SEXP hi)
     for (q = 0; q < nq; q++) { ln[q] = (int64_t) REAL(len)[q]; tot += ln[q]; }
     if (tot != XLENGTH(tage)) bad("kal_kalender: len");
     ctx_init(&cx);
-    st = sl_kal_kalender(&cx, a, nq, ln, REAL(tage), l, h, NULL, &m);
+    st = sl_kal_kalender(&cx, a, nq, ln, XLENGTH(tage), REAL(tage), l, h, 0, NULL, &m);
     finish(&cx, st, 0);
     out = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t) m));
     ctx_init(&cx);
-    st = sl_kal_kalender(&cx, a, nq, ln, REAL(tage), l, h, REAL(out), &m);
+    st = sl_kal_kalender(&cx, a, nq, ln, XLENGTH(tage), REAL(tage), l, h, XLENGTH(out), REAL(out), &m);
     finish(&cx, st, 1);
     out = PROTECT(Rf_xlengthgets(out, (R_xlen_t) m));
     UNPROTECT(2);
@@ -535,18 +543,19 @@ SEXP C_sl_cal_fill(SEXP cols, SEXP day, SEXP d0, SEXP nd, SEXP filled)
     for (k = 0; k < XLENGTH(cols); k++) {
         v = VECTOR_ELT(cols, k);
         if (XLENGTH(v) != n) bad("cal_fill: Spaltenlaenge");
+        st = SL_OK;
         switch (TYPEOF(v)) {
         case REALSXP:
             o = Rf_allocVector(REALSXP, m); SET_VECTOR_ELT(out, k, o);
-            sl_cal_fill_real(m, src, REAL(v), 1, REAL(o));
+            st = sl_cal_fill_real(&cx, m, src, XLENGTH(v), REAL(v), 1, REAL(o));
             break;
         case INTSXP:
             o = Rf_allocVector(INTSXP, m); SET_VECTOR_ELT(out, k, o);
-            sl_cal_fill_int(m, src, INTEGER(v), 1, 0, INTEGER(o));
+            st = sl_cal_fill_int(&cx, m, src, XLENGTH(v), INTEGER(v), 1, 0, INTEGER(o));
             break;
         case LGLSXP:
             o = Rf_allocVector(LGLSXP, m); SET_VECTOR_ELT(out, k, o);
-            sl_cal_fill_int(m, src, LOGICAL(v), 2, k + 1 == fpos ? 1 : 0, LOGICAL(o));
+            st = sl_cal_fill_int(&cx, m, src, XLENGTH(v), LOGICAL(v), 2, k + 1 == fpos ? 1 : 0, LOGICAL(o));
             break;
         case STRSXP:
             o = Rf_allocVector(STRSXP, m); SET_VECTOR_ELT(out, k, o);
@@ -556,6 +565,7 @@ SEXP C_sl_cal_fill(SEXP cols, SEXP day, SEXP d0, SEXP nd, SEXP filled)
             UNPROTECT(1);
             bad("cal_fill: Spaltentyp");
         }
+        if (st != SL_OK) finish(&cx, st, 1);
     }
     UNPROTECT(1);
     return out;

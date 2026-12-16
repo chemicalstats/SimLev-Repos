@@ -15,7 +15,7 @@ static SEXP proj_box_simplex_r(sl::NumVec v, sl::NumVec lo, sl::NumVec hi) {
   need_len(lo.size(), n, "proj_box_simplex", "lo");
   need_len(hi.size(), n, "proj_box_simplex", "hi");
   sl::NumVec out = sl::new_num(n);
-  simlev::proj_box_simplex(v.begin(), lo.begin(), hi.begin(), n, out.begin());
+  simlev::proj_box_simplex(v.begin(), (int64_t) lo.size(), lo.begin(), (int64_t) hi.size(), hi.begin(), n, out.begin());
   return out.sexp;
 }
 
@@ -95,8 +95,13 @@ extern "C" SEXP C_opt_weights(SEXP s_R, SEXP s_S, SEXP s_mu, SEXP s_lo, SEXP s_h
     sl::NumVec w = sl::new_num(N), warn = sl::new_num(8);
     int64_t nw[8];
     int code = 0, info = 0;
-    if (!simlev::opt_weights(R.nrow(), N, R.begin(), S.begin(), par[0], mu, (int) par[1], lo.ptr, hi.ptr, par[2], par[3], bu,
-                             par[4], (int) par[5], (int) par[6], w.ptr, &code, nw, &info, &cx))
+    const int method = simlev::por_par_int_("opt_weights", "par[1]", par[1], 1, 10);
+    const int coarse = simlev::por_par_int_("opt_weights", "par[5]", par[5], 0, 1);
+    const int regel = simlev::por_par_int_("opt_weights", "par[6]", par[6], 0, 1);
+    if (!simlev::opt_weights(R.nrow(), N, (int64_t) XLENGTH(s_R), R.begin(), (int64_t) XLENGTH(s_S), S.begin(), par[0],
+                             mu ? (int64_t) muv.size() : 0, mu, method, (int64_t) lo.size(), lo.ptr,
+                             (int64_t) hi.size(), hi.ptr, par[2], par[3], bu ? (int64_t) buv.size() : 0, bu, par[4],
+                             coarse, regel, w.ptr, &code, 8, nw, &info, &cx))
       sl::stop("interner Fehler: opt_weights%s%s", cx.msg[0] ? ": " : "", cx.msg);
     for (int i = 0; i < 8; ++i) warn.ptr[i] = (double) nw[i];
     return sl::named_list("w", w, "code", code, "warn", warn, "info", info, "msg", code == 4 ? cx.msg : "");
@@ -121,8 +126,10 @@ extern "C" SEXP C_frontier(SEXP s_R, SEXP s_S, SEXP s_lo, SEXP s_hi, SEXP s_par)
     std::vector<unsigned char> keep((size_t) n);
     int64_t nneg = 0;
     int code = 0;
-    if (!simlev::frontier(R.nrow(), N, R.begin(), S.begin(), par[0], lo.ptr, hi.ptr, n, par[2], W.begin(), ret.ptr, vol.ptr,
-                          sh.ptr, keep.data(), m.ptr, av.ptr, &nneg, &code, &cx))
+    if (!simlev::frontier(R.nrow(), N, (int64_t) XLENGTH(s_R), R.begin(), (int64_t) XLENGTH(s_S), S.begin(), par[0],
+                          (int64_t) lo.size(), lo.ptr, (int64_t) hi.size(), hi.ptr, n, par[2],
+                          (int64_t) XLENGTH(W.sexp), W.begin(), ret.ptr, vol.ptr, sh.ptr, keep.data(), m.ptr, av.ptr,
+                          &nneg, &code, &cx))
       sl::stop("interner Fehler: frontier%s%s", cx.msg[0] ? ": " : "", cx.msg);
     std::vector<int> kv(keep.begin(), keep.end());
     return sl::named_list("W", W, "ret", ret, "vol", vol, "sharpe", sh, "keep", kv, "m", m, "avol", av, "nneg", (double) nneg,
@@ -191,8 +198,9 @@ SEXP C_sl_scen_ep_prep(SEXP X, SEXP prior, SEXP own, SEXP ctr)
     SET_VECTOR_ELT(out, 2, Rf_allocVector(REALSXP, K));
     SET_VECTOR_ELT(out, 3, Rf_allocVector(LGLSXP, K));
     ctx_init(&cx);
-    st = sl_scen_ep_prep(&cx, T, (int) K, REAL(X), prior == R_NilValue ? NULL : REAL(prior), ow, REAL(ctr),
-                         REAL(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 1)), REAL(VECTOR_ELT(out, 2)), fl);
+    st = sl_scen_ep_prep(&cx, T, (int) K, (int64_t) XLENGTH(X), REAL(X), prior == R_NilValue ? NULL : REAL(prior), ow,
+                         (int64_t) XLENGTH(ctr), REAL(ctr), REAL(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 1)),
+                         REAL(VECTOR_ELT(out, 2)), fl);
     finish(&cx, st, 1);
     for (R_xlen_t j = 0; j < K; j++) LOGICAL(VECTOR_ELT(out, 3))[j] = fl[j];
     UNPROTECT(1);
@@ -226,10 +234,13 @@ SEXP C_sl_scen_ep_solve(SEXP X, SEXP F, SEXP art, SEXP j1, SEXP j2, SEXP c1, SEX
     SET_VECTOR_ELT(out, 1, Rf_allocVector(REALSXP, m));
     SET_VECTOR_ELT(out, 2, Rf_allocVector(REALSXP, m));
     ctx_init(&cx);
-    st = sl_scen_ep_solve(&cx, T, (int) K, REAL(X), (int) nf, REAL(F), (int) m, INTEGER(art), INTEGER(j1), INTEGER(j2),
-                          REAL(c1), REAL(c2), REAL(val), REAL(s1), REAL(s2), INTEGER(sg), REAL(p),
-                          int1_strict(regel, "scen_ep_solve: regel"), REAL(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 1)),
-                          REAL(VECTOR_ELT(out, 2)), &vmax, &effn, &code, &conv);
+    st = sl_scen_ep_solve(&cx, T, (int) K, (int64_t) XLENGTH(X), REAL(X), (int) nf, (int64_t) XLENGTH(F), REAL(F),
+                          (int) m, INTEGER(art), (int64_t) XLENGTH(j1), INTEGER(j1), (int64_t) XLENGTH(j2), INTEGER(j2),
+                          (int64_t) XLENGTH(c1), REAL(c1), (int64_t) XLENGTH(c2), REAL(c2), (int64_t) XLENGTH(val),
+                          REAL(val), (int64_t) XLENGTH(s1), REAL(s1), (int64_t) XLENGTH(s2), REAL(s2),
+                          (int64_t) XLENGTH(sg), INTEGER(sg), REAL(p), int1_strict(regel, "scen_ep_solve: regel"),
+                          REAL(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 1)), REAL(VECTOR_ELT(out, 2)), &vmax, &effn,
+                          &code, &conv);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 3, Rf_ScalarReal(vmax));
     SET_VECTOR_ELT(out, 4, Rf_ScalarReal(effn));
@@ -256,8 +267,9 @@ SEXP C_sl_scen_wstats(SEXP X, SEXP ka, SEXP p, SEXP q)
     SET_VECTOR_ELT(out, 0, Rf_allocMatrix(REALSXP, (int) K, 4));
     SET_VECTOR_ELT(out, 1, Rf_allocMatrix(REALSXP, k1, k1));
     ctx_init(&cx);
-    st = sl_scen_wstats(&cx, T, (int) K, k1, REAL(X), REAL(p), REAL(q), REAL(VECTOR_ELT(out, 0)),
-                        REAL(VECTOR_ELT(out, 1)), &cw);
+    st = sl_scen_wstats(&cx, T, (int) K, k1, (int64_t) XLENGTH(X), REAL(X), REAL(p), (int64_t) XLENGTH(q), REAL(q),
+                        (int64_t) XLENGTH(VECTOR_ELT(out, 0)), REAL(VECTOR_ELT(out, 0)),
+                        (int64_t) XLENGTH(VECTOR_ELT(out, 1)), REAL(VECTOR_ELT(out, 1)), &cw);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 2, Rf_ScalarInteger(cw));
     UNPROTECT(1);
@@ -286,8 +298,8 @@ SEXP C_sl_pf_cov(SEXP R, SEXP type, SEXP scale)
     mat(R, &T, &N, "pf_cov: R");
     S = PROTECT(Rf_allocMatrix(REALSXP, N, N));
     ctx_init(&cx);
-    st = sl_pf_cov(&cx, T, N, REAL(R), int1_strict(type, "pf_cov: type"), num1(scale, "pf_cov: scale"), REAL(S),
-                   &code, w, 16, &nw);
+    st = sl_pf_cov(&cx, T, N, (int64_t) XLENGTH(R), REAL(R), int1_strict(type, "pf_cov: type"),
+                   num1(scale, "pf_cov: scale"), (int64_t) XLENGTH(S), REAL(S), &code, w, 16, &nw);
     finish(&cx, st, 1);
     if (nw > 16) nw = 16;
     out = PROTECT(liste(4, nm));
@@ -314,7 +326,7 @@ SEXP C_sl_pf_risk_parity(SEXP S, SEXP b)
     if (nr != N || TYPEOF(b) != REALSXP || XLENGTH(b) != N) bad("pf_risk_parity: b");
     w = PROTECT(Rf_allocVector(REALSXP, N));
     ctx_init(&cx);
-    st = sl_pf_risk_parity(&cx, N, REAL(S), REAL(b), REAL(w), &code, nw);
+    st = sl_pf_risk_parity(&cx, N, (int64_t) XLENGTH(S), REAL(S), (int64_t) XLENGTH(b), REAL(b), REAL(w), &code, 2, nw);
     finish(&cx, st, 1);
     out = PROTECT(liste(4, nm));
     SET_VECTOR_ELT(out, 0, w);
@@ -338,7 +350,7 @@ SEXP C_sl_pf_hrp(SEXP S)
     if (nr != N) bad("pf_hrp: S");
     w = PROTECT(Rf_allocVector(REALSXP, N));
     ctx_init(&cx);
-    st = sl_pf_hrp(&cx, N, REAL(S), REAL(w), &nw, &code);
+    st = sl_pf_hrp(&cx, N, (int64_t) XLENGTH(S), REAL(S), REAL(w), &nw, &code);
     finish(&cx, st, 1);
     out = PROTECT(liste(3, nm));
     SET_VECTOR_ELT(out, 0, w);

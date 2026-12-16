@@ -56,12 +56,14 @@ SEXP C_sl_series_dates(SEXP day, SEXP regel)
     need_real(day, "series_dates: day");
     rg = int1_strict(regel, "series_dates: regel");
     ctx_init(&cx);
-    st = sl_series_dates(&cx, XLENGTH(day), REAL(day), rg, &nf, NULL, NULL, NULL, NULL, &gap);
+    st = sl_series_dates(&cx, XLENGTH(day), REAL(day), rg, &nf, 0, NULL, 0, NULL, 0, NULL, 0, NULL, &gap);
     finish(&cx, st, 0);
     out = PROTECT(liste(5, nm));
     funde(out, 0, nf, 0, &row, &type, &value, &info, NULL);
     ctx_init(&cx);
-    st = sl_series_dates(&cx, XLENGTH(day), REAL(day), rg, &nf, row, type, value, info, &gap);
+    st = sl_series_dates(&cx, XLENGTH(day), REAL(day), rg, &nf, XLENGTH(VECTOR_ELT(out, 0)), row,
+                         XLENGTH(VECTOR_ELT(out, 1)), type, XLENGTH(VECTOR_ELT(out, 2)), value,
+                         XLENGTH(VECTOR_ELT(out, 3)), info, &gap);
     finish(&cx, st, 1);
     SET_VECTOR_ELT(out, 4, Rf_ScalarReal(gap));
     UNPROTECT(1);
@@ -83,15 +85,19 @@ SEXP C_sl_series_scan(SEXP v, SEXP handel, SEXP jump, SEXP revert, SEXP stale, S
     j = num1(jump, "series_scan: jump"); rv = num1(revert, "series_scan: revert"); sv = num1(stale, "series_scan: stale");
     rg = int1_strict(regel, "series_scan: regel");
     ctx_init(&cx);
-    st = sl_series_scan(&cx, XLENGTH(v), REAL(v), h, j, rv, (int64_t) sv, rg, &nf, NULL, NULL, NULL, NULL, NULL, summ,
-                        &first, &last, &code, &wo);
+    st = sl_series_scan(&cx, XLENGTH(v), REAL(v), Rf_isNull(handel) ? 0 : XLENGTH(handel), h, j, rv, (int64_t) sv, rg,
+                        &nf, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, (int64_t) (sizeof summ / sizeof summ[0]),
+                        summ, &first, &last, &code, &wo);
     finish(&cx, st, 0);
     out = PROTECT(liste(10, nm));
     if (code == 0) {
         funde(out, 0, nf, 1, &row, &type, &value, &info, &info2);
         ctx_init(&cx);
-        st = sl_series_scan(&cx, XLENGTH(v), REAL(v), h, j, rv, (int64_t) sv, rg, &nf, row, type, value, info, info2,
-                            summ, &first, &last, &code, &wo);
+        st = sl_series_scan(&cx, XLENGTH(v), REAL(v), Rf_isNull(handel) ? 0 : XLENGTH(handel), h, j, rv, (int64_t) sv,
+                            rg, &nf, XLENGTH(VECTOR_ELT(out, 0)), row, XLENGTH(VECTOR_ELT(out, 1)), type,
+                            XLENGTH(VECTOR_ELT(out, 2)), value, XLENGTH(VECTOR_ELT(out, 3)), info,
+                            XLENGTH(VECTOR_ELT(out, 4)), info2, (int64_t) (sizeof summ / sizeof summ[0]), summ, &first,
+                            &last, &code, &wo);
         finish(&cx, st, 1);
     }
     s = Rf_allocVector(REALSXP, 7);
@@ -130,7 +136,8 @@ SEXP C_sl_idx_leverage(SEXP idx, SEXP day, SEXP rt, SEXP handel, SEXP leverage, 
     if (!Rf_isNull(handel) && (TYPEOF(handel) != LGLSXP || XLENGTH(handel) != n)) bad("idx_leverage: handel");
     o = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_idx_leverage(&cx, n, REAL(idx), REAL(day), REAL(rt), Rf_isNull(handel) ? NULL : LOGICAL(handel),
+    st = sl_idx_leverage(&cx, n, REAL(idx), XLENGTH(day), REAL(day), XLENGTH(rt), REAL(rt),
+                         Rf_isNull(handel) ? 0 : XLENGTH(handel), Rf_isNull(handel) ? NULL : LOGICAL(handel),
                          num1(leverage, "idx_leverage: leverage"),
                          num1(expense, "idx_leverage: expense"), num1(spread, "idx_leverage: spread"),
                          num1(start, "idx_leverage: start"), REAL(o));
@@ -189,8 +196,9 @@ SEXP C_sl_kal_align_col(SEXP dates, SEXP fdates, SEXP fvals, SEXP rolle, SEXP fu
     v = PROTECT(Rf_allocVector(REALSXP, n)); np++;
     fl = PROTECT(Rf_allocVector(LGLSXP, n)); np++;
     ctx_init(&cx);
-    st = sl_kal_align_col(&cx, n, REAL(dates), XLENGTH(fdates), REAL(fdates), REAL(fv), int1k(rolle, "kal_align_col: rolle"),
-                          fu, num1(von, "kal_align_col: von"), num1(bis, "kal_align_col: bis"),
+    st = sl_kal_align_col(&cx, n, REAL(dates), XLENGTH(fdates), REAL(fdates), XLENGTH(fv), REAL(fv),
+                          int1k(rolle, "kal_align_col: rolle"), fu, num1(von, "kal_align_col: von"),
+                          num1(bis, "kal_align_col: bis"),
                           num1(max_gap, "kal_align_col: max_gap"), 1 /* seit 1.7.0: per Datum */, REAL(v), LOGICAL(fl),
                           &nl);
     if (st == SL_ESMALL) { UNPROTECT(np); approx_fehler(&cx); }
@@ -235,8 +243,8 @@ SEXP C_sl_kal_macro(SEXP md, SEXP v, SEXP periods, SEXP transform, SEXP lag, SEX
     tr = (double *) R_alloc((size_t) (k > 0 ? k : 1), sizeof(double));
     out = PROTECT(Rf_allocVector(REALSXP, n)); np++;
     ctx_init(&cx);
-    st = sl_kal_macro(&cx, k, REAL(md), REAL(vd), (int64_t) num1(periods, "kal_macro: periods"), tf,
-                      avail == R_NilValue ? NULL : REAL(avail),
+    st = sl_kal_macro(&cx, k, REAL(md), XLENGTH(vd), REAL(vd), (int64_t) num1(periods, "kal_macro: periods"), tf,
+                      avail == R_NilValue ? 0 : XLENGTH(avail), avail == R_NilValue ? NULL : REAL(avail),
                       num1(lag, "kal_macro: lag"), int1k(unit, "kal_macro: unit"), n, REAL(dates), REAL(out), zl, tr, &po);
     finish(&cx, st, np);
     for (i = 0; i < n; i++) { hat_t |= zl[i] > 0; hat_f |= zl[i] == 0; }
@@ -278,7 +286,8 @@ SEXP C_sl_kal_splice(SEXP V, SEXP Fl)
     lv = PROTECT(Rf_allocVector(REALSXP, n)); np++;
     src = PROTECT(Rf_allocVector(INTSXP, n)); np++;
     ctx_init(&cx);
-    st = sl_kal_splice(&cx, n, nc, REAL(Vd), Rf_isNull(Fl) ? NULL : LOGICAL(Fl), REAL(lv), INTEGER(src), &a);
+    st = sl_kal_splice(&cx, n, nc, XLENGTH(Vd), REAL(Vd), Rf_isNull(Fl) ? 0 : XLENGTH(Fl),
+                       Rf_isNull(Fl) ? NULL : LOGICAL(Fl), REAL(lv), INTEGER(src), &a);
     finish(&cx, st, np);
     res = PROTECT(Rf_allocVector(VECSXP, 3)); np++;
     SET_VECTOR_ELT(res, 0, lv);
@@ -299,7 +308,7 @@ SEXP C_sl_kal_umrechnen(SEXP x, SEXP f, SEXP modus, SEXP fb)
     if (XLENGTH(x) != XLENGTH(f)) bad("kal_umrechnen: Laengen");
     out = PROTECT(Rf_allocVector(REALSXP, XLENGTH(x)));
     ctx_init(&cx);
-    st = sl_kal_umrechnen(&cx, XLENGTH(x), REAL(x), REAL(f), int1k(modus, "kal_umrechnen: modus"),
+    st = sl_kal_umrechnen(&cx, XLENGTH(x), REAL(x), XLENGTH(f), REAL(f), int1k(modus, "kal_umrechnen: modus"),
                           num1(fb, "kal_umrechnen: fb"), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
@@ -378,7 +387,10 @@ static SEXP rvec(int n, const double *v)
 /* ── Backcast ── */
 
 /* prob: list(x, c1, c2, lev, sp, dr, pos, logp, opt = c(objective, loss, horizon), hw); x, c2 NULL erlaubt */
-typedef struct { int m, nobs, opt[3]; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos; double lev, hw; } bc_args;
+typedef struct {
+    int m, nobs, opt[3]; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos; double lev, hw;
+    int64_t nx, nc2, nsp, ndr, nlogp;   /* Längen der übergebenen Felder (NULL: 0) */
+} bc_args;
 
 static void bc_args_get(SEXP prob, bc_args *a)
 {
@@ -398,11 +410,14 @@ static void bc_args_get(SEXP prob, bc_args *a)
     op = VECTOR_ELT(prob, 8);
     memcpy(a->opt, ivec(op, 3, "opt"), 3 * sizeof(int));
     a->hw = d1(VECTOR_ELT(prob, 9), "hw");
+    a->nx = Rf_isNull(x) ? 0 : XLENGTH(x); a->nc2 = Rf_isNull(c2) ? 0 : XLENGTH(c2);
+    a->nsp = XLENGTH(VECTOR_ELT(prob, 4)); a->ndr = XLENGTH(VECTOR_ELT(prob, 5));
+    a->nlogp = XLENGTH(VECTOR_ELT(prob, 7));
 }
 
 /* Aufruf mit den Problemargumenten von bc_args (hnorm 0) */
-#define BC_A(a) (a).m, (a).x, (a).c1, (a).c2, (a).lev, (a).sp, (a).dr, (a).nobs, (a).pos, (a).logp, (a).opt[0], \
-    (a).opt[1], (a).opt[2], (a).hw, 0
+#define BC_A(a) (a).m, (a).nx, (a).x, (a).c1, (a).nc2, (a).c2, (a).lev, (a).nsp, (a).sp, (a).ndr, (a).dr, (a).nobs, \
+    (a).pos, (a).nlogp, (a).logp, (a).opt[0], (a).opt[1], (a).opt[2], (a).hw, 0
 
 static SEXP ivec_r(int n, const int32_t *v)
 {
@@ -423,7 +438,8 @@ SEXP C_sl_backcast_obj(SEXP prob, SEXP par, SEXP fit, SEXP grad)
     bc_args_get(prob, &a);
     if (nf > 3) Rf_errorcall(R_NilValue, "interner Fehler: hoechstens 3 Parameter");
     ctx_init(&cx);
-    st = sl_backcast_obj(&cx, BC_A(a), dvec(par, 3, "par"), nf, ivec(fit, -1, "fit"), &f, wg ? g : NULL, NULL, NULL);
+    st = sl_backcast_obj(&cx, BC_A(a), XLENGTH(par), dvec(par, 3, "par"), nf, ivec(fit, -1, "fit"), &f, wg ? g : NULL,
+                         NULL, 0, NULL);
     finish(&cx, st, 0);
     el[0] = PROTECT(Rf_ScalarReal(f)); el[1] = PROTECT(wg ? rvec(nf, g) : R_NilValue);
     out = named(2, nm, el);
@@ -445,7 +461,8 @@ SEXP C_sl_backcast_err(SEXP prob, SEXP par)
     el[1] = PROTECT(Rf_allocVector(REALSXP, a.nobs));
     el[2] = PROTECT(Rf_allocVector(REALSXP, nr));
     ctx_init(&cx);
-    st = sl_backcast_obj(&cx, BC_A(a), dvec(par, 3, "par"), 0, NULL, &f, NULL, REAL(el[1]), REAL(el[2]));
+    st = sl_backcast_obj(&cx, BC_A(a), XLENGTH(par), dvec(par, 3, "par"), 0, NULL, &f, NULL, REAL(el[1]),
+                         XLENGTH(el[2]), REAL(el[2]));
     finish(&cx, st, 2);
     el[0] = PROTECT(Rf_ScalarReal(f));
     out = named(3, nm, el);
@@ -481,8 +498,8 @@ SEXP C_sl_backcast_grid(SEXP prob, SEXP par0, SEXP which, SEXP grid, SEXP metric
     bc_args_get(prob, &a);
     el[0] = PROTECT(Rf_allocVector(REALSXP, ng));
     ctx_init(&cx);
-    st = sl_backcast_grid(&cx, BC_A(a), dvec(par0, 3, "par0"), Rf_asInteger(which), ng, g, met, REAL(el[0]), &ib, &vmin,
-                          mb, &rand);
+    st = sl_backcast_grid(&cx, BC_A(a), XLENGTH(par0), dvec(par0, 3, "par0"), Rf_asInteger(which), ng, g, met,
+                          REAL(el[0]), &ib, &vmin, (int64_t) (sizeof mb / sizeof mb[0]), mb, &rand);
     finish(&cx, st, 1);
     el[1] = PROTECT(Rf_ScalarInteger((int) ib)); el[2] = PROTECT(Rf_ScalarReal(vmin));
     el[3] = PROTECT(met ? ivec_r(6, mb) : R_NilValue); el[4] = PROTECT(Rf_ScalarLogical(rand));
@@ -503,7 +520,8 @@ SEXP C_sl_backcast_fit1(SEXP prob, SEXP par0, SEXP which, SEXP lo, SEXP hi, SEXP
     SEXP el[4], out;
     bc_args_get(prob, &a);
     ctx_init(&cx);
-    st = sl_backcast_fit1(&cx, BC_A(a), dvec(par0, 3, "par0"), Rf_asInteger(which), d1(lo, "lower"), d1(hi, "upper"),
+    st = sl_backcast_fit1(&cx, BC_A(a), XLENGTH(par0), dvec(par0, 3, "par0"), Rf_asInteger(which), d1(lo, "lower"),
+                          d1(hi, "upper"),
                           d1(tol, "tol"), &t, &v, &nbad, &rand);
     finish(&cx, st, 0);
     el[0] = PROTECT(Rf_ScalarReal(t)); el[1] = PROTECT(Rf_ScalarReal(v)); el[2] = PROTECT(Rf_ScalarReal((double) nbad));
@@ -525,8 +543,8 @@ SEXP C_sl_backcast_fit(SEXP prob, SEXP par0, SEXP fit, SEXP lo, SEXP hi, SEXP sr
     bc_args_get(prob, &a);
     if (nf < 1 || nf > 3) Rf_errorcall(R_NilValue, "interner Fehler: 1 bis 3 Parameter");
     ctx_init(&cx);
-    st = sl_backcast_fit(&cx, BC_A(a), dvec(par0, 3, "par0"), nf, ivec(fit, -1, "fit"), dvec(lo, nf, "lower"),
-                         dvec(hi, nf, "upper"), NULL, p, &v, &code, &rand);
+    st = sl_backcast_fit(&cx, BC_A(a), XLENGTH(par0), dvec(par0, 3, "par0"), nf, ivec(fit, -1, "fit"), XLENGTH(lo),
+                         dvec(lo, nf, "lower"), XLENGTH(hi), dvec(hi, nf, "upper"), 0, NULL, p, &v, &code, &rand);
     finish(&cx, st, 0);
     el[0] = PROTECT(rvec(nf, p)); el[1] = PROTECT(Rf_ScalarReal(v)); el[2] = PROTECT(Rf_ScalarInteger(code));
     el[3] = PROTECT(Rf_ScalarInteger(rand));
@@ -543,7 +561,7 @@ SEXP C_sl_backcast_metric_table(SEXP err)
     int32_t b[6];
     const double *e = dmat(err, &nr, &nc, "err_mat");
     ctx_init(&cx);
-    st = sl_backcast_metric_table(&cx, nr, nc, e, b, NULL);
+    st = sl_backcast_metric_table(&cx, nr, nc, XLENGTH(err), e, (int64_t) (sizeof b / sizeof b[0]), b, 0, NULL);
     finish(&cx, st, 0);
     return ivec_r(6, b);
 }
@@ -557,8 +575,9 @@ SEXP C_sl_backcast_diag(SEXP r, SEXP pos, SEXP logp, SEXP day)
     SEXP el[3], out;
     el[0] = PROTECT(Rf_allocVector(REALSXP, 9)); el[1] = PROTECT(Rf_allocVector(REALSXP, no));
     ctx_init(&cx);
-    st = sl_backcast_diag(&cx, len_int(r), dvec(r, -1, "r"), no, ivec(pos, -1, "pos"), dvec(logp, no, "logp"),
-                          dvec(day, no, "day"), REAL(el[0]), REAL(el[1]), &flags);
+    st = sl_backcast_diag(&cx, len_int(r), dvec(r, -1, "r"), no, ivec(pos, -1, "pos"), XLENGTH(logp),
+                          dvec(logp, no, "logp"), XLENGTH(day), dvec(day, no, "day"), XLENGTH(el[0]), REAL(el[0]),
+                          REAL(el[1]), &flags);
     finish(&cx, st, 2);
     el[2] = PROTECT(Rf_ScalarInteger(flags));
     out = named(3, nm, el);
@@ -575,7 +594,8 @@ SEXP C_sl_backcast_prep(SEXP idx, SEXP day, SEXP ter, SEXP rate, SEXP lev, SEXP 
     SEXP el[6], out;
     for (k = 0; k < 6; k++) el[k] = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_backcast_prep(&cx, n, dvec(idx, -1, "idx"), dvec(day, n, "day"), dvec(ter, n, "ter"), dvec(rate, n, "rate"),
+    st = sl_backcast_prep(&cx, n, dvec(idx, -1, "idx"), XLENGTH(day), dvec(day, n, "day"), XLENGTH(ter),
+                          dvec(ter, n, "ter"), XLENGTH(rate), dvec(rate, n, "rate"),
                           d1(lev, "leverage"), lgl1(geom, "geometric"), d1(tb, "ter_basis"), d1(rb, "rate_basis"),
                           (int64_t) Rf_asInteger(lag), REAL(el[0]), REAL(el[1]), REAL(el[2]), REAL(el[3]), REAL(el[4]),
                           REAL(el[5]));
@@ -592,10 +612,12 @@ SEXP C_sl_backcast_mr(SEXP modell, SEXP x, SEXP c1, SEXP c2, SEXP lev, SEXP ab, 
     int st, n = len_int(sp);
     SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
     ctx_init(&cx);
-    st = sl_backcast_mr(&cx, n, Rf_asInteger(modell), Rf_isNull(x) ? NULL : dvec(x, n, "x"),
-                        Rf_isNull(c1) ? NULL : dvec(c1, n, "c1"), Rf_isNull(c2) ? NULL : dvec(c2, n, "c2"),
-                        d1(lev, "lev"), Rf_isNull(ab) ? NULL : dvec(ab, 2, "ab"), dvec(sp, n, "sp"), dvec(dr, n, "dr"),
-                        dvec(par, 3, "par"), REAL(out));
+    st = sl_backcast_mr(&cx, n, Rf_asInteger(modell), Rf_isNull(x) ? 0 : XLENGTH(x),
+                        Rf_isNull(x) ? NULL : dvec(x, n, "x"),
+                        Rf_isNull(c1) ? 0 : XLENGTH(c1), Rf_isNull(c1) ? NULL : dvec(c1, n, "c1"),
+                        Rf_isNull(c2) ? 0 : XLENGTH(c2), Rf_isNull(c2) ? NULL : dvec(c2, n, "c2"), d1(lev, "lev"),
+                        Rf_isNull(ab) ? 0 : XLENGTH(ab), Rf_isNull(ab) ? NULL : dvec(ab, 2, "ab"), dvec(sp, n, "sp"),
+                        XLENGTH(dr), dvec(dr, n, "dr"), XLENGTH(par), dvec(par, 3, "par"), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -610,8 +632,8 @@ SEXP C_sl_backcast_lag(SEXP x, SEXP prod, SEXP lev)
     SEXP el[4], out;
     el[0] = PROTECT(Rf_allocVector(REALSXP, 5));
     ctx_init(&cx);
-    st = sl_backcast_lag(&cx, n, dvec(x, -1, "x"), dvec(prod, n, "prod"), d1(lev, "leverage"), REAL(el[0]), sd0, &lag,
-                         &code);
+    st = sl_backcast_lag(&cx, n, dvec(x, -1, "x"), XLENGTH(prod), dvec(prod, n, "prod"), d1(lev, "leverage"),
+                         XLENGTH(el[0]), REAL(el[0]), (int64_t) (sizeof sd0 / sizeof sd0[0]), sd0, &lag, &code);
     finish(&cx, st, 1);
     el[1] = PROTECT(ivec_r(5, (const int32_t *) sd0)); el[2] = PROTECT(Rf_ScalarInteger(lag));
     el[3] = PROTECT(Rf_ScalarInteger(code));
@@ -631,9 +653,10 @@ SEXP C_sl_backcast_window(SEXP prod, SEXP idx, SEXP day, SEXP start, SEXP end, S
     double *lp = (double *) R_alloc((size_t) n, sizeof(double));
     SEXP el[5], out;
     ctx_init(&cx);
-    st = sl_backcast_window(&cx, n, dvec(prod, -1, "prod"), dvec(idx, n, "idx"), dvec(day, n, "day"), d1(start, "start"),
-                            d1(end, "end"), NULL, (int64_t) Rf_asInteger(lo), (int64_t) Rf_asInteger(hi), &w0, &w1, pos,
-                            lp, &no, &code);
+    st = sl_backcast_window(&cx, n, dvec(prod, -1, "prod"), XLENGTH(idx), dvec(idx, n, "idx"), XLENGTH(day),
+                            dvec(day, n, "day"), d1(start, "start"), d1(end, "end"), 0, NULL,
+                            (int64_t) Rf_asInteger(lo), (int64_t) Rf_asInteger(hi), &w0, &w1, n, pos, n, lp, &no,
+                            &code);
     finish(&cx, st, 0);
     el[0] = PROTECT(Rf_ScalarInteger((int) w0)); el[1] = PROTECT(Rf_ScalarInteger((int) w1));
     el[2] = PROTECT(ivec_r((int) no, pos)); el[3] = PROTECT(rvec((int) no, lp)); el[4] = PROTECT(Rf_ScalarInteger(code));
@@ -653,8 +676,8 @@ SEXP C_sl_backcast_regpairs(SEXP prod, SEXP x, SEXP dd, SEXP pos, SEXP lo)
     double *dz = (double *) R_alloc((size_t) (no + 1), sizeof(double));
     SEXP el[3], out;
     ctx_init(&cx);
-    st = sl_backcast_regpairs(&cx, n, dvec(prod, -1, "prod"), dvec(x, n, "x"), dvec(dd, n, "dd"), no, ivec(pos, -1, "pos"),
-                              (int64_t) Rf_asInteger(lo), y, xx, dz, &k);
+    st = sl_backcast_regpairs(&cx, n, dvec(prod, -1, "prod"), XLENGTH(x), dvec(x, n, "x"), XLENGTH(dd),
+                              dvec(dd, n, "dd"), no, ivec(pos, -1, "pos"), (int64_t) Rf_asInteger(lo), y, xx, dz, &k);
     finish(&cx, st, 0);
     el[0] = PROTECT(rvec((int) k, y)); el[1] = PROTECT(rvec((int) k, xx)); el[2] = PROTECT(rvec((int) k, dz));
     out = named(3, nm, el);
@@ -672,7 +695,9 @@ SEXP C_sl_backcast_fitset(SEXP modell, SEXP lev, SEXP fit)
     SEXP el[2], out;
     if (nf > 3) Rf_errorcall(R_NilValue, "interner Fehler: hoechstens 3 Parameter");
     ctx_init(&cx);
-    st = sl_backcast_fitset(&cx, 0, Rf_asInteger(modell), d1(lev, "leverage"), nf, ivec(fit, -1, "fit"), o, &no, codes, &nc);
+    st = sl_backcast_fitset(&cx, 0, Rf_asInteger(modell), d1(lev, "leverage"), nf, ivec(fit, -1, "fit"),
+                            (int64_t) (sizeof o / sizeof o[0]), o, &no, (int64_t) (sizeof codes / sizeof codes[0]),
+                            codes, &nc);
     finish(&cx, st, 0);
     el[0] = PROTECT(ivec_r(no, o)); el[1] = PROTECT(ivec_r(nc, (const int32_t *) codes));
     out = named(2, nm, el);
@@ -688,8 +713,8 @@ SEXP C_sl_backcast_k0(SEXP prod, SEXP day, SEXP modus, SEXP sday)
     int64_t k0 = 0, last = 0;
     int32_t r[3];
     ctx_init(&cx);
-    st = sl_backcast_k0(&cx, n, dvec(prod, -1, "prod"), dvec(day, n, "day"), Rf_asInteger(modus), d1(sday, "splice"), &k0,
-                        &last, &code);
+    st = sl_backcast_k0(&cx, n, dvec(prod, -1, "prod"), XLENGTH(day), dvec(day, n, "day"), Rf_asInteger(modus),
+                        d1(sday, "splice"), &k0, &last, &code);
     finish(&cx, st, 0);
     r[0] = (int32_t) k0; r[1] = (int32_t) last; r[2] = code;
     return ivec_r(3, r);
@@ -706,9 +731,10 @@ SEXP C_sl_backcast_resid(SEXP prod, SEXP rmod, SEXP lo, SEXP hi, SEXP k0, SEXP d
     SEXP el[3], out;
     el[2] = PROTECT(Rf_allocVector(REALSXP, Rf_isNull(draws) ? 0 : n));
     ctx_init(&cx);
-    st = sl_backcast_resid(&cx, n, dvec(prod, -1, "prod"), dvec(rmod, n, "r_mod"), (int64_t) Rf_asInteger(lo),
-                           (int64_t) Rf_asInteger(hi), (int64_t) Rf_asInteger(k0),
-                           Rf_isNull(draws) ? NULL : ivec(draws, -1, "draws"), &np, &nb,
+    st = sl_backcast_resid(&cx, n, dvec(prod, -1, "prod"), XLENGTH(rmod), dvec(rmod, n, "r_mod"),
+                           (int64_t) Rf_asInteger(lo), (int64_t) Rf_asInteger(hi), (int64_t) Rf_asInteger(k0),
+                           Rf_isNull(draws) ? 0 : XLENGTH(draws), Rf_isNull(draws) ? NULL : ivec(draws, -1, "draws"),
+                           &np, &nb,
                            Rf_isNull(draws) ? NULL : REAL(el[2]));
     finish(&cx, st, 1);
     el[0] = PROTECT(Rf_ScalarInteger((int) np)); el[1] = PROTECT(Rf_ScalarInteger((int) nb));
@@ -728,7 +754,8 @@ SEXP C_sl_backcast_chain(SEXP prod, SEXP idx, SEXP rmod, SEXP handel, SEXP resid
     for (k = 0; k < 3; k++) el[k] = PROTECT(Rf_allocVector(REALSXP, n));
     el[3] = PROTECT(Rf_allocVector(INTSXP, n));
     ctx_init(&cx);
-    st = sl_backcast_chain(&cx, n, dvec(prod, -1, "prod"), dvec(idx, m, "idx"), dvec(rmod, m, "r_mod"), hd,
+    st = sl_backcast_chain(&cx, n, XLENGTH(prod), dvec(prod, -1, "prod"), XLENGTH(idx), dvec(idx, m, "idx"),
+                           XLENGTH(rmod), dvec(rmod, m, "r_mod"), hd, Rf_isNull(resid) ? 0 : XLENGTH(resid),
                            Rf_isNull(resid) ? NULL : dvec(resid, m, "resid"),
                            (int64_t) Rf_asInteger(k0), Rf_asInteger(fill), d1(rebase, "rebase"), REAL(el[0]), REAL(el[1]),
                            REAL(el[2]), INTEGER(el[3]), &last, &f0);

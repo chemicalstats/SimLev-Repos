@@ -13,10 +13,11 @@ function idx_leverage(idx::Vector{Float64}, day::Vector{Float64}, rt::Vector{Flo
     out = Vector{Float64}(undef, n)
     hp = handel === nothing ? Ptr{Int32}(C_NULL) : pointer(handel)
     cx = _ctx()
+    nh = handel === nothing ? Int64(0) : Int64(length(handel))
     s = GC.@preserve handel ccall((:sl_idx_leverage, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Float64, Float64, Float64,
-               Float64, Ptr{Float64}),
-              cx, n, idx, day, rt, hp, leverage, expense, spread, start, out)
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Float64,
+               Float64, Float64, Float64, Ptr{Float64}),
+              cx, n, idx, Int64(length(day)), day, Int64(length(rt)), rt, nh, hp, leverage, expense, spread, start, out)
     _finish(cx, s)
     return out
 end

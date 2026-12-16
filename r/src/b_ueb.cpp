@@ -23,8 +23,8 @@ extern "C" SEXP C_pbo_cscv(SEXP s_B, SEXP s_T, SEXP s_combos, SEXP s_half, SEXP 
     // seit 1.6.4: metric 0 bis 3 wie die Julia-Huelle (bis 1.6.3 rechnete ein anderer Wert still wie "mean")
     if (sl::as_int(s_metric) < 0 || sl::as_int(s_metric) > 3) sl::stop("pbo_cscv: metric muss 0, 1, 2 oder 3 sein");
     sl::NumVec lam = sl::new_num(C), isb = sl::new_num(C), oosb = sl::new_num(C), oosm = sl::new_num(C);
-    simlev::pbo_cscv(S, N, C, B.ptr, T.ptr, cb.ptr, sl::as_double(s_half), sl::as_int(s_metric), lam.ptr, isb.ptr, oosb.ptr,
-                     oosm.ptr);
+    simlev::pbo_cscv(S, N, C, (int64_t) B.size(), B.ptr, (int64_t) T.size(), T.ptr, (int64_t) cb.size(), cb.ptr,
+                     sl::as_double(s_half), sl::as_int(s_metric), lam.ptr, isb.ptr, oosb.ptr, oosm.ptr);
     return sl::named_list("lambda", lam, "is_best", isb, "oos_best", oosb, "oos_median", oosm);
   });
 }
@@ -67,9 +67,17 @@ extern "C" SEXP C_sharpe_delta(SEXP s_ra, SEXP s_rb, SEXP s_day, SEXP s_par) {
     sl::NumVec out = sl::new_num(9), aux = sl::new_num(4);
     double blk = 0.0;
     int fertig = 0, code = 0, flags = 0;
-    if (!simlev::sharpe_delta((int64_t) ra.size(), ra.ptr, rb.ptr, (int64_t) day.size(), day.ptr, par[0], (int) par[1],
-                              (int) par[2], (int) par[3], (int) par[4], par[5], (int) par[6], (int) par[7], out.ptr, aux.ptr,
-                              &blk, &fertig, &code, &flags, &cx))
+    // ganzzahlige Steuerwerte erst nach der Bereichspruefung des Kerns umwandeln (falsch: interner Fehler)
+    static const char* fn = "sharpe_delta";
+    const int method = simlev::por_par_int_(fn, "par[1]", par[1], 0, 1);
+    const int stud = simlev::por_par_int_(fn, "par[2]", par[2], 0, 1);
+    const int kern = simlev::por_par_int_(fn, "par[3]", par[3], 1, 2);
+    const int prew = simlev::por_par_int_(fn, "par[4]", par[4], 0, 1);
+    const int regel = simlev::por_par_int_(fn, "par[6]", par[6], 0, 1);
+    const int ident = simlev::por_par_int_(fn, "par[7]", par[7], 0, 1);
+    if (!simlev::sharpe_delta((int64_t) ra.size(), ra.ptr, (int64_t) rb.size(), rb.ptr, (int64_t) day.size(), day.ptr,
+                              par[0], method, stud, kern, prew, par[5], regel, ident, (int64_t) out.size(), out.ptr,
+                              (int64_t) aux.size(), aux.ptr, &blk, &fertig, &code, &flags, &cx))
       sl::stop("interner Fehler: sharpe_delta");
     return sl::named_list("out", out, "aux", aux, "block", blk, "fertig", fertig, "code", code, "flags", flags);
   });
@@ -87,8 +95,13 @@ extern "C" SEXP C_sharpe_boot(SEXP state, SEXP s_ra, SEXP s_rb, SEXP s_par) {
     if (rb.size() != ra.size() || par.size() != 8 || !(par[2] >= 0)) sl::stop("sharpe_boot: Abmessungen passen nicht");
     sl::NumVec out = sl::new_num(9);
     int64_t nbad = 0;
-    if (!simlev::sharpe_boot((int64_t) ra.size(), ra.ptr, rb.ptr, (int) par[0], par[1], (int64_t) par[2], par.ptr + 4,
-                             (int) par[3], &r, out.ptr, &nbad, &cx))
+    static const char* fn = "sharpe_boot";
+    const int stud = simlev::por_par_int_(fn, "par[0]", par[0], 0, 1);
+    const int regel = simlev::por_par_int_(fn, "par[3]", par[3], 0, 1);
+    const int64_t B = simlev::ueb_par_i64_(fn, "par[2]", par[2], 0, 9007199254740992.0);
+    if (!simlev::sharpe_boot((int64_t) ra.size(), ra.ptr, (int64_t) rb.size(), rb.ptr, stud, par[1], B,
+                             (int64_t) par.size() - 4, par.ptr + 4, regel, &r, (int64_t) out.size(), out.ptr, &nbad,
+                             &cx))
       sl::stop("interner Fehler: sharpe_boot%s%s", cx.msg[0] ? ": " : "", cx.msg);
     return rng_pair(sl::named_list("out", out, "n_bad", (double) nbad), &r);
   });
@@ -108,8 +121,9 @@ extern "C" SEXP C_reality_check(SEXP state, SEXP s_R, SEXP s_b, SEXP s_par) {
     sl::NumVec fbar = sl::new_num(R.ncol()), p = sl::new_num(4);
     int32_t best = 0;
     double blk = 0.0;
-    if (!simlev::reality_check(R.nrow(), R.ncol(), R.begin(), b.ptr, par[0], (int64_t) par[1], &r, fbar.ptr, p.ptr, &best,
-                               &blk, &cx))
+    const int64_t B = simlev::ueb_par_i64_("reality_check", "par[1]", par[1], 0, 9007199254740992.0);
+    if (!simlev::reality_check(R.nrow(), R.ncol(), (int64_t) XLENGTH(R.sexp), R.begin(), (int64_t) b.size(), b.ptr,
+                               par[0], B, &r, fbar.ptr, p.ptr, &best, &blk, &cx))
       sl::stop("interner Fehler: reality_check%s%s", cx.msg[0] ? ": " : "", cx.msg);
     return rng_pair(sl::named_list("fbar", fbar, "p", p, "best", (int) best, "block", blk), &r);
   });
@@ -134,25 +148,38 @@ extern "C" SEXP C_wf_windows(SEXP s_R, SEXP s_day, SEXP s_cols, SEXP s_ptr, SEXP
     if (!Rf_isNull(s_ptr)) {
       sl::NumVec pv = sl::num_vec(s_ptr);
       iv = sl::int_vec(s_idx);
+      // Werte von nb_ptr ganzzahlig in [0, 2^53] vor der Umwandlung (falsch: interner Fehler)
+      for (R_xlen_t i = 0; i < pv.size(); i++)
+        simlev::ueb_par_i64_("wf_windows", "nb_ptr", pv[i], 0, 9007199254740992.0);
       if (pv.size() != (R_xlen_t) par[6] + 1) sl::stop("wf_windows: Abmessungen passen nicht");
       ptr.assign(pv.begin(), pv.end());
-      if (ptr.back() > (int64_t) iv.size()) sl::stop("wf_windows: Abmessungen passen nicht");
+      if (!ptr.empty() && ptr.back() > (int64_t) iv.size()) sl::stop("wf_windows: Abmessungen passen nicht");
       idx = iv.ptr;
     }
     const int64_t* pp = ptr.empty() ? nullptr : ptr.data();
     int64_t nw = 0, nf = 0, nv = 0, wo = 0;
     int code = 0;
     std::vector<unsigned char> tl((size_t) N);
-    auto kern = [&](int32_t* rows, int32_t* sel, double* val) {
-      return simlev::wf_windows(n, N, R.begin(), day.ptr, par[0], par[1], par[2], (int) par[3], (int) par[4], (int) par[5],
-                                (int64_t) par[6], cols.ptr, pp, idx, par[7], (int) par[8], (int) par[9], &nw, rows, sel, val,
-                                &nf, &nv, tl.data(), &code, &wo, &cx);
+    // ganzzahlige Steuerwerte erst nach der Bereichspruefung des Kerns umwandeln (falsch: interner Fehler)
+    static const char* fn = "wf_windows";
+    const int anchored = simlev::por_par_int_(fn, "par[3]", par[3], 0, 1);
+    const int metric = simlev::por_par_int_(fn, "par[4]", par[4], 0, 3);
+    const int corr = simlev::por_par_int_(fn, "par[5]", par[5], 0, 2);
+    const int regel = simlev::por_par_int_(fn, "par[8]", par[8], 0, 1);
+    const int art = simlev::por_par_int_(fn, "par[9]", par[9], 0, 0);
+    const int64_t nres = simlev::ueb_par_i64_(fn, "par[6]", par[6], 0, 9007199254740992.0);
+    const int64_t n_idx = idx ? (int64_t) iv.size() : 0;
+    auto kern = [&](int64_t cap, int32_t* rows, int32_t* sel, double* val) {
+      return simlev::wf_windows(n, N, (int64_t) XLENGTH(R.sexp), R.begin(), (int64_t) day.size(), day.ptr, par[0],
+                                par[1], par[2], anchored, metric, corr, nres, (int64_t) cols.size(), cols.ptr,
+                                (int64_t) ptr.size(), pp, n_idx, idx, par[7], regel, art, &nw, 3 * cap, rows, cap, sel,
+                                8 * cap, val, &nf, &nv, tl.data(), &code, &wo, &cx);
     };
-    if (!kern(nullptr, nullptr, nullptr)) sl::stop("interner Fehler: wf_windows");
+    if (!kern(0, nullptr, nullptr, nullptr)) sl::stop("interner Fehler: wf_windows");
     const int64_t cap = nw;
     std::vector<int> rows((size_t) (3 * cap)), sel((size_t) cap);
     sl::NumVec val = sl::new_num((R_xlen_t) (8 * cap));
-    if (cap > 0 && !kern(rows.data(), sel.data(), val.ptr)) sl::stop("interner Fehler: wf_windows");
+    if (cap > 0 && !kern(cap, rows.data(), sel.data(), val.ptr)) sl::stop("interner Fehler: wf_windows");
     if (cap == 0) nw = 0;
     std::vector<int> tv(tl.begin(), tl.end());
     return sl::named_list("rows", rows, "sel", sel, "val", val, "nw", (double) nw, "cap", (double) cap, "n_flat", (double) nf,
@@ -178,8 +205,10 @@ extern "C" SEXP C_wf_series(SEXP s_R, SEXP s_day, SEXP s_rows, SEXP s_sel, SEXP 
     int64_t m = 0;
     int32_t h = 0;
     double yrs = 0.0;
-    if (!simlev::wf_series(n, N, R.begin(), day.ptr, nw, rows.ptr, sel.ptr, val.ptr, &m, trow.data(), ser.data(), &h,
-                           cagr.ptr, &yrs, smry.ptr, &cx))
+    if (!simlev::wf_series(n, N, (int64_t) XLENGTH(R.sexp), R.begin(), (int64_t) day.size(), day.ptr, nw,
+                           (int64_t) rows.size(), rows.ptr, (int64_t) sel.size(), sel.ptr, (int64_t) val.size(),
+                           val.ptr, &m, trow.data(), (int64_t) ser.size(), ser.data(), &h, (int64_t) cagr.size(),
+                           cagr.ptr, &yrs, (int64_t) smry.size(), smry.ptr, &cx))
       sl::stop("interner Fehler: wf_series");
     std::vector<int> tr(trow.begin(), trow.begin() + m);
     sl::NumVec se = sl::new_num((R_xlen_t) (3 * m));
@@ -219,7 +248,7 @@ SEXP C_sl_ana_period_returns(SEXP R, SEXP last)
     for (i = 0; i < G; i++) l[i] = TYPEOF(last) == INTSXP ? (int64_t) INTEGER(last)[i] : (int64_t) REAL(last)[i];
     out = PROTECT(Rf_allocMatrix(REALSXP, G, N));
     ctx_init(&cx);
-    st = sl_ana_period_returns(&cx, n, N, REAL(R), G, l, REAL(out));
+    st = sl_ana_period_returns(&cx, n, N, (int64_t) XLENGTH(R), REAL(R), G, l, (int64_t) XLENGTH(out), REAL(out));
     finish(&cx, st, 1);
     UNPROTECT(1);
     return out;
@@ -282,11 +311,12 @@ SEXP C_sl_ps_levels(SEXP lower, SEXP upper, SEXP step, SEXP n, SEXP kind, SEXP i
     const int k = (int) i64(kind, "kind"), ig = (int) i64(integer, "integer"), ty = (int) i64(typ, "typ");
     const int64_t nn = i64(n, "n");
     ctx_init(&cx);
-    st = sl_ps_levels(&cx, lo, hi, sp, nn, k, ig, ty, 0, NULL, &cnt, &rint);
+    st = sl_ps_levels(&cx, lo, hi, sp, nn, k, ig, ty, 0, 0, NULL, &cnt, &rint);
     finish(&cx, st, 0);
+    const int64_t cap = cnt;
     double *buf = (double *) R_alloc((size_t) (cnt > 0 ? cnt : 1), sizeof(double));
     ctx_init(&cx);
-    st = sl_ps_levels(&cx, lo, hi, sp, nn, k, ig, ty, 0, buf, &cnt, &rint);
+    st = sl_ps_levels(&cx, lo, hi, sp, nn, k, ig, ty, 0, cap, buf, &cnt, &rint);
     finish(&cx, st, 0);
     SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
     SEXP v = Rf_allocVector(REALSXP, (R_xlen_t) cnt);
@@ -322,7 +352,7 @@ SEXP C_sl_ps_lhs(SEXP state, SEXP m, SEXP p, SEXP lhs)
     get_state(state, &r);
     SEXP U = PROTECT(Rf_allocMatrix(REALSXP, (int) mm, (int) pp));
     ctx_init(&cx);
-    int st = sl_ps_lhs(&cx, &r, mm, (int) pp, lgl1(lhs, "lhs"), REAL(U));
+    int st = sl_ps_lhs(&cx, &r, mm, (int) pp, lgl1(lhs, "lhs"), (int64_t) XLENGTH(U), REAL(U));
     finish(&cx, st, 1);
     SEXP res = pair(U, &r);
     UNPROTECT(1);
@@ -338,15 +368,23 @@ SEXP C_sl_ps_nb_grid(SEXP L, SEXP nl, SEXP radius)
     const int64_t n = Rf_nrows(L), d = Rf_ncols(L);
     if (XLENGTH(nl) != d || d < 1 || d > 2147483647) bad("nl");
     int64_t *nlv = (int64_t *) R_alloc((size_t) d, sizeof(int64_t));
-    for (int64_t j = 0; j < d; j++) nlv[j] = (int64_t) REAL(nl)[j];
+    /* Stufenzahlen ganzzahlig in [0, 2^52] vor der Umwandlung (NaN, Inf oder zu groß: interner Fehler) */
+    for (int64_t j = 0; j < d; j++) {
+        const double v = REAL(nl)[j];
+        if (!(v >= 0 && v <= 4503599627370496.0) || v != (double) (int64_t) v) bad("nl");
+        nlv[j] = (int64_t) v;
+    }
     int64_t *ptr = (int64_t *) R_alloc((size_t) n + 1, sizeof(int64_t));
     const double rad = num1(radius, "radius");
     ctx_init(&cx);
-    int st = sl_ps_neighbours_grid(&cx, n, (int) d, (const int32_t *) INTEGER(L), nlv, rad, ptr, NULL);
+    int st = sl_ps_neighbours_grid(&cx, n, (int) d, (int64_t) XLENGTH(L), (const int32_t *) INTEGER(L), d, nlv, rad,
+                                   n + 1, ptr, 0, NULL);
     finish(&cx, st, 0);
-    int32_t *idx = (int32_t *) R_alloc((size_t) (ptr[n] > 0 ? ptr[n] : 1), sizeof(int32_t));
+    const int64_t ni = ptr[n] > 0 ? ptr[n] : 0;
+    int32_t *idx = (int32_t *) R_alloc((size_t) (ni > 0 ? ni : 1), sizeof(int32_t));
     ctx_init(&cx);
-    st = sl_ps_neighbours_grid(&cx, n, (int) d, (const int32_t *) INTEGER(L), nlv, rad, ptr, idx);
+    st = sl_ps_neighbours_grid(&cx, n, (int) d, (int64_t) XLENGTH(L), (const int32_t *) INTEGER(L), d, nlv, rad, n + 1,
+                               ptr, ni, idx);
     finish(&cx, st, 0);
     return nb_list(n, ptr, idx, 0);
 }
@@ -362,7 +400,7 @@ SEXP C_sl_ps_nb_knn(SEXP X, SEXP k)
     const int64_t kk = kv < (double) n ? (int64_t) kv : n;
     int32_t *idx = (int32_t *) R_alloc((size_t) (n * kk > 0 ? n * kk : 1), sizeof(int32_t));
     ctx_init(&cx);
-    int st = sl_ps_neighbours_knn(&cx, n, (int) p, REAL(X), kv, idx);
+    int st = sl_ps_neighbours_knn(&cx, n, (int) p, (int64_t) XLENGTH(X), REAL(X), kv, n * kk, idx);
     finish(&cx, st, 0);
     return nb_list(n, NULL, idx, kk);
 }

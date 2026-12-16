@@ -18,7 +18,10 @@ end
 function cal_fill_real(src::Vector{Int64}, x::Vector{Float64}, locf::Bool)
     all(<(length(x)), src) || error("interner Fehler: cal_fill Index")
     out = Vector{Float64}(undef, length(src))
-    ccall((:sl_cal_fill_real, LIBSLC), Cvoid, (Int64, Ptr{Int64}, Ptr{Float64}, Cint, Ptr{Float64}),
-          length(src), src, x, Cint(locf), out)
+    cx = _ctx()
+    s = ccall((:sl_cal_fill_real, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Ptr{Int64}, Int64, Ptr{Float64}, Cint, Ptr{Float64}),
+              cx, length(src), src, Int64(length(x)), x, Cint(locf), out)
+    _finish(cx, s)
     return out
 end

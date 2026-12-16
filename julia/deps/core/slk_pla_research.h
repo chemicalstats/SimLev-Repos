@@ -64,6 +64,29 @@
 #define GOAL_ZEILEN_MIN 100
 namespace simlev {
 
+// Laengen und Bereiche der Kerne dieser Datei (Meldungen wie die Pruefhilfen, slc_gkx_internal.h): ist == soll
+// bzw. ist >= soll; pla_prod_ bildet a b ohne Ueberlauf (negativer Faktor oder Ueberlauf: Fehler); pla_bereich_ meldet
+// einen Wert ausserhalb seines Bereichs (Text der Grenzen in bereich)
+static inline void pla_len_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist != soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt %lld Werte", fn, feld, (long long) ist, (long long) soll);
+}
+static inline void pla_cap_(const char* fn, const char* feld, int64_t ist, int64_t soll) {
+  if (ist < soll)
+    SIMLEV_FAIL("interner Fehler: %s: %s hat %lld statt mindestens %lld Werte", fn, feld, (long long) ist,
+                (long long) soll);
+}
+static inline int64_t pla_prod_(const char* fn, const char* feld, int64_t a, int64_t b) {
+  int64_t p = 0;
+  if (a < 0 || b < 0 || __builtin_mul_overflow(a, b, &p))
+    SIMLEV_FAIL("interner Fehler: %s: Laenge von %s nicht darstellbar (%lld x %lld)", fn, feld, (long long) a,
+                (long long) b);
+  return p;
+}
+static inline void pla_bereich_(const char* fn, const char* arg, double wert, bool innen, const char* bereich) {
+  if (!innen) SIMLEV_FAIL("interner Fehler: %s: %s = %.17g außerhalb %s", fn, arg, wert, bereich);
+}
+
 // ---------------------------------------------------------------------------
 // Zielplanung: Rueckwaertsrekursion von planning_goal() ueber das Vermoegensgitter (seit 1.5.0; bis 1.4.3 in den
 // Sprachen)
@@ -84,6 +107,8 @@ namespace simlev {
 // spaeter eine Entnahme, gilt ueber wmax der Wert am oberen Rasterende (approx mit rule = 2, nicht 1; das Raster
 // reicht dann bis 20 x max(goal, start, Summe der Entnahmen), goal_grid); sonst 1 * (wmax >= goal) wie bis 1.6.6.
 // Andere Werte sind fuer eine spaetere Regel vorgesehen und werden abgelehnt, Rueckgabe -1.
+// Am Anfang (vor jeder Arbeit; falsch: interner Fehler): S >= 1, K >= 1, ng >= 2, horizon >= 1; Laengen n_R = S K,
+// n_tie_score = K, cap_pol >= horizon ng, cap_Vt >= ng (horizon + 1); grid ng, cf horizon, stat K.
 // Plan mit einer Entnahme nach einer Einzahlung (cf[s] < 0 nach cf[t] > 0, t < s): dort reicht ein Vermoegen ueber
 // 20 x max(goal, start) nicht sicher bis zum Horizont (bis 1.6.6 galt es als Erfolg)
 static bool goal_spaete_entnahme(int64_t h, const double* cf) {
@@ -95,9 +120,19 @@ static bool goal_spaete_entnahme(int64_t h, const double* cf) {
   return false;
 }
 
-static int64_t goal_dp(int S, int K, const double* R, int ng, const double* grid, int horizon, const double* cf,
-                       double goal, double wmin, double wmax, double sv, const double* tie_score, double* stat,
-                       int* pol, double* Vt, double* p_dp, int regel_oben = 0) {
+static int64_t goal_dp(int S, int K, int64_t n_R, const double* R, int ng, const double* grid, int horizon,
+                       const double* cf, double goal, double wmin, double wmax, double sv, int64_t n_tie_score,
+                       const double* tie_score, double* stat, int64_t cap_pol, int* pol, int64_t cap_Vt, double* Vt,
+                       double* p_dp, int regel_oben = 0) {
+  static const char* fn = "goal_dp";
+  pla_bereich_(fn, "S", S, S >= 1, "[1, Inf)");
+  pla_bereich_(fn, "K", K, K >= 1, "[1, Inf)");
+  pla_bereich_(fn, "ng", ng, ng >= 2, "[2, Inf)");
+  pla_bereich_(fn, "horizon", horizon, horizon >= 1, "[1, Inf)");
+  pla_len_(fn, "R", n_R, pla_prod_(fn, "R", S, K));
+  pla_len_(fn, "tie_score", n_tie_score, K);
+  pla_cap_(fn, "pol", cap_pol, pla_prod_(fn, "pol", horizon, ng));
+  pla_cap_(fn, "Vt", cap_Vt, pla_prod_(fn, "Vt", ng, (int64_t) horizon + 1));
   const std::size_t NG = (std::size_t) ng, NS = (std::size_t) S;
   sl_ctx cx;
   bool bad = false;
@@ -141,7 +176,7 @@ static int64_t goal_dp(int S, int K, const double* R, int ng, const double* grid
       if (W[i] > 0 && (W[i] < wmax || flach)) { lw.push_back(sl_r_log1(W[i])); if (!(W[i] < wmin)) any_hi = true; }
     if (ties && any_hi) ++ncoll;
     yo.assign(lw.size(), 0.0);
-    sl_r_approx((int64_t) ux.size(), ux.data(), yy, (int64_t) lw.size(), lw.data(), 1, yy[0], yy[ux.size() - 1], 0.0,
+    slc_r_approx((int64_t) ux.size(), ux.data(), yy, (int64_t) lw.size(), lw.data(), 1, yy[0], yy[ux.size() - 1], 0.0,
                 yo.data());
     sl_ctx_init(&cx);
     if (!yo.empty() && sl_pnorm(&cx, (int64_t) yo.size(), yo.data(), 0.0, 1.0, 1, yo.data()) != SL_OK) bad = true;
@@ -163,7 +198,7 @@ static int64_t goal_dp(int S, int K, const double* R, int ng, const double* grid
     }
     if (last) for (std::size_t q = 0; q < NG * NS; ++q) X[q] = X[q] >= goal ? 1.0 : 0.0;
     else { std::vector<double> o(NG * NS); interp(Vn, NG * NS, X.data(), o.data()); X.swap(o); }
-    sl_r_rowsums(ng, S, X.data(), 0, 1, e);
+    slc_r_rowsums(ng, S, X.data(), 0, 1, e);
     for (std::size_t i = 0; i < NG; ++i) if (base[i] <= 0) e[i] = 0.0;
   };
   double* V = Vt + NG * (std::size_t) horizon;          // term(grid)
@@ -219,9 +254,12 @@ static int64_t goal_dp(int S, int K, const double* R, int ng, const double* grid
 // n_grid)) ohne Punkte relativ <= 1e-12 neben Ziel (> 0) oder Start, dazu diese, sortiert, eindeutig; risk_rank =
 // rank(sd der Spalten von log(pmax(R, 1e-300)), ties "first"). out: wmin, wmax, ng, grid (Platz n_grid + 2), risk_rank (K),
 // mit cf (h > 0) dazu 1 = weniger als GOAL_ZEILEN_MIN Szenariozeilen (Hinweis der Huelle).
+// Bereiche (falsch: interner Fehler): start endlich > 0, goal endlich >= 0.
 static bool goal_grid(int64_t S, int64_t K, const double* R, double start, double goal, int64_t n_grid, int regel_oben,
                       double* out, int64_t h = 0, const double* cf = nullptr) {
   if (regel_oben != 0 || n_grid < 2 || S < 1 || K < 1) return false;
+  pla_bereich_("goal_grid", "start", start, std::isfinite(start) && start > 0, "(0, Inf)");
+  pla_bereich_("goal_grid", "goal", goal, std::isfinite(goal) && goal >= 0, "[0, Inf)");
   double top = start > goal ? start : goal;
   if (h > 0 && goal_spaete_entnahme(h, cf)) {
     slc_sum d = 0.0;
@@ -263,11 +301,28 @@ static bool goal_grid(int64_t S, int64_t K, const double* R, double start, doubl
 // kz 3: p_sim (Anteil wie mean einer logischen Folge), se = sqrt(p (1 - p) / n_sim), Toleranz
 // 4 sqrt(max(p (1 - p), 1 / n_sim) / n_sim) + 0.01; *warn = |p_dp - p_sim| > Toleranz. policy horizon x ng (NA =
 // INT_MIN), choice horizon x n_sim (NA = INT_MIN), success n_sim (0/1, NA = INT_MIN).
-static bool goal_forward(int64_t S, int64_t K, const double* R, int64_t ng, const double* grid, int64_t horizon,
-                         const double* cf, const int* policy, double start, double goal, double wmin, int64_t n_sim,
-                         double p_dp, sl_rng* rs, double* terminal, int* choice, int* success, double* kz, int* warn,
+// Am Anfang (vor der ersten Ziehung; falsch: interner Fehler): Laengen n_R = S K, n_policy = horizon ng, cap_choice >=
+// horizon n_sim, cap_kz >= 3 (grid ng, cf horizon, terminal und success n_sim); Werte von policy in 1..K oder INT_MIN.
+static bool goal_forward(int64_t S, int64_t K, int64_t n_R, const double* R, int64_t ng, const double* grid,
+                         int64_t horizon, const double* cf, int64_t n_policy, const int* policy, double start,
+                         double goal, double wmin, int64_t n_sim, double p_dp, sl_rng* rs, double* terminal,
+                         int64_t cap_choice, int* choice, int* success, int64_t cap_kz, double* kz, int* warn,
                          sl_ctx* cx) {
   if (S < 1 || K < 1 || ng < 1 || horizon < 0 || n_sim < 1) return false;
+  {
+    static const char* fn = "goal_forward";
+    pla_len_(fn, "R", n_R, pla_prod_(fn, "R", S, K));
+    const int64_t np = pla_prod_(fn, "policy", horizon, ng);
+    pla_len_(fn, "policy", n_policy, np);
+    pla_cap_(fn, "choice", cap_choice, pla_prod_(fn, "choice", horizon, n_sim));
+    pla_cap_(fn, "kz", cap_kz, 3);
+    for (int64_t i = 0; i < np; ++i)
+      if (policy[i] != INT_MIN && (policy[i] < 1 || policy[i] > K)) {
+        char nm[48];
+        std::snprintf(nm, sizeof nm, "policy[%lld]", (long long) i);
+        pla_bereich_(fn, nm, policy[i], false, "[1, K] oder NA");
+      }
+  }
   std::vector<double> lg((std::size_t) ng), lx((std::size_t) n_sim), gi((std::size_t) n_sim), base((std::size_t) n_sim);
   std::vector<unsigned char> alive((std::size_t) n_sim), ruined((std::size_t) n_sim, 0);
   std::vector<int32_t> draw((std::size_t) n_sim);
@@ -297,7 +352,7 @@ static bool goal_forward(int64_t S, int64_t K, const double* R, int64_t ng, cons
       }
       choice[t + horizon * i] = k;
     }
-    if (sl_sample(cx, rs, S, n_sim, 1, nullptr, draw.data()) != SL_OK) return false;
+    if (sl_sample(cx, rs, S, n_sim, 1, 0, nullptr, draw.data()) != SL_OK) return false;
     for (int64_t i = 0; i < n_sim; ++i) {
       const int k = choice[t + horizon * i];
       if (!alive[(std::size_t) i]) { W[i] = 0.0; continue; }
@@ -327,11 +382,14 @@ static bool goal_forward(int64_t S, int64_t K, const double* R, int64_t ng, cons
 
 // research_vec op 46
 static inline bool rv_op_46(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 6 && np != 7) return false;
-  const int64_t S = (int64_t) par[0], K = (int64_t) par[1], ng = (int64_t) par[4];
-  const int64_t h = np == 7 ? (int64_t) par[6] : 0;
-  if (S < 1 || K < 1 || ng < 2 || h < 0 || nx != S * K + h || nout != 3 + ng + 2 + K + (np == 7 ? 1 : 0)) return false;
-  return goal_grid(S, K, x, par[2], par[3], ng, (int) par[5], out, h, x + S * K);
+  const char* fn = "rv_op_46";
+  if (np != 7) rv_len_(fn, "par", np, 6);
+  const int64_t S = rv_i64_(fn, par, 0, 1, RV_N_MAX), K = rv_i64_(fn, par, 1, 1, RV_N_MAX);
+  const int64_t ng = rv_i64_(fn, par, 4, 2, RV_N_MAX);
+  const int regel = rv_int_(fn, par, 5, 0, 0);
+  const int64_t h = np == 7 ? rv_i64_(fn, par, 6, 0, RV_N_MAX) : 0;
+  rv_len_(fn, "x", nx, rv_n(S) * K + h); rv_len_(fn, "out", nout, 3 + ng + 2 + K + (np == 7 ? 1 : 0));
+  return goal_grid(S, K, x, par[2], par[3], ng, regel, out, h, x + S * K);
 }
 }  // namespace
 

@@ -31,7 +31,9 @@ PyObject* r_proj(PyObject*, PyObject* args) {
     const Py_ssize_t n = v.n;
     if (!ext::get(olo, lo, 'd', false, fn, "lo", n) || !ext::get(ohi, hi, 'd', false, fn, "hi", n) ||
         !ext::get(oout, out, 'd', true, fn, "out", n)) return nullptr;
-    if (!ext::run([&] { simlev::proj_box_simplex(v.d(), lo.d(), hi.d(), (int) n, out.d()); })) return nullptr;
+    if (!ext::run([&] {
+            simlev::proj_box_simplex(v.d(), (int64_t) lo.n, lo.d(), (int64_t) hi.n, hi.d(), (int) n, out.d());
+        })) return nullptr;
     Py_RETURN_NONE;
 }
 
@@ -84,9 +86,14 @@ PyObject* r_opt_weights(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::opt_weights(T, N, R.d(), S.d(), q[0], omu != Py_None ? mu.d() : nullptr, (int) q[1], lo.d(), hi.d(), q[2],
-                                     q[3], obu != Py_None ? bu.d() : nullptr, q[4], (int) q[5], (int) q[6], w.d(), &code, nw,
-                                     &info, &cx);
+            const int method = simlev::por_par_int_(fn, "par[1]", q[1], 1, 10);
+            const int coarse = simlev::por_par_int_(fn, "par[5]", q[5], 0, 1);
+            const int regel = simlev::por_par_int_(fn, "par[6]", q[6], 0, 1);
+            ok = simlev::opt_weights(T, N, (int64_t) R.n, R.d(), (int64_t) S.n, S.d(), q[0],
+                                     omu != Py_None ? (int64_t) mu.n : 0, omu != Py_None ? mu.d() : nullptr, method,
+                                     (int64_t) lo.n, lo.d(), (int64_t) hi.n, hi.d(), q[2], q[3],
+                                     obu != Py_None ? (int64_t) bu.n : 0, obu != Py_None ? bu.d() : nullptr, q[4],
+                                     coarse, regel, w.d(), &code, 8, nw, &info, &cx);
         })) return nullptr;
     if (!ok) { PyErr_Format(PyExc_ValueError, "interner Fehler: opt_weights%s%s", cx.msg[0] ? ": " : "", cx.msg); return nullptr; }
     for (int i = 0; i < 8; ++i) warn.d()[i] = (double) nw[i];
@@ -119,8 +126,9 @@ PyObject* r_frontier(PyObject*, PyObject* args) {
     sl_ctx cx;
     sl_ctx_init(&cx);
     if (!ext::run([&] {
-            ok = simlev::frontier(T, N, R.d(), S.d(), q[0], lo.d(), hi.d(), (int64_t) n, q[2], W.d(), ret.d(), vol.d(), sh.d(),
-                                  kp.data(), m.d(), av.d(), &nneg, &code, &cx);
+            ok = simlev::frontier(T, N, (int64_t) R.n, R.d(), (int64_t) S.n, S.d(), q[0], (int64_t) lo.n, lo.d(),
+                                  (int64_t) hi.n, hi.d(), (int64_t) n, q[2], (int64_t) W.n, W.d(), ret.d(), vol.d(),
+                                  sh.d(), kp.data(), m.d(), av.d(), &nneg, &code, &cx);
         }, false)) return nullptr;
     if (!ok) { PyErr_Format(PyExc_ValueError, "interner Fehler: frontier%s%s", cx.msg[0] ? ": " : "", cx.msg); return nullptr; }
     for (Py_ssize_t k = 0; k < n; ++k) keep.i()[k] = kp[k];
@@ -205,9 +213,10 @@ static PyObject *slc_scen_ep_prep(PyObject *self, PyObject *args)
     if (r == 0) r = BBUF(o[7], &b[7], 1, K, "flat");
     if (r < 0) { rel_n(b, 8); return NULL; }
     ctx_init(&cx);
-    st = sl_scen_ep_prep(&cx, T, K, (const double *) b[0].buf, o[1] == Py_None ? NULL : (const double *) b[1].buf,
-                         (const unsigned char *) b[2].buf, (const double *) b[3].buf, (double *) b[4].buf,
-                         (double *) b[5].buf, (double *) b[6].buf, (unsigned char *) b[7].buf);
+    st = sl_scen_ep_prep(&cx, T, K, (int64_t) (b[0].len / 8), (const double *) b[0].buf,
+                         o[1] == Py_None ? NULL : (const double *) b[1].buf, (const unsigned char *) b[2].buf,
+                         (int64_t) (b[3].len / 8), (const double *) b[3].buf, (double *) b[4].buf, (double *) b[5].buf,
+                         (double *) b[6].buf, (unsigned char *) b[7].buf);
     rel_n(b, 8);
     if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
@@ -245,10 +254,13 @@ static PyObject *slc_scen_ep_solve(PyObject *self, PyObject *args)
     if (r == 0 && m > 46340) { PyErr_SetString(PyExc_ValueError, "interner Fehler: scen_ep_solve"); r = -1; }
     if (r < 0) { rel_n(b, 15); return NULL; }
     ctx_init(&cx);
-    st = sl_scen_ep_solve(&cx, T, K, (const double *) b[0].buf, nf, (const double *) b[1].buf, (int) m,
-                          (const int32_t *) b[2].buf, (const int32_t *) b[3].buf, (const int32_t *) b[4].buf,
-                          (const double *) b[5].buf, (const double *) b[6].buf, (const double *) b[7].buf,
-                          (const double *) b[8].buf, (const double *) b[9].buf, (const int32_t *) b[10].buf,
+    st = sl_scen_ep_solve(&cx, T, K, (int64_t) (b[0].len / 8), (const double *) b[0].buf, nf, (int64_t) (b[1].len / 8),
+                          (const double *) b[1].buf, (int) m, (const int32_t *) b[2].buf, (int64_t) (b[3].len / 4),
+                          (const int32_t *) b[3].buf, (int64_t) (b[4].len / 4), (const int32_t *) b[4].buf,
+                          (int64_t) (b[5].len / 8), (const double *) b[5].buf, (int64_t) (b[6].len / 8),
+                          (const double *) b[6].buf, (int64_t) (b[7].len / 8), (const double *) b[7].buf,
+                          (int64_t) (b[8].len / 8), (const double *) b[8].buf, (int64_t) (b[9].len / 8),
+                          (const double *) b[9].buf, (int64_t) (b[10].len / 4), (const int32_t *) b[10].buf,
                           (const double *) b[11].buf, regel, (double *) b[12].buf, NULL, (double *) b[13].buf, &vmax,
                           &effn, &code, &conv);
     rel_n(b, 15);
@@ -273,8 +285,9 @@ static PyObject *slc_scen_wstats(PyObject *self, PyObject *args)
     if (r == 0) r = DBUF(o[4], &b[4], 1, (Py_ssize_t) ka * ka, "R");
     if (r < 0) { rel_n(b, 5); return NULL; }
     ctx_init(&cx);
-    st = sl_scen_wstats(&cx, T, K, ka, (const double *) b[0].buf, (const double *) b[1].buf, (const double *) b[2].buf,
-                        (double *) b[3].buf, (double *) b[4].buf, &cw);
+    st = sl_scen_wstats(&cx, T, K, ka, (int64_t) (b[0].len / 8), (const double *) b[0].buf, (const double *) b[1].buf,
+                        (int64_t) (b[2].len / 8), (const double *) b[2].buf, (int64_t) (b[3].len / 8),
+                        (double *) b[3].buf, (int64_t) (b[4].len / 8), (double *) b[4].buf, &cw);
     rel_n(b, 5);
     if (finish(&cx, st) < 0) return NULL;
     return PyLong_FromLong(cw);
@@ -307,7 +320,8 @@ static PyObject *slc_pf_cov(PyObject *self, PyObject *args)
     if (DBUF(R, &vr, 0, T * N, "R") < 0) return NULL;
     if (DBUF(S, &vs, 1, N * N, "S") < 0) { rel(&vr); return NULL; }
     ctx_init(&cx);
-    st = sl_pf_cov(&cx, T, N, (const double *) vr.buf, type, scale, (double *) vs.buf, &code, w, 16, &nw);
+    st = sl_pf_cov(&cx, T, N, (int64_t) (vr.len / 8), (const double *) vr.buf, type, scale, (int64_t) (vs.len / 8),
+                   (double *) vs.buf, &code, w, 16, &nw);
     rel(&vr); rel(&vs);
     if (finish(&cx, st) < 0) return NULL;
     if (nw > 16) nw = 16;
@@ -333,7 +347,8 @@ static PyObject *slc_pf_risk_parity(PyObject *self, PyObject *args)
     if (DBUF(S, &vs, 0, N * N, "S") < 0) { rel(&vb); return NULL; }
     if (DBUF(w, &vw, 1, N, "w") < 0) { rel(&vb); rel(&vs); return NULL; }
     ctx_init(&cx);
-    st = sl_pf_risk_parity(&cx, (int) N, (const double *) vs.buf, (const double *) vb.buf, (double *) vw.buf, &code, nw);
+    st = sl_pf_risk_parity(&cx, (int) N, (int64_t) (vs.len / 8), (const double *) vs.buf, (int64_t) (vb.len / 8),
+                           (const double *) vb.buf, (double *) vw.buf, &code, 2, nw);
     rel(&vb); rel(&vs); rel(&vw);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(iLLs)", code, (long long) nw[0], (long long) nw[1], code == 4 ? cx.msg : "");
@@ -353,7 +368,7 @@ static PyObject *slc_pf_hrp(PyObject *self, PyObject *args)
     N = vw.len / 8;
     if (DBUF(S, &vs, 0, N * N, "S") < 0) { rel(&vw); return NULL; }
     ctx_init(&cx);
-    st = sl_pf_hrp(&cx, (int) N, (const double *) vs.buf, (double *) vw.buf, &nwarn, &code);
+    st = sl_pf_hrp(&cx, (int) N, (int64_t) (vs.len / 8), (const double *) vs.buf, (double *) vw.buf, &nwarn, &code);
     rel(&vs); rel(&vw);
     if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(ii)", nwarn, code);

@@ -63,9 +63,11 @@ static double rv_wmean(int64_t n, const double* x, const double* w, bool narm) {
 
 // research_vec op 32
 static inline bool rv_op_32(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 3) return false;
-  const int64_t n1 = (int64_t) par[0], n2 = (int64_t) par[1], n3 = (int64_t) par[2];
-  if (n1 < 0 || n2 < 0 || n3 < 0 || nx != n1 + n2 + n3 || nout != n3 + 2) return false;
+  const char* fn = "rv_op_32";
+  rv_len_(fn, "par", np, 3);
+  const int64_t n1 = rv_i64_(fn, par, 0, 0, RV_N_MAX), n2 = rv_i64_(fn, par, 1, 0, RV_N_MAX);
+  const int64_t n3 = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, n1 + n2 + n3); rv_len_(fn, "out", nout, n3 + 2);
   int code = 0, lw = 0;
   if (!rv_wquantile(n1, x, n2, x + n1, n3, x + n1 + n2, out, &code, &lw)) return false;
   out[n3] = code; out[n3 + 1] = lw;
@@ -74,28 +76,32 @@ static inline bool rv_op_32(int64_t nx, const double* x, int64_t np, const doubl
 
 // research_vec op 34
 static inline bool rv_op_34(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 2 || nout != 1) return false;
-  if ((int64_t) par[0] < 0 || nx != 2 * (int64_t) par[0]) return false;
-  out[0] = rv_wmean((int64_t) par[0], x, x + (int64_t) par[0], par[1] != 0);
+  const char* fn = "rv_op_34";
+  rv_len_(fn, "par", np, 2); rv_len_(fn, "out", nout, 1);
+  const int64_t n = rv_i64_(fn, par, 0, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, 2 * n);
+  out[0] = rv_wmean(n, x, x + n, par[1] != 0);
   return true;
 }
 
 // research_vec op 39
 static inline bool rv_op_39(int64_t nx, const double* x, int64_t np, const double* par, int64_t nout, double* out, sl_ctx* cx) {
-  if (np != 4) return false;
-  const int w = (int) par[0]; const int64_t na = (int64_t) par[1], nb = (int64_t) par[2];
-  if (na < 0 || nb < 0 || nx != na + nb) return false;
+  const char* fn = "rv_op_39";
+  rv_len_(fn, "par", np, 4);
+  const int w = rv_int_(fn, par, 0, 1, 6);
+  const int64_t na = rv_i64_(fn, par, 1, 0, RV_N_MAX), nb = rv_i64_(fn, par, 2, 0, RV_N_MAX);
+  rv_len_(fn, "x", nx, na + nb);
   const double* a = x; const double* b = x + na;
   const int64_t L = (na > 0 && nb > 0) ? std::max(na, nb) : 0;
   switch (w) {
     case 1: case 2:
-      if (nout != L) return false;
+      rv_len_(fn, "out", nout, L);
       if (na == 1 && nb == 1) out[0] = w == 1 ? sl_pow1m(a[0], b[0]) : sl_cagr_q(a[0], b[0]);
       else for (int64_t i = 0; i < L; ++i)
         out[i] = w == 1 ? sl_r_pow1(1 + a[i % na], b[i % nb]) - 1 : sl_r_pow1(a[i % na], 1 / b[i % nb]) - 1;
       return true;
     case 3: {
-      if (nb != 0 || nout != na + 1) return false;
+      rv_par_(fn, par, 2, nb == 0, "{0}"); rv_len_(fn, "out", nout, na + 1);
       int64_t nan = 0;
       if (na == 1) out[0] = sl_log1mr2_n(a[0], &nan);
       else for (int64_t i = 0; i < na; ++i) {
@@ -107,13 +113,13 @@ static inline bool rv_op_39(int64_t nx, const double* x, int64_t np, const doubl
       return true;
     }
     case 4: case 5: {
-      if (nb != 0 || nout != 1) return false;
+      rv_par_(fn, par, 2, nb == 0, "{0}"); rv_len_(fn, "out", nout, 1);
       std::vector<double> wk((size_t) na);
       out[0] = w == 4 ? sl_geo_ret(na, a, wk.data()) : sl_geo_ann(na, a, par[3], wk.data());
       return true;
     }
     case 6:
-      if (nout != L) return false;
+      rv_len_(fn, "out", nout, L);
       for (int64_t i = 0; i < L; ++i) {
         const int e = sl_near_eq3(a[i % na], b[i % nb], par[3]);
         out[i] = e < 0 ? SIMLEV_NA : (double) e;

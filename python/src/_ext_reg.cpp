@@ -34,8 +34,10 @@ PyObject* r_hmm_em(PyObject*, PyObject* args) {
     int st = 0, iter = 0, abbruch = 0;
     double ll = 0.0;
     if (!ext::run([&] {
-            st = simlev::hmm_em(Tn, d, k, X.d(), mu.d(), S.d(), A.d(), p0.d(), n_iter, tol, rid.d(), &ll, f.d(), sm.d(),
-                                lb.d(), &iter, &abbruch);
+            st = simlev::hmm_em(Tn, d, k, (int64_t) X.n, X.d(), (int64_t) mu.n, mu.d(), (int64_t) S.n, S.d(),
+                                (int64_t) A.n, A.d(), (int64_t) p0.n, p0.d(), n_iter, tol, (int64_t) rid.n, rid.d(),
+                                &ll, (int64_t) f.n, f.d(), (int64_t) sm.n, sm.d(), (int64_t) lb.n, lb.d(), &iter,
+                                &abbruch);
         }, false)) return nullptr;                       // mit GIL: Abbruchpruefung je Iteration
     return Py_BuildValue("(idii)", st, ll, iter, abbruch);
 }

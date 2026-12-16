@@ -54,8 +54,9 @@ end
 function kal_hold(n::Integer, rows::Vector{Float64}, M::Matrix{Float64})
     out = Matrix{Float64}(undef, n, size(M, 2))
     cx = _ctx()
-    s = ccall((:sl_kal_hold, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Int64, Ptr{Float64}, Ptr{Float64}),
-              cx, n, length(rows), rows, size(M, 1), size(M, 2), M, out)
+    s = ccall((:sl_kal_hold, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, n, length(rows), rows, size(M, 1), size(M, 2), Int64(length(M)), M, Int64(length(out)), out)
     _finish(cx, s)
     return out
 end
@@ -75,8 +76,9 @@ function kal_ppy(day::Vector{Float64}, zaehlt::Union{Nothing,Vector{Cint}}, rege
     zaehlt === nothing || length(zaehlt) == length(day) || error("interner Fehler: kal_ppy zaehlt")
     ppy = Ref{Float64}(0.0)
     cx = _ctx()
-    s = ccall((:sl_kal_ppy, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Cint}, Cint, Ref{Float64}),
-              cx, length(day), day, zaehlt === nothing ? C_NULL : zaehlt, Cint(regel), ppy)
+    s = ccall((:sl_kal_ppy, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Cint, Ref{Float64}),
+              cx, length(day), day, zaehlt === nothing ? Int64(0) : Int64(length(zaehlt)),
+              zaehlt === nothing ? C_NULL : zaehlt, Cint(regel), ppy)
     _finish(cx, s)
     return ppy[]
 end
@@ -107,8 +109,9 @@ function kal_termin(handel::Union{Nothing,AbstractVecOrMat}, n::Integer, k::Inte
     eff = Vector{Int64}(undef, m * k)
     cx = _ctx()
     s = ccall((:sl_kal_termin, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Int64, Ptr{Cint}, Int64, Ptr{Int64}, Int64, Ptr{Int64}),
-              cx, n, k, h === nothing ? C_NULL : h, m, r === nothing ? C_NULL : r, lag, eff)
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Cint}, Int64, Ptr{Int64}, Int64, Int64, Ptr{Int64}),
+              cx, n, k, h === nothing ? Int64(0) : Int64(length(h)), h === nothing ? C_NULL : h, m,
+              r === nothing ? C_NULL : r, lag, Int64(length(eff)), eff)
     _finish(cx, s)
     return eff
 end
@@ -124,13 +127,15 @@ function kal_kalender(art::AbstractString, tage::Vector{Vector{Float64}}, lo::Re
     a = Cint(_KAL_KALENDER[art])
     m = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_kal_kalender, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Int64, Ptr{Int64}, Ptr{Float64}, Float64, Float64,
-              Ptr{Float64}, Ref{Int64}), cx, a, length(ln), ln, tt, Float64(lo), Float64(hi), C_NULL, m)
+    s = ccall((:sl_kal_kalender, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Int64, Ptr{Int64}, Int64, Ptr{Float64}, Float64,
+              Float64, Int64, Ptr{Float64}, Ref{Int64}), cx, a, length(ln), ln, Int64(length(tt)), tt, Float64(lo),
+              Float64(hi), Int64(0), C_NULL, m)
     _finish(cx, s)
     out = Vector{Float64}(undef, m[])
     cx = _ctx()
-    s = ccall((:sl_kal_kalender, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Int64, Ptr{Int64}, Ptr{Float64}, Float64, Float64,
-              Ptr{Float64}, Ref{Int64}), cx, a, length(ln), ln, tt, Float64(lo), Float64(hi), out, m)
+    s = ccall((:sl_kal_kalender, LIBSLC), Cint, (Ptr{Cvoid}, Cint, Int64, Ptr{Int64}, Int64, Ptr{Float64}, Float64,
+              Float64, Int64, Ptr{Float64}, Ref{Int64}), cx, a, length(ln), ln, Int64(length(tt)), tt, Float64(lo),
+              Float64(hi), Int64(length(out)), out, m)
     _finish(cx, s)
     return resize!(out, m[])
 end
@@ -146,16 +151,18 @@ function kal_raster(day::Vector{Float64}, X::Vector{Vector{Float64}})
     g = Ref{Int64}(0)
     zl = Vector{Int64}(undef, n)
     cx = _ctx()
-    s = ccall((:sl_kal_raster, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Int64},
-              Ptr{Int64}, Ptr{Float64}, Ptr{Float64}), cx, n, day, k, C_NULL, g, zl, C_NULL, C_NULL)
+    s = ccall((:sl_kal_raster, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Int64, Ptr{Float64}, Ref{Int64},
+              Ptr{Int64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}), cx, n, day, k, Int64(0), C_NULL, g, zl, Int64(0),
+              C_NULL, Int64(0), C_NULL)
     _finish(cx, s)
     signbit(g[]) && return nothing
     Xm = isempty(X) ? Float64[] : reduce(vcat, X)
     XG = Matrix{Float64}(undef, g[], k)
     tage = Vector{Float64}(undef, g[])
     cx = _ctx()
-    s = ccall((:sl_kal_raster, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Int64},
-              Ptr{Int64}, Ptr{Float64}, Ptr{Float64}), cx, n, day, k, Xm, g, C_NULL, XG, tage)
+    s = ccall((:sl_kal_raster, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Int64, Ptr{Float64}, Ref{Int64},
+              Ptr{Int64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}), cx, n, day, k, Int64(length(Xm)), Xm, g, C_NULL,
+              Int64(length(XG)), XG, Int64(length(tage)), tage)
     _finish(cx, s)
     return (Int.(zl), [Vector{Float64}(c) for c in eachcol(XG)], tage)
 end

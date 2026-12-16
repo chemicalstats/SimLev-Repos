@@ -86,18 +86,23 @@ enum { SL_LETF_TAGE = -2 };
  * Merker. tage: n_tage Kalendertage je Quellzeile (für days_col SL_LETF_TAGE; sonst NULL erlaubt).
  * P: (n_out + 1) × (k + nL + na); lv: NULL oder (n_out + 1) × na (Niveau-Variante, falls aux_ratio).
  * Rückgabe 1 = gültiger Pfad, 0 = ungültig (Rendite nicht endlich oder <= 0, Hebelrendite nicht endlich),
- * sonst Fehlerstatus < 0 (-SL_EARG). */
-int  sl_boot_path(sl_ctx *cx, int64_t n_out, int k, const double *ret, const int64_t *idx, int64_t n_aux, int na,
-                  const double *aux, const double *aux_ratio, const double *aux_start, const int *level, int nL,
-                  const sl_letf *letf, int64_t n_tage, const double *tage, double start, double *P,
-                  double *lv) SL_NOTHROW;
+ * sonst Fehlerstatus < 0 (-SL_EARG). Längen: n_ret = n_out k, n_idx = n_out, n_aux_werte = n_aux na, n_aux_ratio =
+ * n_aux na, n_aux_start = na, n_level = na (aux_ratio, aux_start, level NULL: 0), cap_P >= (n_out + 1) (k + nL + na),
+ * cap_lv >= (n_out + 1) na (lv NULL: 0). */
+int  sl_boot_path(sl_ctx *cx, int64_t n_out, int k, int64_t n_ret, const double *ret, int64_t n_idx, const int64_t *idx,
+                  int64_t n_aux, int na, int64_t n_aux_werte, const double *aux, int64_t n_aux_ratio,
+                  const double *aux_ratio, int64_t n_aux_start, const double *aux_start, int64_t n_level,
+                  const int *level, int nL, const sl_letf *letf, int64_t n_tage, const double *tage, double start,
+                  int64_t cap_P, double *P, int64_t cap_lv, double *lv) SL_NOTHROW;
 /* wie sl_boot_path mit ret = src[idx, ] (seit 1.6.3): src n_src × k mit Element (r, j) bei src[r rs + j cs], idx
  * n_out Zeilen (1-basiert, 1..n_src) für Renditen und Zusatzreihen; Ergebnis Bit für Bit wie sl_boot_path auf der
- * Kopie. */
-int  sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, const double *src, int64_t n_src, int64_t rs, int64_t cs,
-                      const int64_t *idx, int64_t n_aux, int na, const double *aux, const double *aux_ratio,
-                      const double *aux_start, const int *level, int nL, const sl_letf *letf, int64_t n_tage,
-                      const double *tage, double start, double *P, double *lv) SL_NOTHROW;
+ * Kopie. Längen: n_src_werte = (n_src - 1) rs + (k - 1) cs + 1 (0 bei k = 0), übrige wie sl_boot_path. */
+int  sl_boot_path_src(sl_ctx *cx, int64_t n_out, int k, int64_t n_src_werte, const double *src, int64_t n_src,
+                      int64_t rs, int64_t cs, int64_t n_idx, const int64_t *idx, int64_t n_aux, int na,
+                      int64_t n_aux_werte, const double *aux, int64_t n_aux_ratio, const double *aux_ratio,
+                      int64_t n_aux_start, const double *aux_start, int64_t n_level, const int *level, int nL,
+                      const sl_letf *letf, int64_t n_tage, const double *tage, double start, int64_t cap_P, double *P,
+                      int64_t cap_lv, double *lv) SL_NOTHROW;
 
 /* ── t-Verteilung auf mehreren Threads (slc_gsp_special.cpp) ──────────────────── */
 int  sl_pt_mt(sl_ctx *cx, int64_t n, const double *t, double df, int lower, double *out, int nthreads) SL_NOTHROW;
@@ -106,13 +111,13 @@ int  sl_qt_mt(sl_ctx *cx, int64_t n, const double *p, double df, int lower, doub
 /* ── t-Copula (slc_abh_tcop.cpp) ────────────────────────────────────────────────
  * Profil-Likelihood in nu wie .cop_fit_t (R 1.5.2): best = (atanh rho, nu, -loglik). *flag = 1, wenn eine
  * Auswertung nicht endlich war oder der Kontext Warnungen sammelte (bis 1.6.6 rechnete der Host dann selbst; seit 1.7.0
- * ruft nur sl_cop_fit diese Funktion und meldet flag im Ergebnisfeld SL_COP_R_FLAG). */
-int  sl_tcop_fit(sl_ctx *cx, int64_t n, const double *u, const double *v, int nthreads, double *best,
-                 int *flag) SL_NOTHROW;
+ * ruft nur sl_cop_fit diese Funktion und meldet flag im Ergebnisfeld SL_COP_R_FLAG). Längen: n_v = n, cap_best >= 3. */
+int  sl_tcop_fit(sl_ctx *cx, int64_t n, const double *u, int64_t n_v, const double *v, int nthreads, int64_t cap_best,
+                 double *best, int *flag) SL_NOTHROW;
 /* nu der t-Copula von scenario_copula: optimize(-ll_t, c(lower, upper), tol); U Tn × k Pseudo-Beobachtungen,
- * Ri = R^-1 (k × k), ldR = log det R. *flag wie oben. */
-int  sl_tcop_nu(sl_ctx *cx, int64_t Tn, int k, const double *U, const double *Ri, double ldR, double lower,
-                double upper, double tol, int nthreads, double *nu, int *flag) SL_NOTHROW;
+ * Ri = R^-1 (k × k), ldR = log det R. *flag wie oben. Längen: n_U = Tn k, n_Ri = k k. */
+int  sl_tcop_nu(sl_ctx *cx, int64_t Tn, int k, int64_t n_U, const double *U, int64_t n_Ri, const double *Ri, double ldR,
+                double lower, double upper, double tol, int nthreads, double *nu, int *flag) SL_NOTHROW;
 
 #ifdef __cplusplus
 }

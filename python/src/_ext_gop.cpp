@@ -57,11 +57,16 @@ static int ctrl_int_ok(double a, double b)
 
 /* seit 1.6.4: Arbeitsfeld mindestens so lang wie sein Kopf und wie fuer BFGS mit seiner Dimension (wie die
  * R-Huelle check_ws); bis 1.6.3 las sl_opt_dim auch aus zu kurzen Feldern */
-static int ws_ok(const Py_buffer *ws)
+static int ws_ok(const Py_buffer *ws, int *n)
 {
     const Py_ssize_t len = NDBL(*ws);
-    if (len >= 64 && sl_opt_dim((const double *) ws->buf) >= 1 &&
-        len >= sl_opt_wsize(SL_OPT_BFGS, sl_opt_dim((const double *) ws->buf)))
+    sl_ctx cx;
+    *n = -1;
+    if (len >= 64) {   /* sl_opt_dim prüft die Länge gegen den Kopf (Fehlertext aus dem Kern) */
+        ctx_init(&cx);
+        if (finish(&cx, sl_opt_dim(&cx, (int64_t) len, (const double *) ws->buf, n)) < 0) return 0;
+    }
+    if (len >= 64 && *n >= 1 && len >= sl_opt_wsize(SL_OPT_BFGS, *n))
         return 1;
     PyErr_SetString(PyExc_ValueError, "interner Fehler: Arbeitsfeld des Optimierers ungueltig");
     return 0;
@@ -95,7 +100,8 @@ static PyObject *slc_opt_init(PyObject *self, PyObject *args)
     if ((hp = obuf(ops, &ps, n, "parscale", &pps)) < 0) goto fail;
     c.parscale = pps;
     ctx_init(&cx);
-    rc = sl_opt_init(&cx, m, (int) n, (const double *) x.buf, plo, phi, &c, have_grad, (double *) ws.buf);
+    rc = sl_opt_init(&cx, m, (int) n, (const double *) x.buf, hl > 0 ? NDBL(lo) : 0, plo, hh > 0 ? NDBL(hi) : 0, phi,
+                     hp > 0 ? NDBL(ps) : 0, &c, have_grad, NDBL(ws), (double *) ws.buf);
     PyBuffer_Release(&x); PyBuffer_Release(&ws);
     if (hl > 0) PyBuffer_Release(&lo);
     if (hh > 0) PyBuffer_Release(&hi);
@@ -115,14 +121,14 @@ static PyObject *slc_opt_ask(PyObject *self, PyObject *args)
     PyObject *ows, *ox;
     Py_buffer ws, x;
     sl_ctx cx;
-    int need, rc;
+    int need, rc, n;
     (void) self;
     if (!PyArg_ParseTuple(args, "OO", &ows, &ox)) return NULL;
     if (dbuf(ows, &ws, 1, -1, "Arbeitsfeld") < 0) return NULL;
-    if (!ws_ok(&ws)) { PyBuffer_Release(&ws); return NULL; }
-    if (dbuf(ox, &x, 1, sl_opt_dim((const double *) ws.buf), "x") < 0) { PyBuffer_Release(&ws); return NULL; }
+    if (!ws_ok(&ws, &n)) { PyBuffer_Release(&ws); return NULL; }
+    if (dbuf(ox, &x, 1, n, "x") < 0) { PyBuffer_Release(&ws); return NULL; }
     ctx_init(&cx);
-    rc = sl_opt_ask(&cx, (const double *) ws.buf, (double *) x.buf, &need);
+    rc = sl_opt_ask(&cx, NDBL(ws), (const double *) ws.buf, NDBL(x), (double *) x.buf, &need);
     PyBuffer_Release(&ws); PyBuffer_Release(&x);
     if (finish(&cx, rc) < 0) return NULL;
     return PyLong_FromLong(need);
@@ -136,14 +142,14 @@ static PyObject *slc_opt_tell(PyObject *self, PyObject *args)
     Py_buffer ws, g;
     const double *pg;
     sl_ctx cx;
-    int rc, hg;
+    int rc, hg, n;
     (void) self;
     if (!PyArg_ParseTuple(args, "OdO", &ows, &f, &og)) return NULL;
     if (dbuf(ows, &ws, 1, -1, "Arbeitsfeld") < 0) return NULL;
-    if (!ws_ok(&ws)) { PyBuffer_Release(&ws); return NULL; }
-    if ((hg = obuf(og, &g, sl_opt_dim((const double *) ws.buf), "Gradient", &pg)) < 0) { PyBuffer_Release(&ws); return NULL; }
+    if (!ws_ok(&ws, &n)) { PyBuffer_Release(&ws); return NULL; }
+    if ((hg = obuf(og, &g, n, "Gradient", &pg)) < 0) { PyBuffer_Release(&ws); return NULL; }
     ctx_init(&cx);
-    rc = sl_opt_tell(&cx, (double *) ws.buf, f, pg);
+    rc = sl_opt_tell(&cx, NDBL(ws), (double *) ws.buf, f, hg > 0 ? NDBL(g) : 0, pg);
     PyBuffer_Release(&ws);
     if (hg > 0) PyBuffer_Release(&g);
     if (finish(&cx, rc) < 0) return NULL;
@@ -151,20 +157,26 @@ static PyObject *slc_opt_tell(PyObject *self, PyObject *args)
 }
 
 /* slc_opt_result(ws, x_out) -> (value, code, iterations, nfev, ngev, evaluations, message) */
-static PyObject *slc_opt_result(PyObject *self, PyObject *args)
+static PyObject *py_opt_result(PyObject *self, PyObject *args)
 {
     PyObject *ows, *ox;
     Py_buffer ws, x;
     double f;
-    int code, iter, nfev, ngev, reason, ntot;
+    int code, iter, nfev, ngev, reason, ntot, n, rc = SL_OK;
+    sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "OO", &ows, &ox)) return NULL;
     if (dbuf(ows, &ws, 0, -1, "Arbeitsfeld") < 0) return NULL;
-    if (!ws_ok(&ws)) { PyBuffer_Release(&ws); return NULL; }
-    if (dbuf(ox, &x, 1, sl_opt_dim((const double *) ws.buf), "x") < 0) { PyBuffer_Release(&ws); return NULL; }
-    sl_opt_result((const double *) ws.buf, (double *) x.buf, &f, &code, &iter, &nfev, &ngev);
-    sl_opt_info((const double *) ws.buf, &reason, &ntot);
+    if (!ws_ok(&ws, &n)) { PyBuffer_Release(&ws); return NULL; }
+    if (dbuf(ox, &x, 1, n, "x") < 0) { PyBuffer_Release(&ws); return NULL; }
+    ctx_init(&cx);
+    /* Status des Laufs wie bisher nicht ausgewertet; Längenfehler (Meldung in cx) brechen ab */
+    (void) sl_opt_result(&cx, NDBL(ws), (const double *) ws.buf, NDBL(x), (double *) x.buf, &f, &code, &iter, &nfev,
+                         &ngev);
+    if (cx.status == SL_OK) rc = sl_opt_info(&cx, NDBL(ws), (const double *) ws.buf, &reason, &ntot);
+    else rc = cx.status;
     PyBuffer_Release(&ws); PyBuffer_Release(&x);
+    if (finish(&cx, rc) < 0) return NULL;
     return Py_BuildValue("(diiiiis)", f, code, iter, nfev, ngev, ntot, sl_opt_message(reason));
 }
 
@@ -194,38 +206,50 @@ static double *ws_of(PyObject *o, Py_buffer *b)
     if (N(*b) < SL_FMIN_WS) { rel(b); PyErr_SetString(PyExc_TypeError, "interner Fehler: fmin-Arbeitsfeld zu kurz"); return NULL; }
     return (double *) b->buf;
 }
-static PyObject *slc_fmin_init(PyObject *self, PyObject *args)
+/* C-Namen py_*: slc_fmin_* sind die inneren Kernfunktionen (Python-Namen bleiben slc_*) */
+static PyObject *py_fmin_init(PyObject *self, PyObject *args)
 {
     PyObject *o;
     double ax, bx, tol, *ws;
     Py_buffer b;
+    sl_ctx cx;
+    int st;
     (void) self;
     if (!PyArg_ParseTuple(args, "Oddd", &o, &ax, &bx, &tol) || !(ws = ws_of(o, &b))) return NULL;
-    sl_fmin_init(ws, ax, bx, tol);
+    ctx_init(&cx);
+    st = sl_fmin_init(&cx, N(b), ws, ax, bx, tol);
     rel(&b);
+    if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
 }
-static PyObject *slc_fmin_ask(PyObject *self, PyObject *args)
+static PyObject *py_fmin_ask(PyObject *self, PyObject *args)
 {
     PyObject *o;
-    double x, *ws;
-    int need;
+    double x = 0.0, *ws;
+    int need = 0, st;
     Py_buffer b;
+    sl_ctx cx;
     (void) self;
     if (!PyArg_ParseTuple(args, "O", &o) || !(ws = ws_of(o, &b))) return NULL;
-    need = sl_fmin_ask(ws, &x);
+    ctx_init(&cx);
+    st = sl_fmin_ask(&cx, N(b), ws, &x, &need);
     rel(&b);
+    if (finish(&cx, st) < 0) return NULL;
     return Py_BuildValue("(id)", need, x);
 }
-static PyObject *slc_fmin_tell(PyObject *self, PyObject *args)
+static PyObject *py_fmin_tell(PyObject *self, PyObject *args)
 {
     PyObject *o;
     double f, *ws;
     Py_buffer b;
+    sl_ctx cx;
+    int st;
     (void) self;
     if (!PyArg_ParseTuple(args, "Od", &o, &f) || !(ws = ws_of(o, &b))) return NULL;
-    sl_fmin_tell(ws, f);
+    ctx_init(&cx);
+    st = sl_fmin_tell(&cx, N(b), ws, f);
     rel(&b);
+    if (finish(&cx, st) < 0) return NULL;
     Py_RETURN_NONE;
 }
 
@@ -240,10 +264,10 @@ PyMethodDef simlev_ext_gop_methods[] = {
     {"slc_opt_init", slc_opt_init, METH_VARARGS, "slc_opt_init(ws, method, x0, lo, hi, ctrl, parscale, have_grad)"},
     {"slc_opt_ask", slc_opt_ask, METH_VARARGS, "slc_opt_ask(ws, x_out) -> need"},
     {"slc_opt_tell", slc_opt_tell, METH_VARARGS, "slc_opt_tell(ws, f, g_or_None)"},
-    {"slc_opt_result", slc_opt_result, METH_VARARGS, "slc_opt_result(ws, x_out) -> (value, code, iter, nfev, ngev, evaluations, message)"},
-    {"slc_fmin_init", slc_fmin_init, METH_VARARGS, "slc_fmin_init(ws, ax, bx, tol)"},
-    {"slc_fmin_ask", slc_fmin_ask, METH_VARARGS, "slc_fmin_ask(ws) -> (1, x) oder (0, Ergebnis)"},
-    {"slc_fmin_tell", slc_fmin_tell, METH_VARARGS, "slc_fmin_tell(ws, f)"},
+    {"slc_opt_result", py_opt_result, METH_VARARGS, "slc_opt_result(ws, x_out) -> (value, code, iter, nfev, ngev, evaluations, message)"},
+    {"slc_fmin_init", py_fmin_init, METH_VARARGS, "slc_fmin_init(ws, ax, bx, tol)"},
+    {"slc_fmin_ask", py_fmin_ask, METH_VARARGS, "slc_fmin_ask(ws) -> (1, x) oder (0, Ergebnis)"},
+    {"slc_fmin_tell", py_fmin_tell, METH_VARARGS, "slc_fmin_tell(ws, f)"},
     {NULL, NULL, 0, NULL}
 };
 

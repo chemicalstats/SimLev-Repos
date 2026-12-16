@@ -37,12 +37,12 @@ struct Mem {
  * b / a - 1 (art SL_RET_EINFACH) oder b / a (SL_RET_BRUTTO); fehlende Werte nach IEEE */
 inline int kette(sl_ctx *cx, int64_t m, const double *v, double *out)
 {
-    return m > 0 ? sl_ret_quot(cx, m, v + 1, 1, v, 1, SL_RET_EINFACH, NULL, 0, out, NULL) : SL_OK;
+    return m > 0 ? sl_ret_quot(cx, m, m, v + 1, 1, m, v, 1, SL_RET_EINFACH, 0, NULL, 0, out, NULL) : SL_OK;
 }
 inline double paar(sl_ctx *cx, double b, double a, int art)
 {
     double r = SLR_NA;
-    (void) sl_ret_quot(cx, 1, &b, 0, &a, 0, art, NULL, 0, &r, NULL);   /* Argumente fest: kein Fehler möglich */
+    (void) sl_ret_quot(cx, 1, 1, &b, 0, 1, &a, 0, art, 0, NULL, 0, &r, NULL);   /* Argumente fest: kein Fehler */
     return r;
 }
 
@@ -71,7 +71,7 @@ struct Epi {
 };
 int64_t episoden(int64_t n, const double *v, const double *peak, Epi *e, int64_t *st, int64_t *en)
 {
-    const int64_t k = sl_num_dd_laeufe(n, v, peak, st, en);
+    const int64_t k = slc_num_dd_laeufe(n, v, peak, st, en);
     for (int64_t j = 0; j < k; j++) {
         int64_t tr = st[j];
         double best = sl_num_dd1(peak[st[j]], v[st[j]]);
@@ -109,18 +109,42 @@ int fundstellen(sl_ctx *cx, int64_t nx, const double *x, int64_t nt, const doubl
     return sl_kal_match(cx, nx, x, nt, t, pos);
 }
 
+/* Platz bzw. Länge eines Ausgabefelds, das NULL sein darf: NULL verlangt 0, sonst mindestens soll */
+inline int cap_opt(sl_ctx *cx, const char *fn, const char *feld, int64_t cap, const void *p, int64_t soll)
+{
+    if (p == NULL) return slc_pruef_len(cx, fn, feld, cap, 0);
+    return slc_pruef_cap(cx, fn, feld, cap, soll);
+}
+
+/* Summe der k Längen n (je >= 0, vom Aufrufer geprüft) ohne Überlauf */
+inline int summe_n(sl_ctx *cx, const char *fn, const char *feld, int k, const int64_t *n, int64_t *s)
+{
+    *s = 0;
+    for (int j = 0; j < k; j++)
+        if (__builtin_add_overflow(*s, n[j], s))
+            return sl_fail(cx, SL_EARG, "interner Fehler: %s: Länge von %s nicht darstellbar", fn, feld);
+    return SL_OK;
+}
+
 } // namespace
 
 extern "C" {
 
-int sl_da_rf(sl_ctx *cx, int64_t n, const double *day, const double *rate, const double *defl, int64_t nk,
-             const int32_t *kk, double *r, double *ann, double *cum, int64_t *n_nan)
+int sl_da_rf(sl_ctx *cx, int64_t n, const double *day, int64_t n_rate, const double *rate, int64_t n_defl,
+             const double *defl, int64_t nk, const int32_t *kk, int64_t cap_r, double *r, double *ann, double *cum,
+             int64_t cap_n_nan, int64_t *n_nan)
 {
+    static const char *fn = "sl_da_rf";
     Mem mem;
     double *g, sp, a, b, d;
     int64_t i, nn = 0, nl = 0;
     if (n < 1 || nk < 0 || !day || !rate || !cum || !ann || (nk > 1 && !r) || (nk > 0 && !kk))
         return sl_fail(cx, SL_EARG, "interner Fehler: da_rf");
+    if (slc_pruef_len(cx, fn, "rate", n_rate, n) != SL_OK ||
+        slc_pruef_len(cx, fn, "defl", n_defl, defl ? n : 0) != SL_OK ||
+        cap_opt(cx, fn, "r", cap_r, r, nk > 1 ? nk - 1 : 0) != SL_OK ||
+        cap_opt(cx, fn, "n_nan", cap_n_nan, n_nan, 2) != SL_OK)
+        return cx->status;
     for (i = 0; i < nk; i++) if (kk[i] < 1 || kk[i] > n) return sl_fail(cx, SL_EARG, "interner Fehler: da_rf kk");
     g = (double *) mem.get((size_t) n * sizeof(double));
     if (!g) return sl_fail(cx, SL_ENOMEM, "kein Speicher");
@@ -158,8 +182,8 @@ int sl_da_rf(sl_ctx *cx, int64_t n, const double *day, const double *rate, const
     return SL_OK;
 }
 
-int sl_da_periods(sl_ctx *cx, int64_t n, const double *day, const double *value, int unit, int64_t *m, int64_t *idx,
-                  double *ret)
+int sl_da_periods(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, const double *value, int unit, int64_t *m,
+                  int64_t *idx, double *ret)
 {
     Mem mem;
     int st;
@@ -167,6 +191,7 @@ int sl_da_periods(sl_ctx *cx, int64_t n, const double *day, const double *value,
     double *g;
     if (n < 1 || !day || !m || !idx || (ret && !value) || (unit != SL_KAL_MONAT && unit != SL_KAL_JAHR))
         return sl_fail(cx, SL_EARG, "interner Fehler: da_periods");
+    if (slc_pruef_len(cx, "sl_da_periods", "value", n_value, value ? n : 0) != SL_OK) return cx->status;
     st = sl_kal_period_last(cx, n, day, unit, idx, m);
     if (st != SL_OK) return st;
     if (ret) {   /* Werte: Startwert, dann die Periodenenden; Renditen von Ende zu Ende */
@@ -179,14 +204,25 @@ int sl_da_periods(sl_ctx *cx, int64_t n, const double *day, const double *value,
     return SL_OK;
 }
 
-int sl_da_drawdowns(sl_ctx *cx, int64_t n, const double *day, const double *value, int64_t *nd, int32_t *rows3,
-                    double *depth, double *days)
+int sl_da_drawdowns(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, const double *value, int64_t *nd,
+                    int64_t cap_rows3, int32_t *rows3, int64_t cap_depth, double *depth, int64_t cap_days, double *days)
 {
+    static const char *fn = "sl_da_drawdowns";
     Mem mem;
     double *peak;
     int64_t *st, *en, k, j, cap;
     Epi *e;
     if (n < 1 || !day || !value || !nd || (rows3 && (!depth || !days))) return sl_fail(cx, SL_EARG, "interner Fehler: da_drawdowns");
+    {
+        const int64_t ne = rows3 ? n - n / 2 : 0;   /* Platz für (n + 1) / 2 Episoden */
+        int64_t ne3;
+        if (slc_pruef_len(cx, fn, "value", n_value, n) != SL_OK ||
+            slc_pruef_prod(cx, fn, "rows3", 3, ne, &ne3) != SL_OK ||
+            cap_opt(cx, fn, "rows3", cap_rows3, rows3, ne3) != SL_OK ||
+            cap_opt(cx, fn, "depth", cap_depth, depth, ne) != SL_OK ||
+            cap_opt(cx, fn, "days", cap_days, days, ne3) != SL_OK)
+            return cx->status;
+    }
     cap = (n + 1) / 2 + 1;
     peak = (double *) mem.get((size_t) n * sizeof(double));
     st = (int64_t *) mem.get((size_t) cap * sizeof(int64_t));
@@ -194,7 +230,7 @@ int sl_da_drawdowns(sl_ctx *cx, int64_t n, const double *day, const double *valu
     e = (Epi *) mem.get((size_t) cap * sizeof(Epi));
     if (!peak || !st || !en || !e) return sl_fail(cx, SL_ENOMEM, "kein Speicher");
     sl_r_cummax(n, value, peak);
-    if (!rows3) { *nd = sl_num_dd_laeufe(n, value, peak, NULL, NULL); return SL_OK; }
+    if (!rows3) { *nd = slc_num_dd_laeufe(n, value, peak, NULL, NULL); return SL_OK; }
     k = episoden(n, value, peak, e, st, en);
     *nd = k;
     for (j = 0; j < k; j++) {
@@ -210,10 +246,12 @@ int sl_da_drawdowns(sl_ctx *cx, int64_t n, const double *day, const double *valu
     return SL_OK;
 }
 
-int sl_da_metrics(sl_ctx *cx, int64_t n, const double *day, const double *value, const int *handel, const double *rate,
-                  const double *defl, double b0, double ppy, int nlev, const double *levels, int regel, double *out,
-                  int *lgl, int64_t *rw)
+int sl_da_metrics(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, const double *value, int64_t n_handel,
+                  const int *handel, int64_t n_rate, const double *rate, int64_t n_defl, const double *defl, double b0,
+                  double ppy, int nlev, const double *levels, int regel, int64_t cap_out, double *out, int64_t cap_lgl,
+                  int *lgl, int64_t cap_rw, int64_t *rw)
 {
+    static const char *fn = "sl_da_metrics";
     Mem mem;
     int64_t i, nk = 0, nr, nm = 0, ny = 0, k, nd, nwk;
     int32_t *kk, *aus;
@@ -225,6 +263,13 @@ int sl_da_metrics(sl_ctx *cx, int64_t n, const double *day, const double *value,
     if (n < 1 || !day || !value || !rate || !out || !lgl || !rw || nlev < 0 || (nlev > 0 && !levels))
         return sl_fail(cx, SL_EARG, "interner Fehler: da_metrics");
     if (regel != 0) return sl_fail(cx, SL_EARG, "interner Fehler: da_metrics regel");
+    if (slc_pruef_len(cx, fn, "value", n_value, n) != SL_OK ||
+        slc_pruef_len(cx, fn, "handel", n_handel, handel ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "rate", n_rate, n) != SL_OK ||
+        slc_pruef_len(cx, fn, "defl", n_defl, defl ? n : 0) != SL_OK ||
+        slc_pruef_cap(cx, fn, "out", cap_out, SL_DA_NKZ + 4 * (int64_t) nlev) != SL_OK ||
+        slc_pruef_cap(cx, fn, "lgl", cap_lgl, 2) != SL_OK || slc_pruef_cap(cx, fn, "rw", cap_rw, 5) != SL_OK)
+        return cx->status;
     rw[0] = rw[1] = rw[2] = rw[3] = rw[4] = 0;
     nwk = 6 * n + 16;
     kk = (int32_t *) mem.get((size_t) n * sizeof(int32_t));
@@ -257,7 +302,7 @@ int sl_da_metrics(sl_ctx *cx, int64_t n, const double *day, const double *value,
     }
     nr = nk - 1;
     if ((st0 = kette(cx, nr, vk, r)) != SL_OK) return st0;
-    st0 = sl_da_rf(cx, n, day, rate, defl, nk, kk, rf, &ann, cum, rw + 3);
+    st0 = sl_da_rf(cx, n, day, n_rate, rate, n_defl, defl, nk, kk, n, rf, &ann, cum, cap_rw - 3, rw + 3);
     if (st0 != SL_OK) return st0;
     yrs = (day[n - 1] - day[0]) / 365.25;
     tot = paar(cx, value[n - 1], b0, SL_RET_EINFACH);
@@ -275,11 +320,11 @@ int sl_da_metrics(sl_ctx *cx, int64_t n, const double *day, const double *value,
         dd[i] = sl_num_dd1(peak[i], value[i]);
         if (i == 0 || dd[i] > mdd) mdd = dd[i];
     }
-    ulcer = sl_num_ulcer(n, dd, aus, w);
+    ulcer = slc_num_ulcer(n, dd, aus, w);
     /* Monats- und Jahresrenditen */
-    st0 = sl_da_periods(cx, n, day, value, SL_KAL_MONAT, &nm, idx, mr);
+    st0 = sl_da_periods(cx, n, day, n_value, value, SL_KAL_MONAT, &nm, idx, mr);
     if (st0 != SL_OK) return st0;
-    st0 = sl_da_periods(cx, n, day, value, SL_KAL_JAHR, &ny, idx, yr);
+    st0 = sl_da_periods(cx, n, day, n_value, value, SL_KAL_JAHR, &ny, idx, yr);
     if (st0 != SL_OK) return st0;
     /* Episoden (Tabelle nach Tiefe sortiert, wie R) */
     nd = episoden(n, value, peak, e, st, en);
@@ -374,10 +419,11 @@ int sl_da_metrics(sl_ctx *cx, int64_t n, const double *day, const double *value,
     return SL_OK;
 }
 
-int sl_da_rolling(sl_ctx *cx, int64_t n, const double *day, const double *value, const double *cum, int64_t nb,
-                  const double *day_b, const double *val_b, int64_t w, int regel, int64_t *m, int32_t *row, double *out,
-                  int64_t *n_nach_ende)
+int sl_da_rolling(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, const double *value, int64_t n_cum,
+                  const double *cum, int64_t nb, const double *day_b, int64_t n_val_b, const double *val_b, int64_t w,
+                  int regel, int64_t *m, int32_t *row, int64_t cap_out, double *out, int64_t *n_nach_ende)
 {
+    static const char *fn = "sl_da_rolling";
     Mem mem;
     int64_t *idx, *pos, np = 0, nv, k, j, i, mm;
     double *v, *d, *Lk, *vb, *rr, *rb, *pk, *sg;
@@ -386,6 +432,13 @@ int sl_da_rolling(sl_ctx *cx, int64_t n, const double *day, const double *value,
         (nb > 0 && (!day_b || !val_b)))
         return sl_fail(cx, SL_EARG, "interner Fehler: da_rolling");
     if (regel != 0 && regel != 1) return sl_fail(cx, SL_EARG, "interner Fehler: da_rolling regel");
+    {
+        int64_t s;
+        if (slc_pruef_len(cx, fn, "value", n_value, n) != SL_OK || slc_pruef_len(cx, fn, "cum", n_cum, n) != SL_OK ||
+            slc_pruef_len(cx, fn, "val_b", n_val_b, val_b ? nb : 0) != SL_OK ||
+            slc_pruef_prod(cx, fn, "out", 6, n, &s) != SL_OK || slc_pruef_cap(cx, fn, "out", cap_out, s) != SL_OK)
+            return cx->status;
+    }
     *m = 0; *n_nach_ende = 0;
     idx = (int64_t *) mem.get((size_t) n * sizeof(int64_t));
     pos = (int64_t *) mem.get((size_t) (n + 1) * sizeof(int64_t));
@@ -393,17 +446,19 @@ int sl_da_rolling(sl_ctx *cx, int64_t n, const double *day, const double *value,
     d = (double *) mem.get((size_t) (n + 1) * sizeof(double));
     Lk = (double *) mem.get((size_t) (n + 1) * sizeof(double));
     vb = (double *) mem.get((size_t) (n + 1) * sizeof(double));
-    rr = (double *) mem.get((size_t) (w + 1) * sizeof(double));
-    rb = (double *) mem.get((size_t) (w + 1) * sizeof(double));
-    pk = (double *) mem.get((size_t) (w + 1) * sizeof(double));
-    sg = (double *) mem.get((size_t) (w + 1) * sizeof(double));
-    if (!idx || !pos || !v || !d || !Lk || !vb || !rr || !rb || !pk || !sg) return sl_fail(cx, SL_ENOMEM, "kein Speicher");
+    if (!idx || !pos || !v || !d || !Lk || !vb) return sl_fail(cx, SL_ENOMEM, "kein Speicher");
     st = sl_kal_period_last(cx, n, day, SL_KAL_MONAT, idx, &np);
     if (st != SL_OK) return st;
     nv = np + 1;
     v[0] = value[0]; d[0] = day[0]; Lk[0] = cum[0];
     for (k = 0; k < np; k++) { v[k + 1] = value[idx[k] - 1]; d[k + 1] = day[idx[k] - 1]; Lk[k + 1] = cum[idx[k] - 1]; }
     if (nv <= w) return SL_OK;
+    /* Fensterpuffer erst nach der Prüfung der Fensterlänge (w < nv <= n + 1) */
+    rr = (double *) mem.get((size_t) (w + 1) * sizeof(double));
+    rb = (double *) mem.get((size_t) (w + 1) * sizeof(double));
+    pk = (double *) mem.get((size_t) (w + 1) * sizeof(double));
+    sg = (double *) mem.get((size_t) (w + 1) * sizeof(double));
+    if (!rr || !rb || !pk || !sg) return sl_fail(cx, SL_ENOMEM, "kein Speicher");
     if (nb > 0) {
         st = sl_kal_asof(cx, nb, day_b, nv, d, 0, pos);
         if (st != SL_OK) return st;
@@ -434,7 +489,7 @@ int sl_da_rolling(sl_ctx *cx, int64_t n, const double *day, const double *value,
                 double c = 0, vr;
                 int sd0 = 0;
                 if ((st = kette(cx, w, vb + k0, rb)) != SL_OK) return st;
-                st = sl_r_cov(cx, w, 1, rr, 1, rb, 4, 0, 0, &c, &sd0);
+                st = sl_r_cov(cx, w, 1, w, rr, 1, w, rb, 4, 0, 0, 1, &c, &sd0);
                 if (st != SL_OK) return st;
                 vr = sl_r_var(w, rb);
                 bt = c / vr;
@@ -459,14 +514,19 @@ int sl_da_rolling(sl_ctx *cx, int64_t n, const double *day, const double *value,
 /* ── Benchmark-Kennzahlen, gemeinsame Tage, Korrelationen, Aufbereitung der Reihen (.da_benchmark, result_analysis,
  *    .da_series) ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
-int sl_da_common(sl_ctx *cx, int k, const int64_t *n, const double *day, int sortieren, double *common, int64_t *nc)
+int sl_da_common(sl_ctx *cx, int k, const int64_t *n, int64_t n_day, const double *day, int sortieren,
+                 int64_t cap_common, double *common, int64_t *nc)
 {
+    static const char *fn = "sl_da_common";
     Mem mem;
-    int64_t i, j, m, off, *pos, *selbst;
+    int64_t i, j, m, off, *pos, *selbst, s;
     unsigned char *ok;
     int st;
     if (k < 1 || !n || !common || !nc || (n[0] > 0 && !day)) return sl_fail(cx, SL_EARG, "interner Fehler: da_common");
     for (j = 0; j < k; j++) if (n[j] < 0) return sl_fail(cx, SL_EARG, "interner Fehler: da_common n");
+    if (summe_n(cx, fn, "day", k, n, &s) != SL_OK || slc_pruef_len(cx, fn, "day", n_day, day ? s : 0) != SL_OK ||
+        slc_pruef_cap(cx, fn, "common", cap_common, n[0]) != SL_OK)
+        return cx->status;
     const int64_t n0 = n[0];
     pos = (int64_t *) mem.get((size_t) n0 * sizeof(int64_t));
     selbst = (int64_t *) mem.get((size_t) n0 * sizeof(int64_t));
@@ -492,11 +552,14 @@ int sl_da_common(sl_ctx *cx, int k, const int64_t *n, const double *day, int sor
     return SL_OK;
 }
 
-int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *val_s, const int *handel_s,
-                    const double *rate_s, const double *defl_s, int64_t nb, const double *day_b, const double *val_b,
-                    const int *handel_b, double ppy, double cagr_s, double cagr_b, int regel, double *out,
-                    int64_t *nkeep, int *sd0, int64_t *n_nan, int *code)
+int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, int64_t n_val_s, const double *val_s,
+                    int64_t n_handel_s, const int *handel_s, int64_t n_rate_s, const double *rate_s, int64_t n_defl_s,
+                    const double *defl_s, int64_t nb, const double *day_b, int64_t n_val_b, const double *val_b,
+                    int64_t n_handel_b, const int *handel_b, double ppy, double cagr_s, double cagr_b, int regel,
+                    int64_t cap_out, double *out, int64_t *nkeep, int64_t cap_sd0, int *sd0, int64_t cap_n_nan,
+                    int64_t *n_nan, int *code)
 {
+    static const char *fn = "sl_da_benchmark";
     Mem mem;
     int64_t i, j, nc = 0, nk, m, mm = 0, mb = 0, nu, nd, nup, ndn, *is, *ib, *idx, nn[2] = {0, 0};
     int32_t *kk;
@@ -506,6 +569,15 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *v
     if (ns < 1 || nb < 1 || !day_s || !val_s || !rate_s || !day_b || !val_b || !out || !nkeep || !sd0 || !code)
         return sl_fail(cx, SL_EARG, "interner Fehler: da_benchmark");
     if (regel != 0 && regel != 1) return sl_fail(cx, SL_EARG, "interner Fehler: da_benchmark regel");
+    if (slc_pruef_len(cx, fn, "val_s", n_val_s, ns) != SL_OK ||
+        slc_pruef_len(cx, fn, "handel_s", n_handel_s, handel_s ? ns : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "rate_s", n_rate_s, ns) != SL_OK ||
+        slc_pruef_len(cx, fn, "defl_s", n_defl_s, defl_s ? ns : 0) != SL_OK ||
+        slc_pruef_len(cx, fn, "val_b", n_val_b, nb) != SL_OK ||
+        slc_pruef_len(cx, fn, "handel_b", n_handel_b, handel_b ? nb : 0) != SL_OK ||
+        slc_pruef_cap(cx, fn, "out", cap_out, 14) != SL_OK || slc_pruef_cap(cx, fn, "sd0", cap_sd0, 3) != SL_OK ||
+        cap_opt(cx, fn, "n_nan", cap_n_nan, n_nan, 2) != SL_OK)
+        return cx->status;
     *code = 0; *nkeep = 0;
     sd0[0] = sd0[1] = sd0[2] = 0;
     if (n_nan) n_nan[0] = n_nan[1] = 0;
@@ -516,7 +588,7 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *v
     memcpy(dd + ns, day_b, (size_t) nb * sizeof(double));
     {
         const int64_t nn2[2] = {ns, nb};
-        st = sl_da_common(cx, 2, nn2, dd, 1, common, &nc);
+        st = sl_da_common(cx, 2, nn2, ns + nb, dd, 1, ns, common, &nc);
         if (st != SL_OK) return st;
     }
     is = (int64_t *) mem.get((size_t) (nc + 1) * sizeof(int64_t));
@@ -546,7 +618,7 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *v
         int *zk = (int *) mem.get((size_t) nk * sizeof(int));
         if (!dk || !zk) return sl_fail(cx, SL_ENOMEM, "kein Speicher");
         for (j = 0; j < nk; j++) { dk[j] = common[kk[j] - 1]; zk[j] = j > 0; }
-        if ((st = sl_kal_ppy(cx, nk, dk, zk, 1, &ppy)) != SL_OK) return st;
+        if ((st = sl_kal_ppy(cx, nk, dk, nk, zk, 1, &ppy)) != SL_OK) return st;
     }
     for (i = 0; i < nc; i++) {
         vs[i] = val_s[is[i] - 1]; vb[i] = val_b[ib[i] - 1]; rc[i] = rate_s[is[i] - 1];
@@ -560,7 +632,7 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *v
         for (j = 0; j < nk; j++) { gs[j] = vs[kk[j] - 1]; gb[j] = vb[kk[j] - 1]; }
         if ((st = kette(cx, m, gs, rs)) != SL_OK || (st = kette(cx, m, gb, rb)) != SL_OK) return st;
     }
-    st = sl_da_rf(cx, nc, common, rc, dc, nk, kk, rf, &ann, cum, nn);
+    st = sl_da_rf(cx, nc, common, nc, rc, dc ? nc : 0, dc, nk, kk, nc + 1, rf, &ann, cum, 2, nn);
     if (st != SL_OK) return st;
     if (n_nan) { n_nan[0] = nn[0]; n_nan[1] = nn[1]; }
     for (j = 0; j < m; j++) {
@@ -568,7 +640,7 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *v
         eb[j] = rb[j] - rf[j];
         df[j] = rs[j] - rb[j];
     }
-    st = sl_r_cov(cx, m, 1, es, 1, eb, 4, 0, 0, &cov, &z);
+    st = sl_r_cov(cx, m, 1, m, es, 1, m, eb, 4, 0, 0, 1, &cov, &z);
     if (st != SL_OK) return st;
     const double vr = sl_r_var(m, eb);
     const double beta = cov / vr;
@@ -578,8 +650,8 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *v
     const double sq = sqrt(ppy);
     const double sdd = sd1(m, df), te = sdd * sq;
     /* Monatsrenditen auf den gemeinsamen Tagen (erster Wert gegen den Startwert) */
-    st = sl_da_periods(cx, nc, common, vs, SL_KAL_MONAT, &mm, idx, mrs);
-    if (st == SL_OK) st = sl_da_periods(cx, nc, common, vb, SL_KAL_MONAT, &mb, idx, mrb);
+    st = sl_da_periods(cx, nc, common, nc, vs, SL_KAL_MONAT, &mm, idx, mrs);
+    if (st == SL_OK) st = sl_da_periods(cx, nc, common, nc, vb, SL_KAL_MONAT, &mb, idx, mrb);
     if (st != SL_OK) return st;
     double upc = SLR_NA, dnc = SLR_NA;
     nup = 0; ndn = 0;
@@ -595,18 +667,18 @@ int sl_da_benchmark(sl_ctx *cx, int64_t ns, const double *day_s, const double *v
         dnc = gs / gb;
     }
     const double sharpe_s = sl_num_sharpe(mes, sd1(m, es), ppy);
-    st = sl_r_cov(cx, m, 1, rs, 1, rb, 4, 0, 1, &cc, &sd0[0]);
+    st = sl_r_cov(cx, m, 1, m, rs, 1, m, rb, 4, 0, 1, 1, &cc, &sd0[0]);
     if (st != SL_OK) return st;
     nup = 0; ndn = 0;
     for (j = 0; j < m; j++) { if (rb[j] > 0) nup++; if (rb[j] < 0) ndn++; }
     if (nup > 2) {
         for (j = 0, nu = 0; j < m; j++) if (rb[j] > 0) { w1[nu] = rs[j]; w2[nu] = rb[j]; nu++; }
-        st = sl_r_cov(cx, nu, 1, w1, 1, w2, 4, 0, 1, &c1, &sd0[1]);
+        st = sl_r_cov(cx, nu, 1, nu, w1, 1, nu, w2, 4, 0, 1, 1, &c1, &sd0[1]);
         if (st != SL_OK) return st;
     }
     if (ndn > 2) {
         for (j = 0, nd = 0; j < m; j++) if (rb[j] < 0) { w1[nd] = rs[j]; w2[nd] = rb[j]; nd++; }
-        st = sl_r_cov(cx, nd, 1, w1, 1, w2, 4, 0, 1, &c2, &sd0[2]);
+        st = sl_r_cov(cx, nd, 1, nd, w1, 1, nd, w2, 4, 0, 1, 1, &c2, &sd0[2]);
         if (st != SL_OK) return st;
     }
     out[0] = alpha;
@@ -643,9 +715,11 @@ static int64_t ntot_pruef_(int k, const int64_t *n)
     return t;
 }
 
-int sl_da_cor(sl_ctx *cx, int k, const int64_t *n, const double *day, const double *val, const int *handel, int regel,
-              int64_t *nc, int64_t *nm, double *Cd, double *Cm, int *sd0, int *code)
+int sl_da_cor(sl_ctx *cx, int k, const int64_t *n, int64_t n_day, const double *day, int64_t n_val, const double *val,
+              int64_t n_handel, const int *handel, int regel, int64_t *nc, int64_t *nm, int64_t cap_Cd, double *Cd,
+              int64_t cap_Cm, double *Cm, int64_t cap_sd0, int *sd0, int *code)
 {
+    static const char *fn = "sl_da_cor";
     Mem mem;
     int64_t i, j, off, ntot = 0, m = 0, *pos, *idx;
     double *common, *v, *R, *Rm, *ret;
@@ -653,12 +727,22 @@ int sl_da_cor(sl_ctx *cx, int k, const int64_t *n, const double *day, const doub
     if (k < 1 || !n || !nc || !nm || !Cd || !Cm || !sd0 || !code) return sl_fail(cx, SL_EARG, "interner Fehler: da_cor");
     if ((regel != 0 && regel != 1) || (regel == 0 && handel) || (regel == 1 && !handel && ntot_pruef_(k, n) > 0))
         return sl_fail(cx, SL_EARG, "interner Fehler: da_cor regel");
-    for (j = 0; j < k; j++) { if (n[j] < 0) return sl_fail(cx, SL_EARG, "interner Fehler: da_cor n"); ntot += n[j]; }
+    for (j = 0; j < k; j++) if (n[j] < 0) return sl_fail(cx, SL_EARG, "interner Fehler: da_cor n");
+    if (summe_n(cx, fn, "day", k, n, &ntot) != SL_OK) return cx->status;
     if (ntot > 0 && (!day || !val)) return sl_fail(cx, SL_EARG, "interner Fehler: da_cor");
+    {
+        int64_t kq;
+        if (slc_pruef_len(cx, fn, "day", n_day, day ? ntot : 0) != SL_OK ||
+            slc_pruef_len(cx, fn, "val", n_val, val ? ntot : 0) != SL_OK ||
+            slc_pruef_len(cx, fn, "handel", n_handel, handel ? ntot : 0) != SL_OK ||
+            slc_pruef_prod(cx, fn, "Cd", k, k, &kq) != SL_OK || slc_pruef_cap(cx, fn, "Cd", cap_Cd, kq) != SL_OK ||
+            slc_pruef_cap(cx, fn, "Cm", cap_Cm, kq) != SL_OK || slc_pruef_cap(cx, fn, "sd0", cap_sd0, 2) != SL_OK)
+            return cx->status;
+    }
     *code = 1; *nc = 0; *nm = 0; sd0[0] = sd0[1] = 0;
     common = (double *) mem.get((size_t) (n[0] + 1) * sizeof(double));
     if (!common) return sl_fail(cx, SL_ENOMEM, "kein Speicher");
-    st = sl_da_common(cx, k, n, day, 0, common, nc);
+    st = sl_da_common(cx, k, n, n_day, day, 0, n[0] + 1, common, nc);
     if (st != SL_OK) return st;
     const int64_t c = *nc;
     if (k < 2 || c <= DA_COR_N_MIN) return SL_OK;
@@ -696,28 +780,29 @@ int sl_da_cor(sl_ctx *cx, int k, const int64_t *n, const double *day, const doub
         for (i = 0; i < c; i++) if (echt[i]) vk[q++] = v[i];
         if ((st = kette(cx, ck - 1, vk, R + (ck - 1) * j)) != SL_OK) return st;
         /* Monatsrenditen (ohne den Startwert) */
-        st = sl_da_periods(cx, c, common, v, SL_KAL_MONAT, &m, idx, ret);
+        st = sl_da_periods(cx, c, common, c, v, SL_KAL_MONAT, &m, idx, ret);
         if (st != SL_OK) return st;
         for (i = 1; i < m; i++) Rm[(m - 1) * j + i - 1] = ret[i];
         off += n[j];
     }
-    st = sl_r_cov(cx, ck - 1, k, R, k, NULL, 4, 0, 1, Cd, &sd0[0]);
+    st = sl_r_cov(cx, ck - 1, k, (ck - 1) * k, R, k, 0, NULL, 4, 0, 1, (int64_t) k * k, Cd, &sd0[0]);
     if (st != SL_OK) return st;
     *nm = m > 0 ? m - 1 : 0;
     if (*nm == 1) { *code = 2; return SL_OK; }   /* R: cor() eines Vektors ("supply both 'x' and 'y' ...") */
-    st = sl_r_cov(cx, *nm, k, Rm, k, NULL, 4, 0, 1, Cm, &sd0[1]);
+    st = sl_r_cov(cx, *nm, k, *nm * k, Rm, k, 0, NULL, 4, 0, 1, (int64_t) k * k, Cm, &sd0[1]);
     if (st != SL_OK) return st;
     *code = 0;
     return SL_OK;
 }
 
-int sl_da_reihe(sl_ctx *cx, int64_t n, const double *day, const double *value, int64_t *m, int64_t *rows,
-                int64_t *n_ohne, int64_t *n_doppelt, int *code)
+int sl_da_reihe(sl_ctx *cx, int64_t n, const double *day, int64_t n_value, const double *value, int64_t *m,
+                int64_t *rows, int64_t *n_ohne, int64_t *n_doppelt, int *code)
 {
     Mem mem;
     int64_t i, j, q, a, e, nd = 0, ng = 0, *ix;
     if (n < 0 || (n > 0 && (!day || !value || !rows)) || !m || !n_ohne || !n_doppelt || !code)
         return sl_fail(cx, SL_EARG, "interner Fehler: da_reihe");
+    if (slc_pruef_len(cx, "sl_da_reihe", "value", n_value, n) != SL_OK) return cx->status;
     *m = 0; *code = 0;
     ix = (int64_t *) mem.get((size_t) (n + 1) * sizeof(int64_t));
     if (!ix) return sl_fail(cx, SL_ENOMEM, "kein Speicher");

@@ -27,7 +27,9 @@ function hmm_em(X, k, mu, S, A, n_iter, tol, ridge)
     f = Matrix{Float64}(undef, Tn, k); sm = Matrix{Float64}(undef, Tn, k); lB = Matrix{Float64}(undef, Tn, k)
     st = Ref{Int32}(0); ll = Ref{Float64}(0.0); it = Ref{Int64}(0); ab = Ref{Int32}(0)
     CAbi.check(SimLev.SLib.simlev_c_hmm_em(
-                     Xm, Tn, d, k, mum, Sv, Am, p0, Int(n_iter), Float64(tol), rid, f, sm, lB, st, ll, it, ab))
+                     Xm, Int64(length(Xm)), Tn, d, k, mum, Int64(length(mum)), Sv, Int64(length(Sv)), Am,
+                     Int64(length(Am)), p0, Int64(length(p0)), Int(n_iter), Float64(tol), rid, Int64(length(rid)), f,
+                     Int64(length(f)), sm, Int64(length(sm)), lB, Int64(length(lB)), st, ll, it, ab))
     st[] == 0 || return nothing
     Sl = [reshape(Sv[(j - 1) * d * d + 1:j * d * d], d, d) for j in 1:k]
     return (mu = mum, S = Sl, A = Am, p0 = p0, ll = ll[], filtered = f, smoothed = sm, lB = lB, iter = Int(it[]),

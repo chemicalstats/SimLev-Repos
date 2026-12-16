@@ -4,14 +4,18 @@
 # Kontext) bleiben beim Aufrufer.
 # Gegenstücke: r/src/b_por.cpp (R), python/src/_ext_por.cpp (Python).
 
-function simlev_c_frontier(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16)
-    ccall((:simlev_c_frontier, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-          Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64},
-          Ptr{Float64}, Ptr{Cvoid}), x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16)
+function simlev_c_frontier(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20,
+                           x21, x22, x23)
+    ccall((:simlev_c_frontier, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+          Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ptr{Float64},
+          Ptr{Float64}, Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Cvoid}), x1, x2, x3, x4, x5,
+          x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23)
 end
 
-function simlev_c_opt_weights(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13)
-    ccall((:simlev_c_opt_weights, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-          Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Ptr{Cvoid}), x1, x2, x3, x4,
-          x5, x6, x7, x8, x9, x10, x11, x12, x13)
+function simlev_c_opt_weights(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19,
+                              x20, x21, x22)
+    ccall((:simlev_c_opt_weights, LIBSLC), Cint, (Ptr{Float64}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+          Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+          Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Cvoid}), x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13,
+          x14, x15, x16, x17, x18, x19, x20, x21, x22)
 end

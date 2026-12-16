@@ -3,12 +3,14 @@
 #include "slk_ent_withdrawal.h"
 
 static constexpr auto CABI_LOTS_MAX = 1000000000;
+static constexpr auto CABI_INT_MAX = 2147483647;
 
 /* ---- slk_ent_withdrawal.h ----
  * mats: R, INF, CAPE, BASE (Zeiger) mit dims[8] (nr, nc je Matrix). Ergebnis in out[11] (Felder in der
  * Reihenfolge wealth, spending, planned, terminal_real, terminal_nominal, taxes_real, depletion_period,
  * failed, wealth_end, taxes_end, tariff_years (25 x (ny + 1) Pfade)) mit den Laengen outlen[11]; odims[8]: ny, paths, wealth
- * (nr, nc), wealth_end (nr, nc), tariff_years (nr, nc). tariff_par/zve wie in R (leer = ohne Tarifweg). */
+ * (nr, nc), wealth_end (nr, nc), tariff_years (nr, nc). tariff_par/zve wie in R (leer = ohne Tarifweg). Vor der
+ * Umwandlung nach int (falsch: interner Fehler): dims je in [0, INT_MAX], ppy in [1, INT_MAX], rule in [1, 14]. */
 SIMLEV_C_EXPORT int simlev_c_wd_simulate(const double* const* mats, const int64_t* dims, int64_t ppy, int64_t rule,
                                          const double* rp, int64_t nrp, int start_timing, double start_value,
                                          const double* income, int64_t ninc, int tax_on, double tax_rate, double tfs,
@@ -19,6 +21,14 @@ SIMLEV_C_EXPORT int simlev_c_wd_simulate(const double* const* mats, const int64_
                                          int64_t ntp, const double* zve, int64_t nzv, double* const* out,
                                          const int64_t* outlen, int64_t* odims) {
     return cabi::run([&] {
+        static const char* fn = "wd_simulate";
+        static const char* dn[8] = {"dims[0]", "dims[1]", "dims[2]", "dims[3]",
+                                    "dims[4]", "dims[5]", "dims[6]", "dims[7]"};
+        for (int i = 0; i < 8; i++)
+            simlev::wd_bereich_(fn, dn[i], (double) dims[i], dims[i] >= 0 && dims[i] <= CABI_INT_MAX,
+                                "[0, 2147483647]");
+        simlev::wd_bereich_(fn, "ppy", (double) ppy, ppy >= 1 && ppy <= CABI_INT_MAX, "[1, 2147483647]");
+        simlev::wd_bereich_(fn, "rule", (double) rule, rule >= 1 && rule <= 14, "[1, 14]");
         auto r = simlev::wd_simulate(
             cabi::mat(mats[0], (int) dims[0], (int) dims[1]), cabi::mat(mats[1], (int) dims[2], (int) dims[3]),
             cabi::mat(mats[2], (int) dims[4], (int) dims[5]), cabi::mat(mats[3], (int) dims[6], (int) dims[7]),
@@ -48,56 +58,80 @@ SIMLEV_C_EXPORT int simlev_c_wd_simulate(const double* const* mats, const int64_
  * simlev_c_wd_metrics: sp ny x np (spaltenweise), nfy, H (np Werte 0..ny) oder NULL, gamma, start_value; out[5]:
  *   mean, min, dd, ce, total (je np). simlev_c_wd_pwr: AR ny x np, legacy, H oder NULL, out (np) -> *status
  *   (0, 1 nicht endlich, 2 Median < 0.5, 3 negativ), *path.
- *   simlev_c_wd_tariff_count/_compact: M 25 x N -> nkeep bzw. out nkeep x 26. */
+ *   simlev_c_wd_tariff_count/_compact: M 25 x N -> nkeep bzw. out nkeep x 26 (count: -1 bei Fehler, Text wie bei
+ *   den anderen Funktionen).
+ * Laengen hinter dem Feld: n_sp, n_AR (ny np), n_H (np bzw. 0 bei NULL), n_out (5 Zeiger) mit cap_je_out (mindestens np
+ * je Zeiger), cap_out (pwr: mindestens np; compact: mindestens nkeep 26), n_M (25 N); geprueft im Kern. */
 static void wd_horizon(const int* H, int64_t ny, int64_t np, const char* fn) {
     if (!H) return;
     for (int64_t i = 0; i < np; i++)
         if (H[i] < 0 || H[i] > ny) cabi::badcall("%s: Horizont %d ausserhalb 0..%lld", fn, H[i], (long long) ny);
 }
 
-SIMLEV_C_EXPORT int simlev_c_wd_metrics(const double* sp, int64_t ny, int64_t np, int64_t nfy, const int* H,
-                                        double gamma, double start_value, double* const* out) {
+SIMLEV_C_EXPORT int simlev_c_wd_metrics(const double* sp, int64_t n_sp, int64_t ny, int64_t np, int64_t nfy,
+                                        const int* H, int64_t n_H, double gamma, double start_value, double* const* out,
+                                        int64_t n_out, int64_t cap_je_out) {
     return cabi::run([&] {
         if (ny < 0 || np < 0 || nfy < 0 || nfy > ny) cabi::badcall("wd_metrics: Abmessungen passen nicht");
+        simlev::wd_len_("wd_metrics", "sp", n_sp, simlev::wd_prod_("wd_metrics", "sp", ny, np));
+        simlev::wd_len_("wd_metrics", "H", n_H, H ? np : 0);
+        simlev::wd_len_("wd_metrics", "out", n_out, 5);
+        simlev::wd_cap_("wd_metrics", "out[k]", cap_je_out, np);
         wd_horizon(H, ny, np, "wd_metrics");
         std::vector<double> tmp(2 * (std::size_t) ny + 1);
-        simlev::wd_metrics(ny, np, sp, nfy, H, gamma, start_value, out[0], out[1], out[2], out[3], out[4], tmp.data());
+        simlev::wd_metrics(ny, np, n_sp, sp, nfy, n_H, H, gamma, start_value, out[0], out[1], out[2], out[3], out[4],
+                           (int64_t) tmp.size(), tmp.data());
     });
 }
 
-SIMLEV_C_EXPORT int simlev_c_wd_pwr(const double* AR, int64_t ny, int64_t np, double legacy, const int* H, double* out,
-                                    int32_t* status, int64_t* path) {
+SIMLEV_C_EXPORT int simlev_c_wd_pwr(const double* AR, int64_t n_AR, int64_t ny, int64_t np, double legacy, const int* H,
+                                    int64_t n_H, double* out, int64_t cap_out, int32_t* status, int64_t* path) {
     return cabi::run([&] {
         if (ny < 0 || np < 0) cabi::badcall("wd_pwr: Abmessungen passen nicht");
+        /* ny np und 2 ny ohne Ueberlauf vor dem Anlegen des Arbeitsfelds */
+        const int64_t nn = simlev::wd_prod_("wd_pwr", "AR", ny, np), n2 = simlev::wd_prod_("wd_pwr", "w", 2, ny);
+        simlev::wd_len_("wd_pwr", "AR", n_AR, nn);
+        simlev::wd_cap_("wd_pwr", "out", cap_out, np);
         wd_horizon(H, ny, np, "wd_pwr");
-        std::vector<double> w(std::max((std::size_t) ny * (std::size_t) np, 2 * (std::size_t) ny) + 1);
-        *status = simlev::wd_pwr(ny, np, AR, legacy, H, out, path, w.data());
+        std::vector<double> w((std::size_t) std::max(nn, n2) + 1);
+        *status = simlev::wd_pwr(ny, np, n_AR, AR, legacy, n_H, H, out, path, (int64_t) w.size(), w.data());
     });
 }
 
-SIMLEV_C_EXPORT int64_t simlev_c_wd_tariff_count(const double* M, int64_t N) {
-    return N < 0 ? 0 : simlev::wd_tariff_count(N, M);
+SIMLEV_C_EXPORT int64_t simlev_c_wd_tariff_count(const double* M, int64_t n_M, int64_t N) {
+    int64_t m = -1;
+    if (cabi::run([&] { m = N < 0 ? 0 : simlev::wd_tariff_count(N, n_M, M); }) != SIMLEV_C_OK) return -1;
+    return m;
 }
 
-SIMLEV_C_EXPORT int simlev_c_wd_tariff_compact(const double* M, int64_t N, int64_t ny, int64_t nkeep, double* out) {
+SIMLEV_C_EXPORT int simlev_c_wd_tariff_compact(const double* M, int64_t n_M, int64_t N, int64_t ny, int64_t nkeep,
+                                               double* out, int64_t cap_out) {
     return cabi::run([&] {
         if (ny < 0) cabi::badcall("wd_tariff_compact: Abmessungen passen nicht");   // seit 1.6.5
-        if (N < 0 || simlev::wd_tariff_count(N, M) != nkeep) cabi::badcall("wd_tariff_compact: Zahl der Zeilen passt nicht");
-        simlev::wd_tariff_compact(N, M, ny, nkeep, out);
+        if (N >= 0)
+            simlev::wd_len_("wd_tariff_compact", "M", n_M, simlev::wd_prod_("wd_tariff_compact", "M", simlev::TR_N, N));
+        if (N < 0 || simlev::wd_tariff_count(N, n_M, M) != nkeep)
+            cabi::badcall("wd_tariff_compact: Zahl der Zeilen passt nicht");
+        simlev::wd_tariff_compact(N, n_M, M, ny, nkeep, cap_out, out);
     });
 }
 
 /* ---- seit 1.7.0: Lots fuer den Start der Entnahme und Zugang zum Tarifkern ----
  * simlev_c_wd_lots: nl (na), units/price/vp hintereinander, wv (na), sv, tol; held (na) immer, n == NULL: nur held,
- * sonst n, basis, vp_out, group (Platz fuer sum(nl) + 1) und *nout (simlev::wd_lots).
+ * sonst n, basis, vp_out, group (Platz fuer sum(nl) + 1) und *nout (simlev::wd_lots). Laengen hinter dem Feld: n_units,
+ * n_price, n_vp (sum(nl)), n_wv (na), cap_n, cap_basis, cap_vp_out, cap_group (mindestens sum(nl) + 1 bzw. 0 bei
+ * n == NULL); geprueft im Kern.
  * simlev_c_wd_tariff_check: par (npar), x (nx Werte bzw. bei mode 3 nx x 5 spaltenweise), mode 1 ESt, 2 Soli, 3
  * Jahresabschluss (out nx x 25), 4 x nach § 32a, 5 Grenzsteuersatz (out nx), 6 Beispielwerte (out nx x 4). */
-SIMLEV_C_EXPORT int simlev_c_wd_lots(const int32_t* nl, int64_t na, const double* units, const double* price,
-                                     const double* vp, const double* wv, double sv, double tol, unsigned char* held,
-                                     double* n, double* basis, double* vp_out, int32_t* group, int64_t* nout) {
+SIMLEV_C_EXPORT int simlev_c_wd_lots(const int32_t* nl, int64_t na, const double* units, int64_t n_units,
+                                     const double* price, int64_t n_price, const double* vp, int64_t n_vp,
+                                     const double* wv, int64_t n_wv, double sv, double tol, unsigned char* held,
+                                     double* n, int64_t cap_n, double* basis, int64_t cap_basis, double* vp_out,
+                                     int64_t cap_vp_out, int32_t* group, int64_t cap_group, int64_t* nout) {
     return cabi::run([&] {
         if (na < 0 || na > CABI_LOTS_MAX ||
-            simlev::wd_lots((int) na, nl, units, price, vp, wv, sv, tol, held, n, basis, vp_out, group, nout) != 0)
+            simlev::wd_lots((int) na, nl, n_units, units, n_price, price, n_vp, vp, n_wv, wv, sv, tol, held, cap_n, n,
+                            cap_basis, basis, cap_vp_out, vp_out, cap_group, group, nout) != 0)
             cabi::badcall("wd_lots: Abmessungen passen nicht");
     });
 }

@@ -338,8 +338,8 @@ inline int evaluate(const In& I, Result& R) {
   std::vector<double>& tw = R.total_worth;
   std::vector<double> tf((std::size_t) n);
   tw.assign((std::size_t) n, 0.0);
-  sl_r_rowsums_cols(n, na, I.total, 1, 0, tw.data());
-  sl_r_rowsums_cols(n, na, I.flows, 1, 0, tf.data());
+  slc_r_rowsums_cols(n, na, I.total, 1, 0, tw.data());
+  slc_r_rowsums_cols(n, na, I.flows, 1, 0, tf.data());
   const double stopp_worth = tw[(std::size_t) (n - 1)];
   const int64_t n_days = n;
   const double ann = days_between(I.stopp_date, I.start_date) / 365.25;
@@ -648,7 +648,7 @@ inline int evaluate(const In& I, Result& R) {
   double ulcer;
   {
     std::vector<double> wu(ddh.size() + 1);
-    ulcer = sl_num_ulcer((int64_t) ddh.size(), ddh.data(), nullptr, wu.data());   // seit 1.7.0 slc_gnu_num.h
+    ulcer = slc_num_ulcer((int64_t) ddh.size(), ddh.data(), nullptr, wu.data());   // seit 1.7.0 slc_gnu_num.h
     if (!std::isfinite(ulcer)) ulcer = 0.0;
   }
   // seit 1.6.5: Zaehler mit Abzug des mittleren risikolosen Zinses (wie statistics$risk_free;
@@ -702,7 +702,7 @@ inline int evaluate(const In& I, Result& R) {
   {
     const int64_t nn = (int64_t) dd_series.size();
     std::vector<int64_t> st((std::size_t) nn + 1), en((std::size_t) nn + 1);
-    const int64_t nl = sl_num_dd_laeufe(nn, dd_series.data(), running_max.data(), st.data(), en.data());
+    const int64_t nl = slc_num_dd_laeufe(nn, dd_series.data(), running_max.data(), st.data(), en.data());
     for (int64_t k = 0; k < nl; k++) {
       const int64_t len = en[k] - st[k] + 1;
       if (len > longest) longest = (int) len;

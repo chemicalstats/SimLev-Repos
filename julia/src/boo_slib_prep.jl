@@ -27,6 +27,9 @@ function _bp_check(aux, aux_ratio, aux_start, level, na)
     nothing
 end
 
+"Länge eines Felds für den Kern (`nothing`: 0)."
+_bp_len(x) = x === nothing ? Int64(0) : Int64(length(x))
+
 """Bootstrap-Pfad (`sl_boot_path`): ret n_out × k, idx 1-basiert, aux/aux_ratio n_aux × na oder `nothing`;
 Ergebnis `(P, lv)` (lv `nothing` ohne aux_ratio) oder `nothing` (ungültiger Pfad)."""
 function boot_path(ret::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio, aux_start, level::Vector{Cint},
@@ -40,14 +43,18 @@ function boot_path(ret::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio, aux
     _bp_check(aux, aux_ratio, aux_start, level, na)
     P = Matrix{Float64}(undef, n_out + 1, k + nL + na)
     lv = aux_ratio === nothing || na == 0 ? nothing : Matrix{Float64}(undef, n_out + 1, na)
+    ar = lv === nothing ? nothing : aux_ratio; s0 = aux_start === nothing || na == 0 ? nothing : aux_start
+    lev = na == 0 ? nothing : level
     cx = _ctx()
     s = ccall((:sl_boot_path, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Ptr{Int64}, Int64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-               Ptr{Cint}, Cint, Ptr{Letf}, Int64, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}),
-              cx, n_out, Cint(k), ret, idx, n_aux, Cint(na), aux === nothing ? C_NULL : aux,
-              lv === nothing ? C_NULL : aux_ratio, aux_start === nothing || na == 0 ? C_NULL : aux_start,
-              na == 0 ? C_NULL : level, Cint(nL), nL == 0 ? C_NULL : letf,
-              tage === nothing ? 0 : length(tage), tage === nothing ? C_NULL : tage, start, P, lv === nothing ? C_NULL : lv)
+              (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Ptr{Int64}, Int64, Cint, Int64, Ptr{Float64}, Int64,
+               Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Cint, Ptr{Letf}, Int64, Ptr{Float64}, Float64,
+               Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, n_out, Cint(k), Int64(length(ret)), ret, Int64(length(idx)), idx, n_aux, Cint(na), _bp_len(aux),
+              aux === nothing ? C_NULL : aux, _bp_len(ar), ar === nothing ? C_NULL : ar, _bp_len(s0),
+              s0 === nothing ? C_NULL : s0, _bp_len(lev), lev === nothing ? C_NULL : lev, Cint(nL),
+              nL == 0 ? C_NULL : letf, tage === nothing ? 0 : length(tage), tage === nothing ? C_NULL : tage, start,
+              Int64(length(P)), P, _bp_len(lv), lv === nothing ? C_NULL : lv)
     _finish(cx, s < 0 ? -s : Cint(0))
     return s == 1 ? (P, lv) : nothing
 end
@@ -64,14 +71,18 @@ function boot_path_src(src::Matrix{Float64}, idx::Vector{Int64}, aux, aux_ratio,
     _bp_check(aux, aux_ratio, aux_start, level, na)   # seit 1.6.4 (wie Python)
     P = Matrix{Float64}(undef, n_out + 1, k + nL + na)
     lv = aux_ratio === nothing || na == 0 ? nothing : Matrix{Float64}(undef, n_out + 1, na)
+    ar = lv === nothing ? nothing : aux_ratio; s0 = aux_start === nothing || na == 0 ? nothing : aux_start
+    lev = na == 0 ? nothing : level
     cx = _ctx()
     s = ccall((:sl_boot_path_src, LIBSLC), Cint,
-              (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Int64, Int64, Int64, Ptr{Int64}, Int64, Cint, Ptr{Float64},
-               Ptr{Float64}, Ptr{Float64}, Ptr{Cint}, Cint, Ptr{Letf}, Int64, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}),
-              cx, n_out, Cint(k), src, n_src, 1, n_src, idx, n_aux, Cint(na), aux === nothing ? C_NULL : aux,
-              lv === nothing ? C_NULL : aux_ratio, aux_start === nothing || na == 0 ? C_NULL : aux_start,
-              na == 0 ? C_NULL : level, Cint(nL), nL == 0 ? C_NULL : letf,
-              tage === nothing ? 0 : length(tage), tage === nothing ? C_NULL : tage, start, P, lv === nothing ? C_NULL : lv)
+              (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Int64, Int64, Int64, Ptr{Int64}, Int64, Cint, Int64,
+               Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Cint, Ptr{Letf}, Int64,
+               Ptr{Float64}, Float64, Int64, Ptr{Float64}, Int64, Ptr{Float64}),
+              cx, n_out, Cint(k), Int64(length(src)), src, n_src, 1, n_src, Int64(length(idx)), idx, n_aux, Cint(na),
+              _bp_len(aux), aux === nothing ? C_NULL : aux, _bp_len(ar), ar === nothing ? C_NULL : ar, _bp_len(s0),
+              s0 === nothing ? C_NULL : s0, _bp_len(lev), lev === nothing ? C_NULL : lev, Cint(nL),
+              nL == 0 ? C_NULL : letf, tage === nothing ? 0 : length(tage), tage === nothing ? C_NULL : tage, start,
+              Int64(length(P)), P, _bp_len(lv), lv === nothing ? C_NULL : lv)
     _finish(cx, s < 0 ? -s : Cint(0))
     return s == 1 ? (P, lv) : nothing
 end

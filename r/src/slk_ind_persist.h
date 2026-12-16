@@ -596,7 +596,8 @@ static void ind_turbulence(const double* x, int64_t len, int k, int64_t n, bool 
     }
     sl_ctx cx;
     sl_ctx_init(&cx);
-    if (sl_chol(&cx, k, C.data(), U.data()) != SL_OK) {              // nicht positiv definit (31.1; Hinweis, 231)
+    // nicht positiv definit (31.1; Hinweis, 231)
+    if (sl_chol(&cx, k, (int64_t) C.size(), C.data(), (int64_t) U.size(), U.data()) != SL_OK) {
       if (flach != nullptr) ++*flach;
       continue;
     }
@@ -616,7 +617,7 @@ static void ind_turbulence(const double* x, int64_t len, int k, int64_t n, bool 
       if (!std::isfinite(d)) continue;
     } else {
       for (int j = 0; j < k; ++j) z[(std::size_t) j] = (rv(j, t) - mu[(std::size_t) j]) / D[(std::size_t) j];
-      if (sl_trisolve(&cx, k, 1, U.data(), 1, 1, z.data()) != SL_OK) continue;
+      if (sl_trisolve(&cx, k, 1, (int64_t) U.size(), U.data(), 1, 1, (int64_t) z.size(), z.data()) != SL_OK) continue;
       slc_sum q = 0.0;
       for (int j = 0; j < k; ++j) q += z[(std::size_t) j] * z[(std::size_t) j];
       d = (dn - 1.0) * q;

@@ -11,10 +11,13 @@
 function dep_tail(x::Vector{Float64}, y::Vector{Float64}, u, v, nf::Float64, p::Vector{Float64}; regel::Integer = 0)
     tab = Matrix{Float64}(undef, length(p), 6); m = Ref{Int64}(0); code = Ref{Cint}(0)
     pu = u === nothing ? Ptr{Float64}(C_NULL) : u; pv = v === nothing ? Ptr{Float64}(C_NULL) : v
+    nu = u === nothing ? Int64(0) : Int64(length(u)); nv = v === nothing ? Int64(0) : Int64(length(v))
     cx = _ctx()
-    s = ccall((:sl_dep_tail, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64},
-              Float64, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ref{Int64}, Ref{Cint}),
-              cx, length(x), x, y, pu, pv, nf, length(p), p, regel, tab, m, code)
+    s = ccall((:sl_dep_tail, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64,
+               Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Ref{Int64}, Ref{Cint}),
+              cx, length(x), x, Int64(length(y)), y, nu, pu, nv, pv, nf, length(p), p, regel, Int64(length(tab)), tab,
+              m, code)
     _finish(cx, s)
     return tab, Int(m[]), Int(code[])
 end
@@ -23,8 +26,8 @@ end
 function dep_regime_breaks(cv::Vector{Float64}, k::Integer)
     br = Vector{Float64}(undef, k); nb = Ref{Cint}(0)
     cx = _ctx()
-    s = ccall((:sl_dep_regime_breaks, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ref{Cint}),
-              cx, length(cv), cv, k, br, nb)
+    s = ccall((:sl_dep_regime_breaks, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64},
+              Ref{Cint}), cx, length(cv), cv, k, Int64(length(br)), br, nb)
     _finish(cx, s)
     return br[1:nb[]]
 end
@@ -35,9 +38,13 @@ function dep_cond_stats(X::Matrix{Float64}, cv::Vector{Float64}, reg::Vector{Int
     R = length(pi) * nlev
     tab = Matrix{Float64}(undef, R, 10); ms = Vector{Float64}(undef, nlev); w = Vector{Cint}(undef, R)
     cx = _ctx()
-    s = ccall((:sl_dep_cond_stats, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Int32}, Cint,
-              Int64, Ptr{Int32}, Ptr{Int32}, Float64, Float64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Cint}),
-              cx, size(X, 1), size(X, 2), X, cv, reg, nlev, length(pi), pi, pj, ppy, tail_q, regel, tab, ms, w)
+    s = ccall((:sl_dep_cond_stats, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Cint, Int64,
+               Ptr{Int32}, Int64, Ptr{Int32}, Float64, Float64, Cint, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Int64,
+               Ptr{Cint}),
+              cx, size(X, 1), size(X, 2), Int64(length(X)), X, Int64(length(cv)), cv, Int64(length(reg)), reg, nlev,
+              length(pi), pi, Int64(length(pj)), pj, ppy, tail_q, regel, Int64(length(tab)), tab, Int64(length(ms)), ms,
+              Int64(length(w)), w)
     _finish(cx, s)
     return tab, ms, w
 end
@@ -51,9 +58,13 @@ function dep_boot(X::Matrix{Float64}, reg::Vector{Int32}, nlev::Integer, pi::Vec
     _draw(stream) do st
         ci = Array{Float64}(undef, np, nlev, 2); dif = Matrix{Float64}(undef, np, 8); nf = Matrix{Int64}(undef, np, 2)
         cx = _ctx()
-        s = ccall((:sl_dep_boot, LIBSLC), Cint, (Ptr{Cvoid}, Ref{Stream}, Int64, Int64, Ptr{Float64}, Ptr{Int32}, Cint,
-                  Int64, Ptr{Int32}, Ptr{Int32}, Int64, Float64, Ptr{Float64}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Int64}),
-                  cx, st, size(X, 1), size(X, 2), X, reg, nlev, np, pi, pj, B, block, cs, regel, ci, dif, nf)
+        s = ccall((:sl_dep_boot, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Ref{Stream}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Cint, Int64,
+                   Ptr{Int32}, Int64, Ptr{Int32}, Int64, Float64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Int64,
+                   Ptr{Float64}, Int64, Ptr{Int64}),
+                  cx, st, size(X, 1), size(X, 2), Int64(length(X)), X, Int64(length(reg)), reg, nlev, np, pi,
+                  Int64(length(pj)), pj, B, block, Int64(length(cs)), cs, regel, Int64(length(ci)), ci,
+                  Int64(length(dif)), dif, Int64(length(nf)), nf)
         _finish(cx, s)
         (ci, dif, nf)
     end
@@ -66,9 +77,12 @@ function dep_basis(X::Matrix{Float64}, day::Vector{Float64}, window::Float64, q:
     C = Array{Float64}(undef, d, d, 3); sd0 = zeros(Cint, 3); tl = Array{Float64}(undef, np, nq, 6)
     pt = Matrix{Float64}(undef, np, 3 + 2 * nq); ppy = Ref{Float64}(0.0); w = Ref{Float64}(0.0)
     cx = _ctx()
-    s = ccall((:sl_dep_basis, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Float64, Int64,
-              Ptr{Float64}, Cint, Ref{Float64}, Ref{Float64}, Ptr{Float64}, Ptr{Cint}, Ptr{Float64}, Ptr{Float64}),
-              cx, n, d, X, day, window, nq, q, regel, ppy, w, C, sd0, tl, pt)
+    s = ccall((:sl_dep_basis, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64}, Cint,
+               Ref{Float64}, Ref{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Cint}, Int64, Ptr{Float64}, Int64,
+               Ptr{Float64}),
+              cx, n, d, Int64(length(X)), X, Int64(length(day)), day, window, nq, q, regel, ppy, w, Int64(length(C)), C,
+              Int64(length(sd0)), sd0, Int64(length(tl)), tl, Int64(length(pt)), pt)
     _finish(cx, s)
     return ppy[], w[], C, sd0, tl, pt
 end
@@ -78,8 +92,11 @@ function dep_pair_stats(L::Matrix{Float64}, agg::Integer, q::Float64; regel::Int
     d = size(L, 2); np = div(d * (d - 1), 2)
     out = Vector{Float64}(undef, 5 * np); w = Vector{Cint}(undef, np); code = Ref{Cint}(0); wo = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_dep_pair_stats, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Int64, Float64, Cint,
-              Ptr{Float64}, Ref{Cint}, Ref{Int64}, Ptr{Cint}), cx, size(L, 1), d, L, agg, q, regel, out, code, wo, w)
+    s = ccall((:sl_dep_pair_stats, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Float64, Cint, Int64, Ptr{Float64}, Ref{Cint},
+               Ref{Int64}, Int64, Ptr{Cint}),
+              cx, size(L, 1), d, Int64(length(L)), L, agg, q, regel, Int64(length(out)), out, code, wo,
+              Int64(length(w)), w)
     _finish(cx, s)
     return out, Int(code[]), Int(wo[]), w
 end
@@ -88,13 +105,13 @@ end
 function dep_path_pick(npath::Integer, max_paths::Float64; regel::Integer = 0)
     m = Ref{Int64}(0)
     cx = _ctx()
-    s = ccall((:sl_dep_path_pick, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Float64, Cint, Ptr{Int32}, Ref{Int64}),
-              cx, npath, max_paths, regel, C_NULL, m)
+    s = ccall((:sl_dep_path_pick, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Float64, Cint, Int64, Ptr{Int32}, Ref{Int64}),
+              cx, npath, max_paths, regel, Int64(0), C_NULL, m)
     _finish(cx, s)
     idx = Vector{Int32}(undef, m[])
     cx = _ctx()
-    s = ccall((:sl_dep_path_pick, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Float64, Cint, Ptr{Int32}, Ref{Int64}),
-              cx, npath, max_paths, regel, idx, m)
+    s = ccall((:sl_dep_path_pick, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Float64, Cint, Int64, Ptr{Int32}, Ref{Int64}),
+              cx, npath, max_paths, regel, Int64(length(idx)), idx, m)
     _finish(cx, s)
     return idx
 end
@@ -103,8 +120,9 @@ end
 function dep_paths_sum(P::Matrix{Float64}, h::Vector{Float64})
     out = Matrix{Float64}(undef, length(h), 4)
     cx = _ctx()
-    s = ccall((:sl_dep_paths_sum, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
-              cx, length(h), size(P, 2), P, h, out)
+    s = ccall((:sl_dep_paths_sum, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Float64},
+              Int64, Ptr{Float64}), cx, length(h), size(P, 2), Int64(length(P)), P, Int64(length(h)), h,
+              Int64(length(out)), out)
     _finish(cx, s)
     return out
 end
@@ -116,9 +134,11 @@ function dep_dcc(Z::Matrix{Float64}; regel::Integer = 0)
     fl = zeros(UInt8, k); ij = zeros(Int32, 2); a = Ref(0.0); b = Ref(0.0); nll = Ref(0.0); code = Ref{Cint}(0)
     te = Vector{Float64}(undef, 3)
     cx = _ctx()
-    s = ccall((:sl_dep_dcc, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Cint, Ptr{Float64}, Ref{Float64},
-              Ref{Float64}, Ref{Float64}, Ptr{Float64}, Ref{Cint}, Ptr{UInt8}, Ptr{Int32}, Ptr{Float64}),
-              cx, n, k, Z, regel, Qb, a, b, nll, Rt, code, fl, ij, te)
+    s = ccall((:sl_dep_dcc, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Ref{Float64}, Ref{Float64},
+               Ref{Float64}, Int64, Ptr{Float64}, Ref{Cint}, Ptr{UInt8}, Int64, Ptr{Int32}, Int64, Ptr{Float64}),
+              cx, n, k, Int64(length(Z)), Z, regel, Int64(length(Qb)), Qb, a, b, nll, Int64(length(Rt)), Rt, code, fl,
+              Int64(length(ij)), ij, Int64(length(te)), te)
     _finish(cx, s)
     return Qb, a[], b[], nll[], Rt, Int(code[]), fl .!= 0, Int.(ij), te
 end
@@ -130,9 +150,10 @@ function scen_cop_fit(X::Matrix{Float64}, fam::Integer, nth::Integer)
     R = Matrix{Float64}(undef, k, k); flat = zeros(UInt8, k)
     nu = Ref{Float64}(0.0); korr = Ref{Cint}(0); rnd = Ref{Cint}(0); sdk = Ref{Cint}(0)
     cx = _ctx_intr()
-    s = ccall((:sl_scen_cop_fit, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Cint, Cint, Ptr{Float64},
-              Ref{Float64}, Ref{Cint}, Ref{Cint}, Ref{Cint}, Ptr{UInt8}), cx, T, Cint(k), X, Cint(fam), Cint(nth), R, nu,
-              korr, rnd, sdk, flat)
+    s = ccall((:sl_scen_cop_fit, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Cint, Cint, Int64, Ptr{Float64}, Ref{Float64}, Ref{Cint},
+               Ref{Cint}, Ref{Cint}, Ptr{UInt8}),
+              cx, T, Cint(k), Int64(length(X)), X, Cint(fam), Cint(nth), Int64(length(R)), R, nu, korr, rnd, sdk, flat)
     if s == _SL_EINTR
         ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
         throw(InterruptException())
@@ -149,9 +170,11 @@ function scen_cop_draw(R::Matrix{Float64}, nu::Float64, n::Integer, st::Vector{I
     Z = Matrix{Float64}(undef, Int(n), k); hits = Ref{Int64}(0); drawn = Ref{Float64}(0.0)
     _draw(stream) do sr
         cx = _ctx_intr()
-        s = ccall((:sl_scen_cop_draw, LIBSLC), Cint, (Ptr{Cvoid}, Ref{Stream}, Int64, Cint, Ptr{Float64}, Float64, Cint,
-                  Ptr{Int32}, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Float64}, Ref{Int64}, Ref{Float64}),
-                  cx, sr, Int64(n), Cint(k), R, nu, Cint(length(st)), st, lo, hi, Cint(nth), Z, hits, drawn)
+        s = ccall((:sl_scen_cop_draw, LIBSLC), Cint,
+                  (Ptr{Cvoid}, Ref{Stream}, Int64, Cint, Int64, Ptr{Float64}, Float64, Cint, Ptr{Int32}, Int64,
+                   Ptr{Float64}, Int64, Ptr{Float64}, Cint, Int64, Ptr{Float64}, Ref{Int64}, Ref{Float64}),
+                  cx, sr, Int64(n), Cint(k), Int64(length(R)), R, nu, Cint(length(st)), st, Int64(length(lo)), lo,
+                  Int64(length(hi)), hi, Cint(nth), Int64(length(Z)), Z, hits, drawn)
         if s == _SL_EINTR
             ccall((:sl_ctx_free, LIBSLC), Cvoid, (Ptr{Cvoid},), cx)
             throw(InterruptException())
@@ -170,9 +193,11 @@ function scen_cop_margins(X::Matrix{Float64}, Z::Matrix{Float64}, art::Integer, 
     Y = Matrix{Float64}(undef, n, k); summ = Matrix{Float64}(undef, k, 4); C = Matrix{Float64}(undef, k, k)
     sd0 = Ref{Cint}(0)
     cx = _ctx()
-    s = ccall((:sl_scen_cop_margins, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Cint, Ptr{Float64}, Int64, Ptr{Float64}, Cint,
-              Float64, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{Cint}), cx, T, Cint(k), X, Int64(n), Z,
-              Cint(art), nu, Cint(nth), Y, summ, C, sd0)
+    s = ccall((:sl_scen_cop_margins, LIBSLC), Cint,
+              (Ptr{Cvoid}, Int64, Cint, Int64, Ptr{Float64}, Int64, Int64, Ptr{Float64}, Cint, Float64, Cint, Int64,
+               Ptr{Float64}, Int64, Ptr{Float64}, Int64, Ptr{Float64}, Ref{Cint}),
+              cx, T, Cint(k), Int64(length(X)), X, Int64(n), Int64(length(Z)), Z, Cint(art), nu, Cint(nth),
+              Int64(length(Y)), Y, Int64(length(summ)), summ, Int64(length(C)), C, sd0)
     _finish(cx, s)
     return Y, summ, C, sd0[] != 0
 end

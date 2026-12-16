@@ -7,10 +7,12 @@ function backcast_err(prob, par)
     el = zeros(no); er = zeros(max(no - Int(ho), 0))
     cx = _ctx()
     st = GC.@preserve x c2 ccall((:sl_backcast_obj, LIBSLC), Cint,
-               (Ptr{Cvoid}, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Float64, Ptr{Float64}, Ptr{Float64}, Cint, Ptr{Int32},
-                Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Ptr{Float64}, Cint, Ptr{Int32}, Ref{Float64}, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}),
-               cx, Cint(length(c1)), _bcptr(x), c1, _bcptr(c2), lev, sp, dr, Cint(no), pos, logp, ob, lo, ho, hw, Cint(0),
-               pv, Cint(0), Ptr{Int32}(C_NULL), f, Ptr{Float64}(C_NULL), el, er)
+               (Ptr{Cvoid}, Cint, Int64, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}, Float64, Int64, Ptr{Float64},
+                Int64, Ptr{Float64}, Cint, Ptr{Int32}, Int64, Ptr{Float64}, Cint, Cint, Cint, Float64, Cint, Int64,
+                Ptr{Float64}, Cint, Ptr{Int32}, Ref{Float64}, Ptr{Float64}, Ptr{Float64}, Int64, Ptr{Float64}),
+               cx, Cint(length(c1)), _bclen(x), _bcptr(x), c1, _bclen(c2), _bcptr(c2), lev, _bclen(sp), sp, _bclen(dr),
+               dr, Cint(no), pos, _bclen(logp), logp, ob, lo, ho, hw, Cint(0), _bclen(pv), pv, Cint(0),
+               Ptr{Int32}(C_NULL), f, Ptr{Float64}(C_NULL), el, _bclen(er), er)
     _finish(cx, st)
     (value = f[], level = el, ret = er)
 end
@@ -27,8 +29,9 @@ end
 function backcast_metric_table(err::AbstractMatrix)
     e = Matrix{Float64}(err); b = zeros(Int32, 6)
     cx = _ctx()
-    st = ccall((:sl_backcast_metric_table, LIBSLC), Cint, (Ptr{Cvoid}, Int64, Int64, Ptr{Float64}, Ptr{Int32}, Ptr{Float64}),
-               cx, size(e, 1), size(e, 2), e, b, Ptr{Float64}(C_NULL))
+    st = ccall((:sl_backcast_metric_table, LIBSLC), Cint,
+               (Ptr{Cvoid}, Int64, Int64, Int64, Ptr{Float64}, Int64, Ptr{Int32}, Int64, Ptr{Float64}),
+               cx, size(e, 1), size(e, 2), _bclen(e), e, _bclen(b), b, Int64(0), Ptr{Float64}(C_NULL))
     _finish(cx, st)
     Int.(b)
 end

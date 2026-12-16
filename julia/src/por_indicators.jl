@@ -31,8 +31,10 @@ function _mask_gemeinsam(n::Integer, X, filled::AbstractVector, day, mode::Integ
     dp = day === nothing ? C_NULL : Vector{Float64}(day)
     mask = Vector{Cint}(undef, n)
     GC.@preserve Xm F hat dp mask begin
+        # Längen hinter dem Feld (C_NULL: 0), geprüft im Kern
         CAbi.check(SimLev.SLib.simlev_c_ind_mask_gemeinsam(
-                         Xm, n, k, F, hat, dp, Cint(mode), Cint(regel), mask))
+                         Xm, Int64(Xm isa Ptr ? 0 : length(Xm)), n, k, F, Int64(length(F)), hat, Int64(length(hat)),
+                         dp, Int64(dp isa Ptr ? 0 : length(dp)), Cint(mode), Cint(regel), mask))
     end
     return Bool[v != 0 for v in mask]
 end

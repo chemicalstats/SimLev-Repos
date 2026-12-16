@@ -1,4 +1,8 @@
-/* r/src/b_sim.cpp -- .Call-Hüllen des Bereichs SIM (Registrierung in init.cpp). */
+/* r/src/b_sim.cpp -- .Call-Hüllen des Bereichs SIM (Registrierung in init.cpp). Die Hüllen der Tagesengine, ihrer
+ * Vorbereitung und Auswertung (b_sim_dates_flags, b_sim_engine_run, b_sim_evaluate, b_sim_xirr, b_sim_run_prepared,
+ * b_wrapper_nav_core) ruft nur r/src/b_sim_eingang.cpp nach den Eingangsprüfungen des Kerns (registriert sind dort
+ * C_sim_* und C_wrapper_nav_core); diese Datei bleibt ohne Prüfcode, damit der Maschinencode der Rechenfunktionen
+ * gleich bleibt (Grund in core/cabi_sim.h). Die Hülle des Auslösers (C_sl_trig_run) steht in b_sim_eingang.cpp. */
 
 #include "simlev_capi.h"
 #include "slk_sim_evaluate.h"
@@ -70,7 +74,7 @@ void sched_days(SEXP inp, const char* dn, const char* cn, int64_t& nd, const dou
 }  // namespace
 
 // calculate_dates_flags() (R/sim_base.R) ueber den Kern: inp = list(dates, si, start, days, dcode, liquidate)
-extern "C" SEXP C_sim_dates_flags(SEXP inp) {
+extern "C" SEXP b_sim_dates_flags(SEXP inp) {
   return sl::call([&]() {
     SEXP d = el(inp, "dates");
     if (TYPEOF(d) != REALSXP) sl::stop("sim_dates_flags: dates passt nicht");
@@ -93,7 +97,7 @@ namespace {
 
 // Eingabe der Tagesengine aus der Liste inp (Aufbau in .sim_engine_input, R/sim_engine.R) mit den Puffern, auf die
 // Input und PrepFlat zeigen; report: die R-Vektoren, die der Kern beschreibt (seit 1.6.5 eigene Hilfe, gemeinsam fuer
-// C_sim_engine_run und C_sim_run_prepared)
+// b_sim_engine_run und b_sim_run_prepared)
 struct EngineIn {
   simlev_engine::Input I;
   simlev_prepare::PrepFlat F;
@@ -321,7 +325,7 @@ SEXP engine_out(simlev_engine::Engine& E, int rc, SEXP inp, EngineIn& X) {
 
 }  // namespace
 
-extern "C" SEXP C_sim_engine_run(SEXP inp) {
+extern "C" SEXP b_sim_engine_run(SEXP inp) {
   return sl::call([&]() {
     EngineIn X;
     engine_in(inp, X);
@@ -355,7 +359,7 @@ SEXP msgs_out(const std::vector<simlev_eval::Msg>& m, SEXP& vals) {
   }
   return codes;
 }
-// Ergebnisliste der Auswertung (seit 1.6.5 eigene Hilfe, gemeinsam fuer C_sim_evaluate und C_sim_run_prepared)
+// Ergebnisliste der Auswertung (seit 1.6.5 eigene Hilfe, gemeinsam fuer b_sim_evaluate und b_sim_run_prepared)
 SEXP eval_out(const simlev_eval::Result& R) {
     using namespace simlev_eval;
     SEXP res = sl::alloc(VECSXP, 17);
@@ -400,7 +404,7 @@ SEXP eval_out(const simlev_eval::Result& R) {
 // Auswertung von simulation(): inp = list(n, total, flows, worth, money, price (je Asset Reihen),
 // day, filled (0/1 oder NULL), sc = c(start_date, stopp_date, start_value, tax_unpaid), status_money, n_buys,
 // n_sells (je Asset), rf (Zahlen oder NULL), rf_ok)
-extern "C" SEXP C_sim_evaluate(SEXP inp) {
+extern "C" SEXP b_sim_evaluate(SEXP inp) {
   return sl::call([&]() {
     using namespace simlev_eval;
     const R_xlen_t n = sl::as_int(el(inp, "n"));
@@ -434,7 +438,7 @@ extern "C" SEXP C_sim_evaluate(SEXP inp) {
 }
 
 // .xirr_rate(t, amount, end_value, horizon) ueber den Kern: list(Wert, Warnungen von uniroot als Codes)
-extern "C" SEXP C_sim_xirr(SEXP t, SEXP amount, SEXP end_value, SEXP horizon) {
+extern "C" SEXP b_sim_xirr(SEXP t, SEXP amount, SEXP end_value, SEXP horizon) {
   return sl::call([&]() {
     if (TYPEOF(t) != REALSXP || TYPEOF(amount) != REALSXP || Rf_xlength(t) != Rf_xlength(amount) ||
         TYPEOF(end_value) != REALSXP || Rf_xlength(end_value) != 1 || TYPEOF(horizon) != REALSXP ||
@@ -453,9 +457,9 @@ extern "C" SEXP C_sim_xirr(SEXP t, SEXP amount, SEXP end_value, SEXP horizon) {
 // Vorbereiteter Kernlauf (seit 1.6.5): Tagesengine und Auswertung in einem Aufruf
 // (core/slk_sim_evaluate.h, simlev_run::run_prepared; R-Seite .sim_prep_run in R/sim_prepared.R).
 // inp wie C_sim_engine_run; ev = list(day, filled (0/1 oder NULL), sc = c(start_date, stopp_date, start_value),
-// rf (Zahlen oder NULL), rf_ok). Rueckgabe list(engine = wie C_sim_engine_run, eval = wie C_sim_evaluate bzw. NULL
+// rf (Zahlen oder NULL), rf_ok). Rueckgabe list(engine = wie b_sim_engine_run, eval = wie b_sim_evaluate bzw. NULL
 // nach einem Abbruch der Engine).
-extern "C" SEXP C_sim_run_prepared(SEXP inp, SEXP ev) {
+extern "C" SEXP b_sim_run_prepared(SEXP inp, SEXP ev) {
   return sl::call([&]() {
     EngineIn X;
     engine_in(inp, X);
@@ -496,7 +500,7 @@ extern "C" SEXP C_sim_run_prepared(SEXP inp, SEXP ev) {
 
 // NAV eines Fonds-Wrappers (simlev::wrapper_nav_core): G, day, yr (ganzzahlig), fee, pf, S, d0
 // -> list(bad (0 = ok, sonst erster Tag 1-basiert), nav, gross, fee, perf_fee, perf_paid, hwm)
-extern "C" SEXP C_wrapper_nav_core(SEXP s_G, SEXP s_day, SEXP s_yr, SEXP s_fee, SEXP s_pf, SEXP s_S, SEXP s_d0) {
+extern "C" SEXP b_wrapper_nav_core(SEXP s_G, SEXP s_day, SEXP s_yr, SEXP s_fee, SEXP s_pf, SEXP s_S, SEXP s_d0) {
   return sl::call([&]() -> SEXP {
     sl::NumVec G = sl::num_vec(s_G), day = sl::num_vec(s_day);
     sl::IntVec yi = sl::int_vec(s_yr);
@@ -574,53 +578,3 @@ extern "C" SEXP C_wd_tariff_check(SEXP s_par, SEXP s_x, SEXP s_mode) {
 
 namespace {
 }  // namespace
-
-#include <R.h>
-#include <Rinternals.h>
-
-#include <stdint.h>
-#include <string.h>
-
-#include "slc_sim_chk.h"
-
-extern "C" {
-
-#include "huelle_r.h"   /* Kontext, Rueckmeldungen, Argumentpruefungen */
-
-static void bad(const char *what) { Rf_errorcall(R_NilValue, "interner Fehler: %s", what); }
-
-/* Maske (logisch oder ganzzahlig, Laenge n) oder NULL */
-static const int *maske(SEXP h, R_xlen_t n, const char *what)
-{
-    if (h == R_NilValue) return NULL;
-    if ((TYPEOF(h) != LGLSXP && TYPEOF(h) != INTSXP) || XLENGTH(h) != n) bad(what);
-    return TYPEOF(h) == LGLSXP ? LOGICAL(h) : INTEGER(h);
-}
-
-/* Ausloeser -> logischer Vektor (n) */
-SEXP C_sl_trig_run(SEXP V, SEXP abs_, SEXP thr, SEXP grp, SEXP modus, SEXP regel, SEXP handel)
-{
-    sl_ctx cx;
-    SEXP d = Rf_getAttrib(V, R_DimSymbol), out;
-    R_xlen_t n, L, i;
-    unsigned char *a, *t;
-    int st;
-    if (TYPEOF(V) != REALSXP || TYPEOF(d) != INTSXP || XLENGTH(d) != 2) bad("trig_run: V");
-    n = INTEGER(d)[0]; L = INTEGER(d)[1];
-    if (TYPEOF(abs_) != LGLSXP || XLENGTH(abs_) != L || TYPEOF(thr) != REALSXP || XLENGTH(thr) != L ||
-        TYPEOF(grp) != INTSXP || XLENGTH(grp) != L) bad("trig_run: Teile");
-    a = (unsigned char *) R_alloc((size_t) (L > 0 ? L : 1), 1);
-    for (i = 0; i < L; i++) a[i] = LOGICAL(abs_)[i] == 1;
-    t = (unsigned char *) R_alloc((size_t) (n > 0 ? n : 1), 1);
-    const int *h = maske(handel, n, "trig_run: handel");
-    ctx_init(&cx);
-    st = sl_trig_run(&cx, n, L, REAL(V), a, REAL(thr), (const int32_t *) INTEGER(grp), int1_strict(modus, "trig_run: modus"),
-                     int1_strict(regel, "trig_run: regel"), h, t);
-    finish(&cx, st, 0);
-    out = PROTECT(Rf_allocVector(LGLSXP, n));
-    for (i = 0; i < n; i++) LOGICAL(out)[i] = t[i];
-    UNPROTECT(1);
-    return out;
-}
-
-}  /* extern "C" */

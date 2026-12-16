@@ -76,21 +76,24 @@ int seq_rint(double from, double to, double by, int64_t n, int kind, int typ)
 extern "C" {
 
 int sl_ps_levels(sl_ctx *cx, double lower, double upper, double step, int64_t n, int kind, int integer, int typ,
-                 int regel, double *out, int64_t *nout, int *rint)
+                 int regel, int64_t cap_out, double *out, int64_t *nout, int *rint)
 {
     int64_t cnt = 0, i, k;
     if (regel != 0) return sl_fail(cx, SL_EARG, "interner Fehler: ps_levels: regel %d", regel);
     if (kind < 1 || kind > 3 || (kind != 1 && n < 1)) return sl_fail(cx, SL_EARG, "interner Fehler: ps_levels: Art");
     if (kind == 1) {
-        if (sl_r_seq_by(lower, upper, step, &cnt, NULL) != SL_SEQ_OK)
+        if (slc_r_seq_by(lower, upper, step, &cnt, NULL) != SL_SEQ_OK)
             return sl_fail(cx, SL_EARG, "interner Fehler: ps_levels: seq");
     } else {
         cnt = n;
     }
+    /* Platz: ohne out keiner, sonst mindestens die Länge vor unique (Zähllauf oben) */
+    if (out == NULL ? slc_pruef_len(cx, "sl_ps_levels", "out", cap_out, 0) != SL_OK
+                    : slc_pruef_cap(cx, "sl_ps_levels", "out", cap_out, cnt) != SL_OK)
+        return cx->status;
     *rint = (kind == 2 || integer) ? 0 : seq_rint(lower, upper, step, n, kind, typ);
     if (out == NULL) { *nout = cnt; return SL_OK; }
-    if (*nout < cnt) return sl_fail(cx, SL_EARG, "interner Fehler: ps_levels: Länge");
-    if (kind == 1) sl_r_seq_by(lower, upper, step, &cnt, out);
+    if (kind == 1) slc_r_seq_by(lower, upper, step, &cnt, out);
     else if (kind == 2) {
         sl_r_seq_out(sl_log(lower), sl_log(upper), cnt, out);
         for (i = 0; i < cnt; i++) out[i] = sl_exp(out[i]);
@@ -124,6 +127,7 @@ int sl_ps_map(sl_ctx *cx, int64_t m, const double *u, int kind, int64_t L, doubl
               int regel, double *out)
 {
     int64_t i;
+    if (slc_pruef_bereich(cx, "sl_ps_map", "m", (double) m, m >= 0, "[0, Inf)") != SL_OK) return cx->status;
     if (regel != 0 && regel != 1) return sl_fail(cx, SL_EARG, "interner Fehler: ps_map: regel %d", regel);
     if (regel == 1 && integer && (kind == 1 || kind == 2)) {
         /* seit 1.7.0: ganze Zahlen a = round(lower) .. b = round(upper) gleichmäßig (linear: a + floor(u (b - a + 1)),
@@ -168,11 +172,15 @@ int sl_ps_map(sl_ctx *cx, int64_t m, const double *u, int kind, int64_t L, doubl
     return SL_OK;
 }
 
-int sl_ps_lhs(sl_ctx *cx, sl_rng *rs, int64_t m, int p, int lhs, double *U)
+int sl_ps_lhs(sl_ctx *cx, sl_rng *rs, int64_t m, int p, int lhs, int64_t cap_U, double *U)
 {
     int st;
+    int64_t mp;
     if (m < 0 || p < 0) return sl_fail(cx, SL_EARG, "interner Fehler: ps_lhs: Abmessungen");
     if (m > INT32_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: ps_lhs: m");
+    if (slc_pruef_prod(cx, "sl_ps_lhs", "U", m, p, &mp) != SL_OK ||
+        slc_pruef_cap(cx, "sl_ps_lhs", "U", cap_U, mp) != SL_OK)
+        return cx->status;
     try {
         std::vector<int32_t> s(lhs ? (size_t) m : 0);
         std::vector<double> r(lhs ? (size_t) m : 0);
@@ -180,7 +188,7 @@ int sl_ps_lhs(sl_ctx *cx, sl_rng *rs, int64_t m, int p, int lhs, double *U)
         for (int j = 0; j < p; j++) {
             double *col = U + (int64_t) j * m;
             if (lhs) {
-                if ((st = sl_sample(cx, rs, m, m, 0, NULL, s.data())) != SL_OK) return st;
+                if ((st = sl_sample(cx, rs, m, m, 0, 0, NULL, s.data())) != SL_OK) return st;
                 if ((st = sl_runif(cx, rs, m, 0.0, 1.0, r.data())) != SL_OK) return st;
                 for (int64_t i = 0; i < m; i++) col[i] = ((double) s[(size_t) i] - r[(size_t) i]) / dm;
             } else if ((st = sl_runif(cx, rs, m, 0.0, 1.0, col)) != SL_OK) {
@@ -193,8 +201,9 @@ int sl_ps_lhs(sl_ctx *cx, sl_rng *rs, int64_t m, int p, int lhs, double *U)
     return SL_OK;
 }
 
-int sl_ps_neighbours_grid(sl_ctx *cx, int64_t n, int d, const int32_t *L, const int64_t *nl, double radius,
-                          int64_t *ptr, int32_t *idx)
+/* Rechnung der Rasternachbarn (idx NULL: nur ptr); Eingang mit Längenprüfung: sl_ps_neighbours_grid */
+static int nb_grid_lauf(sl_ctx *cx, int64_t n, int d, const int32_t *L, const int64_t *nl, double radius, int64_t *ptr,
+                        int32_t *idx)
 {
     int64_t i, r;
     int j;
@@ -293,11 +302,37 @@ int sl_ps_neighbours_grid(sl_ctx *cx, int64_t n, int d, const int32_t *L, const 
     return SL_OK;
 }
 
-int sl_ps_neighbours_knn(sl_ctx *cx, int64_t n, int p, const double *X, double k, int32_t *idx)
+/* Zähllauf ohne idx (nur ptr), dann Prüfung des Platzes von idx und Lauf mit idx (gleiche Rechnung, gleiche Werte) */
+int sl_ps_neighbours_grid(sl_ctx *cx, int64_t n, int d, int64_t n_L, const int32_t *L, int64_t n_nl, const int64_t *nl,
+                          double radius, int64_t cap_ptr, int64_t *ptr, int64_t cap_idx, int32_t *idx)
 {
-    int64_t i, j, c;
+    static const char *fn = "sl_ps_neighbours_grid";
+    int64_t s;
+    int st;
+    if (slc_pruef_prod(cx, fn, "L", n, d, &s) != SL_OK || slc_pruef_len(cx, fn, "L", n_L, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "nl", n_nl, d) != SL_OK ||
+        slc_pruef_cap(cx, fn, "ptr", cap_ptr, n < INT64_MAX ? n + 1 : INT64_MAX) != SL_OK ||
+        (idx == NULL && slc_pruef_len(cx, fn, "idx", cap_idx, 0) != SL_OK))
+        return cx->status;
+    if (idx == NULL) return nb_grid_lauf(cx, n, d, L, nl, radius, ptr, NULL);
+    if ((st = nb_grid_lauf(cx, n, d, L, nl, radius, ptr, NULL)) != SL_OK) return st;
+    if (slc_pruef_cap(cx, fn, "idx", cap_idx, ptr[n]) != SL_OK) return cx->status;
+    return nb_grid_lauf(cx, n, d, L, nl, radius, ptr, idx);
+}
+
+int sl_ps_neighbours_knn(sl_ctx *cx, int64_t n, int p, int64_t n_X, const double *X, double k, int64_t cap_idx,
+                         int32_t *idx)
+{
+    static const char *fn = "sl_ps_neighbours_knn";
+    int64_t i, j, c, s;
     int warn = 0;
     if (n < 0 || p < 1 || !(k >= 1)) return sl_fail(cx, SL_EARG, "interner Fehler: ps_neighbours_knn: Argumente");
+    {
+        const int64_t k0 = k < (double) n ? (int64_t) k : n;
+        if (slc_pruef_prod(cx, fn, "X", n, p, &s) != SL_OK || slc_pruef_len(cx, fn, "X", n_X, s) != SL_OK ||
+            slc_pruef_prod(cx, fn, "idx", k0, n, &s) != SL_OK || slc_pruef_cap(cx, fn, "idx", cap_idx, s) != SL_OK)
+            return cx->status;
+    }
     if (n == 0) return SL_OK;
     const int64_t kk = k < (double) n ? (int64_t) k : n;
     try {
@@ -333,7 +368,7 @@ int sl_ps_neighbours_knn(sl_ctx *cx, int64_t n, int p, const double *X, double k
                 o[(size_t) j] = j;
                 if (j == i) { row[(size_t) j] = 0.0; continue; }
                 const int64_t a = j < i ? j : i, b = j < i ? i : j;   /* (b, a) mit b > a wie sl_r_dist */
-                row[(size_t) j] = sl_r_dist1(n, p, Z.data(), b, a, 1, 2.0, &warn);
+                row[(size_t) j] = slc_r_dist1(n, p, Z.data(), b, a, 1, 2.0, &warn);
             }
             std::partial_sort(o.begin(), o.begin() + kk, o.end(), vor);
             for (j = 0; j < kk; j++) idx[i * kk + j] = (int32_t) (o[(size_t) j] + 1);

@@ -14,6 +14,35 @@ Recht um, gibt alle Ausgaben auf Deutsch aus und erzeugt alle 105 Fälle
 neu (siehe unten). Python 0.5.0 und Julia 0.5.0 sind zu allen Fällen
 bitgleich (seit 0.10.0 90; die 15 Fälle des entfernten Fondsmodus entfielen).
 
+## SimLev 1.8.3
+
+### Prüfungen im Kern
+
+- Ergebnisse unverändert, soweit unten nichts anderes steht.
+- Die Kernfunktionen nehmen je Feld dessen Länge und prüfen am Anfang, vor jeder Arbeit, Eingabelängen und den Platz der Ausgaben. Ein Fehlaufruf endet mit „interner Fehler: <Funktion>: <Feld> hat <ist> statt <soll> Werte“ statt mit Lesen oder Schreiben über das Feldende. Das gilt für lineare Algebra, Optimierung, Numerik, Grundfunktionen, Kalender, Renditen, Fensterkern, Zeitreihenmodelle, Konstruktion und Rückrechnung, Indexreihen, Indikatoren, Auswertung, Engine, Bootstrap, Abhängigkeit, Portfolio, Regime, Szenarien, Taktik, Entnahme, Planung und Überanpassung.
+- Die Bereiche Taktik, Entnahme, Planung und Überanpassung prüfen auch die Bereiche ihrer Argumente selbst.
+- Rückrechnung: Die Längen der Ziehungen und der Handelstage prüft jetzt der Kern; bisher sicherten sie nur die Hüllen.
+- Julia: Die exportierten C-Funktionen der Engine prüfen Handle, Anlagenindex, Längen und Platz der Ausgabefelder. Ein Fehlaufruf liefert Code 5 mit Meldung statt eines Absturzes; die Ergebnis-Abfragen geben einen Status zurück.
+- Bei ungleich langen `x` und `y` im Prüfzugang der rollierenden Kovarianz meldet der Kern in allen drei Sprachen denselben Fehler; Julia lieferte dort bisher fehlende Werte.
+- Zahl und Reihenfolge der Zufallsziehungen im Bootstrap sind unverändert.
+
+### Veränderte Copula-Objekte
+
+- `scenario_copula(copula = …)`: Ein übergebenes Copula- oder Vine-Objekt wird beim Eintritt geprüft. Ein verändertes Objekt meldet in R, Python und Julia gleich: „scenario_copula: copula ist kein unverändertes Ergebnis von copula_fit() oder copula_vine_fit(): Feld '<name>' hat die Form <ist>, erwartet <soll>.“ (neuer Schlüssel `co2.copula_veraendert`).
+- Unveränderte Objekte laufen wie bisher.
+
+### Zu lange Felder
+
+- Python und Julia lehnen jetzt zu lange Felder ab, die bisher durchgingen: `lo`, `hi`, `cvec`, `w0`, `mu` und `budget` der Portfoliofunktionen sowie `y` und `beta0` der Quantilregression.
+
+### Intern
+
+- Kernfunktionen ohne Fehlerweg sind in einen geprüften Eingang und eine innere Rechenfunktion geteilt, deren Rumpf und Parameterliste unverändert sind.
+- R, Python und Julia übergeben an jeder Aufrufstelle die tatsächliche Länge des Felds; ein neues Werkzeug prüft jede Aufrufstelle der drei Bindungen gegen die C-Deklaration.
+- Die Eingangsprüfungen der Engine stehen in eigenen Übersetzungseinheiten, getrennt von der Engine-Rechnung; die Engine-Köpfe sind unverändert.
+- Umwandlungen aus Parameterfeldern prüfen den Bereich vor der Umwandlung; die Regel für die Schrittweite der Walk-Forward-Fenster steht im Kern.
+- Die Zeitreihenmodelle prüfen am Eingang der Schätzung, nicht je Schritt des Optimierers und nicht in den Threads.
+
 ## SimLev 1.8.2
 
 ### Abbruch langer Rechnungen

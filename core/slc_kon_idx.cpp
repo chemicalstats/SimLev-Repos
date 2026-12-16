@@ -18,13 +18,18 @@
 /* max(a, b) wie R max() über zwei Zahlen ohne NA: bei Gleichheit (auch +0/-0) bleibt a */
 static inline double rmax2_(double a, double b) { return b > a ? b : a; }
 
-int sl_idx_leverage(sl_ctx *cx, int64_t n, const double *idx, const double *day, const double *rt,
-                    const int *handel, double leverage, double expense, double spread, double start, double *out)
+int sl_idx_leverage(sl_ctx *cx, int64_t n, const double *idx, int64_t n_day, const double *day, int64_t n_rt,
+                    const double *rt, int64_t n_handel, const int *handel, double leverage, double expense,
+                    double spread, double start, double *out)
 {
     int64_t k, lt = 0;
     int st, ko = 0;
     double L = leverage, mh = rmax2_(L - 1, 0) + rmax2_(-L, 0), *v = NULL;
     if (n < 0 || (n && (!idx || !day || !rt || !out))) return sl_fail(cx, SL_EARG, "interner Fehler: idx_leverage");
+    if (slc_pruef_len(cx, "sl_idx_leverage", "day", n_day, day != NULL ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_idx_leverage", "rt", n_rt, rt != NULL ? n : 0) != SL_OK ||
+        slc_pruef_len(cx, "sl_idx_leverage", "handel", n_handel, handel != NULL ? n : 0) != SL_OK)
+        return cx->status;
     if (!n) return SL_OK;
     v = (double *) malloc(sizeof(double) * (size_t) n);
     if (!v) return sl_fail(cx, SL_ENOMEM, "idx_leverage: kein Speicher");
@@ -33,12 +38,15 @@ int sl_idx_leverage(sl_ctx *cx, int64_t n, const double *idx, const double *day,
     /* Kursrenditen v[k] / v[k - 1] - 1 (gemeinsame Renditefunktion) in out[1 ... n - 1]; mit handel je Handelstag
      * gegen den letzten Handelstag davor (Zeile 1 zählt als Anfang) */
     if (!handel) {
-        if (n > 1 && (st = sl_ret_quot(cx, n - 1, v + 1, 1, v, 1, SL_RET_EINFACH, NULL, 0, out + 1, NULL)) != SL_OK)
+        if (n > 1 && (st = sl_ret_quot(cx, n - 1, n - 1, v + 1, 1, n - 1, v, 1, SL_RET_EINFACH, 0, NULL, 0, out + 1,
+                                       NULL)) != SL_OK)
             goto ende;
     } else {
         for (k = 1; k < n; k++) {
             if (!handel[k]) { out[k] = 0.0; continue; }
-            if ((st = sl_ret_quot(cx, 1, v + k, 1, v + lt, 1, SL_RET_EINFACH, NULL, 0, out + k, NULL)) != SL_OK) goto ende;
+            if ((st = sl_ret_quot(cx, 1, 1, v + k, 1, 1, v + lt, 1, SL_RET_EINFACH, 0, NULL, 0, out + k, NULL))
+                != SL_OK)
+                goto ende;
             lt = k;
         }
         lt = 0;

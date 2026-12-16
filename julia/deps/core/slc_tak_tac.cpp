@@ -7,6 +7,7 @@
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/tac_fuzz.R gegen R 1.6.6, Katalog planung.
  */
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -87,7 +88,7 @@ int halten(sl_ctx *cx, Mem &mem, int64_t n, int64_t mr, const int64_t *rows, int
     double *rd = (double *) mem.get(sizeof(double) * (size_t) (mr > 0 ? mr : 1));
     if (!rd) return sl_fail(cx, SL_ENOMEM, "tac: kein Speicher");
     for (int64_t i = 0; i < mr; i++) rd[i] = (double) rows[i];
-    return sl_kal_hold(cx, n, mr, rd, mr, nc, M, out);
+    return sl_kal_hold(cx, n, mr, rd, mr, nc, mr * nc, M, n * nc, out);
 }
 
 /* ── Risikomaß, expandierender Median, Polster (Fassungen von SimLev 1.6.6, bis dahin slk_por_research.h) ── */
@@ -272,6 +273,27 @@ void cushion_mult(int64_t n, const double *pr, int w, double D, double *out)
     }
 }
 
+/* Länge eines Eingabefelds, das NULL sein darf (dann Länge 0) */
+inline int pruef_opt(sl_ctx *cx, const char *fn, const char *feld, const void *p, int64_t ist, int64_t soll)
+{
+    return slc_pruef_len(cx, fn, feld, ist, p ? soll : 0);
+}
+
+/* Feld aus Zeigern: n_z Zeiger (soll nz), je Zeiger len[j] Werte (soll je soll) */
+int pruef_zeiger(sl_ctx *cx, const char *fn, const char *feld, int64_t n_z, const int64_t *len, int64_t nz,
+                 int64_t soll)
+{
+    if (slc_pruef_len(cx, fn, feld, n_z, nz) != SL_OK) return cx->status;
+    if (nz > 0 && !len) return sl_fail(cx, SL_EARG, "interner Fehler: %s: Längen von %s fehlen", fn, feld);
+    for (int64_t j = 0; j < nz; j++)
+        if (len[j] != soll) {
+            char nm[64];
+            snprintf(nm, sizeof nm, "%s[%lld]", feld, (long long) (j + 1));
+            return slc_pruef_len(cx, fn, nm, len[j], soll);
+        }
+    return SL_OK;
+}
+
 /* R pmin/pmax mit einem Skalar (NA/NaN des Vektors bleibt) */
 inline double pmin1(double a, double x) { return std::isnan(x) ? x : (x < a ? x : a); }
 inline double pmax1(double a, double x) { return std::isnan(x) ? x : (x > a ? x : a); }
@@ -280,12 +302,17 @@ inline double pmax1(double a, double x) { return std::isnan(x) ? x : (x > a ? x 
 
 extern "C" {
 
-int sl_tac_weights(sl_ctx *cx, int64_t n, int64_t k, const double *W, double *out, int64_t *n_bad)
+int sl_tac_weights(sl_ctx *cx, int64_t n, int64_t k, int64_t n_W, const double *W, int64_t cap_out, double *out,
+                   int64_t *n_bad)
 {
+    static const char *fn = "sl_tac_weights";
     Mem mem;
-    int64_t i, j, nb = 0;
+    int64_t i, j, nb = 0, nk;
     double *X, *s;
     if (n < 0 || k < 0) return sl_fail(cx, SL_EARG, "interner Fehler: tac_weights");
+    if (slc_pruef_prod(cx, fn, "W", n, k, &nk) != SL_OK || slc_pruef_len(cx, fn, "W", n_W, nk) != SL_OK ||
+        slc_pruef_cap(cx, fn, "out", cap_out, nk) != SL_OK)
+        return cx->status;
     X = (double *) mem.get(sizeof(double) * (size_t) (n * k > 0 ? n * k : 1));
     s = (double *) mem.get(sizeof(double) * (size_t) (n > 0 ? n : 1));
     if (!X || !s) return sl_fail(cx, SL_ENOMEM, "tac_weights: kein Speicher");
@@ -295,7 +322,7 @@ int sl_tac_weights(sl_ctx *cx, int64_t n, int64_t k, const double *W, double *ou
         if (v < 0) v = 0.0;
         X[i] = v;
     }
-    if (sl_r_rowsums(n, k, X, 0, 0, s) != 0) return sl_fail(cx, SL_ENOMEM, "tac_weights: kein Speicher");
+    if (slc_r_rowsums(n, k, X, 0, 0, s) != 0) return sl_fail(cx, SL_ENOMEM, "tac_weights: kein Speicher");
     for (i = 0; i < n; i++) if (s[i] <= 0) nb++;
     *n_bad = nb;
     if (nb) return SL_OK;
@@ -304,14 +331,19 @@ int sl_tac_weights(sl_ctx *cx, int64_t n, int64_t k, const double *W, double *ou
     return SL_OK;
 }
 
-int sl_tac_regime(sl_ctx *cx, int64_t n, int64_t nr, const double *cond, int64_t k, const double *P, int *regime,
-                  double *W)
+int sl_tac_regime(sl_ctx *cx, int64_t n, int64_t nr, int64_t n_cond, const double *cond, int64_t k, int64_t n_P,
+                  const double *P, int *regime, int64_t cap_W, double *W)
 {
+    static const char *fn = "sl_tac_regime";
     Mem mem;
-    int64_t i, j;
+    int64_t i, j, s;
     int st;
     double *c;
-    if (n < 0 || nr < 0 || k < 0) return sl_fail(cx, SL_EARG, "interner Fehler: tac_regime");
+    if (n < 0 || nr < 0 || nr == INT64_MAX || k < 0) return sl_fail(cx, SL_EARG, "interner Fehler: tac_regime");
+    if (slc_pruef_prod(cx, fn, "cond", n, nr, &s) != SL_OK || slc_pruef_len(cx, fn, "cond", n_cond, s) != SL_OK ||
+        slc_pruef_prod(cx, fn, "P", nr + 1, k, &s) != SL_OK || slc_pruef_len(cx, fn, "P", n_P, s) != SL_OK ||
+        slc_pruef_prod(cx, fn, "W", n, k, &s) != SL_OK || slc_pruef_cap(cx, fn, "W", cap_W, s) != SL_OK)
+        return cx->status;
     c = (double *) mem.get(sizeof(double) * (size_t) (n > 0 ? n : 1));
     if (!c) return sl_fail(cx, SL_ENOMEM, "tac_regime: kein Speicher");
     for (i = 0; i < n; i++) regime[i] = 0;
@@ -324,19 +356,27 @@ int sl_tac_regime(sl_ctx *cx, int64_t n, int64_t nr, const double *cond, int64_t
     return SL_OK;
 }
 
-int sl_tac_rotation(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t nall, const double *S, int na,
-                    const int *ja, int ns, const int *sj, int nc, const int *cj, int top, int absolute,
-                    double breadth, const double *vol, int nout, const int *oa, const int *so, double tol, double *H,
-                    int64_t *rows, int64_t *nrows, int *code, int64_t *aus_n, int64_t *aus_row, int *aus_asset,
-                    int *los_asset, int64_t *can_n, int64_t *can_row)
+int sl_tac_rotation(sl_ctx *cx, int64_t n, int64_t n_day, const double *day, int unit, int64_t n_handel,
+                    const int *handel, int64_t nall, int64_t n_S, const double *S, int na, const int *ja, int ns,
+                    const int *sj, int nc, const int *cj, int top, int absolute, double breadth, int64_t n_vol,
+                    const double *vol, int nout, int64_t n_oa, const int *oa, int64_t n_so, const int *so, double tol,
+                    int64_t cap_H, double *H, int64_t *rows, int64_t *nrows, int *code, int64_t *aus_n,
+                    int64_t *aus_row, int *aus_asset, int *los_asset, int64_t *can_n, int64_t *can_row)
 {
+    static const char *fn = "sl_tac_rotation";
     Mem mem;
-    int64_t *r0, m0 = 0, m = 0, i, t, kk;
+    int64_t *r0, m0 = 0, m = 0, i, t, kk, s;
     int *pick, *okv, st, a, j;
     double *M, *iv, *w;
     *code = 0; *nrows = 0; *aus_n = 0; *aus_row = 0; *aus_asset = 0; *los_asset = 0; *can_n = 0; *can_row = 0;
     if (n < 0 || nall < 0 || na < 1 || ns < 0 || nc < 0 || top < 1 || top > na || nout < 1 || tol != 0)
         return sl_fail(cx, SL_EARG, "interner Fehler: tac_rotation");
+    if (slc_pruef_len(cx, fn, "day", n_day, n) != SL_OK || pruef_opt(cx, fn, "handel", handel, n_handel, n) != SL_OK ||
+        slc_pruef_prod(cx, fn, "S", n, nall, &s) != SL_OK || slc_pruef_len(cx, fn, "S", n_S, s) != SL_OK ||
+        slc_pruef_prod(cx, fn, "vol", n, na, &s) != SL_OK || pruef_opt(cx, fn, "vol", vol, n_vol, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "oa", n_oa, na) != SL_OK || slc_pruef_len(cx, fn, "so", n_so, ns) != SL_OK ||
+        slc_pruef_prod(cx, fn, "H", n, nout, &s) != SL_OK || slc_pruef_cap(cx, fn, "H", cap_H, s) != SL_OK)
+        return cx->status;
     for (a = 0; a < na; a++) if (ja[a] < 1 || ja[a] > nall || oa[a] < 1 || oa[a] > nout)
         return sl_fail(cx, SL_EARG, "interner Fehler: tac_rotation Spalten");
     for (a = 0; a < ns; a++) if (sj[a] < 1 || sj[a] > nall || so[a] < 1 || so[a] > nout)
@@ -455,18 +495,28 @@ int sl_tac_rotation(sl_ctx *cx, int64_t n, const double *day, int unit, const in
     return SL_OK;
 }
 
-int sl_tac_risk_vol(sl_ctx *cx, int64_t n, int64_t k, const double *const *kurs, const double *Wr, const double *day,
-                    const int *handel, int64_t window, int ppy_mode, double ppy_in, int measure, double q,
-                    double alpha, int est, double lambda, double *rs, double *pr, int *move, double *ppy, double *vol,
-                    double *vol_move, int *code)
+int sl_tac_risk_vol(sl_ctx *cx, int64_t n, int64_t k, int64_t n_kurs, const int64_t *n_je_kurs,
+                    const double *const *kurs, int64_t n_Wr, const double *Wr, int64_t n_day, const double *day,
+                    int64_t n_handel, const int *handel, int64_t window, int ppy_mode, double ppy_in, int measure,
+                    double q, double alpha, int est, double lambda, double *rs, double *pr, int *move, double *ppy,
+                    double *vol, double *vol_move, int *code)
 {
+    static const char *fn = "sl_tac_risk_vol";
     Mem mem;
-    int64_t i, j;
+    int64_t i, j, s;
     int st, na_move = 0;
     double *R, *Wn, *P, *x;
     *code = 0;
     if (n < 1 || k < 0 || window < 1 || window > INT_MAX || ppy_mode < 0 || ppy_mode > 2)
         return sl_fail(cx, SL_EARG, "interner Fehler: tac_risk_vol");
+    if (pruef_zeiger(cx, fn, "kurs", n_kurs, n_je_kurs, k, n) != SL_OK ||
+        slc_pruef_prod(cx, fn, "Wr", n, k, &s) != SL_OK || slc_pruef_len(cx, fn, "Wr", n_Wr, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "day", n_day, n) != SL_OK || pruef_opt(cx, fn, "handel", handel, n_handel, n) != SL_OK ||
+        slc_pruef_bereich(cx, fn, "measure", (double) measure, measure == 0 || (measure >= 2 && measure <= 4),
+                          "{0, 2, 3, 4}") != SL_OK ||
+        slc_pruef_bereich(cx, fn, "est", (double) est, est == 0 || est == 1, "{0, 1}") != SL_OK ||
+        slc_pruef_bereich(cx, fn, "alpha", alpha, alpha > 0 && alpha <= 1, "(0, 1]") != SL_OK)
+        return cx->status;
     if (k == 0) { *code = 1; return SL_OK; }
     R = (double *) mem.get(sizeof(double) * (size_t) (n * k));
     Wn = (double *) mem.get(sizeof(double) * (size_t) (n * k));
@@ -478,11 +528,12 @@ int sl_tac_risk_vol(sl_ctx *cx, int64_t n, int64_t k, const double *const *kurs,
         if ((st = sl_kal_spalte(cx, n, kurs[j], SL_ROLLE_KURS, SL_FUELL_LOCF_NA, x, NULL)) != SL_OK) return st;
         R[j * n] = 0.0;
         /* x[i] / x[i - 1] - 1 über die gemeinsame Renditefunktion (slc_gre_ret.cpp) */
-        if (n > 1 && (st = sl_ret_quot(cx, n - 1, x + 1, 1, x, 1, SL_RET_EINFACH, NULL, 0, R + j * n + 1, NULL)) != SL_OK)
+        if (n > 1 && (st = sl_ret_quot(cx, n - 1, n - 1, x + 1, 1, n - 1, x, 1, SL_RET_EINFACH, 0, NULL, 0,
+                                      R + j * n + 1, NULL)) != SL_OK)
             return st;
         for (i = 1; i < n; i++) if (!std::isfinite(R[j * n + i])) R[j * n + i] = 0.0;
     }
-    if (sl_r_rowsums(n, k, Wr, 0, 0, rs) != 0) return sl_fail(cx, SL_ENOMEM, "tac_risk_vol: kein Speicher");
+    if (slc_r_rowsums(n, k, Wr, 0, 0, rs) != 0) return sl_fail(cx, SL_ENOMEM, "tac_risk_vol: kein Speicher");
     for (i = 0; i < n; i++) {
         const double d = std::isnan(rs[i]) ? SLR_NA : (rs[i] > 0 ? rs[i] : 1.0);   /* ifelse(rs > 0, rs, 1) */
         for (j = 0; j < k; j++) Wn[j * n + i] = Wr[j * n + i] / d;
@@ -494,7 +545,7 @@ int sl_tac_risk_vol(sl_ctx *cx, int64_t n, int64_t k, const double *const *kurs,
             P[j * (n - 1) + i - 1] = a * b;
         }
     pr[0] = 0.0;
-    if (n > 1 && sl_r_rowsums(n - 1, k, P, 0, 0, pr + 1) != 0) return sl_fail(cx, SL_ENOMEM, "tac_risk_vol: kein Speicher");
+    if (n > 1 && slc_r_rowsums(n - 1, k, P, 0, 0, pr + 1) != 0) return sl_fail(cx, SL_ENOMEM, "tac_risk_vol: kein Speicher");
     for (i = 0; i < n; i++) {
         if (handel) move[i] = i > 0 && handel[i] != 0;   /* seit 1.7.0: Handelstage der Risikoanlagen */
         else if (std::isnan(pr[i])) { move[i] = NA_INT; na_move = 1; }
@@ -502,17 +553,19 @@ int sl_tac_risk_vol(sl_ctx *cx, int64_t n, int64_t k, const double *const *kurs,
     }
     if (ppy_mode == 0) *ppy = ppy_in;
     else if (na_move) *ppy = SLR_NA;
-    else if ((st = sl_kal_ppy(cx, n, day, move, 2, ppy)) != SL_OK) return st;
+    else if ((st = sl_kal_ppy(cx, n, day, n, move, 2, ppy)) != SL_OK) return st;
     risk_state(n, k, R, Wn, day, (int) window, measure, q, alpha, est, lambda, ppy_mode == 2 ? 0.0 : *ppy, handel, vol);
     for (i = 0; i < n; i++) vol_move[i] = move[i] == 0 ? SLR_NA : vol[i];
     return SL_OK;
 }
 
-int sl_tac_exposure_tv(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, const double *vol, int reference,
-                       double target, const double *pr, double cushion, int64_t cushion_window, double max_exposure,
-                       double min_exposure, double exponent, double risk_floor, const double *rs, int regel,
-                       double *expo, double *ref, double *cm, int *code)
+int sl_tac_exposure_tv(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel,
+                       int64_t n_vol, const double *vol, int reference, double target, int64_t n_pr, const double *pr,
+                       double cushion, int64_t cushion_window, double max_exposure, double min_exposure,
+                       double exponent, double risk_floor, int64_t n_rs, const double *rs, int regel, double *expo,
+                       double *ref, double *cm, int *code)
 {
+    static const char *fn = "sl_tac_exposure_tv";
     Mem mem;
     int64_t *r0, m0 = 0, m = 0, t, i, c;
     double *er;
@@ -522,6 +575,9 @@ int sl_tac_exposure_tv(sl_ctx *cx, int64_t n, const double *day, int unit, const
     if (n < 0 || (reference != 0 && reference != 1) || regel != 0 ||
         (!std::isnan(cushion) && (!pr || !cm || cushion_window < 1 || cushion_window > INT_MAX)))
         return sl_fail(cx, SL_EARG, "interner Fehler: tac_exposure_tv");
+    if (pruef_opt(cx, fn, "handel", handel, n_handel, n) != SL_OK || slc_pruef_len(cx, fn, "vol", n_vol, n) != SL_OK ||
+        pruef_opt(cx, fn, "pr", pr, n_pr, n) != SL_OK || pruef_opt(cx, fn, "rs", rs, n_rs, n) != SL_OK)
+        return cx->status;
     if (reference == 0) { const double v = target / 100; for (i = 0; i < n; i++) ref[i] = v; }
     else expanding_median(n, vol, 63, ref);
     if ((st = perioden(cx, mem, n, day, unit, &r0, &m0, handel)) != SL_OK) return st;
@@ -554,22 +610,29 @@ int sl_tac_exposure_tv(sl_ctx *cx, int64_t n, const double *day, int unit, const
     return SL_OK;
 }
 
-int sl_tac_exposure_cv(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, const double *vol,
-                       const double *vol_move,
+int sl_tac_exposure_cv(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel,
+                       int64_t n_vol, const double *vol, int64_t n_vol_move, const double *vol_move,
                        double base, double upper, double lower, double target, double min_history, double min_exposure,
-                       double max_exposure, int fixed, double high_exposure, double low_exposure, const double *rs,
-                       int regel, int64_t *grid, int64_t *ng, double *th, int *state, double *expo, int *code,
-                       double *jahre)
+                       double max_exposure, int fixed, double high_exposure, double low_exposure, int64_t n_rs,
+                       const double *rs, int regel, int64_t *grid, int64_t *ng, int64_t cap_th, double *th, int *state,
+                       double *expo, int *code, double *jahre)
 {
+    static const char *fn = "sl_tac_exposure_cv";
     Mem mem;
-    int64_t *ok, nok = 0, *r0, m0 = 0, m = 0, i, g, c;
+    int64_t *ok, nok = 0, *r0, m0 = 0, m = 0, i, g, c, s;
     double *cs, *v, *tmp, first_ok, *er;
     int64_t *cn;
     int *zs, *sr, st, alle_na = 1;
     const int mit_lower = !std::isnan(lower);
     (void) rs;
     *code = 0; *jahre = 0; *ng = 0;
+    /* n >= 1: ohne Zeilen gäbe es keinen letzten Tag (day[n - 1]) */
+    if (slc_pruef_bereich(cx, fn, "n", (double) n, n >= 1, "[1, Inf)") != SL_OK) return cx->status;
     if (n < 0 || regel != 0 || (fixed != 0 && fixed != 1)) return sl_fail(cx, SL_EARG, "interner Fehler: tac_exposure_cv");
+    if (pruef_opt(cx, fn, "handel", handel, n_handel, n) != SL_OK || slc_pruef_len(cx, fn, "vol", n_vol, n) != SL_OK ||
+        slc_pruef_len(cx, fn, "vol_move", n_vol_move, n) != SL_OK || pruef_opt(cx, fn, "rs", rs, n_rs, n) != SL_OK ||
+        slc_pruef_prod(cx, fn, "th", 3, n, &s) != SL_OK || slc_pruef_cap(cx, fn, "th", cap_th, s) != SL_OK)
+        return cx->status;
     ok = (int64_t *) mem.get(sizeof(int64_t) * (size_t) (n > 0 ? n : 1));
     cs = (double *) mem.get(sizeof(double) * (size_t) (n > 0 ? n : 1));
     tmp = (double *) mem.get(sizeof(double) * (size_t) (n > 0 ? n : 1));
@@ -642,11 +705,17 @@ int sl_tac_exposure_cv(sl_ctx *cx, int64_t n, const double *day, int unit, const
     return SL_OK;
 }
 
-int sl_tac_risk_weights(sl_ctx *cx, int64_t n, int64_t k, const double *Wr, const double *rs, const double *expo,
-                        int regel, double *W)
+int sl_tac_risk_weights(sl_ctx *cx, int64_t n, int64_t k, int64_t n_Wr, const double *Wr, int64_t n_rs,
+                        const double *rs, int64_t n_expo, const double *expo, int regel, int64_t cap_W, double *W)
 {
-    int64_t i, j;
-    if (n < 0 || k < 0 || (regel != 0 && regel != 1)) return sl_fail(cx, SL_EARG, "interner Fehler: tac_risk_weights");
+    static const char *fn = "sl_tac_risk_weights";
+    int64_t i, j, s;
+    if (n < 0 || k < 0 || k == INT64_MAX || (regel != 0 && regel != 1))
+        return sl_fail(cx, SL_EARG, "interner Fehler: tac_risk_weights");
+    if (slc_pruef_prod(cx, fn, "Wr", n, k, &s) != SL_OK || slc_pruef_len(cx, fn, "Wr", n_Wr, s) != SL_OK ||
+        slc_pruef_len(cx, fn, "rs", n_rs, n) != SL_OK || slc_pruef_len(cx, fn, "expo", n_expo, n) != SL_OK ||
+        slc_pruef_prod(cx, fn, "W", n, k + 1, &s) != SL_OK || slc_pruef_cap(cx, fn, "W", cap_W, s) != SL_OK)
+        return cx->status;
     for (j = 0; j < k; j++)
         for (i = 0; i < n; i++) {
             double a = Wr[j * n + i];
@@ -662,11 +731,17 @@ int sl_tac_risk_weights(sl_ctx *cx, int64_t n, int64_t k, const double *Wr, cons
     return SL_OK;
 }
 
-int sl_tac_blend(sl_ctx *cx, int64_t n, int64_t nout, int64_t nterm, const int *col, const double *share,
-                 const double *const *w, double *W)
+int sl_tac_blend(sl_ctx *cx, int64_t n, int64_t nout, int64_t nterm, const int *col, int64_t n_share,
+                 const double *share, int64_t n_w, const int64_t *n_je_w, const double *const *w, int64_t cap_W,
+                 double *W)
 {
-    int64_t i, t;
+    static const char *fn = "sl_tac_blend";
+    int64_t i, t, s;
     if (n < 0 || nout < 0 || nterm < 0) return sl_fail(cx, SL_EARG, "interner Fehler: tac_blend");
+    if (slc_pruef_len(cx, fn, "share", n_share, nterm) != SL_OK ||
+        pruef_zeiger(cx, fn, "w", n_w, n_je_w, nterm, n) != SL_OK ||
+        slc_pruef_prod(cx, fn, "W", n, nout, &s) != SL_OK || slc_pruef_cap(cx, fn, "W", cap_W, s) != SL_OK)
+        return cx->status;
     for (t = 0; t < nterm; t++) if (col[t] < 1 || col[t] > nout) return sl_fail(cx, SL_EARG, "interner Fehler: tac_blend");
     int64_t k;
     for (k = 0; k < nout; k++) {   /* je Feld eine Summe über die Regeln dieser Spalte (Reihenfolge der Regeln) */
@@ -680,14 +755,18 @@ int sl_tac_blend(sl_ctx *cx, int64_t n, int64_t nout, int64_t nterm, const int *
     return SL_OK;
 }
 
-int sl_tac_glide(sl_ctx *cx, int64_t n, const double *day, int unit, const int *handel, int64_t k, const double *f,
-                 const double *t, double s, double e, double *W)
+int sl_tac_glide(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t n_handel, const int *handel, int64_t k,
+                 const double *f, int64_t n_t, const double *t, double s, double e, int64_t cap_W, double *W)
 {
+    static const char *fn = "sl_tac_glide";
     Mem mem;
-    int64_t *r0, m0 = 0, m = 0, i, j;
+    int64_t *r0, m0 = 0, m = 0, i, j, nk;
     double *M;
     int st;
     if (n < 1 || k < 0) return sl_fail(cx, SL_EARG, "interner Fehler: tac_glide");
+    if (pruef_opt(cx, fn, "handel", handel, n_handel, n) != SL_OK || slc_pruef_len(cx, fn, "t", n_t, k) != SL_OK ||
+        slc_pruef_prod(cx, fn, "W", n, k, &nk) != SL_OK || slc_pruef_cap(cx, fn, "W", cap_W, nk) != SL_OK)
+        return cx->status;
     if ((st = perioden(cx, mem, n, day, unit, &r0, &m0, handel)) != SL_OK) return st;
     /* unique(c(1, Periodenenden)) */
     {
@@ -709,17 +788,25 @@ int sl_tac_glide(sl_ctx *cx, int64_t n, const double *day, int unit, const int *
     return halten(cx, mem, n, m, r0, k, M, W);
 }
 
-int sl_tac_lag(sl_ctx *cx, int64_t n, const double *day, int64_t nw, const double *wday, int64_t k, const double *Wall,
-               int64_t kh, const int *handel, int64_t lag, int rebal_unit, int64_t ndca, const double *dca_day, int regel,
-               double *W, int *change, int *ev, int64_t *switches, double *w0, int64_t *src)
+int sl_tac_lag(sl_ctx *cx, int64_t n, const double *day, int64_t nw, const double *wday, int64_t k, int64_t n_Wall,
+               const double *Wall, int64_t kh, int64_t n_handel, const int *handel, int64_t lag, int rebal_unit,
+               int64_t ndca, int64_t n_dca_day, const double *dca_day, int regel, int64_t cap_W, double *W,
+               int *change, int *ev, int64_t *switches, double *w0, int64_t *src)
 {
+    static const char *fn = "sl_tac_lag";
     Mem mem;
-    int64_t *pos, i, j, c, *eff = NULL, sw = 0;
+    int64_t *pos, i, j, c, *eff = NULL, sw = 0, ls;
     double *X, *col, *d, s;
     int st, sw_na = 0;
     if (n < 1 || nw < 0 || k < 1 || lag < 0 || (kh != 1 && kh != k) || rebal_unit < -1 || rebal_unit > 4 || ndca < 0
         || (regel != 0 && regel != 1) || (regel == 1 && kh != 1))
         return sl_fail(cx, SL_EARG, "interner Fehler: tac_lag");
+    if (slc_pruef_prod(cx, fn, "Wall", nw, k, &ls) != SL_OK || slc_pruef_len(cx, fn, "Wall", n_Wall, ls) != SL_OK ||
+        slc_pruef_prod(cx, fn, "handel", n, kh, &ls) != SL_OK ||
+        pruef_opt(cx, fn, "handel", handel, n_handel, ls) != SL_OK ||
+        slc_pruef_len(cx, fn, "dca_day", n_dca_day, ndca) != SL_OK ||
+        slc_pruef_prod(cx, fn, "W", n, k, &ls) != SL_OK || slc_pruef_cap(cx, fn, "W", cap_W, ls) != SL_OK)
+        return cx->status;
     pos = (int64_t *) mem.get(sizeof(int64_t) * (size_t) n);
     X = (double *) mem.get(sizeof(double) * (size_t) (n * k));
     col = (double *) mem.get(sizeof(double) * (size_t) n);
@@ -753,7 +840,8 @@ int sl_tac_lag(sl_ctx *cx, int64_t n, const double *day, int64_t nw, const doubl
     if (lag > 0) {
         eff = (int64_t *) mem.get(sizeof(int64_t) * (size_t) (n * kh));
         if (!eff) return sl_fail(cx, SL_ENOMEM, "tac_lag: kein Speicher");
-        if ((st = sl_kal_termin(cx, n, kh, handel, n, NULL, lag, eff)) != SL_OK) return st;
+        if ((st = sl_kal_termin(cx, n, kh, handel ? n * kh : 0, handel, n, NULL, lag, n * kh, eff)) != SL_OK)
+            return st;
         for (j = 0; j < k; j++) {
             const int64_t *e = eff + (kh == 1 ? 0 : j * n);
             for (i = 0; i < n; i++) {
@@ -771,7 +859,7 @@ int sl_tac_lag(sl_ctx *cx, int64_t n, const double *day, int64_t nw, const doubl
             d[j * (n - 1) + i - 1] = std::fabs(a - b);
         }
     change[0] = 0;
-    if (n > 1 && sl_r_rowsums(n - 1, k, d, 0, 0, col) != 0) return sl_fail(cx, SL_ENOMEM, "tac_lag: kein Speicher");
+    if (n > 1 && slc_r_rowsums(n - 1, k, d, 0, 0, col) != 0) return sl_fail(cx, SL_ENOMEM, "tac_lag: kein Speicher");
     for (i = 1; i < n; i++) {
         if (std::isnan(col[i - 1])) { change[i] = NA_INT; sw_na = 1; }
         else { change[i] = col[i - 1] > 1e-10; sw += change[i]; }

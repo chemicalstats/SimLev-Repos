@@ -20,8 +20,8 @@
  * Prüforakel: R 1.5.2 von SimLev (Gleichlauf: clust_fuzz.R, vec_fuzz.R, cor_fuzz.R, smooth_fuzz.R, padj_fuzz.R,
  *             fmt_fuzz.R).
  */
-#ifndef SLC_RBASE2_H
-#define SLC_RBASE2_H
+#ifndef SLC_GNU_RBASE2_H
+#define SLC_GNU_RBASE2_H
 
 #include <math.h>
 #include <stdint.h>
@@ -156,4 +156,4 @@ int64_t sl_r_sprintf1(const char *fmt, int nargs, const int *type, const double 
 }
 #endif
 
-#endif /* SLC_RBASE2_H */
+#endif /* SLC_GNU_RBASE2_H */

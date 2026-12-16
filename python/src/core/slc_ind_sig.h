@@ -16,8 +16,8 @@
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/sig_fuzz.R (gegen R 1.6.6) und der Katalog (daten, indikatoren,
  *             forschung, planung, statistik).
  */
-#ifndef SLC_SIG_H
-#define SLC_SIG_H
+#ifndef SLC_IND_SIG_H
+#define SLC_IND_SIG_H
 
 #include <limits.h>
 #include <stdint.h>

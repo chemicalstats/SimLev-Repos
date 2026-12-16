@@ -19,8 +19,8 @@
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/da_fuzz.R (gegen R 1.6.6, ausgewiesene Abweichungen), dab_fuzz.R und
  *             rolling_fuzz.R, der Katalog (statistik).
  */
-#ifndef SLC_DA_H
-#define SLC_DA_H
+#ifndef SLC_AUS_DA_H
+#define SLC_AUS_DA_H
 
 #include <stdint.h>
 

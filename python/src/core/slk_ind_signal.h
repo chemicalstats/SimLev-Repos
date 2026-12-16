@@ -2,7 +2,7 @@
 // Volatilität auf Handelstagen (seit 1.7.0): signal_volatility (Volatilität der Log-Renditen und Schwellen-Signal) und
 // die Schwankung der Anlagen von tactical_rotation(weighting = "inverse_vol") (R .rot_vol), an einer Stelle für R,
 // Python und Julia (bis 1.6.6 je Sprache eine Fassung). Teil des geteilten Kerns der Indikatorbibliothek, weil die
-// rollierende Varianz (roll_cov_core, slk_por_research.h) und der Treiber der Indikatoren (run) nur hier erreichbar
+// rollierende Varianz (roll_cov_core, slk_gfe_research.h) und der Treiber der Indikatoren (run) nur hier erreichbar
 // sind; eingebunden am Ende von slk_ind_core.h, Kopien ueber core/sync.py.
 //
 // Regeln: eigener SimLev-Code, Regeln von SimLev 1.6.6 (R ist die Referenz). Handelstage kommen nur als Argument handel
@@ -21,8 +21,8 @@
 //
 // Pruefung: Zufallsfamilie vol (tests/werkzeuge/gleichlauf/vol_fuzz.R), dazu sig und handel; Katalog daten, indikatoren,
 // planung.
-#ifndef SIMLEV_INDICATOR_SIGNAL_H
-#define SIMLEV_INDICATOR_SIGNAL_H
+#ifndef SLK_IND_SIGNAL_H
+#define SLK_IND_SIGNAL_H
 #include "slk_ind_grund.h"
 
 #include "slc_ind_sig.h"

@@ -741,11 +741,6 @@ SEXP C_sl_backcast_chain(SEXP prod, SEXP idx, SEXP rmod, SEXP handel, SEXP resid
 
 /* ── MS-GARCH, HMM ── */
 
-/* ── Bootstrap-Kerne (Zustand raw(32) -> list(Ergebnis, Zustand)) ── */
-
-#define BOOT_BEGIN(state) sl_rng r; sl_ctx cx; int st; get_state(state, &r); ctx_init(&cx)
-
 }  /* extern "C" */
 
 #undef BC_A
-#undef BOOT_BEGIN

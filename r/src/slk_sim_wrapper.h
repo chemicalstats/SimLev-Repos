@@ -14,8 +14,8 @@
 // (simlev._ext.wrapper_nav_core) und core/cabi_*.cpp (simlev_c_wrapper_nav). Kanonisch in core/, Kopien ueber
 // core/sync.py. Gleitkomma wie die uebrigen Kerne (kein fma, kein -ffast-math); die Rechenfolge je Zeile ist die
 // der R-Fassung.
-#ifndef SIMLEV_WRAPPER_CORE_IMPL_H
-#define SIMLEV_WRAPPER_CORE_IMPL_H
+#ifndef SLK_SIM_WRAPPER_H
+#define SLK_SIM_WRAPPER_H
 
 #if defined(__FAST_MATH__)
 #error "Gemeinsame Kerne duerfen nicht mit -ffast-math uebersetzt werden (Bitgleichheit)."

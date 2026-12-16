@@ -608,7 +608,7 @@ python/simlev/_sim_config.py	SIM	H	huelle
 python/simlev/_sim_data_prep.py	SIM	H	huelle							
 python/simlev/_sim_dates.py	SIM	H	huelle							
 python/simlev/_sim_deep_analysis.py	SIM	H	huelle							
-python/simlev/_sim_dependence_core.py	SIM	H	huelle							
+python/simlev/_sim_wrapper_core.py	SIM	H	huelle							
 python/simlev/_sim_engine.py	SIM	H	huelle							
 python/simlev/_sim_evaluate.py	SIM	H	huelle							
 python/simlev/_sim_param_search.py	SIM	H	huelle							

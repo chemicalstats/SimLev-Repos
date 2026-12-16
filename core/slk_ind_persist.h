@@ -54,8 +54,8 @@
 // Laenge n), statt je Fenster alle Bloecke: hurst Bit fuer Bit gleich der direkten Rechnung, peng bis auf Rundung (Profil
 // je Box statt je Fenster, 1e-15). Turbulenz mit gleitenden Neumaier-Summen und Ersatzweg (ind_turbulence).
 // Ausgabe: NA vorn n (Persistenz, Varianzquotient) bzw. n + 1 (Turbulenz) Zeilen des Abschnitts.
-#ifndef SIMLEV_INDICATOR_PERSIST_H
-#define SIMLEV_INDICATOR_PERSIST_H
+#ifndef SLK_IND_PERSIST_H
+#define SLK_IND_PERSIST_H
 #include "slk_ind_grund.h"
 
 #include <cmath>
@@ -341,7 +341,9 @@ static void ind_persistence(const ind_meth* M, const double* p, const double* x,
   const int64_t L = hurst ? H.L : n;                 // genutzte Renditen je Fenster (die letzten L)
   std::vector<double> ring((std::size_t) L * A), ly(A), w(hurst ? 0 : (std::size_t) D.s.back());
   ind_p_maxabs mx;
+  ind_poll poll;
   for (int64_t t = 0; t < R; ++t) {
+    poll(hurst ? L : n * (K + 1));                   // je Zeile Bloecke und Mittel ueber das Fenster
     if (!hurst) mx.rein(r.data(), t);
     for (std::size_t a = 0; a < A; ++a) {
       const int64_t s = sk[a], j = t - s + 1;          // Block r[j .. t]
@@ -397,7 +399,9 @@ static void ind_variance_ratio(int method, const double* x, int64_t len, int64_t
   const double N = (double) n, dq = (double) q;
   const double m = dq * (N - dq + 1.0) * (1.0 - dq / N);
   const double v_homo = (2.0 * (2.0 * dq - 1.0) * (dq - 1.0)) / (3.0 * dq);
+  ind_poll poll;
   for (int64_t t = n; t < len; ++t) {
+    poll(method == IND_VARIANCE_RATIO_Z ? n * q : n);
     const int64_t a = t - n;                          // Renditen a .. t - 1 (Zeilen t - n + 1 .. t)
     const double* f = r.data() + a;
     double mu, qs;
@@ -546,10 +550,12 @@ static void ind_turbulence(const double* x, int64_t len, int k, int64_t n, bool 
   };
   for (int64_t i = 0; i < n - 1; ++i)
     for (int j = 0; j < k; ++j) mx[(std::size_t) j].rein(r.data() + (std::size_t) j * NR, i);
+  ind_poll poll;
   for (int64_t t = n; t < R; ++t) {                   // Rendite t (Zeile t + 1), Schaetzung aus t - n .. t - 1
+    poll((int64_t) k * k * (k + 2));                  // Zerlegung je Zeile (Neuaufbau und Ersatzweg unten zusaetzlich)
     const int64_t a = t - n;
     for (int j = 0; j < k; ++j) mx[(std::size_t) j].rein(r.data() + (std::size_t) j * NR, t - 1);
-    if ((t - n) % IND_TURB_NEUAUFBAU == 0) neu_aufbauen(a);
+    if ((t - n) % IND_TURB_NEUAUFBAU == 0) { neu_aufbauen(a); poll(n * k * k); }
     else schritt(t - 1, a - 1);
     bool roll = true;
     for (int j = 0; j < k && roll; ++j) {
@@ -569,6 +575,7 @@ static void ind_turbulence(const double* x, int64_t len, int k, int64_t n, bool 
       }
     } else {
       direkt(a);
+      poll(n * k * k);
     }
     bool ok = true;
     for (int j = 0; j < k && ok; ++j) {

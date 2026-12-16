@@ -23,11 +23,11 @@ function minimize_test(id, par; method = "Nelder-Mead", lower = -Inf, upper = In
     c, ps, _ = _opt_control(control, m, n)
     lo = hi = nothing
     m == 2 && (lo = _bounds(lower, n); hi = _bounds(upper, n))
-    plo = lo === nothing ? Ptr{Float64}(C_NULL) : pointer(lo)
-    phi = hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi)
     f = Ref{Float64}(0.0); code = Ref{Cint}(0); it = Ref{Cint}(0); nf = Ref{Cint}(0); ntot = Ref{Cint}(0)
     cx = _ctx()
     st = GC.@preserve lo hi ps begin
+        plo = lo === nothing ? Ptr{Float64}(C_NULL) : pointer(lo)   # Zeiger erst innerhalb von GC.@preserve
+        phi = hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi)
         ctrl = Ref(_opt_ctrl(c, ps))
         ccall((:sl_opt_test_minimize, LIBSLC), Cint,
               (Ptr{Cvoid}, Cint, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{OptCtrl}, Cint,

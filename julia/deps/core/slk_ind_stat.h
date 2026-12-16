@@ -42,8 +42,8 @@
 // Experience 24(3), 327-336; Hyndman, R. J. & Fan, Y. (1996), Sample Quantiles in Statistical Packages, The American
 // Statistician 50(4), 361-365; Ehlers, J. F. (2020), Correlation As A Trend Indicator, TASC Mai 2020 (Traders' Tips);
 // Clenow, A. F. (2015), Stocks on the Move (sekundär);  Eigene Umsetzung.
-#ifndef SIMLEV_INDICATOR_STAT_H
-#define SIMLEV_INDICATOR_STAT_H
+#ifndef SLK_IND_STAT_H
+#define SLK_IND_STAT_H
 #include "slk_ind_grund.h"
 
 #include <algorithm>
@@ -308,7 +308,9 @@ static void ind_correlation(const double* x, const double* y, int64_t len, int64
   for (int64_t i = 0; i < len; ++i) out[i] = SIMLEV_NA;
   if (n > len) return;
   const double dn = (double) n, f = dn / (double) (n - 1);
+  ind_poll poll;
   for (int64_t i = n - 1; i < len; ++i) {
+    poll(n);
     const ind_mom M = ind_momente(x + (i - n + 1), y + (i - n + 1), n);
     if (cov) out[i] = (M.sxy / dn) * f;
     else out[i] = (M.xkonst || M.ykonst || !(M.sxx > 0) || !(M.syy > 0)) ? SIMLEV_NA : ind_cor(M);
@@ -328,7 +330,9 @@ static void ind_regression(int method, const double* x, const double* y, int64_t
   }
   double vor = 0.0;                                  // CTI: Vorwert, im ersten Fenster 0 (Ehlers 2020)
   const double grad = 180.0 / 3.141592653589793;
+  ind_poll poll;
   for (int64_t i = n - 1; i < len; ++i) {
+    poll(n);
     const double* xw = x + (i - n + 1);
     const double* rw = y == nullptr ? zeit.data() : y + (i - n + 1);
     const ind_mom M = ind_momente(xw, rw, n);

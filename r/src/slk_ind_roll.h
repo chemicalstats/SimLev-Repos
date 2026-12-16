@@ -4,7 +4,7 @@
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA, eingebunden nur von core/slk_ind_core.h (Kopien wie alle geteilten
 // Kerne, core/sync.py). Bestand wird gerufen, nicht verlegt (Prüfplan 13): roll_mean_core (Neumaier-Summe
 // mit Neuaufbau alle 4096 Schritte, sl_roll_mean), roll_max_core (monotone Schlange, O(m)) und roll_cov_core (zwei
-// Durchgänge je Fenster mit Korrekturterm) aus core/slk_por_research.h; deren Bits bleiben unverändert.
+// Durchgänge je Fenster mit Korrekturterm) aus core/slk_gfe_research.h; deren Bits bleiben unverändert.
 //
 //   ind_roll_mean   Mittel der letzten n Werte (indicator_rolling stat = "mean", indicator_ma method = "sma"); seit 1.6.6
 //                   ind_roll_sum / n (bis 1.6.5 roll_mean_core, gleiche Bits auf endlichen Abschnitten)
@@ -32,14 +32,15 @@
 //
 // Ausgabe: NA in den ersten n - 1 Zeilen des Abschnitts (Anlauf); ist der Abschnitt kürzer als n, nur NA
 // (Sonderfallliste A2, A3).
-#ifndef SIMLEV_INDICATOR_ROLL_H
-#define SIMLEV_INDICATOR_ROLL_H
+#ifndef SLK_IND_ROLL_H
+#define SLK_IND_ROLL_H
 #include "slk_ind_grund.h"
 
 
 /* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
 static constexpr auto IND_ROLL_NEUAUFBAU = 4096;
 static constexpr auto IND_ROLL_NEUAUFBAU_REST = 4095;
+static constexpr auto IND_SKALA_EXP = 500;   /* Skalierung der Wilder-Mittel: Schwelle 2^-500, Faktor 2^500 */
 
 namespace simlev {
 namespace ind {
@@ -100,12 +101,12 @@ struct ind_skala {
   }
   // nach dem Schritt: alle unter 2^-500 (und nicht alle 0) -> mal 2^500
   void nach(double* y, int k) {
-    const double klein = std::ldexp(1.0, -500);
+    const double klein = std::ldexp(1.0, -IND_SKALA_EXP);
     bool alle = true, null = true;
     for (int j = 0; j < k; ++j) { alle = alle && y[j] < klein; null = null && y[j] == 0; }
     if (!alle || null) return;
-    for (int j = 0; j < k; ++j) y[j] = std::ldexp(y[j], 500);
-    e += 500;
+    for (int j = 0; j < k; ++j) y[j] = std::ldexp(y[j], IND_SKALA_EXP);
+    e += IND_SKALA_EXP;
   }
 };
 
@@ -215,7 +216,9 @@ static void ind_wma(const double* x, int64_t len, int64_t n, double* out) {
   if (n > len) { ind_fill_na(out, len); return; }
   const double d = (double) (n * (n + 1) / 2);
   for (int64_t i = 0; i < n - 1; ++i) out[i] = SIMLEV_NA;
+  ind_poll poll;
   for (int64_t i = n - 1; i < len; ++i) {
+    poll(n);
     const double* w = x + (i - n + 1);
     slc_sum s = 0.0;
     for (int64_t j = 0; j < n; ++j) s += (double) (j + 1) * w[j];
@@ -236,7 +239,9 @@ static void ind_alma(const double* x, int64_t len, int64_t n, double offset, dou
     sg += g[(std::size_t) j];
   }
   for (int64_t i = 0; i < n - 1; ++i) out[i] = SIMLEV_NA;
+  ind_poll poll;
   for (int64_t i = n - 1; i < len; ++i) {
+    poll(n);
     const double* w = x + (i - n + 1);
     slc_sum a = 0.0;
     for (int64_t j = 0; j < n; ++j) a += g[(std::size_t) j] * w[j];

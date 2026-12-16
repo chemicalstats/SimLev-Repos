@@ -6405,7 +6405,7 @@ python/simlev/_sim_dates.py	from_days		1	H	-1	1	-1
 python/simlev/_sim_dates.py	year_of		1	H	-1	1	-1
 python/simlev/_sim_dates.py	fmt_date		1	H	-1	1	-1
 python/simlev/_sim_deep_analysis.py	summary		1	H	-1	0	-1
-python/simlev/_sim_dependence_core.py	wrapper_nav_core		1	H	-1	6	-1
+python/simlev/_sim_wrapper_core.py	wrapper_nav_core		1	H	-1	6	-1
 python/simlev/_sim_engine.py	_signal		1	H	-1	11	-1
 python/simlev/_sim_engine.py	_fee		1	H	-1	1	-1
 python/simlev/_sim_engine.py	_num		1	H	-1	1	-1

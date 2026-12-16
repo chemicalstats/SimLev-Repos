@@ -83,6 +83,8 @@ function log(x, base::Real)
     return x isa Real ? _nanw(one(Float64(x)), x, base) : _nanw(apply1(one, x), x, base)
 end
 log(x, ::Nothing) = log(x)
+log(x, base) = _istext(base) ? error("non-numeric argument to mathematical function") :
+    throw(MethodError(log, (x, base)))   # Text als Basis: Fehler wie R
 "Skalar `log(x, b)` wie `log(x, base)`, ohne Warnung (für RExpr; seit 1.6.4)."
 _logb(x::Float64, b::Real) = (isnan(x) || isnan(b)) ? _nan_lb2(x, Float64(b)) :
     b == 10 ? _log10(x) : b == 2 ? _log2(x) : _log(x) / _log(Float64(b))

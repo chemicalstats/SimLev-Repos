@@ -18,8 +18,8 @@
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/tac_fuzz.R (gegen R 1.6.6), vol_fuzz.R, handel_fuzz.R,
  *             mom_fuzz.R, rolling_fuzz.R und der Katalog (planung, optimierung).
  */
-#ifndef SLC_TAC_H
-#define SLC_TAC_H
+#ifndef SLC_TAK_TAC_H
+#define SLC_TAK_TAC_H
 
 #include <stdint.h>
 

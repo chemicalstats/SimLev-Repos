@@ -10,8 +10,8 @@
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/entp_fuzz.R und wdp_fuzz.R (gegen R 1.6.6), Katalog (entnahme),
  *             Familie wd.
  */
-#ifndef SLC_WD_H
-#define SLC_WD_H
+#ifndef SLC_ENT_WD_H
+#define SLC_ENT_WD_H
 
 #include <stdint.h>
 

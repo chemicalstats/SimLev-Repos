@@ -11,8 +11,8 @@
  * Inhalt:     slc_acc_init, slc_acc_add, slc_acc_val, slc_mean_ix, slc_cross_ix, slc_mean, slc_var_m,
  *             slc_all_finite.
  */
-#ifndef SLC_LA_INTERNAL_H
-#define SLC_LA_INTERNAL_H
+#ifndef SLK_GNU_LA_H
+#define SLK_GNU_LA_H
 
 #include <math.h>
 #include <stdint.h>
@@ -169,4 +169,4 @@ void slc_sort_index(int64_t n, const double *key, int64_t *idx, int64_t *work) S
 // Teile äußerer Bereiche (nach dem Hauptteil)
 #include "slk_gla_norm.h"
 
-#endif /* SLC_LA_INTERNAL_H */
+#endif /* SLK_GNU_LA_H */

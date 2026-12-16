@@ -8,8 +8,8 @@
  *             Koeffizienten aus R, Netlib, ACM- oder RSS-Algorithmen oder Paketen.
  * Prüforakel: –
  */
-#ifndef SLC_INTERNAL_H
-#define SLC_INTERNAL_H
+#ifndef SLC_GKX_INTERNAL_H
+#define SLC_GKX_INTERNAL_H
 
 /* Gleitkomma: kein fast-math; kein Zusammenziehen zu fma. GCC beachtet das Pragma nicht
  * und bekommt -ffp-contract=off als Flag (alle drei Builds); Clang zusätzlich das Pragma. */
@@ -81,7 +81,9 @@ static inline bool slc_verwerfung_aussichtslos(double treffer, double noetig, do
  * Umwandlung von Zahlen in Text im Kern (snprintf, vsnprintf, strtod): formatReal/encodeReal, as.character,
  * formatC, sprintf, Meldungstexte. Ohne Klammer schrieb ein Wirt mit setlocale(LC_NUMERIC, "de_DE.UTF-8") „7,5“.
  * POSIX (ISO/IEC 9945, newlocale/uselocale; macOS über xlocale.h): Thread-Spracheinstellung, die C-Fassung einmal
- * angelegt. Windows (CRT): nur wenn der Dezimalpunkt nicht „.“ ist, LC_NUMERIC je Thread auf "C" und zurück. */
+ * je einbindender Übersetzungseinheit angelegt (slc_c_locale ist static inline: je Einheit ein eigenes Handle, das
+ * bis zum Prozessende bleibt; ihre Zahl ist durch die Einheiten begrenzt und wächst nicht). Windows (CRT): nur
+ * wenn der Dezimalpunkt nicht „.“ ist, LC_NUMERIC je Thread auf "C" und zurück. */
 #if defined(_WIN32)
 #include <locale.h>
 #include <stdlib.h>
@@ -130,4 +132,4 @@ public:
 #endif
 #endif
 
-#endif /* SLC_INTERNAL_H */
+#endif /* SLC_GKX_INTERNAL_H */

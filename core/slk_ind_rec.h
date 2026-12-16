@@ -37,8 +37,8 @@
 // Averages, TASC 12(1); Tillson, T. (1998), Better Moving Averages (Smoothing Techniques for More Accurate Signals, TASC
 // 16(1)); Hull, A. (2005), Hull Moving Average. Eigene
 // Umsetzung.
-#ifndef SIMLEV_INDICATOR_REC_H
-#define SIMLEV_INDICATOR_REC_H
+#ifndef SLK_IND_REC_H
+#define SLK_IND_REC_H
 #include "slk_ind_grund.h"
 
 namespace simlev {

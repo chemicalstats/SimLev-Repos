@@ -15,8 +15,8 @@
  *             NA = NA_real_. Keine Threads.
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/dep_fuzz.R (gegen R 1.6.6) und der Katalog (modelle, copula).
  */
-#ifndef SLC_DEP_H
-#define SLC_DEP_H
+#ifndef SLC_ABH_DEP_H
+#define SLC_ABH_DEP_H
 
 #include <stdint.h>
 

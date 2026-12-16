@@ -1,5 +1,28 @@
 # simlev (Python) – Änderungen je Version
 
+## SimLev 1.8.2
+
+### Abbruch langer Rechnungen
+
+- Ergebnisse unverändert, soweit unten nichts anderes steht.
+- Benutzerabbruch (Strg-C) wirkt jetzt in langen Rechnungen: `portfolio_optimize()` mit `min_cdar` und `min_cvar` (je Löserschritt), Entnahmesimulation (je 16 Pfade), Indikatoren mit Fensterkern wie persistence, variance_ratio, turbulence, drawdown, correlation, regression, sharpe, wma und alma (je rund eine Million Rechenschritte), DCC (je Rasterpunkt und im inneren Optimierer), `regime_breaks()`, rollierende Volatilität des Regime-Bootstrap, Kerndichte, ESS-Zuteilung und Bestimmung der Jahrestage.
+- Python: Die Abbruchabfrage nimmt die GIL selbst, wenn der Kern ohne GIL läuft.
+- Ohne Abbruch sind alle Ergebnisse bitgleich.
+
+### Schnellere Keltner-Bänder
+
+- `indicator_bands(type = "keltner")`, Ausgabe `pctb`: Für andere Mittel als ema und wilder ist die Rechnung linear statt quadratisch in der Reihenlänge.
+- sma, wma, alma, hma und median rechnen auf dem lokalen Fenster und bleiben bitgleich.
+- dema, tema, tillson, tillson_gd und zlema rechnen in einem Durchgang mit doppelt genauen Zuständen. Dort kann sich `pctb` in den letzten Stellen ändern; der Abstand Kurs minus Mitte ist genauer als bisher.
+
+### Intern
+
+- Die Nachbildung der R-Mathematikfunktionen, die nur Tests dient, lehnt in Python und Julia Text wie R ab, auch ein leeres Textfeld und Text als `base` in `log(x, base)`; Python hat dort `tan()` wie R und Julia.
+- Einbindewächter der Kernköpfe folgen dem Dateinamen.
+- Unbenannte Schwellen und Verfahrensparameter im Kern sind benannte Konstanten.
+- Tote Makros und Structs sind entfernt, Julia-Zeiger stehen innerhalb von `GC.@preserve`, eine Python-Moduldatei trägt einen zutreffenden Namen.
+- Kommentare zu Gleitkomma, Summen, Rundungsmodus, Fundorten und Modulköpfen sind berichtigt.
+
 ## SimLev 1.8.1
 
 ### Behobene Fehler

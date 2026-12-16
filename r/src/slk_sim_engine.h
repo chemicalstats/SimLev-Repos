@@ -49,8 +49,8 @@
 //   - Die Signale nicht aktiver Assets setzt R am Aktivierungstag auf FALSE; das wirkt sich nicht aus
 //     (gelesen werden nur Signale aktiver Assets am selben Tag) und entfaellt hier.
 
-#ifndef SIMLEV_ENGINE_CORE_IMPL_H
-#define SIMLEV_ENGINE_CORE_IMPL_H
+#ifndef SLK_SIM_ENGINE_H
+#define SLK_SIM_ENGINE_H
 
 #if defined(__FAST_MATH__)
 #error "Gemeinsame Kerne duerfen nicht mit -ffast-math uebersetzt werden (Bitgleichheit)."

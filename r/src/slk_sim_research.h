@@ -24,14 +24,10 @@
 #ifndef SLK_SIM_RESEARCH_H
 #define SLK_SIM_RESEARCH_H
 
-// Gleitkomma wie im Pilot (slk_iho_core.h): Abbruch bei -ffast-math; kein
-// Zusammenziehen von a * b + c zu fma. Das Pragma steht nur dort, wo der Compiler
-// fma ueberhaupt erzeugen kann (__FP_FAST_FMA, etwa aarch64 oder -mfma): auf
-// x86-64 ohne FMA ist -ffp-contract=off wirkungslos, das GCC-Pragma optimize
-// veraendert dort aber die Codeerzeugung der ganzen Datei (geprueft), und R soll
-// denselben Maschinencode wie vor der Teilung ausfuehren. Python baut immer mit
-// -ffp-contract=off (setup.py) und setzt SIMLEV_FP_CONTRACT_BY_FLAG; Julia ebenso
-// (julia/deps/build.jl, C-ABI-Huelle in libslc).
+// Gleitkomma: Diese Datei setzt selbst kein Pragma und prueft __FAST_MATH__ nicht. Abbruch bei -ffast-math und
+// (nur unter Clang) #pragma STDC FP_CONTRACT OFF stehen in slc_gkx_internal.h (hier eingebunden).
+// GCC beachtet das Pragma nicht und bekommt -ffp-contract=off als Schalter: R (r/src/Makevars), Python (setup.py)
+// und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
 #include "slc_gkx_internal.h"
 

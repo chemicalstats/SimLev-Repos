@@ -18,6 +18,7 @@
 
 static constexpr auto ROLLVOL_TAGE_MAX = 1e9;
 static constexpr auto ROLLVOL_TAGE_MIN = 1.0;
+static constexpr int64_t ROLLVOL_POLL_WERTE = (int64_t) 1 << 22;   /* Abbruchpruefung je ~4 Mio. Fensterwerte (einige ms) */
 typedef struct { double x; int pos; int32_t id; } evt_rand;
 
 /* ── ohne Zufall ── */
@@ -47,8 +48,13 @@ int sl_rolling_vol(sl_ctx *cx, int n, const double *x, int window, double *vol)
 {
     int i;
     if (window <= 0) return sl_fail(cx, SL_EARG, "window muss positiv sein");
+    int64_t arbeit = 0;                                  /* Fensterwerte seit der letzten Abbruchpruefung */
     if (window > n) window = n;
-    for (i = 0; i < n; i++) vol[i] = roll_vol_span(x, i + 1 < window ? 0 : i - window + 1, i);
+    for (i = 0; i < n; i++) {
+        const int lo = i + 1 < window ? 0 : i - window + 1;
+        vol[i] = roll_vol_span(x, lo, i);
+        if ((arbeit += i - lo + 1) >= ROLLVOL_POLL_WERTE) { arbeit = 0; if (sl_interrupted(cx)) return SL_EINTR; }
+    }
     return SL_OK;
 }
 
@@ -62,9 +68,11 @@ int sl_rolling_vol_days(sl_ctx *cx, int n, const double *x, const double *day, d
         if (!isfinite(day[i]) || (i > 0 && !(day[i] > day[i - 1])))
             return sl_fail(cx, SL_EARG, "interner Fehler: Datum der Zeilen nicht streng aufsteigend");
     }
+    int64_t arbeit = 0;                                  /* Fensterwerte seit der letzten Abbruchpruefung */
     for (i = 0; i < n; i++) {
         while (s < i && !(day[s] > day[i] - days)) s++;
         vol[i] = roll_vol_span(x, s, i);
+        if ((arbeit += i - s + 1) >= ROLLVOL_POLL_WERTE) { arbeit = 0; if (sl_interrupted(cx)) return SL_EINTR; }
     }
     return SL_OK;
 }

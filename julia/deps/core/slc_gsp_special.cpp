@@ -76,6 +76,19 @@ static constexpr auto QT_START_FAKTOR = 2.0;
 static constexpr auto QT_IT_MAX = 50;
 static constexpr auto QT_TOL = 1e-14;
 static constexpr auto QT_EINSCHLUSS_REL = 1e-15;
+static constexpr auto LOG1PMX_T_MIN = -0.5;   /* untere Grenze des Reihenbereichs von log1pmx (u = t / (2 + t)) */
+static constexpr auto LOG1PMX_T_MAX = 1.0;   /* obere Grenze des Reihenbereichs von log1pmx */
+static constexpr auto LOG1PMX_GLIEDER = 20;   /* feste Gliederzahl der Reihe sum u^(2k) / (2k + 3) in log1pmx */
+static constexpr auto IBETA_CF_TINY = 1e-300;   /* Ersatzwert für Nenner nahe 0 im modifizierten Lentz-Verfahren */
+static constexpr auto IBETA_CF_TIEFE_TEILER = 8;   /* Zuschlag M / 8 auf die Lentz-Tiefe (Auswertung von unten) */
+static constexpr auto IBETA_CF_TIEFE_ZUSCHLAG = 4;   /* fester Zuschlag auf die Lentz-Tiefe */
+static constexpr auto IBETA_SMALL_Z_MAX = 0.5;   /* Potenzreihe für kleinen Formparameter: z <= 1/2 */
+static constexpr auto IBETA_SMALL_OZ_MAX = 1.0;   /* Potenzreihe für kleinen Formparameter: o z <= 1 */
+static constexpr auto IBETA_KLEIN_VORN_ENG = 0.125;   /* Orientierungsschwelle bei einem großen Parameter, S < 1 */
+static constexpr auto IBETA_KLEIN_VORN = 0.5;   /* dieselbe Orientierungsschwelle für S >= 1 */
+static constexpr auto T_NORMAL_DF_MIN = 1e20;   /* ab df > 1e20 rechnen pt und qt mit der Normalverteilung */
+static constexpr auto QT_LOGRAUM_P_MAX = 0.01;   /* unterhalb p < 0.01 Newton im Log-Raum (u = ln|t|) */
+static constexpr auto QT_START_NOTWERT = -1e-300;   /* Ersatzstartwert, wenn der Startwert von qt nicht negativ ist */
 
 
 #define BIG 10.0
@@ -136,10 +149,10 @@ int sl_lgamma(sl_ctx *cx, int64_t n, const double *x, double *out)
 /* l(t) = log1p(t) - t, t > -1 */
 static double log1pmx(double t)
 {
-    if (t >= -0.5 && t <= 1.0) {
+    if (t >= LOG1PMX_T_MIN && t <= LOG1PMX_T_MAX) {
         double u = t / (2.0 + t), u2 = u * u, s = 0.0;
         int k;
-        for (k = 20; k >= 0; k--) s = 1.0 / (double) (2 * k + 3) + u2 * s;
+        for (k = LOG1PMX_GLIEDER; k >= 0; k--) s = 1.0 / (double) (2 * k + 3) + u2 * s;
         return -t * u + 2.0 * u * u2 * s;
     }
     return sl_log1p(t) - t;
@@ -202,8 +215,8 @@ static double ibeta_lnpre(const ibeta_par *P, int swap, double x, double y, doub
         t1 = Dv / a;                                                      /* x s/a - 1 */
         t2 = -Dv / b;                                                     /* y s/b - 1 */
         /* l = ln(1 + t) - t; nahe 0 über die Reihe, sonst direkt (keine Auslöschung) */
-        l1 = (t1 >= -0.5 && t1 <= 1.0) ? log1pmx(t1) : (lx + sl_log(s / a)) - t1;
-        l2 = (t2 >= -0.5 && t2 <= 1.0) ? log1pmx(t2) : (ly + sl_log(s / b)) - t2;
+        l1 = (t1 >= LOG1PMX_T_MIN && t1 <= LOG1PMX_T_MAX) ? log1pmx(t1) : (lx + sl_log(s / a)) - t1;
+        l2 = (t2 >= LOG1PMX_T_MIN && t2 <= LOG1PMX_T_MAX) ? log1pmx(t2) : (ly + sl_log(s / b)) - t2;
         return a * l1 + b * l2 + (swap ? P->hb : P->ha) - SLC_LN_SQRT2PI - P->dom;
     }
     return a * lx + b * ly - (swap ? P->lnb : P->lna) - P->lnB;
@@ -251,7 +264,7 @@ static void cf_terms(double a, double b, double x, double y, long m, double *bet
  * a = 1e6, b = 0.01); von unten werden sie gedämpft. */
 static double ibeta_cf(double a, double b, double x, double y, int *conv)
 {
-    const double tiny = 1e-300;
+    const double tiny = IBETA_CF_TINY;
     double f, C, Dd, beta, alpha;
     long m, M = 0, N;
     *conv = 1;
@@ -273,7 +286,7 @@ static double ibeta_cf(double a, double b, double x, double y, int *conv)
     }
     if (M == 0) { *conv = 0; return 1.0 / f; }
     if (M <= IBETA_CF_M_DIREKT) return 1.0 / f;
-    N = M + M / 8 + 4;
+    N = M + M / IBETA_CF_TIEFE_TEILER + IBETA_CF_TIEFE_ZUSCHLAG;
     {
         double t, an;
         cf_terms(a, b, x, y, N, &beta, &an);
@@ -344,14 +357,14 @@ static void ibeta_eval(const ibeta_par *P, double x, double y, double lx, double
     int swap;
     double a, b, xs, ys, lxs, lys, v;
     /* kleiner Parameter: kleines Ende direkt aus der Reihe (seit 1.6.5; Bereich siehe ibeta_small) */
-    if (P->a <= IBETA_SMALL && P->a <= P->b && x <= 0.5 && P->b * x <= 1.0) {
+    if (P->a <= IBETA_SMALL && P->a <= P->b && x <= IBETA_SMALL_Z_MAX && P->b * x <= IBETA_SMALL_OZ_MAX) {
         *w1 = ibeta_small(P->a, P->b, x);
         *w = 1.0 - *w1;
         *direct = 1;
         *conv = 1;
         return;
     }
-    if (P->b <= IBETA_SMALL && P->b < P->a && y <= 0.5 && P->a * y <= 1.0) {
+    if (P->b <= IBETA_SMALL && P->b < P->a && y <= IBETA_SMALL_Z_MAX && P->a * y <= IBETA_SMALL_OZ_MAX) {
         *w = ibeta_small(P->b, P->a, y);
         *w1 = 1.0 - *w;
         *direct = 0;
@@ -367,7 +380,7 @@ static void ibeta_eval(const ibeta_par *P, double x, double y, double lx, double
         double S = a_large ? P->b : P->a, v = a_large ? y : x;
         /* Grenze: für S < 1 liefert diese Orientierung meist das große Ende (Komplement), daher
          * enger (gemessen) */
-        int small_first = (P->a + P->b) * v <= ((S < 1.0) ? 0.125 : 0.5) * (S + 1.0);
+        int small_first = (P->a + P->b) * v <= ((S < 1.0) ? IBETA_KLEIN_VORN_ENG : IBETA_KLEIN_VORN) * (S + 1.0);
         swap = a_large ? small_first : !small_first;
     } else {
         /* Schwelle des Kettenbruchs (DLMF 8.17.22); zwischen Schwelle und Mittelwert a/(a + b)
@@ -510,7 +523,7 @@ static double t_logdens(const t_par *T, double t)
 static void t_setup(double df, t_par *T, int *bad, int *normal)
 {
     *bad = !(df > 0);
-    *normal = df > 1e20;
+    *normal = df > T_NORMAL_DF_MIN;
     if (!*bad && !*normal && !isnan(df)) t_init(T, df);
 }
 
@@ -554,7 +567,7 @@ static double qt_low(const t_par *T, double p, int *conv)
 {
     const double nu = T->nu;
     double t, lo = -INFINITY, hi = 0.0, pm = 0.5 - p, lp = sl_log(p);
-    int it, logspace = p < 0.01;
+    int it, logspace = p < QT_LOGRAUM_P_MAX;
     *conv = 1;
     if (pm == 0.0) return 0.0;
     if (nu == 1.0) return (p >= 0.25) ? sl_tan(SLC_PI * (p - 0.5)) : -1.0 / sl_tan(SLC_PI * p);
@@ -574,7 +587,7 @@ static double qt_low(const t_par *T, double p, int *conv)
             if (isinf(tt)) return -INFINITY;            /* Quantil jenseits des Zahlbereichs */
             if (tt < t) t = tt;
         }
-        if (!(t < 0)) t = -1e-300;
+        if (!(t < 0)) t = QT_START_NOTWERT;
     }
     for (it = 0; it < QT_IT_MAX; it++) {
         double sm, lg, h, lf, d, tn;

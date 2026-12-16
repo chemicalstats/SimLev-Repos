@@ -1,5 +1,6 @@
-# SignalsCore – .roll_mean_core, .roll_cov_core: geteilte C++-Kerne aus core/slk_por_research.h über die
-# C-ABI-Hülle (CAbi; bis 1.1.0 Julia-Port). Gegenstück zu python/simlev/_dsh_signals_core.py.
+# SignalsCore – research_vec: Verteiler der Hilfskerne (research_vec in core/slk_iba_verteiler.h, eingebunden über
+# core/slk_por_research.h) über die C-ABI-Hülle (CAbi, simlev_c_research_vec in core/cabi_iba.cpp).
+# Gegenstück zu python/simlev/_dsh_signals_core.py.
 
 """
     research_vec(op, x, par, nout)

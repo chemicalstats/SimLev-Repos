@@ -42,8 +42,8 @@
 // Dreiss, E. W., Choppiness Index, in Burke, G. (1993), Futures, Oktober 1993; Sharpe, W. F. (1966), The Journal of
 // Business 39(S1); Sortino, F. A., Price, L. N. (1994), The Journal of Investing 3(3) (Formeln wie result_analysis).
 // Eigene Umsetzung.
-#ifndef SIMLEV_INDICATOR_TREND_H
-#define SIMLEV_INDICATOR_TREND_H
+#ifndef SLK_IND_TREND_H
+#define SLK_IND_TREND_H
 #include "slk_ind_grund.h"
 
 namespace simlev {
@@ -212,8 +212,10 @@ static void ind_sharpe(int method, const double* x, int64_t len, int64_t n, doub
   std::vector<double> e((std::size_t) (len - 1)), w((std::size_t) n);
   ind_ret_(len - 1, x + 1, 1, x, 1, SL_RET_EINFACH, e.data());   // x[i] / x[i - 1] - 1
   for (int64_t i = 1; i < len; ++i) e[(std::size_t) (i - 1)] = e[(std::size_t) (i - 1)] - rfp;
-  const double schwelle = 16.0 * std::sqrt((double) n) * 2.220446049250313e-16;
+  const double schwelle = NUM_SD_EPS_FAKTOR * std::sqrt((double) n) * 2.220446049250313e-16;
+  ind_poll poll;
   for (int64_t t = n; t < len; ++t) {
+    poll(n);
     const double* f = e.data() + (t - n);         // Renditen der Zeilen t - n + 1 … t
     bool ok = true;
     for (int64_t j = 0; j < n && ok; ++j) ok = std::isfinite(f[j]);

@@ -24,14 +24,10 @@
 #ifndef SLK_GNU_RESEARCH_H
 #define SLK_GNU_RESEARCH_H
 
-// Gleitkomma wie im Pilot (slk_iho_core.h): Abbruch bei -ffast-math; kein
-// Zusammenziehen von a * b + c zu fma. Das Pragma steht nur dort, wo der Compiler
-// fma ueberhaupt erzeugen kann (__FP_FAST_FMA, etwa aarch64 oder -mfma): auf
-// x86-64 ohne FMA ist -ffp-contract=off wirkungslos, das GCC-Pragma optimize
-// veraendert dort aber die Codeerzeugung der ganzen Datei (geprueft), und R soll
-// denselben Maschinencode wie vor der Teilung ausfuehren. Python baut immer mit
-// -ffp-contract=off (setup.py) und setzt SIMLEV_FP_CONTRACT_BY_FLAG; Julia ebenso
-// (julia/deps/build.jl, C-ABI-Huelle in libslc).
+// Gleitkomma: Diese Datei setzt selbst kein Pragma und prueft __FAST_MATH__ nicht. Abbruch bei -ffast-math und
+// (nur unter Clang) #pragma STDC FP_CONTRACT OFF stehen in slc_gkx_internal.h (hier eingebunden).
+// GCC beachtet das Pragma nicht und bekommt -ffp-contract=off als Schalter: R (r/src/Makevars), Python (setup.py)
+// und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
 #include "slc_gkx_internal.h"
 #include "slc_gnu_rbase.h"
@@ -63,12 +59,14 @@ static double rv_var(int64_t n, const double* x) {
 static double rv_sd(int64_t n, const double* x) { const double v = rv_var(n, x); return v != v ? v : std::sqrt(v); }
 
 // ---------------------------------------------------------------------------
-// Seit 1.7.0: Skalierung der Quantilsregression (.qr_scale, .qr_unscale) und die Bootstrap-Schleifen von sharpe_test,
-// overfit_reality_check und tail_regression (bis 1.6.6 rechnete jede Sprache sie selbst, mit einem Kernaufruf je
-// Wiederholung). Rechenfolge und Bausteine wie die R-Ruempfe von 1.6.6 (sl_r_mean, sl_r_sum, rv_sd = .sl_sd,
-// sl_r_quantile Typ 7, sl_matmul, R's round ueber sl_r_fround); fehlende Werte nach IEEE
-// (ein Zustand). Gezogen wird nur aus dem uebergebenen Strom, je Wiederholung genau eine Ziehung (auch wenn die Stichprobe
-// entartet ist); die Huellen rechnen auf einer Kopie des Zustands und schreiben ihn nur bei Erfolg zurueck.
+// Gemeinsame Bausteine rv_rmax und bst_pmax. Die Skalierung der Quantilsregression (.qr_scale, .qr_unscale) und die
+// Bootstrap-Schleifen (seit 1.7.0; bis 1.6.6 rechnete jede Sprache sie selbst, mit einem Kernaufruf je
+// Wiederholung) stehen nicht hier: tail_regression in slk_abh_research.h, sharpe_test und overfit_reality_check
+// in slk_ueb_research.h. Fuer diese Schleifen gilt: Rechenfolge und Bausteine wie die R-Ruempfe von 1.6.6
+// (sl_r_mean, sl_r_sum, rv_sd = .sl_sd, sl_r_quantile Typ 7, sl_matmul, R's round ueber sl_r_fround); fehlende
+// Werte nach IEEE (ein Zustand). Gezogen wird nur aus dem uebergebenen Strom, je Wiederholung genau eine Ziehung
+// (auch wenn die Stichprobe entartet ist); die Huellen rechnen auf einer Kopie des Zustands und schreiben ihn nur
+// bei Erfolg zurueck.
 // ---------------------------------------------------------------------------
 
 // R's max(x) bzw. pmax ueber die Werte einer Zeile (na.rm = FALSE): fehlend, sobald ein Wert fehlt; leer -Inf

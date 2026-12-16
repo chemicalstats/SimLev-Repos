@@ -29,6 +29,7 @@ end
 apply1(f, x::Real) = f(Float64(x))
 # Text wie R ablehnen (seit 1.6.4; bis 1.6.3 MethodError bzw. Zeichencodes)
 _istext(x) = x isa AbstractString || x isa AbstractChar ||
+             (x isa AbstractArray && eltype(x) <: Union{AbstractString,AbstractChar}) ||   # Textfeld, auch leer
              ((x isa AbstractArray || x isa Tuple) && any(t -> t isa AbstractString || t isa AbstractChar, x))
 apply1(f, x::Union{AbstractString,AbstractChar}) = error("non-numeric argument to mathematical function")
 function apply1(f, x::AbstractArray)

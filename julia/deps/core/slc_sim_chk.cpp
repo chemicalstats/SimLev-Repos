@@ -16,6 +16,9 @@
 #include <stdlib.h>
 #include <vector>
 
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto TRIG_TOL = 1e-12;   /* Toleranz des Auslösers (absolut: mal max(1, |Referenz|)) */
+
 namespace {
 
 
@@ -32,9 +35,9 @@ inline int schritt(double v, double *ref, int absolut, double thr, int regel)
     }
     if (absolut) {
         const double a = fabs(*ref), m = a > 1 ? a : 1;
-        return fabs(v - *ref) > thr + 1e-12 * m;
+        return fabs(v - *ref) > thr + TRIG_TOL * m;
     }
-    return fabs(v / *ref - 1) > thr + 1e-12;
+    return fabs(v / *ref - 1) > thr + TRIG_TOL;
 }
 }  // namespace
 extern "C" {

@@ -4881,7 +4881,7 @@ python/simlev/_sim_dates.py	fmt_date		1	rumpf	SIM	R	Regel nach Rufern: KON 4, ID
 python/simlev/_sim_dates.py	from_days		1	rumpf	SIM	R	Regel nach Rufern: IPR 1, IAU 4, SIM 6, PLA 1, UEB 1 (Gegenstücke gemeinsam)
 python/simlev/_sim_dates.py	year_of		1	rumpf	SIM	C	Rufer: SIM
 python/simlev/_sim_deep_analysis.py	summary		1	rumpf	SIM	N	Exporttabelle (Vorschlag, Abnahme durch den Nutzer)
-python/simlev/_sim_dependence_core.py	wrapper_nav_core		1	rumpf	SIM	C	Aufrufhülle
+python/simlev/_sim_wrapper_core.py	wrapper_nav_core		1	rumpf	SIM	C	Aufrufhülle
 python/simlev/_sim_engine.py	_REASONS		1	konstante	SIM	C	Datei
 python/simlev/_sim_engine.py	_REGIMES		1	konstante	SIM	C	Datei
 python/simlev/_sim_engine.py	_REP_KEYS		1	konstante	SIM	C	Datei

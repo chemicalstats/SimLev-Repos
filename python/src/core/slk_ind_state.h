@@ -38,8 +38,8 @@
 // Quellen: Wilder, J. W. (1978), New Concepts in Technical Trading Systems; TA-Lib ta_SAR.c (Startregel,
 // gelesen); Martin, P., McCann, B. (1989), The Investor's Guide to Fidelity Funds; Williams, L. (2007), The VIX Fix, Active
 // Trader. Eigene Umsetzung.
-#ifndef SIMLEV_INDICATOR_STATE_H
-#define SIMLEV_INDICATOR_STATE_H
+#ifndef SLK_IND_STATE_H
+#define SLK_IND_STATE_H
 #include "slk_ind_grund.h"
 
 namespace simlev {
@@ -169,7 +169,9 @@ static void ind_dd_hoch_fenster(const double* x, int64_t len, int64_t w, double*
 // Kennzahl max bzw. ulcer über die n letzten Werte von d (NA davor oder bei NA im Fenster); d gültig ab s0
 static void ind_dd_kennzahl(bool ulcer, const double* d, int64_t s0, int64_t len, int64_t n, double* out) {
   std::vector<double> q((std::size_t) n);
+  ind_poll poll;
   for (int64_t t = s0 + n - 1; t < len; ++t) {
+    poll(n);
     bool ok = true;
     double mn = 0.0;
     for (int64_t j = 0; j < n && ok; ++j) {
@@ -212,7 +214,9 @@ static void ind_drawdown(int method, const double* x, int64_t len, int64_t w, in
   if (method != 3 && method != 4) SIMLEV_FAIL("interner Fehler: indicator_drawdown: Methode %d ohne Fenster", method);
   if (n > len) return;
   std::vector<double> q((std::size_t) n);
+  ind_poll poll;
   for (int64_t t = n - 1; t < len; ++t) {
+    poll(n);
     const int64_t s = t - n + 1;
     double m = x[s], mn = 0.0;
     bool ok = true;

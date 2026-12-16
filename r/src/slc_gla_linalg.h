@@ -19,8 +19,8 @@
  * leere bzw. zu kleine Eingaben SL_ESMALL, sofern unten nichts anderes steht. Das Matrixprodukt
  * folgt IEEE (NaN pflanzt sich fort) und kann nicht scheitern.
  */
-#ifndef SLC_LINALG_H
-#define SLC_LINALG_H
+#ifndef SLC_GLA_LINALG_H
+#define SLC_GLA_LINALG_H
 
 #include <stdint.h>
 
@@ -88,7 +88,8 @@ int sl_stineman_eval(sl_ctx *cx, int n, const double *x, const double *y, const 
 /* ── Kubischer Glättungsspline (slc_gla_spline.cpp) ────────────────────────── */
 
 /* x, y, w (NULL: 1) Länge n; lambda <= 0: Wahl per GCV. Ausgabe (Felder der Länge n):
- * nk verschiedene Knoten, g = Werte, gam = zweite Ableitungen an den Knoten (0 an den Rändern) */
+ * nk verschiedene Knoten, g = Werte, gam = zweite Ableitungen an den Knoten (0 an den Rändern); nk, knots, g und
+ * gam dürfen nicht NULL sein, lambda_out, df und gcv schon (dann ohne diese Ausgabe) */
 int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const double *w,
                     double lambda, int *nk, double *knots, double *g, double *gam,
                     double *lambda_out, double *df, double *gcv) SL_NOTHROW;
@@ -107,4 +108,4 @@ int sl_kde_bw(sl_ctx *cx, int64_t n, const double *x, double *bw) SL_NOTHROW;
 }
 #endif
 
-#endif /* SLC_LINALG_H */
+#endif /* SLC_GLA_LINALG_H */

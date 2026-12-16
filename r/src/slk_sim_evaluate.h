@@ -32,8 +32,8 @@
 // .sim_returns (phase 1) kommt vor, einer in .sim_risk_stats (phase 2) nach den Meldungen zu risk_free, die der
 // Host selbst rechnet (Spalte, as.numeric) und zwischen beide stellt.
 
-#ifndef SIMLEV_EVALUATE_CORE_IMPL_H
-#define SIMLEV_EVALUATE_CORE_IMPL_H
+#ifndef SLK_SIM_EVALUATE_H
+#define SLK_SIM_EVALUATE_H
 
 #if defined(__FAST_MATH__)
 #error "Gemeinsame Kerne duerfen nicht mit -ffast-math uebersetzt werden (Bitgleichheit)."

@@ -15,8 +15,8 @@
  *             Ende, wenn xi sich wiederholt oder max |z_i| <= z'x (ab Schritt 2), sonst x = e_j mit dem
  *             ersten j von max |z_j|; höchstens 5 Schritte; Schätzung ||y||_1, danach mindestens
  *             2 ||A^-1 b||_1 / (3 n) mit b_i = (-1)^i (1 + i / (n - 1)) (i = 0 ... n - 1, n > 1). A^-1 v
- *             über die zwei Dreieckslöser mit dem Cholesky-Faktor. Alle Summen in fester, aufsteigender
- *             Indexreihenfolge und kompensiert nach Neumaier (slk_gnu_la.h).
+ *             über die zwei Dreieckslöser mit dem Cholesky-Faktor. Alle Summen dieses Lösers in fester,
+ *             aufsteigender Indexreihenfolge und kompensiert nach Neumaier (slk_gnu_la.h).
  *             Symmetrische Eigenwerte (seit 1.6.2; bis 1.6.1 zyklisches Jacobi): Householder-
  *             Tridiagonalisierung A = Q T Q' (Golub/Van Loan 2013, Alg. 8.3.1; Spiegelung mit Vorzeichen-
  *             wahl ohne Auslöschung, Alg. 5.1.1), Q rückwärts aufgebaut (§5.1.6); Eigenwerte und -vektoren
@@ -27,7 +27,8 @@
  *             30 n Schritte. Einträge über 2^400 bzw. unter 2^-400 vorher mit einer Zweierpotenz skaliert
  *             (exakt). Gelesen wird das untere Dreieck. Ausgabe absteigend (stabil sortiert); Vorzeichen
  *             jedes Vektors: die betragsgrößte Komponente ist positiv, bei Gleichstand die erste (wie bis
- *             1.6.1). Skalarprodukte in fester, aufsteigender Reihenfolge; Rang-2-Änderung symmetrisch
+ *             1.6.1). Skalarprodukte (dot_, kompensiert nach der Summenregel) und Spaltensummen (axpy_,
+ *             nicht kompensiert) in fester, aufsteigender Reihenfolge; Rang-2-Änderung symmetrisch
  *             (v_i w_j + w_i v_j), die Matrix bleibt exakt symmetrisch. Gemessen gegen das Jacobi-Verfahren
  *             bis 1.6.1 (n = 5 bis 500, Referenz in 113 Bit): orthogonaler (bei n = 500 8e-15 gegen 1,5e-13),
  *             Residuum und Eigenwertfehler bezogen auf ||A|| ab n = 20 kleiner, darunter bis zum Faktor 2

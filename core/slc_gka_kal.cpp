@@ -23,12 +23,12 @@
 #include <string.h>
 
 /* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
-static constexpr auto KAL_TAG_MAX = 1e15;
 static constexpr auto KAL_SCHRITT_MAX = 1000000000000LL;
 static constexpr auto KAL_MONATE_MAX = 1e13;
 static constexpr auto KAL_ABSTAND_MIN = 1e-9;
 static constexpr auto KAL_TAGE_MAX = 4e9;
 static constexpr auto KAL_RASTER_MAX = 1000000;
+static constexpr auto KAL_SEQ_FUZZ = 1e-10;   /* Aufrundungsreserve bei der Schrittzahl von seq.int */
 
 
 static const char *const SORT_TEXT = "'vec' must be sorted non-decreasingly and not contain NAs";
@@ -58,7 +58,7 @@ int sl_kal_key(sl_ctx *cx, int64_t n, const double *day, int unit, int64_t *key)
     if (n < 0 || unit < SL_KAL_WOCHE || unit > SL_KAL_JAHR) return sl_fail(cx, SL_EARG, "interner Fehler: kal_key");
     for (i = 0; i < n; i++) {
         SL_POLL(cx, i);
-        if (!ganz_(day[i], 1e15, &z)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_key: Tag nicht endlich");
+        if (!ganz_(day[i], KAL_TAG_MAX, &z)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_key: Tag nicht endlich");
         key[i] = schluessel_(z, unit);
     }
     return SL_OK;
@@ -71,7 +71,7 @@ int sl_kal_ym(sl_ctx *cx, int64_t n, const double *day, int64_t *y, int *m)
     if (n < 0) return sl_fail(cx, SL_EARG, "interner Fehler: kal_ym");
     for (i = 0; i < n; i++) {
         SL_POLL(cx, i);
-        if (!ganz_(day[i], 1e15, &z)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_ym: Tag nicht endlich");
+        if (!ganz_(day[i], KAL_TAG_MAX, &z)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_ym: Tag nicht endlich");
         sl_r_civil_from_days(z, &y[i], &m[i], &md);
     }
     return SL_OK;
@@ -100,12 +100,12 @@ int sl_kal_period_last(sl_ctx *cx, int64_t n, const double *day, int unit, int64
     for (i = 0; i < n; i++) if (isfinite(day[i]) && fabs(day[i]) > KAL_TAG_MAX)
         return sl_fail(cx, SL_EARG, "interner Fehler: kal_period_last: Tag außerhalb des Bereichs");
     b = n > 0 ? klasse_(day[0]) : 0;
-    if (n > 0 && b == 0) { ganz_(day[0], 1e15, &z); kb = schluessel_(z, unit); }
+    if (n > 0 && b == 0) { ganz_(day[0], KAL_TAG_MAX, &z); kb = schluessel_(z, unit); }
     for (i = 0; i + 1 < n; i++) {
         SL_POLL(cx, i);
         a = b; ka = kb;
         b = klasse_(day[i + 1]);
-        if (b == 0) { ganz_(day[i + 1], 1e15, &z); kb = schluessel_(z, unit); }
+        if (b == 0) { ganz_(day[i + 1], KAL_TAG_MAX, &z); kb = schluessel_(z, unit); }
         if (a == 1 || b == 1) continue;                       /* NA: Vergleich NA, kein Ende */
         if (a != b || (a == 0 && ka != kb)) idx[c++] = i + 1;
     }
@@ -146,7 +146,7 @@ int sl_kal_seq_month(sl_ctx *cx, int64_t n, const double *day, int64_t k, int un
     km = unit == SL_KAL_JAHR ? 12 * k : k;
     for (i = 0; i < n; i++) {
         SL_POLL(cx, i);
-        if (!ganz_(day[i], 1e15, &z)) { out[i] = SLR_NA; continue; }
+        if (!ganz_(day[i], KAL_TAG_MAX, &z)) { out[i] = SLR_NA; continue; }
         out[i] = (double) (zielmonat_(z, km, &y2, &mo2, &mday) + mday - 1);   /* ohne Begrenzung (31.01. + 1 = 03.03.) */
     }
     return SL_OK;
@@ -209,14 +209,14 @@ int sortiert_(int64_t n, const double *t)
 
 int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_t *idx, int64_t *m, int64_t *n_zus)
 {
-    int64_t y0, y1, z0, z1, nm, last, j, p, c = 0, zus = 0;
+    int64_t y0, y1, z0, z1, nm, last, j, it, p, c = 0, zus = 0;
     int m0, m1, md;
     double t;
     *m = 0;
     if (n_zus) *n_zus = 0;
     if (n < 0 || step < 1) return sl_fail(cx, SL_EARG, "interner Fehler: kal_anniv_ends");
     if (n == 0) return SL_OK;
-    if (!ganz_(day[0], 1e15, &z0) || !ganz_(day[n - 1], 1e15, &z1))
+    if (!ganz_(day[0], KAL_TAG_MAX, &z0) || !ganz_(day[n - 1], KAL_TAG_MAX, &z1))
         return sl_fail(cx, SL_EARG, "interner Fehler: kal_anniv_ends: Tag nicht endlich");
     if (!sortiert_(n, day)) return sl_fail(cx, SL_EARG, "%s", SORT_TEXT);
     sl_r_civil_from_days(z0, &y0, &m0, &md);
@@ -224,8 +224,8 @@ int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_
     nm = (y1 - y0) * 12 + m1 - m0;
     last = sl_r_fdiv(nm, step) * step;
     p = 0;
-    for (j = 0; j <= last; j += step) {
-        SL_POLL(cx, j);
+    for (j = 0, it = 0; j <= last; j += step, it++) {
+        SL_POLL(cx, it);                                        /* laufender Zaehler (j steigt um step) */
         t = (double) sl_kal_monat(z0, j);
         if (!(t <= day[n - 1])) continue;
         p = bis_ab_(n, day, t, p);                              /* Ziele steigen */
@@ -550,7 +550,7 @@ int sl_kal_kalender(sl_ctx *cx, int art, int64_t nq, const int64_t *len, const d
     if (art == 0) {                                            /* seq.int(0, hi - lo, 1) + lo */
         d = hi - lo;
         if (!(d < KAL_TAGE_MAX)) return sl_fail(cx, SL_ENOMEM, "kal_kalender: zu viele Tage");
-        nn = (int64_t) (d + 1e-10);
+        nn = (int64_t) (d + KAL_SEQ_FUZZ);
         if (!out) { *m = nn + 1; return SL_OK; }
         for (i = 0; i <= nn; i++) out[i] = (double) i;
         if (nn > 0 && out[nn] > d) out[nn] = d;                /* wie seq.int: letzter Wert höchstens bis */

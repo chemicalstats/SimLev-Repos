@@ -63,8 +63,8 @@
 // zaehlt im Jahr ihres Zuflusses), zvE je Planjahr nominal wie angegeben. Der Saldo wird mit der ersten
 // Entnahme des Folgejahres gezahlt bzw. mindert sie (wie vp_due); am Pfadende sofort (wie simulation()).
 
-#ifndef SIMLEV_WITHDRAWAL_CORE_IMPL_H
-#define SIMLEV_WITHDRAWAL_CORE_IMPL_H
+#ifndef SLK_ENT_WITHDRAWAL_H
+#define SLK_ENT_WITHDRAWAL_H
 
 // Gleitkomma wie im Pilot (slk_iho_core.h): Abbruch bei -ffast-math; kein
 // Zusammenziehen von a * b + c zu fma. Das Pragma steht nur dort, wo der Compiler
@@ -411,6 +411,7 @@ static auto wd_simulate(simlev_host::NumMat R, simlev_host::NumMat INF, simlev_h
   double trow[TR_N];
 
   for (int k = 0; k < paths; k++) {
+    if ((k & 15) == 0) SIMLEV_CHECK_INTERRUPT();   // je 16 Pfade (ein Pfad: np Perioden, etwa 10 us bei 100 Jahren)
     std::fill(st, st + S_N, 0.0);
     double u = 1.0, n = start_value, basis = start_value * basis_ratio, cpi = 1.0, cpi_dec = 1.0;
     double yr_ret = 1.0, W = 0.0, vp_pending = 0.0, u0 = 1.0;

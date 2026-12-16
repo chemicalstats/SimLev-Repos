@@ -67,6 +67,12 @@ static constexpr auto SPLINE_GOLD_IT_MAX = 200;
 static constexpr auto SPLINE_GOLD_TOL = 1e-6;
 static constexpr auto SPLINE_GITTER_N = 25;
 static constexpr auto SPLINE_GITTER_LETZT = 24;
+static constexpr auto SPLINE_KNOTEN_MIN = 4;   /* Mindestzahl verschiedener x-Werte */
+static constexpr auto SPLINE_BINDUNG_REL = 1e-6;   /* x innerhalb dieser Toleranz mal (max x - min x) sind ein Knoten */
+static constexpr auto SPLINE_RASTER_UNTEN = -6.0;   /* untere Grenze des GCV-Rasters in s = log10(lambda / r0) */
+static constexpr auto SPLINE_RASTER_OBEN_STEIGUNG = 4.0;   /* obere Rastergrenze: Steigung von log10(n) */
+static constexpr auto SPLINE_RASTER_OBEN_ABSTAND = 4.0;   /* obere Rastergrenze: Achsenabschnitt */
+static constexpr auto SPLINE_MINIMA_N = 3;   /* Zahl der lokalen Rasterminima, die verfeinert werden */
 
 
 /* ── stabile Sortierung ── */
@@ -232,8 +238,8 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
     double *buf = NULL, xmin, xmax, tolx, x0, wi, lam, df, gcv, bs, bg, sl, sh;
     int i, p, q, k, nk, st = SL_OK, kb;
     slc_acc sw, sx, sy;
-    double sgrid[25], ggrid[25];
-    int used[25] = {0};
+    double sgrid[SPLINE_GITTER_N], ggrid[SPLINE_GITTER_N];
+    int used[SPLINE_GITTER_N] = {0};
     if (n < 0) return sl_fail(cx, SL_EARG, "smooth.spline: negative Länge");
     if (isnan(lambda)) return sl_fail(cx, SL_EARG, "smooth.spline: lambda ist NaN");
     if (!slc_all_finite(n, x) || !slc_all_finite(n, y)) return sl_fail(cx, SL_ENONFINITE, "smooth.spline: NA/NaN/Inf in x oder y");
@@ -241,14 +247,14 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
         if (!slc_all_finite(n, w)) return sl_fail(cx, SL_ENONFINITE, "smooth.spline: NA/NaN/Inf in w");
         for (i = 0; i < n; i++) if (!(w[i] > 0.0)) return sl_fail(cx, SL_EARG, "smooth.spline: Gewichte müssen positiv sein");
     }
-    if (n < 4) return sl_fail(cx, SL_ESMALL, "smooth.spline: mindestens 4 verschiedene x-Werte");
+    if (n < SPLINE_KNOTEN_MIN) return sl_fail(cx, SL_ESMALL, "smooth.spline: mindestens 4 verschiedene x-Werte");
     idx = (int64_t *) malloc(sizeof(int64_t) * (size_t) n);
     wk = (int64_t *) malloc(sizeof(int64_t) * (size_t) n);
     buf = (double *) malloc(sizeof(double) * (size_t) n * 16);
     if (!idx || !wk || !buf) { st = sl_fail(cx, SL_ENOMEM, "smooth.spline: kein Speicher"); goto done; }
     slc_sort_index(n, x, idx, wk);
     xmin = x[idx[0]]; xmax = x[idx[n - 1]];
-    tolx = 1e-6 * (xmax - xmin);
+    tolx = SPLINE_BINDUNG_REL * (xmax - xmin);
     s.t = buf; s.yb = buf + n; s.wb = buf + 2 * (size_t) n;
     nk = 0;
     for (p = 0; p < n; p = q) {
@@ -268,7 +274,10 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
         }
         nk++;
     }
-    if (nk < 4) { st = sl_fail(cx, SL_ESMALL, "smooth.spline: mindestens 4 verschiedene x-Werte"); goto done; }
+    if (nk < SPLINE_KNOTEN_MIN) {
+        st = sl_fail(cx, SL_ESMALL, "smooth.spline: mindestens 4 verschiedene x-Werte");
+        goto done;
+    }
     s.nk = nk; s.N = nk - 2;
     s.h = buf + 3 * (size_t) n; s.qty = buf + 4 * (size_t) n; s.Rd = buf + 5 * (size_t) n; s.Ro = buf + 6 * (size_t) n;
     s.P0 = buf + 7 * (size_t) n; s.P1 = buf + 8 * (size_t) n; s.P2 = buf + 9 * (size_t) n;
@@ -281,10 +290,10 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
     if (lambda > 0.0) {
         lam = lambda;
     } else {
-        sl = -6.0; sh = 4.0 * sl_log10((double) nk) + 4.0;
+        sl = SPLINE_RASTER_UNTEN; sh = SPLINE_RASTER_OBEN_STEIGUNG * sl_log10((double) nk) + SPLINE_RASTER_OBEN_ABSTAND;
         kb = 0;
         for (k = 0; k < SPLINE_GITTER_N; k++) {
-            sgrid[k] = sl + (sh - sl) * (double) k / 24.0;
+            sgrid[k] = sl + (sh - sl) * (double) k / (double) SPLINE_GITTER_LETZT;
             st = try_lambda(cx, &s, s.r0 * sl_pow(10.0, sgrid[k]), &ggrid[k]);
             if (st != SL_OK) goto done2;
             if (ggrid[k] < ggrid[kb]) kb = k;
@@ -292,7 +301,7 @@ int sl_smspline_fit(sl_ctx *cx, int n, const double *x, const double *y, const d
         if (sl_interrupted(cx)) { st = SL_EINTR; goto done2; }
         bs = sgrid[kb]; bg = ggrid[kb];
         /* die (bis zu) drei kleinsten lokalen Minima des Rasters verfeinern */
-        for (q = 0; q < 3; q++) {
+        for (q = 0; q < SPLINE_MINIMA_N; q++) {
             kb = -1;
             for (k = 0; k < SPLINE_GITTER_N; k++) {
                 if (used[k] || !(ggrid[k] < HUGE_VAL)) continue;

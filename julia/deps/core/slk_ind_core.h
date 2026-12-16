@@ -24,8 +24,8 @@
 // Regeln: alle Rechnungen im Kern, auch abgeleitete Groessen (Gewichte der Rekursion, ppy); "nicht gesetzt"
 // im Parameterfeld = jedes NaN; Ausgaben endlich oder NA (ein Bitmuster, simlev_na_real); Fehler sind interne Fehler
 // (die Huellen pruefen vorher mit den Meldungen aus core/meldungen.tsv, Schluessel i1a.*).
-#ifndef SIMLEV_INDICATOR_CORE_IMPL_H
-#define SIMLEV_INDICATOR_CORE_IMPL_H
+#ifndef SLK_IND_CORE_H
+#define SLK_IND_CORE_H
 
 #include "slk_ind_grund.h"   /* Gleitkomma-Regeln, Einbindungen, Renditehilfen, Wirtsmakros */
 #include "slk_ind_roll.h"

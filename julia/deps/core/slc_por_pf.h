@@ -9,8 +9,8 @@
  *             Fehler der Bausteine (sl_r_cov, sl_eigen_sym, sl_solve_spd) mit Status und Text des Bausteins.
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/pf_fuzz.R (gegen R 1.6.6) und der Katalog (optimierung).
  */
-#ifndef SLC_PF_H
-#define SLC_PF_H
+#ifndef SLC_POR_PF_H
+#define SLC_POR_PF_H
 
 #include <stdint.h>
 

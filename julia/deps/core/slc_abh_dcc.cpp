@@ -306,6 +306,7 @@ static int dcc_fit_from(sl_ctx *cx, dcc_data *d, const sl_opt_ctrl *ctrl, const 
     else { sl_opt_ctrl_default(&c, SL_OPT_BFGS); c.maxit = DCC_MAXIT; c.reltol = DCC_RELTOL; }
     d->have = 0;
     sl_ctx_init(&sub);
+    sub.interrupted = cx->interrupted; sub.host = cx->host;   /* Abbruchhaken erben (Fehler bleiben in sub) */
     st = sl_minimize(&sub, SL_OPT_BFGS, 2, th, NULL, NULL, &c, dcc_fobj, dcc_fgr, d, fmin, code, &iter, &nfev);
     if (st == SL_EINTR) return sl_fail(cx, SL_EINTR, "%s", sub.msg);
     if (st != SL_OK || !isfinite(*fmin)) {
@@ -349,11 +350,12 @@ static int dcc_fit_impl(sl_ctx *cx, int n, int k, const double *Z, const double 
          * eine dritte Schätzung zählt nur, wenn sie echt besser ist (das Ergebnis ist nie schlechter als bis 1.7.0). */
         double fb[2] = {INFINITY, INFINITY}, ab[2] = {0, 0}, bb[2] = {0, 0}, g[2];
         const double f0 = fmin;
-        for (size_t i = 0; i < sizeof DCC_RASTER_A / sizeof DCC_RASTER_A[0]; i++)
+        for (size_t i = 0; i < sizeof DCC_RASTER_A / sizeof DCC_RASTER_A[0] && st == SL_OK; i++)
             for (size_t j = 0; j < sizeof DCC_RASTER_B / sizeof DCC_RASTER_B[0]; j++) {
                 const double ra = DCC_RASTER_A[i], rb = DCC_RASTER_B[j];
                 if (!(ra + rb < DCC_SUMME_MAX)) continue;
                 const int teil = (ra >= DCC_RASTER_A_BISHER && rb >= DCC_RASTER_B_BISHER) ? 0 : 1;
+                if (sl_interrupted(cx)) { st = SL_EINTR; break; }   /* je Rasterpunkt: eine Auswertung O(n k^2) */
                 const double f = dcc_fg_impl(n, k, Z, ra, rb, Qbar, g, d.work);
                 if (f < fb[teil]) { fb[teil] = f; ab[teil] = ra; bb[teil] = rb; }
             }

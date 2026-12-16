@@ -84,10 +84,13 @@
 /* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
 static constexpr auto NORM_EXP_GRENZE = 700.0;
 static constexpr auto ERFCX_N_MAX = 40;
+static constexpr auto ERFCX_N_GRUND = 6;   /* Grundtiefe des Kettenbruchs erfcx: N = 6 + ceil(140 / z^2) */
+static constexpr auto ERFCX_N_SKALA = 140.0;   /* Skalenfaktor der Kettenbruchtiefe bei kleinem z */
 static constexpr auto NORM_UEBERLAUF_FAKTOR = 2.0;
 static constexpr auto QN_NEWTON_IT_MAX = 12;
 static constexpr auto QN_TOL_FEIN = 0x1p-30;
 static constexpr auto QN_TOL_GROB = 0x1p-20;
+static constexpr auto QN_HALLEY_IT_MAX = 8;   /* Höchstzahl der Halley-Schritte in qnorm_low */
 
 
 #define Q_ZERO_AT 40.0          /* Q(x) < 2^-1075 für x > 38.6: Ergebnis 0 */
@@ -158,7 +161,7 @@ static int ntayS(double x, double *S)
 static double cf_erfcx(double z)
 {
     double z2 = 2.0 * z * z, t;
-    int N = 6 + (int) ceil(140.0 / (z * z)), k;
+    int N = ERFCX_N_GRUND + (int) ceil(ERFCX_N_SKALA / (z * z)), k;
     if (N > ERFCX_N_MAX) N = ERFCX_N_MAX;
     t = z2 + (double) (4 * N - 3);
     for (k = N - 1; k >= 1; k--)
@@ -353,7 +356,7 @@ static double qnorm_low(double p)
             if (fabs(d) <= QN_TOL_FEIN * fabs(x)) return x;
         }
     }
-    for (it = 0; it < 8; it++) {
+    for (it = 0; it < QN_HALLEY_IT_MAX; it++) {
         double res, ph, d;
         qn_eval(x, p, pm, &res, &ph);
         if (!(ph > 0.0)) break;

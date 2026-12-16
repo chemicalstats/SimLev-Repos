@@ -29,8 +29,8 @@
 //     days (dcode, 0 = NA), gueltig nur fuer Jahre 0 bis 9999 und Tage, die es im Monat gibt.
 //   - anchor "end": Monats-, Quartals- bzw. Jahresende - (days - 1), beim Monat ohne Tage vor dem Monatsersten.
 
-#ifndef SIMLEV_PREPARE_CORE_IMPL_H
-#define SIMLEV_PREPARE_CORE_IMPL_H
+#ifndef SLK_SIM_PREPARE_H
+#define SLK_SIM_PREPARE_H
 
 #if defined(__FAST_MATH__)
 #error "Gemeinsame Kerne duerfen nicht mit -ffast-math uebersetzt werden (Bitgleichheit)."
@@ -605,4 +605,4 @@ static inline void prep_from_flat(const PrepFlat& F, PrepIn& P) {
 
 }  // namespace simlev_prepare
 
-#endif  // SIMLEV_PREPARE_CORE_IMPL_H
+#endif  // SLK_SIM_PREPARE_H

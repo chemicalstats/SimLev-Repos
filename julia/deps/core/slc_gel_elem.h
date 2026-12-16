@@ -16,8 +16,8 @@
  * Reinraum:   geschrieben ohne Vorlage; kein Code aus R, Netlib, ACM- oder RSS-Algorithmen oder Paketen.
  * Prüforakel: –
  */
-#ifndef SLC_ELEM_H
-#define SLC_ELEM_H
+#ifndef SLC_GEL_ELEM_H
+#define SLC_GEL_ELEM_H
 
 #include <math.h>
 #include "slc.h"

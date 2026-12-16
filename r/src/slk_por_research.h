@@ -34,8 +34,8 @@
 //
 // Inhalt:     rv_pmin, rv_rho_linear, rv_p_adjust, rv_rank_tol, rv_nw_cov, boot_block_std, rv_svix_pretty, rv_op_12,
 //             rv_op_19, rv_op_20, rv_op_26, rv_op_28, rv_op_29, rv_op_30, rv_op_51, rv_op_52, rv_op_53, rv_op_41.
-#ifndef SIMLEV_RESEARCH_CORE_IMPL_H
-#define SIMLEV_RESEARCH_CORE_IMPL_H
+#ifndef SLK_POR_RESEARCH_H
+#define SLK_POR_RESEARCH_H
 
 // Gleitkomma wie im Pilot (slk_iho_core.h): Abbruch bei -ffast-math; kein
 // Zusammenziehen von a * b + c zu fma. Das Pragma steht nur dort, wo der Compiler
@@ -659,6 +659,7 @@ struct BkLp {
     std::vector<int> touched; std::vector<char> mark(nS, 0);
     int stall = 0;
     for (int it = 0; it < maxit; ++it) {
+      SIMLEV_CHECK_INTERRUPT();                                  // je Simplexschritt (O(Spalten + r^2), ab etwa 0,1 ms)
       if (it > 0 && it % LP_REFAKTOR_TAKT == 0 && !refactor()) return 3;
       duals(pi);
       for (int s = 0; s < nS; ++s) sig[s] = ra(key[s], pi);
@@ -915,6 +916,7 @@ static void min_cvar_p(int T, int N, const double* Ra, double alpha, const doubl
     yv = x; double t = 1.0, L = 1.0 / (alpha * sc);
     limit = 1.0;
     for (int it = 0; it < maxit; ++it) {
+      SIMLEV_CHECK_INTERRUPT();                                 // je Schritt (Gradient und Liniensuche, O(T N))
       const double fy = grad_f(yv, g); L /= 2.0;
       for (int ls = 0; ls < MINCVAR_LS_MAX; ++ls) {
         for (int i = 0; i <= N; ++i) tmp[i] = yv[i] - g[i] / L;
@@ -985,6 +987,7 @@ static void min_cdar_p(int T, int N, const double* Ra, double alpha, const doubl
   if (sc == 0.0) { for (int i = 0; i < N; ++i) wout[i] = best[i]; return; }
   const double sqN = std::sqrt((double) N);
   for (int it = 1; it <= iters; ++it) {
+    SIMLEV_CHECK_INTERRUPT();                                   // je Subgradientenschritt (O(T N))
     double pk = -INFINITY; int am = 0;
     for (int s = 0; s <= T; ++s) {
       slc_sum a = 0.0; for (int i = 0; i < N; ++i) a += CR[s * N + i] * w[i];
@@ -1548,7 +1551,7 @@ static void rv_risk_contrib(int64_t T, int64_t N, const double* w, const double*
     double v = 0.0;
     for (int64_t i = 0; i < T; ++i) if (L[(size_t) i] != L[(size_t) i]) code = 3;
     double p = 1 - alpha;
-    const double eps = 100 * 2.220446049250313e-16;
+    const double eps = NUM_QUANTIL_EPS_FAKTOR * 2.220446049250313e-16;
     if (!code && p == p && (p < -eps || p > 1 + eps)) code = 3;
     if (code) {
       for (int64_t i = 0; i < 3 * N + 3; ++i) out[i] = SIMLEV_NA;

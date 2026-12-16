@@ -52,8 +52,8 @@
 // Y. H. & Pedersen, L. H. (2012), Time Series Momentum, JFE 104(2); Ardila-Alvarez, D., Forró, Z. & Sornette, D.
 // (2015), The Acceleration Effect and Gamma Factor in Asset Pricing, SFI Research Paper 15-30. Eigene
 // Umsetzung.
-#ifndef SIMLEV_INDICATOR_MOM_H
-#define SIMLEV_INDICATOR_MOM_H
+#ifndef SLK_IND_MOM_H
+#define SLK_IND_MOM_H
 #include "slk_ind_grund.h"
 
 

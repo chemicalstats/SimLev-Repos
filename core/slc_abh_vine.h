@@ -17,8 +17,8 @@
  *   M[d,d], M[d-1,d-1], ..., M[1,1].
  * Threads: elementweise wie core/slc_abh_cop.h; Kanten in fester Reihenfolge – Ergebnis unabhängig von nthreads.
  */
-#ifndef SLC_VINE_H
-#define SLC_VINE_H
+#ifndef SLC_ABH_VINE_H
+#define SLC_ABH_VINE_H
 
 #include <stdint.h>
 
@@ -76,4 +76,4 @@ int sl_vine_sim(sl_ctx *cx, int d, const int *matrix, const int *e_var1, const i
 }
 #endif
 
-#endif /* SLC_VINE_H */
+#endif /* SLC_ABH_VINE_H */

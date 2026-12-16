@@ -74,6 +74,7 @@ void sl_r_format_real(int64_t n, const double *x, const unsigned char *na, int d
 {
     SlcCNum cnum_;   /* Zahltexte mit Dezimalpunkt unabhängig von der Spracheinstellung (seit 1.7.0) */
     int64_t i;
+    (void) na;       /* ohne Wirkung: ein Zustand für fehlende Werte (Schnittstelle unverändert) */
     int naflag = 0, posinf = 0, neginf = 0, neg = 0, have = 0;
     int rgt = 0, mxl = 0, mnl = 0, mxsl = 0, mxns = 0;
     /* seit 1.6.4: digits auf 0 ... 22 und nsmall auf 0 ... 20 geklemmt (die Huellen lehnen andere Werte
@@ -180,6 +181,7 @@ static void encode1(sbuf *b, double x, int isna_, int w, int d, int e, const cha
 {
     char tmp[1024];
     int len;
+    (void) isna_;    /* ohne Wirkung: fehlend heißt isnan(x) (ein Zustand) */
     /* seit 1.6.4 wie R encodeReal0: Breite höchstens NB - 1 = 999 Zeichen, Text in einem Puffer von NB = 1000
      * Byte (bis 1.6.3 rechtsbündig in 1024 Byte und hinten gekürzt: ab etwa 1000 Zeichen fehlte die Zahl ganz oder
      * teilweise, NA/NaN/Inf ohne Grenze) */

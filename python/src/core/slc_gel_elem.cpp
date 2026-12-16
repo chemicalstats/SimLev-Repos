@@ -107,6 +107,8 @@ static constexpr uint64_t ELEM_BITS_INF = 0x7ff0000000000000;          /* Bits v
 static constexpr uint64_t ELEM_BITS_NAH_UNTEN = 0x3fee000000000001;    /* log ohne Tabelle: über 15/16 ... */
 static constexpr uint64_t ELEM_BITS_NAH_OBEN = 0x3ff1000000000000;     /* ... und unter 17/16 */
 static constexpr double ELEM_SPLIT = 134217729.0;                /* 2^27 + 1: Teilung in 26 + 27 Bit (Veltkamp) */
+/* ELEM_RUND und nearbyint runden beide im aktuellen Rundungsmodus und setzen FE_TONEAREST voraus (dann nächste
+ * ganze Zahl, bei |a| < 2^51 für beide Formen bitgleich) */
 static constexpr double ELEM_RUND = 0x1.8p52;                    /* (a + 1,5 · 2^52) - 1,5 · 2^52: a auf ganz gerundet */
 static constexpr uint64_t ELEM_BITS_MANT = 0x000fffffffffffff;      /* Bits der Mantisse */
 static constexpr uint64_t ELEM_BITS_1_16 = 0x3fb0000000000000;      /* 1/16: log1p ohne Tabelle, expm1 als Reihe */
@@ -149,7 +151,7 @@ double slc_elem_exp(double x)
         if (x > SLC_EXP_INF) return INFINITY;
         if (x < SLC_EXP_NULL) return 0.0;
     }
-    const double kd = nearbyint(x * SLC_EXP_INVL);
+    const double kd = nearbyint(x * SLC_EXP_INVL);   /* nächste ganze Zahl (FE_TONEAREST, wie ELEM_RUND) */
     const int k = (int) kd;
     const double r1 = x - kd * SLC_EXP_L1, r2 = -kd * SLC_EXP_L2, r = r1 + r2;
     const double q = r * r * (SLC_EXP_C2 + r * (SLC_EXP_C3 + r * (SLC_EXP_C4 + r * SLC_EXP_C5)));
@@ -331,7 +333,7 @@ static inline void expm1_dd_(double x, double &hi, double &lo)
         lo = x2 * (SLC_EXPM1_C2 + x * p);
         return;
     }
-    const double kd = nearbyint(x * SLC_EXP_INVL);
+    const double kd = nearbyint(x * SLC_EXP_INVL);   /* nächste ganze Zahl (FE_TONEAREST, wie ELEM_RUND) */
     const int k = (int) kd;
     const double r1 = x - kd * SLC_EXP_L1, r2 = -kd * SLC_EXP_L2, r = r1 + r2;
     const double q = r * r * (SLC_EXP_C2 + r * (SLC_EXP_C3 + r * (SLC_EXP_C4 + r * SLC_EXP_C5)));

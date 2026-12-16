@@ -64,8 +64,8 @@
  *
  * Diese Datei ist reines C99 und auch aus C++ nutzbar.
  */
-#ifndef SIMLEV_CORE_H
-#define SIMLEV_CORE_H
+#ifndef SLK_IHO_CORE_H
+#define SLK_IHO_CORE_H
 
 #include <limits.h>
 #include <stdint.h>

@@ -95,10 +95,10 @@ function optim(par, fn, gr = nothing; method = "Nelder-Mead", lower = -Inf, uppe
     end
     len = ccall((:sl_opt_wsize, LIBSLC), Int64, (Cint, Cint), Cint(m), Cint(n))
     ws = zeros(Float64, len)
-    plo = lo === nothing ? Ptr{Float64}(C_NULL) : pointer(lo)
-    phi = hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi)
     cx = _ctx()
     st = GC.@preserve lo hi ps begin
+        plo = lo === nothing ? Ptr{Float64}(C_NULL) : pointer(lo)   # Zeiger erst innerhalb von GC.@preserve
+        phi = hi === nothing ? Ptr{Float64}(C_NULL) : pointer(hi)
         ctrl = Ref(_opt_ctrl(c, ps))
         ccall((:sl_opt_init, LIBSLC), Cint,
               (Ptr{Cvoid}, Cint, Cint, Ptr{Float64}, Ptr{Float64}, Ptr{Float64}, Ref{OptCtrl}, Cint, Ptr{Float64}),

@@ -22,8 +22,8 @@
  * Threads: elementweise ohne Zustand zwischen Punkten, Summen in einem Thread (sl_r_sum) – Ergebnis unabhängig von
  *   nthreads (<= 0: Zahl der Prozessoren).
  */
-#ifndef SLC_COP_H
-#define SLC_COP_H
+#ifndef SLC_ABH_COP_H
+#define SLC_ABH_COP_H
 
 #include <stdint.h>
 
@@ -99,4 +99,4 @@ void sl_cop_indep_test(int64_t n, double tau, double *stat, double *pval) SL_NOT
 }
 #endif
 
-#endif /* SLC_COP_H */
+#endif /* SLC_ABH_COP_H */

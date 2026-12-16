@@ -1,9 +1,8 @@
-# SLib – Hüllen der C-Bibliothek slc über ccall: lineare Algebra, Matrixprodukt,
-# kleinste Quadrate und Logit-IRLS, Stineman-Interpolation, Glättungsspline, Kerndichte.
+# SLib – Hüllen der C-Bibliothek slc über ccall: Kerndichte (bw_silverman, kde).
 #
 # Wird innerhalb von `module SLib` (slib.jl) eingebunden und nutzt dessen Kontext (_ctx/_finish)
-# und LIBSLC. Gegenstück zu r/R/kon_slc_linalg.R (R) und python/simlev/_gla_lib_linalg.py (Python). Die
-# Rechnung steht in deps/core/slc_{gla_linalg,gla_matmul,gla_lsq,gla_stine,gla_spline,gmo_kde}.cpp (Kopien von core/).
+# und LIBSLC. Gegenstück zu r/R/stu_slc_linalg.R (R) und python/simlev/_gmo_lib_linalg.py (Python). Die
+# Rechnung steht in deps/core/slc_gmo_kde.cpp (Kopie von core/).
 # Fehlertexte und Warnungen kommen aus dem Kern. Matrizen sind AbstractMatrix (spaltenweise wie
 # in C), Vektoren AbstractVector bzw. Zahlen. Benannte Ergebnisse als Dict{String,Any}.
 #

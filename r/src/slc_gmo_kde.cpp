@@ -35,6 +35,7 @@
 static constexpr auto KDE_Z2_MAX = 1500.0;
 static constexpr auto KDE_DIREKT_MAX = 1e8;
 static constexpr auto KDE_IQR_TEILER = 1.34;
+static constexpr int64_t KDE_POLL_WERTE = (int64_t) 1 << 18;   /* Abbruchpruefung je ~260000 Kernwerte (einige ms) */
 
 
 static double kern(double z) { return z * z > KDE_Z2_MAX ? 0.0 : sl_exp(-0.5 * z * z); }
@@ -62,14 +63,15 @@ int sl_kde(sl_ctx *cx, int64_t n, const double *x, const double *w, double bw,
     c0 = SLC_M_1_SQRT2PI / bw;
     for (i = 0; i < n; i++) if (x[i] < from || x[i] > to) { inside = 0; break; }
     if ((double) n * (double) ngrid <= KDE_DIREKT_MAX || !inside) {
+        int64_t arbeit = 0;                    /* Kernwerte seit der letzten Abbruchpruefung (je Gitterpunkt n) */
         for (j = 0; j < ngrid; j++) {
             s = 0.0;
             for (i = 0; i < n; i++) {
                 wi = w ? w[i] : 1.0;
                 s += wi * kern((xgrid[j] - x[i]) / bw);
-                SL_POLL(cx, i);
             }
             y[j] = w ? s * c0 : s * c0 / (double) n;
+            if ((arbeit += n) >= KDE_POLL_WERTE) { arbeit = 0; if (sl_interrupted(cx)) return SL_EINTR; }
         }
         return SL_OK;
     }
@@ -91,10 +93,14 @@ int sl_kde(sl_ctx *cx, int64_t n, const double *x, const double *w, double bw,
     for (k = 0; k < ngrid; k++) cnt[k] = slc_acc_val(&ca[k]);
     free(ca);
     for (k = 0; k < ngrid; k++) kv[k] = kern((double) k * step / bw);
-    for (j = 0; j < ngrid; j++) {
-        s = 0.0;
-        for (k = 0; k < ngrid; k++) s += cnt[k] * kv[j > k ? j - k : k - j];
-        y[j] = w ? s * c0 : s * c0 / (double) n;
+    {
+        int64_t arbeit = 0;                    /* Faltung: ngrid Produkte je Gitterpunkt */
+        for (j = 0; j < ngrid; j++) {
+            s = 0.0;
+            for (k = 0; k < ngrid; k++) s += cnt[k] * kv[j > k ? j - k : k - j];
+            y[j] = w ? s * c0 : s * c0 / (double) n;
+            if ((arbeit += ngrid) >= KDE_POLL_WERTE) { arbeit = 0; if (sl_interrupted(cx)) { free(cnt); free(kv); return SL_EINTR; } }
+        }
     }
     free(cnt); free(kv);
     return SL_OK;

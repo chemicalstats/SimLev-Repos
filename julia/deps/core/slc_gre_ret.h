@@ -17,8 +17,8 @@
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/ret_fuzz.R und depr_fuzz.R (gegen R 1.6.6), die Familien der
  *             Kerne, die sl_ret_quot rufen, und der Katalog.
  */
-#ifndef SLC_RET_H
-#define SLC_RET_H
+#ifndef SLC_GRE_RET_H
+#define SLC_GRE_RET_H
 
 #include <stdint.h>
 

@@ -2,8 +2,8 @@
 // (ind_ret_, ind_ret1_) und die Prüfung der Wirtsmakros SIMLEV_IND_VIEW/SIMLEV_IND_PTR. Eingebunden vom Verteiler
 // slk_ind_core.h vor den Familien und von jeder Familie (slk_ind_roll.h bis slk_ind_signal.h) selbst, so dass keine
 // Familie auf den Verteiler zurückgreift.
-#ifndef SIMLEV_IND_GRUND_H
-#define SIMLEV_IND_GRUND_H
+#ifndef SLK_IND_GRUND_H
+#define SLK_IND_GRUND_H
 
 #if defined(__FAST_MATH__)
 #error "Gemeinsame Kerne duerfen nicht mit -ffast-math uebersetzt werden (Bitgleichheit)."
@@ -29,6 +29,15 @@
 
 namespace simlev {
 namespace ind {
+
+// Abbruchpruefung der Fensterkerne (seit 1.8.2): poll(w) zaehlt die Rechenschritte
+// einer Zeile (etwa die Fensterlaenge) und ruft alle IND_POLL_SCHRITTE Schritte SIMLEV_CHECK_INTERRUPT() (wirft beim
+// Abbruch; die Kerne halten Arbeitsspeicher nur in std::vector)
+#define IND_POLL_SCHRITTE ((int64_t) 1 << 20)
+struct ind_poll {
+  int64_t a = 0;
+  void operator()(int64_t w) { if ((a += w) >= IND_POLL_SCHRITTE) { a = 0; SIMLEV_CHECK_INTERRUPT(); } }
+};
 
 
 // Renditen aus Kursen nur ueber die gemeinsame Renditefunktion (core/slc_gre_ret.cpp): out[k] = Rendite(b[k sb], a[k sa])

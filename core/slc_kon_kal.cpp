@@ -122,7 +122,7 @@ static int bezug_(sl_ctx *cx, int64_t k, const double *md, int64_t p, int64_t *v
         for (i = 0; i < k; i++) {
             double t;
             vor1[i] = i - 1;
-            if (!ganz_(md[i], 1e15, &z)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_macro: Tag");
+            if (!ganz_(md[i], KAL_TAG_MAX, &z)) return sl_fail(cx, SL_EARG, "interner Fehler: kal_macro: Tag");
             t = (double) sl_kal_monat(z, -12);
             lo = 0; hi = k;                                    /* md aufsteigend */
             while (lo < hi) { mid = lo + (hi - lo) / 2; if (md[mid] <= t) lo = mid + 1; else hi = mid; }
@@ -134,7 +134,10 @@ static int bezug_(sl_ctx *cx, int64_t k, const double *md, int64_t p, int64_t *v
     w = (tag_index_ *) malloc(sizeof(tag_index_) * (size_t) (k > 0 ? k : 1));
     if (!key || !w) { free(key); free(w); return sl_fail(cx, SL_ENOMEM, "kal_macro: kein Speicher"); }
     for (i = 0; i < k; i++) {
-        if (!ganz_(md[i], 1e15, &z)) { free(key); free(w); return sl_fail(cx, SL_EARG, "interner Fehler: kal_macro: Tag"); }
+        if (!ganz_(md[i], KAL_TAG_MAX, &z)) {
+            free(key); free(w);
+            return sl_fail(cx, SL_EARG, "interner Fehler: kal_macro: Tag");
+        }
         key[i] = schluessel_(z, unit);
         w[i].v = (double) key[i]; w[i].i = i;
     }

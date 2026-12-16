@@ -82,8 +82,8 @@
 // Decyclers (TASC 09/2015); The Ultimate Smoother (TASC 42(4), 2024); The CG Oscillator (TASC 05/2002); Kalman, R. E.
 // (1960), J. Basic Engineering 82(1); TA-Lib ta_MAMA.c, ta_HT_TRENDLINE.c, ta_HT_TRENDMODE.c (BSD, nur gelesen).
 // Eigene Umsetzung.
-#ifndef SIMLEV_INDICATOR_EHLERS_H
-#define SIMLEV_INDICATOR_EHLERS_H
+#ifndef SLK_IND_EHLERS_H
+#define SLK_IND_EHLERS_H
 #include "slk_ind_grund.h"
 
 
@@ -455,7 +455,9 @@ static void ind_kalman(const double* x, int64_t len, double q, double* out) {
 static void ind_cog(const double* x, int64_t len, int64_t n, double* out) {
   ind_fill_na(out, len);
   double vor = SIMLEV_NA;
+  ind_poll poll;
   for (int64_t t = n - 1; t < len; ++t) {
+    poll(n);
     slc_sum num = 0.0, den = 0.0;
     for (int64_t i = 0; i < n; ++i) {
       num += (double) (i + 1) * x[t - i];

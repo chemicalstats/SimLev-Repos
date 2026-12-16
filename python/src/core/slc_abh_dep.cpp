@@ -24,6 +24,7 @@ static constexpr auto DEP_FENSTER_MIN = 10;
 static constexpr auto DEP_PAAR_N_MIN = 20;
 static constexpr auto DEP_DCC_EIG_MIN = 1e-8;
 static constexpr auto DEP_BOOT_GUELTIG_ANTEIL = 0.5;
+static constexpr int64_t DEP_POLL_VERGLEICHE = (int64_t) 1 << 22;   /* Abbruchpruefung je ~4 Mio. Vergleiche (einige ms) */
 
 
 namespace {
@@ -221,16 +222,20 @@ int sl_dep_regime_breaks(sl_ctx *cx, int64_t n, const double *cv, int k, double 
     sl_r_seq_out(0.0, 1.0, (int64_t) k + 1, pr);
     if (m == 0) return SL_OK;                            /* u leer: keine Grenzen */
     if (sl_r_quantile(m, v, (int64_t) k + 1, pr, 7, qs) != 0) return sl_fail(cx, SL_ENOMEM, "dep_regime_breaks: kein Speicher");
-    /* u = sort(unique(cv[is.finite(cv)])): erstes Vorkommen bleibt (-0 == 0), dann aufsteigend */
+    /* u = sort(unique(cv[is.finite(cv)])): erstes Vorkommen bleibt (-0 == 0), dann aufsteigend. Beide Schleifen sind
+     * quadratisch: Abbruchpruefung nach der Zahl der Vergleiche (arbeit), nicht nach i */
+    int64_t arbeit = 0;
     for (i = 0; i < n; i++) {
         if (!isfinite(cv[i])) continue;
         for (j = 0; j < nu; j++) if (u[j] == cv[i]) break;
         if (j == nu) u[nu++] = cv[i];
+        if ((arbeit += j + 1) >= DEP_POLL_VERGLEICHE) { arbeit = 0; if (sl_interrupted(cx)) return SL_EINTR; }
     }
     for (i = 1; i < nu; i++) {                           /* Einfügen, stabil (keine gleichen Werte mehr) */
         const double t = u[i];
         for (j = i; j > 0 && u[j - 1] > t; j--) u[j] = u[j - 1];
         u[j] = t;
+        if ((arbeit += i - j + 1) >= DEP_POLL_VERGLEICHE) { arbeit = 0; if (sl_interrupted(cx)) return SL_EINTR; }
     }
     ni = k - 1;
     if (nu < 2 || ni < 1) return SL_OK;

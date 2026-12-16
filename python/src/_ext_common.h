@@ -158,10 +158,18 @@ template <class... A> [[noreturn]] inline void fail(const char* fmt, A... a) {
 #pragma GCC diagnostic pop
 #endif
 
-/* SIMLEV_CHECK_INTERRUPT: nur mit gehaltener GIL (Kerne mit Abbruchpruefung laufen
- * ohne Py_BEGIN_ALLOW_THREADS, siehe run(..., false)) */
+/* SIMLEV_CHECK_INTERRUPT: mit gehaltener GIL direkt (run(..., false)); laeuft der Kern ohne GIL
+ * (run mit release_gil, seit 1.8.2 auch Kerne mit Abbruchpruefung), wird sie fuer die Abfrage kurz genommen,
+ * wie in py_interrupted_nogil (_ext_slc_hull.h). Die Ausnahme (KeyboardInterrupt) bleibt gesetzt. */
 inline void check_interrupt() {
-    if (PyErr_CheckSignals() != 0) throw Interrupted();
+    if (PyGILState_Check()) {
+        if (PyErr_CheckSignals() != 0) throw Interrupted();
+        return;
+    }
+    PyGILState_STATE g = PyGILState_Ensure();
+    const int r = PyErr_CheckSignals();
+    PyGILState_Release(g);
+    if (r != 0) throw Interrupted();
 }
 
 /* Ergebnisfelder der Kerne (SIMLEV_NUM, SIMLEV_MATRIX, SIMLEV_COPY ...): C++-Speicher je

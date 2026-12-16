@@ -8,8 +8,8 @@
  *             übergebenen Strom.
  * Prüfung:    Gleichlauf tests/werkzeuge/gleichlauf/ps_fuzz.R (gegen R 1.6.6) und der Katalog (forschung).
  */
-#ifndef SLC_PS_H
-#define SLC_PS_H
+#ifndef SLC_UEB_PS_H
+#define SLC_UEB_PS_H
 
 #include <stdint.h>
 
@@ -50,4 +50,4 @@ int sl_ps_neighbours_knn(sl_ctx *cx, int64_t n, int p, const double *X, double k
 }
 #endif
 
-#endif /* SLC_PS_H */
+#endif /* SLC_UEB_PS_H */

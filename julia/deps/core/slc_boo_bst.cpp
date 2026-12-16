@@ -33,6 +33,7 @@ static constexpr auto BST_TAIL_N_MIN = 20;
 static constexpr auto BST_TAIL_N_EMP = 5;
 static constexpr auto BST_LSFIT_TOL = 1e-7;
 static constexpr auto BST_LOGIT_MAXIT = 25;
+static constexpr int64_t BST_POLL_WERTE = (int64_t) 1 << 22;   /* Abbruchpruefung je ~4 Mio. Schritte (einige ms) */
 static constexpr auto BST_LOGIT_TOL = 1e-8;
 static constexpr auto BST_POOL_N_MIN = 10;
 static constexpr auto BST_AR_N_MIN = 30;
@@ -175,12 +176,14 @@ int sl_bst_ess_alloc(sl_ctx *cx, int64_t m, const double *ess, const int32_t *gr
     try {
         vec q((size_t) m), d((size_t) m), pos;
         std::vector<int64_t> o((size_t) m);
+        int64_t arbeit = 0;                     /* Schritte seit der letzten Abbruchpruefung (beide Schleifen O(m^2)) */
         for (i = 0; i < m; i++) {
             double nv = 1.0;
             if (group) {
                 int64_t c = 0;
                 for (j = 0; j < m; j++) c += group[j] == group[i];
                 nv = (double) c;
+                if ((arbeit += m) >= BST_POLL_WERTE) { arbeit = 0; if (sl_interrupted(cx)) return SL_EINTR; }
                 weight_alloc[i] = (1 / ess[i]) / nv;
             } else {
                 weight_alloc[i] = 1 / ess[i];
@@ -197,7 +200,7 @@ int sl_bst_ess_alloc(sl_ctx *cx, int64_t m, const double *ess, const int32_t *gr
             for (i = 0; i < m; i++) if (n_sims[i] == n_sims[i] && (b < 0 || n_sims[i] > n_sims[b])) b = i;
             if (b < 0) break;
             n_sims[b] -= 1;
-            SL_POLL(cx, b);
+            if ((arbeit += 2 * m) >= BST_POLL_WERTE) { arbeit = 0; if (sl_interrupted(cx)) return SL_EINTR; }
         }
         const double miss = budget - sl_r_sum(m, n_sims, 0);
         if (miss > 0) {

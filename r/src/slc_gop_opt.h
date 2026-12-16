@@ -50,8 +50,8 @@
  *   endlich", ebenso Startwert bzw. Gradient am Startwert), SL_EINTR (Benutzerabbruch, je
  *   Iteration geprüft). Ein nicht endlicher Wert während der Suche zählt als +Inf.
  */
-#ifndef SLC_OPT_H
-#define SLC_OPT_H
+#ifndef SLC_GOP_OPT_H
+#define SLC_GOP_OPT_H
 
 #include "slc.h"
 
@@ -143,4 +143,4 @@ double sl_fmin(double ax, double bx, sl_fn1 f, void *data, double tol) SL_NOTHRO
 }
 #endif
 
-#endif /* SLC_OPT_H */
+#endif /* SLC_GOP_OPT_H */

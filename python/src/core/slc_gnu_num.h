@@ -49,8 +49,8 @@
  * Prüforakel: R 1.6.6 von SimLev (Gleichlauf: prec_fuzz.R, st_fuzz.R, pbo_fuzz.R, pf_fuzz.R, sim_fuzz.R, metric_fuzz.R,
  *             da_fuzz.R, Katalog).
  */
-#ifndef SLC_NUM_H
-#define SLC_NUM_H
+#ifndef SLC_GNU_NUM_H
+#define SLC_GNU_NUM_H
 
 #include <math.h>
 #include <stdint.h>
@@ -65,6 +65,7 @@
 
 /* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
 static constexpr auto NUM_SD_EPS_FAKTOR = 16.0;
+static constexpr auto NUM_QUANTIL_EPS_FAKTOR = 100.0;   /* Toleranz von p auf [0, 1] in sl_num_tail_mean: 100 eps */
 
 
 #define SL_SD_FLACH 1e-10
@@ -155,7 +156,7 @@ static inline double sl_num_lrv(int64_t n, const double *a, const double *b, dou
 
 static inline double sl_num_tail_mean(int64_t n, const double *x, double p, double *w, int *code)
 {
-    const double eps = 100 * 2.220446049250313e-16;
+    const double eps = NUM_QUANTIL_EPS_FAKTOR * 2.220446049250313e-16;
     double v;
     int64_t i, m = 0;
     *code = 0;

@@ -25,6 +25,9 @@
 
 #include "slc.h"
 
+/* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
+static constexpr auto KAL_TAG_MAX = 1e15;   /* größter Betrag eines ganzen Tages (Tagesnummer), sonst nicht gültig */
+
 #ifdef __cplusplus
 extern "C" {
 #endif

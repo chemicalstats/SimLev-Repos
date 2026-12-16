@@ -24,14 +24,10 @@
 #ifndef SLK_IND_RESEARCH_H
 #define SLK_IND_RESEARCH_H
 
-// Gleitkomma wie im Pilot (slk_iho_core.h): Abbruch bei -ffast-math; kein
-// Zusammenziehen von a * b + c zu fma. Das Pragma steht nur dort, wo der Compiler
-// fma ueberhaupt erzeugen kann (__FP_FAST_FMA, etwa aarch64 oder -mfma): auf
-// x86-64 ohne FMA ist -ffp-contract=off wirkungslos, das GCC-Pragma optimize
-// veraendert dort aber die Codeerzeugung der ganzen Datei (geprueft), und R soll
-// denselben Maschinencode wie vor der Teilung ausfuehren. Python baut immer mit
-// -ffp-contract=off (setup.py) und setzt SIMLEV_FP_CONTRACT_BY_FLAG; Julia ebenso
-// (julia/deps/build.jl, C-ABI-Huelle in libslc).
+// Gleitkomma: Diese Datei setzt selbst kein Pragma und prueft __FAST_MATH__ nicht. Abbruch bei -ffast-math und
+// (nur unter Clang) #pragma STDC FP_CONTRACT OFF stehen in slc_gkx_internal.h (hier eingebunden).
+// GCC beachtet das Pragma nicht und bekommt -ffp-contract=off als Schalter: R (r/src/Makevars), Python (setup.py)
+// und Julia (julia/deps/build.jl) uebersetzen damit und setzen SIMLEV_FP_CONTRACT_BY_FLAG.
 
 #include "slc_gkx_internal.h"
 #include "slc_gnu_rbase.h"
@@ -50,7 +46,8 @@
 
 namespace simlev {
 
-// op 60: uebrige Rechnungen von optimize und analysis_tests, par[0] = Art (Beschreibung bei research_vec). Bausteine
+// Baustein fuer op 60 (rv_oa_unique); op 60 selbst steht in slk_iba_verteiler.h (rv_optat): uebrige Rechnungen von
+// optimize und analysis_tests, par[0] = Art (Beschreibung bei research_vec). Bausteine dort
 // wie in R: quantile() ueber sl_r_quantile, seq() ueber sl_r_seq_out, .bincode ueber sl_r_bincode, findInterval() ueber
 // sl_r_findinterval, median() ueber sl_r_median, mean() logischer Werte ueber sl_r_mean_int, colMeans()/rowSums()/sum()
 // ueber sl_r_colsums/sl_r_rowsums/sl_r_sum, round() ueber sl_r_fround, .cagr_q ueber sl_cagr_q, min()/max() wie R ueber
@@ -79,8 +76,8 @@ static std::vector<double> rv_oa_unique(int64_t n, const double* x, bool sortier
   return u;
 }
 
-// op 62: uebrige Rechnungen von signals, tactical, planning und tax_tariff, par[0] = Art (Beschreibung bei
-// research_vec). Bausteine wie in R: mean() ueber sl_r_mean, filter(method = "recursive") ueber sl_r_filter_rec, sum()
+// Baustein fuer op 62 (rv_tsp_ema); op 62 selbst steht in slk_iba_verteiler.h (rv_tsp): uebrige Rechnungen von
+// signals, tactical, planning und tax_tariff, par[0] = Art (Beschreibung bei research_vec). Bausteine dort wie in R: mean() ueber sl_r_mean, filter(method = "recursive") ueber sl_r_filter_rec, sum()
 // ueber sl_r_sum.
 
 // EMA auf v[s, e): Start mit dem Mittel der ersten n Werte (davor NA), danach filter(a v, 1 - a, "recursive") mit

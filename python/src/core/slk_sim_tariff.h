@@ -36,8 +36,8 @@
 //     m2 = trunc(round((m1 + b) u s, 6)) / s, v = m2 + c, sonst v = (a u + b) u + c;
 //     ESt = max(0, floor(round(v, 6))) / Kurs (ungerundet in EUR); Soli auf E * Kurs wie oben, dann / Kurs.
 
-#ifndef SIMLEV_TARIFF_CORE_IMPL_H
-#define SIMLEV_TARIFF_CORE_IMPL_H
+#ifndef SLK_SIM_TARIFF_H
+#define SLK_SIM_TARIFF_H
 
 // Gleitkomma wie in den uebrigen Kernen (slk_iho_core.h): kein fast-math, kein fma.
 #if defined(__FAST_MATH__)

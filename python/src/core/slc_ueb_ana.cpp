@@ -3,17 +3,8 @@
  */
 #include "slc_ueb_ana.h"
 #include "slc_gkx_internal.h"
-#include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
-#include "slc_gla_linalg.h"
 #include "slc_gnu_num.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
-#include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
-#include "slc_gnu_rbase2.h"
-#include "slc_gre_ret.h"
 
 #include <math.h>
 #include <stdlib.h>

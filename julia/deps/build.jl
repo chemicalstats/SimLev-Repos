@@ -85,8 +85,8 @@ function build()
         for k in 1:par:length(srcs)
             ps = [run(Cmd([cxx..., CXXFLAGS..., lay..., THREAD_FLAGS..., "-c", srcs[i], "-o", objs[i]]); wait = false)
                   for i in k:min(k + par - 1, length(srcs))]
+            foreach(wait, ps)
             for q in ps
-                wait(q)
                 success(q) || error("SimLev: Übersetzen fehlgeschlagen: $(q.cmd)")
             end
         end

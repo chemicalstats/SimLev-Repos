@@ -99,13 +99,8 @@
 
 #include "slc_gel_rbase.h"
 
-#include "slc_gka_rbase.h"
-
-#include "slc_gla_rbase.h"
-
 #include "slc_gnu_rbase.h"
 
-#include "slc_gop_rbase.h"
 #include "slk_gnu_la.h"
 #include "slk_sim_tariff.h"
 #include "slc_gel_elem.h"

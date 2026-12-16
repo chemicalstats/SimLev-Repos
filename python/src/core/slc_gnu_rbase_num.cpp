@@ -36,15 +36,8 @@
 #include <math.h>
 #include <stdint.h>
 
-#include "slc_gel_rbase.h"
-
-#include "slc_gka_rbase.h"
-
-#include "slc_gla_rbase.h"
-
 #include "slc_gnu_rbase.h"
 
-#include "slc_gop_rbase.h"
 #include "slc_gel_elem.h"
 
 typedef long double ldouble;

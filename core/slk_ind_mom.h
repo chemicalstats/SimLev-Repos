@@ -526,8 +526,7 @@ static void ind_tsi(const double* x, int64_t len, int64_t lg, int64_t sh, int64_
 static void ind_cci(const double* x, int64_t len, int64_t n, double c, double* out) {
   ind_fill_na(out, len);
   if (n > len) return;
-  std::vector<double> m((std::size_t) len), hi((std::size_t) len), lo((std::size_t) len);
-  ind_roll_mean(x, len, n, m.data());
+  std::vector<double> hi((std::size_t) len), lo((std::size_t) len);
   ind_roll_max(x, len, n, hi.data());
   ind_roll_min(x, len, n, lo.data());
   const double dn = (double) n;

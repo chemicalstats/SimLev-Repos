@@ -1053,6 +1053,7 @@ tactical_simulation <- function(data, weights, rebalance = c("switch", "month", 
   .e5_data_dates(data, fn, "data$date")                   # seit 1.6.4
   if (!inherits(weights, "SimLevWeights")) stop(chk_msg("b2b.m_tactical_simulation"))
   chk_int1(lag, fn, "lag", lo = 0)                       # seit 1.6.4 ohne Abschneiden
+  chk_max(lag, SL_MAX_TAGE, fn, "lag")
   if (!is.list(asset_args) || is.data.frame(asset_args)) chk_stop("liste", fn, "asset_args")
   sim_args <- list(...)
   nm <- names(sim_args) %||% character(0)

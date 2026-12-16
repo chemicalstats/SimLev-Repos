@@ -736,6 +736,7 @@ function series_check(data; columns = nothing, jump = 20, stale = 10, revert = 0
     end
     jump = chk_num1(jump, fn, "jump"; lo = 0)
     stale = chk_int1(stale, fn, "stale"; lo = 1)
+    chk_max(stale, SimLev.SL_MAX_N, fn, "stale")
     revert = chk_num1(revert, fn, "revert"; lo = 0)
     data = SimLev.as_rframe(data)
     data = _as_frame(data)

@@ -9,7 +9,6 @@ import math
 
 import numpy as np
 
-from . import _ext
 
 __all__ = []
 

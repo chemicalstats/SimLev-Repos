@@ -92,8 +92,9 @@ series_shift_return <- function(data, columns, target, type = c("returns", "pric
   # Abstaende: Zielrendite bei Jahresdaten 3.59 statt 4 %)
   # seit 1.7.0: ppy im Kern (sl_kal_ppy, (n - 1) / Spanne der vorhandenen Daten in Jahren)
   if (is.null(ppy)) ppy <- if (!is.null(dd)) .Call(C_sl_kal_ppy, as.double(dd), NULL, 3L) else 252
-  shift <- stats::setNames(numeric(length(columns)), columns)
-  for (k in columns) {
+  ucol <- unique(columns)   # doppelt genannte Spalte nur einmal verschieben
+  shift <- stats::setNames(numeric(length(ucol)), ucol)
+  for (k in ucol) {
     # seit 1.7.0 im Kern (core/slc_gre_ret.cpp, sl_ret_shift): mittlere Log-Rendite (Renditen: Mittel der Logarithmen;
     # Kurse seit 1.6.5 aus erstem und letztem vorhandenen Kurs in Zeitfolge ueber ihren Abstand), Verschiebung je
     # Zeile bzw. als Trend nach Zeitfolge, shift = 100 expm1(delta ppy)

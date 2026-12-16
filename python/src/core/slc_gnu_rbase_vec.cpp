@@ -12,7 +12,7 @@
  *               Viertelung von from und to) und seq(from, to, by) für Doubles (Anzahl (to − from)/by + 1e-10
  *               abgeschnitten, Begrenzung auf to wie pmin/pmax) (?seq, ?Colon).
  *             - median.default: partielle Sortierung um die Mitte (sl_r_psort) und Mittel der beiden mittleren
- *               Werte wie mean() (long double; ganzzahlige Eingaben über das ganzzahlige Mittel); NA ohne na.rm
+ *               Werte wie mean() (kompensiert (Neumaier); ganzzahlige Eingaben über das ganzzahlige Mittel); NA ohne na.rm
  *               und leere Eingabe ergeben NA (?median).
  *             - utils::combn(n, k) (seit 1.7.0): alle k-Teilmengen von 1..n in lexikographischer Reihenfolge, eine je
  *               Spalte; die Anzahl wie R als ganze Zahl (über .Machine$integer.max nicht darstellbar, ?combn).

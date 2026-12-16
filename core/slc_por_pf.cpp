@@ -2,7 +2,7 @@
  * Verfahren:  Rechenfolge der R-Rümpfe von SimLev 1.6.6 (frühere Datei optimize.R: .opt_cov mit .opt_lw_rows, .risk_parity, .hrp,
  *             Masken von portfolio_cpcv) mit denselben Bausteinen: sl_r_cov (cov), sl_crossprod, sl_matmul,
  *             sl_eigen_sym, sl_r_cov2cor (stats::cov2cor), sl_r_dist/sl_r_hclust (dist, hclust single), sl_solve_spd,
- *             sl_r_sum/sl_r_mean/sl_r_colsums (long double wie R; rowSums je Zeile = sl_r_sum der Zeile), sl_r_pow1/sl_r_pow_rec (R's ^),
+ *             sl_r_sum/sl_r_mean/sl_r_colsums (kompensiert (Neumaier) wie R; rowSums je Zeile = sl_r_sum der Zeile), sl_r_pow1/sl_r_pow_rec (R's ^),
  *             sl_r_log1 (R's log). Ledoit & Wolf (2004): Schrumpfung auf m I mit den Zeilensummen je Beobachtung;
  *             EWMA mit Halbwertszeit min(52, max(5, T / 4)); denoise nach Laloux et al. (1999) mit der Grenze
  *             (1 + sqrt(N / T))^2 und rekursiver Behandlung der Anlagen ohne Schwankung; Gerber et al. (2022)
@@ -17,10 +17,8 @@
 #include "slc_gkx_internal.h"
 #include "slc_gla_linalg.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
 #include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 
 #include <limits.h>
@@ -138,7 +136,7 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
                     const double a = (xi * xj) - S1[i + j * N];
                     buf[k] = a * a;
                 }
-            acc[t] = sl_r_sum((int64_t) NN, buf.data(), 0) / (double) N;   /* = rowSums der Zeile (long double, Folge) */
+            acc[t] = sl_r_sum((int64_t) NN, buf.data(), 0) / (double) N;   /* = rowSums der Zeile (kompensiert, Folge) */
             SL_POLL(cx, t);
         }
         const double b2 = rmin2(d2, sl_r_sum(T, acc.data(), 0) / ((double) T * (double) T));
@@ -153,6 +151,10 @@ int cov_rec(sl_ctx *cx, int64_t T, int64_t N, const double *R, int type, double 
         return SL_OK;
     }
     if (type == 3) {                                                     /* EWMA */
+        if (T == 0) {                                                    /* ohne Zeilen: nicht definiert (wie T = 1) */
+            for (size_t k = 0; k < NN; k++) out[k] = NAN;
+            return SL_OK;
+        }
         vec w((size_t) T), e((size_t) T), RW((size_t) T * N), mu((size_t) N), Xs((size_t) T * N), C(NN), w2((size_t) T);
         double hl = (double) T / 4;
         if (!(hl >= 5)) hl = hl != hl ? hl : 5;
@@ -462,9 +464,8 @@ int sl_pf_cpcv_masks(sl_ctx *cx, int64_t T, const int32_t *grp, int k, const int
     }
     for (t = 0; t < T; t++) {
         if (test[t] && (t == T - 1 || !test[t + 1])) {
-            a = t + 2; b = t + 1 + after;           /* drop_rows(e + 1, e + max(purge, embargo)) */
-            if (a < 1) a = 1;
-            if (b > T) b = T;
+            a = t + 2;                              /* drop_rows(e + 1, e + max(purge, embargo)) */
+            b = after >= T - (t + 1) ? T : t + 1 + after;
             for (u = a; u <= b; u++) train[u - 1] = 0;
         }
     }

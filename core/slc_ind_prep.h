@@ -1,6 +1,5 @@
 /* core/slc_ind_prep.h – Momentum-Scores (SimLev core, seit 1.6.0)
- * Inhalt:     sl_mom_back, sl_mom_score, sl_mom_score_w, sl_mom_score_td (Umsetzung in slc_ind_prep.cpp);
- *             Typ sl_range_fn.
+ * Inhalt:     sl_mom_back, sl_mom_score, sl_mom_score_w, sl_mom_score_td (Umsetzung in slc_ind_prep.cpp).
  * Zweck:      Rechenarbeit, die bis 1.5.2 jede Sprache selbst erledigte (R, Python, Julia je eine Fassung), in
  *             einem Kern. Eingabeprüfung, Meldungen und Ergebnisobjekte bleiben in den Sprachen.
  * Bitgleich:  Die Kerne rechnen dieselben Operationen in derselben Reihenfolge wie R 1.5.2 (Mittel über die
@@ -16,8 +15,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-typedef void (*sl_range_fn)(void *arg, int64_t lo, int64_t hi, int part);
 
 /* ── Momentum-Scores (slc_ind_prep.cpp) ─────────────────────────────────────────
  * d: n Tagesnummern, aufsteigend (nicht fallend), endlich, |d| <= 1e15 (seit 1.7.0; bis 1.6.6 1e9); lb: nlb Rückblicke in ganzen Monaten.
@@ -42,4 +39,4 @@ int  sl_mom_score_td(sl_ctx *cx, int64_t n, int64_t na, const double *X, const i
 }
 #endif
 
-#endif /* SLC_PREP_H */
+#endif /* SLC_IND_PREP_H */

@@ -273,7 +273,8 @@ inline SEXP coerce(SEXP x, SEXPTYPE to) {
 }
 
 inline void check_scalar(SEXP x) {
-  if (Rf_length(x) != 1) stop("Expecting a single value: [extent=%i].", Rf_length(x));
+  const R_xlen_t n = Rf_xlength(x);
+  if (n != 1) stop("Expecting a single value: [extent=%lld].", (long long) n);
 }
 
 // as<double>, as<int>, as<bool>

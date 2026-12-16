@@ -50,7 +50,6 @@ from ._r.rformat import _is_num
 from ._kon_util import _message
 from ._gnu_bootstrap import _warn
 from ._ent_util import _kal_anniv_ends
-from ._ueb_util import _kal_period_last
 from ._por_util import _match_arg, _pmatch
 from ._ipr_pruefen import (
     chk_bool1, chk_col_nona, chk_cols, chk_date1, chk_df, chk_dots, chk_int1, chk_intvec, chk_max, chk_msg, chk_name1,

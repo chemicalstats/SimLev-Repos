@@ -53,7 +53,7 @@ int sl_fail(sl_ctx *cx, int code, const char *fmt, ...)
     SlcCNum cnum_;   /* Zahlen im Meldungstext mit Dezimalpunkt (seit 1.7.0) */
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(cx->msg, SL_MSG_LEN, fmt, ap);
+    if (vsnprintf(cx->msg, SL_MSG_LEN, fmt, ap) < 0) cx->msg[0] = '\0';
     va_end(ap);
     cx->status = code;
     return code;
@@ -66,12 +66,13 @@ void sl_warn(sl_ctx *cx, const char *fmt, ...)
     int i;
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(buf, SL_WARN_LEN, fmt, ap);
+    if (vsnprintf(buf, SL_WARN_LEN, fmt, ap) < 0) buf[0] = '\0';
     va_end(ap);
     for (i = 0; i < cx->n_warn; i++)
         if (strcmp(cx->warn[i], buf) == 0) return;
     if (cx->n_warn < SL_WARN_MAX) {
-        memcpy(cx->warn[cx->n_warn], buf, SL_WARN_LEN);
+        const size_t len = strlen(buf) + 1;
+        memcpy(cx->warn[cx->n_warn], buf, len);
         cx->n_warn++;
     }
 }

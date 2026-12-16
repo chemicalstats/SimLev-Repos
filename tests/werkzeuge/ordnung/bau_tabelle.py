@@ -21,7 +21,7 @@ import argparse, importlib.util, os, re, sys
 
 sys.dont_write_bytecode = True
 ERZEUGT = {"core/slc_constants.h", "core/indicator_ids.h", "r/R/meldungen.R", "python/simlev/_meldungen.py",
-           "julia/src/meldungen.jl", "r/R/indicators_spec.R", "python/simlev/indicators_spec.py", "julia/src/indicators_spec.jl"}
+           "julia/src/meldungen.jl", "r/R/indicators_spec.R", "python/simlev/_indicators_spec.py", "julia/src/indicators_spec.jl"}
 
 
 def sync_modul(repo):

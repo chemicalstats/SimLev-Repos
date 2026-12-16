@@ -16,11 +16,7 @@
 #include "slk_gnu_la.h"   /* slc_sum (seit 1.7.1) */
 #include "slc_gla_linalg.h"
 #include "slc_models.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 
 #include <algorithm>

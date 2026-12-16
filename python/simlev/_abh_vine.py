@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from . import _ext
-from . import _abh_lib, _boo_lib
+from . import _abh_lib
 from . import _abh_dependence as _dep_abh, _gnu_dependence as _dep_gnu
 from ._r import fmt as _fmt
 from ._r.rlist import RList

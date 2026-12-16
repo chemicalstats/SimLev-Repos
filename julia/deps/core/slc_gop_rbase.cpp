@@ -11,22 +11,14 @@
  * Rechte:             The R Core Team, teils Robert Gentleman und Ross Ihaka, The R Foundation
  *                     (laut Kopf der jeweiligen R-Quelle)
  * Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
- * Änderungen:         C99 ohne R-Datenstrukturen, gemeinsamer Kern für R, Python und Julia (Kopien in
+ * Änderungen:         C++17 ohne R-Datenstrukturen, gemeinsamer Kern für R, Python und Julia (Kopien in
  *                     r/src/, python/src/core/, julia/deps/core/; core/dateien.tsv).
  * Prüforakel: R 4.3.3 (Gleichlauf: rbase_fuzz.R).
  */
 #include "slc_gkx_internal.h"
-#include "slk_gnu_la.h"
 #include "slc_gop_rbase.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
-#include "slc_gnu_rbase.h"
 
 #include <float.h>
-#include <stdlib.h>
-#include <string.h>
-#include "slc_gel_elem.h"
 
 
 /* R_zeroin2 (stats/src/zeroin.c) über den Port julia/src/r/rnum.jl (r_zeroin2): a, b Klammer, c Gegenpunkt

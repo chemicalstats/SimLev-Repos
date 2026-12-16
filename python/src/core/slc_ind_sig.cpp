@@ -10,7 +10,6 @@
  */
 #include "slc_ind_sig.h"
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
 #include "slc_gkx_internal.h"
 
 #include <math.h>

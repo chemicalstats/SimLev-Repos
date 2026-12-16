@@ -7,7 +7,6 @@ eine Fassung von ``match.arg`` (``_match_arg``, Prüfungen und Meldungen wie R; 
 from __future__ import annotations
 
 import math
-from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 from typing import Any, Iterable
 
 import numpy as np

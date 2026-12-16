@@ -1,6 +1,6 @@
 /* core/slc_idx_idx.cpp – Indexreihen (SimLev core, seit 1.7.0; Schnittstelle slc_idx_idx.h)
  * Verfahren:  Tagesrenditen je Zeile als einzelne IEEE-Operationen in der Reihenfolge und Klammerung von R; Index als
- *             Startwert mal laufendes Produkt der Faktoren 1 + r (sl_r_cumprod, long double wie R). Binäre Operationen nach
+ *             Startwert mal laufendes Produkt der Faktoren 1 + r (sl_r_cumprod, in double). Binäre Operationen nach
  *             IEEE (ein Zustand fehlend).
  *             Kursrenditen über die gemeinsame Renditefunktion sl_ret_quot (slc_gre_ret.cpp).
  *             Anleihe: Par-Anleihe mit Kupon = Rendite des Vortags, Kurs über L = log1p(i), Abzinsung exp(-n L),
@@ -11,15 +11,9 @@
  * Prüfung:    tests/werkzeuge/gleichlauf/idx_fuzz.R gegen R 1.6.6, Katalog.
  */
 #include "slc_idx_idx.h"
-#include "slc_kon_idx.h"
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
 #include "slc_gre_ret.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"

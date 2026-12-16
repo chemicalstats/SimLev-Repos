@@ -11,10 +11,7 @@
 #include "slc_ueb_ps.h"
 #include "slc_gkx_internal.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 
 #include <algorithm>
@@ -207,7 +204,10 @@ int sl_ps_neighbours_grid(sl_ctx *cx, int64_t n, int d, const int32_t *L, const 
     try {
         std::vector<unsigned char> ok((size_t) n, 1);
         for (i = 0; i < n; i++)
-            for (j = 0; j < d; j++) if (L[(int64_t) j * n + i] <= 0) { ok[(size_t) i] = 0; break; }
+            for (j = 0; j < d; j++) {
+                if (L[(int64_t) j * n + i] > nl[j]) return sl_fail(cx, SL_EARG, "interner Fehler: ps_neighbours_grid: Argumente");
+                if (L[(int64_t) j * n + i] <= 0) { ok[(size_t) i] = 0; break; }
+            }
         double prodnl = 1.0;
         for (j = 0; j < d; j++) prodnl *= (double) nl[j];
         const int box = sl_r_pow1(2 * radius + 1, (double) d) <= (double) n && prodnl <= 4503599627370496.0;

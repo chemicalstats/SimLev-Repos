@@ -37,8 +37,8 @@
 // Regeln (wie die uebrigen Engine-Kerne, slk_iho_core.h):
 //   - Gleitkomma: kein fast-math, kein fma (-ffp-contract=off bzw. Pragma unten); Rechenreihenfolge wie
 //     in R. Fehlende Werte nach IEEE (ein Zustand; bis 1.6.6 "NA vor NaN" ueber simlev_add/_sub/_mul/_div).
-//   - sum() rechnet R in long double: hier ueber sl_r_sum (core/slc_gnu_rbase.cpp) als bewusste, dokumentierte
-//     Ausnahme von der Regel "kein long double" (gleich in allen drei Sprachen).
+//   - sum(): hier ueber sl_r_sum (core/slc_gnu_rbase.cpp), kompensiert (Neumaier) in double (gleich in allen
+//     drei Sprachen).
 //   - Bedingungen mit NA: R bricht in if () mit "missing value where TRUE/FALSE needed" ab. Der Kern
 //     rechnet jede solche Bedingung dreiwertig wie R (&&, ||, !) und bricht an derselben Stelle mit dem
 //     Ereigniscode EV_NA_COND und der Stelle (site) ab; der Host loest den Fehler mit dem Text von R aus.
@@ -65,10 +65,7 @@
 
 #include "slk_iho_core.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slk_gnu_la.h"
 #include "slk_sim_tariff.h"
 #include "slk_sim_prepare.h"
@@ -3412,10 +3409,10 @@ class Engine {
     if (prev_end < n) batch_market_update(prev_end + 1, n);
     // seit 1.7.0: Zinsen des letzten (angebrochenen) Jahres am letzten Tag; war er kein Einzeltag, beginnt dort ein neuer
     // Tages-Batch
-    if (int_on && n >= 1) {
-      if (last_slow != n) bt_open = false;
-      book_interest(n);
-    }
+    // (der neue Tages-Batch gilt auch ohne Geldzins: sonst liefe ein Verkauf fuer die Depotgebuehr unten in den Batch des
+    // letzten Einzeltags)
+    if (n >= 1 && last_slow != n) bt_open = false;
+    if (int_on && n >= 1) book_interest(n);
     // seit 1.6.5: Depotgebuehr des angebrochenen letzten Jahres am letzten Tag (endet der Zeitraum am
     // 31.12., ist sie dort schon abgerechnet)
     if (fee_cust.on && n >= 1 && std::floor(day[n - 1]) != (double) eng_days(eng_year(day[n - 1]), 12, 31)) day_custody(n, true);

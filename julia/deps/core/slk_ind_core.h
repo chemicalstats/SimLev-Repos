@@ -135,7 +135,7 @@ static int64_t anlauf(const ind_meth* M, const double* p) {
   case IND_FAM_CORRELATION: return (int64_t) p[IND_CORRELATION_P_N];
   case IND_FAM_REGRESSION: return (int64_t) p[IND_REGRESSION_P_N];
   case IND_FAM_MA: {
-    const int64_t n = (int64_t) p[IND_MA_P_N];
+    const int64_t n = std::isnan(p[IND_MA_P_N]) ? 1 : (int64_t) p[IND_MA_P_N];
     const bool sma = p[IND_MA_P_START] == 1;
     switch (M->method) {
     case IND_MA_EMA: case IND_MA_WILDER: return sma ? n : 1;
@@ -236,7 +236,7 @@ static void abschnitt(const ind_meth* M, const double* p, const double* x, int64
     return;
   }
   case IND_FAM_MA: {
-    const int64_t n = (int64_t) p[IND_MA_P_N];
+    const int64_t n = std::isnan(p[IND_MA_P_N]) ? 1 : (int64_t) p[IND_MA_P_N];
     switch (M->method) {
     case IND_MA_SMA: ind_roll_mean(x, len, n, out); return;
     case IND_MA_WMA: ind_wma(x, len, n, out); return;

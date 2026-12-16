@@ -74,7 +74,6 @@ import inspect
 import math
 import os
 import struct
-import warnings
 from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 from typing import Any
 

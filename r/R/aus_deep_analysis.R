@@ -467,6 +467,7 @@ result_analysis <- function(x, benchmark = NULL, risk_free = 0, rolling_years = 
   if (!is.numeric(rolling_years) || length(rolling_years) != 1L || is.na(rolling_years) || round(12 * rolling_years) < 2)
     stop(chk_msg("c.m_result_analysis_2"))   # seit 1.6.4 ohne Eingabewert
   chk_num1(rolling_years, fn, "rolling_years")   # seit 1.6.4 endlich (Inf lief still ohne rollierende Kennzahlen)
+  chk_max(rolling_years, SL_MAX_JAHRE, fn, "rolling_years")
   if (!is.numeric(var_levels) || !length(var_levels) || anyNA(var_levels) || any(var_levels <= 0 | var_levels >= 1))
     stop(chk_msg("c.m_result_analysis_3"))
   # seit 1.6.4: var_levels ohne doppelte Werte (doppelte Kennzahlnamen), top_drawdowns eine

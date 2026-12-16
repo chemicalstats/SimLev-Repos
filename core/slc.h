@@ -29,6 +29,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 /* C++ (seit 1.6.0): Die Funktionen von slc werfen nie (C-Regeln, kein longjmp). SL_NOTHROW sagt das dem
  * Übersetzer; ohne die Angabe legt g++ an jedem Aufruf über Dateigrenzen Ausnahmepfade an und ordnet heiße
@@ -86,9 +87,10 @@ const char *sl_version(void) SL_NOTHROW;
 /* fehlender Wert (im Inneren zählt nur x != x) */
 static inline double sl_na(void)
 {
-    union { uint64_t u; double d; } v;
-    v.u = SL_NA_BITS;
-    return v.d;
+    uint64_t u = SL_NA_BITS;
+    double d;
+    memcpy(&d, &u, sizeof d);
+    return d;
 }
 /* Auslass: jedes fehlende Element von x (n Werte) bekommt in einem Durchgang das Bitmuster SL_NA_BITS; Ergebnis:
  * Zahl der geänderten Elemente. sl_na_auslass_noetig: 1, wenn sl_na_auslass etwas ändern würde (ohne zu schreiben). */
@@ -150,8 +152,7 @@ int    sl_qlogis(sl_ctx *cx, int64_t n, const double *p, double *out) SL_NOTHROW
 #endif
 
 #include "slc_gla_linalg.h"   /* lineare Algebra, Matrixprodukt, kleinste Quadrate, Stineman, Spline, Kerndichte */
-
-#endif /* SLC_H */
-
 #include "slc_gop_opt.h"   /* Optimierer und numerischer Gradient */
 #include "slc_models.h"   /* Modelle (GARCH/GJR, GPD, DCC, MS-GARCH und HMM, Bootstrap-Kerne) */
+
+#endif /* SLC_H */

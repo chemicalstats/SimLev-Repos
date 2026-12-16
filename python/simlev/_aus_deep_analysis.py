@@ -39,7 +39,7 @@ from ._kon_util import _kal_ppy
 from ._aus_util import _da_rv, _is_num_scalar
 from ._aus_util import _fp_quiet
 from ._idx_backcast import _fill_na
-from ._ipr_pruefen import chk_fmt, chk_is_factor, chk_msg, chk_num1, chk_scalar, chk_stop
+from ._ipr_pruefen import SL_MAX_JAHRE, chk_fmt, chk_is_factor, chk_max, chk_msg, chk_num1, chk_scalar, chk_stop
 
 __all__ = ["result_analysis", "SimLevAnalysis"]
 
@@ -653,6 +653,7 @@ def result_analysis(x, *, benchmark=None, risk_free=0, rolling_years=3, var_leve
         chk_stop("c.m_result_analysis_2")   # seit 1.6.4 ohne Eingabewert
     rolling_years = float(ry_arr[0]) if not isinstance(ry_arr[0], (int, np.integer)) else ry_arr[0]
     chk_num1(rolling_years, fn, "rolling_years")   # seit 1.6.4 endlich
+    chk_max(rolling_years, SL_MAX_JAHRE, fn, "rolling_years")
     vl = np.atleast_1d(np.asarray(var_levels, dtype=object))
     if (not vl.size or not all(_is_num_scalar(e) for e in vl)
             or any(math.isnan(float(e)) for e in vl) or any(float(e) <= 0 or float(e) >= 1 for e in vl)):

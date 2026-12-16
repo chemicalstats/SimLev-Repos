@@ -14,16 +14,6 @@
  */
 #include "slc_gkx_internal.h"
 #include "slc_gpa_prep.h"
-#include "slc_gka_prep.h"
-#include "slc_ind_prep.h"
-#include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
-#include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
-#include "slk_gnu_la.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -210,10 +200,13 @@ int sl_par_test(void)
 {
     const char *t = getenv("SIMLEV_TEST_PARALLEL");
     const char *q;
-    long v = 0;
+    int v = 0;
     if (t == NULL || *t == '\0') return 0;
-    for (q = t; *q >= '0' && *q <= '9'; q++) v = v * 10 + (*q - '0');
-    return (*q == '\0' && q - t <= 9 && v >= 1) ? (int) v : 0;
+    for (q = t; *q >= '0' && *q <= '9'; q++) {
+        if (q - t >= 9) return 0;
+        v = v * 10 + (*q - '0');
+    }
+    return (*q == '\0' && v >= 1) ? v : 0;
 }
 
 /* Zahl der nutzbaren logischen Prozessoren, mindestens 1; Hoechstwert fuer Parallelitaet (cores der Funktionen, Threads
@@ -396,7 +389,10 @@ double sl_load_running(void)
     double a1, a5, a15, run = -1, tot, own = 0;
     DIR *dir;
     if (f == NULL) return -1.0;
-    if (fscanf(f, "%lf %lf %lf %lf/%lf", &a1, &a5, &a15, &run, &tot) != 5) run = -1;
+    {
+        SlcCNum cnum_;   /* /proc/loadavg hat Dezimalpunkte, unabhaengig von LC_NUMERIC */
+        if (fscanf(f, "%lf %lf %lf %lf/%lf", &a1, &a5, &a15, &run, &tot) != 5) run = -1;
+    }
     fclose(f);
     if (run < 0) return -1.0;
     /* eigene laufende Threads (Zustand R in /proc/self/task/<tid>/stat, etwa noch wartende BLAS-Threads) zaehlen
@@ -545,7 +541,7 @@ int sl_par_plan(int sys, int nprocs, int max_runs, int env_threads, int64_t n, d
     if (max_runs < cmax) cmax = max_runs;
     if (n < cmax) cmax = n;
     for (c = 2; c <= cmax; c++) {                             /* Speicher: alle Laeufe zusammen <= frei */
-        int64_t per = (n + k->packs * c - 1) / (k->packs * c);        /* Einheiten je Paket */
+        int64_t per = (n - 1) / (k->packs * c) + 1;                   /* Einheiten je Paket */
         double need = (double) c * (mem_run + 2.0 * unit_bytes * (double) per);
         if (mem_avail >= 0 && need > mem_avail) { cmax = c - 1; break; }
     }
@@ -553,7 +549,7 @@ int sl_par_plan(int sys, int nprocs, int max_runs, int env_threads, int64_t n, d
     tbest = t1;
     for (c = 2; c <= cmax; c++) {                             /* geschaetzte Laufzeit, kleinstes c bei Gleichstand */
         double t = (double) c * start
-                 + (double) ((n + c - 1) / c) * (unit_s + k->unit_s + unit_bytes * k->byte_s);
+                 + (double) ((n - 1) / c + 1) * (unit_s + k->unit_s + unit_bytes * k->byte_s);
         if (t < tbest) { tbest = t; best = c; }
     }
     if (threads != NULL && best > 1) {                        /* Kern-Threads je Lauf: P frei / c, mindestens 1 */

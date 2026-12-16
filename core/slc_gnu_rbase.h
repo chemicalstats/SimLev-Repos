@@ -140,4 +140,4 @@ int     sl_r_strptime_ymd(const char *s, int64_t len, int sep, int64_t *z) SL_NO
 }
 #endif
 
-#endif /* SLC_RBASE_H */
+#endif /* SLC_GNU_RBASE_H */

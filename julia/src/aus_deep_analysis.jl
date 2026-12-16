@@ -604,6 +604,7 @@ function result_analysis(x; benchmark = nothing, risk_free = 0, rolling_years = 
     end
     fn = "result_analysis"
     chk_num1(ryv[1], fn, "rolling_years")   # seit 1.6.4 endlich
+    SimLev.chk_max(ryv[1], SimLev.SL_MAX_JAHRE, fn, "rolling_years")
     vl = var_levels isa AbstractVector ? collect(var_levels) : Any[var_levels]
     if isempty(vl) || !all(_isnum_el, vl) || any(e -> isnan(Float64(e)), vl) || any(e -> e <= 0 || e >= 1, vl)
         _stop(chk_msg("c.m_result_analysis_3"))

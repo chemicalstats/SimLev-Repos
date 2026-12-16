@@ -37,7 +37,7 @@
  *                     (laut Kopf der jeweiligen R-Quelle); qsort-body.c nach R. C. Singleton,
  *                     CACM-Algorithmus 347 (1969)
  * Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
- * Änderungen:         C99 ohne R-Datenstrukturen, gemeinsamer Kern für Python und Julia (nicht Teil
+ * Änderungen:         C++17 ohne R-Datenstrukturen, gemeinsamer Kern für Python und Julia (nicht Teil
  *                     des R-Pakets); nur double-Werte und int64_t-Indizes; order als stabiles
  *                     Mischsortieren.
  * Prüforakel: R 4.3.3 (Gleichlauf: rbase_fuzz.R).

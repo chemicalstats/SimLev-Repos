@@ -23,11 +23,8 @@ SEXP C_sl_version(void) { return Rf_mkString(sl_version()); }
 
 /* ── Ziehungen ── */
 
-typedef int (*draw2_fn)(sl_ctx *, sl_rng *, int64_t, double, double, double *);
-typedef int (*draw1_fn)(sl_ctx *, sl_rng *, int64_t, double, double *);
 
 /* ── Verteilungen (elementweise; Parameter skalar) ── */
 
-typedef int (*unary_fn)(sl_ctx *, int64_t, const double *, double *);
 
 }  /* extern "C" */

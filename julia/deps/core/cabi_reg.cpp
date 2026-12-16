@@ -1,6 +1,8 @@
 /* core/cabi_reg.cpp – exportierte Funktionen simlev_c_* der Julia-Bindung, Bereich REG (Rahmen core/cabi_iho.h) */
 #include "cabi_iho.h"
-#include "slk_por_research.h"
+#include "slk_iho_core.h"
+#include "slk_gnu_research.h"
+#include "slk_reg_research.h"
 
 /* HMM-EM aus einem Startwert (seit 1.5.0; slk_por_research.h, hmm_em): X Tn x d, mu k x d, S d x d x k, A k x k
  * (an Ort und Stelle), p0 (k), filt, smooth, lB (Tn x k) -> *status 0 oder 1 (Fehler: Startwert verwerfen), *ll, *iter,

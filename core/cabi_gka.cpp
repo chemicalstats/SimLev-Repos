@@ -1,6 +1,6 @@
 /* core/cabi_gka.cpp – exportierte Funktionen simlev_c_* der Julia-Bindung, Bereich GKA (Rahmen core/cabi_iho.h) */
 #include "cabi_iho.h"
-#include "slk_ind_core.h"
+#include "slk_gka_handel.h"
 
 /* Indikatorbibliothek (seit 1.6.6, slk_ind_core.h). Handelstage einer Spalte: x (m), filled (m, 0/1) oder NULL,
  * day (m Tagesnummern) oder NULL, mode 0 Vektor / 1 auto / 2 filled / 3 all, seit 1.7.0 regel (0 oder Bits 1 nur mit

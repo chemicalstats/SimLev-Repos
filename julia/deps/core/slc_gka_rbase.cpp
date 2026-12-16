@@ -3,17 +3,8 @@
  * Prüforakel: R 4.3.3 (Gleichlauf: rbase_fuzz.R).
  */
 #include "slc_gkx_internal.h"
-#include "slk_gnu_la.h"
 #include "slc_gka_rbase.h"
-#include "slc_gel_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
-
-#include <float.h>
-#include <stdlib.h>
-#include <string.h>
-#include "slc_gel_elem.h"
 
 
 /*

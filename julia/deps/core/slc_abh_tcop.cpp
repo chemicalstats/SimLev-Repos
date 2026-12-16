@@ -15,7 +15,7 @@
  *             ll(nu) = sum_t [lgamma((nu + k)/2) + (k - 1) lgamma(nu/2) - k lgamma((nu + 1)/2) - 1/2 log det R
  *             - (nu + k)/2 log1p(z_t' R^-1 z_t / nu) + (nu + 1)/2 sum_j log1p(z_tj^2 / nu)], z = qt(U, nu).
  *             Rechenfolge wie SimLev 1.5.2 in R (.cop_fit_t bis 1.6.6, ll_t in der früheren Datei r/R/scenarios.R): Summen in
- *             long double (sl_r_sum, sl_r_rowsums), Matrixprodukt sl_matmul, Brent wie stats::optimize
+ *             kompensiert (Neumaier; sl_r_sum, sl_r_rowsums), Matrixprodukt sl_matmul, Brent wie stats::optimize
  *             (sl_fmin, danach der Wert am Ergebnis; seit 1.6.3 gemerkt statt neu ausgewertet, bitgleich).
  *             qt über alle Elemente auf mehreren Threads
  *             (sl_qt_mt). Bis 1.5.2 rechneten R, Python und Julia die Profil-Likelihood je für sich.
@@ -31,14 +31,8 @@
 #include "slc_gkx_internal.h"
 #include "slc_gnu_num.h"
 #include "slc_gop_opt.h"
-#include "slc_gka_prep.h"
 #include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 
 #include <float.h>
 #include <stdlib.h>

@@ -1,7 +1,7 @@
 /* r/src/b_gfe.cpp -- .Call-Hüllen des Bereichs GFE (Registrierung in init.cpp). */
 
 #include "simlev_capi.h"
-#include "slk_por_research.h"
+#include "slk_gfe_research.h"
 #include <vector>
 #include <cstring>
 
@@ -88,21 +88,6 @@ static int len_int(SEXP x)
 
 /* ── DCC ── */
 
-/* ── Backcast ── */
-
-/* prob: list(x, c1, c2, lev, sp, dr, pos, logp, opt = c(objective, loss, horizon), hw); x, c2 NULL erlaubt */
-typedef struct { int m, nobs, opt[3]; const double *x, *c1, *c2, *sp, *dr, *logp; const int32_t *pos; double lev, hw; } bc_args;
-
-/* Aufruf mit den Problemargumenten von bc_args (hnorm 0) */
-#define BC_A(a) (a).m, (a).x, (a).c1, (a).c2, (a).lev, (a).sp, (a).dr, (a).nobs, (a).pos, (a).logp, (a).opt[0], \
-    (a).opt[1], (a).opt[2], (a).hw, 0
-
-/* ── MS-GARCH, HMM ── */
-
-/* ── Bootstrap-Kerne (Zustand raw(32) -> list(Ergebnis, Zustand)) ── */
-
-#define BOOT_BEGIN(state) sl_rng r; sl_ctx cx; int st; get_state(state, &r); ctx_init(&cx)
-
 SEXP C_sl_rolling_vol(SEXP x, SEXP window)
 {
     sl_ctx cx;
@@ -116,6 +101,3 @@ SEXP C_sl_rolling_vol(SEXP x, SEXP window)
 }
 
 }  /* extern "C" */
-
-#undef BC_A
-#undef BOOT_BEGIN

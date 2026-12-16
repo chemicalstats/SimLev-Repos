@@ -68,12 +68,8 @@
 #include "slc_gnu_num.h"
 #include "slc_abh_cop.h"
 #include "slc_gop_opt.h"
-#include "slc_gka_prep.h"
 #include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
 #include "slc_gop_rbase.h"
 

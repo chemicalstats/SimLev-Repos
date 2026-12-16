@@ -2,7 +2,7 @@
  * Verfahren:  - regularize.values (approx, approxfun): Paare mit NA entfernen (na.rm) oder behalten, stabil nach x
  *               sortieren (fehlende hinten), sofern nicht "ordered" und x[ok] nicht schon aufsteigend; gleiche x
  *               (−0 = 0, NA/NaN als eine Gruppe) in der Reihenfolge des ersten Auftretens zusammenfassen, y je Gruppe
- *               über mean (long double wie mean()) oder über eine Funktion des Hosts (Gruppennummern) (?approx).
+ *               über mean (kompensiert (Neumaier) wie mean()) oder über eine Funktion des Hosts (Gruppennummern) (?approx).
  *             - filter(method = "convolution"): y[i] = sum_j f[j] x[i + o − j], o = floor(nf/2) bei sides = 2, sonst 0;
  *               außerhalb NA bzw. zyklisch; ein fehlender Summand ergibt NA.
  *               filter(method = "recursive"): y[i] = x[i] + sum_j f[j] y[i − j] mit Startwerten init (umgekehrt);

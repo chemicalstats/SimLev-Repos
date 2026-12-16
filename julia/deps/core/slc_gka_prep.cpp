@@ -13,48 +13,11 @@
  */
 #include "slc_gkx_internal.h"
 #include "slc_gka_prep.h"
-#include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
-#include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
-#include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
-#include "slk_gnu_la.h"
+#include "slk_gkx_na.h"
 
 #include <limits.h>
-#include <stdio.h>
-#if defined(__linux__)
-#include <atomic>
-#include <dirent.h>
-#include <errno.h>
 #include <math.h>
-#include <sched.h>
-#include <signal.h>
-#include <sys/prctl.h>
-#include <unistd.h>
-#endif
-#include <stdlib.h>
 #include <string.h>
-
-#ifdef SLC_THREADS
-#include <pthread.h>
-#include <unistd.h>
-#elif defined(_WIN32)
-#include <windows.h>
-#endif
-
-#if defined(SLC_THREADS) && defined(__linux__)
-#endif
-#if defined(SLC_THREADS) && defined(__linux__)
-#endif
-#if defined(__linux__)
-#endif
-typedef struct { double fork_s, fork_b, unit_s, byte_s, mem0, mem_b; int packs; } sl_par_cost;
-#ifdef SLC_THREADS
-#endif
 
 /* ── Kalenderauffüllung ── */
 

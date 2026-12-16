@@ -4,7 +4,7 @@
 // GEMEINSAME QUELLE FUER R, PYTHON UND JULIA, eingebunden nur von core/slk_ind_core.h.
 //
 //   ind_ema_pass   y_t = (a * x_t) + (b * y_{t-1}); Start "sma": y_{n-1} = Mittel der ersten n Werte (sl_r_mean, wie R
-//                  mean, long double mit Korrektur), NA davor; Start "first": y_0 = x_0. Rechenfolge wie signal_ema
+//                  mean, kompensiert (Neumaier)), NA davor; Start "first": y_0 = x_0. Rechenfolge wie signal_ema
 //                  (stats::filter rekursiv auf a * x mit Koeffizient b = 1 - a).
 //
 // Gewichte (a, b) je Methode, im Kern gerechnet:

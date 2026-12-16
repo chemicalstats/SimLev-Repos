@@ -6,9 +6,7 @@
 #ifndef SLK_GKX_NA_H
 #define SLK_GKX_NA_H
 
-#include <math.h>
-#include <stdint.h>
-#include <string.h>
+#include "slc.h"
 
 
 static inline double slc_na_real(void) { return sl_na(); }

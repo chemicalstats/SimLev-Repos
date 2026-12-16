@@ -3,7 +3,7 @@
  * Verfahren:  Momentum-Scores (bis 1.5.2 je Sprache): Rückblickzeile = Zahl der Tage am oder vor dem gleichen
  *               Kalendertag m Monate zuvor (auf das Monatsende begrenzt), ganzzahlig über den proleptisch
  *               gregorianischen Kalender; Renditen x / x[Rückblick] - 1 nach LOCF mit führenden NA;
- *               Mittel über die Rückblicke in long double wie rowMeans (sl_r_rowsums) bzw. gewichtet
+ *               Mittel über die Rückblicke kompensiert (Neumaier) wie rowMeans (sl_r_rowsums) bzw. gewichtet
  *               (12 r1 + 4 r2 + 2 r3 + r4) / 4.
  * Quellen:    IEEE 754-2008, Abschnitt 6.2 (NaN-Weitergabe);
  *             Keller, W. J., Keuning, J. W. (2016). Breadth Momentum and the Canary Universe: Defensive Asset
@@ -15,51 +15,17 @@
  */
 #include "slc_gkx_internal.h"
 #include "slc_ind_prep.h"
-#include "slc_gka_prep.h"
-#include "slc_gpa_prep.h"
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slk_gnu_la.h"
 
-#include <limits.h>
-#include <stdio.h>
-#if defined(__linux__)
-#include <atomic>
-#include <dirent.h>
-#include <errno.h>
 #include <math.h>
-#include <sched.h>
-#include <signal.h>
-#include <sys/prctl.h>
-#include <unistd.h>
-#endif
 #include <stdlib.h>
 #include <string.h>
-
-#ifdef SLC_THREADS
-#include <pthread.h>
-#include <unistd.h>
-#elif defined(_WIN32)
-#include <windows.h>
-#endif
 
 static constexpr auto MOM_RUECKBLICK_MAX = 1200000;
 static constexpr auto MOM_DATUM_MAX = 1e15;
 static constexpr auto MOM_TD_RUECKBLICK_MAX = 36600000;
-#if defined(SLC_THREADS) && defined(__linux__)
-#endif
-#if defined(SLC_THREADS) && defined(__linux__)
-#endif
-#if defined(__linux__)
-#endif
-typedef struct { double fork_s, fork_b, unit_s, byte_s, mem0, mem_b; int packs; } sl_par_cost;
-#ifdef SLC_THREADS
-#endif
 
 /* ── Momentum-Scores ── */
 

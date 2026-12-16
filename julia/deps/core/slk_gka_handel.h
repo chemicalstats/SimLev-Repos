@@ -21,12 +21,10 @@
 
 
 #include "slc_gka_kal.h"
-#include "slc_gre_ret.h"   // seit 1.7.0: Renditen aus Kursen ueber sl_ret_quot
 #include <climits>
 #include <cmath>
 #include <cstdint>
 #include <vector>
-#include "slc_gel_elem.h"
 
 /* Benannte Schwellen und Verfahrensparameter (register/grenzen.tsv) */
 static constexpr auto IND_TAG_MAX = 1e8;

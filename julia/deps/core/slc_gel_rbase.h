@@ -47,4 +47,4 @@ typedef double (*sl_r_fn1)(double x, void *info);
 }
 #endif
 
-#endif /* SLC_RBASE_H */
+#endif /* SLC_GEL_RBASE_H */

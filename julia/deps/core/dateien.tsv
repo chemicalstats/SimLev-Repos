@@ -523,7 +523,7 @@ python/simlev/_ind_indicators_persistence.py	IND	H	huelle
 python/simlev/_ind_signals.py	IND	H	huelle							
 python/simlev/_ind_tactical.py	IND	H	huelle							
 python/simlev/_ind_util.py	IND	H	huelle							
-python/simlev/_indicators_spec.py	IND	H	huelle							
+python/simlev/_indicators_spec.py	IND	H	erzeugt	erzeugt						
 python/simlev/_ipr_pruefen.py	IPR	H	huelle							
 python/simlev/_ipr_sim_base.py	IPR	H	huelle							
 python/simlev/_irn_warnung.py	IRN	H	huelle							
@@ -749,7 +749,7 @@ r/R/ind_indicators_persistence.R	IND	H	huelle						43
 r/R/ind_signals.R	IND	H	huelle						66	
 r/R/ind_slc_linalg.R	IND	H	huelle						90	
 r/R/ind_tactical.R	IND	H	huelle						101	
-r/R/indicators_spec.R		H	erzeugt	erzeugt					44	
+r/R/indicators_spec.R	IND	H	erzeugt	erzeugt					44	
 r/R/ipr_pruefen.R	IPR	H	huelle						56	
 r/R/kon_backcast.R	KON	H	huelle						7	
 r/R/kon_data_prep.R	KON	H	huelle						22	

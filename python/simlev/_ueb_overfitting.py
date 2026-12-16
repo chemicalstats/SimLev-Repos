@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import importlib
 import math
-import warnings
 from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import numpy as np

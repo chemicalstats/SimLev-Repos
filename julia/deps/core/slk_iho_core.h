@@ -9,17 +9,17 @@
  * bauen aus Byte-fuer-Byte-Kopien in r/src/ bzw. python/src/core/ (core/sync.py
  * --write/--check). Aenderungen nur in core/, danach kopieren. Julia ist der dritte
  * Host (C-ABI-Huelle core/cabi_*.cpp, Kopie in julia/deps/core/; bis 1.1.0 eigene Ports).
- * Zufallszahlen zieht keiner der geteilten Kerne (seit 1.0.0);
- * die frueheren Bootstrap-, DCC- und MS-GARCH-Kerne rechnet die C-Bibliothek slc
- * (core/slc_*.cpp).
+ * Zufallszahlen ziehen die geteilten Kerne nur aus einem uebergebenen Strom sl_rng der C-Bibliothek slc
+ * (slk_abh_research.h, slk_pla_research.h, slk_ueb_research.h), nie aus dem Zufall des Hosts (seit 1.0.0);
+ * die frueheren Bootstrap-, DCC- und MS-GARCH-Kerne rechnet die C-Bibliothek slc (core/slc_*.cpp).
  *
  * Host-Schnittstelle. Ein Kern sieht seinen Host nur ueber diese Namen; die
  * einbindende Huelle definiert sie vorher (R: simlev_capi.h, Abschnitt "R als Host der
  * gemeinsamen Kerne"; Python: python/src/_ext_common.h, Engine _ext_sim.cpp; Julia:
  * core/cabi_*.cpp, Fehler als C++-Ausnahme, die die Huelle in einen Rueckgabecode umsetzt):
  *
- *   simlev_host::NumVec, IntVec   Sicht auf einen Vektor (sexp, ptr, len; v[i], size(),
- *                                 begin(), end())
+ *   simlev_host::NumVec, IntVec   Sicht auf einen Vektor (ptr, len, bei R und Python auch sexp;
+ *                                 v[i], size(), begin(), end())
  *   simlev_host::NumMat           Sicht auf eine Matrix (spaltenweise; m(i, j), nrow())
  *   SIMLEV_NA                     R's NA_real_ (Python: simlev_na_real())
  *   SIMLEV_FAIL(fmt, ...)         Fehler mit Text (printf-Format, UTF-8); kehrt nicht
@@ -59,7 +59,8 @@
  * erzeugt werden kann, siehe dort; Python setzt SIMLEV_FP_CONTRACT_BY_FLAG und
  * uebersetzt mit -ffp-contract=off). Kein long double (seit 1.1.0: kompensierte Summen in
  * der Tagesengine, ganzzahlig und double-double in kendall_tau_core; vorher wie R 80 Bit auf
- * x86-64, 128 Bit auf aarch64). exp, log, pow, sqrt aus der libm des Systems.
+ * x86-64, 128 Bit auf aarch64). Elementarfunktionen ueber slc_gel_elem.h (sl_exp, sl_log, sl_pow ...; eigene
+ * Umsetzungen seit 1.7.0), sqrt aus der libm des Systems.
  *
  * Diese Datei ist reines C99 und auch aus C++ nutzbar.
  */

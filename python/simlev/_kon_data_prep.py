@@ -912,6 +912,7 @@ def series_check(data, *, columns=None, jump=20, stale=10, revert=0.8):
         _e5_numcols(data, columns, fn)
     jump = C.chk_num1(jump, fn, "jump", lo=0)
     stale = C.chk_int1(stale, fn, "stale", lo=1)
+    C.chk_max(stale, C.SL_MAX_N, fn, "stale")
     revert = C.chk_num1(revert, fn, "revert", lo=0)
     data = _as_frame(data)
     d = _days(_to_date(_col(data, "date"), "series_check: date", strict=False))

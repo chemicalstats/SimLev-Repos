@@ -80,14 +80,8 @@
 #include "slk_gnu_la.h"
 #include "slc_gop_opt.h"
 #include "slc_constants.h"
-#include "slc_gka_prep.h"
 #include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 
 #include <stdlib.h>
@@ -949,8 +943,6 @@ int sl_msgarch_grad(sl_ctx *cx, int n, const double *y, int K, int gjr, const do
  * der aufrufende Thread ab (die Hüllen von R und Python dürfen nur dort zurückrufen); er hält die übrigen über
  * eine gemeinsame Marke an. */
 typedef struct {
-#ifdef SLC_THREADS
-#endif
     int n, K, gjr, np, nstart;
     const double *y, *starts;
     double h1, b;             /* b: Untergrenze der Bleibewahrscheinlichkeit (seit 1.6.6; 0 = keine) */
@@ -960,7 +952,9 @@ typedef struct {
     int *cds, *sts, *run;     /* je Start: Code, Status, 0 = nicht gelaufen, 1 = ausgelassen, 2 = gelaufen */
     sl_ctx *cxs;              /* je Start: Fehlertext und Warnungen */
     int next, stop_at, intr;  /* nächster Start; Starts ab stop_at nicht mehr nehmen (Fehler davor); Abbruch */
+#ifdef SLC_THREADS
     pthread_mutex_t mu;
+#endif
 } ms_pool;
 
 static void pool_lock(ms_pool *p)
@@ -1499,6 +1493,8 @@ int sl_msgarch_starts(sl_ctx *cx, int n, const double *y, int K, int gjr, double
         for (k = 0; k < K; k++) tmp[k] = s2k[k];
         order_k(K, tmp, ord);
         for (k = 0; k < K; k++) s2k[k] = tmp[ord[k]];
+        for (i = 0; i < K; i++) for (j = 0; j < K; j++) A[i + K * j] = P0[ord[i] + K * ord[j]];
+        memcpy(P0, A, (size_t) K * K * sizeof(double));
         if (best_start(&d, s2k, P0, starts + (size_t) np * ns, rest + (size_t) np * nr) != 0) {
             st = sl_fail(cx, SL_ENOMEM, "MS-GARCH: kein Speicher");
             goto out;

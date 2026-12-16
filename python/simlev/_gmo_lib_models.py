@@ -10,7 +10,6 @@ Hüllen im Modul simlev._ext: src/_ext_gmo.cpp (slc_garch11_estimate, slc_ms_gar
 """
 from __future__ import annotations
 
-import math
 from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import numpy as np

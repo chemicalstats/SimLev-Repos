@@ -1,12 +1,12 @@
-"""R-Kompatibilitätsschicht für die bitgleiche Portierung.
+"""R-Kompatibilitätsschicht für die Portierung (Rechenwege wie R; Summen seit 1.7.0 kompensiert nach Neumaier).
 
 Untermodule:
 
-- ``rnum``    unterste Schicht: ``NA_REAL``, Summen in long double, ``r_pow``
+- ``rnum``    unterste Schicht: ``NA_REAL``, kompensierte Summen, ``r_pow``
   (skalare/eindimensionale Engine-Hilfen)
 - ``rformat`` Rundung und Textausgabe der Engine (``r_round``, ``r_signif``, ``r_format``, ``r_sprintf``)
 - ``libm``    elementweise libm-Funktionen (statt numpy-SIMD-Varianten)
-- ``base``    Funktionen von R's base (``mean``, ``diff``, ``pmin``, ``range``) mit long double wie R
+- ``base``    Funktionen von R's base (``mean``, ``diff``, ``pmin``, ``range``)
 - ``stats``   quantile, cor, optimize, approx, filter, p.adjust, hclust, …
 - ``linalg``  outer, diag, isSymmetric und Hilfen (``RError``)
 - ``fmt``     format, formatC, round, signif, print von Vektoren/data.frames

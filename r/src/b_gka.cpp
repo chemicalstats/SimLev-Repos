@@ -284,8 +284,11 @@ SEXP C_sl_kal_hold(SEXP n, SEXP rows, SEXP M)
     dim = Rf_getAttrib(M, R_DimSymbol);
     if (TYPEOF(dim) != INTSXP || XLENGTH(dim) != 2) bad("kal_hold: M ist keine Matrix");
     mr = INTEGER(dim)[0]; nc = INTEGER(dim)[1];
-    nn = (R_xlen_t) num1(n, "kal_hold: n");
-    if (nn < 0) bad("kal_hold: n");
+    {
+        const double dn = num1(n, "kal_hold: n");
+        if (!(dn >= 0.0 && dn <= (double) INT_MAX) || dn != (double) (int) dn) bad("kal_hold: n");
+        nn = (R_xlen_t) dn;
+    }
     out = PROTECT(Rf_allocMatrix(REALSXP, (int) nn, (int) nc));
     ctx_init(&cx);
     st = sl_kal_hold(&cx, nn, XLENGTH(rows), REAL(rows), mr, nc, REAL(M), REAL(out));
@@ -559,6 +562,5 @@ SEXP C_sl_cal_fill(SEXP cols, SEXP day, SEXP d0, SEXP nd, SEXP filled)
 }
 
 /* ── qt/pt auf mehreren Threads ── */
-typedef int (*tmt_fn)(sl_ctx *, int64_t, const double *, double, int, double *, int);
 
 }  /* extern "C" */

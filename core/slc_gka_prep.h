@@ -1,5 +1,5 @@
 /* core/slc_gka_prep.h – Kalenderauffüllung von simulation() (SimLev core, seit 1.6.0)
- * Inhalt:     sl_cal_index, sl_cal_fill_real, sl_cal_fill_int (Umsetzung in slc_gka_prep.cpp); Typ sl_range_fn.
+ * Inhalt:     sl_cal_index, sl_cal_fill_real, sl_cal_fill_int (Umsetzung in slc_gka_prep.cpp).
  * Zweck:      Rechenarbeit, die bis 1.5.2 jede Sprache selbst erledigte (R, Python, Julia je eine Fassung), in
  *             einem Kern. Eingabeprüfung, Meldungen und Ergebnisobjekte bleiben in den Sprachen.
  * Bitgleich:  fehlende Werte nach IEEE (ein Zustand).
@@ -15,8 +15,6 @@
 extern "C" {
 #endif
 
-typedef void (*sl_range_fn)(void *arg, int64_t lo, int64_t hi, int part);
-
 /* ── Kalenderauffüllung von simulation() (slc_gka_prep.cpp) ─────────────────────
  * day: n ganzzahlige Tagesnummern; src[j] (j = 0 ... nd-1, Tag d0 + j) = Zeile i (0-basiert) mit day[i] = d0 + j,
  * sonst -1 (doppelte Tage: die letzte Zeile). */
@@ -31,4 +29,4 @@ void sl_cal_fill_int(int64_t nd, const int64_t *src, const int *x, int mode, int
 }
 #endif
 
-#endif /* SLC_PREP_H */
+#endif /* SLC_GKA_PREP_H */

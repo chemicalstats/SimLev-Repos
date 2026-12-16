@@ -33,13 +33,14 @@ import ctypes.util
 import glob
 import os
 import re
-import warnings
+import threading
 from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 from . import env as _env
 
 __all__ = ["str_collate", "collate_key", "r_key"]
 
+_LOCK = threading.RLock()
 _ST = {"init": False, "mode": None, "coll": None, "lib": None, "f": {}, "warned": False}
 
 
@@ -144,28 +145,33 @@ def _load_icu():
 def _init():
     if _ST["init"]:
         return
-    _ST["init"] = True
-    sc = _env.collate()
-    if sc.upper() in ("C", "POSIX", "BYTES"):
-        _ST["mode"] = "bytes"
-        return
-    use_c, loc = _env_collate_locale()
-    if use_c or loc in ("C", "POSIX"):
-        _ST["mode"] = "bytes"
-        return
-    lib, f = _load_icu()
-    if lib is None:
-        _ST["mode"] = "codepoint"
-        return
-    st = ctypes.c_int(0)
-    f["uloc_setDefault"](loc.encode(), ctypes.byref(st))
-    if st.value > 0:
-        raise RuntimeError("failed to set ICU locale (%d)" % st.value)
-    st = ctypes.c_int(0)
-    coll = f["ucol_open"](None, ctypes.byref(st))
-    if st.value > 0 or not coll:
-        raise RuntimeError("failed to open ICU collator (%d)" % st.value)
-    _ST.update(mode="icu", coll=coll, lib=lib, f=f)
+    with _LOCK:
+        if _ST["init"]:
+            return
+        sc = _env.collate()
+        if sc.upper() in ("C", "POSIX", "BYTES"):
+            _ST["mode"] = "bytes"
+            _ST["init"] = True
+            return
+        use_c, loc = _env_collate_locale()
+        if use_c or loc in ("C", "POSIX"):
+            _ST["mode"] = "bytes"
+            _ST["init"] = True
+            return
+        lib, f = _load_icu()
+        if lib is None:
+            _ST["mode"] = "codepoint"
+            _ST["init"] = True
+            return
+        st = ctypes.c_int(0)
+        f["uloc_setDefault"](loc.encode(), ctypes.byref(st))
+        if st.value > 0:
+            raise RuntimeError("failed to set ICU locale (%d)" % st.value)
+        st = ctypes.c_int(0)
+        coll = f["ucol_open"](None, ctypes.byref(st))
+        if st.value > 0 or not coll:
+            raise RuntimeError("failed to open ICU collator (%d)" % st.value)
+        _ST.update(mode="icu", coll=coll, lib=lib, f=f, init=True)
 
 
 def _warn_cp():

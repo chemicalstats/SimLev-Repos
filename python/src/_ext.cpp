@@ -21,6 +21,7 @@
  */
 #include "_ext_common.h"
 
+#include <new>
 #include <vector>
 
 static PyMethodDef* const tables[] = {
@@ -84,19 +85,36 @@ static PyObject* auslass_obj(PyObject* o, int tiefe) {
     }
     if (tiefe > 8) return o;
     if (PyTuple_CheckExact(o)) {
+        /* Allein gehaltenes Tupel (frisches Ergebnis): Eintrag an Ort und Stelle ersetzen. Sonst (Tupel in einem
+         * Behaelter: dessen Referenz und die des Aufrufers) eine flache Kopie mit dem Ersatz zurueckgeben; der
+         * Aufrufer haengt sie ein. */
         const Py_ssize_t n = PyTuple_GET_SIZE(o);
+        PyObject* neu = nullptr;
         for (Py_ssize_t i = 0; i < n; i++) {
             PyObject* e = PyTuple_GET_ITEM(o, i);
             Py_INCREF(e);
             PyObject* ne = auslass_obj(e, tiefe + 1);
-            if (!ne) { Py_DECREF(o); return nullptr; }
-            if (ne != e && Py_REFCNT(o) == 1) {
-                PyTuple_SET_ITEM(o, i, ne);   /* frisches Tupel: Eintrag ersetzen (alte Referenz unten frei) */
+            if (!ne) { Py_XDECREF(neu); Py_DECREF(o); return nullptr; }
+            if (ne == e) { Py_DECREF(ne); continue; }
+            if (!neu && Py_REFCNT(o) == 1) {
+                PyTuple_SET_ITEM(o, i, ne);   /* alte Referenz des Tupels frei */
                 Py_DECREF(e);
-            } else {
-                Py_DECREF(ne);
+                continue;
             }
+            if (!neu) {
+                neu = PyTuple_New(n);
+                if (!neu) { Py_DECREF(ne); Py_DECREF(o); return nullptr; }
+                for (Py_ssize_t j = 0; j < n; j++) {
+                    PyObject* x = PyTuple_GET_ITEM(o, j);
+                    Py_INCREF(x);
+                    PyTuple_SET_ITEM(neu, j, x);
+                }
+            }
+            PyObject* alt = PyTuple_GET_ITEM(neu, i);
+            PyTuple_SET_ITEM(neu, i, ne);
+            Py_DECREF(alt);
         }
+        if (neu) { Py_DECREF(o); return neu; }
         return o;
     }
     if (PyList_CheckExact(o)) {
@@ -118,7 +136,8 @@ static PyObject* auslass_obj(PyObject* o, int tiefe) {
             Py_INCREF(v);
             PyObject* nv = auslass_obj(v, tiefe + 1);
             if (!nv) { Py_DECREF(o); return nullptr; }
-            if (nv != v) PyDict_SetItem(o, k, nv);   /* Wert eines vorhandenen Schluessels: Reihenfolge bleibt */
+            /* Wert eines vorhandenen Schluessels: Reihenfolge bleibt */
+            if (nv != v && PyDict_SetItem(o, k, nv) < 0) { Py_DECREF(nv); Py_DECREF(o); return nullptr; }
             Py_DECREF(nv);
         }
         return o;
@@ -127,7 +146,10 @@ static PyObject* auslass_obj(PyObject* o, int tiefe) {
     return o;
 }
 
-/* self: die urspruengliche Funktion */
+/* self: die urspruengliche Funktion. Der Auslass gilt auch fuer die Argumente, weil die Kerne in Felder des Aufrufers
+ * schreiben (Ausgabefelder) und die Bindung Ein- und Ausgabefelder nicht unterscheidet: in jedem schreibbaren,
+ * C-zusammenhaengenden float64-Feld der Argumente bekommt ein fehlender Wert das eine Bitmuster, auch in einem
+ * reinen Eingabefeld (der Wert bleibt fehlend, nur die Bits aendern sich). */
 static PyObject* auslass_call(PyObject* self, PyObject* args, PyObject* kw) {
     PyObject* r = PyObject_Call(self, args, kw);
     if (!r) return nullptr;
@@ -151,21 +173,34 @@ static struct PyModuleDef ext_module = {
 
 PyMODINIT_FUNC PyInit__ext(void)
 {
-    if (all_methods.empty()) {
-        for (PyMethodDef* t : tables)
-            for (PyMethodDef* m = t; m->ml_name != nullptr; ++m) all_methods.push_back(*m);
-        all_methods.push_back(PyMethodDef{nullptr, nullptr, 0, nullptr});
+    try {
+        if (all_methods.empty()) {
+            for (PyMethodDef* t : tables)
+                for (PyMethodDef* m = t; m->ml_name != nullptr; ++m) all_methods.push_back(*m);
+            all_methods.push_back(PyMethodDef{nullptr, nullptr, 0, nullptr});
+        }
+    } catch (const std::bad_alloc&) {
+        all_methods.clear();
+        PyErr_NoMemory();
+        return nullptr;
     }
     ext_module.m_methods = all_methods.data();
     PyObject* m = PyModule_Create(&ext_module);
     if (!m) return nullptr;
-    if (aus_methods.empty()) {
-        aus_methods.reserve(all_methods.size());
-        for (const PyMethodDef& d : all_methods) {
-            if (d.ml_name == nullptr) break;
-            aus_methods.push_back(PyMethodDef{d.ml_name, (PyCFunction) (void (*)(void)) auslass_call,
-                                              METH_VARARGS | METH_KEYWORDS, d.ml_doc});
+    try {
+        if (aus_methods.empty()) {
+            aus_methods.reserve(all_methods.size());
+            for (const PyMethodDef& d : all_methods) {
+                if (d.ml_name == nullptr) break;
+                aus_methods.push_back(PyMethodDef{d.ml_name, (PyCFunction) (void (*)(void)) auslass_call,
+                                                  METH_VARARGS | METH_KEYWORDS, d.ml_doc});
+            }
         }
+    } catch (const std::bad_alloc&) {
+        aus_methods.clear();
+        Py_DECREF(m);
+        PyErr_NoMemory();
+        return nullptr;
     }
     PyObject* modname = PyModule_GetNameObject(m);
     if (!modname) { Py_DECREF(m); return nullptr; }

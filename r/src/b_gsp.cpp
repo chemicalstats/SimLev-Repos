@@ -65,8 +65,6 @@ extern "C" {
 
 /* ── Ziehungen ── */
 
-typedef int (*draw2_fn)(sl_ctx *, sl_rng *, int64_t, double, double, double *);
-typedef int (*draw1_fn)(sl_ctx *, sl_rng *, int64_t, double, double *);
 
 /* ── Verteilungen (elementweise; Parameter skalar) ── */
 

@@ -20,7 +20,7 @@ def _e5_numcols(data, cols, fn):
         if k == "factor":
             chk_stop("spalte_faktor", fn, col)
         if not (k == "numeric" or (k == "logical" and all(_isna(v) for v in a))):
-            chk_stop("spalte_typ", fn, col, _chk().chk_msg("typ.numerisch"))
+            chk_stop("spalte_typ", fn, col, chk_msg("typ.numerisch"))
     return data
 
 
@@ -54,5 +54,5 @@ def _rolle(data, col):
 
 
 # Namen aus den Teilen desselben Ursprungsmoduls, erst hier eingebunden (nur Rümpfe nutzen sie)
-from ._kon_data_prep import _days, _to_date, _chk, _rollen  # noqa: E402
+from ._kon_data_prep import _days, _to_date, _rollen  # noqa: E402
 from ._tak_data_prep import _e5_sorted  # noqa: E402

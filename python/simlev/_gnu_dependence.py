@@ -92,6 +92,8 @@ def _sl_abschnitt(data):
     if not isinstance(ep, pd.DataFrame) or "length" not in [str(c) for c in ep.columns] or len(ep) < 2:
         return None
     lc = ep["length"]
+    if isinstance(lc, pd.DataFrame):   # doppelter Spaltenname: erste Spalte (wie R)
+        lc = lc.iloc[:, 0]
     if not (pd.api.types.is_numeric_dtype(lc.dtype) and not pd.api.types.is_bool_dtype(lc.dtype)):
         return None
     l = np.asarray(lc.to_numpy(), dtype=np.float64)

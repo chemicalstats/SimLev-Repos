@@ -34,7 +34,7 @@ from ._r.rlist import RList
 from ._r.rnum import r_sum
 from ._r.stats_sort import combn as _combn
 from ._tak_tactical import _as_weights_m
-from ._por_tactical import _colmeans, _fmt1, _hold_rows_m, _period_last, _setdiff
+from ._por_tactical import _fmt1, _hold_rows_m, _period_last, _setdiff
 from ._aus_util import _days
 from ._tak_util import _unique
 from ._iau_svg import _alloc_c, _alloc_ticks, _esc, _jl_max, _jl_min, _jl_str

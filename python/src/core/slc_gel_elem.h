@@ -20,25 +20,26 @@
 #define SLC_ELEM_H
 
 #include <math.h>
+#include "slc.h"
 
 /* ── eigene Umsetzungen (slc_gel_elem.cpp; C-Bindung, damit die Lage des Kopfs in extern "C" keine Rolle spielt) ── */
 #ifdef __cplusplus
 extern "C" {
 #endif
-double slc_elem_exp(double x);
-double slc_elem_log(double x);
-double slc_elem_log1p(double x);
-double slc_elem_expm1(double x);
-double slc_elem_pow(double x, double y);
-double slc_elem_sin(double x);
-double slc_elem_cos(double x);
-double slc_elem_tan(double x);
-double slc_elem_atan(double x);
-double slc_elem_asin(double x);
-double slc_elem_tanh(double x);
-double slc_elem_log10(double x);
-double slc_elem_log2(double x);
-double slc_elem_hypot(double x, double y);
+double slc_elem_exp(double x) SL_NOTHROW;
+double slc_elem_log(double x) SL_NOTHROW;
+double slc_elem_log1p(double x) SL_NOTHROW;
+double slc_elem_expm1(double x) SL_NOTHROW;
+double slc_elem_pow(double x, double y) SL_NOTHROW;
+double slc_elem_sin(double x) SL_NOTHROW;
+double slc_elem_cos(double x) SL_NOTHROW;
+double slc_elem_tan(double x) SL_NOTHROW;
+double slc_elem_atan(double x) SL_NOTHROW;
+double slc_elem_asin(double x) SL_NOTHROW;
+double slc_elem_tanh(double x) SL_NOTHROW;
+double slc_elem_log10(double x) SL_NOTHROW;
+double slc_elem_log2(double x) SL_NOTHROW;
+double slc_elem_hypot(double x, double y) SL_NOTHROW;
 #ifdef __cplusplus
 }
 #endif

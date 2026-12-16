@@ -1,6 +1,7 @@
 /* core/cabi_gfe.cpp – exportierte Funktionen simlev_c_* der Julia-Bindung, Bereich GFE (Rahmen core/cabi_iho.h) */
 #include "cabi_iho.h"
-#include "slk_por_research.h"
+#include "slk_iho_core.h"
+#include "slk_gfe_research.h"
 
 SIMLEV_C_EXPORT int simlev_c_roll_mean_core(const double* x, int64_t m, int n, double* out) {
     return cabi::run([&] {

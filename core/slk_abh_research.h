@@ -51,7 +51,6 @@
 #include "slc_gnu_num.h"
 #include "slc_gka_kal.h"
 #include "slc_kon_kal.h"
-#include "slc_por_pf.h"
 
 #include <vector>
 #include <cmath>
@@ -766,9 +765,9 @@ static bool covar_boot(int64_t n, int64_t na, int64_t m, const double* ys, const
       for (int64_t a = 0; a < na; ++a) Xb[(size_t) (i + n * a)] = Xa[s + n * a];
       for (int64_t j = 0; j < m; ++j) Mb[(size_t) (i + n * j)] = M[s + n * j];
     }
-    if (!rv_tail_covar(n, na, m, yb.data(), Xb.data(), Mb.data(), q, 0, ob.data())) return false;
-    for (int64_t a = 0; a < na; ++a) {
-      const double* o = ob.data() + a * L;
+    for (int64_t a = 0; a < na; ++a) {   // je Anlage einzeln: ein Abbruch betrifft nur diese Anlage
+      double* o = ob.data() + a * L;
+      if (!rv_tail_covar(n, 1, m, yb.data(), Xb.data() + n * a, Mb.data(), q, 0, o)) return false;
       const bool ab = o[5] == 2 || o[6] == 2 || o[7] == 2 || o[5] < 0 || o[6] < 0 || o[7] < 0;
       bt[(size_t) (a * B + r)] = ab ? SIMLEV_NA : o[0];
       dc[(size_t) (a * B + r)] = ab ? SIMLEV_NA : o[3];

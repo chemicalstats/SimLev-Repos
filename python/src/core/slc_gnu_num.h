@@ -11,7 +11,7 @@
  *             sl_log1mr2(r)        log(1 - r^2): log1p(-r^2) für r^2 < 1/2, sonst log((1 - r)(1 + r)) mit R's log
  *                                  (negatives Argument: R's NaN; *nan zählt es für die Warnung „NaNs produced“);
  *             sl_geo_ret(n, x, w)  prod(1 + x) - 1 als expm1(sum(log1p(x))) (kein NA/NaN, alle x >= -1), Summen
- *                                  und Produkte in long double wie R (sl_r_sum, sl_r_prod), w: n Plätze;
+ *                                  kompensiert (sl_r_sum), Produkte in double (sl_r_prod), w: n Plätze;
  *             sl_geo_ann(n, x, T, w)  prod(1 + x)^(1/T) - 1 als expm1(sum(log1p(x)) / T) (wie beide oben);
  *             sl_near_eq3(a, b, tol)  |a - b| <= tol max(1, |a|, |b|) dreiwertig wie R (1, 0, -1 = NA bei NA/NaN,
  *                                  Inf - Inf oder tol max(...) NaN); sl_near_eq: nur 1 zählt (NA wie falsch);
@@ -25,7 +25,7 @@
  *                                  R's Toleranz 100 eps auf [0, 1] begrenzt; w: n Plätze;
  *             sl_num_cvar_hist(n, r, alpha, w, *code)  .cvar_hist: tail_mean von -r zu 1 - alpha; w: 2 n Plätze;
  *             sl_num_cdar_hist(n, r, alpha, w, *code)  .cdar_hist: D = (cummax(C) - C)[-1] mit C = c(0, cumsum(r))
- *                                  (sl_r_cumsum, sl_r_cummax, long double wie R), tail_mean von D zu 1 - alpha; w: 3 n + 2
+ *                                  (sl_r_cumsum kompensiert, sl_r_cummax), tail_mean von D zu 1 - alpha; w: 3 n + 2
  *                                  Plätze (Portfolio-Kennzahlen, CPCV; research_vec ops 26–28, 30, 41).
  * Schwelle:   SL_SD_FLACH (1e-10 je Periode): Standardabweichung, bis zu der eine Reihe als „ohne Schwankung“ gilt
  *             (Sharpe- und Sortino-Kennzahl, .of_drop_flat, Volatilität in .opt_summary; seit 1.7.0 alle
@@ -59,10 +59,7 @@
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gel_elem.h"
 
@@ -142,9 +139,8 @@ static inline double sl_num_lrv(int64_t n, const double *a, const double *b, dou
     slc_acc s;
     for (i = 0; i < n; i++) w[i] = a[i] * b[i];
     slc_acc_init(&s, sl_r_sum(n, w, 0));
-    nl = L >= 1 ? (int64_t) L : 0;
+    nl = (L >= 1.0 && n > 1) ? (L >= (double) (n - 1) ? n - 1 : (int64_t) L) : 0;
     for (l = 1; l <= nl; l++) {
-        if (!(l < n)) continue;
         for (i = 0; i < n - l; i++) w[i] = a[l + i] * b[i];
         s1 = sl_r_sum(n - l, w, 0);
         for (i = 0; i < n - l; i++) w[i] = b[l + i] * a[i];

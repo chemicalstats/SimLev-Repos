@@ -38,7 +38,7 @@ Freitag; Hinweis mit dem ersten Pfadtag (bis 1.6.6 still Kalendertage ab start; 
 """
 function _seq_dates(start::Date, n::Integer, cal, who)
     out = Date[Date(1970, 1, 1) + Day(Int(d)) for d in SimLev.SLib.kal_pfadtage(n, _days(start), cal)]
-    _message(SimLev.chk_msg(cal === nothing ? "kal.pfad_mofr" : "kal.pfad_daten", who, string(out[1])))
+    _message(SimLev.chk_msg(cal === nothing ? "kal.pfad_mofr" : "kal.pfad_daten", who, isempty(out) ? "NA" : string(out[1])))
     return out
 end
 

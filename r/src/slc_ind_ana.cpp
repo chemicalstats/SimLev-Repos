@@ -4,14 +4,9 @@
 #include "slc_ind_ana.h"
 #include "slc_gkx_internal.h"
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
 #include "slc_gla_linalg.h"
 #include "slc_gnu_num.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gre_ret.h"
 
@@ -252,7 +247,7 @@ int sl_ana_bins(sl_ctx *cx, int64_t n, const double *sig, const double *fwd, con
             row[7 * nlev] = m / s;
             row[9 * nlev] = s;
         }
-        SL_POLL(cx, l);
+        if (((l + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) { st = SL_EINTR; goto ende; }   /* wie SL_POLL, mit Freigabe */
     }
     /* alle Stichtage */
     st = kennzahlen(n, fwd, wi, overall);

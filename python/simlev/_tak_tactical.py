@@ -43,7 +43,7 @@ from ._ind_data_prep import _e5_data_dates, _e5_lookbacks, _e5_numcols
 from ._kon_data_prep import _e5_names
 from ._tak_data_prep import _e5_weights
 from ._ipr_pruefen import (
-    chk_bool1, chk_int1, chk_is_factor, chk_max, chk_name1, chk_nofactor, chk_num1, chk_date1, chk_stop
+    SL_MAX_TAGE, chk_bool1, chk_int1, chk_is_factor, chk_max, chk_name1, chk_nofactor, chk_num1, chk_date1, chk_stop
 )
 from ._ipr_pruefen import chk_msg   # seit 1.6.6
 from ._ipr_pruefen import flach_stop   # seit 1.7.0
@@ -1383,6 +1383,7 @@ def tactical_simulation(data, weights, *, rebalance=("switch", "month", "quarter
     if not _is_weights(weights):
         chk_stop("b2b.m_tactical_simulation")
     lag = chk_int1(lag, fn, "lag", lo=0)                  # seit 1.6.4 ohne Abschneiden
+    chk_max(lag, SL_MAX_TAGE, fn, "lag")
     if asset_args is not None and not isinstance(asset_args, Mapping):
         chk_stop("liste", fn, "asset_args")
     sim_args = dict(kwargs)

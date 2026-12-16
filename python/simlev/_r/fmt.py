@@ -62,7 +62,6 @@ import bisect
 import datetime as _dt
 import math
 import re
-import struct
 
 import numpy as np
 import pandas as pd
@@ -95,7 +94,6 @@ def _r_as_int1(v):
     """``asInteger`` von R für ein Argument: erstes Element, Wahrheitswert 0/1, Zahl zur Null hin, Text wie
     ``as.integer``; NA, NaN und Werte außerhalb des int-Bereichs als ``None`` (außerhalb mit der Warnung von R).
     Seit 1.6.4 für die Prüfung von ``digits``/``nsmall`` wie R."""
-    import warnings
     if isinstance(v, (list, tuple, np.ndarray, pd.Series)):
         a = list(np.asarray(v, dtype=object).ravel()) if not isinstance(v, pd.Series) else list(v)
         if not a:
@@ -518,7 +516,6 @@ def _coerce0(v, type):
                 nan.append(isnan)
                 warn = warn or bad
             if warn:
-                import warnings
                 _sw.warn("NAs introduced by coercion")
             return _V("double", np.array(f, np.float64), np.array(na, bool), np.array(nan, bool), names=v.names)
     if type == "integer":
@@ -526,7 +523,6 @@ def _coerce0(v, type):
             na = v.na | v.nan | ~np.isfinite(v.v)
             big = np.isfinite(v.v) & (np.abs(v.v) >= 2147483648.0)
             if (big | np.isinf(v.v)).any():
-                import warnings
                 _sw.warn("NAs introduced by coercion to integer range")
             na = na | big
             iv = np.zeros(len(v), np.int64)
@@ -1246,7 +1242,6 @@ def _format_zeros(x, zero_print, replace=False):
     x = list(x)
     nz = len(zero_print)
     if not replace and any(len(x[i]) < nz for i in i0):
-        import warnings
         _sw.warn("'zero.print' is truncated to fit into formatted zeros; consider 'replace=TRUE'")
     for i in i0:
         s = x[i]
@@ -1294,7 +1289,6 @@ def _pretty_num_chr(x, big_mark="", big_interval=3, small_mark="", small_interva
         input_d_mark = decimal_mark
     n_mark = big_mark == "" and small_mark == "" and (not_char or decimal_mark == input_d_mark)
     if big_mark == decimal_mark and big_mark != "":
-        import warnings
         _sw.warn("'big.mark' and 'decimal.mark' are both '%s', which could be confusing" % big_mark)
     n_zero = zero_print is None and not drop0trailing
     if n_mark and n_zero:
@@ -1424,7 +1418,6 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
         raise ValueError("'mode' must be \"double\" (\"real\"), \"integer\" or \"character\"")
     if mode == "character" or format == "s":
         if mode != "character":
-            import warnings
             _sw.warn('coercing argument to "character" for format="s"')
         strs = _as_character_list(v)
         return _out(format_char(strs, width, flag), v)
@@ -1464,7 +1457,6 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
     else:
         max_digits = 50 if format != "f" else 324
         if digits > max_digits:
-            import warnings
             _sw.warn("'digits' reduced to %d" % max_digits)
             digits = max_digits
     if width is None:
@@ -1477,7 +1469,6 @@ def formatC(x, width=None, digits=None, format=None, flag="", mode=None, big_mar
     # und bei asInteger im Kern), und R kann dann bzw. ab i.strlen >= 2147483645 den Puffer nicht anlegen; bis 1.6.3
     # Absturz bzw. leerer Text
     if _r_as_int1(width) is None:
-        import warnings
         _sw.warn("NAs introduced by coercion to integer range")
         raise ValueError("cannot allocate memory block of size 16777216 Tb")
     # i.strlen
@@ -1551,7 +1542,6 @@ def _sp_arg(v):
 
 
 def _sprintf_warn(nunused, nfmt, f0):
-    import warnings
     if nfmt == 1:
         f0 = "NA" if f0 is None else f0
         if nunused == 1:

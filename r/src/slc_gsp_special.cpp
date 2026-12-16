@@ -683,9 +683,7 @@ int sl_qlogis(sl_ctx *cx, int64_t n, const double *p, double *out)
  * wortgleiche Kopie); die Elemente sind unabhängig, jeder Thread rechnet einen zusammenhängenden Teil (sl_par_run, slc_gpa_prep.cpp). Warnungen als Vereinigung der Merker; das Ergebnis hängt
  * nicht von der Zahl der Threads ab. Abbruchprüfung nur ohne Threads (der Host darf nur aus seinem Thread
  * gefragt werden). */
-#include "slc_gka_prep.h"
 #include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
 
 #include <stdlib.h>
 #include <string.h>

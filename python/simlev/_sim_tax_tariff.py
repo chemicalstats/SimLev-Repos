@@ -12,14 +12,13 @@ from __future__ import annotations
 import math
 import os
 import re
-import warnings
 from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from ._r.rformat import r_format1, r_round, r_signif, r_sprintf
+from ._r.rformat import r_format1, r_signif, r_sprintf
 from ._r.rlist import RList, _PrintFormat
 from ._r.rnum import NA_REAL
 from ._ipr_pruefen import chk_as_num, chk_int1, chk_stop

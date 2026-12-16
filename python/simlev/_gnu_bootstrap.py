@@ -40,7 +40,7 @@ def _seq_dates(start, n, cal, who):
     s = np.asarray(start).astype("datetime64[D]").ravel()[0]
     day = _kal_pfadtage(int(n), float(s.astype(np.int64)), cal)
     out = day.astype(np.int64).astype("datetime64[D]")
-    _message(chk_msg("kal.pfad_mofr" if cal is None else "kal.pfad_daten", who, str(out[0])))
+    _message(chk_msg("kal.pfad_mofr" if cal is None else "kal.pfad_daten", who, str(out[0]) if out.size else "NA"))
     return out
 
 

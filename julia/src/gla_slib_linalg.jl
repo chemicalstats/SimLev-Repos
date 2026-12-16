@@ -95,6 +95,7 @@ end
 "predict(fit, x)\$y; außerhalb der Knoten lineare Fortsetzung."
 function smspline_predict(fit, x)
     kn, g, gam = _la_vec(fit["x"]), _la_vec(fit["y"]), _la_vec(fit["gam"])
+    (length(g) == length(kn) && length(gam) == length(kn)) || error("predict.smooth.spline: ungültiges Splineobjekt")
     xo = _la_vec(x)
     out = Vector{Float64}(undef, length(xo))
     cx = _ctx()

@@ -165,8 +165,8 @@ inline void check_interrupt() {
 }
 
 /* Ergebnisfelder der Kerne (SIMLEV_NUM, SIMLEV_MATRIX, SIMLEV_COPY ...): C++-Speicher je
- * Thread, vor jedem Kernaufruf geleert (ext::run); die Huelle kopiert die Ergebnisse
- * danach in Python-Objekte. Ohne GIL nutzbar. */
+ * Thread, vor jedem Kernaufruf und nach einem Fehler des Kerns geleert (ext::run); die Huelle kopiert die
+ * Ergebnisse danach in Python-Objekte. Ohne GIL nutzbar. */
 struct Alloc {
     std::deque<std::vector<double>> store;
     bool flag = false, has_flag = false;
@@ -232,6 +232,7 @@ template <class F> bool run(F f, bool release_gil = true) {
         st = 4;
     }
     if (ts) PyEval_RestoreThread(ts);
+    if (st != 0) alloc().reset();
     switch (st) {
     case 0: return true;
     case 1: set_kernel_error(ke); return false;
@@ -250,6 +251,7 @@ inline void doubles_aus(PyObject* ba) {
 
 /* Neues float64-Feld als bytearray (mit 0 gefuellt); Python macht daraus np.frombuffer(...) */
 inline PyObject* new_doubles(Py_ssize_t n, double** ptr) {
+    if (n > PY_SSIZE_T_MAX / (Py_ssize_t) sizeof(double)) return PyErr_NoMemory();   /* n * 8 ohne Ueberlauf */
     PyObject* ba = PyByteArray_FromStringAndSize(nullptr, n * (Py_ssize_t) sizeof(double));
     if (!ba) return nullptr;
     *ptr = reinterpret_cast<double*>(PyByteArray_AS_STRING(ba));

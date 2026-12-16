@@ -49,7 +49,6 @@ from __future__ import annotations
 from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import math
-import struct
 
 import numpy as np
 
@@ -114,7 +113,6 @@ def _text(x, kind):
         from .linalg import RError
         raise RError("invalid 'type' (character) of argument")
     if kind == "mean":
-        import warnings
         _sw.warn("argument is not numeric or logical: returning NA")
         return None
     from .rexpr import as_numeric

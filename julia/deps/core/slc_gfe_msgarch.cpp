@@ -7,35 +7,9 @@
  */
 #include "slc_gkx_internal.h"
 #include "slk_gnu_la.h"
-#include "slc_gop_opt.h"
-#include "slc_constants.h"
-#include "slc_gka_prep.h"
-#include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
-#include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
-#include "slc_gnu_rbase2.h"
-
-#include <stdlib.h>
-#include <string.h>
-#include "slc_gel_elem.h"
-#ifdef SLC_THREADS
-#include <pthread.h>
-#endif
 
 static constexpr auto ROLLMEAN_NEUAUFBAU = 4096;
 static constexpr auto ROLLMEAN_NEUAUFBAU_REST = 4095;
-#if defined(__GNUC__)
-#else
-#endif
-#ifdef SLC_THREADS
-#endif
-#ifdef SLC_THREADS
-#endif
-#define MS_NG(gjr) ((gjr) ? MS_NG_G : MS_NG_S)
 
 /* ── univariates Gauß-HMM (wie .hmm_em, .hmm_init_rank, .hmm_viterbi) ───── */
 

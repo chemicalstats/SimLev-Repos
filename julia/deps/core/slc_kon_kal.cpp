@@ -9,13 +9,8 @@
 #include "slc_kon_kal.h"
 #include "slc_gka_kal.h"
 #include "slc_gkx_internal.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
-#include "slc_gla_linalg.h"
 
 #include <limits.h>
 #include <math.h>
@@ -44,7 +39,7 @@ static int align_datum_(sl_ctx *cx, int64_t n, const double *dates, int64_t nf, 
     const double von = no ? (fdates[ob[0]] > leben_von ? fdates[ob[0]] : leben_von) : 0.0;
     const double bis = no ? (fdates[ob[no - 1]] < leben_bis ? fdates[ob[no - 1]] : leben_bis) : 0.0;
     for (i = 0; i < n; i++) {
-        SL_POLL(cx, i);
+        if ((((i) + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) { free(ob); return SL_EINTR; }
         filled[i] = 0;
         if (mi[i] > 0 && !isnan(fvals[mi[i] - 1])) { out[i] = fvals[mi[i] - 1]; continue; }
         out[i] = SLR_NA;

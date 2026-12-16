@@ -7,18 +7,14 @@
 #ifndef SLC_GLA_RBASE_H
 #define SLC_GLA_RBASE_H
 
-#include <math.h>
 #include <stdint.h>
-#include <string.h>
 
 #include "slc.h"
-#include "slc_gel_elem.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef double (*sl_r_fn1)(double x, void *info);
 /* approx(x, y, xout, method, yleft, yright, f)$y nach der Aufbereitung (stats::approx, approxfun):
  * x aufsteigend ohne NA und y mit Länge n; method 1 linear, 2 konstant; NA/NaN in xout bleibt (seit 1.5.0) */
 void   sl_r_approx(int64_t n, const double *x, const double *y, int64_t nout, const double *xout, int method,
@@ -28,4 +24,4 @@ void   sl_r_approx(int64_t n, const double *x, const double *y, int64_t nout, co
 }
 #endif
 
-#endif /* SLC_RBASE_H */
+#endif /* SLC_GLA_RBASE_H */

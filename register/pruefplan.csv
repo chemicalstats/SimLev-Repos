@@ -10676,6 +10676,7 @@ d711a925eb41a1c1,Python,python/simlev/_pz_ueb.py,_of_which_max_tol,,1,rumpf,H,pr
 552da0fe69812810,Python,python/simlev/_pz_ueb.py,_seq_len_out,,1,rumpf,H,pruefzugang,"Prüfzugangsdatei, -name, Rolle oder nur von dort erreichbar",0,,,,core/slc_gnu_rbase_vec.cpp::sl_r_seq_out,,
 05fdd7df53b2db6d,Python,python/simlev/_r/__init__.py,<dateirest>,,1,dateirest,H,implizit,dateirest,,,,,,,
 82b771342a5b1926,Python,python/simlev/_r/_collate.py,<dateirest>,,1,dateirest,H,implizit,dateirest,,,,,,,
+07dbe9abb586d413,Python,python/simlev/_r/_collate.py,_LOCK,,1,konstante,H,implizit,konstante,,,,,,,
 8bc50fbeed3c6328,Python,python/simlev/_r/_collate.py,_ST,,1,konstante,H,implizit,konstante,,,,,,,
 15700cb3d96ad3db,Python,python/simlev/_r/_collate.py,_env_collate_locale,,1,rumpf,H,erreicht,Gesamtlauf,3,portfolio_cpcv,4,genau,,tests/fehler/faelle/optimierung.jsonl.gz;tests/fehler/faelle/statistik.jsonl.gz;tests/gleichlauf/faelle/optimierung.jsonl.gz,
 4d5270c51bda65bb,Python,python/simlev/_r/_collate.py,_icu_candidates,,1,rumpf,H,erreicht,Gesamtlauf,11,portfolio_cpcv,5,genau,,tests/fehler/faelle/optimierung.jsonl.gz;tests/fehler/faelle/statistik.jsonl.gz;tests/gleichlauf/faelle/optimierung.jsonl.gz,

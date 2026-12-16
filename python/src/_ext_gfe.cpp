@@ -1,7 +1,7 @@
 /* python/src/_ext_gfe.cpp -- Hüllen des Bereichs GFE im Modul simlev._ext (Methodentabelle simlev_ext_gfe_methods am Ende, zusammengeführt in _ext.cpp). */
 
 #include "_ext_common.h"
-#include "core/slk_por_research.h"
+#include "core/slk_gfe_research.h"
 #include "_ext_slc_hull.h"   // py_warn (seit 1.7.0)
 
 namespace {

@@ -1165,6 +1165,7 @@ function tactical_simulation(data, weights; rebalance = nothing, tolerance = not
     data = SimLev.as_rframe(data)
     _isweights(weights) || chk_stop("b2b.m_tactical_simulation")
     lag = chk_int1(lag, fn, "lag"; lo = 0)                  # seit 1.6.4 ohne Abschneiden
+    chk_max(lag, SimLev.SL_MAX_TAGE, fn, "lag")
     (asset_args === nothing || asset_args isa Union{NamedTuple,AbstractDict}) || chk_stop("liste", fn, "asset_args")
     bad = [String(k) for (k, _) in kwargs if String(k) in ("event_col", "event_mode", "event_weight", "balance_mode", "balance_thresh") ||
            startswith(String(k), "rebalance.")]

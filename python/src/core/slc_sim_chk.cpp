@@ -9,15 +9,12 @@
 #include "slc_sim_chk.h"
 #include "slc_kon_chk.h"
 #include "slc_gkx_internal.h"
-#include "slc_gnu_rbase2.h"
-#include "slc_gre_ret.h"
 
 #include <algorithm>
 #include <math.h>
 #include <new>
 #include <stdlib.h>
 #include <vector>
-#include "slc_gel_elem.h"
 
 namespace {
 

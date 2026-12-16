@@ -19,7 +19,6 @@
 #include "slk_por_research.h"
 #include "indicator_ids.h"
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
 #include "slc_gre_ret.h"   // seit 1.7.0: Renditen aus Kursen ueber sl_ret_quot
 #include <climits>
 #include <cmath>

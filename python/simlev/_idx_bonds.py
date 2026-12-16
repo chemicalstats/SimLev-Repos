@@ -73,7 +73,6 @@ def _step_start_warn(x, data, fn, arg, vorher=True):
             from ._kon_util import _message
             _message(chk_msg("kal.stufe_vor", fn, arg, fmt_date(int(first)), fmt_date(int(d0))))
             return
-        import warnings
         _sw.warn(chk_msg("a.stufe_spaet", fn, arg, fmt_date(int(first)), fmt_date(int(d0))), UserWarning,
                       stacklevel=3)
 

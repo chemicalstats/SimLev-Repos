@@ -1,6 +1,6 @@
 /* core/slc_boo_bootpath.cpp – Pfadaufbau im Bootstrap (SimLev core, seit 1.6.0)
  * Verfahren:  Aus den gezogenen Bruttorenditen eines Pfads (n_out × k) die Kurspfade start * cumprod(c(1, r))
- *             je Index (Produkt in long double wie R's cumprod, sl_r_cumprod), die Hebelprodukte nach der
+ *             je Index (Produkt in double, sl_r_cumprod), die Hebelprodukte nach der
  *             MSCI-Formel mit Fondskosten
  *               r_L = 1 + L (r - 1) + (1 - L) rate / 100 d / rate_basis - expense / 100 d / ter_basis
  *                     - spread / 100 m d / rate_basis,  m = max(L - 1, 0) + max(-L, 0),
@@ -16,14 +16,8 @@
  * Prüforakel: R 1.5.2 (Gleichlauf: prep_fuzz.R).
  */
 #include "slc_gkx_internal.h"
-#include "slc_gka_prep.h"
 #include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 
 #include <stdlib.h>
 #include <string.h>

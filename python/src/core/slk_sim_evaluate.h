@@ -48,8 +48,6 @@
 
 #include "slk_iho_core.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
 #include "slc_gop_rbase.h"
 #include "slc_gkx_internal.h"
@@ -529,7 +527,8 @@ inline int evaluate(const In& I, Result& R) {
     if (c == 2) return abort(S_TWR, 1);
     if (c == 1) {
       const int64_t i0 = i0_twr;
-      msg(&R.msgs, W_TWR_NONPOS, I.day[i0], 100 * pr[(std::size_t) i0], tw[(std::size_t) (i0 - 1)], tf[(std::size_t) i0]);
+      const double prev_w = i0 > 0 ? tw[(std::size_t) (i0 - 1)] : start_worth;   // erster Tag: Startwert
+      msg(&R.msgs, W_TWR_NONPOS, I.day[i0], 100 * pr[(std::size_t) i0], prev_w, tf[(std::size_t) i0]);
       for (double& d : dd) if (d == d) d = simlev_min2(d, 1.0);
     }
   }

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import math
 import sys
-import warnings
 from . import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 from typing import Any
 
@@ -20,7 +19,6 @@ import numpy as np
 
 from ._ipr_pruefen import chk_msg   # seit 1.6.5
 from ._r.rformat import r_sprintf
-from . import _ext
 from ._r.rnum import NA_REAL
 from ._por_util import _na as _isnan
 from ._dsh_signals_core import research_vec as _rvec

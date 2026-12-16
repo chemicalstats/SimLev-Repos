@@ -84,10 +84,15 @@ def tabelle() -> list[dict]:
     zeilen = lies(TABELLE).split("\n")
     if zeilen[0].split("\t") != list(KOPF):
         raise SystemExit("core_sync: %s: Kopfzeile ist nicht %s" % (TABELLE, "\t".join(KOPF)))
-    tab = [dict(zip(KOPF, z.split("\t"))) for z in zeilen[1:] if z]
-    for z in tab:
-        if len(z) != len(KOPF):
-            raise SystemExit("core_sync: %s: Zeile %s hat nicht %d Spalten" % (TABELLE, z.get("datei"), len(KOPF)))
+    tab = []
+    for nr, z in enumerate(zeilen[1:], 2):
+        if not z:
+            continue
+        sp = z.split("\t")
+        if len(sp) != len(KOPF):
+            raise SystemExit("core_sync: %s:%d: Zeile %s hat %d statt %d Spalten"
+                             % (TABELLE, nr, sp[0], len(sp), len(KOPF)))
+        tab.append(dict(zip(KOPF, sp)))
     return tab
 
 
@@ -198,14 +203,50 @@ def manifest(tab: list[dict]) -> str:
 def julia_folge() -> list[tuple[str, str]]:
     folge = []
 
-    def lauf(datei, eltern):
+    def lauf(datei, aktiv):
+        if datei in aktiv:
+            raise SystemExit("core_sync: Zyklus in Julia-include bei %s" % datei)
+        aktiv.add(datei)
         for m in re.finditer(r'^\s*include\("([^"]+)"\)', lies(datei), re.M):
             kind = os.path.normpath(os.path.join(os.path.dirname(datei), m.group(1))).replace(os.sep, "/")
             folge.append((kind, datei))
-            lauf(kind, datei)
+            lauf(kind, aktiv)
+        aktiv.remove(datei)
 
-    lauf("julia/src/SimLev.jl", "")
+    lauf("julia/src/SimLev.jl", set())
     return folge
+
+
+def platz_gruppe(z: dict) -> str | None:
+    """Ordnungsgruppe der Spalte platz: Makevars-Regel, Python-Quelle, Collate oder Julia-Ladefolge; None ohne Ordnung."""
+    d = z["datei"]
+    if d.endswith(".cpp") and (d.startswith("r/src/") or (d.startswith("core/") and z["ziel_r"] == "1")):
+        return "r/src/Makevars"
+    if d.startswith("python/src/") and d.endswith(".cpp"):
+        return "python/src"
+    if d.startswith("r/R/"):
+        return "Collate"
+    if z["eingebunden_von"]:
+        return "Julia-Ladefolge"
+    return None
+
+
+def pruefe_platz(tab: list[dict]) -> list[str]:
+    """platz: in jeder Ordnungsgruppe eine ganze Zahl und eindeutig."""
+    bef, gesehen = [], {}
+    for z in tab:
+        g = platz_gruppe(z)
+        if g is None:
+            continue
+        if not re.fullmatch(r"[0-9]+", z["platz"]):
+            bef.append("%s: platz %r ist keine ganze Zahl (%s)" % (z["datei"], z["platz"], g))
+            continue
+        k = (g, int(z["platz"]))
+        if k in gesehen:
+            bef.append("%s: platz %s doppelt in %s (auch %s)" % (z["datei"], z["platz"], g, gesehen[k]))
+        else:
+            gesehen[k] = z["datei"]
+    return bef
 
 
 def pruefe_tabelle(tab: list[dict], quellen: set[str], kopien: dict[str, set[str]]) -> list[str]:
@@ -239,6 +280,9 @@ def pruefe_tabelle(tab: list[dict], quellen: set[str], kopien: dict[str, set[str
     for z in tab:
         if z["datei"].startswith("r/") and any(m.search(z["datei"][2:]) for m in muster):
             bef.append("r/.Rbuildignore schließt %s aus" % z["datei"])
+    for f in sorted(soll["r/src"]):
+        if any(m.search("src/" + f) for m in muster):
+            bef.append("r/.Rbuildignore schließt r/src/%s aus" % f)
     return bef
 
 
@@ -275,7 +319,14 @@ def main(argv=None) -> int:
             print("core_sync: " + was)
             print(aus, end="")
             bad += 1
+    if a.write and bad:
+        return 1
     tab = tabelle()
+    fehler_platz = pruefe_platz(tab)
+    for b in fehler_platz:
+        print("core_sync: " + b)
+    if fehler_platz:
+        return 1
     if a.write:
         soll = ziel_soll(tab)
         for _, ziel in ZIELE:
@@ -291,7 +342,7 @@ def main(argv=None) -> int:
                 os.remove(pfad(ziel, f))
                 print("core_sync: %s/%s entfernt (keine Zielspalte in %s)" % (ziel, f, TABELLE))
         for rel, text in erzeugt(tab).items():
-            if lies(rel) != text:
+            if not os.path.isfile(pfad(rel)) or lies(rel) != text:
                 schreib(rel, text)
                 print("core_sync: %s erzeugt" % rel)
     quellen, kopien = bestand()
@@ -300,7 +351,7 @@ def main(argv=None) -> int:
         bad += 1
     if a.check:
         for rel, text in erzeugt(tab).items():
-            if lies(rel) != text:
+            if not os.path.isfile(pfad(rel)) or lies(rel) != text:
                 print("core_sync: %s ist nicht aus %s erzeugt (core/sync.py --write)" % (rel, TABELLE))
                 bad += 1
         n = sum(len(v) for v in ziel_soll(tab).values())

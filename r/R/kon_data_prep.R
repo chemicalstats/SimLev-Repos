@@ -479,6 +479,7 @@ series_check <- function(data, columns = NULL, jump = 20, stale = 10, revert = 0
   }
   chk_num1(jump, fn, "jump", lo = 0)
   chk_int1(stale, fn, "stale", lo = 1)
+  chk_max(stale, SL_MAX_N, fn, "stale")
   chk_num1(revert, fn, "revert", lo = 0)
   d <- .to_date(data$date, "series_check: date", strict = FALSE)
   columns <- columns %||% setdiff(names(data)[vapply(data, is.numeric, TRUE)], "date")

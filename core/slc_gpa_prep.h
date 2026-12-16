@@ -118,4 +118,4 @@ int  sl_tcop_nu(sl_ctx *cx, int64_t Tn, int k, const double *U, const double *Ri
 }
 #endif
 
-#endif /* SLC_PREP_H */
+#endif /* SLC_GPA_PREP_H */

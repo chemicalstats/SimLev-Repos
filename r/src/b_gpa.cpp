@@ -27,7 +27,6 @@ static int int1(SEXP x, const char *what)
 }
 
 /* ── qt/pt auf mehreren Threads ── */
-typedef int (*tmt_fn)(sl_ctx *, int64_t, const double *, double, int, double *, int);
 
 /* Zahl der Prozessoren, mindestens 1: Hoechstwert fuer cores und Kern-Threads (seit 1.6.4, R .sl_nprocs) */
 SEXP C_sl_nprocs(void) { return Rf_ScalarInteger(sl_nprocs()); }

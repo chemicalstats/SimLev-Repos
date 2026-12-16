@@ -33,31 +33,15 @@
 // -ffp-contract=off (setup.py) und setzt SIMLEV_FP_CONTRACT_BY_FLAG; Julia ebenso
 // (julia/deps/build.jl, C-ABI-Huelle in libslc).
 
+#include "slk_iho_core.h"
 #include "slc_gkx_internal.h"
-#include "slk_gnu_la.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
-#include "slc_gnu_rbase2.h"
-#include "slc_gla_linalg.h"
-#include "slc_models.h"
-#include "slc_gnu_num.h"
-#include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
-#include "slc_por_pf.h"
+#include "slc_gel_elem.h"
 
-#include <vector>
 #include <cmath>
-#include <algorithm>
-#include <numeric>
-#include <limits>
-#include <climits>
-#include <cstring>
 #include <cstdio>
 #include <cstdlib>
-#include "slc_gel_elem.h"
 
 #define DASH_EINHEIT_MIO 1e6
 #define DASH_EINHEIT_TSD 1e3

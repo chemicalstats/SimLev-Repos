@@ -93,7 +93,6 @@ def mean(x, na_rm=False):
     """``mean(x)`` auch für Matrizen/Arrays/DataFrame-Werte (alle Elemente); Faktor, Text und NULL ergeben seit
     1.6.4 wie R ``NA`` mit Warnung."""
     if _not_numeric_mean(x):
-        import warnings
         _sw.warn("argument is not numeric or logical: returning NA")
         return NA_REAL
     if isinstance(x, _pd.DataFrame):
@@ -144,7 +143,6 @@ def _pext(args, na_rm, greater):
     if any(v.size == 0 for v, _ in vals):
         return _np.zeros(0)
     if any(n % v.size for v, _ in vals):   # seit 1.6.4 wie R do_pmin, eine Warnung je Aufruf
-        import warnings
         _sw.warn("an argument will be fractionally recycled", UserWarning, stacklevel=3)
     first, nm = vals[0]
     # seit 1.6.5: Einzelwerte über Broadcast statt np.resize (bei 1e5 Werten 10-mal schneller), Länge n ohne
@@ -190,7 +188,6 @@ def pmin(*args, na_rm=False):
 
 def range(*args, na_rm=False, finite=False):  # noqa: A001 - Name wie in R
     """``range(..., na.rm, finite)`` = ``c(min, max)``."""
-    import warnings
     v = _np.concatenate([_vec(a)[0] for a in args]) if args else _np.zeros(0)
     if finite:
         v = v[_np.isfinite(v)]

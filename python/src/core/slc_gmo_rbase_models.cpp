@@ -1,7 +1,7 @@
 /* core/slc_gmo_rbase_models.cpp – p.adjust und ecdf mit R-Regeln (SimLev core, seit 1.6.0)
  * Verfahren:  - p.adjust: Bonferroni (min(1, n p)), Holm (kumuliertes Maximum von (n + 1 − i) p(i) aufsteigend),
  *               Hochberg, Benjamini/Hochberg, Benjamini/Yekutieli (kumuliertes Minimum absteigend, BY mit
- *               q = sum(1/(1:n)) in long double wie sum()), Hommel (Schleife über j = n − 1, …, 2 wie ?p.adjust);
+ *               q = sum(1/(1:n)) kompensiert (Neumaier) wie sum()), Hommel (Schleife über j = n − 1, …, 2 wie ?p.adjust);
  *               Ordnung stabil über sl_r_order, Rückordnung über die Ordnung der Ordnung.
  *             - ecdf: Sprungstellen = sortierte eindeutige Werte (stabil, −0 = 0, erster Vertreter), Höhen
  *               cumsum(tabulate(match(x, vals)))/n (?ecdf).

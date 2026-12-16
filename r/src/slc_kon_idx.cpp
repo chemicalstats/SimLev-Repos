@@ -7,20 +7,10 @@
 #include "slc_kon_idx.h"
 #include "slc_idx_idx.h"
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
 #include "slc_gre_ret.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
-#include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
-#include "slc_gnu_rbase2.h"
 #include "slc_gkx_internal.h"
-#include "slk_gnu_la.h"
 
-#include <math.h>
 #include <stdlib.h>
-#include "slc_gel_elem.h"
 
 #define IDX_POLL(cx, i, st) \
     do { if ((((i) + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) { (st) = SL_EINTR; goto ende; } } while (0)

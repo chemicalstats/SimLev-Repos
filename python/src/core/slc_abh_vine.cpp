@@ -65,9 +65,7 @@
 #include "slk_gnu_la.h"
 #include "slc_abh_cop.h"
 #include "slc_abh_vine.h"
-#include "slc_gka_prep.h"
 #include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
 
 #include <float.h>
 #include <stdlib.h>

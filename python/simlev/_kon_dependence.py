@@ -15,9 +15,7 @@ import numpy as np
 # _ipr_pruefen.py, Bausteine e4.* der Tabelle eingabe). Gegenstücke in abh_dependence.R und kon_dependence.jl.
 # ═════════════════════════════════════════════════════════════════════════════
 
-from ._ipr_pruefen import (chk_bool1, chk_choice, chk_cols, chk_col_nofactor, chk_df, chk_fmt, chk_int1,  # noqa: E402
-                       chk_is_factor, chk_max, chk_msg, chk_name1, chk_nofactor, chk_num1, chk_scalar, chk_stop,
-                       SL_MAX_N)
+from ._ipr_pruefen import chk_msg, chk_stop  # noqa: E402
 
 
 def _e4_numscalar(v):

@@ -14,6 +14,43 @@ Recht um, gibt alle Ausgaben auf Deutsch aus und erzeugt alle 105 Fälle
 neu (siehe unten). Python 0.5.0 und Julia 0.5.0 sind zu allen Fällen
 bitgleich (seit 0.10.0 90; die 15 Fälle des entfernten Fondsmodus entfielen).
 
+## SimLev 1.8.1
+
+### Behobene Fehler
+
+- Ergebnisse unverändert, soweit unten nichts anderes steht.
+- `portfolio_frontier()` ohne Datenzeilen mit `cov = "ewma"` beendete den Prozess (Division durch null). Jetzt kommt eine Meldung wie bei den anderen Schätzern.
+- Simulation: Die Depotgebühr des angebrochenen letzten Jahres beginnt am letzten Tag auch ohne Geldzins einen neuen Tages-Batch. Bisher lief der Zwangsverkauf dafür in den Batch des letzten Einzeltags; Steuersumme und Endwert stimmten, `event_taxes` und das Geld je Anlage waren falsch verteilt. In solchen Fällen ändern sich diese Ausgaben.
+- MS-GARCH: Startfamilie 2 stellt die Übergangsmatrix mit den sortierten Varianzen um. Das ändert Schätzungen bei K = 3 und kurzen Reihen.
+- `tail_covar()` mit Bootstrap (B > 0): Scheitert in einer Ziehung die Regression einer Anlage, fehlt die Ziehung nur noch für diese Anlage. Bisher galten alle danach gelisteten Anlagen als fehlend, sodass `B_failed`, Standardfehler und Quantile von der Reihenfolge der Anlagen abhingen. Läufe ohne gescheiterte Ziehung sind bitgleich.
+- `bootstrap_data()` ohne Datenzeilen brach in Python (IndexError) und Julia (BoundsError) ab. Jetzt gibt es wie in R den Hinweis mit „erster Pfadtag NA“ und ein Ergebnis mit 0 Zeilen.
+- `series_shift_return()` in R mit doppelt genannter Spalte lieferte ein falsches Attribut `shift`. Die Spalte wird jetzt wie in Python und Julia einmal verschoben.
+- Julia: Ein Splineobjekt mit unpassenden Längen wird abgelehnt. Bisher wurde über das Feldende gelesen, und `backcast()` lieferte mit verändertem Fit still ein anderes Ergebnis; R und Python meldeten schon einen Fehler.
+- Python: `portfolio_returns()` mit einem Attribut `episodes`, das die Spalte `length` doppelt enthält, brach mit AttributeError ab. Jetzt gilt wie in R die erste Spalte.
+- Julia: `scenario_copula()` mit einem veränderten Copula-Objekt (Matrix 3 x 2 statt 3 x 3) ließ den Kern über das Feldende lesen, bevor er die Matrix ablehnte. Jetzt wird vor dem Kernaufruf geprüft, dass die Vine-Matrix quadratisch ist und alle Kantenfelder die passende Länge haben; R und Python lehnten schon ab.
+- Python: Die Textsortierung wird unter einer Sperre aufgebaut und erst danach als bereit gekennzeichnet. Beim gleichzeitigen Erstaufruf aus mehreren Threads verglichen bisher einzelne Threads nach Codepunkten.
+- Python: Fehlende Werte erhalten ihr Bitmuster jetzt auch in Tupeln, die in einem Tupel, einer Liste oder einem Dict liegen; bisher blieben dort NaN mit anderem Bitmuster stehen. Das gilt auch für schreibbare float64-Eingabefelder.
+- Auswertung: Die Warnung zum nicht positiven Wertindex nennt am ersten Tag den Startwert (bisher Lesen vor dem Feld).
+- Kalender: kein Überlauf mehr bei sehr großem `lag`; bei Tagen mit Bruchteil wird nicht mehr über das Feld geschrieben. R rundet Datumswerte der Jahrestage wie Python und Julia auf ganze Tage ab.
+- Ein von Hand verändertes Horizont-Objekt mit min = max = Inf beendete den Prozess. Nicht endliche Grenzen werden jetzt abgelehnt („interner Fehler: wd_draw_horizon“).
+- Speicherlecks bei Benutzerabbruch in `series_align()`, `signal_analysis()` und der Kennzahlentabelle von `backcast()` sind geschlossen.
+- Der Planer liest die Systemlast unabhängig von `LC_NUMERIC`.
+- Bau unter Windows: `pthread_mutex_t` wird nur mit `SLC_THREADS` verwendet.
+
+### Neue Obergrenzen
+
+- `series_check(stale = ...)`: Werte ab 2^63 meldeten in R fälschlich „stehender Kurs“ (Python: OverflowError). `stale` ist jetzt in R, Python und Julia auf 100000000 begrenzt (Meldung obergrenze).
+- `result_analysis(rolling_years = ...)`: Sehr große Werte endeten mit „interner Fehler: da_rolling: w“ oder „kein Speicher“. `rolling_years` ist jetzt in R, Python und Julia auf 100 Jahre begrenzt.
+- `tactical_simulation(lag = ...)`: Werte über 2147483647 endeten in R mit „interner Fehler: tac_lag“. `lag` ist jetzt in R, Python und Julia auf 36600 Zeilen begrenzt.
+
+### Intern
+
+- Die Python-Bindung leert den Ergebnisspeicher der Kerne nach einem Fehler sofort und meldet Fehler beim Füllen von Dicts, Speichermangel beim Import und Längen mit Überlauf.
+- Im Kern sind Überlaufschutze ergänzt; zwei Schreibzugriffe über das Feldende, die nur über interne Aufrufe erreichbar waren, sind verhindert.
+- Unbenutzte Einbindungen, tote Importe, Typedefs und Makros sind entfernt.
+- Das Abgleichswerkzeug für erzeugte Dateien und der Julia-Bau prüfen und melden Fehler genauer.
+- Kommentare und Dokumentation sind auf den heutigen Stand gebracht, darunter die Aussagen zu kompensierten Summen (Neumaier), nach denen `cor` und `filter` in den letzten Stellen von R abweichen können.
+
 ## SimLev 1.8.0
 
 Enthält alle seit 1.7.0 entwickelten Änderungen. Die Abschnitte dieser Version wurden während der Entwicklung

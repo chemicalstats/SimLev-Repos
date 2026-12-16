@@ -50,26 +50,19 @@
  * Rechte:             The R Core Team, teils Robert Gentleman und Ross Ihaka, The R Foundation
  *                     (laut Kopf der jeweiligen R-Quelle)
  * Lizenz der Vorlage: GPL (>= 2) laut Kopf der R-Quellen; in SimLev unter GPL-3
- * Änderungen:         C99 ohne R-Datenstrukturen, gemeinsamer Kern für Python und Julia (nicht Teil
+ * Änderungen:         C++17 ohne R-Datenstrukturen, gemeinsamer Kern für Python und Julia (nicht Teil
  *                     des R-Pakets); nur Datum (00:00 UTC) in der C-Locale.
  */
 #if defined(__FAST_MATH__)
 #error "Gemeinsame Kerne duerfen nicht mit -ffast-math uebersetzt werden (Bitgleichheit)."
 #endif
 
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "slc_gel_rbase.h"
-
 #include "slc_gka_rbase.h"
 
-#include "slc_gla_rbase.h"
-
 #include "slc_gnu_rbase.h"
-
-#include "slc_gop_rbase.h"
 
 /* sl_r_civil_from_days, sl_r_days_from_civil: seit 1.6.3 in slc_gka_rbase.cpp (auch für r/src/),
  * Abrundungsdivision sl_r_fdiv in slc_gnu_rbase.h */

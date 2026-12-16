@@ -61,15 +61,10 @@
 #include "slk_gnu_la.h"
 #include "slc_gop_opt.h"
 #include "slc_models.h"
-#include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gnu_num.h"
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
 #include "slc_gre_ret.h"
 
 #include <float.h>
@@ -442,7 +437,10 @@ int sl_backcast_metric_table(sl_ctx *cx, int64_t n, int64_t G, const double *err
             free(work); if (!M) free(MM);
             return sl_fail(cx, SL_ENOMEM, "backcast: kein Speicher");
         }
-        SL_POLL(cx, j);
+        if ((((j) + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) {
+            free(work); if (!M) free(MM);
+            return SL_EINTR;
+        }
     }
     for (k = 0; k < 6; k++) best[k] = (int32_t) bc_which_min(G, MM + k, 6);
     free(work);
@@ -740,7 +738,7 @@ int sl_backcast_diag(sl_ctx *cx, int m, const double *r, int nobs, const int32_t
     if (lr == NULL) return sl_fail(cx, SL_ENOMEM, "backcast: kein Speicher");
     ls = lr + m; so = ls + m; po = so + nobs; rs = po + nobs; rp = rs + nobs; df = rp + nobs;
     for (i = 0; i < m; i++) lr[i] = bc_lr(r[i], i == 0);
-    sl_r_cumsum(m, lr, ls);   /* Summenregel von R (long double) */
+    sl_r_cumsum(m, lr, ls);   /* Summenregel von R (kompensiert (Neumaier)) */
     for (j = 0; j < nobs; j++) {
         so[j] = ls[pos[j] - 1] - ls[pos[0] - 1];
         po[j] = logp[j] - logp[0];

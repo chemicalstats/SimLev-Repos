@@ -163,7 +163,6 @@ def all_equal_numeric(target, current, tolerance=1.4901161193847656e-08):
 def _as_integer1(v):
     """asInteger von R für nrow/ncol: erste Zahl abgeschnitten; NA, nicht lesbarer Text und |x| >= 2^31 ergeben None
     (außerhalb von int mit R's Warnung)."""
-    import warnings
     a = np.asarray(v, dtype=object).ravel()
     if a.size == 0:
         return None

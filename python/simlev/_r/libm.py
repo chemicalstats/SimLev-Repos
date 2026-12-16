@@ -26,7 +26,6 @@ Warnung (RExpr warnt selbst je Ausdruck) gibt es die Skalarkerne in ``_KERN`` un
 from __future__ import annotations
 
 import math
-import warnings
 from .. import _irn_warnung as _sw  # Warnungen bei jedem Aufruf (seit 1.7.0)
 
 import numpy as np

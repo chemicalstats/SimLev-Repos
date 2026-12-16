@@ -19,8 +19,8 @@ Gleitkomma-Einstellungen wie in den Builds von R und Julia, für alle Dateien gl
 ``-std=gnu++17 -O2 -ffp-contract=off -fno-fast-math`` (R: ``CXX_STD = CXX17``, ``-O2`` über
 ``CXXFLAGS``, die übrigen in ``r/src/Makevars``); kein Zusammenziehen zu fma (die geteilten
 Kerne setzen dafür unter GCC ein Pragma nur dort, wo fma erzeugt werden kann, und lassen es mit
-``SIMLEV_FP_CONTRACT_BY_FLAG`` weg); unter MSVC ``/O2 /fp:precise /std:c++17`` (zu prüfen: ob
-MSVC unter ``/fp:precise`` zusammenzieht, sonst ``/fp:contract-``). Wie R ohne ``-fwrapv``:
+``SIMLEV_FP_CONTRACT_BY_FLAG`` weg); unter MSVC ``/O2 /fp:precise /std:c++17`` (``/fp:precise`` zieht ab Visual Studio 2022, Version 17.0,
+nicht mehr zu fma zusammen; ältere Fassungen konnten es und sind für Bitgleichheit nicht geeignet). Wie R ohne ``-fwrapv``:
 Python übersetzt Erweiterungen mit ``-fno-strict-overflow`` (= ``-fwrapv``);
 ``-fstrict-overflow`` (sofern der Compiler es kennt) stellt die Übersetzung der Schleifen
 wie in R her (Engine-Kerne). Threads (``SLC_THREADS``) für die parallelen Starts des

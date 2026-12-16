@@ -3,23 +3,13 @@
  * für Ausdruck.
  */
 #include "slc_por_scen.h"
-#include "slc_abh_scen.h"
 #include "slc_gnu_scen.h"
-#include "slc_sze_scen.h"
-#include "slc_abh_dep.h"
 #include "slc_gkx_internal.h"
 #include "slc_gla_linalg.h"
 #include "slc_gop_opt.h"
-#include "slc_gka_prep.h"
-#include "slc_gpa_prep.h"
-#include "slc_ind_prep.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
-#include "slc_gre_ret.h"
 
 #include <float.h>
 #include <math.h>

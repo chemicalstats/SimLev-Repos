@@ -8,7 +8,6 @@
  * Prüfung:    tests/werkzeuge/gleichlauf/chk_fuzz.R gegen R 1.6.6, Katalog (wrapper, daten).
  */
 #include "slc_kon_chk.h"
-#include "slc_sim_chk.h"
 #include "slc_gkx_internal.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gre_ret.h"

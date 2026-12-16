@@ -10,13 +10,10 @@
  *             sl_kal_raster, sl_kal_kalender.
  */
 #include "slc_gka_kal.h"
-#include "slc_kon_kal.h"
 #include "slc_gkx_internal.h"
-#include "slc_gel_rbase.h"
 #include "slc_gka_rbase.h"
 #include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gla_linalg.h"
 
@@ -232,6 +229,7 @@ int sl_kal_anniv_ends(sl_ctx *cx, int64_t n, const double *day, int step, int64_
         t = (double) sl_kal_monat(z0, j);
         if (!(t <= day[n - 1])) continue;
         p = bis_ab_(n, day, t, p);                              /* Ziele steigen */
+        if (p == 0) continue;                                   /* day[0] mit Bruchteil liegt nach dem ersten Ziel */
         if (c == 0 || idx[c - 1] != p) idx[c++] = p;           /* unique = ohne Wiederholung */
         else zus++;
     }
@@ -464,10 +462,15 @@ int sl_kal_termin(sl_ctx *cx, int64_t n, int64_t k, const int *handel, int64_t m
         if (nt == 0)                                           /* ohne Handelstag: alle Zeilen */
             for (i = 0; i < n; i++) tr[nt++] = i + 1;
         for (i = 0; i < m; i++) {
-            SL_POLL(cx, i);
+            if ((((i) + 1) & 0xFFFF) == 0 && sl_interrupted(cx)) { free(tr); return SL_EINTR; }
             r = rows ? rows[i] : i + 1;
-            c = lag > 0 ? zahl_bis_(nt, tr, r, 1) + lag : zahl_bis_(nt, tr, r, 0) + 1;
-            eff[j * m + i] = c <= nt ? tr[c - 1] : n + 1;
+            if (lag > 0) {
+                const int64_t b = zahl_bis_(nt, tr, r, 1);
+                eff[j * m + i] = lag <= nt - b ? tr[b + lag - 1] : n + 1;
+            } else {
+                c = zahl_bis_(nt, tr, r, 0) + 1;
+                eff[j * m + i] = c <= nt ? tr[c - 1] : n + 1;
+            }
         }
     }
     free(tr);

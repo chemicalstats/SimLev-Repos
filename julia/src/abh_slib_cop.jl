@@ -145,7 +145,9 @@ function vine_sim(M::Matrix{<:Integer}, var1::Vector{<:Integer}, var2::Vector{<:
                   rot::Vector{<:Integer}, par::Matrix{Float64}, N::Integer, s_idx::Vector{<:Integer}, s_lo::Vector{Float64},
                   s_hi::Vector{Float64}; stream = nothing)
     d = size(M, 1); ne = d * (d - 1) ÷ 2
-    length(var1) == ne && size(par) == (ne, 2) || error("interner Fehler: vine_sim Längen")
+    (size(M, 2) == d && length(var1) == ne && length(var2) == ne && length(fam) == ne && length(rot) == ne &&
+     size(par) == (ne, 2) && length(s_lo) == length(s_idx) && length(s_hi) == length(s_idx)) ||
+        error("interner Fehler: vine_sim Längen")
     U = zeros(Float64, Int(N) * d)
     hits = Ref{Int64}(0); drawn = Ref{Float64}(0.0); flag = Ref{Cint}(0)
     pz = vec(permutedims(par))

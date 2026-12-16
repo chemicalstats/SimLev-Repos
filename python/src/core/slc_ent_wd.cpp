@@ -11,10 +11,7 @@
 #include "slc_ent_wd.h"
 #include "slc_gkx_internal.h"
 #include "slc_gel_rbase.h"
-#include "slc_gka_rbase.h"
-#include "slc_gla_rbase.h"
 #include "slc_gnu_rbase.h"
-#include "slc_gop_rbase.h"
 #include "slc_gnu_rbase2.h"
 #include "slc_gka_kal.h"
 #include "slc_kon_kal.h"
@@ -94,7 +91,8 @@ int sl_wd_draw_horizon(sl_ctx *cx, sl_rng *rs, int type, const double *par, int6
             int64_t len = nv;
             if (type == SL_WD_HZ_UNIFORM) {                    /* seq(min, max) ganzer Jahre */
                 const double lo = par[0], hi = par[1];
-                if (!(hi >= lo) || hi - lo > WD_HORIZONT_SPANNE_MAX) return sl_fail(cx, SL_EARG, "interner Fehler: wd_draw_horizon");
+                if (!isfinite(lo) || !isfinite(hi) || !(hi >= lo) || hi - lo > WD_HORIZONT_SPANNE_MAX)
+                    return sl_fail(cx, SL_EARG, "interner Fehler: wd_draw_horizon");
                 len = (int64_t) (hi - lo) + 1;
                 x.resize((size_t) len);
                 for (i = 0; i < len; i++) x[(size_t) i] = lo + (double) i;
@@ -124,6 +122,7 @@ int sl_wd_draw_horizon(sl_ctx *cx, sl_rng *rs, int type, const double *par, int6
         if (st != SL_OK) return st;
         {
             const double a = par[0], b = par[1], c = par[2];
+            if (!isfinite(a) || !isfinite(b) || !isfinite(c)) return sl_fail(cx, SL_EARG, "interner Fehler: wd_draw_horizon");
             if (b == a) {
                 for (i = 0; i < n; i++) out[i] = jahre(a);
                 return SL_OK;

@@ -1,8 +1,9 @@
-"""R's ``stats``-Interna (R 4.3.3), bitgleich in Python.
+"""R's ``stats``-Interna (R 4.3.3) in Python; Summen seit 1.7.0 kompensiert (Neumaier) statt ``long double``,
+``cor`` und ``filter`` können deshalb in den letzten Stellen von R abweichen.
 
 Portiert aus ``src/library/stats/R/*.R`` und ``src/library/stats/src/*.c``
 bzw. ``*.f`` (sowie Teilen von ``src/main/sort.c``, ``seq.c``, ``cum.c``).
-Rechenreihenfolge, ``long double``-Akkumulation (über die C-Kerne
+Rechenreihenfolge, Akkumulation (über die C-Kerne
 ``core/slc_g*_rbase*.cpp`` in :mod:`simlev._ext`) und libm-Aufrufe (``math``) wie in R.
 
 Konventionen
